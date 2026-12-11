@@ -162,7 +162,9 @@ cp -a "$PAYLOAD/." "$WORK/payload/"
 [ "$BIONIC" = 0 ] || { rm -rf "$WORK/payload/bionic"; cp -a "$OUT_DIR/bionic/root" "$WORK/payload/bionic"; }
 if [ -n "$COMPOSE" ]; then   # own payload script + the userspace binaries it needs
   cp "$HERE/payloads/$COMPOSE/run.sh" "$WORK/payload/run.sh"
-  for b in abi-tests copro-cli; do cp "$OUT_DIR/userspace/bin/$b" "$WORK/payload/bin/$b"; done
+  # from the payload root (frozen snapshot under run-all), like run-c.sh, so a rebuild of
+  # userspace does not change this run's initramfs
+  cp "$UP/abi/bin/abi-tests" "$UP/cli/bin/copro-cli" "$WORK/payload/bin/"
 fi
 grep -Ev '^[[:space:]]*(#|$)' "$MODS" > "$WORK/modules.list.src"
 # content-addressed module snapshot (out/p3/b/.ko/<sha256>/<name>.ko): the initramfs report
