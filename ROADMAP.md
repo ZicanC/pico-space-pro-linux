@@ -90,6 +90,15 @@
 - [ ] 向 PICO 提交技术合作咨询，见 [docs/official/requests.md](docs/official/requests.md)
 - [ ] 设备上市后提交 GPL 内核源码请求
 
+## 后续考虑
+
+- [ ] 参考 Holo Core 与 SteamOS 的分层关系来组织本项目的系统结构
+- [ ] 评估系统底层直接采用 Holo Core（ARM64 Arch Linux）作为 RootFS
+- [ ] 对比 Steam Frame 的 XR 栈与 Monado 方案
+- [ ] 评估 FEX 转译层，用于运行 x86 应用
+
+依赖阶段 2 确认 SoC 型号。详见 [docs/references/holo-core-steamos.md](docs/references/holo-core-steamos.md)。
+
 ## 版本门槛
 
 | 版本 | 发布门槛 |

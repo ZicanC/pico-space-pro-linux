@@ -50,6 +50,11 @@ python3 tools/ota_inspect.py path/to/ota.zip --markdown
 
 更多见 [tools/README.md](tools/README.md)。
 
+## 参考项目
+
+- [Holo Core / SteamOS](docs/references/holo-core-steamos.md)：Valve 为骁龙 XR 头显 Steam Frame 做的 ARM64 Linux 系统，后续可能作为本项目的系统底层参考。
+- [Monado](https://monado.freedesktop.org/)、[postmarketOS](https://postmarketos.org/)、[Asahi Linux](https://asahilinux.org/)、[Mesa](https://mesa3d.org/)
+
 ## 原则
 
 1. **先只读，后动手**：所有分析先在镜像副本上进行；确认有可靠的恢复手段之前，不对实体设备做任何写入。
