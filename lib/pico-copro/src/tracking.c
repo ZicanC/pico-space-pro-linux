@@ -10,6 +10,7 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define TRK_CTRL_LEN        0x18u
@@ -52,9 +53,9 @@ const struct pc_data_channel *pc_data_channel_find(const char *queue)
 
 /* ---------------- connection ---------------- */
 
-int pc_tracking_open(struct pc_tracking *t, uint32_t algo_id, int timeout_ms)
+int pc_service_open(struct pc_tracking *t, const char *server, uint32_t algo_id, int timeout_ms)
 {
-    if (!t)
+    if (!t || !server)
         return -EINVAL;
     memset(t, 0, sizeof *t);
     t->algo_id = algo_id;
@@ -62,8 +63,13 @@ int pc_tracking_open(struct pc_tracking *t, uint32_t algo_id, int timeout_ms)
         .timeout_ms = timeout_ms > 0 ? (uint32_t)timeout_ms : TRK_DEFAULT_TIMEOUT,
         .use_timeout = 1,
     };
-    t->rpc = literpc_connect_server(LITERPC_DOMAIN_A55, PC_TRACKING_SERVER, 0, &cfg);
+    t->rpc = literpc_connect_server(LITERPC_DOMAIN_A55, server, 0, &cfg);
     return t->rpc ? 0 : -errno;
+}
+
+int pc_tracking_open(struct pc_tracking *t, uint32_t algo_id, int timeout_ms)
+{
+    return pc_service_open(t, PC_TRACKING_SERVER, algo_id, timeout_ms);
 }
 
 void pc_tracking_close(struct pc_tracking *t)
@@ -74,13 +80,24 @@ void pc_tracking_close(struct pc_tracking *t)
     }
 }
 
-static int trk_call(struct pc_tracking *t, void *req, uint32_t len, struct pc_rpc_reply *reply)
+static pc_test_transport_fn g_test_transport;
+
+void pc_service_set_test_transport(pc_test_transport_fn fn)
 {
-    uint8_t rsp[64] = {0};
-    struct literpc_invoke_params p = { .in = req, .in_len = len, .out = rsp, .out_len = sizeof rsp };
-    int r = literpc_send_timeout(t->rpc, &p, TRK_DEFAULT_TIMEOUT);
+    g_test_transport = fn;
+}
+
+/* Send req, receive into rsp (at least 24 bytes); *rsp_len = bytes received. */
+static int trk_call_buf(struct pc_tracking *t, void *req, uint32_t len, uint8_t *rsp, uint32_t rsp_cap,
+                        uint32_t *rsp_len, struct pc_rpc_reply *reply)
+{
+    struct literpc_invoke_params p = { .in = req, .in_len = len, .out = rsp, .out_len = rsp_cap };
+    int r = g_test_transport ? g_test_transport(req, len, rsp, &p.out_len)
+                             : literpc_send_timeout(t->rpc, &p, TRK_DEFAULT_TIMEOUT);
     if (r < 0)
         return r;
+    if (rsp_len)
+        *rsp_len = p.out_len;
     r = pc_rpc_head_check(rsp, p.out_len);
     if (r < 0 || p.out_len < sizeof(struct pc_rpc_reply))
         return r < 0 ? r : -EPROTO;
@@ -96,6 +113,47 @@ static int trk_call(struct pc_tracking *t, void *req, uint32_t len, struct pc_rp
     if (reply)
         *reply = rp;
     return 0;
+}
+
+static int trk_call(struct pc_tracking *t, void *req, uint32_t len, struct pc_rpc_reply *reply)
+{
+    uint8_t rsp[64] = {0};
+    return trk_call_buf(t, req, len, rsp, sizeof rsp, NULL, reply);
+}
+
+int pc_service_call(struct pc_tracking *t, uint32_t cmd, uint32_t arg0, uint32_t arg1,
+                    const void *payload, size_t payload_len, void *rsp, size_t rsp_cap, size_t *rsp_len)
+{
+    if (!t || !t->rpc || (payload_len && !payload) || payload_len > PC_SVC_PAYLOAD_MAX)
+        return -EINVAL;
+    uint8_t req[TRK_CTRL_LEN + PC_SVC_PAYLOAD_MAX] = {0};
+    uint8_t small[64] = {0};
+    const uint32_t len = TRK_CTRL_LEN + (uint32_t)payload_len;
+    pc_rpc_head_fill(req, len, t->algo_id, cmd);
+    pc_put_le32(req + 0x10, arg0);
+    pc_put_le32(req + 0x14, arg1);
+    if (payload_len)
+        memcpy(req + TRK_CTRL_LEN, payload, payload_len);
+    uint8_t *out = rsp && rsp_cap >= sizeof(struct pc_rpc_reply) ? rsp : small;
+    uint32_t cap = out == small ? (uint32_t)sizeof small : (uint32_t)rsp_cap, got = 0;
+    int r = trk_call_buf(t, req, len, out, cap, &got, NULL);
+    if (rsp_len)
+        *rsp_len = r < 0 ? 0 : got;
+    return r;
+}
+
+int pc_service_start(struct pc_tracking *t, const char *const *queues, size_t n, uint32_t arg0,
+                     uint32_t arg1)
+{
+    for (size_t i = 0; i < n; i++) {
+        const struct pc_data_channel *ch = pc_data_channel_find(queues[i]);
+        if (!ch)
+            return -ENOENT;
+        int r = pc_tracking_create_channel(t, ch);
+        if (r < 0)
+            return r;
+    }
+    return pc_tracking_cmd(t, PC_TRK_CMD_START, arg0, arg1, NULL);
 }
 
 int pc_tracking_cmd(struct pc_tracking *t, uint32_t cmd, uint32_t arg0, uint32_t arg1,
@@ -190,11 +248,11 @@ void pc_slam_set_basis(enum pc_basis b)
     g_basis = b;
 }
 
-int pc_slam_parse(const void *elem, size_t len, struct pc_pose *out)
+int pc_six_dof_parse(const void *six_dof, size_t len, struct pc_pose *out)
 {
-    if (!elem || !out || len < PC_SLAM_ELEM_SIZE)
+    if (!six_dof || !out || len < PC_SIX_DOF_SIZE)
         return -EINVAL;
-    const uint8_t *p = (const uint8_t *)elem + PC_SLAM_HDR_SIZE;   /* algo_result_t.pose */
+    const uint8_t *p = six_dof;
     memset(out, 0, sizeof *out);
     out->timestamp_vivian = (int64_t)pc_get_le64(p + 0x00);
     double px = pc_get_f64(p + 0x08), py = pc_get_f64(p + 0x10), pz = pc_get_f64(p + 0x18);
@@ -222,6 +280,13 @@ int pc_slam_parse(const void *elem, size_t len, struct pc_pose *out)
     return 0;
 }
 
+int pc_slam_parse(const void *elem, size_t len, struct pc_pose *out)
+{
+    if (!elem || !out || len < PC_SLAM_ELEM_SIZE)
+        return -EINVAL;
+    return pc_six_dof_parse((const uint8_t *)elem + PC_SLAM_HDR_SIZE, PC_SIX_DOF_SIZE, out);
+}
+
 int pc_slam_reader_open(struct pc_slam_reader *r)
 {
     if (!r)
@@ -232,11 +297,21 @@ int pc_slam_reader_open(struct pc_slam_reader *r)
         return -errno;
     struct lq_info info;
     lq_getinfo(r->lq, &info);
-    if (info.e_sz != PC_SLAM_ELEM_SIZE) {
-        pc_log("slam: unexpected element size %u (expected %u)", info.e_sz, PC_SLAM_ELEM_SIZE);
+    /* The element is 0x190 bytes; the queue slot may be larger (liblq rounds slots up to a
+     * multiple of 64 on the Vivian side), so anything at least that big is accepted. */
+    if (info.e_sz < PC_SLAM_ELEM_SIZE) {
+        pc_log("slam: unexpected element size %u (expected >= %u)", info.e_sz, PC_SLAM_ELEM_SIZE);
         lq_close(r->lq);
         r->lq = NULL;
         return -EPROTO;
+    }
+    if (info.e_sz > PC_SLAM_ELEM_SIZE) {
+        r->big = calloc(1, info.e_sz);
+        if (!r->big) {
+            lq_close(r->lq);
+            r->lq = NULL;
+            return -ENOMEM;
+        }
     }
     return 0;
 }
@@ -245,9 +320,11 @@ int pc_slam_reader_latest(struct pc_slam_reader *r, struct pc_pose *out)
 {
     if (!r || !r->lq)
         return -EINVAL;
-    int n = lq_read_latest(r->lq, r->buf);
+    int n = lq_read_latest(r->lq, r->big ? r->big : (void *)r->buf);
     if (n <= 0)
         return n;
+    if (r->big)
+        memcpy(r->buf, r->big, sizeof r->buf);
     int e = pc_slam_parse(r->buf, sizeof r->buf, out);
     return e < 0 ? e : 1;
 }
@@ -258,4 +335,58 @@ void pc_slam_reader_close(struct pc_slam_reader *r)
         lq_close(r->lq);
         r->lq = NULL;
     }
+    if (r) {
+        free(r->big);
+        r->big = NULL;
+    }
+}
+
+/* ---------------- generic queue reader ---------------- */
+
+int pc_queue_reader_open(struct pc_queue_reader *r, const char *queue, uint32_t min_e_sz)
+{
+    if (!r || !queue)
+        return -EINVAL;
+    memset(r, 0, sizeof *r);
+    r->lq = lq_open(queue);
+    if (!r->lq)
+        return -errno;
+    struct lq_info info;
+    lq_getinfo(r->lq, &info);
+    r->e_sz = info.e_sz;
+    r->buf = info.e_sz >= min_e_sz ? calloc(1, info.e_sz) : NULL;
+    if (!r->buf) {
+        int e = info.e_sz >= min_e_sz ? -ENOMEM : -EPROTO;
+        if (e == -EPROTO)
+            pc_log("%s: element size %u, expected >= %u", queue, info.e_sz, min_e_sz);
+        lq_close(r->lq);
+        r->lq = NULL;
+        return e;
+    }
+    return 0;
+}
+
+int pc_queue_reader_latest(struct pc_queue_reader *r)
+{
+    if (!r || !r->lq)
+        return -EINVAL;
+    return lq_read_latest(r->lq, r->buf);
+}
+
+int pc_queue_reader_next(struct pc_queue_reader *r)
+{
+    if (!r || !r->lq)
+        return -EINVAL;
+    return lq_read(r->lq, r->buf, 1);
+}
+
+void pc_queue_reader_close(struct pc_queue_reader *r)
+{
+    if (!r)
+        return;
+    if (r->lq)
+        lq_close(r->lq);
+    free(r->buf);
+    r->lq = NULL;
+    r->buf = NULL;
 }

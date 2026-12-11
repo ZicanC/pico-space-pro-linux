@@ -8,6 +8,9 @@
  *   <sim-dir>/ctl.sock, data.sock   sockets for the LD_PRELOAD shim
  *   <sim-dir>/sysfs/                fake /sys/class/literpc
  *   <sim-dir>/shm/                  backing files for mmap
+ *
+ * Services answered: brpc_tracking_svr (head, controller, hand, tracker, keyboard algo ids)
+ * and brpc_eye_tracking_svr; data generators further down.
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -32,11 +35,12 @@
 
 #define MAX_CONN   256
 #define MAX_EPT    64
-#define MAX_Q      16
+#define MAX_Q      24
 #define BUF_MAX    1100
 
 #define ADDR_NS      0x000u
 #define ADDR_TRK     0x406u
+#define ADDR_EYE     0x407u             /* brpc_eye_tracking_svr */
 #define ADDR_SIMCTL  0x410u
 #define ADDR_CALLER  0x411u
 #define ADDR_ANY     0xffffffffu
@@ -328,6 +332,285 @@ static void pose_tick(void)
     g_pose_next = (g_pose_next && now - g_pose_next < period) ? g_pose_next + period : now + period;
 }
 
+/* ---------------- other tracking services (monado-pico addition) ----------------
+ * Controller, hand, eye, body tracker and keyboard data, written while the matching service
+ * (algo id) is STARTed, at COPRO_SIM_POSE_HZ. Element layouts follow pico-copro's parsers
+ * (pico_copro.h says which offsets were seen in the vendor binaries and which are inferred);
+ * the element sizes are the minimum ones (head + known struct), the real sizes are unknown.
+ * The motion is the same as the pico_swan synthetic source (pswan_synth_*), so the driver's
+ * [sim] tests can compare against it.
+ *
+ * "SimCtrlInput" is NOT a vendor queue: controller buttons / sticks do not travel through
+ * Vivian on the real device (the vendor reads them from its controller stack), so the
+ * simulator invents a queue to feed the driver's input path:
+ *   +0x00 u64 vivian ts, +0x08 u32 hand (0 left, 1 right), +0x0c u32 buttons,
+ *   +0x10 f32 trigger, +0x14 f32 squeeze, +0x18 f32 stick x, +0x1c f32 stick y, +0x20 u32 battery %. */
+#define ALGO_HEAD  0x00200002u
+#define ALGO_CTRL  0x00200003u
+#define ALGO_HAND  0x00200004u
+#define ALGO_TRKR  0x00200006u
+#define ALGO_EYE   0x00200007u
+#define ALGO_KBD   0x0020000au
+
+static int g_svc_on[16];                /* indexed by the low nibble of the algo id */
+static int g_hand_dofae;
+static int64_t g_svc_next;
+static uint64_t g_svc_count[16];
+
+static void putf32(uint8_t *p, float f) { uint32_t u; memcpy(&u, &f, 4); put32(p, u); }
+
+static uint8_t *q_slot(struct queue *q)
+{
+    uint8_t *el = q->mem + 0x40 + (size_t)le32(q->mem) * q->e_sz;
+    memset(el, 0, q->e_sz);
+    return el;
+}
+
+static void q_commit(struct queue *q)
+{
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    put32(q->mem, (le32(q->mem) + 1) % q->e_cnt);
+    q->produced++;
+}
+
+#define TO_RAW(dst, a) do { (dst)[0] = (a)[1]; (dst)[1] = -(a)[0]; (dst)[2] = (a)[2]; } while (0)
+
+/* algo_result_t with pose, pose2 (dt earlier) and kinematics, raw basis, status 1 / confidence 1. */
+static void put_algo_result(uint8_t *p, int64_t t_host, int64_t dt, void (*traj)(int64_t, int, struct sim_pose *),
+                            int which)
+{
+    struct sim_pose cur, prev;
+    traj(t_host, which, &cur);
+    traj(t_host - dt, which, &prev);
+    double rv[3], ra[3], rw[3], ral[3];
+    TO_RAW(rv, cur.v); TO_RAW(ra, cur.a); TO_RAW(rw, cur.om); TO_RAW(ral, cur.al);
+    put_six_dof_pose(p, t_host - g_pose_offset, &cur);
+    p[0x40] = 1;
+    p[0x41] = 1;
+    put_six_dof_pose(p + 0x70, t_host - dt - g_pose_offset, &prev);
+    for (int i = 0; i < 3; i++) {
+        putf64(p + 0xe0 + 8 * i, rv[i]);
+        putf64(p + 0xf8 + 8 * i, ra[i]);
+        putf64(p + 0x110 + 8 * i, rw[i]);
+        putf64(p + 0x128 + 8 * i, ral[i]);
+    }
+}
+#undef TO_RAW
+
+/* Controller i (0 left, 1 right), app basis; as pswan_synth_ctrl_trajectory. */
+static void ctrl_trajectory(int64_t t_host, int i, struct sim_pose *o)
+{
+    const double t = (double)t_host * 1e-9, s = i ? 1.0 : -1.0;
+    const double th = 0.5 * sin(0.6 * t + i);
+    memset(o, 0, sizeof *o);
+    o->p[0] = s * 0.20 + 0.05 * sin(0.8 * t); o->p[1] = 1.20 + 0.05 * sin(1.3 * t + i);
+    o->p[2] = -0.35 + 0.05 * cos(0.8 * t);
+    o->v[0] = 0.04 * cos(0.8 * t); o->v[1] = 0.065 * cos(1.3 * t + i); o->v[2] = -0.04 * sin(0.8 * t);
+    o->a[0] = -0.032 * sin(0.8 * t); o->a[1] = -0.0845 * sin(1.3 * t + i); o->a[2] = -0.032 * cos(0.8 * t);
+    o->q[0] = sin(th / 2.0); o->w = cos(th / 2.0);      /* pitch about X */
+    o->om[0] = 0.3 * cos(0.6 * t + i);
+    o->al[0] = -0.18 * sin(0.6 * t + i);
+}
+
+/* Keyboard: result 0 = keyboard, result 1 = second pose; both at rest. */
+static void kbd_trajectory(int64_t t_host, int i, struct sim_pose *o)
+{
+    (void)t_host;
+    memset(o, 0, sizeof *o);
+    o->p[0] = 0.1 * i; o->p[1] = 0.75; o->p[2] = -0.40;
+    o->w = 1.0;
+}
+
+static void trkr_trajectory(int64_t t_host, int i, struct sim_pose *o)
+{
+    const double t = (double)t_host * 1e-9;
+    (void)i;
+    memset(o, 0, sizeof *o);
+    o->p[0] = 0.1 * sin(t); o->p[1] = 0.90; o->p[2] = -0.20;
+    o->v[0] = 0.1 * cos(t); o->a[0] = -0.1 * sin(t);
+    o->w = 1.0;
+}
+
+static void put_posef(uint8_t *p, const float q[4], const float pos[3])
+{
+    for (int i = 0; i < 4; i++)
+        putf32(p + 4 * i, q[i]);            /* x y z w */
+    for (int i = 0; i < 3; i++)
+        putf32(p + 16 + 4 * i, pos[i]);
+}
+
+/* Hand i (0 left, 1 right), relative to the headset (x right, y up, -z forward);
+ * as pswan_synth_hand. Joint order: OpenXR (palm, wrist, thumb x4, four fingers x5). */
+static void hand_encode(uint8_t *el, int64_t t_host, int i)
+{
+    const double t = (double)t_host * 1e-9;
+    const float s = i ? 1.0f : -1.0f;
+    const float curl = (float)(0.5 + 0.5 * sin(0.5 * t + i));
+    const float wrist[3] = { s * 0.15f + 0.02f * (float)sin(0.9 * t), -0.20f + 0.02f * (float)sin(1.1 * t + i),
+                             -0.35f };
+    const float rz = s * 0.2f;
+    const float q[4] = { 0.0f, 0.0f, sinf(rz / 2.0f), cosf(rz / 2.0f) };
+    const int64_t viv = t_host - g_pose_offset;
+    uint8_t *h = el + 0x20;
+
+    put64(el, (uint64_t)viv);
+    put64(el + 8, (uint64_t)t_host);
+    uint16_t flags = 1;                                 /* tracked */
+    if (curl > 0.9f)
+        flags |= 2;                                     /* clicked */
+    h[0] = (uint8_t)flags; h[1] = (uint8_t)(flags >> 8);
+    put_posef(h + 0x10, q, wrist);                      /* root */
+    for (int j = 0; j < 26; j++) {
+        float pos[3] = { wrist[0], wrist[1], wrist[2] };
+        if (j == 0) {
+            pos[2] -= 0.04f;                            /* palm */
+        } else if (j >= 2) {
+            const int f = j < 6 ? 0 : (j - 6) / 5 + 1;  /* 0 thumb .. 4 little */
+            const int k = j < 6 ? j - 2 : (j - 6) % 5;  /* joint along the finger */
+            pos[0] += s * (float)(2 - f) * 0.02f;
+            pos[1] -= 0.01f * (float)k * curl;
+            pos[2] -= 0.03f + 0.025f * (float)k;
+        }
+        put_posef(h + 0x38 + 0x28 * j, q, pos);
+    }
+    putf32(h + 0x458, curl);                            /* clickStrength */
+    const float aim[3] = { wrist[0], wrist[1] + 0.02f, wrist[2] - 0.05f };
+    const float grip[3] = { wrist[0], wrist[1], wrist[2] - 0.04f };
+    put_posef(h + 0x45c, q, aim);                       /* pointer */
+    putf32(h + 0x478, 1.0f);
+    put32(h + 0x47c, 1);                                /* HandConfidence */
+    put64(h + 0x4a0, (uint64_t)viv);
+    put64(h + 0x4a8, (uint64_t)viv);
+    put32(h + 0x4b4, (uint32_t)i);                      /* type */
+    put_posef(h + 0xb30, q, aim);
+    put_posef(h + 0xb84, q, grip);
+}
+
+/* Gaze in a headset-fixed frame (x right, y up, +z forward); as pswan_synth_eye. */
+static void eye_encode(uint8_t *el, int64_t t_host)
+{
+    const double t = (double)t_host * 1e-9;
+    double g[3] = { 0.2 * sin(0.5 * t), 0.1 * cos(0.7 * t), 1.0 };
+    const double n = sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+    const int64_t viv = t_host - g_pose_offset;
+    uint8_t *r = el + 0x20;
+    put64(el, (uint64_t)viv);
+    put64(el + 8, (uint64_t)t_host);
+    put64(r, (uint64_t)viv);
+    r[0x20d] = 1;                                       /* eye position valid, (0, 0, 0) */
+    r[0x21c] = 1;
+    for (int i = 0; i < 3; i++)
+        putf32(r + 0x220 + 4 * i, (float)(g[i] / n));
+    r[0x370] = 1;
+    putf32(r + 0x374, 63.0f);
+}
+
+static void svc_write(const char *qname, uint32_t algo, uint32_t min, int64_t now, int64_t dt)
+{
+    struct queue *q = q_find(qname);
+    if (!q || q->e_sz < min)
+        return;
+    const int64_t viv = now - g_pose_offset;
+    uint8_t *el;
+    if (!strcmp(qname, "HandDataQueue")) {
+        for (int i = 0; i < 2; i++) {
+            hand_encode(q_slot(q), now, i);
+            q_commit(q);
+        }
+    } else if (!strcmp(qname, "SimCtrlInput")) {
+        for (int i = 0; i < 2; i++) {
+            const double ph = (double)now * 1e-9 + 1.5 * i;
+            el = q_slot(q);
+            put64(el, (uint64_t)viv);
+            put32(el + 0x08, (uint32_t)i);
+            put32(el + 0x0c, (uint32_t)((uint64_t)(now / 250000000LL) + (uint64_t)i) & 0x1ffu);
+            putf32(el + 0x10, (float)(0.5 + 0.5 * sin(ph)));
+            putf32(el + 0x14, (float)(0.5 + 0.5 * cos(0.7 * ph)));
+            putf32(el + 0x18, (float)(0.8 * cos(ph)));
+            putf32(el + 0x1c, (float)(0.8 * sin(ph)));
+            put32(el + 0x20, (uint32_t)(80 - 10 * i));
+            q_commit(q);
+        }
+    } else {
+        el = q_slot(q);
+        put64(el, (uint64_t)viv);
+        put64(el + 8, (uint64_t)now);
+        if (!strcmp(qname, "ConDataQueue")) {
+            put_algo_result(el + 0x20, now, dt, ctrl_trajectory, 0);
+            put_algo_result(el + 0x190, now, dt, ctrl_trajectory, 1);
+        } else if (!strcmp(qname, "KeyboardDataQueue")) {
+            put_algo_result(el + 0x20, now, dt, kbd_trajectory, 0);
+            put_algo_result(el + 0x190, now, dt, kbd_trajectory, 1);
+        } else if (!strcmp(qname, "TrackerDataQueue")) {
+            put_algo_result(el + 0x20, now, dt, trkr_trajectory, 0);
+            memset(el + 0x20 + 0xe0, 0, 0x188 - 0xe0);  /* only the six_dof part is known */
+            memcpy(el + 0x20 + 0x140, "SIM-TRACKER-0", 13);
+        } else if (!strcmp(qname, "TrackerBonesQueue")) {
+            for (int i = 0; i < 12; i++)
+                put64(el + 0x20 + 0xd8 * i, (uint64_t)viv);
+        } else if (!strcmp(qname, "EyeDataQueue")) {
+            eye_encode(el, now);
+        } else if (!strcmp(qname, "EppDataQueue")) {
+            put64(el + 0x20, (uint64_t)viv);
+            for (int i = 0; i < 2; i++) {
+                uint8_t *y = el + 0x28 + 0x48 * i;
+                y[0] = 1;
+                putf32(y + 0x04 + 8, 15.0f);
+            }
+        }
+        q_commit(q);
+    }
+    if (g_svc_count[algo & 15]++ == 0)
+        tlog("SIM first-data %s t_host=%lld", qname, (long long)now);
+}
+
+static void svc_tick(void)
+{
+    if (!g_pose_hz)
+        return;
+    int64_t now = mono_ns(), period = 1000000000LL / g_pose_hz;
+    if (now < g_svc_next)
+        return;
+    g_svc_next = (g_svc_next && now - g_svc_next < period) ? g_svc_next + period : now + period;
+    if (g_svc_on[ALGO_CTRL & 15]) {
+        svc_write("ConDataQueue", ALGO_CTRL, 0x300, now, period);
+        svc_write("SimCtrlInput", ALGO_CTRL, 0x40, now, period);
+    }
+    if (g_svc_on[ALGO_HAND & 15] && g_hand_dofae)
+        svc_write("HandDataQueue", ALGO_HAND, 0x1348, now, period);
+    if (g_svc_on[ALGO_TRKR & 15]) {
+        svc_write("TrackerDataQueue", ALGO_TRKR, 0x1a8, now, period);
+        svc_write("TrackerBonesQueue", ALGO_TRKR, 0xa40, now, period);
+    }
+    if (g_svc_on[ALGO_EYE & 15]) {
+        svc_write("EyeDataQueue", ALGO_EYE, 0x480, now, period);
+        svc_write("EppDataQueue", ALGO_EYE, 0xb8, now, period);
+    }
+    if (g_svc_on[ALGO_KBD & 15])
+        svc_write("KeyboardDataQueue", ALGO_KBD, 0x300, now, period);
+}
+
+static int svc_any_on(void)
+{
+    for (int i = 0; i < 16; i++)
+        if (g_svc_on[i])
+            return 1;
+    return 0;
+}
+
+static uint32_t queue_elem_size(const char *name)
+{
+    static const struct { const char *name; uint32_t e_sz; } tab[] = {
+        { "SlamDataQueue", 0x190 },   { "ConDataQueue", 0x300 },      { "HandDataQueue", 0x1348 },
+        { "TrackerDataQueue", 0x1a8 }, { "TrackerBonesQueue", 0xa40 }, { "EyeDataQueue", 0x480 },
+        { "EppDataQueue", 0xb8 },     { "KeyboardDataQueue", 0x300 },
+    };
+    for (size_t i = 0; i < sizeof tab / sizeof tab[0]; i++)
+        if (!strcmp(tab[i].name, name))
+            return tab[i].e_sz;
+    return 0x100;
+}
+
 /* ---------------- endpoints ---------------- */
 
 static int ept_by_addr(uint32_t addr)
@@ -402,6 +685,8 @@ static uint32_t ns_lookup(const char *name)
 {
     if (!strcmp(name, "brpc_tracking_svr"))
         return ADDR_TRK;
+    if (!strcmp(name, "brpc_eye_tracking_svr"))
+        return ADDR_EYE;
     if (!strcmp(name, "sim_ctl_svr"))
         return ADDR_SIMCTL;
     char svr[160];
@@ -410,11 +695,12 @@ static uint32_t ns_lookup(const char *name)
     return e >= 0 ? g_ept[e].addr : ADDR_ANY;
 }
 
-static void svc_tracking(int from, const uint8_t *wire, size_t wlen)
+static void svc_tracking(uint32_t svc, int from, const uint8_t *wire, size_t wlen)
 {
     const uint8_t *p = wire + 8;
     size_t n = wlen - 8;
-    uint8_t rsp[24] = {0};
+    uint8_t rsp[24 + 0x5e] = {0};
+    size_t rsp_len = 24;
     if (n < 16 || le32(p) != 0x1234abcd) {
         tlog("TRK bad-request len=%zu", n);
         return;
@@ -428,20 +714,37 @@ static void svc_tracking(int from, const uint8_t *wire, size_t wlen)
         memcpy(qn, p + 0x18, 33);
         uint32_t type = le32(p + 0x10), chan = le32(p + 0x58);
         tlog("TRK create-data-channel type=0x%x name=%s channel=0x%x", type, qn, chan);
-        q_create(qn, strcmp(qn, "SlamDataQueue") == 0 ? 0x190 : 0x100, 16);
+        q_create(qn, queue_elem_size(qn), 16);
     }
-    if (cmd == 0x0a || cmd == 0x0b) {
+    if ((cmd == 0x0a || cmd == 0x0b) && id == ALGO_HEAD) {
         g_tracking = cmd == 0x0a;
         g_pose_next = 0;
         g_pose_prev_t = 0; /* no stale pose2 across STOP/START */
         tlog("TRK tracking %s (poses so far %llu)", g_tracking ? "started" : "stopped",
              (unsigned long long)g_pose_count);
+    } else if (cmd == 0x0a || cmd == 0x0b) {
+        g_svc_on[id & 15] = cmd == 0x0a;
+        if (id == ALGO_CTRL && cmd == 0x0a)
+            q_create("SimCtrlInput", 0x40, 32);     /* simulator-only, see above */
+        tlog("TRK service 0x%x %s arg0=%u arg1=%u (elements so far %llu)", id,
+             cmd == 0x0a ? "started" : "stopped", n >= 0x18 ? le32(p + 0x10) : 0,
+             n >= 0x18 ? le32(p + 0x14) : 0, (unsigned long long)g_svc_count[id & 15]);
+    }
+    if (id == ALGO_HAND && (cmd == 0x9002 || cmd == 0x9003)) {
+        g_hand_dofae = cmd == 0x9002;
+        tlog("TRK hand dofae %s", g_hand_dofae ? "on" : "off");
+    }
+    if (id == ALGO_EYE && cmd == 0x24 && n >= 0x18 && le32(p + 0x10) == 3) {
+        for (int i = 0; i < 0x5e; i++)              /* lens info: format unknown, made-up bytes */
+            rsp[24 + i] = (uint8_t)(0x40 + i);
+        rsp_len = 24 + 0x5e;
+        tlog("TRK eye lens-info");
     }
     put32(rsp, 0x1234abcd);
-    put32(rsp + 4, 24);
+    put32(rsp + 4, (uint32_t)rsp_len);
     put32(rsp + 8, id);
-    put32(rsp + 12, cmd);
-    reply_from(ADDR_TRK, from, wire, rsp, sizeof rsp, "trk-reply");
+    put32(rsp + 12, rsp_len > 24 ? 0 : cmd);        /* long replies carry a result code here */
+    reply_from(svc, from, wire, rsp, rsp_len, "trk-reply");
 }
 
 static void svc_simctl(int from, const uint8_t *wire, size_t wlen)
@@ -541,8 +844,8 @@ static void ept_write(int e, const uint8_t *buf, ssize_t n)
         put32(r, a);
         tlog("NS lookup %s -> 0x%x", name, a);
         reply_from(ADDR_NS, e, wire, r, 4, "ns-reply");
-    } else if (dst == ADDR_TRK) {
-        svc_tracking(e, wire, wlen);
+    } else if (dst == ADDR_TRK || dst == ADDR_EYE) {
+        svc_tracking(dst, e, wire, wlen);
     } else if (dst == ADDR_SIMCTL) {
         svc_simctl(e, wire, wlen);
     } else {
@@ -754,8 +1057,9 @@ int main(int argc, char **argv)
                 pf[n] = (struct pollfd){ g_conn[i].fd, POLLIN, 0 };
                 map[n++] = i;
             }
-        int pr = poll(pf, (nfds_t)n, g_pose_hz && g_tracking ? 1 : 200);
+        int pr = poll(pf, (nfds_t)n, g_pose_hz && (g_tracking || svc_any_on()) ? 1 : 200);
         pose_tick();
+        svc_tick();
         if (pr <= 0)
             continue;
         for (int k = 0; k < n; k++) {

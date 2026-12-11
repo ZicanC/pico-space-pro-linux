@@ -24,11 +24,11 @@ cat /tmp/test-sim.log
 echo "=== monado-service with sim source ==="
 LD_PRELOAD="$S/shim.so" sh /src/monado-pico/docker/run-service.sh 6 > /tmp/svc-sim.log 2>&1 || RC=1
 echo "--- summary ---"
-sed -n "/=== monado-service/,\$p" /tmp/svc-sim.log | grep -E "Selected|created with|IPD|DDC|distortion|still running|exited|killing|ERROR|WARN" | head -30
+sed -n "/=== monado-service/,\$p" /tmp/svc-sim.log | grep -E "Selected|created with|devices \(|service started|not available|IPD|DDC|distortion|still running|exited|killing|ERROR|WARN" | head -40
 echo "--- full output ---"
 cat /tmp/svc-sim.log
 
 kill "$SIMPID"; wait "$SIMPID" 2>/dev/null || true
 echo "=== copro-sim transcript (tracking-related) ==="
-grep -E "create-data-channel|TRK cmd|tracking (started|stopped)|first-pose|queue-created|SIM stop|no-queue|bad" /tmp/sim.transcript | tail -25
+grep -E "NS lookup|create-data-channel|TRK cmd|tracking (started|stopped)|TRK service|dofae|lens-info|first-pose|first-data|queue-created|SIM stop|no-queue|bad" /tmp/sim.transcript | tail -90
 exit $RC

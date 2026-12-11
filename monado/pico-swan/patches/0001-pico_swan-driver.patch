@@ -1,4 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 41e822af0..db7951803 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -343,6 +343,8 @@ option_with_deps(XRT_BUILD_DRIVER_REALSENSE "Enable RealSense device driver" DEP
@@ -27,10 +28,10 @@ diff --git a/CMakeLists.txt b/CMakeLists.txt
  message(STATUS "#    DRIVER_SIMULATED:            ${XRT_BUILD_DRIVER_SIMULATED}")
  message(STATUS "#    DRIVER_SIMULAVR:             ${XRT_BUILD_DRIVER_SIMULAVR}")
 diff --git a/src/xrt/drivers/CMakeLists.txt b/src/xrt/drivers/CMakeLists.txt
-index bd31b3374..25b1958b7 100644
+index bd31b3374..65fbe3fbf 100644
 --- a/src/xrt/drivers/CMakeLists.txt
 +++ b/src/xrt/drivers/CMakeLists.txt
-@@ -234,6 +234,43 @@ if(XRT_BUILD_DRIVER_REMOTE)
+@@ -234,6 +234,47 @@ if(XRT_BUILD_DRIVER_REMOTE)
  	list(APPEND ENABLED_HEADSET_DRIVERS remote)
  endif()
  
@@ -56,8 +57,12 @@ index bd31b3374..25b1958b7 100644
 +		pico_swan/pico_swan_ddc.c
 +		pico_swan/pico_swan_ddc.h
 +		pico_swan/pico_swan_display_params.h
++		pico_swan/pico_swan_devices.c
++		pico_swan/pico_swan_devices.h
 +		pico_swan/pico_swan_hmd.c
 +		pico_swan/pico_swan_interface.h
++		pico_swan/pico_swan_services.c
++		pico_swan/pico_swan_services.h
 +		pico_swan/pico_swan_source.c
 +		pico_swan/pico_swan_source.h
 +		pico_swan/pico_swan_vendor.c
@@ -76,10 +81,10 @@ index bd31b3374..25b1958b7 100644
  	target_link_libraries(
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_builder.c b/src/xrt/drivers/pico_swan/pico_swan_builder.c
 new file mode 100644
-index 000000000..1a315efc2
+index 000000000..27882aac8
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_builder.c
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,126 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -144,6 +149,44 @@ index 000000000..1a315efc2
 +	}
 +	xsysd->xdevs[xsysd->xdev_count++] = head;
 +	ubrh->head = head;
++
++	// Optional devices, for what the source could start. Keyboard and body trackers are not
++	// exposed (README: no matching Monado device, vendor pairing chain missing).
++	const unsigned caps = pico_swan_hmd_get_caps(head);
++	if ((caps & PSWAN_CAP_CONTROLLERS) != 0) {
++		struct xrt_device *l = pico_swan_controller_create(head, 0);
++		struct xrt_device *r = pico_swan_controller_create(head, 1);
++		if (l != NULL) {
++			xsysd->xdevs[xsysd->xdev_count++] = l;
++			ubrh->left = l;
++		}
++		if (r != NULL) {
++			xsysd->xdevs[xsysd->xdev_count++] = r;
++			ubrh->right = r;
++		}
++	}
++	if ((caps & PSWAN_CAP_HANDS) != 0) {
++		struct xrt_device *l = pico_swan_hand_create(head, 0);
++		struct xrt_device *r = pico_swan_hand_create(head, 1);
++		if (l != NULL) {
++			xsysd->xdevs[xsysd->xdev_count++] = l;
++			ubrh->hand_tracking.unobstructed.left = l;
++		}
++		if (r != NULL) {
++			xsysd->xdevs[xsysd->xdev_count++] = r;
++			ubrh->hand_tracking.unobstructed.right = r;
++		}
++	}
++	if ((caps & PSWAN_CAP_EYES) != 0) {
++		struct xrt_device *e = pico_swan_eye_create(head);
++		if (e != NULL) {
++			xsysd->xdevs[xsysd->xdev_count++] = e;
++			ubrh->eyes = e;
++		}
++	}
++	U_LOG_I("pico_swan: %u devices (controllers %s, input %s, hands %s, eyes %s)", (unsigned)xsysd->xdev_count,
++	        (caps & PSWAN_CAP_CONTROLLERS) ? "yes" : "no", (caps & PSWAN_CAP_CTRL_INPUT) ? "yes" : "no",
++	        (caps & PSWAN_CAP_HANDS) ? "yes" : "no", (caps & PSWAN_CAP_EYES) ? "yes" : "no");
 +	return XRT_SUCCESS;
 +}
 +
@@ -1078,6 +1121,671 @@ index 000000000..70b1ce8a6
 +#ifdef __cplusplus
 +}
 +#endif
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_devices.c b/src/xrt/drivers/pico_swan/pico_swan_devices.c
+new file mode 100644
+index 000000000..c4c9bee6b
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_devices.c
+@@ -0,0 +1,591 @@
++// Copyright 2026, monado-pico contributors
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  PICO Space Pro controllers, hand tracking and eye gaze devices.
++ *
++ * All three get their data from the HMD's reader thread (pico_swan_devices.h).
++ *
++ * @ingroup drv_pico_swan
++ */
++
++#include "os/os_threading.h"
++#include "os/os_time.h"
++
++#include "math/m_api.h"
++#include "math/m_space.h"
++
++#include "util/u_debug.h"
++#include "util/u_device.h"
++#include "util/u_logging.h"
++#include "util/u_misc.h"
++#include "util/u_var.h"
++
++#include "pico_swan_convert.h"
++#include "pico_swan_devices.h"
++#include "pico_swan_interface.h"
++
++#include <math.h>
++#include <stdio.h>
++#include <string.h>
++
++DEBUG_GET_ONCE_LOG_OPTION(pswan_aux_log, "PICO_SWAN_LOG", U_LOGGING_INFO)
++
++//! Common head of the three device structs.
++struct pswan_aux
++{
++	struct xrt_device base;
++	enum pswan_aux_kind kind;
++	struct xrt_device *hmd; //!< NULL once the HMD is gone
++	struct os_mutex lock;   //!< protects the data pushed by the reader thread
++	enum u_logging_level log_level;
++};
++
++static inline struct pswan_aux *
++pswan_aux(struct xrt_device *xdev)
++{
++	return (struct pswan_aux *)xdev;
++}
++
++void
++pswan_aux_hmd_gone(struct xrt_device *xdev)
++{
++	pswan_aux(xdev)->hmd = NULL;
++}
++
++static void
++aux_init(struct pswan_aux *a, enum pswan_aux_kind kind, struct xrt_device *hmd, int index)
++{
++	a->kind = kind;
++	a->hmd = hmd;
++	a->log_level = debug_get_log_option_pswan_aux_log();
++	os_mutex_init(&a->lock);
++	// Same tracking space as the head pose (own origin object: the HMD may be destroyed first).
++	a->base.tracking_origin->type = XRT_TRACKING_TYPE_OTHER;
++	snprintf(a->base.tracking_origin->name, XRT_TRACKING_NAME_LEN, "PICO Vivian SLAM");
++	pico_swan_hmd_attach(hmd, kind, index, &a->base);
++}
++
++static void
++aux_fini(struct pswan_aux *a)
++{
++	if (a->hmd != NULL) {
++		pico_swan_hmd_detach(a->hmd, &a->base);
++	}
++	os_mutex_destroy(&a->lock);
++	u_var_remove_root(a);
++	u_device_free(&a->base);
++}
++
++static const struct xrt_space_relation relation_none = {.relation_flags = XRT_SPACE_RELATION_BITMASK_NONE};
++
++
++/*
++ *
++ * Controller.
++ *
++ */
++
++enum
++{
++	CI_PRIMARY_CLICK = 0, // X / A
++	CI_PRIMARY_TOUCH,
++	CI_SECONDARY_CLICK, // Y / B
++	CI_SECONDARY_TOUCH,
++	CI_SYSTEM_CLICK,
++	CI_TRIGGER_CLICK,
++	CI_TRIGGER_VALUE,
++	CI_TRIGGER_TOUCH,
++	CI_THUMBSTICK_CLICK,
++	CI_THUMBSTICK_TOUCH,
++	CI_THUMBSTICK,
++	CI_SQUEEZE_CLICK,
++	CI_SQUEEZE_VALUE,
++	CI_GRIP_POSE,
++	CI_AIM_POSE,
++	CI_MENU_CLICK, // left hand only (last, so the right hand simply has one input less)
++	CI_COUNT,
++};
++
++struct pswan_controller
++{
++	struct pswan_aux aux;
++	int hand; //!< 0 = left, 1 = right
++	enum pc_basis basis;
++
++	struct pswan_raw raw; //!< latest element, timestamps in CLOCK_MONOTONIC
++	bool have_raw;
++	struct pswan_ctrl_input in;
++	bool have_input;
++
++	// Stats (u_var).
++	struct xrt_pose last_pose;
++	uint64_t poses;
++	uint64_t input_records;
++	uint64_t haptic_requests;
++	int32_t last_confidence;
++};
++
++static inline struct pswan_controller *
++pswan_controller(struct xrt_device *xdev)
++{
++	return (struct pswan_controller *)xdev;
++}
++
++void
++pswan_controller_push_pose(struct xrt_device *xdev, const struct pswan_raw *raw)
++{
++	struct pswan_controller *c = pswan_controller(xdev);
++	os_mutex_lock(&c->aux.lock);
++	c->raw = *raw;
++	c->have_raw = true;
++	c->poses++;
++	c->last_confidence = raw->confidence;
++	os_mutex_unlock(&c->aux.lock);
++}
++
++void
++pswan_controller_push_input(struct xrt_device *xdev, const struct pswan_ctrl_input *in)
++{
++	struct pswan_controller *c = pswan_controller(xdev);
++	os_mutex_lock(&c->aux.lock);
++	c->in = *in;
++	c->have_input = true;
++	c->input_records++;
++	os_mutex_unlock(&c->aux.lock);
++}
++
++static inline float
++clamp01(float v)
++{
++	return isfinite(v) ? (v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v)) : 0.0f;
++}
++
++static inline float
++clamp11(float v)
++{
++	return isfinite(v) ? (v < -1.0f ? -1.0f : (v > 1.0f ? 1.0f : v)) : 0.0f;
++}
++
++static xrt_result_t
++pswan_controller_update_inputs(struct xrt_device *xdev)
++{
++	struct pswan_controller *c = pswan_controller(xdev);
++	const int64_t now = (int64_t)os_monotonic_get_ns();
++
++	os_mutex_lock(&c->aux.lock);
++	struct pswan_ctrl_input in = c->in;
++	// No input source (real device, see pico_swan_services.h) or a stale one: inputs inactive.
++	const bool have = c->have_input && now - in.ts < PSWAN_AUX_STALE_NS;
++	os_mutex_unlock(&c->aux.lock);
++
++	for (uint32_t i = 0; i < xdev->input_count; i++) {
++		struct xrt_input *x = &xdev->inputs[i];
++		if (i == CI_GRIP_POSE || i == CI_AIM_POSE) {
++			x->active = true;
++			x->timestamp = now;
++			continue;
++		}
++		x->active = have;
++		x->timestamp = have ? in.ts : now;
++		U_ZERO(&x->value);
++	}
++	if (!have) {
++		return XRT_SUCCESS;
++	}
++
++	const float trigger = clamp01(in.trigger), squeeze = clamp01(in.squeeze);
++	struct xrt_input *x = xdev->inputs;
++	x[CI_PRIMARY_CLICK].value.boolean = (in.buttons & PSWAN_BTN_PRIMARY) != 0;
++	x[CI_PRIMARY_TOUCH].value.boolean = (in.buttons & (PSWAN_BTN_PRIMARY_TOUCH | PSWAN_BTN_PRIMARY)) != 0;
++	x[CI_SECONDARY_CLICK].value.boolean = (in.buttons & PSWAN_BTN_SECONDARY) != 0;
++	x[CI_SECONDARY_TOUCH].value.boolean = (in.buttons & (PSWAN_BTN_SECONDARY_TOUCH | PSWAN_BTN_SECONDARY)) != 0;
++	x[CI_SYSTEM_CLICK].value.boolean = (in.buttons & PSWAN_BTN_SYSTEM) != 0;
++	x[CI_TRIGGER_CLICK].value.boolean = trigger >= PSWAN_CTRL_CLICK_THRESHOLD;
++	x[CI_TRIGGER_VALUE].value.vec1.x = trigger;
++	x[CI_TRIGGER_TOUCH].value.boolean = (in.buttons & PSWAN_BTN_TRIGGER_TOUCH) != 0 || trigger > 0.0f;
++	x[CI_THUMBSTICK_CLICK].value.boolean = (in.buttons & PSWAN_BTN_THUMBSTICK) != 0;
++	x[CI_THUMBSTICK_TOUCH].value.boolean =
++	    (in.buttons & (PSWAN_BTN_THUMBSTICK_TOUCH | PSWAN_BTN_THUMBSTICK)) != 0;
++	x[CI_THUMBSTICK].value.vec2.x = clamp11(in.thumbstick[0]);
++	x[CI_THUMBSTICK].value.vec2.y = clamp11(in.thumbstick[1]);
++	x[CI_SQUEEZE_CLICK].value.boolean = squeeze >= PSWAN_CTRL_CLICK_THRESHOLD;
++	x[CI_SQUEEZE_VALUE].value.vec1.x = squeeze;
++	if (c->hand == 0) {
++		x[CI_MENU_CLICK].value.boolean = (in.buttons & PSWAN_BTN_MENU) != 0;
++	}
++	return XRT_SUCCESS;
++}
++
++static xrt_result_t
++pswan_controller_get_tracked_pose(struct xrt_device *xdev,
++                                  enum xrt_input_name name,
++                                  int64_t at_timestamp_ns,
++                                  struct xrt_space_relation *out_relation)
++{
++	struct pswan_controller *c = pswan_controller(xdev);
++	if (name != XRT_INPUT_PICO4_GRIP_POSE && name != XRT_INPUT_PICO4_AIM_POSE) {
++		U_LOG_XDEV_UNSUPPORTED_INPUT(&c->aux.base, c->aux.log_level, name);
++		return XRT_ERROR_INPUT_UNSUPPORTED;
++	}
++	*out_relation = relation_none;
++
++	const int64_t now = (int64_t)os_monotonic_get_ns();
++	os_mutex_lock(&c->aux.lock);
++	const struct pswan_raw raw = c->raw;
++	const bool have = c->have_raw;
++	os_mutex_unlock(&c->aux.lock);
++	if (!have || now - raw.ts > PSWAN_AUX_STALE_NS || !pswan_raw_sane(&raw)) {
++		return XRT_SUCCESS;
++	}
++
++	// Same time rule and predictor as the head, without the head offset. [inferred] the
++	// confidence byte means the same as for the head: position valid only when it is 1.
++	const int64_t t = pswan_normalize_predict_time(at_timestamp_ns, now);
++	struct pswan_predicted p;
++	pswan_ctrl_predict(&raw, t, c->basis, &p);
++	struct pswan_track_flags f;
++	pswan_track_flags_compute(p.confidence, p.error_type, true, &f);
++	pswan_predicted_to_relation(&p, &f, out_relation);
++	// [inferred] the tracked pose is the grip pose; the aim pose offset is unknown, so both
++	// poses are the same for now.
++	c->last_pose = out_relation->pose;
++	return XRT_SUCCESS;
++}
++
++static xrt_result_t
++pswan_controller_set_output(struct xrt_device *xdev, enum xrt_output_name name, const struct xrt_output_value *value)
++{
++	// Haptics go through the vendor controller stack, which is not available: accepted and dropped.
++	struct pswan_controller *c = pswan_controller(xdev);
++	(void)name;
++	(void)value;
++	c->haptic_requests++;
++	return XRT_SUCCESS;
++}
++
++static xrt_result_t
++pswan_controller_get_battery_status(struct xrt_device *xdev, bool *out_present, bool *out_charging, float *out_charge)
++{
++	struct pswan_controller *c = pswan_controller(xdev);
++	os_mutex_lock(&c->aux.lock);
++	*out_present = c->have_input;
++	*out_charging = false;
++	*out_charge = c->have_input ? clamp01((float)c->in.battery_percent / 100.0f) : 0.0f;
++	os_mutex_unlock(&c->aux.lock);
++	return XRT_SUCCESS;
++}
++
++static void
++pswan_controller_destroy(struct xrt_device *xdev)
++{
++	aux_fini(pswan_aux(xdev));
++}
++
++static struct xrt_binding_input_pair simple_inputs_left[4] = {
++    {XRT_INPUT_SIMPLE_SELECT_CLICK, XRT_INPUT_PICO4_TRIGGER_VALUE},
++    {XRT_INPUT_SIMPLE_MENU_CLICK, XRT_INPUT_PICO4_MENU_CLICK},
++    {XRT_INPUT_SIMPLE_GRIP_POSE, XRT_INPUT_PICO4_GRIP_POSE},
++    {XRT_INPUT_SIMPLE_AIM_POSE, XRT_INPUT_PICO4_AIM_POSE},
++};
++
++static struct xrt_binding_input_pair simple_inputs_right[4] = {
++    {XRT_INPUT_SIMPLE_SELECT_CLICK, XRT_INPUT_PICO4_TRIGGER_VALUE},
++    {XRT_INPUT_SIMPLE_MENU_CLICK, XRT_INPUT_PICO4_B_CLICK},
++    {XRT_INPUT_SIMPLE_GRIP_POSE, XRT_INPUT_PICO4_GRIP_POSE},
++    {XRT_INPUT_SIMPLE_AIM_POSE, XRT_INPUT_PICO4_AIM_POSE},
++};
++
++static struct xrt_binding_output_pair simple_outputs[1] = {
++    {XRT_OUTPUT_NAME_SIMPLE_VIBRATION, XRT_OUTPUT_NAME_PICO4_HAPTIC},
++};
++
++static struct xrt_binding_profile binding_profiles_left[1] = {
++    {
++        .name = XRT_DEVICE_SIMPLE_CONTROLLER,
++        .inputs = simple_inputs_left,
++        .input_count = ARRAY_SIZE(simple_inputs_left),
++        .outputs = simple_outputs,
++        .output_count = ARRAY_SIZE(simple_outputs),
++    },
++};
++
++static struct xrt_binding_profile binding_profiles_right[1] = {
++    {
++        .name = XRT_DEVICE_SIMPLE_CONTROLLER,
++        .inputs = simple_inputs_right,
++        .input_count = ARRAY_SIZE(simple_inputs_right),
++        .outputs = simple_outputs,
++        .output_count = ARRAY_SIZE(simple_outputs),
++    },
++};
++
++struct xrt_device *
++pico_swan_controller_create(struct xrt_device *hmd, int hand)
++{
++	if (hmd == NULL || hand < 0 || hand > 1) {
++		return NULL;
++	}
++	const uint32_t input_count = hand == 0 ? CI_COUNT : CI_COUNT - 1;
++	struct pswan_controller *c =
++	    U_DEVICE_ALLOCATE(struct pswan_controller, U_DEVICE_ALLOC_TRACKING_NONE, input_count, 1);
++	if (c == NULL) {
++		return NULL;
++	}
++	struct xrt_device *x = &c->aux.base;
++	c->hand = hand;
++	c->basis = pico_swan_hmd_basis(hmd);
++	c->last_pose = (struct xrt_pose)XRT_POSE_IDENTITY;
++
++	// The PICO 4 profile is the closest one Monado knows; the Space Pro controller's own
++	// buttons were not checked against it.
++	x->name = XRT_DEVICE_PICO4_CONTROLLER;
++	x->device_type = hand == 0 ? XRT_DEVICE_TYPE_LEFT_HAND_CONTROLLER : XRT_DEVICE_TYPE_RIGHT_HAND_CONTROLLER;
++	snprintf(x->str, XRT_DEVICE_NAME_LEN, "PICO Space Pro controller (%s)", hand == 0 ? "left" : "right");
++	snprintf(x->serial, XRT_DEVICE_NAME_LEN, "pico-swan-controller-%d", hand);
++	x->supported.orientation_tracking = true;
++	x->supported.position_tracking = true;
++	x->supported.battery_status = true;
++	x->update_inputs = pswan_controller_update_inputs;
++	x->get_tracked_pose = pswan_controller_get_tracked_pose;
++	x->set_output = pswan_controller_set_output;
++	x->get_battery_status = pswan_controller_get_battery_status;
++	x->destroy = pswan_controller_destroy;
++	x->binding_profiles = hand == 0 ? binding_profiles_left : binding_profiles_right;
++	x->binding_profile_count = 1;
++
++	x->inputs[CI_PRIMARY_CLICK].name = hand == 0 ? XRT_INPUT_PICO4_X_CLICK : XRT_INPUT_PICO4_A_CLICK;
++	x->inputs[CI_PRIMARY_TOUCH].name = hand == 0 ? XRT_INPUT_PICO4_X_TOUCH : XRT_INPUT_PICO4_A_TOUCH;
++	x->inputs[CI_SECONDARY_CLICK].name = hand == 0 ? XRT_INPUT_PICO4_Y_CLICK : XRT_INPUT_PICO4_B_CLICK;
++	x->inputs[CI_SECONDARY_TOUCH].name = hand == 0 ? XRT_INPUT_PICO4_Y_TOUCH : XRT_INPUT_PICO4_B_TOUCH;
++	x->inputs[CI_SYSTEM_CLICK].name = XRT_INPUT_PICO4_SYSTEM_CLICK;
++	x->inputs[CI_TRIGGER_CLICK].name = XRT_INPUT_PICO4_TRIGGER_CLICK;
++	x->inputs[CI_TRIGGER_VALUE].name = XRT_INPUT_PICO4_TRIGGER_VALUE;
++	x->inputs[CI_TRIGGER_TOUCH].name = XRT_INPUT_PICO4_TRIGGER_TOUCH;
++	x->inputs[CI_THUMBSTICK_CLICK].name = XRT_INPUT_PICO4_THUMBSTICK_CLICK;
++	x->inputs[CI_THUMBSTICK_TOUCH].name = XRT_INPUT_PICO4_THUMBSTICK_TOUCH;
++	x->inputs[CI_THUMBSTICK].name = XRT_INPUT_PICO4_THUMBSTICK;
++	x->inputs[CI_SQUEEZE_CLICK].name = XRT_INPUT_PICO4_SQUEEZE_CLICK;
++	x->inputs[CI_SQUEEZE_VALUE].name = XRT_INPUT_PICO4_SQUEEZE_VALUE;
++	x->inputs[CI_GRIP_POSE].name = XRT_INPUT_PICO4_GRIP_POSE;
++	x->inputs[CI_AIM_POSE].name = XRT_INPUT_PICO4_AIM_POSE;
++	if (hand == 0) {
++		x->inputs[CI_MENU_CLICK].name = XRT_INPUT_PICO4_MENU_CLICK;
++	}
++	x->outputs[0].name = XRT_OUTPUT_NAME_PICO4_HAPTIC;
++
++	aux_init(&c->aux, PSWAN_AUX_CONTROLLER, hmd, hand);
++
++	u_var_add_root(c, x->str, true);
++	u_var_add_pose(c, &c->last_pose, "last_pose");
++	u_var_add_ro_u64(c, &c->poses, "poses");
++	u_var_add_ro_u64(c, &c->input_records, "input_records");
++	u_var_add_ro_u64(c, &c->haptic_requests, "haptic_requests");
++	u_var_add_ro_i32(c, &c->last_confidence, "last_confidence");
++	return x;
++}
++
++
++/*
++ *
++ * Hand tracking.
++ *
++ */
++
++struct pswan_hand
++{
++	struct pswan_aux aux;
++	int hand;
++	struct xrt_hand_joint_set set;
++	int64_t ts;
++	bool have;
++	uint64_t frames;
++};
++
++void
++pswan_hand_push(struct xrt_device *xdev, const struct xrt_hand_joint_set *set, int64_t ts)
++{
++	struct pswan_hand *h = (struct pswan_hand *)xdev;
++	os_mutex_lock(&h->aux.lock);
++	h->set = *set;
++	h->ts = ts;
++	h->have = true;
++	h->frames++;
++	os_mutex_unlock(&h->aux.lock);
++}
++
++static xrt_result_t
++pswan_hand_get_hand_tracking(struct xrt_device *xdev,
++                             enum xrt_input_name name,
++                             int64_t desired_timestamp_ns,
++                             struct xrt_hand_joint_set *out_value,
++                             int64_t *out_timestamp_ns)
++{
++	struct pswan_hand *h = (struct pswan_hand *)xdev;
++	const enum xrt_input_name mine = h->hand == 0 ? XRT_INPUT_HT_UNOBSTRUCTED_LEFT : XRT_INPUT_HT_UNOBSTRUCTED_RIGHT;
++	if (name != mine) {
++		U_LOG_XDEV_UNSUPPORTED_INPUT(&h->aux.base, h->aux.log_level, name);
++		return XRT_ERROR_INPUT_UNSUPPORTED;
++	}
++	(void)desired_timestamp_ns; // the latest sample is returned as it is (no prediction)
++
++	const int64_t now = (int64_t)os_monotonic_get_ns();
++	os_mutex_lock(&h->aux.lock);
++	*out_value = h->set;
++	*out_timestamp_ns = h->have ? h->ts : now;
++	const bool fresh = h->have && now - h->ts <= PSWAN_AUX_STALE_NS;
++	os_mutex_unlock(&h->aux.lock);
++	if (!fresh) {
++		memset(out_value, 0, sizeof(*out_value));
++		out_value->hand_pose.relation_flags = XRT_SPACE_RELATION_BITMASK_NONE;
++	}
++	return XRT_SUCCESS;
++}
++
++static void
++pswan_hand_destroy(struct xrt_device *xdev)
++{
++	aux_fini(pswan_aux(xdev));
++}
++
++struct xrt_device *
++pico_swan_hand_create(struct xrt_device *hmd, int hand)
++{
++	if (hmd == NULL || hand < 0 || hand > 1) {
++		return NULL;
++	}
++	struct pswan_hand *h = U_DEVICE_ALLOCATE(struct pswan_hand, U_DEVICE_ALLOC_TRACKING_NONE, 1, 0);
++	if (h == NULL) {
++		return NULL;
++	}
++	struct xrt_device *x = &h->aux.base;
++	h->hand = hand;
++	h->set.hand_pose.relation_flags = XRT_SPACE_RELATION_BITMASK_NONE;
++	x->name = XRT_DEVICE_HAND_TRACKER;
++	x->device_type = XRT_DEVICE_TYPE_HAND_TRACKER;
++	snprintf(x->str, XRT_DEVICE_NAME_LEN, "PICO Space Pro hand tracking (%s)", hand == 0 ? "left" : "right");
++	snprintf(x->serial, XRT_DEVICE_NAME_LEN, "pico-swan-hand-%d", hand);
++	x->supported.hand_tracking = true;
++	x->update_inputs = u_device_noop_update_inputs;
++	x->get_hand_tracking = pswan_hand_get_hand_tracking;
++	x->destroy = pswan_hand_destroy;
++	x->inputs[0].name = hand == 0 ? XRT_INPUT_HT_UNOBSTRUCTED_LEFT : XRT_INPUT_HT_UNOBSTRUCTED_RIGHT;
++	x->inputs[0].active = true;
++
++	aux_init(&h->aux, PSWAN_AUX_HAND, hmd, hand);
++	u_var_add_root(h, x->str, true);
++	u_var_add_ro_u64(h, &h->frames, "frames");
++	return x;
++}
++
++
++/*
++ *
++ * Eye gaze.
++ *
++ */
++
++struct pswan_eye
++{
++	struct pswan_aux aux;
++	struct pswan_eye_config cfg;
++	struct xrt_pose local; //!< relative to the head pose
++	bool valid;
++	int64_t ts;
++	bool have;
++	uint64_t frames;
++	uint64_t invalid_frames;
++};
++
++void
++pswan_eye_push(struct xrt_device *xdev, const struct pc_eye_result *r, int64_t ts)
++{
++	struct pswan_eye *e = (struct pswan_eye *)xdev;
++	struct xrt_pose local;
++	const bool valid = pswan_eye_to_local_pose(r, &e->cfg, &local);
++	os_mutex_lock(&e->aux.lock);
++	e->local = local;
++	e->valid = valid;
++	e->ts = ts;
++	e->have = true;
++	e->frames++;
++	e->invalid_frames += valid ? 0 : 1;
++	os_mutex_unlock(&e->aux.lock);
++}
++
++static xrt_result_t
++pswan_eye_get_tracked_pose(struct xrt_device *xdev,
++                           enum xrt_input_name name,
++                           int64_t at_timestamp_ns,
++                           struct xrt_space_relation *out_relation)
++{
++	struct pswan_eye *e = (struct pswan_eye *)xdev;
++	if (name != XRT_INPUT_GENERIC_EYE_GAZE_POSE) {
++		U_LOG_XDEV_UNSUPPORTED_INPUT(&e->aux.base, e->aux.log_level, name);
++		return XRT_ERROR_INPUT_UNSUPPORTED;
++	}
++	*out_relation = relation_none;
++
++	const int64_t now = (int64_t)os_monotonic_get_ns();
++	os_mutex_lock(&e->aux.lock);
++	const struct xrt_pose local = e->local;
++	const bool usable = e->have && e->valid && now - e->ts <= PSWAN_AUX_STALE_NS;
++	os_mutex_unlock(&e->aux.lock);
++	struct xrt_device *hmd = e->aux.hmd;
++	if (!usable || hmd == NULL) {
++		return XRT_SUCCESS;
++	}
++
++	// The gaze is fixed to the headset: compose it with the head pose at the requested time.
++	struct xrt_space_relation head;
++	xrt_result_t xret = xrt_device_get_tracked_pose(hmd, XRT_INPUT_GENERIC_HEAD_POSE, at_timestamp_ns, &head);
++	if (xret != XRT_SUCCESS) {
++		return xret;
++	}
++	struct xrt_relation_chain xrc = {0};
++	m_relation_chain_push_pose(&xrc, &local);
++	m_relation_chain_push_relation(&xrc, &head);
++	m_relation_chain_resolve(&xrc, out_relation);
++	return XRT_SUCCESS;
++}
++
++static void
++pswan_eye_destroy(struct xrt_device *xdev)
++{
++	aux_fini(pswan_aux(xdev));
++}
++
++struct xrt_device *
++pico_swan_eye_create(struct xrt_device *hmd)
++{
++	if (hmd == NULL) {
++		return NULL;
++	}
++	struct pswan_eye *e = U_DEVICE_ALLOCATE(struct pswan_eye, U_DEVICE_ALLOC_TRACKING_NONE, 1, 0);
++	if (e == NULL) {
++		return NULL;
++	}
++	struct xrt_device *x = &e->aux.base;
++	pswan_eye_config_defaults(&e->cfg);
++	// Both are assumptions (pico_swan_services.h), so they can be changed for bring-up.
++	e->cfg.z_forward = debug_get_bool_option("PICO_SWAN_EYE_Z_FORWARD", e->cfg.z_forward);
++	e->cfg.position_scale = debug_get_float_option("PICO_SWAN_EYE_POS_SCALE", e->cfg.position_scale);
++	e->local = (struct xrt_pose)XRT_POSE_IDENTITY;
++
++	x->name = XRT_DEVICE_EYE_GAZE_INTERACTION;
++	x->device_type = XRT_DEVICE_TYPE_EYE_TRACKER;
++	snprintf(x->str, XRT_DEVICE_NAME_LEN, "PICO Space Pro eye gaze");
++	snprintf(x->serial, XRT_DEVICE_NAME_LEN, "pico-swan-eye-0");
++	x->supported.eye_gaze = true;
++	x->update_inputs = u_device_noop_update_inputs;
++	x->get_tracked_pose = pswan_eye_get_tracked_pose;
++	x->destroy = pswan_eye_destroy;
++	x->inputs[0].name = XRT_INPUT_GENERIC_EYE_GAZE_POSE;
++	x->inputs[0].active = true;
++
++	aux_init(&e->aux, PSWAN_AUX_EYE, hmd, 0);
++	u_var_add_root(e, x->str, true);
++	u_var_add_ro_u64(e, &e->frames, "frames");
++	u_var_add_ro_u64(e, &e->invalid_frames, "invalid_frames");
++	return x;
++}
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_devices.h b/src/xrt/drivers/pico_swan/pico_swan_devices.h
+new file mode 100644
+index 000000000..09cabb212
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_devices.h
+@@ -0,0 +1,62 @@
++// Copyright 2026, monado-pico contributors
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Internal interface between the HMD (which owns the source and the reader thread)
++ *         and the controller / hand / eye devices it feeds.
++ * @ingroup drv_pico_swan
++ */
++
++#pragma once
++
++#include "xrt/xrt_defines.h"
++#include "xrt/xrt_device.h"
++
++#include "pico_swan_services.h"
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++enum pswan_aux_kind
++{
++	PSWAN_AUX_CONTROLLER = 0,
++	PSWAN_AUX_HAND = 1,
++	PSWAN_AUX_EYE = 2,
++};
++
++//! Data older than this is reported as not tracked (controller off, hand out of view, ...).
++#define PSWAN_AUX_STALE_NS (500LL * 1000LL * 1000LL)
++
++/*
++ * HMD side. A device registers itself when created and unregisters in its destroy function;
++ * the HMD tells the devices still registered when it goes away first.
++ */
++void
++pico_swan_hmd_attach(struct xrt_device *hmd, enum pswan_aux_kind kind, int index, struct xrt_device *aux);
++void
++pico_swan_hmd_detach(struct xrt_device *hmd, struct xrt_device *aux);
++enum pc_basis
++pico_swan_hmd_basis(struct xrt_device *hmd);
++
++/*
++ * Device side, called by the HMD's reader thread. Timestamps are CLOCK_MONOTONIC.
++ */
++//! @p raw: ts / ts2 already rebased.
++void
++pswan_controller_push_pose(struct xrt_device *xdev, const struct pswan_raw *raw);
++//! @p in: ts already rebased.
++void
++pswan_controller_push_input(struct xrt_device *xdev, const struct pswan_ctrl_input *in);
++//! @p set: joints in the tracking space (already composed with the head pose).
++void
++pswan_hand_push(struct xrt_device *xdev, const struct xrt_hand_joint_set *set, int64_t ts);
++void
++pswan_eye_push(struct xrt_device *xdev, const struct pc_eye_result *r, int64_t ts);
++//! The HMD is being destroyed: forget it.
++void
++pswan_aux_hmd_gone(struct xrt_device *xdev);
++
++#ifdef __cplusplus
++}
++#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_display_params.h b/src/xrt/drivers/pico_swan/pico_swan_display_params.h
 new file mode 100644
 index 000000000..c6e4ce43b
@@ -1206,10 +1914,10 @@ index 000000000..c6e4ce43b
 +#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_hmd.c b/src/xrt/drivers/pico_swan/pico_swan_hmd.c
 new file mode 100644
-index 000000000..fc321eda5
+index 000000000..23e13357a
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_hmd.c
-@@ -0,0 +1,760 @@
+@@ -0,0 +1,941 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -1236,6 +1944,7 @@ index 000000000..fc321eda5
 +
 +#include "pico_swan_convert.h"
 +#include "pico_swan_ddc.h"
++#include "pico_swan_devices.h"
 +#include "pico_swan_display_params.h"
 +#include "pico_swan_interface.h"
 +#include "pico_swan_source.h"
@@ -1289,6 +1998,16 @@ index 000000000..fc321eda5
 +
 +	struct pswan_clock clock;
 +	struct pswan_track_sm sm;
++
++	//! Controller / hand / eye devices fed by the reader thread (NULL = none); aux_lock guards them.
++	struct os_mutex aux_lock;
++	struct xrt_device *aux_ctrl[2];
++	struct xrt_device *aux_hand[2];
++	struct xrt_device *aux_eye;
++	int64_t aux_ctrl_last_ts[2];
++	int64_t aux_hand_last_ts[2];
++	int64_t aux_eye_last_ts;
++	bool hand_frame_world; //!< PICO_SWAN_HAND_FRAME=world
 +
 +	float soft_ipd_m; //!< PICO_SWAN_IPD_MM or the vendor soft IPD
 +	float ipd_m;      //!< in use
@@ -1492,6 +2211,152 @@ index 000000000..fc321eda5
 +	}
 +}
 +
++static xrt_result_t
++pico_swan_hmd_get_tracked_pose(struct xrt_device *xdev,
++                               enum xrt_input_name name,
++                               int64_t at_timestamp_ns,
++                               struct xrt_space_relation *out_relation);
++
++//! Element timestamp (Vivian clock) -> CLOCK_MONOTONIC, like the head samples.
++static int64_t
++aux_ts(struct pico_swan_hmd *h, int64_t ts_vivian, int64_t now)
++{
++	const int64_t ts_host = pc_time_has_offset() ? pc_time_vivian_to_host(ts_vivian) : 0;
++	return pswan_clock_to_host(&h->clock, ts_vivian, ts_host, now);
++}
++
++/*!
++ * Controller, hand and eye queues -> their devices. The source calls are made even when no
++ * device is attached, so the queues do not back up.
++ */
++static void
++poll_aux(struct pico_swan_hmd *h, int64_t now)
++{
++	const unsigned caps = h->src->caps;
++
++	struct pswan_ctrl_frame cf;
++	if ((caps & PSWAN_CAP_CONTROLLERS) != 0 && pswan_source_read_controllers(h->src, &cf) > 0) {
++		for (int i = 0; i < 2; i++) {
++			struct pswan_raw r = cf.raw[i];
++			if (r.ts <= 0 || !pswan_raw_sane(&r)) {
++				continue; // controller not tracked (all-zero result) or garbage
++			}
++			const int64_t ts = aux_ts(h, r.ts, now);
++			if (ts <= h->aux_ctrl_last_ts[i]) {
++				continue;
++			}
++			h->aux_ctrl_last_ts[i] = ts;
++			const int64_t delta = ts - r.ts;
++			if (r.ts2 > 0 && r.ts2 <= r.ts) {
++				r.ts2 += delta;
++			} else {
++				r.ts2 = ts;
++				memcpy(r.pos2, r.pos, sizeof(r.pos2));
++				memcpy(r.rot2, r.rot, sizeof(r.rot2));
++			}
++			r.ts = ts;
++			os_mutex_lock(&h->aux_lock);
++			if (h->aux_ctrl[i] != NULL) {
++				pswan_controller_push_pose(h->aux_ctrl[i], &r);
++			}
++			os_mutex_unlock(&h->aux_lock);
++		}
++	}
++
++	struct pswan_ctrl_input in;
++	for (int k = 0; k < 64 && (caps & PSWAN_CAP_CTRL_INPUT) != 0 && pswan_source_read_ctrl_input(h->src, &in) > 0; k++) {
++		in.ts = aux_ts(h, in.ts, now);
++		os_mutex_lock(&h->aux_lock);
++		if (h->aux_ctrl[in.hand] != NULL) {
++			pswan_controller_push_input(h->aux_ctrl[in.hand], &in);
++		}
++		os_mutex_unlock(&h->aux_lock);
++	}
++
++	struct pc_hand_state hs;
++	for (int k = 0; k < 16 && (caps & PSWAN_CAP_HANDS) != 0 && pswan_source_read_hand(h->src, &hs) > 0; k++) {
++		const int i = pswan_hand_index(&hs);
++		if (i < 0) {
++			continue;
++		}
++		const int64_t ts = aux_ts(h, hs.sample_ts != 0 ? hs.sample_ts : hs.head.timestamp_vivian, now);
++		if (ts <= h->aux_hand_last_ts[i]) {
++			continue;
++		}
++		h->aux_hand_last_ts[i] = ts;
++		// Hand poses are relative to the headset: use the head pose of the hand's sample time.
++		struct xrt_space_relation head;
++		struct xrt_hand_joint_set set;
++		pico_swan_hmd_get_tracked_pose(&h->base, XRT_INPUT_GENERIC_HEAD_POSE, ts, &head);
++		pswan_hand_to_joint_set(&hs, h->hand_frame_world ? NULL : &head, &set);
++		os_mutex_lock(&h->aux_lock);
++		if (h->aux_hand[i] != NULL) {
++			pswan_hand_push(h->aux_hand[i], &set, ts);
++		}
++		os_mutex_unlock(&h->aux_lock);
++	}
++
++	struct pc_eye_result er;
++	if ((caps & PSWAN_CAP_EYES) != 0 && pswan_source_read_eye(h->src, &er) > 0) {
++		const int64_t ts = aux_ts(h, er.timestamp != 0 ? er.timestamp : er.head.timestamp_vivian, now);
++		if (ts > h->aux_eye_last_ts) {
++			h->aux_eye_last_ts = ts;
++			os_mutex_lock(&h->aux_lock);
++			if (h->aux_eye != NULL) {
++				pswan_eye_push(h->aux_eye, &er, ts);
++			}
++			os_mutex_unlock(&h->aux_lock);
++		}
++	}
++}
++
++void
++pico_swan_hmd_attach(struct xrt_device *hmd, enum pswan_aux_kind kind, int index, struct xrt_device *aux)
++{
++	struct pico_swan_hmd *h = pico_swan_hmd(hmd);
++	os_mutex_lock(&h->aux_lock);
++	if (kind == PSWAN_AUX_CONTROLLER && index >= 0 && index < 2) {
++		h->aux_ctrl[index] = aux;
++	} else if (kind == PSWAN_AUX_HAND && index >= 0 && index < 2) {
++		h->aux_hand[index] = aux;
++	} else if (kind == PSWAN_AUX_EYE) {
++		h->aux_eye = aux;
++	}
++	os_mutex_unlock(&h->aux_lock);
++}
++
++void
++pico_swan_hmd_detach(struct xrt_device *hmd, struct xrt_device *aux)
++{
++	struct pico_swan_hmd *h = pico_swan_hmd(hmd);
++	os_mutex_lock(&h->aux_lock);
++	for (int i = 0; i < 2; i++) {
++		if (h->aux_ctrl[i] == aux) {
++			h->aux_ctrl[i] = NULL;
++		}
++		if (h->aux_hand[i] == aux) {
++			h->aux_hand[i] = NULL;
++		}
++	}
++	if (h->aux_eye == aux) {
++		h->aux_eye = NULL;
++	}
++	os_mutex_unlock(&h->aux_lock);
++}
++
++enum pc_basis
++pico_swan_hmd_basis(struct xrt_device *hmd)
++{
++	return pico_swan_hmd(hmd)->basis;
++}
++
++unsigned
++pico_swan_hmd_get_caps(struct xrt_device *hmd)
++{
++	struct pico_swan_hmd *h = pico_swan_hmd(hmd);
++	return h->src != NULL ? h->src->caps : 0;
++}
++
 +static void
 +poll_ipd(struct pico_swan_hmd *h)
 +{
@@ -1552,6 +2417,8 @@ index 000000000..fc321eda5
 +			os_nanosleep(100 * U_TIME_1MS_IN_NS);
 +		}
 +
++		poll_aux(h, now);
++
 +		// TODO: replace polling with an eventfd / futex once the LiteQueue notification path is known.
 +		os_nanosleep(U_TIME_1MS_IN_NS);
 +
@@ -1577,6 +2444,20 @@ index 000000000..fc321eda5
 +		os_thread_helper_stop_and_wait(&h->oth);
 +	}
 +	os_thread_helper_destroy(&h->oth);
++
++	// Devices that outlive the HMD keep working as "not tracked".
++	for (int i = 0; i < 2; i++) {
++		if (h->aux_ctrl[i] != NULL) {
++			pswan_aux_hmd_gone(h->aux_ctrl[i]);
++		}
++		if (h->aux_hand[i] != NULL) {
++			pswan_aux_hmd_gone(h->aux_hand[i]);
++		}
++	}
++	if (h->aux_eye != NULL) {
++		pswan_aux_hmd_gone(h->aux_eye);
++	}
++	os_mutex_destroy(&h->aux_lock);
 +
 +	if (h->src != NULL) {
 +		pswan_source_stop(h->src);
@@ -1838,6 +2719,7 @@ index 000000000..fc321eda5
 +	h->log_level = debug_get_log_option_pswan_log();
 +	h->last_pose = (struct xrt_pose)XRT_POSE_IDENTITY;
 +	os_mutex_init(&h->lock);
++	os_mutex_init(&h->aux_lock);
 +	m_relation_history_create(&h->history);
 +	os_thread_helper_init(&h->oth);
 +
@@ -1856,6 +2738,13 @@ index 000000000..fc321eda5
 +	smc.restart_enabled = restart_ms > 0;
 +	smc.restart_after_ns = (int64_t)(restart_ms > 0 ? restart_ms : 0) * U_TIME_1MS_IN_NS;
 +	pswan_track_sm_init(&h->sm, &smc);
++
++	// Hand poses: relative to the headset (default, inferred) or already in the tracking space.
++	opt_str(buf, sizeof(buf), "PICO_SWAN_HAND_FRAME", "head");
++	h->hand_frame_world = strcmp(buf, "world") == 0;
++	if (strcmp(buf, "world") != 0 && strcmp(buf, "head") != 0) {
++		PSWAN_WARN(h, "unknown PICO_SWAN_HAND_FRAME '%s' (head, world), using head", buf);
++	}
 +
 +	// Clock.
 +	h->clock.host_is_qtimer = src->host_clock == PSWAN_HOST_CLOCK_QTIMER;
@@ -1972,10 +2861,10 @@ index 000000000..fc321eda5
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_interface.h b/src/xrt/drivers/pico_swan/pico_swan_interface.h
 new file mode 100644
-index 000000000..648c9d553
+index 000000000..df9cf079f
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_interface.h
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,83 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -1997,7 +2886,8 @@ index 000000000..648c9d553
 + * @defgroup drv_pico_swan PICO Space Pro driver
 + * @ingroup drv
 + *
-+ * @brief Head pose from the Vivian coprocessor (SlamDataQueue) via pico-copro.
++ * @brief Head pose, controllers, hand tracking and eye gaze from the Vivian coprocessor
++ *        (LiteQueue data, LiteRPC control) via pico-copro.
 + */
 +
 +struct xrt_device;
@@ -2014,6 +2904,40 @@ index 000000000..648c9d553
 +pico_swan_hmd_create(struct pswan_source *src);
 +
 +/*!
++ * What the HMD's started source delivers besides the head pose (enum pswan_source_caps).
++ *
++ * @ingroup drv_pico_swan
++ */
++unsigned
++pico_swan_hmd_get_caps(struct xrt_device *hmd);
++
++/*!
++ * Controller (0 = left, 1 = right), PICO 4 controller profile. Pose from ConDataQueue;
++ * buttons and axes only with the simulator / synthetic source (see README).
++ * Fed by @p hmd, which must be a pico_swan HMD; either may be destroyed first.
++ *
++ * @ingroup drv_pico_swan
++ */
++struct xrt_device *
++pico_swan_controller_create(struct xrt_device *hmd, int hand);
++
++/*!
++ * Hand tracking device for one hand (0 = left, 1 = right): 26 joints from HandDataQueue.
++ *
++ * @ingroup drv_pico_swan
++ */
++struct xrt_device *
++pico_swan_hand_create(struct xrt_device *hmd, int hand);
++
++/*!
++ * Eye gaze device (combined gaze from EyeDataQueue).
++ *
++ * @ingroup drv_pico_swan
++ */
++struct xrt_device *
++pico_swan_eye_create(struct xrt_device *hmd);
++
++/*!
 + * Builder: selected automatically when PICO_SWAN_ENABLE=1 or <pc_dev_root>/lq exists.
 + *
 + * @ingroup drv_pico_swan
@@ -2024,12 +2948,568 @@ index 000000000..648c9d553
 +#ifdef __cplusplus
 +}
 +#endif
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_services.c b/src/xrt/drivers/pico_swan/pico_swan_services.c
+new file mode 100644
+index 000000000..2d9a32ee8
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_services.c
+@@ -0,0 +1,369 @@
++// Copyright 2026, monado-pico contributors
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Controller, hand and eye data: element coding and conversion to Monado types.
++ * @ingroup drv_pico_swan
++ */
++
++#include "pico_swan_services.h"
++
++#include "math/m_api.h"
++#include "math/m_space.h"
++
++#include <errno.h>
++#include <math.h>
++#include <string.h>
++
++
++static void
++put_le32(uint8_t *p, uint32_t v)
++{
++	p[0] = (uint8_t)v;
++	p[1] = (uint8_t)(v >> 8);
++	p[2] = (uint8_t)(v >> 16);
++	p[3] = (uint8_t)(v >> 24);
++}
++
++static void
++put_le64(uint8_t *p, uint64_t v)
++{
++	put_le32(p, (uint32_t)v);
++	put_le32(p + 4, (uint32_t)(v >> 32));
++}
++
++static void
++put_f32(uint8_t *p, float f)
++{
++	uint32_t u;
++	memcpy(&u, &f, sizeof(u));
++	put_le32(p, u);
++}
++
++static uint32_t
++get_le32(const uint8_t *p)
++{
++	return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
++}
++
++static float
++get_f32(const uint8_t *p)
++{
++	uint32_t u = get_le32(p);
++	float f;
++	memcpy(&f, &u, sizeof(f));
++	return f;
++}
++
++static void
++put_posef(uint8_t *p, const struct pc_posef *v)
++{
++	for (int i = 0; i < 4; i++) {
++		put_f32(p + 4 * i, v->rot[i]);
++	}
++	for (int i = 0; i < 3; i++) {
++		put_f32(p + 16 + 4 * i, v->pos[i]);
++	}
++}
++
++
++/*
++ *
++ * Controllers.
++ *
++ */
++
++int
++pswan_ctrl_decode(const void *elem, size_t len, struct pswan_ctrl_frame *out)
++{
++	if (elem == NULL || out == NULL || len < PC_CON_ELEM_MIN) {
++		return -EINVAL;
++	}
++	// pswan_raw_decode() reads the algo_result_t at +PC_SLAM_HDR_SIZE of what it is given.
++	const uint8_t *e = (const uint8_t *)elem;
++	int r = pswan_raw_decode(e, PC_SLAM_ELEM_SIZE, &out->raw[0]);
++	if (r < 0) {
++		return r;
++	}
++	return pswan_raw_decode(e + PC_ALGO_RESULT_SIZE, PC_SLAM_ELEM_SIZE, &out->raw[1]);
++}
++
++void
++pswan_ctrl_encode(const struct pswan_ctrl_frame *in, int64_t header_ts, uint8_t *elem)
++{
++	uint8_t tmp[PC_SLAM_ELEM_SIZE];
++	memset(elem, 0, PC_CON_ELEM_MIN);
++	pswan_raw_encode(&in->raw[1], header_ts, tmp);
++	memcpy(elem + PC_ELEM_HDR_SIZE + PC_ALGO_RESULT_SIZE, tmp + PC_SLAM_HDR_SIZE, PC_ALGO_RESULT_SIZE);
++	pswan_raw_encode(&in->raw[0], header_ts, tmp);
++	memcpy(elem, tmp, PC_SLAM_ELEM_SIZE); // header + left result
++	put_le64(elem, (uint64_t)header_ts);
++}
++
++void
++pswan_ctrl_predict(const struct pswan_raw *in, int64_t t_ns, enum pc_basis basis, struct pswan_predicted *out)
++{
++	// status40 == 1 with a zero offset is the "pose as it is" path of the head predictor.
++	struct pswan_raw c = *in;
++	c.status = 1;
++	c.head_offset[0] = c.head_offset[1] = c.head_offset[2] = 0.0f;
++	pswan_predict(&c, t_ns, basis, out);
++	out->status = in->status;
++	memcpy(out->head_offset, in->head_offset, sizeof(out->head_offset));
++}
++
++int
++pswan_sim_input_decode(const void *elem, size_t len, struct pswan_ctrl_input *out)
++{
++	if (elem == NULL || out == NULL || len < PSWAN_SIM_INPUT_ELEM_SIZE) {
++		return -EINVAL;
++	}
++	const uint8_t *e = (const uint8_t *)elem;
++	out->ts = (int64_t)((uint64_t)get_le32(e) | (uint64_t)get_le32(e + 4) << 32);
++	out->hand = get_le32(e + 0x08);
++	out->buttons = get_le32(e + 0x0c) & PSWAN_BTN_ALL;
++	out->trigger = get_f32(e + 0x10);
++	out->squeeze = get_f32(e + 0x14);
++	out->thumbstick[0] = get_f32(e + 0x18);
++	out->thumbstick[1] = get_f32(e + 0x1c);
++	out->battery_percent = get_le32(e + 0x20);
++	return out->hand < 2 ? 0 : -EINVAL;
++}
++
++void
++pswan_sim_input_encode(const struct pswan_ctrl_input *in, uint8_t elem[PSWAN_SIM_INPUT_ELEM_SIZE])
++{
++	memset(elem, 0, PSWAN_SIM_INPUT_ELEM_SIZE);
++	put_le64(elem, (uint64_t)in->ts);
++	put_le32(elem + 0x08, in->hand);
++	put_le32(elem + 0x0c, in->buttons);
++	put_f32(elem + 0x10, in->trigger);
++	put_f32(elem + 0x14, in->squeeze);
++	put_f32(elem + 0x18, in->thumbstick[0]);
++	put_f32(elem + 0x1c, in->thumbstick[1]);
++	put_le32(elem + 0x20, in->battery_percent);
++}
++
++
++/*
++ *
++ * Hands.
++ *
++ */
++
++void
++pswan_hand_encode(const struct pc_hand_state *in, uint8_t *elem)
++{
++	memset(elem, 0, PC_HAND_ELEM_MIN);
++	uint8_t *h = elem + PC_ELEM_HDR_SIZE;
++	put_le64(elem, (uint64_t)in->head.timestamp_vivian);
++	put_le64(elem + 8, (uint64_t)in->head.timestamp_ap);
++
++	uint16_t flags = in->flags;
++	flags = (uint16_t)(flags | (in->tracked ? 1u : 0u) | (in->clicked ? 2u : 0u) |
++	                   (in->system_gesture ? 1u << 6 : 0u) | (in->fist ? 1u << 12 : 0u) |
++	                   (in->release ? 1u << 13 : 0u));
++	h[0] = (uint8_t)flags;
++	h[1] = (uint8_t)(flags >> 8);
++	put_posef(h + 0x010, &in->root);
++	for (int i = 0; i < PC_HAND_JOINT_COUNT; i++) {
++		put_posef(h + 0x038 + 0x28 * (size_t)i, &in->joint[i]);
++		memcpy(h + 0x038 + 0x28 * (size_t)i + 0x1c, in->joint_extra[i], 12);
++	}
++	put_f32(h + 0x458, in->click_strength);
++	put_posef(h + 0x45c, &in->pointer);
++	put_f32(h + 0x478, in->hand_scale);
++	put_le32(h + 0x47c, in->confidence);
++	put_le64(h + 0x4a0, (uint64_t)in->sample_ts);
++	put_le64(h + 0x4a8, (uint64_t)in->output_ts);
++	put_le32(h + 0x4b4, in->type);
++	put_posef(h + 0xb30, &in->aim);
++	put_posef(h + 0xb84, &in->grip);
++}
++
++int
++pswan_hand_index(const struct pc_hand_state *st)
++{
++	return st->type == 0 ? 0 : (st->type == 1 ? 1 : -1);
++}
++
++float
++pswan_hand_default_radius(int j)
++{
++	// Typical adult hand, as other Monado hand trackers report them.
++	if (j == XRT_HAND_JOINT_PALM) {
++		return 0.022f;
++	}
++	if (j == XRT_HAND_JOINT_WRIST) {
++		return 0.025f;
++	}
++	const int k = j < XRT_HAND_JOINT_INDEX_METACARPAL ? j - XRT_HAND_JOINT_THUMB_METACARPAL + 1
++	                                                    : (j - XRT_HAND_JOINT_INDEX_METACARPAL) % 5;
++	static const float r[5] = {0.014f, 0.011f, 0.009f, 0.008f, 0.007f};
++	return r[k < 0 ? 0 : (k > 4 ? 4 : k)];
++}
++
++static bool
++posef_ok(const struct pc_posef *p)
++{
++	double n = 0.0;
++	for (int i = 0; i < 4; i++) {
++		if (!isfinite(p->rot[i])) {
++			return false;
++		}
++		n += (double)p->rot[i] * (double)p->rot[i];
++	}
++	for (int i = 0; i < 3; i++) {
++		if (!isfinite(p->pos[i])) {
++			return false;
++		}
++	}
++	return n > 0.5 && n < 1.5;
++}
++
++bool
++pswan_hand_pose_to_relation(const struct pc_posef *p, const struct xrt_space_relation *head, struct xrt_space_relation *out)
++{
++	const enum xrt_space_relation_flags all =
++	    (enum xrt_space_relation_flags)(XRT_SPACE_RELATION_ORIENTATION_VALID_BIT |
++	                                    XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT |
++	                                    XRT_SPACE_RELATION_POSITION_VALID_BIT |
++	                                    XRT_SPACE_RELATION_POSITION_TRACKED_BIT);
++	struct xrt_space_relation rel = XRT_SPACE_RELATION_ZERO;
++	rel.relation_flags = XRT_SPACE_RELATION_BITMASK_NONE;
++	*out = rel;
++	if (!posef_ok(p)) {
++		return false;
++	}
++	rel.pose.orientation = (struct xrt_quat){p->rot[0], p->rot[1], p->rot[2], p->rot[3]};
++	math_quat_normalize(&rel.pose.orientation);
++	rel.pose.position = (struct xrt_vec3){p->pos[0], p->pos[1], p->pos[2]};
++	rel.relation_flags = all;
++	if (head == NULL) {
++		*out = rel;
++		return true;
++	}
++	const enum xrt_space_relation_flags need = (enum xrt_space_relation_flags)(
++	    XRT_SPACE_RELATION_ORIENTATION_VALID_BIT | XRT_SPACE_RELATION_POSITION_VALID_BIT);
++	if ((head->relation_flags & need) != need) {
++		return false;
++	}
++	struct xrt_pose world;
++	math_pose_transform(&head->pose, &rel.pose, &world);
++	rel.pose = world;
++	*out = rel;
++	return true;
++}
++
++void
++pswan_hand_to_joint_set(const struct pc_hand_state *st, const struct xrt_space_relation *head, struct xrt_hand_joint_set *out)
++{
++	memset(out, 0, sizeof(*out));
++	out->hand_pose.relation_flags = XRT_SPACE_RELATION_BITMASK_NONE;
++	if (!st->tracked) {
++		return;
++	}
++	bool ok = true;
++	for (int j = 0; j < XRT_HAND_JOINT_COUNT; j++) {
++		struct xrt_hand_joint_value *v = &out->values.hand_joint_set_default[j];
++		ok = pswan_hand_pose_to_relation(&st->joint[j], head, &v->relation) && ok;
++		v->radius = pswan_hand_default_radius(j);
++	}
++	if (!ok) {
++		memset(out, 0, sizeof(*out));
++		return;
++	}
++	// Joints are reported in the tracking space: hand_pose carries the wrist, joints stay absolute
++	// (Monado composes hand_pose and the joint relations, so make them relative to the wrist).
++	const struct xrt_space_relation wrist = out->values.hand_joint_set_default[XRT_HAND_JOINT_WRIST].relation;
++	struct xrt_pose inv;
++	math_pose_invert(&wrist.pose, &inv);
++	for (int j = 0; j < XRT_HAND_JOINT_COUNT; j++) {
++		struct xrt_pose *p = &out->values.hand_joint_set_default[j].relation.pose;
++		struct xrt_pose rel;
++		math_pose_transform(&inv, p, &rel);
++		*p = rel;
++	}
++	out->hand_pose = wrist;
++	out->is_active = true;
++}
++
++
++/*
++ *
++ * Eye gaze.
++ *
++ */
++
++void
++pswan_eye_encode(const struct pc_eye_result *in, uint8_t *elem)
++{
++	memset(elem, 0, PC_EYE_ELEM_MIN);
++	uint8_t *r = elem + PC_ELEM_HDR_SIZE;
++	put_le64(elem, (uint64_t)in->head.timestamp_vivian);
++	put_le64(elem + 8, (uint64_t)in->head.timestamp_ap);
++	put_le64(r, (uint64_t)in->timestamp);
++	r[0x008] = in->result_type;
++	r[0x20c] = in->blink_status;
++	r[0x20d] = in->eye_position_valid;
++	r[0x21c] = in->gaze_direction_valid;
++	for (int i = 0; i < 3; i++) {
++		put_f32(r + 0x210 + 4 * i, in->eye_position[i]);
++		put_f32(r + 0x220 + 4 * i, in->gaze_direction[i]);
++	}
++	r[0x22c] = in->convergence_valid;
++	put_f32(r + 0x230, in->convergence_distance);
++	r[0x234] = in->ipd_measured_valid;
++	put_f32(r + 0x238, in->ipd_measured);
++	r[0x260] = in->eye_movement_type;
++	r[0x269] = in->ipd_status;
++	r[0x360] = in->eye_detect_result;
++	r[0x361] = in->glass_type;
++	r[0x368] = in->ipd_offset_valid;
++	put_f32(r + 0x36c, in->ipd_offset);
++	r[0x370] = in->ipd_valid;
++	put_f32(r + 0x374, in->ipd);
++}
++
++void
++pswan_eye_config_defaults(struct pswan_eye_config *cfg)
++{
++	cfg->z_forward = true;
++	cfg->position_scale = 0.001f;
++}
++
++bool
++pswan_eye_to_local_pose(const struct pc_eye_result *r, const struct pswan_eye_config *cfg, struct xrt_pose *out)
++{
++	*out = (struct xrt_pose)XRT_POSE_IDENTITY;
++	if (!r->gaze_direction_valid) {
++		return false;
++	}
++	const float zs = cfg->z_forward ? -1.0f : 1.0f;
++	struct xrt_vec3 d = {r->gaze_direction[0], r->gaze_direction[1], zs * r->gaze_direction[2]};
++	const float n = sqrtf(d.x * d.x + d.y * d.y + d.z * d.z);
++	if (!isfinite(n) || n < 1e-6f) {
++		return false;
++	}
++	d.x /= n;
++	d.y /= n;
++	d.z /= n;
++
++	// Orientation with -Z along d and no roll (+X stays horizontal): yaw about Y, then pitch about X.
++	const float yaw = atan2f(-d.x, -d.z);
++	const float pitch = asinf(d.y > 1.0f ? 1.0f : (d.y < -1.0f ? -1.0f : d.y));
++	const struct xrt_vec3 ax = {1.0f, 0.0f, 0.0f}, ay = {0.0f, 1.0f, 0.0f};
++	struct xrt_quat qy, qx;
++	math_quat_from_angle_vector(yaw, &ay, &qy);
++	math_quat_from_angle_vector(pitch, &ax, &qx);
++	math_quat_rotate(&qy, &qx, &out->orientation);
++	math_quat_normalize(&out->orientation);
++
++	if (r->eye_position_valid && isfinite(r->eye_position[0]) && isfinite(r->eye_position[1]) &&
++	    isfinite(r->eye_position[2])) {
++		out->position = (struct xrt_vec3){r->eye_position[0] * cfg->position_scale,
++		                                  r->eye_position[1] * cfg->position_scale,
++		                                  zs * r->eye_position[2] * cfg->position_scale};
++	}
++	return true;
++}
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_services.h b/src/xrt/drivers/pico_swan/pico_swan_services.h
+new file mode 100644
+index 000000000..e1bc49b68
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_services.h
+@@ -0,0 +1,175 @@
++// Copyright 2026, monado-pico contributors
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Controller, hand and eye data: element coding and conversion to Monado types.
++ *
++ * The wire layouts are parsed by pico-copro (pico_copro.h marks every offset as seen in the
++ * vendor binaries or inferred). This file adds the driver-side interpretation, and what is
++ * assumed here is marked [inferred] too; nothing was checked on hardware.
++ *
++ * @ingroup drv_pico_swan
++ */
++
++#pragma once
++
++#include "xrt/xrt_defines.h"
++
++#include "pico_copro.h"
++#include "pico_swan_vendor.h"
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++
++/*
++ *
++ * Controllers (ConDataQueue: two algo_result_t).
++ *
++ */
++
++//! Both controllers of one ConDataQueue element, raw queue basis, Vivian timestamps.
++struct pswan_ctrl_frame
++{
++	struct pswan_raw raw[2]; //!< 0 = left, 1 = right
++};
++
++//! Decode an element of at least PC_CON_ELEM_MIN bytes. 0 or -EINVAL.
++int
++pswan_ctrl_decode(const void *elem, size_t len, struct pswan_ctrl_frame *out);
++
++//! Inverse (synthetic source, tests). @p elem: PC_CON_ELEM_MIN bytes.
++void
++pswan_ctrl_encode(const struct pswan_ctrl_frame *in, int64_t header_ts, uint8_t *elem);
++
++/*!
++ * Controller pose at @p t_ns: the head predictor's interpolation / extrapolation and basis
++ * change without the head offset / neck model. That the controller algo_result_t carries
++ * pose2 and kinematics like the head one is [inferred].
++ */
++void
++pswan_ctrl_predict(const struct pswan_raw *in, int64_t t_ns, enum pc_basis basis, struct pswan_predicted *out);
++
++/*!
++ * Buttons and axes of one controller. On the real device they do NOT come from Vivian: the
++ * vendor reads them from its controller stack (not reverse engineered), so only the
++ * simulator and the synthetic source fill this in. The bit assignment is the driver's own.
++ */
++enum pswan_ctrl_button
++{
++	PSWAN_BTN_PRIMARY = 1u << 0,   //!< X (left) / A (right)
++	PSWAN_BTN_SECONDARY = 1u << 1, //!< Y (left) / B (right)
++	PSWAN_BTN_MENU = 1u << 2,      //!< menu (left hand in the PICO 4 profile)
++	PSWAN_BTN_SYSTEM = 1u << 3,
++	PSWAN_BTN_THUMBSTICK = 1u << 4,
++	PSWAN_BTN_PRIMARY_TOUCH = 1u << 5,
++	PSWAN_BTN_SECONDARY_TOUCH = 1u << 6,
++	PSWAN_BTN_TRIGGER_TOUCH = 1u << 7,
++	PSWAN_BTN_THUMBSTICK_TOUCH = 1u << 8,
++	PSWAN_BTN_ALL = 0x1ffu,
++};
++
++//! Analog value at or above which trigger / squeeze count as clicked (driver choice).
++#define PSWAN_CTRL_CLICK_THRESHOLD 0.7f
++
++struct pswan_ctrl_input
++{
++	int64_t ts;       //!< Vivian clock in elements; the driver rebases it to CLOCK_MONOTONIC
++	uint32_t hand;    //!< 0 = left, 1 = right
++	uint32_t buttons; //!< pswan_ctrl_button mask
++	float trigger;    //!< 0..1
++	float squeeze;    //!< 0..1
++	float thumbstick[2]; //!< -1..1, +y away from the user
++	uint32_t battery_percent;
++};
++
++//! Element of the simulator-only "SimCtrlInput" queue (not a vendor format).
++#define PSWAN_SIM_INPUT_QUEUE "SimCtrlInput"
++#define PSWAN_SIM_INPUT_ELEM_SIZE 0x40u
++
++int
++pswan_sim_input_decode(const void *elem, size_t len, struct pswan_ctrl_input *out);
++void
++pswan_sim_input_encode(const struct pswan_ctrl_input *in, uint8_t elem[PSWAN_SIM_INPUT_ELEM_SIZE]);
++
++
++/*
++ *
++ * Hands (HandDataQueue: HandState).
++ *
++ */
++
++//! Inverse of pc_hand_parse for the fields it knows. @p elem: PC_HAND_ELEM_MIN bytes.
++void
++pswan_hand_encode(const struct pc_hand_state *in, uint8_t *elem);
++
++//! 0 = left, 1 = right, -1 = unknown. [inferred] HandState.type 0 is the left hand.
++int
++pswan_hand_index(const struct pc_hand_state *st);
++
++//! Joint radius used for joint @p j (metres): the wire layout of the radius is unknown.
++float
++pswan_hand_default_radius(int j);
++
++/*!
++ * Build a Monado joint set.
++ *
++ * [inferred] the poses in HandState are relative to the headset, in the axes of the
++ * app-facing head pose (x right, y up, -z forward): they are composed with @p head, the
++ * head pose at the hand's sample time. With @p head == NULL they are taken as tracking-space
++ * poses. [inferred] the 26 joints are in OpenXR order.
++ *
++ * hand_pose is the wrist joint. is_active = tracked bit and usable head pose.
++ */
++void
++pswan_hand_to_joint_set(const struct pc_hand_state *st,
++                        const struct xrt_space_relation *head,
++                        struct xrt_hand_joint_set *out);
++
++//! One pose of the hand state (aim, grip, ...) through the same transform. False if unusable.
++bool
++pswan_hand_pose_to_relation(const struct pc_posef *p,
++                            const struct xrt_space_relation *head,
++                            struct xrt_space_relation *out);
++
++
++/*
++ *
++ * Eye gaze (EyeDataQueue: et_result_v2_t).
++ *
++ */
++
++//! Inverse of pc_eye_parse for the fields it knows. @p elem: PC_EYE_ELEM_MIN bytes.
++void
++pswan_eye_encode(const struct pc_eye_result *in, uint8_t *elem);
++
++struct pswan_eye_config
++{
++	/*!
++	 * [inferred] "wcs" is a headset-fixed frame with x right, y up and +z along the viewing
++	 * direction (left handed, usual for eye trackers). false: -z forward (already OpenXR).
++	 */
++	bool z_forward;
++	//! [inferred] eye position unit: millimetres (scale 0.001 to metres).
++	float position_scale;
++};
++
++void
++pswan_eye_config_defaults(struct pswan_eye_config *cfg);
++
++/*!
++ * Gaze pose relative to the head pose: origin = combined eye position (or the head origin
++ * when not valid), orientation = -Z along the filtered combined gaze direction, +Y up.
++ * Returns false when the gaze direction is not valid or not finite.
++ */
++bool
++pswan_eye_to_local_pose(const struct pc_eye_result *r, const struct pswan_eye_config *cfg, struct xrt_pose *out);
++
++#ifdef __cplusplus
++}
++#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_source.c b/src/xrt/drivers/pico_swan/pico_swan_source.c
 new file mode 100644
-index 000000000..d27c11a9b
+index 000000000..56f687a84
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_source.c
-@@ -0,0 +1,662 @@
+@@ -0,0 +1,1250 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -2076,6 +3556,53 @@ index 000000000..d27c11a9b
 +}
 +
 +
++//! Next element of a generic reader decoded with @p fn; skips elements that do not parse.
++#define READ_QUEUE(reader, open, call)                                                                           \
++	do {                                                                                                     \
++		if (!(open)) {                                                                                   \
++			return 0;                                                                                \
++		}                                                                                                \
++		int n_ = (call);                                                                                 \
++		if (n_ <= 0) {                                                                                   \
++			return n_;                                                                               \
++		}                                                                                                \
++	} while (0)
++
++struct pswan_aux_readers
++{
++	struct pc_queue_reader con, input, hand, eye;
++	bool con_open, input_open, hand_open, eye_open;
++};
++
++static int
++aux_read_controllers(struct pswan_aux_readers *a, struct pswan_ctrl_frame *out)
++{
++	READ_QUEUE(a->con, a->con_open, pc_queue_reader_latest(&a->con));
++	return pswan_ctrl_decode(a->con.buf, a->con.e_sz, out) < 0 ? 0 : 1;
++}
++
++static int
++aux_read_ctrl_input(struct pswan_aux_readers *a, struct pswan_ctrl_input *out)
++{
++	READ_QUEUE(a->input, a->input_open, pc_queue_reader_next(&a->input));
++	return pswan_sim_input_decode(a->input.buf, a->input.e_sz, out) < 0 ? 0 : 1;
++}
++
++static int
++aux_read_hand(struct pswan_aux_readers *a, struct pc_hand_state *out)
++{
++	READ_QUEUE(a->hand, a->hand_open, pc_queue_reader_next(&a->hand));
++	return pc_hand_parse(a->hand.buf, a->hand.e_sz, out) < 0 ? 0 : 1;
++}
++
++static int
++aux_read_eye(struct pswan_aux_readers *a, struct pc_eye_result *out)
++{
++	READ_QUEUE(a->eye, a->eye_open, pc_queue_reader_latest(&a->eye));
++	return pc_eye_parse(a->eye.buf, a->eye.e_sz, out) < 0 ? 0 : 1;
++}
++
++
 +/*
 + *
 + * Device source.
@@ -2097,6 +3624,12 @@ index 000000000..d27c11a9b
 +	struct pc_sensor_ring *imu;
 +	uint8_t imu_slot[PC_SENSOR_SLOT_SIZE];
 +
++	// Optional services, each with its own LiteRPC connection like the vendor proxies.
++	struct pc_tracking ctrl, hand, eye;
++	bool ctrl_open, hand_open, eye_open;
++	bool ctrl_started, hand_started, eye_started;
++	struct pswan_aux_readers aux;
++
 +	bool timesync_running;
 +};
 +
@@ -2108,16 +3641,150 @@ index 000000000..d27c11a9b
 +	cfg->travel_mode = 0;
 +	cfg->basis = PC_BASIS_APP;
 +	cfg->host_clock = PSWAN_HOST_CLOCK_QTIMER;
-+	cfg->imu_rate = 500;
++	cfg->imu_rate = 1000; // the stock service's rate for acc / gyro
++	cfg->controllers = true;
++	cfg->hands = true;
++	cfg->eyes = true;
 +	cfg->timesync = true;
 +	cfg->timesync_timeout_ms = 2000;
 +	cfg->timeout_ms = 5000;
 +}
 +
 +static void
++dev_stop_services(struct pswan_device_source *d)
++{
++	struct pswan_aux_readers *a = &d->aux;
++	if (a->con_open) {
++		pc_queue_reader_close(&a->con);
++	}
++	if (a->input_open) {
++		pc_queue_reader_close(&a->input);
++	}
++	if (a->hand_open) {
++		pc_queue_reader_close(&a->hand);
++	}
++	if (a->eye_open) {
++		pc_queue_reader_close(&a->eye);
++	}
++	a->con_open = a->input_open = a->hand_open = a->eye_open = false;
++
++	if (d->ctrl_started && pc_tracking_stop(&d->ctrl) < 0) {
++		U_LOG_W("pico_swan: controller service STOP failed");
++	}
++	if (d->hand_started) {
++		pc_hand_set_dofae(&d->hand, 0);
++		if (pc_tracking_stop(&d->hand) < 0) {
++			U_LOG_W("pico_swan: hand service STOP failed");
++		}
++	}
++	if (d->eye_started && pc_eye_stop(&d->eye, d->cfg.eye_mode, 0) < 0) {
++		U_LOG_W("pico_swan: eye service STOP failed");
++	}
++	if (d->ctrl_open) {
++		pc_tracking_close(&d->ctrl);
++	}
++	if (d->hand_open) {
++		pc_tracking_close(&d->hand);
++	}
++	if (d->eye_open) {
++		pc_tracking_close(&d->eye);
++	}
++	d->ctrl_started = d->hand_started = d->eye_started = false;
++	d->ctrl_open = d->hand_open = d->eye_open = false;
++	d->base.caps = 0;
++}
++
++/*
++ * Start one optional service the way the vendor proxy does (connect, createDataChannel for
++ * its queues, START) and open its queue. Failure is not fatal for the driver.
++ */
++static void
++dev_start_services(struct pswan_device_source *d)
++{
++	struct pswan_aux_readers *a = &d->aux;
++	int e;
++
++	if (d->cfg.controllers) {
++		e = 0;
++		if (!d->cfg.no_start) {
++			e = pc_service_open(&d->ctrl, PC_TRACKING_SERVER, PC_ALGO_CONTROLLER, d->cfg.timeout_ms);
++			d->ctrl_open = e == 0;
++			if (e == 0) {
++				e = pc_ctrl_start(&d->ctrl);
++				d->ctrl_started = e == 0;
++			}
++		}
++		if (e == 0) {
++			e = pc_queue_reader_open(&a->con, "ConDataQueue", PC_CON_ELEM_MIN);
++			a->con_open = e == 0;
++		}
++		if (e < 0) {
++			U_LOG_W("pico_swan: controller tracking not available (%d), continuing without", e);
++		} else {
++			d->base.caps |= PSWAN_CAP_CONTROLLERS;
++			// The real device needs the AP to forward controller connect / calibration
++			// events (0x7003, 0x7007) from the vendor controller stack before Vivian tracks
++			// a controller; that part is missing, see README.
++			U_LOG_I("pico_swan: controller service started (ConDataQueue element 0x%x)", a->con.e_sz);
++			if (d->cfg.sim_input &&
++			    pc_queue_reader_open(&a->input, PSWAN_SIM_INPUT_QUEUE, PSWAN_SIM_INPUT_ELEM_SIZE) == 0) {
++				a->input_open = true;
++				d->base.caps |= PSWAN_CAP_CTRL_INPUT;
++			}
++		}
++	}
++
++	if (d->cfg.hands) {
++		e = 0;
++		if (!d->cfg.no_start) {
++			e = pc_service_open(&d->hand, PC_TRACKING_SERVER, PC_ALGO_HAND, d->cfg.timeout_ms);
++			d->hand_open = e == 0;
++			if (e == 0) {
++				e = pc_hand_start(&d->hand);
++				d->hand_started = e == 0;
++			}
++		}
++		if (e == 0) {
++			e = pc_queue_reader_open(&a->hand, "HandDataQueue", PC_HAND_ELEM_MIN);
++			a->hand_open = e == 0;
++		}
++		if (e < 0) {
++			U_LOG_W("pico_swan: hand tracking not available (%d), continuing without", e);
++		} else {
++			d->base.caps |= PSWAN_CAP_HANDS;
++			U_LOG_I("pico_swan: hand service started (HandDataQueue element 0x%x)", a->hand.e_sz);
++		}
++	}
++
++	if (d->cfg.eyes) {
++		e = 0;
++		if (!d->cfg.no_start) {
++			e = pc_service_open(&d->eye, PC_EYE_SERVER, PC_ALGO_EYE, d->cfg.timeout_ms);
++			d->eye_open = e == 0;
++			if (e == 0) {
++				e = pc_eye_start(&d->eye, d->cfg.eye_mode, d->cfg.eye_timeout_ms);
++				d->eye_started = e == 0;
++			}
++		}
++		if (e == 0) {
++			e = pc_queue_reader_open(&a->eye, "EyeDataQueue", PC_EYE_ELEM_MIN);
++			a->eye_open = e == 0;
++		}
++		if (e < 0) {
++			U_LOG_W("pico_swan: eye tracking not available (%d), continuing without", e);
++		} else {
++			d->base.caps |= PSWAN_CAP_EYES;
++			U_LOG_I("pico_swan: eye service started (EyeDataQueue element 0x%x)", a->eye.e_sz);
++		}
++	}
++}
++
++static void
 +dev_stop(struct pswan_source *src)
 +{
 +	struct pswan_device_source *d = (struct pswan_device_source *)src;
++
++	dev_stop_services(d);
 +
 +	if (d->imu != NULL) {
 +		pc_sensor_config(d->imu, PC_SENSOR_GYRO, 0);
@@ -2202,13 +3869,15 @@ index 000000000..d27c11a9b
 +		if (d->imu == NULL) {
 +			// IMU is optional: keep going with SLAM only.
 +			U_LOG_W("pico_swan: cannot open %s, continuing without IMU", PC_SENSOR_DEV_HMD);
-+		} else if (pc_sensor_config(d->imu, PC_SENSOR_ACC, d->cfg.imu_rate) < 0 ||
-+		           pc_sensor_config(d->imu, PC_SENSOR_GYRO, d->cfg.imu_rate) < 0) {
++		} else if (pc_sensor_config(d->imu, PC_SENSOR_ACC, PC_SENSOR_HZ(d->cfg.imu_rate)) < 0 ||
++		           pc_sensor_config(d->imu, PC_SENSOR_GYRO, PC_SENSOR_HZ(d->cfg.imu_rate)) < 0) {
 +			U_LOG_W("pico_swan: IMU configuration failed, continuing without IMU");
 +			pc_sensor_close(d->imu);
 +			d->imu = NULL;
 +		}
 +	}
++
++	dev_start_services(d);
 +	return 0;
 +
 +fail:
@@ -2276,6 +3945,30 @@ index 000000000..d27c11a9b
 +	return 0;
 +}
 +
++static int
++dev_read_controllers(struct pswan_source *src, struct pswan_ctrl_frame *out)
++{
++	return aux_read_controllers(&((struct pswan_device_source *)src)->aux, out);
++}
++
++static int
++dev_read_ctrl_input(struct pswan_source *src, struct pswan_ctrl_input *out)
++{
++	return aux_read_ctrl_input(&((struct pswan_device_source *)src)->aux, out);
++}
++
++static int
++dev_read_hand(struct pswan_source *src, struct pc_hand_state *out)
++{
++	return aux_read_hand(&((struct pswan_device_source *)src)->aux, out);
++}
++
++static int
++dev_read_eye(struct pswan_source *src, struct pc_eye_result *out)
++{
++	return aux_read_eye(&((struct pswan_device_source *)src)->aux, out);
++}
++
 +static void
 +dev_destroy(struct pswan_source *src)
 +{
@@ -2297,6 +3990,10 @@ index 000000000..d27c11a9b
 +	d->base.read_imu = dev_read_imu;
 +	d->base.restart = dev_restart;
 +	d->base.read_ipd = dev_read_ipd;
++	d->base.read_controllers = dev_read_controllers;
++	d->base.read_ctrl_input = dev_read_ctrl_input;
++	d->base.read_hand = dev_read_hand;
++	d->base.read_eye = dev_read_eye;
 +	d->base.destroy = dev_destroy;
 +	return &d->base;
 +}
@@ -2318,6 +4015,14 @@ index 000000000..d27c11a9b
 +	struct pc_slam_reader slam;
 +	bool started;
 +
++	// Controller / input / hand / eye queues (index: enum synth_queue).
++	void *aux_mem[4];
++	void *aux_producer[4];
++	uint8_t *aux_scratch; //!< element being encoded (write_lock held)
++	struct pswan_aux_readers aux;
++	struct pswan_synth_sample ctrl_prev[2];
++	bool have_ctrl_prev;
++
 +	struct os_mutex write_lock; //!< generator thread vs. tests pushing
 +	struct pswan_synth_sample prev;
 +	bool have_prev;
@@ -2337,7 +4042,30 @@ index 000000000..d27c11a9b
 +	cfg->time_offset_ns = 7000000000LL; // arbitrary: Vivian clock is 7 s behind host
 +	cfg->basis = PC_BASIS_APP;
 +	cfg->ipd_m = 0.0f;
++	cfg->controllers = true;
++	cfg->hands = true;
++	cfg->eyes = true;
 +}
++
++enum synth_queue
++{
++	SYNTH_Q_CON = 0,
++	SYNTH_Q_INPUT = 1,
++	SYNTH_Q_HAND = 2,
++	SYNTH_Q_EYE = 3,
++};
++
++static const struct
++{
++	const char *name;
++	uint32_t e_sz;
++	uint32_t e_cnt;
++} synth_queues[4] = {
++    {"ConDataQueue", PC_CON_ELEM_MIN, 16},
++    {PSWAN_SIM_INPUT_QUEUE, PSWAN_SIM_INPUT_ELEM_SIZE, 64},
++    {"HandDataQueue", PC_HAND_ELEM_MIN, 16},
++    {"EyeDataQueue", PC_EYE_ELEM_MIN, 16},
++};
 +
 +//! Synthetic sample (decoding basis, quaternion x y z w) -> raw element fields.
 +static void
@@ -2424,6 +4152,195 @@ index 000000000..d27c11a9b
 +	return n == 1 ? 0 : (n < 0 ? n : -EIO);
 +}
 +
++void
++pswan_synth_ctrl_trajectory(int64_t t_host_ns, int64_t time_offset_ns, int hand, struct pswan_synth_sample *out)
++{
++	const double t = (double)t_host_ns * 1e-9;
++	const double s = hand ? 1.0 : -1.0;
++	const double th = 0.5 * sin(0.6 * t + hand); // pitch about +X
++	memset(out, 0, sizeof(*out));
++	out->timestamp_vivian = t_host_ns - time_offset_ns;
++
++	out->position[0] = s * 0.20 + 0.05 * sin(0.8 * t);
++	out->position[1] = 1.20 + 0.05 * sin(1.3 * t + hand);
++	out->position[2] = -0.35 + 0.05 * cos(0.8 * t);
++	out->lin_vel[0] = 0.04 * cos(0.8 * t);
++	out->lin_vel[1] = 0.065 * cos(1.3 * t + hand);
++	out->lin_vel[2] = -0.04 * sin(0.8 * t);
++	out->lin_acc[0] = -0.032 * sin(0.8 * t);
++	out->lin_acc[1] = -0.0845 * sin(1.3 * t + hand);
++	out->lin_acc[2] = -0.032 * cos(0.8 * t);
++
++	out->orientation[0] = sin(th / 2.0);
++	out->orientation[3] = cos(th / 2.0);
++	out->ang_vel[0] = 0.3 * cos(0.6 * t + hand);
++	out->ang_acc[0] = -0.18 * sin(0.6 * t + hand);
++
++	out->status = 1;
++	out->confidence = 1;
++}
++
++void
++pswan_synth_ctrl_input(int64_t t_host_ns, int64_t time_offset_ns, int hand, struct pswan_ctrl_input *out)
++{
++	const double ph = (double)t_host_ns * 1e-9 + 1.5 * hand;
++	memset(out, 0, sizeof(*out));
++	out->ts = t_host_ns - time_offset_ns;
++	out->hand = (uint32_t)hand;
++	out->buttons = (uint32_t)((uint64_t)(t_host_ns / 250000000LL) + (uint64_t)hand) & PSWAN_BTN_ALL;
++	out->trigger = (float)(0.5 + 0.5 * sin(ph));
++	out->squeeze = (float)(0.5 + 0.5 * cos(0.7 * ph));
++	out->thumbstick[0] = (float)(0.8 * cos(ph));
++	out->thumbstick[1] = (float)(0.8 * sin(ph));
++	out->battery_percent = (uint32_t)(80 - 10 * hand);
++}
++
++void
++pswan_synth_hand(int64_t t_host_ns, int64_t time_offset_ns, int hand, struct pc_hand_state *out)
++{
++	const double t = (double)t_host_ns * 1e-9;
++	const float s = hand ? 1.0f : -1.0f;
++	const float curl = (float)(0.5 + 0.5 * sin(0.5 * t + hand));
++	const float wrist[3] = {s * 0.15f + 0.02f * (float)sin(0.9 * t), -0.20f + 0.02f * (float)sin(1.1 * t + hand), -0.35f};
++	const float rz = s * 0.2f;
++	const float q[4] = {0.0f, 0.0f, sinf(rz / 2.0f), cosf(rz / 2.0f)};
++
++	memset(out, 0, sizeof(*out));
++	out->head.timestamp_vivian = t_host_ns - time_offset_ns;
++	out->head.timestamp_ap = t_host_ns;
++	out->tracked = 1;
++	out->clicked = curl > 0.9f;
++	out->flags = (uint16_t)(1u | (out->clicked ? 2u : 0u));
++	out->click_strength = curl;
++	out->confidence = 1;
++	out->sample_ts = out->head.timestamp_vivian;
++	out->output_ts = out->head.timestamp_vivian;
++	out->type = (uint32_t)hand;
++	out->hand_scale = 1.0f;
++
++	memcpy(out->root.rot, q, sizeof(q));
++	memcpy(out->root.pos, wrist, sizeof(wrist));
++	for (int j = 0; j < PC_HAND_JOINT_COUNT; j++) {
++		struct pc_posef *p = &out->joint[j];
++		memcpy(p->rot, q, sizeof(q));
++		memcpy(p->pos, wrist, sizeof(wrist));
++		if (j == 0) {
++			p->pos[2] -= 0.04f; // palm
++		} else if (j >= 2) {
++			const int f = j < 6 ? 0 : (j - 6) / 5 + 1; // 0 thumb .. 4 little
++			const int k = j < 6 ? j - 2 : (j - 6) % 5; // joint along the finger
++			p->pos[0] += s * (float)(2 - f) * 0.02f;
++			p->pos[1] -= 0.01f * (float)k * curl;
++			p->pos[2] -= 0.03f + 0.025f * (float)k;
++		}
++	}
++	memcpy(out->aim.rot, q, sizeof(q));
++	out->aim.pos[0] = wrist[0];
++	out->aim.pos[1] = wrist[1] + 0.02f;
++	out->aim.pos[2] = wrist[2] - 0.05f;
++	out->pointer = out->aim;
++	memcpy(out->grip.rot, q, sizeof(q));
++	out->grip.pos[0] = wrist[0];
++	out->grip.pos[1] = wrist[1];
++	out->grip.pos[2] = wrist[2] - 0.04f;
++}
++
++void
++pswan_synth_eye(int64_t t_host_ns, int64_t time_offset_ns, struct pc_eye_result *out)
++{
++	const double t = (double)t_host_ns * 1e-9;
++	const double g[3] = {0.2 * sin(0.5 * t), 0.1 * cos(0.7 * t), 1.0};
++	const double n = sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
++	memset(out, 0, sizeof(*out));
++	out->head.timestamp_vivian = t_host_ns - time_offset_ns;
++	out->head.timestamp_ap = t_host_ns;
++	out->timestamp = out->head.timestamp_vivian;
++	out->eye_position_valid = 1;
++	out->gaze_direction_valid = 1;
++	for (int i = 0; i < 3; i++) {
++		out->gaze_direction[i] = (float)(g[i] / n);
++	}
++	out->ipd_valid = 1;
++	out->ipd = 63.0f;
++}
++
++//! Write the scratch element to queue @p q. Call with write_lock held.
++static int
++synth_aux_commit(struct pswan_synth_source *ss, enum synth_queue q)
++{
++	if (ss->aux_producer[q] == NULL) {
++		return -ENODEV;
++	}
++	int n = lq_write(ss->aux_producer[q], ss->aux_scratch, 1);
++	return n == 1 ? 0 : (n < 0 ? n : -EIO);
++}
++
++int
++pswan_synth_write_controllers(struct pswan_source *src, const struct pswan_synth_sample s[2])
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	uint8_t one[PC_SLAM_ELEM_SIZE] __attribute__((aligned(8)));
++	struct pswan_ctrl_frame f;
++
++	os_mutex_lock(&ss->write_lock);
++	for (int i = 0; i < 2; i++) {
++		// Same encoder as the head element: basis handling, pose2 = previous write.
++		pswan_synth_encode(&s[i], ss->have_ctrl_prev ? &ss->ctrl_prev[i] : NULL, ss->cfg.basis, one);
++		pswan_raw_decode(one, sizeof(one), &f.raw[i]);
++		ss->ctrl_prev[i] = s[i];
++	}
++	ss->have_ctrl_prev = true;
++	int r = -ENODEV;
++	if (ss->aux_scratch != NULL) {
++		pswan_ctrl_encode(&f, s[0].timestamp_vivian, ss->aux_scratch);
++		r = synth_aux_commit(ss, SYNTH_Q_CON);
++	}
++	os_mutex_unlock(&ss->write_lock);
++	return r;
++}
++
++int
++pswan_synth_write_ctrl_input(struct pswan_source *src, const struct pswan_ctrl_input *in)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	int r = -ENODEV;
++	os_mutex_lock(&ss->write_lock);
++	if (ss->aux_scratch != NULL) {
++		pswan_sim_input_encode(in, ss->aux_scratch);
++		r = synth_aux_commit(ss, SYNTH_Q_INPUT);
++	}
++	os_mutex_unlock(&ss->write_lock);
++	return r;
++}
++
++int
++pswan_synth_write_hand(struct pswan_source *src, const struct pc_hand_state *st)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	int r = -ENODEV;
++	os_mutex_lock(&ss->write_lock);
++	if (ss->aux_scratch != NULL) {
++		pswan_hand_encode(st, ss->aux_scratch);
++		r = synth_aux_commit(ss, SYNTH_Q_HAND);
++	}
++	os_mutex_unlock(&ss->write_lock);
++	return r;
++}
++
++int
++pswan_synth_write_eye(struct pswan_source *src, const struct pc_eye_result *res)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	int r = -ENODEV;
++	os_mutex_lock(&ss->write_lock);
++	if (ss->aux_scratch != NULL) {
++		pswan_eye_encode(res, ss->aux_scratch);
++		r = synth_aux_commit(ss, SYNTH_Q_EYE);
++	}
++	os_mutex_unlock(&ss->write_lock);
++	return r;
++}
++
 +uint64_t
 +pswan_synth_restart_count(struct pswan_source *src)
 +{
@@ -2446,9 +4363,34 @@ index 000000000..d27c11a9b
 +	while (os_thread_helper_is_running_locked(&ss->oth)) {
 +		os_thread_helper_unlock(&ss->oth);
 +
++		const int64_t now = (int64_t)os_monotonic_get_ns();
 +		struct pswan_synth_sample s;
-+		pswan_synth_trajectory((int64_t)os_monotonic_get_ns(), ss->cfg.time_offset_ns, &s);
++		pswan_synth_trajectory(now, ss->cfg.time_offset_ns, &s);
 +		pswan_synth_write(&ss->base, &s);
++		if (ss->cfg.controllers) {
++			struct pswan_synth_sample c[2];
++			struct pswan_ctrl_input in;
++			for (int i = 0; i < 2; i++) {
++				pswan_synth_ctrl_trajectory(now, ss->cfg.time_offset_ns, i, &c[i]);
++			}
++			pswan_synth_write_controllers(&ss->base, c);
++			for (int i = 0; i < 2; i++) {
++				pswan_synth_ctrl_input(now, ss->cfg.time_offset_ns, i, &in);
++				pswan_synth_write_ctrl_input(&ss->base, &in);
++			}
++		}
++		if (ss->cfg.hands) {
++			struct pc_hand_state hs;
++			for (int i = 0; i < 2; i++) {
++				pswan_synth_hand(now, ss->cfg.time_offset_ns, i, &hs);
++				pswan_synth_write_hand(&ss->base, &hs);
++			}
++		}
++		if (ss->cfg.eyes) {
++			struct pc_eye_result er;
++			pswan_synth_eye(now, ss->cfg.time_offset_ns, &er);
++			pswan_synth_write_eye(&ss->base, &er);
++		}
 +		os_nanosleep(period_ns);
 +
 +		os_thread_helper_lock(&ss->oth);
@@ -2469,6 +4411,36 @@ index 000000000..d27c11a9b
 +		pc_slam_reader_close(&ss->slam);
 +		ss->started = false;
 +	}
++	struct pc_queue_reader *rd[4] = {&ss->aux.con, &ss->aux.input, &ss->aux.hand, &ss->aux.eye};
++	bool *open[4] = {&ss->aux.con_open, &ss->aux.input_open, &ss->aux.hand_open, &ss->aux.eye_open};
++	for (int q = 0; q < 4; q++) {
++		if (*open[q]) {
++			pc_queue_reader_close(rd[q]); // closes the consumer handle, frees the buffer
++			*open[q] = false;
++		}
++	}
++	ss->base.caps = 0;
++}
++
++//! Consumer handle on a synthetic queue, used through the regular pc_queue_reader calls.
++static bool
++synth_aux_attach(struct pswan_synth_source *ss, enum synth_queue q, struct pc_queue_reader *rd)
++{
++	if (ss->aux_mem[q] == NULL) {
++		return false;
++	}
++	memset(rd, 0, sizeof(*rd));
++	rd->lq = pc_lq_attach(ss->aux_mem[q], synth_queues[q].name, synth_queues[q].e_sz, synth_queues[q].e_cnt);
++	rd->e_sz = synth_queues[q].e_sz;
++	rd->buf = rd->lq != NULL ? calloc(1, rd->e_sz) : NULL;
++	if (rd->buf == NULL) {
++		if (rd->lq != NULL) {
++			lq_close(rd->lq);
++		}
++		memset(rd, 0, sizeof(*rd));
++		return false;
++	}
++	return true;
 +}
 +
 +static int
@@ -2491,6 +4463,21 @@ index 000000000..d27c11a9b
 +		return -errno;
 +	}
 +	ss->started = true;
++
++	if (ss->cfg.controllers) {
++		ss->aux.con_open = synth_aux_attach(ss, SYNTH_Q_CON, &ss->aux.con);
++		ss->aux.input_open = synth_aux_attach(ss, SYNTH_Q_INPUT, &ss->aux.input);
++		ss->base.caps |= (ss->aux.con_open ? PSWAN_CAP_CONTROLLERS : 0u) |
++		                 (ss->aux.input_open ? PSWAN_CAP_CTRL_INPUT : 0u);
++	}
++	if (ss->cfg.hands) {
++		ss->aux.hand_open = synth_aux_attach(ss, SYNTH_Q_HAND, &ss->aux.hand);
++		ss->base.caps |= ss->aux.hand_open ? PSWAN_CAP_HANDS : 0u;
++	}
++	if (ss->cfg.eyes) {
++		ss->aux.eye_open = synth_aux_attach(ss, SYNTH_Q_EYE, &ss->aux.eye);
++		ss->base.caps |= ss->aux.eye_open ? PSWAN_CAP_EYES : 0u;
++	}
 +
 +	if (ss->cfg.rate_hz > 0) {
 +		if (os_thread_helper_start(&ss->oth, synth_thread, ss) != 0) {
@@ -2534,6 +4521,30 @@ index 000000000..d27c11a9b
 +	return 1;
 +}
 +
++static int
++synth_read_controllers(struct pswan_source *src, struct pswan_ctrl_frame *out)
++{
++	return aux_read_controllers(&((struct pswan_synth_source *)src)->aux, out);
++}
++
++static int
++synth_read_ctrl_input(struct pswan_source *src, struct pswan_ctrl_input *out)
++{
++	return aux_read_ctrl_input(&((struct pswan_synth_source *)src)->aux, out);
++}
++
++static int
++synth_read_hand(struct pswan_source *src, struct pc_hand_state *out)
++{
++	return aux_read_hand(&((struct pswan_synth_source *)src)->aux, out);
++}
++
++static int
++synth_read_eye(struct pswan_source *src, struct pc_eye_result *out)
++{
++	return aux_read_eye(&((struct pswan_synth_source *)src)->aux, out);
++}
++
 +static void
 +synth_destroy(struct pswan_source *src)
 +{
@@ -2544,8 +4555,43 @@ index 000000000..d27c11a9b
 +	if (ss->producer != NULL) {
 +		lq_close(ss->producer);
 +	}
++	for (int q = 0; q < 4; q++) {
++		if (ss->aux_producer[q] != NULL) {
++			lq_close(ss->aux_producer[q]);
++		}
++		free(ss->aux_mem[q]);
++	}
++	free(ss->aux_scratch);
 +	free(ss->mem);
 +	free(ss);
++}
++
++//! Allocate the in-memory controller / input / hand / eye queues that the config asks for.
++static bool
++synth_aux_create(struct pswan_synth_source *ss)
++{
++	const bool want[4] = {ss->cfg.controllers, ss->cfg.controllers, ss->cfg.hands, ss->cfg.eyes};
++	ss->aux_scratch = aligned_alloc(8, (PC_HAND_ELEM_MIN + 7) & ~(size_t)7);
++	if (ss->aux_scratch == NULL) {
++		return false;
++	}
++	for (int q = 0; q < 4; q++) {
++		if (!want[q]) {
++			continue;
++		}
++		const size_t size = (pc_lq_map_size(synth_queues[q].e_sz, synth_queues[q].e_cnt) + 4095) & ~(size_t)4095;
++		ss->aux_mem[q] = aligned_alloc(4096, size);
++		if (ss->aux_mem[q] == NULL) {
++			return false;
++		}
++		memset(ss->aux_mem[q], 0, size);
++		ss->aux_producer[q] =
++		    pc_lq_attach(ss->aux_mem[q], synth_queues[q].name, synth_queues[q].e_sz, synth_queues[q].e_cnt);
++		if (ss->aux_producer[q] == NULL) {
++			return false;
++		}
++	}
++	return true;
 +}
 +
 +struct pswan_source *
@@ -2575,6 +4621,10 @@ index 000000000..d27c11a9b
 +		return NULL;
 +	}
 +	os_mutex_init(&ss->write_lock);
++	if (!synth_aux_create(ss)) {
++		synth_destroy(&ss->base);
++		return NULL;
++	}
 +
 +	ss->base.name = "synthetic";
 +	ss->base.host_clock = PSWAN_HOST_CLOCK_MONOTONIC;
@@ -2585,6 +4635,10 @@ index 000000000..d27c11a9b
 +	ss->base.read_imu = NULL; // TODO: synthetic IMU via pc_sensor_attach
 +	ss->base.restart = synth_restart;
 +	ss->base.read_ipd = synth_read_ipd;
++	ss->base.read_controllers = synth_read_controllers;
++	ss->base.read_ctrl_input = synth_read_ctrl_input;
++	ss->base.read_hand = synth_read_hand;
++	ss->base.read_eye = synth_read_eye;
 +	ss->base.destroy = synth_destroy;
 +	return &ss->base;
 +}
@@ -2604,7 +4658,12 @@ index 000000000..d27c11a9b
 +DEBUG_GET_ONCE_NUM_OPTION(pswan_trk_mode, "PICO_SWAN_TRK_MODE", PC_TRK_MODE_DEFAULT)
 +DEBUG_GET_ONCE_NUM_OPTION(pswan_travel, "PICO_SWAN_TRAVEL", 0)
 +DEBUG_GET_ONCE_BOOL_OPTION(pswan_imu, "PICO_SWAN_IMU", false)
-+DEBUG_GET_ONCE_NUM_OPTION(pswan_imu_rate, "PICO_SWAN_IMU_RATE", 500)
++DEBUG_GET_ONCE_NUM_OPTION(pswan_imu_rate, "PICO_SWAN_IMU_RATE", 1000)
++DEBUG_GET_ONCE_BOOL_OPTION(pswan_controllers, "PICO_SWAN_CONTROLLERS", true)
++DEBUG_GET_ONCE_BOOL_OPTION(pswan_hands, "PICO_SWAN_HANDS", true)
++DEBUG_GET_ONCE_BOOL_OPTION(pswan_eyes, "PICO_SWAN_EYES", true)
++DEBUG_GET_ONCE_NUM_OPTION(pswan_eye_mode, "PICO_SWAN_EYE_MODE", 0)
++DEBUG_GET_ONCE_NUM_OPTION(pswan_eye_timeout, "PICO_SWAN_EYE_TIMEOUT_MS", 0)
 +DEBUG_GET_ONCE_OPTION(pswan_time_offset, "PICO_SWAN_TIME_OFFSET_NS", NULL)
 +DEBUG_GET_ONCE_NUM_OPTION(pswan_synth_rate, "PICO_SWAN_SYNTH_RATE", 500)
 +DEBUG_GET_ONCE_BOOL_OPTION(pswan_synth_no_offset, "PICO_SWAN_SYNTH_NO_OFFSET", false)
@@ -2640,6 +4699,9 @@ index 000000000..d27c11a9b
 +		cfg.rate_hz = rate > 0 ? (uint32_t)rate : 0;
 +		cfg.set_time_offset = !debug_get_bool_option_pswan_synth_no_offset();
 +		cfg.basis = basis;
++		cfg.controllers = debug_get_bool_option_pswan_controllers();
++		cfg.hands = debug_get_bool_option_pswan_hands();
++		cfg.eyes = debug_get_bool_option_pswan_eyes();
 +		return pswan_source_synthetic_create(&cfg);
 +	}
 +
@@ -2675,6 +4737,12 @@ index 000000000..d27c11a9b
 +	cfg.imu = debug_get_bool_option_pswan_imu();
 +	long rate = debug_get_num_option_pswan_imu_rate();
 +	cfg.imu_rate = rate > 0 ? (uint64_t)rate : 0;
++	cfg.controllers = debug_get_bool_option_pswan_controllers();
++	cfg.hands = debug_get_bool_option_pswan_hands();
++	cfg.eyes = debug_get_bool_option_pswan_eyes();
++	cfg.sim_input = is_sim; // the input queue only exists in copro-sim
++	cfg.eye_mode = (uint32_t)debug_get_num_option_pswan_eye_mode();
++	cfg.eye_timeout_ms = (uint32_t)debug_get_num_option_pswan_eye_timeout();
 +	const char *off = debug_get_option_pswan_time_offset();
 +	if (off != NULL && *off != '\0') {
 +		char *end = NULL;
@@ -2694,10 +4762,10 @@ index 000000000..d27c11a9b
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_source.h b/src/xrt/drivers/pico_swan/pico_swan_source.h
 new file mode 100644
-index 000000000..5da37ac3a
+index 000000000..db26b7518
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_source.h
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,328 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -2705,7 +4773,7 @@ index 000000000..5da37ac3a
 + * @brief  Data-source abstraction for the PICO Space Pro ("swan") driver.
 + *
 + * A source delivers SlamDataQueue elements (decoded in the raw queue basis) and optionally
-+ * IMU events and the hardware IPD. Implementations:
++ * IMU events, the hardware IPD, and controller / hand / eye data. Implementations:
 + *  - device:    real hardware via pico-copro (/dev/literpc*, /dev/lq, /dev/copro_sensor,
 + *               netlink 31 time sync). The copro-sim simulator (LD_PRELOAD shim) also uses
 + *               this source ("sim").
@@ -2721,6 +4789,7 @@ index 000000000..5da37ac3a
 +#include <stdint.h>
 +
 +#include "pico_copro.h"
++#include "pico_swan_services.h"
 +#include "pico_swan_vendor.h"
 +
 +#ifdef __cplusplus
@@ -2741,9 +4810,20 @@ index 000000000..5da37ac3a
 +	int64_t timestamp_host; //!< pico-copro's host time for raw.ts (0 if no offset known)
 +};
 +
++//! What a started source can deliver besides the head pose (pswan_source::caps).
++enum pswan_source_caps
++{
++	PSWAN_CAP_CONTROLLERS = 1u << 0, //!< ConDataQueue is being read
++	PSWAN_CAP_CTRL_INPUT = 1u << 1,  //!< buttons / axes (simulator and synthetic source only)
++	PSWAN_CAP_HANDS = 1u << 2,       //!< HandDataQueue
++	PSWAN_CAP_EYES = 1u << 3,        //!< EyeDataQueue
++};
++
 +struct pswan_source
 +{
 +	const char *name;
++	//! pswan_source_caps, valid after start().
++	unsigned caps;
 +	enum pswan_host_clock host_clock;
 +	//! Output basis for the predictor (PICO_SWAN_BASIS; PC_BASIS_APP = vendor app-facing).
 +	enum pc_basis basis;
@@ -2760,6 +4840,14 @@ index 000000000..5da37ac3a
 +	int (*restart)(struct pswan_source *src);
 +	//! Hardware IPD in metres (may be NULL): 1 = value, 0 = not available, < 0 = error.
 +	int (*read_ipd)(struct pswan_source *src, float *out_ipd_m);
++	//! Latest controller element (may be NULL): 1 = new one, 0 = nothing new, < 0 = error.
++	int (*read_controllers)(struct pswan_source *src, struct pswan_ctrl_frame *out);
++	//! Next controller input record (may be NULL): 1 / 0 / < 0.
++	int (*read_ctrl_input)(struct pswan_source *src, struct pswan_ctrl_input *out);
++	//! Next hand element, one hand each (may be NULL): 1 / 0 / < 0.
++	int (*read_hand)(struct pswan_source *src, struct pc_hand_state *out);
++	//! Latest eye element (may be NULL): 1 / 0 / < 0.
++	int (*read_eye)(struct pswan_source *src, struct pc_eye_result *out);
 +	//! Free everything (calls stop first if needed).
 +	void (*destroy)(struct pswan_source *src);
 +};
@@ -2800,6 +4888,30 @@ index 000000000..5da37ac3a
 +	return src->read_ipd != NULL ? src->read_ipd(src, out_ipd_m) : 0;
 +}
 +
++static inline int
++pswan_source_read_controllers(struct pswan_source *src, struct pswan_ctrl_frame *out)
++{
++	return src->read_controllers != NULL ? src->read_controllers(src, out) : 0;
++}
++
++static inline int
++pswan_source_read_ctrl_input(struct pswan_source *src, struct pswan_ctrl_input *out)
++{
++	return src->read_ctrl_input != NULL ? src->read_ctrl_input(src, out) : 0;
++}
++
++static inline int
++pswan_source_read_hand(struct pswan_source *src, struct pc_hand_state *out)
++{
++	return src->read_hand != NULL ? src->read_hand(src, out) : 0;
++}
++
++static inline int
++pswan_source_read_eye(struct pswan_source *src, struct pc_eye_result *out)
++{
++	return src->read_eye != NULL ? src->read_eye(src, out) : 0;
++}
++
 +static inline void
 +pswan_source_destroy(struct pswan_source **src_ptr)
 +{
@@ -2829,8 +4941,21 @@ index 000000000..5da37ac3a
 +	enum pswan_host_clock host_clock;
 +	//! Also open the copro_sensor IMU ring (sends sensor configuration!).
 +	bool imu;
-+	//! IMU rate in vendor units (presumably Hz). TODO: confirm on hardware.
++	//! IMU rate in Hz (sent as Hz * 1024, the unit of the sensor service).
 +	uint64_t imu_rate;
++	/*!
++	 * Also start the controller / hand / eye services and read their queues. Each one is
++	 * optional: when it cannot be started the source goes on without it. With no_start only
++	 * the queues are opened.
++	 */
++	bool controllers;
++	bool hands;
++	bool eyes;
++	//! Read the simulator-only "SimCtrlInput" queue for buttons / axes (copro-sim only).
++	bool sim_input;
++	//! Eye tracking START arguments (mode, timeout in ms). Values in use by the vendor are unknown.
++	uint32_t eye_mode;
++	uint32_t eye_timeout_ms;
 +	//! Fixed Vivian->host offset in ns (valid if has_time_offset); disables netlink time sync.
 +	bool has_time_offset;
 +	int64_t time_offset_ns;
@@ -2870,6 +4995,10 @@ index 000000000..5da37ac3a
 +	enum pc_basis basis;
 +	//! Hardware IPD reported through read_ipd (metres); 0 = "not available".
 +	float ipd_m;
++	//! Also provide controller (pose + input), hand and eye queues.
++	bool controllers;
++	bool hands;
++	bool eyes;
 +};
 +
 +//! Fill in sensible defaults.
@@ -2913,6 +5042,35 @@ index 000000000..5da37ac3a
 +//! Write one element into a synthetic source's queue (producer side, previous write = pose2).
 +int
 +pswan_synth_write(struct pswan_source *src, const struct pswan_synth_sample *s);
++
++/*!
++ * Deterministic controller trajectory (0 = left, 1 = right) at host-monotonic time t_ns, in
++ * the decoding basis; copro-sim generates the same motion.
++ */
++void
++pswan_synth_ctrl_trajectory(int64_t t_host_ns, int64_t time_offset_ns, int hand, struct pswan_synth_sample *out);
++
++//! Deterministic controller input at host-monotonic time t_ns (ts = Vivian clock).
++void
++pswan_synth_ctrl_input(int64_t t_host_ns, int64_t time_offset_ns, int hand, struct pswan_ctrl_input *out);
++
++//! Deterministic hand state (headset-relative poses) at host-monotonic time t_ns.
++void
++pswan_synth_hand(int64_t t_host_ns, int64_t time_offset_ns, int hand, struct pc_hand_state *out);
++
++//! Deterministic eye result (gaze in the assumed z-forward headset frame).
++void
++pswan_synth_eye(int64_t t_host_ns, int64_t time_offset_ns, struct pc_eye_result *out);
++
++//! Producer side of the synthetic controller / input / hand / eye queues (0 or negative errno).
++int
++pswan_synth_write_controllers(struct pswan_source *src, const struct pswan_synth_sample s[2]);
++int
++pswan_synth_write_ctrl_input(struct pswan_source *src, const struct pswan_ctrl_input *in);
++int
++pswan_synth_write_hand(struct pswan_source *src, const struct pc_hand_state *st);
++int
++pswan_synth_write_eye(struct pswan_source *src, const struct pc_eye_result *r);
 +
 +//! Number of restart requests a synthetic source received (tests).
 +uint64_t
@@ -3748,10 +5906,10 @@ index 18995f3bd..9bdc755c3 100644
 +endif()
 diff --git a/tests/tests_pico_swan.cpp b/tests/tests_pico_swan.cpp
 new file mode 100644
-index 000000000..c52b664eb
+index 000000000..01d545747
 --- /dev/null
 +++ b/tests/tests_pico_swan.cpp
-@@ -0,0 +1,1581 @@
+@@ -0,0 +1,2554 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -3764,12 +5922,14 @@ index 000000000..c52b664eb
 +
 +#include "xrt/xrt_device.h"
 +#include "os/os_time.h"
++#include "math/m_api.h"
 +#include "util/u_time.h"
 +
 +#include "pico_swan/pico_swan_convert.h"
 +#include "pico_swan/pico_swan_ddc.h"
 +#include "pico_swan/pico_swan_display_params.h"
 +#include "pico_swan/pico_swan_interface.h"
++#include "pico_swan/pico_swan_services.h"
 +#include "pico_swan/pico_swan_source.h"
 +#include "pico_swan/pico_swan_vendor.h"
 +
@@ -5290,6 +7450,953 @@ index 000000000..c52b664eb
 +}
 +
 +/*
++ *
++ * Controllers, hand tracking, eye gaze.
++ *
++ */
++
++static xrt_input *
++find_input(xrt_device *xdev, enum xrt_input_name name)
++{
++	for (uint32_t i = 0; i < xdev->input_count; i++) {
++		if (xdev->inputs[i].name == name) {
++			return &xdev->inputs[i];
++		}
++	}
++	return nullptr;
++}
++
++static xrt_vec3
++rotate(const xrt_quat &q, const xrt_vec3 &v)
++{
++	xrt_vec3 out;
++	math_quat_rotate_vec3(&q, &v, &out);
++	return out;
++}
++
++//! Tracking-space pose of joint @p j of a Monado joint set.
++static xrt_pose
++joint_world(const xrt_hand_joint_set &set, int j)
++{
++	xrt_pose out;
++	math_pose_transform(&set.hand_pose.pose, &set.values.hand_joint_set_default[j].relation.pose, &out);
++	return out;
++}
++
++//! make_distinct_raw() at the given pose / previous-frame times.
++static pswan_raw
++raw_at(int64_t ts, int64_t ts2)
++{
++	pswan_raw r = make_distinct_raw();
++	const double n = std::sqrt(r.rot[0] * r.rot[0] + r.rot[1] * r.rot[1] + r.rot[2] * r.rot[2] + r.rot[3] * r.rot[3]);
++	const double n2 =
++	    std::sqrt(r.rot2[0] * r.rot2[0] + r.rot2[1] * r.rot2[1] + r.rot2[2] * r.rot2[2] + r.rot2[3] * r.rot2[3]);
++	for (int k = 0; k < 4; k++) {
++		r.rot[k] /= n;
++		r.rot2[k] /= n2;
++	}
++	r.ts = ts;
++	r.ts2 = ts2;
++	return r;
++}
++
++struct AuxDevices
++{
++	xrt_device *hmd = nullptr;
++	xrt_device *ctrl[2] = {nullptr, nullptr};
++	xrt_device *hand[2] = {nullptr, nullptr};
++	xrt_device *eye = nullptr;
++
++	explicit AuxDevices(pswan_source *src)
++	{
++		hmd = pico_swan_hmd_create(src);
++		REQUIRE(hmd != nullptr);
++		const unsigned caps = pico_swan_hmd_get_caps(hmd);
++		for (int i = 0; i < 2; i++) {
++			if ((caps & PSWAN_CAP_CONTROLLERS) != 0) {
++				ctrl[i] = pico_swan_controller_create(hmd, i);
++				REQUIRE(ctrl[i] != nullptr);
++			}
++			if ((caps & PSWAN_CAP_HANDS) != 0) {
++				hand[i] = pico_swan_hand_create(hmd, i);
++				REQUIRE(hand[i] != nullptr);
++			}
++		}
++		if ((caps & PSWAN_CAP_EYES) != 0) {
++			eye = pico_swan_eye_create(hmd);
++			REQUIRE(eye != nullptr);
++		}
++	}
++
++	//! @p hmd_first: destroy the HMD before the devices it feeds (both orders must work).
++	void
++	destroy(bool hmd_first)
++	{
++		if (hmd_first) {
++			xrt_device_destroy(&hmd);
++		}
++		for (int i = 0; i < 2; i++) {
++			if (ctrl[i] != nullptr) {
++				xrt_device_destroy(&ctrl[i]);
++			}
++			if (hand[i] != nullptr) {
++				xrt_device_destroy(&hand[i]);
++			}
++		}
++		if (eye != nullptr) {
++			xrt_device_destroy(&eye);
++		}
++		if (!hmd_first) {
++			xrt_device_destroy(&hmd);
++		}
++	}
++};
++
++TEST_CASE("pico_swan: controller element coding and prediction")
++{
++	pswan_ctrl_frame f;
++	f.raw[0] = raw_at(1000000, 900000);
++	f.raw[1] = raw_at(2000000, 1900000);
++	f.raw[1].pos[0] = -3.25;
++	f.raw[1].confidence = 0;
++	f.raw[1].lin_vel[2] = 0.75;
++
++	uint8_t elem[PC_CON_ELEM_MIN + 64];
++	std::memset(elem, 0xee, sizeof(elem));
++	pswan_ctrl_encode(&f, 4242, elem);
++	CHECK(elem[PC_CON_ELEM_MIN] == 0xee); // nothing written past the element
++
++	pswan_ctrl_frame d;
++	CHECK(pswan_ctrl_decode(elem, PC_CON_ELEM_MIN - 1, &d) < 0);
++	REQUIRE(pswan_ctrl_decode(elem, PC_CON_ELEM_MIN, &d) == 0);
++	for (int i = 0; i < 2; i++) {
++		INFO("controller " << i);
++		CHECK(d.raw[i].ts == f.raw[i].ts);
++		CHECK(d.raw[i].ts2 == f.raw[i].ts2);
++		CHECK(d.raw[i].confidence == f.raw[i].confidence);
++		CHECK(d.raw[i].status == f.raw[i].status);
++		for (int k = 0; k < 3; k++) {
++			CHECK(d.raw[i].pos[k] == f.raw[i].pos[k]);
++			CHECK(d.raw[i].pos2[k] == f.raw[i].pos2[k]);
++			CHECK(d.raw[i].lin_vel[k] == f.raw[i].lin_vel[k]);
++			CHECK(d.raw[i].lin_acc[k] == f.raw[i].lin_acc[k]);
++			CHECK(d.raw[i].ang_vel[k] == f.raw[i].ang_vel[k]);
++		}
++		for (int k = 0; k < 4; k++) {
++			CHECK(d.raw[i].rot[k] == f.raw[i].rot[k]);
++			CHECK(d.raw[i].rot2[k] == f.raw[i].rot2[k]);
++		}
++	}
++
++	// The same element through pico-copro's own parser (raw basis).
++	pc_slam_set_basis(PC_BASIS_RAW);
++	pc_controller_data cd;
++	REQUIRE(pc_controller_parse(elem, PC_CON_ELEM_MIN, &cd) == 0);
++	CHECK(cd.head.timestamp_vivian == 4242);
++	CHECK(cd.pose[1].position[0] == -3.25);
++	CHECK(cd.pose[1].confidence == 0);
++	CHECK(cd.pose[0].timestamp_vivian == 1000000);
++
++	SECTION("no head offset or neck model for controllers")
++	{
++		pswan_raw r = raw_at(1000000, 900000);
++		r.head_offset[0] = 0.5f; // would move a head pose with status40 == 1
++		for (uint8_t status : {0, 1, 2}) {
++			INFO("status40 " << (int)status);
++			r.status = status;
++			pswan_predicted c, h;
++			pswan_ctrl_predict(&r, 0, PC_BASIS_APP, &c);
++			pswan_predict(&r, 0, PC_BASIS_APP, &h);
++			double want[3];
++			pswan_basis_vec(PC_BASIS_APP, r.pos, want);
++			for (int k = 0; k < 3; k++) {
++				CHECK(c.pos[k] == Approx(want[k]).margin(1e-12));
++			}
++			CHECK(c.status == status); // reported as stored
++			CHECK(c.confidence == r.confidence);
++			const double moved = std::fabs(h.pos[0] - c.pos[0]) + std::fabs(h.pos[1] - c.pos[1]) +
++			                     std::fabs(h.pos[2] - c.pos[2]);
++			CHECK(moved > 1e-3); // the head predictor does something else in all three cases
++		}
++	}
++
++	SECTION("prediction follows the head predictor's kinematics")
++	{
++		pswan_raw r = raw_at(100000000, 98000000);
++		r.status = 1;
++		r.head_offset[0] = r.head_offset[1] = r.head_offset[2] = 0.0f;
++		pswan_predicted c, h;
++		pswan_ctrl_predict(&r, 110000000, PC_BASIS_APP, &c);
++		pswan_predict(&r, 110000000, PC_BASIS_APP, &h);
++		CHECK(c.branch == PSWAN_PREDICT_EXTRAPOLATED);
++		for (int k = 0; k < 3; k++) {
++			CHECK(c.pos[k] == h.pos[k]);
++			CHECK(c.lin_vel[k] == h.lin_vel[k]);
++		}
++		for (int k = 0; k < 4; k++) {
++			CHECK(c.rot[k] == h.rot[k]);
++		}
++	}
++}
++
++TEST_CASE("pico_swan: simulator input element")
++{
++	pswan_ctrl_input in = {};
++	in.ts = 123456789012345LL;
++	in.hand = 1;
++	in.buttons = PSWAN_BTN_PRIMARY | PSWAN_BTN_THUMBSTICK_TOUCH;
++	in.trigger = 0.25f;
++	in.squeeze = 0.75f;
++	in.thumbstick[0] = -0.5f;
++	in.thumbstick[1] = 0.125f;
++	in.battery_percent = 42;
++
++	uint8_t elem[PSWAN_SIM_INPUT_ELEM_SIZE];
++	pswan_sim_input_encode(&in, elem);
++	pswan_ctrl_input out;
++	CHECK(pswan_sim_input_decode(elem, sizeof(elem) - 1, &out) < 0);
++	REQUIRE(pswan_sim_input_decode(elem, sizeof(elem), &out) == 0);
++	CHECK(out.ts == in.ts);
++	CHECK(out.hand == 1);
++	CHECK(out.buttons == in.buttons);
++	CHECK(out.trigger == 0.25f);
++	CHECK(out.squeeze == 0.75f);
++	CHECK(out.thumbstick[0] == -0.5f);
++	CHECK(out.thumbstick[1] == 0.125f);
++	CHECK(out.battery_percent == 42);
++
++	elem[0x08] = 2; // only two hands
++	CHECK(pswan_sim_input_decode(elem, sizeof(elem), &out) < 0);
++	elem[0x08] = 0;
++	elem[0x0e] = 0xff; // unknown button bits are dropped
++	REQUIRE(pswan_sim_input_decode(elem, sizeof(elem), &out) == 0);
++	CHECK(out.buttons == in.buttons);
++}
++
++TEST_CASE("pico_swan: hand state coding and joint set")
++{
++	pc_hand_state st;
++	pswan_synth_hand(1234567890LL, 7000000000LL, 1, &st);
++	st.fist = 1;
++	st.joint_extra[3][5] = 0x5a;
++
++	std::vector<uint8_t> elem(PC_HAND_ELEM_MIN);
++	pswan_hand_encode(&st, elem.data());
++	pc_hand_state back;
++	REQUIRE(pc_hand_parse(elem.data(), elem.size(), &back) == 0);
++	CHECK(back.head.timestamp_vivian == st.head.timestamp_vivian);
++	CHECK(back.tracked == 1);
++	CHECK(back.fist == 1);
++	CHECK(back.clicked == st.clicked);
++	CHECK(back.click_strength == st.click_strength);
++	CHECK(back.confidence == st.confidence);
++	CHECK(back.sample_ts == st.sample_ts);
++	CHECK(back.output_ts == st.output_ts);
++	CHECK(back.type == 1);
++	CHECK(back.hand_scale == st.hand_scale);
++	CHECK(back.joint_extra[3][5] == 0x5a);
++	CHECK(std::memcmp(&back.aim, &st.aim, sizeof(st.aim)) == 0);
++	CHECK(std::memcmp(&back.grip, &st.grip, sizeof(st.grip)) == 0);
++	CHECK(std::memcmp(&back.root, &st.root, sizeof(st.root)) == 0);
++	CHECK(std::memcmp(&back.pointer, &st.pointer, sizeof(st.pointer)) == 0);
++	CHECK(std::memcmp(back.joint, st.joint, sizeof(st.joint)) == 0);
++
++	CHECK(pswan_hand_index(&st) == 1);
++	st.type = 0;
++	CHECK(pswan_hand_index(&st) == 0);
++	st.type = 7;
++	CHECK(pswan_hand_index(&st) == -1);
++	for (int j = 0; j < XRT_HAND_JOINT_COUNT; j++) {
++		CHECK(pswan_hand_default_radius(j) > 0.004f);
++		CHECK(pswan_hand_default_radius(j) < 0.03f);
++	}
++
++	xrt_space_relation head = XRT_SPACE_RELATION_ZERO;
++	head.relation_flags = kTracked;
++	head.pose.orientation = {0.0f, 0.70710678f, 0.0f, 0.70710678f}; // 90 degrees about +Y
++	head.pose.position = {1.0f, 1.5f, -2.0f};
++
++	SECTION("joints are composed with the head pose")
++	{
++		xrt_hand_joint_set set;
++		pswan_hand_to_joint_set(&st, &head, &set);
++		REQUIRE(set.is_active);
++		CHECK((set.hand_pose.relation_flags & kTracked) == kTracked);
++		for (int j = 0; j < XRT_HAND_JOINT_COUNT; j++) {
++			INFO("joint " << j);
++			const pc_posef &l = st.joint[j];
++			const xrt_vec3 lp = {l.pos[0], l.pos[1], l.pos[2]};
++			const xrt_vec3 r = rotate(head.pose.orientation, lp);
++			const xrt_pose w = joint_world(set, j);
++			CHECK(w.position.x == Approx(head.pose.position.x + r.x).margin(1e-5));
++			CHECK(w.position.y == Approx(head.pose.position.y + r.y).margin(1e-5));
++			CHECK(w.position.z == Approx(head.pose.position.z + r.z).margin(1e-5));
++			// Orientation: head * local, applied to a test vector.
++			const xrt_quat lq = {l.rot[0], l.rot[1], l.rot[2], l.rot[3]};
++			const xrt_vec3 want = rotate(head.pose.orientation, rotate(lq, xrt_vec3{0.0f, 0.0f, -1.0f}));
++			const xrt_vec3 got = rotate(w.orientation, xrt_vec3{0.0f, 0.0f, -1.0f});
++			CHECK(got.x == Approx(want.x).margin(1e-5));
++			CHECK(got.y == Approx(want.y).margin(1e-5));
++			CHECK(got.z == Approx(want.z).margin(1e-5));
++			CHECK((set.values.hand_joint_set_default[j].relation.relation_flags & kTracked) == kTracked);
++			CHECK(set.values.hand_joint_set_default[j].radius == pswan_hand_default_radius(j));
++		}
++		// hand_pose is the wrist; a head turned 90 degrees left moves "-z forward" to -x.
++		const xrt_pose wrist = joint_world(set, XRT_HAND_JOINT_WRIST);
++		CHECK(wrist.position.x == Approx(set.hand_pose.pose.position.x).margin(1e-6));
++		CHECK(set.hand_pose.pose.position.x < head.pose.position.x - 0.2f);
++	}
++
++	SECTION("without a head pose the values are tracking-space poses")
++	{
++		xrt_hand_joint_set set;
++		pswan_hand_to_joint_set(&st, nullptr, &set);
++		REQUIRE(set.is_active);
++		const xrt_pose tip = joint_world(set, XRT_HAND_JOINT_INDEX_TIP);
++		CHECK(tip.position.x == Approx(st.joint[XRT_HAND_JOINT_INDEX_TIP].pos[0]).margin(1e-6));
++		CHECK(tip.position.y == Approx(st.joint[XRT_HAND_JOINT_INDEX_TIP].pos[1]).margin(1e-6));
++		CHECK(tip.position.z == Approx(st.joint[XRT_HAND_JOINT_INDEX_TIP].pos[2]).margin(1e-6));
++	}
++
++	SECTION("not tracked, no usable head pose, or broken joints: inactive")
++	{
++		xrt_hand_joint_set set;
++		pc_hand_state lost = st;
++		lost.tracked = 0;
++		pswan_hand_to_joint_set(&lost, &head, &set);
++		CHECK_FALSE(set.is_active);
++		CHECK(set.hand_pose.relation_flags == XRT_SPACE_RELATION_BITMASK_NONE);
++
++		xrt_space_relation no_head = head;
++		no_head.relation_flags = XRT_SPACE_RELATION_ORIENTATION_VALID_BIT; // position unknown
++		pswan_hand_to_joint_set(&st, &no_head, &set);
++		CHECK_FALSE(set.is_active);
++
++		pc_hand_state nan = st;
++		nan.joint[9].pos[1] = NAN;
++		pswan_hand_to_joint_set(&nan, &head, &set);
++		CHECK_FALSE(set.is_active);
++
++		pc_hand_state zero = st;
++		std::memset(zero.joint[4].rot, 0, sizeof(zero.joint[4].rot)); // not a rotation
++		pswan_hand_to_joint_set(&zero, &head, &set);
++		CHECK_FALSE(set.is_active);
++	}
++
++	SECTION("single poses (aim, grip)")
++	{
++		xrt_space_relation rel;
++		REQUIRE(pswan_hand_pose_to_relation(&st.aim, &head, &rel));
++		const xrt_vec3 r = rotate(head.pose.orientation, xrt_vec3{st.aim.pos[0], st.aim.pos[1], st.aim.pos[2]});
++		CHECK(rel.pose.position.x == Approx(head.pose.position.x + r.x).margin(1e-5));
++		CHECK(rel.pose.position.z == Approx(head.pose.position.z + r.z).margin(1e-5));
++		pc_posef bad = st.aim;
++		bad.rot[0] = INFINITY;
++		CHECK_FALSE(pswan_hand_pose_to_relation(&bad, &head, &rel));
++		CHECK(rel.relation_flags == XRT_SPACE_RELATION_BITMASK_NONE);
++	}
++}
++
++TEST_CASE("pico_swan: eye gaze conversion")
++{
++	pswan_eye_config cfg;
++	pswan_eye_config_defaults(&cfg);
++	CHECK(cfg.z_forward);
++	CHECK(cfg.position_scale == 0.001f);
++
++	pc_eye_result r = {};
++	r.gaze_direction_valid = 1;
++	r.gaze_direction[2] = 1.0f; // straight ahead in the assumed +z-forward frame
++	xrt_pose p;
++	REQUIRE(pswan_eye_to_local_pose(&r, &cfg, &p));
++	CHECK(p.orientation.w == Approx(1.0f).margin(1e-6));
++	CHECK(p.position.x == 0.0f);
++
++	SECTION("-Z of the pose follows the gaze direction, without roll")
++	{
++		const float dirs[][3] = {{0.3f, 0.1f, 1.0f}, {-0.5f, 0.4f, 0.8f}, {0.0f, -0.6f, 1.0f}, {2.0f, 0.0f, 2.0f}};
++		for (const auto &d : dirs) {
++			INFO("dir " << d[0] << " " << d[1] << " " << d[2]);
++			std::memcpy(r.gaze_direction, d, sizeof(r.gaze_direction)); // need not be normalised
++			REQUIRE(pswan_eye_to_local_pose(&r, &cfg, &p));
++			const float n = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
++			const xrt_vec3 fwd = rotate(p.orientation, xrt_vec3{0.0f, 0.0f, -1.0f});
++			CHECK(fwd.x == Approx(d[0] / n).margin(1e-5));
++			CHECK(fwd.y == Approx(d[1] / n).margin(1e-5));
++			CHECK(fwd.z == Approx(-d[2] / n).margin(1e-5)); // z flipped to OpenXR's -z forward
++			const xrt_vec3 right = rotate(p.orientation, xrt_vec3{1.0f, 0.0f, 0.0f});
++			CHECK(right.y == Approx(0.0f).margin(1e-5));
++			const float qn = p.orientation.x * p.orientation.x + p.orientation.y * p.orientation.y +
++			                 p.orientation.z * p.orientation.z + p.orientation.w * p.orientation.w;
++			CHECK(qn == Approx(1.0f).margin(1e-5));
++		}
++	}
++
++	SECTION("-z forward frame and position scale are configurable")
++	{
++		cfg.z_forward = false;
++		cfg.position_scale = 1.0f;
++		r.gaze_direction[0] = 0.0f;
++		r.gaze_direction[1] = 0.0f;
++		r.gaze_direction[2] = -1.0f;
++		r.eye_position_valid = 1;
++		r.eye_position[0] = 0.01f;
++		r.eye_position[1] = 0.02f;
++		r.eye_position[2] = -0.03f;
++		REQUIRE(pswan_eye_to_local_pose(&r, &cfg, &p));
++		CHECK(p.orientation.w == Approx(1.0f).margin(1e-6));
++		CHECK(p.position.x == 0.01f);
++		CHECK(p.position.z == -0.03f);
++
++		cfg.z_forward = true;
++		cfg.position_scale = 0.001f; // millimetres
++		r.gaze_direction[2] = 1.0f;
++		r.eye_position[2] = 30.0f;
++		REQUIRE(pswan_eye_to_local_pose(&r, &cfg, &p));
++		CHECK(p.position.z == Approx(-0.03f).margin(1e-7));
++		CHECK(p.position.y == Approx(0.00002f).margin(1e-7));
++	}
++
++	SECTION("invalid input")
++	{
++		r.gaze_direction_valid = 0;
++		CHECK_FALSE(pswan_eye_to_local_pose(&r, &cfg, &p));
++		r.gaze_direction_valid = 1;
++		r.gaze_direction[2] = 0.0f; // zero vector
++		CHECK_FALSE(pswan_eye_to_local_pose(&r, &cfg, &p));
++		r.gaze_direction[2] = NAN;
++		CHECK_FALSE(pswan_eye_to_local_pose(&r, &cfg, &p));
++		r.gaze_direction[2] = 1.0f;
++		r.eye_position_valid = 1;
++		r.eye_position[0] = NAN; // bad position: direction still usable, origin stays at the head
++		REQUIRE(pswan_eye_to_local_pose(&r, &cfg, &p));
++		CHECK(p.position.x == 0.0f);
++	}
++
++	SECTION("element round trip")
++	{
++		pc_eye_result a;
++		pswan_synth_eye(987654321LL, 7000000000LL, &a);
++		a.blink_status = 1;
++		a.eye_position[1] = 2.5f;
++		a.ipd_offset_valid = 1;
++		a.ipd_offset = -0.25f;
++		std::vector<uint8_t> elem(PC_EYE_ELEM_MIN);
++		pswan_eye_encode(&a, elem.data());
++		pc_eye_result b;
++		REQUIRE(pc_eye_parse(elem.data(), elem.size(), &b) == 0);
++		CHECK(b.timestamp == a.timestamp);
++		CHECK(b.head.timestamp_vivian == a.head.timestamp_vivian);
++		CHECK(b.blink_status == 1);
++		CHECK(b.gaze_direction_valid == 1);
++		CHECK(b.eye_position_valid == 1);
++		CHECK(b.eye_position[1] == 2.5f);
++		CHECK(std::memcmp(b.gaze_direction, a.gaze_direction, sizeof(a.gaze_direction)) == 0);
++		CHECK(b.ipd_valid == 1);
++		CHECK(b.ipd == 63.0f);
++		CHECK(b.ipd_offset == -0.25f);
++	}
++}
++
++TEST_CASE("pico_swan: source capabilities")
++{
++	pswan_synth_config cfg;
++	pswan_synth_config_defaults(&cfg);
++	cfg.rate_hz = 0;
++	CHECK(cfg.controllers);
++	CHECK(cfg.hands);
++	CHECK(cfg.eyes);
++
++	SECTION("everything")
++	{
++		xrt_device *hmd = pico_swan_hmd_create(pswan_source_synthetic_create(&cfg));
++		REQUIRE(hmd != nullptr);
++		CHECK(pico_swan_hmd_get_caps(hmd) ==
++		      (PSWAN_CAP_CONTROLLERS | PSWAN_CAP_CTRL_INPUT | PSWAN_CAP_HANDS | PSWAN_CAP_EYES));
++		xrt_device_destroy(&hmd);
++	}
++
++	SECTION("head only")
++	{
++		cfg.controllers = cfg.hands = cfg.eyes = false;
++		pswan_source *src = pswan_source_synthetic_create(&cfg);
++		xrt_device *hmd = pico_swan_hmd_create(src);
++		REQUIRE(hmd != nullptr);
++		CHECK(pico_swan_hmd_get_caps(hmd) == 0u);
++		// Producer calls on queues that do not exist fail cleanly.
++		pswan_synth_sample c[2] = {};
++		pswan_ctrl_input in = {};
++		pc_hand_state hs = {};
++		pc_eye_result er = {};
++		CHECK(pswan_synth_write_controllers(src, c) < 0);
++		CHECK(pswan_synth_write_ctrl_input(src, &in) < 0);
++		CHECK(pswan_synth_write_hand(src, &hs) < 0);
++		CHECK(pswan_synth_write_eye(src, &er) < 0);
++		xrt_device_destroy(&hmd);
++	}
++
++	SECTION("hands only")
++	{
++		cfg.controllers = cfg.eyes = false;
++		xrt_device *hmd = pico_swan_hmd_create(pswan_source_synthetic_create(&cfg));
++		REQUIRE(hmd != nullptr);
++		CHECK(pico_swan_hmd_get_caps(hmd) == PSWAN_CAP_HANDS);
++		xrt_device_destroy(&hmd);
++	}
++}
++
++TEST_CASE("pico_swan: controller device, pose and input mapping")
++{
++	pswan_source *src = manual_source();
++	AuxDevices d(src);
++	REQUIRE(d.ctrl[0] != nullptr);
++	REQUIRE(d.ctrl[1] != nullptr);
++	xrt_device *l = d.ctrl[0], *r = d.ctrl[1];
++
++	CHECK(l->name == XRT_DEVICE_PICO4_CONTROLLER);
++	CHECK(l->device_type == XRT_DEVICE_TYPE_LEFT_HAND_CONTROLLER);
++	CHECK(r->device_type == XRT_DEVICE_TYPE_RIGHT_HAND_CONTROLLER);
++	CHECK(l->supported.position_tracking);
++	CHECK(l->supported.orientation_tracking);
++	CHECK(l->output_count == 1);
++	CHECK(l->outputs[0].name == XRT_OUTPUT_NAME_PICO4_HAPTIC);
++	CHECK(l->binding_profile_count == 1);
++	// Left: X / Y / menu; right: A / B, no menu.
++	CHECK(find_input(l, XRT_INPUT_PICO4_X_CLICK) != nullptr);
++	CHECK(find_input(l, XRT_INPUT_PICO4_MENU_CLICK) != nullptr);
++	CHECK(find_input(l, XRT_INPUT_PICO4_A_CLICK) == nullptr);
++	CHECK(find_input(r, XRT_INPUT_PICO4_A_CLICK) != nullptr);
++	CHECK(find_input(r, XRT_INPUT_PICO4_B_TOUCH) != nullptr);
++	CHECK(find_input(r, XRT_INPUT_PICO4_MENU_CLICK) == nullptr);
++	CHECK(find_input(r, XRT_INPUT_PICO4_X_CLICK) == nullptr);
++	CHECK(r->input_count + 1 == l->input_count);
++
++	const int64_t off = 7000000000LL;
++	xrt_space_relation rel;
++
++	SECTION("nothing received yet")
++	{
++		const int64_t now = (int64_t)os_monotonic_get_ns();
++		REQUIRE(xrt_device_get_tracked_pose(l, XRT_INPUT_PICO4_GRIP_POSE, now, &rel) == XRT_SUCCESS);
++		CHECK(rel.relation_flags == XRT_SPACE_RELATION_BITMASK_NONE);
++		CHECK(xrt_device_get_tracked_pose(l, XRT_INPUT_GENERIC_HEAD_POSE, now, &rel) == XRT_ERROR_INPUT_UNSUPPORTED);
++		REQUIRE(xrt_device_update_inputs(l) == XRT_SUCCESS);
++		CHECK_FALSE(find_input(l, XRT_INPUT_PICO4_TRIGGER_VALUE)->active); // no input source
++		CHECK(find_input(l, XRT_INPUT_PICO4_GRIP_POSE)->active);
++		bool present = true, charging = true;
++		float charge = 1.0f;
++		REQUIRE(xrt_device_get_battery_status(l, &present, &charging, &charge) == XRT_SUCCESS);
++		CHECK_FALSE(present);
++	}
++
++	SECTION("pose, validity and staleness")
++	{
++		const int64_t t0 = (int64_t)os_monotonic_get_ns();
++		pswan_synth_sample s[2];
++		pswan_synth_ctrl_trajectory(t0, off, 0, &s[0]);
++		pswan_synth_ctrl_trajectory(t0, off, 1, &s[1]);
++		s[1].confidence = 0; // right controller: orientation only
++		REQUIRE(pswan_synth_write_controllers(src, s) == 0);
++		os_nanosleep(8 * U_TIME_1MS_IN_NS);
++
++		for (enum xrt_input_name name : {XRT_INPUT_PICO4_GRIP_POSE, XRT_INPUT_PICO4_AIM_POSE}) {
++			REQUIRE(xrt_device_get_tracked_pose(l, name, 0, &rel) == XRT_SUCCESS);
++			CHECK((rel.relation_flags & kTracked) == kTracked);
++			CHECK(rel.pose.position.x == Approx(s[0].position[0]).margin(1e-5));
++			CHECK(rel.pose.position.y == Approx(s[0].position[1]).margin(1e-5));
++			CHECK(rel.pose.position.z == Approx(s[0].position[2]).margin(1e-5));
++			CHECK(rel.pose.orientation.x == Approx(s[0].orientation[0]).margin(1e-5));
++			CHECK(rel.pose.orientation.w == Approx(s[0].orientation[3]).margin(1e-5));
++			CHECK(rel.pose.position.x < 0.0f); // left of the user
++		}
++		// Velocities come with the pose (angular velocity: body frame -> tracking space, same axis here).
++		CHECK((rel.relation_flags & XRT_SPACE_RELATION_LINEAR_VELOCITY_VALID_BIT) != 0);
++		CHECK(rel.linear_velocity.y == Approx(s[0].lin_vel[1]).margin(1e-4));
++		CHECK(rel.angular_velocity.x == Approx(s[0].ang_vel[0]).margin(1e-4));
++
++		REQUIRE(xrt_device_get_tracked_pose(r, XRT_INPUT_PICO4_GRIP_POSE, 0, &rel) == XRT_SUCCESS);
++		CHECK((rel.relation_flags & XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT) != 0);
++		CHECK((rel.relation_flags & XRT_SPACE_RELATION_POSITION_VALID_BIT) == 0);
++		CHECK((rel.relation_flags & XRT_SPACE_RELATION_POSITION_TRACKED_BIT) == 0);
++
++		// Prediction 10 ms ahead follows the trajectory.
++		pswan_synth_sample ahead;
++		pswan_synth_ctrl_trajectory(t0 + 10000000, off, 0, &ahead);
++		REQUIRE(xrt_device_get_tracked_pose(l, XRT_INPUT_PICO4_GRIP_POSE, t0 + 10000000, &rel) == XRT_SUCCESS);
++		CHECK(rel.pose.position.y == Approx(ahead.position[1]).margin(2e-4));
++		CHECK(rel.pose.orientation.x == Approx(ahead.orientation[0]).margin(2e-4));
++
++		// A garbage element does not replace the pose.
++		pswan_synth_sample bad[2] = {s[0], s[1]};
++		bad[0].timestamp_vivian += 1000000;
++		bad[0].orientation[0] = bad[0].orientation[3] = 0.0; // zero quaternion
++		REQUIRE(pswan_synth_write_controllers(src, bad) == 0);
++		os_nanosleep(8 * U_TIME_1MS_IN_NS);
++		REQUIRE(xrt_device_get_tracked_pose(l, XRT_INPUT_PICO4_GRIP_POSE, 0, &rel) == XRT_SUCCESS);
++		CHECK(rel.pose.position.x == Approx(s[0].position[0]).margin(1e-5));
++
++		// Nothing new for more than half a second: not tracked any more.
++		os_nanosleep(560 * U_TIME_1MS_IN_NS);
++		REQUIRE(xrt_device_get_tracked_pose(l, XRT_INPUT_PICO4_GRIP_POSE, 0, &rel) == XRT_SUCCESS);
++		CHECK(rel.relation_flags == XRT_SPACE_RELATION_BITMASK_NONE);
++	}
++
++	SECTION("buttons and axes")
++	{
++		const int64_t t0 = (int64_t)os_monotonic_get_ns();
++		pswan_ctrl_input in = {};
++		in.ts = t0 - off;
++		in.hand = 0;
++		in.buttons = PSWAN_BTN_PRIMARY | PSWAN_BTN_MENU | PSWAN_BTN_SECONDARY_TOUCH | PSWAN_BTN_THUMBSTICK_TOUCH;
++		in.trigger = 0.8f;
++		in.squeeze = 0.3f;
++		in.thumbstick[0] = -0.25f;
++		in.thumbstick[1] = 1.5f; // clamped
++		in.battery_percent = 55;
++		REQUIRE(pswan_synth_write_ctrl_input(src, &in) == 0);
++		pswan_ctrl_input rin = in;
++		rin.hand = 1;
++		rin.buttons = PSWAN_BTN_SECONDARY | PSWAN_BTN_SYSTEM | PSWAN_BTN_THUMBSTICK | PSWAN_BTN_MENU;
++		rin.trigger = 0.0f;
++		rin.squeeze = 1.0f;
++		rin.battery_percent = 150; // clamped
++		REQUIRE(pswan_synth_write_ctrl_input(src, &rin) == 0);
++		os_nanosleep(8 * U_TIME_1MS_IN_NS);
++
++		REQUIRE(xrt_device_update_inputs(l) == XRT_SUCCESS);
++		CHECK(find_input(l, XRT_INPUT_PICO4_X_CLICK)->active);
++		CHECK(find_input(l, XRT_INPUT_PICO4_X_CLICK)->timestamp == t0);
++		CHECK(find_input(l, XRT_INPUT_PICO4_X_CLICK)->value.boolean);
++		CHECK(find_input(l, XRT_INPUT_PICO4_X_TOUCH)->value.boolean); // a click implies a touch
++		CHECK_FALSE(find_input(l, XRT_INPUT_PICO4_Y_CLICK)->value.boolean);
++		CHECK(find_input(l, XRT_INPUT_PICO4_Y_TOUCH)->value.boolean);
++		CHECK(find_input(l, XRT_INPUT_PICO4_MENU_CLICK)->value.boolean);
++		CHECK_FALSE(find_input(l, XRT_INPUT_PICO4_SYSTEM_CLICK)->value.boolean);
++		CHECK(find_input(l, XRT_INPUT_PICO4_TRIGGER_VALUE)->value.vec1.x == 0.8f);
++		CHECK(find_input(l, XRT_INPUT_PICO4_TRIGGER_CLICK)->value.boolean);
++		CHECK(find_input(l, XRT_INPUT_PICO4_TRIGGER_TOUCH)->value.boolean);
++		CHECK(find_input(l, XRT_INPUT_PICO4_SQUEEZE_VALUE)->value.vec1.x == 0.3f);
++		CHECK_FALSE(find_input(l, XRT_INPUT_PICO4_SQUEEZE_CLICK)->value.boolean);
++		CHECK(find_input(l, XRT_INPUT_PICO4_THUMBSTICK)->value.vec2.x == -0.25f);
++		CHECK(find_input(l, XRT_INPUT_PICO4_THUMBSTICK)->value.vec2.y == 1.0f);
++		CHECK_FALSE(find_input(l, XRT_INPUT_PICO4_THUMBSTICK_CLICK)->value.boolean);
++		CHECK(find_input(l, XRT_INPUT_PICO4_THUMBSTICK_TOUCH)->value.boolean);
++
++		REQUIRE(xrt_device_update_inputs(r) == XRT_SUCCESS);
++		CHECK(find_input(r, XRT_INPUT_PICO4_B_CLICK)->value.boolean);
++		CHECK_FALSE(find_input(r, XRT_INPUT_PICO4_A_CLICK)->value.boolean);
++		CHECK(find_input(r, XRT_INPUT_PICO4_SYSTEM_CLICK)->value.boolean);
++		CHECK(find_input(r, XRT_INPUT_PICO4_THUMBSTICK_CLICK)->value.boolean);
++		CHECK_FALSE(find_input(r, XRT_INPUT_PICO4_TRIGGER_CLICK)->value.boolean);
++		CHECK_FALSE(find_input(r, XRT_INPUT_PICO4_TRIGGER_TOUCH)->value.boolean);
++		CHECK(find_input(r, XRT_INPUT_PICO4_SQUEEZE_CLICK)->value.boolean);
++
++		bool present = false, charging = true;
++		float charge = 0.0f;
++		REQUIRE(xrt_device_get_battery_status(l, &present, &charging, &charge) == XRT_SUCCESS);
++		CHECK(present);
++		CHECK_FALSE(charging);
++		CHECK(charge == Approx(0.55f));
++		REQUIRE(xrt_device_get_battery_status(r, &present, &charging, &charge) == XRT_SUCCESS);
++		CHECK(charge == 1.0f);
++
++		// Haptics have no path to the controller yet: accepted, nothing happens.
++		xrt_output_value v = {};
++		v.type = XRT_OUTPUT_VALUE_TYPE_VIBRATION;
++		v.vibration.amplitude = 0.5f;
++		xrt_device_set_output(l, XRT_OUTPUT_NAME_PICO4_HAPTIC, &v);
++
++		// Stale input turns the inputs inactive again.
++		os_nanosleep(560 * U_TIME_1MS_IN_NS);
++		REQUIRE(xrt_device_update_inputs(l) == XRT_SUCCESS);
++		CHECK_FALSE(find_input(l, XRT_INPUT_PICO4_X_CLICK)->active);
++		CHECK_FALSE(find_input(l, XRT_INPUT_PICO4_X_CLICK)->value.boolean);
++		CHECK(find_input(l, XRT_INPUT_PICO4_AIM_POSE)->active);
++	}
++
++	d.destroy(false);
++}
++
++TEST_CASE("pico_swan: hand and eye devices, manual push")
++{
++	pswan_source *src = manual_source();
++	AuxDevices d(src);
++	REQUIRE(d.hand[0] != nullptr);
++	REQUIRE(d.hand[1] != nullptr);
++	REQUIRE(d.eye != nullptr);
++	const int64_t off = 7000000000LL;
++
++	CHECK(d.hand[0]->name == XRT_DEVICE_HAND_TRACKER);
++	CHECK(d.hand[0]->device_type == XRT_DEVICE_TYPE_HAND_TRACKER);
++	CHECK(d.hand[0]->supported.hand_tracking);
++	CHECK(d.hand[0]->inputs[0].name == XRT_INPUT_HT_UNOBSTRUCTED_LEFT);
++	CHECK(d.hand[1]->inputs[0].name == XRT_INPUT_HT_UNOBSTRUCTED_RIGHT);
++	CHECK(d.eye->name == XRT_DEVICE_EYE_GAZE_INTERACTION);
++	CHECK(d.eye->device_type == XRT_DEVICE_TYPE_EYE_TRACKER);
++	CHECK(d.eye->supported.eye_gaze);
++
++	xrt_hand_joint_set set;
++	int64_t ts = 0;
++	xrt_space_relation rel;
++	const int64_t t0 = (int64_t)os_monotonic_get_ns();
++
++	// Nothing yet.
++	REQUIRE(xrt_device_get_hand_tracking(d.hand[0], XRT_INPUT_HT_UNOBSTRUCTED_LEFT, t0, &set, &ts) == XRT_SUCCESS);
++	CHECK_FALSE(set.is_active);
++	CHECK(xrt_device_get_hand_tracking(d.hand[0], XRT_INPUT_HT_UNOBSTRUCTED_RIGHT, t0, &set, &ts) ==
++	      XRT_ERROR_INPUT_UNSUPPORTED);
++	REQUIRE(xrt_device_get_tracked_pose(d.eye, XRT_INPUT_GENERIC_EYE_GAZE_POSE, t0, &rel) == XRT_SUCCESS);
++	CHECK(rel.relation_flags == XRT_SPACE_RELATION_BITMASK_NONE);
++	CHECK(xrt_device_get_tracked_pose(d.eye, XRT_INPUT_GENERIC_HEAD_POSE, t0, &rel) == XRT_ERROR_INPUT_UNSUPPORTED);
++
++	// A head pose at rest: 1.6 m up, turned 90 degrees to the left.
++	pswan_synth_sample head = {};
++	head.timestamp_vivian = t0 - off;
++	head.position[1] = 1.6;
++	head.orientation[1] = 0.70710678118;
++	head.orientation[3] = 0.70710678118;
++	head.status = 1;
++	head.confidence = 1;
++	push_and_wait(src, head);
++
++	SECTION("hands")
++	{
++		pc_hand_state hs[2];
++		for (int i = 0; i < 2; i++) {
++			pswan_synth_hand(t0, off, i, &hs[i]);
++			REQUIRE(pswan_synth_write_hand(src, &hs[i]) == 0);
++		}
++		os_nanosleep(8 * U_TIME_1MS_IN_NS);
++
++		for (int i = 0; i < 2; i++) {
++			INFO("hand " << i);
++			const auto name = i == 0 ? XRT_INPUT_HT_UNOBSTRUCTED_LEFT : XRT_INPUT_HT_UNOBSTRUCTED_RIGHT;
++			REQUIRE(xrt_device_get_hand_tracking(d.hand[i], name, t0, &set, &ts) == XRT_SUCCESS);
++			REQUIRE(set.is_active);
++			CHECK(ts == t0);
++			// Head turned left: headset-relative (x, y, z) lands at world (z, y, -x) + head position.
++			for (int j : {(int)XRT_HAND_JOINT_PALM, (int)XRT_HAND_JOINT_WRIST, (int)XRT_HAND_JOINT_THUMB_TIP,
++			              (int)XRT_HAND_JOINT_INDEX_TIP, (int)XRT_HAND_JOINT_LITTLE_TIP}) {
++				INFO("joint " << j);
++				const pc_posef &lp = hs[i].joint[j];
++				const xrt_pose w = joint_world(set, j);
++				CHECK(w.position.x == Approx(lp.pos[2]).margin(1e-4));
++				CHECK(w.position.y == Approx(1.6 + lp.pos[1]).margin(1e-4));
++				CHECK(w.position.z == Approx(-lp.pos[0]).margin(1e-4));
++			}
++		}
++
++		// The hand leaves the view: tracked bit off.
++		hs[0].tracked = 0;
++		hs[0].flags = 0;
++		hs[0].sample_ts += 2000000;
++		hs[0].head.timestamp_vivian += 2000000;
++		REQUIRE(pswan_synth_write_hand(src, &hs[0]) == 0);
++		os_nanosleep(8 * U_TIME_1MS_IN_NS);
++		REQUIRE(xrt_device_get_hand_tracking(d.hand[0], XRT_INPUT_HT_UNOBSTRUCTED_LEFT, t0, &set, &ts) == XRT_SUCCESS);
++		CHECK_FALSE(set.is_active);
++		REQUIRE(xrt_device_get_hand_tracking(d.hand[1], XRT_INPUT_HT_UNOBSTRUCTED_RIGHT, t0, &set, &ts) == XRT_SUCCESS);
++		CHECK(set.is_active); // the other hand is unaffected
++
++		// An element with an unknown hand type is ignored.
++		pc_hand_state odd = hs[1];
++		odd.type = 9;
++		odd.sample_ts += 4000000;
++		REQUIRE(pswan_synth_write_hand(src, &odd) == 0);
++		os_nanosleep(8 * U_TIME_1MS_IN_NS);
++		REQUIRE(xrt_device_get_hand_tracking(d.hand[1], XRT_INPUT_HT_UNOBSTRUCTED_RIGHT, t0, &set, &ts) == XRT_SUCCESS);
++		CHECK(ts == t0);
++
++		os_nanosleep(560 * U_TIME_1MS_IN_NS); // stale
++		REQUIRE(xrt_device_get_hand_tracking(d.hand[1], XRT_INPUT_HT_UNOBSTRUCTED_RIGHT, t0, &set, &ts) == XRT_SUCCESS);
++		CHECK_FALSE(set.is_active);
++	}
++
++	SECTION("eye gaze")
++	{
++		pc_eye_result er = {};
++		er.timestamp = t0 - off;
++		er.head.timestamp_vivian = t0 - off;
++		er.gaze_direction_valid = 1;
++		er.gaze_direction[2] = 1.0f; // straight ahead
++		REQUIRE(pswan_synth_write_eye(src, &er) == 0);
++		os_nanosleep(8 * U_TIME_1MS_IN_NS);
++
++		REQUIRE(xrt_device_get_tracked_pose(d.eye, XRT_INPUT_GENERIC_EYE_GAZE_POSE, 0, &rel) == XRT_SUCCESS);
++		CHECK((rel.relation_flags & kTracked) == kTracked);
++		// Looking straight ahead with the head turned left: the gaze points along world -x.
++		xrt_vec3 fwd = rotate(rel.pose.orientation, xrt_vec3{0.0f, 0.0f, -1.0f});
++		CHECK(fwd.x == Approx(-1.0f).margin(1e-4));
++		CHECK(fwd.z == Approx(0.0f).margin(1e-4));
++		CHECK(rel.pose.position.y == Approx(1.6f).margin(1e-4));
++
++		// 45 degrees to the right of the head, eye 30 mm in front of the origin.
++		er.timestamp += 2000000;
++		er.gaze_direction[0] = 1.0f;
++		er.eye_position_valid = 1;
++		er.eye_position[2] = 30.0f;
++		REQUIRE(pswan_synth_write_eye(src, &er) == 0);
++		os_nanosleep(8 * U_TIME_1MS_IN_NS);
++		REQUIRE(xrt_device_get_tracked_pose(d.eye, XRT_INPUT_GENERIC_EYE_GAZE_POSE, 0, &rel) == XRT_SUCCESS);
++		fwd = rotate(rel.pose.orientation, xrt_vec3{0.0f, 0.0f, -1.0f});
++		CHECK(fwd.x == Approx(-0.70710678f).margin(1e-4));
++		CHECK(fwd.z == Approx(-0.70710678f).margin(1e-4));
++		CHECK(rel.pose.position.x == Approx(-0.03f).margin(1e-4)); // 3 cm along the head's forward
++
++		// Gaze not valid (blink): no pose.
++		er.timestamp += 2000000;
++		er.gaze_direction_valid = 0;
++		REQUIRE(pswan_synth_write_eye(src, &er) == 0);
++		os_nanosleep(8 * U_TIME_1MS_IN_NS);
++		REQUIRE(xrt_device_get_tracked_pose(d.eye, XRT_INPUT_GENERIC_EYE_GAZE_POSE, 0, &rel) == XRT_SUCCESS);
++		CHECK(rel.relation_flags == XRT_SPACE_RELATION_BITMASK_NONE);
++	}
++
++	SECTION("devices outlive the HMD")
++	{
++		pc_eye_result er = {};
++		er.timestamp = t0 - off;
++		er.gaze_direction_valid = 1;
++		er.gaze_direction[2] = 1.0f;
++		REQUIRE(pswan_synth_write_eye(src, &er) == 0);
++		os_nanosleep(8 * U_TIME_1MS_IN_NS);
++		xrt_device_destroy(&d.hmd); // also destroys the source
++		REQUIRE(xrt_device_get_tracked_pose(d.eye, XRT_INPUT_GENERIC_EYE_GAZE_POSE, 0, &rel) == XRT_SUCCESS);
++		CHECK(rel.relation_flags == XRT_SPACE_RELATION_BITMASK_NONE);
++		REQUIRE(xrt_device_get_tracked_pose(d.ctrl[0], XRT_INPUT_PICO4_GRIP_POSE, 0, &rel) == XRT_SUCCESS);
++		CHECK(rel.relation_flags == XRT_SPACE_RELATION_BITMASK_NONE);
++		REQUIRE(xrt_device_update_inputs(d.ctrl[1]) == XRT_SUCCESS);
++		for (int i = 0; i < 2; i++) {
++			xrt_device_destroy(&d.ctrl[i]);
++			xrt_device_destroy(&d.hand[i]);
++		}
++		xrt_device_destroy(&d.eye);
++		return;
++	}
++
++	d.destroy(false);
++}
++
++//! Compare all devices with the generators' motion; @p tol in metres / quaternion units.
++static void
++check_aux_against_truth(AuxDevices &d, int64_t off, double tol, bool exact_time)
++{
++	xrt_space_relation rel;
++
++	for (int round = 0; round < 4; round++) {
++		const int64_t now = (int64_t)os_monotonic_get_ns();
++
++		for (int i = 0; i < 2; i++) {
++			INFO("controller " << i << " round " << round);
++			for (int64_t ahead : {0LL, 10000000LL}) {
++				REQUIRE(xrt_device_get_tracked_pose(d.ctrl[i], XRT_INPUT_PICO4_GRIP_POSE, now + ahead, &rel) ==
++				        XRT_SUCCESS);
++				REQUIRE((rel.relation_flags & kTracked) == kTracked);
++				pswan_synth_sample truth;
++				pswan_synth_ctrl_trajectory(now + ahead, off, i, &truth);
++				CHECK(rel.pose.position.x == Approx(truth.position[0]).margin(tol));
++				CHECK(rel.pose.position.y == Approx(truth.position[1]).margin(tol));
++				CHECK(rel.pose.position.z == Approx(truth.position[2]).margin(tol));
++				CHECK(rel.pose.orientation.x == Approx(truth.orientation[0]).margin(tol));
++				CHECK(rel.pose.orientation.w == Approx(truth.orientation[3]).margin(tol));
++			}
++			CHECK((i == 0 ? rel.pose.position.x < 0.0f : rel.pose.position.x > 0.0f));
++
++			// Inputs: compare with the generator at the record's own timestamp.
++			REQUIRE(xrt_device_update_inputs(d.ctrl[i]) == XRT_SUCCESS);
++			const xrt_input *trig = find_input(d.ctrl[i], XRT_INPUT_PICO4_TRIGGER_VALUE);
++			REQUIRE(trig->active);
++			pswan_ctrl_input truth;
++			pswan_synth_ctrl_input(trig->timestamp, off, i, &truth);
++			const double itol = exact_time ? 1e-4 : 0.02;
++			CHECK(trig->value.vec1.x == Approx(truth.trigger).margin(itol));
++			CHECK(find_input(d.ctrl[i], XRT_INPUT_PICO4_SQUEEZE_VALUE)->value.vec1.x == Approx(truth.squeeze).margin(itol));
++			CHECK(find_input(d.ctrl[i], XRT_INPUT_PICO4_THUMBSTICK)->value.vec2.x ==
++			      Approx(truth.thumbstick[0]).margin(itol));
++			CHECK(find_input(d.ctrl[i], XRT_INPUT_PICO4_THUMBSTICK)->value.vec2.y ==
++			      Approx(truth.thumbstick[1]).margin(itol));
++			// Buttons step every 250 ms: with an estimated clock allow the neighbouring step.
++			const auto primary = i == 0 ? XRT_INPUT_PICO4_X_CLICK : XRT_INPUT_PICO4_A_CLICK;
++			const bool got = find_input(d.ctrl[i], primary)->value.boolean;
++			bool match = got == ((truth.buttons & PSWAN_BTN_PRIMARY) != 0);
++			for (int64_t slip : {-5000000LL, 5000000LL}) {
++				pswan_ctrl_input near;
++				pswan_synth_ctrl_input(trig->timestamp + slip, off, i, &near);
++				match = match || (!exact_time && got == ((near.buttons & PSWAN_BTN_PRIMARY) != 0));
++			}
++			CHECK(match);
++			bool present = false, charging = false;
++			float charge = 0.0f;
++			REQUIRE(xrt_device_get_battery_status(d.ctrl[i], &present, &charging, &charge) == XRT_SUCCESS);
++			CHECK(present);
++			CHECK(charge == Approx(i == 0 ? 0.8f : 0.7f));
++		}
++
++		for (int i = 0; i < 2; i++) {
++			INFO("hand " << i << " round " << round);
++			xrt_hand_joint_set set;
++			int64_t ts = 0;
++			const auto name = i == 0 ? XRT_INPUT_HT_UNOBSTRUCTED_LEFT : XRT_INPUT_HT_UNOBSTRUCTED_RIGHT;
++			REQUIRE(xrt_device_get_hand_tracking(d.hand[i], name, now, &set, &ts) == XRT_SUCCESS);
++			REQUIRE(set.is_active);
++			CHECK(now - ts < 100 * U_TIME_1MS_IN_NS);
++			// Truth: the generator's head pose at the hand sample time, composed with its hand pose.
++			pswan_synth_sample head;
++			pswan_synth_trajectory(ts, off, &head);
++			pc_hand_state hs;
++			pswan_synth_hand(ts, off, i, &hs);
++			const xrt_quat hq = {(float)head.orientation[0], (float)head.orientation[1], (float)head.orientation[2],
++			                     (float)head.orientation[3]};
++			for (int j : {(int)XRT_HAND_JOINT_WRIST, (int)XRT_HAND_JOINT_INDEX_TIP, (int)XRT_HAND_JOINT_LITTLE_DISTAL}) {
++				INFO("joint " << j);
++				const xrt_vec3 r = rotate(hq, xrt_vec3{hs.joint[j].pos[0], hs.joint[j].pos[1], hs.joint[j].pos[2]});
++				const xrt_pose w = joint_world(set, j);
++				CHECK(w.position.x == Approx(head.position[0] + r.x).margin(tol));
++				CHECK(w.position.y == Approx(head.position[1] + r.y).margin(tol));
++				CHECK(w.position.z == Approx(head.position[2] + r.z).margin(tol));
++			}
++		}
++
++		{
++			INFO("eye round " << round);
++			REQUIRE(xrt_device_get_tracked_pose(d.eye, XRT_INPUT_GENERIC_EYE_GAZE_POSE, now, &rel) == XRT_SUCCESS);
++			REQUIRE((rel.relation_flags & kTracked) == kTracked);
++			pswan_synth_sample head;
++			pswan_synth_trajectory(now, off, &head);
++			pc_eye_result er;
++			pswan_synth_eye(now, off, &er);
++			const xrt_quat hq = {(float)head.orientation[0], (float)head.orientation[1], (float)head.orientation[2],
++			                     (float)head.orientation[3]};
++			// +z-forward gaze -> OpenXR direction (x, y, -z), then into the tracking space.
++			const xrt_vec3 want = rotate(hq, xrt_vec3{er.gaze_direction[0], er.gaze_direction[1], -er.gaze_direction[2]});
++			const xrt_vec3 got = rotate(rel.pose.orientation, xrt_vec3{0.0f, 0.0f, -1.0f});
++			CHECK(got.x == Approx(want.x).margin(tol + 0.002)); // the gaze sample is up to a few ms old
++			CHECK(got.y == Approx(want.y).margin(tol + 0.002));
++			CHECK(got.z == Approx(want.z).margin(tol + 0.002));
++			CHECK(rel.pose.position.y == Approx(head.position[1]).margin(tol));
++		}
++		os_nanosleep(40 * U_TIME_1MS_IN_NS);
++	}
++}
++
++TEST_CASE("pico_swan: controllers, hands and eye gaze on the synthetic source")
++{
++	pswan_synth_config cfg;
++	pswan_synth_config_defaults(&cfg);
++	cfg.rate_hz = 1000;
++
++	AuxDevices d(pswan_source_synthetic_create(&cfg));
++	REQUIRE(d.ctrl[1] != nullptr);
++	REQUIRE(d.hand[1] != nullptr);
++	REQUIRE(d.eye != nullptr);
++	os_nanosleep(100 * U_TIME_1MS_IN_NS);
++
++	check_aux_against_truth(d, cfg.time_offset_ns, predict_mode_monado() ? 0.01 : 0.003, true);
++	d.destroy(true); // HMD first: the devices must cope
++}
++
++
++/*
 + * Hidden test (tag [.sim]): run only against copro-sim, e.g.
 + *   LD_PRELOAD=shim.so COPRO_SIM_DIR=... PICO_COPRO_SYSFS=.../sysfs/ PICO_SWAN_SOURCE=sim \
 + *   tests_pico_swan "[sim]"
@@ -5332,4 +8439,28 @@ index 000000000..c52b664eb
 +	}
 +
 +	xrt_device_destroy(&xdev); // STOP + close
++}
++
++/*!
++ * The other services against copro-sim (same environment as the test above): the driver
++ * starts the controller, hand and eye services, copro-sim generates the pswan_synth_* motion.
++ */
++TEST_CASE("pico_swan: controllers, hands and eye gaze against copro-sim", "[.sim][sim]")
++{
++	pswan_source *src = pswan_source_create_from_env();
++	REQUIRE(src != nullptr);
++	AuxDevices d(src);
++	const unsigned caps = pico_swan_hmd_get_caps(d.hmd);
++	REQUIRE((caps & PSWAN_CAP_CONTROLLERS) != 0);
++	REQUIRE((caps & PSWAN_CAP_CTRL_INPUT) != 0); // copro-sim's own input queue
++	REQUIRE((caps & PSWAN_CAP_HANDS) != 0);
++	REQUIRE((caps & PSWAN_CAP_EYES) != 0);
++
++	os_nanosleep(400 * U_TIME_1MS_IN_NS);
++
++	const char *off_env = std::getenv("PICO_SWAN_SIM_OFFSET_NS");
++	const int64_t sim_offset = off_env ? std::strtoll(off_env, nullptr, 0) : 7000000000LL;
++	check_aux_against_truth(d, sim_offset, 0.012, false);
++
++	d.destroy(false); // STOP for every service
 +}

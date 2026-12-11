@@ -1,12 +1,10 @@
-[97/98] Linking CXX static library src/xrt/drivers/libdrv_pico_swan.a
-[98/98] Linking CXX executable tests/tests_pico_swan
-== ASan+UBSan default
-All tests passed (608 assertions in 20 test cases)
-
-== ASan+UBSan monado/dpu
-All tests passed (590 assertions in 20 test cases)
-
-== ASan+UBSan ddc-real
+== ASan+UBSan: tests_pico_swan (default)
+All tests passed (1993 assertions in 28 test cases)
+== ASan+UBSan: tests_pico_swan (PICO_SWAN_PREDICT=monado PICO_SWAN_DISPLAY_MODE=dpu)
+All tests passed (1975 assertions in 28 test cases)
+== ASan+UBSan: tests_pico_swan [ddc-real]
 All tests passed (27 assertions in 1 test case)
-
-sanitizer reports: 0
+== ASan+UBSan: tests_pico_swan [sim] against copro-sim
+All tests passed (413 assertions in 2 test cases)
+copro-sim (itself built with ASan+UBSan) stderr lines: 0
+ASan/UBSan: no reports

@@ -2,17 +2,25 @@
  INFO [setup_distortion] no DDC table (PICO_SWAN_DDC_DIR not set): no lens distortion correction. The vendor polynomial coefficients are an older path with unknown formula and are not used.
  INFO [pico_swan_hmd_create] created with sim source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion none, restart on
  INFO [handle_track_events] first confident pose after tracking start
+ INFO [setup_distortion] no DDC table (PICO_SWAN_DDC_DIR not set): no lens distortion correction. The vendor polynomial coefficients are an older path with unknown formula and are not used.
+ INFO [pico_swan_hmd_create] created with sim source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion none, restart on
+ INFO [handle_track_events] first confident pose after tracking start
 Filters: [sim]
-Randomness seeded to: 4233039236
+Randomness seeded to: 3598196218
 ===============================================================================
-All tests passed (82 assertions in 1 test case)
+All tests passed (413 assertions in 2 test cases)
 
 === monado-service with sim source ===
 --- summary ---
 service still running after 6s: OK
 service exited after SIGINT
  INFO [setup_distortion] no DDC table (PICO_SWAN_DDC_DIR not set): no lens distortion correction. The vendor polynomial coefficients are an older path with unknown formula and are not used.
+ INFO [dev_start_services] pico_swan: controller service started (ConDataQueue element 0x300)
+ INFO [dev_start_services] pico_swan: hand service started (HandDataQueue element 0x1348)
+ INFO [dev_start_services] pico_swan: eye service started (EyeDataQueue element 0x480)
  INFO [pico_swan_hmd_create] created with sim source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion none, restart on
+ INFO [pswan_open_system_impl] pico_swan: 6 devices (controllers yes, input yes, hands yes, eyes yes)
+		rgb_tracking: RGB tracking based devices (PSVR, PSMV, ...)
 	Selected pico_swan because it was certain it could create a head
  INFO [vk_print_queues_info] Selected Queues/Families:
  WARN [u_linux_try_to_set_realtime_priority_on_thread] Could not raise priority for thread 'Multi Client Module'
@@ -22,7 +30,13 @@ service exited after SIGINT
  INFO [setup_distortion] no DDC table (PICO_SWAN_DDC_DIR not set): no lens distortion correction. The vendor polynomial coefficients are an older path with unknown formula and are not used.
  INFO [dev_start] pico_swan: device source (dev root '/dev/', sysfs root '/tmp/simdir/sysfs/')
  INFO [dev_start] pico_swan: output basis app, host clock monotonic
+ INFO [dev_start_services] pico_swan: controller service started (ConDataQueue element 0x300)
+ INFO [dev_start_services] pico_swan: hand service started (HandDataQueue element 0x1348)
+ INFO [dev_start_services] pico_swan: eye service started (EyeDataQueue element 0x480)
  INFO [pico_swan_hmd_create] created with sim source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion none, restart on
+ INFO [pswan_open_system_impl] pico_swan: 6 devices (controllers yes, input yes, hands yes, eyes yes)
+DEBUG [handle_track_events] confidence 1, error type 0x0 (status40 1)
+ INFO [handle_track_events] first confident pose after tracking start
  INFO [p_create_system] Creating system:
 	Builders:
 		remote: Remote simulation devices builder
@@ -40,15 +54,20 @@ service exited after SIGINT
 	Using builder pico_swan: PICO Space Pro (pico-copro)
 	Got devices:
 		0: PICO Space Pro (sim)
+		1: PICO Space Pro controller (left)
+		2: PICO Space Pro controller (right)
+		3: PICO Space Pro hand tracking (left)
+		4: PICO Space Pro hand tracking (right)
+		5: PICO Space Pro eye gaze
 	In roles:
 		head: PICO Space Pro (sim) (pico-swan-0), view count: 2
-		eyes: <none> (<none>)
+		eyes: PICO Space Pro eye gaze (pico-swan-eye-0)
 		face: <none> (<none>)
-		left: <none> (<none>)
-		right: <none> (<none>)
+		left: PICO Space Pro controller (left) (pico-swan-controller-0)
+		right: PICO Space Pro controller (right) (pico-swan-controller-1)
 		gamepad: <none> (<none>)
-		hand_tracking.unobstructed.left: <none> (<none>)
-		hand_tracking.unobstructed.right: <none> (<none>)
+		hand_tracking.unobstructed.left: PICO Space Pro hand tracking (left) (pico-swan-hand-0)
+		hand_tracking.unobstructed.right: PICO Space Pro hand tracking (right) (pico-swan-hand-1)
 		hand_tracking.conforming.left: <none> (<none>)
 		hand_tracking.conforming.right: <none> (<none>)
 	Result: XRT_SUCCESS
@@ -67,17 +86,18 @@ service exited after SIGINT
 	DayDream
 	Simulated
  :: Additional built in drivers
-	Remote Debugging
- :: Destroying probed devices
- :: All ok, shutting down.
- :: Exiting '0'
 === monado-service (6s) ===
 --- monado-ctl ---
 Clients:
-	id: 1	act: 0	disp: 0	foc: 0	io: 1	ovly: 0	z: 0	pid: 60	monado-ctl
+	id: 1	act: 0	disp: 0	foc: 0	io: 1	ovly: 0	z: 0	pid: 61	monado-ctl
 
 Devices:
 	id: 0	name: 1	"PICO Space Pro (sim)"
+	id: 1	name: 37	"PICO Space Pro controller (left)"
+	id: 2	name: 37	"PICO Space Pro controller (right)"
+	id: 3	name: 28	"PICO Space Pro hand tracking (left)"
+	id: 4	name: 28	"PICO Space Pro hand tracking (right)"
+	id: 5	name: 21	"PICO Space Pro eye gaze"
 service still running after 6s: OK
 service exited after SIGINT
 --- service log ---
@@ -92,7 +112,11 @@ service exited after SIGINT
  INFO [setup_distortion] no DDC table (PICO_SWAN_DDC_DIR not set): no lens distortion correction. The vendor polynomial coefficients are an older path with unknown formula and are not used.
  INFO [dev_start] pico_swan: device source (dev root '/dev/', sysfs root '/tmp/simdir/sysfs/')
  INFO [dev_start] pico_swan: output basis app, host clock monotonic
+ INFO [dev_start_services] pico_swan: controller service started (ConDataQueue element 0x300)
+ INFO [dev_start_services] pico_swan: hand service started (HandDataQueue element 0x1348)
+ INFO [dev_start_services] pico_swan: eye service started (EyeDataQueue element 0x480)
  INFO [pico_swan_hmd_create] created with sim source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion none, restart on
+ INFO [pswan_open_system_impl] pico_swan: 6 devices (controllers yes, input yes, hands yes, eyes yes)
  INFO [p_create_system] Creating system:
 	Builders:
 		remote: Remote simulation devices builder
@@ -110,18 +134,25 @@ service exited after SIGINT
 	Using builder pico_swan: PICO Space Pro (pico-copro)
 	Got devices:
 		0: PICO Space Pro (sim)
+		1: PICO Space Pro controller (left)
+		2: PICO Space Pro controller (right)
+		3: PICO Space Pro hand tracking (left)
+		4: PICO Space Pro hand tracking (right)
+		5: PICO Space Pro eye gaze
 	In roles:
 		head: PICO Space Pro (sim) (pico-swan-0), view count: 2
-		eyes: <none> (<none>)
+		eyes: PICO Space Pro eye gaze (pico-swan-eye-0)
 		face: <none> (<none>)
-		left: <none> (<none>)
-		right: <none> (<none>)
+		left: PICO Space Pro controller (left) (pico-swan-controller-0)
+		right: PICO Space Pro controller (right) (pico-swan-controller-1)
 		gamepad: <none> (<none>)
-		hand_tracking.unobstructed.left: <none> (<none>)
-		hand_tracking.unobstructed.right: <none> (<none>)
+		hand_tracking.unobstructed.left: PICO Space Pro hand tracking (left) (pico-swan-hand-0)
+		hand_tracking.unobstructed.right: PICO Space Pro hand tracking (right) (pico-swan-hand-1)
 		hand_tracking.conforming.left: <none> (<none>)
 		hand_tracking.conforming.right: <none> (<none>)
 	Result: XRT_SUCCESS
+DEBUG [handle_track_events] confidence 1, error type 0x0 (status40 1)
+ INFO [handle_track_events] first confident pose after tracking start
  INFO [null_compositor_create_system] 
 ################################################################################
 # Null compositor starting, if you intended to use the null compositor (for CI #
@@ -136,8 +167,6 @@ service exited after SIGINT
 	percentage: 20.000000%
 	min_comp_time: 3.000000ms
 	comp_time: 10.000000ms
-DEBUG [handle_track_events] confidence 1, error type 0x0 (status40 1)
- INFO [handle_track_events] first confident pose after tracking start
  INFO [create_device] Created device and GRAPHICS queue with QUEUE_GLOBAL_PRIORITY_MEDIUM.
  INFO [vk_print_device_info] Device info:
 	name: llvmpipe (LLVM 15.0.6, 128 bits)
@@ -147,7 +176,7 @@ DEBUG [handle_track_events] confidence 1, error type 0x0 (status40 1)
 	apiVersion: 1.3.230
 	driverVersion: 0x00000001
  INFO [vk_print_queues_info] Selected Queues/Families:
-	main_queue.queue: 0xaaab068d3d28
+	main_queue.queue: 0xaaaadd360098
 	main_queue.index: 0
 	main_queue.family_index: 0
  INFO [vk_print_features_info] Features:
@@ -192,7 +221,7 @@ DEBUG [handle_track_events] confidence 1, error type 0x0 (status40 1)
  INFO [ipc_handle_instance_describe_client] Client info:
 	id: 1
 	application_name: 'monado-ctl'
-	pid: 60
+	pid: 61
 	extensions:
 		ext_hand_tracking_enabled: false
 		ext_hand_tracking_data_source_enabled: false
@@ -209,17 +238,14 @@ DEBUG [handle_track_events] confidence 1, error type 0x0 (status40 1)
  INFO [multi_main_loop] Already stopped, nothing to clean up.
  INFO [ipc_server_main_common] Server exiting: '0'
 === copro-sim transcript (tracking-related) ===
-TRK create-data-channel type=0x9002 name=SlamDataQueue channel=0x1000
-TRK cmd=0x23 len=0x98 id=0x200002 body=0690000000000000536c616d4c75784461746100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
-TRK create-data-channel type=0x9006 name=SlamLuxData channel=0x100c
-TRK cmd=0x23 len=0x98 id=0x200002 body=0590000000000000486561644d61726b65724461746151756575650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
-TRK create-data-channel type=0x9005 name=HeadMarkerDataQueue channel=0x100b
-TRK cmd=0x23 len=0x98 id=0x200002 body=0490000000000000536c616d506f696e74436c6f7564517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
-TRK create-data-channel type=0x9004 name=SlamPointCloudQueue channel=0x1008
-TRK cmd=0xa len=0x18 id=0x200002 body=0300000000000000
-TRK tracking started (poses so far 262)
+TRK hand dofae off
+TRK cmd=0xb len=0x18 id=0x200004 body=0000000000000000
+TRK service 0x200004 stopped arg0=0 arg1=0 (elements so far 560)
+TRK cmd=0xb len=0x18 id=0x200007 body=0000000000000000
+TRK service 0x200007 stopped arg0=0 arg1=0 (elements so far 1116)
 TRK cmd=0xb len=0x18 id=0x200002 body=0000000000000000
-TRK tracking stopped (poses so far 263)
+TRK tracking stopped (poses so far 560)
+NS lookup brpc_tracking_svr -> 0x406
 TRK cmd=0x25 len=0xd0 id=0x200002 body=0000000000000000726f2e7078722e65787465726e616c66756e6300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 TRK cmd=0x23 len=0x98 id=0x200002 body=0290000000000000536c616d44617461517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 TRK create-data-channel type=0x9002 name=SlamDataQueue channel=0x1000
@@ -230,7 +256,75 @@ TRK create-data-channel type=0x9005 name=HeadMarkerDataQueue channel=0x100b
 TRK cmd=0x23 len=0x98 id=0x200002 body=0490000000000000536c616d506f696e74436c6f7564517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 TRK create-data-channel type=0x9004 name=SlamPointCloudQueue channel=0x1008
 TRK cmd=0xa len=0x18 id=0x200002 body=0300000000000000
-TRK tracking started (poses so far 263)
+TRK tracking started (poses so far 560)
+NS lookup brpc_tracking_svr -> 0x406
+TRK cmd=0x23 len=0x98 id=0x200003 body=0192000000000000436f6e4461746151756575650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9201 name=ConDataQueue channel=0x1003
+TRK cmd=0xa len=0x18 id=0x200003 body=0000000000000000
+TRK service 0x200003 started arg0=0 arg1=0 (elements so far 1126)
+NS lookup brpc_tracking_svr -> 0x406
+TRK cmd=0x23 len=0x98 id=0x200004 body=019100000000000048616e6444617461517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9101 name=HandDataQueue channel=0x1004
+TRK cmd=0xa len=0x18 id=0x200004 body=0000000000000000
+TRK service 0x200004 started arg0=0 arg1=0 (elements so far 560)
+TRK cmd=0x9002 len=0x18 id=0x200004 body=0000000000000000
+TRK hand dofae on
+NS lookup brpc_eye_tracking_svr -> 0x407
+TRK cmd=0x23 len=0x98 id=0x200007 body=01940000000000004579654461746151756575650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000009100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9401 name=EyeDataQueue channel=0x1009
+TRK cmd=0x23 len=0x98 id=0x200007 body=0294000000000000457070446174615175657565000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9402 name=EppDataQueue channel=0x100a
+TRK cmd=0xa len=0x18 id=0x200007 body=0000000000000000
+TRK service 0x200007 started arg0=0 arg1=0 (elements so far 1116)
+TRK cmd=0xb len=0x18 id=0x200003 body=0000000000000000
+TRK service 0x200003 stopped arg0=0 arg1=0 (elements so far 1134)
+TRK cmd=0x9003 len=0x18 id=0x200004 body=0000000000000000
+TRK hand dofae off
+TRK cmd=0xb len=0x18 id=0x200004 body=0000000000000000
+TRK service 0x200004 stopped arg0=0 arg1=0 (elements so far 562)
+TRK cmd=0xb len=0x18 id=0x200007 body=0000000000000000
+TRK service 0x200007 stopped arg0=0 arg1=0 (elements so far 1118)
 TRK cmd=0xb len=0x18 id=0x200002 body=0000000000000000
-TRK tracking stopped (poses so far 7947)
-SIM stop (poses written 7947)
+TRK tracking stopped (poses so far 565)
+NS lookup brpc_tracking_svr -> 0x406
+TRK cmd=0x25 len=0xd0 id=0x200002 body=0000000000000000726f2e7078722e65787465726e616c66756e6300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK cmd=0x23 len=0x98 id=0x200002 body=0290000000000000536c616d44617461517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9002 name=SlamDataQueue channel=0x1000
+TRK cmd=0x23 len=0x98 id=0x200002 body=0690000000000000536c616d4c75784461746100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9006 name=SlamLuxData channel=0x100c
+TRK cmd=0x23 len=0x98 id=0x200002 body=0590000000000000486561644d61726b65724461746151756575650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9005 name=HeadMarkerDataQueue channel=0x100b
+TRK cmd=0x23 len=0x98 id=0x200002 body=0490000000000000536c616d506f696e74436c6f7564517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9004 name=SlamPointCloudQueue channel=0x1008
+TRK cmd=0xa len=0x18 id=0x200002 body=0300000000000000
+TRK tracking started (poses so far 565)
+NS lookup brpc_tracking_svr -> 0x406
+TRK cmd=0x23 len=0x98 id=0x200003 body=0192000000000000436f6e4461746151756575650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9201 name=ConDataQueue channel=0x1003
+TRK cmd=0xa len=0x18 id=0x200003 body=0000000000000000
+TRK service 0x200003 started arg0=0 arg1=0 (elements so far 1134)
+NS lookup brpc_tracking_svr -> 0x406
+TRK cmd=0x23 len=0x98 id=0x200004 body=019100000000000048616e6444617461517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9101 name=HandDataQueue channel=0x1004
+TRK cmd=0xa len=0x18 id=0x200004 body=0000000000000000
+TRK service 0x200004 started arg0=0 arg1=0 (elements so far 562)
+TRK cmd=0x9002 len=0x18 id=0x200004 body=0000000000000000
+TRK hand dofae on
+NS lookup brpc_eye_tracking_svr -> 0x407
+TRK cmd=0x23 len=0x98 id=0x200007 body=01940000000000004579654461746151756575650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000009100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9401 name=EyeDataQueue channel=0x1009
+TRK cmd=0x23 len=0x98 id=0x200007 body=0294000000000000457070446174615175657565000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+TRK create-data-channel type=0x9402 name=EppDataQueue channel=0x100a
+TRK cmd=0xa len=0x18 id=0x200007 body=0000000000000000
+TRK service 0x200007 started arg0=0 arg1=0 (elements so far 1118)
+TRK cmd=0xb len=0x18 id=0x200003 body=0000000000000000
+TRK service 0x200003 stopped arg0=0 arg1=0 (elements so far 17000)
+TRK cmd=0x9003 len=0x18 id=0x200004 body=0000000000000000
+TRK hand dofae off
+TRK cmd=0xb len=0x18 id=0x200004 body=0000000000000000
+TRK service 0x200004 stopped arg0=0 arg1=0 (elements so far 8494)
+TRK cmd=0xb len=0x18 id=0x200007 body=0000000000000000
+TRK service 0x200007 stopped arg0=0 arg1=0 (elements so far 16980)
+TRK cmd=0xb len=0x18 id=0x200002 body=0000000000000000
+TRK tracking stopped (poses so far 8499)
+SIM stop (poses written 8499)

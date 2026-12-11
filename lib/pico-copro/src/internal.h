@@ -108,6 +108,11 @@ size_t pc_lq_map_size(uint32_t e_sz, uint32_t e_cnt);
 struct pc_sensor_ring;
 struct pc_sensor_ring *pc_sensor_attach(void *mem, size_t size);
 
+/* Tests: replace the LiteRPC transport of the tracking / service clients. The function gets
+ * the request and fills the reply (*rsp_len = capacity on entry, bytes written on return). */
+typedef int (*pc_test_transport_fn)(const uint8_t *req, uint32_t len, uint8_t *rsp, uint32_t *rsp_len);
+void pc_service_set_test_transport(pc_test_transport_fn fn);
+
 /* Path building with truncation check: 0 on success, -ENAMETOOLONG if it did not fit. */
 #define PC_PATH_MAX 1024
 int pc_path(char *buf, size_t len, const char *fmt, ...) __attribute__((format(printf, 3, 4)));

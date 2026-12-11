@@ -1,20 +1,21 @@
 # monado-pico：PICO Space Pro 的 Monado 驱动（本地，不发布）
 
 基于 pico-copro 的 Monado（OpenXR 运行时）驱动 `pico_swan`：从 Vivian 协处理器的 `SlamDataQueue` 读头部 6DoF 位姿，按原厂运行时的规则预测、换轴、加头部偏移，交给 Monado；显示几何（FOV、外倾、眼位）用原厂配置里的值，畸变可选加载原厂 DDC 表。
+另外接了手柄（左右两个设备）、手势（左右两个 hand tracking 设备）和眼动（eye gaze 设备）；键盘和 tracker 只在 pico-copro 里有接口，驱动里没有做设备（原因见“手柄、手势、眼动”一节）。
 
 > **未经真机验证。** 协议和参数全部来自静态分析（`../re/tracking-*.md`、`../re/display-*.md`，以及本轮对原厂库的反汇编核对，见“原厂行为核对”一节）。
 > 本目录仅供本地使用。不提交、不推送、不公开。源码和补丁里**没有**固件、原厂代码或原厂表数据（DDC 表只在运行时从用户自己的设备读取）。
 
-## 状态（2026-12-10）
+## 状态（2026-12-11）
 
 | 项目 | 状态 |
 |---|---|
 | 驱动在 arm64 Debian 容器内编译 | ✅ gcc 12.2，pico_swan 和 pico-copro 无警告 |
 | ctest | ✅ 23/23（`tests_pico_swan` 默认配置 + `tests_pico_swan_monado_dpu`：Monado 自带预测 + dpu 显示模式） |
-| 单元测试断言数 | ✅ 默认 608 个 / monado+dpu 590 个（20 个用例） |
-| ASan + UBSan（Debug） | ✅ 两种配置和 `[ddc-real]` 全部通过，无报告 |
-| copro-sim `[sim]` 隐藏测试 | ✅ 82 个断言（当前时刻和 +20 ms 预测都与真值一致） |
-| `monado-service` 冒烟 | ✅ 合成源、sim 源、合成源 + 真实 DDC 表三种都选中 `pico_swan`，运行 6 s，SIGINT 正常退出 |
+| 单元测试断言数 | ✅ 默认 1993 个 / monado+dpu 1975 个（28 个用例） |
+| ASan + UBSan（Debug） | ✅ 两种配置、`[ddc-real]` 和 `[sim]` 全部通过，无报告（copro-sim 本身也带 ASan/UBSan 编译） |
+| copro-sim `[sim]` 隐藏测试 | ✅ 2 个用例 413 个断言（头显；手柄位姿和输入、手势关节、眼动注视方向都与模拟器的真值一致） |
+| `monado-service` 冒烟 | ✅ 合成源、sim 源、合成源 + 真实 DDC 表三种都选中 `pico_swan`，列出 6 个设备（头显、左右手柄、左右手势、眼动），运行 6 s，SIGINT 正常退出 |
 | 真机数据源 | 已实现，未在真机运行 |
 | 头部位姿预测 | 原厂 `getAlgoPredictResult` 的等价实现（插值/外推/45 ms 上限/机体系角速度）；`PICO_SWAN_PREDICT=monado` 可换回 Monado 自带估计 |
 | 坐标换轴 | 位置、四元数、速度、加速度、角速度、角加速度全部换轴；`PICO_SWAN_BASIS=raw` 可关闭（推测，待真机核对） |
@@ -24,12 +25,16 @@
 | 显示几何 | FOV 每眼 ±47.5°×±43°【确认】；两屏外倾 5°【数值确认，方向推测】；眼位 ±IPD/2，默认 63 mm，范围 50–80 mm，预留硬件 IPD 接口 |
 | 畸变 | 可选：`PICO_SWAN_DDC_DIR` 指向用户自己设备的 DDC 表时启用（元素格式为推测）；否则无畸变 |
 | IMU 预测 | 可选（`PICO_SWAN_IMU=1`，仅 Monado 预测模式使用），轴向和单位未核对 |
+| 手柄 | 左右两个设备（PICO 4 手柄交互配置）。位姿读 `ConDataQueue`，用头部同一套预测和换轴（不加头部偏移）。**按键 / 摇杆在真机上没有数据来源**（不经过协处理器），只有模拟器和合成源能给；真机上还缺手柄连接 / 标定事件，Vivian 不会开始追踪 |
+| 手势 | 左右两个 hand tracking 设备，26 个关节读 `HandDataQueue`；关节布局来自原厂客户端库的换轴函数，关节顺序和坐标系是推测 |
+| 眼动 | 一个 eye gaze 设备，读 `EyeDataQueue` 的合成注视方向；“wcs” 坐标系的轴向和单位是推测 |
+| 键盘 / tracker | 驱动里不做设备（原因见下）；pico-copro 有命令和队列解析，copro-sim 能回放 |
 
 ## 固定的 Monado 版本
 
 - 仓库：`https://gitlab.freedesktop.org/monado/monado.git`
 - 标签 **v25.1.0**，提交 **`3b450e37b624f5edea366492ee2d267d673a35aa`**（2025-12-09）
-- 本地克隆在 `monado/`（已检出该提交，修改未提交）；全部修改另存为 `patches/0001-pico_swan-driver.patch`（18 个文件，已用 `git apply --check -R` 校验）。
+- 本地克隆在 `monado/`（已检出该提交，修改未提交）；全部修改另存为 `patches/0001-pico_swan-driver.patch`（22 个文件，已用 `git apply --check -R` 校验）。
 
 ## 目录
 
@@ -44,7 +49,10 @@
 | `docker/run-tests.sh` | 容器内：两种配置各跑一遍 `tests_pico_swan`，挂了 `/ddc` 时再跑 `[ddc-real]` |
 | `docker/run-service.sh` | 容器内：`monado-cli probe`、启动 `monado-service`、用 `monado-ctl` 查设备、SIGINT 正常退出 |
 | `docker/run-sim.sh` | 容器内：编 copro-sim + shim，跑 `tests_pico_swan "[sim]"`，再用 sim 源跑 `run-service.sh` |
-| `sim/` | copro-sim 副本：`sim.c` 加了位姿生成器；`shim.c` / `mini.h` / `proto.h` 与 `pico-copro/difftest` 原样相同 |
+| `docker/run-asan.sh` | 容器内：ASan + UBSan 单独编 `tests_pico_swan`，跑两种配置、`[ddc-real]`（挂了 `/ddc` 时）和 `[sim]`，跑完删除构建目录 |
+| `docker/run-copro-sim.sh` | 容器内：pico-copro 的 `make check`（普通 + ASan/UBSan），再用 `copro-cli` 经垫片从 copro-sim 读手柄 / 手势 / tracker / 眼动 / 键盘数据 |
+| `docker/rebuild.sh` | 容器内：只同步驱动和测试源码并增量编译（不跑 ctest），改代码时用 |
+| `sim/` | copro-sim 副本：`sim.c` 加了头部位姿生成器和手柄 / 手势 / 眼动 / tracker / 键盘数据生成器；`shim.c` / `mini.h` / `proto.h` 与 `pico-copro/difftest` 原样相同 |
 | `logs/` | 本轮构建、测试、冒烟日志 |
 
 驱动源码（`monado/src/xrt/drivers/pico_swan/`）：
@@ -55,7 +63,9 @@
 | `pico_swan_vendor.h/.c` | 原厂运行时规则的独立实现（纯函数）：原始元素解码、预测、换轴、头部偏移、预测时刻归一化、置信度规则和重启状态机 |
 | `pico_swan_convert.h/.c` | 时钟（QTimer/Vivian → CLOCK_MONOTONIC，可注入时钟以便测试）、帧检查、预测结果 → `xrt_space_relation`、IPD 限幅 |
 | `pico_swan_ddc.h/.c` | 可选的 DDC 表加载：yaml 解析、大小校验、取固定入瞳那片网格、双线性查表 |
-| `pico_swan_source.h/.c` | 数据源抽象 + 真机源 + 合成源 + 按环境变量创建；重启和硬件 IPD 接口 |
+| `pico_swan_services.h/.c` | 手柄 / 手势 / 眼动数据的编解码和到 Monado 类型的转换（纯函数）；每处假设都标了 [inferred] |
+| `pico_swan_devices.h/.c` | 手柄、手势、眼动三类设备；数据由头显的读线程推送 |
+| `pico_swan_source.h/.c` | 数据源抽象 + 真机源 + 合成源 + 按环境变量创建；重启和硬件 IPD 接口；手柄 / 手势 / 眼动服务的启动和读取 |
 | `pico_swan_hmd.c` | HMD 设备：读线程、约 0.5 s 历史、按原厂规则选帧预测、视图位姿（IPD + 外倾）、畸变、状态机 |
 | `pico_swan_builder.c` | builder（`pico_swan`），注册在 `targets/common/target_lists.c` |
 | `pico_swan_interface.h` | 对外接口 |
@@ -185,13 +195,49 @@ HMD 相关的变量在每次创建设备时读取（不缓存）；数据源相�
 | `PICO_SWAN_DDC_EPP` | `0,0,15` | 固定入瞳（mm） |
 | `PICO_SWAN_DDC_TRANSPOSE` / `_FLIP_U` / `_FLIP_V` | 1 / 0 / 0 | DDC 网格朝向（推测，真机调试用） |
 | `PICO_SWAN_IMU` | 0 | 打开 copro_sensor 读加速度计/陀螺仪（**会下发传感器配置**） |
-| `PICO_SWAN_IMU_RATE` | 500 | IMU 速率（原厂单位，推测 Hz） |
+| `PICO_SWAN_IMU_RATE` | 1000 | IMU 采样率（Hz；下发时换成传感器服务的单位 Hz×1024） |
+| `PICO_SWAN_CONTROLLERS` / `PICO_SWAN_HANDS` / `PICO_SWAN_EYES` | 1 / 1 / 1 | 是否启动手柄 / 手势 / 眼动服务并创建对应设备（**真机上会多发 createDataChannel 和 START**） |
+| `PICO_SWAN_HAND_FRAME` | `head` | 手势位姿的参考系：`head` = 相对头显（推测）；`world` = 已经在追踪空间里 |
+| `PICO_SWAN_EYE_Z_FORWARD` | 1 | 眼动 “wcs” 的 z 轴是否朝前（推测） |
+| `PICO_SWAN_EYE_POS_SCALE` | 0.001 | 眼位置到米的换算（推测单位是毫米） |
+| `PICO_SWAN_EYE_MODE` / `PICO_SWAN_EYE_TIMEOUT_MS` | 0 / 0 | 眼动 START 的两个参数（原厂取值未知） |
 | `PICO_SWAN_SYNTH_RATE` | 500 | 合成源生成频率（Hz） |
 | `PICO_SWAN_SYNTH_NO_OFFSET` | 0 | 合成源不登记时钟偏移 |
 | `PICO_SWAN_LOG` | info | 驱动日志级别 |
 | `PICO_COPRO_DEV` / `PICO_COPRO_SYSFS` / `PICO_COPRO_DEBUG` | — | pico-copro 自身的设备路径覆盖和调试日志 |
 
 已删除：`PICO_SWAN_MIN_CONFIDENCE`（改为原厂的布尔规则）、`PICO_SWAN_DEVICE_MOTION`（设备速度现在是默认的原厂预测）。
+
+### 手柄、手势、眼动（services-notes）
+
+每类服务和原厂代理一样，各用一条 LiteRPC 连接和自己的 algo id：connectServer → 对该服务的队列发 createDataChannel → START；销毁时 STOP。
+哪一类启动失败，驱动只打一条警告并跳过那一类设备，头显不受影响。`PICO_SWAN_CONTROLLERS` / `PICO_SWAN_HANDS` / `PICO_SWAN_EYES` 设 0 可以分别关掉。
+
+```
+读线程（头显设备持有数据源）每 1 ms：
+  ConDataQueue  最新一条 → 左右各一个 algo_result_t → 时间戳换到 CLOCK_MONOTONIC → 手柄设备
+  SimCtrlInput  逐条     → 按键 / 摇杆 → 手柄设备（只有模拟器和合成源有这个队列）
+  HandDataQueue 逐条     → 取采样时刻的头部位姿，把 26 个关节合成到追踪空间 → 手势设备
+  EyeDataQueue  最新一条 → 头显坐标系下的注视位姿 → 眼动设备（查询时再乘当时的头部位姿）
+```
+
+设备之间的关系：手柄 / 手势 / 眼动设备向头显设备登记，头显先销毁或它们先销毁都可以（有测试）。超过 0.5 s 没有新数据就报“未追踪”。
+
+| 类别 | 做到哪一步 | 依据 | 仍是推测 |
+|---|---|---|---|
+| 手柄位姿 | 左右设备，`XRT_DEVICE_PICO4_CONTROLLER`，grip / aim 位姿；预测用头部的插值 / 外推和换轴，不加头部偏移和颈部模型；confidence==1 才算位置有效 | 元素 = 0x20 头 + 左右两个 `algo_result_t`【确】 | `algo_result_t` 内部的 pose2 / 速度布局和头部相同；置信度规则和头部相同；追踪到的是 grip 位姿（aim 现在和 grip 相同，偏移未知）；START 参数 (0, 0)；Space Pro 手柄的按键是否与 PICO 4 配置一致 |
+| 手柄按键 / 摇杆 | 设备有全套 PICO 4 输入（X/Y/A/B/菜单/系统键、扳机、握键、摇杆及触摸）和到 simple controller 的绑定；数据只来自模拟器队列 `SimCtrlInput` 或合成源 | 原厂从自己的手柄服务（StationSDK / SPIController，经 AIDL）拿按键，不走 Vivian【确：追踪服务库里没有按键路径】 | 真机来源完全未逆向。`SimCtrlInput` 是模拟器自己定的格式，**不是原厂格式** |
+| 手柄震动、电量 | 震动请求接受后丢弃；电量只有模拟输入时才有 | 同上 | 同上 |
+| 手势 | 左右设备，`XRT_INPUT_HT_UNOBSTRUCTED_LEFT/RIGHT`，26 个关节 + 手腕位姿；tracked 位为 0 时不激活 | `HandState` 0x1328 字节、tracked / click 位、时间戳、aim / grip 位姿【确】；26 个关节在 +0x38、步长 0x28，四元数 x y z w 在前、位置在后（来自原厂客户端库换坐标系的函数，它正好处理 +0x10 一个、+0x38 起 26 个、+0x45c 一个、+0xac0 起 8 个位姿） | 关节顺序 = OpenXR 顺序；位姿相对头显（原厂客户端拿它们去乘头部位姿），轴向按 app 坐标基（x 右、y 上、−z 前）；type 0 = 左手；关节半径（位姿后面 12 字节含义未知，驱动用固定的典型值）；START 参数 |
+| 眼动 | 一个设备，`XRT_INPUT_GENERIC_EYE_GAZE_POSE`：−Z 沿合成注视方向，原点 = 合成眼位置 | `et_result_v2_t` 的字段偏移【确】 | “wcs” = 固定在头显上、x 右 y 上 **+z 向前**（`PICO_SWAN_EYE_Z_FORWARD=0` 改成 −z 向前）；眼位置单位毫米（`PICO_SWAN_EYE_POS_SCALE`）；START 的 mode / timeout 取值（默认 0 / 0）；注视方向是否要先做眼动标定 |
+| 键盘 | **不做设备** | 队列元素和手柄同构【确】 | — |
+| tracker | **不做设备** | `six_dof` + 序列号【确】 | — |
+
+键盘和 tracker 不做设备的原因：
+
+- 键盘：Monado 没有“被追踪的键盘”这种设备或 OpenXR 路径可以对应；两个 `algo_result_t` 各是什么也只是推测；它的数据通道号 0x100c 和头部追踪已经创建的 `SlamLuxData` 相同，在真机上再建一次会不会冲突还不清楚；另外要先下发标定数据（0xd001），内容未知。
+- tracker：Vivian 要先收到连接事件和序列号（0xa005）、模式（0xa003）和标定（0xa004）才会输出，这些来自原厂的配对链路（底座 / StationSDK），Linux 上没有；`algo_result_tracker` 的 0x70–0x140 和 12 条骨骼数据的内部布局未知；全身追踪还需要原厂的姿态 AI。只暴露一个位姿、又没法配对的设备没有用处。
+- 两者在 pico-copro 里都有命令封装和队列解析，copro-sim 能回放，`copro-cli tracker|keyboard` 能读出来，之后要接时不用再改库。
 
 ## 构建与测试
 
@@ -240,26 +286,34 @@ docker/run.sh sh /src/monado-pico/docker/run-service.sh 6
 
 | 文件 | 内容 |
 |---|---|
-| `build-ctest.log` | 增量构建 + ctest 23/23 |
-| `unit-tests.log` | 默认 608 个断言、monado+dpu 590 个、`[ddc-real]` 27 个（含左右眼汇总数字） |
-| `asan-ubsan.log` | ASan + UBSan 下同样三组，无报告 |
-| `sim-test-and-service.log` | copro-sim：`[sim]` 82 个断言、sim 源的 `monado-service`、模拟器记录 |
-| `service-synthetic.log` | 合成源 `monado-service` 冒烟 |
+| `build-ctest.log` | 构建 + ctest 23/23 |
+| `unit-tests.log` | 默认 1993 个断言、monado+dpu 1975 个、`[ddc-real]` 27 个（含左右眼汇总数字） |
+| `asan-ubsan.log` | ASan + UBSan 下同样三组加 `[sim]`，无报告 |
+| `sim-test-and-service.log` | copro-sim：`[sim]` 413 个断言、sim 源的 `monado-service`（6 个设备）、模拟器记录 |
+| `pico-copro-sim.log` | pico-copro `make check` 232 项（普通 + ASan/UBSan）；`copro-cli` 从 copro-sim 读手柄 / 手势 / tracker / 眼动 / 键盘 |
+| `service-synthetic.log` | 合成源 `monado-service` 冒烟（6 个设备） |
 | `service-synthetic-ddc.log` | 合成源 + 真实 DDC 表的 `monado-service` 冒烟 |
 
 ## 用 copro-sim 测试
 
-copro-sim（主会话的 `work/pico-copro/difftest/`）用 LD_PRELOAD 垫片 `shim.so` 把 `/dev/literpc*`、`/dev/lq` 转到模拟器，
-模拟名字服务、`brpc_tracking_svr`（cmd 0x23 会建队列，`SlamDataQueue` 为 0x190 × 16）和驱动状态页。
+copro-sim（原版在 `work/pico-copro/difftest/`，那一份只用于和原厂库做差分，保持不动）用 LD_PRELOAD 垫片 `shim.so` 把 `/dev/literpc*`、`/dev/lq` 转到模拟器，
+模拟名字服务、`brpc_tracking_svr`、`brpc_eye_tracking_svr`（cmd 0x23 会建队列）和驱动状态页。
 驱动这边不用改：`sim` 源就是真机源。
 
-原版 copro-sim 的 `produce` 只写测试图案，不是位姿，所以 `sim/sim.c` 是加了位姿生成器的副本（不改主会话的文件）：
+原版 copro-sim 的 `produce` 只写测试图案，不是位姿，所以 `sim/sim.c` 是加了数据生成器的副本：
 
 | 增加 | 说明 |
 |---|---|
 | `COPRO_SIM_POSE_HZ` | 收到 START（0x0a）后按此频率写位姿，STOP（0x0b）后停；0 = 关（默认，和原版行为一致） |
 | `COPRO_SIM_POSE_OFFSET_NS` | Vivian 时钟 = CLOCK_MONOTONIC − 偏移（默认 7 s） |
 | simctl `pose <queue> <n>` | 立即写 n 个位姿（间隔 2 ms，最后一个为当前时刻） |
+| 其它服务 | 按 algo id 记录各服务的 START / STOP：0x00200003 手柄、0x00200004 手势（还要收到 DOFAE 开始 0x9002）、0x00200006 tracker、0x00200007 眼动、0x0020000a 键盘；启动后按 `COPRO_SIM_POSE_HZ` 写对应队列 |
+| `brpc_eye_tracking_svr` | 名字服务能查到（地址 0x407）；cmd 0x24 key 3 回 94 字节的“镜片信息”（内容是编的，格式未知） |
+| `SimCtrlInput` 队列 | **模拟器自己定的**手柄按键 / 摇杆队列（真机没有），手柄服务 START 时创建 |
+
+各队列的元素大小（真机上没看到，模拟器取“0x20 头 + 已知结构”的最小值）：`ConDataQueue` / `KeyboardDataQueue` 0x300、`HandDataQueue` 0x1348、`TrackerDataQueue` 0x1a8、`TrackerBonesQueue` 0xa40、`EyeDataQueue` 0x480、`EppDataQueue` 0xb8。
+驱动和 pico-copro 的读取端接受任何不小于这个值的大小（Vivian 侧的队列库会把槽位向上取整到 64 字节，所以真机上多半更大）。
+模拟器里手柄默认“已连接”：不需要先收到连接事件就输出位姿，这一点和真机不同。
 
 位姿轨迹与合成源 `pswan_synth_trajectory` 相同，元素按原厂语义写（status40 1、confidence 1、pose2 = 上一个元素、+0xe0/+0xf8/+0x110/+0x128 写线速度、线加速度、角速度、角加速度），**按原始队列坐标基写入**；每次 START 时清掉“上一帧”，避免重启后 pose2 指向很久以前。
 测试里**不**登记时钟偏移，驱动走“最小延迟估计偏移”的路径。
@@ -275,15 +329,15 @@ docker/run.sh sh /src/monado-pico/docker/run-sim.sh
 1. 编译：`gcc -O2 -o copro-sim sim.c -lm`；`clang -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -o shim.so shim.c -ldl`
 2. `COPRO_SIM_POSE_HZ=500 copro-sim /tmp/simdir /tmp/sim.transcript &`，等 `/tmp/simdir/ready`
 3. 环境：`LD_PRELOAD=shim.so COPRO_SIM_DIR=/tmp/simdir PICO_COPRO_SYSFS=/tmp/simdir/sysfs/ PICO_SWAN_SOURCE=sim PICO_SWAN_ENABLE=1`
-4. `tests_pico_swan "[sim]"`：隐藏用例（ctest 不跑），建 HMD → 等 300 ms → 5 轮，每轮对当前时刻和 +20 ms 各查一次，与真值比较（位置/四元数误差 < 0.01）→ 销毁
+4. `tests_pico_swan "[sim]"`：两个隐藏用例（ctest 不跑）。头显：建 HMD → 等 300 ms → 5 轮，每轮对当前时刻和 +20 ms 各查一次，与真值比较（位置/四元数误差 < 0.01）→ 销毁。其它设备：建全部 6 个设备 → 4 轮，手柄位姿（当前和 +10 ms）、扳机 / 握键 / 摇杆 / 按键 / 电量、手势关节、注视方向都与模拟器的运动公式比较（误差 < 0.012）
 5. `run-service.sh 6`：probe、`monado-service`、`monado-ctl`、SIGINT 退出
 6. 打印模拟器记录里和追踪相关的行
 
-2026-12-10 结果：
+2026-12-11 结果：
 
-- 测试：`All tests passed (82 assertions in 1 test case)`，日志里有 “first confident pose after tracking start”。
-- 服务：`monado-service` 选中 `pico_swan`（sim 源），`monado-ctl` 能看到设备，SIGINT 后正常退出。
-- 模拟器记录：每次都是 setPropertyData(`ro.pxr.externalfunc`) → 4 次 createDataChannel（0x9002/0x9006/0x9005/0x9004）→ START(3,0)，退出时 STOP，START 和 STOP 成对。
+- 测试：`All tests passed (413 assertions in 2 test cases)`，日志里有 “first confident pose after tracking start”。
+- 服务：`monado-service` 选中 `pico_swan`（sim 源），角色里有 head、left、right、eyes 和左右 hand tracking，`monado-ctl` 列出 6 个设备，SIGINT 后正常退出。
+- 模拟器记录：头部每次都是 setPropertyData(`ro.pxr.externalfunc`) → 4 次 createDataChannel（0x9002/0x9006/0x9005/0x9004）→ START(3,0)；然后手柄 createDataChannel(0x9201) → START，手势 createDataChannel(0x9101) → START → 0x9002，眼动连 `brpc_eye_tracking_svr`、createDataChannel(0x9401、0x9402) → START；退出时每个服务都有 STOP，START 和 STOP 成对。
 
 说明：
 
@@ -303,6 +357,8 @@ docker/run.sh sh /src/monado-pico/docker/run-sim.sh
 | libtrackingclient `normalizePredictTime`（0x4aec8） | `t == 0` 返回 0；`|t − now| ≤ 499 999 999` 保留，否则 0 |
 | libtrackingclient `findSlot`（0x4b000） | `t == 0` 或 `t ≥ now`：最新槽；过去的时刻：按“1 ms 一槽”估算后在 500 槽环里往前后找时间最近的槽（差 < 1 ms 就停）。驱动保留 512 帧历史，二分找最近帧 |
 
+手势关节布局的依据（2026-12-11）：`libpico_hand_tracking.client.so` 的 `getHandStateNewAxis` 把一个手部状态换到新坐标系，它依次处理 +0x10 处一个位姿、+0x38 起步长 0x28 的 26 个位姿、+0x45c 处一个位姿、+0xac0 起步长 0x1c 的 8 个位姿（其中 +0xb30、+0xb84 就是笔记里的 aim 和 grip surface）。每个位姿是 4 个 float 的四元数（w 在最后）加 3 个 float 的位置。函数的输入是两个头部位姿（double，位置在 +8，四元数 w x y z 在 +0x20），所有位姿都被乘上由它们组成的矩阵，所以推测手部位姿是相对头显的。队列里的 `HandState_alg` 和客户端的 `HandState` 是同一个布局这一点，依据是已知偏移（0x45c、0xb30、0xb84）都对得上。
+
 DDC 元素布局的统计依据：在 u16 粒度上，前半个文件沿步长 867（= 51×17）变化大、沿步长 1 变化小，后半个文件相反；步长 44217（= 51×17×51）在每 19 个一组的边界上跳变（y 有 19 个采样）→ 两个平面、每平面 `[z][y][行][x][列]`。
 
 ## 真机运行（之后）
@@ -312,7 +368,8 @@ DDC 元素布局的统计依据：在 u16 粒度上，前半个文件沿步长 8
 1. 先用 `copro-cli pose 50 --no-start` 确认队列和位姿格式；
 2. `PICO_SWAN_ENABLE=1 PICO_SWAN_NO_START=1 monado-cli probe`（只读）；
 3. 去掉 `PICO_SWAN_NO_START`，确认 START/STOP；静止和转头各录一段，核对换轴和角速度坐标系；
-4. 再试 `PICO_SWAN_IMU=1`、`PICO_SWAN_DDC_DIR`。
+4. 再试 `PICO_SWAN_IMU=1`、`PICO_SWAN_DDC_DIR`；
+5. 手柄 / 手势 / 眼动：头几步先设 `PICO_SWAN_CONTROLLERS=0 PICO_SWAN_HANDS=0 PICO_SWAN_EYES=0`，只测头显。之后一类一类打开，先用 `copro-cli controller|hand|eye 5 --no-start` 在原厂系统运行时只读队列，核对元素大小和内容。
 真机上还需要真正的显示输出（main 合成器 + 正确的链路布局），这部分等显示调研结果。
 
 ## 已知限制：仍是推测、或要真机才能确认的项
@@ -339,7 +396,27 @@ DDC 元素布局的统计依据：在 u16 粒度上，前半个文件沿步长 8
 - 挂起/恢复只能通过 BOOTTIME−MONOTONIC 的跳变发现（阈值 1 ms），真机上要实测；容器里只有模拟时钟测试。
 - 没有 time_sync 时的偏移估计没有漂移处理。
 
+手柄：
+- **按键、摇杆、震动、电量在真机上没有数据来源**：原厂从自己的手柄服务拿，这条链路没逆向。真机上手柄设备只有位姿，输入全部是“未激活”。
+- **Vivian 要先收到手柄连接事件（0x7003）和标定（0x7007）才会追踪手柄**，内容来自原厂手柄服务（`spi_event_connect_t`、`ControllerCalibState`、`controller_alg_info_t` 只知道大小）。驱动现在只发 createDataChannel 和 START，真机上多半拿不到有效位姿。
+- 手柄 `algo_result_t` 内部（pose2、速度、加速度、角速度的偏移，confidence 的含义）按头部的布局处理，是推测。
+- grip 和 aim 现在是同一个位姿；真机上追踪点相对握持位置的偏移未知。
+- 用的是 PICO 4 手柄的交互配置，Space Pro 手柄的实际按键没有核对。
+- 各服务 START 的两个参数（手柄、手势 0/0；眼动 mode/timeout 0/0）是推测。
+
+手势：
+- 26 个关节的顺序（按 OpenXR 顺序用）、位姿相对头显且轴向为 app 坐标基、type 0 = 左手，都是推测；关节半径用固定值。
+- 没有用原厂的 aim / pinch 数据做手势交互配置（`ext/hand_interaction`），只提供关节。
+- 没有预测：返回最新一帧。
+- 原厂另有一条不经 Vivian 的 AP 侧手势算法（`hand_tracking_ap`），哪一条是实际在用的不清楚。
+- Vivian → AP 的标定状态回调（0x2601）收不到：回调怎么注册到连接上还不知道。
+
+眼动：
+- “wcs” 的轴向、原点和单位，START 的 mode / timeout，都是推测；每只眼的开合度和单眼注视的偏移没解出来，只用合成注视方向。
+- 眼动标定流程（0xc001、回调 0x2401–0x2404）没有做；没有把眼动测到的 IPD 用到显示上（单位未知）。
+
 其它：
 - IMU：轴向、单位（rad/s）未核对；加速度计未使用；合成源没有 IMU；copro-sim 不模拟 `/dev/copro_sensor`。
 - 读线程 1 ms 轮询（LiteQueue 的通知机制未知）。
-- 只有头显，没有手柄、手势、眼动。
+- 各队列元素的真实大小没见过；读取端只要求不小于已知结构。
+- 键盘和 tracker 没有设备（见“手柄、手势、眼动”一节）。

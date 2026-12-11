@@ -5,7 +5,7 @@ CFLAGS  ?= -O2 -g
 override CFLAGS += -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE
 override LDLIBS += -lpthread
 
-SRC  = src/common.c src/literpc.c src/litequeue.c src/tracking.c src/sensor.c src/timesync.c
+SRC  = src/common.c src/literpc.c src/litequeue.c src/tracking.c src/services.c src/sensor.c src/timesync.c
 OBJ  = $(SRC:.c=.o)
 
 all: libpicocopro.a copro-cli
