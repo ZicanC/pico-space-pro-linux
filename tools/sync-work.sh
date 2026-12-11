@@ -60,3 +60,5 @@ sync hybris       stages/hybris \
   --exclude='/logs/*.out' --exclude='/logs/getprop.txt' --exclude='/logs/init-kmsg.txt' --exclude='/logs/dmesg-*' \
   --exclude='/logs/logcat-tail.txt' --exclude='/logs/build-try.log' --exclude='/logs/build-packages-repro.log' \
   --exclude='/logs/repro.diff' --exclude='/logs/stock-images.log'
+# 自编内核摸底（阶段 C）：含原厂模块加载明细的日志不收
+sync kernel       stages/kernel --exclude='/logs/local-only/'

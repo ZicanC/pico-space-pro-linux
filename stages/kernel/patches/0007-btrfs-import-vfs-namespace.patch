@@ -1,0 +1,13 @@
+psl: let btrfs (built as a module) import the ACK VFS export namespace
+
+--- a/fs/btrfs/super.c
++++ b/fs/btrfs/super.c
+@@ -2613,6 +2613,8 @@
+ 
+ MODULE_DESCRIPTION("B-Tree File System (BTRFS)");
+ MODULE_LICENSE("GPL");
++/* psl: ACK exports the VFS symbols in a namespace that only filesystems may import */
++MODULE_IMPORT_NS(ANDROID_GKI_VFS_EXPORT_ONLY);
+ MODULE_SOFTDEP("pre: crc32c");
+ MODULE_SOFTDEP("pre: xxhash64");
+ MODULE_SOFTDEP("pre: sha256");

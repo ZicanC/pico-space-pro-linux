@@ -123,7 +123,7 @@ B1–B5 已在 QEMU 里完成：自建 Vivian endpoint 模型，自写驱动在�
 
 ## 阶段 C：迁移到主线内核
 
-- [ ] 自己编译同版本内核，开启 Linux 需要的配置（如 VT、DRM_FBDEV、namespaces、cgroups v2）。从阶段 A 移到这里：阶段 A 只用原厂内核。摸底已做（QEMU）：能编、两次构建一致、能启动阶段 A 的用户空间；原厂内核比公开源码多 553 个导出符号，自编内核带不动原厂的显示、GPU、USB、存储和 copro 驱动
+- [ ] 自己编译同版本内核，开启 Linux 需要的配置（如 VT、DRM_FBDEV、namespaces、cgroups v2）。从阶段 A 移到这里：阶段 A 只用原厂内核。摸底已做（QEMU）：能编、两次构建一致、能启动阶段 A 的用户空间；原厂内核比公开源码多 553 个导出符号，自编内核带不动原厂的显示、GPU、USB、存储和 copro 驱动：[stages/kernel/](stages/kernel/README.md)
 - [ ] 跟踪 canoe（可能是 SM8850）的主线支持：时钟、电源域、PCIe 根端口、UFS、USB、显示、Adreno（Freedreno / Turnip）
 - [ ] 编写 swan 设备树（参考原厂 DT 的硬件描述，用主线绑定方式重写）
 - [ ] 把阶段 B 的驱动整理成可提交上游的形式，同时维护 out-of-tree 版本

@@ -1,0 +1,60 @@
+== ext4
+LOGIN ok
+   [    2.971688][    T1] psl-init: 模块阶段 stage1：成功 6，失败 0，blocklist 跳过 0，暂缓 0，耗时 0.73s
+   psl-init: 模块阶段 stage1：成功 6，失败 0，blocklist 跳过 0，暂缓 0，耗时 0.73s
+   [    7.134496][    T1] psl-init: 根文件系统：label:pslroot → /dev/vda（rw,noatime）
+   psl-init: 根文件系统：label:pslroot → /dev/vda（rw,noatime）
+   PSL-A1 kernel=6.12.58-android16-6-maybe-dirty-4k state=running failed=
+   PSL-A1 warn: 'bootconfig' found on command line, but no bootconfig found
+   PSL-A1 warn: cacheinfo: Unable to detect cache hierarchy for CPU 0
+   PSL-A1 warn: pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+   PSL-A1 warn: modprobe@tun.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@tun.service, ignoring: No data available
+   PSL-A1 warn: kauditd_printk_skb: 15 callbacks suppressed
+   PSL-A1 warn: ifb0: Could not set Alias=, MACAddress=/MACAddressPolicy=, TransmitQueues=, ReceiveQueues=, TransmitQueueLength=, MTUBytes=, GenericSegmentOffloadMaxBytes= or GenericSegmentOffloadMaxSegments=, ignoring: Operation not supported
+   PSL-A1 warn: ifb1: Could not set Alias=, MACAddress=/MACAddressPolicy=, TransmitQueues=, ReceiveQueues=, TransmitQueueLength=, MTUBytes=, GenericSegmentOffloadMaxBytes= or GenericSegmentOffloadMaxSegments=, ignoring: Operation not supported
+   PSL-A1 warn: psl-log-persist.service: Failed to read pids.max for control group /system.slice/psl-log-persist.service, ignoring: No data available
+   PSL-A1 warn: sshdgenkeys.service: Failed to read pids.max for control group /system.slice/sshdgenkeys.service, ignoring: No data available
+   PSL-A1 warn: kauditd_printk_skb: 8 callbacks suppressed
+   PSL-A1 warn: hrtimer: interrupt took 11042500 ns
+   PSL-A1 warn: ------------[ cut here ]------------
+   PSL-A1 warn: WARNING: CPU: 1 PID: 650 at kernel/sched/fair.c:5348 place_entity+0x1d0/0x208
+   PSL-A1 warn: Modules linked in: zram(E) zsmalloc(E) virtio_blk(E) virtio_pci(E) virtio_pci_legacy_dev(E) virtio_pci_modern_dev(E)
+   PSL-A1 warn: CPU: 1 UID: 0 PID: 650 Comm: systemd-userwor Tainted: G            E      6.12.58-android16-6-maybe-dirty-4k #1 d589fac7f3026a85248415030430d8f71f5ec066
+   PSL-A1 warn: Tainted: [E]=UNSIGNED_MODULE
+   PSL-A1 warn: Hardware name: linux,dummy-virt (DT)
+   PSL-A1 warn: pstate: 204020c5 (nzCv daIF +PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+   PSL-A1 warn: pc : place_entity+0x1d0/0x208
+   PSL-A1 warn: lr : place_entity+0x1bc/0x208
+   PSL-A1 warn: sp : ffffffc081f9b850
+== erofs
+LOGIN ok
+   [    4.893347][    T1] psl-init: 模块阶段 stage1：成功 6，失败 0，blocklist 跳过 0，暂缓 0，耗时 1.21s
+   psl-init: 模块阶段 stage1：成功 6，失败 0，blocklist 跳过 0，暂缓 0，耗时 1.21s
+   [   11.477495][    T1] psl-init: dm-verity：/dev/vda → /dev/mapper/vda-verity（root hash 14ece7f37139485d137b990d5fa7a0392beae730edf1ca4ee0c8cabfd504d901，损坏时 eio）
+   psl-init: dm-verity：/dev/vda → /dev/mapper/vda-verity（root hash 14ece7f37139485d137b990d5fa7a0392beae730edf1ca4ee0c8cabfd504d901，损坏时 eio）
+   [   11.890288][    T1] psl-init: 根文件系统：label:pslroot-ro → /dev/mapper/vda-verity（ro,noatime），dm-verity
+   psl-init: 根文件系统：label:pslroot-ro → /dev/mapper/vda-verity（ro,noatime），dm-verity
+   PSL-A1 kernel=6.12.58-android16-6-maybe-dirty-4k state=running failed=
+   PSL-A1 warn: 'bootconfig' found on command line, but no bootconfig found
+   PSL-A1 warn: cacheinfo: Unable to detect cache hierarchy for CPU 0
+   PSL-A1 warn: pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+   PSL-A1 warn: exFAT-fs (dm-0): invalid boot record signature
+   PSL-A1 warn: exFAT-fs (dm-0): failed to read boot sector
+   PSL-A1 warn: exFAT-fs (dm-0): failed to recognize exfat type
+   PSL-A1 warn: F2FS-fs (dm-0): Can't find valid F2FS filesystem in 1th superblock
+   PSL-A1 warn: F2FS-fs (dm-0): Can't find valid F2FS filesystem in 2th superblock
+   PSL-A1 warn: kauditd_printk_skb: 6 callbacks suppressed
+   PSL-A1 warn: ifb0: Could not set Alias=, MACAddress=/MACAddressPolicy=, TransmitQueues=, ReceiveQueues=, TransmitQueueLength=, MTUBytes=, GenericSegmentOffloadMaxBytes= or GenericSegmentOffloadMaxSegments=, ignoring: Operation not supported
+   PSL-A1 warn: ifb1: Could not set Alias=, MACAddress=/MACAddressPolicy=, TransmitQueues=, ReceiveQueues=, TransmitQueueLength=, MTUBytes=, GenericSegmentOffloadMaxBytes= or GenericSegmentOffloadMaxSegments=, ignoring: Operation not supported
+   PSL-A1 warn: hrtimer: interrupt took 28233792 ns
+   PSL-A1 warn: psl-log-persist.service: Failed to read pids.max for control group /system.slice/psl-log-persist.service, ignoring: No data available
+   PSL-A1 warn: sshdgenkeys.service: Failed to read pids.max for control group /system.slice/sshdgenkeys.service, ignoring: No data available
+   PSL-A1 warn: kauditd_printk_skb: 4 callbacks suppressed
+   PSL-A1 warn: ------------[ cut here ]------------
+   PSL-A1 warn: WARNING: CPU: 0 PID: 64 at kernel/sched/fair.c:5348 place_entity+0x1d0/0x208
+   PSL-A1 warn: Modules linked in: zram(E) zsmalloc(E) virtio_blk(E) virtio_pci(E) virtio_pci_legacy_dev(E) virtio_pci_modern_dev(E)
+   PSL-A1 warn: CPU: 0 UID: 0 PID: 64 Comm: kworker/u16:3 Tainted: G            E      6.12.58-android16-6-maybe-dirty-4k #1 d589fac7f3026a85248415030430d8f71f5ec066
+   PSL-A1 warn: Tainted: [E]=UNSIGNED_MODULE
+   PSL-A1 warn: Hardware name: linux,dummy-virt (DT)
+   PSL-A1 warn: Workqueue:  0x0 (events_unbound)
+RESULT: 2/2 次启动到 systemd running

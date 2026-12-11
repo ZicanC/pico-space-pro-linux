@@ -1,0 +1,31 @@
+# Linux 用户空间想要、但会改变 KMI 的选项（测出来的：logs/kmi-full-vs-baseline.txt）。
+# 默认不开。开了以后内核数据结构的布局变了，原厂 vendor 模块（按原厂布局编译的二进制）不能再用，
+# 必须先有全部驱动的源码（阶段 C）。变体名 full = psl.fragment + 本文件。
+CONFIG_IPC_NS=y
+CONFIG_SYSVIPC=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_CGROUP_PIDS=y
+CONFIG_CGROUP_DEVICE=y
+CONFIG_CGROUP_MISC=y
+CONFIG_CGROUP_PERF=y
+CONFIG_RSEQ=y
+CONFIG_SCHED_AUTOGROUP=y
+CONFIG_NF_TABLES=y
+CONFIG_NF_TABLES_INET=y
+CONFIG_NFT_CT=y
+CONFIG_NFT_NAT=y
+CONFIG_NFT_MASQ=y
+CONFIG_NFT_REJECT=y
+CONFIG_NFT_COMPAT=y
+CONFIG_HWMON=y
+CONFIG_THERMAL_HWMON=y
+CONFIG_PERSISTENT_KEYRINGS=y
+CONFIG_BSD_PROCESS_ACCT=y
+# 下面三组原来想放进 psl.fragment，实测改了内核数据结构（logs/kmi-psl-try1-vs-baseline.txt）：
+#   FANOTIFY           → enum ucount_type 多两项，struct user_namespace / ucounts 变大（+16 字节）
+#   CHECKPOINT_RESTORE → struct ipc_ids 多 next_id，struct ipc_namespace 变大（+24 字节）
+#   BTRFS_FS           → select BLK_CGROUP_PUNT_BIO，struct blkcg_gq 多两个成员
+CONFIG_FANOTIFY=y
+CONFIG_BTRFS_FS=m
+CONFIG_BTRFS_FS_POSIX_ACL=y
+CONFIG_CHECKPOINT_RESTORE=y

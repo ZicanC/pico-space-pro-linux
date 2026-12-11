@@ -1,0 +1,20 @@
+psl stock-compat: keep the BTF members of struct module without DEBUG_INFO_BTF
+
+--- a/include/linux/module.h
++++ b/include/linux/module.h
+@@ -519,7 +519,14 @@
+ 	unsigned int num_bpf_raw_events;
+ 	struct bpf_raw_event_map *bpf_raw_events;
+ #endif
+-#ifdef CONFIG_DEBUG_INFO_BTF_MODULES
++	/*
++	 * psl stock-compat: the stock kernel has DEBUG_INFO_BTF_MODULES=y, so these four
++	 * members are part of the struct module layout every stock module was built
++	 * with (the loader rejects a module whose .gnu.linkonce.this_module size
++	 * differs).  Keep them unconditionally so that a build without BTF (no debug
++	 * info: smaller, faster, reproducible) still has the same layout.
++	 */
++#if 1
+ 	unsigned int btf_data_size;
+ 	unsigned int btf_base_data_size;
+ 	void *btf_data;

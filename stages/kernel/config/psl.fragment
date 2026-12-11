@@ -1,0 +1,45 @@
+# A1：Linux 用户空间（systemd、Arch）和 Android 容器需要、原厂 GKI 没开、而且不破坏原厂模块二进制兼容的选项。
+# 这是测出来的（logs/kmi-psl-vs-baseline.txt）：相对只用原厂配置的基线构建，95 个关键结构体大小不变；
+# 17156 个导出符号里只有 5 个 DRM 符号的 genksyms CRC 变了，原因是 DRM_FBDEV_EMULATION 给 struct drm_fb_helper
+# 加了一个成员，原厂模块不导入任何 fb_helper 符号（README §3）。试过又移到 kmi-break.fragment 的见那个文件。
+# --- /dev 与设备单元 ---
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+# --- systemd 需要的系统调用 / 文件系统 ---
+CONFIG_FHANDLE=y
+CONFIG_AUTOFS_FS=y
+CONFIG_TMPFS_POSIX_ACL=y
+CONFIG_TMPFS_XATTR=y
+CONFIG_DNOTIFY=y
+# --- 控制台：VT + DRM 上的 fbdev 仿真 + 帧缓冲控制台 ---
+CONFIG_VT=y
+CONFIG_VT_CONSOLE=y
+CONFIG_VT_HW_CONSOLE_BINDING=y
+CONFIG_FB=y
+CONFIG_DRM_FBDEV_EMULATION=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+CONFIG_FRAMEBUFFER_CONSOLE_DETECT_PRIMARY=y
+# --- 文件系统与块设备 ---
+CONFIG_SQUASHFS=y
+CONFIG_SQUASHFS_XATTR=y
+CONFIG_SQUASHFS_LZ4=y
+CONFIG_SQUASHFS_ZSTD=y
+CONFIG_SQUASHFS_XZ=y
+CONFIG_EROFS_FS_ZIP_ZSTD=y
+CONFIG_DM_ZERO=y
+CONFIG_DM_INIT=y
+CONFIG_DM_VERITY_VERIFY_ROOTHASH_SIG=y
+# --- 内核加密接口（iwd、cryptsetup、systemd-cryptsetup 用）---
+CONFIG_CRYPTO_USER_API_HASH=y
+CONFIG_CRYPTO_USER_API_SKCIPHER=y
+CONFIG_CRYPTO_USER_API_RNG=y
+CONFIG_CRYPTO_USER_API_AEAD=y
+CONFIG_KEY_DH_OPERATIONS=y
+# --- 杂项 ---
+CONFIG_I2C_CHARDEV=y
+CONFIG_NETFILTER_XT_MATCH_CGROUP=y
+
+# Android 容器（libhybris 方案，work/hybris README §3.4、§10）需要：有了 PID_NS 容器可以用标准 LXC，
+# Android init 能当容器里的 PID 1。原厂 GKI 两个都没开。对 KMI 的影响见 logs/kmi-psl-vs-baseline.txt。
+CONFIG_PID_NS=y
+CONFIG_USER_NS=y
