@@ -35,6 +35,12 @@
 - 每一步都先保证能退回原厂系统。
 - 不发布原厂固件、密钥和专有代码。
 
+## 当前重点
+
+在模拟环境里跑通**从启动到显示的全链路**：原厂内核配置下启动 → Arch 用户空间 → 模拟的 Vivian 经 copro 驱动给出追踪数据 → Monado → 合成器 → 虚拟屏幕出图。不在这条链路上的工作（自编内核等）放到阶段 C。
+
+模拟器里验证不了的部分（原厂显示和 GPU 驱动、真实的 Vivian）留到真机。
+
 ## 已完成：只读固件分析
 
 - [x] 获取官方完整 OTA 包（SpaceOS 6.3.1 b19307），校验 MD5 / SHA-256，写入 `manifests/`
@@ -66,7 +72,6 @@
 
 - [ ] 用原厂 GKI 6.12.58 镜像，加上原厂 `vendor_dlkm` / `system_dlkm` 模块
 - [ ] 改动范围只限于 cmdline 和 initramfs，尽量不动内核二进制
-- [ ] 拿到 GPL 源码后，自己编译同版本内核，开启 Linux 需要的配置（如 VT、DRM_FBDEV、namespaces、cgroups v2）
 
 ### A2. 启动链
 
@@ -118,6 +123,7 @@ B1–B5 已在 QEMU 里完成：自建 Vivian endpoint 模型，自写驱动在�
 
 ## 阶段 C：迁移到主线内核
 
+- [ ] 自己编译同版本内核，开启 Linux 需要的配置（如 VT、DRM_FBDEV、namespaces、cgroups v2）。从阶段 A 移到这里：阶段 A 只用原厂内核。摸底已做（QEMU）：能编、两次构建一致、能启动阶段 A 的用户空间；原厂内核比公开源码多 553 个导出符号，自编内核带不动原厂的显示、GPU、USB、存储和 copro 驱动
 - [ ] 跟踪 canoe（可能是 SM8850）的主线支持：时钟、电源域、PCIe 根端口、UFS、USB、显示、Adreno（Freedreno / Turnip）
 - [ ] 编写 swan 设备树（参考原厂 DT 的硬件描述，用主线绑定方式重写）
 - [ ] 把阶段 B 的驱动整理成可提交上游的形式，同时维护 out-of-tree 版本
