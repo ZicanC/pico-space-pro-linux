@@ -43,7 +43,7 @@
 - [x] 确认主 SoC 平台（高通 `canoe`，ARM64），识别 Vivian 协处理器及其分区（`kernel`、`uboot`、`spl`、`sbl`、`scp_fw`、`c_ddr`）
 - [x] 梳理 `copro` 协议架构：[docs/protocol/copro.md](docs/protocol/copro.md)
 - [x] 还原 copro 协议栈各层格式（LiteRPC、virtio、PCIe / IPC、Vivian 启动流程、LiteQueue）：[research/reverse-engineering/](research/reverse-engineering/)（私有）
-- [ ] 还原各服务的命令和数据格式（进行中：传感器服务）
+- [ ] 还原各服务的命令和数据格式（已整理：头部追踪、手柄、手势、眼动、键盘服务的连接参数；进行中：传感器服务）
 - [ ] 建立第二份固件备份并校验；确认固件的使用权限
 - [x] 记录 AVB 启动验证结构：[docs/firmware/partitions-avb.md](docs/firmware/partitions-avb.md)
 - [x] 识别剩余专有分区：`lrfpga`（Gowin FPGA 比特流）、`dcp` / `pdp`（高通协处理器固件）
@@ -96,18 +96,21 @@
 ### A6. 基础层（Holo Core 化）
 
 - [ ] 定义基础层边界：内核 + 驱动 + copro 用户态库 + Monado 驱动 + 合成器
-- [ ] 打成 Arch 软件包仓库（如 `linux-pico-swan`、`pico-copro`、`monado-pico`），系统镜像可复现构建
+- [ ] 打成 Arch 软件包仓库（如 `linux-pico-swan`、`pico-copro`、`monado-pico`），系统镜像可复现构建（进行中：`psl` 已能构建 6 个目标包，含 `pico-copro`、`monado-pico`）
+- [x] 开发工具 `psl`：SDK 镜像、QEMU 虚拟设备、部署和调试、打包，18 步自测通过；刷写、解锁、恢复命令硬禁用：[devtools/](devtools/README.md)
 - [ ] 参考 SteamOS：只读根分区 + A/B 系统更新（见 [docs/references/holo-core-steamos.md](docs/references/holo-core-steamos.md)）
 
 ## 阶段 B：把 copro 协议栈逐层改写成主线风格驱动
 
 在原厂内核上逐个替换，每替换一层就和原厂模块做对照测试。
 
-- [ ] B1 PCI 驱动：识别 Vivian endpoint，映射 BAR，配置 inbound iATU 窗口，申请 MSI
-- [ ] B2 门铃：按主线 mailbox 框架写控制器驱动（寄存器模式和内存模式）
-- [ ] B3 virtio 传输层：解析资源表，处理就绪握手，分配 vring，读写状态字节（参考 remoteproc_virtio）
-- [ ] B4 rpmsg：直接用主线 `virtio_rpmsg_bus` 和 `rpmsg_char`，端点名长度的差异用小补丁或在用户态处理
-- [ ] B5 LiteQueue：内核驱动，或纯用户态 mmap 实现
+B1–B5 已在 QEMU 里完成：自建 Vivian endpoint 模型，自写驱动在主线 6.12.58 和原厂内核上都能运行，与原厂模块对照 27/27 一致。只在模拟环境验证，模型本身的错误两边会一起错；B3–B5 公开或提交上游前需要另一位作者重写。见 [stages/stageB/](stages/stageB/README.md)。
+
+- [x] B1 PCI 驱动（QEMU 验证，待真机）：识别 Vivian endpoint，映射 BAR，配置 inbound iATU 窗口，申请 MSI
+- [x] B2 门铃（QEMU 验证，待真机）：按主线 mailbox 框架写控制器驱动（寄存器模式和内存模式）
+- [x] B3 virtio 传输层（QEMU 验证，待真机）：解析资源表，处理就绪握手，分配 vring，读写状态字节（参考 remoteproc_virtio）
+- [x] B4 rpmsg（QEMU 验证，待真机）：直接用主线 `virtio_rpmsg_bus` 和 `rpmsg_char`，端点名长度的差异用小补丁或在用户态处理
+- [x] B5 LiteQueue（QEMU 验证，待真机）：内核驱动，或纯用户态 mmap 实现
 - [ ] B6 HDMA：评估复用主线 `dw-edma`
 - [ ] B7 Vivian 启动：自写用户态加载器替代 `bootsrv`（A/B 分区、PART_INFO、SPI 和 PCIe 协议）。上电时序必须等官方资料或真机日志确认后再接管
 - [ ] B8 服务驱动：传感器、温控、时间同步、vtty、remotefs、nv 按需实现
@@ -151,5 +154,6 @@ Alpha 只在实际验收通过后发布。
 ## 和现有工作的衔接
 
 - 已完成：固件盘点、copro 架构；LiteRPC、virtio、PCIe / IPC、启动流程、LiteQueue 的协议还原（本地笔记，未发布）
+- 已完成（模拟环境，待真机）：阶段 A 的 rootfs 和 initramfs、`pico-copro`、Monado `pico_swan` 驱动、阶段 B 的 B1–B5、开发工具 `psl`
 - 进行中：传感器服务
 - 待确认：可用的内核源码和 bootloader 解锁方式
