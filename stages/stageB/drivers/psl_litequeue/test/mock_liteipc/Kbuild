@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: GPL-2.0
-# TEST DOUBLE of psl_liteipc; built by drivers/psl_litequeue/test/build-test.sh only.
--include $(src)/psl_target.mk
-ifeq ($(PSL_TARGET),)
-$(error mock psl_liteipc: build through drivers/psl_litequeue/test/build-test.sh)
-endif
-ccflags-y += -I$(src)/include -I$(src)
-obj-m += psl_liteipc.o

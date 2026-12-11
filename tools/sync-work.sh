@@ -53,7 +53,15 @@ sync re           research/reverse-engineering \
 sync pico-copro   lib/pico-copro
 sync monado-pico  monado/pico-swan --exclude='/monado/'   # 上游 Monado 源码树由 apply-patch.sh 按固定提交获取
 sync stageA       stages/stageA
-sync stageb-qemu  stages/stageB
+# 阶段 B 在 main 上只留链路要用的（模拟 Vivian + 配置 a）；自写驱动和三配置对照在分支 later/stage-b-c。
+# 日志不整目录同步（中间日志很多）：只更新 final-* 和 chain-only*，已入库的旧日志不删。
+sync stageb-qemu  stages/stageB --exclude='/logs/'
+want_b=0; [ ${#ONLY[@]} -eq 0 ] && want_b=1
+for o in ${ONLY[@]+"${ONLY[@]}"}; do [ "$o" = stageb-qemu ] && want_b=1; done
+if [ $want_b = 1 ] && [ -d "$WORK/stageb-qemu/logs" ]; then
+  rsync -a ${DRY[@]+"${DRY[@]}"} --exclude='*.tmp' --include='final-*' --include='chain-only*' --exclude='*' \
+    "$WORK/stageb-qemu/logs/" "$REPO/stages/stageB/logs/"
+fi
 sync devtools     devtools
 # A3：日志里只收测试结果、汇总和审计表；原厂属性转储、内核日志、带本机路径的控制台输出不收
 sync hybris       stages/hybris \

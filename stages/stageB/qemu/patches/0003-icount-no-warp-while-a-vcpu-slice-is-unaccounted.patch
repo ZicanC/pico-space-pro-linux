@@ -1,0 +1,99 @@
+icount: do not warp the virtual clock while a vCPU slice is unaccounted
+
+With -icount ...,sleep=off the main loop advances QEMU_CLOCK_VIRTUAL to the
+next timer deadline as soon as all vCPUs are idle (icount_start_warp_timer(),
+called after every main-loop poll). "Idle" is read from cpu->halted, which the
+WFI helper sets inside tcg_cpu_exec() - without the BQL - while the
+instructions executed in that slice are added to the instruction counter only
+afterwards, in icount_process_data(). When the main loop wakes up in between
+(it wakes on host-time timeouts), it computes the deadline from the stale
+counter, adds it to the bias, and the slice's instructions are added on top:
+the virtual clock ends up past the timer deadline by the number of
+instructions of the current slice. Whether this happens depends on host
+scheduling, so two runs of the same deterministic recipe (-icount
+shift=0,sleep=off -smp 1 -seed N, no external input) can differ in guest time
+by some microseconds after a WFI. Stage B saw it as a rare run-to-run
+difference of a seed that the guest takes from CLOCK_MONOTONIC
+(docs/b6-integration.md section 6).
+
+Mark the slice as open from icount_prepare_for_run() until
+icount_process_data() has accounted it, and do not start a warp while it is
+open. No warp is lost: back in its loop the vCPU thread finds all CPUs idle
+and notifies the main loop (tcg-accel-ops-rr.c), which then warps from the
+accounted counter.
+
+Applies to QEMU 11.1.4 (-p1, no fuzz).
+
+--- a/include/exec/icount.h
++++ b/include/exec/icount.h
+@@ -71,6 +71,12 @@
+ /* if the CPUs are idle, start accounting real time to virtual clock. */
+ void icount_start_warp_timer(void);
+ void icount_account_warp_timer(void);
++/*
++ * A vCPU execution slice whose instructions are not yet added to the
++ * instruction counter (between icount_prepare_for_run() and the end of
++ * icount_process_data()); the clock must not be warped meanwhile.
++ */
++void icount_set_slice_open(bool open);
+ void icount_notify_exit(void);
+ 
+ #endif /* EXEC_ICOUNT_H */
+--- a/accel/tcg/icount-common.c
++++ b/accel/tcg/icount-common.c
+@@ -288,7 +288,14 @@
+      */
+     icount_warp_rt();
+ }
++
++static int icount_slice_open;
+ 
++void icount_set_slice_open(bool open)
++{
++    qatomic_set_mb(&icount_slice_open, open);
++}
++
+ void icount_start_warp_timer(void)
+ {
+     int64_t clock;
+@@ -309,6 +316,22 @@
+             return;
+         }
+ 
++        /*
++         * A vCPU that executes WFI sets cpu->halted inside tcg_cpu_exec(),
++         * without the BQL, and the instructions of that slice are added to
++         * the counter only afterwards (icount_process_data()). The main
++         * loop can get here in between: the deadline below would then be
++         * computed from the stale counter and the slice's instructions
++         * come on top, so QEMU_CLOCK_VIRTUAL would overshoot the next
++         * timer by a host-timing dependent amount (up to one slice). Do
++         * not warp now: the vCPU thread notifies the main loop again once
++         * it is back in its loop and finds all CPUs idle.
++         */
++        smp_mb();
++        if (qatomic_read(&icount_slice_open)) {
++            return;
++        }
++
+         if (qtest_enabled()) {
+             /* When testing, qtest commands advance icount.  */
+             return;
+--- a/accel/tcg/tcg-accel-ops-icount.c
++++ b/accel/tcg/tcg-accel-ops-icount.c
+@@ -116,6 +116,7 @@
+ 
+     replay_mutex_lock();
+ 
++    icount_set_slice_open(true);
+     cpu->icount_budget = MIN(icount_get_limit(), cpu_budget);
+     insns_left = MIN(0xffff, cpu->icount_budget);
+     cpu->neg.icount_decr.u16.low = insns_left;
+@@ -141,6 +142,7 @@
+     cpu->neg.icount_decr.u16.low = 0;
+     cpu->icount_extra = 0;
+     cpu->icount_budget = 0;
++    icount_set_slice_open(false);
+ 
+     replay_account_executed_instructions();
+ 

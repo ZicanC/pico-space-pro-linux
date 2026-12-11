@@ -37,7 +37,7 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 - [x] 还原 copro 协议栈各层格式，写出 Linux 侧兼容库，与原厂库差分测试一致：[lib/pico-copro/](lib/pico-copro/)
 - [x] Arch Linux ARM rootfs 与 initramfs，可复现构建，QEMU 中 17 个启动场景通过（待真机）：[stages/stageA/](stages/stageA/README.md)
 - [x] Monado `pico_swan` 驱动，头部追踪按原厂算法实现，模拟数据上通过：[monado/pico-swan/](monado/pico-swan/README.md)
-- [ ] 在 QEMU 中模拟 Vivian、自写 copro 驱动（进行中）：[stages/stageB/](stages/stageB/)
+- [ ] 在 QEMU 中模拟 Vivian、自写 copro 驱动（进行中；模拟 Vivian 在 [stages/stageB/](stages/stageB/)，自写驱动归档在分支 `later/stage-b-c`）
 
 完整路线见 [ROADMAP.md](ROADMAP.md)，工作记录见 [docs/research-log/](docs/research-log/)。
 

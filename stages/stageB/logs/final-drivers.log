@@ -1,173 +1,320 @@
-# run-all.sh step drivers 2026-12-11T13:07:02Z force=1
-# drivers/build.sh mainline psl_vivian_pci psl_vivian_mbox psl_liteipc psl_virtio_rpmsg_bus psl_vivian_virtio psl_literpc psl_litequeue  2026-12-11T13:07:02Z
+# run-all.sh step drivers 2026-12-11T20:15:31Z force=1
+# drivers/build.sh mainline psl_vivian_pci psl_vivian_mbox psl_liteipc psl_virtio_rpmsg_bus psl_vivian_virtio psl_literpc psl_litequeue psl_copro_sensor psl_copro_als psl_time_sync  2026-12-11T20:15:31Z
 # kernel 6.12.58-stageb image_sha256 08bb4f0faba27334 AUXILIARY_BUS=y
 === psl_vivian_pci (mainline/base)
   KMI_STRICT=1
-  [13:07:03] extmod: /stageb/out/drivers/.stage/mainline/psl_vivian_pci -> /stageb/out/drivers/.build/mainline/psl_vivian_pci against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_vivian_pci/build/=
-  [13:07:04] extmod: psl_vivian_pci.ko 63616 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends ''
-  [13:07:04] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:04] kmi: psl_vivian_pci.ko: 74 undefined symbols, 0 not importable by an unsigned module on the stock GKI
-  [13:07:04] extmod: 0 warning/error lines in the build log
-  [13:07:04] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+  [20:15:32] extmod: /stageb/out/drivers/.stage/mainline/psl_vivian_pci -> /stageb/out/drivers/.build/mainline/psl_vivian_pci against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_vivian_pci/build/=
+  [20:15:34] extmod: psl_vivian_pci.ko 63616 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends ''
+  [20:15:34] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:15:34] kmi: psl_vivian_pci.ko: 74 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:15:34] extmod: 0 warning/error lines in the build log
+  [20:15:34] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
 === psl_vivian_mbox (mainline/base)
   KMI_STRICT=1
-  [13:07:04] extmod: /stageb/out/drivers/.stage/mainline/psl_vivian_mbox -> /stageb/out/drivers/.build/mainline/psl_vivian_mbox against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_vivian_mbox/build/=
-  [13:07:05] extmod: psl_vivian_mbox.ko 49584 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
-  [13:07:05] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 1 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:05] kmi: psl_vivian_mbox.ko: 76 undefined symbols, 0 not importable by an unsigned module on the stock GKI
-  [13:07:05] extmod: 0 warning/error lines in the build log
-  [13:07:05] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+  [20:15:35] extmod: /stageb/out/drivers/.stage/mainline/psl_vivian_mbox -> /stageb/out/drivers/.build/mainline/psl_vivian_mbox against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_vivian_mbox/build/=
+  [20:15:37] extmod: psl_vivian_mbox.ko 49584 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [20:15:37] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 1 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:15:37] kmi: psl_vivian_mbox.ko: 76 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:15:37] extmod: 0 warning/error lines in the build log
+  [20:15:37] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
 === psl_liteipc (mainline/base)
   KMI_STRICT=1
-  [13:07:06] extmod: /stageb/out/drivers/.stage/mainline/psl_liteipc -> /stageb/out/drivers/.build/mainline/psl_liteipc against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_liteipc/build/=
-  [13:07:07] extmod: psl_liteipc.ko 41840 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_mbox,psl_vivian_pci'
-  [13:07:07] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 2 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:07] kmi: psl_liteipc.ko: 67 undefined symbols, 0 not importable by an unsigned module on the stock GKI
-  [13:07:07] extmod: 0 warning/error lines in the build log
-  [13:07:07] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+  [20:15:38] extmod: /stageb/out/drivers/.stage/mainline/psl_liteipc -> /stageb/out/drivers/.build/mainline/psl_liteipc against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_liteipc/build/=
+  [20:15:40] extmod: psl_liteipc.ko 41840 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_mbox,psl_vivian_pci'
+  [20:15:40] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 2 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:15:40] kmi: psl_liteipc.ko: 67 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:15:40] extmod: 0 warning/error lines in the build log
+  [20:15:40] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
 === psl_virtio_rpmsg_bus (mainline/base)
   KMI_STRICT=0
-  [13:07:07] extmod: /stageb/out/drivers/.stage/mainline/psl_virtio_rpmsg_bus -> /stageb/out/drivers/.build/mainline/psl_virtio_rpmsg_bus against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_virtio_rpmsg_bus/build/=
-  [13:07:08] extmod: psl_virtio_rpmsg_bus.ko 36896 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'rpmsg_ns'
-  [13:07:08] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:08] kmi: psl_virtio_rpmsg_bus.ko: 61 undefined symbols, 1 not importable by an unsigned module on the stock GKI: rpmsg_ns_register_device(protected)
-  [13:07:08] extmod: 0 warning/error lines in the build log
-  [13:07:08] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+  [20:15:41] extmod: /stageb/out/drivers/.stage/mainline/psl_virtio_rpmsg_bus -> /stageb/out/drivers/.build/mainline/psl_virtio_rpmsg_bus against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_virtio_rpmsg_bus/build/=
+  [20:15:43] extmod: psl_virtio_rpmsg_bus.ko 36896 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'rpmsg_ns'
+  [20:15:43] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:15:43] kmi: psl_virtio_rpmsg_bus.ko: 61 undefined symbols, 1 not importable by an unsigned module on the stock GKI: rpmsg_ns_register_device(protected)
+  [20:15:43] extmod: 0 warning/error lines in the build log
+  [20:15:43] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
 === psl_vivian_virtio (mainline/base)
   KMI_STRICT=1
-  [13:07:08] extmod: /stageb/out/drivers/.stage/mainline/psl_vivian_virtio -> /stageb/out/drivers/.build/mainline/psl_vivian_virtio against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_vivian_virtio/build/=
-  [13:07:09] extmod: psl_vivian_virtio.ko 48896 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_vivian_mbox'
-  [13:07:09] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:09] kmi: psl_vivian_virtio.ko: 77 undefined symbols, 0 not importable by an unsigned module on the stock GKI
-  [13:07:09] extmod: 0 warning/error lines in the build log
-  [13:07:09] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+  [20:15:43] extmod: /stageb/out/drivers/.stage/mainline/psl_vivian_virtio -> /stageb/out/drivers/.build/mainline/psl_vivian_virtio against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_vivian_virtio/build/=
+  [20:15:45] extmod: psl_vivian_virtio.ko 48896 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_vivian_mbox'
+  [20:15:45] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:15:45] kmi: psl_vivian_virtio.ko: 77 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:15:45] extmod: 0 warning/error lines in the build log
+  [20:15:45] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
 === psl_literpc (mainline/base)
   KMI_STRICT=1
-  [13:07:10] extmod: /stageb/out/drivers/.stage/mainline/psl_literpc -> /stageb/out/drivers/.build/mainline/psl_literpc against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_literpc/build/=
-  [13:07:11] extmod: psl_literpc.ko 57808 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
-  [13:07:11] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:11] kmi: psl_literpc.ko: 75 undefined symbols, 0 not importable by an unsigned module on the stock GKI
-  [13:07:11] extmod: 0 warning/error lines in the build log
-  [13:07:11] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
-=== psl_litequeue (mainline/base)
-  KMI_STRICT=1
-  [13:07:11] extmod: /stageb/out/drivers/.stage/mainline/psl_litequeue -> /stageb/out/drivers/.build/mainline/psl_litequeue against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_litequeue/build/=
-  [13:07:13] extmod: psl_litequeue.ko 57920 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_liteipc'
-  [13:07:13] extmod: psl_vivian_testctl.ko 10416 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
-  [13:07:13] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:13] kmi: psl_litequeue.ko: 89 undefined symbols, 0 not importable by an unsigned module on the stock GKI
-  [13:07:13] kmi: psl_vivian_testctl.ko: 14 undefined symbols, 0 not importable by an unsigned module on the stock GKI
-  [13:07:13] extmod: 0 warning/error lines in the build log
-  [13:07:13] EXTMOD-DONE 2 module(s) for 6.12.58-stageb
-=== modversion self-check (each .ko vs the chained Module.symvers)
-  crc: psl_vivian_pci.ko: ok (0 chained import(s) checked, 75 versioned)
-  crc: psl_vivian_mbox.ko: ok (19 chained import(s) checked, 77 versioned)
-  crc: psl_liteipc.ko: ok (11 chained import(s) checked, 68 versioned)
-  crc: psl_virtio_rpmsg_bus.ko: ok (0 chained import(s) checked, 62 versioned)
-  crc: psl_vivian_virtio.ko: ok (9 chained import(s) checked, 78 versioned)
-  crc: psl_literpc.ko: ok (2 chained import(s) checked, 76 versioned)
-  crc: psl_litequeue.ko: ok (19 chained import(s) checked, 90 versioned)
-  crc: psl_vivian_testctl.ko: ok (3 chained import(s) checked, 15 versioned)
-  CRC-CHECK: PASS 8 module(s), 0 with mismatches
-  wrote /stageb/out/drivers/mainline/base/modules.list (9 modules)
+  [20:15:46] extmod: /stageb/out/drivers/.stage/mainline/psl_literpc -> /stageb/out/drivers/.build/mainline/psl_literpc against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_literpc/build/=
+  [20:15:48] extmod: psl_literpc.ko 71200 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [20:15:48] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:15:48] kmi: psl_literpc.ko: 88 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:15:48] extmod: 1 warning/error lines in the build log
+  [20:15:48] ERROR: WERROR=1 and the build log has warnings
+  | [20:15:46] aux: CONFIG_AUXILIARY_BUS=y, exports present: auxiliary_device_init __auxiliary_device_add __auxiliary_driver_register auxiliary_driver_unregister
+  | [20:15:46] extmod: /stageb/out/drivers/.stage/mainline/psl_literpc -> /stageb/out/drivers/.build/mainline/psl_literpc against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_literpc/build/=
+  | make: Entering directory '/kbuild/linux-6.12.58'
+  | make[1]: Entering directory '/kbuild/out-base'
+  |   CC [M]  /stageb/out/drivers/.build/mainline/psl_literpc/build/psl_literpc.o
+  |   CHECK   /stageb/out/drivers/.build/mainline/psl_literpc/build/psl_literpc.c
+  |   MODPOST /stageb/out/drivers/.build/mainline/psl_literpc/build/Module.symvers
+  | make[3]: Warning: File '/stageb/out/drivers/.build/mainline/psl_literpc/build/psl_literpc.mod.c' has modification time 0.00014 s in the future
+  |   CC [M]  /stageb/out/drivers/.build/mainline/psl_literpc/build/psl_literpc.mod.o
+  |   CC [M]  /stageb/out/drivers/.build/mainline/psl_literpc/build/.module-common.o
+  |   LD [M]  /stageb/out/drivers/.build/mainline/psl_literpc/build/psl_literpc.ko
+  | make[3]: warning:  Clock skew detected.  Your build may be incomplete.
+  | make[1]: Leaving directory '/kbuild/out-base'
+  | make: Leaving directory '/kbuild/linux-6.12.58'
+  | [20:15:48] extmod: psl_literpc.ko 71200 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  | [20:15:48] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  | [20:15:48] kmi: psl_literpc.ko: 88 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  | [20:15:48] extmod: 1 warning/error lines in the build log
+  | [20:15:48] ERROR: WERROR=1 and the build log has warnings
 === summary (mainline/base)
   psl_vivian_pci OK 63616 bytes
   psl_vivian_mbox OK 49584 bytes
   psl_liteipc OK 41840 bytes
   psl_virtio_rpmsg_bus OK 36896 bytes
   psl_vivian_virtio OK 48896 bytes
-  psl_literpc OK 57808 bytes
-  psl_litequeue OK 57920 bytes
-DRIVERS-BUILD: PASS 7 module(s) built and published
-mainline: DRIVERS-BUILD: PASS 7 module(s) built and published
-# drivers/build.sh mainline DEBUG=1 psl_vivian_pci psl_vivian_mbox psl_liteipc psl_virtio_rpmsg_bus psl_vivian_virtio psl_literpc psl_litequeue  2026-12-11T13:07:13Z
+  psl_literpc FAIL rc=1 (log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.build/mainline/psl_literpc.log)
+DRIVERS-BUILD: FAIL (published set unchanged; partial build in /stageb/out/drivers/.build/mainline)
+drivers/build.sh mainline failed (try 1)
+# drivers/build.sh mainline psl_vivian_pci psl_vivian_mbox psl_liteipc psl_virtio_rpmsg_bus psl_vivian_virtio psl_literpc psl_litequeue psl_copro_sensor psl_copro_als psl_time_sync  2026-12-11T20:15:48Z
+# kernel 6.12.58-stageb image_sha256 08bb4f0faba27334 AUXILIARY_BUS=y
+=== psl_vivian_pci (mainline/base)
+  KMI_STRICT=1
+  [20:15:49] extmod: /stageb/out/drivers/.stage/mainline/psl_vivian_pci -> /stageb/out/drivers/.build/mainline/psl_vivian_pci against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_vivian_pci/build/=
+  [20:15:51] extmod: psl_vivian_pci.ko 63616 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends ''
+  [20:15:51] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:15:51] kmi: psl_vivian_pci.ko: 74 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:15:51] extmod: 0 warning/error lines in the build log
+  [20:15:51] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== psl_vivian_mbox (mainline/base)
+  KMI_STRICT=1
+  [20:15:51] extmod: /stageb/out/drivers/.stage/mainline/psl_vivian_mbox -> /stageb/out/drivers/.build/mainline/psl_vivian_mbox against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_vivian_mbox/build/=
+  [20:15:55] extmod: psl_vivian_mbox.ko 49584 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [20:15:55] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 1 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:15:55] kmi: psl_vivian_mbox.ko: 76 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:15:55] extmod: 0 warning/error lines in the build log
+  [20:15:55] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== psl_liteipc (mainline/base)
+  KMI_STRICT=1
+  [20:15:56] extmod: /stageb/out/drivers/.stage/mainline/psl_liteipc -> /stageb/out/drivers/.build/mainline/psl_liteipc against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_liteipc/build/=
+  [20:15:58] extmod: psl_liteipc.ko 41840 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_mbox,psl_vivian_pci'
+  [20:15:58] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 2 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:15:58] kmi: psl_liteipc.ko: 67 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:15:58] extmod: 0 warning/error lines in the build log
+  [20:15:58] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== psl_virtio_rpmsg_bus (mainline/base)
+  KMI_STRICT=0
+  [20:15:58] extmod: /stageb/out/drivers/.stage/mainline/psl_virtio_rpmsg_bus -> /stageb/out/drivers/.build/mainline/psl_virtio_rpmsg_bus against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_virtio_rpmsg_bus/build/=
+  [20:16:00] extmod: psl_virtio_rpmsg_bus.ko 36896 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'rpmsg_ns'
+  [20:16:00] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:00] kmi: psl_virtio_rpmsg_bus.ko: 61 undefined symbols, 1 not importable by an unsigned module on the stock GKI: rpmsg_ns_register_device(protected)
+  [20:16:00] extmod: 0 warning/error lines in the build log
+  [20:16:00] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== psl_vivian_virtio (mainline/base)
+  KMI_STRICT=1
+  [20:16:01] extmod: /stageb/out/drivers/.stage/mainline/psl_vivian_virtio -> /stageb/out/drivers/.build/mainline/psl_vivian_virtio against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_vivian_virtio/build/=
+  [20:16:02] extmod: psl_vivian_virtio.ko 48896 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_vivian_mbox'
+  [20:16:03] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:03] kmi: psl_vivian_virtio.ko: 77 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:16:03] extmod: 0 warning/error lines in the build log
+  [20:16:03] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== psl_literpc (mainline/base)
+  KMI_STRICT=1
+  [20:16:03] extmod: /stageb/out/drivers/.stage/mainline/psl_literpc -> /stageb/out/drivers/.build/mainline/psl_literpc against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_literpc/build/=
+  [20:16:05] extmod: psl_literpc.ko 71200 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [20:16:05] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:05] kmi: psl_literpc.ko: 88 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:16:05] extmod: 0 warning/error lines in the build log
+  [20:16:05] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== psl_litequeue (mainline/base)
+  KMI_STRICT=1
+  [20:16:06] extmod: /stageb/out/drivers/.stage/mainline/psl_litequeue -> /stageb/out/drivers/.build/mainline/psl_litequeue against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers /stageb/out/drivers/.build/mainline/psl_literpc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_litequeue/build/=
+  [20:16:09] extmod: psl_litequeue.ko 67064 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_liteipc'
+  [20:16:09] extmod: psl_vivian_testctl.ko 10416 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [20:16:09] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 4 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:09] kmi: psl_litequeue.ko: 98 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:16:09] kmi: psl_vivian_testctl.ko: 14 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:16:09] extmod: 0 warning/error lines in the build log
+  [20:16:09] EXTMOD-DONE 2 module(s) for 6.12.58-stageb
+=== psl_copro_sensor (mainline/base)
+  KMI_STRICT=1
+  [20:16:10] extmod: /stageb/out/drivers/.stage/mainline/psl_copro_sensor -> /stageb/out/drivers/.build/mainline/psl_copro_sensor against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers /stageb/out/drivers/.build/mainline/psl_literpc/Module.symvers /stageb/out/drivers/.build/mainline/psl_litequeue/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_copro_sensor/build/=
+  [20:16:13] extmod: psl_copro_sensor.ko 44600 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_literpc,psl_litequeue'
+  [20:16:13] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 5 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:13] kmi: psl_copro_sensor.ko: 56 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:16:13] extmod: 0 warning/error lines in the build log
+  [20:16:13] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== psl_copro_als (mainline/base)
+  KMI_STRICT=1
+  [20:16:14] extmod: /stageb/out/drivers/.stage/mainline/psl_copro_als -> /stageb/out/drivers/.build/mainline/psl_copro_als against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers /stageb/out/drivers/.build/mainline/psl_literpc/Module.symvers /stageb/out/drivers/.build/mainline/psl_litequeue/Module.symvers /stageb/out/drivers/.build/mainline/psl_copro_sensor/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_copro_als/build/=
+  [20:16:16] extmod: psl_copro_als.ko 21272 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_copro_sensor'
+  [20:16:16] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 6 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:16] kmi: psl_copro_als.ko: 40 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:16:16] extmod: 0 warning/error lines in the build log
+  [20:16:16] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== psl_time_sync (mainline/base)
+  KMI_STRICT=1
+  [20:16:17] extmod: /stageb/out/drivers/.stage/mainline/psl_time_sync -> /stageb/out/drivers/.build/mainline/psl_time_sync against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline/psl_liteipc/Module.symvers /stageb/out/drivers/.build/mainline/psl_literpc/Module.symvers /stageb/out/drivers/.build/mainline/psl_litequeue/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_time_sync/build/=
+  [20:16:21] extmod: psl_time_sync.ko 37232 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_liteipc'
+  [20:16:21] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 5 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:21] kmi: psl_time_sync.ko: 57 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [20:16:21] extmod: 0 warning/error lines in the build log
+  [20:16:21] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== modversion self-check (each .ko vs the chained Module.symvers)
+  crc: psl_vivian_pci.ko: ok (0 chained import(s) checked, 75 versioned)
+  crc: psl_vivian_mbox.ko: ok (19 chained import(s) checked, 77 versioned)
+  crc: psl_liteipc.ko: ok (11 chained import(s) checked, 68 versioned)
+  crc: psl_virtio_rpmsg_bus.ko: ok (0 chained import(s) checked, 62 versioned)
+  crc: psl_vivian_virtio.ko: ok (9 chained import(s) checked, 78 versioned)
+  crc: psl_literpc.ko: ok (2 chained import(s) checked, 89 versioned)
+  crc: psl_litequeue.ko: ok (20 chained import(s) checked, 99 versioned)
+  crc: psl_vivian_testctl.ko: ok (3 chained import(s) checked, 15 versioned)
+  crc: psl_copro_sensor.ko: ok (9 chained import(s) checked, 57 versioned)
+  crc: psl_copro_als.ko: ok (13 chained import(s) checked, 41 versioned)
+  crc: psl_time_sync.ko: ok (7 chained import(s) checked, 58 versioned)
+  CRC-CHECK: PASS 11 module(s), 0 with mismatches
+  wrote /stageb/out/drivers/mainline/base/modules.list (9 modules)
+  wrote /stageb/out/drivers/mainline/base/modules-sensor.list (11 modules)
+  wrote /stageb/out/drivers/mainline/base/modules.tsync.list
+  wrote /stageb/out/drivers/mainline/base/modules-b8.list (12 modules)
+=== summary (mainline/base)
+  psl_vivian_pci OK 63616 bytes
+  psl_vivian_mbox OK 49584 bytes
+  psl_liteipc OK 41840 bytes
+  psl_virtio_rpmsg_bus OK 36896 bytes
+  psl_vivian_virtio OK 48896 bytes
+  psl_literpc OK 71200 bytes
+  psl_litequeue OK 67064 bytes
+  psl_copro_sensor OK 44600 bytes
+  psl_copro_als OK 21272 bytes
+  psl_time_sync OK 37232 bytes
+DRIVERS-BUILD: PASS 10 module(s) built and published
+mainline: DRIVERS-BUILD: PASS 10 module(s) built and published
+# drivers/build.sh mainline DEBUG=1 psl_vivian_pci psl_vivian_mbox psl_liteipc psl_virtio_rpmsg_bus psl_vivian_virtio psl_literpc psl_litequeue psl_copro_sensor psl_copro_als psl_time_sync  2026-12-11T20:16:22Z
 # kernel 6.12.58-stageb-debug image_sha256 447619d3eb9f60da AUXILIARY_BUS=y
 === psl_vivian_pci (mainline/debug)
   KMI_STRICT=1
-  [13:07:13] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_vivian_pci -> /stageb/out/drivers/.build/mainline-debug/psl_vivian_pci against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/build/=
-  [13:07:15] extmod: psl_vivian_pci.ko 99176 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends ''
-  [13:07:15] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:15] kmi: psl_vivian_pci.ko: 90 undefined symbols, 17 not importable by an unsigned module on the stock GKI: __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_write(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) lockdep_init_map_type(absent) mutex_destroy(absent) mutex_lock_nested(absent)
-  [13:07:15] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
-  [13:07:15] extmod: 0 warning/error lines in the build log
-  [13:07:15] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+  [20:16:23] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_vivian_pci -> /stageb/out/drivers/.build/mainline-debug/psl_vivian_pci against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/build/=
+  [20:16:27] extmod: psl_vivian_pci.ko 99176 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends ''
+  [20:16:27] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:27] kmi: psl_vivian_pci.ko: 90 undefined symbols, 17 not importable by an unsigned module on the stock GKI: __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_write(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) lockdep_init_map_type(absent) mutex_destroy(absent) mutex_lock_nested(absent)
+  [20:16:27] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  [20:16:27] extmod: 0 warning/error lines in the build log
+  [20:16:27] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
 === psl_vivian_mbox (mainline/debug)
   KMI_STRICT=1
-  [13:07:15] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_vivian_mbox -> /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/build/=
-  [13:07:16] extmod: psl_vivian_mbox.ko 114424 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
-  [13:07:16] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 1 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:16] kmi: psl_vivian_mbox.ko: 91 undefined symbols, 17 not importable by an unsigned module on the stock GKI: __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) lockdep_init_map_type(absent) mutex_lock_nested(absent)
-  [13:07:16] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
-  [13:07:16] extmod: 0 warning/error lines in the build log
-  [13:07:16] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+  [20:16:28] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_vivian_mbox -> /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/build/=
+  [20:16:32] extmod: psl_vivian_mbox.ko 114424 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [20:16:32] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 1 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:32] kmi: psl_vivian_mbox.ko: 91 undefined symbols, 17 not importable by an unsigned module on the stock GKI: __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) lockdep_init_map_type(absent) mutex_lock_nested(absent)
+  [20:16:32] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  [20:16:32] extmod: 0 warning/error lines in the build log
+  [20:16:32] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
 === psl_liteipc (mainline/debug)
   KMI_STRICT=1
-  [13:07:17] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_liteipc -> /stageb/out/drivers/.build/mainline-debug/psl_liteipc against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_liteipc/build/=
-  [13:07:18] extmod: psl_liteipc.ko 78888 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_mbox,psl_vivian_pci'
-  [13:07:18] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 2 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:18] kmi: psl_liteipc.ko: 89 undefined symbols, 24 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memcpy(absent) __asan_memmove(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_write(absent) __might_fault(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) lockdep_init_map_type(absent) mutex_lock_nested(absent) trace_hardirqs_off(absent) trace_hardirqs_on(absent) warn_bogus_irq_restore(absent)
-  [13:07:18] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
-  [13:07:18] extmod: 0 warning/error lines in the build log
-  [13:07:18] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+  [20:16:33] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_liteipc -> /stageb/out/drivers/.build/mainline-debug/psl_liteipc against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_liteipc/build/=
+  [20:16:37] extmod: psl_liteipc.ko 78888 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_mbox,psl_vivian_pci'
+  [20:16:37] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 2 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:37] kmi: psl_liteipc.ko: 89 undefined symbols, 24 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memcpy(absent) __asan_memmove(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_write(absent) __might_fault(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) lockdep_init_map_type(absent) mutex_lock_nested(absent) trace_hardirqs_off(absent) trace_hardirqs_on(absent) warn_bogus_irq_restore(absent)
+  [20:16:37] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  [20:16:37] extmod: 0 warning/error lines in the build log
+  [20:16:37] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
 === psl_virtio_rpmsg_bus (mainline/debug)
   KMI_STRICT=0
-  [13:07:18] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_virtio_rpmsg_bus -> /stageb/out/drivers/.build/mainline-debug/psl_virtio_rpmsg_bus against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_virtio_rpmsg_bus/build/=
-  [13:07:20] extmod: psl_virtio_rpmsg_bus.ko 62200 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'rpmsg_ns'
-  [13:07:20] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:20] kmi: psl_virtio_rpmsg_bus.ko: 76 undefined symbols, 20 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_loadN_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_storeN_noabort(absent) __asan_unregister_globals(absent) __kasan_check_write(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __virt_to_phys(absent) mutex_lock_nested(absent) rpmsg_ns_register_device(protected)
-  [13:07:20] extmod: 0 warning/error lines in the build log
-  [13:07:20] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+  [20:16:37] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_virtio_rpmsg_bus -> /stageb/out/drivers/.build/mainline-debug/psl_virtio_rpmsg_bus against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_virtio_rpmsg_bus/build/=
+  [20:16:40] extmod: psl_virtio_rpmsg_bus.ko 62200 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'rpmsg_ns'
+  [20:16:40] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:40] kmi: psl_virtio_rpmsg_bus.ko: 76 undefined symbols, 20 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_loadN_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_storeN_noabort(absent) __asan_unregister_globals(absent) __kasan_check_write(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __virt_to_phys(absent) mutex_lock_nested(absent) rpmsg_ns_register_device(protected)
+  [20:16:40] extmod: 0 warning/error lines in the build log
+  [20:16:40] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
 === psl_vivian_virtio (mainline/debug)
   KMI_STRICT=1
-  [13:07:20] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_vivian_virtio -> /stageb/out/drivers/.build/mainline-debug/psl_vivian_virtio against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_vivian_virtio/build/=
-  [13:07:21] extmod: psl_vivian_virtio.ko 93248 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_vivian_mbox'
-  [13:07:21] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:21] kmi: psl_vivian_virtio.ko: 95 undefined symbols, 20 not importable by an unsigned module on the stock GKI: __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_loadN_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_read(absent) __kasan_check_write(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) lockdep_init_map_type(absent) mutex_lock_nested(absent)
-  [13:07:21] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
-  [13:07:21] extmod: 0 warning/error lines in the build log
-  [13:07:21] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+  [20:16:41] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_vivian_virtio -> /stageb/out/drivers/.build/mainline-debug/psl_vivian_virtio against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_vivian_virtio/build/=
+  [20:16:44] extmod: psl_vivian_virtio.ko 93248 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_vivian_mbox'
+  [20:16:44] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:44] kmi: psl_vivian_virtio.ko: 95 undefined symbols, 20 not importable by an unsigned module on the stock GKI: __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_loadN_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_read(absent) __kasan_check_write(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) lockdep_init_map_type(absent) mutex_lock_nested(absent)
+  [20:16:44] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  [20:16:44] extmod: 0 warning/error lines in the build log
+  [20:16:44] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
 === psl_literpc (mainline/debug)
   KMI_STRICT=1
-  [13:07:21] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_literpc -> /stageb/out/drivers/.build/mainline-debug/psl_literpc against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_literpc/build/=
-  [13:07:23] extmod: psl_literpc.ko 105544 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
-  [13:07:23] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:23] kmi: psl_literpc.ko: 100 undefined symbols, 28 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load2_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store2_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_storeN_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_read(absent) __kasan_check_write(absent) __might_fault(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) lockdep_init_map_type(absent) mutex_destroy(absent) mutex_lock_interruptible_nested(absent) mutex_lock_nested(absent) trace_hardirqs_off(absent) trace_hardirqs_on(absent) warn_bogus_irq_restore(absent)
-  [13:07:23] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
-  [13:07:23] extmod: 0 warning/error lines in the build log
-  [13:07:23] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+  [20:16:45] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_literpc -> /stageb/out/drivers/.build/mainline-debug/psl_literpc against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_literpc/build/=
+  [20:16:49] extmod: psl_literpc.ko 125328 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [20:16:49] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:49] kmi: psl_literpc.ko: 113 undefined symbols, 28 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load2_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store2_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_storeN_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_read(absent) __kasan_check_write(absent) __might_fault(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) lockdep_init_map_type(absent) mutex_destroy(absent) mutex_lock_interruptible_nested(absent) mutex_lock_nested(absent) trace_hardirqs_off(absent) trace_hardirqs_on(absent) warn_bogus_irq_restore(absent)
+  [20:16:49] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  [20:16:49] extmod: 0 warning/error lines in the build log
+  [20:16:49] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
 === psl_litequeue (mainline/debug)
   KMI_STRICT=1
-  [13:07:23] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_litequeue -> /stageb/out/drivers/.build/mainline-debug/psl_litequeue against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_litequeue/build/=
-  [13:07:25] extmod: psl_litequeue.ko 97240 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_liteipc'
-  [13:07:25] extmod: psl_vivian_testctl.ko 15160 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
-  [13:07:25] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
-  [13:07:25] kmi: psl_litequeue.ko: 110 undefined symbols, 24 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_read(absent) __kasan_check_write(absent) __might_fault(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __virt_to_phys(absent) lockdep_init_map_type(absent) mutex_lock_interruptible_nested(absent) mutex_lock_nested(absent) trace_hardirqs_off(absent) trace_hardirqs_on(absent) warn_bogus_irq_restore(absent)
-  [13:07:25] kmi: psl_vivian_testctl.ko: 17 undefined symbols, 4 not importable by an unsigned module on the stock GKI: __asan_register_globals(absent) __asan_unregister_globals(absent) __ubsan_handle_load_invalid_value(absent) mutex_lock_nested(absent)
-  [13:07:25] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
-  [13:07:25] extmod: 0 warning/error lines in the build log
-  [13:07:25] EXTMOD-DONE 2 module(s) for 6.12.58-stageb-debug
+  [20:16:50] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_litequeue -> /stageb/out/drivers/.build/mainline-debug/psl_litequeue against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_liteipc/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_literpc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_litequeue/build/=
+  [20:16:54] extmod: psl_litequeue.ko 109280 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_liteipc'
+  [20:16:54] extmod: psl_vivian_testctl.ko 15160 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [20:16:54] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 4 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:16:54] kmi: psl_litequeue.ko: 118 undefined symbols, 24 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_read(absent) __kasan_check_write(absent) __might_fault(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __virt_to_phys(absent) lockdep_init_map_type(absent) mutex_lock_interruptible_nested(absent) mutex_lock_nested(absent) trace_hardirqs_off(absent) trace_hardirqs_on(absent) warn_bogus_irq_restore(absent)
+  [20:16:55] kmi: psl_vivian_testctl.ko: 17 undefined symbols, 4 not importable by an unsigned module on the stock GKI: __asan_register_globals(absent) __asan_unregister_globals(absent) __ubsan_handle_load_invalid_value(absent) mutex_lock_nested(absent)
+  [20:16:55] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  [20:16:55] extmod: 0 warning/error lines in the build log
+  [20:16:55] EXTMOD-DONE 2 module(s) for 6.12.58-stageb-debug
+=== psl_copro_sensor (mainline/debug)
+  KMI_STRICT=1
+  [20:16:55] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_copro_sensor -> /stageb/out/drivers/.build/mainline-debug/psl_copro_sensor against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_liteipc/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_literpc/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_litequeue/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_copro_sensor/build/=
+  [20:16:59] extmod: psl_copro_sensor.ko 77960 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_literpc,psl_litequeue'
+  [20:17:00] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 5 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:17:00] kmi: psl_copro_sensor.ko: 75 undefined symbols, 23 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_loadN_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_write(absent) __might_fault(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) lockdep_init_map_type(absent) mutex_lock_interruptible_nested(absent) mutex_lock_nested(absent) trace_hardirqs_off(absent) trace_hardirqs_on(absent) warn_bogus_irq_restore(absent)
+  [20:17:00] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  [20:17:00] extmod: 0 warning/error lines in the build log
+  [20:17:00] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+=== psl_copro_als (mainline/debug)
+  KMI_STRICT=1
+  [20:17:00] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_copro_als -> /stageb/out/drivers/.build/mainline-debug/psl_copro_als against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_liteipc/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_literpc/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_litequeue/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_copro_sensor/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_copro_als/build/=
+  [20:17:03] extmod: psl_copro_als.ko 36048 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_copro_sensor'
+  [20:17:03] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 6 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:17:03] kmi: psl_copro_als.ko: 59 undefined symbols, 22 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_loadN_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __kasan_check_read(absent) __kasan_check_write(absent) __might_fault(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) mutex_lock_interruptible_nested(absent) mutex_lock_nested(absent) trace_hardirqs_off(absent) trace_hardirqs_on(absent) warn_bogus_irq_restore(absent)
+  [20:17:03] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  [20:17:03] extmod: 0 warning/error lines in the build log
+  [20:17:03] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+=== psl_time_sync (mainline/debug)
+  KMI_STRICT=1
+  [20:17:04] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_time_sync -> /stageb/out/drivers/.build/mainline-debug/psl_time_sync against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/.build/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_liteipc/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_literpc/Module.symvers /stageb/out/drivers/.build/mainline-debug/psl_litequeue/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline-debug/psl_time_sync/build/=
+  [20:17:08] extmod: psl_time_sync.ko 60360 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_liteipc'
+  [20:17:08] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 5 KBUILD_EXTRA_SYMBOLS file(s)
+  [20:17:08] kmi: psl_time_sync.ko: 84 undefined symbols, 27 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_loadN_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __kasan_check_write(absent) __might_fault(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) debug_lockdep_rcu_enabled(absent) lock_acquire(absent) lock_is_held_type(absent) lock_release(absent) lockdep_rcu_suspicious(absent) mutex_lock_nested(absent) rcu_lock_map(absent) trace_hardirqs_off(absent) trace_hardirqs_on(absent) warn_bogus_irq_restore(absent)
+  [20:17:08] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  [20:17:08] extmod: 0 warning/error lines in the build log
+  [20:17:08] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
 === modversion self-check (each .ko vs the chained Module.symvers)
   crc: psl_vivian_pci.ko: ok (0 chained import(s) checked, 91 versioned)
   crc: psl_vivian_mbox.ko: ok (19 chained import(s) checked, 92 versioned)
   crc: psl_liteipc.ko: ok (11 chained import(s) checked, 90 versioned)
   crc: psl_virtio_rpmsg_bus.ko: ok (0 chained import(s) checked, 77 versioned)
   crc: psl_vivian_virtio.ko: ok (9 chained import(s) checked, 96 versioned)
-  crc: psl_literpc.ko: ok (2 chained import(s) checked, 101 versioned)
-  crc: psl_litequeue.ko: ok (19 chained import(s) checked, 111 versioned)
+  crc: psl_literpc.ko: ok (2 chained import(s) checked, 114 versioned)
+  crc: psl_litequeue.ko: ok (20 chained import(s) checked, 119 versioned)
   crc: psl_vivian_testctl.ko: ok (3 chained import(s) checked, 18 versioned)
-  CRC-CHECK: PASS 8 module(s), 0 with mismatches
+  crc: psl_copro_sensor.ko: ok (9 chained import(s) checked, 76 versioned)
+  crc: psl_copro_als.ko: ok (13 chained import(s) checked, 60 versioned)
+  crc: psl_time_sync.ko: ok (7 chained import(s) checked, 85 versioned)
+  CRC-CHECK: PASS 11 module(s), 0 with mismatches
   wrote /stageb/out/drivers/mainline/debug/modules.list (9 modules)
+  wrote /stageb/out/drivers/mainline/debug/modules-sensor.list (11 modules)
+  wrote /stageb/out/drivers/mainline/debug/modules.tsync.list
+  wrote /stageb/out/drivers/mainline/debug/modules-b8.list (12 modules)
 === summary (mainline/debug)
   psl_vivian_pci OK 99176 bytes
   psl_vivian_mbox OK 114424 bytes
   psl_liteipc OK 78888 bytes
   psl_virtio_rpmsg_bus OK 62200 bytes
   psl_vivian_virtio OK 93248 bytes
-  psl_literpc OK 105544 bytes
-  psl_litequeue OK 97240 bytes
-DRIVERS-BUILD: PASS 7 module(s) built and published
-mainline-debug: DRIVERS-BUILD: PASS 7 module(s) built and published
-# drivers/build.sh stock psl_vivian_pci psl_vivian_mbox psl_liteipc psl_vivian_virtio psl_literpc psl_litequeue psl_copro_testctl  2026-12-11T13:07:25Z
+  psl_literpc OK 125328 bytes
+  psl_litequeue OK 109280 bytes
+  psl_copro_sensor OK 77960 bytes
+  psl_copro_als OK 36048 bytes
+  psl_time_sync OK 60360 bytes
+DRIVERS-BUILD: PASS 10 module(s) built and published
+mainline-debug: DRIVERS-BUILD: PASS 10 module(s) built and published
+# drivers/build.sh stock psl_vivian_pci psl_vivian_mbox psl_liteipc psl_vivian_virtio psl_literpc psl_litequeue psl_copro_sensor psl_copro_als psl_copro_testctl psl_time_sync  2026-12-11T20:17:08Z
 # stock GKI via stock/modbuild (ACK tree in volume psl-stageb-ack), check_ko.py per module
 === psl_vivian_pci (stock/base)
       BTF [M] /tmp/extmod/psl_vivian_pci/psl_vivian_pci.ko
@@ -302,7 +449,12 @@ mainline-debug: DRIVERS-BUILD: PASS 7 module(s) built and published
     OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
     OK   signature      unsigned (as expected for out-of-tree modules)
     OK   name           not a signed GKI module name
-    OK   imports        75/75 resolve with matching CRC and are permitted
+    OK   imports        88/88 resolve with matching CRC and are permitted
+    OK   export         psl_literpc_call (GPL) crc 0xf5c029fa
+    OK   export         psl_literpc_connect (GPL) crc 0xf645cd09
+    OK   export         psl_literpc_disconnect (GPL) crc 0x1c1a3528
+    OK   export         psl_literpc_register_notifier (GPL) crc 0x0a227d4d
+    OK   export         psl_literpc_unregister_notifier (GPL) crc 0x0a227d4d
     OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
     OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
   RESULT: OK (0 failures)
@@ -318,7 +470,11 @@ mainline-debug: DRIVERS-BUILD: PASS 7 module(s) built and published
     OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
     OK   signature      unsigned (as expected for out-of-tree modules)
     OK   name           not a signed GKI module name
-    OK   imports        89/89 resolve with matching CRC and are permitted
+    OK   imports        96/96 resolve with matching CRC and are permitted
+    OK   export         psl_litequeue_close (GPL) crc 0x18cd8613
+    OK   export         psl_litequeue_info (GPL) crc 0x0dcb47e4
+    OK   export         psl_litequeue_open (GPL) crc 0x403a2d6e
+    OK   export         psl_litequeue_read (GPL) crc 0x2e95669b
     OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
     OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
   == psl_vivian_testctl.ko (name psl_vivian_testctl)
@@ -332,6 +488,47 @@ mainline-debug: DRIVERS-BUILD: PASS 7 module(s) built and published
     OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
   RESULT: OK (0 failures)
   build-ext-module.sh: OK -> /stageb/out/drivers/.build/stock/psl_litequeue
+=== psl_copro_sensor (stock/base)
+      BTF [M] /tmp/extmod/psl_copro_sensor/psl_copro_sensor.ko
+    Skipping BTF generation for /tmp/extmod/psl_copro_sensor/psl_copro_sensor.ko due to unavailability of vmlinux
+  == psl_copro_sensor.ko (name psl_copro_sensor)
+    OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+    OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+    OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+    OK   signature      unsigned (as expected for out-of-tree modules)
+    OK   name           not a signed GKI module name
+    OK   imports        55/55 resolve with matching CRC and are permitted
+    OK   export         psl_sns_link_exit (GPL) crc 0x634857bd
+    OK   export         psl_sns_link_init (GPL) crc 0xf325d077
+    OK   export         psl_sns_ring_alloc (GPL) crc 0xbe1d2e09
+    OK   export         psl_sns_ring_free (GPL) crc 0x03830ebe
+    OK   export         psl_sns_ring_info (GPL) crc 0xff98cb6c
+    OK   export         psl_sns_ring_mmap (GPL) crc 0x1756e786
+    OK   export         psl_sns_ring_push (GPL) crc 0x858e951b
+    OK   export         psl_sns_session_config (GPL) crc 0x3c289d0d
+    OK   export         psl_sns_session_drop (GPL) crc 0xbfd9513c
+    OK   export         psl_sns_session_init (GPL) crc 0xca74997d
+    OK   export         psl_sns_session_read (GPL) crc 0xc7e139b2
+    OK   export         psl_sns_session_start (GPL) crc 0xac198482
+    OK   export         psl_sns_session_stop (GPL) crc 0xbfd9513c
+    OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+    OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+  RESULT: OK (0 failures)
+  build-ext-module.sh: OK -> /stageb/out/drivers/.build/stock/psl_copro_sensor
+=== psl_copro_als (stock/base)
+      BTF [M] /tmp/extmod/psl_copro_als/psl_copro_als.ko
+    Skipping BTF generation for /tmp/extmod/psl_copro_als/psl_copro_als.ko due to unavailability of vmlinux
+  == psl_copro_als.ko (name psl_copro_als)
+    OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+    OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+    OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+    OK   signature      unsigned (as expected for out-of-tree modules)
+    OK   name           not a signed GKI module name
+    OK   imports        38/38 resolve with matching CRC and are permitted
+    OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+    OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+  RESULT: OK (0 failures)
+  build-ext-module.sh: OK -> /stageb/out/drivers/.build/stock/psl_copro_als
 === psl_copro_testctl (stock/base)
       BTF [M] /tmp/extmod/psl_copro_testctl/psl_copro_testctl.ko
     Skipping BTF generation for /tmp/extmod/psl_copro_testctl/psl_copro_testctl.ko due to unavailability of vmlinux
@@ -346,27 +543,54 @@ mainline-debug: DRIVERS-BUILD: PASS 7 module(s) built and published
     OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
   RESULT: OK (0 failures)
   build-ext-module.sh: OK -> /stageb/out/drivers/.build/stock/psl_copro_testctl
+=== psl_time_sync (stock/base)
+      BTF [M] /tmp/extmod/psl_time_sync/psl_time_sync.ko
+    Skipping BTF generation for /tmp/extmod/psl_time_sync/psl_time_sync.ko due to unavailability of vmlinux
+  == psl_time_sync.ko (name psl_time_sync)
+    OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+    OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+    OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+    OK   signature      unsigned (as expected for out-of-tree modules)
+    OK   name           not a signed GKI module name
+    OK   imports        57/57 resolve with matching CRC and are permitted
+    OK   export         psl_timesync_copro_to_qtimer_ns (GPL) crc 0xd6a3790c
+    OK   export         psl_timesync_get_offset (GPL) crc 0x06ad2bd3
+    OK   export         psl_timesync_register_notifier (GPL) crc 0x0a227d4d
+    OK   export         psl_timesync_unregister_notifier (GPL) crc 0x0a227d4d
+    OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+    OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+  RESULT: OK (0 failures)
+  build-ext-module.sh: OK -> /stageb/out/drivers/.build/stock/psl_time_sync
 === modversion self-check (each .ko vs the chained Module.symvers)
   crc: psl_vivian_pci.ko: ok (0 chained import(s) checked, 72 versioned)
   crc: psl_vivian_mbox.ko: ok (19 chained import(s) checked, 73 versioned)
   crc: psl_liteipc.ko: ok (11 chained import(s) checked, 68 versioned)
   crc: psl_vivian_virtio.ko: ok (9 chained import(s) checked, 74 versioned)
-  crc: psl_literpc.ko: ok (2 chained import(s) checked, 76 versioned)
-  crc: psl_litequeue.ko: ok (19 chained import(s) checked, 90 versioned)
+  crc: psl_literpc.ko: ok (2 chained import(s) checked, 89 versioned)
+  crc: psl_litequeue.ko: ok (20 chained import(s) checked, 97 versioned)
   crc: psl_vivian_testctl.ko: ok (3 chained import(s) checked, 15 versioned)
+  crc: psl_copro_sensor.ko: ok (9 chained import(s) checked, 56 versioned)
+  crc: psl_copro_als.ko: ok (13 chained import(s) checked, 39 versioned)
   crc: psl_copro_testctl.ko: ok (4 chained import(s) checked, 13 versioned)
-  CRC-CHECK: PASS 8 module(s), 0 with mismatches
+  crc: psl_time_sync.ko: ok (7 chained import(s) checked, 58 versioned)
+  CRC-CHECK: PASS 11 module(s), 0 with mismatches
   wrote /stageb/out/drivers/stock/modules.list (9 modules)
+  wrote /stageb/out/drivers/stock/modules-sensor.list (11 modules)
+  wrote /stageb/out/drivers/stock/modules.tsync.list
+  wrote /stageb/out/drivers/stock/modules-b8.list (12 modules)
 === summary (stock/base)
   psl_vivian_pci OK 411720 bytes
   psl_vivian_mbox OK 381312 bytes
   psl_liteipc OK 367000 bytes
   psl_vivian_virtio OK 390264 bytes
-  psl_literpc OK 420256 bytes
-  psl_litequeue OK 429352 bytes
+  psl_literpc OK 463152 bytes
+  psl_litequeue OK 451128 bytes
+  psl_copro_sensor OK 490256 bytes
+  psl_copro_als OK 311760 bytes
   psl_copro_testctl OK 254784 bytes
-DRIVERS-BUILD: PASS 7 module(s) built and published
-stock: DRIVERS-BUILD: PASS 7 module(s) built and published
-detail: 3 targets built (base, debug, stock): 24 .ko, 24 byte-identical to the previous build
-   7   RESULT: OK (0 failures)
+  psl_time_sync OK 555800 bytes
+DRIVERS-BUILD: PASS 10 module(s) built and published
+stock: DRIVERS-BUILD: PASS 10 module(s) built and published
+detail: 3 targets built (base, debug, stock): 42 .ko, 42 byte-identical to the previous build
+  10   RESULT: OK (0 failures)
    1 # stock GKI via stock/modbuild (ACK tree in volume psl-stageb-ack), check_ko.py per module

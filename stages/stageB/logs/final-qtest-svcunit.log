@@ -1,8 +1,10 @@
 svc-unit: sources /stageb/qemu/overlay/hw/misc/vivian
-e88e496c0bbec9447a1ed09005a5859c297c9148838555b76b53ef9891b69eb5  qemu/overlay/hw/misc/vivian/vivian-literpc.c
+63ab48546268939d1a7278bd71eee1358d8a18a0d56f36c93890bb09086715c4  qemu/overlay/hw/misc/vivian/vivian-literpc.c
 e9427bb7ff245ece3413097cfe566aa2d2b648565b8e7a08717cb17d90e2352f  qemu/overlay/hw/misc/vivian/vivian-svc-tracking.c
 f8a4eb7abef2178fe98ef2b25ed9f7d666b3ddafe028b57ca07072a59809bf1f  qemu/overlay/hw/misc/vivian/vivian-svc-simctl.c
-d505c5926075d6b33c2fe12abb7af84dcbf5f35decf3adb1a0277a8341d0bbca  qemu/overlay/hw/misc/vivian/vivian-lq.c
+6b5e1cf963cf83b2be32a45186d2107cb8274fc91f601a5ac2306a34ccf98912  qemu/overlay/hw/misc/vivian/vivian-lq.c
+4ed567e498f34af2e486ac5a4e207f64ceb08992338ee4074bc55deb85ca686f  qemu/overlay/hw/misc/vivian/vivian-svc-sensor.c
+a8e819b33ce17afcb9a96b83267f684dae79e9d95acd7484f1d4ae1b7184b27c  qemu/overlay/hw/misc/vivian/vivian-hdma.c
 57bf1102e158e5e8de3b11485ef173c3048299e9e124da9a648fd8eecc1b5e79  qemu/overlay/hw/misc/vivian/vivian-log.c
 75e8382178a782f88473fa1aa4146374697f12ee0905387a0d2c0ec3cda9a1dc  qemu/overlay/hw/misc/vivian/vivian-hooks.c
 svc-unit: built with gcc 14 -fsanitize=address,undefined
@@ -184,6 +186,227 @@ svc-unit: built with gcc 14 -fsanitize=address,undefined
   PASS  START: 5 elements in 5 ms
 == determinism
   PASS  two runs give identical transcripts (2916 bytes)
-svc-unit: 163/163 checks passed
+== sns-passive
+  PASS  no sensor line in the transcript after realize + reset + link up
+  PASS  name table: sensor_vivian_svr -> 0x412
+  PASS  name service answers 0x412
+  PASS  COPRO table entry 1 empty (no queue before the first OPEN)
+  PASS  sensor-emit before any client -> not-enabled 1
+  PASS  sensor-state: run=step clients=0 imu_q=0 flick_q=0
+  PASS  no clients
+== sns-rpc
+  PASS  OPEN: 0x40 bytes, result 0, chl 1, client 1, name imu_raw_q + NUL padding
+  PASS  COPRO table entry 1 = {imu_raw_q, 0xc0, 128, V:0x20400000}
+  PASS  imu_raw_q wr_idx = 3 (model convention)
+  PASS  S lq lq op=create ... ext=1 logged
+  PASS  S rpmsg.v0x412 sns op=open line: S rpmsg.v0x412 sns op=open len=0x60 elem_cnt=0x80 is_ap=0x0 inst=sensor_vivian_svr lq=sensor_vivian_svr e_sz=0xc0 is_ddr=0x0 is_flick=0x0 chl=0x1 client=0x1 q=imu_raw_q res=0
+  PASS  OPEN is_flick: chl 2, client 2, name flick_data_q
+  PASS  COPRO table entry 2 = {flick_data_q, 0x1380, 128, queue area}
+  PASS  CONFIG type 1 @ 1000 Hz -> 0
+  PASS  config line: S rpmsg.v0x412 sns op=config len=0x38 chl=0x1 type=0x1 client=0x1 rate=0xfa000 p=[0x0,0x0,0x0,0x0] res=0
+  PASS  CONFIG unknown client_id -> -1
+  PASS  CONFIG type 16 -> -1
+  PASS  CONFIG type 0xffffffff with rate != 0 -> -1
+  PASS  CONFIG with a wrong chl_id is accepted (looked up by client_id)
+  PASS  types 1, 2 on
+  PASS  CONFIG all-off -> 0
+  PASS  all-off disabled types 1 and 2
+  PASS  unknown command 9 -> 0x18 bytes, result -1
+  PASS  bad magic -> 0x18 bytes, result -1, X line
+  PASS  bad word +0x08 -> result -1
+  PASS  CONFIG shorter than 0x38 -> result -1 (why=short)
+  PASS  still two clients
+  PASS  CLOSE unknown client -> -1
+  PASS  CLOSE client 1 -> 0
+  PASS  CLOSE again -> -1
+  PASS  CONFIG after CLOSE -> -1
+  PASS  CLOSE keeps the queue entry
+  PASS  re-OPEN: slot 0 again (client 1), queue reused
+  PASS  both closed
+== sns-slots
+  PASS  32 clients: client_id 1..32 (32)
+  PASS  33rd OPEN -> 0x40 bytes, result -1, empty name
+  PASS  close client 7
+  PASS  lowest free slot reused (7)
+== sns-data
+  PASS  OPEN
+  PASS  11 types configured @ 1000 Hz
+  PASS  sensor-emit 11 types x 5 rounds -> ok 55 (ok 55)
+  PASS  wr_idx advanced by 55 (58)
+  PASS  55 elements byte-identical to the spec formulas (192 bytes each, 40 bytes of zero padding)
+  PASS  one S lq sns-emit line per event with n and slot
+  PASS  type 2 -> 500 Hz
+  PASS  3 more of type 2
+  PASS  type 2 n = 5..7 with 2 000 000 ns steps
+  PASS  type 3 @ 270 Hz
+  PASS  270 Hz step = 3 703 703 ns
+  PASS  rate 0 disables type 1
+  PASS  re-enabled
+  PASS  type 1 continues at n = 5
+  PASS  65 events for one queue -> too-many
+  PASS  2 types x 33 -> too-many
+  PASS  2 x 32 -> ok
+  PASS  bad arguments
+  PASS  type 13 not enabled
+  PASS  type 13 enabled through the normal channel, no flick queue -> no-queue
+  PASS  sensor-burst 1 200 -> ok 200
+  PASS  wr_idx = (wr + 200) mod 128
+  PASS  newest slot holds burst sample 199
+  PASS  oldest surviving slot holds burst sample 72
+  PASS  burst 1025 -> too-many
+  PASS  sensor-state lists type 1 n=238: run=step clients=1 imu_q=1 flick_q=0
+client 1 chl=1
+type 1 en=1 rate=0xfa000 n=238 ts=1000238000000
+type 2 en=1 rate=0x7d000 n=40 ts=1000075000000
+type 3 en=1 rate=0x43800 n=7 ts=1000012407406
+type 6 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 7 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 8 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 9 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 10 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 11 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 12 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 13 en=1 rate=0x2800 n=0 ts=1000000000000
+type 15 en=1 rate=0xfa000 n=5 ts=1000005000000
+  PASS  CLOSE
+  PASS  new session
+  PASS  n = 0 and ts = TS0 again after clients went 0 -> 1
+== sns-flick
+  PASS  OPEN is_flick
+  PASS  types 13, 14 @ 10 Hz
+  PASS  sensor-emit 13,14 10 -> ok 20
+  PASS  flick_data_q wr_idx = 23
+  PASS  20 elements of 4992 bytes match the formulas (0 bad)
+  PASS  emit lines name flick_data_q
+  PASS  64 per call, 66 -> too-many
+== sns-flick-ap
+  PASS  sensor-flick=ap without an AP instance: OPEN result -2, no name
+  PASS  no client left behind
+  PASS  AP instance announced
+  PASS  OPEN is_flick
+  PASS  flick_data_q created in the AP instance
+  PASS  types 13, 14 @ 10 Hz
+  PASS  sensor-emit 13,14 10 -> ok 20
+  PASS  flick_data_q wr_idx = 23
+  PASS  20 elements of 4992 bytes match the formulas (0 bad)
+  PASS  emit lines name flick_data_q
+  PASS  64 per call, 66 -> too-many
+  PASS  link down drops the client (logged)
+== sns-faults
+  PASS  armed
+  PASS  open-result -1: result -1, no name, no client
+  PASS  fault was one-shot
+  PASS  close
+  PASS  open-result-only -1: result -1 but name and ids present
+  PASS  config-result -1: result -1, not applied
+  PASS  one-shot
+  PASS  drop-reply config: no reply, not applied
+  PASS  drop-reply close
+  PASS  close
+  PASS  drop-reply open
+  PASS  imu-esz 152: table entry e_sz = 152 (rewrite=1)
+  PASS  close
+  PASS  next OPEN registers 0xc0 again
+  PASS  close
+  PASS  open-name-raw: 32 name bytes without NUL (only on request)
+  PASS  close
+  PASS  open-client-id -5
+  PASS  close (real id 1)
+  PASS  ns-hide on: name gone
+  PASS  ns-hide off: name back at 0x412
+  PASS  clear
+  PASS  cleared fault not applied
+  PASS  unknown fault names
+== sns-lifecycle
+  PASS  session, 4 events
+  PASS  link down: clients dropped
+  PASS  enable state gone after the link cycle
+  PASS  queue and wr_idx survive the link cycle
+  PASS  new session
+  PASS  n restarted at 0, slot 7
+  PASS  reset: no clients, table entry gone
+  PASS  OPEN after reset: buffer zeroed, wr_idx 3
+== sns-timer
+  PASS  OPEN (sensor-run=timer)
+  PASS  no events before a CONFIG
+  PASS  type 1 @ 1000 Hz, type 2 @ 500 Hz
+  PASS  timer started
+  PASS  20 ms: 20 + 10 events (wr 33)
+  PASS  every timer event matches the formulas for its (type, n)
+  PASS  timer events are background (B) lines
+  PASS  all-off stops it
+  PASS  no more events
+  PASS  on again
+  PASS  link down stops the timer
+== sns-determinism
+  PASS  two identical sessions give byte-identical transcripts
+== hdma-single
+  PASS  AP -> Vivian: the V side holds the pattern
+  PASS  ch_stat = 3, int_stat = stop
+  PASS  one completion MSI with the programmed message
+  PASS  int_clear clears the stop bit
+  PASS  transcript: done line
+  PASS  transcript: one xfer and one link line
+  PASS  Vivian -> AP: exactly 0x400 bytes written into AP memory
+  PASS  completion MSI of the write channel
+  PASS  non-linked-list mode moves transfer_size bytes
+== hdma-list
+  PASS  4 elements land back to back on the V side
+  PASS  done line counts 4 elements and 0x343 bytes
+  PASS  one MSI for the whole list
+  PASS  second doorbell without an llp write continues at the link target
+  PASS  start line of the second chunk: first=0, same list address
+  PASS  the CB bit of the second chunk is recorded, not checked
+  PASS  a link element without TCB continues in the next table
+  PASS  llp inside BAR4 is translated with the inbound window
+== hdma-errors
+  PASS  doorbell with ch_en = 0 does nothing
+  PASS  llp = 0: abort status, abort bit, abort MSI
+  PASS  int_clear clears the abort bit
+  PASS  llp outside the V RAM map: abort why=llp-not-ram
+  PASS  llp inside BAR4 without a window: abort why=llp-untranslated
+  PASS  a self link aborts with ll-overrun
+  PASS  zero-length elements are counted, then the cursor leaves the RAM
+  PASS  two AP-side failures and one V-side miss are reported
+  PASS  the transfer completes and the good element landed
+  PASS  write channel, V source not RAM: zeros and X v-miss
+  PASS  x-hdma-abort arms
+  PASS  an injected abort moves no data
+  PASS  the transfer after the injected abort works
+  PASS  with Bus Master off the element is skipped, the transfer completes
+== hdma-int-delay
+  PASS  stop masked in int_setup: status set, no MSI
+  PASS  remote stop enable clear: no MSI
+  PASS  an MSI message of no vector is sent raw
+  PASS  x-hdma-delay
+  PASS  in flight: ch_stat = 1, no interrupt yet
+  PASS  a doorbell while in flight is refused
+  PASS  still in flight after 4 ms
+  PASS  completed after the configured delay
+  PASS  ch_en = 0 in flight cancels the completion
+  PASS  link down in flight cancels the completion
+  PASS  a doorbell with the link up is accepted again
+  PASS  reset clears the register block
+  PASS  reset restores the delay property and clears the counters
+== hdma-hooks
+  PASS  x-hdma-fill writes the pattern
+  PASS  x-hdma-sum: crc32 of pattern(7, 0x100) [ok len=0x100 crc=0xa8b20bd0]
+  PASS  x-hdma-peek [ok 53f18f2e]
+  PASS  argument errors of the memory hooks
+  PASS  argument errors of the channel hooks
+  PASS  x-hdma-reg programs a Vivian-local channel and reads ch_stat
+  PASS  hook writes are not AP writes (no diagnostic)
+  PASS  the local channel sends no MSI (no remote enable bit set)
+  PASS  x-hdma-state of the channel [ok en=1 stat=3 int=0x1 busy=0 db=1 done=1 abort=0 bytes=0x40 crc=0xc0e2f1af]
+  PASS  x-hdma-state summary [ok wr4:1/1/0]
+  PASS  AP write to a local channel is reported
+  PASS  the engine-off sequence of the AP driver is exempt
+== hdma-misc
+  PASS  byte and half-word reads of a store register
+  PASS  byte write of a store register
+  PASS  ch_stat and int_stat are read-only
+  PASS  a 64-bit write covers ch_en and doorbell (doorbell: ch_en = 1)
+  PASS  that doorbell started a transfer (transfer_size 0 -> elem-zero)
+svc-unit: 355/355 checks passed
 svc-unit: PASS
 rc=0

@@ -17,6 +17,7 @@
 #include "hw/pci/pci_device.h"
 #include "vivian-ep.h"
 #include "vivian-dw.h"
+#include "vivian-hdma.h"
 #include "vivian-vspace.h"
 
 #define DW_HDMA_BASE        0x4000
@@ -453,6 +454,9 @@ uint64_t vivian_dw_bar0_read(VivianDW *dw, hwaddr off, unsigned size)
     if (off + size > VIVIAN_BAR0_SIZE) {
         return ones(size);
     }
+    if (off >= DW_HDMA_BASE && off + size <= DW_HDMA_END) {
+        return vivian_hdma_read(dw->s->hdma, off - DW_HDMA_BASE, size);
+    }
     val = ld_le(&dw->regs[off], size);
     space = bar0_space(off, &soff, &sym);
     vivian_log_access(dw->s->log, space, false, space, soff, size, val,
@@ -468,6 +472,10 @@ void vivian_dw_bar0_write(VivianDW *dw, hwaddr off, uint64_t val,
     const char *space;
 
     if (off + size > VIVIAN_BAR0_SIZE) {
+        return;
+    }
+    if (off >= DW_HDMA_BASE && off + size <= DW_HDMA_END) {
+        vivian_hdma_write(dw->s->hdma, off - DW_HDMA_BASE, val, size);
         return;
     }
     space = bar0_space(off, &soff, &sym);

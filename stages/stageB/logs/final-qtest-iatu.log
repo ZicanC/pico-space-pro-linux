@@ -43,9 +43,10 @@
   PASS  CPUSS +0x238: 1 -> reads 1 until pm-ack-delay (20 ms), then 3; 0xffffffff -> 0
   PASS  pm events: cpuss-240 val, cpuss-238 val=0x1, ack=0x3, suspend-ack-done
   PASS  CPUSS accesses: space cpuss, sym=SUSPEND
--- vmiss holes
+-- vmiss holes, hdma_transfer RAM (stage B6)
   PASS  hole reads 0
   PASS  X iatu vmiss once per 4 KiB page
+  PASS  hdma_transfer is RAM: reads back, no vmiss, no A line
 -- fallback MMIO: unaligned windows, priority
   PASS  unaligned extra window commit r=15 ref=extra
   PASS  fallback reaches the CPUSS I/O region (no re-entrancy block)
@@ -61,7 +62,7 @@
   PASS  moved BAR4: old windows no longer match -> all-ones + iatu-miss
   PASS  BAR4 moved back: windows match again
   PASS  no iatu-ready while region 2/4.. are not the reference set
-######## run 1: sha256 ['377f89fe45d095a5', 'b50ffa1562e0babf', 'f7ba8098b37d5f14']
+######## run 1: sha256 ['377f89fe45d095a5', 'b50ffa1562e0babf', '6d522dbd27bad2be']
 ######## run 2
 == stock iATU sequence, high BARs (/stageb/out/p3/a/qtest/qtest-iatu-high-2.transcript)
   PASS  [high] exactly 9 commits (clear loop on inactive regions commits nothing)
@@ -107,9 +108,10 @@
   PASS  CPUSS +0x238: 1 -> reads 1 until pm-ack-delay (20 ms), then 3; 0xffffffff -> 0
   PASS  pm events: cpuss-240 val, cpuss-238 val=0x1, ack=0x3, suspend-ack-done
   PASS  CPUSS accesses: space cpuss, sym=SUSPEND
--- vmiss holes
+-- vmiss holes, hdma_transfer RAM (stage B6)
   PASS  hole reads 0
   PASS  X iatu vmiss once per 4 KiB page
+  PASS  hdma_transfer is RAM: reads back, no vmiss, no A line
 -- fallback MMIO: unaligned windows, priority
   PASS  unaligned extra window commit r=15 ref=extra
   PASS  fallback reaches the CPUSS I/O region (no re-entrancy block)
@@ -125,8 +127,8 @@
   PASS  moved BAR4: old windows no longer match -> all-ones + iatu-miss
   PASS  BAR4 moved back: windows match again
   PASS  no iatu-ready while region 2/4.. are not the reference set
-######## run 2: sha256 ['377f89fe45d095a5', 'b50ffa1562e0babf', 'f7ba8098b37d5f14']
+######## run 2: sha256 ['377f89fe45d095a5', 'b50ffa1562e0babf', '6d522dbd27bad2be']
   PASS  two runs give byte-identical transcripts
-QTEST-VIVIAN-IATU: 101/101 checks passed
+QTEST-VIVIAN-IATU: 103/103 checks passed
 QTEST-VIVIAN-IATU: PASS
 rc=0

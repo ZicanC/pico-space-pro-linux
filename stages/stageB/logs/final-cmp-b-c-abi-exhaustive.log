@@ -1,4 +1,4 @@
-=== difftest compare 2026-12-11T13:13:53Z  pair b-c
+=== difftest compare 2026-12-11T20:41:08Z  pair b-c
 A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi-exhaustive
    serial log: out/p3/b/abi-exhaustive/serial.log
    transcript: out/p3/b/abi-exhaustive/abi-exhaustive.transcript
@@ -7,8 +7,8 @@ B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qem
    transcript: out/p3/c/abi-exhaustive/abi-exhaustive.transcript
 
 --- 1. boot
-a: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-stageb; stack psl; qemu dbf349d46a3d366c; modules expected 9
-b: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack psl; qemu dbf349d46a3d366c; modules expected 9
+a: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-stageb; stack psl; qemu 831d5d9dd9da2333; modules expected 9
+b: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack psl; qemu 831d5d9dd9da2333; modules expected 9
 
 --- 2. userspace stdout
 a: out/p3/b/abi-exhaustive/serial.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
@@ -40,15 +40,15 @@ DIFFERENT (info only, not counted): 3 lines
     < module=psl_virtio_rpmsg_bus
 
 --- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
-    ok lq17-online#1 a 10 ms b 11 ms
+    ok lq17-online#1 a 10 ms b 0 ms
     ok prereq#1 a 501 ms b 451 ms
 
 --- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
-    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi-exhaustive/abi-exhaustive.transcript (v2, 825 lines, cut at line 807 (S hook hook cmd=echo src=simctl args=__END__))
-    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi-exhaustive/abi-exhaustive.transcript (v2, 829 lines, cut at line 811 (S hook hook cmd=echo src=simctl args=__END__))
+    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi-exhaustive/abi-exhaustive.transcript (v2, 829 lines, cut at line 811 (S hook hook cmd=echo src=simctl args=__END__))
+    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi-exhaustive/abi-exhaustive.transcript (v2, 825 lines, cut at line 807 (S hook hook cmd=echo src=simctl args=__END__))
     mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
-    count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
-    count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+    count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+    count vq0 kick q=0: a 25, b 24 - within the batching tolerance 2 (info)
     === summary
     streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
     X: a 0, b 0 unique records, 0 differ
@@ -63,12 +63,12 @@ DIFFERENT (info only, not counted): 3 lines
                                                                   a        b
       N10 iATU inbound / miss access (snapshot / X)             144      144
       N10 iatu-commit (folded into snapshots)                     9        9
-      N10 mailbox SEND/DR access (decoded messages compared)      164      166   *
+      N10 mailbox SEND/DR access (decoded messages compared)      166      164   *
       N10 rsc field write (folded into snapshots)                 6        6
       N10 rsc read (dropped)                                     56       56
       N12 ipc-ack                                                 2        2
-      N12 kick                                                   49       50   *
-      N12 kick word (ipc-tx on the kick ring)                    49       50   *
+      N12 kick                                                   50       49   *
+      N12 kick word (ipc-tx on the kick ring)                    50       49   *
       N12 msi                                                    30       30
       N12 notify                                                 24       24
       N12 notify word (ipc-rx on (4,0))                          24       24
@@ -94,5 +94,5 @@ test_host        n/a
 env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
 latency          WITHIN BOUND (2 values)
 transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
-batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
 verdict: PASS

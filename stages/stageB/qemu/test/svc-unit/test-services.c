@@ -23,6 +23,11 @@
 #include "vivian-svc-simctl.h"
 
 static int g_count, g_fail;
+
+/* test-sensor.c: sensor_vivian_svr (docs/b8-sensor-spec.md) */
+void svcu_sensor_tests(const char *logdir, int *count, int *fail);
+/* test-hdma.c: the HDMA engine (docs/b6-model.md) */
+void svcu_hdma_tests(const char *logdir, int *count, int *fail);
 static const char *g_logdir = "/tmp";
 
 #define CHECK(cond, ...) do {                                   \
@@ -966,6 +971,8 @@ int main(int argc, char **argv)
     t_pose();
     t_pose_prop();
     t_determinism();
+    svcu_sensor_tests(g_logdir, &g_count, &g_fail);
+    svcu_hdma_tests(g_logdir, &g_count, &g_fail);
     printf("svc-unit: %d/%d checks passed\nsvc-unit: %s\n", g_count - g_fail,
            g_count, g_fail ? "FAIL" : "PASS");
     return g_fail ? 1 : 0;

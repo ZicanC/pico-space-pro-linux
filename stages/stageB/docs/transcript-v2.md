@@ -73,6 +73,9 @@ stream 名与 `vivian-log.h` 一致：`pci`、`pci.mask`、`cfg`、`iatu`、`dbi
 
 X 类：按 (stream, 规范化行) 的**集合**比较（重复次数是信息），`--x info` 只报不计，`--x ignore` 不比【推断】。
 
+> B8 注（2026-12-11，`docs/b8-integration.md` §3）：新增规则 **N19**（时间同步）——stream `tsync` 的 `pulse … src=hook`（相对客体时间触发的脉冲）把 `tick`、`vts` 换成 `T`；`lipc.0x30530705` 的 `ipc-rx` 在该序号的脉冲是 `src=hook` 时把两个 vts 字换成 `T`；`hook-done cmd=tsync` 对 `pulse` / `now`（以及对这类脉冲的 `get` / `last`）的回复把时间量换成 `T`、去掉 `len=`，紧随其后的 sim_ctl 回复帧同样处理。绝对时间表（`src=arm`）的脉冲、序号、`mcu_off` 与条数照常比较。传感器的新记录（`sns op=…`、`S lq sns-emit`、`lq op=create … ext=1`）不加规则、原样比较；定时模式的 `B lq sns-emit … src=timer` / `sns-timer` 是 B 类（N7）。用户态新增 **U6**（`SENSOR-ENV`、`TSYNC-ENV`、`SENSOR-STDERR` 段只作信息）；`compare.sh` 另比较 `sensor-tap.txt`、`tsync-tap.txt`。合成用例 `e17`、`e18`、`d20`–`d25`；变异自测 `difftest/selftest-b8-mutations.py`。
+> B6 注（2026-12-11，`docs/b6-integration.md` §3）：新增规则 **N20**（HDMA 引擎）——`hdma` 区的 AP 访问不再走 N7 的只存储汇总，而是按 `hdma.ch<n>.<wr|rd>` 分流成带寄存器名的记录（一次传输的编程序列）；六条规范化：(a) 分流，(b) `llp` 两半拼成 64 位并把总线 / BAR 形式按参考 iATU 窗口归一到它指向的 V 地址，(c) 一个通道的 MSI 配置（`msi_stop`/`msi_abort`/`msi_msgdata`/`msi_watermark`）按引擎会用的值做快照比较、对该块的读不比较，(d) 元素记录里 AP 侧地址 `ap:?k` 掩成 `ap:*`，(e) 钩子 `echo b6:<tag>` 给块内记录打上 `sc=<tag>`，`~` 开头的 tag（并发场景）掩掉通道号、链表区与完成 MSI 的向量号并按多重集比较，(f) Vivian 侧地址连续的数据元素合并成 `xfer-run`、`done` 的 `n=` 与全块的 `i=` 不比较。完成 / 中止 MSI（`D hdma msi`）**不**按 N12 计数而是作为记录比较（一次传输一次通知，不可丢）；它引发的 `D pci msi` 仍计数，在并发场景里按"不带向量号"计。合成用例 `e19`、`e20`、`d26`–`d29`；变异自测 `difftest/selftest-b6-mutations.py`。没有为 B6 新增允许清单条目。
+
 ## 5. 规范输出（`tnorm.py`，语义模式）
 
 ```

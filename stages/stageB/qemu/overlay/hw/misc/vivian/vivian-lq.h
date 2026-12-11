@@ -68,6 +68,24 @@ void vivian_lq_free(VivianLQ *lq);
  */
 int vivian_lq_create(VivianLQ *lq, const char *name, uint32_t e_sz,
                      uint32_t e_cnt);
+/*
+ * COPRO-table queue whose buffer is RAM at the fixed V address va (64-byte
+ * aligned, outside the queue area; the sensor-hub SRAM of imu_raw_q). Logs
+ * "op=create ... ext=1" (reuse=1 / rewrite=1). An existing ext queue of the
+ * same name with another geometry or address is re-registered (buffer
+ * zeroed, wr_idx 3). Table index, -EINVAL (no RAM there, name of a non-ext
+ * queue), -ENOSPC (table full).
+ */
+int vivian_lq_create_at(VivianLQ *lq, const char *name, uint32_t e_sz,
+                        uint32_t e_cnt, uint64_t va);
+/*
+ * Writes n caller-built element images (e_sz bytes each, back to back in
+ * elems) to consecutive slots of COPRO queue name (else of the queue of that
+ * name in the AP instance) and stores wr_idx once at the end; *first_slot
+ * (may be NULL) = slot of image 0. Logs nothing. n, -ENOENT, -EIO.
+ */
+int vivian_lq_put(VivianLQ *lq, const char *name, const uint8_t *elems,
+                  uint32_t e_sz, uint32_t n, uint32_t *first_slot);
 /* Index and *out (may be NULL), or -ENOENT (also for cleared entries). */
 int vivian_lq_lookup(VivianLQ *lq, const char *name, VivianLqInfo *out);
 /*

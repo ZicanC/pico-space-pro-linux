@@ -25,7 +25,7 @@
   PASS  x-ipc-state at 34 s -> hs=idle (vector 13 masked)
   PASS  link-down at 35 s / link-up at 35.5 s -> ok; link state down meanwhile
   PASS  help ran from the scenario at 36 s (reply escaped, cut at 96 chars + '~')
-######## run 1: transcript sha256 4cf986df9d85f3af12c831d1ca1fe833b9a99757688cf7ec8dbea06834d6fbb4
+######## run 1: transcript sha256 90fee7f95920e30e20b3717dc75799c70dc65fc8ff04b77f44a0feddff3748f3
 ######## run 2
 == scenario loading
   PASS  'S hook scenario lines=12' (comments, blank and tab-only lines skipped)
@@ -53,7 +53,7 @@
   PASS  x-ipc-state at 34 s -> hs=idle (vector 13 masked)
   PASS  link-down at 35 s / link-up at 35.5 s -> ok; link state down meanwhile
   PASS  help ran from the scenario at 36 s (reply escaped, cut at 96 chars + '~')
-######## run 2: transcript sha256 4cf986df9d85f3af12c831d1ca1fe833b9a99757688cf7ec8dbea06834d6fbb4
+######## run 2: transcript sha256 90fee7f95920e30e20b3717dc75799c70dc65fc8ff04b77f44a0feddff3748f3
   PASS  two runs give byte-identical transcripts
 == malformed scenario file
 qemu-system-aarch64: -device vivian-ep,id=vivian,addr=0x2,transcript=/stageb/out/p3/a/qtest/qtest-hooks-bad.transcript,scenario=/stageb/out/p3/a/qtest/qtest-hooks-bad.scenario: vivian-ep: scenario '/stageb/out/p3/a/qtest/qtest-hooks-bad.scenario' line 2: expected '<virtual ms> <command>'

@@ -1,0 +1,26 @@
+# run-all.sh step a-sensor 2026-12-11T21:20:19Z force=1
+[21:20:21] run final-a-sensor-1: stock kernel, topo 0, icount=1, timeout 900s -> /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-a-sensor-1.log
+[bringup] exit=0 wall=8s
+[bringup] init: psl-init: done: modules ok=16 failed=0 payload_rc=0
+[bringup] kernel panic lines: 0
+[bringup] info copro_pcie probe: yes (3 lines)
+[bringup] info 32 MSI (MME=5): yes (1 lines)
+[bringup] info liteipc domains online: yes (15 lines)
+[bringup] info handshake timeout: no
+[bringup] info /dev/lq during payload: no
+[bringup] expect OK (1 lines): sensor-smoke: [0-9]+ checks, 0 failed
+[bringup] transcript: /stageb/out/run-all/a-sensor/r1.transcript 1390 lines sha256 9b9e69f796443c1bcb1016d70581ee311a113a1385e74cd78bf91f2f2d467cd6
+[bringup] verdict=PASS
+[21:20:30] run final-a-sensor-2: stock kernel, topo 0, icount=1, timeout 900s -> /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-a-sensor-2.log
+[bringup] exit=0 wall=13s
+[bringup] init: psl-init: done: modules ok=16 failed=0 payload_rc=0
+[bringup] kernel panic lines: 0
+[bringup] info copro_pcie probe: yes (3 lines)
+[bringup] info 32 MSI (MME=5): yes (1 lines)
+[bringup] info liteipc domains online: yes (15 lines)
+[bringup] info handshake timeout: no
+[bringup] info /dev/lq during payload: no
+[bringup] expect OK (1 lines): sensor-smoke: [0-9]+ checks, 0 failed
+[bringup] transcript: /stageb/out/run-all/a-sensor/r2.transcript 1390 lines sha256 9b9e69f796443c1bcb1016d70581ee311a113a1385e74cd78bf91f2f2d467cd6
+[bringup] verdict=PASS
+detail: sensor-smoke: [0-9]+ checks, 0 failed; psl-init: done: modules ok=16 failed=0 payload_rc=0; two runs: transcript identical -> logs/final-a-sensor-1.log

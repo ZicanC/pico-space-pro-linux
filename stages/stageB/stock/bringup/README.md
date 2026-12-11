@@ -22,3 +22,18 @@ P1-0 的正式脚本（取代 `out/critic-emu/run-p10.sh`）。两份运行器�
 - 主线：`logs/p1-infra-mainline-enum.log`（00:02.0 `1e93:100b` 已枚举、无驱动）、`logs/p1-infra-mainline-enum-topo2.log`；initramfs 特性 `logs/p1-infra-initramfs-*.log`。
 
 `lists/p10-critic.list`：critic 当时的模块顺序（复现用）。
+
+## 阶段 B8 的可选开关（传感器通路与时间同步）
+
+全部是 opt-in：不带这些选项时两份运行器的模块表、QEMU 命令行与日志和 P3 时相同。
+
+| 开关 | 作用 | 谁在用 |
+|---|---|---|
+| `run-stock.sh --sensor[=noals]` | 默认模块表之后追加原厂 `copro_common`、`copro_sensor`（和 `copro_als`）；不能与 `--modules` 合用 | `b8-sensor-demo.sh` |
+| `BR_STOCK_TSYNC=1 run-stock.sh` | 默认模块表之后追加原厂 `time_sync.ko` | `drivers/test/b8/run-tsync.sh a` |
+| `--cntfrq HZ`（两份运行器） | `-cpu max,cntfrq=HZ`；时间同步的运行用 19200000（真机计数器 19.2 MHz，`docs/b8-timesync-spec.md` §1.7）。DTB 不含计数器频率，匹配检查仍按 `-cpu max` | `scripts/b8-run.sh`（两个时间同步运行名）、`run-tsync.sh` |
+| `--device-props sensor-run=timer` / `scenario=/stageb/…` / `tsync-ipc-delay=0` | 设备模型的 B8 属性（`docs/b8-model.md` §4）：传感器定时模式、场景文件（`tsync on` / `tsync arm` / `tsync set mcu-off`）、脉冲到消息的延迟 | `scripts/b8-run.sh` |
+
+- `b8-sensor-demo.sh`：配置 a 的传感器演示（`sensor-smoke`），见脚本头注释与 `docs/b8-model.md` §5。
+- B8 的 a / b / c 矩阵不直接调用本目录的脚本，而是 `scripts/b8-run.sh CFG NAME [REP]`：配置 a 的模块表 = P3 参考的 `out/p3/a/payload/modules-a.list` + 原厂 `copro_common`、`copro_sensor`、`copro_als`（时间同步的两个运行名再加 `time_sync`），运行目录 `out/b8/final/<配置>/<运行名>/`，日志 `logs/b8-final-<配置>-<运行名>[-rep2].log`（`README.md` §11、`docs/b8-integration.md`）。
+- 配置 a 加载原厂 `time_sync.ko` 的运行墙钟明显更长（51 s 客体时间约 3–4 分钟）：该模块在 icount 下不让 QEMU 快进空闲时间【推断：与它的周期性轮询有关，`docs/b8-timesync-driver.md` §3 第 1 条】。

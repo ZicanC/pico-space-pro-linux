@@ -10,9 +10,12 @@
 | `pico-copro/` | `WORK/pico-copro` 的逐字节副本（src、include、tools、tests、Makefile、README、`difftest/{driver.c,mini.h,crt_bionic.c}`、旧输出 `difftest/out/{vendor,mine}.out`），`SOURCE.txt` 记来源与每个文件的 sha256；**不改** |
 | `pico-copro-patches/` | 构建时可选的修正（`PICO_PATCHES=1`），每个补丁的说明见其 README |
 | `abi-tests/abi-tests.c` | 内核 ABI 一致性测试（静态、TAP，§3） |
+| `sensor-tests/sensor-abi.c` | B8：传感器内核 ABI 测试（静态、TAP；`docs/b8-userspace.md` §4）。同目录的 `sensor-smoke.c` 属另一位作者 |
 | `build.sh` | 宿主机入口：在 `psl-stageb-base:1` 里构建 + 无设备自测 + 组装 payload |
 | `tools/build-in-container.sh` | `build.sh` 的容器内部分 |
-| `tools/copy-pico-copro.sh` | 重新拷贝 / `--check` 校验副本与 `SOURCE.txt`、来源一致 |
+| `tools/copy-pico-copro.sh` | 重新拷贝 / `--check` 校验副本与 `SOURCE.txt` 一致（来源的后续变化只提示；`--check-origin` 才判失败，见 `pico-copro-patches/README.md`） |
+
+B8（传感器 / 时间同步）的补丁 0003–0006、`copro-cli-b8`、`payload/b8` 与新运行名见 `docs/b8-userspace.md`。
 
 ## 2. 构建
 

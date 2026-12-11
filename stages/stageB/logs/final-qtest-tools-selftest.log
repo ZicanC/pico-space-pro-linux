@@ -47,71 +47,99 @@ ok 45 - d18-long-payload [a-b] differ: a >256-byte message differing inside the 
 ok 46 - d18-long-payload [b-a] differ: a >256-byte message differing inside the first 256 bytes; whole-buffer sha masked
 ok 47 - d19-msi-cfg [a-b] differ: MSI configured with MME 5 vs 4
 ok 48 - d19-msi-cfg [b-a] differ: MSI configured with MME 5 vs 4
-ok 49 - e00-full-acceptance [a-b] equal: full synthetic stock-like run vs the same run with -smp 2 / non-icount effects and different AP addresses, seqnos, retries, polls, batching, transport mode, write widths, teardown (acceptance self-test, device-spec 14.3)
-ok 50 - e00-full-acceptance [b-a] equal: full synthetic stock-like run vs the same run with -smp 2 / non-icount effects and different AP addresses, seqnos, retries, polls, batching, transport mode, write widths, teardown (acceptance self-test, device-spec 14.3)
-ok 51 - e01-ap-addresses [a-b] equal: raw AP DMA addresses and ap:?k numbers differ; symbols agree (N3, N15)
-ok 52 - e01-ap-addresses [b-a] equal: raw AP DMA addresses and ap:?k numbers differ; symbols agree (N3, N15)
-ok 53 - e02-retries [a-b] equal: handshake request resent 4x, 0x22231308 command re-sent 3x without reply (one reply), a55 msi-retry with its MSI 11 re-sends (N7 retry, N13; P3 fix V3/V4: single-record retries only, retry MSIs not counted)
-ok 54 - e02-retries [b-a] equal: handshake request resent 4x, 0x22231308 command re-sent 3x without reply (one reply), a55 msi-retry with its MSI 11 re-sends (N7 retry, N13; P3 fix V3/V4: single-record retries only, retry MSIs not counted)
-ok 55 - e03-poll-counts [a-b] equal: poll counts differ: xN on SEND / CPUSS reads, split poll runs (N6)
-ok 56 - e03-poll-counts [b-a] equal: poll counts differ: xN on SEND / CPUSS reads, split poll runs (N6)
-ok 57 - e04-interleaving [a-b] equal: identical per-stream sequences, different interleaving across streams (N8)
-ok 58 - e04-interleaving [b-a] equal: identical per-stream sequences, different interleaving across streams (N8)
-ok 59 - e05-seqno [a-b] equal: LiteRPC seqno start differs, AP ns reply address differs consistently (N5, N14)
-ok 60 - e05-seqno [b-a] equal: LiteRPC seqno start differs, AP ns reply address differs consistently (N5, N14)
-ok 61 - e06-kick-notify-msi [a-b] differ: kick / notify / msi / ipc-ack / vq-used counts differ (N12 counts compared, P3 fix V4)
-ok 62 - e06-kick-notify-msi [b-a] differ: kick / notify / msi / ipc-ack / vq-used counts differ (N12 counts compared, P3 fix V4)
-ok 63 - e06b-counts-allowed [a-b] equal: N12 count differences each named by an allow-list count entry with the exact delta are accepted (P3 fix V4)
-ok 64 - e06c-batching-tolerance [a-b] equal: --batch-tolerance (the P3 matrix rule since O-2, compare.sh default): one vq0 kick (and its kick word) less: within the N12 batching tolerance max(1, 5 %), listed as info, not counted (P3 fix V4: rx buffers are re-added once per rx-callback run)
-ok 65 - e06d-missing-kick-counts [a-b] differ: one vq0 kick (and its kick word) less on side b, tdiff default options (exact counts): a missing kick counts; the P3 matrix (compare.sh) adds --batch-tolerance since O-2, see e06c (P3 fix V4, docs/p3-fixes.md section 7)
-ok 66 - e06e-batching-beyond-tolerance [a-b] differ: --batch-tolerance (P3 matrix rule O-2): two vq0 kicks (and their kick words) less of 3 is beyond max(1, 5 %): counted, marked as beyond the tolerance
-ok 67 - e06e-batching-beyond-tolerance [b-a] differ: --batch-tolerance (P3 matrix rule O-2): two vq0 kicks (and their kick words) less of 3 is beyond max(1, 5 %): counted, marked as beyond the tolerance
-ok 68 - e06f-batching-zero-side [a-b] differ: --batch-tolerance (O-2): MSI 11, vq0 notify and the (4,0) notify word present on one side only (1 vs 0) are never tolerated: coalescing merges notifications, it does not remove all of them
-ok 69 - e06f-batching-zero-side [b-a] differ: --batch-tolerance (O-2): MSI 11, vq0 notify and the (4,0) notify word present on one side only (1 vs 0) are never tolerated: coalescing merges notifications, it does not remove all of them
-ok 70 - e06g-batching-class-only [a-b] differ: --batch-tolerance (O-2) covers only the batching class: one vq1 kick + its kick word 0x2 (per message), one vq1 vq-used (per buffer) and one (4,2) ipc-ack less are each counted exactly
-ok 71 - e06g-batching-class-only [b-a] differ: --batch-tolerance (O-2) covers only the batching class: one vq1 kick + its kick word 0x2 (per message), one vq1 vq-used (per buffer) and one (4,2) ipc-ack less are each counted exactly
-ok 72 - e07-reg-vs-mem [a-b] equal: register-mode vs memory-mode transport, 7 DRs vs truncated words (N8, N9)
-ok 73 - e07-reg-vs-mem [b-a] equal: register-mode vs memory-mode transport, 7 DRs vs truncated words (N8, N9)
-ok 74 - e08-iatu-topology [a-b] equal: raw iATU writes differ (topology 0 vs 2 values, widths, order, a re-commit); window set at iatu-ready identical (N3, N10)
-ok 75 - e08-iatu-topology [b-a] equal: raw iATU writes differ (topology 0 vs 2 values, widths, order, a re-commit); window set at iatu-ready identical (N3, N10)
-ok 76 - e09-rsc-widths [a-b] equal: resource-table writes: one 8-byte store vs two 4-byte stores, val= vs lookahead (N10 field snapshot at each status write, register-before-use)
-ok 77 - e09-rsc-widths [b-a] equal: resource-table writes: one 8-byte store vs two 4-byte stores, val= vs lookahead (N10 field snapshot at each status write, register-before-use)
-ok 78 - e10-allow-stream [a-b] equal: (--regs compare) one-sided store-only stream accepted by a justified allow-list entry (N7, N18)
-ok 79 - e11-cut-end [a-b] equal: different teardown traffic after the runner marker echo __END__ (N17)
-ok 80 - e11-cut-end [b-a] equal: different teardown traffic after the runner marker echo __END__ (N17)
-ok 81 - e12-noise [a-b] equal: seq numbering, @ns timestamps, cfg lines, class B, msi-mask, duplicate X (N1, N2, N7)
-ok 82 - e12-noise [b-a] equal: seq numbering, @ns timestamps, cfg lines, class B, msi-mask, duplicate X (N1, N2, N7)
-ok 83 - e13-v1-topology [a-b] equal: v1 transcripts, topology 0 (BARs above 4 GiB) vs topology 2: iATU reconstructed from raw writes + cfg BARs, symbolised (v1 tolerance, N3, N10)
-ok 84 - e13-v1-topology [b-a] equal: v1 transcripts, topology 0 (BARs above 4 GiB) vs topology 2: iATU reconstructed from raw writes + cfg BARs, symbolised (v1 tolerance, N3, N10)
-ok 85 - e14-ape-renumber [a-b] equal: two AP endpoints first seen in different streams in a different global order: model ape#k swapped, per-stream renumbering makes them equal (N4, N8)
-ok 86 - e14-ape-renumber [b-a] equal: two AP endpoints first seen in different streams in a different global order: model ape#k swapped, per-stream renumbering makes them equal (N4, N8)
-ok 87 - e15-field-allow [a-b] equal: a field present on one side only, accepted by a field allow-list entry (N18)
-ok 88 - e15-field-allow [b-a] equal: a field present on one side only, accepted by a field allow-list entry (N18)
-ok 89 - e16-long-payload-seq [a-b] equal: a >256-byte message differing only in seqno (and therefore in the sha)
-ok 90 - e16-long-payload-seq [b-a] equal: a >256-byte message differing only in seqno (and therefore in the sha)
-ok 91 - x01-allow-no-reason [a-b] error: allow-list entry without reason= is rejected
-ok 92 - x02-allow-no-ref [a-b] error: allow-list entry without a spec reference is rejected
-ok 93 - x03-missing-file [a-b] error: missing transcript
-ok 94 - x04-empty [a-b] error: transcript without any parseable line
-ok 95 - x05-allow-bad-kind [a-b] error: unknown allow-list entry kind
-ok 96 - tnorm golden: canonical semantic form of e00 a.transcript
-ok 97 - tnorm --raw: drops seq (N1), @ns (N2), cfg (N7), cuts at __END__ (N17)
-ok 98 - tnorm --raw --keep-cfg keeps the 6 cfg lines
-ok 99 - tnorm --stream rpmsg.* selects only rpmsg streams
-ok 100 - tnorm --cls X prints no S/A/D record
-ok 101 - tnorm --global-order keeps transcript order with the stream as first column
-ok 102 - tnorm --include-b --include-mask keeps class B and the pci.mask stream
-ok 103 - tnorm --strict keeps mode= (N8 --strict)
-ok 104 - tnorm --no-cut ignores the __END__ marker
-ok 105 - tnorm exits 2 on a transcript without parseable lines
-ok 106 - tnorm fact: N3/N15 register-before-use: 4-byte dma writes resolved to ap:vring0/ap:rpmsgbuf
-ok 107 - tnorm fact: N14 AP ns reply address rewritten to an ape token
-ok 108 - tnorm fact: N14 seqno byte masked
-ok 109 - tnorm fact: N5 seq=+k inserted
-ok 110 - tnorm fact: N12 kick/notify/msi/ipc-ack/vq-used removed
-ok 111 - tnorm fact: N7 retry key dropped
-ok 112 - tnorm fact: N8 mode key dropped
-ok 113 - tnorm fact: N10 iATU snapshot present
-1..113
-# 113 checks, 0 failed, 53 cases
+ok 49 - d20-tsync-relative-mcu [a-b] differ: B8 N19: coproMcuOffset of a relative pulse differs (not masked)
+ok 50 - d20-tsync-relative-mcu [b-a] differ: B8 N19: coproMcuOffset of a relative pulse differs (not masked)
+ok 51 - d21-tsync-arm-vts [a-b] differ: B8 N19: vts of an absolute-schedule pulse (src=arm) differs (never masked)
+ok 52 - d21-tsync-arm-vts [b-a] differ: B8 N19: vts of an absolute-schedule pulse (src=arm) differs (never masked)
+ok 53 - d22-tsync-missing-message [a-b] differ: B8: the (4,5) time-sync message of a relative pulse is missing
+ok 54 - d22-tsync-missing-message [b-a] differ: B8: the (4,5) time-sync message of a relative pulse is missing
+ok 55 - d23-sensor-config-dropped [a-b] differ: B8: a sensor CONFIG request (frames + decoded sns record) is missing
+ok 56 - d23-sensor-config-dropped [b-a] differ: B8: a sensor CONFIG request (frames + decoded sns record) is missing
+ok 57 - d24-sensor-config-rate [a-b] differ: B8: one byte of a sensor CONFIG request differs (rate)
+ok 58 - d24-sensor-config-rate [b-a] differ: B8: one byte of a sensor CONFIG request differs (rate)
+ok 59 - d25-sensor-emit-dropped [a-b] differ: B8: one step-mode sensor event (S lq sns-emit) is missing
+ok 60 - d25-sensor-emit-dropped [b-a] differ: B8: one step-mode sensor event (S lq sns-emit) is missing
+ok 61 - d26-hdma-dropped-element [a-b] differ: B6: one link-list element of a transfer missing (less moved, other done crc): caught
+ok 62 - d26-hdma-dropped-element [b-a] differ: B6: one link-list element of a transfer missing (less moved, other done crc): caught
+ok 63 - d27-hdma-llp-region [a-b] differ: B6: the link-list pointer of a transfer names another list region: caught (N20 b translates the form, not the target)
+ok 64 - d27-hdma-llp-region [b-a] differ: B6: the link-list pointer of a transfer names another list region: caught (N20 b translates the form, not the target)
+ok 65 - d28-hdma-msi-vector [a-b] differ: B6: the completion of a transfer reported on another MSI vector: caught
+ok 66 - d28-hdma-msi-vector [b-a] differ: B6: the completion of a transfer reported on another MSI vector: caught
+ok 67 - d29-hdma-concurrent-content [a-b] differ: B6: one transfer of a concurrent scenario moved other bytes: caught even though the channel is masked (N20 e masks the channel, not the content)
+ok 68 - d29-hdma-concurrent-content [b-a] differ: B6: one transfer of a concurrent scenario moved other bytes: caught even though the channel is masked (N20 e masks the channel, not the content)
+ok 69 - e00-full-acceptance [a-b] equal: full synthetic stock-like run vs the same run with -smp 2 / non-icount effects and different AP addresses, seqnos, retries, polls, batching, transport mode, write widths, teardown (acceptance self-test, device-spec 14.3)
+ok 70 - e00-full-acceptance [b-a] equal: full synthetic stock-like run vs the same run with -smp 2 / non-icount effects and different AP addresses, seqnos, retries, polls, batching, transport mode, write widths, teardown (acceptance self-test, device-spec 14.3)
+ok 71 - e01-ap-addresses [a-b] equal: raw AP DMA addresses and ap:?k numbers differ; symbols agree (N3, N15)
+ok 72 - e01-ap-addresses [b-a] equal: raw AP DMA addresses and ap:?k numbers differ; symbols agree (N3, N15)
+ok 73 - e02-retries [a-b] equal: handshake request resent 4x, 0x22231308 command re-sent 3x without reply (one reply), a55 msi-retry with its MSI 11 re-sends (N7 retry, N13; P3 fix V3/V4: single-record retries only, retry MSIs not counted)
+ok 74 - e02-retries [b-a] equal: handshake request resent 4x, 0x22231308 command re-sent 3x without reply (one reply), a55 msi-retry with its MSI 11 re-sends (N7 retry, N13; P3 fix V3/V4: single-record retries only, retry MSIs not counted)
+ok 75 - e03-poll-counts [a-b] equal: poll counts differ: xN on SEND / CPUSS reads, split poll runs (N6)
+ok 76 - e03-poll-counts [b-a] equal: poll counts differ: xN on SEND / CPUSS reads, split poll runs (N6)
+ok 77 - e04-interleaving [a-b] equal: identical per-stream sequences, different interleaving across streams (N8)
+ok 78 - e04-interleaving [b-a] equal: identical per-stream sequences, different interleaving across streams (N8)
+ok 79 - e05-seqno [a-b] equal: LiteRPC seqno start differs, AP ns reply address differs consistently (N5, N14)
+ok 80 - e05-seqno [b-a] equal: LiteRPC seqno start differs, AP ns reply address differs consistently (N5, N14)
+ok 81 - e06-kick-notify-msi [a-b] differ: kick / notify / msi / ipc-ack / vq-used counts differ (N12 counts compared, P3 fix V4)
+ok 82 - e06-kick-notify-msi [b-a] differ: kick / notify / msi / ipc-ack / vq-used counts differ (N12 counts compared, P3 fix V4)
+ok 83 - e06b-counts-allowed [a-b] equal: N12 count differences each named by an allow-list count entry with the exact delta are accepted (P3 fix V4)
+ok 84 - e06c-batching-tolerance [a-b] equal: --batch-tolerance (the P3 matrix rule since O-2, compare.sh default): one vq0 kick (and its kick word) less: within the N12 batching tolerance max(1, 5 %), listed as info, not counted (P3 fix V4: rx buffers are re-added once per rx-callback run)
+ok 85 - e06d-missing-kick-counts [a-b] differ: one vq0 kick (and its kick word) less on side b, tdiff default options (exact counts): a missing kick counts; the P3 matrix (compare.sh) adds --batch-tolerance since O-2, see e06c (P3 fix V4, docs/p3-fixes.md section 7)
+ok 86 - e06e-batching-beyond-tolerance [a-b] differ: --batch-tolerance (P3 matrix rule O-2): two vq0 kicks (and their kick words) less of 3 is beyond max(1, 5 %): counted, marked as beyond the tolerance
+ok 87 - e06e-batching-beyond-tolerance [b-a] differ: --batch-tolerance (P3 matrix rule O-2): two vq0 kicks (and their kick words) less of 3 is beyond max(1, 5 %): counted, marked as beyond the tolerance
+ok 88 - e06f-batching-zero-side [a-b] differ: --batch-tolerance (O-2): MSI 11, vq0 notify and the (4,0) notify word present on one side only (1 vs 0) are never tolerated: coalescing merges notifications, it does not remove all of them
+ok 89 - e06f-batching-zero-side [b-a] differ: --batch-tolerance (O-2): MSI 11, vq0 notify and the (4,0) notify word present on one side only (1 vs 0) are never tolerated: coalescing merges notifications, it does not remove all of them
+ok 90 - e06g-batching-class-only [a-b] differ: --batch-tolerance (O-2) covers only the batching class: one vq1 kick + its kick word 0x2 (per message), one vq1 vq-used (per buffer) and one (4,2) ipc-ack less are each counted exactly
+ok 91 - e06g-batching-class-only [b-a] differ: --batch-tolerance (O-2) covers only the batching class: one vq1 kick + its kick word 0x2 (per message), one vq1 vq-used (per buffer) and one (4,2) ipc-ack less are each counted exactly
+ok 92 - e07-reg-vs-mem [a-b] equal: register-mode vs memory-mode transport, 7 DRs vs truncated words (N8, N9)
+ok 93 - e07-reg-vs-mem [b-a] equal: register-mode vs memory-mode transport, 7 DRs vs truncated words (N8, N9)
+ok 94 - e08-iatu-topology [a-b] equal: raw iATU writes differ (topology 0 vs 2 values, widths, order, a re-commit); window set at iatu-ready identical (N3, N10)
+ok 95 - e08-iatu-topology [b-a] equal: raw iATU writes differ (topology 0 vs 2 values, widths, order, a re-commit); window set at iatu-ready identical (N3, N10)
+ok 96 - e09-rsc-widths [a-b] equal: resource-table writes: one 8-byte store vs two 4-byte stores, val= vs lookahead (N10 field snapshot at each status write, register-before-use)
+ok 97 - e09-rsc-widths [b-a] equal: resource-table writes: one 8-byte store vs two 4-byte stores, val= vs lookahead (N10 field snapshot at each status write, register-before-use)
+ok 98 - e10-allow-stream [a-b] equal: (--regs compare) one-sided store-only stream accepted by a justified allow-list entry (N7, N18)
+ok 99 - e11-cut-end [a-b] equal: different teardown traffic after the runner marker echo __END__ (N17)
+ok 100 - e11-cut-end [b-a] equal: different teardown traffic after the runner marker echo __END__ (N17)
+ok 101 - e12-noise [a-b] equal: seq numbering, @ns timestamps, cfg lines, class B, msi-mask, duplicate X (N1, N2, N7)
+ok 102 - e12-noise [b-a] equal: seq numbering, @ns timestamps, cfg lines, class B, msi-mask, duplicate X (N1, N2, N7)
+ok 103 - e13-v1-topology [a-b] equal: v1 transcripts, topology 0 (BARs above 4 GiB) vs topology 2: iATU reconstructed from raw writes + cfg BARs, symbolised (v1 tolerance, N3, N10)
+ok 104 - e13-v1-topology [b-a] equal: v1 transcripts, topology 0 (BARs above 4 GiB) vs topology 2: iATU reconstructed from raw writes + cfg BARs, symbolised (v1 tolerance, N3, N10)
+ok 105 - e14-ape-renumber [a-b] equal: two AP endpoints first seen in different streams in a different global order: model ape#k swapped, per-stream renumbering makes them equal (N4, N8)
+ok 106 - e14-ape-renumber [b-a] equal: two AP endpoints first seen in different streams in a different global order: model ape#k swapped, per-stream renumbering makes them equal (N4, N8)
+ok 107 - e15-field-allow [a-b] equal: a field present on one side only, accepted by a field allow-list entry (N18)
+ok 108 - e15-field-allow [b-a] equal: a field present on one side only, accepted by a field allow-list entry (N18)
+ok 109 - e16-long-payload-seq [a-b] equal: a >256-byte message differing only in seqno (and therefore in the sha)
+ok 110 - e16-long-payload-seq [b-a] equal: a >256-byte message differing only in seqno (and therefore in the sha)
+ok 111 - e17-tsync-relative-pulse [a-b] equal: B8 N19: relative time-sync pulse (tsync pulse) latched at another time: tick, vts, reply text and length differ; tsync now differs
+ok 112 - e17-tsync-relative-pulse [b-a] equal: B8 N19: relative time-sync pulse (tsync pulse) latched at another time: tick, vts, reply text and length differ; tsync now differs
+ok 113 - e18-sensor-timer-background [a-b] equal: B8: free-running sensor producer (class B sns-emit src=timer): event counts differ (N7)
+ok 114 - e18-sensor-timer-background [b-a] equal: B8: free-running sensor producer (class B sns-emit src=timer): event counts differ (N7)
+ok 115 - e19-hdma-stock-vs-mainline [a-b] equal: B6: the same transfer as the stock module and as mainline dw-edma + glue program it (llp as a V address vs a BAR4 bus address, msi_msgdata fix-up, pages merged vs one element per page): equal (N20 b, c, d, f)
+ok 116 - e19-hdma-stock-vs-mainline [b-a] equal: B6: the same transfer as the stock module and as mainline dw-edma + glue program it (llp as a V address vs a BAR4 bus address, msi_msgdata fix-up, pages merged vs one element per page): equal (N20 b, c, d, f)
+ok 117 - e20-hdma-concurrent-channels [a-b] equal: B6: two transfers of a scenario marked as concurrent (b6:~<tag>) on swapped channels: equal (N20 e)
+ok 118 - e20-hdma-concurrent-channels [b-a] equal: B6: two transfers of a scenario marked as concurrent (b6:~<tag>) on swapped channels: equal (N20 e)
+ok 119 - x01-allow-no-reason [a-b] error: allow-list entry without reason= is rejected
+ok 120 - x02-allow-no-ref [a-b] error: allow-list entry without a spec reference is rejected
+ok 121 - x03-missing-file [a-b] error: missing transcript
+ok 122 - x04-empty [a-b] error: transcript without any parseable line
+ok 123 - x05-allow-bad-kind [a-b] error: unknown allow-list entry kind
+ok 124 - tnorm golden: canonical semantic form of e00 a.transcript
+ok 125 - tnorm --raw: drops seq (N1), @ns (N2), cfg (N7), cuts at __END__ (N17)
+ok 126 - tnorm --raw --keep-cfg keeps the 6 cfg lines
+ok 127 - tnorm --stream rpmsg.* selects only rpmsg streams
+ok 128 - tnorm --cls X prints no S/A/D record
+ok 129 - tnorm --global-order keeps transcript order with the stream as first column
+ok 130 - tnorm --include-b --include-mask keeps class B and the pci.mask stream
+ok 131 - tnorm --strict keeps mode= (N8 --strict)
+ok 132 - tnorm --no-cut ignores the __END__ marker
+ok 133 - tnorm exits 2 on a transcript without parseable lines
+ok 134 - tnorm fact: N3/N15 register-before-use: 4-byte dma writes resolved to ap:vring0/ap:rpmsgbuf
+ok 135 - tnorm fact: N14 AP ns reply address rewritten to an ape token
+ok 136 - tnorm fact: N14 seqno byte masked
+ok 137 - tnorm fact: N5 seq=+k inserted
+ok 138 - tnorm fact: N12 kick/notify/msi/ipc-ack/vq-used removed
+ok 139 - tnorm fact: N7 retry key dropped
+ok 140 - tnorm fact: N8 mode key dropped
+ok 141 - tnorm fact: N10 iATU snapshot present
+1..141
+# 141 checks, 0 failed, 67 cases
 rc=0

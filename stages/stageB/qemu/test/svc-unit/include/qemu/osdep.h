@@ -22,6 +22,10 @@ typedef struct Error Error;
 #define ROUND_DOWN(n, d) ((n) & -(0 ? (n) : (d)))
 #define ROUND_UP(n, d) ROUND_DOWN((n) + (d) - 1, (d))
 #endif
+#ifndef MIN
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#endif
 #define DIV_ROUND_UP(n, d) (((n) + (d) - 1) / (d))
 #ifndef ARRAY_SIZE
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))

@@ -14,7 +14,7 @@
 | `stageA/` | `stages/stageA/` | Arch Linux ARM rootfs、initramfs 与 `psl-tool`、QEMU 测试、验证日志 |
 | `kernel/` | 分支 `later/stage-b-c` 的 `stages/kernel/` | 自编同版本内核的摸底（阶段 C）。不在 main 上 |
 | `hybris/` | `stages/hybris/` | libhybris 和 Android 容器：三个软件包、bionic 兼容垫片、挂载和容器脚本、QEMU 测试 |
-| `stageb-qemu/` | `stages/stageB/` | 在 QEMU 里模拟 Vivian、自写 copro 驱动，与原厂驱动做差分（进行中） |
+| `stageb-qemu/` | `stages/stageB/` | 在 QEMU 里模拟 Vivian，原厂内核加原厂 copro 驱动在它上面运行。自写驱动和三配置对比在分支 `later/stage-b-c` |
 | `devtools/` | `devtools/` | `psl` 开发工具：SDK、虚拟设备、部署调试、打包、模板（进行中） |
 
 每个目录的 README 是入口。脚本仍然按 work 目录的路径编写（`env.sh` 等）；在仓库里直接运行，需要先把 `WORK`、`PSL_WORK` 之类的变量指过去，或者以后统一改成相对仓库根的路径。

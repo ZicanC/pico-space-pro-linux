@@ -80,6 +80,8 @@ int vivian_literpc_reply(VivianLiteRPC *lr, const VivianLrpcToken *token,
 /* Extra V-side name (property ns-extra uses it). */
 void vivian_literpc_ns_add(VivianLiteRPC *lr, const char *name,
                            uint32_t vaddr);
+/* Removes a V-side name (the server endpoint stays): sensor "ns-hide". */
+void vivian_literpc_ns_del(VivianLiteRPC *lr, const char *name);
 /* V-side name table lookup: 0 and *vaddr, or -ENOENT. */
 int vivian_literpc_ns_lookup(VivianLiteRPC *lr, const char *name,
                              uint32_t *vaddr);

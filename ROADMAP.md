@@ -111,6 +111,8 @@
 
 B1–B5 已在 QEMU 里完成：自建 Vivian endpoint 模型，自写驱动在主线 6.12.58 和原厂内核上都能运行，与原厂模块对照 27/27 一致。只在模拟环境验证，模型本身的错误两边会一起错；B3–B5 公开或提交上游前需要另一位作者重写。见 [stages/stageB/](stages/stageB/README.md)。
 
+自写驱动的代码、对照测试，以及 B6、B8 的进展（没有独立复核）归档在分支 `later/stage-b-c`。main 上的 `stages/stageB/` 只留当前链路要用的部分：模拟 Vivian，和原厂内核加原厂 copro 驱动在它上面的运行。
+
 - [x] B1 PCI 驱动（QEMU 验证，待真机）：识别 Vivian endpoint，映射 BAR，配置 inbound iATU 窗口，申请 MSI
 - [x] B2 门铃（QEMU 验证，待真机）：按主线 mailbox 框架写控制器驱动（寄存器模式和内存模式）
 - [x] B3 virtio 传输层（QEMU 验证，待真机）：解析资源表，处理就绪握手，分配 vring，读写状态字节（参考 remoteproc_virtio）

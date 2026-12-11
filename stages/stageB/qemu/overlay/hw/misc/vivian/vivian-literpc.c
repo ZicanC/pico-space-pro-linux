@@ -230,6 +230,11 @@ void vivian_literpc_ns_add(VivianLiteRPC *lr, const char *name,
     g_hash_table_insert(lr->names, g_strdup(name), GUINT_TO_POINTER(vaddr));
 }
 
+void vivian_literpc_ns_del(VivianLiteRPC *lr, const char *name)
+{
+    g_hash_table_remove(lr->names, name);
+}
+
 int vivian_literpc_ns_lookup(VivianLiteRPC *lr, const char *name,
                              uint32_t *vaddr)
 {

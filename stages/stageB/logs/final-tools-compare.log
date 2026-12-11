@@ -1,8 +1,8 @@
-# run-compare.sh 2026-12-11T13:08:05Z  compare.sh sha256 84bf850e0653d81d
+# run-compare.sh 2026-12-11T21:18:00Z  compare.sh sha256 aa0049ef905811f0
 
 ######## expect exit 0: synthetic: ref vs same (stdout equal, strace equal after pid/fd/ptr/seqno normalisation, transcripts semantically equal)
 # compare.sh --pair a-b qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/same
-=== difftest compare 2026-12-11T13:08:05Z  pair a-b
+=== difftest compare 2026-12-11T21:18:00Z  pair a-b
 A: run=qemu/test/tools-selftest/compare-fixtures/ref
    serial log: 
    transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
@@ -104,7 +104,7 @@ verdict: PASS
 
 ######## expect exit 1: synthetic: ref vs changed (stdout line, extra ioctl, rpmsg payload byte)
 # compare.sh --pair a-c qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/changed
-=== difftest compare 2026-12-11T13:08:06Z  pair a-c
+=== difftest compare 2026-12-11T21:18:01Z  pair a-c
 A: run=qemu/test/tools-selftest/compare-fixtures/ref
    serial log: 
    transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
@@ -227,7 +227,7 @@ verdict: FAIL
 
 ######## expect exit 0: synthetic: --strict is accepted, --out writes the report
 # compare.sh --strict --out out/run-all/compare-ref-ref qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/ref
-=== difftest compare 2026-12-11T13:08:06Z
+=== difftest compare 2026-12-11T21:18:01Z
 A: run=qemu/test/tools-selftest/compare-fixtures/ref
    serial log: 
    transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
@@ -327,7 +327,7 @@ verdict: PASS
 
 ######## expect exit 0: synthetic: ref vs batch (one rx-refill vq0 kick + kick word 0x1 more: coalescing, O-2): PASS, delta listed as info
 # compare.sh --pair a-b qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/batch
-=== difftest compare 2026-12-11T13:08:06Z  pair a-b
+=== difftest compare 2026-12-11T21:18:01Z  pair a-b
 A: run=qemu/test/tools-selftest/compare-fixtures/ref
    serial log: 
    transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
@@ -432,7 +432,7 @@ verdict: PASS
 
 ######## expect exit 1: synthetic: ref vs batch with --exact-counts (tdiff without --batch-tolerance): FAIL
 # compare.sh --exact-counts --pair a-b qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/batch
-=== difftest compare 2026-12-11T13:08:07Z  pair a-b
+=== difftest compare 2026-12-11T21:18:02Z  pair a-b
 A: run=qemu/test/tools-selftest/compare-fixtures/ref
    serial log: 
    transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
@@ -536,7 +536,7 @@ verdict: FAIL
 
 ######## expect exit 1: synthetic: ref vs kick0 (the only vq0 kick + kick word missing): never tolerated, FAIL
 # compare.sh --pair a-b qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/kick0
-=== difftest compare 2026-12-11T13:08:07Z  pair a-b
+=== difftest compare 2026-12-11T21:18:02Z  pair a-b
 A: run=qemu/test/tools-selftest/compare-fixtures/ref
    serial log: 
    transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
@@ -640,7 +640,7 @@ verdict: FAIL
 
 ######## expect exit 1: synthetic: ref vs msgkick (one vq1 kick + kick word 0x2 missing: per message, exact): FAIL
 # compare.sh --pair a-b qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/msgkick
-=== difftest compare 2026-12-11T13:08:07Z  pair a-b
+=== difftest compare 2026-12-11T21:18:03Z  pair a-b
 A: run=qemu/test/tools-selftest/compare-fixtures/ref
    serial log: 
    transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
@@ -749,7 +749,7 @@ compare.sh: qemu/test/tools-selftest/compare-fixtures/does-not-exist: no such ru
 
 ######## expect exit 2: no transcript and no userspace output: INCOMPLETE
 # compare.sh qemu/test/tools-selftest/compare-fixtures qemu/test/tools-selftest/compare-fixtures
-=== difftest compare 2026-12-11T13:08:07Z
+=== difftest compare 2026-12-11T21:18:03Z
 A: run=qemu/test/tools-selftest/compare-fixtures
    serial log: 
    transcript: 
@@ -810,7 +810,7 @@ SKIP (real: m0 scenario vs its rerun (mainline kernel, no modules)): missing /Us
 
 ######## expect exit 1: real: stock-kernel scenario (a) vs mainline without modules (m0)
 # compare.sh --pair a-m0 out/userspace/runs/p1-userspace-a-scenario out/userspace/runs/p1-userspace-m0-scenario
-=== difftest compare 2026-12-11T13:08:08Z  pair a-m0
+=== difftest compare 2026-12-11T21:18:03Z  pair a-m0
 A: run=out/userspace/runs/p1-userspace-a-scenario
    serial log: logs/p1-userspace-a-scenario.log
    transcript: 
@@ -925,7 +925,7 @@ verdict: FAIL
 
 ######## expect exit 1: real: ABI tests stock stack vs no modules
 # compare.sh out/userspace/runs/p1-userspace-a-abi out/userspace/runs/p1-userspace-m0-abi
-=== difftest compare 2026-12-11T13:08:08Z
+=== difftest compare 2026-12-11T21:18:04Z
 A: run=out/userspace/runs/p1-userspace-a-abi
    serial log: logs/p1-userspace-a-abi.log
    transcript: 
@@ -1161,7 +1161,7 @@ verdict: FAIL
 
 ######## expect exit 0: real: bring-up serial logs (PAYLOAD section + transcript from the [bringup] line), P1-0 baseline vs rerun
 # compare.sh logs/p1-infra-p10-baseline.log logs/p1-infra-p10-baseline-b.log
-=== difftest compare 2026-12-11T13:08:08Z
+=== difftest compare 2026-12-11T21:18:04Z
 A: run=logs/p1-infra-p10-baseline.log
    serial log: logs/p1-infra-p10-baseline.log
    transcript: logs/p1-infra-p10-baseline.transcript

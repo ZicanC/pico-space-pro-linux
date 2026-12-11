@@ -243,16 +243,29 @@ def run_regions(check, transcript):
         check("CPUSS accesses: space cpuss, sym=SUSPEND", cp and cp[0]["space"] == "cpuss"
               and cp[0]["kv"].get("sym") == "SUSPEND")
 
-        print("-- vmiss holes")
+        print("-- vmiss holes, hdma_transfer RAM (stage B6)")
         v = q.readl(b4 + 0x421000)                     # V:0x2_0c42_1000: hole
         q.readl(b4 + 0x421008)
-        q.writel(b4 + 0x5000000, 0x99)                 # V:0x2_1100_0000: hole
+        q.writel(b4 + 0x422000, 0x99)                  # V:0x2_0c42_2000: hole
         vm = q.events(cls="X", event="vmiss")
         check("hole reads 0", v == 0)
         check("X iatu vmiss once per 4 KiB page",
               [e["kv"] for e in vm] == [{"va": "0x20c421000", "dir": "R", "size": "4"},
-                                        {"va": "0x211000000", "dir": "W", "size": "4"}],
+                                        {"va": "0x20c422000", "dir": "W", "size": "4"}],
               str([e["raw"] for e in vm]))
+        # V:0x2_10b0_0000 (BAR4+0x4b00000 through reference window 8) is the hdma_transfer
+        # RAM of stage B6 (docs/b6-model.md 1): plain RAM, no vmiss, not logged
+        q.writeq(b4 + 0x4b00000, 0x0123456789ABCDEF)
+        q.writel(b4 + 0x4b00000 + 0x14FFFFC, 0x5A5A5A5A)        # last word of the region
+        q.flush()
+        check("hdma_transfer is RAM: reads back, no vmiss, no A line",
+              q.readq(b4 + 0x4b00000) == 0x0123456789ABCDEF
+              and q.readl(b4 + 0x4b00000 + 0x14FFFFC) == 0x5A5A5A5A
+              and len(q.events(cls="X", event="vmiss")) == len(vm)
+              and not [a for a in q.events(cls="A") if a["off"] in (0x4B00000, 0x5FFFFFC)],
+              str([e["raw"] for e in q.events(cls="X", event="vmiss")]))
+        q.writeq(b4 + 0x4b00000, 0)
+        q.writel(b4 + 0x4b00000 + 0x14FFFFC, 0)
 
         print("-- fallback MMIO: unaligned windows, priority")
         disable(q, 7)                                   # CPUSS window off

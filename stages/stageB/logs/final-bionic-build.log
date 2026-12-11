@@ -1,4 +1,4 @@
-# p1-bionic: userspace/bionic/build-root.sh  2026-12-11T13:07:42Z
+# p1-bionic: userspace/bionic/build-root.sh  2026-12-11T21:17:07Z
 # apex: /Volumes/psl-casefs/6.3.1-b19307/apex/com.android.runtime  fs: /Volumes/psl-casefs/6.3.1-b19307/fs
 
 == inputs
@@ -127,20 +127,20 @@ smoke.out | smoke: dlsym lq_read ok
 smoke.out | smoke: dlsym lq_getinfo ok
 smoke.out | smoke: dlsym lq_get_avail_cnt ok
 smoke.out | smoke: literpc_connect_server(A55, brpc_tracking_svr) = NULL errno=2 (No such file or directory) after 0 ms
-smoke.out | smoke: lq_open(TestQueue) = NULL errno=2 (No such file or directory) after 2030 ms
-smoke.out | smoke: lq_open(NoSuchQueue) = NULL errno=2 (No such file or directory) after 2029 ms
+smoke.out | smoke: lq_open(TestQueue) = NULL errno=2 (No such file or directory) after 2182 ms
+smoke.out | smoke: lq_open(NoSuchQueue) = NULL errno=2 (No such file or directory) after 2358 ms
 smoke.out | smoke: done
-smoke.err | bionic: run: /system/bin/bionic-smoke (root /tmp/bionic-root.Dy9hzw/selftest/root, props=log, logd=1)
+smoke.err | bionic: run: /system/bin/bionic-smoke (root /tmp/bionic-root.XO7TCr/selftest/root, props=log, logd=1)
 smoke.err | lq_get_mgr : Error, no device fd:/dev/lq!
 smoke.err | lq_open : Error,lq_get_mgr failed!
 smoke.err | lq_get_mgr : Error, no device fd:/dev/lq!
 smoke.err | lq_open : Error,lq_get_mgr failed!
 smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_connect_server++: domain: 4, name: brpc_tracking_svr
-smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_connect_server: generate seqno: 83
+smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_connect_server: generate seqno: 194
 smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /system/bin/bionic-smoke
 smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_get_remote_server_addr++: domain:4, name:brpc_tracking_svr
 smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_connect_server++: domain: 4, name: (null)
-smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_connect_server: generate seqno: 65
+smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_connect_server: generate seqno: 132
 smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /system/bin/bionic-smoke
 smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_find_ctrldev_id++: start to find ctrldev_id for domain: A55.
 smoke.err | bionic: logcat: main E/bionic-smoke: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
@@ -173,16 +173,16 @@ OK   self-test smoke rc=0
 OK   no linker warnings
 native.out | step1 connect brpc_tracking_svr: NULL
 native.err | bionic: program native: /system/bin/driver-native-bionic as /payload/bin/driver-native-dl
-native.err | bionic: run: /payload/bin/driver-native-dl /vendor/lib64/literpc.so /vendor/lib64/lite_queue.so (root /tmp/bionic-root.Dy9hzw/selftest/root, props=log, logd=1)
+native.err | bionic: run: /payload/bin/driver-native-dl /vendor/lib64/literpc.so /vendor/lib64/lite_queue.so (root /tmp/bionic-root.XO7TCr/selftest/root, props=log, logd=1)
 native.err | driver-native: start (dlopen build), wait 1 s, event wait 1 s
 native.err | driver-native: wait /dev/literpc_ctrl0 present: TIMEOUT after 1000 ms
 native.err | driver-native: wait /sys/class/literpc/literpc_ctrl0/device/name present: TIMEOUT after 0 ms
 native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_connect_server++: domain: 4, name: brpc_tracking_svr
-native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_connect_server: generate seqno: 178
+native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_connect_server: generate seqno: 49
 native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /payload/bin/driver-native-dl
 native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_get_remote_server_addr++: domain:4, name:brpc_tracking_svr
 native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_connect_server++: domain: 4, name: (null)
-native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_connect_server: generate seqno: 235
+native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_connect_server: generate seqno: 199
 native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /payload/bin/driver-native-dl
 native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_find_ctrldev_id++: start to find ctrldev_id for domain: A55.
 native.err | bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
@@ -213,13 +213,13 @@ native.err | bionic: exit status 4
 OK   self-test driver-native (vendor libraries): step1 NULL, exit 4 (no LiteRPC devices, expected)
 OK   driver stdout = only driver lines
 orig.out | step1 connect brpc_tracking_svr: NULL
-orig.err | bionic: run: /system/bin/copro-driver-bionic /vendor/lib64/literpc.so /vendor/lib64/lite_queue.so (root /tmp/bionic-root.Dy9hzw/selftest/root, props=log, logd=1)
+orig.err | bionic: run: /system/bin/copro-driver-bionic /vendor/lib64/literpc.so /vendor/lib64/lite_queue.so (root /tmp/bionic-root.XO7TCr/selftest/root, props=log, logd=1)
 orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_connect_server++: domain: 4, name: brpc_tracking_svr
-orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_connect_server: generate seqno: 206
+orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_connect_server: generate seqno: 249
 orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /system/bin/copro-driver-bionic
 orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_get_remote_server_addr++: domain:4, name:brpc_tracking_svr
 orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_connect_server++: domain: 4, name: (null)
-orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_connect_server: generate seqno: 215
+orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_connect_server: generate seqno: 239
 orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /system/bin/copro-driver-bionic
 orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_find_ctrldev_id++: start to find ctrldev_id for domain: A55.
 orig.err | bionic: logcat: main E/copro-driver-bionic: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory

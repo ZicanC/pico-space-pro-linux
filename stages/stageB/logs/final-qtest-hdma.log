@@ -1,0 +1,202 @@
+== register block
+  PASS  run 1: reset: every channel register reads 0
+  PASS  run 1: store register reads back, ch_stat / int_stat are read-only
+  PASS  run 1: engine-off loop over 8 x 2 channels: no diagnostic
+  PASS  run 1: AP write to a Vivian-local channel (5): X ap-wrote-local-chan
+  PASS  run 1: help lists the x-hdma-* hooks
+== single element, AP -> Vivian (read channel 0)
+  PASS  run 1: completion MSI on the programmed vector (5) only
+  PASS  run 1: ch_stat = 3 (stopped), int_stat = stop
+  PASS  run 1: irq handler: int_clear clears the stop bit
+  PASS  run 1: x-hdma-sum of the V side = crc32 of the source
+  PASS  run 1: V side visible through BAR4 (hdma_transfer is RAM)
+  PASS  run 1: x-hdma-peek
+  PASS  run 1: transcript: start, xfer, link, done, msi
+  PASS  run 1: start: mode=ll llp=bar4+0x6480000 first=1 cycle=0x3
+  PASS  run 1: xfer: sar = AP symbol, dar = V address, size, cb, crc
+  PASS  run 1: done: st=done n=1 bytes crc
+  PASS  run 1: msi: kind=stop addr=v2m data=+5 v=5
+  PASS  run 1: no payload bytes in the transcript (length + crc only)
+== single element, Vivian -> AP (write channel 0)
+  PASS  run 1: x-hdma-fill reply carries the crc
+  PASS  run 1: completion MSI on vector 0
+  PASS  run 1: AP buffer = the pattern
+  PASS  run 1: bytes after the element untouched
+  PASS  run 1: xfer: sar = V address, dar = AP symbol
+  PASS  run 1: irq handler
+== multi-element list (read channel 1, 5 scattered AP buffers)
+  PASS  run 1: one doorbell, one MSI (vector 6)
+  PASS  run 1: V side = concatenation
+  PASS  run 1: done: n=5, total bytes, crc over the stream
+  PASS  run 1: 5 xfer lines i=0..4 with the element sizes
+== multi-chunk (write channel 1): second doorbell without an llp write
+  PASS  run 1: chunk 1 done (MSI vector 1)
+  PASS  run 1: chunk 2 done (second MSI)
+  PASS  run 1: both chunks landed
+  PASS  run 1: start lines: first=1 then first=0, same list address
+  PASS  run 1: CB of the data elements recorded: 1 for chunk 1, 0 for chunk 2 (not checked by the model)
+  PASS  run 1: link elements: ctl 0x6 (LLP|TCB) then 0x7 (LLP|TCB|CB)
+== llp as a V address; link element without TCB
+  PASS  run 1: done through both tables, one MSI (vector 7)
+  PASS  run 1: data of both tables
+  PASS  run 1: start line shows the V address as written
+  PASS  run 1: 2 link lines, the first without TCB (ctl=0x4)
+== non-linked-list mode (write channel 2)
+  PASS  run 1: single transfer done (vector 2), data correct
+  PASS  run 1: start mode=single
+== Vivian-local channel 4 through x-hdma-reg (no AP access, no diagnostic)
+  PASS  run 1: data moved, no MSI (masked), msi-skip why=masked, no X line
+  PASS  run 1: x-hdma-reg read: ch_stat = 3
+  PASS  run 1: no AP access line for the hook writes
+== error cases (spec 2.7)
+  PASS  run 1: doorbell with ch_en = 0: X doorbell-disabled, nothing else
+  PASS  run 1: llp = 0: abort why=llp-zero, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 1: llp = 0: irq handler clears the abort bit
+  PASS  run 1: llp in BAR0 (no inbound window): abort why=llp-untranslated, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 1: llp in BAR0 (no inbound window): irq handler clears the abort bit
+  PASS  run 1: llp outside V RAM: abort why=llp-not-ram, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 1: llp outside V RAM: irq handler clears the abort bit
+  PASS  run 1: list without an end mark: abort why=ll-overrun, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 1: list without an end mark: irq handler clears the abort bit
+  PASS  run 1: X ll-overrun n=4096 and X elem-zero n=4096
+  PASS  run 1: link element pointing at itself: abort why=ll-overrun, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 1: link element pointing at itself: irq handler clears the abort bit
+  PASS  run 1: X ll-overrun loop=1
+  PASS  run 1: injected abort: abort why=inject, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 1: injected abort: irq handler clears the abort bit
+  PASS  run 1: injected abort moved no data
+  PASS  run 1: the transfer after the injected abort completes
+== bad element addresses: skipped, transfer still completes
+  PASS  run 1: completed with a stop MSI
+  PASS  run 1: elem-skip why=ap for elements 0 and 1, v-miss for element 2
+  PASS  run 1: X pci dma-fail (no RAM) and X pci dma-drop why=self-bar (own BAR)
+  PASS  run 1: the good element landed, done n=4 bytes=0x100
+  PASS  run 1: partial=1 on the three bad xfer lines only
+  PASS  run 1: write channel, V source not RAM: AP gets zeros, X v-miss
+== interrupt gating
+  PASS  run 1: stop masked in int_setup: int_stat set, no MSI, msi-skip why=masked
+  PASS  run 1: remote enable clear: no MSI, msi-skip why=remote-off
+  PASS  run 1: MSI vector masked in the capability: latched, not delivered
+  PASS  run 1: delivered on unmask (completion is not lost)
+  PASS  run 1: MSI message that is none of the function's vectors: raw 4-byte write of msgdata
+== delayed completion, cancel, all 3 + 3 channels in flight
+  PASS  run 1: x-hdma-delay 5000
+  PASS  run 1: in flight: ch_stat = 1, int_stat = 0, no MSI
+  PASS  run 1: doorbell while in flight: X doorbell-busy
+  PASS  run 1: still in flight after 4 ms
+  PASS  run 1: completed after 5 ms
+  PASS  run 1: ch_en = 0 in flight: cancel why=ch-en, no MSI, ch_stat 0, int_stat 0
+  PASS  run 1: 6 channels running at once
+  PASS  run 1: x-hdma-state per channel: busy=1
+  PASS  run 1: each channel raised its own vector once
+  PASS  run 1: every channel: stop status and its own data, no cross-talk
+  PASS  run 1: 6 done lines with per-channel crc
+  PASS  run 1: x-hdma-state summary counts doorbells per channel
+== link down cancels a transfer in flight
+  PASS  run 1: cancel why=link, no completion, no MSI
+  PASS  run 1: x-hdma-delay 0
+  PASS  run 1: hook argument errors
+  PASS  run 1: QEMU alive
+== register block
+  PASS  run 2: reset: every channel register reads 0
+  PASS  run 2: store register reads back, ch_stat / int_stat are read-only
+  PASS  run 2: engine-off loop over 8 x 2 channels: no diagnostic
+  PASS  run 2: AP write to a Vivian-local channel (5): X ap-wrote-local-chan
+  PASS  run 2: help lists the x-hdma-* hooks
+== single element, AP -> Vivian (read channel 0)
+  PASS  run 2: completion MSI on the programmed vector (5) only
+  PASS  run 2: ch_stat = 3 (stopped), int_stat = stop
+  PASS  run 2: irq handler: int_clear clears the stop bit
+  PASS  run 2: x-hdma-sum of the V side = crc32 of the source
+  PASS  run 2: V side visible through BAR4 (hdma_transfer is RAM)
+  PASS  run 2: x-hdma-peek
+  PASS  run 2: transcript: start, xfer, link, done, msi
+  PASS  run 2: start: mode=ll llp=bar4+0x6480000 first=1 cycle=0x3
+  PASS  run 2: xfer: sar = AP symbol, dar = V address, size, cb, crc
+  PASS  run 2: done: st=done n=1 bytes crc
+  PASS  run 2: msi: kind=stop addr=v2m data=+5 v=5
+  PASS  run 2: no payload bytes in the transcript (length + crc only)
+== single element, Vivian -> AP (write channel 0)
+  PASS  run 2: x-hdma-fill reply carries the crc
+  PASS  run 2: completion MSI on vector 0
+  PASS  run 2: AP buffer = the pattern
+  PASS  run 2: bytes after the element untouched
+  PASS  run 2: xfer: sar = V address, dar = AP symbol
+  PASS  run 2: irq handler
+== multi-element list (read channel 1, 5 scattered AP buffers)
+  PASS  run 2: one doorbell, one MSI (vector 6)
+  PASS  run 2: V side = concatenation
+  PASS  run 2: done: n=5, total bytes, crc over the stream
+  PASS  run 2: 5 xfer lines i=0..4 with the element sizes
+== multi-chunk (write channel 1): second doorbell without an llp write
+  PASS  run 2: chunk 1 done (MSI vector 1)
+  PASS  run 2: chunk 2 done (second MSI)
+  PASS  run 2: both chunks landed
+  PASS  run 2: start lines: first=1 then first=0, same list address
+  PASS  run 2: CB of the data elements recorded: 1 for chunk 1, 0 for chunk 2 (not checked by the model)
+  PASS  run 2: link elements: ctl 0x6 (LLP|TCB) then 0x7 (LLP|TCB|CB)
+== llp as a V address; link element without TCB
+  PASS  run 2: done through both tables, one MSI (vector 7)
+  PASS  run 2: data of both tables
+  PASS  run 2: start line shows the V address as written
+  PASS  run 2: 2 link lines, the first without TCB (ctl=0x4)
+== non-linked-list mode (write channel 2)
+  PASS  run 2: single transfer done (vector 2), data correct
+  PASS  run 2: start mode=single
+== Vivian-local channel 4 through x-hdma-reg (no AP access, no diagnostic)
+  PASS  run 2: data moved, no MSI (masked), msi-skip why=masked, no X line
+  PASS  run 2: x-hdma-reg read: ch_stat = 3
+  PASS  run 2: no AP access line for the hook writes
+== error cases (spec 2.7)
+  PASS  run 2: doorbell with ch_en = 0: X doorbell-disabled, nothing else
+  PASS  run 2: llp = 0: abort why=llp-zero, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 2: llp = 0: irq handler clears the abort bit
+  PASS  run 2: llp in BAR0 (no inbound window): abort why=llp-untranslated, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 2: llp in BAR0 (no inbound window): irq handler clears the abort bit
+  PASS  run 2: llp outside V RAM: abort why=llp-not-ram, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 2: llp outside V RAM: irq handler clears the abort bit
+  PASS  run 2: list without an end mark: abort why=ll-overrun, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 2: list without an end mark: irq handler clears the abort bit
+  PASS  run 2: X ll-overrun n=4096 and X elem-zero n=4096
+  PASS  run 2: link element pointing at itself: abort why=ll-overrun, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 2: link element pointing at itself: irq handler clears the abort bit
+  PASS  run 2: X ll-overrun loop=1
+  PASS  run 2: injected abort: abort why=inject, abort MSI, ch_stat = 2, int_stat = abort
+  PASS  run 2: injected abort: irq handler clears the abort bit
+  PASS  run 2: injected abort moved no data
+  PASS  run 2: the transfer after the injected abort completes
+== bad element addresses: skipped, transfer still completes
+  PASS  run 2: completed with a stop MSI
+  PASS  run 2: elem-skip why=ap for elements 0 and 1, v-miss for element 2
+  PASS  run 2: X pci dma-fail (no RAM) and X pci dma-drop why=self-bar (own BAR)
+  PASS  run 2: the good element landed, done n=4 bytes=0x100
+  PASS  run 2: partial=1 on the three bad xfer lines only
+  PASS  run 2: write channel, V source not RAM: AP gets zeros, X v-miss
+== interrupt gating
+  PASS  run 2: stop masked in int_setup: int_stat set, no MSI, msi-skip why=masked
+  PASS  run 2: remote enable clear: no MSI, msi-skip why=remote-off
+  PASS  run 2: MSI vector masked in the capability: latched, not delivered
+  PASS  run 2: delivered on unmask (completion is not lost)
+  PASS  run 2: MSI message that is none of the function's vectors: raw 4-byte write of msgdata
+== delayed completion, cancel, all 3 + 3 channels in flight
+  PASS  run 2: x-hdma-delay 5000
+  PASS  run 2: in flight: ch_stat = 1, int_stat = 0, no MSI
+  PASS  run 2: doorbell while in flight: X doorbell-busy
+  PASS  run 2: still in flight after 4 ms
+  PASS  run 2: completed after 5 ms
+  PASS  run 2: ch_en = 0 in flight: cancel why=ch-en, no MSI, ch_stat 0, int_stat 0
+  PASS  run 2: 6 channels running at once
+  PASS  run 2: x-hdma-state per channel: busy=1
+  PASS  run 2: each channel raised its own vector once
+  PASS  run 2: every channel: stop status and its own data, no cross-talk
+  PASS  run 2: 6 done lines with per-channel crc
+  PASS  run 2: x-hdma-state summary counts doorbells per channel
+== link down cancels a transfer in flight
+  PASS  run 2: cancel why=link, no completion, no MSI
+  PASS  run 2: x-hdma-delay 0
+  PASS  run 2: hook argument errors
+  PASS  run 2: QEMU alive
+  PASS  two identical runs give byte-identical transcripts
+qtest-vivian-hdma: 173/173 checks passed
+qtest-vivian-hdma: PASS
+rc=0

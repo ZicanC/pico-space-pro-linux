@@ -1,11 +1,11 @@
-# bringup run final-c-run-abi-disruptive (stock)  2026-12-11T13:12:45Z
-# runner: stock/bringup/run-stock.sh (lib.sh sha256 08b4c493ca82c122)
+# bringup run final-c-run-abi-disruptive (stock)  2026-12-11T20:27:24Z
+# runner: stock/bringup/run-stock.sh (lib.sh sha256 cf7d700b97b2f8f5)
 # kernel: /fw/boot/boot/kernel sha256 7613a243c4aee551
 # dtb: /stageb/out/dts/virt-copro-smp1.dtb sha256 bbe3515bd10e3185
-# initramfs: /stageb/out/p3/c/abi-disruptive/.work/initramfs.cpio.gz wrote /stageb/out/p3/c/abi-disruptive/.work/initramfs.cpio.gz (3329522 bytes, sha256 0913b304b939bf2a, 9 modules, payload: /stageb/out/p3/a/payload/abi-common, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# initramfs: /stageb/out/p3/c/abi-disruptive/.work/initramfs.cpio.gz wrote /stageb/out/p3/c/abi-disruptive/.work/initramfs.cpio.gz (3351154 bytes, sha256 8573ca846f7705ac, 9 modules, payload: /stageb/out/p3/a/payload/abi-common, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
 # modules: 9 (/stageb/out/p3/c/abi-disruptive/.work/modules.list)
 # payload: out/p3/a/payload/abi-common  transcript: /stageb/out/p3/c/abi-disruptive/abi-disruptive.transcript
-# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 831d5d9dd9da2333 built 2026-12-11T19:23:54Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
 # cmd: qemu-system-aarch64 -M virt,gic-version=3 -cpu max -smp 1 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /fw/boot/boot/kernel -initrd /stageb/out/p3/c/abi-disruptive/.work/initramfs.cpio.gz -dtb /stageb/out/dts/virt-copro-smp1.dtb -append 'console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps psl.ut.wait=30 psl.ut.abi=--disruptive' -icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm -device vivian-ep,bus=pcie.0,addr=0x2,transcript=/stageb/out/p3/c/abi-disruptive/abi-disruptive.transcript
 [    0.000000][    T0] (0)[0|swapper]Booting Linux on physical CPU 0x0000000000 [0x000f0510]
 [    0.000000][    T0] (0)[0|swapper]Linux version 6.12.58-android16-6-maybe-dirty-4k (kleaf@build-host) (Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460), LLD 19.0.1) #1 SMP PREEMPT Thu Dec  3 18:23:42 UTC 2026
@@ -133,13 +133,13 @@
 [    0.004522][    T1] (0)[1|swapper/0]CPU features: detected: FPMR
 [    0.004544][    T1] (0)[1|swapper/0]CPU features: detected: Fine Grained Traps
 [    0.004572][    T1] (0)[1|swapper/0]CPU features: detected: Generic authentication (IMP DEF algorithm)
-[    0.004604][    T1] (0)[1|swapper/0]CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.004603][    T1] (0)[1|swapper/0]CPU features: detected: RCpc load-acquire (LDAPR)
 [    0.004631][    T1] (0)[1|swapper/0]CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
 [    0.004663][    T1] (0)[1|swapper/0]CPU features: detected: LSE atomic instructions
 [    0.004690][    T1] (0)[1|swapper/0]CPU features: detected: Memory Copy and Memory Set instructions
 [    0.004721][    T1] (0)[1|swapper/0]CPU features: detected: Privileged Access Never
 [    0.004749][    T1] (0)[1|swapper/0]CPU features: detected: RAS Extension Support
-[    0.004776][    T1] (0)[1|swapper/0]CPU features: detected: Random Number Generator
+[    0.004775][    T1] (0)[1|swapper/0]CPU features: detected: Random Number Generator
 [    0.004803][    T1] (0)[1|swapper/0]CPU features: detected: Speculation barrier (SB)
 [    0.004830][    T1] (0)[1|swapper/0]CPU features: detected: Stage-2 Force Write-Back
 [    0.004858][    T1] (0)[1|swapper/0]CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
@@ -149,7 +149,7 @@
 [    0.004975][    T1] (0)[1|swapper/0]CPU features: detected: FA64
 [    0.004998][    T1] (0)[1|swapper/0]CPU features: detected: SME2
 [    0.005020][    T1] (0)[1|swapper/0]CPU features: detected: Speculative Store Bypassing Safe (SSBS)
-[    0.005052][    T1] (0)[1|swapper/0]CPU features: detected: Scalable Vector Extension
+[    0.005051][    T1] (0)[1|swapper/0]CPU features: detected: Scalable Vector Extension
 [    0.005093][    T1] (0)[1|swapper/0]alternatives: applying system-wide alternatives
 [    0.008309][    T1] (0)[1|swapper/0]CPU features: detected: Hardware dirty bit management on CPU0
 [    0.008341][    T1] (0)[1|swapper/0]SVE: maximum available vector length 256 bytes per vector
@@ -157,7 +157,7 @@
 [    0.008401][    T1] (0)[1|swapper/0]SME: minimum available vector length 16 bytes per vector
 [    0.008430][    T1] (0)[1|swapper/0]SME: maximum available vector length 256 bytes per vector
 [    0.008460][    T1] (0)[1|swapper/0]SME: default vector length 32 bytes per vector
-[    0.008563][    T1] (0)[1|swapper/0]Memory: 1950068K/2097152K available (19200K kernel code, 5514K rwdata, 14424K rodata, 4672K init, 1556K bss, 92156K reserved, 49152K cma-reserved)
+[    0.008563][    T1] (0)[1|swapper/0]Memory: 1950044K/2097152K available (19200K kernel code, 5514K rwdata, 14424K rodata, 4672K init, 1556K bss, 92180K reserved, 49152K cma-reserved)
 [    0.013417][    T1] (0)[1|swapper/0]clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
 [    0.013460][    T1] (0)[1|swapper/0]futex hash table entries: 256 (order: 2, 16384 bytes, linear)
 [    0.014586][    T1] (0)[1|swapper/0]21360 pages in range for non-PLT usage
@@ -184,12 +184,12 @@
 [    0.041059][    T1] (0)[1|swapper/0]iommu: Default domain type: Translated
 [    0.041080][    T1] (0)[1|swapper/0]iommu: DMA domain TLB invalidation policy: strict mode
 [    0.041818][    T1] (0)[1|swapper/0]SCSI subsystem initialized
-[    0.041975][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbfs
+[    0.041974][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbfs
 [    0.042019][    T1] (0)[1|swapper/0]usbcore: registered new interface driver hub
 [    0.042055][    T1] (0)[1|swapper/0]usbcore: registered new device driver usb
 [    0.042193][    T1] (0)[1|swapper/0]mc: Linux media interface: v0.10
 [    0.042233][    T1] (0)[1|swapper/0]videodev: Linux video capture interface: v2.00
-[    0.042317][    T1] (0)[1|swapper/0]EDAC MC: Ver: 3.0.0
+[    0.042316][    T1] (0)[1|swapper/0]EDAC MC: Ver: 3.0.0
 [    0.044380][    T1] (0)[1|swapper/0]scmi_core: SCMI protocol bus registered
 [    0.044554][    T1] (0)[1|swapper/0]Advanced Linux Sound Architecture Driver Initialized.
 [    0.045562][    T1] (0)[1|swapper/0]clocksource: Switched to clocksource arch_sys_counter
@@ -209,159 +209,159 @@
 [    0.166448][    T1] (0)[1|swapper/0]PCI: CLS 0 bytes, default 64
 [    0.166930][    T1] (0)[1|swapper/0]kvm [1]: HYP mode not available
 [    0.169683][   T12] (0)[12|kworker/u4:0]Trying to unpack rootfs image as initramfs...
-[    0.411707][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
+[    0.411708][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
 [    0.417574][    T1] (0)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
 [    0.418394][    T1] (0)[1|swapper/0]fuse: init (API version 7.41)
-[    0.458440][   T12] (0)[12|kworker/u4:0]Freeing initrd memory: 3248K
-[    0.501544][    T1] (0)[1|swapper/0]Key type asymmetric registered
-[    0.501568][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
-[    0.501614][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
-[    0.501652][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
-[    0.501673][    T1] (0)[1|swapper/0]io scheduler kyber registered
-[    0.501705][    T1] (0)[1|swapper/0]io scheduler bfq registered
-[    0.502587][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
-[    0.503238][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-[    0.503468][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-[    0.503506][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-[    0.503546][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-[    0.503583][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-[    0.503624][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-[    0.503672][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-[    0.503800][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-[    0.503829][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
-[    0.503855][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-[    0.503882][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-[    0.503911][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-[    0.503949][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-[    0.504137][    T1] (0)[1|swapper/0]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
-[    0.504176][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
-[    0.504206][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
-[    0.504236][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
-[    0.504267][    T1] (0)[1|swapper/0]pci 0000:00:02.0: enabling Extended Tags
-[    0.505419][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
-[    0.505453][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
-[    0.505487][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
-[    0.505520][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-[    0.505547][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-[    0.505598][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-[    0.508695][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
-[    0.512980][    T1] (0)[1|swapper/0]brd: module loaded
-[    0.518774][    T1] (0)[1|swapper/0]loop: module loaded
-[    0.518987][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
-[    0.519568][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
-[    0.519594][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
-[    0.520415][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
-[    0.520574][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
-[    0.521408][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
-[    0.521456][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
-[    0.521620][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
-[    0.522006][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
-[    0.522032][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
-[    0.522114][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
-[    0.522165][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
-[    0.522387][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
-[    0.522475][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
-[    0.522770][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
-[    0.522793][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
-[    0.522812][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
-[    0.523358][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
-[    0.524400][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
-[    0.524423][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
-[    0.524478][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
-[    0.525396][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-[    0.525863][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
-[    0.525882][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
-[    0.526260][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
-[    0.526436][    T1] (0)[1|swapper/0]GACT probability on
-[    0.526456][    T1] (0)[1|swapper/0]Mirror/redirect action on
-[    0.526486][    T1] (0)[1|swapper/0]netem: version 1.3
-[    0.526514][    T1] (0)[1|swapper/0]u32 classifier
-[    0.526530][    T1] (0)[1|swapper/0]    input device check on
-[    0.526548][    T1] (0)[1|swapper/0]    Actions configured
-[    0.527119][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
-[    0.527233][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
-[    0.527483][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
-[    0.527504][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
-[    0.528211][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
-[    0.528486][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
-[    0.528508][    T1] (0)[1|swapper/0]IPsec XFRM device driver
-[    0.528572][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
-[    0.529546][    T1] (0)[1|swapper/0]Segment Routing with IPv6
-[    0.529605][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
-[    0.529679][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
-[    0.530007][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
-[    0.530617][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
-[    0.530930][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
-[    0.530954][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
-[    0.531074][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
-[    0.540422][    T1] (0)[1|swapper/0]registered taskstats version 1
-[    0.540715][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
-[    0.543672][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
-[    0.555900][    T1] (0)[1|swapper/0]page_owner is disabled
-[    0.556036][    T1] (0)[1|swapper/0]Key type .fscrypt registered
-[    0.556055][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
-[    0.556368][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
-[    0.556569][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
-[    0.596022][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
-[    0.596041][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
-[    0.596063][    T1] (0)[1|swapper/0]ALSA device list:
-[    0.596082][    T1] (0)[1|swapper/0]  No soundcards found.
-[    0.596981][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
-[    0.597181][    T1] (0)[1|swapper/0]Run /init as init process
-[    0.597199][    T1] (0)[1|swapper/0]  with arguments:
-[    0.597216][    T1] (0)[1|swapper/0]    /init
-[    0.597231][    T1] (0)[1|swapper/0]  with environment:
-[    0.597248][    T1] (0)[1|swapper/0]    HOME=/
-[    0.597264][    T1] (0)[1|swapper/0]    TERM=linux
+[    0.458719][   T12] (0)[12|kworker/u4:0]Freeing initrd memory: 3272K
+[    0.502957][    T1] (0)[1|swapper/0]Key type asymmetric registered
+[    0.502976][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
+[    0.503022][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
+[    0.503060][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
+[    0.503082][    T1] (0)[1|swapper/0]io scheduler kyber registered
+[    0.503114][    T1] (0)[1|swapper/0]io scheduler bfq registered
+[    0.503996][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
+[    0.504647][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    0.504877][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    0.504915][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    0.504954][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    0.504992][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    0.505033][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    0.505080][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    0.505209][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    0.505238][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
+[    0.505263][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    0.505291][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    0.505320][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    0.505358][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    0.505546][    T1] (0)[1|swapper/0]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[    0.505607][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
+[    0.505637][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
+[    0.505667][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
+[    0.505698][    T1] (0)[1|swapper/0]pci 0000:00:02.0: enabling Extended Tags
+[    0.506851][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[    0.506885][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[    0.506919][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[    0.506952][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    0.506978][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    0.507006][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    0.510131][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
+[    0.514399][    T1] (0)[1|swapper/0]brd: module loaded
+[    0.520172][    T1] (0)[1|swapper/0]loop: module loaded
+[    0.520385][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
+[    0.520966][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+[    0.520992][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
+[    0.521824][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
+[    0.521982][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
+[    0.522816][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
+[    0.522864][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
+[    0.523019][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
+[    0.523405][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
+[    0.523430][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+[    0.523512][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
+[    0.523562][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
+[    0.523783][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
+[    0.523872][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+[    0.524166][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
+[    0.524189][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
+[    0.524209][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
+[    0.524757][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
+[    0.525821][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
+[    0.525844][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
+[    0.525899][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
+[    0.526817][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    0.527261][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
+[    0.527281][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
+[    0.527659][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
+[    0.527835][    T1] (0)[1|swapper/0]GACT probability on
+[    0.527854][    T1] (0)[1|swapper/0]Mirror/redirect action on
+[    0.527885][    T1] (0)[1|swapper/0]netem: version 1.3
+[    0.527913][    T1] (0)[1|swapper/0]u32 classifier
+[    0.527929][    T1] (0)[1|swapper/0]    input device check on
+[    0.527947][    T1] (0)[1|swapper/0]    Actions configured
+[    0.528517][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
+[    0.528632][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
+[    0.528882][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
+[    0.528902][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
+[    0.529633][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
+[    0.529908][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
+[    0.529930][    T1] (0)[1|swapper/0]IPsec XFRM device driver
+[    0.529995][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
+[    0.530969][    T1] (0)[1|swapper/0]Segment Routing with IPv6
+[    0.531007][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
+[    0.531081][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
+[    0.531409][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+[    0.532019][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
+[    0.532332][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
+[    0.532356][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
+[    0.532475][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
+[    0.541860][    T1] (0)[1|swapper/0]registered taskstats version 1
+[    0.542152][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
+[    0.544987][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
+[    0.557333][    T1] (0)[1|swapper/0]page_owner is disabled
+[    0.557467][    T1] (0)[1|swapper/0]Key type .fscrypt registered
+[    0.557486][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
+[    0.557832][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
+[    0.558028][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
+[    0.597481][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
+[    0.597500][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
+[    0.597522][    T1] (0)[1|swapper/0]ALSA device list:
+[    0.597540][    T1] (0)[1|swapper/0]  No soundcards found.
+[    0.598460][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
+[    0.598659][    T1] (0)[1|swapper/0]Run /init as init process
+[    0.598677][    T1] (0)[1|swapper/0]  with arguments:
+[    0.598694][    T1] (0)[1|swapper/0]    /init
+[    0.598709][    T1] (0)[1|swapper/0]  with environment:
+[    0.598726][    T1] (0)[1|swapper/0]    HOME=/
+[    0.598742][    T1] (0)[1|swapper/0]    TERM=linux
 psl-init: start: uptime=0.65s kernel=6.12.58-android16-6-maybe-dirty-4k console=ttyAMA0
 psl-init: cmdline: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps psl.ut.wait=30 psl.ut.abi=--disruptive
 psl-init: settings: mdev=daemon pid=100 randomize_va_space=0
 psl-init: loading modules from /modules/modules.list
-[    0.700738][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
-[    0.710963][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+[    0.702233][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
+[    0.712413][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
 psl-init: insmod 1 rpmsg_ns.ko rc=0 OK
-[    0.848306][    T1] (0)[1|init]psl-init: >>> insmod 2 virtio_rpmsg_bus.ko 
-[    0.859149][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+[    0.849780][    T1] (0)[1|init]psl-init: >>> insmod 2 virtio_rpmsg_bus.ko 
+[    0.860561][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
 psl-init: insmod 2 virtio_rpmsg_bus.ko rc=0 OK
-[    0.998611][    T1] (0)[1|init]psl-init: >>> insmod 3 psl_vivian_pci.ko 
-[    1.005165][  T142] (0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
-[    1.006272][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
-[    1.006320][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
-[    1.006362][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
-[    1.007601][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
-[    1.007844][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
+[    0.998621][    T1] (0)[1|init]psl-init: >>> insmod 3 psl_vivian_pci.ko 
+[    1.005171][  T142] (0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
+[    1.006276][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
+[    1.006325][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
+[    1.006366][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[    1.007606][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
+[    1.007886][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
 psl-init: insmod 3 psl_vivian_pci.ko rc=0 OK
-[    1.146615][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 4 psl_vivian_mbox.ko 
-[    1.154854][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
-[    1.155078][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
+[    1.146609][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 4 psl_vivian_mbox.ko 
+[    1.154845][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[    1.155077][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
 psl-init: insmod 4 psl_vivian_mbox.ko rc=0 OK
-[    1.294587][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 5 psl_liteipc.ko 
-[    1.302162][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
-[    1.302411][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
+[    1.294589][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 5 psl_liteipc.ko 
+[    1.302207][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[    1.302435][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
 psl-init: insmod 5 psl_liteipc.ko rc=0 OK
-[    1.442635][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 6 psl_vivian_virtio.ko 
-[    1.450282][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    1.450406][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+[    1.442637][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 6 psl_vivian_virtio.ko 
+[    1.450334][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.450573][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
 psl-init: insmod 6 psl_vivian_virtio.ko rc=0 OK
-[    1.590751][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 7 psl_literpc.ko 
-[    1.598461][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
-[    1.598605][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
+[    1.590753][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 7 psl_literpc.ko 
+[    1.598777][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
+[    1.598865][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
 [    1.653595][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
-[    1.655249][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
-[    1.664595][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
-[    1.664630][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
+[    1.655751][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
+[    1.665595][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
+[    1.665630][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
 psl-init: insmod 7 psl_literpc.ko rc=0 OK
-[    1.738747][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 8 psl_litequeue.ko 
-[    1.747116][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
-[    1.747274][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
+[    1.738745][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 8 psl_litequeue.ko 
+[    1.747166][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
+[    1.747416][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
 psl-init: insmod 8 psl_litequeue.ko rc=0 OK
-[    1.887021][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 9 psl_vivian_testctl.ko 
-[    1.894139][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
-[    1.894242][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
+[    1.887046][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 9 psl_vivian_testctl.ko 
+[    1.894187][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
+[    1.894257][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
 psl-init: insmod 9 psl_vivian_testctl.ko rc=0 OK
 psl-init: modules: 9 tried, 9 ok, 0 failed
 psl-init: running /payload/run.sh
-[    2.051746][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
+[    2.051744][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
 -----BEGIN PSL PAYLOAD-----
 -----BEGIN PSL UT ENV-----
 payload=abi-common args=--disruptive
@@ -385,52 +385,52 @@ devnodes=lq
 -----END PSL UT ENV-----
 ut: sha256 ENV 1e7c447157e045cb03d7293967525c694deae2b978f107acea714f71d224b643 595
 abi: running: abi-tests --wait 30 --no-traps --disruptive
-[    2.664641][  T272] [00:00:02](0)[272|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    2.664790][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
-[    2.665052][  T272] [00:00:02](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    2.665430][  T272] [00:00:02](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    2.665982][   T48] [00:00:02](0)[48|kworker/u6:0]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
-[    2.666037][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
-[    2.741803][  T281] [00:00:02](0)[281|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: idr_alloc failed: -28
-[    3.065308][  T285] [00:00:03](0)[285|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: invalid addr (src 0x40a, dst 0xffffffff)
-[    3.110071][  T289] [00:00:03](0)[289|abi-tests]psl_litequeue psl_vivian.lq.16: LiteQueue offline
-[    3.110486][  T289] [00:00:03](0)[289|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
-[    3.111374][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_virtio psl_vivian.virtio.16: removed (0xa55 1, ignored 0, rejected tables 0, kicks 33, kick errors 0)
-[    3.111604][  T289] [00:00:03](0)[289|abi-tests]psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 1, unmatched 0)
-[    3.111997][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake done)
-[    3.114134][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
-[    3.114542][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
-[    3.114583][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
-[    3.114617][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
-[    3.114651][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
-[    3.114685][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: enabling Extended Tags
-[    3.115929][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
-[    3.115965][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
-[    3.116001][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
-[    3.116097][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
-[    3.116139][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
-[    3.118025][  T289] [00:00:03](0)[289|abi-tests]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
-[    3.118114][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
-[    3.118400][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    3.118729][    T9] [00:00:03](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
-[    3.120150][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
-[    3.616595][  T292] [00:00:03](0)[292|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
-[    3.617056][   T49] [00:00:03](0)[49|kworker/0:2]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bec00000 n 254 esz 32 on (2,2)
-[    3.626595][  T292] [00:00:03](0)[292|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
-[    3.626631][   T49] [00:00:03](0)[49|kworker/0:2]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
-[    4.626607][  T272] [00:00:04](0)[272|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    4.626779][    T9] [00:00:04](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
-[    4.626853][  T272] [00:00:04](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    4.627178][  T272] [00:00:04](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    4.627934][   T48] [00:00:04](0)[48|kworker/u6:0]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
-[    4.628028][   T48] [00:00:04](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
-[    4.630716][  T300] [00:00:04](0)[300|abi-tests]psl_vivian_pci 0000:00:02.0: stalled
-[    4.681137][  T300] [00:00:04](0)[300|abi-tests]psl_vivian_pci 0000:00:02.0: stall cleared
-[    4.732079][  T302] [00:00:04](0)[302|abi-tests]psl_litequeue: creating queues on the AP side is not supported
-[    4.739270][  T317] [00:00:04](0)[317|abi-tests]psl_litequeue psl_vivian.lq.16: LiteQueue offline
-[    4.740526][    T9] [00:00:04](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (with AP instance)
-[    4.749925][  T318] [00:00:04](0)[318|abi-tests]psl_vivian_pci 0000:00:02.0: stalled
-[    4.749978][  T318] [00:00:04](0)[318|abi-tests]psl_vivian_pci 0000:00:02.0: stall cleared
+[    2.665641][  T272] [00:00:02](0)[272|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    2.665907][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
+[    2.666087][  T272] [00:00:02](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+[    2.666446][  T272] [00:00:02](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    2.666883][   T48] [00:00:02](0)[48|kworker/u6:0]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
+[    2.666937][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
+[    2.742166][  T281] [00:00:02](0)[281|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: idr_alloc failed: -28
+[    3.065691][  T285] [00:00:03](0)[285|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: invalid addr (src 0x40a, dst 0xffffffff)
+[    3.090369][  T289] [00:00:03](0)[289|abi-tests]psl_litequeue psl_vivian.lq.16: LiteQueue offline
+[    3.090825][  T289] [00:00:03](0)[289|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+[    3.091682][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_virtio psl_vivian.virtio.16: removed (0xa55 1, ignored 0, rejected tables 0, kicks 33, kick errors 0)
+[    3.091921][  T289] [00:00:03](0)[289|abi-tests]psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 1, unmatched 0)
+[    3.092314][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake done)
+[    3.094447][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[    3.094856][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[    3.094897][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[    3.094931][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[    3.094965][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[    3.094999][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: enabling Extended Tags
+[    3.096243][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[    3.096279][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[    3.096315][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[    3.096411][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
+[    3.096453][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[    3.098341][  T289] [00:00:03](0)[289|abi-tests]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[    3.098430][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[    3.098716][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    3.099043][    T9] [00:00:03](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+[    3.101175][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
+[    3.597595][  T292] [00:00:03](0)[292|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
+[    3.598070][   T49] [00:00:03](0)[49|kworker/0:2]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bec00000 n 254 esz 32 on (2,2)
+[    3.607595][  T292] [00:00:03](0)[292|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
+[    3.607631][   T49] [00:00:03](0)[49|kworker/0:2]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
+[    4.607607][  T273] [00:00:04](0)[273|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    4.607779][    T9] [00:00:04](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
+[    4.607853][  T273] [00:00:04](0)[273|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
+[    4.608178][  T273] [00:00:04](0)[273|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    4.608930][  T272] [00:00:04](0)[272|kworker/u6:1]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
+[    4.609024][  T272] [00:00:04](0)[272|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
+[    4.611756][  T300] [00:00:04](0)[300|abi-tests]psl_vivian_pci 0000:00:02.0: stalled
+[    4.662177][  T300] [00:00:04](0)[300|abi-tests]psl_vivian_pci 0000:00:02.0: stall cleared
+[    4.713118][  T302] [00:00:04](0)[302|abi-tests]psl_litequeue: creating queues on the AP side is not supported
+[    4.720325][  T317] [00:00:04](0)[317|abi-tests]psl_litequeue psl_vivian.lq.16: LiteQueue offline
+[    4.721648][    T9] [00:00:04](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (with AP instance)
+[    4.730822][  T318] [00:00:04](0)[318|abi-tests]psl_vivian_pci 0000:00:02.0: stalled
+[    4.730876][  T318] [00:00:04](0)[318|abi-tests]psl_vivian_pci 0000:00:02.0: stall cleared
 abi: exit status 0 (39 ok, 0 not ok, 5 skip)
 -----BEGIN PSL UT ABI-TAP-----
 TAP version 13
@@ -499,7 +499,7 @@ rc=0
 -----END PSL UT ABI-END-----
 ut: sha256 ABI-END e129dcff482d0ee7230ea3bd5c6f7521d170281d56cedec5fc8fa527cd8d0e8a 76
 -----END PSL PAYLOAD-----
-[    4.781097][    T1] [00:00:04](0)[1|init]psl-init: >>> payload end rc=0
+[    4.761077][    T1] [00:00:04](0)[1|init]psl-init: >>> payload end rc=0
 psl-init: payload rc=0
 -----BEGIN PSL SUMMARY-----
 kernel=6.12.58-android16-6-maybe-dirty-4k
@@ -519,51 +519,51 @@ mdev=daemon(100,alive)
 4	psl_vivian_mbox.ko	381312	f693c464b913d42c	0	OK	/stageb/out/p3/c/.ko/f693c464b913d42c5159ded4aec28edea3da00ee3900edb529c8a7b0e511d083/psl_vivian_mbox.ko	
 5	psl_liteipc.ko	367000	7ffb30122b0c3d0c	0	OK	/stageb/out/p3/c/.ko/7ffb30122b0c3d0cc4b2dba7e40547627736e47f34a8d2098f6bcbebfb878566/psl_liteipc.ko	
 6	psl_vivian_virtio.ko	390264	bc797bcd3b5280da	0	OK	/stageb/out/p3/c/.ko/bc797bcd3b5280dadeef5c24fca45eb6cfdca521d55c6d39bb8889543392dd9e/psl_vivian_virtio.ko	
-7	psl_literpc.ko	420256	eba9a62785b0ea20	0	OK	/stageb/out/p3/c/.ko/eba9a62785b0ea207ae20be762db1b477a772ebc74fabcb443db12ecb899fe20/psl_literpc.ko	
-8	psl_litequeue.ko	429352	ace2670b921ed301	0	OK	/stageb/out/p3/c/.ko/ace2670b921ed3016288536712c7a19b653391056cc257331e7c9fefed9181e2/psl_litequeue.ko	
+7	psl_literpc.ko	463152	15b2115183007970	0	OK	/stageb/out/p3/c/.ko/15b211518300797075f650271f43a8d284e88dbac646d9935dc52e1a5ba9d964/psl_literpc.ko	
+8	psl_litequeue.ko	451128	7d06b8a99e7742b8	0	OK	/stageb/out/p3/c/.ko/7d06b8a99e7742b87ab13093af20436cada889ff7dbcbb82493cc899bc44ee2d/psl_litequeue.ko	
 9	psl_vivian_testctl.ko	284792	0bd0a69771661870	0	OK	/stageb/out/p3/c/.ko/0bd0a697716618708d47fb47651b16579f28b53c65ee01f8d9d674cc9e23a6c8/psl_vivian_testctl.ko	
 -----END PSL MODULES-----
 -----BEGIN PSL MODULE-DMESG 001-rpmsg_ns.ko-----
-<6>[    0.710963][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+<6>[    0.712413][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
 -----END PSL MODULE-DMESG 001-rpmsg_ns.ko-----
 -----BEGIN PSL MODULE-DMESG 002-virtio_rpmsg_bus.ko-----
-<6>[    0.859149][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+<6>[    0.860561][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
 -----END PSL MODULE-DMESG 002-virtio_rpmsg_bus.ko-----
 -----BEGIN PSL MODULE-DMESG 003-psl_vivian_pci.ko-----
-<4>[    1.005165][  T142] (0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
-<6>[    1.006272][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
-<6>[    1.006320][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
-<6>[    1.006362][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
-<6>[    1.007601][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
-<6>[    1.007844][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
+<4>[    1.005171][  T142] (0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
+<6>[    1.006276][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
+<6>[    1.006325][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
+<6>[    1.006366][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+<6>[    1.007606][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
+<6>[    1.007886][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
 -----END PSL MODULE-DMESG 003-psl_vivian_pci.ko-----
 -----BEGIN PSL MODULE-DMESG 004-psl_vivian_mbox.ko-----
-<6>[    1.154854][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
-<6>[    1.155078][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
+<6>[    1.154845][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+<6>[    1.155077][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
 -----END PSL MODULE-DMESG 004-psl_vivian_mbox.ko-----
 -----BEGIN PSL MODULE-DMESG 005-psl_liteipc.ko-----
-<6>[    1.302162][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
-<6>[    1.302411][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
+<6>[    1.302207][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+<6>[    1.302435][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
 -----END PSL MODULE-DMESG 005-psl_liteipc.ko-----
 -----BEGIN PSL MODULE-DMESG 006-psl_vivian_virtio.ko-----
-<6>[    1.450282][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    1.450406][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+<6>[    1.450334][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.450573][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
 -----END PSL MODULE-DMESG 006-psl_vivian_virtio.ko-----
 -----BEGIN PSL MODULE-DMESG 007-psl_literpc.ko-----
-<6>[    1.598461][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
-<6>[    1.598605][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
+<6>[    1.598777][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
+<6>[    1.598865][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
 <6>[    1.653595][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
-<6>[    1.655249][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
-<6>[    1.664595][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
-<6>[    1.664630][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
+<6>[    1.655751][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
+<6>[    1.665595][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
+<6>[    1.665630][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
 -----END PSL MODULE-DMESG 007-psl_literpc.ko-----
 -----BEGIN PSL MODULE-DMESG 008-psl_litequeue.ko-----
-<6>[    1.747116][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
-<6>[    1.747274][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
+<6>[    1.747166][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
+<6>[    1.747416][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
 -----END PSL MODULE-DMESG 008-psl_litequeue.ko-----
 -----BEGIN PSL MODULE-DMESG 009-psl_vivian_testctl.ko-----
-<6>[    1.894139][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
-<6>[    1.894242][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
+<6>[    1.894187][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
+<6>[    1.894257][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
 -----END PSL MODULE-DMESG 009-psl_vivian_testctl.ko-----
 -----BEGIN PSL NEW-AFTER-MODULES-----
 debugfs-top: copro_litequeue
@@ -591,15 +591,15 @@ virtual-devices: /sys/devices/virtual/devlink/auxiliary:psl_vivian.ipc.16--auxil
 virtual-devices: /sys/devices/virtual/devlink/auxiliary:psl_vivian.liteipc.16--auxiliary:psl_vivian.lq.16
 -----END PSL NEW-AFTER-MODULES-----
 -----BEGIN PSL STATE PROC-MODULES-----
-psl_vivian_testctl 12288 0 - Live 0xffffffd23bdaf000 (O)
-psl_litequeue 32768 0 - Live 0xffffffd23bda3000 (O)
-psl_literpc 36864 0 - Live 0xffffffd23bd96000 (O)
-psl_vivian_virtio 32768 0 - Live 0xffffffd23bd8a000 (O)
-psl_liteipc 32768 1 psl_litequeue, Live 0xffffffd23bd7e000 (O)
-psl_vivian_mbox 36864 14 psl_vivian_virtio,psl_liteipc, Live 0xffffffd23bd71000 (O)
-psl_vivian_pci 45056 6 psl_vivian_testctl,psl_litequeue,psl_literpc,psl_vivian_virtio,psl_liteipc,psl_vivian_mbox, Live 0xffffffd23bd62000 (O)
-virtio_rpmsg_bus 28672 0 - Live 0xffffffd23bd57000
-rpmsg_ns 16384 1 virtio_rpmsg_bus, Live 0xffffffd23bd50000
+psl_vivian_testctl 12288 0 - Live 0xffffffd23c23d000 (O)
+psl_litequeue 40960 0 - Live 0xffffffd23c22f000 (O)
+psl_literpc 45056 0 - Live 0xffffffd23c220000 (O)
+psl_vivian_virtio 32768 0 - Live 0xffffffd23c214000 (O)
+psl_liteipc 32768 1 psl_litequeue, Live 0xffffffd23c208000 (O)
+psl_vivian_mbox 36864 14 psl_vivian_virtio,psl_liteipc, Live 0xffffffd23c1fb000 (O)
+psl_vivian_pci 45056 6 psl_vivian_testctl,psl_litequeue,psl_literpc,psl_vivian_virtio,psl_liteipc,psl_vivian_mbox, Live 0xffffffd23c1ec000 (O)
+virtio_rpmsg_bus 28672 0 - Live 0xffffffd23c1e1000
+rpmsg_ns 16384 1 virtio_rpmsg_bus, Live 0xffffffd23c1da000
 -----END PSL STATE PROC-MODULES-----
 -----BEGIN PSL STATE MODULE-TAINTS-----
 psl_liteipc taint=O refcnt=1 holders=psl_litequeue,
@@ -709,7 +709,7 @@ Block devices:
 -----END PSL STATE PROC-MISC-----
 -----BEGIN PSL STATE PROC-INTERRUPTS-----
            CPU0       
- 11:        667     GICv3  27 Level     arch_timer
+ 11:        663     GICv3  27 Level     arch_timer
  13:          0     GICv3  33 Level     uart-pl011
  15:          0     GICv3  34 Level     rtc-pl031
  16:          0     GICv3  23 Level     arm-pmu
@@ -756,7 +756,7 @@ Err:          0
   40200000-422fffff : Kernel code
   42300000-4278ffff : reserved
   42790000-42e8ffff : Kernel data
-  47fff000-4832cfff : reserved
+  47fff000-48332fff : reserved
   48400000-4840ffff : reserved
   ba500000-bd9fffff : reserved
   bdace000-bdae5fff : reserved
@@ -1163,13 +1163,13 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.004522][    T1] (0)[1|swapper/0]CPU features: detected: FPMR
 <6>[    0.004544][    T1] (0)[1|swapper/0]CPU features: detected: Fine Grained Traps
 <6>[    0.004572][    T1] (0)[1|swapper/0]CPU features: detected: Generic authentication (IMP DEF algorithm)
-<6>[    0.004604][    T1] (0)[1|swapper/0]CPU features: detected: RCpc load-acquire (LDAPR)
+<6>[    0.004603][    T1] (0)[1|swapper/0]CPU features: detected: RCpc load-acquire (LDAPR)
 <6>[    0.004631][    T1] (0)[1|swapper/0]CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
 <6>[    0.004663][    T1] (0)[1|swapper/0]CPU features: detected: LSE atomic instructions
 <6>[    0.004690][    T1] (0)[1|swapper/0]CPU features: detected: Memory Copy and Memory Set instructions
 <6>[    0.004721][    T1] (0)[1|swapper/0]CPU features: detected: Privileged Access Never
 <6>[    0.004749][    T1] (0)[1|swapper/0]CPU features: detected: RAS Extension Support
-<6>[    0.004776][    T1] (0)[1|swapper/0]CPU features: detected: Random Number Generator
+<6>[    0.004775][    T1] (0)[1|swapper/0]CPU features: detected: Random Number Generator
 <6>[    0.004803][    T1] (0)[1|swapper/0]CPU features: detected: Speculation barrier (SB)
 <6>[    0.004830][    T1] (0)[1|swapper/0]CPU features: detected: Stage-2 Force Write-Back
 <6>[    0.004858][    T1] (0)[1|swapper/0]CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
@@ -1179,7 +1179,7 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.004975][    T1] (0)[1|swapper/0]CPU features: detected: FA64
 <6>[    0.004998][    T1] (0)[1|swapper/0]CPU features: detected: SME2
 <6>[    0.005020][    T1] (0)[1|swapper/0]CPU features: detected: Speculative Store Bypassing Safe (SSBS)
-<6>[    0.005052][    T1] (0)[1|swapper/0]CPU features: detected: Scalable Vector Extension
+<6>[    0.005051][    T1] (0)[1|swapper/0]CPU features: detected: Scalable Vector Extension
 <6>[    0.005093][    T1] (0)[1|swapper/0]alternatives: applying system-wide alternatives
 <6>[    0.008309][    T1] (0)[1|swapper/0]CPU features: detected: Hardware dirty bit management on CPU0
 <6>[    0.008341][    T1] (0)[1|swapper/0]SVE: maximum available vector length 256 bytes per vector
@@ -1187,7 +1187,7 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.008401][    T1] (0)[1|swapper/0]SME: minimum available vector length 16 bytes per vector
 <6>[    0.008430][    T1] (0)[1|swapper/0]SME: maximum available vector length 256 bytes per vector
 <6>[    0.008460][    T1] (0)[1|swapper/0]SME: default vector length 32 bytes per vector
-<6>[    0.008563][    T1] (0)[1|swapper/0]Memory: 1950068K/2097152K available (19200K kernel code, 5514K rwdata, 14424K rodata, 4672K init, 1556K bss, 92156K reserved, 49152K cma-reserved)
+<6>[    0.008563][    T1] (0)[1|swapper/0]Memory: 1950044K/2097152K available (19200K kernel code, 5514K rwdata, 14424K rodata, 4672K init, 1556K bss, 92180K reserved, 49152K cma-reserved)
 <6>[    0.013417][    T1] (0)[1|swapper/0]clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
 <6>[    0.013460][    T1] (0)[1|swapper/0]futex hash table entries: 256 (order: 2, 16384 bytes, linear)
 <6>[    0.014586][    T1] (0)[1|swapper/0]21360 pages in range for non-PLT usage
@@ -1212,12 +1212,12 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.041059][    T1] (0)[1|swapper/0]iommu: Default domain type: Translated
 <6>[    0.041080][    T1] (0)[1|swapper/0]iommu: DMA domain TLB invalidation policy: strict mode
 <5>[    0.041818][    T1] (0)[1|swapper/0]SCSI subsystem initialized
-<6>[    0.041975][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbfs
+<6>[    0.041974][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbfs
 <6>[    0.042019][    T1] (0)[1|swapper/0]usbcore: registered new interface driver hub
 <6>[    0.042055][    T1] (0)[1|swapper/0]usbcore: registered new device driver usb
 <6>[    0.042193][    T1] (0)[1|swapper/0]mc: Linux media interface: v0.10
 <6>[    0.042233][    T1] (0)[1|swapper/0]videodev: Linux video capture interface: v2.00
-<6>[    0.042317][    T1] (0)[1|swapper/0]EDAC MC: Ver: 3.0.0
+<6>[    0.042316][    T1] (0)[1|swapper/0]EDAC MC: Ver: 3.0.0
 <6>[    0.044380][    T1] (0)[1|swapper/0]scmi_core: SCMI protocol bus registered
 <6>[    0.044554][    T1] (0)[1|swapper/0]Advanced Linux Sound Architecture Driver Initialized.
 <6>[    0.045562][    T1] (0)[1|swapper/0]clocksource: Switched to clocksource arch_sys_counter
@@ -1237,196 +1237,196 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.166448][    T1] (0)[1|swapper/0]PCI: CLS 0 bytes, default 64
 <6>[    0.166930][    T1] (0)[1|swapper/0]kvm [1]: HYP mode not available
 <6>[    0.169683][   T12] (0)[12|kworker/u4:0]Trying to unpack rootfs image as initramfs...
-<5>[    0.411707][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
+<5>[    0.411708][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
 <6>[    0.417574][    T1] (0)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
 <6>[    0.418394][    T1] (0)[1|swapper/0]fuse: init (API version 7.41)
-<6>[    0.458440][   T12] (0)[12|kworker/u4:0]Freeing initrd memory: 3248K
-<5>[    0.501544][    T1] (0)[1|swapper/0]Key type asymmetric registered
-<5>[    0.501568][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
-<6>[    0.501614][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
-<6>[    0.501652][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
-<6>[    0.501673][    T1] (0)[1|swapper/0]io scheduler kyber registered
-<6>[    0.501705][    T1] (0)[1|swapper/0]io scheduler bfq registered
-<6>[    0.502587][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
-<6>[    0.503238][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-<6>[    0.503468][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-<6>[    0.503506][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-<6>[    0.503546][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-<6>[    0.503583][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-<4>[    0.503624][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-<6>[    0.503672][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-<6>[    0.503800][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-<6>[    0.503829][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
-<6>[    0.503855][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-<6>[    0.503882][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-<6>[    0.503911][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-<6>[    0.503949][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-<6>[    0.504137][    T1] (0)[1|swapper/0]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
-<6>[    0.504176][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
-<6>[    0.504206][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
-<6>[    0.504236][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
-<6>[    0.504267][    T1] (0)[1|swapper/0]pci 0000:00:02.0: enabling Extended Tags
-<6>[    0.505419][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
-<6>[    0.505453][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
-<6>[    0.505487][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
-<6>[    0.505520][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-<6>[    0.505547][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-<6>[    0.505598][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-<6>[    0.508695][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
-<6>[    0.512980][    T1] (0)[1|swapper/0]brd: module loaded
-<6>[    0.518774][    T1] (0)[1|swapper/0]loop: module loaded
-<6>[    0.518987][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
-<6>[    0.519568][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
-<6>[    0.519594][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
-<6>[    0.520415][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
-<6>[    0.520574][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
-<6>[    0.521408][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
-<6>[    0.521456][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
-<6>[    0.521620][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
-<6>[    0.522006][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
-<6>[    0.522032][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
-<6>[    0.522114][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
-<6>[    0.522165][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
-<6>[    0.522387][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
-<6>[    0.522475][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
-<6>[    0.522770][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
-<6>[    0.522793][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
-<6>[    0.522812][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
-<6>[    0.523358][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
-<6>[    0.524400][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
-<6>[    0.524423][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
-<6>[    0.524478][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
-<6>[    0.525396][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-<6>[    0.525863][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
-<6>[    0.525882][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
-<6>[    0.526260][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
-<6>[    0.526436][    T1] (0)[1|swapper/0]GACT probability on
-<6>[    0.526456][    T1] (0)[1|swapper/0]Mirror/redirect action on
-<6>[    0.526486][    T1] (0)[1|swapper/0]netem: version 1.3
-<6>[    0.526514][    T1] (0)[1|swapper/0]u32 classifier
-<6>[    0.526530][    T1] (0)[1|swapper/0]    input device check on
-<6>[    0.526548][    T1] (0)[1|swapper/0]    Actions configured
-<6>[    0.527119][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
-<6>[    0.527233][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
-<6>[    0.527483][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
-<6>[    0.527504][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
-<6>[    0.528211][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
-<6>[    0.528486][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
-<6>[    0.528508][    T1] (0)[1|swapper/0]IPsec XFRM device driver
-<6>[    0.528572][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
-<6>[    0.529546][    T1] (0)[1|swapper/0]Segment Routing with IPv6
-<6>[    0.529605][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
-<6>[    0.529679][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
-<6>[    0.530007][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
-<6>[    0.530617][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
-<6>[    0.530930][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
-<6>[    0.530954][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
-<6>[    0.531074][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
-<6>[    0.540422][    T1] (0)[1|swapper/0]registered taskstats version 1
-<5>[    0.540715][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
-<5>[    0.543672][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
-<6>[    0.555900][    T1] (0)[1|swapper/0]page_owner is disabled
-<5>[    0.556036][    T1] (0)[1|swapper/0]Key type .fscrypt registered
-<5>[    0.556055][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
-<6>[    0.556368][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
-<6>[    0.556569][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
-<6>[    0.596022][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
-<6>[    0.596041][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
-<6>[    0.596063][    T1] (0)[1|swapper/0]ALSA device list:
-<6>[    0.596082][    T1] (0)[1|swapper/0]  No soundcards found.
-<6>[    0.596981][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
-<6>[    0.597181][    T1] (0)[1|swapper/0]Run /init as init process
-<7>[    0.597199][    T1] (0)[1|swapper/0]  with arguments:
-<7>[    0.597216][    T1] (0)[1|swapper/0]    /init
-<7>[    0.597231][    T1] (0)[1|swapper/0]  with environment:
-<7>[    0.597248][    T1] (0)[1|swapper/0]    HOME=/
-<7>[    0.597264][    T1] (0)[1|swapper/0]    TERM=linux
-<12>[    0.700738][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
-<6>[    0.710963][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
-<12>[    0.848306][    T1] (0)[1|init]psl-init: >>> insmod 2 virtio_rpmsg_bus.ko 
-<6>[    0.859149][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
-<12>[    0.998611][    T1] (0)[1|init]psl-init: >>> insmod 3 psl_vivian_pci.ko 
-<4>[    1.005165][  T142] (0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
-<6>[    1.006272][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
-<6>[    1.006320][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
-<6>[    1.006362][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
-<6>[    1.007601][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
-<6>[    1.007844][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
-<12>[    1.146615][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 4 psl_vivian_mbox.ko 
-<6>[    1.154854][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
-<6>[    1.155078][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
-<12>[    1.294587][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 5 psl_liteipc.ko 
-<6>[    1.302162][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
-<6>[    1.302411][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
-<12>[    1.442635][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 6 psl_vivian_virtio.ko 
-<6>[    1.450282][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    1.450406][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
-<12>[    1.590751][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 7 psl_literpc.ko 
-<6>[    1.598461][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
-<6>[    1.598605][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
+<6>[    0.458719][   T12] (0)[12|kworker/u4:0]Freeing initrd memory: 3272K
+<5>[    0.502957][    T1] (0)[1|swapper/0]Key type asymmetric registered
+<5>[    0.502976][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
+<6>[    0.503022][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
+<6>[    0.503060][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
+<6>[    0.503082][    T1] (0)[1|swapper/0]io scheduler kyber registered
+<6>[    0.503114][    T1] (0)[1|swapper/0]io scheduler bfq registered
+<6>[    0.503996][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
+<6>[    0.504647][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+<6>[    0.504877][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+<6>[    0.504915][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+<6>[    0.504954][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+<6>[    0.504992][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+<4>[    0.505033][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+<6>[    0.505080][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+<6>[    0.505209][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+<6>[    0.505238][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
+<6>[    0.505263][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+<6>[    0.505291][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+<6>[    0.505320][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+<6>[    0.505358][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+<6>[    0.505546][    T1] (0)[1|swapper/0]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+<6>[    0.505607][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
+<6>[    0.505637][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
+<6>[    0.505667][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
+<6>[    0.505698][    T1] (0)[1|swapper/0]pci 0000:00:02.0: enabling Extended Tags
+<6>[    0.506851][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+<6>[    0.506885][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+<6>[    0.506919][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+<6>[    0.506952][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+<6>[    0.506978][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+<6>[    0.507006][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+<6>[    0.510131][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
+<6>[    0.514399][    T1] (0)[1|swapper/0]brd: module loaded
+<6>[    0.520172][    T1] (0)[1|swapper/0]loop: module loaded
+<6>[    0.520385][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
+<6>[    0.520966][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+<6>[    0.520992][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
+<6>[    0.521824][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
+<6>[    0.521982][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
+<6>[    0.522816][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
+<6>[    0.522864][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
+<6>[    0.523019][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
+<6>[    0.523405][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
+<6>[    0.523430][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+<6>[    0.523512][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
+<6>[    0.523562][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
+<6>[    0.523783][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
+<6>[    0.523872][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+<6>[    0.524166][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
+<6>[    0.524189][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
+<6>[    0.524209][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
+<6>[    0.524757][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
+<6>[    0.525821][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
+<6>[    0.525844][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
+<6>[    0.525899][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
+<6>[    0.526817][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+<6>[    0.527261][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
+<6>[    0.527281][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
+<6>[    0.527659][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
+<6>[    0.527835][    T1] (0)[1|swapper/0]GACT probability on
+<6>[    0.527854][    T1] (0)[1|swapper/0]Mirror/redirect action on
+<6>[    0.527885][    T1] (0)[1|swapper/0]netem: version 1.3
+<6>[    0.527913][    T1] (0)[1|swapper/0]u32 classifier
+<6>[    0.527929][    T1] (0)[1|swapper/0]    input device check on
+<6>[    0.527947][    T1] (0)[1|swapper/0]    Actions configured
+<6>[    0.528517][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
+<6>[    0.528632][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
+<6>[    0.528882][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
+<6>[    0.528902][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
+<6>[    0.529633][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
+<6>[    0.529908][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
+<6>[    0.529930][    T1] (0)[1|swapper/0]IPsec XFRM device driver
+<6>[    0.529995][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
+<6>[    0.530969][    T1] (0)[1|swapper/0]Segment Routing with IPv6
+<6>[    0.531007][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
+<6>[    0.531081][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
+<6>[    0.531409][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+<6>[    0.532019][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
+<6>[    0.532332][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
+<6>[    0.532356][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
+<6>[    0.532475][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
+<6>[    0.541860][    T1] (0)[1|swapper/0]registered taskstats version 1
+<5>[    0.542152][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
+<5>[    0.544987][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
+<6>[    0.557333][    T1] (0)[1|swapper/0]page_owner is disabled
+<5>[    0.557467][    T1] (0)[1|swapper/0]Key type .fscrypt registered
+<5>[    0.557486][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
+<6>[    0.557832][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
+<6>[    0.558028][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
+<6>[    0.597481][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
+<6>[    0.597500][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
+<6>[    0.597522][    T1] (0)[1|swapper/0]ALSA device list:
+<6>[    0.597540][    T1] (0)[1|swapper/0]  No soundcards found.
+<6>[    0.598460][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
+<6>[    0.598659][    T1] (0)[1|swapper/0]Run /init as init process
+<7>[    0.598677][    T1] (0)[1|swapper/0]  with arguments:
+<7>[    0.598694][    T1] (0)[1|swapper/0]    /init
+<7>[    0.598709][    T1] (0)[1|swapper/0]  with environment:
+<7>[    0.598726][    T1] (0)[1|swapper/0]    HOME=/
+<7>[    0.598742][    T1] (0)[1|swapper/0]    TERM=linux
+<12>[    0.702233][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
+<6>[    0.712413][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+<12>[    0.849780][    T1] (0)[1|init]psl-init: >>> insmod 2 virtio_rpmsg_bus.ko 
+<6>[    0.860561][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+<12>[    0.998621][    T1] (0)[1|init]psl-init: >>> insmod 3 psl_vivian_pci.ko 
+<4>[    1.005171][  T142] (0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
+<6>[    1.006276][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
+<6>[    1.006325][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
+<6>[    1.006366][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+<6>[    1.007606][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
+<6>[    1.007886][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
+<12>[    1.146609][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 4 psl_vivian_mbox.ko 
+<6>[    1.154845][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+<6>[    1.155077][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
+<12>[    1.294589][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 5 psl_liteipc.ko 
+<6>[    1.302207][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+<6>[    1.302435][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
+<12>[    1.442637][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 6 psl_vivian_virtio.ko 
+<6>[    1.450334][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.450573][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+<12>[    1.590753][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 7 psl_literpc.ko 
+<6>[    1.598777][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
+<6>[    1.598865][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
 <6>[    1.653595][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
-<6>[    1.655249][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
-<6>[    1.664595][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
-<6>[    1.664630][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
-<12>[    1.738747][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 8 psl_litequeue.ko 
-<6>[    1.747116][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
-<6>[    1.747274][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
-<12>[    1.887021][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 9 psl_vivian_testctl.ko 
-<6>[    1.894139][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
-<6>[    1.894242][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
-<12>[    2.051746][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
-<6>[    2.664641][  T272] [00:00:02](0)[272|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<6>[    2.664790][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
-<3>[    2.665052][  T272] [00:00:02](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    2.665430][  T272] [00:00:02](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    2.665982][   T48] [00:00:02](0)[48|kworker/u6:0]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
-<6>[    2.666037][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
-<3>[    2.741803][  T281] [00:00:02](0)[281|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: idr_alloc failed: -28
-<3>[    3.065308][  T285] [00:00:03](0)[285|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: invalid addr (src 0x40a, dst 0xffffffff)
-<6>[    3.110071][  T289] [00:00:03](0)[289|abi-tests]psl_litequeue psl_vivian.lq.16: LiteQueue offline
-<6>[    3.110486][  T289] [00:00:03](0)[289|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
-<6>[    3.111374][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_virtio psl_vivian.virtio.16: removed (0xa55 1, ignored 0, rejected tables 0, kicks 33, kick errors 0)
-<6>[    3.111604][  T289] [00:00:03](0)[289|abi-tests]psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 1, unmatched 0)
-<6>[    3.111997][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake done)
-<6>[    3.114134][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
-<6>[    3.114542][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
-<6>[    3.114583][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
-<6>[    3.114617][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
-<6>[    3.114651][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
-<6>[    3.114685][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: enabling Extended Tags
-<6>[    3.115929][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
-<6>[    3.115965][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
-<6>[    3.116001][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
-<6>[    3.116097][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
-<6>[    3.116139][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
-<6>[    3.118025][  T289] [00:00:03](0)[289|abi-tests]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
-<6>[    3.118114][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
-<6>[    3.118400][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    3.118729][    T9] [00:00:03](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
-<6>[    3.120150][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
-<6>[    3.616595][  T292] [00:00:03](0)[292|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
-<6>[    3.617056][   T49] [00:00:03](0)[49|kworker/0:2]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bec00000 n 254 esz 32 on (2,2)
-<6>[    3.626595][  T292] [00:00:03](0)[292|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
-<6>[    3.626631][   T49] [00:00:03](0)[49|kworker/0:2]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
-<6>[    4.626607][  T272] [00:00:04](0)[272|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<6>[    4.626779][    T9] [00:00:04](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
-<3>[    4.626853][  T272] [00:00:04](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    4.627178][  T272] [00:00:04](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    4.627934][   T48] [00:00:04](0)[48|kworker/u6:0]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
-<6>[    4.628028][   T48] [00:00:04](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
-<6>[    4.630716][  T300] [00:00:04](0)[300|abi-tests]psl_vivian_pci 0000:00:02.0: stalled
-<6>[    4.681137][  T300] [00:00:04](0)[300|abi-tests]psl_vivian_pci 0000:00:02.0: stall cleared
-<5>[    4.732079][  T302] [00:00:04](0)[302|abi-tests]psl_litequeue: creating queues on the AP side is not supported
-<6>[    4.739270][  T317] [00:00:04](0)[317|abi-tests]psl_litequeue psl_vivian.lq.16: LiteQueue offline
-<6>[    4.740526][    T9] [00:00:04](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (with AP instance)
-<6>[    4.749925][  T318] [00:00:04](0)[318|abi-tests]psl_vivian_pci 0000:00:02.0: stalled
-<6>[    4.749978][  T318] [00:00:04](0)[318|abi-tests]psl_vivian_pci 0000:00:02.0: stall cleared
-<12>[    4.781097][    T1] [00:00:04](0)[1|init]psl-init: >>> payload end rc=0
+<6>[    1.655751][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
+<6>[    1.665595][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
+<6>[    1.665630][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
+<12>[    1.738745][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 8 psl_litequeue.ko 
+<6>[    1.747166][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
+<6>[    1.747416][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+<12>[    1.887046][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 9 psl_vivian_testctl.ko 
+<6>[    1.894187][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
+<6>[    1.894257][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
+<12>[    2.051744][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
+<6>[    2.665641][  T272] [00:00:02](0)[272|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<6>[    2.665907][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
+<3>[    2.666087][  T272] [00:00:02](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    2.666446][  T272] [00:00:02](0)[272|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    2.666883][   T48] [00:00:02](0)[48|kworker/u6:0]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
+<6>[    2.666937][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
+<3>[    2.742166][  T281] [00:00:02](0)[281|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: idr_alloc failed: -28
+<3>[    3.065691][  T285] [00:00:03](0)[285|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: invalid addr (src 0x40a, dst 0xffffffff)
+<6>[    3.090369][  T289] [00:00:03](0)[289|abi-tests]psl_litequeue psl_vivian.lq.16: LiteQueue offline
+<6>[    3.090825][  T289] [00:00:03](0)[289|abi-tests]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+<6>[    3.091682][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_virtio psl_vivian.virtio.16: removed (0xa55 1, ignored 0, rejected tables 0, kicks 33, kick errors 0)
+<6>[    3.091921][  T289] [00:00:03](0)[289|abi-tests]psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 1, unmatched 0)
+<6>[    3.092314][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake done)
+<6>[    3.094447][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+<6>[    3.094856][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+<6>[    3.094897][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+<6>[    3.094931][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+<6>[    3.094965][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+<6>[    3.094999][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: enabling Extended Tags
+<6>[    3.096243][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+<6>[    3.096279][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+<6>[    3.096315][  T289] [00:00:03](0)[289|abi-tests]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+<6>[    3.096411][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
+<6>[    3.096453][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+<6>[    3.098341][  T289] [00:00:03](0)[289|abi-tests]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+<6>[    3.098430][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+<6>[    3.098716][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    3.099043][    T9] [00:00:03](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+<6>[    3.101175][  T289] [00:00:03](0)[289|abi-tests]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
+<6>[    3.597595][  T292] [00:00:03](0)[292|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
+<6>[    3.598070][   T49] [00:00:03](0)[49|kworker/0:2]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bec00000 n 254 esz 32 on (2,2)
+<6>[    3.607595][  T292] [00:00:03](0)[292|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
+<6>[    3.607631][   T49] [00:00:03](0)[49|kworker/0:2]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
+<6>[    4.607607][  T273] [00:00:04](0)[273|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<6>[    4.607779][    T9] [00:00:04](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
+<3>[    4.607853][  T273] [00:00:04](0)[273|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    4.608178][  T273] [00:00:04](0)[273|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    4.608930][  T272] [00:00:04](0)[272|kworker/u6:1]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
+<6>[    4.609024][  T272] [00:00:04](0)[272|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
+<6>[    4.611756][  T300] [00:00:04](0)[300|abi-tests]psl_vivian_pci 0000:00:02.0: stalled
+<6>[    4.662177][  T300] [00:00:04](0)[300|abi-tests]psl_vivian_pci 0000:00:02.0: stall cleared
+<5>[    4.713118][  T302] [00:00:04](0)[302|abi-tests]psl_litequeue: creating queues on the AP side is not supported
+<6>[    4.720325][  T317] [00:00:04](0)[317|abi-tests]psl_litequeue psl_vivian.lq.16: LiteQueue offline
+<6>[    4.721648][    T9] [00:00:04](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (with AP instance)
+<6>[    4.730822][  T318] [00:00:04](0)[318|abi-tests]psl_vivian_pci 0000:00:02.0: stalled
+<6>[    4.730876][  T318] [00:00:04](0)[318|abi-tests]psl_vivian_pci 0000:00:02.0: stall cleared
+<12>[    4.761077][    T1] [00:00:04](0)[1|init]psl-init: >>> payload end rc=0
 -----END PSL DMESG-----
 psl-init: done: modules ok=9 failed=0 payload_rc=0
-[    5.381843][  T620] [00:00:04](0)[620|poweroff]reboot: [STARTUP.Kernel.Shutdown] POWER_OFF
-[    5.381953][  T620] [00:00:04](0)[620|poweroff]reboot: Power down
-[bringup] exit=0 wall=5s
+[    5.361699][  T620] [00:00:04](0)[620|poweroff]reboot: [STARTUP.Kernel.Shutdown] POWER_OFF
+[    5.361809][  T620] [00:00:04](0)[620|poweroff]reboot: Power down
+[bringup] exit=0 wall=8s
 [bringup] init: psl-init: done: modules ok=9 failed=0 payload_rc=0
 [bringup] kernel panic lines: 0
 [bringup] info copro_pcie probe: no
@@ -1434,5 +1434,5 @@ psl-init: done: modules ok=9 failed=0 payload_rc=0
 [bringup] info liteipc domains online: no
 [bringup] info handshake timeout: no
 [bringup] info /dev/lq during payload: no
-[bringup] transcript: /stageb/out/p3/c/abi-disruptive/abi-disruptive.transcript 1270 lines sha256 e43be9961198793cc317b2b411f1042df4baa6b7d006acf74145d77b599a94e7
+[bringup] transcript: /stageb/out/p3/c/abi-disruptive/abi-disruptive.transcript 1270 lines sha256 baacee1c369181b5727cf436c8123dcd189cd353de106ac89c1491f496e2b7ac
 [bringup] verdict=PASS

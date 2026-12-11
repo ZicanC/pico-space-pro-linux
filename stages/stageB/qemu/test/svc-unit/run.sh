@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # svc-unit: build and run the host unit tests of the SERVICES modules of vivian-ep
+# (and of the CORE module vivian-hdma, stage B6)
 # with plain gcc (ASan + UBSan) in the stage-B tool container. No QEMU involved.
 #
 #   qemu/test/svc-unit/run.sh                 # modules from the main overlay
@@ -21,13 +22,15 @@ B=/tmp/svcu-build
 mkdir -p $B
 echo "svc-unit: sources $V"
 sha256sum $V/vivian-literpc.c $V/vivian-svc-tracking.c $V/vivian-svc-simctl.c $V/vivian-lq.c \
+          $V/vivian-svc-sensor.c $V/vivian-hdma.c \
           $V/vivian-log.c $V/vivian-hooks.c | sed 's#/stageb/##'
 gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
     -Wno-missing-field-initializers -Werror \
     -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer \
     -I$T/include -I$V -I$T $(pkg-config --cflags glib-2.0) \
-    $T/test-services.c $T/mock-env.c \
+    $T/test-services.c $T/test-sensor.c $T/test-hdma.c $T/mock-env.c \
     $V/vivian-literpc.c $V/vivian-svc-tracking.c $V/vivian-svc-simctl.c $V/vivian-lq.c \
+    $V/vivian-svc-sensor.c $V/vivian-hdma.c \
     $V/vivian-log.c $V/vivian-hooks.c \
     $(pkg-config --libs glib-2.0) -lm -o $B/svc-unit
 echo "svc-unit: built with gcc $(gcc -dumpversion) -fsanitize=address,undefined"

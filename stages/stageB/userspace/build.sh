@@ -16,6 +16,9 @@
 #   payload/{abi,scenario,cli}/   ready for initramfs/build-initramfs.sh -p (run.sh, common.sh,
 #          bin/, lib/, ref/)
 #   BUILDINFO.txt   tool versions, PICO_PATCHES, sha256 of every output
+# B8 (docs/b8-userspace.md): bin/sensor-abi (+ sensor-smoke when its source exists), bin/copro-cli-b8
+#   (always the fully patched pico-copro build), payload/b8/ (base of the sensor-abi, cli-imu and
+#   cli-timesync run names; definitions in drivers/test/p3/payloads/)
 # --patches selects which pico-copro build goes into bin/, lib/ and the payloads
 # (default: PICO_PATCHES from the environment, else 0 = baseline). Both builds are always made
 # and both test_host runs must pass.
@@ -33,7 +36,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --patches) PATCHES=$2; shift 2 ;;
     --no-selftest) SELFTEST=0; shift ;;
-    -h|--help) sed -n '3,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --tsync-tests) exec bash "$HERE/tsync-tests/build.sh" ;;   # B8: only out/b8/tsync/bin/tsync-abi
+    -h|--help) sed -n '3,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
 done

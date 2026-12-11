@@ -13,6 +13,13 @@
 #
 #   stock/bringup/run-stock.sh [options]
 #
+# Stage B8 opt-in: --sensor[=noals] also loads the stock copro_common, copro_sensor (and
+# copro_als) after the default list (stock/bringup/b8-sensor-demo.sh uses it).
+#
+# Stage B6 opt-in: --hdma also loads the stock copro_hdma.ko after the default list (and after the
+# --sensor modules); --hdma-test KO additionally loads the given own test module after it
+# (stock/hdma-test, stock/bringup/b6-hdma-demo.sh uses both).
+#
 # Example (P1-0 baseline, deterministic):
 #   stock/bringup/run-stock.sh --icount --log p1-infra-p10-baseline --wait 140 \
 #       --transcript logs/p1-infra-p10-baseline.transcript
@@ -31,7 +38,7 @@ STUB_MSM=$OUT_DIR/modbuild/stubs/psl_msm_pcie_stub/psl_msm_pcie_stub.ko
 ORDER=$STAGEB_DIR/stock/boot/copro-modules.order
 
 br_usage() {
-  sed -n '3,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   br_common_usage
 }
 
@@ -51,12 +58,42 @@ br_default_modules() {
   sed -e "s|^#STUB qcom_ipc_logging .*|$(br_c "$STUB_IPC")|" \
       -e "s|^#STUB pci-msm-drv .*|$(br_c "$STUB_MSM")|" \
       -e '/^#OPT /d' "$ORDER" | grep -Ev '^[[:space:]]*(#|$)'
+  # opt-in (B8, docs/b8-timesync-spec.md 1.1): the stock time_sync.ko as the 14th module
+  [ "${BR_STOCK_TSYNC:-0}" != 1 ] || echo /fwfs/vendor_dlkm/lib/modules/time_sync.ko
   if grep -q '^#STUB' "$ORDER" && sed -e '/^#STUB qcom_ipc_logging /d' -e '/^#STUB pci-msm-drv /d' "$ORDER" | grep -q '^#STUB'; then
     die "copro-modules.order has a #STUB line this runner does not know"
   fi
+  if [ -n "$RS_SENSOR" ]; then
+    echo /fwfs/vendor_dlkm/lib/modules/copro_common.ko
+    echo /fwfs/vendor_dlkm/lib/modules/copro_sensor.ko
+    [ "$RS_SENSOR" = noals ] || echo /fwfs/vendor_dlkm/lib/modules/copro_als.ko
+  fi
+  if [ -n "$RS_HDMA" ]; then
+    echo /fwfs/vendor_dlkm/lib/modules/copro_hdma.ko
+    [ -z "$RS_HDMA_TEST" ] || echo "$(br_c "$RS_HDMA_TEST")"
+  fi
+}
+
+# Stage B8 opt-in (docs/b8-model.md): --sensor appends the stock sensor modules copro_common,
+# copro_sensor, copro_als after the default list; --sensor=noals leaves copro_als out. Without
+# the option nothing changes. Not combined with --modules (give the full list there instead).
+# Stage B6 opt-in (docs/b6-model.md): --hdma appends the stock copro_hdma.ko (spec: no stubs, no DT
+# fragment needed), --hdma-test KO an own test module after it. Same rule as --sensor.
+RS_SENSOR="" RS_HDMA="" RS_HDMA_TEST=""
+br_parse_extra() {
+  case "$1" in
+    --hdma) RS_HDMA=1; BR_SHIFT=1 ;;
+    --hdma-test) RS_HDMA=1; RS_HDMA_TEST=$2; BR_SHIFT=2 ;;
+    --sensor) RS_SENSOR=als; BR_SHIFT=1 ;;
+    --sensor=noals) RS_SENSOR=noals; BR_SHIFT=1 ;;
+    *) return 1 ;;
+  esac
 }
 
 br_parse "$@"
+[ -z "$RS_SENSOR" ] || [ -z "$BR_MODULES" ] || die "--sensor only extends the default module list (not --modules)"
+[ -z "$RS_HDMA" ] || [ -z "$BR_MODULES" ] || die "--hdma only extends the default module list (not --modules)"
+[ -z "$RS_HDMA_TEST" ] || [ -f "$RS_HDMA_TEST" ] || die "--hdma-test: no such module: $RS_HDMA_TEST"
 KERNEL_HOST=$PSL_BOOT_DIR/boot/kernel
 [ -f "$KERNEL_HOST" ] || die "stock Image not found: $KERNEL_HOST"
 br_run stock /fw/boot/boot/kernel "$KERNEL_HOST" \

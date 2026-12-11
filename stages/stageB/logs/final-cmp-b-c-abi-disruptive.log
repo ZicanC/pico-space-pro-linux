@@ -1,4 +1,4 @@
-=== difftest compare 2026-12-11T13:13:49Z  pair b-c
+=== difftest compare 2026-12-11T20:41:01Z  pair b-c
 A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi-disruptive
    serial log: out/p3/b/abi-disruptive/serial.log
    transcript: out/p3/b/abi-disruptive/abi-disruptive.transcript
@@ -7,8 +7,8 @@ B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qem
    transcript: out/p3/c/abi-disruptive/abi-disruptive.transcript
 
 --- 1. boot
-a: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-stageb; stack psl; qemu dbf349d46a3d366c; modules expected 9
-b: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack psl; qemu dbf349d46a3d366c; modules expected 9
+a: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-stageb; stack psl; qemu 831d5d9dd9da2333; modules expected 9
+b: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack psl; qemu 831d5d9dd9da2333; modules expected 9
 
 --- 2. userspace stdout
 a: out/p3/b/abi-disruptive/serial.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)

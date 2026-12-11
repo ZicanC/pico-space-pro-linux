@@ -1,0 +1,114 @@
+# run-all.sh 2026-12-11T20:58:06Z  steps: summary  force=0 rebuild-payload=0
+# host Darwin arm64, docker 29.5.3, stageb-qemu /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu
+
+== summary    summary table, time, disk
+   -> PASS (0s)  log: logs/final-summary.log
+
+# stage B run-all summary 2026-12-11T20:58:06Z
+# model: build_id=b6-int-2026-12-11T19:23:54Z qemu_binary_sha256=831d5d9dd9da233354f3a146fcaff704e8c4a1beaf2c8442cad42b40e7f34ee5 
+STEP       RESULT        TIME  LOG                                DETAIL
+image      UP-TO-DATE      0s  logs/final-image.log               psl-stageb-base:1 present (400852c5db80, 2026-12-10T20:48:27)
+inputs     PASS            0s  logs/final-inputs.log              stock extraction + tarballs present: yes; free 15 GiB
+qemu       PASS            4s  logs/final-qemu.log                QEMU 11.1.4, binary 831d5d9dd9da2333 = qemu/MODEL_VERSION (b6-int-2026-12-11T19:23:54Z)
+dtb        PASS            2s  logs/final-dtb.log                 virt-copro.dtb regenerated: byte-identical (b6f29fcc53189281);virt-copro-smp1.dtb regenerated: byte-identical (bbe3515bd10e3185);virt-copro-topo2-smp1.dtb regenerated: byte-identical (eba4c5ceb0141d70)
+userspace  PASS           29s  logs/final-userspace.log           userspace + bionic root rebuilt; 5/9 rebuilt binaries byte-identical to the frozen payload (different: bin/copro-cli bin/test_host bin/driver-native-static lib/libpicocopro.so)
+payload    PASS            0s  logs/final-payload.log             snapshot verified (150 manifest lines), payload.sha256 fe18213e549af404
+tests      PASS           36s  logs/final-tests.log               qemu/test/run-all.sh: 15/15 PASS (2134 checks) -> logs/final-qtest-summary.log;compare.sh tests (run-compare.sh): 12 cases PASS, 0 FAIL, 1 SKIP, verdict: PASS
+p0         PASS           10s  logs/final-p0.log                  psl-init: done: modules ok=13 failed=0 payload_rc=0; 5/5 expects OK; verdict=PASS -> logs/final-p0-stock.log
+run-a      PASS          154s  logs/final-run-a.log               9 names x 2 runs: all verdict=PASS; 9/9 deterministic -> logs/final-a-determinism.log;reproduction: 164/164 files identical to the previous run, 0 different, 0 only before, 0 only now -> logs/final-a-reproduction.log
+a-sensor   PASS           19s  logs/final-a-sensor.log            sensor-smoke: [0-9]+ checks, 0 failed; psl-init: done: modules ok=16 failed=0 payload_rc=0; two runs: transcript identical -> logs/final-a-sensor-1.log
+
+# P3 matrix (run-all.sh compare) 2026-12-11T20:40:20Z
+# MODEL_VERSION matches (tree 9b980a506f951939cff38c8bef4f1d03212792acf6416c76adaf402daadcbb83, binary 831d5d9dd9da233354f3a146fcaff704e8c4a1beaf2c8442cad42b40e7f34ee5 on psl-stageb-qemu)
+# compare.sh aa0049ef905811f0  tnorm 9bf0cc8c5e25952f  tdiff 20092214fbda0754  tdiff-allow 2785c1fb23a5eff8 (4 entries)  userspace-allow c8993a006cdd4f44 (11 entries)
+# N12 rule O-2 (docs/p3-fixes.md section 7): batching counters with tdiff --batch-tolerance (semantic, strict, uncut); tolerated deltas listed as info, never counted
+NAME                   PAIR  SEMANTIC (verdict)                           STRICT    UNCUT (tdiff --no-cut)
+scenario-static        a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static        a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static        b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-dl            a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-dl            a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-dl            b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-vendor        a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+                             batching (info): ipc.d2c0 kick-word w=[0x1] a 18 / b 19; vq0 kick q=0 a 18 / b 19
+                             batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 19 / b 20; vq0 kick q=0 a 19 / b 20
+scenario-vendor        a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+                             batching (info): ipc.d2c0 kick-word w=[0x1] a 18 / b 19; vq0 kick q=0 a 18 / b 19
+                             batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 19 / b 20; vq0 kick q=0 a 19 / b 20
+scenario-vendor        b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-vendor-sysext a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor-sysext a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor-sysext b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+abi-common             a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-common             a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-common             b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+cli                    a-b   PASS (11/11 streams identical)               FAIL      IDENTICAL
+cli                    a-c   PASS (11/11 streams identical)               FAIL      IDENTICAL
+cli                    b-c   PASS (11/11 streams identical)               PASS      IDENTICAL
+scenario-static-topo2  a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static-topo2  a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static-topo2  b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+abi-disruptive         a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+                             userspace allow-list: applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+abi-disruptive         a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+                             userspace allow-list: applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+abi-disruptive         b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+abi-exhaustive         a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-exhaustive         a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+                             batching (info): ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+                             batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 26 / b 25; vq0 kick q=0 a 26 / b 25
+abi-exhaustive         b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+                             batching (info): ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+                             batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 26 / b 25; vq0 kick q=0 a 26 / b 25
+overall: PASS (27/27 semantic PASS, 27/27 uncut IDENTICAL, strict b-c 9/9 PASS; batching tolerance used (info) in 4 of 27 pairs)
+
+# B8 matrix (run-all.sh b8-compare) 2026-12-11T20:41:43Z
+# compare.sh aa0049ef905811f0  payload-norm bcef4694af1287b8  tnorm 9bf0cc8c5e25952f  tdiff 20092214fbda0754  tdiff-allow 2785c1fb23a5eff8 (4 entries, the P3 ones; none added for B8)
+# user output = the TAP / CLI section of the run (sensor-tap.txt, tsync-tap.txt, cli.txt), byte for byte; rules U6 and N19: docs/b8-integration.md
+NAME          PAIR  USER OUTPUT SEMANTIC (verdict)                           STRICT
+sensor-abi    a-b   IDENTICAL   PASS (12/12 streams identical)               FAIL
+sensor-abi    a-c   IDENTICAL   PASS (12/12 streams identical)               FAIL
+sensor-abi    b-c   IDENTICAL   PASS (12/12 streams identical)               PASS
+sensor-timer  a-b   IDENTICAL   PASS (12/12 streams identical)               FAIL
+sensor-timer  a-c   IDENTICAL   PASS (12/12 streams identical)               FAIL
+sensor-timer  b-c   IDENTICAL   PASS (12/12 streams identical)               PASS
+cli-imu       a-b   IDENTICAL   PASS (12/12 streams identical)               FAIL
+cli-imu       a-c   IDENTICAL   PASS (12/12 streams identical)               FAIL
+cli-imu       b-c   IDENTICAL   PASS (12/12 streams identical)               PASS
+cli-timesync  a-b   IDENTICAL   PASS (13/13 streams identical)               FAIL
+cli-timesync  a-c   IDENTICAL   PASS (13/13 streams identical)               FAIL
+cli-timesync  b-c   IDENTICAL   PASS (13/13 streams identical)               PASS
+tsync-abi     a-b   IDENTICAL   PASS (11/11 streams identical)               FAIL
+tsync-abi     a-c   IDENTICAL   PASS (11/11 streams identical)               FAIL
+tsync-abi     b-c   IDENTICAL   PASS (11/11 streams identical)               FAIL
+overall: PASS (user output 15/15 IDENTICAL, semantic 15/15 PASS, strict b-c 4/5 PASS)
+
+# B6 matrix (difftest/b6-matrix.sh) 2026-12-11T19:50:36Z
+# runs /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final  compare.sh aa0049ef905811f0  tnorm 9bf0cc8c5e25952f  tdiff-allow 2785c1fb23a5eff8 (4 entries)
+# user output = stdout.txt (hdma-test RESULT / SUMMARY + b6-h12 CHECK lines), byte for byte
+NAME     PAIR  USER OUTPUT  SEMANTIC (transcript)              STRICT
+xfer     a-b   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+xfer     a-c   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+xfer     b-c   IDENTICAL    IDENTICAL (streams: 29 compared,   PASS
+conc     a-b   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+conc     a-c   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+conc     b-c   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+errors   a-b   EXPECTED     IDENTICAL (streams: 27 compared,   FAIL
+errors   a-c   EXPECTED     IDENTICAL (streams: 27 compared,   FAIL
+errors   b-c   IDENTICAL    IDENTICAL (streams: 27 compared,   PASS
+align    a-b   INFO(20 lines) INFO (20 differences, section 4)   FAIL
+align    a-c   INFO(20 lines) INFO (20 differences, section 4)   FAIL
+align    b-c   IDENTICAL    IDENTICAL (streams: 27 compared,   PASS
+align b: 52 results, 26 model checksums match, 0 wrong (must be 0: mainline dw-edma is correct for every probed buffer)
+align c: 52 results, 26 model checksums match, 0 wrong (must be 0: mainline dw-edma is correct for every probed buffer)
+align a (stock, informational): 10 wrong result(s) with small / unaligned kmalloc buffers (finding F6), 0 of the page-aligned cases wrong (must be 0)
+overall: PASS (user output 12/12 as expected, semantic 10/12 IDENTICAL, strict 3/12 PASS)
+findings (real differences stock vs mainline): docs/b6-integration.md section 4
+
+config a reproduction: 164/164 files identical to the previous run, 0 different, 0 only before, 0 only now; reproduction verdict: BYTE-IDENTICAL
+
+run time (this invocation): 0 min 0 s
+disk: stageb-qemu 537M (out 241M, logs 149M, cache 135M); host free 20Gi
+docker (stage B): volumes psl-stageb-qemu 363.3MB; image psl-stageb-base:1 1.77GB 
+
+run-all.sh: done, all selected steps passed. Total time 0 min 0 s; disk used by stageb-qemu 537M. Summary: logs/final-summary.log

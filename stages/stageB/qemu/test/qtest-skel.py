@@ -33,7 +33,8 @@ SCENARIO = f"{OUT}/qtest-skel.scenario"
 MOCK_RPMSG = "--mock-rpmsg" in sys.argv[1:]
 EXPECTED_HOOKS = sorted(
     "a55-gate ap-queue call create-queue echo heartbeat help ipc-stall link-down "
-    "link-up lq-reply-len msi-test ns-query-raw pose produce state suspend".split()
+    "link-up lq-reply-len msi-test ns-query-raw pose produce state suspend "
+    "sensor-burst sensor-emit sensor-fault sensor-state tsync".split()      # last line: stage B8
     + ["x-ipc-a2v", "x-ipc-force-mem", "x-ipc-notify", "x-ipc-state", "x-ipc-v2a"]
     + (["x-rpmsg-a2v", "x-rpmsg-v2a-last"] if MOCK_RPMSG else []))
 

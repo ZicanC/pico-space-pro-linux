@@ -1,0 +1,40 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset
+1 S pci pci-cmd mem=1 bme=1
+2 S pci link state=up cycle=1
+3 S hook hook cmd=sensor-emit src=simctl args=1%203
+4 S lq sns-emit type=0x1 n=0x0 q=imu_raw_q slot=0x3
+5 S lq sns-emit type=0x1 n=0x1 q=imu_raw_q slot=0x4
+6 S lq sns-emit type=0x1 n=0x2 q=imu_raw_q slot=0x5
+7 S hook hook-done cmd=sensor-emit src=simctl len=4 reply=ok%203
+8 B lq sns-timer op=start
+9 B lq sns-emit type=0x2 n=0x0 q=imu_raw_q slot=0x6 src=timer
+10 B lq sns-emit type=0x2 n=0x1 q=imu_raw_q slot=0x7 src=timer
+11 B lq sns-timer op=stop
+12 S hook hook cmd=tsync src=simctl args=on
+13 S tsync tsync op=on
+14 S hook hook-done cmd=tsync src=simctl len=2 reply=ok
+15 S hook hook cmd=tsync src=simctl args=arm%2020000%201000%201
+16 S tsync tsync op=arm t0=0x4a817c800 period=0x3b9aca00 count=0x1
+17 S hook hook-done cmd=tsync src=simctl len=2 reply=ok
+18 S tsync pulse seq=0x0 tick=0x16ecc3d8 vts=0x5d40ce733 mcu_off=0x186a0 src=arm
+19 S lipc.0x30530705 ipc-rx d=4 c=5 mode=reg w=[0x30530705,0x0,0xd40ce733,0x5,0x186a0,0x0]
+20 D pci msi v=16
+21 S ipc.d4c5 ipc-ack d=4 c=5
+22 S rpmsg.v0x410 rpmsg dir=a2v src=ape#2 dst=0x410 len=17 data=63000000000000007473796e63206e6f77 raw=0x402
+23 S hook hook cmd=tsync src=simctl args=now
+24 S hook hook-done cmd=tsync src=simctl len=12 reply=ok%20384000000
+25 S rpmsg.v0x410 rpmsg dir=v2a src=0x410 dst=ape#2 len=20 data=63000000000000006f6b20333834303030303030 raw=0x402
+26 S rpmsg.v0x410 rpmsg dir=a2v src=ape#3 dst=0x410 len=19 data=63000000000000007473796e632070756c7365 raw=0x403
+27 S hook hook cmd=tsync src=simctl args=pulse
+28 S tsync pulse seq=0x1 tick=0x1bbed4f4 vts=0x6cf2080ba mcu_off=0x186a0 src=hook
+29 S hook hook-done cmd=tsync src=simctl len=14 reply=ok%201%20465491188
+30 S rpmsg.v0x410 rpmsg dir=v2a src=0x410 dst=ape#3 len=22 data=63000000000000006f6b203120343635343931313838 raw=0x403
+31 S lipc.0x30530705 ipc-rx d=4 c=5 mode=reg w=[0x30530705,0x1,0xcf2080ba,0x6,0x186a0,0x0]
+32 D pci msi v=16
+33 S ipc.d4c5 ipc-ack d=4 c=5
+34 S hook hook cmd=tsync src=simctl args=get%201
+35 S hook hook-done cmd=tsync src=simctl len=33 reply=ok%201%20465491188%2029244817594%20100000
+36 S hook hook cmd=tsync src=simctl args=off
+37 S tsync tsync op=off
+38 S hook hook-done cmd=tsync src=simctl len=2 reply=ok
