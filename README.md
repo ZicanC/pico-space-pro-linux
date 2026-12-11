@@ -16,6 +16,15 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 | 高通 `canoe` SoC（主板代号 `swan`） | Android 16 / Linux 6.12 | 应用、渲染、网络、存储、电源 |
 | 字节跳动 **Vivian** ASIC（8 × A55 + NPU/ISP/DPU） | Linux 5.10 / GNU 用户空间 | 14 路摄像头、SLAM、手势与眼动追踪、透视、头显显示链路 |
 
+<p align="center"><b>⬇ PICO Space Linux 转换后 ⬇</b></p>
+
+| 处理器 | 系统 | 职责 |
+|---|---|---|
+| 高通 `canoe` SoC | **Arch Linux ARM**（systemd）+ 原厂 GKI 6.12.58 内核与 vendor 模块，以后换主线内核；Android 保留为回退 | 自制 initramfs 引导和回退；`pico-copro` 兼容库与 Vivian 通信；Monado 提供 OpenXR；之上是合成器和应用 |
+| 字节跳动 **Vivian** ASIC | 不变：原厂 Linux 5.10 固件，当作黑盒 | 职责不变，经 LiteRPC / LiteQueue 向 Linux 提供位姿、传感器数据和显示控制 |
+
+> 目前在 QEMU 和模拟数据上验证，真机要等 bootloader 解锁。
+
 两者通过 PCIe 连接。所以 Linux 移植的主目标是**高通 SoC**，而追踪和显示要通过和 Vivian 通信来实现。详见 [docs/hardware/device-architecture.md](docs/hardware/device-architecture.md)。
 
 ## 目前进度
