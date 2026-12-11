@@ -25,7 +25,8 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 - [x] 解包全部分区，识别内核、设备树、系统属性、驱动和服务：[analysis/](analysis/README.md)
 - [x] 发现 Vivian 协处理器及其完整的 Linux 系统：[分析结论](analysis/reports/6.3.1-b19307/README.md)
 - [ ] 确认 SoC 商品名和上游 Linux 支持，完善硬件支持矩阵：[docs/hardware/support-matrix.md](docs/hardware/support-matrix.md)
-- [ ] 弄清高通与 Vivian 之间的 `copro` 通信协议
+- [x] 梳理高通与 Vivian 之间的 `copro` 协议架构：[docs/protocol/copro.md](docs/protocol/copro.md)
+- [ ] 还原 copro 协议的消息和共享内存格式
 - [ ] 最小 RootFS 在 QEMU 中启动
 
 完整路线见 [ROADMAP.md](ROADMAP.md)，每天的工作记录见 [docs/research-log/](docs/research-log/)。

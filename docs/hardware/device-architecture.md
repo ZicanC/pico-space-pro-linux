@@ -62,7 +62,7 @@
 
 | 部件 | 数量 | 证据 |
 |---|---|---|
-| OLED 屏 | 2（推测，每眼一块） | Vivian 的 `oled-*` 供电、2 × DPU |
+| OLED 屏 | 2（推测，每眼一块），BOE | Vivian 的 `oled-*` 供电、2 × DPU；`VstService.cfg` |
 | RGB 透视摄像头 | 2 | `rgb0-camera`、`rgb1-camera` |
 | 6DoF 追踪摄像头 | 4 HD + 2 SD | `6dofhd0-3`、`6dofsd0-1` |
 | 眼动摄像头 | 4 | `et0-3-camera` |
@@ -90,4 +90,4 @@
 3. 高通和 Vivian 之间显示走 DSI 还是别的通路。
 4. `vivid` 是什么。
 5. 头显侧有哪些芯片：SerDes 解串器型号、显示驱动 IC、`lrfpga` 对应的 FPGA。
-6. `copro_*` 的通信协议：消息格式、启动流程、位姿数据如何上报。
+6. `copro_*` 的消息格式和共享内存布局（架构已梳理，见 [docs/protocol/copro.md](../protocol/copro.md)）。

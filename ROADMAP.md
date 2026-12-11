@@ -69,7 +69,8 @@
 - [x] 确认 swanbox 的主 SoC 平台（高通 `canoe`）和 CPU 架构（ARM64）
 - [ ] 确认 `canoe` 商品名、GPU 型号，以及上游 Linux / Mesa 的支持情况
 - [x] 识别 XR 协处理器 Vivian 及其外设
-- [ ] 分析高通与 Vivian 之间的 `copro` 协议（启动、消息、位姿、透视、显示）
+- [x] 梳理 `copro` 协议架构（分层、服务目录、数据通路）：[docs/protocol/copro.md](docs/protocol/copro.md)
+- [ ] 还原 `copro` 的消息格式、共享内存布局和 PCIe BAR 布局
 - [ ] 确认 Vivian 与头显之间的连接（SerDes 型号）
 - [ ] 识别头显侧显示、摄像头、IMU、眼动等硬件及其数据通路
 - [ ] 列出每个组件的驱动与固件依赖

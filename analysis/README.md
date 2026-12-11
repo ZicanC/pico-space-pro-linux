@@ -34,8 +34,10 @@ bash   analysis/scripts/30_extract_filesystems.sh $V            # 解文件系�
 bash   analysis/scripts/50_boot_images.sh $V                    # 启动镜像 + ramdisk
 python3 analysis/scripts/40_collect_props.py /Volumes/psl-casefs/$V/fs ../work/$V/boot analysis/reports/$V
 python3 analysis/scripts/55_vivian.py ../work/$V/images ../work/$V/vivian analysis/reports/$V
+python3 analysis/scripts/56_vivian_rootfs.py ../work/$V/vivian/vivian_Image /Volumes/psl-casefs/$V/vivian_rootfs
 bash   analysis/scripts/60_device_tree.sh $V                    # 设备树
 python3 analysis/scripts/70_inventory.py ../work/$V analysis/reports/$V /Volumes/psl-casefs/$V/fs
+python3 analysis/scripts/80_copro.py /Volumes/psl-casefs/$V/fs ../work/$V/vivian analysis/reports/$V ../work/$V/copro.json
 ```
 
 | 脚本 | 做什么 | 报告 |
@@ -47,8 +49,10 @@ python3 analysis/scripts/70_inventory.py ../work/$V analysis/reports/$V /Volumes
 | `40_collect_props.py` | 汇总构建与硬件相关的系统属性 | `props.md` |
 | `50_boot_images.sh` | 解包启动镜像，读内核版本，解 ramdisk | `boot.md` |
 | `55_vivian.py` | 解析 Vivian 协处理器固件（PART_INFO、FIT、设备树、initramfs） | `vivian.md` |
+| `56_vivian_rootfs.py` | 把 Vivian 的内置 initramfs 解成目录 | — |
 | `60_device_tree.sh` | 拆分并反编译设备树，统计 compatible | `dt.md` |
 | `70_inventory.py` | 内核模块、固件、HAL、init 服务、APK 清单 | `inventory.md` |
+| `80_copro.py` | copro 协议栈静态清单：模块元信息、导出符号、依赖、设备节点 | `copro.md` |
 
 ## 报告
 

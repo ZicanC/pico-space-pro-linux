@@ -48,3 +48,4 @@ swanbox 里有**两颗**应用处理器：一颗高通 **canoe** 跑 Android 16�
 | [vivian.md](vivian.md) | Vivian 协处理器的固件、设备树、内核、initramfs |
 | [dt.md](dt.md) | 高通侧 98 个设备树，668 种 compatible |
 | [inventory.md](inventory.md) | 内核模块、固件、HAL、init 服务、APK |
+| [copro.md](copro.md) | copro 协议栈的模块、依赖、设备节点；解读见 [docs/protocol/copro.md](../../../docs/protocol/copro.md) |

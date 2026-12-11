@@ -26,8 +26,8 @@
 
 | 组件 | 芯片 / 型号 | 连接方式 | 驱动来源 | 固件依赖 | 证据 | 状态 |
 |---|---|---|---|---|---|---|
-| 主机–头显链路 | SerDes（推测），由 Vivian 端驱动 | 线缆 | Vivian 固件内 | | Vivian DT `serdes-*` 供电、`hmd-hotplug` | 推测 |
-| 显示（双目） | 2 × OLED（推测） | Vivian DSI TX → SerDes（推测） | Vivian DPU | `lrfpga`?、`dcp`? | Vivian DT `oled-*`、2 × DPU | 推测 |
+| 主机–头显链路 | SerDes（方案代号 "SL"），由 Vivian 端驱动 | 线缆 | Vivian 固件内 | | Vivian DT `serdes-*` 供电、`hmd-hotplug`；`VstService.cfg` | 已识别（型号待查） |
+| 显示（双目） | 2 × OLED（推测），面板厂商 BOE | Vivian DSI TX → SerDes（推测） | Vivian DPU | `lrfpga`?、`dcp`? | Vivian DT `oled-*`、2 × DPU；`VstService.cfg` `screen=BOE` | 推测 |
 | 光学 / 畸变校正 | | | | | | 待识别 |
 | 追踪摄像头 | 4 HD + 2 SD | Vivian CSI | Vivian 固件 | | Vivian DT | 已识别（型号待查） |
 | 透视摄像头 | 2 RGB | Vivian CSI | Vivian 固件 | | Vivian DT | 已识别（型号待查） |
