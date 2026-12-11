@@ -46,8 +46,8 @@
 - [x] 还原 copro 协议栈各层格式（LiteRPC、virtio、PCIe / IPC、Vivian 启动流程、LiteQueue；本地笔记，未发布）
 - [ ] 还原各服务的命令和数据格式（进行中：传感器服务）
 - [ ] 建立第二份固件备份并校验；确认固件的使用权限
-- [ ] 记录 AVB 启动验证结构
-- [ ] 识别剩余专有分区：`lrfpga`、`dcp`、`pdp`
+- [x] 记录 AVB 启动验证结构：[docs/firmware/partitions-avb.md](docs/firmware/partitions-avb.md)
+- [x] 识别剩余专有分区：`lrfpga`（Gowin FPGA 比特流）、`dcp` / `pdp`（高通协处理器固件）
 - [ ] 确认 `canoe` 商品名、GPU 型号，以及上游 Linux / Mesa 的支持情况
 - [ ] 确认 Vivian 与头显之间的连接（SerDes 型号），识别头显侧显示、摄像头、IMU、眼动硬件
 
@@ -55,7 +55,7 @@
 
 任一项不满足，就不进入真机实验。
 
-- [ ] 确认能否解锁 bootloader、引导自定义 boot / vendor_boot（向官方询问，或查找公开资料）
+- [ ] 确认能否解锁 bootloader、引导自定义 boot / vendor_boot（向官方询问，或查找公开资料）。AVB 结构已确认锁定设备会拒绝任何自定义启动镜像；ABL 只见 `oem unlock-token` 类命令，未见标准 `flashing unlock`，解锁很可能需要厂商 token
 - [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
 - [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
 - [ ] 准备串口或 adb 等调试手段；`video=vfb`、`qcom_geni_serial` 等 cmdline 线索需要再查
