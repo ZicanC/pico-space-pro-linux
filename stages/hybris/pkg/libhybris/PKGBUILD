@@ -1,0 +1,63 @@
+# libhybris：在 glibc 进程里加载 bionic 编译的 Android 库。
+# 上游 master（已合入 Android 16 的改动），用 "q" 链接器；头文件来自 android-headers（API 36）。
+pkgname=libhybris
+_commit=7079712a42ea2754adf747e70c6cc75764c8596e
+pkgver=0.1.0+r2026.06.24.g7079712
+pkgrel=1
+pkgdesc="Load bionic-linked Android libraries (EGL/GLES, Vulkan, HALs) from glibc programs"
+arch=('aarch64')
+url="https://github.com/libhybris/libhybris"
+license=('Apache-2.0')
+depends=('glibc' 'gcc-libs' 'wayland' 'libglvnd')
+makedepends=('git' 'android-headers' 'vulkan-headers')
+options=('!lto' '!strip')
+source=("libhybris::git+https://github.com/libhybris/libhybris.git#commit=${_commit}"
+        "0001-build-with-android16-headers.patch")
+sha256sums=('SKIP'
+            '92ef0a7aef6010337901762511426985424544b5e3378e1a31f42bf827648f8b')
+
+prepare() {
+  cd libhybris
+  for p in "$srcdir"/*.patch; do
+    [ -s "$p" ] && patch -Np1 -i "$p"
+  done
+  cd hybris
+  NOCONFIGURE=1 ./autogen.sh
+}
+
+build() {
+  cd libhybris/hybris
+  # 上游代码对新版 GCC 的若干诊断不干净；不改上游，只放宽告警
+  export CFLAGS="${CFLAGS/-Werror=format-security/} -Wno-error -fpermissive -Wno-incompatible-pointer-types -Wno-implicit-function-declaration -Wno-int-conversion"
+  export CXXFLAGS="${CXXFLAGS/-Werror=format-security/} -Wno-error -fpermissive"
+  # Android 16 头文件用了 clang 的可空性标注和 bionic 的可用性宏，GCC + glibc 下要补定义
+  export CPPFLAGS="$CPPFLAGS -include /usr/include/android/android-gcc-compat.h"
+  ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var \
+    --enable-arch=arm64 \
+    --with-android-headers=/usr/include/android \
+    --enable-wayland --enable-glvnd \
+    --enable-property-cache \
+    --enable-adreno-quirks \
+    --with-default-egl-platform=wayland \
+    --with-default-hybris-ld-library-path=/vendor/lib64/egl:/vendor/lib64/hw:/vendor/lib64:/odm/lib64:/system_ext/lib64:/system/lib64
+  make -j"${JOBS:-3}"
+}
+
+package() {
+  cd libhybris/hybris
+  make DESTDIR="$pkgdir" install
+  # 保留符号，便于在真机上调试链接器问题；去掉 libtool 产物
+  find "$pkgdir" -name '*.la' -delete
+  # 与 libglvnd / mesa 重复的 Khronos 头文件：用发行版的
+  rm -rf "$pkgdir"/usr/include/{EGL,GLES,GLES2,GLES3,KHR,GL,CL,vulkan}
+  # 会顶替系统同名库的封装库（Vulkan 加载器、OpenCL、wayland-egl）：放到单独目录，
+  # 需要走 Android 驱动的进程用 LD_LIBRARY_PATH=/usr/lib/libhybris/replace 选用
+  install -d "$pkgdir/usr/lib/libhybris/replace"
+  for l in libvulkan libOpenCL libwayland-egl; do
+    for f in "$pkgdir"/usr/lib/$l.so*; do
+      [ -e "$f" ] || [ -L "$f" ] || continue
+      mv "$f" "$pkgdir/usr/lib/libhybris/replace/"
+    done
+  done
+  rm -f "$pkgdir"/usr/lib/pkgconfig/{vulkan,OpenCL,wayland-egl}.pc
+}

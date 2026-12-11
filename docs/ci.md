@@ -26,7 +26,7 @@
 | 工作流 | 触发 | 做什么 | 约耗时 |
 |---|---|---|---|
 | `hygiene.yml` | 每次 push | 见下一节 | 1 分钟 |
-| `pico-copro.yml` | `lib/pico-copro/**` | arm64 gcc、arm64 clang、arm64 gcc + ASan/UBSan、x86_64 gcc 四种组合：`-Werror` 编译 `all` 和 `libpicocopro.so`，`make check`（90 项） | 每项 < 1 分钟 |
+| `pico-copro.yml` | `lib/pico-copro/**` | arm64 gcc、arm64 clang、arm64 gcc + ASan/UBSan、x86_64 gcc 四种组合：`-Werror` 编译 `all` 和 `libpicocopro.so`，`make check`（232 项） | 每项 < 1 分钟 |
 | `devtools.yml` | `devtools/**` | Python 3.9 和 3.14 跑 `python -m unittest discover -s tests/unit`（312 项）；3.14 上加 `-W error::DeprecationWarning`。`TMPDIR` 挂在开了 reflink 的 XFS 回环盘上（见下文） | 1 分钟 |
 | `monado.yml` | `monado/pico-swan/**`、`lib/pico-copro/{src,include}/**` | 浅克隆 Monado `v25.1.0` 并核对提交号 `3b450e37…`，`apply-patch.sh`；用 `monado/pico-swan/docker/Dockerfile` 的镜像跑 `build.sh`（cmake + ninja + ctest 23 项）、`run-tests.sh`（两种配置）、`run-sim.sh`（copro-sim 隐藏测试 + sim 源冒烟）、`run-service.sh`（合成源冒烟） | 首次约 15 分钟，镜像缓存命中后约 8 分钟（估计） |
 | `stagea.yml` | `stages/stageA/initramfs/**`、`stages/stageA/logs/initramfs-build.log` | 在 `debian:bookworm` 里跑 `initramfs/in-container/build.sh`（不挂原厂 ramdisk）：静态 `psl-tool`（`-Werror`）及其 SHA-256 自检、busybox ash 单元测试（15 项）、钩子语法和静态链接守卫、组装 cpio；产物的 SHA-256 和 `logs/initramfs-build.log` 记录的比较，不同时给警告 | 2 分钟 |

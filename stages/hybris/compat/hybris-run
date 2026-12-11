@@ -1,0 +1,8 @@
+#!/bin/sh
+# hybris-run：带上 bionic 兼容垫片运行一个用 libhybris 的 glibc 程序。
+#   hybris-run <程序> [参数…]
+# 属性区不可用（容器没起）时用 HYBRIS_ANDROID_SDK_VERSION 告诉 libhybris 选 Android 10+ 的链接器。
+LIB=/usr/lib/libpsl-bionic-compat.so
+export LD_PRELOAD="$LIB${LD_PRELOAD:+:$LD_PRELOAD}"
+[ -e /dev/__properties__/property_info ] || export HYBRIS_ANDROID_SDK_VERSION="${HYBRIS_ANDROID_SDK_VERSION:-36}"
+exec "$@"

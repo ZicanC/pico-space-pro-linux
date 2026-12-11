@@ -1,0 +1,15 @@
+[Unit]
+Description=PSL: mount Android partitions and APEXes (read-only)
+DefaultDependencies=no
+After=local-fs.target
+Before=psl-android-container.service
+ConditionPathExists=/etc/psl/android-mounts.conf
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/psl-android-mount mount
+ExecStop=/usr/bin/psl-android-mount umount
+
+[Install]
+WantedBy=multi-user.target

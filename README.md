@@ -47,7 +47,7 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 analysis/      固件分析区：可复现脚本 + 生成的报告
 research/      逆向笔记与分析脚本（仓库须保持私有，见 docs/workspace.md）
 lib/           pico-copro：Linux 侧 copro 兼容库
-stages/        各阶段的构建、测试与验证记录（stageA、stageB）
+stages/        各阶段的构建、测试与验证记录（stageA、stageB、hybris）
 devtools/      psl 开发工具：SDK、虚拟设备、部署调试、打包
 docs/          研究文档：固件报告、硬件矩阵、研究日志
 tools/         自研分析工具（MIT）

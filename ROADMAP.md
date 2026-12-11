@@ -77,7 +77,7 @@
 ### A3. Arch 用户空间
 
 - [x] 制作 Arch Linux ARM（aarch64）rootfs，写成可复现的构建脚本（两次构建逐位相同）
-- [ ] 安装 libhybris 和 Android vendor 库容器（bionic 链接器、`/vendor`、`/odm`），桥接 GPU、相机等专有用户态
+- [ ] 安装 libhybris 和 Android vendor 库容器（bionic 链接器、`/vendor`、`/odm`），桥接 GPU、相机等专有用户态（进行中：三个软件包可复现构建；QEMU 里原厂库能加载，原厂 init 和 servicemanager 能在容器里运行；GPU 渲染和各 HAL 待真机）：[stages/hybris/](stages/hybris/README.md)
 - [ ] 基础硬件：USB / adb、Wi-Fi、蓝牙、存储、电源和电池、温控
 
 ### A4. Vivian 与 copro（复用原厂）

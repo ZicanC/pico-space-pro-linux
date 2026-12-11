@@ -1,0 +1,40 @@
+# android-headers：libhybris 编译时需要的 Android 16（API 36）头文件。
+# 来源是 AOSP android-16.0.0_r1 的 7 个项目（提交号见 aosp.lock），由 fetch-aosp.sh
+# 打成确定性的 tar；提取脚本是 libhybris 自带的 utils/extract-headers.sh。
+pkgname=android-headers
+_aosp_tag=android-16.0.0_r1
+_api=36
+_hybris_commit=7079712a42ea2754adf747e70c6cc75764c8596e
+pkgver=16.0.0.r1
+pkgrel=1
+pkgdesc="Android 16 (API ${_api}) platform headers for building libhybris"
+arch=('any')
+url="https://android.googlesource.com/"
+license=('Apache-2.0')
+provides=("android-headers-${_api}")
+source=("aosp-${_aosp_tag}.tar"
+        "extract-headers-${_hybris_commit:0:12}.sh::https://raw.githubusercontent.com/libhybris/libhybris/${_hybris_commit}/utils/extract-headers.sh")
+sha256sums=('f6f71fc0ec10994bacb7b1d14e8eb15fcb0c3771b0d4bb2bdecf8f7630a259e1'
+            '09bf04600a9541f92789e8f4b5f88e0bf98ee65ee82d3da5b1dcfd4e08d79a8f')
+
+prepare() {
+  cd "aosp-${_aosp_tag}"
+  # Android 10 以后头文件搬了位置；补上 extract-headers.sh 仍在用的旧路径
+  ln -sfn ../../logging/liblog/include/log system/core/include/log
+  ln -sfn ../../logging/liblog/include/android system/core/include/android
+  ln -sfn ../libcutils/include/private system/core/include/private
+}
+
+package() {
+  local dest="$pkgdir/usr/include/android"
+  sh "$srcdir/extract-headers-${_hybris_commit:0:12}.sh" -v 16.0.0 \
+     -p /usr/include/android "$srcdir/aosp-${_aosp_tag}" "$dest" >/dev/null
+  # extract-headers.sh 会写入生成时间和本机 git 信息：去掉，保证可复现
+  rm -f "$dest/git-revisions.txt" "$dest/SOURCE_GIT_REVISION_INFO" "$dest/Makefile" "$dest/manifest.xml"
+  install -Dm644 "$startdir/aosp.lock" "$dest/aosp.lock"
+  install -Dm644 "$startdir/android-gcc-compat.h" "$dest/android-gcc-compat.h"
+  sed -i 's|^Cflags:.*|Cflags: -I/usr/include/android -include /usr/include/android/android-gcc-compat.h|' "$dest/android-headers.pc"
+  install -d "$pkgdir/usr/lib/pkgconfig"
+  mv "$dest/android-headers.pc" "$pkgdir/usr/lib/pkgconfig/android-headers.pc"
+  find "$dest" -type f -exec chmod 644 {} +
+}

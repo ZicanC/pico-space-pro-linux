@@ -5,13 +5,15 @@
 # 不入库：原厂固件与提取物、原厂二进制及其反汇编/调试信息、构建产物与缓存、
 #         上游项目的原样拷贝（Monado 源码树、AOSP avb/mkbootimg）。规则见 SECURITY.md。
 #
-# 用法：tools/sync-work.sh [--dry-run]
+# 用法：tools/sync-work.sh [--dry-run] [work 子目录...]
+#   不给子目录时同步全部；给了就只同步列出的（如 hybris stageA）。
 #   WORK 默认 ~/Documents/GitHub/pico-space-linux-work.nosync
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 WORK=${WORK:-$HOME/Documents/GitHub/pico-space-linux-work.nosync}
 DRY=()
-[ "${1:-}" = "--dry-run" ] && DRY=(--dry-run)
+[ "${1:-}" = "--dry-run" ] && { DRY=(--dry-run); shift; }
+ONLY=("$@")
 
 [ -d "$WORK" ] || { echo "找不到 WORK=$WORK" >&2; exit 1; }
 
@@ -33,6 +35,10 @@ COMMON=(
 
 sync() {  # sync <work 子目录> <仓库目标> [额外规则...]
   local src=$1 dst=$2; shift 2
+  if [ ${#ONLY[@]} -gt 0 ]; then
+    local hit=0 o; for o in "${ONLY[@]}"; do [ "$o" = "$src" ] && hit=1; done
+    [ $hit = 1 ] || return 0
+  fi
   [ -d "$WORK/$src" ] || { echo "跳过（不存在）：$src"; return; }
   mkdir -p "$REPO/$dst"
   rsync -a --delete --prune-empty-dirs ${DRY[@]+"${DRY[@]}"} "${COMMON[@]}" "$@" \
@@ -49,3 +55,8 @@ sync monado-pico  monado/pico-swan --exclude='/monado/'   # 上游 Monado 源码
 sync stageA       stages/stageA
 sync stageb-qemu  stages/stageB
 sync devtools     devtools
+# A3：日志里只收测试结果、汇总和审计表；原厂属性转储、内核日志、带本机路径的控制台输出不收
+sync hybris       stages/hybris \
+  --exclude='/logs/*.out' --exclude='/logs/getprop.txt' --exclude='/logs/init-kmsg.txt' --exclude='/logs/dmesg-*' \
+  --exclude='/logs/logcat-tail.txt' --exclude='/logs/build-try.log' --exclude='/logs/build-packages-repro.log' \
+  --exclude='/logs/repro.diff' --exclude='/logs/stock-images.log'

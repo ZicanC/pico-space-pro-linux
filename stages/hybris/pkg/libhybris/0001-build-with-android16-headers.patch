@@ -1,0 +1,41 @@
+diff --git a/hybris/tests/Makefile.am b/hybris/tests/Makefile.am
+index a637dcc..f26f21f 100644
+--- a/hybris/tests/Makefile.am
++++ b/hybris/tests/Makefile.am
+@@ -7,7 +7,6 @@ bin_PROGRAMS = \
+ 	test_sf \
+ 	test_sensors \
+ 	test_input \
+-	test_lights \
+ 	test_vibrator \
+ 	test_media \
+ 	test_recorder \
+@@ -216,15 +215,6 @@ test_sensors_LDADD = \
+ 	$(top_builddir)/common/libhybris-common.la \
+ 	$(top_builddir)/hardware/libhardware.la
+ 
+-test_lights_SOURCES = test_lights.c
+-test_lights_CFLAGS = \
+-	-I$(top_srcdir)/include \
+-	$(ANDROID_HEADERS_CFLAGS)
+-
+-test_lights_LDADD = \
+-	$(top_builddir)/common/libhybris-common.la \
+-	$(top_builddir)/hardware/libhardware.la
+-
+ test_ui_SOURCES = test_ui.c
+ test_ui_CFLAGS = \
+ 	-I$(top_srcdir)/include \
+diff --git a/hybris/vulkan/vulkan.c b/hybris/vulkan/vulkan.c
+index 915ece6..1d94cd1 100644
+--- a/hybris/vulkan/vulkan.c
++++ b/hybris/vulkan/vulkan.c
+@@ -671,7 +671,7 @@ VULKAN_IDLOAD(vkCreatePrivateDataSlotEXT);
+ VULKAN_IDLOAD(vkDestroyPrivateDataSlotEXT);
+ VULKAN_IDLOAD(vkSetPrivateDataEXT);
+ VULKAN_IDLOAD(vkGetPrivateDataEXT);
+-#if VK_HEADER_VERSION >= 269
++#if VK_HEADER_VERSION >= 269 && defined(VK_ENABLE_BETA_EXTENSIONS)
+ VULKAN_IDLOAD(vkCreateCudaModuleNV);
+ VULKAN_IDLOAD(vkGetCudaModuleCacheNV);
+ VULKAN_IDLOAD(vkCreateCudaFunctionNV);

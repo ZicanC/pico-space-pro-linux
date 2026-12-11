@@ -1,0 +1,50 @@
+# psl-hybris：PSL 的 Android vendor 库加载环境。
+#   - libpsl-bionic-compat.so / hybris-run：让 libhybris 配合未打补丁的原厂 bionic
+#   - psl-apex、psl-android-mount：/android、/vendor、/odm、/apex 的挂载布局
+#   - psl-android-container、init.psl.rc：用原厂 init 起精简的 Android 环境（servicemanager、HAL）
+#   - 自测程序（hybris-load、hybris-func、scan-libs.sh、tls-audit.py）
+# 源码在 hybris/ 目录里，构建脚本先把它们拷到 $startdir/files。
+pkgname=psl-hybris
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="PSL Android vendor library environment: bionic compat shim, APEX/partition layout, Android container"
+arch=('aarch64')
+url="https://github.com/libhybris/libhybris"
+license=('MIT')
+depends=('libhybris' 'zlib' 'bash' 'util-linux')
+optdepends=('python: tls-audit.py' 'binutils: tls-audit.py')
+backup=('etc/psl/android-mounts.conf')
+options=('!lto' '!strip')
+
+build() {
+  local f="$startdir/files"
+  mkdir -p "$srcdir/b" && cd "$srcdir/b"
+  local cf="-O2 -g -Wall -ffile-prefix-map=$f=. -ffile-prefix-map=$srcdir=."
+  gcc $cf -fPIC -shared -Wl,-soname,libpsl-bionic-compat.so -o libpsl-bionic-compat.so "$f/compat/psl-bionic-compat.c" -lhybris-common -ldl
+  gcc $cf -fPIE -c -o psl-tlspad.o "$f/compat/psl-tlspad.c"
+  gcc $cf -o psl-apex "$f/layout/psl-apex.c" -lz
+  gcc $cf -o hybris-load "$f/tests/hybris-load.c" -lhybris-common
+  gcc $cf -o hybris-func "$f/tests/hybris-func.c" -lhybris-common -lpthread
+  gcc $cf -o tls-exe-nopad "$f/tests/tls-exe.c" -lhybris-common
+  gcc $cf -o tls-exe-pad psl-tlspad.o "$f/tests/tls-exe.c" -Wl,--export-dynamic-symbol=psl_bionic_tls_pad -lhybris-common
+  gcc $cf -o psl-selinux-load "$f/container/psl-selinux-load.c"
+}
+
+package() {
+  local f="$startdir/files" b="$srcdir/b" l="$pkgdir/usr/lib/psl/hybris"
+  install -Dm755 "$b/libpsl-bionic-compat.so" "$pkgdir/usr/lib/libpsl-bionic-compat.so"
+  install -Dm755 "$f/compat/hybris-run" "$pkgdir/usr/bin/hybris-run"
+  install -Dm755 "$f/layout/psl-android-mount" "$pkgdir/usr/bin/psl-android-mount"
+  install -Dm755 "$f/container/psl-android-container" "$pkgdir/usr/bin/psl-android-container"
+  install -Dm755 "$b/psl-apex" "$l/psl-apex"
+  install -Dm755 "$b/psl-selinux-load" "$l/psl-selinux-load"
+  install -Dm644 "$b/psl-tlspad.o" "$l/psl-tlspad.o"
+  install -Dm644 "$f/compat/psl-tlspad.c" "$l/psl-tlspad.c"
+  install -Dm644 "$f/container/init.psl.rc" "$l/init.psl.rc"
+  install -Dm644 "$f/layout/android-mounts.conf.example" "$pkgdir/etc/psl/android-mounts.conf"
+  install -Dm644 "$f/layout/psl-android-mount.service" "$pkgdir/usr/lib/systemd/system/psl-android-mount.service"
+  install -Dm644 "$f/container/psl-android-container.service" "$pkgdir/usr/lib/systemd/system/psl-android-container.service"
+  for t in hybris-load hybris-func tls-exe-nopad tls-exe-pad; do install -Dm755 "$b/$t" "$l/tests/$t"; done
+  install -Dm755 "$f/tests/scan-libs.sh" "$l/tests/scan-libs.sh"
+  install -Dm755 "$f/tools/tls-audit.py" "$l/tests/tls-audit.py"
+}

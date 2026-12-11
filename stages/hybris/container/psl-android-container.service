@@ -1,0 +1,16 @@
+[Unit]
+Description=PSL: Android container (stock init, servicemanager, vendor HALs)
+Requires=psl-android-mount.service
+After=psl-android-mount.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/psl-android-container start
+ExecStartPost=/usr/bin/psl-android-container wait-ready 120
+ExecStop=/usr/bin/psl-android-container stop
+# 容器进程会被 Android init 移到它自己的 cgroup 里：由 stop 命令按根目录清理
+KillMode=none
+
+[Install]
+WantedBy=multi-user.target

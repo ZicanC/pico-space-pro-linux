@@ -1,0 +1,92 @@
+#!/bin/bash
+# psl-android-mount：把 Android 分区按 PSL 的布局只读挂好（README §5）。
+#
+#   psl-android-mount mount|umount|status [--config 文件]
+#
+#   /android                 Android 根（system-as-root 的 system 分区）
+#   /android/{system_ext,product,vendor,odm,vendor_dlkm,…}   其余分区
+#   /android/apex            tmpfs + 各 APEX 的 payload（psl-apex，不经 apexd）
+#   /system /system_ext /product /vendor /odm /apex          glibc 一侧的同路径视图（绑定挂载）
+#
+# 配置文件（默认 /etc/psl/android-mounts.conf）每行：
+#   <挂载点（相对 /android，根写 /）> <来源> [文件系统类型]
+# 来源可以是块设备、镜像文件（回环）或目录（绑定）。来源不存在的可选行以 ? 开头。
+# APEX 清单：变量行 APEX=名字,名字…（默认见下）。
+set -euo pipefail
+CONF=/etc/psl/android-mounts.conf
+CMD=${1:-status}; shift || true
+while [ $# -gt 0 ]; do case $1 in --config) CONF=$2; shift 2 ;; *) echo "未知参数 $1" >&2; exit 64 ;; esac; done
+ROOT=/android
+VIEWS="system system_ext product vendor odm apex"
+APEX_DEFAULT=com.android.runtime,com.android.art,com.android.i18n,com.android.tzdata,com.android.vndk.v34
+PSL_APEX=${PSL_APEX:-/usr/lib/psl/hybris/psl-apex}
+
+say() { echo "psl-android-mount: $*"; }
+is_mounted() { awk -v m="$1" '$5==m{f=1} END{exit !f}' /proc/self/mountinfo; }
+
+do_mount_one() { # 挂载点 来源 类型
+  local mp=$1 src=$2 type=${3:-auto} tgt
+  [ "$mp" = / ] && tgt=$ROOT || tgt=$ROOT/${mp#/}
+  if is_mounted "$tgt"; then say "已挂载 $tgt"; return 0; fi
+  [ -d "$tgt" ] || mkdir -p "$tgt" 2>/dev/null || { say "挂载点 $tgt 不存在（Android 根里没有这个目录）"; return 1; }
+  if [ -d "$src" ]; then
+    mount --bind "$src" "$tgt" && mount -o remount,bind,ro "$tgt"
+  elif [ -b "$src" ]; then
+    mount -t "$type" -o ro "$src" "$tgt"
+  elif [ -f "$src" ]; then
+    mount -t "$type" -o ro,loop "$src" "$tgt"
+  else
+    say "来源不存在: $src"; return 1
+  fi
+  say "挂载 $src -> $tgt"
+}
+
+cmd_mount() {
+  [ -f "$CONF" ] || { say "没有配置文件 $CONF"; exit 1; }
+  mkdir -p $ROOT
+  local apex=$APEX_DEFAULT rc=0
+  # 根必须先挂：按挂载点长度排序（不用进程替换：早期环境里可能没有 /dev/fd）
+  local list; list=$(grep -v '^APEX=' "$CONF" | grep -vE '^[[:space:]]*(#|$)' | awk '{print length($1), $0}' | sort -n | cut -d' ' -f2-)
+  local a; a=$(sed -n 's/^APEX=//p' "$CONF" | tail -1); [ -n "$a" ] && apex=$a
+  local mp src type opt
+  while read -r mp src type; do
+    [ -n "$mp" ] || continue
+    opt=0; case $mp in \?*) opt=1; mp=${mp#\?} ;; esac
+    if [ $opt = 1 ] && [ ! -e "$src" ]; then say "跳过可选项 $mp（$src 不存在）"; continue; fi
+    do_mount_one "$mp" "$src" "${type:-auto}" || rc=1
+  done <<LIST
+$list
+LIST
+  [ $rc = 0 ] || { say "有分区没挂上"; exit 1; }
+  # APEX：不经 apexd，直接回环挂 payload
+  if ! is_mounted $ROOT/apex; then
+    mount -t tmpfs -o mode=0755,nodev,nosuid tmpfs $ROOT/apex
+  fi
+  local dirs=()
+  for d in $ROOT/system/apex $ROOT/system_ext/apex $ROOT/vendor/apex $ROOT/odm/apex; do [ -d "$d" ] && dirs+=("$d"); done
+  "$PSL_APEX" mount-all $ROOT/apex --only "$apex" "${dirs[@]}" || say "警告：有 APEX 没挂上"
+  # glibc 一侧的同路径视图。必须是挂载而不是软链接：链接器会按真实路径核对命名空间。
+  for v in $VIEWS; do
+    [ -d $ROOT/$v ] || continue
+    mkdir -p /$v
+    is_mounted /$v || mount --rbind $ROOT/$v /$v
+  done
+  say "完成"
+}
+
+cmd_umount() {
+  for v in $VIEWS; do is_mounted /$v && umount -R /$v || true; done
+  is_mounted $ROOT && umount -R $ROOT || true
+  say "已卸载"
+}
+
+cmd_status() {
+  local ok=0
+  for p in $ROOT $ROOT/vendor $ROOT/odm $ROOT/apex/com.android.runtime /system /vendor /odm /apex; do
+    if is_mounted "$p"; then echo "  挂载  $p"; else echo "  未挂  $p"; ok=1; fi
+  done
+  [ -x /apex/com.android.runtime/bin/linker64 ] && echo "  bionic 链接器: /apex/com.android.runtime/bin/linker64" || ok=1
+  return $ok
+}
+
+case $CMD in mount) cmd_mount ;; umount) cmd_umount ;; status) cmd_status ;; *) echo "用法: $0 mount|umount|status [--config 文件]" >&2; exit 64 ;; esac

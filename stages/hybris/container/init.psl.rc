@@ -1,0 +1,65 @@
+# PSL 的 Android 容器用的 init.rc：绑定挂载到 /system/etc/init/hw/init.rc 上，替换原厂那份。
+# 原厂 init（second_stage）照常解析 /{system,system_ext,vendor,odm}/etc/init/*.rc 里的服务定义，
+# 但只有这里显式 start 的服务会启动：不挂分区、不起 zygote / surfaceflinger / vold。
+# 本文件先被解析，所以这里的同名服务定义优先于原厂的（去掉了 critical / reboot_on_failure：
+# 容器没有 PID 命名空间，init 的重启路径会重启整机）。
+
+import /init.environ.rc
+
+on early-init
+    # init 刚在 /apex 上挂了一个空 tmpfs。psl-android-container 会在这一行后面插入
+    # "mkdir /apex/<名字>" + "mount none /oem/<名字> /apex/<名字> bind rec"（每个 APEX 一组）
+    mkdir /linkerconfig/bootstrap 0755
+    mkdir /linkerconfig/default 0755
+    write /linkerconfig/bootstrap/ld.config.txt \#
+    write /linkerconfig/default/ld.config.txt \#
+    chmod 644 /linkerconfig/bootstrap/ld.config.txt
+    chmod 644 /linkerconfig/default/ld.config.txt
+    mount none /linkerconfig/bootstrap /linkerconfig bind rec
+    start ueventd
+    perform_apex_config --bootstrap
+    mkdir /dev/boringssl 0755 root root
+    mkdir /dev/boringssl/selftest 0755 root root
+    setprop psl.container.stage early-init
+
+on init
+    start logd
+    start servicemanager
+    start hwservicemanager
+    start vndservicemanager
+    setprop psl.container.stage core
+
+# 按需启动的 HAL 组：宿主一侧 setprop psl.container.hal.<组> 1
+on property:psl.container.hal.graphics=1
+    start vendor.qti.hardware.display.allocator
+    start vendor.qti.hardware.display.composer
+
+on property:psl.container.hal.camera=1
+    start vendor.camera-provider
+
+on property:psl.container.hal.audio=1
+    start vendor.audio-hal-aidl
+
+service ueventd /system/bin/ueventd
+    class core
+    seclabel u:r:ueventd:s0
+    user root
+
+service servicemanager /system/bin/servicemanager
+    class core
+    user system
+    group system readproc
+    file /dev/kmsg w
+    onrestart setprop servicemanager.ready false
+
+service hwservicemanager /system/system_ext/bin/hwservicemanager
+    class core
+    user system
+    group system readproc
+    onrestart setprop hwservicemanager.ready false
+
+service vndservicemanager /vendor/bin/vndservicemanager /dev/vndbinder
+    class core
+    user system
+    group system readproc
+    file /dev/kmsg w

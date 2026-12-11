@@ -12,6 +12,7 @@
 | `pico-copro/` | `lib/pico-copro/` | Linux 侧 LiteRPC / LiteQueue / 传感器兼容库，含与原厂库的差分测试 |
 | `monado-pico/` | `monado/pico-swan/` | Monado `pico_swan` 驱动（补丁形式）、copro-sim、Docker 构建与测试 |
 | `stageA/` | `stages/stageA/` | Arch Linux ARM rootfs、initramfs 与 `psl-tool`、QEMU 测试、验证日志 |
+| `hybris/` | `stages/hybris/` | libhybris 和 Android 容器：三个软件包、bionic 兼容垫片、挂载和容器脚本、QEMU 测试 |
 | `stageb-qemu/` | `stages/stageB/` | 在 QEMU 里模拟 Vivian、自写 copro 驱动，与原厂驱动做差分（进行中） |
 | `devtools/` | `devtools/` | `psl` 开发工具：SDK、虚拟设备、部署调试、打包、模板（进行中） |
 

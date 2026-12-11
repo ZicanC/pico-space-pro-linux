@@ -1,0 +1,19 @@
+psl-android-mount: 挂载 /dev/vdb -> /android
+psl-android-mount: 挂载 /dev/vde -> /android/odm
+psl-android-mount: 挂载 /dev/vdd -> /android/vendor
+psl-android-mount: 挂载 /dev/vdc -> /android/system_ext
+MOUNT com.android.art version=360499999 fs=ext4 (capex) -> /android/apex/com.android.art
+MOUNT com.android.i18n version=1 fs=ext4 -> /android/apex/com.android.i18n
+MOUNT com.android.runtime version=1 fs=ext4 -> /android/apex/com.android.runtime
+MOUNT com.android.tzdata version=360499999 fs=ext4 -> /android/apex/com.android.tzdata
+MOUNT com.android.vndk.v34 version=1 fs=ext4 -> /android/apex/com.android.vndk.v34
+psl-android-mount: 完成
+  挂载  /android
+  挂载  /android/vendor
+  挂载  /android/odm
+  挂载  /android/apex/com.android.runtime
+  挂载  /system
+  挂载  /vendor
+  挂载  /odm
+  挂载  /apex
+  bionic 链接器: /apex/com.android.runtime/bin/linker64

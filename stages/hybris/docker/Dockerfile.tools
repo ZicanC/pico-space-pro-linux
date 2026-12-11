@@ -1,0 +1,7 @@
+# psl-hybris-tools：hybris/ 的 QEMU 测试和镜像工具。只含公开软件包。
+FROM debian:trixie
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+      qemu-system-arm busybox-static cpio lz4 gzip xz-utils zstd unzip file \
+      erofs-utils e2fsprogs kmod ca-certificates git python3 \
+ && rm -rf /var/lib/apt/lists/*

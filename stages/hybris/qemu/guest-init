@@ -1,0 +1,25 @@
+#!/bin/busybox sh
+# hybris QEMU 测试的 initramfs /init：把 stageA 的 Arch rootfs（erofs，只读）叠上 tmpfs 当根，
+# 然后把 tests/guest-run.sh 当 PID 1 跑。内核没有 devtmpfs：/dev 用 tmpfs + mdev。
+/bin/busybox mkdir -p /proc /sys /dev /lower /rw /newroot
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs -o mode=0755 tmpfs /dev
+insmod /virtio_blk.ko 2>/dev/null
+mdev -s
+mount -t erofs -o ro /dev/vda /lower || { echo "GUEST-FATAL 挂不上 rootfs"; poweroff -f; }
+mount -t tmpfs -o size=1200m tmpfs /rw
+mkdir /rw/up /rw/work
+mount -t overlay -o lowerdir=/lower,upperdir=/rw/up,workdir=/rw/work overlay /newroot || { echo "GUEST-FATAL overlay"; poweroff -f; }
+mkdir -p /newroot/hybris /newroot/results /newroot/run /newroot/tmp
+mount -t 9p -o trans=virtio,version=9p2000.L,ro,msize=262144 hybris /newroot/hybris || { echo "GUEST-FATAL 9p hybris"; poweroff -f; }
+mount -t 9p -o trans=virtio,version=9p2000.L,msize=262144 results /newroot/results || echo "GUEST-WARN 没有 results 共享"
+cp /bin/busybox /newroot/run/busybox 2>/dev/null
+mount --move /dev /newroot/dev
+mount --move /proc /newroot/proc
+mount --move /sys /newroot/sys
+mount -t tmpfs tmpfs /newroot/run
+cp /bin/busybox /newroot/run/busybox
+mount -t tmpfs tmpfs /newroot/tmp
+exec switch_root /newroot /usr/bin/bash /hybris/tests/guest-run.sh

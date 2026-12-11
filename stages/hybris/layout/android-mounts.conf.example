@@ -1,0 +1,12 @@
+# /etc/psl/android-mounts.conf 示例（真机）。
+# 原厂分区在 super 里，是动态分区：先由 initramfs 的 psl-tool lpmapx 映射成 dm 设备
+# （只读），这里写映射后的设备名。槽后缀按当前启动槽替换。
+# <挂载点> <来源> [类型]；以 ? 开头的行来源不存在时跳过。
+/            /dev/mapper/system_a       erofs
+/system_ext  /dev/mapper/system_ext_a   erofs
+/product     /dev/mapper/product_a      erofs
+/vendor      /dev/mapper/vendor_a       erofs
+/odm         /dev/mapper/odm_a          erofs
+?/vendor_dlkm /dev/mapper/vendor_dlkm_a erofs
+# 需要挂的 APEX（名字取自 apex_manifest.pb）
+APEX=com.android.runtime,com.android.art,com.android.i18n,com.android.tzdata,com.android.vndk.v34

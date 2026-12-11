@@ -1,0 +1,214 @@
+#!/bin/bash
+# psl-android-container：用原厂的 Android init（second_stage）起一个精简的 Android 环境。
+#
+#   psl-android-container start|stop|status|wait-ready [秒]|exec <命令…>
+#
+# 做法（README §6）：
+#   1. binderfs 挂到 /dev/binderfs，/dev/{binder,hwbinder,vndbinder} 指过去；
+#   2. 内核里还没有 SELinux 策略时，装入原厂的 precompiled_sepolicy，保持 permissive
+#      （原厂 servicemanager / init / HAL 都要求 SELinux 可用；本脚本从不打开 enforcing）；
+#   3. 在宿主的挂载命名空间里给容器建 /android/dev（tmpfs），宿主的 /dev/__properties__、
+#      /dev/socket 指向它：glibc 一侧的 libhybris 进程读同一份属性区、连同一个属性服务；
+#   4. 新的挂载命名空间里补上第一阶段 init 本来会做的挂载（proc、sys、selinuxfs、/mnt…），
+#      用 container/init.psl.rc 盖住原厂 init.rc，pivot_root 到 /android 执行 init second_stage；
+#   5. init 自己会在 /apex 上挂一个空 tmpfs：宿主已挂好的 APEX 在容器里另露一份到 /oem，
+#      生成的 init.rc 在 early-init 开头把它们逐个绑定回 /apex。
+#
+# 限制：原厂内核没有 PID 命名空间，容器只是挂载命名空间 + pivot_root。启动前去掉 CAP_SYS_BOOT，
+# init 的重启路径不会重启整机；但 init 关机流程里的 kill(-1) 拦不住，所以不要在容器里
+# 触发 sys.powerctl。停止容器是按根目录找出容器里的进程逐个结束。
+set -euo pipefail
+ROOT=/android
+LIBDIR=${PSL_HYBRIS_LIBDIR:-/usr/lib/psl/hybris}
+RC=${PSL_ANDROID_INIT_RC:-$LIBDIR/init.psl.rc}
+RUN=/run/psl/android
+POLICY_CANDIDATES="$ROOT/odm/etc/selinux/precompiled_sepolicy $ROOT/vendor/etc/selinux/precompiled_sepolicy"
+
+say() { echo "psl-android-container: $*"; }
+die() { say "错误: $*" >&2; exit 1; }
+is_mounted() { awk -v m="$1" '$5==m{f=1} END{exit !f}' /proc/self/mountinfo; }
+
+# 容器里的进程：根目录是 Android 根（pivot_root 之后从宿主看不到路径，按标记文件识别）
+container_pids() {
+  local p
+  for p in /proc/[0-9]*; do
+    [ -e "$p/root/init.environ.rc" ] && [ -e "$p/root/system/bin/init" ] && [ ! -e "$p/root/usr/bin/pacman" ] \
+      && [ "$(readlink "$p/ns/mnt" 2>/dev/null)" != "$(readlink /proc/self/ns/mnt)" ] && echo "${p#/proc/}"
+  done
+  return 0
+}
+
+setup_binder() {
+  mkdir -p /dev/binderfs
+  is_mounted /dev/binderfs || mount -t binder binder /dev/binderfs || die "挂不上 binderfs（内核需要 ANDROID_BINDERFS）"
+  local n
+  for n in binder hwbinder vndbinder; do
+    [ -e /dev/binderfs/$n ] || die "binderfs 里没有 $n"
+    chmod 0666 /dev/binderfs/$n      # 原厂 ueventd.rc 也是 0666；访问控制靠 SELinux 和 servicemanager
+    [ -e /dev/$n ] || ln -s binderfs/$n /dev/$n
+  done
+}
+
+setup_selinux() {
+  [ -d /sys/fs/selinux ] || die "内核没有 SELinux"
+  is_mounted /sys/fs/selinux || mount -t selinuxfs selinuxfs /sys/fs/selinux
+  if [ -n "$(ls /sys/fs/selinux/class 2>/dev/null)" ]; then
+    say "SELinux 策略已装入（enforce=$(cat /sys/fs/selinux/enforce)）"
+  else
+    local p pol=
+    for p in $POLICY_CANDIDATES; do [ -f "$p" ] && pol=$p && break; done
+    [ -n "$pol" ] || die "找不到 precompiled_sepolicy"
+    "$LIBDIR/psl-selinux-load" "$pol" || die "装入 $pol 失败"
+    say "装入 SELinux 策略 $pol（enforce=$(cat /sys/fs/selinux/enforce)）"
+  fi
+  [ "$(cat /sys/fs/selinux/enforce)" = 0 ] || die "SELinux 处于 enforcing：PSL 只支持 permissive"
+}
+
+setup_dev() {
+  # 容器的 /dev：宿主命名空间里建，容器命名空间里是同一个 tmpfs
+  if ! is_mounted $ROOT/dev; then
+    mount -t tmpfs -o mode=0755,nosuid tmpfs $ROOT/dev
+    local d=$ROOT/dev
+    mknod -m 666 $d/null c 1 3; mknod -m 666 $d/zero c 1 5; mknod -m 666 $d/full c 1 7
+    mknod -m 666 $d/random c 1 8; mknod -m 666 $d/urandom c 1 9; mknod -m 666 $d/tty c 5 0
+    mknod -m 600 $d/kmsg c 1 11; mknod -m 666 $d/ptmx c 5 2
+    mknod -m 600 $d/loop-control c 10 237; mknod -m 600 $d/device-mapper c 10 236 2>/dev/null || true
+    mkdir -p $d/pts $d/socket $d/binderfs $d/block
+    mkdir -m 0711 $d/cgroup_info
+    chmod 755 $d/socket
+    mount -t devpts -o mode=0600,ptmxmode=0666 devpts $d/pts 2>/dev/null || true
+    mount --bind /dev/binderfs $d/binderfs
+    ln -s binderfs/binder $d/binder; ln -s binderfs/hwbinder $d/hwbinder; ln -s binderfs/vndbinder $d/vndbinder
+  fi
+  # 宿主一侧的入口
+  [ -e /dev/__properties__ ] || ln -s $ROOT/dev/__properties__ /dev/__properties__
+  [ -e /dev/socket ] || ln -s $ROOT/dev/socket /dev/socket
+}
+
+cmd_start() {
+  [ -x $ROOT/system/bin/init ] || die "$ROOT 没挂好：先运行 psl-android-mount mount"
+  [ -f "$RC" ] || die "找不到 $RC"
+  [ -z "$(container_pids)" ] || die "容器已经在运行"
+  mkdir -p $RUN
+  setup_binder
+  setup_selinux
+  setup_dev
+  # init.rc：在 early-init 开头插入每个 APEX 的绑定挂载
+  is_mounted $ROOT/apex/com.android.runtime || die "$ROOT/apex 里没有 com.android.runtime：先运行 psl-android-mount mount"
+  local n binds=""
+  for n in $ROOT/apex/*/; do
+    n=$(basename "$n")
+    binds="$binds    mkdir /apex/$n 0755 root root\n    mount none /oem/$n /apex/$n bind rec\n"
+  done
+  rm -rf $RUN/rc; mkdir -p $RUN/rc/system/hw
+  awk -v b="$binds" '{print} /^on early-init$/ && !done {printf "%s", b; done=1}' "$RC" > $RUN/rc/system/hw/init.rc
+  # 其余 rc：只保留服务定义。原厂 rc 里的 on <触发器> 动作（挂分区、写 sysfs、自检失败就重启…）
+  # 和 critical / reboot_on_failure 一律去掉；要启动什么由 init.psl.rc 决定。
+  # PSL_ANDROID_RC_ACTIONS=keep 时保留原厂动作（真机上逐步放开时用）。
+  local part src f
+  for part in system system_ext vendor odm product; do
+    src=$ROOT/$part/etc/init; [ -d "$src" ] || continue
+    mkdir -p $RUN/rc/$part
+    for f in "$src"/*.rc; do
+      [ -f "$f" ] || continue
+      if [ "${PSL_ANDROID_RC_ACTIONS:-strip}" = keep ]; then cp "$f" $RUN/rc/$part/; continue; fi
+      awk '/^[[:space:]]*#/ {next}
+           /^(on|import)[[:space:]]/ {keep=0; next}
+           /^service[[:space:]]/ {keep=1}
+           keep && !/^[[:space:]]+(critical|reboot_on_failure|shutdown[[:space:]]+critical|task_profiles)/ {print}' "$f" > "$RUN/rc/$part/$(basename "$f")"
+    done
+  done
+  # 新挂载命名空间 → 补第一阶段的挂载 → 去掉 CAP_SYS_BOOT → 以 u:r:init:s0 执行 init
+  cat > $RUN/enter.sh <<ENTER
+#!/bin/bash
+set -e
+R=$ROOT
+mount -t proc proc \$R/proc
+mount -t sysfs sysfs \$R/sys
+mount -t selinuxfs selinuxfs \$R/sys/fs/selinux
+mount -t tmpfs -o mode=0755,uid=0,gid=1000,nosuid,nodev,noexec tmpfs \$R/mnt
+mkdir -p \$R/mnt/vendor \$R/mnt/product
+mount -t tmpfs -o mode=0771,nosuid,nodev tmpfs \$R/data
+mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs \$R/metadata 2>/dev/null || true
+mount -t tmpfs -o mode=0755 tmpfs \$R/second_stage_resources 2>/dev/null || true
+for part in system system_ext vendor odm product; do
+  [ -d $RUN/rc/\$part ] && mount --bind $RUN/rc/\$part \$R/\$part/etc/init
+done
+# libprocessgroup 只允许 PID 1 建 cgroup 层级；没有 PID 命名空间时 init 不是 PID 1，这里替它建好
+mount -t cgroup2 -o nosuid,nodev,noexec cgroup2 \$R/sys/fs/cgroup
+mkdir -p \$R/sys/fs/cgroup/system \$R/sys/fs/cgroup/apps
+# 宿主已挂好的 APEX（/android/apex）在容器里另露一份到 /oem：init 会在 /apex 上盖一个空 tmpfs，
+# init.rc 再从 /oem 逐个绑定回去
+mount --rbind \$R/apex \$R/oem
+# pivot_root：让 Android 根成为这个挂载命名空间的根。init 会 setns() 回自己保存的命名空间，
+# 那一刻进程的根被重置成命名空间的根；只做 chroot 的话 init 会跑到宿主的根上去。
+mkdir -p \$R/mnt/.hostroot
+cd \$R
+pivot_root . mnt/.hostroot
+cd /
+printf 'u:r:init:s0' > /proc/self/attr/exec
+exec /system/bin/init second_stage 3</dev/null
+ENTER
+  chmod +x $RUN/enter.sh
+  : > $RUN/init.log
+  setsid unshare --mount --propagation private \
+      setpriv --bounding-set -sys_boot --inh-caps -sys_boot \
+      /bin/bash $RUN/enter.sh >> $RUN/init.log 2>&1 < /dev/null &
+  local launcher=$! initpid= i
+  for i in $(seq 1 300); do
+    initpid=$(container_pids | head -1)
+    [ -n "$initpid" ] && break
+    kill -0 $launcher 2>/dev/null || { cat $RUN/init.log >&2; die "init 没起来"; }
+    sleep 0.2
+  done
+  [ -n "$initpid" ] || die "等不到 init"
+  echo "$initpid" > $RUN/init.pid
+  say "init pid $initpid"
+}
+
+cmd_wait_ready() {
+  local t=${1:-120} i
+  for i in $(seq 1 $((t * 2))); do
+    if [ -e $ROOT/dev/__properties__ ] && [ -S $ROOT/dev/socket/property_service ] \
+       && pgrep -x servicemanager >/dev/null 2>&1; then
+      say "servicemanager 已运行"; return 0
+    fi
+    sleep 0.5
+  done
+  say "超时：servicemanager 没起来"; return 1
+}
+
+cmd_stop() {
+  local pids sig
+  for sig in TERM KILL; do
+    pids=$(container_pids); [ -n "$pids" ] || break
+    # init 最后结束，避免它重启其他服务
+    initpid=$(cat $RUN/init.pid 2>/dev/null || true)
+    [ -n "$initpid" ] && kill -STOP "$initpid" 2>/dev/null || true
+    for p in $pids; do [ "$p" = "$initpid" ] || kill -$sig "$p" 2>/dev/null || true; done
+    sleep 1
+    [ -n "$initpid" ] && kill -KILL "$initpid" 2>/dev/null || true
+    sleep 0.5
+  done
+  [ -z "$(container_pids)" ] && say "已停止" || { say "还有进程没退出: $(container_pids | tr '\n' ' ')"; return 1; }
+}
+
+# 在容器的挂载命名空间和根目录里执行一条命令（getprop、service list…）
+cmd_exec() {
+  local initpid; initpid=$(cat $RUN/init.pid 2>/dev/null || true)
+  [ -n "$initpid" ] && [ -d /proc/$initpid ] || die "容器没在运行"
+  exec nsenter --mount=/proc/$initpid/ns/mnt "$@"
+}
+
+cmd_status() {
+  local pids; pids=$(container_pids)
+  if [ -z "$pids" ]; then say "未运行"; return 3; fi
+  say "运行中，进程:"
+  for p in $pids; do printf '  %6s %s\n' "$p" "$(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | cut -c1-100)"; done
+}
+
+case ${1:-status} in
+  start) cmd_start ;; stop) cmd_stop ;; status) cmd_status ;; wait-ready) cmd_wait_ready "${2:-120}" ;;
+  exec) shift; cmd_exec "$@" ;;
+  *) echo "用法: $0 start|stop|status|wait-ready [秒]|exec <命令…>" >&2; exit 64 ;;
+esac
