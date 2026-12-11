@@ -1,0 +1,31 @@
+# stages/stageA：initramfs 构建（不含原厂部分）——静态 psl-tool（-Werror）及其自检、busybox ash 单元测试、
+# 钩子和静态链接守卫，并在 arm64 上核对产物与 logs/initramfs-build.log 记录的 SHA-256 一致。
+# rootfs 构建和 QEMU 场景不在 CI 里，原因见 docs/ci.md。
+name: stageA
+
+on:
+  push:
+    paths:
+      - stages/stageA/initramfs/**
+      - stages/stageA/logs/initramfs-build.log
+      - .github/workflows/stagea.yml
+      - .github/scripts/stagea-ci.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  initramfs:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 构建 initramfs 并测试
+        run: .github/scripts/stagea-ci.sh initramfs

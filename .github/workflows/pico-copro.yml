@@ -1,0 +1,64 @@
+# lib/pico-copro：严格警告（-Werror）编译 + 宿主机单元测试（make check，90 项），
+# arm64 / x86_64 两种架构，另跑一遍 ASan + UBSan。说明见 docs/ci.md。
+name: pico-copro
+
+on:
+  push:
+    paths:
+      - lib/pico-copro/**
+      - .github/workflows/pico-copro.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: arm64 gcc
+            runner: ubuntu-24.04-arm
+            cc: gcc
+            cflags: -O2 -g -Werror
+            ldlibs: ""
+          - name: arm64 clang
+            runner: ubuntu-24.04-arm
+            cc: clang
+            cflags: -O2 -g -Werror
+            ldlibs: ""
+          - name: arm64 gcc asan+ubsan
+            runner: ubuntu-24.04-arm
+            cc: gcc
+            cflags: -O1 -g -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+            ldlibs: -fsanitize=address,undefined
+          - name: x86_64 gcc
+            runner: ubuntu-24.04
+            cc: gcc
+            cflags: -O2 -g -Werror
+            ldlibs: ""
+    defaults:
+      run:
+        working-directory: lib/pico-copro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 编译器
+        env:
+          CC_NAME: ${{ matrix.cc }}
+        run: command -v "$CC_NAME" >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq "$CC_NAME"; }
+      - name: 编译
+        run: |
+          ${{ matrix.cc }} --version | head -n 1
+          make CC=${{ matrix.cc }} CFLAGS="${{ matrix.cflags }}" LDLIBS="${{ matrix.ldlibs }}" all libpicocopro.so
+      - name: make check
+        run: make CC=${{ matrix.cc }} CFLAGS="${{ matrix.cflags }}" LDLIBS="${{ matrix.ldlibs }}" check

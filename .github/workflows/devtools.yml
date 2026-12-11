@@ -1,0 +1,57 @@
+# devtools：psl 的单元测试（Python 标准库 unittest），最低支持的 3.9 和最新的 3.14；
+# 3.14 上把 DeprecationWarning 当作错误。说明见 docs/ci.md。
+name: devtools
+
+on:
+  push:
+    paths:
+      - devtools/**
+      - .github/workflows/devtools.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.9"
+            pyflags: ""
+          - python: "3.14"
+            pyflags: -W error::DeprecationWarning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      # psl 的 rootfs 快照只用零拷贝克隆（APFS clonefile / Linux FICLONE），有的测试要求临时目录支持它；
+      # runner 的 ext4 不支持，所以给 TMPDIR 挂一个开了 reflink 的 XFS 回环盘
+      - name: 支持 reflink 的临时目录
+        run: |
+          command -v mkfs.xfs >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq xfsprogs; }
+          truncate -s 2G "$RUNNER_TEMP/xfs.img"
+          mkfs.xfs -q -m reflink=1 "$RUNNER_TEMP/xfs.img"
+          sudo mkdir -p /mnt/psl-tmp
+          sudo mount -o loop "$RUNNER_TEMP/xfs.img" /mnt/psl-tmp
+          sudo chown "$(id -u):$(id -g)" /mnt/psl-tmp
+          echo "TMPDIR=/mnt/psl-tmp" >> "$GITHUB_ENV"
+      - name: unittest
+        working-directory: devtools
+        env:
+          PYFLAGS: ${{ matrix.pyflags }}
+        run: |
+          python --version
+          # shellcheck disable=SC2086  # PYFLAGS 是空或一个 -W 选项
+          python $PYFLAGS -m unittest discover -s tests/unit

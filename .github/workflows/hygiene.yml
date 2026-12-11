@@ -1,0 +1,51 @@
+# 全仓库卫生检查：二进制 / 固件 / 大文件、密钥、署名行（文件和提交信息）、Markdown 内部链接、
+# shellcheck（按基线只报新问题）、actionlint。说明见 docs/ci.md。
+name: hygiene
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SHELLCHECK_IMAGE: koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # 提交信息检查看全部历史
+          persist-credentials: false
+
+      - name: 文件（二进制、大小、密钥、署名）
+        run: python3 .github/scripts/hygiene.py files
+
+      - name: 提交信息（署名行，全部历史）
+        run: python3 .github/scripts/hygiene.py commits HEAD
+
+      - name: Markdown 内部链接
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/hygiene.py links
+
+      - name: shellcheck（与基线比较）
+        if: ${{ !cancelled() }}
+        run: |
+          docker pull -q "$SHELLCHECK_IMAGE"
+          SHELLCHECK="docker run --rm -v $PWD:/mnt:ro -w /mnt --entrypoint shellcheck $SHELLCHECK_IMAGE" \
+            python3 .github/scripts/hygiene.py shellcheck
+
+      - name: actionlint
+        if: ${{ !cancelled() }}
+        run: |
+          docker pull -q "$ACTIONLINT_IMAGE"
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" -color

@@ -1,0 +1,83 @@
+# stages/stageB：只跑不需要原厂固件的部分。
+#   每次相关路径变动：tnorm/tdiff 自测、compare.sh 合成用例、SERVICES 主机单测（ASan + UBSan）。
+#   手动触发并勾选 qemu：构建 QEMU 11.1.4 + vivian-ep 设备模型，跑 10 个 qtest（约 20–30 分钟）。
+# 原厂内核 / 模块参与的部分（P0、run-a/b/c、P3 比较）CI 跑不了，见 docs/ci.md。
+name: stageB
+
+on:
+  push:
+    paths:
+      - stages/stageB/qemu/**
+      - stages/stageB/difftest/**
+      - stages/stageB/docker/**
+      - stages/stageB/env.sh
+      - .github/workflows/stageb.yml
+      - .github/scripts/stageb-ci.sh
+  workflow_dispatch:
+    inputs:
+      qemu:
+        description: 构建 QEMU 设备模型并跑 qtest（约 20–30 分钟）
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: tnorm/tdiff 自测 + compare.sh 合成用例
+        run: .github/scripts/stageb-ci.sh tools
+      - name: SERVICES 主机单测（ASan + UBSan）
+        if: ${{ !cancelled() }}
+        run: .github/scripts/stageb-ci.sh svc-unit
+
+  qemu-model:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.qemu }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      JOBS: "2" # 私有仓库的 arm64 runner 是 2 核
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: 工具镜像 psl-stageb-base:1（docker/Dockerfile.base）
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: stages/stageB/docker
+          file: stages/stageB/docker/Dockerfile.base
+          tags: psl-stageb-base:1
+          load: true
+          cache-from: type=gha,scope=psl-stageb-base
+          cache-to: type=gha,scope=psl-stageb-base,mode=max
+
+      - name: QEMU 源码包缓存
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-build/stageb-qemu-copy/cache/qemu
+          key: qemu-src-${{ hashFiles('stages/stageB/qemu/VERSION') }}
+
+      - name: 构建设备模型并跑 qtest
+        run: .github/scripts/stageb-ci.sh qemu
+
+      - name: 上传日志
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stageb-qemu-logs
+          path: .ci-build/stageb-logs/
+          retention-days: 7
+          if-no-files-found: ignore

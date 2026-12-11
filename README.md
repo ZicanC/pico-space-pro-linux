@@ -61,6 +61,7 @@ tests/         测试与验证记录
 ```
 
 本地 work 目录与仓库目录的对应关系、哪些内容不入库，见 [docs/workspace.md](docs/workspace.md)。
+CI 工作流做什么、怎么本地复现，见 [docs/ci.md](docs/ci.md)。
 
 ## 工具
 
