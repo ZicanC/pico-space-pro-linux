@@ -1,11 +1,11 @@
 # PICO Space Linux
 
-为 **PICO Space Pro** 做一个开源的 Linux 基础系统：**这台设备的 "Holo Core"**。
+为 **PICO Space Pro** 做一个开源的 Linux 基础系统
 
 就像 Valve 的 Holo Core 是 SteamOS 下面那层 ARM64 Linux 底座，本项目要提供 PICO Space Pro 上的底层：内核与板级支持、固件加载、硬件驱动、基础 RootFS、镜像构建工具，以及一套标准的 Linux 接口（DRM/KMS、V4L2、IIO、OpenXR）。其他开发者可以在这一层之上做自己的发行版、空间桌面和应用，不必再从固件和驱动开始。
 
 > **状态：只读固件分析基本完成；路线为 Arch Linux ARM，先原厂内核、后主线驱动（见 [ROADMAP.md](ROADMAP.md)）**
-> 本项目是独立的社区研究项目，**不是** PICO 官方项目，也未获得 PICO 官方支持或认可。
+> 本项目是独立的社区研究项目
 
 ## 设备结构
 
@@ -16,7 +16,7 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 | 高通 `canoe` SoC（主板代号 `swan`） | Android 16 / Linux 6.12 | 应用、渲染、网络、存储、电源 |
 | 字节跳动 **Vivian** ASIC（8 × A55 + NPU/ISP/DPU） | Linux 5.10 / GNU 用户空间 | 14 路摄像头、SLAM、手势与眼动追踪、透视、头显显示链路 |
 
-<p align="center"><b>⬇ PICO Space Linux 转换后 ⬇</b></p>
+<p align="center"><b>⬇ PICO Space Linux ⬇</b></p>
 
 | 处理器 | 系统 | 职责 |
 |---|---|---|
@@ -29,7 +29,7 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 
 ## 目前进度
 
-- [x] 获取官方完整 OTA 包 SpaceOS 6.3.1（`b19307`，Android 16），已校验 MD5 和 SHA-256：[manifests/](manifests/)
+- [x] 通过(AmeChanRain/pico_ota_checker)这个项目获取官方完整 OTA 包 SpaceOS 6.3.1（`b19307`，Android 16），已校验 MD5 和 SHA-256：[manifests/](manifests/)
 - [x] 只读解析 payload 分区清单（63 个分区）：[docs/firmware/6.3.1-b19307.md](docs/firmware/6.3.1-b19307.md)
 - [x] 解包全部分区，识别内核、设备树、系统属性、驱动和服务：[analysis/](analysis/README.md)
 - [x] 发现 Vivian 协处理器及其完整的 Linux 系统：[分析结论](analysis/reports/6.3.1-b19307/README.md)
@@ -40,7 +40,7 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 - [x] Monado `pico_swan` 驱动，头部追踪按原厂算法实现，模拟数据上通过：[monado/pico-swan/](monado/pico-swan/README.md)
 - [ ] 在 QEMU 中模拟 Vivian、自写 copro 驱动（进行中）：[stages/stageB/](stages/stageB/)
 
-完整路线见 [ROADMAP.md](ROADMAP.md)，每天的工作记录见 [docs/research-log/](docs/research-log/)。
+完整路线见 [ROADMAP.md](ROADMAP.md)，工作记录见 [docs/research-log/](docs/research-log/)。
 
 ## 仓库结构
 
@@ -82,7 +82,6 @@ python3 tools/ota_inspect.py path/to/ota.zip --markdown
 
 1. **先只读，后动手**：所有分析先在镜像副本上进行；确认有可靠的恢复手段之前，不对实体设备做任何写入。
 2. **复用开源组件**：不从零写内核，优先 postmarketOS、Monado、Mesa 等已有成果。
-3. **不发布专有内容**：原厂固件、专有二进制、密钥、设备序列号和校准数据都不进仓库。见 [SECURITY.md](SECURITY.md)。
 4. **温控先于佩戴**：没有可靠的温控和电源管理，不做佩戴测试。
 
 ## 许可证
