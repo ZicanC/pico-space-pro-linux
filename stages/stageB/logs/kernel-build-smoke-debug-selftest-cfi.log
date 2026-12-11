@@ -1,0 +1,359 @@
+### stage B kernel checker test: variant=debug selftest=cfi 2026-12-10T22:12:54Z
+### kernel: 6.12.58-stageb-debug
+### extmod build: kernel/build-ext-module.sh kernel/test/hello out/kernel/debug/test/hello debug W=1 C=1
+[22:12:54] extmod: /stageb/kernel/test/hello -> /stageb/out/kernel/debug/test/hello against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-debug'
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.o
+  CHECK   /stageb/out/kernel/debug/test/hello/build/hello_stageb.c
+  MODPOST /stageb/out/kernel/debug/test/hello/build/Module.symvers
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.mod.o
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/.module-common.o
+  LD [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.ko
+make[1]: Leaving directory '/kbuild/out-debug'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[22:12:56] extmod: hello_stageb.ko 60472 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends ''
+[22:12:56] kmi: hello_stageb.ko: 83 undefined symbols, 25 not exported by the stock GKI vmlinux: __asan_handle_no_return __asan_load1_noabort __asan_load4_noabort __asan_load8_noabort __asan_memcpy __asan_memset __asan_register_globals __asan_store1_noabort __asan_store4_noabort __asan_store8_noabort __asan_unregister_globals __init_work __kasan_check_read __kasan_check_write __might_fault __might_sleep __ubsan_handle_out_of_bounds __virt_to_phys debug_dma_map_single debug_dma_mapping_error lockdep_init_map_type mutex_lock_nested trace_hardirqs_off trace_hardirqs_on warn_bogus_irq_restore 
+[22:12:56] extmod: 0 warning/error lines in the build log
+[22:12:56] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+### kCFI/SCS evidence in hello_stageb.ko (llvm-readelf/llvm-objdump)
+[12] .init.text        PROGBITS        0000000000000000 003160 0002e0 00  AX  0   0  4
+[13] .rela.init.text   RELA            0000000000000000 008280 000810 18   I 50  12  8
+kCFI check sites (brk #0x8xxx): 3
+PAC (paciasp) in .text: 27
+x18 used as a general register: 0
+### hello_test (static, gcc)
+-rwxr-xr-x 1 root root 597920 Dec 10 22:12 /stageb/out/kernel/test/hello_test
+### initramfs: initramfs/build-initramfs.sh (sha256 8985d8d4576902f4, init 96e4377be9b72b4a)
+[initramfs] wrote /stageb/out/kernel/debug/smoke/initramfs.cpio.gz (1589547 bytes, 2 modules, payload: /stageb/out/kernel/debug/smoke/payload, gzip)
+### qemu: QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+### command: qemu-system-aarch64 -M virt,gic-version=3 -smp 2 -m 2G -accel tcg,thread=multi -display none -serial stdio -monitor none -nic none -no-reboot -cpu max -kernel /stageb/out/kernel/debug/Image -initrd /stageb/out/kernel/debug/smoke/initramfs.cpio.gz -append "console=ttyAMA0 panic=-1 psl.payload_timeout=600 psl.selftest=cfi psl.rounds=1 kasan_multi_shot"
+### Image sha256 856c3abb92a3da8b, initramfs sha256 099e27ab2fd1b5c4, hard timeout 900s
+### ----- serial console -----
+[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+[    0.000000][    T0] Linux version 6.12.58-stageb-debug (psl@stageb) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT Thu Nov 13 00:00:00 UTC 2025
+[    0.000000][    T0] KASLR enabled
+[    0.000000][    T0] random: crng init done
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] efi: UEFI not found.
+[    0.000000][    T0] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+[    0.000000][    T0] Zone ranges:
+[    0.000000][    T0]   DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0]   Normal   empty
+[    0.000000][    T0] Movable zone start for each node
+[    0.000000][    T0] Early memory node ranges
+[    0.000000][    T0]   node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] cma: Reserved 16 MiB at 0x00000000bc800000 on node -1
+[    0.000000][    T0] kasan: KernelAddressSanitizer initialized (generic)
+[    0.000000][    T0] psci: probing for conduit method from DT.
+[    0.000000][    T0] psci: PSCIv1.1 detected in firmware.
+[    0.000000][    T0] psci: Using standard PSCI v0.2 function IDs
+[    0.000000][    T0] psci: Trusted OS migration not required
+[    0.000000][    T0] psci: SMC Calling Convention v1.0
+[    0.000000][    T0] percpu: Embedded 56 pages/cpu s134928 r65536 d28912 u229376
+[    0.000000][    T0] Detected PIPT I-cache on CPU0
+[    0.000000][    T0] CPU features: detected: Address authentication (IMP DEF algorithm)
+[    0.000000][    T0] CPU features: detected: GIC system register CPU interface
+[    0.000000][    T0] CPU features: detected: Spectre-v4
+[    0.000000][    T0] alternatives: applying boot alternatives
+[    0.000000][    T0] Kernel command line: console=ttyAMA0 panic=-1 psl.payload_timeout=600 psl.selftest=cfi psl.rounds=1 kasan_multi_shot
+[    0.000000][    T0] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.000000][    T0] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.000000][    T0] Built 1 zonelists, mobility grouping on.  Total pages: 524288
+[    0.000000][    T0] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000][    T0] stackdepot: allocating hash table via alloc_large_system_hash
+[    0.000000][    T0] stackdepot hash table entries: 1048576 (order: 12, 16777216 bytes, linear)
+[    0.000000][    T0] software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+[    0.000000][    T0] software IO TLB: area num 2.
+[    0.000000][    T0] software IO TLB: mapped [mem 0x00000000aad0a000-0x00000000aaf0a000] (2MB)
+[    0.000000][    T0] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.000000][    T0] allocated 4194304 bytes of page_ext
+[    0.000000][    T0] Running RCU self tests
+[    0.000000][    T0] Running RCU synchronous self tests
+[    0.000000][    T0] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000][    T0] rcu: 	RCU event tracing is enabled.
+[    0.000000][    T0] rcu: 	RCU lockdep checking is enabled.
+[    0.000000][    T0] rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=2.
+[    0.000000][    T0] rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+[    0.000000][    T0] rcu: 	RCU callback double-/use-after-free debug is enabled.
+[    0.000000][    T0] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000][    T0] 	Tracing variant of Tasks RCU enabled.
+[    0.000000][    T0] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000][    T0] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.000000][    T0] Running RCU synchronous self tests
+[    0.000000][    T0] RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.000000][    T0] RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.000000][    T0] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000][    T0] GICv3: 256 SPIs implemented
+[    0.000000][    T0] GICv3: 0 Extended SPIs implemented
+[    0.000000][    T0] Root IRQ handler: gic_handle_irq
+[    0.000000][    T0] GICv3: GICv3 features: 16 PPIs
+[    0.000000][    T0] GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+[    0.000000][    T0] GICv3: CPU0: found redistributor 0 region 0:0x00000000080a0000
+[    0.000000][    T0] ITS [mem 0x08080000-0x0809ffff]
+[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Devices @44470000 (indirect, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Interrupt Collections @44480000 (flat, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] GICv3: using LPI property table @0x0000000044490000
+[    0.000000][    T0] GICv3: CPU0: using allocated LPI pending table @0x00000000444a0000
+[    0.000000][    T0] rcu: 	Offload RCU callbacks from CPUs: 0-1.
+[    0.000000][    T0] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000][    T0] arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+[    0.000000][    T0] clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.000054][    T0] sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+[    0.004407][    T0] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.048278][    T0] Lock dependency validator: Copyright (c) 2006 Red Hat, Inc., Ingo Molnar
+[    0.049952][    T0] ... MAX_LOCKDEP_SUBCLASSES:  8
+[    0.050270][    T0] ... MAX_LOCK_DEPTH:          48
+[    0.050391][    T0] ... MAX_LOCKDEP_KEYS:        8192
+[    0.050478][    T0] ... CLASSHASH_SIZE:          4096
+[    0.050546][    T0] ... MAX_LOCKDEP_ENTRIES:     32768
+[    0.050643][    T0] ... MAX_LOCKDEP_CHAINS:      65536
+[    0.050711][    T0] ... CHAINHASH_SIZE:          32768
+[    0.050776][    T0]  memory used by lock dependency info: 6429 kB
+[    0.050872][    T0]  memory used for stack traces: 4224 kB
+[    0.050939][    T0]  per task-struct memory footprint: 1920 bytes
+[    0.054351][    T0] Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+[    0.055837][    T0] pid_max: default: 32768 minimum: 301
+[    0.110734][    T0] LSM: initializing lsm=capability,selinux
+[    0.129095][    T0] SELinux:  Initializing.
+[    0.237675][    T0] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.238872][    T0] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.466265][    T0] Running RCU synchronous self tests
+[    0.467339][    T0] Running RCU synchronous self tests
+[    0.575231][    T1] cacheinfo: Unable to detect cache hierarchy for CPU 0
+[    0.814257][    T1] Running RCU Tasks wait API self tests
+[    0.978376][    T1] Running RCU Tasks Trace wait API self tests
+[    1.004378][   T16] Callback from call_rcu_tasks_trace() invoked.
+[    1.020542][    T1] rcu: Hierarchical SRCU implementation.
+[    1.020685][    T1] rcu: 	Max phase no-delay instances is 1000.
+[    1.253819][    T1] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    1.323380][   T15] Callback from call_rcu_tasks() invoked.
+[    1.414200][    T1] EFI services will not be available.
+[    1.453291][    T1] smp: Bringing up secondary CPUs ...
+[    1.679938][    T0] Detected PIPT I-cache on CPU1
+[    1.683553][    T0] GICv3: CPU1: found redistributor 1 region 0:0x00000000080c0000
+[    1.684645][    T0] GICv3: CPU1: using allocated LPI pending table @0x00000000444b0000
+[    1.687987][    T0] CPU1: Booted secondary processor 0x0000000001 [0x000f0510]
+[    1.710602][    T1] smp: Brought up 1 node, 2 CPUs
+[    1.710786][    T1] SMP: Total of 2 processors activated.
+[    1.710886][    T1] CPU: All CPU(s) started at EL1
+[    1.711094][    T1] CPU features: detected: Branch Target Identification
+[    1.711195][    T1] CPU features: detected: 32-bit EL0 Support
+[    1.711270][    T1] CPU features: detected: ARMv8.4 Translation Table Level
+[    1.711352][    T1] CPU features: detected: Instruction cache invalidation not required for I/D coherence
+[    1.711438][    T1] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    1.711545][    T1] CPU features: detected: Common not Private translations
+[    1.711640][    T1] CPU features: detected: CRC32 instructions
+[    1.711716][    T1] CPU features: detected: Data independent timing control (DIT)
+[    1.711796][    T1] CPU features: detected: E0PD
+[    1.711863][    T1] CPU features: detected: Enhanced Counter Virtualization
+[    1.711934][    T1] CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+[    1.712008][    T1] CPU features: detected: Enhanced Privileged Access Never
+[    1.712080][    T1] CPU features: detected: Enhanced Virtualization Traps
+[    1.712154][    T1] CPU features: detected: Fine Grained Traps
+[    1.712333][    T1] CPU features: detected: Generic authentication (IMP DEF algorithm)
+[    1.712438][    T1] CPU features: detected: RCpc load-acquire (LDAPR)
+[    1.712541][    T1] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+[    1.714781][    T1] CPU features: detected: LSE atomic instructions
+[    1.714883][    T1] CPU features: detected: Memory Copy and Memory Set instructions
+[    1.714961][    T1] CPU features: detected: Privileged Access Never
+[    1.715032][    T1] CPU features: detected: RAS Extension Support
+[    1.715102][    T1] CPU features: detected: Random Number Generator
+[    1.715173][    T1] CPU features: detected: Speculation barrier (SB)
+[    1.715243][    T1] CPU features: detected: Stage-2 Force Write-Back
+[    1.715316][    T1] CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+[    1.715391][    T1] CPU features: detected: TLB range maintenance instructions
+[    1.715463][    T1] CPU features: detected: WFx with timeout
+[    1.715546][    T1] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    1.715648][    T1] CPU features: detected: Scalable Vector Extension
+[    1.745681][    T1] alternatives: applying system-wide alternatives
+[    1.782110][    T1] CPU features: detected: Hardware dirty bit management on CPU0-1
+[    1.783206][    T1] SVE: maximum available vector length 256 bytes per vector
+[    1.783441][    T1] SVE: default vector length 64 bytes per vector
+[    1.931687][    T1] Memory: 1678684K/2097152K available (14912K kernel code, 8698K rwdata, 5980K rodata, 3392K init, 20195K bss, 386756K reserved, 16384K cma-reserved)
+[    3.438046][    T1] Running RCU synchronous self tests
+[    3.446375][    T1] Running RCU synchronous self tests
+[    3.852930][    T1] DMA-API: preallocated 65536 debug entries
+[    3.853119][    T1] DMA-API: debugging enabled by kernel config
+[    3.853394][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    3.856023][    T1] futex hash table entries: 512 (order: 4, 65536 bytes, linear)
+[    4.148538][    T1] 19408 pages in range for non-PLT usage
+[    4.148735][    T1] 510928 pages in range for PLT usage
+[    4.207125][    T1] pinctrl core: initialized pinctrl subsystem
+[    4.457888][    T1] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    4.793183][    T1] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+[    4.847593][    T1] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    4.867989][    T1] audit: initializing netlink subsys (disabled)
+[    4.897258][   T34] audit: type=2000 audit(3.376:1): state=initialized audit_enabled=0 res=1
+[    5.052970][    T1] thermal_sys: Registered thermal governor 'step_wise'
+[    5.064978][    T1] cpuidle: using governor menu
+[    5.117829][    T1] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    5.131172][    T1] ASID allocator initialised with 65536 entries
+[    5.185539][    T1] Serial: AMBA PL011 UART driver
+[    6.822201][    T1] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+[    6.831502][    T1] printk: legacy console [ttyAMA0] enabled
+[    8.129936][    T1] iommu: Default domain type: Translated
+[    8.131050][    T1] iommu: DMA domain TLB invalidation policy: strict mode
+[    8.220711][    T1] pps_core: LinuxPPS API ver. 1 registered
+[    8.221481][    T1] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    8.288395][    T1] FPGA manager framework
+[    8.556281][    T1] clocksource: Switched to clocksource arch_sys_counter
+[   10.026777][    T1] VFS: Disk quotas dquot_6.6.0
+[   10.033671][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[   10.334005][    T1] NET: Registered PF_INET protocol family
+[   10.362220][    T1] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[   10.543424][    T1] tcp_listen_portaddr_hash hash table entries: 1024 (order: 4, 73728 bytes, linear)
+[   10.555111][    T1] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[   10.566743][    T1] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[   10.697293][    T1] TCP bind hash table entries: 16384 (order: 9, 2359296 bytes, linear)
+[   10.794950][    T1] TCP: Hash tables configured (established 16384 bind 16384)
+[   10.824532][    T1] UDP hash table entries: 1024 (order: 5, 163840 bytes, linear)
+[   10.843171][    T1] UDP-Lite hash table entries: 1024 (order: 5, 163840 bytes, linear)
+[   10.879732][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[   10.890268][    T1] PCI: CLS 0 bytes, default 64
+[   11.002306][   T12] Unpacking initramfs...
+[   11.231753][    T1] Initialise system trusted keyrings
+[   11.276375][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
+[   11.930760][    T1] Key type asymmetric registered
+[   11.933239][    T1] Asymmetric key parser 'x509' registered
+[   11.959955][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+[   11.962146][    T1] io scheduler mq-deadline registered
+[   11.962896][    T1] io scheduler kyber registered
+[   11.978954][    T1] io scheduler bfq registered
+[   12.182384][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[   12.318061][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[   12.323249][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[   12.327661][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[   12.330302][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[   12.335485][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[   14.255265][    C0] hrtimer: interrupt took 14142375 ns
+[   15.639026][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[   15.915111][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[   15.926487][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+[   15.927859][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[   15.931205][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[   15.938499][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[   15.953048][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[   16.177976][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[   16.179091][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[   16.180723][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[   17.691452][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[   22.033353][   T12] Freeing initrd memory: 1552K
+[   22.557139][    T1] loop: module loaded
+[   23.198769][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+[   23.215052][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-12-10T22:13:27 UTC (1796940807)
+[   23.718467][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[   23.795465][   T29] watchdog: NMI not fully supported
+[   23.813261][   T29] watchdog: Hard watchdog permanently disabled
+[   23.886583][    T1] NET: Registered PF_PACKET protocol family
+[   23.894306][    T1] Key type dns_resolver registered
+[   28.494823][    T1] registered taskstats version 1
+[   28.538096][    T1] Loading compiled-in X.509 certificates
+[   32.769002][    T1] kmemleak: Kernel memory leak detector initialized (mem pool available: 15785)
+[   32.770335][    T1] page_owner is disabled
+[   33.083657][    T1] clk: Disabling unused clocks
+[   33.552282][    T1] Freeing unused kernel memory: 3392K
+[   33.562103][    T1] Run /init as init process
+psl-init: start: uptime=44.98s kernel=6.12.58-stageb-debug console=ttyAMA0
+psl-init: cmdline: console=ttyAMA0 panic=-1 psl.payload_timeout=600 psl.selftest=cfi psl.rounds=1 kasan_multi_shot
+psl-init: loading modules from /modules/modules.list
+[   51.263305][    T1] psl-init: >>> insmod 1 rpmsg_ns.ko 
+psl-init: insmod 1 rpmsg_ns.ko rc=0 OK[   57.697476][    T1] psl-init: >>> insmod 2 virtio_rpmsg_bus.ko 
+
+psl-init: insmod 2 virtio_rpmsg_bus.ko rc=0 OK
+psl-init: modules: 2 tried, 2 ok, 0 failed
+psl-init: running /payload/run.sh
+[   66.668284][    T1] psl-init: >>> payload start
+-----BEGIN PSL PAYLOAD-----
+smoke: start kernel=6.12.58-stageb-debug uptime=64.39
+smoke: cpu Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm jscvt fcma lrcpc dcpop sha3 sm3 sm4 asimddp sha512 sve asimdfhm dit uscat ilrcpc flagm ssbs sb paca pacg dcpodp sve2 sveaes svepmull svebitperm svesha3 svesm4 flagm2 frint svei8mm svef32mm svef64mm svebf16 i8mm bf16 dgh rng bti ecv afp rpres wfxt ebf16 sveebf16 mops hbc
+smoke: meminfo ShadowCallStack: 0 kB
+smoke: config CONFIG_LOCALVERSION="-stageb-debug"
+smoke: config CONFIG_SHADOW_CALL_STACK=y
+smoke: config CONFIG_CFI_CLANG=y
+smoke: config CONFIG_MODVERSIONS=y
+smoke: config CONFIG_DEBUG_KMEMLEAK=y
+smoke: config CONFIG_KASAN_GENERIC=y
+smoke: config CONFIG_PANIC_ON_OOPS=y
+smoke: config CONFIG_PROVE_LOCKING=y
+smoke: OK   module rpmsg_ns is live
+smoke: OK   module virtio_rpmsg_bus is live
+smoke: OK   virtio driver virtio_rpmsg_bus registered
+smoke: OK   rpmsg driver rpmsg_ns registered
+smoke: OK   rpmsg_ns is used by virtio_rpmsg_bus
+[   70.341671][  T141] smoke: round 1: insmod hello_stageb
+[   70.499963][  T162] hello_stageb: loading out-of-tree module taints kernel.
+[   70.703328][  T162] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+[   70.716098][  T162] hello_stageb: loaded
+smoke: OK   round 1: insmod hello_stageb.ko (OK)
+smoke: OK   round 1: platform device bound to hello-stageb
+smoke: OK   round 1: misc device hello_stageb is 10:258
+hello_test: PASS (22 checks, 0 failed)
+smoke: OK   round 1: hello_test exit status 0
+smoke: round 1: debugfs stats: opens 1 reads 1 writes 2 ioctls 9 works 2 ticks 2 probes 1 dma_ok 1
+[   71.454717][  T141] smoke: round 1: rmmod hello_stageb
+[   71.546903][  T167] hello-stageb hello-stageb: removed
+[   71.566464][  T167] hello_stageb: unloaded
+smoke: OK   round 1: rmmod hello_stageb
+smoke: OK   round 1: /sys/module/hello_stageb gone
+smoke: OK   round 1: misc device gone
+smoke: OK   round 1: platform driver gone
+smoke: round 1: uptime 67.62 -> 69.99
+smoke: OK   rmmod virtio_rpmsg_bus
+smoke: OK   rmmod rpmsg_ns
+smoke: OK   no module left loaded
+smoke: selftest cfi: start uptime=71.43
+[   74.151856][  T141] smoke: selftest cfi: insmod
+[   74.514302][  T178] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+[   74.526328][  T178] hello_stageb: selftest cfi: triggering
+[   74.527302][  T178] CFI failure at hello_selftest_cfi+0x28/0x40 [hello_stageb] (target: hello_cfi_target+0x0/0x3c [hello_stageb]; expected type: 0xe5c47d60)
+[   74.529945][  T178] Internal error: Oops - CFI: 00000000f2008228 [#1] PREEMPT SMP
+[   74.530622][  T178] Modules linked in: hello_stageb(O+) [last unloaded: rpmsg_ns]
+[   74.532040][  T178] CPU: 0 UID: 0 PID: 178 Comm: kmodload Tainted: G           O       6.12.58-stageb-debug #1
+[   74.532736][  T178] Tainted: [O]=OOT_MODULE
+[   74.533048][  T178] Hardware name: linux,dummy-virt (DT)
+[   74.533517][  T178] pstate: 01402005 (nzcv daif +PAN -UAO -TCO +DIT -SSBS BTYPE=--)
+[   74.534184][  T178] pc : hello_selftest_cfi+0x28/0x40 [hello_stageb]
+[   74.534908][  T178] lr : init_module+0x290/0xf78 [hello_stageb]
+[   74.535558][  T178] sp : ffffffc080537570
+[   74.535885][  T178] x29: ffffffc080537570 x28: 0000000000000048 x27: ffffffc080537bc0
+[   74.536685][  T178] x26: ffffffedc6bf3c90 x25: 0000000000000000 x24: 0000000000000000
+[   74.537357][  T178] x23: ffffff800a920000 x22: ffffffb8100a6ecc x21: ffffffedc44aa920
+[   74.538070][  T178] x20: ffffffb8100a6eb0 x19: ffffff800a258490 x18: ffffffedc6bff000
+[   74.538789][  T178] x17: 00000000e5c47d60 x16: 0000000052e63828 x15: ffffffbdb8d83f38
+[   74.539489][  T178] x14: 1ffffffdb8d83f38 x13: 0000000000000004 x12: ffffffffffffffff
+[   74.540173][  T178] x11: ffffffbdb8d83f38 x10: dfffffc000000000 x9 : 0000000000000000
+[   74.540859][  T178] x8 : ffffffedc44a38a4 x7 : 0000000000000001 x6 : 0000000000000001
+[   74.541511][  T178] x5 : ffffffc080536f78 x4 : ffffffedc6d1a840 x3 : ffffffedc5534ea8
+[   74.542217][  T178] x2 : 0000000000000000 x1 : 0000000000000004 x0 : ffffffedc44aa928
+[   74.542951][  T178] Call trace:
+[   74.543316][  T178]  hello_selftest_cfi+0x28/0x40 [hello_stageb]
+[   74.544065][  T178]  init_module+0x290/0xf78 [hello_stageb]
+[   74.544747][  T178]  do_one_initcall+0x1b8/0x59c
+[   74.545399][  T178]  do_init_module+0x134/0x34c
+[   74.545778][  T178]  load_module+0x1a00/0x1d84
+[   74.546149][  T178]  __arm64_sys_finit_module+0x338/0x45c
+[   74.546578][  T178]  invoke_syscall+0x7c/0x1c8
+[   74.546951][  T178]  el0_svc_common+0xf8/0x138
+[   74.547314][  T178]  do_el0_svc+0x30/0x40
+[   74.547656][  T178]  el0_svc+0x50/0xd0
+[   74.548032][  T178]  el0t_64_sync_handler+0x70/0xbc
+[   74.548428][  T178]  el0t_64_sync+0x1b0/0x1b4
+[   74.548980][  T178] Code: 728fac11 72bcb891 6b11021f 54000040 (d4304500) 
+[   74.549525][  T178] ---[ end trace 0000000000000000 ]---
+[   74.550194][  T178] Kernel panic - not syncing: Oops - CFI: Fatal exception
+[   74.550829][  T178] SMP: stopping secondary CPUs
+[   74.551823][  T178] Kernel Offset: 0x2d45400000 from 0xffffffc080000000
+[   74.552196][  T178] PHYS_OFFSET: 0x40000000
+[   74.552506][  T178] CPU features: 0x00,0000000d,00337978,677e7f2f
+[   74.552928][  T178] Memory Limit: none
+### QEMU-EXIT rc=0 wall_s=79.3
+### ----- end of serial console -----
+### ----- verdict -----
+### check: OK   QEMU did not hit the hard timeout (rc=0)
+### check: OK   selftest cfi: log matches /CFI failure at hello_selftest_cfi/
+### check: OK   selftest cfi: fatal -> Kernel panic
+### check: OK   selftest cfi: the module did not return from the bug
+### timing: kernel_to_init_s=33.562103 kernel_to_poweroff_s=? qemu_wall_s=79.3
+### SMOKE-RESULT PASS

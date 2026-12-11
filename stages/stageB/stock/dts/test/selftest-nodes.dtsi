@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+/*
+ * selftest-nodes.dtsi - test-only consumer for the stub providers of copro-nodes.dtsi.
+ *
+ * A fixed regulator (driver built into the stock GKI) is enabled at boot through a line of
+ * the stub GPIO controller and selects a state of the stub pin controller.  boot-test.sh
+ * then reads the effect back from debugfs.  Not part of the default virt-copro.dtb.
+ */
+&psl_stub_pinctrl {
+	psl_selftest_state: psl-selftest-state {
+		pinctrl-single,pins = <0x7c 0x5a>;
+	};
+};
+
+/ {
+	psl-selftest-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "psl-selftest";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		gpio = <&psl_stub_gpio 31 0>;
+		enable-active-high;
+		regulator-boot-on;
+		regulator-always-on;
+		pinctrl-names = "default";
+		pinctrl-0 = <&psl_selftest_state>;
+	};
+};

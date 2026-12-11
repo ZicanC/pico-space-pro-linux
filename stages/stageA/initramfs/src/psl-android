@@ -1,0 +1,4 @@
+#!/bin/sh
+# 在 initramfs 调试 shell 里执行：退出 shell 后回到 Android（由 PID 1 的 /init 完成）
+: > /run/psl/android
+echo "psl: 退出这个 shell（exit）后回到 Android"

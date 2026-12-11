@@ -1,0 +1,22 @@
+meson: do not unpack the bundled edk2 firmware images
+
+Stage B boots guests with -kernel/-initrd only. Unpacking pc-bios/edk2-*.fd.bz2
+writes about 320 MB into the build tree and the same again into the install
+prefix (three 64 MiB arm/aarch64 flash images alone), which the Docker VM
+cannot spare. The small option ROMs and other blobs are still installed.
+
+Drop this patch if a UEFI guest boot is ever needed.
+
+Applies to QEMU 11.1.4 (-p1, no fuzz).
+
+--- a/meson.build
++++ b/meson.build
+@@ -172,7 +172,7 @@
+ foreach target : edk2_targets
+   if target in target_dirs
+     bzip2 = find_program('bzip2', required: get_option('install_blobs'))
+-    unpack_edk2_blobs = bzip2.found()
++    unpack_edk2_blobs = false
+     break
+   endif
+ endforeach

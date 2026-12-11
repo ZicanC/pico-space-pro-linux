@@ -1,0 +1,27 @@
+{
+  "name": "vivian-qemu",
+  "available": false,
+  "local_only": true,
+  "description": "占位（只在本地），留给 stageb-qemu 会话：QEMU 里的 Vivian PCIe 设备模型 + 客体内核驱动（copro_literpc / copro_litequeue），出现真正的 /dev/literpc*、/dev/lq（与真机相同，不用 LD_PRELOAD 垫片）。现在 available=false，psl emu start 会拒绝使用。",
+  "guest_marker": "vivian-qemu",
+  "qemu_image": null,
+  "qemu_binary": null,
+  "qemu_args": [],
+  "kernel": null,
+  "kernel_modules": null,
+  "vendor_modules": [],
+  "initrd_extra": [],
+  "cmdline_extra": [],
+  "guest_packages": ["psl-emu-guest", "psl-emu-copro"],
+  "guest_units": [],
+  "guest_user_units": [],
+  "monado_env": {
+    "PICO_SWAN_SOURCE": "device",
+    "XRT_COMPOSITOR_NULL": "1"
+  },
+  "selftest": {},
+  "notes": [
+    "接入时：qemu_image 换成带 Vivian 设备模型的 QEMU 镜像（需要 bash、socat 和 qemu_binary），qemu_args 加 -device <vivian 设备模型>；驱动模块放进 initrd_extra 的 ramdisk 或 vendor_modules；改 available 为 true。",
+    "字段说明见 emu/backends/README.md。"
+  ]
+}

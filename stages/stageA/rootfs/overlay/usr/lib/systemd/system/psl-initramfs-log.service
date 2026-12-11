@@ -1,0 +1,16 @@
+[Unit]
+Description=Import PSL initramfs log into the journal and keep a copy
+Documentation=file:///usr/lib/psl/README
+# 参照 SteamOS 的 steamos-initrd-log-import.service：越早越好
+DefaultDependencies=no
+ConditionPathExists=/run/psl/initramfs.log
+After=systemd-journald.socket
+Before=sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/systemd-cat -t psl-initramfs /usr/bin/cat /run/psl/initramfs.log
+
+[Install]
+WantedBy=sysinit.target

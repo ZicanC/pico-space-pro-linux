@@ -1,0 +1,11 @@
+#!/bin/sh
+# 请求在下次启动时由 initramfs 清空 PSL 自己的 var（和可选的 home），然后重启。不碰任何 Android 分区。
+# 只有使用独立 var 分区（psl.var=…，参照 SteamOS 的 var-A/var-B）时才有意义。
+set -e
+what=${1:-var}
+case "$what" in var|all) ;; *) echo "用法: psl-factory-reset [var|all]" >&2; exit 64;; esac
+# 与 initramfs（etc_overlay）的检查一致：只有 super 里 PSL 自己的 var（/dev/mapper/psl_*）才会被清空
+grep -q '^VAR_DEV=/dev/mapper/psl_' /run/psl/state 2>/dev/null || { echo "当前的 var 不是 super 里的 psl_* 分区（见 /run/psl/state），initramfs 不会清空它，拒绝执行" >&2; exit 1; }
+mkdir -p /var/lib/psl
+echo "$what" > /var/lib/psl/factory-reset
+echo "下次启动时将清空 $what。现在重启：systemctl reboot"

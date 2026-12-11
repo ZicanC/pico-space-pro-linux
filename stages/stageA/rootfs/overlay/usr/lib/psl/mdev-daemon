@@ -1,0 +1,5 @@
+#!/bin/sh
+# 内核没有 devtmpfs 时 udev 不会创建设备节点；用 busybox mdev 守护进程处理热插拔 uevent。
+# 同时保留 systemd-udevd（规则、属性、systemd 设备单元仍由它负责）。
+# -d -s：先绑定 netlink 再冷扫描，扫描完才转入后台（Type=forking）——两者之间出现的设备不会漏掉
+exec /usr/bin/busybox mdev -d -s

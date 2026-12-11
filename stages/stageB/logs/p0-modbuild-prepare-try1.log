@@ -1,0 +1,94 @@
+1.6M	/ack/out/stock
+  HDRINST usr/include/asm/auxvec.h
+  HDRINST usr/include/asm/mman.h
+  HDRINST usr/include/asm/hwcap.h
+  HDRINST usr/include/asm/signal.h
+  HDRINST usr/include/asm/perf_regs.h
+  HDRINST usr/include/asm/param.h
+  HDRINST usr/include/asm/sve_context.h
+  HDRINST usr/include/asm/kvm.h
+  HDRINST usr/include/asm/sigcontext.h
+  HDRINST usr/include/asm/errno.h
+  HDRINST usr/include/asm/siginfo.h
+  HDRINST usr/include/asm/sockios.h
+  HDRINST usr/include/asm/socket.h
+  HDRINST usr/include/asm/types.h
+  HDRINST usr/include/asm/ioctls.h
+  HDRINST usr/include/asm/termios.h
+  HDRINST usr/include/asm/stat.h
+  HDRINST usr/include/asm/msgbuf.h
+  HDRINST usr/include/asm/kvm_para.h
+  HDRINST usr/include/asm/poll.h
+  HDRINST usr/include/asm/resource.h
+  HDRINST usr/include/asm/ioctl.h
+  HDRINST usr/include/asm/unistd_64.h
+  HDRINST usr/include/asm/ipcbuf.h
+  HDRINST usr/include/asm/swab.h
+  HDRINST usr/include/asm/termbits.h
+  HDRINST usr/include/asm/shmbuf.h
+  HDRINST usr/include/asm/sembuf.h
+  LD      arch/arm64/kernel/vdso/vdso.so.dbg
+  VDSOSYM include/generated/vdso-offsets.h
+  OBJCOPY arch/arm64/kernel/vdso/vdso.so
+  LDS     arch/arm64/kernel/vdso32/vdso.lds
+  CC32    arch/arm64/kernel/vdso32/note.o
+  CC32    arch/arm64/kernel/vdso32/vgettimeofday.o
+  HOSTCC  arch/arm64/kernel/vdso32/../../../arm/vdso/vdsomunge
+  LD32    arch/arm64/kernel/vdso32/vdso.so.raw
+  MUNGE   arch/arm64/kernel/vdso32/vdso32.so.dbg
+  OBJCOPY arch/arm64/kernel/vdso32/vdso.so
+  LDS     scripts/module.lds
+make[1]: Leaving directory '/ack/out/stock'
+27M	/ack/out/stock
+6.12.58-android16-6-maybe-dirty-4k
+#define UTS_RELEASE "6.12.58-android16-6-maybe-dirty-4k"
+/ack/out/stock:
+Makefile
+arch
+include
+kernel
+localversion
+scripts
+source
+tools
+usr
+
+/ack/out/stock/scripts:
+asn1_compiler
+basic
+dtc
+gendwarfksyms
+kallsyms
+kconfig
+mod
+module.lds
+selinux
+sign-file
+sorttable
+unifdef
+
+/ack/out/stock/scripts/gendwarfksyms:
+cache.o
+die.o
+dwarf.o
+gendwarfksyms
+gendwarfksyms.o
+kabi.o
+symbols.o
+types.o
+
+/ack/out/stock/scripts/mod:
+devicetable-offsets.h
+devicetable-offsets.s
+elfconfig.h
+empty.o
+file2alias.o
+mk_elfconfig
+modpost
+modpost.o
+sumversion.o
+symsearch.o
+
+real	0m3.304s
+user	0m0.007s
+sys	0m0.006s

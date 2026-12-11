@@ -1,0 +1,222 @@
+# qtest on private volume psl-stageb-qemu-virtio, overlay qemu/wip/virtio/overlay (CORE mocks mock/core-*.c), kick=ring, 2026-12-11T00:44:18Z
+kick mode: ring
+######## run 1
+== hooks registered by the VIRTIO layer
+  PASS  help lists a55-gate and the x-rpmsg-* hooks
+  PASS  a55-gate query -> vec11 (default)
+  PASS  published at QEMU reset (cycle 0)
+== link cycle 1: template (device-spec 8.2)
+  PASS  rsc-publish at the start of cycle 1
+  PASS  cvdev_cnt = 1, chan_num = 4 (32-bit)
+  PASS  shm_phys / shm_size (64-bit)
+  PASS  peer_domain 4, peer_ipc_ep/tx/rx 0
+  PASS  4 channels: names NUL-padded to 32 bytes, template src/dst
+  PASS  status 0, num 0x200, align 0x10
+  PASS  0x180..0x1ff zero (vrings, bufs, brpc shm)
+  PASS  0x200..0x1fff zero (sampled)
+  PASS  access lines carry field names (num, chan3.name+0x5, shm_phys)
+  PASS  plain storage: 8-byte write reads back as 8/4/2/1-byte loads
+  PASS  unaligned 4-byte load = 0x44556677 (flagged X rsc-unaligned, or split by the memory core into aligned pieces before the table)
+== 0xa55, gate vec11 (device-spec 8.5)
+  PASS  x-ipc-force-mem -> ok
+  PASS  memory mode but vector 11 masked: no 0xa55 yet
+  PASS  unmask 11 -> exactly one ring-2 element {0xa55}, w = 1
+  PASS  MSI 11 delivered once
+  PASS  'S rsc a55 state=sent path=irq'
+  PASS  not consumed after 2 s: MSI 11 re-sent, no new element
+  PASS  'a55 state=msi-retry n=1'
+  PASS  AP reads 0xa55 from ring 2
+  PASS  'a55 state=consumed path=irq' before the next table access
+  PASS  quiet window: no MSI 11, no retry, no ring-2 write for 4.5 s
+  PASS  second unmask in the same cycle: no second 0xa55 (rule 6)
+== virtio status sequence and vring registration (device-spec 8.3)
+  PASS  vdev-status 0->0, 0->1, 1->3
+  PASS  status 0 logged as vdev-reset
+  PASS  8-byte store at 0x198 decoded as vring0.num,vring0.align
+  PASS  vring0.dma write symbolized val=ap:vring0 (registered before the line, N15)
+  PASS  vq-setup q=0/1 ring=ap:vring0/1 num=0x200 align=0x10
+  PASS  no X vq-geom for the template geometry
+  PASS  DRIVER_OK -> 'vdev-ready bufs=ap:rpmsgbuf len=0x80000 num=0x200 align=0x10'
+  PASS  bufs_dma write val=ap:rpmsgbuf[0] (slot symbol, N3)
+  PASS  status reads back 7 (the model never writes 0x170)
+  PASS  no X vdev-status-seq / vdev-incomplete in the stock sequence
+  PASS  first kick vq0 (kick=ring) -> ok
+  PASS  'S vq0 kick q=0', nothing to deliver
+== AP -> V through vq1 (device-spec 9.3, 10)
+  PASS  vq1 used: idx 1, {id=head, len=16+5}
+  PASS  dst 0x404 (rsc channel, no listener) -> canonical a2v line with drop=1
+  PASS  'D vq1 vq-used q=1 head=0x0 buf=ap:rpmsgbuf[256] len=0x15'
+  PASS  vq1 avail.flags NO_INTERRUPT -> no vq1 notification
+  PASS  x-rpmsg-echo 0x500 on -> ok
+  PASS  x-rpmsg-echo on again is idempotent
+  PASS  echo reply delivered into a vq0 buffer: hdr {src 0x500, dst 0x401, rsv 0, flags 0}, payload intact, used.len 0x400
+  PASS  vq0 notification: ring 2 element {1} + MSI 11
+  PASS  'D vq0 notify q=0' and 'D vq0 vq-used q=0 ... buf=ap:rpmsgbuf[0] len=0x400'
+  PASS  v2a line: src=0x500 dst=ape#2 raw=0x401
+  PASS  3 messages in one kick -> 3 replies in order
+  PASS  one batch -> one vq0 notification, one ring-2 element, one MSI
+  PASS  vq1 avail.flags 0 -> vq1 notification {2}
+== V -> AP through x-rpmsg-v2a (device-spec 9.4)
+  PASS  x-rpmsg-v2a -> ok, delivered
+  PASS  x-rpmsg-v2a-last
+  PASS  notification coalescing: 2 unconsumed {1} -> one element, one MSI
+  PASS  coalesced element older than 2 s: MSI re-sent, still one element
+  PASS  all three delivered in order
+  PASS  1008-byte payload (MTU) delivered
+  PASS  long payload logged with 256 bytes + sha=
+  PASS  1009-byte payload refused (too-long)
+== descriptor checks (device-spec 9.1, 9.3)
+  PASS  NEXT flag: X vq-chain, first descriptor still processed
+  PASS  addr outside bufs: X vq-addr, not dispatched, returned with used.len 0
+  PASS  len > 1024: X vq-len, not dispatched, returned with used.len 0
+  PASS  WRITE flag on vq1: X vq-flags, not dispatched, returned with used.len 0
+  PASS  hdr.len > len - 16: X vq-hdr, not dispatched, returned with used.len 0
+  PASS  all 5 descriptors returned to the used ring
+== vdev reset (status 0) and link down
+  PASS  vdev-reset logged
+  PASS  kick after reset: X vq1 vq-kick-idle
+  PASS  V->AP while the vdev is reset: queued (ok)
+  PASS  link down: queued V->AP message dropped 'X rpmsg rpmsg-v2a-flush n=1 why=link'
+  PASS  V->AP while link down -> link-down
+== link cycle 2: republish, vec11 gate timeout, pending FIFO
+  PASS  rsc-publish cycle=2
+  PASS  republish cleared status and 0x180..0x1df
+  PASS  template intact after republish
+  PASS  vector 11 unmasked all along (no transition this cycle): gate stays closed
+  PASS  a55-vec11-timeout (5 s) -> 'X rsc a55-gate-timeout', 0xa55 sent path=irq
+  PASS  6 sent, 4 AP buffers: 4 delivered, 2 queued, 6 v2a lines logged at send time
+  PASS  FIFO flushed in order after the AP posts 2 buffers + kick 1
+  PASS  512 queued, the 513th -> full + X rpmsg-v2a-overflow
+  PASS  link down drops the FIFO (n=512)
+== link cycle 3: a55-gate hs, sync path (vector 11 masked)
+  PASS  a55-gate hs -> ok
+  PASS  hs gate: 0xa55 at memory-mode entry, path=sync (vector masked)
+  PASS  MSI 11 latched by the model ('msi v=11 pending=1'), not delivered
+  PASS  no msi-retry while the vector is latched
+  PASS  'a55 state=consumed path=sync'
+  PASS  unmask after consumption: 'msi v=11 deferred-drop why=consumed', no MSI
+== link cycle 4: hs gate, unmasked before consumption -> path irq
+  PASS  deferred MSI 11 delivered on unmask (ring 2 not consumed)
+  PASS  'a55 state=consumed path=irq' (sent masked, unmasked first)
+  PASS  status 0 -> 3 flagged X vdev-status-seq
+  PASS  DRIVER_OK without vrings/bufs -> X vdev-incomplete missing=vring0,vring1,bufs
+  PASS  vring0.num 0x100 != table num -> X vq-geom
+  PASS  a55-gate vec11 -> ok
+  PASS  a55-gate bogus -> usage
+  PASS  no X dma-fail / dma-drop in the whole run
+  PASS  IOVA check: one X dma-outside-iova per who (qtest RAM is below 0xb000_0000)
+######## run 1: transcript sha256 70ef1ba59d5a583d98af78bc0c16c2500a94c3af7c92327ad393fdd6f0727b4c
+######## run 2
+== hooks registered by the VIRTIO layer
+  PASS  help lists a55-gate and the x-rpmsg-* hooks
+  PASS  a55-gate query -> vec11 (default)
+  PASS  published at QEMU reset (cycle 0)
+== link cycle 1: template (device-spec 8.2)
+  PASS  rsc-publish at the start of cycle 1
+  PASS  cvdev_cnt = 1, chan_num = 4 (32-bit)
+  PASS  shm_phys / shm_size (64-bit)
+  PASS  peer_domain 4, peer_ipc_ep/tx/rx 0
+  PASS  4 channels: names NUL-padded to 32 bytes, template src/dst
+  PASS  status 0, num 0x200, align 0x10
+  PASS  0x180..0x1ff zero (vrings, bufs, brpc shm)
+  PASS  0x200..0x1fff zero (sampled)
+  PASS  access lines carry field names (num, chan3.name+0x5, shm_phys)
+  PASS  plain storage: 8-byte write reads back as 8/4/2/1-byte loads
+  PASS  unaligned 4-byte load = 0x44556677 (flagged X rsc-unaligned, or split by the memory core into aligned pieces before the table)
+== 0xa55, gate vec11 (device-spec 8.5)
+  PASS  x-ipc-force-mem -> ok
+  PASS  memory mode but vector 11 masked: no 0xa55 yet
+  PASS  unmask 11 -> exactly one ring-2 element {0xa55}, w = 1
+  PASS  MSI 11 delivered once
+  PASS  'S rsc a55 state=sent path=irq'
+  PASS  not consumed after 2 s: MSI 11 re-sent, no new element
+  PASS  'a55 state=msi-retry n=1'
+  PASS  AP reads 0xa55 from ring 2
+  PASS  'a55 state=consumed path=irq' before the next table access
+  PASS  quiet window: no MSI 11, no retry, no ring-2 write for 4.5 s
+  PASS  second unmask in the same cycle: no second 0xa55 (rule 6)
+== virtio status sequence and vring registration (device-spec 8.3)
+  PASS  vdev-status 0->0, 0->1, 1->3
+  PASS  status 0 logged as vdev-reset
+  PASS  8-byte store at 0x198 decoded as vring0.num,vring0.align
+  PASS  vring0.dma write symbolized val=ap:vring0 (registered before the line, N15)
+  PASS  vq-setup q=0/1 ring=ap:vring0/1 num=0x200 align=0x10
+  PASS  no X vq-geom for the template geometry
+  PASS  DRIVER_OK -> 'vdev-ready bufs=ap:rpmsgbuf len=0x80000 num=0x200 align=0x10'
+  PASS  bufs_dma write val=ap:rpmsgbuf[0] (slot symbol, N3)
+  PASS  status reads back 7 (the model never writes 0x170)
+  PASS  no X vdev-status-seq / vdev-incomplete in the stock sequence
+  PASS  first kick vq0 (kick=ring) -> ok
+  PASS  'S vq0 kick q=0', nothing to deliver
+== AP -> V through vq1 (device-spec 9.3, 10)
+  PASS  vq1 used: idx 1, {id=head, len=16+5}
+  PASS  dst 0x404 (rsc channel, no listener) -> canonical a2v line with drop=1
+  PASS  'D vq1 vq-used q=1 head=0x0 buf=ap:rpmsgbuf[256] len=0x15'
+  PASS  vq1 avail.flags NO_INTERRUPT -> no vq1 notification
+  PASS  x-rpmsg-echo 0x500 on -> ok
+  PASS  x-rpmsg-echo on again is idempotent
+  PASS  echo reply delivered into a vq0 buffer: hdr {src 0x500, dst 0x401, rsv 0, flags 0}, payload intact, used.len 0x400
+  PASS  vq0 notification: ring 2 element {1} + MSI 11
+  PASS  'D vq0 notify q=0' and 'D vq0 vq-used q=0 ... buf=ap:rpmsgbuf[0] len=0x400'
+  PASS  v2a line: src=0x500 dst=ape#2 raw=0x401
+  PASS  3 messages in one kick -> 3 replies in order
+  PASS  one batch -> one vq0 notification, one ring-2 element, one MSI
+  PASS  vq1 avail.flags 0 -> vq1 notification {2}
+== V -> AP through x-rpmsg-v2a (device-spec 9.4)
+  PASS  x-rpmsg-v2a -> ok, delivered
+  PASS  x-rpmsg-v2a-last
+  PASS  notification coalescing: 2 unconsumed {1} -> one element, one MSI
+  PASS  coalesced element older than 2 s: MSI re-sent, still one element
+  PASS  all three delivered in order
+  PASS  1008-byte payload (MTU) delivered
+  PASS  long payload logged with 256 bytes + sha=
+  PASS  1009-byte payload refused (too-long)
+== descriptor checks (device-spec 9.1, 9.3)
+  PASS  NEXT flag: X vq-chain, first descriptor still processed
+  PASS  addr outside bufs: X vq-addr, not dispatched, returned with used.len 0
+  PASS  len > 1024: X vq-len, not dispatched, returned with used.len 0
+  PASS  WRITE flag on vq1: X vq-flags, not dispatched, returned with used.len 0
+  PASS  hdr.len > len - 16: X vq-hdr, not dispatched, returned with used.len 0
+  PASS  all 5 descriptors returned to the used ring
+== vdev reset (status 0) and link down
+  PASS  vdev-reset logged
+  PASS  kick after reset: X vq1 vq-kick-idle
+  PASS  V->AP while the vdev is reset: queued (ok)
+  PASS  link down: queued V->AP message dropped 'X rpmsg rpmsg-v2a-flush n=1 why=link'
+  PASS  V->AP while link down -> link-down
+== link cycle 2: republish, vec11 gate timeout, pending FIFO
+  PASS  rsc-publish cycle=2
+  PASS  republish cleared status and 0x180..0x1df
+  PASS  template intact after republish
+  PASS  vector 11 unmasked all along (no transition this cycle): gate stays closed
+  PASS  a55-vec11-timeout (5 s) -> 'X rsc a55-gate-timeout', 0xa55 sent path=irq
+  PASS  6 sent, 4 AP buffers: 4 delivered, 2 queued, 6 v2a lines logged at send time
+  PASS  FIFO flushed in order after the AP posts 2 buffers + kick 1
+  PASS  512 queued, the 513th -> full + X rpmsg-v2a-overflow
+  PASS  link down drops the FIFO (n=512)
+== link cycle 3: a55-gate hs, sync path (vector 11 masked)
+  PASS  a55-gate hs -> ok
+  PASS  hs gate: 0xa55 at memory-mode entry, path=sync (vector masked)
+  PASS  MSI 11 latched by the model ('msi v=11 pending=1'), not delivered
+  PASS  no msi-retry while the vector is latched
+  PASS  'a55 state=consumed path=sync'
+  PASS  unmask after consumption: 'msi v=11 deferred-drop why=consumed', no MSI
+== link cycle 4: hs gate, unmasked before consumption -> path irq
+  PASS  deferred MSI 11 delivered on unmask (ring 2 not consumed)
+  PASS  'a55 state=consumed path=irq' (sent masked, unmasked first)
+  PASS  status 0 -> 3 flagged X vdev-status-seq
+  PASS  DRIVER_OK without vrings/bufs -> X vdev-incomplete missing=vring0,vring1,bufs
+  PASS  vring0.num 0x100 != table num -> X vq-geom
+  PASS  a55-gate vec11 -> ok
+  PASS  a55-gate bogus -> usage
+  PASS  no X dma-fail / dma-drop in the whole run
+  PASS  IOVA check: one X dma-outside-iova per who (qtest RAM is below 0xb000_0000)
+######## run 2: transcript sha256 70ef1ba59d5a583d98af78bc0c16c2500a94c3af7c92327ad393fdd6f0727b4c
+  PASS  two identical runs give byte-identical transcripts
+== rsc-chans=dt, a55-gate=hs properties
+  PASS  rsc-chans=dt: DT channel addresses
+  PASS  rsc-publish chans=dt
+  PASS  a55-gate property hs
+  PASS  hs gate from the property: 0xa55 sent at memory-mode entry
+QTEST-VIVIAN-VIRTIO: 191/191 checks passed
+QTEST-VIVIAN-VIRTIO: PASS

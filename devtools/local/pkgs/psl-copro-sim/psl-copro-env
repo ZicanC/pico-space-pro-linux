@@ -1,0 +1,35 @@
+#!/bin/bash
+# psl-copro-env：让程序经 LD_PRELOAD 垫片使用 copro-sim 模拟的协处理器（/dev/literpc*、/dev/lq、literpc 的 sysfs）。
+#   psl-copro-env <程序> [参数…]   设好环境后 exec 程序，例如 psl-copro-env copro-cli lookup brpc_tracking_svr
+#   psl-copro-env                   只打印环境（eval "$(psl-copro-env)" 用于当前 shell）
+# 环境（已设置的保留）：
+#   COPRO_SIM_DIR     模拟器目录，默认 /run/copro-sim（psl-copro-sim.service 的 RuntimeDirectory）
+#   PICO_COPRO_SYSFS  默认 $COPRO_SIM_DIR/sysfs/（pico-copro 读 literpc 的 sysfs 的位置）
+#   LD_PRELOAD        前面加上垫片 /usr/lib/psl-copro-sim/shim.so（已有的保留在后面）
+# 程序找不到时退出码 127。本包来自逆向分析得来的代码，只在本地使用。
+set -euo pipefail
+
+SHIM=/usr/lib/psl-copro-sim/shim.so
+export COPRO_SIM_DIR="${COPRO_SIM_DIR:-/run/copro-sim}"
+export PICO_COPRO_SYSFS="${PICO_COPRO_SYSFS:-$COPRO_SIM_DIR/sysfs/}"
+case " ${LD_PRELOAD:-} " in
+  *"$SHIM"*) ;;
+  *) export LD_PRELOAD="$SHIM${LD_PRELOAD:+:$LD_PRELOAD}" ;;
+esac
+
+if [ $# -eq 0 ]; then
+  printf 'export LD_PRELOAD=%q COPRO_SIM_DIR=%q PICO_COPRO_SYSFS=%q\n' "$LD_PRELOAD" "$COPRO_SIM_DIR" "$PICO_COPRO_SYSFS"
+  exit 0
+fi
+if ! command -v -- "$1" >/dev/null 2>&1; then
+  case "$1" in
+    copro-cli) hint="；copro-cli 在 pico-copro 包里（模拟器：psl devkit install --profile emu，或 psl pkg install pico-copro）" ;;
+    *) hint="" ;;
+  esac
+  echo "psl-copro-env: 找不到要运行的程序 '$1'（PATH=$PATH）$hint" >&2
+  exit 127
+fi
+if [ ! -e "$COPRO_SIM_DIR/ready" ]; then
+  echo "psl-copro-env: 警告：copro-sim 没有在 $COPRO_SIM_DIR 运行（没有 ready 文件）；模拟器里：sudo systemctl start psl-copro-sim" >&2
+fi
+exec "$@"

@@ -1,0 +1,26 @@
+# abi-sweep.sh 2026-12-10T22:01:17Z: flags from /tmp/extmod/abi-probe/.psl_abi_probe.o.cmd
+sweeping 4368 headers with 4 jobs
+  500/4368 headers
+  1000/4368 headers
+  1500/4368 headers
+  2000/4368 headers
+  2500/4368 headers
+  3000/4368 headers
+  3500/4368 headers
+  4000/4368 headers
+headers: 4368 total, 3964 compiled, 404 did not compile standalone, 0 without BTF
+struct   distinct names  14981: identical   5545  identical-with-vendor-padding   1  DIFFERENT    5  not in stock BTF  9426  name collision   4  fwd-only   0
+union    distinct names    199: identical     64  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF   135  name collision   0  fwd-only   0
+enum     distinct names   3894: identical   1143  identical-with-vendor-padding   0  DIFFERENT    3  not in stock BTF  2747  name collision   0  fwd-only   1
+typedef  distinct names   1581: identical    920  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF   661  name collision   0  fwd-only   0
+
+8 differing types (0 unexpected); full report in /stageb/out/modbuild/abi-sweep.txt
+headers: 4368 total, 3964 compiled, 404 did not compile standalone, 0 without BTF
+struct   distinct names  14981: identical   5545  identical-with-vendor-padding   1  DIFFERENT    5  not in stock BTF  9426  name collision   4  fwd-only   0
+union    distinct names    199: identical     64  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF   135  name collision   0  fwd-only   0
+enum     distinct names   3894: identical   1143  identical-with-vendor-padding   0  DIFFERENT    3  not in stock BTF  2747  name collision   0  fwd-only   1
+typedef  distinct names   1581: identical    920  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF   661  name collision   0  fwd-only   0
+
+== UNEXPECTED differences (not in the known-differences file): 0
+
+== known differences (listed in /stageb/stock/modbuild/compat/known-abi-differences.txt): 8

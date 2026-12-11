@@ -1,0 +1,25 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Android 的 Virtual A/B 更新已安装但还没合并（SNAPSHOTTED / MERGING）时，super 里的分区内容要靠
+# dm-snapshot + snapuserd 才能读对；PSL 不能复现这一层，这时映射 super 读到的可能是旧数据或半合并的数据。
+# 判断依据是 misc 里 AOSP 的 Virtual A/B 消息（boot control HAL 维护，首次进 Android 时就会初始化）。
+# super 里的 *-cow 分区不能作为依据：合并完成后 libsnapshot 只把 misc 改回 NONE、删掉 COW 镜像，
+# 不改写 LP 元数据，这些分区会一直留到下一次 OTA——拿它当信号会在每次 OTA 之后永远挡住 Linux。
+run_hook() {
+	local misc st cow
+	[ "${PSL_VAB_GUARD:-1}" = 1 ] || return 0
+	if misc=$(by_partname misc); then
+		st=$(psl-tool vabstatus "$misc" 2>>"$LOG") || st="读取失败"
+	else
+		st="没有 misc 分区"
+	fi
+	log "Virtual A/B 状态（misc）：$st"
+	case "$st" in
+	snapshotted*|merging*) boot_android "Android 的 Virtual A/B 更新尚未合并（$st），这时不能映射 super";;
+	esac
+	if find_super; then
+		cow=$(psl-tool lplist "$SUPER_DEV" "${SLOT_SUFFIX:-_a}" 2>/dev/null | awk '$1 ~ /-cow$/ {printf "%s ", $1}')
+		[ -n "$cow" ] && log "注意：super 里有 *-cow 分区（${cow% }）：上次 OTA 合并后的残留（是否在更新以 misc 为准）"
+	fi
+	return 0
+}

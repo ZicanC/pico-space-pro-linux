@@ -1,0 +1,20 @@
+{
+  "name": "none",
+  "available": true,
+  "local_only": false,
+  "description": "没有协处理器，也没有 XR 运行时：只有测试内核 + PSL initramfs + stageA rootfs，加上 psl-emu-guest（lavapipe、/mnt/host 9p 挂载、linger）。锁定的包快照里没有公开的 Monado 包（只有 OpenXR loader），所以这个后端跑不了 OpenXR 会话；psl selftest 只做通用检查，位姿等步骤记为 SKIP。",
+  "guest_marker": "none",
+  "qemu_image": null,
+  "qemu_binary": null,
+  "qemu_args": [],
+  "kernel": null,
+  "kernel_modules": null,
+  "vendor_modules": [],
+  "initrd_extra": [],
+  "cmdline_extra": [],
+  "guest_packages": ["psl-emu-guest"],
+  "guest_units": [],
+  "guest_user_units": [],
+  "monado_env": {},
+  "selftest": {}
+}

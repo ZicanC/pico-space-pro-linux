@@ -1,0 +1,36 @@
+# 第二个实例 emu-share-demo（端口 2251，不启动虚拟机）：共用 emu-dev 的 rootfs 快照；docker run 失败的处理  2026-12-11T00:07:14Z
+# 做法：另一个容器先占住 127.0.0.1:2251，psl 的端口探测被替换成“空闲”（模拟探测之后才被占），于是 docker run
+# 建好容器、启动时报 port is already allocated（容器停在 created）。QEMU 没有运行。stageA rootfs: b35b37a875dfb07a
+$ python3 runfail_demo.py <devtools> emu-share-demo 2251
+[psl 19:07:14] 复用 rootfs 快照 out/emu/_base/rootfs-b35b37a875dfb07a.ext4（sha256 b35b37a875df，别的实例也在用或刚用过）
+[psl 19:07:14] 已创建覆盖层 out/emu/emu-share-demo/root.qcow2 → out/emu/_base/rootfs-b35b37a875dfb07a.ext4（只读后备）
+[psl 19:07:14] 启动模拟器 emu-share-demo（后端 copro-sim，4 核 / 2048 MiB，TCG；SSH 端口 2251）
+# 占端口的容器 psl-emu-demo-portblock 发布 127.0.0.1:2251
+# 之前 emu.json：last_start=None ports=None backend=None
+PslError（rc 1）：启动模拟器容器 psl-emu-emu-share-demo 失败：宿主端口 127.0.0.1:2251 已被占用（别的程序或别的模拟器实例）：换一个 --ssh-port（已删除建了一半的容器，状态 created）
+  docker：docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint psl-emu-emu-share-demo (25d0b2e13e32837bd5684693aed68607f67b310118b39f2fdf5c379a79a80e5c): Bind for 127.0.0.1:2251 failed: port is already allocated
+
+Run 'docker run --help' for more information
+# 之后：容器 psl-emu-emu-share-demo 状态 = None
+# 之后 emu.json：last_start=None ports=None backend=None
+# 覆盖层：True（后备 /base/rootfs-b35b37a875dfb07a.ext4）
+# docker ps -a（psl.emu 标签 + 占端口容器）：
+（只剩运行中的实例）
+
+$ bin/psl emu list
+名字            状态      端口   后端                覆盖层占用  rootfs 后备
+emu-dev         运行中    2250   copro-sim（local）  16.5 MiB    out/emu/_base/rootfs-b35b37a875dfb07a.ext4
+emu-share-demo  已停止    —      —                   0.2 MiB     out/emu/_base/rootfs-b35b37a875dfb07a.ext4
+
+$ bin/psl emu status --name emu-share-demo
+模拟器 emu-share-demo：已停止（容器 psl-emu-emu-share-demo）
+  后端：—
+  QEMU：还没有启动过
+  覆盖层：out/emu/emu-share-demo/root.qcow2，磁盘占用 0.2 MiB（文件大小 0.2 MiB，虚拟大小 4.0 GiB）
+  后备：out/emu/_base/rootfs-b35b37a875dfb07a.ext4（stageA rootfs 的零拷贝快照）
+  串口日志：out/emu/emu-share-demo/serial.log（psl emu console --name emu-share-demo 接入）
+  启动产物（sha256）：kernel 7c3e5bc6c40d、initramfs 84dc82489fef、rootfs b35b37a875df
+$ ls -l out/emu/_base
+-r--r--r--@ 4294967296 rootfs-b35b37a875dfb07a.ext4
+$ bin/psl target list
+* emu:emu-dev      emu  psl@127.0.0.1:2250（容器内 psl-emu-emu-dev:2250）  # QEMU 模拟器（后端 copro-sim）

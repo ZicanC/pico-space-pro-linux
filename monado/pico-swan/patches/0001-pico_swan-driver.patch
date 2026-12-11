@@ -1,0 +1,5336 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 41e822af0..bf11cc8f8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -343,6 +343,8 @@ option_with_deps(XRT_BUILD_DRIVER_REALSENSE "Enable RealSense device driver" DEP
+ option_with_deps(XRT_BUILD_DRIVER_REMOTE "Enable remote debugging driver" DEPENDS "XRT_HAVE_LINUX OR ANDROID OR WIN32")
+ option_with_deps(XRT_BUILD_DRIVER_RIFT "Enable Oculus Rift (DK2) device driver")
+ option_with_deps(XRT_BUILD_DRIVER_RIFT_S "Enable Oculus Rift S device driver" DEPENDS XRT_HAVE_V4L2)
++option(XRT_BUILD_DRIVER_PICO_SWAN "Enable PICO Space Pro driver (unofficial, needs PICO_COPRO_DIR)" OFF)
++set(PICO_COPRO_DIR "" CACHE PATH "Path to a local copy of pico-copro (for XRT_BUILD_DRIVER_PICO_SWAN)")
+ option_with_deps(XRT_BUILD_DRIVER_ROKID "Enable Rokid driver" DEPENDS "XRT_HAVE_LIBUSB")
+ option_with_deps(XRT_BUILD_DRIVER_STEAMVR_LIGHTHOUSE "Enable SteamVR Lighthouse driver" DEPENDS XRT_HAVE_LINUX XRT_MODULE_AUX_VIVE)
+ option_with_deps(XRT_BUILD_DRIVER_SURVIVE "Enable libsurvive driver" DEPENDS SURVIVE_FOUND XRT_MODULE_AUX_VIVE)
+@@ -446,6 +448,7 @@ list(
+ 	"REMOTE"
+ 	"RIFT"
+ 	"RIFT_S"
++	"PICO_SWAN"
+ 	"ROKID"
+ 	"SURVIVE"
+ 	"V4L2"
+@@ -686,6 +689,7 @@ message(STATUS "#    DRIVER_REALSENSE:            ${XRT_BUILD_DRIVER_REALSENSE}"
+ message(STATUS "#    DRIVER_REMOTE:               ${XRT_BUILD_DRIVER_REMOTE}")
+ message(STATUS "#    DRIVER_RIFT:                 ${XRT_BUILD_DRIVER_RIFT}")
+ message(STATUS "#    DRIVER_RIFT_S:               ${XRT_BUILD_DRIVER_RIFT_S}")
++message(STATUS "#    DRIVER_PICO_SWAN:            ${XRT_BUILD_DRIVER_PICO_SWAN}")
+ message(STATUS "#    DRIVER_ROKID:                ${XRT_BUILD_DRIVER_ROKID}")
+ message(STATUS "#    DRIVER_SIMULATED:            ${XRT_BUILD_DRIVER_SIMULATED}")
+ message(STATUS "#    DRIVER_SIMULAVR:             ${XRT_BUILD_DRIVER_SIMULAVR}")
+diff --git a/src/xrt/drivers/CMakeLists.txt b/src/xrt/drivers/CMakeLists.txt
+index bd31b3374..25b1958b7 100644
+--- a/src/xrt/drivers/CMakeLists.txt
++++ b/src/xrt/drivers/CMakeLists.txt
+@@ -234,6 +234,43 @@ if(XRT_BUILD_DRIVER_REMOTE)
+ 	list(APPEND ENABLED_HEADSET_DRIVERS remote)
+ endif()
+ 
++if(XRT_BUILD_DRIVER_PICO_SWAN)
++	# pico-copro (LiteRPC/LiteQueue compatibility library) is NOT part of Monado:
++	# it is compiled from an external local copy given by PICO_COPRO_DIR.
++	if(NOT EXISTS "${PICO_COPRO_DIR}/include/pico_copro.h")
++		message(FATAL_ERROR "XRT_BUILD_DRIVER_PICO_SWAN needs PICO_COPRO_DIR pointing at pico-copro")
++	endif()
++	# All library sources (tools/tests/difftest live outside src/).
++	file(GLOB PICO_COPRO_SOURCES CONFIGURE_DEPENDS ${PICO_COPRO_DIR}/src/*.c)
++	add_library(pico_copro STATIC ${PICO_COPRO_SOURCES})
++	target_include_directories(pico_copro PUBLIC ${PICO_COPRO_DIR}/include)
++	target_compile_definitions(pico_copro PRIVATE _GNU_SOURCE)
++	set_target_properties(pico_copro PROPERTIES C_STANDARD 11 POSITION_INDEPENDENT_CODE ON)
++	target_link_libraries(pico_copro PUBLIC xrt-pthreads)
++
++	add_library(
++		drv_pico_swan STATIC
++		pico_swan/pico_swan_builder.c
++		pico_swan/pico_swan_convert.c
++		pico_swan/pico_swan_convert.h
++		pico_swan/pico_swan_ddc.c
++		pico_swan/pico_swan_ddc.h
++		pico_swan/pico_swan_display_params.h
++		pico_swan/pico_swan_hmd.c
++		pico_swan/pico_swan_interface.h
++		pico_swan/pico_swan_source.c
++		pico_swan/pico_swan_source.h
++		pico_swan/pico_swan_vendor.c
++		pico_swan/pico_swan_vendor.h
++		)
++	target_link_libraries(
++		drv_pico_swan
++		PUBLIC pico_copro
++		PRIVATE xrt-interfaces aux_util aux_math aux_os
++		)
++	list(APPEND ENABLED_HEADSET_DRIVERS pico_swan)
++endif()
++
+ if(XRT_BUILD_DRIVER_ROKID)
+ 	add_library(drv_rokid STATIC rokid/rokid_hmd.c rokid/rokid_interface.h)
+ 	target_link_libraries(
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_builder.c b/src/xrt/drivers/pico_swan/pico_swan_builder.c
+new file mode 100644
+index 000000000..e480f9c8f
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_builder.c
+@@ -0,0 +1,88 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Builder for the PICO Space Pro (pico_swan) driver.
++ * @ingroup drv_pico_swan
++ */
++
++#include "xrt/xrt_prober.h"
++#include "xrt/xrt_system.h"
++
++#include "util/u_builders.h"
++#include "util/u_debug.h"
++#include "util/u_logging.h"
++#include "util/u_misc.h"
++
++#include "pico_swan_interface.h"
++#include "pico_swan_source.h"
++
++#include <stdio.h>
++#include <unistd.h>
++
++DEBUG_GET_ONCE_BOOL_OPTION(pswan_enable, "PICO_SWAN_ENABLE", false)
++
++static const char *driver_list[] = {
++    "pico_swan",
++};
++
++static bool
++lq_device_present(void)
++{
++	char path[1024];
++	snprintf(path, sizeof(path), "%slq", pc_dev_root());
++	return access(path, F_OK) == 0;
++}
++
++static xrt_result_t
++pswan_estimate_system(struct xrt_builder *xb, cJSON *config, struct xrt_prober *xp, struct xrt_builder_estimate *estimate)
++{
++	U_ZERO(estimate);
++	estimate->certain.head = true;
++	estimate->priority = 0;
++	return XRT_SUCCESS;
++}
++
++static xrt_result_t
++pswan_open_system_impl(struct xrt_builder *xb,
++                       cJSON *config,
++                       struct xrt_prober *xp,
++                       struct xrt_tracking_origin *origin,
++                       struct xrt_system_devices *xsysd,
++                       struct xrt_frame_context *xfctx,
++                       struct u_builder_roles_helper *ubrh)
++{
++	struct pswan_source *src = pswan_source_create_from_env();
++	if (src == NULL) {
++		return XRT_ERROR_DEVICE_CREATION_FAILED;
++	}
++	struct xrt_device *head = pico_swan_hmd_create(src); // owns src
++	if (head == NULL) {
++		return XRT_ERROR_DEVICE_CREATION_FAILED;
++	}
++	xsysd->xdevs[xsysd->xdev_count++] = head;
++	ubrh->head = head;
++	return XRT_SUCCESS;
++}
++
++static void
++pswan_destroy(struct xrt_builder *xb)
++{
++	free(xb);
++}
++
++struct xrt_builder *
++pico_swan_builder_create(void)
++{
++	struct u_builder *ub = U_TYPED_CALLOC(struct u_builder);
++	ub->base.estimate_system = pswan_estimate_system;
++	ub->base.open_system = u_builder_open_system_static_roles;
++	ub->base.destroy = pswan_destroy;
++	ub->base.identifier = "pico_swan";
++	ub->base.name = "PICO Space Pro (unofficial, pico-copro)";
++	ub->base.driver_identifiers = driver_list;
++	ub->base.driver_identifier_count = ARRAY_SIZE(driver_list);
++	ub->base.exclude_from_automatic_discovery = !(debug_get_bool_option_pswan_enable() || lq_device_present());
++	ub->open_system_static_roles = pswan_open_system_impl;
++	return &ub->base;
++}
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_convert.c b/src/xrt/drivers/pico_swan/pico_swan_convert.c
+new file mode 100644
+index 000000000..080de6bd7
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_convert.c
+@@ -0,0 +1,244 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Clock mapping and relation helpers for the pico_swan driver.
++ * @ingroup drv_pico_swan
++ */
++
++#include "pico_swan_convert.h"
++
++#include "math/m_api.h"
++
++#include "pico_swan_display_params.h"
++
++#include <math.h>
++#include <stdint.h>
++#include <string.h>
++#include <time.h>
++
++
++/*
++ *
++ * Frame checks and relation building.
++ *
++ */
++
++bool
++pswan_raw_sane(const struct pswan_raw *r)
++{
++	for (int i = 0; i < 3; i++) {
++		if (!isfinite(r->pos[i])) {
++			return false;
++		}
++	}
++	double n2 = 0.0;
++	for (int i = 0; i < 4; i++) {
++		if (!isfinite(r->rot[i])) {
++			return false;
++		}
++		n2 += r->rot[i] * r->rot[i];
++	}
++	const double n = sqrt(n2);
++	return n >= 1e-6 && fabs(1.0 - n) <= PSWAN_MAX_QUAT_NORM_ERROR;
++}
++
++void
++pswan_predicted_to_relation(const struct pswan_predicted *p,
++                            const struct pswan_track_flags *f,
++                            struct xrt_space_relation *out)
++{
++	struct xrt_space_relation rel = XRT_SPACE_RELATION_ZERO;
++	*out = rel;
++	if (!f->orientation_valid) {
++		return;
++	}
++
++	double n2 = 0.0;
++	for (int i = 0; i < 4; i++) {
++		n2 += p->rot[i] * p->rot[i];
++	}
++	const double n = sqrt(n2);
++	if (!(n > 1e-9) || !isfinite(n)) {
++		return;
++	}
++	rel.pose.orientation.w = (float)(p->rot[0] / n);
++	rel.pose.orientation.x = (float)(p->rot[1] / n);
++	rel.pose.orientation.y = (float)(p->rot[2] / n);
++	rel.pose.orientation.z = (float)(p->rot[3] / n);
++	rel.pose.position.x = (float)p->pos[0];
++	rel.pose.position.y = (float)p->pos[1];
++	rel.pose.position.z = (float)p->pos[2];
++
++	// Body-frame angular velocity -> base space.
++	const struct xrt_vec3 w_body = {(float)p->ang_vel[0], (float)p->ang_vel[1], (float)p->ang_vel[2]};
++	math_quat_rotate_vec3(&rel.pose.orientation, &w_body, &rel.angular_velocity);
++
++	unsigned flags = XRT_SPACE_RELATION_ORIENTATION_VALID_BIT | XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT |
++	                 XRT_SPACE_RELATION_ANGULAR_VELOCITY_VALID_BIT;
++	if (f->position_valid) {
++		rel.linear_velocity.x = (float)p->lin_vel[0];
++		rel.linear_velocity.y = (float)p->lin_vel[1];
++		rel.linear_velocity.z = (float)p->lin_vel[2];
++		flags |= XRT_SPACE_RELATION_POSITION_VALID_BIT | XRT_SPACE_RELATION_POSITION_TRACKED_BIT |
++		         XRT_SPACE_RELATION_LINEAR_VELOCITY_VALID_BIT;
++	}
++	rel.relation_flags = (enum xrt_space_relation_flags)flags;
++	*out = rel;
++}
++
++
++float
++pswan_ipd_clamp(float ipd_m)
++{
++	if (!isfinite(ipd_m) || ipd_m <= 0.0f) {
++		return PSWAN_IPD_DEFAULT_M;
++	}
++	if (ipd_m < PSWAN_IPD_MIN_M) {
++		return PSWAN_IPD_MIN_M;
++	}
++	if (ipd_m > PSWAN_IPD_MAX_M) {
++		return PSWAN_IPD_MAX_M;
++	}
++	return ipd_m;
++}
++
++
++/*
++ *
++ * Clocks.
++ *
++ */
++
++int64_t
++pswan_qtimer_now_ns(void)
++{
++#if defined(__aarch64__)
++	uint64_t cnt, frq;
++	__asm__ __volatile__("isb; mrs %0, cntvct_el0" : "=r"(cnt)::"memory");
++	__asm__ __volatile__("mrs %0, cntfrq_el0" : "=r"(frq));
++	if (frq == 0) {
++		return -1;
++	}
++	// cnt * 1e9 / frq without overflow (frq is at most a few GHz).
++	return (int64_t)((cnt / frq) * 1000000000u + (cnt % frq) * 1000000000u / frq);
++#else
++	return -1;
++#endif
++}
++
++static int64_t
++clock_ns(clockid_t id)
++{
++	struct timespec ts;
++	clock_gettime(id, &ts);
++	return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
++}
++
++int64_t
++pswan_boottime_ns(void)
++{
++#ifdef CLOCK_BOOTTIME
++	return clock_ns(CLOCK_BOOTTIME);
++#else
++	return clock_ns(CLOCK_MONOTONIC);
++#endif
++}
++
++static int64_t
++read_qtimer(const struct pswan_clock *c)
++{
++	return (c->ops != NULL && c->ops->qtimer_ns != NULL) ? c->ops->qtimer_ns(c->ops->user) : pswan_qtimer_now_ns();
++}
++
++static int64_t
++read_mono(const struct pswan_clock *c)
++{
++	return (c->ops != NULL && c->ops->mono_ns != NULL) ? c->ops->mono_ns(c->ops->user) : clock_ns(CLOCK_MONOTONIC);
++}
++
++static int64_t
++read_boot(const struct pswan_clock *c)
++{
++	return (c->ops != NULL && c->ops->boot_ns != NULL) ? c->ops->boot_ns(c->ops->user) : pswan_boottime_ns();
++}
++
++bool
++pswan_clock_resample(struct pswan_clock *c)
++{
++	int64_t offset = 0;
++	int attempts = 0;
++	bool in_window = false;
++
++	while (attempts < PSWAN_QTIMER_MAX_ATTEMPTS) {
++		attempts++;
++		const int64_t q0 = read_qtimer(c);
++		const int64_t m = read_mono(c);
++		const int64_t q1 = read_qtimer(c);
++		if (q0 < 0 || q1 < 0) {
++			return false;
++		}
++		offset = m - q0; // kept even if the window check fails (vendor behaviour)
++		if ((uint64_t)(q1 - q0) <= (uint64_t)PSWAN_QTIMER_WINDOW_NS) {
++			in_window = true;
++			break;
++		}
++	}
++
++	const int64_t m = read_mono(c);
++	const int64_t b = read_boot(c);
++	c->qtimer_to_mono_ns = offset;
++	c->have_qtimer_map = true;
++	c->map_mono_ns = m;
++	c->map_boot_minus_mono_ns = b - m;
++	c->map_attempts = attempts;
++	c->map_in_window = in_window;
++	c->map_resamples++;
++	return true;
++}
++
++int
++pswan_clock_maintain(struct pswan_clock *c)
++{
++	if (!c->host_is_qtimer) {
++		return 0;
++	}
++
++	bool need = !c->have_qtimer_map;
++	if (!need) {
++		const int64_t m = read_mono(c);
++		const int64_t b = read_boot(c);
++		const int64_t since = m - c->map_mono_ns;
++		int64_t jump = (b - m) - c->map_boot_minus_mono_ns;
++		if (jump < 0) {
++			jump = -jump;
++		}
++		need = since < 0 || since >= PSWAN_QTIMER_RESAMPLE_NS || jump > PSWAN_SUSPEND_JUMP_NS;
++	}
++	if (!need) {
++		return 0;
++	}
++	return pswan_clock_resample(c) ? 1 : -1;
++}
++
++int64_t
++pswan_clock_to_host(struct pswan_clock *c, int64_t ts_vivian, int64_t ts_host, int64_t now_host_ns)
++{
++	if (ts_host != 0) {
++		if (!c->host_is_qtimer) {
++			return ts_host;
++		}
++		if (c->have_qtimer_map) {
++			return ts_host + c->qtimer_to_mono_ns;
++		}
++		// QTimer without a mapping: fall back to the estimate below.
++	}
++
++	const int64_t apparent = now_host_ns - ts_vivian;
++	if (!c->have_estimate || apparent < c->est_offset_ns) {
++		c->est_offset_ns = apparent;
++		c->have_estimate = true;
++	}
++	// TODO: no drift handling; a slowly drifting Vivian clock would need a windowed minimum.
++	return ts_vivian + c->est_offset_ns;
++}
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_convert.h b/src/xrt/drivers/pico_swan/pico_swan_convert.h
+new file mode 100644
+index 000000000..4965c13cd
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_convert.h
+@@ -0,0 +1,138 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Clock mapping (Vivian / QTimer -> CLOCK_MONOTONIC) and relation helpers.
++ * @ingroup drv_pico_swan
++ */
++
++#pragma once
++
++#include "xrt/xrt_defines.h"
++#include "pico_swan_vendor.h"
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++
++/*
++ *
++ * Frame checks and relation building.
++ *
++ */
++
++//! Max allowed |1 - |q|| before a frame is rejected as garbage (our addition; the vendor
++//! compositor only checks for NaN / "invalid" data).
++#define PSWAN_MAX_QUAT_NORM_ERROR 0.05
++
++//! Finite position and a (roughly) unit quaternion.
++bool
++pswan_raw_sane(const struct pswan_raw *r);
++
++/*!
++ * Turn a prediction into a relation in the tracking origin.
++ *  - orientation VALID|TRACKED and ANGULAR_VELOCITY_VALID when f->orientation_valid
++ *    (body-frame angular velocity rotated into the base space, as OpenXR wants it);
++ *  - position VALID|TRACKED and LINEAR_VELOCITY_VALID when f->position_valid;
++ *  - the quaternion is renormalised (the vendor hands it to apps unnormalised).
++ */
++void
++pswan_predicted_to_relation(const struct pswan_predicted *p,
++                            const struct pswan_track_flags *f,
++                            struct xrt_space_relation *out);
++
++
++/*!
++ * Clamp an IPD (metres) to the vendor range [PSWAN_IPD_MIN_M, PSWAN_IPD_MAX_M]
++ * (sdk_basic_ipd_min/max); non-finite or non-positive values give PSWAN_IPD_DEFAULT_M.
++ */
++float
++pswan_ipd_clamp(float ipd_m);
++
++
++/*
++ *
++ * Clocks.
++ *
++ * Vivian -> host CLOCK_MONOTONIC (Monado's time base):
++ * 1. pico-copro knows the Vivian -> host offset (time_sync.ko over netlink 31, or
++ *    pc_time_set_offset): the element carries timestamp_host != 0.
++ *    - host clock MONOTONIC (synthetic source, copro-sim): used as is.
++ *    - host clock QTIMER (real device): QTimer ns is mapped to CLOCK_MONOTONIC with an offset
++ *      sampled like the vendor's sensors_timeutil::update_qtimer_to_realtime_offset:
++ *      q0 = QTimer, m = clock, q1 = QTimer; offset = m - q0; accepted when q1 - q0 <= 10 us,
++ *      at most 20 attempts (the last attempt is kept if none qualifies); refreshed every
++ *      60 s. The vendor maps QTimer to BOOTTIME (suspend invariant) and BOOTTIME to MONOTONIC
++ *      on every call; mapping straight to MONOTONIC instead needs a refresh after
++ *      suspend/resume, detected here as a jump of BOOTTIME - MONOTONIC.
++ * 2. Otherwise the offset is estimated as the minimum of (receive time - Vivian time) seen so
++ *    far = offset + smallest transport latency (our fallback; the vendor always has time_sync).
++ *
++ */
++
++#define PSWAN_QTIMER_WINDOW_NS 10000LL
++#define PSWAN_QTIMER_MAX_ATTEMPTS 20
++#define PSWAN_QTIMER_RESAMPLE_NS (60LL * 1000000000LL)
++//! A change of BOOTTIME - MONOTONIC larger than this is taken as a suspend/resume.
++#define PSWAN_SUSPEND_JUMP_NS 1000000LL
++
++//! Clock readers (injectable for tests). Any member may be NULL to use the real clock.
++struct pswan_clock_ops
++{
++	int64_t (*qtimer_ns)(void *user); //!< -1 when there is no counter
++	int64_t (*mono_ns)(void *user);
++	int64_t (*boot_ns)(void *user);
++	void *user;
++};
++
++struct pswan_clock
++{
++	bool host_is_qtimer;
++	const struct pswan_clock_ops *ops; //!< NULL = real clocks
++
++	bool have_qtimer_map;
++	int64_t qtimer_to_mono_ns;      //!< mono = qtimer + this
++	int64_t map_mono_ns;            //!< MONOTONIC time of the last resample
++	int64_t map_boot_minus_mono_ns; //!< BOOTTIME - MONOTONIC at the last resample
++	int map_attempts;               //!< attempts used by the last resample
++	bool map_in_window;             //!< last resample met the 10 us window
++	uint64_t map_resamples;
++
++	bool have_estimate;
++	int64_t est_offset_ns;
++};
++
++//! QTimer (arm64 virtual counter, CNTVCT_EL0 * 1e9 / CNTFRQ_EL0) in ns, -1 where unavailable.
++int64_t
++pswan_qtimer_now_ns(void);
++
++//! CLOCK_BOOTTIME in ns (CLOCK_MONOTONIC where unavailable).
++int64_t
++pswan_boottime_ns(void);
++
++//! Resample qtimer_to_mono_ns now. False if there is no counter.
++bool
++pswan_clock_resample(struct pswan_clock *c);
++
++/*!
++ * Resample when needed: no map yet, 60 s since the last one (or the clock went backwards), or
++ * a suspend/resume was detected. Returns 1 if resampled, 0 if not needed (or the host clock
++ * is not the QTimer), -1 if there is no counter.
++ */
++int
++pswan_clock_maintain(struct pswan_clock *c);
++
++/*!
++ * Map an element timestamp to host CLOCK_MONOTONIC ns.
++ * @p ts_host: pico-copro's host time for it (0 if unknown); @p now_host_ns: receive time.
++ */
++int64_t
++pswan_clock_to_host(struct pswan_clock *c, int64_t ts_vivian, int64_t ts_host, int64_t now_host_ns);
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_ddc.c b/src/xrt/drivers/pico_swan/pico_swan_ddc.c
+new file mode 100644
+index 000000000..26f1bccf9
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_ddc.c
+@@ -0,0 +1,381 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Optional loader for the vendor "DDC" display-correction tables (experimental).
++ * @ingroup drv_pico_swan
++ */
++
++#include "pico_swan_ddc.h"
++
++#include <ctype.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <math.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
++#error "pico_swan DDC loader assumes a little-endian host"
++#endif
++
++#define DDC_MAX_YAML_BYTES 65536
++#define DDC_MAX_MESH 4096
++#define DDC_MAX_EPP 4096
++#define DDC_INVALID 0xFFFFu
++#define DDC_PI 3.14159265358979323846
++
++
++/*
++ *
++ * Metadata.
++ *
++ */
++
++static char *
++trim(char *s)
++{
++	while (*s != '\0' && isspace((unsigned char)*s)) {
++		s++;
++	}
++	char *e = s + strlen(s);
++	while (e > s && isspace((unsigned char)e[-1])) {
++		*--e = '\0';
++	}
++	return s;
++}
++
++//! @p v is an integer in [lo, hi].
++static bool
++int_in(double v, double lo, double hi)
++{
++	return v >= lo && v <= hi && v == floor(v);
++}
++
++static bool
++to_num(const char *s, double *out)
++{
++	char *end = NULL;
++	double v = strtod(s, &end);
++	if (end == s || !isfinite(v)) {
++		return false;
++	}
++	*out = v;
++	return true;
++}
++
++int
++pswan_ddc_parse_meta(const char *text, struct pswan_ddc_meta *out)
++{
++	static const char *const keys[] = {
++	    "mesh_width", "mesh_height", "fov_horizontal", "fov_vertical", "x_skip", "y_skip", "z_skip",
++	    "num_x",      "num_y",       "num_z",          "x_start",      "y_start", "z_start", "x_end",
++	    "y_end",      "z_end",
++	};
++	enum
++	{
++		K_COUNT = sizeof(keys) / sizeof(keys[0])
++	};
++	double val[K_COUNT];
++	bool have[K_COUNT] = {false};
++
++	memset(out, 0, sizeof(*out));
++	if (text == NULL) {
++		return -EINVAL;
++	}
++
++	const char *p = text;
++	while (*p != '\0') {
++		const char *eol = strchr(p, '\n');
++		size_t n = eol != NULL ? (size_t)(eol - p) : strlen(p);
++		char line[256];
++		size_t c = n < sizeof(line) - 1 ? n : sizeof(line) - 1;
++		memcpy(line, p, c);
++		line[c] = '\0';
++		p += n + (eol != NULL ? 1 : 0);
++
++		char *hash = strchr(line, '#');
++		if (hash != NULL) {
++			*hash = '\0';
++		}
++		char *colon = strchr(line, ':');
++		if (colon == NULL) {
++			continue;
++		}
++		*colon = '\0';
++		const char *key = trim(line);
++		const char *v = trim(colon + 1);
++		if (*v == '\0') {
++			continue; // map header such as "epp_collection:"
++		}
++		for (int k = 0; k < K_COUNT; k++) {
++			if (strcmp(key, keys[k]) == 0) {
++				have[k] = to_num(v, &val[k]);
++			}
++		}
++	}
++
++	const int required[] = {0, 1, 2, 3, 7, 8, 9, 10, 11, 12, 13, 14, 15};
++	for (size_t i = 0; i < sizeof(required) / sizeof(required[0]); i++) {
++		if (!have[required[i]]) {
++			return -EINVAL;
++		}
++	}
++	// Range checks before any conversion to int (out-of-range casts are undefined).
++	if (!int_in(val[0], 2, DDC_MAX_MESH) || !int_in(val[1], 2, DDC_MAX_MESH)) {
++		return -EINVAL;
++	}
++	for (int a = 0; a < 3; a++) {
++		if (!int_in(val[7 + a], 1, DDC_MAX_EPP) || fabs(val[10 + a]) > 1e6 || fabs(val[13 + a]) > 1e6) {
++			return -EINVAL;
++		}
++		if (have[4 + a] && !int_in(val[4 + a], -1000000, 1000000)) {
++			return -EINVAL;
++		}
++	}
++
++	out->mesh_w = (int)val[0];
++	out->mesh_h = (int)val[1];
++	out->fov_h_deg = val[2];
++	out->fov_v_deg = val[3];
++	for (int a = 0; a < 3; a++) {
++		out->skip[a] = have[4 + a] ? (int)val[4 + a] : 0;
++		out->num[a] = (int)val[7 + a];
++		out->start[a] = val[10 + a];
++		out->end[a] = val[13 + a];
++	}
++
++	if (!(out->fov_h_deg > 0.0 && out->fov_h_deg < 179.0 && out->fov_v_deg > 0.0 && out->fov_v_deg < 179.0)) {
++		return -EINVAL;
++	}
++	for (int a = 0; a < 3; a++) {
++		if (out->num[a] > 1 && out->start[a] == out->end[a]) {
++			return -EINVAL;
++		}
++	}
++	return 0;
++}
++
++int
++pswan_ddc_epp_index(const struct pswan_ddc_meta *meta, enum pswan_ddc_axis axis, double value_mm)
++{
++	const int n = meta->num[axis];
++	const double s = meta->start[axis], e = meta->end[axis];
++	if (n == 1) {
++		return fabs(value_mm - s) < 1e-6 ? 0 : -1;
++	}
++	const double step = (e - s) / (double)(n - 1);
++	const double f = (value_mm - s) / step;
++	if (!isfinite(f) || f < -0.5 || f > (double)n - 0.5) {
++		return -1;
++	}
++	const long i = lround(f);
++	if (fabs(f - (double)i) > 1e-6 || i < 0 || i >= n) {
++		return -1;
++	}
++	return (int)i;
++}
++
++uint64_t
++pswan_ddc_bin_size(const struct pswan_ddc_meta *meta)
++{
++	return (uint64_t)meta->mesh_w * (uint64_t)meta->mesh_h * (uint64_t)meta->num[0] * (uint64_t)meta->num[1] *
++	       (uint64_t)meta->num[2] * 4u;
++}
++
++
++/*
++ *
++ * Loading.
++ *
++ */
++
++static char *
++read_text(const char *path, int *out_err)
++{
++	FILE *f = fopen(path, "rb");
++	if (f == NULL) {
++		*out_err = -errno;
++		return NULL;
++	}
++	char *buf = malloc(DDC_MAX_YAML_BYTES + 1);
++	if (buf == NULL) {
++		fclose(f);
++		*out_err = -ENOMEM;
++		return NULL;
++	}
++	size_t n = fread(buf, 1, DDC_MAX_YAML_BYTES, f);
++	fclose(f);
++	buf[n] = '\0';
++	return buf;
++}
++
++void
++pswan_ddc_eye_free(struct pswan_ddc_eye *eye)
++{
++	free(eye->tan_x);
++	free(eye->tan_y);
++	free(eye->valid);
++	memset(eye, 0, sizeof(*eye));
++}
++
++int
++pswan_ddc_load_eye(const char *yaml_path,
++                   const char *bin_path,
++                   const double epp_mm[3],
++                   struct pswan_ddc_eye *out,
++                   char *err,
++                   size_t err_len)
++{
++	memset(out, 0, sizeof(*out));
++
++	int e = 0;
++	char *text = read_text(yaml_path, &e);
++	if (text == NULL) {
++		snprintf(err, err_len, "cannot read %s: %s", yaml_path, strerror(-e));
++		return e;
++	}
++	struct pswan_ddc_meta meta;
++	e = pswan_ddc_parse_meta(text, &meta);
++	free(text);
++	if (e < 0) {
++		snprintf(err, err_len, "%s: missing or invalid keys", yaml_path);
++		return e;
++	}
++
++	int idx[3];
++	for (int a = 0; a < 3; a++) {
++		idx[a] = pswan_ddc_epp_index(&meta, (enum pswan_ddc_axis)a, epp_mm[a]);
++		if (idx[a] < 0) {
++			snprintf(err, err_len, "EPP (%g, %g, %g) mm is not a sample position of %s", epp_mm[0], epp_mm[1],
++			         epp_mm[2], yaml_path);
++			return -EINVAL;
++		}
++	}
++
++	int fd = open(bin_path, O_RDONLY | O_CLOEXEC);
++	if (fd < 0) {
++		e = -errno;
++		snprintf(err, err_len, "cannot open %s: %s", bin_path, strerror(errno));
++		return e;
++	}
++	struct stat st;
++	const uint64_t want = pswan_ddc_bin_size(&meta);
++	if (fstat(fd, &st) != 0 || (uint64_t)st.st_size != want) {
++		snprintf(err, err_len, "%s: size %lld, expected %llu", bin_path, (long long)st.st_size,
++		         (unsigned long long)want);
++		close(fd);
++		return -EPROTO;
++	}
++
++	const int w = meta.mesh_w, h = meta.mesh_h;
++	const int nx = meta.num[0], ny = meta.num[1];
++	const uint64_t plane = want / 4u; // u16 values per plane
++	const size_t cells = (size_t)w * (size_t)h;
++	uint16_t *raw = calloc(2 * cells, sizeof(uint16_t));
++	out->tan_x = calloc(cells, sizeof(float));
++	out->tan_y = calloc(cells, sizeof(float));
++	out->valid = calloc(cells, 1);
++	if (raw == NULL || out->tan_x == NULL || out->tan_y == NULL || out->valid == NULL) {
++		free(raw);
++		close(fd);
++		pswan_ddc_eye_free(out);
++		snprintf(err, err_len, "out of memory");
++		return -ENOMEM;
++	}
++
++	// Per plane: [z][y][row][x][col].
++	for (int pl = 0; pl < 2; pl++) {
++		for (int r = 0; r < h; r++) {
++			const uint64_t elem =
++			    ((((uint64_t)idx[2] * ny + (uint64_t)idx[1]) * h + (uint64_t)r) * nx + (uint64_t)idx[0]) * w;
++			const off_t off = (off_t)((pl * plane + elem) * 2u);
++			const size_t bytes = (size_t)w * 2u;
++			uint16_t *dst = raw + (size_t)pl * cells + (size_t)r * w;
++			if (pread(fd, dst, bytes, off) != (ssize_t)bytes) {
++				snprintf(err, err_len, "%s: short read", bin_path);
++				free(raw);
++				close(fd);
++				pswan_ddc_eye_free(out);
++				return -EIO;
++			}
++		}
++	}
++	close(fd);
++
++	const double th = tan(meta.fov_h_deg * 0.5 * DDC_PI / 180.0);
++	const double tv = tan(meta.fov_v_deg * 0.5 * DDC_PI / 180.0);
++	out->w = w;
++	out->h = h;
++	for (size_t i = 0; i < cells; i++) {
++		const uint16_t a = raw[i], b = raw[cells + i];
++		if (a == DDC_INVALID || b == DDC_INVALID) {
++			out->invalid_count++;
++			continue;
++		}
++		out->valid[i] = 1;
++		out->tan_x[i] = (float)((double)a / 65535.0 * 2.0 * th - th);
++		out->tan_y[i] = (float)((double)b / 65535.0 * 2.0 * tv - tv);
++	}
++	free(raw);
++	memcpy(out->epp_index, idx, sizeof(idx));
++	return 0;
++}
++
++
++/*
++ *
++ * Lookup.
++ *
++ */
++
++bool
++pswan_ddc_lookup(const struct pswan_ddc_eye *eye,
++                 const struct pswan_ddc_map *map,
++                 float u,
++                 float v,
++                 float *out_tan_x,
++                 float *out_tan_y)
++{
++	if (eye == NULL || eye->tan_x == NULL) {
++		return false;
++	}
++	if (map->flip_u) {
++		u = 1.0f - u;
++	}
++	if (map->flip_v) {
++		v = 1.0f - v;
++	}
++	const float along_rows = map->transpose ? u : v;
++	const float along_cols = map->transpose ? v : u;
++
++	float gr = along_rows * (float)(eye->h - 1);
++	float gc = along_cols * (float)(eye->w - 1);
++	gr = gr < 0.0f ? 0.0f : (gr > (float)(eye->h - 1) ? (float)(eye->h - 1) : gr);
++	gc = gc < 0.0f ? 0.0f : (gc > (float)(eye->w - 1) ? (float)(eye->w - 1) : gc);
++
++	int r0 = (int)floorf(gr), c0 = (int)floorf(gc);
++	if (r0 > eye->h - 2) {
++		r0 = eye->h - 2;
++	}
++	if (c0 > eye->w - 2) {
++		c0 = eye->w - 2;
++	}
++	const float fr = gr - (float)r0, fc = gc - (float)c0;
++
++	const int i00 = r0 * eye->w + c0, i01 = i00 + 1, i10 = i00 + eye->w, i11 = i10 + 1;
++	if (!eye->valid[i00] || !eye->valid[i01] || !eye->valid[i10] || !eye->valid[i11]) {
++		return false;
++	}
++
++	const float x0 = eye->tan_x[i00] + (eye->tan_x[i01] - eye->tan_x[i00]) * fc;
++	const float x1 = eye->tan_x[i10] + (eye->tan_x[i11] - eye->tan_x[i10]) * fc;
++	const float y0 = eye->tan_y[i00] + (eye->tan_y[i01] - eye->tan_y[i00]) * fc;
++	const float y1 = eye->tan_y[i10] + (eye->tan_y[i11] - eye->tan_y[i10]) * fc;
++	*out_tan_x = x0 + (x1 - x0) * fr;
++	*out_tan_y = y0 + (y1 - y0) * fr;
++	return true;
++}
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_ddc.h b/src/xrt/drivers/pico_swan/pico_swan_ddc.h
+new file mode 100644
+index 000000000..d245452c2
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_ddc.h
+@@ -0,0 +1,123 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Optional loader for the vendor "DDC" display-correction tables (experimental).
++ *
++ * The vendor (pampas / libmeshgen) corrects lens distortion with lookup tables in
++ * /system/etc/pxrconfig/ddc/{left,right}.{yaml,bin} (factory-calibrated copies live on the
++ * device under /mnt/vendor/factory/current/pvr/mav0/ddc/). Each table holds one mesh per
++ * entrance pupil position (EPP); without eye tracking the vendor uses the fixed EPP
++ * (0, 0, 15 mm) ("LDC"). This driver contains NO table data: the files must come from the
++ * user's own device (PICO_SWAN_DDC_DIR).
++ *
++ * Format, as far as known:
++ *  - yaml (OpenCV FileStorage style): mesh_width, mesh_height, fov_horizontal, fov_vertical,
++ *    x/y/z_skip, epp_collection { num_x/y/z, x/y/z_start, x/y/z_end } (mm). [confirmed]
++ *  - bin: no header, size == mesh_w * mesh_h * num_x * num_y * num_z * 4. [confirmed]
++ *  - element layout and meaning [inferred, from local statistics of the default table
++ *    (aggregate only); the consuming shader has not been decoded]:
++ *    two planes of u16 (plane 0 then plane 1), each ordered [z][y][row][x][col]
++ *    (col = mesh_width, fastest; row = mesh_height). The mesh is uniform over the eye's
++ *    display; plane 0 is the horizontal and plane 1 the vertical view-direction tangent,
++ *    value / 65535 mapped linearly onto [-tan(fov/2), +tan(fov/2)] (fov from the yaml,
++ *    120 degrees). 0xFFFF marks nodes without a valid direction. Plane 0 grows along rows,
++ *    plane 1 falls along columns, i.e. the eye's horizontal runs along mesh rows (consistent
++ *    with the 90-degree panel rotation). Signs and orientation relative to the frame buffer
++ *    are unverified, hence the switches in struct pswan_ddc_map.
++ *  - no chromatic aberration data (the vendor's CAC tables are separate and absent from this
++ *    firmware): all three colour channels use the same mesh.
++ *
++ * @ingroup drv_pico_swan
++ */
++
++#pragma once
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++enum pswan_ddc_axis
++{
++	PSWAN_DDC_X = 0,
++	PSWAN_DDC_Y = 1,
++	PSWAN_DDC_Z = 2,
++};
++
++struct pswan_ddc_meta
++{
++	int mesh_w;  //!< columns (fastest index)
++	int mesh_h;  //!< rows
++	double fov_h_deg;
++	double fov_v_deg;
++	int skip[3]; //!< x/y/z_skip, meaning unknown (informational)
++	int num[3];  //!< EPP samples per axis
++	double start[3];
++	double end[3];
++};
++
++//! One eye's mesh at the selected EPP, decoded to tangents.
++struct pswan_ddc_eye
++{
++	int w, h;
++	float *tan_x;   //!< [h][w], view-direction tangent, + = right [inferred]
++	float *tan_y;   //!< [h][w], + = up [inferred]
++	uint8_t *valid; //!< [h][w]
++	int invalid_count;
++	int epp_index[3];
++};
++
++//! How Monado's per-view output (u, v) (u right, v down) addresses the mesh. [inferred]
++struct pswan_ddc_map
++{
++	bool transpose; //!< true (default): u runs along mesh rows, v along columns
++	bool flip_u;    //!< use 1 - u
++	bool flip_v;    //!< use 1 - v
++};
++
++//! Parse the yaml text. 0 on success, -EINVAL if a required key is missing or out of range.
++int
++pswan_ddc_parse_meta(const char *text, struct pswan_ddc_meta *out);
++
++//! Index of @p value_mm on @p axis, or -1 if it is not one of the sampled positions.
++int
++pswan_ddc_epp_index(const struct pswan_ddc_meta *meta, enum pswan_ddc_axis axis, double value_mm);
++
++//! Expected size of the .bin file in bytes.
++uint64_t
++pswan_ddc_bin_size(const struct pswan_ddc_meta *meta);
++
++/*!
++ * Load one eye: parse @p yaml_path, check the size of @p bin_path and read the mesh at
++ * @p epp_mm (x, y, z). 0 on success; negative errno and a message in @p err otherwise.
++ */
++int
++pswan_ddc_load_eye(const char *yaml_path,
++                   const char *bin_path,
++                   const double epp_mm[3],
++                   struct pswan_ddc_eye *out,
++                   char *err,
++                   size_t err_len);
++
++void
++pswan_ddc_eye_free(struct pswan_ddc_eye *eye);
++
++/*!
++ * Bilinear lookup at the per-view output position (u, v) in [0, 1]. Returns false if a
++ * surrounding node is invalid (the caller should output black there).
++ */
++bool
++pswan_ddc_lookup(const struct pswan_ddc_eye *eye,
++                 const struct pswan_ddc_map *map,
++                 float u,
++                 float v,
++                 float *out_tan_x,
++                 float *out_tan_y);
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_display_params.h b/src/xrt/drivers/pico_swan/pico_swan_display_params.h
+new file mode 100644
+index 000000000..2b09e3b39
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_display_params.h
+@@ -0,0 +1,120 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  PICO Space Pro display / optics parameters. Keep ALL display numbers in this one file.
++ *
++ * Everything here comes from static analysis of SpaceOS 6.3.1 (work/re/display-notes.md,
++ * work/re/display-optics-notes.md), not from measurements. Tags used below:
++ *   [confirmed]  read directly from the vendor configuration / binaries
++ *   [inferred]   deduced, still needs checking on hardware ("推测")
++ * Generic defaults from the system partition are recorded here (same on every unit);
++ * no per-device calibration and no vendor table data are included.
++ *
++ * Display path: Qualcomm DPU -> dual MIPI DSI (DSC) -> Vivian dsirx -> per-eye Vivian DPU
++ * -> SerDes -> two 3552x3840 BOE panels (mounted rotated by 90 degrees [inferred]).
++ *
++ *  - bypass mode (DT timing@0): 3552x3840 @ 72 Hz on the DSI link, no foveation/metadata.
++ *    Simplest first target. How this link frame maps to the two eyes is NOT known: the
++ *    driver assumes side by side, 1776x3840 per eye. [inferred]
++ *  - dpu mode (DT timing@1, vendor normal): 4160x2176 @ 90 Hz, side by side, 2080x2176 per
++ *    eye. Vivian expects foveated (DFS) content plus per-frame metadata and expands each eye
++ *    to 3552x3840: plain frames will NOT look right until DFS/metadata are implemented.
++ *
++ * @ingroup drv_pico_swan
++ */
++
++#pragma once
++
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++struct pswan_display_mode
++{
++	const char *name;
++	//! Whole DSI link frame (both eyes), pixels. [confirmed: device tree timings]
++	uint32_t link_w_pixels, link_h_pixels;
++	//! Refresh rate. [confirmed: device tree timings]
++	double refresh_hz;
++};
++
++// Physical panel resolution, per eye (not what the AP sends). [confirmed]
++#define PSWAN_PANEL_EYE_W_PIXELS 3552
++#define PSWAN_PANEL_EYE_H_PIXELS 3840
++
++// DSI link modes. [confirmed]
++#define PSWAN_DISPLAY_MODE_BYPASS {"bypass", 3552, 3840, 72.0}
++#define PSWAN_DISPLAY_MODE_DPU {"dpu", 4160, 2176, 90.0}
++
++// Default mode (overridable at runtime with PICO_SWAN_DISPLAY_MODE=bypass|dpu).
++#define PSWAN_DISPLAY_MODE_DEFAULT PSWAN_DISPLAY_MODE_BYPASS
++
++// Physical size from the AP device tree: 92 x 46 mm for the whole DSI "panel" (its 2:1 aspect
++// matches the 4160x2176 link, not the optics). Only fed to Monado's generic side-by-side
++// helper; the per-eye FOV below overrides what that helper derives. [confirmed value, meaning unclear]
++#define PSWAN_DISPLAY_W_METERS 0.092f
++#define PSWAN_DISPLAY_H_METERS 0.046f
++#define PSWAN_DISPLAY_LENS_SEPARATION_METERS 0.0635f //!< sdk_lens_lensSeparation (old poly path)
++#define PSWAN_DISPLAY_LENS_VERTICAL_POSITION_METERS (PSWAN_DISPLAY_H_METERS / 2.0f)
++
++
++/*
++ * Per-eye render frustum. [confirmed]
++ * SDK_Lens_ConfigFile: near 0.0508 m, left/right -/+0.055435751, top/bottom +/-0.047369664,
++ * identical for both eyes => symmetric tan 1.09126 / 0.93248 = +/-47.5 x +/-43.0 degrees,
++ * matching pampas.yaml eyebuffer_fov_horizontal 95 / eyebuffer_fov_vertical 86.
++ * Assumed to be defined in the canted eye frame below. [inferred]
++ */
++#define PSWAN_FRUSTUM_NEAR_M 0.0508
++#define PSWAN_FRUSTUM_HALF_W_M 0.055435751
++#define PSWAN_FRUSTUM_HALF_H_M 0.047369664
++#define PSWAN_FOV_TAN_HALF_H (PSWAN_FRUSTUM_HALF_W_M / PSWAN_FRUSTUM_NEAR_M) // 1.09126 -> 47.5 deg
++#define PSWAN_FOV_TAN_HALF_V (PSWAN_FRUSTUM_HALF_H_M / PSWAN_FRUSTUM_NEAR_M) // 0.93248 -> 43.0 deg
++#define PSWAN_FOV_H_DEG 95.0f
++#define PSWAN_FOV_V_DEG 86.0f
++
++/*
++ * Display cant: pampas.yaml cant_left 5 / cant_right 5 / pant 0, sdk_display_cant 5.0.
++ * [confirmed: 5 degrees] [inferred: outward, about the vertical axis]
++ * Left view orientation = rotation of +PSWAN_CANT_DEG about +Y (looks to the left),
++ * right view = -PSWAN_CANT_DEG (looks to the right).
++ */
++#define PSWAN_CANT_DEG 5.0
++
++/*
++ * IPD. Eye positions are (-IPD/2, 0, 0) and (+IPD/2, 0, 0) relative to the head pose.
++ * [confirmed: sdk_basic_ipd_min/max 0.050/0.080, sdk_basic_softipd_value 0.063]
++ * The vendor follows a hardware IPD ("hard ipd", HMDService getIPDPosition / GD32 MCU) whose
++ * Linux read path is not reverse engineered yet; the driver uses the soft value (or
++ * PICO_SWAN_IPD_MM) until a source reports one (pswan_source::read_ipd).
++ */
++#define PSWAN_IPD_DEFAULT_M 0.063f
++#define PSWAN_IPD_MIN_M 0.050f
++#define PSWAN_IPD_MAX_M 0.080f
++
++/*
++ * Recommended eye buffer size of the vendor runtime (libpxrruntime target_eyebuffer 3104x2880;
++ * config default 2592x2400). Informational only: Monado derives its recommendation from the
++ * per-eye viewport. [confirmed]
++ */
++#define PSWAN_EYEBUFFER_W_PIXELS 3104
++#define PSWAN_EYEBUFFER_H_PIXELS 2880
++
++/*
++ * Lens distortion: the vendor uses "DDC" lookup tables (pampas, libmeshgen), indexed by the
++ * entrance pupil position (EPP). Without eye tracking it degenerates to a fixed EPP ("LDC").
++ * pampas.yaml: eppx 0, eppy 0, eppz 15 (mm). [confirmed]
++ * The tables are vendor data and are NOT part of this driver: point PICO_SWAN_DDC_DIR at a
++ * directory with left/right.{yaml,bin} from your own device to enable the experimental path
++ * (see pico_swan_ddc.h). Without tables the driver uses no distortion.
++ */
++#define PSWAN_DDC_EPP_X_MM 0.0
++#define PSWAN_DDC_EPP_Y_MM 0.0
++#define PSWAN_DDC_EPP_Z_MM 15.0
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_hmd.c b/src/xrt/drivers/pico_swan/pico_swan_hmd.c
+new file mode 100644
+index 000000000..0f19a79a6
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_hmd.c
+@@ -0,0 +1,760 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  PICO Space Pro HMD device: head pose from the Vivian SLAM output.
++ * @ingroup drv_pico_swan
++ */
++
++#include "xrt/xrt_device.h"
++
++#include "math/m_api.h"
++#include "math/m_mathinclude.h"
++#include "math/m_relation_history.h"
++
++#include "os/os_threading.h"
++#include "os/os_time.h"
++
++#include "util/u_debug.h"
++#include "util/u_device.h"
++#include "util/u_distortion_mesh.h"
++#include "util/u_logging.h"
++#include "util/u_misc.h"
++#include "util/u_var.h"
++
++#include "pico_swan_convert.h"
++#include "pico_swan_ddc.h"
++#include "pico_swan_display_params.h"
++#include "pico_swan_interface.h"
++#include "pico_swan_source.h"
++#include "pico_swan_vendor.h"
++
++#include <inttypes.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++
++DEBUG_GET_ONCE_LOG_OPTION(pswan_log, "PICO_SWAN_LOG", U_LOGGING_INFO)
++
++#define PSWAN_TRACE(h, ...) U_LOG_XDEV_IFL_T(&h->base, h->log_level, __VA_ARGS__)
++#define PSWAN_DEBUG(h, ...) U_LOG_XDEV_IFL_D(&h->base, h->log_level, __VA_ARGS__)
++#define PSWAN_INFO(h, ...) U_LOG_XDEV_IFL_I(&h->base, h->log_level, __VA_ARGS__)
++#define PSWAN_WARN(h, ...) U_LOG_XDEV_IFL_W(&h->base, h->log_level, __VA_ARGS__)
++#define PSWAN_ERROR(h, ...) U_LOG_XDEV_IFL_E(&h->base, h->log_level, __VA_ARGS__)
++
++//! Decoded elements kept for time queries (vendor: 500 shared-memory slots, ~0.5 s at 1 kHz).
++#define PSWAN_HISTORY 512
++//! Gyro samples older than this (relative to the pose) are not used (Monado prediction mode).
++#define PSWAN_GYRO_MAX_AGE_NS (20 * U_TIME_1MS_IN_NS)
++
++enum pswan_predict_mode
++{
++	PSWAN_PREDICT_MODE_VENDOR = 0, //!< getAlgoPredictResult equivalent on the device kinematics
++	PSWAN_PREDICT_MODE_MONADO = 1, //!< m_relation_history with Monado's own motion estimation
++};
++
++/*!
++ * @implements xrt_device
++ */
++struct pico_swan_hmd
++{
++	struct xrt_device base;
++
++	struct pswan_source *src;
++	enum pc_basis basis;
++	enum pswan_predict_mode predict_mode;
++
++	struct os_thread_helper oth;
++	bool thread_started;
++
++	//! Protects ring*, ipd_m (reader thread writes, compositor threads read).
++	struct os_mutex lock;
++	struct pswan_raw ring[PSWAN_HISTORY]; //!< timestamps rebased to host CLOCK_MONOTONIC
++	uint32_t ring_head;                   //!< newest entry
++	uint32_t ring_count;
++	struct m_relation_history *history; //!< Monado prediction mode only
++
++	struct pswan_clock clock;
++	struct pswan_track_sm sm;
++
++	float soft_ipd_m; //!< PICO_SWAN_IPD_MM or the vendor soft IPD
++	float ipd_m;      //!< in use
++	bool ipd_from_hw;
++	int64_t ipd_next_poll_ns;
++
++	struct pswan_display_mode display_mode;
++	double cant_deg;
++	struct xrt_quat cant[2];
++
++	bool ddc_loaded;
++	struct pswan_ddc_eye ddc[2];
++	struct pswan_ddc_map ddc_map;
++
++	// IMU (optional, Monado prediction mode): latest gyro in device frame. TODO: axes unverified.
++	bool have_gyro;
++	int64_t gyro_host_ns;
++	struct xrt_vec3 gyro;
++
++	// Debug / stats (u_var).
++	struct xrt_pose last_pose;
++	int64_t last_ts_host;
++	uint64_t samples_read;
++	uint64_t samples_rejected;
++	uint64_t samples_unconfident;
++	uint64_t imu_events;
++	uint64_t restarts;
++	int64_t qtimer_to_mono_ns;
++	int32_t map_attempts;
++	int32_t last_status;
++	int32_t last_confidence;
++	int32_t last_error_type;
++	int32_t tracking_state;
++	int32_t warning_flags;
++	float ipd_mm;
++
++	enum u_logging_level log_level;
++};
++
++static inline struct pico_swan_hmd *
++pico_swan_hmd(struct xrt_device *xdev)
++{
++	return (struct pico_swan_hmd *)xdev;
++}
++
++
++/*
++ *
++ * Options (read at creation, not cached, so tests can change them per device).
++ *
++ */
++
++//! Never NULL: unset (or empty) options give "" unless @p dflt is set.
++static const char *
++opt_str(char *buf, size_t len, const char *name, const char *dflt)
++{
++	buf[0] = '\0';
++	const char *r = debug_get_option(buf, len, name, dflt);
++	return r != NULL ? r : buf;
++}
++
++static bool
++opt_bool_str(const char *s, bool dflt)
++{
++	if (s == NULL || *s == '\0') {
++		return dflt;
++	}
++	return strcmp(s, "1") == 0 || strcmp(s, "true") == 0 || strcmp(s, "on") == 0 || strcmp(s, "yes") == 0;
++}
++
++
++/*
++ *
++ * Reader thread.
++ *
++ */
++
++static void
++handle_imu(struct pico_swan_hmd *h, const struct pc_sensor_event *ev, int64_t now)
++{
++	h->imu_events++;
++	if (ev->type != PC_SENSOR_GYRO) {
++		return; // accelerometer unused for now
++	}
++	const int64_t ts_host = pc_time_has_offset() ? pc_time_vivian_to_host(ev->timestamp_vivian) : 0;
++	h->gyro_host_ns = pswan_clock_to_host(&h->clock, ev->timestamp_vivian, ts_host, now);
++	h->gyro.x = ev->xyz[0];
++	h->gyro.y = ev->xyz[1];
++	h->gyro.z = ev->xyz[2];
++	h->have_gyro = true;
++}
++
++static void
++handle_track_events(struct pico_swan_hmd *h, unsigned ev, const struct pswan_raw *r)
++{
++	if (ev & PSWAN_TRACK_EV_CHANGED) {
++		PSWAN_DEBUG(h, "confidence %u, error type 0x%x (status40 %u)", r->confidence, r->error_type, r->status);
++	}
++	if (ev & PSWAN_TRACK_EV_FIRST_CONFIDENT) {
++		PSWAN_INFO(h, "first confident pose after tracking start");
++	}
++	if (ev & PSWAN_TRACK_EV_LOW) {
++		PSWAN_WARN(h, "confidence is low (error type 0x%x); restart in %.1f s unless it recovers", r->error_type,
++		           (double)h->sm.cfg.restart_after_ns * 1e-9);
++	}
++	if (ev & PSWAN_TRACK_EV_CANCELLED) {
++		PSWAN_INFO(h, "confidence recovered, restart cancelled");
++	}
++	if (ev & PSWAN_TRACK_EV_RESTART) {
++		PSWAN_WARN(h, "restart tracking (confidence low for more than %.1f s)",
++		           (double)h->sm.cfg.restart_after_ns * 1e-9);
++		int e = pswan_source_restart(h->src);
++		if (e == 0) {
++			h->restarts++;
++			pswan_track_sm_started(&h->sm);
++		} else {
++			PSWAN_ERROR(h, "tracking restart failed: %d", e);
++		}
++	}
++}
++
++static void
++handle_sample(struct pico_swan_hmd *h, const struct pswan_sample *s, int64_t now)
++{
++	struct pswan_raw r = s->raw;
++	h->samples_read++;
++	h->last_status = r.status;
++	h->last_confidence = r.confidence;
++	h->last_error_type = (int32_t)r.error_type;
++
++	if (!pswan_raw_sane(&r)) {
++		h->samples_rejected++;
++		PSWAN_TRACE(h, "rejected element (NaN or non-unit quaternion)");
++		return;
++	}
++
++	// updateShareMemory rules (the vendor runs them in pvrtrackingservice; here the driver does).
++	unsigned ev = pswan_track_sm_update(&h->sm, r.status, r.confidence, r.error_type, pswan_boottime_ns());
++	if (ev != 0) {
++		handle_track_events(h, ev, &r);
++	}
++	struct pswan_track_flags f;
++	pswan_track_flags_compute(r.confidence, r.error_type, true, &f);
++	if ((int32_t)f.tracking_state != h->tracking_state) {
++		PSWAN_INFO(h, "tracking state %u (warning flags 0x%x)", f.tracking_state, f.warning_flags);
++	}
++	h->tracking_state = f.tracking_state;
++	h->warning_flags = f.warning_flags;
++	if (!f.position_valid) {
++		h->samples_unconfident++;
++	}
++
++	// Rebase both timestamps to host CLOCK_MONOTONIC (same offset).
++	const int64_t ts = pswan_clock_to_host(&h->clock, r.ts, s->timestamp_host, now);
++	if (ts <= h->last_ts_host) {
++		return; // duplicate / out of order
++	}
++	const int64_t delta = ts - r.ts;
++	if (r.ts2 > 0 && r.ts2 <= r.ts) {
++		r.ts2 += delta;
++	} else {
++		// No usable previous frame (never seen on hardware): no interpolation from garbage.
++		r.ts2 = ts;
++		memcpy(r.pos2, r.pos, sizeof(r.pos2));
++		memcpy(r.rot2, r.rot, sizeof(r.rot2));
++	}
++	r.ts = ts;
++	h->last_ts_host = ts;
++
++	os_mutex_lock(&h->lock);
++	h->ring_head = (h->ring_head + 1) % PSWAN_HISTORY;
++	h->ring[h->ring_head] = r;
++	if (h->ring_count < PSWAN_HISTORY) {
++		h->ring_count++;
++	}
++	os_mutex_unlock(&h->lock);
++
++	struct pswan_predicted p;
++	pswan_predict(&r, 0, h->basis, &p);
++	struct xrt_space_relation rel;
++	pswan_predicted_to_relation(&p, &f, &rel);
++	h->last_pose = rel.pose;
++
++	if (h->predict_mode != PSWAN_PREDICT_MODE_MONADO) {
++		return;
++	}
++	// Monado mode: drop the device kinematics, let m_relation_history estimate (or use the gyro).
++	rel.relation_flags = (enum xrt_space_relation_flags)(rel.relation_flags &
++	                                                     ~(XRT_SPACE_RELATION_LINEAR_VELOCITY_VALID_BIT |
++	                                                       XRT_SPACE_RELATION_ANGULAR_VELOCITY_VALID_BIT));
++	rel.linear_velocity = (struct xrt_vec3){0, 0, 0};
++	rel.angular_velocity = (struct xrt_vec3){0, 0, 0};
++	const int64_t gyro_age = ts - h->gyro_host_ns;
++	if (h->have_gyro && gyro_age < PSWAN_GYRO_MAX_AGE_NS && gyro_age > -PSWAN_GYRO_MAX_AGE_NS) {
++		math_quat_rotate_vec3(&rel.pose.orientation, &h->gyro, &rel.angular_velocity);
++		rel.relation_flags =
++		    (enum xrt_space_relation_flags)(rel.relation_flags | XRT_SPACE_RELATION_ANGULAR_VELOCITY_VALID_BIT);
++		m_relation_history_push(h->history, &rel, ts);
++	} else {
++		m_relation_history_push_with_motion_estimation(h->history, &rel, ts);
++	}
++}
++
++static void
++poll_ipd(struct pico_swan_hmd *h)
++{
++	float hw = 0.0f;
++	const int n = pswan_source_read_ipd(h->src, &hw);
++	const bool from_hw = n > 0;
++	const float ipd = from_hw ? pswan_ipd_clamp(hw) : h->soft_ipd_m;
++
++	os_mutex_lock(&h->lock);
++	const bool changed = ipd != h->ipd_m || from_hw != h->ipd_from_hw;
++	h->ipd_m = ipd;
++	h->ipd_from_hw = from_hw;
++	os_mutex_unlock(&h->lock);
++
++	h->ipd_mm = ipd * 1000.0f;
++	if (changed) {
++		PSWAN_INFO(h, "IPD %.1f mm (%s%s)", ipd * 1000.0f, from_hw ? "hardware" : "soft",
++		           from_hw && ipd != hw ? ", clamped to 50-80 mm" : "");
++	}
++}
++
++static void *
++reader_thread(void *ptr)
++{
++	struct pico_swan_hmd *h = (struct pico_swan_hmd *)ptr;
++	os_thread_helper_name(&h->oth, "pico_swan reader");
++
++	os_thread_helper_lock(&h->oth);
++	while (os_thread_helper_is_running_locked(&h->oth)) {
++		os_thread_helper_unlock(&h->oth);
++
++		const int64_t now = (int64_t)os_monotonic_get_ns();
++
++		// QTimer -> MONOTONIC: every 60 s or after suspend/resume (no-op for other clocks).
++		if (pswan_clock_maintain(&h->clock) == 1) {
++			h->qtimer_to_mono_ns = h->clock.qtimer_to_mono_ns;
++			h->map_attempts = h->clock.map_attempts;
++			PSWAN_DEBUG(h, "QTimer->MONOTONIC %" PRId64 " ns (%d attempts%s)", h->clock.qtimer_to_mono_ns,
++			            h->clock.map_attempts, h->clock.map_in_window ? "" : ", window not met");
++		}
++		if (now >= h->ipd_next_poll_ns) {
++			poll_ipd(h);
++			h->ipd_next_poll_ns = now + U_TIME_1S_IN_NS;
++		}
++
++		struct pc_sensor_event ev;
++		int n;
++		for (int i = 0; i < 256 && (n = pswan_source_read_imu(h->src, &ev)) > 0; i++) {
++			handle_imu(h, &ev, now);
++		}
++
++		struct pswan_sample sample;
++		n = pswan_source_read_sample(h->src, &sample);
++		if (n > 0) {
++			handle_sample(h, &sample, now);
++		} else if (n < 0) {
++			PSWAN_WARN(h, "read_sample error %d", n);
++			os_nanosleep(100 * U_TIME_1MS_IN_NS);
++		}
++
++		// TODO: replace polling with an eventfd / futex once the LiteQueue notification path is known.
++		os_nanosleep(U_TIME_1MS_IN_NS);
++
++		os_thread_helper_lock(&h->oth);
++	}
++	os_thread_helper_unlock(&h->oth);
++	return NULL;
++}
++
++
++/*
++ *
++ * xrt_device functions.
++ *
++ */
++
++static void
++pico_swan_hmd_destroy(struct xrt_device *xdev)
++{
++	struct pico_swan_hmd *h = pico_swan_hmd(xdev);
++
++	if (h->thread_started) {
++		os_thread_helper_stop_and_wait(&h->oth);
++	}
++	os_thread_helper_destroy(&h->oth);
++
++	if (h->src != NULL) {
++		pswan_source_stop(h->src);
++		pswan_source_destroy(&h->src);
++	}
++	m_relation_history_destroy(&h->history);
++	os_mutex_destroy(&h->lock);
++	pswan_ddc_eye_free(&h->ddc[0]);
++	pswan_ddc_eye_free(&h->ddc[1]);
++
++	u_var_remove_root(h);
++	u_device_free(&h->base);
++}
++
++//! Physical index of logical entry @p i (0 = oldest). Call with the lock held.
++static inline uint32_t
++ring_index(const struct pico_swan_hmd *h, uint32_t i)
++{
++	return (h->ring_head + PSWAN_HISTORY + 1 - h->ring_count + i) % PSWAN_HISTORY;
++}
++
++/*!
++ * Vendor findSlot: the latest element for t == 0 or t >= now, otherwise the one whose
++ * timestamp is closest to t. Call with the lock held.
++ */
++static bool
++select_slot(const struct pico_swan_hmd *h, int64_t t, int64_t now, struct pswan_raw *out)
++{
++	if (h->ring_count == 0) {
++		return false;
++	}
++	if (t == 0 || t >= now) {
++		*out = h->ring[h->ring_head];
++		return true;
++	}
++	// Binary search for the first entry with ts >= t.
++	uint32_t lo = 0, hi = h->ring_count;
++	while (lo < hi) {
++		const uint32_t mid = lo + (hi - lo) / 2;
++		if (h->ring[ring_index(h, mid)].ts < t) {
++			lo = mid + 1;
++		} else {
++			hi = mid;
++		}
++	}
++	uint32_t best = lo < h->ring_count ? lo : h->ring_count - 1;
++	if (lo > 0 && lo < h->ring_count) {
++		const int64_t d_after = h->ring[ring_index(h, lo)].ts - t;
++		const int64_t d_before = t - h->ring[ring_index(h, lo - 1)].ts;
++		best = d_before < d_after ? lo - 1 : lo;
++	}
++	*out = h->ring[ring_index(h, best)];
++	return true;
++}
++
++static xrt_result_t
++pico_swan_hmd_get_tracked_pose(struct xrt_device *xdev,
++                               enum xrt_input_name name,
++                               int64_t at_timestamp_ns,
++                               struct xrt_space_relation *out_relation)
++{
++	struct pico_swan_hmd *h = pico_swan_hmd(xdev);
++
++	if (name != XRT_INPUT_GENERIC_HEAD_POSE) {
++		U_LOG_XDEV_UNSUPPORTED_INPUT(&h->base, h->log_level, name);
++		return XRT_ERROR_INPUT_UNSUPPORTED;
++	}
++
++	// normalizePredictTime: more than +/-0.5 s away from now -> latest frame, no prediction.
++	const int64_t now = (int64_t)os_monotonic_get_ns();
++	const int64_t t = pswan_normalize_predict_time(at_timestamp_ns, now);
++
++	struct xrt_space_relation rel = XRT_SPACE_RELATION_ZERO;
++	rel.relation_flags = XRT_SPACE_RELATION_BITMASK_NONE;
++
++	if (h->predict_mode == PSWAN_PREDICT_MODE_MONADO) {
++		int64_t latest_ts = 0;
++		if (t == 0) {
++			if (!m_relation_history_get_latest(h->history, &latest_ts, &rel)) {
++				rel.relation_flags = XRT_SPACE_RELATION_BITMASK_NONE;
++			}
++		} else if (m_relation_history_get(h->history, t, &rel) == M_RELATION_HISTORY_RESULT_INVALID) {
++			rel.relation_flags = XRT_SPACE_RELATION_BITMASK_NONE;
++		}
++		*out_relation = rel;
++		return XRT_SUCCESS;
++	}
++
++	struct pswan_raw slot;
++	os_mutex_lock(&h->lock);
++	const bool have = select_slot(h, t, now, &slot);
++	os_mutex_unlock(&h->lock);
++	if (!have) {
++		*out_relation = rel; // no pose yet
++		return XRT_SUCCESS;
++	}
++
++	struct pswan_predicted p;
++	pswan_predict(&slot, t, h->basis, &p);
++	struct pswan_track_flags f;
++	pswan_track_flags_compute(p.confidence, p.error_type, true, &f);
++	pswan_predicted_to_relation(&p, &f, out_relation);
++	return XRT_SUCCESS;
++}
++
++static xrt_result_t
++pico_swan_hmd_get_view_poses(struct xrt_device *xdev,
++                             const struct xrt_vec3 *default_eye_relation,
++                             int64_t at_timestamp_ns,
++                             enum xrt_view_type view_type,
++                             uint32_t view_count,
++                             struct xrt_space_relation *out_head_relation,
++                             struct xrt_fov *out_fovs,
++                             struct xrt_pose *out_poses)
++{
++	struct pico_swan_hmd *h = pico_swan_hmd(xdev);
++	(void)default_eye_relation; // the device knows its IPD (hardware or soft value)
++
++	os_mutex_lock(&h->lock);
++	const float ipd = h->ipd_m;
++	os_mutex_unlock(&h->lock);
++
++	// Eyes at (-IPD/2, 0, 0) and (+IPD/2, 0, 0).
++	const struct xrt_vec3 eye_relation = {ipd, 0.0f, 0.0f};
++	xrt_result_t xret = u_device_get_view_poses(xdev, &eye_relation, at_timestamp_ns, view_type, view_count,
++	                                            out_head_relation, out_fovs, out_poses);
++	if (xret != XRT_SUCCESS) {
++		return xret;
++	}
++	if (view_count == 1) {
++		out_poses[0] = (struct xrt_pose)XRT_POSE_IDENTITY; // mono: centre eye, no cant
++		return XRT_SUCCESS;
++	}
++	// Canted displays: each view yawed outwards (frustum defined in the canted frame).
++	for (uint32_t i = 0; i < view_count && i < 2; i++) {
++		out_poses[i].orientation = h->cant[i];
++	}
++	return XRT_SUCCESS;
++}
++
++static xrt_result_t
++pico_swan_hmd_compute_distortion(
++    struct xrt_device *xdev, uint32_t view, float u, float v, struct xrt_uv_triplet *out_result)
++{
++	struct pico_swan_hmd *h = pico_swan_hmd(xdev);
++	struct xrt_vec2 uv = {-1.0f, -1.0f}; // no valid direction: outside the image (black)
++	float tx, ty;
++	if (view < 2 && pswan_ddc_lookup(&h->ddc[view], &h->ddc_map, u, v, &tx, &ty)) {
++		const struct xrt_fov *fov = &h->base.hmd->distortion.fov[view];
++		const float l = tanf(fov->angle_left), r = tanf(fov->angle_right);
++		const float up = tanf(fov->angle_up), dn = tanf(fov->angle_down);
++		uv.x = (tx - l) / (r - l);
++		uv.y = (up - ty) / (up - dn); // texture v grows downwards
++	}
++	out_result->r = uv;
++	out_result->g = uv;
++	out_result->b = uv;
++	return XRT_SUCCESS;
++}
++
++
++/*
++ *
++ * Creation helpers.
++ *
++ */
++
++static void
++setup_fov_and_cant(struct pico_swan_hmd *h)
++{
++	// Exact vendor frustum, symmetric for both eyes (the side-by-side helper derives its own).
++	for (int i = 0; i < 2; i++) {
++		struct xrt_fov *fov = &h->base.hmd->distortion.fov[i];
++		fov->angle_left = (float)-atan(PSWAN_FOV_TAN_HALF_H);
++		fov->angle_right = (float)atan(PSWAN_FOV_TAN_HALF_H);
++		fov->angle_up = (float)atan(PSWAN_FOV_TAN_HALF_V);
++		fov->angle_down = (float)-atan(PSWAN_FOV_TAN_HALF_V);
++	}
++	const double half = h->cant_deg * M_PI / 180.0 / 2.0;
++	h->cant[0] = (struct xrt_quat){0.0f, (float)sin(half), 0.0f, (float)cos(half)};  // left: +yaw
++	h->cant[1] = (struct xrt_quat){0.0f, (float)-sin(half), 0.0f, (float)cos(half)}; // right: -yaw
++}
++
++static void
++setup_distortion(struct pico_swan_hmd *h)
++{
++	char dir[512], buf[64];
++	opt_str(dir, sizeof(dir), "PICO_SWAN_DDC_DIR", NULL);
++	if (dir[0] == '\0') {
++		PSWAN_INFO(h, "no DDC table (PICO_SWAN_DDC_DIR not set): no lens distortion correction. The vendor "
++		              "polynomial coefficients are an older path with unknown formula and are not used.");
++		u_distortion_mesh_set_none(&h->base);
++		return;
++	}
++
++	double epp[3] = {PSWAN_DDC_EPP_X_MM, PSWAN_DDC_EPP_Y_MM, PSWAN_DDC_EPP_Z_MM};
++	opt_str(buf, sizeof(buf), "PICO_SWAN_DDC_EPP", NULL);
++	if (buf[0] != '\0' && sscanf(buf, "%lf,%lf,%lf", &epp[0], &epp[1], &epp[2]) != 3) {
++		PSWAN_WARN(h, "ignoring bad PICO_SWAN_DDC_EPP '%s' (x,y,z in mm)", buf);
++		epp[0] = PSWAN_DDC_EPP_X_MM;
++		epp[1] = PSWAN_DDC_EPP_Y_MM;
++		epp[2] = PSWAN_DDC_EPP_Z_MM;
++	}
++	h->ddc_map.transpose = opt_bool_str(opt_str(buf, sizeof(buf), "PICO_SWAN_DDC_TRANSPOSE", NULL), true);
++	h->ddc_map.flip_u = opt_bool_str(opt_str(buf, sizeof(buf), "PICO_SWAN_DDC_FLIP_U", NULL), false);
++	h->ddc_map.flip_v = opt_bool_str(opt_str(buf, sizeof(buf), "PICO_SWAN_DDC_FLIP_V", NULL), false);
++
++	static const char *const eyes[2] = {"left", "right"};
++	for (int i = 0; i < 2; i++) {
++		char yaml[600], bin[600], err[256];
++		snprintf(yaml, sizeof(yaml), "%s/%s.yaml", dir, eyes[i]);
++		snprintf(bin, sizeof(bin), "%s/%s.bin", dir, eyes[i]);
++		int e = pswan_ddc_load_eye(yaml, bin, epp, &h->ddc[i], err, sizeof(err));
++		if (e < 0) {
++			PSWAN_ERROR(h, "DDC table not usable (%s): no lens distortion correction", err);
++			pswan_ddc_eye_free(&h->ddc[0]);
++			pswan_ddc_eye_free(&h->ddc[1]);
++			u_distortion_mesh_set_none(&h->base);
++			return;
++		}
++	}
++
++	h->ddc_loaded = true;
++	h->base.hmd->distortion.models = XRT_DISTORTION_MODEL_COMPUTE;
++	h->base.hmd->distortion.preferred = XRT_DISTORTION_MODEL_COMPUTE;
++	h->base.compute_distortion = pico_swan_hmd_compute_distortion;
++	u_distortion_mesh_fill_in_compute(&h->base);
++	PSWAN_WARN(h,
++	           "EXPERIMENTAL DDC distortion from %s: %dx%d mesh at EPP (%g, %g, %g) mm (index %d,%d,%d), "
++	           "%d/%d invalid nodes, transpose %d flip_u %d flip_v %d. Element format inferred, unverified.",
++	           dir, h->ddc[0].w, h->ddc[0].h, epp[0], epp[1], epp[2], h->ddc[0].epp_index[0],
++	           h->ddc[0].epp_index[1], h->ddc[0].epp_index[2], h->ddc[0].invalid_count, h->ddc[1].invalid_count,
++	           h->ddc_map.transpose, h->ddc_map.flip_u, h->ddc_map.flip_v);
++}
++
++
++/*
++ *
++ * Creation.
++ *
++ */
++
++struct xrt_device *
++pico_swan_hmd_create(struct pswan_source *src)
++{
++	if (src == NULL) {
++		return NULL;
++	}
++
++	enum u_device_alloc_flags flags =
++	    (enum u_device_alloc_flags)(U_DEVICE_ALLOC_HMD | U_DEVICE_ALLOC_TRACKING_NONE);
++	struct pico_swan_hmd *h = U_DEVICE_ALLOCATE(struct pico_swan_hmd, flags, 1, 0);
++	if (h == NULL) {
++		pswan_source_destroy(&src);
++		return NULL;
++	}
++	h->src = src;
++	h->basis = src->basis;
++	h->log_level = debug_get_log_option_pswan_log();
++	h->last_pose = (struct xrt_pose)XRT_POSE_IDENTITY;
++	os_mutex_init(&h->lock);
++	m_relation_history_create(&h->history);
++	os_thread_helper_init(&h->oth);
++
++	char buf[64];
++
++	// Prediction: vendor algorithm (default) or Monado's estimation.
++	opt_str(buf, sizeof(buf), "PICO_SWAN_PREDICT", "vendor");
++	h->predict_mode = strcmp(buf, "monado") == 0 ? PSWAN_PREDICT_MODE_MONADO : PSWAN_PREDICT_MODE_VENDOR;
++	if (strcmp(buf, "monado") != 0 && strcmp(buf, "vendor") != 0) {
++		PSWAN_WARN(h, "unknown PICO_SWAN_PREDICT '%s' (vendor, monado), using vendor", buf);
++	}
++
++	// Low-confidence restart (vendor default: enabled, 10 s).
++	struct pswan_track_sm_cfg smc = {.restart_enabled = true, .restart_after_ns = PSWAN_RESTART_AFTER_NS_DEFAULT};
++	const long restart_ms = debug_get_num_option("PICO_SWAN_RESTART_MS", 10000);
++	smc.restart_enabled = restart_ms > 0;
++	smc.restart_after_ns = (int64_t)(restart_ms > 0 ? restart_ms : 0) * U_TIME_1MS_IN_NS;
++	pswan_track_sm_init(&h->sm, &smc);
++
++	// Clock.
++	h->clock.host_is_qtimer = src->host_clock == PSWAN_HOST_CLOCK_QTIMER;
++	if (h->clock.host_is_qtimer && !pswan_clock_resample(&h->clock)) {
++		PSWAN_WARN(h, "no QTimer counter on this CPU: device timestamps fall back to offset estimation");
++	}
++	h->qtimer_to_mono_ns = h->clock.qtimer_to_mono_ns;
++	h->map_attempts = h->clock.map_attempts;
++
++	// IPD: soft value until the source reports a hardware one.
++	const float ipd_mm = debug_get_float_option("PICO_SWAN_IPD_MM", PSWAN_IPD_DEFAULT_M * 1000.0f);
++	h->soft_ipd_m = pswan_ipd_clamp(ipd_mm / 1000.0f);
++	h->ipd_m = h->soft_ipd_m;
++	h->ipd_mm = h->ipd_m * 1000.0f;
++
++	// Cant (vendor 5 degrees outwards; overridable for bring-up, e.g. -5 or 0).
++	h->cant_deg = debug_get_float_option("PICO_SWAN_CANT_DEG", (float)PSWAN_CANT_DEG);
++
++	// Display mode.
++	const struct pswan_display_mode bypass = PSWAN_DISPLAY_MODE_BYPASS;
++	const struct pswan_display_mode dpu = PSWAN_DISPLAY_MODE_DPU;
++	const struct pswan_display_mode dflt = PSWAN_DISPLAY_MODE_DEFAULT;
++	opt_str(buf, sizeof(buf), "PICO_SWAN_DISPLAY_MODE", NULL);
++	h->display_mode = dflt;
++	if (strcmp(buf, "bypass") == 0) {
++		h->display_mode = bypass;
++	} else if (strcmp(buf, "dpu") == 0) {
++		h->display_mode = dpu;
++	} else if (buf[0] != '\0') {
++		PSWAN_WARN(h, "unknown PICO_SWAN_DISPLAY_MODE '%s' (bypass, dpu), using %s", buf, dflt.name);
++	}
++
++	h->base.update_inputs = u_device_noop_update_inputs;
++	h->base.get_tracked_pose = pico_swan_hmd_get_tracked_pose;
++	h->base.get_view_poses = pico_swan_hmd_get_view_poses;
++	h->base.get_visibility_mask = u_device_get_visibility_mask;
++	h->base.destroy = pico_swan_hmd_destroy;
++	h->base.name = XRT_DEVICE_GENERIC_HMD;
++	h->base.device_type = XRT_DEVICE_TYPE_HMD;
++	h->base.supported.orientation_tracking = true;
++	h->base.supported.position_tracking = true;
++	h->base.tracking_origin->type = XRT_TRACKING_TYPE_OTHER;
++	snprintf(h->base.tracking_origin->name, XRT_TRACKING_NAME_LEN, "PICO Vivian SLAM");
++	snprintf(h->base.str, XRT_DEVICE_NAME_LEN, "PICO Space Pro (unofficial, %s)", src->name);
++	snprintf(h->base.serial, XRT_DEVICE_NAME_LEN, "pico-swan-0");
++	h->base.inputs[0].name = XRT_INPUT_GENERIC_HEAD_POSE;
++
++	// Display: side by side, one viewport per eye (layout of the link frame see display_params).
++	struct u_device_simple_info info;
++	info.display.w_pixels = h->display_mode.link_w_pixels;
++	info.display.h_pixels = h->display_mode.link_h_pixels;
++	info.display.w_meters = PSWAN_DISPLAY_W_METERS;
++	info.display.h_meters = PSWAN_DISPLAY_H_METERS;
++	info.lens_horizontal_separation_meters = PSWAN_DISPLAY_LENS_SEPARATION_METERS;
++	info.lens_vertical_position_meters = PSWAN_DISPLAY_LENS_VERTICAL_POSITION_METERS;
++	info.fov[0] = PSWAN_FOV_H_DEG * (float)(M_PI / 180.0);
++	info.fov[1] = PSWAN_FOV_V_DEG * (float)(M_PI / 180.0);
++	if (!u_device_setup_split_side_by_side(&h->base, &info)) {
++		PSWAN_ERROR(h, "failed to set up display info");
++		pico_swan_hmd_destroy(&h->base);
++		return NULL;
++	}
++	h->base.hmd->screens[0].nominal_frame_interval_ns = (uint64_t)(1e9 / h->display_mode.refresh_hz);
++	setup_fov_and_cant(h);
++	setup_distortion(h);
++
++	// Debug UI.
++	u_var_add_root(h, "PICO Space Pro (pico_swan)", true);
++	u_var_add_pose(h, &h->last_pose, "last_pose");
++	u_var_add_ro_i64_ns(h, &h->last_ts_host, "last_ts_host");
++	u_var_add_ro_u64(h, &h->samples_read, "samples_read");
++	u_var_add_ro_u64(h, &h->samples_rejected, "samples_rejected");
++	u_var_add_ro_u64(h, &h->samples_unconfident, "samples_unconfident");
++	u_var_add_ro_u64(h, &h->imu_events, "imu_events");
++	u_var_add_ro_u64(h, &h->restarts, "restarts");
++	u_var_add_ro_i32(h, &h->last_status, "last_status40");
++	u_var_add_ro_i32(h, &h->last_confidence, "last_confidence");
++	u_var_add_ro_i32(h, &h->last_error_type, "last_error_type");
++	u_var_add_ro_i32(h, &h->tracking_state, "tracking_state");
++	u_var_add_ro_i32(h, &h->warning_flags, "warning_flags");
++	u_var_add_ro_i64(h, &h->qtimer_to_mono_ns, "qtimer_to_mono_ns");
++	u_var_add_ro_i32(h, &h->map_attempts, "qtimer_map_attempts");
++	u_var_add_ro_f32(h, &h->ipd_mm, "ipd_mm");
++	u_var_add_bool(h, &h->ddc_loaded, "ddc_loaded");
++	u_var_add_log_level(h, &h->log_level, "log_level");
++
++	int e = pswan_source_start(h->src);
++	if (e < 0) {
++		PSWAN_ERROR(h, "failed to start %s source: %d", h->src->name, e);
++		pico_swan_hmd_destroy(&h->base);
++		return NULL;
++	}
++	pswan_track_sm_started(&h->sm);
++	poll_ipd(h);
++	h->ipd_next_poll_ns = (int64_t)os_monotonic_get_ns() + U_TIME_1S_IN_NS;
++
++	if (os_thread_helper_start(&h->oth, reader_thread, h) != 0) {
++		PSWAN_ERROR(h, "failed to start reader thread");
++		pico_swan_hmd_destroy(&h->base);
++		return NULL;
++	}
++	h->thread_started = true;
++
++	PSWAN_INFO(h,
++	           "created with %s source: display %s %ux%u@%.0fHz, FOV %.1fx%.1f deg, cant %.1f deg, IPD %.1f mm (%s), "
++	           "prediction %s, basis %s, distortion %s, restart %s",
++	           h->src->name, h->display_mode.name, h->display_mode.link_w_pixels, h->display_mode.link_h_pixels,
++	           h->display_mode.refresh_hz, 2.0 * atan(PSWAN_FOV_TAN_HALF_H) * 180.0 / M_PI,
++	           2.0 * atan(PSWAN_FOV_TAN_HALF_V) * 180.0 / M_PI, h->cant_deg, h->ipd_m * 1000.0f,
++	           h->ipd_from_hw ? "hardware" : "soft", h->predict_mode == PSWAN_PREDICT_MODE_MONADO ? "monado" : "vendor",
++	           h->basis == PC_BASIS_APP ? "app" : "raw", h->ddc_loaded ? "DDC (experimental)" : "none",
++	           h->sm.cfg.restart_enabled ? "on" : "off");
++	return &h->base;
++}
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_interface.h b/src/xrt/drivers/pico_swan/pico_swan_interface.h
+new file mode 100644
+index 000000000..6e408b422
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_interface.h
+@@ -0,0 +1,48 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Interface to the PICO Space Pro ("swan") driver. Unofficial, not affiliated with PICO.
++ * @ingroup drv_pico_swan
++ */
++
++#pragma once
++
++#include "xrt/xrt_compiler.h"
++#include <stdbool.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/*!
++ * @defgroup drv_pico_swan PICO Space Pro driver
++ * @ingroup drv
++ *
++ * @brief Head pose from the Vivian coprocessor (SlamDataQueue) via pico-copro.
++ */
++
++struct xrt_device;
++struct xrt_builder;
++struct pswan_source;
++
++/*!
++ * Create the HMD device. Takes ownership of @p src (destroyed on failure too).
++ * Starts the source (tracking START + queue readers) and a reader thread.
++ *
++ * @ingroup drv_pico_swan
++ */
++struct xrt_device *
++pico_swan_hmd_create(struct pswan_source *src);
++
++/*!
++ * Builder: selected automatically when PICO_SWAN_ENABLE=1 or <pc_dev_root>/lq exists.
++ *
++ * @ingroup drv_pico_swan
++ */
++struct xrt_builder *
++pico_swan_builder_create(void);
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_source.c b/src/xrt/drivers/pico_swan/pico_swan_source.c
+new file mode 100644
+index 000000000..722f109e6
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_source.c
+@@ -0,0 +1,662 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  pico_swan data sources: device (pico-copro) and synthetic (in-memory LiteQueue).
++ * @ingroup drv_pico_swan
++ */
++
++#include "pico_swan_source.h"
++
++#include "os/os_threading.h"
++#include "os/os_time.h"
++#include "util/u_debug.h"
++#include "util/u_logging.h"
++#include "util/u_misc.h"
++
++#include <errno.h>
++#include <math.h>
++#include <stdlib.h>
++#include <string.h>
++
++/* pico-copro test helpers from src/internal.h (not in the public header). */
++void *
++pc_lq_attach(void *mem, const char *name, uint32_t e_sz, uint32_t e_cnt);
++size_t
++pc_lq_map_size(uint32_t e_sz, uint32_t e_cnt);
++
++
++//! pc_slam_reader_latest + full raw decode of the reader's buffer.
++static int
++read_latest(struct pc_slam_reader *r, struct pswan_sample *out)
++{
++	struct pc_pose pc;
++	int n = pc_slam_reader_latest(r, &pc);
++	if (n <= 0) {
++		return n;
++	}
++	int e = pswan_raw_decode(r->buf, sizeof(r->buf), &out->raw);
++	if (e < 0) {
++		return e;
++	}
++	out->timestamp_host = pc.timestamp_host; // pico-copro applied the Vivian->host offset
++	return 1;
++}
++
++
++/*
++ *
++ * Device source.
++ *
++ */
++
++struct pswan_device_source
++{
++	struct pswan_source base;
++	struct pswan_device_config cfg;
++
++	struct pc_tracking trk;
++	bool trk_open;
++	bool trk_started;
++
++	struct pc_slam_reader slam;
++	bool slam_open;
++
++	struct pc_sensor_ring *imu;
++	uint8_t imu_slot[PC_SENSOR_SLOT_SIZE];
++
++	bool timesync_running;
++};
++
++void
++pswan_device_config_defaults(struct pswan_device_config *cfg)
++{
++	memset(cfg, 0, sizeof(*cfg));
++	cfg->trk_mode = PC_TRK_MODE_DEFAULT;
++	cfg->travel_mode = 0;
++	cfg->basis = PC_BASIS_APP;
++	cfg->host_clock = PSWAN_HOST_CLOCK_QTIMER;
++	cfg->imu_rate = 500;
++	cfg->timesync = true;
++	cfg->timesync_timeout_ms = 2000;
++	cfg->timeout_ms = 5000;
++}
++
++static void
++dev_stop(struct pswan_source *src)
++{
++	struct pswan_device_source *d = (struct pswan_device_source *)src;
++
++	if (d->imu != NULL) {
++		pc_sensor_config(d->imu, PC_SENSOR_GYRO, 0);
++		pc_sensor_config(d->imu, PC_SENSOR_ACC, 0);
++		pc_sensor_close(d->imu);
++		d->imu = NULL;
++	}
++	if (d->slam_open) {
++		pc_slam_reader_close(&d->slam);
++		d->slam_open = false;
++	}
++	if (d->trk_started) {
++		int e = pc_tracking_stop(&d->trk);
++		if (e < 0) {
++			U_LOG_W("pico_swan: tracking STOP failed: %d", e);
++		}
++		d->trk_started = false;
++	}
++	if (d->trk_open) {
++		pc_tracking_close(&d->trk);
++		d->trk_open = false;
++	}
++	if (d->timesync_running) {
++		pc_time_netlink_stop();
++		d->timesync_running = false;
++	}
++}
++
++static int
++dev_start(struct pswan_source *src)
++{
++	struct pswan_device_source *d = (struct pswan_device_source *)src;
++	int e;
++
++	U_LOG_I("pico_swan: device source (dev root '%s', sysfs root '%s')", pc_dev_root(), pc_sysfs_root());
++
++	// The driver decodes the raw element itself (pswan_raw_decode) and changes the basis in
++	// its predictor; keep pico-copro's own pc_pose in the raw basis to avoid confusion.
++	pc_slam_set_basis(PC_BASIS_RAW);
++	U_LOG_I("pico_swan: output basis %s, host clock %s", d->cfg.basis == PC_BASIS_APP ? "app" : "raw",
++	        d->cfg.host_clock == PSWAN_HOST_CLOCK_QTIMER ? "qtimer" : "monotonic");
++
++	if (d->cfg.has_time_offset) {
++		pc_time_set_offset(d->cfg.time_offset_ns);
++	} else if (d->cfg.timesync) {
++		e = pc_time_netlink_start(d->cfg.timesync_timeout_ms);
++		if (e == 0) {
++			d->timesync_running = true;
++			U_LOG_I("pico_swan: time_sync.ko registered (netlink 31)");
++		} else {
++			// Not fatal: the driver estimates the offset from receive times instead.
++			U_LOG_W("pico_swan: netlink time sync unavailable (%d), estimating clock offset", e);
++		}
++	}
++
++	if (!d->cfg.no_start) {
++		e = pc_tracking_open(&d->trk, PC_ALGO_HEAD_TRACKING, d->cfg.timeout_ms);
++		if (e < 0) {
++			U_LOG_E("pico_swan: cannot connect to %s: %d", PC_TRACKING_SERVER, e);
++			goto fail;
++		}
++		d->trk_open = true;
++
++		e = pc_tracking_start_head_ex(&d->trk, d->cfg.trk_mode, d->cfg.travel_mode);
++		if (e < 0) {
++			U_LOG_E("pico_swan: head tracking START failed: %d (ret %d, opRes %d)", e, d->trk.last_ret,
++			        d->trk.last_op_res);
++			goto fail;
++		}
++		d->trk_started = true;
++	}
++
++	e = pc_slam_reader_open(&d->slam);
++	if (e < 0) {
++		U_LOG_E("pico_swan: cannot open SlamDataQueue: %d", e);
++		goto fail;
++	}
++	d->slam_open = true;
++
++	if (d->cfg.imu) {
++		d->imu = pc_sensor_open(PC_SENSOR_DEV_HMD);
++		if (d->imu == NULL) {
++			// IMU is optional: keep going with SLAM only.
++			U_LOG_W("pico_swan: cannot open %s, continuing without IMU", PC_SENSOR_DEV_HMD);
++		} else if (pc_sensor_config(d->imu, PC_SENSOR_ACC, d->cfg.imu_rate) < 0 ||
++		           pc_sensor_config(d->imu, PC_SENSOR_GYRO, d->cfg.imu_rate) < 0) {
++			U_LOG_W("pico_swan: IMU configuration failed, continuing without IMU");
++			pc_sensor_close(d->imu);
++			d->imu = NULL;
++		}
++	}
++	return 0;
++
++fail:
++	dev_stop(src);
++	return e;
++}
++
++static int
++dev_read_sample(struct pswan_source *src, struct pswan_sample *out)
++{
++	struct pswan_device_source *d = (struct pswan_device_source *)src;
++	if (!d->slam_open) {
++		return -EINVAL;
++	}
++	return read_latest(&d->slam, out);
++}
++
++static int
++dev_read_imu(struct pswan_source *src, struct pc_sensor_event *out)
++{
++	struct pswan_device_source *d = (struct pswan_device_source *)src;
++	if (d->imu == NULL) {
++		return 0;
++	}
++	return pc_sensor_next(d->imu, d->imu_slot, out);
++}
++
++/*
++ * Vendor AlgorithmManager::restartTracking() after "confidence is low" for restart_tracking_sec.
++ * Its exact RPC sequence is not reverse engineered; this does STOP and then what startTracking
++ * sends (setPropertyData ro.pxr.externalfunc, START(mode, travel)). The data channels stay as
++ * they are (the vendor's startDataChannel returns early when they already run). [inferred]
++ */
++static int
++dev_restart(struct pswan_source *src)
++{
++	struct pswan_device_source *d = (struct pswan_device_source *)src;
++	if (d->cfg.no_start || !d->trk_open) {
++		return -EOPNOTSUPP;
++	}
++	int e = pc_tracking_stop(&d->trk);
++	if (e < 0) {
++		U_LOG_W("pico_swan: restart: STOP failed: %d (continuing)", e);
++	}
++	d->trk_started = false;
++	e = pc_tracking_set_property(&d->trk, "ro.pxr.externalfunc", "0");
++	if (e < 0) {
++		return e;
++	}
++	e = pc_tracking_cmd(&d->trk, PC_TRK_CMD_START, d->cfg.trk_mode, d->cfg.travel_mode, NULL);
++	if (e < 0) {
++		return e;
++	}
++	d->trk_started = true;
++	return 0;
++}
++
++static int
++dev_read_ipd(struct pswan_source *src, float *out_ipd_m)
++{
++	// TODO: the hardware IPD comes from the HMD MCU (GD32) via the vendor HMDService
++	// ("hard ipd", getIPDPosition); that low-speed path is not reverse engineered yet.
++	(void)src;
++	(void)out_ipd_m;
++	return 0;
++}
++
++static void
++dev_destroy(struct pswan_source *src)
++{
++	dev_stop(src);
++	free(src);
++}
++
++struct pswan_source *
++pswan_source_device_create(const struct pswan_device_config *cfg)
++{
++	struct pswan_device_source *d = U_TYPED_CALLOC(struct pswan_device_source);
++	d->cfg = *cfg;
++	d->base.name = "device";
++	d->base.host_clock = cfg->host_clock;
++	d->base.basis = cfg->basis;
++	d->base.start = dev_start;
++	d->base.stop = dev_stop;
++	d->base.read_sample = dev_read_sample;
++	d->base.read_imu = dev_read_imu;
++	d->base.restart = dev_restart;
++	d->base.read_ipd = dev_read_ipd;
++	d->base.destroy = dev_destroy;
++	return &d->base;
++}
++
++
++/*
++ *
++ * Synthetic source.
++ *
++ */
++
++struct pswan_synth_source
++{
++	struct pswan_source base;
++	struct pswan_synth_config cfg;
++
++	void *mem;      //!< queue mapping (header + ring)
++	void *producer; //!< lq handle used by pswan_synth_write
++	struct pc_slam_reader slam;
++	bool started;
++
++	struct os_mutex write_lock; //!< generator thread vs. tests pushing
++	struct pswan_synth_sample prev;
++	bool have_prev;
++	uint64_t restarts;
++
++	struct os_thread_helper oth;
++	bool thread_started;
++};
++
++void
++pswan_synth_config_defaults(struct pswan_synth_config *cfg)
++{
++	memset(cfg, 0, sizeof(*cfg));
++	cfg->rate_hz = 500;
++	cfg->elem_count = 64;
++	cfg->set_time_offset = true;
++	cfg->time_offset_ns = 7000000000LL; // arbitrary: Vivian clock is 7 s behind host
++	cfg->basis = PC_BASIS_APP;
++	cfg->ipd_m = 0.0f;
++}
++
++//! Synthetic sample (decoding basis, quaternion x y z w) -> raw element fields.
++static void
++synth_to_raw(const struct pswan_synth_sample *s, enum pc_basis basis, double pos[3], double rot_wxyz[4])
++{
++	const double q[4] = {s->orientation[3], s->orientation[0], s->orientation[1], s->orientation[2]};
++	pswan_basis_vec_inv(basis, s->position, pos);
++	pswan_basis_quat_inv(basis, q, rot_wxyz);
++}
++
++void
++pswan_synth_encode(const struct pswan_synth_sample *s,
++                   const struct pswan_synth_sample *prev,
++                   enum pc_basis basis,
++                   uint8_t elem[PC_SLAM_ELEM_SIZE])
++{
++	if (prev == NULL) {
++		prev = s;
++	}
++	struct pswan_raw r;
++	memset(&r, 0, sizeof(r));
++	r.ts = s->timestamp_vivian;
++	synth_to_raw(s, basis, r.pos, r.rot);
++	r.status = s->status;
++	r.confidence = s->confidence;
++	r.error_type = s->error_type;
++	memcpy(r.head_offset, s->head_offset, sizeof(r.head_offset));
++	r.ts2 = prev->timestamp_vivian;
++	synth_to_raw(prev, basis, r.pos2, r.rot2);
++	pswan_basis_vec_inv(basis, s->lin_vel, r.lin_vel);
++	pswan_basis_vec_inv(basis, s->lin_acc, r.lin_acc);
++	pswan_basis_vec_inv(basis, s->ang_vel, r.ang_vel);
++	pswan_basis_vec_inv(basis, s->ang_acc, r.ang_acc);
++	pswan_raw_encode(&r, s->timestamp_vivian, elem);
++}
++
++void
++pswan_synth_trajectory(int64_t t_host_ns, int64_t time_offset_ns, struct pswan_synth_sample *out)
++{
++	const double t = (double)t_host_ns * 1e-9;
++	memset(out, 0, sizeof(*out));
++	out->timestamp_vivian = t_host_ns - time_offset_ns; // host = vivian + offset
++
++	// Slow circle at standing height plus a small bob.
++	out->position[0] = 0.10 * sin(0.5 * t);
++	out->position[1] = 1.60 + 0.02 * sin(2.0 * t);
++	out->position[2] = -0.10 * cos(0.5 * t);
++
++	// Yaw about +Y, +/- 0.4 rad.
++	const double yaw = 0.4 * sin(0.3 * t);
++	out->orientation[0] = 0.0;
++	out->orientation[1] = sin(yaw / 2.0);
++	out->orientation[2] = 0.0;
++	out->orientation[3] = cos(yaw / 2.0);
++
++	// Analytic derivatives (single-axis yaw: body and world angular velocity coincide).
++	out->lin_vel[0] = 0.05 * cos(0.5 * t);
++	out->lin_vel[1] = 0.04 * cos(2.0 * t);
++	out->lin_vel[2] = 0.05 * sin(0.5 * t);
++	out->lin_acc[0] = -0.025 * sin(0.5 * t);
++	out->lin_acc[1] = -0.08 * sin(2.0 * t);
++	out->lin_acc[2] = 0.025 * cos(0.5 * t);
++	out->ang_vel[1] = 0.12 * cos(0.3 * t);
++	out->ang_acc[1] = -0.036 * sin(0.3 * t);
++
++	out->status = 1;     // status40: pose valid -> +0x60 head offset (zero here)
++	out->confidence = 1; // boolean in the vendor code
++	out->error_type = 0;
++}
++
++int
++pswan_synth_write(struct pswan_source *src, const struct pswan_synth_sample *s)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	uint8_t elem[PC_SLAM_ELEM_SIZE] __attribute__((aligned(8)));
++
++	os_mutex_lock(&ss->write_lock);
++	pswan_synth_encode(s, ss->have_prev ? &ss->prev : NULL, ss->cfg.basis, elem);
++	int n = lq_write(ss->producer, elem, 1);
++	ss->prev = *s;
++	ss->have_prev = true;
++	os_mutex_unlock(&ss->write_lock);
++
++	return n == 1 ? 0 : (n < 0 ? n : -EIO);
++}
++
++uint64_t
++pswan_synth_restart_count(struct pswan_source *src)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	os_mutex_lock(&ss->write_lock);
++	uint64_t n = ss->restarts;
++	os_mutex_unlock(&ss->write_lock);
++	return n;
++}
++
++static void *
++synth_thread(void *ptr)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)ptr;
++	const int64_t period_ns = 1000000000LL / ss->cfg.rate_hz;
++
++	os_thread_helper_name(&ss->oth, "pico_swan synth");
++
++	os_thread_helper_lock(&ss->oth);
++	while (os_thread_helper_is_running_locked(&ss->oth)) {
++		os_thread_helper_unlock(&ss->oth);
++
++		struct pswan_synth_sample s;
++		pswan_synth_trajectory((int64_t)os_monotonic_get_ns(), ss->cfg.time_offset_ns, &s);
++		pswan_synth_write(&ss->base, &s);
++		os_nanosleep(period_ns);
++
++		os_thread_helper_lock(&ss->oth);
++	}
++	os_thread_helper_unlock(&ss->oth);
++	return NULL;
++}
++
++static void
++synth_stop(struct pswan_source *src)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	if (ss->thread_started) {
++		os_thread_helper_stop_and_wait(&ss->oth);
++		ss->thread_started = false;
++	}
++	if (ss->started) {
++		pc_slam_reader_close(&ss->slam);
++		ss->started = false;
++	}
++}
++
++static int
++synth_start(struct pswan_source *src)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	if (ss->started) {
++		return 0;
++	}
++
++	if (ss->cfg.set_time_offset) {
++		pc_time_set_offset(ss->cfg.time_offset_ns);
++	}
++	pc_slam_set_basis(PC_BASIS_RAW); // see dev_start
++
++	// Consumer handle on the same memory, used through the regular pc_slam_reader code path.
++	memset(&ss->slam, 0, sizeof(ss->slam));
++	ss->slam.lq = pc_lq_attach(ss->mem, "SlamDataQueue", PC_SLAM_ELEM_SIZE, ss->cfg.elem_count);
++	if (ss->slam.lq == NULL) {
++		return -errno;
++	}
++	ss->started = true;
++
++	if (ss->cfg.rate_hz > 0) {
++		if (os_thread_helper_start(&ss->oth, synth_thread, ss) != 0) {
++			synth_stop(src);
++			return -EIO;
++		}
++		ss->thread_started = true;
++	}
++	U_LOG_I("pico_swan: synthetic source started (%u Hz, %u elements)", ss->cfg.rate_hz, ss->cfg.elem_count);
++	return 0;
++}
++
++static int
++synth_read_sample(struct pswan_source *src, struct pswan_sample *out)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	if (!ss->started) {
++		return -EINVAL;
++	}
++	return read_latest(&ss->slam, out);
++}
++
++static int
++synth_restart(struct pswan_source *src)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	os_mutex_lock(&ss->write_lock);
++	ss->restarts++;
++	os_mutex_unlock(&ss->write_lock);
++	return 0;
++}
++
++static int
++synth_read_ipd(struct pswan_source *src, float *out_ipd_m)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	if (!(ss->cfg.ipd_m > 0.0f)) {
++		return 0;
++	}
++	*out_ipd_m = ss->cfg.ipd_m;
++	return 1;
++}
++
++static void
++synth_destroy(struct pswan_source *src)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	synth_stop(src);
++	os_thread_helper_destroy(&ss->oth);
++	os_mutex_destroy(&ss->write_lock);
++	if (ss->producer != NULL) {
++		lq_close(ss->producer);
++	}
++	free(ss->mem);
++	free(ss);
++}
++
++struct pswan_source *
++pswan_source_synthetic_create(const struct pswan_synth_config *cfg)
++{
++	struct pswan_synth_source *ss = U_TYPED_CALLOC(struct pswan_synth_source);
++	ss->cfg = *cfg;
++	if (ss->cfg.elem_count < 2) {
++		ss->cfg.elem_count = 2;
++	}
++
++	size_t size = pc_lq_map_size(PC_SLAM_ELEM_SIZE, ss->cfg.elem_count);
++	ss->mem = aligned_alloc(4096, (size + 4095) & ~(size_t)4095);
++	if (ss->mem == NULL) {
++		free(ss);
++		return NULL;
++	}
++	memset(ss->mem, 0, size);
++
++	ss->producer = pc_lq_attach(ss->mem, "SlamDataQueue", PC_SLAM_ELEM_SIZE, ss->cfg.elem_count);
++	if (ss->producer == NULL || os_thread_helper_init(&ss->oth) != 0) {
++		if (ss->producer != NULL) {
++			lq_close(ss->producer);
++		}
++		free(ss->mem);
++		free(ss);
++		return NULL;
++	}
++	os_mutex_init(&ss->write_lock);
++
++	ss->base.name = "synthetic";
++	ss->base.host_clock = PSWAN_HOST_CLOCK_MONOTONIC;
++	ss->base.basis = cfg->basis;
++	ss->base.start = synth_start;
++	ss->base.stop = synth_stop;
++	ss->base.read_sample = synth_read_sample;
++	ss->base.read_imu = NULL; // TODO: synthetic IMU via pc_sensor_attach
++	ss->base.restart = synth_restart;
++	ss->base.read_ipd = synth_read_ipd;
++	ss->base.destroy = synth_destroy;
++	return &ss->base;
++}
++
++
++/*
++ *
++ * Factory.
++ *
++ */
++
++DEBUG_GET_ONCE_OPTION(pswan_source, "PICO_SWAN_SOURCE", "device")
++DEBUG_GET_ONCE_OPTION(pswan_basis, "PICO_SWAN_BASIS", "app")
++DEBUG_GET_ONCE_OPTION(pswan_host_clock, "PICO_SWAN_HOST_CLOCK", NULL)
++DEBUG_GET_ONCE_TRISTATE_OPTION(pswan_timesync, "PICO_SWAN_TIMESYNC")
++DEBUG_GET_ONCE_BOOL_OPTION(pswan_no_start, "PICO_SWAN_NO_START", false)
++DEBUG_GET_ONCE_NUM_OPTION(pswan_trk_mode, "PICO_SWAN_TRK_MODE", PC_TRK_MODE_DEFAULT)
++DEBUG_GET_ONCE_NUM_OPTION(pswan_travel, "PICO_SWAN_TRAVEL", 0)
++DEBUG_GET_ONCE_BOOL_OPTION(pswan_imu, "PICO_SWAN_IMU", false)
++DEBUG_GET_ONCE_NUM_OPTION(pswan_imu_rate, "PICO_SWAN_IMU_RATE", 500)
++DEBUG_GET_ONCE_OPTION(pswan_time_offset, "PICO_SWAN_TIME_OFFSET_NS", NULL)
++DEBUG_GET_ONCE_NUM_OPTION(pswan_synth_rate, "PICO_SWAN_SYNTH_RATE", 500)
++DEBUG_GET_ONCE_BOOL_OPTION(pswan_synth_no_offset, "PICO_SWAN_SYNTH_NO_OFFSET", false)
++
++static bool
++parse_basis(enum pc_basis *out)
++{
++	const char *b = debug_get_option_pswan_basis();
++	if (strcmp(b, "app") == 0) {
++		*out = PC_BASIS_APP;
++	} else if (strcmp(b, "raw") == 0) {
++		*out = PC_BASIS_RAW;
++	} else {
++		U_LOG_E("pico_swan: unknown PICO_SWAN_BASIS '%s' (app, raw)", b);
++		return false;
++	}
++	return true;
++}
++
++struct pswan_source *
++pswan_source_create_from_env(void)
++{
++	const char *kind = debug_get_option_pswan_source();
++	enum pc_basis basis;
++	if (!parse_basis(&basis)) {
++		return NULL;
++	}
++
++	if (strcmp(kind, "synthetic") == 0) {
++		struct pswan_synth_config cfg;
++		pswan_synth_config_defaults(&cfg);
++		long rate = debug_get_num_option_pswan_synth_rate();
++		cfg.rate_hz = rate > 0 ? (uint32_t)rate : 0;
++		cfg.set_time_offset = !debug_get_bool_option_pswan_synth_no_offset();
++		cfg.basis = basis;
++		return pswan_source_synthetic_create(&cfg);
++	}
++
++	const bool is_sim = strcmp(kind, "sim") == 0;
++	if (strcmp(kind, "device") != 0 && !is_sim) {
++		U_LOG_E("pico_swan: unknown PICO_SWAN_SOURCE '%s' (device, sim, synthetic)", kind);
++		return NULL;
++	}
++
++	// "sim" is the device source talking to copro-sim through its LD_PRELOAD shim
++	// (and/or PICO_COPRO_DEV / PICO_COPRO_SYSFS). copro-sim stamps poses with
++	// CLOCK_MONOTONIC and has no time_sync.ko, so those two defaults differ.
++	struct pswan_device_config cfg;
++	pswan_device_config_defaults(&cfg);
++	cfg.basis = basis;
++	cfg.host_clock = is_sim ? PSWAN_HOST_CLOCK_MONOTONIC : PSWAN_HOST_CLOCK_QTIMER;
++	const char *hc = debug_get_option_pswan_host_clock();
++	if (hc != NULL && strcmp(hc, "qtimer") == 0) {
++		cfg.host_clock = PSWAN_HOST_CLOCK_QTIMER;
++	} else if (hc != NULL && strcmp(hc, "monotonic") == 0) {
++		cfg.host_clock = PSWAN_HOST_CLOCK_MONOTONIC;
++	} else if (hc != NULL) {
++		U_LOG_W("pico_swan: ignoring unknown PICO_SWAN_HOST_CLOCK '%s' (qtimer, monotonic)", hc);
++	}
++	switch (debug_get_tristate_option_pswan_timesync()) {
++	case DEBUG_TRISTATE_ON: cfg.timesync = true; break;
++	case DEBUG_TRISTATE_OFF: cfg.timesync = false; break;
++	default: cfg.timesync = !is_sim; break;
++	}
++	cfg.no_start = debug_get_bool_option_pswan_no_start();
++	cfg.trk_mode = (uint32_t)debug_get_num_option_pswan_trk_mode();
++	cfg.travel_mode = (uint32_t)debug_get_num_option_pswan_travel();
++	cfg.imu = debug_get_bool_option_pswan_imu();
++	long rate = debug_get_num_option_pswan_imu_rate();
++	cfg.imu_rate = rate > 0 ? (uint64_t)rate : 0;
++	const char *off = debug_get_option_pswan_time_offset();
++	if (off != NULL && *off != '\0') {
++		char *end = NULL;
++		long long v = strtoll(off, &end, 0);
++		if (end != NULL && *end == '\0') {
++			cfg.has_time_offset = true;
++			cfg.time_offset_ns = (int64_t)v;
++		} else {
++			U_LOG_W("pico_swan: ignoring bad PICO_SWAN_TIME_OFFSET_NS '%s'", off);
++		}
++	}
++	struct pswan_source *src = pswan_source_device_create(&cfg);
++	if (src != NULL && is_sim) {
++		src->name = "sim";
++	}
++	return src;
++}
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_source.h b/src/xrt/drivers/pico_swan/pico_swan_source.h
+new file mode 100644
+index 000000000..49a7ec1a8
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_source.h
+@@ -0,0 +1,238 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Data-source abstraction for the PICO Space Pro ("swan") driver.
++ *
++ * A source delivers SlamDataQueue elements (decoded in the raw queue basis) and optionally
++ * IMU events and the hardware IPD. Implementations:
++ *  - device:    real hardware via pico-copro (/dev/literpc*, /dev/lq, /dev/copro_sensor,
++ *               netlink 31 time sync). The copro-sim simulator (LD_PRELOAD shim) also uses
++ *               this source ("sim").
++ *  - synthetic: in-memory LiteQueue (pc_lq_attach) filled with generated
++ *               0x190-byte SlamDataQueue elements, for tests without hardware.
++ *
++ * @ingroup drv_pico_swan
++ */
++
++#pragma once
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#include "pico_copro.h"
++#include "pico_swan_vendor.h"
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++//! Which host clock the element's timestamp_host is expressed in.
++enum pswan_host_clock
++{
++	PSWAN_HOST_CLOCK_MONOTONIC = 0, //!< CLOCK_MONOTONIC (synthetic source, copro-sim)
++	PSWAN_HOST_CLOCK_QTIMER = 1,    //!< Qualcomm QTimer ns (real device, time_sync.ko)
++};
++
++//! One element as read from the queue.
++struct pswan_sample
++{
++	struct pswan_raw raw;   //!< raw queue basis, timestamps in the Vivian clock
++	int64_t timestamp_host; //!< pico-copro's host time for raw.ts (0 if no offset known)
++};
++
++struct pswan_source
++{
++	const char *name;
++	enum pswan_host_clock host_clock;
++	//! Output basis for the predictor (PICO_SWAN_BASIS; PC_BASIS_APP = vendor app-facing).
++	enum pc_basis basis;
++
++	//! Start tracking and open readers. 0 on success, negative errno otherwise.
++	int (*start)(struct pswan_source *src);
++	//! Stop tracking and close readers. Safe to call when not started.
++	void (*stop)(struct pswan_source *src);
++	//! Latest element: 1 = new one, 0 = nothing new, < 0 = error.
++	int (*read_sample)(struct pswan_source *src, struct pswan_sample *out);
++	//! Next IMU event (may be NULL): 1 = got one, 0 = none, < 0 = error.
++	int (*read_imu)(struct pswan_source *src, struct pc_sensor_event *out);
++	//! Restart tracking after a long low-confidence phase (may be NULL). 0 on success.
++	int (*restart)(struct pswan_source *src);
++	//! Hardware IPD in metres (may be NULL): 1 = value, 0 = not available, < 0 = error.
++	int (*read_ipd)(struct pswan_source *src, float *out_ipd_m);
++	//! Free everything (calls stop first if needed).
++	void (*destroy)(struct pswan_source *src);
++};
++
++static inline int
++pswan_source_start(struct pswan_source *src)
++{
++	return src->start(src);
++}
++
++static inline void
++pswan_source_stop(struct pswan_source *src)
++{
++	src->stop(src);
++}
++
++static inline int
++pswan_source_read_sample(struct pswan_source *src, struct pswan_sample *out)
++{
++	return src->read_sample(src, out);
++}
++
++static inline int
++pswan_source_read_imu(struct pswan_source *src, struct pc_sensor_event *out)
++{
++	return src->read_imu != NULL ? src->read_imu(src, out) : 0;
++}
++
++static inline int
++pswan_source_restart(struct pswan_source *src)
++{
++	return src->restart != NULL ? src->restart(src) : -95 /* EOPNOTSUPP */;
++}
++
++static inline int
++pswan_source_read_ipd(struct pswan_source *src, float *out_ipd_m)
++{
++	return src->read_ipd != NULL ? src->read_ipd(src, out_ipd_m) : 0;
++}
++
++static inline void
++pswan_source_destroy(struct pswan_source **src_ptr)
++{
++	if (*src_ptr != NULL) {
++		(*src_ptr)->destroy(*src_ptr);
++		*src_ptr = NULL;
++	}
++}
++
++
++/*
++ *
++ * Device source (real hardware, or copro-sim via LD_PRELOAD).
++ *
++ */
++
++struct pswan_device_config
++{
++	//! Do not send setProperty/createDataChannel/START/STOP; only read.
++	bool no_start;
++	//! START arguments (pc_tracking_start_head_ex). Vendor default mode 3, travel 0.
++	uint32_t trk_mode;
++	uint32_t travel_mode;
++	//! Predictor output basis (PC_BASIS_APP = vendor app-facing basis).
++	enum pc_basis basis;
++	//! Host clock of timestamp_host (QTimer on hardware, monotonic for copro-sim).
++	enum pswan_host_clock host_clock;
++	//! Also open the copro_sensor IMU ring (sends sensor configuration!).
++	bool imu;
++	//! IMU rate in vendor units (presumably Hz). TODO: confirm on hardware.
++	uint64_t imu_rate;
++	//! Fixed Vivian->host offset in ns (valid if has_time_offset); disables netlink time sync.
++	bool has_time_offset;
++	int64_t time_offset_ns;
++	//! Keep the offset updated from time_sync.ko (netlink 31).
++	bool timesync;
++	int timesync_timeout_ms;
++	//! RPC timeout for the tracking service.
++	int timeout_ms;
++};
++
++void
++pswan_device_config_defaults(struct pswan_device_config *cfg);
++
++struct pswan_source *
++pswan_source_device_create(const struct pswan_device_config *cfg);
++
++
++/*
++ *
++ * Synthetic source (in-memory LiteQueue, generated SlamDataQueue elements).
++ *
++ */
++
++struct pswan_synth_config
++{
++	//! Generator thread rate in Hz; 0 = no thread, caller pushes with pswan_synth_write().
++	uint32_t rate_hz;
++	//! Number of elements in the in-memory queue.
++	uint32_t elem_count;
++	//! Register the Vivian->host offset with pc_time_set_offset() (otherwise the
++	//! driver must fall back to estimating the clock offset itself).
++	bool set_time_offset;
++	//! host (CLOCK_MONOTONIC) = vivian + offset.
++	int64_t time_offset_ns;
++	//! Basis the HMD decodes with; the encoder writes raw values so that decoding in this
++	//! basis reproduces the generated (app-basis) trajectory.
++	enum pc_basis basis;
++	//! Hardware IPD reported through read_ipd (metres); 0 = "not available".
++	float ipd_m;
++};
++
++//! Fill in sensible defaults.
++void
++pswan_synth_config_defaults(struct pswan_synth_config *cfg);
++
++struct pswan_source *
++pswan_source_synthetic_create(const struct pswan_synth_config *cfg);
++
++//! Values for one SlamDataQueue element, expressed in the decoding basis.
++struct pswan_synth_sample
++{
++	int64_t timestamp_vivian;
++	double position[3];    //!< x y z (before the head offset)
++	double orientation[4]; //!< x y z w (converted to the on-wire w x y z)
++	double lin_vel[3];
++	double lin_acc[3];
++	double ang_vel[3]; //!< body frame
++	double ang_acc[3];
++	float head_offset[3]; //!< written to six_dof +0x60 as is
++	uint8_t status;
++	uint8_t confidence;
++	uint32_t error_type;
++};
++
++/*!
++ * Encode one 0x190-byte SlamDataQueue element. With PC_BASIS_APP the sample is in the app
++ * basis and is mapped back to the raw queue basis. pose2 (+0x70) is taken from @p prev
++ * (NULL: same as @p s).
++ */
++void
++pswan_synth_encode(const struct pswan_synth_sample *s,
++                   const struct pswan_synth_sample *prev,
++                   enum pc_basis basis,
++                   uint8_t elem[PC_SLAM_ELEM_SIZE]);
++
++//! Deterministic test trajectory at host-monotonic time t_ns (status 1, confidence 1).
++void
++pswan_synth_trajectory(int64_t t_host_ns, int64_t time_offset_ns, struct pswan_synth_sample *out);
++
++//! Write one element into a synthetic source's queue (producer side, previous write = pose2).
++int
++pswan_synth_write(struct pswan_source *src, const struct pswan_synth_sample *s);
++
++//! Number of restart requests a synthetic source received (tests).
++uint64_t
++pswan_synth_restart_count(struct pswan_source *src);
++
++
++/*
++ *
++ * Factory.
++ *
++ */
++
++/*!
++ * Create the source selected by the environment:
++ *   PICO_SWAN_SOURCE = device (default) | sim | synthetic
++ * See README for the other PICO_SWAN_* variables.
++ */
++struct pswan_source *
++pswan_source_create_from_env(void);
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_vendor.c b/src/xrt/drivers/pico_swan/pico_swan_vendor.c
+new file mode 100644
+index 000000000..c3b76a941
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_vendor.c
+@@ -0,0 +1,493 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Re-implementation of the vendor head-tracking runtime rules (pure functions).
++ * @ingroup drv_pico_swan
++ */
++
++#include "pico_swan_vendor.h"
++
++#include <errno.h>
++#include <math.h>
++#include <string.h>
++
++#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
++#error "pico_swan element decoding assumes a little-endian host"
++#endif
++
++
++/*
++ *
++ * Raw element.
++ *
++ */
++
++static inline double
++get_f64(const uint8_t *p)
++{
++	double d;
++	memcpy(&d, p, 8);
++	return d;
++}
++
++static inline float
++get_f32(const uint8_t *p)
++{
++	float f;
++	memcpy(&f, p, 4);
++	return f;
++}
++
++static inline int64_t
++get_i64(const uint8_t *p)
++{
++	int64_t v;
++	memcpy(&v, p, 8);
++	return v;
++}
++
++static inline uint32_t
++get_u32(const uint8_t *p)
++{
++	uint32_t v;
++	memcpy(&v, p, 4);
++	return v;
++}
++
++static inline void
++put_f64(uint8_t *p, double v)
++{
++	memcpy(p, &v, 8);
++}
++
++static inline void
++put_f32(uint8_t *p, float v)
++{
++	memcpy(p, &v, 4);
++}
++
++static inline void
++put_i64(uint8_t *p, int64_t v)
++{
++	memcpy(p, &v, 8);
++}
++
++static inline void
++put_u32(uint8_t *p, uint32_t v)
++{
++	memcpy(p, &v, 4);
++}
++
++static void
++get_vec3(const uint8_t *p, double out[3])
++{
++	for (int i = 0; i < 3; i++) {
++		out[i] = get_f64(p + 8 * i);
++	}
++}
++
++static void
++put_vec3(uint8_t *p, const double in[3])
++{
++	for (int i = 0; i < 3; i++) {
++		put_f64(p + 8 * i, in[i]);
++	}
++}
++
++int
++pswan_raw_decode(const void *elem, size_t len, struct pswan_raw *out)
++{
++	if (elem == NULL || out == NULL || len < PC_SLAM_ELEM_SIZE) {
++		return -EINVAL;
++	}
++	const uint8_t *a = (const uint8_t *)elem + PC_SLAM_HDR_SIZE; // algo_result_t
++	const uint8_t *b = a + PSWAN_OFF_POSE2;
++	memset(out, 0, sizeof(*out));
++
++	out->ts = get_i64(a + 0x00);
++	get_vec3(a + 0x08, out->pos);
++	for (int i = 0; i < 4; i++) {
++		out->rot[i] = get_f64(a + 0x20 + 8 * i);
++	}
++	out->status = a[0x40];
++	out->confidence = a[0x41];
++	out->error_type = get_u32(a + 0x44);
++	for (int i = 0; i < 3; i++) {
++		out->head_offset[i] = get_f32(a + PSWAN_OFF_HEAD_OFFSET + 4 * i);
++	}
++
++	out->ts2 = get_i64(b + 0x00);
++	get_vec3(b + 0x08, out->pos2);
++	for (int i = 0; i < 4; i++) {
++		out->rot2[i] = get_f64(b + 0x20 + 8 * i);
++	}
++
++	get_vec3(a + PSWAN_OFF_LIN_VEL, out->lin_vel);
++	get_vec3(a + PSWAN_OFF_LIN_ACC, out->lin_acc);
++	get_vec3(a + PSWAN_OFF_ANG_VEL, out->ang_vel);
++	get_vec3(a + PSWAN_OFF_ANG_ACC, out->ang_acc);
++	return 0;
++}
++
++void
++pswan_raw_encode(const struct pswan_raw *in, int64_t header_ts, uint8_t elem[PC_SLAM_ELEM_SIZE])
++{
++	memset(elem, 0, PC_SLAM_ELEM_SIZE);
++	put_i64(elem + 0x08, header_ts); // element header timestamp (vendor latency statistics)
++
++	uint8_t *a = elem + PC_SLAM_HDR_SIZE;
++	uint8_t *b = a + PSWAN_OFF_POSE2;
++
++	put_i64(a + 0x00, in->ts);
++	put_vec3(a + 0x08, in->pos);
++	for (int i = 0; i < 4; i++) {
++		put_f64(a + 0x20 + 8 * i, in->rot[i]);
++	}
++	a[0x40] = in->status;
++	a[0x41] = in->confidence;
++	put_u32(a + 0x44, in->error_type);
++	for (int i = 0; i < 3; i++) {
++		put_f32(a + PSWAN_OFF_HEAD_OFFSET + 4 * i, in->head_offset[i]);
++	}
++
++	put_i64(b + 0x00, in->ts2);
++	put_vec3(b + 0x08, in->pos2);
++	for (int i = 0; i < 4; i++) {
++		put_f64(b + 0x20 + 8 * i, in->rot2[i]);
++	}
++
++	put_vec3(a + PSWAN_OFF_LIN_VEL, in->lin_vel);
++	put_vec3(a + PSWAN_OFF_LIN_ACC, in->lin_acc);
++	put_vec3(a + PSWAN_OFF_ANG_VEL, in->ang_vel);
++	put_vec3(a + PSWAN_OFF_ANG_ACC, in->ang_acc);
++}
++
++
++/*
++ *
++ * Basis.
++ *
++ */
++
++void
++pswan_basis_vec(enum pc_basis basis, const double in[3], double out[3])
++{
++	const double x = in[0], y = in[1], z = in[2];
++	if (basis == PC_BASIS_APP) {
++		out[0] = -y;
++		out[1] = x;
++	} else {
++		out[0] = x;
++		out[1] = y;
++	}
++	out[2] = z;
++}
++
++void
++pswan_basis_vec_inv(enum pc_basis basis, const double in[3], double out[3])
++{
++	const double x = in[0], y = in[1], z = in[2];
++	if (basis == PC_BASIS_APP) {
++		out[0] = y;
++		out[1] = -x;
++	} else {
++		out[0] = x;
++		out[1] = y;
++	}
++	out[2] = z;
++}
++
++void
++pswan_basis_quat(enum pc_basis basis, const double in[4], double out[4])
++{
++	const double w = in[0], x = in[1], y = in[2], z = in[3];
++	out[0] = w;
++	if (basis == PC_BASIS_APP) {
++		out[1] = -y;
++		out[2] = x;
++	} else {
++		out[1] = x;
++		out[2] = y;
++	}
++	out[3] = z;
++}
++
++void
++pswan_basis_quat_inv(enum pc_basis basis, const double in[4], double out[4])
++{
++	const double w = in[0], x = in[1], y = in[2], z = in[3];
++	out[0] = w;
++	if (basis == PC_BASIS_APP) {
++		out[1] = y;
++		out[2] = -x;
++	} else {
++		out[1] = x;
++		out[2] = y;
++	}
++	out[3] = z;
++}
++
++
++/*
++ *
++ * Prediction.
++ *
++ */
++
++int64_t
++pswan_normalize_predict_time(int64_t t_ns, int64_t now_ns)
++{
++	if (t_ns == 0) {
++		return 0;
++	}
++	int64_t d;
++	if (__builtin_sub_overflow(t_ns, now_ns, &d) || d == INT64_MIN) {
++		return 0;
++	}
++	if (d < 0) {
++		d = -d;
++	}
++	return d <= PSWAN_PREDICT_WINDOW_NS ? t_ns : 0;
++}
++
++//! r = R(q) * o for a unit quaternion q (w x y z), written like the vendor (t = 2 qv x o).
++static void
++rotate_by(const double q[4], const double o[3], double r[3])
++{
++	const double tx = 2.0 * (q[2] * o[2] - q[3] * o[1]);
++	const double ty = 2.0 * (q[3] * o[0] - q[1] * o[2]);
++	const double tz = 2.0 * (q[1] * o[1] - q[2] * o[0]);
++	r[0] = o[0] + q[0] * tx + (q[2] * tz - q[3] * ty);
++	r[1] = o[1] + q[0] * ty + (q[3] * tx - q[1] * tz);
++	r[2] = o[2] + q[0] * tz + (q[1] * ty - q[2] * tx);
++}
++
++void
++pswan_predict(const struct pswan_raw *in, int64_t t_ns, enum pc_basis basis, struct pswan_predicted *out)
++{
++	double p[3] = {in->pos[0], in->pos[1], in->pos[2]};
++	double qw = in->rot[0], qx = in->rot[1], qy = in->rot[2], qz = in->rot[3];
++	double v[3] = {in->lin_vel[0], in->lin_vel[1], in->lin_vel[2]};
++	enum pswan_predict_branch branch = PSWAN_PREDICT_LATEST;
++
++	memset(out, 0, sizeof(*out));
++
++	if (t_ns == 0) {
++		out->ts = in->ts;
++	} else {
++		out->ts = t_ns;
++
++		const double t2 = (double)in->ts2 * 1e-9;
++		const double t0 = (double)in->ts * 1e-9;
++		const double t2_max = t2 + PSWAN_PREDICT_MAX_AHEAD_S;
++		double target = (double)t_ns * 1e-9;
++		target = (t2 < target) ? target : t2;         // not before the previous frame
++		target = (t2_max < target) ? t2_max : target; // at most 45 ms after it
++
++		if (target < t0) {
++			// Between pose2 and pose: lerp the position, slerp the orientation.
++			const double span = t0 - t2;
++			double s = 0.0;
++			if (span > PSWAN_PREDICT_MIN_SPAN_S) {
++				s = (target - t2) / span;
++			}
++			const double s1 = 1.0 - s;
++			const double q2w = in->rot2[0], q2x = in->rot2[1], q2y = in->rot2[2], q2z = in->rot2[3];
++			const double dot = (q2x * qx + q2z * qz) + (q2y * qy + q2w * qw);
++
++			for (int i = 0; i < 3; i++) {
++				p[i] = p[i] * s + in->pos2[i] * s1;
++			}
++
++			double a, b;
++			if (fabs(dot) >= 0x1.ffffffffffffep-1) { // vendor constant 0x3fefffffffffffe
++				a = s1;
++				b = s;
++			} else {
++				const double th = acos(dot);
++				const double sth = sin(th);
++				a = sin(s1 * th) / sth;
++				b = sin(s * th) / sth;
++			}
++			if (dot < 0.0) {
++				b = -b;
++			}
++			qx = q2x * a + qx * b;
++			qy = q2y * a + qy * b;
++			qz = q2z * a + qz * b;
++			qw = q2w * a + qw * b;
++			branch = PSWAN_PREDICT_INTERPOLATED;
++		} else {
++			// After the pose: constant acceleration, body-frame angular velocity (q' = q * dq).
++			const double dt = target - t0;
++			for (int i = 0; i < 3; i++) {
++				const double a_half = in->lin_acc[i] * 0.5;
++				p[i] = p[i] + (v[i] * dt + dt * (dt * a_half));
++				v[i] = v[i] + in->lin_acc[i] * dt;
++			}
++
++			const double wx = in->ang_vel[0], wy = in->ang_vel[1], wz = in->ang_vel[2];
++			const double w2 = wz * wz + (wx * wx + wy * wy);
++			const double wn = sqrt(w2);
++			if (wn > PSWAN_PREDICT_MIN_ANG_VEL) {
++				const double angle = dt * wn;
++				double ux = wx, uy = wy, uz = wz;
++				if (w2 > 0.0) {
++					ux /= wn;
++					uy /= wn;
++					uz /= wn;
++				}
++				const double half = angle * 0.5;
++				const double sn = sin(half);
++				const double dw = cos(half), dx = ux * sn, dy = uy * sn, dz = uz * sn;
++
++				const double nw = (dw * qw - dy * qy) - (dx * qx + dz * qz);
++				const double nx = (dx * qw + dz * qy) - (dy * qz - dw * qx);
++				const double ny = (dy * qw + dw * qy) + (dx * qz - dz * qx);
++				const double nz = (dz * qw - dx * qy) + (dy * qx + dw * qz);
++				const double n2 = (nx * nx + nz * nz) + (ny * ny + nw * nw);
++				if (n2 > 0.0) {
++					const double n = sqrt(n2);
++					qw = nw / n;
++					qx = nx / n;
++					qy = ny / n;
++					qz = nz / n;
++				} else {
++					qw = nw;
++					qx = nx;
++					qy = ny;
++					qz = nz;
++				}
++			}
++			branch = PSWAN_PREDICT_EXTRAPOLATED;
++		}
++	}
++
++	// Output section: change the basis of everything, then add the head offset in that basis.
++	const double q_raw[4] = {qw, qx, qy, qz};
++	pswan_basis_vec(basis, p, out->pos);
++	pswan_basis_quat(basis, q_raw, out->rot);
++	pswan_basis_vec(basis, v, out->lin_vel);
++	pswan_basis_vec(basis, in->lin_acc, out->lin_acc);
++	pswan_basis_vec(basis, in->ang_vel, out->ang_vel);
++	pswan_basis_vec(basis, in->ang_acc, out->ang_acc);
++
++	if (in->status == 1) {
++		const double o[3] = {in->head_offset[0], in->head_offset[1], in->head_offset[2]};
++		double r[3];
++		rotate_by(out->rot, o, r);
++		for (int i = 0; i < 3; i++) {
++			out->pos[i] += r[i];
++		}
++	} else if (in->status == 0) {
++		const double o[3] = {PSWAN_NECK_X, PSWAN_NECK_Y, PSWAN_NECK_Z};
++		double r[3];
++		rotate_by(out->rot, o, r);
++		out->pos[0] += r[0];
++		out->pos[1] += r[1] - PSWAN_NECK_Y;
++		out->pos[2] += r[2];
++	} else {
++		out->pos[0] = out->pos[1] = out->pos[2] = 0.0;
++	}
++
++	out->status = in->status;
++	out->confidence = in->confidence;
++	out->error_type = in->error_type;
++	memcpy(out->head_offset, in->head_offset, sizeof(out->head_offset));
++	out->branch = branch;
++}
++
++
++/*
++ *
++ * Confidence / tracking state.
++ *
++ */
++
++uint16_t
++pswan_warning_flags(uint32_t error_type)
++{
++	// Static table built by _GLOBAL__sub_I_PvrServiceClient.cpp (0x10 and 0x40 have no flag).
++	static const struct
++	{
++		uint32_t bit;
++		uint16_t flag;
++	} map[] = {
++	    {0x001, 0x004}, {0x002, 0x002}, {0x004, 0x001}, {0x008, 0x008},
++	    {0x020, 0x040}, {0x080, 0x100}, {0x100, 0x200}, {0x200, 0x400},
++	};
++	uint16_t flags = 0;
++	for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
++		if ((error_type & map[i].bit) != 0) {
++			flags |= map[i].flag;
++		}
++	}
++	return flags;
++}
++
++void
++pswan_track_flags_compute(uint8_t confidence, uint32_t error_type, bool orientation_ok, struct pswan_track_flags *out)
++{
++	out->orientation_valid = orientation_ok;
++	out->position_valid = orientation_ok && confidence == 1;
++	out->tracking_state = 0;
++	out->warning_flags = 0;
++	if (confidence == 0) {
++		if ((error_type & PSWAN_ERROR_LOST) != 0) {
++			out->tracking_state = 1;
++		}
++		out->warning_flags = pswan_warning_flags(error_type);
++	}
++}
++
++void
++pswan_track_sm_init(struct pswan_track_sm *sm, const struct pswan_track_sm_cfg *cfg)
++{
++	memset(sm, 0, sizeof(*sm));
++	sm->cfg = *cfg;
++	sm->first_after_start = true;
++}
++
++void
++pswan_track_sm_started(struct pswan_track_sm *sm)
++{
++	sm->first_after_start = true;
++	sm->restart_pending = false;
++}
++
++unsigned
++pswan_track_sm_update(struct pswan_track_sm *sm, uint8_t status, uint8_t confidence, uint32_t error_type, int64_t now_ns)
++{
++	unsigned ev = 0;
++
++	if (confidence != sm->prev_confidence || error_type != sm->prev_error_type) {
++		ev |= PSWAN_TRACK_EV_CHANGED;
++	}
++	if (sm->first_after_start && status == 1 && confidence == 1) {
++		sm->first_after_start = false;
++		ev |= PSWAN_TRACK_EV_FIRST_CONFIDENT;
++	}
++
++	if (sm->cfg.restart_enabled) {
++		if (sm->prev_confidence == 1 && confidence == 0) {
++			sm->restart_pending = true;
++			sm->low_since_ns = now_ns;
++			ev |= PSWAN_TRACK_EV_LOW;
++		} else if (confidence == 0 && sm->prev_confidence == 0 && sm->restart_pending &&
++		           now_ns - sm->low_since_ns > sm->cfg.restart_after_ns) {
++			sm->restart_pending = false;
++			sm->restarts++;
++			ev |= PSWAN_TRACK_EV_RESTART;
++		}
++		if (confidence != 0 && sm->restart_pending) {
++			sm->restart_pending = false;
++			ev |= PSWAN_TRACK_EV_CANCELLED;
++		}
++	}
++
++	sm->prev_status = status;
++	sm->prev_confidence = confidence;
++	sm->prev_error_type = error_type;
++	return ev;
++}
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_vendor.h b/src/xrt/drivers/pico_swan/pico_swan_vendor.h
+new file mode 100644
+index 000000000..2503a87ba
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_vendor.h
+@@ -0,0 +1,237 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Re-implementation of the vendor head-tracking runtime rules (pure functions).
++ *
++ * Behaviour reconstructed by static analysis of SpaceOS 6.3.1 (work/re/tracking-gaps-notes.md,
++ * work/re/tracking-runtime-notes.md, plus the disassembly checks listed in the README):
++ *  - SlamDataQueue element decoding in the raw queue basis (algo_result_t incl. pose2,
++ *    kinematics and the six_dof +0x60 head offset);
++ *  - libSlamTools getAlgoPredictResult: interpolation (pose2 -> pose) / extrapolation
++ *    (v, a, body-frame w), basis change of every vector, head offset / neck model;
++ *  - libtrackingclient normalizePredictTime (+/-0.5 s rule);
++ *  - libpvrserviceclient getTrackingDataExt / libpvrtrackingservice updateShareMemory
++ *    confidence rules, warning flags and the low-confidence restart timer.
++ * Independent code; no vendor code or data is included.
++ *
++ * @ingroup drv_pico_swan
++ */
++
++#pragma once
++
++#include "pico_copro.h"
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++
++/*
++ *
++ * Raw element.
++ *
++ */
++
++// algo_result_t offsets (relative to element + PC_SLAM_HDR_SIZE).
++#define PSWAN_OFF_HEAD_OFFSET 0x060u //!< six_dof float[3]: head-centre offset (lever arm)
++#define PSWAN_OFF_POSE2 0x070u       //!< second six_dof = previous frame
++#define PSWAN_OFF_LIN_VEL 0x0e0u     //!< double[3] m/s
++#define PSWAN_OFF_LIN_ACC 0x0f8u     //!< double[3] m/s^2
++#define PSWAN_OFF_ANG_VEL 0x110u     //!< double[3] rad/s, body frame
++#define PSWAN_OFF_ANG_ACC 0x128u     //!< double[3], inferred angular acceleration (only copied)
++
++//! One SlamDataQueue element in the raw queue basis (nothing converted).
++struct pswan_raw
++{
++	int64_t ts;      //!< pose timestamp (clock as stored by the caller)
++	double pos[3];   //!< x y z
++	double rot[4];   //!< w x y z (on-wire order)
++	uint8_t status;  //!< six_dof +0x40 ("status40", pose valid when == 1)
++	uint8_t confidence; //!< +0x41 (boolean, == 1 means confident)
++	uint32_t error_type; //!< +0x44
++	float head_offset[3]; //!< +0x60
++	int64_t ts2;     //!< pose2 timestamp (previous frame)
++	double pos2[3];
++	double rot2[4];  //!< w x y z
++	double lin_vel[3];
++	double lin_acc[3];
++	double ang_vel[3];
++	double ang_acc[3];
++};
++
++//! Decode one PC_SLAM_ELEM_SIZE element. 0 on success, -EINVAL on bad arguments.
++int
++pswan_raw_decode(const void *elem, size_t len, struct pswan_raw *out);
++
++//! Inverse of pswan_raw_decode (synthetic source, tests); @p header_ts goes to element +0x08.
++void
++pswan_raw_encode(const struct pswan_raw *in, int64_t header_ts, uint8_t elem[PC_SLAM_ELEM_SIZE]);
++
++
++/*
++ *
++ * Basis change: PC_BASIS_APP = vendor app-facing basis (x,y,z) -> (-y,x,z),
++ * quaternion (w,x,y,z) -> (w,-y,x,z); PC_BASIS_RAW = identity.
++ *
++ */
++
++void
++pswan_basis_vec(enum pc_basis basis, const double in[3], double out[3]);
++void
++pswan_basis_vec_inv(enum pc_basis basis, const double in[3], double out[3]);
++void
++pswan_basis_quat(enum pc_basis basis, const double in_wxyz[4], double out_wxyz[4]);
++void
++pswan_basis_quat_inv(enum pc_basis basis, const double in_wxyz[4], double out_wxyz[4]);
++
++
++/*
++ *
++ * Prediction (getAlgoPredictResult equivalent).
++ *
++ */
++
++//! normalizePredictTime: |t - now| above this means "use the latest frame".
++#define PSWAN_PREDICT_WINDOW_NS 499999999LL
++//! Prediction target is clamped to [ts2, ts2 + this] (seconds).
++#define PSWAN_PREDICT_MAX_AHEAD_S 0.045
++//! pose2 -> pose spans at or below this (seconds) do not interpolate (factor 0).
++#define PSWAN_PREDICT_MIN_SPAN_S 1e-4
++//! |angular velocity| at or below this (rad/s) leaves the orientation unchanged.
++#define PSWAN_PREDICT_MIN_ANG_VEL 0.001
++//! Neck model used when status40 == 0 (output basis, metres); y is removed again at rest.
++#define PSWAN_NECK_X 0.0
++#define PSWAN_NECK_Y 0.075
++#define PSWAN_NECK_Z (-0.0805)
++
++enum pswan_predict_branch
++{
++	PSWAN_PREDICT_LATEST = 0,       //!< t == 0: pose as stored
++	PSWAN_PREDICT_INTERPOLATED = 1, //!< target before the pose: pose2 -> pose
++	PSWAN_PREDICT_EXTRAPOLATED = 2, //!< target at/after the pose: v, a, w
++};
++
++//! Prediction output, in the requested basis.
++struct pswan_predicted
++{
++	int64_t ts;      //!< requested time (pose timestamp when t == 0)
++	double pos[3];   //!< includes the head offset / neck model
++	double rot[4];   //!< w x y z (not renormalised on the latest/interpolated paths, like the vendor)
++	double lin_vel[3]; //!< v (+ a * dt when extrapolated)
++	double lin_acc[3];
++	double ang_vel[3]; //!< body frame
++	double ang_acc[3];
++	uint8_t status;
++	uint8_t confidence;
++	uint32_t error_type;
++	float head_offset[3];
++	enum pswan_predict_branch branch;
++};
++
++/*!
++ * normalizePredictTime: returns @p t_ns, or 0 ("latest frame, no prediction") when t is 0 or
++ * more than PSWAN_PREDICT_WINDOW_NS away from @p now_ns.
++ */
++int64_t
++pswan_normalize_predict_time(int64_t t_ns, int64_t now_ns);
++
++/*!
++ * Predict the head pose at @p t_ns (same clock as in->ts / in->ts2; 0 = no prediction).
++ *
++ * Interpolation/extrapolation run on the raw values; afterwards every vector (position,
++ * velocity, acceleration, angular velocity, angular acceleration) and the quaternion are
++ * changed to @p basis, then the head offset is added in that basis with the converted
++ * orientation (as the vendor does it, see README):
++ *   status40 == 1:  pos += R(q) * head_offset
++ *   status40 == 0:  pos += R(q) * (0, 0.075, -0.0805) - (0, 0.075, 0)
++ *   otherwise:      pos  = 0
++ */
++void
++pswan_predict(const struct pswan_raw *in, int64_t t_ns, enum pc_basis basis, struct pswan_predicted *out);
++
++
++/*
++ *
++ * Confidence / tracking state (getTrackingDataExt, updateShareMemory).
++ *
++ */
++
++//! error_type bit that marks tracking as lost (tracking_state = 1) when confidence == 0.
++#define PSWAN_ERROR_LOST 0x10u
++//! error_type the vendor client reports when no pose could be read.
++#define PSWAN_ERROR_NO_DATA 0x200u
++
++//! Map error_type bits to the vendor tracking_warning_flags (only used when confidence == 0).
++uint16_t
++pswan_warning_flags(uint32_t error_type);
++
++struct pswan_track_flags
++{
++	bool orientation_valid; //!< usable frame (finite, unit quaternion): VALID + TRACKED
++	bool position_valid;    //!< confidence == 1: VALID + TRACKED
++	uint16_t tracking_state; //!< 1 = lost (confidence == 0 and error_type & 0x10)
++	uint16_t warning_flags;  //!< pswan_warning_flags() when confidence == 0
++};
++
++/*!
++ * Vendor rule: PoseData status = (confidence == 1) ? 3 : 1 (rotation always, position only
++ * when confident); status40 does not take part. @p orientation_ok: the frame passed the
++ * NaN / quaternion checks.
++ */
++void
++pswan_track_flags_compute(uint8_t confidence, uint32_t error_type, bool orientation_ok, struct pswan_track_flags *out);
++
++struct pswan_track_sm_cfg
++{
++	//! persist.pxr.trackingservice.restart_tracking_enabled (vendor default true).
++	bool restart_enabled;
++	//! persist.pxr.trackingservice.restart_tracking_sec (vendor default 10 s).
++	int64_t restart_after_ns;
++};
++
++#define PSWAN_RESTART_AFTER_NS_DEFAULT (10LL * 1000000000LL)
++
++enum pswan_track_event
++{
++	PSWAN_TRACK_EV_FIRST_CONFIDENT = 1u << 0, //!< status40 == 1 && confidence == 1 first time after (re)start
++	PSWAN_TRACK_EV_CHANGED = 1u << 1,         //!< confidence or error_type changed
++	PSWAN_TRACK_EV_LOW = 1u << 2,             //!< confidence 1 -> 0: restart timer armed
++	PSWAN_TRACK_EV_RESTART = 1u << 3,         //!< timer expired: restart tracking now
++	PSWAN_TRACK_EV_CANCELLED = 1u << 4,       //!< pending restart cancelled (confidence != 0)
++};
++
++//! updateShareMemory state machine (vendor ran it in pvrtrackingservice; on Linux the driver does).
++struct pswan_track_sm
++{
++	struct pswan_track_sm_cfg cfg;
++	uint8_t prev_status;
++	uint8_t prev_confidence;
++	uint32_t prev_error_type;
++	bool first_after_start; //!< waiting for the first confident frame
++	bool restart_pending;
++	int64_t low_since_ns;
++	uint64_t restarts;
++};
++
++void
++pswan_track_sm_init(struct pswan_track_sm *sm, const struct pswan_track_sm_cfg *cfg);
++
++//! Call after tracking was (re)started.
++void
++pswan_track_sm_started(struct pswan_track_sm *sm);
++
++/*!
++ * Feed one frame; @p now_ns is CLOCK_BOOTTIME in the vendor (keeps counting in suspend).
++ * Returns a mask of pswan_track_event.
++ */
++unsigned
++pswan_track_sm_update(struct pswan_track_sm *sm, uint8_t status, uint8_t confidence, uint32_t error_type, int64_t now_ns);
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/src/xrt/targets/common/CMakeLists.txt b/src/xrt/targets/common/CMakeLists.txt
+index a78847a05..6cf52c51e 100644
+--- a/src/xrt/targets/common/CMakeLists.txt
++++ b/src/xrt/targets/common/CMakeLists.txt
+@@ -154,6 +154,10 @@ if(XRT_BUILD_DRIVER_RIFT_S)
+ 	target_link_libraries(target_lists PRIVATE drv_rift_s)
+ endif()
+ 
++if(XRT_BUILD_DRIVER_PICO_SWAN)
++	target_link_libraries(target_lists PRIVATE drv_pico_swan)
++endif()
++
+ if(XRT_BUILD_DRIVER_ROKID)
+ 	target_link_libraries(target_lists PRIVATE drv_rokid)
+ endif()
+diff --git a/src/xrt/targets/common/target_lists.c b/src/xrt/targets/common/target_lists.c
+index 74482e0b6..2e04688ab 100644
+--- a/src/xrt/targets/common/target_lists.c
++++ b/src/xrt/targets/common/target_lists.c
+@@ -52,6 +52,10 @@
+ #include "rift_s/rift_s_interface.h"
+ #endif
+ 
++#ifdef XRT_BUILD_DRIVER_PICO_SWAN
++#include "pico_swan/pico_swan_interface.h"
++#endif
++
+ #ifdef XRT_BUILD_DRIVER_ROKID
+ #include "rokid/rokid_interface.h"
+ #endif
+@@ -120,6 +124,9 @@ xrt_builder_create_func_t target_builder_list[] = {
+     t_builder_remote_create,
+ #endif // T_BUILDER_REMOTE
+ 
++#ifdef XRT_BUILD_DRIVER_PICO_SWAN // Only active with PICO_SWAN_ENABLE or /dev/lq.
++    pico_swan_builder_create,
++#endif // XRT_BUILD_DRIVER_PICO_SWAN
+ #ifdef T_BUILDER_SIMULATED // High up to override any real hardware.
+     t_builder_simulated_create,
+ #endif // T_BUILDER_SIMULATED
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 18995f3bd..9bdc755c3 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -46,6 +46,9 @@ endif()
+ if(XRT_BUILD_DRIVER_HANDTRACKING)
+ 	list(APPEND tests tests_levenbergmarquardt)
+ endif()
++if(XRT_BUILD_DRIVER_PICO_SWAN)
++	list(APPEND tests tests_pico_swan)
++endif()
+ 
+ foreach(testname ${tests})
+ 	add_executable(${testname} ${testname}.cpp)
+@@ -117,3 +120,13 @@ endif()
+ if(XRT_HAVE_VULKAN AND XRT_HAVE_D3D12)
+ 	target_link_libraries(tests_aux_d3d_d3d12 PRIVATE comp_util aux_vk)
+ endif()
++
++if(XRT_BUILD_DRIVER_PICO_SWAN)
++	target_link_libraries(tests_pico_swan PRIVATE drv_pico_swan xrt-interfaces aux_math aux_os)
++	target_include_directories(tests_pico_swan PRIVATE ${PROJECT_SOURCE_DIR}/src/xrt/drivers)
++	# Second run: Monado's own motion estimation instead of the vendor predictor, DPU display mode.
++	add_test(NAME tests_pico_swan_monado_dpu COMMAND tests_pico_swan --success)
++	set_tests_properties(
++		tests_pico_swan_monado_dpu PROPERTIES ENVIRONMENT "PICO_SWAN_PREDICT=monado;PICO_SWAN_DISPLAY_MODE=dpu"
++		)
++endif()
+diff --git a/tests/tests_pico_swan.cpp b/tests/tests_pico_swan.cpp
+new file mode 100644
+index 000000000..710efcb99
+--- /dev/null
++++ b/tests/tests_pico_swan.cpp
+@@ -0,0 +1,1581 @@
++// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Tests for the pico_swan driver: vendor rules (prediction, basis, head offset,
++ *         confidence), clocks, display geometry, DDC tables, sources and the HMD device.
++ */
++
++#include "catch_amalgamated.hpp"
++
++#include "xrt/xrt_device.h"
++#include "os/os_time.h"
++#include "util/u_time.h"
++
++#include "pico_swan/pico_swan_convert.h"
++#include "pico_swan/pico_swan_ddc.h"
++#include "pico_swan/pico_swan_display_params.h"
++#include "pico_swan/pico_swan_interface.h"
++#include "pico_swan/pico_swan_source.h"
++#include "pico_swan/pico_swan_vendor.h"
++
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++#include <vector>
++
++#include <unistd.h>
++
++using Catch::Approx;
++
++static constexpr double kPi = 3.14159265358979323846;
++
++
++/*
++ *
++ * Helpers.
++ *
++ */
++
++//! Set (or unset with nullptr) an environment variable for the lifetime of the object.
++struct EnvGuard
++{
++	std::string name;
++	bool had;
++	std::string old;
++	EnvGuard(const char *n, const char *value) : name(n)
++	{
++		const char *o = std::getenv(n);
++		had = o != nullptr;
++		if (had) {
++			old = o;
++		}
++		if (value != nullptr) {
++			setenv(n, value, 1);
++		} else {
++			unsetenv(n);
++		}
++	}
++	~EnvGuard()
++	{
++		if (had) {
++			setenv(name.c_str(), old.c_str(), 1);
++		} else {
++			unsetenv(name.c_str());
++		}
++	}
++};
++
++struct Q
++{
++	double w, x, y, z;
++};
++
++static Q
++qmul(Q a, Q b)
++{
++	return {a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
++	        a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w};
++}
++
++static Q
++axis_angle(double ax, double ay, double az, double angle)
++{
++	const double s = std::sin(angle / 2.0);
++	return {std::cos(angle / 2.0), ax * s, ay * s, az * s};
++}
++
++//! v' = R(q) v via the rotation matrix (independent of the driver's formula).
++static void
++qrot(Q q, const double v[3], double out[3])
++{
++	const double xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z;
++	const double xy = q.x * q.y, xz = q.x * q.z, yz = q.y * q.z;
++	const double wx = q.w * q.x, wy = q.w * q.y, wz = q.w * q.z;
++	out[0] = (1 - 2 * (yy + zz)) * v[0] + 2 * (xy - wz) * v[1] + 2 * (xz + wy) * v[2];
++	out[1] = 2 * (xy + wz) * v[0] + (1 - 2 * (xx + zz)) * v[1] + 2 * (yz - wx) * v[2];
++	out[2] = 2 * (xz - wy) * v[0] + 2 * (yz + wx) * v[1] + (1 - 2 * (xx + yy)) * v[2];
++}
++
++static void
++set_rot(double dst[4], Q q)
++{
++	dst[0] = q.w;
++	dst[1] = q.x;
++	dst[2] = q.y;
++	dst[3] = q.z;
++}
++
++//! A valid raw element: identity orientation, previous frame 2 ms earlier.
++static pswan_raw
++make_raw()
++{
++	pswan_raw r = {};
++	r.ts = 2000000000LL;
++	r.ts2 = r.ts - 2000000LL;
++	r.rot[0] = 1.0;
++	r.rot2[0] = 1.0;
++	r.status = 1;
++	r.confidence = 1;
++	return r;
++}
++
++//! Raw element with a distinct value in every field.
++static pswan_raw
++make_distinct_raw()
++{
++	pswan_raw r = {};
++	r.ts = 123456789;
++	r.pos[0] = 0.25;
++	r.pos[1] = 1.5;
++	r.pos[2] = -0.75;
++	r.rot[0] = 0.9;
++	r.rot[1] = 0.1;
++	r.rot[2] = 0.2;
++	r.rot[3] = 0.3;
++	r.status = 1;
++	r.confidence = 1;
++	r.error_type = 0x25;
++	r.head_offset[0] = 0.0f;
++	r.head_offset[1] = 0.0f;
++	r.head_offset[2] = 0.0f;
++	r.ts2 = 123000000;
++	r.pos2[0] = 0.24;
++	r.pos2[1] = 1.49;
++	r.pos2[2] = -0.74;
++	r.rot2[0] = 0.91;
++	r.rot2[1] = 0.11;
++	r.rot2[2] = 0.19;
++	r.rot2[3] = 0.29;
++	for (int i = 0; i < 3; i++) {
++		r.lin_vel[i] = 1.0 + i;
++		r.lin_acc[i] = 4.0 + i;
++		r.ang_vel[i] = 0.4 + 0.1 * i;
++		r.ang_acc[i] = 7.0 + i;
++	}
++	return r;
++}
++
++static const auto kTracked = (enum xrt_space_relation_flags)(
++    XRT_SPACE_RELATION_ORIENTATION_VALID_BIT | XRT_SPACE_RELATION_POSITION_VALID_BIT |
++    XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT | XRT_SPACE_RELATION_POSITION_TRACKED_BIT);
++
++static bool
++predict_mode_monado()
++{
++	const char *m = std::getenv("PICO_SWAN_PREDICT");
++	return m != nullptr && std::strcmp(m, "monado") == 0;
++}
++
++
++/*
++ *
++ * Element decoding and the basis change.
++ *
++ */
++
++TEST_CASE("pico_swan: raw element round trip covers every field")
++{
++	pswan_raw in = make_distinct_raw();
++	in.head_offset[0] = 0.01f;
++	in.head_offset[1] = 0.02f;
++	in.head_offset[2] = -0.03f;
++	alignas(8) uint8_t elem[PC_SLAM_ELEM_SIZE];
++	pswan_raw_encode(&in, 42, elem);
++
++	// On-wire positions (algo_result_t at +0x20).
++	const uint8_t *a = elem + PC_SLAM_HDR_SIZE;
++	int64_t hdr_ts, ts2;
++	double w, angacc_x;
++	float off_y;
++	std::memcpy(&hdr_ts, elem + 0x08, 8);
++	std::memcpy(&w, a + 0x20, 8);
++	std::memcpy(&off_y, a + 0x64, 4);
++	std::memcpy(&ts2, a + 0x70, 8);
++	std::memcpy(&angacc_x, a + 0x128, 8);
++	CHECK(hdr_ts == 42);
++	CHECK(w == 0.9);
++	CHECK(off_y == 0.02f);
++	CHECK(ts2 == 123000000);
++	CHECK(angacc_x == 7.0);
++	CHECK(a[0x40] == 1);
++	CHECK(a[0x41] == 1);
++
++	pswan_raw out;
++	REQUIRE(pswan_raw_decode(elem, sizeof(elem), &out) == 0);
++	CHECK(out.ts == in.ts);
++	CHECK(out.ts2 == in.ts2);
++	CHECK(out.status == in.status);
++	CHECK(out.confidence == in.confidence);
++	CHECK(out.error_type == in.error_type);
++	for (int i = 0; i < 3; i++) {
++		CHECK(out.pos[i] == in.pos[i]);
++		CHECK(out.pos2[i] == in.pos2[i]);
++		CHECK(out.head_offset[i] == in.head_offset[i]);
++		CHECK(out.lin_vel[i] == in.lin_vel[i]);
++		CHECK(out.lin_acc[i] == in.lin_acc[i]);
++		CHECK(out.ang_vel[i] == in.ang_vel[i]);
++		CHECK(out.ang_acc[i] == in.ang_acc[i]);
++	}
++	for (int i = 0; i < 4; i++) {
++		CHECK(out.rot[i] == in.rot[i]);
++		CHECK(out.rot2[i] == in.rot2[i]);
++	}
++	CHECK(pswan_raw_decode(elem, sizeof(elem) - 1, &out) < 0);
++}
++
++TEST_CASE("pico_swan: basis change covers every field")
++{
++	const pswan_raw r = make_distinct_raw(); // status 1, zero head offset
++	pswan_predicted p;
++
++	SECTION("app basis: vectors (x,y,z) -> (-y,x,z), quaternion (w,x,y,z) -> (w,-y,x,z)")
++	{
++		pswan_predict(&r, 0, PC_BASIS_APP, &p);
++		CHECK(p.branch == PSWAN_PREDICT_LATEST);
++		CHECK(p.ts == r.ts);
++		CHECK(p.pos[0] == -1.5);
++		CHECK(p.pos[1] == 0.25);
++		CHECK(p.pos[2] == -0.75);
++		CHECK(p.rot[0] == 0.9);
++		CHECK(p.rot[1] == -0.2);
++		CHECK(p.rot[2] == 0.1);
++		CHECK(p.rot[3] == 0.3);
++		const double *in_vec[4] = {r.lin_vel, r.lin_acc, r.ang_vel, r.ang_acc};
++		const double *out_vec[4] = {p.lin_vel, p.lin_acc, p.ang_vel, p.ang_acc};
++		for (int k = 0; k < 4; k++) {
++			CHECK(out_vec[k][0] == -in_vec[k][1]);
++			CHECK(out_vec[k][1] == in_vec[k][0]);
++			CHECK(out_vec[k][2] == in_vec[k][2]);
++		}
++		CHECK(p.status == 1);
++		CHECK(p.confidence == 1);
++		CHECK(p.error_type == 0x25u);
++	}
++
++	SECTION("raw basis is the identity")
++	{
++		pswan_predict(&r, 0, PC_BASIS_RAW, &p);
++		for (int i = 0; i < 3; i++) {
++			CHECK(p.pos[i] == r.pos[i]);
++			CHECK(p.lin_vel[i] == r.lin_vel[i]);
++			CHECK(p.lin_acc[i] == r.lin_acc[i]);
++			CHECK(p.ang_vel[i] == r.ang_vel[i]);
++			CHECK(p.ang_acc[i] == r.ang_acc[i]);
++		}
++		for (int i = 0; i < 4; i++) {
++			CHECK(p.rot[i] == r.rot[i]);
++		}
++	}
++
++	SECTION("inverse helpers undo the change")
++	{
++		double v[3], back[3], q[4], qb[4];
++		pswan_basis_vec(PC_BASIS_APP, r.lin_vel, v);
++		pswan_basis_vec_inv(PC_BASIS_APP, v, back);
++		pswan_basis_quat(PC_BASIS_APP, r.rot, q);
++		pswan_basis_quat_inv(PC_BASIS_APP, q, qb);
++		for (int i = 0; i < 3; i++) {
++			CHECK(back[i] == r.lin_vel[i]);
++		}
++		for (int i = 0; i < 4; i++) {
++			CHECK(qb[i] == r.rot[i]);
++		}
++	}
++
++	SECTION("prediction commutes with the basis change")
++	{
++		pswan_raw m = make_raw();
++		set_rot(m.rot, axis_angle(1, 0, 0, 0.3));
++		m.lin_vel[0] = 0.2;
++		m.lin_acc[1] = -0.5;
++		m.ang_vel[2] = 1.5;
++		pswan_predicted pa, pr;
++		pswan_predict(&m, m.ts + 20000000, PC_BASIS_APP, &pa);
++		pswan_predict(&m, m.ts + 20000000, PC_BASIS_RAW, &pr);
++		double v[3], q[4];
++		pswan_basis_vec(PC_BASIS_APP, pr.pos, v);
++		pswan_basis_quat(PC_BASIS_APP, pr.rot, q);
++		for (int i = 0; i < 3; i++) {
++			CHECK(pa.pos[i] == Approx(v[i]).margin(1e-12));
++		}
++		for (int i = 0; i < 4; i++) {
++			CHECK(pa.rot[i] == Approx(q[i]).margin(1e-12));
++		}
++	}
++}
++
++
++/*
++ *
++ * Head offset / neck model.
++ *
++ */
++
++TEST_CASE("pico_swan: head offset and neck model")
++{
++	// App orientation: +90 degrees about app +Y; raw equivalent via the inverse basis change.
++	const Q q_app = axis_angle(0, 1, 0, kPi / 2.0);
++	double app_wxyz[4];
++	set_rot(app_wxyz, q_app);
++	pswan_raw r = make_raw();
++	pswan_basis_quat_inv(PC_BASIS_APP, app_wxyz, r.rot);
++	r.pos[0] = 1.0;
++	r.pos[1] = 2.0;
++	r.pos[2] = 3.0;
++	const double p_app[3] = {-2.0, 1.0, 3.0};
++	pswan_predicted p;
++
++	SECTION("status40 == 1: + R(q) * six_dof offset, in the app frame")
++	{
++		r.status = 1;
++		r.head_offset[0] = 0.1f;
++		r.head_offset[1] = 0.2f;
++		r.head_offset[2] = 0.3f;
++		pswan_predict(&r, 0, PC_BASIS_APP, &p);
++		const double o[3] = {0.1f, 0.2f, 0.3f};
++		double ro[3];
++		qrot(q_app, o, ro); // = (0.3, 0.2, -0.1)
++		for (int i = 0; i < 3; i++) {
++			CHECK(p.pos[i] == Approx(p_app[i] + ro[i]).margin(1e-6));
++		}
++		CHECK(p.pos[0] == Approx(-1.7).margin(1e-6));
++		CHECK(p.head_offset[1] == 0.2f); // copied as is, not axis-changed
++
++		// The alternative reading "add it in raw coordinates before the axis change" gives a
++		// different result; the disassembly (output section of getAlgoPredictResult) uses the
++		// converted orientation.
++		double o_raw_rot[3], o_conv[3];
++		Q q_raw = {r.rot[0], r.rot[1], r.rot[2], r.rot[3]};
++		qrot(q_raw, o, o_raw_rot);
++		pswan_basis_vec(PC_BASIS_APP, o_raw_rot, o_conv);
++		CHECK(std::fabs(p.pos[1] - (p_app[1] + o_conv[1])) > 0.05);
++	}
++
++	SECTION("status40 == 0: neck model (0, 0.075, -0.0805), vertical part removed")
++	{
++		r.status = 0;
++		r.head_offset[0] = 9.0f; // ignored
++		pswan_predict(&r, 0, PC_BASIS_APP, &p);
++		const double neck[3] = {0.0, 0.075, -0.0805};
++		double rn[3];
++		qrot(q_app, neck, rn);
++		CHECK(p.pos[0] == Approx(p_app[0] + rn[0]).margin(1e-9));
++		CHECK(p.pos[1] == Approx(p_app[1] + rn[1] - 0.075).margin(1e-9));
++		CHECK(p.pos[2] == Approx(p_app[2] + rn[2]).margin(1e-9));
++		CHECK(p.pos[0] == Approx(-2.0805).margin(1e-9)); // yawed: forward offset now along -X
++		CHECK(p.pos[1] == Approx(1.0).margin(1e-9));
++	}
++
++	SECTION("status40 == 0 at identity: only the forward offset remains")
++	{
++		pswan_raw z = make_raw();
++		z.status = 0;
++		pswan_predict(&z, 0, PC_BASIS_APP, &p);
++		CHECK(p.pos[0] == Approx(0.0).margin(1e-12));
++		CHECK(p.pos[1] == Approx(0.0).margin(1e-12));
++		CHECK(p.pos[2] == Approx(-0.0805).margin(1e-12));
++	}
++
++	SECTION("status40 == 0, pitched down: the eye moves with the head")
++	{
++		pswan_raw z = make_raw();
++		z.status = 0;
++		const Q pitch = axis_angle(1, 0, 0, -0.5); // app frame, look down
++		double w[4];
++		set_rot(w, pitch);
++		pswan_basis_quat_inv(PC_BASIS_APP, w, z.rot);
++		pswan_predict(&z, 0, PC_BASIS_APP, &p);
++		const double neck[3] = {0.0, 0.075, -0.0805};
++		double rn[3];
++		qrot(pitch, neck, rn);
++		CHECK(p.pos[1] == Approx(rn[1] - 0.075).margin(1e-9));
++		CHECK(p.pos[2] == Approx(rn[2]).margin(1e-9));
++	}
++
++	SECTION("status40 outside {0, 1}: position zero (vendor quirk)")
++	{
++		r.status = 2;
++		pswan_predict(&r, 0, PC_BASIS_APP, &p);
++		CHECK(p.pos[0] == 0.0);
++		CHECK(p.pos[1] == 0.0);
++		CHECK(p.pos[2] == 0.0);
++		CHECK(p.rot[0] == Approx(q_app.w));
++	}
++}
++
++
++/*
++ *
++ * Prediction.
++ *
++ */
++
++TEST_CASE("pico_swan: vendor prediction")
++{
++	pswan_raw r = make_raw();
++	r.pos[0] = 1.0;
++	r.lin_vel[0] = 0.5;
++	r.lin_vel[2] = -0.25;
++	r.lin_acc[0] = 2.0;
++	pswan_predicted p;
++
++	SECTION("extrapolation: p + v dt + a dt^2 / 2, v + a dt")
++	{
++		const double dt = 0.02;
++		pswan_predict(&r, r.ts + 20000000, PC_BASIS_RAW, &p);
++		CHECK(p.branch == PSWAN_PREDICT_EXTRAPOLATED);
++		CHECK(p.ts == r.ts + 20000000);
++		CHECK(p.pos[0] == Approx(1.0 + 0.5 * dt + 0.5 * 2.0 * dt * dt).margin(1e-12));
++		CHECK(p.pos[2] == Approx(-0.25 * dt).margin(1e-12));
++		CHECK(p.lin_vel[0] == Approx(0.5 + 2.0 * dt).margin(1e-12));
++		CHECK(p.rot[0] == 1.0); // no angular velocity
++	}
++
++	SECTION("target clamped to the previous frame + 45 ms")
++	{
++		pswan_predict(&r, r.ts + 1000000000, PC_BASIS_RAW, &p); // 1 s ahead
++		const double dt = (double)(r.ts2 - r.ts) * 1e-9 + 0.045; // 43 ms
++		CHECK(p.pos[0] == Approx(1.0 + 0.5 * dt + dt * dt).margin(1e-9));
++		CHECK(p.ts == r.ts + 1000000000); // the requested time is reported
++	}
++
++	SECTION("body-frame angular velocity: q' = q * dq")
++	{
++		const Q q0 = axis_angle(1, 0, 0, kPi / 2.0);
++		set_rot(r.rot, q0);
++		r.ang_vel[2] = 2.0; // rad/s about body z
++		pswan_predict(&r, r.ts + 20000000, PC_BASIS_RAW, &p);
++		const Q expect = qmul(q0, axis_angle(0, 0, 1, 0.04));
++		const Q world = qmul(axis_angle(0, 0, 1, 0.04), q0);
++		CHECK(p.rot[0] == Approx(expect.w).margin(1e-12));
++		CHECK(p.rot[1] == Approx(expect.x).margin(1e-12));
++		CHECK(p.rot[2] == Approx(expect.y).margin(1e-12));
++		CHECK(p.rot[3] == Approx(expect.z).margin(1e-12));
++		CHECK(std::fabs(p.rot[2] - world.y) + std::fabs(p.rot[3] - world.z) > 0.01); // not world frame
++	}
++
++	SECTION("tiny angular velocity leaves the orientation untouched")
++	{
++		r.ang_vel[1] = 0.0009;
++		pswan_predict(&r, r.ts + 20000000, PC_BASIS_RAW, &p);
++		CHECK(p.rot[0] == 1.0);
++		CHECK(p.rot[2] == 0.0);
++	}
++
++	SECTION("interpolation between pose2 and pose (lerp + slerp)")
++	{
++		r.pos2[0] = 0.0;
++		set_rot(r.rot, axis_angle(0, 0, 1, kPi / 2.0));
++		pswan_predict(&r, r.ts - 1000000, PC_BASIS_RAW, &p); // halfway
++		CHECK(p.branch == PSWAN_PREDICT_INTERPOLATED);
++		CHECK(p.pos[0] == Approx(0.5).margin(1e-12));
++		const Q half = axis_angle(0, 0, 1, kPi / 4.0);
++		CHECK(p.rot[0] == Approx(half.w).margin(1e-12));
++		CHECK(p.rot[3] == Approx(half.z).margin(1e-12));
++		CHECK(p.lin_vel[0] == 0.5); // velocities of the pose, not interpolated
++	}
++
++	SECTION("before the previous frame: clamped to pose2")
++	{
++		r.pos2[0] = -3.0;
++		pswan_predict(&r, r.ts - 400000000, PC_BASIS_RAW, &p);
++		CHECK(p.branch == PSWAN_PREDICT_INTERPOLATED);
++		CHECK(p.pos[0] == Approx(-3.0).margin(1e-12));
++	}
++
++	SECTION("pose2 closer than 0.1 ms: no interpolation (factor 0)")
++	{
++		r.ts2 = r.ts - 50000;
++		r.pos2[0] = -3.0;
++		pswan_predict(&r, r.ts - 20000, PC_BASIS_RAW, &p);
++		CHECK(p.pos[0] == Approx(-3.0).margin(1e-12));
++	}
++}
++
++TEST_CASE("pico_swan: normalizePredictTime (+/-0.5 s rule)")
++{
++	const int64_t now = 1000000000000LL;
++	CHECK(pswan_normalize_predict_time(0, now) == 0);
++	CHECK(pswan_normalize_predict_time(now + 499999999, now) == now + 499999999);
++	CHECK(pswan_normalize_predict_time(now - 499999999, now) == now - 499999999);
++	CHECK(pswan_normalize_predict_time(now + 500000000, now) == 0);
++	CHECK(pswan_normalize_predict_time(now - 500000000, now) == 0);
++	CHECK(pswan_normalize_predict_time(now + 16000000, now) == now + 16000000);
++	CHECK(pswan_normalize_predict_time(INT64_MIN, now) == 0);
++	CHECK(pswan_normalize_predict_time(INT64_MAX, -now) == 0);
++}
++
++
++/*
++ *
++ * Confidence rules and the restart state machine.
++ *
++ */
++
++TEST_CASE("pico_swan: confidence rules and warning flags")
++{
++	pswan_track_flags f;
++
++	pswan_track_flags_compute(1, 0, true, &f);
++	CHECK(f.orientation_valid);
++	CHECK(f.position_valid);
++	CHECK(f.tracking_state == 0);
++
++	pswan_track_flags_compute(0, 0, true, &f);
++	CHECK(f.orientation_valid); // rotation stays valid (PoseData status 1)
++	CHECK_FALSE(f.position_valid);
++
++	pswan_track_flags_compute(100, 0x10, true, &f); // not a boolean 1: not confident
++	CHECK_FALSE(f.position_valid);
++	CHECK(f.tracking_state == 0); // only evaluated when confidence == 0
++	CHECK(f.warning_flags == 0);
++
++	pswan_track_flags_compute(0, PSWAN_ERROR_LOST, true, &f);
++	CHECK(f.tracking_state == 1);
++	CHECK(f.warning_flags == 0); // 0x10 has no warning flag
++
++	pswan_track_flags_compute(1, PSWAN_ERROR_LOST, true, &f);
++	CHECK(f.tracking_state == 0);
++
++	pswan_track_flags_compute(1, 0, false, &f);
++	CHECK_FALSE(f.orientation_valid);
++	CHECK_FALSE(f.position_valid);
++
++	CHECK(pswan_warning_flags(0x001) == 0x004);
++	CHECK(pswan_warning_flags(0x002) == 0x002);
++	CHECK(pswan_warning_flags(0x004) == 0x001);
++	CHECK(pswan_warning_flags(0x008) == 0x008);
++	CHECK(pswan_warning_flags(0x010) == 0);
++	CHECK(pswan_warning_flags(0x020) == 0x040);
++	CHECK(pswan_warning_flags(0x040) == 0);
++	CHECK(pswan_warning_flags(0x080) == 0x100);
++	CHECK(pswan_warning_flags(0x100) == 0x200);
++	CHECK(pswan_warning_flags(0x200) == 0x400);
++	CHECK(pswan_warning_flags(0x3ff) == (0x4 | 0x2 | 0x1 | 0x8 | 0x40 | 0x100 | 0x200 | 0x400));
++}
++
++TEST_CASE("pico_swan: low-confidence restart state machine")
++{
++	const int64_t S = 1000000000LL;
++	pswan_track_sm_cfg cfg = {true, PSWAN_RESTART_AFTER_NS_DEFAULT};
++	pswan_track_sm sm;
++	pswan_track_sm_init(&sm, &cfg);
++	pswan_track_sm_started(&sm);
++
++	SECTION("first confident frame after start is reported once")
++	{
++		CHECK((pswan_track_sm_update(&sm, 0, 1, 0, 0) & PSWAN_TRACK_EV_FIRST_CONFIDENT) == 0); // status40 0
++		CHECK(pswan_track_sm_update(&sm, 1, 1, 0, 1) & PSWAN_TRACK_EV_FIRST_CONFIDENT);
++		CHECK((pswan_track_sm_update(&sm, 1, 1, 0, 2) & PSWAN_TRACK_EV_FIRST_CONFIDENT) == 0);
++		pswan_track_sm_started(&sm);
++		CHECK(pswan_track_sm_update(&sm, 1, 1, 0, 3) & PSWAN_TRACK_EV_FIRST_CONFIDENT);
++	}
++
++	SECTION("1 -> 0 arms the timer, restart after more than 10 s, once")
++	{
++		pswan_track_sm_update(&sm, 1, 1, 0, 0);
++		unsigned ev = pswan_track_sm_update(&sm, 1, 0, 0x4, 1 * S);
++		CHECK(ev & PSWAN_TRACK_EV_LOW);
++		CHECK(ev & PSWAN_TRACK_EV_CHANGED);
++		CHECK(sm.restart_pending);
++		CHECK((pswan_track_sm_update(&sm, 1, 0, 0x4, 6 * S) & PSWAN_TRACK_EV_RESTART) == 0);
++		CHECK((pswan_track_sm_update(&sm, 1, 0, 0x4, 11 * S) & PSWAN_TRACK_EV_RESTART) == 0); // exactly 10 s
++		CHECK(pswan_track_sm_update(&sm, 1, 0, 0x4, 11 * S + 1) & PSWAN_TRACK_EV_RESTART);
++		CHECK(sm.restarts == 1);
++		CHECK_FALSE(sm.restart_pending);
++		for (int i = 0; i < 5; i++) { // still low: no new timer without a new 1 -> 0
++			CHECK((pswan_track_sm_update(&sm, 1, 0, 0x4, (30 + 10 * i) * S) & PSWAN_TRACK_EV_RESTART) == 0);
++		}
++		CHECK(sm.restarts == 1);
++	}
++
++	SECTION("recovery before the timeout cancels the restart")
++	{
++		pswan_track_sm_update(&sm, 1, 1, 0, 0);
++		pswan_track_sm_update(&sm, 1, 0, 0, 1 * S);
++		CHECK(pswan_track_sm_update(&sm, 1, 1, 0, 5 * S) & PSWAN_TRACK_EV_CANCELLED);
++		CHECK((pswan_track_sm_update(&sm, 1, 1, 0, 20 * S) & PSWAN_TRACK_EV_RESTART) == 0);
++		CHECK(sm.restarts == 0);
++	}
++
++	SECTION("any non-zero confidence cancels (vendor checks != 0)")
++	{
++		pswan_track_sm_update(&sm, 1, 1, 0, 0);
++		pswan_track_sm_update(&sm, 1, 0, 0, 1 * S);
++		CHECK(pswan_track_sm_update(&sm, 1, 2, 0, 2 * S) & PSWAN_TRACK_EV_CANCELLED);
++		CHECK_FALSE(sm.restart_pending);
++	}
++
++	SECTION("never confident: no timer")
++	{
++		for (int i = 0; i < 30; i++) {
++			CHECK((pswan_track_sm_update(&sm, 0, 0, 0x10, i * S) & (PSWAN_TRACK_EV_LOW | PSWAN_TRACK_EV_RESTART)) ==
++			      0);
++		}
++	}
++
++	SECTION("disabled")
++	{
++		pswan_track_sm_cfg off = {false, PSWAN_RESTART_AFTER_NS_DEFAULT};
++		pswan_track_sm_init(&sm, &off);
++		pswan_track_sm_update(&sm, 1, 1, 0, 0);
++		CHECK((pswan_track_sm_update(&sm, 1, 0, 0, 1 * S) & PSWAN_TRACK_EV_LOW) == 0);
++		CHECK((pswan_track_sm_update(&sm, 1, 0, 0, 60 * S) & PSWAN_TRACK_EV_RESTART) == 0);
++	}
++}
++
++
++/*
++ *
++ * Clocks.
++ *
++ */
++
++//! Scripted clocks: QTimer = mono + q_off (+ attempt * drift), boot = mono + boot_extra.
++struct FakeClocks
++{
++	int64_t mono = 5000000000LL;
++	int64_t boot_extra = 0;
++	int64_t q_off = 70000000000LL;
++	int64_t drift_per_attempt = 0;
++	int slow_attempts = 0; //!< first N attempts have q1 - q0 = 21 us
++	int qtimer_reads = 0;
++	bool no_counter = false;
++
++	int
++	attempt() const
++	{
++		return (qtimer_reads + 1) / 2;
++	}
++};
++
++static int64_t
++fake_qtimer(void *u)
++{
++	FakeClocks *f = (FakeClocks *)u;
++	if (f->no_counter) {
++		return -1;
++	}
++	f->qtimer_reads++;
++	const int a = f->attempt();
++	int64_t q = f->mono + f->q_off + a * f->drift_per_attempt;
++	if ((f->qtimer_reads % 2) == 0 && a <= f->slow_attempts) {
++		q += 20000; // second read of a slow attempt: window 21 us
++	}
++	return q;
++}
++
++static int64_t
++fake_mono(void *u)
++{
++	FakeClocks *f = (FakeClocks *)u;
++	const int64_t m = f->mono;
++	f->mono += 1000; // 1 us per read
++	return m;
++}
++
++static int64_t
++fake_boot(void *u)
++{
++	FakeClocks *f = (FakeClocks *)u;
++	return f->mono + f->boot_extra;
++}
++
++TEST_CASE("pico_swan: QTimer clock sampling and resampling")
++{
++	FakeClocks fc;
++	pswan_clock_ops ops = {fake_qtimer, fake_mono, fake_boot, &fc};
++	pswan_clock c = {};
++	c.host_is_qtimer = true;
++	c.ops = &ops;
++
++	SECTION("first attempt inside the 10 us window")
++	{
++		REQUIRE(pswan_clock_resample(&c));
++		CHECK(c.map_attempts == 1);
++		CHECK(c.map_in_window);
++		CHECK(c.qtimer_to_mono_ns == -fc.q_off);
++	}
++
++	SECTION("retries until the window is met, offset of that attempt")
++	{
++		fc.slow_attempts = 3;
++		fc.drift_per_attempt = 100;
++		REQUIRE(pswan_clock_resample(&c));
++		CHECK(c.map_attempts == 4);
++		CHECK(c.map_in_window);
++		CHECK(c.qtimer_to_mono_ns == -(fc.q_off + 4 * 100));
++	}
++
++	SECTION("never inside the window: 20 attempts, last one kept (vendor)")
++	{
++		fc.slow_attempts = 1000;
++		fc.drift_per_attempt = 100;
++		REQUIRE(pswan_clock_resample(&c));
++		CHECK(c.map_attempts == PSWAN_QTIMER_MAX_ATTEMPTS);
++		CHECK_FALSE(c.map_in_window);
++		CHECK(c.qtimer_to_mono_ns == -(fc.q_off + 20 * 100));
++	}
++
++	SECTION("no counter")
++	{
++		fc.no_counter = true;
++		CHECK_FALSE(pswan_clock_resample(&c));
++		CHECK(pswan_clock_maintain(&c) == -1);
++	}
++
++	SECTION("maintain: first use, 60 s period, suspend/resume")
++	{
++		CHECK(pswan_clock_maintain(&c) == 1); // no map yet
++		CHECK(c.map_resamples == 1);
++		fc.mono += 59LL * 1000000000LL;
++		CHECK(pswan_clock_maintain(&c) == 0);
++		fc.boot_extra += 500000; // 0.5 ms of read jitter: not a suspend
++		CHECK(pswan_clock_maintain(&c) == 0);
++		fc.mono += 1000000000LL; // 60 s
++		CHECK(pswan_clock_maintain(&c) == 1);
++		CHECK(c.map_resamples == 2);
++
++		// Suspend for 5 s: QTimer and BOOTTIME keep counting, MONOTONIC does not.
++		fc.mono += 1000000000LL;
++		fc.boot_extra += 5000000000LL;
++		fc.q_off += 5000000000LL;
++		CHECK(pswan_clock_maintain(&c) == 1);
++		CHECK(c.map_resamples == 3);
++		CHECK(c.qtimer_to_mono_ns == -fc.q_off);
++		CHECK(pswan_clock_maintain(&c) == 0);
++	}
++
++	SECTION("maintain is a no-op for a monotonic host clock")
++	{
++		c.host_is_qtimer = false;
++		CHECK(pswan_clock_maintain(&c) == 0);
++		CHECK_FALSE(c.have_qtimer_map);
++	}
++
++	SECTION("QTimer timestamps are mapped with the sampled offset")
++	{
++		REQUIRE(pswan_clock_resample(&c));
++		CHECK(pswan_clock_to_host(&c, 1, 80000000000LL, 0) == 80000000000LL - fc.q_off);
++		CHECK_FALSE(c.have_estimate);
++	}
++}
++
++TEST_CASE("pico_swan: clock mapping fallbacks")
++{
++	pswan_clock c = {};
++
++	SECTION("known offset from pico-copro is used as is (monotonic host clock)")
++	{
++		CHECK(pswan_clock_to_host(&c, 1000, 5000, 999999) == 5000);
++		CHECK_FALSE(c.have_estimate);
++	}
++
++	SECTION("fallback estimates offset from minimum observed latency")
++	{
++		CHECK(pswan_clock_to_host(&c, 1000, 0, 11000) == 11000); // first sample: offset 10000
++		CHECK(pswan_clock_to_host(&c, 2000, 0, 14000) == 12000); // more latency: keep offset
++		CHECK(pswan_clock_to_host(&c, 3000, 0, 12500) == 12500); // less latency: offset 9500
++		CHECK(c.est_offset_ns == 9500);
++	}
++
++	SECTION("QTimer host clock without mapping falls back to the estimate")
++	{
++		c.host_is_qtimer = true;
++		CHECK(pswan_clock_to_host(&c, 1000, 5000, 11000) == 11000);
++		CHECK(c.have_estimate);
++	}
++
++#if defined(__aarch64__)
++	SECTION("real counter: QTimer is mapped to CLOCK_MONOTONIC")
++	{
++		c.host_is_qtimer = true;
++		REQUIRE(pswan_qtimer_now_ns() > 0);
++		REQUIRE(pswan_clock_resample(&c));
++		CHECK(c.map_attempts >= 1);
++		const int64_t q = pswan_qtimer_now_ns();
++		const int64_t mono = (int64_t)os_monotonic_get_ns();
++		CHECK(std::llabs(pswan_clock_to_host(&c, 1, q, mono) - mono) < 1000000); // < 1 ms
++		pswan_clock c2 = {};
++		c2.host_is_qtimer = true;
++		REQUIRE(pswan_clock_resample(&c2));
++		CHECK(std::llabs(c2.qtimer_to_mono_ns - c.qtimer_to_mono_ns) < 1000000);
++		CHECK(pswan_boottime_ns() >= mono - 1000000);
++	}
++#endif
++}
++
++TEST_CASE("pico_swan: frame sanity and relation flags")
++{
++	pswan_raw r = make_raw();
++	CHECK(pswan_raw_sane(&r));
++	r.rot[0] = 1.02;
++	CHECK(pswan_raw_sane(&r)); // slightly off: accepted (normalised later)
++	r.rot[0] = 0.0;
++	CHECK_FALSE(pswan_raw_sane(&r)); // all-zero element (queue not yet written)
++	r.rot[0] = 2.0;
++	CHECK_FALSE(pswan_raw_sane(&r));
++	r = make_raw();
++	r.pos[1] = NAN;
++	CHECK_FALSE(pswan_raw_sane(&r));
++	r = make_raw();
++	r.rot[3] = INFINITY;
++	CHECK_FALSE(pswan_raw_sane(&r));
++
++	pswan_raw m = make_raw();
++	m.rot[0] = 1.02;
++	m.ang_vel[1] = 1.0;
++	set_rot(m.rot, axis_angle(1, 0, 0, kPi / 2.0));
++	pswan_predicted p;
++	pswan_predict(&m, 0, PC_BASIS_RAW, &p);
++	pswan_track_flags f;
++	xrt_space_relation rel;
++	pswan_track_flags_compute(1, 0, true, &f);
++	pswan_predicted_to_relation(&p, &f, &rel);
++	CHECK(rel.relation_flags == (kTracked | XRT_SPACE_RELATION_LINEAR_VELOCITY_VALID_BIT |
++	                             XRT_SPACE_RELATION_ANGULAR_VELOCITY_VALID_BIT));
++	// Body +Y angular velocity of a head pitched 90 deg about X points along world +Z.
++	CHECK(rel.angular_velocity.z == Approx(1.0f).margin(1e-6));
++	pswan_track_flags_compute(0, 0, true, &f);
++	pswan_predicted_to_relation(&p, &f, &rel);
++	CHECK(rel.relation_flags == (XRT_SPACE_RELATION_ORIENTATION_VALID_BIT |
++	                             XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT |
++	                             XRT_SPACE_RELATION_ANGULAR_VELOCITY_VALID_BIT));
++}
++
++
++/*
++ *
++ * DDC tables (synthetic files written by the test; no vendor data).
++ *
++ */
++
++static const char *kDdcYaml = "%YAML:1.0\r\n"
++                              "\n"
++                              "mesh_height: 5\n"
++                              "mesh_width: 7   # columns\n"
++                              "fov_horizontal: 120\n"
++                              "fov_vertical: 120\n"
++                              "x_skip: 1\n"
++                              "y_skip: 1\n"
++                              "z_skip: 1\n"
++                              "\n"
++                              "epp_collection:\n"
++                              "  num_x: 3\n"
++                              "  num_y: 3\n"
++                              "  num_z: 3\n"
++                              "  x_start: -1\n"
++                              "  x_end: 1\n"
++                              "  y_start: 1\n"
++                              "  y_end: -1\n"
++                              "  z_start: 16\n"
++                              "  z_end: 14\n";
++
++struct DdcFixture
++{
++	std::string dir;
++	static constexpr int W = 7, H = 5, N = 3;
++
++	static uint16_t
++	enc(double t)
++	{
++		const double T = std::tan(60.0 * kPi / 180.0);
++		return (uint16_t)std::lround((t + T) / (2.0 * T) * 65535.0);
++	}
++
++	// Selected tile (1,1,1) = EPP (0,0,15): tan_x -1..1 along rows, tan_y 0.8..-0.8 along columns.
++	static double
++	tan_x(int z, int y, int x, int row)
++	{
++		return -1.0 + 2.0 * row / (H - 1) + 0.3 * (std::abs(z - 1) + std::abs(y - 1) + std::abs(x - 1));
++	}
++	static double
++	tan_y(int z, int y, int x, int col)
++	{
++		return 0.8 - 1.6 * col / (W - 1) - 0.2 * (std::abs(z - 1) + std::abs(y - 1) + std::abs(x - 1));
++	}
++
++	void
++	write_eye(const char *name, size_t truncate = 0) const
++	{
++		std::vector<uint16_t> plane0, plane1;
++		for (int z = 0; z < N; z++) {
++			for (int y = 0; y < N; y++) {
++				for (int r = 0; r < H; r++) {
++					for (int x = 0; x < N; x++) {
++						for (int c = 0; c < W; c++) {
++							const bool hole = z == 1 && y == 1 && x == 1 && r == 0 && c == 0;
++							plane0.push_back(hole ? 0xFFFF : enc(tan_x(z, y, x, r)));
++							plane1.push_back(hole ? 0xFFFF : enc(tan_y(z, y, x, c)));
++						}
++					}
++				}
++			}
++		}
++		std::string bin = dir + "/" + name + ".bin", yaml = dir + "/" + name + ".yaml";
++		FILE *f = std::fopen(bin.c_str(), "wb");
++		REQUIRE(f != nullptr);
++		std::vector<uint16_t> all(plane0);
++		all.insert(all.end(), plane1.begin(), plane1.end());
++		std::fwrite(all.data(), 2, all.size() - truncate / 2, f);
++		std::fclose(f);
++		f = std::fopen(yaml.c_str(), "wb");
++		REQUIRE(f != nullptr);
++		std::fputs(kDdcYaml, f);
++		std::fclose(f);
++	}
++
++	DdcFixture()
++	{
++		char tmpl[] = "/tmp/pswan_ddc_XXXXXX";
++		REQUIRE(mkdtemp(tmpl) != nullptr);
++		dir = tmpl;
++		write_eye("left");
++		write_eye("right");
++	}
++
++	~DdcFixture()
++	{
++		for (const char *n : {"left.bin", "left.yaml", "right.bin", "right.yaml"}) {
++			unlink((dir + "/" + n).c_str());
++		}
++		rmdir(dir.c_str());
++	}
++};
++
++TEST_CASE("pico_swan: DDC metadata and EPP index")
++{
++	pswan_ddc_meta m;
++	REQUIRE(pswan_ddc_parse_meta(kDdcYaml, &m) == 0);
++	CHECK(m.mesh_w == 7);
++	CHECK(m.mesh_h == 5);
++	CHECK(m.fov_h_deg == 120.0);
++	CHECK(m.num[PSWAN_DDC_Y] == 3);
++	CHECK(m.start[PSWAN_DDC_Y] == 1.0);
++	CHECK(m.end[PSWAN_DDC_Z] == 14.0);
++	CHECK(pswan_ddc_bin_size(&m) == 7u * 5u * 27u * 4u);
++
++	CHECK(pswan_ddc_epp_index(&m, PSWAN_DDC_X, 0.0) == 1);
++	CHECK(pswan_ddc_epp_index(&m, PSWAN_DDC_X, -1.0) == 0);
++	CHECK(pswan_ddc_epp_index(&m, PSWAN_DDC_Y, 1.0) == 0); // decreasing axis
++	CHECK(pswan_ddc_epp_index(&m, PSWAN_DDC_Y, -1.0) == 2);
++	CHECK(pswan_ddc_epp_index(&m, PSWAN_DDC_Z, 15.0) == 1);
++	CHECK(pswan_ddc_epp_index(&m, PSWAN_DDC_X, 0.5) == -1);
++	CHECK(pswan_ddc_epp_index(&m, PSWAN_DDC_Z, 13.0) == -1);
++
++	// Same structure as the vendor default (17 x 19 x 14): (0, 0, 15) -> (8, 9, 11).
++	pswan_ddc_meta v = m;
++	v.num[0] = 17, v.start[0] = -8, v.end[0] = 8;
++	v.num[1] = 19, v.start[1] = 9, v.end[1] = -9;
++	v.num[2] = 14, v.start[2] = 26, v.end[2] = 13;
++	CHECK(pswan_ddc_epp_index(&v, PSWAN_DDC_X, 0.0) == 8);
++	CHECK(pswan_ddc_epp_index(&v, PSWAN_DDC_Y, 0.0) == 9);
++	CHECK(pswan_ddc_epp_index(&v, PSWAN_DDC_Z, 15.0) == 11);
++
++	std::string bad = kDdcYaml;
++	bad.replace(bad.find("num_z"), 5, "nim_z");
++	CHECK(pswan_ddc_parse_meta(bad.c_str(), &m) < 0);
++	CHECK(pswan_ddc_parse_meta("mesh_width: 1\n", &m) < 0);
++	std::string huge = kDdcYaml;
++	huge.replace(huge.find("mesh_width: 7"), 13, "mesh_width: 1e30");
++	CHECK(pswan_ddc_parse_meta(huge.c_str(), &m) < 0);
++	std::string frac = kDdcYaml;
++	frac.replace(frac.find("num_x: 3"), 8, "num_x: 2.5");
++	CHECK(pswan_ddc_parse_meta(frac.c_str(), &m) < 0);
++	REQUIRE(pswan_ddc_parse_meta(kDdcYaml, &m) == 0);
++	CHECK(pswan_ddc_epp_index(&m, PSWAN_DDC_X, 1e300) == -1);
++	CHECK(pswan_ddc_epp_index(&m, PSWAN_DDC_X, NAN) == -1);
++}
++
++TEST_CASE("pico_swan: DDC table loading and lookup")
++{
++	DdcFixture fx;
++	const double epp[3] = {0.0, 0.0, 15.0};
++	char err[256];
++	pswan_ddc_eye eye;
++	REQUIRE(pswan_ddc_load_eye((fx.dir + "/left.yaml").c_str(), (fx.dir + "/left.bin").c_str(), epp, &eye, err,
++	                           sizeof(err)) == 0);
++	CHECK(eye.w == 7);
++	CHECK(eye.h == 5);
++	CHECK(eye.invalid_count == 1);
++	CHECK(eye.epp_index[0] == 1);
++	CHECK(eye.epp_index[1] == 1);
++	CHECK(eye.epp_index[2] == 1);
++	const float q = 2e-4f; // quantisation 2 tan(60) / 65535 plus float rounding
++	CHECK(eye.tan_x[2 * 7 + 3] == Approx(0.0f).margin(q));
++	CHECK(eye.tan_x[4 * 7 + 0] == Approx(1.0f).margin(q));
++	CHECK(eye.tan_y[4 * 7 + 6] == Approx(-0.8f).margin(q));
++
++	pswan_ddc_map map = {true, false, false};
++	float tx, ty;
++	REQUIRE(pswan_ddc_lookup(&eye, &map, 0.5f, 0.5f, &tx, &ty));
++	CHECK(tx == Approx(0.0f).margin(q));
++	CHECK(ty == Approx(0.0f).margin(q));
++	REQUIRE(pswan_ddc_lookup(&eye, &map, 0.25f, 0.75f, &tx, &ty)); // u along rows, v along columns
++	CHECK(tx == Approx(-0.5f).margin(q));
++	CHECK(ty == Approx(-0.4f).margin(q));
++	REQUIRE(pswan_ddc_lookup(&eye, &map, 1.0f, 1.0f, &tx, &ty));
++	CHECK(tx == Approx(1.0f).margin(q));
++	CHECK(ty == Approx(-0.8f).margin(q));
++	CHECK_FALSE(pswan_ddc_lookup(&eye, &map, 0.0f, 0.0f, &tx, &ty)); // next to the 0xFFFF node
++
++	pswan_ddc_map flip = {true, true, false};
++	REQUIRE(pswan_ddc_lookup(&eye, &flip, 0.25f, 0.75f, &tx, &ty));
++	CHECK(tx == Approx(0.5f).margin(q));
++	pswan_ddc_map nt = {false, false, false};
++	REQUIRE(pswan_ddc_lookup(&eye, &nt, 0.75f, 0.25f, &tx, &ty)); // v along rows, u along columns
++	CHECK(tx == Approx(-0.5f).margin(q));
++	CHECK(ty == Approx(-0.4f).margin(q));
++	pswan_ddc_eye_free(&eye);
++
++	SECTION("errors")
++	{
++		const double off_grid[3] = {0.5, 0.0, 15.0};
++		CHECK(pswan_ddc_load_eye((fx.dir + "/left.yaml").c_str(), (fx.dir + "/left.bin").c_str(), off_grid, &eye,
++		                         err, sizeof(err)) == -EINVAL);
++		CHECK(pswan_ddc_load_eye((fx.dir + "/nope.yaml").c_str(), (fx.dir + "/left.bin").c_str(), epp, &eye, err,
++		                         sizeof(err)) < 0);
++		fx.write_eye("left", 2); // one u16 short
++		CHECK(pswan_ddc_load_eye((fx.dir + "/left.yaml").c_str(), (fx.dir + "/left.bin").c_str(), epp, &eye, err,
++		                         sizeof(err)) == -EPROTO);
++		CHECK(std::strstr(err, "expected") != nullptr);
++	}
++}
++
++/*
++ * Hidden test (tag [.ddc-real]): checks the inferred element format against tables from a real
++ * device, e.g. PICO_SWAN_DDC_REAL_DIR=/path/to/ddc tests_pico_swan "[ddc-real]".
++ * Prints aggregate numbers only.
++ */
++TEST_CASE("pico_swan: DDC format against a real table", "[.ddc-real][ddc-real]")
++{
++	const char *dir = std::getenv("PICO_SWAN_DDC_REAL_DIR");
++	REQUIRE(dir != nullptr);
++	const double epp[3] = {0.0, 0.0, 15.0};
++	const pswan_ddc_map map = {true, false, false};
++	for (const char *name : {"left", "right"}) {
++		std::string base = std::string(dir) + "/" + name;
++		char err[256];
++		pswan_ddc_eye eye;
++		REQUIRE(pswan_ddc_load_eye((base + ".yaml").c_str(), (base + ".bin").c_str(), epp, &eye, err,
++		                           sizeof(err)) == 0);
++		float cx, cy, l, r, u, d, dummy;
++		REQUIRE(pswan_ddc_lookup(&eye, &map, 0.5f, 0.5f, &cx, &cy));
++		REQUIRE(pswan_ddc_lookup(&eye, &map, 0.0f, 0.5f, &l, &dummy));
++		REQUIRE(pswan_ddc_lookup(&eye, &map, 1.0f, 0.5f, &r, &dummy));
++		REQUIRE(pswan_ddc_lookup(&eye, &map, 0.5f, 0.0f, &dummy, &u));
++		REQUIRE(pswan_ddc_lookup(&eye, &map, 0.5f, 1.0f, &dummy, &d));
++		const double deg = 180.0 / kPi;
++		std::printf("ddc-real %s: %dx%d, invalid %d, centre tan (%.4f, %.4f), centre row %.2f..%.2f deg, "
++		            "centre column %.2f..%.2f deg (frustum +/-47.50 x +/-43.00)\n",
++		            name, eye.w, eye.h, eye.invalid_count, cx, cy, std::atan(l) * deg, std::atan(r) * deg,
++		            std::atan(u) * deg, std::atan(d) * deg);
++		CHECK(eye.invalid_count < eye.w * eye.h / 20);
++		CHECK(std::fabs(cx) < 0.02f);
++		CHECK(std::fabs(cy) < 0.02f);
++		CHECK(std::atan(l) * deg == Approx(-47.5).margin(2.0));
++		CHECK(std::atan(r) * deg == Approx(47.5).margin(2.0));
++		CHECK(std::atan(u) * deg == Approx(43.0).margin(2.0));
++		CHECK(std::atan(d) * deg == Approx(-43.0).margin(2.0));
++		pswan_ddc_eye_free(&eye);
++	}
++}
++
++
++/*
++ *
++ * Synthetic source.
++ *
++ */
++
++TEST_CASE("pico_swan: synthetic source, manual push")
++{
++	pswan_synth_config cfg;
++	pswan_synth_config_defaults(&cfg);
++	cfg.rate_hz = 0; // no generator thread
++	cfg.elem_count = 8;
++
++	pswan_source *src = pswan_source_synthetic_create(&cfg);
++	REQUIRE(src != nullptr);
++	CHECK(std::strcmp(src->name, "synthetic") == 0);
++	pswan_sample s;
++	CHECK(pswan_source_read_sample(src, &s) < 0); // not started
++	REQUIRE(pswan_source_start(src) == 0);
++	CHECK(pswan_source_read_sample(src, &s) == 0); // empty
++
++	pswan_synth_sample prev = {}, last = {};
++	for (int i = 0; i < 20; i++) { // wraps the 8-element ring
++		prev = last;
++		pswan_synth_trajectory(1000000000LL + i * 2000000LL, cfg.time_offset_ns, &last);
++		REQUIRE(pswan_synth_write(src, &last) == 0);
++	}
++	REQUIRE(pswan_source_read_sample(src, &s) == 1);
++	CHECK(s.raw.ts == last.timestamp_vivian); // latest one
++	CHECK(s.raw.ts2 == prev.timestamp_vivian); // pose2 = previous write
++	CHECK(s.timestamp_host == 1000000000LL + 19 * 2000000LL);
++	CHECK(s.raw.status == 1);
++	CHECK(s.raw.confidence == 1);
++
++	// Decoding in the app basis gives the generated trajectory back.
++	pswan_predicted p;
++	pswan_predict(&s.raw, 0, PC_BASIS_APP, &p);
++	for (int i = 0; i < 3; i++) {
++		CHECK(p.pos[i] == Approx(last.position[i]).margin(1e-12));
++		CHECK(p.lin_vel[i] == Approx(last.lin_vel[i]).margin(1e-12));
++		CHECK(p.lin_acc[i] == Approx(last.lin_acc[i]).margin(1e-12));
++		CHECK(p.ang_vel[i] == Approx(last.ang_vel[i]).margin(1e-12));
++		CHECK(p.ang_acc[i] == Approx(last.ang_acc[i]).margin(1e-12));
++	}
++	CHECK(p.rot[0] == Approx(last.orientation[3]).margin(1e-12));
++	CHECK(p.rot[2] == Approx(last.orientation[1]).margin(1e-12));
++
++	CHECK(pswan_source_read_sample(src, &s) == 0); // nothing new
++	CHECK(pswan_source_read_imu(src, nullptr) == 0); // no IMU in synthetic source
++	float ipd = 0;
++	CHECK(pswan_source_read_ipd(src, &ipd) == 0); // no hardware IPD configured
++	CHECK(pswan_source_restart(src) == 0);
++	CHECK(pswan_synth_restart_count(src) == 1);
++
++	pswan_source_stop(src);
++	pswan_source_destroy(&src);
++	CHECK(src == nullptr);
++}
++
++TEST_CASE("pico_swan: synthetic source, generator thread")
++{
++	pswan_synth_config cfg;
++	pswan_synth_config_defaults(&cfg);
++	cfg.rate_hz = 1000;
++
++	pswan_source *src = pswan_source_synthetic_create(&cfg);
++	REQUIRE(src != nullptr);
++	REQUIRE(pswan_source_start(src) == 0);
++	os_nanosleep(50 * U_TIME_1MS_IN_NS);
++
++	pswan_sample s;
++	REQUIRE(pswan_source_read_sample(src, &s) == 1);
++	int64_t now = (int64_t)os_monotonic_get_ns();
++	CHECK(s.timestamp_host <= now);
++	CHECK(now - s.timestamp_host < 100 * U_TIME_1MS_IN_NS);
++	CHECK(s.raw.ts2 < s.raw.ts);
++	CHECK(s.raw.ts - s.raw.ts2 < 20 * U_TIME_1MS_IN_NS);
++
++	pswan_source_destroy(&src);
++}
++
++
++/*
++ *
++ * HMD device.
++ *
++ */
++
++//! Push one synthetic sample and give the reader thread time to pick it up.
++static void
++push_and_wait(pswan_source *src, const pswan_synth_sample &s, int wait_ms = 6)
++{
++	REQUIRE(pswan_synth_write(src, &s) == 0);
++	os_nanosleep(wait_ms * U_TIME_1MS_IN_NS);
++}
++
++static pswan_source *
++manual_source(float ipd_m = 0.0f)
++{
++	pswan_synth_config cfg;
++	pswan_synth_config_defaults(&cfg);
++	cfg.rate_hz = 0;
++	cfg.ipd_m = ipd_m;
++	return pswan_source_synthetic_create(&cfg);
++}
++
++static void
++view_poses(xrt_device *xdev, xrt_fov fovs[2], xrt_pose poses[2], xrt_vec3 eye_relation = {0.063f, 0, 0})
++{
++	xrt_space_relation head;
++	REQUIRE(xrt_device_get_view_poses(xdev, &eye_relation, (int64_t)os_monotonic_get_ns(), XRT_VIEW_TYPE_STEREO, 2,
++	                                  &head, fovs, poses) == XRT_SUCCESS);
++}
++
++TEST_CASE("pico_swan: display FOV, cant and IPD")
++{
++	EnvGuard g1("PICO_SWAN_IPD_MM", nullptr);
++	EnvGuard g2("PICO_SWAN_CANT_DEG", nullptr);
++
++	SECTION("per-eye frustum is the vendor's +/-47.5 x +/-43 degrees")
++	{
++		CHECK(PSWAN_FOV_TAN_HALF_H == Approx(1.09126).margin(1e-5));
++		CHECK(PSWAN_FOV_TAN_HALF_V == Approx(0.93248).margin(1e-5));
++		xrt_device *xdev = pico_swan_hmd_create(manual_source());
++		REQUIRE(xdev != nullptr);
++		const double deg = 180.0 / kPi;
++		for (int i = 0; i < 2; i++) {
++			const xrt_fov &f = xdev->hmd->distortion.fov[i];
++			CHECK(f.angle_left * deg == Approx(-47.5).margin(0.01));
++			CHECK(f.angle_right * deg == Approx(47.5).margin(0.01));
++			CHECK(f.angle_up * deg == Approx(43.0).margin(0.01));
++			CHECK(f.angle_down * deg == Approx(-43.0).margin(0.01));
++			CHECK(std::tan(f.angle_right) == Approx(0.055435751 / 0.0508).epsilon(1e-6));
++		}
++		xrt_fov fovs[2];
++		xrt_pose poses[2];
++		view_poses(xdev, fovs, poses);
++		CHECK(fovs[0].angle_left == xdev->hmd->distortion.fov[0].angle_left);
++		CHECK(fovs[1].angle_up == xdev->hmd->distortion.fov[1].angle_up);
++		xrt_device_destroy(&xdev);
++	}
++
++	SECTION("views are canted 5 degrees outwards and sit at -/+ IPD/2 (63 mm soft IPD)")
++	{
++		xrt_device *xdev = pico_swan_hmd_create(manual_source());
++		REQUIRE(xdev != nullptr);
++		xrt_fov fovs[2];
++		xrt_pose poses[2];
++		view_poses(xdev, fovs, poses, xrt_vec3{0.1f, 0, 0}); // caller's IPD is ignored
++		CHECK(poses[0].position.x == Approx(-0.0315f));
++		CHECK(poses[1].position.x == Approx(0.0315f));
++		CHECK(poses[0].position.y == 0.0f);
++		CHECK(poses[0].position.z == 0.0f);
++		for (int i = 0; i < 2; i++) {
++			const Q q = {poses[i].orientation.w, poses[i].orientation.x, poses[i].orientation.y,
++			             poses[i].orientation.z};
++			const double fwd[3] = {0, 0, -1};
++			double dir[3];
++			qrot(q, fwd, dir);
++			const double yaw_deg = std::atan2(-dir[0], -dir[2]) * 180.0 / kPi; // + = left
++			CHECK(yaw_deg == Approx(i == 0 ? 5.0 : -5.0).margin(1e-4));
++			CHECK(dir[1] == Approx(0.0).margin(1e-6));
++		}
++		xrt_device_destroy(&xdev);
++	}
++
++	SECTION("PICO_SWAN_IPD_MM sets the soft IPD, clamped to 50..80 mm")
++	{
++		{
++			EnvGuard g("PICO_SWAN_IPD_MM", "70");
++			xrt_device *xdev = pico_swan_hmd_create(manual_source());
++			REQUIRE(xdev != nullptr);
++			xrt_fov fovs[2];
++			xrt_pose poses[2];
++			view_poses(xdev, fovs, poses);
++			CHECK(poses[0].position.x == Approx(-0.035f));
++			CHECK(poses[1].position.x == Approx(0.035f));
++			xrt_device_destroy(&xdev);
++		}
++		{
++			EnvGuard g("PICO_SWAN_IPD_MM", "40");
++			xrt_device *xdev = pico_swan_hmd_create(manual_source());
++			REQUIRE(xdev != nullptr);
++			xrt_fov fovs[2];
++			xrt_pose poses[2];
++			view_poses(xdev, fovs, poses);
++			CHECK(poses[1].position.x == Approx(0.025f));
++			xrt_device_destroy(&xdev);
++		}
++	}
++
++	SECTION("hardware IPD from the source wins, also clamped")
++	{
++		xrt_device *xdev = pico_swan_hmd_create(manual_source(0.066f));
++		REQUIRE(xdev != nullptr);
++		xrt_fov fovs[2];
++		xrt_pose poses[2];
++		view_poses(xdev, fovs, poses);
++		CHECK(poses[0].position.x == Approx(-0.033f));
++		xrt_device_destroy(&xdev);
++
++		xdev = pico_swan_hmd_create(manual_source(0.090f));
++		REQUIRE(xdev != nullptr);
++		view_poses(xdev, fovs, poses);
++		CHECK(poses[1].position.x == Approx(0.040f));
++		xrt_device_destroy(&xdev);
++
++		CHECK(pswan_ipd_clamp(NAN) == PSWAN_IPD_DEFAULT_M);
++		CHECK(pswan_ipd_clamp(0.0f) == PSWAN_IPD_DEFAULT_M);
++		CHECK(pswan_ipd_clamp(0.0505f) == 0.0505f);
++	}
++
++	SECTION("PICO_SWAN_CANT_DEG=0 disables the cant (bring-up switch)")
++	{
++		EnvGuard g("PICO_SWAN_CANT_DEG", "0");
++		xrt_device *xdev = pico_swan_hmd_create(manual_source());
++		REQUIRE(xdev != nullptr);
++		xrt_fov fovs[2];
++		xrt_pose poses[2];
++		view_poses(xdev, fovs, poses);
++		CHECK(poses[0].orientation.w == Approx(1.0f));
++		CHECK(poses[1].orientation.y == Approx(0.0f).margin(1e-7));
++		xrt_device_destroy(&xdev);
++	}
++}
++
++TEST_CASE("pico_swan: HMD distortion from a DDC table")
++{
++	DdcFixture fx;
++
++	SECTION("PICO_SWAN_DDC_DIR loads both eyes; tangents are mapped into the eye texture")
++	{
++		EnvGuard g("PICO_SWAN_DDC_DIR", fx.dir.c_str());
++		xrt_device *xdev = pico_swan_hmd_create(manual_source());
++		REQUIRE(xdev != nullptr);
++		CHECK((xdev->hmd->distortion.models & XRT_DISTORTION_MODEL_COMPUTE) != 0);
++		CHECK(xdev->hmd->distortion.preferred == XRT_DISTORTION_MODEL_COMPUTE);
++		xrt_uv_triplet uv;
++		for (uint32_t view = 0; view < 2; view++) {
++			REQUIRE(xrt_device_compute_distortion(xdev, view, 0.5f, 0.5f, &uv) == XRT_SUCCESS);
++			CHECK(uv.g.x == Approx(0.5f).margin(1e-3));
++			CHECK(uv.g.y == Approx(0.5f).margin(1e-3));
++		}
++		REQUIRE(xrt_device_compute_distortion(xdev, 0, 1.0f, 1.0f, &uv) == XRT_SUCCESS);
++		CHECK(uv.r.x == Approx((1.0 + PSWAN_FOV_TAN_HALF_H) / (2 * PSWAN_FOV_TAN_HALF_H)).margin(1e-3));
++		CHECK(uv.r.y == Approx((PSWAN_FOV_TAN_HALF_V + 0.8) / (2 * PSWAN_FOV_TAN_HALF_V)).margin(1e-3));
++		CHECK(uv.b.x == uv.r.x); // no chromatic aberration data
++		REQUIRE(xrt_device_compute_distortion(xdev, 0, 0.0f, 0.0f, &uv) == XRT_SUCCESS);
++		CHECK(uv.g.x < 0.0f); // invalid node: outside the image
++		xrt_device_destroy(&xdev);
++	}
++
++	SECTION("no table: no distortion")
++	{
++		EnvGuard g("PICO_SWAN_DDC_DIR", nullptr);
++		xrt_device *xdev = pico_swan_hmd_create(manual_source());
++		REQUIRE(xdev != nullptr);
++		xrt_uv_triplet uv;
++		REQUIRE(xrt_device_compute_distortion(xdev, 1, 0.2f, 0.7f, &uv) == XRT_SUCCESS);
++		CHECK(uv.g.x == 0.2f);
++		CHECK(uv.g.y == 0.7f);
++		xrt_device_destroy(&xdev);
++	}
++
++	SECTION("broken table: device still created, no distortion")
++	{
++		fx.write_eye("right", 2);
++		EnvGuard g("PICO_SWAN_DDC_DIR", fx.dir.c_str());
++		xrt_device *xdev = pico_swan_hmd_create(manual_source());
++		REQUIRE(xdev != nullptr);
++		xrt_uv_triplet uv;
++		REQUIRE(xrt_device_compute_distortion(xdev, 0, 0.3f, 0.4f, &uv) == XRT_SUCCESS);
++		CHECK(uv.g.x == 0.3f);
++		xrt_device_destroy(&xdev);
++	}
++}
++
++TEST_CASE("pico_swan: HMD device on synthetic source")
++{
++	pswan_synth_config cfg;
++	pswan_synth_config_defaults(&cfg);
++	cfg.rate_hz = 1000;
++
++	xrt_device *xdev = pico_swan_hmd_create(pswan_source_synthetic_create(&cfg));
++	REQUIRE(xdev != nullptr);
++	CHECK(xdev->device_type == XRT_DEVICE_TYPE_HMD);
++	CHECK(xdev->hmd != nullptr);
++	CHECK(xdev->hmd->view_count == 2);
++
++	// Display mode (static analysis): bypass = 3552x3840 link, dpu = 4160x2176 link, side by side.
++	const char *dm = std::getenv("PICO_SWAN_DISPLAY_MODE");
++	const bool dpu = dm != nullptr && std::strcmp(dm, "dpu") == 0;
++	CHECK(xdev->hmd->views[0].display.w_pixels == (dpu ? 2080u : 1776u));
++	CHECK(xdev->hmd->views[0].display.h_pixels == (dpu ? 2176u : 3840u));
++	CHECK(xdev->hmd->screens[0].nominal_frame_interval_ns == (dpu ? 11111111u : 13888888u));
++
++	os_nanosleep(100 * U_TIME_1MS_IN_NS);
++
++	const int64_t now = (int64_t)os_monotonic_get_ns();
++	for (int64_t ahead : {0LL, 10000000LL, 30000000LL}) { // now, +10 ms, +30 ms
++		INFO("prediction " << ahead / 1000000 << " ms");
++		xrt_space_relation rel;
++		REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, now + ahead, &rel) == XRT_SUCCESS);
++		CHECK((rel.relation_flags & kTracked) == kTracked);
++
++		pswan_synth_sample truth;
++		pswan_synth_trajectory(now + ahead, cfg.time_offset_ns, &truth);
++		const double tol = predict_mode_monado() ? 0.01 : 0.002;
++		CHECK(rel.pose.position.x == Approx(truth.position[0]).margin(tol));
++		CHECK(rel.pose.position.y == Approx(truth.position[1]).margin(tol));
++		CHECK(rel.pose.position.z == Approx(truth.position[2]).margin(tol));
++		CHECK(rel.pose.orientation.y == Approx(truth.orientation[1]).margin(tol));
++		CHECK(rel.pose.orientation.w == Approx(truth.orientation[3]).margin(tol));
++
++		if (!predict_mode_monado()) {
++			// Vendor predictor: velocities come from the element (+0xe0, v + a dt; +0x110 body frame).
++			CHECK((rel.relation_flags & XRT_SPACE_RELATION_LINEAR_VELOCITY_VALID_BIT) != 0);
++			CHECK((rel.relation_flags & XRT_SPACE_RELATION_ANGULAR_VELOCITY_VALID_BIT) != 0);
++			CHECK(rel.linear_velocity.x == Approx(truth.lin_vel[0]).margin(0.002));
++			CHECK(rel.linear_velocity.y == Approx(truth.lin_vel[1]).margin(0.002));
++			CHECK(rel.linear_velocity.z == Approx(truth.lin_vel[2]).margin(0.002));
++			CHECK(rel.angular_velocity.y == Approx(truth.ang_vel[1]).margin(0.002));
++		}
++	}
++
++	xrt_space_relation rel;
++	CHECK(xrt_device_get_tracked_pose(xdev, XRT_INPUT_SIMPLE_GRIP_POSE, now, &rel) == XRT_ERROR_INPUT_UNSUPPORTED);
++
++	xrt_device_destroy(&xdev);
++	CHECK(xdev == nullptr);
++}
++
++TEST_CASE("pico_swan: HMD +/-0.5 s rule and history")
++{
++	pswan_source *src = manual_source();
++	xrt_device *xdev = pico_swan_hmd_create(src);
++	REQUIRE(xdev != nullptr);
++
++	xrt_space_relation rel;
++	REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, 0, &rel) == XRT_SUCCESS);
++	CHECK(rel.relation_flags == XRT_SPACE_RELATION_BITMASK_NONE); // nothing yet
++
++	std::vector<int64_t> stamps;
++	for (int i = 0; i < 8; i++) {
++		pswan_synth_sample s;
++		const int64_t t = (int64_t)os_monotonic_get_ns();
++		pswan_synth_trajectory(t, 7000000000LL, &s);
++		stamps.push_back(t);
++		push_and_wait(src, s, 4);
++	}
++
++	xrt_space_relation latest, far_future, far_past, near_future;
++	const int64_t now = (int64_t)os_monotonic_get_ns();
++	REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, 0, &latest) == XRT_SUCCESS);
++	REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, now + 1000000000LL, &far_future) ==
++	        XRT_SUCCESS);
++	REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, now - 1000000000LL, &far_past) ==
++	        XRT_SUCCESS);
++	REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, now + 300000000LL, &near_future) ==
++	        XRT_SUCCESS);
++
++	pswan_synth_sample last;
++	pswan_synth_trajectory(stamps.back(), 7000000000LL, &last);
++	CHECK((latest.relation_flags & kTracked) == kTracked);
++	CHECK(latest.pose.position.x == Approx(last.position[0]).margin(1e-6)); // the frame itself
++	CHECK(far_future.pose.position.x == latest.pose.position.x); // > 0.5 s away: latest frame
++	CHECK(far_future.pose.position.z == latest.pose.position.z);
++	CHECK(far_past.pose.position.x == latest.pose.position.x);
++	CHECK(far_past.pose.orientation.w == latest.pose.orientation.w);
++	CHECK((near_future.pose.position.x != latest.pose.position.x ||
++	       near_future.pose.position.z != latest.pose.position.z)); // within 0.5 s: predicted
++
++	// A past time inside the history: the closest frame is used, then interpolated/extrapolated.
++	const int64_t past = stamps[3] + 1000000; // 1 ms after the 4th frame
++	REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, past, &rel) == XRT_SUCCESS);
++	pswan_synth_sample truth;
++	pswan_synth_trajectory(past, 7000000000LL, &truth);
++	CHECK(rel.pose.position.x == Approx(truth.position[0]).margin(1e-4));
++	CHECK(rel.pose.position.z == Approx(truth.position[2]).margin(1e-4));
++	CHECK(rel.pose.orientation.y == Approx(truth.orientation[1]).margin(1e-4));
++
++	xrt_device_destroy(&xdev);
++}
++
++TEST_CASE("pico_swan: HMD confidence drop and tracking restart")
++{
++	EnvGuard g("PICO_SWAN_RESTART_MS", "50");
++	pswan_source *src = manual_source();
++	xrt_device *xdev = pico_swan_hmd_create(src);
++	REQUIRE(xdev != nullptr);
++
++	pswan_synth_sample s;
++	pswan_synth_trajectory((int64_t)os_monotonic_get_ns(), 7000000000LL, &s);
++	push_and_wait(src, s);
++	xrt_space_relation rel;
++	REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, 0, &rel) == XRT_SUCCESS);
++	CHECK((rel.relation_flags & kTracked) == kTracked);
++
++	// Confidence 0 (error: lost): rotation only, then a restart after more than 50 ms.
++	for (int i = 0; i < 25; i++) {
++		pswan_synth_trajectory((int64_t)os_monotonic_get_ns(), 7000000000LL, &s);
++		s.confidence = 0;
++		s.error_type = PSWAN_ERROR_LOST;
++		push_and_wait(src, s);
++	}
++	REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, 0, &rel) == XRT_SUCCESS);
++	CHECK((rel.relation_flags & XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT) != 0);
++	CHECK((rel.relation_flags & XRT_SPACE_RELATION_POSITION_VALID_BIT) == 0);
++	CHECK((rel.relation_flags & XRT_SPACE_RELATION_POSITION_TRACKED_BIT) == 0);
++	CHECK(pswan_synth_restart_count(src) == 1); // once per drop
++
++	pswan_synth_trajectory((int64_t)os_monotonic_get_ns(), 7000000000LL, &s);
++	push_and_wait(src, s);
++	REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, 0, &rel) == XRT_SUCCESS);
++	CHECK((rel.relation_flags & kTracked) == kTracked);
++
++	xrt_device_destroy(&xdev);
++}
++
++TEST_CASE("pico_swan: HMD applies the neck model end to end")
++{
++	pswan_source *src = manual_source();
++	xrt_device *xdev = pico_swan_hmd_create(src);
++	REQUIRE(xdev != nullptr);
++
++	pswan_synth_sample s = {};
++	s.timestamp_vivian = (int64_t)os_monotonic_get_ns() - 7000000000LL;
++	s.position[0] = 0.1;
++	s.position[1] = 1.6;
++	s.position[2] = -0.2;
++	const Q yaw = axis_angle(0, 1, 0, kPi / 2.0);
++	s.orientation[0] = yaw.x;
++	s.orientation[1] = yaw.y;
++	s.orientation[2] = yaw.z;
++	s.orientation[3] = yaw.w;
++	s.status = 0; // no head offset from the device: neck model
++	s.confidence = 1;
++	push_and_wait(src, s);
++
++	xrt_space_relation rel;
++	REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, 0, &rel) == XRT_SUCCESS);
++	CHECK((rel.relation_flags & kTracked) == kTracked);
++	CHECK(rel.pose.position.x == Approx(0.1 - 0.0805).margin(1e-6));
++	CHECK(rel.pose.position.y == Approx(1.6).margin(1e-6));
++	CHECK(rel.pose.position.z == Approx(-0.2).margin(1e-6));
++
++	xrt_device_destroy(&xdev);
++}
++
++/*
++ * Hidden test (tag [.sim]): run only against copro-sim, e.g.
++ *   LD_PRELOAD=shim.so COPRO_SIM_DIR=... PICO_COPRO_SYSFS=.../sysfs/ PICO_SWAN_SOURCE=sim \
++ *   tests_pico_swan "[sim]"
++ * copro-sim must generate poses (COPRO_SIM_POSE_HZ) with the same trajectory as
++ * pswan_synth_trajectory and Vivian clock = host - PICO_SWAN_SIM_OFFSET_NS (default 7 s).
++ */
++TEST_CASE("pico_swan: HMD device against copro-sim", "[.sim][sim]")
++{
++	pswan_source *src = pswan_source_create_from_env();
++	REQUIRE(src != nullptr);
++	INFO("source: " << src->name);
++	xrt_device *xdev = pico_swan_hmd_create(src); // START via brpc_tracking_svr, open SlamDataQueue
++	REQUIRE(xdev != nullptr);
++
++	os_nanosleep(300 * U_TIME_1MS_IN_NS);
++
++	const char *off_env = std::getenv("PICO_SWAN_SIM_OFFSET_NS");
++	const int64_t sim_offset = off_env ? std::strtoll(off_env, nullptr, 0) : 7000000000LL;
++
++	for (int i = 0; i < 5; i++) {
++		const int64_t now = (int64_t)os_monotonic_get_ns();
++		for (int64_t ahead : {0LL, 20000000LL}) {
++			xrt_space_relation rel;
++			REQUIRE(xrt_device_get_tracked_pose(xdev, XRT_INPUT_GENERIC_HEAD_POSE, now + ahead, &rel) ==
++			        XRT_SUCCESS);
++			REQUIRE((rel.relation_flags & XRT_SPACE_RELATION_POSITION_TRACKED_BIT) != 0);
++			REQUIRE((rel.relation_flags & XRT_SPACE_RELATION_ORIENTATION_TRACKED_BIT) != 0);
++
++			pswan_synth_sample truth;
++			pswan_synth_trajectory(now + ahead, sim_offset, &truth);
++			// Without a registered clock offset the driver estimates it (min latency), so a few ms
++			// of timing error are expected; the trajectory moves < 0.1 m/s, so 1 cm is generous.
++			CHECK(rel.pose.position.x == Approx(truth.position[0]).margin(0.01));
++			CHECK(rel.pose.position.y == Approx(truth.position[1]).margin(0.01));
++			CHECK(rel.pose.position.z == Approx(truth.position[2]).margin(0.01));
++			CHECK(rel.pose.orientation.y == Approx(truth.orientation[1]).margin(0.01));
++			CHECK(rel.pose.orientation.w == Approx(truth.orientation[3]).margin(0.01));
++		}
++		os_nanosleep(50 * U_TIME_1MS_IN_NS);
++	}
++
++	xrt_device_destroy(&xdev); // STOP + close
++}

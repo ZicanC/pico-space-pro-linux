@@ -1,0 +1,34 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# initramfs 期间的温度看门狗。PICO 的产品级温控全在 Android 用户态（thermal-engine 管风扇、限频，
+# ThermalManagerService 负责关机）；原厂设备树里只有 PMIC 145 °C 的告警。initramfs 可能要等设备、倒计时
+# 或停在调试 shell 里，这期间没有任何东西管温度，所以后台每 2 秒读一次 thermal zone，超过
+# psl.init_thermal_max（默认 95 °C）就记录日志并立即关机。交接给 rootfs 的 psl-thermal-guard 或回 Android 前停掉。
+# 放在 psl_modules 之后：qcom_tsens 是 vendor_boot ramdisk 里的阶段 1 模块。
+run_hook() {
+	local max=${PSL_INIT_THERMAL_MAX:-95}
+	[ "$max" -gt 0 ] 2>/dev/null || return 0
+	ls /sys/class/thermal/thermal_zone*/temp >/dev/null 2>&1 || { log "温度看门狗：没有 thermal zone，不启动"; return 0; }
+	(
+		trap 'exit 0' TERM
+		while :; do
+			for z in /sys/class/thermal/thermal_zone*; do
+				t=$(cat "$z/temp" 2>/dev/null) || continue
+				[ -n "$t" ] && [ "$t" -ge $((max * 1000)) ] 2>/dev/null || continue
+				echo "<2>psl-init: 温度看门狗：$(cat "$z/type" 2>/dev/null) = $((t / 1000)) °C ≥ $max °C，立即关机" > /dev/kmsg
+				echo "温度看门狗：$(cat "$z/type" 2>/dev/null) = $t" >> "$LOG"
+				pmsg_log "温度过高关机"
+				sync; poweroff -f
+			done
+			sleep 2
+		done
+	) &
+	echo $! > "$R/thermal.pid"
+	log "温度看门狗：已启动（$(ls -d /sys/class/thermal/thermal_zone* | wc -l) 个 zone，上限 $max °C）"
+	return 0
+}
+run_cleanuphook() {
+	[ -s "$R/thermal.pid" ] && kill "$(cat "$R/thermal.pid")" 2>/dev/null
+	rm -f "$R/thermal.pid"
+	return 0
+}

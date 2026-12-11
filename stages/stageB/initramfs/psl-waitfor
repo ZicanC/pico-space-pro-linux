@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# psl-waitfor - wait until a path exists (typically a device node that the
+# resident "mdev -d" of /init creates when a driver registers late).
+#
+#   psl-waitfor [-q] PATH [TIMEOUT_S]      default timeout 30 s (guest time)
+#
+# Prints one line "psl-waitfor: PATH present after N.NN s" or
+# "psl-waitfor: PATH missing after N s (timeout)" (suppressed with -q).
+# Exit status: 0 present, 1 timeout, 2 usage.
+QUIET=0
+[ "${1:-}" = -q ] && { QUIET=1; shift; }
+[ $# -ge 1 ] || { echo "usage: psl-waitfor [-q] PATH [TIMEOUT_S]" >&2; exit 2; }
+P=$1
+T=${2:-30}
+i=0
+# 10 ms steps: fine enough for timing evidence, cheap under TCG
+while [ ! -e "$P" ]; do
+	if [ "$i" -ge $((T * 100)) ]; then
+		[ "$QUIET" = 1 ] || echo "psl-waitfor: $P missing after ${T} s (timeout)"
+		exit 1
+	fi
+	usleep 10000
+	i=$((i + 1))
+done
+[ "$QUIET" = 1 ] || printf 'psl-waitfor: %s present after %d.%02d s\n' "$P" $((i / 100)) $((i % 100))
+exit 0

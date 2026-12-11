@@ -1,0 +1,28 @@
+## /fwfs/vendor/lib64/literpc.so
+  0x0000000000000001 (NEEDED)          Shared library: [libc.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libcutils.so]
+  0x0000000000000001 (NEEDED)          Shared library: [liblog.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libc++.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libm.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libdl.so]
+## /fwfs/vendor/lib64/lite_queue.so
+  0x0000000000000001 (NEEDED)          Shared library: [libc++.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libc.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libm.so]
+  0x0000000000000001 (NEEDED)          Shared library: [libdl.so]
+## literpc.so: open/usleep/retry related imports
+## lite_queue.so imports
+## literpc.so undefined (selected)
+                 U __android_log_print@LIBLOG
+                 U __open_2@LIBC
+                 U ioctl@LIBC
+                 U opendir@LIBC
+                 U poll@LIBC
+                 U readdir@LIBC
+                 U usleep@LIBC
+## lite_queue.so undefined (selected)
+                 U __open_2@LIBC
+                 U __system_property_get@LIBC
+                 U ioctl@LIBC
+                 U mmap@LIBC
+                 U usleep@LIBC

@@ -1,0 +1,31 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# 清理钩子：交接给新根里的 systemd。
+run_cleanuphook() {
+	local p
+	{
+		echo "PSL_VERSION=$PSL_VERSION"; echo "ROOT_CAND=$ROOT_CAND"; echo "ROOT_DEV=$ROOT_DEV"
+		echo "ROOT_MODE=${PSL_ROOT_MODE:-rw}"; echo "VAR_DEV=${VAR_DEV:-}"; echo "SLOT_SUFFIX=$SLOT_SUFFIX"
+		echo "MODULES_OK=$MOD_OK"; echo "MODULES_FAIL=$MOD_FAIL"; echo "MODULES_BLOCKED=$MOD_SKIP"; echo "MODULES_DEFERRED=$MOD_DEFER"
+		echo "ANDROID_MODE=$ANDROID_MODE"; echo "FIRMWARE_PATH=$(cat /sys/module/firmware_class/parameters/path 2>/dev/null)"
+		echo "NO_DEVTMPFS=$NO_DEVTMPFS"; echo "DLKM_DONE=$DLKM_DONE"; echo "BLOCKDEV_LOCKED=${BLOCKDEV_LOCKED:-0}"
+		echo "META=$(grep -q " $R/meta " /proc/mounts && echo mounted || echo none)"
+	} > "$R/state"
+	[ "$NO_DEVTMPFS" = 1 ] && : > "$R/no-devtmpfs"
+	# 运行中内核的关键配置（OTA 换了内核时能看出差别），给 rootfs 里的单元做条件用
+	if [ -r /proc/config.gz ]; then
+		zcat /proc/config.gz | grep -E '^(# )?CONFIG_(DEVTMPFS|FHANDLE|UEVENT_HELPER|STATIC_USERMODEHELPER|CRYPTO_USER_API_HASH|NF_TABLES|SYSVIPC|USER_NS|PID_NS|SQUASHFS|BTRFS_FS|CGROUP_PIDS|AUTOFS_FS|VT)[ =]' > "$R/kernel-features" 2>/dev/null
+	fi
+	for p in vendor_dlkm system_dlkm vendor; do
+		# vendor 用 --rbind：把挂在它下面的 firmware_mnt、soccp_firmware、dsp… 一起带过去（与 Android 的布局一致）
+		if grep -q " $R/mnt/$p " /proc/mounts && [ -d "$NEWROOT/$p" ]; then mount --rbind "$R/mnt/$p" "$NEWROOT/$p"; fi
+	done
+	for p in persist factory; do
+		if grep -q " $R/mnt/$p " /proc/mounts && [ -d "$NEWROOT/mnt/vendor/$p" ]; then mount --bind "$R/mnt/$p" "$NEWROOT/mnt/vendor/$p"; fi
+	done
+	# mdev 守护进程和 telnetd 都是 initramfs 里的程序：交接后由新根里的 psl-devnodes.service 接手 /dev
+	killall mdev telnetd 2>/dev/null
+	[ -w /proc/sys/kernel/hotplug ] && echo > /proc/sys/kernel/hotplug
+	persist_log "switch_root → $ROOT_CAND（$ROOT_DEV）"
+	return 0
+}

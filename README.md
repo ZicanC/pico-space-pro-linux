@@ -26,8 +26,10 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 - [x] 发现 Vivian 协处理器及其完整的 Linux 系统：[分析结论](analysis/reports/6.3.1-b19307/README.md)
 - [ ] 确认 SoC 商品名和上游 Linux 支持，完善硬件支持矩阵：[docs/hardware/support-matrix.md](docs/hardware/support-matrix.md)
 - [x] 梳理高通与 Vivian 之间的 `copro` 协议架构：[docs/protocol/copro.md](docs/protocol/copro.md)
-- [ ] 还原 copro 协议的消息和共享内存格式
-- [ ] 最小 RootFS 在 QEMU 中启动
+- [x] 还原 copro 协议栈各层格式，写出 Linux 侧兼容库，与原厂库差分测试一致：[lib/pico-copro/](lib/pico-copro/)
+- [x] Arch Linux ARM rootfs 与 initramfs，可复现构建，QEMU 中 17 个启动场景通过（待真机）：[stages/stageA/](stages/stageA/README.md)
+- [x] Monado `pico_swan` 驱动，头部追踪按原厂算法实现，模拟数据上通过：[monado/pico-swan/](monado/pico-swan/README.md)
+- [ ] 在 QEMU 中模拟 Vivian、自写 copro 驱动（进行中）：[stages/stageB/](stages/stageB/)
 
 完整路线见 [ROADMAP.md](ROADMAP.md)，每天的工作记录见 [docs/research-log/](docs/research-log/)。
 
@@ -35,16 +37,22 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 
 ```
 analysis/      固件分析区：可复现脚本 + 生成的报告
+research/      逆向笔记与分析脚本（仓库须保持私有，见 docs/workspace.md）
+lib/           pico-copro：Linux 侧 copro 兼容库
+stages/        各阶段的构建、测试与验证记录（stageA、stageB）
+devtools/      psl 开发工具：SDK、虚拟设备、部署调试、打包
 docs/          研究文档：固件报告、硬件矩阵、研究日志、官方合作
 tools/         自研分析工具（MIT）
 manifests/     固件校验清单（只有哈希，不含固件）
 kernel/        内核配置与补丁（阶段 A 起）
 drivers/       驱动（阶段 B 起）
 rootfs/        Arch Linux ARM RootFS 构建（阶段 A 起）
-monado/        OpenXR Runtime 集成（阶段 A5 起）
+monado/        OpenXR Runtime 集成：pico-swan 驱动
 compositor/    空间桌面 / 合成器（阶段 A5 起）
 tests/         测试与验证记录
 ```
+
+本地 work 目录与仓库目录的对应关系、哪些内容不入库，见 [docs/workspace.md](docs/workspace.md)。
 
 ## 工具
 

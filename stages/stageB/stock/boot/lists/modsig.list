@@ -1,0 +1,37 @@
+# Experiment 06: module signature, GKI symbol protection, vermagic and CRC checks
+# on the stock kernel.  Variants come from mksigtests.py (out/stock-boot/sigtest/).
+# A variant that is expected to fail is tried before the module of the same name
+# that is expected to load.
+
+# --- one signed GKI module in every signature state
+/stageb/out/stock-boot/sigtest/tampered-rpmsg_ns.ko
+/stageb/out/stock-boot/sigtest/unsigned-rpmsg_ns.ko
+/stageb/out/stock-boot/sigtest/unsigned-oot-rpmsg_ns.ko
+/stageb/out/stock-boot/sigtest/resigned-rpmsg_ns.ko
+/stageb/out/stock-boot/sigtest/sig1-rpmsg_ns.ko
+/fwfs/system_dlkm/lib/modules/rpmsg_ns.ko
+# --- unsigned copy: imports rpmsg_ns_register_device from the signed rpmsg_ns, exports __rpmsg_create_channel
+/stageb/out/stock-boot/sigtest/unsigned-virtio_rpmsg_bus.ko
+/fwfs/system_dlkm/lib/modules/virtio_rpmsg_bus.ko
+/fwfs/system_dlkm/lib/modules/virtio_pci_modern_dev.ko
+/fwfs/system_dlkm/lib/modules/virtio_pci_legacy_dev.ko
+# --- unsigned copies that export nothing but import vp_modern_* / vp_legacy_* from the two signed modules
+/stageb/out/stock-boot/sigtest/unsigned-virtio_pci.ko
+/stageb/out/stock-boot/sigtest/renamed-virtio_pci.ko
+/fwfs/system_dlkm/lib/modules/virtio_pci.ko
+# --- unsigned copies that only import built-in symbols
+/stageb/out/stock-boot/sigtest/unsigned-virtio_blk.ko
+/stageb/out/stock-boot/sigtest/unsigned-virtio_console.ko
+# --- unsigned copies that export p9_* (exported by a GKI module) and import from netfs
+/fwfs/system_dlkm/lib/modules/netfs.ko
+/stageb/out/stock-boot/sigtest/unsigned-9pnet.ko
+/stageb/out/stock-boot/sigtest/unsigned-oot-9pnet.ko
+/stageb/out/stock-boot/sigtest/renamed-9pnet.ko
+/fwfs/system_dlkm/lib/modules/9pnet.ko
+# --- unsigned vendor modules: vermagic, CRC tables, unknown key, intree flag
+/stageb/out/stock-boot/sigtest/vermagic-debug_symbol.ko
+/stageb/out/stock-boot/sigtest/vermagicflags-smem.ko
+/stageb/out/stock-boot/sigtest/crcbasic-pcie-pdc.ko
+/stageb/out/stock-boot/sigtest/crcext-icc-clk.ko
+/stageb/out/stock-boot/sigtest/resigned-bd_event.ko
+/stageb/out/stock-boot/sigtest/intree-trace_console.ko

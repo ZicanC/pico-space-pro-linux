@@ -1,0 +1,400 @@
+# psl build checks against the final code (2026-12-10 19:01:44); driver script appended at the end
+# psl/project.py sha256 9cd8720ca9d71183; SDK image psl-sdk:latest = sha256:cbf42cc6d34e
+# private psl-local snapshot (PSL_OUT for copro-reader): monado-pico-25.1.0.r20261210.224844-1-aarch64.pkg.tar.zst pico-copro-0.1.0.r20261210.223451-1-aarch64.pkg.tar.zst psl-copro-sim-0.1.0.r20261210.225022-1-aarch64.pkg.tar.zst psl-devkit-0.1.0-1-any.pkg.tar.zst psl-emu-guest-0.1.0-1-any.pkg.tar.zst 
+
+== generate the projects (one under a path with spaces) and copy the sample
+  /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/copro-reader
+  /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/dir with spaces/xr-check
+  /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/hb-service
+  /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello
+
+== Debug and --release builds of every project (copro-reader: PSL_OUT = private psl-local snapshot)
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/dir with spaces/xr-check   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/dir with spaces/xr-check/build-psl/install
+  compiler warnings: 0
+  stderr| [1/2] Building C object CMakeFiles/xr-check.dir/main.c.o
+  stderr| [2/2] Linking C executable xr-check
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/xr-check
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:01:46] 构建完成：out/tmp/app-fix/b/dir with spaces/xr-check/build-psl/install（1 个文件，157 KiB），运行文件 bin/xr-check，用时 1.1s
+$ psl build --release /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/dir with spaces/xr-check   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/dir with spaces/xr-check/build-psl/install
+  compiler warnings: 0
+  stderr| [1/2] Building C object CMakeFiles/xr-check.dir/main.c.o
+  stderr| [2/2] Linking C executable xr-check
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/xr-check
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:01:48] 构建完成：out/tmp/app-fix/b/dir with spaces/xr-check/build-psl/install（1 个文件，166 KiB），运行文件 bin/xr-check，用时 1.1s
+  last-build.json: {"build":"cmake","build_dir":"build-psl/relwithdebinfo","build_type":"RelWithDebInfo","time":"2026-12-10T19:01:48"}
+  build-psl: debug install last-build.json relwithdebinfo 
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/hb-service   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/hb-service/build-psl/install
+  compiler warnings: 0
+  stderr| [1/2] Building C object CMakeFiles/hb-service.dir/main.c.o
+  stderr| [2/2] Linking C executable hb-service
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/hb-service
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:01:49] 构建完成：out/tmp/app-fix/b/hb-service/build-psl/install（1 个文件，78 KiB），运行文件 bin/hb-service，用时 0.8s
+$ psl build --release /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/hb-service   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/hb-service/build-psl/install
+  compiler warnings: 0
+  stderr| [1/2] Building C object CMakeFiles/hb-service.dir/main.c.o
+  stderr| [2/2] Linking C executable hb-service
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/hb-service
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:01:50] 构建完成：out/tmp/app-fix/b/hb-service/build-psl/install（1 个文件，82 KiB），运行文件 bin/hb-service，用时 0.8s
+  last-build.json: {"build":"cmake","build_dir":"build-psl/relwithdebinfo","build_type":"RelWithDebInfo","time":"2026-12-10T19:01:50"}
+  build-psl: debug install last-build.json relwithdebinfo 
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/build-psl/install
+  compiler warnings: 0
+  stderr| [1/2] Building C object CMakeFiles/openxr-hello.dir/main.c.o
+  stderr| [2/2] Linking C executable openxr-hello
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:01:51] 构建完成：out/tmp/app-fix/b/openxr-hello/build-psl/install（1 个文件，157 KiB），运行文件 bin/openxr-hello，用时 0.9s
+$ psl build --release /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/build-psl/install
+  compiler warnings: 0
+  stderr| [1/2] Building C object CMakeFiles/openxr-hello.dir/main.c.o
+  stderr| [2/2] Linking C executable openxr-hello
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:01:53] 构建完成：out/tmp/app-fix/b/openxr-hello/build-psl/install（1 个文件，166 KiB），运行文件 bin/openxr-hello，用时 1.1s
+  last-build.json: {"build":"cmake","build_dir":"build-psl/relwithdebinfo","build_type":"RelWithDebInfo","time":"2026-12-10T19:01:53"}
+  build-psl: debug install last-build.json relwithdebinfo 
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/copro-reader   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/copro-reader/build-psl/install
+  compiler warnings: 0
+  stderr| [psl 19:01:53] sdk_deps 来自 psl-local：pico-copro-0.1.0.r20261210.223451-1-aarch64.pkg.tar.zst
+  stderr| [psl build] 安装 sdk_deps（psl-local）：pico-copro-0.1.0.r20261210.223451-1-aarch64.pkg.tar.zst
+  stderr| installing pico-copro...
+  stderr| [1/2] Building C object CMakeFiles/copro-reader.dir/main.c.o
+  stderr| [2/2] Linking C executable copro-reader
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/copro-reader
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:01:54] 构建完成：out/tmp/app-fix/b/copro-reader/build-psl/install（1 个文件，85 KiB），运行文件 bin/copro-reader，用时 1.3s
+$ psl build --release /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/copro-reader   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/copro-reader/build-psl/install
+  compiler warnings: 0
+  stderr| [psl 19:01:55] sdk_deps 来自 psl-local：pico-copro-0.1.0.r20261210.223451-1-aarch64.pkg.tar.zst
+  stderr| [psl build] 安装 sdk_deps（psl-local）：pico-copro-0.1.0.r20261210.223451-1-aarch64.pkg.tar.zst
+  stderr| installing pico-copro...
+  stderr| [1/2] Building C object CMakeFiles/copro-reader.dir/main.c.o
+  stderr| [2/2] Linking C executable copro-reader
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/copro-reader
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:01:56] 构建完成：out/tmp/app-fix/b/copro-reader/build-psl/install（1 个文件，92 KiB），运行文件 bin/copro-reader，用时 1.1s
+  last-build.json: {"build":"cmake","build_dir":"build-psl/relwithdebinfo","build_type":"RelWithDebInfo","time":"2026-12-10T19:01:56"}
+  build-psl: debug install last-build.json relwithdebinfo 
+
+== the shell idiom: OUT=$(psl build DIR 2>/dev/null) gets exactly the install dir
+  captured: [/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/dir with spaces/xr-check/build-psl/install]
+  OK: one line, nothing from cmake/ninja
+
+== incremental build and --clean
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/build-psl/install
+  compiler warnings: 0
+  stderr| ninja: no work to do.
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:01:57] 构建完成：out/tmp/app-fix/b/openxr-hello/build-psl/install（1 个文件，157 KiB），运行文件 bin/openxr-hello，用时 0.6s
+  (incremental: ninja had no work)
+$ psl build --clean /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/build-psl/install
+  compiler warnings: 0
+  stderr| [psl build] --clean：删除 build-psl/debug
+  stderr| [1/2] Building C object CMakeFiles/openxr-hello.dir/main.c.o
+  stderr| [2/2] Linking C executable openxr-hello
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:01:59] 构建完成：out/tmp/app-fix/b/openxr-hello/build-psl/install（1 个文件，157 KiB），运行文件 bin/openxr-hello，用时 0.9s
+
+== a failed compile keeps the previous build-psl/install and last-build.json
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello   -> exit 1
+  stdout (0 line(s)): 
+  compiler warnings: 0
+  stderr| [1/2] Building C object CMakeFiles/openxr-hello.dir/main.c.o
+  stderr| [psl 19:01:59] 错误: 在 SDK 里构建 openxr-hello 失败（退出码 1），输出见上；build-psl/install 保持上一次构建的内容
+  stderr| /work/main.c:937:1: error: unknown type name ‘this’
+  stderr| /work/main.c:937:9: error: expected ‘=’, ‘,’, ‘;’, ‘asm’ or ‘__attribute__’ before ‘not’
+  install/bin/openxr-hello unchanged (f8256d64dc238a20)
+  last-build.json unchanged
+  no install.new / install.stage left
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/build-psl/install
+  compiler warnings: 0
+  stderr| [1/2] Building C object CMakeFiles/openxr-hello.dir/main.c.o
+  stderr| [2/2] Linking C executable openxr-hello
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:02:01] 构建完成：out/tmp/app-fix/b/openxr-hello/build-psl/install（1 个文件，157 KiB），运行文件 bin/openxr-hello，用时 0.7s
+
+== run must be a regular file in the new install tree (else: error, previous install kept)
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello   -> exit 1
+  stdout (0 line(s)): 
+  compiler warnings: 0
+  stderr| ninja: no work to do.
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:02:01] 错误: 构建完成，但安装结果里没有 psl.json 的 run（bin/nope）：检查 install() 规则或 psl.json 的 run；build-psl/install 保持上一次构建的内容
+  run=bin/nope: previous install kept, install.new removed
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello   -> exit 1
+  stdout (0 line(s)): 
+  compiler warnings: 0
+  stderr| ninja: no work to do.
+  stderr| -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:02:02] 错误: 构建完成，但安装结果里 psl.json 的 run（bin）不是普通文件（是目录？）：run 要指向可执行文件本身，例如 bin/openxr-hello；build-psl/install 保持上一次构建的内容
+  run=bin: previous install kept, install.new removed
+
+== dangerous deploy_dir values are rejected when the manifest is loaded (exit 2, before any build)
+  deploy_dir=~ -> exit 2: 错误: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/psl.json：deploy_dir '~' 不能用：�
+  deploy_dir=~/ -> exit 2: 错误: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/psl.json：deploy_dir '~/' 不能用：
+  deploy_dir=/home/psl -> exit 2: 错误: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/psl.json：deploy_dir '/home/psl' 不�
+  deploy_dir=~/apps -> exit 2: 错误: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/psl.json：deploy_dir '~/apps' 不能�
+  deploy_dir=/ -> exit 2: 错误: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/psl.json：deploy_dir '/' 不能用：�
+  deploy_dir=.. -> exit 2: 错误: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/psl.json：deploy_dir '..' 不能用：
+  deploy_dir=~/.ssh -> exit 2: 错误: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/psl.json：deploy_dir '~/.ssh' 不能�
+  deploy_dir=/usr/bin -> exit 2: 错误: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/psl.json：deploy_dir '/usr/bin' 不能
+  deploy_dir=apps/x -> exit 2: 错误: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/openxr-hello/psl.json：deploy_dir 'apps/x' 不能�
+
+== sdk_deps naming an unbuilt devtools package: hint before any container starts
+  stderr| [psl 19:02:05] 错误: sdk_deps 里的 pico-copro 是 devtools 自己的包，本地仓库 out/tmp/app-fix/b/empty-out/repo/psl-local 里还没有（锁定快照里也没有）：先 psl pkg build local/pkgs/pico-copro，再 psl build
+  exit=1
+
+== binaries (inspected in the SDK): ELF, RUNPATH, debug info, -O0 vs -O2, locate_and_print not inlined/cloned
+  copro-reader-debug/bin/copro-reader      ELF 64-bit LSB pie executable, ARM aarch64, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, with debug_info
+                                           RUNPATH $ORIGIN/../lib; producer flags:  -g -O0
+  copro-reader-release/bin/copro-reader    ELF 64-bit LSB pie executable, ARM aarch64, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, with debug_info
+                                           RUNPATH $ORIGIN/../lib; producer flags:  -g -O2
+  hb-service-debug/bin/hb-service          ELF 64-bit LSB pie executable, ARM aarch64, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, with debug_info
+                                           RUNPATH $ORIGIN/../lib; producer flags:  -g -O0
+  hb-service-release/bin/hb-service        ELF 64-bit LSB pie executable, ARM aarch64, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, with debug_info
+                                           RUNPATH $ORIGIN/../lib; producer flags:  -g -O2
+  openxr-hello-debug/bin/openxr-hello      ELF 64-bit LSB pie executable, ARM aarch64, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, with debug_info
+                                           RUNPATH $ORIGIN/../lib; producer flags:  -g -O0
+  openxr-hello-release/bin/openxr-hello    ELF 64-bit LSB pie executable, ARM aarch64, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, with debug_info
+                                           RUNPATH $ORIGIN/../lib; producer flags:  -g -O2
+  xr-check-debug/bin/xr-check              ELF 64-bit LSB pie executable, ARM aarch64, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, with debug_info
+                                           RUNPATH $ORIGIN/../lib; producer flags:  -g -O0
+  xr-check-release/bin/xr-check            ELF 64-bit LSB pie executable, ARM aarch64, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, with debug_info
+                                           RUNPATH $ORIGIN/../lib; producer flags:  -g -O2
+  openxr-hello-debug: 0000000000005970 t locate_and_print | calls: 1
+  openxr-hello-release: 0000000000004184 t locate_and_print | calls: 1
+
+== other build systems with the staged install: meson (shared lib + install_rpath), make (DESTDIR=install.new, auto make clean on a build-type change), none
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/bs/bs-meson   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/bs/bs-meson/build-psl/install
+  compiler warnings: 0
+  stderr| [1/5] Compiling C object libbsm.so.p/lib.c.o
+  stderr| [2/5] Compiling C object bs-meson.p/main.c.o
+  stderr| [3/5] Linking target libbsm.so
+  stderr| [5/5] Linking target bs-meson
+  stderr| Installing libbsm.so to /work/build-psl/install.stage/work/build-psl/install/lib
+  stderr| Installing bs-meson to /work/build-psl/install.stage/work/build-psl/install/bin
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:02:07] 构建完成：out/tmp/app-fix/b/bs/bs-meson/build-psl/install（2 个文件，139 KiB），运行文件 bin/bs-meson，用时 0.9s
+$ psl build --release /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/bs/bs-meson   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/bs/bs-meson/build-psl/install
+  compiler warnings: 0
+  stderr| [1/5] Compiling C object libbsm.so.p/lib.c.o
+  stderr| [2/5] Compiling C object bs-meson.p/main.c.o
+  stderr| [3/5] Linking target libbsm.so
+  stderr| [5/5] Linking target bs-meson
+  stderr| Installing libbsm.so to /work/build-psl/install.stage/work/build-psl/install/lib
+  stderr| Installing bs-meson to /work/build-psl/install.stage/work/build-psl/install/bin
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:02:08] 构建完成：out/tmp/app-fix/b/bs/bs-meson/build-psl/install（2 个文件，139 KiB），运行文件 bin/bs-meson，用时 0.9s
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/bs/bs-make   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/bs/bs-make/build-psl/install
+  compiler warnings: 0
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:02:09] 构建完成：out/tmp/app-fix/b/bs/bs-make/build-psl/install（1 个文件，70 KiB），运行文件 bin/bs-make，用时 0.3s
+  run| bs-make: -O0 build
+$ psl build --release /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/bs/bs-make   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/bs/bs-make/build-psl/install
+  compiler warnings: 0
+  stderr| [psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  stderr| [psl 19:02:10] 构建完成：out/tmp/app-fix/b/bs/bs-make/build-psl/install（1 个文件，70 KiB），运行文件 bin/bs-make，用时 0.3s
+  stderr| [psl 19:02:10] 构建类型从 Debug 换成 RelWithDebInfo：先 make clean
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/bs/bs-none   -> exit 0
+  stdout (1 line(s)): /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/b/bs/bs-none/build-psl/install
+  compiler warnings: 0
+  stderr| [psl 19:02:10] 构建完成：out/tmp/app-fix/b/bs/bs-none/build-psl/install（2 个文件，0 KiB），运行文件 bin/bs-none，用时 0.0s
+  install trees:
+    bs-make/build-psl/install/bin
+    bs-make/build-psl/install/bin/bs-make
+    bs-meson/build-psl/install/bin
+    bs-meson/build-psl/install/bin/bs-meson
+    bs-meson/build-psl/install/lib
+    bs-meson/build-psl/install/lib/libbsm.so
+    bs-none/build-psl/install/bin
+    bs-none/build-psl/install/bin/bs-none
+    bs-none/build-psl/install/psl.json
+  run| bs-meson says 42
+  run|  0x0000000000000001 (NEEDED)             Shared library: [libbsm.so]
+  run|  0x000000000000001d (RUNPATH)            Library runpath: [$ORIGIN/../lib]
+  run| bs-make: optimized build
+  run| bs-none: copied as is
+
+result: ALL PASS
+[exit 0]
+
+################ driver script (verbatim)
+#!/bin/bash
+# psl build checks (final code): every template, Debug and --release, a project path with spaces,
+# stdout = install_dir only, failed builds keep the previous build-psl/install, run checks,
+# deploy_dir rejections, the "psl pkg build" hint for an unbuilt local sdk_dep, binaries inspected.
+# usage: build-checks.sh <devtools dir> <private PSL_OUT with a snapshot of psl-local>
+set -uo pipefail
+DT=$1
+PRIV_OUT=$2
+cd "$DT" || exit 1
+export DOCKER_CONFIG=$(mktemp -d) && echo '{}' > "$DOCKER_CONFIG/config.json"
+PSL=(/usr/bin/python3 "$DT/bin/psl")
+W="$DT/out/tmp/app-fix/b"
+rm -rf "$W" && mkdir -p "$W/_installs"
+FAIL=0
+fail() { echo "CHECK-FAIL: $*"; FAIL=1; }
+step() { printf '\n== %s\n' "$*"; }
+ERR=$(mktemp) OUT=$(mktemp)
+
+# psl build with stdout and stderr captured separately; prints the interesting stderr lines
+build() {
+  local rc
+  "${PSL[@]}" build "$@" >"$OUT" 2>"$ERR"; rc=$?
+  echo "\$ psl build $*   -> exit $rc"
+  echo "  stdout ($(wc -l <"$OUT" | tr -d ' ') line(s)): $(cat "$OUT")"
+  echo "  compiler warnings: $(grep -c 'warning:' "$ERR")"
+  grep -E "sdk_deps|installing |Building C|Linking C|Compiling C|Linking target|ninja: no work|Installing|--clean|新的安装结果|构建完成|错误|警告" "$ERR" \
+    | grep -v "SDK 镜像" | sed 's/^/  stderr| /'
+  return $rc
+}
+sha() { shasum -a 256 "$1" 2>/dev/null | cut -c1-16; }
+
+step "generate the projects (one under a path with spaces) and copy the sample"
+"${PSL[@]}" new openxr-app xr-check --dir "$W/dir with spaces" >/dev/null 2>&1 || fail "new xr-check"
+"${PSL[@]}" new systemd-service hb-service --dir "$W" >/dev/null 2>&1 || fail "new hb-service"
+"${PSL[@]}" new copro-client copro-reader --dir "$W" >/dev/null 2>&1 || fail "new copro-reader"
+cp -R "$DT/samples/openxr-hello" "$W/openxr-hello"
+XR="$W/dir with spaces/xr-check"; HB="$W/hb-service"; CR="$W/copro-reader"; SA="$W/openxr-hello"
+ls -d "$XR" "$HB" "$CR" "$SA" | sed 's/^/  /'
+
+step "Debug and --release builds of every project (copro-reader: PSL_OUT = private psl-local snapshot)"
+for p in "$XR" "$HB" "$SA" "$CR"; do
+  n=$(basename "$p")
+  if [ "$p" = "$CR" ]; then export PSL_OUT="$PRIV_OUT"; fi
+  build "$p" || fail "debug build $n"
+  [ "$(wc -l <"$OUT" | tr -d ' ')" = 1 ] && [ "$(cat "$OUT")" = "$p/build-psl/install" ] || fail "stdout of psl build $n is not just the install dir"
+  [ "$(grep -c 'warning:' "$ERR")" = 0 ] || fail "warnings in $n"
+  cp -R "$p/build-psl/install" "$W/_installs/$n-debug"
+  build --release "$p" || fail "release build $n"
+  [ "$(cat "$OUT")" = "$p/build-psl/install" ] || fail "stdout of psl build --release $n"
+  [ "$(grep -c 'warning:' "$ERR")" = 0 ] || fail "warnings in $n (release)"
+  cp -R "$p/build-psl/install" "$W/_installs/$n-release"
+  echo "  last-build.json: $(tr -d '\n ' <"$p/build-psl/last-build.json")"
+  ls "$p/build-psl" | tr '\n' ' ' | sed 's/^/  build-psl: /'; echo
+  unset PSL_OUT
+done
+
+step "the shell idiom: OUT=\$(psl build DIR 2>/dev/null) gets exactly the install dir"
+CAP=$("${PSL[@]}" build "$XR" 2>/dev/null); echo "  captured: [$CAP]"
+[ "$CAP" = "$XR/build-psl/install" ] && echo "  OK: one line, nothing from cmake/ninja" || fail "captured stdout: $CAP"
+
+step "incremental build and --clean"
+build "$SA" && grep -q "ninja: no work to do" "$ERR" && echo "  (incremental: ninja had no work)" || fail "incremental"
+build --clean "$SA" || fail "--clean"
+
+step "a failed compile keeps the previous build-psl/install and last-build.json"
+before=$(sha "$SA/build-psl/install/bin/openxr-hello"); state=$(cat "$SA/build-psl/last-build.json")
+cp "$SA/main.c" "$W/main.c.good"; echo "this is not C;" >> "$SA/main.c"
+build "$SA"; rc=$?
+grep -E "error:" "$ERR" | head -2 | sed 's/^/  stderr| /'
+[ $rc != 0 ] || fail "broken build succeeded"
+[ "$(sha "$SA/build-psl/install/bin/openxr-hello")" = "$before" ] && echo "  install/bin/openxr-hello unchanged ($before)" || fail "install changed after a failed build"
+[ "$(cat "$SA/build-psl/last-build.json")" = "$state" ] && echo "  last-build.json unchanged" || fail "state changed"
+[ ! -e "$SA/build-psl/install.new" ] && [ ! -e "$SA/build-psl/install.stage" ] && echo "  no install.new / install.stage left" || fail "leftovers"
+cp "$W/main.c.good" "$SA/main.c"
+build "$SA" || fail "rebuild after fixing main.c"
+
+step "run must be a regular file in the new install tree (else: error, previous install kept)"
+cp "$SA/psl.json" "$W/psl.json.good"
+for run in bin/nope bin; do
+  /usr/bin/python3 - "$SA/psl.json" "$run" <<'EOF'
+import json, sys
+p, run = sys.argv[1], sys.argv[2]
+d = json.load(open(p)); d["run"] = run; open(p, "w").write(json.dumps(d))
+EOF
+  before=$(sha "$SA/build-psl/install/bin/openxr-hello")
+  build "$SA"; rc=$?
+  [ $rc = 1 ] || fail "run=$run: exit $rc, want 1"
+  [ "$(sha "$SA/build-psl/install/bin/openxr-hello")" = "$before" ] && [ ! -e "$SA/build-psl/install.new" ] \
+    && echo "  run=$run: previous install kept, install.new removed" || fail "run=$run changed the install"
+done
+cp "$W/psl.json.good" "$SA/psl.json"
+
+step "dangerous deploy_dir values are rejected when the manifest is loaded (exit 2, before any build)"
+for dd in "~" "~/" "/home/psl" "~/apps" "/" ".." "~/.ssh" "/usr/bin" "apps/x"; do
+  /usr/bin/python3 - "$SA/psl.json" "$dd" <<'EOF'
+import json, sys
+p, dd = sys.argv[1], sys.argv[2]
+d = json.load(open(p)); d["deploy_dir"] = dd; open(p, "w").write(json.dumps(d))
+EOF
+  "${PSL[@]}" build "$SA" >"$OUT" 2>"$ERR"; rc=$?
+  echo "  deploy_dir=$dd -> exit $rc: $(grep -o '错误: .*' "$ERR" | cut -c1-150)"
+  [ $rc = 2 ] || fail "deploy_dir=$dd accepted (exit $rc)"
+done
+cp "$W/psl.json.good" "$SA/psl.json"
+
+step "sdk_deps naming an unbuilt devtools package: hint before any container starts"
+EMPTY="$W/empty-out"; mkdir -p "$EMPTY"
+PSL_OUT="$EMPTY" "${PSL[@]}" build "$CR" >"$OUT" 2>"$ERR"; rc=$?
+sed 's/^/  stderr| /' "$ERR"; echo "  exit=$rc"
+[ $rc = 1 ] && grep -q "psl pkg build local/pkgs/pico-copro" "$ERR" && ! grep -q "在 SDK" "$ERR" || fail "missing-dep hint"
+
+step "binaries (inspected in the SDK): ELF, RUNPATH, debug info, -O0 vs -O2, locate_and_print not inlined/cloned"
+"${PSL[@]}" sdk run -w "$W/_installs" -- bash -c '
+for d in */; do
+  for f in "$d"bin/*; do
+    printf "%-40s %s\n" "$f" "$(file -S -b "$f" | cut -d, -f1-2,5- | sed "s|, BuildID\[[a-z0-9]*\]=[0-9a-f]*||" | cut -c1-120)"
+    printf "%-40s RUNPATH %s; producer flags: %s\n" "" "$(readelf -d "$f" | sed -n "s/.*(RUNPATH).*\[\(.*\)\]/\1/p")" \
+      "$(readelf --debug-dump=info "$f" 2>/dev/null | grep -m1 DW_AT_producer | grep -oE " -g -O[0-9s]| -O[0-9s] -g| -g" | head -1)"
+  done
+done
+for b in openxr-hello-debug openxr-hello-release; do
+  echo "$b: $(nm "$b/bin/openxr-hello" | grep -E " locate_and_print" | tr "\n" " ")| calls: $(objdump -d "$b/bin/openxr-hello" | grep -cE "bl\s+[0-9a-f]+ <locate_and_print>")"
+done' 2>&1 | grep -v "SDK 镜像" | sed 's/^/  /'
+
+step "other build systems with the staged install: meson (shared lib + install_rpath), make (DESTDIR=install.new, auto make clean on a build-type change), none"
+BS="$W/bs"; mkdir -p "$BS/bs-meson" "$BS/bs-make" "$BS/bs-none/bin"
+cat >"$BS/bs-meson/meson.build" <<'EOF'
+project('bs-meson', 'c', version: '0.1.0', default_options: ['warning_level=3', 'c_std=c11'])
+lib = shared_library('bsm', 'lib.c', install: true)
+executable('bs-meson', 'main.c', link_with: lib, install: true, install_rpath: '$ORIGIN/../lib')
+EOF
+printf 'int bsm_answer(void);\nint bsm_answer(void) { return 42; }\n' >"$BS/bs-meson/lib.c"
+printf '#include <stdio.h>\nint bsm_answer(void);\nint main(void) { printf("bs-meson says %%d\\n", bsm_answer()); return 0; }\n' >"$BS/bs-meson/main.c"
+echo '{"name": "bs-meson", "build": "meson"}' >"$BS/bs-meson/psl.json"
+printf 'PREFIX ?= /usr/local\nCFLAGS ?= -O2\nall: bs-make\nbs-make: main.c\n\t$(CC) $(CFLAGS) -o $@ main.c\ninstall: bs-make\n\tinstall -Dm755 bs-make $(DESTDIR)$(PREFIX)/bin/bs-make\nclean:\n\trm -f bs-make\n.PHONY: all install clean\n' >"$BS/bs-make/Makefile"
+printf '#include <stdio.h>\nint main(void) {\n#ifdef __OPTIMIZE__\n puts("bs-make: optimized build");\n#else\n puts("bs-make: -O0 build");\n#endif\n return 0;\n}\n' >"$BS/bs-make/main.c"
+echo '{"name": "bs-make", "build": "make"}' >"$BS/bs-make/psl.json"
+printf '#!/bin/sh\necho "bs-none: copied as is"\n' >"$BS/bs-none/bin/bs-none"; chmod +x "$BS/bs-none/bin/bs-none"
+echo '{"name": "bs-none", "build": "none"}' >"$BS/bs-none/psl.json"
+build "$BS/bs-meson" || fail "meson debug"
+build --release "$BS/bs-meson" || fail "meson release"
+build "$BS/bs-make" || fail "make debug"
+"${PSL[@]}" sdk run -w "$BS/bs-make" -- build-psl/install/bin/bs-make 2>&1 | grep -v "SDK 镜像" | sed 's/^/  run| /'
+build --release "$BS/bs-make"; rc=$?; grep -E "make clean" "$ERR" | sed 's/^/  stderr| /'
+[ $rc = 0 ] && grep -q "make clean" "$ERR" || fail "make release (auto make clean)"
+build "$BS/bs-none" || fail "none"
+echo "  install trees:"; (cd "$BS" && find bs-*/build-psl/install -mindepth 1 | sort | sed 's/^/    /')
+"${PSL[@]}" sdk run -w "$BS" -- bash -c 'cp -a bs-meson/build-psl/install /tmp/elsewhere && unset LD_LIBRARY_PATH && /tmp/elsewhere/bin/bs-meson
+  readelf -d /tmp/elsewhere/bin/bs-meson | grep -E "RUNPATH|NEEDED.*bsm"; bs-make/build-psl/install/bin/bs-make; bs-none/build-psl/install/bin/bs-none' \
+  >"$OUT" 2>&1; grep -v "SDK 镜像" "$OUT" | sed 's/^/  run| /'
+grep -q "bs-meson says 42" "$OUT" && grep -q "bs-make: optimized build" "$OUT" && grep -q "bs-none: copied as is" "$OUT" || fail "other build systems: run"
+
+rm -f "$ERR" "$OUT"
+printf '\nresult: %s\n' "$([ $FAIL = 0 ] && echo ALL PASS || echo SOME FAILED)"
+exit $FAIL

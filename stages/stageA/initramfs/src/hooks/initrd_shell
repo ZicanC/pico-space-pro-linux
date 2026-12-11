@@ -1,0 +1,59 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# 替换 launch_interactive_shell。思路参照 SteamOS 的 initrd_shell + auto_reboot：
+# 启动失败时先给一段倒计时，期间在控制台按回车、或经 USB NCM telnet（172.16.42.1:23）登录就留在
+# initramfs 调试；没人接手就继续回退——SteamOS 是重启，对 PSL 来说回到 Android 更安全。
+# 用户主动请求的 shell（psl.boot=shell、break=…）不倒计时。
+# 原厂 cmdline 的最后一个 console= 是 ttynull：那时没有可交互的控制台，只能走 USB telnet；
+# 连 USB 调试也没开时直接跳过，绝不让设备停在一个没人能输入的 shell 里。
+run_earlyhook() {
+	log "initrd_shell：失败时倒计时 ${PSL_FALLBACK_TIMEOUT:-0}s 后按 psl.fallback=${PSL_FALLBACK:-auto} 处理；控制台 $(console_name)"
+}
+
+# $1=原因 [$2=countdown]；返回 0 = shell 已退出（调用者继续或重试），2 = 倒计时结束无人接手 / 没法交互
+launch_interactive_shell() {
+	local reason=$1 mode=${2:-} t deadline t0 key p
+	log "调试 shell：$reason"
+	usb_debug
+	rm -f "$R/stay" "$R/android" "$R/telnet-done" "$R/telnet-pid"
+	echo "$reason" > "$R/shell-reason"   # USB telnet 登录时显示
+	if ! console_usable; then
+		if [ "${PSL_USB_DEBUG:-0}" != 1 ]; then
+			warn "没有可交互的控制台（console=$(console_name)），也没开 psl.usb_debug：跳过 shell"
+			return 2
+		fi
+		# 只能等 USB telnet 登录；登录后等会话结束
+		t=${PSL_FALLBACK_TIMEOUT:-10}; [ "$mode" = countdown ] || t=${PSL_SHELL_TIMEOUT:-120}
+		log "没有可交互的控制台：等待 USB telnet（172.16.42.1:23）登录，最多 ${t}s"
+		deadline=$(( $(uptime_s | cut -d. -f1) + t ))
+		while [ ! -e "$R/stay" ] && [ "$(uptime_s | cut -d. -f1)" -lt "$deadline" ]; do sleep 1; done
+		[ -e "$R/stay" ] || { log "没有人经 USB telnet 登录"; return 2; }
+		log "USB telnet 已登录，等待会话结束"
+		# psl-telnet-login 退出（包括断线 SIGHUP）时写 telnet-done；它被 SIGKILL 之类没写成时，按进程是否还在判断
+		while [ ! -e "$R/telnet-done" ]; do
+			p=$(cat "$R/telnet-pid" 2>/dev/null)
+			[ -n "$p" ] && ! kill -0 "$p" 2>/dev/null && { log "telnet 登录进程已不在"; break; }
+			sleep 1
+		done
+	else
+		if [ "$mode" = countdown ]; then
+			t=${PSL_FALLBACK_TIMEOUT:-10}
+			echo "psl-init: $reason" > /dev/console
+			echo "psl-init: ${t}s 后回到 Android。按回车留在 initramfs 调试（或 USB telnet 172.16.42.1）" > /dev/console
+			deadline=$(( $(uptime_s | cut -d. -f1) + t ))
+			while [ "$(uptime_s | cut -d. -f1)" -lt "$deadline" ]; do
+				[ -e "$R/stay" ] && break
+				t0=$(uptime_s | cut -d. -f1)
+				if read -t 1 key < /dev/console 2>/dev/null; then : > "$R/stay"; break; fi
+				# 控制台读到 EOF 时 read 会立即返回，补上 1 秒
+				[ "$(uptime_s | cut -d. -f1)" = "$t0" ] && sleep 1
+			done
+			if [ ! -e "$R/stay" ]; then log "倒计时结束，无人接手"; return 2; fi
+			log "有人接手，留在 initramfs"
+		fi
+		echo "psl-init: 日志 $LOG，模块记录 $R/modules.log；exit = 继续启动，psl-android = 退出后回 Android" > /dev/console
+		setsid cttyhack sh -l < /dev/console > /dev/console 2>&1
+	fi
+	if [ -e "$R/android" ]; then rm -f "$R/android"; boot_android "调试 shell 里执行了 psl-android"; fi
+	return 0
+}

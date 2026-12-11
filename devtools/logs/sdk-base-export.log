@@ -1,0 +1,24 @@
+# sdk/tests/base-export-test.py：强制从当前 stageA rootfs 完整导出一个新底座（临时标签 -unverified → 逐条核对 → 正式标签），再由 clean() 删掉（没有 SDK 镜像引用它）。
+$ /usr/bin/python3 sdk/tests/base-export-test.py 
+# 开始 2026-12-10 19:03:04 EST；cwd=devtools
+[psl 19:03:05] 没有包集合为 64d7a9ba2863 的底座：构建 psl-sdk-base:b35b37a875df（psl-rootfs-aarch64.ext4 只读 loop 挂载 → tar 流 → docker import，不落盘；先导入为 psl-sdk-base:b35b37a875df-unverified）
+[psl 19:03:37]   [sdk-export 00:03:05] 校验 psl-rootfs-aarch64.ext4 的 sha256（与 stageA/out/rootfs/SHA256SUMS 比对）
+[psl 19:03:37]   [sdk-export 00:03:09] 已只读挂载（/dev/loop0 ro）
+[psl 19:03:37]   [sdk-export 00:03:09] 条目数 40846，开始输出 tar 流
+[psl 19:03:37]   [sdk-export 00:03:33] tar 流结束；导出后再次核对 sha256 一致
+[psl 19:03:37] 已导入 psl-sdk-base:b35b37a875df-unverified（33 秒），开始核对
+[psl 19:03:39] 底座核对通过：177 个包；2 个文件 capability；40838 个条目的元数据与 stageA tree.list 一致；29703 个文件的 sha256 与 tree.sha256 一致
+[psl 19:03:39] 底座 psl-sdk-base:b35b37a875df 核对通过（包集合 64d7a9ba2863）
+--- stdout ---
+python 3.9.6
+当前 stageA rootfs ext4 b35b37a875df，包集合 64d7a9ba2863；当前 SDK 镜像的底座 1b75ffb43797
+PASS 从当前 rootfs 导出并核对通过，打了正式标签  — psl-sdk-base:b35b37a875df（34 秒）
+PASS 新底座的标签：包集合、底座配方、导出自的 ext4
+PASS find_base 优先当前 SDK 镜像用的底座  — 1b75ffb43797
+clean：删除 ['底座 7653138d64f2 psl-sdk-base:b35b37a875df（包集合 64d7a9ba2863，导出自 rootfs b35b37a875df）']；跳过 []
+PASS clean() 删掉这个没有 SDK 镜像引用的新底座
+PASS 当前 SDK 镜像和它的底座还在
+
+全部通过
+--- 退出码 0，用时 35.29 s ---
+

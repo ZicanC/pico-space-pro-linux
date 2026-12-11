@@ -1,0 +1,17 @@
+psl_virtio_rpmsg_bus patches (owner next phase: drv-virtio)
+
+virtio_rpmsg_bus.c and rpmsg_internal.h in the parent directory are verbatim
+copies of linux-6.12.58 (tarball sha256 5f1c4c54...13ac, verified tree):
+  virtio_rpmsg_bus.c  sha256 b9834f0068df074e50495cc2ce5e99b6cd2b58f30920d12a9b5c1f9ce266a994
+  rpmsg_internal.h    sha256 04833ce65ecdd183d3baf4293dcc428acd4d009a396e96a5b330c730e71ecea3
+Never edit them; put every change in NNNN-*.patch here. drivers/build.sh
+applies the patches in name order with "patch -p1 -F0 -N" to the staged
+copy (paths a/virtio_rpmsg_bus.c, b/virtio_rpmsg_bus.c relative to the
+module directory); a patch that does not apply fails the build.
+
+Planned (docs/driver-plan.md 5.1):
+  0001-...  (a) REQUIRED: buf_size from the transport config space (u32 at
+           offset 0 via virtio_cread_le when vdev->config->get is set;
+           512..4096 and a power of two, else 512)
+  0002-...  (b) OPTIONAL (IOMMU / real hardware only): fill sg_dma_address
+           in rpmsg_sg_init and the send path; only then PSL_VQ_PREMAPPED

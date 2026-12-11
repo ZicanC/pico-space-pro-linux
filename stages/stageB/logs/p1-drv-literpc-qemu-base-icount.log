@@ -1,0 +1,954 @@
+# bringup run p1-drv-literpc-qemu-base-icount (mainline)  2026-12-11T00:50:43Z
+# runner: stock/bringup/run-mainline.sh (lib.sh sha256 08b4c493ca82c122)
+# kernel: /stageb/out/kernel/base/Image sha256 08bb4f0faba27334
+# dtb: QEMU built-in
+# initramfs: /stageb/out/p1-drv-literpc/base/run/initramfs.cpio.gz wrote /stageb/out/p1-drv-literpc/base/run/initramfs.cpio.gz (1691417 bytes, sha256 6aafb44debd425bf, 3 modules, payload: /stageb/out/p1-drv-literpc/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# modules: 3 (/stageb/out/p1-drv-literpc/base/run/modules.list)
+# payload: out/p1-drv-literpc/payload  transcript: none
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 75211750359f3903 built 2026-12-11T00:50:31Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+# cmd: qemu-system-aarch64 -M virt,gic-version=3 -cpu max -smp 1 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /stageb/out/kernel/base/Image -initrd /stageb/out/p1-drv-literpc/base/run/initramfs.cpio.gz -append 'console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps' -icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm
+[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+[    0.000000][    T0] Linux version 6.12.58-stageb (psl@stageb) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT Thu Nov 13 00:00:00 UTC 2025
+[    0.000000][    T0] KASLR enabled
+[    0.000000][    T0] random: crng init done
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] earlycon: pl11 at MMIO 0x0000000009000000 (options '')
+[    0.000000][    T0] printk: legacy bootconsole [pl11] enabled
+[    0.000000][    T0] efi: UEFI not found.
+[    0.000000][    T0] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+[    0.000000][    T0] Zone ranges:
+[    0.000000][    T0]   DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0]   Normal   empty
+[    0.000000][    T0] Movable zone start for each node
+[    0.000000][    T0] Early memory node ranges
+[    0.000000][    T0]   node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] cma: Reserved 16 MiB at 0x00000000bca00000 on node -1
+[    0.000000][    T0] psci: probing for conduit method from DT.
+[    0.000000][    T0] psci: PSCIv1.1 detected in firmware.
+[    0.000000][    T0] psci: Using standard PSCI v0.2 function IDs
+[    0.000000][    T0] psci: Trusted OS migration not required
+[    0.000000][    T0] psci: SMC Calling Convention v1.0
+[    0.000000][    T0] percpu: Embedded 54 pages/cpu s125784 r65536 d29864 u221184
+[    0.000000][    T0] pcpu-alloc: s125784 r65536 d29864 u221184 alloc=54*4096
+[    0.000000][    T0] pcpu-alloc: [0] 0 
+[    0.000000][    T0] Detected PIPT I-cache on CPU0
+[    0.000000][    T0] CPU features: detected: Address authentication (IMP DEF algorithm)
+[    0.000000][    T0] CPU features: detected: GIC system register CPU interface
+[    0.000000][    T0] CPU features: detected: Stage-1 Permission Indirection Extension (S1PIE)
+[    0.000000][    T0] CPU features: detected: Spectre-v4
+[    0.000000][    T0] alternatives: applying boot alternatives
+[    0.000000][    T0] Kernel command line: console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps
+[    0.000000][    T0] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.000000][    T0] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.000000][    T0] Built 1 zonelists, mobility grouping on.  Total pages: 524288
+[    0.000000][    T0] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000][    T0] software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+[    0.000000][    T0] software IO TLB: area num 1.
+[    0.000000][    T0] software IO TLB: mapped [mem 0x00000000bc600000-0x00000000bc800000] (2MB)
+[    0.000000][    T0] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000][    T0] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000][    T0] rcu: 	RCU event tracing is enabled.
+[    0.000000][    T0] rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=1.
+[    0.000000][    T0] rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+[    0.000000][    T0] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000][    T0] 	Tracing variant of Tasks RCU enabled.
+[    0.000000][    T0] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000][    T0] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+[    0.000000][    T0] RCU Tasks: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=1.
+[    0.000000][    T0] RCU Tasks Trace: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=1.
+[    0.000000][    T0] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000][    T0] GICv3: 256 SPIs implemented
+[    0.000000][    T0] GICv3: 0 Extended SPIs implemented
+[    0.000000][    T0] Root IRQ handler: gic_handle_irq
+[    0.000000][    T0] GICv3: GICv3 features: 16 PPIs
+[    0.000000][    T0] GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+[    0.000000][    T0] GICv3: CPU0: found redistributor 0 region 0:0x00000000080a0000
+[    0.000000][    T0] ITS [mem 0x08080000-0x0809ffff]
+[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Devices @418c0000 (indirect, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Interrupt Collections @418d0000 (flat, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] GICv3: using LPI property table @0x00000000418e0000
+[    0.000000][    T0] GICv3: CPU0: using allocated LPI pending table @0x00000000418f0000
+[    0.000000][    T0] rcu: 	Offload RCU callbacks from CPUs: 0.
+[    0.000000][    T0] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000][    T0] arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+[    0.000000][    T0] clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.000000][    T0] sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+[    0.000068][    T0] kfence: initialized - using 524288 bytes for 63 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.000134][    T0] Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+[    0.000156][    T0] pid_max: default: 32768 minimum: 301
+[    0.000316][    T0] LSM: initializing lsm=capability,selinux
+[    0.000417][    T0] SELinux:  Initializing.
+[    0.000805][    T0] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.000825][    T0] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.001958][    T1] rcu: Hierarchical SRCU implementation.
+[    0.001969][    T1] rcu: 	Max phase no-delay instances is 1000.
+[    0.002493][    T1] EFI services will not be available.
+[    0.002553][    T1] smp: Bringing up secondary CPUs ...
+[    0.002568][    T1] smp: Brought up 1 node, 1 CPU
+[    0.002580][    T1] SMP: Total of 1 processors activated.
+[    0.002592][    T1] CPU: All CPU(s) started at EL1
+[    0.002602][    T1] CPU features: detected: Branch Target Identification
+[    0.002615][    T1] CPU features: detected: 32-bit EL0 Support
+[    0.002627][    T1] CPU features: detected: ARMv8.4 Translation Table Level
+[    0.002641][    T1] CPU features: detected: Instruction cache invalidation not required for I/D coherence
+[    0.002657][    T1] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.002674][    T1] CPU features: detected: Common not Private translations
+[    0.002687][    T1] CPU features: detected: CRC32 instructions
+[    0.002699][    T1] CPU features: detected: Data independent timing control (DIT)
+[    0.002714][    T1] CPU features: detected: E0PD
+[    0.002725][    T1] CPU features: detected: Enhanced Counter Virtualization
+[    0.002738][    T1] CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+[    0.002753][    T1] CPU features: detected: Enhanced Privileged Access Never
+[    0.002767][    T1] CPU features: detected: Enhanced Virtualization Traps
+[    0.002780][    T1] CPU features: detected: FPMR
+[    0.002791][    T1] CPU features: detected: Fine Grained Traps
+[    0.002804][    T1] CPU features: detected: Generic authentication (IMP DEF algorithm)
+[    0.002819][    T1] CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.002832][    T1] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+[    0.002847][    T1] CPU features: detected: LSE atomic instructions
+[    0.002859][    T1] CPU features: detected: Memory Copy and Memory Set instructions
+[    0.002874][    T1] CPU features: detected: Privileged Access Never
+[    0.002887][    T1] CPU features: detected: RAS Extension Support
+[    0.002899][    T1] CPU features: detected: Random Number Generator
+[    0.002912][    T1] CPU features: detected: Speculation barrier (SB)
+[    0.002925][    T1] CPU features: detected: Stage-2 Force Write-Back
+[    0.002938][    T1] CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+[    0.002953][    T1] CPU features: detected: TLB range maintenance instructions
+[    0.002967][    T1] CPU features: detected: WFx with timeout
+[    0.002979][    T1] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.002994][    T1] CPU features: detected: Scalable Vector Extension
+[    0.003016][    T1] alternatives: applying system-wide alternatives
+[    0.004560][    T1] CPU features: detected: Hardware dirty bit management on CPU0
+[    0.004576][    T1] SVE: maximum available vector length 256 bytes per vector
+[    0.004590][    T1] SVE: default vector length 64 bytes per vector
+[    0.004680][    T1] Memory: 2009236K/2097152K available (9536K kernel code, 4688K rwdata, 3212K rodata, 2688K init, 1363K bss, 67356K reserved, 16384K cma-reserved)
+[    0.006986][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.007009][    T1] futex hash table entries: 256 (order: 2, 16384 bytes, linear)
+[    0.007393][    T1] 27344 pages in range for non-PLT usage
+[    0.007397][    T1] 518864 pages in range for PLT usage
+[    0.007531][    T1] pinctrl core: initialized pinctrl subsystem
+[    0.007884][    T1] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.008702][    T1] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+[    0.008872][    T1] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.008979][    T1] audit: initializing netlink subsys (disabled)
+[    0.009038][   T27] audit: type=2000 audit(0.008:1): state=initialized audit_enabled=0 res=1
+[    0.009224][    T1] thermal_sys: Registered thermal governor 'step_wise'
+[    0.009240][    T1] cpuidle: using governor menu
+[    0.009374][    T1] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.009397][    T1] ASID allocator initialised with 65536 entries
+[    0.009489][    T1] Serial: AMBA PL011 UART driver
+[    0.013828][    T1] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+[    0.013851][    T1] printk: legacy console [ttyAMA0] enabled
+[    0.013851][    T1] printk: legacy console [ttyAMA0] enabled
+[    0.013872][    T1] printk: legacy bootconsole [pl11] disabled
+[    0.013872][    T1] printk: legacy bootconsole [pl11] disabled
+[    0.020947][    T1] iommu: Default domain type: Translated
+[    0.020959][    T1] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.021047][    T1] pps_core: LinuxPPS API ver. 1 registered
+[    0.021058][    T1] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <email>
+[    0.021142][    T1] FPGA manager framework
+[    0.021556][    T1] clocksource: Switched to clocksource arch_sys_counter
+[    0.021829][    T1] VFS: Disk quotas dquot_6.6.0
+[    0.021849][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.025033][    T1] NET: Registered PF_INET protocol family
+[    0.025090][    T1] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.029639][    T1] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+[    0.029687][    T1] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.029744][    T1] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.029931][    T1] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
+[    0.030193][    T1] TCP: Hash tables configured (established 16384 bind 16384)
+[    0.030230][    T1] UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.030276][    T1] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.030360][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.030383][    T1] PCI: CLS 0 bytes, default 64
+[    0.031247][    T1] Initialise system trusted keyrings
+[    0.031388][   T37] Unpacking initramfs...
+[    0.033586][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
+[    0.222372][    T1] Key type asymmetric registered
+[    0.222383][    T1] Asymmetric key parser 'x509' registered
+[    0.222417][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+[    0.222430][    T1] io scheduler mq-deadline registered
+[    0.222442][    T1] io scheduler kyber registered
+[    0.222469][    T1] io scheduler bfq registered
+[    0.222980][   T37] Freeing initrd memory: 1648K
+[    0.223475][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    0.223726][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    0.223751][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    0.223777][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    0.223801][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    0.223827][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    0.223861][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    0.223960][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    0.223977][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    0.223993][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    0.224009][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    0.224026][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    0.224051][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    0.224603][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    0.224619][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    0.224636][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    0.230257][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    0.238185][    T1] loop: module loaded
+[    0.238602][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+[    0.238618][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+[    0.239385][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    0.239449][   T11] watchdog: NMI not fully supported
+[    0.239459][   T11] watchdog: Hard watchdog permanently disabled
+[    0.239622][    T1] NET: Registered PF_PACKET protocol family
+[    0.239641][    T1] Key type dns_resolver registered
+[    0.245043][    T1] registered taskstats version 1
+[    0.245078][    T1] Loading compiled-in X.509 certificates
+[    0.254054][    T1] page_owner is disabled
+[    0.254779][    T1] clk: Disabling unused clocks
+[    0.255317][    T1] Freeing unused kernel memory: 2688K
+[    0.255398][    T1] Run /init as init process
+[    0.255408][    T1]   with arguments:
+[    0.255418][    T1]     /init
+[    0.255427][    T1]   with environment:
+[    0.255437][    T1]     HOME=/
+[    0.255447][    T1]     TERM=linux
+psl-init: start: uptime=0.30s kernel=6.12.58-stageb console=ttyAMA0
+psl-init: cmdline: console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps
+psl-init: settings: mdev=daemon pid=81 randomize_va_space=0
+psl-init: loading modules from /modules/modules.list
+[    0.340243][    T1] psl-init: >>> insmod 1 psl_vivian_pci.ko 
+[    0.345408][  T102] psl_vivian_pci: loading out-of-tree module taints kernel.
+psl-init: insmod 1 psl_vivian_pci.ko rc=0 OK
+[    0.477196][    T1] psl-init: >>> insmod 2 psl_literpc.ko 
+[    0.483230][  T112] psl_literpc: registered (mainline target, channel rpmsg_chrdev:A55)
+psl-init: insmod 2 psl_literpc.ko rc=0 OK
+[    0.614635][    T1] psl-init: >>> insmod 3 psl_lrpc_fakebus.ko 
+[    0.620732][  T123] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+[    0.620804][  T123] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+[    0.620817][  T123] psl_lrpc_fakebus: loaded (TEST ONLY loopback rpmsg backend)
+psl-init: insmod 3 psl_lrpc_fakebus.ko rc=0 OK
+psl-init: modules: 3 tried, 3 ok, 0 failed
+psl-init: running /payload/run.sh
+[    0.765287][    T1] psl-init: >>> payload start
+-----BEGIN PSL PAYLOAD-----
+lrpc-payload: kernel 6.12.58-stageb
+Module                  Size  Used by    Tainted: G  
+psl_lrpc_fakebus       24576  0 
+psl_literpc            32768  0 
+psl_vivian_pci         32768  1 psl_literpc
+TAP version 13
+ok 1 - literpc_ctrl0/device/name = 'rpmsg_chrdev:A55' (rpmsg core attribute)
+ok 2 - literpc0 below literpc_ctrl0 and in the class directory
+ok 3 - literpc0 ept_name = 'svr-FIXED_ADDR_0'
+ok 4 - literpc0 name
+ok 5 - literpc0 addr = '0' (name service at 0)
+ok 6 - literpc0 src '0' dst '-1'
+ok 7 - literpc0 kernel_ept = 1
+ok 8 - ctrl addr_used_count 0 addr_released_list_count 0
+ok 9 - class directory has literpc_ctrl0 + literpc0 (2 entries)
+ok 10 - open literpc0 (kernel name service): ret -1 errno 16 (Device or resource busy), want 16 (Device or resource busy)
+ok 11 - open /dev/literpc_ctrl0: ok
+ok 12 - ctrl unknown ioctl: ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 13 - ctrl mainline RPMSG_CREATE_EPT_IOCTL: ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 14 - ctrl DESTROY: ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 15 - ctrl unknown ioctl, NULL arg (command first): ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 16 - ctrl CREATE with NULL arg: ret -1 errno 14 (Bad address), want 14 (Bad address)
+ok 17 - ctrl CREATE with bad pointer: ret -1 errno 14 (Bad address), want 14 (Bad address)
+ok 18 - CREATE svr-echo -> 0, literpc1
+ok 19 - closed endpoint addr = '4294967295'
+ok 20 - attrs src '-1' dst '-1' kernel_ept '0' ept_name 'svr-echo'
+ok 21 - literpc1 below the control device
+ok 22 - CREATE duplicate name -> 0, literpc2 (no check)
+ok 23 - dst stored: '4660'
+ok 24 - CREATE 128-byte name without NUL -> literpc3
+ok 25 - ept_name keeps all 128 bytes (128)
+ok 26 - name = first 31 bytes (31)
+ok 27 - open svr-echo: literpc1 addr 1024, model 1024
+ok 28 - src rewritten with the pool address: '1024'
+ok 29 - second open of literpc1: ret -1 errno 16 (Device or resource busy), want 16 (Device or resource busy)
+ok 30 - addr_used_count = 1
+ok 31 - open client (round robin): literpc4 addr 1025, model 1025
+ok 32 - name query 'echo' -> 0x400 (want 0x400) err 0
+ok 33 - connected_cnt = 1
+ok 34 - name query 'nosuch' -> 0xffffffff
+ok 35 - after close: addr '4294967295', src kept '1024'
+ok 36 - open duplicate svr-echo: literpc2 addr 1026, model 1026
+ok 37 - first svr-echo closed, second open -> 0xffffffff (first match decides)
+ok 38 - reopen svr-echo: literpc1 addr 1027, model 1027
+ok 39 - reopened -> 0x403 (want 0x403)
+ok 40 - open svr-<27 chars>: literpc5 addr 1028, model 1028
+ok 41 - 27-char name + NUL (28 bytes) -> 0x404 (want 0x404)
+ok 42 - 27 bytes without NUL -> 0xffffffff
+ok 43 - 28 bytes without NUL -> 0xffffffff (no fortify trap)
+ok 44 - NUL at byte 29 -> 0xffffffff
+ok 45 - 'echo\0' + trailing bytes -> 0x403
+ok 46 - empty name -> 0xffffffff
+ok 47 - 1000 bytes without NUL -> 0xffffffff
+ok 48 - 'FIXED_ADDR_0' resolves the name service itself -> 0x0
+ok 49 - remote query 'echo': reply 5b0000000000000003040000 (want 5b0000000000000003040000)
+ok 50 - frames shorter than 8 bytes (5, 0): no reply
+ok 51 - 8-byte frame, no name: 7700000000000000ffffffff
+ok 52 - 28 bytes without NUL: 7800000000000000ffffffff (no panic)
+ok 53 - 27 bytes without NUL: 7900000000000000ffffffff
+ok 54 - 1000 bytes without NUL: 7a00000000000000ffffffff
+ok 55 - 'client' (no svr- endpoint): 7b00000000000000ffffffff
+ok 56 - query from address 0 received (cb_cnt:20 -> cb_cnt:21) but not answered (succ:18, fail:0 -> succ:18, fail:0)
+ok 57 - 64-query burst: 64 replies, 64 well-formed
+ok 58 - client -> server write: ret 21 (errno 0 ), want 21
+ok 59 - server read 21 bytes: src 1025 dst 1027 seq 0x11
+ok 60 - server -> client reply: ret 22 (errno 0 ), want 22
+ok 61 - client read 22 bytes: src 1027 dst 1025
+ok 62 - statistics: tx_cnt 'succ:13, fail:0' cb_cnt 'cb_cnt:1'
+ok 63 - write 0 bytes: ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 64 - write 16 bytes (empty payload): ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 65 - write 1017 bytes: ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 66 - write 4096 bytes: ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 67 - write 17 bytes: ret 17 (errno 0 ), want 17
+ok 68 - server read 17 -> 17
+ok 69 - write 1016 bytes (1008-byte payload): ret 1016 (errno 0 ), want 1016
+ok 70 - server read 1016 bytes, payload intact (1016)
+ok 71 - write to dst 0xffffffff (rpmsg layer): ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 72 - read with 20-byte buffer -> 20, prefix intact
+ok 73 - rest of a truncated message is dropped: ret -1 errno 11 (Resource temporarily unavailable), want 11 (Resource temporarily unavailable)
+ok 74 - read with 0-byte buffer: ret 0 (errno 0 ), want 0
+ok 75 - 0-byte read consumed the message: ret -1 errno 11 (Resource temporarily unavailable), want 11 (Resource temporarily unavailable)
+ok 76 - poll on empty queue: 0 revents 0x0 (never POLLOUT)
+ok 77 - poll with a message: revents 0x41
+ok 78 - blocking read woken by a message after 0.30 s
+ok 79 - blocking read interrupted by a signal: ret -1 errno 4 (Interrupted system call), want 4 (Interrupted system call)
+ok 80 - 3000 messages written without reading
+ok 81 - unbounded queue: queue_depth 3000 queue_depth_max 3000
+ok 82 - all 3000 read in order (stopped at 3000)
+ok 83 - O_NONBLOCK write without tx buffer (rpmsg_trysendto value unchanged): ret -1 errno 12 (Cannot allocate memory), want 12 (Cannot allocate memory)
+ok 84 - blocking write waiting for a tx buffer, interrupted (-ERESTARTSYS): ret -1 errno 4 (Interrupted system call), want 4 (Interrupted system call)
+ok 85 - write after tx buffers are back: ret 17 (errno 0 ), want 17
+ok 86 - exactly one message arrived
+ok 87 - force_stall = 1
+ok 88 - write while stalled: ret -1 errno 16 (Device or resource busy), want 16 (Device or resource busy)
+ok 89 - 5-byte write while stalled (stall checked first): ret -1 errno 16 (Device or resource busy), want 16 (Device or resource busy)
+ok 90 - pcie_stall_cnt = 2
+ok 91 - read not gated by the stall: ret -1 errno 11 (Resource temporarily unavailable), want 11 (Resource temporarily unavailable)
+ok 92 - name service sends no reply while stalled
+ok 93 - force_stall = 0
+ok 94 - write after the stall: ret 17 (errno 0 ), want 17
+ok 95 - message delivered
+ok 96 - open literpc2 for DESTROY: literpc2 addr 1029, model 1029
+ok 97 - endpoint unknown ioctl: ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 98 - endpoint CREATE ioctl: ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 99 - DESTROY on literpc2: ret 0 (errno 0 ), want 0
+ok 100 - sysfs entry gone after DESTROY
+ok 101 - read after DESTROY: ret -1 errno 32 (Broken pipe), want 32 (Broken pipe)
+ok 102 - write after DESTROY: ret -1 errno 32 (Broken pipe), want 32 (Broken pipe)
+ok 103 - poll after DESTROY: revents 0x8
+ok 104 - second DESTROY (idempotent): ret 0 (errno 0 ), want 0
+ok 105 - close after DESTROY: ret 0 (errno 0 ), want 0
+ok 106 - pool counters 2/4, model 2/4
+ok 107 - the freed number is reused: literpc2
+ok 108 - client closed: addr '4294967295' src '1025'
+ok 109 - reopen client (new pool address): literpc4 addr 1030, model 1030
+ok 110 - fixed src 0x300: addr '768'
+ok 111 - CREATE with a fixed src already in use succeeds (literpc7)
+ok 112 - open with a conflicting fixed src: ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 113 - open with fixed src 0 (name service owns it): ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 114 - fixed src = next pool address 0x407: open ok
+ok 115 - pool address 0x407 taken on the bus: ret -1 errno 22 (Invalid argument), want 22 (Invalid argument)
+ok 116 - retry gets the following address: literpc10 addr 1032, model 1032
+[    4.637475][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+[    4.637635][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+ok 117 - fake bus channel 0
+ok 118 - channel removed: class directory empty (0)
+[    4.638234][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+[    4.638270][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+ok 119 - fake bus channel 1
+ok 120 - new channel: literpc_ctrl0 + literpc0 = name service again
+ok 121 - 1030 endpoint devices created, literpc1/515/1030 = p0/p514/p1029
+ok 122 - first round: 1024 opens get 0x400..0x7ff in order (0 mismatches)
+[    4.853431][  T152] literpc literpc1025: address pool 0x400..0x7ff exhausted
+ok 123 - 1025th open: pool exhausted: ret -1 errno 12 (Cannot allocate memory), want 12 (Cannot allocate memory)
+ok 124 - addr_used_count = 1024
+ok 125 - released list holds 100 (100)
+ok 126 - after wrap: lowest free not recently released: literpc1025 addr 1024, model 1024
+ok 127 -   = 0x400 (1024)
+ok 128 - all free ones recently released: round robin: literpc1026 addr 1025, model 1025
+ok 129 -   = 0x401 (1025)
+ok 130 - 4000 random open/close operations match the reference model (0 mismatches)
+ok 131 - all closed: used 0 released-list 100 (model 100)
+ok 132 - ctrl + two endpoints open before channel removal
+[    5.537044][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+[    5.537202][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+ok 133 - fake bus channel 0
+ok 134 - blocked reader woken with EPIPE by channel removal
+ok 135 - read on an fd of a removed channel: ret -1 errno 32 (Broken pipe), want 32 (Broken pipe)
+ok 136 - write on an fd of a removed channel: ret -1 errno 32 (Broken pipe), want 32 (Broken pipe)
+ok 137 - poll: revents 0x8
+ok 138 - DESTROY after removal: ret 0 (errno 0 ), want 0
+ok 139 - all 1031 endpoint devices removed with the channel (0 entries left)
+ok 140 - CREATE on the old control fd: ret -1 errno 19 (No such device), want 19 (No such device)
+[    5.541695][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+[    5.541730][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+ok 141 - fake bus channel 1
+ok 142 - new cycle with old fds still open: literpc_ctrl0 + literpc0 (2 entries)
+ok 143 - first endpoint of the new cycle is literpc1
+ok 144 - fresh pool after the new cycle: literpc1 addr 1024, model 1024
+ok 145 - name service answers again
+1..145
+LRPC-TEST: PASS 145/145
+lrpc-payload: lrpc_test exit=0
+[    5.545907][  T155] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+[    5.545982][  T155] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+lrpc-payload: rmmod psl_lrpc_fakebus ok
+lrpc-payload: class entries after channel removal: 0
+lrpc-payload: rmmod psl_literpc ok
+[    5.581921][  T160] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+[    5.581935][  T160] psl_lrpc_fakebus: loaded (TEST ONLY loopback rpmsg backend)
+[    5.583488][  T161] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+[    5.583579][  T161] psl_literpc: registered (mainline target, channel rpmsg_chrdev:A55)
+lrpc-payload: late probe ok: literpc0 literpc_ctrl0 
+[    5.589541][  T168] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+lrpc-payload: rmmod psl_literpc (channel present) ok
+[    5.606181][  T169] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+lrpc-payload: kernel log: no BUG/WARNING/KASAN/UBSAN/lockdep reports since the payload started
+[    0.614635][    T1] psl-init: >>> insmod 3 psl_lrpc_fakebus.ko 
+[    0.620732][  T123] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+[    0.620804][  T123] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+[    0.620817][  T123] psl_lrpc_fakebus: loaded (TEST ONLY loopback rpmsg backend)
+[    4.637475][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+[    4.637635][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+[    4.638234][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+[    4.638270][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+[    5.537044][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+[    5.537202][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+[    5.541695][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+[    5.541730][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+[    5.545907][  T155] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+[    5.545982][  T155] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+[    5.581921][  T160] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+[    5.581935][  T160] psl_lrpc_fakebus: loaded (TEST ONLY loopback rpmsg backend)
+[    5.583488][  T161] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+[    5.583579][  T161] psl_literpc: registered (mainline target, channel rpmsg_chrdev:A55)
+[    5.589541][  T168] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+[    5.606181][  T169] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+LRPC-PAYLOAD: PASS
+-----END PSL PAYLOAD-----
+[    5.637687][    T1] psl-init: >>> payload end rc=0
+psl-init: payload rc=0
+-----BEGIN PSL SUMMARY-----
+kernel=6.12.58-stageb
+uptime_at_init=0.30
+modules_tried=3
+modules_ok=3
+modules_failed=0
+payload_rc=0
+tainted=4096
+randomize_va_space=0
+mdev=daemon(81,alive)
+-----END PSL SUMMARY-----
+-----BEGIN PSL MODULES-----
+1	psl_vivian_pci.ko	49168	f2b840f0105bbee5	0	OK	/stageb/out/p1-drv-literpc/base/mods/psl_vivian_pci.ko	
+2	psl_literpc.ko	57784	599e4ce036e6593d	0	OK	/stageb/out/p1-drv-literpc/base/mods/psl_literpc.ko	
+3	psl_lrpc_fakebus.ko	37656	663a0e4b1c267d0f	0	OK	/stageb/out/p1-drv-literpc/base/mods/psl_lrpc_fakebus.ko	
+-----END PSL MODULES-----
+-----BEGIN PSL MODULE-DMESG 001-psl_vivian_pci.ko-----
+<4>[    0.345408][  T102] psl_vivian_pci: loading out-of-tree module taints kernel.
+-----END PSL MODULE-DMESG 001-psl_vivian_pci.ko-----
+-----BEGIN PSL MODULE-DMESG 002-psl_literpc.ko-----
+<6>[    0.483230][  T112] psl_literpc: registered (mainline target, channel rpmsg_chrdev:A55)
+-----END PSL MODULE-DMESG 002-psl_literpc.ko-----
+-----BEGIN PSL MODULE-DMESG 003-psl_lrpc_fakebus.ko-----
+<6>[    0.620732][  T123] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+<6>[    0.620804][  T123] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+<6>[    0.620817][  T123] psl_lrpc_fakebus: loaded (TEST ONLY loopback rpmsg backend)
+-----END PSL MODULE-DMESG 003-psl_lrpc_fakebus.ko-----
+-----BEGIN PSL NEW-AFTER-MODULES-----
+debugfs-top: psl_literpc
+debugfs-top: psl_lrpc_fakebus
+dev-nodes: /dev/literpc0
+dev-nodes: /dev/literpc_ctrl0
+pci-drivers: psl_vivian_pci
+proc-devices: 244 literpc
+sys-class: literpc
+sys-module: psl_literpc
+sys-module: psl_lrpc_fakebus
+sys-module: psl_vivian_pci
+-----END PSL NEW-AFTER-MODULES-----
+-----BEGIN PSL STATE PROC-MODULES-----
+psl_vivian_pci 32768 0 - Live 0xffffffdb9907d000 (O)
+-----END PSL STATE PROC-MODULES-----
+-----BEGIN PSL STATE MODULE-TAINTS-----
+psl_vivian_pci taint=O refcnt=0 holders=
+-----END PSL STATE MODULE-TAINTS-----
+-----BEGIN PSL STATE TAINTED-----
+4096
+-----END PSL STATE TAINTED-----
+-----BEGIN PSL STATE PROC-DEVICES-----
+Character devices:
+  1 mem
+  2 pty
+  3 ttyp
+  4 ttyS
+  5 /dev/tty
+  5 /dev/console
+  5 /dev/ptmx
+ 10 misc
+ 13 input
+128 ptm
+136 pts
+204 ttyAMA
+245 binder
+246 uio
+247 ttynull
+248 bsg
+249 remoteproc
+250 pps
+251 rtc
+252 dma_heap
+253 rpmsg_char
+254 gpiochip
+
+Block devices:
+  7 loop
+259 blkext
+-----END PSL STATE PROC-DEVICES-----
+-----BEGIN PSL STATE PROC-MISC-----
+257 cpu_dma_latency
+256 udmabuf
+237 loop-control
+183 hw_random
+-----END PSL STATE PROC-MISC-----
+-----BEGIN PSL STATE PROC-INTERRUPTS-----
+           CPU0       
+ 11:        380     GICv3  27 Level     arch_timer
+ 13:          0     GICv3  33 Level     uart-pl011
+ 15:          0     GICv3  34 Level     rtc-pl031
+ 16:          0     GICv3  23 Level     arm-pmu
+IPI0:         0       Rescheduling interrupts
+IPI1:         0       Function call interrupts
+IPI2:         0       CPU stop interrupts
+IPI3:         0       CPU stop NMIs
+IPI4:         0       Timer broadcast interrupts
+IPI5:         0       IRQ work interrupts
+IPI6:         0       CPU backtrace interrupts
+IPI7:         0       KGDB roundup interrupts
+Err:          0
+-----END PSL STATE PROC-INTERRUPTS-----
+-----BEGIN PSL STATE PROC-IOMEM-----
+08000000-0800ffff : GICD
+080a0000-08ffffff : GICR
+09000000-09000fff : pl011@9000000
+  09000000-09000fff : 9000000.pl011 pl011@9000000
+09010000-09010fff : pl031@9010000
+  09010000-09010fff : rtc-pl031
+09030000-09030fff : pl061@9030000
+  09030000-09030fff : 9030000.pl061 pl061@9030000
+10000000-3efeffff : pcie@10000000
+40000000-bfffffff : System RAM
+  40200000-40e8ffff : Kernel code
+  40e90000-4112ffff : reserved
+  41130000-4172ffff : Kernel data
+  47fff000-4819cfff : reserved
+  48200000-482fffff : reserved
+  bc600000-bf9fffff : reserved
+  bfa05000-bfa1cfff : reserved
+  bfa1d000-bfb1dfff : reserved
+  bfb1e000-bfb1efff : reserved
+  bfb1f000-bfb54fff : reserved
+  bfb57000-bfb57fff : reserved
+  bfb58000-bfb58fff : reserved
+  bfb59000-bfb79fff : reserved
+  bfb7a000-bfb83fff : reserved
+  bfb84000-bfffffff : reserved
+4010000000-401fffffff : PCI ECAM
+8000000000-ffffffffff : pcie@10000000
+-----END PSL STATE PROC-IOMEM-----
+-----BEGIN PSL STATE PCI-DEVICES-----
+0000:00:00.0 id=0x1b36:0x0008 class=0x060000 driver=- irq=0 msi_irqs=- msi_bus=1
+-----END PSL STATE PCI-DEVICES-----
+-----BEGIN PSL STATE PCI-CAPS-----
+0000:00:00.0 1b36:0008 caps: none
+-----END PSL STATE PCI-CAPS-----
+-----BEGIN PSL STATE PCI-DRIVERS-----
+8250_pericom    exar_serial     psl_vivian_pci
+cn10k_rng       pcieport        serial
+-----END PSL STATE PCI-DRIVERS-----
+-----BEGIN PSL STATE PLATFORM-DEVICES-----
+0.flash driver=-
+4010000000.pcie driver=pci-host-generic
+9020000.fw-cfg driver=-
+a000000.virtio_mmio driver=-
+a000200.virtio_mmio driver=-
+a000400.virtio_mmio driver=-
+a000600.virtio_mmio driver=-
+a000800.virtio_mmio driver=-
+a000a00.virtio_mmio driver=-
+a000c00.virtio_mmio driver=-
+a000e00.virtio_mmio driver=-
+a001000.virtio_mmio driver=-
+a001200.virtio_mmio driver=-
+a001400.virtio_mmio driver=-
+a001600.virtio_mmio driver=-
+a001800.virtio_mmio driver=-
+a001a00.virtio_mmio driver=-
+a001c00.virtio_mmio driver=-
+a001e00.virtio_mmio driver=-
+a002000.virtio_mmio driver=-
+a002200.virtio_mmio driver=-
+a002400.virtio_mmio driver=-
+a002600.virtio_mmio driver=-
+a002800.virtio_mmio driver=-
+a002a00.virtio_mmio driver=-
+a002c00.virtio_mmio driver=-
+a002e00.virtio_mmio driver=-
+a003000.virtio_mmio driver=-
+a003200.virtio_mmio driver=-
+a003400.virtio_mmio driver=-
+a003600.virtio_mmio driver=-
+a003800.virtio_mmio driver=-
+a003a00.virtio_mmio driver=-
+a003c00.virtio_mmio driver=-
+a003e00.virtio_mmio driver=-
+alarmtimer.0.auto driver=alarmtimer
+gpio-keys driver=-
+platform-bus@c000000 driver=-
+pmu driver=armv8-pmu
+psci driver=-
+psci-cpuidle driver=-
+reg-dummy driver=reg-dummy
+serial8250 driver=serial8250
+timer driver=-
+-----END PSL STATE PLATFORM-DEVICES-----
+-----BEGIN PSL STATE PLATFORM-DRIVERS-----
+alarmtimer           pci-host-generic     simple-reset
+armv8-pmu            pinctrl-single       smccc_trng
+basic-mmio-gpio      psci-cpuidle         sram
+dw-apb-uart          ramoops              syscon
+dw-pcie              rcpm                 syscon-poweroff
+gpio-clk             reg-dummy            syscon-reboot
+gpio-regulator       reg-fixed-voltage    syscon-reboot-mode
+gpio-syscon          rproc-virtio         vexpress-osc
+kirin-pcie           sbsa-uart            vexpress-syscfg
+of_fixed_clk         sdei                 vexpress-sysreg
+of_fixed_factor_clk  serial8250
+of_serial            simple-pm-bus
+-----END PSL STATE PLATFORM-DRIVERS-----
+-----BEGIN PSL STATE VIRTIO-DEVICES-----
+-----END PSL STATE VIRTIO-DEVICES-----
+-----BEGIN PSL STATE RPMSG-DEVICES-----
+-----END PSL STATE RPMSG-DEVICES-----
+-----BEGIN PSL STATE SYS-BUS-----
+amba          cpu           nvmem-layout  rpmsg         workqueue
+auxiliary     event_source  pci           serial
+clockevents   gpio          pci-epf       serial-base
+clocksource   memory        pci_express   soc
+container     nvmem         platform      virtio
+-----END PSL STATE SYS-BUS-----
+-----BEGIN PSL STATE SYS-CLASS-----
+bdi           dma_heap      misc          pps           tty
+block         firmware      net           regulator     uio
+bsg           fpga_manager  pci_bus       remoteproc    wakeup
+devcoredump   input         pci_epc       rpmsg
+devlink       iommu         phy           rtc
+dma           mem           power_supply  thermal
+-----END PSL STATE SYS-CLASS-----
+-----BEGIN PSL STATE DEV-----
+total 0
+crw-rw----    1 0        0           5,   1 Jan  1 00:00 console
+crw-rw----    1 0        0          10, 257 Jan  1 00:00 cpu_dma_latency
+crw-rw----    1 0        0           1,   7 Jan  1 00:00 full
+crw-rw----    1 0        0         254,   0 Jan  1 00:00 gpiochip0
+crw-rw----    1 0        0          10, 183 Jan  1 00:00 hwrng
+crw-rw----    1 0        0           1,  11 Jan  1 00:00 kmsg
+crw-rw----    1 0        0          10, 237 Jan  1 00:00 loop-control
+brw-rw----    1 0        0           7,   0 Jan  1 00:00 loop0
+brw-rw----    1 0        0           7,   1 Jan  1 00:00 loop1
+brw-rw----    1 0        0           7,   2 Jan  1 00:00 loop2
+brw-rw----    1 0        0           7,   3 Jan  1 00:00 loop3
+brw-rw----    1 0        0           7,   4 Jan  1 00:00 loop4
+brw-rw----    1 0        0           7,   5 Jan  1 00:00 loop5
+brw-rw----    1 0        0           7,   6 Jan  1 00:00 loop6
+brw-rw----    1 0        0           7,   7 Jan  1 00:00 loop7
+crw-rw----    1 0        0           1,   1 Jan  1 00:00 mem
+crw-rw----    1 0        0           1,   3 Jan  1 00:00 null
+crw-rw----    1 0        0           5,   2 Jan  1 00:00 ptmx
+drwxr-xr-x    2 0        0                0 Jan  1 00:00 pts
+crw-rw----    1 0        0           2,   0 Jan  1 00:00 ptyp0
+crw-rw----    1 0        0           2,   1 Jan  1 00:00 ptyp1
+crw-rw----    1 0        0           2,   2 Jan  1 00:00 ptyp2
+crw-rw----    1 0        0           2,   3 Jan  1 00:00 ptyp3
+crw-rw----    1 0        0           2,   4 Jan  1 00:00 ptyp4
+crw-rw----    1 0        0           2,   5 Jan  1 00:00 ptyp5
+crw-rw----    1 0        0           2,   6 Jan  1 00:00 ptyp6
+crw-rw----    1 0        0           2,   7 Jan  1 00:00 ptyp7
+crw-rw----    1 0        0           2,   8 Jan  1 00:00 ptyp8
+crw-rw----    1 0        0           2,   9 Jan  1 00:00 ptyp9
+crw-rw----    1 0        0           2,  10 Jan  1 00:00 ptypa
+crw-rw----    1 0        0           2,  11 Jan  1 00:00 ptypb
+crw-rw----    1 0        0           2,  12 Jan  1 00:00 ptypc
+crw-rw----    1 0        0           2,  13 Jan  1 00:00 ptypd
+crw-rw----    1 0        0           2,  14 Jan  1 00:00 ptype
+crw-rw----    1 0        0           2,  15 Jan  1 00:00 ptypf
+crw-rw----    1 0        0           1,   8 Jan  1 00:00 random
+crw-rw----    1 0        0         251,   0 Jan  1 00:00 rtc0
+drwxr-xr-x    2 0        0               40 Jan  1 00:00 shm
+crw-rw----    1 0        0           5,   0 Jan  1 00:00 tty
+crw-rw----    1 0        0         204,  64 Jan  1 00:00 ttyAMA0
+crw-rw----    1 0        0           4,  64 Jan  1 00:00 ttyS0
+crw-rw----    1 0        0           4,  65 Jan  1 00:00 ttyS1
+crw-rw----    1 0        0           4,  66 Jan  1 00:00 ttyS2
+crw-rw----    1 0        0           4,  67 Jan  1 00:00 ttyS3
+crw-rw----    1 0        0         247,   0 Jan  1 00:00 ttynull
+crw-rw----    1 0        0           3,   0 Jan  1 00:00 ttyp0
+crw-rw----    1 0        0           3,   1 Jan  1 00:00 ttyp1
+crw-rw----    1 0        0           3,   2 Jan  1 00:00 ttyp2
+crw-rw----    1 0        0           3,   3 Jan  1 00:00 ttyp3
+crw-rw----    1 0        0           3,   4 Jan  1 00:00 ttyp4
+crw-rw----    1 0        0           3,   5 Jan  1 00:00 ttyp5
+crw-rw----    1 0        0           3,   6 Jan  1 00:00 ttyp6
+crw-rw----    1 0        0           3,   7 Jan  1 00:00 ttyp7
+crw-rw----    1 0        0           3,   8 Jan  1 00:00 ttyp8
+crw-rw----    1 0        0           3,   9 Jan  1 00:00 ttyp9
+crw-rw----    1 0        0           3,  10 Jan  1 00:00 ttypa
+crw-rw----    1 0        0           3,  11 Jan  1 00:00 ttypb
+crw-rw----    1 0        0           3,  12 Jan  1 00:00 ttypc
+crw-rw----    1 0        0           3,  13 Jan  1 00:00 ttypd
+crw-rw----    1 0        0           3,  14 Jan  1 00:00 ttype
+crw-rw----    1 0        0           3,  15 Jan  1 00:00 ttypf
+crw-rw----    1 0        0          10, 256 Jan  1 00:00 udmabuf
+crw-rw----    1 0        0           1,   9 Jan  1 00:00 urandom
+crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
+-----END PSL STATE DEV-----
+-----BEGIN PSL DMESG-----
+<6>[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+<5>[    0.000000][    T0] Linux version 6.12.58-stageb (psl@stageb) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT Thu Nov 13 00:00:00 UTC 2025
+<6>[    0.000000][    T0] KASLR enabled
+<5>[    0.000000][    T0] random: crng init done
+<6>[    0.000000][    T0] Machine model: linux,dummy-virt
+<6>[    0.000000][    T0] earlycon: pl11 at MMIO 0x0000000009000000 (options '')
+<6>[    0.000000][    T0] printk: legacy bootconsole [pl11] enabled
+<6>[    0.000000][    T0] efi: UEFI not found.
+<6>[    0.000000][    T0] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+<6>[    0.000000][    T0] Zone ranges:
+<6>[    0.000000][    T0]   DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0]   Normal   empty
+<6>[    0.000000][    T0] Movable zone start for each node
+<6>[    0.000000][    T0] Early memory node ranges
+<6>[    0.000000][    T0]   node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0] cma: Reserved 16 MiB at 0x00000000bca00000 on node -1
+<6>[    0.000000][    T0] psci: probing for conduit method from DT.
+<6>[    0.000000][    T0] psci: PSCIv1.1 detected in firmware.
+<6>[    0.000000][    T0] psci: Using standard PSCI v0.2 function IDs
+<6>[    0.000000][    T0] psci: Trusted OS migration not required
+<6>[    0.000000][    T0] psci: SMC Calling Convention v1.0
+<6>[    0.000000][    T0] percpu: Embedded 54 pages/cpu s125784 r65536 d29864 u221184
+<7>[    0.000000][    T0] pcpu-alloc: s125784 r65536 d29864 u221184 alloc=54*4096
+<7>[    0.000000][    T0] pcpu-alloc: [0] 0 
+<6>[    0.000000][    T0] Detected PIPT I-cache on CPU0
+<6>[    0.000000][    T0] CPU features: detected: Address authentication (IMP DEF algorithm)
+<6>[    0.000000][    T0] CPU features: detected: GIC system register CPU interface
+<6>[    0.000000][    T0] CPU features: detected: Stage-1 Permission Indirection Extension (S1PIE)
+<6>[    0.000000][    T0] CPU features: detected: Spectre-v4
+<6>[    0.000000][    T0] alternatives: applying boot alternatives
+<5>[    0.000000][    T0] Kernel command line: console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps
+<6>[    0.000000][    T0] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+<6>[    0.000000][    T0] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+<6>[    0.000000][    T0] Built 1 zonelists, mobility grouping on.  Total pages: 524288
+<6>[    0.000000][    T0] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+<6>[    0.000000][    T0] software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+<6>[    0.000000][    T0] software IO TLB: area num 1.
+<6>[    0.000000][    T0] software IO TLB: mapped [mem 0x00000000bc600000-0x00000000bc800000] (2MB)
+<6>[    0.000000][    T0] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+<6>[    0.000000][    T0] rcu: Preemptible hierarchical RCU implementation.
+<6>[    0.000000][    T0] rcu: 	RCU event tracing is enabled.
+<6>[    0.000000][    T0] rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=1.
+<6>[    0.000000][    T0] rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+<6>[    0.000000][    T0] 	Trampoline variant of Tasks RCU enabled.
+<6>[    0.000000][    T0] 	Tracing variant of Tasks RCU enabled.
+<6>[    0.000000][    T0] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+<6>[    0.000000][    T0] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+<6>[    0.000000][    T0] RCU Tasks: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=1.
+<6>[    0.000000][    T0] RCU Tasks Trace: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=1.
+<6>[    0.000000][    T0] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+<6>[    0.000000][    T0] GICv3: 256 SPIs implemented
+<6>[    0.000000][    T0] GICv3: 0 Extended SPIs implemented
+<6>[    0.000000][    T0] Root IRQ handler: gic_handle_irq
+<6>[    0.000000][    T0] GICv3: GICv3 features: 16 PPIs
+<6>[    0.000000][    T0] GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+<6>[    0.000000][    T0] GICv3: CPU0: found redistributor 0 region 0:0x00000000080a0000
+<6>[    0.000000][    T0] ITS [mem 0x08080000-0x0809ffff]
+<6>[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Devices @418c0000 (indirect, esz 8, psz 64K, shr 1)
+<6>[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Interrupt Collections @418d0000 (flat, esz 8, psz 64K, shr 1)
+<6>[    0.000000][    T0] GICv3: using LPI property table @0x00000000418e0000
+<6>[    0.000000][    T0] GICv3: CPU0: using allocated LPI pending table @0x00000000418f0000
+<6>[    0.000000][    T0] rcu: 	Offload RCU callbacks from CPUs: 0.
+<6>[    0.000000][    T0] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+<6>[    0.000000][    T0] arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+<6>[    0.000000][    T0] clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+<6>[    0.000000][    T0] sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+<6>[    0.000068][    T0] kfence: initialized - using 524288 bytes for 63 objects at 0x(____ptrval____)-0x(____ptrval____)
+<6>[    0.000134][    T0] Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+<6>[    0.000156][    T0] pid_max: default: 32768 minimum: 301
+<6>[    0.000316][    T0] LSM: initializing lsm=capability,selinux
+<6>[    0.000417][    T0] SELinux:  Initializing.
+<6>[    0.000805][    T0] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+<6>[    0.000825][    T0] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+<6>[    0.001958][    T1] rcu: Hierarchical SRCU implementation.
+<6>[    0.001969][    T1] rcu: 	Max phase no-delay instances is 1000.
+<6>[    0.002493][    T1] EFI services will not be available.
+<6>[    0.002553][    T1] smp: Bringing up secondary CPUs ...
+<6>[    0.002568][    T1] smp: Brought up 1 node, 1 CPU
+<6>[    0.002580][    T1] SMP: Total of 1 processors activated.
+<6>[    0.002592][    T1] CPU: All CPU(s) started at EL1
+<6>[    0.002602][    T1] CPU features: detected: Branch Target Identification
+<6>[    0.002615][    T1] CPU features: detected: 32-bit EL0 Support
+<6>[    0.002627][    T1] CPU features: detected: ARMv8.4 Translation Table Level
+<6>[    0.002641][    T1] CPU features: detected: Instruction cache invalidation not required for I/D coherence
+<6>[    0.002657][    T1] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+<6>[    0.002674][    T1] CPU features: detected: Common not Private translations
+<6>[    0.002687][    T1] CPU features: detected: CRC32 instructions
+<6>[    0.002699][    T1] CPU features: detected: Data independent timing control (DIT)
+<6>[    0.002714][    T1] CPU features: detected: E0PD
+<6>[    0.002725][    T1] CPU features: detected: Enhanced Counter Virtualization
+<6>[    0.002738][    T1] CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+<6>[    0.002753][    T1] CPU features: detected: Enhanced Privileged Access Never
+<6>[    0.002767][    T1] CPU features: detected: Enhanced Virtualization Traps
+<6>[    0.002780][    T1] CPU features: detected: FPMR
+<6>[    0.002791][    T1] CPU features: detected: Fine Grained Traps
+<6>[    0.002804][    T1] CPU features: detected: Generic authentication (IMP DEF algorithm)
+<6>[    0.002819][    T1] CPU features: detected: RCpc load-acquire (LDAPR)
+<6>[    0.002832][    T1] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+<6>[    0.002847][    T1] CPU features: detected: LSE atomic instructions
+<6>[    0.002859][    T1] CPU features: detected: Memory Copy and Memory Set instructions
+<6>[    0.002874][    T1] CPU features: detected: Privileged Access Never
+<6>[    0.002887][    T1] CPU features: detected: RAS Extension Support
+<6>[    0.002899][    T1] CPU features: detected: Random Number Generator
+<6>[    0.002912][    T1] CPU features: detected: Speculation barrier (SB)
+<6>[    0.002925][    T1] CPU features: detected: Stage-2 Force Write-Back
+<6>[    0.002938][    T1] CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+<6>[    0.002953][    T1] CPU features: detected: TLB range maintenance instructions
+<6>[    0.002967][    T1] CPU features: detected: WFx with timeout
+<6>[    0.002979][    T1] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+<6>[    0.002994][    T1] CPU features: detected: Scalable Vector Extension
+<6>[    0.003016][    T1] alternatives: applying system-wide alternatives
+<6>[    0.004560][    T1] CPU features: detected: Hardware dirty bit management on CPU0
+<6>[    0.004576][    T1] SVE: maximum available vector length 256 bytes per vector
+<6>[    0.004590][    T1] SVE: default vector length 64 bytes per vector
+<6>[    0.004680][    T1] Memory: 2009236K/2097152K available (9536K kernel code, 4688K rwdata, 3212K rodata, 2688K init, 1363K bss, 67356K reserved, 16384K cma-reserved)
+<6>[    0.006986][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+<6>[    0.007009][    T1] futex hash table entries: 256 (order: 2, 16384 bytes, linear)
+<6>[    0.007393][    T1] 27344 pages in range for non-PLT usage
+<6>[    0.007397][    T1] 518864 pages in range for PLT usage
+<6>[    0.007531][    T1] pinctrl core: initialized pinctrl subsystem
+<6>[    0.007884][    T1] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+<6>[    0.008702][    T1] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+<6>[    0.008872][    T1] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+<6>[    0.008979][    T1] audit: initializing netlink subsys (disabled)
+<5>[    0.009038][   T27] audit: type=2000 audit(0.008:1): state=initialized audit_enabled=0 res=1
+<6>[    0.009224][    T1] thermal_sys: Registered thermal governor 'step_wise'
+<6>[    0.009240][    T1] cpuidle: using governor menu
+<6>[    0.009374][    T1] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+<6>[    0.009397][    T1] ASID allocator initialised with 65536 entries
+<6>[    0.009489][    T1] Serial: AMBA PL011 UART driver
+<6>[    0.013828][    T1] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+<6>[    0.013851][    T1] printk: legacy console [ttyAMA0] enabled
+<6>[    0.013872][    T1] printk: legacy bootconsole [pl11] disabled
+<6>[    0.020947][    T1] iommu: Default domain type: Translated
+<6>[    0.020959][    T1] iommu: DMA domain TLB invalidation policy: strict mode
+<6>[    0.021047][    T1] pps_core: LinuxPPS API ver. 1 registered
+<6>[    0.021058][    T1] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <email>
+<6>[    0.021142][    T1] FPGA manager framework
+<6>[    0.021556][    T1] clocksource: Switched to clocksource arch_sys_counter
+<5>[    0.021829][    T1] VFS: Disk quotas dquot_6.6.0
+<6>[    0.021849][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+<6>[    0.025033][    T1] NET: Registered PF_INET protocol family
+<6>[    0.025090][    T1] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+<6>[    0.029639][    T1] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+<6>[    0.029687][    T1] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+<6>[    0.029744][    T1] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+<6>[    0.029931][    T1] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
+<6>[    0.030193][    T1] TCP: Hash tables configured (established 16384 bind 16384)
+<6>[    0.030230][    T1] UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
+<6>[    0.030276][    T1] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+<6>[    0.030360][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
+<6>[    0.030383][    T1] PCI: CLS 0 bytes, default 64
+<5>[    0.031247][    T1] Initialise system trusted keyrings
+<6>[    0.031388][   T37] Unpacking initramfs...
+<6>[    0.033586][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
+<5>[    0.222372][    T1] Key type asymmetric registered
+<5>[    0.222383][    T1] Asymmetric key parser 'x509' registered
+<6>[    0.222417][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+<6>[    0.222430][    T1] io scheduler mq-deadline registered
+<6>[    0.222442][    T1] io scheduler kyber registered
+<6>[    0.222469][    T1] io scheduler bfq registered
+<6>[    0.222980][   T37] Freeing initrd memory: 1648K
+<6>[    0.223475][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+<6>[    0.223726][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+<6>[    0.223751][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+<6>[    0.223777][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+<6>[    0.223801][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+<4>[    0.223827][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+<6>[    0.223861][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+<6>[    0.223960][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+<6>[    0.223977][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+<6>[    0.223993][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+<6>[    0.224009][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+<6>[    0.224026][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+<6>[    0.224051][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+<6>[    0.224603][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+<6>[    0.224619][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+<6>[    0.224636][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+<6>[    0.230257][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+<6>[    0.238185][    T1] loop: module loaded
+<6>[    0.238602][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+<6>[    0.238618][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+<6>[    0.239385][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+<6>[    0.239449][   T11] watchdog: NMI not fully supported
+<6>[    0.239459][   T11] watchdog: Hard watchdog permanently disabled
+<6>[    0.239622][    T1] NET: Registered PF_PACKET protocol family
+<5>[    0.239641][    T1] Key type dns_resolver registered
+<6>[    0.245043][    T1] registered taskstats version 1
+<5>[    0.245078][    T1] Loading compiled-in X.509 certificates
+<6>[    0.254054][    T1] page_owner is disabled
+<6>[    0.254779][    T1] clk: Disabling unused clocks
+<6>[    0.255317][    T1] Freeing unused kernel memory: 2688K
+<6>[    0.255398][    T1] Run /init as init process
+<7>[    0.255408][    T1]   with arguments:
+<7>[    0.255418][    T1]     /init
+<7>[    0.255427][    T1]   with environment:
+<7>[    0.255437][    T1]     HOME=/
+<7>[    0.255447][    T1]     TERM=linux
+<12>[    0.340243][    T1] psl-init: >>> insmod 1 psl_vivian_pci.ko 
+<4>[    0.345408][  T102] psl_vivian_pci: loading out-of-tree module taints kernel.
+<12>[    0.477196][    T1] psl-init: >>> insmod 2 psl_literpc.ko 
+<6>[    0.483230][  T112] psl_literpc: registered (mainline target, channel rpmsg_chrdev:A55)
+<12>[    0.614635][    T1] psl-init: >>> insmod 3 psl_lrpc_fakebus.ko 
+<6>[    0.620732][  T123] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+<6>[    0.620804][  T123] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+<6>[    0.620817][  T123] psl_lrpc_fakebus: loaded (TEST ONLY loopback rpmsg backend)
+<12>[    0.765287][    T1] psl-init: >>> payload start
+<6>[    4.637475][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+<6>[    4.637635][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+<6>[    4.638234][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+<6>[    4.638270][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+<4>[    4.853431][  T152] literpc literpc1025: address pool 0x400..0x7ff exhausted
+<6>[    5.537044][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+<6>[    5.537202][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+<6>[    5.541695][  T152] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+<6>[    5.541730][  T152] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+<6>[    5.545907][  T155] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+<6>[    5.545982][  T155] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+<6>[    5.581921][  T160] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 registered: 0
+<6>[    5.581935][  T160] psl_lrpc_fakebus: loaded (TEST ONLY loopback rpmsg backend)
+<6>[    5.583488][  T161] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 ready (mainline target, name service literpc0, stall source none)
+<6>[    5.583579][  T161] psl_literpc: registered (mainline target, channel rpmsg_chrdev:A55)
+<6>[    5.589541][  T168] psl_literpc psl_lrpc_fakebus.rpmsg_chrdev:A55.1032.1031: literpc_ctrl0 removed
+<6>[    5.606181][  T169] psl_lrpc_fakebus: channel rpmsg_chrdev:A55 unregistered
+<12>[    5.637687][    T1] psl-init: >>> payload end rc=0
+-----END PSL DMESG-----
+psl-init: done: modules ok=3 failed=0 payload_rc=0
+[    6.074061][  T292] reboot: Power down
+[bringup] exit=0 wall=5s
+[bringup] init: psl-init: done: modules ok=3 failed=0 payload_rc=0
+[bringup] kernel panic lines: 0
+[bringup] info vivian-ep enumerated: no
+[bringup] info endpoint bound to a driver: no
+[bringup] info 32 MSI (MME=5): no
+[bringup] info auxiliary devices: no
+[bringup] expect OK (1 lines): ^LRPC-TEST: PASS
+[bringup] expect OK (1 lines): ^LRPC-PAYLOAD: PASS
+[bringup] verdict=PASS

@@ -1,0 +1,60 @@
+# psl-emu-copro 的安装脚本（local）。副作用只在模拟器里做（判断同 psl-emu-guest）：启用 psl-copro-sim.service，
+# 给所有用户的用户管理器启用 monado.socket（monado.service 自己有 ConditionUser=!root）。升级时重新执行；
+# 做了什么记在 /var/lib/psl-emu-copro/enabled，卸载时只撤销这些（管理员自己启用的不动）。
+# Monado 的环境文件由 psl-emu-guest 的 pacman 钩子在事务结束后按后端选好。这里不启动任何服务。
+
+_marker=/etc/psl/emulator
+_state=/var/lib/psl-emu-copro/enabled
+
+_in_emulator() {
+  [ -e "$_marker" ] && return 0
+  command -v systemd-detect-virt >/dev/null 2>&1 || return 1
+  systemd-detect-virt -q --vm && ! systemd-detect-virt -q --container
+}
+
+_record() {
+  mkdir -p "${_state%/*}"
+  grep -qxF "$1" "$_state" 2>/dev/null || printf '%s\n' "$1" >> "$_state"
+}
+
+_enable() {
+  if ! systemctl is-enabled -q psl-copro-sim.service 2>/dev/null; then
+    if systemctl enable psl-copro-sim.service >/dev/null 2>&1; then
+      _record "unit psl-copro-sim.service"
+    else
+      echo "psl-emu-copro: 警告：systemctl enable psl-copro-sim.service 失败" >&2
+    fi
+  fi
+  if ! systemctl --global is-enabled -q monado.socket 2>/dev/null; then
+    if systemctl --global enable monado.socket >/dev/null 2>&1; then
+      _record "global monado.socket"
+    else
+      echo "psl-emu-copro: 警告：systemctl --global enable monado.socket 失败" >&2
+    fi
+  fi
+}
+
+post_install() {
+  if _in_emulator; then
+    _enable
+  else
+    echo "psl-emu-copro: 不是模拟器（没有 $_marker，也不在虚拟机里）：只装文件，不启用 copro-sim 和 Monado"
+  fi
+}
+
+post_upgrade() {
+  post_install
+}
+
+pre_remove() {
+  local kind name
+  [ -r "$_state" ] || return 0
+  while read -r kind name; do
+    case "$kind" in
+      unit) systemctl disable "$name" >/dev/null 2>&1 || true ;;
+      global) systemctl --global disable "$name" >/dev/null 2>&1 || true ;;
+    esac
+  done < "$_state"
+  rm -f "$_state"
+  rmdir "${_state%/*}" 2>/dev/null || true
+}

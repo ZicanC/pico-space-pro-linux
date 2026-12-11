@@ -1,0 +1,1809 @@
+"""虚拟设备 `psl emu`（DESIGN.md §4）。
+
+  宿主 127.0.0.1:<端口> ──docker -p──> 容器 psl-emu-<名字>（镜像 common.EMU_IMAGE：Debian + qemu-system-aarch64，TCG；
+                                       按 Docker 的本机平台构建和运行，不加 --platform，x86_64 宿主上也不会套一层 qemu-user）
+    QEMU virt，-cpu max（PAuth 用 impdef 算法），默认 4 核 / 2 GiB：
+      kernel = 实例目录里的 kernel：stageA 测试内核的快照（零拷贝克隆，sha256 现算）
+      initrd = 伪 vendor_boot ramdisk（测试内核的 virtio_blk、zram、zsmalloc 及依赖）‖ PSL initramfs
+               ——和真机 bootloader 一样直接拼接（vendor ramdisk 在前）；用核对过 sha256 的那份字节拼
+      vda    = out/emu/<名字>/root.qcow2 → 只读后备 out/emu/_base/rootfs-<sha>.ext4：stageA ext4 的零拷贝快照
+               （APFS clonefile / Linux reflink）。stageA 原地重建 ext4 时，运行中的和已有的实例都不受影响
+      net    = virtio-net + user 网络，hostfwd <端口> → 客体 22
+      9p     = 共享目录（标签 pslshare，客体挂在 /mnt/host）
+      串口   = out/emu/<名字>/serial.log + 容器内套接字（psl emu console）；监视器套接字（system_powerdown 兜底）
+  客体配置不改镜像（§4.3），全部经内核命令行上的 systemd 凭据：
+    tmpfiles.extra → /etc/psl/emulator（后端标记）、/etc/psl/emu/keys/psl（开发公钥）、
+                     /etc/ssh/sshd_config.d/05-psl-emu.conf（让 sshd 也认这个位置；镜像自己的公钥位置照常有效）
+    systemd.unit-dropin.psl-zram.service~psl-emu → psl-zram 失败后 5 秒自动重试（120 秒内最多启动 4 次；只在模拟器里，见 ZRAM_DROPIN）
+
+out/emu/ 的布局（实例名必须以小写字母或数字开头，所以不会和下划线开头的共用目录冲突）：
+  <名字>/   实例：root.qcow2、kernel、initrd.img、cmdline、emu.json、serial.log（上一次的是 serial.prev.log）、
+            qemu.log（容器的标准输出）、qemu.started、qemu.exit、share/（默认共享目录）
+  _base/    rootfs 快照 rootfs-<sha256 前 16 位>.ext4（只读）：同一个 sha 的实例共用一份，没有实例再用时删除
+  _cache/   伪 vendor_boot ramdisk：vendor-ramdisk-<键>.cpio.lz4 + .json，一个键一个文件。键 = 生成规则版本 +
+            内核 sha256 + 每个模块文件的 sha256 + 后端的 vendor_modules。没有实例引用时删除（reset、start 之后）。
+            这是由 GKI 测试内核的主线（GPL）模块生成的构建产物，模块里带 modinfo（含作者信息）：out/ 不入库、不发布。
+  _lock/    每个实例一个锁文件（start/stop/reset 互斥，fcntl.flock）+ shared.lock（快照与缓存的创建和清理）
+
+后端描述文件（§4.2）：先找 local/emu/backends/<名字>.json（依赖逆向代码的后端，只在本地），再找 emu/backends/。
+字段见 emu/backends/README.md。默认后端：有 copro-sim 的描述文件时是 copro-sim，否则 none。
+
+环境变量：PSL_EMU_CPU（QEMU -cpu，默认 max,pauth-impdef=on）、PSL_EMU_GETTY_UNIT（auto|1|0，旧镜像的串口 getty
+补丁，见 LEGACY_GETTY_*）、PSL_EMU_9P_MODEL（9p 的 security_model）、PSL_EMU_LOCK_TIMEOUT（等实例锁的秒数）。
+
+给其它模块用的 Python API（签名固定）：
+  instance_dir(name) -> Path                实例目录
+  serial_log_path(name) -> Path             串口日志
+  load_backend(name) -> dict                读后端描述文件（补齐缺省字段）
+  current_backend(name="default") -> dict   实例最近一次启动时记录的后端描述（没启动过则 PslError）
+  is_running(name="default") -> bool        容器是否在运行
+另有 start()/stop()/status()/reset() 供 selftest 直接调用（与命令行行为相同）。
+"""
+from __future__ import annotations
+
+import base64
+import calendar
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import socket
+import struct
+import sys
+import tempfile
+import time
+from pathlib import Path, PurePosixPath
+from typing import Dict, Iterator, List, Optional, Sequence, Set, Tuple, Union
+
+from psl import common as C
+from psl import target as T
+
+# ---------------------------------------------------------------- 常量
+EMU_SRC = C.DEVTOOLS / "emu"
+BACKENDS_DIR = EMU_SRC / "backends"                              # 公开的后端描述
+LOCAL_BACKENDS_DIR = C.DEVTOOLS / "local" / "emu" / "backends"   # 依赖逆向代码的后端描述（只在本地）
+BACKEND_DIRS: Tuple[Path, ...] = (LOCAL_BACKENDS_DIR, BACKENDS_DIR)   # 先找 local（同名时覆盖公开的）
+SCRIPTS_DIR = EMU_SRC / "in-container"
+STATE_ROOT = C.OUT / "emu"
+BASE_DIR = STATE_ROOT / "_base"
+CACHE_DIR = STATE_ROOT / "_cache"
+LOCK_DIR = STATE_ROOT / "_lock"
+
+DEFAULT_NAME = "default"
+DEFAULT_SSH_PORT = 2242
+DEFAULT_MEMORY = 2048          # MiB；Docker VM 只有 7.75 GiB 且与其它会话共用
+DEFAULT_SMP = 4
+DEFAULT_TIMEOUT = 600
+POWEROFF_WAIT = 90             # ssh poweroff 之后等 QEMU 退出的秒数
+POWERDOWN_WAIT = 30            # 监视器 system_powerdown 之后再等的秒数
+LOCK_TIMEOUT = float(os.environ.get("PSL_EMU_LOCK_TIMEOUT") or 1800)   # 等别的 psl 进程放开实例锁的秒数
+CMDLINE_MAX = 2048             # arm64 的 COMMAND_LINE_SIZE
+
+QEMU_BINARY = "qemu-system-aarch64"
+VENDOR_MODULES = ("virtio_blk", "zram", "zsmalloc")    # 伪 vendor_boot ramdisk 的模块（依赖自动带上）
+VR_BUILDER = 2                 # 生成规则变了就加一，让缓存失效
+VR_EPOCH = 1764547200          # cpio 里所有文件的 mtime（与 stageA initramfs 的固定时间戳相同），保证可复现
+SMALL_COPY_MAX = 512 << 20     # 内核等小文件不能克隆时允许整份复制的上限；rootfs 绝不整份复制
+
+# 容器内的路径
+CT_STATE = "/emu"
+CT_BASE = "/base"              # rootfs 快照所在目录（只读）；qcow2 里记的是这个容器内路径
+CT_SHARE = "/share"
+CT_SCRIPTS = "/opt/psl-emu"
+CT_RUN = "/run/psl-emu"
+CT_SERIAL_SOCK = CT_RUN + "/serial.sock"
+CT_MONITOR_SOCK = CT_RUN + "/monitor.sock"
+SHARE_TAG = "pslshare"
+GUEST_SHARE = "/mnt/host"
+GUEST_USER = "psl"             # stageA rootfs.conf 的 DEFAULT_USER
+
+# 内核命令行。psl.root：qcow2 里就是 stageA 的 ext4（卷标 pslroot，没有分区表），和 stageA 的 T2 场景一样。
+BASE_CMDLINE = ("console=ttyAMA0", "panic=-1", "psl.root=label:pslroot", "psl.rootwait=30")
+# 只在模拟器里需要的调整（不改镜像，只加命令行参数和凭据）：
+#  - psl-remoteproc.service：轮询 10 秒等 /sys/class/remoteproc/remoteproc*（高通 soccp/adsp）；测试内核有 remoteproc
+#    类目录，但 QEMU virt 上永远没有设备 → 屏蔽，否则 multi-user.target 晚 10 秒（psl-hardware.target 排在它后面）。
+EMU_CMDLINE: Tuple[str, ...] = ("systemd.mask=psl-remoteproc.service",)
+# 旧镜像（stageA 16:55 之前）的串口 getty 补丁。那时镜像没有自己的 /etc/systemd/system/serial-getty@.service
+# 覆盖版本：原厂式内核没有 devtmpfs，dev-ttyXXX.device 永远不会 active，serial-getty@ttyAMA0/ttyGS0 各干等 90 秒。
+# 现在的镜像由 gen-unit-overrides 生成无设备依赖的覆盖版本并加了 ConditionPathExists=/dev/%I，这些补丁就是多余的，
+# 还会盖住镜像自己的 getty 配置（debug-generator 写进 generator 目录，优先于 /etc 的模板）。所以默认只在镜像没有
+# 覆盖版本时才加（看 stageA 的 out/rootfs/tree.list）；PSL_EMU_GETTY_UNIT=1/0 强制开/关。
+LEGACY_GETTY_CMDLINE: Tuple[str, ...] = ("systemd.mask=serial-getty@ttyGS0.service",)
+# 精简的 serial-getty@ttyAMA0 实例单元（不依赖设备单元；镜像里 serial-getty@.service.d/ 的 drop-in 照样生效）
+EMU_GETTY_UNIT = """[Unit]
+Description=Serial Getty on %I (psl emu)
+After=systemd-user-sessions.service psl-devnodes.service
+Before=getty.target
+[Service]
+ExecStart=-/sbin/agetty --keep-baud 115200,38400,9600 - ${TERM}
+Type=idle
+Restart=always
+UtmpIdentifier=%I
+TTYPath=/dev/%I
+StandardInput=tty
+StandardOutput=tty
+"""
+LEGACY_GETTY_CREDENTIALS: Tuple[Tuple[str, str], ...] = (
+    ("systemd.extra-unit.serial-getty@ttyAMA0.service", EMU_GETTY_UNIT),)
+GETTY_OVERRIDE_ENTRY = b" ./etc/systemd/system/serial-getty@.service "   # tree.list 里的这一行 = 镜像有覆盖版本
+# psl-zram.service（stageA）在 TCG 下偶尔因时序失败（zram 设备节点由 mdev 异步建，负载高时 5 秒内没出现），系统就是
+# degraded。只在模拟器里加 drop-in：失败后 5 秒重试（systemd ≥ 244 允许 oneshot 用 on-failure；RestartMode 默认
+# normal：第一次失败时启动作业照常以失败结束，swap.target 等后续单元不等它，重试不在启动的关键路径上）。
+# zram-swap start 在“已设置 disksize 之后”失败时，重试会跳过那个设备、hot_add 一个新的（不幂等）：ExecStopPost
+# 在每次停止/失败后把没有用作交换的 zram 设备 reset 掉（正常停止时 ExecStop 已经关掉并 reset 了用作交换的设备，
+# 这一步什么也不做），重试就从同样的状态开始。StartLimit：120 秒内最多 4 次，持续失败不会无限重试。
+ZRAM_DROPIN = """[Unit]
+StartLimitIntervalSec=120
+StartLimitBurst=4
+[Service]
+Restart=on-failure
+RestartSec=5
+ExecStopPost=-/bin/sh -c 'for z in /sys/block/zram*; do grep -q "^/dev/$${z##*/} " /proc/swaps || echo 1 >$$z/reset; done 2>/dev/null'
+"""
+EMU_CREDENTIALS: Tuple[Tuple[str, str], ...] = (("systemd.unit-dropin.psl-zram.service~psl-emu", ZRAM_DROPIN),)
+# 开发公钥：放在模拟器专用的文件里，不碰镜像的 /etc/ssh/authorized_keys.d/<用户>（stageA 的 authorized_keys.local
+# 装在那里）。sshd 对 AuthorizedKeysFile 只认第一次出现的值：05-psl-emu.conf 排在镜像的 10-psl.conf 前面，
+# 所以照抄镜像的两个位置（stageA rootfs/overlay/etc/ssh/sshd_config.d/10-psl.conf）再加上自己的。
+EMU_KEYS_DIR = "/etc/psl/emu/keys"
+SSHD_DROPIN_PATH = "/etc/ssh/sshd_config.d/05-psl-emu.conf"
+IMAGE_AUTHORIZED_KEYS = ".ssh/authorized_keys /etc/ssh/authorized_keys.d/%u"
+MARKER_PATH = "/etc/psl/emulator"
+# QEMU 的 CPU 型号：-cpu max，但指针认证（PAuth）用 QEMU 的 IMPLEMENTATION DEFINED 算法代替架构定义的 QARMA5。
+# 测试内核开了 ARM64_PTR_AUTH_KERNEL（几乎每个内核函数进出都有 PAC 指令）；QEMU 文档（docs/system/arm/cpu-features）
+# 说明 QARMA5 在 TCG 下模拟代价很高、impdef 快得多。客体看到的仍是带 PAuth 的 max CPU（/proc/cpuinfo 有
+# paca/pacg），只是 PAC 值的算法不同。PSL_EMU_CPU=max 可换回原样的 -cpu max。
+QEMU_CPU = os.environ.get("PSL_EMU_CPU") or "max,pauth-impdef=on"
+
+# 串口日志里出现这些就不用再等了（启动已经失败）
+FATAL_SERIAL = (
+    ("Kernel panic", "内核 panic"),
+    ("回到 Android", "PSL initramfs 回退到了 Android（找不到可用的根文件系统？）"),
+    ("调试 shell", "PSL initramfs 进入了调试 shell（找不到根文件系统或钩子失败）"),
+    ("switch_root 失败", "PSL initramfs 的 switch_root 失败"),
+    ("You are in emergency mode", "systemd 进入了紧急模式"),
+)
+
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,31}$")
+BACKEND_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+MARKER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]"
+                     r"|\x1b[=>78NOPc]|[\x00-\x08\x0b-\x1f\x7f]")
+
+BACKEND_DEFAULTS = {
+    "name": None,
+    "description": "",
+    "available": True,
+    "local_only": False,        # 从 local/emu/backends 读到的一律为 true；公开目录里不允许 true
+    "guest_marker": None,       # /etc/psl/emulator 的内容；缺省 = 后端名
+    "qemu_image": None,         # None = common.EMU_IMAGE
+    "qemu_binary": None,        # None = qemu-system-aarch64
+    "qemu_args": [],            # 追加的 QEMU 参数（占位符 {state} {name}）
+    "kernel": None,             # None = stageA 测试内核
+    "kernel_modules": None,     # 与 kernel 配套的模块树（生成伪 vendor_boot ramdisk 用）
+    "vendor_modules": [],       # 伪 vendor_boot ramdisk 追加的模块
+    "initrd_extra": [],         # 追加在 PSL initramfs 之后的 cpio
+    "cmdline_extra": [],        # 追加的内核命令行参数
+    "guest_packages": [],       # psl devkit install --profile emu 追加安装的包
+    "guest_units": [],          # 装好 guest_packages 后应为 active 的系统单元
+    "guest_user_units": [],     # 同上，psl 用户的用户单元
+    "monado_env": {},           # 说明用：Monado 在这个后端下的环境
+    "selftest": {},             # psl selftest 的后端相关判据（见 emu/backends/README.md）
+}
+_STR_LISTS = ("qemu_args", "vendor_modules", "initrd_extra", "cmdline_extra", "guest_packages",
+              "guest_units", "guest_user_units")
+_OPT_STRS = ("qemu_image", "qemu_binary", "kernel", "kernel_modules")
+
+
+class BootFailure(Exception):
+    """启动失败（内部用；start() 收集诊断信息后转成 PslError）。"""
+
+
+# ---------------------------------------------------------------- 公共 API
+def check_name(name: Optional[str]) -> str:
+    name = name or DEFAULT_NAME
+    if not NAME_RE.match(name):
+        C.die("实例名只能用小写字母、数字、_ . -（以字母或数字开头，最长 32）：%r" % name)
+    return name
+
+
+def instance_dir(name: str) -> Path:
+    """实例目录 out/emu/<名字>（不保证存在）。"""
+    return STATE_ROOT / check_name(name)
+
+
+def serial_log_path(name: str) -> Path:
+    """实例的串口日志（QEMU chardev logfile；每次 start 时上一份改名为 serial.prev.log）。"""
+    return instance_dir(name) / "serial.log"
+
+
+def container_name(name: str) -> str:
+    return "psl-emu-" + check_name(name)
+
+
+def backend_index() -> Dict[str, Path]:
+    """{后端名: 描述文件}；local/emu/backends 里的同名描述覆盖 emu/backends 的。"""
+    idx: Dict[str, Path] = {}
+    for d in BACKEND_DIRS:
+        if d.is_dir():
+            for p in sorted(d.glob("*.json")):
+                idx.setdefault(p.stem, p)
+    return idx
+
+
+def list_backends() -> List[str]:
+    return sorted(backend_index())
+
+
+def default_backend() -> str:
+    """有 copro-sim 的描述文件（local）时默认用它，否则 none。"""
+    return "copro-sim" if "copro-sim" in backend_index() else "none"
+
+
+DEFAULT_BACKEND = default_backend()
+
+
+def _is_local(path: Path) -> bool:
+    try:
+        path.resolve().relative_to(LOCAL_BACKENDS_DIR.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def _selftest_problems(sel) -> List[str]:
+    """selftest 字段里已知键的类型检查（未知键原样保留）。"""
+    if not isinstance(sel, dict):
+        return ["selftest 必须是对象"]
+    out = []
+
+    def regex_ok(key: str, v) -> None:
+        if not isinstance(v, str):
+            out.append("%s 必须是字符串" % key)
+            return
+        try:
+            re.compile(v)
+        except re.error as e:
+            out.append("%s 不是合法的正则：%s" % (key, e))
+
+    def spec_ok(key: str, v) -> None:
+        if not isinstance(v, dict) or not isinstance(v.get("args"), list) \
+                or not all(isinstance(x, str) for x in v["args"]):
+            out.append("%s 必须是 {\"args\": [字符串…], \"regex\": 字符串}" % key)
+            return
+        regex_ok(key + ".regex", v.get("regex"))
+
+    if "system_name_regex" in sel:
+        regex_ok("selftest.system_name_regex", sel["system_name_regex"])
+    if "mean_y_range" in sel:
+        r = sel["mean_y_range"]
+        if not (isinstance(r, list) and len(r) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool)
+                                                              for x in r) and r[0] < r[1]):
+            out.append("selftest.mean_y_range 必须是 [下限, 上限]（数字，下限 < 上限）")
+    if "logs" in sel:
+        if not isinstance(sel["logs"], list):
+            out.append("selftest.logs 必须是列表")
+        else:
+            for i, spec in enumerate(sel["logs"]):
+                spec_ok("selftest.logs[%d]" % i, spec)
+    if "copro_probe" in sel:
+        spec_ok("selftest.copro_probe", sel["copro_probe"])
+    return out
+
+
+def load_backend(name: str) -> dict:
+    """读后端描述文件（先 local/emu/backends，再 emu/backends），补齐缺省字段后返回（不检查 available）。"""
+    if not name or not isinstance(name, str) or not BACKEND_NAME_RE.match(name):
+        C.die("后端名字不对：%r" % (name,))
+    path = backend_index().get(name)
+    if path is None:
+        C.die("没有后端 %s（可用：%s；查找顺序 %s）" % (name, ", ".join(list_backends()) or "无",
+                                                 " → ".join(C.rel(d) for d in BACKEND_DIRS)))
+    try:
+        data = json.loads(path.read_text())
+    except ValueError as e:
+        C.die("后端描述文件 %s 不是合法的 JSON：%s" % (C.rel(path), e))
+    if not isinstance(data, dict):
+        C.die("后端描述文件 %s 的顶层必须是对象" % C.rel(path))
+    d = {}
+    for k, v in BACKEND_DEFAULTS.items():
+        d[k] = list(v) if isinstance(v, list) else (dict(v) if isinstance(v, dict) else v)
+    d.update(data)
+    local = _is_local(path)
+    problems = []
+    if not local and d.get("local_only") is True:
+        problems.append("local_only=true 的后端描述应放在 %s（依赖逆向代码的部分只在本地）" % C.rel(LOCAL_BACKENDS_DIR))
+    d["name"] = name
+    d["source"] = C.rel(path)
+    if local:
+        d["local_only"] = True
+    if d.get("guest_marker") is None:
+        d["guest_marker"] = name
+    for k in _STR_LISTS:
+        if not isinstance(d[k], list) or not all(isinstance(x, str) for x in d[k]):
+            problems.append("%s 必须是字符串列表" % k)
+    for k in _OPT_STRS:
+        if d[k] is not None and not isinstance(d[k], str):
+            problems.append("%s 必须是字符串或 null" % k)
+    if not isinstance(d["monado_env"], dict):
+        problems.append("monado_env 必须是对象")
+    for k in ("available", "local_only"):
+        if not isinstance(d[k], bool):
+            problems.append("%s 必须是 true/false" % k)
+    if not isinstance(d["guest_marker"], str) or not MARKER_RE.match(d["guest_marker"]):
+        problems.append("guest_marker 必须是字符串，只能用字母、数字、_ . -（最长 64）")
+    problems += _selftest_problems(d["selftest"])
+    if problems:
+        C.die("后端描述文件 %s 有错误：%s" % (C.rel(path), "；".join(problems)))
+    return d
+
+
+def load_state(name: str) -> dict:
+    """emu.json（实例状态与记录）；没有则返回 {}。"""
+    return C.load_json(instance_dir(name) / "emu.json", None) or {}
+
+
+def save_state(name: str, st: dict) -> None:
+    C.save_json(instance_dir(name) / "emu.json", st)
+
+
+def current_backend(name: str = DEFAULT_NAME) -> dict:
+    """实例最近一次 start 时记录的后端描述（guest_packages、guest_units、selftest 等，缺的字段补缺省值）。
+    没启动过时抛 PslError。"""
+    be = load_state(name).get("backend_descriptor")
+    if not be:
+        C.die("模拟器实例 %s 还没有启动过（%s 不存在）：先运行 psl emu start%s"
+              % (name, C.rel(instance_dir(name) / "emu.json"), _opt(name)))
+    d = {}
+    for k, v in BACKEND_DEFAULTS.items():
+        d[k] = list(v) if isinstance(v, list) else (dict(v) if isinstance(v, dict) else v)
+    d.update(be)
+    return d
+
+
+def is_running(name: str = DEFAULT_NAME) -> bool:
+    return C.container_state(container_name(name)) == "running"
+
+
+# ---------------------------------------------------------------- 小工具
+def _opt(name: str) -> str:
+    return "" if name == DEFAULT_NAME else " --name " + name
+
+
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _mib(n: float) -> str:
+    return "%.1f MiB" % (n / (1 << 20))
+
+
+def _size(n: float) -> str:
+    return "%.1f GiB" % (n / (1 << 30)) if n >= (1 << 30) else _mib(n)
+
+
+def _dur(sec: float) -> str:
+    sec = int(sec)
+    if sec < 60:
+        return "%d 秒" % sec
+    if sec < 3600:
+        return "%d 分 %d 秒" % (sec // 60, sec % 60)
+    return "%d 小时 %d 分" % (sec // 3600, (sec % 3600) // 60)
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _work_path(p: str) -> Path:
+    q = Path(os.path.expanduser(p))
+    return (q if q.is_absolute() else C.WORK / q).resolve()
+
+
+def _clean(line: str) -> str:
+    return ANSI_RE.sub("", line).replace("\r", "").rstrip()
+
+
+def serial_tail(name: str, lines: int = 40) -> str:
+    """串口日志最后几行（去掉终端控制序列），失败诊断用。"""
+    try:
+        with open(serial_log_path(name), "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(max(0, size - 65536))
+            data = f.read()
+    except OSError:
+        return "  （没有串口日志）"
+    out = [_clean(x) for x in data.decode("utf-8", "replace").splitlines()]
+    out = [x for x in out if x.strip()]
+    return "\n".join("  | " + x for x in out[-lines:]) or "  （串口日志是空的）"
+
+
+def _parse_docker_time(s: str) -> Optional[float]:
+    """docker 的 RFC 3339 时间（带纳秒、Z）→ epoch 秒。Python 3.9 的 fromisoformat 处理不了。"""
+    m = re.match(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?Z$", s.strip())
+    if not m or s.startswith("0001-"):
+        return None
+    return calendar.timegm(time.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S")) + float(m.group(2) or 0)
+
+
+def _ssh_banner(port: int, timeout: float = 2.0) -> bool:
+    """端口上有没有 SSH 服务在应答（读到 "SSH-" 横幅）。QEMU 的 user 网络在客体还没起来时也接受 TCP 连接，
+    所以只看能不能连上不够。"""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout) as s:
+            s.settimeout(timeout)
+            return s.recv(8).startswith(b"SSH-")
+    except OSError:
+        return False
+
+
+def _target(name: str, port: int) -> T.Target:
+    """不登记、只用来连这个实例的 Target。"""
+    return T.Target(name="emu:" + name, kind="emu", host="127.0.0.1", port=int(port), user=GUEST_USER,
+                    container_host=container_name(name), container_port=int(port), emu=name)
+
+
+def _ssh_ok(tgt: T.Target, timeout: float = 60) -> bool:
+    """开发密钥登录并执行 true。不用 Target.reachable()：它的子进程超时是 timeout+10 秒，超时会抛 PslError；
+    TCG 下客体刚起来、Docker VM 又忙时，第一次登录要十几秒到几十秒。"""
+    try:
+        cp = C.run(tgt.ssh_cmd("true"), check=False, capture=True, timeout=timeout)
+    except C.PslError:
+        return False
+    return cp.returncode == 0
+
+
+def _state_port(st: dict) -> Optional[int]:
+    p = (st.get("ports") or {}).get("ssh")
+    return int(p) if p else None
+
+
+def _unregister(name: str) -> None:
+    """注销目标 emu:<名字>（实例没了或没启动起来时，别让 deploy/shell 连到一个不存在的模拟器）。"""
+    tn = "emu:" + name
+    try:
+        if tn in T.all_targets():
+            T.remove(tn)
+            C.info("已注销目标 %s" % tn)
+    except C.PslError as e:
+        C.warn("注销目标 %s 失败：%s" % (tn, e))
+
+
+# ---------------------------------------------------------------- 锁（fcntl.flock）
+_HELD: Dict[str, int] = {}     # 本进程已持有的锁（可重入：start --fresh 内部调用 stop）
+
+
+def _try_flock(fd: int) -> bool:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+@contextlib.contextmanager
+def _flock(path: Path, what: str, timeout: Optional[float] = None) -> Iterator[None]:
+    """排他锁（进程退出时内核自动释放）。别的 psl 进程持有时打印它是谁并等待，超时报错。"""
+    key = str(path)
+    if _HELD.get(key):
+        _HELD[key] += 1
+        try:
+            yield
+        finally:
+            _HELD[key] -= 1
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(key, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        if not _try_flock(fd):
+            try:
+                holder = os.pread(fd, 200, 0).decode("utf-8", "replace").strip() or "?"
+            except OSError:
+                holder = "?"
+            wait = LOCK_TIMEOUT if timeout is None else timeout
+            C.info("另一个 psl 进程正在操作（%s：%s），等它结束（最多 %s）" % (what, holder, _dur(wait)))
+            deadline = time.time() + wait
+            while not _try_flock(fd):
+                if time.time() > deadline:
+                    C.die("等了 %s，另一个 psl 进程仍持有锁 %s（%s）" % (_dur(wait), C.rel(path), holder))
+                time.sleep(0.5)
+        os.ftruncate(fd, 0)
+        os.pwrite(fd, ("pid %d %s %s\n" % (os.getpid(), what, _now())).encode(), 0)
+        _HELD[key] = 1
+        try:
+            yield
+        finally:
+            _HELD.pop(key, None)
+    finally:
+        os.close(fd)
+
+
+def _instance_lock(name: str, what: str):
+    return _flock(LOCK_DIR / (check_name(name) + ".lock"), "实例 %s 的 %s" % (name, what))
+
+
+def _shared_lock():
+    return _flock(LOCK_DIR / "shared.lock", "rootfs 快照 / ramdisk 缓存")
+
+
+# ---------------------------------------------------------------- 文件快照
+def clone_file(src: Path, dst: Path) -> bool:
+    """零拷贝克隆 src → dst（dst 不能已存在）。macOS：clonefile(2)；Linux：FICLONE ioctl（cp --reflink=always 的做法）。
+    文件系统不支持时返回 False，绝不退回整份复制（macOS 的 cp -c 会悄悄退回 copyfile(2)，所以不用它）。"""
+    src_s, dst_s = os.fspath(src), os.fspath(dst)
+    if sys.platform == "darwin":
+        try:
+            import ctypes
+            libc = ctypes.CDLL(None, use_errno=True)
+            fn = libc.clonefile
+        except (OSError, AttributeError) as e:
+            C.debug("clonefile 不可用：%s" % e)
+            return False
+        fn.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32]
+        fn.restype = ctypes.c_int
+        if fn(os.fsencode(src_s), os.fsencode(dst_s), 0) == 0:
+            return True
+        C.debug("clonefile %s → %s：%s" % (src_s, dst_s, os.strerror(ctypes.get_errno())))
+        return False
+    if sys.platform.startswith("linux"):
+        ficlone = 0x40049409                     # _IOW(0x94, 9, int)
+        try:
+            sfd = os.open(src_s, os.O_RDONLY)
+        except OSError as e:
+            C.debug("打不开 %s：%s" % (src_s, e))
+            return False
+        try:
+            dfd = os.open(dst_s, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        except OSError as e:
+            os.close(sfd)
+            C.debug("建不了 %s：%s" % (dst_s, e))
+            return False
+        ok = False
+        try:
+            fcntl.ioctl(dfd, ficlone, sfd)
+            ok = True
+        except OSError as e:
+            C.debug("FICLONE %s → %s：%s" % (src_s, dst_s, e))
+        finally:
+            os.close(dfd)
+            os.close(sfd)
+        if not ok:
+            with contextlib.suppress(OSError):
+                os.unlink(dst_s)
+        return ok
+    return False
+
+
+def _snapshot_small(src: Path, dst: Path) -> Tuple[str, bool]:
+    """小文件（内核）的快照：先试零拷贝克隆，不行就整份复制（有上限）。返回（快照的 sha256，是否克隆）。"""
+    with contextlib.suppress(FileNotFoundError):
+        dst.unlink()
+    cloned = clone_file(src, dst)
+    if not cloned:
+        if src.stat().st_size > SMALL_COPY_MAX:
+            C.die("%s 太大（%s），不能克隆时也不整份复制" % (src, _size(src.stat().st_size)))
+        shutil.copyfile(str(src), str(dst))
+    return C.sha256_file(dst), cloned
+
+
+def qcow2_info(path: Path) -> dict:
+    """读 qcow2 文件头：{"version", "virtual_size", "backing"}；不是 qcow2 或读不了时返回 {}。"""
+    try:
+        with open(path, "rb") as f:
+            hdr = f.read(32)
+            if len(hdr) < 32 or hdr[:4] != b"QFI\xfb":
+                return {}
+            version, boff, bsize, _cbits, vsize = struct.unpack(">IQIIQ", hdr[4:32])
+            backing = None
+            if boff and 0 < bsize < 1024:
+                f.seek(boff)
+                backing = f.read(bsize).decode("utf-8", "replace")
+    except OSError:
+        return {}
+    return {"version": version, "virtual_size": vsize, "backing": backing}
+
+
+# ---------------------------------------------------------------- stageA 产物
+def locate_artefacts(be: dict) -> dict:
+    """内核、initramfs、rootfs 的位置和各自 SHA256SUMS 的记录值（这里不计算 sha256）。"""
+    sp = C.stagea_paths()
+    if be.get("kernel"):
+        kernel = C.require(_work_path(be["kernel"]), "后端 %s 的 kernel 不存在" % be["name"])
+        moddir = _work_path(be["kernel_modules"]) if be.get("kernel_modules") else None
+    else:
+        kernel = C.require(sp["kernel"], "先构建 stageA 的测试内核：stageA/kernel-test/build-test-kernel.sh")
+        moddir = sp["kernel_modules"]
+    initramfs = C.require(sp["initramfs"], "先构建 PSL initramfs：stageA/initramfs/build-initramfs.sh")
+    rootfs = C.require(sp["rootfs_ext4"], "先构建 rootfs：stageA/rootfs/build-rootfs.sh")
+    C.require(sp["rootfs_sums"], "rootfs 没有 SHA256SUMS：重新运行 stageA/rootfs/build-rootfs.sh")
+    rsha = C.recorded_sha256(sp["rootfs_sums"], rootfs.name)
+    if not rsha:
+        C.die("%s 里没有 %s 的 sha256：重新运行 stageA 的 rootfs 构建" % (sp["rootfs_sums"], rootfs.name))
+    extras = []
+    for x in be.get("initrd_extra") or []:
+        extras.append(str(C.require(_work_path(x), "后端 %s 的 initrd_extra 文件不存在" % be["name"])))
+
+    def sums(path: Path, sums_file: Path) -> dict:
+        rec = C.recorded_sha256(sums_file, path.name) if sums_file.exists() else None
+        return {"path": str(path), "sums": str(sums_file) if rec else None, "sums_sha256": rec}
+
+    return {
+        "kernel": sums(kernel, kernel.parent / "SHA256SUMS"),
+        "initramfs": sums(initramfs, sp["initramfs_sums"]),
+        "rootfs": {"path": str(rootfs), "sha256": rsha, "sha256_from": C.rel(sp["rootfs_sums"]),
+                   "sums": str(sp["rootfs_sums"])},
+        "rootfs_dir": str(rootfs.parent),
+        "kernel_modules": str(moddir) if moddir else None,
+        "initrd_extra": extras,
+    }
+
+
+def _verified(what: str, sha: str, info: dict) -> dict:
+    """现算的 sha256 与 SHA256SUMS 的记录比较：stageA 先写产物、最后写 SHA256SUMS，不一致 = 正在重建。"""
+    want = info.get("sums_sha256")
+    if want and want != sha:
+        C.die("stageA 的 %s 和它的 SHA256SUMS 不一致（现算 %s，记录 %s）：可能正在重建，等构建结束再启动"
+              % (what, sha[:12], want[:12]))
+    return {"path": info["path"], "sha256": sha,
+            "sha256_from": "现算，与 %s 一致" % C.rel(Path(info["sums"])) if want else "现算（没有 SHA256SUMS 记录）"}
+
+
+def image_has_getty_override(rootfs_dir: Path) -> Optional[bool]:
+    """stageA 镜像里有没有自己的 /etc/systemd/system/serial-getty@.service（看 out/rootfs/tree.list）；读不到时 None。"""
+    try:
+        with open(Path(rootfs_dir) / "tree.list", "rb") as f:
+            return any(GETTY_OVERRIDE_ENTRY in line for line in f)
+    except OSError:
+        return None
+
+
+def legacy_getty_wanted(getty_override: Optional[bool]) -> bool:
+    v = (os.environ.get("PSL_EMU_GETTY_UNIT") or "auto").strip().lower()
+    if v in ("1", "yes", "on", "true"):
+        return True
+    if v in ("0", "no", "off", "false"):
+        return False
+    return getty_override is False
+
+
+def ensure_base_snapshot(art: dict) -> dict:
+    """（持有 shared 锁时调用）stageA ext4 的零拷贝快照 out/emu/_base/rootfs-<sha16>.ext4，核对 sha256 后返回
+    {path, dir, file, sha256, snapshot}。同一个 sha 已有快照时直接复用。不能克隆时退回直接用 stageA 的 ext4
+    （snapshot=False，并警告）——绝不整份复制 4 GiB。"""
+    rootfs = Path(art["rootfs"]["path"])
+    sums = Path(art["rootfs"]["sums"])
+    want = art["rootfs"]["sha256"]
+    final = BASE_DIR / ("rootfs-%s.ext4" % want[:16])
+    if final.is_file():
+        # 快照只在核对过 sha256 之后才改名成这个名字，存在即可信（stageA 这时正在重建也没关系）
+        C.info("复用 rootfs 快照 %s（sha256 %s，别的实例也在用或刚用过）" % (C.rel(final), want[:12]))
+        return {"path": str(final), "dir": str(BASE_DIR), "file": final.name, "sha256": want, "snapshot": True}
+    if rootfs.stat().st_mtime > sums.stat().st_mtime + 2:
+        # stageA 的构建先写 ext4、最后写 SHA256SUMS：镜像比记录新 = 正在重建
+        C.die("stageA 的 rootfs 镜像比它的 SHA256SUMS 新（%s）：可能正在重建，等构建结束再启动" % rootfs)
+    BASE_DIR.mkdir(parents=True, exist_ok=True)
+    for stale in BASE_DIR.glob(".rootfs-*"):          # 持有 shared 锁：这些只能是中断留下的
+        with contextlib.suppress(OSError):
+            stale.unlink()
+    tmp = BASE_DIR / (".rootfs-%s.tmp-%d" % (want[:16], os.getpid()))
+    t0 = time.time()
+    if not clone_file(rootfs, tmp):
+        C.warn("这个文件系统不支持零拷贝克隆（APFS clonefile / reflink）：直接用 stageA 的 %s 作后备。"
+               "stageA 在实例存在期间重建 rootfs 时，这个实例就不能再用（psl emu reset）" % rootfs)
+        return {"path": str(rootfs), "dir": str(rootfs.parent), "file": rootfs.name, "sha256": want, "snapshot": False}
+    try:
+        C.info("已克隆 rootfs（%.2f 秒，零拷贝），核对快照的 sha256（%s）……"
+               % (time.time() - t0, _size(tmp.stat().st_size)))
+        t1 = time.time()
+        sha = C.sha256_file(tmp)
+        now = C.recorded_sha256(sums, rootfs.name)
+        if sha != now:
+            C.die("stageA 的 rootfs 和它的 SHA256SUMS 不一致（快照 %s，记录 %s）：可能正在重建，等构建结束再启动"
+                  % (sha[:12], (now or "无")[:12]))
+        final = BASE_DIR / ("rootfs-%s.ext4" % sha[:16])
+        os.chmod(str(tmp), 0o444)
+        os.replace(str(tmp), str(final))
+    finally:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+    C.info("rootfs 快照 %s（sha256 %s，核对用了 %.1f 秒）" % (C.rel(final), sha[:12], time.time() - t1))
+    return {"path": str(final), "dir": str(BASE_DIR), "file": final.name, "sha256": sha, "snapshot": True}
+
+
+def _boot_changes(rec: dict, cur: dict) -> List[str]:
+    return [k for k in ("kernel", "initramfs")
+            if (rec.get(k) or {}).get("sha256") and rec[k]["sha256"] != cur[k]["sha256"]]
+
+
+def check_base(name: str, st: dict, cur: dict, allow_boot_update: bool = False) -> List[str]:
+    """已有实例：创建时（或上次 --allow-boot-update 时）记录的内核/initramfs sha256 与现算的比较。变了默认拒绝
+    （DESIGN §4.1），--allow-boot-update 时接受（覆盖层只依赖 rootfs 快照）。返回变了的项。"""
+    rec = st.get("base") or {}
+    changed = _boot_changes(rec, cur)
+    if not changed:
+        return []
+    opt = _opt(name)
+    detail = "；".join("%s：记录 %s，现在 %s" % (k, rec[k]["sha256"][:12], cur[k]["sha256"][:12]) for k in changed)
+    if not allow_boot_update:
+        C.die("stageA 的启动产物变了（%s）。按约定要重建实例：psl emu reset%s 后重新 start（或 start --fresh）。\n"
+              "  只换内核/initramfs、保留客体里的改动：psl emu start%s --allow-boot-update" % (detail, opt, opt))
+    C.warn("启动产物变了（%s）：--allow-boot-update，保留覆盖层并更新记录" % detail)
+    return changed
+
+
+def check_rootfs(name: str, st: dict, art: dict) -> None:
+    """已有实例的 rootfs：有快照时 stageA 再怎么重建都不影响（只提示）；没有快照（后备就是 stageA 的 ext4）时
+    sha 变了一律拒绝。"""
+    rec = (st.get("base") or {}).get("rootfs") or {}
+    ov = st.get("overlay") or {}
+    opt = _opt(name)
+    backing_host = ov.get("backing_host")
+    changed = bool(rec.get("sha256")) and rec["sha256"] != art["rootfs"]["sha256"]
+    detail = "记录 %s，现在 %s" % ((rec.get("sha256") or "?")[:12], art["rootfs"]["sha256"][:12])
+    if ov.get("snapshot"):
+        if not backing_host or not Path(backing_host).is_file():
+            C.die("实例 %s 的 rootfs 快照 %s 不见了：psl emu reset%s 后重新 start" % (name, backing_host, opt))
+        if changed:
+            C.warn("stageA 的 rootfs 在实例创建后变了（%s）。实例继续用它自己的快照 %s（客体里的改动都在）；"
+                   "要换到新的 rootfs：psl emu reset%s 后重新 start（或 start%s --fresh）"
+                   % (detail, C.rel(Path(backing_host)), opt, opt))
+        return
+    if changed:
+        C.die("stageA 的 rootfs 变了（%s），而这个实例没有快照，覆盖层直接建在 stageA 的 ext4 上，不能再用：\n"
+              "  运行 psl emu reset%s 后重新 start（或 psl emu start%s --fresh）；客体里的改动会丢失。" % (detail, opt, opt))
+    rootfs = Path(backing_host or art["rootfs"]["path"])
+    sums = Path(art["rootfs"]["sums"])
+    if rootfs.exists() and sums.exists() and rootfs.stat().st_mtime > sums.stat().st_mtime + 2:
+        C.die("stageA 的 rootfs 镜像比它的 SHA256SUMS 新（%s）：可能正在重建，等构建结束再启动" % rootfs)
+
+
+# ---------------------------------------------------------------- 伪 vendor_boot ramdisk
+def modname(path: str) -> str:
+    n = path.rsplit("/", 1)[-1]
+    for suf in (".ko.zst", ".ko.xz", ".ko.gz", ".ko"):
+        if n.endswith(suf):
+            n = n[:-len(suf)]
+            break
+    return n.replace("-", "_")
+
+
+def parse_modules_dep(text: str) -> Dict[str, List[str]]:
+    """depmod 的 modules.dep：{模块相对路径: [依赖相对路径…]}。"""
+    dep: Dict[str, List[str]] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        mod, _, rest = line.partition(":")
+        dep[mod.strip()] = rest.split()
+    return dep
+
+
+def module_closure(moddir: Path, names: Sequence[str]) -> List[Tuple[str, List[str]]]:
+    """names 及其全部依赖，依赖在前：[(模块相对路径, [依赖相对路径…])]。内置模块跳过。"""
+    dep = parse_modules_dep((moddir / "modules.dep").read_text())
+    by_name: Dict[str, str] = {}
+    for rel_path in dep:
+        by_name.setdefault(modname(rel_path), rel_path)
+    builtin = set()
+    try:
+        builtin = {modname(x.strip()) for x in (moddir / "modules.builtin").read_text().splitlines() if x.strip()}
+    except OSError:
+        pass
+    order: List[str] = []
+    done = set()
+
+    def visit(n: str, stack: List[str]) -> None:
+        if n in done:
+            return
+        if n in stack:
+            C.die("模块依赖有环：%s" % " → ".join(stack + [n]))
+        rel_path = by_name.get(n)
+        if rel_path is None:
+            if n in builtin:
+                C.debug("模块 %s 是内置的，不放进 ramdisk" % n)
+                done.add(n)
+                return
+            C.die("内核模块树 %s 里没有模块 %s" % (moddir, n))
+        if not rel_path.endswith(".ko"):
+            C.die("模块 %s 是压缩的（%s）：initramfs 的 busybox insmod 只认 .ko" % (n, rel_path))
+        for d in dep[rel_path]:
+            visit(modname(d), stack + [n])
+        done.add(n)
+        order.append(rel_path)
+
+    for n in names:
+        visit(n.replace("-", "_"), [])
+    return [(r, dep[r]) for r in order]
+
+
+def vendor_ramdisk_entries(moddir: Path, closure: List[Tuple[str, List[str]]]) -> List[Tuple[str, int, Optional[bytes]]]:
+    """Android vendor_boot 风格的 /lib/modules：*.ko（平铺）+ modules.load（加载顺序）+ modules.dep
+    （/lib/modules/<模块>.ko: /lib/modules/<依赖>.ko …，与 stageA mkassets.sh 的 gen_dep 相同的格式，
+    PSL initramfs 的 mod_prepare 按文件名解析）。模块文件只读一次：cpio 和缓存键用的是同一份字节。"""
+    files: List[Tuple[str, int, Optional[bytes]]] = []
+    load: List[str] = []
+    deplines: List[str] = []
+    seen: Dict[str, str] = {}
+    for rel_path, deps in closure:
+        base = rel_path.rsplit("/", 1)[-1]
+        if base in seen:
+            C.die("两个模块同名（%s 和 %s），平铺的 /lib/modules 放不下" % (seen[base], rel_path))
+        seen[base] = rel_path
+        files.append(("lib/modules/" + base, 0o100644, (moddir / rel_path).read_bytes()))
+        load.append(base)
+        deplines.append("/lib/modules/%s:%s" % (base, "".join(" /lib/modules/" + d.rsplit("/", 1)[-1] for d in deps)))
+    files.append(("lib/modules/modules.dep", 0o100644, ("\n".join(deplines) + "\n").encode()))
+    files.append(("lib/modules/modules.load", 0o100644, ("\n".join(load) + "\n").encode()))
+    files.sort(key=lambda e: e[0])
+    return [("lib", 0o040755, None), ("lib/modules", 0o040755, None)] + files
+
+
+def newc_archive(entries: Sequence[Tuple[str, int, Optional[bytes]]], mtime: int = VR_EPOCH) -> bytes:
+    """最小的 cpio newc 写出器（内核 initramfs 的格式）：entries = [(路径, st_mode, 内容；目录为 None)]。
+    属主 0:0、mtime 固定、inode 顺序编号，结果逐位可复现。"""
+    out = bytearray()
+
+    def header(ino: int, mode: int, nlink: int, size: int, namesize: int) -> bytes:
+        fields = (ino, mode, 0, 0, nlink, mtime, size, 0, 0, 0, 0, namesize, 0)
+        return b"070701" + b"".join(b"%08X" % f for f in fields)
+
+    def pad(n: int) -> None:
+        out.extend(b"\0" * ((-len(out)) % n))
+
+    for ino, (name, mode, data) in enumerate(entries, 1):
+        bname = name.encode() + b"\0"
+        body = data if data is not None else b""
+        out.extend(header(ino, mode, 2 if data is None else 1, len(body), len(bname)))
+        out.extend(bname)
+        pad(4)
+        out.extend(body)
+        pad(4)
+    trailer = b"TRAILER!!!\0"
+    out.extend(header(0, 0, 1, 0, len(trailer)) + trailer)
+    pad(4)
+    pad(512)
+    return bytes(out)
+
+
+def vendor_ramdisk_key(kernel_sha: str, names: Sequence[str], entries: Sequence[Tuple[str, int, Optional[bytes]]],
+                       cpio: bytes) -> Tuple[dict, str]:
+    """缓存键（字典）和它的短哈希：生成规则版本 + 内核 sha256 + 每个模块文件的 sha256 + 模块列表 + cpio 的 sha256。"""
+    mods = {n.rsplit("/", 1)[-1]: _sha(data) for n, _mode, data in entries if data is not None and n.endswith(".ko")}
+    key = {"builder": VR_BUILDER, "kernel_sha256": kernel_sha, "vendor_modules": list(names),
+           "module_sha256": mods, "cpio_sha256": _sha(cpio)}
+    return key, C.sha256_text(json.dumps(key, sort_keys=True))[:16]
+
+
+def ensure_vendor_ramdisk(kernel_sha: str, art: dict, be: dict) -> Tuple[Optional[dict], bytes]:
+    """（持有 shared 锁时调用）生成/复用 out/emu/_cache/vendor-ramdisk-<键>.cpio.lz4（lz4 legacy，同 stageA 的
+    vendor_ramdisk.cpio.lz4），返回（元数据，核对过的压缩字节）。后端换了内核又没给 kernel_modules 时返回 (None, b"")。"""
+    moddir = art.get("kernel_modules")
+    if not moddir:
+        C.info("后端 %s 换了内核且没有给 kernel_modules：不生成伪 vendor_boot ramdisk" % be["name"])
+        return None, b""
+    moddir_p = Path(moddir)
+    C.require(moddir_p / "modules.dep", "内核模块树不完整（缺 modules.dep）")
+    names = list(VENDOR_MODULES) + [m for m in be.get("vendor_modules") or [] if m not in VENDOR_MODULES]
+    closure = module_closure(moddir_p, names)
+    entries = vendor_ramdisk_entries(moddir_p, closure)
+    cpio = newc_archive(entries)
+    key, kh = vendor_ramdisk_key(kernel_sha, names, entries, cpio)
+    f = CACHE_DIR / ("vendor-ramdisk-%s.cpio.lz4" % kh)
+    mf = CACHE_DIR / ("vendor-ramdisk-%s.json" % kh)
+    meta = C.load_json(mf, None) or {}
+    if f.is_file() and meta.get("key") == key:
+        data = f.read_bytes()
+        if _sha(data) == meta.get("sha256"):
+            return meta, data
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=".vr-", dir=str(CACHE_DIR)))
+    try:
+        (work / "vr.cpio").write_bytes(cpio)
+        C.docker("run", "--rm", "-v", "%s:/w" % work, C.EMU_IMAGE,
+                 "lz4", "-l", "-9", "-f", "-q", "/w/vr.cpio", "/w/vr.cpio.lz4", capture=True, timeout=300)
+        data = (work / "vr.cpio.lz4").read_bytes()
+        os.replace(str(work / "vr.cpio.lz4"), str(f))
+    finally:
+        shutil.rmtree(str(work), ignore_errors=True)
+    meta = {"file": f.name, "key": key, "key_hash": kh, "sha256": _sha(data), "size": len(data),
+            "modules": [r.rsplit("/", 1)[-1] for r, _ in closure], "kernel": art["kernel"]["path"],
+            "modules_dir": str(moddir_p), "built": _now()}
+    C.save_json(mf, meta)
+    C.info("伪 vendor_boot ramdisk：%s（%s，%d 字节）" % (C.rel(f), " ".join(meta["modules"]), meta["size"]))
+    return meta, data
+
+
+def compose_initrd(dest: Path, parts: Sequence[Union[bytes, Path]]) -> str:
+    """把各段 ramdisk 直接拼接（真机 bootloader 的做法：vendor ramdisk 在前，init_boot 在后），返回 sha256。
+    parts 是已核对过的字节（或文件路径）。"""
+    tmp = dest.with_name(dest.name + ".tmp")
+    h = hashlib.sha256()
+    with open(tmp, "wb") as f:
+        for p in parts:
+            data = bytes(p) if isinstance(p, (bytes, bytearray)) else Path(p).read_bytes()
+            f.write(data)
+            h.update(data)
+    os.replace(str(tmp), str(dest))
+    return h.hexdigest()
+
+
+# ---------------------------------------------------------------- 内核命令行与凭据
+def sshd_dropin(user_keys_dir: str = EMU_KEYS_DIR) -> str:
+    """客体的 /etc/ssh/sshd_config.d/05-psl-emu.conf。"""
+    return "# psl emu\nAuthorizedKeysFile %s %s/%%u\n" % (IMAGE_AUTHORIZED_KEYS, user_keys_dir)
+
+
+def guest_tmpfiles(pubkey: str, marker: str, user: str = GUEST_USER) -> str:
+    """注入客体的 tmpfiles.d 行。f+~：每次启动都重写，内容 base64 编码（换了密钥或后端，下次启动就更新）。
+    父目录由 systemd-tmpfiles 自动建（0755 root），不写 d 行：已有目录的属性保持镜像里的样子。"""
+    pubkey = pubkey.strip()
+    if not pubkey or "\n" in pubkey or not pubkey.startswith("ssh-"):
+        C.die("开发公钥格式不对：%r" % pubkey[:60])
+    if not isinstance(marker, str) or not MARKER_RE.match(marker):
+        C.die("后端标记只能用字母、数字、_ . -：%r" % (marker,))
+    if not NAME_RE.match(user):
+        C.die("用户名不对：%r" % user)
+
+    def b64(s: str) -> str:
+        return base64.b64encode(s.encode()).decode()
+
+    return ("f+~ %s 0644 root root - %s\n" % (SSHD_DROPIN_PATH, b64(sshd_dropin()))
+            + "f+~ %s/%s 0644 root root - %s\n" % (EMU_KEYS_DIR, user, b64(pubkey + "\n"))
+            + "f+~ %s 0644 root root - %s\n" % (MARKER_PATH, b64(marker + "\n")))
+
+
+def credential_arg(cred: str, data: str) -> str:
+    return "systemd.set_credential_binary=%s:%s" % (cred, base64.b64encode(data.encode()).decode())
+
+
+def kernel_cmdline(pubkey: str, be: dict, legacy_getty: bool = False) -> str:
+    parts = list(BASE_CMDLINE) + list(EMU_CMDLINE)
+    creds = list(EMU_CREDENTIALS)
+    if legacy_getty:
+        parts += list(LEGACY_GETTY_CMDLINE)
+        creds += list(LEGACY_GETTY_CREDENTIALS)
+    parts += list(be.get("cmdline_extra") or [])
+    parts += [credential_arg(cred, data) for cred, data in creds]
+    parts.append(credential_arg("tmpfiles.extra", guest_tmpfiles(pubkey, be["guest_marker"])))
+    s = " ".join(parts)
+    if len(s) >= CMDLINE_MAX:
+        C.die("内核命令行太长（%d 字节，arm64 上限 %d）%s" % (len(s), CMDLINE_MAX,
+                                                    "：旧镜像的 getty 补丁占了约 530 字节" if legacy_getty else ""))
+    return s
+
+
+# ---------------------------------------------------------------- QEMU / docker 参数
+_DOCKER_INFO: Dict[str, Optional[str]] = {}
+
+
+def _docker_query(key: str, argv: Sequence[str]) -> Optional[str]:
+    if key not in _DOCKER_INFO:
+        cp = C.docker(*argv, check=False, capture=True, timeout=60)
+        _DOCKER_INFO[key] = (cp.stdout or "").strip() if cp.returncode == 0 else None
+    return _DOCKER_INFO[key]
+
+
+def virtfs_security_model() -> str:
+    """9p 的 security_model。Docker Desktop（macOS，或 Linux 上的 Docker Desktop）：none——宿主文件经 VM 的文件
+    共享呈现，客体看到的属主/权限就是共享层给的，setuid/设备节点到不了宿主。Linux 原生 dockerd：QEMU 在容器里是
+    root，none 会让客体 root 在宿主共享目录里建 setuid-root 文件或设备节点 → mapped-xattr（客体的属主/权限/特殊
+    文件只记在 user.virtfs.* 扩展属性里；宿主上的新文件属 root、权限 fmode/dmode）。PSL_EMU_9P_MODEL 可覆盖。"""
+    env = (os.environ.get("PSL_EMU_9P_MODEL") or "").strip()
+    if env:
+        return env
+    if sys.platform == "darwin":
+        return "none"
+    osname = _docker_query("os", ("info", "--format", "{{.OperatingSystem}}")) or ""
+    return "none" if "Docker Desktop" in osname else "mapped-xattr"
+
+
+def qemu_argv(cfg: dict) -> List[str]:
+    """容器里的 QEMU 参数。cfg：name container qemu_binary cpu smp memory cmdline port qemu_args virtfs_model。"""
+    port = int(cfg["port"])
+    model = cfg.get("virtfs_model") or "none"
+    virtfs = "local,path=%s,mount_tag=%s,security_model=%s,id=share" % (CT_SHARE, SHARE_TAG, model)
+    if model.startswith("mapped"):
+        virtfs += ",fmode=0644,dmode=0755"
+    argv = [cfg.get("qemu_binary") or QEMU_BINARY, "-name", cfg["container"],
+            "-M", "virt", "-cpu", cfg.get("cpu") or QEMU_CPU, "-smp", str(cfg["smp"]), "-m", str(cfg["memory"]),
+            "-accel", "tcg,thread=multi", "-display", "none", "-no-reboot",
+            "-kernel", CT_STATE + "/kernel", "-initrd", CT_STATE + "/initrd.img", "-append", cfg["cmdline"],
+            # discard/detect-zeroes：客体 fstrim 和删文件能让覆盖层缩回去（virtio-blk 支持 discard）
+            "-drive", "file=%s/root.qcow2,if=none,id=root,format=qcow2,discard=unmap,detect-zeroes=unmap" % CT_STATE,
+            "-device", "virtio-blk-pci,drive=root",
+            # 等价于 -nic user,model=virtio-net-pci,hostfwd=…；romfile= 关掉 iPXE 选项 ROM（镜像里没装，-kernel 启动用不到）
+            "-netdev", "user,id=net0,hostfwd=tcp::%d-:22" % port,
+            "-device", "virtio-net-pci,netdev=net0,romfile=",
+            "-virtfs", virtfs,
+            "-chardev", "socket,id=serial0,path=%s,server=on,wait=off,logfile=%s/serial.log,logappend=off"
+            % (CT_SERIAL_SOCK, CT_STATE),
+            "-serial", "chardev:serial0",
+            "-monitor", "unix:%s,server=on,wait=off" % CT_MONITOR_SOCK]
+    for a in cfg.get("qemu_args") or []:
+        argv.append(a.replace("{state}", CT_STATE).replace("{name}", cfg["name"]))
+    return argv
+
+
+def docker_run_argv(cfg: dict) -> List[str]:
+    """docker run 的参数（不含开头的 docker）。cfg 另需 image backend state_dir share base_dir（宿主上 rootfs 快照
+    所在目录，只读挂到 base_mount，缺省 /base）。不加 --platform：QEMU 容器按 Docker 的本机平台运行。"""
+    port = int(cfg["port"])
+    return ["run", "-d", "--name", cfg["container"],
+            "--network", C.NETWORK, "-p", "127.0.0.1:%d:%d" % (port, port),
+            "--label", "psl.emu=%s" % cfg["name"], "--label", "psl.emu.port=%d" % port,
+            "--label", "psl.emu.backend=%s" % cfg["backend"],
+            "-v", "%s:%s:ro" % (cfg["base_dir"], cfg.get("base_mount") or CT_BASE),
+            "-v", "%s:%s" % (cfg["state_dir"], CT_STATE),
+            "-v", "%s:%s" % (cfg["share"], CT_SHARE),
+            "-v", "%s:%s:ro" % (SCRIPTS_DIR, CT_SCRIPTS),
+            cfg["image"], "bash", CT_SCRIPTS + "/run-qemu.sh"] + qemu_argv(cfg)
+
+
+def docker_run_cause(stderr: str, port: int, container: str) -> str:
+    """docker run 失败的原因（给人看的一句话）。"""
+    e = stderr.lower()
+    if "port is already allocated" in e or "address already in use" in e or ("bind for" in e and "failed" in e):
+        return "宿主端口 127.0.0.1:%d 已被占用（别的程序或别的模拟器实例）：换一个 --ssh-port" % port
+    if "is already in use by container" in e or ("conflict" in e and container.lower() in e):
+        return "容器名 %s 已被占用（docker rm -f %s 之后重试）" % (container, container)
+    if "no such image" in e or "unable to find image" in e or "pull access denied" in e:
+        return "QEMU 镜像不存在"
+    if "mounts denied" in e or "bind source path does not exist" in e or "invalid mount" in e:
+        return "目录挂载失败（Docker Desktop 的文件共享里没有这个目录？）"
+    if "cannot connect to the docker daemon" in e:
+        return "连不上 Docker"
+    return "原因见下面 docker 的输出"
+
+
+def _image_arch(image: str) -> Optional[str]:
+    cp = C.docker("image", "inspect", "--format", "{{.Architecture}}", image, check=False, capture=True)
+    return (cp.stdout or "").strip() or None if cp.returncode == 0 else None
+
+
+def ensure_image(image: str) -> None:
+    if C.image_exists(image):
+        arch = _image_arch(image)
+        darch = _docker_query("arch", ("version", "--format", "{{.Server.Arch}}"))
+        if arch and darch and arch != darch:
+            C.warn("QEMU 镜像 %s 是 %s 的，Docker 是 %s：QEMU 会在 qemu-user 里再翻译一层，非常慢。"
+                   "删掉这个镜像后 psl 会按本机平台重建" % (image, arch, darch))
+        return
+    if image != C.EMU_IMAGE:
+        C.die("后端要求的 QEMU 镜像 %s 不存在（应由提供这个后端的会话构建）" % image)
+    C.info("构建 QEMU 镜像 %s（%s，本机平台，约 1–2 分钟，只需一次）" % (image, C.rel(EMU_SRC / "Dockerfile")))
+    C.docker("build", "-t", image, str(EMU_SRC), stdout=sys.stderr)
+
+
+def create_overlay(d: Path, base: dict) -> str:
+    """在 emu 容器里建 qcow2 覆盖层，后备文件 = 只读挂到 /base 的 rootfs 快照（记录的是容器内路径），返回该路径。"""
+    backing = "%s/%s" % (CT_BASE, base["file"])
+    C.docker("run", "--rm", "-v", "%s:%s:ro" % (base["dir"], CT_BASE), "-v", "%s:%s" % (d, CT_STATE), C.EMU_IMAGE,
+             "qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", backing, CT_STATE + "/root.qcow2",
+             capture=True, timeout=300)
+    C.info("已创建覆盖层 %s → %s（只读后备）" % (C.rel(d / "root.qcow2"), C.rel(Path(base["path"]))))
+    return backing
+
+
+def monitor_command(name: str, command: str, timeout: float = 20) -> str:
+    """经 QEMU 监视器（HMP）执行一条命令，返回输出。"""
+    script = "(printf '%%s\\n' \"$1\"; sleep 1) | socat - UNIX-CONNECT:%s" % CT_MONITOR_SOCK
+    try:
+        cp = C.docker("exec", container_name(name), "sh", "-c", script, "sh", command,
+                      check=False, capture=True, timeout=timeout)
+    except C.PslError as e:
+        return str(e)
+    return (cp.stdout or "") + (cp.stderr or "")
+
+
+# ---------------------------------------------------------------- 共用文件的清理
+def _instance_refs() -> Tuple[Set[str], Set[str]]:
+    """所有实例引用的 rootfs 快照文件名（emu.json 和 qcow2 头里的后备文件）与 ramdisk 缓存文件名。"""
+    bases: Set[str] = set()
+    caches: Set[str] = set()
+    if not STATE_ROOT.is_dir():
+        return bases, caches
+    for d in STATE_ROOT.iterdir():
+        if not d.is_dir() or not NAME_RE.match(d.name):
+            continue
+        st = C.load_json(d / "emu.json", None) or {}
+        ov = st.get("overlay") or {}
+        if ov.get("backing_host"):
+            bases.add(Path(ov["backing_host"]).name)
+        backing = qcow2_info(d / "root.qcow2").get("backing")
+        if backing:
+            bases.add(PurePosixPath(backing).name)
+        vr = st.get("vendor_ramdisk") or {}
+        if vr.get("file"):
+            caches.add(vr["file"])
+    return bases, caches
+
+
+def gc_shared() -> List[str]:
+    """删除没有实例再用的 rootfs 快照和 ramdisk 缓存（以及中断留下的临时文件），返回删掉的路径。"""
+    removed: List[str] = []
+    with _shared_lock():
+        bases, caches = _instance_refs()
+        cache_stems = {c[:-len(".cpio.lz4")] for c in caches if c.endswith(".cpio.lz4")}
+        victims = []
+        if BASE_DIR.is_dir():
+            victims += [p for p in BASE_DIR.iterdir() if p.name.startswith(".") or p.name not in bases]
+        if CACHE_DIR.is_dir():
+            for p in CACHE_DIR.iterdir():
+                stem = p.name[:-len(".cpio.lz4")] if p.name.endswith(".cpio.lz4") else \
+                    (p.name[:-len(".json")] if p.name.endswith(".json") else None)
+                if p.name.startswith(".") or stem is None or stem not in cache_stems:
+                    victims.append(p)
+        for p in victims:
+            try:
+                if p.is_dir():
+                    shutil.rmtree(str(p))
+                else:
+                    p.unlink()
+                removed.append(C.rel(p))
+            except OSError as e:
+                C.warn("删不掉 %s：%s" % (C.rel(p), e))
+    return removed
+
+
+# ---------------------------------------------------------------- 启动
+def _rotate_serial(d: Path) -> None:
+    log = d / "serial.log"
+    if log.exists():
+        os.replace(str(log), str(d / "serial.prev.log"))
+
+
+def _save_container_log(name: str) -> None:
+    d = instance_dir(name)
+    if not d.is_dir():
+        return
+    cp = C.docker("logs", "--tail", "500", container_name(name), check=False, capture=True)
+    if cp.returncode == 0:
+        (d / "qemu.log").write_text((cp.stdout or "") + (cp.stderr or ""))
+
+
+def _remove_container(name: str) -> None:
+    _save_container_log(name)
+    C.docker("rm", "-f", container_name(name), check=False, capture=True)
+
+
+def _docker_run(name: str, argv: Sequence[str], port: int) -> None:
+    """docker run -d；失败时删掉建了一半的容器（例如端口被占时容器停在 created），报出原因。"""
+    cname = container_name(name)
+    try:
+        cp = C.docker(*argv, check=False, capture=True, timeout=180)
+    except C.PslError as e:
+        _remove_container(name)
+        C.die("docker run 没有完成：%s" % e)
+    if cp.returncode == 0:
+        return
+    err = (cp.stderr or "").strip()
+    left = C.container_state(cname)
+    _remove_container(name)
+    C.die("启动模拟器容器 %s 失败：%s%s\n  docker：%s" % (
+        cname, docker_run_cause(err, port, cname),
+        "（已删除建了一半的容器，状态 %s）" % left if left else "", err[-1500:] or "（没有输出）"))
+
+
+def _wait_for_ssh(name: str, tgt: T.Target, timeout: float, t0: float,
+                  watch: Optional[Tuple[Path, Tuple[int, int, int]]] = None) -> float:
+    """等 SSH（开发密钥登录执行 `true`）可用；串口日志出现致命信息、容器退出、或（没有快照时）stageA 重写了
+    rootfs 时立即失败。返回用时（秒）。"""
+    cname = container_name(name)
+    log = serial_log_path(name)
+    pos = 0
+    window = b""
+    last_line = ""
+    next_note = t0 + 30
+    banner_since: Optional[float] = None
+    fatal = [(p.encode(), why) for p, why in FATAL_SERIAL]
+    while True:
+        try:
+            with open(log, "rb") as f:
+                f.seek(pos)
+                chunk = f.read()
+        except OSError:
+            chunk = b""
+        if chunk:
+            pos += len(chunk)
+            window = window[-1024:] + chunk
+            for pat, why in fatal:
+                if pat in window:
+                    raise BootFailure(why)
+            for x in reversed(window.decode("utf-8", "replace").splitlines()):
+                x = _clean(x).strip()
+                if x:
+                    last_line = x[:160]
+                    break
+        state = C.container_state(cname)
+        if state != "running":
+            raise BootFailure("容器已退出（状态 %s；QEMU 输出见 %s）" % (state, C.rel(instance_dir(name) / "qemu.log")))
+        if watch is not None:
+            try:
+                s = watch[0].stat()
+                now_sig = (s.st_ino, s.st_size, int(s.st_mtime))
+            except OSError:
+                now_sig = (0, 0, 0)
+            if now_sig != watch[1]:
+                raise BootFailure("stageA 在启动过程中重写了 rootfs %s（这个实例没有快照，客体会读到不一致的数据）"
+                                  % watch[0])
+        if _ssh_banner(tgt.port):
+            if _ssh_ok(tgt, timeout=60):
+                return time.time() - t0
+            banner_since = banner_since or time.time()
+            if time.time() - banner_since > 180:
+                raise BootFailure("sshd 已经在应答，但开发密钥登录一直失败（凭据 tmpfiles.extra 没生效？）")
+        now = time.time()
+        if now - t0 > timeout:
+            raise BootFailure("%d 秒内 SSH 没有起来" % timeout)
+        if now >= next_note:
+            C.info("仍在启动（%s）：%s" % (_dur(now - t0), last_line or "（串口还没有输出）"))
+            next_note = now + 30
+        time.sleep(1.5)
+
+
+def _mount_share(tgt: T.Target) -> bool:
+    cmd = ("sudo mkdir -p {m} && {{ mountpoint -q {m} || sudo mount -t 9p -o trans=virtio,version=9p2000.L {tag} {m}; }}"
+           .format(m=GUEST_SHARE, tag=SHARE_TAG))
+    try:
+        cp = tgt.ssh(cmd, check=False, capture=True, timeout=60)
+    except C.PslError as e:
+        C.warn("客体里挂载共享目录失败：%s" % e)
+        return False
+    if cp.returncode != 0:
+        C.warn("客体里挂载共享目录失败：%s" % (cp.stderr or "").strip()[-300:])
+        return False
+    return True
+
+
+def start(name: str = DEFAULT_NAME, backend: Optional[str] = None, ssh_port: Optional[int] = None,
+          memory: Optional[int] = None, smp: Optional[int] = None, share: Optional[str] = None,
+          timeout: int = DEFAULT_TIMEOUT, fresh: bool = False, allow_boot_update: bool = False) -> dict:
+    """启动实例并等到 SSH 可用、登记目标 emu:<名字>。已在运行时只返回状态（没有 boot_seconds）。
+    返回 status(name) 的字典，另加 boot_seconds。同一实例的 start/stop/reset 互斥（实例锁）。"""
+    name = check_name(name)
+    try:
+        with _instance_lock(name, "start"):
+            return _start(name, backend, ssh_port, memory, smp, share, timeout, fresh, allow_boot_update)
+    finally:
+        # 放在最后（成功或失败都做）：--fresh 删掉的实例原来用的快照，如果 stageA 没变，新实例直接复用
+        for r in gc_shared():
+            C.info("已删除没有实例再用的 %s" % r)
+
+
+def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: Optional[int], smp: Optional[int],
+           share: Optional[str], timeout: int, fresh: bool, allow_boot_update: bool) -> dict:
+    cname = container_name(name)
+    d = instance_dir(name)
+    if d.exists() and not d.is_dir():
+        C.die("%s 不是目录：换一个实例名" % C.rel(d))
+    cstate = C.container_state(cname)
+    if cstate == "running" and not fresh:
+        st = load_state(name)
+        C.info("模拟器 %s 已在运行（容器 %s），不重复启动" % (name, cname))
+        if (backend and backend != st.get("backend")) or (ssh_port and ssh_port != _state_port(st)):
+            C.warn("这次给的 --backend/--ssh-port 没有生效：先 psl emu stop%s" % _opt(name))
+        if _state_port(st):
+            T.register_emu(name, _state_port(st), note="QEMU 模拟器（后端 %s）" % st.get("backend"))   # 幂等
+        return status(name)
+    if fresh:
+        if cstate is not None:
+            _stop(name)
+        _delete_instance_dir(name)
+        _unregister(name)
+    elif cstate is not None:
+        C.info("清理上次留下的容器 %s（状态 %s）" % (cname, cstate))
+        _remove_container(name)
+
+    st = load_state(name)
+    be = load_backend(backend or st.get("backend") or default_backend())
+    if not be["available"]:
+        C.die("后端 %s 还不能用（available=false）：%s" % (be["name"], be.get("description", "")))
+    port = int(ssh_port or _state_port(st) or DEFAULT_SSH_PORT)
+    if not 1 <= port <= 65535:
+        C.die("端口不对：%d" % port)
+    if C.port_open("127.0.0.1", port, timeout=0.5):
+        C.die("宿主端口 127.0.0.1:%d 已被占用（别的程序或别的模拟器实例）：换一个 --ssh-port" % port)
+    memory = int(memory or st.get("memory") or DEFAULT_MEMORY)
+    smp = int(smp or st.get("smp") or DEFAULT_SMP)
+    if memory < 512 or smp < 1 or smp > 16:
+        C.die("--memory 至少 512（MiB），--smp 在 1–16 之间")
+    if memory > 2048:
+        C.warn("客体内存 %d MiB：Docker VM 只有 7.75 GiB 且与其它会话共用，建议不超过 2048" % memory)
+    if share:
+        share_dir = Path(os.path.expanduser(share)).resolve()
+    elif st.get("share") and Path(st["share"]).is_dir():
+        share_dir = Path(st["share"])
+    else:
+        share_dir = d / "share"
+    if C.disk_free_gib(C.DEVTOOLS) < 2:
+        C.warn("磁盘只剩 %.1f GiB：覆盖层会随客体写入增长" % C.disk_free_gib(C.DEVTOOLS))
+
+    image = be.get("qemu_image") or C.EMU_IMAGE
+    ensure_image(C.EMU_IMAGE)          # qemu-img、lz4 总在这个镜像里跑
+    ensure_image(image)
+    C.ensure_network()
+    _priv, pub = C.ensure_dev_key()
+    art = locate_artefacts(be)
+
+    new_dir = not d.exists()
+    d.mkdir(parents=True, exist_ok=True)
+    overlay = d / "root.qcow2"
+    knew = d / "kernel.new"
+    try:
+        # 内核：零拷贝快照进实例目录再算 sha256（QEMU 启动的就是核对过的这份）；initramfs：读一次、算 sha256、
+        # 用同一份字节拼 initrd。现算值与 SHA256SUMS 不一致 = stageA 正在重建。
+        ksha, _ = _snapshot_small(Path(art["kernel"]["path"]), knew)
+        ibytes = Path(art["initramfs"]["path"]).read_bytes()
+        cur = {"kernel": _verified("内核", ksha, art["kernel"]),
+               "initramfs": _verified("initramfs", _sha(ibytes), art["initramfs"])}
+        extras = []
+        for x in art["initrd_extra"]:
+            data = Path(x).read_bytes()
+            extras.append(data)
+            cur.setdefault("initrd_extra", []).append({"path": x, "sha256": _sha(data)})
+
+        if overlay.exists():
+            if not st.get("overlay") or not (st.get("base") or {}).get("rootfs"):
+                C.die("覆盖层 %s 存在，但 emu.json 里没有它的后备记录（emu.json 丢了？）：psl emu reset%s 后重新 start"
+                      % (C.rel(overlay), _opt(name)))
+            want = st["overlay"].get("backing")
+            got = qcow2_info(overlay).get("backing")
+            if got != want:
+                C.die("覆盖层的后备文件（%s）和 emu.json 的记录（%s）不一致：psl emu reset%s" % (got, want, _opt(name)))
+            check_rootfs(name, st, art)
+            for k in check_base(name, st, cur, allow_boot_update):
+                st["base"][k] = cur[k]
+            for k in ("kernel", "initramfs"):
+                st["base"].setdefault(k, cur[k])
+        else:
+            with _shared_lock():
+                base = ensure_base_snapshot(art)
+                backing = create_overlay(d, base)
+                rootfs_rec = dict(art["rootfs"], sha256=base["sha256"], snapshot=base["snapshot"],
+                                  getty_override=image_has_getty_override(Path(art["rootfs_dir"])),
+                                  sha256_from=("快照现算，与 %s 一致" if base["snapshot"] else "%s 的记录（没有快照，未现算）")
+                                  % C.rel(Path(art["rootfs"]["sums"])))
+                rootfs_rec.pop("sums", None)
+                st = {"version": 2, "name": name, "created": _now(),
+                      "base": {"kernel": cur["kernel"], "initramfs": cur["initramfs"], "rootfs": rootfs_rec},
+                      "overlay": {"file": "root.qcow2", "backing": backing, "backing_host": base["path"],
+                                  "snapshot": base["snapshot"]},
+                      "boots": []}
+                save_state(name, st)          # 在 shared 锁里写：清理快照的进程看得到这个引用
+        os.replace(str(knew), str(d / "kernel"))
+    finally:
+        with contextlib.suppress(OSError):
+            knew.unlink()
+        if new_dir and not overlay.exists():
+            with contextlib.suppress(OSError):
+                d.rmdir()             # 第一次 start 在建覆盖层之前就失败了：不留下空的实例目录
+
+    with _shared_lock():
+        vr, vr_bytes = ensure_vendor_ramdisk(cur["kernel"]["sha256"], art, be)
+    initrd_sha = compose_initrd(d / "initrd.img", ([vr_bytes] if vr else []) + [ibytes] + extras)
+    getty_override = st["base"]["rootfs"].get("getty_override")
+    if "getty_override" not in st["base"]["rootfs"]:
+        getty_override = image_has_getty_override(Path(art["rootfs_dir"]))
+    legacy_getty = legacy_getty_wanted(getty_override)
+    cmdline = kernel_cmdline(pub.read_text(), be, legacy_getty=legacy_getty)
+    C.write_text(d / "cmdline", cmdline + "\n")
+
+    share_dir.mkdir(parents=True, exist_ok=True)
+    if share_dir == d / "share":
+        # Docker Desktop 把宿主文件呈现为 root 所有，9p（security_model=none）原样转给客体：目录不是所有人可写时
+        # 客体的 psl 用户写不进去。默认共享目录是专用的，放开写权限；客体新建的文件属主是 psl（uid 1000）。
+        os.chmod(str(share_dir), 0o777)
+    elif not os.stat(str(share_dir)).st_mode & 0o002:
+        C.warn("共享目录 %s 不是所有人可写：客体里只有 root（sudo）能写，psl 用户只能读" % share_dir)
+
+    ov = st["overlay"]
+    backing_host = Path(ov["backing_host"])
+    model = virtfs_security_model()
+    cfg = {"name": name, "container": cname, "image": image, "backend": be["name"], "cpu": QEMU_CPU,
+           "qemu_binary": be.get("qemu_binary") or QEMU_BINARY, "qemu_args": be.get("qemu_args") or [],
+           "smp": smp, "memory": memory, "port": port, "cmdline": cmdline, "virtfs_model": model,
+           "base_dir": str(backing_host.parent), "base_mount": str(PurePosixPath(ov["backing"]).parent),
+           "state_dir": str(d), "share": str(share_dir)}
+    run_argv = docker_run_argv(cfg)
+    new_st = dict(st)
+    new_st.update({"name": name, "container": cname, "image": image, "image_id": C.image_id(image),
+                   "backend": be["name"], "backend_descriptor": be, "ports": {"ssh": port}, "memory": memory,
+                   "smp": smp, "cpu": QEMU_CPU, "virtfs_model": model, "share": str(share_dir),
+                   "kernel_modules": art["kernel_modules"], "vendor_ramdisk": vr, "initrd_sha256": initrd_sha,
+                   "initrd_parts": ([vr["file"]] if vr else []) + [art["initramfs"]["path"]] + art["initrd_extra"],
+                   "legacy_getty": legacy_getty, "cmdline": cmdline, "docker_run": run_argv,
+                   "last_start": _now(), "share_mounted": False})
+    watch = None
+    if not ov.get("snapshot"):
+        s = backing_host.stat()
+        watch = (backing_host, (s.st_ino, s.st_size, int(s.st_mtime)))
+    _rotate_serial(d)
+
+    C.info("启动模拟器 %s（后端 %s，%d 核 / %d MiB，TCG；SSH 端口 %d）" % (name, be["name"], smp, memory, port))
+    t0 = time.time()
+    _docker_run(name, run_argv, port)
+    save_state(name, new_st)           # 容器起来以后才记下这次的设置（下次不给参数时沿用）
+    tgt = _target(name, port)
+    try:
+        elapsed = _wait_for_ssh(name, tgt, timeout, t0, watch)
+    except BootFailure as e:
+        tail = serial_tail(name)
+        _remove_container(name)
+        _unregister(name)
+        C.die("模拟器 %s 启动失败：%s\n串口日志最后几行（全文 %s）：\n%s" % (name, e, C.rel(serial_log_path(name)), tail))
+    except KeyboardInterrupt:
+        C.warn("已中断等待；模拟器还在后台启动：psl emu status%s / psl emu stop%s" % (_opt(name), _opt(name)))
+        raise
+    C.info("SSH 可用：启动到 SSH 用了 %.1f 秒" % elapsed)
+    mounted = _mount_share(tgt)
+    T.register_emu(name, port, note="QEMU 模拟器（后端 %s）" % be["name"])
+    st = load_state(name)
+    st["last_boot_seconds"] = round(elapsed, 1)
+    st["share_mounted"] = mounted
+    with contextlib.suppress(OSError, IndexError):
+        st["qemu_version"] = (d / "qemu.started").read_text().split(None, 1)[1].strip()
+    st["boots"] = (st.get("boots") or [])[-19:] + [{"started": st.get("last_start"), "ssh_seconds": round(elapsed, 1),
+                                                     "backend": be["name"]}]
+    save_state(name, st)
+    res = status(name, check_ssh=False)
+    res["boot_seconds"] = round(elapsed, 1)
+    return res
+
+
+def _print_started(res: dict) -> None:
+    name = res["name"]
+    key = C.KEYS / "psl_ed25519"
+    print("模拟器 %s 已启动（后端 %s%s）：启动到 SSH 可用 %.1f 秒"
+          % (name, res["backend"], "，local" if res.get("backend_local_only") else "", res["boot_seconds"]))
+    print("  目标：emu:%s       psl shell -t emu:%s" % (name, name))
+    print("  宿主：ssh -i %s -p %d %s@127.0.0.1" % (key, res["ssh_port"], GUEST_USER))
+    print("  容器（docker 网络 %s）：%s@%s:%d" % (C.NETWORK, GUEST_USER, res["container"], res["ssh_port"]))
+    print("  共享目录：%s → 客体 %s%s" % (res["share"], GUEST_SHARE, "" if res.get("share_mounted") else "（挂载失败）"))
+    print("  串口：psl emu console%s（日志 %s）" % (_opt(name), C.rel(Path(res["serial_log"]))))
+    print("  停止：psl emu stop%s" % _opt(name))
+
+
+# ---------------------------------------------------------------- 停止 / 状态 / 重置
+def _wait_exit(cname: str, seconds: float) -> bool:
+    return C.wait_until(lambda: C.container_state(cname) != "running", seconds, interval=1.0)
+
+
+def stop(name: str = DEFAULT_NAME, force: bool = False) -> bool:
+    """停止实例并删除容器（实例目录保留）。返回之前是否有容器。
+    正常路径：ssh sudo systemctl poweroff → 等 QEMU 退出（≤90 秒）→ 监视器 system_powerdown → docker stop。"""
+    name = check_name(name)
+    with _instance_lock(name, "stop"):
+        return _stop(name, force)
+
+
+def _stop(name: str, force: bool = False) -> bool:
+    cname = container_name(name)
+    cstate = C.container_state(cname)
+    if cstate is None:
+        C.info("模拟器 %s 没有在运行" % name)
+        return False
+    st = load_state(name)
+    t0 = time.time()
+    if cstate == "running" and force:
+        C.warn("--force：直接结束 QEMU（客体没有正常关机，ext4 下次启动时回放日志）")
+        C.docker("kill", cname, check=False, capture=True)
+    elif cstate == "running":
+        port = _state_port(st)
+        if port:
+            C.info("关机：ssh sudo systemctl poweroff")
+            try:
+                _target(name, port).ssh("sudo systemctl poweroff", check=False, capture=True, timeout=30)
+            except C.PslError as e:
+                C.warn("ssh poweroff：%s" % e)
+        if not _wait_exit(cname, POWEROFF_WAIT if port else 1):
+            C.warn("QEMU 还在运行：经监视器发 system_powerdown")
+            monitor_command(name, "system_powerdown")
+            if not _wait_exit(cname, POWERDOWN_WAIT):
+                C.warn("还在运行：docker stop")
+                C.docker("stop", "-t", "10", cname, check=False, capture=True)
+    _remove_container(name)
+    code = ""
+    try:
+        code = (instance_dir(name) / "qemu.exit").read_text().split()[0]
+    except (OSError, IndexError):
+        pass
+    C.info("模拟器 %s 已停止（用时 %s%s），容器已删除" % (name, _dur(time.time() - t0),
+                                                    "，QEMU 退出码 " + code if code else ""))
+    if st and instance_dir(name).is_dir():
+        st["last_stop"] = _now()
+        save_state(name, st)
+    return True
+
+
+def _base_changes(st: dict) -> List[str]:
+    """记录的 stageA 产物与现在的比较（内核、initramfs 现算 sha256；rootfs 看 SHA256SUMS），返回变了的项。
+    有 rootfs 快照的实例不受 rootfs 变化影响（status 只提示）。"""
+    rec = st.get("base") or {}
+    if not rec:
+        return []
+    be = st.get("backend_descriptor") or {"name": st.get("backend") or "?"}
+    try:
+        art = locate_artefacts(be)
+        cur = {"kernel": {"sha256": C.sha256_file(Path(art["kernel"]["path"]))},
+               "initramfs": {"sha256": C.sha256_file(Path(art["initramfs"]["path"]))}}
+    except (C.PslError, OSError):
+        return ["missing"]
+    out = _boot_changes(rec, cur)
+    if (rec.get("rootfs") or {}).get("sha256") and rec["rootfs"]["sha256"] != art["rootfs"]["sha256"]:
+        out.insert(0, "rootfs")
+    return out
+
+
+def status(name: str = DEFAULT_NAME, check_ssh: bool = True) -> dict:
+    """实例状态（字典，即 psl emu status --json 的内容）。"""
+    name = check_name(name)
+    d = instance_dir(name)
+    st = load_state(name)
+    cname = container_name(name)
+    cstate = C.container_state(cname)
+    port = _state_port(st)
+    bd = st.get("backend_descriptor") or {}
+    res = {"name": name, "exists": (d / "emu.json").exists(), "container": cname, "container_state": cstate,
+           "running": cstate == "running", "backend": st.get("backend"), "backend_local_only": bd.get("local_only"),
+           "backend_source": bd.get("source"), "ssh_port": port,
+           "container_endpoint": "%s:%s" % (cname, port) if port else None,
+           "memory": st.get("memory"), "smp": st.get("smp"), "cpu": st.get("cpu"), "image": st.get("image"),
+           "image_id": st.get("image_id"), "qemu_version": st.get("qemu_version"),
+           "virtfs_model": st.get("virtfs_model"), "legacy_getty": st.get("legacy_getty"),
+           "share": st.get("share"), "share_mounted": st.get("share_mounted"), "guest_share": GUEST_SHARE,
+           "serial_log": str(serial_log_path(name)), "state_dir": str(d),
+           "last_boot_seconds": st.get("last_boot_seconds"), "last_start": st.get("last_start"),
+           "last_stop": st.get("last_stop"), "base": st.get("base"), "uptime_seconds": None,
+           "ssh_reachable": None, "overlay": None, "last_exit": None}
+    if cstate == "running":
+        cp = C.docker("container", "inspect", "--format", "{{.State.StartedAt}}", cname, check=False, capture=True)
+        started = _parse_docker_time(cp.stdout or "") if cp.returncode == 0 else None
+        if started:
+            res["uptime_seconds"] = int(time.time() - started)
+    ovp = d / "root.qcow2"
+    if ovp.exists():
+        s = ovp.stat()
+        rec = st.get("overlay") or {}
+        q = qcow2_info(ovp)
+        res["overlay"] = {"path": str(ovp), "disk_bytes": s.st_blocks * 512, "apparent_bytes": s.st_size,
+                          "virtual_bytes": q.get("virtual_size"), "backing": rec.get("backing_host"),
+                          "backing_container": q.get("backing"), "snapshot": rec.get("snapshot")}
+    try:
+        res["last_exit"] = (d / "qemu.exit").read_text().strip() or None
+    except OSError:
+        pass
+    res["base_changed"] = _base_changes(st)
+    if check_ssh and res["running"] and port:
+        res["ssh_reachable"] = _ssh_banner(port) and _ssh_ok(_target(name, port), timeout=30)
+    return res
+
+
+def _print_status(res: dict) -> None:
+    name = res["name"]
+    if not res["exists"] and not res["container_state"]:
+        print("没有模拟器实例 %s（psl emu start%s 创建）" % (name, _opt(name)))
+        return
+    state = {"running": "运行中", "exited": "已退出（容器还在）", "created": "已创建（未运行）"}.get(
+        res["container_state"] or "", res["container_state"] or "已停止")
+    up = "，已运行 %s" % _dur(res["uptime_seconds"]) if res.get("uptime_seconds") is not None else ""
+    print("模拟器 %s：%s（容器 %s%s）" % (name, state, res["container"], up))
+    if res["running"]:
+        ssh = {True: "可达", False: "不可达", None: "未检查"}[res["ssh_reachable"]]
+        print("  SSH：%s（127.0.0.1:%s；容器内 %s）  psl shell -t emu:%s"
+              % (ssh, res["ssh_port"], res["container_endpoint"], name))
+    elif res.get("last_exit"):
+        print("  上次 QEMU 退出：退出码 %s" % res["last_exit"].replace(" ", "，"))
+    if res["backend"]:
+        print("  后端：%s（%s，%s）" % (res["backend"], "local，只在本地" if res.get("backend_local_only") else "公开",
+                                   res.get("backend_source") or "?"))
+    else:
+        print("  后端：—")
+    if res.get("smp"):
+        print("  QEMU：-cpu %s，%s 核 / %s MiB，TCG，镜像 %s%s；SSH 端口 %s"
+              % (res.get("cpu") or "max", res["smp"], res["memory"], res["image"],
+                 "（%s）" % res["qemu_version"] if res.get("qemu_version") else "", res["ssh_port"]))
+    else:
+        print("  QEMU：还没有启动过")
+    ov = res.get("overlay")
+    if ov:
+        vsize = "，虚拟大小 %s" % _size(ov["virtual_bytes"]) if ov.get("virtual_bytes") else ""
+        print("  覆盖层：%s，磁盘占用 %s（文件大小 %s%s）"
+              % (C.rel(Path(ov["path"])), _mib(ov["disk_bytes"]), _mib(ov["apparent_bytes"]), vsize))
+        if ov.get("backing"):
+            kind = "stageA rootfs 的零拷贝快照" if ov.get("snapshot") else "直接用 stageA 的 ext4（没有快照）"
+            print("  后备：%s（%s）" % (C.rel(Path(ov["backing"])), kind))
+    else:
+        print("  覆盖层：还没有（下次 start 时创建）")
+    if res.get("share"):
+        print("  共享目录：%s → 客体 %s" % (res["share"], GUEST_SHARE))
+    print("  串口日志：%s（psl emu console%s 接入）" % (C.rel(Path(res["serial_log"])), _opt(name)))
+    if res.get("last_boot_seconds") is not None:
+        print("  上次启动到 SSH：%.1f 秒" % res["last_boot_seconds"])
+    base = res.get("base") or {}
+    if base:
+        print("  启动产物（sha256）：%s" % "、".join(
+            "%s %s" % (k, (base.get(k) or {}).get("sha256", "?")[:12]) for k in ("kernel", "initramfs", "rootfs")))
+    changed = res.get("base_changed") or []
+    snap = bool(ov and ov.get("snapshot"))
+    if "missing" in changed:
+        print("  注意：stageA 的产物现在读不到（正在重建？）")
+    if "rootfs" in changed:
+        if snap:
+            print("  注意：stageA 的 rootfs 在实例创建后变了；实例用自己的快照，不受影响（psl emu reset%s 换到新的）"
+                  % _opt(name))
+        else:
+            print("  警告：stageA 的 rootfs 在实例创建后变了，覆盖层不能再用：psl emu reset%s%s"
+                  % (_opt(name), "（运行中的客体可能已经读到不一致的数据）" if res["running"] else ""))
+    boot = [k for k in changed if k in ("kernel", "initramfs")]
+    if boot:
+        print("  注意：stageA 的 %s 在上次启动后变了：下次 start 需要 --allow-boot-update 或 reset" % "、".join(boot))
+
+
+def _delete_instance_dir(name: str) -> None:
+    d = instance_dir(name)
+    if not d.exists():
+        return
+    real = d.resolve()
+    if real.parent != STATE_ROOT.resolve() or not NAME_RE.match(real.name) or not real.is_dir():
+        C.die("拒绝删除 %s（不是 %s 下的实例目录）" % (real, STATE_ROOT))
+    share = real / "share"
+    if share.is_dir():
+        n = sum(len(files) for _, _, files in os.walk(str(share)))
+        if n:
+            C.warn("默认共享目录 %s 里的 %d 个文件也会删除" % (C.rel(share), n))
+    try:
+        shutil.rmtree(str(real))
+    except OSError as e:
+        C.die("删除实例目录 %s 失败：%s\n  多半是客体以 root 建的文件（Linux 宿主上 9p 的新文件属 root）。可以用\n"
+              "  docker run --rm -v %s:/x %s rm -rf /x/%s\n  删掉后再运行一次" % (C.rel(real), e, STATE_ROOT, C.EMU_IMAGE,
+                                                                     real.name))
+    C.info("已删除实例目录 %s" % C.rel(d))
+
+
+def reset(name: str = DEFAULT_NAME, force: bool = False) -> None:
+    """停止并删除实例目录（覆盖层、日志、默认共享目录），注销目标 emu:<名字>，再删掉没有实例再用的 rootfs 快照和
+    ramdisk 缓存。stageA 的文件不受影响。"""
+    name = check_name(name)
+    with _instance_lock(name, "reset"):
+        _stop(name, force=force)
+        _delete_instance_dir(name)
+        _unregister(name)
+    for r in gc_shared():
+        C.info("已删除没有实例再用的 %s" % r)
+
+
+# ---------------------------------------------------------------- 命令
+def cmd_start(args) -> int:
+    res = start(args.name, backend=args.backend, ssh_port=args.ssh_port, memory=args.memory, smp=args.smp,
+                share=args.share, timeout=args.timeout, fresh=args.fresh, allow_boot_update=args.allow_boot_update)
+    if "boot_seconds" in res:
+        _print_started(res)
+    else:
+        _print_status(res)
+    return 0
+
+
+def cmd_stop(args) -> int:
+    stop(args.name, force=args.force)
+    return 0
+
+
+def cmd_status(args) -> int:
+    res = status(args.name)
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False, sort_keys=True))
+    else:
+        _print_status(res)
+    return 0 if (res["exists"] or res["container_state"]) else 1
+
+
+def cmd_console(args) -> int:
+    name = check_name(args.name)
+    if not is_running(name):
+        C.die("模拟器 %s 没有在运行" % name)
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        C.info("串口控制台 %s（Ctrl-] 断开；按回车显示提示符；开发镜像的串口自动以 root 登录）" % name)
+        argv = ["exec", "-it", container_name(name), "socat", "-,raw,echo=0,escape=0x1d", "UNIX-CONNECT:" + CT_SERIAL_SOCK]
+    else:
+        argv = ["exec", "-i", container_name(name), "socat", "-", "UNIX-CONNECT:" + CT_SERIAL_SOCK]
+    return C.docker(*argv, check=False).returncode
+
+
+def cmd_reset(args) -> int:
+    reset(args.name, force=args.force)
+    return 0
+
+
+def cmd_list(args) -> int:
+    names = set()
+    if STATE_ROOT.is_dir():
+        for p in STATE_ROOT.iterdir():
+            if p.is_dir() and NAME_RE.match(p.name) and (p / "emu.json").exists():
+                names.add(p.name)
+    cp = C.docker("ps", "-a", "--filter", "label=psl.emu", "--format", '{{.Label "psl.emu"}}\t{{.State}}',
+                  check=False, capture=True)
+    states = {}
+    for line in (cp.stdout or "").splitlines():
+        n, _, s = line.partition("\t")
+        if n:
+            states[n] = s
+            names.add(n)
+    if not names:
+        print("（没有模拟器实例；psl emu start 创建 default）")
+    else:
+        print(C.pad("名字", 16) + C.pad("状态", 10) + C.pad("端口", 7) + C.pad("后端", 20) + C.pad("覆盖层占用", 12) + "rootfs 后备")
+        for n in sorted(names):
+            st = load_state(n) if NAME_RE.match(n) else {}
+            ov = STATE_ROOT / n / "root.qcow2"
+            size = _mib(ov.stat().st_blocks * 512) if ov.exists() else "—"
+            state = {"running": "运行中", "exited": "已退出"}.get(states.get(n, ""), states.get(n) or "已停止")
+            bd = st.get("backend_descriptor") or {}
+            be = (st.get("backend") or "—") + ("（local）" if bd.get("local_only") else "")
+            rec = st.get("overlay") or {}
+            back = (C.rel(Path(rec["backing_host"])) + ("" if rec.get("snapshot") else "（无快照）")) \
+                if rec.get("backing_host") else "—"
+            print(C.pad(n, 16) + C.pad(state, 10) + C.pad(str(_state_port(st) or "—"), 7) + C.pad(be, 20)
+                  + C.pad(size, 12) + back)
+    print()
+    print("后端（%s 优先于 %s；默认 %s）：" % (C.rel(LOCAL_BACKENDS_DIR), C.rel(BACKENDS_DIR), default_backend()))
+    for n, p in sorted(backend_index().items()):
+        try:
+            be = load_backend(n)
+            avail = "可用" if be["available"] else "不可用"
+            kind = "local" if be["local_only"] else "公开"
+        except C.PslError as e:
+            avail, kind = "描述文件有错", str(e).splitlines()[0][:60]
+        print("  " + C.pad(n, 16) + C.pad(avail, 8) + C.pad(kind, 8) + C.rel(p))
+    return 0
+
+
+def register(sub) -> None:
+    p = sub.add_parser("emu", help="虚拟设备：QEMU arm64 + 测试内核 + PSL initramfs + stageA rootfs（qcow2 覆盖层）")
+    sp = p.add_subparsers(dest="emu_cmd", metavar="<子命令>")
+
+    def add_name(q) -> None:
+        q.add_argument("--name", default=DEFAULT_NAME, help="实例名（默认 %s）" % DEFAULT_NAME)
+
+    q = sp.add_parser("start", help="启动并等到 SSH 可用（第一次会建 QEMU 镜像、rootfs 快照和覆盖层）；已在运行时只报告状态",
+                      description="启动虚拟设备并等到 SSH 可用，登记为目标 emu:<名字>。--backend/--ssh-port/--memory/"
+                                  "--smp/--share 会记在实例的 emu.json 里，下次不给时沿用。")
+    add_name(q)
+    q.add_argument("--backend", help="协处理器后端：%s（默认 %s 或上次的）" % (", ".join(list_backends()) or "无",
+                                                                   default_backend()))
+    q.add_argument("--ssh-port", type=int, help="宿主 127.0.0.1 上的 SSH 端口（默认 %d 或上次的）" % DEFAULT_SSH_PORT)
+    q.add_argument("--memory", type=int, metavar="MiB", help="客体内存（默认 %d）" % DEFAULT_MEMORY)
+    q.add_argument("--smp", type=int, help="客体 CPU 数（默认 %d）" % DEFAULT_SMP)
+    q.add_argument("--share", metavar="目录", help="9p 共享目录（客体 /mnt/host；默认 out/emu/<名字>/share）")
+    q.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help="等 SSH 的秒数（默认 %d）" % DEFAULT_TIMEOUT)
+    q.add_argument("--fresh", action="store_true", help="先删掉这个实例（覆盖层、日志、默认共享目录）再启动")
+    q.add_argument("--allow-boot-update", action="store_true",
+                   help="stageA 的内核/initramfs 变了时保留覆盖层继续用（rootfs 有快照，不受 stageA 重建影响）")
+    q.set_defaults(func=cmd_start)
+
+    q = sp.add_parser("stop", help="关机（ssh poweroff → 监视器 system_powerdown → docker stop）并删除容器")
+    add_name(q)
+    q.add_argument("--force", action="store_true", help="不等客体关机，直接结束 QEMU")
+    q.set_defaults(func=cmd_stop)
+
+    q = sp.add_parser("status", help="容器状态、SSH 是否可达、运行时间、后端、端口、覆盖层占用")
+    add_name(q)
+    q.add_argument("--json", action="store_true", help="输出 JSON")
+    q.set_defaults(func=cmd_status)
+
+    q = sp.add_parser("console", help="接入串口控制台（Ctrl-] 断开）")
+    add_name(q)
+    q.set_defaults(func=cmd_console)
+
+    q = sp.add_parser("reset", help="停止并删除实例目录（覆盖层、日志、默认共享目录）和没有实例再用的快照；不碰 stageA 的文件")
+    add_name(q)
+    q.add_argument("--force", action="store_true", help="不等客体关机")
+    q.set_defaults(func=cmd_reset)
+
+    q = sp.add_parser("list", help="列出模拟器实例和后端")
+    q.set_defaults(func=cmd_list)
+
+    p.set_defaults(func=lambda a: (p.print_help(), 2)[1])

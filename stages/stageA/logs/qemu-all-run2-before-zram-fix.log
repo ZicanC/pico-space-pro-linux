@@ -1,0 +1,637 @@
+debconf: delaying package configuration, since apt-utils is not installed
+qemu: QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)
+=== T1-super-lp: console=ttyAMA0 panic=-1 bootconfig
+   缺少: PSL-BOOTTEST state=running
+   缺少: PSL-BOOTTEST swap=/dev/zram0
+   不应出现: PSL-BOOTTEST failed:
+FAIL: T1-super-lp（324s，qemu rc=0），日志 logs/qemu/T1-super-lp.log
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 6.42s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：none version=2 source_slot=0
+   | psl-init: 注意：super 里有 *-cow 分区（system_a-cow）：上次 OTA 合并后的残留（是否在更新以 misc 为准）
+   | psl-init: psl_meta：第 1 次启动，Linux 尝试 1/3（进入 multi-user 后由 psl-boot-success.service 清零）
+   | psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
+   | psl-init: 只读挂载 modem → /vendor/firmware_mnt
+   | psl-init: 只读挂载 persist（/dev/vdb3）
+   | psl-init: 固件搜索目录：/run/psl/firmware（4 个条目，来源 vendor/firmware vendor/firmware_mnt/image vendor/soccp_firmware/image vendor/vm-system）
+   | psl-init: 模块阶段 system_dlkm：成功 5，失败 0，blocklist 跳过 1，暂缓 0，耗时 3.69s
+   | psl-init: 模块阶段 vendor_dlkm：成功 1，失败 0，blocklist 跳过 0，暂缓 0，耗时 2.58s
+   | psl-init: 根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0（rw,noatime）
+   | psl-init: 没有找到 var 分区（lpx:psl_var0），/var 留在根文件系统里
+   | psl-init: /home：lpx:psl_home → /dev/mapper/psl_home
+   | psl-init: blockdev_ro：锁定 6 个分区、3 个整盘（mtdblock0 vda vdb）；保持可写： （无）
+   | psl-init: switch_root → lpx:psl_root0（/dev/mapper/psl_root0），init=/usr/lib/systemd/systemd
+   | [  258.024893] PSL-BOOTTEST state=degraded
+   | [  256.107428] boottest[1033]: PSL-BOOTTEST state=degraded
+   | [  256.508932] boottest[1033]: PSL-BOOTTEST failed: psl-zram.service loaded failed failed PSL zram swap (no device units: stock GKI has no devtmpfs)[  258.431179] PSL-BOOTTEST failed: psl-zram.service loaded failed failed PSL zram swap (no device units: stock GKI has no devtmpfs)
+   | [  258.772557] PSL-BOOTTEST target=active
+   | [  256.861018] boottest[1033]: PSL-BOOTTEST target=active
+   | [  259.055131] PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [  257.159481] boottest[1033]: PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [  259.675623] PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1 /dev/vdb /dev/vdb1 /dev/vdb2 /dev/vdb3 /dev/vdb4 /dev/vdb5 
+   | [  257.777277] boottest[1033]: PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1 /dev/vdb /dev/vdb1 /dev/vdb2 /dev/vdb3 /dev/vdb4 /dev/vdb5
+   | [  260.064112] PSL-BOOTTEST modules=8021q dummy_hcd garp llc lz4_compress mrp nls_utf8 psnap stp virtio_blk zram zsmalloc 
+   | [  258.197348] boottest[1033]: PSL-BOOTTEST modules=8021q dummy_hcd garp llc lz4_compress mrp nls_utf8 psnap stp virtio_blk zram zsmalloc
+   | [  261.248279] PSL-BOOTTEST mounts=/ /dev/mapper/psl_root0 ext4 rw;/vendor_dlkm /dev/mapper/vendor_dlkm_a ext4 ro;/system_dlkm /dev/mapper/system_dlkm_a erofs ro;/vendor /dev/mapper/vendor_a erofs ro;
+   | [  259.392751] boottest[1033]: PSL-BOOTTEST mounts=/ /dev/mapper/psl_root0 ext4 rw;/vendor_dlkm /dev/mapper/vendor_dlkm_a ext4 ro;/system_dlkm /dev/mapper/system_dlkm_a erofs ro;/vendor /dev/mapper/vendor_a erofs ro;
+   | [  261.501546] PSL-BOOTTEST fwpath=/run/psl/firmware
+   | [  259.580544] boottest[1033]: PSL-BOOTTEST fwpath=/run/psl/firmware
+   | [  264.590960] PSL-BOOTTEST ro: vda=1 vda1(super)=1 vdb=1 vdb1(abl_a)=1 vdb2(boot_a)=1 vdb3(persist)=1 vdb4(misc)=1 vdb5(modem_a)=1 
+   | [  262.772541] boottest[1033]: PSL-BOOTTEST ro: vda=1 vda1(super)=1 vdb=1 vdb1(abl_a)=1 vdb2(boot_a)=1 vdb3(persist)=1 vdb4(misc)=1 vdb5(modem_a)=1
+   | [  265.304636] PSL-BOOTTEST etc= var= home=/dev/mapper/psl_home
+   | [  263.404352] boottest[1033]: PSL-BOOTTEST etc= var= home=/dev/mapper/psl_home
+   | [  263.639257] boottest[1033]: PSL-BOOTTEST etc-write=ok upper=[  265.560358] PSL-BOOTTEST etc-write=ok upper=
+   | [  266.461076] PSL-BOOTTEST swap= pstore=enabled journal-dirs=1 wpa=yes
+   | [  264.562006] boottest[1033]: PSL-BOOTTEST swap= pstore=enabled journal-dirs=1 wpa=yes
+   | [  267.374746] PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+   | [  265.459685] boottest[1033]: PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+   | [  267.636459] PSL-BOOTTEST rootdev-ro=0
+   | [  265.738175] boottest[1033]: PSL-BOOTTEST rootdev-ro=0
+   | [  268.348517] PSL-BOOTTEST fw: path=/run/psl/firmware test=psl test firmware modem=psl modem image mac=Intf0MacAddress=00A0C6123456 ini=gEnableTest=1
+   | [  266.426428] boottest[1033]: PSL-BOOTTEST fw: path=/run/psl/firmware test=psl test firmware modem=psl modem image mac=Intf0MacAddress=00A0C6123456 ini=gEnableTest=1[  269.010252] PSL-BOOTTEST android-ro: persist=ext4 ro firmware_mnt=vfat ro persist-write=no
+   | [  267.123321] boottest[1033]: PSL-BOOTTEST android-ro: persist=ext4 ro firmware_mnt=vfat ro persist-write=no
+   | [  270.834568] PSL-BOOTTEST units: devices=10 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [  269.008409] boottest[1033]: PSL-BOOTTEST units: devices=10 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [  272.157033] PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=150 tagged=52
+   | [  270.311669] boottest[1033]: PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=150 tagged=52
+   | [  272.963509] PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [  273.008935] PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [  271.052057] boottest[1033]: PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...[  273.027213] PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [  271.127322] boottest[1033]: PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [  271.155021] boottest[1033]: PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [  273.984458] PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [  272.134218] boottest[1033]: PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [  275.454442] PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=
+   | [  273.561672] boottest[1033]: PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=
+   | [  274.043377] boottest[1033]: PSL-BOOTTEST meta=BOOT_COUNT=1 ATTEMPTS=0  logs=boot-1.log
+   | [  275.975338] PSL-BOOTTEST meta=BOOT_COUNT=1 ATTEMPTS=0  logs=boot-1.log 
+   | [  276.823519] PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [  274.942111] boottest[1033]: PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active[  276.961371] PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | [  275.040828] boottest[1033]: PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA[  276.977350] PSL-BOOTTEST state: ROOT_CAND=lpx:psl_root0
+   | [  275.129830] boottest[1033]: PSL-BOOTTEST state: ROOT_CAND=lpx:psl_root0
+   | [  277.062905] PSL-BOOTTEST state: ROOT_DEV=/dev/mapper/psl_root0
+   | [  275.146607] boottest[1033]: PSL-BOOTTEST state: ROOT_DEV=/dev/mapper/psl_root0[  277.098492] PSL-BOOTTEST state: ROOT_MODE=rw
+   | [  277.120660] PSL-BOOTTEST state: VAR_DEV=
+=== T2-usb-label: console=ttyAMA0 panic=-1 psl.root="label:pslroot"
+PASS: T2-usb-label（102s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=label:pslroot root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 1.03s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: 没有 psl_meta（lpx:psl_meta），不记录启动状态
+   | psl-init: 槽位：slot_suffix=''（未给出时按 _a）
+   | psl-init: 没有 super 分区（part:super），不从 super 读模块
+   | psl-init: 根文件系统：label:pslroot → /dev/vda（rw,noatime）
+   | psl-init: rootfs 里没有 /new_root/usr/lib/modules/6.12.58/android，跳过模块阶段 2/3
+   | psl-init: 没有找到 var 分区（lpx:psl_var0），/var 留在根文件系统里
+   | psl-init: 没有找到 home 分区（lpx:psl_home），/home 留在根文件系统里
+   | psl-init: blockdev_ro：锁定 0 个分区、1 个整盘（mtdblock0）；保持可写： （无）
+   | psl-init: switch_root → label:pslroot（/dev/vda），init=/usr/lib/systemd/systemd
+   | [   46.199695] PSL-BOOTTEST state=running
+   | [   45.748492] boottest[662]: PSL-BOOTTEST state=running[   46.371105] PSL-BOOTTEST target=active
+   | [   45.909359] boottest[662]: PSL-BOOTTEST target=active
+   | [   46.447104] PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [   45.988061] boottest[662]: PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [   46.617024] PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda 
+   | [   46.159751] boottest[662]: PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda
+   | [   46.694684] PSL-BOOTTEST modules=dummy_hcd lz4_compress nls_utf8 virtio_blk zram zsmalloc 
+   | [   46.233123] boottest[662]: PSL-BOOTTEST modules=dummy_hcd lz4_compress nls_utf8 virtio_blk zram zsmalloc
+   | [   47.022934] PSL-BOOTTEST mounts=/ /dev/vda ext4 rw;
+   | [   46.565580] boottest[662]: PSL-BOOTTEST mounts=/ /dev/vda ext4 rw;
+   | [   47.071471] PSL-BOOTTEST fwpath=
+   | [   46.611731] boottest[662]: PSL-BOOTTEST fwpath=
+   | [   46.726392] boottest[662]: PSL-BOOTTEST ro: vda=0
+   | [   47.191650] PSL-BOOTTEST ro: vda=0 
+   | [   47.388524] PSL-BOOTTEST etc= var= home=
+   | [   46.935810] boottest[662]: PSL-BOOTTEST etc= var= home=
+   | [   47.444854] PSL-BOOTTEST etc-write=ok upper=
+   | [   46.983284] boottest[662]: PSL-BOOTTEST etc-write=ok upper=
+   | [   47.852899] PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
+   | [   47.394822] boottest[662]: PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
+   | [   48.260478] PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+   | [   47.812722] boottest[662]: PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+   | [   48.392993] PSL-BOOTTEST rootdev-ro=0
+   | [   47.942469] boottest[662]: PSL-BOOTTEST rootdev-ro=0
+   | [   48.655968] PSL-BOOTTEST fw: path= test= modem= mac= ini=
+   | [   48.197583] boottest[662]: PSL-BOOTTEST fw: path= test= modem= mac= ini=
+   | [   48.874311] PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=yes
+   | [   48.417276] boottest[662]: PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=yes
+   | [   49.548239] PSL-BOOTTEST units: devices=4 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   49.098243] boottest[662]: PSL-BOOTTEST units: devices=4 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   49.934948] PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=136 tagged=39
+   | [   49.477238] boottest[662]: PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=136 tagged=39
+   | [   50.034044] PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   49.577462] boottest[662]: PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   50.045322] PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   49.583654] boottest[662]: PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   50.054622] PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [   49.592754] boottest[662]: PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [   50.323662] PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   49.866673] boottest[662]: PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   50.824398] PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=36.793s
+   | [   50.381366] boottest[662]: PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=36.793s
+   | [   50.952151] PSL-BOOTTEST meta= logs=
+   | [   50.492567] boottest[662]: PSL-BOOTTEST meta= logs=
+   | [   51.326604] PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [   50.864784] boottest[662]: PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [   51.418226] PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | [   50.959918] boottest[662]: PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | [   51.428537] PSL-BOOTTEST state: ROOT_CAND=label:pslroot
+   | [   50.971897] boottest[662]: PSL-BOOTTEST state: ROOT_CAND=label:pslroot
+   | [   50.981421] boottest[662]: PSL-BOOTTEST state: ROOT_DEV=/dev/vda
+   | [   51.448434] PSL-BOOTTEST state: ROOT_DEV=/dev/vda
+   | [   50.995276] boottest[662]: PSL-BOOTTEST state: ROOT_MODE=rw[   51.463864] PSL-BOOTTEST state: ROOT_MODE=rw
+   | [   51.477490] PSL-BOOTTEST state: VAR_DEV=
+=== T3-userdata-file: console=ttyAMA0 panic=-1 psl.root=file:/linux/rootfs.img@part:userdata psl.allow_android_host=1
+   缺少: PSL-BOOTTEST state=running
+   不应出现: PSL-BOOTTEST failed:
+FAIL: T3-userdata-file（149s，qemu rc=0），日志 logs/qemu/T3-userdata-file.log
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=file:/linux/rootfs.img@part:userdata root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot[    9.588740] hrtimer: interrupt took 99121664 ns
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 1.34s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: 没有 psl_meta（lpx:psl_meta），不记录启动状态
+   | psl-init: 槽位：slot_suffix=''（未给出时按 _a）
+   | psl-init: 没有 super 分区（part:super），不从 super 读模块
+   | psl-init: WARN: 镜像文件的宿主分区：/dev/vda1 是 Android 的分区，但 psl.allow_android_host=1，照样可写使用
+   | psl-init: 根文件系统：file:/linux/rootfs.img@part:userdata → /dev/loop0（rw,noatime）
+   | psl-init: rootfs 里没有 /new_root/usr/lib/modules/6.12.58/android，跳过模块阶段 2/3
+   | psl-init: 没有找到 var 分区（lpx:psl_var0），/var 留在根文件系统里
+   | psl-init: 没有找到 home 分区（lpx:psl_home），/home 留在根文件系统里
+   | psl-init: blockdev_ro：锁定 0 个分区、1 个整盘（mtdblock0）；保持可写： userdata
+   | psl-init: WARN: blockdev_ro：整盘 vda 保持可写（上面有要可写的分区，锁整盘会连带它们只读）：别直接写整盘设备，同一 LUN 上的其它分区会被破坏
+   | psl-init: switch_root → file:/linux/rootfs.img@part:userdata（/dev/loop0），init=/usr/lib/systemd/systemd
+   | [   94.454972] PSL-BOOTTEST state=degraded
+   | [   91.958652] boottest[742]: PSL-BOOTTEST state=degraded[   94.641863] PSL-BOOTTEST failed: psl-zram.service loaded failed failed PSL zram swap (no device units: stock GKI has no devtmpfs)
+   | [   92.129139] boottest[742]: PSL-BOOTTEST failed: psl-zram.service loaded failed failed PSL zram swap (no device units: stock GKI has no devtmpfs)
+   | [   94.792488] PSL-BOOTTEST target=active
+   | [   92.272573] boottest[742]: PSL-BOOTTEST target=active
+   | [   92.416567] boottest[742]: PSL-BOOTTEST pid1=systemd kernel=6.12.58[   94.944201] PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [   95.208653] PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1 
+   | [   92.693493] boottest[742]: PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1
+   | [   95.333565] PSL-BOOTTEST modules=dummy_hcd lz4_compress nls_utf8 virtio_blk zram zsmalloc 
+   | [   92.820697] boottest[742]: PSL-BOOTTEST modules=dummy_hcd lz4_compress nls_utf8 virtio_blk zram zsmalloc
+   | [   95.828479] PSL-BOOTTEST mounts=/ /dev/loop0 ext4 rw;
+   | [   93.327134] boottest[742]: PSL-BOOTTEST mounts=/ /dev/loop0 ext4 rw;
+   | [   95.912826] PSL-BOOTTEST fwpath=
+   | [   93.395232] boottest[742]: PSL-BOOTTEST fwpath=
+   | [   96.204801] PSL-BOOTTEST ro: vda=0 vda1(userdata)=0 
+   | [   93.691114] boottest[742]: PSL-BOOTTEST ro: vda=0 vda1(userdata)=0
+   | [   96.523796] PSL-BOOTTEST etc= var= home=
+   | [   94.010387] boottest[742]: PSL-BOOTTEST etc= var= home=
+   | [   96.609894] PSL-BOOTTEST etc-write=ok upper=
+   | [   94.092530] boottest[742]: PSL-BOOTTEST etc-write=ok upper=
+   | [   97.243320] PSL-BOOTTEST swap= pstore=enabled journal-dirs=1 wpa=yes
+   | [   94.739258] boottest[742]: PSL-BOOTTEST swap= pstore=enabled journal-dirs=1 wpa=yes
+   | [   95.345856] boottest[742]: PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+   | [   97.876834] PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+   | [   98.050738] PSL-BOOTTEST rootdev-ro=0
+   | [   95.529211] boottest[742]: PSL-BOOTTEST rootdev-ro=0
+   | [   98.401752] PSL-BOOTTEST fw: path= test= modem= mac= ini=
+   | [   95.916676] boottest[742]: PSL-BOOTTEST fw: path= test= modem= mac= ini=
+   | [   98.868536] PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=yes
+   | [   96.355628] boottest[742]: PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=yes
+   | [  100.094945] PSL-BOOTTEST units: devices=4 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   97.595138] boottest[742]: PSL-BOOTTEST units: devices=4 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   98.236444] boottest[742]: PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=137 tagged=40[  100.768960] PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=137 tagged=40
+   | [  100.960587] PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   98.447958] boottest[742]: PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [  100.988859] PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   98.467811] boottest[742]: PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   98.493056] boottest[742]: PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.[  101.015961] PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [  101.559703] PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   99.066419] boottest[742]: PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [  102.132494] PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=
+   | [   99.614942] boottest[742]: PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=
+   | [  102.317501] PSL-BOOTTEST meta= logs=
+   | [   99.802238] boottest[742]: PSL-BOOTTEST meta= logs=
+   | [  102.773076] PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [  100.268401] boottest[742]: PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [  100.340048] boottest[742]: PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA[  102.862362] PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | [  102.896554] PSL-BOOTTEST state: ROOT_CAND=file:/linux/rootfs.img@part:userdata
+   | [  100.375733] boottest[742]: PSL-BOOTTEST state: ROOT_CAND=file:/linux/rootfs.img@part:userdata
+   | [  102.918823] PSL-BOOTTEST state: ROOT_DEV=/dev/loop0
+   | [  100.401747] boottest[742]: PSL-BOOTTEST state: ROOT_DEV=/dev/loop0[  102.930308] PSL-BOOTTEST state: ROOT_MODE=rw
+   | [  102.937888] PSL-BOOTTEST state: VAR_DEV=
+   | [  100.415427] boottest[742]: PSL-BOOTTEST state: ROOT_MODE=rw
+=== T4-fallback-android: console=ttyAMA0 panic=-1 psl.rootwait=3 psl.fallback-timeout=3
+PASS: T4-fallback-android（17s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=无，使用mdev[    4.182577] psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/3s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/3s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 3s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 1.13s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: 没有 psl_meta（lpx:psl_meta），不记录启动状态
+   | psl-init: 槽位：slot_suffix=''（未给出时按 _a）
+   | psl-init: 没有 super 分区（part:super），不从 super 读模块
+   | psl-init: WARN: part:linux（/dev/vda1）上没有 /usr/lib/systemd/systemd，不是可用的 rootfs
+   | psl-init: WARN: part:linux（/dev/vda1）上没有 /usr/lib/systemd/systemd，不是可用的 rootfs[   11.762522] EXT4-fs (vda1): unmounting filesystem 60e3841f-c2c4-4065-bcf4-87d242f4ca25.
+   | psl-init: WARN: 失败：所有根文件系统候选都不可用（lpx:psl_root0,part:linux）
+   | psl-init: 调试 shell：所有根文件系统候选都不可用（lpx:psl_root0,part:linux）
+   | psl-init: 所有根文件系统候选都不可用（lpx:psl_root0,part:linux）
+   | psl-init: 3s 后回到 Android。按回车留在 initramfs 调试（或 USB telnet 172.16.42.1）
+   | psl-init: 倒计时结束，无人接手
+   | psl-init: 回到 Android：所有根文件系统候选都不可用（lpx:psl_root0,part:linux）
+   | FAKE-ANDROID-INIT pid=1 self=/init argv=[]
+   | FAKE-ANDROID-INIT newroot_mounted=0 dm=0 loops_bound=0 mounts=3 ro=00
+   | FAKE-ANDROID-INIT modules=dummy_hcd zram zsmalloc lz4_compress virtio_blk nls_utf8 
+   | FAKE-ANDROID-INIT leftover=[]
+   | FAKE-ANDROID-INIT init_is_android=1 init_android_left=no mdev_running=no
+=== T5-boot-android: console=ttyAMA0 panic=-1 psl.boot=android
+PASS: T5-boot-android（5s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=android root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 回到 Android：psl.boot=android
+   | FAKE-ANDROID-INIT pid=1 self=/init argv=[]
+   | FAKE-ANDROID-INIT newroot_mounted=0 dm=0 loops_bound=0 mounts=3 ro=
+   | FAKE-ANDROID-INIT modules=
+   | FAKE-ANDROID-INIT leftover=[]
+   | FAKE-ANDROID-INIT init_is_android=1 init_android_left=no mdev_running=no
+=== T6-debug-shell: console=ttyAMA0 panic=-1 psl.boot=shell psl.root=label:pslroot
+PASS: T6-debug-shell（135s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=无，使用mdev[    2.935818] psl-init: 配置: boot=shell root=label:pslroot root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: 配置: boot=shell root=label:pslroot root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 调试 shell：psl.boot=shell
+   | psl-init: 日志 /run/psl/initramfs.log，模块记录 /run/psl/modules.log；exit = 继续启动，psl-android = 退出后回 Android
+   | / # [6necho SHELL-$((40+2)) $(wc -l < /run/psl/initramfs.log)
+   | SHELL-42 7
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.87s[   26.139213] psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: 没有 psl_meta（lpx:psl_meta），不记录启动状态
+   | psl-init: 槽位：slot_suffix=''（未给出时按 _a）
+   | psl-init: 没有 super 分区（part:super），不从 super 读模块
+   | psl-init: 根文件系统：label:pslroot → /dev/vda（rw,noatime）
+   | psl-init: rootfs 里没有 /new_root/usr/lib/modules/6.12.58/android，跳过模块阶段 2/3
+   | psl-init: 没有找到 var 分区（lpx:psl_var0），/var 留在根文件系统里
+   | psl-init: 没有找到 home 分区（lpx:psl_home），/home 留在根文件系统里
+   | psl-init: blockdev_ro：锁定 0 个分区、1 个整盘（mtdblock0）；保持可写： （无）
+   | psl-init: switch_root → label:pslroot（/dev/vda），init=/usr/lib/systemd/systemd
+   | [   90.910747] PSL-BOOTTEST state=degraded
+   | [   90.490597] boottest[684]: PSL-BOOTTEST state=degraded[   91.027904] PSL-BOOTTEST failed: psl-zram.service loaded failed failed PSL zram swap (no device units: stock GKI has no devtmpfs)
+   | [   90.602394] boottest[684]: PSL-BOOTTEST failed: psl-zram.service loaded failed failed PSL zram swap (no device units: stock GKI has no devtmpfs)
+   | [   90.716370] boottest[684]: PSL-BOOTTEST target=active[   91.149372] PSL-BOOTTEST target=active
+   | [   91.274515] PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [   90.847432] boottest[684]: PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [   91.503313] PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda 
+   | [   91.071293] boottest[684]: PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda
+   | [   91.574203] PSL-BOOTTEST modules=dummy_hcd lz4_compress nls_utf8 virtio_blk zram zsmalloc 
+   | [   91.147652] boottest[684]: PSL-BOOTTEST modules=dummy_hcd lz4_compress nls_utf8 virtio_blk zram zsmalloc
+   | [   91.913184] PSL-BOOTTEST mounts=/ /dev/vda ext4 rw;
+   | [   91.492863] boottest[684]: PSL-BOOTTEST mounts=/ /dev/vda ext4 rw;
+   | [   91.973022] PSL-BOOTTEST fwpath=
+   | [   91.542968] boottest[684]: PSL-BOOTTEST fwpath=
+   | [   92.093496] PSL-BOOTTEST ro: vda=0 
+   | [   91.661623] boottest[684]: PSL-BOOTTEST ro: vda=0
+   | [   92.325612] PSL-BOOTTEST etc= var= home=
+   | [   91.896291] boottest[684]: PSL-BOOTTEST etc= var= home=
+   | [   91.961695] boottest[684]: PSL-BOOTTEST etc-write=ok upper=
+   | [   92.398720] PSL-BOOTTEST etc-write=ok upper=
+   | [   92.800085] PSL-BOOTTEST swap= pstore=enabled journal-dirs=1 wpa=yes
+   | [   92.372203] boottest[684]: PSL-BOOTTEST swap= pstore=enabled journal-dirs=1 wpa=yes
+   | [   93.242998] PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+   | [   92.825869] boottest[684]: PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+   | [   93.374534] PSL-BOOTTEST rootdev-ro=0
+   | [   92.942517] boottest[684]: PSL-BOOTTEST rootdev-ro=0
+   | [   93.668851] PSL-BOOTTEST fw: path= test= modem= mac= ini=
+   | [   93.236820] boottest[684]: PSL-BOOTTEST fw: path= test= modem= mac= ini=
+   | [   93.898798] PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=yes
+   | [   93.472130] boottest[684]: PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=yes
+   | [   94.554411] PSL-BOOTTEST units: devices=3 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   94.136635] boottest[684]: PSL-BOOTTEST units: devices=3 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   94.562786] boottest[684]: PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=136 tagged=39[   94.995060] PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=136 tagged=39
+   | [   95.117306] PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   94.692914] boottest[684]: PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   95.137247] PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   94.711685] boottest[684]: PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   95.155122] PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [   94.723071] boottest[684]: PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [   95.467082] PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   95.034922] boottest[684]: PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   95.878683] PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=59.872s
+   | [   95.459055] boottest[684]: PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=59.872s
+   | [   95.984880] PSL-BOOTTEST meta= logs=
+   | [   95.552861] boottest[684]: PSL-BOOTTEST meta= logs=
+   | [   96.291117] PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [   95.859125] boottest[684]: PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [   96.347325] PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | [   95.919491] boottest[684]: PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | [   95.924097] boottest[684]: PSL-BOOTTEST state: ROOT_CAND=label:pslroot[   96.359377] PSL-BOOTTEST state: ROOT_CAND=label:pslroot
+   | [   96.363453] PSL-BOOTTEST state: ROOT_DEV=/dev/vda
+=== T7-fallback-shell: console=ttyAMA0 panic=-1 psl.rootwait=2
+PASS: T7-fallback-shell（21s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.73s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: 没有 psl_meta（lpx:psl_meta），不记录启动状态
+   | psl-init: 槽位：slot_suffix=''（未给出时按 _a）
+   | psl-init: 没有 super 分区（part:super），不从 super 读模块
+   | psl-init: WARN: part:linux（/dev/vda1）上没有 /usr/lib/systemd/systemd，不是可用的 rootfs
+   | psl-init: WARN: 失败：所有根文件系统候选都不可用（lpx:psl_root0,part:linux）
+   | psl-init: 调试 shell：所有根文件系统候选都不可用（lpx:psl_root0,part:linux）
+   | psl-init: 日志 /run/psl/initramfs.log，模块记录 /run/psl/modules.log；exit = 继续启动，psl-android = 退出后回 Android
+   | / # [6necho SHELL-$((40+2)) fallback
+   | SHELL-42 fallback
+=== T8-ro-root-overlay: console=ttyAMA0 panic=-1 psl.root=lpx:psl_root1 psl.root_mode=ro psl.var=lpx:psl_var1 psl.rw_parts=s* bootconfig
+PASS: T8-ro-root-overlay（67s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=lpx:psl_root1 root_mode=ro modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.77s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: 注意：super 里有 *-cow 分区（system_a-cow）：上次 OTA 合并后的残留（是否在更新以 misc 为准）
+   | psl-init: psl_meta：第 1 次启动，Linux 尝试 1/3（进入 multi-user 后由 psl-boot-success.service 清零）
+   | psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
+   | psl-init: 固件搜索目录：/run/psl/firmware（3 个条目，来源 vendor/firmware vendor/firmware_mnt/image vendor/soccp_firmware/image vendor/vm-system）
+   | psl-init: 模块阶段 system_dlkm：成功 5，失败 0，blocklist 跳过 1，暂缓 0，耗时 0.64s
+   | psl-init: 模块阶段 vendor_dlkm：成功 1，失败 0，blocklist 跳过 0，暂缓 0，耗时 0.41s
+   | psl-init: 根文件系统：lpx:psl_root1 → /dev/mapper/psl_root1（ro,noatime）
+   | psl-init: /var 已用只读根里的初始内容填充
+   | psl-init: /var：lpx:psl_var1 → /dev/mapper/psl_var1
+   | psl-init: /etc overlay：upper 在 /var/lib/overlays/etc
+   | psl-init: /home：lpx:psl_home → /dev/mapper/psl_home
+   | psl-init: blockdev_ro：锁定 0 个分区、1 个整盘（mtdblock0）；保持可写： super
+   | psl-init: WARN: blockdev_ro：整盘 vda 保持可写（上面有要可写的分区，锁整盘会连带它们只读）：别直接写整盘设备，同一 LUN 上的其它分区会被破坏
+   | psl-init: switch_root → lpx:psl_root1（/dev/mapper/psl_root1），init=/usr/lib/systemd/systemd
+   | [   41.279787] PSL-BOOTTEST state=running
+   | [   41.069617] boottest[950]: PSL-BOOTTEST state=running
+   | [   41.445630] PSL-BOOTTEST target=active
+   | [   41.227754] boottest[950]: PSL-BOOTTEST target=active
+   | [   41.520475] PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [   41.302621] boottest[950]: PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [   41.675906] PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1 
+   | [   41.457999] boottest[950]: PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1
+   | [   41.739416] PSL-BOOTTEST modules=8021q dummy_hcd garp llc lz4_compress mrp nls_utf8 psnap stp virtio_blk zram zsmalloc 
+   | [   41.521553] boottest[950]: PSL-BOOTTEST modules=8021q dummy_hcd garp llc lz4_compress mrp nls_utf8 psnap stp virtio_blk zram zsmalloc
+   | [   42.018993] PSL-BOOTTEST mounts=/ /dev/mapper/psl_root1 erofs ro;/vendor_dlkm /dev/mapper/vendor_dlkm_a ext4 ro;/system_dlkm /dev/mapper/system_dlkm_a erofs ro;/vendor /dev/mapper/vendor_a erofs ro;
+   | [   41.809146] boottest[950]: PSL-BOOTTEST mounts=/ /dev/mapper/psl_root1 erofs ro;/vendor_dlkm /dev/mapper/vendor_dlkm_a ext4 ro;/system_dlkm /dev/mapper/system_dlkm_a erofs ro;/vendor /dev/mapper/vendor_a erofs ro;
+   | [   42.070046] PSL-BOOTTEST fwpath=/run/psl/firmware
+   | [   41.852223] boottest[950]: PSL-BOOTTEST fwpath=/run/psl/firmware
+   | [   42.251471] PSL-BOOTTEST ro: vda=0 vda1(super)=0 
+   | [   42.033653] boottest[950]: PSL-BOOTTEST ro: vda=0 vda1(super)=0
+   | [   42.426028] PSL-BOOTTEST etc=overlay var=/dev/mapper/psl_var1,ext4 home=/dev/mapper/psl_home
+   | [   42.217665] boottest[950]: PSL-BOOTTEST etc=overlay var=/dev/mapper/psl_var1,ext4 home=/dev/mapper/psl_home
+   | [   42.480294] PSL-BOOTTEST etc-write=ok upper=/var/lib/overlays/etc/upper/psl-overlay-test
+   | [   42.262456] boottest[950]: PSL-BOOTTEST etc-write=ok upper=/var/lib/overlays/etc/upper/psl-overlay-test
+   | [   42.843610] PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
+   | [   42.628076] boottest[950]: PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
+   | [   43.180080] PSL-BOOTTEST var-old-marker=present seeded=yes pacmandb=178 pacman-q=177
+   | [   42.964845] boottest[950]: PSL-BOOTTEST var-old-marker=present seeded=yes pacmandb=178 pacman-q=177
+   | [   43.277187] PSL-BOOTTEST rootdev-ro=1
+   | [   43.059296] boottest[950]: PSL-BOOTTEST rootdev-ro=1
+   | [   43.482891] PSL-BOOTTEST fw: path=/run/psl/firmware test=psl test firmware modem= mac= ini=gEnableTest=1
+   | [   43.273807] boottest[950]: PSL-BOOTTEST fw: path=/run/psl/firmware test=psl test firmware modem= mac= ini=gEnableTest=1
+   | [   43.662636] PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=no
+   | [   43.444828] boottest[950]: PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=no
+   | [   44.198925] PSL-BOOTTEST units: devices=10 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   43.981146] boottest[950]: PSL-BOOTTEST units: devices=10 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   44.526596] PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=144 tagged=47
+   | [   44.320636] boottest[950]: PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=144 tagged=47
+   | [   44.608817] PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   44.390996] boottest[950]: PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   44.619276] PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   44.401380] boottest[950]: PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   44.628964] PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [   44.411108] boottest[950]: PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [   44.869554] PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   44.655685] boottest[950]: PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   45.176369] PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=29.958s
+   | [   44.962303] boottest[950]: PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=29.958s
+   | [   45.267172] PSL-BOOTTEST meta=BOOT_COUNT=1 ATTEMPTS=0  logs=boot-1.log 
+   | [   45.049283] boottest[950]: PSL-BOOTTEST meta=BOOT_COUNT=1 ATTEMPTS=0  logs=boot-1.log
+   | [   45.516301] PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [   45.301982] boottest[950]: PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [   45.563548] PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | [   45.567498] PSL-BOOTTEST state: ROOT_CAND=lpx:psl_root1
+=== T9-factory-reset: console=ttyAMA0 panic=-1 psl.root=lpx:psl_root1 psl.root_mode=ro psl.var=lpx:psl_var1 psl.factory_reset=var bootconfig
+PASS: T9-factory-reset（68s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=lpx:psl_root1 root_mode=ro modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.79s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: 注意：super 里有 *-cow 分区（system_a-cow）：上次 OTA 合并后的残留（是否在更新以 misc 为准）
+   | psl-init: psl_meta：第 1 次启动，Linux 尝试 1/3（进入 multi-user 后由 psl-boot-success.service 清零）
+   | psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
+   | psl-init: 固件搜索目录：/run/psl/firmware（3 个条目，来源 vendor/firmware vendor/firmware_mnt/image vendor/soccp_firmware/image vendor/vm-system）
+   | psl-init: 模块阶段 system_dlkm：成功 5，失败 0，blocklist 跳过 1，暂缓 0，耗时 0.65s
+   | psl-init: 模块阶段 vendor_dlkm：成功 1，失败 0，blocklist 跳过 0，暂缓 0，耗时 0.41s
+   | psl-init: 根文件系统：lpx:psl_root1 → /dev/mapper/psl_root1（ro,noatime）
+   | psl-init: 恢复出厂：清空 var（/dev/mapper/psl_var1）
+   | psl-init: /var 已用只读根里的初始内容填充
+   | psl-init: /var：lpx:psl_var1 → /dev/mapper/psl_var1
+   | psl-init: /etc overlay：upper 在 /var/lib/overlays/etc
+   | psl-init: /home：lpx:psl_home → /dev/mapper/psl_home
+   | psl-init: blockdev_ro：锁定 1 个分区、2 个整盘（mtdblock0 vda）；保持可写： （无）
+   | psl-init: switch_root → lpx:psl_root1（/dev/mapper/psl_root1），init=/usr/lib/systemd/systemd
+   | [   42.369164] PSL-BOOTTEST state=running
+   | [   42.191235] boottest[957]: PSL-BOOTTEST state=running
+   | [   42.517347] PSL-BOOTTEST target=active
+   | [   42.332784] boottest[957]: PSL-BOOTTEST target=active
+   | [   42.581647] PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [   42.397839] boottest[957]: PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [   42.736183] PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1 
+   | [   42.550586] boottest[957]: PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1
+   | [   42.822236] PSL-BOOTTEST modules=8021q dummy_hcd garp llc lz4_compress mrp nls_utf8 psnap stp virtio_blk zram zsmalloc 
+   | [   42.636723] boottest[957]: PSL-BOOTTEST modules=8021q dummy_hcd garp llc lz4_compress mrp nls_utf8 psnap stp virtio_blk zram zsmalloc
+   | [   43.115866] PSL-BOOTTEST mounts=/ /dev/mapper/psl_root1 erofs ro;/vendor_dlkm /dev/mapper/vendor_dlkm_a ext4 ro;/system_dlkm /dev/mapper/system_dlkm_a erofs ro;/vendor /dev/mapper/vendor_a erofs ro;
+   | [   42.930242] boottest[957]: PSL-BOOTTEST mounts=/ /dev/mapper/psl_root1 erofs ro;/vendor_dlkm /dev/mapper/vendor_dlkm_a ext4 ro;/system_dlkm /dev/mapper/system_dlkm_a erofs ro;/vendor /dev/mapper/vendor_a erofs ro;
+   | [   43.167117] PSL-BOOTTEST fwpath=/run/psl/firmware
+   | [   42.981602] boottest[957]: PSL-BOOTTEST fwpath=/run/psl/firmware
+   | [   43.348147] PSL-BOOTTEST ro: vda=1 vda1(super)=1 
+   | [   43.162580] boottest[957]: PSL-BOOTTEST ro: vda=1 vda1(super)=1
+   | [   43.522184] PSL-BOOTTEST etc=overlay var=/dev/mapper/psl_var1,ext4 home=/dev/mapper/psl_home
+   | [   43.346381] boottest[957]: PSL-BOOTTEST etc=overlay var=/dev/mapper/psl_var1,ext4 home=/dev/mapper/psl_home
+   | [   43.573709] PSL-BOOTTEST etc-write=ok upper=/var/lib/overlays/etc/upper/psl-overlay-test
+   | [   43.388172] boottest[957]: PSL-BOOTTEST etc-write=ok upper=/var/lib/overlays/etc/upper/psl-overlay-test
+   | [   43.936792] PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
+   | [   43.755075] boottest[957]: PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
+   | [   44.288743] PSL-BOOTTEST var-old-marker=absent seeded=yes pacmandb=178 pacman-q=177
+   | [   44.107384] boottest[957]: PSL-BOOTTEST var-old-marker=absent seeded=yes pacmandb=178 pacman-q=177
+   | [   44.389982] PSL-BOOTTEST rootdev-ro=1
+   | [   44.204436] boottest[957]: PSL-BOOTTEST rootdev-ro=1
+   | [   44.600100] PSL-BOOTTEST fw: path=/run/psl/firmware test=psl test firmware modem= mac= ini=gEnableTest=1
+   | [   44.425660] boottest[957]: PSL-BOOTTEST fw: path=/run/psl/firmware test=psl test firmware modem= mac= ini=gEnableTest=1
+   | [   44.785825] PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=no
+   | [   44.600287] boottest[957]: PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=no
+   | [   45.332927] PSL-BOOTTEST units: devices=10 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   45.147365] boottest[957]: PSL-BOOTTEST units: devices=10 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   45.672995] PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=144 tagged=47
+   | [   45.499952] boottest[957]: PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=144 tagged=47
+   | [   45.764598] PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   45.579018] boottest[957]: PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   45.775642] PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   45.590035] boottest[957]: PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   45.785322] PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [   45.599767] boottest[957]: PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [   46.023764] PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   45.841785] boottest[957]: PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   46.342876] PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=30.928s
+   | [   46.160943] boottest[957]: PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=30.928s
+   | [   46.434062] PSL-BOOTTEST meta=BOOT_COUNT=1 ATTEMPTS=0  logs=boot-1.log 
+   | [   46.248449] boottest[957]: PSL-BOOTTEST meta=BOOT_COUNT=1 ATTEMPTS=0  logs=boot-1.log
+   | [   46.682985] PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [   46.506851] boottest[957]: PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [   46.731808] PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | [   46.546256] boottest[957]: PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+=== T10-countdown-cancel: console=ttyAMA0 panic=-1 psl.rootwait=2 psl.fallback-timeout=40
+PASS: T10-countdown-cancel（15s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/40s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 40s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.81s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: 没有 psl_meta（lpx:psl_meta），不记录启动状态
+   | psl-init: 槽位：slot_suffix=''（未给出时按 _a）
+   | psl-init: 没有 super 分区（part:super），不从 super 读模块
+   | psl-init: WARN: part:linux（/dev/vda1）上没有 /usr/lib/systemd/systemd，不是可用的 rootfs
+   | psl-init: WARN: 失败：所有根文件系统候选都不可用（lpx:psl_root0,part:linux）
+   | psl-init: 调试 shell：所有根文件系统候选都不可用（lpx:psl_root0,part:linux）
+   | psl-init: 所有根文件系统候选都不可用（lpx:psl_root0,part:linux）
+   | psl-init: 40s 后回到 Android。按回车留在 initramfs 调试（或 USB telnet 172.16.42.1）
+   | echo SHELL-$((40+2)) cancel
+   | psl-init: 有人接手，留在 initramfs
+   | psl-init: 日志 /run/psl/initramfs.log，模块记录 /run/psl/modules.log；exit = 继续启动，psl-android = 退出后回 Android
+   | / # echo SHELL-$((40+2)) cancel
+   | SHELL-42 cancel
+   | psl-init: 回到 Android：调试 shell 里执行了 psl-android
+   | FAKE-ANDROID-INIT pid=1 self=/init argv=[]
+   | FAKE-ANDROID-INIT newroot_mounted=0 dm=0 loops_bound=0 mounts=3 ro=00
+   | FAKE-ANDROID-INIT modules=dummy_hcd zram zsmalloc lz4_compress virtio_blk nls_utf8 
+   | FAKE-ANDROID-INIT leftover=[]
+   | FAKE-ANDROID-INIT init_is_android=1 init_android_left=no mdev_running=no
+=== T11-vab-merging: console=ttyAMA0 panic=-1 bootconfig
+PASS: T11-vab-merging（8s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.79s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：merging version=2 source_slot=0
+   | psl-init: 回到 Android：Android 的 Virtual A/B 更新尚未合并（merging version=2 source_slot=0），这时不能映射 super
+   | FAKE-ANDROID-INIT pid=1 self=/init argv=[]
+   | FAKE-ANDROID-INIT newroot_mounted=0 dm=0 loops_bound=0 mounts=3 ro=00000000
+   | FAKE-ANDROID-INIT modules=dummy_hcd zram zsmalloc lz4_compress virtio_blk nls_utf8 
+   | FAKE-ANDROID-INIT leftover=[]
+   | FAKE-ANDROID-INIT init_is_android=1 init_android_left=no mdev_running=no
+=== T12-next-boot-android: console=ttyAMA0 panic=-1 psl.meta=lpx:psl_meta_next bootconfig
+PASS: T12-next-boot-android（7s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.76s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: 注意：super 里有 *-cow 分区（system_a-cow）：上次 OTA 合并后的残留（是否在更新以 misc 为准）
+   | psl-init: psl_meta：一次性启动目标 NEXT_BOOT=android
+   | psl-init: 回到 Android：psl_meta 里的一次性 NEXT_BOOT=android
+   | FAKE-ANDROID-INIT pid=1 self=/init argv=[]
+   | FAKE-ANDROID-INIT newroot_mounted=0 dm=0 loops_bound=0 mounts=3 ro=00
+   | FAKE-ANDROID-INIT modules=dummy_hcd zram zsmalloc lz4_compress virtio_blk nls_utf8 
+   | FAKE-ANDROID-INIT leftover=[]
+   | FAKE-ANDROID-INIT init_is_android=1 init_android_left=no mdev_running=no
+=== T13-attempts-limit: console=ttyAMA0 panic=-1 psl.meta=lpx:psl_meta_tries bootconfig
+PASS: T13-attempts-limit（7s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.76s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: 注意：super 里有 *-cow 分区（system_a-cow）：上次 OTA 合并后的残留（是否在更新以 misc 为准）
+   | psl-init: 回到 Android：Linux 已连续 3 次没有启动成功（上限 3）：这次回 Android，计数已清零
+   | FAKE-ANDROID-INIT pid=1 self=/init argv=[]
+   | FAKE-ANDROID-INIT newroot_mounted=0 dm=0 loops_bound=0 mounts=3 ro=00
+   | FAKE-ANDROID-INIT modules=dummy_hcd zram zsmalloc lz4_compress virtio_blk nls_utf8 
+   | FAKE-ANDROID-INIT leftover=[]
+   | FAKE-ANDROID-INIT init_is_android=1 init_android_left=no mdev_running=no
+=== T14-super-cow: console=ttyAMA0 panic=-1 psl.fallback-timeout=0 bootconfig
+PASS: T14-super-cow（7s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/0s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 0s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.76s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: 注意：super 里有 *-cow 分区（system_a-cow）：上次 OTA 合并后的残留（是否在更新以 misc 为准）
+   | psl-init: 早期检查：根文件系统候选（lpx:psl_root0,part:linux）一个都不存在
+   | psl-init: WARN: 失败：没有任何根文件系统候选（lpx:psl_root0,part:linux，早期检查）
+   | psl-init: 回到 Android：没有任何根文件系统候选（lpx:psl_root0,part:linux，早期检查）
+   | FAKE-ANDROID-INIT pid=1 self=/init argv=[]
+   | FAKE-ANDROID-INIT newroot_mounted=0 dm=0 loops_bound=0 mounts=3 ro=00
+   | FAKE-ANDROID-INIT modules=dummy_hcd zram zsmalloc lz4_compress virtio_blk nls_utf8 
+   | FAKE-ANDROID-INIT leftover=[]
+   | FAKE-ANDROID-INIT init_is_android=1 init_android_left=no mdev_running=no
+=== T15-charger-mode: console=ttyAMA0 panic=-1 bootconfig
+PASS: T15-charger-mode（2s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 回到 Android：androidboot.mode=charger
+   | FAKE-ANDROID-INIT pid=1 self=/init argv=[]
+   | FAKE-ANDROID-INIT newroot_mounted=0 dm=0 loops_bound=0 mounts=3 ro=
+   | FAKE-ANDROID-INIT modules=
+   | FAKE-ANDROID-INIT leftover=[]
+   | FAKE-ANDROID-INIT init_is_android=1 init_android_left=no mdev_running=no
+=== T16-device-cmdline-ttynull: console=ttyAMA0 video=vfb:640x400,bpp=32,memsize=3072000 nosoftlockup console=ttynull qcom_geni_serial.con_enabled=0 erofs.reserved_pages=64 bootconfig console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off bootconfig panic=-1 psl.boot=shell psl.root=label:pslroot psl.modules_defer="copro_reset copro_boot no_such_mod" psl.key_window=1.5
+PASS: T16-device-cmdline-ttynull（63s，qemu rc=0）
+   | [   37.454344] PSL-BOOTTEST state=running
+   | [   37.632736] PSL-BOOTTEST target=active
+   | [   37.698092] PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [   37.874798] PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda 
+   | [   37.939487] PSL-BOOTTEST modules=dummy_hcd lz4_compress nls_utf8 virtio_blk zram zsmalloc 
+   | [   38.232104] PSL-BOOTTEST mounts=/ /dev/vda ext4 rw;
+   | [   38.276211] PSL-BOOTTEST fwpath=
+   | [   38.380630] PSL-BOOTTEST ro: vda=0 
+   | [   38.582595] PSL-BOOTTEST etc= var= home=
+   | [   38.636930] PSL-BOOTTEST etc-write=ok upper=
+   | [   39.033416] PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
+   | [   39.399796] PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+   | [   39.501930] PSL-BOOTTEST rootdev-ro=0
+   | [   39.743772] PSL-BOOTTEST fw: path= test= modem= mac= ini=
+   | [   39.937865] PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=yes
+   | [   40.520506] PSL-BOOTTEST units: devices=4 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   40.886836] PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=136 tagged=39
+   | [   40.976442] PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   40.982847] PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   40.988558] PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [   41.217483] PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   41.527807] PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=28.795s
+   | [   41.605425] PSL-BOOTTEST meta= logs=
+   | [   41.870557] PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+   | [   41.914935] PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | [   41.919331] PSL-BOOTTEST state: ROOT_CAND=label:pslroot
+   | [   41.922858] PSL-BOOTTEST state: ROOT_DEV=/dev/vda
+   | [   41.926361] PSL-BOOTTEST state: ROOT_MODE=rw
+   | [   41.929600] PSL-BOOTTEST state: VAR_DEV=
+   | [   41.932527] PSL-BOOTTEST state: SLOT_SUFFIX=
+   | [   41.935571] PSL-BOOTTEST state: MODULES_OK=6
+   | [   41.938791] PSL-BOOTTEST state: MODULES_FAIL=1
+   | [   41.942188] PSL-BOOTTEST state: MODULES_BLOCKED=1
+   | [   41.946009] PSL-BOOTTEST state: MODULES_DEFERRED=0
+   | [   41.949479] PSL-BOOTTEST state: ANDROID_MODE=
+   | [   41.952631] PSL-BOOTTEST state: FIRMWARE_PATH=
+   | [   41.955909] PSL-BOOTTEST state: NO_DEVTMPFS=1
+   | [   41.959049] PSL-BOOTTEST state: DLKM_DONE=0
+   | [   41.961978] PSL-BOOTTEST state: BLOCKDEV_LOCKED=0+1
+   | [   41.965289] PSL-BOOTTEST state: META=none
+   | [   41.992714] PSL-BOOTTEST log-lines=34
+   | [   41.996763] PSL-BOOTTEST done
+== QEMU 结果: PASS=14 FAIL=2
+EXIT=1

@@ -1,0 +1,40 @@
+# sdk/tests/hygiene-test.py：底座临时标签/回滚、clean() 跳过正在使用的镜像、put_files 的 BrokenPipe → PslError。
+$ /usr/bin/python3 sdk/tests/hygiene-test.py 
+# 开始 2026-12-10 19:05:16 EST；cwd=devtools
+[psl 19:05:17] 没有包集合为 dc3a48000356 的底座：构建 psl-sdk-base:000000041592（psl-rootfs-aarch64.ext4 只读 loop 挂载 → tar 流 → docker import，不落盘；先导入为 psl-sdk-base:000000041592-unverified）
+[psl 19:05:17] 已导入 psl-sdk-base:000000041592-unverified（0 秒），开始核对
+[psl 19:05:17] 没有包集合为 dc3a48000356 的底座：构建 psl-sdk-base:000000041592（psl-rootfs-aarch64.ext4 只读 loop 挂载 → tar 流 → docker import，不落盘；先导入为 psl-sdk-base:000000041592-unverified）
+[psl 19:05:17] 已导入 psl-sdk-base:000000041592-unverified（0 秒），开始核对
+[psl 19:05:17] 没有包集合为 dc3a48000356 的底座：构建 psl-sdk-base:000000041592（psl-rootfs-aarch64.ext4 只读 loop 挂载 → tar 流 → docker import，不落盘；先导入为 psl-sdk-base:000000041592-unverified）
+[psl 19:05:17] 没有包集合为 dc3a48000356 的底座：构建 psl-sdk-base:000000041592（psl-rootfs-aarch64.ext4 只读 loop 挂载 → tar 流 → docker import，不落盘；先导入为 psl-sdk-base:000000041592-unverified）
+[psl 19:05:17] 已导入 psl-sdk-base:000000041592-unverified（0 秒），开始核对
+[psl 19:05:17] 底座 psl-sdk-base:000000041592 核对通过（包集合 dc3a48000356）
+--- stdout ---
+python 3.9.6
+== A. ensure_base：临时标签 -unverified，核对通过才打正式标签
+PASS 核对时 Ctrl-C：抛出 KeyboardInterrupt，不留任何标签  — 异常 'KeyboardInterrupt'，剩下的标签 []
+PASS 核对失败：抛出 PslError，不留任何标签  — 异常 'PslError'，剩下的标签 []
+PASS 导出失败：抛出 PslError，不留任何标签  — 异常 'PslError'，剩下的标签 []
+PASS 核对通过：核对时只有临时标签，之后只有正式标签  — 返回 'psl-sdk-base:000000041592'，核对时 ['psl-sdk-base:000000041592-unverified']，之后 ['psl-sdk-base:000000041592']
+PASS 正式底座带包集合与底座配方标签
+PASS find_base 按包集合找到它
+PASS 测试底座已删除
+== B. clean()：被顶替的镜像删掉，正被使用的跳过，当前的保留
+  假镜像：psl-sdk:hygiene-old-41592 990fecd9a6a8 → 引用 psl-sdk-base:hygiene-orphan-41592 f1eb322d86aa
+  --dry-run 将删除：SDK 990fecd9a6a8 psl-sdk:hygiene-old-41592（锁 ffffffffffff）；底座 f1eb322d86aa psl-sdk-base:hygiene-orphan-41592（包集合 eeeeeeeeeeee，导出自 rootfs 0aa13235fe49）
+PASS dry-run 列出假的旧 SDK 镜像和它的底座
+PASS dry-run 不列当前镜像和当前底座
+PASS dry-run 什么都没删
+  容器在用时：删除 []；跳过 ['SDK 990fecd9a6a8 psl-sdk:hygiene-old-41592（锁 ffffffffffff）：Error response from daemon: conflict: unable to delete psl-sdk:hygiene-old-41592 (must be forced) - container 1db0577350b2 is using its referenced image 990fecd9a6a8']
+PASS 正被容器使用的旧 SDK 镜像被跳过（docker 拒绝删除）
+PASS 它引用的底座也保留
+  容器停了以后：删除 ['SDK 990fecd9a6a8 psl-sdk:hygiene-old-41592（锁 ffffffffffff）', '底座 f1eb322d86aa psl-sdk-base:hygiene-orphan-41592（包集合 eeeeeeeeeeee，导出自 rootfs 0aa13235fe49）']；跳过 []
+PASS 容器停了以后旧 SDK 镜像和它的底座都删掉
+PASS 当前 psl-sdk:latest 和它的底座还在
+== C. put_files：docker cp 失败 → PslError（带 docker 的错误输出）
+  docker cp 包文件失败（退出码 1；BrokenPipeError: [Errno 32] Broken pipe）：destination "psl-sdk-hygiene-nonexistent-41592:/tmp" must be a directory
+PASS put_files 失败时抛 PslError（BrokenPipeError 被接住），带 docker 自己的错误输出
+
+全部通过
+--- 退出码 0，用时 6.51 s ---
+

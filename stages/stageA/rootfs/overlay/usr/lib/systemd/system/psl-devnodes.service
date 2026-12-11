@@ -1,0 +1,20 @@
+[Unit]
+# 安全守护进程：不限制重启次数（这个键属于 [Unit]，放在 [Service] 里会被忽略）
+StartLimitIntervalSec=0
+Description=PSL device nodes via busybox mdev (stock GKI has CONFIG_DEVTMPFS=n)
+Documentation=file:///usr/lib/psl/README
+DefaultDependencies=no
+# initramfs 在 /dev 不是 devtmpfs 时写这个标记文件
+ConditionPathExists=/run/psl/no-devtmpfs
+Before=sysinit.target systemd-udevd.service systemd-tmpfiles-setup-dev.service
+After=systemd-journald.socket
+
+[Service]
+Type=forking
+ExecStart=/usr/lib/psl/mdev-daemon
+Restart=always
+RestartSec=1
+OOMScoreAdjust=-1000
+
+[Install]
+WantedBy=sysinit.target

@@ -1,0 +1,1495 @@
+[run-qemu] QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+[run-qemu] kernel=/fw/boot/boot/kernel sha256=7613a243c4aee551 initrd=/stageb/out/stock-boot/06-modsig.cpio.gz (6136120 bytes)
+[run-qemu] cmd: qemu-system-aarch64 -M virt\,gic-version=3 -cpu max -smp 2 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /fw/boot/boot/kernel -initrd /stageb/out/stock-boot/06-modsig.cpio.gz -append console=ttyAMA0\ earlycon\ loglevel=8\ 
+[    0.000000][    T0] (0)[0|swapper]Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+[    0.000000][    T0] (0)[0|swapper]Linux version 6.12.58-android16-6-maybe-dirty-4k (kleaf@build-host) (Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460), LLD 19.0.1) #1 SMP PREEMPT Thu Dec  3 18:23:42 UTC 2026
+[    0.000000][    T0] (0)[0|swapper]KASLR enabled
+[    0.000000][    T0] (0)[0|swapper]random: crng init done
+[    0.000000][    T0] (0)[0|swapper]Machine model: linux,dummy-virt
+[    0.000000][    T0] (0)[0|swapper]KVM is not available. Ignoring kvm-arm.mode
+[    0.000000][    T0] (0)[0|swapper]earlycon: pl11 at MMIO 0x0000000009000000 (options '')
+[    0.000000][    T0] (0)[0|swapper]printk: legacy bootconsole [pl11] enabled
+[    0.000000][    T0] (0)[0|swapper]efi: UEFI not found.
+[    0.000000][    T0] (0)[0|swapper]OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+[    0.000000][    T0] (0)[0|swapper]Zone ranges:
+[    0.000000][    T0] (0)[0|swapper]  DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] (0)[0|swapper]  Normal   empty
+[    0.000000][    T0] (0)[0|swapper]Movable zone start for each node
+[    0.000000][    T0] (0)[0|swapper]Early memory node ranges
+[    0.000000][    T0] (0)[0|swapper]  node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] (0)[0|swapper]Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] (0)[0|swapper]cma: Reserved 16 MiB at 0x00000000bca00000 on node -1
+[    0.000000][    T0] (0)[0|swapper]psci: probing for conduit method from DT.
+[    0.000000][    T0] (0)[0|swapper]psci: PSCIv1.1 detected in firmware.
+[    0.000000][    T0] (0)[0|swapper]psci: Using standard PSCI v0.2 function IDs
+[    0.000000][    T0] (0)[0|swapper]psci: Trusted OS migration not required
+[    0.000000][    T0] (0)[0|swapper]psci: SMC Calling Convention v1.0
+[    0.000000][    T0] (0)[0|swapper]'bootconfig' found on command line, but no bootconfig found
+[    0.000000][    T0] (0)[0|swapper]percpu: Embedded 81 pages/cpu s170264 r131072 d30440 u331776
+[    0.000000][    T0] (0)[0|swapper]pcpu-alloc: s170264 r131072 d30440 u331776 alloc=81*4096
+[    0.000000][    T0] (0)[0|swapper]pcpu-alloc: [0] 0 [0] 1 
+[    0.000000][    T0] (0)[0|swapper]Detected PIPT I-cache on CPU0
+[    0.000000][    T0] (0)[0|swapper]CPU features: detected: Address authentication (IMP DEF algorithm)
+[    0.000000][    T0] (0)[0|swapper]CPU features: detected: GIC system register CPU interface
+[    0.000000][    T0] (0)[0|swapper]CPU features: detected: HCRX_EL2 register
+[    0.000000][    T0] (0)[0|swapper]CPU features: detected: Spectre-v4
+[    0.000000][    T0] (0)[0|swapper]alternatives: applying boot alternatives
+[    0.000000][    T0] (0)[0|swapper]Kernel command line: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig console=ttyAMA0 earlycon loglevel=8 
+[    0.000000][    T0] (0)[0|swapper]cgroup: Disabling pressure control group feature
+[    0.000000][    T0] (0)[0|swapper]printk: log buffer data + meta data: 1048576 + 3670016 = 4718592 bytes
+[    0.000000][    T0] (0)[0|swapper]Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.000000][    T0] (0)[0|swapper]Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.000000][    T0] (0)[0|swapper]Built 1 zonelists, mobility grouping on.  Total pages: 524288
+[    0.000000][    T0] (0)[0|swapper]mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000][    T0] (0)[0|swapper]stackdepot: disabled
+[    0.000000][    T0] (0)[0|swapper]software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+[    0.000000][    T0] (0)[0|swapper]software IO TLB: area num 2.
+[    0.000000][    T0] (0)[0|swapper]software IO TLB: mapped [mem 0x00000000bc500000-0x00000000bc700000] (2MB)
+[    0.000000][    T0] (0)[0|swapper]SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.000000][    T0] (0)[0|swapper]
+[    0.000000][    T0] (0)[0|swapper]**********************************************************
+[    0.000000][    T0] (0)[0|swapper]**   NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE   **
+[    0.000000][    T0] (0)[0|swapper]**                                                      **
+[    0.000000][    T0] (0)[0|swapper]** trace_printk() being used. Allocating extra memory.  **
+[    0.000000][    T0] (0)[0|swapper]**                                                      **
+[    0.000000][    T0] (0)[0|swapper]** This means that this is a DEBUG kernel and it is     **
+[    0.000000][    T0] (0)[0|swapper]** unsafe for production use.                           **
+[    0.000000][    T0] (0)[0|swapper]**                                                      **
+[    0.000000][    T0] (0)[0|swapper]** If you see this message and you are not debugging    **
+[    0.000000][    T0] (0)[0|swapper]** the kernel, report this immediately to your vendor!  **
+[    0.000000][    T0] (0)[0|swapper]**                                                      **
+[    0.000000][    T0] (0)[0|swapper]**   NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE   **
+[    0.000000][    T0] (0)[0|swapper]**********************************************************
+[    0.000000][    T0] (0)[0|swapper/0]rcu: Preemptible hierarchical RCU implementation.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: 	RCU event tracing is enabled.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=2.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+[    0.000000][    T0] (0)[0|swapper/0]	Trampoline variant of Tasks RCU enabled.
+[    0.000000][    T0] (0)[0|swapper/0]	Tracing variant of Tasks RCU enabled.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.000000][    T0] (0)[0|swapper/0]RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.000000][    T0] (0)[0|swapper/0]RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.000000][    T0] (0)[0|swapper/0]NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: 256 SPIs implemented
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: 0 Extended SPIs implemented
+[    0.000000][    T0] (0)[0|swapper/0]Root IRQ handler: gic_handle_irq
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: GICv3 features: 16 PPIs
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: CPU0: found redistributor 0 region 0:0x00000000080a0000
+[    0.000000][    T0] (0)[0|swapper/0]ITS [mem 0x08080000-0x0809ffff]
+[    0.000000][    T0] (0)[0|swapper/0]ITS@0x0000000008080000: allocated 8192 Devices @43250000 (indirect, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] (0)[0|swapper/0]ITS@0x0000000008080000: allocated 8192 Interrupt Collections @43260000 (flat, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: using LPI property table @0x0000000043270000
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: CPU0: using allocated LPI pending table @0x0000000043280000
+[    0.000000][    T0] (0)[0|swapper/0]rcu: 	Offload RCU callbacks from CPUs: 0-1.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000][    T0] (0)[0|swapper/0]arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+[    0.000000][    T0] (0)[0|swapper/0]clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.000039][    T0] (0)[0|swapper/0]sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+[    0.005138][    T0] (0)[0|swapper/0]kfence: initialized - using 524288 bytes for 63 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.022148][    T0] (0)[0|swapper/0]Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+[    0.025473][    T0] (0)[0|swapper/0]pid_max: default: 32768 minimum: 301
+[    0.027897][    T0] (0)[0|swapper/0]LSM: initializing lsm=capability,landlock,safesetid,selinux,bpf
+[    0.029125][    T0] (0)[0|swapper/0]landlock: Up and running.
+[    0.029358][    T0] (0)[0|swapper/0]SELinux:  Initializing.
+[    0.034312][    T0] (0)[0|swapper/0]LSM support for eBPF active
+[    0.036820][    T0] (0)[0|swapper/0]Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.037186][    T0] (0)[0|swapper/0]Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.079270][    T1] (0)[1|swapper/0]cacheinfo: Unable to detect cache hierarchy for CPU 0
+[    0.091796][    T1] (0)[1|swapper/0]rcu: Hierarchical SRCU implementation.
+[    0.092091][    T1] (0)[1|swapper/0]rcu: 	Max phase no-delay instances is 1000.
+[    0.098386][    T1] (0)[1|swapper/0]Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.100732][    T1] (0)[1|swapper/0]dyndbg: Ignore empty _ddebug table in a CONFIG_DYNAMIC_DEBUG_CORE build
+[    0.103951][    T1] (0)[1|swapper/0]EFI services will not be available.
+[    0.107662][    T1] (0)[1|swapper/0]smp: Bringing up secondary CPUs ...
+[    0.131501][    T0] (1)[0|swapper/1]Detected PIPT I-cache on CPU1
+[    0.133809][    T0] (1)[0|swapper/1]GICv3: CPU1: found redistributor 1 region 0:0x00000000080c0000
+[    0.134524][    T0] (1)[0|swapper/1]GICv3: CPU1: using allocated LPI pending table @0x0000000043290000
+[    0.135927][    T0] (1)[0|swapper/1]CPU1: Booted secondary processor 0x0000000001 [0x000f0510]
+[    0.140046][    T1] (0)[1|swapper/0]smp: Brought up 1 node, 2 CPUs
+[    0.141321][    T1] (0)[1|swapper/0]SMP: Total of 2 processors activated.
+[    0.142758][    T1] (0)[1|swapper/0]CPU: All CPU(s) started at EL1
+[    0.143381][    T1] (0)[1|swapper/0]CPU features: detected: Branch Target Identification
+[    0.143785][    T1] (0)[1|swapper/0]CPU features: detected: 32-bit EL0 Support
+[    0.144104][    T1] (0)[1|swapper/0]CPU features: detected: 32-bit EL1 Support
+[    0.144398][    T1] (0)[1|swapper/0]CPU features: detected: ARMv8.4 Translation Table Level
+[    0.145157][    T1] (0)[1|swapper/0]CPU features: detected: Instruction cache invalidation not required for I/D coherence
+[    0.145903][    T1] (0)[1|swapper/0]CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.147277][    T1] (0)[1|swapper/0]CPU features: detected: Common not Private translations
+[    0.147838][    T1] (0)[1|swapper/0]CPU features: detected: CRC32 instructions
+[    0.148473][    T1] (0)[1|swapper/0]CPU features: detected: Data independent timing control (DIT)
+[    0.148762][    T1] (0)[1|swapper/0]CPU features: detected: E0PD
+[    0.149056][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Counter Virtualization
+[    0.149480][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+[    0.149962][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Privileged Access Never
+[    0.150251][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Virtualization Traps
+[    0.150537][    T1] (0)[1|swapper/0]CPU features: detected: Fine Grained Traps
+[    0.150839][    T1] (0)[1|swapper/0]CPU features: detected: Generic authentication (IMP DEF algorithm)
+[    0.151188][    T1] (0)[1|swapper/0]CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.151547][    T1] (0)[1|swapper/0]CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+[    0.151824][    T1] (0)[1|swapper/0]CPU features: detected: LSE atomic instructions
+[    0.152055][    T1] (0)[1|swapper/0]CPU features: detected: Memory Copy and Memory Set instructions
+[    0.152324][    T1] (0)[1|swapper/0]CPU features: detected: Privileged Access Never
+[    0.152567][    T1] (0)[1|swapper/0]CPU features: detected: RAS Extension Support
+[    0.152793][    T1] (0)[1|swapper/0]CPU features: detected: Random Number Generator
+[    0.153023][    T1] (0)[1|swapper/0]CPU features: detected: Speculation barrier (SB)
+[    0.153295][    T1] (0)[1|swapper/0]CPU features: detected: Stage-2 Force Write-Back
+[    0.153535][    T1] (0)[1|swapper/0]CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+[    0.153815][    T1] (0)[1|swapper/0]CPU features: detected: TLB range maintenance instructions
+[    0.154075][    T1] (0)[1|swapper/0]CPU features: detected: WFx with timeout
+[    0.154371][    T1] (0)[1|swapper/0]CPU features: detected: Scalable Matrix Extension
+[    0.155178][    T1] (0)[1|swapper/0]CPU features: detected: FA64
+[    0.155594][    T1] (0)[1|swapper/0]CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.157422][    T1] (0)[1|swapper/0]CPU features: detected: Scalable Vector Extension
+[    0.174493][    T1] (0)[1|swapper/0]alternatives: applying system-wide alternatives
+[    0.201149][    T1] (0)[1|swapper/0]CPU features: detected: Hardware dirty bit management on CPU0-1
+[    0.202056][    T1] (0)[1|swapper/0]SVE: maximum available vector length 256 bytes per vector
+[    0.202352][    T1] (0)[1|swapper/0]SVE: default vector length 64 bytes per vector
+[    0.203599][    T1] (0)[1|swapper/0]SME: minimum available vector length 16 bytes per vector
+[    0.203871][    T1] (0)[1|swapper/0]SME: maximum available vector length 256 bytes per vector
+[    0.204135][    T1] (0)[1|swapper/0]SME: default vector length 32 bytes per vector
+[    0.224373][    T1] (0)[1|swapper/0]Memory: 1976584K/2097152K available (19200K kernel code, 5514K rwdata, 14424K rodata, 4672K init, 1556K bss, 96036K reserved, 16384K cma-reserved)
+[    0.269806][    T1] (1)[1|swapper/0]clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.271884][    T1] (1)[1|swapper/0]futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+[    0.277281][    T1] (1)[1|swapper/0]21360 pages in range for non-PLT usage
+[    0.277470][    T1] (1)[1|swapper/0]512880 pages in range for PLT usage
+[    0.282399][    T1] (1)[1|swapper/0]pinctrl core: initialized pinctrl subsystem
+[    0.313006][    T1] (1)[1|swapper/0]NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.344181][    T1] (1)[1|swapper/0]DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+[    0.351195][    T1] (1)[1|swapper/0]DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.352602][    T1] (1)[1|swapper/0]audit: initializing netlink subsys (disabled)
+[    0.362452][   T35] (0)[35|kauditd]audit: type=2000 audit(0.244:1): state=initialized audit_enabled=0 res=1
+[    0.370736][    T1] (1)[1|swapper/0]thermal_sys: Registered thermal governor 'bang_bang'
+[    0.370873][    T1] (1)[1|swapper/0]thermal_sys: Registered thermal governor 'step_wise'
+[    0.371648][    T1] (1)[1|swapper/0]thermal_sys: Registered thermal governor 'user_space'
+[    0.372283][    T1] (1)[1|swapper/0]thermal_sys: Registered thermal governor 'power_allocator'
+[    0.377979][    T1] (1)[1|swapper/0]cpuidle: using governor menu
+[    0.382773][    T1] (1)[1|swapper/0]hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.384188][    T1] (1)[1|swapper/0]ASID allocator initialised with 65536 entries
+[    0.386143][    T1] (1)[1|swapper/0]Serial: AMBA PL011 UART driver
+[    0.444542][    T1] (0)[1|swapper/0]9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+[    0.448281][    T1] (0)[1|swapper/0]printk: legacy console [ttyAMA0] enabled
+[    0.448281][    T1] (0)[1|swapper/0]printk: legacy console [ttyAMA0] enabled
+[    0.448951][    T1] (0)[1|swapper/0]printk: legacy bootconsole [pl11] disabled
+[    0.448951][    T1] (0)[1|swapper/0]printk: legacy bootconsole [pl11] disabled
+[    0.530131][    T1] (0)[1|swapper/0]iommu: Default domain type: Translated
+[    0.537597][    T1] (0)[1|swapper/0]iommu: DMA domain TLB invalidation policy: strict mode
+[    0.542934][    T1] (0)[1|swapper/0]SCSI subsystem initialized
+[    0.544461][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbfs
+[    0.544883][    T1] (0)[1|swapper/0]usbcore: registered new interface driver hub
+[    0.545244][    T1] (0)[1|swapper/0]usbcore: registered new device driver usb
+[    0.546075][    T1] (0)[1|swapper/0]mc: Linux media interface: v0.10
+[    0.546385][    T1] (0)[1|swapper/0]videodev: Linux video capture interface: v2.00
+[    0.546988][    T1] (0)[1|swapper/0]EDAC MC: Ver: 3.0.0
+[    0.548580][    T1] (0)[1|swapper/0]scmi_core: SCMI protocol bus registered
+[    0.550666][    T1] (0)[1|swapper/0]Advanced Linux Sound Architecture Driver Initialized.
+[    0.574308][    T1] (0)[1|swapper/0]clocksource: Switched to clocksource arch_sys_counter
+[    0.588140][    T1] (0)[1|swapper/0]VFS: Disk quotas dquot_6.6.0
+[    0.589589][    T1] (0)[1|swapper/0]VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.599989][    T1] (0)[1|swapper/0]NET: Registered PF_INET protocol family
+[    0.603266][    T1] (0)[1|swapper/0]IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.720165][    T1] (0)[1|swapper/0]tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+[    0.723648][    T1] (0)[1|swapper/0]Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.724462][    T1] (0)[1|swapper/0]TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.726713][    T1] (0)[1|swapper/0]TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
+[    0.727862][    T1] (0)[1|swapper/0]TCP: Hash tables configured (established 16384 bind 16384)
+[    0.729911][    T1] (0)[1|swapper/0]UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.730993][    T1] (0)[1|swapper/0]UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.732026][    T1] (0)[1|swapper/0]NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.732569][    T1] (0)[1|swapper/0]NET: Registered PF_XDP protocol family
+[    0.732865][    T1] (0)[1|swapper/0]PCI: CLS 0 bytes, default 64
+[    0.740168][    T1] (0)[1|swapper/0]kvm [1]: HYP mode not available
+[    0.747421][   T12] (1)[12|kworker/u8:0]Trying to unpack rootfs image as initramfs...
+[    0.851203][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
+[    0.854812][    T1] (1)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
+[    0.889752][    T1] (1)[1|swapper/0]fuse: init (API version 7.41)
+[    0.973920][    T1] (1)[1|swapper/0]Key type asymmetric registered
+[    0.974892][    T1] (1)[1|swapper/0]Asymmetric key parser 'x509' registered
+[    0.975481][    T1] (1)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
+[    0.976176][    T1] (1)[1|swapper/0]io scheduler mq-deadline registered
+[    0.976425][    T1] (1)[1|swapper/0]io scheduler kyber registered
+[    0.976761][    T1] (1)[1|swapper/0]io scheduler bfq registered
+[    0.990542][    T1] (1)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    0.995704][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    0.997417][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    0.998119][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    0.998581][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    0.999899][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    1.003728][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    1.007043][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    1.008146][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
+[    1.011159][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    1.011519][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    1.011797][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    1.014252][    T1] (1)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    1.018209][    T1] (1)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    1.018390][    T1] (1)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    1.018523][    T1] (1)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    1.051213][    T1] (1)[1|swapper/0]printk: legacy console [ttynull0] enabled
+[    1.092964][    T1] (1)[1|swapper/0]brd: module loaded
+[    1.131719][    T1] (1)[1|swapper/0]loop: module loaded
+[    1.133023][    T1] (1)[1|swapper/0]dmabuf_leak_detector initialized
+[    1.140145][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+[    1.140838][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
+[    1.150969][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
+[    1.154940][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
+[    1.158753][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
+[    1.159152][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
+[    1.160919][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
+[    1.165500][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
+[    1.166132][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-12-10T21:52:45 UTC (1796939565)
+[    1.167595][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
+[    1.167862][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
+[    1.168464][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
+[    1.169125][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+[    1.173018][    T1] [21:52:45](0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
+[    1.175123][    T1] [21:52:45](0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
+[    1.175390][    T1] [21:52:45](0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
+[    1.176998][    T1] [21:52:45](0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
+[    1.180123][    T1] [21:52:45](0)[1|swapper/0]usbcore: registered new interface driver usbhid
+[    1.180375][    T1] [21:52:45](0)[1|swapper/0]usbhid: USB HID core driver
+[    1.180829][    T1] [21:52:45](0)[1|swapper/0]ashmem_rust: Using Rust implementation.
+[    1.188804][    T1] [21:52:45](0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    1.192850][   T10] [21:52:45](0)[10|kworker/0:1]watchdog: NMI not fully supported
+[    1.193474][   T10] [21:52:45](0)[10|kworker/0:1]watchdog: Hard watchdog permanently disabled
+[    1.200876][    T1] [21:52:45](0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
+[    1.204724][    T1] [21:52:45](0)[1|swapper/0]GACT probability on
+[    1.205733][    T1] [21:52:45](0)[1|swapper/0]Mirror/redirect action on
+[    1.206654][    T1] [21:52:45](0)[1|swapper/0]netem: version 1.3
+[    1.207661][    T1] [21:52:45](0)[1|swapper/0]u32 classifier
+[    1.208057][    T1] [21:52:45](0)[1|swapper/0]    input device check on
+[    1.208467][    T1] [21:52:45](0)[1|swapper/0]    Actions configured
+[    1.214987][    T1] [21:52:45](0)[1|swapper/0]xt_time: kernel timezone is -0000
+[    1.215456][    T1] [21:52:45](0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
+[    1.220854][    T1] [21:52:45](0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
+[    1.221589][    T1] [21:52:45](0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
+[    1.223684][   T12] [21:52:45](1)[12|kworker/u8:0]Freeing initrd memory: 5992K
+[    1.229419][    T1] [21:52:45](0)[1|swapper/0]IPv4 over IPsec tunneling driver
+[    1.232078][    T1] [21:52:45](0)[1|swapper/0]Initializing XFRM netlink socket
+[    1.232411][    T1] [21:52:45](0)[1|swapper/0]IPsec XFRM device driver
+[    1.233054][    T1] [21:52:45](0)[1|swapper/0]NET: Registered PF_INET6 protocol family
+[    1.239821][    T1] [21:52:45](0)[1|swapper/0]Segment Routing with IPv6
+[    1.240096][    T1] [21:52:45](0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
+[    1.240835][    T1] [21:52:45](0)[1|swapper/0]mip6: Mobile IPv6
+[    1.243391][    T1] [21:52:45](0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+[    1.249154][    T1] [21:52:45](0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
+[    1.250771][    T1] [21:52:45](0)[1|swapper/0]NET: Registered PF_PACKET protocol family
+[    1.250972][    T1] [21:52:45](0)[1|swapper/0]NET: Registered PF_KEY protocol family
+[    1.252081][    T1] [21:52:45](0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
+[    1.294231][    T1] [21:52:45](0)[1|swapper/0]registered taskstats version 1
+[    1.296236][    T1] [21:52:45](0)[1|swapper/0]Loading compiled-in X.509 certificates
+[    1.312091][    T1] [21:52:45](0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
+[    1.359573][    T1] [21:52:45](0)[1|swapper/0]page_owner is disabled
+[    1.360996][    T1] [21:52:45](0)[1|swapper/0]Key type .fscrypt registered
+[    1.361523][    T1] [21:52:45](0)[1|swapper/0]Key type fscrypt-provisioning registered
+[    1.379343][    T1] [21:52:45](0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
+[    1.388056][    T1] [21:52:45](0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
+[    1.438604][    T1] [21:52:45](1)[1|swapper/0]clk: Disabling unused clocks
+[    1.438969][    T1] [21:52:45](1)[1|swapper/0]PM: genpd: Disabling unused power domains
+[    1.439262][    T1] [21:52:45](1)[1|swapper/0]ALSA device list:
+[    1.439414][    T1] [21:52:45](1)[1|swapper/0]  No soundcards found.
+[    1.501936][    T1] [21:52:45](1)[1|swapper/0]Freeing unused kernel memory: 4672K
+[    1.503333][    T1] [21:52:45](1)[1|swapper/0]Run /init as init process
+[    1.503579][    T1] [21:52:45](1)[1|swapper/0]  with arguments:
+[    1.503757][    T1] [21:52:45](1)[1|swapper/0]    /init
+[    1.503915][    T1] [21:52:45](1)[1|swapper/0]  with environment:
+[    1.504092][    T1] [21:52:45](1)[1|swapper/0]    HOME=/
+[    1.504251][    T1] [21:52:45](1)[1|swapper/0]    TERM=linux
+[    2.304523][    C0] [21:52:46](0)[98|init]hrtimer: interrupt took 18816667 ns
+psl-init: start: uptime=2.37s kernel=6.12.58-android16-6-maybe-dirty-4k console=ttyAMA0
+psl-init: cmdline: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig console=ttyAMA0 earlycon loglevel=8 
+psl-init: loading modules from /modules/modules.list
+[    2.948434][    T1] [21:52:46](1)[1|init]psl-init: >>> insmod 1 tampered-rpmsg_ns.ko 
+psl-init: insmod 1 tampered-rpmsg_ns.ko rc=1 FAIL errno=129 (Key was rejected by service)
+[    3.477041][    T1] [21:52:47](1)[1|init]psl-init: >>> insmod 2 unsigned-rpmsg_ns.ko 
+[    3.560560][  T136] [21:52:47](1)[136|kmodload]rpmsg_ns: exports protected symbol rpmsg_ns_register_device
+psl-init: insmod 2 unsigned-rpmsg_ns.ko rc=1 FAIL errno=13 (Permission denied)
+[    3.865799][    T1] [21:52:47](1)[1|init]psl-init: >>> insmod 3 unsigned-oot-rpmsg_ns.ko 
+[    3.916171][  T147] [21:52:47](1)[147|kmodload]rpmsg_ns: loading out-of-tree module taints kernel.
+[    3.917555][  T147] [21:52:47](1)[147|kmodload]rpmsg_ns: exports protected symbol rpmsg_ns_register_device
+psl-init: insmod 3 unsigned-oot-rpmsg_ns.ko rc=1 FAIL errno=13 (Permission denied)
+[    4.226749][    T1] [21:52:47](0)[1|init]psl-init: >>> insmod 4 resigned-rpmsg_ns.ko 
+[    4.271962][  T157] [21:52:47](0)[157|kmodload]rpmsg_ns: exports protected symbol rpmsg_ns_register_device
+psl-init: insmod 4 resigned-rpmsg_ns.ko rc=1 FAIL errno=13 (Permission denied)
+[    4.600598][    T1] [21:52:48](1)[1|init]psl-init: >>> insmod 5 sig1-rpmsg_ns.ko 
+[    4.670146][  T168] [21:52:48](0)[168|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+psl-init: insmod 5 sig1-rpmsg_ns.ko rc=0 OK
+[    5.020849][    T1] [21:52:48](1)[1|init]psl-init: >>> insmod 6 rpmsg_ns.ko 
+psl-init: insmod 6 rpmsg_ns.ko rc=1 FAIL errno=17 (File exists)
+[    5.400544][    T1] [21:52:48](1)[1|init]psl-init: >>> insmod 7 unsigned-virtio_rpmsg_bus.ko 
+[    5.459845][  T189] [21:52:48](1)[189|kmodload]virtio_rpmsg_bus: Protected symbol: rpmsg_ns_register_device (err -13)
+psl-init: insmod 7 unsigned-virtio_rpmsg_bus.ko rc=1 FAIL errno=13 (Permission denied)
+[    5.838833][    T1] [21:52:50](0)[1|init]psl-init: >>> insmod 8 virtio_rpmsg_bus.ko 
+[    5.940533][  T199] [21:52:50](0)[199|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+psl-init: insmod 8 virtio_rpmsg_bus.ko rc=0 OK
+[    6.274109][    T1] [21:52:50](0)[1|init]psl-init: >>> insmod 9 virtio_pci_modern_dev.ko 
+[    6.341635][  T210] [21:52:50](0)[210|kmodload][STARTUP.Kernel.ModuleLoad] virtio_pci_modern_dev Load! 
+psl-init: insmod 9 virtio_pci_modern_dev.ko rc=0 OK
+[    6.660865][    T1] [21:52:50](1)[1|init]psl-init: >>> insmod 10 virtio_pci_legacy_dev.ko 
+[    6.803084][  T221] [21:52:50](1)[221|kmodload][STARTUP.Kernel.ModuleLoad] virtio_pci_legacy_dev Load! 
+psl-init: insmod 10 virtio_pci_legacy_dev.ko rc=0 OK
+[    7.209481][    T1] [21:52:51](1)[1|init]psl-init: >>> insmod 11 unsigned-virtio_pci.ko 
+[    7.260779][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_probe (err -13)
+[    7.261065][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_config_vector (err -13)
+[    7.261225][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_num_queues (err -13)
+[    7.261390][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_queue_size (err -13)
+[    7.261560][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_queue_enable (err -13)
+[    7.261716][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_map_vq_notify (err -13)
+[    7.261856][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_queue_vector (err -13)
+[    7.262002][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_avq_num (err -13)
+[    7.262138][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_avq_index (err -13)
+[    7.262279][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_remove (err -13)
+[    7.262904][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_generation (err -13)
+[    7.263057][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_status (err -13)
+[    7.263530][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_status (err -13)
+[    7.265298][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_queue_enable (err -13)
+[    7.265839][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_features (err -13)
+[    7.266268][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_features (err -13)
+[    7.271488][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_queue_reset (err -13)
+[    7.272226][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_queue_reset (err -13)
+[    7.272744][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_queue_size (err -13)
+[    7.273174][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_queue_address (err -13)
+[    7.278527][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_probe (err -13)
+[    7.278786][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_config_vector (err -13)
+[    7.279002][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_queue_size (err -13)
+[    7.279210][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_queue_enable (err -13)
+[    7.279443][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_set_queue_address (err -13)
+[    7.279650][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_queue_vector (err -13)
+[    7.279819][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_remove (err -13)
+[    7.279956][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_status (err -13)
+[    7.280100][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_set_status (err -13)
+[    7.280246][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_features (err -13)
+[    7.280392][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_set_features (err -13)
+psl-init: insmod 11 unsigned-virtio_pci.ko rc=1 FAIL errno=13 (Permission denied)
+[    7.573171][    T1] [21:52:51](1)[1|init]psl-init: >>> insmod 12 renamed-virtio_pci.ko 
+[    7.638066][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_probe (err -13)
+[    7.639867][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_config_vector (err -13)
+[    7.640113][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_num_queues (err -13)
+[    7.640262][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_queue_size (err -13)
+[    7.642967][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_queue_enable (err -13)
+[    7.643884][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_map_vq_notify (err -13)
+[    7.644338][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_queue_vector (err -13)
+[    7.644745][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_avq_num (err -13)
+[    7.645086][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_avq_index (err -13)
+[    7.647782][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_remove (err -13)
+[    7.648718][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_generation (err -13)
+[    7.649236][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_status (err -13)
+[    7.649690][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_status (err -13)
+[    7.650119][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_queue_enable (err -13)
+[    7.652003][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_features (err -13)
+[    7.652453][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_features (err -13)
+[    7.652726][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_queue_reset (err -13)
+[    7.652950][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_queue_reset (err -13)
+[    7.653186][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_queue_size (err -13)
+[    7.653420][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_queue_address (err -13)
+[    7.653818][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_probe (err -13)
+[    7.654017][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_config_vector (err -13)
+[    7.654229][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_queue_size (err -13)
+[    7.655202][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_queue_enable (err -13)
+[    7.655440][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_set_queue_address (err -13)
+[    7.655660][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_queue_vector (err -13)
+[    7.655804][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_remove (err -13)
+[    7.655941][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_status (err -13)
+[    7.656084][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_set_status (err -13)
+[    7.656225][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_features (err -13)
+[    7.656366][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_set_features (err -13)
+psl-init: insmod 12 renamed-virtio_pci.ko rc=1 FAIL errno=13 (Permission denied)
+[    7.963333][    T1] [21:52:51](0)[1|init]psl-init: >>> insmod 13 virtio_pci.ko 
+[    8.109384][  T256] [21:52:51](0)[256|kmodload][STARTUP.Kernel.ModuleLoad] virtio_pci Load! 
+psl-init: insmod 13 virtio_pci.ko rc=0 OK
+[    8.496898][    T1] [21:52:52](0)[1|init]psl-init: >>> insmod 14 unsigned-virtio_blk.ko 
+[    8.589820][  T269] [21:52:52](1)[269|kmodload][STARTUP.Kernel.ModuleLoad] virtio_blk Load! 
+psl-init: insmod 14 unsigned-virtio_blk.ko rc=0 OK
+[    8.983969][    T1] [21:52:52](0)[1|init]psl-init: >>> insmod 15 unsigned-virtio_console.ko 
+[    9.171218][  T280] [21:52:52](0)[280|kmodload][STARTUP.Kernel.ModuleLoad] virtio_console Load! 
+psl-init: insmod 15 unsigned-virtio_console.ko rc=0 OK
+[    9.488883][    T1] [21:52:52](1)[1|init]psl-init: >>> insmod 16 netfs.ko 
+[    9.688602][  T292] [21:52:54](1)[292|kmodload][STARTUP.Kernel.ModuleLoad] netfs Load! 
+psl-init: insmod 16 netfs.ko rc=0 OK
+[   10.031248][    T1] [21:52:54](1)[1|init]psl-init: >>> insmod 17 unsigned-9pnet.ko 
+[   10.142748][  T308] [21:52:54](1)[308|kmodload]9pnet: exports protected symbol p9_client_cb
+psl-init: insmod 17 unsigned-9pnet.ko rc=1 FAIL errno=13 (Permission denied)
+[   10.572268][    T1] [21:52:54](1)[1|init]psl-init: >>> insmod 18 unsigned-oot-9pnet.ko 
+[   10.641841][  T319] [21:52:54](0)[319|kmodload]9pnet: exports protected symbol p9_client_cb
+psl-init: insmod 18 unsigned-oot-9pnet.ko rc=1 FAIL errno=13 (Permission denied)
+[   11.023860][    T1] [21:52:55](0)[1|init]psl-init: >>> insmod 19 renamed-9pnet.ko 
+[   11.184217][  T331] [21:52:55](1)[331|kmodload]9pnex: exports protected symbol p9_client_cb
+psl-init: insmod 19 renamed-9pnet.ko rc=1 FAIL errno=13 (Permission denied)
+[   11.508804][    T1] [21:52:55](1)[1|init]psl-init: >>> insmod 20 9pnet.ko 
+[   11.629869][  T342] [21:52:55](0)[342|kmodload]9pnet: Installing 9P2000 support
+[   11.641058][  T342] [21:52:55](0)[342|kmodload][STARTUP.Kernel.ModuleLoad] 9pnet Load! 
+psl-init: insmod 20 9pnet.ko rc=0 OK
+[   11.942097][    T1] [21:52:55](0)[1|init]psl-init: >>> insmod 21 vermagic-debug_symbol.ko 
+[   11.996179][  T355] [21:52:55](1)[355|kmodload]DebugSymbol: cannot get compatible node
+[   12.008263][  T355] [21:52:55](1)[355|kmodload][STARTUP.Kernel.ModuleLoad] debug_symbol Load! 
+psl-init: insmod 21 vermagic-debug_symbol.ko rc=0 OK
+[   12.303413][    T1] [21:52:56](1)[1|init]psl-init: >>> insmod 22 vermagicflags-smem.ko 
+[   12.343124][  T366] [21:52:56](1)[366|kmodload]smem: version magic '6.12.58-android16-6-maybe-dirty-4k SMQ preempt mod_unload modversions aarch64' should be '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+psl-init: insmod 22 vermagicflags-smem.ko rc=1 FAIL errno=8 (Exec format error)
+[   12.687301][    T1] [21:52:56](0)[1|init]psl-init: >>> insmod 23 crcbasic-pcie-pdc.ko 
+[   12.778884][  T376] [21:52:56](0)[376|kmodload][STARTUP.Kernel.ModuleLoad] pcie_pdc Load! 
+psl-init: insmod 23 crcbasic-pcie-pdc.ko rc=0 OK
+[   13.187590][    T1] [21:52:56](1)[1|init]psl-init: >>> insmod 24 crcext-icc-clk.ko 
+[   13.236235][  T389] [21:52:56](0)[389|kmodload]icc_clk: disagrees about version of symbol devm_kmalloc
+[   13.236797][  T389] [21:52:56](0)[389|kmodload]icc_clk: Unknown symbol devm_kmalloc (err -22)
+psl-init: insmod 24 crcext-icc-clk.ko rc=1 FAIL errno=22 (Invalid argument)
+[   13.545377][    T1] [21:52:57](0)[1|init]psl-init: >>> insmod 25 resigned-bd_event.ko 
+[   13.603567][  T399] [21:52:57](1)[399|kmodload][STARTUP.Kernel.ModuleLoad] bd_event Load! 
+psl-init: insmod 25 resigned-bd_event.ko rc=0 OK
+[   13.941059][    T1] [21:52:57](1)[1|init]psl-init: >>> insmod 26 intree-trace_console.ko 
+[   14.011194][  T409] [21:52:57](0)[409|kmodload]trace_console: Netlink initialized (protocol=27, group=1)
+[   14.014751][  T409] [21:52:57](1)[409|kmodload]trace_console: Debugfs interface initialized
+[   14.017307][  T409] [21:52:57](1)[409|kmodload]Trace console module loaded ok
+[   14.021936][  T409] [21:52:57](0)[409|kmodload][STARTUP.Kernel.ModuleLoad] trace_console Load! 
+psl-init: insmod 26 intree-trace_console.ko rc=0 OK
+psl-init: modules: 26 tried, 13 ok, 13 failed
+psl-init: running /payload/run.sh
+[   14.577470][    T1] [21:52:58](1)[1|init]psl-init: >>> payload start
+-----BEGIN PSL PAYLOAD-----
+== /proc/sys/kernel/tainted: 4096
+== per-module taint flags (/sys/module/*/taint; empty = none)
+9pnet: ''
+bd_event: 'O'
+debug_symbol: 'O'
+netfs: ''
+pcie_pdc: 'O'
+rpmsg_ns: ''
+trace_console: ''
+virtio_blk: ''
+virtio_console: ''
+virtio_pci: ''
+virtio_pci_legacy_dev: ''
+virtio_pci_modern_dev: ''
+virtio_rpmsg_bus: ''
+== sig_enforce: N
+== lockdown: cat: can't open '/sys/kernel/security/lockdown': No such file or directory
+-----END PSL PAYLOAD-----
+[   14.953496][    T1] [21:52:58](1)[1|init]psl-init: >>> payload end rc=0
+psl-init: payload rc=0
+-----BEGIN PSL SUMMARY-----
+kernel=6.12.58-android16-6-maybe-dirty-4k
+uptime_at_init=2.37
+modules_tried=26
+modules_ok=13
+modules_failed=13
+payload_rc=0
+tainted=4096
+-----END PSL SUMMARY-----
+-----BEGIN PSL MODULES-----
+1	tampered-rpmsg_ns.ko	277778	09cb2afba8c5107f	1	FAIL errno=129 (Key was rejected by service)	/stageb/out/stock-boot/sigtest/tampered-rpmsg_ns.ko	
+2	unsigned-rpmsg_ns.ko	276336	60c054f6400715e5	1	FAIL errno=13 (Permission denied)	/stageb/out/stock-boot/sigtest/unsigned-rpmsg_ns.ko	
+3	unsigned-oot-rpmsg_ns.ko	276336	68f7e1e30ca64eb5	1	FAIL errno=13 (Permission denied)	/stageb/out/stock-boot/sigtest/unsigned-oot-rpmsg_ns.ko	
+4	resigned-rpmsg_ns.ko	276751	6d43a4cdda5de097	1	FAIL errno=13 (Permission denied)	/stageb/out/stock-boot/sigtest/resigned-rpmsg_ns.ko	
+5	sig1-rpmsg_ns.ko	277057	0d0615af3a9c9734	0	OK	/stageb/out/stock-boot/sigtest/sig1-rpmsg_ns.ko	
+6	rpmsg_ns.ko	277778	064c4bb7779c1bc1	1	FAIL errno=17 (File exists)	/fwfs/system_dlkm/lib/modules/rpmsg_ns.ko	
+7	unsigned-virtio_rpmsg_bus.ko	366504	7f04d1c950ba5c0d	1	FAIL errno=13 (Permission denied)	/stageb/out/stock-boot/sigtest/unsigned-virtio_rpmsg_bus.ko	
+8	virtio_rpmsg_bus.ko	367946	f75a09d48992388d	0	OK	/fwfs/system_dlkm/lib/modules/virtio_rpmsg_bus.ko	
+9	virtio_pci_modern_dev.ko	341994	25b498f0ec994052	0	OK	/fwfs/system_dlkm/lib/modules/virtio_pci_modern_dev.ko	
+10	virtio_pci_legacy_dev.ko	306250	8e6596a906a69c76	0	OK	/fwfs/system_dlkm/lib/modules/virtio_pci_legacy_dev.ko	
+11	unsigned-virtio_pci.ko	725376	5f5eebc66902ea2d	1	FAIL errno=13 (Permission denied)	/stageb/out/stock-boot/sigtest/unsigned-virtio_pci.ko	
+12	renamed-virtio_pci.ko	725376	78ec8c55ad5b45c1	1	FAIL errno=13 (Permission denied)	/stageb/out/stock-boot/sigtest/renamed-virtio_pci.ko	
+13	virtio_pci.ko	726818	9aa31d02c6432639	0	OK	/fwfs/system_dlkm/lib/modules/virtio_pci.ko	
+14	unsigned-virtio_blk.ko	436656	30258edef6dc0275	0	OK	/stageb/out/stock-boot/sigtest/unsigned-virtio_blk.ko	
+15	unsigned-virtio_console.ko	493696	f299bcac23fcebc3	0	OK	/stageb/out/stock-boot/sigtest/unsigned-virtio_console.ko	
+16	netfs.ko	3416306	43894467376e9997	0	OK	/fwfs/system_dlkm/lib/modules/netfs.ko	
+17	unsigned-9pnet.ko	1157008	953b108a54fdebfa	1	FAIL errno=13 (Permission denied)	/stageb/out/stock-boot/sigtest/unsigned-9pnet.ko	
+18	unsigned-oot-9pnet.ko	1157008	b0670f2f15761824	1	FAIL errno=13 (Permission denied)	/stageb/out/stock-boot/sigtest/unsigned-oot-9pnet.ko	
+19	renamed-9pnet.ko	1157008	85f7f32a11340c06	1	FAIL errno=13 (Permission denied)	/stageb/out/stock-boot/sigtest/renamed-9pnet.ko	
+20	9pnet.ko	1158450	0eb2b112caf0fa50	0	OK	/fwfs/system_dlkm/lib/modules/9pnet.ko	
+21	vermagic-debug_symbol.ko	18928	342f0130ee88d107	0	OK	/stageb/out/stock-boot/sigtest/vermagic-debug_symbol.ko	
+22	vermagicflags-smem.ko	35024	616dba104208877f	1	FAIL errno=8 (Exec format error)	/stageb/out/stock-boot/sigtest/vermagicflags-smem.ko	
+23	crcbasic-pcie-pdc.ko	19440	1b11ce20e95d130d	0	OK	/stageb/out/stock-boot/sigtest/crcbasic-pcie-pdc.ko	
+24	crcext-icc-clk.ko	17224	9be54e396ab5a4bb	1	FAIL errno=22 (Invalid argument)	/stageb/out/stock-boot/sigtest/crcext-icc-clk.ko	
+25	resigned-bd_event.ko	31583	16b3405c627aab79	0	OK	/stageb/out/stock-boot/sigtest/resigned-bd_event.ko	
+26	intree-trace_console.ko	85376	a6661ba336860145	0	OK	/stageb/out/stock-boot/sigtest/intree-trace_console.ko	
+-----END PSL MODULES-----
+-----BEGIN PSL MODULE-DMESG 001-tampered-rpmsg_ns.ko-----
+-----END PSL MODULE-DMESG 001-tampered-rpmsg_ns.ko-----
+-----BEGIN PSL MODULE-DMESG 002-unsigned-rpmsg_ns.ko-----
+<3>[    3.560560][  T136] [21:52:47](1)[136|kmodload]rpmsg_ns: exports protected symbol rpmsg_ns_register_device
+-----END PSL MODULE-DMESG 002-unsigned-rpmsg_ns.ko-----
+-----BEGIN PSL MODULE-DMESG 003-unsigned-oot-rpmsg_ns.ko-----
+<4>[    3.916171][  T147] [21:52:47](1)[147|kmodload]rpmsg_ns: loading out-of-tree module taints kernel.
+<3>[    3.917555][  T147] [21:52:47](1)[147|kmodload]rpmsg_ns: exports protected symbol rpmsg_ns_register_device
+-----END PSL MODULE-DMESG 003-unsigned-oot-rpmsg_ns.ko-----
+-----BEGIN PSL MODULE-DMESG 004-resigned-rpmsg_ns.ko-----
+<3>[    4.271962][  T157] [21:52:47](0)[157|kmodload]rpmsg_ns: exports protected symbol rpmsg_ns_register_device
+-----END PSL MODULE-DMESG 004-resigned-rpmsg_ns.ko-----
+-----BEGIN PSL MODULE-DMESG 005-sig1-rpmsg_ns.ko-----
+<6>[    4.670146][  T168] [21:52:48](0)[168|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+-----END PSL MODULE-DMESG 005-sig1-rpmsg_ns.ko-----
+-----BEGIN PSL MODULE-DMESG 006-rpmsg_ns.ko-----
+-----END PSL MODULE-DMESG 006-rpmsg_ns.ko-----
+-----BEGIN PSL MODULE-DMESG 007-unsigned-virtio_rpmsg_bus.ko-----
+<4>[    5.459845][  T189] [21:52:48](1)[189|kmodload]virtio_rpmsg_bus: Protected symbol: rpmsg_ns_register_device (err -13)
+-----END PSL MODULE-DMESG 007-unsigned-virtio_rpmsg_bus.ko-----
+-----BEGIN PSL MODULE-DMESG 008-virtio_rpmsg_bus.ko-----
+<6>[    5.940533][  T199] [21:52:50](0)[199|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+-----END PSL MODULE-DMESG 008-virtio_rpmsg_bus.ko-----
+-----BEGIN PSL MODULE-DMESG 009-virtio_pci_modern_dev.ko-----
+<6>[    6.341635][  T210] [21:52:50](0)[210|kmodload][STARTUP.Kernel.ModuleLoad] virtio_pci_modern_dev Load! 
+-----END PSL MODULE-DMESG 009-virtio_pci_modern_dev.ko-----
+-----BEGIN PSL MODULE-DMESG 010-virtio_pci_legacy_dev.ko-----
+<6>[    6.803084][  T221] [21:52:50](1)[221|kmodload][STARTUP.Kernel.ModuleLoad] virtio_pci_legacy_dev Load! 
+-----END PSL MODULE-DMESG 010-virtio_pci_legacy_dev.ko-----
+-----BEGIN PSL MODULE-DMESG 011-unsigned-virtio_pci.ko-----
+<4>[    7.260779][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_probe (err -13)
+<4>[    7.261065][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_config_vector (err -13)
+<4>[    7.261225][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_num_queues (err -13)
+<4>[    7.261390][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_queue_size (err -13)
+<4>[    7.261560][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_queue_enable (err -13)
+<4>[    7.261716][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_map_vq_notify (err -13)
+<4>[    7.261856][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_queue_vector (err -13)
+<4>[    7.262002][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_avq_num (err -13)
+<4>[    7.262138][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_avq_index (err -13)
+<4>[    7.262279][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_remove (err -13)
+<4>[    7.262904][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_generation (err -13)
+<4>[    7.263057][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_status (err -13)
+<4>[    7.263530][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_status (err -13)
+<4>[    7.265298][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_queue_enable (err -13)
+<4>[    7.265839][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_features (err -13)
+<4>[    7.266268][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_features (err -13)
+<4>[    7.271488][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_queue_reset (err -13)
+<4>[    7.272226][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_queue_reset (err -13)
+<4>[    7.272744][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_queue_size (err -13)
+<4>[    7.273174][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_queue_address (err -13)
+<4>[    7.278527][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_probe (err -13)
+<4>[    7.278786][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_config_vector (err -13)
+<4>[    7.279002][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_queue_size (err -13)
+<4>[    7.279210][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_queue_enable (err -13)
+<4>[    7.279443][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_set_queue_address (err -13)
+<4>[    7.279650][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_queue_vector (err -13)
+<4>[    7.279819][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_remove (err -13)
+<4>[    7.279956][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_status (err -13)
+<4>[    7.280100][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_set_status (err -13)
+<4>[    7.280246][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_features (err -13)
+<4>[    7.280392][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_set_features (err -13)
+-----END PSL MODULE-DMESG 011-unsigned-virtio_pci.ko-----
+-----BEGIN PSL MODULE-DMESG 012-renamed-virtio_pci.ko-----
+<4>[    7.638066][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_probe (err -13)
+<4>[    7.639867][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_config_vector (err -13)
+<4>[    7.640113][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_num_queues (err -13)
+<4>[    7.640262][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_queue_size (err -13)
+<4>[    7.642967][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_queue_enable (err -13)
+<4>[    7.643884][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_map_vq_notify (err -13)
+<4>[    7.644338][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_queue_vector (err -13)
+<4>[    7.644745][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_avq_num (err -13)
+<4>[    7.645086][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_avq_index (err -13)
+<4>[    7.647782][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_remove (err -13)
+<4>[    7.648718][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_generation (err -13)
+<4>[    7.649236][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_status (err -13)
+<4>[    7.649690][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_status (err -13)
+<4>[    7.650119][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_queue_enable (err -13)
+<4>[    7.652003][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_features (err -13)
+<4>[    7.652453][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_features (err -13)
+<4>[    7.652726][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_queue_reset (err -13)
+<4>[    7.652950][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_queue_reset (err -13)
+<4>[    7.653186][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_queue_size (err -13)
+<4>[    7.653420][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_queue_address (err -13)
+<4>[    7.653818][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_probe (err -13)
+<4>[    7.654017][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_config_vector (err -13)
+<4>[    7.654229][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_queue_size (err -13)
+<4>[    7.655202][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_queue_enable (err -13)
+<4>[    7.655440][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_set_queue_address (err -13)
+<4>[    7.655660][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_queue_vector (err -13)
+<4>[    7.655804][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_remove (err -13)
+<4>[    7.655941][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_status (err -13)
+<4>[    7.656084][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_set_status (err -13)
+<4>[    7.656225][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_features (err -13)
+<4>[    7.656366][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_set_features (err -13)
+-----END PSL MODULE-DMESG 012-renamed-virtio_pci.ko-----
+-----BEGIN PSL MODULE-DMESG 013-virtio_pci.ko-----
+<6>[    8.109384][  T256] [21:52:51](0)[256|kmodload][STARTUP.Kernel.ModuleLoad] virtio_pci Load! 
+-----END PSL MODULE-DMESG 013-virtio_pci.ko-----
+-----BEGIN PSL MODULE-DMESG 014-unsigned-virtio_blk.ko-----
+<6>[    8.589820][  T269] [21:52:52](1)[269|kmodload][STARTUP.Kernel.ModuleLoad] virtio_blk Load! 
+-----END PSL MODULE-DMESG 014-unsigned-virtio_blk.ko-----
+-----BEGIN PSL MODULE-DMESG 015-unsigned-virtio_console.ko-----
+<6>[    9.171218][  T280] [21:52:52](0)[280|kmodload][STARTUP.Kernel.ModuleLoad] virtio_console Load! 
+-----END PSL MODULE-DMESG 015-unsigned-virtio_console.ko-----
+-----BEGIN PSL MODULE-DMESG 016-netfs.ko-----
+<6>[    9.688602][  T292] [21:52:54](1)[292|kmodload][STARTUP.Kernel.ModuleLoad] netfs Load! 
+-----END PSL MODULE-DMESG 016-netfs.ko-----
+-----BEGIN PSL MODULE-DMESG 017-unsigned-9pnet.ko-----
+<3>[   10.142748][  T308] [21:52:54](1)[308|kmodload]9pnet: exports protected symbol p9_client_cb
+-----END PSL MODULE-DMESG 017-unsigned-9pnet.ko-----
+-----BEGIN PSL MODULE-DMESG 018-unsigned-oot-9pnet.ko-----
+<3>[   10.641841][  T319] [21:52:54](0)[319|kmodload]9pnet: exports protected symbol p9_client_cb
+-----END PSL MODULE-DMESG 018-unsigned-oot-9pnet.ko-----
+-----BEGIN PSL MODULE-DMESG 019-renamed-9pnet.ko-----
+<3>[   11.184217][  T331] [21:52:55](1)[331|kmodload]9pnex: exports protected symbol p9_client_cb
+-----END PSL MODULE-DMESG 019-renamed-9pnet.ko-----
+-----BEGIN PSL MODULE-DMESG 020-9pnet.ko-----
+<6>[   11.629869][  T342] [21:52:55](0)[342|kmodload]9pnet: Installing 9P2000 support
+<6>[   11.641058][  T342] [21:52:55](0)[342|kmodload][STARTUP.Kernel.ModuleLoad] 9pnet Load! 
+-----END PSL MODULE-DMESG 020-9pnet.ko-----
+-----BEGIN PSL MODULE-DMESG 021-vermagic-debug_symbol.ko-----
+<3>[   11.996179][  T355] [21:52:55](1)[355|kmodload]DebugSymbol: cannot get compatible node
+<6>[   12.008263][  T355] [21:52:55](1)[355|kmodload][STARTUP.Kernel.ModuleLoad] debug_symbol Load! 
+-----END PSL MODULE-DMESG 021-vermagic-debug_symbol.ko-----
+-----BEGIN PSL MODULE-DMESG 022-vermagicflags-smem.ko-----
+<3>[   12.343124][  T366] [21:52:56](1)[366|kmodload]smem: version magic '6.12.58-android16-6-maybe-dirty-4k SMQ preempt mod_unload modversions aarch64' should be '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+-----END PSL MODULE-DMESG 022-vermagicflags-smem.ko-----
+-----BEGIN PSL MODULE-DMESG 023-crcbasic-pcie-pdc.ko-----
+<6>[   12.778884][  T376] [21:52:56](0)[376|kmodload][STARTUP.Kernel.ModuleLoad] pcie_pdc Load! 
+-----END PSL MODULE-DMESG 023-crcbasic-pcie-pdc.ko-----
+-----BEGIN PSL MODULE-DMESG 024-crcext-icc-clk.ko-----
+<4>[   13.236235][  T389] [21:52:56](0)[389|kmodload]icc_clk: disagrees about version of symbol devm_kmalloc
+<4>[   13.236797][  T389] [21:52:56](0)[389|kmodload]icc_clk: Unknown symbol devm_kmalloc (err -22)
+-----END PSL MODULE-DMESG 024-crcext-icc-clk.ko-----
+-----BEGIN PSL MODULE-DMESG 025-resigned-bd_event.ko-----
+<6>[   13.603567][  T399] [21:52:57](1)[399|kmodload][STARTUP.Kernel.ModuleLoad] bd_event Load! 
+-----END PSL MODULE-DMESG 025-resigned-bd_event.ko-----
+-----BEGIN PSL MODULE-DMESG 026-intree-trace_console.ko-----
+<6>[   14.011194][  T409] [21:52:57](0)[409|kmodload]trace_console: Netlink initialized (protocol=27, group=1)
+<6>[   14.014751][  T409] [21:52:57](1)[409|kmodload]trace_console: Debugfs interface initialized
+<6>[   14.017307][  T409] [21:52:57](1)[409|kmodload]Trace console module loaded ok
+<6>[   14.021936][  T409] [21:52:57](0)[409|kmodload][STARTUP.Kernel.ModuleLoad] trace_console Load! 
+-----END PSL MODULE-DMESG 026-intree-trace_console.ko-----
+-----BEGIN PSL NEW-AFTER-MODULES-----
+debugfs-top: bevent
+debugfs-top: trace_console
+debugfs-top: virtio-ports
+dev-nodes: /dev/logmgr
+dev-nodes: /dev/trace_policy
+pci-drivers: virtio-pci
+platform-drivers: qcom-pcie-pdc
+proc-devices: 253 virtblk
+proc-misc: 267 logmgr
+proc-misc: 268 trace_policy
+sys-class: virtio-ports
+sys-module: 9pnet
+sys-module: bd_event
+sys-module: debug_symbol
+sys-module: netfs
+sys-module: pcie_pdc
+sys-module: rpmsg_ns
+sys-module: trace_console
+sys-module: virtio_blk
+sys-module: virtio_console
+sys-module: virtio_pci
+sys-module: virtio_pci_legacy_dev
+sys-module: virtio_pci_modern_dev
+sys-module: virtio_rpmsg_bus
+virtual-devices: /sys/devices/virtual/misc/logmgr
+virtual-devices: /sys/devices/virtual/misc/trace_policy
+-----END PSL NEW-AFTER-MODULES-----
+-----BEGIN PSL STATE PROC-MODULES-----
+trace_console 57344 1 - Live 0xffffffe94d25d000
+bd_event 28672 0 - Live 0xffffffe94d252000 (O)
+pcie_pdc 16384 0 - Live 0xffffffe94d24b000 (O)
+debug_symbol 16384 0 [permanent], Live 0xffffffe94d244000 (O)
+9pnet 106496 0 - Live 0xffffffe94d226000
+netfs 196608 1 9pnet, Live 0xffffffe94d1f2000
+virtio_console 45056 0 - Live 0xffffffe94d1e3000
+virtio_blk 36864 0 - Live 0xffffffe94d1d6000
+virtio_pci 45056 0 - Live 0xffffffe94d1c7000
+virtio_pci_legacy_dev 20480 1 virtio_pci, Live 0xffffffe94d1bf000
+virtio_pci_modern_dev 28672 1 virtio_pci, Live 0xffffffe94d1b5000
+virtio_rpmsg_bus 28672 0 - Live 0xffffffe94d1aa000
+rpmsg_ns 16384 1 virtio_rpmsg_bus, Live 0xffffffe94d1a3000
+-----END PSL STATE PROC-MODULES-----
+-----BEGIN PSL STATE MODULE-TAINTS-----
+9pnet taint= refcnt=0 holders=
+bd_event taint=O refcnt=0 holders=
+debug_symbol taint=O refcnt=0 holders=
+netfs taint= refcnt=1 holders=9pnet,
+pcie_pdc taint=O refcnt=0 holders=
+rpmsg_ns taint= refcnt=1 holders=virtio_rpmsg_bus,
+trace_console taint= refcnt=1 holders=
+virtio_blk taint= refcnt=0 holders=
+virtio_console taint= refcnt=0 holders=
+virtio_pci taint= refcnt=0 holders=
+virtio_pci_legacy_dev taint= refcnt=1 holders=virtio_pci,
+virtio_pci_modern_dev taint= refcnt=1 holders=virtio_pci,
+virtio_rpmsg_bus taint= refcnt=0 holders=
+-----END PSL STATE MODULE-TAINTS-----
+-----BEGIN PSL STATE TAINTED-----
+4096
+-----END PSL STATE TAINTED-----
+-----BEGIN PSL STATE PROC-DEVICES-----
+Character devices:
+  1 mem
+  5 /dev/tty
+  5 /dev/console
+  5 /dev/ptmx
+ 10 misc
+ 13 input
+ 81 video4linux
+116 alsa
+128 ptm
+136 pts
+180 usb
+189 usb_device
+204 ttyAMA
+226 drm
+234 uio
+235 nvme-generic
+236 nvme
+237 ublk-char
+238 ttynull
+239 ttyHS
+240 ttyMSM
+241 bsg
+242 watchdog
+243 iio
+244 remoteproc
+245 cec
+246 lirc
+247 media
+248 rtc
+249 dma_heap
+250 dax
+251 dimmctl
+252 ndctl
+253 rpmsg_char
+254 gpiochip
+506 binder
+507 roccat
+508 hidraw
+509 rpmb
+510 ttyGS
+511 vfio
+
+Block devices:
+  1 ramdisk
+  7 loop
+  8 sd
+ 65 sd
+ 66 sd
+ 67 sd
+ 68 sd
+ 69 sd
+ 70 sd
+ 71 sd
+128 sd
+129 sd
+130 sd
+131 sd
+132 sd
+133 sd
+134 sd
+135 sd
+179 mmc
+253 virtblk
+254 device-mapper
+259 blkext
+-----END PSL STATE PROC-DEVICES-----
+-----BEGIN PSL STATE PROC-MISC-----
+268 trace_policy
+267 logmgr
+266 sw_sync
+265 cpu_dma_latency
+264 vsock
+263 ashmem_ignore_unset_prot_exec
+262 ashmem_ignore_unset_prot_read
+261 ashmem_unpinning_enable
+260 ashmem
+241 vhost-vsock
+239 uhid
+236 device-mapper
+223 uinput
+196 vfio
+200 tun
+259 udmabuf
+258 ublk-control
+237 loop-control
+229 fuse
+257 userfaultfd
+231 snapshot
+183 hw_random
+256 usblt_event
+-----END PSL STATE PROC-MISC-----
+-----BEGIN PSL STATE PROC-INTERRUPTS-----
+           CPU0       CPU1       
+ 11:       2431       2729     GICv3  27 Level     arch_timer
+ 13:          0          0     GICv3  33 Level     uart-pl011
+ 15:          0          0     GICv3  34 Level     rtc-pl031
+ 16:          0          0     GICv3  23 Level     arm-pmu
+ 17:          0          0 9030000.pl061   3 Edge      GPIO Key Poweroff
+IPI0:       767        891       Rescheduling interrupts
+IPI1:      1854       1681       Function call interrupts
+IPI2:         0          0       CPU stop interrupts
+IPI3:         0          0       CPU stop NMIs
+IPI4:         0          0       Timer broadcast interrupts
+IPI5:       292        354       IRQ work interrupts
+IPI6:         0          0       CPU backtrace interrupts
+IPI7:         0          0       KGDB roundup interrupts
+Err:          0
+-----END PSL STATE PROC-INTERRUPTS-----
+-----BEGIN PSL STATE PROC-IOMEM-----
+08000000-0800ffff : GICD
+080a0000-08ffffff : GICR
+09000000-09000fff : pl011@9000000
+  09000000-09000fff : 9000000.pl011 pl011@9000000
+09010000-09010fff : pl031@9010000
+  09010000-09010fff : rtc-pl031
+09030000-09030fff : pl061@9030000
+  09030000-09030fff : 9030000.pl061 pl061@9030000
+10000000-3efeffff : pcie@10000000
+40000000-bfffffff : System RAM
+  40200000-422fffff : Kernel code
+  42300000-4278ffff : reserved
+  42790000-42e8ffff : Kernel data
+  47fff000-485dafff : reserved
+  48600000-486fffff : reserved
+  bc500000-bf9fffff : reserved
+  bfaa1000-bfab8fff : reserved
+  bfab9000-bfab9fff : reserved
+  bfaba000-bfabafff : reserved
+  bfabb000-bfb5dfff : reserved
+  bfb60000-bfb60fff : reserved
+  bfb61000-bfb61fff : reserved
+  bfb62000-bfb82fff : reserved
+  bfb83000-bfb8dfff : reserved
+  bfb8e000-bfffffff : reserved
+4010000000-401fffffff : PCI ECAM
+8000000000-ffffffffff : pcie@10000000
+-----END PSL STATE PROC-IOMEM-----
+-----BEGIN PSL STATE PCI-DEVICES-----
+0000:00:00.0 id=0x1b36:0x0008 class=0x060000 driver=- irq=0 msi_irqs=- msi_bus=1
+-----END PSL STATE PCI-DEVICES-----
+-----BEGIN PSL STATE PCI-CAPS-----
+0000:00:00.0 1b36:0008 caps: none
+-----END PSL STATE PCI-CAPS-----
+-----BEGIN PSL STATE PCI-DRIVERS-----
+8250_pericom  ehci-pci      pcieport      ufshcd        xhci_hcd
+dwc3-haps     nvme          serial        virtio-pci
+-----END PSL STATE PCI-DRIVERS-----
+-----BEGIN PSL STATE PLATFORM-DEVICES-----
+0.flash driver=-
+4010000000.pcie driver=pci-host-generic
+9020000.fw-cfg driver=-
+Fixed MDIO bus.0 driver=-
+a000000.virtio_mmio driver=-
+a000200.virtio_mmio driver=-
+a000400.virtio_mmio driver=-
+a000600.virtio_mmio driver=-
+a000800.virtio_mmio driver=-
+a000a00.virtio_mmio driver=-
+a000c00.virtio_mmio driver=-
+a000e00.virtio_mmio driver=-
+a001000.virtio_mmio driver=-
+a001200.virtio_mmio driver=-
+a001400.virtio_mmio driver=-
+a001600.virtio_mmio driver=-
+a001800.virtio_mmio driver=-
+a001a00.virtio_mmio driver=-
+a001c00.virtio_mmio driver=-
+a001e00.virtio_mmio driver=-
+a002000.virtio_mmio driver=-
+a002200.virtio_mmio driver=-
+a002400.virtio_mmio driver=-
+a002600.virtio_mmio driver=-
+a002800.virtio_mmio driver=-
+a002a00.virtio_mmio driver=-
+a002c00.virtio_mmio driver=-
+a002e00.virtio_mmio driver=-
+a003000.virtio_mmio driver=-
+a003200.virtio_mmio driver=-
+a003400.virtio_mmio driver=-
+a003600.virtio_mmio driver=-
+a003800.virtio_mmio driver=-
+a003a00.virtio_mmio driver=-
+a003c00.virtio_mmio driver=-
+a003e00.virtio_mmio driver=-
+alarmtimer.0.auto driver=alarmtimer
+gpio-keys driver=gpio-keys
+icc-debugfs-client driver=-
+platform-bus@c000000 driver=-
+pmu driver=armv8-pmu
+psci driver=psci-cpuidle-domain
+psci-cpuidle driver=-
+reg-dummy driver=reg-dummy
+snd-soc-dummy driver=snd-soc-dummy
+timer driver=-
+-----END PSL STATE PLATFORM-DEVICES-----
+-----BEGIN PSL STATE PLATFORM-DRIVERS-----
+Hisilicon MBIGEN-V2     hi6220-mbox             sbsa-uart
+alarmtimer              hi6220-stub-clk         scmi_mailbox_transport
+arm-scmi                hisi-reboot             scmi_smc_transport
+armv8-pmu               hisi_thermal            scpi-cpufreq
+basic-mmio-gpio         iproc-rng200            scpi_clocks
+bcm7271-uart            kirin-pcie              scpi_protocol
+debug-kinfo             of_fixed_clk            sdei
+dw-apb-uart             of_fixed_factor_clk     simple-pm-bus
+dw-pcie                 of_pmem                 simple-reset
+dwc3                    of_serial               smccc_trng
+dwc3-of-simple          pci-host-generic        snd-soc-dummy
+dwc3-qcom               pinctrl-single          soc-audio
+ehci-platform           pkvm-pviommu            sprd_serial
+geni_se_qup             psci-cpuidle            sram
+gpio-clk                psci-cpuidle-domain     sun20i-regulator
+gpio-keys               qcom-ebi2               sun6i-msgbox
+hi3516cv300-crg         qcom-pcie               syscon
+hi3519-clk              qcom-pcie-pdc           syscon-reboot
+hi3559av100-clock       qcom_geni_serial        tc-dwc-g210-pltfm
+hi3660-clk              ramoops                 ufshcd-hisi
+hi3660-mbox             reg-dummy               vfio-platform
+hi3660-reset            reg-fixed-voltage       vmgenid
+hi3660-stub-clk         reset-hi6220            xhci-hcd
+hi3670-clk              rproc-virtio
+hi3798cv200-crg         samsung-uart
+-----END PSL STATE PLATFORM-DRIVERS-----
+-----BEGIN PSL STATE VIRTIO-DEVICES-----
+-----END PSL STATE VIRTIO-DEVICES-----
+-----BEGIN PSL STATE RPMSG-DEVICES-----
+-----END PSL STATE RPMSG-DEVICES-----
+-----BEGIN PSL STATE SYS-BUS-----
+amba           event_source   media          pci-epf        serio
+auxiliary      gadget         memory         pci_express    soc
+cec            genpd          mipi-dsi       platform       spi
+clockevents    gpio           mmc            rpmsg          spmi
+clocksource    hid            mmc_rpmb       scmi_protocol  typec
+container      i2c            nd             scsi           usb
+cpu            i3c            nvmem          sdio           virtio
+dax            iio            nvmem-layout   serial         workqueue
+edac           mdio_bus       pci            serial-base
+-----END PSL STATE SYS-BUS-----
+-----BEGIN PSL STATE SYS-CLASS-----
+android_usb         lirc                savu
+arvo                mdio_bus            scsi_device
+backlight           mem                 scsi_disk
+bdi                 misc                scsi_host
+block               mmc_host            sound
+bsg                 nd                  spi_master
+devcoredump         net                 spi_slave
+devfreq             nvme                thermal
+devfreq-event       nvme-generic        tty
+devlink             nvme-subsystem      typec
+dma                 pci_bus             typec_mux
+dma_heap            pci_epc             ublk-char
+drm                 phy                 udc
+extcon              power_supply        uio
+firmware            powercap            usb_power_delivery
+hidraw              pwm                 usb_role
+input               pyra                usbmisc
+iommu               rc                  vfio
+isku                regulator           vfio-dev
+kone                remoteproc          video4linux
+koneplus            retimer             virtio-ports
+konepure            rpmsg               wakeup
+kovaplus            rtc                 watchdog
+leds                ryos                xt_idletimer
+-----END PSL STATE SYS-CLASS-----
+-----BEGIN PSL STATE DEV-----
+total 0
+crw-rw----    1 0        0          10, 260 Dec 10 21:52 ashmem
+crw-rw----    1 0        0          10, 263 Dec 10 21:52 ashmem_ignore_unset_prot_exec
+crw-rw----    1 0        0          10, 262 Dec 10 21:52 ashmem_ignore_unset_prot_read
+crw-rw----    1 0        0          10, 261 Dec 10 21:52 ashmem_unpinning_enable
+crw-rw----    1 0        0           5,   1 Dec 10 21:52 console
+crw-rw----    1 0        0          10, 265 Dec 10 21:52 cpu_dma_latency
+crw-rw----    1 0        0           1,   7 Dec 10 21:52 full
+crw-rw----    1 0        0          10, 229 Dec 10 21:52 fuse
+crw-rw----    1 0        0         254,   0 Dec 10 21:52 gpiochip0
+crw-rw----    1 0        0          10, 183 Dec 10 21:52 hwrng
+drwxr-xr-x    2 0        0               60 Dec 10 21:52 input
+crw-rw----    1 0        0           1,  11 Dec 10 21:52 kmsg
+crw-rw----    1 0        0          10, 267 Dec 10 21:52 logmgr
+crw-rw----    1 0        0          10, 237 Dec 10 21:52 loop-control
+brw-rw----    1 0        0           7,   0 Dec 10 21:52 loop0
+brw-rw----    1 0        0           7,   1 Dec 10 21:52 loop1
+brw-rw----    1 0        0           7,  10 Dec 10 21:52 loop10
+brw-rw----    1 0        0           7,  11 Dec 10 21:52 loop11
+brw-rw----    1 0        0           7,  12 Dec 10 21:52 loop12
+brw-rw----    1 0        0           7,  13 Dec 10 21:52 loop13
+brw-rw----    1 0        0           7,  14 Dec 10 21:52 loop14
+brw-rw----    1 0        0           7,  15 Dec 10 21:52 loop15
+brw-rw----    1 0        0           7,   2 Dec 10 21:52 loop2
+brw-rw----    1 0        0           7,   3 Dec 10 21:52 loop3
+brw-rw----    1 0        0           7,   4 Dec 10 21:52 loop4
+brw-rw----    1 0        0           7,   5 Dec 10 21:52 loop5
+brw-rw----    1 0        0           7,   6 Dec 10 21:52 loop6
+brw-rw----    1 0        0           7,   7 Dec 10 21:52 loop7
+brw-rw----    1 0        0           7,   8 Dec 10 21:52 loop8
+brw-rw----    1 0        0           7,   9 Dec 10 21:52 loop9
+drwxr-xr-x    2 0        0               60 Dec 10 21:52 mapper
+drwxr-xr-x    2 0        0               60 Dec 10 21:52 net
+crw-rw----    1 0        0           1,   3 Dec 10 21:52 null
+crw-rw----    1 0        0           5,   2 Dec 10 21:52 ptmx
+drwxr-xr-x    2 0        0                0 Dec 10 21:52 pts
+brw-rw----    1 0        0           1,   0 Dec 10 21:52 ram0
+brw-rw----    1 0        0           1,   1 Dec 10 21:52 ram1
+brw-rw----    1 0        0           1,  10 Dec 10 21:52 ram10
+brw-rw----    1 0        0           1,  11 Dec 10 21:52 ram11
+brw-rw----    1 0        0           1,  12 Dec 10 21:52 ram12
+brw-rw----    1 0        0           1,  13 Dec 10 21:52 ram13
+brw-rw----    1 0        0           1,  14 Dec 10 21:52 ram14
+brw-rw----    1 0        0           1,  15 Dec 10 21:52 ram15
+brw-rw----    1 0        0           1,   2 Dec 10 21:52 ram2
+brw-rw----    1 0        0           1,   3 Dec 10 21:52 ram3
+brw-rw----    1 0        0           1,   4 Dec 10 21:52 ram4
+brw-rw----    1 0        0           1,   5 Dec 10 21:52 ram5
+brw-rw----    1 0        0           1,   6 Dec 10 21:52 ram6
+brw-rw----    1 0        0           1,   7 Dec 10 21:52 ram7
+brw-rw----    1 0        0           1,   8 Dec 10 21:52 ram8
+brw-rw----    1 0        0           1,   9 Dec 10 21:52 ram9
+crw-rw----    1 0        0           1,   8 Dec 10 21:52 random
+crw-rw----    1 0        0         248,   0 Dec 10 21:52 rtc0
+drwxr-xr-x    2 0        0               40 Dec 10 21:52 shm
+crw-rw----    1 0        0          10, 231 Dec 10 21:52 snapshot
+drwxr-xr-x    2 0        0               60 Dec 10 21:52 snd
+crw-rw----    1 0        0          10, 266 Dec 10 21:52 sw_sync
+crw-rw----    1 0        0          10, 268 Dec 10 21:52 trace_policy
+crw-rw----    1 0        0           5,   0 Dec 10 21:52 tty
+crw-rw----    1 0        0         204,  64 Dec 10 21:52 ttyAMA0
+crw-rw----    1 0        0         238,   0 Dec 10 21:52 ttynull
+crw-rw----    1 0        0          10, 258 Dec 10 21:52 ublk-control
+crw-rw----    1 0        0          10, 259 Dec 10 21:52 udmabuf
+crw-rw----    1 0        0          10, 239 Dec 10 21:52 uhid
+crw-rw----    1 0        0          10, 223 Dec 10 21:52 uinput
+crw-rw----    1 0        0           1,   9 Dec 10 21:52 urandom
+crw-rw----    1 0        0          10, 256 Dec 10 21:52 usblt_event
+crw-rw----    1 0        0          10, 257 Dec 10 21:52 userfaultfd
+drwxr-xr-x    2 0        0               60 Dec 10 21:52 vfio
+crw-rw----    1 0        0          10, 241 Dec 10 21:52 vhost-vsock
+crw-rw----    1 0        0          10, 264 Dec 10 21:52 vsock
+crw-rw----    1 0        0           1,   5 Dec 10 21:52 zero
+-----END PSL STATE DEV-----
+-----BEGIN PSL DMESG-----
+<6>[    0.000000][    T0] (0)[0|swapper]Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+<5>[    0.000000][    T0] (0)[0|swapper]Linux version 6.12.58-android16-6-maybe-dirty-4k (kleaf@build-host) (Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460), LLD 19.0.1) #1 SMP PREEMPT Thu Dec  3 18:23:42 UTC 2026
+<6>[    0.000000][    T0] (0)[0|swapper]KASLR enabled
+<5>[    0.000000][    T0] (0)[0|swapper]random: crng init done
+<6>[    0.000000][    T0] (0)[0|swapper]Machine model: linux,dummy-virt
+<4>[    0.000000][    T0] (0)[0|swapper]KVM is not available. Ignoring kvm-arm.mode
+<6>[    0.000000][    T0] (0)[0|swapper]earlycon: pl11 at MMIO 0x0000000009000000 (options '')
+<6>[    0.000000][    T0] (0)[0|swapper]printk: legacy bootconsole [pl11] enabled
+<6>[    0.000000][    T0] (0)[0|swapper]efi: UEFI not found.
+<6>[    0.000000][    T0] (0)[0|swapper]OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+<6>[    0.000000][    T0] (0)[0|swapper]Zone ranges:
+<6>[    0.000000][    T0] (0)[0|swapper]  DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0] (0)[0|swapper]  Normal   empty
+<6>[    0.000000][    T0] (0)[0|swapper]Movable zone start for each node
+<6>[    0.000000][    T0] (0)[0|swapper]Early memory node ranges
+<6>[    0.000000][    T0] (0)[0|swapper]  node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0] (0)[0|swapper]Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0] (0)[0|swapper]cma: Reserved 16 MiB at 0x00000000bca00000 on node -1
+<6>[    0.000000][    T0] (0)[0|swapper]psci: probing for conduit method from DT.
+<6>[    0.000000][    T0] (0)[0|swapper]psci: PSCIv1.1 detected in firmware.
+<6>[    0.000000][    T0] (0)[0|swapper]psci: Using standard PSCI v0.2 function IDs
+<6>[    0.000000][    T0] (0)[0|swapper]psci: Trusted OS migration not required
+<6>[    0.000000][    T0] (0)[0|swapper]psci: SMC Calling Convention v1.0
+<3>[    0.000000][    T0] (0)[0|swapper]'bootconfig' found on command line, but no bootconfig found
+<6>[    0.000000][    T0] (0)[0|swapper]percpu: Embedded 81 pages/cpu s170264 r131072 d30440 u331776
+<7>[    0.000000][    T0] (0)[0|swapper]pcpu-alloc: s170264 r131072 d30440 u331776 alloc=81*4096
+<7>[    0.000000][    T0] (0)[0|swapper]pcpu-alloc: [0] 0 [0] 1 
+<6>[    0.000000][    T0] (0)[0|swapper]Detected PIPT I-cache on CPU0
+<6>[    0.000000][    T0] (0)[0|swapper]CPU features: detected: Address authentication (IMP DEF algorithm)
+<6>[    0.000000][    T0] (0)[0|swapper]CPU features: detected: GIC system register CPU interface
+<6>[    0.000000][    T0] (0)[0|swapper]CPU features: detected: HCRX_EL2 register
+<6>[    0.000000][    T0] (0)[0|swapper]CPU features: detected: Spectre-v4
+<6>[    0.000000][    T0] (0)[0|swapper]alternatives: applying boot alternatives
+<5>[    0.000000][    T0] (0)[0|swapper]Kernel command line: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig console=ttyAMA0 earlycon loglevel=8 
+<6>[    0.000000][    T0] (0)[0|swapper]cgroup: Disabling pressure control group feature
+<6>[    0.000000][    T0] (0)[0|swapper]printk: log buffer data + meta data: 1048576 + 3670016 = 4718592 bytes
+<6>[    0.000000][    T0] (0)[0|swapper]Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+<6>[    0.000000][    T0] (0)[0|swapper]Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+<6>[    0.000000][    T0] (0)[0|swapper]Built 1 zonelists, mobility grouping on.  Total pages: 524288
+<6>[    0.000000][    T0] (0)[0|swapper]mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+<6>[    0.000000][    T0] (0)[0|swapper]stackdepot: disabled
+<6>[    0.000000][    T0] (0)[0|swapper]software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+<6>[    0.000000][    T0] (0)[0|swapper]software IO TLB: area num 2.
+<6>[    0.000000][    T0] (0)[0|swapper]software IO TLB: mapped [mem 0x00000000bc500000-0x00000000bc700000] (2MB)
+<6>[    0.000000][    T0] (0)[0|swapper]SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+<4>[    0.000000][    T0] (0)[0|swapper]
+<4>[    0.000000][    T0] (0)[0|swapper]**********************************************************
+<4>[    0.000000][    T0] (0)[0|swapper]**   NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE   **
+<4>[    0.000000][    T0] (0)[0|swapper]**                                                      **
+<4>[    0.000000][    T0] (0)[0|swapper]** trace_printk() being used. Allocating extra memory.  **
+<4>[    0.000000][    T0] (0)[0|swapper]**                                                      **
+<4>[    0.000000][    T0] (0)[0|swapper]** This means that this is a DEBUG kernel and it is     **
+<4>[    0.000000][    T0] (0)[0|swapper]** unsafe for production use.                           **
+<4>[    0.000000][    T0] (0)[0|swapper]**                                                      **
+<4>[    0.000000][    T0] (0)[0|swapper]** If you see this message and you are not debugging    **
+<4>[    0.000000][    T0] (0)[0|swapper]** the kernel, report this immediately to your vendor!  **
+<4>[    0.000000][    T0] (0)[0|swapper]**                                                      **
+<4>[    0.000000][    T0] (0)[0|swapper]**   NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE   **
+<4>[    0.000000][    T0] (0)[0|swapper]**********************************************************
+<6>[    0.000000][    T0] (0)[0|swapper/0]rcu: Preemptible hierarchical RCU implementation.
+<6>[    0.000000][    T0] (0)[0|swapper/0]rcu: 	RCU event tracing is enabled.
+<6>[    0.000000][    T0] (0)[0|swapper/0]rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=2.
+<6>[    0.000000][    T0] (0)[0|swapper/0]rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+<6>[    0.000000][    T0] (0)[0|swapper/0]	Trampoline variant of Tasks RCU enabled.
+<6>[    0.000000][    T0] (0)[0|swapper/0]	Tracing variant of Tasks RCU enabled.
+<6>[    0.000000][    T0] (0)[0|swapper/0]rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+<6>[    0.000000][    T0] (0)[0|swapper/0]rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+<6>[    0.000000][    T0] (0)[0|swapper/0]RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+<6>[    0.000000][    T0] (0)[0|swapper/0]RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+<6>[    0.000000][    T0] (0)[0|swapper/0]NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+<6>[    0.000000][    T0] (0)[0|swapper/0]GICv3: 256 SPIs implemented
+<6>[    0.000000][    T0] (0)[0|swapper/0]GICv3: 0 Extended SPIs implemented
+<6>[    0.000000][    T0] (0)[0|swapper/0]Root IRQ handler: gic_handle_irq
+<6>[    0.000000][    T0] (0)[0|swapper/0]GICv3: GICv3 features: 16 PPIs
+<6>[    0.000000][    T0] (0)[0|swapper/0]GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+<6>[    0.000000][    T0] (0)[0|swapper/0]GICv3: CPU0: found redistributor 0 region 0:0x00000000080a0000
+<6>[    0.000000][    T0] (0)[0|swapper/0]ITS [mem 0x08080000-0x0809ffff]
+<6>[    0.000000][    T0] (0)[0|swapper/0]ITS@0x0000000008080000: allocated 8192 Devices @43250000 (indirect, esz 8, psz 64K, shr 1)
+<6>[    0.000000][    T0] (0)[0|swapper/0]ITS@0x0000000008080000: allocated 8192 Interrupt Collections @43260000 (flat, esz 8, psz 64K, shr 1)
+<6>[    0.000000][    T0] (0)[0|swapper/0]GICv3: using LPI property table @0x0000000043270000
+<6>[    0.000000][    T0] (0)[0|swapper/0]GICv3: CPU0: using allocated LPI pending table @0x0000000043280000
+<6>[    0.000000][    T0] (0)[0|swapper/0]rcu: 	Offload RCU callbacks from CPUs: 0-1.
+<6>[    0.000000][    T0] (0)[0|swapper/0]rcu: srcu_init: Setting srcu_struct sizes based on contention.
+<6>[    0.000000][    T0] (0)[0|swapper/0]arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+<6>[    0.000000][    T0] (0)[0|swapper/0]clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+<6>[    0.000039][    T0] (0)[0|swapper/0]sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+<6>[    0.005138][    T0] (0)[0|swapper/0]kfence: initialized - using 524288 bytes for 63 objects at 0x(____ptrval____)-0x(____ptrval____)
+<6>[    0.022148][    T0] (0)[0|swapper/0]Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+<6>[    0.025473][    T0] (0)[0|swapper/0]pid_max: default: 32768 minimum: 301
+<6>[    0.027897][    T0] (0)[0|swapper/0]LSM: initializing lsm=capability,landlock,safesetid,selinux,bpf
+<6>[    0.029125][    T0] (0)[0|swapper/0]landlock: Up and running.
+<6>[    0.029358][    T0] (0)[0|swapper/0]SELinux:  Initializing.
+<6>[    0.034312][    T0] (0)[0|swapper/0]LSM support for eBPF active
+<6>[    0.036820][    T0] (0)[0|swapper/0]Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+<6>[    0.037186][    T0] (0)[0|swapper/0]Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+<4>[    0.079270][    T1] (0)[1|swapper/0]cacheinfo: Unable to detect cache hierarchy for CPU 0
+<6>[    0.091796][    T1] (0)[1|swapper/0]rcu: Hierarchical SRCU implementation.
+<6>[    0.092091][    T1] (0)[1|swapper/0]rcu: 	Max phase no-delay instances is 1000.
+<6>[    0.098386][    T1] (0)[1|swapper/0]Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+<6>[    0.100732][    T1] (0)[1|swapper/0]dyndbg: Ignore empty _ddebug table in a CONFIG_DYNAMIC_DEBUG_CORE build
+<6>[    0.103951][    T1] (0)[1|swapper/0]EFI services will not be available.
+<6>[    0.107662][    T1] (0)[1|swapper/0]smp: Bringing up secondary CPUs ...
+<6>[    0.131501][    T0] (1)[0|swapper/1]Detected PIPT I-cache on CPU1
+<6>[    0.133809][    T0] (1)[0|swapper/1]GICv3: CPU1: found redistributor 1 region 0:0x00000000080c0000
+<6>[    0.134524][    T0] (1)[0|swapper/1]GICv3: CPU1: using allocated LPI pending table @0x0000000043290000
+<6>[    0.135927][    T0] (1)[0|swapper/1]CPU1: Booted secondary processor 0x0000000001 [0x000f0510]
+<6>[    0.140046][    T1] (0)[1|swapper/0]smp: Brought up 1 node, 2 CPUs
+<6>[    0.141321][    T1] (0)[1|swapper/0]SMP: Total of 2 processors activated.
+<6>[    0.142758][    T1] (0)[1|swapper/0]CPU: All CPU(s) started at EL1
+<6>[    0.143381][    T1] (0)[1|swapper/0]CPU features: detected: Branch Target Identification
+<6>[    0.143785][    T1] (0)[1|swapper/0]CPU features: detected: 32-bit EL0 Support
+<6>[    0.144104][    T1] (0)[1|swapper/0]CPU features: detected: 32-bit EL1 Support
+<6>[    0.144398][    T1] (0)[1|swapper/0]CPU features: detected: ARMv8.4 Translation Table Level
+<6>[    0.145157][    T1] (0)[1|swapper/0]CPU features: detected: Instruction cache invalidation not required for I/D coherence
+<6>[    0.145903][    T1] (0)[1|swapper/0]CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+<6>[    0.147277][    T1] (0)[1|swapper/0]CPU features: detected: Common not Private translations
+<6>[    0.147838][    T1] (0)[1|swapper/0]CPU features: detected: CRC32 instructions
+<6>[    0.148473][    T1] (0)[1|swapper/0]CPU features: detected: Data independent timing control (DIT)
+<6>[    0.148762][    T1] (0)[1|swapper/0]CPU features: detected: E0PD
+<6>[    0.149056][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Counter Virtualization
+<6>[    0.149480][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+<6>[    0.149962][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Privileged Access Never
+<6>[    0.150251][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Virtualization Traps
+<6>[    0.150537][    T1] (0)[1|swapper/0]CPU features: detected: Fine Grained Traps
+<6>[    0.150839][    T1] (0)[1|swapper/0]CPU features: detected: Generic authentication (IMP DEF algorithm)
+<6>[    0.151188][    T1] (0)[1|swapper/0]CPU features: detected: RCpc load-acquire (LDAPR)
+<6>[    0.151547][    T1] (0)[1|swapper/0]CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+<6>[    0.151824][    T1] (0)[1|swapper/0]CPU features: detected: LSE atomic instructions
+<6>[    0.152055][    T1] (0)[1|swapper/0]CPU features: detected: Memory Copy and Memory Set instructions
+<6>[    0.152324][    T1] (0)[1|swapper/0]CPU features: detected: Privileged Access Never
+<6>[    0.152567][    T1] (0)[1|swapper/0]CPU features: detected: RAS Extension Support
+<6>[    0.152793][    T1] (0)[1|swapper/0]CPU features: detected: Random Number Generator
+<6>[    0.153023][    T1] (0)[1|swapper/0]CPU features: detected: Speculation barrier (SB)
+<6>[    0.153295][    T1] (0)[1|swapper/0]CPU features: detected: Stage-2 Force Write-Back
+<6>[    0.153535][    T1] (0)[1|swapper/0]CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+<6>[    0.153815][    T1] (0)[1|swapper/0]CPU features: detected: TLB range maintenance instructions
+<6>[    0.154075][    T1] (0)[1|swapper/0]CPU features: detected: WFx with timeout
+<6>[    0.154371][    T1] (0)[1|swapper/0]CPU features: detected: Scalable Matrix Extension
+<6>[    0.155178][    T1] (0)[1|swapper/0]CPU features: detected: FA64
+<6>[    0.155594][    T1] (0)[1|swapper/0]CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+<6>[    0.157422][    T1] (0)[1|swapper/0]CPU features: detected: Scalable Vector Extension
+<6>[    0.174493][    T1] (0)[1|swapper/0]alternatives: applying system-wide alternatives
+<6>[    0.201149][    T1] (0)[1|swapper/0]CPU features: detected: Hardware dirty bit management on CPU0-1
+<6>[    0.202056][    T1] (0)[1|swapper/0]SVE: maximum available vector length 256 bytes per vector
+<6>[    0.202352][    T1] (0)[1|swapper/0]SVE: default vector length 64 bytes per vector
+<6>[    0.203599][    T1] (0)[1|swapper/0]SME: minimum available vector length 16 bytes per vector
+<6>[    0.203871][    T1] (0)[1|swapper/0]SME: maximum available vector length 256 bytes per vector
+<6>[    0.204135][    T1] (0)[1|swapper/0]SME: default vector length 32 bytes per vector
+<6>[    0.224373][    T1] (0)[1|swapper/0]Memory: 1976584K/2097152K available (19200K kernel code, 5514K rwdata, 14424K rodata, 4672K init, 1556K bss, 96036K reserved, 16384K cma-reserved)
+<6>[    0.269806][    T1] (1)[1|swapper/0]clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+<6>[    0.271884][    T1] (1)[1|swapper/0]futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+<6>[    0.277281][    T1] (1)[1|swapper/0]21360 pages in range for non-PLT usage
+<6>[    0.277470][    T1] (1)[1|swapper/0]512880 pages in range for PLT usage
+<6>[    0.282399][    T1] (1)[1|swapper/0]pinctrl core: initialized pinctrl subsystem
+<6>[    0.313006][    T1] (1)[1|swapper/0]NET: Registered PF_NETLINK/PF_ROUTE protocol family
+<6>[    0.344181][    T1] (1)[1|swapper/0]DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+<6>[    0.351195][    T1] (1)[1|swapper/0]DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+<6>[    0.352602][    T1] (1)[1|swapper/0]audit: initializing netlink subsys (disabled)
+<5>[    0.362452][   T35] (0)[35|kauditd]audit: type=2000 audit(0.244:1): state=initialized audit_enabled=0 res=1
+<6>[    0.370736][    T1] (1)[1|swapper/0]thermal_sys: Registered thermal governor 'bang_bang'
+<6>[    0.370873][    T1] (1)[1|swapper/0]thermal_sys: Registered thermal governor 'step_wise'
+<6>[    0.371648][    T1] (1)[1|swapper/0]thermal_sys: Registered thermal governor 'user_space'
+<6>[    0.372283][    T1] (1)[1|swapper/0]thermal_sys: Registered thermal governor 'power_allocator'
+<6>[    0.377979][    T1] (1)[1|swapper/0]cpuidle: using governor menu
+<6>[    0.382773][    T1] (1)[1|swapper/0]hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+<6>[    0.384188][    T1] (1)[1|swapper/0]ASID allocator initialised with 65536 entries
+<6>[    0.386143][    T1] (1)[1|swapper/0]Serial: AMBA PL011 UART driver
+<6>[    0.444542][    T1] (0)[1|swapper/0]9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+<6>[    0.448281][    T1] (0)[1|swapper/0]printk: legacy console [ttyAMA0] enabled
+<6>[    0.448951][    T1] (0)[1|swapper/0]printk: legacy bootconsole [pl11] disabled
+<6>[    0.530131][    T1] (0)[1|swapper/0]iommu: Default domain type: Translated
+<6>[    0.537597][    T1] (0)[1|swapper/0]iommu: DMA domain TLB invalidation policy: strict mode
+<5>[    0.542934][    T1] (0)[1|swapper/0]SCSI subsystem initialized
+<6>[    0.544461][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbfs
+<6>[    0.544883][    T1] (0)[1|swapper/0]usbcore: registered new interface driver hub
+<6>[    0.545244][    T1] (0)[1|swapper/0]usbcore: registered new device driver usb
+<6>[    0.546075][    T1] (0)[1|swapper/0]mc: Linux media interface: v0.10
+<6>[    0.546385][    T1] (0)[1|swapper/0]videodev: Linux video capture interface: v2.00
+<6>[    0.546988][    T1] (0)[1|swapper/0]EDAC MC: Ver: 3.0.0
+<6>[    0.548580][    T1] (0)[1|swapper/0]scmi_core: SCMI protocol bus registered
+<6>[    0.550666][    T1] (0)[1|swapper/0]Advanced Linux Sound Architecture Driver Initialized.
+<6>[    0.574308][    T1] (0)[1|swapper/0]clocksource: Switched to clocksource arch_sys_counter
+<5>[    0.588140][    T1] (0)[1|swapper/0]VFS: Disk quotas dquot_6.6.0
+<6>[    0.589589][    T1] (0)[1|swapper/0]VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+<6>[    0.599989][    T1] (0)[1|swapper/0]NET: Registered PF_INET protocol family
+<6>[    0.603266][    T1] (0)[1|swapper/0]IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+<6>[    0.720165][    T1] (0)[1|swapper/0]tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+<6>[    0.723648][    T1] (0)[1|swapper/0]Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+<6>[    0.724462][    T1] (0)[1|swapper/0]TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+<6>[    0.726713][    T1] (0)[1|swapper/0]TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
+<6>[    0.727862][    T1] (0)[1|swapper/0]TCP: Hash tables configured (established 16384 bind 16384)
+<6>[    0.729911][    T1] (0)[1|swapper/0]UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
+<6>[    0.730993][    T1] (0)[1|swapper/0]UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+<6>[    0.732026][    T1] (0)[1|swapper/0]NET: Registered PF_UNIX/PF_LOCAL protocol family
+<6>[    0.732569][    T1] (0)[1|swapper/0]NET: Registered PF_XDP protocol family
+<6>[    0.732865][    T1] (0)[1|swapper/0]PCI: CLS 0 bytes, default 64
+<6>[    0.740168][    T1] (0)[1|swapper/0]kvm [1]: HYP mode not available
+<6>[    0.747421][   T12] (1)[12|kworker/u8:0]Trying to unpack rootfs image as initramfs...
+<5>[    0.851203][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
+<6>[    0.854812][    T1] (1)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
+<6>[    0.889752][    T1] (1)[1|swapper/0]fuse: init (API version 7.41)
+<5>[    0.973920][    T1] (1)[1|swapper/0]Key type asymmetric registered
+<5>[    0.974892][    T1] (1)[1|swapper/0]Asymmetric key parser 'x509' registered
+<6>[    0.975481][    T1] (1)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
+<6>[    0.976176][    T1] (1)[1|swapper/0]io scheduler mq-deadline registered
+<6>[    0.976425][    T1] (1)[1|swapper/0]io scheduler kyber registered
+<6>[    0.976761][    T1] (1)[1|swapper/0]io scheduler bfq registered
+<6>[    0.990542][    T1] (1)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+<6>[    0.995704][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+<6>[    0.997417][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+<6>[    0.998119][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+<6>[    0.998581][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+<4>[    0.999899][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+<6>[    1.003728][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+<6>[    1.007043][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+<6>[    1.008146][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
+<6>[    1.011159][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+<6>[    1.011519][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+<6>[    1.011797][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+<6>[    1.014252][    T1] (1)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+<6>[    1.018209][    T1] (1)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+<6>[    1.018390][    T1] (1)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+<6>[    1.018523][    T1] (1)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+<6>[    1.051213][    T1] (1)[1|swapper/0]printk: legacy console [ttynull0] enabled
+<6>[    1.092964][    T1] (1)[1|swapper/0]brd: module loaded
+<6>[    1.131719][    T1] (1)[1|swapper/0]loop: module loaded
+<6>[    1.133023][    T1] (1)[1|swapper/0]dmabuf_leak_detector initialized
+<6>[    1.140145][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+<6>[    1.140838][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
+<6>[    1.150969][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
+<6>[    1.154940][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
+<6>[    1.158753][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
+<6>[    1.159152][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
+<6>[    1.160919][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
+<6>[    1.165500][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
+<6>[    1.166132][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-12-10T21:52:45 UTC (1796939565)
+<6>[    1.167595][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
+<6>[    1.167862][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
+<6>[    1.168464][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
+<6>[    1.169125][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+<6>[    1.173018][    T1] [21:52:45](0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
+<6>[    1.175123][    T1] [21:52:45](0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
+<6>[    1.175390][    T1] [21:52:45](0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
+<6>[    1.176998][    T1] [21:52:45](0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
+<6>[    1.180123][    T1] [21:52:45](0)[1|swapper/0]usbcore: registered new interface driver usbhid
+<6>[    1.180375][    T1] [21:52:45](0)[1|swapper/0]usbhid: USB HID core driver
+<6>[    1.180829][    T1] [21:52:45](0)[1|swapper/0]ashmem_rust: Using Rust implementation.
+<6>[    1.188804][    T1] [21:52:45](0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+<6>[    1.192850][   T10] [21:52:45](0)[10|kworker/0:1]watchdog: NMI not fully supported
+<6>[    1.193474][   T10] [21:52:45](0)[10|kworker/0:1]watchdog: Hard watchdog permanently disabled
+<6>[    1.200876][    T1] [21:52:45](0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
+<6>[    1.204724][    T1] [21:52:45](0)[1|swapper/0]GACT probability on
+<6>[    1.205733][    T1] [21:52:45](0)[1|swapper/0]Mirror/redirect action on
+<6>[    1.206654][    T1] [21:52:45](0)[1|swapper/0]netem: version 1.3
+<6>[    1.207661][    T1] [21:52:45](0)[1|swapper/0]u32 classifier
+<6>[    1.208057][    T1] [21:52:45](0)[1|swapper/0]    input device check on
+<6>[    1.208467][    T1] [21:52:45](0)[1|swapper/0]    Actions configured
+<6>[    1.214987][    T1] [21:52:45](0)[1|swapper/0]xt_time: kernel timezone is -0000
+<6>[    1.215456][    T1] [21:52:45](0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
+<6>[    1.220854][    T1] [21:52:45](0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
+<6>[    1.221589][    T1] [21:52:45](0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
+<6>[    1.223684][   T12] [21:52:45](1)[12|kworker/u8:0]Freeing initrd memory: 5992K
+<6>[    1.229419][    T1] [21:52:45](0)[1|swapper/0]IPv4 over IPsec tunneling driver
+<6>[    1.232078][    T1] [21:52:45](0)[1|swapper/0]Initializing XFRM netlink socket
+<6>[    1.232411][    T1] [21:52:45](0)[1|swapper/0]IPsec XFRM device driver
+<6>[    1.233054][    T1] [21:52:45](0)[1|swapper/0]NET: Registered PF_INET6 protocol family
+<6>[    1.239821][    T1] [21:52:45](0)[1|swapper/0]Segment Routing with IPv6
+<6>[    1.240096][    T1] [21:52:45](0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
+<6>[    1.240835][    T1] [21:52:45](0)[1|swapper/0]mip6: Mobile IPv6
+<6>[    1.243391][    T1] [21:52:45](0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+<6>[    1.249154][    T1] [21:52:45](0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
+<6>[    1.250771][    T1] [21:52:45](0)[1|swapper/0]NET: Registered PF_PACKET protocol family
+<6>[    1.250972][    T1] [21:52:45](0)[1|swapper/0]NET: Registered PF_KEY protocol family
+<6>[    1.252081][    T1] [21:52:45](0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
+<6>[    1.294231][    T1] [21:52:45](0)[1|swapper/0]registered taskstats version 1
+<5>[    1.296236][    T1] [21:52:45](0)[1|swapper/0]Loading compiled-in X.509 certificates
+<5>[    1.312091][    T1] [21:52:45](0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
+<6>[    1.359573][    T1] [21:52:45](0)[1|swapper/0]page_owner is disabled
+<5>[    1.360996][    T1] [21:52:45](0)[1|swapper/0]Key type .fscrypt registered
+<5>[    1.361523][    T1] [21:52:45](0)[1|swapper/0]Key type fscrypt-provisioning registered
+<6>[    1.379343][    T1] [21:52:45](0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
+<6>[    1.388056][    T1] [21:52:45](0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
+<6>[    1.438604][    T1] [21:52:45](1)[1|swapper/0]clk: Disabling unused clocks
+<6>[    1.438969][    T1] [21:52:45](1)[1|swapper/0]PM: genpd: Disabling unused power domains
+<6>[    1.439262][    T1] [21:52:45](1)[1|swapper/0]ALSA device list:
+<6>[    1.439414][    T1] [21:52:45](1)[1|swapper/0]  No soundcards found.
+<6>[    1.501936][    T1] [21:52:45](1)[1|swapper/0]Freeing unused kernel memory: 4672K
+<6>[    1.503333][    T1] [21:52:45](1)[1|swapper/0]Run /init as init process
+<7>[    1.503579][    T1] [21:52:45](1)[1|swapper/0]  with arguments:
+<7>[    1.503757][    T1] [21:52:45](1)[1|swapper/0]    /init
+<7>[    1.503915][    T1] [21:52:45](1)[1|swapper/0]  with environment:
+<7>[    1.504092][    T1] [21:52:45](1)[1|swapper/0]    HOME=/
+<7>[    1.504251][    T1] [21:52:45](1)[1|swapper/0]    TERM=linux
+<4>[    2.304523][    C0] [21:52:46](0)[98|init]hrtimer: interrupt took 18816667 ns
+<12>[    2.948434][    T1] [21:52:46](1)[1|init]psl-init: >>> insmod 1 tampered-rpmsg_ns.ko 
+<12>[    3.477041][    T1] [21:52:47](1)[1|init]psl-init: >>> insmod 2 unsigned-rpmsg_ns.ko 
+<3>[    3.560560][  T136] [21:52:47](1)[136|kmodload]rpmsg_ns: exports protected symbol rpmsg_ns_register_device
+<12>[    3.865799][    T1] [21:52:47](1)[1|init]psl-init: >>> insmod 3 unsigned-oot-rpmsg_ns.ko 
+<4>[    3.916171][  T147] [21:52:47](1)[147|kmodload]rpmsg_ns: loading out-of-tree module taints kernel.
+<3>[    3.917555][  T147] [21:52:47](1)[147|kmodload]rpmsg_ns: exports protected symbol rpmsg_ns_register_device
+<12>[    4.226749][    T1] [21:52:47](0)[1|init]psl-init: >>> insmod 4 resigned-rpmsg_ns.ko 
+<3>[    4.271962][  T157] [21:52:47](0)[157|kmodload]rpmsg_ns: exports protected symbol rpmsg_ns_register_device
+<12>[    4.600598][    T1] [21:52:48](1)[1|init]psl-init: >>> insmod 5 sig1-rpmsg_ns.ko 
+<6>[    4.670146][  T168] [21:52:48](0)[168|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+<12>[    5.020849][    T1] [21:52:48](1)[1|init]psl-init: >>> insmod 6 rpmsg_ns.ko 
+<12>[    5.400544][    T1] [21:52:48](1)[1|init]psl-init: >>> insmod 7 unsigned-virtio_rpmsg_bus.ko 
+<4>[    5.459845][  T189] [21:52:48](1)[189|kmodload]virtio_rpmsg_bus: Protected symbol: rpmsg_ns_register_device (err -13)
+<12>[    5.838833][    T1] [21:52:50](0)[1|init]psl-init: >>> insmod 8 virtio_rpmsg_bus.ko 
+<6>[    5.940533][  T199] [21:52:50](0)[199|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+<12>[    6.274109][    T1] [21:52:50](0)[1|init]psl-init: >>> insmod 9 virtio_pci_modern_dev.ko 
+<6>[    6.341635][  T210] [21:52:50](0)[210|kmodload][STARTUP.Kernel.ModuleLoad] virtio_pci_modern_dev Load! 
+<12>[    6.660865][    T1] [21:52:50](1)[1|init]psl-init: >>> insmod 10 virtio_pci_legacy_dev.ko 
+<6>[    6.803084][  T221] [21:52:50](1)[221|kmodload][STARTUP.Kernel.ModuleLoad] virtio_pci_legacy_dev Load! 
+<12>[    7.209481][    T1] [21:52:51](1)[1|init]psl-init: >>> insmod 11 unsigned-virtio_pci.ko 
+<4>[    7.260779][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_probe (err -13)
+<4>[    7.261065][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_config_vector (err -13)
+<4>[    7.261225][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_num_queues (err -13)
+<4>[    7.261390][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_queue_size (err -13)
+<4>[    7.261560][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_queue_enable (err -13)
+<4>[    7.261716][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_map_vq_notify (err -13)
+<4>[    7.261856][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_queue_vector (err -13)
+<4>[    7.262002][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_avq_num (err -13)
+<4>[    7.262138][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_avq_index (err -13)
+<4>[    7.262279][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_remove (err -13)
+<4>[    7.262904][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_generation (err -13)
+<4>[    7.263057][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_status (err -13)
+<4>[    7.263530][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_status (err -13)
+<4>[    7.265298][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_queue_enable (err -13)
+<4>[    7.265839][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_features (err -13)
+<4>[    7.266268][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_features (err -13)
+<4>[    7.271488][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_queue_reset (err -13)
+<4>[    7.272226][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_get_queue_reset (err -13)
+<4>[    7.272744][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_set_queue_size (err -13)
+<4>[    7.273174][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_modern_queue_address (err -13)
+<4>[    7.278527][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_probe (err -13)
+<4>[    7.278786][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_config_vector (err -13)
+<4>[    7.279002][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_queue_size (err -13)
+<4>[    7.279210][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_queue_enable (err -13)
+<4>[    7.279443][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_set_queue_address (err -13)
+<4>[    7.279650][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_queue_vector (err -13)
+<4>[    7.279819][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_remove (err -13)
+<4>[    7.279956][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_status (err -13)
+<4>[    7.280100][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_set_status (err -13)
+<4>[    7.280246][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_get_features (err -13)
+<4>[    7.280392][  T233] [21:52:51](0)[233|kmodload]virtio_pci: Protected symbol: vp_legacy_set_features (err -13)
+<12>[    7.573171][    T1] [21:52:51](1)[1|init]psl-init: >>> insmod 12 renamed-virtio_pci.ko 
+<4>[    7.638066][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_probe (err -13)
+<4>[    7.639867][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_config_vector (err -13)
+<4>[    7.640113][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_num_queues (err -13)
+<4>[    7.640262][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_queue_size (err -13)
+<4>[    7.642967][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_queue_enable (err -13)
+<4>[    7.643884][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_map_vq_notify (err -13)
+<4>[    7.644338][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_queue_vector (err -13)
+<4>[    7.644745][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_avq_num (err -13)
+<4>[    7.645086][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_avq_index (err -13)
+<4>[    7.647782][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_remove (err -13)
+<4>[    7.648718][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_generation (err -13)
+<4>[    7.649236][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_status (err -13)
+<4>[    7.649690][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_status (err -13)
+<4>[    7.650119][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_queue_enable (err -13)
+<4>[    7.652003][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_features (err -13)
+<4>[    7.652453][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_features (err -13)
+<4>[    7.652726][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_queue_reset (err -13)
+<4>[    7.652950][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_get_queue_reset (err -13)
+<4>[    7.653186][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_set_queue_size (err -13)
+<4>[    7.653420][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_modern_queue_address (err -13)
+<4>[    7.653818][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_probe (err -13)
+<4>[    7.654017][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_config_vector (err -13)
+<4>[    7.654229][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_queue_size (err -13)
+<4>[    7.655202][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_queue_enable (err -13)
+<4>[    7.655440][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_set_queue_address (err -13)
+<4>[    7.655660][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_queue_vector (err -13)
+<4>[    7.655804][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_remove (err -13)
+<4>[    7.655941][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_status (err -13)
+<4>[    7.656084][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_set_status (err -13)
+<4>[    7.656225][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_get_features (err -13)
+<4>[    7.656366][  T244] [21:52:51](1)[244|kmodload]virtio_pcx: Protected symbol: vp_legacy_set_features (err -13)
+<12>[    7.963333][    T1] [21:52:51](0)[1|init]psl-init: >>> insmod 13 virtio_pci.ko 
+<6>[    8.109384][  T256] [21:52:51](0)[256|kmodload][STARTUP.Kernel.ModuleLoad] virtio_pci Load! 
+<12>[    8.496898][    T1] [21:52:52](0)[1|init]psl-init: >>> insmod 14 unsigned-virtio_blk.ko 
+<6>[    8.589820][  T269] [21:52:52](1)[269|kmodload][STARTUP.Kernel.ModuleLoad] virtio_blk Load! 
+<12>[    8.983969][    T1] [21:52:52](0)[1|init]psl-init: >>> insmod 15 unsigned-virtio_console.ko 
+<6>[    9.171218][  T280] [21:52:52](0)[280|kmodload][STARTUP.Kernel.ModuleLoad] virtio_console Load! 
+<12>[    9.488883][    T1] [21:52:52](1)[1|init]psl-init: >>> insmod 16 netfs.ko 
+<6>[    9.688602][  T292] [21:52:54](1)[292|kmodload][STARTUP.Kernel.ModuleLoad] netfs Load! 
+<12>[   10.031248][    T1] [21:52:54](1)[1|init]psl-init: >>> insmod 17 unsigned-9pnet.ko 
+<3>[   10.142748][  T308] [21:52:54](1)[308|kmodload]9pnet: exports protected symbol p9_client_cb
+<12>[   10.572268][    T1] [21:52:54](1)[1|init]psl-init: >>> insmod 18 unsigned-oot-9pnet.ko 
+<3>[   10.641841][  T319] [21:52:54](0)[319|kmodload]9pnet: exports protected symbol p9_client_cb
+<12>[   11.023860][    T1] [21:52:55](0)[1|init]psl-init: >>> insmod 19 renamed-9pnet.ko 
+<3>[   11.184217][  T331] [21:52:55](1)[331|kmodload]9pnex: exports protected symbol p9_client_cb
+<12>[   11.508804][    T1] [21:52:55](1)[1|init]psl-init: >>> insmod 20 9pnet.ko 
+<6>[   11.629869][  T342] [21:52:55](0)[342|kmodload]9pnet: Installing 9P2000 support
+<6>[   11.641058][  T342] [21:52:55](0)[342|kmodload][STARTUP.Kernel.ModuleLoad] 9pnet Load! 
+<12>[   11.942097][    T1] [21:52:55](0)[1|init]psl-init: >>> insmod 21 vermagic-debug_symbol.ko 
+<3>[   11.996179][  T355] [21:52:55](1)[355|kmodload]DebugSymbol: cannot get compatible node
+<6>[   12.008263][  T355] [21:52:55](1)[355|kmodload][STARTUP.Kernel.ModuleLoad] debug_symbol Load! 
+<12>[   12.303413][    T1] [21:52:56](1)[1|init]psl-init: >>> insmod 22 vermagicflags-smem.ko 
+<3>[   12.343124][  T366] [21:52:56](1)[366|kmodload]smem: version magic '6.12.58-android16-6-maybe-dirty-4k SMQ preempt mod_unload modversions aarch64' should be '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+<12>[   12.687301][    T1] [21:52:56](0)[1|init]psl-init: >>> insmod 23 crcbasic-pcie-pdc.ko 
+<6>[   12.778884][  T376] [21:52:56](0)[376|kmodload][STARTUP.Kernel.ModuleLoad] pcie_pdc Load! 
+<12>[   13.187590][    T1] [21:52:56](1)[1|init]psl-init: >>> insmod 24 crcext-icc-clk.ko 
+<4>[   13.236235][  T389] [21:52:56](0)[389|kmodload]icc_clk: disagrees about version of symbol devm_kmalloc
+<4>[   13.236797][  T389] [21:52:56](0)[389|kmodload]icc_clk: Unknown symbol devm_kmalloc (err -22)
+<12>[   13.545377][    T1] [21:52:57](0)[1|init]psl-init: >>> insmod 25 resigned-bd_event.ko 
+<6>[   13.603567][  T399] [21:52:57](1)[399|kmodload][STARTUP.Kernel.ModuleLoad] bd_event Load! 
+<12>[   13.941059][    T1] [21:52:57](1)[1|init]psl-init: >>> insmod 26 intree-trace_console.ko 
+<6>[   14.011194][  T409] [21:52:57](0)[409|kmodload]trace_console: Netlink initialized (protocol=27, group=1)
+<6>[   14.014751][  T409] [21:52:57](1)[409|kmodload]trace_console: Debugfs interface initialized
+<6>[   14.017307][  T409] [21:52:57](1)[409|kmodload]Trace console module loaded ok
+<6>[   14.021936][  T409] [21:52:57](0)[409|kmodload][STARTUP.Kernel.ModuleLoad] trace_console Load! 
+<12>[   14.577470][    T1] [21:52:58](1)[1|init]psl-init: >>> payload start
+<12>[   14.953496][    T1] [21:52:58](1)[1|init]psl-init: >>> payload end rc=0
+-----END PSL DMESG-----
+psl-init: done: modules ok=13 failed=13 payload_rc=0
+[   19.366104][  T650] [21:53:03](0)[650|poweroff]reboot: [STARTUP.Kernel.Shutdown] POWER_OFF
+[   19.368811][  T650] [21:53:03](0)[650|poweroff]reboot: Power down
+[run-qemu] exit=0 wall=19.8s
+-----BEGIN HOST SURVEY (mksigtests.py)-----
+survey: system_dlkm: 85 modules, 85 signed, 0 unsigned; signature layers per module=[2]; layers byte-identical=[False]; hash=sha256; distinct signing keys (outer layer)=1
+survey: vendor_dlkm: 387 modules, 0 signed, 387 unsigned; signature layers per module=-; layers byte-identical=-; hash=-; distinct signing keys (outer layer)=0
+survey: vendor_boot ramdisk: 385 modules, 0 signed, 385 unsigned; signature layers per module=-; layers byte-identical=-; hash=-; distinct signing keys (outer layer)=0
+wrote sig1-rpmsg_ns.ko (277057 bytes)
+wrote tampered-rpmsg_ns.ko (277778 bytes)
+wrote resigned-rpmsg_ns.ko (276751 bytes)
+wrote unsigned-rpmsg_ns.ko (276336 bytes)
+wrote unsigned-oot-rpmsg_ns.ko (276336 bytes)
+wrote unsigned-virtio_rpmsg_bus.ko (366504 bytes)
+wrote unsigned-virtio_pci.ko (725376 bytes)
+wrote renamed-virtio_pci.ko (725376 bytes)
+wrote unsigned-virtio_blk.ko (436656 bytes)
+wrote unsigned-virtio_console.ko (493696 bytes)
+wrote unsigned-9pnet.ko (1157008 bytes)
+wrote unsigned-oot-9pnet.ko (1157008 bytes)
+wrote renamed-9pnet.ko (1157008 bytes)
+wrote resigned-bd_event.ko (31583 bytes)
+wrote intree-trace_console.ko (85376 bytes)
+wrote vermagic-debug_symbol.ko (18928 bytes)
+wrote vermagicflags-smem.ko (35024 bytes)
+crcbasic: first __versions entry of pcie-pdc.ko is '_raw_spin_lock_irqsave'
+wrote crcbasic-pcie-pdc.ko (19440 bytes)
+crcext: first __version_ext_names entry of icc-clk.ko is 'devm_kmalloc'
+wrote crcext-icc-clk.ko (17224 bytes)
+-----END HOST SURVEY-----

@@ -1,0 +1,59 @@
+psl selftest  2026-12-10 16:15:50  quick=False keep=False
+
+==================== unit（单元测试）====================
+
+$ /opt/homebrew/opt/python@3.14/bin/python3.14 -m unittest discover -s /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/tests/unit
+........
+----------------------------------------------------------------------
+Ran 8 tests in 36.621s
+
+OK
+
+>>> PASS unit     单元测试                      36.8s  8 个单元测试通过
+
+==================== safety（刷写硬禁用）====================
+
+$ psl image flash
+psl image flash（把 PSL 镜像写进设备分区）已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.1s]
+
+$ psl device unlock
+psl device unlock（解锁 bootloader）已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.1s]
+
+$ psl device recovery
+psl device recovery（从故障中恢复设备（刷回原厂分区））已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.1s]
+
+>>> PASS safety   刷写硬禁用                      0.4s  image flash / device unlock / device recovery 均硬禁用（退出码 3）
+
+
+结果：2 步，PASS 2，FAIL 0，SKIP 0，用时 37s
+日志：logs/selftest-20261210-161550.log

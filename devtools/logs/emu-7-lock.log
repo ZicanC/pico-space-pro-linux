@@ -1,0 +1,7 @@
+# 实例锁（fcntl.flock，out/emu/_lock/<名字>.lock）：另一个 psl 进程持有时，stop 等待并报出持有者，超时报错  2026-12-11T00:07:30Z
+# 本进程 pid 42887 持有 out/emu/_lock/emu-dev.lock
+$ PSL_EMU_LOCK_TIMEOUT=5 bin/psl emu stop --name emu-dev   （另一个进程）
+[psl 19:07:30] 另一个 psl 进程正在操作（实例 emu-dev 的 stop：pid 42887 实例 emu-dev 的 演示（lock_demo.py） 2026-12-11T00:07:30Z），等它结束（最多 5 秒）
+[psl 19:07:35] 错误: 等了 5 秒，另一个 psl 进程仍持有锁 out/emu/_lock/emu-dev.lock（pid 42887 实例 emu-dev 的 演示（lock_demo.py） 2026-12-11T00:07:30Z）
+[退出码 1，5.3 秒]
+# 锁已放开

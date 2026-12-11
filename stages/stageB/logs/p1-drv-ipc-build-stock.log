@@ -1,0 +1,82 @@
+# drivers/build.sh stock psl_vivian_pci psl_vivian_mbox psl_liteipc  2026-12-11T00:38:30Z
+# stock GKI via stock/modbuild (ACK tree in volume psl-stageb-ack), check_ko.py per module
+=== psl_vivian_pci (stock/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/stock/psl_vivian_pci
+      BTF [M] /tmp/extmod/psl_vivian_pci/psl_vivian_pci.ko
+    Skipping BTF generation for /tmp/extmod/psl_vivian_pci/psl_vivian_pci.ko due to unavailability of vmlinux
+  == psl_vivian_pci.ko (name psl_vivian_pci)
+    OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+    OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+    OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+    OK   signature      unsigned (as expected for out-of-tree modules)
+    OK   name           not a signed GKI module name
+    OK   imports        59/59 resolve with matching CRC and are permitted
+    OK   export         psl_vivian_aux_create (GPL) crc 0xcef98319
+    OK   export         psl_vivian_aux_destroy (GPL) crc 0xc839f09e
+    OK   export         psl_vivian_debugfs (GPL) crc 0x0ebda969
+    OK   export         psl_vivian_dma_alloc (GPL) crc 0x25d269b8
+    OK   export         psl_vivian_dma_dev (GPL) crc 0xca83dd8d
+    OK   export         psl_vivian_dma_free (GPL) crc 0x5fb4024d
+    OK   export         psl_vivian_from_dev (GPL) crc 0xd4580fd6
+    OK   export         psl_vivian_get_provider (GPL) crc 0x43092328
+    OK   export         psl_vivian_irq (GPL) crc 0xe347deea
+    OK   export         psl_vivian_irq_claim (GPL) crc 0x6742912c
+    OK   export         psl_vivian_irq_release (GPL) crc 0xf1eda58a
+    OK   export         psl_vivian_link_down (GPL) crc 0xd5367360
+    OK   export         psl_vivian_notify (GPL) crc 0x3ebcd286
+    OK   export         psl_vivian_pdev (GPL) crc 0x1afca981
+    OK   export         psl_vivian_region (GPL) crc 0x00d4438d
+    OK   export         psl_vivian_register_notifier (GPL) crc 0xd516253a
+    OK   export         psl_vivian_register_provider (GPL) crc 0xf5d2b1af
+    OK   export         psl_vivian_report_link_down (GPL) crc 0x1d5bcf63
+    OK   export         psl_vivian_set_stall (GPL) crc 0x1fa3ddba
+    OK   export         psl_vivian_stalled (GPL) crc 0xd5367360
+    OK   export         psl_vivian_unregister_notifier (GPL) crc 0xd516253a
+    OK   export         psl_vivian_unregister_provider (GPL) crc 0x6d0d5b88
+    OK   export         psl_vivian_v2virt (GPL) crc 0x2e0eb3be
+    OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+    OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+  RESULT: OK (0 failures)
+  build-ext-module.sh: OK -> /stageb/out/drivers/stock/psl_vivian_pci
+=== psl_vivian_mbox (stock/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/stock/psl_vivian_mbox
+      BTF [M] /tmp/extmod/psl_vivian_mbox/psl_vivian_mbox.ko
+    Skipping BTF generation for /tmp/extmod/psl_vivian_mbox/psl_vivian_mbox.ko due to unavailability of vmlinux
+  == psl_vivian_mbox.ko (name psl_vivian_mbox)
+    OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+    OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+    OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+    OK   signature      unsigned (as expected for out-of-tree modules)
+    OK   name           not a signed GKI module name
+    OK   imports        67/67 resolve with matching CRC and are permitted
+    OK   export         psl_vivian_mbox_chan (GPL) crc 0x60ddb144
+    OK   export         psl_vivian_mbox_mem_ready (GPL) crc 0xc583400e
+    OK   export         psl_vivian_mbox_wait_mem_ready (GPL) crc 0x99f8a702
+    OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+    OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+  RESULT: OK (0 failures)
+  build-ext-module.sh: OK -> /stageb/out/drivers/stock/psl_vivian_mbox
+=== psl_liteipc (stock/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/stock/psl_liteipc
+      BTF [M] /tmp/extmod/psl_liteipc/psl_liteipc.ko
+    Skipping BTF generation for /tmp/extmod/psl_liteipc/psl_liteipc.ko due to unavailability of vmlinux
+  == psl_liteipc.ko (name psl_liteipc)
+    OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+    OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+    OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+    OK   signature      unsigned (as expected for out-of-tree modules)
+    OK   name           not a signed GKI module name
+    OK   imports        65/65 resolve with matching CRC and are permitted
+    OK   export         psl_liteipc_close (GPL) crc 0xdcc74ca3
+    OK   export         psl_liteipc_open (GPL) crc 0xc8ceaa53
+    OK   export         psl_liteipc_recv (GPL) crc 0xa8b42160
+    OK   export         psl_liteipc_send (GPL) crc 0x5065d1cd
+    OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+    OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+  RESULT: OK (0 failures)
+  build-ext-module.sh: OK -> /stageb/out/drivers/stock/psl_liteipc
+=== summary (stock/base)
+  psl_vivian_pci OK 374120 bytes
+  psl_vivian_mbox OK 369776 bytes
+  psl_liteipc OK 359080 bytes
+DRIVERS-BUILD: PASS 3 module(s)

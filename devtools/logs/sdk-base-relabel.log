@@ -1,0 +1,23 @@
+# 把已有底座 psl-sdk-base:0aa13235fe49（rootfs 0aa13235fe49 导出、当时已按 tree.list/tree.sha256 核对）打上新标签，
+# 不导出新的 1.15 GB 底座：先在镜像里算包集合哈希，与当前 stageA packages.manifest 的哈希比对，相同才重新打标签。
+# 2026-12-10 18:50:53 EST
+当前 stageA rootfs：ext4 b35b37a875df，包集合哈希 64d7a9ba28634303e69539b5a76c6063198d32cb0cd559896cde762aba582149
+底座配方哈希（export-rootfs.sh + BASE_RECIPE_VERSION）：caca97ab8c45ef72d2b9302e67feb700feb26d2932ee27b0f8897bc420a2e87e
+export-rootfs.sh 修改时间 Dec 10 16:59:10 2026（本地时间 EST）；底座创建时间 2026-12-10T22:00:36.915602126Z（UTC）
+旧底座 id sha256:7361f907649631358e65f59dff4dcb2a301fd120ec27eac855ac0140fe4409bf 标签 {"org.psl.kind":"sdk-base","org.psl.rootfs.sha256":"0aa13235fe49fe5e5e8e603606fcdee6d681b5b051ae8b003d2fdfbca3b059e6"}
+底座里 pacman -Q | LC_ALL=C sort | sha256sum = 64d7a9ba28634303e69539b5a76c6063198d32cb0cd559896cde762aba582149（177 个包）
+包集合相同 → docker build（只有 FROM + LABEL，不产生新层）
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+sha256:1b75ffb437974ccfd581e9fa3297396c961fee08c7f58c7f65c88f88799d3f4b
+新底座 id sha256:1b75ffb437974ccfd581e9fa3297396c961fee08c7f58c7f65c88f88799d3f4b
+新标签 {"org.psl.kind":"sdk-base","org.psl.rootfs.packages":"64d7a9ba28634303e69539b5a76c6063198d32cb0cd559896cde762aba582149","org.psl.rootfs.sha256":"0aa13235fe49fe5e5e8e603606fcdee6d681b5b051ae8b003d2fdfbca3b059e6","org.psl.sdk.base.recipe":"caca97ab8c45ef72d2b9302e67feb700feb26d2932ee27b0f8897bc420a2e87e"}
+层：旧 ["sha256:3d54096308acba4ed7f562e7652b1069e7739e1284e85489b4bc37df12b9aa17"]
+    新 ["sha256:3d54096308acba4ed7f562e7652b1069e7739e1284e85489b4bc37df12b9aa17"]
+旧 id 现在的标签：[]
+# 2026-12-10 18:51:42 EST 删掉被新标签顶替、已无标签的旧底座 id（它只是同一层的另一份镜像配置，不占额外空间）：
+$ docker rmi sha256:7361f907649631358e65f59dff4dcb2a301fd120ec27eac855ac0140fe4409bf
+Deleted: sha256:7361f907649631358e65f59dff4dcb2a301fd120ec27eac855ac0140fe4409bf
+（containerd 镜像存储不强制 Parent 关系：之后 psl-sdk-base:0aa13235fe49 里 pacman -Q 仍是 177 个包，psl-sdk:latest 仍是 247 个包）

@@ -1,0 +1,114 @@
+# overlay/patch mechanism test 2026-12-10T21:43:27Z, volume psl-stageb-qemu-scratch
+== 0. baseline: nothing to do
+    | [21:43:28] patches: 2 applied (3 upstream files changed)
+    | [21:43:29] TIMING build 0.9 s
+    | [21:43:29] TIMING total 1.3 s
+  PASS  build-qemu.sh exit status 0
+  PASS  no file touched
+  PASS  nothing recompiled or relinked
+== 1. add one overlay file and one patch
+    | [21:43:30] overlay: updated hw/misc/vivian/zz-mechanism-test.h
+    | [21:43:30] patches: updated hw/misc/edu.c
+    | [21:43:30] patches: 3 applied (4 upstream files changed)
+    | [2/3] Compiling C object libsystem.a.p/hw_misc_edu.c.o
+    | [3/3] Linking target qemu-system-aarch64
+    | [21:43:31] TIMING build 1.3 s
+    | [21:43:31] TIMING total 1.7 s
+  PASS  build-qemu.sh exit status 0
+  PASS  new overlay file copied
+  PASS  patched upstream file written
+  PASS  three patches applied
+  PASS  only the patched file is recompiled
+  PASS  the device sources are not recompiled
+== 2. same inputs again: idempotent
+    | [21:43:32] patches: 3 applied (4 upstream files changed)
+    | [21:43:33] TIMING build 0.8 s
+    | [21:43:33] TIMING total 1.1 s
+  PASS  build-qemu.sh exit status 0
+  PASS  no file touched
+  PASS  nothing recompiled or relinked
+== 3. edit the patch
+    | [21:43:34] patches: updated hw/misc/edu.c
+    | [21:43:34] patches: 3 applied (4 upstream files changed)
+    | [2/3] Compiling C object libsystem.a.p/hw_misc_edu.c.o
+    | [3/3] Linking target qemu-system-aarch64
+    | [21:43:35] TIMING build 1.5 s
+    | [21:43:36] TIMING total 1.8 s
+  PASS  build-qemu.sh exit status 0
+  PASS  re-patched from the pristine copy
+  PASS  patched file recompiled
+== 4. a patch that does not apply fails without touching the tree
+    | [21:43:36] ERROR: patches/9999-mechanism-test-bad.patch does not apply to pristine qemu-11.1.4
+  PASS  build-qemu.sh exit status 1
+  PASS  clear error message
+  PASS  source tree untouched
+== 5. an overlay file may not replace an upstream file
+    | [21:43:37] ERROR: overlay/hw/misc/edu.c would replace an upstream file; modify upstream files with patches/*.patch
+  PASS  build-qemu.sh exit status 1
+  PASS  clear error message
+== 6. drop the temporary overlay file and patch: back to the baseline
+    | [21:43:37] overlay: removed hw/misc/vivian/zz-mechanism-test.h
+    | [21:43:37] patches: updated hw/misc/edu.c
+    | [21:43:37] patches: 2 applied (3 upstream files changed)
+    | [2/3] Compiling C object libsystem.a.p/hw_misc_edu.c.o
+    | [3/3] Linking target qemu-system-aarch64
+    | [21:43:38] TIMING build 1.3 s
+    | [21:43:39] TIMING total 1.8 s
+  PASS  build-qemu.sh exit status 0
+  PASS  overlay file removed from the source tree
+  PASS  upstream file restored from the pristine copy
+  PASS  two patches applied
+  PASS  hw/misc/edu.c is byte-identical to the tarball again, temp overlay file is gone
+== 7a. edit an existing source file of the model
+    | [21:43:45] overlay: updated hw/misc/vivian/vivian-ep.c
+    | [21:43:45] patches: 2 applied (3 upstream files changed)
+    | [2/3] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-ep.c.o
+    | [3/3] Linking target qemu-system-aarch64
+    | [21:43:46] TIMING build 1.3 s
+    | [21:43:46] TIMING total 1.7 s
+  PASS  build-qemu.sh exit status 0
+  PASS  edited file copied
+  PASS  edited file recompiled
+  PASS  nothing else recompiled
+  PASS  emulator relinked
+    | [21:43:47] overlay: updated hw/misc/vivian/vivian-ep.c
+    | [21:43:47] patches: 2 applied (3 upstream files changed)
+    | [2/3] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-ep.c.o
+    | [3/3] Linking target qemu-system-aarch64
+    | [21:43:48] TIMING build 1.2 s
+    | [21:43:48] TIMING total 1.4 s
+  PASS  build-qemu.sh exit status 0
+  PASS  original file restored
+== 7. add a source file to the model (overlay meson.build lists it)
+    | [21:43:49] overlay: updated hw/misc/vivian/meson.build
+    | [21:43:49] overlay: updated hw/misc/vivian/zz-mechanism-test.c
+    | [21:43:49] patches: 2 applied (3 upstream files changed)
+    | [0/1] Regenerating build files
+    | [2/3] Compiling C object libsystem.a.p/hw_misc_vivian_zz-mechanism-test.c.o
+    | [3/3] Linking target qemu-system-aarch64
+    | [21:43:52] TIMING build 3.7 s
+    | [21:43:53] TIMING total 4.0 s
+  PASS  build-qemu.sh exit status 0
+  PASS  changed meson.build copied
+  PASS  meson reconfigures by itself
+  PASS  new file compiled
+  PASS  emulator relinked
+== 8. remove it again
+    | [21:43:53] overlay: removed hw/misc/vivian/zz-mechanism-test.c
+    | [21:43:53] overlay: updated hw/misc/vivian/meson.build
+    | [21:43:53] patches: 2 applied (3 upstream files changed)
+    | [0/1] Regenerating build files
+    | [2/2] Linking target qemu-system-aarch64
+    | [21:43:58] TIMING build 4.6 s
+    | [21:43:58] TIMING total 4.8 s
+  PASS  build-qemu.sh exit status 0
+  PASS  source file removed from the source tree
+  PASS  emulator relinked without it
+== 9. baseline again: nothing to do
+    | [21:43:59] patches: 2 applied (3 upstream files changed)
+    | [21:43:59] TIMING build 0.7 s
+    | [21:43:59] TIMING total 0.9 s
+  PASS  build-qemu.sh exit status 0
+  PASS  no file touched
+  PASS  nothing recompiled or relinked
+MECHANISM RESULT: PASS

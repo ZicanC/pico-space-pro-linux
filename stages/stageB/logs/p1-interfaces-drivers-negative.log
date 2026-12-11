@@ -1,0 +1,15 @@
+### 2026-12-11T00:10:08Z negative 1: module not built for target
+[00:10:08] 错误: psl_copro_testctl is not built for the mainline target
+refused rc=1
+### negative 2: Kbuild without psl_target.mk (direct build of the source dir)
+[00:10:08] ERROR: make failed (exit 2), see /stageb/out/p1-interfaces/neg-direct/build.log
+### negative 3: stock-target psl_target.mk against the mainline kernel (KERNELRELEASE cross-check)
+[00:10:09] ERROR: make failed (exit 2), see /stageb/out/p1-interfaces/neg-cross/build.log
+### 2026-12-11T00:10:17Z negative 2 (rerun, make messages): Kbuild without psl_target.mk
+/stageb/out/p1-interfaces/neg-direct/build/Kbuild:7: *** psl_vivian_pci: build through drivers/build.sh (psl_target.mk missing).  Stop.
+make[2]: *** [/kbuild/linux-6.12.58/Makefile:1945: /stageb/out/p1-interfaces/neg-direct/build] Error 2
+make[1]: *** [/kbuild/linux-6.12.58/Makefile:224: __sub-make] Error 2
+### negative 3 (rerun): stock-target psl_target.mk against the mainline kernel
+/stageb/out/p1-interfaces/neg-cross/build/psl_target.mk:5: *** psl: stock target but KERNELRELEASE=6.12.58-stageb.  Stop.
+make[2]: *** [/kbuild/linux-6.12.58/Makefile:1945: /stageb/out/p1-interfaces/neg-cross/build] Error 2
+make[1]: *** [/kbuild/linux-6.12.58/Makefile:224: __sub-make] Error 2

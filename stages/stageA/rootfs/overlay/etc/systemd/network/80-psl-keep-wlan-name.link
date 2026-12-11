@@ -1,0 +1,9 @@
+# 保留内核给 WLAN 网卡起的名字（wlan0），不改成 PCIe 路径式的名字：wpa_supplicant 的启动链接和 .network 都按 wlan0 匹配
+[Match]
+OriginalName=wlan*
+
+[Link]
+NamePolicy=kernel
+# .link 文件只用第一个匹配的：这个文件盖掉了 systemd 99-default.link 里的 MACAddressPolicy=persistent，补回来——
+# 驱动给的是随机地址时换成由 machine-id 派生的固定地址（DHCP 租约不会每次启动都变），永久地址则不动
+MACAddressPolicy=persistent

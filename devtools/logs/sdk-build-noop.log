@@ -1,0 +1,17 @@
+# 再次 psl sdk build（不带 --relock）：应当什么都不做。stageA rootfs ext4 现在是 b35b37a875df，底座导出自 0aa13235fe49（包集合相同）。
+$ python3 bin/psl sdk build 
+# 开始 2026-12-10 18:53:37 EST；cwd=devtools
+[psl 18:53:37] stageA rootfs：177 个包，包集合 64d7a9ba2863（ext4 b35b37a875df，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:9588d13806f8 extra:27fc50c3afd6 alarm:3f5d22d32b99）
+[psl 18:53:38] psl-sdk:8d017e20c6e0 已是最新（锁 8d017e20c6e0，配方 5cf8f0ca505a），不需要重建；--force 可强制重建
+--- stdout ---
+psl-sdk:8d017e20c6e0
+--- 退出码 0，用时 0.42 s ---
+
+$ /usr/bin/python3 bin/psl sdk build 
+# 开始 2026-12-10 18:53:38 EST；cwd=devtools
+[psl 18:53:38] stageA rootfs：177 个包，包集合 64d7a9ba2863（ext4 b35b37a875df，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:9588d13806f8 extra:27fc50c3afd6 alarm:3f5d22d32b99）
+[psl 18:53:38] psl-sdk:8d017e20c6e0 已是最新（锁 8d017e20c6e0，配方 5cf8f0ca505a），不需要重建；--force 可强制重建
+--- stdout ---
+psl-sdk:8d017e20c6e0
+--- 退出码 0，用时 0.54 s ---
+

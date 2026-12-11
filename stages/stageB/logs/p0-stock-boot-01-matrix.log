@@ -1,0 +1,20 @@
+default              exit=0   wall=8.4s    uptime_at_init=3.07  boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+gic-default          exit=0   wall=5.2s    uptime_at_init=2.04  boots=1 machine=virt cpu=max mem=2G append="" extra="" facts: GICv2m EL1 init-done power-down 
+gic2                 exit=0   wall=6.9s    uptime_at_init=2.95  boots=1 machine=virt,gic-version=2 cpu=max mem=2G append="" extra="" facts: GICv2m EL1 init-done power-down 
+its-off              exit=0   wall=7.4s    uptime_at_init=2.90  boots=1 machine=virt,gic-version=3,its=off cpu=max mem=2G append="" extra="" facts: GICv3 EL1 init-done power-down 
+highmem-off          exit=0   wall=6.5s    uptime_at_init=2.64  boots=1 machine=virt,gic-version=3,highmem=off cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+el2                  exit=0   wall=6.9s    uptime_at_init=3.06  boots=1 machine=virt,gic-version=3,virtualization=on cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL2 pKVM init-done power-down 
+el3                  exit=0   wall=3.9s    uptime_at_init=1.46  boots=1 machine=virt,gic-version=3,secure=on cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+mte                  exit=0   wall=6.5s    uptime_at_init=2.97  boots=1 machine=virt,gic-version=3,mte=on cpu=max mem=2G append="" extra="" facts: GICv3 ITS KASAN-on EL1 init-done power-down 
+cpu-a53              exit=0   wall=5.0s    uptime_at_init=1.74  boots=1 machine=virt,gic-version=3 cpu=cortex-a53 mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+cpu-a76              exit=0   wall=3.6s    uptime_at_init=1.29  boots=1 machine=virt,gic-version=3 cpu=cortex-a76 mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+cpu-n2               exit=0   wall=4.1s    uptime_at_init=1.74  boots=1 machine=virt,gic-version=3 cpu=neoverse-n2 mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+mem-512m             exit=0   wall=3.0s    uptime_at_init=1.19  boots=1 machine=virt,gic-version=3 cpu=max mem=512M append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+no-cmdline           exit=0   wall=2.4s    uptime_at_init=0.99  boots=0 machine=virt,gic-version=3 cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done 
+console-only         exit=0   wall=2.6s    uptime_at_init=1.14  boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="console=ttyAMA0" extra="" facts: GICv3 ITS EL1 init-done power-down 
+bootconfig           exit=0   wall=3.2s    uptime_at_init=1.09  boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+end-reboot           exit=0   wall=3.3s    uptime_at_init=1.36  boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="psl.end=reboot" extra="" facts: GICv3 ITS EL1 init-done restart 
+end-halt             exit=124 wall=30.0s   uptime_at_init=1.31  boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="psl.end=halt" extra="" facts: GICv3 ITS EL1 init-done 
+crash                exit=0   wall=3.0s    uptime_at_init=-     boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="smoke.action=crash" extra="" facts: GICv3 ITS EL1 PANIC 
+crash-panic5         exit=0   wall=8.8s    uptime_at_init=-     boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="smoke.action=crash panic=5" extra="" facts: GICv3 ITS EL1 PANIC 
+crash-reset-allowed  exit=124 wall=30.1s   uptime_at_init=-     boots=9 machine=virt,gic-version=3 cpu=max mem=2G append="smoke.action=crash" extra="-action reboot=reset" facts: GICv3 ITS EL1 PANIC 

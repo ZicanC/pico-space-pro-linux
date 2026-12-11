@@ -1,0 +1,47 @@
+# copro-modules.order - load order of the stock copro stack on the stock GKI kernel
+# (stage B, phase P0; evidence: docs/p0-stock-boot.md, logs/p0-stock-boot-d-copro-real.log,
+# logs/p0-stock-boot-e-copro-order.log).
+#
+# Format = module list of initramfs/build-initramfs.sh (-m): one container path per
+# line (/fwfs = the stock vendor_dlkm/system_dlkm mount, /fw = the stock boot
+# images), optional insmod parameters after the path, '#' = comment.  The order is
+# the relative order of the stock first/second-stage module loading
+# (stageA/logs/stock-dryrun-order.txt) and satisfies every modinfo depends= edge.
+#
+# Two kinds of marked lines are comments for the builder and must be rewritten by
+# the caller:
+#   #STUB <name> <exports...>   the real module cannot work in QEMU virt; put the
+#                               path of an own stub module here.  The stub must
+#                               export exactly these symbols with the CRCs listed
+#                               (MODVERSIONS: the CRC is checked against the
+#                               importer's __version_ext_crcs, a mismatch gives
+#                               EINVAL "disagrees about version of symbol").
+#                               Stub modules may be unsigned: none of these
+#                               symbols is exported by a signed GKI module.
+#   #OPT <path>                 optional, for information only (not needed by
+#                               copro_pcie/liteipc/virtio/literpc/litequeue)
+# Example: sed -e 's|^#STUB qcom_ipc_logging .*|/stageb/out/stubs/qcom_ipc_logging.ko|' \
+#              -e 's|^#STUB pci-msm-drv .*|/stageb/out/stubs/pci_msm_stub.ko|' \
+#              -e 's|^#OPT ||' copro-modules.order > my.list
+#
+# Real qcom_ipc_logging needs minidump -> qcom_dma_heaps -> mem_buf_dev ->
+# gh_rm_heap_manager, whose init fails without the Gunyah hypervisor (EINVAL);
+# real pci-msm-drv additionally needs clk-qcom/crm-v2/qcom_glink/rproc_qcom_common
+# and could not drive the ECAM bridge of QEMU virt anyway.
+
+#STUB qcom_ipc_logging ipc_log_context_create:0x946a038b ipc_log_context_destroy:0x059e503c ipc_log_string:0x5feed93c
+/fwfs/system_dlkm/lib/modules/rpmsg_ns.ko
+/fwfs/system_dlkm/lib/modules/virtio_rpmsg_bus.ko
+#STUB pci-msm-drv msm_pcie_register_event:0x7eabc06f msm_pcie_deregister_event:0x7eabc06f msm_pcie_err_handler_register:0xa10e827c msm_pcie_err_handler_unregister:0x5c54a68b msm_pcie_config_access:0x3b0f26fa msm_pcie_remove_ep:0x5c0037fa msm_pcie_rescan_ep:0x5c0037fa msm_pcie_pm_control:0x5df79c99 msm_pcie_get_link_status:0xdac9fc43 msm_pcie_do_recovery:0x36286860
+/fwfs/vendor_dlkm/lib/modules/bd_event.ko
+/fwfs/vendor_dlkm/lib/modules/hmd_pm.ko
+/fwfs/vendor_dlkm/lib/modules/copro_pm.ko
+/fwfs/vendor_dlkm/lib/modules/trace_console.ko
+/fwfs/vendor_dlkm/lib/modules/copro_pcie.ko
+/fwfs/vendor_dlkm/lib/modules/copro_literpc.ko
+/fwfs/vendor_dlkm/lib/modules/copro_liteipc.ko
+#OPT /fwfs/vendor_dlkm/lib/modules/time_sync.ko
+/fwfs/vendor_dlkm/lib/modules/copro_litequeue.ko
+#OPT /fwfs/vendor_dlkm/lib/modules/copro_common.ko
+#OPT /fwfs/vendor_dlkm/lib/modules/copro_hdma.ko
+/fwfs/vendor_dlkm/lib/modules/copro_virtio.ko

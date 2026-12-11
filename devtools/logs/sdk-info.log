@@ -1,0 +1,119 @@
+# psl sdk info（文本和 --json）：stageA rootfs ext4 现在是 b35b37a875df，与底座的来源 0aa13235fe49 不同，但包集合相同 → 应当是“最新”、退出码 0。
+$ python3 bin/psl sdk info 
+# 开始 2026-12-10 18:53:38 EST；cwd=devtools
+--- stdout ---
+镜像        psl-sdk:latest → psl-sdk:8d017e20c6e0 psl-sdk:latest
+            id sha256:cbf42cc6d34e，创建于 2026-12-10T23:52:04Z
+            文件系统 1.75 GiB（解包后）；docker 磁盘占用 2.61GB（containerd：快照 + 压缩层），压缩层 0.56 GiB
+            底座 psl-sdk-base:0aa13235fe49，共 247 个包
+锁哈希      镜像 8d017e20c6e0 / sdk/packages.lock 8d017e20c6e0（rootfs 之外 70 个包）
+包集合      镜像 64d7a9ba2863 / 锁 64d7a9ba2863 / stageA rootfs 现在 64d7a9ba2863（177 个包的“名字 版本”集合的哈希）
+rootfs ext4 底座导出自 0aa13235fe49，stageA 现在 b35b37a875df（仅供参考；字节不同不影响 SDK，只看包集合）
+配方        镜像 5cf8f0ca505a / 当前 5cf8f0ca505a
+关键版本    gcc 16.1.1+r12+g301eb08fa2c5-1，binutils 2.46+r70+g155188ea10a7-1，glibc 2.43+r22+g8362e8ce10b2-2，cmake 4.5.1-1，ninja 1.13.2-3，meson 1.12.1-2，python 3.14.10-1，gdb 18.1-2，git 2.56.1-1，pkgconf 3.0.11-1，openxr 1.1.60-2，vulkan-headers 1:1.4.363.0-1，vulkan-icd-loader 1.4.363.0-1，glslang 1:1.4.363.0-1，eigen 5.0.1-2，systemd-libs 262.2-1，pacman 7.1.0.r9.g54d9411-4
+uid 映射    不需要（容器里直接 -u psl；Linux 宿主 uid ≠ 1000 时自动启用）
+状态        最新
+本机镜像    psl-sdk:8d017e20c6e0 cbf42cc6d34e 2.61GB
+            psl-sdk:latest cbf42cc6d34e 2.61GB
+            psl-sdk-base:0aa13235fe49 1b75ffb43797 1.15GB
+包缓存      cache/pkg：260 MiB
+--- 退出码 0，用时 0.55 s ---
+
+$ /usr/bin/python3 bin/psl sdk info --json 
+# 开始 2026-12-10 18:53:39 EST；cwd=devtools
+--- stdout ---
+{
+  "all_images": [
+    "psl-sdk:8d017e20c6e0 cbf42cc6d34e 2.61GB",
+    "psl-sdk:latest cbf42cc6d34e 2.61GB",
+    "psl-sdk-base:0aa13235fe49 1b75ffb43797 1.15GB"
+  ],
+  "base_image": "psl-sdk-base:0aa13235fe49",
+  "base_image_id": "sha256:1b75ffb437974ccfd581e9fa3297396c961fee08c7f58c7f65c88f88799d3f4b",
+  "cache_bytes": 272123971,
+  "content_size": 600905083,
+  "created": "2026-12-10T23:52:04Z",
+  "disk_usage": "2.61GB",
+  "exists": true,
+  "id": "sha256:cbf42cc6d34eea273cf9cda62a051489afa917276c2e28a859371003fb3f8812",
+  "image": "psl-sdk:latest",
+  "image_lock_sha256": "8d017e20c6e0f5362f0018b9d9a05f7f8e2335a49ab1715b27bdaa3a747af877",
+  "image_recipe_sha256": "5cf8f0ca505a2a16cb573fd0526e94e641eaf08a036138f9c6681b1d5a644f89",
+  "image_rootfs_packages_sha256": "64d7a9ba28634303e69539b5a76c6063198d32cb0cd559896cde762aba582149",
+  "image_rootfs_sha256": "0aa13235fe49fe5e5e8e603606fcdee6d681b5b051ae8b003d2fdfbca3b059e6",
+  "key_versions": {
+    "binutils": "2.46+r70+g155188ea10a7-1",
+    "cmake": "4.5.1-1",
+    "eigen": "5.0.1-2",
+    "gcc": "16.1.1+r12+g301eb08fa2c5-1",
+    "gdb": "18.1-2",
+    "git": "2.56.1-1",
+    "glibc": "2.43+r22+g8362e8ce10b2-2",
+    "glslang": "1:1.4.363.0-1",
+    "meson": "1.12.1-2",
+    "ninja": "1.13.2-3",
+    "openxr": "1.1.60-2",
+    "pacman": "7.1.0.r9.g54d9411-4",
+    "pkgconf": "3.0.11-1",
+    "python": "3.14.10-1",
+    "systemd-libs": "262.2-1",
+    "vulkan-headers": "1:1.4.363.0-1",
+    "vulkan-icd-loader": "1.4.363.0-1"
+  },
+  "lock_packages": 70,
+  "lock_rootfs_packages_sha256": "64d7a9ba28634303e69539b5a76c6063198d32cb0cd559896cde762aba582149",
+  "lock_sha256": "8d017e20c6e0f5362f0018b9d9a05f7f8e2335a49ab1715b27bdaa3a747af877",
+  "packages_total": 247,
+  "problems": [],
+  "recipe_sha256": "5cf8f0ca505a2a16cb573fd0526e94e641eaf08a036138f9c6681b1d5a644f89",
+  "rootfs_packages": 177,
+  "rootfs_packages_sha256": "64d7a9ba28634303e69539b5a76c6063198d32cb0cd559896cde762aba582149",
+  "sdk_info": {
+    "base_image": "psl-sdk-base:0aa13235fe49",
+    "base_image_id": "sha256:1b75ffb437974ccfd581e9fa3297396c961fee08c7f58c7f65c88f88799d3f4b",
+    "base_recipe_sha256": "caca97ab8c45ef72d2b9302e67feb700feb26d2932ee27b0f8897bc420a2e87e",
+    "created": "2026-12-10T23:52:04Z",
+    "db_sha256": {
+      "alarm": "3f5d22d32b99b1077c4197c4e8f0106668e2df511c7bf6f8d78a1f81eed9c14a",
+      "core": "9588d13806f89ed2d1a4b987161c300cf3250fa9c877b711dcbe5ff37298ab4c",
+      "extra": "27fc50c3afd6c38f45acb3837eb69d611611af345e4c47940baad3e47b8c8779"
+    },
+    "fs_bytes": 1880167239,
+    "image": "psl-sdk:8d017e20c6e0",
+    "lock_hash": "8d017e20c6e0",
+    "lock_sha256": "8d017e20c6e0f5362f0018b9d9a05f7f8e2335a49ab1715b27bdaa3a747af877",
+    "makeflags_default": "-j6",
+    "mirror": "http://mirror.archlinuxarm.org/$arch/$repo",
+    "packages": {
+      "rootfs": 177,
+      "sdk": 70,
+      "total": 247
+    },
+    "recipe_sha256": "5cf8f0ca505a2a16cb573fd0526e94e641eaf08a036138f9c6681b1d5a644f89",
+    "rootfs_packages_sha256": "64d7a9ba28634303e69539b5a76c6063198d32cb0cd559896cde762aba582149",
+    "rootfs_sha256": "0aa13235fe49fe5e5e8e603606fcdee6d681b5b051ae8b003d2fdfbca3b059e6",
+    "toolchain": {
+      "cmake": "/opt/psl-sdk/toolchain.cmake",
+      "env": "/opt/psl-sdk/env.sh",
+      "meson_cross": "/opt/psl-sdk/meson-cross.ini",
+      "meson_native": "/opt/psl-sdk/meson-native.ini"
+    },
+    "uid_map_entrypoint": "/opt/psl-sdk/entry.sh"
+  },
+  "stagea_rootfs_sha256": "b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372",
+  "tags": [
+    "psl-sdk:8d017e20c6e0",
+    "psl-sdk:latest"
+  ],
+  "uid_map": null,
+  "uid_map_entrypoint": "/opt/psl-sdk/entry.sh",
+  "up_to_date": true
+}
+--- 退出码 0，用时 0.64 s ---
+
+$ /usr/bin/python3 -c import\ sys\;\ sys.path.insert\(0\,\'.\'\)\;\ from\ psl\ import\ sdk\;\ print\(sdk.status\(\)\) 
+# 开始 2026-12-10 18:53:40 EST；cwd=devtools
+--- stdout ---
+{'image': 'psl-sdk:latest', 'exists': True, 'up_to_date': True, 'id': 'sha256:cbf42cc6d34eea273cf9cda62a051489afa917276c2e28a859371003fb3f8812', 'base_rootfs_sha256': '0aa13235fe49fe5e5e8e603606fcdee6d681b5b051ae8b003d2fdfbca3b059e6', 'reason': ''}
+--- 退出码 0，用时 0.38 s ---
+

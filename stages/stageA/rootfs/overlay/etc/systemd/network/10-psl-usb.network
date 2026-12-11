@@ -1,0 +1,16 @@
+# USB NCM 网卡（psl-usb-gadget.service 建的 usb0）：设备端 172.16.42.1，并给主机分配地址
+[Match]
+Name=usb0
+
+[Network]
+Address=172.16.42.1/24
+DHCPServer=yes
+MulticastDNS=yes
+LinkLocalAddressing=no
+# 主机还没插上时就把地址配好
+ConfigureWithoutCarrier=yes
+
+[DHCPServer]
+# 只给主机分地址，不把头显宣告成默认路由/DNS
+EmitRouter=no
+EmitDNS=no

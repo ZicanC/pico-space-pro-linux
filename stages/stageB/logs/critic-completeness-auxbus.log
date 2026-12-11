@@ -1,0 +1,33 @@
+# critic-completeness: is the auxiliary bus (driver-plan.md binding model) available on both target kernels?
+# date: 2026-12-10T23:00:40Z
+## stageb mainline test kernel: out/kernel/base/config (kernelrelease: 6.12.58-stageb)
+lines matching AUXILIARY in config: 0
+System.map hits for auxiliary symbols: 0
+Module.symvers hits for auxiliary symbols: 0
+Kconfig.stageb mentions AUXILIARY: 0
+## stock GKI: out/modbuild/stock.config
+CONFIG_AUXILIARY_BUS=y
+stock vmlinux exports: 3 of 3
+## other driver-plan APIs present in stageb vmlinux exports
+mbox_bind_client                 1
+rpmsg_create_channel             1
+devm_mbox_controller_register    1
+vring_new_virtqueue              1
+virtqueue_set_dma_premapped      1
+register_virtio_device           1
+misc_register                    1
+dma_mmap_attrs                   1
+DEBUG_FS             stageb=y      stock=y
+DMA_CMA              stageb=y      stock=y
+CMA                  stageb=y      stock=y
+OF_RESERVED_MEM      stageb=y      stock=y
+PM                   stageb=y      stock=y
+PCI_MSI              stageb=y      stock=y
+PCI_HOST_GENERIC     stageb=y      stock=y
+ARM_GIC_V3_ITS       stageb=y      stock=y
+IRQ_WORK             stageb=y      stock=y
+HIGH_RES_TIMERS      stageb=y      stock=y
+VIRTIO               stageb=y      stock=y
+MISC_FILESYSTEMS     stageb=y      stock=y
+UEVENT_HELPER        stageb=       stock=
+STRICT_DEVMEM        stageb=       stock=

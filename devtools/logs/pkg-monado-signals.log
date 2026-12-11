@@ -1,0 +1,21 @@
+# monado-pico 的打包补丁 monado-graceful-signals.patch 为什么需要：上游 Monado v25.1.0 的 monado-service 没有信号处理
+# （只读地查看 work/monado-pico/monado，不改任何文件）
+2026-12-11T00:29:22Z
+
+$ git -C work/monado-pico/monado describe --tags --always
+v25.1.0
+
+$ git -C work/monado-pico/monado status --short -- src/xrt/ipc src/xrt/targets/service   # 空 = 这些是未改动的上游文件
+
+$ grep -rnwE "sigaction|signal|signalfd|sigwait|SIGINT|SIGTERM" src/xrt/ipc/server src/xrt/targets/service
+src/xrt/ipc/server/ipc_server_handler.c:1006:	 * We use this to signal that the session has started, this is needed
+# exit code 0（唯一的匹配是一句英文注释里的 signal 一词：没有任何信号处理函数）
+
+$ grep -rn "ipc_server_handle_shutdown_signal(vs)" src/xrt/ipc/server/ipc_server_mainloop_linux.c   # Linux 上唯一的正常关闭入口
+246-	for (int i = 0; i < ret; i++) {
+247-		// If we get data on stdin, stop.
+248-		if (events[i].data.fd == 0) {
+249:			ipc_server_handle_shutdown_signal(vs);
+# 结论：Linux 上 monado-service 只有 stdin 有输入时才走 ipc_server_handle_shutdown_signal（正常关闭、销毁设备）。
+# SIGINT / SIGTERM 没有处理函数，按默认动作直接结束进程（退出状态 130 / 143），设备不销毁，pico_swan 发不出 STOP。
+# 补丁后的行为见 logs/pkg-runtime.log 第 4d 步：SIGINT、SIGTERM 都正常退出（0），copro-sim 收到 STOP。

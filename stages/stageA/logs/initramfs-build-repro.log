@@ -1,0 +1,36 @@
+debconf: delaying package configuration, since apt-utils is not installed
+[initramfs 23:56:44] 构建依赖: busybox-static 1:1.35.0-4+deb12u1+b1 cpio 2.13+dfsg-7.1 e2fsck-static 1.47.0-2+b2 gcc 4:12.2.0-3 libc6-dev 2.36-9+deb12u14 linux-libc-dev 6.1.176-1 lz4 1.9.4-1 wireless-regdb 2026.05.30-1~deb12u1 
+[initramfs 23:56:44] 编译 psl-tool（静态）
+sha256 selftest ok
+[initramfs 23:56:44] busybox ash 单元测试（只用 busybox 的 applet）
+PASS: 抽出 6 个函数
+PASS: busybox sh -n：init、init_functions、hooks、telnet/android 脚本
+PASS: num_or：[15][0][007][D][D][D][D][D][D]
+PASS: cmdline_words：带引号的值
+PASS: console：ttynull0 是 /dev/console → 不可交互
+PASS: console：ttyAMA0 是 /dev/console → 可交互
+PASS: console：没有控制台 → 不可交互
+PASS: part_allowed：s* 匹配 super（不被展开成 sbin sys）
+PASS: part_allowed：多个模式
+PASS: part_allowed 之后文件名展开已恢复（set +f）
+PASS: meta_set：改值、删键
+PASS: meta_set：写失败返回 1，不留半成品
+PASS: 日志轮换：按时间留最新 5 份
+PASS: psl-telnet-login：横幅（原因、日志尾）+ 正常结束写 telnet-done
+PASS: psl-telnet-login：断线（SIGHUP）后也写 telnet-done
+== ash 单元测试: PASS=15 FAIL=0
+[initramfs 23:56:45] 组装 PSL ramdisk
+# 由 build-initramfs.sh 生成
+PSL_HOOKS="psl_devfs initrd_shell psl_select psl_modules psl_thermal psl_key psl_vab_guard psl_preflight psl_bootstate psl_partsets psl_root etc_overlay blockdev_ro psl_handoff"
+EARLYHOOKS="psl_devfs initrd_shell psl_select"
+HOOKS="psl_modules psl_thermal psl_key psl_vab_guard psl_preflight psl_bootstate psl_partsets psl_root"
+LATEHOOKS="etc_overlay"
+CLEANUPHOOKS="psl_thermal blockdev_ro psl_handoff"
+[initramfs 23:56:45] PSL ramdisk: 2448555 字节
+[initramfs 23:56:45] 合并原厂 init_boot ramdisk（原 /init → /init.android）——产物仅限本地
+[initramfs 23:56:46] init_boot 余量：2955303 字节（合并后 ramdisk 5363673 字节）
+[initramfs 23:56:46] 完成
+84dc82489fef6baab3e6155251887cf1f4c18acdaba77df6d62fa40fe0866677  psl-initramfs.cpio.lz4
+3c9e8d6adf5953fe2f91f7e5d3a4b01beca9dbed5749a84a9ec3283f3106e388  psl-tool
+e44811ed9052a2d096dc162ad420e871fa26d9799d65162e65f2800ded4f127f  init_boot.psl.img
+2501c5680487d7bd84c068edb60cb574137d8d0b2f4a8fca859de5264946ab39  init_boot-ramdisk.psl+stock.cpio.lz4

@@ -1,0 +1,14 @@
+setup
+  PASS  edu enumerates (1234:11e8)
+  PASS  edu identification register
+DMA without bus mastering
+  PASS  guest RAM untouched while Bus Master Enable is clear
+DMA with bus mastering
+  PASS  pci_dma_write not done before the virtual-clock timer expires
+  PASS  pci_dma_read + pci_dma_write round trip through guest RAM
+  PASS  a DMA command issued while one was running was ignored
+MSI
+  PASS  edu MSI capability found at 0x40
+  PASS  no MSI while the capability is disabled
+  PASS  msi_notify latched INTID 80 in the GIC through the GICv2m frame
+QTEST-APIS: PASS

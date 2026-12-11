@@ -1,0 +1,723 @@
+// SPDX-License-Identifier: MIT
+/*
+ * copro-nodes.dtsi - co-processor ("Vivian") nodes of the PICO "swan" board, adapted to
+ * the QEMU "virt" machine.
+ *
+ * make-virt-dtb.sh runs this file through cpp (together with the generated prelude that
+ * provides the virt_* labels and VIRT_* macros) and appends it to the decompiled
+ * machine-generated virt DTS.
+ *
+ * Reference: stock base DTB vendor_boot_009 (Canoe v2) + overlay dtbo_074 (swan-pvt), merged
+ * with fdtoverlay (see extract-stock.sh, docs/p0-dt.md).  Node names, labels, property names
+ * and values are the stock ones unless a comment starting with "VIRT:" says otherwise.
+ * check-virt-vs-stock.py lists every remaining difference mechanically.
+ *
+ * cpp knobs (make-virt-dtb.sh -D NAME[=VALUE]):
+ *   PSL_PCI_TOPO=0            endpoint on the root bus pcie.0 at 00:PSL_EP_DEV.0 (default;
+ *                             QEMU: -device vivian-ep,bus=pcie.0,addr=PSL_EP_DEV)
+ *   PSL_PCI_TOPO=1            endpoint 01:00.0 directly behind a root port at 00:PSL_RP_DEV.0
+ *   PSL_PCI_TOPO=2            endpoint 04:00.0 behind root port + switch, the stock bus numbers
+ *   PSL_RP_DEV=<n>            device number of the root port on pcie.0, topologies 1/2 (default 1)
+ *   PSL_EP_DEV=<n>            device number of the endpoint, PSL_PCI_TOPO=0 only     (default 2)
+ *                             written as a plain digit 1..9: it is also the node's unit address
+ *   PSL_STOCK_IOMMU_GROUP     keep the stock "qcom,iommu-group" on the endpoint node.  Only for a
+ *                             setup in which the endpoint has an IOMMU domain: copro_pcie.ko calls
+ *                             iommu_set_fault_handler() on it when the group says "fastmap", and
+ *                             that is BUG_ON(!domain) without one (docs/p0-dep-copro_pcie.md §4)
+ *   PSL_NO_SERVICE_NODES      leave out group B (boot/reset/ramdump/thermal/vtty/sensor/...)
+ *   PSL_COPRO_POOL_IN_IOVA_WINDOW
+ *                             allocate the copro DMA pool at 0xb0000000..0xbfffffff, i.e. inside
+ *                             the stock IOVA window (needs RAM up to 0xc0000000: -m 2G or more)
+ */
+
+#ifndef PSL_PCI_TOPO
+#define PSL_PCI_TOPO 0
+#endif
+#ifndef PSL_RP_DEV
+#define PSL_RP_DEV 1
+#endif
+#ifndef PSL_EP_DEV
+#define PSL_EP_DEV 2
+#endif
+/* first cell of a PCI "reg": bus << 16 | device << 11 | function << 8 */
+#define PSL_PCI_ADDR(bus, dev, fn) (((bus) << 16) | ((dev) << 11) | ((fn) << 8))
+
+/*
+ * GPIO replacement map.
+ * virt PL061 (&virt_gpio): 8 lines, interrupt capable, driver built into the stock GKI
+ * (CONFIG_GPIO_PL061=y).  Line 3 is the virt power button and stays untouched.
+ */
+#define PSL_PL061_COPRO_WAKE	0	/* stock: tlmm gpio64        (copro_wake-gpio)  */
+#define PSL_PL061_HMD_KEY	1	/* stock: pmh0110_i gpio13   (hmd_key-gpio)     */
+#define PSL_PL061_V2AP_ERR	2	/* stock: tlmm gpio158       (v2ap_err_gpio)    */
+/* &psl_stub_gpio: 32 software-only lines (gpio-mmio on a RAM page), no interrupts */
+#define PSL_SGPIO_AP2V_RESET	0	/* stock: pmh0110_i gpio11   (reset_gpio)       */
+#define PSL_SGPIO_PMIC_SHDN	1	/* stock: pmh0110_f gpio13   (pmic_gpio)        */
+#define PSL_SGPIO_VPH_EN	2	/* stock: pmih010x gpio2     (vph_gpio)         */
+#define PSL_SGPIO_MAX77851_EN0	3	/* stock: tlmm gpio98        (ap2max77851_en0)  */
+#define PSL_SGPIO_AP2V_ERR	4	/* stock: tlmm gpio156       (ap2v_err_gpio)    */
+#define PSL_SGPIO_COPMIC_I2C_SW	5	/* stock: tlmm gpio201       (copmic_i2c_switch_io) */
+
+/ {
+	reserved-memory {
+		/* VIRT: the machine-generated tree has no /reserved-memory; cells/ranges as stock */
+		#address-cells = <0x2>;
+		#size-cells = <0x2>;
+		ranges;
+
+		/*
+		 * DMA pool of the Vivian PCI function (memory-region index 0 of &copro_pci).
+		 * Stock values.  virt RAM starts at 0x40000000, so "below 4 GiB" is satisfiable.
+		 */
+		copro_rsvd_mem: copro_mem_region {
+			compatible = "shared-dma-pool";
+#ifdef PSL_COPRO_POOL_IN_IOVA_WINDOW
+			/* VIRT: without an IOMMU the bus address equals the physical address; this
+			 * keeps addresses handed to Vivian inside the stock IOVA window */
+			alloc-ranges = <0x0 0xb0000000 0x0 0x10000000>;
+#else
+			alloc-ranges = <0x0 0x0 0x0 0xffffffff>;
+#endif
+			reusable;
+			alignment = <0x0 0x400000>;
+			size = <0x0 0x2000000>;
+		};
+
+		/*
+		 * VIRT: 64 KiB of RAM (2 MiB below the end of RAM) kept out of the kernel's memory
+		 * map; it backs the "registers" of the stub pinctrl/gpio providers below.
+		 */
+		psl_stub_io: psl-stub-io {
+			reg = <VIRT_STUB_IO_HI VIRT_STUB_IO_LO 0x0 0x10000>;
+			no-map;
+		};
+	};
+
+	/*
+	 * VIRT: provider stubs.  Only drivers that are built into the stock GKI Image are used
+	 * (CONFIG_PINCTRL_SINGLE=y, CONFIG_GPIO_GENERIC_PLATFORM=y), so no extra module is needed.
+	 * Register writes land in the RAM page reserved above and have no further effect.
+	 */
+	psl-stubs {
+		compatible = "simple-bus";
+		#address-cells = <0x2>;
+		#size-cells = <0x2>;
+		ranges;
+
+		/*
+		 * Stands in for the pin controllers of the stock board (TLMM and the PMH0110 PMIC
+		 * GPIO blocks).  The state nodes carry the stock labels so that the consumers'
+		 * pinctrl-N properties are textually identical to stock.
+		 */
+		psl_stub_pinctrl: pinctrl {
+			compatible = "pinctrl-single";
+			reg = <VIRT_STUB_IO_HI VIRT_STUB_IO_LO 0x0 0x100>;
+			#pinctrl-cells = <0x1>;
+			pinctrl-single,register-width = <0x20>;
+			pinctrl-single,function-mask = <0xffffffff>;
+
+			/* stock: PMH0110G gpio5 (in) / gpio6 (out), function "paired" (level shifter) */
+			PMH0110G_GPIO5_active: PMH0110G-GPIO5-active-state {
+				pinctrl-single,pins = <0x00 0x1>;
+			};
+
+			PMH0110G_GPIO6_active: PMH0110G-GPIO6-active-state {
+				pinctrl-single,pins = <0x04 0x1>;
+			};
+
+			/* stock: PMH0110I gpio13 as pulled-down input ("irq_config") ... */
+			hmd_wake_irq_pmi: hmd_wake_irq {
+				pinctrl-single,pins = <0x08 0x1>;
+			};
+
+			/* ... or as output driven high ("gpio_config") */
+			hmd_wake_gpio_pmi: hmd_wake_gpio {
+				pinctrl-single,pins = <0x08 0x2>;
+			};
+
+#ifndef PSL_NO_SERVICE_NODES
+			/* stock: PMH0110I gpio11, output high, pull-up */
+			PMH0110I_GPIO11_AP2V_RESET: PMH0110I_GPIO11_AP2V_RESET {
+				pinctrl-single,pins = <0x0c 0x1>;
+			};
+
+			/* stock: tlmm gpio158, input, pull-down */
+			v2ap_errstatus_io: v2ap_errstatus_io {
+				pinctrl-single,pins = <0x10 0x1>;
+			};
+
+			/* stock: PMH0110F gpio9 (in) / gpio10 (out), function "paired" */
+			PMH0110F_GPIO9_V2AP_ERR_V: PMH0110F_GPIO9_V2AP_ERR_V {
+				pinctrl-single,pins = <0x14 0x1>;
+			};
+
+			PMH0110F_GPIO10_V2AP_ERR_AP: PMH0110F_GPIO10_V2AP_ERR_AP {
+				pinctrl-single,pins = <0x18 0x1>;
+			};
+#endif
+		};
+
+		/* 32 output-capable lines without interrupt support, for the power/reset GPIOs */
+		psl_stub_gpio: gpio {
+			compatible = "brcm,bcm6345-gpio";
+			reg-names = "dirout", "dat";
+			reg = <VIRT_STUB_IO_HI (VIRT_STUB_IO_LO + 0x1004) 0x0 0x4>,
+			      <VIRT_STUB_IO_HI (VIRT_STUB_IO_LO + 0x1000) 0x0 0x4>;
+			gpio-controller;
+			#gpio-cells = <0x2>;
+		};
+	};
+
+	/*
+	 * The stock nodes live directly under /soc ("simple-bus", identity ranges).  The bus node
+	 * is recreated so that platform device names (soc:a55_ipc, f0000000.bytedance,copro_pcie_dev,
+	 * ...) are the same as on the device.
+	 */
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <0x2>;
+		#size-cells = <0x2>;
+		ranges = <0x0 0x0 0x0 0x0 0x10 0x0>;
+
+		/* ================= group A: transport stack ================= */
+
+		/* platform half of copro_pcie.ko (the PCI half binds 1e93:100b, see &copro_pci) */
+		copro_pcie_dev: bytedance,copro_pcie_dev@1e93_100b {
+			compatible = "bytedance,copro-platform";
+			reg = <0x0 0xf0000000 0x0 0x10000>;
+			reg-names = "smmu_iova_ipa";
+			/*
+			 * VIRT: dropped
+			 *   interconnects = <&pcie_noc 0x35>, <&mc_virt 0x200>;
+			 *   interconnect-names = "pcie_to_ddr";
+			 * virt has no interconnect provider: with the property devm_of_icc_get() would
+			 * defer forever; without it it returns NULL and copro_pcie.ko's icc_set_bw()
+			 * calls become no-ops (docs/p0-dep-copro_pcie.md §2).
+			 */
+			/* VIRT: stock <&tlmm 0x40 0x1> */
+			copro_wake-gpio = <&virt_gpio PSL_PL061_COPRO_WAKE 0x1>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&PMH0110G_GPIO5_active>, <&PMH0110G_GPIO6_active>;
+		};
+
+		/*
+		 * SMMU attributes of the Vivian PCI function; pure data, referenced from &copro_pci
+		 * only with PSL_STOCK_IOMMU_GROUP (see there)
+		 */
+		copro_pci_iommu_group: copro_pci_iommu_group {
+			qcom,iommu-msi-size = <0x1000>;
+			qcom,iommu-geometry = <0x0 0xb0000000 0x0 0x40000000>;
+			qcom,iommu-dma = "fastmap";
+			qcom,iommu-pagetable = "coherent";
+			qcom,iommu-faults = "stall-disable", "HUPCF", "non-fatal";
+		};
+
+		copro,virtio_a55_vdev {
+			compatible = "bytedance,copro-virtio";
+			label = "a55_master_vdev";
+			type = <0x0>;
+		};
+
+		copro,virtio_sh_vdev {
+			compatible = "bytedance,copro-virtio";
+			label = "sh_slave_vdev";
+			type = <0x0>;
+			status = "disabled";
+		};
+
+		copro,virtio_scp_vdev {
+			compatible = "bytedance,copro-virtio";
+			label = "scp_slave_vdev";
+			type = <0x0>;
+			status = "disabled";
+		};
+
+		lite_queue: copro,lite_queue {
+			compatible = "bytedance,copro-lite_queue";
+			copro,lite_queue;
+		};
+
+		a55_ipc: a55_ipc {
+			compatible = "bytedance,copro-ipc";
+			ipc-domain = <0x2>;
+			channel-count = <0x3>;
+			busy-retry-cnt = <0x1388>;
+			busy-retry-interval-min = <0x3e8>;
+			busy-retry-interval-max = <0x3e8>;
+		};
+
+		sh_ipc: sh_ipc {
+			compatible = "bytedance,copro-ipc";
+			ipc-domain = <0x3>;
+			channel-count = <0x3>;
+			busy-retry-cnt = <0x1388>;
+			busy-retry-interval-min = <0x3e8>;
+			busy-retry-interval-max = <0x3e8>;
+		};
+
+		pcie_ipc: pcie_ipc {
+			compatible = "bytedance,copro-ipc";
+			ipc-domain = <0x4>;
+			channel-count = <0x9>;
+			busy-retry-cnt = <0x1388>;
+			busy-retry-interval-min = <0x3e8>;
+			busy-retry-interval-max = <0x3e8>;
+		};
+
+		sh_ipc1: sh_ipc1 {
+			compatible = "bytedance,copro-ipc";
+			ipc-domain = <0x5>;
+			channel-count = <0x3>;
+			busy-retry-cnt = <0x64>;
+			busy-retry-interval-min = <0x3e8>;
+			busy-retry-interval-max = <0x3e8>;
+		};
+
+		scp_ipc: scp_ipc {
+			compatible = "bytedance,copro-ipc";
+			ipc-domain = <0x1>;
+			channel-count = <0x3>;
+			busy-retry-cnt = <0x1388>;
+			busy-retry-interval-min = <0x3e8>;
+			busy-retry-interval-max = <0x3e8>;
+		};
+
+		lite_ipc: lite_ipc {
+			compatible = "bytedance,lite-ipc";
+			tx-chan-idx = <0x2>;
+			rx-chan-idx = <0x2>;
+		};
+
+		copro_pm {
+			compatible = "bytedance,copro-pm";
+			status = "ok";
+		};
+
+		hmd_power_manager: hmd_power_manager {
+			compatible = "hmd_power_manager";
+			status = "ok";
+			/*
+			 * VIRT: dropped  extcon = <&extcon_box>;  (ls_fpga_manager, lsfpga.ko).
+			 * hmd_pm.ko imports no extcon symbol; keeping a phandle to a node that never
+			 * gets a driver would only make fw_devlink hold the probe back.
+			 */
+			/* VIRT: stock <&pmh0110_i_gpios 0xd 0x0> */
+			hmd_key-gpio = <&virt_gpio PSL_PL061_HMD_KEY 0x0>;
+			pinctrl-names = "default", "irq_config", "gpio_config";
+			pinctrl-0 = <&hmd_wake_irq_pmi>;
+			pinctrl-1 = <&hmd_wake_irq_pmi>;
+			pinctrl-2 = <&hmd_wake_gpio_pmi>;
+		};
+
+#ifndef PSL_NO_SERVICE_NODES
+		/* ================= group B: services on top of the transport ================= */
+
+		mesh_transfer: copro,mesh_transfer {
+			compatible = "bytedance,copro-mesh_transfer";
+			copro,mesh_transfer;
+		};
+
+		cboot: copro_boot {
+			compatible = "bytedance,cboot";
+			reg = <0x0>;
+			status = "ok";
+			/* VIRT: stock <&tlmm 0x9c 0x0> */
+			ap2v_err_gpio = <&psl_stub_gpio PSL_SGPIO_AP2V_ERR 0x0>;
+			/* VIRT: stock <&tlmm 0xc9 0x0> */
+			copmic_i2c_switch_io = <&psl_stub_gpio PSL_SGPIO_COPMIC_I2C_SW 0x0>;
+		};
+
+		rmtfs: remote_filesystem {
+			compatible = "bytedance,rmtfs";
+			reg = <0x0>;
+			status = "ok";
+		};
+
+		copro_nv: copro_non-volatile {
+			compatible = "bytedance,nv";
+			reg = <0x0>;
+			status = "ok";
+		};
+
+		copro_ramdump {
+			compatible = "bytedance,copro-ramdump";
+			/* VIRT: stock <&tlmm 0x9e 0x1> */
+			v2ap_err_gpio = <&virt_gpio PSL_PL061_V2AP_ERR 0x1>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&v2ap_errstatus_io>, <&PMH0110F_GPIO9_V2AP_ERR_V>, <&PMH0110F_GPIO10_V2AP_ERR_AP>;
+			status = "ok";
+		};
+
+		copro_reset {
+			compatible = "bytedance,copro-reset";
+			/* VIRT: stock <&pmh0110_i_gpios 0xb 0x0> */
+			reset_gpio = <&psl_stub_gpio PSL_SGPIO_AP2V_RESET 0x0>;
+			/* VIRT: stock <&pmh0110_f_gpios 0xd 0x0> */
+			pmic_gpio = <&psl_stub_gpio PSL_SGPIO_PMIC_SHDN 0x0>;
+			/* VIRT: stock <&pmih010x_gpios 0x2 0x0> */
+			vph_gpio = <&psl_stub_gpio PSL_SGPIO_VPH_EN 0x0>;
+			/* VIRT: stock <&tlmm 0x62 0x0> */
+			ap2max77851_en0 = <&psl_stub_gpio PSL_SGPIO_MAX77851_EN0 0x0>;
+			hard_reset_enable = "enable";
+			pinctrl-names = "default";
+			pinctrl-0 = <&PMH0110I_GPIO11_AP2V_RESET>;
+			status = "ok";
+		};
+
+		copro_themal {
+			compatible = "bytedance,copro-themal";
+			status = "ok";
+
+			thermal_array {
+				compatible = "copro,thermal-array";
+
+				thermal@0 {
+					thermal-id = <0x0>;
+					thermal_name = "topmisc-copro-max";
+					sub_cnt = <0x8>;
+
+					thermal_sub_array {
+						thermal_sub@0 { thermal_subname = "topmisc0-thermal"; };
+						thermal_sub@1 { thermal_subname = "topmisc1-thermal"; };
+						thermal_sub@2 { thermal_subname = "topmisc2-thermal"; };
+						thermal_sub@3 { thermal_subname = "topmisc3-thermal"; };
+						thermal_sub@4 { thermal_subname = "topmisc4-thermal"; };
+						thermal_sub@5 { thermal_subname = "topmisc5-thermal"; };
+						thermal_sub@6 { thermal_subname = "topmisc6-thermal"; };
+						thermal_sub@7 { thermal_subname = "topmisc7-thermal"; };
+					};
+				};
+
+				thermal@1 {
+					thermal-id = <0x1>;
+					thermal_name = "npu-copro-max";
+					sub_cnt = <0x3>;
+
+					thermal_sub_array {
+						thermal_sub@0 { thermal_subname = "npu0-thermal"; };
+						thermal_sub@1 { thermal_subname = "npu1-thermal"; };
+						thermal_sub@2 { thermal_subname = "npu2-thermal"; };
+					};
+				};
+
+				thermal@2 {
+					thermal-id = <0x2>;
+					thermal_name = "lpddr-copro-max";
+					sub_cnt = <0x1>;
+
+					thermal_sub_array {
+						thermal_sub@0 { thermal_subname = "lpddr-thermal"; };
+					};
+				};
+
+				thermal@3 {
+					thermal-id = <0x3>;
+					thermal_name = "dpu-copro-max";
+					sub_cnt = <0x3>;
+
+					thermal_sub_array {
+						thermal_sub@0 { thermal_subname = "dpu0-thermal"; };
+						thermal_sub@1 { thermal_subname = "dpu1-thermal"; };
+						thermal_sub@2 { thermal_subname = "dpu2-thermal"; };
+					};
+				};
+
+				thermal@4 {
+					thermal-id = <0x4>;
+					thermal_name = "dsp-copro-max";
+					sub_cnt = <0x5>;
+
+					thermal_sub_array {
+						thermal_sub@0 { thermal_subname = "dsp0-thermal"; };
+						thermal_sub@1 { thermal_subname = "dsp1-thermal"; };
+						thermal_sub@2 { thermal_subname = "dsp2-thermal"; };
+						thermal_sub@3 { thermal_subname = "dsp3-thermal"; };
+						thermal_sub@4 { thermal_subname = "dsp4-thermal"; };
+					};
+				};
+
+				thermal@5 {
+					thermal-id = <0x5>;
+					thermal_name = "isp-copro-max";
+					sub_cnt = <0x3>;
+
+					thermal_sub_array {
+						thermal_sub@0 { thermal_subname = "isp0-thermal"; };
+						thermal_sub@1 { thermal_subname = "isp1-thermal"; };
+						thermal_sub@2 { thermal_subname = "isp2-thermal"; };
+					};
+				};
+
+				thermal@6 {
+					thermal-id = <0x6>;
+					thermal_name = "cpu-copro-max";
+					sub_cnt = <0x8>;
+
+					thermal_sub_array {
+						thermal_sub@0 { thermal_subname = "cpu0-thermal"; };
+						thermal_sub@1 { thermal_subname = "cpu1-thermal"; };
+						thermal_sub@2 { thermal_subname = "cpu2-thermal"; };
+						thermal_sub@3 { thermal_subname = "cpu3-thermal"; };
+						thermal_sub@4 { thermal_subname = "cpu4-thermal"; };
+						thermal_sub@5 { thermal_subname = "cpu5-thermal"; };
+						thermal_sub@6 { thermal_subname = "cpu6-thermal"; };
+						thermal_sub@7 { thermal_subname = "cpu7-thermal"; };
+					};
+				};
+			};
+		};
+
+		time_sync@8 {
+			compatible = "bytedance,copro-ts";
+			status = "okay";
+		};
+
+		/* virtual TTYs: tx_mem/rx_mem = <head-offset head-size data-offset data-size> */
+		vtty_bootshell: vtty_bootshell {
+			compatible = "bytedance,virt-tty";
+			serial = <0x0>;
+			perm = "rw";
+			tx_mem = <0x0 0x40 0x40 0xfc0>;
+			rx_mem = <0x1000 0x40 0x1040 0xefc0>;
+			rx_interval = <0xc8>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_kernelshell: vtty_kernelshell {
+			compatible = "bytedance,virt-tty";
+			serial = <0x1>;
+			perm = "rw";
+			tx_mem = <0x10000 0x40 0x10040 0xfc0>;
+			rx_mem = <0x11000 0x40 0x11040 0xefc0>;
+			rx_interval = <0xc8>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_scpshell: vtty_scpshell {
+			compatible = "bytedance,virt-tty";
+			serial = <0x2>;
+			perm = "rw";
+			tx_mem = <0x20000 0x40 0x20040 0xfc0>;
+			rx_mem = <0x21000 0x40 0x21040 0xefc0>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_aonboot: vtty_aonboot {
+			compatible = "bytedance,virt-tty";
+			serial = <0x3>;
+			perm = "ro";
+			rx_mem = <0x50000 0x40 0x50040 0xffc0>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_a55boot: vtty_a55boot {
+			compatible = "bytedance,virt-tty";
+			serial = <0x4>;
+			perm = "ro";
+			rx_mem = <0x60000 0x40 0x60040 0xffc0>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_a55sys: vtty_a55sys {
+			compatible = "bytedance,virt-tty";
+			serial = <0x5>;
+			perm = "ro";
+			rx_mem = <0x70000 0x40 0x70040 0x1fffc0>;
+			rx_interval = <0xc8>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_scp: vtty_scp {
+			compatible = "bytedance,virt-tty";
+			serial = <0x6>;
+			perm = "ro";
+			rx_mem = <0x290000 0x40 0x290040 0x1ffc0>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_atf: vtty_atf {
+			compatible = "bytedance,virt-tty";
+			serial = <0x7>;
+			perm = "ro";
+			rx_mem = <0x2b0000 0x40 0x2b0040 0x1ffc0>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_a55kernel: vtty_a55kernel {
+			compatible = "bytedance,virt-tty";
+			serial = <0x8>;
+			perm = "ro";
+			rx_mem = <0x2f0000 0x40 0x2f0040 0x1ffc0>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_sensorhub: vtty_sensorhub {
+			compatible = "bytedance,virt-tty";
+			serial = <0x9>;
+			perm = "ro";
+			rx_mem = <0x310000 0x40 0x310040 0xeffc0>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_dsp0: vtty_dsp0 {
+			compatible = "bytedance,virt-tty";
+			serial = <0xa>;
+			perm = "ro";
+			rx_mem = <0x400000 0x40 0x400040 0x7ffc0>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_dsp1: vtty_dsp1 {
+			compatible = "bytedance,virt-tty";
+			serial = <0xb>;
+			perm = "ro";
+			rx_mem = <0x480000 0x40 0x480040 0x7ffc0>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_dsp2: vtty_dsp2 {
+			compatible = "bytedance,virt-tty";
+			serial = <0xc>;
+			perm = "ro";
+			rx_mem = <0x500000 0x40 0x500040 0x7ffc0>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		vtty_dsp3: vtty_dsp3 {
+			compatible = "bytedance,virt-tty";
+			serial = <0xd>;
+			perm = "ro";
+			rx_mem = <0x580000 0x40 0x580040 0x7ffc0>;
+			rx_to_file = "enable";
+			status = "okay";
+		};
+
+		copro_sensor: copro_sensor {
+			compatible = "bytedance,copro-sensor";
+			status = "okay";
+		};
+
+		copro_als: copro_als {
+			compatible = "bytedance,copro-als";
+			status = "okay";
+		};
+
+		/*
+		 * VIRT: not carried over: spidev@0 ("copro,boot-spi", mspidev.ko) below the QUP SPI
+		 * controller spi@1a84000 - virt has no SPI host; the SPI boot stage is not emulated.
+		 */
+#endif /* !PSL_NO_SERVICE_NODES */
+	};
+
+#ifndef PSL_NO_SERVICE_NODES
+	chosen {
+		/* stock (fragment for board subtype 0x0b); read by copro_boot.ko. QEMU keeps it. */
+		copro_bootargs = "dev_w cdt=0xB";
+	};
+#endif
+};
+
+/*
+ * PCI device nodes.  They exist only to give the Vivian pci_dev an of_node (memory-region,
+ * optionally qcom,iommu-group).  Linux (pci_set_of_node -> of_pci_find_child_device) matches a
+ * child of the bus's node to a device by devfn = (reg[0] >> 8) & 0xff alone, level by level; the
+ * node name and the bus number inside "reg" are not used.  "reg" must have 5 cells.
+ *
+ * Stock: RC pcie@1c00000 ("qcom,pci-msm") - pcie_rp (root port 00:00.0) - pcie_0x100@0,0
+ * (switch upstream port 01:00.0) - pcie_0x210@2,0 (switch downstream port 02:02.0) -
+ * pcie_0x400@0,0 (Vivian, 04:00.0).  The sibling downstream port pcie_0x208@1,0 (02:01.0)
+ * leads to the WLAN chip (03:00.0) and is not reproduced.
+ *
+ * VIRT: the host bridge is the machine's pci-host-ecam-generic (&virt_pcie).  00:00.0 is the
+ * host bridge function there, so the root port moves to 00:PSL_RP_DEV.0.
+ */
+&virt_pcie {
+#if PSL_PCI_TOPO == 2
+	pcie_rp: pcie_rp {
+		/* VIRT: stock reg = <0x0 0x0 0x0 0x0 0x0> (00:00.0) */
+		reg = <PSL_PCI_ADDR(0, PSL_RP_DEV, 0) 0x0 0x0 0x0 0x0>;
+		device_type = "pci";
+		#address-cells = <0x3>;
+		#size-cells = <0x2>;
+		bus-range = <0x1 0xff>;
+
+		pcie_0x100@0,0 {
+			reg = <0x10000 0x0 0x0 0x0 0x0>;
+			bus-range = <0x2 0xff>;
+
+			pcie_0x210@2,0 {
+				reg = <0x21000 0x0 0x0 0x0 0x0>;
+				bus-range = <0x4 0xff>;
+
+				copro_pci: pcie_0x400@0,0 {
+					reg = <0x40000 0x0 0x0 0x0 0x0>;
+				};
+			};
+		};
+	};
+#elif PSL_PCI_TOPO == 1
+	pcie_rp: pcie_rp {
+		/* VIRT: stock reg = <0x0 0x0 0x0 0x0 0x0> (00:00.0) */
+		reg = <PSL_PCI_ADDR(0, PSL_RP_DEV, 0) 0x0 0x0 0x0 0x0>;
+		device_type = "pci";
+		#address-cells = <0x3>;
+		#size-cells = <0x2>;
+		bus-range = <0x1 0xff>;
+
+		/* VIRT: no switch; the endpoint is 01:00.0 (stock 04:00.0) */
+		copro_pci: pcie_0x400@0,0 {
+			reg = <0x10000 0x0 0x0 0x0 0x0>;
+		};
+	};
+#elif PSL_PCI_TOPO == 0
+	/*
+	 * VIRT: no root port, no switch; the endpoint is 00:PSL_EP_DEV.0 (stock 04:00.0).  QEMU
+	 * models a PCIe function on pcie.0 as a root-complex integrated endpoint (no link).
+	 */
+	copro_pci: pcie_0x400@PSL_EP_DEV,0 {
+		reg = <PSL_PCI_ADDR(0, PSL_EP_DEV, 0) 0x0 0x0 0x0 0x0>;
+	};
+#else
+#error "PSL_PCI_TOPO must be 0, 1 or 2"
+#endif
+};
+
+&copro_pci {
+#ifdef PSL_STOCK_IOMMU_GROUP
+	qcom,iommu-group = <&copro_pci_iommu_group>;
+#else
+	/*
+	 * VIRT: dropped  qcom,iommu-group = <&copro_pci_iommu_group>;
+	 * copro_pcie.ko follows it to qcom,iommu-dma = "fastmap" and then registers an IOMMU fault
+	 * handler on the device's domain.  Neither the stock GKI (no ARM_SMMU*, no VIRTIO_IOMMU) nor
+	 * virt provides an IOMMU, the domain is NULL and iommu_set_fault_handler() hits
+	 * BUG_ON(!domain) -> panic.  Without the property the driver only logs
+	 * "pdev device of_node is NULL!".  The group node itself stays (pure data, unreferenced).
+	 */
+#endif
+	/*
+	 * Index 0 is the DMA pool.  Index 1 only describes reserved IOVA ranges for the SMMU
+	 * ([0, 0xb0000000) and [0xf0000000, +0x50000000)); it is kept for layout fidelity and has
+	 * no consumer on virt (no IOMMU: stock GKI has no SMMU driver built in, virt has no SMMU
+	 * by default).
+	 */
+	memory-region = <&copro_rsvd_mem>, <&copro_pci_iommu_region_partition>;
+
+	copro_pci_iommu_region_partition: copro_pci_iommu_region_partition {
+		iommu-addresses = <&copro_pci 0x0 0x0 0x0 0x0 0xb0000000>,
+				  <&copro_pci 0x0 0x0 0xf0000000 0x0 0x50000000>;
+	};
+};

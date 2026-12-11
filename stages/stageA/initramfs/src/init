@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# PICO Space Pro Linux —— 阶段 A initramfs /init（busybox sh，静态链接）
+#
+# 结构参照 Arch mkinitcpio / SteamOS（Steam Frame）的 initrd：/init 只负责按阶段运行 /hooks 下的钩子，
+#   run_earlyhook → run_hook → run_latehook → run_cleanuphook → switch_root
+# 钩子列表在构建时写进 /config。为什么不直接用 mkinitcpio：原厂 GKI 没有 devtmpfs、vendor_boot ramdisk
+# 先解出真实的 /lib 目录（与 mkinitcpio 的 lib → usr/lib 软链接冲突，动态链接的 busybox 会找不到 ld.so），
+# 而且 init_boot 只有 8 MiB、还要装原厂 Android ramdisk。详见 work/stageA/README.md §5。
+
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+umask 022
+. /init_functions
+
+psl_save_argv "$@"          # 回 Android 时原样交给原厂 init
+mount_setup                 # /proc /sys /run
+psl_load_config             # /etc/psl-init.conf < /proc/bootconfig < cmdline
+. /config                   # EARLYHOOKS HOOKS LATEHOOKS CLEANUPHOOKS（构建时生成）
+
+run_hookfunctions run_earlyhook "早期钩子" $EARLYHOOKS
+maybe_break premodules
+run_hookfunctions run_hook "钩子" $HOOKS
+maybe_break postmount
+run_hookfunctions run_latehook "后期钩子" $LATEHOOKS
+maybe_break preswitch
+run_hookfunctions run_cleanuphook "清理钩子" $CLEANUPHOOKS
+
+if ! grep -q " $NEWROOT " /proc/mounts; then
+	fail "钩子执行完了，但 $NEWROOT 上没有挂载根文件系统"
+fi
+log "switch_root → ${ROOT_CAND:-?}（${ROOT_DEV:-?}），init=$PSL_INIT"
+exec 2>/dev/console   # 不要把日志文件当作 stderr 交给 systemd
+for m in dev run proc sys; do mkdir -p "$NEWROOT/$m"; mount --move "/$m" "$NEWROOT/$m"; done
+exec switch_root "$NEWROOT" "$PSL_INIT" "$@"
+# 只有 exec 失败才会到这里（/dev 已随 switch 移走）
+echo "psl-init: switch_root 失败" > "$NEWROOT/dev/console"
+exec sh

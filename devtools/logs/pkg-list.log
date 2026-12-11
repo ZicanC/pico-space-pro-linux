@@ -1,0 +1,248 @@
+# psl pkg list / --json / 帮助（/usr/bin/python3 = Python 3.9.6）
+2026-12-11T00:34:30Z
+$ /usr/bin/python3 bin/psl pkg list
+名字           版本                       架构     下载大小  安装大小   构建时间          文件
+monado-pico    25.1.0.r20261211.002953-1  aarch64  1.2 MiB   4.1 MiB    2026-12-10 19:33  ok
+pico-copro     0.1.0.r20261210.235658-1   aarch64  45.4 KiB  212.8 KiB  2026-12-10 19:22  ok
+psl-copro-sim  0.1.0.r20261211.002915-1   aarch64  26.2 KiB  139.0 KiB  2026-12-10 19:33  ok
+psl-devkit     0.1.0-2                    any      7.0 KiB   5.9 KiB    2026-12-10 19:22  ok
+psl-emu-copro  0.1.0-2                    any      6.3 KiB   1.9 KiB    2026-12-10 19:33  ok
+psl-emu-guest  0.2.0-1                    any      9.0 KiB   6.1 KiB    2026-12-10 19:22  ok
+共 6 个包，下载 1.3 MiB，安装后 4.4 MiB（out/repo/psl-local；sha256 已逐个核对）
+# exit code 0
+
+$ /usr/bin/python3 bin/psl pkg list --json
+{
+  "repo": "/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/repo/psl-local",
+  "db": "/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/repo/psl-local/psl-local.db.tar.gz",
+  "packages": [
+    {
+      "name": "monado-pico",
+      "base": "monado-pico",
+      "version": "25.1.0.r20261211.002953-1",
+      "filename": "monado-pico-25.1.0.r20261211.002953-1-aarch64.pkg.tar.zst",
+      "arch": "aarch64",
+      "csize": 1272261,
+      "isize": 4263488,
+      "desc": "Monado OpenXR runtime v25.1.0 with the unofficial pico_swan driver for PICO Space Pro (local research build, never publish)",
+      "builddate": 1796949187,
+      "depends": [
+        "dbus",
+        "glibc",
+        "libgcc",
+        "libstdc++",
+        "libusb",
+        "systemd-libs",
+        "vulkan-icd-loader",
+        "zlib"
+      ],
+      "sha256": "6b0f3851b9a3d8588e7b78e8ede27d3d164da4c996fc4bb7347f74792255233b",
+      "file_exists": true,
+      "file_status": "ok",
+      "inputs": "sha256:b409760a5eb1f8312c58de188f50c18a6b477c7f5d6585fb918e3ec1807386e9"
+    },
+    {
+      "name": "pico-copro",
+      "base": "pico-copro",
+      "version": "0.1.0.r20261210.235658-1",
+      "filename": "pico-copro-0.1.0.r20261210.235658-1-aarch64.pkg.tar.zst",
+      "arch": "aarch64",
+      "csize": 46450,
+      "isize": 217866,
+      "desc": "LiteRPC/LiteQueue compatibility library and copro-cli for the PICO Space Pro co-processor (local research build, never publish)",
+      "builddate": 1796948524,
+      "depends": [
+        "glibc"
+      ],
+      "sha256": "0d7f5d32a3bf0e1117421a57b2e28624208f82adcb540c403fee6ad4502bc751",
+      "file_exists": true,
+      "file_status": "ok",
+      "inputs": "sha256:6cd396296d08bb30780f25f854048f5b28b23de9e17b92d4333980386b406825"
+    },
+    {
+      "name": "psl-copro-sim",
+      "base": "psl-copro-sim",
+      "version": "0.1.0.r20261211.002915-1",
+      "filename": "psl-copro-sim-0.1.0.r20261211.002915-1-aarch64.pkg.tar.zst",
+      "arch": "aarch64",
+      "csize": 26877,
+      "isize": 142294,
+      "desc": "copro-sim: user-space simulator of the PICO Space Pro co-processor drivers, LD_PRELOAD shim and service (local research build, never publish)",
+      "builddate": 1796949183,
+      "depends": [
+        "glibc",
+        "bash"
+      ],
+      "sha256": "7174b6e45fe28fead77c62c2b617af5f0f19981c529e4758ce762e6a16d05d9f",
+      "file_exists": true,
+      "file_status": "ok",
+      "inputs": "sha256:9e69d764f1d068ecef84a4305953dcdfa03e9723d5f3d41bf95bc43af4af0012"
+    },
+    {
+      "name": "psl-devkit",
+      "base": "psl-devkit",
+      "version": "0.1.0-2",
+      "filename": "psl-devkit-0.1.0-2-any.pkg.tar.zst",
+      "arch": "any",
+      "csize": 7119,
+      "isize": 6076,
+      "desc": "PICO Space Linux developer layer: gdb/gdbserver, OpenXR loader, Vulkan loader, strace, psl-app-run",
+      "builddate": 1796948522,
+      "depends": [
+        "bash",
+        "gdb",
+        "openxr",
+        "vulkan-icd-loader",
+        "strace"
+      ],
+      "sha256": "80d0a9388e0089b99d0ff1be07e8593c7bf341257d361dae4e9a029302823934",
+      "file_exists": true,
+      "file_status": "ok",
+      "inputs": "sha256:e2165c03c460d3d4bc0e29a1f029736a45f3cce9f3fd0c7e58091851e5b1cd69"
+    },
+    {
+      "name": "psl-emu-copro",
+      "base": "psl-emu-copro",
+      "version": "0.1.0-2",
+      "filename": "psl-emu-copro-0.1.0-2-any.pkg.tar.zst",
+      "arch": "any",
+      "csize": 6403,
+      "isize": 1992,
+      "desc": "PSL emulator: copro-sim backend wiring for Monado/pico_swan (local research build, never publish)",
+      "builddate": 1796949217,
+      "depends": [
+        "psl-emu-guest",
+        "psl-copro-sim",
+        "monado-pico",
+        "pico-copro"
+      ],
+      "sha256": "09112e1e5dbf655b5efd0d434cdc8bfba2ab03e856fea20309d5973cb25dcd06",
+      "file_exists": true,
+      "file_status": "ok",
+      "inputs": "sha256:5ae7b561b16c6c2ec0638870b829a9ca5f9c1321a6fcd3df5d11c5784c107a69"
+    },
+    {
+      "name": "psl-emu-guest",
+      "base": "psl-emu-guest",
+      "version": "0.2.0-1",
+      "filename": "psl-emu-guest-0.2.0-1-any.pkg.tar.zst",
+      "arch": "any",
+      "csize": 9230,
+      "isize": 6230,
+      "desc": "PICO Space Linux emulator integration: lavapipe, 9p share mount, linger, per-backend Monado environment",
+      "builddate": 1796948530,
+      "depends": [
+        "bash",
+        "systemd",
+        "vulkan-swrast"
+      ],
+      "sha256": "5bf05d88cb5491a41a4400c84cb3ac9a16549eb6ad4ff2976bea1f648f8830e1",
+      "file_exists": true,
+      "file_status": "ok",
+      "inputs": "sha256:7d444e16ce4fd514370bf35638bd6b2336646dad2fce4849fc63917c1e9f8246"
+    }
+  ],
+  "orphans": [],
+  "problems": []
+}
+# exit code 0
+
+$ /usr/bin/python3 bin/psl pkg build --help
+usage: psl pkg build [-h] [--all] [--no-check] [--rebuild] [--allow-older]
+                     [PKGBUILD目录 ...]
+
+positional arguments:
+  PKGBUILD目录     含 PKGBUILD 的目录；依赖本地包的排在后面（相对路径找不到时按 devtools 目录解析）
+
+optional arguments:
+  -h, --help     show this help message and exit
+  --all          按依赖顺序构建标准包：pkgs/psl-devkit local/pkgs/pico-copro
+                 local/pkgs/psl-copro-sim local/pkgs/monado-pico pkgs/psl-emu-
+                 guest local/pkgs/psl-emu-copro
+  --no-check     跳过 check()（makepkg --nocheck）
+  --rebuild      输入没变也重新构建并跑 check()（仍保留 psl-local 里原来的包）
+  --allow-older  PKGBUILD 的版本比 psl-local 里的旧时，仍然构建并替换（默认报错）
+# exit code 0
+
+$ /usr/bin/python3 bin/psl pkg list --help
+usage: psl pkg list [-h] [--json]
+
+optional arguments:
+  -h, --help  show this help message and exit
+  --json      JSON 输出
+# exit code 0
+
+$ /usr/bin/python3 bin/psl pkg install --help
+usage: psl pkg install [-h] [-t 名字] [--reinstall] [--offline]
+                       packages [packages ...]
+
+positional arguments:
+  packages            包名（锁定快照里的官方包，或 psl-local 里的本地包）
+
+optional arguments:
+  -h, --help          show this help message and exit
+  -t 名字, --target 名字  目标（默认：PSL_TARGET 或 psl target default 设置的目标）
+  --reinstall         已安装也重新安装
+  --offline           缓存里没有的包不去镜像站补下载
+# exit code 0
+
+$ cat out/repo/psl-local.inputs.json   # 每个包登记的输入哈希和发布过的最高版本
+{
+  "format": 1,
+  "packages": {
+    "monado-pico": {
+      "built": "2026-12-11T00:33:34Z",
+      "dir": "local/pkgs/monado-pico",
+      "filename": "monado-pico-25.1.0.r20261211.002953-1-aarch64.pkg.tar.zst",
+      "inputs": "sha256:b409760a5eb1f8312c58de188f50c18a6b477c7f5d6585fb918e3ec1807386e9",
+      "max_version": "25.1.0.r20261211.002953-1",
+      "pkgbase": "monado-pico",
+      "sha256": "6b0f3851b9a3d8588e7b78e8ede27d3d164da4c996fc4bb7347f74792255233b"
+    },
+    "pico-copro": {
+      "built": "2026-12-11T00:22:05Z",
+      "dir": "local/pkgs/pico-copro",
+      "filename": "pico-copro-0.1.0.r20261210.235658-1-aarch64.pkg.tar.zst",
+      "inputs": "sha256:6cd396296d08bb30780f25f854048f5b28b23de9e17b92d4333980386b406825",
+      "max_version": "0.1.0.r20261210.235658-1",
+      "pkgbase": "pico-copro",
+      "sha256": "0d7f5d32a3bf0e1117421a57b2e28624208f82adcb540c403fee6ad4502bc751"
+    },
+    "psl-copro-sim": {
+      "built": "2026-12-11T00:33:05Z",
+      "dir": "local/pkgs/psl-copro-sim",
+      "filename": "psl-copro-sim-0.1.0.r20261211.002915-1-aarch64.pkg.tar.zst",
+      "inputs": "sha256:9e69d764f1d068ecef84a4305953dcdfa03e9723d5f3d41bf95bc43af4af0012",
+      "max_version": "0.1.0.r20261211.002915-1",
+      "pkgbase": "psl-copro-sim",
+      "sha256": "7174b6e45fe28fead77c62c2b617af5f0f19981c529e4758ce762e6a16d05d9f"
+    },
+    "psl-devkit": {
+      "built": "2026-12-11T00:22:03Z",
+      "dir": "pkgs/psl-devkit",
+      "filename": "psl-devkit-0.1.0-2-any.pkg.tar.zst",
+      "inputs": "sha256:e2165c03c460d3d4bc0e29a1f029736a45f3cce9f3fd0c7e58091851e5b1cd69",
+      "max_version": "0.1.0-2",
+      "pkgbase": "psl-devkit",
+      "sha256": "80d0a9388e0089b99d0ff1be07e8593c7bf341257d361dae4e9a029302823934"
+    },
+    "psl-emu-copro": {
+      "built": "2026-12-11T00:33:38Z",
+      "dir": "local/pkgs/psl-emu-copro",
+      "filename": "psl-emu-copro-0.1.0-2-any.pkg.tar.zst",
+      "inputs": "sha256:5ae7b561b16c6c2ec0638870b829a9ca5f9c1321a6fcd3df5d11c5784c107a69",
+      "max_version": "0.1.0-2",
+      "pkgbase": "psl-emu-copro",
+      "sha256": "09112e1e5dbf655b5efd0d434cdc8bfba2ab03e856fea20309d5973cb25dcd06"
+    },
+    "psl-emu-guest": {
+      "built": "2026-12-11T00:22:11Z",
+      "dir": "pkgs/psl-emu-guest",
+      "filename": "psl-emu-guest-0.2.0-1-any.pkg.tar.zst",
+      "inputs": "sha256:7d444e16ce4fd514370bf35638bd6b2336646dad2fce4849fc63917c1e9f8246",
+      "max_version": "0.2.0-1",
+      "pkgbase": "psl-emu-guest",
+      "sha256": "5bf05d88cb5491a41a4400c84cb3ac9a16549eb6ad4ff2976bea1f648f8830e1"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+# psl_litequeue unit tests 2026-12-11T00:52:12Z
+# sources: drivers/psl_litequeue/psl_litequeue.c=a675d928dde6ccd0 drivers/psl_litequeue/psl_vivian_testctl.c=9b6051effdb9e458 drivers/psl_litequeue/test/lq_test.c=b6123703b7f9ab4b drivers/psl_litequeue/test/mock_liteipc/psl_liteipc.c=9f56a9395344ccd0 
+base basic rc=0 LQ-TEST: PASS mode=basic passed=113 failed=0 (12.1 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=5s [bringup] verdict=PASS 
+base basic-strict rc=0 LQ-TEST: PASS mode=basic passed=112 failed=0 (12.1 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=3s [bringup] verdict=PASS 
+base noap-none rc=0 LQ-TEST: PASS mode=noap passed=11 failed=0 (76.4 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=4s [bringup] verdict=PASS 
+base noap-badtype rc=0 LQ-TEST: PASS mode=noap passed=11 failed=0 (76.4 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=4s [bringup] verdict=PASS 
+base noap-badid rc=0 LQ-TEST: PASS mode=noap passed=11 failed=0 (76.4 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=4s [bringup] verdict=PASS 
+base noap-short rc=0 LQ-TEST: PASS mode=noap passed=11 failed=0 (76.4 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=4s [bringup] verdict=PASS 
+base noap-fail rc=0 LQ-TEST: PASS mode=noap passed=11 failed=0 (0.0 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=3s [bringup] verdict=PASS 
+base noap-sendfail rc=0 LQ-TEST: PASS mode=noap passed=11 failed=0 (25.8 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=4s [bringup] verdict=PASS 
+base noap-stub rc=0 LQ-TEST: PASS mode=noap passed=10 failed=0 (0.0 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=3s [bringup] verdict=PASS 
+base noap-nocma rc=0 LQ-TEST: PASS mode=noap passed=10 failed=0 (0.0 s) | lqtest: kernel-log problems: 1 | [bringup] exit=0 wall=3s [bringup] verdict=PASS 
+stock basic rc=0 LQ-TEST: PASS mode=basic passed=113 failed=0 (12.1 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=5s [bringup] verdict=PASS 
+stock basic-strict rc=0 LQ-TEST: PASS mode=basic passed=112 failed=0 (12.1 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=4s [bringup] verdict=PASS 
+stock noap-none rc=0 LQ-TEST: PASS mode=noap passed=11 failed=0 (76.4 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=4s [bringup] verdict=PASS 
+stock noap-fail rc=0 LQ-TEST: PASS mode=noap passed=11 failed=0 (0.0 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=4s [bringup] verdict=PASS 
+stock noap-sendfail rc=0 LQ-TEST: PASS mode=noap passed=11 failed=0 (25.8 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=5s [bringup] verdict=PASS 
+stock noap-stub rc=0 LQ-TEST: PASS mode=noap passed=10 failed=0 (0.0 s) | lqtest: kernel-log problems: 0 | [bringup] exit=0 wall=4s [bringup] verdict=PASS 
+stock noap-nocma rc=0 LQ-TEST: PASS mode=noap passed=10 failed=0 (0.0 s) | lqtest: kernel-log problems: 1 | [bringup] exit=0 wall=4s [bringup] verdict=PASS 

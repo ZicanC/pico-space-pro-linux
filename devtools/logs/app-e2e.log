@@ -1,0 +1,535 @@
+# end to end: samples/openxr-hello (Debug and --release builds of the final code) + a copro-client project, in ONE ephemeral SDK container (no emulator VM)
+# monado-pico + psl-copro-sim + psl-devkit from a private psl-local snapshot, vulkan-swrast from the locked snapshot; copro-sim and monado-service started by hand; 2026-12-10 19:02:29
+# psl/project.py sha256 9cd8720ca9d71183, templates/openxr-app/main.c sha256 4c24cf34f1df2712, samples/openxr-hello/main.c sha256 9d94d2dbc5650239; SDK image sha256:cbf42cc6d34e
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/e2e/openxr-hello -> exit 0, stdout: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/e2e/openxr-hello/build-psl/install
+  [1/2] Building C object CMakeFiles/openxr-hello.dir/main.c.o
+  [2/2] Linking C executable openxr-hello
+  -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+  [psl 19:02:31] 构建完成：out/tmp/app-fix/e2e/openxr-hello/build-psl/install（1 个文件，157 KiB），运行文件 bin/openxr-hello，用时 1.4s
+$ psl build --release /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/e2e/openxr-hello -> exit 0, stdout: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/e2e/openxr-hello/build-psl/install
+  [1/2] Building C object CMakeFiles/openxr-hello.dir/main.c.o
+  [2/2] Linking C executable openxr-hello
+  -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+  [psl 19:02:32] 构建完成：out/tmp/app-fix/e2e/openxr-hello/build-psl/install（1 个文件，166 KiB），运行文件 bin/openxr-hello，用时 0.9s
+$ psl new copro-client copro-reader --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/e2e -> exit 0, stdout: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/e2e/copro-reader
+$ psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/e2e/copro-reader -> exit 0, stdout: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/e2e/copro-reader/build-psl/install
+  [psl 19:02:32] sdk_deps 来自 psl-local：pico-copro-0.1.0.r20261210.223451-1-aarch64.pkg.tar.zst
+  [psl build] 安装 sdk_deps（psl-local）：pico-copro-0.1.0.r20261210.223451-1-aarch64.pkg.tar.zst
+  [1/2] Building C object CMakeFiles/copro-reader.dir/main.c.o
+  [2/2] Linking C executable copro-reader
+  -- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/copro-reader
+  [psl 19:02:33] 构建完成：out/tmp/app-fix/e2e/copro-reader/build-psl/install（1 个文件，85 KiB），运行文件 bin/copro-reader，用时 0.6s
+psl run command line (deploy.remote_run_cmd): cd "$HOME"/apps/openxr-hello || exit 127; if command -v psl-app-run >/dev/null 2>&1; then exec psl-app-run ./bin/openxr-hello --frames 150 --check --space stage; else exec ./bin/openxr-hello --frames 150 --check --space stage; fi
+
+[e2e 00:02:33] install monado-pico, psl-copro-sim, psl-devkit (psl-local snapshot) and vulkan-swrast (locked snapshot)
+  monado-pico 25.1.0.r20261210.224844-1
+  psl-copro-sim 0.1.0.r20261210.225022-1
+  psl-devkit 0.1.0-1
+  vulkan-swrast 1:26.3.1-3
+  openxr 1.1.60-2
+  gdb 18.1-2
+
+[e2e 00:02:34] start copro-sim and monado-service (pico_swan, sim source through the shim, null compositor, lavapipe)
+  monado| 	Selected pico_swan because it was certain it could create a head
+  monado| 	Using builder pico_swan: PICO Space Pro (unofficial, pico-copro)
+  monado|  INFO [vk_print_queues_info] Selected Queues/Families:
+
+[e2e 00:02:34] debug build, run exactly like psl run: cd "$HOME"/apps/openxr-hello || exit 127; if command -v psl-app-run >/dev/null 2>&1; then exec psl-app-run ./bin/openxr-hello --frames 150 --check --space stage; else exec ./bin/openxr-hello --frames 150 --check --space stage; fi
+  exit=0
+  out| RUNTIME version=25.1.0 name=Monado(XRT) by Collabora et al 'v25.1.0-pico_swan-25.1.0.r20261210.224844'
+  out| SYSTEM id=1 vendor=0x2a orientation_tracking=1 position_tracking=1 name=Monado: PICO Space Pro (unofficial, sim)
+  out| CHECK PASS frames=150/150 tracked=150 (100%) moved=0.1029 m path=0.1178 m
+  out| POSE frame=0 t=15152208 flags=0xf pos=-0.093703,1.580206,0.034925 quat=0.000000,0.194193,0.000000,0.980963
+  out| POSE frame=1 t=29186541 flags=0xf pos=-0.093946,1.580294,0.034267 quat=0.000000,0.194367,0.000000,0.980929
+  out| POSE frame=2 t=43253083 flags=0xf pos=-0.094184,1.580398,0.033605 quat=0.000000,0.194538,0.000000,0.980895
+  out| POSE frame=149 t=2086500084 flags=0xf pos=-0.077826,1.608264,-0.062794 quat=0.000000,0.182605,0.000000,0.983186
+  err| 	quirks.no_validation_error_in_create_ref_space: true
+  err| openxr-hello: view configuration XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, blend mode 1
+  err| openxr-hello: spaces: VIEW located in XR_REFERENCE_SPACE_TYPE_STAGE
+  err| openxr-hello: session state XR_SESSION_STATE_UNKNOWN -> XR_SESSION_STATE_IDLE
+  err| openxr-hello: session state XR_SESSION_STATE_IDLE -> XR_SESSION_STATE_READY
+  err| openxr-hello: session state XR_SESSION_STATE_READY -> XR_SESSION_STATE_SYNCHRONIZED
+  err| openxr-hello: session state XR_SESSION_STATE_SYNCHRONIZED -> XR_SESSION_STATE_VISIBLE
+  err| openxr-hello: session state XR_SESSION_STATE_VISIBLE -> XR_SESSION_STATE_FOCUSED
+  err| openxr-hello: the runtime gives no frame timing (headless session): not calling xrWaitFrame/xrBeginFrame/xrEndFrame any more; pacing at 72.0 Hz and locating at the current time
+  err| openxr-hello: 150 frames, 150 VALID+TRACKED; frame loop: no runtime frame timing, paced locally (no xrWaitFrame/xrBeginFrame/xrEndFrame)
+  err| openxr-hello: session state XR_SESSION_STATE_FOCUSED -> XR_SESSION_STATE_VISIBLE
+  err| openxr-hello: session state XR_SESSION_STATE_VISIBLE -> XR_SESSION_STATE_SYNCHRONIZED
+  err| openxr-hello: session state XR_SESSION_STATE_SYNCHRONIZED -> XR_SESSION_STATE_STOPPING
+  err| openxr-hello: session state XR_SESSION_STATE_STOPPING -> XR_SESSION_STATE_IDLE
+  err| openxr-hello: session state XR_SESSION_STATE_IDLE -> XR_SESSION_STATE_EXITING
+  err| openxr-hello: clean shutdown
+  analysis: POSE lines=150 (selftest POSE_RE), VALID+TRACKED=150, t strictly increasing=True, mean dt=13.90 ms, y mean=1.6050 m (min 1.5802 max 1.6200), CHECK moved=0.1029 m
+  selftest criteria (exit 0, CHECK PASS, >=100 POSE, >=80% tracked, moved > 0.01 m): PASS
+  height (stage runs: 1.3 < mean y < 1.9): in range
+  no XR_ERROR_CALL_ORDER_INVALID from the runtime (no xrBeginFrame probe)
+
+[e2e 00:02:36] release build, run exactly like psl run: cd "$HOME"/apps/openxr-hello || exit 127; if command -v psl-app-run >/dev/null 2>&1; then exec psl-app-run ./bin/openxr-hello --frames 150 --check --space stage; else exec ./bin/openxr-hello --frames 150 --check --space stage; fi
+  exit=0
+  out| RUNTIME version=25.1.0 name=Monado(XRT) by Collabora et al 'v25.1.0-pico_swan-25.1.0.r20261210.224844'
+  out| SYSTEM id=1 vendor=0x2a orientation_tracking=1 position_tracking=1 name=Monado: PICO Space Pro (unofficial, sim)
+  out| CHECK PASS frames=150/150 tracked=150 (100%) moved=0.0993 m path=0.1210 m
+  out| POSE frame=0 t=15180292 flags=0xf pos=-0.075100,1.605078,-0.066030 quat=0.000000,0.180569,0.000000,0.983562
+  out| POSE frame=1 t=29389792 flags=0xf pos=-0.074629,1.604526,-0.066562 quat=0.000000,0.180216,0.000000,0.983627
+  out| POSE frame=2 t=43392875 flags=0xf pos=-0.074161,1.603979,-0.067083 quat=0.000000,0.179864,0.000000,0.983692
+  out| POSE frame=149 t=2084914293 flags=0xf pos=0.018423,1.613503,-0.098288 quat=0.000000,0.098719,0.000000,0.995115
+  err| 	quirks.no_validation_error_in_create_ref_space: true
+  err| openxr-hello: view configuration XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, blend mode 1
+  err| openxr-hello: spaces: VIEW located in XR_REFERENCE_SPACE_TYPE_STAGE
+  err| openxr-hello: session state XR_SESSION_STATE_UNKNOWN -> XR_SESSION_STATE_IDLE
+  err| openxr-hello: session state XR_SESSION_STATE_IDLE -> XR_SESSION_STATE_READY
+  err| openxr-hello: session state XR_SESSION_STATE_READY -> XR_SESSION_STATE_SYNCHRONIZED
+  err| openxr-hello: session state XR_SESSION_STATE_SYNCHRONIZED -> XR_SESSION_STATE_VISIBLE
+  err| openxr-hello: session state XR_SESSION_STATE_VISIBLE -> XR_SESSION_STATE_FOCUSED
+  err| openxr-hello: the runtime gives no frame timing (headless session): not calling xrWaitFrame/xrBeginFrame/xrEndFrame any more; pacing at 72.0 Hz and locating at the current time
+  err| openxr-hello: 150 frames, 150 VALID+TRACKED; frame loop: no runtime frame timing, paced locally (no xrWaitFrame/xrBeginFrame/xrEndFrame)
+  err| openxr-hello: session state XR_SESSION_STATE_FOCUSED -> XR_SESSION_STATE_VISIBLE
+  err| openxr-hello: session state XR_SESSION_STATE_VISIBLE -> XR_SESSION_STATE_SYNCHRONIZED
+  err| openxr-hello: session state XR_SESSION_STATE_SYNCHRONIZED -> XR_SESSION_STATE_STOPPING
+  err| openxr-hello: session state XR_SESSION_STATE_STOPPING -> XR_SESSION_STATE_IDLE
+  err| openxr-hello: session state XR_SESSION_STATE_IDLE -> XR_SESSION_STATE_EXITING
+  err| openxr-hello: clean shutdown
+  analysis: POSE lines=150 (selftest POSE_RE), VALID+TRACKED=150, t strictly increasing=True, mean dt=13.89 ms, y mean=1.5919 m (min 1.5800 max 1.6135), CHECK moved=0.0993 m
+  selftest criteria (exit 0, CHECK PASS, >=100 POSE, >=80% tracked, moved > 0.01 m): PASS
+  height (stage runs: 1.3 < mean y < 1.9): in range
+  no XR_ERROR_CALL_ORDER_INVALID from the runtime (no xrBeginFrame probe)
+
+[e2e 00:02:38] normal Wait/Begin/End path, SIMULATED: LD_PRELOAD shim = a runtime with a headless frame loop (Monado still tracks/locates)
+  debug build: exit=0
+  out| CHECK PASS frames=150/150 tracked=150 (100%) moved=0.1105 m path=0.1244 m
+  err| openxr-hello: frame timing from the runtime (period 13.89 ms): xrWaitFrame/xrBeginFrame/xrEndFrame every frame
+  err| openxr-hello: 150 frames, 150 VALID+TRACKED; frame loop: runtime frame timing (xrWaitFrame/xrBeginFrame/xrEndFrame)
+  err| openxr-hello: clean shutdown
+  err| frame-loop-shim: xrWaitFrame=150 xrBeginFrame=150 (XR_SESSION_LOSS_PENDING returned 1) xrEndFrame=150 open-frames-at-exit=0 order-errors=0
+  analysis: POSE lines=150 (selftest POSE_RE), VALID+TRACKED=150, t strictly increasing=True, mean dt=14.98 ms, y mean=1.5997 m (min 1.5800 max 1.6200), CHECK moved=0.1105 m
+  selftest criteria (exit 0, CHECK PASS, >=100 POSE, >=80% tracked, moved > 0.01 m): PASS
+  height (stage runs: 1.3 < mean y < 1.9): in range
+  OK: 150 x Wait/Begin/End in order, the XR_SESSION_LOSS_PENDING frame was ended too
+  release build: exit=0
+  out| CHECK PASS frames=150/150 tracked=150 (100%) moved=0.1059 m path=0.1309 m
+  err| openxr-hello: frame timing from the runtime (period 13.89 ms): xrWaitFrame/xrBeginFrame/xrEndFrame every frame
+  err| openxr-hello: 150 frames, 150 VALID+TRACKED; frame loop: runtime frame timing (xrWaitFrame/xrBeginFrame/xrEndFrame)
+  err| openxr-hello: clean shutdown
+  err| frame-loop-shim: xrWaitFrame=150 xrBeginFrame=150 (XR_SESSION_LOSS_PENDING returned 1) xrEndFrame=150 open-frames-at-exit=0 order-errors=0
+  analysis: POSE lines=150 (selftest POSE_RE), VALID+TRACKED=150, t strictly increasing=True, mean dt=14.97 ms, y mean=1.6069 m (min 1.5860 max 1.6200), CHECK moved=0.1059 m
+  selftest criteria (exit 0, CHECK PASS, >=100 POSE, >=80% tracked, moved > 0.01 m): PASS
+  height (stage runs: 1.3 < mean y < 1.9): in range
+  OK: 150 x Wait/Begin/End in order, the XR_SESSION_LOSS_PENDING frame was ended too
+
+[e2e 00:02:43] debug build, default base space (VIEW in LOCAL): --frames 150 --check
+  exit=0
+  out| CHECK PASS frames=150/150 tracked=150 (100%) moved=0.1038 m path=0.1166 m
+  err| openxr-hello: spaces: VIEW located in XR_REFERENCE_SPACE_TYPE_LOCAL
+  analysis: POSE lines=150 (selftest POSE_RE), VALID+TRACKED=150, t strictly increasing=True, mean dt=13.88 ms, y mean=0.0076 m (min -0.0088 max 0.0312), CHECK moved=0.1038 m
+  selftest criteria (exit 0, CHECK PASS, >=100 POSE, >=80% tracked, moved > 0.01 m): PASS
+  height (stage runs: 1.3 < mean y < 1.9): not in range
+
+[e2e 00:02:45] SIGTERM in the middle of an endless run (--frames 0) -> clean shutdown, exit 130
+  exit=130, POSE lines=143
+  err| openxr-hello: 143 frames, 143 VALID+TRACKED; frame loop: no runtime frame timing, paced locally (no xrWaitFrame/xrBeginFrame/xrEndFrame)
+  err| openxr-hello: session state XR_SESSION_STATE_SYNCHRONIZED -> XR_SESSION_STATE_STOPPING
+  err| openxr-hello: session state XR_SESSION_STATE_STOPPING -> XR_SESSION_STATE_IDLE
+  err| openxr-hello: session state XR_SESSION_STATE_IDLE -> XR_SESSION_STATE_EXITING
+  err| openxr-hello: clean shutdown after SIGINT/SIGTERM
+
+[e2e 00:02:47] SIGINT in the middle of an endless run (--frames 0) -> clean shutdown, exit 130
+  exit=130, POSE lines=142
+  err| openxr-hello: 142 frames, 142 VALID+TRACKED; frame loop: no runtime frame timing, paced locally (no xrWaitFrame/xrBeginFrame/xrEndFrame)
+  err| openxr-hello: session state XR_SESSION_STATE_SYNCHRONIZED -> XR_SESSION_STATE_STOPPING
+  err| openxr-hello: session state XR_SESSION_STATE_STOPPING -> XR_SESSION_STATE_IDLE
+  err| openxr-hello: session state XR_SESSION_STATE_IDLE -> XR_SESSION_STATE_EXITING
+  err| openxr-hello: clean shutdown after SIGINT/SIGTERM
+
+[e2e 00:02:49] SIGTERM, but the shutdown fails (LD_PRELOAD shim: xrEndSession returns XR_ERROR_RUNTIME_FAILURE) -> exit 1
+  exit=1
+  err| openxr-hello: 143 frames, 142 VALID+TRACKED; frame loop: no runtime frame timing, paced locally (no xrWaitFrame/xrBeginFrame/xrEndFrame)
+  err| openxr-hello: error: the session was not shut down cleanly (see above)
+
+[e2e 00:02:51] gdb, debug build: break locate_and_print, backtrace (the selftest's regexes)
+  gdb| Breakpoint 1 at 0x5998: file /work/main.c, line 695.
+  gdb| Breakpoint 1, locate_and_print (app=0xffffecca3000, frame=0, t=15021500) at /work/main.c:695
+  gdb| #0  locate_and_print (app=0xffffecca3000, frame=0, t=15021500) at /work/main.c:695
+  gdb| #1  0x0000aaaab6545f38 in run_frame_loop (app=0xffffecca3000) at /work/main.c:809
+  gdb| #2  0x0000aaaab6546580 in main (argc=5, argv=0xffffecca3268) at /work/main.c:915
+  gdb| app = 0xffffecca3000
+  gdb| frame = 0
+  gdb| t = 15021500
+  OK: breakpoint hit in locate_and_print, '#1 ... in run_frame_loop'
+
+[e2e 00:02:51] gdb, release build: break locate_and_print, backtrace (the selftest's regexes)
+  gdb| Breakpoint 1 at 0x4184: file /work/main.c, line 695.
+  gdb| Breakpoint 1, locate_and_print (app=app@entry=0xfffffbb2ac50, frame=frame@entry=0, t=t@entry=15803375) at /work/main.c:695
+  gdb| #0  locate_and_print (app=app@entry=0xfffffbb2ac50, frame=frame@entry=0, t=t@entry=15803375) at /work/main.c:695
+  gdb| #1  0x0000aaaab41b2434 in run_frame_loop (app=0xfffffbb2ac50) at /work/main.c:809
+  gdb| #2  main (argc=<optimized out>, argv=<optimized out>) at /work/main.c:915
+  gdb| app = 0xfffffbb2ac50
+  gdb| frame = 0
+  gdb| t = 15803375
+  OK: breakpoint hit in locate_and_print, '#1 ... in run_frame_loop'
+
+[e2e 00:02:51] copro-client project (local template): --no-start while Monado tracks
+  exit=0
+  out| POSE n=0 ts=2632881681288 pos=0.045460,1.619004,-0.089069 quat=0.000000,0.055848,0.000000,0.998439 status=1 conf=100
+  out| POSE n=9 ts=2632984657955 pos=0.049984,1.617328,-0.086612 quat=0.000000,0.061743,0.000000,0.998092 status=1 conf=100
+  err| copro-reader: 10 poses
+
+[e2e 00:02:51] stop monado-service (SIGINT)
+  monado-service exited after SIGINT
+
+[e2e 00:02:52] copro-client with START/STOP; emulator marker present -> re-exec through psl-copro-env
+  exit=0
+  out| POSE n=0 ts=2633140033038 pos=0.056555,1.613444,-0.082471 quat=0.000000,0.070520,0.000000,0.997510 status=1 conf=100
+  out| POSE n=19 ts=2633399050580 pos=0.066732,1.604348,-0.074477 quat=0.000000,0.084790,0.000000,0.996399 status=1 conf=100
+  err| copro-reader: PSL emulator (copro-sim): re-running under psl-copro-env
+  err| copro-reader: head tracking started
+  err| copro-reader: 20 poses
+  err| copro-reader: head tracking stopped
+
+[e2e 00:02:52] copro-sim transcript: tracking summary lines only (raw protocol bodies deliberately not logged)
+  sim| tracking started (poses so far 0)
+  sim| tracking stopped (poses so far 8326)
+  sim| tracking started (poses so far 8326)
+  sim| tracking stopped (poses so far 8454)
+
+[e2e 00:02:52] result: ALL PASS
+[exit 0]
+
+################ run_e2e.py (verbatim)
+"""Host side of the e2e: build the sample (Debug, then --release) and a copro-client project with the final
+psl code, write the psl run command line that deploy.remote_run_cmd produces, then run e2e.sh in ONE ephemeral
+SDK container through psl.sdk.run_in_sdk (read-only mounts, --rm).
+usage: python3 run_e2e.py <devtools> <work dir under devtools/out/tmp> <private PSL_OUT with a psl-local snapshot>"""
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+DT, W, PRIV_OUT = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(DT))
+from psl import common as C  # noqa: E402
+
+PSL = [sys.executable, str(DT / "bin" / "psl")]
+
+
+def psl(*args, env=None):
+    e = dict(os.environ)
+    e.update(env or {})
+    cp = subprocess.run(PSL + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=e)
+    keep = [l for l in cp.stderr.splitlines()
+            if any(k in l for k in ("Building C", "Linking C", "Installing:", "构建完成", "sdk_deps", "错误", "warning"))]
+    print("$ psl %s -> exit %d, stdout: %s" % (" ".join(args), cp.returncode, cp.stdout.strip()))
+    for l in keep:
+        print("  " + l)
+    if cp.returncode != 0:
+        print(cp.stderr[-3000:])
+        sys.exit(1)
+    return cp.stdout.strip()
+
+
+shutil.rmtree(str(W), ignore_errors=True)
+W.mkdir(parents=True)
+app = W / "openxr-hello"
+shutil.copytree(str(DT / "samples" / "openxr-hello"), str(app))
+inst = Path(psl("build", str(app)))
+shutil.copytree(str(inst), str(W / "install-debug"), symlinks=True)
+inst = Path(psl("build", "--release", str(app)))
+shutil.copytree(str(inst), str(W / "install-release"), symlinks=True)
+psl("new", "copro-client", "copro-reader", "--dir", str(W))
+cinst = Path(psl("build", str(W / "copro-reader"), env={"PSL_OUT": str(PRIV_OUT)}))
+
+test = W / "test"
+test.mkdir()
+for f in ("e2e.sh", "fail_end_session.c", "frame_loop_shim.c"):
+    shutil.copy2(str(HERE / f), str(test / f))
+from psl import deploy, project  # noqa: E402
+proj = project.load_project(str(app))
+cmd = deploy.remote_run_cmd(proj, ["--frames", "150", "--check", "--space", "stage"], {})
+(test / "run-cmd.txt").write_text(cmd)
+print("psl run command line (deploy.remote_run_cmd): " + cmd)
+
+from psl import sdk  # noqa: E402
+mounts = [
+    (str(PRIV_OUT / "repo" / C.LOCAL_REPO), "/psl/repo/psl-local", "ro"),
+    (str(app), "/work", "ro"),
+    (str(W / "install-debug"), "/psl/debug", "ro"),
+    (str(W / "install-release"), "/psl/release", "ro"),
+    (str(cinst), "/psl/copro", "ro"),
+    (str(test), "/psl/test", "ro"),
+]
+sys.stdout.flush()
+cp = sdk.run_in_sdk("bash /psl/test/e2e.sh", mounts=mounts, keys=False, check=False)
+sys.exit(cp.returncode)
+
+################ e2e.sh (verbatim)
+#!/bin/bash
+# End-to-end check of samples/openxr-hello (Debug and --release builds) in ONE ephemeral SDK container,
+# no emulator VM: monado-pico + psl-copro-sim + psl-devkit from a private snapshot of psl-local,
+# vulkan-swrast from the locked snapshot; copro-sim and monado-service started by hand (no systemd).
+#   /psl/repo/psl-local  private psl-local snapshot (ro)
+#   /work                the sample copy both builds were made from (ro; gdb finds /work/main.c here)
+#   /psl/debug           build-psl/install of `psl build`            (ro)
+#   /psl/release         build-psl/install of `psl build --release`  (ro)
+#   /psl/copro           build-psl/install of a copro-client project (ro)
+#   /psl/test            this script, the psl run command line made by deploy.remote_run_cmd, the shim source
+set -uo pipefail
+log() { printf '\n[e2e %s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
+FAIL=0
+fail() { echo "E2E-FAIL: $*"; FAIL=1; }
+REPO=/psl/repo/psl-local
+DBG=/psl/debug/bin/openxr-hello
+REL=/psl/release/bin/openxr-hello
+COPRO=/psl/copro/bin/copro-reader
+newest() { ls -1 "$REPO/$1"-[0-9]*.pkg.tar.zst | sort -V | tail -1; }
+appnotes() { grep -E "^openxr-hello: |XR_ERROR|error" "$1" | sed 's/^/  err| /'; }
+
+log "install monado-pico, psl-copro-sim, psl-devkit (psl-local snapshot) and vulkan-swrast (locked snapshot)"
+sudo pacman -U --needed --noconfirm "$(newest monado-pico)" "$(newest psl-copro-sim)" "$(newest psl-devkit)" >/tmp/pacman.log 2>&1 \
+  || { tail -30 /tmp/pacman.log; exit 1; }
+sudo pacman -S --needed --noconfirm vulkan-swrast >>/tmp/pacman.log 2>&1 || { tail -30 /tmp/pacman.log; exit 1; }
+pacman -Q monado-pico psl-copro-sim psl-devkit vulkan-swrast openxr gdb | sed 's/^/  /'
+
+export XDG_RUNTIME_DIR=/tmp/xdg
+mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+SIM=/run/copro-sim
+sudo install -d -o psl -g psl -m 0755 "$SIM"
+
+log "start copro-sim and monado-service (pico_swan, sim source through the shim, null compositor, lavapipe)"
+COPRO_SIM_POSE_HZ=500 copro-sim "$SIM" /tmp/sim.transcript >/tmp/copro-sim.log 2>&1 &
+SIMPID=$!
+/usr/lib/psl-copro-sim/copro-sim-wait-ready "$SIM" 10 || { cat /tmp/copro-sim.log; exit 1; }
+start_monado() {
+  ( sleep 900 | env LD_PRELOAD=/usr/lib/psl-copro-sim/shim.so COPRO_SIM_DIR="$SIM" PICO_COPRO_SYSFS="$SIM/sysfs/" \
+      PICO_SWAN_SOURCE=sim PICO_SWAN_ENABLE=1 XRT_COMPOSITOR_NULL=1 monado-service >/tmp/monado.log 2>&1 ) &
+  for _ in $(seq 1 150); do [ -S "$XDG_RUNTIME_DIR/monado_comp_ipc" ] && return 0; sleep 0.1; done
+  echo "monado-service did not create its socket:"; tail -40 /tmp/monado.log; return 1
+}
+start_monado || exit 1
+grep -E "Selected|Using builder" /tmp/monado.log | head -3 | sed 's/^/  monado| /'
+
+analyze() {   # $1 stdout file, $2 exit code: what psl selftest's s_run (planned: --space stage, CHECK moved=) checks
+  python3 - "$1" "$2" <<'EOF'
+import re, sys
+POSE_RE = re.compile(r"^POSE frame=(\d+) t=(\d+) flags=0x([0-9a-fA-F]+) pos=([-0-9.e]+),([-0-9.e]+),([-0-9.e]+) "
+                     r"quat=([-0-9.e]+),([-0-9.e]+),([-0-9.e]+),([-0-9.e]+)")
+out = open(sys.argv[1]).read()
+rc = int(sys.argv[2])
+poses = [m for m in (POSE_RE.match(l.strip()) for l in out.splitlines()) if m]
+tracked = [m for m in poses if int(m.group(3), 16) & 0xF == 0xF]
+ts = [int(m.group(2)) for m in poses]
+ys = [float(m.group(5)) for m in tracked]
+mono = all(b > a for a, b in zip(ts, ts[1:]))
+dt = (ts[-1] - ts[0]) / 1e6 / max(1, len(ts) - 1) if len(ts) > 1 else 0
+chk = re.search(r"^CHECK PASS .*moved=([0-9.]+) m", out, re.M)
+moved = float(chk.group(1)) if chk else -1.0
+ymean = sum(ys) / len(ys) if ys else 0.0
+print("  analysis: POSE lines=%d (selftest POSE_RE), VALID+TRACKED=%d, t strictly increasing=%s, mean dt=%.2f ms, "
+      "y mean=%.4f m (min %.4f max %.4f), CHECK moved=%.4f m"
+      % (len(poses), len(tracked), mono, dt, ymean, min(ys or [0]), max(ys or [0]), moved))
+ok = rc == 0 and chk is not None and len(poses) >= 100 and len(tracked) >= 0.8 * len(poses) and moved > 0.01 and mono
+print("  selftest criteria (exit 0, CHECK PASS, >=100 POSE, >=80%% tracked, moved > 0.01 m): %s" % ("PASS" if ok else "FAIL"))
+print("  height (stage runs: 1.3 < mean y < 1.9): %s" % ("in range" if 1.3 < ymean < 1.9 else "not in range"))
+sys.exit(0 if ok else 1)
+EOF
+}
+
+deploy_tree() {   # what psl deploy does on the target: replace ~/apps/openxr-hello with the install tree
+  rm -rf ~/apps/openxr-hello.psl-new && mkdir -p ~/apps && cp -a "$1" ~/apps/openxr-hello.psl-new \
+    && rm -rf ~/apps/openxr-hello && mv ~/apps/openxr-hello.psl-new ~/apps/openxr-hello
+}
+RUNCMD=$(cat /psl/test/run-cmd.txt)     # deploy.remote_run_cmd(sample, ["--frames","150","--check","--space","stage"], {})
+
+for variant in debug release; do
+  log "$variant build, run exactly like psl run: $RUNCMD"
+  deploy_tree "/psl/$variant"
+  bash -c "$RUNCMD" >/tmp/$variant.out 2>/tmp/$variant.err; RC=$?
+  echo "  exit=$RC"
+  grep -E "^(RUNTIME|SYSTEM|CHECK)" /tmp/$variant.out | sed 's/^/  out| /'
+  grep "^POSE" /tmp/$variant.out | sed -n '1,3p;$p' | sed 's/^/  out| /'
+  appnotes /tmp/$variant.err
+  analyze /tmp/$variant.out $RC || fail "$variant: selftest criteria"
+  if grep -q "XR_ERROR_CALL_ORDER_INVALID" /tmp/$variant.err; then fail "$variant: an erroring frame call was made"; \
+    else echo "  no XR_ERROR_CALL_ORDER_INVALID from the runtime (no xrBeginFrame probe)"; fi
+  grep -q "not calling xrWaitFrame/xrBeginFrame/xrEndFrame any more" /tmp/$variant.err || fail "$variant: frame mode note"
+  grep -q "openxr-hello: clean shutdown$" /tmp/$variant.err || fail "$variant: clean shutdown"
+done
+
+log "normal Wait/Begin/End path, SIMULATED: LD_PRELOAD shim = a runtime with a headless frame loop (Monado still tracks/locates)"
+gcc -shared -fPIC -O2 -Wall -o /tmp/frame_loop_shim.so /psl/test/frame_loop_shim.c || fail "frame loop shim build"
+for variant in debug release; do
+  psl-app-run env LD_PRELOAD=/tmp/frame_loop_shim.so "/psl/$variant/bin/openxr-hello" --frames 150 --check --space stage \
+    >/tmp/fl-$variant.out 2>/tmp/fl-$variant.err; RC=$?
+  echo "  $variant build: exit=$RC"
+  grep "^CHECK" /tmp/fl-$variant.out | sed 's/^/  out| /'
+  grep -E "frame timing|frame loop|frame-loop-shim|clean shutdown|XR_ERROR" /tmp/fl-$variant.err | sed 's/^/  err| /'
+  analyze /tmp/fl-$variant.out $RC || fail "frame-loop path ($variant)"
+  grep -q "frame-loop-shim: xrWaitFrame=150 xrBeginFrame=150 (XR_SESSION_LOSS_PENDING returned 1) xrEndFrame=150 open-frames-at-exit=0 order-errors=0" \
+    /tmp/fl-$variant.err && grep -q "frame loop: runtime frame timing" /tmp/fl-$variant.err \
+    && echo "  OK: 150 x Wait/Begin/End in order, the XR_SESSION_LOSS_PENDING frame was ended too" || fail "frame-loop call order ($variant)"
+done
+
+log "debug build, default base space (VIEW in LOCAL): --frames 150 --check"
+psl-app-run "$DBG" --frames 150 --check >/tmp/local.out 2>/tmp/local.err; RC=$?
+echo "  exit=$RC"; grep "^CHECK" /tmp/local.out | sed 's/^/  out| /'
+grep "spaces:" /tmp/local.err | sed 's/^/  err| /'
+analyze /tmp/local.out $RC || fail "LOCAL run"
+
+for sig in TERM INT; do
+  log "SIG$sig in the middle of an endless run (--frames 0) -> clean shutdown, exit 130"
+  psl-app-run "$DBG" --frames 0 >/tmp/sig.out 2>/tmp/sig.err & P=$!
+  sleep 2; kill -$sig $P; wait $P; RC=$?
+  echo "  exit=$RC, POSE lines=$(grep -c '^POSE' /tmp/sig.out)"
+  grep -E "frame loop|shutdown|STOPPING|EXITING" /tmp/sig.err | sed 's/^/  err| /'
+  [ "$RC" = 130 ] && grep -q "clean shutdown after SIGINT/SIGTERM" /tmp/sig.err || fail "SIG$sig"
+done
+
+log "SIGTERM, but the shutdown fails (LD_PRELOAD shim: xrEndSession returns XR_ERROR_RUNTIME_FAILURE) -> exit 1"
+gcc -shared -fPIC -O2 -Wall -o /tmp/fail_end_session.so /psl/test/fail_end_session.c || fail "shim build"
+psl-app-run env LD_PRELOAD=/tmp/fail_end_session.so "$DBG" --frames 0 >/tmp/bad.out 2>/tmp/bad.err & P=$!
+sleep 2; kill -TERM $P; wait $P; RC=$?
+echo "  exit=$RC"
+grep -E "frame loop|xrEndSession|shut down|shutdown" /tmp/bad.err | sed 's/^/  err| /'
+[ "$RC" = 1 ] && grep -q "the session was not shut down cleanly" /tmp/bad.err || fail "failed shutdown after SIGTERM"
+
+for variant in debug release; do
+  log "gdb, $variant build: break locate_and_print, backtrace (the selftest's regexes)"
+  psl-app-run gdb -q -nx -batch -ex 'set pagination off' -ex 'break locate_and_print' -ex run -ex bt -ex 'info args' \
+    -ex kill --args "/psl/$variant/bin/openxr-hello" --frames 30 --space stage >/tmp/gdb-$variant.out 2>&1
+  grep -E "^Breakpoint|^#[0-9]|^app =|^frame =|^t =" /tmp/gdb-$variant.out | sed 's/^/  gdb| /'
+  if grep -qE "Breakpoint 1, (0x[0-9a-f]+ in )?locate_and_print" /tmp/gdb-$variant.out \
+     && grep -qE "^#1 .* in run_frame_loop" /tmp/gdb-$variant.out; then
+    echo "  OK: breakpoint hit in locate_and_print, '#1 ... in run_frame_loop'"
+  else
+    tail -30 /tmp/gdb-$variant.out; fail "gdb $variant"
+  fi
+done
+
+log "copro-client project (local template): --no-start while Monado tracks"
+psl-copro-env "$COPRO" --no-start --count 10 --interval-ms 10 >/tmp/c1.out 2>/tmp/c1.err; RC=$?
+echo "  exit=$RC"; sed -n '1p;$p' /tmp/c1.out | sed 's/^/  out| /'; sed 's/^/  err| /' /tmp/c1.err
+[ "$RC" = 0 ] && [ "$(grep -c '^POSE' /tmp/c1.out)" = 10 ] || fail "copro-client --no-start"
+
+log "stop monado-service (SIGINT)"
+pkill -INT -x monado-service
+for _ in $(seq 1 100); do pgrep -x monado-service >/dev/null || break; sleep 0.1; done
+pgrep -x monado-service >/dev/null && { echo "  still running after 10 s: SIGKILL"; pkill -KILL -x monado-service; } || echo "  monado-service exited after SIGINT"
+
+log "copro-client with START/STOP; emulator marker present -> re-exec through psl-copro-env"
+sudo mkdir -p /etc/psl && echo copro-sim | sudo tee /etc/psl/emulator >/dev/null
+env -u LD_PRELOAD -u COPRO_SIM_DIR -u PICO_COPRO_SYSFS "$COPRO" --count 20 --interval-ms 10 >/tmp/c2.out 2>/tmp/c2.err; RC=$?
+echo "  exit=$RC"; sed -n '1p;$p' /tmp/c2.out | sed 's/^/  out| /'; sed 's/^/  err| /' /tmp/c2.err
+[ "$RC" = 0 ] && [ "$(grep -c '^POSE' /tmp/c2.out)" = 20 ] && grep -q "re-running under psl-copro-env" /tmp/c2.err \
+  || fail "copro-client START/STOP"
+sudo rm -f /etc/psl/emulator
+
+kill "$SIMPID" 2>/dev/null; wait "$SIMPID" 2>/dev/null
+log "copro-sim transcript: tracking summary lines only (raw protocol bodies deliberately not logged)"
+grep -E "tracking (started|stopped)" /tmp/sim.transcript | sed 's/^.*TRK /  sim| /'
+
+log "result: $([ $FAIL = 0 ] && echo ALL PASS || echo SOME FAILED)"
+exit $FAIL
+
+################ frame_loop_shim.c (verbatim)
+/* Test shim (LD_PRELOAD): simulates a runtime that DOES run a frame loop for headless sessions, so that
+ * openxr-hello's normal xrWaitFrame -> xrBeginFrame -> xrEndFrame path can be exercised against Monado (which
+ * still does tracking and xrLocateSpace). Built inside the throwaway e2e container only.
+ *   xrWaitFrame:  waits one 72 Hz period, returns predictedDisplayTime = now + one period (runtime clock via
+ *                 XR_KHR_convert_timespec_time, captured from the app's xrGetInstanceProcAddr call);
+ *   xrBeginFrame: XR_SUCCESS, except XR_SESSION_LOSS_PENDING (a success code) on the 5th frame;
+ *   xrEndFrame:   XR_SUCCESS.
+ * At exit it reports the call counts and every call-order violation it saw. */
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#define XR_USE_TIMESPEC 1
+#include <openxr/openxr.h>
+#include <openxr/openxr_platform.h>
+
+#define PERIOD_NS 13888889LL
+
+static PFN_xrConvertTimespecTimeToTimeKHR g_convert;
+static XrInstance g_instance;
+static unsigned g_wait, g_begin, g_end, g_loss, g_order_errors;
+static int g_open;
+static XrTime g_last_predicted;
+
+XrResult XRAPI_CALL xrGetInstanceProcAddr(XrInstance instance, const char *name, PFN_xrVoidFunction *function)
+{
+	static PFN_xrGetInstanceProcAddr real;
+	if (real == NULL)
+		real = (PFN_xrGetInstanceProcAddr)dlsym(RTLD_NEXT, "xrGetInstanceProcAddr");
+	XrResult r = real(instance, name, function);
+	if (XR_SUCCEEDED(r) && strcmp(name, "xrConvertTimespecTimeToTimeKHR") == 0) {
+		g_convert = (PFN_xrConvertTimespecTimeToTimeKHR)*function;
+		g_instance = instance;
+	}
+	return r;
+}
+
+XrResult XRAPI_CALL xrWaitFrame(XrSession session, const XrFrameWaitInfo *info, XrFrameState *state)
+{
+	(void)session;
+	(void)info;
+	if (g_open != 0)
+		g_order_errors++; /* this client never pipelines: a frame must be ended before the next wait */
+	g_wait++;
+	struct timespec ts = {0, PERIOD_NS};
+	nanosleep(&ts, NULL);
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	XrTime now = 0;
+	if (g_convert == NULL || XR_FAILED(g_convert(g_instance, &ts, &now)) || now <= 0)
+		return XR_ERROR_RUNTIME_FAILURE;
+	state->shouldRender = XR_FALSE;
+	state->predictedDisplayPeriod = PERIOD_NS;
+	state->predictedDisplayTime = now + PERIOD_NS;
+	g_last_predicted = state->predictedDisplayTime;
+	return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL xrBeginFrame(XrSession session, const XrFrameBeginInfo *info)
+{
+	(void)session;
+	(void)info;
+	if (g_wait != g_begin + 1)
+		g_order_errors++; /* each xrBeginFrame must follow its own xrWaitFrame */
+	g_begin++;
+	g_open++;
+	if (g_begin == 5) {
+		g_loss++;
+		return XR_SESSION_LOSS_PENDING;
+	}
+	return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrFrameEndInfo *info)
+{
+	(void)session;
+	if (g_open != 1 || info->displayTime != g_last_predicted || info->layerCount != 0)
+		g_order_errors++; /* end the frame that was begun, at the predicted display time, 0 layers */
+	g_open--;
+	g_end++;
+	return XR_SUCCESS;
+}
+
+__attribute__((destructor)) static void report(void)
+{
+	fprintf(stderr,
+	        "frame-loop-shim: xrWaitFrame=%u xrBeginFrame=%u (XR_SESSION_LOSS_PENDING returned %u) xrEndFrame=%u "
+	        "open-frames-at-exit=%d order-errors=%u\n",
+	        g_wait, g_begin, g_loss, g_end, g_open, g_order_errors);
+}
+
+################ fail_end_session.c (verbatim)
+/* Test shim (LD_PRELOAD): xrEndSession always fails, to exercise openxr-hello's "interrupted, but the
+ * shutdown failed -> exit 1" path. Built inside the throwaway e2e container only. */
+#include <openxr/openxr.h>
+
+XrResult XRAPI_CALL xrEndSession(XrSession session)
+{
+	(void)session;
+	return XR_ERROR_RUNTIME_FAILURE;
+}

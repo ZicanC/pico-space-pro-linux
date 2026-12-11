@@ -1,0 +1,27 @@
+PASS: SHA-256 自检（FIPS 180-2 向量 + 百万 a）
+12-11 00:05:16.084    24    24 I lpmake  : builder.cpp:1079 [liblp] Partition sys_a will resize from 0 bytes to 1048576 bytes
+12-11 00:05:16.086    24    24 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root0 will resize from 0 bytes to 2097152 bytes
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+12-11 00:05:16.092    25    25 I lpmake  : builder.cpp:1079 [liblp] Partition sys_a will resize from 0 bytes to 1048576 bytes
+12-11 00:05:16.092    25    25 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root0 will resize from 0 bytes to 2097152 bytes
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+PASS: lpmake 生成 v10.0 与 v10.2（--virtual-ab，256 字节扩展头）
+PASS: v10：lplist 槽 a，校验和全部通过
+PASS: v12：lplist 槽 a，校验和全部通过
+PASS: 主几何区损坏 → 用备份几何区
+PASS: 主备几何区都损坏 → 拒绝
+PASS: v10.2 扩展头（第 128~255 字节）损坏 → 用备份元数据
+PASS: 分区表损坏（表校验和）→ 用备份元数据
+PASS: 主备元数据都损坏 → 拒绝（不会按坏表映射）
+PASS: 槽 0 全坏时槽 b 仍按自己的元数据读出（lplist/lpmapx 按当前槽）
+PASS: v10.0 头损坏 → 用备份元数据
+PASS: 构造的重叠元数据校验和正确（lplist 照常读出）
+PASS: lpmapx 映射 psl_root0，内容与镜像一致
+PASS: lpmapx 只按精确名字找（有 sys_a 也不会当成 sys）
+PASS: 可写映射拒绝与其它分区重叠的 extent（不建 dm 设备）
+PASS: 只读映射不受重叠检查限制（读不会写坏别的分区）
+PASS: DM_TABLE_LOAD 失败后回滚，不留空 dm 设备（DM_TABLE_LOAD: Invalid argument）
+== psl-tool 测试: PASS=17 FAIL=0
+EXIT=0

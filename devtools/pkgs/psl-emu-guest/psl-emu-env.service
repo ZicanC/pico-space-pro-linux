@@ -1,0 +1,16 @@
+# psl-emu-guest：开机时按模拟器后端（/etc/psl/emulator，psl emu 每次启动时经 systemd 凭据写入）选择 Monado 的环境：
+# /run/psl-emu-guest/monado.env → /usr/lib/psl-emu-guest/monado-env/<后端>.env（有这个文件时；文件由提供后端的包安装），
+# Monado 的用户单元经 drop-in 里的 EnvironmentFile= 读取。排在所有用户管理器（user@.service）之前。
+[Unit]
+Description=PSL 模拟器：按后端选择 Monado 的环境
+ConditionPathExists=/etc/psl/emulator
+After=systemd-tmpfiles-setup.service
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/psl-emu-guest/psl-emu-backend --select-monado-env
+
+[Install]
+WantedBy=multi-user.target

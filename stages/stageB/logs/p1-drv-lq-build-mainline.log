@@ -1,0 +1,16 @@
+# drivers/build.sh mainline psl_litequeue  2026-12-11T00:54:17Z
+# kernel 6.12.58-stageb image_sha256 08bb4f0faba27334 AUXILIARY_BUS=y
+=== psl_litequeue (mainline/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/mainline/psl_litequeue
+  KMI_STRICT=1
+  [00:54:18] extmod: /stageb/out/drivers/.stage/mainline/psl_litequeue -> /stageb/out/drivers/mainline/psl_litequeue against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline/psl_liteipc/Module.symvers
+  [00:54:20] extmod: psl_litequeue.ko 54064 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_liteipc'
+  [00:54:20] extmod: psl_vivian_testctl.ko 10416 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [00:54:20] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [00:54:20] kmi: psl_litequeue.ko: 82 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [00:54:20] kmi: psl_vivian_testctl.ko: 14 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [00:54:20] extmod: 0 warning/error lines in the build log
+  [00:54:20] EXTMOD-DONE 2 module(s) for 6.12.58-stageb
+=== summary (mainline/base)
+  psl_litequeue OK 54064 bytes
+DRIVERS-BUILD: PASS 1 module(s)

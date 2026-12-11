@@ -1,0 +1,13 @@
+# psl-emu-guest：别的包往 /usr/lib/psl-emu-guest/monado-env/ 里放（或删、改）Monado 环境文件之后，
+# 立即按当前模拟器后端重新选择 /run/psl-emu-guest/monado.env（开机时由 psl-emu-env.service 选择）。
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/lib/psl-emu-guest/monado-env/*
+
+[Action]
+Description = PSL 模拟器：按后端重新选择 Monado 的环境…
+When = PostTransaction
+Exec = /bin/sh -c '[ ! -x /usr/lib/psl-emu-guest/psl-emu-backend ] || /usr/lib/psl-emu-guest/psl-emu-backend --select-monado-env'

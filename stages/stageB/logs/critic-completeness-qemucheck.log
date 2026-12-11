@@ -1,0 +1,55 @@
+## hw/pci/msi.c: masked vector -> pending; unmask -> notify
+120:    return dev->msi_cap + (msi64bit ? PCI_MSI_PENDING_64 : PCI_MSI_PENDING_32);
+300:bool msi_is_masked(const PCIDevice *dev, unsigned int vector)
+349:        msi_notify(dev, vector);
+361:    if (msi_is_masked(dev, vector)) {
+425:                                 msi_is_masked(dev, vector));
+476:        if (msi_is_masked(dev, vector) || !(pending & (1U << vector))) {
+482:        msi_notify(dev, vector);
+10:393-    uint32_t pending;
+## hw/pci/pci.c: PM state handling (BAR unmap in D3hot?)
+466:int pci_pm_init(PCIDevice *d, uint8_t offset, Error **errp)
+480:static uint8_t pci_pm_state(PCIDevice *d)
+490:    return pmcsr & PCI_PM_CTRL_STATE_MASK;
+499:static uint8_t pci_pm_update(PCIDevice *d, uint32_t addr, int l, uint8_t old)
+509:    new = pci_pm_state(d);
+524:                                     PCI_PM_CTRL_STATE_MASK);
+527:        trace_pci_pm_bad_transition(d->name, pci_dev_bus_num(d),
+533:    trace_pci_pm_transition(d->name, pci_dev_bus_num(d), PCI_SLOT(d->devfn),
+584:                                     PCI_PM_CTRL_STATE_MASK);
+1748:        if (!d->enabled || pci_pm_state(d)) {
+1814:    uint8_t new_pm_state, old_pm_state = pci_pm_state(d);
+1828:    new_pm_state = pci_pm_update(d, addr, l, old_pm_state);
+1834:        !!new_pm_state != !!old_pm_state) {
+## target/arm: alignment fault for Device memory
+target/arm/ptw.c:2446:     * Enable alignment checks on Device memory.
+target/arm/ptw.c:3309:                 * are doing an unaligned access to Device memory, which
+target/arm/tcg/helper-a64.c:796:     * alignment fault for attempts to use this on Device memory
+    for(i = 0; i < PCI_NUM_REGIONS; i++) {
+        r = &d->io_regions[i];
+
+        /* this region isn't registered */
+        if (!r->size)
+            continue;
+
+        new_addr = pci_bar_address(d, i, r->type, r->size);
+        if (!d->enabled || pci_pm_state(d)) {
+            new_addr = PCI_BAR_UNMAPPED;
+        }
+
+        /* This bar isn't changed */
+        if (new_addr == r->addr)
+            continue;
+
+        /* now do the real mapping */
+        if (r->addr != PCI_BAR_UNMAPPED) {
+            trace_pci_update_mappings_del(d->name, pci_dev_bus_num(d),
+                                          PCI_SLOT(d->devfn),
+                                          PCI_FUNC(d->devfn),
+106:     * MemoryRegions io_mmio_window and io_ioport_window that we
+115:     * io_mmio_window and io_ioport_window implement "unmapped
+130:        memory_region_init_io(&s->io_mmio_window, OBJECT(s),
+131:                              &unassigned_io_ops, OBJECT(s),
+134:                              &unassigned_io_ops, OBJECT(s),
+137:        memory_region_add_subregion(&s->io_mmio_window, 0, &s->io_mmio);
+139:        sysbus_init_mmio(sbd, &s->io_mmio_window);

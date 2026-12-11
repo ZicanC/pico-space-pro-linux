@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0
+# TEST ONLY: psl_vvfake (fake psl_vivian provider + remote) for test/run-fake.sh.
+# Built by run-fake.sh with the same staging as drivers/build.sh (include/,
+# psl_compat.h, psl_target.mk next to this file).
+-include $(src)/psl_target.mk
+ifeq ($(PSL_TARGET),)
+$(error psl_vvfake: build through test/run-fake.sh (psl_target.mk missing))
+endif
+ccflags-y += -I$(src)/include -I$(src)
+obj-m += psl_vvfake.o

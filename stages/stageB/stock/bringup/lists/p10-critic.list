@@ -1,0 +1,17 @@
+# Module order of the P0 critic P1-0 runs (out/critic-emu/p10.list = order of
+# logs/p0-modbuild-stubs-load.log), for reproducing those runs:
+#   stock/bringup/run-stock.sh --icount --modules stock/bringup/lists/p10-critic.list ...
+# The default of run-stock.sh is stock/boot/copro-modules.order with the stubs substituted.
+/fwfs/vendor_dlkm/lib/modules/bd_event.ko
+/fwfs/vendor_dlkm/lib/modules/trace_console.ko
+/fwfs/vendor_dlkm/lib/modules/hmd_pm.ko
+/fwfs/vendor_dlkm/lib/modules/copro_pm.ko
+/stageb/out/modbuild/stubs/psl_ipc_logging_stub/psl_ipc_logging_stub.ko
+/stageb/out/modbuild/stubs/psl_msm_pcie_stub/psl_msm_pcie_stub.ko
+/fwfs/vendor_dlkm/lib/modules/copro_pcie.ko
+/fwfs/vendor_dlkm/lib/modules/copro_liteipc.ko
+/fwfs/system_dlkm/lib/modules/rpmsg_ns.ko
+/fwfs/system_dlkm/lib/modules/virtio_rpmsg_bus.ko
+/fwfs/vendor_dlkm/lib/modules/copro_virtio.ko
+/fwfs/vendor_dlkm/lib/modules/copro_literpc.ko
+/fwfs/vendor_dlkm/lib/modules/copro_litequeue.ko

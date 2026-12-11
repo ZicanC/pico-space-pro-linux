@@ -1,0 +1,23 @@
+# @PSL_NAME@: pacman package of this project (PSL local template copro-client).
+# LOCAL ONLY: links pico-copro, which is reverse-engineering-derived research code; do not publish.
+# Build: psl pkg build <project dir> (needs pico-copro in psl-local), then psl pkg install @PSL_NAME@.
+# Sources are the project's own files: add new source files to source=() (and a SKIP to sha256sums).
+pkgname=@PSL_NAME@
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="@PSL_NAME@: minimal pico-copro head pose client (PSL copro-client template, local only)"
+arch=(aarch64)
+license=(LicenseRef-local-only)
+depends=(glibc)
+makedepends=(cmake ninja pico-copro)
+source=(CMakeLists.txt main.c)
+sha256sums=(SKIP SKIP)
+
+build() {
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

@@ -1,0 +1,283 @@
+# 容器级运行时检查（local/pkgs/tests/runtime-check.sh），用共享的 out/repo/psl-local（只读）
+$ /usr/bin/python3 local/pkgs/tests/run-runtime-check.py
+2026-12-11T00:34:13Z
+
+=== 0. psl-local（只读）加进容器的 pacman 配置
+  psl-local monado-pico 25.1.0.r20261211.002953-1
+  psl-local pico-copro 0.1.0.r20261210.235658-1
+  psl-local psl-copro-sim 0.1.0.r20261211.002915-1
+  psl-local psl-devkit 0.1.0-2
+  psl-local psl-emu-copro 0.1.0-2
+  psl-local psl-emu-guest 0.2.0-1
+
+=== 1. 不是模拟器：装 psl-emu-guest 只装文件
+PASS 容器里 systemd-detect-virt --vm 为假（Docker Desktop 的虚拟机不算）
+  psl-emu-guest: 不是模拟器（没有 /etc/psl/emulator，也不在虚拟机里）：只装文件，不启用单元、不设 linger
+  :: Running post-transaction hooks...
+  psl-emu-backend: 不是模拟器（没有 /etc/psl/emulator）：Monado 用默认环境
+PASS 安装脚本说明了不是模拟器
+PASS 没有启用 psl-emu-env.service
+PASS 没有启用 mnt-host.mount
+PASS 没有 linger
+PASS 没有状态文件
+PASS psl-emu-guest 不依赖任何 local 包
+  Version         : 0.2.0-1
+  Depends On      : bash  systemd  vulkan-swrast
+PASS 卸掉后不剩 /usr/lib/psl-emu-guest
+
+=== 2. 模拟器（/etc/psl/emulator = copro-sim）：只点名装 psl-devkit psl-emu-guest psl-emu-copro
+PASS pacman -S psl-devkit psl-emu-guest psl-emu-copro
+  Packages (10) libdisplay-info-0.3.0-1  monado-pico-25.1.0.r20261211.002953-1  pico-copro-0.1.0.r20261210.235658-1  psl-copro-sim-0.1.0.r20261211.002915-1  vulkan-mesa-implicit-layers-1:26.3.1-3  vulkan-swrast-1:26.3.1-3  xcb-util-keysyms-0.4.1-5  psl-devkit-0.1.0-2  psl-emu-copro-0.1.0-2  psl-emu-guest-0.2.0-1
+  Total Installed Size:  18.37 MiB
+  psl-emu-backend: 模拟器后端 copro-sim：Monado 环境 /usr/lib/psl-emu-guest/monado-env/copro-sim.env
+psl-devkit 0.1.0-2
+PASS 装上了 psl-devkit（0.1.0-2）
+pico-copro 0.1.0.r20261210.235658-1
+PASS 装上了 pico-copro（0.1.0.r20261210.235658-1）
+psl-copro-sim 0.1.0.r20261211.002915-1
+PASS 装上了 psl-copro-sim（0.1.0.r20261211.002915-1）
+monado-pico 25.1.0.r20261211.002953-1
+PASS 装上了 monado-pico（25.1.0.r20261211.002953-1）
+psl-emu-guest 0.2.0-1
+PASS 装上了 psl-emu-guest（0.2.0-1）
+psl-emu-copro 0.1.0-2
+PASS 装上了 psl-emu-copro（0.1.0-2）
+vulkan-swrast 1:26.3.1-3
+PASS 装上了 vulkan-swrast（1:26.3.1-3）
+PASS pico-copro、psl-copro-sim、monado-pico 是作为依赖装上的
+PASS 关键文件都在（copro-cli、copro-sim、monado-service、单元、drop-in、环境文件、钩子）
+PASS 安装脚本启用了 system/multi-user.target.wants/psl-emu-env.service
+PASS 安装脚本启用了 system/multi-user.target.wants/mnt-host.mount
+PASS 安装脚本启用了 system/multi-user.target.wants/psl-copro-sim.service
+PASS 安装脚本启用了 user/sockets.target.wants/monado.socket
+PASS 安装脚本设了 psl 的 linger（/var/lib/systemd/linger/psl，不是包里的文件）
+error: No package owns /var/lib/systemd/linger/psl
+PASS linger 文件不属于任何包
+  /var/lib/psl-emu-guest/enabled: unit psl-emu-env.service;unit mnt-host.mount;linger psl;
+  /var/lib/psl-emu-copro/enabled: unit psl-copro-sim.service;global monado.socket;
+PASS pacman 钩子选好了环境：/run/psl-emu-guest/monado.env → copro-sim.env
+PASS active_runtime.json → openxr_monado.json
+PASS pkg-config pico-copro
+
+=== 3a. systemd-analyze verify（离线检查单元和 drop-in；没有任何输出才算通过）
+PASS verify psl-copro-sim.service
+PASS verify psl-emu-env.service
+PASS verify mnt-host.mount
+PASS verify --user monado.socket（含 psl-emu-guest 的 drop-in）
+PASS verify --user monado.service（含 psl-emu-guest 的 drop-in）
+  # /usr/lib/systemd/system/psl-copro-sim.service
+  User=psl
+  Environment=COPRO_SIM_POSE_HZ=500
+  ExecStart=/usr/bin/copro-sim /run/copro-sim -
+  # /usr/lib/systemd/system/psl-copro-sim.service.d/psl-emu-copro.conf
+  ExecCondition=/usr/lib/psl-emu-guest/psl-emu-backend --is copro-sim
+  # /usr/lib/systemd/user/monado.service
+  ExecStart=/usr/bin/monado-service
+  Environment="XRT_COMPOSITOR_LOG=debug" "XRT_PRINT_OPTIONS=on" "IPC_EXIT_ON_DISCONNECT=OFF"
+  # /usr/lib/systemd/user/monado.service.d/psl-emu-guest.conf
+  # /run/psl-emu-guest/monado.env 由 psl-emu-backend 按 /etc/psl/emulator 链接到这个后端的环境文件
+  EnvironmentFile=-/run/psl-emu-guest/monado.env
+  EnvironmentFile=-/etc/psl/monado-emu.env
+
+=== 3b. ELF（可执行文件和共享库）：NEEDED 都由 depends（或包自己）提供；全部 RELRO + BIND_NOW
+PASS pico-copro 的 NEEDED ⊆ depends（glibc pico-copro）
+PASS pico-copro 的 3 个 ELF 都有 GNU_RELRO 和 BIND_NOW
+PASS psl-copro-sim 的 NEEDED ⊆ depends（glibc bash psl-copro-sim）
+PASS psl-copro-sim 的 2 个 ELF 都有 GNU_RELRO 和 BIND_NOW
+PASS monado-pico 的 NEEDED ⊆ depends（dbus glibc libgcc libstdc++ libusb systemd-libs vulkan-icd-loader zlib monado-pico）
+PASS monado-pico 的 7 个 ELF 都有 GNU_RELRO 和 BIND_NOW
+  monado-service:   GNU_RELRO      0x17bd50 0x000000000018bd50 0x000000000018bd50 0x0042b0 0x0042b0 R   0x1
+  monado-service:  0x0000000000000001 (NEEDED)             Shared library: [libsystemd.so.0]
+  monado-service:  0x0000000000000001 (NEEDED)             Shared library: [libudev.so.1]
+  monado-service:  0x0000000000000001 (NEEDED)             Shared library: [libdbus-1.so.3]
+  monado-service:  0x0000000000000001 (NEEDED)             Shared library: [libusb-1.0.so.0]
+  monado-service:  0x0000000000000001 (NEEDED)             Shared library: [libz.so.1]
+  monado-service:  0x0000000000000001 (NEEDED)             Shared library: [libvulkan.so.1]
+  monado-service:  0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+  monado-service:  0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+  monado-service:  0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+  monado-service:  0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+  monado-service:  0x0000000000000001 (NEEDED)             Shared library: [ld-linux-aarch64.so.1]
+  monado-service:  0x000000000000001e (FLAGS)              BIND_NOW
+  monado-service:  0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE
+
+=== 3c. psl-emu-backend：按 /etc/psl/emulator 选择 Monado 的环境；ExecCondition
+psl-emu-backend: 模拟器后端 none：Monado 环境 /usr/lib/psl-emu-guest/monado-env/none.env
+PASS 后端 none → none.env
+PASS none 后端：copro-sim 的 ExecCondition 退出码 1（跳过）
+psl-emu-backend: 模拟器后端 some-other-backend：没有 /usr/lib/psl-emu-guest/monado-env/some-other-backend.env，Monado 用默认环境
+PASS 没有环境文件的后端 → 不设环境（删掉链接）
+psl-emu-backend: 模拟器后端 copro-sim：Monado 环境 /usr/lib/psl-emu-guest/monado-env/copro-sim.env
+PASS 后端 copro-sim → copro-sim.env
+PASS copro-sim 后端：ExecCondition 放行
+PASS 每个 Monado 环境文件都有 XRT_NO_STDIN=1
+
+=== 3d. copro-sim（照 psl-copro-sim.service + drop-in：ExecCondition、User=psl、RuntimeDirectory、Environment、ExecStart、ExecStartPost）
+  User=psl
+  Group=psl
+  RuntimeDirectory=copro-sim
+  Environment=COPRO_SIM_POSE_HZ=500
+  ExecStart=/usr/bin/copro-sim /run/copro-sim -
+  ExecStartPost=/usr/lib/psl-copro-sim/copro-sim-wait-ready /run/copro-sim 10
+  ExecCondition=/usr/lib/psl-emu-guest/psl-emu-backend --is copro-sim
+PASS drop-in 的 ExecCondition 放行（copro-sim 后端）
+PASS ExecStartPost（copro-sim-wait-ready）
+
+=== 3e. psl-copro-env
+  brpc_tracking_svr -> addr 0x406
+PASS psl-copro-env copro-cli lookup brpc_tracking_svr 返回地址
+  local    -
+  sh       -
+  scp      -
+  cam_mcu  -
+  A55      literpc_ctrl0
+  AP       -
+  psl-copro-env: 找不到要运行的程序 'no-such-program-psl'（PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin）
+PASS 程序找不到：退出码 127（实际 127）并说明原因
+  psl-copro-env: 找不到要运行的程序 'copro-cli'（PATH=/nonexistent）；copro-cli 在 pico-copro 包里（模拟器：psl devkit install --profile emu，或 psl pkg install pico-copro）
+PASS copro-cli 找不到时提示它在 pico-copro 包里（退出码 127）
+
+=== 4. monado-service：只用 monado.service 的 Environment= 和选好的环境文件（XRT_NO_STDIN=1 来自环境文件）
+PASS monado-service（pid 622，stdin = /dev/null）在 /run/user/1000/monado_comp_ipc 监听
+  Clients:
+  	id: 1	act: 0	disp: 0	foc: 0	io: 1	ovly: 0	z: 0	pid: 652	monado-ctl
+  
+  Devices:
+  	id: 0	name: 1	"PICO Space Pro (unofficial, sim)"
+PASS monado-ctl 列出 PICO 设备
+   INFO [ipc_server_main_common] Monado(XRT) by Collabora et al 'v25.1.0-psl-r20261211.002953-1' starting up...
+   INFO [pico_swan_hmd_create] created with sim source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion none, restart on
+  	Selected pico_swan because it was certain it could create a head
+  		head: PICO Space Pro (unofficial, sim) (pico-swan-0), view count: 2
+  DEBUG [vk_print_device_info] Selected GPU: 0
+   INFO [vk_print_queues_info] Selected Queues/Families:
+PASS 日志里 Monado 选中了 pico_swan（Selected pico_swan…）
+PASS 启动行的版本串里不再有驱动名（selftest 不会被版本串误判）
+
+=== 4b. psl-app-run + xr-probe（无头 OpenXR 会话：loader → 激活运行时 → IPC → 位姿）
+  XR_RUNTIME_JSON=/etc/xdg/openxr/1/active_runtime.json
+  XDG_RUNTIME_DIR=/run/user/1000
+PASS xr-probe：会话建立，位姿 VALID+TRACKED 且在变化
+  runtime: Monado(XRT) by Collabora et al 'v25.1.0-psl-r20261211.002953-1' 25.1.0
+  system: Monado: PICO Space Pro (unofficial, sim) (vendor 0x2a)
+  base space: LOCAL
+  pose 10 flags=0xf pos=( 0.0086 -0.0040  0.0062) q(xyzw)=( 0.0000  0.0121  0.0000  0.9999)
+  pose 20 flags=0xf pos=( 0.0178 -0.0120  0.0146) q(xyzw)=( 0.0000  0.0260  0.0000  0.9997)
+  pose 29 flags=0xf pos=( 0.0242 -0.0196  0.0219) q(xyzw)=( 0.0000  0.0366  0.0000  0.9993)
+  tracked 30/30 frames, mean height -0.008 m, max component change 0.03655
+
+=== 4c. 记录在 500 Hz 下不随时间增长（位姿不写记录）
+  记录大小：6546 → 6546 字节（10 秒，期间 copro-sim 以 500 Hz 写位姿，monado-service 在运行）
+PASS 10 秒内记录没有增长
+
+=== 4d. SIGINT（Ctrl-C）和 SIGTERM（systemctl --user stop 发的信号）→ 正常退出，pico_swan 发 STOP
+PASS SIGINT：monado-service 正常退出（退出码 0）
+PASS SIGINT：copro-sim 收到 STOP（tracking stopped 0 → 1）
+PASS SIGINT：IPC 套接字已删除（正常关闭）
+PASS monado-service（pid 687，stdin = /dev/null）在 /run/user/1000/monado_comp_ipc 监听
+PASS SIGTERM：monado-service 正常退出（退出码 0）
+PASS SIGTERM：copro-sim 收到 STOP（tracking stopped 1 → 2）
+PASS SIGTERM：IPC 套接字已删除（正常关闭）
+  copro-sim 退出码 0
+  TRK create-data-channel type=0x9002 name=SlamDataQueue channel=0x1000
+  TRK create-data-channel type=0x9006 name=SlamLuxData channel=0x100c
+  TRK create-data-channel type=0x9005 name=HeadMarkerDataQueue channel=0x100b
+  TRK create-data-channel type=0x9004 name=SlamPointCloudQueue channel=0x1008
+  TRK cmd=0xa len=0x18 id=0x200002 body=0300000000000000
+  TRK tracking started (poses so far 0)
+  TRK cmd=0xb len=0x18 id=0x200002 body=0000000000000000
+  TRK tracking stopped (poses so far 5743)
+  TRK create-data-channel type=0x9002 name=SlamDataQueue channel=0x1000
+  TRK create-data-channel type=0x9006 name=SlamLuxData channel=0x100c
+  TRK create-data-channel type=0x9005 name=HeadMarkerDataQueue channel=0x100b
+  TRK create-data-channel type=0x9004 name=SlamPointCloudQueue channel=0x1008
+  TRK cmd=0xa len=0x18 id=0x200002 body=0300000000000000
+  TRK tracking started (poses so far 5743)
+  TRK cmd=0xb len=0x18 id=0x200002 body=0000000000000000
+  TRK tracking stopped (poses so far 6332)
+  SIM stop (poses written 6332)
+PASS 记录：createDataChannel → START → STOP 的顺序
+PASS 记录：SIM stop
+
+=== 5a. 升级：post_upgrade 重新启用（先手动 disable，再重装 psl-emu-copro）
+PASS （手动 disable 之后）psl-copro-sim.service 没启用
+  warning: psl-emu-copro-0.1.0-2 is up to date -- reinstalling
+  reinstalling psl-emu-copro...
+  psl-emu-backend: 模拟器后端 copro-sim：Monado 环境 /usr/lib/psl-emu-guest/monado-env/copro-sim.env
+PASS post_upgrade 重新启用了 psl-copro-sim.service
+PASS 状态文件没有重复记录
+
+=== 5b. 卸载 psl-emu-copro：撤销它启用的；钩子删掉环境链接
+PASS psl-copro-sim.service 已 disable
+PASS 全局 monado.socket 已 disable
+PASS /run/psl-emu-guest/monado.env 已删除（没有 copro-sim.env 了）
+PASS psl-emu-guest 启用的单元还在
+
+=== 5c. 管理员自己启用的 monado.socket：psl-emu-copro 装上又卸掉，它仍然启用
+  /var/lib/psl-emu-copro/enabled: unit psl-copro-sim.service;
+PASS 没有把管理员启用的 monado.socket 记成自己的
+PASS 卸掉 psl-emu-copro 后 monado.socket 仍然启用
+PASS psl-copro-sim.service（包启用的）已 disable
+
+=== 5d. 卸载 psl-emu-guest：撤销它启用的单元和它设的 linger；管理员自己设的 linger 不动
+PASS psl-emu-env.service 已 disable
+PASS mnt-host.mount 已 disable
+PASS 包设的 linger 已撤销
+PASS 状态文件已删除
+PASS 管理员自己设的 linger 卸载后仍在
+
+=== 6. psl-devkit-info、包大小、pacman -Qkk
+  == 系统
+    内核                 Linux 6.12.76-linuxkit aarch64
+    发行版              Arch Linux ARM
+    模拟器              是（后端：copro-sim）
+  == 包
+    psl-devkit             0.1.0-2
+    psl-emu-guest          0.2.0-1
+    psl-emu-copro          0.1.0-2
+    monado-pico            25.1.0.r20261211.002953-1
+    psl-copro-sim          0.1.0.r20261211.002915-1
+    pico-copro             0.1.0.r20261210.235658-1
+    gdb                    18.1-2
+    openxr                 1.1.60-2
+    vulkan-icd-loader      1.4.363.0-1
+    vulkan-swrast          1:26.3.1-3
+    strace                 7.3-1
+  == OpenXR
+    运行时清单        /etc/xdg/openxr/1/active_runtime.json → /usr/share/openxr/1/openxr_monado.json
+    运行时库           /usr/lib/libopenxr_monado.so
+    loader                 /usr/lib/libopenxr_loader.so.1
+  == Vulkan ICD
+    icd.d                  lvp_icd.json 
+  == 服务
+    psl-copro-sim.service  
+    monado.socket（psl） 
+    monado.service（psl） 
+    linger                 psl 
+    IPC 套接字          （没有）
+  == copro-sim
+    状态                 就绪（/run/copro-sim）
+    队列                 q0 q1 q2 q3 q4 state 
+  psl-devkit      0.1.0-2                          安装后 5.93 KiB
+  pico-copro      0.1.0.r20261210.235658-1         安装后 212.76 KiB
+  psl-copro-sim   0.1.0.r20261211.002915-1         安装后 138.96 KiB
+  monado-pico     25.1.0.r20261211.002953-1        安装后 4.07 MiB
+  psl-emu-guest   0.2.0-1                          安装后 6.08 KiB
+  psl-emu-copro   0.1.0-2                          安装后 1992.00 B
+  vulkan-swrast   1:26.3.1-3                       安装后 13.33 MiB
+  /psl/repo/monado-pico-25.1.0.r20261211.002953-1-aarch64.pkg.tar.zst       1272261 字节
+  /psl/repo/pico-copro-0.1.0.r20261210.235658-1-aarch64.pkg.tar.zst           46450 字节
+  /psl/repo/psl-copro-sim-0.1.0.r20261211.002915-1-aarch64.pkg.tar.zst        26877 字节
+  /psl/repo/psl-devkit-0.1.0-2-any.pkg.tar.zst                                 7119 字节
+  /psl/repo/psl-emu-copro-0.1.0-2-any.pkg.tar.zst                              6403 字节
+  /psl/repo/psl-emu-guest-0.2.0-1-any.pkg.tar.zst                              9230 字节
+  psl-devkit: 8 total files, 0 altered files
+  pico-copro: 14 total files, 0 altered files
+  psl-copro-sim: 15 total files, 0 altered files
+  monado-pico: 40 total files, 0 altered files
+  psl-emu-guest: 23 total files, 0 altered files
+  psl-emu-copro: 12 total files, 0 altered files
+PASS pacman -Qkk：没有被改过的文件
+
+=== 结果：全部通过（失败 0 项）
+# exit code 0

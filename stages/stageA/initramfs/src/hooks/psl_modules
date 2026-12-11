@@ -1,0 +1,33 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# 模块阶段 1：vendor_boot ramdisk 的 /lib/modules（由 bootloader 拼接在 PSL ramdisk 前面），
+# 按 modules.load 顺序，等价于 Android 第一阶段 init 加载的那批（UFS、时钟、PMIC 等）。
+# 之后再从同一目录额外加载 psl.early_modules：原厂只放在 modules.load.recovery 里、Android 要到 vendor_dlkm
+# 阶段才加载的几个模块——PMIC 电源键/音量-（qcom-pon、pm8941-pwrkey、reboot-mode）和 ramoops 区域
+# （qcom_dynamic_ramoops，有了它才有 /dev/pmsg0）。然后设置 CPU 调频策略：原厂设备树的 bootargs 带
+# cpufreq.default_governor=performance，只有 Android 用户态会把它改掉，不改的话 Linux 会一直跑在最高频。
+run_hook() {
+	local m n
+	if [ "${PSL_MODULES:-all}" = none ]; then log "psl.modules=none：不加载模块"; return 0; fi
+	mod_stage stage1 /lib/modules "${PSL_MODULES_STAGE1_LIST:-modules.load}" /lib/modules/modules.blocklist
+	for m in ${PSL_EARLY_MODULES:-}; do
+		n=$(modname "$m")
+		[ -e "$R/mod/stage1/path/$n" ] || continue
+		mod_load stage1 "$n" && log "提前加载 $n"
+	done
+	rescan
+	set_cpu_governor
+	return 0
+}
+set_cpu_governor() {
+	local g=${PSL_CPU_GOVERNOR:-} p before n=0
+	[ -n "$g" ] || return 0
+	for p in /sys/devices/system/cpu/cpufreq/policy*; do
+		[ -w "$p/scaling_governor" ] || continue
+		grep -qw "$g" "$p/scaling_available_governors" 2>/dev/null || continue
+		before=$(cat "$p/scaling_governor")
+		[ "$before" = "$g" ] || { echo "$g" > "$p/scaling_governor" && n=$((n+1)); }
+	done
+	[ $n -gt 0 ] && log "CPU 调频策略：$n 个 policy 改为 $g"
+	return 0
+}

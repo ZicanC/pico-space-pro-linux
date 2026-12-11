@@ -1,0 +1,38 @@
+{
+  "name": "copro-sim",
+  "available": true,
+  "local_only": true,
+  "description": "默认后端（只在本地）：客体里跑用户态协处理器模拟器 copro-sim（psl-copro-sim.service），客户端经 LD_PRELOAD 垫片把 /dev/literpc*、/dev/lq 转给它；Monado 的 pico_swan 驱动用 sim 数据源。依赖逆向代码（pico-copro、copro-sim、monado-pico），所以描述文件放在 local/emu/backends/。",
+  "guest_marker": "copro-sim",
+  "qemu_image": null,
+  "qemu_binary": null,
+  "qemu_args": [],
+  "kernel": null,
+  "kernel_modules": null,
+  "vendor_modules": [],
+  "initrd_extra": [],
+  "cmdline_extra": [],
+  "guest_packages": ["psl-emu-guest", "psl-emu-copro"],
+  "guest_units": ["psl-copro-sim.service"],
+  "guest_user_units": ["monado.socket"],
+  "monado_env": {
+    "PICO_SWAN_SOURCE": "sim",
+    "PICO_SWAN_ENABLE": "1",
+    "XRT_COMPOSITOR_NULL": "1"
+  },
+  "selftest": {
+    "system_name_regex": "\\(unofficial, sim\\)",
+    "mean_y_range": [1.3, 1.9],
+    "logs": [
+      {"args": ["--user-unit", "monado.service"], "regex": "Using builder pico_swan"},
+      {"args": ["-u", "psl-copro-sim.service"], "regex": "tracking started"}
+    ],
+    "copro_probe": {"args": ["lookup", "brpc_tracking_svr"], "regex": "0x[0-9a-fA-F]+"}
+  },
+  "notes": [
+    "psl-emu-guest（公开）：lavapipe、/mnt/host 9p 挂载单元、psl 用户 linger、按 /etc/psl/emulator（内容 = guest_marker）选择 Monado 的环境。",
+    "psl-emu-copro（local 元包）：依赖 psl-copro-sim、monado-pico、pico-copro，带 copro-sim 的接线（LD_PRELOAD 垫片、COPRO_SIM_DIR、PICO_COPRO_SYSFS）。",
+    "monado_env 只作说明：实际环境由这两个包的 drop-in / 环境文件设置。PICO_SWAN_ENABLE=1 是必需的：垫片不拦截 access(\"/dev/lq\")，pico_swan builder 不会自动参与选择（见 monado-pico/README.md）。",
+    "guest_units / guest_user_units / selftest 是 psl devkit status 和 psl selftest 的判据。"
+  ]
+}

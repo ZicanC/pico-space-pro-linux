@@ -1,0 +1,96 @@
+# psl-emu-copro：模拟器里 copro-sim / pico_swan 这一侧的接线（local）。psl devkit install --profile emu 时与
+# psl-devkit、psl-emu-guest 一起安装（local/emu/backends/copro-sim.json 的 guest_packages），把逆向得来的本地包都拉进来。
+#
+# ！！依赖并配置逆向分析得来的代码（pico-copro、psl-copro-sim、monado-pico 的 pico_swan）。只能在本地使用：
+# ！！绝不能发布、上传，或放进公开仓库 / 公开的软件源。
+#
+#   - depends：psl-emu-guest（通用集成层）、psl-copro-sim、monado-pico、pico-copro（copro-cli：psl copro 要用）
+#   - /usr/lib/psl-emu-guest/monado-env/{copro-sim,none,vivian-qemu}.env：各后端下 Monado 的环境
+#     （pico_swan 的数据源、LD_PRELOAD 垫片、null 合成器、XRT_NO_STDIN=1），由 psl-emu-guest 按 /etc/psl/emulator 选择
+#   - psl-copro-sim.service 的 drop-in：只在 copro-sim 后端运行（ExecCondition）
+#   - 安装脚本：只在模拟器里启用 psl-copro-sim.service、全局启用 monado.socket；升级时重做；卸载时只撤销自己做过的
+# 版本：固定版本，内容变了 psl pkg build 自动提高 pkgrel。
+# 构建：psl pkg build local/pkgs/psl-emu-copro（先构建它依赖的四个包，见 psl pkg build --all 的顺序）
+pkgname=psl-emu-copro
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='PSL emulator: copro-sim backend wiring for Monado/pico_swan (local research build, never publish)'
+arch=('any')
+license=('LicenseRef-PSL-local-research')
+depends=('psl-emu-guest' 'psl-copro-sim' 'monado-pico' 'pico-copro')
+install=psl-emu-copro.install
+source=('copro-sim.env'
+        'none.env'
+        'vivian-qemu.env'
+        'copro-sim-service.conf')
+sha256sums=('f901e35f5ee9b4e33025dbefd8ac0481b987cd5495703ab29fec58512bf5748d'
+            'e5cc009442fbf4dd1ecb05e25783e92a366739307dcf9a3a2db75797eeaa5b00'
+            'c21ee08086541e0a13d2b34a1846fe5664eb9714b5a11d658841d854447fa7e6'
+            'bb4d412534be1e4d10bacf2d4787328135b031a9735d14d54a926b197e68dec9')
+
+_backends=(copro-sim none vivian-qemu)
+
+check() {
+  bash -n "$startdir/psl-emu-copro.install"
+  local b
+  # 环境文件：systemd EnvironmentFile 和 shell 都能读的 KEY=值（没有空格、引号），每个都有 null 合成器和 XRT_NO_STDIN=1
+  for b in "${_backends[@]}"; do
+    if grep -vE '^(#.*|[A-Z_][A-Z0-9_]*=[^[:space:]"'"'"']*|)$' "$b.env"; then
+      echo "$b.env 里有不是 KEY=值 的行" >&2
+      return 1
+    fi
+    grep -qx 'XRT_COMPOSITOR_NULL=1' "$b.env"
+    grep -qx 'XRT_NO_STDIN=1' "$b.env"
+  done
+  grep -qx 'PICO_SWAN_SOURCE=sim' copro-sim.env
+  grep -qx 'LD_PRELOAD=/usr/lib/psl-copro-sim/shim.so' copro-sim.env
+  grep -qx 'PICO_SWAN_SOURCE=synthetic' none.env
+  grep -qx 'PICO_SWAN_SOURCE=device' vivian-qemu.env
+  if grep -q LD_PRELOAD vivian-qemu.env; then return 1; fi
+  grep -qx 'ExecCondition=/usr/lib/psl-emu-guest/psl-emu-backend --is copro-sim' copro-sim-service.conf
+
+  # 安装脚本：桩函数代替 systemctl / systemd-detect-virt（真实的 systemctl 见 local/pkgs/tests/runtime-check.sh）
+  (
+    t=$(mktemp -d)
+    en="$t/enabled"
+    : > "$en"
+    systemctl() {
+      local scope=system
+      if [ "$1" = --global ]; then scope=global; shift; fi
+      case "$1" in
+        is-enabled) grep -qxF "$scope $3" "$en" ;;
+        enable) printf '%s\n' "$scope $2" >> "$en" ;;
+        disable) { grep -vxF "$scope $2" "$en" || true; } > "$en.new"; mv "$en.new" "$en" ;;
+      esac
+    }
+    systemd-detect-virt() { return 1; }
+    # shellcheck disable=SC1091
+    source "$startdir/psl-emu-copro.install"
+    _marker="$t/emulator" _state="$t/state/enabled"
+    post_install > /dev/null                                  # 不是模拟器：什么都不做
+    [ ! -s "$en" ]; [ ! -e "$_state" ]
+    touch "$_marker"                                          # 模拟器：启用两项并记录
+    post_install
+    grep -qxF 'system psl-copro-sim.service' "$en"; grep -qxF 'global monado.socket' "$en"
+    [ "$(wc -l < "$_state")" -eq 2 ]
+    systemctl disable psl-copro-sim.service                   # 升级：重新启用，不重复记录
+    post_upgrade
+    grep -qxF 'system psl-copro-sim.service' "$en"; [ "$(wc -l < "$_state")" -eq 2 ]
+    pre_remove                                                # 卸载：全部撤销
+    [ ! -s "$en" ]; [ ! -e "$_state" ]
+    printf 'global monado.socket\n' > "$en"                   # 管理员自己启用的 monado.socket：卸载时不动
+    post_install
+    pre_remove
+    grep -qxF 'global monado.socket' "$en"
+    if grep -qxF 'system psl-copro-sim.service' "$en"; then exit 1; fi
+    rm -rf "$t"
+  )
+}
+
+package() {
+  local b
+  for b in "${_backends[@]}"; do
+    install -Dm644 "$b.env" "$pkgdir/usr/lib/psl-emu-guest/monado-env/$b.env"
+  done
+  install -Dm644 copro-sim-service.conf "$pkgdir/usr/lib/systemd/system/psl-copro-sim.service.d/psl-emu-copro.conf"
+}

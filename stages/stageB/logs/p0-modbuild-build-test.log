@@ -1,0 +1,79 @@
+# build-test.sh 2026-12-10T22:13:19Z
+    CC [M]  /tmp/extmod/mod_a/psl_test_a.o
+    MODPOST /tmp/extmod/mod_a/Module.symvers
+    CC [M]  /tmp/extmod/mod_a/psl_test_a.mod.o
+    CC [M]  /tmp/extmod/mod_a/.module-common.o
+    LD [M]  /tmp/extmod/mod_a/psl_test_a.ko
+    BTF [M] /tmp/extmod/mod_a/psl_test_a.ko
+  Skipping BTF generation for /tmp/extmod/mod_a/psl_test_a.ko due to unavailability of vmlinux
+== psl_test_a.ko (name psl_test_a)
+  OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+  OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+  OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+  OK   signature      unsigned (as expected for out-of-tree modules)
+  OK   name           not a signed GKI module name
+  OK   imports        83/83 resolve with matching CRC and are permitted
+  OK   export         psl_test_a_banner crc 0x3ddf682d
+  OK   export         psl_test_a_add (GPL) crc 0x09390960
+  OK   export         psl_test_a_get_ops (GPL) crc 0x8e418d9b
+  OK   export         psl_test_a_ns_magic (GPL) crc 0x7851be11 ns PSL_TEST
+  OK   export         psl_test_a_register_notifier (GPL) crc 0x0a227d4d
+  OK   export         psl_test_a_unregister_notifier (GPL) crc 0x0a227d4d
+  OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+  OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+  OK   kcfi           cleanup_module id 0xe5c47d60, expected 0xe5c47d60 for _ZTSFvvE.normalized
+  OK   kcfi           init_module id 0x6fbb3035, expected 0x6fbb3035 for _ZTSFu3i32vE.normalized
+  OK   kcfi           level_show id 0xae84bcd4, expected 0xae84bcd4 for _ZTSFu3i64P6deviceP16device_attributePu2u8E.normalized
+  OK   kcfi           level_store id 0x95c41a97, expected 0x95c41a97 for _ZTSFu3i64P6deviceP16device_attributePKu2u8u3u64E.normalized
+  OK   kcfi           psl_dwork_fn id 0xa607748c, expected 0xa607748c for _ZTSFvP11work_structE.normalized
+  OK   kcfi           psl_hrtimer_fn id 0xe3cff753, expected 0xe3cff753 for _ZTSF15hrtimer_restartP7hrtimerE.normalized
+  OK   kcfi           psl_ioctl id 0x2af6cdbb, expected 0x2af6cdbb for _ZTSFu3i64P4fileu3u32u3u64E.normalized
+  OK   kcfi           psl_irq_work_fn id 0xd8c43998, expected 0xd8c43998 for _ZTSFvP8irq_workE.normalized
+  OK   kcfi           psl_llseek id 0xd527a0de, expected 0xd527a0de for _ZTSFu3i64P4fileS_u3i32E.normalized
+  OK   kcfi           psl_mmap id 0x7de14acc, expected 0x7de14acc for _ZTSFu3i32P4fileP14vm_area_structE.normalized
+  OK   kcfi           psl_open id 0x9829071d, expected 0x9829071d for _ZTSFu3i32P5inodeP4fileE.normalized
+  OK   kcfi           psl_ops_count_peer_call id 0xe5c47d60, expected 0xe5c47d60 for _ZTSFvvE.normalized
+  OK   kcfi           psl_ops_mul id 0x52e63828, expected 0x52e63828 for _ZTSFu3i32S_S_E.normalized
+  OK   kcfi           psl_ops_name id 0x51b8bc5f, expected 0x51b8bc5f for _ZTSFPKu2u8vE.normalized
+  OK   kcfi           psl_param_get id 0x38f99aad, expected 0x38f99aad for _ZTSFu3i32Pu2u8PK12kernel_paramE.normalized
+  OK   kcfi           psl_param_set id 0xdcf05a8a, expected 0xdcf05a8a for _ZTSFu3i32PKu2u8PK12kernel_paramE.normalized
+  OK   kcfi           psl_poll id 0x0b7841ca, expected 0x0b7841ca for _ZTSFu3u32P4fileP17poll_table_structE.normalized
+  OK   kcfi           psl_probe id 0xc7f8c87c, expected 0xc7f8c87c for _ZTSFu3i32P15platform_deviceE.normalized
+  OK   kcfi           psl_rcu_cb id 0xd45d8fea, expected 0xd45d8fea for _ZTSFvP13callback_headE.normalized
+  OK   kcfi           psl_read id 0xf4e9d97c, expected 0xf4e9d97c for _ZTSFu3i64P4filePu2u8u3u64PS_E.normalized
+  OK   kcfi           psl_release id 0x9829071d, expected 0x9829071d for _ZTSFu3i32P5inodeP4fileE.normalized
+  OK   kcfi           psl_remove id 0x24a11bb9, expected 0x24a11bb9 for _ZTSFvP15platform_deviceE.normalized
+  OK   kcfi           psl_stats_open id 0x9829071d, expected 0x9829071d for _ZTSFu3i32P5inodeP4fileE.normalized
+  OK   kcfi           psl_stats_show id 0x433f470f, expected 0x433f470f for _ZTSFu3i32P8seq_filePvE.normalized
+  OK   kcfi           psl_tasklet_fn id 0x12cc52c0, expected 0x12cc52c0 for _ZTSFvP14tasklet_structE.normalized
+  OK   kcfi           psl_thread_fn id 0xc069e464, expected 0xc069e464 for _ZTSFu3i32PvE.normalized
+  OK   kcfi           psl_timer_fn id 0x4697fdf1, expected 0x4697fdf1 for _ZTSFvP10timer_listE.normalized
+  OK   kcfi           psl_vm_close id 0xa47e961c, expected 0xa47e961c for _ZTSFvP14vm_area_structE.normalized
+  OK   kcfi           psl_vm_fault id 0x030b25e5, expected 0x030b25e5 for _ZTSFu3u32P8vm_faultE.normalized
+  OK   kcfi           psl_vm_open id 0xa47e961c, expected 0xa47e961c for _ZTSFvP14vm_area_structE.normalized
+  OK   kcfi           psl_work_fn id 0xa607748c, expected 0xa607748c for _ZTSFvP11work_structE.normalized
+  OK   kcfi           psl_write id 0xc3d43b4d, expected 0xc3d43b4d for _ZTSFu3i64P4filePKu2u8u3u64PS_E.normalized
+RESULT: OK (0 failures)
+build-ext-module.sh: OK -> /stageb/out/modbuild/test/mod_a
+    CC [M]  /tmp/extmod/mod_b/psl_test_b.o
+    MODPOST /tmp/extmod/mod_b/Module.symvers
+    CC [M]  /tmp/extmod/mod_b/psl_test_b.mod.o
+    CC [M]  /tmp/extmod/mod_b/.module-common.o
+    LD [M]  /tmp/extmod/mod_b/psl_test_b.ko
+    BTF [M] /tmp/extmod/mod_b/psl_test_b.ko
+  Skipping BTF generation for /tmp/extmod/mod_b/psl_test_b.ko due to unavailability of vmlinux
+== psl_test_b.ko (name psl_test_b)
+  OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+  OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+  OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+  OK   signature      unsigned (as expected for out-of-tree modules)
+  OK   name           not a signed GKI module name
+  OK   imports        11/11 resolve with matching CRC and are permitted
+  OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+  OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+  OK   kcfi           cleanup_module id 0xe5c47d60, expected 0xe5c47d60 for _ZTSFvvE.normalized
+  OK   kcfi           init_module id 0x6fbb3035, expected 0x6fbb3035 for _ZTSFu3i32vE.normalized
+  OK   kcfi           psl_b_notify id 0xd5127a3b, expected 0xd5127a3b for _ZTSFu3i32P14notifier_blocku3u64PvE.normalized
+RESULT: OK (0 failures)
+build-ext-module.sh: OK -> /stageb/out/modbuild/test/mod_b
+/stageb/out/modbuild/test/user/psl_test_user: ELF 64-bit LSB executable, ARM aarch64, version 1 (GNU/Linux), statically linked, BuildID[sha1]=46893417d86d4f2448572b25e13daf05673f0ef7, for GNU/Linux 3.7.0, not stripped

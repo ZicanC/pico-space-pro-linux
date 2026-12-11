@@ -1,0 +1,14 @@
+# 原厂内核没有 devtmpfs：软件包改动这些单元后，重新生成去掉设备依赖的覆盖版本（见 /usr/lib/psl/gen-unit-overrides）。
+# 文件名排在 30-systemd-daemon-reload-system.hook 之前，daemon-reload 时已经是新文件。
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/lib/systemd/system/serial-getty@.service
+Target = usr/lib/systemd/system/wpa_supplicant-nl80211@.service
+
+[Action]
+Description = PSL: regenerating serial-getty/wpa_supplicant overrides without device-unit dependencies
+When = PostTransaction
+Exec = /usr/lib/psl/gen-unit-overrides

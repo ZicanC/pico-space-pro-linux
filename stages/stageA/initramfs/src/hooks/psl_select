@@ -1,0 +1,20 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# 早期钩子：在加载任何模块、映射任何分区之前决定要不要直接回 Android（这时状态与原厂完全一致）。
+#  - psl.boot=android|shell
+#  - ABL 以充电（插充电器开机）、FFBM 工厂测试或闹钟模式启动时，交给原厂 Android 处理（psl.honor_bootmode=0 关闭）
+run_earlyhook() {
+	case "${PSL_BOOT:-auto}" in
+	android) boot_android "psl.boot=android"; launch_interactive_shell "无法回到 Android";;
+	shell) launch_interactive_shell "psl.boot=shell";;
+	esac
+	if [ "${PSL_HONOR_BOOTMODE:-1}" = 1 ] && [ "${PSL_BOOT:-auto}" = auto ]; then
+		case "$ANDROID_MODE" in
+		""|normal) ;;
+		*) boot_android "androidboot.mode=$ANDROID_MODE"; power_off_safely "androidboot.mode=$ANDROID_MODE，但没有 /init.android";;
+		esac
+		[ "$ANDROID_ALARMBOOT" = true ] && { boot_android "androidboot.alarmboot=true"; power_off_safely "闹钟开机，但没有 /init.android"; }
+	fi
+	return 0
+}
+power_off_safely() { warn "$1：关机"; persist_log "poweroff：$1"; sync; poweroff -f; }

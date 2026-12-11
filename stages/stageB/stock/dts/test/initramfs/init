@@ -1,0 +1,113 @@
+#!/bin/sh
+# /init of the device-tree boot test (busybox, no devtmpfs: /dev is static).
+# Prints what the kernel made of the DTB; boot-test.sh greps the serial log.
+export PATH=/bin:/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+DT=/sys/firmware/devicetree/base
+sec() { echo; echo "=== $* ==="; }
+prop() { [ -e "$1" ] && tr '\0' ' ' < "$1" || printf '(absent)'; }
+hex() { [ -e "$1" ] && hexdump -v -e '1/1 "%02x"' "$1" || printf '(absent)'; }
+
+echo "PSL-DT-TEST: begin"
+sec kernel
+uname -a
+echo "cmdline: $(cat /proc/cmdline)"
+grep -E 'MemTotal|CmaTotal|CmaFree' /proc/meminfo
+echo "cpus online: $(cat /sys/devices/system/cpu/online)"
+
+sec "what QEMU rewrote"
+echo "model: $(prop $DT/model)"
+echo "chosen/bootargs: $(prop $DT/chosen/bootargs)"
+echo "chosen/copro_bootargs: $(prop $DT/chosen/copro_bootargs)"
+echo "chosen/stdout-path: $(prop $DT/chosen/stdout-path)"
+echo "chosen/linux,initrd-start: $(hex $DT/chosen/linux,initrd-start)"
+echo "chosen/linux,initrd-end: $(hex $DT/chosen/linux,initrd-end)"
+for m in $DT/memory*; do echo "$(basename $m)/reg: $(hex $m/reg)"; done
+echo "psci/method: $(prop $DT/psci/method)"
+echo "dt cpu nodes: $(ls $DT/cpus | grep -c '^cpu@')"
+
+sec "copro nodes in /sys/firmware/devicetree/base"
+for n in $DT/soc/* $DT/reserved-memory/* $DT/psl-stubs/*; do
+  [ -d "$n" ] || continue
+  echo "DTNODE ${n#$DT} compatible=[$(prop $n/compatible)] status=[$(prop $n/status)]"
+done
+
+sec "platform devices created from the DT"
+for d in /sys/bus/platform/devices/*; do
+  [ -e "$d/of_node" ] || continue
+  of=$(readlink -f "$d/of_node"); drv="-"
+  [ -e "$d/driver" ] && drv=$(basename "$(readlink -f "$d/driver")")
+  echo "PDEV $(basename "$d") of_node=${of#/sys/firmware/devicetree/base} driver=$drv"
+done
+
+sec "pci devices"
+for d in /sys/bus/pci/devices/*; do
+  [ -e "$d" ] || continue
+  of="-"; [ -e "$d/of_node" ] && of=$(readlink -f "$d/of_node") && of=${of#/sys/firmware/devicetree/base}
+  drv="-"; [ -e "$d/driver" ] && drv=$(basename "$(readlink -f "$d/driver")")
+  echo "PCIDEV $(basename "$d") id=$(cat $d/vendor):$(cat $d/device) class=$(cat $d/class) of_node=$of driver=$drv"
+  case "$of" in
+    */pcie_0x400*) echo "EPNODE props: $(ls "$d/of_node" | tr '\n' ' ')";;
+  esac
+done
+
+sec "msi"
+grep -i -E 'ITS|MSI' /proc/interrupts | sed 's/^/IRQ-MSI /'
+
+sec "fw_devlink: supplier links of the copro consumers"
+for l in /sys/class/devlink/*; do
+  case "$(basename "$l")" in
+    *soc:*|*copro*|*hmd*|*psl-selftest*) echo "DEVLINK $(basename "$l") status=$(cat "$l/status" 2>/dev/null)";;
+  esac
+done
+
+sec "reserved memory"
+dmesg | grep -i -E 'reserved mem|cma:|OF: reserved' | sed 's/^/DMESG /'
+grep -i -E 'reserved|psl|pinctrl|gpio' /proc/iomem | sed 's/^/IOMEM /'
+[ -d /sys/kernel/debug/cma ] && echo "cma areas: $(ls /sys/kernel/debug/cma | tr '\n' ' ')"
+
+sec "stub providers (debugfs)"
+if [ -d /sys/kernel/debug/pinctrl ]; then
+  sed 's/^/PINCTRL-DEV /' /sys/kernel/debug/pinctrl/pinctrl-devices
+  sed 's/^/PINCTRL-HANDLE /' /sys/kernel/debug/pinctrl/pinctrl-handles
+  for p in /sys/kernel/debug/pinctrl/*pinctrl*/pins; do
+    [ -e "$p" ] && grep -v ' 00000000 ' "$p" | sed 's/^/PINS /'
+  done
+else
+  echo "no pinctrl debugfs"
+fi
+if [ -e /sys/kernel/debug/gpio ]; then sed 's/^/GPIO /' /sys/kernel/debug/gpio; else echo "no gpio debugfs"; fi
+[ -e /sys/kernel/debug/devices_deferred ] && { echo "deferred devices:"; sed 's/^/DEFERRED /' /sys/kernel/debug/devices_deferred; }
+
+sec "kernel messages about the DT, pinctrl, gpio, pci"
+dmesg | grep -i -E 'OF:|pinctrl|gpio|pl061|pci |pcie|simple-bus|psl|regulator|deferred|copro|hmd|Machine model|ITS' | sed 's/^/DMESG /'
+
+echo
+echo "PSL-DT-TEST: core-done"
+
+# Optional: load stock modules that only need bd_event (present only when the test was built
+# for the stock kernel).  Shows whether hmd_pm/copro_pm bind to their nodes with the stubs.
+if [ -d /lib/modules/psl-test ]; then
+  sec "stock modules"
+  for m in $(cat /lib/modules/psl-test/order); do
+    if insmod /lib/modules/psl-test/$m.ko; then echo "INSMOD $m ok"; else echo "INSMOD $m FAILED rc=$?"; fi
+  done
+  cat /proc/modules | sed 's/^/LSMOD /'
+  for d in /sys/bus/platform/devices/soc:hmd_power_manager /sys/bus/platform/devices/soc:copro_pm; do
+    drv="-"; [ -e "$d/driver" ] && drv=$(basename "$(readlink -f "$d/driver")")
+    echo "BIND $(basename $d) driver=$drv"
+  done
+  sed 's/^/PINCTRL-HANDLE2 /' /sys/kernel/debug/pinctrl/pinctrl-handles 2>/dev/null
+  for p in /sys/kernel/debug/pinctrl/*pinctrl*/pins; do
+    [ -e "$p" ] && grep -v ' 00000000 ' "$p" | sed 's/^/PINS2 /'
+  done
+  sed 's/^/GPIO2 /' /sys/kernel/debug/gpio 2>/dev/null
+  grep -i -E 'pl061|hmd' /proc/interrupts | sed 's/^/IRQ /'
+  dmesg | grep -i -E 'hmd|copro|bevent|bd_event|taint|module' | tail -40 | sed 's/^/DMESG2 /'
+  echo "PSL-DT-TEST: modules-done"
+fi
+echo "PSL-DT-TEST: end"
+sync
+poweroff -f

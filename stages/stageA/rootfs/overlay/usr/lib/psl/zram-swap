@@ -1,0 +1,28 @@
+#!/bin/sh
+# zram 交换，不依赖 systemd 的设备单元（原厂 GKI 没有 devtmpfs，dev-zram0.device 永远不会出现）。
+# zram 是原厂 vendor_dlkm 模块，initramfs 模块阶段 3 加载；原厂后端编进了 lz4/zstd/lzo。
+# 直接写 sysfs，不用 zramctl：util-linux 2.42 的 zramctl 配置完会等 udev 把设备标成 initialized，
+# 而本服务排在 udev 之前（DefaultDependencies=no），QEMU 里实测等 8 秒后以 "failed to wait for initialized" 失败。
+case "${1:-start}" in
+start)
+	[ -d /sys/class/zram-control ] || { echo "zram 模块没有加载"; exit 0; }
+	mem=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)       # KiB
+	size=$(( mem / 2 )); [ $size -gt 4194304 ] && size=4194304
+	# 找一个还没配置的设备（disksize 为 0），没有就 hot_add 一个
+	n=
+	for z in /sys/block/zram*; do
+		[ -r "$z/disksize" ] && [ "$(cat "$z/disksize")" = 0 ] && { n=${z##*/zram}; break; }
+	done
+	[ -n "$n" ] || n=$(cat /sys/class/zram-control/hot_add) || { echo "zram hot_add 失败"; exit 1; }
+	z=/sys/block/zram$n; dev=/dev/zram$n
+	echo lz4 > "$z/comp_algorithm" 2>/dev/null || echo "lz4 不可用，用内核默认算法"
+	echo "${size}K" > "$z/disksize" || { echo "设置 $z/disksize 失败"; exit 1; }
+	i=0; while [ ! -b "$dev" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done   # 节点由 mdev 异步创建
+	[ -b "$dev" ] || { echo "$dev 节点没有出现（psl-devnodes 没在跑？）"; exit 1; }
+	mkswap -q "$dev" && swapon -p 100 "$dev" && \
+		echo "zram 交换：$dev（$((size / 1024)) MiB，算法 $(sed 's/.*\[\([^]]*\)\].*/\1/' "$z/comp_algorithm")）";;
+stop)
+	for d in $(swapon --noheadings --show=NAME | grep zram); do
+		swapoff "$d" && echo 1 > "/sys/block/${d##*/}/reset"
+	done;;
+esac

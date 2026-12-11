@@ -1,0 +1,28 @@
+# SOURCE.txt - provenance of userspace/pico-copro (stage B P1, key userspace)
+# origin: WORK/pico-copro (WORK = pico-space-linux-work.nosync), local research code, not a git checkout
+# copied: 2026-12-11T00:24:38Z by userspace/tools/copy-pico-copro.sh
+# Byte-identical copies, kept UNMODIFIED as the P3 baseline. Fixes are separate patches in
+# ../pico-copro-patches/, applied at build time with PICO_PATCHES=1 (userspace/build.sh).
+# Not copied (copro-sim / LD_PRELOAD shim harness, not used natively):
+#   difftest/{sim.c,shim.c,proto.h,run.sh,difftest.sh,README.md}, difftest/out/{*.err,*.transcript,diff.*}
+# difftest/out/{vendor,mine}.out = the earlier copro-sim difftest API outputs (reference format).
+# format: sha256  bytes  path
+b9d4d7f8d0ac36ac9265ba44cceaa4539bbeed4edc0b58b8598a993a8860da9d  863  Makefile
+1b96629411853d07eed64133c57ed5d3fad8fed2d5703e77c8709b1d571f3638  5601  README.md
+9bd650c9ab1b84dbf6da919bca5f1bbdb1eaa81e96d22738fef440567d95f4bc  2034  include/litequeue.h
+5198ad45ba7f10f4169d8aa9690630786eee48e5119c482804e466de164d85b9  3573  include/literpc.h
+3df55fbd8412ca8a9a2e4ea880ac1b7d5923d61d846fd6f3c6f1a0e5288b8433  10019  include/pico_copro.h
+0dec8526995ed6d68b396a74645d0cc4f6c0e5ec236d0628d9815326a0c7c4a2  2238  src/common.c
+5e9b4609b9f798f300945e171656ed3e8d281bc48d152ec65a84718cddd30b5e  3506  src/internal.h
+d4b87e3a7d8fbc43a97af681a1ca72e76917dc4b54c98f917ee9af469661eb39  12067  src/litequeue.c
+03ecd3f905c13ffb7c81668502ebc59ddb67134c3f015cbd1f690d82c9a57fc1  17391  src/literpc.c
+15abe07ac32ca32b3589c69c5677e6f98b6c3f9d97ae33568d0c23f35a98f27c  5308  src/sensor.c
+fabda8f34d0d90da0828ce7087577b4fe67eea8273d6ecb75889ffc20ba9f13f  4455  src/timesync.c
+14c838f1005bff2820ba09c9662962f9c0fae5ba374e4ad0ceb3af4a364333ab  8851  src/tracking.c
+cc70c8986a0f74b88d8d271e02d8f7693bcfb749ad6eeb625532c2e839db9bcb  10676  tests/test_host.c
+cfa82f8053d88d6fdd744f7373121214da4999f12a9590c7b1461922f871db58  7643  tools/copro-cli.c
+882f4889a7bb781a1c40fa804f70f001a5e71cf27ebdc2dd19c0b40316f4d986  9270  difftest/driver.c
+5078b7ad2cb6cf7283c43e598dc8eea024ba5b30d691fa364878b71de7af76ab  2088  difftest/mini.h
+0d31939ed3404b4ee49c997f069e3f08ec393bf9a8f2adf7dfd410ed3ff12e29  913  difftest/crt_bionic.c
+209ee9848a131c73feaf0275ba4ec9a3a7845e656bf68d42b3e1cfc1609b3681  1243  difftest/out/vendor.out
+209ee9848a131c73feaf0275ba4ec9a3a7845e656bf68d42b3e1cfc1609b3681  1243  difftest/out/mine.out

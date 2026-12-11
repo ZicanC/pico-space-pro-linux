@@ -1,0 +1,109 @@
+#!/bin/sh
+# PSL 温度守护：PICO 的产品级温控（风扇、限频、过热关机）全在 Android 用户态，原厂 GKI 也没有 HWMON，
+# Linux 下没人管温度。这里只用 thermal 框架的 sysfs：
+#   WARN：风扇拉满，CPU 各 policy 的 scaling_max_freq 压到最低一档，GPU（kgsl）限频；降到 WARN-5 以下恢复
+#   CRIT：连续 CRIT_COUNT 次超过 → systemctl poweroff，15 秒内没关掉就 poweroff -f
+# 思路参照 SteamOS 的 deckard-fan-control（安全守护进程：OOMScoreAdjust=-1000、退出时风扇拉满），
+# 实现完全是 PSL 自己的。用法：thermal-guard [--once]；PSL_SYSFS=测试用的假 sysfs 根，PSL_THERMAL_DRYRUN=1 只打印动作。
+. /usr/lib/psl/thermal-guard.conf
+[ -r /etc/psl/thermal-guard.conf ] && . /etc/psl/thermal-guard.conf
+SYS=${PSL_SYSFS:-/sys}
+DRY=${PSL_THERMAL_DRYRUN:-0}
+STATE=ok; CRIT_SEEN=0
+say() { echo "psl-thermal: $*"; [ "$DRY" = 1 ] || echo "<4>psl-thermal: $*" > /dev/kmsg 2>/dev/null; }
+act() { if [ "$DRY" = 1 ]; then echo "ACTION: $*"; else "$@"; fi; }
+classify() {
+	case "$1" in
+	*copro*) echo copro;;
+	*skin*|*shell*|box_*) echo skin;;
+	batt*|*battery*) echo battery;;
+	pm*_tz) echo pmic;;
+	*cpu*|*gpu*|*ddr*|soc*|*-virt-max|*tsens*|*aoss*|*cpuss*) echo soc;;
+	*) echo other;;
+	esac
+}
+limit_for() { eval "echo \${$1_$(echo "$2" | tr a-z A-Z):-}"; }   # limit_for WARN soc → $WARN_SOC
+fans_max() { for f in $SYS/$FAN_GLOB; do [ -w "$f" ] || [ "$DRY" = 1 ] && [ -e "$f" ] && act sh -c "echo $FAN_MAX_RPM > '$f'"; done; return 0; }
+cap_freqs() {
+	local p low
+	for p in $SYS/devices/system/cpu/cpufreq/policy*; do
+		[ -e "$p/scaling_max_freq" ] || continue
+		low=$(tr ' ' '\n' < "$p/scaling_available_frequencies" 2>/dev/null | grep . | sort -n | head -1)
+		[ -n "$low" ] || low=$(cat "$p/cpuinfo_min_freq" 2>/dev/null)
+		[ -n "$low" ] && act sh -c "echo $low > '$p/scaling_max_freq'"
+	done
+	for p in $SYS/class/kgsl/kgsl-3d0/devfreq; do
+		[ -e "$p/max_freq" ] && low=$(tr ' ' '\n' < "$p/available_frequencies" 2>/dev/null | grep . | sort -n | head -1) && [ -n "$low" ] && act sh -c "echo $low > '$p/max_freq'"
+	done
+	return 0
+}
+restore_freqs() {
+	local p high
+	for p in $SYS/devices/system/cpu/cpufreq/policy*; do
+		[ -e "$p/cpuinfo_max_freq" ] && act sh -c "cat '$p/cpuinfo_max_freq' > '$p/scaling_max_freq'"
+	done
+	for p in $SYS/class/kgsl/kgsl-3d0/devfreq; do
+		[ -e "$p/max_freq" ] && high=$(tr ' ' '\n' < "$p/available_frequencies" 2>/dev/null | grep . | sort -n | tail -1) && [ -n "$high" ] && act sh -c "echo $high > '$p/max_freq'"
+	done
+	return 0
+}
+evaluate() {   # 输出：等级 最高温区域描述
+	local z t type cls w c tp tt level=ok worst="" n=0
+	for z in $SYS/class/thermal/thermal_zone*; do
+		t=$(cat "$z/temp" 2>/dev/null) || continue
+		case "$t" in ''|*[!0-9-]*) continue;; esac
+		n=$((n+1)); t=$((t / 1000)); type=$(cat "$z/type" 2>/dev/null); cls=$(classify "$type")
+		w=$(limit_for WARN "$cls"); c=$(limit_for CRIT "$cls")
+		# 设备树给的 hot/critical 触发点（减 5 °C 余量）也算 CRIT：内核的 orderly_poweroff 在原厂 GKI 上跑不了
+		# （STATIC_USERMODEHELPER 路径为空），只剩 8 秒后的强制断电
+		for tp in "$z"/trip_point_*_type; do
+			case "$(cat "$tp" 2>/dev/null)" in hot|critical) ;; *) continue;; esac
+			tt=$(cat "${tp%_type}_temp" 2>/dev/null) || continue
+			case "$tt" in ''|*[!0-9]*) continue;; esac
+			[ "$t" -ge $(( tt / 1000 - 5 )) ] && c=$t
+		done
+		if { [ -n "$c" ] && [ "$t" -ge "$c" ]; } || [ "$t" -ge "$CRIT_ANY" ]; then level=crit; worst="$type($cls)=${t}C"
+		elif [ "$level" != crit ] && [ -n "$w" ] && [ "$t" -ge "$w" ]; then level=warn; worst="$type($cls)=${t}C"
+		elif [ "$level" = ok ] && [ -n "$w" ] && [ "$t" -ge $((w - 5)) ]; then level=near; worst="$type($cls)=${t}C"
+		fi
+	done
+	[ "$n" = 0 ] && level=none
+	echo "$level $n ${worst:--}"
+}
+step() {
+	set -- $(evaluate)
+	local level=$1 n=$2 worst=$3
+	case "$level" in
+	crit)
+		CRIT_SEEN=$((CRIT_SEEN + 1)); fans_max; cap_freqs
+		# 已经限频：记成 warn，降温后走正常的 warn→ok 路径恢复（只出现一次 CRIT 的毛刺也要能恢复）
+		STATE=warn
+		say "CRIT $worst（第 $CRIT_SEEN/$CRIT_COUNT 次）"
+		if [ "$CRIT_SEEN" -ge "$CRIT_COUNT" ]; then
+			say "温度过高，关机"
+			# 兜底放在本服务的 cgroup 之外：关机流程会停掉本服务（Conflicts=shutdown.target），
+			# 写在这里的 sleep 也会跟着被杀。15 秒内没关掉就强制关机，再不行直接 reboot(2)
+			act systemd-run --no-block --quiet --collect --unit=psl-thermal-poweroff-fallback -p DefaultDependencies=no \
+				/bin/sh -c 'sleep 15; systemctl poweroff -f; sleep 10; systemctl poweroff -ff' || true
+			act sh -c 'systemctl poweroff || true'
+			# systemd 自己没反应时（上面两条都会失败）：本进程也会等 15 秒后强制
+			[ "$DRY" = 1 ] || { sleep 15; systemctl poweroff -f; sleep 10; systemctl poweroff -ff; }
+		fi;;
+	warn)
+		CRIT_SEEN=0
+		[ "$STATE" = warn ] || { say "WARN $worst：风扇拉满并限频"; fans_max; cap_freqs; }
+		STATE=warn;;
+	ok|near|none)
+		CRIT_SEEN=0
+		if [ "$STATE" = warn ] && [ "$level" = ok ]; then say "温度恢复正常，取消限频"; restore_freqs; STATE=ok; fi;;
+	esac
+	echo "PSL-THERMAL level=$level zones=$n worst=$worst"
+}
+main() {
+	if [ "${1:-}" = --once ]; then step; exit 0; fi
+	trap 'fans_max; exit 0' TERM INT
+	say "启动（区域 $(ls -d $SYS/class/thermal/thermal_zone* 2>/dev/null | wc -l) 个）"
+	while :; do step > /dev/null; sleep "$INTERVAL"; done
+}
+# PSL_THERMAL_LIB=1：只定义函数、不运行（verify.sh 用它按顺序喂温度，测试状态机）
+[ "${PSL_THERMAL_LIB:-0}" = 1 ] || main "$@"

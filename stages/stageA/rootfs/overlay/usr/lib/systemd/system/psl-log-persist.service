@@ -1,0 +1,15 @@
+[Unit]
+Description=Keep a copy of the PSL initramfs log, module log and state under /var/log/psl
+ConditionPathExists=/run/psl/initramfs.log
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/install -d -m 0750 /var/log/psl
+ExecStart=/usr/bin/cp /run/psl/initramfs.log /var/log/psl/initramfs.log
+ExecStart=-/usr/bin/cp /run/psl/modules.log /var/log/psl/modules.log
+ExecStart=-/usr/bin/cp /run/psl/state /var/log/psl/state
+ExecStart=-/usr/bin/cp /run/psl/kernel-features /var/log/psl/kernel-features
+
+[Install]
+WantedBy=multi-user.target

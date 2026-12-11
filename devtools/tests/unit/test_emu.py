@@ -1,0 +1,543 @@
+"""psl/emu.py 的纯函数与文件逻辑（不需要 Docker、不读 stageA，几百毫秒）。
+
+覆盖 DESIGN §7 “命令行拼装、凭据编码”：模块闭包、newc 归档、tmpfiles 凭据往返、内核命令行长度、QEMU/docker 参数、
+后端描述的查找顺序与校验、实例名校验、rootfs 快照与共用文件清理、锁。
+"""
+import base64
+import contextlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from psl import common as C  # noqa: E402
+from psl import emu  # noqa: E402
+
+PUBKEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExampleEx psl-devtools"
+
+
+def quiet():
+    """emu 的 info/warn/debug 写 stderr；测试里静音。"""
+    stack = contextlib.ExitStack()
+    for fn in ("info", "warn", "debug"):
+        stack.enter_context(mock.patch.object(C, fn, lambda *a, **k: None))
+    return stack
+
+
+def parse_newc(data):
+    """测试用的 newc 读取器：[(name, mode, uid, gid, mtime, data)]，并检查 4 字节对齐。"""
+    out, off = [], 0
+    while True:
+        assert off % 4 == 0, "头部没有 4 字节对齐：%d" % off
+        hdr = data[off:off + 110]
+        assert hdr[:6] == b"070701", hdr[:6]
+        f = [int(hdr[6 + 8 * i:14 + 8 * i], 16) for i in range(13)]
+        namesize, size = f[11], f[6]
+        name = data[off + 110:off + 110 + namesize - 1].decode()
+        off += 110 + namesize
+        off += (-off) % 4
+        body = data[off:off + size]
+        off += size
+        off += (-off) % 4
+        if name == "TRAILER!!!":
+            return out, off
+        out.append((name, f[1], f[2], f[3], f[5], body))
+
+
+class NameTest(unittest.TestCase):
+    def test_valid_and_invalid_names(self):
+        for n in ("default", "emu-dev", "a", "a.b_c-1", "x" * 32, "0"):
+            self.assertEqual(emu.check_name(n), n)
+        self.assertEqual(emu.check_name(None), "default")
+        for n in ("_base", "_cache", "_lock", ".hidden", "-x", "A", "a/b", "../x", "x" * 33, "a b", "émulateur"):
+            with self.assertRaises(C.PslError, msg=n):
+                emu.check_name(n)
+
+    def test_instance_paths_never_collide_with_shared_dirs(self):
+        self.assertEqual(emu.instance_dir("emu-dev"), emu.STATE_ROOT / "emu-dev")
+        self.assertEqual(emu.serial_log_path("emu-dev"), emu.STATE_ROOT / "emu-dev" / "serial.log")
+        self.assertEqual(emu.container_name("emu-dev"), "psl-emu-emu-dev")
+        for shared in (emu.BASE_DIR, emu.CACHE_DIR, emu.LOCK_DIR):
+            self.assertEqual(shared.parent, emu.STATE_ROOT)
+            self.assertIsNone(emu.NAME_RE.match(shared.name), "%s 不应是合法的实例名" % shared.name)
+
+
+class ModuleTest(unittest.TestCase):
+    DEP = ("kernel/drivers/block/zram/zram.ko: kernel/mm/zsmalloc.ko kernel/lib/lz4/lz4_compress.ko\n"
+           "kernel/mm/zsmalloc.ko:\n"
+           "kernel/lib/lz4/lz4_compress.ko:\n"
+           "kernel/drivers/block/virtio_blk.ko:\n"
+           "kernel/fs/foo.ko.xz:\n"
+           "kernel/a.ko: kernel/b.ko\n"
+           "kernel/b.ko: kernel/a.ko\n")
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        (self.d / "modules.dep").write_text(self.DEP)
+        (self.d / "modules.builtin").write_text("kernel/drivers/virtio/virtio.ko\n")
+        for rel in ("kernel/drivers/block/zram/zram.ko", "kernel/mm/zsmalloc.ko", "kernel/lib/lz4/lz4_compress.ko",
+                    "kernel/drivers/block/virtio_blk.ko"):
+            p = self.d / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(("ELF? %s" % rel).encode())
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_closure_puts_dependencies_first(self):
+        clo = emu.module_closure(self.d, ["virtio_blk", "zram", "zsmalloc"])
+        self.assertEqual([r.rsplit("/", 1)[-1] for r, _ in clo],
+                         ["virtio_blk.ko", "zsmalloc.ko", "lz4_compress.ko", "zram.ko"])
+        self.assertEqual(dict(clo)["kernel/drivers/block/zram/zram.ko"],
+                         ["kernel/mm/zsmalloc.ko", "kernel/lib/lz4/lz4_compress.ko"])
+        self.assertEqual([r for r, _ in emu.module_closure(self.d, ["lz4-compress"])],
+                         ["kernel/lib/lz4/lz4_compress.ko"])
+
+    def test_builtin_missing_compressed_and_cycles(self):
+        with quiet():
+            self.assertEqual(emu.module_closure(self.d, ["virtio"]), [])
+        for names in (["nosuch"], ["foo"], ["a"]):
+            with self.assertRaises(C.PslError, msg=names):
+                emu.module_closure(self.d, names)
+        self.assertEqual(emu.modname("x/y/lz4-compress.ko.zst"), "lz4_compress")
+
+    def test_vendor_ramdisk_entries_android_layout(self):
+        clo = emu.module_closure(self.d, ["virtio_blk", "zram"])
+        ents = emu.vendor_ramdisk_entries(self.d, clo)
+        self.assertEqual(ents[:2], [("lib", 0o040755, None), ("lib/modules", 0o040755, None)])
+        files = {n: data for n, _m, data in ents[2:]}
+        self.assertEqual(sorted(files), [n for n, _m, _d in ents[2:]], "文件按路径排序")
+        self.assertEqual(files["lib/modules/modules.load"].decode().split(),
+                         ["virtio_blk.ko", "zsmalloc.ko", "lz4_compress.ko", "zram.ko"])
+        self.assertIn("/lib/modules/zram.ko: /lib/modules/zsmalloc.ko /lib/modules/lz4_compress.ko",
+                      files["lib/modules/modules.dep"].decode().splitlines())
+        self.assertEqual(files["lib/modules/zram.ko"], b"ELF? kernel/drivers/block/zram/zram.ko")
+
+    def test_newc_is_deterministic_and_aligned(self):
+        ents = emu.vendor_ramdisk_entries(self.d, emu.module_closure(self.d, ["zram"]))
+        a, b = emu.newc_archive(ents), emu.newc_archive(list(ents))
+        self.assertEqual(a, b)
+        self.assertEqual(len(a) % 512, 0)
+        parsed, end = parse_newc(a)
+        self.assertTrue(all(x == 0 for x in a[end:]), "TRAILER 之后只有补齐的 0")
+        self.assertEqual([p[0] for p in parsed], [e[0] for e in ents])
+        for (name, mode, uid, gid, mtime, body), (_n, emode, edata) in zip(parsed, ents):
+            self.assertEqual((mode, uid, gid, mtime), (emode, 0, 0, emu.VR_EPOCH), name)
+            self.assertEqual(body, edata or b"", name)
+        self.assertNotEqual(emu.newc_archive(ents, mtime=1), a)
+
+    def test_vendor_ramdisk_key_covers_module_bytes(self):
+        ents = emu.vendor_ramdisk_entries(self.d, emu.module_closure(self.d, ["zram"]))
+        cpio = emu.newc_archive(ents)
+        key, kh = emu.vendor_ramdisk_key("k" * 64, ["zram"], ents, cpio)
+        self.assertEqual(sorted(key["module_sha256"]), ["lz4_compress.ko", "zram.ko", "zsmalloc.ko"])
+        self.assertEqual(len(kh), 16)
+        (self.d / "kernel/mm/zsmalloc.ko").write_bytes(b"rebuilt with other =m options")
+        ents2 = emu.vendor_ramdisk_entries(self.d, emu.module_closure(self.d, ["zram"]))
+        _key2, kh2 = emu.vendor_ramdisk_key("k" * 64, ["zram"], ents2, emu.newc_archive(ents2))
+        self.assertNotEqual(kh, kh2, "模块内容变了，缓存键必须变")
+        _key3, kh3 = emu.vendor_ramdisk_key("k" * 64, ["zram", "virtio_blk"], ents, cpio)
+        self.assertNotEqual(kh, kh3, "后端的 vendor_modules 变了，缓存键必须变")
+
+
+class CredentialTest(unittest.TestCase):
+    def decode_tmpfiles(self, text):
+        files = {}
+        for line in text.splitlines():
+            typ, path, mode, user, group, age, arg = line.split(" ", 6)
+            self.assertEqual((typ, mode, user, group, age), ("f+~", "0644", "root", "root", "-"), line)
+            files[path] = base64.b64decode(arg).decode()
+        return files
+
+    def test_tmpfiles_round_trip(self):
+        text = emu.guest_tmpfiles(PUBKEY + "\n", "copro-sim")
+        arg = emu.credential_arg("tmpfiles.extra", text)
+        self.assertTrue(arg.startswith("systemd.set_credential_binary=tmpfiles.extra:"))
+        self.assertEqual(base64.b64decode(arg.split(":", 1)[1]).decode(), text)
+        files = self.decode_tmpfiles(text)
+        self.assertEqual(files["/etc/psl/emulator"], "copro-sim\n")
+        self.assertEqual(files[emu.EMU_KEYS_DIR + "/psl"], PUBKEY + "\n")
+        dropin = files[emu.SSHD_DROPIN_PATH]
+        self.assertIn("AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/authorized_keys.d/%u "
+                      + emu.EMU_KEYS_DIR + "/%u\n", dropin)
+
+    def test_image_key_location_is_left_alone(self):
+        text = emu.guest_tmpfiles(PUBKEY, "none")
+        self.assertNotIn("/etc/ssh/authorized_keys.d/", "".join(l.split(" ")[1] for l in text.splitlines()))
+        self.assertFalse([l for l in text.splitlines() if not l.startswith("f+~ ")], "不写 d 行")
+        # sshd 只认第一个 AuthorizedKeysFile：drop-in 必须排在镜像的 10-psl.conf 前面
+        self.assertLess(Path(emu.SSHD_DROPIN_PATH).name, "10-psl.conf")
+
+    def test_bad_inputs_rejected(self):
+        for key, marker in (("", "none"), ("ssh-ed25519 A\nssh-rsa B", "none"), ("not a key", "none"),
+                            (PUBKEY, "two words"), (PUBKEY, 5), (PUBKEY, "")):
+            with self.assertRaises(C.PslError, msg=(key, marker)):
+                emu.guest_tmpfiles(key, marker)
+
+
+class CmdlineTest(unittest.TestCase):
+    BE = {"name": "t", "guest_marker": "copro-sim", "cmdline_extra": []}
+
+    def creds(self, s):
+        out = {}
+        for p in s.split(" "):
+            if p.startswith("systemd.set_credential_binary="):
+                name, b64 = p.split("=", 1)[1].split(":", 1)
+                out[name] = base64.b64decode(b64).decode()
+        return out
+
+    def test_length_with_backend_extra(self):
+        extra = ["psl.test%02d=%s" % (i, "x" * 20) for i in range(25)]          # 后端追加 800 字节
+        self.assertEqual(len(" ".join(extra)) + 1, 800)
+        s = emu.kernel_cmdline(PUBKEY, dict(self.BE, cmdline_extra=extra))
+        self.assertLess(len(s), 2048)
+        self.assertTrue(s.startswith("console=ttyAMA0 panic=-1 psl.root=label:pslroot"))
+        self.assertIn(" psl.test24=", s)
+        self.assertLess(len(emu.kernel_cmdline(PUBKEY, self.BE, legacy_getty=True)), 2048)
+        with self.assertRaises(C.PslError):
+            emu.kernel_cmdline(PUBKEY, dict(self.BE, cmdline_extra=["y" * 1000]), legacy_getty=True)
+
+    def test_emulator_only_adjustments(self):
+        s = emu.kernel_cmdline(PUBKEY, self.BE)
+        self.assertIn("systemd.mask=psl-remoteproc.service", s)
+        self.assertNotIn("serial-getty", s, "镜像有自己的 getty 覆盖版本时不加旧补丁")
+        creds = self.creds(s)
+        dropin = creds["systemd.unit-dropin.psl-zram.service~psl-emu"]
+        for line in ("Restart=on-failure", "RestartSec=5", "StartLimitBurst=4"):
+            self.assertIn(line + "\n", dropin)
+        self.assertIn("$${z##*/}", dropin, "unit 文件里的 $ 要写成 $$")
+        self.assertEqual(self.decode_marker(creds), "copro-sim\n")
+        legacy = emu.kernel_cmdline(PUBKEY, self.BE, legacy_getty=True)
+        self.assertIn("systemd.mask=serial-getty@ttyGS0.service", legacy)
+        self.assertIn("systemd.extra-unit.serial-getty@ttyAMA0.service", self.creds(legacy))
+
+    def decode_marker(self, creds):
+        for line in creds["tmpfiles.extra"].splitlines():
+            if line.split(" ")[1] == emu.MARKER_PATH:
+                return base64.b64decode(line.split(" ", 6)[6]).decode()
+        return None
+
+    def test_getty_override_detection(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            self.assertIsNone(emu.image_has_getty_override(d))
+            (d / "tree.list").write_text("-rw-r--r-- 0 0 1725 1.0 ./etc/systemd/system/serial-getty@.service -> \n")
+            self.assertTrue(emu.image_has_getty_override(d))
+            (d / "tree.list").write_text("-rw-r--r-- 0 0 1502 1.0 ./usr/lib/systemd/system/serial-getty@.service -> \n")
+            self.assertFalse(emu.image_has_getty_override(d))
+        with mock.patch.dict(os.environ, {"PSL_EMU_GETTY_UNIT": "auto"}):
+            self.assertEqual([emu.legacy_getty_wanted(x) for x in (True, False, None)], [False, True, False])
+        with mock.patch.dict(os.environ, {"PSL_EMU_GETTY_UNIT": "1"}):
+            self.assertTrue(emu.legacy_getty_wanted(True))
+        with mock.patch.dict(os.environ, {"PSL_EMU_GETTY_UNIT": "0"}):
+            self.assertFalse(emu.legacy_getty_wanted(False))
+
+
+class ArgvTest(unittest.TestCase):
+    CFG = {"name": "emu-dev", "container": "psl-emu-emu-dev", "image": "psl-emu-qemu:1", "backend": "none",
+           "cpu": "max,pauth-impdef=on", "qemu_binary": None, "qemu_args": ["-device", "x,state={state},n={name}"],
+           "smp": 4, "memory": 2048, "port": 2250, "cmdline": "console=ttyAMA0", "virtfs_model": "none",
+           "base_dir": "/h/out/emu/_base", "base_mount": "/base", "state_dir": "/h/out/emu/emu-dev",
+           "share": "/h/out/emu/emu-dev/share"}
+
+    def opt(self, argv, flag):
+        return [argv[i + 1] for i, a in enumerate(argv) if a == flag]
+
+    def test_qemu_argv(self):
+        a = emu.qemu_argv(self.CFG)
+        self.assertEqual(a[0], "qemu-system-aarch64")
+        self.assertEqual(self.opt(a, "-kernel"), ["/emu/kernel"])
+        self.assertEqual(self.opt(a, "-initrd"), ["/emu/initrd.img"])
+        self.assertEqual(self.opt(a, "-cpu"), ["max,pauth-impdef=on"])
+        drive = self.opt(a, "-drive")[0]
+        self.assertIn("file=/emu/root.qcow2", drive)
+        self.assertIn("discard=unmap", drive)
+        self.assertIn("detect-zeroes=unmap", drive)
+        self.assertIn("hostfwd=tcp::2250-:22", self.opt(a, "-netdev")[0])
+        self.assertIn("security_model=none,", self.opt(a, "-virtfs")[0])
+        self.assertNotIn("fmode", self.opt(a, "-virtfs")[0])
+        self.assertEqual(a[-2:], ["-device", "x,state=/emu,n=emu-dev"])
+        self.assertIn("-no-reboot", a)
+        m = emu.qemu_argv(dict(self.CFG, virtfs_model="mapped-xattr"))
+        self.assertIn("security_model=mapped-xattr,id=share,fmode=0644,dmode=0755", self.opt(m, "-virtfs")[0])
+
+    def test_docker_run_argv(self):
+        a = emu.docker_run_argv(self.CFG)
+        self.assertEqual(a[:4], ["run", "-d", "--name", "psl-emu-emu-dev"])
+        self.assertNotIn("--platform", a, "QEMU 容器按 Docker 的本机平台运行")
+        vols = self.opt(a, "-v")
+        self.assertIn("/h/out/emu/_base:/base:ro", vols)
+        self.assertIn("/h/out/emu/emu-dev:/emu", vols)
+        self.assertIn("/h/out/emu/emu-dev/share:/share", vols)
+        self.assertIn("%s:/opt/psl-emu:ro" % emu.SCRIPTS_DIR, vols)
+        self.assertFalse([v for v in vols if "stageA" in v], "快照模式下容器不碰 stageA")
+        self.assertEqual(self.opt(a, "-p"), ["127.0.0.1:2250:2250"])
+        self.assertIn("psl.emu=emu-dev", self.opt(a, "--label"))
+        i = a.index("psl-emu-qemu:1")
+        self.assertEqual(a[i + 1:i + 3], ["bash", "/opt/psl-emu/run-qemu.sh"])
+        self.assertEqual(a[i + 3:], emu.qemu_argv(self.CFG))
+        legacy = emu.docker_run_argv(dict(self.CFG, base_dir="/w/stageA/out/rootfs", base_mount="/rootfs"))
+        self.assertIn("/w/stageA/out/rootfs:/rootfs:ro", self.opt(legacy, "-v"))
+
+    def test_docker_run_cause(self):
+        c = emu.docker_run_cause
+        self.assertIn("2250", c("Bind for 127.0.0.1:2250 failed: port is already allocated", 2250, "psl-emu-x"))
+        self.assertIn("容器名", c('Conflict. The container name "/psl-emu-x" is already in use by container "ab"',
+                                2250, "psl-emu-x"))
+        self.assertIn("镜像", c("Unable to find image 'nosuch:1' locally", 2250, "psl-emu-x"))
+        self.assertIn("挂载", c("invalid mount config for type bind: bind source path does not exist", 1, "c"))
+        self.assertIn("docker 的输出", c("something else", 1, "c"))
+
+
+class BackendTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.local = root / "local" / "emu" / "backends"
+        self.public = root / "emu" / "backends"
+        self.local.mkdir(parents=True)
+        self.public.mkdir(parents=True)
+        self.stack = contextlib.ExitStack()
+        self.stack.enter_context(mock.patch.object(emu, "LOCAL_BACKENDS_DIR", self.local))
+        self.stack.enter_context(mock.patch.object(emu, "BACKEND_DIRS", (self.local, self.public)))
+
+    def tearDown(self):
+        self.stack.close()
+        self.tmp.cleanup()
+
+    def put(self, d, name, data):
+        (d / (name + ".json")).write_text(json.dumps(data))
+
+    def test_search_order_local_before_public(self):
+        self.put(self.public, "none", {"description": "public none", "guest_packages": ["psl-emu-guest"]})
+        self.put(self.public, "copro-sim", {"description": "public copy"})
+        self.assertEqual(emu.default_backend(), "copro-sim")
+        self.put(self.local, "copro-sim", {"description": "local", "selftest": {"mean_y_range": [1, 2]}})
+        self.assertEqual(emu.list_backends(), ["copro-sim", "none"])
+        be = emu.load_backend("copro-sim")
+        self.assertEqual(be["description"], "local")
+        self.assertTrue(be["local_only"], "local/ 里读到的描述一律 local_only")
+        self.assertTrue(be["source"].endswith("local/emu/backends/copro-sim.json") or "local" in be["source"])
+        none = emu.load_backend("none")
+        self.assertFalse(none["local_only"])
+        self.assertEqual((none["guest_marker"], none["guest_units"], none["guest_user_units"], none["selftest"]),
+                         ("none", [], [], {}))
+
+    def test_default_backend_without_copro_sim(self):
+        self.put(self.public, "none", {})
+        self.assertEqual(emu.default_backend(), "none")
+
+    def test_validation(self):
+        bad = {
+            "marker-int": {"guest_marker": 5},
+            "marker-empty": {"guest_marker": ""},
+            "marker-space": {"guest_marker": "a b"},
+            "units": {"guest_units": "psl-copro-sim.service"},
+            "user-units": {"guest_user_units": [1]},
+            "avail": {"available": "yes"},
+            "range": {"selftest": {"mean_y_range": [2, 1]}},
+            "regex": {"selftest": {"system_name_regex": "("}},
+            "logs": {"selftest": {"logs": [{"regex": "x"}]}},
+            "probe": {"selftest": {"copro_probe": {"args": "lookup", "regex": "x"}}},
+            "sel": {"selftest": []},
+            "img": {"qemu_image": 3},
+        }
+        for name, data in bad.items():
+            self.put(self.public, name, data)
+            with self.assertRaises(C.PslError, msg=name):
+                emu.load_backend(name)
+        self.put(self.public, "secret", {"local_only": True})
+        with self.assertRaises(C.PslError):
+            emu.load_backend("secret")
+        self.put(self.local, "secret", {"local_only": True})
+        self.assertTrue(emu.load_backend("secret")["local_only"])
+        for name in ("nosuch", "", "../none", None):
+            with self.assertRaises(C.PslError, msg=name):
+                emu.load_backend(name)
+
+    def test_current_backend_fills_new_fields(self):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(emu, "STATE_ROOT", Path(t)):
+            with self.assertRaises(C.PslError):
+                emu.current_backend("old")
+            (Path(t) / "old").mkdir()
+            (Path(t) / "old" / "emu.json").write_text(json.dumps(
+                {"backend_descriptor": {"name": "copro-sim", "guest_packages": ["psl-emu-guest"]}}))
+            be = emu.current_backend("old")
+            self.assertEqual((be["guest_packages"], be["guest_units"], be["selftest"]), (["psl-emu-guest"], [], {}))
+
+
+def qcow2_header(backing, vsize=4 << 30):
+    b = backing.encode()
+    hdr = b"QFI\xfb" + (3).to_bytes(4, "big") + (104).to_bytes(8, "big") + len(b).to_bytes(4, "big") \
+        + (16).to_bytes(4, "big") + vsize.to_bytes(8, "big")
+    return hdr + b"\0" * (104 - len(hdr)) + b
+
+
+class SharedFilesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / "emu"
+        self.root.mkdir()
+        self.stack = contextlib.ExitStack()
+        for attr, sub in (("STATE_ROOT", ""), ("BASE_DIR", "_base"), ("CACHE_DIR", "_cache"), ("LOCK_DIR", "_lock")):
+            self.stack.enter_context(mock.patch.object(emu, attr, self.root / sub if sub else self.root))
+        self.stack.enter_context(quiet())
+
+    def tearDown(self):
+        self.stack.close()
+        self.tmp.cleanup()
+
+    def instance(self, name, backing_host=None, qcow2_backing=None, cache=None):
+        d = self.root / name
+        d.mkdir()
+        st = {}
+        if backing_host:
+            st["overlay"] = {"backing_host": backing_host, "backing": "/base/" + Path(backing_host).name,
+                             "snapshot": True}
+        if cache:
+            st["vendor_ramdisk"] = {"file": cache}
+        (d / "emu.json").write_text(json.dumps(st))
+        if qcow2_backing:
+            (d / "root.qcow2").write_bytes(qcow2_header(qcow2_backing))
+        return d
+
+    def test_qcow2_info(self):
+        p = self.root / "x.qcow2"
+        p.write_bytes(qcow2_header("/base/rootfs-0123456789abcdef.ext4"))
+        self.assertEqual(emu.qcow2_info(p), {"version": 3, "virtual_size": 4 << 30,
+                                             "backing": "/base/rootfs-0123456789abcdef.ext4"})
+        p.write_bytes(b"not a qcow2 file at all, but long enough......")
+        self.assertEqual(emu.qcow2_info(p), {})
+        self.assertEqual(emu.qcow2_info(self.root / "missing"), {})
+
+    def test_shared_snapshot_is_removed_with_its_last_user(self):
+        base, cache = self.root / "_base", self.root / "_cache"
+        base.mkdir()
+        cache.mkdir()
+        for n in ("rootfs-aaaa.ext4", "rootfs-bbbb.ext4", ".rootfs-cccc.tmp-1"):
+            (base / n).write_text(n)
+        for k in ("k1", "k2"):
+            (cache / ("vendor-ramdisk-%s.cpio.lz4" % k)).write_text(k)
+            (cache / ("vendor-ramdisk-%s.json" % k)).write_text("{}")
+        i1 = self.instance("i1", backing_host=str(base / "rootfs-aaaa.ext4"), cache="vendor-ramdisk-k1.cpio.lz4")
+        i2 = self.instance("i2", qcow2_backing="/base/rootfs-aaaa.ext4")
+        removed = emu.gc_shared()
+        self.assertEqual(sorted(p.name for p in base.iterdir()), ["rootfs-aaaa.ext4"])
+        self.assertEqual(sorted(p.name for p in cache.iterdir()), ["vendor-ramdisk-k1.cpio.lz4", "vendor-ramdisk-k1.json"])
+        self.assertEqual(len(removed), 4)
+        import shutil
+        shutil.rmtree(str(i1))
+        emu.gc_shared()
+        self.assertTrue((base / "rootfs-aaaa.ext4").exists(), "i2 还在用（qcow2 头里的后备文件）")
+        self.assertEqual(list(cache.iterdir()), [])
+        shutil.rmtree(str(i2))
+        emu.gc_shared()
+        self.assertEqual(list(base.iterdir()), [])
+
+    def make_stagea(self, content=b"ext4" * 4096, sha=None, newer_image=False):
+        d = Path(self.tmp.name) / "stageA-rootfs"
+        d.mkdir(exist_ok=True)
+        img = d / "psl-rootfs-aarch64.ext4"
+        img.write_bytes(content)
+        sums = d / "SHA256SUMS"
+        sums.write_text("%s  psl-rootfs-aarch64.ext4\n" % (sha or emu._sha(content)))
+        t = time.time() - 100
+        os.utime(str(sums), (t, t))
+        os.utime(str(img), (t + (10 if newer_image else 0),) * 2)
+        return {"rootfs": {"path": str(img), "sums": str(sums), "sha256": sha or emu._sha(content)}}
+
+    def test_base_snapshot(self):
+        art = self.make_stagea()
+        b1 = emu.ensure_base_snapshot(art)
+        want = art["rootfs"]["sha256"]
+        if not b1["snapshot"]:
+            self.skipTest("临时目录所在的文件系统不支持零拷贝克隆")
+        p = Path(b1["path"])
+        self.assertEqual(p.name, "rootfs-%s.ext4" % want[:16])
+        self.assertEqual(p.read_bytes(), Path(art["rootfs"]["path"]).read_bytes())
+        self.assertEqual(p.stat().st_mode & 0o777, 0o444)
+        self.assertEqual(emu.ensure_base_snapshot(art)["path"], str(p), "同一个 sha 复用")
+        # stageA 改写原文件，快照不变
+        Path(art["rootfs"]["path"]).write_bytes(b"rewritten in place")
+        self.assertEqual(emu._sha(p.read_bytes()), want)
+
+    def test_base_snapshot_refusals_leave_nothing(self):
+        art = self.make_stagea(sha="0" * 64)
+        with self.assertRaises(C.PslError):
+            emu.ensure_base_snapshot(art)
+        art = self.make_stagea(newer_image=True)
+        with self.assertRaises(C.PslError):
+            emu.ensure_base_snapshot(art)
+        base = self.root / "_base"
+        self.assertEqual(list(base.iterdir()) if base.exists() else [], [])
+
+    def test_clone_file_never_copies(self):
+        src = self.root / "src"
+        src.write_bytes(b"x" * 10000)
+        dst = self.root / "dst"
+        if emu.clone_file(src, dst):
+            self.assertEqual(dst.read_bytes(), src.read_bytes())
+            self.assertFalse(emu.clone_file(src, dst), "目标已存在时失败")
+        else:
+            self.assertFalse(dst.exists(), "不能克隆时不留下文件")
+        with mock.patch.object(sys, "platform", "sunos5"):
+            self.assertFalse(emu.clone_file(src, self.root / "dst2"))
+
+    def test_rootfs_and_boot_checks(self):
+        art = {"rootfs": {"sha256": "n" * 64, "path": "/nonexistent", "sums": "/nonexistent"}}
+        snap = self.root / "_base"
+        snap.mkdir()
+        (snap / "rootfs-old.ext4").write_text("old")
+        st = {"base": {"rootfs": {"sha256": "o" * 64}}, "overlay": {"snapshot": True,
+                                                                   "backing_host": str(snap / "rootfs-old.ext4")}}
+        emu.check_rootfs("i", st, art)                     # 有快照：只提示，不拒绝
+        st["overlay"]["snapshot"] = False
+        with self.assertRaises(C.PslError):
+            emu.check_rootfs("i", st, art)                 # 没有快照：拒绝
+        st["overlay"] = {"snapshot": True, "backing_host": str(snap / "gone.ext4")}
+        with self.assertRaises(C.PslError):
+            emu.check_rootfs("i", st, art)                 # 快照不见了：拒绝
+        rec = {"base": {"kernel": {"sha256": "a" * 64}, "initramfs": {"sha256": "b" * 64}}}
+        cur = {"kernel": {"sha256": "a" * 64}, "initramfs": {"sha256": "c" * 64}}
+        with self.assertRaises(C.PslError):
+            emu.check_base("i", rec, cur)
+        self.assertEqual(emu.check_base("i", rec, cur, allow_boot_update=True), ["initramfs"])
+        self.assertEqual(emu.check_base("i", rec, dict(cur, initramfs={"sha256": "b" * 64})), [])
+
+
+class LockTest(unittest.TestCase):
+    def test_reentrant_and_exclusive(self):
+        with tempfile.TemporaryDirectory() as t, quiet():
+            path = Path(t) / "_lock" / "x.lock"
+            probe = ("import fcntl,os,sys; fd=os.open(sys.argv[1], os.O_RDWR)\n"
+                     "try:\n fcntl.flock(fd, fcntl.LOCK_EX|fcntl.LOCK_NB); print('free')\n"
+                     "except OSError:\n print('busy')\n")
+            with emu._flock(path, "test"):
+                with emu._flock(path, "nested"):          # 同一进程可重入（start --fresh 内部调用 stop）
+                    pass
+                out = subprocess.run([sys.executable, "-c", probe, str(path)], stdout=subprocess.PIPE,
+                                     text=True).stdout.strip()
+                self.assertEqual(out, "busy")
+                self.assertIn("pid %d test" % os.getpid(), path.read_text())
+                code = ("import sys; sys.path.insert(0, sys.argv[2]); from pathlib import Path\n"
+                        "from psl import emu, common as C\n"
+                        "try:\n with emu._flock(Path(sys.argv[1]), 'other', timeout=1): print('got')\n"
+                        "except C.PslError as e:\n print('timeout')\n")
+                out = subprocess.run([sys.executable, "-c", code, str(path), str(C.DEVTOOLS)],
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout.strip()
+                self.assertEqual(out, "timeout")
+            out = subprocess.run([sys.executable, "-c", probe, str(path)], stdout=subprocess.PIPE,
+                                 text=True).stdout.strip()
+            self.assertEqual(out, "free")
+
+
+if __name__ == "__main__":
+    unittest.main()

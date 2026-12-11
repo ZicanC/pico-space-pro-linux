@@ -1,0 +1,56 @@
+# abi-check.sh 2026-12-10T22:13:34Z; stock BTF: /stageb/out/modbuild/stock-vmlinux.btf; v1.30
+== /stageb/out/modbuild/abi-probe/psl_abi_probe.ko
+  stock BTF: 167126 types; ours: 12101 types
+  enum     identical   523  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF   207  fwd/collision 1
+  struct   identical  2359  identical-with-vendor-padding   1  DIFFERENT    0  not in stock BTF   693  fwd/collision 0
+  typedef  identical   525  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF   133  fwd/collision 0
+  union    identical    30  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     9  fwd/collision 0
+  
+  == types whose layout differs (stock vs ours): 0
+  full report: out/modbuild/abi-check/psl_abi_probe.report
+== /stageb/out/modbuild/stubs/psl_ipc_logging_stub/psl_ipc_logging_stub.ko
+  stock BTF: 167126 types; ours: 1392 types
+  enum     identical    15  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  struct   identical   222  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     1  fwd/collision 0
+  typedef  identical   115  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  union    identical     4  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  
+  == types whose layout differs (stock vs ours): 0
+  full report: out/modbuild/abi-check/psl_ipc_logging_stub.report
+== /stageb/out/modbuild/stubs/psl_msm_pcie_stub/psl_msm_pcie_stub.ko
+  stock BTF: 167126 types; ours: 1730 types
+  enum     identical    26  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     3  fwd/collision 0
+  struct   identical   265  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     3  fwd/collision 0
+  typedef  identical   130  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  union    identical     4  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  
+  == types whose layout differs (stock vs ours): 0
+  full report: out/modbuild/abi-check/psl_msm_pcie_stub.report
+== /stageb/out/modbuild/test/cfi_neg/psl_test_cfi_neg.ko
+  stock BTF: 167126 types; ours: 1477 types
+  enum     identical    22  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  struct   identical   240  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  typedef  identical   114  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  union    identical     4  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  
+  == types whose layout differs (stock vs ours): 0
+  full report: out/modbuild/abi-check/psl_test_cfi_neg.report
+== /stageb/out/modbuild/test/mod_a/psl_test_a.ko
+  stock BTF: 167126 types; ours: 1817 types
+  enum     identical    32  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  struct   identical   266  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     5  fwd/collision 0
+  typedef  identical   130  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  union    identical     4  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  
+  == types whose layout differs (stock vs ours): 0
+  full report: out/modbuild/abi-check/psl_test_a.report
+== /stageb/out/modbuild/test/mod_b/psl_test_b.ko
+  stock BTF: 167126 types; ours: 1514 types
+  enum     identical    22  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  struct   identical   244  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     1  fwd/collision 0
+  typedef  identical   117  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  union    identical     4  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  
+  == types whose layout differs (stock vs ours): 0
+  full report: out/modbuild/abi-check/psl_test_b.report
+RESULT: OK (exit 0)

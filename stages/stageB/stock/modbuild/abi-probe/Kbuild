@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0
+# ABI probe: never loaded.  It only exists to make the compiler emit debug info for every
+# type that the listed headers define (-fno-eliminate-unused-debug-types), so that the
+# resulting BTF can be compared with the BTF embedded in the stock kernel Image.
+obj-m := psl_abi_probe.o
+ccflags-y += -fno-eliminate-unused-debug-types

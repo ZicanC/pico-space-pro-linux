@@ -1,0 +1,64 @@
+# p1-infra P1-0 baseline summary  2026-12-10T23:56:12Z
+# runner: stock/bringup/run-stock.sh --icount --log p1-infra-p10-baseline[-b] --wait 140 --transcript logs/p1-infra-p10-baseline[-b].transcript --expect ...
+# module order: stock/boot/copro-modules.order with the two stubs substituted
+#
+# IMPORTANT: two device-model states were used during this task.
+#  (A) skeleton vivian-ep (all BAR reads 0, transcript v1) = what the P0 critic ran: run at ~23:45Z;
+#      result and comparison with the critic in logs/p1-infra-p10-summary-skeleton.log (raw logs overwritten).
+#  (B) the rebuilt shared volume psl-stageb-qemu (binary built 23:52:35Z, in-progress device model of the
+#      P1 device-model work, transcript v2, many 'X model unimplemented' lines): the runs below.
+#  The P1-0 checks (13/13, copro_pcie probe, 32 MSI MME=5) hold in both; transcripts are not comparable.
+## (B) verdict lines
+[bringup] exit=0 wall=9s
+[bringup] init: psl-init: done: modules ok=13 failed=0 payload_rc=0
+[bringup] kernel panic lines: 0
+[bringup] info copro_pcie probe: yes (3 lines)
+[bringup] info 32 MSI (MME=5): yes (3 lines)
+[bringup] info liteipc domains online: yes (15 lines)
+[bringup] info handshake timeout: yes (2 lines)
+[bringup] info /dev/lq during payload: yes (1 lines)
+[bringup] expect OK (3 lines): copro PCI driver probed successfully\.
+[bringup] expect OK (3 lines): MSI@0x50 enabled=1 capable=32 \(MMC=5\) enabled_vectors=32 \(MME=5\)
+[bringup] expect OK (1 lines): ^psl-init: done: modules ok=13 failed=0
+[bringup] expect OK (1 lines): ^bringup: devnode /dev/lq present
+[bringup] transcript: /stageb/logs/p1-infra-p10-baseline.transcript 817 lines sha256 8653ec278d619730abcb391dfc8f74e82c76743a91dd351fb400fa3fc19501fe
+[bringup] verdict=PASS
+# kernel: /fw/boot/boot/kernel sha256 7613a243c4aee551
+# dtb: /stageb/out/dts/virt-copro-smp1.dtb sha256 bbe3515bd10e3185
+# initramfs: /stageb/out/bringup/p1-infra-p10-baseline/initramfs.cpio.gz wrote /stageb/out/bringup/p1-infra-p10-baseline/initramfs.cpio.gz (1920345 bytes, sha256 79959a9985a9326a, 13 modules, payload: /stageb/stock/bringup/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 4c60a7c7030f373b built 2026-12-10T23:52:35Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+## (B) determinism: baseline vs baseline-b (same QEMU binary, see headers)
+serial log diff lines (minus '# ' header and [bringup] trailer): 0
+8653ec278d619730abcb391dfc8f74e82c76743a91dd351fb400fa3fc19501fe  logs/p1-infra-p10-baseline.transcript
+8653ec278d619730abcb391dfc8f74e82c76743a91dd351fb400fa3fc19501fe  logs/p1-infra-p10-baseline-b.transcript
+## (B) transcript v2 line classes
+ 357 A bar2
+ 214 A bar0
+ 128 A bar4
+ 100 S pci.mask
+  11 S pci
+   6 X model
+   1  X model unimplemented mod=vivian-dw fn=bar0_read
+   1  X model unimplemented mod=vivian-dw fn=bar0_write
+   1  X model unimplemented mod=vivian-dw fn=fallback_read
+   1  X model unimplemented mod=vivian-dw fn=fallback_write
+   1  X model unimplemented mod=vivian-mbox fn=bar0_read
+   1  X model unimplemented mod=vivian-mbox fn=bar0_write
+## (B) timing (guest uptime s); (A) values from the skeleton summary
+event                                           (B) model
+>>> insmod [0-9]+ copro_pcie                     1.835221
+copro PCI driver probed successfully             1.846130
+ipc domain 4 set to online                       2.146781
+rsc_tbl_ready irq registered                     2.444251
+lq failed to create AP instance                 80.610862
+lq failed to send command                        3.297554
+wait for copro handshake request timeout       123.877259
+lq 'failed to send command' (-110) lines incl. the DMESG copy: 102 (critic skeleton run logs/critic-emu-p10-icount-a.log: also 102)
+## (B) checks
+    MSI@0x50 enabled=1 capable=32 (MMC=5) enabled_vectors=32 (MME=5) 64bit=1 maskable=1 addr=0x0000000008090040 data=0x0
+[    1.846130][  T207] [00:00:01](0)[207|kmodload]copro_pci_probe: copro PCI driver probed successfully.
+[    1.844355][  T207] [00:00:01](0)[207|kmodload]copro_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
+bringup: litequeue state 'offline' at uptime=2.68
+bringup: devnode /dev/lq present at uptime=81.23 (t+78s)
+bringup: litequeue state 'online' at uptime=81.24 (t+78s)
+oops/WARN/BUG/panic lines: 0

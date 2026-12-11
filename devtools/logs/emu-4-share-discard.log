@@ -1,0 +1,14 @@
+# 9p 共享目录（两个方向）与 discard  2026-12-11T00:06:55Z
+$ （宿主）写 out/emu/emu-dev/share/host-file.txt；客体读，再以 psl 用户写 guest-file.txt：
+written on the host at 2026-12-11T00:06:55Z
+-rw-r--r-- 1 psl psl 28 Dec 11 00:06 /mnt/host/guest-file.txt
+$ （宿主）读客体写的文件：
+-rw-r--r--@ 28 out/emu/emu-dev/share/guest-file.txt
+written in the guest by psl
+
+## discard：客体写 128 MiB 再删掉并 fstrim，覆盖层应缩回去
+覆盖层磁盘占用（开始）: 7.1 MiB
+wrote 128MiB
+覆盖层磁盘占用（写入后）: 144.1 MiB
+/: 3.1 GiB (3303010304 bytes) trimmed
+覆盖层磁盘占用（rm + fstrim 后）: 16.1 MiB

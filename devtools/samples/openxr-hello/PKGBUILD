@@ -1,0 +1,23 @@
+# openxr-hello: pacman package of this project (PSL template openxr-app).
+# Build: psl pkg build <project dir> (makepkg in the SDK, result goes to the local repo psl-local),
+#        then psl pkg install openxr-hello (or psl deploy --pkg).
+# Sources are the project's own files: add new source files to source=() (and a SKIP to sha256sums).
+pkgname=openxr-hello
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="openxr-hello: headless OpenXR client (PSL openxr-app template)"
+arch=(aarch64)
+license=(0BSD)   # template default, change to your project's license
+depends=(glibc openxr)
+makedepends=(cmake ninja pkgconf)
+source=(CMakeLists.txt main.c)
+sha256sums=(SKIP SKIP)
+
+build() {
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

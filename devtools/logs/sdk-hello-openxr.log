@@ -1,0 +1,45 @@
+# hello-openxr：在 SDK 里用 /opt/psl-sdk/toolchain.cmake 编一个链接 libopenxr_loader 的 C 程序（目录先从 sdk/tests/hello-openxr 复制到 out/tmp/sdk-hello-openxr）
+$ python3 bin/psl sdk run -w out/tmp/sdk-hello-openxr -- sh -c cmake\ -S\ .\ -B\ build\ -G\ Ninja\ -DCMAKE_TOOLCHAIN_FILE=/opt/psl-sdk/toolchain.cmake\ \>\ /tmp/cmake.log\ 2\>\&1\ \|\|\ \{\ cat\ /tmp/cmake.log\;\ exit\ 1\;\ \}\;\ grep\ -E\ \"PSL:\|compiler\ identification\"\ /tmp/cmake.log\;\ cmake\ --build\ build\ \&\&\ ./build/hello-openxr\ \&\&\ readelf\ -h\ build/hello-openxr\ \|\ grep\ -E\ \"Class\|Type\|Machine\"\ \&\&\ readelf\ -d\ build/hello-openxr\ \|\ grep\ NEEDED 
+# 开始 2026-12-10 19:00:08 EST；cwd=devtools
+--- stdout ---
+-- The C compiler identification is GNU 16.1.1
+-- PSL: PSL_SDK=TRUE PSL_SDK_MODE=native CMAKE_CROSSCOMPILING=FALSE
+-- PSL: C compiler=/usr/bin/gcc (GNU 16.1.1) target= sysroot=
+-- PSL: OpenXR_DIR=/usr/lib/cmake/openxr headers=/usr/include
+-- PSL: pkg-config openxr 1.1: cflags=-I/usr/include ldflags=-L/usr/lib;-lopenxr_loader
+[1/2] Building C object CMakeFiles/hello-openxr.dir/hello.c.o
+[2/2] Linking C executable hello-openxr
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+  Class:                             ELF64
+  Type:                              DYN (Position-Independent Executable file)
+  Machine:                           AArch64
+ 0x0000000000000001 (NEEDED)             Shared library: [libopenxr_loader.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [ld-linux-aarch64.so.1]
+--- 退出码 0，用时 0.81 s ---
+
+$ ls -ln out/tmp/sdk-hello-openxr/build/hello-openxr 
+# 开始 2026-12-10 19:00:09 EST；cwd=devtools
+--- stdout ---
+-rwxr-xr-x@ 1 501  20  81016 Dec 10 19:00 out/tmp/sdk-hello-openxr/build/hello-openxr
+--- 退出码 0，用时 0.22 s ---
+
+$ id -u 
+# 开始 2026-12-10 19:00:09 EST；cwd=devtools
+--- stdout ---
+501
+--- 退出码 0，用时 0.22 s ---
+
+$ file out/tmp/sdk-hello-openxr/build/hello-openxr 
+# 开始 2026-12-10 19:00:10 EST；cwd=devtools
+--- stdout ---
+out/tmp/sdk-hello-openxr/build/hello-openxr: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=f7ff83cc813ae8e5e3ba5061ad5b8641970e096a, for GNU/Linux 3.7.0, not stripped
+--- 退出码 0，用时 0.21 s ---
+
+# 宿主可以修改、删除容器里生成的文件：
+$ touch out/tmp/sdk-hello-openxr/build/hello-openxr 
+# 开始 2026-12-10 19:00:10 EST；cwd=devtools
+--- stdout ---
+--- 退出码 0，用时 0.21 s ---
+
+$ rm -rf out/tmp/sdk-hello-openxr  → 退出码 0（已删除）

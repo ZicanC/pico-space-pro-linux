@@ -1,0 +1,277 @@
+# setup-ack.sh 2026-12-10T21:49:04Z
+tarball: android16-6.12.58_r00.tar.gz 254649722 bytes sha256 ef27bb0c364fd5f926399b2471d72c1332e72118f54691730d1edfa00d8421ac
+tree id 9d7e746931e984a911078180818795d7f4e88d62 verified (tag android16-6.12.58_r00 = commit bb362a4b5ee3881ccfd3a565d7560dee2c7155e6)
+RESULT: OK - every CRC recorded in the stock modules agrees with the recovered tables
+stock.config == IKCONFIG of the Image == stock-gki-6.12.58-android16.config
+patch already applied: 0001-stock-compat-make-THP_SWAP-selectable.patch
+patch already applied: 0002-stock-compat-vendor-struct-layouts.patch
+build tree up to date (stamp 83990e53d6f385f5921bd70eec334c6b50b83545d504a1e5bbf129e055bebcfc)
+kernelrelease: 6.12.58-android16-6-maybe-dirty-4k
+Module.symvers: 14173 lines (recovered stock CRCs)
+== config difference: stock IKCONFIG (-) vs build tree (+)
+-ANDROID_BINDER_IPC_RUST m
++ASHMEM_C y
+-ASHMEM_RUST y
+ AS_VERSION 190001 -> 190107
+-BINDGEN_VERSION_TEXT "bindgen 0.69.5"
+-BLK_DEV_RUST_NULL n
++CC_HAS_COUNTED_BY y
+ CC_VERSION_TEXT "Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460)" -> "Debian clang version 19.1.7 (3+b1)"
+ CLANG_VERSION 190001 -> 190107
+-HAVE_CFI_ICALL_NORMALIZE_INTEGERS_RUSTC y
+-HAVE_RUST y
+ LLD_VERSION 190001 -> 190107
+ PAHOLE_VERSION 125 -> 130
+-RUST y
+-RUSTC_CLANG_LLVM_COMPATIBLE y
+ RUSTC_LLVM_MAJOR_VERSION 19 -> 0
+ RUSTC_LLVM_VERSION 190001 -> 0
+-RUSTC_SUPPORTS_ARM64 y
+ RUSTC_VERSION 108200 -> 0
+-RUSTC_VERSION_TEXT "rustc 1.82.0-dev (f6e511eec 2024-10-15) (Android Rust Toolchain version linux-12909517)"
+-RUST_BUILD_ASSERT_ALLOW n
+-RUST_DEBUG_ASSERTIONS n
+-RUST_FW_LOADER_ABSTRACTIONS n
+-RUST_INLINE_HELPERS y
+-RUST_IS_AVAILABLE y
+-RUST_OVERFLOW_CHECKS y
+-RUST_PHYLIB_ABSTRACTIONS n
+== toolchain
+Debian clang version 19.1.7 (3+b1)
+Debian LLD 19.1.7 (compatible with GNU linkers)
+vermagic expected: 6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64
+1.5G	/ack/src
+28M	/ack/out/stock
+# done 2026-12-10T21:49:06Z
+
+# setup-ack.sh 2026-12-10T21:51:12Z
+tarball: android16-6.12.58_r00.tar.gz 254649722 bytes sha256 ef27bb0c364fd5f926399b2471d72c1332e72118f54691730d1edfa00d8421ac
+tree id 9d7e746931e984a911078180818795d7f4e88d62 verified (tag android16-6.12.58_r00 = commit bb362a4b5ee3881ccfd3a565d7560dee2c7155e6)
+RESULT: OK - every CRC recorded in the stock modules agrees with the recovered tables
+stock.config == IKCONFIG of the Image == stock-gki-6.12.58-android16.config
+patch already applied: 0001-stock-compat-make-THP_SWAP-selectable.patch
+patch already applied: 0002-stock-compat-vendor-struct-layouts.patch
+configure /ack/out/stock
+kernelrelease: 6.12.58-android16-6-maybe-dirty-4k
+Module.symvers: 14173 lines (recovered stock CRCs)
+== config difference: stock IKCONFIG (-) vs build tree (+)
+-ANDROID_BINDER_IPC_RUST m
++ASHMEM_C y
+-ASHMEM_RUST y
+ AS_VERSION 190001 -> 190107
+-BINDGEN_VERSION_TEXT "bindgen 0.69.5"
+-BLK_DEV_RUST_NULL n
++CC_HAS_COUNTED_BY y
+ CC_VERSION_TEXT "Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460)" -> "Debian clang version 19.1.7 (3+b1)"
+ CLANG_VERSION 190001 -> 190107
+-HAVE_CFI_ICALL_NORMALIZE_INTEGERS_RUSTC y
+-HAVE_RUST y
+ LLD_VERSION 190001 -> 190107
+ PAHOLE_VERSION 125 -> 130
+-RUST y
+-RUSTC_CLANG_LLVM_COMPATIBLE y
+ RUSTC_LLVM_MAJOR_VERSION 19 -> 0
+ RUSTC_LLVM_VERSION 190001 -> 0
+-RUSTC_SUPPORTS_ARM64 y
+ RUSTC_VERSION 108200 -> 0
+-RUSTC_VERSION_TEXT "rustc 1.82.0-dev (f6e511eec 2024-10-15) (Android Rust Toolchain version linux-12909517)"
+-RUST_BUILD_ASSERT_ALLOW n
+-RUST_DEBUG_ASSERTIONS n
+-RUST_FW_LOADER_ABSTRACTIONS n
+-RUST_INLINE_HELPERS y
+-RUST_IS_AVAILABLE y
+-RUST_OVERFLOW_CHECKS y
+-RUST_PHYLIB_ABSTRACTIONS n
+== toolchain
+Debian clang version 19.1.7 (3+b1)
+Debian LLD 19.1.7 (compatible with GNU linkers)
+vermagic expected: 6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64
+1.5G	/ack/src
+28M	/ack/out/stock
+# done 2026-12-10T21:51:25Z
+
+# setup-ack.sh 2026-12-10T22:10:18Z
+tarball: android16-6.12.58_r00.tar.gz 254649722 bytes sha256 ef27bb0c364fd5f926399b2471d72c1332e72118f54691730d1edfa00d8421ac
+tree id 9d7e746931e984a911078180818795d7f4e88d62 verified (tag android16-6.12.58_r00 = commit bb362a4b5ee3881ccfd3a565d7560dee2c7155e6)
+RESULT: OK - every CRC recorded in the stock modules agrees with the recovered tables
+stock.config == IKCONFIG of the Image == stock-gki-6.12.58-android16.config
+patch already applied: 0001-stock-compat-make-THP_SWAP-selectable.patch
+patch already applied: 0002-stock-compat-vendor-struct-layouts.patch
+build tree up to date (stamp 1f80f09ab1d224460e8bac2397673397dc35a35934b44d265f9817ea656974e8)
+kernelrelease: 6.12.58-android16-6-maybe-dirty-4k
+Module.symvers: 14173 lines (recovered stock CRCs)
+== config difference: stock IKCONFIG (-) vs build tree (+)
+-ANDROID_BINDER_IPC_RUST m
++ASHMEM_C y
+-ASHMEM_RUST y
+ AS_VERSION 190001 -> 190107
+-BINDGEN_VERSION_TEXT "bindgen 0.69.5"
+-BLK_DEV_RUST_NULL n
++CC_HAS_COUNTED_BY y
+ CC_VERSION_TEXT "Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460)" -> "Debian clang version 19.1.7 (3+b1)"
+ CLANG_VERSION 190001 -> 190107
+-HAVE_CFI_ICALL_NORMALIZE_INTEGERS_RUSTC y
+-HAVE_RUST y
+ LLD_VERSION 190001 -> 190107
+ PAHOLE_VERSION 125 -> 130
+-RUST y
+-RUSTC_CLANG_LLVM_COMPATIBLE y
+ RUSTC_LLVM_MAJOR_VERSION 19 -> 0
+ RUSTC_LLVM_VERSION 190001 -> 0
+-RUSTC_SUPPORTS_ARM64 y
+ RUSTC_VERSION 108200 -> 0
+-RUSTC_VERSION_TEXT "rustc 1.82.0-dev (f6e511eec 2024-10-15) (Android Rust Toolchain version linux-12909517)"
+-RUST_BUILD_ASSERT_ALLOW n
+-RUST_DEBUG_ASSERTIONS n
+-RUST_FW_LOADER_ABSTRACTIONS n
+-RUST_INLINE_HELPERS y
+-RUST_IS_AVAILABLE y
+-RUST_OVERFLOW_CHECKS y
+-RUST_PHYLIB_ABSTRACTIONS n
+== toolchain
+Debian clang version 19.1.7 (3+b1)
+Debian LLD 19.1.7 (compatible with GNU linkers)
+vermagic expected: 6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64
+1.5G	/ack/src
+28M	/ack/out/stock
+# done 2026-12-10T22:10:20Z
+
+# setup-ack.sh 2026-12-10T22:11:18Z
+tarball: android16-6.12.58_r00.tar.gz 254649722 bytes sha256 ef27bb0c364fd5f926399b2471d72c1332e72118f54691730d1edfa00d8421ac
+tree id 9d7e746931e984a911078180818795d7f4e88d62 verified (tag android16-6.12.58_r00 = commit bb362a4b5ee3881ccfd3a565d7560dee2c7155e6)
+RESULT: OK - every CRC recorded in the stock modules agrees with the recovered tables
+stock.config == IKCONFIG of the Image == stock-gki-6.12.58-android16.config
+reset: removing /ack/src /ack/out/stock
+extract android16-6.12.58_r00 -> /ack/src
+apply: 0001-stock-compat-make-THP_SWAP-selectable.patch
+apply: 0002-stock-compat-vendor-struct-layouts.patch
+configure /ack/out/stock
+kernelrelease: 6.12.58-android16-6-maybe-dirty-4k
+Module.symvers: 14173 lines (recovered stock CRCs)
+== config difference: stock IKCONFIG (-) vs build tree (+)
+-ANDROID_BINDER_IPC_RUST m
++ASHMEM_C y
+-ASHMEM_RUST y
+ AS_VERSION 190001 -> 190107
+-BINDGEN_VERSION_TEXT "bindgen 0.69.5"
+-BLK_DEV_RUST_NULL n
++CC_HAS_COUNTED_BY y
+ CC_VERSION_TEXT "Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460)" -> "Debian clang version 19.1.7 (3+b1)"
+ CLANG_VERSION 190001 -> 190107
+-HAVE_CFI_ICALL_NORMALIZE_INTEGERS_RUSTC y
+-HAVE_RUST y
+ LLD_VERSION 190001 -> 190107
+ PAHOLE_VERSION 125 -> 130
+-RUST y
+-RUSTC_CLANG_LLVM_COMPATIBLE y
+ RUSTC_LLVM_MAJOR_VERSION 19 -> 0
+ RUSTC_LLVM_VERSION 190001 -> 0
+-RUSTC_SUPPORTS_ARM64 y
+ RUSTC_VERSION 108200 -> 0
+-RUSTC_VERSION_TEXT "rustc 1.82.0-dev (f6e511eec 2024-10-15) (Android Rust Toolchain version linux-12909517)"
+-RUST_BUILD_ASSERT_ALLOW n
+-RUST_DEBUG_ASSERTIONS n
+-RUST_FW_LOADER_ABSTRACTIONS n
+-RUST_INLINE_HELPERS y
+-RUST_IS_AVAILABLE y
+-RUST_OVERFLOW_CHECKS y
+-RUST_PHYLIB_ABSTRACTIONS n
+== toolchain
+Debian clang version 19.1.7 (3+b1)
+Debian LLD 19.1.7 (compatible with GNU linkers)
+vermagic expected: 6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64
+1.5G	/ack/src
+28M	/ack/out/stock
+# done 2026-12-10T22:11:36Z
+
+# setup-ack.sh 2026-12-10T22:11:37Z
+tarball: android16-6.12.58_r00.tar.gz 254649722 bytes sha256 ef27bb0c364fd5f926399b2471d72c1332e72118f54691730d1edfa00d8421ac
+tree id 9d7e746931e984a911078180818795d7f4e88d62 verified (tag android16-6.12.58_r00 = commit bb362a4b5ee3881ccfd3a565d7560dee2c7155e6)
+RESULT: OK - every CRC recorded in the stock modules agrees with the recovered tables
+stock.config == IKCONFIG of the Image == stock-gki-6.12.58-android16.config
+patch already applied: 0001-stock-compat-make-THP_SWAP-selectable.patch
+patch already applied: 0002-stock-compat-vendor-struct-layouts.patch
+build tree up to date (stamp 1f80f09ab1d224460e8bac2397673397dc35a35934b44d265f9817ea656974e8)
+kernelrelease: 6.12.58-android16-6-maybe-dirty-4k
+Module.symvers: 14173 lines (recovered stock CRCs)
+== config difference: stock IKCONFIG (-) vs build tree (+)
+-ANDROID_BINDER_IPC_RUST m
++ASHMEM_C y
+-ASHMEM_RUST y
+ AS_VERSION 190001 -> 190107
+-BINDGEN_VERSION_TEXT "bindgen 0.69.5"
+-BLK_DEV_RUST_NULL n
++CC_HAS_COUNTED_BY y
+ CC_VERSION_TEXT "Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460)" -> "Debian clang version 19.1.7 (3+b1)"
+ CLANG_VERSION 190001 -> 190107
+-HAVE_CFI_ICALL_NORMALIZE_INTEGERS_RUSTC y
+-HAVE_RUST y
+ LLD_VERSION 190001 -> 190107
+ PAHOLE_VERSION 125 -> 130
+-RUST y
+-RUSTC_CLANG_LLVM_COMPATIBLE y
+ RUSTC_LLVM_MAJOR_VERSION 19 -> 0
+ RUSTC_LLVM_VERSION 190001 -> 0
+-RUSTC_SUPPORTS_ARM64 y
+ RUSTC_VERSION 108200 -> 0
+-RUSTC_VERSION_TEXT "rustc 1.82.0-dev (f6e511eec 2024-10-15) (Android Rust Toolchain version linux-12909517)"
+-RUST_BUILD_ASSERT_ALLOW n
+-RUST_DEBUG_ASSERTIONS n
+-RUST_FW_LOADER_ABSTRACTIONS n
+-RUST_INLINE_HELPERS y
+-RUST_IS_AVAILABLE y
+-RUST_OVERFLOW_CHECKS y
+-RUST_PHYLIB_ABSTRACTIONS n
+== toolchain
+Debian clang version 19.1.7 (3+b1)
+Debian LLD 19.1.7 (compatible with GNU linkers)
+vermagic expected: 6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64
+1.5G	/ack/src
+28M	/ack/out/stock
+# done 2026-12-10T22:11:38Z
+
+# setup-ack.sh 2026-12-10T22:13:17Z
+tarball: android16-6.12.58_r00.tar.gz 254649722 bytes sha256 ef27bb0c364fd5f926399b2471d72c1332e72118f54691730d1edfa00d8421ac
+tree id 9d7e746931e984a911078180818795d7f4e88d62 verified (tag android16-6.12.58_r00 = commit bb362a4b5ee3881ccfd3a565d7560dee2c7155e6)
+RESULT: OK - every CRC recorded in the stock modules agrees with the recovered tables
+stock.config == IKCONFIG of the Image == stock-gki-6.12.58-android16.config
+patch already applied: 0001-stock-compat-make-THP_SWAP-selectable.patch
+patch already applied: 0002-stock-compat-vendor-struct-layouts.patch
+build tree up to date (stamp 1f80f09ab1d224460e8bac2397673397dc35a35934b44d265f9817ea656974e8)
+kernelrelease: 6.12.58-android16-6-maybe-dirty-4k
+Module.symvers: 14173 lines (recovered stock CRCs)
+== config difference: stock IKCONFIG (-) vs build tree (+)
+-ANDROID_BINDER_IPC_RUST m
++ASHMEM_C y
+-ASHMEM_RUST y
+ AS_VERSION 190001 -> 190107
+-BINDGEN_VERSION_TEXT "bindgen 0.69.5"
+-BLK_DEV_RUST_NULL n
++CC_HAS_COUNTED_BY y
+ CC_VERSION_TEXT "Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460)" -> "Debian clang version 19.1.7 (3+b1)"
+ CLANG_VERSION 190001 -> 190107
+-HAVE_CFI_ICALL_NORMALIZE_INTEGERS_RUSTC y
+-HAVE_RUST y
+ LLD_VERSION 190001 -> 190107
+ PAHOLE_VERSION 125 -> 130
+-RUST y
+-RUSTC_CLANG_LLVM_COMPATIBLE y
+ RUSTC_LLVM_MAJOR_VERSION 19 -> 0
+ RUSTC_LLVM_VERSION 190001 -> 0
+-RUSTC_SUPPORTS_ARM64 y
+ RUSTC_VERSION 108200 -> 0
+-RUSTC_VERSION_TEXT "rustc 1.82.0-dev (f6e511eec 2024-10-15) (Android Rust Toolchain version linux-12909517)"
+-RUST_BUILD_ASSERT_ALLOW n
+-RUST_DEBUG_ASSERTIONS n
+-RUST_FW_LOADER_ABSTRACTIONS n
+-RUST_INLINE_HELPERS y
+-RUST_IS_AVAILABLE y
+-RUST_OVERFLOW_CHECKS y
+-RUST_PHYLIB_ABSTRACTIONS n
+== toolchain
+Debian clang version 19.1.7 (3+b1)
+Debian LLD 19.1.7 (compatible with GNU linkers)
+vermagic expected: 6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64
+1.5G	/ack/src
+28M	/ack/out/stock
+# done 2026-12-10T22:13:19Z

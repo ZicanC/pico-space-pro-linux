@@ -1,0 +1,321 @@
+# psl pkg build 集成测试（pkgs/tests/build-semantics.sh，临时 PSL_OUT，不碰共享的 psl-local）
+# $ PSL_PYTHON=/usr/bin/python3 pkgs/tests/build-semantics.sh
+python: Python 3.9.6  pkg.py sha256: a69a0db92455edf1  date: 2026-12-11T00:31:14Z
+
+################ 1. static version: unchanged -> skip; mtime/junk only -> skip; content -> pkgrel+1; --rebuild -> verify
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/static
+[psl 19:31:14] 构建 out/tmp/pkg-semantics/tpkgs/static（一次性 SDK 容器 psl-pkg-static-59677-1）
+[psl-pkg 00:31:14] 挂载：/psl/repo(ro) /psl/result(rw) /psl/pkgbuild(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:14] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/static）
+[psl-pkg] 输入 sha256:e2165c03c460d3d4（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 没有 → build 0.1.0-1（new）
+[psl-pkg 00:31:15] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+[psl-pkg 00:31:16] 生成 psl-devkit-0.1.0-1-any.pkg.tar.zst（8.0K）
+[psl 19:31:16] 已加入 psl-local：psl-devkit 0.1.0-1（7.0 KiB，安装后 5.9 KiB；新包）
+[psl 19:31:16] out/tmp/pkg-semantics/tpkgs/static 完成，用时 2 秒
+<scratch>/out/repo/psl-local/psl-devkit-0.1.0-1-any.pkg.tar.zst
+# exit code 0
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/static
+[psl 19:31:16] 构建 out/tmp/pkg-semantics/tpkgs/static（一次性 SDK 容器 psl-pkg-static-59703-1）
+[psl-pkg 00:31:16] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:16] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-1 
+[psl-pkg 00:31:16] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/static）
+[psl-pkg] 输入 sha256:e2165c03c460d3d4（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.1.0-1 → skip 0.1.0-1（unchanged）
+[psl 19:31:17] out/tmp/pkg-semantics/tpkgs/static：输入没变（sha256:e2165c03c460d3d4），沿用 psl-local 里的 psl-devkit-0.1.0-1-any.pkg.tar.zst（--rebuild 可以强制重新构建）
+[psl 19:31:17] out/tmp/pkg-semantics/tpkgs/static 完成，用时 1 秒
+<scratch>/out/repo/psl-local/psl-devkit-0.1.0-1-any.pkg.tar.zst
+# exit code 0
+(touched psl-app-run and PKGBUILD: newer mtime, same content)
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/static
+[psl 19:31:17] 构建 out/tmp/pkg-semantics/tpkgs/static（一次性 SDK 容器 psl-pkg-static-59726-1）
+[psl-pkg 00:31:18] 挂载：/psl/repo(ro) /psl/result(rw) /psl/pkgbuild(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:18] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-1 
+[psl-pkg 00:31:18] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/static）
+[psl-pkg] 输入 sha256:e2165c03c460d3d4（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.1.0-1 → skip 0.1.0-1（unchanged）
+[psl 19:31:19] out/tmp/pkg-semantics/tpkgs/static：输入没变（sha256:e2165c03c460d3d4），沿用 psl-local 里的 psl-devkit-0.1.0-1-any.pkg.tar.zst（--rebuild 可以强制重新构建）
+[psl 19:31:19] out/tmp/pkg-semantics/tpkgs/static 完成，用时 1 秒
+<scratch>/out/repo/psl-local/psl-devkit-0.1.0-1-any.pkg.tar.zst
+# exit code 0
+(added .DS_Store and PKGBUILD~)
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/static
+[psl 19:31:19] 构建 out/tmp/pkg-semantics/tpkgs/static（一次性 SDK 容器 psl-pkg-static-59742-1）
+[psl-pkg 00:31:19] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:19] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-1 
+[psl-pkg 00:31:19] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/static）
+[psl-pkg] 输入 sha256:e2165c03c460d3d4（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.1.0-1 → skip 0.1.0-1（unchanged）
+[psl 19:31:20] out/tmp/pkg-semantics/tpkgs/static：输入没变（sha256:e2165c03c460d3d4），沿用 psl-local 里的 psl-devkit-0.1.0-1-any.pkg.tar.zst（--rebuild 可以强制重新构建）
+[psl 19:31:20] out/tmp/pkg-semantics/tpkgs/static 完成，用时 1 秒
+<scratch>/out/repo/psl-local/psl-devkit-0.1.0-1-any.pkg.tar.zst
+# exit code 0
+(changed psl-app-run content)
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/static
+[psl 19:31:20] 构建 out/tmp/pkg-semantics/tpkgs/static（一次性 SDK 容器 psl-pkg-static-59761-1）
+[psl-pkg 00:31:20] 挂载：/psl/result(rw) /psl/pkgbuild(ro) /psl/repo(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:20] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-1 
+[psl-pkg 00:31:20] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/static）
+[psl-pkg] 输入 sha256:21704e390c54c75d（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.1.0-1 → build 0.1.0-2（bumped）
+[psl-pkg 00:31:21] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+[psl-pkg 00:31:22] 生成 psl-devkit-0.1.0-2-any.pkg.tar.zst（8.0K）
+[psl 19:31:22] 已加入 psl-local：psl-devkit 0.1.0-2（7.0 KiB，安装后 5.9 KiB；输入变了但 PKGBUILD 的版本不比登记的新：pkgrel 加 1）
+[psl 19:31:22] 删除被顶替的包文件 psl-devkit-0.1.0-1-any.pkg.tar.zst
+[psl 19:31:22] out/tmp/pkg-semantics/tpkgs/static 完成，用时 2 秒
+<scratch>/out/repo/psl-local/psl-devkit-0.1.0-2-any.pkg.tar.zst
+# exit code 0
+
+$ psl pkg build --rebuild /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/static
+[psl 19:31:22] 构建 out/tmp/pkg-semantics/tpkgs/static（一次性 SDK 容器 psl-pkg-static-59777-1）
+[psl-pkg 00:31:23] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:23] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-2 
+[psl-pkg 00:31:23] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/static）
+[psl-pkg] 输入 sha256:21704e390c54c75d（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.1.0-2 → verify 0.1.0-2（unchanged-rebuild）
+[psl-pkg 00:31:23] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+[psl-pkg 00:31:24] 生成 psl-devkit-0.1.0-2-any.pkg.tar.zst（8.0K）
+[psl 19:31:24] out/tmp/pkg-semantics/tpkgs/static：输入没变，按 --rebuild 重新构建并通过了 check()；保留 psl-local 里原来的 psl-devkit-0.1.0-2-any.pkg.tar.zst
+[psl 19:31:24] out/tmp/pkg-semantics/tpkgs/static 完成，用时 1 秒
+<scratch>/out/repo/psl-local/psl-devkit-0.1.0-2-any.pkg.tar.zst
+# exit code 0
+
+$ psl pkg list
+名字        版本     架构  下载大小  安装大小  构建时间          文件
+psl-devkit  0.1.0-2  any   7.0 KiB   5.9 KiB   2026-12-10 19:31  ok
+共 1 个包，下载 7.0 KiB，安装后 5.9 KiB（out/tmp/pkg-semantics/out/repo/psl-local；sha256 已逐个核对）
+# exit code 0
+
+################ 2. real downgrade (PKGBUILD pkgver lowered): refused; --allow-older; going forward never reuses a version
+(older: pkgver=0.0.9)
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/older
+[psl 19:31:25] 构建 out/tmp/pkg-semantics/tpkgs/older（一次性 SDK 容器 psl-pkg-older-59797-1）
+[psl-pkg 00:31:25] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) 
+[psl-pkg 00:31:25] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-2 
+[psl-pkg 00:31:25] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/older）
+[psl-pkg] PKGBUILD 的版本 0.0.9-1 比 psl-local 里登记的 0.1.0-2 旧（比较 epoch:pkgver；pkgrel 只在 pkgver 相同时才起作用）。确实要用这个旧版本替换：加 --allow-older；要让它成为新版本：提高 pkgver 或 epoch
+[psl 19:31:26] 错误: out/tmp/pkg-semantics/tpkgs/older：PKGBUILD 的版本 0.0.9-1 比 psl-local 里登记的 0.1.0-2 旧（比较 epoch:pkgver；pkgrel 只在 pkgver 相同时才起作用）。确实要用这个旧版本替换：加 --allow-older；要让它成为新版本：提高 pkgver 或 epoch
+# exit code 1
+
+$ psl pkg list
+名字        版本     架构  下载大小  安装大小  构建时间          文件
+psl-devkit  0.1.0-2  any   7.0 KiB   5.9 KiB   2026-12-10 19:31  ok
+共 1 个包，下载 7.0 KiB，安装后 5.9 KiB（out/tmp/pkg-semantics/out/repo/psl-local；sha256 已逐个核对）
+# exit code 0
+
+$ psl pkg build --allow-older /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/older
+[psl 19:31:26] 构建 out/tmp/pkg-semantics/tpkgs/older（一次性 SDK 容器 psl-pkg-older-59879-1）
+[psl-pkg 00:31:26] 挂载：/psl/repo(ro) /psl/result(rw) /psl/pkgbuild(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:26] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-2 
+[psl-pkg 00:31:26] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/older）
+[psl-pkg] 输入 sha256:619e41ab954d409d（12 项）；PKGBUILD 给出 0.0.9-1，psl-local 里 0.1.0-2 → build 0.0.9-1（older-allowed）
+[psl-pkg 00:31:27] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+[psl-pkg 00:31:28] 生成 psl-devkit-0.0.9-1-any.pkg.tar.zst（8.0K）
+[psl 19:31:28] 已加入 psl-local：psl-devkit 0.0.9-1（7.0 KiB，安装后 5.9 KiB；--allow-older：换成更旧的版本）
+[psl 19:31:28] 删除被顶替的包文件 psl-devkit-0.1.0-2-any.pkg.tar.zst
+[psl 19:31:28] out/tmp/pkg-semantics/tpkgs/older 完成，用时 2 秒
+<scratch>/out/repo/psl-local/psl-devkit-0.0.9-1-any.pkg.tar.zst
+# exit code 0
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/static
+[psl 19:31:29] 构建 out/tmp/pkg-semantics/tpkgs/static（一次性 SDK 容器 psl-pkg-static-59922-1）
+[psl-pkg 00:31:29] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) 
+[psl-pkg 00:31:29] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.0.9-1 
+[psl-pkg 00:31:29] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/static）
+[psl-pkg] 输入 sha256:21704e390c54c75d（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.0.9-1（发布过的最高版本 0.1.0-2） → build 0.1.0-3（bumped）
+[psl-pkg 00:31:30] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+[psl-pkg 00:31:30] 生成 psl-devkit-0.1.0-3-any.pkg.tar.zst（8.0K）
+[psl 19:31:31] 已加入 psl-local：psl-devkit 0.1.0-3（7.0 KiB，安装后 5.9 KiB；输入变了但 PKGBUILD 的版本不比登记的新：pkgrel 加 1）
+[psl 19:31:31] 删除被顶替的包文件 psl-devkit-0.0.9-1-any.pkg.tar.zst
+[psl 19:31:31] out/tmp/pkg-semantics/tpkgs/static 完成，用时 2 秒
+<scratch>/out/repo/psl-local/psl-devkit-0.1.0-3-any.pkg.tar.zst
+# exit code 0
+
+state file (highest published version kept per package):
+  psl-devkit psl-devkit-0.1.0-3-any.pkg.tar.zst max_version=0.1.0-3 inputs=sha256:21704e390c54c75d…
+
+################ 3. psl pkg list verifies sha256; a corrupt or missing registered file is rebuilt at the same version
+(appended one byte to psl-devkit-0.1.0-3-any.pkg.tar.zst)
+
+$ psl pkg list
+[psl 19:31:31] 警告: MISMATCH psl-devkit：psl-devkit-0.1.0-3-any.pkg.tar.zst 的 sha256 与数据库不符（文件被改过或损坏；重新 psl pkg build 它的 PKGBUILD）
+名字        版本     架构  下载大小  安装大小  构建时间          文件
+psl-devkit  0.1.0-3  any   7.0 KiB   5.9 KiB   2026-12-10 19:31  MISMATCH
+共 1 个包，下载 7.0 KiB，安装后 5.9 KiB（out/tmp/pkg-semantics/out/repo/psl-local；sha256 已逐个核对）
+# exit code 1
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/static
+[psl 19:31:31] 构建 out/tmp/pkg-semantics/tpkgs/static（一次性 SDK 容器 psl-pkg-static-59954-1）
+[psl-pkg 00:31:31] 挂载：/psl/result(rw) /psl/pkgbuild(ro) /psl/repo(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:32] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-3 
+[psl-pkg 00:31:32] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/static）
+[psl-pkg] 输入 sha256:21704e390c54c75d（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.1.0-3 → build 0.1.0-3（repair）
+[psl-pkg 00:31:32] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+[psl-pkg 00:31:33] 生成 psl-devkit-0.1.0-3-any.pkg.tar.zst（8.0K）
+[psl 19:31:33] 已加入 psl-local：psl-devkit 0.1.0-3（7.0 KiB，安装后 5.9 KiB；输入没变，登记的文件缺失或损坏：按原版本重建）
+[psl 19:31:33] out/tmp/pkg-semantics/tpkgs/static 完成，用时 2 秒
+<scratch>/out/repo/psl-local/psl-devkit-0.1.0-3-any.pkg.tar.zst
+# exit code 0
+
+$ psl pkg list
+名字        版本     架构  下载大小  安装大小  构建时间          文件
+psl-devkit  0.1.0-3  any   7.0 KiB   5.9 KiB   2026-12-10 19:31  ok
+共 1 个包，下载 7.0 KiB，安装后 5.9 KiB（out/tmp/pkg-semantics/out/repo/psl-local；sha256 已逐个核对）
+# exit code 0
+(deleted the registered psl-devkit file)
+
+$ psl pkg list
+[psl 19:31:34] 警告: MISSING psl-devkit：数据库登记的 psl-devkit-0.1.0-3-any.pkg.tar.zst 不在仓库目录里（重新 psl pkg build 它的 PKGBUILD）
+名字        版本     架构  下载大小  安装大小  构建时间          文件
+psl-devkit  0.1.0-3  any   7.0 KiB   5.9 KiB   2026-12-10 19:31  MISSING
+共 1 个包，下载 7.0 KiB，安装后 5.9 KiB（out/tmp/pkg-semantics/out/repo/psl-local；sha256 已逐个核对）
+# exit code 1
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/static
+[psl 19:31:34] 构建 out/tmp/pkg-semantics/tpkgs/static（一次性 SDK 容器 psl-pkg-static-59980-1）
+[psl-pkg 00:31:34] 挂载：/psl/result(rw) /psl/pkgbuild(ro) /psl/repo(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:34] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-3 
+[psl-pkg 00:31:34] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/static）
+[psl-pkg] 输入 sha256:21704e390c54c75d（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.1.0-3 → build 0.1.0-3（repair）
+[psl-pkg 00:31:35] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+[psl-pkg 00:31:36] 生成 psl-devkit-0.1.0-3-any.pkg.tar.zst（8.0K）
+[psl 19:31:36] 已加入 psl-local：psl-devkit 0.1.0-3（7.0 KiB，安装后 5.9 KiB；输入没变，登记的文件缺失或损坏：按原版本重建）
+[psl 19:31:36] out/tmp/pkg-semantics/tpkgs/static 完成，用时 2 秒
+<scratch>/out/repo/psl-local/psl-devkit-0.1.0-3-any.pkg.tar.zst
+# exit code 0
+
+$ psl pkg list
+名字        版本     架构  下载大小  安装大小  构建时间          文件
+psl-devkit  0.1.0-3  any   7.0 KiB   5.9 KiB   2026-12-10 19:31  ok
+共 1 个包，下载 7.0 KiB，安装后 5.9 KiB（out/tmp/pkg-semantics/out/repo/psl-local；sha256 已逐个核对）
+# exit code 0
+
+################ 4. version from pkgver() goes down (sources restored with old mtimes) -> pkgrel+1; goes up -> new version
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/derived
+[psl 19:31:37] 构建 out/tmp/pkg-semantics/tpkgs/derived（一次性 SDK 容器 psl-pkg-derived-60071-1）
+[psl-pkg 00:31:37] 挂载：/psl/result(rw) /psl/pkgbuild(ro) /psl/repo(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:37] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-3 
+[psl-pkg 00:31:37] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/derived）
+[psl-pkg] 输入 sha256:a4832ee946f773e1（10 项）；PKGBUILD 给出 1.0.r20261210-1，psl-local 里 没有 → build 1.0.r20261210-1（new）
+[psl-pkg 00:31:38] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+[psl-pkg 00:31:38] 生成 psl-test-derived-1.0.r20261210-1-any.pkg.tar.zst（4.0K）
+[psl 19:31:39] 已加入 psl-local：psl-test-derived 1.0.r20261210-1（3.5 KiB，安装后 4 B；新包）
+[psl 19:31:39] out/tmp/pkg-semantics/tpkgs/derived 完成，用时 2 秒
+<scratch>/out/repo/psl-local/psl-test-derived-1.0.r20261210-1-any.pkg.tar.zst
+# exit code 0
+(content changed, derived version went down)
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/derived
+[psl 19:31:39] 构建 out/tmp/pkg-semantics/tpkgs/derived（一次性 SDK 容器 psl-pkg-derived-60094-1）
+[psl-pkg 00:31:39] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) 
+[psl-pkg 00:31:39] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-3 psl-test-derived-1.0.r20261210-1 
+[psl-pkg 00:31:39] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/derived）
+[psl-pkg] 输入 sha256:795aeb54cef727c4（10 项）；PKGBUILD 给出 1.0.r20261201-1，psl-local 里 1.0.r20261210-1 → build 1.0.r20261210-2（bumped）
+[psl-pkg 00:31:40] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+[psl-pkg 00:31:41] 生成 psl-test-derived-1.0.r20261210-2-any.pkg.tar.zst（4.0K）
+[psl 19:31:41] 已加入 psl-local：psl-test-derived 1.0.r20261210-2（3.5 KiB，安装后 4 B；输入变了但 PKGBUILD 的版本不比登记的新：pkgrel 加 1）
+[psl 19:31:41] 删除被顶替的包文件 psl-test-derived-1.0.r20261210-1-any.pkg.tar.zst
+[psl 19:31:41] out/tmp/pkg-semantics/tpkgs/derived 完成，用时 2 秒
+<scratch>/out/repo/psl-local/psl-test-derived-1.0.r20261210-2-any.pkg.tar.zst
+# exit code 0
+(content changed again, derived version unchanged)
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/derived
+[psl 19:31:41] 构建 out/tmp/pkg-semantics/tpkgs/derived（一次性 SDK 容器 psl-pkg-derived-60110-1）
+[psl-pkg 00:31:41] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) 
+[psl-pkg 00:31:41] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-3 psl-test-derived-1.0.r20261210-2 
+[psl-pkg 00:31:41] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/derived）
+[psl-pkg] 输入 sha256:b284dffbb0a0655b（10 项）；PKGBUILD 给出 1.0.r20261201-1，psl-local 里 1.0.r20261210-2 → build 1.0.r20261210-3（bumped）
+[psl-pkg 00:31:42] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+[psl-pkg 00:31:43] 生成 psl-test-derived-1.0.r20261210-3-any.pkg.tar.zst（4.0K）
+[psl 19:31:44] 已加入 psl-local：psl-test-derived 1.0.r20261210-3（3.5 KiB，安装后 6 B；输入变了但 PKGBUILD 的版本不比登记的新：pkgrel 加 1）
+[psl 19:31:44] 删除被顶替的包文件 psl-test-derived-1.0.r20261210-2-any.pkg.tar.zst
+[psl 19:31:44] out/tmp/pkg-semantics/tpkgs/derived 完成，用时 2 秒
+<scratch>/out/repo/psl-local/psl-test-derived-1.0.r20261210-3-any.pkg.tar.zst
+# exit code 0
+(content changed, derived version went up)
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/derived
+[psl 19:31:44] 构建 out/tmp/pkg-semantics/tpkgs/derived（一次性 SDK 容器 psl-pkg-derived-60243-1）
+[psl-pkg 00:31:44] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:44] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-3 psl-test-derived-1.0.r20261210-3 
+[psl-pkg 00:31:44] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/derived）
+[psl-pkg] 输入 sha256:d5b1e278a3137d23（10 项）；PKGBUILD 给出 1.0.r20261211-1，psl-local 里 1.0.r20261210-3 → build 1.0.r20261211-1（newer）
+[psl-pkg 00:31:46] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+[psl-pkg 00:31:46] 生成 psl-test-derived-1.0.r20261211-1-any.pkg.tar.zst（4.0K）
+[psl 19:31:47] 已加入 psl-local：psl-test-derived 1.0.r20261211-1（3.5 KiB，安装后 5 B；输入变了，PKGBUILD 的版本更新）
+[psl 19:31:47] 删除被顶替的包文件 psl-test-derived-1.0.r20261210-3-any.pkg.tar.zst
+[psl 19:31:47] out/tmp/pkg-semantics/tpkgs/derived 完成，用时 2 秒
+<scratch>/out/repo/psl-local/psl-test-derived-1.0.r20261211-1-any.pkg.tar.zst
+# exit code 0
+
+################ 5. build isolation probe (recipe outside local/)
+
+$ psl pkg build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-semantics/tpkgs/probe
+[psl 19:31:47] 构建 out/tmp/pkg-semantics/tpkgs/probe（一次性 SDK 容器 psl-pkg-probe-60313-1）
+[psl-pkg 00:31:47] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) 
+[psl-pkg 00:31:47] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-3 psl-test-derived-1.0.r20261211-1 
+[psl-pkg 00:31:47] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/probe）
+[psl-pkg] 输入 sha256:8dcf342b78407fce（7 项）；PKGBUILD 给出 1.0-1，psl-local 里 没有 → build 1.0-1（new）
+[psl-pkg 00:31:48] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+probe: uid:gid 1000:1000  PSL_WORK=unset
+probe: /psl/repo is read-only (touch: Read-only file system)
+probe: no /psl/work for a recipe outside local/
+probe: the project's own $startdir/src is kept: in-tree source
+probe: .git/ and build-psl/ are not copied into the build
+probe: no dev SSH key in the build container
+[psl-pkg 00:31:49] 生成 psl-test-probe-1.0-1-any.pkg.tar.zst（4.0K）
+[psl 19:31:49] 已加入 psl-local：psl-test-probe 1.0-1（3.5 KiB，安装后 15 B；新包）
+[psl 19:31:49] out/tmp/pkg-semantics/tpkgs/probe 完成，用时 2 秒
+<scratch>/out/repo/psl-local/psl-test-probe-1.0-1-any.pkg.tar.zst
+# exit code 0
+
+################ 6. repo-add --prevent-downgrade refusal inside a real build_one(): psl pkg build fails, repo unchanged
+[psl 19:31:49] 构建 out/tmp/pkg-semantics/tpkgs/older（一次性 SDK 容器 psl-pkg-older-60423-1）
+[psl-pkg 00:31:50] 挂载：/psl/result(rw) /psl/pkgbuild(ro) /psl/repo(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 00:31:50] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-3 psl-test-derived-1.0.r20261211-1 psl-test-probe-1.0-1 
+[psl-pkg 00:31:50] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/pkg-semantics/tpkgs/older）
+[psl-pkg] 输入 sha256:619e41ab954d409d（12 项）；PKGBUILD 给出 0.0.9-1，psl-local 里 0.1.0-3 → build 0.0.9-1（older-allowed）
+[psl-pkg 00:31:50] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+==> WARNING: Using existing $srcdir/ tree
+[psl-pkg 00:31:51] 生成 psl-devkit-0.0.9-1-any.pkg.tar.zst（8.0K）
+==> Adding package 'psl-devkit-0.0.9-1-any.pkg.tar.zst'
+==> WARNING: A newer version for 'psl-devkit' is already present in database
+==> No changes made to package database.
+RESULT: PslError (exit code 1): repo-add 没有把 psl-devkit-0.0.9-1-any.pkg.tar.zst（psl-local 里是 0.1.0-3）加进 psl-local：仓库里已有更新的版本。确实要回退到这个版本：psl pkg build --allow-older；要让它成为新版本：提高 pkgver 或 epoch（pkgrel 只在 pkgver 相同时起作用）
+RESULT: psl-local unchanged: True; orphan files: []; files: {'psl-devkit': 'ok', 'psl-test-derived': 'ok', 'psl-test-probe': 'ok'}
+
+################ 7. SIGINT / SIGTERM during a build: container killed while the lock is held; a waiting build then proceeds
+
+--- SIGINT
+build 1 (pid 60496): build() running in container psl-pkg-slow-60496-1
+build 2 (pid 60589) started meanwhile: 1 lock-wait message; still waiting: yes
+build 1 exit code after SIGINT: 130
+psl-pkg-slow-* containers left: 0
+  build 1: [psl 19:31:57] 警告: 已停止容器 psl-pkg-slow-60496-1
+  build 1: [psl 19:31:57] 错误: 已中断
+build 2 exit code: 0
+  build 2: [psl 19:31:54] 另一个 psl pkg build 正在写 psl-local，等它结束…
+  build 2: [psl 19:31:59] out/tmp/pkg-semantics/tpkgs/static：输入没变（sha256:21704e390c54c75d），沿用 psl-local 里的 psl-devkit-0.1.0-3-any.pkg.tar.zst（--rebuild 可以强制重新构建）
+
+--- SIGTERM
+build 1 (pid 60712): build() running in container psl-pkg-slow-60712-1
+build 2 (pid 60746) started meanwhile: 1 lock-wait message; still waiting: yes
+build 1 exit code after SIGTERM: 143
+psl-pkg-slow-* containers left: 0
+  build 1: [psl 19:32:04] 警告: 已停止容器 psl-pkg-slow-60712-1
+build 2 exit code: 0
+  build 2: [psl 19:32:01] 另一个 psl pkg build 正在写 psl-local，等它结束…
+  build 2: [psl 19:32:05] out/tmp/pkg-semantics/tpkgs/static：输入没变（sha256:21704e390c54c75d），沿用 psl-local 里的 psl-devkit-0.1.0-3-any.pkg.tar.zst（--rebuild 可以强制重新构建）
+
+leftover temp dirs in PSL_OUT/tmp: 0; leftover .part-psl files: 0
+
+$ psl pkg list
+名字              版本             架构  下载大小  安装大小  构建时间          文件
+psl-devkit        0.1.0-3          any   7.0 KiB   5.9 KiB   2026-12-10 19:31  ok
+psl-test-derived  1.0.r20261211-1  any   3.5 KiB   5 B       2026-12-10 19:31  ok
+psl-test-probe    1.0-1            any   3.5 KiB   15 B      2026-12-10 19:31  ok
+共 3 个包，下载 14.0 KiB，安装后 6.0 KiB（out/tmp/pkg-semantics/out/repo/psl-local；sha256 已逐个核对）
+# exit code 0
+exit=0

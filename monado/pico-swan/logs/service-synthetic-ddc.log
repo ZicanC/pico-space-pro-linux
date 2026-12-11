@@ -1,0 +1,189 @@
+=== monado-cli probe ===
+ INFO [is_json_ok] No config file was loaded!
+ WARN [setup_distortion] EXPERIMENTAL DDC distortion from /ddc: 51x51 mesh at EPP (0, 0, 15) mm (index 8,9,11), 16/16 invalid nodes, transpose 1 flip_u 0 flip_v 0. Element format inferred, unverified.
+ INFO [synth_start] pico_swan: synthetic source started (500 Hz, 64 elements)
+ INFO [pico_swan_hmd_create] created with synthetic source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion DDC (experimental), restart on
+ INFO [p_create_system] Creating system:
+	Builders:
+		remote: Remote simulation devices builder
+		pico_swan: PICO Space Pro (unofficial, pico-copro)
+		simulated: Simulated devices builder
+		rift_s: Oculus Rift S
+		rgb_tracking: RGB tracking based devices (PSVR, PSMV, ...)
+		steamvr: SteamVR proprietary wrapper (Vive, Index, Tundra trackers, etc.) devices builder
+		north_star: North Star headset
+		wmr: Windows Mixed Reality
+		xreal_air: Xreal Air
+		legacy: Legacy probing system
+	No builder selected in config (or wasn't compiled in)
+	Selected pico_swan because it was certain it could create a head
+	Using builder pico_swan: PICO Space Pro (unofficial, pico-copro)
+	Got devices:
+		0: PICO Space Pro (unofficial, synthetic)
+	In roles:
+		head: PICO Space Pro (unofficial, synthetic) (pico-swan-0), view count: 2
+		eyes: <none> (<none>)
+		face: <none> (<none>)
+		left: <none> (<none>)
+		right: <none> (<none>)
+		gamepad: <none> (<none>)
+		hand_tracking.unobstructed.left: <none> (<none>)
+		hand_tracking.unobstructed.right: <none> (<none>)
+		hand_tracking.conforming.left: <none> (<none>)
+		hand_tracking.conforming.right: <none> (<none>)
+	Result: XRT_SUCCESS
+ :: Creating instance!
+ :: Creating system devices!
+ :: Regular built in drivers
+	psmv
+	pssense
+	rift
+	blubur_s1
+	rokid
+	hydra
+	osvr
+	PSVR
+	Arduino
+	DayDream
+	Simulated
+ :: Additional built in drivers
+	Remote Debugging
+ :: Destroying probed devices
+ :: All ok, shutting down.
+ :: Exiting '0'
+=== monado-service (6s) ===
+--- monado-ctl ---
+Clients:
+	id: 1	act: 0	disp: 0	foc: 0	io: 1	ovly: 0	z: 0	pid: 44	monado-ctl
+
+Devices:
+	id: 0	name: 1	"PICO Space Pro (unofficial, synthetic)"
+service still running after 6s: OK
+service exited after SIGINT
+--- service log ---
+ INFO [ipc_server_main_common] Monado(XRT) by Collabora et al 'HEAD-HASH-NOTFOUND' starting up...
+ INFO [print_linux_end_user_started_information] 
+################################################################################
+#                                                                              #
+#                        The Monado service has started.                       #
+#                                                                              #
+################################################################################
+ INFO [is_json_ok] No config file was loaded!
+ WARN [setup_distortion] EXPERIMENTAL DDC distortion from /ddc: 51x51 mesh at EPP (0, 0, 15) mm (index 8,9,11), 16/16 invalid nodes, transpose 1 flip_u 0 flip_v 0. Element format inferred, unverified.
+ INFO [synth_start] pico_swan: synthetic source started (500 Hz, 64 elements)
+ INFO [pico_swan_hmd_create] created with synthetic source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion DDC (experimental), restart on
+ INFO [p_create_system] Creating system:
+	Builders:
+		remote: Remote simulation devices builder
+		pico_swan: PICO Space Pro (unofficial, pico-copro)
+		simulated: Simulated devices builder
+		rift_s: Oculus Rift S
+		rgb_tracking: RGB tracking based devices (PSVR, PSMV, ...)
+		steamvr: SteamVR proprietary wrapper (Vive, Index, Tundra trackers, etc.) devices builder
+		north_star: North Star headset
+		wmr: Windows Mixed Reality
+		xreal_air: Xreal Air
+		legacy: Legacy probing system
+	No builder selected in config (or wasn't compiled in)
+	Selected pico_swan because it was certain it could create a head
+	Using builder pico_swan: PICO Space Pro (unofficial, pico-copro)
+	Got devices:
+		0: PICO Space Pro (unofficial, synthetic)
+	In roles:
+		head: PICO Space Pro (unofficial, synthetic) (pico-swan-0), view count: 2
+		eyes: <none> (<none>)
+		face: <none> (<none>)
+		left: <none> (<none>)
+		right: <none> (<none>)
+		gamepad: <none> (<none>)
+		hand_tracking.unobstructed.left: <none> (<none>)
+		hand_tracking.unobstructed.right: <none> (<none>)
+		hand_tracking.conforming.left: <none> (<none>)
+		hand_tracking.conforming.right: <none> (<none>)
+	Result: XRT_SUCCESS
+DEBUG [handle_track_events] confidence 1, error type 0x0 (status40 1)
+ INFO [handle_track_events] first confident pose after tracking start
+ INFO [null_compositor_create_system] 
+################################################################################
+# Null compositor starting, if you intended to use the null compositor (for CI #
+# integration) then everything is mostly likely setup correctly. But if you    #
+# intended to use Monado with real hardware it you probably built Monado       #
+# without the main compositor, please check your build config and make sure    #
+# that the main compositor is being built. Also make sure that the environment #
+# variable XRT_COMPOSITOR_NULL is not set.                                     #
+################################################################################
+ INFO [u_pc_fake_create] Created pacer (non-feedback version aka "fake")
+	estimated_frame_period: 50.000000ms
+	percentage: 20.000000%
+	min_comp_time: 3.000000ms
+	comp_time: 10.000000ms
+ INFO [create_device] Created device and GRAPHICS queue with QUEUE_GLOBAL_PRIORITY_MEDIUM.
+ INFO [vk_print_device_info] Device info:
+	name: llvmpipe (LLVM 15.0.6, 128 bits)
+	vendor: 0x10005
+	product: 0x0000
+	deviceType: VK_PHYSICAL_DEVICE_TYPE_CPU
+	apiVersion: 1.3.230
+	driverVersion: 0x00000001
+ INFO [vk_print_queues_info] Selected Queues/Families:
+	main_queue.queue: 0xaaaaefdb6fb8
+	main_queue.index: 0
+	main_queue.family_index: 0
+ INFO [vk_print_features_info] Features:
+	timestamp_compute_and_graphics: true
+	timestamp_period: 1.000000
+	timestamp_valid_bits: 64
+	timeline_semaphore: true
+ INFO [vk_print_external_handles_info] Supported images:
+	VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT:
+		color import=true export=true
+		depth import=true export=true
+ INFO [vk_print_external_handles_info] Supported fences:
+	VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT: false
+	VK_EXTERNAL_FENCE_HANDLE_TYPE_OPAQUE_FD_BIT: false
+ INFO [vk_print_external_handles_info] Supported semaphores:
+	VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT(binary): false
+	VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT(binary): false
+	VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT(timeline): false
+	VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT(timeline): false
+ INFO [comp_vulkan_formats_log] Supported formats:
+	VK_FORMAT_R16G16B16A16_UNORM: true
+	VK_FORMAT_R16G16B16A16_SFLOAT: true
+	VK_FORMAT_R16G16B16_UNORM: false
+	VK_FORMAT_R16G16B16_SFLOAT: false
+	VK_FORMAT_R8G8B8A8_SRGB: true
+	VK_FORMAT_B8G8R8A8_SRGB: true
+	VK_FORMAT_R8G8B8_SRGB: false
+	VK_FORMAT_R8G8B8A8_UNORM: true
+	VK_FORMAT_B8G8R8A8_UNORM: true
+	VK_FORMAT_R8G8B8_UNORM: false
+	VK_FORMAT_B8G8R8_UNORM: false
+	VK_FORMAT_R5G6B5_UNORM_PACK16: true
+	VK_FORMAT_R32_SFLOAT: true
+	VK_FORMAT_D32_SFLOAT: true
+	VK_FORMAT_D16_UNORM: true
+	VK_FORMAT_X8_D24_UNORM_PACK32: true
+	VK_FORMAT_D24_UNORM_S8_UINT: true
+	VK_FORMAT_D32_SFLOAT_S8_UINT: true
+	VK_FORMAT_S8_UINT: true
+ WARN [u_linux_try_to_set_realtime_priority_on_thread] Could not raise priority for thread 'Multi Client Module'
+ INFO [client_connected] Client 1 connected
+ INFO [ipc_handle_instance_describe_client] Client info:
+	id: 1
+	application_name: 'monado-ctl'
+	pid: 44
+	extensions:
+		ext_hand_tracking_enabled: false
+		ext_hand_tracking_data_source_enabled: false
+		ext_eye_gaze_interaction_enabled: false
+		ext_future_enabled: false
+		ext_hand_interaction_enabled: false
+		htc_facial_tracking_enabled: false
+		fb_body_tracking_enabled: false
+		meta_body_tracking_full_body_enabled: false
+		meta_body_tracking_calibration_enabled: false
+		fb_face_tracking2_enabled: false
+		android_face_tracking_enabled: false
+ INFO [client_disconnected] Client 1 disconnected
+ INFO [multi_main_loop] Already stopped, nothing to clean up.
+ INFO [ipc_server_main_common] Server exiting: '0'

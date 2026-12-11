@@ -1,0 +1,16 @@
+[00:50:41] aux: CONFIG_AUXILIARY_BUS=y, exports present: auxiliary_device_init __auxiliary_device_add __auxiliary_driver_register auxiliary_driver_unregister
+[00:50:41] extmod: /stageb/drivers/psl_literpc/test/fakebus -> /stageb/out/p1-drv-literpc/base/fakebus against /kbuild/out-base (6.12.58-stageb), make args: W=1
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-base'
+  CC [M]  /stageb/out/p1-drv-literpc/base/fakebus/build/psl_lrpc_fakebus.o
+  MODPOST /stageb/out/p1-drv-literpc/base/fakebus/build/Module.symvers
+  CC [M]  /stageb/out/p1-drv-literpc/base/fakebus/build/psl_lrpc_fakebus.mod.o
+  CC [M]  /stageb/out/p1-drv-literpc/base/fakebus/build/.module-common.o
+  LD [M]  /stageb/out/p1-drv-literpc/base/fakebus/build/psl_lrpc_fakebus.ko
+make[1]: Leaving directory '/kbuild/out-base'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[00:50:42] extmod: psl_lrpc_fakebus.ko 37656 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends ''
+[00:50:42] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+[00:50:42] kmi: psl_lrpc_fakebus.ko: 59 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+[00:50:42] extmod: 0 warning/error lines in the build log
+[00:50:42] EXTMOD-DONE 1 module(s) for 6.12.58-stageb

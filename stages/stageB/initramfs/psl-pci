@@ -1,0 +1,70 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# psl-pci - decode the PCI capability list (config space, read through sysfs)
+# of every PCI function, with the MSI and MSI-X state in detail.
+#
+#   psl-pci [BDF ...]        default: all functions in /sys/bus/pci/devices
+#
+# Output, one block per function:
+#   0000:00:02.0 1b36:000d caps: 05@0x90 11@0x70 ...
+#     MSI@0x90 enabled=1 capable=16 (MMC=4) enabled_vectors=4 (MME=2) 64bit=1 maskable=0 addr=0x... data=0x....
+#     MSI-X@0x70 enabled=0 table_size=16 table=BAR0+0x3000 pba=BAR0+0x3800
+# Bytes beyond offset 0x40 of the config file can only be read by root.
+
+# byte CFG OFFSET -> decimal value of one config-space byte
+byte() { od -An -tu1 -j "$2" -N1 "$1" | tr -d ' '; }
+word() { echo $(( $(byte "$1" "$2") | ($(byte "$1" $(($2 + 1))) << 8) )); }
+dword() { echo $(( $(word "$1" "$2") | ($(word "$1" $(($2 + 2))) << 16) )); }
+hex() { printf '0x%x' "$1"; }
+
+one() {
+	d=/sys/bus/pci/devices/$1
+	cfg=$d/config
+	[ -r "$cfg" ] || return
+	ven=$(cat "$d/vendor"); dev=$(cat "$d/device")
+	caps=""; msi=""; msix=""
+	status=$(word "$cfg" 6)
+	if [ $((status & 0x10)) -ne 0 ]; then
+		p=$(( $(byte "$cfg" 52) & 0xfc ))
+		n=0
+		while [ "$p" -ne 0 ] && [ "$n" -lt 48 ]; do
+			id=$(byte "$cfg" "$p")
+			[ -n "$id" ] || break
+			caps="$caps $(printf '%02x@0x%02x' "$id" "$p")"
+			case "$id" in
+			5)
+				ctl=$(word "$cfg" $((p + 2)))
+				mmc=$(( (ctl >> 1) & 7 )); mme=$(( (ctl >> 4) & 7 )); b64=$(( (ctl >> 7) & 1 ))
+				lo=$(dword "$cfg" $((p + 4)))
+				if [ "$b64" = 1 ]; then
+					hi=$(dword "$cfg" $((p + 8))); data=$(word "$cfg" $((p + 12)))
+				else
+					hi=0; data=$(word "$cfg" $((p + 8)))
+				fi
+				msi="MSI@$(hex "$p") enabled=$((ctl & 1)) capable=$((1 << mmc)) (MMC=$mmc) enabled_vectors=$((1 << mme)) (MME=$mme) 64bit=$b64 maskable=$(( (ctl >> 8) & 1 )) addr=$(printf '0x%08x%08x' "$hi" "$lo") data=$(hex "$data")"
+				;;
+			17)
+				ctl=$(word "$cfg" $((p + 2)))
+				tbl=$(dword "$cfg" $((p + 4))); pba=$(dword "$cfg" $((p + 8)))
+				msix="MSI-X@$(hex "$p") enabled=$(( (ctl >> 15) & 1 )) masked=$(( (ctl >> 14) & 1 )) table_size=$(( (ctl & 0x7ff) + 1 )) table=BAR$((tbl & 7))+$(hex $((tbl & ~7))) pba=BAR$((pba & 7))+$(hex $((pba & ~7)))"
+				;;
+			esac
+			p=$(( $(byte "$cfg" $((p + 1))) & 0xfc ))
+			n=$((n + 1))
+		done
+	fi
+	echo "$1 ${ven#0x}:${dev#0x} caps:${caps:- none}"
+	[ -n "$msi" ] && echo "    $msi"
+	[ -n "$msix" ] && echo "    $msix"
+	return 0
+}
+
+if [ $# -gt 0 ]; then
+	for b in "$@"; do one "$b"; done
+else
+	for d in /sys/bus/pci/devices/*; do
+		[ -e "$d/config" ] && one "${d##*/}"
+	done
+fi
+exit 0

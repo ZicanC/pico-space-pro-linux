@@ -1,0 +1,188 @@
+## qemu: QEMU emulator version 11.1.4 (/qemu-build/install/bin/qemu-system-aarch64)
+## machine: virt,gic-version=3  kernel: /fw/boot/boot/kernel
+
+### case A: kernel + initrd + append, same -m/-smp as the DTB
+    args: -smp 2 -m 2G -dtb user.dtb -kernel /fw/boot/boot/kernel -initrd initrd.bin -append append-from-qemu-cmdline
+    ~prop /chosen:bootargs  "bootargs-from-user-dtb" -> "append-from-qemu-cmdline"
+    ~prop /chosen:linux,initrd-start  <0x0 0x11110000> -> <0x0 0x48000000>
+    ~prop /chosen:linux,initrd-end  <0x0 0x22220000> -> <0x0 0x48001000>
+    ~prop /memory@40000000:reg  <0x0 0x40000000 0x0 0x10000000> -> <0x0 0x40000000 0x0 0x80000000>
+    -prop /memory@40000000:psl-marker = 
+    -node /memory@90000000
+    ~prop /psci:cpu_on  <0x1234> -> <0xc4000003>
+    ~prop /psci:method  "smc" -> "hvc"
+    -prop /psci:psl-marker = 
+
+### case B: kernel only: no -initrd, no -append
+    args: -smp 2 -m 2G -dtb user.dtb -kernel /fw/boot/boot/kernel
+    ~prop /memory@40000000:reg  <0x0 0x40000000 0x0 0x10000000> -> <0x0 0x40000000 0x0 0x80000000>
+    -prop /memory@40000000:psl-marker = 
+    -node /memory@90000000
+    ~prop /psci:cpu_on  <0x1234> -> <0xc4000003>
+    ~prop /psci:method  "smc" -> "hvc"
+    -prop /psci:psl-marker = 
+
+### case C: different machine size than the DTB describes (-m 1G -smp 1)
+    args: -smp 1 -m 1G -dtb user.dtb -kernel /fw/boot/boot/kernel -append x
+    ~prop /chosen:bootargs  "bootargs-from-user-dtb" -> "x"
+    ~prop /memory@40000000:reg  <0x0 0x40000000 0x0 0x10000000> -> <0x0 0x40000000 0x0 0x40000000>
+    -prop /memory@40000000:psl-marker = 
+    -node /memory@90000000
+    ~prop /psci:cpu_on  <0x1234> -> <0xc4000003>
+    ~prop /psci:method  "smc" -> "hvc"
+    -prop /psci:psl-marker = 
+
+### case D: no -kernel at all
+    args: -smp 2 -m 2G -dtb user.dtb
+    ~prop /memory@40000000:reg  <0x0 0x40000000 0x0 0x10000000> -> <0x0 0x40000000 0x0 0x80000000>
+    -prop /memory@40000000:psl-marker = 
+    -node /memory@90000000
+    ~prop /psci:cpu_on  <0x1234> -> <0xc4000003>
+    ~prop /psci:method  "smc" -> "hvc"
+    -prop /psci:psl-marker = 
+
+### case E: extra PCI devices on the command line (root port + nvme-less test device)
+    args: -smp 2 -m 2G -dtb user.dtb -kernel /fw/boot/boot/kernel -append x -device pcie-root-port,id=rp0,chassis=1 -device pci-testdev,bus=rp0
+    ~prop /chosen:bootargs  "bootargs-from-user-dtb" -> "x"
+    ~prop /memory@40000000:reg  <0x0 0x40000000 0x0 0x10000000> -> <0x0 0x40000000 0x0 0x80000000>
+    -prop /memory@40000000:psl-marker = 
+    -node /memory@90000000
+    ~prop /psci:cpu_on  <0x1234> -> <0xc4000003>
+    ~prop /psci:method  "smc" -> "hvc"
+    -prop /psci:psl-marker = 
+
+### case F: the DTB as the guest sees it (CPU stopped at reset, guest RAM dumped with pmemsave)
+    dumpdtb is taken before machine reset; seeds are refreshed by a reset hook, so look at guest RAM
+    FDT found at guest address 0x48200000, totalsize 36936
+    /chosen/kaslr-seed: user <0x0 0x0> -> guest <0x0 0x0>   (unchanged)
+    /chosen/rng-seed: user <0x1 0x2> -> guest <0x931b5fe5 0xaf8cd191>
+    /chosen/bootargs: user "bootargs-from-user-dtb" -> guest "append-from-qemu-cmdline"
+    /chosen/linux,initrd-start: user <0x0 0x11110000> -> guest <0x0 0x48000000>
+    /chosen/linux,initrd-end: user <0x0 0x22220000> -> guest <0x0 0x48001000>
+
+### machine-generated DTB: what changes with machine options (ref = virt,gic-version=3 -smp 2 -m 2G)
+--- -machine virt,gic-version=3,its=off
+    ~prop /gpio-keys/poweroff:gpios  <0x8005 0x3 0x0> -> <0x8004 0x3 0x0>
+    -node /intc@8000000/its@8080000
+    -prop /pcie@10000000:msi-map = <0x0 0x8004 0x0 0x10000>
+    ~prop /pl061@9030000:phandle  <0x8005> -> <0x8004>
+--- -machine virt,gic-version=3,highmem=off
+    ~prop /pcie@10000000:ranges  <0x1000000 0x0 0x0 0x0 0x3eff0000 0x0 0x10000 0x2000000 0x0 0x10000000 0x0 0x10000000 0x0 0x2eff0000 0x3000000 0x80 0x0  ...(84 bytes) -> <0x1000000 0x0 0x0 0x0 0x3eff0000 0x0 0x10000 0x2000000 0x0 0x10000000 0x0 0x10000000 0x0 0x2
+    ~prop /pcie@10000000:reg  <0x40 0x10000000 0x0 0x10000000> -> <0x0 0x3f000000 0x0 0x1000000>
+    ~prop /pcie@10000000:bus-range  <0x0 0xff> -> <0x0 0xf>
+--- -machine virt,gic-version=3,virtualization=on
+    +prop /intc@8000000:interrupts = <0x1 0x9 0x4>
+    ~prop /psci:method  "hvc" -> "smc"
+    ~prop /timer:interrupts  <0x1 0xd 0x4 0x1 0xe 0x4 0x1 0xb 0x4 0x1 0xa 0x4> -> <0x1 0xd 0x4 0x1 0xe 0x4 0x1 0xb 0x4 0x1 0xa 0x4 0x1 0xc 0x4>
+--- -machine virt,gic-version=3,secure=on
+    +prop /aliases:serial1 = "/pl011@9040000"
+    -node /flash@0
+    +node /flash@4000000  (1 node(s); compatible=cfi-flash)
+        bank-width = <0x4>
+        reg = <0x0 0x4000000 0x0 0x4000000>
+        compatible = "cfi-flash"
+    +node /gpio-poweroff  (1 node(s); compatible=gpio-poweroff)
+        secure-status = "okay"
+        status = "disabled"
+        gpios = <0x8006 0x0 0x0>
+        compatible = "gpio-poweroff"
+    +node /gpio-restart  (1 node(s); compatible=gpio-restart)
+        secure-status = "okay"
+        status = "disabled"
+        gpios = <0x8006 0x1 0x0>
+        compatible = "gpio-restart"
+    +node /pl011@9040000  (1 node(s); compatible=arm,pl011,arm,primecell)
+        secure-status = "okay"
+        status = "disabled"
+        clock-names = "uartclk", "apb_pclk"
+        clocks = <0x8000 0x8000>
+        interrupts = <0x0 0x8 0x4>
+        reg = <0x0 0x9040000 0x0 0x1000>
+        compatible = "arm,pl011", "arm,primecell"
+    +node /pl061@90b0000  (1 node(s); compatible=arm,pl061,arm,primecell)
+        secure-status = "okay"
+        status = "disabled"
+        phandle = <0x8006>
+        clock-names = "apb_pclk"
+        clocks = <0x8000>
+        interrupts = <0x0 0x0 0x4>
+        gpio-controller = 
+        #gpio-cells = <0x2>
+        compatible = "arm,pl061", "arm,primecell"
+        reg = <0x0 0x90b0000 0x0 0x1000>
+    -node /psci
+    +node /secflash@0  (1 node(s); compatible=cfi-flash)
+        secure-status = "okay"
+        status = "disabled"
+        bank-width = <0x4>
+        reg = <0x0 0x0 0x0 0x4000000>
+        compatible = "cfi-flash"
+    +node /secram@e000000  (1 node(s); compatible=-)
+        secure-status = "okay"
+        status = "disabled"
+        reg = <0x0 0xe000000 0x0 0x1000000>
+        device_type = "memory"
+    +node /secure-chosen  (1 node(s); compatible=-)
+        stdout-path = "/pl011@9040000"
+--- -machine virt,gic-version=3,mte=on
+--- -machine virt,gic-version=3,acpi=off
+--- -machine virt,gic-version=2
+    ~prop /intc@8000000:reg  <0x0 0x8000000 0x0 0x10000 0x0 0x80a0000 0x0 0xf60000> -> <0x0 0x8000000 0x0 0x10000 0x0 0x8010000 0x0 0x10000>
+    -prop /intc@8000000:#redistributor-regions = <0x1>
+    ~prop /intc@8000000:compatible  "arm,gic-v3" -> "arm,cortex-a15-gic"
+    -node /intc@8000000/its@8080000
+    +node /intc@8000000/v2m@8020000  (1 node(s); compatible=arm,gic-v2m-frame)
+        phandle = <0x8004>
+        reg = <0x0 0x8020000 0x0 0x1000>
+        msi-controller = 
+        compatible = "arm,gic-v2m-frame"
+    ~prop /pmu:interrupts  <0x1 0x7 0x4> -> <0x1 0x7 0x304>
+    ~prop /timer:interrupts  <0x1 0xd 0x4 0x1 0xe 0x4 0x1 0xb 0x4 0x1 0xa 0x4> -> <0x1 0xd 0x304 0x1 0xe 0x304 0x1 0xb 0x304 0x1 0xa 0x304>
+--- -smp 4 -m 4G
+    ~prop /:interrupt-parent  <0x8003> -> <0x8005>
+    ~prop /cpus/cpu-map/socket0/cluster0/core0:cpu  <0x8002> -> <0x8004>
+    ~prop /cpus/cpu-map/socket0/cluster0/core1:cpu  <0x8001> -> <0x8003>
+    +node /cpus/cpu-map/socket0/cluster0/core2  (1 node(s); compatible=-)
+        cpu = <0x8002>
+    +node /cpus/cpu-map/socket0/cluster0/core3  (1 node(s); compatible=-)
+        cpu = <0x8001>
+    ~prop /cpus/cpu@0:phandle  <0x8002> -> <0x8004>
+    ~prop /cpus/cpu@1:phandle  <0x8001> -> <0x8003>
+    +node /cpus/cpu@2  (1 node(s); compatible=arm,cortex-a57)
+        next-level-cache = <0x0>
+        i-cache-sets = <0x100>
+        i-cache-size = <0x10000>
+        i-cache-block-size = <0x40>
+        d-cache-sets = <0x100>
+        d-cache-size = <0x10000>
+        d-cache-block-size = <0x40>
+        phandle = <0x8002>
+        reg = <0x2>
+        enable-method = "psci"
+        compatible = "arm,cortex-a57"
+        device_type = "cpu"
+    +node /cpus/cpu@3  (1 node(s); compatible=arm,cortex-a57)
+        next-level-cache = <0x0>
+        i-cache-sets = <0x100>
+        i-cache-size = <0x10000>
+        i-cache-block-size = <0x40>
+        d-cache-sets = <0x100>
+        d-cache-size = <0x10000>
+        d-cache-block-size = <0x40>
+        phandle = <0x8001>
+        reg = <0x3>
+        enable-method = "psci"
+        compatible = "arm,cortex-a57"
+        device_type = "cpu"
+    ~prop /gpio-keys/poweroff:gpios  <0x8005 0x3 0x0> -> <0x8007 0x3 0x0>
+    ~prop /intc@8000000:phandle  <0x8003> -> <0x8005>
+    ~prop /intc@8000000/its@8080000:phandle  <0x8004> -> <0x8006>
+    ~prop /memory@40000000:reg  <0x0 0x40000000 0x0 0x80000000> -> <0x0 0x40000000 0x1 0x0>
+    ~prop /pcie@10000000:interrupt-map  <0x0 0x0 0x0 0x1 0x8003 0x0 0x0 0x0 0x3 0x4 0x0 0x0 0x0 0x2 0x8003 0x0 0x0 0x0 0x4 0x4 0x0 0x0 0x0 0x3 0x8003 0x0 0x0 0x ...(640 bytes) -> <0x0 0x0 0x0 0x1 0x8005 0x0 0x0 0x0 0x3 0x4 0x0 0x0 0x0 0x2 0x8005 0x0 0x0 0x0 0x4 0x
+    ~prop /pcie@10000000:msi-map  <0x0 0x8004 0x0 0x10000> -> <0x0 0x8006 0x0 0x10000>
+    ~prop /pl061@9030000:phandle  <0x8005> -> <0x8007>
+    ~prop /platform-bus@c000000:interrupt-parent  <0x8003> -> <0x8005>
+--- two dumps of the same machine (seeds)
+    ~prop /chosen:rng-seed  <0x814e878c 0xd35e5e8e 0x5a16ad3f 0x814080e5 0x758247fc 0x190c2ee8 0x74325111 0xa4f34331> -> <0x26ccf2e9 0xfeaef70c 0xdf7c5610 0x3cbe3564 0xbb2f1418 0x887de38b 0xcd5bd54c 0x1a0
+    ~prop /chosen:kaslr-seed  <0x3113c5d0 0x7a84eb9> -> <0xd5b1eb24 0xaf1a8ce8>
+## done

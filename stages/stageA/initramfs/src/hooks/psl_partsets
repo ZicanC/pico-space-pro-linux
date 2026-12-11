@@ -1,0 +1,89 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# 对应 SteamOS 的 partsets 钩子：确定“本槽”的分区集合。PSL 用 Android 的 androidboot.slot_suffix，
+# super 里的逻辑分区 <名字>_a / <名字>_b 由 psl-tool 映射成 dm-linear（按 LP 属性决定只读）。
+# 顺序：映射并只读挂载 system_dlkm / vendor_dlkm / vendor → 按原厂 fstab 把 modem、soccp、bluetooth、dsp、
+# vm-bootsys 只读挂到 vendor 下面 → 只读挂 persist / factory → 按原厂 ueventd 的顺序建固件搜索目录并设置
+# firmware_class.path → 加载模块阶段 2、3（这样模块 probe 时就能找到固件）。
+run_hook() {
+	log "槽位：slot_suffix='${SLOT_SUFFIX:-}'（未给出时按 _a）"
+	[ "${PSL_MODULES:-all}" = all ] || return 0
+	case "${PSL_DLKM:-auto}" in auto|super) ;; *) return 0;; esac
+	mount_dlkm_from_super || return 0
+	psl_vendor_submounts
+	psl_android_ro_mounts
+	psl_firmware_farm
+	load_dlkm "$R/mnt"
+	return 0
+}
+mount_dlkm_from_super() {
+	local parts p dev
+	find_super || { log "没有 super 分区（$PSL_SUPER），不从 super 读模块"; return 1; }
+	parts="system_dlkm vendor_dlkm"; [ "${PSL_MAP_VENDOR:-1}" = 1 ] && parts="$parts vendor"
+	for p in $parts; do
+		dev=$(lp_map "$p") || { warn "映射逻辑分区 $p 失败"; continue; }
+		mkdir -p "$R/mnt/$p"
+		mount -o ro "$dev" "$R/mnt/$p" 2>>"$LOG" || mount -t erofs -o ro "$dev" "$R/mnt/$p" 2>>"$LOG" || warn "挂载 $p 失败"
+	done
+	[ -d "$R/mnt/vendor_dlkm/lib/modules" ] || [ -d "$R/mnt/system_dlkm/lib/modules" ]
+}
+# 下面用到的 ro_lock 在 init_functions 里：先在块层锁住再只读挂载（一个字节都不会写），并记录下来，回 Android 前恢复
+# 原厂 fstab.qcom：modem → /vendor/firmware_mnt (vfat)、bluetooth → /vendor/bt_firmware (vfat)、
+# soccp → /vendor/soccp_firmware (vfat)、dsp → /vendor/dsp (ext4)、vm-bootsys → /vendor/vm-system (ext4)，都带 slotselect
+psl_vendor_submounts() {
+	local e part dir fs dev opts
+	grep -q " $R/mnt/vendor " /proc/mounts || return 0
+	for e in ${PSL_VENDOR_SUBMOUNTS:-}; do
+		part=${e%%:*}; dir=${e#*:}; fs=${dir#*:}; dir=${dir%%:*}
+		[ -d "$R/mnt/vendor/$dir" ] || continue
+		dev=$({ [ -n "$SLOT_SUFFIX" ] && by_partname "$part$SLOT_SUFFIX"; } || by_partname "$part") || continue
+		ro_lock "$dev"
+		case "$fs" in vfat) opts=ro,nosuid,nodev,noexec,shortname=lower;; *) opts=ro,noload,nosuid,nodev,noexec;; esac
+		if mount -t "$fs" -o "$opts" "$dev" "$R/mnt/vendor/$dir" 2>>"$LOG"; then log "只读挂载 $part → /vendor/$dir"; else warn "挂载 $part（$dev）到 /vendor/$dir 失败"; fi
+	done
+}
+# persist / factory：WLAN MAC、校准数据等。ext4 用 ro,noload（不回放日志，绝不写入）
+psl_android_ro_mounts() {
+	local p dev
+	for p in ${PSL_ANDROID_RO:-}; do
+		dev=$(by_partname "$p") || continue
+		ro_lock "$dev"
+		mkdir -p "$R/mnt/$p"
+		if mount -t ext4 -o ro,noload,nosuid,nodev,noexec "$dev" "$R/mnt/$p" 2>>"$LOG"; then log "只读挂载 $p（$dev）"; else warn "只读挂载 $p（$dev）失败"; rmdir "$R/mnt/$p"; fi
+	done
+	# vendor/firmware 里有指向 /mnt/vendor/persist/… 和 /vendor/etc/… 的绝对软链接（例如 wlan_mac.bin），
+	# 在 initramfs 根里补上这两个路径让它们能解析；回 Android 前删掉（cleanup_for_android）
+	mk_compat_link /vendor "$R/mnt/vendor"
+	for p in persist factory; do [ -d "$R/mnt/$p" ] && mk_compat_link "/mnt/vendor/$p" "$R/mnt/$p"; done
+	return 0
+}
+mk_compat_link() {   # $1=路径 $2=目标（只在路径不存在时创建，并记下来以便清理）
+	[ -e "$1" ] || [ -L "$1" ] && return 0
+	[ -d "$2" ] || return 0
+	if [ ! -d "${1%/*}" ]; then mkdir -p "${1%/*}" && echo "${1%/*}" >> "$R/created-paths"; fi
+	ln -s "$2" "$1" && echo "$1" >> "$R/created-paths"
+}
+# firmware_class.path 只能给一个目录，而原厂 ueventd 会按顺序找好几个目录，所以在 tmpfs 里建一个软链接目录，
+# 先到先得（与 ueventd 的顺序一致）
+psl_firmware_farm() {
+	local farm=$R/firmware src rel p n=0
+	mkdir -p "$farm"
+	for src in ${PSL_FW_DIRS:-}; do
+		src=$R/mnt/$src
+		[ -d "$src" ] || continue
+		find "$src" -mindepth 1 \( -type f -o -type l \) 2>/dev/null > "$R/fw.list"
+		while IFS= read -r p; do
+			rel=${p#"$src"/}
+			[ -e "$farm/$rel" ] || [ -L "$farm/$rel" ] && continue
+			case "$rel" in */*) mkdir -p "$farm/${rel%/*}" 2>/dev/null;; esac   # 顶层文件没有子目录
+			ln -s "$p" "$farm/$rel" && n=$((n+1))
+		done < "$R/fw.list"
+	done
+	rm -f "$R/fw.list"
+	if [ -w /sys/module/firmware_class/parameters/path ]; then
+		# 原值留给回 Android 前恢复（fw_path_restore）
+		[ -f "$R/fw-path.orig" ] || cat /sys/module/firmware_class/parameters/path > "$R/fw-path.orig" 2>/dev/null
+		echo -n "$farm" > /sys/module/firmware_class/parameters/path
+		log "固件搜索目录：$farm（$n 个条目，来源 ${PSL_FW_DIRS:-无}）"
+	fi
+}

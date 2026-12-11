@@ -1,0 +1,1741 @@
+### stage B kernel checker test: variant=debug selftest=lockdep,atomic-sleep,ubsan-bounds,kasan-oob,kasan-uaf,leak 2026-12-10T22:10:18Z
+### kernel: 6.12.58-stageb-debug
+### extmod build: kernel/build-ext-module.sh kernel/test/hello out/kernel/debug/test/hello debug W=1 C=1
+[22:10:18] extmod: /stageb/kernel/test/hello -> /stageb/out/kernel/debug/test/hello against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-debug'
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.o
+  CHECK   /stageb/out/kernel/debug/test/hello/build/hello_stageb.c
+  MODPOST /stageb/out/kernel/debug/test/hello/build/Module.symvers
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.mod.o
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/.module-common.o
+  LD [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.ko
+make[1]: Leaving directory '/kbuild/out-debug'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[22:10:20] extmod: hello_stageb.ko 60472 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends ''
+[22:10:20] kmi: hello_stageb.ko: 83 undefined symbols, 25 not exported by the stock GKI vmlinux: __asan_handle_no_return __asan_load1_noabort __asan_load4_noabort __asan_load8_noabort __asan_memcpy __asan_memset __asan_register_globals __asan_store1_noabort __asan_store4_noabort __asan_store8_noabort __asan_unregister_globals __init_work __kasan_check_read __kasan_check_write __might_fault __might_sleep __ubsan_handle_out_of_bounds __virt_to_phys debug_dma_map_single debug_dma_mapping_error lockdep_init_map_type mutex_lock_nested trace_hardirqs_off trace_hardirqs_on warn_bogus_irq_restore 
+[22:10:20] extmod: 0 warning/error lines in the build log
+[22:10:20] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+### kCFI/SCS evidence in hello_stageb.ko (llvm-readelf/llvm-objdump)
+[12] .init.text        PROGBITS        0000000000000000 003160 0002e0 00  AX  0   0  4
+[13] .rela.init.text   RELA            0000000000000000 008280 000810 18   I 50  12  8
+kCFI check sites (brk #0x8xxx): 3
+PAC (paciasp) in .text: 27
+x18 used as a general register: 0
+### hello_test (static, gcc)
+-rwxr-xr-x 1 root root 597920 Dec 10 22:10 /stageb/out/kernel/test/hello_test
+### initramfs: initramfs/build-initramfs.sh (sha256 8985d8d4576902f4, init 96e4377be9b72b4a)
+[initramfs] wrote /stageb/out/kernel/debug/smoke/initramfs.cpio.gz (1589506 bytes, 2 modules, payload: /stageb/out/kernel/debug/smoke/payload, gzip)
+### qemu: QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+### command: qemu-system-aarch64 -M virt,gic-version=3 -smp 2 -m 2G -accel tcg,thread=multi -display none -serial stdio -monitor none -nic none -no-reboot -cpu max -kernel /stageb/out/kernel/debug/Image -initrd /stageb/out/kernel/debug/smoke/initramfs.cpio.gz -append "console=ttyAMA0 panic=-1 psl.payload_timeout=600 psl.selftest=lockdep,atomic-sleep,ubsan-bounds,kasan-oob,kasan-uaf,leak psl.rounds=1 kasan_multi_shot"
+### Image sha256 856c3abb92a3da8b, initramfs sha256 d9b960e4d7f74bc1, hard timeout 900s
+### ----- serial console -----
+[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+[    0.000000][    T0] Linux version 6.12.58-stageb-debug (psl@stageb) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT Thu Nov 13 00:00:00 UTC 2025
+[    0.000000][    T0] KASLR enabled
+[    0.000000][    T0] random: crng init done
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] efi: UEFI not found.
+[    0.000000][    T0] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+[    0.000000][    T0] Zone ranges:
+[    0.000000][    T0]   DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0]   Normal   empty
+[    0.000000][    T0] Movable zone start for each node
+[    0.000000][    T0] Early memory node ranges
+[    0.000000][    T0]   node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] cma: Reserved 16 MiB at 0x00000000bc800000 on node -1
+[    0.000000][    T0] kasan: KernelAddressSanitizer initialized (generic)
+[    0.000000][    T0] psci: probing for conduit method from DT.
+[    0.000000][    T0] psci: PSCIv1.1 detected in firmware.
+[    0.000000][    T0] psci: Using standard PSCI v0.2 function IDs
+[    0.000000][    T0] psci: Trusted OS migration not required
+[    0.000000][    T0] psci: SMC Calling Convention v1.0
+[    0.000000][    T0] percpu: Embedded 56 pages/cpu s134928 r65536 d28912 u229376
+[    0.000000][    T0] Detected PIPT I-cache on CPU0
+[    0.000000][    T0] CPU features: detected: Address authentication (IMP DEF algorithm)
+[    0.000000][    T0] CPU features: detected: GIC system register CPU interface
+[    0.000000][    T0] CPU features: detected: Spectre-v4
+[    0.000000][    T0] alternatives: applying boot alternatives
+[    0.000000][    T0] Kernel command line: console=ttyAMA0 panic=-1 psl.payload_timeout=600 psl.selftest=lockdep,atomic-sleep,ubsan-bounds,kasan-oob,kasan-uaf,leak psl.rounds=1 kasan_multi_shot
+[    0.000000][    T0] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.000000][    T0] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.000000][    T0] Built 1 zonelists, mobility grouping on.  Total pages: 524288
+[    0.000000][    T0] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000][    T0] stackdepot: allocating hash table via alloc_large_system_hash
+[    0.000000][    T0] stackdepot hash table entries: 1048576 (order: 12, 16777216 bytes, linear)
+[    0.000000][    T0] software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+[    0.000000][    T0] software IO TLB: area num 2.
+[    0.000000][    T0] software IO TLB: mapped [mem 0x00000000aad0a000-0x00000000aaf0a000] (2MB)
+[    0.000000][    T0] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.000000][    T0] allocated 4194304 bytes of page_ext
+[    0.000000][    T0] Running RCU self tests
+[    0.000000][    T0] Running RCU synchronous self tests
+[    0.000000][    T0] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000][    T0] rcu: 	RCU event tracing is enabled.
+[    0.000000][    T0] rcu: 	RCU lockdep checking is enabled.
+[    0.000000][    T0] rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=2.
+[    0.000000][    T0] rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+[    0.000000][    T0] rcu: 	RCU callback double-/use-after-free debug is enabled.
+[    0.000000][    T0] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000][    T0] 	Tracing variant of Tasks RCU enabled.
+[    0.000000][    T0] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000][    T0] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.000000][    T0] Running RCU synchronous self tests
+[    0.000000][    T0] RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.000000][    T0] RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.000000][    T0] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000][    T0] GICv3: 256 SPIs implemented
+[    0.000000][    T0] GICv3: 0 Extended SPIs implemented
+[    0.000000][    T0] Root IRQ handler: gic_handle_irq
+[    0.000000][    T0] GICv3: GICv3 features: 16 PPIs
+[    0.000000][    T0] GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+[    0.000000][    T0] GICv3: CPU0: found redistributor 0 region 0:0x00000000080a0000
+[    0.000000][    T0] ITS [mem 0x08080000-0x0809ffff]
+[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Devices @44470000 (indirect, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Interrupt Collections @44480000 (flat, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] GICv3: using LPI property table @0x0000000044490000
+[    0.000000][    T0] GICv3: CPU0: using allocated LPI pending table @0x00000000444a0000
+[    0.000000][    T0] rcu: 	Offload RCU callbacks from CPUs: 0-1.
+[    0.000000][    T0] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000][    T0] arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+[    0.000000][    T0] clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.000072][    T0] sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+[    0.009451][    T0] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.060814][    T0] Lock dependency validator: Copyright (c) 2006 Red Hat, Inc., Ingo Molnar
+[    0.062409][    T0] ... MAX_LOCKDEP_SUBCLASSES:  8
+[    0.062706][    T0] ... MAX_LOCK_DEPTH:          48
+[    0.062835][    T0] ... MAX_LOCKDEP_KEYS:        8192
+[    0.062934][    T0] ... CLASSHASH_SIZE:          4096
+[    0.063013][    T0] ... MAX_LOCKDEP_ENTRIES:     32768
+[    0.063103][    T0] ... MAX_LOCKDEP_CHAINS:      65536
+[    0.063177][    T0] ... CHAINHASH_SIZE:          32768
+[    0.063251][    T0]  memory used by lock dependency info: 6429 kB
+[    0.063347][    T0]  memory used for stack traces: 4224 kB
+[    0.063435][    T0]  per task-struct memory footprint: 1920 bytes
+[    0.067968][    T0] Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+[    0.068931][    T0] pid_max: default: 32768 minimum: 301
+[    0.110434][    T0] LSM: initializing lsm=capability,selinux
+[    0.125898][    T0] SELinux:  Initializing.
+[    0.231409][    T0] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.232049][    T0] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.421470][    T0] Running RCU synchronous self tests
+[    0.422909][    T0] Running RCU synchronous self tests
+[    0.527222][    T1] cacheinfo: Unable to detect cache hierarchy for CPU 0
+[    0.753179][    T1] Running RCU Tasks wait API self tests
+[    0.918360][    T1] Running RCU Tasks Trace wait API self tests
+[    0.940175][   T16] Callback from call_rcu_tasks_trace() invoked.
+[    0.957573][    T1] rcu: Hierarchical SRCU implementation.
+[    0.957703][    T1] rcu: 	Max phase no-delay instances is 1000.
+[    1.113063][    T1] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    1.207653][   T15] Callback from call_rcu_tasks() invoked.
+[    1.261719][    T1] EFI services will not be available.
+[    1.336281][    T1] smp: Bringing up secondary CPUs ...
+[    1.575013][    T0] Detected PIPT I-cache on CPU1
+[    1.578654][    T0] GICv3: CPU1: found redistributor 1 region 0:0x00000000080c0000
+[    1.579645][    T0] GICv3: CPU1: using allocated LPI pending table @0x00000000444b0000
+[    1.582803][    T0] CPU1: Booted secondary processor 0x0000000001 [0x000f0510]
+[    1.608910][    T1] smp: Brought up 1 node, 2 CPUs
+[    1.609076][    T1] SMP: Total of 2 processors activated.
+[    1.609177][    T1] CPU: All CPU(s) started at EL1
+[    1.609389][    T1] CPU features: detected: Branch Target Identification
+[    1.609486][    T1] CPU features: detected: 32-bit EL0 Support
+[    1.609564][    T1] CPU features: detected: ARMv8.4 Translation Table Level
+[    1.609648][    T1] CPU features: detected: Instruction cache invalidation not required for I/D coherence
+[    1.609735][    T1] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    1.609838][    T1] CPU features: detected: Common not Private translations
+[    1.609916][    T1] CPU features: detected: CRC32 instructions
+[    1.609988][    T1] CPU features: detected: Data independent timing control (DIT)
+[    1.610064][    T1] CPU features: detected: E0PD
+[    1.610133][    T1] CPU features: detected: Enhanced Counter Virtualization
+[    1.610207][    T1] CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+[    1.610284][    T1] CPU features: detected: Enhanced Privileged Access Never
+[    1.610359][    T1] CPU features: detected: Enhanced Virtualization Traps
+[    1.610449][    T1] CPU features: detected: Fine Grained Traps
+[    1.610638][    T1] CPU features: detected: Generic authentication (IMP DEF algorithm)
+[    1.610748][    T1] CPU features: detected: RCpc load-acquire (LDAPR)
+[    1.610856][    T1] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+[    1.610934][    T1] CPU features: detected: LSE atomic instructions
+[    1.611007][    T1] CPU features: detected: Memory Copy and Memory Set instructions
+[    1.611088][    T1] CPU features: detected: Privileged Access Never
+[    1.611161][    T1] CPU features: detected: RAS Extension Support
+[    1.611234][    T1] CPU features: detected: Random Number Generator
+[    1.611307][    T1] CPU features: detected: Speculation barrier (SB)
+[    1.611392][    T1] CPU features: detected: Stage-2 Force Write-Back
+[    1.611469][    T1] CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+[    1.611545][    T1] CPU features: detected: TLB range maintenance instructions
+[    1.611618][    T1] CPU features: detected: WFx with timeout
+[    1.611704][    T1] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    1.611781][    T1] CPU features: detected: Scalable Vector Extension
+[    1.649214][    T1] alternatives: applying system-wide alternatives
+[    1.692141][    T1] CPU features: detected: Hardware dirty bit management on CPU0-1
+[    1.695609][    T1] SVE: maximum available vector length 256 bytes per vector
+[    1.695876][    T1] SVE: default vector length 64 bytes per vector
+[    1.819145][    T1] Memory: 1678684K/2097152K available (14912K kernel code, 8698K rwdata, 5980K rodata, 3392K init, 20195K bss, 386756K reserved, 16384K cma-reserved)
+[    3.505081][    T1] Running RCU synchronous self tests
+[    3.512360][    T1] Running RCU synchronous self tests
+[    4.079754][    T1] DMA-API: preallocated 65536 debug entries
+[    4.079981][    T1] DMA-API: debugging enabled by kernel config
+[    4.080295][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    4.089724][    T1] futex hash table entries: 512 (order: 4, 65536 bytes, linear)
+[    4.377238][    T1] 19408 pages in range for non-PLT usage
+[    4.377411][    T1] 510928 pages in range for PLT usage
+[    4.446238][    T1] pinctrl core: initialized pinctrl subsystem
+[    4.731552][    T1] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    5.118550][    T1] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+[    5.211147][    T1] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    5.222890][    T1] audit: initializing netlink subsys (disabled)
+[    5.252435][   T35] audit: type=2000 audit(3.464:1): state=initialized audit_enabled=0 res=1
+[    5.397001][    T1] thermal_sys: Registered thermal governor 'step_wise'
+[    5.419245][    T1] cpuidle: using governor menu
+[    5.479661][    T1] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    5.486049][    T1] ASID allocator initialised with 65536 entries
+[    5.556122][    T1] Serial: AMBA PL011 UART driver
+[    7.118229][    T1] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+[    7.128125][    T1] printk: legacy console [ttyAMA0] enabled
+[    8.378966][    T1] iommu: Default domain type: Translated
+[    8.381516][    T1] iommu: DMA domain TLB invalidation policy: strict mode
+[    8.484431][    T1] pps_core: LinuxPPS API ver. 1 registered
+[    8.485175][    T1] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    8.547548][    T1] FPGA manager framework
+[    8.977857][    T1] clocksource: Switched to clocksource arch_sys_counter
+[    9.378657][    T1] VFS: Disk quotas dquot_6.6.0
+[    9.387319][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    9.757252][    T1] NET: Registered PF_INET protocol family
+[    9.787751][    T1] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    9.945394][    T1] tcp_listen_portaddr_hash hash table entries: 1024 (order: 4, 73728 bytes, linear)
+[    9.951522][    T1] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    9.964500][    T1] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[   10.139789][    T1] TCP bind hash table entries: 16384 (order: 9, 2359296 bytes, linear)
+[   10.256843][    T1] TCP: Hash tables configured (established 16384 bind 16384)
+[   10.282740][    T1] UDP hash table entries: 1024 (order: 5, 163840 bytes, linear)
+[   10.308402][    T1] UDP-Lite hash table entries: 1024 (order: 5, 163840 bytes, linear)
+[   10.351516][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[   10.362159][    T1] PCI: CLS 0 bytes, default 64
+[   10.607069][   T33] Unpacking initramfs...
+[   11.325977][    C1] hrtimer: interrupt took 11497958 ns
+[   11.463661][    T1] Initialise system trusted keyrings
+[   11.587641][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
+[   12.673176][    T1] Key type asymmetric registered
+[   12.677112][    T1] Asymmetric key parser 'x509' registered
+[   12.719235][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+[   12.727285][    T1] io scheduler mq-deadline registered
+[   12.728244][    T1] io scheduler kyber registered
+[   12.747047][    T1] io scheduler bfq registered
+[   13.052553][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[   13.200223][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[   13.204038][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[   13.208610][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[   13.214382][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[   13.218071][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[   16.228675][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[   16.288804][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[   16.291222][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+[   16.295608][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[   16.300310][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[   16.301223][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[   16.313344][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[   16.435908][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[   16.439686][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[   16.440462][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[   17.936360][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[   22.952712][   T33] Freeing initrd memory: 1552K
+[   23.179706][    T1] loop: module loaded
+[   23.755671][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+[   23.763388][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-12-10T22:10:51 UTC (1796940651)
+[   24.240824][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[   24.274743][   T29] watchdog: NMI not fully supported
+[   24.279318][   T29] watchdog: Hard watchdog permanently disabled
+[   24.356879][    T1] NET: Registered PF_PACKET protocol family
+[   24.363165][    T1] Key type dns_resolver registered
+[   29.170626][    T1] registered taskstats version 1
+[   29.213442][    T1] Loading compiled-in X.509 certificates
+[   35.240253][    T1] kmemleak: Kernel memory leak detector initialized (mem pool available: 15785)
+[   35.248147][    T1] page_owner is disabled
+[   35.568119][    T1] clk: Disabling unused clocks
+[   36.141796][    T1] Freeing unused kernel memory: 3392K
+[   36.184518][    T1] Run /init as init process
+psl-init: start: uptime=53.70s kernel=6.12.58-stageb-debug console=ttyAMA0
+psl-init: cmdline: console=ttyAMA0 panic=-1 psl.payload_timeout=600 psl.selftest=lockdep,atomic-sleep,ubsan-bounds,kasan-oob,kasan-uaf,leak psl.rounds=1 kasan_multi_shot
+psl-init: loading modules from /modules/modules.list
+[   62.460978][    T1] psl-init: >>> insmod 1 rpmsg_ns.ko 
+psl-init: insmod 1 rpmsg_ns.ko rc=0 OK
+[   73.820181][    T1] psl-init: >>> insmod 2 virtio_rpmsg_bus.ko 
+psl-init: insmod 2 virtio_rpmsg_bus.ko rc=0 OK
+psl-init: modules: 2 tried, 2 ok, 0 failed
+psl-init: running /payload/run.sh
+[   92.840782][    T1] psl-init: >>> payload start
+-----BEGIN PSL PAYLOAD-----
+smoke: start kernel=6.12.58-stageb-debug uptime=90.67
+smoke: cpu Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm jscvt fcma lrcpc dcpop sha3 sm3 sm4 asimddp sha512 sve asimdfhm dit uscat ilrcpc flagm ssbs sb paca pacg dcpodp sve2 sveaes svepmull svebitperm svesha3 svesm4 flagm2 frint svei8mm svef32mm svef64mm svebf16 i8mm bf16 dgh rng bti ecv afp rpres wfxt ebf16 sveebf16 mops hbc
+smoke: meminfo ShadowCallStack: 0 kB
+smoke: config CONFIG_LOCALVERSION="-stageb-debug"
+smoke: config CONFIG_SHADOW_CALL_STACK=y
+smoke: config CONFIG_CFI_CLANG=y
+smoke: config CONFIG_MODVERSIONS=y
+smoke: config CONFIG_DEBUG_KMEMLEAK=y
+smoke: config CONFIG_KASAN_GENERIC=y
+smoke: config CONFIG_PANIC_ON_OOPS=y
+smoke: config CONFIG_PROVE_LOCKING=y
+smoke: OK   module rpmsg_ns is live
+smoke: OK   module virtio_rpmsg_bus is live
+smoke: OK   virtio driver virtio_rpmsg_bus registered
+smoke: OK   rpmsg driver rpmsg_ns registered
+smoke: OK   rpmsg_ns is used by virtio_rpmsg_bus
+[   97.983243][  T141] smoke: round 1: insmod hello_stageb
+[   98.348030][  T162] hello_stageb: loading out-of-tree module taints kernel.
+[   98.749040][  T162] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+[   98.766600][  T162] hello_stageb: loaded
+smoke: OK   round 1: insmod hello_stageb.ko (OK)
+smoke: OK   round 1: platform device bound to hello-stageb
+smoke: OK   round 1: misc device hello_stageb is 10:258
+hello_test: PASS (22 checks, 0 failed)
+smoke: OK   round 1: hello_test exit status 0
+smoke: round 1: debugfs stats: opens 1 reads 1 writes 2 ioctls 9 works 2 ticks 2 probes 1 dma_ok 1
+[   99.997384][  T141] smoke: round 1: rmmod hello_stageb
+[  100.127420][  T167] hello-stageb hello-stageb: removed
+[  100.159488][  T167] hello_stageb: unloaded
+smoke: OK   round 1: rmmod hello_stageb
+smoke: OK   round 1: /sys/module/hello_stageb gone
+smoke: OK   round 1: misc device gone
+smoke: OK   round 1: platform driver gone
+smoke: round 1: uptime 94.82 -> 98.78
+smoke: OK   rmmod virtio_rpmsg_bus
+smoke: OK   rmmod rpmsg_ns
+smoke: OK   no module left loaded
+smoke: selftest lockdep: start uptime=101.49
+[  104.692208][  T141] smoke: selftest lockdep: insmod
+[  105.391026][  T178] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+[  105.407236][  T178] hello_stageb: selftest lockdep: triggering
+[  105.409659][  T178] 
+[  105.410025][  T178] ======================================================
+[  105.410408][  T178] WARNING: possible circular locking dependency detected
+[  105.410946][  T178] 6.12.58-stageb-debug #1 Tainted: G           O      
+[  105.411483][  T178] ------------------------------------------------------
+[  105.411842][  T178] kmodload/178 is trying to acquire lock:
+[  105.412238][  T178] ffffffd772769268 (a){+.+.}-{3:3}, at: hello_selftest_lockdep+0x60/0x84 [hello_stageb]
+[  105.414825][  T178] 
+[  105.414825][  T178] but task is already holding lock:
+[  105.415482][  T178] ffffffd772769328 (b){+.+.}-{3:3}, at: hello_selftest_lockdep+0x54/0x84 [hello_stageb]
+[  105.416729][  T178] 
+[  105.416729][  T178] which lock already depends on the new lock.
+[  105.416729][  T178] 
+[  105.417141][  T178] 
+[  105.417141][  T178] the existing dependency chain (in reverse order) is:
+[  105.417649][  T178] 
+[  105.417649][  T178] -> #1 (b){+.+.}-{3:3}:
+[  105.418417][  T178]        __mutex_lock_common+0x15c/0x1a18
+[  105.419178][  T178]        mutex_lock_nested+0x2c/0x3c
+[  105.419589][  T178]        hello_selftest_lockdep+0x38/0x84 [hello_stageb]
+[  105.420322][  T178]        init_module+0x290/0xf78 [hello_stageb]
+[  105.421063][  T178]        do_one_initcall+0x1b8/0x59c
+[  105.421484][  T178]        do_init_module+0x134/0x34c
+[  105.421884][  T178]        load_module+0x1a00/0x1d84
+[  105.422283][  T178]        __arm64_sys_finit_module+0x338/0x45c
+[  105.422720][  T178]        invoke_syscall+0x7c/0x1c8
+[  105.423102][  T178]        el0_svc_common+0xf8/0x138
+[  105.423504][  T178]        do_el0_svc+0x30/0x40
+[  105.423920][  T178]        el0_svc+0x50/0xd0
+[  105.424345][  T178]        el0t_64_sync_handler+0x70/0xbc
+[  105.424784][  T178]        el0t_64_sync+0x1b0/0x1b4
+[  105.425240][  T178] 
+[  105.425240][  T178] -> #0 (a){+.+.}-{3:3}:
+[  105.426000][  T178]        __lock_acquire+0x1db0/0x3abc
+[  105.426462][  T178]        lock_acquire+0x180/0x398
+[  105.426876][  T178]        __mutex_lock_common+0x15c/0x1a18
+[  105.427339][  T178]        mutex_lock_nested+0x2c/0x3c
+[  105.427776][  T178]        hello_selftest_lockdep+0x60/0x84 [hello_stageb]
+[  105.428492][  T178]        init_module+0x290/0xf78 [hello_stageb]
+[  105.429133][  T178]        do_one_initcall+0x1b8/0x59c
+[  105.429530][  T178]        do_init_module+0x134/0x34c
+[  105.429947][  T178]        load_module+0x1a00/0x1d84
+[  105.430373][  T178]        __arm64_sys_finit_module+0x338/0x45c
+[  105.430837][  T178]        invoke_syscall+0x7c/0x1c8
+[  105.431265][  T178]        el0_svc_common+0xf8/0x138
+[  105.431691][  T178]        do_el0_svc+0x30/0x40
+[  105.432101][  T178]        el0_svc+0x50/0xd0
+[  105.432513][  T178]        el0t_64_sync_handler+0x70/0xbc
+[  105.432990][  T178]        el0t_64_sync+0x1b0/0x1b4
+[  105.433413][  T178] 
+[  105.433413][  T178] other info that might help us debug this:
+[  105.433413][  T178] 
+[  105.433986][  T178]  Possible unsafe locking scenario:
+[  105.433986][  T178] 
+[  105.434403][  T178]        CPU0                    CPU1
+[  105.435101][  T178]        ----                    ----
+[  105.435438][  T178]   lock(b);
+[  105.435876][  T178]                                lock(a);
+[  105.436396][  T178]                                lock(b);
+[  105.436871][  T178]   lock(a);
+[  105.437285][  T178] 
+[  105.437285][  T178]  *** DEADLOCK ***
+[  105.437285][  T178] 
+[  105.437695][  T178] 1 lock held by kmodload/178:
+[  105.438017][  T178]  #0: ffffffd772769328 (b){+.+.}-{3:3}, at: hello_selftest_lockdep+0x54/0x84 [hello_stageb]
+[  105.439223][  T178] 
+[  105.439223][  T178] stack backtrace:
+[  105.439686][  T178] CPU: 1 UID: 0 PID: 178 Comm: kmodload Tainted: G           O       6.12.58-stageb-debug #1
+[  105.440046][  T178] Tainted: [O]=OOT_MODULE
+[  105.440115][  T178] Hardware name: linux,dummy-virt (DT)
+[  105.440315][  T178] Call trace:
+[  105.440392][  T178]  dump_backtrace+0xfc/0x17c
+[  105.440545][  T178]  show_stack+0x18/0x28
+[  105.440650][  T178]  dump_stack_lvl+0x40/0x144
+[  105.440780][  T178]  dump_stack+0x18/0x44
+[  105.440904][  T178]  print_circular_bug+0x120/0x128
+[  105.441039][  T178]  check_noncircular+0x220/0x240
+[  105.441175][  T178]  __lock_acquire+0x1db0/0x3abc
+[  105.441299][  T178]  lock_acquire+0x180/0x398
+[  105.441433][  T178]  __mutex_lock_common+0x15c/0x1a18
+[  105.441562][  T178]  mutex_lock_nested+0x2c/0x3c
+[  105.441681][  T178]  hello_selftest_lockdep+0x60/0x84 [hello_stageb]
+[  105.442035][  T178]  init_module+0x290/0xf78 [hello_stageb]
+[  105.442391][  T178]  do_one_initcall+0x1b8/0x59c
+[  105.442509][  T178]  do_init_module+0x134/0x34c
+[  105.442638][  T178]  load_module+0x1a00/0x1d84
+[  105.442764][  T178]  __arm64_sys_finit_module+0x338/0x45c
+[  105.442896][  T178]  invoke_syscall+0x7c/0x1c8
+[  105.442999][  T178]  el0_svc_common+0xf8/0x138
+[  105.443105][  T178]  do_el0_svc+0x30/0x40
+[  105.443208][  T178]  el0_svc+0x50/0xd0
+[  105.443341][  T178]  el0t_64_sync_handler+0x70/0xbc
+[  105.443487][  T178]  el0t_64_sync+0x1b0/0x1b4
+[  105.452702][  T178] hello_stageb: selftest lockdep: returned (not fatal)
+[  105.453593][  T178] hello_stageb: loaded
+smoke: selftest lockdep: insmod OK
+[  105.596537][  T179] hello-stageb hello-stageb: removed
+[  105.620760][  T179] hello_stageb: unloaded
+smoke: selftest lockdep: rmmod done, /sys/module/hello_stageb gone
+smoke: selftest atomic-sleep: start uptime=103.11
+[  106.187871][  T141] smoke: selftest atomic-sleep: insmod
+[  106.484854][  T184] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+[  106.496694][  T184] hello_stageb: selftest atomic-sleep: triggering
+[  106.499283][  T184] BUG: sleeping function called from invalid context at /stageb/out/kernel/debug/test/hello/build/hello_stageb.c:431
+[  106.501036][  T184] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 184, name: kmodload
+[  106.503922][  T184] preempt_count: 1, expected: 0
+[  106.505064][  T184] RCU nest depth: 0, expected: 0
+[  106.506529][  T184] INFO: lockdep is turned off.
+[  106.507019][  T184] Preemption disabled at:
+[  106.507237][  T184] [<ffffffd7727677f0>] hello_selftest_atomic_sleep+0x20/0x4c [hello_stageb]
+[  106.515738][  T184] CPU: 1 UID: 0 PID: 184 Comm: kmodload Tainted: G           O       6.12.58-stageb-debug #1
+[  106.516215][  T184] Tainted: [O]=OOT_MODULE
+[  106.516353][  T184] Hardware name: linux,dummy-virt (DT)
+[  106.516567][  T184] Call trace:
+[  106.516678][  T184]  dump_backtrace+0xfc/0x17c
+[  106.517052][  T184]  show_stack+0x18/0x28
+[  106.517333][  T184]  dump_stack_lvl+0x40/0x144
+[  106.517714][  T184]  dump_stack+0x18/0x44
+[  106.518021][  T184]  __might_resched+0x2c0/0x30c
+[  106.518421][  T184]  __might_sleep+0x60/0x9c
+[  106.518825][  T184]  hello_selftest_atomic_sleep+0x30/0x4c [hello_stageb]
+[  106.519739][  T184]  init_module+0x290/0xf78 [hello_stageb]
+[  106.520695][  T184]  do_one_initcall+0x1b8/0x59c
+[  106.521229][  T184]  do_init_module+0x134/0x34c
+[  106.521584][  T184]  load_module+0x1a00/0x1d84
+[  106.521742][  T184]  __arm64_sys_finit_module+0x338/0x45c
+[  106.521892][  T184]  invoke_syscall+0x7c/0x1c8
+[  106.522011][  T184]  el0_svc_common+0xf8/0x138
+[  106.522129][  T184]  do_el0_svc+0x30/0x40
+[  106.522234][  T184]  el0_svc+0x50/0xd0
+[  106.522380][  T184]  el0t_64_sync_handler+0x70/0xbc
+[  106.522533][  T184]  el0t_64_sync+0x1b0/0x1b4
+[  106.533898][  T184] hello_stageb: selftest atomic-sleep: returned (not fatal)
+[  106.534720][  T184] hello_stageb: loaded
+smoke: selftest atomic-sleep: insmod OK
+[  106.683329][  T185] hello-stageb hello-stageb: removed
+[  106.692801][  T185] hello_stageb: unloaded
+smoke: selftest atomic-sleep: rmmod done, /sys/module/hello_stageb gone
+smoke: selftest ubsan-bounds: start uptime=104.28
+[  107.419984][  T141] smoke: selftest ubsan-bounds: insmod
+[  107.811208][  T190] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+[  107.823137][  T190] hello_stageb: selftest ubsan-bounds: triggering
+[  107.823898][  T190] ------------[ cut here ]------------
+[  107.824309][  T190] UBSAN: array-index-out-of-bounds in /stageb/out/kernel/debug/test/hello/build/hello_stageb.c:342:2
+[  107.825251][  T190] index 4 is out of range for type 'int[4]'
+[  107.826973][  T190] CPU: 1 UID: 0 PID: 190 Comm: kmodload Tainted: G        W  O       6.12.58-stageb-debug #1
+[  107.827209][  T190] Tainted: [W]=WARN, [O]=OOT_MODULE
+[  107.827270][  T190] Hardware name: linux,dummy-virt (DT)
+[  107.827346][  T190] Call trace:
+[  107.827408][  T190]  dump_backtrace+0xfc/0x17c
+[  107.827579][  T190]  show_stack+0x18/0x28
+[  107.827688][  T190]  dump_stack_lvl+0x40/0x144
+[  107.827824][  T190]  dump_stack+0x18/0x44
+[  107.827953][  T190]  __ubsan_handle_out_of_bounds+0xec/0x118
+[  107.828110][  T190]  hello_selftest_ubsan_bounds+0x68/0x74 [hello_stageb]
+[  107.828523][  T190]  init_module+0x290/0xf78 [hello_stageb]
+[  107.828880][  T190]  do_one_initcall+0x1b8/0x59c
+[  107.829021][  T190]  do_init_module+0x134/0x34c
+[  107.829172][  T190]  load_module+0x1a00/0x1d84
+[  107.829308][  T190]  __arm64_sys_finit_module+0x338/0x45c
+[  107.829459][  T190]  invoke_syscall+0x7c/0x1c8
+[  107.829576][  T190]  el0_svc_common+0xf8/0x138
+[  107.829689][  T190]  do_el0_svc+0x30/0x40
+[  107.829800][  T190]  el0_svc+0x50/0xd0
+[  107.829935][  T190]  el0t_64_sync_handler+0x70/0xbc
+[  107.830080][  T190]  el0t_64_sync+0x1b0/0x1b4
+[  107.830256][  T190] ---[ end trace ]---
+[  107.844080][  T190] ==================================================================
+[  107.845878][  T190] BUG: KASAN: global-out-of-bounds in hello_selftest_ubsan_bounds+0x34/0x74 [hello_stageb]
+[  107.847190][  T190] Read of size 4 at addr ffffffd77276ecb0 by task kmodload/190
+[  107.848089][  T190] 
+[  107.848461][  T190] CPU: 1 UID: 0 PID: 190 Comm: kmodload Tainted: G        W  O       6.12.58-stageb-debug #1
+[  107.849060][  T190] Tainted: [W]=WARN, [O]=OOT_MODULE
+[  107.849125][  T190] Hardware name: linux,dummy-virt (DT)
+[  107.849188][  T190] Call trace:
+[  107.849242][  T190]  dump_backtrace+0xfc/0x17c
+[  107.849395][  T190]  show_stack+0x18/0x28
+[  107.849525][  T190]  dump_stack_lvl+0x40/0x144
+[  107.849675][  T190]  print_report+0x158/0x710
+[  107.849838][  T190]  kasan_report+0xd8/0x138
+[  107.849985][  T190]  __asan_load4+0x9c/0xa4
+[  107.850208][  T190]  hello_selftest_ubsan_bounds+0x34/0x74 [hello_stageb]
+[  107.850619][  T190]  init_module+0x290/0xf78 [hello_stageb]
+[  107.851489][  T190]  do_one_initcall+0x1b8/0x59c
+[  107.851730][  T190]  do_init_module+0x134/0x34c
+[  107.851899][  T190]  load_module+0x1a00/0x1d84
+[  107.852058][  T190]  __arm64_sys_finit_module+0x338/0x45c
+[  107.852213][  T190]  invoke_syscall+0x7c/0x1c8
+[  107.852353][  T190]  el0_svc_common+0xf8/0x138
+[  107.852497][  T190]  do_el0_svc+0x30/0x40
+[  107.852624][  T190]  el0_svc+0x50/0xd0
+[  107.852786][  T190]  el0t_64_sync_handler+0x70/0xbc
+[  107.852955][  T190]  el0t_64_sync+0x1b0/0x1b4
+[  107.853108][  T190] 
+[  107.859682][  T190] The buggy address belongs to the variable:
+[  107.860021][  T190]  hello_table+0x10/0xffffffffffff9360 [hello_stageb]
+[  107.860805][  T190] 
+[  107.861090][  T190] The buggy address belongs to a 2-page vmalloc region starting at 0xffffffd77276e000 allocated at load_module+0xc74/0x1d84
+[  107.861932][  T190] The buggy address belongs to the physical page:
+[  107.862390][  T190] page: refcount:1 mapcount:0 mapping:0000000000000000 index:0x0 pfn:0x4d74d
+[  107.862924][  T190] flags: 0x0(zone=0)
+[  107.863599][  T190] raw: 0000000000000000 0000000000000000 dead000000000122 0000000000000000
+[  107.864058][  T190] raw: 0000000000000000 0000000000000000 00000001ffffffff 0000000000000000
+[  107.864484][  T190] page dumped because: kasan: bad access detected
+[  107.868023][  T190] 
+[  107.868445][  T190] Memory state around the buggy address:
+[  107.869147][  T190]  ffffffd77276eb80: 06 f9 f9 f9 00 02 f9 f9 00 02 f9 f9 00 f9 f9 f9
+[  107.870151][  T190]  ffffffd77276ec00: 00 05 f9 f9 05 f9 f9 f9 00 00 00 00 00 03 f9 f9
+[  107.872245][  T190] >ffffffd77276ec80: f9 f9 f9 f9 00 00 f9 f9 00 00 00 00 00 00 00 05
+[  107.872773][  T190]                                      ^
+[  107.873213][  T190]  ffffffd77276ed00: f9 f9 f9 f9 00 00 00 03 f9 f9 f9 f9 00 00 00 01
+[  107.874272][  T190]  ffffffd77276ed80: f9 f9 f9 f9 00 00 00 01 f9 f9 f9 f9 00 00 00 00
+[  107.874792][  T190] ==================================================================
+[  107.881182][  T190] hello_stageb: out-of-bounds element: 0
+[  107.887880][  T190] hello_stageb: selftest ubsan-bounds: returned (not fatal)
+[  107.889098][  T190] hello_stageb: loaded
+smoke: selftest ubsan-bounds: insmod OK
+[  108.074051][  T191] hello-stageb hello-stageb: removed
+[  108.085865][  T191] hello_stageb: unloaded
+smoke: selftest ubsan-bounds: rmmod done, /sys/module/hello_stageb gone
+smoke: selftest kasan-oob: start uptime=105.59
+[  108.706951][  T141] smoke: selftest kasan-oob: insmod
+[  108.950512][  T196] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+[  108.966832][  T196] hello_stageb: selftest kasan-oob: triggering
+[  108.968023][  T196] ==================================================================
+[  108.968636][  T196] BUG: KASAN: slab-out-of-bounds in hello_selftest_kasan_oob+0x6c/0x94 [hello_stageb]
+[  108.969589][  T196] Write of size 1 at addr ffffff800a7ad198 by task kmodload/196
+[  108.970114][  T196] 
+[  108.970494][  T196] CPU: 1 UID: 0 PID: 196 Comm: kmodload Tainted: G    B   W  O       6.12.58-stageb-debug #1
+[  108.970736][  T196] Tainted: [B]=BAD_PAGE, [W]=WARN, [O]=OOT_MODULE
+[  108.970805][  T196] Hardware name: linux,dummy-virt (DT)
+[  108.970873][  T196] Call trace:
+[  108.970929][  T196]  dump_backtrace+0xfc/0x17c
+[  108.971120][  T196]  show_stack+0x18/0x28
+[  108.971283][  T196]  dump_stack_lvl+0x40/0x144
+[  108.971481][  T196]  print_report+0x158/0x710
+[  108.971657][  T196]  kasan_report+0xd8/0x138
+[  108.971826][  T196]  __asan_store1+0x64/0x6c
+[  108.972003][  T196]  hello_selftest_kasan_oob+0x6c/0x94 [hello_stageb]
+[  108.972441][  T196]  init_module+0x290/0xf78 [hello_stageb]
+[  108.972892][  T196]  do_one_initcall+0x1b8/0x59c
+[  108.973017][  T196]  do_init_module+0x134/0x34c
+[  108.973180][  T196]  load_module+0x1a00/0x1d84
+[  108.973316][  T196]  __arm64_sys_finit_module+0x338/0x45c
+[  108.973465][  T196]  invoke_syscall+0x7c/0x1c8
+[  108.973577][  T196]  el0_svc_common+0xf8/0x138
+[  108.973694][  T196]  do_el0_svc+0x30/0x40
+[  108.973798][  T196]  el0_svc+0x50/0xd0
+[  108.973959][  T196]  el0t_64_sync_handler+0x70/0xbc
+[  108.974129][  T196]  el0t_64_sync+0x1b0/0x1b4
+[  108.974279][  T196] 
+[  108.983739][  T196] Allocated by task 196:
+[  108.984280][  T196]  kasan_save_track+0x40/0x7c
+[  108.984716][  T196]  kasan_save_alloc_info+0x40/0x54
+[  108.985178][  T196]  __kasan_kmalloc+0x9c/0xb8
+[  108.985646][  T196]  __kmalloc_cache_noprof+0x328/0x4d4
+[  108.986141][  T196]  hello_selftest_kasan_oob+0x50/0x94 [hello_stageb]
+[  108.986905][  T196]  init_module+0x290/0xf78 [hello_stageb]
+[  108.987592][  T196]  do_one_initcall+0x1b8/0x59c
+[  108.987965][  T196]  do_init_module+0x134/0x34c
+[  108.988404][  T196]  load_module+0x1a00/0x1d84
+[  108.988815][  T196]  __arm64_sys_finit_module+0x338/0x45c
+[  108.989252][  T196]  invoke_syscall+0x7c/0x1c8
+[  108.989625][  T196]  el0_svc_common+0xf8/0x138
+[  108.989989][  T196]  do_el0_svc+0x30/0x40
+[  108.990341][  T196]  el0_svc+0x50/0xd0
+[  108.990710][  T196]  el0t_64_sync_handler+0x70/0xbc
+[  108.991119][  T196]  el0t_64_sync+0x1b0/0x1b4
+[  108.991546][  T196] 
+[  108.991829][  T196] The buggy address belongs to the object at ffffff800a7ad180
+[  108.991829][  T196]  which belongs to the cache kmalloc-32 of size 32
+[  108.992528][  T196] The buggy address is located 0 bytes to the right of
+[  108.992528][  T196]  allocated 24-byte region [ffffff800a7ad180, ffffff800a7ad198)
+[  108.993256][  T196] 
+[  108.993547][  T196] The buggy address belongs to the physical page:
+[  108.994340][  T196] page: refcount:1 mapcount:0 mapping:0000000000000000 index:0x0 pfn:0x4a7ad
+[  108.995646][  T196] memcg:ffffff800a7bf801
+[  108.996644][  T196] flags: 0x0(zone=0)
+[  108.997431][  T196] page_type: f5(slab)
+[  108.998190][  T196] raw: 0000000000000000 ffffff8003801780 dead000000000122 0000000000000000
+[  108.999056][  T196] raw: 0000000000000000 0000000080400040 00000001f5000000 ffffff800a7bf801
+[  108.999548][  T196] page dumped because: kasan: bad access detected
+[  108.999936][  T196] 
+[  109.000181][  T196] Memory state around the buggy address:
+[  109.000591][  T196]  ffffff800a7ad080: fc fc fc fc fc fc fc fc fc fc fc fc fc fc fc fc
+[  109.001478][  T196]  ffffff800a7ad100: fa fb fb fb fc fc fc fc 00 00 01 fc fc fc fc fc
+[  109.002395][  T196] >ffffff800a7ad180: 00 00 00 fc fc fc fc fc fc fc fc fc fc fc fc fc
+[  109.003761][  T196]                             ^
+[  109.005051][  T196]  ffffff800a7ad200: fc fc fc fc fc fc fc fc fc fc fc fc fc fc fc fc
+[  109.006175][  T196]  ffffff800a7ad280: fc fc fc fc fc fc fc fc 00 00 00 02 fc fc fc fc
+[  109.007260][  T196] ==================================================================
+[  109.010081][  T196] hello_stageb: selftest kasan-oob: returned (not fatal)
+[  109.011101][  T196] hello_stageb: loaded
+smoke: selftest kasan-oob: insmod OK
+[  109.165343][  T197] hello-stageb hello-stageb: removed
+[  109.176099][  T197] hello_stageb: unloaded
+smoke: selftest kasan-oob: rmmod done, /sys/module/hello_stageb gone
+smoke: selftest kasan-uaf: start uptime=106.71
+[  109.794501][  T141] smoke: selftest kasan-uaf: insmod
+[  110.068257][  T202] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+[  110.075511][  T202] hello_stageb: selftest kasan-uaf: triggering
+[  110.078687][  T202] ==================================================================
+[  110.079931][  T202] BUG: KASAN: slab-use-after-free in hello_selftest_kasan_uaf+0x98/0xb0 [hello_stageb]
+[  110.081874][  T202] Read of size 1 at addr ffffff80054b8e00 by task kmodload/202
+[  110.082376][  T202] 
+[  110.082652][  T202] CPU: 0 UID: 0 PID: 202 Comm: kmodload Tainted: G    B   W  O       6.12.58-stageb-debug #1
+[  110.082866][  T202] Tainted: [B]=BAD_PAGE, [W]=WARN, [O]=OOT_MODULE
+[  110.082928][  T202] Hardware name: linux,dummy-virt (DT)
+[  110.082992][  T202] Call trace:
+[  110.083040][  T202]  dump_backtrace+0xfc/0x17c
+[  110.083228][  T202]  show_stack+0x18/0x28
+[  110.083339][  T202]  dump_stack_lvl+0x40/0x144
+[  110.083504][  T202]  print_report+0x158/0x710
+[  110.083633][  T202]  kasan_report+0xd8/0x138
+[  110.083756][  T202]  __asan_load1+0x64/0x6c
+[  110.083879][  T202]  hello_selftest_kasan_uaf+0x98/0xb0 [hello_stageb]
+[  110.084248][  T202]  init_module+0x290/0xf78 [hello_stageb]
+[  110.084616][  T202]  do_one_initcall+0x1b8/0x59c
+[  110.084734][  T202]  do_init_module+0x134/0x34c
+[  110.084875][  T202]  load_module+0x1a00/0x1d84
+[  110.084997][  T202]  __arm64_sys_finit_module+0x338/0x45c
+[  110.085126][  T202]  invoke_syscall+0x7c/0x1c8
+[  110.085237][  T202]  el0_svc_common+0xf8/0x138
+[  110.085344][  T202]  do_el0_svc+0x30/0x40
+[  110.085456][  T202]  el0_svc+0x50/0xd0
+[  110.085584][  T202]  el0t_64_sync_handler+0x70/0xbc
+[  110.085724][  T202]  el0t_64_sync+0x1b0/0x1b4
+[  110.085837][  T202] 
+[  110.092102][  T202] Allocated by task 202:
+[  110.092510][  T202]  kasan_save_track+0x40/0x7c
+[  110.092955][  T202]  kasan_save_alloc_info+0x40/0x54
+[  110.093399][  T202]  __kasan_kmalloc+0x9c/0xb8
+[  110.093812][  T202]  __kmalloc_cache_noprof+0x328/0x4d4
+[  110.094258][  T202]  hello_selftest_kasan_uaf+0x50/0xb0 [hello_stageb]
+[  110.094963][  T202]  init_module+0x290/0xf78 [hello_stageb]
+[  110.095691][  T202]  do_one_initcall+0x1b8/0x59c
+[  110.096153][  T202]  do_init_module+0x134/0x34c
+[  110.096607][  T202]  load_module+0x1a00/0x1d84
+[  110.096996][  T202]  __arm64_sys_finit_module+0x338/0x45c
+[  110.097870][  T202]  invoke_syscall+0x7c/0x1c8
+[  110.098331][  T202]  el0_svc_common+0xf8/0x138
+[  110.098757][  T202]  do_el0_svc+0x30/0x40
+[  110.099146][  T202]  el0_svc+0x50/0xd0
+[  110.099649][  T202]  el0t_64_sync_handler+0x70/0xbc
+[  110.100107][  T202]  el0t_64_sync+0x1b0/0x1b4
+[  110.100507][  T202] 
+[  110.100769][  T202] Freed by task 202:
+[  110.101067][  T202]  kasan_save_track+0x40/0x7c
+[  110.102348][  T202]  kasan_save_free_info+0x54/0x70
+[  110.104574][  T202]  __kasan_slab_free+0x68/0x8c
+[  110.107144][  T202]  kfree+0x1c0/0x4b8
+[  110.108303][  T202]  hello_selftest_kasan_uaf+0x90/0xb0 [hello_stageb]
+[  110.110302][  T202]  init_module+0x290/0xf78 [hello_stageb]
+[  110.111349][  T202]  do_one_initcall+0x1b8/0x59c
+[  110.111844][  T202]  do_init_module+0x134/0x34c
+[  110.112281][  T202]  load_module+0x1a00/0x1d84
+[  110.112736][  T202]  __arm64_sys_finit_module+0x338/0x45c
+[  110.113196][  T202]  invoke_syscall+0x7c/0x1c8
+[  110.113574][  T202]  el0_svc_common+0xf8/0x138
+[  110.113933][  T202]  do_el0_svc+0x30/0x40
+[  110.114386][  T202]  el0_svc+0x50/0xd0
+[  110.114887][  T202]  el0t_64_sync_handler+0x70/0xbc
+[  110.115271][  T202]  el0t_64_sync+0x1b0/0x1b4
+[  110.115729][  T202] 
+[  110.116141][  T202] The buggy address belongs to the object at ffffff80054b8e00
+[  110.116141][  T202]  which belongs to the cache kmalloc-64 of size 64
+[  110.117630][  T202] The buggy address is located 0 bytes inside of
+[  110.117630][  T202]  freed 64-byte region [ffffff80054b8e00, ffffff80054b8e40)
+[  110.118703][  T202] 
+[  110.119031][  T202] The buggy address belongs to the physical page:
+[  110.119405][  T202] page: refcount:1 mapcount:0 mapping:0000000000000000 index:0x0 pfn:0x454b8
+[  110.119874][  T202] memcg:ffffff8005f16001
+[  110.120184][  T202] flags: 0x0(zone=0)
+[  110.120591][  T202] page_type: f5(slab)
+[  110.121013][  T202] raw: 0000000000000000 ffffff80038018c0 fffffffec00e1500 dead000000000002
+[  110.121599][  T202] raw: 0000000000000000 0000000080200020 00000001f5000000 ffffff8005f16001
+[  110.122160][  T202] page dumped because: kasan: bad access detected
+[  110.122627][  T202] 
+[  110.122943][  T202] Memory state around the buggy address:
+[  110.123465][  T202]  ffffff80054b8d00: 00 00 00 00 00 fc fc fc fc fc fc fc fc fc fc fc
+[  110.124159][  T202]  ffffff80054b8d80: 00 00 00 00 00 fc fc fc fc fc fc fc fc fc fc fc
+[  110.124903][  T202] >ffffff80054b8e00: fa fb fb fb fb fb fb fb fc fc fc fc fc fc fc fc
+[  110.125620][  T202]                    ^
+[  110.126102][  T202]  ffffff80054b8e80: fa fb fb fb fb fb fb fb fc fc fc fc fc fc fc fc
+[  110.127457][  T202]  ffffff80054b8f00: 00 00 00 00 00 00 00 00 fc fc fc fc fc fc fc fc
+[  110.129414][  T202] ==================================================================
+[  110.139762][  T202] hello_stageb: use-after-free read returned 0
+[  110.140849][  T202] hello_stageb: selftest kasan-uaf: returned (not fatal)
+[  110.141456][  T202] hello_stageb: loaded
+smoke: selftest kasan-uaf: insmod OK
+[  110.324887][  T203] hello-stageb hello-stageb: removed
+[  110.340229][  T203] hello_stageb: unloaded
+smoke: selftest kasan-uaf: rmmod done, /sys/module/hello_stageb gone
+smoke: selftest leak: start uptime=107.99
+[  111.096947][  T141] smoke: selftest leak: insmod
+[  111.316247][  T208] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+[  111.324340][  T208] hello_stageb: selftest leak: triggering
+[  111.325288][  T208] hello_stageb: leaking 00000000ccd294f2
+[  111.327692][  T208] hello_stageb: selftest leak: returned (not fatal)
+[  111.328341][  T208] hello_stageb: loaded
+smoke: selftest leak: insmod OK
+[  130.103536][  T141] kmemleak: 1 new suspected memory leaks (see /sys/kernel/debug/kmemleak)
+smoke: selftest leak: kmemleak report:
+smoke:   unreferenced object 0xffffff800acef000 (size 2048):
+smoke:     comm "kmodload", pid 208, jiffies 4294919371
+smoke:     hex dump (first 32 bytes):
+smoke:       00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  ................
+smoke:       00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  ................
+smoke:     backtrace (crc 0):
+smoke:       kmemleak_alloc+0x34/0xa0
+smoke:       __kmalloc_cache_noprof+0x210/0x4d4
+smoke:       hello_selftest_leak+0x50/0x88 [hello_stageb]
+smoke:       0xffffffd772771318
+smoke:       do_one_initcall+0x1b8/0x59c
+smoke:       do_init_module+0x134/0x34c
+smoke:       load_module+0x1a00/0x1d84
+smoke:       __arm64_sys_finit_module+0x338/0x45c
+smoke:       invoke_syscall+0x7c/0x1c8
+smoke:       el0_svc_common+0xf8/0x138
+smoke:       do_el0_svc+0x30/0x40
+smoke:       el0_svc+0x50/0xd0
+smoke:       el0t_64_sync_handler+0x70/0xbc
+smoke:       el0t_64_sync+0x1b0/0x1b4
+[  131.069148][  T212] hello-stageb hello-stageb: removed
+[  131.082756][  T212] hello_stageb: unloaded
+[  131.088514][  T212] ------------[ cut here ]------------
+[  131.089039][  T212] /stageb/out/kernel/debug/test/hello/build/hello_stageb.c:438 module hello_stageb func:hello_selftest_leak has 4096 allocated at module unload
+[  131.090654][  T212] WARNING: CPU: 0 PID: 212 at lib/alloc_tag.c:173 alloc_tag_module_unload+0x1a0/0x210
+[  131.091965][  T212] Modules linked in: hello_stageb(O-) [last unloaded: hello_stageb(O)]
+[  131.093068][  T212] CPU: 0 UID: 0 PID: 212 Comm: rmmod Tainted: G    B   W  O       6.12.58-stageb-debug #1
+[  131.095702][  T212] Tainted: [B]=BAD_PAGE, [W]=WARN, [O]=OOT_MODULE
+[  131.096465][  T212] Hardware name: linux,dummy-virt (DT)
+[  131.097321][  T212] pstate: 61402005 (nZCv daif +PAN -UAO -TCO +DIT -SSBS BTYPE=--)
+[  131.098766][  T212] pc : alloc_tag_module_unload+0x1a0/0x210
+[  131.099504][  T212] lr : alloc_tag_module_unload+0x19c/0x210
+[  131.100208][  T212] sp : ffffffc080517a60
+[  131.101096][  T212] x29: ffffffc080517b00 x28: ffffffc080517a80 x27: 0000000000000001
+[  131.102757][  T212] x26: ffffffd7777f44d0 x25: ffffffffffffffff x24: ffffffd77276e320
+[  131.103726][  T212] x23: 0000000000001000 x22: ffffffd772769098 x21: 00000000000001b6
+[  131.104704][  T212] x20: ffffffd77276e1c0 x19: ffffff800a70ec80 x18: ffffffd7777ff000
+[  131.106249][  T212] x17: 000000008c623181 x16: 000000008c623181 x15: ffffffbaeef03f38
+[  131.107312][  T212] x14: 1ffffffaeef03f38 x13: 0000000000000004 x12: ffffffffffffffff
+[  131.108163][  T212] x11: ffffffbaeef03f38 x10: dfffffc000000000 x9 : 8b16b8a2788d3a00
+[  131.109092][  T212] x8 : 8b16b8a2788d3a00 x7 : 0000000000000001 x6 : 0000000000000001
+[  131.110089][  T212] x5 : ffffffc080517438 x4 : ffffffd77791a840 x3 : ffffffd776134ea8
+[  131.111038][  T212] x2 : 0000000000000000 x1 : 0000000000000004 x0 : ffffff800a7e9c50
+[  131.111916][  T212] Call trace:
+[  131.112240][  T212]  alloc_tag_module_unload+0x1a0/0x210
+[  131.112774][  T212]  codetag_unload_module+0x190/0x200
+[  131.113235][  T212]  free_module+0x70/0x2a8
+[  131.113646][  T212]  __arm64_sys_delete_module+0x314/0x3b8
+[  131.114095][  T212]  invoke_syscall+0x7c/0x1c8
+[  131.114451][  T212]  el0_svc_common+0xf8/0x138
+[  131.114886][  T212]  do_el0_svc+0x30/0x40
+[  131.115260][  T212]  el0_svc+0x50/0xd0
+[  131.115677][  T212]  el0t_64_sync_handler+0x70/0xbc
+[  131.116109][  T212]  el0t_64_sync+0x1b0/0x1b4
+[  131.116615][  T212] irq event stamp: 0
+[  131.117002][  T212] hardirqs last  enabled at (0): [<0000000000000000>] 0x0
+[  131.117713][  T212] hardirqs last disabled at (0): [<ffffffd7760619b4>] copy_process+0x7d8/0x1618
+[  131.118779][  T212] softirqs last  enabled at (0): [<ffffffd7760619d0>] copy_process+0x7f4/0x1618
+[  131.120160][  T212] softirqs last disabled at (0): [<0000000000000000>] 0x0
+[  131.120609][  T212] ---[ end trace 0000000000000000 ]---
+[  131.122259][  T212] hello_stageb: memory allocation(s) from the module still alive, cannot unload cleanly
+smoke: selftest leak: rmmod done, /sys/module/hello_stageb gone
+smoke: tainted=4640
+smoke: end uptime=128.64
+smoke: RESULT PASS
+-----END PSL PAYLOAD-----
+[  131.774378][    T1] psl-init: >>> payload end rc=0
+psl-init: payload rc=0
+-----BEGIN PSL SUMMARY-----
+kernel=6.12.58-stageb-debug
+uptime_at_init=53.70
+modules_tried=2
+modules_ok=2
+modules_failed=0
+payload_rc=0
+tainted=4640
+-----END PSL SUMMARY-----
+-----BEGIN PSL MODULES-----
+1	rpmsg_ns.ko	20432	a0260efd56b02f45	0	OK	/stageb/out/kernel/debug/modules/rpmsg_ns.ko	
+2	virtio_rpmsg_bus.ko	61608	a7119f4d28c3254b	0	OK	/stageb/out/kernel/debug/modules/virtio_rpmsg_bus.ko	
+-----END PSL MODULES-----
+-----BEGIN PSL MODULE-DMESG 001-rpmsg_ns.ko-----
+-----END PSL MODULE-DMESG 001-rpmsg_ns.ko-----
+-----BEGIN PSL MODULE-DMESG 002-virtio_rpmsg_bus.ko-----
+-----END PSL MODULE-DMESG 002-virtio_rpmsg_bus.ko-----
+-----BEGIN PSL NEW-AFTER-MODULES-----
+sys-module: rpmsg_ns
+sys-module: virtio_rpmsg_bus
+-----END PSL NEW-AFTER-MODULES-----
+-----BEGIN PSL STATE PROC-MODULES-----
+-----END PSL STATE PROC-MODULES-----
+-----BEGIN PSL STATE MODULE-TAINTS-----
+-----END PSL STATE MODULE-TAINTS-----
+-----BEGIN PSL STATE TAINTED-----
+4640
+-----END PSL STATE TAINTED-----
+-----BEGIN PSL STATE PROC-DEVICES-----
+Character devices:
+  1 mem
+  2 pty
+  3 ttyp
+  4 ttyS
+  5 /dev/tty
+  5 /dev/console
+  5 /dev/ptmx
+ 10 misc
+ 13 input
+128 ptm
+136 pts
+204 ttyAMA
+245 binder
+246 uio
+247 ttynull
+248 bsg
+249 remoteproc
+250 pps
+251 rtc
+252 dma_heap
+253 rpmsg_char
+254 gpiochip
+
+Block devices:
+  7 loop
+259 blkext
+-----END PSL STATE PROC-DEVICES-----
+-----BEGIN PSL STATE PROC-MISC-----
+257 cpu_dma_latency
+256 udmabuf
+237 loop-control
+183 hw_random
+-----END PSL STATE PROC-MISC-----
+-----BEGIN PSL STATE PROC-INTERRUPTS-----
+           CPU0       CPU1       
+ 11:      20970      22666     GICv3  27 Level     arch_timer
+ 13:          0          0     GICv3  33 Level     uart-pl011
+ 15:          0          0     GICv3  34 Level     rtc-pl031
+ 16:          0          0     GICv3  23 Level     arm-pmu
+IPI0:      1777       2112       Rescheduling interrupts
+IPI1:      9241       8235       Function call interrupts
+IPI2:         0          0       CPU stop interrupts
+IPI3:         0          0       CPU stop NMIs
+IPI4:         0          0       Timer broadcast interrupts
+IPI5:       224        178       IRQ work interrupts
+IPI6:         0          0       CPU backtrace interrupts
+IPI7:         0          0       KGDB roundup interrupts
+Err:          0
+-----END PSL STATE PROC-INTERRUPTS-----
+-----BEGIN PSL STATE PROC-IOMEM-----
+08000000-0800ffff : GICD
+080a0000-08ffffff : GICR
+09000000-09000fff : pl011@9000000
+  09000000-09000fff : 9000000.pl011 pl011@9000000
+09010000-09010fff : pl031@9010000
+  09010000-09010fff : rtc-pl031
+09030000-09030fff : pl061@9030000
+  09030000-09030fff : 9030000.pl061 pl061@9030000
+10000000-3efeffff : pcie@10000000
+40000000-bfffffff : System RAM
+  40200000-4168ffff : Kernel code
+  41690000-419dffff : reserved
+  419e0000-4362ffff : Kernel data
+  47fff000-48184fff : reserved
+  48200000-482fffff : reserved
+  aad04000-abf56fff : reserved
+  abf57000-ac257fff : reserved
+  ac258000-ac258fff : reserved
+  ac259000-ac2c8fff : reserved
+  ac2ca000-ac2cafff : reserved
+  ac2cb000-bf9dafff : reserved
+  bf9db000-bf9fbfff : reserved
+  bf9fc000-bfa07fff : reserved
+  bfa08000-bfffffff : reserved
+4010000000-401fffffff : PCI ECAM
+8000000000-ffffffffff : pcie@10000000
+-----END PSL STATE PROC-IOMEM-----
+-----BEGIN PSL STATE PCI-DEVICES-----
+0000:00:00.0 id=0x1b36:0x0008 class=0x060000 driver=- irq=0 msi_irqs=- msi_bus=1
+-----END PSL STATE PCI-DEVICES-----
+-----BEGIN PSL STATE PCI-CAPS-----
+0000:00:00.0 1b36:0008 caps: none
+-----END PSL STATE PCI-CAPS-----
+-----BEGIN PSL STATE PCI-DRIVERS-----
+8250_pericom  cn10k_rng     exar_serial   pcieport      serial
+-----END PSL STATE PCI-DRIVERS-----
+-----BEGIN PSL STATE PLATFORM-DEVICES-----
+0.flash driver=-
+4010000000.pcie driver=pci-host-generic
+9020000.fw-cfg driver=-
+a000000.virtio_mmio driver=-
+a000200.virtio_mmio driver=-
+a000400.virtio_mmio driver=-
+a000600.virtio_mmio driver=-
+a000800.virtio_mmio driver=-
+a000a00.virtio_mmio driver=-
+a000c00.virtio_mmio driver=-
+a000e00.virtio_mmio driver=-
+a001000.virtio_mmio driver=-
+a001200.virtio_mmio driver=-
+a001400.virtio_mmio driver=-
+a001600.virtio_mmio driver=-
+a001800.virtio_mmio driver=-
+a001a00.virtio_mmio driver=-
+a001c00.virtio_mmio driver=-
+a001e00.virtio_mmio driver=-
+a002000.virtio_mmio driver=-
+a002200.virtio_mmio driver=-
+a002400.virtio_mmio driver=-
+a002600.virtio_mmio driver=-
+a002800.virtio_mmio driver=-
+a002a00.virtio_mmio driver=-
+a002c00.virtio_mmio driver=-
+a002e00.virtio_mmio driver=-
+a003000.virtio_mmio driver=-
+a003200.virtio_mmio driver=-
+a003400.virtio_mmio driver=-
+a003600.virtio_mmio driver=-
+a003800.virtio_mmio driver=-
+a003a00.virtio_mmio driver=-
+a003c00.virtio_mmio driver=-
+a003e00.virtio_mmio driver=-
+alarmtimer.0.auto driver=alarmtimer
+gpio-keys driver=-
+platform-bus@c000000 driver=-
+pmu driver=armv8-pmu
+psci driver=-
+psci-cpuidle driver=-
+reg-dummy driver=reg-dummy
+serial8250 driver=serial8250
+timer driver=-
+-----END PSL STATE PLATFORM-DEVICES-----
+-----BEGIN PSL STATE PLATFORM-DRIVERS-----
+alarmtimer           pci-host-generic     simple-reset
+armv8-pmu            pinctrl-single       smccc_trng
+basic-mmio-gpio      psci-cpuidle         sram
+dw-apb-uart          ramoops              syscon
+dw-pcie              rcpm                 syscon-poweroff
+gpio-clk             reg-dummy            syscon-reboot
+gpio-regulator       reg-fixed-voltage    syscon-reboot-mode
+gpio-syscon          rproc-virtio         vexpress-osc
+kirin-pcie           sbsa-uart            vexpress-syscfg
+of_fixed_clk         sdei                 vexpress-sysreg
+of_fixed_factor_clk  serial8250
+of_serial            simple-pm-bus
+-----END PSL STATE PLATFORM-DRIVERS-----
+-----BEGIN PSL STATE VIRTIO-DEVICES-----
+-----END PSL STATE VIRTIO-DEVICES-----
+-----BEGIN PSL STATE RPMSG-DEVICES-----
+-----END PSL STATE RPMSG-DEVICES-----
+-----BEGIN PSL STATE SYS-BUS-----
+amba          cpu           nvmem         pci_express   serial-base
+clockevents   event_source  nvmem-layout  platform      soc
+clocksource   gpio          pci           rpmsg         virtio
+container     memory        pci-epf       serial        workqueue
+-----END PSL STATE SYS-BUS-----
+-----BEGIN PSL STATE SYS-CLASS-----
+bdi           dma_heap      misc          pps           tty
+block         firmware      net           regulator     uio
+bsg           fpga_manager  pci_bus       remoteproc    wakeup
+devcoredump   input         pci_epc       rpmsg
+devlink       iommu         phy           rtc
+dma           mem           power_supply  thermal
+-----END PSL STATE SYS-CLASS-----
+-----BEGIN PSL STATE DEV-----
+total 0
+crw-rw----    1 0        0           5,   1 Dec 10 22:11 console
+crw-rw----    1 0        0          10, 257 Dec 10 22:11 cpu_dma_latency
+crw-rw----    1 0        0           1,   7 Dec 10 22:11 full
+crw-rw----    1 0        0         254,   0 Dec 10 22:11 gpiochip0
+crw-r--r--    1 0        0          10, 258 Dec 10 22:12 hello_stageb
+crw-rw----    1 0        0          10, 183 Dec 10 22:11 hwrng
+crw-rw----    1 0        0           1,  11 Dec 10 22:11 kmsg
+crw-rw----    1 0        0          10, 237 Dec 10 22:11 loop-control
+brw-rw----    1 0        0           7,   0 Dec 10 22:11 loop0
+brw-rw----    1 0        0           7,   1 Dec 10 22:11 loop1
+brw-rw----    1 0        0           7,   2 Dec 10 22:11 loop2
+brw-rw----    1 0        0           7,   3 Dec 10 22:11 loop3
+brw-rw----    1 0        0           7,   4 Dec 10 22:11 loop4
+brw-rw----    1 0        0           7,   5 Dec 10 22:11 loop5
+brw-rw----    1 0        0           7,   6 Dec 10 22:11 loop6
+brw-rw----    1 0        0           7,   7 Dec 10 22:11 loop7
+crw-rw----    1 0        0           1,   1 Dec 10 22:11 mem
+crw-rw----    1 0        0           1,   3 Dec 10 22:11 null
+crw-rw----    1 0        0           5,   2 Dec 10 22:11 ptmx
+drwxr-xr-x    2 0        0                0 Dec 10 22:11 pts
+crw-rw----    1 0        0           2,   0 Dec 10 22:11 ptyp0
+crw-rw----    1 0        0           2,   1 Dec 10 22:11 ptyp1
+crw-rw----    1 0        0           2,   2 Dec 10 22:11 ptyp2
+crw-rw----    1 0        0           2,   3 Dec 10 22:11 ptyp3
+crw-rw----    1 0        0           2,   4 Dec 10 22:11 ptyp4
+crw-rw----    1 0        0           2,   5 Dec 10 22:11 ptyp5
+crw-rw----    1 0        0           2,   6 Dec 10 22:11 ptyp6
+crw-rw----    1 0        0           2,   7 Dec 10 22:11 ptyp7
+crw-rw----    1 0        0           2,   8 Dec 10 22:11 ptyp8
+crw-rw----    1 0        0           2,   9 Dec 10 22:11 ptyp9
+crw-rw----    1 0        0           2,  10 Dec 10 22:11 ptypa
+crw-rw----    1 0        0           2,  11 Dec 10 22:11 ptypb
+crw-rw----    1 0        0           2,  12 Dec 10 22:11 ptypc
+crw-rw----    1 0        0           2,  13 Dec 10 22:11 ptypd
+crw-rw----    1 0        0           2,  14 Dec 10 22:11 ptype
+crw-rw----    1 0        0           2,  15 Dec 10 22:11 ptypf
+crw-rw----    1 0        0           1,   8 Dec 10 22:11 random
+crw-rw----    1 0        0         251,   0 Dec 10 22:11 rtc0
+drwxr-xr-x    2 0        0               40 Dec 10 22:11 shm
+crw-rw----    1 0        0           5,   0 Dec 10 22:11 tty
+crw-rw----    1 0        0         204,  64 Dec 10 22:12 ttyAMA0
+crw-rw----    1 0        0           4,  64 Dec 10 22:11 ttyS0
+crw-rw----    1 0        0           4,  65 Dec 10 22:11 ttyS1
+crw-rw----    1 0        0           4,  66 Dec 10 22:11 ttyS2
+crw-rw----    1 0        0           4,  67 Dec 10 22:11 ttyS3
+crw-rw----    1 0        0         247,   0 Dec 10 22:11 ttynull
+crw-rw----    1 0        0           3,   0 Dec 10 22:11 ttyp0
+crw-rw----    1 0        0           3,   1 Dec 10 22:11 ttyp1
+crw-rw----    1 0        0           3,   2 Dec 10 22:11 ttyp2
+crw-rw----    1 0        0           3,   3 Dec 10 22:11 ttyp3
+crw-rw----    1 0        0           3,   4 Dec 10 22:11 ttyp4
+crw-rw----    1 0        0           3,   5 Dec 10 22:11 ttyp5
+crw-rw----    1 0        0           3,   6 Dec 10 22:11 ttyp6
+crw-rw----    1 0        0           3,   7 Dec 10 22:11 ttyp7
+crw-rw----    1 0        0           3,   8 Dec 10 22:11 ttyp8
+crw-rw----    1 0        0           3,   9 Dec 10 22:11 ttyp9
+crw-rw----    1 0        0           3,  10 Dec 10 22:11 ttypa
+crw-rw----    1 0        0           3,  11 Dec 10 22:11 ttypb
+crw-rw----    1 0        0           3,  12 Dec 10 22:11 ttypc
+crw-rw----    1 0        0           3,  13 Dec 10 22:11 ttypd
+crw-rw----    1 0        0           3,  14 Dec 10 22:11 ttype
+crw-rw----    1 0        0           3,  15 Dec 10 22:11 ttypf
+crw-rw----    1 0        0          10, 256 Dec 10 22:11 udmabuf
+crw-rw----    1 0        0           1,   9 Dec 10 22:11 urandom
+crw-rw----    1 0        0           1,   5 Dec 10 22:11 zero
+-----END PSL STATE DEV-----
+-----BEGIN PSL DMESG-----
+<6>[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+<5>[    0.000000][    T0] Linux version 6.12.58-stageb-debug (psl@stageb) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT Thu Nov 13 00:00:00 UTC 2025
+<6>[    0.000000][    T0] KASLR enabled
+<5>[    0.000000][    T0] random: crng init done
+<6>[    0.000000][    T0] Machine model: linux,dummy-virt
+<6>[    0.000000][    T0] efi: UEFI not found.
+<6>[    0.000000][    T0] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+<6>[    0.000000][    T0] Zone ranges:
+<6>[    0.000000][    T0]   DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0]   Normal   empty
+<6>[    0.000000][    T0] Movable zone start for each node
+<6>[    0.000000][    T0] Early memory node ranges
+<6>[    0.000000][    T0]   node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0] cma: Reserved 16 MiB at 0x00000000bc800000 on node -1
+<6>[    0.000000][    T0] kasan: KernelAddressSanitizer initialized (generic)
+<6>[    0.000000][    T0] psci: probing for conduit method from DT.
+<6>[    0.000000][    T0] psci: PSCIv1.1 detected in firmware.
+<6>[    0.000000][    T0] psci: Using standard PSCI v0.2 function IDs
+<6>[    0.000000][    T0] psci: Trusted OS migration not required
+<6>[    0.000000][    T0] psci: SMC Calling Convention v1.0
+<6>[    0.000000][    T0] percpu: Embedded 56 pages/cpu s134928 r65536 d28912 u229376
+<7>[    0.000000][    T0] pcpu-alloc: s134928 r65536 d28912 u229376 alloc=56*4096
+<7>[    0.000000][    T0] pcpu-alloc: [0] 0 [0] 1 
+<6>[    0.000000][    T0] Detected PIPT I-cache on CPU0
+<6>[    0.000000][    T0] CPU features: detected: Address authentication (IMP DEF algorithm)
+<6>[    0.000000][    T0] CPU features: detected: GIC system register CPU interface
+<6>[    0.000000][    T0] CPU features: detected: Spectre-v4
+<6>[    0.000000][    T0] alternatives: applying boot alternatives
+<5>[    0.000000][    T0] Kernel command line: console=ttyAMA0 panic=-1 psl.payload_timeout=600 psl.selftest=lockdep,atomic-sleep,ubsan-bounds,kasan-oob,kasan-uaf,leak psl.rounds=1 kasan_multi_shot
+<6>[    0.000000][    T0] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+<6>[    0.000000][    T0] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+<6>[    0.000000][    T0] Built 1 zonelists, mobility grouping on.  Total pages: 524288
+<6>[    0.000000][    T0] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+<6>[    0.000000][    T0] stackdepot: allocating hash table via alloc_large_system_hash
+<6>[    0.000000][    T0] stackdepot hash table entries: 1048576 (order: 12, 16777216 bytes, linear)
+<6>[    0.000000][    T0] software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+<6>[    0.000000][    T0] software IO TLB: area num 2.
+<6>[    0.000000][    T0] software IO TLB: mapped [mem 0x00000000aad0a000-0x00000000aaf0a000] (2MB)
+<6>[    0.000000][    T0] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+<6>[    0.000000][    T0] allocated 4194304 bytes of page_ext
+<6>[    0.000000][    T0] Running RCU self tests
+<6>[    0.000000][    T0] Running RCU synchronous self tests
+<6>[    0.000000][    T0] rcu: Preemptible hierarchical RCU implementation.
+<6>[    0.000000][    T0] rcu: 	RCU event tracing is enabled.
+<6>[    0.000000][    T0] rcu: 	RCU lockdep checking is enabled.
+<6>[    0.000000][    T0] rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=2.
+<6>[    0.000000][    T0] rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+<6>[    0.000000][    T0] rcu: 	RCU callback double-/use-after-free debug is enabled.
+<6>[    0.000000][    T0] 	Trampoline variant of Tasks RCU enabled.
+<6>[    0.000000][    T0] 	Tracing variant of Tasks RCU enabled.
+<6>[    0.000000][    T0] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+<6>[    0.000000][    T0] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+<6>[    0.000000][    T0] Running RCU synchronous self tests
+<6>[    0.000000][    T0] RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+<6>[    0.000000][    T0] RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+<6>[    0.000000][    T0] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+<6>[    0.000000][    T0] GICv3: 256 SPIs implemented
+<6>[    0.000000][    T0] GICv3: 0 Extended SPIs implemented
+<6>[    0.000000][    T0] Root IRQ handler: gic_handle_irq
+<6>[    0.000000][    T0] GICv3: GICv3 features: 16 PPIs
+<6>[    0.000000][    T0] GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+<6>[    0.000000][    T0] GICv3: CPU0: found redistributor 0 region 0:0x00000000080a0000
+<6>[    0.000000][    T0] ITS [mem 0x08080000-0x0809ffff]
+<6>[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Devices @44470000 (indirect, esz 8, psz 64K, shr 1)
+<6>[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Interrupt Collections @44480000 (flat, esz 8, psz 64K, shr 1)
+<6>[    0.000000][    T0] GICv3: using LPI property table @0x0000000044490000
+<6>[    0.000000][    T0] GICv3: CPU0: using allocated LPI pending table @0x00000000444a0000
+<6>[    0.000000][    T0] rcu: 	Offload RCU callbacks from CPUs: 0-1.
+<6>[    0.000000][    T0] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+<6>[    0.000000][    T0] arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+<6>[    0.000000][    T0] clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+<6>[    0.000072][    T0] sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+<6>[    0.009451][    T0] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+<4>[    0.060814][    T0] Lock dependency validator: Copyright (c) 2006 Red Hat, Inc., Ingo Molnar
+<4>[    0.062409][    T0] ... MAX_LOCKDEP_SUBCLASSES:  8
+<4>[    0.062706][    T0] ... MAX_LOCK_DEPTH:          48
+<4>[    0.062835][    T0] ... MAX_LOCKDEP_KEYS:        8192
+<4>[    0.062934][    T0] ... CLASSHASH_SIZE:          4096
+<4>[    0.063013][    T0] ... MAX_LOCKDEP_ENTRIES:     32768
+<4>[    0.063103][    T0] ... MAX_LOCKDEP_CHAINS:      65536
+<4>[    0.063177][    T0] ... CHAINHASH_SIZE:          32768
+<4>[    0.063251][    T0]  memory used by lock dependency info: 6429 kB
+<4>[    0.063347][    T0]  memory used for stack traces: 4224 kB
+<4>[    0.063435][    T0]  per task-struct memory footprint: 1920 bytes
+<6>[    0.067968][    T0] Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+<6>[    0.068931][    T0] pid_max: default: 32768 minimum: 301
+<6>[    0.110434][    T0] LSM: initializing lsm=capability,selinux
+<6>[    0.125898][    T0] SELinux:  Initializing.
+<6>[    0.231409][    T0] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+<6>[    0.232049][    T0] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+<6>[    0.421470][    T0] Running RCU synchronous self tests
+<6>[    0.422909][    T0] Running RCU synchronous self tests
+<4>[    0.527222][    T1] cacheinfo: Unable to detect cache hierarchy for CPU 0
+<6>[    0.753179][    T1] Running RCU Tasks wait API self tests
+<6>[    0.918360][    T1] Running RCU Tasks Trace wait API self tests
+<6>[    0.940175][   T16] Callback from call_rcu_tasks_trace() invoked.
+<6>[    0.957573][    T1] rcu: Hierarchical SRCU implementation.
+<6>[    0.957703][    T1] rcu: 	Max phase no-delay instances is 1000.
+<6>[    1.113063][    T1] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+<6>[    1.207653][   T15] Callback from call_rcu_tasks() invoked.
+<6>[    1.261719][    T1] EFI services will not be available.
+<6>[    1.336281][    T1] smp: Bringing up secondary CPUs ...
+<6>[    1.575013][    T0] Detected PIPT I-cache on CPU1
+<6>[    1.578654][    T0] GICv3: CPU1: found redistributor 1 region 0:0x00000000080c0000
+<6>[    1.579645][    T0] GICv3: CPU1: using allocated LPI pending table @0x00000000444b0000
+<6>[    1.582803][    T0] CPU1: Booted secondary processor 0x0000000001 [0x000f0510]
+<6>[    1.608910][    T1] smp: Brought up 1 node, 2 CPUs
+<6>[    1.609076][    T1] SMP: Total of 2 processors activated.
+<6>[    1.609177][    T1] CPU: All CPU(s) started at EL1
+<6>[    1.609389][    T1] CPU features: detected: Branch Target Identification
+<6>[    1.609486][    T1] CPU features: detected: 32-bit EL0 Support
+<6>[    1.609564][    T1] CPU features: detected: ARMv8.4 Translation Table Level
+<6>[    1.609648][    T1] CPU features: detected: Instruction cache invalidation not required for I/D coherence
+<6>[    1.609735][    T1] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+<6>[    1.609838][    T1] CPU features: detected: Common not Private translations
+<6>[    1.609916][    T1] CPU features: detected: CRC32 instructions
+<6>[    1.609988][    T1] CPU features: detected: Data independent timing control (DIT)
+<6>[    1.610064][    T1] CPU features: detected: E0PD
+<6>[    1.610133][    T1] CPU features: detected: Enhanced Counter Virtualization
+<6>[    1.610207][    T1] CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+<6>[    1.610284][    T1] CPU features: detected: Enhanced Privileged Access Never
+<6>[    1.610359][    T1] CPU features: detected: Enhanced Virtualization Traps
+<6>[    1.610449][    T1] CPU features: detected: Fine Grained Traps
+<6>[    1.610638][    T1] CPU features: detected: Generic authentication (IMP DEF algorithm)
+<6>[    1.610748][    T1] CPU features: detected: RCpc load-acquire (LDAPR)
+<6>[    1.610856][    T1] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+<6>[    1.610934][    T1] CPU features: detected: LSE atomic instructions
+<6>[    1.611007][    T1] CPU features: detected: Memory Copy and Memory Set instructions
+<6>[    1.611088][    T1] CPU features: detected: Privileged Access Never
+<6>[    1.611161][    T1] CPU features: detected: RAS Extension Support
+<6>[    1.611234][    T1] CPU features: detected: Random Number Generator
+<6>[    1.611307][    T1] CPU features: detected: Speculation barrier (SB)
+<6>[    1.611392][    T1] CPU features: detected: Stage-2 Force Write-Back
+<6>[    1.611469][    T1] CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+<6>[    1.611545][    T1] CPU features: detected: TLB range maintenance instructions
+<6>[    1.611618][    T1] CPU features: detected: WFx with timeout
+<6>[    1.611704][    T1] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+<6>[    1.611781][    T1] CPU features: detected: Scalable Vector Extension
+<6>[    1.649214][    T1] alternatives: applying system-wide alternatives
+<6>[    1.692141][    T1] CPU features: detected: Hardware dirty bit management on CPU0-1
+<6>[    1.695609][    T1] SVE: maximum available vector length 256 bytes per vector
+<6>[    1.695876][    T1] SVE: default vector length 64 bytes per vector
+<6>[    1.819145][    T1] Memory: 1678684K/2097152K available (14912K kernel code, 8698K rwdata, 5980K rodata, 3392K init, 20195K bss, 386756K reserved, 16384K cma-reserved)
+<6>[    3.505081][    T1] Running RCU synchronous self tests
+<6>[    3.512360][    T1] Running RCU synchronous self tests
+<6>[    4.079754][    T1] DMA-API: preallocated 65536 debug entries
+<6>[    4.079981][    T1] DMA-API: debugging enabled by kernel config
+<6>[    4.080295][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+<6>[    4.089724][    T1] futex hash table entries: 512 (order: 4, 65536 bytes, linear)
+<6>[    4.377238][    T1] 19408 pages in range for non-PLT usage
+<6>[    4.377411][    T1] 510928 pages in range for PLT usage
+<6>[    4.446238][    T1] pinctrl core: initialized pinctrl subsystem
+<6>[    4.731552][    T1] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+<6>[    5.118550][    T1] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+<6>[    5.211147][    T1] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+<6>[    5.222890][    T1] audit: initializing netlink subsys (disabled)
+<5>[    5.252435][   T35] audit: type=2000 audit(3.464:1): state=initialized audit_enabled=0 res=1
+<6>[    5.397001][    T1] thermal_sys: Registered thermal governor 'step_wise'
+<6>[    5.419245][    T1] cpuidle: using governor menu
+<6>[    5.479661][    T1] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+<6>[    5.486049][    T1] ASID allocator initialised with 65536 entries
+<6>[    5.556122][    T1] Serial: AMBA PL011 UART driver
+<6>[    7.118229][    T1] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+<6>[    7.128125][    T1] printk: legacy console [ttyAMA0] enabled
+<6>[    8.378966][    T1] iommu: Default domain type: Translated
+<6>[    8.381516][    T1] iommu: DMA domain TLB invalidation policy: strict mode
+<6>[    8.484431][    T1] pps_core: LinuxPPS API ver. 1 registered
+<6>[    8.485175][    T1] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+<6>[    8.547548][    T1] FPGA manager framework
+<6>[    8.977857][    T1] clocksource: Switched to clocksource arch_sys_counter
+<5>[    9.378657][    T1] VFS: Disk quotas dquot_6.6.0
+<6>[    9.387319][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+<6>[    9.757252][    T1] NET: Registered PF_INET protocol family
+<6>[    9.787751][    T1] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+<6>[    9.945394][    T1] tcp_listen_portaddr_hash hash table entries: 1024 (order: 4, 73728 bytes, linear)
+<6>[    9.951522][    T1] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+<6>[    9.964500][    T1] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+<6>[   10.139789][    T1] TCP bind hash table entries: 16384 (order: 9, 2359296 bytes, linear)
+<6>[   10.256843][    T1] TCP: Hash tables configured (established 16384 bind 16384)
+<6>[   10.282740][    T1] UDP hash table entries: 1024 (order: 5, 163840 bytes, linear)
+<6>[   10.308402][    T1] UDP-Lite hash table entries: 1024 (order: 5, 163840 bytes, linear)
+<6>[   10.351516][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
+<6>[   10.362159][    T1] PCI: CLS 0 bytes, default 64
+<6>[   10.607069][   T33] Unpacking initramfs...
+<4>[   11.325977][    C1] hrtimer: interrupt took 11497958 ns
+<5>[   11.463661][    T1] Initialise system trusted keyrings
+<6>[   11.587641][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
+<5>[   12.673176][    T1] Key type asymmetric registered
+<5>[   12.677112][    T1] Asymmetric key parser 'x509' registered
+<6>[   12.719235][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+<6>[   12.727285][    T1] io scheduler mq-deadline registered
+<6>[   12.728244][    T1] io scheduler kyber registered
+<6>[   12.747047][    T1] io scheduler bfq registered
+<6>[   13.052553][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+<6>[   13.200223][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+<6>[   13.204038][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+<6>[   13.208610][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+<6>[   13.214382][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+<4>[   13.218071][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+<6>[   16.228675][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+<6>[   16.288804][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+<6>[   16.291222][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+<6>[   16.295608][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+<6>[   16.300310][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+<6>[   16.301223][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+<6>[   16.313344][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+<6>[   16.435908][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+<6>[   16.439686][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+<6>[   16.440462][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+<6>[   17.936360][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+<6>[   22.952712][   T33] Freeing initrd memory: 1552K
+<6>[   23.179706][    T1] loop: module loaded
+<6>[   23.755671][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+<6>[   23.763388][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-12-10T22:10:51 UTC (1796940651)
+<6>[   24.240824][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+<6>[   24.274743][   T29] watchdog: NMI not fully supported
+<6>[   24.279318][   T29] watchdog: Hard watchdog permanently disabled
+<6>[   24.356879][    T1] NET: Registered PF_PACKET protocol family
+<5>[   24.363165][    T1] Key type dns_resolver registered
+<6>[   29.170626][    T1] registered taskstats version 1
+<5>[   29.213442][    T1] Loading compiled-in X.509 certificates
+<6>[   35.240253][    T1] kmemleak: Kernel memory leak detector initialized (mem pool available: 15785)
+<6>[   35.248147][    T1] page_owner is disabled
+<6>[   35.568119][    T1] clk: Disabling unused clocks
+<6>[   36.141796][    T1] Freeing unused kernel memory: 3392K
+<6>[   36.184518][    T1] Run /init as init process
+<7>[   36.186237][    T1]   with arguments:
+<7>[   36.186583][    T1]     /init
+<7>[   36.186860][    T1]   with environment:
+<7>[   36.187121][    T1]     HOME=/
+<7>[   36.187399][    T1]     TERM=linux
+<12>[   62.460978][    T1] psl-init: >>> insmod 1 rpmsg_ns.ko 
+<12>[   73.820181][    T1] psl-init: >>> insmod 2 virtio_rpmsg_bus.ko 
+<12>[   92.840782][    T1] psl-init: >>> payload start
+<12>[   97.983243][  T141] smoke: round 1: insmod hello_stageb
+<4>[   98.348030][  T162] hello_stageb: loading out-of-tree module taints kernel.
+<6>[   98.749040][  T162] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+<6>[   98.766600][  T162] hello_stageb: loaded
+<12>[   99.997384][  T141] smoke: round 1: rmmod hello_stageb
+<6>[  100.127420][  T167] hello-stageb hello-stageb: removed
+<6>[  100.159488][  T167] hello_stageb: unloaded
+<12>[  104.692208][  T141] smoke: selftest lockdep: insmod
+<6>[  105.391026][  T178] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+<6>[  105.407236][  T178] hello_stageb: selftest lockdep: triggering
+<4>[  105.409659][  T178] 
+<4>[  105.410025][  T178] ======================================================
+<4>[  105.410408][  T178] WARNING: possible circular locking dependency detected
+<4>[  105.410946][  T178] 6.12.58-stageb-debug #1 Tainted: G           O      
+<4>[  105.411483][  T178] ------------------------------------------------------
+<4>[  105.411842][  T178] kmodload/178 is trying to acquire lock:
+<4>[  105.412238][  T178] ffffffd772769268 (a){+.+.}-{3:3}, at: hello_selftest_lockdep+0x60/0x84 [hello_stageb]
+<4>[  105.414825][  T178] 
+<4>[  105.414825][  T178] but task is already holding lock:
+<4>[  105.415482][  T178] ffffffd772769328 (b){+.+.}-{3:3}, at: hello_selftest_lockdep+0x54/0x84 [hello_stageb]
+<4>[  105.416729][  T178] 
+<4>[  105.416729][  T178] which lock already depends on the new lock.
+<4>[  105.416729][  T178] 
+<4>[  105.417141][  T178] 
+<4>[  105.417141][  T178] the existing dependency chain (in reverse order) is:
+<4>[  105.417649][  T178] 
+<4>[  105.417649][  T178] -> #1 (b){+.+.}-{3:3}:
+<4>[  105.418417][  T178]        __mutex_lock_common+0x15c/0x1a18
+<4>[  105.419178][  T178]        mutex_lock_nested+0x2c/0x3c
+<4>[  105.419589][  T178]        hello_selftest_lockdep+0x38/0x84 [hello_stageb]
+<4>[  105.420322][  T178]        init_module+0x290/0xf78 [hello_stageb]
+<4>[  105.421063][  T178]        do_one_initcall+0x1b8/0x59c
+<4>[  105.421484][  T178]        do_init_module+0x134/0x34c
+<4>[  105.421884][  T178]        load_module+0x1a00/0x1d84
+<4>[  105.422283][  T178]        __arm64_sys_finit_module+0x338/0x45c
+<4>[  105.422720][  T178]        invoke_syscall+0x7c/0x1c8
+<4>[  105.423102][  T178]        el0_svc_common+0xf8/0x138
+<4>[  105.423504][  T178]        do_el0_svc+0x30/0x40
+<4>[  105.423920][  T178]        el0_svc+0x50/0xd0
+<4>[  105.424345][  T178]        el0t_64_sync_handler+0x70/0xbc
+<4>[  105.424784][  T178]        el0t_64_sync+0x1b0/0x1b4
+<4>[  105.425240][  T178] 
+<4>[  105.425240][  T178] -> #0 (a){+.+.}-{3:3}:
+<4>[  105.426000][  T178]        __lock_acquire+0x1db0/0x3abc
+<4>[  105.426462][  T178]        lock_acquire+0x180/0x398
+<4>[  105.426876][  T178]        __mutex_lock_common+0x15c/0x1a18
+<4>[  105.427339][  T178]        mutex_lock_nested+0x2c/0x3c
+<4>[  105.427776][  T178]        hello_selftest_lockdep+0x60/0x84 [hello_stageb]
+<4>[  105.428492][  T178]        init_module+0x290/0xf78 [hello_stageb]
+<4>[  105.429133][  T178]        do_one_initcall+0x1b8/0x59c
+<4>[  105.429530][  T178]        do_init_module+0x134/0x34c
+<4>[  105.429947][  T178]        load_module+0x1a00/0x1d84
+<4>[  105.430373][  T178]        __arm64_sys_finit_module+0x338/0x45c
+<4>[  105.430837][  T178]        invoke_syscall+0x7c/0x1c8
+<4>[  105.431265][  T178]        el0_svc_common+0xf8/0x138
+<4>[  105.431691][  T178]        do_el0_svc+0x30/0x40
+<4>[  105.432101][  T178]        el0_svc+0x50/0xd0
+<4>[  105.432513][  T178]        el0t_64_sync_handler+0x70/0xbc
+<4>[  105.432990][  T178]        el0t_64_sync+0x1b0/0x1b4
+<4>[  105.433413][  T178] 
+<4>[  105.433413][  T178] other info that might help us debug this:
+<4>[  105.433413][  T178] 
+<4>[  105.433986][  T178]  Possible unsafe locking scenario:
+<4>[  105.433986][  T178] 
+<4>[  105.434403][  T178]        CPU0                    CPU1
+<4>[  105.435101][  T178]        ----                    ----
+<4>[  105.435438][  T178]   lock(b);
+<4>[  105.435876][  T178]                                lock(a);
+<4>[  105.436396][  T178]                                lock(b);
+<4>[  105.436871][  T178]   lock(a);
+<4>[  105.437285][  T178] 
+<4>[  105.437285][  T178]  *** DEADLOCK ***
+<4>[  105.437285][  T178] 
+<4>[  105.437695][  T178] 1 lock held by kmodload/178:
+<4>[  105.438017][  T178]  #0: ffffffd772769328 (b){+.+.}-{3:3}, at: hello_selftest_lockdep+0x54/0x84 [hello_stageb]
+<4>[  105.439223][  T178] 
+<4>[  105.439223][  T178] stack backtrace:
+<4>[  105.439686][  T178] CPU: 1 UID: 0 PID: 178 Comm: kmodload Tainted: G           O       6.12.58-stageb-debug #1
+<4>[  105.440046][  T178] Tainted: [O]=OOT_MODULE
+<4>[  105.440115][  T178] Hardware name: linux,dummy-virt (DT)
+<4>[  105.440315][  T178] Call trace:
+<4>[  105.440392][  T178]  dump_backtrace+0xfc/0x17c
+<4>[  105.440545][  T178]  show_stack+0x18/0x28
+<4>[  105.440650][  T178]  dump_stack_lvl+0x40/0x144
+<4>[  105.440780][  T178]  dump_stack+0x18/0x44
+<4>[  105.440904][  T178]  print_circular_bug+0x120/0x128
+<4>[  105.441039][  T178]  check_noncircular+0x220/0x240
+<4>[  105.441175][  T178]  __lock_acquire+0x1db0/0x3abc
+<4>[  105.441299][  T178]  lock_acquire+0x180/0x398
+<4>[  105.441433][  T178]  __mutex_lock_common+0x15c/0x1a18
+<4>[  105.441562][  T178]  mutex_lock_nested+0x2c/0x3c
+<4>[  105.441681][  T178]  hello_selftest_lockdep+0x60/0x84 [hello_stageb]
+<4>[  105.442035][  T178]  init_module+0x290/0xf78 [hello_stageb]
+<4>[  105.442391][  T178]  do_one_initcall+0x1b8/0x59c
+<4>[  105.442509][  T178]  do_init_module+0x134/0x34c
+<4>[  105.442638][  T178]  load_module+0x1a00/0x1d84
+<4>[  105.442764][  T178]  __arm64_sys_finit_module+0x338/0x45c
+<4>[  105.442896][  T178]  invoke_syscall+0x7c/0x1c8
+<4>[  105.442999][  T178]  el0_svc_common+0xf8/0x138
+<4>[  105.443105][  T178]  do_el0_svc+0x30/0x40
+<4>[  105.443208][  T178]  el0_svc+0x50/0xd0
+<4>[  105.443341][  T178]  el0t_64_sync_handler+0x70/0xbc
+<4>[  105.443487][  T178]  el0t_64_sync+0x1b0/0x1b4
+<6>[  105.452702][  T178] hello_stageb: selftest lockdep: returned (not fatal)
+<6>[  105.453593][  T178] hello_stageb: loaded
+<6>[  105.596537][  T179] hello-stageb hello-stageb: removed
+<6>[  105.620760][  T179] hello_stageb: unloaded
+<12>[  106.187871][  T141] smoke: selftest atomic-sleep: insmod
+<6>[  106.484854][  T184] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+<6>[  106.496694][  T184] hello_stageb: selftest atomic-sleep: triggering
+<3>[  106.499283][  T184] BUG: sleeping function called from invalid context at /stageb/out/kernel/debug/test/hello/build/hello_stageb.c:431
+<3>[  106.501036][  T184] in_atomic(): 1, irqs_disabled(): 0, non_block: 0, pid: 184, name: kmodload
+<3>[  106.503922][  T184] preempt_count: 1, expected: 0
+<3>[  106.505064][  T184] RCU nest depth: 0, expected: 0
+<4>[  106.506529][  T184] INFO: lockdep is turned off.
+<3>[  106.507019][  T184] Preemption disabled at:
+<3>[  106.507237][  T184] [<ffffffd7727677f0>] hello_selftest_atomic_sleep+0x20/0x4c [hello_stageb]
+<4>[  106.515738][  T184] CPU: 1 UID: 0 PID: 184 Comm: kmodload Tainted: G           O       6.12.58-stageb-debug #1
+<4>[  106.516215][  T184] Tainted: [O]=OOT_MODULE
+<4>[  106.516353][  T184] Hardware name: linux,dummy-virt (DT)
+<4>[  106.516567][  T184] Call trace:
+<4>[  106.516678][  T184]  dump_backtrace+0xfc/0x17c
+<4>[  106.517052][  T184]  show_stack+0x18/0x28
+<4>[  106.517333][  T184]  dump_stack_lvl+0x40/0x144
+<4>[  106.517714][  T184]  dump_stack+0x18/0x44
+<4>[  106.518021][  T184]  __might_resched+0x2c0/0x30c
+<4>[  106.518421][  T184]  __might_sleep+0x60/0x9c
+<4>[  106.518825][  T184]  hello_selftest_atomic_sleep+0x30/0x4c [hello_stageb]
+<4>[  106.519739][  T184]  init_module+0x290/0xf78 [hello_stageb]
+<4>[  106.520695][  T184]  do_one_initcall+0x1b8/0x59c
+<4>[  106.521229][  T184]  do_init_module+0x134/0x34c
+<4>[  106.521584][  T184]  load_module+0x1a00/0x1d84
+<4>[  106.521742][  T184]  __arm64_sys_finit_module+0x338/0x45c
+<4>[  106.521892][  T184]  invoke_syscall+0x7c/0x1c8
+<4>[  106.522011][  T184]  el0_svc_common+0xf8/0x138
+<4>[  106.522129][  T184]  do_el0_svc+0x30/0x40
+<4>[  106.522234][  T184]  el0_svc+0x50/0xd0
+<4>[  106.522380][  T184]  el0t_64_sync_handler+0x70/0xbc
+<4>[  106.522533][  T184]  el0t_64_sync+0x1b0/0x1b4
+<6>[  106.533898][  T184] hello_stageb: selftest atomic-sleep: returned (not fatal)
+<6>[  106.534720][  T184] hello_stageb: loaded
+<6>[  106.683329][  T185] hello-stageb hello-stageb: removed
+<6>[  106.692801][  T185] hello_stageb: unloaded
+<12>[  107.419984][  T141] smoke: selftest ubsan-bounds: insmod
+<6>[  107.811208][  T190] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+<6>[  107.823137][  T190] hello_stageb: selftest ubsan-bounds: triggering
+<4>[  107.823898][  T190] ------------[ cut here ]------------
+<3>[  107.824309][  T190] UBSAN: array-index-out-of-bounds in /stageb/out/kernel/debug/test/hello/build/hello_stageb.c:342:2
+<3>[  107.825251][  T190] index 4 is out of range for type 'int[4]'
+<4>[  107.826973][  T190] CPU: 1 UID: 0 PID: 190 Comm: kmodload Tainted: G        W  O       6.12.58-stageb-debug #1
+<4>[  107.827209][  T190] Tainted: [W]=WARN, [O]=OOT_MODULE
+<4>[  107.827270][  T190] Hardware name: linux,dummy-virt (DT)
+<4>[  107.827346][  T190] Call trace:
+<4>[  107.827408][  T190]  dump_backtrace+0xfc/0x17c
+<4>[  107.827579][  T190]  show_stack+0x18/0x28
+<4>[  107.827688][  T190]  dump_stack_lvl+0x40/0x144
+<4>[  107.827824][  T190]  dump_stack+0x18/0x44
+<4>[  107.827953][  T190]  __ubsan_handle_out_of_bounds+0xec/0x118
+<4>[  107.828110][  T190]  hello_selftest_ubsan_bounds+0x68/0x74 [hello_stageb]
+<4>[  107.828523][  T190]  init_module+0x290/0xf78 [hello_stageb]
+<4>[  107.828880][  T190]  do_one_initcall+0x1b8/0x59c
+<4>[  107.829021][  T190]  do_init_module+0x134/0x34c
+<4>[  107.829172][  T190]  load_module+0x1a00/0x1d84
+<4>[  107.829308][  T190]  __arm64_sys_finit_module+0x338/0x45c
+<4>[  107.829459][  T190]  invoke_syscall+0x7c/0x1c8
+<4>[  107.829576][  T190]  el0_svc_common+0xf8/0x138
+<4>[  107.829689][  T190]  do_el0_svc+0x30/0x40
+<4>[  107.829800][  T190]  el0_svc+0x50/0xd0
+<4>[  107.829935][  T190]  el0t_64_sync_handler+0x70/0xbc
+<4>[  107.830080][  T190]  el0t_64_sync+0x1b0/0x1b4
+<4>[  107.830256][  T190] ---[ end trace ]---
+<3>[  107.844080][  T190] ==================================================================
+<3>[  107.845878][  T190] BUG: KASAN: global-out-of-bounds in hello_selftest_ubsan_bounds+0x34/0x74 [hello_stageb]
+<3>[  107.847190][  T190] Read of size 4 at addr ffffffd77276ecb0 by task kmodload/190
+<3>[  107.848089][  T190] 
+<3>[  107.848461][  T190] CPU: 1 UID: 0 PID: 190 Comm: kmodload Tainted: G        W  O       6.12.58-stageb-debug #1
+<3>[  107.849060][  T190] Tainted: [W]=WARN, [O]=OOT_MODULE
+<3>[  107.849125][  T190] Hardware name: linux,dummy-virt (DT)
+<3>[  107.849188][  T190] Call trace:
+<3>[  107.849242][  T190]  dump_backtrace+0xfc/0x17c
+<3>[  107.849395][  T190]  show_stack+0x18/0x28
+<3>[  107.849525][  T190]  dump_stack_lvl+0x40/0x144
+<3>[  107.849675][  T190]  print_report+0x158/0x710
+<3>[  107.849838][  T190]  kasan_report+0xd8/0x138
+<3>[  107.849985][  T190]  __asan_load4+0x9c/0xa4
+<3>[  107.850208][  T190]  hello_selftest_ubsan_bounds+0x34/0x74 [hello_stageb]
+<3>[  107.850619][  T190]  init_module+0x290/0xf78 [hello_stageb]
+<3>[  107.851489][  T190]  do_one_initcall+0x1b8/0x59c
+<3>[  107.851730][  T190]  do_init_module+0x134/0x34c
+<3>[  107.851899][  T190]  load_module+0x1a00/0x1d84
+<3>[  107.852058][  T190]  __arm64_sys_finit_module+0x338/0x45c
+<3>[  107.852213][  T190]  invoke_syscall+0x7c/0x1c8
+<3>[  107.852353][  T190]  el0_svc_common+0xf8/0x138
+<3>[  107.852497][  T190]  do_el0_svc+0x30/0x40
+<3>[  107.852624][  T190]  el0_svc+0x50/0xd0
+<3>[  107.852786][  T190]  el0t_64_sync_handler+0x70/0xbc
+<3>[  107.852955][  T190]  el0t_64_sync+0x1b0/0x1b4
+<3>[  107.853108][  T190] 
+<3>[  107.859682][  T190] The buggy address belongs to the variable:
+<3>[  107.860021][  T190]  hello_table+0x10/0xffffffffffff9360 [hello_stageb]
+<3>[  107.860805][  T190] 
+<3>[  107.861090][  T190] The buggy address belongs to a 2-page vmalloc region starting at 0xffffffd77276e000 allocated at load_module+0xc74/0x1d84
+<3>[  107.861932][  T190] The buggy address belongs to the physical page:
+<4>[  107.862390][  T190] page: refcount:1 mapcount:0 mapping:0000000000000000 index:0x0 pfn:0x4d74d
+<4>[  107.862924][  T190] flags: 0x0(zone=0)
+<4>[  107.863599][  T190] raw: 0000000000000000 0000000000000000 dead000000000122 0000000000000000
+<4>[  107.864058][  T190] raw: 0000000000000000 0000000000000000 00000001ffffffff 0000000000000000
+<4>[  107.864484][  T190] page dumped because: kasan: bad access detected
+<3>[  107.868023][  T190] 
+<3>[  107.868445][  T190] Memory state around the buggy address:
+<3>[  107.869147][  T190]  ffffffd77276eb80: 06 f9 f9 f9 00 02 f9 f9 00 02 f9 f9 00 f9 f9 f9
+<3>[  107.870151][  T190]  ffffffd77276ec00: 00 05 f9 f9 05 f9 f9 f9 00 00 00 00 00 03 f9 f9
+<3>[  107.872245][  T190] >ffffffd77276ec80: f9 f9 f9 f9 00 00 f9 f9 00 00 00 00 00 00 00 05
+<3>[  107.872773][  T190]                                      ^
+<3>[  107.873213][  T190]  ffffffd77276ed00: f9 f9 f9 f9 00 00 00 03 f9 f9 f9 f9 00 00 00 01
+<3>[  107.874272][  T190]  ffffffd77276ed80: f9 f9 f9 f9 00 00 00 01 f9 f9 f9 f9 00 00 00 00
+<3>[  107.874792][  T190] ==================================================================
+<6>[  107.881182][  T190] hello_stageb: out-of-bounds element: 0
+<6>[  107.887880][  T190] hello_stageb: selftest ubsan-bounds: returned (not fatal)
+<6>[  107.889098][  T190] hello_stageb: loaded
+<6>[  108.074051][  T191] hello-stageb hello-stageb: removed
+<6>[  108.085865][  T191] hello_stageb: unloaded
+<12>[  108.706951][  T141] smoke: selftest kasan-oob: insmod
+<6>[  108.950512][  T196] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+<6>[  108.966832][  T196] hello_stageb: selftest kasan-oob: triggering
+<3>[  108.968023][  T196] ==================================================================
+<3>[  108.968636][  T196] BUG: KASAN: slab-out-of-bounds in hello_selftest_kasan_oob+0x6c/0x94 [hello_stageb]
+<3>[  108.969589][  T196] Write of size 1 at addr ffffff800a7ad198 by task kmodload/196
+<3>[  108.970114][  T196] 
+<3>[  108.970494][  T196] CPU: 1 UID: 0 PID: 196 Comm: kmodload Tainted: G    B   W  O       6.12.58-stageb-debug #1
+<3>[  108.970736][  T196] Tainted: [B]=BAD_PAGE, [W]=WARN, [O]=OOT_MODULE
+<3>[  108.970805][  T196] Hardware name: linux,dummy-virt (DT)
+<3>[  108.970873][  T196] Call trace:
+<3>[  108.970929][  T196]  dump_backtrace+0xfc/0x17c
+<3>[  108.971120][  T196]  show_stack+0x18/0x28
+<3>[  108.971283][  T196]  dump_stack_lvl+0x40/0x144
+<3>[  108.971481][  T196]  print_report+0x158/0x710
+<3>[  108.971657][  T196]  kasan_report+0xd8/0x138
+<3>[  108.971826][  T196]  __asan_store1+0x64/0x6c
+<3>[  108.972003][  T196]  hello_selftest_kasan_oob+0x6c/0x94 [hello_stageb]
+<3>[  108.972441][  T196]  init_module+0x290/0xf78 [hello_stageb]
+<3>[  108.972892][  T196]  do_one_initcall+0x1b8/0x59c
+<3>[  108.973017][  T196]  do_init_module+0x134/0x34c
+<3>[  108.973180][  T196]  load_module+0x1a00/0x1d84
+<3>[  108.973316][  T196]  __arm64_sys_finit_module+0x338/0x45c
+<3>[  108.973465][  T196]  invoke_syscall+0x7c/0x1c8
+<3>[  108.973577][  T196]  el0_svc_common+0xf8/0x138
+<3>[  108.973694][  T196]  do_el0_svc+0x30/0x40
+<3>[  108.973798][  T196]  el0_svc+0x50/0xd0
+<3>[  108.973959][  T196]  el0t_64_sync_handler+0x70/0xbc
+<3>[  108.974129][  T196]  el0t_64_sync+0x1b0/0x1b4
+<3>[  108.974279][  T196] 
+<3>[  108.983739][  T196] Allocated by task 196:
+<4>[  108.984280][  T196]  kasan_save_track+0x40/0x7c
+<4>[  108.984716][  T196]  kasan_save_alloc_info+0x40/0x54
+<4>[  108.985178][  T196]  __kasan_kmalloc+0x9c/0xb8
+<4>[  108.985646][  T196]  __kmalloc_cache_noprof+0x328/0x4d4
+<4>[  108.986141][  T196]  hello_selftest_kasan_oob+0x50/0x94 [hello_stageb]
+<4>[  108.986905][  T196]  init_module+0x290/0xf78 [hello_stageb]
+<4>[  108.987592][  T196]  do_one_initcall+0x1b8/0x59c
+<4>[  108.987965][  T196]  do_init_module+0x134/0x34c
+<4>[  108.988404][  T196]  load_module+0x1a00/0x1d84
+<4>[  108.988815][  T196]  __arm64_sys_finit_module+0x338/0x45c
+<4>[  108.989252][  T196]  invoke_syscall+0x7c/0x1c8
+<4>[  108.989625][  T196]  el0_svc_common+0xf8/0x138
+<4>[  108.989989][  T196]  do_el0_svc+0x30/0x40
+<4>[  108.990341][  T196]  el0_svc+0x50/0xd0
+<4>[  108.990710][  T196]  el0t_64_sync_handler+0x70/0xbc
+<4>[  108.991119][  T196]  el0t_64_sync+0x1b0/0x1b4
+<3>[  108.991546][  T196] 
+<3>[  108.991829][  T196] The buggy address belongs to the object at ffffff800a7ad180
+<3>[  108.991829][  T196]  which belongs to the cache kmalloc-32 of size 32
+<3>[  108.992528][  T196] The buggy address is located 0 bytes to the right of
+<3>[  108.992528][  T196]  allocated 24-byte region [ffffff800a7ad180, ffffff800a7ad198)
+<3>[  108.993256][  T196] 
+<3>[  108.993547][  T196] The buggy address belongs to the physical page:
+<4>[  108.994340][  T196] page: refcount:1 mapcount:0 mapping:0000000000000000 index:0x0 pfn:0x4a7ad
+<4>[  108.995646][  T196] memcg:ffffff800a7bf801
+<4>[  108.996644][  T196] flags: 0x0(zone=0)
+<4>[  108.997431][  T196] page_type: f5(slab)
+<4>[  108.998190][  T196] raw: 0000000000000000 ffffff8003801780 dead000000000122 0000000000000000
+<4>[  108.999056][  T196] raw: 0000000000000000 0000000080400040 00000001f5000000 ffffff800a7bf801
+<4>[  108.999548][  T196] page dumped because: kasan: bad access detected
+<3>[  108.999936][  T196] 
+<3>[  109.000181][  T196] Memory state around the buggy address:
+<3>[  109.000591][  T196]  ffffff800a7ad080: fc fc fc fc fc fc fc fc fc fc fc fc fc fc fc fc
+<3>[  109.001478][  T196]  ffffff800a7ad100: fa fb fb fb fc fc fc fc 00 00 01 fc fc fc fc fc
+<3>[  109.002395][  T196] >ffffff800a7ad180: 00 00 00 fc fc fc fc fc fc fc fc fc fc fc fc fc
+<3>[  109.003761][  T196]                             ^
+<3>[  109.005051][  T196]  ffffff800a7ad200: fc fc fc fc fc fc fc fc fc fc fc fc fc fc fc fc
+<3>[  109.006175][  T196]  ffffff800a7ad280: fc fc fc fc fc fc fc fc 00 00 00 02 fc fc fc fc
+<3>[  109.007260][  T196] ==================================================================
+<6>[  109.010081][  T196] hello_stageb: selftest kasan-oob: returned (not fatal)
+<6>[  109.011101][  T196] hello_stageb: loaded
+<6>[  109.165343][  T197] hello-stageb hello-stageb: removed
+<6>[  109.176099][  T197] hello_stageb: unloaded
+<12>[  109.794501][  T141] smoke: selftest kasan-uaf: insmod
+<6>[  110.068257][  T202] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+<6>[  110.075511][  T202] hello_stageb: selftest kasan-uaf: triggering
+<3>[  110.078687][  T202] ==================================================================
+<3>[  110.079931][  T202] BUG: KASAN: slab-use-after-free in hello_selftest_kasan_uaf+0x98/0xb0 [hello_stageb]
+<3>[  110.081874][  T202] Read of size 1 at addr ffffff80054b8e00 by task kmodload/202
+<3>[  110.082376][  T202] 
+<3>[  110.082652][  T202] CPU: 0 UID: 0 PID: 202 Comm: kmodload Tainted: G    B   W  O       6.12.58-stageb-debug #1
+<3>[  110.082866][  T202] Tainted: [B]=BAD_PAGE, [W]=WARN, [O]=OOT_MODULE
+<3>[  110.082928][  T202] Hardware name: linux,dummy-virt (DT)
+<3>[  110.082992][  T202] Call trace:
+<3>[  110.083040][  T202]  dump_backtrace+0xfc/0x17c
+<3>[  110.083228][  T202]  show_stack+0x18/0x28
+<3>[  110.083339][  T202]  dump_stack_lvl+0x40/0x144
+<3>[  110.083504][  T202]  print_report+0x158/0x710
+<3>[  110.083633][  T202]  kasan_report+0xd8/0x138
+<3>[  110.083756][  T202]  __asan_load1+0x64/0x6c
+<3>[  110.083879][  T202]  hello_selftest_kasan_uaf+0x98/0xb0 [hello_stageb]
+<3>[  110.084248][  T202]  init_module+0x290/0xf78 [hello_stageb]
+<3>[  110.084616][  T202]  do_one_initcall+0x1b8/0x59c
+<3>[  110.084734][  T202]  do_init_module+0x134/0x34c
+<3>[  110.084875][  T202]  load_module+0x1a00/0x1d84
+<3>[  110.084997][  T202]  __arm64_sys_finit_module+0x338/0x45c
+<3>[  110.085126][  T202]  invoke_syscall+0x7c/0x1c8
+<3>[  110.085237][  T202]  el0_svc_common+0xf8/0x138
+<3>[  110.085344][  T202]  do_el0_svc+0x30/0x40
+<3>[  110.085456][  T202]  el0_svc+0x50/0xd0
+<3>[  110.085584][  T202]  el0t_64_sync_handler+0x70/0xbc
+<3>[  110.085724][  T202]  el0t_64_sync+0x1b0/0x1b4
+<3>[  110.085837][  T202] 
+<3>[  110.092102][  T202] Allocated by task 202:
+<4>[  110.092510][  T202]  kasan_save_track+0x40/0x7c
+<4>[  110.092955][  T202]  kasan_save_alloc_info+0x40/0x54
+<4>[  110.093399][  T202]  __kasan_kmalloc+0x9c/0xb8
+<4>[  110.093812][  T202]  __kmalloc_cache_noprof+0x328/0x4d4
+<4>[  110.094258][  T202]  hello_selftest_kasan_uaf+0x50/0xb0 [hello_stageb]
+<4>[  110.094963][  T202]  init_module+0x290/0xf78 [hello_stageb]
+<4>[  110.095691][  T202]  do_one_initcall+0x1b8/0x59c
+<4>[  110.096153][  T202]  do_init_module+0x134/0x34c
+<4>[  110.096607][  T202]  load_module+0x1a00/0x1d84
+<4>[  110.096996][  T202]  __arm64_sys_finit_module+0x338/0x45c
+<4>[  110.097870][  T202]  invoke_syscall+0x7c/0x1c8
+<4>[  110.098331][  T202]  el0_svc_common+0xf8/0x138
+<4>[  110.098757][  T202]  do_el0_svc+0x30/0x40
+<4>[  110.099146][  T202]  el0_svc+0x50/0xd0
+<4>[  110.099649][  T202]  el0t_64_sync_handler+0x70/0xbc
+<4>[  110.100107][  T202]  el0t_64_sync+0x1b0/0x1b4
+<3>[  110.100507][  T202] 
+<3>[  110.100769][  T202] Freed by task 202:
+<4>[  110.101067][  T202]  kasan_save_track+0x40/0x7c
+<4>[  110.102348][  T202]  kasan_save_free_info+0x54/0x70
+<4>[  110.104574][  T202]  __kasan_slab_free+0x68/0x8c
+<4>[  110.107144][  T202]  kfree+0x1c0/0x4b8
+<4>[  110.108303][  T202]  hello_selftest_kasan_uaf+0x90/0xb0 [hello_stageb]
+<4>[  110.110302][  T202]  init_module+0x290/0xf78 [hello_stageb]
+<4>[  110.111349][  T202]  do_one_initcall+0x1b8/0x59c
+<4>[  110.111844][  T202]  do_init_module+0x134/0x34c
+<4>[  110.112281][  T202]  load_module+0x1a00/0x1d84
+<4>[  110.112736][  T202]  __arm64_sys_finit_module+0x338/0x45c
+<4>[  110.113196][  T202]  invoke_syscall+0x7c/0x1c8
+<4>[  110.113574][  T202]  el0_svc_common+0xf8/0x138
+<4>[  110.113933][  T202]  do_el0_svc+0x30/0x40
+<4>[  110.114386][  T202]  el0_svc+0x50/0xd0
+<4>[  110.114887][  T202]  el0t_64_sync_handler+0x70/0xbc
+<4>[  110.115271][  T202]  el0t_64_sync+0x1b0/0x1b4
+<3>[  110.115729][  T202] 
+<3>[  110.116141][  T202] The buggy address belongs to the object at ffffff80054b8e00
+<3>[  110.116141][  T202]  which belongs to the cache kmalloc-64 of size 64
+<3>[  110.117630][  T202] The buggy address is located 0 bytes inside of
+<3>[  110.117630][  T202]  freed 64-byte region [ffffff80054b8e00, ffffff80054b8e40)
+<3>[  110.118703][  T202] 
+<3>[  110.119031][  T202] The buggy address belongs to the physical page:
+<4>[  110.119405][  T202] page: refcount:1 mapcount:0 mapping:0000000000000000 index:0x0 pfn:0x454b8
+<4>[  110.119874][  T202] memcg:ffffff8005f16001
+<4>[  110.120184][  T202] flags: 0x0(zone=0)
+<4>[  110.120591][  T202] page_type: f5(slab)
+<4>[  110.121013][  T202] raw: 0000000000000000 ffffff80038018c0 fffffffec00e1500 dead000000000002
+<4>[  110.121599][  T202] raw: 0000000000000000 0000000080200020 00000001f5000000 ffffff8005f16001
+<4>[  110.122160][  T202] page dumped because: kasan: bad access detected
+<3>[  110.122627][  T202] 
+<3>[  110.122943][  T202] Memory state around the buggy address:
+<3>[  110.123465][  T202]  ffffff80054b8d00: 00 00 00 00 00 fc fc fc fc fc fc fc fc fc fc fc
+<3>[  110.124159][  T202]  ffffff80054b8d80: 00 00 00 00 00 fc fc fc fc fc fc fc fc fc fc fc
+<3>[  110.124903][  T202] >ffffff80054b8e00: fa fb fb fb fb fb fb fb fc fc fc fc fc fc fc fc
+<3>[  110.125620][  T202]                    ^
+<3>[  110.126102][  T202]  ffffff80054b8e80: fa fb fb fb fb fb fb fb fc fc fc fc fc fc fc fc
+<3>[  110.127457][  T202]  ffffff80054b8f00: 00 00 00 00 00 00 00 00 fc fc fc fc fc fc fc fc
+<3>[  110.129414][  T202] ==================================================================
+<6>[  110.139762][  T202] hello_stageb: use-after-free read returned 0
+<6>[  110.140849][  T202] hello_stageb: selftest kasan-uaf: returned (not fatal)
+<6>[  110.141456][  T202] hello_stageb: loaded
+<6>[  110.324887][  T203] hello-stageb hello-stageb: removed
+<6>[  110.340229][  T203] hello_stageb: unloaded
+<12>[  111.096947][  T141] smoke: selftest leak: insmod
+<6>[  111.316247][  T208] hello-stageb hello-stageb: probed, misc minor 258, dma ok
+<6>[  111.324340][  T208] hello_stageb: selftest leak: triggering
+<6>[  111.325288][  T208] hello_stageb: leaking 00000000ccd294f2
+<6>[  111.327692][  T208] hello_stageb: selftest leak: returned (not fatal)
+<6>[  111.328341][  T208] hello_stageb: loaded
+<6>[  130.103536][  T141] kmemleak: 1 new suspected memory leaks (see /sys/kernel/debug/kmemleak)
+<6>[  131.069148][  T212] hello-stageb hello-stageb: removed
+<6>[  131.082756][  T212] hello_stageb: unloaded
+<4>[  131.088514][  T212] ------------[ cut here ]------------
+<4>[  131.089039][  T212] /stageb/out/kernel/debug/test/hello/build/hello_stageb.c:438 module hello_stageb func:hello_selftest_leak has 4096 allocated at module unload
+<4>[  131.090654][  T212] WARNING: CPU: 0 PID: 212 at lib/alloc_tag.c:173 alloc_tag_module_unload+0x1a0/0x210
+<4>[  131.091965][  T212] Modules linked in: hello_stageb(O-) [last unloaded: hello_stageb(O)]
+<4>[  131.093068][  T212] CPU: 0 UID: 0 PID: 212 Comm: rmmod Tainted: G    B   W  O       6.12.58-stageb-debug #1
+<4>[  131.095702][  T212] Tainted: [B]=BAD_PAGE, [W]=WARN, [O]=OOT_MODULE
+<4>[  131.096465][  T212] Hardware name: linux,dummy-virt (DT)
+<4>[  131.097321][  T212] pstate: 61402005 (nZCv daif +PAN -UAO -TCO +DIT -SSBS BTYPE=--)
+<4>[  131.098766][  T212] pc : alloc_tag_module_unload+0x1a0/0x210
+<4>[  131.099504][  T212] lr : alloc_tag_module_unload+0x19c/0x210
+<4>[  131.100208][  T212] sp : ffffffc080517a60
+<4>[  131.101096][  T212] x29: ffffffc080517b00 x28: ffffffc080517a80 x27: 0000000000000001
+<4>[  131.102757][  T212] x26: ffffffd7777f44d0 x25: ffffffffffffffff x24: ffffffd77276e320
+<4>[  131.103726][  T212] x23: 0000000000001000 x22: ffffffd772769098 x21: 00000000000001b6
+<4>[  131.104704][  T212] x20: ffffffd77276e1c0 x19: ffffff800a70ec80 x18: ffffffd7777ff000
+<4>[  131.106249][  T212] x17: 000000008c623181 x16: 000000008c623181 x15: ffffffbaeef03f38
+<4>[  131.107312][  T212] x14: 1ffffffaeef03f38 x13: 0000000000000004 x12: ffffffffffffffff
+<4>[  131.108163][  T212] x11: ffffffbaeef03f38 x10: dfffffc000000000 x9 : 8b16b8a2788d3a00
+<4>[  131.109092][  T212] x8 : 8b16b8a2788d3a00 x7 : 0000000000000001 x6 : 0000000000000001
+<4>[  131.110089][  T212] x5 : ffffffc080517438 x4 : ffffffd77791a840 x3 : ffffffd776134ea8
+<4>[  131.111038][  T212] x2 : 0000000000000000 x1 : 0000000000000004 x0 : ffffff800a7e9c50
+<4>[  131.111916][  T212] Call trace:
+<4>[  131.112240][  T212]  alloc_tag_module_unload+0x1a0/0x210
+<4>[  131.112774][  T212]  codetag_unload_module+0x190/0x200
+<4>[  131.113235][  T212]  free_module+0x70/0x2a8
+<4>[  131.113646][  T212]  __arm64_sys_delete_module+0x314/0x3b8
+<4>[  131.114095][  T212]  invoke_syscall+0x7c/0x1c8
+<4>[  131.114451][  T212]  el0_svc_common+0xf8/0x138
+<4>[  131.114886][  T212]  do_el0_svc+0x30/0x40
+<4>[  131.115260][  T212]  el0_svc+0x50/0xd0
+<4>[  131.115677][  T212]  el0t_64_sync_handler+0x70/0xbc
+<4>[  131.116109][  T212]  el0t_64_sync+0x1b0/0x1b4
+<4>[  131.116615][  T212] irq event stamp: 0
+<4>[  131.117002][  T212] hardirqs last  enabled at (0): [<0000000000000000>] 0x0
+<4>[  131.117713][  T212] hardirqs last disabled at (0): [<ffffffd7760619b4>] copy_process+0x7d8/0x1618
+<4>[  131.118779][  T212] softirqs last  enabled at (0): [<ffffffd7760619d0>] copy_process+0x7f4/0x1618
+<4>[  131.120160][  T212] softirqs last disabled at (0): [<0000000000000000>] 0x0
+<4>[  131.120609][  T212] ---[ end trace 0000000000000000 ]---
+<4>[  131.122259][  T212] hello_stageb: memory allocation(s) from the module still alive, cannot unload cleanly
+<12>[  131.774378][    T1] psl-init: >>> payload end rc=0
+-----END PSL DMESG-----
+psl-init: done: modules ok=2 failed=0 payload_rc=0
+[  146.861321][  T326] reboot: Power down
+### QEMU-EXIT rc=0 wall_s=151.4
+### ----- end of serial console -----
+### ----- verdict -----
+### check: OK   QEMU did not hit the hard timeout (rc=0)
+### check: OK   selftest lockdep: log matches /WARNING: possible circular locking dependency detected/
+### check: OK   selftest lockdep: non-fatal -> module init returned
+### check: OK   selftest atomic-sleep: log matches /BUG: sleeping function called from invalid context at .*hello_stageb.c/
+### check: OK   selftest atomic-sleep: non-fatal -> module init returned
+### check: OK   selftest ubsan-bounds: log matches /UBSAN: array-index-out-of-bounds in .*hello_stageb.c/
+### check: OK   selftest ubsan-bounds: non-fatal -> module init returned
+### check: OK   selftest kasan-oob: log matches /BUG: KASAN: slab-out-of-bounds in hello_selftest_kasan_oob|BUG: KFENCE: out-of-bounds write in hello_selftest_kasan_oob/
+### check: OK   selftest kasan-oob: non-fatal -> module init returned
+### check: OK   selftest kasan-uaf: log matches /BUG: KASAN: slab-use-after-free in hello_selftest_kasan_uaf|BUG: KFENCE: use-after-free read in hello_selftest_kasan_uaf/
+### check: OK   selftest kasan-uaf: non-fatal -> module init returned
+### check: OK   selftest leak: log matches /func:hello_selftest_leak has [0-9]+ allocated at module unload/
+### check: OK   selftest leak: log matches /memory allocation\(s\) from the module still alive/
+### check: OK   selftest leak: log matches /^smoke: +unreferenced object 0x[0-9a-f]+ \(size [0-9]+\)/
+### check: OK   selftest leak: log matches /^smoke: +hello_selftest_leak\+0x[0-9a-f]+/0x[0-9a-f]+ \[hello_stageb\]/
+### check: OK   selftest leak: non-fatal -> module init returned
+### check: OK   non-fatal run ends with a clean power-off
+### timing: kernel_to_init_s=36.184518 kernel_to_poweroff_s=146.861321 qemu_wall_s=151.4
+### SMOKE-RESULT PASS

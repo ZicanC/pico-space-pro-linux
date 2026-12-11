@@ -1,0 +1,25 @@
+# determinism test 2026-12-10T21:53:23Z: 8 runs per config, 2 in parallel
+# sha = sha256 of the transcript, sha-no-ts = same with the ' @<ns>' suffixes removed
+# all boots finished after 38 s
+t-smp2-1 rc=0 guest-done=yes lines=223 sha=90da735df5cf sha-no-ts=daebb559a780
+t-smp2-2 rc=0 guest-done=yes lines=223 sha=90da735df5cf sha-no-ts=daebb559a780
+t-smp2-3 rc=0 guest-done=yes lines=223 sha=90da735df5cf sha-no-ts=daebb559a780
+t-smp2-4 rc=0 guest-done=yes lines=223 sha=90da735df5cf sha-no-ts=daebb559a780
+t-smp2-5 rc=0 guest-done=yes lines=223 sha=90da735df5cf sha-no-ts=daebb559a780
+t-smp2-6 rc=0 guest-done=yes lines=223 sha=c8e3d088501c sha-no-ts=daebb559a780
+t-smp2-7 rc=0 guest-done=yes lines=223 sha=90da735df5cf sha-no-ts=daebb559a780
+t-smp2-8 rc=0 guest-done=yes lines=223 sha=0842d46ab149 sha-no-ts=daebb559a780
+== t-smp2: (info: 3 distinct with timestamps, 1 distinct without)
+   first serial difference run 1 vs run 6: < [    0.123612] tun: Universal TUN/TAP device driver, 1.6  > [    0.123611] tun: Universal TUN/TAP device driver, 1.6
+s-smp2-1 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+s-smp2-2 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+s-smp2-3 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+s-smp2-4 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+s-smp2-5 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+s-smp2-6 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+s-smp2-7 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+s-smp2-8 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+== s-smp2: (info: 1 distinct with timestamps, 1 distinct without)
+== kernel t: PASS all configurations give the same transcript without timestamps (daebb559a780)
+== kernel s: PASS all configurations give the same transcript without timestamps (bd3fe1b5174a)
+DETERMINISM RESULT: PASS

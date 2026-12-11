@@ -1,0 +1,340 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# /init of the PSL stage-B test initramfs (installed by build-initramfs.sh).
+#
+# Runs as PID 1 on a busybox-static userland.  It must work on
+#   - the stock PICO GKI kernel 6.12.58-android16 (no devtmpfs, no uevent
+#     helper, built-in "console=ttynull", module signing, panic_on_oops), and
+#   - mainline 6.12.58 test kernels.
+#
+# Steps:
+#   1. mount /proc /sys and tmpfs on /dev /run /tmp
+#   2. create device nodes without devtmpfs (a few static ones + "mdev -s"),
+#      mount devpts and debugfs
+#   3. move stdout/stderr to the serial console; start a resident
+#      "mdev -d" (netlink uevent listener) so that device nodes of drivers that
+#      register late (e.g. /dev/lq tens of seconds after insmod, /dev/literpc<N>
+#      after an ioctl) appear while modules load and while the payload runs;
+#      apply psl.norandmaps
+#   4. load the modules of /modules/modules.list in order (kmodload), logging
+#      for each one the result and the kernel messages it caused ("mdev -s"
+#      after each one as well, so the snapshots do not depend on the daemon)
+#   5. run /payload/run.sh if there is one
+#   6. print the report as delimited sections
+#          -----BEGIN PSL <NAME>-----
+#          ...
+#          -----END PSL <NAME>-----
+#   7. power off (PSCI SYSTEM_OFF terminates QEMU)
+#
+# Kernel command line options (all optional):
+#   psl.console=ttyAMA0       console device (default: first entry of
+#                             /proc/consoles that is not ttynull)
+#   psl.end=poweroff|reboot|halt|shell   action at the end (default poweroff)
+#   psl.stop_on_fail=1        stop loading modules after the first failure
+#   psl.settle=MS             pause after each insmod before reading the new
+#                             kernel messages (default 100)
+#   psl.insmod_timeout=S      give up waiting for one insmod (default 60); the
+#                             process stays blocked, the run continues
+#   psl.payload_timeout=S     kill /payload/run.sh after S seconds (default 0 = never)
+#   psl.state=0               do not print the STATE sections (psl-state)
+#   psl.quiet_report=0        keep kernel messages on the console while the
+#                             report is printed (default: console loglevel 1)
+#   psl.mdev=daemon|scan      daemon (default): resident "mdev -d" plus the
+#                             "mdev -s" scans; scan: only the scans (old
+#                             behaviour; late nodes appear only after the payload)
+#   psl.norandmaps=1          write 0 to /proc/sys/kernel/randomize_va_space
+#                             before the modules/payload (same effect for the
+#                             payload as the kernel option "norandmaps", which
+#                             reference runs should pass instead: it also covers
+#                             /init itself)
+#
+# Payload helpers (in /bin): psl-waitfor PATH [TIMEOUT_S] waits for a file or
+# device node; psl-dynrun PROG [ARGS] runs a dynamically linked glibc program
+# with the loader and libraries in /payload/lib (see build-initramfs.sh -L/-B).
+# The payload environment has PSL_LIB=/payload/lib when that directory exists
+# (LD_LIBRARY_PATH is NOT set globally).
+#
+# Console lines written by this script start with "psl-init: ".
+
+export PATH=/bin
+R=/run/psl                      # working/report directory (tmpfs)
+
+# ---------------------------------------------------------------- 1. mounts
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+# The stock GKI kernel has no CONFIG_DEVTMPFS: /dev is a plain tmpfs that we
+# fill ourselves.  (The same works on kernels that do have devtmpfs.)
+mount -t tmpfs -o mode=0755,size=16m tmpfs /dev
+mount -t tmpfs -o mode=0755 tmpfs /run
+mount -t tmpfs tmpfs /tmp
+mkdir -p /dev/pts /dev/shm "$R/mod" "$R/snap"
+
+# ---------------------------------------------------------- 2. device nodes
+# /dev/null first: a "2>/dev/null" on the empty tmpfs would create a regular file.
+mknod -m 666 /dev/null c 1 3
+mknod -m 600 /dev/console c 5 1
+mknod -m 666 /dev/zero c 1 5
+mknod -m 666 /dev/full c 1 7
+mknod -m 666 /dev/random c 1 8
+mknod -m 666 /dev/urandom c 1 9
+mknod -m 644 /dev/kmsg c 1 11
+mknod -m 666 /dev/tty c 5 0
+mknod -m 666 /dev/ptmx c 5 2
+mdev -s                         # one node per /sys/dev/{char,block} entry
+mount -t devpts devpts /dev/pts 2>/dev/null
+mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+
+# ------------------------------------------------------------- 3. settings
+# getarg NAME DEFAULT: value of the last NAME=VALUE on the kernel command line
+getarg() {
+	_v=$2
+	for _a in $(cat /proc/cmdline); do
+		case "$_a" in "$1"=*) _v=${_a#*=} ;; esac
+	done
+	echo "$_v"
+}
+CON=$(getarg psl.console "")
+END=$(getarg psl.end poweroff)
+STOP_ON_FAIL=$(getarg psl.stop_on_fail 0)
+SETTLE=$(getarg psl.settle 100)
+INSMOD_TIMEOUT=$(getarg psl.insmod_timeout 60)
+PAYLOAD_TIMEOUT=$(getarg psl.payload_timeout 0)
+STATE=$(getarg psl.state 1)
+QUIET_REPORT=$(getarg psl.quiet_report 1)
+MDEV=$(getarg psl.mdev daemon)
+NORANDMAPS=$(getarg psl.norandmaps 0)
+
+# Console.  On the stock kernel the built-in command line starts with
+# console=ttynull; a console=ttyAMA0 given to QEMU comes later and therefore
+# becomes /dev/console.  If nobody passed console=, /dev/console is ttynull and
+# we would be mute, so pick a real one from /proc/consoles (or the PL011).
+if [ -z "$CON" ]; then
+	while read -r _name _rest; do
+		case "$_name" in ttynull*) continue ;; esac
+		CON=$_name
+		break
+	done < /proc/consoles
+fi
+[ -z "$CON" ] && [ -e /sys/class/tty/ttyAMA0 ] && CON=ttyAMA0
+if [ -n "$CON" ] && [ -c "/dev/$CON" ]; then
+	exec > "/dev/$CON" 2>&1
+fi
+exec < /dev/null
+
+say() { echo "psl-init: $*"; }
+# Marker inside the kernel log, so that the full dmesg shows which module
+# produced which lines.  The default printk_devkmsg=ratelimit would drop some.
+echo on > /proc/sys/kernel/printk_devkmsg 2>/dev/null
+kmsg() { echo "psl-init: $*" > /dev/kmsg 2>/dev/null; }
+# number of lines currently in the kernel log (to cut out "new" lines later)
+klines() { dmesg -r | wc -l; }
+
+read -r UPTIME _rest < /proc/uptime
+say "start: uptime=${UPTIME}s kernel=$(uname -r) console=${CON:-none}"
+say "cmdline: $(cat /proc/cmdline)"
+
+# Address-space randomisation: the kernel option "norandmaps" already gives 0.
+[ "$NORANDMAPS" = 1 ] && echo 0 > /proc/sys/kernel/randomize_va_space
+read -r RANDMAPS < /proc/sys/kernel/randomize_va_space
+
+# Resident uevent listener.  -f keeps it in the foreground of its own
+# background job, so $! is its pid; it binds the netlink socket, rescans /sys
+# (nodes that exist already are left alone) and then creates/removes nodes for
+# every add/remove uevent.  Needs CONFIG_NET (uevent netlink); both the stock
+# GKI and the stage B kernels have it.
+MDEV_PID=none
+if [ "$MDEV" = daemon ]; then
+	mdev -d -f > "$R/mdev.log" 2>&1 < /dev/null &
+	MDEV_PID=$!
+	usleep 20000
+	if ! kill -0 "$MDEV_PID" 2>/dev/null; then
+		say "mdev: daemon exited at once ($(head -n 2 "$R/mdev.log" 2>/dev/null | tr '\n' ' ')), falling back to scans"
+		MDEV_PID=failed
+	fi
+fi
+say "settings: mdev=$MDEV pid=$MDEV_PID randomize_va_space=$RANDMAPS"
+
+# snap TAG: remember name lists that modules typically extend (for the diff)
+snap() {
+	d=$R/snap/$1
+	mkdir -p "$d"
+	ls /sys/bus > "$d/sys-bus" 2>/dev/null
+	ls /sys/class > "$d/sys-class" 2>/dev/null
+	ls /sys/bus/platform/drivers > "$d/platform-drivers" 2>/dev/null
+	ls /sys/bus/platform/devices > "$d/platform-devices" 2>/dev/null
+	ls /sys/bus/pci/drivers > "$d/pci-drivers" 2>/dev/null
+	ls /sys/module > "$d/sys-module" 2>/dev/null
+	ls /sys/kernel/debug > "$d/debugfs-top" 2>/dev/null
+	ls -d /sys/devices/virtual/*/* > "$d/virtual-devices" 2>/dev/null
+	ls /proc | grep -v '^[0-9]' > "$d/proc-top"
+	sort /proc/devices > "$d/proc-devices" 2>/dev/null
+	sort /proc/misc > "$d/proc-misc" 2>/dev/null
+	find /dev | sort > "$d/dev-nodes"
+}
+snap before
+
+# ------------------------------------------------------- 4. module loading
+# modules.list (tab separated, written by build-initramfs.sh):
+#   <NNN-name.ko> <size> <sha256 prefix> <original path> <insmod parameters>
+TAB=$(printf '\t')
+n=0; n_ok=0; n_fail=0
+: > "$R/modules.tsv"
+if [ -s /modules/modules.list ]; then
+	say "loading modules from /modules/modules.list"
+	while IFS="$TAB" read -r file size sha orig params; do
+		case "$file" in ''|'#'*) continue ;; esac
+		n=$((n + 1))
+		name=${file#*-}
+		kmsg ">>> insmod $n $name $params"
+		before=$(klines)
+		# In the background with a timeout: a module_init that blocks forever
+		# must not hang the whole run.
+		# shellcheck disable=SC2086
+		kmodload "/modules/$file" $params > "$R/mod/$file.out" 2>&1 &
+		pid=$!
+		t=0
+		while kill -0 "$pid" 2>/dev/null && [ "$t" -lt $((INSMOD_TIMEOUT * 100)) ]; do
+			usleep 10000
+			t=$((t + 1))
+		done
+		if kill -0 "$pid" 2>/dev/null; then
+			rc=124
+			res="TIMEOUT after ${INSMOD_TIMEOUT}s (insmod still blocked in the kernel)"
+		else
+			wait "$pid"; rc=$?
+			res=$(cat "$R/mod/$file.out")
+		fi
+		usleep "${SETTLE}000"
+		mdev -s                 # nodes of devices the module just created
+		dmesg -r | tail -n +"$((before + 1))" > "$R/mod/$file.dmesg"
+		if [ "$rc" -eq 0 ]; then n_ok=$((n_ok + 1)); else n_fail=$((n_fail + 1)); fi
+		say "insmod $n $name rc=$rc $res"
+		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$name" "$size" "$sha" "$rc" "$res" "$orig" "$params" >> "$R/modules.tsv"
+		if [ "$rc" -ne 0 ] && [ "$STOP_ON_FAIL" = 1 ]; then
+			say "psl.stop_on_fail=1: not loading the remaining modules"
+			break
+		fi
+	done < /modules/modules.list
+	say "modules: $n tried, $n_ok ok, $n_fail failed"
+else
+	say "no modules to load"
+fi
+snap after
+
+# --------------------------------------------------------------- 5. payload
+prc=none
+# glibc loader + libraries packed by build-initramfs.sh -L/-B (or by hand):
+# run dynamic programs as  $PSL_LIB/ld-linux-aarch64.so.1 --library-path $PSL_LIB PROG
+# (or psl-dynrun PROG).  Not exported as LD_LIBRARY_PATH: a bionic linker in
+# the same payload must not see these libraries.
+[ -d /payload/lib ] && export PSL_LIB=/payload/lib
+if [ -f /payload/run.sh ]; then
+	say "running /payload/run.sh"
+	kmsg ">>> payload start"
+	echo "-----BEGIN PSL PAYLOAD-----"
+	if [ "$PAYLOAD_TIMEOUT" -gt 0 ] 2>/dev/null; then
+		sh /payload/run.sh &
+		pid=$!
+		( sleep "$PAYLOAD_TIMEOUT"; echo "psl-init: payload timeout (${PAYLOAD_TIMEOUT}s), killing it"; kill -9 "$pid" ) &
+		wd=$!
+		wait "$pid"; prc=$?
+		kill "$wd" 2>/dev/null
+	else
+		sh /payload/run.sh; prc=$?
+	fi
+	echo "-----END PSL PAYLOAD-----"
+	kmsg ">>> payload end rc=$prc"
+	say "payload rc=$prc"
+	mdev -s
+fi
+
+# ---------------------------------------------------------------- 6. report
+usleep 300000                   # let late kernel messages arrive
+read -r LOGLEVEL _rest < /proc/sys/kernel/printk
+[ "$QUIET_REPORT" = 1 ] && dmesg -n 1     # no kernel lines inside the sections
+
+sec_begin() { echo "-----BEGIN PSL $1-----"; }
+sec_end() { echo "-----END PSL $1-----"; }
+
+sec_begin SUMMARY
+echo "kernel=$(uname -r)"
+echo "uptime_at_init=$UPTIME"
+echo "modules_tried=$n"
+echo "modules_ok=$n_ok"
+echo "modules_failed=$n_fail"
+echo "payload_rc=$prc"
+echo "tainted=$(cat /proc/sys/kernel/tainted)"
+echo "randomize_va_space=$RANDMAPS"
+_mdev_state=$MDEV_PID
+case "$MDEV_PID" in [0-9]*) kill -0 "$MDEV_PID" 2>/dev/null && _mdev_state="$MDEV_PID,alive" || _mdev_state="$MDEV_PID,dead" ;; esac
+echo "mdev=$MDEV($_mdev_state)"
+sec_end SUMMARY
+
+# one line per module: index, name, size, sha256 prefix, rc, result, source path, parameters
+sec_begin MODULES
+cat "$R/modules.tsv"
+sec_end MODULES
+
+# messages of the resident mdev (only when it printed anything)
+if [ -s "$R/mdev.log" ]; then
+	sec_begin MDEV-LOG
+	cat "$R/mdev.log"
+	sec_end MDEV-LOG
+fi
+
+# kernel messages caused by each module ("dmesg -r": <level> prefix kept)
+for f in "$R"/mod/*.dmesg; do
+	[ -e "$f" ] || continue
+	b=${f##*/}; b=${b%.dmesg}
+	sec_begin "MODULE-DMESG $b"
+	cat "$f"
+	sec_end "MODULE-DMESG $b"
+done
+
+# What the modules added: names present after loading but not before.  Long
+# numbered series are folded: "/dev/hvc<N> x64" stands for hvc0..hvc63.
+sec_begin NEW-AFTER-MODULES
+for f in "$R"/snap/after/*; do
+	b=${f##*/}
+	grep -vxF -f "$R/snap/before/$b" "$f" | awk -v cat="$b" '
+		{ key = $0; sub(/[0-9]+$/, "", key); cnt[key]++; if (!(key in first)) { first[key] = $0; order[++n] = key } }
+		END { for (i = 1; i <= n; i++) { k = order[i]
+			if (cnt[k] > 4) print cat ": " k "<N> x" cnt[k]; else if (cnt[k] == 1) print cat ": " first[k]; else many[k] = 1 }
+		}' > "$R/snap/fold.$b"
+	# groups of 2..4 numbered names are printed in full
+	grep -vxF -f "$R/snap/before/$b" "$f" | awk -v cat="$b" '
+		{ key = $0; sub(/[0-9]+$/, "", key); cnt[key]++; line[NR] = $0; k[NR] = key }
+		END { for (i = 1; i <= NR; i++) if (cnt[k[i]] >= 2 && cnt[k[i]] <= 4) print cat ": " line[i] }' >> "$R/snap/fold.$b"
+	cat "$R/snap/fold.$b"
+done
+sec_end NEW-AFTER-MODULES
+
+[ "$STATE" = 1 ] && psl-state
+
+sec_begin DMESG
+dmesg -r
+sec_end DMESG
+
+[ "$QUIET_REPORT" = 1 ] && dmesg -n "$LOGLEVEL"
+say "done: modules ok=$n_ok failed=$n_fail payload_rc=$prc"
+
+# ------------------------------------------------------------------- 7. end
+sync
+case "$END" in
+shell)
+	say "psl.end=shell: interactive shell on /dev/$CON (exit powers off)"
+	setsid cttyhack sh < "/dev/$CON" > "/dev/$CON" 2>&1
+	poweroff -f
+	;;
+reboot) reboot -f ;;
+halt) halt -f ;;
+*) poweroff -f ;;
+esac
+# Not reached if the power-off worked.  PID 1 must not exit quietly: make the
+# failure visible, then let the kernel panic (panic -> reboot -> QEMU exits
+# when started with -no-reboot).
+say "power-off failed"
+echo o > /proc/sysrq-trigger
+sleep 5
+exit 1

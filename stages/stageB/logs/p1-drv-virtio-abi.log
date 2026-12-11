@@ -1,0 +1,87 @@
+# abi-check.sh 2026-12-11T00:43:15Z
+== building psl_virtio_rpmsg_bus (patched) with -g for the layout check
+[00:43:17] extmod: psl_virtio_rpmsg_bus.ko 243960 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'rpmsg_ns'
+== v1.30; stock base BTF /stageb/out/modbuild/stock-vmlinux.btf
+== 1a. stock virtio_rpmsg_bus.ko: struct virtproc_info
+  | struct virtproc_info {
+  | 	struct virtio_device *     vdev;                 /*     0     8 */
+  | 	struct virtqueue *         rvq;                  /*     8     8 */
+  | 	struct virtqueue *         svq;                  /*    16     8 */
+  | 	void *                     rbufs;                /*    24     8 */
+  | 	void *                     sbufs;                /*    32     8 */
+  | 	unsigned int               num_bufs;             /*    40     4 */
+  | 	unsigned int               buf_size;             /*    44     4 */
+  | 	int                        last_sbuf;            /*    48     4 */
+  | 
+  | 	/* XXX 4 bytes hole, try to pack */
+  | 
+  | 	dma_addr_t                 bufs_dma;             /*    56     8 */
+  | 	/* --- cacheline 1 boundary (64 bytes) --- */
+  | 	struct mutex               tx_lock;              /*    64    48 */
+  | 	struct idr                 endpoints;            /*   112    24 */
+  | 	/* --- cacheline 2 boundary (128 bytes) was 8 bytes ago --- */
+  | 	struct mutex               endpoints_lock;       /*   136    48 */
+  | 	wait_queue_head_t          sendq;                /*   184    24 */
+  | 	/* --- cacheline 3 boundary (192 bytes) was 16 bytes ago --- */
+  | 	atomic_t                   sleepers;             /*   208     4 */
+  | 
+  | 	/* size: 216, cachelines: 4, members: 14 */
+  | 	/* sum members: 208, holes: 1, sum holes: 4 */
+  | 	/* padding: 4 */
+  | 	/* last cacheline: 24 bytes */
+  | };
+  | 
+  OK   stock-vrb rvq @ 8
+  OK   stock-vrb svq @ 16
+  OK   stock-vrb rbufs @ 24
+  OK   stock-vrb num_bufs @ 40
+  OK   stock-vrb buf_size @ 44
+  OK   stock-vrb bufs_dma @ 56
+== 1b. stock kernel BTF: struct virtio_device.buf_size
+  | 	int                        buf_size;             /*   984     4 */
+  | 	/* size: 992, cachelines: 16, members: 15 */
+  OK   stock-kernel buf_size @ 984
+== 2. mainline psl_virtio_rpmsg_bus (patched copy, -g): struct virtproc_info
+  | struct virtproc_info {
+  | 	struct virtio_device *     vdev;                 /*     0     8 */
+  | 	struct virtqueue *         rvq;                  /*     8     8 */
+  | 	struct virtqueue *         svq;                  /*    16     8 */
+  | 	void *                     rbufs;                /*    24     8 */
+  | 	void *                     sbufs;                /*    32     8 */
+  | 	unsigned int               num_bufs;             /*    40     4 */
+  | 	unsigned int               buf_size;             /*    44     4 */
+  | 	int                        last_sbuf;            /*    48     4 */
+  | 
+  | 	/* XXX 4 bytes hole, try to pack */
+  | 
+  | 	dma_addr_t                 bufs_dma;             /*    56     8 */
+  | 	/* --- cacheline 1 boundary (64 bytes) --- */
+  | 	struct mutex               tx_lock;              /*    64    32 */
+  | 	struct idr                 endpoints;            /*    96    24 */
+  | 	struct mutex               endpoints_lock;       /*   120    32 */
+  | 	/* --- cacheline 2 boundary (128 bytes) was 24 bytes ago --- */
+  | 	wait_queue_head_t          sendq;                /*   152    24 */
+  | 	atomic_t                   sleepers;             /*   176     4 */
+  | 
+  | 	/* size: 184, cachelines: 3, members: 14 */
+  | 	/* sum members: 176, holes: 1, sum holes: 4 */
+  | 	/* padding: 4 */
+  | 	/* last cacheline: 56 bytes */
+  | };
+  | 
+  OK   mainline-vrb rvq @ 8
+  OK   mainline-vrb svq @ 16
+  OK   mainline-vrb rbufs @ 24
+  OK   mainline-vrb num_bufs @ 40
+  OK   mainline-vrb buf_size @ 44
+  OK   mainline-vrb bufs_dma @ 56
+== 3. psl_vivian_virtio.ko (stock build): every type it uses vs the stock kernel BTF
+  stock BTF: 167126 types; ours: 1926 types
+  enum     identical    32  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     4  fwd/collision 0
+  struct   identical   280  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     9  fwd/collision 0
+  typedef  identical   134  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  union    identical     4  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     0  fwd/collision 0
+  
+  == types whose layout differs (stock vs ours): 0
+  full report: out/drivers/test-drv-virtio/abi/psl_vivian_virtio-stock.report
+ABI-CHECK: PASS

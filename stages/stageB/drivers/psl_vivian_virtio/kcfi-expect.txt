@@ -1,0 +1,29 @@
+# function  mangled canonical function type (clang kCFI, integers normalized), checked by
+# stock/modbuild/tools/check_ko.py: the kCFI id in front of each function must equal
+# kcfi_hash(type). Every callback of psl_vivian_virtio that the kernel calls indirectly.
+init_module               _ZTSFu3i32vE.normalized
+cleanup_module            _ZTSFvvE.normalized
+psl_vv_probe              _ZTSFu3i32P16auxiliary_devicePK19auxiliary_device_idE.normalized
+psl_vv_remove             _ZTSFvP16auxiliary_deviceE.normalized
+psl_vv_get                _ZTSFvP13virtio_deviceu3u32PvS1_E.normalized
+psl_vv_set                _ZTSFvP13virtio_deviceu3u32PKvS1_E.normalized
+psl_vv_get_status         _ZTSFu2u8P13virtio_deviceE.normalized
+psl_vv_set_status         _ZTSFvP13virtio_deviceu2u8E.normalized
+psl_vv_reset              _ZTSFvP13virtio_deviceE.normalized
+psl_vv_del_vqs            _ZTSFvP13virtio_deviceE.normalized
+psl_vv_find_vqs           _ZTSFu3i32P13virtio_deviceu3u32PP9virtqueueP14virtqueue_infoP12irq_affinityE.normalized
+psl_vv_get_features       _ZTSFu3u64P13virtio_deviceE.normalized
+psl_vv_finalize_features  _ZTSFu3i32P13virtio_deviceE.normalized
+psl_vv_notify             _ZTSFu2u8P9virtqueueE.normalized
+psl_vv_rx                 _ZTSFvP11mbox_clientPvE.normalized
+psl_vv_kick_prepare       _ZTSFvP11mbox_clientPvE.normalized
+psl_vv_kick_done          _ZTSFvP11mbox_clientPvu3i32E.normalized
+psl_vv_rsc_work           _ZTSFvP11work_structE.normalized
+psl_vv_vq0_work           _ZTSFvP11work_structE.normalized
+psl_vv_vq1_work           _ZTSFvP11work_structE.normalized
+psl_vv_chan_work          _ZTSFvP11work_structE.normalized
+psl_vv_match_ctrl         _ZTSFu3i32P6devicePvE.normalized
+psl_vv_bus_notify         _ZTSFu3i32P14notifier_blocku3u64PvE.normalized
+psl_vv_vdev_release       _ZTSFvP6deviceE.normalized
+psl_vv_stats_open         _ZTSFu3i32P5inodeP4fileE.normalized
+psl_vv_stats_show         _ZTSFu3i32P8seq_filePvE.normalized

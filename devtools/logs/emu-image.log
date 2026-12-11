@@ -1,0 +1,38 @@
+# 2026-12-10T23:56:20Z  docker build of the digest-pinned emu/Dockerfile into a scratch tag (no --platform)
+FROM debian:bookworm@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
+$ docker image inspect debian:bookworm --format '{{index .RepoDigests 0}} {{json .Descriptor}}'
+debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 {"mediaType":"application/vnd.oci.image.index.v1+json","digest":"sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75","size":5626}
+$ docker version --format '{{.Server.Arch}}'
+arm64
+$ docker build -t psl-emu-qemu:pincheck emu/
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+Sending build context to Docker daemon   12.8kB
+
+Step 1/3 : FROM debian:bookworm@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
+ ---> 1d04200c2ece
+Step 2/3 : RUN apt-get update  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends       qemu-system-arm qemu-utils socat lz4 cpio  && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /usr/share/locale/*  && qemu-system-aarch64 --version | head -1 > /etc/psl-emu-qemu-version  && cat /etc/psl-emu-qemu-version
+ ---> Using cache
+ ---> ee646d151ad9
+Step 3/3 : LABEL org.opencontainers.image.title="psl-emu-qemu"       org.opencontainers.image.description="PSL devtools virtual device: qemu-system-aarch64 (TCG) for psl emu"
+ ---> Using cache
+ ---> 8e798fc42a64
+Successfully built 8e798fc42a64
+Successfully tagged psl-emu-qemu:pincheck
+rc=0
+$ docker rmi psl-emu-qemu:pincheck   # 只去掉临时标签，镜像仍由 psl-emu-qemu:1 引用
+Untagged: psl-emu-qemu:pincheck
+$ docker image inspect psl-emu-qemu:1 --format '{{.Id}} {{.Architecture}} {{.Os}} {{.Size}}'
+sha256:8e798fc42a644baeb7a2e8faacea49eb26bac4b45e7caedaebeac43b503a6aa3 arm64 linux 83261094
+$ docker run --rm psl-emu-qemu:1 sh -c 'cat /etc/psl-emu-qemu-version; uname -m; dpkg-query -W qemu-system-arm qemu-system-data qemu-utils socat lz4 cpio; dpkg-query -W | wc -l'
+QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)
+aarch64
+cpio	2.13+dfsg-7.1
+lz4	1.9.4-1
+qemu-system-arm	1:7.2+dfsg-7+deb12u18+b3
+qemu-system-data	1:7.2+dfsg-7+deb12u18
+qemu-utils	1:7.2+dfsg-7+deb12u18+b3
+socat	1.7.4.4-2
+158

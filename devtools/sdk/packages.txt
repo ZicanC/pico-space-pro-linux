@@ -1,0 +1,41 @@
+# PSL SDK 的顶层开发包（在 PSL rootfs 之上安装）。每个包一行，上一行是理由。
+# 依赖闭包（减去 rootfs 已有的包）和精确版本、sha256 记录在 packages.lock：`psl sdk build --relock` 生成。
+# 解析用的是与 rootfs 相同的锁定同步数据库（stageA/cache/rootfs-lock-db），所以头文件和库与目标逐包一致。
+# 改了本文件要 `psl sdk build --relock`（默认构建会检查本文件与锁文件是否对应）。
+
+# 构建基础：gcc、make、binutils、autotools、fakeroot、patch 等；makepkg 的前提（makepkg 本身在 rootfs 的 pacman 里）
+base-devel
+# CMake：Monado、openxr-app 模板和 `psl build` 用的构建系统（Monado 要求 ≥3.22）
+cmake
+# Ninja：CMake/Meson 的后端（Monado 用 -G Ninja，比 make 快）
+ninja
+# Meson：给用 Meson 的组件；SDK 自带 meson 原生/交叉文件（/opt/psl-sdk/meson-*.ini）
+meson
+# git：Monado 构建时 git describe 取版本；makepkg 的 git 源
+git
+# Python 3：Monado 构建必需（代码生成：绑定、扩展表）；meson 也依赖它
+python
+# gdb：`psl gdb` 在 SDK 里跑 gdb 客户端（目标上跑 gdbserver），库和调试符号与目标一致
+gdb
+# OpenXR loader + 头文件 + CMake/pkg-config 文件：OpenXR 应用（openxr-app 模板）链接 libopenxr_loader。
+# 注意：Arch 的 openxr 包依赖 libx11/libglvnd（连带 mesa、llvm-libs），这是 SDK 里出现 X11/GL 库的唯一原因；
+# Monado 构建时用 -DXRT_HAVE_* 关掉 X11/Wayland/GL 即可，不需要另外的开发包
+openxr
+# Vulkan 头文件：Monado 的合成器（包括无显示的 null 合成器）必需，没有它就没有 OpenXR 运行时目标
+vulkan-headers
+# Vulkan loader（libvulkan.so）：Monado 链接它（实际的 Vulkan 驱动在目标上由 psl-emu-guest 的 lavapipe 提供）
+vulkan-icd-loader
+# glslang（glslangValidator）：Monado 编译合成器着色器，必需（cmake/SPIR-V.cmake）
+glslang
+# Eigen3：Monado 必需（find_package(Eigen3 REQUIRED)）
+eigen
+# pkg-config（pkgconf）：base-devel 已带，显式列出，因为 CMake/Meson 查找 openxr、vulkan、eigen3、libudev 都靠它
+pkgconf
+
+# —— Monado v25.1.0 + pico_swan 需要、但 rootfs 里已经有的（不用再装）——
+# libudev（systemd-libs，Monado 在 Linux 上必需）、libsystemd（socket 激活，可选）、dbus、libusb、zlib
+# —— 刻意不装 ——
+# clang/lld：SDK 的原生编译器是 gcc；交叉模式的 clang 在容器外（见 toolchain.cmake）。个别包要 clang 时在 PKGBUILD 的 makedepends 里写，makepkg -s 会装
+# libbsd、cjson、hidapi：Monado 的可选依赖（pidfile、系统 cJSON、PSVR/Xreal 驱动），pico_swan 不需要；cJSON 有内置副本
+# X11/Wayland/GL 开发包、SDL2、OpenCV、gstreamer：只用无显示的 null 合成器，不需要
+# vulkan-swrast（lavapipe）：SDK 里不运行 Monado；目标/模拟器上由 psl-emu-guest 提供

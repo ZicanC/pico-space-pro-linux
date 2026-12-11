@@ -1,0 +1,201 @@
+
+=== tools
+aarch64
+gcc (Debian 14.2.0-19) 14.2.0
+Debian clang version 19.1.7 (3+b1)
+ldd (Debian GLIBC 2.41-12+deb13u6) 2.41
+strace -- version 6.13
+Python 3.13.5
+PICO_PATCHES=0 UT_SELFTEST=1
+
+=== pico-copro p0: stage
+
+=== pico-copro p0: make libpicocopro.a libpicocopro.so (dynamic) and copro-cli test_host (static)
+make: Entering directory '/stageb/out/userspace/build/pico-copro-p0'
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/common.o src/common.c
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/literpc.o src/literpc.c
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/litequeue.o src/litequeue.c
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/tracking.o src/tracking.c
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/sensor.o src/sensor.c
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/timesync.o src/timesync.c
+ar rcs libpicocopro.a src/common.o src/literpc.o src/litequeue.o src/tracking.o src/sensor.o src/timesync.o
+gcc -shared -o libpicocopro.so src/common.o src/literpc.o src/litequeue.o src/tracking.o src/sensor.o src/timesync.o -lpthread
+make: Leaving directory '/stageb/out/userspace/build/pico-copro-p0'
+make: Entering directory '/stageb/out/userspace/build/pico-copro-p0'
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o tools/copro-cli.o tools/copro-cli.c
+gcc -o copro-cli tools/copro-cli.o libpicocopro.a -static -lpthread
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o tests/test_host.o tests/test_host.c
+gcc -o test_host tests/test_host.o libpicocopro.a -static -lpthread -lm
+make: Leaving directory '/stageb/out/userspace/build/pico-copro-p0'
+ok: p0: 0 compiler warnings
+ok: p0: copro-cli is static
+ok: p0: test_host is static
+
+=== pico-copro p0: test_host (static, aarch64 native)
+90 checks, 0 failures
+ok: p0: test_host passed
+
+=== pico-copro p1: stage
+apply 0001-literpc-reuse-unopened-endpoint.patch (sha256 628b6929029810e8)
+patching file src/literpc.c
+apply 0002-literpc-server-no-empty-reply.patch (sha256 d2431798203ec652)
+patching file src/literpc.c
+
+=== pico-copro p1: make libpicocopro.a libpicocopro.so (dynamic) and copro-cli test_host (static)
+make: Entering directory '/stageb/out/userspace/build/pico-copro-p1'
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/common.o src/common.c
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/literpc.o src/literpc.c
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/litequeue.o src/litequeue.c
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/tracking.o src/tracking.c
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/sensor.o src/sensor.c
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/timesync.o src/timesync.c
+ar rcs libpicocopro.a src/common.o src/literpc.o src/litequeue.o src/tracking.o src/sensor.o src/timesync.o
+gcc -shared -o libpicocopro.so src/common.o src/literpc.o src/litequeue.o src/tracking.o src/sensor.o src/timesync.o -lpthread
+make: Leaving directory '/stageb/out/userspace/build/pico-copro-p1'
+make: Entering directory '/stageb/out/userspace/build/pico-copro-p1'
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o tools/copro-cli.o tools/copro-cli.c
+gcc -o copro-cli tools/copro-cli.o libpicocopro.a -static -lpthread
+gcc -O2 -g -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o tests/test_host.o tests/test_host.c
+gcc -o test_host tests/test_host.o libpicocopro.a -static -lpthread -lm
+make: Leaving directory '/stageb/out/userspace/build/pico-copro-p1'
+ok: p1: 0 compiler warnings
+ok: p1: copro-cli is static
+ok: p1: test_host is static
+
+=== pico-copro p1: test_host (static, aarch64 native)
+90 checks, 0 failures
+ok: p1: test_host passed
+
+=== install pico-copro p0
+
+=== driver-native (static + dl) and the bionic syntax check
+make: Entering directory '/stageb/difftest/native'
+gcc -O2 -g -Wall -Wextra -Wno-unused-variable -nostdinc -ffreestanding -fno-stack-protector -I/stageb/difftest/native/ -I/stageb/userspace/pico-copro/difftest -DTARGET_GLIBC -DDRIVER_STATIC -static -o /stageb/out/userspace/bin/driver-native-static /stageb/difftest/native/driver-native.c /stageb/out/userspace/build/pico-copro-p0/libpicocopro.a -lpthread
+gcc -O2 -g -Wall -Wextra -Wno-unused-variable -nostdinc -ffreestanding -fno-stack-protector -I/stageb/difftest/native/ -I/stageb/userspace/pico-copro/difftest -DTARGET_GLIBC -fPIC -o /stageb/out/userspace/bin/driver-native-dl /stageb/difftest/native/driver-native.c -ldl
+make: Leaving directory '/stageb/difftest/native'
+make: Entering directory '/stageb/difftest/native'
+clang-19 --target=aarch64-linux-android30 -DTARGET_BIONIC -O2 -nostdinc -ffreestanding -fno-stack-protector \
+  -Wall -Wextra -Wno-unused-variable -I/stageb/difftest/native/ -I/stageb/userspace/pico-copro/difftest -fsyntax-only /stageb/difftest/native/driver-native.c
+make: Leaving directory '/stageb/difftest/native'
+ok: driver-native: 0 warnings (glibc static, glibc dl, bionic syntax)
+
+=== copro-driver: unchanged pico-copro/difftest/driver.c, glibc + -ldl (flags of difftest/run.sh)
+
+=== abi-tests (static, -Werror)
+
+=== strace + glibc runtime (/payload/lib)
+ok: strace: library closure in lib/ (1 libs)
+ok: driver-native-dl: library closure in lib/ (1 libs)
+ok: copro-driver: library closure in lib/ (1 libs)
+ok: libpicocopro.so: library closure in lib/ (1 libs)
+ok: copro-cli is static
+ok: test_host is static
+ok: driver-native-static is static
+ok: abi-tests is static
+
+=== self-test: binaries without any device (expected failures)
+--- dn-static: rc=4 (expected 4): env PSL_DN_WAIT_S=1 /stageb/out/userspace/bin/driver-native-static
+  out| step1 connect brpc_tracking_svr: NULL
+  err| driver-native: start (static build), wait 1 s, event wait 10 s
+  err| driver-native: wait /dev/literpc_ctrl0 present: TIMEOUT after 1000 ms
+  err| driver-native: wait /sys/class/literpc/literpc_ctrl0/device/name present: TIMEOUT after 0 ms
+ok: dn-static rc=4
+ok: dn-static: step1 NULL
+ok: dn-static: wait timeout reported
+--- dn-dl: rc=4 (expected 4): env PSL_DN_WAIT_S=1 /stageb/out/userspace/lib/ld-linux-aarch64.so.1 --library-path /stageb/out/userspace/lib /stageb/out/userspace/bin/driver-native-dl /stageb/out/userspace/lib/libpicocopro.so /stageb/out/userspace/lib/libpicocopro.so
+  out| step1 connect brpc_tracking_svr: NULL
+  err| driver-native: start (dlopen build), wait 1 s, event wait 10 s
+  err| driver-native: wait /dev/literpc_ctrl0 present: TIMEOUT after 1000 ms
+  err| driver-native: wait /sys/class/literpc/literpc_ctrl0/device/name present: TIMEOUT after 0 ms
+ok: dn-dl rc=4
+ok: dn-dl: step1 NULL
+--- dn-dl-usage: rc=2 (expected 2): /stageb/out/userspace/lib/ld-linux-aarch64.so.1 --library-path /stageb/out/userspace/lib /stageb/out/userspace/bin/driver-native-dl
+  out| usage: copro-driver <literpc-lib> <litequeue-lib>
+ok: dn-dl-usage rc=2
+--- dn-dl-badlib: rc=3 (expected 3): /stageb/out/userspace/lib/ld-linux-aarch64.so.1 --library-path /stageb/out/userspace/lib /stageb/out/userspace/bin/driver-native-dl /nonexistent.so /nonexistent.so
+  out| dlopen failed: /nonexistent.so: cannot open shared object file: No such file or directory
+ok: dn-dl-badlib rc=3
+--- copro-driver: rc=4 (expected 4): /stageb/out/userspace/lib/ld-linux-aarch64.so.1 --library-path /stageb/out/userspace/lib /stageb/out/userspace/bin/copro-driver /stageb/out/userspace/lib/libpicocopro.so /stageb/out/userspace/lib/libpicocopro.so
+  out| step1 connect brpc_tracking_svr: NULL
+ok: copro-driver rc=4
+--- abi-list: rc=0 (expected 0): /stageb/out/userspace/bin/abi-tests --list
+  out| lr01	LR1           		control device, class, device/name
+  out| lr02	LR11 PartI-1  		literpc0 is the AP name service svr-FIXED_ADDR_0 at address 0
+  out| lr03	LR2 LR3       		CREATE: child device, full ept_name, addr 4294967295 before open
+  out| lr04	LR2           		CREATE does not check for duplicate names
+  out| lr05	LR2 PartI-2   		control device: unknown ioctl -EINVAL, bad pointer -EFAULT
+  out| lr06	LR4           		open allocates an address in 0x400..0x7ff
+  out| lr07	LR4           		second open -EBUSY
+  out| lr08	LR4           		fixed src; address conflict -EINVAL
+  out| lr09	LR5 LR3       		close keeps the device, resets addr, drops unread messages; reopen works
+  out| lr10	LR6           		endpoint ioctl: unknown -EINVAL; DESTROY removes the device, then EPIPE/POLLERR
+  out| lr11	LR7           	simctl 	read: one message, src/dst header, truncation drops the rest, EAGAIN
+  out| lr12	LR8 LR10      		write: 17..1016 bytes, src ignored, dst 0xffffffff -EINVAL, 1008-byte payload
+ok: abi-list rc=0
+--- abi-nodev: rc=1 (expected 1): /stageb/out/userspace/bin/abi-tests --wait 1
+  out| TAP version 13
+  out| 1..39
+  out| # info: abi-tests kernel=6.12.76-linuxkit stack=none traps=off disruptive=0 exhaustive=0
+  out| # info: stall_ctl=- lq_state_ctl=-
+  out| # info: prerequisites after 1022 ms: literpc=MISSING litequeue=MISSING sim_ctl=MISSING TestQueue=MISSING
+  out| # info:   literpc: /sys/class/literpc/literpc_ctrl*/device/name not present after 1 s (no rpmsg_chrdev:A55 channel bound)
+  out| # info:   litequeue: /dev/lq not present after 1 s
+  out| # info:   sim_ctl: no LiteRPC
+  out| #   FAIL (line 538) stat(SYSCLS, &st) == 0 && S_ISDIR(st.st_mode): class directory /sys/class/literpc missing
+  out| #   FAIL (line 540) 0: LiteRPC control device: /sys/class/literpc/literpc_ctrl*/device/name not present after 1 s (no rpmsg_chrdev:A55 channel bound)
+  out| not ok 1 - lr01 control device, class, device/name [LR1]
+  out| ok 2 - lr02 literpc0 is the AP name service svr-FIXED_ADDR_0 at address 0 [LR11 PartI-1] # SKIP prereq: LiteRPC control device missing (lr01)
+ok: abi-nodev rc=1
+  abi-nodev: 37 ok / 2 not ok / 37 skip
+ok: abi-nodev: exactly lr01 and lq01 fail, the rest skip
+--- abi-usage: rc=2 (expected 2): /stageb/out/userspace/bin/abi-tests --bogus
+  err| usage: abi-tests [--wait S] [--only lr|lq|ID[,ID..]] [--traps|--no-traps] [--disruptive]
+  err|                  [--exhaustive] [--timeout S] [--stall-ctl PATH] [--lq-state-ctl PATH] [--list]
+ok: abi-usage rc=2
+--- cli-domains: rc=0 (expected 0): /stageb/out/userspace/bin/copro-cli domains
+  out| local    -
+  out| sh       -
+  out| scp      -
+  out| cam_mcu  -
+  out| A55      -
+  out| AP       -
+ok: cli-domains rc=0
+--- cli-lookup: rc=1 (expected 1): /stageb/out/userspace/bin/copro-cli lookup brpc_tracking_svr
+  err| lookup brpc_tracking_svr: No such file or directory
+ok: cli-lookup rc=1
+--- cli-lq: rc=1 (expected 1): /stageb/out/userspace/bin/copro-cli lq-info TestQueue
+  err| lq_open TestQueue: No such file or directory
+ok: cli-lq rc=1
+
+=== self-test: strace recorder + normaliser (ptrace inside docker)
+strace run rc=4 (6 raw lines)
+  raw| 307   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x73\x74\x61\x72\x74\x20\x28\x73\x74\x61\x74\x69\x63\x20\x62\x75\x69\x6c\x64\x29\x2c\x20\x77\x61\x69\x74\x20\x31\x20\x73\x2c\x20\x65\x76\x65\x6e\x74\x20\x77\x61\x69\x74\x20\x31\x30\x20\x73\x0a", 63) = 63
+  raw| 307   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x77\x61\x69\x74\x20\x2f\x64\x65\x76\x2f\x6c\x69\x74\x65\x72\x70\x63\x5f\x63\x74\x72\x6c\x30\x20\x70\x72\x65\x73\x65\x6e\x74\x3a\x20\x54\x49\x4d\x45\x4f\x55\x54\x20\x61\x66\x74\x65\x72\x20\x31\x30\x30\x30\x20\x6d\x73\x0a", 70) = 70
+  raw| 307   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x77\x61\x69\x74\x20\x2f\x73\x79\x73\x2f\x63\x6c\x61\x73\x73\x2f\x6c\x69\x74\x65\x72\x70\x63\x2f\x6c\x69\x74\x65\x72\x70\x63\x5f\x63\x74\x72\x6c\x30\x2f\x64\x65\x76\x69\x63\x65\x2f\x6e\x61\x6d\x65\x20\x70\x72\x65\x73\x65\x6e\x74\x3a\x20\x54\x49\x4d\x45\x4f\x55\x54\x20\x61\x66\x74\x65\x72\x20\x30\x20\x6d\x73\x0a", 93) = 93
+  raw| 307   openat(-100, "\x2f\x73\x79\x73\x2f\x63\x6c\x61\x73\x73\x2f\x6c\x69\x74\x65\x72\x70\x63\x2f", 0x84800) = -1 ENOENT (No such file or directory)
+  raw| 307   write(1, "\x73\x74\x65\x70\x31\x20\x63\x6f\x6e\x6e\x65\x63\x74\x20\x62\x72\x70\x63\x5f\x74\x72\x61\x63\x6b\x69\x6e\x67\x5f\x73\x76\x72\x3a\x20\x4e\x55\x4c\x4c\x0a", 38) = 38
+  raw| 307   +++ exited with 4 +++
+strace-norm: 6 raw lines -> 2 lines; dropped exit/signal=1, dropped other fd=4, kept=1
+ok: strace-norm on a real trace
+  norm| == T0
+  norm| openat("/sys/class/literpc/", 0x84800) = -1 ENOENT
+strace-norm self-test: OK (31 raw lines -> 23 normalised lines; stats dropped ENOENT endpoint open (mdev timing)=2, dropped exit/signal=1, dropped mmap (anonymous/other)=1, dropped other fd=3, dropped other file=1, dropped ppoll timeout (timing)=1, kept=21)
+ok: strace-norm self-test
+
+=== payloads
+abi: 3 files, 1.1M
+cli: 4 files, 2.0M
+scenario: 13 files, 5.1M
+
+=== BUILDINFO
+gcc=gcc (Debian 14.2.0-19) 14.2.0
+clang=Debian clang version 19.1.7 (3+b1)
+glibc=ldd (Debian GLIBC 2.41-12+deb13u6) 2.41
+strace=strace -- version 6.13
+PICO_PATCHES=0
+patch=0001-literpc-reuse-unopened-endpoint.patch 628b6929029810e8be36f3423a444a5570efb9d2dbb21a215c68bc8bb8ed5177
+patch=0002-literpc-server-no-empty-reply.patch d2431798203ec652e32e4907763219049694d24feaa9e0c92976b307a1045d4f
+49M	/stageb/out/userspace
+
+=== result
+BUILD OK (0 failures)

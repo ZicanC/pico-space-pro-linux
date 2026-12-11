@@ -1,0 +1,9 @@
+# Experiment a: GKI modules from system_dlkm (signed with the kernel's build key).
+# Order from modinfo depends=: virtio_rpmsg_bus -> rpmsg_ns; virtio_pci -> virtio_pci_modern_dev, virtio_pci_legacy_dev.
+/fwfs/system_dlkm/lib/modules/rpmsg_ns.ko
+/fwfs/system_dlkm/lib/modules/virtio_rpmsg_bus.ko
+/fwfs/system_dlkm/lib/modules/virtio_pci_modern_dev.ko
+/fwfs/system_dlkm/lib/modules/virtio_pci_legacy_dev.ko
+/fwfs/system_dlkm/lib/modules/virtio_pci.ko
+/fwfs/system_dlkm/lib/modules/virtio_blk.ko
+/fwfs/system_dlkm/lib/modules/virtio_console.ko

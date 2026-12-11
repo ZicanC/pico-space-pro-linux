@@ -1,0 +1,72 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# psl-state - dump the kernel-visible state as delimited sections.
+# Called by /init at the end of a run; payload scripts may call it too
+# (e.g. before and after an action) with an optional tag: "psl-state before".
+#
+# Sections: -----BEGIN PSL STATE <NAME>[ <tag>]----- ... -----END PSL STATE ...-----
+
+TAG=${1:+ $1}
+
+sec() {
+	_name=$1
+	shift
+	echo "-----BEGIN PSL STATE $_name$TAG-----"
+	"$@" 2>&1
+	echo "-----END PSL STATE $_name$TAG-----"
+}
+
+# One line per PCI function: address, ids, class, driver, irq, MSI vectors, BARs.
+pci_devices() {
+	for d in /sys/bus/pci/devices/*; do
+		[ -e "$d/vendor" ] || continue
+		drv=-
+		[ -L "$d/driver" ] && drv=$(basename "$(readlink "$d/driver")")
+		msi=-
+		[ -d "$d/msi_irqs" ] && msi=$(ls "$d/msi_irqs" | tr '\n' ',')
+		echo "${d##*/} id=$(cat "$d/vendor"):$(cat "$d/device") class=$(cat "$d/class") driver=$drv irq=$(cat "$d/irq" 2>/dev/null) msi_irqs=${msi:--} msi_bus=$(cat "$d/msi_bus" 2>/dev/null)"
+		# resource file: one "start end flags" line per BAR/ROM/bridge window
+		i=0
+		while read -r start end flags; do
+			[ "$end" != 0x0000000000000000 ] && echo "    res$i $start-$end flags=$flags"
+			i=$((i + 1))
+		done < "$d/resource"
+	done
+}
+
+# name -> bound driver for every device on a bus
+bus_devices() {
+	for d in "/sys/bus/$1/devices"/*; do
+		[ -e "$d" ] || continue
+		drv=-
+		[ -L "$d/driver" ] && drv=$(basename "$(readlink "$d/driver")")
+		echo "${d##*/} driver=$drv"
+	done
+}
+
+module_taints() {
+	for m in /sys/module/*; do
+		[ -e "$m/taint" ] || continue
+		echo "${m##*/} taint=$(cat "$m/taint") refcnt=$(cat "$m/refcnt" 2>/dev/null) holders=$(ls "$m/holders" 2>/dev/null | tr '\n' ',')"
+	done
+}
+
+sec PROC-MODULES cat /proc/modules
+sec MODULE-TAINTS module_taints
+sec TAINTED cat /proc/sys/kernel/tainted
+sec PROC-DEVICES cat /proc/devices
+sec PROC-MISC cat /proc/misc
+sec PROC-INTERRUPTS cat /proc/interrupts
+sec PROC-IOMEM cat /proc/iomem
+sec PCI-DEVICES pci_devices
+sec PCI-CAPS psl-pci
+sec PCI-DRIVERS ls /sys/bus/pci/drivers
+sec PLATFORM-DEVICES bus_devices platform
+sec PLATFORM-DRIVERS ls /sys/bus/platform/drivers
+sec VIRTIO-DEVICES bus_devices virtio
+sec RPMSG-DEVICES bus_devices rpmsg
+sec SYS-BUS ls /sys/bus
+sec SYS-CLASS ls /sys/class
+sec DEV ls -l /dev
+exit 0

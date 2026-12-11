@@ -1,0 +1,20 @@
+debconf: delaying package configuration, since apt-utils is not installed
+== L1-psl-boot-android
+[    2.084870] psl-init: 回到 Android：psl.boot=android
+psl-init: 回到 Android：psl.boot=android
+[    2.635692] init: init first stage started!
+[    2.845220] init: Failed to insmod '/lib/modules/gh_arm_drv.ko' with args '': Exec format error
+[    2.885904] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00007f00
+== L2-no-root-fallback
+[   24.391555] psl-init: 模块阶段 stage1：成功 0，失败 130，blocklist 跳过 0，暂缓 0，耗时 21.73s
+psl-init: 模块阶段 stage1：成功 0，失败 130，blocklist 跳过 0，暂缓 0，耗时 21.73s
+[   27.306378] psl-init: WARN: 失败：没有任何根文件系统候选（lpx:psl_root0,part:linux，早期检查）
+psl-init: WARN: 失败：没有任何根文件系统候选（lpx:psl_root0,part:linux，早期检查）
+[   27.328190] psl-init: 回到 Android：没有任何根文件系统候选（lpx:psl_root0,part:linux，早期检查）
+psl-init: 回到 Android：没有任何根文件系统候选（lpx:psl_root0,part:linux，早期检查）
+[   28.098622] init: init first stage started!
+[   28.314364] init: Failed to insmod '/lib/modules/gh_arm_drv.ko' with args '': Exec format error
+[   28.352382] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00007f00
+PASS: L1 原厂第一阶段 init 已接手（psl.boot=android）
+PASS: L2 找不到 Linux 根时回退到原厂 init
+EXIT=0

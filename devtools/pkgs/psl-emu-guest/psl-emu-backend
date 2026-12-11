@@ -1,0 +1,65 @@
+#!/bin/bash
+# psl-emu-backend：模拟器的后端名和按后端选择 Monado 环境（psl-emu-guest，通用部分，不认识任何具体后端）。
+# psl emu 每次启动时把后端名（emu/backends/*.json 的 guest_marker）写进 /etc/psl/emulator
+# （内核命令行上的 systemd 凭据 tmpfiles.extra，见 devtools DESIGN §4.3）。
+#
+#   psl-emu-backend                      打印后端名；不是模拟器（没有标记文件）时退出码 1
+#   psl-emu-backend --is <名字>...        后端是其中之一时退出码 0，否则 1（给单元的 ExecCondition= 用）
+#   psl-emu-backend --select-monado-env  有 /usr/lib/psl-emu-guest/monado-env/<后端>.env 时把
+#                                        /run/psl-emu-guest/monado.env 链接过去，没有就删掉链接（Monado 用默认环境）。
+#                                        环境文件由别的包提供；psl-emu-env.service（开机）和 pacman 钩子（这个目录
+#                                        里的文件有变化时）会调用它
+set -euo pipefail
+
+MARKER=${PSL_EMU_MARKER:-/etc/psl/emulator}
+ENV_DIR=${PSL_EMU_ENVDIR:-/usr/lib/psl-emu-guest/monado-env}
+LINK_DIR=${PSL_EMU_RUNDIR:-/run/psl-emu-guest}
+LINK=$LINK_DIR/monado.env
+
+backend() {
+  local b=""
+  [ -r "$MARKER" ] || return 1
+  IFS= read -r b < "$MARKER" || [ -n "$b" ] || return 1
+  b=${b//[[:space:]]/}
+  if [[ ! $b =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+    echo "psl-emu-backend: $MARKER 的内容不是合法的后端名：'$b'" >&2
+    return 1
+  fi
+  printf '%s\n' "$b"
+}
+
+case "${1:-}" in
+  "")
+    backend
+    ;;
+  --is)
+    shift
+    b=$(backend) || exit 1
+    for want in "$@"; do
+      [ "$b" = "$want" ] && exit 0
+    done
+    exit 1
+    ;;
+  --select-monado-env)
+    if ! b=$(backend); then
+      rm -f "$LINK"
+      echo "psl-emu-backend: 不是模拟器（没有 $MARKER）：Monado 用默认环境"
+      exit 0
+    fi
+    if [ -f "$ENV_DIR/$b.env" ]; then
+      mkdir -p -m 0755 "$LINK_DIR"
+      ln -sfn "$ENV_DIR/$b.env" "$LINK"
+      echo "psl-emu-backend: 模拟器后端 $b：Monado 环境 $ENV_DIR/$b.env"
+    else
+      rm -f "$LINK"
+      echo "psl-emu-backend: 模拟器后端 $b：没有 $ENV_DIR/$b.env，Monado 用默认环境"
+    fi
+    ;;
+  -h|--help)
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+  *)
+    echo "psl-emu-backend: 未知参数 $1（--help 查看用法）" >&2
+    exit 2
+    ;;
+esac

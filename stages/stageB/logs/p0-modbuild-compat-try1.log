@@ -1,0 +1,46 @@
+patching file include/linux/virtio.h
+patching file include/linux/dma-buf.h
+patching file include/linux/dma-heap.h
+patching file include/linux/pm_qos.h
+patching file include/linux/mm_types.h
+patching file include/linux/page-flags.h
+patching file include/linux/mmzone.h
+patching file include/linux/vm_event_item.h
+patching file include/linux/memcontrol.h
+patching file include/linux/blk_types.h
+  GEN     Makefile
+  UPD     include/generated/compile.h
+  DESCEND bpf/resolve_btfids
+  CC      kernel/bounds.s
+  INSTALL libsubcmd_headers
+  UPD     include/generated/bounds.h
+  CC      arch/arm64/kernel/asm-offsets.s
+  CC      arch/arm64/kernel/vdso/vgetrandom.o
+  LD      arch/arm64/kernel/vdso/vdso.so.dbg
+  VDSOSYM include/generated/vdso-offsets.h
+  OBJCOPY arch/arm64/kernel/vdso/vdso.so
+#define NR_PAGEFLAGS 34 /* __NR_PAGEFLAGS */
+#define LRU_GEN_WIDTH 3 /* order_base_2(MAX_NR_GENS + 1) */
+#define __LRU_REFS_WIDTH 2 /* MAX_NR_TIERS - 2 */
+#define TSK_TI_CPU 40 /* offsetof(struct task_struct, thread_info.cpu) */
+#define TSK_TI_FLAGS 0 /* offsetof(struct task_struct, thread_info.flags) */
+#define TSK_TI_PREEMPT 16 /* offsetof(struct task_struct, thread_info.preempt_count) */
+#define TSK_TI_TTBR0 8 /* offsetof(struct task_struct, thread_info.ttbr0) */
+#define TSK_TI_SCS_BASE 24 /* offsetof(struct task_struct, thread_info.scs_base) */
+#define TSK_TI_SCS_SP 32 /* offsetof(struct task_struct, thread_info.scs_sp) */
+#define TSK_STACK_CANARY 1808 /* offsetof(struct task_struct, stack_canary) */
+#define THREAD_CPU_CONTEXT 3488 /* offsetof(struct task_struct, thread.cpu_context) */
+  CC [M]  /ack/build/abi-probe/psl_abi_probe.o
+  MODPOST /ack/build/abi-probe/Module.symvers
+  CC [M]  /ack/build/abi-probe/psl_abi_probe.mod.o
+  CC [M]  /ack/build/abi-probe/.module-common.o
+  LD [M]  /ack/build/abi-probe/psl_abi_probe.ko
+  BTF [M] /ack/build/abi-probe/psl_abi_probe.ko
+Skipping BTF generation for /ack/build/abi-probe/psl_abi_probe.ko due to unavailability of vmlinux
+stock BTF: 167126 types; ours: 12090 types
+enum     identical   523  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF   207  fwd/collision 1
+struct   identical  2359  identical-with-vendor-padding   1  DIFFERENT    0  not in stock BTF   693  fwd/collision 0
+typedef  identical   525  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF   133  fwd/collision 0
+union    identical    30  identical-with-vendor-padding   0  DIFFERENT    0  not in stock BTF     9  fwd/collision 0
+
+== types whose layout differs (stock vs ours): 0

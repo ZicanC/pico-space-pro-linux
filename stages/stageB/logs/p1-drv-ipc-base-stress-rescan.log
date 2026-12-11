@@ -1,0 +1,1804 @@
+# drv-ipc: accidental stress run (payload bug: wait_stack reused the loop variable, so the remove/rescan loop never ended).
+# full serial log was    79475 lines; stopped by docker stop after ~10 min wall; trimmed here to the first 1500 and last 300 lines.
+# summary over the FULL log: 'psl_vivian_pci unbound' lines (= PCI remove cycles): 5266; 'psl_vivian_pci bound' lines: 5268; lines matching WARNING|BUG:|Oops|Unable to handle|refcount|KASAN|lockdep: 0
+# bringup run p1-drv-ipc-base-basic (mainline)  2026-12-11T00:42:22Z
+# runner: stock/bringup/run-mainline.sh (lib.sh sha256 08b4c493ca82c122)
+# kernel: /stageb/out/kernel/base/Image sha256 08bb4f0faba27334
+# dtb: QEMU built-in
+# initramfs: /stageb/out/bringup/p1-drv-ipc-base-basic/initramfs.cpio.gz wrote /stageb/out/bringup/p1-drv-ipc-base-basic/initramfs.cpio.gz (1334644 bytes, sha256 cc00b642b0324c7a, 3 modules, payload: /stageb/drivers/psl_vivian_pci/test/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# modules: 3 (/stageb/out/bringup/p1-drv-ipc-base-basic/modules.list)
+# payload: drivers/psl_vivian_pci/test/payload  transcript: /stageb/out/bringup/p1-drv-ipc-base-basic/p1-drv-ipc-base-basic.transcript
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 4c60a7c7030f373b built 2026-12-11T00:14:29Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+# cmd: qemu-system-aarch64 -M virt,gic-version=3 -cpu max -smp 1 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /stageb/out/kernel/base/Image -initrd /stageb/out/bringup/p1-drv-ipc-base-basic/initramfs.cpio.gz -append 'console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps drvipc.mode=basic drvipc.msitest=12 drvipc.cycles=3 drvipc.gate=1 psl.payload_timeout=840' -icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm -device vivian-ep,bus=pcie.0,addr=0x2,transcript=/stageb/out/bringup/p1-drv-ipc-base-basic/p1-drv-ipc-base-basic.transcript,scenario=/stageb/out/bringup/p1-drv-ipc-base-basic/scenario.txt
+[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+[    0.000000][    T0] Linux version 6.12.58-stageb (psl@stageb) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT Thu Nov 13 00:00:00 UTC 2025
+[    0.000000][    T0] KASLR enabled
+[    0.000000][    T0] random: crng init done
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] earlycon: pl11 at MMIO 0x0000000009000000 (options '')
+[    0.000000][    T0] printk: legacy bootconsole [pl11] enabled
+[    0.000000][    T0] efi: UEFI not found.
+[    0.000000][    T0] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+[    0.000000][    T0] Zone ranges:
+[    0.000000][    T0]   DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0]   Normal   empty
+[    0.000000][    T0] Movable zone start for each node
+[    0.000000][    T0] Early memory node ranges
+[    0.000000][    T0]   node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] cma: Reserved 16 MiB at 0x00000000bca00000 on node -1
+[    0.000000][    T0] psci: probing for conduit method from DT.
+[    0.000000][    T0] psci: PSCIv1.1 detected in firmware.
+[    0.000000][    T0] psci: Using standard PSCI v0.2 function IDs
+[    0.000000][    T0] psci: Trusted OS migration not required
+[    0.000000][    T0] psci: SMC Calling Convention v1.0
+[    0.000000][    T0] percpu: Embedded 54 pages/cpu s125784 r65536 d29864 u221184
+[    0.000000][    T0] pcpu-alloc: s125784 r65536 d29864 u221184 alloc=54*4096
+[    0.000000][    T0] pcpu-alloc: [0] 0 
+[    0.000000][    T0] Detected PIPT I-cache on CPU0
+[    0.000000][    T0] CPU features: detected: Address authentication (IMP DEF algorithm)
+[    0.000000][    T0] CPU features: detected: GIC system register CPU interface
+[    0.000000][    T0] CPU features: detected: Stage-1 Permission Indirection Extension (S1PIE)
+[    0.000000][    T0] CPU features: detected: Spectre-v4
+[    0.000000][    T0] alternatives: applying boot alternatives
+[    0.000000][    T0] Kernel command line: console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps drvipc.mode=basic drvipc.msitest=12 drvipc.cycles=3 drvipc.gate=1 psl.payload_timeout=840
+[    0.000000][    T0] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.000000][    T0] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.000000][    T0] Built 1 zonelists, mobility grouping on.  Total pages: 524288
+[    0.000000][    T0] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000][    T0] software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+[    0.000000][    T0] software IO TLB: area num 1.
+[    0.000000][    T0] software IO TLB: mapped [mem 0x00000000bc600000-0x00000000bc800000] (2MB)
+[    0.000000][    T0] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000][    T0] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000][    T0] rcu: 	RCU event tracing is enabled.
+[    0.000000][    T0] rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=1.
+[    0.000000][    T0] rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+[    0.000000][    T0] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000][    T0] 	Tracing variant of Tasks RCU enabled.
+[    0.000000][    T0] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000][    T0] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+[    0.000000][    T0] RCU Tasks: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=1.
+[    0.000000][    T0] RCU Tasks Trace: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=1.
+[    0.000000][    T0] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000][    T0] GICv3: 256 SPIs implemented
+[    0.000000][    T0] GICv3: 0 Extended SPIs implemented
+[    0.000000][    T0] Root IRQ handler: gic_handle_irq
+[    0.000000][    T0] GICv3: GICv3 features: 16 PPIs
+[    0.000000][    T0] GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+[    0.000000][    T0] GICv3: CPU0: found redistributor 0 region 0:0x00000000080a0000
+[    0.000000][    T0] ITS [mem 0x08080000-0x0809ffff]
+[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Devices @418c0000 (indirect, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Interrupt Collections @418d0000 (flat, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] GICv3: using LPI property table @0x00000000418e0000
+[    0.000000][    T0] GICv3: CPU0: using allocated LPI pending table @0x00000000418f0000
+[    0.000000][    T0] rcu: 	Offload RCU callbacks from CPUs: 0.
+[    0.000000][    T0] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000][    T0] arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+[    0.000000][    T0] clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.000000][    T0] sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+[    0.000068][    T0] kfence: initialized - using 524288 bytes for 63 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.000134][    T0] Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+[    0.000156][    T0] pid_max: default: 32768 minimum: 301
+[    0.000316][    T0] LSM: initializing lsm=capability,selinux
+[    0.000417][    T0] SELinux:  Initializing.
+[    0.000805][    T0] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.000825][    T0] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.001958][    T1] rcu: Hierarchical SRCU implementation.
+[    0.001969][    T1] rcu: 	Max phase no-delay instances is 1000.
+[    0.002495][    T1] EFI services will not be available.
+[    0.002555][    T1] smp: Bringing up secondary CPUs ...
+[    0.002569][    T1] smp: Brought up 1 node, 1 CPU
+[    0.002582][    T1] SMP: Total of 1 processors activated.
+[    0.002593][    T1] CPU: All CPU(s) started at EL1
+[    0.002604][    T1] CPU features: detected: Branch Target Identification
+[    0.002617][    T1] CPU features: detected: 32-bit EL0 Support
+[    0.002629][    T1] CPU features: detected: ARMv8.4 Translation Table Level
+[    0.002643][    T1] CPU features: detected: Instruction cache invalidation not required for I/D coherence
+[    0.002659][    T1] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.002675][    T1] CPU features: detected: Common not Private translations
+[    0.002689][    T1] CPU features: detected: CRC32 instructions
+[    0.002701][    T1] CPU features: detected: Data independent timing control (DIT)
+[    0.002715][    T1] CPU features: detected: E0PD
+[    0.002726][    T1] CPU features: detected: Enhanced Counter Virtualization
+[    0.002740][    T1] CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+[    0.002755][    T1] CPU features: detected: Enhanced Privileged Access Never
+[    0.002768][    T1] CPU features: detected: Enhanced Virtualization Traps
+[    0.002782][    T1] CPU features: detected: FPMR
+[    0.002793][    T1] CPU features: detected: Fine Grained Traps
+[    0.002806][    T1] CPU features: detected: Generic authentication (IMP DEF algorithm)
+[    0.002821][    T1] CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.002834][    T1] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+[    0.002848][    T1] CPU features: detected: LSE atomic instructions
+[    0.002861][    T1] CPU features: detected: Memory Copy and Memory Set instructions
+[    0.002876][    T1] CPU features: detected: Privileged Access Never
+[    0.002889][    T1] CPU features: detected: RAS Extension Support
+[    0.002901][    T1] CPU features: detected: Random Number Generator
+[    0.002914][    T1] CPU features: detected: Speculation barrier (SB)
+[    0.002927][    T1] CPU features: detected: Stage-2 Force Write-Back
+[    0.002940][    T1] CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+[    0.002955][    T1] CPU features: detected: TLB range maintenance instructions
+[    0.002969][    T1] CPU features: detected: WFx with timeout
+[    0.002981][    T1] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.002996][    T1] CPU features: detected: Scalable Vector Extension
+[    0.003018][    T1] alternatives: applying system-wide alternatives
+[    0.004562][    T1] CPU features: detected: Hardware dirty bit management on CPU0
+[    0.004578][    T1] SVE: maximum available vector length 256 bytes per vector
+[    0.004592][    T1] SVE: default vector length 64 bytes per vector
+[    0.004682][    T1] Memory: 2009584K/2097152K available (9536K kernel code, 4688K rwdata, 3212K rodata, 2688K init, 1363K bss, 67008K reserved, 16384K cma-reserved)
+[    0.007077][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.007100][    T1] futex hash table entries: 256 (order: 2, 16384 bytes, linear)
+[    0.007484][    T1] 27344 pages in range for non-PLT usage
+[    0.007488][    T1] 518864 pages in range for PLT usage
+[    0.007622][    T1] pinctrl core: initialized pinctrl subsystem
+[    0.007974][    T1] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.008837][    T1] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+[    0.009008][    T1] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.009115][    T1] audit: initializing netlink subsys (disabled)
+[    0.009174][   T27] audit: type=2000 audit(0.008:1): state=initialized audit_enabled=0 res=1
+[    0.009359][    T1] thermal_sys: Registered thermal governor 'step_wise'
+[    0.009375][    T1] cpuidle: using governor menu
+[    0.009554][    T1] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.009577][    T1] ASID allocator initialised with 65536 entries
+[    0.009670][    T1] Serial: AMBA PL011 UART driver
+[    0.014064][    T1] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+[    0.014087][    T1] printk: legacy console [ttyAMA0] enabled
+[    0.014087][    T1] printk: legacy console [ttyAMA0] enabled
+[    0.014108][    T1] printk: legacy bootconsole [pl11] disabled
+[    0.014108][    T1] printk: legacy bootconsole [pl11] disabled
+[    0.020971][    T1] iommu: Default domain type: Translated
+[    0.020983][    T1] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.021062][    T1] pps_core: LinuxPPS API ver. 1 registered
+[    0.021073][    T1] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <email>
+[    0.021157][    T1] FPGA manager framework
+[    0.021615][    T1] clocksource: Switched to clocksource arch_sys_counter
+[    0.021888][    T1] VFS: Disk quotas dquot_6.6.0
+[    0.021909][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.025037][    T1] NET: Registered PF_INET protocol family
+[    0.025097][    T1] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.029698][    T1] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+[    0.029747][    T1] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.029804][    T1] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.029991][    T1] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
+[    0.030252][    T1] TCP: Hash tables configured (established 16384 bind 16384)
+[    0.030289][    T1] UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.030335][    T1] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.030420][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.030442][    T1] PCI: CLS 0 bytes, default 64
+[    0.030777][   T37] Unpacking initramfs...
+[    0.038192][    T1] Initialise system trusted keyrings
+[    0.038256][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
+[    0.180285][   T37] Freeing initrd memory: 1300K
+[    0.212154][    T1] Key type asymmetric registered
+[    0.212164][    T1] Asymmetric key parser 'x509' registered
+[    0.212196][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+[    0.212210][    T1] io scheduler mq-deadline registered
+[    0.212221][    T1] io scheduler kyber registered
+[    0.212248][    T1] io scheduler bfq registered
+[    0.212825][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    0.213087][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    0.213113][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    0.213139][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    0.213162][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    0.213189][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    0.213223][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    0.213323][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    0.213339][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    0.213355][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    0.213371][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    0.213389][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    0.213413][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    0.213542][    T1] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[    0.213566][    T1] pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
+[    0.213584][    T1] pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
+[    0.213603][    T1] pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
+[    0.217634][    T1] pci 0000:00:02.0: enabling Extended Tags
+[    0.218210][    T1] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[    0.218231][    T1] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[    0.218252][    T1] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[    0.218273][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    0.218289][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    0.218306][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    0.219951][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    0.227468][    T1] loop: module loaded
+[    0.227888][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+[    0.227903][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+[    0.228724][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    0.228788][   T11] watchdog: NMI not fully supported
+[    0.228799][   T11] watchdog: Hard watchdog permanently disabled
+[    0.228960][    T1] NET: Registered PF_PACKET protocol family
+[    0.228977][    T1] Key type dns_resolver registered
+[    0.232862][    T1] registered taskstats version 1
+[    0.232897][    T1] Loading compiled-in X.509 certificates
+[    0.241918][    T1] page_owner is disabled
+[    0.242671][    T1] clk: Disabling unused clocks
+[    0.243208][    T1] Freeing unused kernel memory: 2688K
+[    0.243291][    T1] Run /init as init process
+[    0.243301][    T1]   with arguments:
+[    0.243311][    T1]     /init
+[    0.243321][    T1]   with environment:
+[    0.243331][    T1]     HOME=/
+[    0.243341][    T1]     TERM=linux
+psl-init: start: uptime=0.28s kernel=6.12.58-stageb console=ttyAMA0
+psl-init: cmdline: console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps drvipc.mode=basic drvipc.msitest=12 drvipc.cycles=3 drvipc.gate=1 psl.payload_timeout=840
+psl-init: settings: mdev=daemon pid=81 randomize_va_space=0
+psl-init: loading modules from /modules/modules.list
+[    0.328391][    T1] psl-init: >>> insmod 1 psl_vivian_pci.ko iatu_strict=0
+[    0.333835][  T102] psl_vivian_pci: loading out-of-tree module taints kernel.
+[    0.334389][  T102] psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
+[    0.334423][  T102] psl_vivian_pci 0000:00:02.0: iATU region 0 reads back CTRL2 0x00000000 (iatu_strict=0: continuing)
+[    0.334443][  T102] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[    0.335445][  T102] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+psl-init: insmod 1 psl_vivian_pci.ko rc=0 OK
+[    0.465374][    T1] psl-init: >>> insmod 2 psl_vivian_mbox.ko 
+[    0.471982][  T112] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+psl-init: insmod 2 psl_vivian_mbox.ko rc=0 OK
+[    0.603115][    T1] psl-init: >>> insmod 3 psl_liteipc.ko 
+[    0.609182][  T131] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+psl-init: insmod 3 psl_liteipc.ko rc=0 OK
+psl-init: modules: 3 tried, 3 ok, 0 failed
+psl-init: running /payload/run.sh
+[    0.753189][    T1] psl-init: >>> payload start
+-----BEGIN PSL PAYLOAD-----
+drvipc: start mode=basic uptime=0.77 bdf=0000:00:02.0
+drvipc: PASS probe: psl_vivian_pci + mbox + liteipc bound, 32 MSI, 18 psl-ipc irqs
+drvipc: endpoint 0000:00:02.0 driver=psl_vivian_pci msi=32 aux: psl_vivian.ipc.16 psl_vivian.liteipc.16 psl_vivian.lq.16 psl_vivian.virtio.16 
+drvipc:   psl_vivian.ipc.16 driver=psl_vivian_mbox
+drvipc:   psl_vivian.virtio.16 driver=-
+drvipc:   psl_vivian.lq.16 driver=-
+drvipc:   psl_vivian.liteipc.16 driver=psl_liteipc
+drvipc: PASS msi enabled_vectors 32
+ 28:          0  ITS-PCI-MSI-0000:00:02.0  11 Edge      psl-ipc-rx4.0
+ 29:          0  ITS-PCI-MSI-0000:00:02.0  12 Edge      psl-ipc-rx4.1
+ 30:          0  ITS-PCI-MSI-0000:00:02.0  13 Edge      psl-ipc-rx4.2
+ 31:          0  ITS-PCI-MSI-0000:00:02.0  14 Edge      psl-ipc-rx4.3
+ 32:          0  ITS-PCI-MSI-0000:00:02.0  15 Edge      psl-ipc-rx4.4
+ 33:          0  ITS-PCI-MSI-0000:00:02.0  16 Edge      psl-ipc-rx4.5
+ 34:          0  ITS-PCI-MSI-0000:00:02.0  17 Edge      psl-ipc-rx4.6
+ 35:          0  ITS-PCI-MSI-0000:00:02.0  18 Edge      psl-ipc-rx4.7
+ 36:          0  ITS-PCI-MSI-0000:00:02.0  19 Edge      psl-ipc-rx4.8
+ 37:          0  ITS-PCI-MSI-0000:00:02.0  20 Edge      psl-ipc-ack2.0
+ 38:          0  ITS-PCI-MSI-0000:00:02.0  21 Edge      psl-ipc-ack2.1
+ 39:          0  ITS-PCI-MSI-0000:00:02.0  22 Edge      psl-ipc-ack2.2
+ 40:          0  ITS-PCI-MSI-0000:00:02.0  23 Edge      psl-ipc-ack3.0
+ 41:          0  ITS-PCI-MSI-0000:00:02.0  24 Edge      psl-ipc-ack3.1
+ 42:          0  ITS-PCI-MSI-0000:00:02.0  25 Edge      psl-ipc-ack3.2
+ 43:          0  ITS-PCI-MSI-0000:00:02.0  26 Edge      psl-ipc-ack1.0
+ 44:          0  ITS-PCI-MSI-0000:00:02.0  27 Edge      psl-ipc-ack1.1
+ 45:          0  ITS-PCI-MSI-0000:00:02.0  28 Edge      psl-ipc-ack1.2
+----- debugfs psl_vivian/info
+target mainline link_down 0 stalled 0 msi 32 iatu_ok 1
+bar0 bus 0x8008000000 len 0x10000
+bar2 bus 0x8008010000 len 0x4000
+bar4 bus 0x8000000000 len 0x8000000
+iatu0 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu1 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu2 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu3 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu4 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu5 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu6 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu7 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu8 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+vector 11 irq 28 owner psl_vivian_mbox
+vector 12 irq 29 owner psl_vivian_mbox
+vector 13 irq 30 owner psl_vivian_mbox
+vector 14 irq 31 owner psl_vivian_mbox
+vector 15 irq 32 owner psl_vivian_mbox
+vector 16 irq 33 owner psl_vivian_mbox
+vector 17 irq 34 owner psl_vivian_mbox
+vector 18 irq 35 owner psl_vivian_mbox
+vector 19 irq 36 owner psl_vivian_mbox
+vector 20 irq 37 owner psl_vivian_mbox
+vector 21 irq 38 owner psl_vivian_mbox
+vector 22 irq 39 owner psl_vivian_mbox
+vector 23 irq 40 owner psl_vivian_mbox
+vector 24 irq 41 owner psl_vivian_mbox
+vector 25 irq 42 owner psl_vivian_mbox
+vector 26 irq 43 owner psl_vivian_mbox
+vector 27 irq 44 owner psl_vivian_mbox
+vector 28 irq 45 owner psl_vivian_mbox
+provider 0 psl_vivian.ipc.16
+provider 1 psl_vivian.liteipc.16
+----- debugfs psl_vivian/mbox
+handshake idle rounds 0 dup 0 late 0 mem_ready 0 ringbuf 0x0000000000000000 dead 0
+(1,0) irq 43 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(1,1) irq 44 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(1,2) irq 45 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(2,0) irq 37 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(2,1) irq 38 reg client 1 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(2,2) irq 39 reg client 1 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(3,0) irq 40 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(3,1) irq 41 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(3,2) irq 42 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(4,0) irq 28 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(4,1) irq 29 reg client 1 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(4,2) irq 30 reg client 1 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(4,3) irq 31 reg client 1 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(4,4) irq 32 reg client 1 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(4,5) irq 33 reg client 1 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(4,6) irq 34 reg client 1 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(4,7) irq 35 reg client 1 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(4,8) irq 36 reg client 1 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(5,0) irq 0 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(5,1) irq 0 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(5,2) irq 0 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+----- debugfs psl_vivian/liteipc
+rx 0 unmatched 0/64 dropped 0 rxq_drop 0 suspend_req 0 regmode_sends 0 hs_gate_left_ms 119792
+tx (2,1) sent 0 errors 0
+tx (2,2) sent 0 errors 0
+rx (4,1) bound
+rx (4,2) bound
+rx (4,3) bound
+rx (4,4) bound
+rx (4,5) bound
+rx (4,6) bound
+rx (4,7) bound
+rx (4,8) bound
+drvipc: PASS iatu: 9 windows programmed (info iatu_ok)
+drvipc: PASS vector owners 11..28 = psl_vivian_mbox
+drvipc: PASS providers registered
+drvipc: PASS msi-test: vectors 11..28 each +1 (all)
+ 28:          1  ITS-PCI-MSI-0000:00:02.0  11 Edge      psl-ipc-rx4.0
+ 29:          1  ITS-PCI-MSI-0000:00:02.0  12 Edge      psl-ipc-rx4.1
+ 30:          1  ITS-PCI-MSI-0000:00:02.0  13 Edge      psl-ipc-rx4.2
+ 31:          1  ITS-PCI-MSI-0000:00:02.0  14 Edge      psl-ipc-rx4.3
+ 32:          1  ITS-PCI-MSI-0000:00:02.0  15 Edge      psl-ipc-rx4.4
+ 33:          1  ITS-PCI-MSI-0000:00:02.0  16 Edge      psl-ipc-rx4.5
+ 34:          1  ITS-PCI-MSI-0000:00:02.0  17 Edge      psl-ipc-rx4.6
+ 35:          1  ITS-PCI-MSI-0000:00:02.0  18 Edge      psl-ipc-rx4.7
+ 36:          1  ITS-PCI-MSI-0000:00:02.0  19 Edge      psl-ipc-rx4.8
+ 37:          1  ITS-PCI-MSI-0000:00:02.0  20 Edge      psl-ipc-ack2.0
+ 38:          1  ITS-PCI-MSI-0000:00:02.0  21 Edge      psl-ipc-ack2.1
+ 39:          1  ITS-PCI-MSI-0000:00:02.0  22 Edge      psl-ipc-ack2.2
+ 40:          1  ITS-PCI-MSI-0000:00:02.0  23 Edge      psl-ipc-ack3.0
+ 41:          1  ITS-PCI-MSI-0000:00:02.0  24 Edge      psl-ipc-ack3.1
+ 42:          1  ITS-PCI-MSI-0000:00:02.0  25 Edge      psl-ipc-ack3.2
+ 43:          1  ITS-PCI-MSI-0000:00:02.0  26 Edge      psl-ipc-ack1.0
+ 44:          1  ITS-PCI-MSI-0000:00:02.0  27 Edge      psl-ipc-ack1.1
+ 45:          1  ITS-PCI-MSI-0000:00:02.0  28 Edge      psl-ipc-ack1.2
+(2,0) irq 37 reg client 0 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(2,1) irq 38 reg client 1 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(2,2) irq 39 reg client 1 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(4,0) irq 28 reg client 0 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(4,1) irq 29 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,2) irq 30 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,3) irq 31 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,4) irq 32 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,5) irq 33 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,6) irq 34 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,7) irq 35 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,8) irq 36 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+drvipc: liteipc_send '20100001' -> msg 0x20100001 open -22 (0 ms)
+drvipc: PASS open of a virtio channel (2,0) refused
+[   14.559925][  T153] psl_liteipc psl_vivian.liteipc.16: test: msg 0x10100001 n 3 send -110 reply -61
+drvipc: liteipc_send '10100001 11 22' -> msg 0x10100001 n 3 send -110 reply -61 (1000 ms)
+drvipc: PASS domain 1 register-mode send without tx-ack -> -ETIMEDOUT after ~1 s
+[   14.564377][  T153] psl_vivian_pci 0000:00:02.0: stalled
+[   14.565303][  T153] psl_liteipc psl_vivian.liteipc.16: test: msg 0x10100001 n 2 send -16 reply -61
+drvipc: liteipc_send '10100001 33' -> msg 0x10100001 n 2 send -16 reply -61 (0 ms)
+drvipc: PASS stalled: send -> -EBUSY at once
+[   14.569705][  T153] psl_vivian_pci 0000:00:02.0: stall cleared
+drvipc: PASS stall cleared
+[   16.097633][  T153] psl_liteipc psl_vivian.liteipc.16: test: msg 0x50100001 n 2 send 0 reply -110
+drvipc: liteipc_send '50100001 55' -> msg 0x50100001 n 2 send 0 reply -110 (1529 ms)
+drvipc: domain 5 (poll, no tx-ack) result: msg 0x50100001 n 2 send 0 reply -110
+drvipc: PASS domain 5 send completes by SEND != 1 polling
+[  121.825631][  T153] psl_liteipc psl_vivian.liteipc.16: domain-2 send 0x22231308 in register mode (handshake: -110)
+[  122.825664][  T153] psl_liteipc psl_vivian.liteipc.16: test: msg 0x22231308 n 5 send -110 reply -61
+drvipc: liteipc_send '22231308 1 2 3 4' -> msg 0x22231308 n 5 send -110 reply -61 (106720 ms)
+drvipc: PASS domain 2 send waits for the handshake gate (120 s after probe) then register mode
+rx 0 unmatched 0/64 dropped 0 rxq_drop 0 suspend_req 0 regmode_sends 1 hs_gate_left_ms 0
+tx (1,0) sent 0 errors 1
+tx (2,1) sent 0 errors 0
+tx (2,2) sent 0 errors 1
+tx (5,0) sent 1 errors 0
+rx (4,1) bound
+rx (4,2) bound
+rx (4,3) bound
+rx (4,4) bound
+rx (4,5) bound
+rx (4,6) bound
+rx (4,7) bound
+rx (4,8) bound
+----- debugfs psl_vivian/info
+target mainline link_down 0 stalled 0 msi 32 iatu_ok 1
+bar0 bus 0x8008000000 len 0x10000
+bar2 bus 0x8008010000 len 0x4000
+bar4 bus 0x8000000000 len 0x8000000
+iatu0 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu1 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu2 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu3 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu4 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu5 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu6 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu7 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+iatu8 ctrl1 0x00000000 ctrl2 0x00000000 base 0x0000000000000000 limit 0x0000000000000000 target 0x0000000000000000
+vector 11 irq 28 owner psl_vivian_mbox
+vector 12 irq 29 owner psl_vivian_mbox
+vector 13 irq 30 owner psl_vivian_mbox
+vector 14 irq 31 owner psl_vivian_mbox
+vector 15 irq 32 owner psl_vivian_mbox
+vector 16 irq 33 owner psl_vivian_mbox
+vector 17 irq 34 owner psl_vivian_mbox
+vector 18 irq 35 owner psl_vivian_mbox
+vector 19 irq 36 owner psl_vivian_mbox
+vector 20 irq 37 owner psl_vivian_mbox
+vector 21 irq 38 owner psl_vivian_mbox
+vector 22 irq 39 owner psl_vivian_mbox
+vector 23 irq 40 owner psl_vivian_mbox
+vector 24 irq 41 owner psl_vivian_mbox
+vector 25 irq 42 owner psl_vivian_mbox
+vector 26 irq 43 owner psl_vivian_mbox
+vector 27 irq 44 owner psl_vivian_mbox
+vector 28 irq 45 owner psl_vivian_mbox
+provider 0 psl_vivian.ipc.16
+provider 1 psl_vivian.liteipc.16
+----- debugfs psl_vivian/mbox
+handshake idle rounds 0 dup 0 late 0 mem_ready 0 ringbuf 0x0000000000000000 dead 0
+(1,0) irq 43 reg client 1 state idle tx 0 err 1 rx 0 spurious 1 early 0/0 drop 0
+(1,1) irq 44 reg client 0 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(1,2) irq 45 reg client 0 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(2,0) irq 37 reg client 0 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(2,1) irq 38 reg client 1 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(2,2) irq 39 reg client 1 state idle tx 0 err 1 rx 0 spurious 1 early 0/0 drop 0
+(3,0) irq 40 reg client 0 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(3,1) irq 41 reg client 0 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(3,2) irq 42 reg client 0 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(4,0) irq 28 reg client 0 state idle tx 0 err 0 rx 0 spurious 1 early 0/0 drop 0
+(4,1) irq 29 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,2) irq 30 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,3) irq 31 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,4) irq 32 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,5) irq 33 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,6) irq 34 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,7) irq 35 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(4,8) irq 36 reg client 1 state idle tx 0 err 0 rx 0 spurious 2 early 0/0 drop 0
+(5,0) irq 0 reg client 1 state idle tx 1 err 0 rx 0 spurious 0 early 0/0 drop 0
+(5,1) irq 0 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+(5,2) irq 0 reg client 0 state idle tx 0 err 0 rx 0 spurious 0 early 0/0 drop 0
+----- debugfs psl_vivian/liteipc
+rx 0 unmatched 0/64 dropped 0 rxq_drop 0 suspend_req 0 regmode_sends 1 hs_gate_left_ms 0
+tx (1,0) sent 0 errors 1
+tx (2,1) sent 0 errors 0
+tx (2,2) sent 0 errors 1
+tx (5,0) sent 1 errors 0
+rx (4,1) bound
+rx (4,2) bound
+rx (4,3) bound
+rx (4,4) bound
+rx (4,5) bound
+rx (4,6) bound
+rx (4,7) bound
+rx (4,8) bound
+[  122.835286][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  122.841991][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  122.842797][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  122.844577][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  122.844601][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  122.844621][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  122.844640][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  122.844661][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  122.845415][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  122.845436][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  122.845457][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  122.845525][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  122.847230][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  122.847262][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  122.847363][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  122.861947][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  122.870145][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  122.870948][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  122.872584][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  122.872608][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  122.872628][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  122.872648][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  122.872668][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  122.873243][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  122.873265][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  122.873286][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  122.873353][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  122.875198][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  122.875271][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  122.875517][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  122.889919][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  122.898223][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  122.899026][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  122.900670][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  122.900694][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  122.900713][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  122.900733][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  122.900754][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  122.901329][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  122.901350][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  122.901371][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  122.901439][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  122.903289][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  122.903362][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  122.903608][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  122.918015][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  122.926156][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  122.926959][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  122.928599][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  122.928623][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  122.928643][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  122.928662][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  122.928683][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  122.929258][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  122.929279][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  122.929300][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  122.929368][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  122.931218][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  122.931291][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  122.931537][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  122.945977][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  122.954148][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  122.954953][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  122.956589][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  122.956613][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  122.956633][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  122.956652][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  122.956673][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  122.957414][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  122.957435][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  122.957456][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  122.957524][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  122.959198][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  122.959271][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  122.959380][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  122.973845][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  122.982143][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  122.982888][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  122.984579][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  122.984602][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  122.984622][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  122.984642][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  122.984662][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  122.985398][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  122.985419][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  122.985440][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  122.985508][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  122.987184][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  122.987257][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  122.987501][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.001836][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.010159][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.010905][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.012595][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.012619][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.012639][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.012659][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.012679][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.013417][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.013438][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.013459][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.013527][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.015202][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.015274][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.015521][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.029869][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.038138][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.038941][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.040578][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.040601][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.040621][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.040641][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.040661][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.041237][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.041258][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.041279][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.041347][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.043190][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.043263][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.043509][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.057886][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.066166][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.066912][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.068605][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.068628][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.068648][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.068668][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.068688][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.069425][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.069446][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.069467][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.069535][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.071208][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.071280][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.071525][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.085869][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.094135][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.094881][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.096571][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.096595][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.096615][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.096635][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.096655][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.097391][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.097413][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.097434][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.097501][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.099175][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.099248][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.099494][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.113839][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.122147][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.122893][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.124585][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.124609][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.124629][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.124649][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.124669][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.125405][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.125426][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.125447][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.125515][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.127184][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.127257][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.127502][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.141849][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.150147][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.150892][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.152585][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.152609][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.152629][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.152649][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.152669][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.153405][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.153427][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.153448][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.153515][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.155188][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.155261][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.155507][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.169855][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.178148][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.178894][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.180588][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.180612][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.180631][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.180651][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.180671][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.181408][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.181429][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.181450][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.181518][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.183190][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.183263][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.183508][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.197850][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.206147][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.206892][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.208583][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.208607][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.208627][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.208647][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.208667][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.209403][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.209424][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.209445][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.209513][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.211189][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.211262][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.211507][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.225855][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.234150][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.234896][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.236586][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.236610][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.236630][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.236649][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.236670][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.237405][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.237426][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.237448][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.237515][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.239187][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.239260][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.239509][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.253858][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.262146][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.262891][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.264581][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.264605][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.264625][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.264645][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.264665][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.265401][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.265422][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.265443][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.265511][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.267203][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.267276][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.267384][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.281906][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.290159][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.290905][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.292595][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.292619][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.292639][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.292659][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.292679][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.293416][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.293437][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.293458][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.293526][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.295255][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.295327][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.295573][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.309911][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.318136][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.318882][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.320572][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.320596][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.320616][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.320635][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.320656][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.321391][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.321412][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.321433][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.321501][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.323227][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.323300][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.323546][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.337918][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.346069][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.346815][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.348506][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.348529][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.348549][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.348569][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.348589][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.349325][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.349346][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.349367][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.349435][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.351157][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.351230][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.351476][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.365810][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.374150][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.374895][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.376587][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.376610][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.376630][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.376650][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.376670][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.377407][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.377428][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.377449][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.377517][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.379243][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.379316][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.379562][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.393950][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.402153][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.402899][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.404591][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.404615][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.404635][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.404655][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.404675][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.405410][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.405431][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.405452][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.405520][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.407251][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.407324][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.407568][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.421943][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.426160][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.426906][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.428599][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.428623][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.428643][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.428662][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.428683][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.429418][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.429439][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.429460][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.429528][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.431245][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.431318][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.431564][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.445936][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.454154][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.454900][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.456593][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.456617][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.456637][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.456657][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.456677][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.457413][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.457434][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.457455][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.457522][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.459244][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.459317][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.459512][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.473957][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.482160][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.482906][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.484598][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.484622][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.484642][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.484662][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.484682][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.485418][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.485439][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.485460][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.485528][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.487251][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.487323][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.487569][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.501905][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.510135][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.510881][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.512574][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.512598][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.512618][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.512637][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.512658][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.513393][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.513414][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.513435][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.513503][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.515225][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.515298][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.515544][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.529924][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.538154][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.538900][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.540593][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.540617][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.540637][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.540656][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.540677][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.541412][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.541433][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.541455][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.541522][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.543243][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.543316][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.543563][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.557940][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.566158][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.566903][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.568594][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.568618][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.568638][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.568658][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.568678][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.569414][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.569435][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.569456][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.569524][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.571250][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.571323][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.571568][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.585940][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.594155][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.594901][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.596592][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.596615][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.596635][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.596655][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.596675][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.597412][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.597433][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.597454][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.597522][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.599246][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.599319][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.599429][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.613952][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.622159][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.622905][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.624597][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.624620][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.624640][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.624660][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.624680][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.625417][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.625438][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.625459][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.625527][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.627242][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.627315][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.627563][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.641897][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.650135][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.650880][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.652571][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.652594][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.652614][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.652634][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.652654][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.653391][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.653412][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.653433][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.653500][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.655225][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.655297][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.655543][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.669918][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.678155][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.678901][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.680593][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.680617][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.680637][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.680657][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.680677][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.681413][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.681434][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.681455][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.681523][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.683241][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.683314][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.683560][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.697938][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.706157][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.706903][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.708594][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.708618][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.708638][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.708657][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.708678][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.709413][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.709434][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.709455][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.709523][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.711239][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.711312][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.711559][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.725931][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.734155][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.734900][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.736591][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.736615][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.736634][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.736654][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.736675][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.737410][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.737431][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.737453][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.737521][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.739247][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.739320][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.739566][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.753943][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.762158][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.762904][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.764597][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.764620][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.764640][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.764660][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.764680][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.765417][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.765438][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.765459][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.765528][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.767240][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.767313][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.767422][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.781943][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.790158][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.790904][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.792597][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.792621][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.792641][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.792661][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.792681][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.793417][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.793438][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.793459][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.793527][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.795248][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.795321][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.795566][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.809904][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.818136][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.818882][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.820575][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.820599][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.820619][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.820639][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.820659][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.821396][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.821417][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.821438][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.821506][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.823226][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.823299][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.823545][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.837920][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.846069][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.846815][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.848509][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.848533][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.848553][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.848573][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.848593][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.849329][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.849350][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.849371][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.849439][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.851167][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.851240][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.851486][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.865815][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.874146][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.874949][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.876586][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.876610][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.876629][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.876649][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.876669][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.877412][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.877433][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.877454][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.877522][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.879253][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.879326][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.879570][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.893947][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.902158][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.902903][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.904594][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.904618][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.904638][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.904658][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.904678][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.905413][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.905435][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.905456][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.905524][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.907263][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.907335][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.907582][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.922430][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.929854][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.930600][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.932296][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.932320][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.932340][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.932360][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.932380][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.933121][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.933142][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.933163][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.933231][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.934945][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.935018][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.935262][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.949651][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.958137][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.958883][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.960574][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.960597][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.960617][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.960637][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.960657][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.961393][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.961414][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.961435][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.961503][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.963232][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.963305][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.963554][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  123.977930][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  123.986153][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  123.986898][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  123.988590][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  123.988613][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  123.988633][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  123.988653][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  123.988673][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  123.989409][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  123.989430][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  123.989451][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  123.989519][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  123.991241][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  123.991314][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  123.991560][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.005935][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.014156][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.014902][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.016594][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.016618][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.016638][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.016657][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.016678][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.017414][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.017435][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.017456][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.017524][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.019245][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.019318][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.019563][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.033966][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.042160][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.042906][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.044596][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.044620][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.044640][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.044660][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.044680][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.045416][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.045437][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.045458][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.045525][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.047253][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.047326][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.047573][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.061903][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.070134][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.070880][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.072572][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.072596][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.072616][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.072636][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.072656][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.073393][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.073414][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.073435][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.073502][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.075233][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.075306][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.075553][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.089933][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.098156][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.098902][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.100595][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.100619][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.100638][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.100658][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.100679][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.101414][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.101435][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.101456][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.101524][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.103240][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.103312][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.103559][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.117930][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.126154][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.126899][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.128593][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.128617][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.128636][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.128656][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.128677][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.129412][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.129433][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.129454][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.129522][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.131243][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.131316][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.131563][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.145930][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.154153][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.154899][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.156592][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.156616][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.156636][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.156655][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.156676][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.157411][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.157432][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.157454][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.157521][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.159241][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.159313][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.159560][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.173927][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.182156][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.182959][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.184599][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.184623][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.184643][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.184663][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.184683][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.185425][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.185446][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.185467][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.185535][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.187257][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.187330][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.187576][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.201912][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.210147][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.210893][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.212583][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.212607][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.212627][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.212647][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.212667][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.213402][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.213423][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.213444][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.213512][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.215233][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.215305][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.215552][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.229927][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.238156][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.238902][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.240593][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.240617][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.240637][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.240657][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.240677][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.241412][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.241434][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.241455][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.241522][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.243247][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.243320][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.243566][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.257939][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.266155][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.266900][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.268593][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.268617][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.268637][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.268657][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.268677][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.269413][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.269434][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.269455][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.269523][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.271247][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.271319][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.271566][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.285942][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.294158][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.294904][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.296596][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.296620][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.296640][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.296659][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.296680][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.297415][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.297436][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.297458][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.297526][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.299249][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.299322][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.299568][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.313942][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.322153][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.322899][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.324590][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.324614][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.324633][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.324653][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.324673][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.325409][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.325430][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.325451][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.325519][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.327241][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.327314][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.327422][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.341943][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.350157][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.350903][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.352593][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.352617][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.352636][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.352656][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.352677][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.353413][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.353434][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.353456][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.353523][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.355247][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.355320][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.355565][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.369899][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.378138][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.378884][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.380574][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.380598][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.380617][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.380637][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.380658][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.381393][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.381414][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.381435][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.381503][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.383236][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.383308][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.383554][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.397943][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.406153][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.406899][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.408593][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.408616][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.408636][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.408656][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.408676][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.409412][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.409433][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.409454][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.409522][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.411247][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.411320][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.411565][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.425968][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.434156][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.434901][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.436593][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.436616][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.436636][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.436656][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.436676][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.437413][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.437434][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.437455][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.437523][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.439238][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.439311][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.439558][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.453936][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.462153][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.462899][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.464591][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.464615][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.464635][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.464655][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.464675][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.465411][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.465432][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.465453][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.465521][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.467241][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.467314][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.467561][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.481939][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.490159][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.490905][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.492600][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.492624][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.492644][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.492664][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.492684][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.493420][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.493441][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.493462][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.493530][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.495253][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.495326][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.495572][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.509946][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.518154][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.518900][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.520596][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.520620][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.520640][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.520660][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.520680][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.521416][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.521437][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.521458][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.521525][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.523246][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.523319][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.523563][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.537940][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.546156][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.546901][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.548594][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.548617][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.548637][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.548657][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.548677][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.549413][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.549434][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.549456][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.549523][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.551244][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.551318][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.551564][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.565963][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.574157][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.574903][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.576593][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.576617][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.576637][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.576657][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.576677][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.577413][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.577434][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.577455][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.577522][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.579250][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.579323][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.579567][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.593903][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.602134][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.602880][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.604570][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.604594][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.604614][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.604634][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.604654][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.605390][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.605411][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.605432][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.605500][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.607227][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.607300][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.607546][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.621915][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.630155][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.630901][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.632594][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.632617][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.632637][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.632657][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.632677][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.633413][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.633434][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.633455][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.633523][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.635250][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.635323][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.635568][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.649941][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.658156][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.658959][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.660596][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.660620][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.660640][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.660660][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.660680][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.661255][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.661276][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.661297][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.661365][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.663261][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.663334][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.663581][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.677959][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.686167][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.686913][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.688604][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.688627][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.688647][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.688667][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.688687][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.689424][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.689445][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.689466][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.689534][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.691253][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.691326][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.691572][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.705947][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.714142][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.714946][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.716585][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.716609][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.716629][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.716648][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.716669][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.717245][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  124.717266][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  124.717287][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  124.717355][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  124.719241][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  124.719314][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  124.719560][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  124.733938][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  124.742166][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  124.742912][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  124.744604][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  124.744628][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  124.744648][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  124.744667][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  124.744688][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  124.745423][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+# ... trimmed ...
+[  269.319608][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.334061][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.342173][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.342980][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.344616][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.344640][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.344660][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.344680][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.344701][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.345278][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.345299][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.345320][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.345388][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.347305][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.347378][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.347623][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.362073][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.370156][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.370963][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.372599][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.372623][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.372642][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.372663][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.372683][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.373259][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.373281][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.373302][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.373370][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.375286][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.375359][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.375604][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.390059][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.398158][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.398965][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.400601][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.400626][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.400645][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.400665][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.400686][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.401263][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.401284][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.401305][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.401374][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.403289][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.403362][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.403607][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.418055][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.426153][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.426960][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.428595][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.428619][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.428639][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.428659][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.428680][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.429257][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.429278][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.429300][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.429368][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.431295][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.431368][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.431612][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.446064][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.454157][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.454963][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.456598][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.456622][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.456642][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.456662][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.456683][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.457260][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.457281][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.457302][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.457370][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.459282][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.459355][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.459600][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.473969][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.482138][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.482944][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.484581][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.484605][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.484625][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.484645][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.484665][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.485409][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.485430][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.485451][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.485519][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.487250][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.487323][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.487569][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.501907][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.510151][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.510900][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.512591][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.512615][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.512635][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.512655][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.512675][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.513412][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.513434][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.513455][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.513523][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.515255][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.515328][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.515573][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.529947][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.538154][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.538903][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.540596][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.540620][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.540640][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.540660][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.540681][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.541418][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.541440][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.541461][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.541529][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.543245][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.543318][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.543566][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.557939][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.566154][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.566903][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.568597][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.568621][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.568641][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.568661][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.568682][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.569419][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.569441][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.569462][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.569530][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.571257][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.571330][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.571527][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.585976][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.594158][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.594907][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.596600][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.596624][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.596644][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.596664][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.596685][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.597423][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.597444][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.597465][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.597533][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.599260][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.599333][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.599579][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.613914][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.622133][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.622882][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.624577][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.624601][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.624621][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.624641][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.624661][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.625398][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.625419][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.625441][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.625509][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.627243][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.627316][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.627563][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.641942][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.650157][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.650906][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.652600][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.652624][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.652644][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.652664][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.652685][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.653422][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.653444][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.653465][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.653533][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.655271][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.655344][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.655591][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.669966][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.678156][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.678905][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.680597][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.680621][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.680641][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.680661][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.680681][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.681419][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.681440][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.681462][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.681530][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.683265][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.683339][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.683586][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.697961][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.706154][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.706904][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.708595][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.708619][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.708639][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.708659][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.708679][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.709417][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.709438][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.709459][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.709527][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.711257][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.711330][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.711576][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.725944][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.734153][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.734902][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.736596][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.736620][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.736640][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.736660][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.736680][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.737417][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.737438][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.737460][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.737528][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.739263][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.739336][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.739581][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.753954][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.762155][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.762904][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.764596][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.764620][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.764640][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.764660][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.764680][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.765417][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.765438][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.765460][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.765528][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.767253][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.767326][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.767572][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.781950][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.790158][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.790907][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.792598][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.792622][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.792642][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.792662][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.792683][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.793420][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.793442][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.793463][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.793531][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.795261][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.795334][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.795580][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.809953][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.818151][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.818901][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.820594][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.820618][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.820638][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.820658][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.820679][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.821415][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.821437][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.821458][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.821526][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.823247][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.823321][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.823564][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.837967][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.846152][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+[  269.846901][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+[  269.848594][  T153] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[  269.848618][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]
+[  269.848638][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]
+[  269.848658][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]
+[  269.848678][  T153] pci 0000:00:02.0: enabling Extended Tags
+[  269.849415][  T153] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[  269.849437][  T153] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[  269.849458][  T153] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[  269.849526][  T153] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[  269.851255][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[  269.851328][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[  269.851573][  T153] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[  269.865973][  T153] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 0, unmatched 0)
+[  269.874154][  T153] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake idle)
+qemu-system-aarch64: terminating on signal 15 from pid 7 (timeout)
+[bringup] exit=0 wall=640s
+[bringup] init: NO 'psl-init: done' line
+[bringup] kernel panic lines: 0
+[bringup] info vivian-ep enumerated: no
+[bringup] info endpoint bound to a driver: no
+[bringup] info 32 MSI (MME=5): no
+[bringup] info auxiliary devices: no
+[bringup] expect MISSING: drvipc: RESULT pass=[0-9]+ fail=0
+[bringup] expect OK (5267 lines): psl_vivian_pci bound \(mainline target\): 32 MSI vectors
+[bringup] transcript: /stageb/out/bringup/p1-drv-ipc-base-basic/p1-drv-ipc-base-basic.transcript 1443946 lines sha256 296b59c154b5c6232663c50c303db0bf5c258cca4b857390fe678f0adfb4f0d2
+[bringup] verdict=FAIL

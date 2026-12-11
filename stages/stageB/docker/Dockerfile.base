@@ -1,0 +1,13 @@
+# psl-stageb-base：阶段 B（QEMU 仿真）所有构建/运行步骤共用的工具镜像。只含公开软件包，不含任何原厂文件。
+FROM debian:trixie
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+      build-essential bc bison flex libssl-dev libelf-dev libdw-dev xz-utils zstd lz4 gzip cpio kmod \
+      python3 python3-venv python3-pip python3-setuptools python3-wheel perl \
+      device-tree-compiler git curl ca-certificates gnupg dirmngr rsync file binutils openssl \
+      clang-19 lld-19 llvm-19 \
+      ninja-build pkg-config libglib2.0-dev libpixman-1-dev libfdt-dev zlib1g-dev \
+      busybox-static qemu-system-arm \
+      dwarves sparse cppcheck codespell \
+      musl-tools strace gdb-minimal less vim-tiny procps \
+ && rm -rf /var/lib/apt/lists/*

@@ -1,0 +1,39 @@
+[00:54:29] == base
+  base/psl_vivian_pci: [00:54:31] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+  base/psl_vivian_pci: [00:54:31] kmi: psl_vivian_pci.ko: 22 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  base/psl_vivian_pci: [00:54:31] extmod: 0 warning/error lines in the build log
+  base/psl_vivian_pci: [00:54:31] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+  base/psl_vivian_mbox: [00:54:33] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 1 KBUILD_EXTRA_SYMBOLS file(s)
+  base/psl_vivian_mbox: [00:54:33] kmi: psl_vivian_mbox.ko: 12 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  base/psl_vivian_mbox: [00:54:33] extmod: 0 warning/error lines in the build log
+  base/psl_vivian_mbox: [00:54:33] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+  base/psl_liteipc: [00:54:35] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 2 KBUILD_EXTRA_SYMBOLS file(s)
+  base/psl_liteipc: [00:54:35] kmi: psl_liteipc.ko: 10 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  base/psl_liteipc: [00:54:35] extmod: 0 warning/error lines in the build log
+  base/psl_liteipc: [00:54:35] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+  base/mock_liteipc: [00:54:36] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 2 KBUILD_EXTRA_SYMBOLS file(s)
+  base/mock_liteipc: [00:54:37] kmi: psl_liteipc.ko: 21 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  base/mock_liteipc: [00:54:37] extmod: 0 warning/error lines in the build log
+  base/mock_liteipc: [00:54:37] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+  base/psl_litequeue: [00:54:39] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  base/psl_litequeue: [00:54:39] kmi: psl_litequeue.ko: 82 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  base/psl_litequeue: [00:54:39] kmi: psl_vivian_testctl.ko: 14 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  base/psl_litequeue: [00:54:39] extmod: 0 warning/error lines in the build log
+  base/psl_litequeue: [00:54:39] EXTMOD-DONE 2 module(s) for 6.12.58-stageb
+  base: mock psl_liteipc exports = stub exports (CRC)
+[00:54:39] == debug
+  debug/psl_vivian_pci: [00:54:41] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+  debug/psl_vivian_pci: [00:54:41] kmi: psl_vivian_pci.ko: 33 undefined symbols, 12 not importable by an unsigned module on the stock GKI: __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) mutex_destroy(absent) mutex_lock_nested(absent)
+  debug/psl_vivian_pci: [00:54:41] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  debug/psl_vivian_pci: [00:54:41] extmod: 0 warning/error lines in the build log
+  debug/psl_vivian_pci: [00:54:41] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+  debug/psl_vivian_mbox: [00:54:43] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 1 KBUILD_EXTRA_SYMBOLS file(s)
+  debug/psl_vivian_mbox: [00:54:43] kmi: psl_vivian_mbox.ko: 17 undefined symbols, 5 not importable by an unsigned module on the stock GKI: __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_register_globals(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent)
+  debug/psl_vivian_mbox: [00:54:43] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  debug/psl_vivian_mbox: [00:54:43] extmod: 0 warning/error lines in the build log
+  debug/psl_vivian_mbox: [00:54:43] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+  debug/psl_liteipc: [00:54:45] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 2 KBUILD_EXTRA_SYMBOLS file(s)
+  debug/psl_liteipc: [00:54:45] kmi: psl_liteipc.ko: 14 undefined symbols, 4 not importable by an unsigned module on the stock GKI: __asan_load8_noabort(absent) __asan_register_globals(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent)
+  debug/psl_liteipc: [00:54:45] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  debug/psl_liteipc: [00:54:45] extmod: 0 warning/error lines in the build log
+  debug/psl_liteipc: [00:54:45] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug

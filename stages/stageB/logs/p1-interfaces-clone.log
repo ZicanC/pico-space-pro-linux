@@ -1,0 +1,85 @@
+### 2026-12-10T23:58:05Z step 1: default volume build (main overlay)
+[23:58:05] overlay: updated hw/misc/vivian/mock/vivian-rpmsg-mock.c
+[23:58:05] overlay: updated hw/misc/vivian/vivian-rpmsg.h
+name "vivian-ep", bus PCI, desc "Vivian co-processor PCIe endpoint (stage B model)"
+[23:58:07] TIMING total 1.4 s
+[23:58:07] 完成：psl-stageb-qemu:/qemu-build/install/bin/qemu-system-aarch64（用 QEMU_VOLUME=psl-stageb-qemu qemu/run-qemu.sh 运行）
+### step 2: clone default -> psl-stageb-qemu-p1if
+[23:58:07] clone psl-stageb-qemu -> psl-stageb-qemu-p1if
+cloned: 387 MB
+[23:58:09] 完成：QEMU_VOLUME=psl-stageb-qemu-p1if QEMU_OVERLAY=<overlay> qemu/build-qemu.sh；运行：QEMU_VOLUME=psl-stageb-qemu-p1if qemu/run-qemu.sh ...
+clone wall 2 s
+### step 2b: clone again must refuse
+[23:58:09] 错误: volume psl-stageb-qemu-p1if 已存在（build-qemu.sh drop psl-stageb-qemu-p1if 后再 clone，或直接 QEMU_VOLUME=psl-stageb-qemu-p1if 增量构建）
+refused rc=1
+### step 2c: bad names refused
+[23:58:09] 错误: 用法: build-qemu.sh clone psl-stageb-qemu-<name>（得到: 'foo'）
+refused rc=1
+[23:58:09] 错误: QEMU_VOLUME 必须是 psl-stageb-qemu 或 psl-stageb-qemu-*（只动本任务的 volume）: psl-emu-x
+refused rc=1
+[23:58:09] 错误: QEMU_VOLUME 必须是 psl-stageb-qemu 或 psl-stageb-qemu-*: psl-emu-x
+refused rc=1
+### 2026-12-10T23:58:18Z step 3: private overlay copy /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p1-interfaces/wip-overlay with the rpmsg mock swapped in
+9:#   'vivian-rpmsg.c'  ->  'mock/vivian-rpmsg-mock.c'
+26:  'mock/vivian-rpmsg-mock.c',
+### step 4: build the clone volume from the private overlay
+[23:58:18] overlay: updated hw/misc/vivian/meson.build
+[2/3] Compiling C object libsystem.a.p/hw_misc_vivian_mock_vivian-rpmsg-mock.c.o
+../src/qemu-11.1.4/hw/misc/vivian/mock/vivian-rpmsg-mock.c:23:10: fatal error: vivian-ep.h: No such file or directory
+   23 | #include "vivian-ep.h"
+[23:58:22] 错误: 构建失败 (rc=1)，完整日志: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/qemu-build-last-psl-stageb-qemu-p1if.log
+### 2026-12-10T23:58:36Z step 3 (retry after fixing mock include paths): refresh private overlay
+### step 4: build the clone volume from the private overlay
+[23:58:36] overlay: updated hw/misc/vivian/mock/vivian-rpmsg-mock.c
+[23:58:37] TIMING build 1.1 s
+name "vivian-ep", bus PCI, desc "Vivian co-processor PCIe endpoint (stage B model)"
+[23:58:37] TIMING total 1.3 s
+[23:58:38] 完成：psl-stageb-qemu-p1if:/qemu-build/install/bin/qemu-system-aarch64（用 QEMU_VOLUME=psl-stageb-qemu-p1if qemu/run-qemu.sh 运行）
+[2/3] Compiling C object libsystem.a.p/hw_misc_vivian_mock_vivian-rpmsg-mock.c.o
+### step 5: concurrent builds on two volumes (default + clone), lock is per volume
+clone rc=0
+default rc=0
+### step 5b: two concurrent builds on the SAME volume: one must get the lock error (rc 75)
+same-1 rc=0
+ERROR: another build is using the psl-stageb-qemu-p1if volume
+### step 6: run-qemu.sh with the clone (vivian-ep property list)
+vivian-ep options:
+  a55-gate=<str>
+  a55-vec11-timeout=<uint32> -  (default: 5000)
+  acpi-index=<uint32>    -  (default: 0)
+  addr=<str>             - Slot and optional function number, example: 06.0 or 06 (default: -1)
+  busnr=<busnr>
+  failover_pair_id=<str>
+  heartbeat=<bool>       - on/off (default: off)
+  hook=<string>          - set: run a test-hook command (spec 16); get: last completed reply
+  hs-delay=<uint32>      -  (default: 500)
+  hs-post-delay=<uint32> -  (default: 1000)
+  hs-resp-delay=<uint32> -  (default: 10)
+  hs-resp-timeout=<uint32> -  (default: 1000)
+  hs-retry-max=<uint32>  -  (default: 60)
+  hs-retry=<uint32>      -  (default: 2000)
+  msi-per-vector-mask=<bool> - on/off (default: on)
+  multifunction=<bool>   - on/off (default: off)
+  ns-extra=<str>
+  pm-ack-delay=<uint32>  -  (default: 20)
+  pose-producer=<bool>   - on/off (default: off)
+  rombar=<int32>         -  (default: -1)
+  romfile=<str>
+  romsize=<uint32>       -  (default: 4294967295)
+  rsc-chans=<str>
+  scenario=<str>
+  slam-rate-hz=<uint32>  -  (default: 100)
+  sriov-pf=<str>
+  svc-addr-simctl=<uint32> -  (default: 1040)
+  svc-addr-tracking=<uint32> -  (default: 1030)
+  transcript-coalesce=<bool> - on/off (default: on)
+  transcript-config=<bool> - on/off (default: off)
+  transcript-vtime=<bool> - on/off (default: off)
+  transcript=<str>
+  vclock-offset=<uint64> -  (default: 1000000000000)
+  x-max-bounce-buffer-size=<size> - Maximum buffer size allocated for bounce buffers used for mapped access to indirect DMA memory (default: 4096)
+  x-pcie-ari-nextfn-1=<bool> - on/off (default: off)
+  x-pcie-err-unc-mask=<bool> - on/off (default: on)
+  x-pcie-ext-tag=<bool>  - on/off (default: on)
+  x-pcie-lnksta-dllla=<bool> - on/off (default: on)
+[00:14:14] 已删除 volume psl-stageb-qemu-p1if

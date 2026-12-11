@@ -1,0 +1,20 @@
+# 磁盘：rootfs 快照的代价（APFS clonefile，psl/emu.py 的 clone_file）  2026-12-11T00:29:44Z
+## 1. 克隆本身几乎不占空间（stageA 的 ext4 已 1526 秒没改；df 可用空间，KiB；别的会话同时在写盘，差值里含噪声）
+  clone #1: 之前 27529124，克隆后 27529104，差 20 KiB（克隆文件 4 GiB，已分配 795 MiB，与原文件共用）
+  clone #2: 之前 27529212，克隆后 27529188，差 24 KiB（克隆文件 4 GiB，已分配 795 MiB，与原文件共用）
+  clone #3: 之前 27529188，克隆后 27529172，差 16 KiB（克隆文件 4 GiB，已分配 795 MiB，与原文件共用）
+  clone #4: 之前 27529160，克隆后 27529168，差 -8 KiB（克隆文件 4 GiB，已分配 795 MiB，与原文件共用）
+  clone #5: 之前 27529192，克隆后 27529176，差 16 KiB（克隆文件 4 GiB，已分配 795 MiB，与原文件共用）
+## 2. stageA 原地重写 ext4 之后（emu-dev 运行期间 stageA 在 19:03:41 和 19:04:18 两次重写，inode 不变），快照的块不再与原文件共用
+  ../stageA/out/rootfs/psl-rootfs-aarch64.ext4: inode 15738648，已分配 1629488 个 512 字节块，修改时间 Dec 10 19:04:18 2026
+  out/emu/_base/rootfs-b35b37a875dfb07a.ext4: inode 15881409，已分配 1617296 个 512 字节块，修改时间 Dec 10 18:43:37 2026
+  快照已分配 790 MiB：这部分现在是快照独占的（stageA 重写前为 0）；df 可用空间 19:02:54 为 29203264 KiB，现在 26707480 KiB（期间别的会话也在写盘）
+## 3. 快照内容没变（运行中的 emu-dev 用的就是它）
+  sha256(快照) = b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372
+  stageA SHA256SUMS = （这一刻 stageA 正在重写 SHA256SUMS，读到的是空文件；19:04:24 写完，仍是 b35b37a875df…，见 emu-6 日志开头）
+  客体: running，根文件系统 /dev/vda ext4
+## 4. 结论
+  - 新实例的 rootfs 快照在克隆时几乎不占空间（元数据，几 KiB）；核对 sha256 约 2 秒（4 GiB，Python 3.9）。
+  - stageA 原地重写 ext4 之后，快照独占它的 ~790 MiB（ext4 里实际分配的块）；同一个 sha 的实例共用一份，
+    没有实例再用时（psl emu reset / start 之后的清理）删除，空间收回（见 emu-10-reset-gc.log、emu-14-final.log）。
+  - 实例目录里的内核快照同样是克隆（不能克隆时才复制 25 MB）。

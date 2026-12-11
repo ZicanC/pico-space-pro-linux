@@ -1,0 +1,15 @@
+--- a/src/literpc.c
++++ b/src/literpc.c
+@@ -523,6 +523,12 @@
+             pc_log("literpc: server %s callback returned %d, replying anyway", s->info.name, cr);
+         if (p.out_len > LITERPC_MAX_PAYLOAD) {
+             pc_log("literpc: server %s reply too long (%u), dropped", s->info.name, p.out_len);
++            continue;
++        }
++        if (p.out_len == 0) {
++            /* The kernel rejects a 16-byte (empty payload) write with -EINVAL; the AP kernel's
++             * own LiteRPC server sends no reply for an empty output. [pico-copro-patches/0002] */
++            pc_log("literpc: server %s callback produced no output, no reply sent", s->info.name);
+             continue;
+         }
+         uint32_t src = pc_get_le32(req + 0);

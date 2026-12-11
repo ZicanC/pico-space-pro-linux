@@ -1,0 +1,32 @@
+# stageA 产物变了 / 正在重建时的拒绝（不启动虚拟机）  2026-12-11T00:09:20Z
+## (a) 实例 emu-dev 记录的 initramfs sha256 改成别的值（模拟 stageA 重建了 initramfs）→ start 拒绝，不建容器
+$ bin/psl emu start --name emu-dev
+[psl 19:09:20] 错误: stageA 的启动产物变了（initramfs：记录 111111111111，现在 84dc82489fef）。按约定要重建实例：psl emu reset --name emu-dev 后重新 start（或 start --fresh）。
+  只换内核/initramfs、保留客体里的改动：psl emu start --name emu-dev --allow-boot-update
+[退出码 1]
+$ docker ps -a --filter name=psl-emu-emu-dev: （空 = 没有容器）；kernel.new 残留: 无
+# （已恢复 emu.json）
+
+# 下面 (b)–(d) 在假环境里跑：PSL_OUT=<临时目录> PSL_STAGEA=<假 stageA：内核/initramfs/ext4 是零拷贝克隆>，
+# 用 fake_refusal.py 调 emu.start('emu-dev', ssh_port=2250)，其中 docker run 被拦下（万一没拒绝也不会启动虚拟机）
+## (b) rootfs 的 SHA256SUMS 和 ext4 不一致（stageA 写完 ext4、还没写新的 SHA256SUMS）→ 核对快照时拒绝
+fake stageA /private/tmp/claude-501/s/202885153847/scratchpad/fake-stageA：rootfs 记录 sha 000000000000（真实 b35b37a875df）
+[psl 19:09:21] 已生成开发密钥 /private/tmp/claude-501/s/202885153847/scratchpad/fake-out/keys/psl_ed25519
+[psl 19:09:21] 已克隆 rootfs（0.00 秒，零拷贝），核对快照的 sha256（4.0 GiB）……
+PslError（rc 1）：stageA 的 rootfs 和它的 SHA256SUMS 不一致（快照 b35b37a875df，记录 000000000000）：可能正在重建，等构建结束再启动
+# 临时 out/emu 里剩下: ./_base （只应有空的 _base）
+
+## (c) ext4 比它的 SHA256SUMS 新（正在重建：SHA256SUMS 写于 100 秒前，ext4 刚改过）→ 克隆之前就拒绝
+fake stageA /private/tmp/claude-501/s/202885153847/scratchpad/fake-stageA：rootfs 记录 sha b35b37a875df（真实 b35b37a875df）
+   19:07:43 SHA256SUMS
+   19:09:23 psl-rootfs-aarch64.ext4
+[psl 19:09:23] 已生成开发密钥 /private/tmp/claude-501/s/202885153847/scratchpad/fake-out/keys/psl_ed25519
+PslError（rc 1）：stageA 的 rootfs 镜像比它的 SHA256SUMS 新（/private/tmp/claude-501/s/202885153847/scratchpad/fake-stageA/out/rootfs/psl-rootfs-aarch64.ext4）：可能正在重建，等构建结束再启动
+# 临时 out/emu 里剩下: 
+
+## (d) initramfs 和它的 SHA256SUMS 不一致（initramfs 重建到一半）→ 拒绝（内核、initramfs 都现算 sha256）
+fake stageA /private/tmp/claude-501/s/202885153847/scratchpad/fake-stageA：rootfs 记录 sha b35b37a875df（真实 b35b37a875df）
+[psl 19:09:24] 已生成开发密钥 /private/tmp/claude-501/s/202885153847/scratchpad/fake-out/keys/psl_ed25519
+PslError（rc 1）：stageA 的 initramfs 和它的 SHA256SUMS 不一致（现算 84dc82489fef，记录 222222222222）：可能正在重建，等构建结束再启动
+# 临时 out/emu 里剩下: （第一次 start 失败时不留下空的实例目录）
+$ docker ps -a --filter label=psl.emu: （空 = 没有容器）

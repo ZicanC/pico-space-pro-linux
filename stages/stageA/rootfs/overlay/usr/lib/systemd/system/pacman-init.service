@@ -1,0 +1,14 @@
+[Unit]
+Description=Initialize pacman keyring (first boot)
+ConditionPathExists=!/etc/pacman.d/gnupg/trustdb.gpg
+After=time-sync.target
+Wants=time-sync.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/pacman-key --init
+ExecStart=/usr/bin/pacman-key --populate archlinuxarm
+
+[Install]
+WantedBy=multi-user.target

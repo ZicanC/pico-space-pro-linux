@@ -1,0 +1,7 @@
+#!/bin/sh
+# 设置下一次（仅一次）启动的目标：android | shell | linux（清除）。不需要改 cmdline，也不用按键。
+case "${1:-}" in
+android|shell) /usr/lib/psl/bootstate set NEXT_BOOT "$1" && echo "下次启动：$1（一次性）";;
+linux|clear) /usr/lib/psl/bootstate set NEXT_BOOT "" && echo "下次启动：Linux";;
+*) echo "用法: psl-next-boot android|shell|linux" >&2; echo "当前：$(/usr/lib/psl/bootstate get NEXT_BOOT 2>/dev/null)" >&2; exit 64;;
+esac

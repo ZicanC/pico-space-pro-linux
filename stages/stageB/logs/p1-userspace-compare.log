@@ -1,0 +1,23 @@
+# p1-userspace: ut-results.py compare checks
+## m0-scenario vs m0-scenario-b (same config twice, icount+norandmaps)
+driver.out     IDENTICAL
+strace.norm    IDENTICAL
+rc=0
+## m0-scenario (mainline, no modules) vs a-scenario (stock kernel + stock modules, stub model)
+driver.out     IDENTICAL
+strace.norm    DIFFERENT (6 lines)
+    --- p1-userspace-m0-scenario/strace.norm	2026-12-10 19:43:17
+    +++ p1-userspace-a-scenario/strace.norm	2026-12-10 19:48:46
+    @@ -1,2 +1,5 @@
+     == T0
+    -openat("/sys/class/literpc/", 0x84800) = -1 ENOENT
+    +openat("/sys/class/literpc/", 0x84800) = FD
+    +getdents64(</sys/class/literpc/>) = 48 /* 2 entries */
+    +getdents64(</sys/class/literpc/>) = 0 /* 0 entries */
+    +close(</sys/class/literpc/>) = 0
+    
+rc=1
+## m0-scenario (static) vs m0-scenario-dl (dlopen build)
+driver.out     IDENTICAL
+strace.norm    IDENTICAL
+rc=0

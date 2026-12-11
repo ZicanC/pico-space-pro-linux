@@ -1,0 +1,20 @@
+[Unit]
+# 安全守护进程：不限制重启次数（这个键属于 [Unit]，放在 [Service] 里会被忽略）
+StartLimitIntervalSec=0
+Description=PSL thermal guard (fan max, frequency caps, orderly poweroff)
+Documentation=file:///usr/lib/psl/README
+DefaultDependencies=no
+After=local-fs.target
+Conflicts=shutdown.target
+Before=shutdown.target sysinit.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/psl/thermal-guard
+Restart=always
+RestartSec=2
+OOMScoreAdjust=-1000
+Nice=-5
+
+[Install]
+WantedBy=sysinit.target

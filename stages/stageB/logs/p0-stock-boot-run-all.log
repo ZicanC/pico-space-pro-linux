@@ -1,0 +1,337 @@
+######## 01-boot-matrix.sh (2026-12-10T21:47:53Z)
+[initramfs] wrote /stageb/out/stock-boot/smoke.cpio.gz (1290193 bytes, 0 modules, payload: /stageb/stock/boot/payloads/smoke, gzip)
+[run-qemu] exit=0 wall=5.1s log=/stageb/logs/p0-stock-boot-01-default.log
+[run-qemu] exit=0 wall=5.2s log=/stageb/logs/p0-stock-boot-01-gic-default.log
+[run-qemu] exit=0 wall=6.9s log=/stageb/logs/p0-stock-boot-01-gic2.log
+[run-qemu] exit=0 wall=7.4s log=/stageb/logs/p0-stock-boot-01-its-off.log
+[run-qemu] exit=0 wall=6.5s log=/stageb/logs/p0-stock-boot-01-highmem-off.log
+[run-qemu] exit=0 wall=6.9s log=/stageb/logs/p0-stock-boot-01-el2.log
+[run-qemu] exit=0 wall=3.9s log=/stageb/logs/p0-stock-boot-01-el3.log
+[run-qemu] exit=0 wall=6.5s log=/stageb/logs/p0-stock-boot-01-mte.log
+[run-qemu] exit=0 wall=5.0s log=/stageb/logs/p0-stock-boot-01-cpu-a53.log
+[run-qemu] exit=0 wall=3.6s log=/stageb/logs/p0-stock-boot-01-cpu-a76.log
+[run-qemu] exit=0 wall=4.1s log=/stageb/logs/p0-stock-boot-01-cpu-n2.log
+[run-qemu] exit=0 wall=3.0s log=/stageb/logs/p0-stock-boot-01-mem-512m.log
+[run-qemu] exit=0 wall=2.4s log=/stageb/logs/p0-stock-boot-01-no-cmdline.log
+[run-qemu] exit=0 wall=2.6s log=/stageb/logs/p0-stock-boot-01-console-only.log
+[run-qemu] exit=0 wall=3.2s log=/stageb/logs/p0-stock-boot-01-bootconfig.log
+[run-qemu] exit=0 wall=3.3s log=/stageb/logs/p0-stock-boot-01-end-reboot.log
+[run-qemu] exit=124 wall=30.0s log=/stageb/logs/p0-stock-boot-01-end-halt.log
+[run-qemu] exit=0 wall=3.0s log=/stageb/logs/p0-stock-boot-01-crash.log
+[run-qemu] exit=0 wall=8.8s log=/stageb/logs/p0-stock-boot-01-crash-panic5.log
+[run-qemu] exit=124 wall=30.1s log=/stageb/logs/p0-stock-boot-01-crash-reset-allowed.log
+default              exit=0   wall=5.1s    uptime_at_init=1.98  boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+gic-default          exit=0   wall=5.2s    uptime_at_init=2.04  boots=1 machine=virt cpu=max mem=2G append="" extra="" facts: GICv2m EL1 init-done power-down 
+gic2                 exit=0   wall=6.9s    uptime_at_init=2.95  boots=1 machine=virt,gic-version=2 cpu=max mem=2G append="" extra="" facts: GICv2m EL1 init-done power-down 
+its-off              exit=0   wall=7.4s    uptime_at_init=2.90  boots=1 machine=virt,gic-version=3,its=off cpu=max mem=2G append="" extra="" facts: GICv3 EL1 init-done power-down 
+highmem-off          exit=0   wall=6.5s    uptime_at_init=2.64  boots=1 machine=virt,gic-version=3,highmem=off cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+el2                  exit=0   wall=6.9s    uptime_at_init=3.06  boots=1 machine=virt,gic-version=3,virtualization=on cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL2 pKVM init-done power-down 
+el3                  exit=0   wall=3.9s    uptime_at_init=1.46  boots=1 machine=virt,gic-version=3,secure=on cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+mte                  exit=0   wall=6.5s    uptime_at_init=2.97  boots=1 machine=virt,gic-version=3,mte=on cpu=max mem=2G append="" extra="" facts: GICv3 ITS KASAN-on EL1 init-done power-down 
+cpu-a53              exit=0   wall=5.0s    uptime_at_init=1.74  boots=1 machine=virt,gic-version=3 cpu=cortex-a53 mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+cpu-a76              exit=0   wall=3.6s    uptime_at_init=1.29  boots=1 machine=virt,gic-version=3 cpu=cortex-a76 mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+cpu-n2               exit=0   wall=4.1s    uptime_at_init=1.74  boots=1 machine=virt,gic-version=3 cpu=neoverse-n2 mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+mem-512m             exit=0   wall=3.0s    uptime_at_init=1.19  boots=1 machine=virt,gic-version=3 cpu=max mem=512M append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+no-cmdline           exit=0   wall=2.4s    uptime_at_init=0.99  boots=0 machine=virt,gic-version=3 cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done 
+console-only         exit=0   wall=2.6s    uptime_at_init=1.14  boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="console=ttyAMA0" extra="" facts: GICv3 ITS EL1 init-done power-down 
+bootconfig           exit=0   wall=3.2s    uptime_at_init=1.09  boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="" extra="" facts: GICv3 ITS EL1 init-done power-down 
+end-reboot           exit=0   wall=3.3s    uptime_at_init=1.36  boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="psl.end=reboot" extra="" facts: GICv3 ITS EL1 init-done restart 
+end-halt             exit=124 wall=30.0s   uptime_at_init=1.31  boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="psl.end=halt" extra="" facts: GICv3 ITS EL1 init-done 
+crash                exit=0   wall=3.0s    uptime_at_init=-     boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="smoke.action=crash" extra="" facts: GICv3 ITS EL1 PANIC 
+crash-panic5         exit=0   wall=8.8s    uptime_at_init=-     boots=1 machine=virt,gic-version=3 cpu=max mem=2G append="smoke.action=crash panic=5" extra="" facts: GICv3 ITS EL1 PANIC 
+crash-reset-allowed  exit=124 wall=30.1s   uptime_at_init=-     boots=9 machine=virt,gic-version=3 cpu=max mem=2G append="smoke.action=crash" extra="-action reboot=reset" facts: GICv3 ITS EL1 PANIC 
+######## 02-gki-virtio.sh (2026-12-10T21:50:36Z)
+[initramfs] wrote /stageb/out/stock-boot/a-gki-virtio.cpio.gz (2326315 bytes, 7 modules, payload: /stageb/stock/boot/payloads/a-gki-virtio, gzip)
+[run-qemu] exit=0 wall=12.1s log=/stageb/logs/p0-stock-boot-a-gki-virtio.log
+== p0-stock-boot-a-gki-virtio.log: [run-qemu] exit=0 wall=12.1s
+kernel=6.12.58-android16-6-maybe-dirty-4k uptime_at_init=1.82 modules_tried=7 modules_ok=7 modules_failed=0 payload_rc=0 tainted=0 
+   1 rpmsg_ns.ko                  277778 rc=0 OK
+   2 virtio_rpmsg_bus.ko          367946 rc=0 OK
+   3 virtio_pci_modern_dev.ko     341994 rc=0 OK
+   4 virtio_pci_legacy_dev.ko     306250 rc=0 OK
+   5 virtio_pci.ko                726818 rc=0 OK
+   6 virtio_blk.ko                438098 rc=0 OK
+   7 virtio_console.ko            495138 rc=0 OK
+-----BEGIN HOST CHECK-----
+a-out.img as tar:
+-rw-r--r-- 0/0              64 2026-12-10 21:50 result.txt
+-rw-r--r-- 0/0             381 2026-12-10 21:50 modules.txt
+written by the guest, kernel 6.12.58-android16-6-maybe-dirty-4k
+a-hvc0.txt:
+hello from the guest via hvc0
+a-vport.txt:
+hello from the guest via /dev/vport2p1
+-----END HOST CHECK-----
+######## 03-vendor-leaf.sh (2026-12-10T21:50:51Z)
+# 4 modules, 0 missing
+[initramfs] wrote /stageb/out/stock-boot/b1-vendor-leaf.cpio.gz (1341529 bytes, 4 modules, payload: none, gzip)
+[run-qemu] exit=0 wall=6.4s log=/stageb/logs/p0-stock-boot-b1-vendor-leaf.log
+== p0-stock-boot-b1-vendor-leaf.log: [run-qemu] exit=0 wall=6.4s
+kernel=6.12.58-android16-6-maybe-dirty-4k uptime_at_init=1.94 modules_tried=4 modules_ok=4 modules_failed=0 payload_rc=none tainted=4096 
+   1 bd_event.ko                   31168 rc=0 OK
+   2 trace_console.ko              85376 rc=0 OK
+   3 hmd_pm.ko                     52776 rc=0 OK
+   4 copro_pm.ko                   35552 rc=0 OK
+# 17 modules, 0 missing
+[initramfs] wrote /stageb/out/stock-boot/b2-ipc-logging.cpio.gz (1588528 bytes, 17 modules, payload: none, gzip)
+[run-qemu] exit=0 wall=11.5s log=/stageb/logs/p0-stock-boot-b2-ipc-logging.log
+== p0-stock-boot-b2-ipc-logging.log: [run-qemu] exit=0 wall=11.5s
+kernel=6.12.58-android16-6-maybe-dirty-4k uptime_at_init=1.80 modules_tried=17 modules_ok=12 modules_failed=5 payload_rc=none tainted=4096 
+   1 debug_symbol.ko               18928 rc=0 OK
+   2 qcom-scm.ko                  201592 rc=0 OK
+   3 secure_buffer.ko              55112 rc=0 OK
+   4 gh_arm_drv.ko                 17816 rc=0 OK
+   5 gh_dbl.ko                     30072 rc=0 OK
+   6 gh_msgq.ko                    32032 rc=0 OK
+   7 gh_rm_drv.ko                 189312 rc=0 OK
+   8 mem-prot.ko                   26592 rc=0 OK
+   9 gh_rm_heap_manager.ko         29496 rc=1 FAIL errno=22 (Invalid argument)
+  10 gh_mem_notifier.ko            15592 rc=0 OK
+  11 mem_buf_dev.ko               178576 rc=1 FAIL errno=2 (No such file or directory)
+  12 msm_dma_iommu_mapping.ko      27528 rc=0 OK
+  13 deferred-free-helper.ko       18200 rc=0 OK
+  14 qcom_dma_heaps.ko            122616 rc=1 FAIL errno=2 (No such file or directory)
+  15 smem.ko                       35024 rc=0 OK
+  16 minidump.ko                  159096 rc=1 FAIL errno=2 (No such file or directory)
+  17 qcom_ipc_logging.ko           51776 rc=1 FAIL errno=2 (No such file or directory)
+######## 04-pci-msm-chain.sh (2026-12-10T21:51:14Z)
+# 30 modules, 0 missing
+[initramfs] wrote /stageb/out/stock-boot/c-pci-msm.cpio.gz (1958198 bytes, 30 modules, payload: none, gzip)
+[run-qemu] exit=0 wall=22.6s log=/stageb/logs/p0-stock-boot-c-pci-msm.log
+== p0-stock-boot-c-pci-msm.log: [run-qemu] exit=0 wall=22.6s
+kernel=6.12.58-android16-6-maybe-dirty-4k uptime_at_init=2.34 modules_tried=30 modules_ok=19 modules_failed=11 payload_rc=none tainted=4096 
+   1 debug_symbol.ko               18928 rc=0 OK
+   2 qcom-scm.ko                  201592 rc=0 OK
+   3 secure_buffer.ko              55112 rc=0 OK
+   4 gh_arm_drv.ko                 17816 rc=0 OK
+   5 gh_dbl.ko                     30072 rc=0 OK
+   6 gh_msgq.ko                    32032 rc=0 OK
+   7 gh_rm_drv.ko                 189312 rc=0 OK
+   8 mem-prot.ko                   26592 rc=0 OK
+   9 gh_rm_heap_manager.ko         29496 rc=1 FAIL errno=22 (Invalid argument)
+  10 gh_mem_notifier.ko            15592 rc=0 OK
+  11 mem_buf_dev.ko               178576 rc=1 FAIL errno=2 (No such file or directory)
+  12 msm_dma_iommu_mapping.ko      27528 rc=0 OK
+  13 deferred-free-helper.ko       18200 rc=0 OK
+  14 qcom_dma_heaps.ko            122616 rc=1 FAIL errno=2 (No such file or directory)
+  15 smem.ko                       35024 rc=0 OK
+  16 minidump.ko                  159096 rc=1 FAIL errno=2 (No such file or directory)
+  17 qcom_ipc_logging.ko           51776 rc=1 FAIL errno=2 (No such file or directory)
+  18 proxy-consumer.ko             25032 rc=0 OK
+  19 debug-regulator.ko            50304 rc=0 OK
+  20 gdsc-regulator.ko             49552 rc=0 OK
+  21 crm-v2.ko                     74616 rc=1 FAIL errno=2 (No such file or directory)
+  22 icc-clk.ko                    17224 rc=0 OK
+  23 clk-qcom.ko                  423680 rc=1 FAIL errno=2 (No such file or directory)
+  24 pinctrl-msm.ko                71912 rc=0 OK
+  25 pcie-pdc.ko                   19440 rc=0 OK
+  26 qcom_glink.ko                 97368 rc=1 FAIL errno=2 (No such file or directory)
+  27 qcom_glink_smem.ko            25832 rc=1 FAIL errno=2 (No such file or directory)
+  28 qcom_smd.ko                   47064 rc=0 OK
+  29 rproc_qcom_common.ko          65456 rc=1 FAIL errno=2 (No such file or directory)
+  30 pci-msm-drv.ko               478920 rc=1 FAIL errno=2 (No such file or directory)
+######## 05-copro.sh (2026-12-10T21:51:40Z)
+# 44 modules, 0 missing
+[initramfs] wrote /stageb/out/stock-boot/d-copro-real.cpio.gz (2435947 bytes, 44 modules, payload: /stageb/stock/boot/payloads/d-copro, gzip)
+[run-qemu] exit=0 wall=32.1s log=/stageb/logs/p0-stock-boot-d-copro-real.log
+== p0-stock-boot-d-copro-real.log: [run-qemu] exit=0 wall=32.1s
+kernel=6.12.58-android16-6-maybe-dirty-4k uptime_at_init=2.87 modules_tried=44 modules_ok=25 modules_failed=19 payload_rc=0 tainted=4096 
+   1 bd_event.ko                   31168 rc=0 OK
+   2 trace_console.ko              85376 rc=0 OK
+   3 debug_symbol.ko               18928 rc=0 OK
+   4 qcom-scm.ko                  201592 rc=0 OK
+   5 secure_buffer.ko              55112 rc=0 OK
+   6 gh_arm_drv.ko                 17816 rc=0 OK
+   7 gh_dbl.ko                     30072 rc=0 OK
+   8 gh_msgq.ko                    32032 rc=0 OK
+   9 gh_rm_drv.ko                 189312 rc=0 OK
+  10 mem-prot.ko                   26592 rc=0 OK
+  11 gh_rm_heap_manager.ko         29496 rc=1 FAIL errno=22 (Invalid argument)
+  12 gh_mem_notifier.ko            15592 rc=0 OK
+  13 mem_buf_dev.ko               178576 rc=1 FAIL errno=2 (No such file or directory)
+  14 msm_dma_iommu_mapping.ko      27528 rc=0 OK
+  15 deferred-free-helper.ko       18200 rc=0 OK
+  16 qcom_dma_heaps.ko            122616 rc=1 FAIL errno=2 (No such file or directory)
+  17 smem.ko                       35024 rc=0 OK
+  18 minidump.ko                  159096 rc=1 FAIL errno=2 (No such file or directory)
+  19 qcom_ipc_logging.ko           51776 rc=1 FAIL errno=2 (No such file or directory)
+  20 proxy-consumer.ko             25032 rc=0 OK
+  21 debug-regulator.ko            50304 rc=0 OK
+  22 gdsc-regulator.ko             49552 rc=0 OK
+  23 crm-v2.ko                     74616 rc=1 FAIL errno=2 (No such file or directory)
+  24 icc-clk.ko                    17224 rc=0 OK
+  25 clk-qcom.ko                  423680 rc=1 FAIL errno=2 (No such file or directory)
+  26 pinctrl-msm.ko                71912 rc=0 OK
+  27 pcie-pdc.ko                   19440 rc=0 OK
+  28 qcom_glink.ko                 97368 rc=1 FAIL errno=2 (No such file or directory)
+  29 qcom_glink_smem.ko            25832 rc=1 FAIL errno=2 (No such file or directory)
+  30 qcom_smd.ko                   47064 rc=0 OK
+  31 rproc_qcom_common.ko          65456 rc=1 FAIL errno=2 (No such file or directory)
+  32 pci-msm-drv.ko               478920 rc=1 FAIL errno=2 (No such file or directory)
+  33 hmd_pm.ko                     52776 rc=0 OK
+  34 copro_pm.ko                   35552 rc=0 OK
+  35 copro_pcie.ko                151432 rc=1 FAIL errno=2 (No such file or directory)
+  36 copro_liteipc.ko             137848 rc=1 FAIL errno=2 (No such file or directory)
+  37 rpmsg_ns.ko                  277778 rc=0 OK
+  38 virtio_rpmsg_bus.ko          367946 rc=0 OK
+  39 copro_virtio.ko               70496 rc=1 FAIL errno=2 (No such file or directory)
+  40 copro_literpc.ko             123432 rc=1 FAIL errno=2 (No such file or directory)
+  41 copro_litequeue.ko            86736 rc=1 FAIL errno=2 (No such file or directory)
+  42 time_sync.ko                  50616 rc=1 FAIL errno=2 (No such file or directory)
+  43 copro_hdma.ko                111568 rc=1 FAIL errno=2 (No such file or directory)
+  44 copro_common.ko               17688 rc=1 FAIL errno=2 (No such file or directory)
+[initramfs] wrote /stageb/out/stock-boot/e-copro-order.cpio.gz (1767861 bytes, 14 modules, payload: /stageb/stock/boot/payloads/d-copro, gzip)
+[run-qemu] exit=0 wall=17.7s log=/stageb/logs/p0-stock-boot-e-copro-order.log
+== p0-stock-boot-e-copro-order.log: [run-qemu] exit=0 wall=17.7s
+kernel=6.12.58-android16-6-maybe-dirty-4k uptime_at_init=2.65 modules_tried=14 modules_ok=6 modules_failed=8 payload_rc=0 tainted=4096 
+   1 rpmsg_ns.ko                  277778 rc=0 OK
+   2 virtio_rpmsg_bus.ko          367946 rc=0 OK
+   3 bd_event.ko                   31168 rc=0 OK
+   4 hmd_pm.ko                     52776 rc=0 OK
+   5 copro_pm.ko                   35552 rc=0 OK
+   6 trace_console.ko              85376 rc=0 OK
+   7 copro_pcie.ko                151432 rc=1 FAIL errno=2 (No such file or directory)
+   8 copro_literpc.ko             123432 rc=1 FAIL errno=2 (No such file or directory)
+   9 copro_liteipc.ko             137848 rc=1 FAIL errno=2 (No such file or directory)
+  10 time_sync.ko                  50616 rc=1 FAIL errno=2 (No such file or directory)
+  11 copro_litequeue.ko            86736 rc=1 FAIL errno=2 (No such file or directory)
+  12 copro_common.ko               17688 rc=1 FAIL errno=2 (No such file or directory)
+  13 copro_hdma.ko                111568 rc=1 FAIL errno=2 (No such file or directory)
+  14 copro_virtio.ko               70496 rc=1 FAIL errno=2 (No such file or directory)
+######## 06-modsig.sh (2026-12-10T21:52:37Z)
+survey: system_dlkm: 85 modules, 85 signed, 0 unsigned; signature layers per module=[2]; layers byte-identical=[False]; hash=sha256; distinct signing keys (outer layer)=1
+survey: vendor_dlkm: 387 modules, 0 signed, 387 unsigned; signature layers per module=-; layers byte-identical=-; hash=-; distinct signing keys (outer layer)=0
+survey: vendor_boot ramdisk: 385 modules, 0 signed, 385 unsigned; signature layers per module=-; layers byte-identical=-; hash=-; distinct signing keys (outer layer)=0
+wrote sig1-rpmsg_ns.ko (277057 bytes)
+wrote tampered-rpmsg_ns.ko (277778 bytes)
+wrote resigned-rpmsg_ns.ko (276751 bytes)
+wrote unsigned-rpmsg_ns.ko (276336 bytes)
+wrote unsigned-oot-rpmsg_ns.ko (276336 bytes)
+wrote unsigned-virtio_rpmsg_bus.ko (366504 bytes)
+wrote unsigned-virtio_pci.ko (725376 bytes)
+wrote renamed-virtio_pci.ko (725376 bytes)
+wrote unsigned-virtio_blk.ko (436656 bytes)
+wrote unsigned-virtio_console.ko (493696 bytes)
+wrote unsigned-9pnet.ko (1157008 bytes)
+wrote unsigned-oot-9pnet.ko (1157008 bytes)
+wrote renamed-9pnet.ko (1157008 bytes)
+wrote resigned-bd_event.ko (31583 bytes)
+wrote intree-trace_console.ko (85376 bytes)
+wrote vermagic-debug_symbol.ko (18928 bytes)
+wrote vermagicflags-smem.ko (35024 bytes)
+crcbasic: first __versions entry of pcie-pdc.ko is '_raw_spin_lock_irqsave'
+wrote crcbasic-pcie-pdc.ko (19440 bytes)
+crcext: first __version_ext_names entry of icc-clk.ko is 'devm_kmalloc'
+wrote crcext-icc-clk.ko (17224 bytes)
+[initramfs] wrote /stageb/out/stock-boot/06-modsig.cpio.gz (6136120 bytes, 26 modules, payload: /stageb/stock/boot/payloads/modsig, gzip)
+[run-qemu] exit=0 wall=19.8s log=/stageb/logs/p0-stock-boot-06-modsig.log
+== p0-stock-boot-06-modsig.log: [run-qemu] exit=0 wall=19.8s
+kernel=6.12.58-android16-6-maybe-dirty-4k uptime_at_init=2.37 modules_tried=26 modules_ok=13 modules_failed=13 payload_rc=0 tainted=4096 
+   1 tampered-rpmsg_ns.ko         277778 rc=1 FAIL errno=129 (Key was rejected by service)
+   2 unsigned-rpmsg_ns.ko         276336 rc=1 FAIL errno=13 (Permission denied)
+   3 unsigned-oot-rpmsg_ns.ko     276336 rc=1 FAIL errno=13 (Permission denied)
+   4 resigned-rpmsg_ns.ko         276751 rc=1 FAIL errno=13 (Permission denied)
+   5 sig1-rpmsg_ns.ko             277057 rc=0 OK
+   6 rpmsg_ns.ko                  277778 rc=1 FAIL errno=17 (File exists)
+   7 unsigned-virtio_rpmsg_bus.ko   366504 rc=1 FAIL errno=13 (Permission denied)
+   8 virtio_rpmsg_bus.ko          367946 rc=0 OK
+   9 virtio_pci_modern_dev.ko     341994 rc=0 OK
+  10 virtio_pci_legacy_dev.ko     306250 rc=0 OK
+  11 unsigned-virtio_pci.ko       725376 rc=1 FAIL errno=13 (Permission denied)
+  12 renamed-virtio_pci.ko        725376 rc=1 FAIL errno=13 (Permission denied)
+  13 virtio_pci.ko                726818 rc=0 OK
+  14 unsigned-virtio_blk.ko       436656 rc=0 OK
+  15 unsigned-virtio_console.ko   493696 rc=0 OK
+  16 netfs.ko                    3416306 rc=0 OK
+  17 unsigned-9pnet.ko           1157008 rc=1 FAIL errno=13 (Permission denied)
+  18 unsigned-oot-9pnet.ko       1157008 rc=1 FAIL errno=13 (Permission denied)
+  19 renamed-9pnet.ko            1157008 rc=1 FAIL errno=13 (Permission denied)
+  20 9pnet.ko                    1158450 rc=0 OK
+  21 vermagic-debug_symbol.ko      18928 rc=0 OK
+  22 vermagicflags-smem.ko         35024 rc=1 FAIL errno=8 (Exec format error)
+  23 crcbasic-pcie-pdc.ko          19440 rc=0 OK
+  24 crcext-icc-clk.ko             17224 rc=1 FAIL errno=22 (Invalid argument)
+  25 resigned-bd_event.ko          31583 rc=0 OK
+  26 intree-trace_console.ko       85376 rc=0 OK
+== /proc/sys/kernel/tainted: 4096
+== per-module taint flags (/sys/module/*/taint; empty = none)
+9pnet: ''
+bd_event: 'O'
+debug_symbol: 'O'
+netfs: ''
+pcie_pdc: 'O'
+rpmsg_ns: ''
+trace_console: ''
+virtio_blk: ''
+virtio_console: ''
+virtio_pci: ''
+virtio_pci_legacy_dev: ''
+virtio_pci_modern_dev: ''
+virtio_rpmsg_bus: ''
+== sig_enforce: N
+== lockdown: cat: can't open '/sys/kernel/security/lockdown': No such file or directory
+######## 07-pci.sh (2026-12-10T21:53:04Z)
+[initramfs] wrote /stageb/out/stock-boot/07-pci-gicv3.cpio.gz (1290136 bytes, 0 modules, payload: /stageb/stock/boot/payloads/pci, gzip)
+[run-qemu] exit=0 wall=16.3s log=/stageb/logs/p0-stock-boot-07-pci-gicv3.log
+== p0-stock-boot-07-pci-gicv3.log: [run-qemu] exit=0 wall=16.3s
+kernel=6.12.58-android16-6-maybe-dirty-4k uptime_at_init=3.26 modules_tried=0 modules_ok=0 modules_failed=0 payload_rc=0 tainted=0 
+[initramfs] wrote /stageb/out/stock-boot/07-pci-highmem-off.cpio.gz (1290166 bytes, 0 modules, payload: /stageb/stock/boot/payloads/pci, gzip)
+[run-qemu] exit=0 wall=17.8s log=/stageb/logs/p0-stock-boot-07-pci-highmem-off.log
+== p0-stock-boot-07-pci-highmem-off.log: [run-qemu] exit=0 wall=17.8s
+kernel=6.12.58-android16-6-maybe-dirty-4k uptime_at_init=3.09 modules_tried=0 modules_ok=0 modules_failed=0 payload_rc=0 tainted=0 
+[initramfs] wrote /stageb/out/stock-boot/07-pci-gicv2m.cpio.gz (1290202 bytes, 0 modules, payload: /stageb/stock/boot/payloads/pci, gzip)
+[run-qemu] exit=0 wall=23.1s log=/stageb/logs/p0-stock-boot-07-pci-gicv2m.log
+== p0-stock-boot-07-pci-gicv2m.log: [run-qemu] exit=0 wall=23.1s
+kernel=6.12.58-android16-6-maybe-dirty-4k uptime_at_init=4.73 modules_tried=0 modules_ok=0 modules_failed=0 payload_rc=0 tainted=0 
+[initramfs] wrote /stageb/out/stock-boot/07-pci-its-off-msi.cpio.gz (1290124 bytes, 0 modules, payload: /stageb/stock/boot/payloads/pci, gzip)
+[run-qemu] exit=1 wall=0.5s log=/stageb/logs/p0-stock-boot-07-pci-its-off-msi.log
+== p0-stock-boot-07-pci-its-off-msi.log: [run-qemu] exit=1 wall=0.5s
+  !! init did not finish (panic or timeout); last lines:
+[run-qemu] QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+[run-qemu] kernel=/fw/boot/boot/kernel sha256=7613a243c4aee551 initrd=/stageb/out/stock-boot/07-pci-its-off-msi.cpio.gz (1290124 bytes)
+[run-qemu] cmd: qemu-system-aarch64 -M virt\,gic-version=3\,its=off -cpu max -smp 2 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /fw/boot/boot/kernel -initrd /stageb/out/stock-boot/07-pci-its-off-msi.
+qemu-system-aarch64: -device qemu-xhci,msi=on,msix=off: MSI is not supported by interrupt controller
+You have to use msi=auto (default) or msi=off with this machine type.
+[run-qemu] exit=1 wall=0.5s
+[initramfs] wrote /stageb/out/stock-boot/07-pci-its-off.cpio.gz (1290121 bytes, 0 modules, payload: /stageb/stock/boot/payloads/pci, gzip)
+[run-qemu] exit=0 wall=12.9s log=/stageb/logs/p0-stock-boot-07-pci-its-off.log
+== p0-stock-boot-07-pci-its-off.log: [run-qemu] exit=0 wall=12.9s
+kernel=6.12.58-android16-6-maybe-dirty-4k uptime_at_init=3.43 modules_tried=0 modules_ok=0 modules_failed=0 payload_rc=0 tainted=0 
+######## 08-mainline.sh (2026-12-10T21:54:29Z)
+[initramfs] wrote /stageb/out/stock-boot/08-m-base.cpio.gz (1363946 bytes, 7 modules, payload: /stageb/stock/boot/payloads/a-gki-virtio, gzip)
+[run-qemu] exit=0 wall=16.6s log=/stageb/logs/p0-stock-boot-08-m-base.log
+== p0-stock-boot-08-m-base.log: [run-qemu] exit=0 wall=16.6s
+kernel=6.12.58-stageb uptime_at_init=1.77 modules_tried=7 modules_ok=7 modules_failed=0 payload_rc=0 tainted=0 
+   1 rpmsg_ns.ko                   12600 rc=0 OK
+   2 virtio_blk.ko                 42592 rc=0 OK
+   3 virtio_console.ko             63976 rc=0 OK
+   4 virtio_pci_legacy_dev.ko      19136 rc=0 OK
+   5 virtio_pci_modern_dev.ko      29872 rc=0 OK
+   6 virtio_rpmsg_bus.ko           36672 rc=0 OK
+   7 virtio_pci.ko                 62840 rc=0 OK
+-----BEGIN HOST CHECK-----
+m-base-out.img as tar:
+-rw-r--r-- 0/0              44 2026-12-10 21:54 result.txt
+-rw-r--r-- 0/0             381 2026-12-10 21:54 modules.txt
+written by the guest, kernel 6.12.58-stageb
+m-base-hvc0.txt:
+hello from the guest via hvc0
+m-base-vport.txt:
+hello from the guest via /dev/vport2p1
+-----END HOST CHECK-----
+[initramfs] wrote /stageb/out/stock-boot/08-m-stagea.cpio.gz (1301283 bytes, 1 modules, payload: /stageb/stock/boot/payloads/a-gki-virtio, gzip)
+[run-qemu] exit=0 wall=11.6s log=/stageb/logs/p0-stock-boot-08-m-stagea.log
+== p0-stock-boot-08-m-stagea.log: [run-qemu] exit=0 wall=11.6s
+kernel=6.12.58 uptime_at_init=2.22 modules_tried=1 modules_ok=1 modules_failed=0 payload_rc=0 tainted=0 
+   1 virtio_blk.ko                 31640 rc=0 OK
+-----BEGIN HOST CHECK-----
+m-stagea-out.img as tar:
+-rw-r--r-- 0/0              37 2026-12-10 21:54 result.txt
+-rw-r--r-- 0/0              45 2026-12-10 21:54 modules.txt
+written by the guest, kernel 6.12.58
+m-stagea-hvc0.txt:
+hello from the guest via hvc0
+m-stagea-vport.txt:
+hello from the guest via /dev/vport2p1
+-----END HOST CHECK-----
+######## done (2026-12-10T21:55:05Z)

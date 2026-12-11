@@ -1,0 +1,46 @@
+# 最终代码的冒烟运行（psl/emu.py sha256 5d3b2502fd9da9a7；与前面各日志用的 6effc75fcf20cf85 只差第 17 行的模块文档字符串）  2026-12-11T00:32:33Z
+# stageA rootfs: b35b37a875dfb07a；docker VM loadavg: 2.03 1.85 2.02 1/302 6
+$ bin/psl emu start --name emu-dev --ssh-port 2250 --fresh
+[psl 19:32:34] 已克隆 rootfs（0.00 秒，零拷贝），核对快照的 sha256（4.0 GiB）……
+[psl 19:32:36] rootfs 快照 out/emu/_base/rootfs-b35b37a875dfb07a.ext4（sha256 b35b37a875df，核对用了 1.9 秒）
+[psl 19:32:36] 已创建覆盖层 out/emu/emu-dev/root.qcow2 → out/emu/_base/rootfs-b35b37a875dfb07a.ext4（只读后备）
+[psl 19:32:36] 伪 vendor_boot ramdisk：out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.cpio.lz4（virtio_blk.ko lz4_compress.ko zsmalloc.ko zram.ko，49734 字节）
+[psl 19:32:36] 启动模拟器 emu-dev（后端 copro-sim，4 核 / 2048 MiB，TCG；SSH 端口 2250）
+[psl 19:32:56] SSH 可用：启动到 SSH 用了 19.8 秒
+模拟器 emu-dev 已启动（后端 copro-sim，local）：启动到 SSH 可用 19.8 秒
+  目标：emu:emu-dev       psl shell -t emu:emu-dev
+  宿主：ssh -i ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/keys/psl_ed25519 -p 2250 psl@127.0.0.1
+  容器（docker 网络 psl-net）：psl@psl-emu-emu-dev:2250
+  共享目录：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/emu-dev/share → 客体 /mnt/host
+  串口：psl emu console --name emu-dev（日志 out/emu/emu-dev/serial.log）
+  停止：psl emu stop --name emu-dev
+[退出码 0]
+$ psl shell -t emu:emu-dev -- 检查（systemctl is-system-running --wait：等启动作业全部结束）
+system=running emulator=copro-sim cmdline=1094B
+failed units: []
+Startup finished in 4.984s (kernel) + 17.470s (userspace) = 22.454s 
+AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/authorized_keys.d/%u /etc/psl/emu/keys/%u
+ActiveState=active DropInPaths=/run/systemd/generator.early/psl-zram.service.d/psl-emu.conf NRestarts=0 
+/dev/zram0 partition 991.2M 0B 100
+/mnt/host pslshare 9p rw,relatime,access=client,trans=virtio
+$ bin/psl emu status --name emu-dev
+模拟器 emu-dev：运行中（容器 psl-emu-emu-dev，已运行 24 秒）
+  SSH：可达（127.0.0.1:2250；容器内 psl-emu-emu-dev:2250）  psl shell -t emu:emu-dev
+  后端：copro-sim（local，只在本地，local/emu/backends/copro-sim.json）
+  QEMU：-cpu max,pauth-impdef=on，4 核 / 2048 MiB，TCG，镜像 psl-emu-qemu:1（QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)）；SSH 端口 2250
+  覆盖层：out/emu/emu-dev/root.qcow2，磁盘占用 5.1 MiB（文件大小 4.9 MiB，虚拟大小 4.0 GiB）
+  后备：out/emu/_base/rootfs-b35b37a875dfb07a.ext4（stageA rootfs 的零拷贝快照）
+  共享目录：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/emu-dev/share → 客体 /mnt/host
+  串口日志：out/emu/emu-dev/serial.log（psl emu console --name emu-dev 接入）
+$ bin/psl emu reset --name emu-dev
+[psl 19:33:01] 关机：ssh sudo systemctl poweroff
+[psl 19:33:07] 模拟器 emu-dev 已停止（用时 5 秒，QEMU 退出码 0），容器已删除
+[psl 19:33:07] 已删除实例目录 out/emu/emu-dev
+[psl 19:33:07] 已注销目标 emu:emu-dev
+[psl 19:33:07] 已删除没有实例再用的 out/emu/_base/rootfs-b35b37a875dfb07a.ext4
+[psl 19:33:07] 已删除没有实例再用的 out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.cpio.lz4
+[psl 19:33:07] 已删除没有实例再用的 out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.json
+[退出码 0]
+$ find out/emu: out/emu out/emu/_base out/emu/_cache out/emu/_lock out/emu/_lock/emu-dev.lock out/emu/_lock/shared.lock 
+$ out/targets.json: {"default":null,"targets":{}}
+$ docker ps -a --filter label=psl.emu: （空 = 没有容器）

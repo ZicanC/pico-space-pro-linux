@@ -1,0 +1,20 @@
+# SDK 自测：makepkg -s 以 psl 身份运行，用 sudo pacman 从锁定数据库装一个 SDK 里没有的 makedepend（tree）。
+pkgname=psl-sdk-makepkg-test
+pkgver=1
+pkgrel=1
+pkgdesc="PSL SDK self-test package (makepkg -s with a makedepend that is not preinstalled)"
+arch=(aarch64)
+license=(0BSD)
+makedepends=(tree)
+
+build() {
+  tree --version > tree-version.txt
+  printf '#include <stdio.h>\nint main(void){puts("psl-sdk-makepkg-test ok");return 0;}\n' > t.c
+  # shellcheck disable=SC2086
+  gcc $CPPFLAGS $CFLAGS $LDFLAGS -o psl-sdk-makepkg-test t.c
+}
+
+package() {
+  install -Dm755 psl-sdk-makepkg-test "$pkgdir/usr/bin/psl-sdk-makepkg-test"
+  install -Dm644 tree-version.txt "$pkgdir/usr/share/psl-sdk-makepkg-test/tree-version.txt"
+}

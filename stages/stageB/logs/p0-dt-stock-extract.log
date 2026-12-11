@@ -1,0 +1,260 @@
+[vb009-dtbo074] selected nodes: 80 (+6 pcie chain), false positives skipped: 51, referenced nodes: 60, dangling exact phandles: 0, modules scanned: 599
+[vb009-dtbo064] selected nodes: 80 (+6 pcie chain), false positives skipped: 51, referenced nodes: 60, dangling exact phandles: 0, modules scanned: 0
+[vb009-dtbo065] selected nodes: 80 (+6 pcie chain), false positives skipped: 51, referenced nodes: 60, dangling exact phandles: 0, modules scanned: 0
+[vb009-dtbo066] selected nodes: 80 (+6 pcie chain), false positives skipped: 51, referenced nodes: 60, dangling exact phandles: 0, modules scanned: 0
+[vb009-dtbo067] selected nodes: 71 (+6 pcie chain), false positives skipped: 51, referenced nodes: 63, dangling exact phandles: 0, modules scanned: 0
+[vb009-dtbo068] selected nodes: 71 (+6 pcie chain), false positives skipped: 51, referenced nodes: 63, dangling exact phandles: 0, modules scanned: 0
+[vb009-dtbo069] selected nodes: 73 (+6 pcie chain), false positives skipped: 51, referenced nodes: 61, dangling exact phandles: 0, modules scanned: 0
+[vb009-dtbo070] selected nodes: 73 (+6 pcie chain), false positives skipped: 51, referenced nodes: 61, dangling exact phandles: 0, modules scanned: 0
+[vb009-dtbo071] selected nodes: 73 (+6 pcie chain), false positives skipped: 51, referenced nodes: 61, dangling exact phandles: 0, modules scanned: 0
+[vb009-dtbo072] selected nodes: 71 (+6 pcie chain), false positives skipped: 51, referenced nodes: 61, dangling exact phandles: 0, modules scanned: 0
+[vb009-dtbo073] selected nodes: 71 (+6 pcie chain), false positives skipped: 51, referenced nodes: 61, dangling exact phandles: 0, modules scanned: 0
+[vb009-dtbo075] selected nodes: 80 (+6 pcie chain), false positives skipped: 51, referenced nodes: 60, dangling exact phandles: 0, modules scanned: 0
+[vb009-dtbo076] selected nodes: 80 (+6 pcie chain), false positives skipped: 51, referenced nodes: 60, dangling exact phandles: 0, modules scanned: 0
+[vb010-dtbo074] selected nodes: 80 (+6 pcie chain), false positives skipped: 51, referenced nodes: 60, dangling exact phandles: 0, modules scanned: 0
+[vb015-dtbo074] selected nodes: 80 (+6 pcie chain), false positives skipped: 51, referenced nodes: 60, dangling exact phandles: 0, modules scanned: 0
+[vb016-dtbo074] selected nodes: 80 (+6 pcie chain), false positives skipped: 51, referenced nodes: 60, dangling exact phandles: 0, modules scanned: 0
+[vb007-dtbo074] selected nodes: 80 (+6 pcie chain), false positives skipped: 51, referenced nodes: 60, dangling exact phandles: 0, modules scanned: 0
+[vb008-dtbo074] selected nodes: 80 (+6 pcie chain), false positives skipped: 51, referenced nodes: 60, dangling exact phandles: 0, modules scanned: 0
+## copro node set: other swan overlays vs swan-pvt (dtbo_074), base vendor_boot_009
+== merged-vb009-dtbo064.dtb vs ref: identical
+
+== merged-vb009-dtbo065.dtb vs ref: identical
+
+== merged-vb009-dtbo066.dtb vs ref: identical
+
+== merged-vb009-dtbo067.dtb vs ref: 21 difference(s)
+  -node /soc/arbiter@c400000/spmi@c426000/pmh0110@8/pinctrl@8800/hmd_wake_gpio
+  -node /soc/arbiter@c400000/spmi@c426000/pmh0110@8/pinctrl@8800/hmd_wake_irq
+  ~ /soc/byted_usb_c : dp_3v3_mipi_mux-supply
+      ref:   (absent)
+      other: <&L9B>
+  ~ /soc/byted_usb_c : pinctrl-0
+      ref:   <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_hpd_det_default>
+      other: <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_mipi_sel_1_qcom>, <&dpin_mipi_sel_2_qcom>, <&dpin_hpd_det_default>
+  ~ /soc/byted_usb_c : pinctrl-names
+      ref:   "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect"
+      other: "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect", "mipi_sel_qcom", "mipi_sel_fpga"
+  ~ /soc/byted_usb_c : switch_pwr-supply
+      ref:   <&L5B>
+      other: <&L9B>
+  ~ /soc/byted_usb_c : switch_pwr_voltage_range
+      ref:   <0x2f4d60 0x2f4d60>
+      other: <0x325aa0 0x325aa0>
+  ~ /soc/copro_boot : copmic_i2c_switch_io
+      ref:   <&tlmm 0xc9 0x0>
+      other: (absent)
+  ~ /soc/copro_reset : pinctrl-0
+      ref:   <&PMH0110I_GPIO11_AP2V_RESET>
+      other: <&PMH0110F_GPIO14_AP2V_RESET>, <&PMH0110F_GPIO13_PMIC_SHDN>, <&PMIH0108_GPIO2_VPH_EN>, <&ap2max77851_en0>
+  ~ /soc/copro_reset : reset_gpio
+      ref:   <&pmh0110_i_gpios 0xb 0x0>
+      other: <&pmh0110_f_gpios 0xe 0x0>
+  ~ /soc/hmd_power_manager : hmd_key-gpio
+      ref:   <&pmh0110_i_gpios 0xd 0x0>
+      other: <&tlmm 0x30 0x0>
+  ~ /soc/hmd_power_manager : pinctrl-0
+      ref:   <&hmd_wake_irq_pmi>
+      other: <&hmd_wake_irq>
+  ~ /soc/hmd_power_manager : pinctrl-1
+      ref:   <&hmd_wake_irq_pmi>
+      other: <&hmd_wake_irq>
+  ~ /soc/hmd_power_manager : pinctrl-2
+      ref:   <&hmd_wake_gpio_pmi>
+      other: <&hmd_wake_gpio>
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_enable
+  -node /soc/pmic-glink-log/chg-blackbox
+== merged-vb009-dtbo068.dtb vs ref: 21 difference(s)
+  -node /soc/arbiter@c400000/spmi@c426000/pmh0110@8/pinctrl@8800/hmd_wake_gpio
+  -node /soc/arbiter@c400000/spmi@c426000/pmh0110@8/pinctrl@8800/hmd_wake_irq
+  ~ /soc/byted_usb_c : dp_3v3_mipi_mux-supply
+      ref:   (absent)
+      other: <&L9B>
+  ~ /soc/byted_usb_c : pinctrl-0
+      ref:   <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_hpd_det_default>
+      other: <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_mipi_sel_1_qcom>, <&dpin_mipi_sel_2_qcom>, <&dpin_hpd_det_default>
+  ~ /soc/byted_usb_c : pinctrl-names
+      ref:   "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect"
+      other: "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect", "mipi_sel_qcom", "mipi_sel_fpga"
+  ~ /soc/byted_usb_c : switch_pwr-supply
+      ref:   <&L5B>
+      other: <&L9B>
+  ~ /soc/byted_usb_c : switch_pwr_voltage_range
+      ref:   <0x2f4d60 0x2f4d60>
+      other: <0x325aa0 0x325aa0>
+  ~ /soc/copro_boot : copmic_i2c_switch_io
+      ref:   <&tlmm 0xc9 0x0>
+      other: (absent)
+  ~ /soc/copro_reset : pinctrl-0
+      ref:   <&PMH0110I_GPIO11_AP2V_RESET>
+      other: <&PMH0110F_GPIO14_AP2V_RESET>, <&PMH0110F_GPIO13_PMIC_SHDN>, <&PMIH0108_GPIO2_VPH_EN>, <&ap2max77851_en0>
+  ~ /soc/copro_reset : reset_gpio
+      ref:   <&pmh0110_i_gpios 0xb 0x0>
+      other: <&pmh0110_f_gpios 0xe 0x0>
+  ~ /soc/hmd_power_manager : hmd_key-gpio
+      ref:   <&pmh0110_i_gpios 0xd 0x0>
+      other: <&tlmm 0x30 0x0>
+  ~ /soc/hmd_power_manager : pinctrl-0
+      ref:   <&hmd_wake_irq_pmi>
+      other: <&hmd_wake_irq>
+  ~ /soc/hmd_power_manager : pinctrl-1
+      ref:   <&hmd_wake_irq_pmi>
+      other: <&hmd_wake_irq>
+  ~ /soc/hmd_power_manager : pinctrl-2
+      ref:   <&hmd_wake_gpio_pmi>
+      other: <&hmd_wake_gpio>
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_enable
+  -node /soc/pmic-glink-log/chg-blackbox
+== merged-vb009-dtbo069.dtb vs ref: 11 difference(s)
+  ~ /soc/byted_usb_c : dp_3v3_mipi_mux-supply
+      ref:   (absent)
+      other: <&L9B>
+  ~ /soc/byted_usb_c : pinctrl-0
+      ref:   <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_hpd_det_default>
+      other: <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_mipi_sel_1_qcom>, <&dpin_mipi_sel_2_qcom>, <&dpin_hpd_det_default>
+  ~ /soc/byted_usb_c : pinctrl-names
+      ref:   "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect"
+      other: "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect", "mipi_sel_qcom", "mipi_sel_fpga"
+  ~ /soc/copro_boot : copmic_i2c_switch_io
+      ref:   <&tlmm 0xc9 0x0>
+      other: (absent)
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_enable
+  -node /soc/pmic-glink-log/chg-blackbox
+== merged-vb009-dtbo070.dtb vs ref: 11 difference(s)
+  ~ /soc/byted_usb_c : dp_3v3_mipi_mux-supply
+      ref:   (absent)
+      other: <&L9B>
+  ~ /soc/byted_usb_c : pinctrl-0
+      ref:   <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_hpd_det_default>
+      other: <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_mipi_sel_1_qcom>, <&dpin_mipi_sel_2_qcom>, <&dpin_hpd_det_default>
+  ~ /soc/byted_usb_c : pinctrl-names
+      ref:   "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect"
+      other: "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect", "mipi_sel_qcom", "mipi_sel_fpga"
+  ~ /soc/copro_boot : copmic_i2c_switch_io
+      ref:   <&tlmm 0xc9 0x0>
+      other: (absent)
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_enable
+  -node /soc/pmic-glink-log/chg-blackbox
+== merged-vb009-dtbo071.dtb vs ref: 11 difference(s)
+  ~ /soc/byted_usb_c : dp_3v3_mipi_mux-supply
+      ref:   (absent)
+      other: <&L9B>
+  ~ /soc/byted_usb_c : pinctrl-0
+      ref:   <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_hpd_det_default>
+      other: <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_mipi_sel_1_qcom>, <&dpin_mipi_sel_2_qcom>, <&dpin_hpd_det_default>
+  ~ /soc/byted_usb_c : pinctrl-names
+      ref:   "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect"
+      other: "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect", "mipi_sel_qcom", "mipi_sel_fpga"
+  ~ /soc/copro_boot : copmic_i2c_switch_io
+      ref:   <&tlmm 0xc9 0x0>
+      other: (absent)
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_enable
+  -node /soc/pmic-glink-log/chg-blackbox
+== merged-vb009-dtbo072.dtb vs ref: 17 difference(s)
+  -node /soc/arbiter@c400000/spmi@c426000/pmh0110@8/pinctrl@8800/hmd_wake_gpio
+  -node /soc/arbiter@c400000/spmi@c426000/pmh0110@8/pinctrl@8800/hmd_wake_irq
+  ~ /soc/byted_usb_c : dp_3v3_mipi_mux-supply
+      ref:   (absent)
+      other: <&L9B>
+  ~ /soc/byted_usb_c : pinctrl-0
+      ref:   <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_hpd_det_default>
+      other: <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_mipi_sel_1_qcom>, <&dpin_mipi_sel_2_qcom>, <&dpin_hpd_det_default>
+  ~ /soc/byted_usb_c : pinctrl-names
+      ref:   "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect"
+      other: "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect", "mipi_sel_qcom", "mipi_sel_fpga"
+  ~ /soc/copro_boot : copmic_i2c_switch_io
+      ref:   <&tlmm 0xc9 0x0>
+      other: (absent)
+  ~ /soc/hmd_power_manager : hmd_key-gpio
+      ref:   <&pmh0110_i_gpios 0xd 0x0>
+      other: <&tlmm 0x30 0x0>
+  ~ /soc/hmd_power_manager : pinctrl-0
+      ref:   <&hmd_wake_irq_pmi>
+      other: <&hmd_wake_irq>
+  ~ /soc/hmd_power_manager : pinctrl-1
+      ref:   <&hmd_wake_irq_pmi>
+      other: <&hmd_wake_irq>
+  ~ /soc/hmd_power_manager : pinctrl-2
+      ref:   <&hmd_wake_gpio_pmi>
+      other: <&hmd_wake_gpio>
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_enable
+  -node /soc/pmic-glink-log/chg-blackbox
+== merged-vb009-dtbo073.dtb vs ref: 17 difference(s)
+  -node /soc/arbiter@c400000/spmi@c426000/pmh0110@8/pinctrl@8800/hmd_wake_gpio
+  -node /soc/arbiter@c400000/spmi@c426000/pmh0110@8/pinctrl@8800/hmd_wake_irq
+  ~ /soc/byted_usb_c : dp_3v3_mipi_mux-supply
+      ref:   (absent)
+      other: <&L9B>
+  ~ /soc/byted_usb_c : pinctrl-0
+      ref:   <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_hpd_det_default>
+      other: <&dpout_aux_switch_dis>, <&dpout_aux_flipped>, <&aux_mux_dis>, <&uart_mux_en>, <&lt7911_reset>, <&lt7911_cc_orientation_out>, <&ss_mux_en>, <&dp_level_shift_en>, <&dpin_mipi_sel_1_qcom>, <&dpin_mipi_sel_2_qcom>, <&dpin_hpd_det_default>
+  ~ /soc/byted_usb_c : pinctrl-names
+      ref:   "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect"
+      other: "default", "dpout_connect_normal", "dpout_connect_flipped", "dpout_disconnect", "sleep", "dpin_connect_c", "dpin_connect_d_normal", "dpin_connect_d_flipped", "dpin_disconnect", "mipi_sel_qcom", "mipi_sel_fpga"
+  ~ /soc/copro_boot : copmic_i2c_switch_io
+      ref:   <&tlmm 0xc9 0x0>
+      other: (absent)
+  ~ /soc/hmd_power_manager : hmd_key-gpio
+      ref:   <&pmh0110_i_gpios 0xd 0x0>
+      other: <&tlmm 0x30 0x0>
+  ~ /soc/hmd_power_manager : pinctrl-0
+      ref:   <&hmd_wake_irq_pmi>
+      other: <&hmd_wake_irq>
+  ~ /soc/hmd_power_manager : pinctrl-1
+      ref:   <&hmd_wake_irq_pmi>
+      other: <&hmd_wake_irq>
+  ~ /soc/hmd_power_manager : pinctrl-2
+      ref:   <&hmd_wake_gpio_pmi>
+      other: <&hmd_wake_gpio>
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw23_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw4_hmd_wp_enable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_disable
+  -node /soc/pinctrl@f000000/cam_fpga_gw5_hmd_wp_enable
+  -node /soc/pmic-glink-log/chg-blackbox
+== merged-vb009-dtbo075.dtb vs ref: identical
+
+== merged-vb009-dtbo076.dtb vs ref: identical
+
+## copro node set: other canoe/canoep base DTBs vs vendor_boot_009, overlay dtbo_074
+== merged-vb010-dtbo074.dtb vs ref: identical
+
+== merged-vb015-dtbo074.dtb vs ref: identical
+
+== merged-vb016-dtbo074.dtb vs ref: identical
+
+== merged-vb007-dtbo074.dtb vs ref: identical
+
+== merged-vb008-dtbo074.dtb vs ref: identical
+

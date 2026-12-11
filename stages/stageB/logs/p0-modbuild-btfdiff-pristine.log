@@ -1,0 +1,159 @@
+-rw-r----- 1 root root  996820 Dec 10 21:15 /stageb/out/modbuild/abi-probe.btf
+-rw-r--r-- 1 root root 7027304 Dec 10 21:08 /stageb/out/modbuild/stock-vmlinux.btf
+stock BTF: 167126 types; ours: 12085 types
+enum     compared   523  identical   520  DIFFERENT    3  (not in stock BTF: 208)
+struct   compared  2360  identical  2345  DIFFERENT   15  (not in stock BTF: 693)
+typedef  compared   525  identical   525  DIFFERENT    0  (not in stock BTF: 133)
+union    compared    30  identical    30  DIFFERENT    0  (not in stock BTF: 9)
+
+== types whose layout differs (stock vs ours)
+enum pageflags: only in stock ['PG_graphicmem', 'PG_ui', 'PG_anon_hot', 'PG_mgtype1', 'PG_mgtype2', 'PG_mgtype3']; only in ours []; value changed ['PG_mlocked', 'PG_arch_2', 'PG_arch_3', 'PG_oem_reserved_1', 'PG_oem_reserved_2', 'PG_oem_reserved_3', 'PG_oem_reserved_4', '__NR_PAGEFLAGS']
+enum req_flag_bits: only in stock ['__REQ_FAULT_OUT']; only in ours []; value changed ['__REQ_NR_BITS']
+enum vm_event_item: only in stock ['ZSWAPD_WAKEUP', 'ZSWAPD_REFAULT', 'ZSWAPD_MEDIUM_PRESS', 'ZSWAPD_CRITICAL_PRESS', 'ZSWAPD_MEMCG_RATIO_SKIP', 'ZSWAPD_MEMCG_REFAULT_SKIP', 'ZSWAPD_SWAPOUT', 'ZSWAPD_EMPTY_ROUND', 'ZSWAPD_EMPTY_ROUND_SKIP_TIMES', 'ZSWAPD_SNAPSHOT_TIMES', 'ZSWAPD_RECLAIMED', 'ZSWAPD_SCANNED']; only in ours []; value changed ['NR_VM_EVENT_ITEMS']
+struct dev_pm_qos_request:
+    size stock=88 ours=80
+    type: data stock=union{size=72;pnode@0=struct plist_node;flr@0=struct pm_qos_flags_request;freq@0=struct freq_qos_request} ours=union{size=64;pnode@0=struct plist_node;flr@0=struct pm_qos_flags_request;freq@0=struct freq_qos_request}
+    moved: dev stock@80 ours@72
+struct dma_buf:
+    size stock=280 ours=264
+    only in stock: exp_pid @128 (typedef pid_t)
+    only in stock: exp_task_comm @132 ([16]char:1)
+    moved: poll stock@152 ours@128
+    moved: cb_in stock@176 ours@152
+    moved: cb_out stock@216 ours@192
+    moved: sysfs_entry stock@256 ours@232
+    moved: __kabi_reserved1 stock@264 ours@240
+    moved: __kabi_reserved2 stock@272 ours@248
+    only in ours: __kabi_reserved_backport1 @256 (typedef u64)
+struct dma_buf_export_info:
+    size stock=80 ours=72
+    only in stock: dma_map_attrs @56 (unsigned long:8)
+    moved: __kabi_reserved1 stock@64 ours@56
+    moved: __kabi_reserved2 stock@72 ours@64
+struct dma_heap_ops:
+    size stock=24 ours=16
+    only in stock: get_order_pools_size @16 (*fn(*struct dma_heap,*char:1,int:4)->int:4)
+struct free_area:
+    size stock=152 ours=104
+    only in stock: nr_type_free @104 ([6]unsigned long:8)
+struct freq_qos_request:
+    size stock=72 ours=64
+    only in stock: name @56 (*char:1)
+    moved: android_oem_data1 stock@64 ours@56
+struct mem_cgroup:
+    size stock=3328 ours=2496
+    only in stock: zpara @840 (struct mm_parad_work)
+    moved: vmpressure stock@944 ours@840
+    moved: oom_group stock@1080 ours@976
+    moved: swappiness stock@1084 ours@980
+    moved: events_file stock@1088 ours@984
+    moved: events_local_file stock@1144 ours@1040
+    moved: swap_events_file stock@1200 ours@1096
+    moved: vmstats stock@1256 ours@1152
+    moved: memory_events stock@1264 ours@1160
+    moved: memory_events_local stock@1336 ours@1232
+    moved: socket_pressure stock@1408 ours@1304
+    moved: kmemcg_id stock@1416 ours@1312
+    moved: objcg stock@1424 ours@1320
+    moved: orig_objcg stock@1432 ours@1328
+    moved: objcg_list stock@1440 ours@1336
+    moved: vmstats_percpu stock@1456 ours@1352
+    moved: cgwb_list stock@1464 ours@1360
+    moved: cgwb_domain stock@1480 ours@1376
+    moved: cgwb_frn stock@1600 ours@1496
+    moved: deferred_split_queue stock@1760 ours@1656
+    moved: mm_list stock@1792 ours@1688
+    moved: kmem stock@1856 ours@1728
+    moved: tcpmem stock@2112 ours@1984
+    moved: events_percpu stock@2368 ours@2240
+    moved: soft_limit stock@2376 ours@2248
+    moved: oom_lock stock@2384 ours@2256
+    moved: under_oom stock@2388 ours@2260
+    moved: oom_kill_disable stock@2392 ours@2264
+    moved: thresholds_lock stock@2400 ours@2272
+    moved: thresholds stock@2448 ours@2320
+    moved: memsw_thresholds stock@2464 ours@2336
+    moved: oom_notify stock@2480 ours@2352
+    moved: move_charge_at_immigrate stock@2496 ours@2368
+    moved: move_lock stock@2504 ours@2376
+    moved: move_lock_flags stock@2512 ours@2384
+    moved: tcpmem_active stock@2520 ours@2392
+    moved: tcpmem_pressure stock@2524 ours@2396
+    only in stock: zram_lru @2528 (unsigned long:8)
+    only in stock: ext_lru @2536 (unsigned long:8)
+struct pglist_data:
+    size stock=9152 ours=7616
+    moved: node_zonelists stock@6528 ours@4992
+    moved: nr_zones stock@6592 ours@5056
+    moved: node_size_lock stock@6596 ours@5060
+    moved: node_start_pfn stock@6600 ours@5064
+    moved: node_present_pages stock@6608 ours@5072
+    moved: node_spanned_pages stock@6616 ours@5080
+    moved: node_id stock@6624 ours@5088
+    moved: kswapd_wait stock@6632 ours@5096
+    moved: pfmemalloc_wait stock@6656 ours@5120
+    moved: reclaim_wait stock@6680 ours@5144
+    moved: nr_writeback_throttled stock@6776 ours@5240
+    moved: nr_reclaim_start stock@6784 ours@5248
+    moved: kswapd_lock stock@6792 ours@5256
+    moved: kswapd stock@6840 ours@5304
+    moved: kswapd_order stock@6848 ours@5312
+    moved: kswapd_highest_zoneidx stock@6852 ours@5316
+    moved: kswapd_failures stock@6856 ours@5320
+    only in stock: zswapd_wait @6864 (typedef wait_queue_head_t)
+    only in stock: zswapd @6888 (*struct task_struct)
+    only in stock: zswapd_wait_flag @6896 (typedef atomic_t)
+    moved: kcompactd_max_order stock@6900 ours@5324
+    moved: kcompactd_highest_zoneidx stock@6904 ours@5328
+    moved: kcompactd_wait stock@6912 ours@5336
+    moved: kcompactd stock@6936 ours@5360
+    moved: proactive_compact_trigger stock@6944 ours@5368
+    moved: totalreserve_pages stock@6952 ours@5376
+    moved: _pad1_ stock@6976 ours@5440
+    moved: deferred_split_queue stock@6976 ours@5440
+    moved: __lruvec stock@7008 ours@5472
+    moved: flags stock@8280 ours@6744
+    moved: mm_walk stock@8288 ours@6752
+    moved: memcg_lru stock@8448 ours@6912
+    moved: _pad2_ stock@8704 ours@7168
+    moved: per_cpu_nodestats stock@8704 ours@7168
+    moved: vm_stat stock@8712 ours@7176
+    moved: __kabi_reserved1 stock@9080 ours@7544
+    moved: __kabi_reserved_backport1 stock@9088 ours@7552
+    moved: android_oem_data1 stock@9096 ours@7560
+struct sk_buff:
+    (members equal by name/offset; difference is inside an anonymous member or qualifier)
+struct sock:
+    only in ours: __kabi_reserved1 @768 (typedef u64)
+    only in ours: __kabi_reserved2 @776 (typedef u64)
+    only in ours: __kabi_reserved3 @784 (typedef u64)
+    only in ours: __kabi_reserved4 @792 (typedef u64)
+struct task_struct:
+    only in ours: __kabi_reserved1 @3424 (typedef u64)
+struct virtio_device:
+    size stock=992 ours=984
+    only in stock: buf_size @984 (int:4)
+struct vm_area_struct:
+    only in stock: vma_type @112 (unsigned int:4)
+    only in stock: anon_flags @132 (unsigned int:4)
+struct vm_event_state:
+    size stock=944 ours=752
+    type: event stock=[118]unsigned long:8 ours=[94]unsigned long:8
+struct zone:
+    size stock=2176 ours=1664
+    moved: flags stock@1928 ours@1400
+    moved: lock stock@1936 ours@1408
+    moved: _pad2_ stock@1984 ours@1472
+    moved: percpu_drift_mark stock@1984 ours@1472
+    moved: compact_cached_free_pfn stock@1992 ours@1480
+    moved: compact_cached_migrate_pfn stock@2000 ours@1488
+    moved: compact_init_migrate_pfn stock@2016 ours@1504
+    moved: compact_init_free_pfn stock@2024 ours@1512
+    moved: compact_considered stock@2032 ours@1520
+    moved: compact_defer_shift stock@2036 ours@1524
+    moved: compact_order_failed stock@2040 ours@1528
+    moved: compact_blockskip_flush stock@2044 ours@1532
+    moved: contiguous stock@2045 ours@1533
+    moved: _pad3_ stock@2048 ours@1536
+    moved: vm_stat stock@2048 ours@1536
+    moved: vm_numa_event stock@2136 ours@1624

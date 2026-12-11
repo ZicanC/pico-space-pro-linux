@@ -1,0 +1,165 @@
+# psl-copro-sim：copro-sim（带位姿生成器的协处理器模拟器）+ LD_PRELOAD 垫片 + psl-copro-sim.service + psl-copro-env。
+#
+# ！！本包打包的是逆向分析得来的代码（work/monado-pico/sim：sim.c 是 copro-sim 加位姿生成器的版本，
+# ！！shim.c / mini.h / proto.h 与 work/pico-copro/difftest 相同）。只能在本地使用：绝不能发布、上传，
+# ！！或放进公开仓库 / 公开的软件源。
+#
+# 源码：构建时从 $PSL_WORK/monado-pico/sim 复制，原目录不改；copro-sim-transcript.patch 只改副本：
+#   记录参数 "-" = stdout（服务交给 journald），写文件时有大小上限（COPRO_SIM_TRANSCRIPT_MAX，默认 4 MiB）。
+# 编译：copro-sim 用 gcc + makepkg 的 CFLAGS/LDFLAGS（-lm）；垫片用与 monado-pico/docker/run-sim.sh 相同的参数
+#   （-DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared … -ldl），原来用 clang，
+#   gcc 同样能编（垫片不用任何系统头文件，只用 mini.h），所以不需要 clang。
+# 版本：0.1.0.r<源码和本目录里最新的修改时间（UTC）>。
+# 构建：psl pkg build local/pkgs/psl-copro-sim
+pkgname=psl-copro-sim
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='copro-sim: user-space simulator of the PICO Space Pro co-processor drivers, LD_PRELOAD shim and service (local research build, never publish)'
+arch=('aarch64')
+license=('LicenseRef-PSL-local-research')
+depends=('glibc' 'bash')
+source=('copro-sim-transcript.patch'
+        'psl-copro-env'
+        'copro-sim-wait-ready'
+        'psl-copro-sim.service'
+        'README.md')
+sha256sums=('4e881e9c6ff08f0759b578d352b141166054e328298ab1651caae027055bffb9'
+            'c5821fbbbed9ef04fbc879f187a070aeb89a707afe31e856ab3cccc3b41b976a'
+            '60ae52095c1a90b889d3642ea09c0d5f73bec80c6da5aae01153649965f7558e'
+            '3fcd4cc9bc0061eeb7ef3e887baeb2b1c7656c789c52add1f43ae9e803eb9fd7'
+            'd348efcb2cadb787a3118c9a8c12bbbeb7686d152bde53691a587629c14e57af')
+
+_sim_files=(sim.c shim.c mini.h proto.h)
+
+_psl_work() {
+  if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/monado-pico/sim" ]; then
+    echo "需要 PSL_WORK（work 目录，含 monado-pico/sim/）：用 psl pkg build 构建" >&2
+    return 1
+  fi
+}
+
+_psl_newest() {
+  find "$@" -type f -printf '%T@\n' | sort -n | tail -n1 | cut -d. -f1 \
+    | { read -r t; date -u -d "@$t" +%Y%m%d.%H%M%S; }
+}
+
+prepare() {
+  _psl_work
+  rm -rf sim
+  mkdir sim
+  local f
+  for f in "${_sim_files[@]}"; do
+    cp -p "$PSL_WORK/monado-pico/sim/$f" sim/
+  done
+  cd sim
+  if ! patch -Np1 -i "$srcdir/copro-sim-transcript.patch"; then
+    echo "补丁 copro-sim-transcript.patch 打不上：work/monado-pico/sim/sim.c 改过了，要更新补丁" >&2
+    return 1
+  fi
+}
+
+pkgver() {
+  local recipe=()
+  local f
+  for f in PKGBUILD "${source[@]}"; do recipe+=("$startdir/$f"); done
+  # 版本按上游源码（打补丁之前的时间戳：cp -p 保留）和本目录里的文件
+  printf '0.1.0.r%s' "$(_psl_newest "${_sim_files[@]/#/$PSL_WORK/monado-pico/sim/}" "${recipe[@]}")"
+}
+
+build() {
+  cd sim
+  # shellcheck disable=SC2086
+  gcc $CPPFLAGS $CFLAGS -Wall -Wextra -o copro-sim sim.c $LDFLAGS -lm
+  # 垫片：不用系统头文件（mini.h），所以不加 makepkg 的 CFLAGS（_FORTIFY_SOURCE、栈保护都依赖头文件/运行库）
+  # shellcheck disable=SC2086
+  gcc -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -Wall \
+    -o shim.so shim.c $LDFLAGS -ldl
+}
+
+# 冒烟测试（不需要别的本地包）：起模拟器 → 经垫片读假 sysfs → 记录里有对应的行；
+# 记录写 stdout（"-"）；文件记录超过上限时轮转；SIGTERM 写 SIM stop；psl-copro-env 找不到程序时报错。
+# 在子 shell 里跑：EXIT trap 保证任何一步失败（或超时）时都杀掉起过的 copro-sim；每个经垫片的命令最多 30 秒，
+# copro-sim 收到 SIGTERM 后最多等 10 秒。
+check() {
+  cd sim
+  (
+    t=$(mktemp -d /tmp/psl-copro-sim-check.XXXXXX)
+    pid=
+    pids=()
+    trap 'for p in "${pids[@]}"; do kill -KILL "$p" 2>/dev/null || true; done; rm -rf "$t"' EXIT
+    _sim_start() {   # <目录> <记录> [环境…]
+      local i
+      mkdir -p "$1"
+      env "${@:3}" ./copro-sim "$1" "$2" > "$1.out" 2>&1 &
+      pid=$!
+      pids+=("$pid")
+      for i in $(seq 200); do [ -e "$1/ready" ] && return 0; sleep 0.05; done
+      echo "copro-sim 10 秒内没有就绪" >&2
+      return 1
+    }
+    _sim_stop() {
+      local i
+      kill -TERM "$pid"
+      for i in $(seq 100); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+      if kill -0 "$pid" 2>/dev/null; then
+        echo "copro-sim 收到 SIGTERM 后 10 秒没有退出" >&2
+        return 1
+      fi
+      wait "$pid"
+    }
+    _shim() {   # <模拟器目录> <命令…>：经垫片运行，最多 30 秒
+      local d=$1
+      shift
+      LD_PRELOAD="$PWD/shim.so" COPRO_SIM_DIR="$d" PICO_COPRO_SYSFS="$d/sysfs/" timeout 30 "$@"
+    }
+
+    # 1. 文件记录 + 垫片
+    _sim_start "$t/a" "$t/a.transcript"
+    [ "$(cat "$t/a/sysfs/literpc_ctrl0/device/name")" = "rpmsg_chrdev:A55" ]
+    _shim "$t/a" bash -c 'read -r x < "${PICO_COPRO_SYSFS}literpc_ctrl0/device/name"; [ "$x" = "rpmsg_chrdev:A55" ]'
+    _sim_stop
+    grep -q '^SIM queue-created TestQueue' "$t/a.transcript"
+    grep -q '^SYSFS-OPEN literpc_ctrl0/device/name$' "$t/a.transcript"
+    grep -q '^SIM stop (poses written 0)$' "$t/a.transcript"
+
+    # 2. "-"：记录写 stdout
+    _sim_start "$t/b" -
+    _shim "$t/b" ls "$t/b/sysfs/" > /dev/null
+    _sim_stop
+    grep -q '^SYSFS-OPENDIR \.$' "$t/b.out"
+    grep -q '^SIM stop' "$t/b.out"
+    [ ! -e "$t/b/-" ]
+
+    # 3. 上限 600 字节：轮转成 <记录>.1，两个文件都不超过上限 + 一行
+    _sim_start "$t/c" "$t/c.transcript" COPRO_SIM_TRANSCRIPT_MAX=600
+    for n in $(seq 60); do
+      _shim "$t/c" ls "$t/c/sysfs/" > /dev/null
+    done
+    _sim_stop
+    [ -e "$t/c.transcript.1" ]
+    [ "$(stat -c %s "$t/c.transcript")" -le 800 ]
+    [ "$(stat -c %s "$t/c.transcript.1")" -le 800 ]
+    grep -q '^SIM transcript rotated' "$t/c.transcript"
+
+    # 4. psl-copro-env：程序找不到时退出码 127，并说明原因
+    rc=0
+    COPRO_SIM_DIR="$t/a" bash "$srcdir/psl-copro-env" no-such-program-psl 2> "$t/env.err" || rc=$?
+    [ "$rc" -eq 127 ]
+    grep -q "找不到要运行的程序 'no-such-program-psl'" "$t/env.err"
+    rc=0
+    PATH=/usr/bin:/bin COPRO_SIM_DIR="$t/a" bash "$srcdir/psl-copro-env" copro-cli 2> "$t/env.err" || rc=$?
+    [ "$rc" -eq 127 ]
+    grep -q 'copro-cli 在 pico-copro 包里' "$t/env.err"
+    [ "$(COPRO_SIM_DIR="$t/a" bash "$srcdir/psl-copro-env" sh -c 'printf %s "$LD_PRELOAD"' 2>/dev/null)" = /usr/lib/psl-copro-sim/shim.so ]
+    echo "copro-sim 冒烟测试通过：$(wc -l < "$t/a.transcript") 行记录；轮转后 $(stat -c %s "$t/c.transcript") + $(stat -c %s "$t/c.transcript.1") 字节"
+  )
+}
+
+package() {
+  install -Dm755 sim/copro-sim "$pkgdir/usr/bin/copro-sim"
+  install -Dm755 sim/shim.so "$pkgdir/usr/lib/psl-copro-sim/shim.so"
+  install -Dm755 copro-sim-wait-ready "$pkgdir/usr/lib/psl-copro-sim/copro-sim-wait-ready"
+  install -Dm755 psl-copro-env "$pkgdir/usr/bin/psl-copro-env"
+  install -Dm644 psl-copro-sim.service "$pkgdir/usr/lib/systemd/system/psl-copro-sim.service"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

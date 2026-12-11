@@ -1,0 +1,942 @@
+# monado-pico --no-check：checkdepends（psl-copro-sim）不需要，空仓库里也能构建（临时 PSL_OUT=out/tmp/pkg-nocheck，不碰共享仓库）
+$ PSL_OUT=out/tmp/pkg-nocheck /usr/bin/python3 bin/psl pkg build --no-check local/pkgs/monado-pico
+2026-12-11T00:34:46Z
+[psl 19:34:46] 构建 local/pkgs/monado-pico（一次性 SDK 容器 psl-pkg-monado-pico-62252-1，跳过 check()，WORK 只挂 /psl/work/pico-copro /psl/work/monado-pico）
+[psl-pkg 00:34:46] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) /psl/work/pico-copro(ro) /psl/work/monado-pico(ro) 
+[psl-pkg 00:34:46] makepkg --nobuild --syncdeps --noconfirm --noprogressbar --nocheck：依赖、源码、prepare()、pkgver()（local/pkgs/monado-pico）
+==> Making package: monado-pico 25.1.0-1 (Fri Dec 11 00:34:47 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found monado-graceful-signals.patch
+==> Validating source files with sha256sums...
+    monado-graceful-signals.patch ... Passed
+==> Extracting sources...
+==> Starting prepare()...
+patching file src/xrt/ipc/server/ipc_server_process.c
+==> Starting pkgver()...
+==> Updated version: monado-pico 25.1.0.r20261211.002953-1
+==> Sources are ready.
+[psl-pkg] 输入 sha256:b409760a5eb1f831（1627 项）；PKGBUILD 给出 25.1.0.r20261211.002953-1，psl-local 里 没有 → build 25.1.0.r20261211.002953-1（new）
+[psl-pkg 00:34:48] makepkg --noextract --syncdeps --noconfirm --noprogressbar --nocheck：build()、check()、package()（MAKEFLAGS=-j6）
+==> Making package: monado-pico 25.1.0.r20261211.002953-1 (Fri Dec 11 00:34:48 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> WARNING: Using existing $srcdir/ tree
+==> Starting pkgver()...
+==> Starting build()...
+The no-dev option is deprecated.  Use -Wno-author instead.
+-- The C compiler identification is GNU 16.1.1
+-- The CXX compiler identification is GNU 16.1.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/sbin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/sbin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found Python3: /usr/sbin/python3.14 (found version "3.14.10") found components: Interpreter
+-- Found Vulkan: /usr/lib/libvulkan.so (found version "1.4.363") found components: glslangValidator missing components: glslc
+-- Could NOT find HIDAPI (missing: HIDAPI_INCLUDE_DIR HIDAPI_LIBRARY) 
+-- Found PkgConfig: /usr/sbin/pkg-config (found version "3.0.11")
+-- Could NOT find bluetooth (missing: bluetooth_LIBRARY bluetooth_INCLUDE_DIR) 
+-- Could NOT find OpenHMD (missing: OPENHMD_INCLUDE_DIR OPENHMD_LIBRARY) 
+-- Could NOT find OpenCV (missing: OpenCV_DIR)
+-- Found Libusb1: /usr/lib/libusb-1.0.so
+-- Could NOT find JPEG (missing: JPEG_LIBRARY JPEG_INCLUDE_DIR) 
+-- Could NOT find realsense2 (missing: realsense2_DIR)
+-- Could NOT find depthai (missing: depthai_DIR)
+-- Could NOT find SDL2 (missing: SDL2_DIR)
+-- Found ZLIB: /usr/lib/libz.so (found version "1.4")
+-- Could NOT find cJSON (missing: CJSON_INCLUDE_DIR CJSON_LIBRARY) 
+-- Could NOT find LeapV2 (missing: LeapV2_INCLUDE_DIR LeapV2_LIBRARY) 
+-- Could NOT find LeapSDK (missing: LeapSDK_DIR)
+-- Could NOT find ONNXRuntime (missing: ONNXRuntime_INCLUDE_DIR ONNXRuntime_LIBRARY) 
+-- Performing Test HAVE_EGL
+-- Performing Test HAVE_EGL - Success
+-- Found EGL: /usr/include (found version "1.5")
+-- Could NOT find Percetto (missing: Percetto_INCLUDE_DIR Percetto_LIBRARY) 
+-- Found Systemd: /usr/include
+-- Found OpenGLES: /usr/lib/libGLESv2.so  found components: V3
+-- Found Threads: TRUE
+-- Checking for module 'libuvc'
+--   Package 'libuvc' not found
+-- Found OpenGL: /usr/lib/libOpenGL.so
+-- Found X11: /usr/include
+-- Looking for XOpenDisplay in /usr/lib/libX11.so;/usr/lib/libXext.so
+-- Looking for XOpenDisplay in /usr/lib/libX11.so;/usr/lib/libXext.so - found
+-- Looking for gethostbyname
+-- Looking for gethostbyname - found
+-- Looking for connect
+-- Looking for connect - found
+-- Looking for remove
+-- Looking for remove - found
+-- Looking for shmat
+-- Looking for shmat - found
+-- Found udev: /usr/lib/libudev.so
+-- Checking for module 'xrandr'
+--   Found xrandr, version 1.5.5
+-- Checking for modules 'xcb;xcb-randr;x11-xcb'
+--   Found xcb, version 1.17.0
+--   Found xcb-randr, version 1.17.0
+--   Found x11-xcb, version 1.8.14
+-- Checking for one of the modules 'wayland-client'
+-- Checking for one of the modules 'wayland-scanner'
+-- Checking for one of the modules 'wayland-protocols'
+-- Checking for one of the modules 'libdrm'
+-- Found OpenGL: /usr/lib/libOpenGL.so  found components: GLX
+-- Checking for one of the modules 'dbus-1'
+-- Checking for one of the modules 'libbsd'
+-- Checking for modules 'gstreamer-1.0;gstreamer-app-1.0;gstreamer-video-1.0'
+--   Package 'gstreamer-1.0' not found
+--   Package 'gstreamer-app-1.0' not found
+--   Package 'gstreamer-video-1.0' not found
+-- Checking for module 'survive'
+--   Package 'survive' not found
+-- OpenVR not found
+-- Enabled drivers: arduino blubur_s1 daydream drv_cemu drv_multi hdk hydra ns pico_swan psmv pssense remote rift rift-s rokid simulated solarxr steamvr_lh v4l2 vive wmr
+-- Could NOT find Doxygen (missing: DOXYGEN_EXECUTABLE) 
+-- #####----- Config -----#####
+-- #    GIT_DESC:        v25.1.0-psl-r20261211.002953-1
+-- #
+-- #    BLUETOOTH:       OFF
+-- #    D3D11:           OFF
+-- #    D3D12:           OFF
+-- #    DBUS:            ON
+-- #    EGL:             OFF
+-- #    GST (GStreamer): OFF
+-- #    HIDAPI:          OFF
+-- #    JPEG:            OFF
+-- #    LIBBSD:          OFF
+-- #    LIBUSB:          ON
+-- #    LIBUVC:          OFF
+-- #    ONNXRUNTIME:     OFF
+-- #    OPENCV:          OFF
+-- #    OPENGL:          OFF
+-- #    OPENGLES:        OFF
+-- #    OPENGL_GLX:      OFF
+-- #    PERCETTO:        OFF
+-- #    REALSENSE:       OFF
+-- #    OPENVR:          OFF
+-- #    SDL2:            OFF
+-- #    SYSTEM_CJSON:    OFF
+-- #    SYSTEMD:         ON
+-- #    TRACY:           OFF
+-- #    VULKAN:          ON
+-- #    WAYLAND:         OFF
+-- #    WAYLAND_DIRECT:  OFF
+-- #    XCB:             OFF
+-- #    XLIB:            OFF
+-- #    XRANDR:          OFF
+-- #
+-- #    MODULE_AUX_VIVE:             ON
+-- #    MODULE_COMPOSITOR:           ON
+-- #    MODULE_COMPOSITOR_MAIN:      ON
+-- #    MODULE_COMPOSITOR_NULL:      ON
+-- #    MODULE_MERCURY_HANDTRACKING: OFF
+-- #    MODULE_IPC:                  ON
+-- #    MODULE_MONADO_GUI:           OFF
+-- #    MODULE_MONADO_CLI:           ON
+-- #    MODULE_OPENXR_STATE_TRACKER: ON
+-- #
+-- #    FEATURE_AHARDWARE_BUFFER:                      OFF
+-- #    FEATURE_CLIENT_DEBUG_GUI:                      OFF
+-- #    FEATURE_COLOR_LOG:                             ON
+-- #    FEATURE_DEBUG_GUI:                             OFF
+-- #    FEATURE_OPENXR:                                ON
+-- #    FEATURE_OPENXR_ACTIVE_ACTION_SET_PRIORITY:     ON
+-- #    FEATURE_OPENXR_BODY_TRACKING_FB:               OFF
+-- #    FEATURE_OPENXR_BODY_TRACKING_CALIBRATION_META: OFF
+-- #    FEATURE_OPENXR_BODY_TRACKING_FULL_BODY_META:   OFF
+-- #    FEATURE_OPENXR_DEBUG_UTILS:                    OFF
+-- #    FEATURE_OPENXR_DISPLAY_REFRESH_RATE:           ON
+-- #    FEATURE_OPENXR_FACE_TRACKING_ANDROID:          OFF
+-- #    FEATURE_OPENXR_FACE_TRACKING2_FB:              OFF
+-- #    FEATURE_OPENXR_FACIAL_TRACKING_HTC:            OFF
+-- #    FEATURE_OPENXR_FORCE_FEEDBACK_CURL:            ON
+-- #    FEATURE_OPENXR_FUTURE_EXT:                     ON
+-- #    FEATURE_OPENXR_HAND_TRACKING_EXT:              ON
+-- #    FEATURE_OPENXR_HAND_TRACKING_DATA_SOURCE_EXT:  ON
+-- #    FEATURE_OPENXR_HAPTIC_PCM:                     OFF
+-- #    FEATURE_OPENXR_HEADLESS:                       ON
+-- #    FEATURE_OPENXR_INTERACTION_EXT_EYE_GAZE:       ON
+-- #    FEATURE_OPENXR_INTERACTION_EXT_HAND:           ON
+-- #    FEATURE_OPENXR_INTERACTION_EXT_PALM_POSE:      OFF
+-- #    FEATURE_OPENXR_INTERACTION_ML2:                ON
+-- #    FEATURE_OPENXR_INTERACTION_MNDX:               ON
+-- #    FEATURE_OPENXR_INTERACTION_MSFT_HAND:          OFF
+-- #    FEATURE_OPENXR_INTERACTION_OPPO:               ON
+-- #    FEATURE_OPENXR_INTERACTION_WINMR:              ON
+-- #    FEATURE_OPENXR_LAYER_COLOR_SCALE_BIAS:         OFF
+-- #    FEATURE_OPENXR_LAYER_CUBE:                     OFF
+-- #    FEATURE_OPENXR_LAYER_CYLINDER:                 ON
+-- #    FEATURE_OPENXR_LAYER_DEPTH:                    ON
+-- #    FEATURE_OPENXR_LAYER_EQUIRECT1:                OFF
+-- #    FEATURE_OPENXR_LAYER_EQUIRECT2:                ON
+-- #    FEATURE_OPENXR_LAYER_FB_ALPHA_BLEND:           OFF
+-- #    FEATURE_OPENXR_LAYER_FB_DEPTH_TEST:            OFF
+-- #    FEATURE_OPENXR_LAYER_FB_IMAGE_LAYOUT           OFF
+-- #    FEATURE_OPENXR_LAYER_FB_SETTINGS:              OFF
+-- #    FEATURE_OPENXR_LAYER_FB_PASSTHROUGH:           OFF
+-- #    FEATURE_OPENXR_OVERLAY:                        ON
+-- #    FEATURE_OPENXR_PERFORMANCE_SETTINGS:           OFF
+-- #    FEATURE_OPENXR_PLANE_DETECTION:                OFF
+-- #    FEATURE_OPENXR_USER_PRESENCE:                  ON
+-- #    FEATURE_OPENXR_SPACE_LOCAL_FLOOR:              ON
+-- #    FEATURE_OPENXR_SPACE_UNBOUNDED:                ON
+-- #    FEATURE_OPENXR_VISIBILITY_MASK:                ON
+-- #    FEATURE_OPENXR_VULKAN_SWAPCHAIN_FORMAT_LIST:   ON
+-- #    FEATURE_OPENXR_XDEV_SPACE:                     ON
+-- #    FEATURE_RENDERDOC:                             ON
+-- #    FEATURE_SERVICE:                               ON
+-- #    FEATURE_SERVICE_SYSTEMD:                       ON
+-- #    FEATURE_SLAM:                                  OFF
+-- #    FEATURE_SSE2:                                  ON
+-- #    FEATURE_STEAMVR_PLUGIN:                        OFF
+-- #    FEATURE_TRACING:                               OFF
+-- #    FEATURE_WINDOW_PEEK:                           OFF
+-- #
+-- #    DRIVER_ANDROID:              OFF
+-- #    DRIVER_ARDUINO:              ON
+-- #    DRIVER_BLUBUR_S1:            ON
+-- #    DRIVER_DAYDREAM:             ON
+-- #    DRIVER_DEPTHAI:              OFF
+-- #    DRIVER_EUROC:                OFF
+-- #    DRIVER_HANDTRACKING:         OFF
+-- #    DRIVER_HDK:                  ON
+-- #    DRIVER_HYDRA:                ON
+-- #    DRIVER_ILLIXR:               OFF
+-- #    DRIVER_NS:                   ON
+-- #    DRIVER_OHMD:                 OFF
+-- #    DRIVER_OPENGLOVES:           OFF
+-- #    DRIVER_PSMV:                 ON
+-- #    DRIVER_PSSENSE:              ON
+-- #    DRIVER_PSVR:                 OFF
+-- #    DRIVER_QWERTY:               OFF
+-- #    DRIVER_REALSENSE:            OFF
+-- #    DRIVER_REMOTE:               ON
+-- #    DRIVER_RIFT:                 ON
+-- #    DRIVER_RIFT_S:               ON
+-- #    DRIVER_PICO_SWAN:            ON
+-- #    DRIVER_ROKID:                ON
+-- #    DRIVER_SIMULATED:            ON
+-- #    DRIVER_SIMULAVR:             OFF
+-- #    DRIVER_SURVIVE:              OFF
+-- #    DRIVER_TWRAP:                ON
+-- #    DRIVER_ULV2:                 OFF
+-- #    DRIVER_ULV5:                 OFF
+-- #    DRIVER_VF:                   OFF
+-- #    DRIVER_VIVE:                 ON
+-- #    DRIVER_WMR:                  ON
+-- #    DRIVER_XREAL_AIR:            OFF
+-- #    DRIVER_STEAMVR_LIGHTHOUSE:   ON
+-- #    DRIVER_SOLARXR:              ON
+-- #####----- Config -----#####
+-- Configuring done (1.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/psl/psl-build/build/monado-pico/src/build
+[0/2] Re-checking globbed directories...
+[1/434] Building C object src/external/CMakeFiles/xrt-external-nanopb.dir/nanopb/monado_metrics.pb.c.o
+[2/434] Building CXX object src/xrt/auxiliary/os/CMakeFiles/aux_os.dir/os_time.cpp.o
+[3/434] Building C object src/external/CMakeFiles/xrt-external-nanopb.dir/nanopb/pb_common.c.o
+[4/434] Generating b_generated_bindings_helpers.c
+[5/434] Building C object src/xrt/auxiliary/os/CMakeFiles/aux_os.dir/os_hid_hidraw.c.o
+[6/434] Merging JSON files into /home/psl/psl-build/build/monado-pico/src/build/src/xrt/ipc/proto.json
+[7/434] Linking CXX static library src/xrt/auxiliary/os/libaux_os.a
+[8/434] Building C object src/external/CMakeFiles/xrt-external-nanopb.dir/nanopb/pb_encode.c.o
+[9/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_bitwise.c.o
+[10/434] Building C object src/external/CMakeFiles/xrt-external-nanopb.dir/nanopb/pb_decode.c.o
+[11/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_builders.c.o
+[12/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_autoexpgain.c.o
+[13/434] Linking C static library src/external/libxrt-external-nanopb.a
+[14/434] Building C object src/xrt/auxiliary/os/CMakeFiles/aux_os_ble.dir/os_ble_dbus.c.o
+[15/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_debug.c.o
+[16/434] Building C object src/xrt/auxiliary/bindings/CMakeFiles/aux_generated_bindings_helpers.dir/b_generated_bindings_helpers.c.o
+[17/434] Linking C static library src/xrt/auxiliary/bindings/libaux_generated_bindings_helpers.a
+[18/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_device_ni.c.o
+[19/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_distortion.c.o
+[20/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_file.cpp.o
+[21/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_device.c.o
+[22/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_format.c.o
+[23/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_file.c.o
+[24/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_distortion_mesh.c.o
+[25/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_handles.c.o
+[26/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_frame.c.o
+[27/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_hand_tracking.c.o
+[28/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_deque.cpp.o
+[29/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_imu_sink_split.c.o
+[30/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_hand_simulation.c.o
+[31/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_imu_sink_force_monotonic.c.o
+[32/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_limited_unique_id.cpp.o
+[33/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_hashmap.cpp.o
+[34/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_future.cpp.o
+[35/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_logging.c.o
+[36/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_misc.c.o
+[37/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_metrics.c.o
+[38/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_live_stats.cpp.o
+[39/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_hashset.cpp.o
+[40/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_id_ringbuffer.cpp.o
+[41/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_prober.c.o
+[42/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_pacing_compositor_fake.c.o
+[43/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_pacing_app.c.o
+[44/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_pacing_compositor.c.o
+[45/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_session.c.o
+[46/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_json.c.o
+[47/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_resampler.c.o
+[48/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_time.cpp.o
+[49/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_pretty_print.c.o
+[50/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_system.c.o
+[51/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_trace_marker.c.o
+[52/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_system_helpers.c.o
+[53/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_tracked_imu_3dof.c.o
+[54/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_visibility_mask.c.o
+[55/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_win32_com_guard.cpp.o
+[56/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_config_json.c.o
+[57/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_vector.cpp.o
+[58/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_space_overseer.c.o
+[59/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_git_tag.c.o
+[60/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_worker.c.o
+[61/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_linux.c.o
+[62/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_clock_tracking.c.o
+[63/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_filter_fifo.c.o
+[64/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_worker.cpp.o
+[65/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_filter_one_euro.c.o
+[66/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_string_list.cpp.o
+[67/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_imu_pre.c.o
+[68/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_imu_3dof.c.o
+[69/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_matrix_projection.cpp.o
+[70/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_hash.cpp.o
+[71/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_optics.c.o
+[72/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_permutation.c.o
+[73/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_predict.c.o
+[74/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_var.cpp.o
+[75/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_lowpass_float.cpp.o
+[76/434] Linking CXX static library src/xrt/auxiliary/util/libaux_util.a
+[77/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_lowpass_integer.cpp.o
+[78/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_space.cpp.o
+[79/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_cmd.c.o
+[80/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_cmd_pool.c.o
+[81/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_bundle_init.c.o
+[82/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_compositor_flags.c.o
+[83/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_debug.c.o
+[84/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_enumerate.c.o
+[85/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_function_loaders.c.o
+[86/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_relation_history.cpp.o
+[87/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_image_readback_to_xf_pool.c.o
+[88/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_image_allocator.c.o
+[89/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_helpers.c.o
+[90/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_print.c.o
+[91/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_state_creators.c.o
+[92/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_surface_info.c.o
+[93/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_sync_objects.c.o
+[94/434] Building C object src/xrt/auxiliary/tracking/CMakeFiles/aux_tracking.dir/t_dead_reckoning.c.o
+[95/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_time.c.o
+[96/434] Building CXX object src/xrt/auxiliary/tracking/CMakeFiles/aux_tracking.dir/t_openvr_tracker.cpp.o
+[97/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_bindings.c.o
+[98/434] Building C object src/xrt/auxiliary/tracking/CMakeFiles/aux_tracking.dir/t_data_utils.c.o
+[99/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_builder.c.o
+[100/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_common.c.o
+[101/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_calibration.c.o
+[102/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_poses.c.o
+[103/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_tweaks.c.o
+[104/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_debug_gui.dir/u_debug_gui.c.o
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/util/u_debug_gui.c:21:33: warning: ‘struct u_debug_gui_create_info’ declared inside parameter list will not be visible outside of this definition or declaration
+   21 | u_debug_gui_create(const struct u_debug_gui_create_info *udgci, struct u_debug_gui **out_debug_ui)
+      |                                 ^~~~~~~~~~~~~~~~~~~~~~~
+[105/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_config.c.o
+[106/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_force_genlock.c.o
+[107/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_combiner.c.o
+[108/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_deinterleaver.c.o
+[109/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_queue.c.o
+[110/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_simple_queue.c.o
+[111/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_quirk.c.o
+[112/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_stereo_sbs_split.c.o
+[113/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_split.c.o
+[114/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_process.dir/u_process.c.o
+[115/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/common.c.o
+[116/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/litequeue.c.o
+[117/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/literpc.c.o
+[118/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/sensor.c.o
+[119/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/timesync.c.o
+[120/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/tracking.c.o
+[121/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_quatexpmap.cpp.o
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp: In instantiation of ‘Eigen::Matrix<Type, 3, 1> {anonymous}::quat_ln(const Eigen::Quaternion<Scalar_>&) [with Scalar = float]’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:170:40:   required from here
+  170 |         map_vec3(*out_ang_vel) = 2.f * quat_ln(inc_quat) / dt;
+      |                                        ~~~~~~~^~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:116:1: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  116 | quat_ln(Eigen::Quaternion<Scalar> const &quat)
+      | ^~~~~~~
+In file included from /usr/include/eigen3/Eigen/Core:358,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_eigen_interop.hpp:19,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:15:
+/usr/include/eigen3/Eigen/src/Core/Dot.h: In instantiation of ‘const Eigen::MatrixBase<Derived>::PlainObject Eigen::MatrixBase<Derived>::normalized() const [with Derived = Eigen::Matrix<float, 4, 1>; PlainObject = Eigen::Matrix<float, 4, 1>]’:
+/usr/include/eigen3/Eigen/src/Geometry/Quaternion.h:158:113:   required from ‘Eigen::Quaternion<typename Eigen::internal::traits<T>::Scalar> Eigen::QuaternionBase<Derived>::normalized() const [with Derived = Eigen::Quaternion<float>; typename Eigen::internal::traits<T>::Scalar = float]’
+  158 |   EIGEN_DEVICE_FUNC inline Quaternion<Scalar> normalized() const { return Quaternion<Scalar>(coeffs().normalized()); }
+      |                                                                                              ~~~~~~~~~~~~~~~~~~~^~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:153:95:   required from here
+  153 |         Eigen::Quaternionf incremental_rotation = quat_exp(map_vec3(*ang_vel) * dt * 0.5f).normalized();
+      |                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~
+/usr/include/eigen3/Eigen/src/Core/Dot.h:92:87: note: parameter passing for argument of type ‘Eigen::Matrix<float, 4, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+   92 | EIGEN_DEVICE_FUNC EIGEN_STRONG_INLINE const typename MatrixBase<Derived>::PlainObject MatrixBase<Derived>::normalized()
+      |                                                                                       ^~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp: In function ‘void math_quat_finite_difference(const xrt_quat*, const xrt_quat*, float, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:170:47: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  170 |         map_vec3(*out_ang_vel) = 2.f * quat_ln(inc_quat) / dt;
+      |                                        ~~~~~~~^~~~~~~~~~
+In file included from /usr/include/eigen3/Eigen/Geometry:41,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_eigen_interop.hpp:20:
+In member function ‘Eigen::Quaternion<typename Eigen::internal::traits<T>::Scalar> Eigen::QuaternionBase<Derived>::normalized() const [with Derived = Eigen::Quaternion<float>]’,
+    inlined from ‘Eigen::Quaternion<typename Derived::Scalar> {anonymous}::quat_exp(const Eigen::MatrixBase<Derived>&) [with Derived = Eigen::CwiseBinaryOp<Eigen::internal::scalar_product_op<float, float>, const Eigen::CwiseBinaryOp<Eigen::internal::scalar_product_op<float, float>, const Eigen::Map<const Eigen::Matrix<float, 3, 1> >, const Eigen::CwiseNullaryOp<Eigen::internal::scalar_constant_op<float>, const Eigen::Matrix<float, 3, 1> > >, const Eigen::CwiseNullaryOp<Eigen::internal::scalar_constant_op<float>, const Eigen::Matrix<float, 3, 1> > >]’ at /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:93:24,
+    inlined from ‘void math_quat_integrate_velocity(const xrt_quat*, const xrt_vec3*, float, xrt_quat*)’ at /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:153:52:
+/usr/include/eigen3/Eigen/src/Geometry/Quaternion.h:158:113: note: parameter passing for argument of type ‘Eigen::Matrix<float, 4, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  158 |   EIGEN_DEVICE_FUNC inline Quaternion<Scalar> normalized() const { return Quaternion<Scalar>(coeffs().normalized()); }
+      |                                                                                              ~~~~~~~~~~~~~~~~~~~^~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp: In function ‘void math_quat_finite_difference(const xrt_quat*, const xrt_quat*, float, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:170:47: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  170 |         map_vec3(*out_ang_vel) = 2.f * quat_ln(inc_quat) / dt;
+      |                                        ~~~~~~~^~~~~~~~~~
+In member function ‘Eigen::Quaternion<typename Eigen::internal::traits<T>::Scalar> Eigen::QuaternionBase<Derived>::normalized() const [with Derived = Eigen::Quaternion<float>]’,
+    inlined from ‘Eigen::Quaternion<typename Derived::Scalar> {anonymous}::quat_exp(const Eigen::MatrixBase<Derived>&) [with Derived = Eigen::Map<const Eigen::Matrix<float, 3, 1> >]’ at /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:93:24,
+    inlined from ‘void math_quat_exp(const xrt_vec3*, xrt_quat*)’ at /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:176:32:
+/usr/include/eigen3/Eigen/src/Geometry/Quaternion.h:158:113: note: parameter passing for argument of type ‘Eigen::Matrix<float, 4, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  158 |   EIGEN_DEVICE_FUNC inline Quaternion<Scalar> normalized() const { return Quaternion<Scalar>(coeffs().normalized()); }
+      |                                                                                              ~~~~~~~~~~~~~~~~~~~^~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp: In function ‘void math_quat_ln(const xrt_quat*, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:183:44: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  183 |         map_vec3(*out_axis_angle) = quat_ln(eigen_quat);
+      |                                     ~~~~~~~^~~~~~~~~~~~
+[122/434] Building C object src/xrt/drivers/CMakeFiles/drv_vp2.dir/vp2/vp2_hid.c.o
+[123/434] Linking CXX static library src/xrt/auxiliary/os/libaux_os_ble.a
+[124/434] Linking C static library src/xrt/auxiliary/util/libaux_util_debug_gui.a
+[125/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_converter.c.o
+[126/434] Building C object src/xrt/drivers/CMakeFiles/drv_arduino.dir/arduino/arduino_prober.c.o
+[127/434] Building C object src/xrt/drivers/CMakeFiles/drv_blubur_s1.dir/blubur_s1/blubur_s1_prober.c.o
+[128/434] Building C object src/xrt/drivers/CMakeFiles/drv_arduino.dir/arduino/arduino_device.c.o
+[129/434] Building C object src/xrt/drivers/CMakeFiles/drv_daydream.dir/daydream/daydream_prober.c.o
+[130/434] Building C object src/xrt/drivers/CMakeFiles/drv_blubur_s1.dir/blubur_s1/blubur_s1_hmd.c.o
+[131/434] Building C object src/xrt/drivers/CMakeFiles/drv_daydream.dir/daydream/daydream_device.c.o
+[132/434] Building C object src/xrt/drivers/CMakeFiles/drv_simulated.dir/simulated/simulated_hmd.c.o
+[133/434] Building C object src/xrt/drivers/CMakeFiles/drv_simulated.dir/simulated/simulated_prober.c.o
+[134/434] Building C object src/xrt/drivers/CMakeFiles/drv_simulated.dir/simulated/simulated_controller.c.o
+[135/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_cemu.dir/ht_ctrl_emu/ht_ctrl_emu.cpp.o
+[136/434] Building C object src/xrt/drivers/CMakeFiles/drv_twrap.dir/twrap/twrap_slam.c.o
+[137/434] Building C object src/xrt/drivers/CMakeFiles/drv_hdk.dir/hdk/hdk_prober.c.o
+[138/434] Building C object src/xrt/drivers/CMakeFiles/drv_hydra.dir/hydra/hydra_driver.c.o
+[139/434] Building C object src/xrt/drivers/CMakeFiles/drv_ns.dir/north_star/ns_hmd.c.o
+[140/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_hdk.dir/hdk/hdk_device.cpp.o
+[141/434] Building C object src/xrt/drivers/CMakeFiles/drv_remote.dir/remote/r_device.c.o
+[142/434] Building C object src/xrt/drivers/CMakeFiles/drv_remote.dir/remote/r_hmd.c.o
+[143/434] Building C object src/xrt/drivers/CMakeFiles/drv_psmv.dir/psmv/psmv_driver.c.o
+[144/434] Building C object src/xrt/drivers/CMakeFiles/drv_pssense.dir/pssense/pssense_driver.c.o
+[145/434] Linking C static library src/xrt/drivers/libpico_copro.a
+[146/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_ns.dir/north_star/distortion_3d/deformation_northstar.cpp.o
+[147/434] Building C object src/xrt/drivers/CMakeFiles/drv_remote.dir/remote/r_hub.c.o
+[148/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_builder.c.o
+[149/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_convert.c.o
+[150/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_ddc.c.o
+[151/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_vendor.c.o
+[152/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_source.c.o
+[153/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_hmd.c.o
+[154/434] Building C object src/xrt/drivers/CMakeFiles/drv_rokid.dir/rokid/rokid_hmd.c.o
+[155/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift.dir/rift/rift_prober.c.o
+[156/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift.dir/rift/rift_distortion.c.o
+[157/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift.dir/rift/rift_hmd.c.o
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/rift/rift_hmd.c: In function ‘rift_hmd_create’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/rift/rift_hmd.c:616:9: warning: ‘__builtin_strncpy’ specified bound 256 equals destination size [-Wstringop-truncation]
+  616 |         strncpy(hmd->base.str, device_name, XRT_DEVICE_NAME_LEN);
+      |         ^
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/rift/rift_hmd.c:617:9: warning: ‘__builtin_strncpy’ specified bound 256 equals destination size [-Wstringop-truncation]
+  617 |         strncpy(hmd->base.serial, serial_number, XRT_DEVICE_NAME_LEN);
+      |         ^
+[158/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_controller.c.o
+[159/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_camera.c.o
+[160/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_firmware.c.o
+[161/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_hmd.c.o
+[162/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_radio.c.o
+[163/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_tracker.c.o
+[164/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_protocol.c.o
+[165/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s.c.o
+[166/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_prober.c.o
+[167/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_protocol.c.o
+[168/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_device.c.o
+[169/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_source.c.o
+[170/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_lighthouse.c.o
+[171/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_controller.c.o
+[172/434] Building C object src/xrt/drivers/CMakeFiles/drv_multi.dir/multi_wrapper/multi.c.o
+[173/434] Building C object src/xrt/drivers/CMakeFiles/drv_v4l2.dir/v4l2/v4l2_driver.c.o
+[174/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_config.c.o
+[175/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_controller_base.c.o
+[176/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_controller.c.o
+[177/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_controller_og.c.o
+[178/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_controller_hp.c.o
+[179/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_bt_controller.c.o
+[180/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_hmd_controller.c.o
+[181/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_protocol.c.o
+[182/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_controller_protocol.c.o
+[183/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_prober.c.o
+[184/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_source.c.o
+[185/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_camera.c.o
+[186/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_hmd.c.o
+[187/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/driver_manager.cpp.o
+[188/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/iobuffer.cpp.o
+[189/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/resources.cpp.o
+[190/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/settings.cpp.o
+[191/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/blockqueue.cpp.o
+[192/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/paths.cpp.o
+[193/434] Building CXX object src/xrt/auxiliary/tracking/CMakeFiles/aux_tracking.dir/t_imu.cpp.o
+In file included from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/tracking/t_imu_fusion.hpp:26,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/tracking/t_imu.cpp:13:
+/home/psl/psl-build/build/monado-pico/src/monado/src/external/flexkalman/flexkalman/EigenQuatExponentialMap.h: In function ‘Eigen::Vector3d flexkalman::util::ei_quat_exp_map::smallest_quat_ln(const Eigen::Quaterniond&)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/external/flexkalman/flexkalman/EigenQuatExponentialMap.h:184:53: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  184 |         smallest_quat_ln(Eigen::Quaterniond const &q) {
+      |                                                     ^
+[194/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/device.cpp.o
+[195/434] Building C object src/xrt/compositor/CMakeFiles/comp_multi.dir/multi/comp_multi_compositor.c.o
+[196/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/steamvr_lh.cpp.o
+[197/434] Building C object src/xrt/compositor/CMakeFiles/comp_client.dir/client/comp_vk_glue.c.o
+[198/434] Building C object src/xrt/compositor/CMakeFiles/comp_multi.dir/multi/comp_multi_system.c.o
+[199/434] Generating b_oxr_generated_bindings.c
+[200/434] Generating b_oxr_generated_bindings.h
+[201/434] Building C object src/xrt/state_trackers/prober/CMakeFiles/st_prober.dir/p_dump.c.o
+[202/434] Building C object src/xrt/state_trackers/prober/CMakeFiles/st_prober.dir/p_tracking.c.o
+[203/434] Building C object src/xrt/state_trackers/prober/CMakeFiles/st_prober.dir/p_libusb.c.o
+[204/434] Building C object src/xrt/state_trackers/prober/CMakeFiles/st_prober.dir/p_udev.c.o
+[205/434] Building C object src/xrt/compositor/CMakeFiles/comp_client.dir/client/comp_vk_client.c.o
+[206/434] Building CXX object src/xrt/compositor/CMakeFiles/comp_mock.dir/mock/mock_compositor.cpp.o
+[207/434] Building C object src/xrt/state_trackers/prober/CMakeFiles/st_prober.dir/p_prober.c.o
+[208/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_negotiate.c.o
+[209/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_action.c.o
+[210/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_space.c.o
+[211/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_session.c.o
+[212/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_swapchain.c.o
+[213/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_system.c.o
+[214/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_xdev.c.o
+[215/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_dpad.c.o
+[216/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_event.c.o
+[217/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_binding.c.o
+[218/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_instance.c.o
+[219/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_frame_sync.c.o
+[220/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_handle_base.c.o
+[221/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_util.cpp.o
+[222/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_input_transform.c.o
+[223/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_instance.c.o
+[224/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_logger.c.o
+[225/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_path.c.o
+[226/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_pretty_print.c.o
+[227/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_input.c.o
+[228/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_space.c.o
+[229/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_base.cpp.o
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘Eigen::Vector3f copy(const xrt_vec3&)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:64:30: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+   64 | copy(const struct xrt_vec3 &v)
+      |                              ^
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘Eigen::Vector3d copy(const xrt_vec3_f64&)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:77:34: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+   77 | copy(const struct xrt_vec3_f64 &v)
+      |                                  ^
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_quat_to_euler_angles(const xrt_quat*, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:229:80: warning: ‘Eigen::Matrix<typename Eigen::internal::traits<T>::Scalar, 3, 1> Eigen::MatrixBase<Derived>::eulerAngles(Eigen::Index, Eigen::Index, Eigen::Index) const [with Derived = Eigen::Matrix<float, 3, 3>; typename Eigen::internal::traits<T>::Scalar = float; Eigen::Index = long int]’ is deprecated: Use .canonicalEulerAngles() instead. [-Wdeprecated-declarations]
+  229 |         Eigen::Vector3f eigen_euler = eigen_quat.toRotationMatrix().eulerAngles(2, 1, 0);
+      |                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~
+In file included from /usr/include/eigen3/Eigen/Geometry:37,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_eigen_interop.hpp:20,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:17:
+/usr/include/eigen3/Eigen/src/Geometry/EulerAngles.h:136:77: note: declared here
+  136 | EIGEN_DEVICE_FUNC inline Matrix<typename MatrixBase<Derived>::Scalar, 3, 1> MatrixBase<Derived>::eulerAngles(
+      |                                                                             ^~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘Eigen::Vector3f transform_point(const xrt_pose&, const xrt_vec3&)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:958:65: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  958 | transform_point(const xrt_pose &transform, const xrt_vec3 &point)
+      |                                                                 ^
+In file included from /usr/include/eigen3/Eigen/Geometry:36:
+/usr/include/eigen3/Eigen/src/Geometry/OrthoMethods.h: In instantiation of ‘typename Eigen::internal::cross_impl<Derived, OtherDerived>::return_type Eigen::MatrixBase<Derived>::cross(const Eigen::MatrixBase<OtherDerived>&) const [with OtherDerived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; Derived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; typename Eigen::internal::cross_impl<Derived, OtherDerived>::return_type = Eigen::Matrix<double, 3, 1>; Base = Eigen::DenseBase<Eigen::Map<const Eigen::Matrix<double, 3, 1> > >]’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:195:48:   required from here
+  195 |         map_vec3_f64(*result) = map_vec3_f64(*l).cross(map_vec3_f64(*r));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~
+/usr/include/eigen3/Eigen/src/Geometry/OrthoMethods.h:91:1: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+   91 | MatrixBase<Derived>::cross(const MatrixBase<OtherDerived>& other) const {
+      | ^~~~~~~~~~~~~~~~~~~
+/usr/include/eigen3/Eigen/src/Geometry/EulerAngles.h: In instantiation of ‘Eigen::Matrix<typename Eigen::internal::traits<T>::Scalar, 3, 1> Eigen::MatrixBase<Derived>::eulerAngles(Eigen::Index, Eigen::Index, Eigen::Index) const [with Derived = Eigen::Matrix<float, 3, 3>; typename Eigen::internal::traits<T>::Scalar = float; Eigen::Index = long int]’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:229:73:   required from here
+  229 |         Eigen::Vector3f eigen_euler = eigen_quat.toRotationMatrix().eulerAngles(2, 1, 0);
+      |                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~
+/usr/include/eigen3/Eigen/src/Geometry/EulerAngles.h:136:77: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  136 | EIGEN_DEVICE_FUNC inline Matrix<typename MatrixBase<Derived>::Scalar, 3, 1> MatrixBase<Derived>::eulerAngles(
+      |                                                                             ^~~~~~~~~~~~~~~~~~~
+/usr/include/eigen3/Eigen/src/Geometry/OrthoMethods.h: In instantiation of ‘static Eigen::internal::cross_impl<Derived, OtherDerived, Size>::return_type Eigen::internal::cross_impl<Derived, OtherDerived, Size>::run(const Eigen::MatrixBase<Derived>&, const Eigen::MatrixBase<Rhs>&) [with Derived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; OtherDerived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; int Size = 3; return_type = Eigen::Matrix<double, 3, 1>]’:
+/usr/include/eigen3/Eigen/src/Geometry/OrthoMethods.h:92:58:   required from ‘typename Eigen::internal::cross_impl<Derived, OtherDerived>::return_type Eigen::MatrixBase<Derived>::cross(const Eigen::MatrixBase<OtherDerived>&) const [with OtherDerived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; Derived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; typename Eigen::internal::cross_impl<Derived, OtherDerived>::return_type = <type error>; Base = Eigen::DenseBase<Eigen::Map<const Eigen::Matrix<double, 3, 1> > >]’
+   92 |   return internal::cross_impl<Derived, OtherDerived>::run(*this, other);
+      |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:195:48:   required from here
+  195 |         map_vec3_f64(*result) = map_vec3_f64(*l).cross(map_vec3_f64(*r));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~
+/usr/include/eigen3/Eigen/src/Geometry/OrthoMethods.h:28:60: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+   28 |   static EIGEN_DEVICE_FUNC EIGEN_STRONG_INLINE return_type run(const MatrixBase<Derived>& first,
+      |                                                            ^~~
+In file included from /usr/include/eigen3/Eigen/Geometry:39:
+/usr/include/eigen3/Eigen/src/Geometry/RotationBase.h: In instantiation of ‘static Eigen::internal::rotation_base_generic_product_selector<RotationDerived, OtherVectorType, true>::ReturnType Eigen::internal::rotation_base_generic_product_selector<RotationDerived, OtherVectorType, true>::run(const RotationDerived&, const OtherVectorType&) [with RotationDerived = Eigen::Quaternion<float>; OtherVectorType = Eigen::Matrix<float, 3, 1>; ReturnType = Eigen::Matrix<float, 3, 1>]’:
+/usr/include/eigen3/Eigen/src/Geometry/RotationBase.h:78:88:   required from ‘typename Eigen::internal::rotation_base_generic_product_selector<Derived, OtherDerived, OtherDerived::IsVectorAtCompileTime>::ReturnType Eigen::RotationBase<Derived, Dim_>::operator*(const Eigen::EigenBase<OtherDerived>&) const [with OtherDerived = Eigen::Matrix<float, 3, 1>; Derived = Eigen::Quaternion<float>; int Dim_ = 3; typename Eigen::internal::rotation_base_generic_product_selector<Derived, OtherDerived, OtherDerived::IsVectorAtCompileTime>::ReturnType = Eigen::Matrix<float, 3, 1>]’
+   78 |     return internal::rotation_base_generic_product_selector<Derived, OtherDerived>::run(derived(), e.derived());
+      |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:399:15:   required from here
+  399 |         auto v = l * r;
+      |                      ^
+/usr/include/eigen3/Eigen/src/Geometry/RotationBase.h:135:59: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  135 |   EIGEN_DEVICE_FUNC static EIGEN_STRONG_INLINE ReturnType run(const RotationDerived& r, const OtherVectorType& v) {
+      |                                                           ^~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_vec3_f64_cross(const xrt_vec3_f64*, const xrt_vec3_f64*, xrt_vec3_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:195:55: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  195 |         map_vec3_f64(*result) = map_vec3_f64(*l).cross(map_vec3_f64(*r));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_quat_from_angle_vector(float, const xrt_vec3*, xrt_quat*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:214:63: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  214 |         map_quat(*result) = Eigen::AngleAxisf(angle_rads, copy(vector));
+      |                                                           ~~~~^~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_matrix_3x3_f64_transform_vec3_f64(const xrt_matrix_3x3_f64*, const xrt_vec3_f64*, xrt_vec3_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:652:45: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  652 |         map_vec3_f64(*result_out) = m * copy(right);
+      |                                         ~~~~^~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_matrix_3x3_transform_vec3(const xrt_matrix_3x3*, const xrt_vec3*, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:691:41: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  691 |         map_vec3(*result_out) = m * copy(right);
+      |                                     ~~~~^~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void m_mat4_f64_model(const xrt_pose*, const xrt_vec3*, xrt_matrix_4x4_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:880:56: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  880 |         Eigen::Vector3d position = copyd(pose->position);
+      |                                                        ^
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘xrt_pose transform_pose(const xrt_pose&, const xrt_pose&)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:970:40: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  970 |         position(ret) = transform_point(transform, pose.position);
+      |                         ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_vec3_f64_cross(const xrt_vec3_f64*, const xrt_vec3_f64*, xrt_vec3_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:195:55: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  195 |         map_vec3_f64(*result) = map_vec3_f64(*l).cross(map_vec3_f64(*r));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_vec3_cross(const xrt_vec3*, const xrt_vec3*, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:169:47: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  169 |         map_vec3(*result) = map_vec3(*l).cross(map_vec3(*r));
+      |                             ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void m_mat4_f64_model(const xrt_pose*, const xrt_vec3*, xrt_matrix_4x4_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:883:42: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  883 |         auto scale = Eigen::Scaling(copyd(size));
+      |                                     ~~~~~^~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_matrix_4x4_view_from_pose(const xrt_pose*, xrt_matrix_4x4*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:787:40: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  787 |         Eigen::Vector3f position = copy(&pose->position);
+      |                                    ~~~~^~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void m_mat4_f64_view(const xrt_pose*, xrt_matrix_4x4_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:894:41: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  894 |         Eigen::Vector3d position = copyd(pose->position);
+      |                                    ~~~~~^~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_matrix_3x3_transform_vec3(const xrt_matrix_3x3*, const xrt_vec3*, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:691:41: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  691 |         map_vec3(*result_out) = m * copy(right);
+      |                                     ~~~~^~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_vec3_f64_normalize(xrt_vec3_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:201:57: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  201 |         map_vec3_f64(*in) = map_vec3_f64(*in).normalized();
+      |                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~
+In function ‘xrt_pose transform_pose(const xrt_pose&, const xrt_pose&)’,
+    inlined from ‘void math_pose_transform(const xrt_pose*, const xrt_pose*, xrt_pose*)’ at /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:982:35:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:970:40: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  970 |         position(ret) = transform_point(transform, pose.position);
+      |                         ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~
+[230/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_session_frame_end.c.o
+[231/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_swapchain.c.o
+[232/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_session.c.o
+[233/434] Linking CXX static library src/xrt/auxiliary/math/libaux_math.a
+[234/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_system.c.o
+[235/434] Generating ipc_protocol_generated.h from protocol JSON description
+[236/434] Building C object src/xrt/ipc/CMakeFiles/ipc_shared.dir/shared/ipc_shmem.c.o
+[237/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_xdev.c.o
+[238/434] Linking CXX static library src/xrt/auxiliary/vk/libaux_vk.a
+[239/434] Building C object src/xrt/ipc/CMakeFiles/ipc_shared.dir/shared/ipc_utils.c.o
+[240/434] Linking CXX static library src/xrt/auxiliary/tracking/libaux_tracking.a
+[241/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_verify.c.o
+[242/434] Building C object src/xrt/ipc/CMakeFiles/ipc_shared.dir/shared/ipc_message_channel_unix.c.o
+[243/434] Generating shaders/blit.comp.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/blit.comp
+[244/434] Generating shaders/clear.comp.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/clear.comp
+[245/434] Generating shaders/distortion.comp.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/distortion.comp
+[246/434] Generating shaders/layer.comp.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer.comp
+[247/434] Generating shaders/mesh.frag.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/mesh.frag
+[248/434] Generating shaders/mesh.vert.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/mesh.vert
+[249/434] Generating shaders/layer_cylinder.frag.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_cylinder.frag
+[250/434] Generating shaders/layer_equirect2.frag.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_equirect2.frag
+[251/434] Generating shaders/layer_cylinder.vert.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_cylinder.vert
+[252/434] Generating shaders/layer_projection.vert.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_projection.vert
+[253/434] Generating shaders/layer_equirect2.vert.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_equirect2.vert
+[254/434] Linking CXX static library src/xrt/ipc/libipc_shared.a
+[255/434] Linking CXX static library src/xrt/auxiliary/vive/libaux_vive.a
+[256/434] Generating shaders/layer_quad.vert.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_quad.vert
+[257/434] Generating shaders/layer_shared.frag.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_shared.frag
+[258/434] Linking CXX static library src/xrt/auxiliary/util/libaux_util_sink.a
+[259/434] Generating ipc_client_generated.c from protocol JSON description
+[260/434] Generating ipc_client_generated.h from protocol JSON description
+[261/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_buffer.c.o
+[262/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_distortion.c.o
+[263/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_compute.c.o
+[264/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_gfx.c.o
+[265/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_sub_alloc.c.o
+[266/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_shaders.c.o
+[267/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_resources.c.o
+[268/434] Linking CXX static library src/xrt/auxiliary/util/libaux_util_process.a
+[269/434] Linking CXX static library src/xrt/drivers/libdrv_vp2.a
+[270/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_util.c.o
+[271/434] Linking CXX static library src/xrt/compositor/libcomp_render.a
+[272/434] Building C object src/xrt/drivers/CMakeFiles/drv_solarxr.dir/solarxr/protocol.c.o
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c: In function ‘read_solarxr_message_bundle’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:160:18: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  160 |                 *(flatbuffers_vector_t *)&out->data_feed_msgs = read_flatbuffers_vector(
+      |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:166:18: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  166 |                 *(flatbuffers_vector_t *)&out->rpc_msgs = read_flatbuffers_vector(
+      |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c: In function ‘read_solarxr_data_feed_message_header’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:206:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  206 |                         *(flatbuffers_vector_t *)&out->message.data_feed_update.devices = read_flatbuffers_vector(
+      |                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:212:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  212 |                         *(flatbuffers_vector_t *)&out->message.data_feed_update.synthetic_trackers =
+      |                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:219:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  219 |                         *(flatbuffers_vector_t *)&out->message.data_feed_update.bones = read_flatbuffers_vector(
+      |                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c: In function ‘read_solarxr_device_data’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:343:18: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  343 |                 *(flatbuffers_vector_t *)&out->trackers = read_flatbuffers_vector(
+      |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c: In function ‘read_solarxr_tracker_data’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:391:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  391 |                         *(flatbuffers_vector_t *)&out->info.display_name = read_flatbuffers_vector(
+      |                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[273/434] Building C object src/xrt/drivers/CMakeFiles/drv_solarxr.dir/solarxr/solarxr_ipc_socket.c.o
+[274/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_base.c.o
+[275/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_high_level_scratch.c.o
+[276/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_layer_accum.c.o
+[277/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_high_level_render.c.o
+[278/434] Building C object src/xrt/drivers/CMakeFiles/drv_solarxr.dir/solarxr/solarxr_device.c.o
+[279/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_render_cs.c.o
+[280/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_semaphore.c.o
+[281/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_scratch.c.o
+[282/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_render_gfx.c.o
+[283/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_sync.c.o
+[284/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_vulkan.c.o
+[285/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_swapchain.c.o
+[286/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_connection.c.o
+[287/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_compositor.c.o
+[288/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_device.c.o
+[289/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_future.c.o
+[290/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_instance.c.o
+[291/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_session.c.o
+[292/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_hmd.c.o
+[293/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_system.c.o
+[294/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_system_devices.c.o
+[295/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_bindings/b_oxr_generated_bindings.c.o
+[296/434] Linking CXX static library src/xrt/drivers/libdrv_arduino.a
+[297/434] Linking CXX static library src/xrt/drivers/libdrv_cemu.a
+[298/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_space_overseer.c.o
+[299/434] Linking CXX static library src/xrt/drivers/libdrv_daydream.a
+[300/434] Linking CXX static library src/xrt/drivers/libdrv_blubur_s1.a
+[301/434] Linking CXX static library src/xrt/drivers/libdrv_simulated.a
+[302/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/ipc_client_generated.c.o
+[303/434] Linking CXX static library src/xrt/drivers/libdrv_hdk.a
+[304/434] Linking CXX static library src/xrt/drivers/libdrv_hydra.a
+[305/434] Linking CXX static library src/xrt/drivers/libdrv_twrap.a
+[306/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_xdev.c.o
+[307/434] Linking CXX static library src/xrt/drivers/libdrv_pssense.a
+[308/434] Linking CXX static library src/xrt/drivers/libdrv_psmv.a
+[309/434] Linking CXX static library src/xrt/drivers/libdrv_ns.a
+[310/434] Linking CXX static library src/xrt/drivers/libdrv_remote.a
+[311/434] Linking CXX static library src/xrt/drivers/libdrv_pico_swan.a
+[312/434] Linking CXX static library src/xrt/drivers/libdrv_rokid.a
+[313/434] Linking CXX static library src/xrt/drivers/libdrv_rift.a
+[314/434] Linking CXX static library src/xrt/drivers/libdrv_rift_s.a
+[315/434] Linking CXX static library src/xrt/drivers/libdrv_vive.a
+[316/434] Linking CXX static library src/xrt/drivers/libdrv_v4l2.a
+[317/434] Linking CXX static library src/xrt/drivers/libdrv_steamvr_lh.a
+[318/434] Linking CXX static library src/xrt/drivers/libdrv_multi.a
+[319/434] Linking CXX static library src/xrt/drivers/libdrv_wmr.a
+[320/434] Linking CXX static library src/xrt/compositor/libcomp_util.a
+[321/434] Linking CXX static library src/xrt/drivers/libdrv_solarxr.a
+[322/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_settings.c.o
+[323/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_window_debug_image.c.o
+[324/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_compositor.c.o
+[325/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_window_vk_display.c.o
+[326/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_target_swapchain.c.o
+[327/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_renderer.c.o
+[328/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_mirror_to_debug_gui.c.o
+[329/434] Linking CXX static library src/xrt/compositor/libcomp_multi.a
+[330/434] Linking CXX static library src/xrt/ipc/libipc_client.a
+[331/434] Generating ipc_server_generated.h from protocol JSON description
+[332/434] Generating ipc_server_generated.c from protocol JSON description
+[333/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_window_direct.c.o
+[334/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_legacy.c.o
+[335/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_remote.c.o
+[336/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_lists.c.o
+[337/434] Building C object src/xrt/compositor/null/CMakeFiles/comp_null.dir/null_compositor.c.o
+[338/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_rgb_tracking.c.o
+[339/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_steamvr.c.o
+[340/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_simulated.c.o
+[341/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_rift_s.c.o
+[342/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_lighthouse.c.o
+[343/434] Linking CXX static library src/xrt/compositor/libcomp_client.a
+[344/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_wmr.c.o
+[345/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_north_star.c.o
+[346/434] Linking CXX static library src/xrt/compositor/libcomp_main.a
+[347/434] Linking CXX static library src/xrt/compositor/null/libcomp_null.a
+[348/434] Building C object src/xrt/targets/libmonado/CMakeFiles/monado.dir/monado.c.o
+[349/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_swapchain_vk.c.o
+[350/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_session_gfx_vk.c.o
+[351/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_future.c.o
+[352/434] Linking CXX static library src/xrt/state_trackers/prober/libst_prober.a
+[353/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_future.c.o
+[354/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_vulkan.c.o
+[355/434] Building C object src/xrt/ipc/CMakeFiles/ipc_server.dir/server/ipc_server_per_client_thread.c.o
+[356/434] Building C object src/xrt/ipc/CMakeFiles/ipc_server.dir/server/ipc_server_mainloop_linux.c.o
+[357/434] Building C object src/xrt/ipc/CMakeFiles/ipc_server.dir/ipc_server_generated.c.o
+[358/434] Linking CXX static library src/xrt/targets/common/libtarget_lists.a
+[359/434] Linking CXX shared library src/xrt/targets/libmonado/libmonado.so.25.1.0
+[360/434] Building C object src/xrt/targets/common/CMakeFiles/target_instance.dir/target_instance.c.o
+[361/434] Building C object src/xrt/targets/common/CMakeFiles/target_instance_no_comp.dir/target_instance_no_comp.c.o
+[362/434] Linking CXX static library src/xrt/compositor/libcomp_mock.a
+[363/434] Linking CXX static library src/xrt/state_trackers/oxr/libst_oxr.a
+[364/434] Linking CXX static library src/xrt/targets/common/libtarget_instance.a
+[365/434] Creating library symlink src/xrt/targets/libmonado/libmonado.so.25 src/xrt/targets/libmonado/libmonado.so
+[366/434] Building C object src/xrt/ipc/CMakeFiles/ipc_server.dir/server/ipc_server_process.c.o
+[367/434] Linking CXX static library src/xrt/targets/common/libtarget_instance_no_comp.a
+[368/434] Building C object src/xrt/targets/openxr/CMakeFiles/openxr_monado.dir/target.c.o
+[369/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_calibration_dump.c.o
+[370/434] Building C object src/xrt/targets/libmonado/CMakeFiles/libmonado-example.dir/example.c.o
+[371/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_lighthouse.c.o
+[372/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_info.c.o
+[373/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_probe.c.o
+[374/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_slambatch.c.o
+[375/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_main.c.o
+[376/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_test.c.o
+[377/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_calibrate.c.o
+[378/434] Building C object src/xrt/targets/service/CMakeFiles/monado-service.dir/main.c.o
+[379/434] Building C object src/xrt/ipc/CMakeFiles/ipc_server.dir/server/ipc_server_handler.c.o
+[380/434] Building C object src/xrt/targets/ctl/CMakeFiles/monado-ctl.dir/main.c.o
+[381/434] Linking CXX static library src/xrt/ipc/libipc_server.a
+[382/434] Building CXX object tests/CMakeFiles/tests_cxx_wrappers.dir/tests_cxx_wrappers.cpp.o
+[383/434] Building CXX object tests/CMakeFiles/tests_deque.dir/tests_deque.cpp.o
+[384/434] Building CXX object tests/CMakeFiles/tests_generic_callbacks.dir/tests_generic_callbacks.cpp.o
+[385/434] Building CXX object tests/CMakeFiles/tests_id_ringbuffer.dir/tests_id_ringbuffer.cpp.o
+[386/434] Building CXX object tests/CMakeFiles/tests_lowpass_float.dir/tests_lowpass_float.cpp.o
+[387/434] Building CXX object tests/CMakeFiles/tests_history_buf.dir/tests_history_buf.cpp.o
+[388/434] Building CXX object tests/CMakeFiles/tests_lowpass_integer.dir/tests_lowpass_integer.cpp.o
+[389/434] Building CXX object tests/CMakeFiles/tests_pacing.dir/tests_pacing.cpp.o
+[390/434] Building CXX object tests/CMakeFiles/tests_quatexpmap.dir/tests_quatexpmap.cpp.o
+[391/434] Building CXX object tests/CMakeFiles/tests_json.dir/tests_json.cpp.o
+[392/434] Building CXX object tests/CMakeFiles/tests_quat_change_of_basis.dir/tests_quat_change_of_basis.cpp.o
+[393/434] Building CXX object tests/CMakeFiles/tests_quat_swing_twist.dir/tests_quat_swing_twist.cpp.o
+[394/434] Building CXX object tests/CMakeFiles/tests_vector.dir/tests_vector.cpp.o
+[395/434] Building CXX object tests/CMakeFiles/tests_relation_chain.dir/tests_relation_chain.cpp.o
+[396/434] Building CXX object tests/CMakeFiles/tests_pose.dir/tests_pose.cpp.o
+[397/434] Building CXX object tests/CMakeFiles/tests_vec3_angle.dir/tests_vec3_angle.cpp.o
+[398/434] Building CXX object tests/CMakeFiles/tests_worker.dir/tests_worker.cpp.o
+[399/434] Building CXX object tests/CMakeFiles/tests_rational.dir/tests_rational.cpp.o
+[400/434] Generating ipc-structs.txt from protocol JSON description
+[401/434] Linking C executable src/xrt/targets/libmonado/libmonado-example
+[402/434] Linking CXX shared module src/xrt/targets/openxr/libopenxr_monado.so; Generating OpenXR runtime manifest named /home/psl/psl-build/build/monado-pico/src/build/openxr_monado-dev.json for build tree usage
+[403/434] Linking CXX executable src/xrt/targets/cli/monado-cli
+[404/434] Linking CXX executable src/xrt/targets/ctl/monado-ctl
+[405/434] Linking CXX executable src/xrt/targets/service/monado-service
+[406/434] Building CXX object tests/CMakeFiles/tests_comp_client_vulkan.dir/tests_comp_client_vulkan.cpp.o
+[407/434] Building CXX object tests/CMakeFiles/tests_uv_to_tangent.dir/tests_uv_to_tangent.cpp.o
+[408/434] Building CXX object tests/CMakeFiles/tests_input_transform.dir/tests_input_transform.cpp.o
+[409/434] Building CXX object tests/CMakeFiles/tests_pico_swan.dir/tests_pico_swan.cpp.o
+[410/434] Building CXX object src/external/CMakeFiles/xrt-external-catch2.dir/Catch2/catch_amalgamated.cpp.o
+[411/434] Linking CXX static library src/external/libxrt-external-catch2.a
+[412/434] Linking CXX executable tests/tests_deque
+[413/434] Linking CXX executable tests/tests_cxx_wrappers
+[414/434] Linking CXX executable tests/tests_generic_callbacks
+[415/434] Linking CXX executable tests/tests_history_buf
+[416/434] Linking CXX executable tests/tests_id_ringbuffer
+[417/434] Linking CXX executable tests/tests_json
+[418/434] Linking CXX executable tests/tests_lowpass_float
+[419/434] Linking CXX executable tests/tests_pacing
+[420/434] Linking CXX executable tests/tests_quatexpmap
+[421/434] Linking CXX executable tests/tests_lowpass_integer
+[422/434] Linking CXX executable tests/tests_quat_swing_twist
+[423/434] Linking CXX executable tests/tests_quat_change_of_basis
+[424/434] Linking CXX executable tests/tests_rational
+[425/434] Linking CXX executable tests/tests_vector
+[426/434] Linking CXX executable tests/tests_relation_chain
+[427/434] Linking CXX executable tests/tests_worker
+[428/434] Linking CXX executable tests/tests_pose
+[429/434] Linking CXX executable tests/tests_vec3_angle
+[430/434] Linking CXX executable tests/tests_comp_client_vulkan
+[431/434] Linking CXX executable tests/tests_uv_to_tangent
+[432/434] Linking CXX executable tests/tests_input_transform
+[433/434] Linking CXX executable tests/tests_pico_swan
+==> Entering fakeroot environment...
+==> Starting package()...
+-- Install configuration: "None"
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/libmonado.so.25.1.0
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/libmonado.so.25
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/libmonado.so
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/include/monado/monado.h
+-- Installing OpenXR runtime manifest with absolute path to library
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/share/openxr/1/openxr_monado.json
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/libopenxr_monado.so
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/bin/monado-cli
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/bin/monado-ctl
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/bin/monado-service
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/systemd/user/monado.socket
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/systemd/user/monado.service
+==> Tidying install...
+  -> Removing libtool files...
+  -> Removing static library files...
+  -> Purging unwanted files...
+  -> Stripping unneeded symbols from binaries and libraries...
+  -> Compressing man and info pages...
+==> Checking for packaging issues...
+==> Creating package "monado-pico"...
+  -> Generating .PKGINFO file...
+  -> Generating .BUILDINFO file...
+  -> Generating .MTREE file...
+  -> Compressing package...
+==> Leaving fakeroot environment.
+==> Finished making: monado-pico 25.1.0.r20261211.002953-1 (Fri Dec 11 00:35:12 2026)
+[psl-pkg 00:35:12] 生成 monado-pico-25.1.0.r20261211.002953-1-aarch64.pkg.tar.zst（1.3M）
+    Name            : monado-pico
+    Version         : 25.1.0.r20261211.002953-1
+    Architecture    : aarch64
+    Licenses        : LicenseRef-PSL-local-research
+    Provides        : monado=25.1.0
+    Depends On      : dbus  glibc  libgcc  libstdc++  libusb  systemd-libs  vulkan-icd-loader  zlib
+    Conflicts With  : monado
+    Installed Size  : 4163.56 KiB
+==> Adding package 'monado-pico-25.1.0.r20261211.002953-1-aarch64.pkg.tar.zst'
+  -> Computing checksums...
+  -> Creating 'desc' db entry...
+  -> Creating 'files' db entry...
+==> Creating updated database file 'psl-local.db.tar.gz'
+[psl 19:35:13] 已加入 psl-local：monado-pico 25.1.0.r20261211.002953-1（1.2 MiB，安装后 4.1 MiB；新包）
+[psl 19:35:13] local/pkgs/monado-pico 完成，用时 26 秒
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/pkg-nocheck/repo/psl-local/monado-pico-25.1.0.r20261211.002953-1-aarch64.pkg.tar.zst
+# exit code 0
+
+$ PSL_OUT=out/tmp/pkg-nocheck /usr/bin/python3 bin/psl pkg list
+名字         版本                       架构     下载大小  安装大小  构建时间          文件
+monado-pico  25.1.0.r20261211.002953-1  aarch64  1.2 MiB   4.1 MiB   2026-12-10 19:34  ok
+共 1 个包，下载 1.2 MiB，安装后 4.1 MiB（out/tmp/pkg-nocheck/repo/psl-local；sha256 已逐个核对）
+# exit code 0

@@ -1,0 +1,101 @@
+# psl.pkg 单元测试（tests/unit/test_pkg.py）和整套单元测试，Python 3.9（/usr/bin/python3）与 3.14（python3）
+# pkg.py sha256 a69a0db92455edf1  2026-12-11T00:31:45Z
+
+$ /usr/bin/python3 -m unittest -v tests/unit/test_pkg.py   # Python 3.9.6
+test_container_stamp_end_to_end (tests.unit.test_pkg.ContainerStepTest)
+宿主上模拟构建容器里的 $B：第一次是新包；输入没变 → skip；源码变了但版本没涨 → pkgrel + 1；静态版本回退 → 3。 ... ok
+test_has_pkgver_func_and_repo_list (tests.unit.test_pkg.ContainerStepTest) ... ok
+test_parse_srcinfo (tests.unit.test_pkg.ContainerStepTest) ... ok
+test_stamp_pkgbuild_is_what_makepkg_sources (tests.unit.test_pkg.ContainerStepTest) ... ok
+test_derived_version_went_down_is_bumped (tests.unit.test_pkg.DecideVersionTest) ... ok
+test_new_package (tests.unit.test_pkg.DecideVersionTest) ... ok
+test_newer_version_wins (tests.unit.test_pkg.DecideVersionTest) ... ok
+test_repair_broken_file_same_version (tests.unit.test_pkg.DecideVersionTest) ... ok
+test_static_older_pkgver_is_refused_unless_allowed (tests.unit.test_pkg.DecideVersionTest) ... ok
+test_static_same_pkgver_changed_content_is_bumped (tests.unit.test_pkg.DecideVersionTest) ... ok
+test_unchanged_inputs_keep_version_even_if_mtime_moved (tests.unit.test_pkg.DecideVersionTest) ... ok
+test_env_files_local_deps_and_links (tests.unit.test_pkg.InputsTest) ... ok
+test_is_junk (tests.unit.test_pkg.InputsTest) ... ok
+test_junk_does_not_count_but_content_does (tests.unit.test_pkg.InputsTest) ... ok
+test_src_dir_in_recipe_counts (tests.unit.test_pkg.InputsTest)
+项目自己的 src/ 是输入（不是 makepkg 的临时目录：BUILDDIR 另有位置）。 ... ok
+test_standard_dirs_exist_in_dependency_order (tests.unit.test_pkg.LayoutTest) ... ok
+test_work_is_mounted_only_for_local_recipes (tests.unit.test_pkg.LayoutTest) ... ok
+test_cleanup_superseded_and_orphans (tests.unit.test_pkg.RepoTest) ... ok
+test_cmd_list_flags_missing_and_mismatch (tests.unit.test_pkg.RepoTest) ... ok
+test_read_repo_and_verify (tests.unit.test_pkg.RepoTest) ... ok
+test_read_repo_empty_and_corrupt (tests.unit.test_pkg.RepoTest) ... ok
+test_rejected_by_repo_add (tests.unit.test_pkg.RepoTest)
+repo-add --prevent-downgrade 拒绝（数据库里仍是更新的版本）→ rejected，消息里给出正确的提示。 ... ok
+test_split_pkgfile (tests.unit.test_pkg.RepoTest) ... ok
+test_state_file_only_counts_matching_entries (tests.unit.test_pkg.RepoTest) ... ok
+test_parse_and_bump (tests.unit.test_pkg.VercmpTest) ... ok
+test_table (tests.unit.test_pkg.VercmpTest) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 0.087s
+
+OK
+# exit code 0
+
+$ python3 -m unittest -v tests/unit/test_pkg.py   # Python 3.14.3
+test_container_stamp_end_to_end (tests.unit.test_pkg.ContainerStepTest.test_container_stamp_end_to_end)
+宿主上模拟构建容器里的 $B：第一次是新包；输入没变 → skip；源码变了但版本没涨 → pkgrel + 1；静态版本回退 → 3。 ... ok
+test_has_pkgver_func_and_repo_list (tests.unit.test_pkg.ContainerStepTest.test_has_pkgver_func_and_repo_list) ... ok
+test_parse_srcinfo (tests.unit.test_pkg.ContainerStepTest.test_parse_srcinfo) ... ok
+test_stamp_pkgbuild_is_what_makepkg_sources (tests.unit.test_pkg.ContainerStepTest.test_stamp_pkgbuild_is_what_makepkg_sources) ... ok
+test_derived_version_went_down_is_bumped (tests.unit.test_pkg.DecideVersionTest.test_derived_version_went_down_is_bumped) ... ok
+test_new_package (tests.unit.test_pkg.DecideVersionTest.test_new_package) ... ok
+test_newer_version_wins (tests.unit.test_pkg.DecideVersionTest.test_newer_version_wins) ... ok
+test_repair_broken_file_same_version (tests.unit.test_pkg.DecideVersionTest.test_repair_broken_file_same_version) ... ok
+test_static_older_pkgver_is_refused_unless_allowed (tests.unit.test_pkg.DecideVersionTest.test_static_older_pkgver_is_refused_unless_allowed) ... ok
+test_static_same_pkgver_changed_content_is_bumped (tests.unit.test_pkg.DecideVersionTest.test_static_same_pkgver_changed_content_is_bumped) ... ok
+test_unchanged_inputs_keep_version_even_if_mtime_moved (tests.unit.test_pkg.DecideVersionTest.test_unchanged_inputs_keep_version_even_if_mtime_moved) ... ok
+test_env_files_local_deps_and_links (tests.unit.test_pkg.InputsTest.test_env_files_local_deps_and_links) ... ok
+test_is_junk (tests.unit.test_pkg.InputsTest.test_is_junk) ... ok
+test_junk_does_not_count_but_content_does (tests.unit.test_pkg.InputsTest.test_junk_does_not_count_but_content_does) ... ok
+test_src_dir_in_recipe_counts (tests.unit.test_pkg.InputsTest.test_src_dir_in_recipe_counts)
+项目自己的 src/ 是输入（不是 makepkg 的临时目录：BUILDDIR 另有位置）。 ... ok
+test_standard_dirs_exist_in_dependency_order (tests.unit.test_pkg.LayoutTest.test_standard_dirs_exist_in_dependency_order) ... ok
+test_work_is_mounted_only_for_local_recipes (tests.unit.test_pkg.LayoutTest.test_work_is_mounted_only_for_local_recipes) ... ok
+test_cleanup_superseded_and_orphans (tests.unit.test_pkg.RepoTest.test_cleanup_superseded_and_orphans) ... ok
+test_cmd_list_flags_missing_and_mismatch (tests.unit.test_pkg.RepoTest.test_cmd_list_flags_missing_and_mismatch) ... ok
+test_read_repo_and_verify (tests.unit.test_pkg.RepoTest.test_read_repo_and_verify) ... ok
+test_read_repo_empty_and_corrupt (tests.unit.test_pkg.RepoTest.test_read_repo_empty_and_corrupt) ... ok
+test_rejected_by_repo_add (tests.unit.test_pkg.RepoTest.test_rejected_by_repo_add)
+repo-add --prevent-downgrade 拒绝（数据库里仍是更新的版本）→ rejected，消息里给出正确的提示。 ... ok
+test_split_pkgfile (tests.unit.test_pkg.RepoTest.test_split_pkgfile) ... ok
+test_state_file_only_counts_matching_entries (tests.unit.test_pkg.RepoTest.test_state_file_only_counts_matching_entries) ... ok
+test_parse_and_bump (tests.unit.test_pkg.VercmpTest.test_parse_and_bump) ... ok
+test_table (tests.unit.test_pkg.VercmpTest.test_table) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 0.077s
+
+OK
+# exit code 0
+
+$ /usr/bin/python3 -m unittest discover -s tests/unit   # Python 3.9.6
+----------------------------------------------------------------------
+Ran 118 tests in 5.323s
+
+OK
+# exit code 0
+
+$ python3 -m unittest discover -s tests/unit   # Python 3.14.3
+----------------------------------------------------------------------
+Ran 118 tests in 4.395s
+
+OK
+# exit code 0
+
+$ /usr/bin/python3 -m py_compile psl/pkg.py local/pkgs/tests/run-runtime-check.py
+# exit code 0
+
+$ python3 -m py_compile psl/pkg.py local/pkgs/tests/run-runtime-check.py
+# exit code 0
+
+# psl.pkg.vercmp 与 SDK 里 pacman 自己的 vercmp 对照（同一批版本对，含 pacman 测试表和边界情况）
+pacman 7.1.0.r9.g54d9411-4
+compared 60 pairs with pacman vercmp: 0 mismatches
+# exit code 0

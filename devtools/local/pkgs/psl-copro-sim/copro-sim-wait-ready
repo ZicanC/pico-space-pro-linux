@@ -1,0 +1,17 @@
+#!/bin/bash
+# copro-sim-wait-ready <模拟器目录> [秒数，默认 10]：等 copro-sim 就绪（<目录>/ready 出现，ctl.sock、data.sock 在）。
+# psl-copro-sim.service 的 ExecStartPost= 用它：服务在模拟器真正能接客户端之后才算启动完成。
+set -euo pipefail
+dir=${1:-/run/copro-sim}
+secs=${2:-10}
+end=$((SECONDS + secs))
+while :; do
+  if [ -e "$dir/ready" ] && [ -S "$dir/ctl.sock" ] && [ -S "$dir/data.sock" ]; then
+    exit 0
+  fi
+  if [ "$SECONDS" -ge "$end" ]; then
+    echo "copro-sim 在 ${secs} 秒内没有就绪（$dir/ready）" >&2
+    exit 1
+  fi
+  sleep 0.05
+done

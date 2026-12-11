@@ -1,0 +1,41 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# 原厂 GKI 没有 devtmpfs：systemd 的 .device 单元永远不会 active，BindsTo/Requires/After 设备单元的服务
+# 会等 90 秒后以 “Dependency failed” 结束。drop-in 只能增加依赖、删不掉，所以从软件包自带的单元生成
+# /etc/systemd/system 下的完整覆盖版本：只去掉设备依赖，其余与软件包一字不差。
+# 软件包安装/升级/卸载这些单元时，由 /usr/share/libalpm/hooks/20-psl-unit-overrides.hook 重新生成。
+# PSL 自己的补充（节点不存在时跳过、排序）放在各单元的 .d/ drop-in 里。
+# A1 自编内核打开 DEVTMPFS 后，删掉本脚本、hook 和生成的文件即可。
+# 用法：gen-unit-overrides [根目录]
+set -eu
+R=${1:-}
+U=$R/usr/lib/systemd/system
+E=$R/etc/systemd/system
+MARK='# psl-gen-unit-overrides'
+rc=0
+
+gen() {	# $1=单元名，其余参数=sed 表达式
+	u=$1; shift
+	if [ ! -f "$U/$u" ]; then
+		# 软件包已卸载：只删我们生成的（带标记的）覆盖文件
+		if [ -f "$E/$u" ] && grep -q "^$MARK" "$E/$u"; then rm -f "$E/$u"; fi
+		return 0
+	fi
+	{
+		echo "$MARK：由 /usr/lib/psl/gen-unit-overrides 从 /usr/lib/systemd/system/$u 生成，"
+		echo "# 只去掉了设备单元依赖（原厂内核没有 devtmpfs）。不要手改：补充写进 $u.d/ 的 drop-in。"
+		sed "$@" "$U/$u"
+	} > "$E/$u.tmp"
+	if grep -Eq '^(BindsTo|Requires|Requisite|After|PartOf|Upholds|WantedBy|RequiredBy|UpheldBy)=.*\.device' "$E/$u.tmp"; then
+		echo "gen-unit-overrides: $u 里还有设备单元依赖（上游单元格式变了？），保留原来的文件" >&2
+		rm -f "$E/$u.tmp"; rc=1; return 0
+	fi
+	mv -f "$E/$u.tmp" "$E/$u"
+}
+
+mkdir -p "$E"
+gen serial-getty@.service \
+	-e '/^BindsTo=dev-%i\.device$/d' -e 's/^After=dev-%i\.device /After=/'
+gen wpa_supplicant-nl80211@.service \
+	-e '/^Requires=sys-subsystem-net-devices-%i\.device$/d' -e '/^After=sys-subsystem-net-devices-%i\.device$/d'
+exit $rc

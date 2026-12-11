@@ -1,0 +1,53 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Generic /init of the module load tests: mount the pseudo filesystems, run /scenario.sh,
+# report taint and suspicious kernel messages, power off.  The stock kernel has no devtmpfs:
+# /dev/console and /dev/null are in the archive, everything else is made with mknod.
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t debugfs debugfs /sys/kernel/debug
+mount -t tmpfs tmpfs /tmp
+echo "PSL-INIT: start kernel=$(uname -r) uptime=$(cut -d' ' -f1 /proc/uptime)s tainted=$(cat /proc/sys/kernel/tainted)"
+echo "PSL-INIT: cmdline: $(cat /proc/cmdline)"
+
+# mkdevnode NAME: create /dev/NAME from /sys/class/*/NAME/dev
+mkdevnode() {
+	for d in /sys/class/*/"$1"/dev; do
+		[ -f "$d" ] || continue
+		mm=$(cat "$d")
+		mknod "/dev/$1" c "${mm%%:*}" "${mm##*:}" && echo "PSL-INIT: mknod /dev/$1 c $mm"
+		return 0
+	done
+	echo "PSL-INIT: no /sys/class/*/$1/dev"
+	return 1
+}
+
+# load FILE [args]: insmod with a uniform result line
+load() {
+	f=$1; shift
+	if out=$(insmod "/lib/modules/$f" "$@" 2>&1); then
+		echo "PSL-LOAD: OK   $f"
+	else
+		echo "PSL-LOAD: FAIL $f: $out"
+	fi
+}
+
+# unload NAME
+unload() {
+	if out=$(rmmod "$1" 2>&1); then
+		echo "PSL-UNLOAD: OK   $1"
+	else
+		echo "PSL-UNLOAD: FAIL $1: $out"
+	fi
+}
+
+. /scenario.sh
+echo "PSL-INIT: scenario done"
+echo "PSL-INIT: tainted=$(cat /proc/sys/kernel/tainted)"
+echo "== kernel messages that would indicate an ABI problem (CFI, versions, symbols, oops)"
+dmesg | grep -i -E "cfi|disagrees|unknown symbol|protected symbol|exports protected|exports duplicate|invalid module format|version magic|bug:|oops|warning:|call trace|tainting|taints kernel" \
+	|| echo "(none)"
+echo "PSL-INIT: end"
+sync
+poweroff -f

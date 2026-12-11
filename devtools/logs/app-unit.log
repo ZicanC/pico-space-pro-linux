@@ -1,0 +1,173 @@
+# unit tests and Python checks for the app area, final code (2026-12-10 19:01:15); scripts appended at the end
+# psl/project.py sha256 9cd8720ca9d71183, tests/unit/test_project.py sha256 113fbec0fc846c68
+
+== Python 3.9.6: ast.parse(feature_version=(3,9)) + compile with -W error
+  ok: psl/project.py
+  ok: tests/unit/test_project.py
+== Python 3.9.6: python -m unittest -v tests.unit.test_project
+  test_not_executable_warns (tests.unit.test_project.BuildNoneTest) ... ok
+  test_success_then_failures_keep_previous_install (tests.unit.test_project.BuildNoneTest) ... ok
+  test_newline_and_shape (tests.unit.test_project.CheckNameTest) ... ok
+  test_reserved_cmake_targets (tests.unit.test_project.CheckNameTest) ... ok
+  test_cmake_debug_quoting_and_install_new (tests.unit.test_project.ContainerScriptTest) ... ok
+  test_cmake_release_clean_and_stray_files (tests.unit.test_project.ContainerScriptTest) ... ok
+  test_failed_build_leaves_install_alone (tests.unit.test_project.ContainerScriptTest) ... ok
+  test_meson_and_make (tests.unit.test_project.ContainerScriptTest) ... ok
+  test_bad (tests.unit.test_project.DeployDirTest) ... ok
+  test_good (tests.unit.test_project.DeployDirTest) ... ok
+  test_normalised_value_reaches_deploy (tests.unit.test_project.DeployDirTest)
+  deploy 用的是 load_project 的结果：规范化后的 deploy_dir 和 run。 ... ok
+  test_explicit_paths (tests.unit.test_project.FindRootTest) ... ok
+  test_load_project_fields_and_build_type (tests.unit.test_project.FindRootTest) ... ok
+  test_search_upwards (tests.unit.test_project.FindRootTest) ... ok
+  test_find_recipe (tests.unit.test_project.LocalRepoTest) ... ok
+  test_newest_local_packages (tests.unit.test_project.LocalRepoTest) ... ok
+  test_pkg_file_re (tests.unit.test_project.LocalRepoTest) ... ok
+  test_resolve_sdk_deps (tests.unit.test_project.LocalRepoTest) ... ok
+  test_unbuilt_local_dep_gives_pkg_build_hint_before_docker (tests.unit.test_project.LocalRepoTest) ... ok
+  test_bad_names (tests.unit.test_project.ManifestTest) ... ok
+  test_defaults (tests.unit.test_project.ManifestTest) ... ok
+  test_full_manifest_is_kept_and_normalised (tests.unit.test_project.ManifestTest) ... ok
+  test_lists_env_service (tests.unit.test_project.ManifestTest) ... ok
+  test_not_an_object (tests.unit.test_project.ManifestTest) ... ok
+  test_run (tests.unit.test_project.ManifestTest) ... ok
+  test_bad_names_and_unknown_template (tests.unit.test_project.NewProjectTest) ... ok
+  test_failures_leave_nothing_behind (tests.unit.test_project.NewProjectTest) ... ok
+  test_real_templates_render_cleanly (tests.unit.test_project.NewProjectTest) ... ok
+  test_success_and_permissions (tests.unit.test_project.NewProjectTest) ... ok
+  test_pacman_vectors_both_directions (tests.unit.test_project.VercmpTest) ... ok
+  
+  ----------------------------------------------------------------------
+  Ran 30 tests in 1.191s
+  
+  OK
+
+== Python 3.14.3: ast.parse(feature_version=(3,9)) + compile with -W error
+  ok: psl/project.py
+  ok: tests/unit/test_project.py
+== Python 3.14.3: python -m unittest -v tests.unit.test_project
+  test_not_executable_warns (tests.unit.test_project.BuildNoneTest.test_not_executable_warns) ... ok
+  test_success_then_failures_keep_previous_install (tests.unit.test_project.BuildNoneTest.test_success_then_failures_keep_previous_install) ... ok
+  test_newline_and_shape (tests.unit.test_project.CheckNameTest.test_newline_and_shape) ... ok
+  test_reserved_cmake_targets (tests.unit.test_project.CheckNameTest.test_reserved_cmake_targets) ... ok
+  test_cmake_debug_quoting_and_install_new (tests.unit.test_project.ContainerScriptTest.test_cmake_debug_quoting_and_install_new) ... ok
+  test_cmake_release_clean_and_stray_files (tests.unit.test_project.ContainerScriptTest.test_cmake_release_clean_and_stray_files) ... ok
+  test_failed_build_leaves_install_alone (tests.unit.test_project.ContainerScriptTest.test_failed_build_leaves_install_alone) ... ok
+  test_meson_and_make (tests.unit.test_project.ContainerScriptTest.test_meson_and_make) ... ok
+  test_bad (tests.unit.test_project.DeployDirTest.test_bad) ... ok
+  test_good (tests.unit.test_project.DeployDirTest.test_good) ... ok
+  test_normalised_value_reaches_deploy (tests.unit.test_project.DeployDirTest.test_normalised_value_reaches_deploy)
+  deploy 用的是 load_project 的结果：规范化后的 deploy_dir 和 run。 ... ok
+  test_explicit_paths (tests.unit.test_project.FindRootTest.test_explicit_paths) ... ok
+  test_load_project_fields_and_build_type (tests.unit.test_project.FindRootTest.test_load_project_fields_and_build_type) ... ok
+  test_search_upwards (tests.unit.test_project.FindRootTest.test_search_upwards) ... ok
+  test_find_recipe (tests.unit.test_project.LocalRepoTest.test_find_recipe) ... ok
+  test_newest_local_packages (tests.unit.test_project.LocalRepoTest.test_newest_local_packages) ... ok
+  test_pkg_file_re (tests.unit.test_project.LocalRepoTest.test_pkg_file_re) ... ok
+  test_resolve_sdk_deps (tests.unit.test_project.LocalRepoTest.test_resolve_sdk_deps) ... ok
+  test_unbuilt_local_dep_gives_pkg_build_hint_before_docker (tests.unit.test_project.LocalRepoTest.test_unbuilt_local_dep_gives_pkg_build_hint_before_docker) ... ok
+  test_bad_names (tests.unit.test_project.ManifestTest.test_bad_names) ... ok
+  test_defaults (tests.unit.test_project.ManifestTest.test_defaults) ... ok
+  test_full_manifest_is_kept_and_normalised (tests.unit.test_project.ManifestTest.test_full_manifest_is_kept_and_normalised) ... ok
+  test_lists_env_service (tests.unit.test_project.ManifestTest.test_lists_env_service) ... ok
+  test_not_an_object (tests.unit.test_project.ManifestTest.test_not_an_object) ... ok
+  test_run (tests.unit.test_project.ManifestTest.test_run) ... ok
+  test_bad_names_and_unknown_template (tests.unit.test_project.NewProjectTest.test_bad_names_and_unknown_template) ... ok
+  test_failures_leave_nothing_behind (tests.unit.test_project.NewProjectTest.test_failures_leave_nothing_behind) ... ok
+  test_real_templates_render_cleanly (tests.unit.test_project.NewProjectTest.test_real_templates_render_cleanly) ... ok
+  test_success_and_permissions (tests.unit.test_project.NewProjectTest.test_success_and_permissions) ... ok
+  test_pacman_vectors_both_directions (tests.unit.test_project.VercmpTest.test_pacman_vectors_both_directions) ... ok
+  
+  ----------------------------------------------------------------------
+  Ran 30 tests in 1.086s
+  
+  OK
+
+== whole suite (python3 -m unittest discover -s tests/unit, as psl selftest runs it; the other test files belong to other owners)
+-- Python 3.9.6:
+  Ran 118 tests in 5.349s
+  OK
+-- Python 3.14.3:
+  Ran 118 tests in 4.397s
+  OK
+
+== CLI help renders (3.9.6)
+  psl new --help / psl build --help: ok
+
+== pacman vercmp vectors cross-checked against pacman's own vercmp in the SDK
+  pacman in the SDK: Pacman v7.1.0
+  98 comparisons (both directions of 49 vectors): pacman vercmp == expected == psl.project.vercmp for all: True
+  [exit 0]
+
+result: ALL PASS
+[exit 0]
+
+################ unit-checks.sh (verbatim)
+#!/bin/bash
+# Unit tests and Python checks for the app area (final code). usage: unit-checks.sh <devtools> <scripts dir>
+set -uo pipefail
+DT=$1
+S=$2
+cd "$DT" || exit 1
+export DOCKER_CONFIG=$(mktemp -d) && echo '{}' > "$DOCKER_CONFIG/config.json"
+FAIL=0
+TMPF=$(mktemp /private/tmp/claude-501/s/202885153847/scratchpad/app-fix/unit.XXXXXX)
+TMPV=$(mktemp /private/tmp/claude-501/s/202885153847/scratchpad/app-fix/vc.XXXXXX)
+for py in /usr/bin/python3 python3; do
+  echo; echo "== $($py --version 2>&1): ast.parse(feature_version=(3,9)) + compile with -W error"
+  $py -W error - <<'EOF' || FAIL=1
+import ast
+for f in ("psl/project.py", "tests/unit/test_project.py"):
+    with open(f) as fh:
+        src = fh.read()
+    ast.parse(src, feature_version=(3, 9))
+    compile(src, f, "exec")
+    print("  ok:", f)
+EOF
+  echo "== $($py --version 2>&1): python -m unittest -v tests.unit.test_project"
+  $py -m unittest -v tests.unit.test_project >"$TMPF" 2>&1 || FAIL=1
+  sed 's/^/  /' "$TMPF"
+done
+echo; echo "== whole suite (python3 -m unittest discover -s tests/unit, as psl selftest runs it; the other test files belong to other owners)"
+for py in /usr/bin/python3 python3; do
+  echo "-- $($py --version 2>&1):"
+  $py -m unittest discover -s tests/unit >"$TMPF" 2>&1
+  grep -E "^(Ran|OK|FAILED|FAIL:|ERROR:)" "$TMPF" | sed 's/^/  /'
+done
+rm -f "$TMPF"
+echo; echo "== CLI help renders (3.9.6)"
+/usr/bin/python3 bin/psl new --help >/dev/null && /usr/bin/python3 bin/psl build --help >/dev/null && echo "  psl new --help / psl build --help: ok" || FAIL=1
+echo; echo "== pacman vercmp vectors cross-checked against pacman's own vercmp in the SDK"
+/usr/bin/python3 "$S/vercmp-crosscheck.py" "$DT" "$DT/out/tmp/app-fix/vercmp" >"$TMPV" 2>&1; rc=$?
+sed 's/^/  /' "$TMPV"; echo "  [exit $rc]"; rm -f "$TMPV"
+[ $rc = 0 ] || FAIL=1
+printf '\nresult: %s\n' "$([ $FAIL = 0 ] && echo ALL PASS || echo SOME FAILED)"
+exit $FAIL
+
+################ vercmp-crosscheck.py (verbatim)
+"""Cross-check the vercmp vectors of tests/unit/test_project.py (and psl.project.vercmp) against pacman's own
+`vercmp` binary inside an SDK container. usage: python3 vercmp-crosscheck.py <devtools> <scratch dir under devtools/out/tmp>"""
+import subprocess, sys
+from pathlib import Path
+DT, W = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(DT)); sys.path.insert(0, str(DT / "tests" / "unit"))
+from psl import project as P  # noqa: E402
+from test_project import VERCMP_VECTORS  # noqa: E402
+W.mkdir(parents=True, exist_ok=True)
+pairs = []
+for a, b, want in VERCMP_VECTORS:
+    pairs += [(a, b, want), (b, a, -want)]
+(W / "pairs.txt").write_text("".join("%s %s\n" % (a, b) for a, b, _ in pairs))
+cp = subprocess.run([sys.executable, str(DT / "bin" / "psl"), "sdk", "run", "-w", str(W), "--", "bash", "-c",
+                     'pacman -V | grep -o "Pacman v[0-9.]*"; while read a b; do echo "$a $b $(vercmp "$a" "$b")"; done < pairs.txt'],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+lines = cp.stdout.splitlines()
+print("pacman in the SDK: %s" % lines[0].strip())
+real = {(l.split()[0], l.split()[1]): int(l.split()[2]) for l in lines[1:] if len(l.split()) == 3}
+bad = [(a, b, want, real.get((a, b)), P.vercmp(a, b)) for a, b, want in pairs
+       if real.get((a, b)) != want or P.vercmp(a, b) != want]
+print("%d comparisons (both directions of %d vectors): pacman vercmp == expected == psl.project.vercmp for all: %s"
+      % (len(pairs), len(VERCMP_VECTORS), not bad))
+for x in bad:
+    print("  MISMATCH a=%s b=%s expected=%s pacman=%s psl=%s" % x)
+sys.exit(1 if bad or len(real) != len(set((a, b) for a, b, _ in pairs)) else 0)

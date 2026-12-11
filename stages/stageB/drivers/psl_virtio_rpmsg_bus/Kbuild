@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0
+# Mainline target only: verbatim copy of linux-6.12.58 drivers/rpmsg/
+# virtio_rpmsg_bus.c (+ rpmsg_internal.h) built as module psl_virtio_rpmsg_bus.
+# drivers/build.sh applies patches/*.patch (-p1, fuzz 0) to the staged copy;
+# the files in this directory stay byte-identical to upstream.
+-include $(src)/psl_target.mk
+ifneq ($(PSL_TARGET),mainline)
+$(error psl_virtio_rpmsg_bus: mainline target only, build with drivers/build.sh mainline)
+endif
+obj-m += psl_virtio_rpmsg_bus.o
+psl_virtio_rpmsg_bus-y := virtio_rpmsg_bus.o

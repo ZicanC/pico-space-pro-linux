@@ -1,0 +1,94 @@
+# psl sdk run / shell（命令原样记录，cwd = devtools；镜像 psl-sdk:8d017e20c6e0）
+$ python3 bin/psl sdk run -- sh -c pacman\ -Q\ \|\ wc\ -l\;\ gcc\ --version\ \|\ head\ -1\;\ cmake\ --version\ \|\ head\ -1\;\ pkg-config\ --modversion\ openxr\ vulkan\ eigen3\;\ id\;\ echo\ \"MAKEFLAGS=\$MAKEFLAGS\ CMAKE_BUILD_PARALLEL_LEVEL=\$CMAKE_BUILD_PARALLEL_LEVEL\"\;\ pwd\;\ sudo\ -n\ true\ \&\&\ echo\ sudo-ok\;\ command\ -v\ gdb\ gdbserver 
+# 开始 2026-12-10 18:59:15 EST；cwd=devtools
+--- stdout ---
+247
+gcc (GCC) 16.1.1 20260430
+cmake version 4.5.1
+1.1
+1.4.363
+5.0.1
+uid=1000(psl) gid=1000(psl) groups=1000(psl),998(wheel)
+MAKEFLAGS=-j6 CMAKE_BUILD_PARALLEL_LEVEL=6
+/work
+sudo-ok
+/usr/sbin/gdb
+/usr/sbin/gdbserver
+--- 退出码 0，用时 0.61 s ---
+
+$ python3 bin/psl sdk run -w out/tmp/sdk-run-test -- /work/my\ dir/run.sh arg\ with\ space 
+# 开始 2026-12-10 18:59:15 EST；cwd=devtools
+--- stdout ---
+run.sh in a dir with a space: /work/my dir/run.sh arg with space
+--- 退出码 0，用时 0.55 s ---
+
+$ python3 bin/psl sdk run -c echo\ \"\$PSL_SDK_MODE\ \$PSL_SDK_TOOLCHAIN\"\ \|\ tr\ a-z\ A-Z\;\ exit\ 4 
+# 开始 2026-12-10 18:59:16 EST；cwd=devtools
+--- stdout ---
+NATIVE /OPT/PSL-SDK/TOOLCHAIN.CMAKE
+--- 退出码 4，用时 0.57 s ---
+
+$ python3 bin/psl sdk run -- sh -c exit\ 5 
+# 开始 2026-12-10 18:59:16 EST；cwd=devtools
+--- stdout ---
+--- 退出码 5，用时 0.54 s ---
+
+$ bash -c echo\ piped-into-container\ \|\ python3\ bin/psl\ sdk\ run\ --\ cat 
+# 开始 2026-12-10 18:59:17 EST；cwd=devtools
+--- stdout ---
+piped-into-container
+--- 退出码 0，用时 0.56 s ---
+
+$ bash -c printf\ \"a\\nb\\nc\\n\"\ \|\ while\ read\ f\;\ do\ python3\ bin/psl\ sdk\ run\ -n\ --\ echo\ \"item\ \$f\"\;\ done 
+# 开始 2026-12-10 18:59:18 EST；cwd=devtools
+--- stdout ---
+item a
+item b
+item c
+--- 退出码 0，用时 1.18 s ---
+
+$ bash -c printf\ \"a\\nb\\nc\\n\"\ \|\ while\ read\ f\;\ do\ python3\ bin/psl\ sdk\ run\ --\ echo\ \"item\ \$f\ \(no\ -n\)\"\;\ done 
+# 开始 2026-12-10 18:59:19 EST；cwd=devtools
+--- stdout ---
+item a (no -n)
+--- 退出码 0，用时 0.55 s ---
+
+$ python3 bin/psl sdk run --root -- id -u 
+# 开始 2026-12-10 18:59:19 EST；cwd=devtools
+--- stdout ---
+0
+--- 退出码 0，用时 0.52 s ---
+
+$ env PSL_RUN_TEST=from-host python3 bin/psl sdk run -e FOO=bar\ baz -e PSL_RUN_TEST -- sh -c echo\ \"FOO=\$FOO\ PSL_RUN_TEST=\$PSL_RUN_TEST\" 
+# 开始 2026-12-10 18:59:20 EST；cwd=devtools
+--- stdout ---
+FOO=bar baz PSL_RUN_TEST=from-host
+--- 退出码 0，用时 0.54 s ---
+
+$ bash -c echo\ \'echo\ in-login-shell\ \$PSL_SDK_MODE\;\ exit\ 3\'\ \|\ python3\ bin/psl\ sdk\ shell 
+# 开始 2026-12-10 18:59:21 EST；cwd=devtools
+--- stdout ---
+in-login-shell native
+--- 退出码 3，用时 0.57 s ---
+
+$ python3 bin/psl sdk run -c true -- echo both 
+# 开始 2026-12-10 18:59:21 EST；cwd=devtools
+[psl 18:59:21] 错误: -c 和 -- 之后的命令只能给一个（-c '命令行' 由 bash -lc 解释；-- 之后的参数按 exec 形式原样执行）
+用法：psl sdk run [--root] [-n] [-w 目录] [-e 名字=值]… -- 命令 [参数…]
+  或：psl sdk run [--root] [-n] [-w 目录] [-e 名字=值]… -c '命令行'
+--- stdout ---
+--- 退出码 2，用时 0.32 s ---
+
+$ python3 bin/psl sdk run 
+# 开始 2026-12-10 18:59:22 EST；cwd=devtools
+[psl 18:59:22] 错误: 用法：psl sdk run [--root] [-n] [-w 目录] [-e 名字=值]… -- 命令 [参数…]
+  或：psl sdk run [--root] [-n] [-w 目录] [-e 名字=值]… -c '命令行'
+--- stdout ---
+--- 退出码 2，用时 0.31 s ---
+
+$ python3 bin/psl sdk run -- sh -c printf\ \'int\ main\(void\)\{return\ 0\;\}\'\ \>\ /tmp/a.c\ \&\&\ cc\ -g\ -o\ /tmp/a\ /tmp/a.c\ \&\&\ file\ /tmp/a 
+# 开始 2026-12-10 18:59:22 EST；cwd=devtools
+--- stdout ---
+/tmp/a: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=8aca056eea20a6ee44685092855720cdfb6fdf19, for GNU/Linux 3.7.0, with debug_info, not stripped
+--- 退出码 0，用时 0.58 s ---
+

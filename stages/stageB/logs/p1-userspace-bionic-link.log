@@ -1,0 +1,33 @@
+# p1-userspace: link check of the bionic driver-native variant (difftest/native/Makefile target bionic)
+# BIONIC_RT = runtime APEX bionic dir (read-only, link time only); output stays below out/
+2026-12-11T00:50:07Z
+make: Entering directory '/stageb/difftest/native'
+clang-19 --target=aarch64-linux-android30 -DTARGET_BIONIC -O2 -nostdinc -ffreestanding -fno-stack-protector \
+  -fPIC -fuse-ld=lld-19 -nostdlib -I/stageb/difftest/native/ -I/stageb/userspace/pico-copro/difftest -pie -fPIE -Wl,--dynamic-linker=/system/bin/linker64 -Wl,-z,now \
+  -o /stageb/out/userspace/bionic-check/driver-native-bionic /stageb/difftest/native/driver-native.c /stageb/userspace/pico-copro/difftest/crt_bionic.c /apex-rt/lib64/bionic/libc.so /apex-rt/lib64/bionic/libdl.so
+make: Leaving directory '/stageb/difftest/native'
+/stageb/out/userspace/bionic-check/driver-native-bionic: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, BuildID[sha1]=67b17492cf5eef2e0ec0d66aadb471337032c048, not stripped
+  0x0000000000000001 (NEEDED)     Shared library: [libc.so]
+  0x0000000000000001 (NEEDED)     Shared library: [libdl.so]
+undef:                 U __errno@LIBC
+undef:                 U __libc_init@LIBC
+undef:                 U access@LIBC
+undef:                 U atoi@LIBC
+undef:                 U clock_gettime@LIBC
+undef:                 U close@LIBC
+undef:                 U dlerror@LIBC
+undef:                 U dlopen@LIBC
+undef:                 U dlsym@LIBC
+undef:                 U dprintf@LIBC
+undef:                 U exit@LIBC
+undef:                 U getenv@LIBC
+undef:                 U memcpy@LIBC
+undef:                 U memset@LIBC
+undef:                 U mmap@LIBC
+undef:                 U open@LIBC
+undef:                 U read@LIBC
+undef:                 U strcmp@LIBC
+undef:                 U strlen@LIBC
+undef:                 U usleep@LIBC
+undef:                 U write@LIBC
+rc=0

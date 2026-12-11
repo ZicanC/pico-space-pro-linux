@@ -1,0 +1,90 @@
+# run-unit.sh 2026-12-11T00:41:33Z psl_vv_rsc.h sha256 dd65f856d0d1d1cb
+== gcc: gcc (Debian 14.2.0-19) 14.2.0 (-fsanitize=address,undefined)
+rsc_test: psl_vv_rsc.h parser (snapshot 0x180 bytes)
+  case cvdev_cnt 0                              -> cvdev_cnt < 1
+  case cvdev_cnt -1                             -> cvdev_cnt < 1
+  case cvdev_cnt 2 (entry 0 used)               -> ok
+  case cvdev_cnt 0x7fffffff                     -> ok
+  case chan_num -1                              -> chan_num outside 0..8
+  case chan_num 9 (stock: overlaps status)      -> chan_num outside 0..8
+  case chan_num 10 (stock: UBSAN panic)         -> chan_num outside 0..8
+  case chan_num 0x80000000                      -> chan_num outside 0..8
+  case chan_num 0                               -> ok
+  case chan_num 8                               -> ok
+  case peer_domain 1 (SH)                       -> peer_domain 1 (SH variant) not supported
+  case peer_domain 0 (local path)               -> peer_domain is not 4
+  case peer_domain 2                            -> peer_domain is not 4
+  case peer_domain 3                            -> peer_domain is not 4
+  case peer_domain 5                            -> peer_domain is not 4
+  case peer_domain 7 (stock: -19, wedged)       -> peer_domain is not 4
+  case peer_domain ~0                           -> peer_domain is not 4
+  case peer_ep 5 (unused)                       -> ok
+  case tx_chan 1                                -> peer_ipc_tx_chan is not 0
+  case tx_chan ~0                               -> peer_ipc_tx_chan is not 0
+  case rx_chan 1                                -> ok
+  case rx_chan 2                                -> ok
+  case rx_chan 3                                -> peer_ipc_rx_chan outside 0..2
+  case rx_chan ~0                               -> peer_ipc_rx_chan outside 0..2
+  case num 0                                    -> vring num not a power of two <= 0x200
+  case num 3                                    -> vring num not a power of two <= 0x200
+  case num 0x201                                -> vring num not a power of two <= 0x200
+  case num 0x400                                -> vring num not a power of two <= 0x200
+  case num 0x80000000                           -> vring num not a power of two <= 0x200
+  case num 1                                    -> ok
+  case num 0x100                                -> ok
+  case align 0                                  -> vring align not a power of two in 4..4096
+  case align 2                                  -> vring align not a power of two in 4..4096
+  case align 3                                  -> vring align not a power of two in 4..4096
+  case align 0x18                               -> vring align not a power of two in 4..4096
+  case align 0x2000 (extra bound)               -> vring align not a power of two in 4..4096
+  case align 0x80000000                         -> vring align not a power of two in 4..4096
+  case align 4                                  -> ok
+  case align 0x1000                             -> ok
+  case status 7 (ignored by the parser)         -> ok
+  fuzz: 200000 tables, 48062 accepted; e0=48062 e1=0 e2=50140 e3=59850 e4=0 e5=0 e6=0 e7=22619 e8=6115 e9=13214
+RSC-TEST: PASS (488846 checks, 0 failures)
+== clang-19: Debian clang version 19.1.7 (3+b1) (-fsanitize=undefined, trap)
+rsc_test: psl_vv_rsc.h parser (snapshot 0x180 bytes)
+  case cvdev_cnt 0                              -> cvdev_cnt < 1
+  case cvdev_cnt -1                             -> cvdev_cnt < 1
+  case cvdev_cnt 2 (entry 0 used)               -> ok
+  case cvdev_cnt 0x7fffffff                     -> ok
+  case chan_num -1                              -> chan_num outside 0..8
+  case chan_num 9 (stock: overlaps status)      -> chan_num outside 0..8
+  case chan_num 10 (stock: UBSAN panic)         -> chan_num outside 0..8
+  case chan_num 0x80000000                      -> chan_num outside 0..8
+  case chan_num 0                               -> ok
+  case chan_num 8                               -> ok
+  case peer_domain 1 (SH)                       -> peer_domain 1 (SH variant) not supported
+  case peer_domain 0 (local path)               -> peer_domain is not 4
+  case peer_domain 2                            -> peer_domain is not 4
+  case peer_domain 3                            -> peer_domain is not 4
+  case peer_domain 5                            -> peer_domain is not 4
+  case peer_domain 7 (stock: -19, wedged)       -> peer_domain is not 4
+  case peer_domain ~0                           -> peer_domain is not 4
+  case peer_ep 5 (unused)                       -> ok
+  case tx_chan 1                                -> peer_ipc_tx_chan is not 0
+  case tx_chan ~0                               -> peer_ipc_tx_chan is not 0
+  case rx_chan 1                                -> ok
+  case rx_chan 2                                -> ok
+  case rx_chan 3                                -> peer_ipc_rx_chan outside 0..2
+  case rx_chan ~0                               -> peer_ipc_rx_chan outside 0..2
+  case num 0                                    -> vring num not a power of two <= 0x200
+  case num 3                                    -> vring num not a power of two <= 0x200
+  case num 0x201                                -> vring num not a power of two <= 0x200
+  case num 0x400                                -> vring num not a power of two <= 0x200
+  case num 0x80000000                           -> vring num not a power of two <= 0x200
+  case num 1                                    -> ok
+  case num 0x100                                -> ok
+  case align 0                                  -> vring align not a power of two in 4..4096
+  case align 2                                  -> vring align not a power of two in 4..4096
+  case align 3                                  -> vring align not a power of two in 4..4096
+  case align 0x18                               -> vring align not a power of two in 4..4096
+  case align 0x2000 (extra bound)               -> vring align not a power of two in 4..4096
+  case align 0x80000000                         -> vring align not a power of two in 4..4096
+  case align 4                                  -> ok
+  case align 0x1000                             -> ok
+  case status 7 (ignored by the parser)         -> ok
+  fuzz: 200000 tables, 48062 accepted; e0=48062 e1=0 e2=50140 e3=59850 e4=0 e5=0 e6=0 e7=22619 e8=6115 e9=13214
+RSC-TEST: PASS (488846 checks, 0 failures)
+UNIT: PASS

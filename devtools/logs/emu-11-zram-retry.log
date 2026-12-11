@@ -1,0 +1,44 @@
+# psl-zram 失败后重试（诊断启动：第一次在设置 disksize 之后失败）  2026-12-11T00:11:53Z
+# 新实例：rootfs 快照在这次 start 里重新克隆、核对（上一步 reset 已删掉）
+$ python3 zram_diag.py <devtools>   # emu.start("emu-dev", backend="copro-sim", ssh_port=2250, fresh=True) + 诊断 drop-in
+[psl 19:11:53] 已克隆 rootfs（0.00 秒，零拷贝），核对快照的 sha256（4.0 GiB）……
+[psl 19:11:55] rootfs 快照 out/emu/_base/rootfs-b35b37a875dfb07a.ext4（sha256 b35b37a875df，核对用了 2.2 秒）
+[psl 19:11:55] 已创建覆盖层 out/emu/emu-dev/root.qcow2 → out/emu/_base/rootfs-b35b37a875dfb07a.ext4（只读后备）
+[psl 19:11:56] 伪 vendor_boot ramdisk：out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.cpio.lz4（virtio_blk.ko lz4_compress.ko zsmalloc.ko zram.ko，49734 字节）
+[psl 19:11:56] 启动模拟器 emu-dev（后端 copro-sim，4 核 / 2048 MiB，TCG；SSH 端口 2250）
+[psl 19:12:17] SSH 可用：启动到 SSH 用了 21.2 秒
+SSH 可用：21.2 秒（后端 copro-sim）
+[退出码 0]
+$ psl shell -t emu:emu-dev -- sh -s < zram-checks.sh
+== psl-zram 的 drop-in（psl-emu.conf = psl 的缓解；zz-diag.conf = 这次诊断注入的失败）
+DropInPaths=/run/systemd/generator.early/psl-zram.service.d/psl-emu.conf /run/systemd/generator.early/psl-zram.service.d/zz-diag.conf
+== journalctl -b -u psl-zram（单调时间）
+[    8.651750] pico-swan systemd[1]: Starting PSL zram swap (no device units: stock GKI has no devtmpfs)...
+[    8.897598] pico-swan sh[448]: psl emu diag: simulated failure after setting zram0 disksize
+[    8.926872] pico-swan systemd[1]: psl-zram.service: Main process exited, code=exited, status=1/FAILURE
+[    8.927510] pico-swan systemd[1]: psl-zram.service: Failed to read pids.max for control group /system.slice/psl-zram.service, ignoring: No data available
+[    9.359037] pico-swan systemd[1]: psl-zram.service: Failed to read pids.max for control group /system.slice/psl-zram.service, ignoring: No data available
+[    9.359402] pico-swan systemd[1]: psl-zram.service: Failed with result 'exit-code'.
+[    9.384860] pico-swan systemd[1]: Failed to start PSL zram swap (no device units: stock GKI has no devtmpfs).
+[   14.434304] pico-swan systemd[1]: psl-zram.service: Scheduled restart job, restart counter is at 1.
+[   14.502142] pico-swan systemd[1]: Starting PSL zram swap (no device units: stock GKI has no devtmpfs)...
+[   15.595692] pico-swan sh[565]: zram 交换：/dev/zram0（991 MiB，算法 lz4）
+[   15.607654] pico-swan systemd[1]: Finished PSL zram swap (no device units: stock GKI has no devtmpfs).
+== 最终状态
+ActiveState=active Result=success NRestarts=1 
+== 交换设备与 zram 设备（重试应复用 zram0，不应多出 zram1）
+/dev/zram0 partition 991.2M 0B 100
+zram0 
+zram0 disksize=1039360000
+== 系统状态
+running
+== 关键路径：swap.target、local-fs.target 在 psl-zram 重试完成之前就已到达（单调时间，微秒；sshd 不排在 psl-zram 后面，时间仅供参考）
+psl-zram.service   15607359
+swap.target        9398540
+local-fs.target    10583582
+sshd.service       16315969
+[退出码 0]
+$ bin/psl emu stop --name emu-dev
+[psl 19:13:07] 关机：ssh sudo systemctl poweroff
+[psl 19:13:16] 模拟器 emu-dev 已停止（用时 9 秒，QEMU 退出码 0），容器已删除
+[退出码 0]

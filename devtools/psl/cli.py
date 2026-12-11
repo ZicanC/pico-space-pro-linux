@@ -1,0 +1,89 @@
+"""psl 命令行入口：每个模块提供 register(subparsers)，在这里按顺序挂上。
+
+模块与命令：
+  doctor   psl doctor
+  sdk      psl sdk build|shell|run|info
+  pkg      psl pkg build|list|install
+  project  psl new / psl build
+  emu      psl emu start|stop|status|console|reset
+  target   psl target … / psl shell
+  devkit   psl devkit install
+  deploy   psl deploy / run / logs / gdb / strace / trace
+  copro    psl copro …
+  image    psl image build|verify|info|flash / psl device …（刷写类硬禁用）
+  selftest psl selftest
+"""
+from __future__ import annotations
+
+import argparse
+import importlib
+import sys
+import traceback
+
+from psl import __version__
+from psl import common as C
+
+MODULES = ["doctor", "sdk", "pkg", "project", "emu", "target", "devkit", "deploy", "copro",
+           "image", "selftest"]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="psl",
+        description="PICO Space Linux 开发工具：SDK、虚拟设备、部署、调试、镜像。"
+                    "今天全部在 Docker/QEMU 里运行；同样的命令将来用于真机（psl 永远不刷写设备）。",
+    )
+    parser.add_argument("--version", action="version", version="psl " + __version__)
+    sub = parser.add_subparsers(dest="command", metavar="<命令>")
+    for name in MODULES:
+        try:
+            mod = importlib.import_module("psl." + name)
+            mod.register(sub)
+        except Exception as e:  # 某个模块坏了不影响其它命令
+            msg = "%s: %s" % (type(e).__name__, e)
+
+            def broken(args, _name=name, _msg=msg):
+                C.die("模块 psl.%s 加载失败：%s" % (_name, _msg))
+            p = sub.add_parser(name, help="（加载失败：%s）" % msg)
+            p.set_defaults(func=broken)
+            if C.VERBOSE:
+                traceback.print_exc()
+    return parser
+
+
+# 这些命令把第一个 `--` 之后的所有参数原样交给目标上的应用（psl run app -- --frames 5）
+SPLIT_AT_DASHDASH = {"run", "gdb", "strace"}
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    argv = list(sys.argv[1:] if argv is None else argv)
+    app_args = None
+    if argv and argv[0] in SPLIT_AT_DASHDASH and "--" in argv:
+        i = argv.index("--")
+        argv, app_args = argv[:i], argv[i + 1:]
+    args, rest = parser.parse_known_args(argv)
+    if app_args is not None:
+        args.app_args = app_args
+    if rest:
+        # 只有声明了 passthrough 的命令接受未知参数（例如 psl run … -- 应用参数）
+        if getattr(args, "passthrough", False):
+            args.rest = rest
+        else:
+            parser.error("无法识别的参数：%s" % " ".join(rest))
+    if not hasattr(args, "func"):
+        parser.print_help()
+        return 2
+    try:
+        rc = args.func(args)
+        return int(rc or 0)
+    except C.PslError as e:
+        C.error(str(e))
+        return e.code if isinstance(e.code, int) and e.code > 0 else 1
+    except KeyboardInterrupt:
+        C.error("已中断")
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

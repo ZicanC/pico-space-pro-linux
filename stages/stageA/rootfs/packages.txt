@@ -1,0 +1,67 @@
+# PICO Space Pro Linux 阶段 A 基础 rootfs 的顶层包列表。
+# 依赖闭包和精确版本记录在 packages.lock（rootfs/build-rootfs.sh --relock 生成）。
+# 不装内核包：阶段 A 用原厂 GKI 内核，模块来自原厂 vendor_dlkm/system_dlkm。
+# 选包时对照了 SteamOS（Steam Frame）的包集，并逐项核对原厂 GKI 的配置（见 README §6）。
+
+# 基础系统
+base
+archlinuxarm-keyring
+systemd-sysvcompat
+sudo
+less
+which
+bash-completion
+
+# 编辑器
+vim
+nano
+
+# 网络
+iproute2
+# iptables-legacy：原厂 GKI 没有 NF_TABLES，但有 IP_NF_IPTABLES/FILTER/NAT（nft 版 iptables 用不了）
+iptables-legacy
+iputils
+# iwd 不行：原厂 GKI 没有 CRYPTO_USER_API_HASH/SKCIPHER（AF_ALG）和 KEY_DH_OPERATIONS，iwd 依赖它们
+wpa_supplicant
+wireless-regdb
+openssh
+ca-certificates
+curl
+ethtool
+
+# 存储与文件系统（userdata 是 f2fs，super 内是 erofs/ext4；dmsetup 来自 device-mapper，systemd 的依赖已带上）
+e2fsprogs
+f2fs-tools
+dosfstools
+erofs-utils
+
+# 调试与硬件
+busybox
+kmod
+usbutils
+pciutils
+lsof
+strace
+htop
+evtest
+android-tools
+tmux
+tcpdump
+rsync
+trace-cmd
+
+# —— 刻意不装（阶段 A）——
+# btrfs-progs / squashfs-tools：原厂 GKI 没有 BTRFS_FS、SQUASHFS（SteamOS 的根是 btrfs，PSL 用 ext4/erofs）
+# mkinitcpio / mkinitcpio-busybox：initramfs 在宿主机上构建成 init_boot（理由见 README §5.1）
+# uboot-tools / splctl：PICO 走高通 ABL，没有 U-Boot 环境
+# networkmanager：networkd + wpa_supplicant 足够（+69 MiB）
+# nftables / firewalld：NF_TABLES 未开
+# podman：USER_NS、PID_NS、SYSVIPC、POSIX_MQUEUE 都没有
+# bluez / pipewire：要先弄清原厂蓝牙上电/UART 和音频（AudioReach）路径
+# lvm2：只需要 dmsetup；lvm2 的 udev 规则和 monitor 服务会每次启动扫描所有 dm 设备
+# i2c-tools：原厂 GKI 没有 I2C_CHARDEV
+# man-db / man-pages：连带 perl/groff，约 92 MiB；super 的空间还不知道
+# linux-firmware*：设备固件由 OEM 签名，放在 vendor/modem 分区里，不能混入通用固件
+# zram-generator：它生成的 swap 单元绑定 dev-zram0.device，原厂没有 devtmpfs 时 systemd 的设备单元起不来
+#   （见 README §8.8），改用 PSL 自己的 psl-zram.service（直接写 sysfs + mkswap + swapon；zramctl 会等 udev，见 §5.3）
+# scx-scheds：sched_ext 调度器（+312 MiB），等 A5 再评估

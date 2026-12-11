@@ -1,0 +1,102 @@
+## copro_pcie
+  copro_pci_probe                    of_reserved_mem_device_init_by_idx       -
+  copro_pci_probe                    __of_parse_phandle_with_args             "qcom,iommu-group"
+  copro_pci_probe                    of_property_read_string                  "qcom,iommu-dma"
+  copro_pci_probe                    of_reserved_mem_device_release           -
+  copro_pci_remove_common            of_reserved_mem_device_release           -
+  copro_platform_probe               devm_of_icc_get                          "pcie_to_ddr"
+  copro_platform_probe               of_get_named_gpio                        "copro_wake-gpio"
+  copro_platform_probe               gpio_to_desc                             -
+## copro_liteipc
+  copro_ipc_probe                    of_property_read_variable_u32_array      "ipc-domain"
+  copro_ipc_probe                    of_property_read_variable_u32_array      "channel-count"
+  copro_ipc_probe                    of_property_read_variable_u32_array      "busy-retry-cnt"
+  copro_ipc_probe                    of_property_read_variable_u32_array      "busy-retry-interval-min"
+  copro_ipc_probe                    of_property_read_variable_u32_array      "busy-retry-interval-max"
+## copro_virtio
+  set_rsc_tbl_ready                  of_property_read_string                  "label"
+## copro_litequeue
+  (no lookup calls)
+## copro_literpc
+  (no lookup calls)
+## copro_pm
+  (no lookup calls)
+## hmd_pm
+  hmd_pm_wakeup_hmd                  pinctrl_select_state                     -
+  hmd_pm_probe                       devm_gpiod_get_optional                  "hmd_key"
+  hmd_pm_probe                       devm_pinctrl_get                         -
+  hmd_pm_probe                       pinctrl_lookup_state                     "gpio_config"
+  hmd_pm_probe                       pinctrl_lookup_state                     "irq_config"
+  hmd_wakeup_irq_handler             gpiod_get_value                          -
+## bd_event
+  (no lookup calls)
+## copro_boot
+  get_corpo_bootinfo_imaddr          of_find_compatible_node                  "qcom,msm-imem"
+  get_corpo_bootinfo_imaddr          of_iomap                                 -
+  copro_boot_ioctl                   of_find_compatible_node                  "qcom,msm-imem"
+  copro_boot_ioctl                   of_iomap                                 -
+  copro_boot_ioctl                   of_get_named_gpio                        -
+  copro_boot_ioctl                   gpio_request                             -
+  copro_boot_ioctl                   gpio_to_desc                             -
+  copro_boot_ioctl                   gpiod_get_raw_value                      -
+  copro_cmdline_read                 of_get_child_by_name                     "chosen"
+  copro_cmdline_read                 of_property_read_string_helper           "copro_bootargs"
+## copro_reset
+  get_reset_gpio                     of_get_named_gpio                        -
+  get_reset_gpio                     devm_gpio_request                        -
+  do_copro_clkdisable                gpio_to_desc                             -
+  reset_driver_probe                 of_property_read_string                  "hard_reset_enable"
+  reset_driver_probe                 gpio_to_desc                             -
+  reset_copro_task                   gpio_to_desc                             -
+  do_copro_warmrst                   gpio_to_desc                             -
+  do_copro_poweron                   gpio_to_desc                             -
+  reset_power_store                  gpio_to_desc                             -
+## copro_ramdump
+  ramdump_probe                      of_get_named_gpio                        "v2ap_err_gpio"
+  ramdump_probe                      devm_gpio_request_one                    -
+  ramdump_probe                      gpio_to_desc                             -
+## copro_thermal
+  copro_themal_probe                 of_find_node_by_name                     "thermal_array"
+  copro_themal_probe                 of_get_next_child                        -
+  copro_themal_probe                 of_property_read_variable_u32_array      "thermal-id"
+  copro_themal_probe                 of_property_read_string                  "thermal_name"
+  copro_themal_probe                 of_property_read_variable_u32_array      "sub_cnt"
+  copro_themal_probe                 of_find_node_by_name                     "thermal_sub_array"
+  copro_themal_probe                 of_property_read_string                  "thermal_subname"
+## copro_vtty
+  cpt_pdev_probe                     of_property_read_string                  "perm"
+  cpt_pdev_probe                     of_property_read_variable_u32_array      "serial"
+  cpt_pdev_probe                     of_property_read_string                  "rx_to_file"
+  cpt_pdev_probe                     of_property_read_variable_u32_array      "rx_mem"
+  cpt_pdev_probe                     of_property_read_variable_u32_array      "rx_interval"
+  cpt_pdev_probe                     of_property_read_variable_u32_array      "tx_mem"
+  cpt_pdev_probe                     of_property_read_variable_u32_array      "tx_interval"
+## copro_nv
+  (no lookup calls)
+## copro_rmtfs
+  (no lookup calls)
+## copro_mesh
+  (no lookup calls)
+## copro_sensor
+  (no lookup calls)
+## copro_als
+  (no lookup calls)
+## time_sync
+  (no lookup calls)
+## mspidev
+  spidev_of_check                    device_property_match_string             "compatible"  (x2 "spidev")
+  spidev_ioctl                       of_get_named_gpio                        "lcd_flash_en"
+  spidev_ioctl                       gpio_request                             -
+  spidev_ioctl                       gpio_to_desc                             -
+  spidev_probe                       of_property_read_string                  "dev_name"
+  spidev_probe                       of_property_read_variable_u32_array      "buf_size"
+  spidev_probe                       of_property_read_variable_u8_array       "spi-timing_type"
+  spidev_probe                       of_find_property                         "buf-reserve"
+## copro_common
+  (no lookup calls)
+## copro_diag
+  (no lookup calls)
+## copro_hdma
+  (no lookup calls)
+## copro_test
+  (no lookup calls)

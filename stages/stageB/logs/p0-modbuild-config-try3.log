@@ -1,0 +1,43 @@
+--- a/mm/Kconfig
++++ b/mm/Kconfig
+@@ -861,7 +861,10 @@
+ endchoice
+ 
+ config THP_SWAP
+-	def_bool y
++	# stock-compat: the stock kernel has "# CONFIG_THP_SWAP is not set" although every
++	# upstream dependency is met, so its (unpublished) tree must derive the value from
++	# a vendor option.  HYPERHOLD is a guess; only the resulting value matters here.
++	def_bool !HYPERHOLD
+ 	depends on TRANSPARENT_HUGEPAGE && ARCH_WANTS_THP_SWAP && SWAP && 64BIT
+ 	help
+ 	  Swap transparent huge pages in one piece, without splitting.
+patching file mm/Kconfig
+-ANDROID_BINDER_IPC_RUST m
+-ASHMEM_RUST y
+-BINDGEN_VERSION_TEXT "bindgen 0.69.5"
+-BLK_DEV_RUST_NULL n
+-HAVE_CFI_ICALL_NORMALIZE_INTEGERS_RUSTC y
+-HAVE_RUST y
+-RUST y
+-RUSTC_CLANG_LLVM_COMPATIBLE y
+-RUSTC_SUPPORTS_ARM64 y
+-RUSTC_VERSION_TEXT "rustc 1.82.0-dev (f6e511eec 2024-10-15) (Android Rust Toolchain version linux-12909517)"
+-RUST_BUILD_ASSERT_ALLOW n
+-RUST_DEBUG_ASSERTIONS n
+-RUST_FW_LOADER_ABSTRACTIONS n
+-RUST_INLINE_HELPERS y
+-RUST_IS_AVAILABLE y
+-RUST_OVERFLOW_CHECKS y
+-RUST_PHYLIB_ABSTRACTIONS n
+-THP_SWAP n
+ AS_VERSION 190001 -> 190107
+ CC_VERSION_TEXT "Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460)" -> "Debian clang version 19.1.7 (3+b1)"
+ CLANG_VERSION 190001 -> 190107
+ LLD_VERSION 190001 -> 190107
+ PAHOLE_VERSION 125 -> 130
+ RUSTC_LLVM_MAJOR_VERSION 19 -> 0
+ RUSTC_LLVM_VERSION 190001 -> 0
+ RUSTC_VERSION 108200 -> 0
++ASHMEM_C y
++CC_HAS_COUNTED_BY y

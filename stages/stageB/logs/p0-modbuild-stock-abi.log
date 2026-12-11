@@ -1,0 +1,53 @@
+== Image
+file size 0x2af2a00, header image_size 0x2c90000, text_offset 0x0
+banner: Linux version 6.12.58-android16-6-maybe-dirty-4k (kleaf@build-host) (Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460), LLD 19.0.1) #1 SMP PREEMPT Thu Dec  3 18:23:42 UTC 2026
+vermagic string in Image: 6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64
+__ksymtab      @0x19c4ff0  3598 entries
+__ksymtab_gpl  @0x19cf898  6355 entries
+__kcrctab      @0x19e227c  (derived: end of __ksymtab_gpl)
+__kcrctab_gpl  @0x19e5ab4
+__ksymtab_strings starts @0x19ebe00; lowest name pointer 0x19ebe00 -> layout check OK
+Image exports: 9953 (3598 normal, 6355 GPL-only, 74 with a namespace)
+
+== sorted string-pointer arrays (KIMAGE_VADDR 0xffffffc080000000)
+array @0x14ff720: 592 entries, 0 of them are Image exports; first __SCK__tp_func_9p_fid_ref last wwan_unregister_ops
+array @0x15009a0: 10245 entries, 9846 of them are Image exports; first ANDROID_GKI_memcg_stat_item last zstd_min_clevel
+permitted_symbol_imports[] @0x15009a0: 10245 entries
+protected_symbol_exports[] @0x14ff720: 592 entries
+u64 pair {protected count, permitted count} found in Image data: @0x2a53cf8
+raw BTF @0x1a31170 size 0x6b3a68 -> stock-vmlinux.btf
+
+== stock modules
+vendor_dlkm: 387 modules, 0 signed
+system_dlkm: 85 modules, 85 signed
+vendor_boot: 385 modules, 0 signed
+vermagic x857: 6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64
+.gnu.linkonce.this_module x746: size 0x640 align 64, init_module reloc @0x188, cleanup_module reloc @0x5f8
+.gnu.linkonce.this_module x57: size 0x640 align 64, init_module reloc @0x188, cleanup_module reloc @-
+.gnu.linkonce.this_module x52: size 0x640 align 64, init_module reloc @-, cleanup_module reloc @-
+.gnu.linkonce.this_module x2: size 0x640 align 64, init_module reloc @-, cleanup_module reloc @0x5f8
+modules with .BTF: 85; with __version_ext_crcs: 857; with __versions: 857
+module exports: 4220 distinct symbols (419 from signed modules, 3801 from unsigned)
+symbols exported both by the Image and by a module: 0 
+
+== cross-check: __versions of every stock module against the recovered export tables
+import records checked: 49966
+  ext_only_names: 69
+  match_module: 5888
+  match_vmlinux: 44078
+  undefined_without_version: 0
+  version_without_undefined: 0
+symbols seen with more than one CRC across modules: 0
+distinct symbols harvested from __versions (route a): 6421; of these Image exports: 4305, module exports: 2116
+Image exports never imported by any stock module (only recoverable by route b): 5648
+
+== GKI import/export policy lists embedded in the Image
+permitted imports: 10245; of these exported by the Image: 9846, by signed (GKI) modules: 355, by unsigned modules: 12, not exported anywhere we can see: 32
+Image exports NOT in the permitted list (exported only for GKI modules; an unsigned module gets 'Protected symbol'): 107
+exports of signed modules: 419, of which permitted for unsigned importers: 355
+imports of unsigned stock modules that resolve to Image/GKI-module symbols outside the permitted list: 0 
+protected exports: 592; exported by signed stock modules: 419; by the Image: 0; by unsigned modules: 0
+
+== outputs
+Module.symvers: 14173 lines (9953 Image exports + 4220 module exports; 0 module exports skipped)
+RESULT: OK - every CRC recorded in the stock modules agrees with the recovered tables

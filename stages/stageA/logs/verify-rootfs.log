@@ -1,0 +1,105 @@
+== 镜像: b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372  /out/psl-rootfs-aarch64.ext4
+PASS: SHA256SUMS 校验
+PASS: e2fsck -fn 无错误
+== chroot 基本检查
+PASS: uname/bash/coreutils 可执行
+PASS: 包数量与清单一致
+PASS: pacman -Dk（数据库一致性）
+PASS: pacman -Qkk（所有包文件完整性，37669 行输出）
+PASS: glibc 动态链接正常（sshd、sudo、systemctl）
+PASS: systemd 版本
+PASS: 关键 unit 存在
+PASS: 预设单元已启用
+PASS: machine-id 为空（首启生成）
+PASS: 无 SSH 主机密钥、无 pacman 密钥环（首启生成）
+PASS: 用户 psl 在 wheel，root 已锁定
+PASS: sudo 配置语法
+PASS: sshd 配置语法
+PASS: busybox mdev 可用（无 devtmpfs 兜底）
+PASS: locale 已生成
+PASS: Android 挂载点存在
+PASS: 没有内核包（阶段 A 用原厂内核）
+PASS: dmsetup/lpdump 可用（映射 super 用）
+PASS: pacman 本地库在 /usr/lib/psl/pacman（参照 SteamOS），/var 里没有
+PASS: iptables 是 legacy 后端，没有 nftables（原厂 GKI 没有 NF_TABLES）
+PASS: 没有 lvm2、i2c-tools、man-db
+PASS: headless 调试工具
+PASS: archlinux-keyring-wkd-sync.timer 已屏蔽、systemd-homed 未启用
+PASS: PSL 单元与工具（usb-gadget、boot-success、next-boot、bootstate）
+PASS: wpa_supplicant：覆盖单元与软件包相比只少了 2 行设备依赖，由 psl-wlan 拉起，没有配置就跳过
+PASS: coredump 不走 usermode helper（原厂 STATIC_USERMODEHELPER_PATH 为空）
+PASS: sshd 也认 /etc/ssh/authorized_keys.d/%u
+PASS: 默认目标 multi-user，休眠目标和 systemd-backlight 已屏蔽，电源键策略
+PASS: psl-hardware.target、温控、remoteproc、dump-info 已就位并启用
+PASS: 安全守护进程不会被 OOM 杀掉（thermal-guard、psl-devnodes）
+PASS: 温控：没有 thermal zone 时不报错
+PASS: 温控：正常温度 → ok
+PASS: 温控：soc 80 °C → WARN，风扇拉满、CPU 压到最低频
+PASS: 温控：外壳 53 °C → CRIT（单次只计数，不立即关机）
+PASS: 温控：接近设备树的 hot 触发点（减 5 °C）→ CRIT
+PASS: 温控：CRIT 一次后降温，CPU 与 GPU 限频都恢复
+PASS: 温控：关机前先在本服务 cgroup 之外布置强制关机兜底（systemd-run）
+PASS: 开发镜像：wheel 免密 sudo（psl 口令锁定、只能公钥登录）、串口 root 自动登录
+PASS: 参照 Steam Frame 的小改动：启动成功要求目标 active（Requisite）、补建家目录、WLAN 固定 MAC 策略、RT 不拉满频率
+PASS: create-homedir：家目录不存在时用 /etc/skel 建立，属主是 UID 1000 的用户
+PASS: core 文件目录所有用户可写（sticky），sshd 没有被调成 OOM 免杀（会传给所有会话）
+PASS: 原厂内核上必然失败的单元已屏蔽（coredumpd、binfmt automount），binfmt_misc 直接挂载
+PASS: sysctl：非特权 bpf 关闭、kmsg 不限速；journald 只把 notice 以上转发到 kmsg
+PASS: 没有 iwd（原厂 GKI 缺 AF_ALG/KEY_DH_OPERATIONS），有 wpa_supplicant
+PASS: zram 交换由 psl-zram 负责（不依赖设备单元、不用会等 udev 的 zramctl），没有 zram-generator
+PASS: serial-getty：覆盖单元与软件包相比只有设备依赖那 3 行差异，节点不存在时跳过，ttynull 已屏蔽
+PASS: gen-unit-overrides 重新生成的结果与镜像里一致，pacman hook 已就位
+PASS: gen-unit-overrides：上游单元格式变了时报错并保留原文件
+PASS: 没有安装 linux-firmware*（设备固件来自 vendor/modem 分区）
+PASS: journald 持久化且限额
+PASS: psl-factory-reset 在没有独立 var 时拒绝执行
+== 只读根变体（erofs）
+PASS: erofs SHA256SUMS 校验
+PASS: fsck.erofs（rootfs 自带的 erofs-utils）
+PASS: erofs 与 ext4 内容逐文件一致（29708 个文件）
+== pacman 联网工作（在可写副本里初始化密钥环、同步数据库）
+PASS: pacman-key --init/--populate
+PASS: pacman -Sy
+PASS: pacman -Si openssh
+PASS: pacman -Sw（下载并验签一个包）
+== systemd-nspawn 启动到 multi-user.target
+nspawn exit=0
+[  OK  ] Reached target Local dm-clone Devices.
+[  OK  ] Reached target Image Downloads.
+[  OK  ] Reached target Local Integrity Protected Volumes.
+[  OK  ] Reached target Path Units.
+[  OK  ] Reached target Remote Encrypted Volumes.
+[  OK  ] Reached target Remote File Systems.
+[  OK  ] Reached target Remote Integrity Protected Volumes.
+[  OK  ] Reached target Remote Verity Protected Volumes.
+[  OK  ] Reached target Slice Units.
+[  OK  ] Reached target Local Verity Protected Volumes.
+[  OK  ] Reached target Swaps.
+[  OK  ] Reached target Local Encrypted Volumes.
+[  OK  ] Reached target Preparation for Network.
+[  OK  ] Reached target Preparation for Local File Systems.
+[  OK  ] Reached target Network.
+[  OK  ] Reached target Host and Network Name Lookups.
+[  OK  ] Reached target System Time Set.
+[  OK  ] Reached target System Time Synchronized.
+[  OK  ] Reached target Local File Systems.
+[  OK  ] Reached target Virtual Machines and Containers.
+[  OK  ] Reached target PSL device integration (PICO Space Pro, stage A).
+[  OK  ] Reached target System Initialization.
+[  OK  ] Reached target Timer Units.
+[  OK  ] Reached target Socket Units.
+[  OK  ] Reached target Basic System.
+[  OK  ] Reached target Login Prompts.
+[  OK  ] Reached target SSH Access Available.
+[  OK  ] Reached target Multi-User System.
+[ 2759.972518] sh[197]: PSL-BOOTTEST state=running
+[ 2759.973452] sh[197]: PSL-BOOTTEST target=active
+[ 2759.977254] sh[197]: PSL-BOOTTEST Startup finished in 1.429s (userspace)
+[  OK  ] Reached target Unmount All Filesystems.
+[  OK  ] Reached target System Shutdown.
+[  OK  ] Reached target Late Shutdown Services.
+[  OK  ] Reached target System Power Off.
+PASS: nspawn: multi-user.target active，state=running（没有失败的单元）
+PASS: nspawn：没有单元文件诊断（未知键、解析失败等）和排序环
+== 结果: PASS=62 FAIL=0
+EXIT=0

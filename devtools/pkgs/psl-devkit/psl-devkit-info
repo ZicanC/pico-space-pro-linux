@@ -1,0 +1,74 @@
+#!/bin/bash
+# psl-devkit-info：PSL 开发层的诊断信息（版本、是否模拟器、OpenXR/Vulkan、Monado 和 copro-sim 的状态）。
+# 只读，任何一项查不到都不报错（退出码总是 0）。psl devkit status 会调用它。
+set -uo pipefail
+
+PKGS=(psl-devkit psl-emu-guest psl-emu-copro monado-pico psl-copro-sim pico-copro gdb openxr vulkan-icd-loader vulkan-swrast strace)
+ACTIVE_RUNTIME=/etc/xdg/openxr/1/active_runtime.json
+SIM_DIR=${COPRO_SIM_DIR:-/run/copro-sim}
+USER_NAME=psl
+
+section() { printf '== %s\n' "$*"; }
+item() { printf '  %-22s %s\n' "$1" "$2"; }
+
+section "系统"
+os=$( (. /etc/os-release 2>/dev/null && printf '%s' "${PRETTY_NAME:-?}") )
+item "内核" "$(uname -srm)"
+item "发行版" "${os:-?}"
+if [ -r /etc/psl/emulator ]; then
+  item "模拟器" "是（后端：$(head -n1 /etc/psl/emulator)）"
+else
+  item "模拟器" "否（没有 /etc/psl/emulator）"
+fi
+
+section "包"
+for p in "${PKGS[@]}"; do
+  v=$(pacman -Q "$p" 2>/dev/null | awk '{print $2}')
+  item "$p" "${v:-（未安装）}"
+done
+
+section "OpenXR"
+rt=${XR_RUNTIME_JSON:-$ACTIVE_RUNTIME}
+if [ -e "$rt" ]; then
+  real=$(readlink -f "$rt")
+  lib=$(sed -n 's/.*"library_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$real" | head -n1)
+  item "运行时清单" "$rt → $real"
+  item "运行时库" "${lib:-?}"
+  case "$lib" in
+    /*) [ -e "$lib" ] || item "" "警告：$lib 不存在" ;;
+  esac
+else
+  item "运行时清单" "（没有 $rt）"
+fi
+item "loader" "$(ls /usr/lib/libopenxr_loader.so.* 2>/dev/null | head -n1 || true)"
+
+section "Vulkan ICD"
+icds=$(ls /usr/share/vulkan/icd.d/ 2>/dev/null | tr '\n' ' ')
+item "icd.d" "${icds:-（没有 Vulkan 驱动；模拟器里由 psl-emu-guest 的 vulkan-swrast 提供）}"
+
+section "服务"
+item "psl-copro-sim.service" "$(systemctl is-active psl-copro-sim.service 2>/dev/null || true)"
+if id "$USER_NAME" >/dev/null 2>&1; then
+  uid=$(id -u "$USER_NAME")
+  if [ "$(id -u)" = "$uid" ]; then
+    export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$uid}
+    us=(systemctl --user)
+  else
+    us=(systemctl --user --machine="$USER_NAME@.host")
+  fi
+  item "monado.socket（$USER_NAME）" "$("${us[@]}" is-active monado.socket 2>/dev/null || true)"
+  item "monado.service（$USER_NAME）" "$("${us[@]}" is-active monado.service 2>/dev/null || true)"
+  item "linger" "$(ls /var/lib/systemd/linger 2>/dev/null | tr '\n' ' ')"
+  item "IPC 套接字" "$( [ -S "/run/user/$uid/monado_comp_ipc" ] && echo "/run/user/$uid/monado_comp_ipc" || echo '（没有）')"
+fi
+
+section "copro-sim"
+if [ -e "$SIM_DIR/ready" ]; then
+  item "状态" "就绪（$SIM_DIR）"
+  item "队列" "$(ls "$SIM_DIR/shm" 2>/dev/null | tr '\n' ' ')"
+elif command -v copro-sim >/dev/null 2>&1; then
+  item "状态" "没有运行（$SIM_DIR/ready 不存在）"
+else
+  item "状态" "没有安装"
+fi
+exit 0

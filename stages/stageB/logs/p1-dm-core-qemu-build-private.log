@@ -1,0 +1,27 @@
+[00:49:50] JOBS=4 volume=psl-stageb-qemu-core overlay=/stageb/qemu/wip/core/overlay
+[00:49:50] overlay: updated hw/misc/vivian/mock/vivian-rpmsg-mock.c
+[00:49:50] overlay: updated hw/misc/vivian/vivian-rpmsg.c
+[00:49:50] overlay: updated hw/misc/vivian/vivian-rpmsg.h
+[00:49:50] overlay: updated hw/misc/vivian/vivian-rsc.c
+[00:49:50] overlay: updated hw/misc/vivian/vivian-rsc.h
+[00:49:50] overlay: updated hw/misc/vivian/vivian-vq.c
+[00:49:50] overlay: updated hw/misc/vivian/vivian-vq.h
+[00:49:50] patches: 2 applied (3 upstream files changed)
+[00:49:50] TIMING overlay+patches 0.2 s
+ninja: Entering directory `/qemu-build/build'
+ninja: no work to do.
+[00:49:51] ninja -j4: pc-bios/dtb/bamboo.dtb pc-bios/dtb/canyonlands.dtb pc-bios/dtb/pegasos1.dtb pc-bios/dtb/pegasos2.dtb pc-bios/dtb/petalogix-ml605.dtb pc-bios/dtb/petalogix-s3adsp1800.dtb qemu-system-aarch64 trace/trace-events-all 
+ninja: Entering directory `/qemu-build/build'
+[1/8] Generating qemu-version.h with a custom command (wrapped by meson to capture output)
+[2/6] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-vq.c.o
+[3/6] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-rsc.c.o
+[4/6] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-rpmsg.c.o
+[5/6] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-ep.c.o
+[6/6] Linking target qemu-system-aarch64
+[00:49:52] TIMING build 1.1 s
+[00:49:52] TIMING install 0.1 s
+QEMU emulator version 11.1.4
+name "vivian-ep", bus PCI, desc "Vivian co-processor PCIe endpoint (stage B model)"
+[00:49:52] OVERLAY /stageb/qemu/wip/core/overlay (34 files)
+[00:49:52] SIZE src=179M build=159M install=49M state=1M binary=36M
+[00:49:52] TIMING total 1.4 s

@@ -1,0 +1,13 @@
+#!/bin/sh
+# 启动“面包屑”：一段紧凑的状态信息写进内核日志（kmsg），有 pmsg 时也写一行，没有串口时事后可查。
+# 参照 SteamOS 的 steamos-dump-info.service。用法：dump-info [start|stop]
+pm() { [ -c /dev/pmsg0 ] && echo "psl: $*" > /dev/pmsg0 2>/dev/null; return 0; }
+if [ "${1:-start}" = stop ]; then pm "clean shutdown $(date -u +%FT%TZ)"; exit 0; fi
+echo "psl-dump-info: $(. /etc/os-release; echo "$PRETTY_NAME") kernel=$(uname -r) uptime=$(cut -d' ' -f1 /proc/uptime)s"
+[ -r /run/psl/state ] && echo "psl-dump-info: state $(tr '\n' ' ' < /run/psl/state)"
+echo "psl-dump-info: modules deferred=$(grep -c '^deferred' /run/psl/modules.log 2>/dev/null) skipped=$(grep -c '^skipped' /run/psl/modules.log 2>/dev/null) failed=$(grep -c '^fail' /run/psl/modules.log 2>/dev/null)"
+echo "psl-dump-info: blockdev ro=$(cat /sys/class/block/*/ro 2>/dev/null | grep -c 1) thermal-zones=$(ls -d /sys/class/thermal/thermal_zone* 2>/dev/null | wc -l) $(PSL_THERMAL_DRYRUN=1 /usr/lib/psl/thermal-guard --once 2>/dev/null | tail -1)"
+for r in /sys/class/remoteproc/remoteproc*; do [ -e "$r/name" ] && echo "psl-dump-info: remoteproc $(cat "$r/name")=$(cat "$r/state")"; done
+echo "psl-dump-info: udc=$(ls /sys/class/udc 2>/dev/null | tr '\n' ' ') failed-units=$(systemctl --failed --no-legend --plain 2>/dev/null | wc -l)"
+pm "boot ok $(date -u +%FT%TZ) $(grep -s ROOT_CAND /run/psl/state)"
+exit 0

@@ -1,0 +1,19 @@
+## p0-dt run-all 2026-12-10T21:49:20Z
+extract-stock --all-swan: rc=0, 10 identical, 7 different variant(s)
+modof: rc=0, 24 modules
+qemu override test (debian): rc=0
+qemu override test (pinned): rc=0
+make-virt-dtb: rc=0; virt-copro.dtb b6f29fcc531892812fb9bd9b585905a9fb826e3fd4d1d6dc0e592d984e8ab8c9 virt-copro-qemu10.dtb 9e0932e723eb5416a10703a73db8907e7b5020d841f36b0953c919ed2982438c virt-copro.dtb b6f29fcc531892812fb9bd9b585905a9fb826e3fd4d1d6dc0e592d984e8ab8c9 virt-copro-qemu10.dtb 9e0932e723eb5416a10703a73db8907e7b5020d841f36b0953c919ed2982438c 
+check-virt-vs-stock: rc=0; stock nodes compared: 87; properties: CHANGED=12, DROPPED=4, MISSING=4, same=243
+boot stock topo0 qemu=pinned ep=vivian (run1): rc=0; RESULT stock: 31/31 checks passed
+boot stock topo0 qemu=pinned ep=vivian: rc=0; RESULT stock: 31/31 checks passed
+boot stock topo1 qemu=pinned ep=vivian: rc=0; RESULT stock: 32/32 checks passed
+boot stock topo2 qemu=pinned ep=vivian: rc=0; RESULT stock: 32/32 checks passed
+boot stock topo0 qemu=debian ep=testdev: rc=0; RESULT stock: 31/31 checks passed
+boot stock topo1 qemu=debian ep=testdev: rc=0; RESULT stock: 32/32 checks passed
+boot stock topo2 qemu=debian ep=testdev: rc=0; Binary file /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p0-dt-boot-stock-topo2.log matches
+boot stagea topo0 qemu=pinned ep=vivian: rc=0; RESULT stagea: 26/26 checks passed
+boot stageb topo0 qemu=pinned ep=vivian: rc=0; RESULT stageb: 26/26 checks passed
+## done 2026-12-10T21:57:34Z
+boot stock topo2 qemu=debian ep=testdev: re-read with grep -a (the log has one garbled console byte, plain grep called it binary): RESULT stock: 32/32 checks passed
+boot stock topo0 qemu=pinned ep=vivian: re-run 2026-12-10T22:04Z after trimming intermediates (make-virt-dtb.sh drops virt-base.dtb, boot-test.sh drops the initramfs): rc=0; RESULT stock: 31/31 checks passed; CHECK/PCIDEV/PDEV lines identical to run1; DTB sha256 unchanged

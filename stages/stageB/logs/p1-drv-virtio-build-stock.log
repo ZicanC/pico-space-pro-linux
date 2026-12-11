@@ -1,0 +1,46 @@
+# drivers/build.sh stock psl_vivian_virtio  2026-12-11T00:39:51Z
+# stock GKI via stock/modbuild (ACK tree in volume psl-stageb-ack), check_ko.py per module
+=== psl_vivian_virtio (stock/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/stock/psl_vivian_virtio
+      BTF [M] /tmp/extmod/psl_vivian_virtio/psl_vivian_virtio.ko
+    Skipping BTF generation for /tmp/extmod/psl_vivian_virtio/psl_vivian_virtio.ko due to unavailability of vmlinux
+  == psl_vivian_virtio.ko (name psl_vivian_virtio)
+    OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+    OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+    OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+    OK   signature      unsigned (as expected for out-of-tree modules)
+    OK   name           not a signed GKI module name
+    OK   imports        71/71 resolve with matching CRC and are permitted
+    OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+    OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+    OK   kcfi           cleanup_module id 0xe5c47d60, expected 0xe5c47d60 for _ZTSFvvE.normalized
+    OK   kcfi           init_module id 0x6fbb3035, expected 0x6fbb3035 for _ZTSFu3i32vE.normalized
+    OK   kcfi           psl_vv_bus_notify id 0xd5127a3b, expected 0xd5127a3b for _ZTSFu3i32P14notifier_blocku3u64PvE.normalized
+    OK   kcfi           psl_vv_chan_work id 0xa607748c, expected 0xa607748c for _ZTSFvP11work_structE.normalized
+    OK   kcfi           psl_vv_del_vqs id 0x34e84cdf, expected 0x34e84cdf for _ZTSFvP13virtio_deviceE.normalized
+    OK   kcfi           psl_vv_finalize_features id 0x995a7894, expected 0x995a7894 for _ZTSFu3i32P13virtio_deviceE.normalized
+    OK   kcfi           psl_vv_find_vqs id 0x5960cdbd, expected 0x5960cdbd for _ZTSFu3i32P13virtio_deviceu3u32PP9virtqueueP14virtqueue_infoP12irq_affinityE.normalized
+    OK   kcfi           psl_vv_get id 0x7ceded32, expected 0x7ceded32 for _ZTSFvP13virtio_deviceu3u32PvS1_E.normalized
+    OK   kcfi           psl_vv_get_features id 0x96c0d741, expected 0x96c0d741 for _ZTSFu3u64P13virtio_deviceE.normalized
+    OK   kcfi           psl_vv_get_status id 0xd1b2dd66, expected 0xd1b2dd66 for _ZTSFu2u8P13virtio_deviceE.normalized
+    OK   kcfi           psl_vv_kick_done id 0x5e718363, expected 0x5e718363 for _ZTSFvP11mbox_clientPvu3i32E.normalized
+    OK   kcfi           psl_vv_kick_prepare id 0x974478ce, expected 0x974478ce for _ZTSFvP11mbox_clientPvE.normalized
+    OK   kcfi           psl_vv_match_ctrl id 0x329a67bc, expected 0x329a67bc for _ZTSFu3i32P6devicePvE.normalized
+    OK   kcfi           psl_vv_notify id 0x35e0a9f2, expected 0x35e0a9f2 for _ZTSFu2u8P9virtqueueE.normalized
+    OK   kcfi           psl_vv_probe id 0x8c41b300, expected 0x8c41b300 for _ZTSFu3i32P16auxiliary_devicePK19auxiliary_device_idE.normalized
+    OK   kcfi           psl_vv_remove id 0x2a28ef62, expected 0x2a28ef62 for _ZTSFvP16auxiliary_deviceE.normalized
+    OK   kcfi           psl_vv_reset id 0x34e84cdf, expected 0x34e84cdf for _ZTSFvP13virtio_deviceE.normalized
+    OK   kcfi           psl_vv_rsc_work id 0xa607748c, expected 0xa607748c for _ZTSFvP11work_structE.normalized
+    OK   kcfi           psl_vv_rx id 0x974478ce, expected 0x974478ce for _ZTSFvP11mbox_clientPvE.normalized
+    OK   kcfi           psl_vv_set id 0x2a75ca80, expected 0x2a75ca80 for _ZTSFvP13virtio_deviceu3u32PKvS1_E.normalized
+    OK   kcfi           psl_vv_set_status id 0x2194cbb3, expected 0x2194cbb3 for _ZTSFvP13virtio_deviceu2u8E.normalized
+    OK   kcfi           psl_vv_stats_open id 0x9829071d, expected 0x9829071d for _ZTSFu3i32P5inodeP4fileE.normalized
+    OK   kcfi           psl_vv_stats_show id 0x433f470f, expected 0x433f470f for _ZTSFu3i32P8seq_filePvE.normalized
+    OK   kcfi           psl_vv_vdev_release id 0x6c81b8c8, expected 0x6c81b8c8 for _ZTSFvP6deviceE.normalized
+    OK   kcfi           psl_vv_vq0_work id 0xa607748c, expected 0xa607748c for _ZTSFvP11work_structE.normalized
+    OK   kcfi           psl_vv_vq1_work id 0xa607748c, expected 0xa607748c for _ZTSFvP11work_structE.normalized
+  RESULT: OK (0 failures)
+  build-ext-module.sh: OK -> /stageb/out/drivers/stock/psl_vivian_virtio
+=== summary (stock/base)
+  psl_vivian_virtio OK 388048 bytes
+DRIVERS-BUILD: PASS 1 module(s)

@@ -1,0 +1,29 @@
+[21:40:19] SHA-256 OK: 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
+[21:40:19] GPG 验签已做过（/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/cache/qemu/qemu-11.1.4.verified）
+[21:40:19] 创建 docker volume psl-stageb-qemu-scratch
+[21:40:19] 构建 qemu-11.1.4 (volume psl-stageb-qemu-scratch, JOBS=4, 日志 /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/qemu-build-full.log)
+[21:40:19] JOBS=4 volume=psl-stageb-qemu-scratch
+[21:40:19] extracting qemu-11.1.4 (new pin or empty volume: source, build and install trees are reset)
+[21:40:25] TIMING extract 5.9 s
+[21:40:25] overlay: updated hw/misc/vivian/Kconfig
+[21:40:25] overlay: updated hw/misc/vivian/meson.build
+[21:40:25] overlay: updated hw/misc/vivian/vivian-ep.c
+[21:40:25] overlay: updated hw/misc/vivian/vivian-ep.h
+[21:40:25] overlay: updated hw/misc/vivian/vivian-log.c
+[21:40:25] overlay: updated hw/misc/vivian/vivian-log.h
+[21:40:25] patches: updated hw/misc/Kconfig
+[21:40:25] patches: updated hw/misc/meson.build
+[21:40:25] patches: updated meson.build
+[21:40:25] patches: 2 applied (3 upstream files changed)
+[21:40:25] TIMING overlay+patches 0.1 s
+[21:40:25] configure: --prefix=/qemu-build/install --target-list=aarch64-softmmu --without-default-features --disable-download --enable-tcg --enable-fdt=system --disable-kvm --disable-docs --disable-tools --disable-guest-agent --disable-gtk --disable-sdl --disable-vnc --disable-opengl --disable-curses --disable-plugins --disable-rust --disable-debug-info --enable-werror --audio-drv-list=
+[21:40:35] TIMING configure 10.5 s
+[21:40:36] ninja -j4: pc-bios/dtb/bamboo.dtb pc-bios/dtb/canyonlands.dtb pc-bios/dtb/pegasos1.dtb pc-bios/dtb/pegasos2.dtb pc-bios/dtb/petalogix-ml605.dtb pc-bios/dtb/petalogix-s3adsp1800.dtb qemu-system-aarch64 trace/trace-events-all 
+[21:42:55] TIMING build 139.7 s
+[21:42:55] TIMING install 0.3 s
+QEMU emulator version 11.1.4
+name "vivian-ep", bus PCI, desc "Vivian co-processor PCIe endpoint (model skeleton)"
+[21:42:56] SIZE src=179M build=158M install=49M state=1M binary=36M
+[21:42:56] TIMING total 156.6 s
+[21:42:56] 完成：psl-stageb-qemu-scratch:/qemu-build/install/bin/qemu-system-aarch64（用 qemu/run-qemu.sh 运行）
+wall=157 s (host, incl. docker start + fetch check)

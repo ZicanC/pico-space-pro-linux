@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# initramfs 的 USB NCM telnet 登录程序（busybox telnetd -l）：标记“有人接手”（取消回退倒计时），
+# 先给出进 shell 的原因、日志尾和操作提示（参照 SteamOS initrd_shell 的救援控制台），
+# 会话结束时通知 /init 继续——包括断线：telnetd 关掉 pty 后内核给会话首进程发 SIGHUP，没有 trap 就直接死掉、
+# 不会写 telnet-done，/init 会一直等。/init 另外按 telnet-pid 检查这个进程还在不在。
+R=${PSL_RUN:-/run/psl}
+done_mark() { : > "$R/telnet-done"; }
+echo $$ > "$R/telnet-pid"
+: > "$R/stay"
+trap done_mark EXIT
+trap 'exit 1' HUP TERM INT
+echo "=== PSL initramfs 调试 shell"
+[ -s "$R/shell-reason" ] && echo "原因：$(cat "$R/shell-reason")"
+echo "--- $R/initramfs.log 最后 30 行："
+tail -n 30 "$R/initramfs.log" 2>/dev/null
+echo "---"
+echo "exit = 继续启动流程；psl-android = 退出后回 Android；完整日志 $R/initramfs.log，模块记录 $R/modules.log"
+sh -l

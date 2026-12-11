@@ -1,0 +1,20 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# psl-dynrun - run a dynamically linked glibc (aarch64) program with the
+# dynamic loader and libraries packed into /payload/lib
+# (build-initramfs.sh -L/-B, or copied there by hand).
+#
+#   psl-dynrun PROG [ARGS...]
+#
+# Equivalent to
+#   /payload/lib/ld-linux-aarch64.so.1 --library-path /payload/lib PROG [ARGS...]
+# PSL_LIB overrides the directory.  Children that PROG executes are NOT covered
+# by --library-path: a payload that runs dynamic children (e.g. strace -f PROG)
+# sets LD_LIBRARY_PATH=/payload/lib for that command itself; the initramfs has
+# /lib/ld-linux-aarch64.so.1 -> /payload/lib/ld-linux-aarch64.so.1 so that the
+# children's PT_INTERP resolves.
+L=${PSL_LIB:-/payload/lib}
+[ $# -ge 1 ] || { echo "usage: psl-dynrun PROG [ARGS...]" >&2; exit 2; }
+[ -x "$L/ld-linux-aarch64.so.1" ] || { echo "psl-dynrun: no loader $L/ld-linux-aarch64.so.1" >&2; exit 127; }
+exec "$L/ld-linux-aarch64.so.1" --library-path "$L" "$@"

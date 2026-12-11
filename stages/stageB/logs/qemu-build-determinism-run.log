@@ -1,0 +1,51 @@
+[21:51:56] initramfs 已是最新: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/out/initramfs.cpio
+# determinism test 2026-12-10T21:51:56Z: 4 runs per config, 2 in parallel
+# sha = sha256 of the transcript, sha-no-ts = same with the ' @<ns>' suffixes removed
+# all boots finished after 75 s
+t-smp1-1 rc=0 guest-done=yes lines=223 sha=82e97ce05c09 sha-no-ts=daebb559a780
+t-smp1-2 rc=0 guest-done=yes lines=223 sha=82e97ce05c09 sha-no-ts=daebb559a780
+t-smp1-3 rc=0 guest-done=yes lines=223 sha=82e97ce05c09 sha-no-ts=daebb559a780
+t-smp1-4 rc=0 guest-done=yes lines=223 sha=82e97ce05c09 sha-no-ts=daebb559a780
+== t-smp1: PASS bit-identical incl. timestamps
+t-smp2-1 rc=0 guest-done=yes lines=223 sha=90da735df5cf sha-no-ts=daebb559a780
+t-smp2-2 rc=0 guest-done=yes lines=223 sha=90da735df5cf sha-no-ts=daebb559a780
+t-smp2-3 rc=0 guest-done=yes lines=223 sha=90da735df5cf sha-no-ts=daebb559a780
+t-smp2-4 rc=0 guest-done=yes lines=223 sha=90da735df5cf sha-no-ts=daebb559a780
+== t-smp2: (info: 1 distinct with timestamps, 1 distinct without)
+s-smp1-1 rc=0 guest-done=yes lines=219 sha=82508973026c sha-no-ts=bd3fe1b5174a
+s-smp1-2 rc=0 guest-done=yes lines=219 sha=82508973026c sha-no-ts=bd3fe1b5174a
+s-smp1-3 rc=0 guest-done=yes lines=219 sha=82508973026c sha-no-ts=bd3fe1b5174a
+s-smp1-4 rc=0 guest-done=yes lines=219 sha=82508973026c sha-no-ts=bd3fe1b5174a
+== s-smp1: PASS bit-identical incl. timestamps
+s-smp2-1 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+s-smp2-2 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+s-smp2-3 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+s-smp2-4 rc=0 guest-done=yes lines=219 sha=11bf9ed9850d sha-no-ts=bd3fe1b5174a
+== s-smp2: (info: 1 distinct with timestamps, 1 distinct without)
+t-noicount-1 rc=0 guest-done=yes lines=223 sha=16a630c4000b sha-no-ts=daebb559a780
+t-noicount-2 rc=0 guest-done=yes lines=223 sha=570bba01b563 sha-no-ts=daebb559a780
+t-noicount-3 rc=0 guest-done=yes lines=223 sha=3512410d3197 sha-no-ts=daebb559a780
+t-noicount-4 rc=0 guest-done=yes lines=223 sha=674752994165 sha-no-ts=daebb559a780
+== t-noicount: (info: 4 distinct with timestamps, 1 distinct without)
+   first serial difference run 1 vs run 2: < [    0.000043] sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns  > [    0.000088] sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+s-noicount-1 rc=0 guest-done=yes lines=219 sha=bb3ee140d6ae sha-no-ts=bd3fe1b5174a
+s-noicount-2 rc=0 guest-done=yes lines=219 sha=0c5c1c06c8d5 sha-no-ts=bd3fe1b5174a
+s-noicount-3 rc=0 guest-done=yes lines=219 sha=07b54aaec18c sha-no-ts=bd3fe1b5174a
+s-noicount-4 rc=0 guest-done=yes lines=219 sha=9b60157057af sha-no-ts=bd3fe1b5174a
+== s-noicount: (info: 4 distinct with timestamps, 1 distinct without)
+   first serial difference run 1 vs run 2: < [    0.000072][    T0] (0)[0|swapper/0]sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns  > [    0.000038][    T0] (0)[0|swapper/0]sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+t-rr-1 rc=0 guest-done=yes lines=223 sha=82e97ce05c09 sha-no-ts=daebb559a780
+t-rr-2 rc=0 guest-done=yes lines=223 sha=82e97ce05c09 sha-no-ts=daebb559a780
+t-rr-3 rc=0 guest-done=yes lines=223 sha=82e97ce05c09 sha-no-ts=daebb559a780
+t-rr-4 rc=0 guest-done=yes lines=223 sha=82e97ce05c09 sha-no-ts=daebb559a780
+== t-rr: PASS bit-identical incl. timestamps
+   record/replay log: 328951 bytes
+s-rr-1 rc=0 guest-done=yes lines=219 sha=82508973026c sha-no-ts=bd3fe1b5174a
+s-rr-2 rc=0 guest-done=yes lines=219 sha=82508973026c sha-no-ts=bd3fe1b5174a
+s-rr-3 rc=0 guest-done=yes lines=219 sha=82508973026c sha-no-ts=bd3fe1b5174a
+s-rr-4 rc=0 guest-done=yes lines=219 sha=82508973026c sha-no-ts=bd3fe1b5174a
+== s-rr: PASS bit-identical incl. timestamps
+   record/replay log: 438883 bytes
+== kernel t: PASS all configurations give the same transcript without timestamps (daebb559a780)
+== kernel s: PASS all configurations give the same transcript without timestamps (bd3fe1b5174a)
+DETERMINISM RESULT: PASS

@@ -1,0 +1,73 @@
+# Debug variant of the stage B test kernel: stageb.fragment plus run-time checkers.
+# Built in its own O= directory; kernelrelease differs so that modules cannot be mixed between
+# the variants (struct layouts differ with lockdep/KASAN).
+# Every line is asserted after olddefconfig, like stageb.fragment; lines here override it.
+
+CONFIG_LOCALVERSION="-stageb-debug"
+
+# --- memory: generic KASAN, outline instrumentation (smaller text, same detection) ---
+CONFIG_KASAN=y
+CONFIG_KASAN_GENERIC=y
+CONFIG_KASAN_OUTLINE=y
+CONFIG_KASAN_VMALLOC=y
+# Stack variables too. Kconfig calls this unsafe with clang because of stack growth; the
+# stacks are 32 KiB with KASAN on arm64 and guarded by VMAP_STACK.
+CONFIG_KASAN_STACK=y
+# KFENCE stays on (requested); denser sampling than the stock setting.
+CONFIG_KFENCE=y
+CONFIG_KFENCE_SAMPLE_INTERVAL=100
+CONFIG_KFENCE_NUM_OBJECTS=255
+# Leaks: kmemleak scans on demand only ("echo scan > /sys/kernel/debug/kmemleak");
+# the periodic scan thread is off so that test runs stay deterministic under TCG.
+CONFIG_DEBUG_KMEMLEAK=y
+# CONFIG_DEBUG_KMEMLEAK_AUTO_SCAN is not set
+# CONFIG_DEBUG_KMEMLEAK_DEFAULT_OFF is not set
+# Allocation tagging switched on from boot: "rmmod" of a module that still owns memory prints
+# "memory allocation(s) from the module still alive" plus one WARN per leaking call site.
+CONFIG_MEM_ALLOC_PROFILING_ENABLED_BY_DEFAULT=y
+# Only active with page_poison=1 on the kernel command line.
+CONFIG_PAGE_POISONING=y
+CONFIG_DEBUG_VM=y
+# CONFIG_DEBUG_VM_PGTABLE is not set
+# virt_to_phys()/virt_to_page() on vmalloc or stack addresses.
+CONFIG_DEBUG_VIRTUAL=y
+
+# --- locking / context ---
+CONFIG_PROVE_LOCKING=y
+CONFIG_DEBUG_ATOMIC_SLEEP=y
+CONFIG_DEBUG_SPINLOCK=y
+CONFIG_DEBUG_MUTEXES=y
+CONFIG_DEBUG_RWSEMS=y
+CONFIG_DEBUG_LOCK_ALLOC=y
+CONFIG_DEBUG_PREEMPT=y
+CONFIG_DEBUG_IRQFLAGS=y
+CONFIG_SCHED_STACK_END_CHECK=y
+
+# --- object lifetime ---
+CONFIG_DEBUG_OBJECTS=y
+CONFIG_DEBUG_OBJECTS_FREE=y
+CONFIG_DEBUG_OBJECTS_TIMERS=y
+CONFIG_DEBUG_OBJECTS_WORK=y
+CONFIG_DEBUG_OBJECTS_RCU_HEAD=y
+CONFIG_DEBUG_OBJECTS_PERCPU_COUNTER=y
+CONFIG_DEBUG_LIST=y
+CONFIG_DEBUG_NOTIFIERS=y
+CONFIG_DEBUG_DEVRES=y
+
+# --- DMA / scatterlists / interrupts ---
+CONFIG_DMA_API_DEBUG=y
+CONFIG_DMA_API_DEBUG_SG=y
+CONFIG_DEBUG_SG=y
+# Calls shared interrupt handlers once at request_irq()/free_irq() time.
+CONFIG_DEBUG_SHIRQ=y
+
+# --- UBSAN: reports instead of traps, and more checks than stock ---
+# With traps (stock, base variant) a violation is only a BRK; here lib/ubsan.c prints what
+# was violated and where, and execution continues (panic_on_warn=1 makes it fatal again).
+# CONFIG_UBSAN_TRAP is not set
+# clang's -fsanitize=local-bounds can only trap, so it goes away together with UBSAN_TRAP;
+# generic KASAN covers the same accesses at run time. (UBSAN_DIV_ZERO is gcc-only in 6.12.)
+# CONFIG_UBSAN_LOCAL_BOUNDS is not set
+CONFIG_UBSAN_SHIFT=y
+CONFIG_UBSAN_BOOL=y
+CONFIG_UBSAN_ENUM=y

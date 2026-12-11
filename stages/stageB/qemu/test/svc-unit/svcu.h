@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/*
+ * svc-unit: host-side unit-test environment for the SERVICES modules of the
+ * vivian-ep model (vivian-literpc, -svc-tracking, -svc-simctl, -lq).
+ * The real vivian-log.c and vivian-hooks.c are linked; vivian-ep, -vspace,
+ * -rpmsg and -ipc are replaced by the small mocks of mock-env.c, controlled
+ * through the functions below. No QEMU, no threads, virtual clock only.
+ */
+#ifndef SVCU_H
+#define SVCU_H
+
+#include "qemu/osdep.h"
+#include "qemu/timer.h"
+#include "system/memory.h"
+#include "vivian-ep.h"
+
+#define SVCU_AP_BASE    0x40000000ULL   /* fake AP RAM for DMA */
+#define SVCU_AP_SIZE    (64ULL << 20)
+
+typedef struct SvcuFrame {
+    uint32_t src, dst;
+    size_t len;
+    uint8_t data[1100];
+} SvcuFrame;
+
+typedef struct SvcuIpc {
+    unsigned chan, n;
+    uint32_t w[7];
+} SvcuIpc;
+
+extern VivianEPState *svcu_s;
+extern bool svcu_vram_enabled;          /* false: vivian_vspace_ram_ptr() -> NULL (CORE stub) */
+extern int svcu_rpmsg_send_err;         /* != 0: vivian_rpmsg_send() fails with it */
+
+/* environment: cfg_fn (may be NULL) edits the defaults before realize */
+void svcu_init(const char *log_path, void (*cfg_fn)(VivianConfig *c));
+void svcu_fini(void);
+void svcu_reset(void);                  /* QEMU reset of the services */
+
+/* clock */
+void svcu_clock_step(int64_t ns);
+int64_t svcu_clock(void);
+
+/* link (runs the link notifiers like vivian-ep) */
+void svcu_set_link(VivianLinkState st);
+void svcu_set_bme(bool on);
+
+/* rpmsg mock */
+bool svcu_a2v(uint32_t src, uint32_t dst, const void *data, size_t len);
+unsigned svcu_v2a_count(void);
+const SvcuFrame *svcu_v2a_last(void);
+
+/* ipc mock */
+bool svcu_ipc_a2v(int dom, int chan, const uint32_t *w, unsigned n);
+unsigned svcu_ipc_count(void);
+const SvcuIpc *svcu_ipc_last(void);
+
+/* vspace mock: V RAM (LQ buffers), I/O regions, fake AP memory */
+uint8_t *svcu_vram(uint64_t va, uint64_t len);
+MemoryRegion *svcu_io(uint64_t va);
+uint64_t svcu_io_read(uint64_t va, unsigned size);
+void svcu_io_write(uint64_t va, uint64_t val, unsigned size);
+uint8_t *svcu_ap(uint64_t addr, uint64_t len);
+
+/* transcript helpers (re-read the file every call) */
+int svcu_log_count(const char *substr);
+/* last line containing substr (static buffer, "" if none) */
+const char *svcu_log_last(const char *substr);
+char *svcu_log_text(void);              /* whole file, g_free() */
+
+/* hooks: run a command through the QMP entry; returns the reply (static) */
+const char *svcu_hook(const char *line);
+const char *svcu_hook_last(void);       /* last completed QMP hook reply */
+
+#endif

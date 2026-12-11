@@ -1,0 +1,6 @@
+[run-qemu] QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+[run-qemu] kernel=/fw/boot/boot/kernel sha256=7613a243c4aee551 initrd=/stageb/out/stock-boot/07-pci-its-off-msi.cpio.gz (1290124 bytes)
+[run-qemu] cmd: qemu-system-aarch64 -M virt\,gic-version=3\,its=off -cpu max -smp 2 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /fw/boot/boot/kernel -initrd /stageb/out/stock-boot/07-pci-its-off-msi.cpio.gz -append console=ttyAMA0\ earlycon\ loglevel=8\  -object memory-backend-ram\,id=shm128\,size=128M -device ivshmem-plain\,memdev=shm128 -object memory-backend-ram\,id=shm512\,size=512M -device ivshmem-plain\,memdev=shm512 -device virtio-rng-pci -device qemu-xhci\,msi=on\,msix=off
+qemu-system-aarch64: -device qemu-xhci,msi=on,msix=off: MSI is not supported by interrupt controller
+You have to use msi=auto (default) or msi=off with this machine type.
+[run-qemu] exit=1 wall=0.5s

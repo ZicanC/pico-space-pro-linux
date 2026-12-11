@@ -1,0 +1,31 @@
+# stop  2026-12-11T00:10:36Z
+[psl 19:10:36] 关机：ssh sudo systemctl poweroff
+[psl 19:10:43] 模拟器 emu-dev 已停止（用时 6 秒，QEMU 退出码 0），容器已删除
+[退出码 0]
+
+# 后端 none + --allow-boot-update（emu.json 里的 initramfs 记录先改成 1111…，模拟 stageA 换了 initramfs）  2026-12-11T00:10:43Z
+$ bin/psl emu start --name emu-dev --backend none --allow-boot-update
+[psl 19:10:43] 警告: 启动产物变了（initramfs：记录 111111111111，现在 84dc82489fef）：--allow-boot-update，保留覆盖层并更新记录
+[psl 19:10:43] 启动模拟器 emu-dev（后端 none，4 核 / 2048 MiB，TCG；SSH 端口 2250）
+[psl 19:11:05] SSH 可用：启动到 SSH 用了 22.1 秒
+模拟器 emu-dev 已启动（后端 none）：启动到 SSH 可用 22.1 秒
+  目标：emu:emu-dev       psl shell -t emu:emu-dev
+  宿主：ssh -i ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/keys/psl_ed25519 -p 2250 psl@127.0.0.1
+  容器（docker 网络 psl-net）：psl@psl-emu-emu-dev:2250
+  共享目录：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/emu-dev/share → 客体 /mnt/host
+  串口：psl emu console --name emu-dev（日志 out/emu/emu-dev/serial.log）
+  停止：psl emu stop --name emu-dev
+[退出码 0]
+$ psl shell -t emu:emu-dev -- 检查
+emulator=none system=running
+ActiveState=active NRestarts=0 
+/dev/zram0 partition 991.2M 0B 100
+$ bin/psl emu status --name emu-dev（记录已更新为现在的 initramfs）
+  后端：none（公开，emu/backends/none.json）
+  启动产物（sha256）：kernel 7c3e5bc6c40d、initramfs 84dc82489fef、rootfs b35b37a875df
+$ current_backend('emu-dev'):
+{'name': 'none', 'local_only': False, 'source': 'emu/backends/none.json', 'guest_packages': ['psl-emu-guest'], 'guest_units': [], 'guest_user_units': [], 'monado_env': {}, 'selftest': {}}
+$ bin/psl emu stop --name emu-dev
+[psl 19:11:09] 关机：ssh sudo systemctl poweroff
+[psl 19:11:14] 模拟器 emu-dev 已停止（用时 5 秒，QEMU 退出码 0），容器已删除
+[退出码 0]

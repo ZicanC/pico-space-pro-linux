@@ -1,0 +1,67 @@
+# p1-infra: CONFIG_AUXILIARY_BUS on the stage B kernel  2026-12-10T23:49:39Z
+# Kconfig.stageb entry (kernel/Kconfig.stageb, tail):
+#   # CONFIG_AUXILIARY_BUS=y is asserted in config.expect.
+#   config PSL_STAGEB_AUXILIARY_BUS
+#   	def_bool y
+#   	select AUXILIARY_BUS
+## base: 6.12.58-stageb  Image sha256 08bb4f0faba27334  input_stamp=b1c7451ea66b4018611e2f790ec86a69a41cb3790e6a6382bba44d1b309e34f5 build_seconds=210 
+### config:
+CONFIG_AUXILIARY_BUS=y
+CONFIG_PSL_STAGEB_AUXILIARY_BUS=y
+### Module.symvers (auxiliary exports):
+0x0ca33d40	auxiliary_device_init	vmlinux	EXPORT_SYMBOL_GPL	
+0x73645f4a	__auxiliary_device_add	vmlinux	EXPORT_SYMBOL_GPL	
+0x9ab13b51	auxiliary_find_device	vmlinux	EXPORT_SYMBOL_GPL	
+0x7a68925d	__auxiliary_driver_register	vmlinux	EXPORT_SYMBOL_GPL	
+0x7ed51c6b	auxiliary_driver_unregister	vmlinux	EXPORT_SYMBOL_GPL	
+### System.map:
+4
+### asserted options (build log):
+[23:37:17] config: all 344 asserted options took effect
+## debug: 6.12.58-stageb-debug  Image sha256 447619d3eb9f60da  input_stamp=d944c7728413efbc9dde96c481e1aeb72b33834d35c245ddecd877c3e8d181a3 build_seconds=210 
+### config:
+CONFIG_AUXILIARY_BUS=y
+CONFIG_PSL_STAGEB_AUXILIARY_BUS=y
+### Module.symvers (auxiliary exports):
+0x063ac351	auxiliary_device_init	vmlinux	EXPORT_SYMBOL_GPL	
+0xb737bdfd	__auxiliary_device_add	vmlinux	EXPORT_SYMBOL_GPL	
+0x280ab0bd	auxiliary_find_device	vmlinux	EXPORT_SYMBOL_GPL	
+0x00a97193	__auxiliary_driver_register	vmlinux	EXPORT_SYMBOL_GPL	
+0xff022957	auxiliary_driver_unregister	vmlinux	EXPORT_SYMBOL_GPL	
+### System.map:
+4
+### asserted options (build log):
+[23:40:58] config: all 377 asserted options took effect
+## stock (out/modbuild): exported + permitted for unsigned modules
+auxiliary_device_init            stock-export=yes permitted=yes
+__auxiliary_device_add           stock-export=yes permitted=yes
+__auxiliary_driver_register      stock-export=yes permitted=yes
+auxiliary_driver_unregister      stock-export=yes permitted=yes
+auxiliary_find_device            stock-export=no permitted=no
+## stockdiff (kernel/compare-stock.sh, STOCKDIFF_LOG=logs/p1-infra-stockdiff-<v>.log): AUXILIARY_BUS asserted in config.expect, equal to stock -> not listed
+-> 53 differences -> 57 differences (base)
+-> 89 differences -> 95 differences (debug)
+AUXILIARY lines in base stockdiff: 0
+## runtime: logs/p1-infra-initramfs-icount.log (psl_auxtest on base):
+[    0.493812][    T1] psl-init: >>> insmod 2 psl_auxtest.ko 
+[    0.499590][  T112] psl_auxtest psl_auxtest.dev.0: probe: matched psl_auxtest.dev (parent psl_auxtest_parent)
+[    0.499659][  T112] psl_auxtest: psl_auxtest.dev.0 added, probed=1
+psl-init: insmod 2 psl_auxtest.ko rc=0 OK
+itest: aux: device=present parent=psl_auxtest_parent driver=psl_auxtest probed=1
+[    3.582695][  T429] psl_auxtest psl_auxtest.dev.0: remove
+## build-ext-module.sh: logs/p1-infra-extmod.log
+### [base] hello_stageb: WERROR=1 KMI_STRICT=1 build-ext-module.sh kernel/test/hello out/kernel/base/test/hello base W=1 C=1
+### [base] RESULT hello_stageb: PASS
+### [base] kmi_neg: KMI_STRICT=1 build-ext-module.sh kernel/test/kmi_neg out/kernel/base/test/kmi_neg base (must fail)
+### [base] RESULT kmi_neg: PASS (rejected as expected)
+### [base] auxbus: WERROR=1 KMI_STRICT=1 build-ext-module.sh kernel/test/auxbus out/kernel/base/test/auxbus base W=1 C=1
+### [base] RESULT auxbus: PASS
+### [debug] hello_stageb: WERROR=1 KMI_STRICT=1 build-ext-module.sh kernel/test/hello out/kernel/debug/test/hello debug W=1 C=1
+### [debug] RESULT hello_stageb: PASS
+### [debug] kmi_neg: KMI_STRICT=1 build-ext-module.sh kernel/test/kmi_neg out/kernel/debug/test/kmi_neg debug (must build, report only)
+### [debug] RESULT kmi_neg: PASS (built, KMI miss reported)
+### [debug] auxbus: WERROR=1 KMI_STRICT=1 build-ext-module.sh kernel/test/auxbus out/kernel/debug/test/auxbus debug W=1 C=1
+### [debug] RESULT auxbus: PASS
+### [base] aux fail-fast: KMI_STRICT=1 against a tree without the auxiliary bus (must fail before make)
+### [base] RESULT aux fail-fast: PASS (rejected as expected)
+### EXTMOD-CHECK PASS

@@ -1,0 +1,8 @@
+#!/bin/sh
+# 首次启动、恢复出厂、或者换了新的/清空过的 psl_home 之后，给默认用户（UID 1000）补建家目录。
+# 参照 SteamOS 的 steamos-create-homedir.service（UID 1000、在允许登录之前）；实现是 PSL 自己的。
+user=$(getent passwd 1000 | cut -d: -f1)
+home=$(getent passwd 1000 | cut -d: -f6)
+[ -n "$user" ] && [ -n "$home" ] || exit 0
+[ -d "$home" ] && exit 0
+mkhomedir_helper "$user" 0077 && echo "已为 $user 建立 $home"

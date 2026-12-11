@@ -1,0 +1,42 @@
+
+# ---------------------------------------------------------------------------------------------
+# Appended by stageb-qemu/kernel/in-container-build.sh: everything above this block is the
+# unmodified top-level Kconfig of the mainline tree; the result is passed to kbuild as
+# KBUILD_KCONFIG, so the PGP-verified source tree itself is not touched.
+#
+# Mainline declares RPMSG as a tristate without a prompt: its value is the maximum of its
+# selectors, so with RPMSG_VIRTIO=m the rpmsg core (and with it RPMSG_CHAR) could only be =m.
+# The stock GKI has RPMSG=y / RPMSG_CHAR=y together with RPMSG_NS=m / RPMSG_VIRTIO=m; ACK gets
+# there with a hidden selector (init/Kconfig.gki: GKI_HIDDEN_RPMSG_CONFIGS selects RPMSG).
+#
+# The second definition below only adds a prompt, which makes CONFIG_RPMSG=y in
+# stageb.fragment an ordinary user choice. No code changes, no new CONFIG_ symbol.
+# ---------------------------------------------------------------------------------------------
+config RPMSG
+	tristate "rpmsg core (prompt added by stageb-qemu/kernel/Kconfig.stageb)"
+
+# Same treatment for two irq-core library symbols that the stock GKI forces on through
+# GKI_HIDDEN_IRQ_CONFIGS (generic irq-chip helpers, fasteoi handlers for hierarchical domains).
+config GENERIC_IRQ_CHIP
+	bool "generic irq chip library (prompt added by stageb-qemu/kernel/Kconfig.stageb)"
+
+config IRQ_FASTEOI_HIERARCHY_HANDLERS
+	bool "fasteoi hierarchy flow handlers (prompt added by stageb-qemu/kernel/Kconfig.stageb)"
+
+# dmaengine virtual-channel helper library (drivers/dma/virt-dma.c): tristate without a prompt in
+# mainline, forced to y on the GKI by GKI_HIDDEN_DMA_CONFIGS.
+config DMA_VIRTUAL_CHANNELS
+	tristate "dmaengine virtual channel helpers (prompt added by stageb-qemu/kernel/Kconfig.stageb)"
+
+# Auxiliary bus (drivers/base/auxiliary.c). Mainline declares AUXILIARY_BUS as a bool without a
+# prompt that is only reachable through "select" from drivers (mlx5, sof, intel ice, ...), all of
+# which are off in this configuration, so the bus was missing. The stock GKI has
+# CONFIG_AUXILIARY_BUS=y and exports auxiliary_device_init / __auxiliary_device_add /
+# __auxiliary_driver_register / auxiliary_driver_unregister; the stage B drivers bind as
+# "PCI parent + auxiliary devices" (docs/driver-plan.md section 0 / 1.1).
+# Unlike the entries above this adds one helper symbol (CONFIG_PSL_STAGEB_AUXILIARY_BUS=y, no
+# code depends on it) because a def_bool selector was the decision taken for P1;
+# CONFIG_AUXILIARY_BUS=y is asserted in config.expect.
+config PSL_STAGEB_AUXILIARY_BUS
+	def_bool y
+	select AUXILIARY_BUS

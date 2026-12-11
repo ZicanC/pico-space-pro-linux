@@ -1,0 +1,116 @@
+# psl-emu-guest：模拟器专用的通用集成层（psl devkit install --profile emu 安装；真机上不装）。原创代码（MIT），
+# 只依赖官方包，可以进公开仓库。
+#   - vulkan-swrast（Mesa lavapipe）：模拟器里没有 GPU，OpenXR 运行时（Monado 的 null 合成器）也要 Vulkan
+#   - mnt-host.mount：QEMU 9p 共享目录（标签 pslshare → /mnt/host；只在虚拟机里、nofail）
+#   - psl 用户 linger：开机就有 psl 的用户管理器（Monado 的用户 socket 随之就绪）
+#   - 按模拟器后端（/etc/psl/emulator）选择 Monado 的环境：psl-emu-backend 把 /run/psl-emu-guest/monado.env 链接到
+#     /usr/lib/psl-emu-guest/monado-env/<后端>.env（有这个文件时；文件由提供该后端的包安装），开机时由
+#     psl-emu-env.service、装包时由 pacman 钩子执行；monado.service 的用户 drop-in 经 EnvironmentFile= 读取
+#   - 安装脚本只在模拟器里启用单元、设 linger（/etc/psl/emulator 存在，或在虚拟机里且不在容器里），
+#     升级时重新执行，卸载时只撤销自己做过的
+# 构建：psl pkg build pkgs/psl-emu-guest
+pkgname=psl-emu-guest
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='PICO Space Linux emulator integration: lavapipe, 9p share mount, linger, per-backend Monado environment'
+arch=('any')
+license=('MIT')
+depends=('bash' 'systemd' 'vulkan-swrast')
+backup=('etc/psl/monado-emu.env')
+install=psl-emu-guest.install
+source=('mnt-host.mount'
+        'psl-emu-env.service'
+        'psl-emu-backend'
+        'monado-service.conf'
+        'monado-emu.env'
+        'psl-emu-guest.hook'
+        'LICENSE')
+sha256sums=('6275ed9e9d14c86ae07e34910dd7da6ec21a5aa89b22f20a8b87ded5128ead8b'
+            'beed073c1cfb213ede829ad865d9a6cc51329fbef29fe9109697735ce849bb38'
+            '2fd064c93dec1a8cf4878447f773ed85dc8895e403fcd06fba9e2c767ac1c2d7'
+            '2130085899e5d41c1ee79d9a792a530a536accd202a405e9784c3c937802fdcd'
+            '4088d78d4a234a83c72241b7bffaadc377667f6598f12764fe362ad5ecb4cfd3'
+            '7ff77434c458c5eeec56593be079379b9d72274c76bfdf3aadb7c95a5b146f23'
+            '444087e2d2cc5c2ed399142f6e34a0bed04274f1b261b804e3681392c552936d')
+
+check() {
+  bash -n psl-emu-backend
+  bash -n "$startdir/psl-emu-guest.install"
+  local t
+  t=$(mktemp -d)
+  # psl-emu-backend：没有标记文件 = 不是模拟器（退出码 1）；--select-monado-env 不建链接、退出码 0
+  if PSL_EMU_MARKER="$t/none" bash psl-emu-backend >/dev/null 2>&1; then return 1; fi
+  PSL_EMU_MARKER="$t/none" PSL_EMU_RUNDIR="$t/run" bash psl-emu-backend --select-monado-env >/dev/null
+  [ ! -e "$t/run/monado.env" ]
+  # 标记文件（带换行/不带换行）→ 后端名；--is；非法内容
+  printf 'copro-sim\n' > "$t/m1"
+  [ "$(PSL_EMU_MARKER="$t/m1" bash psl-emu-backend)" = copro-sim ]
+  PSL_EMU_MARKER="$t/m1" bash psl-emu-backend --is none copro-sim
+  if PSL_EMU_MARKER="$t/m1" bash psl-emu-backend --is none; then return 1; fi
+  printf 'none' > "$t/m2"
+  [ "$(PSL_EMU_MARKER="$t/m2" bash psl-emu-backend)" = none ]
+  printf '../../etc\n' > "$t/m3"
+  if PSL_EMU_MARKER="$t/m3" bash psl-emu-backend 2>/dev/null; then return 1; fi
+  # 选择环境：有 <后端>.env 就链接，没有就删掉链接（通用：不认识任何具体后端）
+  mkdir -p "$t/env"
+  printf 'XRT_COMPOSITOR_NULL=1\n' > "$t/env/m1.env"
+  printf 'm1\n' > "$t/emu"
+  PSL_EMU_MARKER="$t/emu" PSL_EMU_ENVDIR="$t/env" PSL_EMU_RUNDIR="$t/run" bash psl-emu-backend --select-monado-env
+  [ "$(readlink "$t/run/monado.env")" = "$t/env/m1.env" ]
+  printf 'm2\n' > "$t/emu"
+  PSL_EMU_MARKER="$t/emu" PSL_EMU_ENVDIR="$t/env" PSL_EMU_RUNDIR="$t/run" bash psl-emu-backend --select-monado-env
+  [ ! -e "$t/run/monado.env" ]
+  [ ! -L "$t/run/monado.env" ]
+  grep -qx 'Target = usr/lib/psl-emu-guest/monado-env/\*' psl-emu-guest.hook
+  grep -qx 'EnvironmentFile=-/run/psl-emu-guest/monado.env' monado-service.conf
+  rm -rf "$t"
+
+  # 安装脚本：用桩函数代替 systemctl / loginctl / systemd-detect-virt，检查“只在模拟器里做；升级时重做；
+  # 卸载只撤销自己做过的”。真实的 systemctl 见 local/pkgs/tests/runtime-check.sh
+  (
+    t=$(mktemp -d)
+    en="$t/enabled-units"
+    : > "$en"
+    systemctl() {
+      case "$1" in
+        is-enabled) grep -qxF "$3" "$en" ;;
+        enable) printf '%s\n' "$2" >> "$en" ;;
+        disable) { grep -vxF "$2" "$en" || true; } > "$en.new"; mv "$en.new" "$en" ;;
+      esac
+    }
+    loginctl() { return 1; }
+    systemd-detect-virt() { return 1; }
+    # shellcheck disable=SC1091
+    source "$startdir/psl-emu-guest.install"
+    _marker="$t/emulator" _state="$t/state/enabled" _linger_dir="$t/linger"
+    post_install > /dev/null                                  # 1. 不是模拟器：什么都不做
+    [ ! -s "$en" ]; [ ! -e "$_state" ]; [ ! -e "$_linger_dir/psl" ]
+    touch "$_marker"                                          # 2. 模拟器：启用、linger、记录
+    post_install
+    grep -qxF psl-emu-env.service "$en"; grep -qxF mnt-host.mount "$en"; [ -e "$_linger_dir/psl" ]
+    [ "$(wc -l < "$_state")" -eq 3 ]
+    systemctl disable mnt-host.mount                          # 3. 升级：重新启用，不重复记录
+    post_upgrade
+    grep -qxF mnt-host.mount "$en"; [ "$(wc -l < "$_state")" -eq 3 ]
+    pre_remove                                                # 4. 卸载：全部撤销
+    [ ! -s "$en" ]; [ ! -e "$_linger_dir/psl" ]; [ ! -e "$_state" ]
+    printf 'mnt-host.mount\n' > "$en"                         # 5. 管理员自己启用的：不记录，卸载时不动
+    touch "$_linger_dir/psl"
+    post_install
+    pre_remove
+    grep -qxF mnt-host.mount "$en"; [ -e "$_linger_dir/psl" ]
+    if grep -qxF psl-emu-env.service "$en"; then exit 1; fi
+    rm -rf "$t"
+  )
+}
+
+package() {
+  install -Dm644 mnt-host.mount "$pkgdir/usr/lib/systemd/system/mnt-host.mount"
+  install -Dm644 psl-emu-env.service "$pkgdir/usr/lib/systemd/system/psl-emu-env.service"
+  install -Dm644 monado-service.conf "$pkgdir/usr/lib/systemd/user/monado.service.d/psl-emu-guest.conf"
+  install -Dm755 psl-emu-backend "$pkgdir/usr/lib/psl-emu-guest/psl-emu-backend"
+  install -dm755 "$pkgdir/usr/lib/psl-emu-guest/monado-env"
+  install -Dm644 psl-emu-guest.hook "$pkgdir/usr/share/libalpm/hooks/psl-emu-guest-monado-env.hook"
+  install -Dm644 monado-emu.env "$pkgdir/etc/psl/monado-emu.env"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

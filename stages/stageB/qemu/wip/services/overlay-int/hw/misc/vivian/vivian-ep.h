@@ -1,0 +1,231 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/*
+ * Vivian co-processor PCIe endpoint model: the device shell (QOM object,
+ * properties, link state, MSI, config-space observation, module dispatch).
+ * Owner next phase: CORE. Status: IMPLEMENTED (everything declared here).
+ * Specification: docs/device-spec.md sections 1, 1.1, 6.5, 16, 18;
+ * interfaces: docs/p1-interfaces.md.
+ *
+ * Every module holds a VivianEPState pointer and reaches its siblings through
+ * the module pointers below (all non-NULL from instance_init until finalize).
+ * Module internals are opaque; only the functions of the module headers may
+ * be used across modules.
+ */
+
+#ifndef HW_MISC_VIVIAN_EP_H
+#define HW_MISC_VIVIAN_EP_H
+
+#include "hw/pci/pci_device.h"
+#include "qemu/notify.h"
+#include "qemu/units.h"
+#include "qom/object.h"
+#include "vivian-types.h"
+#include "vivian-log.h"
+
+#define TYPE_VIVIAN_EP "vivian-ep"
+OBJECT_DECLARE_SIMPLE_TYPE(VivianEPState, VIVIAN_EP)
+
+#define VIVIAN_EP_VENDOR_ID     0x1e93
+#define VIVIAN_EP_DEVICE_ID     0x100b
+#define VIVIAN_EP_SUBSYS_VENDOR 0x1e93
+#define VIVIAN_EP_SUBSYS_ID     0x0000
+#define VIVIAN_EP_MSI_VECTORS   VIVIAN_MSI_NVEC
+
+/* Capability offsets: the usual layout of a DesignWare endpoint core. */
+#define VIVIAN_EP_PM_OFFSET     0x40
+#define VIVIAN_EP_MSI_OFFSET    0x50
+#define VIVIAN_EP_EXP_OFFSET    0x70
+
+/* BAR sizes (spec 1); APIs name BARs by their PCI number 0, 2 or 4. */
+#define VIVIAN_BAR0_SIZE        (64 * KiB)
+#define VIVIAN_BAR2_SIZE        (16 * KiB)
+#define VIVIAN_BAR4_SIZE        (128 * MiB)
+#define VIVIAN_BAR0_MBOX        0x8000      /* PCIe_MAILBOX block in BAR0 */
+#define VIVIAN_BAR0_MBOX_SIZE   0x1000
+
+/* Slots in VivianEPState.bar[]; the guest sees them as BAR 0, 2 and 4. */
+enum {
+    VIVIAN_BAR0,
+    VIVIAN_BAR2,
+    VIVIAN_BAR4,
+    VIVIAN_NUM_BARS,
+};
+
+typedef struct VivianEPBar {
+    VivianEPState *s;
+    int pci_bar;            /* 0, 2 or 4 */
+    const char *name;       /* "bar0", "bar2", "bar4" */
+    /*
+     * The PCI BAR is the container. "mmio" (trapped) covers all of it at
+     * priority 0 and dispatches to vivian-dw / vivian-mbox; vivian-dw lays
+     * iATU alias subregions (priority 1) over BAR2/BAR4.
+     */
+    MemoryRegion container;
+    MemoryRegion mmio;
+} VivianEPBar;
+
+/* Device properties (spec section numbers in brackets). */
+typedef struct VivianConfig {
+    char *transcript;            /* [14] path, empty = off */
+    bool transcript_config;      /* [14.3 N7] raw config cycles, default off */
+    bool transcript_vtime;       /* [14.3 N2] " @<ns>" suffix, default off */
+    bool transcript_coalesce;    /* [14.3 N6] coalesce identical reads, default on */
+    bool msi_pvm;                /* [1] per-vector masking, default on */
+    char *scenario;              /* [16] scenario file "<ms> <cmd>" per line */
+    uint32_t hs_delay_ms;        /* [6.6] H1 delay after trigger, 500 */
+    uint32_t hs_retry_ms;        /* [6.6] request resend interval, 2000 (>= 2000) */
+    uint32_t hs_retry_max;       /* [6.6] resend limit, 60 */
+    uint32_t hs_resp_delay_ms;   /* [6.6] H2 -> H3 delay, 10 */
+    uint32_t hs_resp_timeout_ms; /* [6.6] H3 -> H4 timeout, 1000 */
+    uint32_t hs_post_delay_ms;   /* [6.6] H4 quiet period, 1000 */
+    bool heartbeat;              /* [7] 0x22231003 every 10 s, default off */
+    char *a55_gate;              /* [8.5] "vec11" (default) or "hs" */
+    uint32_t a55_vec11_timeout_ms; /* [8.5] fallback to hs gate, 5000 */
+    char *rsc_chans;             /* [8.2] "template" (default) or "dt" */
+    uint32_t svc_addr_tracking;  /* [10] 0x406 */
+    uint32_t svc_addr_simctl;    /* [10] 0x410 */
+    char *ns_extra;              /* [11.1] "name:addr,..." extra V-side names */
+    bool pose_producer;          /* [13.5] default off */
+    uint32_t slam_rate_hz;       /* [13.5] 100 */
+    uint64_t vclock_offset_ns;   /* [13.5] 1e12 */
+    uint32_t pm_ack_delay_ms;    /* [15.1] CPUSS +0x238 ack delay, 20 */
+    /* derived at realize */
+    bool a55_gate_hs;            /* a55_gate == "hs" */
+    bool rsc_chans_dt;           /* rsc_chans == "dt" */
+} VivianConfig;
+
+/* Notifier payloads (Notifier.notify(n, data) receives a pointer to these). */
+typedef struct VivianLinkEvent {
+    VivianLinkState old_state;
+    VivianLinkState new_state;
+    unsigned cycle;              /* cycle number of the new state (1-based once up) */
+} VivianLinkEvent;
+
+typedef struct VivianMsiMaskEvent {
+    unsigned vector;
+    bool masked;                 /* new value of the per-vector mask bit */
+} VivianMsiMaskEvent;
+
+typedef struct VivianBarEvent {
+    int pci_bar;                 /* 0, 2 or 4 */
+    uint64_t old_addr;           /* PCI_BAR_UNMAPPED when it was unmapped */
+    uint64_t new_addr;           /* PCI_BAR_UNMAPPED when now unmapped */
+} VivianBarEvent;
+
+/*
+ * Expiry rule for a model-pending vector (spec 6.5): called just before a
+ * deferred MSI would be delivered. Return NULL to deliver, or a short reason
+ * ("consumed") to drop it (logged as "D msi v=.. deferred-drop why=<reason>").
+ */
+typedef const char *(*VivianMsiExpiryFn)(void *opaque, unsigned vector);
+
+struct VivianEPState {
+    PCIDevice parent_obj;
+
+    VivianEPBar bar[VIVIAN_NUM_BARS];
+    VivianConfig cfg;
+    VivianLog *log;
+
+    /* modules (created in instance_init, realized in vivian_ep_realize) */
+    VivianHooks *hooks;
+    VivianVSpace *vspace;
+    VivianDW *dw;
+    VivianMbox *mbox;
+    VivianIPC *ipc;
+    VivianPM *pm;
+    VivianRsc *rsc;
+    VivianVQ *vq;
+    VivianRpmsg *rpmsg;
+    VivianLiteRPC *lrpc;
+    VivianLQ *lq;
+    VivianTracking *trk;
+    VivianSimctl *simctl;
+
+    /* --- private to vivian-ep.c: use the accessors below --- */
+    VivianLinkState link;
+    unsigned cycle;
+    bool forced_down;            /* hook link-down active */
+    bool rearm_wait_down;        /* link-up seen, wait for a config down first */
+    uint64_t forced_accesses;
+    uint16_t last_cmd;
+    uint16_t last_msi_flags;
+    uint32_t last_msi_mask;
+    uint64_t last_msi_addr;
+    uint16_t last_msi_data;
+    uint16_t last_pmcsr;
+    uint64_t last_bar_addr[VIVIAN_NUM_BARS];
+    uint32_t msi_pending;        /* model-side pending bitmap (spec 6.5) */
+    char *hook_last_reply;       /* last completed QMP hook reply (qom-get hook) */
+    VivianMsiExpiryFn msi_expiry[VIVIAN_MSI_NVEC];
+    void *msi_expiry_opaque[VIVIAN_MSI_NVEC];
+    NotifierList link_notifiers;
+    NotifierList msi_mask_notifiers;
+    NotifierList bar_notifiers;
+};
+
+/* ------------------------------------------------------------------ MSI */
+/*
+ * The ONLY way any module may raise an MSI (spec 1 "MSI 发送规则", 6.5):
+ *  1. MSI disabled, Bus Master off, v >= 2^MME or link forced down
+ *     -> "X msi-drop v=.. why=msi-off|bme-off|mme|link-down", dropped;
+ *  2. vector masked -> model pending bit set (msi_notify is NOT called),
+ *     "D msi v=.. pending=1"; delivered by the config-write hook when the
+ *     vector is unmasked ("D msi v=.. deferred=1") unless the expiry rule
+ *     says otherwise; all pending bits are dropped when the link goes down;
+ *  3. otherwise msi_notify(v), "D msi v=..".
+ * Never call msi_notify() directly anywhere else in the model.
+ */
+void vivian_msi(VivianEPState *s, unsigned v);
+/* Rule-1 check only: true if vivian_msi(v) would not drop; *why on false. */
+bool vivian_msi_can_send(VivianEPState *s, unsigned v, const char **why);
+bool vivian_msi_is_masked(VivianEPState *s, unsigned v);
+bool vivian_msi_is_pending(VivianEPState *s, unsigned v);
+/* Install (fn != NULL) or remove the expiry rule of vector v. One per vector. */
+void vivian_msi_set_expiry(VivianEPState *s, unsigned v, VivianMsiExpiryFn fn,
+                           void *opaque);
+
+/* ------------------------------------------------------- link and PCI */
+VivianLinkState vivian_link_state(VivianEPState *s);
+bool vivian_link_is_up(VivianEPState *s);
+/* Link cycle counter: incremented on every down -> up (spec 1.1), from 1. */
+unsigned vivian_link_cycle(VivianEPState *s);
+bool vivian_bus_master(VivianEPState *s);
+/* Current bus address of BAR 0/2/4, PCI_BAR_UNMAPPED when not decoded. */
+uint64_t vivian_bar_addr(VivianEPState *s, int pci_bar);
+/* Container MemoryRegion of BAR 0/2/4 (vivian-dw adds alias subregions). */
+MemoryRegion *vivian_bar_container(VivianEPState *s, int pci_bar);
+
+/*
+ * Notifiers, invoked synchronously from the config-write hook (or reset /
+ * link hooks) in registration order (= module realize order). Register in
+ * the module's realize function; never removed (the device is not hot-
+ * unplugged during a test). Payloads: VivianLinkEvent, VivianMsiMaskEvent,
+ * VivianBarEvent.
+ * Link notifiers: a module must, on new_state == DOWN, drop the protocol
+ * state listed in spec 1.1 (AP DMA addresses, handshake, queued V->AP
+ * messages, virtio run state) and keep Vivian memory contents.
+ */
+void vivian_link_notifier_add(VivianEPState *s, Notifier *n);
+void vivian_msi_mask_notifier_add(VivianEPState *s, Notifier *n);
+void vivian_bar_notifier_add(VivianEPState *s, Notifier *n);
+
+/*
+ * Hooks link-down / link-up (spec 16). Down: link -> DOWN (notifiers run),
+ * iATU aliases disabled, every BAR access reads all-ones / drops writes,
+ * MSIs and DMA dropped. Up: aliases restored; the link becomes UP again only
+ * after the config bits go through a down -> up transition (new cycle).
+ */
+void vivian_link_force_down(VivianEPState *s);
+void vivian_link_force_up(VivianEPState *s);
+bool vivian_link_is_forced_down(VivianEPState *s);
+
+/*
+ * Stub-phase helper: logs a raw BAR access "A <bar> R|W <bar>+0x.. ..." for
+ * modules whose register semantics are not implemented yet, so transcripts
+ * stay as informative as the skeleton's. Real implementations log with their
+ * own stream/space names instead.
+ */
+void vivian_ep_log_raw(VivianEPState *s, int pci_bar, bool is_write,
+                       hwaddr off, unsigned size, uint64_t val);
+
+#endif /* HW_MISC_VIVIAN_EP_H */

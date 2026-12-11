@@ -1,0 +1,39 @@
+# 启动失败时：删掉容器、注销过时的目标 emu:emu-dev（--timeout 5 让等待 SSH 必然超时）  2026-12-11T00:29:22Z
+$ bin/psl target list
+* emu:emu-dev      emu  psl@127.0.0.1:2250（容器内 psl-emu-emu-dev:2250）  # QEMU 模拟器（后端 copro-sim）
+$ bin/psl emu start --name emu-dev --timeout 5
+[psl 19:29:22] 启动模拟器 emu-dev（后端 copro-sim，4 核 / 2048 MiB，TCG；SSH 端口 2250）
+[psl 19:29:28] 已注销目标 emu:emu-dev
+[psl 19:29:28] 错误: 模拟器 emu-dev 启动失败：5 秒内 SSH 没有起来
+串口日志最后几行（全文 out/emu/emu-dev/serial.log）：
+[退出码 1]
+（串口尾部的 | 行省略）
+$ bin/psl target list
+（没有目标；psl emu start 会自动登记 emu:default）
+$ docker ps -a --filter label=psl.emu: （空 = 没有容器）
+
+# 最后：reset emu-dev（快照、ramdisk 缓存、目标都清掉）  2026-12-11T00:29:29Z
+$ bin/psl emu reset --name emu-dev
+[psl 19:29:29] 模拟器 emu-dev 没有在运行
+[psl 19:29:29] 已删除实例目录 out/emu/emu-dev
+[psl 19:29:29] 已删除没有实例再用的 out/emu/_base/rootfs-b35b37a875dfb07a.ext4
+[psl 19:29:29] 已删除没有实例再用的 out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.cpio.lz4
+[psl 19:29:29] 已删除没有实例再用的 out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.json
+[退出码 0]
+$ find out/emu: out/emu out/emu/_base out/emu/_cache out/emu/_lock out/emu/_lock/emu-dev.lock out/emu/_lock/shared.lock 
+$ bin/psl emu list
+（没有模拟器实例；psl emu start 创建 default）
+
+后端（local/emu/backends 优先于 emu/backends；默认 copro-sim）：
+  copro-sim       可用    local   local/emu/backends/copro-sim.json
+  none            可用    公开    emu/backends/none.json
+  vivian-qemu     不可用  local   local/emu/backends/vivian-qemu.json
+$ bin/psl emu status --name emu-dev
+没有模拟器实例 emu-dev（psl emu start --name emu-dev 创建）
+[退出码 1]
+$ cat out/targets.json
+{
+  "default": null,
+  "targets": {}
+}
+$ docker ps -a（全部容器）: distracted_lichterman(jellyfin/jellyfin:latest) intelligent_mayer(jellyfin/jellyfin:latest) awesome_lalande(jellyfin/jellyfin:latest) 

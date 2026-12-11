@@ -1,0 +1,36 @@
+# CRC candidates (stock/modbuild/abi-probe/crc-candidates, built with build-ext-module.sh --no-check)
+# gendwarfksyms CRC = hash of the DWARF type expansion incl. parameter names; not of the symbol name.
+# reference: Image exports void (struct pci_dev *dev): pci_set_master/pci_clear_master/pci_disable_device = 0x4ff8a013 (stock)
+c1   0x19cece8c  ipc_log_context_create           void *(int max_num_pages, const char *modname, uint16_t user_version)  stock 0x946a038b -
+c2   0xd01d6eb0  ipc_log_context_create           void *(int max_num_pages, const char *modname, uint32_t user_version)  stock 0x946a038b -
+c3   0x9da05cb7  ipc_log_context_create           void *(int max_num_pages, const char *mod_name, uint16_t user_version)  stock 0x946a038b -
+c4   0x25e5843d  ipc_log_context_create           void *(int max_num_pages, const char *modname, uint32_t feature_version)  stock 0x946a038b -
+c5   0x6cecace9  ipc_log_context_create           void *(int max_num_pages, const char *modname, u32 feature_version)  stock 0x946a038b -
+c6   0xb949a787  ipc_log_context_create           void *(int max_num_pages, const char *modname, uint16_t feature_version)  stock 0x946a038b -
+c7   0x946a038b  ipc_log_context_create           void *(int max_num_pages, const char *mod_name, uint32_t feature_version)  stock 0x946a038b MATCH
+c8   0x9d006c78  ipc_log_context_create           void *(int max_num_pages, const char *mod_name, u32 feature_version)  stock 0x946a038b -
+c9   0x780a09b5  ipc_log_context_create           void *(int max_num_pages, const char *mod_name, uint16_t feature_version)  stock 0x946a038b -
+c10  0xbb62167b  ipc_log_context_create           void *(int max_num_pages, const char *mod_name, u16 user_version)  stock 0x946a038b -
+c11  0xe729570d  ipc_log_context_create           void *(int max_num_pages, const char *modname, unsigned int feature_version)  stock 0x946a038b -
+c12  0x67cb56b1  ipc_log_context_create           void *(int max_num_pages, const char *mod_name, unsigned int feature_version)  stock 0x946a038b -
+c13  0xa716110f  ipc_log_context_create           void *(int max_num_pages, const char *mod_name, int feature_version)  stock 0x946a038b -
+c14  0x63ee8a55  ipc_log_context_create           void *(int max_num_pages, const char *mod_name, uint32_t user_version)  stock 0x946a038b -
+d1   0x059e503c  ipc_log_context_destroy          int(void *ctxt)  stock 0x059e503c MATCH
+d2   0x9979f41c  ipc_log_context_destroy          int(void *ilctxt)  stock 0x059e503c -
+p1   0x4816a59c  msm_pcie_pm_control              int(enum msm_pcie_pm_opt pm_opt, u32 busnr, void *user, void *data, u32 options)  stock 0x5df79c99 -
+r1   0x56586c8d  msm_pcie_register_event          int(struct msm_pcie_register_event *reg)  stock 0x7eabc06f -
+e1   0xaf889c98  msm_pcie_remove_ep/rescan_ep     int(u32 rc_idx, u32 dev_id)  stock 0x5c0037fa -
+e2   0xc83b1445  msm_pcie_remove_ep/rescan_ep     int(u32 rc_idx)  stock 0x5c0037fa -
+e3   0x310b09f6  msm_pcie_remove_ep/rescan_ep     int(u32 rc_idx, u32 bdf)  stock 0x5c0037fa -
+e4   0x545784a6  msm_pcie_remove_ep/rescan_ep     int(u32 rc_index, u32 dev_id)  stock 0x5c0037fa -
+a1   0x9545febc  msm_pcie_config_access           void(u32 rc_idx, u32 dev_id, bool allow)  stock 0x3b0f26fa -
+a2   0xafc27104  msm_pcie_config_access           int(u32 rc_idx, u32 dev_id, bool allow)  stock 0x3b0f26fa -
+a3   0x3f5d04b6  msm_pcie_config_access           void(struct pci_dev *dev, bool allow)  stock 0x3b0f26fa -
+a4   0x30eb6ccf  msm_pcie_config_access           int(struct pci_dev *dev, bool allow)  stock 0x3b0f26fa -
+g1   0x9bbb1622  msm_pcie_get_link_status         int(struct pci_dev *dev, bool *link_up)  stock 0xdac9fc43 -
+g2   0xcebc8c1f  msm_pcie_get_link_status         int(struct pci_dev *pci_dev)  stock 0xdac9fc43 -
+g3   0x7a83e510  msm_pcie_get_link_status         int(struct pci_dev *dev)  stock 0xdac9fc43 -
+g4   0x9d3f3a0d  msm_pcie_get_link_status         bool(struct pci_dev *dev)  stock 0xdac9fc43 -
+u1   0x5266438e  msm_pcie_err_handler_unregister  void(struct pci_dev *dev)  stock 0x5c54a68b -
+u2   0x7a83e510  msm_pcie_err_handler_unregister  int(struct pci_dev *dev)  stock 0x5c54a68b -
+u3   0x6a142a84  msm_pcie_err_handler_unregister  void(struct pci_dev *pdev)  stock 0x5c54a68b -

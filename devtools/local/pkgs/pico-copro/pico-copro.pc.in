@@ -1,0 +1,10 @@
+prefix=/usr
+libdir=${prefix}/lib
+includedir=${prefix}/include/pico-copro
+
+Name: pico-copro
+Description: LiteRPC/LiteQueue compatibility library for the PICO Space Pro co-processor (local research code, do not publish)
+Version: @VERSION@
+Libs: -L${libdir} -lpicocopro
+Libs.private: -lpthread
+Cflags: -I${includedir}

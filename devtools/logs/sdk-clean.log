@@ -1,0 +1,33 @@
+# psl sdk clean：此时只有当前镜像 psl-sdk:8d017e20c6e0（= latest）和它的底座；被顶替的 psl-sdk:b9f780097234 已在 --relock 构建后自动删除（见 sdk-build-relock.log）。包缓存里还有 2 个别的会话用旧镜像（DownloadUser=alpm）时留下的空 download-* 目录。“正被使用时跳过”见 sdk-hygiene.log。
+$ python3 bin/psl sdk clean --dry-run 
+# 开始 2026-12-10 19:01:51 EST；cwd=devtools
+--- stdout ---
+没有要清理的 SDK 镜像（演习：什么都不删）
+--- 退出码 0，用时 0.67 s ---
+
+$ python3 bin/psl sdk clean 
+# 开始 2026-12-10 19:01:51 EST；cwd=devtools
+--- stdout ---
+没有要清理的 SDK 镜像
+--- 退出码 0，用时 0.70 s ---
+
+$ python3 bin/psl sdk clean 
+# 开始 2026-12-10 19:01:52 EST；cwd=devtools
+--- stdout ---
+没有要清理的 SDK 镜像
+--- 退出码 0，用时 0.62 s ---
+
+# 上面两个 download-* 目录建于 18:52:22（另一个会话的容器还在用旧镜像，DownloadUser=alpm），当时不到 10 分钟，所以没删（只删 10 分钟前的空目录）；过了 10 分钟再来一次：
+$ python3 bin/psl sdk clean --dry-run 
+# 开始 2026-12-10 19:02:39 EST；cwd=devtools
+--- stdout ---
+将删除 包缓存里 2 个遗留的空 download-* 目录
+演习：什么都不删
+--- 退出码 0，用时 0.50 s ---
+
+$ python3 bin/psl sdk clean 
+# 开始 2026-12-10 19:02:39 EST；cwd=devtools
+--- stdout ---
+已删除 包缓存里 2 个遗留的空 download-* 目录
+--- 退出码 0，用时 0.45 s ---
+

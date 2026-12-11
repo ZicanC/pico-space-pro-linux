@@ -1,0 +1,14 @@
+#!/bin/sh
+# 读写 psl_meta 里的 bootstate（initramfs 挂在 /run/psl/meta，随 /run 移交到新根）。
+# 用法：bootstate get KEY | set KEY VALUE | show
+F=/run/psl/meta/bootstate
+grep -q " /run/psl/meta " /proc/mounts || { echo "psl_meta 没有挂载（super 里没有 psl_meta 分区？）" >&2; exit 1; }
+case "$1" in
+get) sed -n "s/^$2=//p" "$F" | tail -1;;
+set)
+	grep -v "^$2=" "$F" > "$F.new" 2>/dev/null; rc=$?
+	if [ $rc -le 1 ] && { [ -z "$3" ] || echo "$2=$3" >> "$F.new"; } && mv -f "$F.new" "$F"; then sync
+	else rm -f "$F.new"; echo "写 $F 失败（只读或空间不足？），没有改动" >&2; exit 1; fi;;
+show) cat "$F";;
+*) echo "用法: bootstate get KEY | set KEY VALUE | show" >&2; exit 64;;
+esac

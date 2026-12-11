@@ -1,0 +1,69 @@
+# psl-emu-guest 的安装脚本。
+# 副作用（启用 psl-emu-env.service、mnt-host.mount，psl 用户 linger）只在模拟器里做：/etc/psl/emulator 存在
+# （psl emu 每次启动时写入），或者运行在虚拟机里且不在容器里（systemd-detect-virt）。别处（真机、容器、镜像构建）
+# 只装文件。做了什么记在 /var/lib/psl-emu-guest/enabled，卸载时只撤销这些（管理员自己启用的不动）。
+# systemctl enable 只建软链接，离线（chroot、容器）也能用；这里不启动任何服务。
+
+_marker=/etc/psl/emulator
+_state=/var/lib/psl-emu-guest/enabled
+_linger_dir=/var/lib/systemd/linger
+_user=psl
+_units=(psl-emu-env.service mnt-host.mount)
+
+_in_emulator() {
+  [ -e "$_marker" ] && return 0
+  command -v systemd-detect-virt >/dev/null 2>&1 || return 1
+  systemd-detect-virt -q --vm && ! systemd-detect-virt -q --container
+}
+
+_record() {
+  mkdir -p "${_state%/*}"
+  grep -qxF "$1" "$_state" 2>/dev/null || printf '%s\n' "$1" >> "$_state"
+}
+
+_enable() {
+  local u
+  for u in "${_units[@]}"; do
+    systemctl is-enabled -q "$u" 2>/dev/null && continue
+    if systemctl enable "$u" >/dev/null 2>&1; then
+      _record "unit $u"
+    else
+      echo "psl-emu-guest: 警告：systemctl enable $u 失败" >&2
+    fi
+  done
+  # psl 的用户管理器开机就起来（Monado 的用户 socket 随之就绪）。logind 在运行时用 loginctl（立即生效），
+  # 否则（chroot、容器）直接建 linger 文件，效果相同
+  if id "$_user" >/dev/null 2>&1 && [ ! -e "$_linger_dir/$_user" ]; then
+    if loginctl enable-linger "$_user" >/dev/null 2>&1 || { mkdir -p "$_linger_dir" && : > "$_linger_dir/$_user"; }; then
+      _record "linger $_user"
+    fi
+  fi
+}
+
+post_install() {
+  if _in_emulator; then
+    _enable
+  else
+    echo "psl-emu-guest: 不是模拟器（没有 $_marker，也不在虚拟机里）：只装文件，不启用单元、不设 linger"
+  fi
+  /usr/lib/psl-emu-guest/psl-emu-backend --select-monado-env >/dev/null 2>&1 || true
+}
+
+post_upgrade() {
+  post_install
+}
+
+pre_remove() {
+  local kind name
+  if [ -r "$_state" ]; then
+    while read -r kind name; do
+      case "$kind" in
+        unit) systemctl disable "$name" >/dev/null 2>&1 || true ;;
+        linger) loginctl disable-linger "$name" >/dev/null 2>&1 || rm -f "$_linger_dir/$name" ;;
+      esac
+    done < "$_state"
+    rm -f "$_state"
+    rmdir "${_state%/*}" 2>/dev/null || true
+  fi
+  rm -f /run/psl-emu-guest/monado.env
+}

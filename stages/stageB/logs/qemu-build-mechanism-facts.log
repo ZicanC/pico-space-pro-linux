@@ -1,0 +1,62 @@
+
+== vfio-user client: devices offered by the pinned build (QEMU emulator version 11.1.4)
+name "ivshmem-doorbell", bus PCI, desc "Inter-VM shared memory"
+name "ivshmem-plain", bus PCI, desc "Inter-VM shared memory"
+name "vfio-pci", bus PCI, desc "VFIO-based PCI device assignment"
+name "vfio-user-pci", bus PCI, desc "VFIO over socket PCI device assignment"
+name "vivian-ep", bus PCI, desc "Vivian co-processor PCIe endpoint (model skeleton)"
+
+== vfio-user client: devices offered by Debian's qemu (QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1))
+name "ivshmem-doorbell", bus PCI, desc "Inter-VM shared memory"
+name "ivshmem-plain", bus PCI, desc "Inter-VM shared memory"
+name "vfio-pci", bus PCI, desc "VFIO-based PCI device assignment"
+(no vfio-user-pci)
+
+== vfio-user client sources in the pinned tree
+Kconfig
+container.c
+container.h
+device.c
+device.h
+meson.build
+pci.c
+protocol.h
+proxy.c
+proxy.h
+trace-events
+trace.h
+19:#define TYPE_VFIO_USER_PCI "vfio-user-pci"
+29:    VFIO_USER_DMA_MAP                   = 2,
+36:    VFIO_USER_REGION_READ               = 9,
+37:    VFIO_USER_REGION_WRITE              = 10,
+38:    VFIO_USER_DMA_READ                  = 11,
+39:    VFIO_USER_DMA_WRITE                 = 12,
+
+== ivshmem: IDs and BARs (hw/misc/ivshmem-pci.c)
+43:#define PCI_VENDOR_ID_IVSHMEM   PCI_VENDOR_ID_REDHAT_QUMRANET
+44:#define PCI_DEVICE_ID_IVSHMEM   0x1110
+50:#define IVSHMEM_REG_BAR_SIZE 0x100
+752:        if (msix_init_exclusive_bar(PCI_DEVICE(s), s->vectors, 1, errp)) {
+871:    pci_register_bar(dev, 0, PCI_BASE_ADDRESS_SPACE_MEMORY,
+929:    pci_register_bar(PCI_DEVICE(s), 2,
+931:                     PCI_BASE_ADDRESS_MEM_PREFETCH |
+932:                     PCI_BASE_ADDRESS_MEM_TYPE_64,
+1050:    DEFINE_PROP_ON_OFF_AUTO("master", IVShmemState, master, ON_OFF_AUTO_OFF),
+1051:    DEFINE_PROP_LINK("memdev", IVShmemState, hostmem, TYPE_MEMORY_BACKEND,
+1104:    DEFINE_PROP_CHR("chardev", IVShmemState, server_chr),
+1105:    DEFINE_PROP_UINT32("vectors", IVShmemState, vectors, 1),
+1106:    DEFINE_PROP_BIT("ioeventfd", IVShmemState, features, IVSHMEM_IOEVENTFD,
+1108:    DEFINE_PROP_ON_OFF_AUTO("master", IVShmemState, master, ON_OFF_AUTO_OFF),
+/qemu-build/src/qemu-11.1.4/include/hw/pci/pci.h:80:#define PCI_VENDOR_ID_REDHAT_QUMRANET    0x1af4
+msi_init (plain MSI) calls in ivshmem-pci.c: 0
+
+== icount disables multi-threaded TCG (accel/tcg/tcg-all.c)
+125-         *   - The guest can't be oversized (e.g. 64 bit guest on 32 bit host)
+126-         */
+127:        if (mttcg_supported && !icount_enabled()) {
+128-            s->mttcg_enabled = ON_OFF_AUTO_ON;
+129-            max_threads = ms->smp.max_cpus;
+
+== effective compiler flags of the build
+translation units: 2853 optimisation flags: {'-O2': 2853} units with -g: 0
+ELF 64-bit LSB pie executable, ARM aarch64

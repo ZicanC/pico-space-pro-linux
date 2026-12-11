@@ -1,0 +1,95 @@
+# 不需要 Docker 的单元测试 sdk/tests/unit-test.py，以及 psl/sdk.py 的编译检查；Python 3.9 和 3.14 各一遍。
+$ /usr/bin/python3 -m py_compile psl/sdk.py 
+# 开始 2026-12-10 19:05:06 EST；cwd=devtools
+--- stdout ---
+--- 退出码 0，用时 0.29 s ---
+
+$ python3 -m py_compile psl/sdk.py 
+# 开始 2026-12-10 19:05:06 EST；cwd=devtools
+--- stdout ---
+--- 退出码 0，用时 0.25 s ---
+
+$ /usr/bin/python3 sdk/tests/unit-test.py 
+# 开始 2026-12-10 19:05:07 EST；cwd=devtools
+test_bad_lock_fails_before_the_base (__main__.BuildOrder) ... [psl 19:05:07] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+ok
+test_noop_never_touches_the_base (__main__.BuildOrder) ... [psl 19:05:07] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+[psl 19:05:07] psl-sdk:777777777777 已是最新（锁 777777777777，配方 rrrrrrrrrrrr），不需要重建；--force 可强制重建
+ok
+test_recipe_change_builds (__main__.BuildOrder) ... [psl 19:05:07] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+[psl 19:05:07] psl-sdk:777777777777 存在，但 SDK 配方（sdk/in-container、sdk/toolchain、sdk/packages.txt）改过：重建
+ok
+test_relock_needs_the_base_first (__main__.BuildOrder) ... [psl 19:05:07] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+ok
+test_rootfs_db_mismatch_fails_first (__main__.BuildOrder) ... ok
+test_in_use_is_skipped_and_its_base_kept (__main__.Clean) ... ok
+test_latest_is_never_removed_even_if_lock_moved (__main__.Clean)
+锁改了但还没构建：psl-sdk:latest 指向的镜像（别人正在用）不删。 ... ok
+test_selection (__main__.Clean) ... ok
+test_new_format_ok_and_ext4_bytes_do_not_matter (__main__.LockProblems) ... ok
+test_real_lock_parses (__main__.LockProblems) ... ok
+test_relock_needed (__main__.LockProblems) ... ok
+test_independent_of_order_header_and_ext4 (__main__.PackageSetHash) ... ok
+test_matches_shell_pipeline (__main__.PackageSetHash)
+宿主的规范化 = grep -v '^#' | awk 'NF {print $1" "$2}' | LC_ALL=C sort | sha256sum。 ... ok
+test_snapshot_refuses_inconsistent_manifest (__main__.PackageSetHash) ... ok
+test_recipe_changes_with_files_and_base_recipe_not_with_jobs (__main__.Recipe) ... ok
+test_recipe_is_exactly_the_copied_files (__main__.Recipe) ... ok
+test_consistent (__main__.RootfsVsDb) ... ok
+test_version_mismatch_and_extra_package (__main__.RootfsVsDb) ... ok
+test_dash_c_and_no_stdin (__main__.RunArgs) ... ok
+test_exec_form_always (__main__.RunArgs) ... ok
+test_activation (__main__.UidMap) ... ok
+test_docker_args (__main__.UidMap) ... [psl 19:05:07] 警告: SDK 镜像 img 太旧，没有 /opt/psl-sdk/entry.sh：不能把 psl 映射成宿主 uid 1001（容器里写的文件会属于 uid 1000）；运行 psl sdk build
+ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 0.143s
+
+OK
+--- stdout ---
+python 3.9.6
+--- 退出码 0，用时 0.56 s ---
+
+$ python3 sdk/tests/unit-test.py 
+# 开始 2026-12-10 19:05:07 EST；cwd=devtools
+test_bad_lock_fails_before_the_base (__main__.BuildOrder.test_bad_lock_fails_before_the_base) ... [psl 19:05:07] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+ok
+test_noop_never_touches_the_base (__main__.BuildOrder.test_noop_never_touches_the_base) ... [psl 19:05:07] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+[psl 19:05:07] psl-sdk:777777777777 已是最新（锁 777777777777，配方 rrrrrrrrrrrr），不需要重建；--force 可强制重建
+ok
+test_recipe_change_builds (__main__.BuildOrder.test_recipe_change_builds) ... [psl 19:05:07] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+[psl 19:05:07] psl-sdk:777777777777 存在，但 SDK 配方（sdk/in-container、sdk/toolchain、sdk/packages.txt）改过：重建
+ok
+test_relock_needs_the_base_first (__main__.BuildOrder.test_relock_needs_the_base_first) ... [psl 19:05:07] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+ok
+test_rootfs_db_mismatch_fails_first (__main__.BuildOrder.test_rootfs_db_mismatch_fails_first) ... ok
+test_in_use_is_skipped_and_its_base_kept (__main__.Clean.test_in_use_is_skipped_and_its_base_kept) ... ok
+test_latest_is_never_removed_even_if_lock_moved (__main__.Clean.test_latest_is_never_removed_even_if_lock_moved)
+锁改了但还没构建：psl-sdk:latest 指向的镜像（别人正在用）不删。 ... ok
+test_selection (__main__.Clean.test_selection) ... ok
+test_new_format_ok_and_ext4_bytes_do_not_matter (__main__.LockProblems.test_new_format_ok_and_ext4_bytes_do_not_matter) ... ok
+test_real_lock_parses (__main__.LockProblems.test_real_lock_parses) ... ok
+test_relock_needed (__main__.LockProblems.test_relock_needed) ... ok
+test_independent_of_order_header_and_ext4 (__main__.PackageSetHash.test_independent_of_order_header_and_ext4) ... ok
+test_matches_shell_pipeline (__main__.PackageSetHash.test_matches_shell_pipeline)
+宿主的规范化 = grep -v '^#' | awk 'NF {print $1" "$2}' | LC_ALL=C sort | sha256sum。 ... ok
+test_snapshot_refuses_inconsistent_manifest (__main__.PackageSetHash.test_snapshot_refuses_inconsistent_manifest) ... ok
+test_recipe_changes_with_files_and_base_recipe_not_with_jobs (__main__.Recipe.test_recipe_changes_with_files_and_base_recipe_not_with_jobs) ... ok
+test_recipe_is_exactly_the_copied_files (__main__.Recipe.test_recipe_is_exactly_the_copied_files) ... ok
+test_consistent (__main__.RootfsVsDb.test_consistent) ... ok
+test_version_mismatch_and_extra_package (__main__.RootfsVsDb.test_version_mismatch_and_extra_package) ... ok
+test_dash_c_and_no_stdin (__main__.RunArgs.test_dash_c_and_no_stdin) ... ok
+test_exec_form_always (__main__.RunArgs.test_exec_form_always) ... ok
+test_activation (__main__.UidMap.test_activation) ... ok
+test_docker_args (__main__.UidMap.test_docker_args) ... [psl 19:05:08] 警告: SDK 镜像 img 太旧，没有 /opt/psl-sdk/entry.sh：不能把 psl 映射成宿主 uid 1001（容器里写的文件会属于 uid 1000）；运行 psl sdk build
+ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 0.099s
+
+OK
+--- stdout ---
+python 3.14.3
+--- 退出码 0，用时 0.43 s ---
+

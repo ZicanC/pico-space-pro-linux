@@ -1,0 +1,56 @@
+# NOTE (added 2026-12-10T23:55:28Z): this summary was generated at 2026-12-10T23:49:56Z from the runs p1-infra-p10-baseline{,-b}
+# made at ~23:45Z on the SKELETON vivian-ep (transcript v1; the binary in volume psl-stageb-qemu before it was rebuilt
+# at 23:52:35Z by the device-model work). Those two raw logs/transcripts were later overwritten by re-runs on the
+# rebuilt model (see logs/p1-infra-p10-summary.log); the skeleton source no longer exists, so this file is the
+# only record of the skeleton baseline. Unaffected skeleton-era runs: logs/p1-infra-p10-topo2.log (23:45:47Z),
+# logs/p1-infra-p10-noicount.log (~23:48Z), logs/p1-infra-mainline-enum*.log (~23:48Z).
+# p1-infra P1-0 baseline summary  2026-12-10T23:49:56Z
+# runner: stock/bringup/run-stock.sh --icount --log p1-infra-p10-baseline --wait 140 --transcript logs/p1-infra-p10-baseline.transcript --expect ... (run twice: -b)
+# module order: stock/boot/copro-modules.order with the two stubs substituted (critic used the order of logs/p0-modbuild-stubs-load.log)
+## verdict lines
+[bringup] exit=0 wall=16s
+[bringup] init: psl-init: done: modules ok=13 failed=0 payload_rc=0
+[bringup] kernel panic lines: 0
+[bringup] info copro_pcie probe: yes (3 lines)
+[bringup] info 32 MSI (MME=5): yes (3 lines)
+[bringup] info liteipc domains online: yes (15 lines)
+[bringup] info handshake timeout: yes (2 lines)
+[bringup] info /dev/lq during payload: yes (1 lines)
+[bringup] expect OK (3 lines): copro PCI driver probed successfully\.
+[bringup] expect OK (3 lines): MSI@0x50 enabled=1 capable=32 \(MMC=5\) enabled_vectors=32 \(MME=5\)
+[bringup] expect OK (1 lines): ^psl-init: done: modules ok=13 failed=0
+[bringup] expect OK (1 lines): ^bringup: devnode /dev/lq present
+[bringup] transcript: /stageb/logs/p1-infra-p10-baseline.transcript 1002 lines sha256 c2a7cfb8a2bae7ec858a8611485afc19ac330f34d9c32ad629826e8d5981d1b3
+[bringup] verdict=PASS
+## determinism: baseline vs baseline-b
+serial log diff lines (minus '# ' header and [bringup] trailer): 0
+c2a7cfb8a2bae7ec858a8611485afc19ac330f34d9c32ad629826e8d5981d1b3  logs/p1-infra-p10-baseline.transcript
+c2a7cfb8a2bae7ec858a8611485afc19ac330f34d9c32ad629826e8d5981d1b3  logs/p1-infra-p10-baseline-b.transcript
+91c3f270704008d53784600b78c0d14f5f054a3b704ad009207acca4ef168c1f  out/critic-emu/p10-icount-a.transcript
+## vs critic (logs/critic-emu-p10-icount-a.log, out/critic-emu/p10-icount-a.transcript)
+transcript lines: baseline 1002 critic 1002
+transcript as multiset (seq numbers dropped), diff lines: 0
+transcript in order (seq numbers dropped), diff:
+  422d421
+  <  W cfg 0x00000060 4 0xe00007ff
+  429a429
+  >  W cfg 0x00000060 4 0xe00007ff
+LiteQueue create-instance attempts (W bar2 0x10a0 = 1): baseline 51 critic 51
+event (guest uptime s)                           baseline       critic
+insmod [0-9]+ copro_pcie                         1.835221     1.509366
+copro PCI driver probed successfully             1.846129     1.520988
+ipc domain 4 set to online                       2.146781     1.671195
+rsc_tbl_ready irq registered                     2.444251     2.124094
+lq failed to create AP instance                 80.610861    80.770002
+wait for copro handshake request timeout       123.877259   121.824665
+## checks
+    MSI@0x50 enabled=1 capable=32 (MMC=5) enabled_vectors=32 (MME=5) 64bit=1 maskable=1 addr=0x0000000008090040 data=0x0
+[    1.846129][  T207] [00:00:01](0)[207|kmodload]copro_pci_probe: copro PCI driver probed successfully.
+ipc domain online lines (console+dmesg): 15
+bringup: litequeue state 'offline' at uptime=2.68
+bringup: devnode /dev/lq present at uptime=81.23 (t+78s)
+bringup: litequeue state 'online' at uptime=81.24 (t+78s)
+ 31:          0  ITS-PCI-MSI-0000:00:02.0  11 Edge      a55_rsc_tbl_intr
+ 32:          0  ITS-PCI-MSI-0000:00:02.0  12 Edge      lite-ipc-rx
+ 33:          0  ITS-PCI-MSI-0000:00:02.0  13 Edge      lite-ipc-rx
+oops/WARN/BUG lines: 0

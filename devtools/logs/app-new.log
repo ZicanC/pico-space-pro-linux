@@ -1,0 +1,169 @@
+# psl new checks against the final code (2026-12-10 19:01:39); driver script appended at the end
+# psl/project.py sha256 9cd8720ca9d71183, templates/openxr-app/main.c sha256 4c24cf34f1df2712
+
+== psl new --list
+$ psl new --list
+  stdout| openxr-app       C11 + CMake：无头 OpenXR 客户端（XR_MND_headless），每帧打印头部位姿（VIEW 相对 LOCAL），--check 做位姿断言
+  stdout| systemd-service  C11 + CMake：每 N 秒往 journal 写一条心跳的小守护进程 + systemd 单元（DynamicUser、加固）+ PKGBUILD
+  stdout| copro-client     （local，只在本地用）C11 + CMake：经 pico-copro 启动头部追踪、从 SlamDataQueue 读头部位姿的最小客户端（依赖逆向得来的 pico-copro）
+  exit=0
+
+== generate every template (the copro-client one is local)
+$ psl new openxr-app xr-check --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stdout| /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/xr-check
+  stderr| [psl 19:01:39] 已从模板 openxr-app 生成 xr-check：/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/xr-check（6 个文件）
+  stderr| [psl 19:01:39] 下一步：psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/xr-check，然后 psl run /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/xr-check（在目标上运行）
+  exit=0
+$ psl new systemd-service hb-service --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stdout| /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/hb-service
+  stderr| [psl 19:01:40] 已从模板 systemd-service 生成 hb-service：/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/hb-service（7 个文件）
+  stderr| [psl 19:01:40] 下一步：psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/hb-service，然后 psl run /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/hb-service（在目标上运行）
+  exit=0
+$ psl new copro-client copro-reader --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stdout| /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/copro-reader
+  stderr| [psl 19:01:40] 已从模板 copro-client（local：只在本地使用） 生成 copro-reader：/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/copro-reader（6 个文件）
+  stderr| [psl 19:01:40] 下一步：psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/copro-reader，然后 psl run /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/copro-reader（在目标上运行）
+  exit=0
+  files:
+    ./copro-reader/.gitignore
+    ./copro-reader/CMakeLists.txt
+    ./copro-reader/PKGBUILD
+    ./copro-reader/README.md
+    ./copro-reader/main.c
+    ./copro-reader/psl.json
+    ./hb-service/.gitignore
+    ./hb-service/CMakeLists.txt
+    ./hb-service/PKGBUILD
+    ./hb-service/README.md
+    ./hb-service/hb-service.service.in
+    ./hb-service/main.c
+    ./hb-service/psl.json
+    ./xr-check/.gitignore
+    ./xr-check/CMakeLists.txt
+    ./xr-check/PKGBUILD
+    ./xr-check/README.md
+    ./xr-check/main.c
+    ./xr-check/psl.json
+  no @PSL_ placeholder left
+  no temporary .<name>.psl-new-* sibling left
+  mode of /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/xr-check: 755
+
+== samples/openxr-hello == a fresh 'psl new openxr-app openxr-hello' from the current template
+  diff -r: identical
+  samples/openxr-hello has no build outputs: .gitignore CMakeLists.txt PKGBUILD README.md main.c psl.json 
+
+== error cases (exit 2 for bad names / unknown template, 1 for an existing non-empty target)
+$ psl new openxr-app install --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stderr| [psl 19:01:41] 错误: 项目名 'install' 是 CMake/构建系统保留的目标名（all、benchmark、check、clean、coverage、depend、dist、distcheck、help、install、package、preinstall、reconfigure、scan-build、test、uninstall）：项目名同时是 CMake 目标名，换一个（例如 install-app）
+  exit=2
+$ psl new openxr-app test --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stderr| [psl 19:01:41] 错误: 项目名 'test' 是 CMake/构建系统保留的目标名（all、benchmark、check、clean、coverage、depend、dist、distcheck、help、install、package、preinstall、reconfigure、scan-build、test、uninstall）：项目名同时是 CMake 目标名，换一个（例如 test-app）
+  exit=2
+$ psl new openxr-app all --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stderr| [psl 19:01:41] 错误: 项目名 'all' 是 CMake/构建系统保留的目标名（all、benchmark、check、clean、coverage、depend、dist、distcheck、help、install、package、preinstall、reconfigure、scan-build、test、uninstall）：项目名同时是 CMake 目标名，换一个（例如 all-app）
+  exit=2
+$ psl new openxr-app foo
+bar --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stderr| [psl 19:01:42] 错误: 项目名 'foo\nbar' 不合适：要小写字母开头，只含小写字母、数字和单个连字符（例如 openxr-hello），最长 64 个字符；它同时用作 pacman 包名、CMake 目标和可执行文件名
+  exit=2
+$ psl new openxr-app foo
+ --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stderr| [psl 19:01:42] 错误: 项目名 'foo\n' 不合适：要小写字母开头，只含小写字母、数字和单个连字符（例如 openxr-hello），最长 64 个字符；它同时用作 pacman 包名、CMake 目标和可执行文件名
+  exit=2
+$ psl new openxr-app Foo --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stderr| [psl 19:01:42] 错误: 项目名 'Foo' 不合适：要小写字母开头，只含小写字母、数字和单个连字符（例如 openxr-hello），最长 64 个字符；它同时用作 pacman 包名、CMake 目标和可执行文件名
+  exit=2
+$ psl new openxr-app a--b --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stderr| [psl 19:01:43] 错误: 项目名 'a--b' 不合适：要小写字母开头，只含小写字母、数字和单个连字符（例如 openxr-hello），最长 64 个字符；它同时用作 pacman 包名、CMake 目标和可执行文件名
+  exit=2
+$ psl new no-such-template x --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stderr| [psl 19:01:43] 错误: 没有名为 no-such-template 的模板（可用：openxr-app、systemd-service、copro-client；psl new --list 查看说明）
+  exit=2
+$ psl new openxr-app xr-check --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stderr| [psl 19:01:43] 错误: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/xr-check 已存在且不是空目录：换个名字或 --dir，或先删掉它
+  exit=1
+$ psl new openxr-app y --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/afile
+  stderr| [psl 19:01:44] 错误: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/afile 不是目录（--dir 要给父目录）
+  exit=1
+  no directory created for the rejected names
+$ psl new openxr-app empty-dir-ok --dir /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new
+  stdout| /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/empty-dir-ok
+  stderr| [psl 19:01:44] 已从模板 openxr-app 生成 empty-dir-ok：/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/empty-dir-ok（6 个文件）
+  stderr| [psl 19:01:44] 下一步：psl build /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/empty-dir-ok，然后 psl run /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/empty-dir-ok（在目标上运行）
+  exit=0
+
+== load_project() finds psl.json from a subdirectory; deploy_dir/run come back normalised
+  root = /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/xr-check
+  run_path = /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/app-fix/new/xr-check/build-psl/install/bin/xr-check
+  deploy_dir = ~/apps/xr-check  build_type = Debug
+
+result: ALL PASS
+[exit 0]
+
+################ driver script (verbatim)
+#!/bin/bash
+# psl new checks (final code): --list, all templates, sample == fresh generation, error cases.
+# usage: new-checks.sh <devtools dir>
+set -uo pipefail
+DT=$1
+cd "$DT" || exit 1
+PSL=(/usr/bin/python3 "$DT/bin/psl")
+W="$DT/out/tmp/app-fix/new"
+rm -rf "$W" && mkdir -p "$W"
+FAIL=0
+fail() { echo "CHECK-FAIL: $*"; FAIL=1; }
+step() { printf '\n== %s\n' "$*"; }
+run() {  # run psl, show stdout/stderr separately, return rc
+  local out err rc
+  out=$(mktemp) err=$(mktemp)
+  "${PSL[@]}" "$@" >"$out" 2>"$err"; rc=$?
+  echo "\$ psl $*"
+  sed 's/^/  stdout| /' "$out"; sed 's/^/  stderr| /' "$err"; echo "  exit=$rc"
+  rm -f "$out" "$err"
+  return $rc
+}
+
+step "psl new --list"
+run new --list || fail "--list"
+
+step "generate every template (the copro-client one is local)"
+for t in openxr-app:xr-check systemd-service:hb-service copro-client:copro-reader; do
+  run new "${t%%:*}" "${t##*:}" --dir "$W" || fail "new $t"
+done
+echo "  files:"; (cd "$W" && find . -type f | sort | sed 's/^/    /')
+left=$(grep -rl "@PSL_" "$W" || true); [ -z "$left" ] && echo "  no @PSL_ placeholder left" || fail "placeholders left: $left"
+hidden=$(find "$W" -maxdepth 1 -name '.*psl-new-*'); [ -z "$hidden" ] && echo "  no temporary .<name>.psl-new-* sibling left" || fail "temp dirs left: $hidden"
+stat -f '  mode of %N: %Lp' "$W/xr-check" 2>/dev/null || stat -c '  mode of %n: %a' "$W/xr-check"
+
+step "samples/openxr-hello == a fresh 'psl new openxr-app openxr-hello' from the current template"
+run new openxr-app openxr-hello --dir "$W/fresh" >/dev/null 2>&1 || fail "fresh generation"
+if diff -r "$DT/samples/openxr-hello" "$W/fresh/openxr-hello"; then echo "  diff -r: identical"; else fail "sample differs from a fresh generation"; fi
+extra=$(find "$DT/samples/openxr-hello" -name build-psl -o -name '*.pkg.tar*' -o -name 'pkg' -o -name 'src'); [ -z "$extra" ] && echo "  samples/openxr-hello has no build outputs: $(ls -A "$DT/samples/openxr-hello" | tr '\n' ' ')" || fail "build outputs in sample: $extra"
+
+step "error cases (exit 2 for bad names / unknown template, 1 for an existing non-empty target)"
+expect() { local want=$1; shift; run "$@"; local rc=$?; [ "$rc" = "$want" ] || fail "psl $* -> $rc, want $want"; }
+expect 2 new openxr-app install --dir "$W"
+expect 2 new openxr-app test --dir "$W"
+expect 2 new openxr-app all --dir "$W"
+expect 2 new openxr-app $'foo\nbar' --dir "$W"
+expect 2 new openxr-app $'foo\n' --dir "$W"     # trailing newline: re.match + '$' would accept it
+expect 2 new openxr-app Foo --dir "$W"
+expect 2 new openxr-app a--b --dir "$W"
+expect 2 new no-such-template x --dir "$W"
+expect 1 new openxr-app xr-check --dir "$W"
+touch "$W/afile"; expect 1 new openxr-app y --dir "$W/afile"
+ls -A "$W" | grep -q '^foo' && fail "a directory for a rejected name was created" || echo "  no directory created for the rejected names"
+mkdir "$W/empty-dir-ok"; expect 0 new openxr-app empty-dir-ok --dir "$W"
+
+step "load_project() finds psl.json from a subdirectory; deploy_dir/run come back normalised"
+mkdir -p "$W/xr-check/sub/deeper"
+(cd "$W/xr-check/sub/deeper" && /usr/bin/python3 -c "
+import sys; sys.path.insert(0, '$DT')
+from psl import project
+p = project.load_project()
+print('  root =', p['root']); print('  run_path =', p['run_path']); print('  deploy_dir =', p['deploy_dir'], ' build_type =', p['build_type'])
+") || fail "load_project from subdir"
+
+rm -rf "$W"
+printf '\nresult: %s\n' "$([ $FAIL = 0 ] && echo ALL PASS || echo SOME FAILED)"
+exit $FAIL

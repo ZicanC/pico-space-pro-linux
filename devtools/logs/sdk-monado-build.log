@@ -1,0 +1,70 @@
+# 本地测试 local/sdk-tests/monado-build-test.sh（依赖逆向代码，只在本地用）：在最终 SDK 镜像里构建 Monado v25.1.0 + pico_swan。
+# （记录里 WORK 目录的绝对路径已缩写为 <WORK>，共 1 处）
+$ python3 -c import\ sys\;\ sys.path.insert\(0\,\'.\'\)\;\ from\ psl\ import\ sdk\;\ W=\'<WORK>\'\;\ sys.exit\(sdk.run_in_sdk\(\[\'bash\'\,\'/work/monado-build-test.sh\'\]\,\ workdir=\'local/sdk-tests\'\,\ keys=False\,\ env=\{\'PSL_TEST_JOBS\':\'4\'\}\,\ mounts=\[\(W+\'/monado-pico/monado\'\,\'/src/monado\'\,\'ro\'\)\,\ \(W+\'/pico-copro\'\,\'/src/pico-copro\'\,\'ro\'\)\]\,\ check=False\).returncode\) 
+# 开始 2026-12-10 19:01:33 EST；cwd=devtools
+--- stdout ---
+[monado-test 00:01:34] 配置（工具链文件 /opt/psl-sdk/toolchain.cmake；关掉 X11/Wayland/GL/SDL2）
+  -- The C compiler identification is GNU 16.1.1
+  -- The CXX compiler identification is GNU 16.1.1
+  -- Found Python3: /usr/sbin/python3.14 (found version "3.14.10") found components: Interpreter
+  -- Found Vulkan: /usr/lib/libvulkan.so (found version "1.4.363") found components: glslangValidator missing components: glslc
+  -- Found PkgConfig: /usr/sbin/pkg-config (found version "3.0.11")
+  -- Found Systemd: /usr/include
+  -- Found udev: /usr/lib/libudev.so
+  -- #    DBUS:            ON
+  -- #    EGL:             OFF
+  -- #    HIDAPI:          OFF
+  -- #    LIBBSD:          OFF
+  -- #    LIBUSB:          ON
+  -- #    OPENGL:          OFF
+  -- #    OPENGLES:        OFF
+  -- #    OPENGL_GLX:      OFF
+  -- #    SDL2:            OFF
+  -- #    SYSTEM_CJSON:    OFF
+  -- #    SYSTEMD:         ON
+  -- #    VULKAN:          ON
+  -- #    WAYLAND:         OFF
+  -- #    XCB:             OFF
+  -- #    XLIB:            OFF
+  -- #    XRANDR:          OFF
+  -- #    MODULE_COMPOSITOR_MAIN:      ON
+  -- #    MODULE_COMPOSITOR_NULL:      ON
+  -- #    MODULE_IPC:                  ON
+  -- #    FEATURE_OPENXR:                                ON
+  -- #    FEATURE_OPENXR_HEADLESS:                       ON
+  -- #    FEATURE_SERVICE:                               ON
+  -- #    FEATURE_SERVICE_SYSTEMD:                       ON
+  -- #    DRIVER_PICO_SWAN:            ON
+[monado-test 00:01:35] 编译（ninja -j4）
+[monado-test 00:02:04] 编译完成：29 秒，444 步，警告 15 条
+      1   monado/src/xrt/ipc/client/ipc_client_hmd.c:182:16: warning: ‘xret’ may be used uninitialized [-Wmaybe-uninitialized]
+      1   monado/src/xrt/drivers/solarxr/solarxr_device.c:442:62: warning: ‘__atomic_load_8’ writing 8 bytes into a region of size 0 overflows the destination [-Wstringop-overflow=]
+      1   monado/src/xrt/drivers/solarxr/protocol.c:391:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+      1   monado/src/xrt/drivers/solarxr/protocol.c:343:18: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+      1   monado/src/xrt/drivers/solarxr/protocol.c:219:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+      1   monado/src/xrt/drivers/solarxr/protocol.c:212:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+      1   monado/src/xrt/drivers/solarxr/protocol.c:206:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+      1   monado/src/xrt/drivers/solarxr/protocol.c:166:18: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+      1   monado/src/xrt/drivers/solarxr/protocol.c:160:18: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+      1   monado/src/xrt/drivers/rift/rift_hmd.c:617:9: warning: ‘strncpy’ specified bound 256 equals destination size [-Wstringop-truncation]
+      1   monado/src/xrt/drivers/rift/rift_hmd.c:616:9: warning: ‘strncpy’ specified bound 256 equals destination size [-Wstringop-truncation]
+      1   monado/src/xrt/drivers/pico_swan/pico_swan_convert.c:77:36: warning: ISO C does not support ‘__int128’ types [-Wpedantic]
+      1   monado/src/xrt/auxiliary/util/u_debug_gui.c:21:33: warning: ‘struct u_debug_gui_create_info’ declared inside parameter list will not be visible outside of this definition or declaration
+      1   monado/src/xrt/auxiliary/tracking/t_dead_reckoning.c:67:22: warning: variable ‘got’ set but not used [-Wunused-but-set-variable=]
+      1   monado/src/xrt/auxiliary/math/m_base.cpp:229:80: warning: ‘Eigen::Matrix<typename Eigen::internal::traits<T>::Scalar, 3, 1> Eigen::MatrixBase<Derived>::eulerAngles(Eigen::Index, Eigen::Index, Eigen:
+  -rwxr-xr-x 1 psl psl 1271536 Dec 11 00:02 /tmp/mb/out/src/xrt/targets/openxr/libopenxr_monado.so
+  -rwxr-xr-x 1 psl psl 1683032 Dec 11 00:02 /tmp/mb/out/src/xrt/targets/service/monado-service
+  -rwxr-xr-x 1 psl psl 1303592 Dec 11 00:02 /tmp/mb/out/tests/tests_pico_swan
+  /tmp/mb/out/src/xrt/targets/service/monado-service: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (GNU/Linux), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=fb7a9852adc61282f85737899eda123c51f59267, for GNU/Linux 3.7.0, not stripped
+[monado-test 00:02:04] pico_swan 单元测试
+    Start 22: tests_pico_swan
+1/2 Test #22: tests_pico_swan ..................   Passed    0.16 sec
+    Start 23: tests_pico_swan_motion_dpu
+2/2 Test #23: tests_pico_swan_motion_dpu .......   Passed    0.17 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =   0.33 sec
+[monado-test 00:02:04] Monado + pico_swan 在 SDK 里构建通过
+--- 退出码 0，用时 31.82 s ---
+

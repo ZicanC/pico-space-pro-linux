@@ -1,0 +1,36 @@
+== 版本
+mkinitcpio 42.2-1
+mkinitcpio-busybox 1.36.1-1
+== mkinitcpio 的 busybox 是否静态链接
+/usr/lib/initcpio/busybox: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1
+== PSL /init 依赖的 applet 是否存在于 mkinitcpio-busybox
+  mdev: 无
+  setsid: 无
+  blockdev: 无
+  telnetd: 无
+  switch_root: 无
+  findfs: 无
+  insmod: 无
+  losetup: 有
+  cttyhack: 有
+  killall: 有
+== mkinitcpio /init 挂 devtmpfs（原厂 GKI 没有 CONFIG_DEVTMPFS）
+537:    mount -t devtmpfs dev /dev -o mode=0755,nosuid
+== 只有 base 钩子、不含任何内核模块（-k none）时的镜像大小（字节）
+  zstd: 6785673 字节（gzip，解压后 15.23 MiB (.424 ratio)）
+  gzip: 6785784 字节（gzip，解压后 15.23 MiB (.424 ratio)）
+  lz4: 7860804 字节（lz4 -l，解压后 15.23 MiB (.491 ratio)）
+  xz: 不可用（原厂 GKI：# CONFIG_RD_XZ is not set）
+== 镜像里的 lib/bin/sbin 是软链接（vendor_boot ramdisk 先解出真实的 /lib 目录，内核解包器无法用软链接替换非空目录）
+bin
+lib
+sbin
+bin
+lib
+sbin
+== 可复现：同样参数构建两次
+dfe80311cdfc1875dd5aa99b3bae354ef5a030ecb8e4d09d0327cd0d5a7078b0  /tmp/m-gzip.img
+dfe80311cdfc1875dd5aa99b3bae354ef5a030ecb8e4d09d0327cd0d5a7078b0  /tmp/m-gzip2.img
+== init_boot 容量预算
+  分区 8388608 字节；原厂 init_boot ramdisk（lz4）2902772 字节；头部 4096 字节 + AVB footer
+  留给 PSL 的空间 < 5416204 字节；PSL 现在的 ramdisk（静态 busybox + psl-tool + 钩子）约 1.47 MB

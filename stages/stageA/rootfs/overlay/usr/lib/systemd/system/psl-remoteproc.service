@@ -1,0 +1,16 @@
+[Unit]
+Description=PSL: start Qualcomm remote processors (soccp, adsp) like Android start_subsys
+Documentation=file:///usr/lib/psl/README
+DefaultDependencies=no
+After=systemd-udevd.service psl-devnodes.service local-fs.target
+Before=psl-hardware.target
+ConditionPathIsDirectory=/sys/class/remoteproc
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=30
+ExecStart=/usr/lib/psl/remoteproc-start
+# 同时进 journal 和内核日志（没有串口时事后从 pstore/console-ramoops 可查）；行的级别要到 notice 才会转发到 kmsg
+StandardOutput=kmsg
+SyslogLevel=notice

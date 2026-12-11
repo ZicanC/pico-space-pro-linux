@@ -1,0 +1,26 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# 早期检查：根文件系统候选全是 lpx:/lp:/part: 这种“现在就能确定在不在”的形式，而且一个都不存在时，
+# 在加载模块阶段 2/3 之前就回退（这时回 Android 的状态与原厂几乎一样）。候选里有 label:/uuid:/file:/dev:
+# （可能在 U 盘上，要等阶段 3 的 USB 驱动）时不做早期判断。
+run_hook() {
+	local c any=0 late=0 name
+	[ "${PSL_EARLY_PROBE:-1}" = 1 ] || return 0
+	for c in $(echo "$PSL_ROOT" | tr ',' ' '); do
+		case "$c" in
+		lpx:*|lp:*)
+			name=${c#*:}
+			find_super || continue
+			if psl-tool lplist "$SUPER_DEV" "${SLOT_SUFFIX:-_a}" 2>/dev/null | grep -qE "^($name|${name}_[ab]) "; then any=1; fi;;
+		part:*)
+			name=${c#part:}
+			{ [ -n "$SLOT_SUFFIX" ] && by_partname "$name$SLOT_SUFFIX" >/dev/null; } || by_partname "$name" >/dev/null && any=1;;
+		*) late=1;;
+		esac
+	done
+	[ "$any" = 1 ] || [ "$late" = 1 ] && return 0
+	log "早期检查：根文件系统候选（$PSL_ROOT）一个都不存在"
+	# fail 只有在用户进了调试 shell 并 exit 后才返回：那就照常继续，后面 psl_root 会再找一遍
+	fail "没有任何根文件系统候选（$PSL_ROOT，早期检查）"
+	return 0
+}

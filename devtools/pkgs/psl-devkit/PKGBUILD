@@ -1,0 +1,40 @@
+# psl-devkit：PSL 开发层（任何目标都装：模拟器和将来的真机）。原创代码（MIT），将来可以进公开仓库。
+#   - gdb（含 gdbserver：psl gdb 在目标上跑 gdbserver，SDK 里跑 gdb）
+#   - openxr（OpenXR loader）、vulkan-icd-loader：OpenXR 应用运行时需要
+#   - strace：psl strace
+#   - /usr/bin/psl-app-run：带 OpenXR 环境（XR_RUNTIME_JSON、XDG_RUNTIME_DIR）运行应用
+#   - /usr/bin/psl-devkit-info：版本、是否模拟器、Monado / copro-sim 的状态
+# 注意：Arch 的 openxr 依赖 libx11、libglvnd、libxrandr（连带 mesa、llvm-libs），装到目标上约多 240 MB。
+# 构建：psl pkg build pkgs/psl-devkit（在 SDK 容器里 makepkg，结果进本地仓库 psl-local）
+pkgname=psl-devkit
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='PICO Space Linux developer layer: gdb/gdbserver, OpenXR loader, Vulkan loader, strace, psl-app-run'
+arch=('any')
+license=('MIT')
+depends=('bash' 'gdb' 'openxr' 'vulkan-icd-loader' 'strace')
+source=('psl-app-run'
+        'psl-devkit-info'
+        'LICENSE')
+sha256sums=('1df7df2bdb09f520f61bd9c4e1af4523c22772368f74f79773832cc3631ac7e5'
+            '8ed79ec7dca610d87abc3ea11418480555df47edfc8ca03d0f0724562aa74532'
+            '444087e2d2cc5c2ed399142f6e34a0bed04274f1b261b804e3681392c552936d')
+
+check() {
+  bash -n psl-app-run
+  bash -n psl-devkit-info
+  # psl-app-run：默认值和透传
+  local out
+  out=$(env -u XR_RUNTIME_JSON -u XDG_RUNTIME_DIR bash psl-app-run -q -n)
+  grep -qx 'XR_RUNTIME_JSON=/etc/xdg/openxr/1/active_runtime.json' <<<"$out"
+  grep -qx "XDG_RUNTIME_DIR=/run/user/$(id -u)" <<<"$out"
+  out=$(XR_RUNTIME_JSON=/x.json XDG_RUNTIME_DIR=/tmp bash psl-app-run -q sh -c 'echo "$XR_RUNTIME_JSON $XDG_RUNTIME_DIR $1"' _ arg)
+  [ "$out" = "/x.json /tmp arg" ]
+  bash psl-app-run -q no-such-program-psl 2>/dev/null && return 1 || [ $? -eq 127 ]
+}
+
+package() {
+  install -Dm755 psl-app-run "$pkgdir/usr/bin/psl-app-run"
+  install -Dm755 psl-devkit-info "$pkgdir/usr/bin/psl-devkit-info"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

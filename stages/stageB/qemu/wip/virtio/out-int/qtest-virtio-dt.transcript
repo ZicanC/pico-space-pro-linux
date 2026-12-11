@@ -1,0 +1,141 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset
+1 S rsc rsc-publish cycle=0 chans=dt
+2 S pci pci-cmd mem=1 bme=1
+3 S pci msi-cfg en=0 mme=0 addr=v2m data=0x0
+4 S pci msi-cfg en=0 mme=0 addr=v2m data=0x60
+5 S pci.mask msi-mask v=0 m=1
+6 S pci.mask msi-mask v=1 m=1
+7 S pci.mask msi-mask v=2 m=1
+8 S pci.mask msi-mask v=3 m=1
+9 S pci.mask msi-mask v=4 m=1
+10 S pci.mask msi-mask v=5 m=1
+11 S pci.mask msi-mask v=6 m=1
+12 S pci.mask msi-mask v=7 m=1
+13 S pci.mask msi-mask v=8 m=1
+14 S pci.mask msi-mask v=9 m=1
+15 S pci.mask msi-mask v=10 m=1
+16 S pci.mask msi-mask v=11 m=1
+17 S pci.mask msi-mask v=12 m=1
+18 S pci.mask msi-mask v=13 m=1
+19 S pci.mask msi-mask v=14 m=1
+20 S pci.mask msi-mask v=15 m=1
+21 S pci.mask msi-mask v=16 m=1
+22 S pci.mask msi-mask v=17 m=1
+23 S pci.mask msi-mask v=18 m=1
+24 S pci.mask msi-mask v=19 m=1
+25 S pci.mask msi-mask v=20 m=1
+26 S pci.mask msi-mask v=21 m=1
+27 S pci.mask msi-mask v=22 m=1
+28 S pci.mask msi-mask v=23 m=1
+29 S pci.mask msi-mask v=24 m=1
+30 S pci.mask msi-mask v=25 m=1
+31 S pci.mask msi-mask v=26 m=1
+32 S pci.mask msi-mask v=27 m=1
+33 S pci.mask msi-mask v=28 m=1
+34 S pci.mask msi-mask v=29 m=1
+35 S pci.mask msi-mask v=30 m=1
+36 S pci.mask msi-mask v=31 m=1
+37 S pci msi-cfg en=1 mme=5 addr=v2m data=0x60
+38 S pci link state=up cycle=1
+39 S rsc rsc-publish cycle=1 chans=dt
+40 A iatu W iatu+0x108 4 0x10010000 sym=ib0.LOWER_BASE
+41 A iatu W iatu+0x10c 4 0x00000000 sym=ib0.UPPER_BASE
+42 A iatu W iatu+0x114 4 0x40000000 sym=ib0.LOWER_TARGET
+43 A iatu W iatu+0x118 4 0x00000000 sym=ib0.UPPER_TARGET
+44 A iatu W iatu+0x100 4 0x00002000 sym=ib0.CTRL1
+45 A iatu W iatu+0x110 4 0x10010fff sym=ib0.LIMIT
+46 A iatu W iatu+0x120 4 0x00000000 sym=ib0.UPPER_LIMIT
+47 A iatu W iatu+0x104 4 0x80000000 sym=ib0.CTRL2
+48 S iatu iatu-commit r=0 en=1 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok
+49 A iatu W iatu+0x308 4 0x10011000 sym=ib1.LOWER_BASE
+50 A iatu W iatu+0x30c 4 0x00000000 sym=ib1.UPPER_BASE
+51 A iatu W iatu+0x314 4 0x40613000 sym=ib1.LOWER_TARGET
+52 A iatu W iatu+0x318 4 0x00000000 sym=ib1.UPPER_TARGET
+53 A iatu W iatu+0x300 4 0x00002000 sym=ib1.CTRL1
+54 A iatu W iatu+0x310 4 0x10011fff sym=ib1.LIMIT
+55 A iatu W iatu+0x320 4 0x00000000 sym=ib1.UPPER_LIMIT
+56 A iatu W iatu+0x304 4 0x80000000 sym=ib1.CTRL2
+57 S iatu iatu-commit r=1 en=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok
+58 A iatu W iatu+0x508 4 0x10012000 sym=ib2.LOWER_BASE
+59 A iatu W iatu+0x50c 4 0x00000000 sym=ib2.UPPER_BASE
+60 A iatu W iatu+0x514 4 0x40800000 sym=ib2.LOWER_TARGET
+61 A iatu W iatu+0x518 4 0x00000000 sym=ib2.UPPER_TARGET
+62 A iatu W iatu+0x500 4 0x00002000 sym=ib2.CTRL1
+63 A iatu W iatu+0x510 4 0x10012fff sym=ib2.LIMIT
+64 A iatu W iatu+0x520 4 0x00000000 sym=ib2.UPPER_LIMIT
+65 A iatu W iatu+0x504 4 0x80000000 sym=ib2.CTRL2
+66 S iatu iatu-commit r=2 en=1 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok
+67 A iatu W iatu+0x708 4 0x10013000 sym=ib3.LOWER_BASE
+68 A iatu W iatu+0x70c 4 0x00000000 sym=ib3.UPPER_BASE
+69 A iatu W iatu+0x714 4 0x40801000 sym=ib3.LOWER_TARGET
+70 A iatu W iatu+0x718 4 0x00000000 sym=ib3.UPPER_TARGET
+71 A iatu W iatu+0x700 4 0x00002000 sym=ib3.CTRL1
+72 A iatu W iatu+0x710 4 0x10013fff sym=ib3.LIMIT
+73 A iatu W iatu+0x720 4 0x00000000 sym=ib3.UPPER_LIMIT
+74 A iatu W iatu+0x704 4 0x80000000 sym=ib3.CTRL2
+75 S iatu iatu-commit r=3 en=1 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok
+76 A iatu W iatu+0x908 4 0x18000000 sym=ib4.LOWER_BASE
+77 A iatu W iatu+0x90c 4 0x00000000 sym=ib4.UPPER_BASE
+78 A iatu W iatu+0x914 4 0x01c00000 sym=ib4.LOWER_TARGET
+79 A iatu W iatu+0x918 4 0x00000002 sym=ib4.UPPER_TARGET
+80 A iatu W iatu+0x900 4 0x00002000 sym=ib4.CTRL1
+81 A iatu W iatu+0x910 4 0x181fffff sym=ib4.LIMIT
+82 A iatu W iatu+0x920 4 0x00000000 sym=ib4.UPPER_LIMIT
+83 A iatu W iatu+0x904 4 0x80000000 sym=ib4.CTRL2
+84 S iatu iatu-commit r=4 en=1 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok
+85 A iatu W iatu+0xb08 4 0x18200000 sym=ib5.LOWER_BASE
+86 A iatu W iatu+0xb0c 4 0x00000000 sym=ib5.UPPER_BASE
+87 A iatu W iatu+0xb14 4 0x20400000 sym=ib5.LOWER_TARGET
+88 A iatu W iatu+0xb18 4 0x00000000 sym=ib5.UPPER_TARGET
+89 A iatu W iatu+0xb00 4 0x00002000 sym=ib5.CTRL1
+90 A iatu W iatu+0xb10 4 0x1821ffff sym=ib5.LIMIT
+91 A iatu W iatu+0xb20 4 0x00000000 sym=ib5.UPPER_LIMIT
+92 A iatu W iatu+0xb04 4 0x80000000 sym=ib5.CTRL2
+93 S iatu iatu-commit r=5 en=1 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok
+94 A iatu W iatu+0xd08 4 0x18220000 sym=ib6.LOWER_BASE
+95 A iatu W iatu+0xd0c 4 0x00000000 sym=ib6.UPPER_BASE
+96 A iatu W iatu+0xd14 4 0x7fc00000 sym=ib6.LOWER_TARGET
+97 A iatu W iatu+0xd18 4 0x00000002 sym=ib6.UPPER_TARGET
+98 A iatu W iatu+0xd00 4 0x00002000 sym=ib6.CTRL1
+99 A iatu W iatu+0xd10 4 0x1841ffff sym=ib6.LIMIT
+100 A iatu W iatu+0xd20 4 0x00000000 sym=ib6.UPPER_LIMIT
+101 A iatu W iatu+0xd04 4 0x80000000 sym=ib6.CTRL2
+102 S iatu iatu-commit r=6 en=1 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok
+103 A iatu W iatu+0xf08 4 0x18420000 sym=ib7.LOWER_BASE
+104 A iatu W iatu+0xf0c 4 0x00000000 sym=ib7.UPPER_BASE
+105 A iatu W iatu+0xf14 4 0x40208000 sym=ib7.LOWER_TARGET
+106 A iatu W iatu+0xf18 4 0x00000000 sym=ib7.UPPER_TARGET
+107 A iatu W iatu+0xf00 4 0x00002000 sym=ib7.CTRL1
+108 A iatu W iatu+0xf10 4 0x18420fff sym=ib7.LIMIT
+109 A iatu W iatu+0xf20 4 0x00000000 sym=ib7.UPPER_LIMIT
+110 A iatu W iatu+0xf04 4 0x80000000 sym=ib7.CTRL2
+111 S iatu iatu-commit r=7 en=1 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok
+112 A iatu W iatu+0x1108 4 0x18421000 sym=ib8.LOWER_BASE
+113 A iatu W iatu+0x110c 4 0x00000000 sym=ib8.UPPER_BASE
+114 A iatu W iatu+0x1114 4 0x0c421000 sym=ib8.LOWER_TARGET
+115 A iatu W iatu+0x1118 4 0x00000002 sym=ib8.UPPER_TARGET
+116 A iatu W iatu+0x1100 4 0x00002000 sym=ib8.CTRL1
+117 A iatu W iatu+0x1110 4 0x1fffffff sym=ib8.LIMIT
+118 A iatu W iatu+0x1120 4 0x00000000 sym=ib8.UPPER_LIMIT
+119 A iatu W iatu+0x1104 4 0x80000000 sym=ib8.CTRL2
+120 S iatu iatu-commit r=8 en=1 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok
+121 S iatu iatu-ready n=9
+122 A rsc R rsc+0x50 4 0x00000401 sym=chan0.src
+123 A rsc R rsc+0x54 4 0x00000402 sym=chan0.dst
+124 A rsc R rsc+0x78 4 0x00000405 sym=chan1.src
+125 A rsc R rsc+0x7c 4 0x00000406 sym=chan1.dst
+126 A rsc R rsc+0xa0 4 0x00000403 sym=chan2.src
+127 A rsc R rsc+0xa4 4 0x00000404 sym=chan2.dst
+128 A rsc R rsc+0xc8 4 0x00000408 sym=chan3.src
+129 A rsc R rsc+0xcc 4 0x00000407 sym=chan3.dst
+130 S hook hook cmd=a55-gate src=qmp args=
+131 S hook hook-done cmd=a55-gate src=qmp len=2 reply=hs
+132 S hook hook cmd=x-ipc-force-mem src=qmp args=0x41000000
+133 X pci dma-outside-iova addr=0x41000000 size=0xc000 who=ipcbuf
+134 S hs hs state=done forced=1 base=ap:ipcbuf
+135 S hs hs state=ready
+136 S ipc.d4c0 ipc-rx d=4 c=0 mode=mem w=[0xa55]
+137 D pci msi v=11 pending=1
+138 S rsc a55 state=sent path=sync
+139 S hook hook-done cmd=x-ipc-force-mem src=qmp len=2 reply=ok

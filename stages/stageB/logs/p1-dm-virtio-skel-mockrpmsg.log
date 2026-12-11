@@ -1,0 +1,158 @@
+# qtest-skel --mock-rpmsg on private volume psl-stageb-qemu-virtio, overlay = main overlay after the VIRTIO merge with mock/vivian-rpmsg-mock.c swapped in, 2026-12-11T00:47:34Z
+######## run 1
+== identity / capabilities
+  PASS  IDs 1e93:100b
+  PASS  subsystem 1e93:0000
+  PASS  class 0x0b4000 rev 0
+  PASS  interrupt pin 0 (no INTx)
+  PASS  capability chain PM@0x40 MSI@0x50 PCIe@0x70
+  PASS  MSI: 32 vectors, 64-bit, per-vector mask (msgctl 0x018a)
+== transcript v2 basics
+  FAIL  mock announced first  [X model unimplemented mod=vivian-vspace fn=add_io]
+  FAIL  realize then reset: 'S hook scenario lines=2', 'S pci reset'  [['0 X model unimplemented mod=vivian-vspace fn=add_io', '1 X model mock mod=vivian-rpmsg', '2 S hook scenario lines=2']]
+  PASS  v2 header
+  PASS  no cfg lines by default (transcript-config=off)
+== hooks before link-up
+  FAIL  help lists the full command vocabulary  [a55-gate ap-queue call create-queue echo heartbeat help ipc-stall link-down link-up lq-reply-len msi-test ns-query-raw pose produce state suspend x-rpmsg-a2v x-rpmsg-echo x-rpmsg-v2a x-rpmsg-v2a-last]
+  PASS  echo through QMP
+  PASS  unknown command
+  PASS  msi-test while link down -> 'ok 0'
+  PASS  stub hook replies 'unimplemented'
+  PASS  stub logs X model unimplemented once
+  PASS  state -> unsupported
+== BARs, stub register logging, read coalescing
+  PASS  pci-cmd mem=1 bme=0 logged
+  PASS  stub BAR0 read returns 0
+  PASS  3 identical reads coalesced into one line x3
+  PASS  write logged with 2*size digits
+  PASS  dw and mbox stubs flagged
+  PASS  BAR4 access reaches the vivian-dw fallback stub
+== MSI rules (device-spec 1, 6.5)
+  PASS  link up, cycle 1 (mem+bme+msi)
+  PASS  msi-cfg logged with v2m symbol
+  PASS  msi-mask events on stream pci.mask
+  PASS  msi-test 3 -> ok 1
+  PASS  vector 3 delivered exactly once
+  PASS  'D pci msi v=3' logged
+  PASS  masked vector 13 not delivered
+  PASS  'msi v=13 pending=1' logged
+  PASS  QEMU pending register untouched (model latch)
+  PASS  unmask 13 -> delivered once (deferred)
+  PASS  'msi v=13 deferred=1' logged
+  PASS  msi-test (all): 32 submitted
+  PASS  only unmasked vectors 3 and 13 delivered
+  PASS  30 others latched pending
+  PASS  v=5 with MME=2 -> X msi-drop why=mme
+  PASS  unmask with MME=2: only pending vectors 0..2 delivered (>= 4 stay latched)
+== link down clears pending; cycles
+  PASS  link down on BME clear
+  PASS  pending 14 dropped 'msi v=14 deferred-drop why=link'
+  PASS  no delivery of the dropped vector after re-enable
+  PASS  second link-up is cycle 2
+== link-down / link-up hooks
+  PASS  link-down -> ok
+  PASS  BAR0 reads all-ones while link down
+  PASS  BAR4 8-byte read all-ones
+  PASS  msi-test refused while link down
+  PASS  link stays down after link-up until config re-enable
+  PASS  link-down-access counted
+  PASS  re-enable after link-up -> cycle 3
+  PASS  BAR0 decodes again (stub reads 0)
+== scenario file (virtual time)
+  PASS  virtual time still 0 (qtest: only clock_step moves it)
+  PASS  scenario lines ran at virtual time
+  PASS  scenario replies logged
+== rpmsg mock (private overlay build)
+  PASS  mock announced in the transcript
+  PASS  inject AP->V frame to V addr 0: no endpoint yet (services are stubs) -> drop
+  PASS  canonical a2v line: src=ape#1 dst=0x0 raw=0x400 drop=1
+  PASS  no V->AP frame yet
+== AP-side helpers (layouts from device-spec 3.3, 5, 6.2, 9.1)
+  PASS  vring layout num 0x200 align 0x10: avail 0x2000, used 0x2410
+  PASS  mailbox registers: (4,2).SEND = BAR0+0x80a0, (2,1).DR0 = BAR2+0x1064
+  PASS  resource table V:0x2_1250_0000 -> BAR4+0x6500000
+  PASS  IPC ring buffer header (ring 6: n=254 esz=32)
+  PASS  iatu_program_reference(8): 8 register writes, CTRL2 last = 0x80000000
+== guest RAM allocator / memory access
+  PASS  alloc/memwrite/memread/readl
+######## run 1: transcript sha256 2d3bccbe4aba398c57eacf283f9c78dd8c1a71b8681adb74ccf71666958f73d9
+######## run 2
+== identity / capabilities
+  PASS  IDs 1e93:100b
+  PASS  subsystem 1e93:0000
+  PASS  class 0x0b4000 rev 0
+  PASS  interrupt pin 0 (no INTx)
+  PASS  capability chain PM@0x40 MSI@0x50 PCIe@0x70
+  PASS  MSI: 32 vectors, 64-bit, per-vector mask (msgctl 0x018a)
+== transcript v2 basics
+  FAIL  mock announced first  [X model unimplemented mod=vivian-vspace fn=add_io]
+  FAIL  realize then reset: 'S hook scenario lines=2', 'S pci reset'  [['0 X model unimplemented mod=vivian-vspace fn=add_io', '1 X model mock mod=vivian-rpmsg', '2 S hook scenario lines=2']]
+  PASS  v2 header
+  PASS  no cfg lines by default (transcript-config=off)
+== hooks before link-up
+  FAIL  help lists the full command vocabulary  [a55-gate ap-queue call create-queue echo heartbeat help ipc-stall link-down link-up lq-reply-len msi-test ns-query-raw pose produce state suspend x-rpmsg-a2v x-rpmsg-echo x-rpmsg-v2a x-rpmsg-v2a-last]
+  PASS  echo through QMP
+  PASS  unknown command
+  PASS  msi-test while link down -> 'ok 0'
+  PASS  stub hook replies 'unimplemented'
+  PASS  stub logs X model unimplemented once
+  PASS  state -> unsupported
+== BARs, stub register logging, read coalescing
+  PASS  pci-cmd mem=1 bme=0 logged
+  PASS  stub BAR0 read returns 0
+  PASS  3 identical reads coalesced into one line x3
+  PASS  write logged with 2*size digits
+  PASS  dw and mbox stubs flagged
+  PASS  BAR4 access reaches the vivian-dw fallback stub
+== MSI rules (device-spec 1, 6.5)
+  PASS  link up, cycle 1 (mem+bme+msi)
+  PASS  msi-cfg logged with v2m symbol
+  PASS  msi-mask events on stream pci.mask
+  PASS  msi-test 3 -> ok 1
+  PASS  vector 3 delivered exactly once
+  PASS  'D pci msi v=3' logged
+  PASS  masked vector 13 not delivered
+  PASS  'msi v=13 pending=1' logged
+  PASS  QEMU pending register untouched (model latch)
+  PASS  unmask 13 -> delivered once (deferred)
+  PASS  'msi v=13 deferred=1' logged
+  PASS  msi-test (all): 32 submitted
+  PASS  only unmasked vectors 3 and 13 delivered
+  PASS  30 others latched pending
+  PASS  v=5 with MME=2 -> X msi-drop why=mme
+  PASS  unmask with MME=2: only pending vectors 0..2 delivered (>= 4 stay latched)
+== link down clears pending; cycles
+  PASS  link down on BME clear
+  PASS  pending 14 dropped 'msi v=14 deferred-drop why=link'
+  PASS  no delivery of the dropped vector after re-enable
+  PASS  second link-up is cycle 2
+== link-down / link-up hooks
+  PASS  link-down -> ok
+  PASS  BAR0 reads all-ones while link down
+  PASS  BAR4 8-byte read all-ones
+  PASS  msi-test refused while link down
+  PASS  link stays down after link-up until config re-enable
+  PASS  link-down-access counted
+  PASS  re-enable after link-up -> cycle 3
+  PASS  BAR0 decodes again (stub reads 0)
+== scenario file (virtual time)
+  PASS  virtual time still 0 (qtest: only clock_step moves it)
+  PASS  scenario lines ran at virtual time
+  PASS  scenario replies logged
+== rpmsg mock (private overlay build)
+  PASS  mock announced in the transcript
+  PASS  inject AP->V frame to V addr 0: no endpoint yet (services are stubs) -> drop
+  PASS  canonical a2v line: src=ape#1 dst=0x0 raw=0x400 drop=1
+  PASS  no V->AP frame yet
+== AP-side helpers (layouts from device-spec 3.3, 5, 6.2, 9.1)
+  PASS  vring layout num 0x200 align 0x10: avail 0x2000, used 0x2410
+  PASS  mailbox registers: (4,2).SEND = BAR0+0x80a0, (2,1).DR0 = BAR2+0x1064
+  PASS  resource table V:0x2_1250_0000 -> BAR4+0x6500000
+  PASS  IPC ring buffer header (ring 6: n=254 esz=32)
+  PASS  iatu_program_reference(8): 8 register writes, CTRL2 last = 0x80000000
+== guest RAM allocator / memory access
+  PASS  alloc/memwrite/memread/readl
+######## run 2: transcript sha256 2d3bccbe4aba398c57eacf283f9c78dd8c1a71b8681adb74ccf71666958f73d9
+  PASS  two identical runs give byte-identical transcripts
+QTEST-SKEL: 123/129 checks passed
+QTEST-SKEL: FAIL

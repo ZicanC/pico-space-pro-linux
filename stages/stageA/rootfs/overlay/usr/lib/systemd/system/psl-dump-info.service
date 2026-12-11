@@ -1,0 +1,16 @@
+[Unit]
+Description=PSL boot breadcrumbs (kmsg/pmsg) and clean-shutdown marker
+Documentation=file:///usr/lib/psl/README
+After=psl-hardware.target psl-initramfs-log.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/psl/dump-info start
+ExecStop=/usr/lib/psl/dump-info stop
+# 同时进 journal 和内核日志（没有串口时事后从 pstore/console-ramoops 可查）；行的级别要到 notice 才会转发到 kmsg
+StandardOutput=kmsg
+SyslogLevel=notice
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,71 @@
+# 只读检查 stageA rootfs（debugfs，在 psl-emu-qemu:1 里；对象是 ext4 的零拷贝克隆，sha256 与 SHA256SUMS 一致）  2026-12-10T23:56:52Z
+b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372  psl-rootfs-aarch64.ext4
+== systemd 版本
+systemd-262.2-1
+== systemd-tmpfiles-setup.service 的 ImportCredential
+ImportCredential=tmpfiles.*
+ImportCredential=login.motd
+ImportCredential=login.issue
+ImportCredential=network.hosts
+ImportCredential=ssh.authorized_keys.root
+== systemd-debug-generator 认的凭据（grep -a）
+50-credential
+systemd.extra-unit.
+systemd.unit-dropin.
+== sshd_config 的 Include / AuthorizedKeysFile
+2:Include /etc/ssh/sshd_config.d/*.conf
+43:AuthorizedKeysFile	.ssh/authorized_keys
+== /etc/ssh/sshd_config.d
+10-psl.conf
+20-systemd-userdb.conf
+99-archlinux.conf
+== /etc/ssh/sshd_config.d/10-psl.conf
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/authorized_keys.d/%u
+== /etc/ssh/authorized_keys.d（stageA 的 authorized_keys.local 装在这里）
+40755 .
+40755 ..
+ 
+== /etc/psl
+40755 .
+40755 ..
+ 
+== 镜像自己的 serial-getty 覆盖版本与 drop-in
+serial-getty@.service
+serial-getty@.service.d
+serial-getty@ttyGS0.service.d
+serial-getty@ttynull.service
+[Unit]
+After=psl-devnodes.service
+ConditionPathExists=/dev/%I
+== psl-remoteproc.service 的条件
+ConditionPathIsDirectory=/sys/class/remoteproc
+ExecStart=/usr/lib/psl/remoteproc-start
+== psl-zram.service
+[Unit]
+Description=PSL zram swap (no device units: stock GKI has no devtmpfs)
+Documentation=file:///usr/lib/psl/README
+DefaultDependencies=no
+After=psl-devnodes.service
+Before=swap.target shutdown.target
+Conflicts=shutdown.target
+ConditionPathIsDirectory=/sys/class/zram-control
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/psl/zram-swap start
+ExecStop=/usr/lib/psl/zram-swap stop
+[Install]
+WantedBy=swap.target
+== /usr/lib/psl/zram-swap start（失败点：disksize 之后 exit 1 的地方）
+4:# 直接写 sysfs，不用 zramctl：util-linux 2.42 的 zramctl 配置完会等 udev 把设备标成 initialized，
+11:	# 找一个还没配置的设备（disksize 为 0），没有就 hot_add 一个
+14:		[ -r "$z/disksize" ] && [ "$(cat "$z/disksize")" = 0 ] && { n=${z##*/zram}; break; }
+16:	[ -n "$n" ] || n=$(cat /sys/class/zram-control/hot_add) || { echo "zram hot_add 失败"; exit 1; }
+19:	echo "${size}K" > "$z/disksize" || { echo "设置 $z/disksize 失败"; exit 1; }
+20:	i=0; while [ ! -b "$dev" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done   # 节点由 mdev 异步创建
+21:	[ -b "$dev" ] || { echo "$dev 节点没有出现（psl-devnodes 没在跑？）"; exit 1; }
+22:	mkswap -q "$dev" && swapon -p 100 "$dev" && \
+25:	for d in $(swapon --noheadings --show=NAME | grep zram); do

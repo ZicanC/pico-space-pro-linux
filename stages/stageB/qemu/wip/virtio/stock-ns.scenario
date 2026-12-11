@@ -1,0 +1,6 @@
+# p1-dm-virtio: V-side LiteRPC name queries to the stock AP name service (AP address 0)
+# frame = u8 seqno, u8 rsv[7], name incl. NUL (<= 28 bytes, spec 11.2)
+6000 x-rpmsg-v2a 0x411 0x0 33000000000000006e6f7375636800
+6500 x-rpmsg-v2a 0x411 0x0 34000000000000006c6974657270635f7465737400
+7000 x-rpmsg-v2a-last
+8000 a55-gate

@@ -1,0 +1,99 @@
+# systemd-service template: package contents / unit location (final code, 2026-12-10 19:02:18)
+# one ephemeral SDK container (psl sdk run, --rm); the project is a fresh 'psl new systemd-service hb-service' (driver copied in as .pkg-checks.sh); psl-local is not touched
+# templates/systemd-service/CMakeLists.txt sha256 21a02ae66ef1d5b4, psl/project.py sha256 9cd8720ca9d71183
+
+== makepkg -f (the project's PKGBUILD; CMAKE_INSTALL_PREFIX=/usr, no toolchain file)
+  ==> Making package: hb-service 0.1.0-1 (Fri Dec 11 00:02:19 2026)
+  ==> Checking runtime dependencies...
+  ==> Checking buildtime dependencies...
+  ==> Retrieving sources...
+  ==> Validating source files with sha256sums...
+  ==> Extracting sources...
+  ==> Starting build()...
+  ==> Entering fakeroot environment...
+  ==> Starting package()...
+  ==> Tidying install...
+  ==> Checking for packaging issues...
+  ==> Creating package "hb-service"...
+  ==> Leaving fakeroot environment.
+  ==> Finished making: hb-service 0.1.0-1 (Fri Dec 11 00:02:19 2026)
+  package: hb-service-0.1.0-1-aarch64.pkg.tar.zst
+  drwxr-xr-x usr/
+  drwxr-xr-x usr/bin/
+  -rwxr-xr-x usr/bin/hb-service
+  drwxr-xr-x usr/lib/
+  drwxr-xr-x usr/lib/systemd/
+  drwxr-xr-x usr/lib/systemd/system/
+  -rw-r--r-- usr/lib/systemd/system/hb-service.service
+  unit is at /usr/lib/systemd/system/hb-service.service
+
+== same CMakeLists with CMAKE_INSTALL_LIBDIR=lib64 (lib64 layout): the unit still goes to <prefix>/lib/systemd/system
+  -- Install configuration: "None"
+  -- Installing: /tmp/root64/usr/bin/hb-service
+  -- Installing: /tmp/root64/usr/lib/systemd/system/hb-service.service
+  OK: /usr/lib/systemd/system/hb-service.service, nothing under /usr/lib64/systemd
+  -- Installing: /tmp/rootlocal/usr/local/bin/hb-service
+  -- Installing: /tmp/rootlocal/usr/local/lib/systemd/system/hb-service.service
+
+== install the package in this throwaway container, systemd-analyze verify, run it in the foreground
+  hb-service /usr/
+  hb-service /usr/bin/
+  hb-service /usr/bin/hb-service
+  hb-service /usr/lib/
+  hb-service /usr/lib/systemd/
+  hb-service /usr/lib/systemd/system/
+  hb-service /usr/lib/systemd/system/hb-service.service
+  unit| Type=exec
+  unit| ExecStart=/usr/bin/hb-service --interval 5
+  unit| DynamicUser=yes
+  systemd-analyze verify: exit 0
+  run| hb-service 0.1.0 started (pid 2207, interval 0.20 s)
+  run| heartbeat n=1 uptime=0.0s
+  run| heartbeat n=2 uptime=0.2s
+  run| heartbeat n=3 uptime=0.4s
+  run| hb-service stopping after 3 heartbeats
+
+result: ALL PASS
+[exit 0]
+
+################ driver script (verbatim)
+#!/bin/bash
+# Runs INSIDE one ephemeral SDK container (project copy mounted at /work, read-write; nothing goes to psl-local):
+# the systemd-service template's PKGBUILD through makepkg, the unit's install location (also with
+# CMAKE_INSTALL_LIBDIR=lib64), systemd-analyze verify on the installed unit, and a short foreground run.
+set -uo pipefail
+FAIL=0
+fail() { echo "CHECK-FAIL: $*"; FAIL=1; }
+step() { printf '\n== %s\n' "$*"; }
+cd /work
+N=$(sed -n 's/^pkgname=//p' PKGBUILD)
+
+step "makepkg -f (the project's PKGBUILD; CMAKE_INSTALL_PREFIX=/usr, no toolchain file)"
+makepkg -f --noconfirm >/tmp/makepkg.log 2>&1; rc=$?
+grep -E "^==>|warning" /tmp/makepkg.log | sed 's/^/  /'
+[ $rc = 0 ] || { tail -30 /tmp/makepkg.log; fail "makepkg"; }
+PKG=$(ls "$N"-*.pkg.tar.zst | head -1)
+echo "  package: $PKG"
+bsdtar -tvf "$PKG" | grep -v ' \.[A-Z]' | awk '{print "  " $1 " " $NF}'
+bsdtar -tf "$PKG" | grep -qx "usr/lib/systemd/system/$N.service" && echo "  unit is at /usr/lib/systemd/system/$N.service" \
+  || fail "unit not in usr/lib/systemd/system"
+
+step "same CMakeLists with CMAKE_INSTALL_LIBDIR=lib64 (lib64 layout): the unit still goes to <prefix>/lib/systemd/system"
+cmake -S . -B /tmp/b64 -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib64 >/dev/null \
+  && cmake --build /tmp/b64 >/dev/null && DESTDIR=/tmp/root64 cmake --install /tmp/b64 | sed 's/^/  /'
+[ -f "/tmp/root64/usr/lib/systemd/system/$N.service" ] && [ ! -e /tmp/root64/usr/lib64/systemd ] \
+  && echo "  OK: /usr/lib/systemd/system/$N.service, nothing under /usr/lib64/systemd" || fail "lib64 layout"
+cmake -S . -B /tmp/blocal -G Ninja -DCMAKE_INSTALL_PREFIX=/usr/local >/dev/null && cmake --build /tmp/blocal >/dev/null \
+  && DESTDIR=/tmp/rootlocal cmake --install /tmp/blocal | grep -E "service" | sed 's/^/  /'
+
+step "install the package in this throwaway container, systemd-analyze verify, run it in the foreground"
+sudo pacman -U --noconfirm "$PKG" >/tmp/pacman.log 2>&1 || { tail /tmp/pacman.log; fail "pacman -U"; }
+pacman -Ql "$N" | sed 's/^/  /'
+grep -E "^ExecStart|^DynamicUser|^Type" "/usr/lib/systemd/system/$N.service" | sed 's/^/  unit| /'
+out=$(sudo systemd-analyze verify "/usr/lib/systemd/system/$N.service" 2>&1); rc=$?
+echo "  systemd-analyze verify: exit $rc${out:+, output: $out}"
+[ $rc = 0 ] && [ -z "$out" ] || fail "systemd-analyze verify"
+"/usr/bin/$N" --interval 0.2 --count 3 | sed 's/^/  run| /'
+
+printf '\nresult: %s\n' "$([ $FAIL = 0 ] && echo ALL PASS || echo SOME FAILED)"
+exit $FAIL

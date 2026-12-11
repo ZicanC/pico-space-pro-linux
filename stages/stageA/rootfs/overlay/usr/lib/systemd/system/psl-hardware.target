@@ -1,0 +1,14 @@
+[Unit]
+Description=PSL device integration (PICO Space Pro, stage A)
+Documentation=file:///usr/lib/psl/README
+# 阶段 A 可以安全启动的硬件单元。以后的单元（A4 bootsrv/Vivian、A5 显示）先只写在注释里：
+#   psl-bootsrv.service（A4，原厂 bootsrv 启动 Vivian；不要自行驱动上电 GPIO）
+# 约定（原厂 GKI 没有 devtmpfs/UEVENT_HELPER，/dev 节点由 mdev 异步创建）：
+#   - 只用 sysfs 做条件（ConditionPathExists=/sys/…、ConditionDirectoryNotEmpty=/sys/…）；不用 /dev 条件，也不依赖
+#     .device 单元或 udev 的 SYSTEMD_WANTS（原厂内核上设备单元不会 active，README §8.8）；要等设备就像 psl-wlan 那样轮询 sysfs
+#   - 安全守护进程：OOMScoreAdjust=-1000、Restart=always、StartLimitIntervalSec=0
+Wants=psl-remoteproc.service psl-thermal-guard.service
+After=psl-remoteproc.service
+
+[Install]
+WantedBy=multi-user.target

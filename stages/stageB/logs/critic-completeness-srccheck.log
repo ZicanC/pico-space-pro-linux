@@ -1,0 +1,64 @@
+## mailbox.c: mbox_chan_received_data (does it check chan->cl?)
+159:void mbox_chan_received_data(struct mbox_chan *chan, void *mssg)
+160-{
+161-	/* No buffering the received data */
+162-	if (chan->cl->rx_callback)
+163-		chan->cl->rx_callback(chan->cl, mssg);
+164-}
+165-EXPORT_SYMBOL_GPL(mbox_chan_received_data);
+## mailbox.c: __mbox_bind_client startup + msg_submit error path
+319-EXPORT_SYMBOL_GPL(mbox_flush);
+320-
+321:static int __mbox_bind_client(struct mbox_chan *chan, struct mbox_client *cl)
+322-{
+323-	struct device *dev = cl->dev;
+324-	unsigned long flags;
+325-	int ret;
+326-
+327-	if (chan->cl || !try_module_get(chan->mbox->dev->driver->owner)) {
+328-		dev_dbg(dev, "%s: mailbox not free\n", __func__);
+329-		return -EBUSY;
+330-	}
+331-
+332-	spin_lock_irqsave(&chan->lock, flags);
+333-	chan->msg_free = 0;
+## core.c get_device_parent: class device under a class parent
+3245:static struct kobject *get_device_parent(struct device *dev,
+3246-					 struct device *parent)
+3247-{
+3248-	struct subsys_private *sp = class_to_subsys(dev->class);
+3249-	struct kobject *kobj = NULL;
+3250-
+3251-	if (sp) {
+3252-		struct kobject *parent_kobj;
+3253-		struct kobject *k;
+3254-
+3255-		/*
+3256-		 * If we have no parent, we live in "virtual".
+3257-		 * Class-devices with a non class-device as parent, live
+3258-		 * in a "glue" directory to prevent namespace collisions.
+3259-		 */
+3260-		if (parent == NULL)
+3261-			parent_kobj = virtual_device_parent();
+3262-		else if (parent->class && !dev->class->ns_type) {
+3263-			subsys_put(sp);
+3264-			return &parent->kobj;
+3265-		} else {
+3266-			parent_kobj = &parent->kobj;
+3267-		}
+## virtio_rpmsg_bus.c: rpmsg_ctrl device + MAX_RPMSG_BUF_SIZE + recv checks
+131:#define MAX_RPMSG_BUF_SIZE	(512)
+614:	msg->len = cpu_to_rpmsg16(rpdev, len);
+715:	unsigned int msg_len = __rpmsg16_to_cpu(little_endian, msg->len);
+734:		dev_warn(dev, "inbound msg too big: (%d, %d)\n", len, msg_len);
+831:static struct rpmsg_device *rpmsg_virtio_add_ctrl_dev(struct virtio_device *vdev)
+913:	vrp->buf_size = MAX_RPMSG_BUF_SIZE;
+952:	rpdev_ctrl = rpmsg_virtio_add_ctrl_dev(vdev);
+## rpmsg_core.c: device name format
+632:	dev_set_name(dev, "%s.%s.%d.%d", dev_name(dev->parent),
+## pci.c: PM state and BAR decode in D3hot
+1421:	need_restore = (state == PCI_D3hot || dev->current_state >= PCI_D3hot) &&
+1434:	if (state == PCI_D3hot)
+1496:		pcie_aspm_pm_state_change(dev->bus->self, locked);
+1592:	if (state == PCI_D3hot)
+1605:		pcie_aspm_pm_state_change(dev->bus->self, locked);

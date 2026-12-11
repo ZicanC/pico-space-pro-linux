@@ -1,0 +1,51 @@
+# 客体检查（bin/psl shell -t emu:emu-dev -- sh -s < guest-checks.sh）  2026-12-11T00:06:53Z
+== uname / 后端标记 / 内核命令行长度
+Linux 6.12.58
+copro-sim
+1094
+== systemctl is-system-running
+running
+== 失败的单元（应为空）
+== sshd 实际生效的 AuthorizedKeysFile（sshd -T）
+AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/authorized_keys.d/%u /etc/psl/emu/keys/%u
+== 05-psl-emu.conf（凭据写入，%u 原样保留）
+# psl emu
+AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/authorized_keys.d/%u /etc/psl/emu/keys/%u
+== 开发公钥文件与父目录（tmpfiles 自动建，0755 root）
+drwxr-xr-x 3 root root 4096 Dec 11 00:06 /etc/psl/emu
+drwxr-xr-x 2 root root 4096 Dec 11 00:06 /etc/psl/emu/keys
+total 4
+-rw-r--r-- 1 root root 94 Dec 11 00:06 psl
+== 镜像自己的公钥目录（psl 不写这里）
+total 8
+drwxr-xr-x 2 root root 4096 Dec 10 18:21 .
+drwxr-xr-x 5 root root 4096 Dec 11 00:06 ..
+== psl-zram 与交换
+ActiveState=active
+Result=success
+NRestarts=0
+/dev/zram0 partition 991.2M 0B 100
+zram0 
+== psl-zram 的 drop-in（debug-generator 由凭据生成）
+DropInPaths=/run/systemd/generator.early/psl-zram.service.d/psl-emu.conf
+[Unit]
+StartLimitIntervalSec=120
+StartLimitBurst=4
+[Service]
+Restart=on-failure
+RestartSec=5
+ExecStopPost=-/bin/sh -c 'for z in /sys/block/zram*; do grep -q "^/dev/$${z##*/} " /proc/swaps || echo 1 >$$z/reset; done 2>/dev/null'
+== 串口 getty（镜像自己的覆盖版本，没有 psl 的旧补丁）
+ActiveState=active
+FragmentPath=/etc/systemd/system/serial-getty@.service
+ActiveState=inactive
+ConditionResult=no
+== psl-remoteproc（屏蔽）
+LoadState=masked
+== 启动用时
+Startup finished in 6.250s (kernel) + 35.283s (userspace) = 41.534s 
+== 9p / 根文件系统 / discard
+/mnt/host pslshare 9p rw,relatime,access=client,trans=virtio
+/ /dev/vda ext4 rw,noatime
+vda discard_max_bytes=2147483136
+[退出码 0]

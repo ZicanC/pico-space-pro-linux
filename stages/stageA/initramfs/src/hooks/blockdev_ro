@@ -1,0 +1,59 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# 参照 SteamOS 的 blockdev_ro：进入 Linux 之前，把 Android / 固件分区在块层设成只读，防止一条误敲的
+# dd 把 bootloader、persist、Vivian 固件或 Android 数据写坏。需要改写时手动 blockdev --setrw，重启恢复锁定。
+# SteamOS 按整个 LUN（/dev/sdb、sdc、sdd）锁；PICO 的 LUN 布局未知，所以按 GPT 分区名放行：
+#   psl.rw_parts（默认空）列出的分区、以及根/var/home/psl_meta 背后的分区和 file: 镜像所在的宿主分区保持可写，
+#   其余全部只读——包括 super：已经建好的 dm 映射（psl_root0、psl_var0…）照常可写（内核对堆叠设备的写入
+#   只告警一次，见 block/blk-core.c bio_check_ro），但用户态再也不能直接写 super。
+# 盘上没有任何可写分区时才锁整盘（整盘只读会连带所有分区只读）。U 盘等可移动设备不动。
+# 作为清理钩子在 preswitch 断点之后、交接之前执行；所有锁都经 ro_lock 记录，万一之后还要回 Android
+# （cleanup_for_android）会全部恢复——BLKROSET 会一直保留到重启，Android 要写 persist/metadata/userdata。
+run_cleanuphook() {
+	local sys d name locked=0 disks=0 keep=" " kept_names= locked_disks= open_disks= part any
+	[ "${PSL_BLOCKDEV_RO:-1}" = 1 ] || { log "psl.blockdev_ro=0：不锁分区"; return 0; }
+	for d in $ROOT_DEV $(cat "$R/rw-backing" 2>/dev/null); do keep="$keep${d#/dev/} "; done
+	for sys in /sys/class/block/*; do
+		d=${sys##*/}
+		[ -e "$sys/partition" ] || continue
+		blk_skip "$sys" && continue
+		name=$(sed -n 's/^PARTNAME=//p' "$sys/uevent")
+		if part_allowed "$name" || case "$keep" in *" $d "*) true;; *) false;; esac; then
+			keep="$keep$d "; kept_names="$kept_names ${name:-$d}"; continue
+		fi
+		ro_lock "/dev/$d" && locked=$((locked+1))
+	done
+	for sys in /sys/block/*; do
+		d=${sys##*/}
+		blk_skip "$sys" && continue
+		case "$keep" in *" $d "*) continue;; esac
+		any=0
+		for part in "$sys/$d"*; do
+			[ -e "$part/partition" ] || continue
+			case "$keep" in *" ${part##*/} "*) any=1;; esac
+		done
+		[ "$any" = 1 ] && { open_disks="$open_disks $d"; continue; }
+		ro_lock "/dev/$d" && { disks=$((disks+1)); locked_disks="$locked_disks $d"; }
+	done
+	BLOCKDEV_LOCKED="$locked+$disks"
+	log "blockdev_ro：锁定 $locked 个分区、$disks 个整盘（${locked_disks# }）；保持可写：${kept_names:- （无）}"
+	[ -n "$open_disks" ] && warn "blockdev_ro：整盘${open_disks} 保持可写（上面有要可写的分区，锁整盘会连带它们只读）：别直接写整盘设备，同一 LUN 上的其它分区会被破坏"
+	return 0
+}
+part_allowed() {   # $1=PARTNAME
+	local pat
+	[ -n "$1" ] || return 1
+	set -f   # psl.rw_parts 里的通配符是给 case 用的，不能先按当前目录（/）做文件名展开
+	for pat in ${PSL_RW_PARTS:-}; do
+		# shellcheck disable=SC2254
+		case "$1" in $pat) set +f; return 0;; esac
+	done
+	set +f
+	return 1
+}
+blk_skip() {   # $1=/sys/class/block/xxx：只处理设备自带存储，跳过虚拟设备和可移动/USB 设备
+	case "${1##*/}" in dm-*|loop*|ram*|zram*|md*|nbd*|sr*) return 0;; esac
+	case "$(readlink -f "$1")" in */usb[0-9]*) return 0;; esac
+	[ "$(cat "$1/removable" 2>/dev/null)" = 1 ] && return 0
+	return 1
+}

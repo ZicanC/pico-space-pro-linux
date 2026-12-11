@@ -1,0 +1,26 @@
+# drivers/build.sh mainline DEBUG=1 psl_virtio_rpmsg_bus psl_vivian_virtio  2026-12-11T00:39:53Z
+# kernel 6.12.58-stageb-debug image_sha256 447619d3eb9f60da AUXILIARY_BUS=y
+=== psl_virtio_rpmsg_bus (mainline/debug)
+  psl_virtio_rpmsg_bus: applied patches/0001-buf-size-from-transport-config.patch
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/mainline-debug/psl_virtio_rpmsg_bus
+  KMI_STRICT=0
+  [00:39:53] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_virtio_rpmsg_bus -> /stageb/out/drivers/mainline-debug/psl_virtio_rpmsg_bus against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline-debug/psl_liteipc/Module.symvers
+  [00:39:54] extmod: psl_virtio_rpmsg_bus.ko 62024 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'rpmsg_ns'
+  [00:39:54] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [00:39:54] kmi: psl_virtio_rpmsg_bus.ko: 76 undefined symbols, 20 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_loadN_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_storeN_noabort(absent) __asan_unregister_globals(absent) __kasan_check_write(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __virt_to_phys(absent) mutex_lock_nested(absent) rpmsg_ns_register_device(protected)
+  [00:39:54] extmod: 0 warning/error lines in the build log
+  [00:39:54] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+=== psl_vivian_virtio (mainline/debug)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/mainline-debug/psl_vivian_virtio
+  KMI_STRICT=1
+  [00:39:55] extmod: /stageb/out/drivers/.stage/mainline-debug/psl_vivian_virtio -> /stageb/out/drivers/mainline-debug/psl_vivian_virtio against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline-debug/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline-debug/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline-debug/psl_liteipc/Module.symvers
+  [00:39:56] extmod: psl_vivian_virtio.ko 90248 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_vivian_mbox'
+  [00:39:56] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [00:39:56] kmi: psl_vivian_virtio.ko: 93 undefined symbols, 20 not importable by an unsigned module on the stock GKI: __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_loadN_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_read(absent) __kasan_check_write(absent) __might_sleep(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) lockdep_init_map_type(absent) mutex_lock_nested(absent)
+  [00:39:56] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  [00:39:56] extmod: 0 warning/error lines in the build log
+  [00:39:56] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+=== summary (mainline/debug)
+  psl_virtio_rpmsg_bus OK 62024 bytes
+  psl_vivian_virtio OK 90248 bytes
+DRIVERS-BUILD: PASS 2 module(s)

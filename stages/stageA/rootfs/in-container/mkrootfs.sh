@@ -1,0 +1,187 @@
+#!/bin/bash
+# 在 psl-alarm-host 容器（--privileged）里运行。由 build-rootfs.sh 调用，不要直接运行。
+#   /src   : stageA/rootfs（只读）
+#   /cache : 包缓存与锁定的同步数据库（读写）
+#   /out   : 输出目录
+#   /stock : （可选）原厂 fs 目录，仅 PSL_WITH_STOCK_MODULES=1 时挂载
+set -euo pipefail
+MODE=${1:?relock|build}
+source /src/rootfs.conf
+log() { printf '[mkrootfs %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
+
+PKGS=$(sed -e 's/#.*//' /src/packages.txt | xargs)
+LOCKDB=/cache/rootfs-lock-db
+PKGCACHE=/cache/pkg
+mkdir -p "$LOCKDB" "$PKGCACHE"
+
+# 宿主（引导环境）的密钥环：来自已验签的 tarball 里的 archlinuxarm-keyring
+log "初始化宿主 pacman 密钥环"
+pacman-key --init >/dev/null 2>&1
+pacman-key --populate archlinuxarm >/dev/null 2>&1
+
+CONF=/tmp/pacman.conf
+{
+  echo "[options]"
+  echo "Architecture = aarch64"
+  echo "SigLevel = Required DatabaseOptional"
+  echo "LocalFileSigLevel = Required"
+  echo "ParallelDownloads = 4"
+  echo "DisableDownloadTimeout"
+  for r in $ALARM_REPOS; do echo "[$r]"; echo "Server = $ALARM_MIRROR"; done
+} > $CONF
+
+if [ "$MODE" = relock ]; then
+  log "刷新同步数据库（$ALARM_MIRROR）"
+  rm -rf /tmp/rdb; mkdir -p /tmp/rdb /tmp/emptyroot
+  pacman --config $CONF --dbpath /tmp/rdb --root /tmp/emptyroot -Sy >/dev/null
+  log "解析依赖闭包"
+  pacman --config $CONF --dbpath /tmp/rdb --root /tmp/emptyroot -Sp --noconfirm \
+      --print-format '%r %n %v %f' $PKGS | sort -k2 > /tmp/resolved
+  log "下载 $(wc -l < /tmp/resolved) 个包到缓存"
+  pacman --config $CONF --dbpath /tmp/rdb --root /tmp/emptyroot --cachedir $PKGCACHE \
+      -Sw --noconfirm $PKGS >/dev/null
+  rm -f $LOCKDB/*.db
+  for r in $ALARM_REPOS; do cp /tmp/rdb/sync/$r.db $LOCKDB/; done
+  {
+    echo "# 由 build-rootfs.sh --relock 于 $(date -u +%Y-%m-%dT%H:%M:%SZ) 生成。不要手改。"
+    echo "# 镜像站: $ALARM_MIRROR"
+    for r in $ALARM_REPOS; do echo "#db $r $(sha256sum $LOCKDB/$r.db | cut -d' ' -f1)"; done
+    echo "# repo name version filename sha256"
+    while read -r repo name ver file; do
+      echo "$repo $name $ver $file $(sha256sum $PKGCACHE/$file | cut -d' ' -f1)"
+    done < /tmp/resolved
+  } > /out/packages.lock
+  log "锁文件已写入（$(grep -vc '^#' /out/packages.lock) 个包）"
+  exit 0
+fi
+
+# ---------------- build ----------------
+LOCK=/src/packages.lock
+[ -f $LOCK ] || { log "缺少 packages.lock，先运行 --relock"; exit 1; }
+log "校验锁定的同步数据库"
+for r in $ALARM_REPOS; do
+  want=$(awk -v r=$r '$1=="#db" && $2==r {print $3}' $LOCK)
+  got=$(sha256sum $LOCKDB/$r.db | cut -d' ' -f1)
+  [ "$want" = "$got" ] || { log "数据库 $r.db 与锁文件不符"; exit 1; }
+done
+log "校验缓存中的包（缺失的按精确文件名从镜像站补下载）"
+missing=0
+while read -r repo name ver file sum; do
+  case "$repo" in \#*) continue;; esac
+  if [ ! -f $PKGCACHE/$file ]; then missing=1; continue; fi
+  echo "$sum  $PKGCACHE/$file" | sha256sum -c --quiet - || { log "sha256 不符: $file"; exit 1; }
+done < $LOCK
+
+R=/build/root
+# pacman 本地库放在 /usr 里（参照 SteamOS 的 /usr/lib/holo/pacmandb）：只读根 + 独立 /var 时既不会被盖住，
+# 也不会和根文件系统的内容对不上
+DBP=$R/usr/lib/psl/pacman
+rm -rf /build; mkdir -p $DBP/sync $R/proc $R/sys $R/dev $R/run $R/tmp
+for r in $ALARM_REPOS; do cp $LOCKDB/$r.db $DBP/sync/; done
+mount -t proc proc $R/proc; mount -t sysfs sys $R/sys; mount --rbind /dev $R/dev; mount -t tmpfs tmp $R/run
+cleanup() { umount -R $R/dev $R/proc $R/sys $R/run 2>/dev/null || true; }
+trap cleanup EXIT
+
+log "安装 $(grep -vc '^#' $LOCK) 个锁定的包到 $R"
+pacman --config $CONF --root $R --dbpath $DBP --cachedir $PKGCACHE -S --noconfirm --needed $PKGS > /build/pacman-install.log 2>&1 \
+  || { tail -50 /build/pacman-install.log; exit 1; }
+[ $missing = 0 ] || log "（已从镜像站补齐缓存中缺失的包）"
+
+log "核对已安装集合与锁文件一致"
+pacman --config $CONF --root $R --dbpath $DBP -Q | sort > /build/installed
+awk '!/^#/ {print $2" "$3}' $LOCK | sort > /build/locked
+diff -u /build/locked /build/installed || { log "已安装集合与锁文件不同"; exit 1; }
+
+# 可复现的时间戳：锁定包里最新的构建时间
+EPOCH=$(cat $DBP/local/*/desc | awk 'f{print;f=0} /^%BUILDDATE%/{f=1}' | sort -n | tail -1)
+export SOURCE_DATE_EPOCH=$EPOCH
+log "SOURCE_DATE_EPOCH=$EPOCH ($(date -u -d @$EPOCH +%F))"
+
+log "应用 overlay 与系统配置"
+# 只放文件，不改已有目录的权限/属主（--no-overwrite-dir），overlay 文件一律 root:root
+tar -C /src/overlay --owner=0 --group=0 -cf - . | tar -C $R -xf - --no-overwrite-dir
+if grep -q '^#DBPath' $R/etc/pacman.conf; then sed -i 's|^#DBPath.*|DBPath      = /usr/lib/psl/pacman/|' $R/etc/pacman.conf
+else sed -i 's|^\[options\]|[options]\nDBPath      = /usr/lib/psl/pacman/|' $R/etc/pacman.conf; fi
+grep -q '^DBPath *= */usr/lib/psl/pacman/' $R/etc/pacman.conf || { log "pacman.conf 里没能设置 DBPath"; exit 1; }
+chmod 0440 $R/etc/sudoers.d/10-wheel
+ln -sf /usr/share/zoneinfo/UTC $R/etc/localtime
+chroot $R locale-gen >/dev/null
+chroot $R useradd -m -u $DEFAULT_USER_UID -G wheel -s /bin/bash $DEFAULT_USER
+chroot $R passwd -l root >/dev/null; chroot $R passwd -l $DEFAULT_USER >/dev/null
+if [ -s /src/authorized_keys.local ]; then
+  # 放在 /etc 而不是 ~/.ssh：换新的或重置过的 psl_home 之后照样能登录（sshd_config.d/10-psl.conf）
+  install -D -m644 /src/authorized_keys.local $R/etc/ssh/authorized_keys.d/$DEFAULT_USER
+fi
+chroot $R systemctl preset-all >/dev/null 2>&1 || true
+for u in $(awk '/^enable/{print $2}' /src/overlay/usr/lib/systemd/system-preset/10-psl.preset); do chroot $R systemctl enable $u >/dev/null 2>&1; done
+# 有些单元会经别的单元的 Also= 又被启用（例如 systemd-homed），显式关掉
+for u in $(awk '/^disable/{print $2}' /src/overlay/usr/lib/systemd/system-preset/10-psl.preset); do chroot $R systemctl disable $u >/dev/null 2>&1 || true; done
+# preset-all 按 Arch 的 "disable *" 会删掉 overlay 里手工放的启用链接（例如 wlan0.device.wants），再放一次
+tar -C /src/overlay --owner=0 --group=0 -cf - . | tar -C $R -xf - --no-overwrite-dir
+# 原厂内核没有 devtmpfs：从软件包自带的单元生成去掉设备依赖的覆盖版本（以后升级时由 pacman hook 重新生成）
+sh $R/usr/lib/psl/gen-unit-overrides $R || { log "gen-unit-overrides 失败"; exit 1; }
+# 正式镜像去掉串口 root 自动登录——必须在第二次 overlay 之后，否则又被放回来
+[ "${PSL_DEV_AUTOLOGIN:-1}" = 1 ] || rm -f $R/etc/systemd/system/serial-getty@.service.d/10-psl-autologin.conf
+# 开发镜像：psl 用户口令锁定、只能用公钥登录，所以给 wheel 免密 sudo（参照 SteamOS 研究虚拟机的做法）；
+# 正式镜像（PSL_DEV_AUTOLOGIN=0）保持要口令
+[ "${PSL_DEV_AUTOLOGIN:-1}" = 1 ] && echo '%wheel ALL=(ALL:ALL) NOPASSWD: ALL' > $R/etc/sudoers.d/10-wheel
+chmod 0440 $R/etc/sudoers.d/10-wheel          # git 只保存 644/755，sudo 要求 0440
+ln -sf /run/systemd/resolve/stub-resolv.conf $R/etc/resolv.conf
+mkdir -p $R/vendor $R/odm $R/vendor_dlkm $R/system_dlkm $R/android $R/mnt/vendor/persist $R/mnt/vendor/factory
+
+if [ "${PSL_WITH_STOCK_MODULES:-0}" = 1 ]; then
+  KVER=$(cat /src/.kver)
+  log "复制原厂模块到 /usr/lib/modules/$KVER/android（镜像因此含专有文件，只能本地使用）"
+  D=$R/usr/lib/modules/$KVER/android; mkdir -p $D
+  cp -a /stock/vendor_dlkm/lib/modules $D/vendor_dlkm
+  cp -a /stock/system_dlkm/lib/modules $D/system_dlkm
+  touch $R/usr/lib/psl/CONTAINS-PROPRIETARY-MODULES
+fi
+
+cleanup; trap - EXIT
+log "清理与规范化（为了可复现）"
+rm -rf $DBP/sync/* $R/var/lib/pacman/sync $R/var/cache/pacman/pkg/* $R/var/log/pacman.log $R/etc/pacman.d/gnupg \
+       $R/var/lib/systemd/random-seed $R/etc/ssh/ssh_host_* $R/var/log/journal/* $R/root/.bash_history \
+       $R/etc/*- $R/etc/.pwd.lock $R/var/cache/ldconfig/aux-cache $R/etc/ca-certificates/extracted/java-cacerts.jks $R/var/lib/dbus/machine-id $R/tmp/* $R/run/*
+: > $R/etc/machine-id                              # 首次启动生成
+for f in $DBP/local/*/desc; do awk -v e=$EPOCH 'p{print e;p=0;next} /^%INSTALLDATE%/{p=1} {print}' $f > $f.n && mv $f.n $f; done
+DAYS=$((EPOCH/86400)); sed -i -E "s/^([^:]*:[^:]*:)[0-9]+:/\1$DAYS:/" $R/etc/shadow
+find $R -xdev -print0 | xargs -0r touch -h -d "@$EPOCH"
+
+log "生成清单"
+mkdir -p /out
+(cd $R && find . -xdev -printf '%M %U %G %s %T@ %p -> %l\n' | LC_ALL=C sort -k6) > /out/tree.list
+(cd $R && find . -xdev -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > /out/tree.sha256
+{ echo "# name version (pacman -Q, root=$R)"; pacman --config $CONF --root $R --dbpath $DBP -Q; } > /out/packages.manifest
+pacman --config $CONF --root $R --dbpath $DBP -Qqe | sort > /out/packages.explicit
+du -sh --apparent-size $R | cut -f1 > /out/rootfs.du
+
+log "mkfs.ext4 -d（固定 UUID / hash_seed / 时间）"
+IMG=/build/psl-rootfs-aarch64.ext4
+rm -f $IMG; truncate -s $ROOTFS_SIZE $IMG
+E2FSPROGS_FAKE_TIME=$EPOCH mkfs.ext4 -q -F -t ext4 -b 4096 -I 256 -L $ROOTFS_LABEL -U $ROOTFS_UUID \
+  -E hash_seed=$ROOTFS_UUID,lazy_itable_init=0,lazy_journal_init=0,root_owner=0:0 -d $R $IMG
+E2FSPROGS_FAKE_TIME=$EPOCH e2fsck -fn $IMG > /out/e2fsck.log 2>&1 || { cat /out/e2fsck.log; exit 1; }
+cp --sparse=always $IMG /out/
+
+log "mkfs.erofs（只读根变体；用新 rootfs 自己的 erofs-utils，在 chroot 里运行）"
+EROFS=psl-rootfs-aarch64.erofs
+mkdir -p $R/.psl-src $R/.psl-out
+mount --bind $R $R/.psl-src; mount --bind /build $R/.psl-out; mount --rbind /dev $R/dev; mount -t proc proc $R/proc
+chroot $R mkfs.erofs --quiet -zlz4hc -T$EPOCH -U $ROOTFS_RO_UUID -L $ROOTFS_RO_LABEL \
+  --exclude-path=.psl-src --exclude-path=.psl-out /.psl-out/$EROFS /.psl-src
+chroot $R fsck.erofs /.psl-out/$EROFS > /out/fsck-erofs.log 2>&1 || { cat /out/fsck-erofs.log; exit 1; }
+umount $R/.psl-src $R/.psl-out $R/proc; umount -R -l $R/dev; rmdir $R/.psl-src $R/.psl-out
+cp /build/$EROFS /out/
+(cd /out && sha256sum psl-rootfs-aarch64.ext4 $EROFS packages.manifest > SHA256SUMS)
+{
+  echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "source_date_epoch=$EPOCH"
+  echo "packages=$(pacman --config $CONF --root $R --dbpath $DBP -Q | wc -l)"
+  echo "apparent_size=$(cat /out/rootfs.du)"
+  echo "image_size=$ROOTFS_SIZE label=$ROOTFS_LABEL uuid=$ROOTFS_UUID"
+  echo "erofs_size=$(stat -c %s /out/$EROFS) label=$ROOTFS_RO_LABEL uuid=$ROOTFS_RO_UUID"
+  echo "stock_modules=${PSL_WITH_STOCK_MODULES:-0} dev_autologin=${PSL_DEV_AUTOLOGIN:-1}"
+  echo "e2fsprogs=$(pacman --config $CONF -Q e2fsprogs | cut -d' ' -f2) (host)"
+} > /out/build-info.txt
+log "完成"

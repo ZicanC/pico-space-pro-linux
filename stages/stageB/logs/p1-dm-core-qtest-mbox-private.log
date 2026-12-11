@@ -1,0 +1,149 @@
+######## run 1
+== AP->V register mode, domains 1/2/3/5
+  PASS  (1,0): SEND 1 -> 2, tx-ack {26: 1}
+  PASS  (1,0): 'S lipc.0x10203f10 ipc-tx d=1 c=0 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (1,1): SEND 1 -> 2, tx-ack {27: 1}
+  PASS  (1,1): 'S lipc.0x11203f11 ipc-tx d=1 c=1 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (1,2): SEND 1 -> 2, tx-ack {28: 1}
+  PASS  (1,2): 'S lipc.0x12203f12 ipc-tx d=1 c=2 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (2,1): SEND 1 -> 2, tx-ack {21: 1}
+  PASS  (2,1): 'S lipc.0x21203f21 ipc-tx d=2 c=1 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (2,2): SEND 1 -> 2, tx-ack {22: 1}
+  PASS  (2,2): 'S lipc.0x22203f22 ipc-tx d=2 c=2 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (3,0): SEND 1 -> 2, tx-ack {23: 1}
+  PASS  (3,0): 'S lipc.0x30203f30 ipc-tx d=3 c=0 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (3,1): SEND 1 -> 2, tx-ack {24: 1}
+  PASS  (3,1): 'S lipc.0x31203f31 ipc-tx d=3 c=1 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (3,2): SEND 1 -> 2, tx-ack {25: 1}
+  PASS  (3,2): 'S lipc.0x32203f32 ipc-tx d=3 c=2 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (5,0): SEND 1 -> 2, tx-ack none
+  PASS  (5,0): 'S lipc.0x50203f50 ipc-tx d=5 c=0 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (5,1): SEND 1 -> 2, tx-ack none
+  PASS  (5,1): 'S lipc.0x51203f51 ipc-tx d=5 c=1 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (5,2): SEND 1 -> 2, tx-ack none
+  PASS  (5,2): 'S lipc.0x52203f52 ipc-tx d=5 c=2 mode=reg n=3 w=[..] unhandled=1'
+  PASS  domain 1 accesses: 'A ipc.d1c<c> W plc.scp+0x.. sym=c<c>.DR0/SEND'
+== N9: only the DRs written since the last doorbell
+  PASS  stale DR1/DR2 not listed (n=1)
+== built-in log+ack ids, x-ipc-a2v
+  PASS  0x2213130d handled (no unhandled=1), n=7
+  PASS  0x2223130c address words symbolised (ap:?k.lo,ap:?k.hi)
+  PASS  x-ipc-a2v routes without SEND/tx-ack: unknown -> 'unhandled'
+  PASS  x-ipc-a2v 0x2213130d -> 'ok'
+  PASS  x-ipc-a2v logs mode=reg with the given words
+== raw kick channel (2,0)
+  PASS  kick word 5 -> X kick-bad, tx-ack 20 still sent
+  PASS  kick logged on stream ipc.d2c0
+== SEND=0 / unexpected values / stall
+  PASS  SEND=0: stored, nothing sent
+  PASS  SEND=5: stored, X ipc-unexpected-send
+  PASS  ipc-stall on
+  PASS  stalled doorbell: SEND stays 1, no tx-ack, no delivery, S ipc-stalled
+  PASS  ipc-stall off
+  PASS  ipc-stall bad arg -> usage
+  PASS  after stall off: doorbell answered again (SEND=2, MSI 24)
+  PASS  AP sees the stalled channel busy (SEND still 1)
+== masked tx-ack vector (spec 6.5 latch)
+  PASS  masked 21: not delivered, 'D pci msi v=21 pending=1'
+  PASS  QEMU pending register untouched
+  PASS  unmask 21 -> delivered once, 'deferred=1'
+== V->AP register mode, domain 4
+  PASS  x-ipc-v2a 1 0x22131309 -> ok
+  PASS  first message: SEND=1, MSI 12 once
+  PASS  'S lipc.0x22131309 ipc-rx d=4 c=1 mode=reg w=[0x22131309,0xa]'
+  PASS  second message queued behind the first
+  PASS  DRs hold the first message, unused words 0
+  PASS  no ipc-rx-stuck before 1 s
+  PASS  X ipc-rx-stuck d=4 c=1 after 1 s (once)
+  PASS  still once
+  PASS  AP SEND=2 -> 'S ipc.d4c1 ipc-ack d=4 c=1', next message sent (MSI 12 again)
+  PASS  SEND=2 with nothing in flight -> spurious=1
+  PASS  (4,0) online ack -> 'ipc-ack d=4 c=0 spurious=1'
+  PASS  msg_id [23:20] != chan -> err -22 + X ipc-msgid-chan
+  PASS  domain-4 store registers
+  PASS  FIFO depth 64 (+1 in flight): the 66th -> err -28, X ipc-txq-overflow
+== suspend hook
+  PASS  suspend -> ok
+  PASS  'S pm pm op=suspend-req' + 0x22131309 on (4,1) in register mode
+== link down drops V->AP state, clears a SEND left at 1
+  PASS  after the link cycle the (4,5) FIFO is gone (ack is spurious, no MSI)
+  PASS  AP->V SEND left at 1 reads 0 in the new cycle
+  PASS  x-ipc-v2a while link down -> err -11
+  PASS  no model diagnostics besides the expected ones
+######## run 1: transcript sha256 4c2cd7740e29ea3284aada0ea39210f236bd49c89f6dbb15b621a875cd145f0f
+######## run 2
+== AP->V register mode, domains 1/2/3/5
+  PASS  (1,0): SEND 1 -> 2, tx-ack {26: 1}
+  PASS  (1,0): 'S lipc.0x10203f10 ipc-tx d=1 c=0 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (1,1): SEND 1 -> 2, tx-ack {27: 1}
+  PASS  (1,1): 'S lipc.0x11203f11 ipc-tx d=1 c=1 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (1,2): SEND 1 -> 2, tx-ack {28: 1}
+  PASS  (1,2): 'S lipc.0x12203f12 ipc-tx d=1 c=2 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (2,1): SEND 1 -> 2, tx-ack {21: 1}
+  PASS  (2,1): 'S lipc.0x21203f21 ipc-tx d=2 c=1 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (2,2): SEND 1 -> 2, tx-ack {22: 1}
+  PASS  (2,2): 'S lipc.0x22203f22 ipc-tx d=2 c=2 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (3,0): SEND 1 -> 2, tx-ack {23: 1}
+  PASS  (3,0): 'S lipc.0x30203f30 ipc-tx d=3 c=0 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (3,1): SEND 1 -> 2, tx-ack {24: 1}
+  PASS  (3,1): 'S lipc.0x31203f31 ipc-tx d=3 c=1 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (3,2): SEND 1 -> 2, tx-ack {25: 1}
+  PASS  (3,2): 'S lipc.0x32203f32 ipc-tx d=3 c=2 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (5,0): SEND 1 -> 2, tx-ack none
+  PASS  (5,0): 'S lipc.0x50203f50 ipc-tx d=5 c=0 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (5,1): SEND 1 -> 2, tx-ack none
+  PASS  (5,1): 'S lipc.0x51203f51 ipc-tx d=5 c=1 mode=reg n=3 w=[..] unhandled=1'
+  PASS  (5,2): SEND 1 -> 2, tx-ack none
+  PASS  (5,2): 'S lipc.0x52203f52 ipc-tx d=5 c=2 mode=reg n=3 w=[..] unhandled=1'
+  PASS  domain 1 accesses: 'A ipc.d1c<c> W plc.scp+0x.. sym=c<c>.DR0/SEND'
+== N9: only the DRs written since the last doorbell
+  PASS  stale DR1/DR2 not listed (n=1)
+== built-in log+ack ids, x-ipc-a2v
+  PASS  0x2213130d handled (no unhandled=1), n=7
+  PASS  0x2223130c address words symbolised (ap:?k.lo,ap:?k.hi)
+  PASS  x-ipc-a2v routes without SEND/tx-ack: unknown -> 'unhandled'
+  PASS  x-ipc-a2v 0x2213130d -> 'ok'
+  PASS  x-ipc-a2v logs mode=reg with the given words
+== raw kick channel (2,0)
+  PASS  kick word 5 -> X kick-bad, tx-ack 20 still sent
+  PASS  kick logged on stream ipc.d2c0
+== SEND=0 / unexpected values / stall
+  PASS  SEND=0: stored, nothing sent
+  PASS  SEND=5: stored, X ipc-unexpected-send
+  PASS  ipc-stall on
+  PASS  stalled doorbell: SEND stays 1, no tx-ack, no delivery, S ipc-stalled
+  PASS  ipc-stall off
+  PASS  ipc-stall bad arg -> usage
+  PASS  after stall off: doorbell answered again (SEND=2, MSI 24)
+  PASS  AP sees the stalled channel busy (SEND still 1)
+== masked tx-ack vector (spec 6.5 latch)
+  PASS  masked 21: not delivered, 'D pci msi v=21 pending=1'
+  PASS  QEMU pending register untouched
+  PASS  unmask 21 -> delivered once, 'deferred=1'
+== V->AP register mode, domain 4
+  PASS  x-ipc-v2a 1 0x22131309 -> ok
+  PASS  first message: SEND=1, MSI 12 once
+  PASS  'S lipc.0x22131309 ipc-rx d=4 c=1 mode=reg w=[0x22131309,0xa]'
+  PASS  second message queued behind the first
+  PASS  DRs hold the first message, unused words 0
+  PASS  no ipc-rx-stuck before 1 s
+  PASS  X ipc-rx-stuck d=4 c=1 after 1 s (once)
+  PASS  still once
+  PASS  AP SEND=2 -> 'S ipc.d4c1 ipc-ack d=4 c=1', next message sent (MSI 12 again)
+  PASS  SEND=2 with nothing in flight -> spurious=1
+  PASS  (4,0) online ack -> 'ipc-ack d=4 c=0 spurious=1'
+  PASS  msg_id [23:20] != chan -> err -22 + X ipc-msgid-chan
+  PASS  domain-4 store registers
+  PASS  FIFO depth 64 (+1 in flight): the 66th -> err -28, X ipc-txq-overflow
+== suspend hook
+  PASS  suspend -> ok
+  PASS  'S pm pm op=suspend-req' + 0x22131309 on (4,1) in register mode
+== link down drops V->AP state, clears a SEND left at 1
+  PASS  after the link cycle the (4,5) FIFO is gone (ack is spurious, no MSI)
+  PASS  AP->V SEND left at 1 reads 0 in the new cycle
+  PASS  x-ipc-v2a while link down -> err -11
+  PASS  no model diagnostics besides the expected ones
+######## run 2: transcript sha256 4c2cd7740e29ea3284aada0ea39210f236bd49c89f6dbb15b621a875cd145f0f
+  PASS  two runs give byte-identical transcripts
+QTEST-VIVIAN-MBOX: 125/125 checks passed
+QTEST-VIVIAN-MBOX: PASS

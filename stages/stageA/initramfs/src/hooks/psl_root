@@ -1,0 +1,61 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# 按 psl.root 候选顺序找根文件系统并挂到 /new_root。psl.root_mode=ro 时只读挂载（配合 etc_overlay）。
+run_hook() {
+	local md
+	maybe_break premount
+	# fail() 只在用户进了 shell 并 exit 后才返回：那时重新找（可能在 shell 里修好了）
+	until find_root; do fail "所有根文件系统候选都不可用（$PSL_ROOT）"; done
+	if [ "${PSL_MODULES:-all}" = all ] && [ "$DLKM_DONE" = 0 ]; then
+		case "${PSL_DLKM:-auto}" in
+		auto|rootfs)
+			md=$NEWROOT/usr/lib/modules/$(uname -r)/android
+			if [ -d "$md" ]; then load_dlkm "$md"; else log "rootfs 里没有 $md，跳过模块阶段 2/3"; fi;;
+		esac
+	fi
+	usb_debug
+	return 0
+}
+root_mount_opts() {   # 去掉 PSL_ROOTFLAGS 里的 rw/ro，再按 root_mode 放在最前
+	local o
+	o=$(echo ",${PSL_ROOTFLAGS:-rw,noatime}," | sed -e 's/,rw,/,/g' -e 's/,ro,/,/g' -e 's/^,//' -e 's/,$//')
+	echo "${PSL_ROOT_MODE:-rw}${o:+,$o}"
+}
+try_mount_root() {   # $1=候选
+	local c=$1 dev fs=
+	# 只读根：dm 映射也设成只读，连 mount -o remount,rw 都不行
+	[ "${PSL_ROOT_MODE:-rw}" = ro ] && LP_FORCE_RO=1
+	dev=$(resolve_spec "$c"); local rc=$?
+	unset LP_FORCE_RO
+	[ $rc = 0 ] || return 1
+	[ -b "$dev" ] || { rescan; [ -b "$dev" ] || return 1; }
+	# 只读模式也要检查归属：普通块设备上以 ro 挂载的 ext4 照样会回放日志、写设备
+	linux_owned_ok "$dev" "根文件系统 $c" || return 1
+	if [ "${PSL_ROOT_MODE:-rw}" = rw ]; then
+		fsck_dev "$dev" "根文件系统" || return 1
+	fi
+	[ "${PSL_ROOTFSTYPE:-auto}" != auto ] && fs="-t $PSL_ROOTFSTYPE"
+	# shellcheck disable=SC2086
+	if ! mount $fs -o "$(root_mount_opts)" "$dev" "$NEWROOT" 2>>"$LOG"; then
+		# 只读设备上的 ext4 若日志需要回放会拒绝挂载：只读模式下再试一次 noload
+		[ "${PSL_ROOT_MODE:-rw}" = ro ] || return 1
+		# shellcheck disable=SC2086
+		mount $fs -o "$(root_mount_opts),noload" "$dev" "$NEWROOT" 2>>"$LOG" || return 1
+	fi
+	if [ ! -x "$NEWROOT$PSL_INIT" ] && [ ! -L "$NEWROOT$PSL_INIT" ]; then
+		warn "$c（$dev）上没有 $PSL_INIT，不是可用的 rootfs"; umount "$NEWROOT"; return 1
+	fi
+	ROOT_DEV=$dev; ROOT_CAND=$c
+	return 0
+}
+find_root() {
+	local deadline c
+	deadline=$(( $(uptime_s | cut -d. -f1) + ${PSL_ROOTWAIT:-15} ))
+	while :; do
+		for c in $(echo "$PSL_ROOT" | tr ',' ' '); do
+			try_mount_root "$c" && { log "根文件系统：$c → $ROOT_DEV（$(root_mount_opts)）"; return 0; }
+		done
+		[ "$(uptime_s | cut -d. -f1)" -ge "$deadline" ] && return 1
+		sleep 1; rescan
+	done
+}

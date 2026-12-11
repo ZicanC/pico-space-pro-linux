@@ -1,0 +1,25 @@
+--- a/src/literpc.c
++++ b/src/literpc.c
+@@ -159,13 +159,18 @@
+ 
+     s->ept_id = pc_lrpc_find_eptdev_id(s->ctrl_id, s->info.name);
+     if (s->ept_id >= 0) {
+-        /* An endpoint with this name already exists: reuse it if it has an address. */
++        /* An endpoint device with this name already exists (e.g. left behind by a process
++         * that exited without destroying it). Like the vendor library and the kernel: reuse
++         * it if nobody has it open (addr reads 4294967295, atoi() == -1 on LP64); if it is
++         * open (it has an address) it cannot be reused: -EINVAL ("Duplicate name").
++         * [pico-copro-patches/0001] */
+         char val[32];
+         if (pc_path(path, sizeof path, "%sliterpc%d/addr", pc_sysfs_root(), s->ept_id) != 0 ||
+-            read_attr(path, val, sizeof val) != 0 || atoi(val) == -1) {
+-            pc_log("literpc: endpoint %s exists but has no address, cannot reuse", s->info.name);
+-            return -EEXIST;
++            read_attr(path, val, sizeof val) != 0 || atoi(val) != -1) {
++            pc_log("literpc: endpoint %s already exists and has an address, cannot reuse it", s->info.name);
++            return -EINVAL;
+         }
++        pc_log("literpc: endpoint %s exists and is not open, reusing it", s->info.name);
+     }
+ 
+     /* Vendor order: the control device stays open until the endpoint device is open. */

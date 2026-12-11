@@ -1,0 +1,28 @@
+#!/bin/sh
+# 只读备份每台设备独有、丢了就补不回来的分区（校准、MAC、modem 状态…）。不提供恢复命令。
+# 备份里有序列号、MAC 和本机校准数据：只留在本地，绝不上传或提交。
+# 用法：psl-calib-backup backup [目录] | verify <目录>
+set -e
+PARTS="persist factory pvr bms_cfg devinfo modemst1 modemst2 fsg fsc"
+find_part() { for u in /sys/class/block/*/uevent; do grep -qx "PARTNAME=$1" "$u" && { sed -n 's/^DEVNAME=//p' "$u"; return 0; }; done; return 1; }
+case "${1:-}" in
+backup)
+	[ "$(id -u)" = 0 ] || { echo "需要 root" >&2; exit 1; }
+	D=${2:-/var/lib/psl/backup/$(date -u +%Y%m%dT%H%M%SZ)}
+	mkdir -p "$D"; chmod 700 "$D"
+	for p in $PARTS; do
+		d=$(find_part "$p") || continue
+		dd if="/dev/$d" of="$D/$p.img" bs=1M status=none conv=fsync
+		echo "已备份 $p（/dev/$d）"
+	done
+	(cd "$D" && sha256sum *.img > SHA256SUMS)
+	echo "完成：$D（只留在本地！）";;
+verify)
+	D=${2:?用法: psl-calib-backup verify <目录>}
+	cd "$D"; ok=0
+	for f in *.img; do p=${f%.img}; d=$(find_part "$p") || { echo "$p：设备上找不到"; continue; }
+		if [ "$(dd if="/dev/$d" bs=1M status=none | sha256sum | cut -d' ' -f1)" = "$(grep " $f\$" SHA256SUMS | cut -d' ' -f1)" ]; then echo "$p：未变"; else echo "$p：与备份不同（可能是 Android 改写过）"; ok=1; fi
+	done
+	exit $ok;;
+*) echo "用法: psl-calib-backup backup [目录] | verify <目录>" >&2; exit 64;;
+esac

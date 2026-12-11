@@ -1,0 +1,49 @@
+# 单元测试（最终代码：psl/emu.py sha256 5d3b2502fd9da9a7；logs/ 里已是新日志）  2026-12-11T00:33:18Z
+$ /usr/bin/python3 --version
+Python 3.9.6
+$ /usr/bin/python3 -m py_compile psl/*.py && /usr/bin/python3 bin/psl --help >/dev/null
+OK
+$ /usr/bin/python3 -m unittest -v tests.unit.test_emu
+test_docker_run_argv (tests.unit.test_emu.ArgvTest) ... ok
+test_docker_run_cause (tests.unit.test_emu.ArgvTest) ... ok
+test_qemu_argv (tests.unit.test_emu.ArgvTest) ... ok
+test_current_backend_fills_new_fields (tests.unit.test_emu.BackendTest) ... ok
+test_default_backend_without_copro_sim (tests.unit.test_emu.BackendTest) ... ok
+test_search_order_local_before_public (tests.unit.test_emu.BackendTest) ... ok
+test_validation (tests.unit.test_emu.BackendTest) ... ok
+test_emulator_only_adjustments (tests.unit.test_emu.CmdlineTest) ... ok
+test_getty_override_detection (tests.unit.test_emu.CmdlineTest) ... ok
+test_length_with_backend_extra (tests.unit.test_emu.CmdlineTest) ... ok
+test_bad_inputs_rejected (tests.unit.test_emu.CredentialTest) ... ok
+test_image_key_location_is_left_alone (tests.unit.test_emu.CredentialTest) ... ok
+test_tmpfiles_round_trip (tests.unit.test_emu.CredentialTest) ... ok
+test_reentrant_and_exclusive (tests.unit.test_emu.LockTest) ... ok
+test_builtin_missing_compressed_and_cycles (tests.unit.test_emu.ModuleTest) ... ok
+test_closure_puts_dependencies_first (tests.unit.test_emu.ModuleTest) ... ok
+test_newc_is_deterministic_and_aligned (tests.unit.test_emu.ModuleTest) ... ok
+test_vendor_ramdisk_entries_android_layout (tests.unit.test_emu.ModuleTest) ... ok
+test_vendor_ramdisk_key_covers_module_bytes (tests.unit.test_emu.ModuleTest) ... ok
+test_instance_paths_never_collide_with_shared_dirs (tests.unit.test_emu.NameTest) ... ok
+test_valid_and_invalid_names (tests.unit.test_emu.NameTest) ... ok
+test_base_snapshot (tests.unit.test_emu.SharedFilesTest) ... ok
+test_base_snapshot_refusals_leave_nothing (tests.unit.test_emu.SharedFilesTest) ... ok
+test_clone_file_never_copies (tests.unit.test_emu.SharedFilesTest) ... ok
+test_qcow2_info (tests.unit.test_emu.SharedFilesTest) ... ok
+test_rootfs_and_boot_checks (tests.unit.test_emu.SharedFilesTest) ... ok
+test_shared_snapshot_is_removed_with_its_last_user (tests.unit.test_emu.SharedFilesTest) ... ok
+
+----------------------------------------------------------------------
+Ran 27 tests in 1.381s
+
+OK
+$ /usr/bin/python3 -m unittest discover -s tests/unit
+----------------------------------------------------------------------
+Ran 118 tests in 6.005s
+
+OK
+$ python3 --version: Python 3.14.3
+$ python3 -m unittest discover -s tests/unit
+----------------------------------------------------------------------
+Ran 118 tests in 4.512s
+
+OK

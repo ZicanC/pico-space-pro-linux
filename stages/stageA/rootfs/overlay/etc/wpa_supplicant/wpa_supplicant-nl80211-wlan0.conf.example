@@ -1,0 +1,9 @@
+# Wi-Fi：复制为 wpa_supplicant-nl80211-wlan0.conf 并填好网络；wlan0 出现后 psl-wlan.service 会启动 wpa_supplicant。
+# 前提：vendor_dlkm 里的高通 WLAN 驱动（cnss2、qca_cld3_*）和 cfg80211 已加载、固件可用（待真机验证）。
+ctrl_interface=/run/wpa_supplicant
+ctrl_interface_group=wheel
+update_config=1
+#network={
+#	ssid="example"
+#	psk="password"
+#}

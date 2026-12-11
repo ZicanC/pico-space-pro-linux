@@ -1,0 +1,61 @@
+CHANGED  /soc/hmd_power_manager : hmd_key-gpio
+         stock: <&pmh0110_i_gpios 0xd 0x0>
+         virt:  <&virt_gpio 0x1 0x0>
+DROPPED  /soc/hmd_power_manager : extcon
+         stock: <&extcon_box>
+         virt:  
+CHANGED  /soc/copro_reset : ap2max77851_en0
+         stock: <&tlmm 0x62 0x0>
+         virt:  <&psl_stub_gpio 0x3 0x0>
+CHANGED  /soc/copro_reset : vph_gpio
+         stock: <&pmih010x_gpios 0x2 0x0>
+         virt:  <&psl_stub_gpio 0x2 0x0>
+CHANGED  /soc/copro_reset : pmic_gpio
+         stock: <&pmh0110_f_gpios 0xd 0x0>
+         virt:  <&psl_stub_gpio 0x1 0x0>
+CHANGED  /soc/copro_reset : reset_gpio
+         stock: <&pmh0110_i_gpios 0xb 0x0>
+         virt:  <&psl_stub_gpio 0x0 0x0>
+CHANGED  /soc/copro_ramdump : v2ap_err_gpio
+         stock: <&tlmm 0x9e 0x1>
+         virt:  <&virt_gpio 0x2 0x1>
+CHANGED  /soc/copro_boot : copmic_i2c_switch_io
+         stock: <&tlmm 0xc9 0x0>
+         virt:  <&psl_stub_gpio 0x5 0x0>
+CHANGED  /soc/copro_boot : ap2v_err_gpio
+         stock: <&tlmm 0x9c 0x0>
+         virt:  <&psl_stub_gpio 0x4 0x0>
+CHANGED  /soc/bytedance,copro_pcie_dev@1e93_100b : copro_wake-gpio
+         stock: <&tlmm 0x40 0x1>
+         virt:  <&virt_gpio 0x0 0x1>
+DROPPED  /soc/bytedance,copro_pcie_dev@1e93_100b : interconnect-names
+         stock: "pcie_to_ddr"
+         virt:  
+DROPPED  /soc/bytedance,copro_pcie_dev@1e93_100b : interconnects
+         stock: <&pcie_noc 0x35>, <&mc_virt 0x200>
+         virt:  
+MISSING  /soc/pcie@1c00000/pcie_rp : -
+         stock: 
+         virt:  
+MISSING  /soc/pcie@1c00000/pcie_rp/pcie_0x100@0,0 : -
+         stock: 
+         virt:  
+MISSING  /soc/qcom,qupv3_4_geni_se@1ac0000/spi@1a84000/spidev@0 : -
+         stock: 
+         virt:  
+MISSING  /soc/pcie@1c00000/pcie_rp/pcie_0x100@0,0/pcie_0x210@2,0 : -
+         stock: 
+         virt:  
+CHANGED  /soc/pcie@1c00000/pcie_rp/pcie_0x100@0,0/pcie_0x210@2,0/pcie_0x400@0,0 : (node path)
+         stock: /soc/pcie@1c00000/pcie_rp/pcie_0x100@0,0/pcie_0x210@2,0/pcie_0x400@0,0
+         virt:  /pcie@10000000/pcie_0x400@2,0
+DROPPED  /soc/pcie@1c00000/pcie_rp/pcie_0x100@0,0/pcie_0x210@2,0/pcie_0x400@0,0 : qcom,iommu-group
+         stock: <&copro_pci_iommu_group>
+         virt:  
+CHANGED  /soc/pcie@1c00000/pcie_rp/pcie_0x100@0,0/pcie_0x210@2,0/pcie_0x400@0,0 : reg
+         stock: <0x40000 0x0 0x0 0x0 0x0>
+         virt:  <0x1000 0x0 0x0 0x0 0x0>
+CHANGED  /soc/pcie@1c00000/pcie_rp/pcie_0x100@0,0/pcie_0x210@2,0/pcie_0x400@0,0/copro_pci_iommu_region_partition : (node path)
+         stock: /soc/pcie@1c00000/pcie_rp/pcie_0x100@0,0/pcie_0x210@2,0/pcie_0x400@0,0/copro_pci_iommu_region_partition
+         virt:  /pcie@10000000/pcie_0x400@2,0/copro_pci_iommu_region_partition
+stock nodes compared: 87; properties: CHANGED=12, DROPPED=4, MISSING=4, same=243

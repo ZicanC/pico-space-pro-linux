@@ -1,0 +1,89 @@
+# critic-emu summary of P1-0 combined runs (stock Image + 2 stubs + virt-copro DTB + skeleton vivian-ep, pinned QEMU 11.1.4)  2026-12-10T23:02:37Z
+## runs (log: exit / wall)
+p10-noicount         kernel sha256: 7613a243c4aee551  dtb=/stageb/out/dts/virt-copro.dtb smp=2 extra= | [critic-run] exit=0 wall=154s
+p10-icount-a         kernel sha256: 7613a243c4aee551  dtb=/stageb/out/critic-emu/virt-copro-smp1.dtb smp=1 extra=-icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm | [critic-run] exit=0 wall=6s
+p10-icount-b         kernel sha256: 7613a243c4aee551  dtb=/stageb/out/critic-emu/virt-copro-smp1.dtb smp=1 extra=-icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm | [critic-run] exit=0 wall=5s
+p10-topo2-icount     kernel sha256: 7613a243c4aee551  dtb=/stageb/out/critic-emu/virt-copro-topo2-smp1.dtb smp=1 extra=-icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm | [critic-run] exit=0 wall=8s
+## result lines
+### p10-noicount
+    MSI@0x50 enabled=1 capable=32 (MMC=5) enabled_vectors=32 (MME=5) 64bit=1 maskable=1 addr=0x0000000008090040 data=0x0
+[    5.702278][  T202] [22:49:14](0)[202|kmodload]copro_pci_probe: copro PCI driver probed successfully.
+[    5.708402][  T202] [22:49:14](0)[202|kmodload]copro_platform_probe: --: Platform driver probed successfully.
+[    6.081645][  T218] [22:49:14](1)[218|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:a55_ipc: copro IPC driver probed successfully.
+[    6.097380][  T218] [22:49:14](1)[218|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:sh_ipc: copro IPC driver probed successfully.
+[    6.165814][  T218] [22:49:15](1)[218|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:pcie_ipc: copro IPC driver probed successfully.
+[    6.177364][  T218] [22:49:15](1)[218|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:sh_ipc1: copro IPC driver probed successfully.
+[    6.195490][  T218] [22:49:15](1)[218|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:scp_ipc: copro IPC driver probed successfully.
+[    6.207906][  T218] [22:49:15](1)[218|kmodload]copro_liteipc:lite_ipc_probe:800: [liteipc] INFO: copro Lite IPC driver probed successfully.
+psl-init: done: modules ok=13 failed=0 payload_rc=0
+### p10-icount-a
+    MSI@0x50 enabled=1 capable=32 (MMC=5) enabled_vectors=32 (MME=5) 64bit=1 maskable=1 addr=0x0000000008090040 data=0x0
+[    1.520988][  T180] [00:00:01](0)[180|kmodload]copro_pci_probe: copro PCI driver probed successfully.
+[    1.521065][  T180] [00:00:01](0)[180|kmodload]copro_platform_probe: --: Platform driver probed successfully.
+[    1.669679][  T192] [00:00:01](0)[192|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:a55_ipc: copro IPC driver probed successfully.
+[    1.670120][  T192] [00:00:01](0)[192|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:sh_ipc: copro IPC driver probed successfully.
+[    1.671232][  T192] [00:00:01](0)[192|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:pcie_ipc: copro IPC driver probed successfully.
+[    1.671389][  T192] [00:00:01](0)[192|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:sh_ipc1: copro IPC driver probed successfully.
+[    1.671803][  T192] [00:00:01](0)[192|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:scp_ipc: copro IPC driver probed successfully.
+[    1.672053][  T192] [00:00:01](0)[192|kmodload]copro_liteipc:lite_ipc_probe:800: [liteipc] INFO: copro Lite IPC driver probed successfully.
+psl-init: done: modules ok=13 failed=0 payload_rc=0
+### p10-topo2-icount
+    MSI@0x50 enabled=1 capable=32 (MMC=5) enabled_vectors=32 (MME=5) 64bit=1 maskable=1 addr=0x0000000008090040 data=0x0
+[    1.541384][  T184] [00:00:01](0)[184|kmodload]copro_pci_probe: copro PCI driver probed successfully.
+[    1.541516][  T184] [00:00:01](0)[184|kmodload]copro_platform_probe: --: Platform driver probed successfully.
+[    1.692006][  T196] [00:00:01](0)[196|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:a55_ipc: copro IPC driver probed successfully.
+[    1.692452][  T196] [00:00:01](0)[196|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:sh_ipc: copro IPC driver probed successfully.
+[    1.693593][  T196] [00:00:01](0)[196|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:pcie_ipc: copro IPC driver probed successfully.
+[    1.693747][  T196] [00:00:01](0)[196|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:sh_ipc1: copro IPC driver probed successfully.
+[    1.694163][  T196] [00:00:01](0)[196|kmodload]copro_liteipc:copro_ipc_probe:1498: [liteipc] INFO: soc:scp_ipc: copro IPC driver probed successfully.
+[    1.694416][  T196] [00:00:01](0)[196|kmodload]copro_liteipc:lite_ipc_probe:800: [liteipc] INFO: copro Lite IPC driver probed successfully.
+psl-init: done: modules ok=13 failed=0 payload_rc=0
+## determinism: transcript sha256 (transcript-vtime=off)
+91c3f270704008d53784600b78c0d14f5f054a3b704ad009207acca4ef168c1f  p10-noicount.transcript
+91c3f270704008d53784600b78c0d14f5f054a3b704ad009207acca4ef168c1f  p10-icount-a.transcript
+91c3f270704008d53784600b78c0d14f5f054a3b704ad009207acca4ef168c1f  p10-icount-b.transcript
+72e30f8e288216f66446d40a4f691697dbab7c01d609f58884cfdafce8e94c3d  p10-topo2-icount.transcript
+## determinism: serial log icount-a vs icount-b (minus header and wall line): diff lines = 0
+## timing (guest uptime s): event noicount(-smp2) / icount(-smp1)
+insmod 7 copro_pcie                                5.536231   1.509366
+copro PCI driver probed successfully               5.702278   1.520988
+insmod 8 copro_liteipc                             5.970816   1.658674
+ipc domain 4 set to online                         6.160143   1.671195
+ipc mode msg: msg_id 0x2223130a                    6.223549   1.684698
+insmod 11 copro_virtio                             7.292519   2.115215
+rsc_tbl_ready irq registered                       7.349478   2.124094
+insmod 13 copro_litequeue                          7.968324   2.418484
+lq_set_online_work: \*\*\*\*\*\*\* Info, enter     8.018488   2.427506
+lq failed to create AP instance                   86.764857  80.770002
+wait for copro handshake request timeout         128.159709 121.824665
+CRITIC: uptime_end                                   150.08     142.74
+## LiteQueue create-instance attempts in transcript (W BAR2+0x10a0 = 1): 51
+## /dev/lq during payload (no devtmpfs, mdev not re-run):
+CRITIC: t+75 uptime=84.63 lq=offline devlq=
+CRITIC: t+80 uptime=89.66 lq=online devlq=
+CRITIC: t+140 uptime=150.06 lq=online devlq=
+## misc lq after payload (STATE PROC-MISC) and node after mdev -s:
+270 lq
+crw-rw----    1 0        0          10, 270 Dec 10 22:51 lq
+## iATU writes topo0 (UPPER_BASE/UPPER_LIMIT = 0x80) vs topo2:
+core_region_on: inbound region[0] (base:0x8008010000,  target:0x40000000,  sz:1000)
+core_region_on: inbound region[4] (base:0x8000000000,  target:0x201c00000,  sz:200000)
+core_region_on: inbound region[8] (base:0x8000421000,  target:0x20c421000,  sz:7bdf000)
+core_region_on: inbound region[0] (base:0x18010000,  target:0x40000000,  sz:1000)
+core_region_on: inbound region[4] (base:0x10000000,  target:0x201c00000,  sz:200000)
+core_region_on: inbound region[8] (base:0x10421000,  target:0x20c421000,  sz:7bdf000)
+244 W bar0 0x0000510c 4 0x00000080
+250 W bar0 0x00005120 4 0x00000080
+## MSI per-vector mask writes (cfg 0x60): first/last
+364 R cfg 0x00000060 4 0x00000000
+365 W cfg 0x00000060 4 0xffffffff
+403 W cfg 0x00000060 4 0xffefffff
+992 W cfg 0x00000060 4 0x00000000
+## mailbox (4,0) SEND=2 at domain-4 online:
+409 W bar0 0x00008020 4 0x00000002
+## handshake thread lite_ipc_init retry loop at load:
+logs/critic-emu-p10-icount-a.log:[    1.671064][  T194] [00:00:01](0)[194|ipc_handshake_t]copro_liteipc:lite_ipc_get_lite_ipc:247: [liteipc] ERROR:lite_ipc_pdev is NULL.
+logs/critic-emu-p10-icount-a.log:[    1.671153][  T194] [00:00:01](0)[194|ipc_handshake_t]copro_liteipc:copro_ipc_mem_handshake_thread:897: [liteipc] ERROR:failed to creare liteipc 0x2223130a mgr, try
+logs/critic-emu-p10-noicount.log:[    6.164522][  T224] [22:49:15](0)[224|ipc_handshake_t]copro_liteipc:lite_ipc_get_lite_ipc:247: [liteipc] ERROR:lite_ipc_pdev is NULL.
+logs/critic-emu-p10-noicount.log:[    6.181817][  T224] [22:49:15](0)[224|ipc_handshake_t]copro_liteipc:copro_ipc_mem_handshake_thread:897: [liteipc] ERROR:failed to creare liteipc 0x2223130a mgr, try
+logs/critic-emu-p10-noicount.log:[    6.198030][  T224] [22:49:15](0)[224|ipc_handshake_t]copro_liteipc:lite_ipc_get_lite_ipc:247: [liteipc] ERROR:lite_ipc_pdev is NULL.

@@ -1,0 +1,11 @@
+模块阶段 stage1：成功 130，失败 0，blocklist 跳过 0，暂缓 0，耗时 3.13s
+模块阶段 system_dlkm：成功 78，失败 0，blocklist 跳过 7，暂缓 0，耗时 1.12s
+模块阶段 vendor_dlkm：成功 378，失败 0，blocklist 跳过 3，暂缓 5，耗时 5.10s
+耗时 10s（容器内，含 modinfo 校验）
+加载总数 586，顺序违规 0
+失败/缺失：0
+blocklist 跳过：10
+暂缓（psl.modules_defer）：copro_boot copro_reset 
+因依赖暂缓模块而跳过：skipped copro_ramdump (needs deferred copro_boot);skipped copro_vtty (needs deferred copro_boot);skipped msm_drm (needs deferred copro_boot);
+--- stage1 前 15 个：
+gh_arm_drv qti_regmap_debugfs icc_clk qcom_hwspinlock smem deferred_free_helper msm_dma_iommu_mapping qcom_scm secure_buffer gh_msgq gh_dbl gh_rm_drv gh_mem_notifier mem_prot gh_rm_heap_manager 

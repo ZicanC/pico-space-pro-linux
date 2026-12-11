@@ -1,0 +1,23 @@
+# reset：共用的快照在最后一个实例删除时才删  2026-12-11T00:11:24Z
+$ ls out/emu/_base out/emu/_cache: out/emu/_base: rootfs-b35b37a875dfb07a.ext4  out/emu/_cache: vendor-ramdisk-ab69f3b2b623181d.cpio.lz4 vendor-ramdisk-ab69f3b2b623181d.json 
+$ bin/psl emu reset --name emu-dev
+[psl 19:11:24] 模拟器 emu-dev 没有在运行
+[psl 19:11:24] 警告: 默认共享目录 out/emu/emu-dev/share 里的 2 个文件也会删除
+[psl 19:11:24] 已删除实例目录 out/emu/emu-dev
+[psl 19:11:24] 已注销目标 emu:emu-dev
+[psl 19:11:24] 已删除没有实例再用的 out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.cpio.lz4
+[psl 19:11:24] 已删除没有实例再用的 out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.json
+[退出码 0]
+$ ls out/emu out/emu/_base: out/emu: _base _cache _lock emu-share-demo  out/emu/_base: rootfs-b35b37a875dfb07a.ext4 （emu-share-demo 还在用快照，应保留）
+$ bin/psl emu reset --name emu-share-demo
+[psl 19:11:24] 模拟器 emu-share-demo 没有在运行
+[psl 19:11:24] 已删除实例目录 out/emu/emu-share-demo
+[psl 19:11:24] 已删除没有实例再用的 out/emu/_base/rootfs-b35b37a875dfb07a.ext4
+[退出码 0]
+$ ls -R out/emu: _base _cache _lock  out/emu/_base:  out/emu/_cache:  out/emu/_lock: emu-dev.lock emu-share-demo.lock shared.lock 
+$ cat out/targets.json
+{
+  "default": null,
+  "targets": {}
+}
+$ docker ps -a --filter label=psl.emu: （空 = 没有容器）

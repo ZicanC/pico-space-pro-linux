@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0
+# Stock target only (imports unsigned exports of the stock copro_pcie.ko).
+# Build with drivers/build.sh stock.
+-include $(src)/psl_target.mk
+ifneq ($(PSL_TARGET),stock)
+$(error psl_copro_testctl: stock target only, build with drivers/build.sh stock)
+endif
+ccflags-y += -I$(src)/include -I$(src)
+obj-m += psl_copro_testctl.o

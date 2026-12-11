@@ -1,0 +1,69 @@
+psl_virtio_rpmsg_bus: take the rpmsg buffer size from the transport config space
+
+SPDX-License-Identifier: GPL-2.0
+Patch (a), REQUIRED, docs/driver-plan.md 5.1 and docs/p0-dep-copro_virtio.md (C)5:
+the Vivian remote cuts its rpmsg buffers at 1024 bytes (512 buffers, 0x80000
+bytes, MTU 1008), mainline fixes MAX_RPMSG_BUF_SIZE = 512. The stage B transport
+(psl_vivian_virtio, mainline target) returns { __le32 buf_size = 1024 } at
+offset 0 of its virtio config space; this patch reads it in rpmsg_probe().
+Accepted range: power of two in [512, 4096]; anything else, and transports
+without config->get, keep 512, so the module behaves exactly like mainline on
+every other transport. The read uses config->get directly on a zeroed
+__le32 (not virtio_cread_le) so a transport whose get() leaves the buffer
+untouched also falls back to 512. Nothing else changes: num_bufs (512 for
+vrings >= 256), the TX/RX split, the MTU (buf_size - 16) and all size checks
+already use vrp->buf_size.
+
+--- a/virtio_rpmsg_bus.c
++++ b/virtio_rpmsg_bus.c
+@@ -15,6 +15,7 @@
+ #include <linux/idr.h>
+ #include <linux/jiffies.h>
+ #include <linux/kernel.h>
++#include <linux/log2.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/rpmsg.h>
+@@ -129,6 +130,33 @@
+  */
+ #define MAX_RPMSG_NUM_BUFS	(512)
+ #define MAX_RPMSG_BUF_SIZE	(512)
++
++/*
++ * psl_virtio_rpmsg_bus patch 0001 (stage B, docs/driver-plan.md 5.1 (a)):
++ * the transport may report the size of one rpmsg buffer in the first four
++ * bytes of its device config space (__le32). The value is used when it is a
++ * power of two in [MAX_RPMSG_BUF_SIZE, PSL_RPMSG_BUF_SIZE_LIMIT]; otherwise,
++ * and for transports without config space, MAX_RPMSG_BUF_SIZE stays.
++ */
++#define PSL_RPMSG_BUF_SIZE_LIMIT	(4096)
++
++static unsigned int psl_rpmsg_buf_size(struct virtio_device *vdev)
++{
++	__le32 cfg = 0;
++	u32 size;
++
++	if (!vdev->config->get)
++		return MAX_RPMSG_BUF_SIZE;
++	vdev->config->get(vdev, 0, &cfg, sizeof(cfg));
++	size = le32_to_cpu(cfg);
++	if (size < MAX_RPMSG_BUF_SIZE || size > PSL_RPMSG_BUF_SIZE_LIMIT ||
++	    !is_power_of_2(size))
++		return MAX_RPMSG_BUF_SIZE;
++	if (size != MAX_RPMSG_BUF_SIZE)
++		dev_info(&vdev->dev, "rpmsg buffer size %u (transport config)\n",
++			 size);
++	return size;
++}
+ 
+ /*
+  * Local addresses are dynamically allocated on-demand.
+@@ -910,7 +938,7 @@
+ 	else
+ 		vrp->num_bufs = MAX_RPMSG_NUM_BUFS;
+ 
+-	vrp->buf_size = MAX_RPMSG_BUF_SIZE;
++	vrp->buf_size = psl_rpmsg_buf_size(vdev);
+ 
+ 	total_buf_space = vrp->num_bufs * vrp->buf_size;
+ 

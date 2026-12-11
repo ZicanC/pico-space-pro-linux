@@ -1,0 +1,80 @@
+# pico-copro：LiteRPC / LiteQueue 兼容库 libpicocopro（静态 + 动态）、头文件、pkg-config 文件、copro-cli。
+#
+# ！！本包打包的是逆向分析得来的代码（work/pico-copro，来自原厂系统的静态分析）。
+# ！！只能在本地使用：绝不能发布、上传，或放进公开仓库 / 公开的软件源。
+#
+# 源码：构建时从 $PSL_WORK/pico-copro 复制（psl pkg build 只把 WORK/pico-copro、WORK/monado-pico 只读挂到
+#   /psl/work 下），原目录不改。
+# 版本：0.1.0.r<复制来的源码和本目录里配方文件最新的修改时间（UTC）>。点文件、编辑器备份、构建产物不复制，
+#   也就不影响版本；psl pkg build 另按内容判断：内容没变版本不变，内容变了但时间没变新时自动提高 pkgrel。
+# check()：make check（90 项主机单元测试，不需要设备）。
+# 构建：psl pkg build local/pkgs/pico-copro
+pkgname=pico-copro
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='LiteRPC/LiteQueue compatibility library and copro-cli for the PICO Space Pro co-processor (local research build, never publish)'
+arch=('aarch64')
+license=('LicenseRef-PSL-local-research')
+depends=('glibc')
+options=('staticlibs')
+source=('pico-copro.pc.in')
+sha256sums=('81e2c95652bc43df6ed090958d7bba63405fc4ff7ee6139c7b7e57644f4bfe0c')
+
+_src=pico-copro
+
+_psl_work() {
+  if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/pico-copro" ]; then
+    echo "需要 PSL_WORK（work 目录，含 pico-copro/）：用 psl pkg build 构建" >&2
+    return 1
+  fi
+}
+
+# 一组目录/文件里最新的修改时间 → YYYYMMDD.HHMMSS（UTC）
+_psl_newest() {
+  find "$@" -type f -printf '%T@\n' | sort -n | tail -n1 | cut -d. -f1 \
+    | { read -r t; date -u -d "@$t" +%Y%m%d.%H%M%S; }
+}
+
+# 复制源码（tar 保留修改时间）：不带点文件/点目录（.git、.DS_Store、.*.swp）、编辑器备份和构建产物
+_psl_copy() {   # _psl_copy <源目录> <目标目录> <路径…>
+  local from=$1 to=$2
+  shift 2
+  (cd "$from" && find "$@" \( -name '.*' -o -name '*~' -o -name '#*#' -o -name '*.sw[po]' -o -name '*.orig' \
+      -o -name '*.rej' -o -name '*.bak' -o -name '*.tmp' -o -name '*.o' -o -name '*.a' -o -name '*.so' \
+      -o -name '*.so.*' -o -name copro-cli -o -name test_host \) -prune -o \( -type f -o -type l \) -print0 \
+    | tar --null --no-recursion -T - -cf -) | tar -xf - -C "$to"
+}
+
+prepare() {
+  _psl_work
+  rm -rf "$_src"
+  mkdir "$_src"
+  _psl_copy "$PSL_WORK/pico-copro" "$_src" Makefile include src tests tools
+}
+
+pkgver() {
+  printf '0.1.0.r%s' "$(_psl_newest "$srcdir/$_src" "$startdir/PKGBUILD" "$startdir/pico-copro.pc.in")"
+}
+
+build() {
+  cd "$_src"
+  # 上游 Makefile 的链接规则不带 LDFLAGS：经 LDLIBS 传进去（relro/now 等）；动态库加 SONAME
+  make libpicocopro.a copro-cli LDLIBS="$LDFLAGS"
+  make libpicocopro.so LDLIBS="$LDFLAGS -Wl,-soname,libpicocopro.so.0"
+}
+
+check() {
+  cd "$_src"
+  make check LDLIBS="$LDFLAGS"
+}
+
+package() {
+  cd "$_src"
+  install -Dm755 copro-cli "$pkgdir/usr/bin/copro-cli"
+  install -Dm644 libpicocopro.a "$pkgdir/usr/lib/libpicocopro.a"
+  install -Dm755 libpicocopro.so "$pkgdir/usr/lib/libpicocopro.so.0"
+  ln -s libpicocopro.so.0 "$pkgdir/usr/lib/libpicocopro.so"
+  install -Dm644 -t "$pkgdir/usr/include/pico-copro" include/*.h
+  sed "s/@VERSION@/$pkgver/" "$srcdir/pico-copro.pc.in" > pico-copro.pc
+  install -Dm644 pico-copro.pc "$pkgdir/usr/lib/pkgconfig/pico-copro.pc"
+}

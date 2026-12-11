@@ -1,0 +1,7 @@
+#!/bin/sh
+# 等 WLAN 网卡出现（vendor 驱动加载、固件就绪都是异步的）再启动 wpa_supplicant；sysfs 不发 inotify，只能轮询。
+IF=${1:-wlan0}
+[ -e "/etc/wpa_supplicant/wpa_supplicant-nl80211-$IF.conf" ] || { echo "没有 /etc/wpa_supplicant/wpa_supplicant-nl80211-$IF.conf，不启动"; exit 0; }
+i=0; while [ ! -e "/sys/class/net/$IF" ] && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done
+[ -e "/sys/class/net/$IF" ] || { echo "120 秒内没有出现 $IF"; exit 0; }
+exec systemctl --no-block start "wpa_supplicant-nl80211@$IF.service"

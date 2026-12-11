@@ -1,0 +1,14 @@
+[Unit]
+Description=PSL: create the default user's home directory (first boot, new or reset psl_home)
+Documentation=file:///usr/lib/psl/README
+# 参照 SteamOS 的 steamos-create-homedir.service：在允许用户登录之前补建
+After=local-fs.target
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/psl/create-homedir
+
+[Install]
+WantedBy=multi-user.target

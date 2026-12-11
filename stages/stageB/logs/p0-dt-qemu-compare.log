@@ -1,0 +1,37 @@
+## debian: QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1); virt                 QEMU 10.0 ARM Virtual Machine (alias of virt-10.0)
+## pinned: QEMU emulator version 11.1.4; virt                 QEMU 11.1 ARM Virtual Machine (alias of virt-11.1)
+   -rw-r--r-- 1 root root 1048576 Dec 10 21:55 ./deb.dtb
+   -rw-r--r-- 1 root root 1048576 Dec 10 21:55 ./pin-nodefaults.dtb
+   -rw-r--r-- 1 root root 1048576 Dec 10 21:55 ./pin-virt10.dtb
+   -rw-r--r-- 1 root root 1048576 Dec 10 21:55 ./pin.dtb
+--- deb.dtb vs pin.dtb (seeds ignored)
++prop /cpus/cpu@0:next-level-cache = <0x0>
++prop /cpus/cpu@0:i-cache-sets = <0x100>
++prop /cpus/cpu@0:i-cache-size = <0x10000>
++prop /cpus/cpu@0:i-cache-block-size = <0x40>
++prop /cpus/cpu@0:d-cache-sets = <0x100>
++prop /cpus/cpu@0:d-cache-size = <0x10000>
++prop /cpus/cpu@0:d-cache-block-size = <0x40>
++prop /cpus/cpu@1:next-level-cache = <0x0>
++prop /cpus/cpu@1:i-cache-sets = <0x100>
++prop /cpus/cpu@1:i-cache-size = <0x10000>
++prop /cpus/cpu@1:i-cache-block-size = <0x40>
++prop /cpus/cpu@1:d-cache-sets = <0x100>
++prop /cpus/cpu@1:d-cache-size = <0x10000>
++prop /cpus/cpu@1:d-cache-block-size = <0x40>
+--- deb.dtb vs pin-virt10.dtb (seeds ignored)
++prop /cpus/cpu@0:next-level-cache = <0x0>
++prop /cpus/cpu@0:i-cache-sets = <0x100>
++prop /cpus/cpu@0:i-cache-size = <0x10000>
++prop /cpus/cpu@0:i-cache-block-size = <0x40>
++prop /cpus/cpu@0:d-cache-sets = <0x100>
++prop /cpus/cpu@0:d-cache-size = <0x10000>
++prop /cpus/cpu@0:d-cache-block-size = <0x40>
++prop /cpus/cpu@1:next-level-cache = <0x0>
++prop /cpus/cpu@1:i-cache-sets = <0x100>
++prop /cpus/cpu@1:i-cache-size = <0x10000>
++prop /cpus/cpu@1:i-cache-block-size = <0x40>
++prop /cpus/cpu@1:d-cache-sets = <0x100>
++prop /cpus/cpu@1:d-cache-size = <0x10000>
++prop /cpus/cpu@1:d-cache-block-size = <0x40>
+--- pin.dtb vs pin-nodefaults.dtb (seeds ignored)

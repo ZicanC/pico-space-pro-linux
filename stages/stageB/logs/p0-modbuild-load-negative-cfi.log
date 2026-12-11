@@ -1,0 +1,411 @@
+[load-test] scenario=negative-cfi 2026-12-10T22:13:55Z
+[load-test] QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+[load-test] kernel=/fw/boot/boot/kernel sha256=7613a243c4aee551... (stock Image, unmodified)
+[load-test] cmd: qemu-system-aarch64 -M virt\,gic-version=3 -cpu max -smp 2 -m 2G -accel tcg\,thread=multi -display none -serial stdio -monitor none -nic none -no-reboot -kernel /fw/boot/boot/kernel -initrd /stageb/out/modbuild/initramfs/negative-cfi.cpio.gz -append console=ttyAMA0\ earlycon\ loglevel=8\ rdinit=/init
+[load-test] files in the initramfs:
+[load-test]   /lib/modules/psl_test_cfi_neg.ko <- /stageb/out/modbuild/test/cfi_neg/psl_test_cfi_neg.ko sha256=1628a11031220f5f
+[    0.000000][    T0] (0)[0|swapper]Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+[    0.000000][    T0] (0)[0|swapper]Linux version 6.12.58-android16-6-maybe-dirty-4k (kleaf@build-host) (Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460), LLD 19.0.1) #1 SMP PREEMPT Thu Dec  3 18:23:42 UTC 2026
+[    0.000000][    T0] (0)[0|swapper]KASLR enabled
+[    0.000000][    T0] (0)[0|swapper]random: crng init done
+[    0.000000][    T0] (0)[0|swapper]Machine model: linux,dummy-virt
+[    0.000000][    T0] (0)[0|swapper]KVM is not available. Ignoring kvm-arm.mode
+[    0.000000][    T0] (0)[0|swapper]earlycon: pl11 at MMIO 0x0000000009000000 (options '')
+[    0.000000][    T0] (0)[0|swapper]printk: legacy bootconsole [pl11] enabled
+[    0.000000][    T0] (0)[0|swapper]efi: UEFI not found.
+[    0.000000][    T0] (0)[0|swapper]OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+[    0.000000][    T0] (0)[0|swapper]Zone ranges:
+[    0.000000][    T0] (0)[0|swapper]  DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] (0)[0|swapper]  Normal   empty
+[    0.000000][    T0] (0)[0|swapper]Movable zone start for each node
+[    0.000000][    T0] (0)[0|swapper]Early memory node ranges
+[    0.000000][    T0] (0)[0|swapper]  node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] (0)[0|swapper]Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] (0)[0|swapper]cma: Reserved 16 MiB at 0x00000000bca00000 on node -1
+[    0.000000][    T0] (0)[0|swapper]psci: probing for conduit method from DT.
+[    0.000000][    T0] (0)[0|swapper]psci: PSCIv1.1 detected in firmware.
+[    0.000000][    T0] (0)[0|swapper]psci: Using standard PSCI v0.2 function IDs
+[    0.000000][    T0] (0)[0|swapper]psci: Trusted OS migration not required
+[    0.000000][    T0] (0)[0|swapper]psci: SMC Calling Convention v1.0
+[    0.000000][    T0] (0)[0|swapper]'bootconfig' found on command line, but no bootconfig found
+[    0.000000][    T0] (0)[0|swapper]percpu: Embedded 81 pages/cpu s170264 r131072 d30440 u331776
+[    0.000000][    T0] (0)[0|swapper]pcpu-alloc: s170264 r131072 d30440 u331776 alloc=81*4096
+[    0.000000][    T0] (0)[0|swapper]pcpu-alloc: [0] 0 [0] 1 
+[    0.000000][    T0] (0)[0|swapper]Detected PIPT I-cache on CPU0
+[    0.000000][    T0] (0)[0|swapper]CPU features: detected: Address authentication (IMP DEF algorithm)
+[    0.000000][    T0] (0)[0|swapper]CPU features: detected: GIC system register CPU interface
+[    0.000000][    T0] (0)[0|swapper]CPU features: detected: HCRX_EL2 register
+[    0.000000][    T0] (0)[0|swapper]CPU features: detected: Spectre-v4
+[    0.000000][    T0] (0)[0|swapper]alternatives: applying boot alternatives
+[    0.000000][    T0] (0)[0|swapper]Kernel command line: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig console=ttyAMA0 earlycon loglevel=8 rdinit=/init
+[    0.000000][    T0] (0)[0|swapper]cgroup: Disabling pressure control group feature
+[    0.000000][    T0] (0)[0|swapper]printk: log buffer data + meta data: 1048576 + 3670016 = 4718592 bytes
+[    0.000000][    T0] (0)[0|swapper]Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.000000][    T0] (0)[0|swapper]Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.000000][    T0] (0)[0|swapper]Built 1 zonelists, mobility grouping on.  Total pages: 524288
+[    0.000000][    T0] (0)[0|swapper]mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000][    T0] (0)[0|swapper]stackdepot: disabled
+[    0.000000][    T0] (0)[0|swapper]software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+[    0.000000][    T0] (0)[0|swapper]software IO TLB: area num 2.
+[    0.000000][    T0] (0)[0|swapper]software IO TLB: mapped [mem 0x00000000bc500000-0x00000000bc700000] (2MB)
+[    0.000000][    T0] (0)[0|swapper]SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.000000][    T0] (0)[0|swapper]
+[    0.000000][    T0] (0)[0|swapper]**********************************************************
+[    0.000000][    T0] (0)[0|swapper]**   NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE   **
+[    0.000000][    T0] (0)[0|swapper]**                                                      **
+[    0.000000][    T0] (0)[0|swapper]** trace_printk() being used. Allocating extra memory.  **
+[    0.000000][    T0] (0)[0|swapper]**                                                      **
+[    0.000000][    T0] (0)[0|swapper]** This means that this is a DEBUG kernel and it is     **
+[    0.000000][    T0] (0)[0|swapper]** unsafe for production use.                           **
+[    0.000000][    T0] (0)[0|swapper]**                                                      **
+[    0.000000][    T0] (0)[0|swapper]** If you see this message and you are not debugging    **
+[    0.000000][    T0] (0)[0|swapper]** the kernel, report this immediately to your vendor!  **
+[    0.000000][    T0] (0)[0|swapper]**                                                      **
+[    0.000000][    T0] (0)[0|swapper]**   NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE   **
+[    0.000000][    T0] (0)[0|swapper]**********************************************************
+[    0.000000][    T0] (0)[0|swapper/0]rcu: Preemptible hierarchical RCU implementation.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: 	RCU event tracing is enabled.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=2.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+[    0.000000][    T0] (0)[0|swapper/0]	Trampoline variant of Tasks RCU enabled.
+[    0.000000][    T0] (0)[0|swapper/0]	Tracing variant of Tasks RCU enabled.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.000000][    T0] (0)[0|swapper/0]RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.000000][    T0] (0)[0|swapper/0]RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.000000][    T0] (0)[0|swapper/0]NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: 256 SPIs implemented
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: 0 Extended SPIs implemented
+[    0.000000][    T0] (0)[0|swapper/0]Root IRQ handler: gic_handle_irq
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: GICv3 features: 16 PPIs
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: CPU0: found redistributor 0 region 0:0x00000000080a0000
+[    0.000000][    T0] (0)[0|swapper/0]ITS [mem 0x08080000-0x0809ffff]
+[    0.000000][    T0] (0)[0|swapper/0]ITS@0x0000000008080000: allocated 8192 Devices @43250000 (indirect, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] (0)[0|swapper/0]ITS@0x0000000008080000: allocated 8192 Interrupt Collections @43260000 (flat, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: using LPI property table @0x0000000043270000
+[    0.000000][    T0] (0)[0|swapper/0]GICv3: CPU0: using allocated LPI pending table @0x0000000043280000
+[    0.000000][    T0] (0)[0|swapper/0]rcu: 	Offload RCU callbacks from CPUs: 0-1.
+[    0.000000][    T0] (0)[0|swapper/0]rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000][    T0] (0)[0|swapper/0]arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+[    0.000000][    T0] (0)[0|swapper/0]clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.000035][    T0] (0)[0|swapper/0]sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+[    0.001886][    T0] (0)[0|swapper/0]kfence: initialized - using 524288 bytes for 63 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.010703][    T0] (0)[0|swapper/0]Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+[    0.013774][    T0] (0)[0|swapper/0]pid_max: default: 32768 minimum: 301
+[    0.016233][    T0] (0)[0|swapper/0]LSM: initializing lsm=capability,landlock,safesetid,selinux,bpf
+[    0.019128][    T0] (0)[0|swapper/0]landlock: Up and running.
+[    0.019342][    T0] (0)[0|swapper/0]SELinux:  Initializing.
+[    0.023499][    T0] (0)[0|swapper/0]LSM support for eBPF active
+[    0.025495][    T0] (0)[0|swapper/0]Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.025796][    T0] (0)[0|swapper/0]Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.048486][    T1] (0)[1|swapper/0]cacheinfo: Unable to detect cache hierarchy for CPU 0
+[    0.060053][    T1] (0)[1|swapper/0]rcu: Hierarchical SRCU implementation.
+[    0.060288][    T1] (0)[1|swapper/0]rcu: 	Max phase no-delay instances is 1000.
+[    0.064361][    T1] (0)[1|swapper/0]Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.068116][    T1] (0)[1|swapper/0]dyndbg: Ignore empty _ddebug table in a CONFIG_DYNAMIC_DEBUG_CORE build
+[    0.068982][    T1] (0)[1|swapper/0]EFI services will not be available.
+[    0.071527][    T1] (0)[1|swapper/0]smp: Bringing up secondary CPUs ...
+[    0.078127][    T0] (1)[0|swapper/1]Detected PIPT I-cache on CPU1
+[    0.079810][    T0] (1)[0|swapper/1]GICv3: CPU1: found redistributor 1 region 0:0x00000000080c0000
+[    0.080521][    T0] (1)[0|swapper/1]GICv3: CPU1: using allocated LPI pending table @0x0000000043290000
+[    0.081893][    T0] (1)[0|swapper/1]CPU1: Booted secondary processor 0x0000000001 [0x000f0510]
+[    0.086062][    T1] (0)[1|swapper/0]smp: Brought up 1 node, 2 CPUs
+[    0.087429][    T1] (0)[1|swapper/0]SMP: Total of 2 processors activated.
+[    0.087631][    T1] (0)[1|swapper/0]CPU: All CPU(s) started at EL1
+[    0.087954][    T1] (0)[1|swapper/0]CPU features: detected: Branch Target Identification
+[    0.088182][    T1] (0)[1|swapper/0]CPU features: detected: 32-bit EL0 Support
+[    0.088509][    T1] (0)[1|swapper/0]CPU features: detected: 32-bit EL1 Support
+[    0.088715][    T1] (0)[1|swapper/0]CPU features: detected: ARMv8.4 Translation Table Level
+[    0.089143][    T1] (0)[1|swapper/0]CPU features: detected: Instruction cache invalidation not required for I/D coherence
+[    0.089441][    T1] (0)[1|swapper/0]CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.089771][    T1] (0)[1|swapper/0]CPU features: detected: Common not Private translations
+[    0.090078][    T1] (0)[1|swapper/0]CPU features: detected: CRC32 instructions
+[    0.090508][    T1] (0)[1|swapper/0]CPU features: detected: Data independent timing control (DIT)
+[    0.090741][    T1] (0)[1|swapper/0]CPU features: detected: E0PD
+[    0.090913][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Counter Virtualization
+[    0.091125][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+[    0.091499][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Privileged Access Never
+[    0.091705][    T1] (0)[1|swapper/0]CPU features: detected: Enhanced Virtualization Traps
+[    0.091938][    T1] (0)[1|swapper/0]CPU features: detected: Fine Grained Traps
+[    0.092324][    T1] (0)[1|swapper/0]CPU features: detected: Generic authentication (IMP DEF algorithm)
+[    0.092613][    T1] (0)[1|swapper/0]CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.092837][    T1] (0)[1|swapper/0]CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+[    0.093051][    T1] (0)[1|swapper/0]CPU features: detected: LSE atomic instructions
+[    0.093919][    T1] (0)[1|swapper/0]CPU features: detected: Memory Copy and Memory Set instructions
+[    0.094699][    T1] (0)[1|swapper/0]CPU features: detected: Privileged Access Never
+[    0.095055][    T1] (0)[1|swapper/0]CPU features: detected: RAS Extension Support
+[    0.095250][    T1] (0)[1|swapper/0]CPU features: detected: Random Number Generator
+[    0.095436][    T1] (0)[1|swapper/0]CPU features: detected: Speculation barrier (SB)
+[    0.095656][    T1] (0)[1|swapper/0]CPU features: detected: Stage-2 Force Write-Back
+[    0.095855][    T1] (0)[1|swapper/0]CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+[    0.096130][    T1] (0)[1|swapper/0]CPU features: detected: TLB range maintenance instructions
+[    0.096338][    T1] (0)[1|swapper/0]CPU features: detected: WFx with timeout
+[    0.096589][    T1] (0)[1|swapper/0]CPU features: detected: Scalable Matrix Extension
+[    0.096791][    T1] (0)[1|swapper/0]CPU features: detected: FA64
+[    0.096960][    T1] (0)[1|swapper/0]CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.097277][    T1] (0)[1|swapper/0]CPU features: detected: Scalable Vector Extension
+[    0.114590][    T1] (0)[1|swapper/0]alternatives: applying system-wide alternatives
+[    0.128935][    T1] (0)[1|swapper/0]CPU features: detected: Hardware dirty bit management on CPU0-1
+[    0.129714][    T1] (0)[1|swapper/0]SVE: maximum available vector length 256 bytes per vector
+[    0.129959][    T1] (0)[1|swapper/0]SVE: default vector length 64 bytes per vector
+[    0.131101][    T1] (0)[1|swapper/0]SME: minimum available vector length 16 bytes per vector
+[    0.131416][    T1] (0)[1|swapper/0]SME: maximum available vector length 256 bytes per vector
+[    0.131690][    T1] (0)[1|swapper/0]SME: default vector length 32 bytes per vector
+[    0.141254][    T1] (0)[1|swapper/0]Memory: 1981496K/2097152K available (19200K kernel code, 5514K rwdata, 14424K rodata, 4672K init, 1556K bss, 91124K reserved, 16384K cma-reserved)
+[    0.168737][    T1] (1)[1|swapper/0]clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.169387][    T1] (1)[1|swapper/0]futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+[    0.171394][    T1] (1)[1|swapper/0]21360 pages in range for non-PLT usage
+[    0.171445][    T1] (1)[1|swapper/0]512880 pages in range for PLT usage
+[    0.175784][    T1] (1)[1|swapper/0]pinctrl core: initialized pinctrl subsystem
+[    0.198616][    T1] (1)[1|swapper/0]NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.207855][    T1] (1)[1|swapper/0]DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+[    0.209440][    T1] (1)[1|swapper/0]DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.210262][    T1] (1)[1|swapper/0]audit: initializing netlink subsys (disabled)
+[    0.212388][   T35] (1)[35|kauditd]audit: type=2000 audit(0.144:1): state=initialized audit_enabled=0 res=1
+[    0.215132][    T1] (0)[1|swapper/0]thermal_sys: Registered thermal governor 'bang_bang'
+[    0.215181][    T1] (0)[1|swapper/0]thermal_sys: Registered thermal governor 'step_wise'
+[    0.215405][    T1] (0)[1|swapper/0]thermal_sys: Registered thermal governor 'user_space'
+[    0.215599][    T1] (0)[1|swapper/0]thermal_sys: Registered thermal governor 'power_allocator'
+[    0.216087][    T1] (0)[1|swapper/0]cpuidle: using governor menu
+[    0.217667][    T1] (0)[1|swapper/0]hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.218609][    T1] (0)[1|swapper/0]ASID allocator initialised with 65536 entries
+[    0.220020][    T1] (0)[1|swapper/0]Serial: AMBA PL011 UART driver
+[    0.244201][    T1] (0)[1|swapper/0]9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+[    0.245446][    T1] (0)[1|swapper/0]printk: legacy console [ttyAMA0] enabled
+[    0.245446][    T1] (0)[1|swapper/0]printk: legacy console [ttyAMA0] enabled
+[    0.245939][    T1] (0)[1|swapper/0]printk: legacy bootconsole [pl11] disabled
+[    0.245939][    T1] (0)[1|swapper/0]printk: legacy bootconsole [pl11] disabled
+[    0.282949][    T1] (1)[1|swapper/0]iommu: Default domain type: Translated
+[    0.283400][    T1] (1)[1|swapper/0]iommu: DMA domain TLB invalidation policy: strict mode
+[    0.292603][    T1] (1)[1|swapper/0]SCSI subsystem initialized
+[    0.294000][    T1] (1)[1|swapper/0]usbcore: registered new interface driver usbfs
+[    0.294461][    T1] (1)[1|swapper/0]usbcore: registered new interface driver hub
+[    0.294752][    T1] (1)[1|swapper/0]usbcore: registered new device driver usb
+[    0.295518][    T1] (1)[1|swapper/0]mc: Linux media interface: v0.10
+[    0.295901][    T1] (1)[1|swapper/0]videodev: Linux video capture interface: v2.00
+[    0.296919][    T1] (1)[1|swapper/0]EDAC MC: Ver: 3.0.0
+[    0.299233][    T1] (1)[1|swapper/0]scmi_core: SCMI protocol bus registered
+[    0.307136][    T1] (0)[1|swapper/0]Advanced Linux Sound Architecture Driver Initialized.
+[    0.327112][    T1] (1)[1|swapper/0]clocksource: Switched to clocksource arch_sys_counter
+[    0.330672][    T1] (1)[1|swapper/0]VFS: Disk quotas dquot_6.6.0
+[    0.331054][    T1] (1)[1|swapper/0]VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.335811][    T1] (1)[1|swapper/0]NET: Registered PF_INET protocol family
+[    0.336958][    T1] (1)[1|swapper/0]IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.411199][    T1] (1)[1|swapper/0]tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+[    0.411642][    T1] (1)[1|swapper/0]Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.411962][    T1] (1)[1|swapper/0]TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.412459][    T1] (1)[1|swapper/0]TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
+[    0.412899][    T1] (1)[1|swapper/0]TCP: Hash tables configured (established 16384 bind 16384)
+[    0.413578][    T1] (1)[1|swapper/0]UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.413940][    T1] (1)[1|swapper/0]UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.414703][    T1] (1)[1|swapper/0]NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.415107][    T1] (1)[1|swapper/0]NET: Registered PF_XDP protocol family
+[    0.415333][    T1] (1)[1|swapper/0]PCI: CLS 0 bytes, default 64
+[    0.417962][    T1] (1)[1|swapper/0]kvm [1]: HYP mode not available
+[    0.423485][   T13] (0)[13|kworker/u8:1]Trying to unpack rootfs image as initramfs...
+[    0.482411][    T1] (1)[1|swapper/0]Initialise system trusted keyrings
+[    0.483904][    T1] (1)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
+[    0.483930][   T13] (0)[13|kworker/u8:1]Freeing initrd memory: 1080K
+[    0.490588][    T1] (1)[1|swapper/0]fuse: init (API version 7.41)
+[    0.531939][    T1] (1)[1|swapper/0]Key type asymmetric registered
+[    0.532434][    T1] (1)[1|swapper/0]Asymmetric key parser 'x509' registered
+[    0.532948][    T1] (1)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
+[    0.533518][    T1] (1)[1|swapper/0]io scheduler mq-deadline registered
+[    0.533675][    T1] (1)[1|swapper/0]io scheduler kyber registered
+[    0.533948][    T1] (1)[1|swapper/0]io scheduler bfq registered
+[    0.539945][    T1] (1)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    0.541312][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    0.541915][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    0.542439][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    0.542679][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    0.543207][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    0.543702][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    0.545940][    T1] (1)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    0.546536][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
+[    0.547075][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    0.547511][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    0.548257][    T1] (1)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    0.549744][    T1] (1)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    0.553692][    T1] (1)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    0.553889][    T1] (1)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    0.554060][    T1] (1)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    0.559434][    T1] (1)[1|swapper/0]printk: legacy console [ttynull0] enabled
+[    0.578952][    T1] (1)[1|swapper/0]brd: module loaded
+[    0.595269][    T1] (1)[1|swapper/0]loop: module loaded
+[    0.596182][    T1] (1)[1|swapper/0]dmabuf_leak_detector initialized
+[    0.608181][    T1] (1)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+[    0.608423][    T1] (1)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <Jason@zx2c4.com>. All Rights Reserved.
+[    0.611785][    T1] (1)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
+[    0.613014][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
+[    0.616244][    T1] (1)[1|swapper/0]usbcore: registered new interface driver uas
+[    0.616539][    T1] (1)[1|swapper/0]usbcore: registered new interface driver usb-storage
+[    0.618135][    T1] (1)[1|swapper/0]usbcore: registered new interface driver xpad
+[    0.621999][    T1] (1)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
+[    0.622758][    T1] (1)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-12-10T22:13:56 UTC (1796940836)
+[    0.623790][    T1] (1)[1|swapper/0]gspca_main: v2.14.0 registered
+[    0.624082][    T1] (1)[1|swapper/0]usbcore: registered new interface driver uvcvideo
+[    0.624617][    T1] (1)[1|swapper/0]device-mapper: uevent: version 1.0.3
+[    0.625190][    T1] (1)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+[    0.630343][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
+[    0.630568][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
+[    0.630709][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
+[    0.632175][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
+[    0.636109][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
+[    0.636297][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
+[    0.636671][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
+[    0.644071][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    0.646182][   T10] (0)[10|kworker/0:1]watchdog: NMI not fully supported
+[    0.646342][   T10] (0)[10|kworker/0:1]watchdog: Hard watchdog permanently disabled
+[    0.648647][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
+[    0.651444][    T1] (0)[1|swapper/0]GACT probability on
+[    0.652298][    T1] (0)[1|swapper/0]Mirror/redirect action on
+[    0.652633][    T1] (0)[1|swapper/0]netem: version 1.3
+[    0.652862][    T1] (0)[1|swapper/0]u32 classifier
+[    0.652979][    T1] (0)[1|swapper/0]    input device check on
+[    0.653103][    T1] (0)[1|swapper/0]    Actions configured
+[    0.661076][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
+[    0.661473][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
+[    0.665220][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
+[    0.665406][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
+[    0.667712][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
+[    0.669460][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
+[    0.669709][    T1] (0)[1|swapper/0]IPsec XFRM device driver
+[    0.670415][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
+[    0.678222][    T1] (0)[1|swapper/0]Segment Routing with IPv6
+[    0.678502][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
+[    0.679110][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
+[    0.681239][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+[    0.683317][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
+[    0.684608][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
+[    0.684822][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
+[    0.686083][    T1] (1)[1|swapper/0]NET: Registered PF_VSOCK protocol family
+[    0.705297][    T1] (1)[1|swapper/0]registered taskstats version 1
+[    0.706771][    T1] (1)[1|swapper/0]Loading compiled-in X.509 certificates
+[    0.716979][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
+[    0.739979][    T1] (0)[1|swapper/0]page_owner is disabled
+[    0.740623][    T1] (0)[1|swapper/0]Key type .fscrypt registered
+[    0.740775][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
+[    0.743764][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
+[    0.748330][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
+[    0.775970][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
+[    0.776471][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
+[    0.776764][    T1] (0)[1|swapper/0]ALSA device list:
+[    0.776924][    T1] (0)[1|swapper/0]  No soundcards found.
+[    0.822647][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
+[    0.823955][    T1] (0)[1|swapper/0]Run /init as init process
+[    0.824110][    T1] (0)[1|swapper/0]  with arguments:
+[    0.824323][    T1] (0)[1|swapper/0]    /init
+[    0.824428][    T1] (0)[1|swapper/0]  with environment:
+[    0.824544][    T1] (0)[1|swapper/0]    HOME=/
+[    0.824643][    T1] (0)[1|swapper/0]    TERM=linux
+PSL-INIT: start kernel=6.12.58-android16-6-maybe-dirty-4k uptime=0.81s tainted=0
+PSL-INIT: cmdline: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig console=ttyAMA0 earlycon loglevel=8 rdinit=/init
+[    0.926190][   T75] (1)[75|insmod]psl_test_cfi_neg: loading out-of-tree module taints kernel.
+[    0.933512][   T75] (1)[75|insmod][STARTUP.Kernel.ModuleLoad] psl_test_cfi_neg Load! 
+PSL-LOAD: OK   psl_test_cfi_neg.ko
+PSL-INIT: mknod /dev/psl_cfi_neg c 10:267
+PSL-SCENARIO: opening /dev/psl_cfi_neg (expect a CFI trap)
+[    0.952099][   T78] (1)[78|cat]CFI failure at misc_open+0x128/0x17c (target: psl_bad_open+0x0/0x2c [psl_test_cfi_neg]; expected type: 0x9829071d)
+[    0.953075][   T78] (1)[78|cat]NMI backtrace for cpu 1
+[    0.953288][   T78] (1)[78|cat]CPU: 1 UID: 0 PID: 78 Comm: cat Tainted: G           O       6.12.58-android16-6-maybe-dirty-4k #1 7e5cc00ba2c290658bb1085dbb6859c15a92500b
+[    0.953502][   T78] (1)[78|cat]Tainted: [O]=OOT_MODULE
+[    0.953518][   T78] (1)[78|cat]Hardware name: linux,dummy-virt (DT)
+[    0.953620][   T78] (1)[78|cat]dump_backtrace(regs = 0000000000000000 tsk = 0000000000000000)
+[    0.953682][   T78] (1)[78|cat]Call trace:
+[    0.953700][   T78] (1)[78|cat] dump_backtrace+0x104/0x124
+[    0.953732][   T78] (1)[78|cat] show_stack+0x18/0x28
+[    0.953744][   T78] (1)[78|cat] dump_stack_lvl+0x40/0xc8
+[    0.953758][   T78] (1)[78|cat] dump_stack+0x18/0x28
+[    0.953770][   T78] (1)[78|cat] nmi_cpu_backtrace+0x100/0x17c
+[    0.953784][   T78] (1)[78|cat] nmi_trigger_cpumask_backtrace+0x94/0x1cc
+[    0.953797][   T78] (1)[78|cat] arch_trigger_cpumask_backtrace+0x18/0x28
+[    0.953810][   T78] (1)[78|cat] oops_enter+0x38/0x48
+[    0.953822][   T78] (1)[78|cat] die+0x48/0x304
+[    0.953834][   T78] (1)[78|cat] cfi_handler+0x94/0x114
+[    0.953846][   T78] (1)[78|cat] brk_handler+0x94/0x140
+[    0.953858][   T78] (1)[78|cat] do_debug_exception+0x9c/0x128
+[    0.953879][   T78] (1)[78|cat] el1_dbg+0x58/0x70
+[    0.953890][   T78] (1)[78|cat] el1h_64_sync_handler+0x8c/0xd0
+[    0.953901][   T78] (1)[78|cat] el1h_64_sync+0x7c/0x80
+[    0.953912][   T78] (1)[78|cat] misc_open+0x128/0x17c
+[    0.953924][   T78] (1)[78|cat] chrdev_open+0xc0/0x1fc
+[    0.953936][   T78] (1)[78|cat] vfs_open+0x12c/0x678
+[    0.953949][   T78] (1)[78|cat] path_openat+0x7a8/0x1f84
+[    0.953961][   T78] (1)[78|cat] do_filp_open+0xac/0x15c
+[    0.953971][   T78] (1)[78|cat] do_sys_openat2+0x14c/0x228
+[    0.953982][   T78] (1)[78|cat] __arm64_sys_openat+0x70/0x98
+[    0.953995][   T78] (1)[78|cat] invoke_syscall+0x58/0xf0
+[    0.954007][   T78] (1)[78|cat] do_el0_svc+0x8c/0xe0
+[    0.954018][   T78] (1)[78|cat] el0_svc+0x38/0x88
+[    0.954029][   T78] (1)[78|cat] el0t_64_sync_handler+0x20/0xf4
+[    0.954040][   T78] (1)[78|cat] el0t_64_sync+0x1bc/0x1c0
+[    0.954121][   T78] (1)[78|cat]Sending NMI from CPU 1 to CPUs 0:
+[    0.958456][    C0] (0)[0|swapper/0]NMI backtrace for cpu 0
+[    0.958528][    C0] (0)[0|swapper/0]CPU: 0 UID: 0 PID: 0 Comm: swapper/0 Tainted: G           O       6.12.58-android16-6-maybe-dirty-4k #1 7e5cc00ba2c290658bb1085dbb6859c15a92500b
+[    0.958557][    C0] (0)[0|swapper/0]Tainted: [O]=OOT_MODULE
+[    0.958565][    C0] (0)[0|swapper/0]Hardware name: linux,dummy-virt (DT)
+[    0.958610][    C0] (0)[0|swapper/0]pstate: 61402005 (nZCv daif +PAN -UAO -TCO +DIT -SSBS BTYPE=--)
+[    0.958656][    C0] (0)[0|swapper/0]pc : arch_local_irq_enable+0x8/0x24
+[    0.958687][    C0] (0)[0|swapper/0]lr : default_idle_call+0x44/0x54
+[    0.958704][    C0] (0)[0|swapper/0]sp : ffffffd6df193dd0
+[    0.958718][    C0] (0)[0|swapper/0]x29: ffffffd6df193dd0 x28: 0000000000000000 x27: ffffffd6df19b000
+[    0.959030][    C0] (0)[0|swapper/0]x26: ffffffd6df173af0 x25: ffffffd6df19b000 x24: 0000000000000001
+[    0.959054][    C0] (0)[0|swapper/0]x23: 0000000000000001 x22: ffffffd6df1ada40 x21: 0000000048200000
+[    0.959077][    C0] (0)[0|swapper/0]x20: 0000000000000000 x19: ffffffd6df1ada40 x18: ffffffd6df1aca40
+[    0.959100][    C0] (0)[0|swapper/0]x17: 000000003365b284 x16: 000000003365b284 x15: 0000000000000010
+[    0.959122][    C0] (0)[0|swapper/0]x14: 0000000000000010 x13: ffffffd6df80c4c8 x12: 0000000000000008
+[    0.959144][    C0] (0)[0|swapper/0]x11: 7fffffffffffffff x10: ffffffd6df193cc0 x9 : ffffffd6df17b100
+[    0.959178][    C0] (0)[0|swapper/0]x8 : 4000000000000000 x7 : 0000000000000000 x6 : 000000000000003f
+[    0.959199][    C0] (0)[0|swapper/0]x5 : 0000000000000040 x4 : ffffffffffffffd0 x3 : 0000000000000564
+[    0.959221][    C0] (0)[0|swapper/0]x2 : 0000000000000001 x1 : 0000000000000000 x0 : 00000000ffffffff
+[    0.959251][    C0] (0)[0|swapper/0]dump_backtrace(regs = 000000009496b356 tsk = 0000000000000000)
+[    0.959319][    C0] (0)[0|swapper/0]Call trace:
+[    0.959329][    C0] (0)[0|swapper/0] arch_local_irq_enable+0x8/0x24
+[    0.959345][    C0] (0)[0|swapper/0] cpu_startup_entry+0x1a8/0x27c
+[    0.959359][    C0] (0)[0|swapper/0] rest_init+0xdc/0xe0
+[    0.959371][    C0] (0)[0|swapper/0] start_kernel+0x36c/0x450
+[    0.959385][    C0] (0)[0|swapper/0] __primary_switched+0x88/0x94
+[    0.959465][   T78] (1)[78|cat]Internal error: Oops - CFI: 00000000f2008228 [#1] PREEMPT SMP
+[    0.959887][   T78] (1)[78|cat]Modules linked in: psl_test_cfi_neg(O)
+[    0.963930][   T78] (1)[78|cat]CPU: 1 UID: 0 PID: 78 Comm: cat Tainted: G           O       6.12.58-android16-6-maybe-dirty-4k #1 7e5cc00ba2c290658bb1085dbb6859c15a92500b
+[    0.964222][   T78] (1)[78|cat]Tainted: [O]=OOT_MODULE
+[    0.964327][   T78] (1)[78|cat]Hardware name: linux,dummy-virt (DT)
+[    0.964456][   T78] (1)[78|cat]pstate: 91402005 (NzcV daif +PAN -UAO -TCO +DIT -SSBS BTYPE=--)
+[    0.964630][   T78] (1)[78|cat]pc : misc_open+0x128/0x17c
+[    0.964755][   T78] (1)[78|cat]lr : misc_open+0x100/0x17c
+[    0.964880][   T78] (1)[78|cat]sp : ffffffc0805dbb00
+[    0.964983][   T78] (1)[78|cat]x29: ffffffc0805dbb00 x28: ffffffc0805dbdc4 x27: 0000000000020000
+[    0.965182][   T78] (1)[78|cat]x26: 0000000000000000 x25: 00000000fffffff3 x24: ffffffd6d8497000
+[    0.965372][   T78] (1)[78|cat]x23: ffffffd6df5e1560 x22: ffffffd6d8499038 x21: 000000000000010b
+[    0.965559][   T78] (1)[78|cat]x20: ffffff800530e0f0 x19: ffffff8003ff6500 x18: ffffffd6df1aca40
+[    0.965754][   T78] (1)[78|cat]x17: 000000009829071d x16: 0000000078fb7dbd x15: ffffffffff000000
+[    0.965929][   T78] (1)[78|cat]x14: 0000000000000002 x13: ffffffffffffffff x12: 0000000000000000
+[    0.966108][   T78] (1)[78|cat]x11: ffffffd6d8497680 x10: 0000000000000001 x9 : 0000000000000002
+[    0.966312][   T78] (1)[78|cat]x8 : ffffffd6d8495034 x7 : 0000000000000000 x6 : 000000000000003f
+[    0.966518][   T78] (1)[78|cat]x5 : 0000000000000000 x4 : 0000000000000000 x3 : 0000000000000002
+[    0.966699][   T78] (1)[78|cat]x2 : 00000000fffedbde x1 : ffffff8003ff6500 x0 : ffffff800530e0f0
+[    0.966913][   T78] (1)[78|cat]dump_backtrace(regs = 00000000177dca0e tsk = 0000000000000000)
+[    0.967108][   T78] (1)[78|cat]Call trace:
+[    0.967199][   T78] (1)[78|cat] misc_open+0x128/0x17c
+[    0.967310][   T78] (1)[78|cat] chrdev_open+0xc0/0x1fc
+[    0.967418][   T78] (1)[78|cat] vfs_open+0x12c/0x678
+[    0.967527][   T78] (1)[78|cat] path_openat+0x7a8/0x1f84
+[    0.967639][   T78] (1)[78|cat] do_filp_open+0xac/0x15c
+[    0.967755][   T78] (1)[78|cat] do_sys_openat2+0x14c/0x228
+[    0.967893][   T78] (1)[78|cat] __arm64_sys_openat+0x70/0x98
+[    0.968020][   T78] (1)[78|cat] invoke_syscall+0x58/0xf0
+[    0.968138][   T78] (1)[78|cat] do_el0_svc+0x8c/0xe0
+[    0.968245][   T78] (1)[78|cat] el0_svc+0x38/0x88
+[    0.968347][   T78] (1)[78|cat] el0t_64_sync_handler+0x20/0xf4
+[    0.968489][   T78] (1)[78|cat] el0t_64_sync+0x1bc/0x1c0
+[    0.968715][   T78] (1)[78|cat]Code: 7280e3b1 72b30531 6b11021f 54000040 (d4304500) 
+[    0.968961][   T78] (1)[78|cat]---[ end trace 0000000000000000 ]---
+[    0.969249][   T78] (1)[78|cat]Kernel panic - not syncing: Oops - CFI: Fatal exception
+[    0.969597][   T78] (1)[78|cat]SMP: stopping secondary CPUs
+[    0.969967][   T78] (1)[78|cat]Kernel Offset: 0x165cc00000 from 0xffffffc080000000
+[    0.970122][   T78] (1)[78|cat]PHYS_OFFSET: 0x40000000
+[    0.970238][   T78] (1)[78|cat]CPU features: 0x0000000,00000034,6033797c,677e7f3f
+[    0.970412][   T78] (1)[78|cat]Memory Limit: none
+[load-test] qemu exit=0 wall=2s
+[load-test] guest did NOT reach the end of the scenario

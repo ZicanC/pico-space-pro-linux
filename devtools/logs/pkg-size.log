@@ -1,0 +1,36 @@
+# 大小和占用
+2026-12-11T00:34:31Z
+$ ls -l out/repo/psl-local
+total 2728
+-rw-r--r--@ 1 shuyichen  staff  1272261 Dec 10 19:33 monado-pico-25.1.0.r20261211.002953-1-aarch64.pkg.tar.zst
+-rw-r--r--@ 1 shuyichen  staff    46450 Dec 10 19:22 pico-copro-0.1.0.r20261210.235658-1-aarch64.pkg.tar.zst
+-rw-r--r--@ 1 shuyichen  staff    26877 Dec 10 19:33 psl-copro-sim-0.1.0.r20261211.002915-1-aarch64.pkg.tar.zst
+-rw-r--r--@ 1 shuyichen  staff     7119 Dec 10 19:22 psl-devkit-0.1.0-2-any.pkg.tar.zst
+-rw-r--r--@ 1 shuyichen  staff     6403 Dec 10 19:33 psl-emu-copro-0.1.0-2-any.pkg.tar.zst
+-rw-r--r--@ 1 shuyichen  staff     9230 Dec 10 19:22 psl-emu-guest-0.2.0-1-any.pkg.tar.zst
+lrwxr-xr-x@ 1 shuyichen  staff       19 Dec 10 19:33 psl-local.db -> psl-local.db.tar.gz
+-rw-r--r--@ 1 shuyichen  staff     1789 Dec 10 19:33 psl-local.db.tar.gz
+-rw-r--r--@ 1 shuyichen  staff     1785 Dec 10 19:33 psl-local.db.tar.gz.old
+lrwxr-xr-x@ 1 shuyichen  staff       22 Dec 10 19:33 psl-local.files -> psl-local.files.tar.gz
+-rw-r--r--@ 1 shuyichen  staff     2500 Dec 10 19:33 psl-local.files.tar.gz
+-rw-r--r--@ 1 shuyichen  staff     2492 Dec 10 19:33 psl-local.files.tar.gz.old
+
+$ du -sk out/repo cache/pkg out/tmp
+1368	out/repo
+269460	cache/pkg
+0	out/tmp
+
+$ docker ps -a --format '{{.Names}}' | grep -c '^psl-pkg-'   # 遗留的构建/发布容器
+0
+
+$ docker images --format '{{.Repository}}:{{.Tag}}' | sort
+debian:bookworm
+debian:trixie
+jellyfin/jellyfin:latest
+monado-pico-build:latest
+psl-alarm-host:42a4eeaa0389
+psl-emu-qemu:1
+psl-sdk-base:0aa13235fe49
+psl-sdk:8d017e20c6e0
+psl-sdk:latest
+psl-stageb-base:1

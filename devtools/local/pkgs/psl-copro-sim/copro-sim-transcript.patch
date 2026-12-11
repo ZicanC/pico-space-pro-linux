@@ -1,0 +1,59 @@
+psl-copro-sim：copro-sim 的记录（transcript）写到 stdout（参数 "-"，服务交给 journald）或带大小上限的文件。
+应用在 work/monado-pico/sim/sim.c 的副本上（原文件不改）。
+
+--- a/sim.c
++++ b/sim.c
+@@ -46,6 +46,14 @@
+ static const char *g_dir;
+ static FILE *g_log;
+ static volatile sig_atomic_t g_stop;
++/* psl-copro-sim: transcript "-" = stdout (psl-copro-sim.service sends it to journald, which bounds
++ * its size and rate), and a size cap for transcript files: COPRO_SIM_TRANSCRIPT_MAX bytes (default
++ * 4 MiB, 0 = unlimited). When a file exceeds it, it is renamed to <transcript>.1 and a new one is
++ * started, so at most about twice the cap is kept (the sim may run for days with clients coming and
++ * going, and /run is RAM). */
++static const char *g_log_path;
++static long g_log_max = 4L << 20;
++static void tlog_rotate(void);
+ 
+ /* ---------------- transcript ---------------- */
+ 
+@@ -58,8 +66,26 @@
+     va_end(ap);
+     fputc('\n', g_log);
+     fflush(g_log);
++    tlog_rotate();
+ }
+ 
++static void tlog_rotate(void)
++{
++    if (g_log == stdout || g_log_max <= 0 || ftell(g_log) < g_log_max)
++        return;
++    char old[1100];
++    snprintf(old, sizeof old, "%s.1", g_log_path);
++    fclose(g_log);
++    rename(g_log_path, old);
++    g_log = fopen(g_log_path, "w");
++    if (!g_log) {
++        g_log = stderr;
++        return;
++    }
++    fprintf(g_log, "SIM transcript rotated (limit %ld bytes, previous part in %s)\n", g_log_max, old);
++    fflush(g_log);
++}
++
+ static void hex(char *out, size_t cap, const uint8_t *p, size_t n)
+ {
+     size_t o = 0;
+@@ -679,7 +705,10 @@
+         return 2;
+     }
+     g_dir = argv[1];
+-    g_log = fopen(argv[2], "w");
++    g_log_path = argv[2];
++    if (getenv("COPRO_SIM_TRANSCRIPT_MAX"))
++        g_log_max = strtol(getenv("COPRO_SIM_TRANSCRIPT_MAX"), NULL, 0);
++    g_log = strcmp(argv[2], "-") == 0 ? stdout : fopen(argv[2], "w");
+     if (!g_log)
+         return 1;
+     signal(SIGTERM, on_stop);

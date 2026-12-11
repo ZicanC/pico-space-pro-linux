@@ -1,0 +1,61 @@
+# 持久化准备 + 模拟 stageA 烤进镜像的公钥（/etc/ssh/authorized_keys.d/psl）  2026-12-11T00:07:03Z
+$ 客体：写 ~/persist-<ts>；把另一把测试公钥（scratch 里临时生成）写进 /etc/ssh/authorized_keys.d/psl
+persist-1796947623
+total 4
+-rw-r--r-- 1 root root 102 Dec 11 00:07 psl
+$ 用这把“镜像里的”公钥登录（不是开发密钥）：
+login-with-image-key-ok as psl
+
+# psl emu stop  2026-12-11T00:07:23Z
+$ bin/psl emu stop --name emu-dev
+[psl 19:07:23] 关机：ssh sudo systemctl poweroff
+[psl 19:07:30] 模拟器 emu-dev 已停止（用时 6 秒，QEMU 退出码 0），容器已删除
+[退出码 0]
+$ docker ps -a --filter label=psl.emu: （空 = 没有容器）
+$ bin/psl emu status --name emu-dev
+模拟器 emu-dev：已停止（容器 psl-emu-emu-dev）
+  上次 QEMU 退出：退出码 0，2026-12-11T00:07:29Z
+  后端：copro-sim（local，只在本地，local/emu/backends/copro-sim.json）
+  QEMU：-cpu max,pauth-impdef=on，4 核 / 2048 MiB，TCG，镜像 psl-emu-qemu:1（QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)）；SSH 端口 2250
+
+# 模拟“实例创建后 stageA 的 rootfs 变了”：把 emu-dev 记录的 rootfs sha256 改成 5555…（stageA 现在是 b35b37a875df）  2026-12-11T00:09:37Z
+# 有快照的实例应照常启动（只提示），客体里的改动都在。3 秒后另一个进程也执行 start：等实例锁，然后报告“已在运行”。
+$ bin/psl emu start --name emu-dev   （进程 A）
+[psl 19:09:37] 警告: stageA 的 rootfs 在实例创建后变了（记录 555555555555，现在 b35b37a875df）。实例继续用它自己的快照 out/emu/_base/rootfs-b35b37a875dfb07a.ext4（客体里的改动都在）；要换到新的 rootfs：psl emu reset --name emu-dev 后重新 start（或 start --name emu-dev --fresh）
+[psl 19:09:37] 启动模拟器 emu-dev（后端 copro-sim，4 核 / 2048 MiB，TCG；SSH 端口 2250）
+[psl 19:10:03] SSH 可用：启动到 SSH 用了 25.9 秒
+模拟器 emu-dev 已启动（后端 copro-sim，local）：启动到 SSH 可用 25.9 秒
+  目标：emu:emu-dev       psl shell -t emu:emu-dev
+  宿主：ssh -i ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/keys/psl_ed25519 -p 2250 psl@127.0.0.1
+  容器（docker 网络 psl-net）：psl@psl-emu-emu-dev:2250
+  共享目录：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/emu-dev/share → 客体 /mnt/host
+  串口：psl emu console --name emu-dev（日志 out/emu/emu-dev/serial.log）
+  停止：psl emu stop --name emu-dev
+[进程 A 退出码 0]
+$ bin/psl emu start --name emu-dev   （进程 B，3 秒后）
+[psl 19:09:40] 另一个 psl 进程正在操作（实例 emu-dev 的 start：pid 44800 实例 emu-dev 的 start 2026-12-11T00:09:37Z），等它结束（最多 30 分 0 秒）
+[psl 19:10:05] 模拟器 emu-dev 已在运行（容器 psl-emu-emu-dev），不重复启动
+模拟器 emu-dev：运行中（容器 psl-emu-emu-dev，已运行 27 秒）
+  SSH：可达（127.0.0.1:2250；容器内 psl-emu-emu-dev:2250）  psl shell -t emu:emu-dev
+  后端：copro-sim（local，只在本地，local/emu/backends/copro-sim.json）
+  QEMU：-cpu max,pauth-impdef=on，4 核 / 2048 MiB，TCG，镜像 psl-emu-qemu:1（QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)）；SSH 端口 2250
+  覆盖层：out/emu/emu-dev/root.qcow2，磁盘占用 17.7 MiB（文件大小 135.5 MiB，虚拟大小 4.0 GiB）
+  后备：out/emu/_base/rootfs-b35b37a875dfb07a.ext4（stageA rootfs 的零拷贝快照）
+  共享目录：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/emu-dev/share → 客体 /mnt/host
+  串口日志：out/emu/emu-dev/serial.log（psl emu console --name emu-dev 接入）
+  上次启动到 SSH：25.9 秒
+  启动产物（sha256）：kernel 7c3e5bc6c40d、initramfs 84dc82489fef、rootfs 555555555555
+  注意：stageA 的 rootfs 在实例创建后变了；实例用自己的快照，不受影响（psl emu reset --name emu-dev 换到新的）
+[进程 B 退出码 0]
+
+# 重启后的持久化检查  2026-12-11T00:10:16Z
+$ psl shell -t emu:emu-dev -- 'cat ~/persist-1796947623; ...'（开发密钥登录）
+persist-1796947623
+PERSIST-OK
+镜像位置的公钥文件：
+total 4
+-rw-r--r-- 1 root root 102 Dec 11 00:07 psl
+ssh-ed25519 image-baked-test-key
+system: running
+$ 用“镜像里的”那把公钥登录（重启后、凭据重写之后照样有效）：
+login-with-image-key-ok as psl

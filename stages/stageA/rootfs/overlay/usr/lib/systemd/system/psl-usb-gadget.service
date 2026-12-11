@@ -1,0 +1,16 @@
+[Unit]
+Description=PSL USB debug gadget (NCM + ACM)
+Documentation=file:///usr/lib/psl/README
+After=sys-kernel-config.mount psl-devnodes.service
+Wants=serial-getty@ttyGS0.service
+# UDC（dwc3）在 initramfs 模块阶段 3 就有了；不用 udev→设备单元触发（原厂没有 devtmpfs 时不工作）
+ConditionDirectoryNotEmpty=/sys/class/udc
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/psl/usb-gadget start
+ExecStop=/usr/lib/psl/usb-gadget stop
+
+[Install]
+WantedBy=multi-user.target

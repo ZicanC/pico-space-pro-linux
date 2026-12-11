@@ -1,0 +1,119 @@
+make: Entering directory '/ack/src'
+make  -C /ack/out/stock \
+-f /ack/src/Makefile modules
+make[1]: Entering directory '/ack/out/stock'
+make --no-print-directory -C /ack/out/stock \
+-f /ack/src/Makefile modules
+make -f /ack/src/scripts/Makefile.build obj=/tmp/hello need-builtin=1 need-modorder=1 
+# CC [M]  /tmp/hello/hello.o
+  clang-19 -Wp,-MMD,/tmp/hello/.hello.o.d -nostdinc -I/ack/src/arch/arm64/include -I./arch/arm64/include/generated -I/ack/src/include -I./include -I/ack/src/arch/arm64/include/uapi -I./arch/arm64/include/generated/uapi -I/ack/src/include/uapi -I./include/generated/uapi -include /ack/src/include/linux/compiler-version.h -include /ack/src/include/linux/kconfig.h -include /ack/src/include/linux/compiler_types.h -D__KERNEL__ --target=aarch64-linux-gnu -fintegrated-as -Werror=unknown-warning-option -Werror=ignored-optimization-argument -Werror=option-ignored -Werror=unused-command-line-argument -mlittle-endian -DKASAN_SHADOW_SCALE_SHIFT= -fmacro-prefix-map=/ack/src/= -Werror -std=gnu11 -fshort-wchar -funsigned-char -fno-common -fno-PIE -fno-strict-aliasing -mgeneral-regs-only -DCONFIG_CC_HAS_K_CONSTRAINT=1 -Wno-psabi -fasynchronous-unwind-tables -mbranch-protection=pac-ret -Wa,-march=armv8.5-a -DARM64_ASM_ARCH='"armv8.5-a"' -ffixed-x18 -DKASAN_SHADOW_SCALE_SHIFT= -fno-delete-null-pointer-checks -O2 -fstack-protector-strong -fno-omit-frame-pointer -fno-optimize-sibling-calls -ftrivial-auto-var-init=zero -fno-stack-clash-protection -fsanitize=kcfi -fsanitize-cfi-icall-experimental-normalize-integers -falign-functions=4 -fstrict-flex-arrays=3 -fno-strict-overflow -fno-stack-check -fno-builtin-wcslen -fno-builtin-wcslen -Wall -Wextra -Wundef -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type -Werror=strict-prototypes -Wno-format-security -Wno-trigraphs -Wno-frame-address -Wno-address-of-packed-member -Wframe-larger-than=2048 -Wno-gnu -Wno-format-overflow-non-kprintf -Wno-format-truncation-non-kprintf -Wvla -Wno-pointer-sign -Wcast-function-type -Wimplicit-fallthrough -Werror=date-time -Werror=incompatible-pointer-types -Wenum-conversion -Wunused -Wno-unused-but-set-variable -Wno-unused-const-variable -Wno-format-overflow -Wno-override-init -Wno-pointer-to-enum-cast -Wno-tautological-constant-out-of-range-compare -Wno-unaligned-access -Wno-enum-compare-conditional -Wno-missing-field-initializers -Wno-type-limits -Wno-shift-negative-value -Wno-enum-enum-conversion -Wno-sign-compare -Wno-unused-parameter -g -gdwarf-5 -mstack-protector-guard=sysreg -mstack-protector-guard-reg=sp_el0 -mstack-protector-guard-offset=1808  -fsanitize=array-bounds -fsanitize=local-bounds -fsanitize-trap=undefined    -fdebug-info-for-profiling -mllvm -enable-fs-discriminator=true -mllvm -improved-fs-discriminator=true  -DMODULE  -DKBUILD_BASENAME='"hello"' -DKBUILD_MODNAME='"hello"' -D__KBUILD_MODNAME=kmod_hello -c -o /tmp/hello/hello.o /tmp/hello/hello.c  
+# cmd_gen_symversions_c /tmp/hello/hello.o
+  if llvm-nm-19 /tmp/hello/hello.o 2>/dev/null | grep -q ' __export_symbol_'; then  llvm-nm-19 /tmp/hello/hello.o | sed -n 's/.* __export_symbol_\(.*\)//p' | ./scripts/gendwarfksyms/gendwarfksyms   /tmp/hello/hello.o >> /tmp/hello/.hello.o.cmd; fi
+# cmd_mod /tmp/hello/hello.mod
+  printf '%s
+'   hello.o | awk '!x[$0]++ { print("/tmp/hello/"$0) }' > /tmp/hello/hello.mod
+# cmd_gen_order /tmp/hello/modules.order
+  {   echo /tmp/hello/hello.o; :; } > /tmp/hello/modules.order
+sh /ack/src/scripts/modules-check.sh /tmp/hello/modules.order
+make -f /ack/src/scripts/Makefile.modpost
+# MODPOST /tmp/hello/Module.symvers
+   ./scripts/mod/modpost -M -m -b -x  -E     -o /tmp/hello/Module.symvers -T /tmp/hello/modules.order -i ./Module.symvers -e  -p protected_module_names_list
+make -f /ack/src/scripts/Makefile.modfinal
+# CC [M]  /tmp/hello/hello.mod.o
+  clang-19 -Wp,-MMD,/tmp/hello/.hello.mod.o.d -nostdinc -I/ack/src/arch/arm64/include -I./arch/arm64/include/generated -I/ack/src/include -I./include -I/ack/src/arch/arm64/include/uapi -I./arch/arm64/include/generated/uapi -I/ack/src/include/uapi -I./include/generated/uapi -include /ack/src/include/linux/compiler-version.h -include /ack/src/include/linux/kconfig.h -include /ack/src/include/linux/compiler_types.h -D__KERNEL__ --target=aarch64-linux-gnu -fintegrated-as -Werror=unknown-warning-option -Werror=ignored-optimization-argument -Werror=option-ignored -Werror=unused-command-line-argument -mlittle-endian -DKASAN_SHADOW_SCALE_SHIFT= -fmacro-prefix-map=/ack/src/= -Werror -std=gnu11 -fshort-wchar -funsigned-char -fno-common -fno-PIE -fno-strict-aliasing -mgeneral-regs-only -DCONFIG_CC_HAS_K_CONSTRAINT=1 -Wno-psabi -fasynchronous-unwind-tables -mbranch-protection=pac-ret -Wa,-march=armv8.5-a -DARM64_ASM_ARCH='"armv8.5-a"' -ffixed-x18 -DKASAN_SHADOW_SCALE_SHIFT= -fno-delete-null-pointer-checks -O2 -fstack-protector-strong -fno-omit-frame-pointer -fno-optimize-sibling-calls -ftrivial-auto-var-init=zero -fno-stack-clash-protection -falign-functions=4 -fstrict-flex-arrays=3 -fno-strict-overflow -fno-stack-check -fno-builtin-wcslen -fno-builtin-wcslen -Wall -Wextra -Wundef -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type -Werror=strict-prototypes -Wno-format-security -Wno-trigraphs -Wno-frame-address -Wno-address-of-packed-member -Wframe-larger-than=2048 -Wno-gnu -Wno-format-overflow-non-kprintf -Wno-format-truncation-non-kprintf -Wvla -Wno-pointer-sign -Wcast-function-type -Wimplicit-fallthrough -Werror=date-time -Werror=incompatible-pointer-types -Wenum-conversion -Wunused -Wno-unused-but-set-variable -Wno-unused-const-variable -Wno-format-overflow -Wno-override-init -Wno-pointer-to-enum-cast -Wno-tautological-constant-out-of-range-compare -Wno-unaligned-access -Wno-enum-compare-conditional -Wno-missing-field-initializers -Wno-type-limits -Wno-shift-negative-value -Wno-enum-enum-conversion -Wno-sign-compare -Wno-unused-parameter -g -gdwarf-5 -mstack-protector-guard=sysreg -mstack-protector-guard-reg=sp_el0 -mstack-protector-guard-offset=1808 -fsanitize=array-bounds -fsanitize=local-bounds -fsanitize-trap=undefined -fdebug-info-for-profiling -mllvm -enable-fs-discriminator=true -mllvm -improved-fs-discriminator=true -DMODULE -DKBUILD_BASENAME='"hello.mod"' -DKBUILD_MODNAME='"hello"' -D__KBUILD_MODNAME=kmod_hello -c -o /tmp/hello/hello.mod.o /tmp/hello/hello.mod.c
+# CC [M]  /tmp/hello/.module-common.o
+  clang-19 -Wp,-MMD,/tmp/hello/..module-common.o.d -nostdinc -I/ack/src/arch/arm64/include -I./arch/arm64/include/generated -I/ack/src/include -I./include -I/ack/src/arch/arm64/include/uapi -I./arch/arm64/include/generated/uapi -I/ack/src/include/uapi -I./include/generated/uapi -include /ack/src/include/linux/compiler-version.h -include /ack/src/include/linux/kconfig.h -include /ack/src/include/linux/compiler_types.h -D__KERNEL__ --target=aarch64-linux-gnu -fintegrated-as -Werror=unknown-warning-option -Werror=ignored-optimization-argument -Werror=option-ignored -Werror=unused-command-line-argument -mlittle-endian -DKASAN_SHADOW_SCALE_SHIFT= -fmacro-prefix-map=/ack/src/= -Werror -std=gnu11 -fshort-wchar -funsigned-char -fno-common -fno-PIE -fno-strict-aliasing -mgeneral-regs-only -DCONFIG_CC_HAS_K_CONSTRAINT=1 -Wno-psabi -fasynchronous-unwind-tables -mbranch-protection=pac-ret -Wa,-march=armv8.5-a -DARM64_ASM_ARCH='"armv8.5-a"' -ffixed-x18 -DKASAN_SHADOW_SCALE_SHIFT= -fno-delete-null-pointer-checks -O2 -fstack-protector-strong -fno-omit-frame-pointer -fno-optimize-sibling-calls -ftrivial-auto-var-init=zero -fno-stack-clash-protection -falign-functions=4 -fstrict-flex-arrays=3 -fno-strict-overflow -fno-stack-check -fno-builtin-wcslen -fno-builtin-wcslen -Wall -Wextra -Wundef -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type -Werror=strict-prototypes -Wno-format-security -Wno-trigraphs -Wno-frame-address -Wno-address-of-packed-member -Wframe-larger-than=2048 -Wno-gnu -Wno-format-overflow-non-kprintf -Wno-format-truncation-non-kprintf -Wvla -Wno-pointer-sign -Wcast-function-type -Wimplicit-fallthrough -Werror=date-time -Werror=incompatible-pointer-types -Wenum-conversion -Wunused -Wno-unused-but-set-variable -Wno-unused-const-variable -Wno-format-overflow -Wno-override-init -Wno-pointer-to-enum-cast -Wno-tautological-constant-out-of-range-compare -Wno-unaligned-access -Wno-enum-compare-conditional -Wno-missing-field-initializers -Wno-type-limits -Wno-shift-negative-value -Wno-enum-enum-conversion -Wno-sign-compare -Wno-unused-parameter -g -gdwarf-5 -mstack-protector-guard=sysreg -mstack-protector-guard-reg=sp_el0 -mstack-protector-guard-offset=1808 -fsanitize=array-bounds -fsanitize=local-bounds -fsanitize-trap=undefined -fdebug-info-for-profiling -mllvm -enable-fs-discriminator=true -mllvm -improved-fs-discriminator=true -DMODULE -DKBUILD_BASENAME='".module_common"' -DKBUILD_MODNAME='".module_common.o"' -D__KBUILD_MODNAME=kmod_.module_common.o -c -o /tmp/hello/.module-common.o /ack/src/scripts/module-common.c
+# LD [M]  /tmp/hello/hello.ko
+  ld.lld-19 -r -EL  -maarch64elf -z norelro -z noexecstack --build-id=sha1  -T ./scripts/module.lds -o /tmp/hello/hello.ko /tmp/hello/hello.o /tmp/hello/hello.mod.o /tmp/hello/.module-common.o;  true
+# BTF [M] /tmp/hello/hello.ko
+  if [ ! -f vmlinux ]; then printf "Skipping BTF generation for %s due to unavailability of vmlinux
+" /tmp/hello/hello.ko 1>&2; else LLVM_OBJCOPY="llvm-objcopy-19" pahole -J -j --btf_features=encode_force,var,float,enum64,decl_tag,type_tag,optimized_func,consistent_func,decl_tag_kfuncs --lang_exclude=rust --btf_features=distilled_base --btf_base vmlinux /tmp/hello/hello.ko; ./tools/bpf/resolve_btfids/resolve_btfids -b vmlinux /tmp/hello/hello.ko; fi;
+Skipping BTF generation for /tmp/hello/hello.ko due to unavailability of vmlinux
+make[1]: Leaving directory '/ack/out/stock'
+make: Leaving directory '/ack/src'
+total 472
+drwxr-xr-x 2 root root   4096 Dec 10 21:13 .
+drwxrwxrwt 1 root root   4096 Dec 10 21:13 ..
+-rw-r--r-- 1 root root  47785 Dec 10 21:13 ..module-common.o.cmd
+-rw-r--r-- 1 root root    193 Dec 10 21:13 .Module.symvers.cmd
+-rw-r--r-- 1 root root    230 Dec 10 21:13 .hello.ko.cmd
+-rw-r--r-- 1 root root    126 Dec 10 21:13 .hello.mod.cmd
+-rw-r--r-- 1 root root  47408 Dec 10 21:13 .hello.mod.o.cmd
+-rw-r--r-- 1 root root  47356 Dec 10 21:13 .hello.o.cmd
+-rw-r--r-- 1 root root   4352 Dec 10 21:13 .module-common.o
+-rw-r--r-- 1 root root     98 Dec 10 21:13 .modules.order.cmd
+-rw-r--r-- 1 root root     17 Dec 10 21:13 Kbuild
+-rw-r--r-- 1 root root      0 Dec 10 21:13 Module.symvers
+-rw-r--r-- 1 root root    385 Dec 10 21:13 hello.c
+-rw-r--r-- 1 root root 142912 Dec 10 21:13 hello.ko
+-rw-r--r-- 1 root root     19 Dec 10 21:13 hello.mod
+-rw-r--r-- 1 root root    757 Dec 10 21:13 hello.mod.c
+-rw-r--r-- 1 root root 130848 Dec 10 21:13 hello.mod.o
+-rw-r--r-- 1 root root   6264 Dec 10 21:13 hello.o
+-rw-r--r-- 1 root root     19 Dec 10 21:13 modules.order
+filename:       /tmp/hello/hello.ko
+license:        GPL
+description:    psl modbuild smoke test
+name:           hello
+depends:        
+vermagic:       6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64
+There are 51 section headers, starting at offset 0x22180:
+
+Section Headers:
+  [Nr] Name              Type            Address          Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            0000000000000000 000000 000000 00      0   0  0
+  [ 1] .codetag.alloc_tags PROGBITS      0000000000000000 000040 000000 00   A  0   0  1
+  [ 2] .plt              PROGBITS        0000000000000000 000040 000001 00   A  0   0 16
+  [ 3] .init.plt         PROGBITS        0000000000000000 000041 000001 00   A  0   0  1
+  [ 4] .text.ftrace_trampoline PROGBITS  0000000000000000 000042 000001 00   A  0   0  1
+  [ 5] .init.eh_frame    PROGBITS        0000000000000000 000048 000070 00   A  0   0  8
+  [ 6] .hyp.text         PROGBITS        0000000000000000 001000 000000 00   A  0   0 4096
+  [ 7] .hyp.bss          PROGBITS        0000000000000000 001000 000000 00   A  0   0 4096
+  [ 8] .hyp.rodata       PROGBITS        0000000000000000 001000 000000 00   A  0   0 4096
+  [ 9] .hyp.event_ids    PROGBITS        0000000000000000 001000 000000 00   A  0   0 4096
+  [10] .hyp.patchable_function_entries PROGBITS 0000000000000000 001000 000000 00   A  0   0 4096
+  [11] .hyp.data         PROGBITS        0000000000000000 001000 000000 00   A  0   0 4096
+  [12] .text             PROGBITS        0000000000000000 001000 000000 00  AX  0   0  4
+  [13] .init.text        PROGBITS        0000000000000000 001000 00002c 00  AX  0   0  4
+  [14] .rela.init.text   RELA            0000000000000000 001898 000048 18   I 48  13  8
+  [15] .exit.text        PROGBITS        0000000000000000 00102c 000028 00  AX  0   0  4
+  [16] .rela.exit.text   RELA            0000000000000000 0018e0 000048 18   I 48  15  8
+  [17] .init.data        PROGBITS        0000000000000000 001058 000008 00  WA  0   0  8
+  [18] .rela.init.data   RELA            0000000000000000 001928 000018 18   I 48  17  8
+  [19] .exit.data        PROGBITS        0000000000000000 001060 000008 00  WA  0   0  8
+  [20] .rela.exit.data   RELA            0000000000000000 001940 000018 18   I 48  19  8
+  [21] .modinfo          PROGBITS        0000000000000000 001068 00009b 00   A  0   0  1
+  [22] .rodata.str1.1    PROGBITS        0000000000000000 001103 000024 01 AMS  0   0  1
+  [23] .rodata.__llvm_fs_discriminator__ PROGBITS 0000000000000000 001127 000001 00  AR  0   0  1
+  [24] .debug_abbrev     PROGBITS        0000000000000000 001958 0005b8 00      0   0  1
+  [25] .debug_info       PROGBITS        0000000000000000 001f10 008187 00      0   0  1
+  [26] .rela.debug_info  RELA            0000000000000000 00a098 000138 18   I 48  25  8
+  [27] .debug_rnglists   PROGBITS        0000000000000000 00a1d0 000017 00      0   0  1
+  [28] .debug_str_offsets PROGBITS       0000000000000000 00a1e7 0021b0 00      0   0  1
+  [29] .rela.debug_str_offsets RELA      0000000000000000 00c398 00c990 18   I 48  28  8
+  [30] .debug_str        PROGBITS        0000000000000000 018d28 005d54 01  MS  0   0  1
+  [31] .debug_addr       PROGBITS        0000000000000000 01ea7c 0000b0 00      0   0  1
+  [32] .rela.debug_addr  RELA            0000000000000000 01eb30 0001c8 18   I 48  31  8
+  [33] .comment          PROGBITS        0000000000000000 01ecf8 000024 01  MS  0   0  1
+  [34] .rela.init.eh_frame RELA          0000000000000000 01ed20 000030 18   I 48   5  8
+  [35] .debug_line       PROGBITS        0000000000000000 01ed50 000aed 00      0   0  1
+  [36] .rela.debug_line  RELA            0000000000000000 01f840 000c48 18   I 48  35  8
+  [37] .debug_line_str   PROGBITS        0000000000000000 020488 000f35 01  MS  0   0  1
+  [38] .llvm_addrsig     LLVM_ADDRSIG    0000000000000000 0213bd 000011 00   E  0   0  1
+  [39] .gnu.linkonce.this_module PROGBITS 0000000000000000 001140 000640 00  WA  0   0 64
+  [40] .rela.gnu.linkonce.this_module RELA 0000000000000000 0213d0 000030 18   I 48  39  8
+  [41] __versions        PROGBITS        0000000000000000 001780 000080 00   A  0   0  8
+  [42] __version_ext_crcs PROGBITS       0000000000000000 001800 000008 00   A  0   0  4
+  [43] __version_ext_names PROGBITS      0000000000000000 001808 000017 00   A  0   0  1
+  [44] .note.Linux       NOTE            0000000000000000 001820 000030 00   A  0   0  4
+  [45] .note.gnu.build-id NOTE           0000000000000000 001850 000024 00   A  0   0  4
+  [46] .note.gnu.property NOTE           0000000000000000 001878 000020 00   A  0   0  8
+  [47] .note.GNU-stack   PROGBITS        0000000000000000 021400 000000 00      0   0  1
+  [48] .symtab           SYMTAB          0000000000000000 021400 000858 18     50  82  8
+  [49] .shstrtab         STRTAB          0000000000000000 021c58 0002fc 00      0   0  1
+  [50] .strtab           STRTAB          0000000000000000 021f54 000227 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  R (retain), p (processor specific)

@@ -1,0 +1,77 @@
+# sdk/tests/api-test.py：psl.sdk 的 Python API（sdk_image / run_in_sdk），在最终镜像 psl-sdk:8d017e20c6e0 上，Python 3.9 和 3.14 各一遍。
+$ /usr/bin/python3 sdk/tests/api-test.py 
+# 开始 2026-12-10 18:58:45 EST；cwd=devtools
+--- stdout ---
+python 3.9.6
+PASS sdk_image() 返回 common.SDK_IMAGE  — psl-sdk:latest
+PASS 默认用户是 psl（uid 1000，在 wheel 里）  — 1000 / psl wheel
+PASS workdir 挂到 /work 并作为工作目录  — /work
+PASS MAKEFLAGS / CMAKE_BUILD_PARALLEL_LEVEL = JOBS  — -j6 6
+PASS 主机名 psl-sdk、HOME=/home/psl  — psl-sdk /home/psl
+PASS 字符串命令走 bash -lc（env.sh 已加载，原生模式）  — native /opt/psl-sdk/toolchain.cmake | /usr/sbin/cmake | /usr/sbin/gcc
+PASS 容器里 psl 写的文件在宿主上属于当前用户  — 宿主 uid=501 文件 uid=501 权限 644
+PASS 宿主可读写该文件
+PASS 宿主可删除容器建的目录
+PASS mounts 只读挂载可读不可写  — host data | RO-OK | RW-OK | /src
+PASS mounts 读写挂载可写
+PASS work_mount 自定义为 /src  — /src
+PASS env 设置与透传  — bar baz|passed-through
+PASS user=root  — 0
+PASS psl 免密 sudo  — gcc 16.1.1+r12+g301eb08fa2c5-1
+PASS network=True 加入 psl-net（容器名可被内置 DNS 解析）  — bonding_masters erspan0 eth0 gre0 gretap0 ip6_vti0 ip6gre0 ip6tnl0 ip_vti0 lo sit0 tunl0 DNS-OK
+PASS docker 网络 psl-net 存在
+PASS network=False 没有网卡（只有 lo 和内核自带的隧道设备）  — bonding_masters erspan0 gre0 gretap0 ip6_vti0 ip6gre0 ip6tnl0 ip_vti0 lo sit0 tunl0
+PASS keys=True：/psl/keys/psl_ed25519 可被 psl 使用且挂载只读  — total 8 | -rw------- 1 1000 1000 399 Dec 10 21:27 psl_ed25519 | -rw-r--r-- 1 1000 1000  94 Dec 10 21:27 psl_ed25519.pub | ssh-ed25519 | KEYS-RO
+PASS keys=False 不挂密钥  — NONE
+PASS devtools/cache/pkg → /var/cache/pacman/pkg（可写）  — 158
+386
+STAGEA-RO
+CACHE-RW
+PASS stageA/cache/pkg → /psl/cache/stagea（只读）
+PASS check=True 时非零退出码抛 PslError  — code=7
+PASS check=False 返回退出码  — 3
+PASS 挂载参数校验：宿主路径不存在
+PASS 挂载参数校验：容器路径不是绝对路径
+PASS 挂载参数校验：模式不是 ro/rw
+
+全部通过
+--- 退出码 0，用时 3.93 s ---
+
+$ python3 sdk/tests/api-test.py 
+# 开始 2026-12-10 18:58:49 EST；cwd=devtools
+--- stdout ---
+python 3.14.3
+PASS sdk_image() 返回 common.SDK_IMAGE  — psl-sdk:latest
+PASS 默认用户是 psl（uid 1000，在 wheel 里）  — 1000 / psl wheel
+PASS workdir 挂到 /work 并作为工作目录  — /work
+PASS MAKEFLAGS / CMAKE_BUILD_PARALLEL_LEVEL = JOBS  — -j6 6
+PASS 主机名 psl-sdk、HOME=/home/psl  — psl-sdk /home/psl
+PASS 字符串命令走 bash -lc（env.sh 已加载，原生模式）  — native /opt/psl-sdk/toolchain.cmake | /usr/sbin/cmake | /usr/sbin/gcc
+PASS 容器里 psl 写的文件在宿主上属于当前用户  — 宿主 uid=501 文件 uid=501 权限 644
+PASS 宿主可读写该文件
+PASS 宿主可删除容器建的目录
+PASS mounts 只读挂载可读不可写  — host data | RO-OK | RW-OK | /src
+PASS mounts 读写挂载可写
+PASS work_mount 自定义为 /src  — /src
+PASS env 设置与透传  — bar baz|passed-through
+PASS user=root  — 0
+PASS psl 免密 sudo  — gcc 16.1.1+r12+g301eb08fa2c5-1
+PASS network=True 加入 psl-net（容器名可被内置 DNS 解析）  — bonding_masters erspan0 eth0 gre0 gretap0 ip6_vti0 ip6gre0 ip6tnl0 ip_vti0 lo sit0 tunl0 DNS-OK
+PASS docker 网络 psl-net 存在
+PASS network=False 没有网卡（只有 lo 和内核自带的隧道设备）  — bonding_masters erspan0 gre0 gretap0 ip6_vti0 ip6gre0 ip6tnl0 ip_vti0 lo sit0 tunl0
+PASS keys=True：/psl/keys/psl_ed25519 可被 psl 使用且挂载只读  — total 8 | -rw------- 1 1000 1000 399 Dec 10 21:27 psl_ed25519 | -rw-r--r-- 1 1000 1000  94 Dec 10 21:27 psl_ed25519.pub | ssh-ed25519 | KEYS-RO
+PASS keys=False 不挂密钥  — NONE
+PASS devtools/cache/pkg → /var/cache/pacman/pkg（可写）  — 158
+386
+STAGEA-RO
+CACHE-RW
+PASS stageA/cache/pkg → /psl/cache/stagea（只读）
+PASS check=True 时非零退出码抛 PslError  — code=7
+PASS check=False 返回退出码  — 3
+PASS 挂载参数校验：宿主路径不存在
+PASS 挂载参数校验：容器路径不是绝对路径
+PASS 挂载参数校验：模式不是 ro/rw
+
+全部通过
+--- 退出码 0，用时 3.79 s ---
+

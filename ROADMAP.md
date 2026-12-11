@@ -43,7 +43,7 @@
 - [x] 梳理系统服务和 init 脚本
 - [x] 确认主 SoC 平台（高通 `canoe`，ARM64），识别 Vivian 协处理器及其分区（`kernel`、`uboot`、`spl`、`sbl`、`scp_fw`、`c_ddr`）
 - [x] 梳理 `copro` 协议架构：[docs/protocol/copro.md](docs/protocol/copro.md)
-- [x] 还原 copro 协议栈各层格式（LiteRPC、virtio、PCIe / IPC、Vivian 启动流程、LiteQueue；本地笔记，未发布）
+- [x] 还原 copro 协议栈各层格式（LiteRPC、virtio、PCIe / IPC、Vivian 启动流程、LiteQueue）：[research/reverse-engineering/](research/reverse-engineering/)（私有）
 - [ ] 还原各服务的命令和数据格式（进行中：传感器服务）
 - [ ] 建立第二份固件备份并校验；确认固件的使用权限
 - [x] 记录 AVB 启动验证结构：[docs/firmware/partitions-avb.md](docs/firmware/partitions-avb.md)
@@ -71,13 +71,13 @@
 
 ### A2. 启动链
 
-- [ ] 自制 initramfs：加载 vendor 模块，挂载 Arch rootfs（独立分区、userdata 里的镜像文件或 USB）
-- [ ] 保留 Android 双启动或回退路径
-- [ ] 让 Arch 的 init（systemd）接管
+- [x] 自制 initramfs：加载 vendor 模块，挂载 Arch rootfs（super 里的逻辑分区、userdata 里的镜像文件或 USB）。QEMU 验证，待真机：[stages/stageA/](stages/stageA/README.md)
+- [x] 保留 Android 双启动或回退路径（QEMU 验证，含交给真实的原厂第一阶段 init）
+- [x] 让 Arch 的 init（systemd）接管（QEMU 验证）
 
 ### A3. Arch 用户空间
 
-- [ ] 制作 Arch Linux ARM（aarch64）rootfs，写成可复现的构建脚本
+- [x] 制作 Arch Linux ARM（aarch64）rootfs，写成可复现的构建脚本（两次构建逐位相同）
 - [ ] 安装 libhybris 和 Android vendor 库容器（bionic 链接器、`/vendor`、`/odm`），桥接 GPU、相机等专有用户态
 - [ ] 基础硬件：USB / adb、Wi-Fi、蓝牙、存储、电源和电池、温控
 
@@ -85,13 +85,13 @@
 
 - [ ] 在 Linux 下运行原厂 `bootsrv` 把 Vivian 启动起来，或者先从原厂 Android 热切换过来
 - [ ] 验证 `/dev/literpc`、`/dev/copro_*`、LiteQueue 可用
-- [ ] 写一个 Linux 侧的 LiteRPC / LiteQueue 兼容库，读出 IMU 和位姿
+- [x] 写一个 Linux 侧的 LiteRPC / LiteQueue 兼容库，读出 IMU 和位姿（与原厂库差分测试一致，待真机）：[lib/pico-copro/](lib/pico-copro/)
 
 ### A5. 显示与 XR
 
 - [ ] 头显显示链路：经 Vivian / DPU / SerDes 的输出路径，以及 `libbddisplay` 的作用
 - [ ] 跑通 Wayland 合成器（GPU 走 libhybris 或 Freedreno）
-- [ ] 接入 Monado：位姿来自 LiteQueue，手柄、手势、眼动按服务逐个接入
+- [ ] 接入 Monado：位姿来自 LiteQueue，手柄、手势、眼动按服务逐个接入（进行中：头部追踪的 `pico_swan` 驱动已按原厂算法实现，模拟数据上通过：[monado/pico-swan/](monado/pico-swan/README.md)）
 - [ ] 透视画面（VstService）放到后续
 
 ### A6. 基础层（Holo Core 化）

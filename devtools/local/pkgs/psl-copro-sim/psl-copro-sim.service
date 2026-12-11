@@ -1,0 +1,25 @@
+# psl-copro-sim：用户态协处理器模拟器 copro-sim（模拟 copro_literpc / copro_litequeue 驱动和 Vivian 侧的
+# 名字服务、brpc_tracking_svr、队列、状态页）。客户端经 LD_PRELOAD 垫片连它（psl-copro-env，或 Monado 的环境）。
+# 收到 START 后按 COPRO_SIM_POSE_HZ 往 SlamDataQueue 写位姿，STOP 后停。模拟器里由 psl-emu-copro 启用
+# （只在 copro-sim 后端运行：它的 drop-in 加了 ExecCondition）。
+# 记录（transcript）写到 stdout（参数 "-"）→ journald：psl logs -u psl-copro-sim.service 可看，大小和速率由
+# journald 限制，不在 /run（内存）里无限增长。
+# 本包来自逆向分析得来的代码，只在本地使用。
+[Unit]
+Description=copro-sim：模拟的 PICO 协处理器（LiteRPC / LiteQueue + Vivian 侧服务）
+
+[Service]
+Type=simple
+User=psl
+Group=psl
+RuntimeDirectory=copro-sim
+RuntimeDirectoryMode=0755
+Environment=COPRO_SIM_POSE_HZ=500
+ExecStart=/usr/bin/copro-sim /run/copro-sim -
+ExecStartPost=/usr/lib/psl-copro-sim/copro-sim-wait-ready /run/copro-sim 10
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

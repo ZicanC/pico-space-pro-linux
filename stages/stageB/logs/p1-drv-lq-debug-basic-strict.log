@@ -1,0 +1,9 @@
+# bringup run p1-drv-lq-debug-basic-strict (mainline)  2026-12-11T00:53:40Z
+# runner: stock/bringup/run-mainline.sh (lib.sh sha256 08b4c493ca82c122)
+# kernel: /stageb/out/kernel/debug/Image sha256 447619d3eb9f60da
+# dtb: QEMU built-in
+# initramfs: /stageb/out/p1-drv-lq/run/p1-drv-lq-debug-basic-strict/initramfs.cpio.gz wrote /stageb/out/p1-drv-lq/run/p1-drv-lq-debug-basic-strict/initramfs.cpio.gz (1673814 bytes, sha256 6c76df0098f6a5e9, 5 modules, payload: /stageb/out/p1-drv-lq/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# modules: 5 (/stageb/out/p1-drv-lq/run/p1-drv-lq-debug-basic-strict/modules.list)
+# payload: out/p1-drv-lq/payload  transcript: none
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 75211750359f3903 built 2026-12-11T00:50:31Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+# cmd: qemu-system-aarch64 -M virt,gic-version=3 -cpu max -smp 1 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /stageb/out/kernel/debug/Image -initrd /stageb/out/p1-drv-lq/run/p1-drv-lq-debug-basic-strict/initramfs.cpio.gz -append 'console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps cma=64M lqtest.mode=basic lqtest.attempts=strict' -icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm -device vivian-ep,bus=pcie.0,addr=0x2

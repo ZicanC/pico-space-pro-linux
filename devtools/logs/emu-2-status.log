@@ -1,0 +1,84 @@
+# psl emu status / list / target list / status --json  2026-12-11T00:06:49Z
+$ bin/psl emu status --name emu-dev
+模拟器 emu-dev：运行中（容器 psl-emu-emu-dev，已运行 50 秒）
+  SSH：可达（127.0.0.1:2250；容器内 psl-emu-emu-dev:2250）  psl shell -t emu:emu-dev
+  后端：copro-sim（local，只在本地，local/emu/backends/copro-sim.json）
+  QEMU：-cpu max,pauth-impdef=on，4 核 / 2048 MiB，TCG，镜像 psl-emu-qemu:1（QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)）；SSH 端口 2250
+  覆盖层：out/emu/emu-dev/root.qcow2，磁盘占用 7.1 MiB（文件大小 6.5 MiB，虚拟大小 4.0 GiB）
+  后备：out/emu/_base/rootfs-b35b37a875dfb07a.ext4（stageA rootfs 的零拷贝快照）
+  共享目录：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/emu-dev/share → 客体 /mnt/host
+  串口日志：out/emu/emu-dev/serial.log（psl emu console --name emu-dev 接入）
+  上次启动到 SSH：33.6 秒
+  启动产物（sha256）：kernel 7c3e5bc6c40d、initramfs 84dc82489fef、rootfs b35b37a875df
+[退出码 0]
+$ bin/psl emu list
+名字            状态      端口   后端                覆盖层占用  rootfs 后备
+emu-dev         运行中    2250   copro-sim（local）  7.1 MiB     out/emu/_base/rootfs-b35b37a875dfb07a.ext4
+
+后端（local/emu/backends 优先于 emu/backends；默认 copro-sim）：
+  copro-sim       可用    local   local/emu/backends/copro-sim.json
+  none            可用    公开    emu/backends/none.json
+  vivian-qemu     不可用  local   local/emu/backends/vivian-qemu.json
+$ bin/psl target list
+* emu:emu-dev      emu  psl@127.0.0.1:2250（容器内 psl-emu-emu-dev:2250）  # QEMU 模拟器（后端 copro-sim）
+$ bin/psl emu status --name emu-dev --json
+{
+  "backend": "copro-sim",
+  "backend_local_only": true,
+  "backend_source": "local/emu/backends/copro-sim.json",
+  "base": {
+    "initramfs": {
+      "path": "~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/initramfs/psl-initramfs.cpio.lz4",
+      "sha256": "84dc82489fef6baab3e6155251887cf1f4c18acdaba77df6d62fa40fe0866677",
+      "sha256_from": "现算，与 ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/initramfs/SHA256SUMS 一致"
+    },
+    "kernel": {
+      "path": "~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/test-kernel/Image",
+      "sha256": "7c3e5bc6c40d2bb4d4d85ee348eac959121a5477711463452180df9e53e9a445",
+      "sha256_from": "现算，与 ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/test-kernel/SHA256SUMS 一致"
+    },
+    "rootfs": {
+      "getty_override": true,
+      "path": "~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/rootfs/psl-rootfs-aarch64.ext4",
+      "sha256": "b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372",
+      "sha256_from": "快照现算，与 ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/rootfs/SHA256SUMS 一致",
+      "snapshot": true
+    }
+  },
+  "base_changed": [],
+  "container": "psl-emu-emu-dev",
+  "container_endpoint": "psl-emu-emu-dev:2250",
+  "container_state": "running",
+  "cpu": "max,pauth-impdef=on",
+  "exists": true,
+  "guest_share": "/mnt/host",
+  "image": "psl-emu-qemu:1",
+  "image_id": "sha256:8e798fc42a644baeb7a2e8faacea49eb26bac4b45e7caedaebeac43b503a6aa3",
+  "last_boot_seconds": 33.6,
+  "last_exit": null,
+  "last_start": "2026-12-11T00:05:59Z",
+  "last_stop": null,
+  "legacy_getty": false,
+  "memory": 2048,
+  "name": "emu-dev",
+  "overlay": {
+    "apparent_bytes": 6881280,
+    "backing": "~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/_base/rootfs-b35b37a875dfb07a.ext4",
+    "backing_container": "/base/rootfs-b35b37a875dfb07a.ext4",
+    "disk_bytes": 7471104,
+    "path": "~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/emu-dev/root.qcow2",
+    "snapshot": true,
+    "virtual_bytes": 4294967296
+  },
+  "qemu_version": "QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)",
+  "running": true,
+  "serial_log": "~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/emu-dev/serial.log",
+  "share": "~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/emu-dev/share",
+  "share_mounted": true,
+  "smp": 4,
+  "ssh_port": 2250,
+  "ssh_reachable": true,
+  "state_dir": "~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/emu-dev",
+  "uptime_seconds": 53,
+  "virtfs_model": "none"
+}

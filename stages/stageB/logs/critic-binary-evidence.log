@@ -1,0 +1,109 @@
+critic-binary-evidence — 对 P0 综合文档（device-spec.md / p0-feasibility.md / driver-plan.md）做二进制证据复核
+日期 2026-12-10。方法：在 Docker（psl-stageb-base:1，llvm-objdump-19 / llvm-readelf-19）里对原厂 .ko 全量重新反汇编（带重定位与字符串注释），
+不读 p0-dep 文档的结论，只用其章节号定位争议点。脚本：out/critic-binary/run-dis.sh（dis.py / rod.py / tbl.py / pciid.py / vscan.py / vdump.py），
+运行记录：logs/critic-binary-evidence-run-dis.log（exit 0）。反汇编只留在 out/critic-binary/dis/（不分发），本文件只给函数名+偏移+常量。
+输入：/fwfs/vendor_dlkm/lib/modules/{copro_pcie,copro_liteipc,copro_virtio,copro_literpc,copro_litequeue,bd_event,trace_console}.ko，
+/fwfs/system_dlkm/lib/modules/virtio_rpmsg_bus.ko，/fw/vivian/vivian_Image，主线 linux-6.12.58（/kcache tarball，只抽取个别文件看）。
+内核配置事实：stock config HZ=250、UBSAN_TRAP=y、FORTIFY_SOURCE=y、PANIC_ON_OOPS=y、CMDLINE 无 panic_on_warn。
+
+=== 逐条结论（C=确认，R=被推翻/部分推翻，U=无法独立证明） ===
+
+[C1] MSI 恰好 32 个。copro_pcie copro_pci_msi_enable@0x3a8c：pci_alloc_irq_vectors(pdev,32,32,PCI_IRQ_MSI=2)，返回值 !=32 → -EINVAL；
+     失败串 "Failed to get enough MSI vectors (%d), available vectors = %d" 经 copro_debug_ipc_log_print(level 4) → _printk KERN_WARNING（可见于 dmesg）。
+     copro_pci_enable@0x54a8 = pci_enable_device_mem → pci_set_master → pci_iatu_init → copro_pci_msi_enable → pci_save_state；由 probe@0x5078 调用。
+[C2] MSI 向量表。copro_ipc_set_online：域2 tx-ack 20/21/22、域3 23/24/25、域1 26/27/28（常量展开，handler=copro_ipc_tx_ack_handler@0x4238，名 "lite-ipc-tx-ack"）；
+     域4：通道 1..8 用 MSI 12..19（循环 w=12..19，通道 = MSI-11，handler=copro_ipc_rx_handler@0x3bb0，名 "lite-ipc-rx"），通道0 不由 liteipc 注册；
+     域5：tx_ack_msi = -1，chan+0xf0 bit0 置位 → send 不等应答。copro_virtio：MSI 11 先 "a55_rsc_tbl_intr"（copro_virtio_set_online@0x864），
+     set_rsc_tbl_ready@0x1330 释放 11，master_work@0x296c 再注册 "a55_rx_vq_intr"（peer_domain==4）或 MSI 14 "sh_rx_vq_intr"（peer_domain==1）。
+[C3] PL320 通道与门铃。通道基址 = 区域基址 + c*0x40；DR0..DR6 = +0x24..+0x3c；SEND = +0x20。
+     AP 发（寄存器模式，copro_ipc_send_msg@0xc10）：持 chan 锁关中断；忙标志 chan+3 或 读 SEND==1 → -EBUSY 重试；只写 n 个 DR（不清其余）→ SEND=1 → 置 chan+3=1（域5 除外）→ 解锁
+     → wait_for_completion_timeout(250 jiffies = 1 s @HZ250)，超时串 "wait chan (%d) for tx_ack timeout"、-ETIMEDOUT。
+     tx-ack 硬中断只比对 virq 后 complete()，不碰 SEND。AP 收（rx_handler 寄存器模式）：读 7 个 DR → copro_ipc_clear_ack（仅寄存器模式且通道为 rx 型时写 SEND=2）→ 逐条分发。
+     域4 上线时对 (4,0) 调一次 clear_ack → BAR0+0x8020 写 2（spurious 写，确认）。
+[C4] 内存模式环。环头（copro_ipc_set_online / copro_chan_mode_init）：+0x00=0、+0x04=0xfe、+0x08=0x20、+0x0c r=0、+0x10 w=0；环 k 位于 0xc000 缓冲 (k-1)*0x2000
+     （缓冲 copro_buffer_alloc("liteipc",0xc000)）。表 .rodata+0x1b4 + 36*d：d=2 → 1,3,5；d=4 → 2,4,6；其余 0（无环）。
+     AP 发（内存模式）：满判据 (w+1)%n == r（读环头）→ SEND 写 0 → memcpy n 字到 +0x40+w*32（步长写死 32，不清余字）→ dmb oshst → w=(w+1)%n → SEND 写 1；不等应答。
+     AP 收（copro_ipc_mem_recv@0x1c00）：r!=w 时 dmb oshld，逐条从 +0x40+r*32 拷 7 字，最多 max 条（rx 中断 8、recv_msg 1），最后 dmb oshst 写回 r（+0x0c）。
+[C5] 握手。copro_ipc_mem_handshake_thread@0x42f8 / liteipc_init_msgcb@0x475c：msg_id 0x2223130a；lite_ipc 路由 tx=(id>>28, (id>>24)&0xf)=(2,2)、rx=(4,(id>>20)&0xf)=(4,2)（lite_ipc_init_with_flags@0x5b14）。
+     状态：线程置 1；回调：state1+任意 0x2223130a 消息 → 2；state2 且字1==0 → 3，字1!=0 → 4；其他状态再来消息 → 4。
+     线程等 state==2 最多 30000 jiffies = 120 s（超时 trace_report "wait for copro handshake request timeout"）→ lite_ipc_send 24 字节 {0x2223130a,0xc000,lo,hi,0xfe,0x20}
+     （lo/hi = 0xc000 缓冲的 sg_dma_address）→ 等 state∈{3,4} 最多 2500 jiffies = 10 s → state==3 则 6 个 A55 通道 mode=1，打印 "ipc mem mode handshake successfully"（KERN_WARNING）；
+     失败后线程只 msleep 空转，不重试。线程 "ipc_handshake_thread" 在 copro_ipc_set_online 中、全部在线位（mask 0x3f）齐且环缓冲存在时创建，下线时 kthread_stop → 每个链路周期一次。
+[R6] device-spec §6.6 竞态 1"早到的请求被应答后丢弃"不完整：lite_ipc_notifier_call_chain@0x576c 在 lite-ipc 上下文未就绪（"RX before LiteIPC ready; cache msg"，
+     lite_ipc 全局或其 +0xa8 为空）时调用 lite_ipc_earlymsg_cache@0x594c（最多 64 条），lite_ipc_register_msg_cb@0x5e6c 注册回调时按 msg_id 回放（"earlymsg: processing msg_id ..."）。
+     "管理器存在但回调未注册"只在 mgr 标志 bit0 置位时缓存；lite_ipc_init 传 flags=0，所以握手线程 init→register 之间到达的消息被丢弃（打印 "RX callback missing"）。
+     lite-ipc 就绪但无管理器 → kfifo（给 /dev/lite-ipc 用户态），对握手线程等于丢弃。
+     copro_liteipc init_module 先注册 copro-ipc 驱动（PCIe 已在线时域在 probe 内上线、MSI 13 解除屏蔽），再注册 lite-ipc 驱动 → 存在"域4 在线但 lite-ipc 未就绪"窗口。
+     结合 [C5] 状态机：窗口内若缓存 ≥2 条请求，注册时连续回放 → state 1→2→3（≥3 条 → 4），线程只等 state==2 → 120 s 超时，握手失败。
+     device-spec H1 "解除屏蔽后 500 ms 首发、每 2 s 重发"在窗口 ≥2.5 s 时会触发；正常时序下窗口远小于 500 ms，风险低但未被规格提及。
+[C7] request_ipc_channel@0x13dc：domain 必须 1..5、chan ≤ 8、type < 4；domain==2 或 4 时无条件把 chan->mode(+0xd0) 置 1（内存模式），与握手无关。
+     get_ipc_channel 不改 mode（lite_ipc 通道握手前保持寄存器模式）。copro_virtio_set_online@0x700：request_ipc_channel(4,0,1) 后同步 copro_ipc_recv_msg(…,1)，
+     读到 0xa55 直接 set_rsc_tbl_ready；否则注册 MSI 11 + delayed work rsc_tbl_ready_work@0x1580（每次只读 1 条；0xa55 才继续；已 ready 时打印 "got a repeat rsc_tbl irq, retry virtio init." 后照样再读、再调）。
+     set_rsc_tbl_ready 内释放 MSI 11 并 release (4,0)（cvdev+0x448=NULL）；work 若再次运行 → copro_ipc_clear_ack(NULL) 解引用 +0xd0 → oops → panic（确认）。
+[C8] 资源表。set_rsc_tbl_ready@0xb14：条目步长 0x378，个数 = +0x00；每条：chan_num=+0x08（>9 → brk 0x5512 UBSAN trap）、chans 从 +0x30 步长 0x28（name 32B、src +0x20、dst +0x24）、
+     vdev_shm_phys=+0x10、shm_size=+0x18、peer_domain=+0x20、peer_ipc_tx_chan=+0x28、peer_ipc_rx_chan=+0x2c、vdev 区指针 = 条目+0x170；所有条目写同一个 pdata → 最后一个生效。
+     label "a55_master_vdev" → 区域 15（表）/16（shm），"sh_slave_vdev" → 17/18。
+     master_virtio_find_vqs@0x2bc0：num=区+0x04(0x174)、align=区+0x08(0x178)；每个 vq：copro_buffer_alloc("virtio-vring", PAGE_ALIGN(vring_size)) 清零 →
+     一条 64 位 store 写 {num,align} 到 区+0x28+32i（0x198/0x1b8）→ peer_domain!=0 时 64 位写 sg_dma_address 到 区+0x10+32i（0x180/0x1a0），==0 时写 VA 到 +0x20+32i →
+     vring_new_virtqueue(i,num,align,vdev,weak_barriers=0,ctx,VA,notify,cb,name) → virtqueue_set_dma_premapped。vring_size 公式与主线一致（num 0x200/align 0x10 → used 0x2410、总 0x3416）。
+     master_virtio_set_status@0x2a84：status==0xff 不写；含 bit2 且 vrp 非空 → 区+0x68(0x1d8)=num_bufs*buf_size（vrp+0x28*vrp+0x2c）、区+0x50(0x1c0)=vrp+0x38(bufs_dma) → 最后 strb status 到 区+0x00(0x170)。
+     reset：strb 0。get_status：ldrb 区+0。master_work@0x26c0 轮询 区+0 bit2 最多 5000×(1000–1100 µs)。
+[C9] 资源表模板（Vivian 镜像静态数据）：vivian_Image 文件偏移 0x1c6d3828 起：cvdev_cnt 1、chan_num 4、vdev_shm_phys 0x2_12502000、shm_size 0xffe000、peer_domain 4、
+     peer_ipc_ep 0、tx_chan 0、rx_chan 0、chans tty 0x401/0x402、brpc_server 0x403/0x404、brpc_client 0x405/0x406、rpmsg_chrdev:A55 0x407/0x408、+0x174 0x200、+0x178 0x10，其余 0。
+     （另两份模板 chan_num 1、peer_domain 1，属 SH。）运行时 Vivian 是否改写：未知。
+[R10] peer_domain 语义。rx：peer_domain==1 → (4,tx_chan+1)；==4 → (4,tx_chan)；其他 → (4,0)。kick：.rodata.cst16 = [3,1,0,2] 按 peer_domain-1 取域（1→3，2→1，3→0，4→2），
+     peer_domain-1 > 3 → 域 0。request_ipc_channel(0,…) 返回 NULL → "failed to request ipc %d tx_kick_chan" → -19，在 master_vdev_probe 之前返回。
+     master_vdev_probe@0x222c 的 peer_domain ≥ 7 → brk 0x5512 因此不可达；master_work 的 peer_domain==0 本地路径同样不可达。
+     → device-spec §8.2"0 = 本地路径，≥ 7 panic"、feasibility §3.5"peer_domain ≥ 7 UBSAN trap"不成立（实际是干净失败 -19）。chan_num > 9 → trap 成立。
+[C11] 特性位：master_virtio_get_features@0x2f00 返回 0x200000000（bit 33 = VIRTIO_F_ACCESS_PLATFORM），finalize 返回 0；legacy，状态 0→1→3→7 与主线 virtio.c 流程一致。
+[R12] "设备置 status bit2 → VRB probe BUG → panic"：原厂 VRB rpmsg_probe@0x2d4 bit2 已置 → brk #0x800@0x398 后跳回 0x2d8 继续；__bug_table 第 5 项指向 rpmsg_probe+0x398，
+     line 0x114 (=276)、flags 0x0901 = BUGFLAG_WARNING | TAINT(9=TAINT_WARN)。主线 6.12.58 include/linux/virtio_config.h:276 正是 virtio_device_ready 的 WARN_ON。
+     → 是 WARN（污点 W）不是 BUG；无 panic_on_warn 时不 panic。设计上仍不该写，但 device-spec §8.3 / feasibility §3.5 的"BUG → panic【确认】"不成立。
+[C13] 缓冲 1024。master_vdev_probe：kmalloc 0x3e0 的 virtio_device，+0x3d8 = 0x400（buf_size），+0x3a0 = 7（VIRTIO_ID_RPMSG），parent = copro_pci_get_dev() = &pci_dev->dev。
+     原厂 VRB rpmsg_probe@0x16c：buf_size = vdev+0x3d8 ?: 512；num_bufs = vring_size<256 ? 2*vring_size : 512 → 512×1024 = 0x80000；dma_alloc_attrs(vdev->dev.parent)；sbufs = bufs + total/2。
+     原厂 VRB rpmsg_sg_init（厂商改动）：sg_init_one/sg_set_page 之后再写 sg->dma_address = vrp->bufs_dma + (va − vrp->rbufs)（vrp+0x38 / +0x18），所以 premapped vq 下描述符地址落在缓冲区内。
+     virtproc_info 偏移 rvq 0x08、svq 0x10、rbufs 0x18、num_bufs 0x28、buf_size 0x2c、bufs_dma 0x38，与主线 6.12.58 一致。
+[R14] driver-plan §5 第 4 步要求自写 transport 一律 virtqueue_set_dma_premapped，§5.1(b) 说"dma-direct 下不打 (b) 也满足"：主线 6.12.58 virtio_ring.c
+     virtqueue_set_dma_premapped（2795–2816）无条件置 premapped，vring_map_one_sg（366–372）premapped 时只取 sg_dma_address(sg)；主线 VRB rpmsg_sg_init（177–186）不写 dma_address，
+     sg_init_one 清零 → 描述符地址 = 0，与 dma-direct 无关。p0-dep-copro_virtio.md 自己写的是"主线不要设 premapped"，driver-plan 合并时丢了这条。
+[C15] iATU。pci_iatu_init@0x3574：清除循环 BAR0+0x5104 + n*0x200，n=0..31（读、清 bit31、写、读），n≥24 落在 0x8104..0x8f04（邮箱区）。
+     编程 9 个窗口：寄存器块起点 BAR0+0x5100+i*0x200；写 +0x08 LOWER_BASE、+0x0c UPPER_BASE、+0x14/+0x18 TARGET、CTRL1(+0x00) |= 0x2000、+0x10 LIMIT、+0x20 UPPER_LIMIT、
+     CTRL2(+0x04) 清 bit30 → dsb → 置 bit31 → 读回（不检查）。base = BAR resource start（CPU 物理地址）+ 偏移。copro_iatu 表（.rodata+0x1d0+0x228 起，每项 0x20）：
+     BAR2+0/0x1000/0x2000/0x3000 → 0x40000000/0x40613000/0x40800000/0x40801000（各 0x1000）；BAR4+0 → 0x2_01c00000 (0x200000)；BAR4+0x200000 → 0x20400000 (0x20000)；
+     BAR4+0x220000 → 0x2_7fc00000 (0x200000)；BAR4+0x420000 → 0x40208000 (0x1000)；BAR4+0x421000 → 0x2_0c421000 (0x7bdf000)。与 device-spec §3.3 完全一致。
+[C16] 区域表 copro_pci_space_info（.data+0x1e8，22×0x30：+0x0c BAR、+0x10 偏移、+0x20 大小）与 device-spec §2 的 22 项逐项一致；get_region 只算 {virt, phys, size}，id ≥ 22 → 错误。
+     probe 只对 (memory BAR 掩码 & 0x15) 逐个 pcim_iomap 整 BAR，不检查 BAR 大小（"≥0x9000"是隐含需求，不是驱动检查）。
+[C17] DMA 地址。copro_pci_probe@0x4d84：dma_set_mask(&pdev->dev, 0xffffffff) + dma_set_coherent_mask(同)。copro_buffer_alloc@0x1114：dma_alloc_attrs(dev, size, &h, gfp,
+     DMA_ATTR_FORCE_CONTIGUOUS) 或无专属 CMA 时另一路 dma_alloc_attrs；sg_alloc_table(1)，sg->dma_address = h。握手 lo/hi、vring dma、LQ 实例地址都取这个 sg_dma_address。
+     → "地址 = DMA 句柄，32 位掩码"确认（device-spec §9.1 可由【推断】升为【确认】）。
+[C18] 桩返回值。probe：msm_pcie_register_event 返回非 0 → 失败；copro_pci_err_handler_init 尾返回 msm_pcie_err_handler_register 的值，非 0 → probe 失败。
+     msm_pcie_get_link_status 只在 wakeup_irq_handler（唤醒 GPIO 中断）里用（需返回 0 且 *link_up(u8)==1），P0 probe 不需要。probe 末尾 copro_bevent_push(1) 后打印
+     "copro PCI driver probed successfully."（level 6）。PCI ID 表：1e93:100b、15b3:101f（sub any），modules.alias 一致。
+[C19] LiteRPC ABI（copro_literpc）。ctrldev ioctl：cmd == 0x4088b501 才 copy_from_user 136 字节，否则 -EINVAL；eptdev ioctl：0xb502 → destroy 返回 0，其他 -EINVAL。
+     write_iter@0x1ef0：先查 stall → 长度必须 17..1016（len−0x3f9 无符号比较）→ dst = buf+4、负载 = buf+8、长度 len−8 → rpmsg_sendto / O_NONBLOCK 时 rpmsg_trysendto。
+     ept_cb@0xce0：skb = {u32 对端 src, u32 本端 addr, 负载}。
+[C20] LiteQueue ABI（copro_litequeue）。ioctl 统一先拷 48 字节 {name[32], e_sz, e_cnt, u64 addr}；0x6c01 → -524；0x6c02 → 返回 (表号+基数)<<12，e_sz%8!=0 只打印警告；
+     0x6c03/0x6c04/0x6c05 存在；mmap pgoff 0x12345 → 状态页（remap_pfn_range 1 页）；其他 pgoff 长度必须 = (e_sz*e_cnt + 0x103f) & ~0xfff；COPRO 队列 copro_pci_target_to_addr →
+     remap_pfn_range（AttrIndx 3 = MT_DEVICE_nGnRnE，即 pgprot_noncached）；AP 队列 dma_mmap_attrs（16 MiB）。COPRO 表 = 区域 19，128 项、步长 0x30、名字比较 32 字节。
+[C21] LiteQueue 建实例。lq_set_online_work：copro_buffer_alloc("litequeue",0x1000000) → lq_send_create_instance_cmd(dma, 0x1000000, 128, type 0)：
+     发 20 字节 {0x22231308, lo, hi, (size>>14)&0xffff = 0x400, ctrl = 0x20 | type<<14 | entries<<16 = 0x00800020}；等 375 jiffies = 1.5 s；共 51 次；发送失败 msleep(500)。
+     lq_handle_resp@0x2e6c：长度 ≥ 29 → __fortify_panic；字0 必须 0x22231308；字4 & 0xf == 1；成功判据 字4 >> 28 == 1。
+     顺序：AP 实例（含全部重试）→ COPRO 实例（区域 19）→ misc_register "lq"，所以 /dev/lq 在建实例结束后才出现（确认 feasibility P1-0 描述）。
+[C22] 名字服务位置。内核客户端 literpc_connect_server：名字 strlen ≥ 28 → 失败；先连 "FIXED_ADDR_0"（对端地址 0）再发名字（≤28 字节含 NUL），等 5000 ms。
+     AP 侧 literpc_ns_create：literpc_create_server(domain, NULL, addr 0, literpc_ns_cb)。literpc_ns_cb@0x4a88：参数长度必须 1..28；strnlen(name,28)==28 → __fortify_panic；
+     查 "svr-<name>" 端点，未打开 → -1，找到 → 回端点地址。用户态 literpc.so 未反汇编（其行为 U）。
+[U23] used.len = 1024（"真机 Vivian 填 buf_size"）、"Vivian 按 va = bufs_va + (desc.addr − bufs_dma) 换算"：需反汇编 Vivian 内核，本次未做，不能独立证明。
+[C24] 可观察串：存在且为 printk 可见级别 —— "copro PCI driver probed successfully."、"inbound region[%d] (base…)"（level 6）、"ipc domain %d set to %s successfully."（%s=online）、
+     "RX rsc_tbl ready IRQ"、"%s: init completed successfully"（_dev_info）、"buf size: %d"（_dev_err）、"registered %s (type %d), timeout_cnt %d"、"ipc mem mode handshake successfully"、
+     "[litequeue] FAULT: lq failed to create AP instance: %d"、"copro_literpc init success!"、"literpc_chrdev_probe success! %s: %d"。FAULT 类串经 trace_report（trace_console）出，
+     其内部按级别 _printk（未逐级核对）。
+
+=== 结论摘要 ===
+确认：MSI 32 与向量表、PL320 门铃/应答顺序、内存模式环布局与通道映射、握手字段与超时、request_ipc_channel 强制内存模式、资源表偏移与 AP 写入顺序、模板值、
+      特性位、1024 缓冲（含原厂 VRB 预填 DMA 地址）、iATU 序列与窗口表、区域表、32 位 DMA 掩码、桩返回值、LiteRPC/LiteQueue ABI、LQ 命令/回复、名字服务。
+推翻/修正：(1) lite-ipc 未就绪窗口内到达的握手请求会被缓存并在注册回调时回放，≥2 份缓存可让 AP 状态机进 3/4 → 握手失败（device-spec §6.6，低概率）；
+           (2) driver-plan "premapped + 未打补丁主线 VRB 在 dma-direct 下可用" 错误（描述符地址为 0）；
+           (3) peer_domain ≥7 / ==0 的 panic / 本地路径不可达（干净失败 -19）；
+           (4) status bit2 是 WARN 不是 BUG/panic；
+           (5) "驱动要求 BAR0 ≥ 0x9000【确认】"实为隐含需求（无检查）。
+未证明：Vivian 侧 used.len / 地址换算；用户态 literpc.so 的名字查询路径。

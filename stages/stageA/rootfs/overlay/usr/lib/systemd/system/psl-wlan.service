@@ -1,0 +1,13 @@
+[Unit]
+Description=PSL: start wpa_supplicant when wlan0 appears (no device units on the stock GKI)
+Documentation=file:///usr/lib/psl/README
+After=psl-devnodes.service
+ConditionPathExists=/etc/wpa_supplicant/wpa_supplicant-nl80211-wlan0.conf
+
+[Service]
+# exec 而不是 oneshot：wlan-watch 最多轮询 120 秒，oneshot 会让 multi-user.target（和 psl-boot-success）一直等着
+Type=exec
+ExecStart=/usr/lib/psl/wlan-watch wlan0
+
+[Install]
+WantedBy=multi-user.target

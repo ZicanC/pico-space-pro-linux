@@ -1,0 +1,21 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# 开机时按住音量键回 Android（默认 114 音量- 和 115 音量+ 都算）。放在 psl_modules 之后：
+#   - 音量+ 是设备树里的 gpio-keys（TLMM GPIO 101），gpio-keys 编在 GKI 里，TLMM 驱动是阶段 1 模块；
+#   - 音量- 是 PMIC 的 resin 键，驱动 pm8941-pwrkey / qcom-pon 由 psl_modules 从 vendor_boot ramdisk 提前加载。
+# 在 psl.key_window 秒内反复检查。注意：开机瞬间按住音量键会被 ABL 当作进 fastboot/recovery 的组合键，
+# 要在开机 logo 出现之后再按。此时只加载了阶段 1 模块，正是 Android 自己也会先加载的那批。
+run_hook() {
+	local k deadline
+	[ -n "${PSL_ANDROID_KEY:-}" ] || return 0
+	deadline=$(( $(uptime_s | cut -d. -f1) + ${PSL_KEY_WINDOW:-2} ))
+	while :; do
+		rescan
+		for k in $PSL_ANDROID_KEY; do
+			if psl-tool keyheld "$k" 2>/dev/null; then log "检测到按键 $k 按下"; boot_android "按键 $k"; fi
+		done
+		[ "$(uptime_s | cut -d. -f1)" -ge "$deadline" ] && break
+		sleep 1
+	done
+	return 0
+}

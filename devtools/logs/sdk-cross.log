@@ -1,0 +1,46 @@
+# 交叉模式（PSL_SYSROOT）：toolchain.cmake、env.sh（新版：mktemp/XDG 的 Meson 常量文件、转义）、meson-cross.ini。容器内运行，clang/lld 只装进这个一次性容器；没有在 macOS 宿主上测过。
+$ python3 bin/psl sdk run --root -w sdk/tests -- bash cross-test.sh 
+# 开始 2026-12-10 19:00:53 EST；cwd=devtools
+--- stdout ---
+[cross-test 00:00:53] 从锁定数据库安装 clang + lld（只在这个临时容器里）
+clang version 23.1.5
+LLD 23.1.5 (compatible with GNU linkers)
+[cross-test 00:00:58] 组最小 sysroot：/tmp/psl-sysroot
+  344M，11156 个文件
+[cross-test 00:00:58] 1) CMake：PSL_SYSROOT=/tmp/psl-sysroot + toolchain.cmake（交叉模式）
+-- The C compiler identification is Clang 23.1.5
+-- PSL: PSL_SDK=TRUE PSL_SDK_MODE=cross CMAKE_CROSSCOMPILING=TRUE
+-- PSL: C compiler=/usr/sbin/clang (Clang 23.1.5) target=aarch64-unknown-linux-gnu sysroot=/tmp/psl-sysroot
+-- PSL: OpenXR_DIR=/tmp/psl-sysroot/usr/lib/cmake/openxr headers=/tmp/psl-sysroot/usr/include
+-- PSL: pkg-config openxr 1.1: cflags=-I/tmp/psl-sysroot/usr/include ldflags=-L/tmp/psl-sysroot/usr/lib;-lopenxr_loader
+  [1/2] /usr/sbin/clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot    -MD -MT CMakeFiles/hello-openxr.dir/hello.c.o -MF CMakeFiles/hello-openxr.dir/hello.c.o.d -o CMakeFiles/hello-openxr.dir/hello.c.o -c /tmp/hello/hello.c
+  [2/2] : && /usr/sbin/clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot  -fuse-ld=lld -Xlinker --dependency-file=CMakeFiles/hello-openxr.dir/link.d CMakeFiles/hello-openxr.dir/hello.c.o -o hello-openxr  /tmp/psl-sysroot/usr/lib/libopenxr_loader.so.1.1.60 && :
+build/hello-openxr: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=1aaa552d96a468eb77507c3634f24bf112b16756, not stripped
+  Class:                             ELF64
+  Machine:                           AArch64
+  [    1c]  Linker: LLD 23.1.5
+  [    2f]  clang version 23.1.5
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 00:00:58]   链接用的是 sysroot 里的 libopenxr_loader：OK
+[cross-test 00:00:58]   头文件/库路径全部在 sysroot 里
+[cross-test 00:00:59] 2) env.sh（交叉模式）：CC/CXX/pkg-config
+PSL_SDK_MODE=cross
+CC=clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot
+LDFLAGS=-fuse-ld=lld
+CMAKE_TOOLCHAIN_FILE=/opt/psl-sdk/toolchain.cmake
+PKG_CONFIG_SYSROOT_DIR=/tmp/psl-sysroot PKG_CONFIG_LIBDIR=/tmp/psl-sysroot/usr/lib/pkgconfig:/tmp/psl-sysroot/usr/share/pkgconfig
+pkg-config --cflags --libs openxr: -I/tmp/psl-sysroot/usr/include -L/tmp/psl-sysroot/usr/lib -lopenxr_loader
+/tmp/hello-env: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=1aaa552d96a468eb77507c3634f24bf112b16756, not stripped
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 00:00:59] 3) Meson 交叉文件：--cross-file /tmp/psl-sdk-meson-sysroot.uFxNjj --cross-file /opt/psl-sdk/meson-cross.ini
+C compiler for the host machine: clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot (clang 23.1.5 "clang version 23.1.5")
+C linker for the host machine: clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot ld.lld 23.1.5
+Host machine cpu family: aarch64
+Host machine cpu: aarch64
+Run-time dependency openxr found: YES 1.1
+[cross-test 00:00:59]   meson 链接参数在 sysroot 里：OK
+build/hello-meson: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=d743905dec1c262b930cb29ea921d8b7f4528677, with debug_info, not stripped
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 00:00:59] 交叉模式自测通过（容器内，clang 23.1.5，最小 sysroot 复制自 SDK）
+--- 退出码 0，用时 6.57 s ---
+

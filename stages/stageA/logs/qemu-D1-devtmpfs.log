@@ -1,0 +1,54 @@
+debconf: delaying package configuration, since apt-utils is not installed
+qemu: QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)
+=== D1-device-units: console=ttyAMA0 panic=-1 psl.modules=none psl.root=label:pslroot
+PASS: D1-device-units（125s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=有
+   | psl-init: 配置: boot=auto root=label:pslroot root_mode=rw modules=none dlkm=auto fallback=auto/10s blockdev_ro=1
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: psl.modules=none：不加载模块
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: 没有 psl_meta（lpx:psl_meta），不记录启动状态
+   | psl-init: 槽位：slot_suffix=''（未给出时按 _a）
+   | psl-init: 根文件系统：label:pslroot → /dev/vda（rw,noatime）
+   | psl-init: 没有找到 var 分区（lpx:psl_var0），/var 留在根文件系统里
+   | psl-init: 没有找到 home 分区（lpx:psl_home），/home 留在根文件系统里
+   | psl-init: blockdev_ro：锁定 0 个分区、1 个整盘（mtdblock0）；保持可写： （无）
+   | psl-init: switch_root → label:pslroot（/dev/vda），init=/usr/lib/systemd/systemd
+   | [  116.748859] boottest[459]: PSL-BOOTTEST state=running
+   | [  116.818720] boottest[459]: PSL-BOOTTEST target=active
+   | [  116.880436] boottest[459]: PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [  117.029262] boottest[459]: PSL-BOOTTEST dev=tmpfs devnodes=inactive vda=/dev/vda
+   | [  117.085808] boottest[459]: PSL-BOOTTEST modules=
+   | [  117.356058] boottest[459]: PSL-BOOTTEST mounts=/ /dev/vda ext4 rw;
+   | [  117.395505] boottest[459]: PSL-BOOTTEST fwpath=
+   | [  117.493671] boottest[459]: PSL-BOOTTEST ro: vda=0
+   | [  117.667764] boottest[459]: PSL-BOOTTEST etc= var= home=
+   | [  117.717839] boottest[459]: PSL-BOOTTEST etc-write=ok upper=
+   | [  118.070444] boottest[459]: PSL-BOOTTEST swap= pstore=enabled journal-dirs=1 wpa=yes
+   | [  118.415361] boottest[459]: PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=179 pacman-q=178
+   | [  118.509362] boottest[459]: PSL-BOOTTEST rootdev-ro=0
+   | [  118.713448] boottest[459]: PSL-BOOTTEST fw: path= test= modem= mac= ini=
+   | [  118.902807] boottest[459]: PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=yes
+   | [  119.369794] boottest[459]: PSL-BOOTTEST units: devices=53 ttyAMA0=active default=multi-user.target thermal=active hw=active dump=active
+   | [  119.683346] boottest[459]: PSL-BOOTTEST jobs: timeouts=1 depfail=2 userspace=
+   | [  119.759994] boottest[459]: PSL-BOOTTEST meta= logs=
+   | [  120.093058] boottest[459]: PSL-BOOTTEST gadget=inactive udc= usb0= ttyGS0=inactive
+   | [  120.141389] boottest[754]: PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | [  120.144375] boottest[754]: PSL-BOOTTEST state: ROOT_CAND=label:pslroot
+   | [  120.146540] boottest[754]: PSL-BOOTTEST state: ROOT_DEV=/dev/vda
+   | [  120.148729] boottest[754]: PSL-BOOTTEST state: ROOT_MODE=rw
+   | [  120.150930] boottest[754]: PSL-BOOTTEST state: VAR_DEV=
+   | [  120.152276] boottest[754]: PSL-BOOTTEST state: SLOT_SUFFIX=
+   | [  120.154991] boottest[754]: PSL-BOOTTEST state: MODULES_OK=0
+   | [  120.157341] boottest[754]: PSL-BOOTTEST state: MODULES_FAIL=0
+   | [  120.159278] boottest[754]: PSL-BOOTTEST state: MODULES_BLOCKED=0
+   | [  120.161888] boottest[754]: PSL-BOOTTEST state: MODULES_DEFERRED=0
+   | [  120.164524] boottest[754]: PSL-BOOTTEST state: ANDROID_MODE=
+   | [  120.166888] boottest[754]: PSL-BOOTTEST state: FIRMWARE_PATH=
+   | [  120.169246] boottest[754]: PSL-BOOTTEST state: NO_DEVTMPFS=0
+   | [  120.170958] boottest[754]: PSL-BOOTTEST state: DLKM_DONE=0
+   | [  120.173024] boottest[754]: PSL-BOOTTEST state: BLOCKDEV_LOCKED=0+1
+   | [  120.175599] boottest[754]: PSL-BOOTTEST state: META=none
+   | [  120.291981] boottest[459]: PSL-BOOTTEST log-lines=28
+   | [  120.294799] boottest[459]: PSL-BOOTTEST done
+== QEMU 结果: PASS=1 FAIL=0

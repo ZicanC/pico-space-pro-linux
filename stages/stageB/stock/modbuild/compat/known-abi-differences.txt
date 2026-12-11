@@ -1,0 +1,19 @@
+# Types whose layout differs between the stock kernel (BTF of the Image) and the stock-compat ACK
+# tree, accepted because no out-of-tree module of this project can touch them.  One
+# "<class> <name>" per line (tools/btf_diff.py --known); the reason is in the comment above.
+#
+# pKVM hypervisor call numbers (arch/arm64 private, used only by the EL2 hypervisor and its
+# built-in host interface; vendor pKVM/IOMMU backports renumbered them)
+enum __kvm_host_smccc_func
+enum kvm_pgtable_stage2_flags
+# binder internals (drivers/android/*.h, private to the built-in binder driver)
+enum flat_binder_object_flags
+struct binder_node
+# USB gadget audio function option blocks (drivers/usb/gadget/function/u_uac*.h, private to
+# the GKI usb_f_uac1/usb_f_uac2 function drivers)
+struct f_uac1_opts
+struct f_uac2_opts
+# scheduler run queue / task group (kernel/sched/sched.h, never exposed to modules; vendor
+# hooks reach vendor data through android_oem_data/android_vendor_data only)
+struct rq
+struct task_group

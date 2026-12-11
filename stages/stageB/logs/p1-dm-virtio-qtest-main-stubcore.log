@@ -1,0 +1,98 @@
+# qtest-vivian-virtio on the DEFAULT volume after the VIRTIO merge; CORE (vspace/dw/mbox/ipc) is still a stub in the main overlay, so failures are expected, 2026-12-11T00:48:15Z
+kick mode: ring
+######## run 1
+== hooks registered by the VIRTIO layer
+  PASS  help lists a55-gate and the x-rpmsg-* hooks
+  PASS  a55-gate query -> vec11 (default)
+  PASS  published at QEMU reset (cycle 0)
+== link cycle 1: template (device-spec 8.2)
+  PASS  rsc-publish at the start of cycle 1
+  FAIL  cvdev_cnt = 1, chan_num = 4 (32-bit)
+  FAIL  shm_phys / shm_size (64-bit)
+  FAIL  peer_domain 4, peer_ipc_ep/tx/rx 0
+  FAIL  4 channels: names NUL-padded to 32 bytes, template src/dst
+  FAIL  status 0, num 0x200, align 0x10
+  PASS  0x180..0x1ff zero (vrings, bufs, brpc shm)
+  PASS  0x200..0x1fff zero (sampled)
+  FAIL  access lines carry field names (num, chan3.name+0x5, shm_phys)
+  FAIL  plain storage: 8-byte write reads back as 8/4/2/1-byte loads
+  FAIL  unaligned 4-byte load = 0x44556677 (flagged X rsc-unaligned, or split by the memory core into aligned pieces before the table)  [0x0 []]
+== 0xa55, gate vec11 (device-spec 8.5)
+  FAIL  x-ipc-force-mem -> ok
+  PASS  memory mode but vector 11 masked: no 0xa55 yet
+  FAIL  unmask 11 -> exactly one ring-2 element {0xa55}, w = 1
+  FAIL  MSI 11 delivered once  [{}]
+  FAIL  'S rsc a55 state=sent path=irq'
+  FAIL  not consumed after 2 s: MSI 11 re-sent, no new element  [{}]
+  FAIL  'a55 state=msi-retry n=1'
+  FAIL  AP reads 0xa55 from ring 2  [[]]
+  FAIL  'a55 state=consumed path=irq' before the next table access
+  FAIL  quiet window: no MSI 11, no retry, no ring-2 write for 4.5 s  [{}]
+  FAIL  second unmask in the same cycle: no second 0xa55 (rule 6)
+== virtio status sequence and vring registration (device-spec 8.3)
+  FAIL  vdev-status 0->0, 0->1, 1->3  [[]]
+  FAIL  status 0 logged as vdev-reset
+  FAIL  8-byte store at 0x198 decoded as vring0.num,vring0.align  [[]]
+  FAIL  vring0.dma write symbolized val=ap:vring0 (registered before the line, N15)  [[]]
+  FAIL  vq-setup q=0/1 ring=ap:vring0/1 num=0x200 align=0x10  [[]]
+  PASS  no X vq-geom for the template geometry
+  FAIL  DRIVER_OK -> 'vdev-ready bufs=ap:rpmsgbuf len=0x80000 num=0x200 align=0x10'  [[]]
+  FAIL  bufs_dma write val=ap:rpmsgbuf[0] (slot symbol, N3)  [[]]
+  FAIL  status reads back 7 (the model never writes 0x170)
+  PASS  no X vdev-status-seq / vdev-incomplete in the stock sequence
+  PASS  first kick vq0 (kick=ring) -> ok
+  FAIL  'S vq0 kick q=0', nothing to deliver
+== AP -> V through vq1 (device-spec 9.3, 10)
+  FAIL  vq1 used: idx 1, {id=head, len=16+5}  [(0, 0)]
+  FAIL  dst 0x404 (rsc channel, no listener) -> canonical a2v line with drop=1  [[]]
+  FAIL  'D vq1 vq-used q=1 head=0x0 buf=ap:rpmsgbuf[256] len=0x15'  [[]]
+  PASS  vq1 avail.flags NO_INTERRUPT -> no vq1 notification
+  PASS  x-rpmsg-echo 0x500 on -> ok
+  PASS  x-rpmsg-echo on again is idempotent
+  FAIL  echo reply delivered into a vq0 buffer: hdr {src 0x500, dst 0x401, rsv 0, flags 0}, payload intact, used.len 0x400  [[]]
+  FAIL  vq0 notification: ring 2 element {1} + MSI 11  [{}]
+  FAIL  'D vq0 notify q=0' and 'D vq0 vq-used q=0 ... buf=ap:rpmsgbuf[0] len=0x400'
+  FAIL  v2a line: src=0x500 dst=ape#2 raw=0x401
+  FAIL  3 messages in one kick -> 3 replies in order  [[]]
+  FAIL  one batch -> one vq0 notification, one ring-2 element, one MSI  [{}]
+  FAIL  vq1 avail.flags 0 -> vq1 notification {2}
+== V -> AP through x-rpmsg-v2a (device-spec 9.4)
+  FAIL  x-rpmsg-v2a -> ok, delivered  [[]]
+  PASS  x-rpmsg-v2a-last
+  FAIL  notification coalescing: 2 unconsumed {1} -> one element, one MSI  [w 0->0 {}]
+  FAIL  coalesced element older than 2 s: MSI re-sent, still one element  [{}]
+  FAIL  all three delivered in order
+  FAIL  1008-byte payload (MTU) delivered
+  PASS  long payload logged with 256 bytes + sha=
+  PASS  1009-byte payload refused (too-long)
+== descriptor checks (device-spec 9.1, 9.3)
+  FAIL  NEXT flag: X vq-chain, first descriptor still processed
+  FAIL  addr outside bufs: X vq-addr, not dispatched, returned with used.len 0
+  FAIL  len > 1024: X vq-len, not dispatched, returned with used.len 0
+  FAIL  WRITE flag on vq1: X vq-flags, not dispatched, returned with used.len 0
+  FAIL  hdr.len > len - 16: X vq-hdr, not dispatched, returned with used.len 0
+  FAIL  all 5 descriptors returned to the used ring  [0 -> 0]
+== vdev reset (status 0) and link down
+  FAIL  vdev-reset logged
+  FAIL  kick after reset: X vq1 vq-kick-idle
+  PASS  V->AP while the vdev is reset: queued (ok)
+  FAIL  link down: queued V->AP message dropped 'X rpmsg rpmsg-v2a-flush n=1 why=link'
+  PASS  V->AP while link down -> link-down
+== link cycle 2: republish, vec11 gate timeout, pending FIFO
+  PASS  rsc-publish cycle=2
+  PASS  republish cleared status and 0x180..0x1df
+  FAIL  template intact after republish
+  FAIL  vector 11 unmasked all along (no transition this cycle): gate stays closed
+  FAIL  a55-vec11-timeout (5 s) -> 'X rsc a55-gate-timeout', 0xa55 sent path=irq
+  FAIL  6 sent, 4 AP buffers: 4 delivered, 2 queued, 6 v2a lines logged at send time
+Traceback (most recent call last):
+  File "/stageb/qemu/test/qtest-vivian-virtio.py", line 603, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/stageb/qemu/test/qtest-vivian-virtio.py", line 595, in main
+    digests.append(run(check, f"{OUT}/qtest-virtio-{KICK}-{n}.transcript"))
+                   ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/stageb/qemu/test/qtest-vivian-virtio.py", line 491, in run
+    q.writew(ap.ring[0] + LAY["avail"] + 4 + 2 * 4, got[0][6])
+                                                    ~~~^^^
+IndexError: list index out of range

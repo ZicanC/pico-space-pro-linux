@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# A3：构建 Arch Linux ARM aarch64 rootfs（ext4 镜像 + 校验和 + 包版本清单）。
+# 用法:
+#   rootfs/build-rootfs.sh --relock     # 刷新同步数据库，解析依赖，下载包，写 packages.lock
+#   rootfs/build-rootfs.sh              # 按 packages.lock 精确重建（默认）
+# 环境变量:
+#   PSL_WITH_STOCK_MODULES=1  把原厂 vendor_dlkm/system_dlkm 模块放进镜像（产物含专有文件，只能本地用）
+#   PSL_DEV_AUTOLOGIN=0       去掉串口 root 自动登录
+#   rootfs/authorized_keys.local 存在时装进默认用户的 ~/.ssh/authorized_keys（该文件不入库）
+source "$(dirname "$0")/../env.sh"
+MODE=build; [ "${1:-}" = "--relock" ] && MODE=relock
+HOST_IMG=$("$STAGEA_DIR/rootfs/fetch-bootstrap.sh" | tail -1)
+log "宿主镜像: $HOST_IMG"
+
+OUT="$OUT_DIR/rootfs"; mkdir -p "$OUT"
+EXTRA=()
+if [ "${PSL_WITH_STOCK_MODULES:-0}" = 1 ]; then
+  strings "$PSL_BOOT_DIR/boot/kernel" | sed -n 's/^Linux version \([^ ]*\).*/\1/p' | head -1 > "$STAGEA_DIR/rootfs/.kver"
+  EXTRA+=(-v "$PSL_FS_DIR:/stock:ro" -e PSL_WITH_STOCK_MODULES=1)
+fi
+"${DOCKER[@]}" run --rm --privileged --platform "$DOCKER_PLATFORM" \
+  -v "$STAGEA_DIR/rootfs:/src:ro" -v "$CACHE_DIR:/cache" -v "$OUT:/out" \
+  -e PSL_DEV_AUTOLOGIN="${PSL_DEV_AUTOLOGIN:-1}" ${EXTRA[@]+"${EXTRA[@]}"} \
+  "$HOST_IMG" /src/in-container/mkrootfs.sh "$MODE"
+if [ "$MODE" = relock ]; then mv "$OUT/packages.lock" "$STAGEA_DIR/rootfs/packages.lock"; log "已更新 rootfs/packages.lock"; fi
+[ "$MODE" = build ] && { cat "$OUT/SHA256SUMS"; cat "$OUT/build-info.txt"; }

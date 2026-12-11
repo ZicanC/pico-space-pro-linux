@@ -1,0 +1,35 @@
+# function  mangled canonical function type (clang kCFI, integers normalized)
+# The kCFI id in front of each function must equal tools/kcfi_hash.py of the mangled name.
+# module_init/module_exit functions only survive as the init_module/cleanup_module aliases.
+init_module        _ZTSFu3i32vE.normalized
+cleanup_module        _ZTSFvvE.normalized
+psl_probe              _ZTSFu3i32P15platform_deviceE.normalized
+psl_remove             _ZTSFvP15platform_deviceE.normalized
+psl_open               _ZTSFu3i32P5inodeP4fileE.normalized
+psl_release            _ZTSFu3i32P5inodeP4fileE.normalized
+psl_stats_open         _ZTSFu3i32P5inodeP4fileE.normalized
+psl_read               _ZTSFu3i64P4filePu2u8u3u64PS_E.normalized
+psl_write              _ZTSFu3i64P4filePKu2u8u3u64PS_E.normalized
+psl_llseek             _ZTSFu3i64P4fileS_u3i32E.normalized
+psl_poll               _ZTSFu3u32P4fileP17poll_table_structE.normalized
+psl_ioctl              _ZTSFu3i64P4fileu3u32u3u64E.normalized
+psl_mmap               _ZTSFu3i32P4fileP14vm_area_structE.normalized
+psl_vm_open            _ZTSFvP14vm_area_structE.normalized
+psl_vm_close           _ZTSFvP14vm_area_structE.normalized
+psl_vm_fault           _ZTSFu3u32P8vm_faultE.normalized
+psl_work_fn            _ZTSFvP11work_structE.normalized
+psl_dwork_fn           _ZTSFvP11work_structE.normalized
+psl_timer_fn           _ZTSFvP10timer_listE.normalized
+psl_hrtimer_fn         _ZTSF15hrtimer_restartP7hrtimerE.normalized
+psl_tasklet_fn         _ZTSFvP14tasklet_structE.normalized
+psl_irq_work_fn        _ZTSFvP8irq_workE.normalized
+psl_thread_fn          _ZTSFu3i32PvE.normalized
+psl_rcu_cb             _ZTSFvP13callback_headE.normalized
+psl_param_set          _ZTSFu3i32PKu2u8PK12kernel_paramE.normalized
+psl_param_get          _ZTSFu3i32Pu2u8PK12kernel_paramE.normalized
+level_show             _ZTSFu3i64P6deviceP16device_attributePu2u8E.normalized
+level_store            _ZTSFu3i64P6deviceP16device_attributePKu2u8u3u64E.normalized
+psl_stats_show         _ZTSFu3i32P8seq_filePvE.normalized
+psl_ops_mul            _ZTSFu3i32S_S_E.normalized
+psl_ops_name           _ZTSFPKu2u8vE.normalized
+psl_ops_count_peer_call _ZTSFvvE.normalized

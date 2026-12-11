@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-2.0
+# Build with drivers/build.sh {mainline|stock}: it stages include/, psl_compat.h
+# and the generated psl_target.mk (target define + KERNELRELEASE cross-check)
+# next to this file before calling the target's build-ext-module.sh.
+#
+# Two modules, both targets:
+#   psl_litequeue.ko       B5: /dev/lq + debugfs psl_litequeue/
+#   psl_vivian_testctl.ko  AP-side test controls of OUR stack (debugfs
+#                          psl_copro_testctl/stall); it lives here
+#                          because drivers/build.sh builds psl_copro_testctl/
+#                          for the stock target only (the stock-stack helper).
+-include $(src)/psl_target.mk
+ifeq ($(PSL_TARGET),)
+$(error psl_litequeue: build through drivers/build.sh (psl_target.mk missing))
+endif
+ccflags-y += -I$(src)/include -I$(src)
+obj-m += psl_litequeue.o psl_vivian_testctl.o

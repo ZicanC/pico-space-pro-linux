@@ -1,0 +1,56 @@
+#!/bin/bash
+# psl-app-run：带 OpenXR 环境运行应用（psl run / gdb / strace 在目标上经它启动应用）。PSL 开发层（psl-devkit）。
+#
+#   psl-app-run [选项] [--] <程序> [参数…]
+#     -n, --print-env   只打印将要使用的环境，不运行
+#     -q, --quiet       不打印警告
+#
+#   XR_RUNTIME_JSON   未设置时用 /etc/xdg/openxr/1/active_runtime.json（monado-pico 安装的激活运行时）
+#   XDG_RUNTIME_DIR   未设置时用 /run/user/<uid>（Monado 的 IPC 套接字 monado_comp_ipc 在这里；
+#                     SSH 登录会话由 pam_systemd 设置，cron/su 等场合可能没有）
+# 其它环境原样传给程序。程序找不到时退出码 127。
+set -euo pipefail
+
+ACTIVE_RUNTIME=/etc/xdg/openxr/1/active_runtime.json
+print_env=0
+quiet=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -n|--print-env) print_env=1; shift ;;
+    -q|--quiet) quiet=1; shift ;;
+    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --) shift; break ;;
+    -*) echo "psl-app-run: 未知选项 $1（--help 查看用法）" >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
+
+warn() { [ "$quiet" = 1 ] || echo "psl-app-run: 警告: $*" >&2; }
+
+export XR_RUNTIME_JSON="${XR_RUNTIME_JSON:-$ACTIVE_RUNTIME}"
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+  export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+fi
+
+if [ ! -e "$XR_RUNTIME_JSON" ]; then
+  warn "没有 OpenXR 运行时清单 $XR_RUNTIME_JSON（装 monado-pico：psl devkit install）"
+fi
+if [ ! -d "$XDG_RUNTIME_DIR" ]; then
+  warn "$XDG_RUNTIME_DIR 不存在：这个用户没有登录会话，也没有 linger（loginctl enable-linger）"
+elif [ ! -S "$XDG_RUNTIME_DIR/monado_comp_ipc" ]; then
+  warn "$XDG_RUNTIME_DIR/monado_comp_ipc 不存在：Monado 没有在监听（systemctl --user status monado.socket）"
+fi
+
+if [ "$print_env" = 1 ]; then
+  printf 'XR_RUNTIME_JSON=%s\nXDG_RUNTIME_DIR=%s\n' "$XR_RUNTIME_JSON" "$XDG_RUNTIME_DIR"
+  exit 0
+fi
+if [ $# -eq 0 ]; then
+  echo "用法：psl-app-run [-n] [-q] [--] <程序> [参数…]" >&2
+  exit 2
+fi
+if ! command -v -- "$1" >/dev/null 2>&1; then
+  echo "psl-app-run: 找不到程序 $1" >&2
+  exit 127
+fi
+exec "$@"

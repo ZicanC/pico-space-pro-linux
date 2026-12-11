@@ -1,0 +1,24 @@
+# stock/bringup：P1 启动运行器（原厂内核 / 主线内核 + vivian-ep）
+
+P1-0 的正式脚本（取代 `out/critic-emu/run-p10.sh`）。两份运行器共用 `lib.sh`：构建 initramfs → 固定版本 QEMU（`qemu/run-qemu.sh`）带 `vivian-ep` 启动 → 串口日志 `logs/<名字>.log` + transcript → 判定。
+
+| 脚本 | 内核 | 模块 | DT |
+|---|---|---|---|
+| `run-stock.sh` | 原厂 GKI Image（`/fw/boot/boot/kernel`，按路径引用） | `stock/boot/copro-modules.order`，两行 `#STUB` 换成 `out/modbuild/stubs/{psl_ipc_logging_stub,psl_msm_pcie_stub}`，`#OPT` 去掉；`--modules` 可换 | 拓扑 0：`out/dts/virt-copro.dtb`（`-smp 2`）/ `virt-copro-smp1.dtb`（`--icount`）；拓扑 2：首次自动生成 `out/bringup/dts/virt-copro-topo2-smp<N>.dtb`。DTB 的 `.args` 必须与本次机器参数一致，否则拒绝运行 |
+| `run-mainline.sh` | `out/kernel/<variant>/Image`（`--variant base\|debug`） | `out/drivers/mainline/<variant>/modules.list` → `out/drivers/mainline/modules.list` → 只有该变体的 `rpmsg_ns.ko` | QEMU 内建 DT（驱动按 PCI ID 绑定，不需要 DT）；`--dtb` 可换 |
+
+公共选项（`--help` 有全文）：`--icount`（确定性配方：`-icount shift=0,sleep=off -smp 1 -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm` + `-smp 1` DTB + 内核选项 `norandmaps`）、`--topo 0|2`（0 = 00:02.0 根总线；2 = 根端口 + 交换机，04:00.0）、`--transcript FILE|none`、`--payload DIR|none`、`--payload-bin ELF`（`build-initramfs.sh -B`）、`--modules FILE|none`、`--extra-qemu ARGS`、`--device-props 'k=v,…'`、`--qemu-volume NAME`（私有设备模型构建）、`--log NAME`、`--workdir DIR`（默认 `out/bringup/<NAME>`，必须在 `out/` 下）、`--append`、`--wait S`、`--timeout S`、`--dtb`、`--smp`、`--no-device`、`--expect REGEX`（可重复，纳入判定）、`--dry-run`。
+
+日志：`# ` 开头 = 运行参数与输入的 sha256；中间 = 串口原样（去 CR/NUL，屏蔽签名密钥 ID 与邮箱）；`[bringup]` 开头 = 退出码、墙钟、信息项、`--expect` 结果、transcript 行数与 sha256、`verdict=PASS|FAIL`。比较两次运行：`diff <(grep -av -e '^# ' -e '^\[bringup\]' A.log) <(grep -av -e '^# ' -e '^\[bringup\]' B.log)`。
+
+退出码：0 = PASS（有 `psl-init: done`、无 `Kernel panic`、QEMU 退出码 0、`--expect` 全部命中）；3 = FAIL；124 = QEMU 超时；2 = 用法错误。
+
+默认 payload（`payload/run.sh`）：开始时打印端点状态与 `psl-pci`；之后 `bringup.wait` 秒内每秒报告 `/dev` 新增/消失的节点（常驻 `mdev -d` 创建）与原厂 LiteQueue debugfs 状态变化；最后打印 MSI、`/proc/interrupts`、rpmsg / auxiliary 设备、关键节点、COPRO 表前 5 行。端点 BDF 由运行器经 `bringup.bdf=` 传入。
+
+证据（2026-12-10）【确认】：
+- P1-0 基线 `run-stock.sh --icount --wait 140`：`logs/p1-infra-p10-baseline.log`（+`-b` 复跑）、transcript `logs/p1-infra-p10-baseline{,-b}.transcript`、汇总 `logs/p1-infra-p10-summary.log`：13/13、`copro PCI driver probed successfully.`、`MSI … enabled_vectors=32 (MME=5)`、LiteQueue 51 次尝试后上线、`/dev/lq` 在 payload 期间出现（t+78 s）、握手 123.9 s 超时、无 oops；两次运行串口日志与 transcript 逐字节相同。
+- 注意设备模型版本：共享 volume `psl-stageb-qemu` 在本任务期间（23:52:35Z）被设备模型工作重建。上面的基线跑在重建后的（未完成的）模型上；在骨架模型（= P0 critic 用的）上的同一基线与 critic 的对照（transcript 访问多重集合相同，仅一条 MSI 屏蔽写因模块顺序换位）记录在 `logs/p1-infra-p10-summary-skeleton.log`，其原始日志已被覆盖、骨架源码已不存在。日志头 `# qemu:` 行记录二进制 sha256 与构建时间：比较两次运行前先核对它；要固定模型请用私有 volume（`--qemu-volume`）。
+- 拓扑 2：`logs/p1-infra-p10-topo2.log`（04:00.0，32 MSI）；非 icount：`logs/p1-infra-p10-noicount.log`。
+- 主线：`logs/p1-infra-mainline-enum.log`（00:02.0 `1e93:100b` 已枚举、无驱动）、`logs/p1-infra-mainline-enum-topo2.log`；initramfs 特性 `logs/p1-infra-initramfs-*.log`。
+
+`lists/p10-critic.list`：critic 当时的模块顺序（复现用）。

@@ -1,0 +1,53 @@
+[assets 00:05:29] 伪 vendor_boot ramdisk（第一阶段模块，路径 /lib/modules）
+[assets 00:05:29] 伪 system_dlkm（erofs，路径 /system/lib/modules）/ vendor_dlkm（ext4，路径 /vendor/lib/modules）/ vendor（erofs）
+[assets 00:05:30] 测试用 rootfs 副本（注入 psl-boottest.service）
+[assets 00:05:35] 只读根（erofs，参照 SteamOS 的只读 rootfs；原厂 GKI 没有 btrfs，但有 EROFS）+ var/home 镜像
+[assets 00:05:42] super.img（AOSP lpmake，真实的 liblp 格式）
+12-11 00:05:42.636   347   347 I lpmake  : builder.cpp:1079 [liblp] Partition system_dlkm_a will resize from 0 bytes to 1048576 bytes
+12-11 00:05:42.637   347   347 I lpmake  : builder.cpp:1079 [liblp] Partition vendor_dlkm_a will resize from 0 bytes to 16777216 bytes
+12-11 00:05:42.637   347   347 I lpmake  : builder.cpp:1079 [liblp] Partition vendor_a will resize from 0 bytes to 1048576 bytes
+12-11 00:05:42.637   347   347 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root0 will resize from 0 bytes to 4294967296 bytes
+12-11 00:05:42.637   347   347 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root1 will resize from 0 bytes to 392167424 bytes
+12-11 00:05:42.637   347   347 I lpmake  : builder.cpp:1079 [liblp] Partition psl_var1 will resize from 0 bytes to 201326592 bytes
+12-11 00:05:42.637   347   347 I lpmake  : builder.cpp:1079 [liblp] Partition psl_home will resize from 0 bytes to 33554432 bytes
+12-11 00:05:42.637   347   347 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta will resize from 0 bytes to 16777216 bytes
+12-11 00:05:42.637   347   347 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_next will resize from 0 bytes to 16777216 bytes
+12-11 00:05:42.637   347   347 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_tries will resize from 0 bytes to 16777216 bytes
+12-11 00:05:42.637   347   347 I lpmake  : builder.cpp:1079 [liblp] Partition system_a-cow will resize from 0 bytes to 1048576 bytes
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+12-11 00:05:53.221   349   349 I lpmake  : builder.cpp:1079 [liblp] Partition system_dlkm_a will resize from 0 bytes to 1048576 bytes
+12-11 00:05:53.221   349   349 I lpmake  : builder.cpp:1079 [liblp] Partition system_a-cow will resize from 0 bytes to 1048576 bytes
+Invalid sparse file format at header magic
+[assets 00:05:53] 测试磁盘
+[assets 00:06:34] 4K 扇区盘
+12-11 00:06:34.444   412   412 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta will resize from 0 bytes to 16777216 bytes
+Invalid sparse file format at header magic
+[assets 00:06:35] 回退测试用的伪 /init.android
+total 9179364
+drwxr-xr-x 17 root root        544 Dec 11 00:06 .
+drwxr-xr-x 26 root root       4096 Dec 11 00:05 ..
+-rw-r--r--  1 root root   67108864 Dec 11 00:06 disk-4k.img
+-rw-r--r--  1 root root   41943040 Dec 11 00:06 disk-fw-vab.img
+-rw-r--r--  1 root root   41943040 Dec 11 00:06 disk-fw.img
+-rw-r--r--  1 root root   37748736 Dec 11 00:06 disk-norootfs.img
+-rw-r--r--  1 root root   14680064 Dec 11 00:05 disk-super-cow.img
+-rw-r--r--  1 root root 5012193280 Dec 11 00:05 disk-super.img
+-rw-r--r--  1 root root 4294967296 Dec 11 00:06 disk-usb.img
+-rw-r--r--  1 root root 4433379328 Dec 11 00:06 disk-userdata.img
+-rw-r--r--  1 root root       1032 Dec 11 00:06 fake-android.cpio.lz4
+-rw-r--r--  1 root root  391540736 Dec 11 00:05 rootfs-test.erofs
+-rw-r--r--  1 root root 4294967296 Dec 11 00:05 rootfs-test.ext4
+-rw-r--r--  1 root root 5007998976 Dec 11 00:05 super.img
+-rw-r--r--  1 root root       3013 Dec 11 00:05 super.lpdump.txt
+drwxr-xr-x 18 root root        576 Dec 11 00:06 tree
+-rw-r--r--  1 root root     204363 Dec 11 00:05 vendor_ramdisk.cpio.lz4
+[assets 00:06:35] 完成

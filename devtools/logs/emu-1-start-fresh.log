@@ -1,0 +1,29 @@
+# 清掉上一轮的 emu-share-demo（快照还被 emu-dev 用着，应保留）  2026-12-11T00:05:47Z
+$ bin/psl emu reset --name emu-share-demo
+[psl 19:05:47] 模拟器 emu-share-demo 没有在运行
+[psl 19:05:47] 已删除实例目录 out/emu/emu-share-demo
+[退出码 0]
+$ ls out/emu out/emu/_base: out/emu: _base _cache _lock emu-dev  out/emu/_base: rootfs-b35b37a875dfb07a.ext4 
+
+# psl emu start --name emu-dev --ssh-port 2250 --fresh（默认后端 copro-sim；实例正在运行：--fresh 先关机、删实例、注销目标；启动后清理没人用的快照/缓存）  2026-12-11T00:05:47Z
+# psl/emu.py sha256 6effc75fcf20cf85；docker VM loadavg: 2.48 2.86 2.62 2/353 6
+# stageA rootfs: b35b37a875dfb07a
+$ bin/psl emu start --name emu-dev --ssh-port 2250 --fresh
+[psl 19:05:48] 关机：ssh sudo systemctl poweroff
+[psl 19:05:58] 模拟器 emu-dev 已停止（用时 9 秒，QEMU 退出码 0），容器已删除
+[psl 19:05:58] 警告: 默认共享目录 out/emu/emu-dev/share 里的 2 个文件也会删除
+[psl 19:05:58] 已删除实例目录 out/emu/emu-dev
+[psl 19:05:58] 已注销目标 emu:emu-dev
+[psl 19:05:58] 复用 rootfs 快照 out/emu/_base/rootfs-b35b37a875dfb07a.ext4（sha256 b35b37a875df，别的实例也在用或刚用过）
+[psl 19:05:59] 已创建覆盖层 out/emu/emu-dev/root.qcow2 → out/emu/_base/rootfs-b35b37a875dfb07a.ext4（只读后备）
+[psl 19:05:59] 启动模拟器 emu-dev（后端 copro-sim，4 核 / 2048 MiB，TCG；SSH 端口 2250）
+[psl 19:06:32] SSH 可用：启动到 SSH 用了 33.6 秒
+模拟器 emu-dev 已启动（后端 copro-sim，local）：启动到 SSH 可用 33.6 秒
+  目标：emu:emu-dev       psl shell -t emu:emu-dev
+  宿主：ssh -i ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/keys/psl_ed25519 -p 2250 psl@127.0.0.1
+  容器（docker 网络 psl-net）：psl@psl-emu-emu-dev:2250
+  共享目录：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/emu-dev/share → 客体 /mnt/host
+  串口：psl emu console --name emu-dev（日志 out/emu/emu-dev/serial.log）
+  停止：psl emu stop --name emu-dev
+[退出码 0]
+# out/emu 之后: out/emu: _base _cache _lock emu-dev  out/emu/_base: rootfs-b35b37a875dfb07a.ext4  out/emu/_cache: vendor-ramdisk-ab69f3b2b623181d.cpio.lz4 vendor-ramdisk-ab69f3b2b623181d.json 

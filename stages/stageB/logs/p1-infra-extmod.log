@@ -1,0 +1,119 @@
+### build-ext-module.sh evidence run 2026-12-10T23:41:42Z, build-ext-module.sh sha256 7acc4d89a375473c
+### [base] hello_stageb: WERROR=1 KMI_STRICT=1 build-ext-module.sh kernel/test/hello out/kernel/base/test/hello base W=1 C=1
+[23:41:42] aux: CONFIG_AUXILIARY_BUS=y, exports present: auxiliary_device_init __auxiliary_device_add __auxiliary_driver_register auxiliary_driver_unregister
+[23:41:42] extmod: /stageb/kernel/test/hello -> /stageb/out/kernel/base/test/hello against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-base'
+  CC [M]  /stageb/out/kernel/base/test/hello/build/hello_stageb.o
+  CHECK   /stageb/out/kernel/base/test/hello/build/hello_stageb.c
+  MODPOST /stageb/out/kernel/base/test/hello/build/Module.symvers
+  CC [M]  /stageb/out/kernel/base/test/hello/build/hello_stageb.mod.o
+  CC [M]  /stageb/out/kernel/base/test/hello/build/.module-common.o
+  LD [M]  /stageb/out/kernel/base/test/hello/build/hello_stageb.ko
+make[1]: Leaving directory '/kbuild/out-base'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[23:41:44] extmod: hello_stageb.ko 36400 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends ''
+[23:41:44] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+[23:41:44] kmi: hello_stageb.ko: 60 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+[23:41:44] extmod: 0 warning/error lines in the build log
+[23:41:44] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+### [base] RESULT hello_stageb: PASS
+### [base] kmi_neg: KMI_STRICT=1 build-ext-module.sh kernel/test/kmi_neg out/kernel/base/test/kmi_neg base (must fail)
+[23:41:44] aux: CONFIG_AUXILIARY_BUS=y, exports present: auxiliary_device_init __auxiliary_device_add __auxiliary_driver_register auxiliary_driver_unregister
+[23:41:44] extmod: /stageb/kernel/test/kmi_neg -> /stageb/out/kernel/base/test/kmi_neg against /kbuild/out-base (6.12.58-stageb), make args: none
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-base'
+  CC [M]  /stageb/out/kernel/base/test/kmi_neg/build/kmi_neg.o
+  MODPOST /stageb/out/kernel/base/test/kmi_neg/build/Module.symvers
+  CC [M]  /stageb/out/kernel/base/test/kmi_neg/build/kmi_neg.mod.o
+  CC [M]  /stageb/out/kernel/base/test/kmi_neg/build/.module-common.o
+  LD [M]  /stageb/out/kernel/base/test/kmi_neg/build/kmi_neg.ko
+make[1]: Leaving directory '/kbuild/out-base'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[23:41:45] extmod: kmi_neg.ko 5360 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends ''
+[23:41:45] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+[23:41:45] kmi: kmi_neg.ko: 1 undefined symbols, 1 not importable by an unsigned module on the stock GKI: uio_event_notify(absent)
+[23:41:45] ERROR: KMI_STRICT=1 and 1 imported symbols are not importable on the stock GKI (protected = EACCES, absent = not exported)
+### [base] RESULT kmi_neg: PASS (rejected as expected)
+### [base] auxbus: WERROR=1 KMI_STRICT=1 build-ext-module.sh kernel/test/auxbus out/kernel/base/test/auxbus base W=1 C=1
+[23:41:45] aux: CONFIG_AUXILIARY_BUS=y, exports present: auxiliary_device_init __auxiliary_device_add __auxiliary_driver_register auxiliary_driver_unregister
+[23:41:45] extmod: /stageb/kernel/test/auxbus -> /stageb/out/kernel/base/test/auxbus against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-base'
+  CC [M]  /stageb/out/kernel/base/test/auxbus/build/psl_auxtest.o
+  CHECK   /stageb/out/kernel/base/test/auxbus/build/psl_auxtest.c
+  MODPOST /stageb/out/kernel/base/test/auxbus/build/Module.symvers
+  CC [M]  /stageb/out/kernel/base/test/auxbus/build/psl_auxtest.mod.o
+  CC [M]  /stageb/out/kernel/base/test/auxbus/build/.module-common.o
+  LD [M]  /stageb/out/kernel/base/test/auxbus/build/psl_auxtest.ko
+make[1]: Leaving directory '/kbuild/out-base'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[23:41:46] extmod: psl_auxtest.ko 13384 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends ''
+[23:41:46] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+[23:41:46] kmi: psl_auxtest.ko: 15 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+[23:41:46] extmod: 0 warning/error lines in the build log
+[23:41:46] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+### [base] RESULT auxbus: PASS
+### [debug] hello_stageb: WERROR=1 KMI_STRICT=1 build-ext-module.sh kernel/test/hello out/kernel/debug/test/hello debug W=1 C=1
+[23:41:46] aux: CONFIG_AUXILIARY_BUS=y, exports present: auxiliary_device_init __auxiliary_device_add __auxiliary_driver_register auxiliary_driver_unregister
+[23:41:46] extmod: /stageb/kernel/test/hello -> /stageb/out/kernel/debug/test/hello against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-debug'
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.o
+  CHECK   /stageb/out/kernel/debug/test/hello/build/hello_stageb.c
+  MODPOST /stageb/out/kernel/debug/test/hello/build/Module.symvers
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.mod.o
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/.module-common.o
+  LD [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.ko
+make[1]: Leaving directory '/kbuild/out-debug'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[23:41:48] extmod: hello_stageb.ko 60472 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends ''
+[23:41:48] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+[23:41:48] kmi: hello_stageb.ko: 83 undefined symbols, 25 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_read(absent) __kasan_check_write(absent) __might_fault(absent) __might_sleep(absent) __ubsan_handle_out_of_bounds(absent) __virt_to_phys(absent) debug_dma_map_single(absent) debug_dma_mapping_error(absent) lockdep_init_map_type(absent) mutex_lock_nested(absent) trace_hardirqs_off(absent) trace_hardirqs_on(absent) warn_bogus_irq_restore(absent)
+[23:41:48] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+[23:41:48] extmod: 0 warning/error lines in the build log
+[23:41:48] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+### [debug] RESULT hello_stageb: PASS
+### [debug] kmi_neg: KMI_STRICT=1 build-ext-module.sh kernel/test/kmi_neg out/kernel/debug/test/kmi_neg debug (must build, report only)
+[23:41:48] aux: CONFIG_AUXILIARY_BUS=y, exports present: auxiliary_device_init __auxiliary_device_add __auxiliary_driver_register auxiliary_driver_unregister
+[23:41:48] extmod: /stageb/kernel/test/kmi_neg -> /stageb/out/kernel/debug/test/kmi_neg against /kbuild/out-debug (6.12.58-stageb-debug), make args: none
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-debug'
+  CC [M]  /stageb/out/kernel/debug/test/kmi_neg/build/kmi_neg.o
+  MODPOST /stageb/out/kernel/debug/test/kmi_neg/build/Module.symvers
+  CC [M]  /stageb/out/kernel/debug/test/kmi_neg/build/kmi_neg.mod.o
+  CC [M]  /stageb/out/kernel/debug/test/kmi_neg/build/.module-common.o
+  LD [M]  /stageb/out/kernel/debug/test/kmi_neg/build/kmi_neg.ko
+make[1]: Leaving directory '/kbuild/out-debug'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[23:41:49] extmod: kmi_neg.ko 6088 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends ''
+[23:41:49] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+[23:41:49] kmi: kmi_neg.ko: 1 undefined symbols, 1 not importable by an unsigned module on the stock GKI: uio_event_notify(absent)
+[23:41:49] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+[23:41:49] extmod: 0 warning/error lines in the build log
+[23:41:49] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+### [debug] RESULT kmi_neg: PASS (built, KMI miss reported)
+### [debug] auxbus: WERROR=1 KMI_STRICT=1 build-ext-module.sh kernel/test/auxbus out/kernel/debug/test/auxbus debug W=1 C=1
+[23:41:49] aux: CONFIG_AUXILIARY_BUS=y, exports present: auxiliary_device_init __auxiliary_device_add __auxiliary_driver_register auxiliary_driver_unregister
+[23:41:49] extmod: /stageb/kernel/test/auxbus -> /stageb/out/kernel/debug/test/auxbus against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-debug'
+  CC [M]  /stageb/out/kernel/debug/test/auxbus/build/psl_auxtest.o
+  CHECK   /stageb/out/kernel/debug/test/auxbus/build/psl_auxtest.c
+  MODPOST /stageb/out/kernel/debug/test/auxbus/build/Module.symvers
+  CC [M]  /stageb/out/kernel/debug/test/auxbus/build/psl_auxtest.mod.o
+  CC [M]  /stageb/out/kernel/debug/test/auxbus/build/.module-common.o
+  LD [M]  /stageb/out/kernel/debug/test/auxbus/build/psl_auxtest.ko
+make[1]: Leaving directory '/kbuild/out-debug'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[23:41:51] extmod: psl_auxtest.ko 19352 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends ''
+[23:41:51] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 0 KBUILD_EXTRA_SYMBOLS file(s)
+[23:41:51] kmi: psl_auxtest.ko: 22 undefined symbols, 7 not importable by an unsigned module on the stock GKI: __asan_load8_noabort(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) mutex_destroy(absent)
+[23:41:51] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+[23:41:51] extmod: 0 warning/error lines in the build log
+[23:41:51] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+### [debug] RESULT auxbus: PASS
+### [base] aux fail-fast: KMI_STRICT=1 against a tree without the auxiliary bus (must fail before make)
+[23:41:51] ERROR: KMI_STRICT=1: kernel 6.12.58-stageb lacks the auxiliary bus: auxiliary_device_init __auxiliary_device_add __auxiliary_driver_register auxiliary_driver_unregister (CONFIG_AUXILIARY_BUS not =y); rebuild it with kernel/build-kernel.sh base (Kconfig.stageb selects AUXILIARY_BUS)
+### [base] RESULT aux fail-fast: PASS (rejected as expected)
+### EXTMOD-CHECK PASS

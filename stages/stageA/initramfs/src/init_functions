@@ -1,0 +1,554 @@
+# shellcheck shell=sh
+# SPDX-License-Identifier: GPL-2.0-only
+# PSL initramfs 公共函数。命名和阶段沿用 mkinitcpio（run_hookfunctions、launch_interactive_shell、
+# /new_root、break=），以便以后（A1 自编内核有 devtmpfs 时）把 /hooks 迁到 mkinitcpio。
+# 注意：busybox sh 的变量默认是全局的，函数里要用 local，递归函数尤其如此。
+
+PSL_VERSION="@PSL_VERSION@"
+NEWROOT=/new_root
+R=/run/psl
+LOG=$R/initramfs.log
+MOD_OK=0; MOD_FAIL=0; MOD_SKIP=0; MOD_DEFER=0; DLKM_DONE=0; NO_DEVTMPFS=0
+ROOT_DEV=; ROOT_CAND=; SUPER_DEV=; SLOT_SUFFIX=; ANDROID_MODE=; ANDROID_ALARMBOOT=
+
+# ---------- 日志 ----------
+uptime_s() { cut -d' ' -f1 /proc/uptime 2>/dev/null; }
+klog() { echo "<$1>psl-init: $2" > /dev/kmsg 2>/dev/null; }
+log() {
+	echo "[$(uptime_s)] $*" >> "$LOG" 2>/dev/null
+	klog 6 "$*"
+	[ "${PSL_QUIET:-0}" = 1 ] || echo "psl-init: $*" > /dev/console 2>/dev/null
+}
+msg() { log "$@"; }
+warn() {
+	echo "[$(uptime_s)] WARN: $*" >> "$LOG" 2>/dev/null
+	klog 4 "WARN: $*"
+	echo "psl-init: WARN: $*" > /dev/console 2>/dev/null
+}
+err() { warn "$@"; }
+# 把日志写进 pstore 的 pmsg（原厂 GKI：CONFIG_PSTORE_PMSG=y、PSTORE_RAM=y），重启后可从
+# /sys/fs/pstore/pmsg-ramoops-0 读到——没有串口时最可靠的事后日志。只在交接/回退前写一次。
+pmsg_log() {
+	[ "${PSL_PMSG_LOG:-1}" = 1 ] && [ -c /dev/pmsg0 ] || return 0
+	{ echo "=== PSL initramfs $PSL_VERSION: $*"; cat "$LOG"; } > /dev/pmsg0 2>/dev/null
+	return 0
+}
+# 交接或回退前保存日志：pmsg（重启后可读）+ psl_meta/logs（参照 SteamOS 把 initrd 日志导入 journal 的做法，
+# PSL 没有 journal 可用时也能事后翻看）。保留最近 5 次。
+persist_log() {
+	local n old
+	pmsg_log "$*"
+	grep -q " $R/meta " /proc/mounts 2>/dev/null || return 0
+	mkdir -p "$R/meta/logs"
+	n=$(sed -n 's/^BOOT_COUNT=//p' "$R/meta/bootstate" 2>/dev/null | tail -1)
+	n=$(num_or "$n" 0)
+	# 每份最多约 1.3 MiB（psl.debug 的 set -x 日志可能很大，psl_meta 只有十几 MiB）
+	{ echo "=== $*"; tail -c 1048576 "$LOG"; echo "=== modules"; tail -c 262144 "$R/modules.log" 2>/dev/null; } > "$R/meta/logs/boot-${n:-0}.log"
+	# 按修改时间只留最新的 5 份（不靠 BOOT_COUNT：计数被重置后按序号删会永远删不掉旧的大序号日志）
+	ls -t "$R/meta/logs"/boot-*.log 2>/dev/null | tail -n +6 | while read -r old; do rm -f "$old"; done
+	sync
+	return 0
+}
+
+# ---------- 原始 argv（回 Android 时必须原样交给原厂 init）----------
+psl_save_argv() {
+	PSL_NARGS=$#
+	local i=0 a
+	for a in "$@"; do eval "PSL_ARGV_$i=\$a"; i=$((i+1)); done
+}
+psl_exec_with_argv() {   # $1=程序；用保存的原始 argv 执行
+	local prog=$1 i=0
+	set --
+	while [ $i -lt "${PSL_NARGS:-0}" ]; do eval "set -- \"\$@\" \"\$PSL_ARGV_$i\""; i=$((i+1)); done
+	exec "$prog" "$@"
+}
+
+# ---------- 早期挂载 ----------
+mount_setup() {
+	mkdir -p /proc /sys /dev /run /tmp "$NEWROOT"
+	mount -t proc -o nosuid,nodev,noexec proc /proc
+	mount -t sysfs -o nosuid,nodev,noexec sysfs /sys
+	mount -t tmpfs -o mode=0755,nosuid,nodev run /run
+	mkdir -p "$R/mnt" "$R/mod"
+	: > "$LOG"
+	# 命令的错误输出和 set -x 跟踪写进日志（原厂 /dev/console 是 ttynull，写到那里等于丢掉）
+	exec 2>>"$LOG"
+	# /dev/kmsg 默认限速（每 5 秒 10 行），日志多时会丢；交给 Android 前恢复
+	PSL_PRINTK_DEVKMSG_OLD=$(cat /proc/sys/kernel/printk_devkmsg 2>/dev/null)
+	echo on > /proc/sys/kernel/printk_devkmsg 2>/dev/null
+}
+
+# ---------- 配置：默认值 < /etc/psl-init.conf < /proc/bootconfig < cmdline ----------
+cfg_set() {   # psl.foo-bar=val → PSL_FOO_BAR
+	local k=${1#androidboot.} v=$2
+	k=${k#psl.}
+	case "$k" in *[!A-Za-z0-9_.-]*|"") return;; esac
+	case "$v" in *\'*) warn "忽略含单引号的参数 $1"; return;; esac
+	k=$(echo "$k" | tr 'a-z.-' 'A-Z__')
+	eval "PSL_$k='$v'"
+}
+# 非负整数（最多 9 位）原样输出，否则输出默认值。PID 1 的 shell 遇到 $((…)) 语法错误会直接退出
+# （内核 panic → PANIC_TIMEOUT=-1 立即重启 → 无限重启），所以所有来自配置和 psl_meta 的数字都要先过这里。
+num_or() { case "$1" in ""|*[!0-9]*|??????????*) echo "$2";; *) echo "$1";; esac; }
+# /proc/cmdline 按内核的规则切词：双引号里的空格不切，引号本身去掉（psl.modules_defer="a b c"）
+cmdline_words() {
+	awk '{
+		n = length($0); w = ""; q = 0; have = 0
+		for (i = 1; i <= n; i++) {
+			c = substr($0, i, 1)
+			if (c == "\"") { q = !q; have = 1; continue }
+			if (!q && (c == " " || c == "\t")) { if (have) print w; w = ""; have = 0; continue }
+			w = w c; have = 1
+		}
+		if (have) print w
+	}' /proc/cmdline
+}
+psl_load_config() {
+	local line key val tok kv k v
+	[ -f /etc/psl-init.conf ] && . /etc/psl-init.conf
+	if [ -r /proc/bootconfig ]; then
+		while IFS= read -r line; do
+			key=${line%% =*}; val=${line#*= }; val=${val#\"}; val=${val%\"}
+			case "$key" in
+			psl.*|androidboot.psl.*) cfg_set "$key" "$val";;
+			androidboot.slot_suffix) SLOT_SUFFIX=$val;;
+			androidboot.mode) ANDROID_MODE=$val;;
+			androidboot.alarmboot) ANDROID_ALARMBOOT=$val;;
+			esac
+		done < /proc/bootconfig
+	fi
+	cmdline_words > "$R/cmdline.words" 2>/dev/null
+	while IFS= read -r tok; do
+		case "$tok" in
+		psl.*=*) cfg_set "${tok%%=*}" "${tok#*=}";;
+		androidboot.slot_suffix=*) SLOT_SUFFIX=${tok#*=};;
+		androidboot.mode=*) ANDROID_MODE=${tok#*=};;
+		androidboot.alarmboot=*) ANDROID_ALARMBOOT=${tok#*=};;
+		# 与 mkinitcpio 兼容的别名
+		break|break=y|break=premount) PSL_BREAK=premount;;
+		break=postmount) PSL_BREAK=postmount;;
+		rd.debug) PSL_DEBUG=1;;
+		esac
+	done < "$R/cmdline.words"
+	# 数值设置：不是非负整数就警告并改回默认值（见 num_or）
+	for kv in ROOTWAIT:15 VARWAIT:0 MAX_ATTEMPTS:3 FALLBACK_TIMEOUT:10 KEY_WINDOW:2 INIT_THERMAL_MAX:95 SHELL_TIMEOUT:120; do
+		k=PSL_${kv%%:*}; eval "v=\${$k:-}"
+		[ "$(num_or "$v" x)" = x ] || continue
+		[ -n "$v" ] && warn "$k=$v 不是非负整数，改用默认值 ${kv#*:}"
+		eval "$k=${kv#*:}"
+	done
+	[ "${PSL_DEBUG:-0}" = 1 ] && set -x
+	return 0
+}
+
+# ---------- 钩子 ----------
+run_hookfunctions() {   # $1=函数名 $2=描述 $3...=钩子名（与 mkinitcpio 相同的约定）
+	local fn=$1 desc=$2 hook
+	shift 2
+	for hook in "$@"; do
+		[ -r "/hooks/$hook" ] || continue
+		unset -f "$fn"
+		. "/hooks/$hook"
+		type "$fn" >/dev/null 2>&1 || continue
+		echo "[$(uptime_s)] :: $desc [$hook]" >> "$LOG"
+		"$fn"
+	done
+}
+
+# ---------- 设备 ----------
+rescan() { [ "$NO_DEVTMPFS" = 1 ] && mdev -s; return 0; }
+by_partname() {   # $1=GPT 分区名 → /dev/xxx
+	local u d
+	for u in /sys/class/block/*/uevent; do
+		if grep -qx "PARTNAME=$1" "$u" 2>/dev/null; then
+			d=$(sed -n 's/^DEVNAME=//p' "$u"); [ -b "/dev/$d" ] || rescan; echo "/dev/$d"; return 0
+		fi
+	done
+	return 1
+}
+find_super() {
+	[ -n "$SUPER_DEV" ] && [ -b "$SUPER_DEV" ] && return 0
+	SUPER_DEV=$(resolve_simple "$PSL_SUPER") || return 1
+}
+# Android 的逻辑分区（带槽后缀）：先找 <名字>_<slot>，再找 <名字>
+lp_map() {   # $1=逻辑分区名（不带槽后缀）→ 输出 /dev/mapper/<名字>
+	local out name
+	find_super || return 1
+	if [ -b "/dev/mapper/$1${SLOT_SUFFIX:-_a}" ]; then echo "/dev/mapper/$1${SLOT_SUFFIX:-_a}"; return 0; fi
+	if [ -b "/dev/mapper/$1" ]; then echo "/dev/mapper/$1"; return 0; fi
+	# Android 的逻辑分区一律只读映射，不管 LP 属性怎么写（例如 fastbootd 刷写后属性不对）
+	out=$(env PSL_LP_FORCE_RO=1 psl-tool lpmap "$SUPER_DEV" "${SLOT_SUFFIX:-_a}" "$1" 2>>"$LOG") || return 1
+	name=${out%% *}; echo "$name" >> "$R/dm-maps"
+	echo "/dev/mapper/$name"
+}
+# PSL 自己的逻辑分区（psl_root0、psl_var0、psl_home、psl_meta…）：只按精确名字找。
+# 名字绝不能以 _a/_b 结尾：Virtual A/B 的 OTA 会把 *_<源槽> 改名成 *_<目标槽>、删掉已有的 *_<目标槽>。
+lp_map_exact() {
+	local out name
+	find_super || return 1
+	if [ -b "/dev/mapper/$1" ]; then echo "/dev/mapper/$1"; return 0; fi
+	case "$1" in *_a|*_b) warn "拒绝映射 $1：PSL 分区名不能以 _a/_b 结尾"; return 1;; esac
+	out=$(env ${LP_FORCE_RO:+PSL_LP_FORCE_RO=1} psl-tool lpmapx "$SUPER_DEV" "${SLOT_SUFFIX:-_a}" "$1" 2>>"$LOG") || return 1
+	name=${out%% *}; echo "$name" >> "$R/dm-maps"
+	echo "/dev/mapper/$name"
+}
+resolve_simple() {   # 不含 file: 的设备规格 → 设备路径
+	local p
+	case "$1" in
+	lp:*)    lp_map "${1#lp:}";;
+	lpx:*)   lp_map_exact "${1#lpx:}";;
+	part:*)  p=${1#part:}; { [ -n "$SLOT_SUFFIX" ] && by_partname "$p$SLOT_SUFFIX"; } || by_partname "$p";;
+	label:*) findfs "LABEL=${1#label:}" 2>/dev/null;;
+	uuid:*)  findfs "UUID=${1#uuid:}" 2>/dev/null;;
+	dev:*)   [ -b "${1#dev:}" ] && echo "${1#dev:}";;
+	*)       return 1;;
+	esac
+}
+# 解析一个候选（含 file:PATH@SPEC，会挂载宿主分区并建 loop 设备）→ 输出块设备路径
+resolve_spec() {
+	local spec img host hdev hm dev
+	case "$1" in
+	file:*)
+		spec=${1#file:}; img=${spec%@*}; host=${spec#*@}
+		hdev=$(resolve_simple "$host") || return 1
+		hm=$R/mnt/host-$(echo "$host" | tr -c 'A-Za-z0-9\n' _)
+		mkdir -p "$hm"
+		if ! grep -q " $hm " /proc/mounts; then
+			linux_owned_ok "$hdev" "镜像文件的宿主分区" || { rmdir "$hm"; return 1; }
+			mount -o rw,noatime "$hdev" "$hm" 2>>"$LOG" || { rmdir "$hm"; return 1; }
+		fi
+		[ -f "$hm$img" ] || { umount "$hm"; rmdir "$hm"; return 1; }
+		echo "$hdev" >> "$R/rw-backing"           # blockdev_ro 不能锁住镜像文件所在的宿主分区
+		dev=$(losetup -f) || return 1
+		rescan
+		losetup "$dev" "$hm$img" || return 1
+		echo "$dev";;
+	*) resolve_simple "$1";;
+	esac
+}
+# 在 $2 秒内反复尝试候选列表 $1（逗号分隔），输出 "候选|设备"
+wait_for_spec() {
+	local list=$1 secs=${2:-0} deadline c dev
+	deadline=$(( $(uptime_s | cut -d. -f1) + secs ))
+	while :; do
+		for c in $(echo "$list" | tr ',' ' '); do
+			dev=$(resolve_spec "$c") && [ -b "$dev" ] && { echo "$c|$dev"; return 0; }
+		done
+		[ "$(uptime_s | cut -d. -f1)" -ge "$deadline" ] && return 1
+		sleep 1; rescan
+	done
+}
+
+# ---------- 块层只读锁 ----------
+# 所有 blockdev --setro 都经过这里并记录下来：回 Android 前必须全部恢复（BLKROSET 在内核里一直保留到重启，
+# Android 要读写 persist、metadata、userdata）。
+ro_lock() {
+	local d=$1
+	[ -b "$d" ] || return 1
+	[ "$(blockdev --getro "$d" 2>/dev/null)" = 1 ] && return 0   # 本来就是只读的不记录、不恢复
+	blockdev --setro "$d" 2>>"$LOG" || return 1
+	echo "$d" >> "$R/ro-locked"
+}
+# 按加锁的相反顺序恢复（整盘最后锁、最先恢复：整盘只读时分区会继承只读）。任何一个恢复失败就返回 1。
+ro_unlock_all() {
+	local d rc=0 n=0
+	[ -s "$R/ro-locked" ] || return 0
+	for d in $(sed -n '1!G;h;$p' "$R/ro-locked"); do
+		blockdev --setrw "$d" 2>>"$LOG" || rc=1
+		[ "$(blockdev --getro "$d" 2>/dev/null)" = 0 ] || rc=1
+		n=$((n+1))
+	done
+	log "已恢复 $n 个块设备的可写状态（失败：$rc）"
+	[ $rc = 0 ] && rm -f "$R/ro-locked"
+	return $rc
+}
+# 是不是 Android 自己的分区：原厂 vendor ramdisk 里的 first_stage_ramdisk/fstab.qcom（由 bootloader 拼进来，
+# 每次启动都在）列出的分区，加上一份固定名单。PSL 绝不对这些分区可写挂载或清空。
+android_owned() {   # $1=块设备
+	local name u
+	u=/sys/class/block/${1##*/}/uevent
+	name=$(sed -n 's/^PARTNAME=//p' "$u" 2>/dev/null)
+	[ -n "$name" ] || return 1
+	name=${name%_a}; name=${name%_b}
+	case " super userdata metadata persist misc frp devinfo modem modemst1 modemst2 fsg fsc dsp bluetooth soccp logfs pvr factory blog boot init_boot vendor_boot recovery vbmeta vbmeta_system dtbo abl xbl " in *" $name "*) return 0;; esac
+	if [ -r /first_stage_ramdisk/fstab.qcom ] && awk '!/^#/ {print $1}' /first_stage_ramdisk/fstab.qcom | sed 's#.*/##' | grep -qx "$name"; then return 0; fi
+	return 1
+}
+linux_owned_ok() {   # $1=设备 $2=用途；不允许就记录并返回 1（psl.allow_android_host=1 只给测试用）
+	android_owned "$1" || return 0
+	[ "${PSL_ALLOW_ANDROID_HOST:-0}" = 1 ] && { warn "$2：$1 是 Android 的分区，但 psl.allow_android_host=1，照样可写使用"; return 0; }
+	warn "$2：$1（$(sed -n 's/^PARTNAME=//p' /sys/class/block/${1##*/}/uevent)）是 Android 的分区，拒绝可写挂载"
+	return 1
+}
+
+# ---------- 文件系统检查 ----------
+# 可写挂载 ext4 之前先 e2fsck -p（静态 e2fsck，来自锁定的 Debian 快照）。返回码 0–2 继续，≥4 视为不可用。
+fsck_dev() {   # $1=设备 $2=用途
+	local t rc
+	[ "${PSL_FSCK:-auto}" = skip ] && return 0
+	command -v e2fsck >/dev/null 2>&1 || return 0
+	# ext2/3/4 超级块魔数 0xEF53 在偏移 1080（busybox 没有 blkid）
+	t=$(od -An -tx2 -j1080 -N2 "$1" 2>/dev/null | tr -d ' \n')
+	[ "$t" = ef53 ] || return 0
+	if [ "${PSL_FSCK:-auto}" = force ]; then e2fsck -f -p "$1" >> "$LOG" 2>&1; else e2fsck -p "$1" >> "$LOG" 2>&1; fi
+	rc=$?
+	[ $rc -le 2 ] && { [ $rc -ne 0 ] && log "fsck：$2（$1）已修复（返回 $rc）"; return 0; }
+	# -p 修不了（返回 4）：调用者都已确认这是 Linux 自己的分区（linux_owned_ok），auto/force 下再跑一次 -fy
+	# （相当于 systemd 的 fsck.repair=yes）。否则 Linux 就再也起不来，而能救它的参数都得改 vendor_boot 才能加
+	if [ $rc -lt 8 ] && [ "${PSL_FSCK:-auto}" != preen ]; then
+		warn "fsck：$2（$1）-p 修不了（返回 $rc），执行 e2fsck -f -y"
+		e2fsck -f -y "$1" >> "$LOG" 2>&1; rc=$?
+		[ $rc -le 2 ] && { warn "fsck：$2（$1）已用 -y 修复（返回 $rc），细节见日志"; return 0; }
+	fi
+	warn "fsck：$2（$1）有无法自动修复的错误（返回 $rc）"
+	return 1
+}
+
+# ---------- 模块加载（原厂 Android 格式的目录）----------
+# modules.dep 里是 Android 绝对路径（/lib/modules、/vendor/lib/modules、/system/lib/modules），一律按文件名
+# 解析到给定目录。顺序与原厂一致：modules.load 顺序、softdep pre、依赖优先。
+modname() { local n=${1##*/}; n=${n%.ko}; echo "${n//-/_}"; }
+mod_prepare() {   # $1=目录 $2=标识
+	local dir=$1 id=$2 db=$R/mod/$2 line m deps n d f _ rest
+	rm -rf "$db"; mkdir -p "$db/dep" "$db/path" "$db/pre"
+	if [ -f "$dir/modules.dep" ]; then
+		while IFS= read -r line; do
+			[ -n "$line" ] || continue
+			m=${line%%:*}; deps=${line#*:}
+			n=$(modname "$m")
+			# 依赖可能在别的分区（vendor_dlkm 的 modules.dep 会列出 /system/lib/modules/...），只登记本目录里真有的文件
+			[ -f "$dir/${m##*/}" ] && echo "$dir/${m##*/}" > "$db/path/$n"
+			: > "$db/dep/$n"
+			for d in $deps; do modname "$d" >> "$db/dep/$n"; done
+		done < "$dir/modules.dep"
+	fi
+	for f in "$dir"/*.ko; do [ -e "$f" ] || continue; n=$(modname "$f"); [ -e "$db/path/$n" ] || echo "$f" > "$db/path/$n"; done
+	if [ -f "$dir/modules.softdep" ]; then
+		grep '^softdep' "$dir/modules.softdep" | while read -r _ m rest; do
+			n=$(modname "$m"); rest=${rest#*pre:}; rest=${rest%%post:*}
+			for d in $rest; do modname "$d" >> "$db/pre/$n"; done
+		done
+	fi
+	cat "$dir/modules.options" /etc/psl-modules.options 2>/dev/null | grep '^options' > "$db/options"
+	return 0
+}
+# psl.modules_defer：暂不加载的模块（默认是 Vivian 协处理器的上电/启动模块 copro_reset、copro_boot 及
+# 只依赖它们的模块）。没有原厂 bootsrv 时加载它们会跑一遍上电时序然后干等 bootsrv（见 ROADMAP A4、阶段 0）。
+mod_deferred() {
+	local x
+	for x in ${PSL_MODULES_DEFER:-}; do [ "${x//-/_}" = "$1" ] && return 0; done
+	return 1
+}
+mod_load() {   # $1=标识 $2=模块名 [$3=soft]；依赖优先递归
+	local db=$R/mod/$1 n=$2 p d f opts out needs=
+	[ -e "$R/mod/done.$n" ] && return 0
+	[ -e "$R/mod/busy.$n" ] && return 0
+	[ -e "$R/mod/skip.$n" ] && return 1
+	if mod_deferred "$n"; then
+		echo "deferred $n" >> "$R/modules.log"; echo "$n" >> "$R/modules.deferred"
+		: > "$R/mod/skip.$n"; MOD_DEFER=$((MOD_DEFER+1)); return 1
+	fi
+	if [ ! -e "$db/path/$n" ]; then
+		# 可能是内置模块，或已在别的阶段加载
+		[ -d "/sys/module/$n" ] && { : > "$R/mod/done.$n"; return 0; }
+		# softdep 指向不存在的模块很常见（原厂 modules.softdep 就有），Android 也忽略
+		if [ "${3:-}" = soft ]; then echo "softdep-missing $n" >> "$R/modules.log"; return 1; fi
+		echo "missing $n" >> "$R/modules.log"; MOD_FAIL=$((MOD_FAIL+1)); return 1
+	fi
+	: > "$R/mod/busy.$n"
+	if [ -s "$db/pre/$n" ]; then for p in $(cat "$db/pre/$n"); do mod_load "$1" "$p" soft || true; done; fi
+	for d in $(cat "$db/dep/$n" 2>/dev/null); do
+		mod_load "$1" "$d" || true
+		[ -e "$R/mod/skip.$d" ] && needs=$d
+	done
+	if [ -n "$needs" ]; then
+		echo "skipped $n (needs deferred $needs)" >> "$R/modules.log"
+		rm -f "$R/mod/busy.$n"; : > "$R/mod/skip.$n"; MOD_DEFER=$((MOD_DEFER+1)); return 1
+	fi
+	f=$(cat "$db/path/$n")
+	opts=$(awk -v m="$n" '$1=="options" { g=$2; gsub("-","_",g); if (g==m) { $1=""; $2=""; print } }' "$db/options")
+	# shellcheck disable=SC2086
+	if out=$(insmod "$f" $opts 2>&1); then
+		echo "ok $n" >> "$R/modules.log"; MOD_OK=$((MOD_OK+1))
+	elif grep -q "^${n} " /proc/modules; then
+		echo "loaded $n" >> "$R/modules.log"
+	else
+		echo "fail $n: $out" >> "$R/modules.log"; MOD_FAIL=$((MOD_FAIL+1))
+	fi
+	rm -f "$R/mod/busy.$n"; : > "$R/mod/done.$n"
+	return 0
+}
+blocked() {   # $1=模块名 $2=blocklist 文件；'-' 与 '_' 等价
+	local bn=$1
+	[ -f "$2" ] || return 1
+	grep -qE "^blocklist[[:space:]]+(${bn}|${bn//_/-})[[:space:]]*$" "$2"
+}
+mod_stage() {   # $1=标识 $2=目录 $3=列表文件（或 ALL）$4=blocklist
+	local id=$1 dir=$2 list=$3 bl=$4 t0 o0 f0 s0 d0 names n m
+	[ -d "$dir" ] || { log "模块阶段 $id：目录 $dir 不存在，跳过"; return 0; }
+	t0=$(uptime_s); o0=$MOD_OK; f0=$MOD_FAIL; s0=$MOD_SKIP; d0=$MOD_DEFER
+	mod_prepare "$dir" "$id"
+	if [ "$list" = ALL ]; then names=$(ls "$R/mod/$id/path" | sort)
+	else
+		[ -f "$dir/$list" ] || { log "模块阶段 $id：没有 $list，跳过"; return 0; }
+		names=$(awk '!seen[$0]++' "$dir/$list" | while read -r m; do [ -n "$m" ] && modname "$m"; done)
+	fi
+	for n in $names; do
+		if blocked "$n" "$bl"; then echo "blocked $n" >> "$R/modules.log"; MOD_SKIP=$((MOD_SKIP+1)); continue; fi
+		mod_load "$id" "$n"
+	done
+	rescan
+	log "模块阶段 $id：成功 $((MOD_OK-o0))，失败 $((MOD_FAIL-f0))，blocklist 跳过 $((MOD_SKIP-s0))，暂缓 $((MOD_DEFER-d0))，耗时 $(awk -v a="$t0" -v b="$(uptime_s)" 'BEGIN{printf "%.2f", b-a}')s"
+}
+load_dlkm() {   # $1=基目录（含 system_dlkm/、vendor_dlkm/，各自 lib/modules 或直接是模块目录）
+	local b=$1 sd vd
+	sd=$b/system_dlkm/lib/modules; [ -d "$sd" ] || sd=$b/system_dlkm
+	vd=$b/vendor_dlkm/lib/modules; [ -d "$vd" ] || vd=$b/vendor_dlkm
+	mod_stage system_dlkm "$sd" ALL "$vd/system_dlkm.modules.blocklist"
+	mod_stage vendor_dlkm "$vd" modules.load "$vd/modules.blocklist"
+	DLKM_DONE=1
+}
+
+# ---------- 调试 shell、回退 ----------
+usb_debug() {   # USB NCM gadget + telnetd（需要 UDC，即阶段 3 的 dwc3 模块之后）
+	[ "${PSL_USB_DEBUG:-0}" = 1 ] || return 0
+	local udc G
+	udc=$(ls /sys/class/udc 2>/dev/null | head -1)
+	[ -n "$udc" ] || { warn "USB 调试：没有 UDC（dwc3 模块未加载？）"; return 0; }
+	mount -t configfs none /sys/kernel/config 2>/dev/null
+	G=/sys/kernel/config/usb_gadget/psl
+	[ -d "$G" ] && return 0
+	mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409" "$G/functions/ncm.usb0" || return 0
+	echo 0x1d6b > "$G/idVendor"; echo 0x0104 > "$G/idProduct"
+	echo "PSL initramfs" > "$G/strings/0x409/product"; echo "psl" > "$G/strings/0x409/serialnumber"
+	echo "ncm" > "$G/configs/c.1/strings/0x409/configuration"
+	ln -s "$G/functions/ncm.usb0" "$G/configs/c.1/"
+	echo "$udc" > "$G/UDC"
+	sleep 1; ifconfig usb0 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null
+	telnetd -b 172.16.42.1:23 -l /sbin/psl-telnet-login
+	log "USB 调试：NCM 172.16.42.1，telnet 23（UDC=$udc）"
+}
+# /dev/console 是不是能交互的终端。原厂 cmdline 最后一个 console= 是 ttynull（vendor_boot 和 GKI 内置
+# cmdline 都写了），这时任何“等人输入”的 shell 都会让设备卡死，必须跳过或改走 USB telnet。
+# /dev/console 当前对应的控制台：/proc/consoles 里标志带 C（CON_CONSDEV）的那一行，没有就取第一行。
+# 名字是“驱动名+序号”，如 ttyAMA0、ttynull0（不是 /dev 下的名字）。
+console_name() {
+	local c
+	c=$(awk 'i = index($0, "(") { if (substr($0, i) ~ /C/) { print $1; exit } }' /proc/consoles 2>/dev/null)
+	[ -n "$c" ] || c=$(awk 'NR==1{print $1}' /proc/consoles 2>/dev/null)
+	echo "$c"
+}
+console_usable() {
+	case "$(console_name)" in ""|ttynull*) return 1;; esac
+	return 0
+}
+# 默认实现；hooks/initrd_shell 会覆盖它（倒计时、USB 调试），与 SteamOS initrd_shell 的做法相同
+launch_interactive_shell() {
+	log "进入调试 shell：$1（exit 后继续启动流程）"
+	echo "psl-init: $1 —— 日志在 $LOG；exit 继续" > /dev/console
+	setsid cttyhack sh -l < /dev/console > /dev/console 2>&1
+	return 0
+}
+maybe_break() { [ "${PSL_BREAK:-}" = "$1" ] && launch_interactive_shell "break=$1"; return 0; }
+
+android_available() { [ -x /init.android ]; }
+# firmware_class.path 恢复成 PSL 改动前的值（psl_firmware_farm 保存）。原值为空时必须写一个 NUL 字节：
+# 写 0 字节（echo -n ""）sysfs 根本不会调用 store，等于没改
+fw_path_restore() {
+	local p=/sys/module/firmware_class/parameters/path orig
+	[ -f "$R/fw-path.orig" ] && [ -w "$p" ] || return 0
+	orig=$(cat "$R/fw-path.orig")
+	if [ -n "$orig" ]; then printf '%s' "$orig" > "$p"; else printf '\000' > "$p"; fi
+}
+# 把系统恢复成内核刚启动时的样子，交给原厂第一阶段 init。返回非 0 = 没清干净（不能交接）：
+#  - 原厂 init 的 SwitchRoot 会把 / 以外的所有挂载 MS_MOVE 进 /system，移不动（例如 /run）就 FATAL；
+#  - 它会给 slot 元数据里的每个逻辑分区（包括 psl_*）建同名 dm 设备，名字被占用就 FATAL。
+cleanup_for_android() {
+	local m l G names rc=0
+	# PID 1 的 stderr 一直开着 /run/psl/initramfs.log（mount_setup），先换成内核在 rootfs 上打开的控制台
+	# （fd 1，不占用任何挂载），否则 /run 卸载不掉
+	exec 2>&1
+	# 先结束所有其它进程（telnet/ACM 里的 shell、mdev、温度看门狗），否则卸载会失败
+	kill -9 -1 2>/dev/null; sleep 0.2
+	# 新根下面可能还有 var、/etc overlay、home、绑定挂载：从最深的开始卸载
+	for m in $(awk '{print $2}' /proc/mounts | grep "^$NEWROOT\(/\|$\)" | sort -r); do umount "$m" 2>/dev/null || umount -l "$m" 2>/dev/null; done
+	for m in $(awk '{print $2}' /proc/mounts | grep "^$R/" | sort -r); do umount "$m" 2>/dev/null || umount -l "$m" 2>/dev/null; done
+	for l in /dev/loop*; do losetup -d "$l" 2>/dev/null; done
+	# 记录过的映射（倒序删），再加上任何残留的 dm 设备（例如别的工具中途失败留下的）
+	names=$( { tac "$R/dm-maps" 2>/dev/null; cat /sys/block/dm-*/dm/name 2>/dev/null; } | awk 'NF && !s[$0]++')
+	[ -n "$names" ] && psl-tool dmremove $names 2>/dev/null
+	m=$(cat /sys/block/dm-*/dm/name 2>/dev/null | tr '\n' ' ')
+	[ -n "$m" ] && { klog "清理后仍有 dm 设备：$m"; rc=1; }
+	killall telnetd mdev 2>/dev/null
+	# 拆掉 USB 调试 gadget（configfs 里的对象卸载 configfs 也不会消失），让 Android 的 USB HAL 从干净状态开始
+	G=/sys/kernel/config/usb_gadget/psl
+	if [ -d "$G" ]; then
+		echo "" > "$G/UDC" 2>/dev/null
+		rm -f "$G"/configs/c.1/*.* 2>/dev/null
+		rmdir "$G"/configs/c.1/strings/0x409 "$G"/configs/c.1 "$G"/functions/* "$G"/strings/0x409 "$G" 2>/dev/null
+	fi
+	fw_path_restore
+	[ -n "${PSL_PRINTK_DEVKMSG_OLD:-}" ] && echo "$PSL_PRINTK_DEVKMSG_OLD" > /proc/sys/kernel/printk_devkmsg 2>/dev/null
+	# 为解析固件里的绝对软链接临时建的 /vendor、/mnt/vendor（原厂 init 自己会建这些挂载点）
+	[ -s "$R/created-paths" ] && for m in $(sort -r "$R/created-paths"); do rm -f "$m" 2>/dev/null || rmdir "$m" 2>/dev/null; done
+	[ -w /proc/sys/kernel/hotplug ] && echo > /proc/sys/kernel/hotplug
+	# 除 /dev、/proc 以外的挂载全部卸载（最深的先，卸不掉就 lazy），检查一个不剩，最后才卸 /dev（klog 要用）和 /proc
+	for m in $(awk '$2 != "/" && $2 != "/dev" && $2 != "/proc" {print $2}' /proc/mounts | sort -r); do
+		umount "$m" 2>/dev/null || umount -l "$m" 2>/dev/null
+	done
+	m=$(awk '$2 != "/" && $2 != "/dev" && $2 != "/proc" {printf "%s ", $2}' /proc/mounts)
+	[ -n "$m" ] && { klog "清理后仍有挂载：$m"; rc=1; }
+	# 卸 /dev 时不能 2>/dev/null：那会在同一个 tmpfs 上打开 /dev/null，卸载必然 EBUSY（stderr 现在是控制台）
+	umount /dev || umount -l /dev
+	umount /proc || umount -l /proc
+	return $rc
+}
+boot_android() {
+	log "回到 Android：$*"
+	if ! android_available; then warn "没有 /init.android（这是不含原厂 init 的纯 PSL ramdisk）"; return 1; fi
+	persist_log "回到 Android：$*"
+	# 块层只读锁必须先全部解开（BLKROSET 会一直保留到重启，Android 要写 persist/metadata/userdata）。
+	# 解不开就不交给 Android：一次性 NEXT_BOOT=android 然后重启，下次在任何锁之前就回 Android。
+	if ! ro_unlock_all; then
+		warn "有块设备恢复不了可写状态，不能直接交给 Android：设 NEXT_BOOT=android 后重启"
+		if grep -q " $R/meta " /proc/mounts; then
+			grep -v '^NEXT_BOOT=' "$R/meta/bootstate" > "$R/meta/bootstate.new" 2>/dev/null; echo "NEXT_BOOT=android" >> "$R/meta/bootstate.new"
+			mv -f "$R/meta/bootstate.new" "$R/meta/bootstate"; sync
+		fi
+		psl-tool reboot
+	fi
+	if ! cleanup_for_android; then
+		# 有挂载或 dm 设备清不掉：交给原厂 init 只会 FATAL 重启到 bootloader。直接重启——
+		# 每次 Linux 尝试都已计数（psl_meta），到上限后会在映射任何东西之前就回 Android
+		psl-tool reboot
+	fi
+	exec 2>/dev/console 1>/dev/console 0</dev/console
+	# 与 Magisk 相同：把原厂 init 放回 /init，用内核给的原始 argv exec，保持路径和参数不变
+	mv -f /init.android /init
+	psl_exec_with_argv /init
+}
+# 失败处理。只有在用户进了 shell 并 exit 之后才返回 0（调用者应重试）。
+# launch_interactive_shell 返回 2 = 没法交互（ttynull 控制台又没开 USB 调试）或倒计时无人接手：
+# 这时回 Android；连 Android 也回不去就关机——绝不能让调用者无限重试、设备一直亮着空转。
+fail() {
+	local action=${PSL_FALLBACK:-auto}
+	warn "失败：$*"
+	if [ "$action" = auto ]; then android_available && action=android || action=shell; fi
+	[ "${PSL_DEBUG:-0}" = 1 ] && action=shell
+	case "$action" in
+	android)
+		if [ "${PSL_FALLBACK_TIMEOUT:-0}" -gt 0 ]; then
+			launch_interactive_shell "$*" countdown && return 0
+		fi
+		boot_android "$*"
+		launch_interactive_shell "回退 Android 失败：$*" && return 0;;
+	reboot) persist_log "reboot：$*"; psl-tool reboot;;
+	bootloader|recovery) persist_log "reboot $action：$*"; psl-tool reboot "$action";;
+	*)
+		launch_interactive_shell "$*" && return 0
+		android_available && boot_android "$*（调试 shell 不可用）";;
+	esac
+	warn "既不能交互也回不了 Android：关机"
+	persist_log "poweroff：$*"
+	sync; poweroff -f
+}

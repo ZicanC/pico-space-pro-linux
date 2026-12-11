@@ -1,0 +1,11 @@
+# Tristate options that may stay =m. After the fragments are merged every other "=m" is turned
+# off (in-container-build.sh, prune_modules), so "make modules" builds exactly this set and
+# Module.symvers only lists what the co-processor stack needs.
+# One Kconfig symbol per line, without the CONFIG_ prefix.
+RPMSG_NS
+RPMSG_VIRTIO
+VIRTIO_PCI
+VIRTIO_PCI_LIB
+VIRTIO_PCI_LIB_LEGACY
+VIRTIO_BLK
+VIRTIO_CONSOLE

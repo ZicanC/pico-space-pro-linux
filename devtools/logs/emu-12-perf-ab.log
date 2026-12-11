@@ -1,0 +1,51 @@
+# -cpu 的 A/B：B = max,pauth-impdef=on（默认），A = max（PSL_EMU_CPU=max）；交替 B1 A1 B2 A2，同一个实例 emu-dev
+# QEMU CPU 秒 = 容器里 qemu 进程的 utime+stime（比墙钟时间少受别的会话负载影响）
+================ B1  -cpu max,pauth-impdef=on（默认）  2026-12-11T00:26:00Z
+  Docker VM loadavg（之前）: 0.44 0.91 1.84 3/298 6
+  [psl 19:26:18] SSH 可用：启动到 SSH 用了 18.0 秒
+  QEMU CPU 秒（到 SSH 可用）: 30.9
+  dd bs=1 x200000（系统调用密集）: 886 ms
+  fork+exec x300: 4033 ms
+  sha256 32 MiB: 283 ms
+  awk 循环 2e6（纯用户态）: 1055 ms
+  CPU 特性: paca pacg 
+  QEMU CPU 秒（基准测试 + ssh）: 8.6
+  启动: Startup finished in 4.954s (kernel) + 9.052s (userspace) = 14.007s 
+  [psl 19:26:34] 模拟器 emu-dev 已停止（用时 5 秒，QEMU 退出码 0），容器已删除
+================ A1  -cpu max  2026-12-11T00:26:34Z
+  Docker VM loadavg（之前）: 1.08 1.03 1.84 4/312 6
+  [psl 19:27:15] SSH 可用：启动到 SSH 用了 40.8 秒
+  QEMU CPU 秒（到 SSH 可用）: 82.5
+  dd bs=1 x200000（系统调用密集）: 4283 ms
+  fork+exec x300: 6622 ms
+  sha256 32 MiB: 434 ms
+  awk 循环 2e6（纯用户态）: 1121 ms
+  CPU 特性: paca pacg 
+  QEMU CPU 秒（基准测试 + ssh）: 17.9
+  启动: Startup finished in 10.550s (kernel) + 24.146s (userspace) = 34.697s 
+  [psl 19:27:39] 模拟器 emu-dev 已停止（用时 6 秒，QEMU 退出码 0），容器已删除
+================ B2  -cpu max,pauth-impdef=on（默认）  2026-12-11T00:27:39Z
+  Docker VM loadavg（之前）: 3.21 1.78 2.05 3/296 6
+  [psl 19:27:58] SSH 可用：启动到 SSH 用了 18.2 秒
+  QEMU CPU 秒（到 SSH 可用）: 32.7
+  dd bs=1 x200000（系统调用密集）: 878 ms
+  fork+exec x300: 3848 ms
+  sha256 32 MiB: 371 ms
+  awk 循环 2e6（纯用户态）: 1051 ms
+  CPU 特性: paca pacg 
+  QEMU CPU 秒（基准测试 + ssh）: 8.8
+  启动: Startup finished in 4.878s (kernel) + 10.124s (userspace) = 15.003s 
+  [psl 19:28:13] 模拟器 emu-dev 已停止（用时 5 秒，QEMU 退出码 0），容器已删除
+================ A2  -cpu max  2026-12-11T00:28:13Z
+  Docker VM loadavg（之前）: 3.77 2.06 2.14 2/297 6
+  [psl 19:28:42] SSH 可用：启动到 SSH 用了 28.2 秒
+  QEMU CPU 秒（到 SSH 可用）: 61.3
+  dd bs=1 x200000（系统调用密集）: 4308 ms
+  fork+exec x300: 6934 ms
+  sha256 32 MiB: 450 ms
+  awk 循环 2e6（纯用户态）: 1180 ms
+  CPU 特性: paca pacg 
+  QEMU CPU 秒（基准测试 + ssh）: 18.1
+  启动: Startup finished in 6.714s (kernel) + 15.351s (userspace) = 22.065s 
+  [psl 19:29:07] 模拟器 emu-dev 已停止（用时 6 秒，QEMU 退出码 0），容器已删除
+  Docker VM loadavg（之后）: 3.13 2.16 2.17 3/296 6

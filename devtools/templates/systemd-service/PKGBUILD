@@ -1,0 +1,23 @@
+# @PSL_NAME@: pacman package of this project (PSL template systemd-service).
+# Build: psl pkg build <project dir> (makepkg in the SDK, result goes to the local repo psl-local);
+# install and start on the target: psl deploy --pkg (pacman + systemctl enable --now @PSL_NAME@.service).
+# Sources are the project's own files: add new source files to source=() (and a SKIP to sha256sums).
+pkgname=@PSL_NAME@
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="@PSL_NAME@: heartbeat daemon with a systemd unit (PSL systemd-service template)"
+arch=(aarch64)
+license=(0BSD)   # template default, change to your project's license
+depends=(glibc systemd)
+makedepends=(cmake ninja)
+source=(CMakeLists.txt main.c @PSL_NAME@.service.in)
+sha256sums=(SKIP SKIP SKIP)
+
+build() {
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

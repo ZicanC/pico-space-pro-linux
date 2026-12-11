@@ -1,0 +1,42 @@
+# 最终镜像的大小、包缓存大小
+$ docker image ls --format \{\{.Repository\}\}:\{\{.Tag\}\}\ \{\{.ID\}\}\ \{\{.Size\}\} psl-sdk 
+# 开始 2026-12-10 19:02:29 EST；cwd=devtools
+--- stdout ---
+psl-sdk:8d017e20c6e0 cbf42cc6d34e 2.61GB
+psl-sdk:latest cbf42cc6d34e 2.61GB
+--- 退出码 0，用时 0.23 s ---
+
+$ docker image ls --format \{\{.Repository\}\}:\{\{.Tag\}\}\ \{\{.ID\}\}\ \{\{.Size\}\} psl-sdk-base 
+# 开始 2026-12-10 19:02:30 EST；cwd=devtools
+--- stdout ---
+psl-sdk-base:0aa13235fe49 1b75ffb43797 1.15GB
+--- 退出码 0，用时 0.25 s ---
+
+$ docker image inspect -f content\(compressed\)=\{\{.Size\}\}\ layers=\{\{len\ .RootFS.Layers\}\} psl-sdk:latest 
+# 开始 2026-12-10 19:02:30 EST；cwd=devtools
+--- stdout ---
+content(compressed)=600905083 layers=2
+--- 退出码 0，用时 0.25 s ---
+
+$ docker run --rm --pull never --platform linux/arm64 --network none psl-sdk:latest python3 -c import\ json\;\ d=json.load\(open\(\"/opt/psl-sdk/sdk-info.json\"\)\)\;\ print\(\"fs_bytes\"\,\ d\[\"fs_bytes\"\]\,\ \"packages\"\,\ d\[\"packages\"\]\) 
+# 开始 2026-12-10 19:02:30 EST；cwd=devtools
+--- stdout ---
+fs_bytes 1880167239 packages {'rootfs': 177, 'sdk': 70, 'total': 247}
+--- 退出码 0，用时 0.60 s ---
+
+$ du -sh cache/pkg 
+# 开始 2026-12-10 19:02:31 EST；cwd=devtools
+--- stdout ---
+263M	cache/pkg
+--- 退出码 0，用时 0.21 s ---
+
+$ docker system df 
+# 开始 2026-12-10 19:02:31 EST；cwd=devtools
+--- stdout ---
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          11        3         12.69GB   8.273GB (65%)
+Containers      6         2         200.7kB   16.38kB (8%)
+Local Volumes   6         0         10.21GB   10.21GB (100%)
+Build Cache     0         0         0B        0B
+--- 退出码 0，用时 1.33 s ---
+

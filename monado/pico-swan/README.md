@@ -1,0 +1,345 @@
+# monado-pico：PICO Space Pro 的 Monado 驱动（本地，不发布）
+
+基于 pico-copro 的 Monado（OpenXR 运行时）驱动 `pico_swan`：从 Vivian 协处理器的 `SlamDataQueue` 读头部 6DoF 位姿，按原厂运行时的规则预测、换轴、加头部偏移，交给 Monado；显示几何（FOV、外倾、眼位）用原厂配置里的值，畸变可选加载原厂 DDC 表。
+
+> **非官方，与 PICO / 字节跳动无关，未经真机验证。** 协议和参数全部来自静态分析（`../re/tracking-*.md`、`../re/display-*.md`，以及本轮对原厂库的反汇编核对，见“原厂行为核对”一节）。
+> 本目录是本地研究代码：不提交、不推送、不公开。源码和补丁里**没有**固件、原厂代码或原厂表数据（DDC 表只在运行时从用户自己的设备读取）。
+
+## 状态（2026-12-10）
+
+| 项目 | 状态 |
+|---|---|
+| 驱动在 arm64 Debian 容器内编译 | ✅ gcc 12.2，pico_swan 和 pico-copro 无警告 |
+| ctest | ✅ 23/23（`tests_pico_swan` 默认配置 + `tests_pico_swan_monado_dpu`：Monado 自带预测 + dpu 显示模式） |
+| 单元测试断言数 | ✅ 默认 608 个 / monado+dpu 590 个（20 个用例） |
+| ASan + UBSan（Debug） | ✅ 两种配置和 `[ddc-real]` 全部通过，无报告 |
+| copro-sim `[sim]` 隐藏测试 | ✅ 82 个断言（当前时刻和 +20 ms 预测都与真值一致） |
+| `monado-service` 冒烟 | ✅ 合成源、sim 源、合成源 + 真实 DDC 表三种都选中 `pico_swan`，运行 6 s，SIGINT 正常退出 |
+| 真机数据源 | 已实现，未在真机运行 |
+| 头部位姿预测 | 原厂 `getAlgoPredictResult` 的等价实现（插值/外推/45 ms 上限/机体系角速度）；`PICO_SWAN_PREDICT=monado` 可换回 Monado 自带估计 |
+| 坐标换轴 | 位置、四元数、速度、加速度、角速度、角加速度全部换轴；`PICO_SWAN_BASIS=raw` 可关闭（推测，待真机核对） |
+| 头部偏移 / 颈部模型 | status40==1 用 six_dof +0x60 偏移，==0 用颈部模型 (0, 0.075, −0.0805)，按反汇编在换轴**之后**加（见下） |
+| 置信度 | 按原厂规则：confidence==1 才算位置有效，姿态始终有效；低置信度超过 10 s 自动重启追踪 |
+| 时钟 | QTimer↔MONOTONIC：夹取窗口 ≤10 µs、最多 20 次、60 s 或挂起恢复后重采；预测时刻偏离当前超过 ±0.5 s 用最新一帧 |
+| 显示几何 | FOV 每眼 ±47.5°×±43°【确认】；两屏外倾 5°【数值确认，方向推测】；眼位 ±IPD/2，默认 63 mm，范围 50–80 mm，预留硬件 IPD 接口 |
+| 畸变 | 可选：`PICO_SWAN_DDC_DIR` 指向用户自己设备的 DDC 表时启用（元素格式为推测）；否则无畸变 |
+| IMU 预测 | 可选（`PICO_SWAN_IMU=1`，仅 Monado 预测模式使用），轴向和单位未核对 |
+
+## 固定的 Monado 版本
+
+- 仓库：`https://gitlab.freedesktop.org/monado/monado.git`
+- 标签 **v25.1.0**，提交 **`3b450e37b624f5edea366492ee2d267d673a35aa`**（2025-12-09）
+- 本地克隆在 `monado/`（已检出该提交，修改未提交）；全部修改另存为 `patches/0001-pico_swan-driver.patch`（18 个文件，已用 `git apply --check -R` 校验）。
+
+## 目录
+
+| 路径 | 内容 |
+|---|---|
+| `monado/` | Monado v25.1.0 克隆 + pico_swan 修改（工作区未提交） |
+| `patches/0001-pico_swan-driver.patch` | 相对 v25.1.0 的全部修改（新驱动 + 构建集成 + 测试） |
+| `apply-patch.sh` | 在全新克隆上检出 v25.1.0 并打补丁 |
+| `docker/Dockerfile` | 构建镜像（debian:bookworm arm64，依赖全部 apt 安装） |
+| `docker/run.sh` | 在容器里运行命令：`/src` = `work/`（只读），`/build` = docker 卷 `monado-pico-build`；`EXTRA_DOCKER_ARGS` 可加额外参数（如只读挂载 DDC 表） |
+| `docker/build.sh` | 容器内：复制 Monado 和 pico-copro 源码 → cmake → ninja → ctest |
+| `docker/run-tests.sh` | 容器内：两种配置各跑一遍 `tests_pico_swan`，挂了 `/ddc` 时再跑 `[ddc-real]` |
+| `docker/run-service.sh` | 容器内：`monado-cli probe`、启动 `monado-service`、用 `monado-ctl` 查设备、SIGINT 正常退出 |
+| `docker/run-sim.sh` | 容器内：编 copro-sim + shim，跑 `tests_pico_swan "[sim]"`，再用 sim 源跑 `run-service.sh` |
+| `sim/` | copro-sim 副本：`sim.c` 加了位姿生成器；`shim.c` / `mini.h` / `proto.h` 与 `pico-copro/difftest` 原样相同 |
+| `logs/` | 本轮构建、测试、冒烟日志 |
+
+驱动源码（`monado/src/xrt/drivers/pico_swan/`）：
+
+| 文件 | 作用 |
+|---|---|
+| `pico_swan_display_params.h` | **所有显示参数集中在这里**（链路模式、FOV、外倾、IPD、DDC 默认入瞳），每项标【确认】/【推测】 |
+| `pico_swan_vendor.h/.c` | 原厂运行时规则的独立实现（纯函数）：原始元素解码、预测、换轴、头部偏移、预测时刻归一化、置信度规则和重启状态机 |
+| `pico_swan_convert.h/.c` | 时钟（QTimer/Vivian → CLOCK_MONOTONIC，可注入时钟以便测试）、帧检查、预测结果 → `xrt_space_relation`、IPD 限幅 |
+| `pico_swan_ddc.h/.c` | 可选的 DDC 表加载：yaml 解析、大小校验、取固定入瞳那片网格、双线性查表 |
+| `pico_swan_source.h/.c` | 数据源抽象 + 真机源 + 合成源 + 按环境变量创建；重启和硬件 IPD 接口 |
+| `pico_swan_hmd.c` | HMD 设备：读线程、约 0.5 s 历史、按原厂规则选帧预测、视图位姿（IPD + 外倾）、畸变、状态机 |
+| `pico_swan_builder.c` | builder（`pico_swan`），注册在 `targets/common/target_lists.c` |
+| `pico_swan_interface.h` | 对外接口 |
+
+测试：`monado/tests/tests_pico_swan.cpp`。
+
+Monado 构建系统的改动：根 `CMakeLists.txt` 加选项 `XRT_BUILD_DRIVER_PICO_SWAN`（默认 OFF）和缓存变量 `PICO_COPRO_DIR`；
+`src/xrt/drivers/CMakeLists.txt` 从 `PICO_COPRO_DIR/src/*.c` 编译静态库 `pico_copro` 和 `drv_pico_swan`；
+`targets/common` 链接驱动并注册 builder；`tests/CMakeLists.txt` 加测试。pico-copro 源码**不**进 Monado 树，构建时从外部副本编译。
+
+## 设计
+
+### 数据流
+
+```
+Vivian SLAM ──LiteQueue "SlamDataQueue"（0x190 字节/元素）──> pc_slam_reader_latest()
+   └─ pswan_source.read_sample()：pswan_raw_decode() 解出整条 algo_result_t（原始坐标基）
+        读线程（1 ms 轮询）
+        ├─ pswan_raw_sane()            NaN / 非单位四元数 → 丢弃
+        ├─ pswan_track_sm_update()     置信度状态机（低置信度 > 10 s → 重启追踪）
+        ├─ pswan_clock_to_host()       pose 和 pose2 的时间戳 → CLOCK_MONOTONIC
+        └─ 历史环（512 帧，约 0.5 s）
+Monado get_tracked_pose(t)
+   ├─ pswan_normalize_predict_time(t, now)   |t − now| > 0.5 s → t = 0（最新一帧）
+   ├─ 选帧：t == 0 或 t ≥ now 用最新帧；否则用时间最近的帧（原厂 findSlot）
+   └─ pswan_predict()：插值/外推 → 换轴 → 头部偏移 → 置信度标志 → xrt_space_relation
+```
+
+### 追踪启停与重启
+
+- 真机源 `start`：`pc_tracking_open` + `pc_tracking_start_head_ex(mode, travel)`，即 setPropertyData("ro.pxr.externalfunc","0") → 4 次 createDataChannel → START(3, 0)；`stop` 发 STOP 再 close。
+- 原厂由 pvrtrackingservice 在置信度从 1 掉到 0 且持续超过 `restart_tracking_sec`（默认 10 s）时调用 `restartTracking()`。Linux 上没有这个服务，所以驱动自己跑同一个状态机（`pswan_track_sm`），到时调用数据源的 `restart`：
+  - 真机源：STOP → setPropertyData → START(mode, travel)，数据通道不重建（原厂 `startDataChannel` 在通道已运行时直接返回）。原厂 `restartTracking` 的确切 RPC 序列没逆向，这里是【推测】。
+  - 一次掉线只重启一次；之后要重新出现 1→0 才会再计时；任何一帧 confidence ≠ 0 取消计时。`PICO_SWAN_RESTART_MS` 改时长，0 关闭。
+  - 计时用 CLOCK_BOOTTIME（与原厂相同，挂起时间也算）。
+
+### 置信度与追踪状态（tracking-runtime-notes §1.2–1.3）
+
+- status40（+0x40）和 confidence（+0x41）都只按 `== 1` 判断。
+- 给 Monado 的标志与原厂 `getTrackingDataExt` 的 PoseData status（`confidence == 1 ? 3 : 1`）一致：
+  - 姿态 VALID + TRACKED：帧可用（数值有限、四元数模长偏离 1 不超过 5%，这条检查是驱动加的）；
+  - 位置 VALID + TRACKED：只有 confidence == 1；status40 不参与。
+  - 原 `PICO_SWAN_MIN_CONFIDENCE`（阈值 0）已删除。
+- confidence == 0 时另算 `tracking_state`（error_type & 0x10 → 1，视为丢失）和 warning flags（原厂映射表：0x1→0x4、0x2→0x2、0x4→0x1、0x8→0x8、0x20→0x40、0x80→0x100、0x100→0x200、0x200→0x400），放在调试 UI 和日志里。OpenXR 没有对应字段。
+
+### 预测（libSlamTools `getAlgoPredictResult` 的等价实现）
+
+在原始坐标里做，然后整体换轴、加偏移：
+
+1. 目标时刻夹到 `[t2, t2 + 45 ms]`（t2 = pose2 时间戳，即上一帧）。
+2. 目标早于本帧：pose2→pose 之间插值，位置线性、姿态 slerp；两帧间隔 ≤ 0.1 ms 时插值系数为 0。
+3. 否则外推：`p += v·dt + ½a·dt²`，`v += a·dt`，姿态 `q' = q ⊗ Δq(ω·dt)`（**角速度是机体系**，|ω| ≤ 0.001 rad/s 时不转）。
+4. 换轴：向量 (x,y,z)→(−y,x,z)，四元数 (w,x,y,z)→(w,−y,x,z)，作用于位置、四元数、线速度、线加速度、角速度、+0x128（推断为角加速度）；+0x60 偏移原样保留。
+5. 头部偏移（在换轴后的坐标里、用换轴后的四元数）：
+   - status40 == 1：`p += R(q)·offset`（offset = six_dof +0x60 的 float[3]）；
+   - status40 == 0：`p += R(q)·(0, 0.075, −0.0805) − (0, 0.075, 0)`（颈部模型，静止时只剩向前 8.05 cm）；
+   - 其它值：位置置 0（原厂就是这样）。
+   - 这三种情况在不预测（t = 0）、插值、外推时都执行。
+6. 输出给 OpenXR 时四元数归一化，机体系角速度旋转到世界系；位置有效时同时给出线速度。
+
+`PICO_SWAN_PREDICT=monado` 时改为把“不预测”的输出（已换轴、加偏移）放进 `m_relation_history`，由 Monado 自己估计速度（打开 IMU 时用陀螺仪）。
+
+### 时钟（tracking-runtime-notes §2.4）
+
+- 真机源默认启动 netlink 31（time_sync.ko），元素时间戳 = Vivian + copro_offset，单位 QTimer ns。
+- QTimer ns 用 `CNTVCT_EL0 × 1e9 / CNTFRQ_EL0` 计算，与原厂 `sensors_timeutil` 一致【确认】。
+- QTimer→CLOCK_MONOTONIC 的采样照原厂 `update_qtimer_to_realtime_offset`：读 q0、读时钟、读 q1，`offset = 时钟 − q0`，`q1 − q0 ≤ 10 µs` 即接受，最多 20 次，都不满足时保留最后一次（原厂行为）。
+- 原厂是 QTimer→BOOTTIME（60 s 刷新）再加每次重采的 BOOTTIME→MONOTONIC；驱动直接映射到 MONOTONIC，所以除了每 60 s 重采，还在 `BOOTTIME − MONOTONIC` 变化超过 1 ms（即发生过挂起/恢复）时立即重采。
+- `PICO_SWAN_HOST_CLOCK=qtimer|monotonic`：真机源默认 qtimer；sim 和合成源默认 monotonic。
+- 没有偏移时（netlink 不可用）用“收到时刻 − Vivian 时间戳”的历史最小值估计偏移（驱动自己的回退，原厂总有 time_sync）。
+- 预测时刻偏离当前超过 ±0.5 s（> 499 999 999 ns）或为 0 时，用最新一帧、不预测（原厂 `normalizePredictTime`）。
+
+### 显示几何
+
+- FOV：每眼对称 左 −47.5°、右 +47.5°、上 +43°、下 −43°，正切 1.09126 / 0.93248，直接取自 `SDK_Lens_ConfigFile` 视锥（near 0.0508、半宽 0.055435751、半高 0.047369664）【确认】；Monado 侧覆盖了 side-by-side 辅助函数算出的 FOV。
+- 外倾：左眼视图绕 +Y 转 +5°（向左看），右眼 −5°【数值确认，方向推测】；视锥定义在外倾后的坐标系里【推测】。`PICO_SWAN_CANT_DEG` 可改（调试用，例如 −5 或 0）。
+- 眼位：左 (−IPD/2, 0, 0)、右 (+IPD/2, 0, 0)。默认 63 mm（软 IPD），`PICO_SWAN_IPD_MM` 可改，限幅 50–80 mm。数据源的 `read_ipd` 是硬件 IPD 接口（读线程每秒查一次，有值就优先用，同样限幅）；真机的物理 IPD 来自头显 MCU（GD32）经原厂 HMDService，这条链路没逆向，真机源暂时总是返回“无”。调用方传入的 `default_eye_relation` 被忽略。
+- 推荐渲染尺寸：原厂运行时推荐 3104×2880（只记录在 `display_params.h`，Monado 按每眼视口推导推荐尺寸）。
+- 链路模式（bypass 3552×3840@72 默认 / dpu 4160×2176@90）同上一轮，来自设备树【确认】；链路帧怎么分给两只眼仍是【推测】。
+
+### 畸变：可选的 DDC 表
+
+原厂用 DDC 查表做畸变（pampas / libmeshgen），表按入瞳位置（EPP）索引；没有眼动时退化为固定入瞳 (0, 0, 15 mm)（LDC）。驱动里**没有任何表数据**：
+
+- `PICO_SWAN_DDC_DIR=<目录>`，目录里放 `left.yaml/left.bin/right.yaml/right.bin`（从**自己的设备**复制：系统默认表在 `/system/etc/pxrconfig/ddc/`，工厂标定版在 `/mnt/vendor/factory/current/pvr/mav0/ddc/`）。不设时无畸变，日志说明原因；表不可用（缺文件、大小不对、入瞳不在采样点上）时报错并退回无畸变，设备照常创建。
+- 原厂旧的多项式参数（`sdk_lens_distortionCoefficients*` 等）公式和单位都不明，笔记也判断 swan 不用，所以**不作为回退**；没有表就是无畸变。
+- 格式：
+  - yaml 键和 bin 大小（`mesh_w × mesh_h × num_x × num_y × num_z × 4`、无文件头）【确认】；
+  - 元素布局和含义【推测，依据是对本机系统默认表做的统计（只看汇总数字，没有复制数据）】：两个 u16 平面（先平面 0 再平面 1），每个平面按 `[z][y][行][x][列]` 排列（列 = mesh_width，最快）；网格均匀覆盖该眼的显示区域；平面 0 是水平方向的视线正切、平面 1 是垂直方向，值/65535 线性映射到 `[−tan(fov/2), +tan(fov/2)]`（yaml 的 fov 为 120°）；0xFFFF = 无效。平面 0 沿行增大、平面 1 沿列减小，即眼睛的水平方向沿网格的行（与面板转 90° 安装一致）。
+  - 核对结果：按这个解释，固定入瞳那片网格的中心正切 ≈ (0, 0)，中心行覆盖 −47.27°..+47.32°、中心列 +42.65°..−43.15°，与原厂视锥 ±47.5°×±43° 吻合（隐藏测试 `[ddc-real]`）。
+- 映射到 Monado：`compute_distortion(u, v)` 的 u 沿网格的行、v 沿列，双线性插值得正切，再按 FOV 换成眼缓冲 UV；周围有无效节点时输出图像外（黑）。三个颜色通道相同（原厂的色差表另放，本固件里没有）。符号/朝向用 `PICO_SWAN_DDC_TRANSPOSE` / `PICO_SWAN_DDC_FLIP_U` / `PICO_SWAN_DDC_FLIP_V` 切换，入瞳用 `PICO_SWAN_DDC_EPP=x,y,z`（mm，必须是采样点）。
+
+### 数据源
+
+| `PICO_SWAN_SOURCE` | 实现 | 用途 |
+|---|---|---|
+| `device`（默认） | pico-copro：`/dev/literpc*`、`/dev/lq`、`/dev/copro_sensor` | 真机 |
+| `sim` | 同 `device`（只是名字不同），设备由 copro-sim 的 LD_PRELOAD 垫片伪造 | copro-sim |
+| `synthetic` | `pc_lq_attach` 在内存里建 LiteQueue，生成线程按固定轨迹写 0x190 字节元素；读端走同一个 `pc_slam_reader_latest` 路径 | 无硬件测试 |
+
+合成源轨迹：站立高度 1.6 m 附近绕圈 + 上下轻微起伏 + 绕 +Y 偏航 ±0.4 rad；按原厂语义写元素：status40 1、confidence 1、+0x60 偏移 0、pose2 = 上一次写入、线速度/线加速度/角速度/角加速度用解析导数；按原始坐标基写入（app→raw 逆变换）。Vivian 时钟 = 主机时钟 − 7 s，并通过 `pc_time_set_offset` 登记（`PICO_SWAN_SYNTH_NO_OFFSET=1` 可测偏移估计）。合成源可配置硬件 IPD（测试接口用），`restart` 只计数。
+
+### builder 选择
+
+`pico_swan` builder 只在 `PICO_SWAN_ENABLE=1` 或 `<pc_dev_root()>/lq`（默认 `/dev/lq`）存在时参与自动选择，排在 simulated 之前；参与时报告“确定能创建头显”。
+
+### 环境变量
+
+HMD 相关的变量在每次创建设备时读取（不缓存）；数据源相关的变量进程内只读一次。
+
+| 变量 | 默认 | 含义 |
+|---|---|---|
+| `PICO_SWAN_ENABLE` | 0 | 强制让 builder 参与自动选择 |
+| `PICO_SWAN_SOURCE` | `device` | `device` / `sim` / `synthetic` |
+| `PICO_SWAN_NO_START` | 0 | 不发 setProperty/createDataChannel/START/STOP，只读队列（此时也不会自动重启） |
+| `PICO_SWAN_TRK_MODE` / `PICO_SWAN_TRAVEL` | 3 / 0 | START 参数（原厂默认 3；1 推测为 3DoF） |
+| `PICO_SWAN_BASIS` | `app` | `app` = 原厂给应用的坐标基；`raw` = 不换轴 |
+| `PICO_SWAN_PREDICT` | `vendor` | `vendor` = 原厂预测算法；`monado` = Monado 自带估计 |
+| `PICO_SWAN_RESTART_MS` | 10000 | 低置信度自动重启的等待时间；0 = 关闭 |
+| `PICO_SWAN_TIMESYNC` | device 开，sim 关 | 是否启动 netlink 31 时间同步 |
+| `PICO_SWAN_HOST_CLOCK` | device `qtimer`，sim `monotonic` | 元素主机时间戳的时钟 |
+| `PICO_SWAN_TIME_OFFSET_NS` | 无 | 手动 Vivian→主机时钟偏移（主机 = Vivian + 偏移），此时不启动 netlink |
+| `PICO_SWAN_DISPLAY_MODE` | `bypass` | `bypass`（3552×3840@72）或 `dpu`（4160×2176@90） |
+| `PICO_SWAN_IPD_MM` | 63 | 软 IPD（毫米，限幅 50–80）；有硬件 IPD 时以硬件为准 |
+| `PICO_SWAN_CANT_DEG` | 5 | 外倾角（调试用；正值 = 向外） |
+| `PICO_SWAN_DDC_DIR` | 无 | DDC 表目录；不设 = 无畸变 |
+| `PICO_SWAN_DDC_EPP` | `0,0,15` | 固定入瞳（mm） |
+| `PICO_SWAN_DDC_TRANSPOSE` / `_FLIP_U` / `_FLIP_V` | 1 / 0 / 0 | DDC 网格朝向（推测，真机调试用） |
+| `PICO_SWAN_IMU` | 0 | 打开 copro_sensor 读加速度计/陀螺仪（**会下发传感器配置**） |
+| `PICO_SWAN_IMU_RATE` | 500 | IMU 速率（原厂单位，推测 Hz） |
+| `PICO_SWAN_SYNTH_RATE` | 500 | 合成源生成频率（Hz） |
+| `PICO_SWAN_SYNTH_NO_OFFSET` | 0 | 合成源不登记时钟偏移 |
+| `PICO_SWAN_LOG` | info | 驱动日志级别 |
+| `PICO_COPRO_DEV` / `PICO_COPRO_SYSFS` / `PICO_COPRO_DEBUG` | — | pico-copro 自身的设备路径覆盖和调试日志 |
+
+已删除：`PICO_SWAN_MIN_CONFIDENCE`（改为原厂的布尔规则）、`PICO_SWAN_DEVICE_MOTION`（设备速度现在是默认的原厂预测）。
+
+## 构建与测试
+
+前提：Docker Desktop（arm64）。本机 docker 一律用一个只含 `{}` 的 `config.json` 的 `DOCKER_CONFIG`，避免 macOS 钥匙串弹窗（`docker/run.sh` 未设置时会自动建临时目录）。
+
+```bash
+cd ~/Documents/GitHub/pico-space-linux-work.nosync/monado-pico
+export DOCKER_CONFIG=$(mktemp -d) && echo '{}' > "$DOCKER_CONFIG/config.json"
+```
+
+```bash
+docker build --platform linux/arm64 -t monado-pico-build docker/
+```
+
+编译 + ctest（首次 3–5 分钟，之后增量几秒；pico-copro 从 `work/pico-copro` 复制到容器内，原目录不改）：
+
+```bash
+docker/run.sh sh /src/monado-pico/docker/build.sh
+```
+
+两种配置各跑一遍驱动测试（看断言数）：
+
+```bash
+docker/run.sh sh /src/monado-pico/docker/run-tests.sh
+```
+
+另外用自己设备的 DDC 表核对格式（只读挂载，只打印汇总数字）：
+
+```bash
+EXTRA_DOCKER_ARGS="-v <ddc 目录>:/ddc:ro" docker/run.sh sh /src/monado-pico/docker/run-tests.sh
+```
+
+用合成数据源启动 `monado-service`（null 合成器，无显示，默认运行 6 秒）：
+
+```bash
+docker/run.sh sh /src/monado-pico/docker/run-service.sh 6
+```
+
+预期输出包含 `Selected pico_swan because it was certain it could create a head`、`created with synthetic source: ... FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor ...`、
+`monado-ctl` 列出 `"PICO Space Pro (unofficial, synthetic)"`、`service still running after 6s: OK`、`service exited after SIGINT`。
+加 `EXTRA_DOCKER_ARGS="-v <ddc 目录>:/ddc:ro -e PICO_SWAN_DDC_DIR=/ddc"` 时还会看到 `EXPERIMENTAL DDC distortion from /ddc: 51x51 mesh at EPP (0, 0, 15) mm (index 8,9,11)`。
+
+注意：`monado-service` 会对 stdin 做 epoll，后台运行时 stdin 不能是 `/dev/null`（脚本里接了一个管道）。
+
+### 本轮日志（`logs/`）
+
+| 文件 | 内容 |
+|---|---|
+| `build-ctest.log` | 增量构建 + ctest 23/23 |
+| `unit-tests.log` | 默认 608 个断言、monado+dpu 590 个、`[ddc-real]` 27 个（含左右眼汇总数字） |
+| `asan-ubsan.log` | ASan + UBSan 下同样三组，无报告 |
+| `sim-test-and-service.log` | copro-sim：`[sim]` 82 个断言、sim 源的 `monado-service`、模拟器记录 |
+| `service-synthetic.log` | 合成源 `monado-service` 冒烟 |
+| `service-synthetic-ddc.log` | 合成源 + 真实 DDC 表的 `monado-service` 冒烟 |
+
+## 用 copro-sim 测试
+
+copro-sim（主会话的 `work/pico-copro/difftest/`）用 LD_PRELOAD 垫片 `shim.so` 把 `/dev/literpc*`、`/dev/lq` 转到模拟器，
+模拟名字服务、`brpc_tracking_svr`（cmd 0x23 会建队列，`SlamDataQueue` 为 0x190 × 16）和驱动状态页。
+驱动这边不用改：`sim` 源就是真机源。
+
+原版 copro-sim 的 `produce` 只写测试图案，不是位姿，所以 `sim/sim.c` 是加了位姿生成器的副本（不改主会话的文件）：
+
+| 增加 | 说明 |
+|---|---|
+| `COPRO_SIM_POSE_HZ` | 收到 START（0x0a）后按此频率写位姿，STOP（0x0b）后停；0 = 关（默认，和原版行为一致） |
+| `COPRO_SIM_POSE_OFFSET_NS` | Vivian 时钟 = CLOCK_MONOTONIC − 偏移（默认 7 s） |
+| simctl `pose <queue> <n>` | 立即写 n 个位姿（间隔 2 ms，最后一个为当前时刻） |
+
+位姿轨迹与合成源 `pswan_synth_trajectory` 相同，元素按原厂语义写（status40 1、confidence 1、pose2 = 上一个元素、+0xe0/+0xf8/+0x110/+0x128 写线速度、线加速度、角速度、角加速度），**按原始队列坐标基写入**；每次 START 时清掉“上一帧”，避免重启后 pose2 指向很久以前。
+测试里**不**登记时钟偏移，驱动走“最小延迟估计偏移”的路径。
+
+一键运行（需要先跑过 `docker/build.sh`）：
+
+```bash
+docker/run.sh sh /src/monado-pico/docker/run-sim.sh
+```
+
+`run-sim.sh` 做的事：
+
+1. 编译：`gcc -O2 -o copro-sim sim.c -lm`；`clang -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -o shim.so shim.c -ldl`
+2. `COPRO_SIM_POSE_HZ=500 copro-sim /tmp/simdir /tmp/sim.transcript &`，等 `/tmp/simdir/ready`
+3. 环境：`LD_PRELOAD=shim.so COPRO_SIM_DIR=/tmp/simdir PICO_COPRO_SYSFS=/tmp/simdir/sysfs/ PICO_SWAN_SOURCE=sim PICO_SWAN_ENABLE=1`
+4. `tests_pico_swan "[sim]"`：隐藏用例（ctest 不跑），建 HMD → 等 300 ms → 5 轮，每轮对当前时刻和 +20 ms 各查一次，与真值比较（位置/四元数误差 < 0.01）→ 销毁
+5. `run-service.sh 6`：probe、`monado-service`、`monado-ctl`、SIGINT 退出
+6. 打印模拟器记录里和追踪相关的行
+
+2026-12-10 结果：
+
+- 测试：`All tests passed (82 assertions in 1 test case)`，日志里有 “first confident pose after tracking start”。
+- 服务：`monado-service` 选中 `pico_swan`（sim 源），`monado-ctl` 能看到设备，SIGINT 后正常退出。
+- 模拟器记录：每次都是 setPropertyData(`ro.pxr.externalfunc`) → 4 次 createDataChannel（0x9002/0x9006/0x9005/0x9004）→ START(3,0)，退出时 STOP，START 和 STOP 成对。
+
+说明：
+
+- builder 是靠 `PICO_SWAN_ENABLE=1` 参与选择的，因为 shim 不拦截 `access("/dev/lq")`。
+- 要测 IMU 路径，还需要 copro-sim 模拟 `/dev/copro_sensor`，目前没有。
+- 也可以手动设 `PICO_SWAN_TIME_OFFSET_NS=7000000000` 测“已知偏移”的路径。
+
+## 原厂行为核对（本轮反汇编，结果补充 re/ 笔记）
+
+为了把预测和时钟做成与原厂一致，本轮用 `llvm-objdump` 核对了几个函数（反汇编只放在临时目录，没有进仓库）。和现有笔记有出入或笔记没写到的地方：
+
+| 函数 | 结论 |
+|---|---|
+| libSlamTools `getAlgoPredictResult`（0x1290） | 目标时刻夹到 `[pose2.ts, pose2.ts + 0.045 s]`（常量 0x910 = 0.045）；插值分母 ≤ 1e-4 s（0x8f8）时系数取 0；slerp 退化阈值是 `|dot| ≥ 0x3fefffffffffffe`（≈1−2.2e−16，不是笔记里的 0.9999999）；dot < 0 时只把第二个系数取负；外推时 `v += a·dt`；`|ω| ≤ 0.001`（0x928）不转；增量四元数右乘 `q ⊗ Δq`（掩码 0x960 = (−0, +0)），**角速度是机体系** |
+| 同上，头部偏移 | 在输出段里做，用的是**换轴后**的位置和四元数（偏移向量在 app 坐标系）：status40==1 加 `R(q)·(+0x60)`；==0 加 `R(q)·(0, 0.075, −0.0805)`（常量 0x940/0x948、0x908）再减 (0, 0.075, 0)；其它值位置置 0。t == 0、插值、外推三种情况都执行。`tracking-runtime-notes.md` §3.4 说“加在换轴之前的原始坐标里”，与反汇编不符（在原始坐标里等价于偏移 (oy, −ox, oz)）。驱动按反汇编实现，测试里也写了两种读法结果不同 |
+| libtrackingclient `update_qtimer_to_realtime_offset`（0x3c688） | 每次尝试都先存 `offset = BOOTTIME − q0`（取第一次读的 QTimer），`q1 − q0 ≤ 10 µs` 才停；20 次都不满足时保留最后一次；更新时间戳无论成败都写 |
+| libtrackingclient `normalizePredictTime`（0x4aec8） | `t == 0` 返回 0；`|t − now| ≤ 499 999 999` 保留，否则 0 |
+| libtrackingclient `findSlot`（0x4b000） | `t == 0` 或 `t ≥ now`：最新槽；过去的时刻：按“1 ms 一槽”估算后在 500 槽环里往前后找时间最近的槽（差 < 1 ms 就停）。驱动保留 512 帧历史，二分找最近帧 |
+
+DDC 元素布局的统计依据：在 u16 粒度上，前半个文件沿步长 867（= 51×17）变化大、沿步长 1 变化小，后半个文件相反；步长 44217（= 51×17×51）在每 19 个一组的边界上跳变（y 有 19 个采样）→ 两个平面、每平面 `[z][y][行][x][列]`。
+
+## 真机运行（之后）
+
+前提同 pico-copro README（原厂内核模块已加载、Vivian 已启动、root）。建议顺序：
+
+1. 先用 `copro-cli pose 50 --no-start` 确认队列和位姿格式；
+2. `PICO_SWAN_ENABLE=1 PICO_SWAN_NO_START=1 monado-cli probe`（只读）；
+3. 去掉 `PICO_SWAN_NO_START`，确认 START/STOP；静止和转头各录一段，核对换轴和角速度坐标系；
+4. 再试 `PICO_SWAN_IMU=1`、`PICO_SWAN_DDC_DIR`。
+真机上还需要真正的显示输出（main 合成器 + 正确的链路布局），这部分等显示调研结果。
+
+## 已知限制：仍是推测、或要真机才能确认的项
+
+显示：
+- 外倾 5° 的方向和符号（按笔记取“向外、绕竖轴”，左眼 +5°）；95°×86° 视锥是否定义在外倾后的坐标系里。
+- bypass 模式下链路帧怎么分给两只眼（驱动假设左右并排、每眼 1776×3840）；面板转 90° 安装后视图是否需要旋转（目前视图不旋转）。
+- dpu 模式需要 DFS 注视点压缩和每帧元数据，未实现，画面不会正常。
+- DT 里的 92×46 mm 只是 DSI 链路“虚拟面板”的尺寸。
+- 硬件 IPD 的读取链路（GD32 MCU ↔ HMDService）未逆向，真机上只能用软 IPD；IPD 变化是否也改变 DDC 查表的入瞳 x 也不清楚。
+- DDC：元素布局、u16 → 正切的线性映射（/65535）、正负号和网格相对帧缓冲的朝向都是推测（虽然与视锥对得上）；网格覆盖的是整块面板还是链路图像、与 DFS 怎么组合都不清楚；没有色差数据；只用固定入瞳 (0,0,15)，不跟眼动。
+- 原厂旧多项式畸变参数的公式不明，没有实现。
+
+追踪：
+- 原始队列坐标与 app 坐标之间的 (x,y,z)→(−y,x,z) 是否就是 Linux 上该用的约定（原厂给应用前还会再做复位/原点偏移 `getResetResult`，驱动没做，由 Monado 的空间处理）。
+- six_dof +0x60 偏移的含义（推断为头部中心杠杆臂）和坐标系；颈部模型在 status40==0 时才用，真机上 status40 的实际取值分布未知。
+- +0x128 是否为角加速度（只被原厂复制和换轴，预测不用）。
+- `restartTracking()` 的确切 RPC 序列（驱动用 STOP → setProperty → START）。
+- error_type 各位、warning flag 各位、tracking_state = 1 的官方含义。
+- 预测在 Linux 上算法等价，但浮点运算顺序和编译器融合乘加可能导致末位不同。
+
+时钟：
+- QTimer↔MONOTONIC 每 60 s 才重采：CLOCK_MONOTONIC 被 NTP 调速时，两次重采之间可能累积毫秒级误差（原厂映射到 BOOTTIME 也有同样的问题）。
+- 挂起/恢复只能通过 BOOTTIME−MONOTONIC 的跳变发现（阈值 1 ms），真机上要实测；容器里只有模拟时钟测试。
+- 没有 time_sync 时的偏移估计没有漂移处理。
+
+其它：
+- IMU：轴向、单位（rad/s）未核对；加速度计未使用；合成源没有 IMU；copro-sim 不模拟 `/dev/copro_sensor`。
+- 读线程 1 ms 轮询（LiteQueue 的通知机制未知）。
+- 只有头显，没有手柄、手势、眼动。

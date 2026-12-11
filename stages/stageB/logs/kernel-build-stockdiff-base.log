@@ -1,0 +1,121 @@
+# stage B kernel (base) vs stock GKI IKCONFIG
+# stock: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageA/kernel-test/stock-gki-6.12.58-android16.config
+# ours:  /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/kernel/base/config
+# 'absent' = the symbol is not in that .config at all (not visible / does not exist)
+
+## 1. asserted symbols that differ from stock (343 asserted)
+CONFIG_LOCALVERSION                              stock="-4k"        ours="-stageb"
+CONFIG_LOCALVERSION_AUTO                         stock=y            ours=n
+CONFIG_KASAN                                     stock=y            ours=n
+CONFIG_MODULE_SIG                                stock=y            ours=n
+CONFIG_TRIM_UNUSED_KSYMS                         stock=y            ours=n
+CONFIG_VIRTIO_BALLOON                            stock=m            ours=n
+CONFIG_DYNAMIC_DEBUG                             stock=n            ours=y
+CONFIG_DEVMEM                                    stock=n            ours=y
+CONFIG_DEBUG_INFO_NONE                           stock=n            ours=y
+CONFIG_DRM                                       stock=y            ours=n
+CONFIG_SOUND                                     stock=y            ours=n
+CONFIG_MEDIA_SUPPORT                             stock=y            ours=n
+CONFIG_WLAN                                      stock=y            ours=absent
+CONFIG_BT                                        stock=m            ours=n
+CONFIG_CAN                                       stock=m            ours=n
+CONFIG_VIRTUALIZATION                            stock=y            ours=n
+CONFIG_USB_SUPPORT                               stock=y            ours=n
+CONFIG_NETDEVICES                                stock=y            ours=n
+CONFIG_NETFILTER                                 stock=y            ours=n
+CONFIG_WIRELESS                                  stock=y            ours=n
+CONFIG_NET_9P                                    stock=m            ours=n
+CONFIG_NETWORK_FILESYSTEMS                       stock=y            ours=n
+CONFIG_SCSI                                      stock=y            ours=n
+CONFIG_MD                                        stock=y            ours=n
+CONFIG_MMC                                       stock=y            ours=n
+CONFIG_I2C                                       stock=y            ours=n
+CONFIG_SPI                                       stock=y            ours=n
+CONFIG_IIO                                       stock=y            ours=n
+CONFIG_PWM                                       stock=y            ours=n
+CONFIG_HID_SUPPORT                               stock=y            ours=n
+CONFIG_ARM_SCMI_PROTOCOL                         stock=y            ours=n
+CONFIG_ARM_SCPI_PROTOCOL                         stock=y            ours=n
+CONFIG_SURFACE_PLATFORMS                         stock=y            ours=n
+CONFIG_F2FS_FS                                   stock=y            ours=n
+CONFIG_EROFS_FS                                  stock=y            ours=n
+CONFIG_OVERLAY_FS                                stock=y            ours=n
+CONFIG_HIBERNATION                               stock=y            ours=n
+CONFIG_VFIO                                      stock=y            ours=n
+CONFIG_CPU_FREQ                                  stock=y            ours=n
+CONFIG_PM_DEVFREQ                                stock=y            ours=n
+CONFIG_NEW_LEDS                                  stock=y            ours=n
+CONFIG_WATCHDOG                                  stock=y            ours=n
+CONFIG_EDAC                                      stock=y            ours=n
+CONFIG_EXTCON                                    stock=y            ours=n
+CONFIG_SPMI                                      stock=y            ours=n
+CONFIG_PTP_1588_CLOCK                            stock=m            ours=n
+CONFIG_INPUT_KEYBOARD                            stock=y            ours=n
+CONFIG_INPUT_MOUSE                               stock=y            ours=n
+CONFIG_INPUT_TOUCHSCREEN                         stock=y            ours=n
+CONFIG_INPUT_MISC                                stock=y            ours=n
+CONFIG_SERIO                                     stock=y            ours=n
+CONFIG_DEBUG_INFO                                stock=y            ours=absent
+CONFIG_DEBUG_INFO_BTF                            stock=y            ours=absent
+-> 53 differences
+
+## 2. all differences in the driver-relevant subsystems (prefix list in compare-stock.sh)
+##    '*' = asserted by a stage B fragment / config.expect
+* CONFIG_DEBUG_INFO                              stock=y            ours=absent
+* CONFIG_DEBUG_INFO_BTF                          stock=y            ours=absent
+  CONFIG_DEBUG_INFO_BTF_MODULES                  stock=y            ours=absent
+  CONFIG_DEBUG_INFO_COMPRESSED_NONE              stock=y            ours=absent
+  CONFIG_DEBUG_INFO_DWARF5                       stock=y            ours=n
+* CONFIG_DEBUG_INFO_NONE                         stock=n            ours=y
+* CONFIG_DEVMEM                                  stock=n            ours=y
+  CONFIG_DMABUF_HEAPS_REF_TRACK                  stock=y            ours=absent
+  CONFIG_DMABUF_LEAK_DETECTOR                    stock=y            ours=absent
+  CONFIG_DMABUF_PROCESS_INFO                     stock=y            ours=absent
+  CONFIG_DMA_ENGINE_RAID                         stock=y            ours=absent
+* CONFIG_DYNAMIC_DEBUG                           stock=n            ours=y
+  CONFIG_INTERCONNECT_QCOM                       stock=y            ours=absent
+  CONFIG_IRQ_BYPASS_MANAGER                      stock=y            ours=absent
+  CONFIG_IRQ_POLL                                stock=n            ours=y
+* CONFIG_KASAN                                   stock=y            ours=n
+  CONFIG_KASAN_HW_TAGS                           stock=y            ours=absent
+  CONFIG_KASAN_VMALLOC                           stock=y            ours=absent
+  CONFIG_MODULE_ALLOW_BTF_MISMATCH               stock=y            ours=absent
+  CONFIG_MODULE_SCMVERSION                       stock=y            ours=absent
+* CONFIG_MODULE_SIG                              stock=y            ours=n
+  CONFIG_MODULE_SIG_ALL                          stock=y            ours=absent
+  CONFIG_MODULE_SIG_FORMAT                       stock=y            ours=absent
+  CONFIG_MODULE_SIG_HASH                         stock="sha1"       ours=absent
+  CONFIG_MODULE_SIG_KEY                          stock="certs/signing_key.pem" ours=absent
+  CONFIG_MODULE_SIG_KEY_TYPE_RSA                 stock=y            ours=absent
+  CONFIG_MODULE_SIG_PROTECT                      stock=y            ours=absent
+  CONFIG_MODULE_SIG_PROTECT_LIST                 stock="protected_module_names_list" ours=absent
+  CONFIG_MODULE_SIG_SHA1                         stock=y            ours=absent
+  CONFIG_OF_MDIO                                 stock=y            ours=absent
+  CONFIG_OF_PMEM                                 stock=y            ours=absent
+  CONFIG_PCIE_QCOM                               stock=y            ours=absent
+  CONFIG_PCIE_QCOM_COMMON                        stock=y            ours=absent
+  CONFIG_PCIE_SWITCH_QPS615                      stock=m            ours=absent
+* CONFIG_PM_DEVFREQ                              stock=y            ours=n
+  CONFIG_PM_DEVFREQ_EVENT                        stock=y            ours=absent
+  CONFIG_PM_GENERIC_DOMAINS                      stock=y            ours=absent
+  CONFIG_PM_GENERIC_DOMAINS_OF                   stock=y            ours=absent
+  CONFIG_PM_GENERIC_DOMAINS_SLEEP                stock=y            ours=absent
+  CONFIG_PM_OPP                                  stock=y            ours=absent
+  CONFIG_PM_POWER_INFO                           stock=y            ours=absent
+  CONFIG_PM_STD_PARTITION                        stock=""           ours=absent
+  CONFIG_PM_WAKELOCK_PID                         stock=y            ours=absent
+  CONFIG_PREEMPT_NOTIFIERS                       stock=y            ours=absent
+  CONFIG_RCU_BOOT_END_DELAY                      stock=20000        ours=absent
+  CONFIG_REGMAP_I2C                              stock=y            ours=absent
+  CONFIG_REGMAP_IRQ                              stock=y            ours=absent
+  CONFIG_REGMAP_KUNIT                            stock=m            ours=absent
+  CONFIG_REGMAP_RAM                              stock=m            ours=absent
+  CONFIG_REGMAP_SPI                              stock=y            ours=absent
+  CONFIG_REGMAP_SPMI                             stock=y            ours=absent
+* CONFIG_TRIM_UNUSED_KSYMS                       stock=y            ours=n
+* CONFIG_VIRTIO_BALLOON                          stock=m            ours=n
+  CONFIG_VIRTIO_BALLOON_HYP_OPS                  stock=y            ours=absent
+  CONFIG_VIRTIO_FS                               stock=y            ours=absent
+  CONFIG_VIRTIO_VSOCKETS                         stock=m            ours=absent
+  CONFIG_VIRTIO_VSOCKETS_COMMON                  stock=y            ours=absent
+-> 57 differences

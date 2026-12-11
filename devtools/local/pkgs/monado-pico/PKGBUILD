@@ -1,0 +1,164 @@
+# monado-pico：Monado OpenXR 运行时 v25.1.0（提交 3b450e37）+ 非官方的 PICO Space Pro 驱动 pico_swan。
+#
+# ！！本包含逆向分析得来的代码：pico_swan 驱动（work/monado-pico/monado 工作树里未提交的修改）和静态链接进去的
+# ！！pico-copro（work/pico-copro）。只能在本地使用：绝不能发布、上传，或放进公开仓库 / 公开的软件源。
+# Monado 本身是 BSL-1.0（它的许可证文件装在 /usr/share/licenses/monado-pico/）。
+#
+# 源码：构建时从 $PSL_WORK/monado-pico/monado 复制，pico-copro 从 $PSL_WORK/pico-copro 复制给 PICO_COPRO_DIR
+#   （psl pkg build 只把这两个目录只读挂进容器）；不复制点文件/点目录（.git 等）、编辑器备份、构建目录和
+#   CMake 在源码树里留下的产物；原目录都不改。
+# 配置：同 work/monado-pico/docker/build.sh，但用 Arch 的包、不要 X11/Wayland/GL/SDL2（SDK 里有 openxr 拉进来的
+#   X11/GL 库，必须显式关掉，否则会链接上）；monado-service + systemd 用户单元 monado.socket / monado.service
+#   （socket 激活；不是 socket 启动时 monado-service 会 epoll stdin，手动运行要 XRT_NO_STDIN=1）。
+#   激活运行时：/etc/xdg/openxr/1/active_runtime.json → /usr/share/openxr/1/openxr_monado.json。
+# 打包补丁 monado-graceful-signals.patch：上游 monado-service 没有信号处理，SIGINT / SIGTERM（systemctl --user
+#   stop）直接杀掉进程，设备不销毁、pico_swan 发不出 STOP；补丁让它们走正常的关闭流程。只改副本。
+# check()：pico_swan 的两组单元测试（ctest --no-tests=error：用例改名或没编进来时失败），再用 copro-sim
+#   （checkdepends：psl-copro-sim）跑隐藏用例 "[sim]"：经 LD_PRELOAD 垫片走 sim 数据源，位姿与真值比较，记录里要有
+#   createDataChannel → START → STOP。每个测试最多 120 秒；copro-sim 由 EXIT trap 保证结束。测试不装进包。
+# 版本：25.1.0.r<复制来的源码和本目录里配方文件最新的修改时间（UTC）>；psl pkg build 另按内容判断（内容没变版本不变，
+#   内容变了但时间没变新时自动提高 pkgrel）。
+# 构建：psl pkg build local/pkgs/monado-pico（先构建 local/pkgs/psl-copro-sim；--no-check 时不需要）
+pkgname=monado-pico
+pkgver=25.1.0
+pkgrel=1
+pkgdesc='Monado OpenXR runtime v25.1.0 with the unofficial pico_swan driver for PICO Space Pro (local research build, never publish)'
+arch=('aarch64')
+url='https://monado.freedesktop.org/'
+license=('LicenseRef-PSL-local-research')
+depends=('dbus' 'glibc' 'libgcc' 'libstdc++' 'libusb' 'systemd-libs' 'vulkan-icd-loader' 'zlib')
+makedepends=('cmake' 'ninja' 'python' 'eigen' 'vulkan-headers' 'glslang')
+checkdepends=('psl-copro-sim')
+optdepends=('vulkan-driver: Vulkan 设备（模拟器里是 vulkan-swrast）'
+            'openxr: OpenXR loader（应用用）')
+provides=('monado=25.1.0')
+conflicts=('monado')
+source=('monado-graceful-signals.patch')
+sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681')
+
+_psl_work() {
+  if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/monado-pico/monado" ] || [ ! -d "$PSL_WORK/pico-copro" ]; then
+    echo "需要 PSL_WORK（work 目录，含 monado-pico/monado 和 pico-copro）：用 psl pkg build 构建" >&2
+    return 1
+  fi
+}
+
+# 一组目录/文件里最新的修改时间（秒）
+_psl_mtime() {
+  find "$@" -type f -printf '%T@\n' | sort -n | tail -n1 | cut -d. -f1
+}
+
+# 复制源码树（tar 保留修改时间）：不带点文件/点目录（.git、.gitlab-ci、.DS_Store、.*.swp…）、编辑器备份、
+# 顶层的构建目录、CMake 在源码树里留下的产物和目标文件。它们不参与构建，也就不影响版本
+_psl_copy() {   # _psl_copy <源目录> <目标目录> <路径…>（路径相对源目录）
+  local from=$1 to=$2
+  shift 2
+  (cd "$from" && find "$@" -mindepth 1 \( -name '.*' -o -name '*~' -o -name '#*#' -o -name '*.sw[po]' \
+      -o -name '*.orig' -o -name '*.rej' -o -name '*.bak' -o -name '*.tmp' -o -name '*.o' -o -name '*.a' \
+      -o -name CMakeCache.txt -o -name CMakeFiles -o -name __pycache__ \
+      -o \( -type d \( -path './build*' -o -path ./out -o -path ./_build -o -path './cmake-build-*' \) \) \) -prune \
+      -o \( -type f -o -type l \) -print0 \
+    | tar --null --no-recursion -T - -cf -) | tar -xf - -C "$to"
+}
+
+prepare() {
+  _psl_work
+  rm -rf monado pico-copro
+  mkdir monado pico-copro
+  # Monado 工作树（含未提交的 pico_swan 修改）
+  _psl_copy "$PSL_WORK/monado-pico/monado" monado .
+  [ -f monado/src/xrt/drivers/pico_swan/pico_swan_builder.c ] || { echo "Monado 工作树里没有 pico_swan 驱动" >&2; return 1; }
+  # pico-copro：Monado 的 CMake 从 PICO_COPRO_DIR 编静态库（只需要 include/ 和 src/）
+  _psl_copy "$PSL_WORK/pico-copro" pico-copro ./include ./src
+  # 版本用的时间戳：打补丁之前的源码（tar 保留了修改时间；打补丁会把被改的文件变成“现在”）
+  _psl_mtime monado pico-copro > .psl-src-mtime
+  if ! patch -d monado -Np1 -i "$srcdir/monado-graceful-signals.patch"; then
+    echo "补丁 monado-graceful-signals.patch 打不上：Monado 的 ipc_server_process.c 改过了，要更新补丁" >&2
+    return 1
+  fi
+}
+
+pkgver() {
+  local t r
+  t=$(<"$srcdir/.psl-src-mtime")
+  r=$(_psl_mtime "$startdir/PKGBUILD" "$startdir/monado-graceful-signals.patch")
+  [ "$r" -gt "$t" ] && t=$r
+  printf '25.1.0.r%s' "$(date -u -d "@$t" +%Y%m%d.%H%M%S)"
+}
+
+build() {
+  local off=()
+  local f
+  # 目标上没有、也不需要的图形/窗口系统和可选依赖：显式关掉（SDK 里有，自动探测会链接上）
+  for f in OPENGL OPENGL_GLX OPENGLES EGL WAYLAND WAYLAND_DIRECT XCB XLIB XRANDR SDL2 LIBBSD HIDAPI OPENCV GST \
+           PERCETTO ONNXRUNTIME REALSENSE OPENVR LIBUVC JPEG BLUETOOTH SYSTEM_CJSON; do
+    off+=("-DXRT_HAVE_$f=OFF")
+  done
+  # 日志/断言里的 __FILE__ 不带容器里的构建目录（同 Arch 打调试包时的做法）
+  CFLAGS+=" -ffile-prefix-map=$srcdir=/usr/src/debug/$pkgname"
+  CXXFLAGS+=" -ffile-prefix-map=$srcdir=/usr/src/debug/$pkgname"
+  cmake -S monado -B build -G Ninja -Wno-dev \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBDIR=lib \
+    -DGIT_DESC="v25.1.0-psl-${pkgver#25.1.0.}-$pkgrel" \
+    -DBUILD_TESTING=ON \
+    -DXRT_BUILD_DRIVER_PICO_SWAN=ON \
+    -DPICO_COPRO_DIR="$srcdir/pico-copro" \
+    -DXRT_FEATURE_SERVICE=ON \
+    -DXRT_FEATURE_SERVICE_SYSTEMD=ON \
+    -DXRT_INSTALL_SYSTEMD_UNIT_FILES=ON \
+    -DXRT_INSTALL_ABSOLUTE_SYSTEMD_UNIT_FILES=ON \
+    -DXRT_OPENXR_INSTALL_ABSOLUTE_RUNTIME_PATH=ON \
+    -DXRT_FEATURE_STEAMVR_PLUGIN=OFF \
+    -DXRT_BUILD_SAMPLES=OFF \
+    "${off[@]}"
+  cmake --build build
+}
+
+check() {
+  # pico_swan 的两组单元测试；--no-tests=error：一个用例都没匹配上时失败（而不是“0 个用例，通过”）
+  timeout 120 ctest --test-dir build --output-on-failure --no-tests=error -R pico_swan
+
+  # 隐藏用例 [sim]：copro-sim + 垫片（psl-copro-sim），pico_swan 用 sim 数据源（同 monado-pico/docker/run-sim.sh）。
+  # 子 shell + EXIT trap：任何一步失败或超时，copro-sim 都会被杀掉，不会让构建容器一直挂着
+  (
+    simdir=$(mktemp -d /tmp/monado-pico-sim.XXXXXX)
+    simpid=
+    trap '[ -z "$simpid" ] || kill -KILL "$simpid" 2>/dev/null || true; rm -rf "$simdir"' EXIT
+    COPRO_SIM_POSE_HZ=500 copro-sim "$simdir/s" "$simdir/transcript" &
+    simpid=$!
+    for i in $(seq 200); do [ -e "$simdir/s/ready" ] && break; sleep 0.05; done
+    if [ ! -e "$simdir/s/ready" ]; then
+      echo "copro-sim 10 秒内没有就绪" >&2
+      exit 1
+    fi
+    rc=0
+    LD_PRELOAD=/usr/lib/psl-copro-sim/shim.so COPRO_SIM_DIR="$simdir/s" PICO_COPRO_SYSFS="$simdir/s/sysfs/" \
+      PICO_SWAN_SOURCE=sim PICO_SWAN_ENABLE=1 timeout 120 build/tests/tests_pico_swan "[sim]" || rc=$?
+    [ "$rc" = 0 ] || echo "tests_pico_swan [sim] 失败（退出码 $rc；124 = 超过 120 秒）" >&2
+    kill -TERM "$simpid"
+    for i in $(seq 100); do kill -0 "$simpid" 2>/dev/null || break; sleep 0.1; done
+    if kill -0 "$simpid" 2>/dev/null; then
+      echo "copro-sim 收到 SIGTERM 后 10 秒没有退出" >&2
+      rc=1
+    else
+      wait "$simpid" || true
+      simpid=
+    fi
+    echo "--- copro-sim 记录（追踪相关）---"
+    grep -E 'create-data-channel|TRK tracking (started|stopped)|first-pose|SIM stop' "$simdir/transcript" | tail -n 12 || true
+    grep -q 'TRK create-data-channel .*name=SlamDataQueue' "$simdir/transcript" || rc=1
+    grep -q 'TRK tracking started' "$simdir/transcript" || rc=1
+    grep -q 'TRK tracking stopped' "$simdir/transcript" || rc=1
+    exit $rc
+  )
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -d "$pkgdir/etc/xdg/openxr/1"
+  ln -s /usr/share/openxr/1/openxr_monado.json "$pkgdir/etc/xdg/openxr/1/active_runtime.json"
+  install -Dm644 monado/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/LICENSES" monado/LICENSES/*.txt
+}

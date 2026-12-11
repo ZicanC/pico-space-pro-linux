@@ -1,0 +1,69 @@
+### build-ext-module.sh evidence run 2026-12-10T22:08:37Z, build-ext-module.sh sha256 bb8097e6135cac70
+### [base] hello_stageb: WERROR=1 KMI_STRICT=1 build-ext-module.sh kernel/test/hello out/kernel/base/test/hello base W=1 C=1
+[22:08:38] extmod: /stageb/kernel/test/hello -> /stageb/out/kernel/base/test/hello against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-base'
+  CC [M]  /stageb/out/kernel/base/test/hello/build/hello_stageb.o
+  CHECK   /stageb/out/kernel/base/test/hello/build/hello_stageb.c
+  MODPOST /stageb/out/kernel/base/test/hello/build/Module.symvers
+  CC [M]  /stageb/out/kernel/base/test/hello/build/hello_stageb.mod.o
+  CC [M]  /stageb/out/kernel/base/test/hello/build/.module-common.o
+  LD [M]  /stageb/out/kernel/base/test/hello/build/hello_stageb.ko
+make[1]: Leaving directory '/kbuild/out-base'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[22:08:40] extmod: hello_stageb.ko 36400 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends ''
+[22:08:40] kmi: hello_stageb.ko: 60 undefined symbols, 0 not exported by the stock GKI vmlinux
+[22:08:40] extmod: 0 warning/error lines in the build log
+[22:08:40] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+### [base] RESULT hello_stageb: PASS
+### [base] kmi_neg: KMI_STRICT=1 build-ext-module.sh kernel/test/kmi_neg out/kernel/base/test/kmi_neg base (must fail)
+[22:08:41] extmod: /stageb/kernel/test/kmi_neg -> /stageb/out/kernel/base/test/kmi_neg against /kbuild/out-base (6.12.58-stageb), make args: none
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-base'
+  CC [M]  /stageb/out/kernel/base/test/kmi_neg/build/kmi_neg.o
+  MODPOST /stageb/out/kernel/base/test/kmi_neg/build/Module.symvers
+  CC [M]  /stageb/out/kernel/base/test/kmi_neg/build/kmi_neg.mod.o
+  CC [M]  /stageb/out/kernel/base/test/kmi_neg/build/.module-common.o
+  LD [M]  /stageb/out/kernel/base/test/kmi_neg/build/kmi_neg.ko
+make[1]: Leaving directory '/kbuild/out-base'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[22:08:44] extmod: kmi_neg.ko 5360 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends ''
+[22:08:44] kmi: kmi_neg.ko: 1 undefined symbols, 1 not exported by the stock GKI vmlinux: uio_event_notify 
+[22:08:44] ERROR: KMI_STRICT=1 and 1 imported symbols are not in the stock export list
+### [base] RESULT kmi_neg: PASS (rejected as expected)
+### [debug] hello_stageb: WERROR=1 KMI_STRICT=1 build-ext-module.sh kernel/test/hello out/kernel/debug/test/hello debug W=1 C=1
+[22:08:44] extmod: /stageb/kernel/test/hello -> /stageb/out/kernel/debug/test/hello against /kbuild/out-debug (6.12.58-stageb-debug), make args: W=1 C=1
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-debug'
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.o
+  CHECK   /stageb/out/kernel/debug/test/hello/build/hello_stageb.c
+  MODPOST /stageb/out/kernel/debug/test/hello/build/Module.symvers
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.mod.o
+  CC [M]  /stageb/out/kernel/debug/test/hello/build/.module-common.o
+  LD [M]  /stageb/out/kernel/debug/test/hello/build/hello_stageb.ko
+make[1]: Leaving directory '/kbuild/out-debug'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[22:08:47] extmod: hello_stageb.ko 60472 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends ''
+[22:08:47] kmi: hello_stageb.ko: 83 undefined symbols, 25 not exported by the stock GKI vmlinux: __asan_handle_no_return __asan_load1_noabort __asan_load4_noabort __asan_load8_noabort __asan_memcpy __asan_memset __asan_register_globals __asan_store1_noabort __asan_store4_noabort __asan_store8_noabort __asan_unregister_globals __init_work __kasan_check_read __kasan_check_write __might_fault __might_sleep __ubsan_handle_out_of_bounds __virt_to_phys debug_dma_map_single debug_dma_mapping_error lockdep_init_map_type mutex_lock_nested trace_hardirqs_off trace_hardirqs_on warn_bogus_irq_restore 
+[22:08:47] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+[22:08:47] extmod: 0 warning/error lines in the build log
+[22:08:47] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+### [debug] RESULT hello_stageb: PASS
+### [debug] kmi_neg: KMI_STRICT=1 build-ext-module.sh kernel/test/kmi_neg out/kernel/debug/test/kmi_neg debug (must build, report only)
+[22:08:47] extmod: /stageb/kernel/test/kmi_neg -> /stageb/out/kernel/debug/test/kmi_neg against /kbuild/out-debug (6.12.58-stageb-debug), make args: none
+make: Entering directory '/kbuild/linux-6.12.58'
+make[1]: Entering directory '/kbuild/out-debug'
+  CC [M]  /stageb/out/kernel/debug/test/kmi_neg/build/kmi_neg.o
+  MODPOST /stageb/out/kernel/debug/test/kmi_neg/build/Module.symvers
+  CC [M]  /stageb/out/kernel/debug/test/kmi_neg/build/kmi_neg.mod.o
+  CC [M]  /stageb/out/kernel/debug/test/kmi_neg/build/.module-common.o
+  LD [M]  /stageb/out/kernel/debug/test/kmi_neg/build/kmi_neg.ko
+make[1]: Leaving directory '/kbuild/out-debug'
+make: Leaving directory '/kbuild/linux-6.12.58'
+[22:08:50] extmod: kmi_neg.ko 6088 bytes, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64', depends ''
+[22:08:50] kmi: kmi_neg.ko: 1 undefined symbols, 1 not exported by the stock GKI vmlinux: uio_event_notify 
+[22:08:50] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+[22:08:50] extmod: 0 warning/error lines in the build log
+[22:08:50] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+### [debug] RESULT kmi_neg: PASS (built, KMI miss reported)
+### EXTMOD-CHECK PASS

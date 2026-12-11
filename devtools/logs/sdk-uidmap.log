@@ -1,0 +1,61 @@
+# sdk/tests/uidmap-test.py：PSL_SDK_FORCE_UID=1001 的 uid 映射（Docker Desktop 上），以及用 Docker 卷模拟 Linux 宿主的属主语义；Python 3.9 和 3.14 各一遍。真正 Linux 宿主上的绑定挂载没有测过。
+$ /usr/bin/python3 sdk/tests/uidmap-test.py 
+# 开始 2026-12-10 19:05:08 EST；cwd=devtools
+--- stdout ---
+python 3.9.6 宿主 darwin uid 501
+PASS SDK 镜像带 entry.sh（标签 org.psl.sdk.entry）  — psl-sdk:latest /opt/psl-sdk/entry.sh
+PASS 默认（macOS）不映射：-u psl、没有 --entrypoint  — -u psl
+PASS 默认路径 id -u = 1000  — 1000（0.21 s）
+PASS PSL_SDK_FORCE_UID=1001：以 root 启动 + --entrypoint entry.sh + PSL_HOST_UID/GID
+  输出：1001 | 1001 | psl wheel | /home/psl psl | /work | 1001:1001 | SUDO-OK | 0 | WORK-OK | KEY-OK | ssh-ed25519
+PASS 映射后 id -u = 1001、id -g = 1001  — 1001 1001
+PASS 映射后仍在 wheel 组  — psl wheel
+PASS HOME=/home/psl USER=psl，工作目录 /work  — /home/psl psl /work
+PASS /home/psl 改成 1001:1001  — 1001:1001
+PASS 免密 sudo 照常可用（sudo -n id -u = 0）
+PASS /work 可写
+PASS /psl/keys 里的开发密钥可读、ssh-keygen 可用
+PASS 映射的额外开销小  — 映射 0.28 s，默认 0.21 s
+PASS 映射 + 字符串命令走 bash -lc（env.sh 已加载）  — 1001 native /opt/psl-sdk/toolchain.cmake
+PASS user=root 不经过 entry.sh  — 0
+  makepkg：1001 | ==> Installing missing dependencies... | installing tree... | ==> Finished making: psl-sdk-makepkg-test 1-1 (Fri Dec 11 00:05:11 2026) | -rw-r--r-- 1 1001 1001 5790 Dec 11 00:05 psl-sdk-makepkg-test-1-1-aarch64.pkg.tar.zst
+PASS 映射后 makepkg -s 成功（以 1001 运行，sudo pacman 装 makedepend）  — rc=0 ['psl-sdk-makepkg-test-1-1-aarch64.pkg.tar.zst']
+  卷，不映射：1000 | VOL-WRITE-DENIED | VOL-KEY-DENIED
+PASS （对照）不映射：psl=1000 写不进属于 1001 的 700 目录、读不了 600 密钥 —— 这就是 Linux 宿主上的问题
+  卷，映射到 1001：1001 | VOL-WRITE-OK | secret | VOL-KEY-OK
+PASS 映射后：能写属于 1001 的 700 目录、能读 600 密钥
+PASS 映射后写出的文件属于 1001:1001（真实属主，不是 virtiofs 的映射）  — 1001:1001
+
+全部通过
+--- 退出码 0，用时 3.78 s ---
+
+$ python3 sdk/tests/uidmap-test.py 
+# 开始 2026-12-10 19:05:12 EST；cwd=devtools
+--- stdout ---
+python 3.14.3 宿主 darwin uid 501
+PASS SDK 镜像带 entry.sh（标签 org.psl.sdk.entry）  — psl-sdk:latest /opt/psl-sdk/entry.sh
+PASS 默认（macOS）不映射：-u psl、没有 --entrypoint  — -u psl
+PASS 默认路径 id -u = 1000  — 1000（0.15 s）
+PASS PSL_SDK_FORCE_UID=1001：以 root 启动 + --entrypoint entry.sh + PSL_HOST_UID/GID
+  输出：1001 | 1001 | psl wheel | /home/psl psl | /work | 1001:1001 | SUDO-OK | 0 | WORK-OK | KEY-OK | ssh-ed25519
+PASS 映射后 id -u = 1001、id -g = 1001  — 1001 1001
+PASS 映射后仍在 wheel 组  — psl wheel
+PASS HOME=/home/psl USER=psl，工作目录 /work  — /home/psl psl /work
+PASS /home/psl 改成 1001:1001  — 1001:1001
+PASS 免密 sudo 照常可用（sudo -n id -u = 0）
+PASS /work 可写
+PASS /psl/keys 里的开发密钥可读、ssh-keygen 可用
+PASS 映射的额外开销小  — 映射 0.27 s，默认 0.15 s
+PASS 映射 + 字符串命令走 bash -lc（env.sh 已加载）  — 1001 native /opt/psl-sdk/toolchain.cmake
+PASS user=root 不经过 entry.sh  — 0
+  makepkg：1001 | ==> Installing missing dependencies... | installing tree... | ==> Finished making: psl-sdk-makepkg-test 1-1 (Fri Dec 11 00:05:15 2026) | -rw-r--r-- 1 1001 1001 5783 Dec 11 00:05 psl-sdk-makepkg-test-1-1-aarch64.pkg.tar.zst
+PASS 映射后 makepkg -s 成功（以 1001 运行，sudo pacman 装 makedepend）  — rc=0 ['psl-sdk-makepkg-test-1-1-aarch64.pkg.tar.zst']
+  卷，不映射：1000 | VOL-WRITE-DENIED | VOL-KEY-DENIED
+PASS （对照）不映射：psl=1000 写不进属于 1001 的 700 目录、读不了 600 密钥 —— 这就是 Linux 宿主上的问题
+  卷，映射到 1001：1001 | VOL-WRITE-OK | secret | VOL-KEY-OK
+PASS 映射后：能写属于 1001 的 700 目录、能读 600 密钥
+PASS 映射后写出的文件属于 1001:1001（真实属主，不是 virtiofs 的映射）  — 1001:1001
+
+全部通过
+--- 退出码 0，用时 4.56 s ---
+

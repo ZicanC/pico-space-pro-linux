@@ -1,0 +1,428 @@
+# Stage B test kernel: "our drivers on mainline 6.12.58, in QEMU virt".
+#
+# Merge order: arm64 defconfig (all ARCH_* SoC platforms off) -> gki-like.fragment (stage A)
+#              -> this file -> debug.fragment (debug variant only). Later fragments win.
+#
+# EVERY line of this file is asserted after olddefconfig (in-container-build.sh, check_fragment):
+#   CONFIG_X=v                  -> the final .config must contain exactly that line
+#   # CONFIG_X is not set       -> the final .config must not enable X
+# Symbols without a prompt (selected / derived / toolchain probes) are asserted from
+# config.expect instead. Do not put trailing comments on option lines (Kconfig would read them
+# as part of the value).
+#
+# Tags used in the comments:
+#   [stock=V]  value in the stock IKCONFIG (stageA/kernel-test/stock-gki-6.12.58-android16.config)
+#   [DIFF]     deliberate difference from stock, with the reason
+#   [trim]     not needed in emulation; switched off to keep build time and size down
+#              (stock usually has it; it does not affect the drivers under test)
+
+CONFIG_LOCALVERSION="-stageb"
+# CONFIG_LOCALVERSION_AUTO is not set
+
+# ---------------------------------------------------------------------------------------------
+# 1. Compiler-enforced checks: same class as the stock GKI (clang, kCFI, SCS/PAC, bounds traps)
+# ---------------------------------------------------------------------------------------------
+# [stock=y] kCFI on every indirect call, violations are fatal (no permissive mode).
+CONFIG_CFI_CLANG=y
+# CONFIG_CFI_PERMISSIVE is not set
+# [stock=y] integer types of the same width/signedness share one CFI tag.
+CONFIG_CFI_ICALL_NORMALIZE_INTEGERS=y
+# [stock=y] x18 is reserved in all kernel and module code; the kernel is built with PAC-RET and
+# the PAC instructions are patched into shadow-call-stack pushes/pops at boot (and at module
+# load) on CPUs without pointer authentication (DYNAMIC_SCS, see config.expect).
+CONFIG_SHADOW_CALL_STACK=y
+CONFIG_UNWIND_PATCH_PAC_INTO_SCS=y
+CONFIG_ARM64_PTR_AUTH=y
+CONFIG_ARM64_PTR_AUTH_KERNEL=y
+CONFIG_ARM64_BTI=y
+# [stock=n] the GKI does not use BTI in the kernel itself.
+# CONFIG_ARM64_BTI_KERNEL is not set
+CONFIG_ARM64_MTE=y
+CONFIG_LTO_NONE=y
+# [stock=y] -ftrivial-auto-var-init=zero; kmalloc()/page allocations are zeroed by default.
+CONFIG_INIT_STACK_ALL_ZERO=y
+CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y
+# CONFIG_INIT_ON_FREE_DEFAULT_ON is not set
+CONFIG_HARDENED_USERCOPY=y
+CONFIG_FORTIFY_SOURCE=y
+CONFIG_STACKPROTECTOR=y
+CONFIG_STACKPROTECTOR_STRONG=y
+# [stock] UBSAN in trap mode, bounds checks only: an out-of-bounds index is a BRK -> oops -> panic.
+CONFIG_UBSAN=y
+CONFIG_UBSAN_TRAP=y
+CONFIG_UBSAN_BOUNDS=y
+CONFIG_UBSAN_LOCAL_BOUNDS=y
+# CONFIG_UBSAN_SHIFT is not set
+# CONFIG_UBSAN_BOOL is not set
+# CONFIG_UBSAN_ENUM is not set
+# CONFIG_UBSAN_UNREACHABLE is not set
+# [stock: symbol absent] mainline 6.12 would default this to y with clang.
+# CONFIG_UBSAN_SIGNED_WRAP is not set
+# [stock=y]
+CONFIG_LIST_HARDENED=y
+CONFIG_BUG_ON_DATA_CORRUPTION=y
+CONFIG_SLAB_FREELIST_RANDOM=y
+CONFIG_SLAB_FREELIST_HARDENED=y
+CONFIG_SLAB_BUCKETS=y
+# CONFIG_SLAB_MERGE_DEFAULT is not set
+CONFIG_SHUFFLE_PAGE_ALLOCATOR=y
+CONFIG_VMAP_STACK=y
+# [stock=y] software PAN for CPUs without ARMv8.1 PAN (QEMU -cpu max has PAN: not used at run time).
+CONFIG_ARM64_SW_TTBR0_PAN=y
+# [stock=n] modules stay within 128 MiB of the kernel image (no PLTs for calls into the kernel).
+# CONFIG_RANDOMIZE_MODULE_REGION_FULL is not set
+# [stock=y, interval 500 ms, 63 objects] sampling heap checker, active on the production kernel.
+CONFIG_KFENCE=y
+CONFIG_KFENCE_SAMPLE_INTERVAL=500
+CONFIG_KFENCE_NUM_OBJECTS=63
+# [stock=y, off by default] allocation tagging: modules get codetag sections; with
+# sysctl.vm.mem_profiling=1 an rmmod with live allocations is reported.
+CONFIG_MEM_ALLOC_PROFILING=y
+# CONFIG_MEM_ALLOC_PROFILING_ENABLED_BY_DEFAULT is not set
+# [stock=y] inert unless booted with page_owner=on.
+CONFIG_PAGE_OWNER=y
+# [DIFF stock=KASAN_HW_TAGS] no KASAN in the base variant: HW_TAGS needs MTE (QEMU: -M virt,mte=on,
+# very slow under TCG) and is inert without it; the debug variant uses generic KASAN instead.
+# CONFIG_KASAN is not set
+
+# ---------------------------------------------------------------------------------------------
+# 2. Failure policy and log format: same as stock, so both sides of the differential test
+#    die and print alike
+# ---------------------------------------------------------------------------------------------
+CONFIG_PANIC_ON_OOPS=y
+CONFIG_PANIC_TIMEOUT=-1
+CONFIG_SOFTLOCKUP_DETECTOR=y
+# CONFIG_BOOTPARAM_SOFTLOCKUP_PANIC is not set
+CONFIG_DETECT_HUNG_TASK=y
+CONFIG_DEFAULT_HUNG_TASK_TIMEOUT=120
+# CONFIG_BOOTPARAM_HUNG_TASK_PANIC is not set
+CONFIG_WQ_WATCHDOG=y
+# [stock=n] system_power_efficient_wq stays per-CPU (arm64 defconfig would make it unbound).
+# CONFIG_WQ_POWER_EFFICIENT_DEFAULT is not set
+# [stock] RCU flavour: callbacks offloaded on all CPUs and invoked lazily (call_rcu() may be
+# batched for seconds), priority boosting on.
+CONFIG_RCU_EXPERT=y
+CONFIG_RCU_BOOST=y
+CONFIG_RCU_BOOST_DELAY=500
+CONFIG_RCU_NOCB_CPU=y
+CONFIG_RCU_NOCB_CPU_DEFAULT_ALL=y
+CONFIG_RCU_LAZY=y
+CONFIG_RCU_EXP_KTHREAD=y
+# (stock also sets RCU_BOOT_END_DELAY=20000; that symbol does not exist in mainline 6.12.)
+# [stock=y] default-off pseudo NMI support (irqchip.gicv3_pseudo_nmi=1).
+CONFIG_ARM64_PSEUDO_NMI=y
+CONFIG_PRINTK_TIME=y
+CONFIG_PRINTK_CALLER=y
+CONFIG_LOG_BUF_SHIFT=20
+CONFIG_MAGIC_SYSRQ=y
+CONFIG_DEBUG_KERNEL=y
+CONFIG_DEBUG_FS=y
+CONFIG_KALLSYMS=y
+CONFIG_KALLSYMS_ALL=y
+
+# ---------------------------------------------------------------------------------------------
+# 3. Modules
+# ---------------------------------------------------------------------------------------------
+CONFIG_MODULES=y
+CONFIG_MODULE_UNLOAD=y
+# CONFIG_MODULE_FORCE_UNLOAD is not set
+# [stock=y] symbol CRCs are checked at load time (mainline 6.12 only has genksyms; stock uses the
+# gendwarfksyms backport, so CRC values are not comparable with stock anyway).
+CONFIG_MODVERSIONS=y
+# CONFIG_MODULE_SRCVERSION_ALL is not set
+# [stock=n] modpost fails on a missing MODULE_IMPORT_NS() instead of warning.
+# CONFIG_MODULE_ALLOW_MISSING_NAMESPACE_IMPORTS is not set
+# [DIFF stock=y, not enforced] no signing keys here; stock loads vendor modules unsigned as well.
+# CONFIG_MODULE_SIG is not set
+# [DIFF stock=y + KMI whitelist] every mainline export stays available. A module that links here
+# may still use a symbol that the stock GKI does not export.
+# CONFIG_TRIM_UNUSED_KSYMS is not set
+# CONFIG_MODULE_COMPRESS is not set
+
+# ---------------------------------------------------------------------------------------------
+# 4. Kernel geometry [stock values]
+# ---------------------------------------------------------------------------------------------
+CONFIG_ARM64_4K_PAGES=y
+CONFIG_ARM64_VA_BITS_39=y
+CONFIG_ARM64_PA_BITS_48=y
+CONFIG_PREEMPT=y
+# CONFIG_PREEMPT_DYNAMIC is not set
+CONFIG_HZ_250=y
+CONFIG_NR_CPUS=32
+CONFIG_COMPAT=y
+# [stock=n]
+# CONFIG_NUMA is not set
+# CONFIG_ACPI is not set
+# CONFIG_HUGETLBFS is not set
+# CONFIG_ZONE_DMA is not set
+# CONFIG_DMI is not set
+# CONFIG_KEXEC is not set
+# CONFIG_KEXEC_FILE is not set
+# CONFIG_CRASH_DUMP is not set
+# CONFIG_MEMTEST is not set
+CONFIG_TRANSPARENT_HUGEPAGE=y
+CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y
+
+# ---------------------------------------------------------------------------------------------
+# 5. rpmsg / remoteproc / mailbox / virtio / uio [stock values]
+# ---------------------------------------------------------------------------------------------
+# RPMSG has no prompt in mainline; Kconfig.stageb adds one (ACK: GKI_HIDDEN_RPMSG_CONFIGS).
+CONFIG_RPMSG=y
+CONFIG_RPMSG_CHAR=y
+# CONFIG_RPMSG_CTRL is not set
+CONFIG_RPMSG_NS=m
+CONFIG_RPMSG_VIRTIO=m
+# CONFIG_RPMSG_TTY is not set
+# [stock=n] arm64 defconfig builds the Qualcomm G-Link transport in (and that is what makes
+# RPMSG=y in a plain defconfig kernel); stock ships G-Link as vendor modules.
+# CONFIG_RPMSG_QCOM_GLINK_RPM is not set
+CONFIG_MAILBOX=y
+# [stock=n] no mailbox controller driver is built in.
+# CONFIG_ARM_MHU is not set
+# CONFIG_PLATFORM_MHU is not set
+# REMOTEPROC=y is also what makes the virtio core built-in (VIRTIO=y, see config.expect).
+CONFIG_REMOTEPROC=y
+CONFIG_REMOTEPROC_CDEV=y
+CONFIG_VIRTIO_MENU=y
+CONFIG_VIRTIO_PCI=m
+CONFIG_VIRTIO_PCI_LEGACY=y
+CONFIG_VIRTIO_BLK=m
+CONFIG_VIRTIO_CONSOLE=m
+# [stock=n] gki-like.fragment (stage A) turns these on; stage B follows stock.
+# CONFIG_VIRTIO_MMIO is not set
+# CONFIG_VIRTIO_NET is not set
+# CONFIG_HW_RANDOM_VIRTIO is not set
+# CONFIG_VIRTIO_INPUT is not set
+# CONFIG_VIRTIO_DEBUG is not set
+# [trim, stock=m] not used by the co-processor stack.
+# CONFIG_VIRTIO_BALLOON is not set
+CONFIG_UIO=y
+# CONFIG_UIO_PDRV_GENIRQ is not set
+# CONFIG_UIO_PCI_GENERIC is not set
+
+# ---------------------------------------------------------------------------------------------
+# 6. PCI core [stock values]. Controller side: QEMU virt = pci-host-ecam-generic; the stock
+#    DesignWare/Qualcomm RC drivers (PCIE_DW*, PCIE_QCOM + vendor pci-msm-drv.ko) have no
+#    counterpart here.
+# ---------------------------------------------------------------------------------------------
+CONFIG_PCI=y
+CONFIG_PCI_MSI=y
+CONFIG_PCI_HOST_GENERIC=y
+CONFIG_PCI_QUIRKS=y
+CONFIG_PCIEPORTBUS=y
+CONFIG_HOTPLUG_PCI=y
+CONFIG_HOTPLUG_PCI_PCIE=y
+CONFIG_PCIEAER=y
+CONFIG_PCIEASPM=y
+CONFIG_PCIEASPM_DEFAULT=y
+CONFIG_PCI_IOV=y
+CONFIG_PCI_ENDPOINT=y
+# [stock=y] DesignWare core: built in on the GKI through PCIE_KIRIN (host) and PCIE_DW_PLAT_EP
+# (endpoint); nothing in the virt machine binds to them.
+CONFIG_PCIE_KIRIN=y
+CONFIG_PCIE_DW_PLAT_EP=y
+# [stock=n] other controllers enabled by arm64 defconfig.
+# CONFIG_PCIE_ALTERA is not set
+# CONFIG_PCI_HISI is not set
+# CONFIG_PCI_HOST_THUNDER_ECAM is not set
+# CONFIG_PCI_HOST_THUNDER_PEM is not set
+# CONFIG_PCI_XGENE is not set
+# CONFIG_VGA_ARB is not set
+# CONFIG_PCIE_DPC is not set
+# CONFIG_PCIE_PTM is not set
+# CONFIG_PCIE_ECRC is not set
+# CONFIG_PCIEAER_INJECT is not set
+# CONFIG_PCI_PRI is not set
+# CONFIG_PCI_PASID is not set
+# CONFIG_PCI_STUB is not set
+# CONFIG_PCI_PF_STUB is not set
+# CONFIG_PCI_DEBUG is not set
+# CONFIG_PCI_DYNAMIC_OF_NODES is not set
+# CONFIG_PCI_REALLOC_ENABLE_AUTO is not set
+# CONFIG_PCI_ENDPOINT_CONFIGFS is not set
+
+# ---------------------------------------------------------------------------------------------
+# 7. Interrupts / IOMMU / DMA [stock values]
+#    GICv3 + ITS + v2m are selected by arm64 itself (config.expect).
+# ---------------------------------------------------------------------------------------------
+CONFIG_IOMMU_SUPPORT=y
+CONFIG_IOMMU_DEFAULT_DMA_STRICT=y
+# [stock=n] the GKI has the IOMMU core but no SMMU driver built in (the Qualcomm SMMU is a vendor
+# module). No IOMMU in the emulated machine: PCI DMA goes through dma-direct (+ swiotlb).
+# CONFIG_ARM_SMMU is not set
+# CONFIG_ARM_SMMU_V3 is not set
+# CONFIG_VIRTIO_IOMMU is not set
+# CONFIG_IOMMU_IO_PGTABLE_DART is not set
+CONFIG_CMA=y
+CONFIG_DMA_CMA=y
+CONFIG_CMA_SIZE_MBYTES=16
+CONFIG_CMA_AREAS=16
+CONFIG_CMA_DEBUGFS=y
+CONFIG_CMA_SYSFS=y
+CONFIG_SWIOTLB_DYNAMIC=y
+CONFIG_DMA_RESTRICTED_POOL=y
+# [stock=y] dma-buf: the stock copro_pcie.ko imports the DMA_BUF namespace. DMABUF_HEAPS is what
+# selects DMA_SHARED_BUFFER once DRM is off; udmabuf gives user space an exporter on both kernels
+# (stock has no built-in heap either: DMABUF_HEAPS_SYSTEM/CMA are not set).
+CONFIG_DMABUF_HEAPS=y
+# CONFIG_DMABUF_HEAPS_SYSTEM is not set
+# CONFIG_DMABUF_HEAPS_CMA is not set
+CONFIG_UDMABUF=y
+CONFIG_DMABUF_SYSFS_STATS=y
+# [stock=y] dmaengine core without any controller driver, as on the GKI (ACK forces DMA_ENGINE and
+# DMA_VIRTUAL_CHANNELS through GKI_HIDDEN_DMA_CONFIGS). The stock copro_hdma.ko is a dmaengine
+# provider for the endpoint's DMA; a clean-room counterpart needs this API. DMA_ENGINE/DMA_OF follow
+# from DMADEVICES (config.expect); DMA_VIRTUAL_CHANNELS gets a prompt in Kconfig.stageb.
+CONFIG_DMADEVICES=y
+CONFIG_DMA_VIRTUAL_CHANNELS=y
+# [stock=n] controller drivers that arm64 defconfig enables once DMADEVICES is on.
+# CONFIG_FSL_EDMA is not set
+# CONFIG_MV_XOR_V2 is not set
+# CONFIG_PL330_DMA is not set
+# CONFIG_QCOM_HIDMA is not set
+# CONFIG_QCOM_HIDMA_MGMT is not set
+
+# ---------------------------------------------------------------------------------------------
+# 8. Platform glue whose API the stock copro modules import (gpio, pinctrl, interconnect,
+#    runtime PM, firmware loader, reserved memory) [stock values]
+# ---------------------------------------------------------------------------------------------
+CONFIG_GPIOLIB=y
+CONFIG_PINCTRL=y
+CONFIG_INTERCONNECT=y
+CONFIG_PM=y
+CONFIG_SUSPEND=y
+# [stock=y] /sys/power/pm_test ("devices": run the suspend/resume callbacks of all drivers
+# without entering a sleep state), wakeup-source user interface.
+CONFIG_PM_DEBUG=y
+CONFIG_PM_ADVANCED_DEBUG=y
+CONFIG_PM_WAKELOCKS=y
+CONFIG_PM_WAKELOCKS_LIMIT=0
+# [stock=n]
+# CONFIG_PM_WAKELOCKS_GC is not set
+CONFIG_FW_LOADER=y
+CONFIG_FW_LOADER_USER_HELPER=y
+# CONFIG_FW_LOADER_USER_HELPER_FALLBACK is not set
+# [stock=n] firmware is not cached across suspend, request_firmware() does not log.
+# CONFIG_FW_CACHE is not set
+# CONFIG_FW_LOADER_DEBUG is not set
+# [stock=y through GKI_HIDDEN_IRQ_CONFIGS] irq-chip helper library exports; no prompt in
+# mainline, Kconfig.stageb adds one.
+CONFIG_GENERIC_IRQ_CHIP=y
+CONFIG_IRQ_FASTEOI_HIERARCHY_HANDLERS=y
+CONFIG_CRC_CCITT=y
+# CONFIG_OF_OVERLAY is not set
+CONFIG_NET=y
+CONFIG_INET=y
+CONFIG_UNIX=y
+
+# ---------------------------------------------------------------------------------------------
+# 9. Tracing [stock values]: trace events work in modules; MMIO accessors are traced
+#    (rwmmio events) exactly as in modules built for the GKI.
+# ---------------------------------------------------------------------------------------------
+CONFIG_FTRACE=y
+CONFIG_KPROBES=y
+CONFIG_KPROBE_EVENTS=y
+CONFIG_UPROBE_EVENTS=y
+CONFIG_SYNTH_EVENTS=y
+CONFIG_HIST_TRIGGERS=y
+CONFIG_TRACE_MMIO_ACCESS=y
+CONFIG_PERF_EVENTS=y
+CONFIG_BPF_SYSCALL=y
+CONFIG_BPF_JIT=y
+# [stock=n]
+# CONFIG_FUNCTION_TRACER is not set
+
+# ---------------------------------------------------------------------------------------------
+# 10. Test conveniences
+# ---------------------------------------------------------------------------------------------
+# [DIFF stock=n, stock only has DYNAMIC_DEBUG_CORE] pr_debug()/dev_dbg() of every module can be
+# switched on at run time (dyndbg=... / <debugfs>/dynamic_debug/control).
+CONFIG_DYNAMIC_DEBUG=y
+# [DIFF stock=n] /dev/mem for poking BARs/ECAM from the test harness (busybox devmem).
+CONFIG_DEVMEM=y
+# RAM (for example a DMA buffer whose physical address the driver printed) is readable as well.
+# CONFIG_STRICT_DEVMEM is not set
+# CONFIG_DEVPORT is not set
+# [stock=y]
+CONFIG_IKCONFIG=y
+CONFIG_IKCONFIG_PROC=y
+
+# ---------------------------------------------------------------------------------------------
+# 11. QEMU virt machine: PL011 console, PL031 RTC (wake alarm for suspend tests), PL061 GPIO,
+#     initramfs, ext4 for an optional virtio-blk disk
+# ---------------------------------------------------------------------------------------------
+CONFIG_SERIAL_AMBA_PL011=y
+CONFIG_SERIAL_AMBA_PL011_CONSOLE=y
+CONFIG_RTC_CLASS=y
+CONFIG_RTC_DRV_PL031=y
+CONFIG_GPIO_PL061=y
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_RD_GZIP=y
+CONFIG_EXT4_FS=y
+CONFIG_TMPFS=y
+CONFIG_CONFIGFS_FS=y
+
+# ---------------------------------------------------------------------------------------------
+# 12. [trim] Heavy subsystems that the co-processor stack does not use. DRM, sound, media,
+#     wlan, bt and debug info are already off in gki-like.fragment; asserted again here.
+# ---------------------------------------------------------------------------------------------
+CONFIG_DEBUG_INFO_NONE=y
+# CONFIG_DRM is not set
+# CONFIG_FB is not set
+# CONFIG_SOUND is not set
+# CONFIG_MEDIA_SUPPORT is not set
+# CONFIG_WLAN is not set
+# CONFIG_BT is not set
+# CONFIG_CAN is not set
+# CONFIG_VIRTUALIZATION is not set
+# CONFIG_XEN is not set
+# CONFIG_USB_SUPPORT is not set
+# CONFIG_NETDEVICES is not set
+# CONFIG_NETFILTER is not set
+# CONFIG_WIRELESS is not set
+# CONFIG_NET_9P is not set
+# CONFIG_NETWORK_FILESYSTEMS is not set
+# CONFIG_SCSI is not set
+# CONFIG_ATA is not set
+# CONFIG_MD is not set
+# CONFIG_MTD is not set
+# CONFIG_MMC is not set
+# CONFIG_I2C is not set
+# CONFIG_SPI is not set
+# CONFIG_IIO is not set
+# CONFIG_PWM is not set
+# CONFIG_TEE is not set
+# CONFIG_HID_SUPPORT is not set
+# CONFIG_ARM_SCMI_PROTOCOL is not set
+# CONFIG_ARM_SCPI_PROTOCOL is not set
+# CONFIG_CHROME_PLATFORMS is not set
+# CONFIG_SURFACE_PLATFORMS is not set
+# CONFIG_F2FS_FS is not set
+# CONFIG_EROFS_FS is not set
+# CONFIG_OVERLAY_FS is not set
+# CONFIG_HIBERNATION is not set
+# CONFIG_VFIO is not set
+# CONFIG_CPU_FREQ is not set
+# CONFIG_PM_DEVFREQ is not set
+# CONFIG_NEW_LEDS is not set
+# CONFIG_WATCHDOG is not set
+# CONFIG_EDAC is not set
+# CONFIG_EXTCON is not set
+# CONFIG_SPMI is not set
+# CONFIG_PTP_1588_CLOCK is not set
+# CONFIG_TCG_TPM is not set
+# CONFIG_INPUT_KEYBOARD is not set
+# CONFIG_INPUT_MOUSE is not set
+# CONFIG_INPUT_TOUCHSCREEN is not set
+# CONFIG_INPUT_MISC is not set
+# CONFIG_SERIO is not set
+# CONFIG_MFD_HI6421_PMIC is not set
+# CONFIG_MFD_MT6397 is not set
+# CONFIG_BATTERY_BQ27XXX is not set
+# CONFIG_POWER_RESET_XGENE is not set
+# CONFIG_SERIAL_FSL_LPUART is not set
+# CONFIG_SERIAL_FSL_LINFLEXUART is not set
+# CONFIG_SERIAL_XILINX_PS_UART is not set
+# CONFIG_GPIO_DWAPB is not set
+# CONFIG_GPIO_MB86S7X is not set
+# CONFIG_GPIO_XGENE is not set
