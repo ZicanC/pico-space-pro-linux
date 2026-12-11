@@ -1,10 +1,10 @@
 PASS: SHA-256 自检（FIPS 180-2 向量 + 百万 a）
-12-11 00:05:16.084    24    24 I lpmake  : builder.cpp:1079 [liblp] Partition sys_a will resize from 0 bytes to 1048576 bytes
-12-11 00:05:16.086    24    24 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root0 will resize from 0 bytes to 2097152 bytes
+12-11 15:42:37.137    24    24 I lpmake  : builder.cpp:1079 [liblp] Partition sys_a will resize from 0 bytes to 1048576 bytes
+12-11 15:42:37.137    24    24 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root0 will resize from 0 bytes to 2097152 bytes
 Invalid sparse file format at header magic
 Invalid sparse file format at header magic
-12-11 00:05:16.092    25    25 I lpmake  : builder.cpp:1079 [liblp] Partition sys_a will resize from 0 bytes to 1048576 bytes
-12-11 00:05:16.092    25    25 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root0 will resize from 0 bytes to 2097152 bytes
+12-11 15:42:37.141    25    25 I lpmake  : builder.cpp:1079 [liblp] Partition sys_a will resize from 0 bytes to 1048576 bytes
+12-11 15:42:37.141    25    25 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root0 will resize from 0 bytes to 2097152 bytes
 Invalid sparse file format at header magic
 Invalid sparse file format at header magic
 PASS: lpmake 生成 v10.0 与 v10.2（--virtual-ab，256 字节扩展头）
@@ -23,5 +23,15 @@ PASS: lpmapx 只按精确名字找（有 sys_a 也不会当成 sys）
 PASS: 可写映射拒绝与其它分区重叠的 extent（不建 dm 设备）
 PASS: 只读映射不受重叠检查限制（读不会写坏别的分区）
 PASS: DM_TABLE_LOAD 失败后回滚，不留空 dm 设备（DM_TABLE_LOAD: Invalid argument）
-== psl-tool 测试: PASS=17 FAIL=0
+PASS: LP 只读分区：默认只读映射，PSL_LP_FORCE_RW 可写，FORCE_RO 优先
+PASS: mkverity：生成槽镜像，固定盐值和 UUID 时两次结果逐位相同（3002368 → 3039232 字节）
+PASS: mkverity：拒绝给已经带 verity 的镜像再追加一次
+PASS: verityinfo：读出的 root hash、data_blocks 与 mkverity 一致
+PASS: verityinfo：纯 erofs（没有 verity 头）→ 返回 1
+PASS: verityinfo：不是 erofs → 返回 1
+PASS: verity 头的魔数被改 → 拒绝
+PASS: verity 头的 data_blocks 与 erofs 大小不符 → 拒绝
+PASS: 镜像被截断（哈希树不全）→ 拒绝
+SKIP: 容器内核没有 dm-verity（或没有 device-mapper）：veritymap 由 QEMU 场景覆盖
+== psl-tool 测试: PASS=26 FAIL=0
 EXIT=0

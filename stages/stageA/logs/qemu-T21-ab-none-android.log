@@ -1,0 +1,26 @@
+debconf: delaying package configuration, since apt-utils is not installed
+qemu: QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)
+=== T21-ab-none-android: console=ttyAMA0 panic=-1 psl.meta=lpx:psl_meta_badhash psl.rootwait=2 psl.fallback-timeout=0 bootconfig
+PASS: T21-ab-none-android（10s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+   | psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/0s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 0s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.74s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | psl-init: psl_meta：第 1 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0；进入 multi-user 后由 psl-boot-success.service 清零）
+   | psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
+   | psl-init: WARN: 映射逻辑分区 system_dlkm 失败
+   | psl-init: WARN: 映射逻辑分区 vendor_dlkm 失败
+   | psl-init: WARN: 映射逻辑分区 vendor 失败
+   | psl-init: WARN: 槽 0 的 root hash 与 psl_meta 记录的不符（镜像头 dea661939a371e77cdfb8edfdf0e8553990c3f5f6a3197a9d612498f09fa4454，记录 0000000000000000000000000000000000000000000000000000000000000000）
+   | psl-init: WARN: 槽 0 的根不可用（root-unusable）
+   | psl-init: WARN: 失败：所有根文件系统候选都不可用（lpx:psl_root%s,part:linux）
+   | psl-init: 回到 Android：所有根文件系统候选都不可用（lpx:psl_root%s,part:linux）
+   | FAKE-ANDROID-INIT pid=1 self=/init argv=[]
+   | FAKE-ANDROID-INIT newroot_mounted=0 dm=0 loops_bound=0 mounts=3 ro=00
+   | FAKE-ANDROID-INIT modules=dummy_hcd zram zsmalloc lz4_compress virtio_blk nls_utf8 
+   | FAKE-ANDROID-INIT leftover=[]
+   | FAKE-ANDROID-INIT vda_logical_block_size=512
+   | FAKE-ANDROID-INIT init_is_android=1 init_android_left=no mdev_running=no
+== QEMU 结果: PASS=1 FAIL=0

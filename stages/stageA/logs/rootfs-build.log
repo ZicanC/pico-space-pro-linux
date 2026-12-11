@@ -1,33 +1,40 @@
-[18:58:13] 在 debian:bookworm 容器里校验 GPG 签名和 md5
+[14:06:39] 在 debian:bookworm 容器里校验 GPG 签名和 md5
 debconf: delaying package configuration, since apt-utils is not installed
-[18:58:52] tarball sha256 = 42a4eeaa038994ffd31fa173256ef2f0ef511358eeb41b9ea1f8626391b9b319
-[18:58:52] 宿主镜像: psl-alarm-host:42a4eeaa0389
-[mkrootfs 18:58:52] 初始化宿主 pacman 密钥环
-[mkrootfs 18:58:53] 校验锁定的同步数据库
-[mkrootfs 18:58:53] 校验缓存中的包（缺失的按精确文件名从镜像站补下载）
-[mkrootfs 18:58:53] 安装 179 个锁定的包到 /build/root
-[mkrootfs 18:59:03] 核对已安装集合与锁文件一致
-[mkrootfs 18:59:03] SOURCE_DATE_EPOCH=1796890951 (2026-12-10)
-[mkrootfs 18:59:03] 应用 overlay 与系统配置
-[mkrootfs 18:59:04] 清理与规范化（为了可复现）
-[mkrootfs 18:59:05] 生成清单
+[14:06:47] tarball sha256 = 42a4eeaa038994ffd31fa173256ef2f0ef511358eeb41b9ea1f8626391b9b319
+[14:06:47] 宿主镜像: psl-alarm-host:42a4eeaa0389
+[mkrootfs 14:06:47] 初始化宿主 pacman 密钥环
+[mkrootfs 14:06:49] 校验锁定的同步数据库
+[mkrootfs 14:06:49] 校验缓存中的包（缺失的按精确文件名从镜像站补下载）
+[mkrootfs 14:06:50] 安装 177 个锁定的包到 /build/root
+[mkrootfs 14:06:59] 核对已安装集合与锁文件一致
+[mkrootfs 14:06:59] SOURCE_DATE_EPOCH=1796926872 (2026-12-10)
+[mkrootfs 14:06:59] 应用 overlay 与系统配置
+[mkrootfs 14:07:00] 清理与规范化（为了可复现）
+[mkrootfs 14:07:01] 生成清单
 warning: database file for 'core' does not exist (use '-Sy' to download)
 warning: database file for 'extra' does not exist (use '-Sy' to download)
 warning: database file for 'alarm' does not exist (use '-Sy' to download)
 warning: database file for 'core' does not exist (use '-Sy' to download)
 warning: database file for 'extra' does not exist (use '-Sy' to download)
 warning: database file for 'alarm' does not exist (use '-Sy' to download)
-[mkrootfs 18:59:06] mkfs.ext4 -d（固定 UUID / hash_seed / 时间）
+[mkrootfs 14:07:01] mkfs.ext4 -d（固定 UUID / hash_seed / 时间）
+[mkrootfs 14:07:07] mkfs.erofs + dm-verity 哈希树（只读根 / A/B 槽镜像；用新 rootfs 自己的 erofs-utils 和 veritysetup，在 chroot 里运行）
 warning: database file for 'core' does not exist (use '-Sy' to download)
 warning: database file for 'extra' does not exist (use '-Sy' to download)
 warning: database file for 'alarm' does not exist (use '-Sy' to download)
-[mkrootfs 18:59:20] 完成
-c32fd7a0cd269fe880133f7f7ca97434fa997f763c7c89404d1774eb24248a69  psl-rootfs-aarch64.ext4
-238e1e453ad439f1930317be21e200031ce8946e881e3e1abda63b16856d2352  packages.manifest
-built_at=2026-12-10T18:59:20Z
-source_date_epoch=1796890951
-packages=179
-apparent_size=857M
+[mkrootfs 14:07:12] 发布到 /out（原子替换；内容没变的文件不动）
+[mkrootfs 14:07:15] 完成
+78890f07247c602536536b3252d4f2504338851064add813fe3df566ca432f37  psl-rootfs-aarch64.ext4
+63dc361c36cf456779f30f5f5e5a3c3a6611abdc06a0aa17468b5a717e519caa  psl-rootfs-aarch64.erofs
+73a77ad82fc3bda3fe8ae97c6fbcf1eb9359605526397b185529268f216419e7  packages.manifest
+built_at=2026-12-11T14:07:12Z
+source_date_epoch=1796926872
+image_version=0.4.0-20261210 compat=pico-swan-arch-aarch64
+packages=177
+apparent_size=772M
 image_size=4G label=pslroot uuid=5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301
+erofs_size=394649600 erofs_data_size=391553024 label=pslroot-ro uuid=5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e302
+verity_root_hash=a4a3062f750f1ae8b37930269b58858a389c5a847b94e67675156c6150920243
 stock_modules=0 dev_autologin=1
 e2fsprogs=1.47.4-1 (host)
+BUILD_EXIT=0

@@ -23,5 +23,5 @@ run_earlyhook() {
 	mount -t devpts -o gid=5,mode=620,ptmxmode=000 devpts /dev/pts
 	ln -sf /proc/self/fd /dev/fd; ln -sf fd/0 /dev/stdin; ln -sf fd/1 /dev/stdout; ln -sf fd/2 /dev/stderr
 	log "PSL initramfs $PSL_VERSION，内核 $(uname -r)，slot_suffix='$SLOT_SUFFIX'，devtmpfs=$([ "$NO_DEVTMPFS" = 1 ] && echo 无，使用mdev || echo 有)"
-	log "配置: boot=$PSL_BOOT root=$PSL_ROOT root_mode=$PSL_ROOT_MODE modules=$PSL_MODULES dlkm=$PSL_DLKM fallback=$PSL_FALLBACK/${PSL_FALLBACK_TIMEOUT}s blockdev_ro=$PSL_BLOCKDEV_RO defer=$PSL_MODULES_DEFER"
+	log "配置: boot=$PSL_BOOT root=$PSL_ROOT root_mode=$PSL_ROOT_MODE verity=${PSL_VERITY:-auto}/${PSL_VERITY_MODE:-eio} modules=$PSL_MODULES dlkm=$PSL_DLKM fallback=$PSL_FALLBACK/${PSL_FALLBACK_TIMEOUT}s blockdev_ro=$PSL_BLOCKDEV_RO defer=$PSL_MODULES_DEFER"
 }

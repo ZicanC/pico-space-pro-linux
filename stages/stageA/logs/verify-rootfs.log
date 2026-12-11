@@ -1,11 +1,11 @@
-== 镜像: b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372  /out/psl-rootfs-aarch64.ext4
+== 镜像: fcb04589831ff9cf2309deb537b3e86a86c6953886f5369afd3c71230ad84712  /out/psl-rootfs-aarch64.ext4
 PASS: SHA256SUMS 校验
 PASS: e2fsck -fn 无错误
 == chroot 基本检查
 PASS: uname/bash/coreutils 可执行
 PASS: 包数量与清单一致
 PASS: pacman -Dk（数据库一致性）
-PASS: pacman -Qkk（所有包文件完整性，37669 行输出）
+PASS: pacman -Qkk（所有包文件完整性，37668 行输出）
 PASS: glibc 动态链接正常（sshd、sudo、systemctl）
 PASS: systemd 版本
 PASS: 关键 unit 存在
@@ -53,13 +53,25 @@ PASS: gen-unit-overrides：上游单元格式变了时报错并保留原文件
 PASS: 没有安装 linux-firmware*（设备固件来自 vendor/modem 分区）
 PASS: journald 持久化且限额
 PASS: psl-factory-reset 在没有独立 var 时拒绝执行
+== 回归：pacman 仓库、产物发布方式、zram 重复执行
+PASS: pacman.conf 只列出锁定过的仓库（core extra alarm），没有 ALARM 默认的 [aur]
+PASS: publish：内容相同时目标文件完全不动（inode、mtime 不变）
+PASS: publish：内容变了用 rename 替换（新 inode），旧文件的硬链接和已打开的句柄仍是旧内容，不留临时文件
+PASS: 发布的镜像是只读文件（0444；宿主一侧由 build-rootfs.sh 再设一次），构建脚本不再往 /out 里 cp 覆盖
+PASS: zram-swap 可以重复执行：已在用时不动；半途失败的设备 reset 后复用、失败时自己收拾；节点自己建
+== A6：槽镜像（erofs + dm-verity）与更新工具
+PASS: 槽镜像：veritysetup verify 通过（root hash 来自 build-info.txt），头里的 root hash 相同
+PASS: 镜像身份 /usr/lib/psl/image-info（版本、COMPAT），与 build-info.txt 一致
+PASS: 更新工具就位（psl-update、mkverity、mkupdate、bootstate setm、keep 白名单），psl-boot-success 调用 psl-update boot-ok
+PASS: psl-update 全流程（容器里用 loop 设备当另一个槽）：签名/篡改/兼容性/大小检查，流式安装，回读校验，var 与 /etc 白名单，boot-ok，ETC_KEEP=all
 == 只读根变体（erofs）
 PASS: erofs SHA256SUMS 校验
 PASS: fsck.erofs（rootfs 自带的 erofs-utils）
-PASS: erofs 与 ext4 内容逐文件一致（29708 个文件）
+PASS: erofs 与 ext4 内容逐文件一致（29713 个文件）
 == pacman 联网工作（在可写副本里初始化密钥环、同步数据库）
 PASS: pacman-key --init/--populate
 PASS: pacman -Sy
+PASS: pacman -Sy 之后 pacman -Q 没有任何警告（每个列出的仓库都同步上了）
 PASS: pacman -Si openssh
 PASS: pacman -Sw（下载并验签一个包）
 == systemd-nspawn 启动到 multi-user.target
@@ -92,14 +104,14 @@ nspawn exit=0
 [  OK  ] Reached target Login Prompts.
 [  OK  ] Reached target SSH Access Available.
 [  OK  ] Reached target Multi-User System.
-[ 2759.972518] sh[197]: PSL-BOOTTEST state=running
-[ 2759.973452] sh[197]: PSL-BOOTTEST target=active
-[ 2759.977254] sh[197]: PSL-BOOTTEST Startup finished in 1.429s (userspace)
+[  153.538589] sh[196]: PSL-BOOTTEST state=running
+[  153.540236] sh[196]: PSL-BOOTTEST target=active
+[  153.544984] sh[196]: PSL-BOOTTEST Startup finished in 2.088s (userspace)
 [  OK  ] Reached target Unmount All Filesystems.
 [  OK  ] Reached target System Shutdown.
 [  OK  ] Reached target Late Shutdown Services.
 [  OK  ] Reached target System Power Off.
 PASS: nspawn: multi-user.target active，state=running（没有失败的单元）
 PASS: nspawn：没有单元文件诊断（未知键、解析失败等）和排序环
-== 结果: PASS=62 FAIL=0
+== 结果: PASS=72 FAIL=0
 EXIT=0

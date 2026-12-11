@@ -1,14 +1,28 @@
 #!/bin/sh
 # 读写 psl_meta 里的 bootstate（initramfs 挂在 /run/psl/meta，随 /run 移交到新根）。
-# 用法：bootstate get KEY | set KEY VALUE | show
+# 用法：bootstate get KEY | set KEY VALUE | setm KEY=VALUE... | show
+#   set / setm 的值为空 = 删除这个键。setm 一次改多个键：整个文件原子替换，要么全改要么不改。
 F=/run/psl/meta/bootstate
 grep -q " /run/psl/meta " /proc/mounts || { echo "psl_meta 没有挂载（super 里没有 psl_meta 分区？）" >&2; exit 1; }
+commit() {   # 新内容在 $F.new
+	if mv -f "$F.new" "$F"; then sync; return 0; fi
+	rm -f "$F.new"; echo "写 $F 失败（只读或空间不足？），没有改动" >&2; exit 1
+}
 case "$1" in
 get) sed -n "s/^$2=//p" "$F" | tail -1;;
 set)
 	grep -v "^$2=" "$F" > "$F.new" 2>/dev/null; rc=$?
-	if [ $rc -le 1 ] && { [ -z "$3" ] || echo "$2=$3" >> "$F.new"; } && mv -f "$F.new" "$F"; then sync
+	if [ $rc -le 1 ] && { [ -z "$3" ] || echo "$2=$3" >> "$F.new"; }; then commit
+	else rm -f "$F.new"; echo "写 $F 失败（只读或空间不足？），没有改动" >&2; exit 1; fi;;
+setm)
+	shift; pat=
+	for kv in "$@"; do
+		case "$kv" in [A-Za-z]*=*) ;; *) echo "setm：参数必须是 KEY=VALUE：$kv" >&2; exit 64;; esac
+		pat="$pat${pat:+|}${kv%%=*}"
+	done
+	[ -n "$pat" ] || exit 64
+	if { grep -vE "^($pat)=" "$F"; for kv in "$@"; do [ -n "${kv#*=}" ] && echo "$kv"; done; true; } > "$F.new" 2>/dev/null; then commit
 	else rm -f "$F.new"; echo "写 $F 失败（只读或空间不足？），没有改动" >&2; exit 1; fi;;
 show) cat "$F";;
-*) echo "用法: bootstate get KEY | set KEY VALUE | show" >&2; exit 64;;
+*) echo "用法: bootstate get KEY | set KEY VALUE | setm KEY=VALUE... | show" >&2; exit 64;;
 esac

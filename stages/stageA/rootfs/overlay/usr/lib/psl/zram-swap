@@ -3,26 +3,55 @@
 # zram 是原厂 vendor_dlkm 模块，initramfs 模块阶段 3 加载；原厂后端编进了 lz4/zstd/lzo。
 # 直接写 sysfs，不用 zramctl：util-linux 2.42 的 zramctl 配置完会等 udev 把设备标成 initialized，
 # 而本服务排在 udev 之前（DefaultDependencies=no），QEMU 里实测等 8 秒后以 "failed to wait for initialized" 失败。
+#
+# start 可以重复执行（幂等）：
+#   - 已经有 zram 交换在用：什么都不做，返回 0；
+#   - 上一次 start 半途失败留下的设备（设了 disksize 但没成为交换）：reset 后重新用同一个，不再 hot_add 新的；
+#   - 本次 start 在设了 disksize 之后失败：退出前把设备 reset 回未配置状态，下次从头开始。
+# 设备节点不等 mdev：/dev 由 mdev 异步建，负载高时会晚于这里；自己按 sysfs 里的设备号 mknod（节点已存在就用现成的）。
+SYS=${PSL_ZRAM_SYSFS:-/sys}          # 测试用：指向伪造的 sysfs
+DEV=${PSL_ZRAM_DEV:-/dev}
+SWAPS=${PSL_ZRAM_SWAPS:-/proc/swaps}
+in_use() { grep -q "^$DEV/zram$1[[:space:]]" "$SWAPS" 2>/dev/null; }
 case "${1:-start}" in
 start)
-	[ -d /sys/class/zram-control ] || { echo "zram 模块没有加载"; exit 0; }
+	[ -d "$SYS/class/zram-control" ] || { echo "zram 模块没有加载"; exit 0; }
+	for z in "$SYS"/block/zram*; do
+		[ -e "$z" ] || continue
+		if in_use "${z##*/zram}"; then echo "zram 交换已经在用（$DEV/${z##*/}），不重复配置"; exit 0; fi
+	done
 	mem=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)       # KiB
 	size=$(( mem / 2 )); [ $size -gt 4194304 ] && size=4194304
-	# 找一个还没配置的设备（disksize 为 0），没有就 hot_add 一个
+	# 选设备：优先没配置过的（disksize 为 0）；配置过但没在用的是上次失败留下的，reset 后复用；都没有才 hot_add
 	n=
-	for z in /sys/block/zram*; do
-		[ -r "$z/disksize" ] && [ "$(cat "$z/disksize")" = 0 ] && { n=${z##*/zram}; break; }
+	for z in "$SYS"/block/zram*; do
+		[ -r "$z/disksize" ] || continue
+		if [ "$(cat "$z/disksize")" != 0 ]; then
+			echo 1 > "$z/reset" 2>/dev/null || continue       # 被别的用途占着（EBUSY）就跳过
+			echo "复用上次没配置完的 ${z##*/}（已 reset）"
+		fi
+		n=${z##*/zram}; break
 	done
-	[ -n "$n" ] || n=$(cat /sys/class/zram-control/hot_add) || { echo "zram hot_add 失败"; exit 1; }
-	z=/sys/block/zram$n; dev=/dev/zram$n
+	[ -n "$n" ] || n=$(cat "$SYS/class/zram-control/hot_add") || { echo "zram hot_add 失败"; exit 1; }
+	z=$SYS/block/zram$n; dev=$DEV/zram$n
+	undo() { echo 1 > "$z/reset" 2>/dev/null; echo "$1：已把 zram$n reset 回未配置状态"; exit 1; }
 	echo lz4 > "$z/comp_algorithm" 2>/dev/null || echo "lz4 不可用，用内核默认算法"
-	echo "${size}K" > "$z/disksize" || { echo "设置 $z/disksize 失败"; exit 1; }
-	i=0; while [ ! -b "$dev" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done   # 节点由 mdev 异步创建
-	[ -b "$dev" ] || { echo "$dev 节点没有出现（psl-devnodes 没在跑？）"; exit 1; }
-	mkswap -q "$dev" && swapon -p 100 "$dev" && \
-		echo "zram 交换：$dev（$((size / 1024)) MiB，算法 $(sed 's/.*\[\([^]]*\)\].*/\1/' "$z/comp_algorithm")）";;
+	echo "${size}K" > "$z/disksize" || undo "设置 $z/disksize 失败"
+	i=0; while [ ! -b "$dev" ] && [ $i -lt 10 ]; do sleep 0.1; i=$((i+1)); done
+	if [ ! -b "$dev" ]; then
+		mm=$(cat "$z/dev" 2>/dev/null)
+		[ -n "$mm" ] && mknod -m 660 "$dev" b "${mm%%:*}" "${mm##*:}" 2>/dev/null
+		[ -b "$dev" ] || undo "$dev 节点没有出现，也建不出来"
+	fi
+	mkswap -q "$dev" || undo "mkswap $dev 失败"
+	swapon -p 100 "$dev" || undo "swapon $dev 失败"
+	echo "zram 交换：$dev（$((size / 1024)) MiB，算法 $(sed 's/.*\[\([^]]*\)\].*/\1/' "$z/comp_algorithm")）";;
 stop)
-	for d in $(swapon --noheadings --show=NAME | grep zram); do
-		swapoff "$d" && echo 1 > "/sys/block/${d##*/}/reset"
+	for z in "$SYS"/block/zram*; do
+		[ -e "$z" ] || continue
+		n=${z##*/zram}
+		in_use "$n" && { swapoff "$DEV/zram$n" || continue; }
+		[ "$(cat "$z/disksize" 2>/dev/null)" = 0 ] || echo 1 > "$z/reset" 2>/dev/null
 	done;;
 esac
+exit 0

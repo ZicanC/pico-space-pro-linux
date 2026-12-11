@@ -1,9 +1,9 @@
 debconf: delaying package configuration, since apt-utils is not installed
-[initramfs 00:05:00] 构建依赖: busybox-static 1:1.35.0-4+deb12u1+b1 cpio 2.13+dfsg-7.1 e2fsck-static 1.47.0-2+b2 gcc 4:12.2.0-3 libc6-dev 2.36-9+deb12u14 linux-libc-dev 6.1.176-1 lz4 1.9.4-1 wireless-regdb 2026.05.30-1~deb12u1 
-[initramfs 00:05:00] 编译 psl-tool（静态）
+[initramfs 15:42:22] 构建依赖: busybox-static 1:1.35.0-4+deb12u1+b1 cpio 2.13+dfsg-7.1 e2fsck-static 1.47.0-2+b2 gcc 4:12.2.0-3 libc6-dev 2.36-9+deb12u14 linux-libc-dev 6.1.176-1 lz4 1.9.4-1 wireless-regdb 2026.05.30-1~deb12u1 
+[initramfs 15:42:22] 编译 psl-tool（静态）
 sha256 selftest ok
-[initramfs 00:05:00] busybox ash 单元测试（只用 busybox 的 applet）
-PASS: 抽出 6 个函数
+[initramfs 15:42:22] busybox ash 单元测试（只用 busybox 的 applet）
+PASS: 抽出 14 个函数
 PASS: busybox sh -n：init、init_functions、hooks、telnet/android 脚本
 PASS: num_or：[15][0][007][D][D][D][D][D][D]
 PASS: cmdline_words：带引号的值
@@ -15,22 +15,38 @@ PASS: part_allowed：多个模式
 PASS: part_allowed 之后文件名展开已恢复（set +f）
 PASS: meta_set：改值、删键
 PASS: meta_set：写失败返回 1，不留半成品
+PASS: meta_setm：改、删、加，一次完成
+PASS: meta_setm：没有 bootstate 时返回 1，不留半成品
+PASS: 选槽：空的 bootstate → 槽 0（缺省 good），计数 1；槽 1 缺省 empty
+PASS: 选槽：默认槽是新装的槽 1，第 2 次尝试
+PASS: 回退：新槽试满 3 次 → 标成 bad，改用旧槽 0
+PASS: 好槽试满 → 保留 good、跳过，改用另一个好槽
+PASS: 没有可启动的槽（好槽试满 + 另一个 bad）→ 返回 1
+PASS: 两个槽都不可用（bad + empty）→ 返回 1
+PASS: slot_fail：好槽的根不可用 → 计数置满、记原因，同一次启动里换到槽 1
+PASS: 同一次启动里试过的槽不再选
+PASS: slot_fail：新槽的根不可用 → 当场标 bad，换回槽 0
+PASS: 不分槽（psl.root 写死分区）时不会去选另一个槽
+PASS: slot_spec：%s → 槽号
+PASS: 选槽：bootstate 里的坏数字按 0 处理
+PASS: is_erofs：认出 erofs 魔数
+PASS: is_erofs：不是 erofs / 读不了 → 否
 PASS: 日志轮换：按时间留最新 5 份
 PASS: psl-telnet-login：横幅（原因、日志尾）+ 正常结束写 telnet-done
 PASS: psl-telnet-login：断线（SIGHUP）后也写 telnet-done
-== ash 单元测试: PASS=15 FAIL=0
-[initramfs 00:05:01] 组装 PSL ramdisk
+== ash 单元测试: PASS=31 FAIL=0
+[initramfs 15:42:23] 组装 PSL ramdisk
 # 由 build-initramfs.sh 生成
 PSL_HOOKS="psl_devfs initrd_shell psl_select psl_modules psl_thermal psl_key psl_vab_guard psl_preflight psl_bootstate psl_partsets psl_root etc_overlay blockdev_ro psl_handoff"
 EARLYHOOKS="psl_devfs initrd_shell psl_select"
 HOOKS="psl_modules psl_thermal psl_key psl_vab_guard psl_preflight psl_bootstate psl_partsets psl_root"
 LATEHOOKS="etc_overlay"
 CLEANUPHOOKS="psl_thermal blockdev_ro psl_handoff"
-[initramfs 00:05:02] PSL ramdisk: 2448555 字节
-[initramfs 00:05:02] 合并原厂 init_boot ramdisk（原 /init → /init.android）——产物仅限本地
-[initramfs 00:05:02] init_boot 余量：2955303 字节（合并后 ramdisk 5363673 字节）
-[initramfs 00:05:02] 完成
-84dc82489fef6baab3e6155251887cf1f4c18acdaba77df6d62fa40fe0866677  psl-initramfs.cpio.lz4
-3c9e8d6adf5953fe2f91f7e5d3a4b01beca9dbed5749a84a9ec3283f3106e388  psl-tool
-e44811ed9052a2d096dc162ad420e871fa26d9799d65162e65f2800ded4f127f  init_boot.psl.img
-2501c5680487d7bd84c068edb60cb574137d8d0b2f4a8fca859de5264946ab39  init_boot-ramdisk.psl+stock.cpio.lz4
+[initramfs 15:42:24] PSL ramdisk: 2454436 字节
+[initramfs 15:42:24] 合并原厂 init_boot ramdisk（原 /init → /init.android）——产物仅限本地
+[initramfs 15:42:24] init_boot 余量：2949507 字节（合并后 ramdisk 5369469 字节）
+[initramfs 15:42:24] 完成
+7f722801fd36996c34ecb6178982483124de550ef9e4ee63b579dfd9e388e799  psl-initramfs.cpio.lz4
+545d53cbb49a06293ae08a29012acd9fc7615b2a039dd40905f6b1ee471a5374  psl-tool
+108646a098a48ace874122e6a1e3546795677f96661febd5ce4cdd4ff147d06a  init_boot.psl.img
+2eecd1067a8d6b1e46605ca0d4d34a0147d5fbc82f3aafa9d756a9df4c95613d  init_boot-ramdisk.psl+stock.cpio.lz4

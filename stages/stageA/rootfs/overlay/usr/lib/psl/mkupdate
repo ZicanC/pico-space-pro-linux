@@ -1,0 +1,28 @@
+#!/bin/bash
+# 生成 PSL 更新包（构建机上用；设备上不需要）。
+# 用法: mkupdate IMAGE OUT.tar --version V [--compat C] [--key ED25519_PRIVATE.pem]
+#   IMAGE = 槽镜像（erofs + dm-verity，mkverity 生成的，即 psl-rootfs-aarch64.erofs）
+# 更新包是不压缩的 tar，成员顺序固定：manifest、manifest.sig（有 --key 时）、rootfs.img。
+# psl-update 按这个顺序流式处理，所以包可以从管道读，不用先存到设备上。
+set -euo pipefail
+img=${1:?用法: mkupdate IMAGE OUT.tar --version V [--compat C] [--key KEY.pem]}; out=${2:?缺少输出文件}; shift 2
+version=; compat=pico-swan-arch-aarch64; key=
+while [ $# -gt 0 ]; do case "$1" in
+  --version) version=$2; shift 2;; --compat) compat=$2; shift 2;; --key) key=$2; shift 2;;
+  *) echo "未知参数 $1" >&2; exit 64;; esac; done
+[ -n "$version" ] || { echo "mkupdate: 需要 --version" >&2; exit 64; }
+bits=$(od -An -tu1 -j1036 -N1 "$img" | tr -d ' '); blocks=$(od -An -tu4 -j1060 -N4 "$img" | tr -d ' ')
+D=$(( blocks << bits ))
+root=$(dd if="$img" bs=4096 skip=$(( D / 4096 )) count=1 status=none | tr -d '\0' | sed -n 's/^root_hash=//p')
+[ ${#root} = 64 ] || { echo "mkupdate: $img 不带 PSL verity 头（先用 mkverity）" >&2; exit 1; }
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+printf 'FORMAT=psl-update-1\nVERSION=%s\nCOMPAT=%s\nIMAGE_SIZE=%s\nIMAGE_SHA256=%s\nVERITY_ROOT_HASH=%s\n' \
+  "$version" "$compat" "$(stat -c %s "$img")" "$(sha256sum "$img" | cut -d' ' -f1)" "$root" > "$W/manifest"
+members=(manifest)
+if [ -n "$key" ]; then
+  openssl pkeyutl -sign -inkey "$key" -rawin -in "$W/manifest" -out "$W/manifest.sig"
+  members+=(manifest.sig)
+fi
+ln -s "$(readlink -f "$img")" "$W/rootfs.img"
+tar -C "$W" --format=gnu --owner=0 --group=0 --numeric-owner --mtime=@0 --mode=0644 -h -cf "$out" "${members[@]}" rootfs.img
+cat "$W/manifest"

@@ -103,6 +103,14 @@ tar -C /src/overlay --owner=0 --group=0 -cf - . | tar -C $R -xf - --no-overwrite
 if grep -q '^#DBPath' $R/etc/pacman.conf; then sed -i 's|^#DBPath.*|DBPath      = /usr/lib/psl/pacman/|' $R/etc/pacman.conf
 else sed -i 's|^\[options\]|[options]\nDBPath      = /usr/lib/psl/pacman/|' $R/etc/pacman.conf; fi
 grep -q '^DBPath *= */usr/lib/psl/pacman/' $R/etc/pacman.conf || { log "pacman.conf 里没能设置 DBPath"; exit 1; }
+# 只保留锁定过的仓库（rootfs.conf 的 ALARM_REPOS）。ALARM 自带的 pacman.conf 还有 [aur]：它不在 packages.lock 里，
+# 目标上按锁定快照装包时永远同步不上，pacman -Q 每次都为它报一条警告
+awk -v keep=" $ALARM_REPOS " '/^\[/ { s = $0; gsub(/[][]/, "", s); drop = (s != "options" && index(keep, " " s " ") == 0) } !drop' \
+  $R/etc/pacman.conf > $R/etc/pacman.conf.psl && cat $R/etc/pacman.conf.psl > $R/etc/pacman.conf && rm -f $R/etc/pacman.conf.psl
+[ "$(sed -n 's/^\[\(.*\)\]$/\1/p' $R/etc/pacman.conf | grep -vx options | xargs)" = "$ALARM_REPOS" ] || { log "pacman.conf 的仓库列表与 ALARM_REPOS 不一致"; exit 1; }
+# 镜像的身份（更新工具用它判断兼容性和版本；写在只读根里，随槽走）
+IMAGE_VERSION="$ROOTFS_VERSION-$(date -u -d @$EPOCH +%Y%m%d)"
+printf 'IMAGE_VERSION=%s\nCOMPAT=%s\nSOURCE_DATE_EPOCH=%s\n' "$IMAGE_VERSION" "$ROOTFS_COMPAT" "$EPOCH" > $R/usr/lib/psl/image-info
 chmod 0440 $R/etc/sudoers.d/10-wheel
 ln -sf /usr/share/zoneinfo/UTC $R/etc/localtime
 chroot $R locale-gen >/dev/null
@@ -149,39 +157,56 @@ DAYS=$((EPOCH/86400)); sed -i -E "s/^([^:]*:[^:]*:)[0-9]+:/\1$DAYS:/" $R/etc/sha
 find $R -xdev -print0 | xargs -0r touch -h -d "@$EPOCH"
 
 log "生成清单"
-mkdir -p /out
-(cd $R && find . -xdev -printf '%M %U %G %s %T@ %p -> %l\n' | LC_ALL=C sort -k6) > /out/tree.list
-(cd $R && find . -xdev -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > /out/tree.sha256
-{ echo "# name version (pacman -Q, root=$R)"; pacman --config $CONF --root $R --dbpath $DBP -Q; } > /out/packages.manifest
-pacman --config $CONF --root $R --dbpath $DBP -Qqe | sort > /out/packages.explicit
-du -sh --apparent-size $R | cut -f1 > /out/rootfs.du
+# 产物先全部写到容器里的暂存目录 $S，最后用 publish 原子发布到 /out（见 publish.sh）：
+# 内容没变的文件完全不动，变了的用 rename 换上去——绝不原地改写已经发布的文件
+source /src/in-container/publish.sh
+S=/build/stage; rm -rf $S; mkdir -p $S /out
+rm -f /out/.*.new.*                                # 上次构建中途被打断留下的临时文件
+(cd $R && find . -xdev -printf '%M %U %G %s %T@ %p -> %l\n' | LC_ALL=C sort -k6) > $S/tree.list
+(cd $R && find . -xdev -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > $S/tree.sha256
+{ echo "# name version (pacman -Q, root=$R)"; pacman --config $CONF --root $R --dbpath $DBP -Q; } > $S/packages.manifest
+pacman --config $CONF --root $R --dbpath $DBP -Qqe | sort > $S/packages.explicit
+du -sh --apparent-size $R | cut -f1 > $S/rootfs.du
 
 log "mkfs.ext4 -d（固定 UUID / hash_seed / 时间）"
-IMG=/build/psl-rootfs-aarch64.ext4
-rm -f $IMG; truncate -s $ROOTFS_SIZE $IMG
+IMG=psl-rootfs-aarch64.ext4
+truncate -s $ROOTFS_SIZE $S/$IMG
 E2FSPROGS_FAKE_TIME=$EPOCH mkfs.ext4 -q -F -t ext4 -b 4096 -I 256 -L $ROOTFS_LABEL -U $ROOTFS_UUID \
-  -E hash_seed=$ROOTFS_UUID,lazy_itable_init=0,lazy_journal_init=0,root_owner=0:0 -d $R $IMG
-E2FSPROGS_FAKE_TIME=$EPOCH e2fsck -fn $IMG > /out/e2fsck.log 2>&1 || { cat /out/e2fsck.log; exit 1; }
-cp --sparse=always $IMG /out/
+  -E hash_seed=$ROOTFS_UUID,lazy_itable_init=0,lazy_journal_init=0,root_owner=0:0 -d $R $S/$IMG
+E2FSPROGS_FAKE_TIME=$EPOCH e2fsck -fn $S/$IMG > $S/e2fsck.log 2>&1 || { cat $S/e2fsck.log; exit 1; }
 
-log "mkfs.erofs（只读根变体；用新 rootfs 自己的 erofs-utils，在 chroot 里运行）"
+log "mkfs.erofs + dm-verity 哈希树（只读根 / A/B 槽镜像；用新 rootfs 自己的 erofs-utils 和 veritysetup，在 chroot 里运行）"
 EROFS=psl-rootfs-aarch64.erofs
+VSALT=$(printf 'psl-verity:%s' "$ROOTFS_RO_UUID" | sha256sum | cut -d' ' -f1)   # 固定盐值：镜像可复现
 mkdir -p $R/.psl-src $R/.psl-out
-mount --bind $R $R/.psl-src; mount --bind /build $R/.psl-out; mount --rbind /dev $R/dev; mount -t proc proc $R/proc
+mount --bind $R $R/.psl-src; mount --bind $S $R/.psl-out; mount --rbind /dev $R/dev; mount -t proc proc $R/proc
 chroot $R mkfs.erofs --quiet -zlz4hc -T$EPOCH -U $ROOTFS_RO_UUID -L $ROOTFS_RO_LABEL \
   --exclude-path=.psl-src --exclude-path=.psl-out /.psl-out/$EROFS /.psl-src
-chroot $R fsck.erofs /.psl-out/$EROFS > /out/fsck-erofs.log 2>&1 || { cat /out/fsck-erofs.log; exit 1; }
+chroot $R fsck.erofs /.psl-out/$EROFS > $S/fsck-erofs.log 2>&1 || { cat $S/fsck-erofs.log; exit 1; }
+EROFS_DATA=$(stat -c %s $S/$EROFS)
+chroot $R /usr/lib/psl/mkverity /.psl-out/$EROFS --salt $VSALT --uuid $ROOTFS_RO_UUID > $S/verity.info
 umount $R/.psl-src $R/.psl-out $R/proc; umount -R -l $R/dev; rmdir $R/.psl-src $R/.psl-out
-cp /build/$EROFS /out/
-(cd /out && sha256sum psl-rootfs-aarch64.ext4 $EROFS packages.manifest > SHA256SUMS)
+VROOT=$(sed -n 's/^root_hash=//p' $S/verity.info)
+[ ${#VROOT} = 64 ] || { log "mkverity 没有给出 root hash"; cat $S/verity.info; exit 1; }
+(cd $S && sha256sum $IMG $EROFS packages.manifest > SHA256SUMS)
 {
   echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "source_date_epoch=$EPOCH"
+  echo "image_version=$IMAGE_VERSION compat=$ROOTFS_COMPAT"
   echo "packages=$(pacman --config $CONF --root $R --dbpath $DBP -Q | wc -l)"
-  echo "apparent_size=$(cat /out/rootfs.du)"
+  echo "apparent_size=$(cat $S/rootfs.du)"
   echo "image_size=$ROOTFS_SIZE label=$ROOTFS_LABEL uuid=$ROOTFS_UUID"
-  echo "erofs_size=$(stat -c %s /out/$EROFS) label=$ROOTFS_RO_LABEL uuid=$ROOTFS_RO_UUID"
+  echo "erofs_size=$(stat -c %s $S/$EROFS) erofs_data_size=$EROFS_DATA label=$ROOTFS_RO_LABEL uuid=$ROOTFS_RO_UUID"
+  echo "verity_root_hash=$VROOT"
   echo "stock_modules=${PSL_WITH_STOCK_MODULES:-0} dev_autologin=${PSL_DEV_AUTOLOGIN:-1}"
   echo "e2fsprogs=$(pacman --config $CONF -Q e2fsprogs | cut -d' ' -f2) (host)"
-} > /out/build-info.txt
+} > $S/build-info.txt
+
+log "发布到 /out（原子替换；内容没变的文件不动）"
+# 镜像只读（0444）：谁要改都得先复制一份。镜像先发布、SHA256SUMS 最后：中途读到的人会看到校验和对不上，而不是悄悄用了半套
+publish $S/$IMG /out/$IMG 444
+publish $S/$EROFS /out/$EROFS 444
+for f in tree.list tree.sha256 packages.manifest packages.explicit rootfs.du e2fsck.log fsck-erofs.log verity.info build-info.txt SHA256SUMS; do
+  publish $S/$f /out/$f 644
+done
 log "完成"

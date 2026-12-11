@@ -56,521 +56,534 @@
 [    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
 [    0.000000] arch_timer: cp15 timer(s) running at 62.50MHz (virt).
 [    0.000000] clocksource: arch_sys_counter: mask: 0x1ffffffffffffff max_cycles: 0x1cd42e208c, max_idle_ns: 881590405314 ns
-[    0.000039] sched_clock: 57 bits at 63MHz, resolution 16ns, wraps every 4398046511096ns
-[    0.009805] Calibrating delay loop (skipped), value calculated using timer frequency.. 125.00 BogoMIPS (lpj=250000)
-[    0.010981] pid_max: default: 32768 minimum: 301
-[    0.012396] LSM: initializing lsm=capability,selinux
-[    0.013172] SELinux:  Initializing.
-[    0.019764] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
-[    0.019895] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
-[    0.041618] cacheinfo: Unable to detect cache hierarchy for CPU 0
-[    0.051826] rcu: Hierarchical SRCU implementation.
-[    0.051867] rcu: 	Max phase no-delay instances is 1000.
-[    0.053384] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
-[    0.056281] EFI services will not be available.
-[    0.057411] smp: Bringing up secondary CPUs ...
-[    0.061761] Detected PIPT I-cache on CPU1
-[    0.063689] CPU1: Booted secondary processor 0x0000000001 [0x000f0510]
-[    0.069079] Detected PIPT I-cache on CPU2
-[    0.069649] CPU2: Booted secondary processor 0x0000000002 [0x000f0510]
-[    0.072474] Detected PIPT I-cache on CPU3
-[    0.072825] CPU3: Booted secondary processor 0x0000000003 [0x000f0510]
-[    0.073464] smp: Brought up 1 node, 4 CPUs
-[    0.073509] SMP: Total of 4 processors activated.
-[    0.073541] CPU: All CPU(s) started at EL1
-[    0.073718] CPU features: detected: Branch Target Identification
-[    0.073757] CPU features: detected: 32-bit EL0 Support
-[    0.073776] CPU features: detected: 32-bit EL1 Support
-[    0.073795] CPU features: detected: ARMv8.4 Translation Table Level
-[    0.073822] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
-[    0.073861] CPU features: detected: Common not Private translations
-[    0.073880] CPU features: detected: CRC32 instructions
-[    0.073898] CPU features: detected: Data independent timing control (DIT)
-[    0.073917] CPU features: detected: E0PD
-[    0.073980] CPU features: detected: Generic authentication (architected QARMA5 algorithm)
-[    0.074064] CPU features: detected: RCpc load-acquire (LDAPR)
-[    0.074101] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
-[    0.074120] CPU features: detected: LSE atomic instructions
-[    0.074141] CPU features: detected: Privileged Access Never
-[    0.074159] CPU features: detected: RAS Extension Support
-[    0.074177] CPU features: detected: Random Number Generator
-[    0.074196] CPU features: detected: Speculation barrier (SB)
-[    0.074214] CPU features: detected: Stage-2 Force Write-Back
-[    0.074237] CPU features: detected: TLB range maintenance instructions
-[    0.074274] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
-[    0.074293] CPU features: detected: Scalable Vector Extension
-[    0.079101] alternatives: applying system-wide alternatives
-[    0.088747] CPU features: detected: Hardware dirty bit management on CPU0-3
-[    0.089384] SVE: maximum available vector length 256 bytes per vector
-[    0.089503] SVE: default vector length 64 bytes per vector
-[    0.099070] Memory: 1986828K/2097152K available (14912K kernel code, 1324K rwdata, 5496K rodata, 3328K init, 700K bss, 73132K reserved, 32768K cma-reserved)
-[    0.142329] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
-[    0.142721] futex hash table entries: 1024 (order: 4, 65536 bytes, linear)
-[    0.144180] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
-[    0.144225] 0 pages in range for non-PLT usage
-[    0.144259] 517792 pages in range for PLT usage
-[    0.148399] pinctrl core: initialized pinctrl subsystem
-[    0.154603] DMI not present or invalid.
-[    0.174780] NET: Registered PF_NETLINK/PF_ROUTE protocol family
-[    0.185394] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
-[    0.187142] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
-[    0.189267] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
-[    0.189562] audit: initializing netlink subsys (disabled)
-[    0.191684] audit: type=2000 audit(0.120:1): state=initialized audit_enabled=0 res=1
-[    0.195968] thermal_sys: Registered thermal governor 'step_wise'
-[    0.196004] thermal_sys: Registered thermal governor 'power_allocator'
-[    0.196401] cpuidle: using governor menu
-[    0.197456] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
-[    0.198407] ASID allocator initialised with 65536 entries
-[    0.199676] Serial: AMBA PL011 UART driver
-[    0.248582] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
-[    0.250995] printk: legacy console [ttyAMA0] enabled
-[    0.557158] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
-[    0.560083] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
-[    0.562557] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
-[    0.565137] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
-[    0.567578] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
-[    0.570114] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
-[    0.572770] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
-[    0.575472] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
-[    0.590409] ACPI: Interpreter disabled.
-[    0.595731] iommu: Default domain type: Translated
-[    0.597670] iommu: DMA domain TLB invalidation policy: strict mode
-[    0.602947] SCSI subsystem initialized
-[    0.607457] usbcore: registered new interface driver usbfs
-[    0.609777] usbcore: registered new interface driver hub
-[    0.612265] usbcore: registered new device driver usb
-[    0.615828] pps_core: LinuxPPS API ver. 1 registered
-[    0.617624] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
-[    0.621352] PTP clock support registered
-[    0.623039] EDAC MC: Ver: 3.0.0
-[    0.626339] scmi_core: SCMI protocol bus registered
-[    0.631034] FPGA manager framework
-[    0.641736] vgaarb: loaded
-[    0.645017] clocksource: Switched to clocksource arch_sys_counter
-[    0.649408] VFS: Disk quotas dquot_6.6.0
-[    0.651391] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
-[    0.656994] pnp: PnP ACPI: disabled
-[    0.662921] NET: Registered PF_INET protocol family
-[    0.665328] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
-[    0.672894] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
-[    0.676180] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
-[    0.678987] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
-[    0.681723] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
-[    0.685115] TCP: Hash tables configured (established 16384 bind 16384)
-[    0.688634] UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
-[    0.690918] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
-[    0.693795] NET: Registered PF_UNIX/PF_LOCAL protocol family
-[    0.698733] RPC: Registered named UNIX socket transport module.
-[    0.700786] RPC: Registered udp transport module.
-[    0.702392] RPC: Registered tcp transport module.
-[    0.704213] RPC: Registered tcp-with-tls transport module.
-[    0.706484] RPC: Registered tcp NFSv4.1 backchannel transport module.
-[    0.709135] PCI: CLS 0 bytes, default 64
-[    0.715649] kvm [1]: HYP mode not available
-[    0.717060] Unpacking initramfs...
-[    0.724027] Initialise system trusted keyrings
-[    0.726880] workingset: timestamp_bits=42 max_order=19 bucket_order=0
-[    0.732902] NFS: Registering the id_resolver key type
-[    0.734864] Key type id_resolver registered
-[    0.736415] Key type id_legacy registered
-[    0.738103] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
-[    0.741314] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
-[    0.744542] 9p: Installing v9fs 9p2000 file system support
-[    0.870386] Freeing initrd memory: 2588K
-[    0.961461] Key type asymmetric registered
-[    0.963662] Asymmetric key parser 'x509' registered
-[    0.965964] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 246)
-[    0.969150] io scheduler mq-deadline registered
-[    0.970914] io scheduler kyber registered
-[    0.972679] io scheduler bfq registered
-[    0.983856] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-[    0.990449] ledtrig-cpu: registered to indicate activity on CPUs
-[    0.995630] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-[    0.999118] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-[    1.002867] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-[    1.011419] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-[    1.017115] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-[    1.022612] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-[    1.028855] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-[    1.036548] pci_bus 0000:00: root bus resource [bus 00-ff]
-[    1.038859] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-[    1.041214] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-[    1.043948] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-[    1.047700] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-[    1.054301] pci 0000:00:01.0: [1af4:1001] type 00 class 0x010000 conventional PCI endpoint
-[    1.057535] pci 0000:00:01.0: BAR 0 [io  0x0000-0x007f]
-[    1.059189] pci 0000:00:01.0: BAR 1 [mem 0x00000000-0x00000fff]
-[    1.061141] pci 0000:00:01.0: BAR 4 [mem 0x00000000-0x00003fff 64bit pref]
-[    1.065157] pci 0000:00:02.0: [1af4:1001] type 00 class 0x010000 conventional PCI endpoint
-[    1.068371] pci 0000:00:02.0: BAR 0 [io  0x0000-0x007f]
-[    1.070534] pci 0000:00:02.0: BAR 1 [mem 0x00000000-0x00000fff]
-[    1.072871] pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x00003fff 64bit pref]
-[    1.080258] pci 0000:00:01.0: BAR 4 [mem 0x8000000000-0x8000003fff 64bit pref]: assigned
-[    1.082890] pci 0000:00:02.0: BAR 4 [mem 0x8000004000-0x8000007fff 64bit pref]: assigned
-[    1.085415] pci 0000:00:01.0: BAR 1 [mem 0x10000000-0x10000fff]: assigned
-[    1.087546] pci 0000:00:02.0: BAR 1 [mem 0x10001000-0x10001fff]: assigned
-[    1.089659] pci 0000:00:01.0: BAR 0 [io  0x1000-0x107f]: assigned
-[    1.092026] pci 0000:00:02.0: BAR 0 [io  0x1080-0x10ff]: assigned
-[    1.094254] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-[    1.096155] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-[    1.098615] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-[    1.123979] virtio-pci 0000:00:01.0: enabling device (0000 -> 0003)
-[    1.129171] virtio-pci 0000:00:02.0: enabling device (0000 -> 0003)
-[    1.152344] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
-[    1.208225] loop: module loaded
-[    1.213173] megasas: 07.727.03.00-rc1
-[    1.221329] physmap-flash 0.flash: physmap platform flash device: [mem 0x00000000-0x03ffffff]
-[    1.225885] 0.flash: Found 2 x16 devices at 0x0 in 32-bit bank. Manufacturer ID 0x000000 Chip ID 0x000000
-[    1.229639] Intel/Sharp Extended Query Table at 0x0031
-[    1.232233] Using buffer write method
-[    1.234135] physmap-flash 0.flash: physmap platform flash device: [mem 0x04000000-0x07ffffff]
-[    1.238009] 0.flash: Found 2 x16 devices at 0x0 in 32-bit bank. Manufacturer ID 0x000000 Chip ID 0x000000
-[    1.241936] Intel/Sharp Extended Query Table at 0x0031
-[    1.244080] Using buffer write method
-[    1.245581] Concatenating MTD devices:
-[    1.247095] (0): "0.flash"
-[    1.248093] (1): "0.flash"
-[    1.249143] into device "0.flash"
-[    1.279426] tun: Universal TUN/TAP device driver, 1.6
-[    1.284804] thunder_xcv, ver 1.0
-[    1.286284] thunder_bgx, ver 1.0
-[    1.287780] nicpf, ver 1.0
-[    1.291094] hns3: Hisilicon Ethernet Network Driver for Hip08 Family - version
-[    1.293220] hns3: Copyright (c) 2017 Huawei Corporation.
-[    1.295349] hclge is initializing
-[    1.296676] e1000: Intel(R) PRO/1000 Network Driver
-[    1.298828] e1000: Copyright (c) 1999-2006 Intel Corporation.
-[    1.301414] e1000e: Intel(R) PRO/1000 Network Driver
-[    1.303743] e1000e: Copyright(c) 1999 - 2015 Intel Corporation.
-[    1.306724] igb: Intel(R) Gigabit Ethernet Network Driver
-[    1.308871] igb: Copyright (c) 2007-2014 Intel Corporation.
-[    1.311415] igbvf: Intel(R) Gigabit Virtual Function Network Driver
-[    1.313228] igbvf: Copyright (c) 2009 - 2012 Intel Corporation.
-[    1.316114] sky2: driver version 1.30
-[    1.320320] VFIO - User Level meta-driver version: 0.3
-[    1.332437] usbcore: registered new interface driver usb-storage
-[    1.350440] rtc-pl031 9010000.pl031: registered as rtc0
-[    1.352804] rtc-pl031 9010000.pl031: setting system clock to 2026-12-11T00:06:43 UTC (1796947603)
-[    1.363050] device-mapper: uevent: version 1.0.3
-[    1.365584] device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
-[    1.374397] sdhci: Secure Digital Host Controller Interface driver
-[    1.376739] sdhci: Copyright(c) Pierre Ossman
-[    1.380630] Synopsys Designware Multimedia Card Interface Driver
-[    1.385561] sdhci-pltfm: SDHCI platform and OF driver helper
-[    1.398428] usbcore: registered new interface driver usbhid
-[    1.401006] usbhid: USB HID core driver
-[    1.413168] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-[    1.423003] NET: Registered PF_PACKET protocol family
-[    1.426054] 9pnet: Installing 9P2000 support
-[    1.428081] Key type dns_resolver registered
-[    1.512009] registered taskstats version 1
-[    1.515210] Loading compiled-in X.509 certificates
-[    1.596408] Demotion targets for Node 0: null
-[    1.605849] input: gpio-keys as /devices/platform/gpio-keys/input/input0
-[    1.615024] clk: Disabling unused clocks
-[    1.616743] PM: genpd: Disabling unused power domains
-[    1.689427] Freeing unused kernel memory: 3328K
-[    1.692093] Run /init as init process
-[    2.261389] psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+[    0.000037] sched_clock: 57 bits at 63MHz, resolution 16ns, wraps every 4398046511096ns
+[    0.010565] Calibrating delay loop (skipped), value calculated using timer frequency.. 125.00 BogoMIPS (lpj=250000)
+[    0.011839] pid_max: default: 32768 minimum: 301
+[    0.013426] LSM: initializing lsm=capability,selinux
+[    0.014163] SELinux:  Initializing.
+[    0.020200] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.020315] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.041423] cacheinfo: Unable to detect cache hierarchy for CPU 0
+[    0.053202] rcu: Hierarchical SRCU implementation.
+[    0.053238] rcu: 	Max phase no-delay instances is 1000.
+[    0.055180] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.057423] EFI services will not be available.
+[    0.058780] smp: Bringing up secondary CPUs ...
+[    0.063613] Detected PIPT I-cache on CPU1
+[    0.065665] CPU1: Booted secondary processor 0x0000000001 [0x000f0510]
+[    0.070547] Detected PIPT I-cache on CPU2
+[    0.071122] CPU2: Booted secondary processor 0x0000000002 [0x000f0510]
+[    0.073705] Detected PIPT I-cache on CPU3
+[    0.074255] CPU3: Booted secondary processor 0x0000000003 [0x000f0510]
+[    0.074996] smp: Brought up 1 node, 4 CPUs
+[    0.075038] SMP: Total of 4 processors activated.
+[    0.075072] CPU: All CPU(s) started at EL1
+[    0.075217] CPU features: detected: Branch Target Identification
+[    0.075253] CPU features: detected: 32-bit EL0 Support
+[    0.075274] CPU features: detected: 32-bit EL1 Support
+[    0.075294] CPU features: detected: ARMv8.4 Translation Table Level
+[    0.075322] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.075361] CPU features: detected: Common not Private translations
+[    0.075380] CPU features: detected: CRC32 instructions
+[    0.075398] CPU features: detected: Data independent timing control (DIT)
+[    0.075416] CPU features: detected: E0PD
+[    0.075478] CPU features: detected: Generic authentication (architected QARMA5 algorithm)
+[    0.075556] CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.075595] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+[    0.075614] CPU features: detected: LSE atomic instructions
+[    0.075635] CPU features: detected: Privileged Access Never
+[    0.075653] CPU features: detected: RAS Extension Support
+[    0.075671] CPU features: detected: Random Number Generator
+[    0.075689] CPU features: detected: Speculation barrier (SB)
+[    0.075708] CPU features: detected: Stage-2 Force Write-Back
+[    0.075732] CPU features: detected: TLB range maintenance instructions
+[    0.075767] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.075785] CPU features: detected: Scalable Vector Extension
+[    0.081881] alternatives: applying system-wide alternatives
+[    0.091245] CPU features: detected: Hardware dirty bit management on CPU0-3
+[    0.091875] SVE: maximum available vector length 256 bytes per vector
+[    0.091996] SVE: default vector length 64 bytes per vector
+[    0.101634] Memory: 1986820K/2097152K available (14912K kernel code, 1324K rwdata, 5496K rodata, 3328K init, 700K bss, 73140K reserved, 32768K cma-reserved)
+[    0.145510] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.145914] futex hash table entries: 1024 (order: 4, 65536 bytes, linear)
+[    0.147801] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
+[    0.147849] 0 pages in range for non-PLT usage
+[    0.147889] 517792 pages in range for PLT usage
+[    0.152035] pinctrl core: initialized pinctrl subsystem
+[    0.158736] DMI not present or invalid.
+[    0.181998] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.192557] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+[    0.193896] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.195841] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.196141] audit: initializing netlink subsys (disabled)
+[    0.198391] audit: type=2000 audit(0.116:1): state=initialized audit_enabled=0 res=1
+[    0.202723] thermal_sys: Registered thermal governor 'step_wise'
+[    0.202759] thermal_sys: Registered thermal governor 'power_allocator'
+[    0.203202] cpuidle: using governor menu
+[    0.204233] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.205298] ASID allocator initialised with 65536 entries
+[    0.206594] Serial: AMBA PL011 UART driver
+[    0.254670] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+[    0.255577] printk: legacy console [ttyAMA0] enabled
+[    0.570755] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.574278] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+[    0.576653] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+[    0.579124] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+[    0.581812] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.584318] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.586672] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+[    0.589486] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+[    0.606997] ACPI: Interpreter disabled.
+[    0.612530] iommu: Default domain type: Translated
+[    0.614743] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.620106] SCSI subsystem initialized
+[    0.624801] usbcore: registered new interface driver usbfs
+[    0.627440] usbcore: registered new interface driver hub
+[    0.629746] usbcore: registered new device driver usb
+[    0.633617] pps_core: LinuxPPS API ver. 1 registered
+[    0.635756] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.639270] PTP clock support registered
+[    0.641048] EDAC MC: Ver: 3.0.0
+[    0.644423] scmi_core: SCMI protocol bus registered
+[    0.649163] FPGA manager framework
+[    0.660502] vgaarb: loaded
+[    0.663848] clocksource: Switched to clocksource arch_sys_counter
+[    0.668092] VFS: Disk quotas dquot_6.6.0
+[    0.670351] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.676846] pnp: PnP ACPI: disabled
+[    0.682882] NET: Registered PF_INET protocol family
+[    0.686192] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.693898] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+[    0.697263] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.700673] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.703768] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
+[    0.706951] TCP: Hash tables configured (established 16384 bind 16384)
+[    0.710390] UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.713419] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.717011] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.722154] RPC: Registered named UNIX socket transport module.
+[    0.724494] RPC: Registered udp transport module.
+[    0.726570] RPC: Registered tcp transport module.
+[    0.728440] RPC: Registered tcp-with-tls transport module.
+[    0.730877] RPC: Registered tcp NFSv4.1 backchannel transport module.
+[    0.733625] PCI: CLS 0 bytes, default 64
+[    0.742023] Unpacking initramfs...
+[    0.742062] kvm [1]: HYP mode not available
+[    0.750574] Initialise system trusted keyrings
+[    0.753630] workingset: timestamp_bits=42 max_order=19 bucket_order=0
+[    0.760719] NFS: Registering the id_resolver key type
+[    0.763023] Key type id_resolver registered
+[    0.764912] Key type id_legacy registered
+[    0.766972] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
+[    0.769773] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
+[    0.772742] 9p: Installing v9fs 9p2000 file system support
+[    0.897111] Freeing initrd memory: 2596K
+[    0.989918] Key type asymmetric registered
+[    0.991898] Asymmetric key parser 'x509' registered
+[    0.994770] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 246)
+[    0.997978] io scheduler mq-deadline registered
+[    1.000363] io scheduler kyber registered
+[    1.006670] io scheduler bfq registered
+[    1.018171] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    1.024532] ledtrig-cpu: registered to indicate activity on CPUs
+[    1.030033] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    1.033862] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    1.037745] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    1.041017] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    1.045209] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    1.049352] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    1.054261] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    1.057307] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    1.059439] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    1.061987] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    1.064542] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    1.068697] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    1.075220] pci 0000:00:01.0: [1af4:1001] type 00 class 0x010000 conventional PCI endpoint
+[    1.078825] pci 0000:00:01.0: BAR 0 [io  0x0000-0x007f]
+[    1.080925] pci 0000:00:01.0: BAR 1 [mem 0x00000000-0x00000fff]
+[    1.083180] pci 0000:00:01.0: BAR 4 [mem 0x00000000-0x00003fff 64bit pref]
+[    1.086963] pci 0000:00:02.0: [1af4:1001] type 00 class 0x010000 conventional PCI endpoint
+[    1.090312] pci 0000:00:02.0: BAR 0 [io  0x0000-0x007f]
+[    1.092267] pci 0000:00:02.0: BAR 1 [mem 0x00000000-0x00000fff]
+[    1.094809] pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x00003fff 64bit pref]
+[    1.102632] pci 0000:00:01.0: BAR 4 [mem 0x8000000000-0x8000003fff 64bit pref]: assigned
+[    1.106142] pci 0000:00:02.0: BAR 4 [mem 0x8000004000-0x8000007fff 64bit pref]: assigned
+[    1.109312] pci 0000:00:01.0: BAR 1 [mem 0x10000000-0x10000fff]: assigned
+[    1.111919] pci 0000:00:02.0: BAR 1 [mem 0x10001000-0x10001fff]: assigned
+[    1.114706] pci 0000:00:01.0: BAR 0 [io  0x1000-0x107f]: assigned
+[    1.117245] pci 0000:00:02.0: BAR 0 [io  0x1080-0x10ff]: assigned
+[    1.119695] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    1.122156] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    1.124753] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    1.149925] virtio-pci 0000:00:01.0: enabling device (0000 -> 0003)
+[    1.156691] virtio-pci 0000:00:02.0: enabling device (0000 -> 0003)
+[    1.179897] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    1.238049] loop: module loaded
+[    1.242895] megasas: 07.727.03.00-rc1
+[    1.251164] physmap-flash 0.flash: physmap platform flash device: [mem 0x00000000-0x03ffffff]
+[    1.255473] 0.flash: Found 2 x16 devices at 0x0 in 32-bit bank. Manufacturer ID 0x000000 Chip ID 0x000000
+[    1.259662] Intel/Sharp Extended Query Table at 0x0031
+[    1.262287] Using buffer write method
+[    1.264155] physmap-flash 0.flash: physmap platform flash device: [mem 0x04000000-0x07ffffff]
+[    1.268396] 0.flash: Found 2 x16 devices at 0x0 in 32-bit bank. Manufacturer ID 0x000000 Chip ID 0x000000
+[    1.272060] Intel/Sharp Extended Query Table at 0x0031
+[    1.274495] Using buffer write method
+[    1.276050] Concatenating MTD devices:
+[    1.277724] (0): "0.flash"
+[    1.278809] (1): "0.flash"
+[    1.279789] into device "0.flash"
+[    1.310619] tun: Universal TUN/TAP device driver, 1.6
+[    1.316592] thunder_xcv, ver 1.0
+[    1.318355] thunder_bgx, ver 1.0
+[    1.319915] nicpf, ver 1.0
+[    1.323485] hns3: Hisilicon Ethernet Network Driver for Hip08 Family - version
+[    1.326373] hns3: Copyright (c) 2017 Huawei Corporation.
+[    1.328930] hclge is initializing
+[    1.330379] e1000: Intel(R) PRO/1000 Network Driver
+[    1.332164] e1000: Copyright (c) 1999-2006 Intel Corporation.
+[    1.334753] e1000e: Intel(R) PRO/1000 Network Driver
+[    1.336429] e1000e: Copyright(c) 1999 - 2015 Intel Corporation.
+[    1.339168] igb: Intel(R) Gigabit Ethernet Network Driver
+[    1.341357] igb: Copyright (c) 2007-2014 Intel Corporation.
+[    1.343684] igbvf: Intel(R) Gigabit Virtual Function Network Driver
+[    1.346141] igbvf: Copyright (c) 2009 - 2012 Intel Corporation.
+[    1.349245] sky2: driver version 1.30
+[    1.353106] VFIO - User Level meta-driver version: 0.3
+[    1.364848] usbcore: registered new interface driver usb-storage
+[    1.382454] rtc-pl031 9010000.pl031: registered as rtc0
+[    1.384819] rtc-pl031 9010000.pl031: setting system clock to 2026-12-11T15:45:27 UTC (1797003927)
+[    1.394547] device-mapper: uevent: version 1.0.3
+[    1.397126] device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+[    1.405872] sdhci: Secure Digital Host Controller Interface driver
+[    1.408139] sdhci: Copyright(c) Pierre Ossman
+[    1.411830] Synopsys Designware Multimedia Card Interface Driver
+[    1.416562] sdhci-pltfm: SDHCI platform and OF driver helper
+[    1.429701] usbcore: registered new interface driver usbhid
+[    1.431768] usbhid: USB HID core driver
+[    1.444552] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    1.454592] NET: Registered PF_PACKET protocol family
+[    1.457177] 9pnet: Installing 9P2000 support
+[    1.458842] Key type dns_resolver registered
+[    1.542978] registered taskstats version 1
+[    1.545689] Loading compiled-in X.509 certificates
+[    1.628146] Demotion targets for Node 0: null
+[    1.638026] input: gpio-keys as /devices/platform/gpio-keys/input/input0
+[    1.647034] clk: Disabling unused clocks
+[    1.649071] PM: genpd: Disabling unused power domains
+[    1.721789] Freeing unused kernel memory: 3328K
+[    1.724461] Run /init as init process
+[    2.296178] psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
 psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
-[    2.283433] psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
-psl-init: 配置: boot=auto root=lpx:psl_root0,part:linux root_mode=rw modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
-[    2.331784] psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+[    2.318287] psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+[    2.367251] psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
 psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
-[    2.628834] virtio_blk virtio0: 4/0/0 default/read/poll queues
-[    2.642465] virtio_blk virtio0: [vda] 9789440 512-byte logical blocks (5.01 GB/4.67 GiB)
-[    2.659888]  vda: vda1
-[    2.662541] virtio_blk virtio1: 4/0/0 default/read/poll queues
-[    2.667625] virtio_blk virtio1: [vdb] 81920 512-byte logical blocks (41.9 MB/40.0 MiB)
-[    2.677968]  vdb: vdb1 vdb2 vdb3 vdb4 vdb5
-[    2.810511] zram: Added device: zram0
-[    2.885613] dummy_hcd dummy_hcd.0: USB Host+Gadget Emulator, driver 02 May 2005
-[    2.889260] dummy_hcd dummy_hcd.0: Dummy host controller
-[    2.891424] dummy_hcd dummy_hcd.0: new USB bus registered, assigned bus number 1
-[    2.901178] hub 1-0:1.0: USB hub found
-[    2.903498] hub 1-0:1.0: 1 port detected
-[    3.208085] psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.81s
-psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.81s
-[    3.533666] psl-init: 温度看门狗：没有 thermal zone，不启动
+[    2.650062] virtio_blk virtio0: 4/0/0 default/read/poll queues
+[    2.663737] virtio_blk virtio0: [vda] 9789440 512-byte logical blocks (5.01 GB/4.67 GiB)
+[    2.684499]  vda: vda1
+[    2.687270] virtio_blk virtio1: 4/0/0 default/read/poll queues
+[    2.694153] virtio_blk virtio1: [vdb] 81920 512-byte logical blocks (41.9 MB/40.0 MiB)
+[    2.705944]  vdb: vdb1 vdb2 vdb3 vdb4 vdb5
+[    2.839892] zram: Added device: zram0
+[    2.913928] dummy_hcd dummy_hcd.0: USB Host+Gadget Emulator, driver 02 May 2005
+[    2.917323] dummy_hcd dummy_hcd.0: Dummy host controller
+[    2.919771] dummy_hcd dummy_hcd.0: new USB bus registered, assigned bus number 1
+[    2.930118] hub 1-0:1.0: USB hub found
+[    2.932112] hub 1-0:1.0: 1 port detected
+[    3.227258] psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.80s
+psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.80s
+[    3.530059] psl-init: 温度看门狗：没有 thermal zone，不启动
 psl-init: 温度看门狗：没有 thermal zone，不启动
-[    5.643818] psl-init: Virtual A/B 状态（misc）：none version=2 source_slot=0
+[    5.628510] psl-init: Virtual A/B 状态（misc）：none version=2 source_slot=0
 psl-init: Virtual A/B 状态（misc）：none version=2 source_slot=0
-[    5.985887] psl-init: 注意：super 里有 *-cow 分区（system_a-cow）：上次 OTA 合并后的残留（是否在更新以 misc 为准）
+[    5.976810] psl-init: 注意：super 里有 *-cow 分区（system_a-cow）：上次 OTA 合并后的残留（是否在更新以 misc 为准）
 psl-init: 注意：super 里有 *-cow 分区（system_a-cow）：上次 OTA 合并后的残留（是否在更新以 misc 为准）
-[    6.564796] EXT4-fs (dm-0): mounted filesystem f6c40508-4873-45ea-b8e9-fae3f3217655 r/w with ordered data mode. Quota mode: none.
-[    6.722451] psl-init: psl_meta：第 1 次启动，Linux 尝试 1/3（进入 multi-user 后由 psl-boot-success.service 清零）
-psl-init: psl_meta：第 1 次启动，Linux 尝试 1/3（进入 multi-user 后由 psl-boot-success.service 清零）[    6.755032] psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
-
+[    6.942243] EXT4-fs (dm-0): mounted filesystem 80647f88-a31f-4672-ae0b-7e62d3a192dc r/w with ordered data mode. Quota mode: none.
+[    7.167480] psl-init: psl_meta：第 1 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0；进入 multi-user 后由 psl-boot-success.service 清零）
+psl-init: psl_meta：第 1 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0；进入 multi-user 后由 psl-boot-success.service 清零）
+[    7.204531] psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
 psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
-[    6.808374] F2FS-fs (dm-1): Magic Mismatch, valid(0xf2f52010) - read(0xe0f5e1e2)
-[    6.811702] F2FS-fs (dm-1): Can't find valid F2FS filesystem in 1th superblock
-[    6.816370] F2FS-fs (dm-1): Magic Mismatch, valid(0xf2f52010) - read(0x12003c63)
-[    6.819494] F2FS-fs (dm-1): Can't find valid F2FS filesystem in 2th superblock
-[    6.826736] erofs: (device dm-1): mounted with root inode @ nid 36.
-[    6.888315] EXT4-fs (dm-2): write access unavailable, skipping orphan cleanup
-[    6.891583] EXT4-fs (dm-2): mounted filesystem 8b72c397-261e-48b8-8342-d659979e146e ro with ordered data mode. Quota mode: none.
-[    6.941610] F2FS-fs (dm-3): Magic Mismatch, valid(0xf2f52010) - read(0xe0f5e1e2)
-[    6.944263] F2FS-fs (dm-3): Can't find valid F2FS filesystem in 1th superblock
-[    6.948912] F2FS-fs (dm-3): Magic Mismatch, valid(0xf2f52010) - read(0x0)
-[    6.951825] F2FS-fs (dm-3): Can't find valid F2FS filesystem in 2th superblock
-[    6.957663] erofs: (device dm-3): mounted with root inode @ nid 36.
-[    7.248629] psl-init: 只读挂载 modem → /vendor/firmware_mnt
+[    7.261394] F2FS-fs (dm-1): Magic Mismatch, valid(0xf2f52010) - read(0xe0f5e1e2)
+[    7.264523] F2FS-fs (dm-1): Can't find valid F2FS filesystem in 1th superblock
+[    7.268660] F2FS-fs (dm-1): Magic Mismatch, valid(0xf2f52010) - read(0x12003c63)
+[    7.271566] F2FS-fs (dm-1): Can't find valid F2FS filesystem in 2th superblock
+[    7.278025] erofs: (device dm-1): mounted with root inode @ nid 36.
+[    7.341624] EXT4-fs (dm-2): write access unavailable, skipping orphan cleanup
+[    7.344703] EXT4-fs (dm-2): mounted filesystem 486071ac-85f9-49e1-a99c-326b9cfacda5 ro with ordered data mode. Quota mode: none.
+[    7.396232] F2FS-fs (dm-3): Magic Mismatch, valid(0xf2f52010) - read(0xe0f5e1e2)
+[    7.398969] F2FS-fs (dm-3): Can't find valid F2FS filesystem in 1th superblock
+[    7.404848] F2FS-fs (dm-3): Magic Mismatch, valid(0xf2f52010) - read(0x0)
+[    7.407556] F2FS-fs (dm-3): Can't find valid F2FS filesystem in 2th superblock
+[    7.413226] erofs: (device dm-3): mounted with root inode @ nid 36.
+[    7.704407] psl-init: 只读挂载 modem → /vendor/firmware_mnt
 psl-init: 只读挂载 modem → /vendor/firmware_mnt
-[    7.953206] EXT4-fs (vdb3): write access unavailable, skipping orphan cleanup
-[    7.957360] EXT4-fs (vdb3): mounted filesystem c7c61e88-d98c-420e-8ea6-16ee75f9a790 ro without journal. Quota mode: none.
-[    7.976395] psl-init: 只读挂载 persist（/dev/vdb3）
+[    8.447646] EXT4-fs (vdb3): write access unavailable, skipping orphan cleanup
+[    8.451768] EXT4-fs (vdb3): mounted filesystem 9482904d-9c03-43cc-bc4d-4df8408b3aaa ro without journal. Quota mode: none.
+[    8.470945] psl-init: 只读挂载 persist（/dev/vdb3）
 psl-init: 只读挂载 persist（/dev/vdb3）
-[    8.343014] psl-init: 固件搜索目录：/run/psl/firmware（4 个条目，来源 vendor/firmware vendor/firmware_mnt/image vendor/soccp_firmware/image vendor/vm-system）
+[    8.846405] psl-init: 固件搜索目录：/run/psl/firmware（4 个条目，来源 vendor/firmware vendor/firmware_mnt/image vendor/soccp_firmware/image vendor/vm-system）
 psl-init: 固件搜索目录：/run/psl/firmware（4 个条目，来源 vendor/firmware vendor/firmware_mnt/image vendor/soccp_firmware/image vendor/vm-system）
-[    9.128997] psl-init: 模块阶段 system_dlkm：成功 5，失败 0，blocklist 跳过 1，暂缓 0，耗时 0.74s
-psl-init: 模块阶段 system_dlkm：成功 5，失败 0，blocklist 跳过 1，暂缓 0，耗时 0.74s
-[    9.331437] 8021q: 802.1Q VLAN Support v1.8
-[    9.652404] psl-init: 模块阶段 vendor_dlkm：成功 1，失败 0，blocklist 跳过 0，暂缓 0，耗时 0.48s
-psl-init: 模块阶段 vendor_dlkm：成功 1，失败 0，blocklist 跳过 0，暂缓 0，耗时 0.48s
-[    9.948039] EXT4-fs (dm-4): mounted filesystem 5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301 r/w with ordered data mode. Quota mode: none.
-[   10.009995] psl-init: 根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0（rw,noatime）
+[    9.594750] psl-init: 模块阶段 system_dlkm：成功 5，失败 0，blocklist 跳过 1，暂缓 0，耗时 0.71s
+psl-init: 模块阶段 system_dlkm：成功 5，失败 0，blocklist 跳过 1，暂缓 0，耗时 0.71s
+[    9.774707] 8021q: 802.1Q VLAN Support v1.8
+[   10.091738] psl-init: 模块阶段 vendor_dlkm：成功 1，失败 0，blocklist 跳过 0，暂缓 0，耗时 0.47s
+psl-init: 模块阶段 vendor_dlkm：成功 1，失败 0，blocklist 跳过 0，暂缓 0，耗时 0.47s
+[   10.469715] EXT4-fs (dm-4): mounted filesystem 5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301 r/w with ordered data mode. Quota mode: none.
+[   10.535860] psl-init: 根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0（rw,noatime）
 psl-init: 根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0（rw,noatime）
-[   10.123871] psl-init: 没有找到 var 分区（lpx:psl_var0），/var 留在根文件系统里
+[   10.613580] psl-init: 另一个槽（1）：根 /dev/mapper/psl_root1，var /dev/mapper/psl_var1（可写映射，给 psl-update 用）
+psl-init: 另一个槽（1）：根 /dev/mapper/psl_root1，var /dev/mapper/psl_var1（可写映射，给 psl-update 用）
+[   10.733645] psl-init: 没有找到 var 分区（lpx:psl_var0），/var 留在根文件系统里
 psl-init: 没有找到 var 分区（lpx:psl_var0），/var 留在根文件系统里
-[   10.286645] EXT4-fs (dm-5): mounted filesystem 0a177782-60e0-464c-82b5-a2b1d311558b r/w with ordered data mode. Quota mode: none.
-[   10.305342] psl-init: /home：lpx:psl_home → /dev/mapper/psl_home
+[   10.887354] EXT4-fs (dm-7): mounted filesystem da94bed8-bbd6-4474-a664-ba97aaf7ef0a r/w with ordered data mode. Quota mode: none.
+[   10.907743] psl-init: /home：lpx:psl_home → /dev/mapper/psl_home
 psl-init: /home：lpx:psl_home → /dev/mapper/psl_home
-[   10.727355] psl-init: blockdev_ro：锁定 6 个分区、3 个整盘（mtdblock0 vda vdb）；保持可写： （无）
+[   11.310497] psl-init: blockdev_ro：锁定 6 个分区、3 个整盘（mtdblock0 vda vdb）；保持可写： （无）
 psl-init: blockdev_ro：锁定 6 个分区、3 个整盘（mtdblock0 vda vdb）；保持可写： （无）
-[   10.763827] Trying to write to read-only block-device vda1
-[   11.180462] psl-init: switch_root → lpx:psl_root0（/dev/mapper/psl_root0），init=/usr/lib/systemd/systemd
+[   11.554308] Trying to write to read-only block-device vda1
+[   11.749837] psl-init: switch_root → lpx:psl_root0（/dev/mapper/psl_root0），init=/usr/lib/systemd/systemd
 psl-init: switch_root → lpx:psl_root0（/dev/mapper/psl_root0），init=/usr/lib/systemd/systemd
-P+q6E616D65\[   12.007474] systemd[1]: Failed to find module 'autofs4'
-[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J[   12.816755] systemd[1]: systemd 262.2-1-arch running in system mode (+PAM +AUDIT -SELINUX +APPARMOR -IMA +IPE +SMACK +SECCOMP +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK -BTF +XKBCOMMON +UTMP +LIBARCHIVE)
-[   12.830547] systemd[1]: Detected virtualization qemu.
-[   12.834220] systemd[1]: Detected architecture arm64.
+P+q6E616D65\[   12.534701] systemd[1]: Failed to find module 'autofs4'
+[18t7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J[   13.344288] systemd[1]: systemd 262.2-1-arch running in system mode (+PAM +AUDIT -SELINUX +APPARMOR -IMA +IPE +SMACK +SECCOMP +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK -BTF +XKBCOMMON +UTMP +LIBARCHIVE)
+[   13.366898] systemd[1]: Detected virtualization qemu.
+[   13.369855] systemd[1]: Detected architecture arm64.
 
 [0;1;39mWelcome to [0m[38;2;23;147;209mArch Linux ARM[0m[0;1;39m![0m
 
-[   12.854969] systemd[1]: Initializing machine ID from random generator.
-[   12.868909] systemd[1]: Hostname set to <pico-swan>.
-]3008;start=f12f6cc5d6014d28ab11fdf67def6b2d;user=root;hostname=pico-swan;machineid=bf1fb37609c04e5abdde26e1df4b0658;bootid=c8f53692f9a548b188aeccea53c4f749;pid=1;pidfdid=301;comm=systemd;type=boot\[   14.173522] systemd[1]: bpf-restrict-fs: BPF LSM hook not enabled in the kernel, BPF LSM not supported.
-[   16.088714] systemd[1]: Queued start job for default target Multi-User System.
-[   16.169090] systemd[1]: Created slice Slice /system/dirmngr.
+[   13.390035] systemd[1]: Initializing machine ID from random generator.
+[   13.414687] systemd[1]: Hostname set to <pico-swan>.
+]3008;start=177fbf3cb78e4112bd6eec165f31c6bd;user=root;hostname=pico-swan;machineid=eeea40a1eed748f49a2965be795b68aa;bootid=d40acd51a0454711aba615cffdd7fea1;pid=1;pidfdid=301;comm=systemd;type=boot\[   14.715941] systemd[1]: bpf-restrict-fs: BPF LSM hook not enabled in the kernel, BPF LSM not supported.
+[   16.507680] systemd[1]: Queued start job for default target Multi-User System.
+[   16.576149] systemd[1]: Created slice Slice /system/dirmngr.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/dirmngr[0m.
-[   16.187388] systemd[1]: Created slice Slice /system/getty.
+[   16.591348] systemd[1]: Created slice Slice /system/getty.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/getty[0m.
-[   16.200211] systemd[1]: Created slice Slice /system/gpg-agent.
+[   16.602346] systemd[1]: Created slice Slice /system/gpg-agent.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent[0m.
-[   16.213049] systemd[1]: Created slice Slice /system/gpg-agent-browser.
+[   16.614103] systemd[1]: Created slice Slice /system/gpg-agent-browser.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent-browser[0m.
-[   16.229868] systemd[1]: Created slice Slice /system/gpg-agent-extra.
+[   16.625987] systemd[1]: Created slice Slice /system/gpg-agent-extra.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent-extra[0m.
-[   16.242924] systemd[1]: Created slice Slice /system/gpg-agent-ssh.
+[   16.637401] systemd[1]: Created slice Slice /system/gpg-agent-ssh.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/gpg-agent-ssh[0m.
-[   16.255571] systemd[1]: Created slice Slice /system/keyboxd.
+[   16.649284] systemd[1]: Created slice Slice /system/keyboxd.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/keyboxd[0m.
-[   16.267708] systemd[1]: Created slice Slice /system/modprobe.
+[   16.660644] systemd[1]: Created slice Slice /system/modprobe.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/modprobe[0m.
-[   16.280991] systemd[1]: Created slice Slice /system/serial-getty.
+[   16.672138] systemd[1]: Created slice Slice /system/serial-getty.
 [[0;32m  OK  [0m] Created slice [0;1;39mSlice /system/serial-getty[0m.
-[   16.293393] systemd[1]: Created slice User and Session Slice.
+[   16.682907] systemd[1]: Created slice User and Session Slice.
 [[0;32m  OK  [0m] Created slice [0;1;39mUser and Session Slice[0m.
-[   16.301698] systemd[1]: Started Dispatch Password Requests to Console Directory Watch.
+[   16.690492] systemd[1]: Started Dispatch Password Requests to Console Directory Watch.
 [[0;32m  OK  [0m] Started [0;1;39mDispatch Password Requests to Console Directory Watch[0m.
-[   16.311988] systemd[1]: Started Forward Password Requests to Wall Directory Watch.
+[   16.698819] systemd[1]: Started Forward Password Requests to Wall Directory Watch.
 [[0;32m  OK  [0m] Started [0;1;39mForward Password Requests to Wall Directory Watch[0m.
-[   16.320547] systemd[1]: Reached target Local dm-clone Devices.
+[   16.705983] systemd[1]: Reached target Local dm-clone Devices.
 [[0;32m  OK  [0m] Reached target [0;1;39mLocal dm-clone Devices[0m.
-[   16.327204] systemd[1]: Reached target Image Downloads.
+[   16.711609] systemd[1]: Reached target Image Downloads.
 [[0;32m  OK  [0m] Reached target [0;1;39mImage Downloads[0m.
-[   16.332788] systemd[1]: Reached target Local Integrity Protected Volumes.
+[   16.716660] systemd[1]: Reached target Local Integrity Protected Volumes.
 [[0;32m  OK  [0m] Reached target [0;1;39mLocal Integrity Protected Volumes[0m.
-[   16.340472] systemd[1]: Reached target Path Units.
+[   16.723255] systemd[1]: Reached target Path Units.
 [[0;32m  OK  [0m] Reached target [0;1;39mPath Units[0m.
-[   16.345192] systemd[1]: Reached target Remote Encrypted Volumes.
+[   16.728389] systemd[1]: Reached target Remote Encrypted Volumes.
 [[0;32m  OK  [0m] Reached target [0;1;39mRemote Encrypted Volumes[0m.
-[   16.351292] systemd[1]: Reached target Remote File Systems.
+[   16.733762] systemd[1]: Reached target Remote File Systems.
 [[0;32m  OK  [0m] Reached target [0;1;39mRemote File Systems[0m.
-[   16.356651] systemd[1]: Reached target Remote Integrity Protected Volumes.
+[   16.738237] systemd[1]: Reached target Remote Integrity Protected Volumes.
 [[0;32m  OK  [0m] Reached target [0;1;39mRemote Integrity Protected Volumes[0m.
-[   16.362778] systemd[1]: Reached target Remote Verity Protected Volumes.
+[   16.743634] systemd[1]: Reached target Remote Verity Protected Volumes.
 [[0;32m  OK  [0m] Reached target [0;1;39mRemote Verity Protected Volumes[0m.
-[   16.369137] systemd[1]: Reached target Slice Units.
+[   16.748875] systemd[1]: Reached target Slice Units.
 [[0;32m  OK  [0m] Reached target [0;1;39mSlice Units[0m.
-[   16.376647] systemd[1]: Reached target Local Verity Protected Volumes.
+[   16.753793] systemd[1]: Reached target Local Verity Protected Volumes.
 [[0;32m  OK  [0m] Reached target [0;1;39mLocal Verity Protected Volumes[0m.
-[   16.386301] systemd[1]: Listening on Device-mapper event daemon FIFOs.
+[   16.762405] systemd[1]: Listening on Device-mapper event daemon FIFOs.
 [[0;32m  OK  [0m] Listening on [0;1;39mDevice-mapper event daemon FIFOs[0m.
-[   16.399914] systemd[1]: Listening on Query the User Interactively for a Password.
+[   16.775241] systemd[1]: Listening on Query the User Interactively for a Password.
 [[0;32m  OK  [0m] Listening on [0;1;39mQuery the User Interactively for a Password[0m.
-[   16.411778] systemd[1]: Listening on Credential Encryption/Decryption.
+[   16.787421] systemd[1]: Listening on Credential Encryption/Decryption.
 [[0;32m  OK  [0m] Listening on [0;1;39mCredential Encryption/Decryption[0m.
-[   16.422508] systemd[1]: Listening on Disk Encryption Enrollment Service Socket.
+[   16.798237] systemd[1]: Listening on Disk Encryption Enrollment Service Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mDisk Encryption Enrollment Service Socket[0m.
-[   16.434911] systemd[1]: Listening on Factory Reset Management.
+[   16.810322] systemd[1]: Listening on Factory Reset Management.
 [[0;32m  OK  [0m] Listening on [0;1;39mFactory Reset Management[0m.
-[   16.442423] systemd[1]: Listening on Hostname Service Socket.
+[   16.816483] systemd[1]: Listening on Hostname Service Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mHostname Service Socket[0m.
-[   16.462743] systemd[1]: Listening on Journal Audit Socket.
+[   16.835744] systemd[1]: Listening on Journal Audit Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mJournal Audit Socket[0m.
-[   16.469844] systemd[1]: Listening on Journal Socket (/dev/log).
+[   16.842312] systemd[1]: Listening on Journal Socket (/dev/log).
 [[0;32m  OK  [0m] Listening on [0;1;39mJournal Socket (/dev/log)[0m.
-[   16.478876] systemd[1]: Listening on Journal Sockets.
+[   16.849413] systemd[1]: Listening on Journal Sockets.
 [[0;32m  OK  [0m] Listening on [0;1;39mJournal Sockets[0m.
-[   16.485331] systemd[1]: Listening on DDI File System Mounter Socket.
+[   16.855766] systemd[1]: Listening on DDI File System Mounter Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mDDI File System Mounter Socket[0m.
-[   16.500629] systemd[1]: Listening on Console Output Muting Service Socket.
+[   16.870035] systemd[1]: Listening on Console Output Muting Service Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mConsole Output Muting Service Socket[0m.
-[   16.511267] systemd[1]: Listening on Network Management Metrics Varlink Socket.
+[   16.878448] systemd[1]: Listening on Network Management Metrics Varlink Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mNetwork Management Metrics Varlink Socket[0m.
-[   16.520806] systemd[1]: Listening on Network Management Varlink Socket.
+[   16.887603] systemd[1]: Listening on Network Management Varlink Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mNetwork Management Varlink Socket[0m.
-[   16.528541] systemd[1]: Listening on Network Management Netlink Socket.
+[   16.895339] systemd[1]: Listening on Network Management Netlink Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mNetwork Management Netlink Socket[0m.
-[   16.536254] systemd[1]: Listening on Namespace Resource Manager Socket.
+[   16.902581] systemd[1]: Listening on Namespace Resource Manager Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mNamespace Resource Manager Socket[0m.
-[   16.543483] systemd[1]: TPM PCR Measurements skipped, unmet condition check ConditionSecurity=measured-os
-[   16.547024] systemd[1]: Make TPM PCR Policy skipped, unmet condition check ConditionSecurity=measured-uki
-[   16.555791] systemd[1]: Listening on Disk Repartitioning Service Socket.
+[   16.909935] systemd[1]: TPM PCR Measurements skipped, unmet condition check ConditionSecurity=measured-os
+[   16.920738] systemd[1]: Make TPM PCR Policy skipped, unmet condition check ConditionSecurity=measured-uki
+[   16.932585] systemd[1]: Listening on Disk Repartitioning Service Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mDisk Repartitioning Service Socket[0m.
-[   16.569918] systemd[1]: Listening on Report System Basic Metrics Socket.
+[   16.946171] systemd[1]: Listening on Report System Basic Metrics Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mReport System Basic Metrics Socket[0m.
-[   16.583089] systemd[1]: Listening on CGroup Report Varlink Socket.
+[   16.959264] systemd[1]: Listening on CGroup Report Varlink Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mCGroup Report Varlink Socket[0m.
-[   16.594041] systemd[1]: Listening on Report Files Metrics Socket.
+[   16.969971] systemd[1]: Listening on Report Files Metrics Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mReport Files Metrics Socket[0m.
-[   16.611223] systemd[1]: Listening on Report Signing Socket (Local Software Key).
+[   16.984648] systemd[1]: Listening on Report Signing Socket (Local Software Key).
 [[0;32m  OK  [0m] Listening on [0;1;39mReport Signing Socket (Local Software Key)[0m.
-[   16.617468] systemd[1]: Report Signing Socket (TPM2) skipped, unmet condition check ConditionSecurity=measured-uki
-[   16.621646] systemd[1]: Report Signing Socket (configfs-tsm) skipped, unmet condition check ConditionSecurity=cvm
-[   16.630209] systemd[1]: Listening on System Report Socket.
+[   16.991446] systemd[1]: Report Signing Socket (TPM2) skipped, unmet condition check ConditionSecurity=measured-uki
+[   16.996442] systemd[1]: Report Signing Socket (configfs-tsm) skipped, unmet condition check ConditionSecurity=cvm
+[   17.004820] systemd[1]: Listening on System Report Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mSystem Report Socket[0m.
-[   16.637910] systemd[1]: Listening on Resolve Monitor Varlink Socket.
+[   17.011591] systemd[1]: Listening on Resolve Monitor Varlink Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mResolve Monitor Varlink Socket[0m.
-[   16.645643] systemd[1]: Listening on Resolve Service Varlink Socket.
+[   17.019693] systemd[1]: Listening on Resolve Service Varlink Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mResolve Service Varlink Socket[0m.
-[   16.660482] systemd[1]: Listening on Simple Block Device Backed Storage Provider.
+[   17.031818] systemd[1]: Listening on Simple Block Device Backed Storage Provider.
 [[0;32m  OK  [0m] Listening on [0;1;39mSimple Block Device Backed Storage Provider[0m.
-[   16.674512] systemd[1]: Listening on Simple File System Backed Storage Provider.
+[   17.043855] systemd[1]: Listening on Simple File System Backed Storage Provider.
 [[0;32m  OK  [0m] Listening on [0;1;39mSimple File System Backed Storage Provider[0m.
-[   16.688801] systemd[1]: Listening on System Install Tool.
+[   17.056735] systemd[1]: Listening on System Install Tool.
 [[0;32m  OK  [0m] Listening on [0;1;39mSystem Install Tool[0m.
-[   16.695514] systemd[1]: Recompute TPM PCR Policy on Completed System Update skipped, unmet condition check ConditionSecurity=measured-uki
-[   16.708093] systemd[1]: Listening on System Updates.
+[   17.062908] systemd[1]: Recompute TPM PCR Policy on Completed System Update skipped, unmet condition check ConditionSecurity=measured-uki
+[   17.074983] systemd[1]: Listening on System Updates.
 [[0;32m  OK  [0m] Listening on [0;1;39mSystem Updates[0m.
-[   16.714264] systemd[1]: Listening on udev Kernel Socket.
+[   17.081623] systemd[1]: Listening on udev Kernel Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mudev Kernel Socket[0m.
-[   16.721051] systemd[1]: Listening on udev Varlink Socket.
+[   17.088997] systemd[1]: Listening on udev Varlink Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mudev Varlink Socket[0m.
-[   16.727622] systemd[1]: Listening on User Database Manager Socket.
+[   17.096080] systemd[1]: Listening on User Database Manager Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mUser Database Manager Socket[0m.
-[   16.758780] systemd[1]: Mounting Huge Pages File System...
+[   17.122720] systemd[1]: Mounting Huge Pages File System...
          Mounting [0;1;39mHuge Pages File System[0m...
-[   16.765953] systemd[1]: POSIX Message Queue File System skipped, unmet condition check ConditionPathExists=/proc/sys/fs/mqueue
-[   16.782869] systemd[1]: Mounting Arbitrary Executable File Formats File System...
+[   17.129606] systemd[1]: POSIX Message Queue File System skipped, unmet condition check ConditionPathExists=/proc/sys/fs/mqueue
+[   17.145805] systemd[1]: Mounting Arbitrary Executable File Formats File System...
          Mounting [0;1;39mArbitrary Executable File Formats File System[0m...
-[   16.809289] systemd[1]: Mounting Kernel Debug File System...
+[   17.171286] systemd[1]: Mounting Kernel Debug File System...
          Mounting [0;1;39mKernel Debug File System[0m...
-[   16.816897] systemd[1]: Kernel Trace File System skipped, unmet condition check ConditionPathExists=/sys/kernel/tracing
-[   16.822902] systemd[1]: Create List of Static Device Nodes skipped, unmet condition check ConditionFileNotEmpty=/lib/modules/6.12.58/modules.devname
-[   16.829386] systemd[1]: Load Kernel Module configfs skipped, unmet condition check ConditionKernelModuleLoaded=!configfs
-[   16.849547] systemd[1]: Mounting Kernel Configuration File System...
+[   17.179513] systemd[1]: Kernel Trace File System skipped, unmet condition check ConditionPathExists=/sys/kernel/tracing
+[   17.186960] systemd[1]: Create List of Static Device Nodes skipped, unmet condition check ConditionFileNotEmpty=/lib/modules/6.12.58/modules.devname
+[   17.194231] systemd[1]: Load Kernel Module configfs skipped, unmet condition check ConditionKernelModuleLoaded=!configfs
+[   17.221984] systemd[1]: Mounting Kernel Configuration File System...
          Mounting [0;1;39mKernel Configuration File System[0m...
-[   16.910419] systemd[1]: Starting Load Kernel Module drm...
+[   17.305834] systemd[1]: Starting Load Kernel Module drm...
          Starting [0;1;39mLoad Kernel Module drm[0m...
-[   16.925003] systemd[1]: Load Kernel Module efi_pstore skipped, unmet condition check ConditionKernelModuleLoaded=!efi_pstore
-[   16.981249] systemd[1]: Starting Load Kernel Module fuse...
+[   17.313445] systemd[1]: Load Kernel Module efi_pstore skipped, unmet condition check ConditionKernelModuleLoaded=!efi_pstore
+[   17.357879] systemd[1]: Starting Load Kernel Module fuse...
          Starting [0;1;39mLoad Kernel Module fuse[0m...
-[   17.029917] systemd[1]: Starting PSL device nodes via busybox mdev (stock GKI has CONFIG_DEVTMPFS=n)...
+[   17.387896] systemd[1]: Starting PSL device nodes via busybox mdev (stock GKI has CONFIG_DEVTMPFS=n)...
          Starting [0;1;39mPSL device nodes via busy…stock GKI has CONFIG_DEVTMPFS=n)[0m...
-[   17.113881] systemd[1]: Starting Import PSL initramfs log into the journal and keep a copy...
+[   17.448261] systemd[1]: Starting Import PSL initramfs log into the journal and keep a copy...
          Starting [0;1;39mImport PSL initramfs log into the journal and keep a copy[0m...
-[   17.150453] systemd[1]: Clear SysFail Entry If The Boot Is Successful skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/LoaderEntrySysFail-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
-[   17.180230] systemd[1]: Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67
-[   17.380238] systemd[1]: Starting Journal Service...
+[   17.466022] systemd[1]: Clear SysFail Entry If The Boot Is Successful skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/LoaderEntrySysFail-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+[   17.484955] systemd[1]: Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67
+[   17.690264] systemd[1]: Starting Journal Service...
          Starting [0;1;39mJournal Service[0m...
-[   17.398432] systemd[1]: Load Kernel Modules skipped, no trigger condition checks were met.
-[   17.432963] systemd[1]: Starting Generate Network Units from Kernel Command Line...
+[   17.733891] systemd[1]: Load Kernel Modules skipped, no trigger condition checks were met.
+[   17.782561] systemd[1]: Starting Generate Network Units from Kernel Command Line...
          Starting [0;1;39mGenerate Network Units from Kernel Command Line[0m...
-[   17.449140] systemd[1]: TPM PCR Machine ID Measurement skipped, unmet condition check ConditionSecurity=measured-os
-[   17.453167] systemd[1]: TPM PCR OS Separator skipped, unmet condition check ConditionSecurity=measured-os
-[   17.493001] systemd[1]: Starting Remount Root and Kernel File Systems...
+[   17.806250] systemd[1]: TPM PCR Machine ID Measurement skipped, unmet condition check ConditionSecurity=measured-os
+[   17.818260] systemd[1]: TPM PCR OS Separator skipped, unmet condition check ConditionSecurity=measured-os
+[   17.858672] systemd[1]: Starting Remount Root and Kernel File Systems...
          Starting [0;1;39mRemount Root and Kernel File Systems[0m...
-[   17.579231] systemd[1]: Starting Apply Kernel Variables...
+[   17.915554] systemd[1]: Starting Apply Kernel Variables...
          Starting [0;1;39mApply Kernel Variables[0m...
-[   17.660417] systemd[1]: Starting Create Static Device Nodes in /dev gracefully...
+[   17.990520] systemd[1]: Starting Create Static Device Nodes in /dev gracefully...
          Starting [0;1;39mCreate Static Device Nodes in /dev gracefully[0m...
-[   17.704430] systemd[1]: Early TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-os
-[   17.735787] systemd[1]: TPM PCR NvPCR Initialization Separator skipped, unmet condition check ConditionPathExists=/etc/initrd-release
-[   17.768564] systemd[1]: Reached target Local Encrypted Volumes.
+[   18.022505] systemd[1]: Early TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-os
+[   18.037055] systemd[1]: TPM PCR NvPCR Initialization Separator skipped, unmet condition check ConditionPathExists=/etc/initrd-release
+[   18.053969] systemd[1]: Reached target Local Encrypted Volumes.
 [[0;32m  OK  [0m] Reached target [0;1;39mLocal Encrypted Volumes[0m.
-[   17.855910] systemd[1]: TPM NvPCR Product ID Measurement skipped, unmet condition check ConditionSecurity=measured-os
-[   17.946973] systemd[1]: Starting Load udev Rules from Credentials...
+[   18.078208] systemd[1]: TPM NvPCR Product ID Measurement skipped, unmet condition check ConditionSecurity=measured-os
+[   18.152435] systemd[1]: Starting Load udev Rules from Credentials...
          Starting [0;1;39mLoad udev Rules from Credentials[0m...
-[   18.016267] systemd[1]: Starting Coldplug All udev Devices...
+[   18.247428] systemd[1]: Starting Coldplug All udev Devices...
          Starting [0;1;39mColdplug All udev Devices[0m...
-[   18.069770] systemd-journald[811]: Collecting audit messages is enabled.
-[   18.221962] systemd[1]: Mounted Huge Pages File System.
+[   18.463702] systemd[1]: Mounted Huge Pages File System.
 [[0;32m  OK  [0m] Mounted [0;1;39mHuge Pages File System[0m.
-[   18.280341] systemd[1]: Mounted Arbitrary Executable File Formats File System.
+[   18.474684] systemd[1]: Mounted Arbitrary Executable File Formats File System.
 [[0;32m  OK  [0m] Mounted [0;1;39mArbitrary Executable File Formats File System[0m.
-[   18.297796] systemd[1]: Mounted Kernel Debug File System.
+[   18.485493] systemd-journald[877]: Collecting audit messages is enabled.
+[   18.490399] systemd[1]: Mounted Kernel Debug File System.
 [[0;32m  OK  [0m] Mounted [0;1;39mKernel Debug File System[0m.
-[   18.310227] systemd[1]: Mounted Kernel Configuration File System.
+[   18.499726] systemd[1]: Mounted Kernel Configuration File System.
 [[0;32m  OK  [0m] Mounted [0;1;39mKernel Configuration File System[0m.
-[   18.383655] systemd[1]: modprobe@drm.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@drm.service, ignoring: No data available
-[   18.399941] systemd[1]: modprobe@drm.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@drm.service, ignoring: No data available
-[   18.420128] systemd[1]: modprobe@drm.service: Deactivated successfully.
-[   18.446654] systemd[1]: Finished Load Kernel Module drm.
+[   18.513207] systemd[1]: modprobe@drm.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@drm.service, ignoring: No data available
+[   18.522991] systemd[1]: modprobe@drm.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@drm.service, ignoring: No data available
+[   18.531647] systemd[1]: modprobe@drm.service: Deactivated successfully.
+[   18.547005] systemd[1]: Finished Load Kernel Module drm.
 [[0;32m  OK  [0m] Finished [0;1;39mLoad Kernel Module drm[0m.
-[   18.461942] audit: type=1130 audit(1796947620.600:2): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=modprobe@drm comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   18.471425] systemd[1]: modprobe@fuse.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@fuse.service, ignoring: No data available
-[   18.477860] audit: type=1131 audit(1796947620.600:3): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=modprobe@drm comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   18.489418] systemd[1]: modprobe@fuse.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@fuse.service, ignoring: No data available
-[   18.496482] systemd[1]: modprobe@fuse.service: Deactivated successfully.
-[   18.504344] systemd[1]: Finished Load Kernel Module fuse.
+[   18.564180] audit: type=1130 audit(1797003944.676:2): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=modprobe@drm comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   18.578362] systemd[1]: modprobe@fuse.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@fuse.service, ignoring: No data available
+[   18.585977] audit: type=1131 audit(1797003944.684:3): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=modprobe@drm comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   18.596118] systemd[1]: modprobe@fuse.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@fuse.service, ignoring: No data available
+[   18.603625] systemd[1]: modprobe@fuse.service: Deactivated successfully.
+[   18.613037] systemd[1]: Finished Load Kernel Module fuse.
 [[0;32m  OK  [0m] Finished [0;1;39mLoad Kernel Module fuse[0m.
-[   18.512409] audit: type=1130 audit(1796947620.652:4): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=modprobe@fuse comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   18.533391] systemd[1]: Started PSL device nodes via busybox mdev (stock GKI has CONFIG_DEVTMPFS=n).
+[   18.620125] audit: type=1130 audit(1797003944.728:4): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=modprobe@fuse comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   18.633375] audit: type=1131 audit(1797003944.740:5): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=modprobe@fuse comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   18.648369] systemd[1]: Started PSL device nodes via busybox mdev (stock GKI has CONFIG_DEVTMPFS=n).
 [[0;32m  OK  [0m] Started [0;1;39mPSL device nodes via busyb… (stock GKI has CONFIG_DEVTMPFS=n)[0m.
-[   18.543973] audit: type=1131 audit(1796947620.656:5): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=modprobe@fuse comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   18.562705] systemd[1]: Finished Import PSL initramfs log into the journal and keep a copy.
-[   18.569692] audit: type=1130 audit(1796947620.688:6): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-devnodes comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   18.659366] audit: type=1130 audit(1797003944.772:6): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-devnodes comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   18.675543] systemd[1]: Finished Import PSL initramfs log into the journal and keep a copy.
 [[0;32m  OK  [0m] Finished [0;1;39mImport PSL initramfs log into the journal and keep a copy[0m.
-[   18.591266] audit: type=1130 audit(1796947620.732:7): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-initramfs-log comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   18.616226] systemd[1]: Finished Generate Network Units from Kernel Command Line.
+[   18.685790] audit: type=1130 audit(1797003944.796:7): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-initramfs-log comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   18.707085] systemd[1]: Finished Generate Network Units from Kernel Command Line.
 [[0;32m  OK  [0m] Finished [0;1;39mGenerate Network Units from Kernel Command Line[0m.
-[   18.631537] audit: type=1130 audit(1796947620.776:8): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-network-generator comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   18.684622] systemd[1]: Finished Remount Root and Kernel File Systems.
+[   18.716542] audit: type=1130 audit(1797003944.828:8): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-network-generator comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   18.778699] systemd[1]: Finished Remount Root and Kernel File Systems.
 [[0;32m  OK  [0m] Finished [0;1;39mRemount Root and Kernel File Systems[0m.
-[   18.692984] audit: type=1130 audit(1796947620.836:9): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-remount-fs comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   18.709782] systemd[1]: Finished Apply Kernel Variables.
+[   18.786477] audit: type=1130 audit(1797003944.900:9): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-remount-fs comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   18.803725] systemd[1]: Finished Apply Kernel Variables.
 [[0;32m  OK  [0m] Finished [0;1;39mApply Kernel Variables[0m.
-[   18.718967] audit: type=1130 audit(1796947620.864:10): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-sysctl comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   18.769420] systemd[1]: Finished Load udev Rules from Credentials.
+[   18.812435] audit: type=1130 audit(1797003944.924:10): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-sysctl comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   18.856835] systemd[1]: Finished Load udev Rules from Credentials.
 [[0;32m  OK  [0m] Finished [0;1;39mLoad udev Rules from Credentials[0m.
-[   18.779032] audit: type=1130 audit(1796947620.924:11): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-udev-load-credentials comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   18.827486] systemd[1]: Started Journal Service.
-[[0;32m  OK  [0m] Started [0;1;39mJournal Service[0m.
+[   18.864074] audit: type=1130 audit(1797003944.976:11): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-udev-load-credentials comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   18.919226] systemd[1]: Reached target Preparation for Network.
 [[0;32m  OK  [0m] Reached target [0;1;39mPreparation for Network[0m.
+[   18.928299] systemd[1]: Listening on Network Management Resolve Hook Socket.
 [[0;32m  OK  [0m] Listening on [0;1;39mNetwork Management Resolve Hook Socket[0m.
+[   18.937331] systemd[1]: FUSE Control File System skipped, unmet condition check ConditionPathExists=/sys/fs/fuse/connections
+[   18.942292] systemd[1]: Load Kernel Module overlay skipped, unmet condition check ConditionKernelModuleLoaded=!overlay
+[   18.965642] systemd[1]: Starting Load Kernel Module tun...
          Starting [0;1;39mLoad Kernel Module tun[0m...
+[   18.991760] systemd[1]: Starting PSL zram swap (no device units: stock GKI has no devtmpfs)...
          Starting [0;1;39mPSL zram swap (no device units: stock GKI has no devtmpfs)[0m...
-         Starting [0;1;39mFlush Journal to Persistent Storage[0m...
+[   19.009306] systemd[1]: Rebuild Hardware Database skipped, no trigger condition checks were met.
+[   19.013464] systemd[1]: Platform Persistent Storage Archival skipped, unmet condition check ConditionDirectoryNotEmpty=/sys/fs/pstore
+[   19.062044] systemd[1]: Starting Load/Save OS Random Seed...
          Starting [0;1;39mLoad/Save OS Random Seed[0m...
+[   19.074905] systemd[1]: TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-os
+[   19.155879] systemd[1]: Starting User Database Manager...
          Starting [0;1;39mUser Database Manager[0m...
-[   19.383700] systemd[1]: modprobe@tun.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@tun.service, ignoring: No data available
-[   19.401445] systemd[1]: modprobe@tun.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@tun.service, ignoring: No data available
+[   19.199696] systemd[1]: Started Journal Service.
+[[0;32m  OK  [0m] Started [0;1;39mJournal Service[0m.
+[   19.405272] systemd[1]: modprobe@tun.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@tun.service, ignoring: No data available
+[   19.422480] systemd[1]: modprobe@tun.service: Failed to read pids.max for control group /system.slice/system-modprobe.slice/modprobe@tun.service, ignoring: No data available
 [[0;32m  OK  [0m] Finished [0;1;39mLoad Kernel Module tun[0m.
-[   19.485048] systemd-journald[811]: Received client request to flush runtime journal.
-         Starting [0;1;39mNamespace Resource Manager[0m...
-[   19.751655] zram0: detected capacity change from 0 to 2030000
-[[0;32m  OK  [0m] Finished [0;1;39mFlush Journal to Persistent Storage[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mLoad/Save OS Random Seed[0m.
-[   19.936598] Adding 1014996k swap on /dev/zram0.  Priority:100 extents:1 across:1014996k SS
+         Starting [0;1;39mFlush Journal to Persistent Storage[0m...
+         Starting [0;1;39mNamespace Resource Manager[0m...
+[   19.872268] zram0: detected capacity change from 0 to 2030000
+[[0;32m  OK  [0m] Started [0;1;39mUser Database Manager[0m.
+[   20.128644] Adding 1014996k swap on /dev/zram0.  Priority:100 extents:1 across:1014996k SS
+[   20.220029] systemd-journald[877]: Received client request to flush runtime journal.
 [[0;32m  OK  [0m] Finished [0;1;39mPSL zram swap (no device units: stock GKI has no devtmpfs)[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mSwaps[0m.
-[   20.096489] systemd[1]: tmp.mount: Directory /tmp to mount over is not empty, mounting anyway.
          Mounting [0;1;39mTemporary Directory /tmp[0m...
-[[0;32m  OK  [0m] Started [0;1;39mUser Database Manager[0m.
-[   20.370203] systemd-nsresourced[839]: Not setting up BPF subsystem, as functionality has been disabled at compile time.
+[   20.489420] systemd[1]: tmp.mount: Directory /tmp to mount over is not empty, mounting anyway.
+[[0;32m  OK  [0m] Finished [0;1;39mFlush Journal to Persistent Storage[0m.
+[   20.656873] systemd-nsresourced[907]: Not setting up BPF subsystem, as functionality has been disabled at compile time.
 [[0;32m  OK  [0m] Started [0;1;39mNamespace Resource Manager[0m.
 [[0;32m  OK  [0m] Mounted [0;1;39mTemporary Directory /tmp[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mCreate Static Device Nodes in /dev gracefully[0m.
@@ -580,11 +593,8 @@ psl-init: switch_root → lpx:psl_root0（/dev/mapper/psl_root0），init=/usr/l
          Starting [0;1;39mJournal Log Access Socket[0m...
          Starting [0;1;39mNetwork Name Resolution[0m...
          Starting [0;1;39mCreate Static Device Nodes in /dev[0m...
-[[0;32m  OK  [0m] Listening on [0;1;39mJournal Metrics Report Socket[0m.
 [[0;32m  OK  [0m] Listening on [0;1;39mJournal Log Access Socket[0m.
-[[0;32m  OK  [0m] Started [0;1;39mNetwork Name Resolution[0m.
-[[0;32m  OK  [0m] Reached target [0;1;39mHost and Network Name Lookups[0m.
-         Starting [0;1;39mNetwork Time Synchronization[0m...
+[[0;32m  OK  [0m] Listening on [0;1;39mJournal Metrics Report Socket[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mCreate Static Device Nodes in /dev[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mPreparation for Local File Systems[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mLocal File Systems[0m.
@@ -597,38 +607,41 @@ psl-init: switch_root → lpx:psl_root0（/dev/mapper/psl_root0），init=/usr/l
          Starting [0;1;39mCreate System Files and Directories[0m...
          Starting [0;1;39mRule-based Manager for Device Events and Files[0m...
          Starting [0;1;39mLoad JSON user/group Records from Credentials[0m...
-[   23.163886] psl-thermal: 启动（区域 0 个）
-[[0;32m  OK  [0m] Finished [0;1;39mColdplug All udev Devices[0m.
+[[0;32m  OK  [0m] Started [0;1;39mNetwork Name Resolution[0m.
+[[0;32m  OK  [0m] Reached target [0;1;39mHost and Network Name Lookups[0m.
+         Starting [0;1;39mNetwork Time Synchronization[0m...
+[   23.510929] psl-thermal: 启动（区域 0 个）
 [[0;32m  OK  [0m] Finished [0;1;39mLoad JSON user/group Records from Credentials[0m.
+[   23.687531] kauditd_printk_skb: 23 callbacks suppressed
+[   23.687608] audit: type=1130 audit(1797003949.800:35): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-userdb-load-credentials comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[[0;32m  OK  [0m] Finished [0;1;39mColdplug All udev Devices[0m.
+[   23.800786] audit: type=1130 audit(1797003949.912:36): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-udev-trigger comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
 [[0;32m  OK  [0m] Started [0;1;39mNetwork Time Synchronization[0m.
-[   23.799180] kauditd_printk_skb: 25 callbacks suppressed
-[   23.799257] audit: type=1130 audit(1796947625.944:37): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-timesyncd comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   24.386304] audit: type=1130 audit(1797003950.496:37): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-timesyncd comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Time Set[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Time Synchronized[0m.
 [[0;32m  OK  [0m] Started [0;1;39mRule-based Manager for Device Events and Files[0m.
-[   24.297252] audit: type=1130 audit(1796947626.436:38): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-udevd comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   24.726904] audit: type=1130 audit(1797003950.840:38): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-udevd comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
          Starting [0;1;39mPSL: start Qualcomm remot… adsp) like Android start_subsys[0m...
-[   24.369919] audit: type=1334 audit(1796947626.512:39): prog-id=28 op=LOAD
+[   24.794037] audit: type=1334 audit(1797003950.904:39): prog-id=28 op=LOAD
          Starting [0;1;39mNetwork Management[0m...
-[   25.142077] systemd-networkd[894]: Failed to open nftables netlink socket. IPMasquerade= and NFTSet= settings will not be applied. Ignoring: Protocol not supported
 [[0;32m  OK  [0m] Finished [0;1;39mCreate System Files and Directories[0m.
-[   25.158532] audit: type=1130 audit(1796947627.300:40): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-tmpfiles-setup comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   25.618493] audit: type=1130 audit(1797003951.732:40): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-tmpfiles-setup comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   25.665973] systemd-networkd[961]: Failed to open nftables netlink socket. IPMasquerade= and NFTSet= settings will not be applied. Ignoring: Protocol not supported
          Starting [0;1;39mRebuild Dynamic Linker Cache[0m...
          Starting [0;1;39mRebuild Journal Catalog[0m...
          Starting [0;1;39mRecord System Boot/Shutdown in UTMP[0m...
 [[0;32m  OK  [0m] Started [0;1;39mNetwork Management[0m.
-[   25.593791] audit: type=1130 audit(1796947627.736:41): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-networkd comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   25.993963] audit: type=1130 audit(1797003952.100:41): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-networkd comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
 [[0;32m  OK  [0m] Reached target [0;1;39mNetwork[0m.
          Starting [0;1;39mEnable Persistent Storage in systemd-networkd[0m...
-[   25.982085] audit: type=1127 audit(1796947628.124:42): pid=912 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg=' comm="update-utmp" exe="/usr/lib/systemd/systemd-update-utmp" hostname=? addr=? terminal=? res=success'
+[   26.517229] audit: type=1127 audit(1797003952.628:42): pid=977 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg=' comm="update-utmp" exe="/usr/lib/systemd/systemd-update-utmp" hostname=? addr=? terminal=? res=success'
 [[0;32m  OK  [0m] Finished [0;1;39mRecord System Boot/Shutdown in UTMP[0m.
-[   26.082179] audit: type=1130 audit(1796947628.224:43): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-update-utmp comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[[0;32m  OK  [0m] Finished [0;1;39mRebuild Journal Catalog[0m.
-[   26.165981] audit: type=1130 audit(1796947628.308:44): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-journal-catalog-update comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   26.646985] audit: type=1130 audit(1797003952.760:43): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-update-utmp comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
 [[0;32m  OK  [0m] Finished [0;1;39mEnable Persistent Storage in systemd-networkd[0m.
-[   26.187598] audit: type=1130 audit(1796947628.332:45): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-networkd-persistent-storage comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   26.817509] audit: type=1130 audit(1797003952.932:44): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-networkd-persistent-storage comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[[0;32m  OK  [0m] Finished [0;1;39mRebuild Journal Catalog[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mRebuild Dynamic Linker Cache[0m.
-[   27.033471] audit: type=1130 audit(1796947629.176:46): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=ldconfig comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
          Starting [0;1;39mUpdate is Completed[0m...
 [[0;32m  OK  [0m] Finished [0;1;39mUpdate is Completed[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Initialization[0m.
@@ -643,183 +656,213 @@ psl-init: switch_root → lpx:psl_root0（/dev/mapper/psl_root0），init=/usr/l
 [[0;32m  OK  [0m] Reached target [0;1;39mSocket Units[0m.
          Starting [0;1;39mD-Bus System Message Bus[0m...
 [[0;32m  OK  [0m] Started [0;1;39mD-Bus System Message Bus[0m.
+[   28.912922] kauditd_printk_skb: 4 callbacks suppressed
+[   28.913040] audit: type=1130 audit(1797003955.020:49): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=dbus-broker comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
 [[0;32m  OK  [0m] Reached target [0;1;39mBasic System[0m.
          Starting [0;1;39mInitialize pacman keyring (first boot)[0m...
 [[0;32m  OK  [0m] Started [0;1;39mPSL QEMU boot test[0m.
+[   28.988698] audit: type=1130 audit(1797003955.100:50): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-boottest comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
          Starting [0;1;39mPSL: create the default u…rst boot, new or reset psl_home)[0m...
          Starting [0;1;39mKeep a copy of the PSL in…log and state under /var/log/psl[0m...
          Starting [0;1;39mPSL USB debug gadget (NCM + ACM)[0m...
          Starting [0;1;39mSSH Key Generation[0m...
+[   29.406024] audit: type=1334 audit(1797003955.520:51): prog-id=30 op=LOAD
+[   29.417655] audit: type=1334 audit(1797003955.524:52): prog-id=31 op=LOAD
+[   29.421861] audit: type=1334 audit(1797003955.524:53): prog-id=32 op=LOAD
          Starting [0;1;39mUser Login Management[0m...
 [[0;32m  OK  [0m] Finished [0;1;39mPSL: create the default u…first boot, new or reset psl_home)[0m.
-[   28.915407] kauditd_printk_skb: 7 callbacks suppressed
-[   28.915453] audit: type=1130 audit(1796947631.052:54): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-create-homedir comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   30.052388] audit: type=1130 audit(1797003956.160:54): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-create-homedir comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
          Starting [0;1;39mPermit User Sessions[0m...
-[   29.216063] configfs-gadget.psl gadget.0: HOST MAC 0e:a1:15:79:65:ea
-[   29.219027] configfs-gadget.psl gadget.0: MAC ca:b8:23:35:a7:b2
-[[0;32m  OK  [0m] Finished [0;1;39mPermit User Sessions[0m.
-[   29.314747] audit: type=1130 audit(1796947631.456:55): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-user-sessions comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   30.272322] configfs-gadget.psl gadget.0: HOST MAC ca:75:93:06:04:ec
+[   30.275332] configfs-gadget.psl gadget.0: MAC da:9a:3c:c5:b9:e7
 [[0;32m  OK  [0m] Finished [0;1;39mPSL USB debug gadget (NCM + ACM)[0m.
-[   29.364870] audit: type=1130 audit(1796947631.508:56): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-usb-gadget comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[[0;32m  OK  [0m] Started [0;1;39mSerial Getty on ttyAMA0[0m.[   29.479165] usb 1-1: new high-speed USB device number 2 using dummy_hcd
-
-[   29.492133] audit: type=1130 audit(1796947631.636:57): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=serial-getty@ttyAMA0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   30.417154] audit: type=1130 audit(1797003956.528:55): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-usb-gadget comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   30.541138] usb 1-1: new high-speed USB device number 2 using dummy_hcd
+[   30.704759] usb 1-1: Dual-Role OTG device on HNP port
+[   30.871964] systemd-networkd[961]: usb0: Found matching .network file, based on potentially unpredictable interface name: /etc/systemd/network/10-psl-usb.network
+[[0;32m  OK  [0m] Finished [0;1;39mPermit User Sessions[0m.
+[   30.917626] audit: type=1130 audit(1797003957.024:56): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-user-sessions comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[[0;32m  OK  [0m] Started [0;1;39mSerial Getty on ttyAMA0[0m.
+[   31.035559] audit: type=1130 audit(1797003957.148:57): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=serial-getty@ttyAMA0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
 [[0;32m  OK  [0m] Started [0;1;39mSerial Getty on ttyGS0[0m.
-[   29.595159] audit: type=1130 audit(1796947631.732:58): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=serial-getty@ttyGS0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[[0;32m  OK  [0m] Reached target [0;1;39mLogin Prompts[0m.
-[   29.644639] systemd-networkd[894]: usb0: Found matching .network file, based on potentially unpredictable interface name: /etc/systemd/network/10-psl-usb.network
+[[0;32m  OK  [0m] Reached target [0;1;39mLogin Prompts[0m.[   31.147920] audit: type=1130 audit(1797003957.256:58): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=serial-getty@ttyGS0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+
 [[0;32m  OK  [0m] Started [0;1;39mUser Login Management[0m.
-[   29.660141] usb 1-1: Dual-Role OTG device on HNP port
-[   29.662755] audit: type=1130 audit(1796947631.804:59): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-logind comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   29.772649] systemd[1]: sshdgenkeys.service: Failed to read pids.max for control group /system.slice/sshdgenkeys.service, ignoring: No data available
-[   29.779231] systemd[1]: sshdgenkeys.service: Failed to read pids.max for control group /system.slice/sshdgenkeys.service, ignoring: No data available
+[   31.327228] systemd[1]: sshdgenkeys.service: Failed to read pids.max for control group /system.slice/sshdgenkeys.service, ignoring: No data available
+[   31.338832] systemd[1]: sshdgenkeys.service: Failed to read pids.max for control group /system.slice/sshdgenkeys.service, ignoring: No data available
 [[0;32m  OK  [0m] Finished [0;1;39mSSH Key Generation[0m.
-[   29.801405] audit: type=1130 audit(1796947631.940:60): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=sshdgenkeys comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   29.814515] audit: type=1131 audit(1796947631.940:61): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=sshdgenkeys comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
          Starting [0;1;39mOpenSSH Daemon[0m...
-[   30.157559] systemd[1]: psl-log-persist.service: Failed to read pids.max for control group /system.slice/psl-log-persist.service, ignoring: No data available
-[   30.168653] systemd[1]: psl-log-persist.service: Failed to read pids.max for control group /system.slice/psl-log-persist.service, ignoring: No data available
+[   31.515785] systemd[1]: psl-log-persist.service: Failed to read pids.max for control group /system.slice/psl-log-persist.service, ignoring: No data available
+[   31.527493] systemd[1]: psl-log-persist.service: Failed to read pids.max for control group /system.slice/psl-log-persist.service, ignoring: No data available
 [[0;32m  OK  [0m] Finished [0;1;39mKeep a copy of the PSL in…e log and state under /var/log/psl[0m.
-[   30.200179] audit: type=1130 audit(1796947632.344:62): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-log-persist comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   30.212303] audit: type=1131 audit(1796947632.344:63): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-log-persist comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
 [[0;32m  OK  [0m] Started [0;1;39mOpenSSH Daemon[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mSSH Access Available[0m.
-[!p]104\[0m[?7h[1G[0J7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J7[32766;32766H[6n8]3008;start=5a9276ab3ecf4e5bb38c3a445037cff2;user=root;hostname=pico-swan;machineid=bf1fb37609c04e5abdde26e1df4b0658;bootid=c8f53692f9a548b188aeccea53c4f749;pid=982;pidfdid=1282;comm=(agetty);servicename=serial-getty@ttyAMA0.service;invocationid=c11242806c4b4bcbaf76578abed4539b;type=service\P+q6E616D65\
+[!p]104\[0m[?7h[1G[0J7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J7[32766;32766H[6n8]3008;start=6f4e862bdbfc49d193a626b49b719beb;user=root;hostname=pico-swan;machineid=eeea40a1eed748f49a2965be795b68aa;bootid=d40acd51a0454711aba615cffdd7fea1;pid=1054;pidfdid=1354;comm=(agetty);servicename=serial-getty@ttyAMA0.service;invocationid=3f4236b4cfd9459ea7b9c89667eb8b36;type=service\P+q6E616D65\
 Arch Linux ARM 6.12.58 (ttyAMA0)
 
 pico-swan login: root (automatic login)
 
-[   34.938211] kauditd_printk_skb: 1 callbacks suppressed
-[   34.938925] audit: type=1101 audit(1796947637.080:65): pid=982 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyAMA0 res=success'
-[   34.963204] audit: type=1103 audit(1796947637.104:66): pid=982 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyAMA0 res=success'
-[   34.973698] audit: type=1006 audit(1796947637.108:67): pid=982 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=ttyAMA0 old-ses=4294967295 ses=1 res=1
-[   34.979677] audit: type=1300 audit(1796947637.108:67): arch=c00000b7 syscall=64 success=yes exit=1 a0=3 a1=ffffcb61a070 a2=1 a3=0 items=0 ppid=1 pid=982 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=ttyAMA0 ses=1 comm="login" exe="/usr/bin/login" subj=kernel key=(null)
-[   34.990017] audit: type=1327 audit(1796947637.108:67): proctitle=2F62696E2F6C6F67696E002D70002D66002D2D
-[   35.779669] audit: type=1130 audit(1796947637.920:68): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=user-runtime-dir@0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   36.040082] audit: type=1101 audit(1796947638.184:69): pid=1041 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="root" exe="/usr/lib/systemd/systemd-executor" hostname=? addr=? terminal=? res=success'
-[   36.052362] audit: type=1103 audit(1796947638.196:70): pid=1041 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=? acct="root" exe="/usr/lib/systemd/systemd-executor" hostname=? addr=? terminal=? res=failed'
-[   36.062375] audit: type=1006 audit(1796947638.208:71): pid=1041 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=2 res=1
-[   36.067683] audit: type=1300 audit(1796947638.208:71): arch=c00000b7 syscall=64 success=yes exit=1 a0=8 a1=fffff8ec1490 a2=1 a3=0 items=0 ppid=1 pid=1041 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=2 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
-[   36.081398] (systemd)[1041]: pam_warn(systemd-user:setcred): function=[pam_sm_setcred] flags=0x8002 service=[systemd-user] terminal=[] user=[root] ruser=[<unknown>] rhost=[<unknown>]
-[   36.589125] dump-info[1048]: psl-dump-info: Arch Linux ARM kernel=6.12.58 uptime=36.27s
-[   36.636194] dump-info[1048]: psl-dump-info: state PSL_VERSION=0.3.0-stageA ROOT_CAND=lpx:psl_root0 ROOT_DEV=/dev/mapper/psl_root0 ROOT_MODE=rw VAR_DEV= SLOT_SUFFIX=_a MODULES_OK=12 MODULES_FAIL=1 MODULES_BLOCKED=2 MODULES_DEFERRED=0 ANDROID_MODE= FIRMWARE_PATH=/run/psl/firmware NO_DEVTMPFS=1 DLKM_DONE=1 BLOCKDEV_LOCKED=6+3 META=mounted
-[   36.863367] dump-info[1048]: psl-dump-info: modules deferred=0 skipped=0 failed=0
-[   37.159547] dump-info[1048]: psl-dump-info: blockdev ro=12 thermal-zones=0 PSL-THERMAL level=none zones=0 worst=-
-[   37.330940] dump-info[1048]: psl-dump-info: udc=dummy_udc.0  failed-units=0
-]3008;start=ba8e97ee1cb64f0eaf46de0b2cfa7e56;user=root;hostname=pico-swan;machineid=bf1fb37609c04e5abdde26e1df4b0658;bootid=c8f53692f9a548b188aeccea53c4f749;pid=982;pidfdid=1282;comm=login;targetuser=root;sessionid=1;type=session\[   39.328303] login[982]: ROOT LOGIN ON ttyAMA0
-]3008;start=24b65ef6-bfbe-40c8-a726-481ad026c887;type=shell;machineid=bf1fb37609c04e5abdde26e1df4b0658;user=root;hostname=pico-swan;bootid=c8f53692-f9a5-48b1-88ae-ccea53c4f749;pid=1093;cwd=/root\[?2004h[root@pico-swan ~]# [   46.626622] kauditd_printk_skb: 91 callbacks suppressed
-[   46.626667] audit: type=1130 audit(1796947648.772:106): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=pacman-init comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   47.190067] systemd[1]: psl-boot-success.service: Failed to read pids.max for control group /system.slice/psl-boot-success.service, ignoring: No data available
-[   47.203763] systemd[1]: psl-boot-success.service: Failed to read pids.max for control group /system.slice/psl-boot-success.service, ignoring: No data available
-[   47.230722] audit: type=1130 audit(1796947649.372:107): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-boot-success comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   47.244639] audit: type=1131 audit(1796947649.372:108): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-boot-success comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   47.300251] PSL-BOOTTEST state=running
-[   47.013129] boottest[1026]: PSL-BOOTTEST state=running
-[   47.477016] PSL-BOOTTEST target=active
-[   47.182757] boottest[1026]: PSL-BOOTTEST target=active
-[   47.549494] PSL-BOOTTEST pid1=systemd kernel=6.12.58
-[   47.252755] boottest[1026]: PSL-BOOTTEST pid1=systemd kernel=6.12.58
-[   47.726106] PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1 /dev/vdb /dev/vdb1 /dev/vdb2 /dev/vdb3 /dev/vdb4 /dev/vdb5 
-[   47.429354] boottest[1026]: PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1 /dev/vdb /dev/vdb1 /dev/vdb2 /dev/vdb3 /dev/vdb4 /dev/vdb5
-[   47.799410] PSL-BOOTTEST modules=8021q dummy_hcd garp llc lz4_compress mrp nls_utf8 psnap stp virtio_blk zram zsmalloc 
-[   47.502620] boottest[1026]: PSL-BOOTTEST modules=8021q dummy_hcd garp llc lz4_compress mrp nls_utf8 psnap stp virtio_blk zram zsmalloc
-[   48.119906] PSL-BOOTTEST mounts=/ /dev/mapper/psl_root0 ext4 rw;/vendor_dlkm /dev/mapper/vendor_dlkm_a ext4 ro;/system_dlkm /dev/mapper/system_dlkm_a erofs ro;/vendor /dev/mapper/vendor_a erofs ro;
-[   47.832061] boottest[1026]: PSL-BOOTTEST mounts=/ /dev/mapper/psl_root0 ext4 rw;/vendor_dlkm /dev/mapper/vendor_dlkm_a ext4 ro;/system_dlkm /dev/mapper/system_dlkm_a erofs ro;/vendor /dev/mapper/vendor_a erofs ro;
-[   48.179475] PSL-BOOTTEST fwpath=/run/psl/firmware
-[   47.882703] boottest[1026]: PSL-BOOTTEST fwpath=/run/psl/firmware
-[   48.945411] PSL-BOOTTEST ro: vda=1 vda1(super)=1 vdb=1 vdb1(abl_a)=1 vdb2(boot_a)=1 vdb3(persist)=1 vdb4(misc)=1 vdb5(modem_a)=1 
-[   48.659556] boottest[1026]: PSL-BOOTTEST ro: vda=1 vda1(super)=1 vdb=1 vdb1(abl_a)=1 vdb2(boot_a)=1 vdb3(persist)=1 vdb4(misc)=1 vdb5(modem_a)=1
-[   49.154120] PSL-BOOTTEST etc= var= home=/dev/mapper/psl_home
-[   48.860219] boottest[1026]: PSL-BOOTTEST etc= var= home=/dev/mapper/psl_home
-[   49.209128] PSL-BOOTTEST etc-write=ok upper=
-[   48.914680] boottest[1026]: PSL-BOOTTEST etc-write=ok upper=
-[   49.576188] PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
-[   49.285545] boottest[1026]: PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
-[   49.943301] PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
-[   49.646494] boottest[1026]: PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
-[   49.996021] PSL-BOOTTEST home-dir=psl:700
-[   49.706750] boottest[1026]: PSL-BOOTTEST home-dir=psl:700
-[   50.098725] PSL-BOOTTEST rootdev-ro=0
-[   49.801778] boottest[1026]: PSL-BOOTTEST rootdev-ro=0
-[   50.312863] audit: type=1101 audit(1796947652.456:109): pid=984 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyGS0 res=success'
-[   50.326561] audit: type=1103 audit(1796947652.468:110): pid=984 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyGS0 res=success'
-[   50.339234] audit: type=1006 audit(1796947652.484:111): pid=984 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=ttyGS0 old-ses=4294967295 ses=3 res=1
-[   50.350331] audit: type=1300 audit(1796947652.484:111): arch=c00000b7 syscall=64 success=yes exit=1 a0=3 a1=ffffd3665570 a2=1 a3=0 items=0 ppid=1 pid=984 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=ttyGS0 ses=3 comm="login" exe="/usr/bin/login" subj=kernel key=(null)
-[   50.360447] audit: type=1327 audit(1796947652.484:111): proctitle=2F62696E2F6C6F67696E002D70002D66002D2D
-[   50.365314] PSL-BOOTTEST fw: path=/run/psl/firmware test=psl test firmware modem=psl modem image mac=Intf0MacAddress=00A0C6123456 ini=gEnableTest=1
-[   50.053297] boottest[1026]: PSL-BOOTTEST fw: path=/run/psl/firmware test=psl test firmware modem=psl modem image mac=Intf0MacAddress=00A0C6123456 ini=gEnableTest=1
-[   50.558758] audit: type=1105 audit(1796947652.700:112): pid=984 uid=0 auid=0 ses=3 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyGS0 res=success'
-[   50.576070] audit: type=1110 audit(1796947652.716:113): pid=984 uid=0 auid=0 ses=3 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyGS0 res=success'
-[   50.609186] PSL-BOOTTEST android-ro: persist=ext4 ro firmware_mnt=vfat ro persist-write=no
-[   50.312360] boottest[1026]: PSL-BOOTTEST android-ro: persist=ext4 ro firmware_mnt=vfat ro persist-write=no
-[   50.626408] login[984]: ROOT LOGIN ON ttyGS0
-[   51.291576] PSL-BOOTTEST units: devices=11 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
-[   51.005774] boottest[1026]: PSL-BOOTTEST units: devices=11 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active[   51.654705] PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=150 tagged=52
+[   36.177231] kauditd_printk_skb: 6 callbacks suppressed
+[   36.177333] audit: type=1101 audit(1797003962.288:65): pid=1054 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyAMA0 res=success'
+[   36.194505] audit: type=1103 audit(1797003962.304:66): pid=1054 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyAMA0 res=success'
+[   36.207361] audit: type=1006 audit(1797003962.320:67): pid=1054 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=ttyAMA0 old-ses=4294967295 ses=1 res=1
+[   36.213594] audit: type=1300 audit(1797003962.320:67): arch=c00000b7 syscall=64 success=yes exit=1 a0=3 a1=fffff50f2c20 a2=1 a3=0 items=0 ppid=1 pid=1054 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=ttyAMA0 ses=1 comm="login" exe="/usr/bin/login" subj=kernel key=(null)
+[   36.222634] audit: type=1327 audit(1797003962.320:67): proctitle=2F62696E2F6C6F67696E002D70002D66002D2D
+[   36.795152] audit: type=1130 audit(1797003962.904:68): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-remoteproc comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   37.091548] audit: type=1130 audit(1797003963.204:69): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=user-runtime-dir@0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   37.311433] dump-info[1109]: psl-dump-info: Arch Linux ARM kernel=6.12.58 uptime=36.95s
+[   37.358787] dump-info[1109]: psl-dump-info: state PSL_VERSION=0.3.0-stageA ROOT_CAND=lpx:psl_root0 ROOT_DEV=/dev/mapper/psl_root0 ROOT_MODE=rw VAR_DEV= SLOT_SUFFIX=_a MODULES_OK=12 MODULES_FAIL=1 MODULES_BLOCKED=2 MODULES_DEFERRED=0 ANDROID_MODE= FIRMWARE_PATH=/run/psl/firmware NO_DEVTMPFS=1 DLKM_DONE=1 BLOCKDEV_LOCKED=6+3 META=mounted SLOTTED=1 SLOT=0 ACTIVE=0 VERITY_NAME= VERITY_ROOT_HASH= OTHER_SLOT=1 OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1
+[   37.427571] audit: type=1101 audit(1797003963.540:70): pid=1114 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="root" exe="/usr/lib/systemd/systemd-executor" hostname=? addr=? terminal=? res=success'
+[   37.444519] audit: type=1103 audit(1797003963.552:71): pid=1114 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=? acct="root" exe="/usr/lib/systemd/systemd-executor" hostname=? addr=? terminal=? res=failed'
+[   37.454703] audit: type=1006 audit(1797003963.556:72): pid=1114 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=(none) old-ses=4294967295 ses=2 res=1
+[   37.463193] (systemd)[1114]: pam_warn(systemd-user:setcred): function=[pam_sm_setcred] flags=0x8002 service=[systemd-user] terminal=[] user=[root] ruser=[<unknown>] rhost=[<unknown>]
+[   37.641992] dump-info[1109]: psl-dump-info: modules deferred=0 skipped=0 failed=0
+[   38.053981] dump-info[1109]: psl-dump-info: blockdev ro=12 thermal-zones=0 PSL-THERMAL level=none zones=0 worst=-
+[   38.245891] dump-info[1109]: psl-dump-info: udc=dummy_udc.0  failed-units=0
+]3008;start=48a9dd6aee7c4fca949054b6e6aa89cb;user=root;hostname=pico-swan;machineid=eeea40a1eed748f49a2965be795b68aa;bootid=d40acd51a0454711aba615cffdd7fea1;pid=1054;pidfdid=1354;comm=login;targetuser=root;sessionid=1;type=session\[   41.225995] login[1054]: ROOT LOGIN ON ttyAMA0
+[   41.664278] kauditd_printk_skb: 92 callbacks suppressed
+[   41.664359] audit: type=1130 audit(1797003967.772:107): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-boot-success comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   41.733641] PSL-BOOTTEST state=running
+[   41.423568] boottest[1094]: PSL-BOOTTEST state=running
+]3008;start=fe423c74-cdc7-4696-b07f-0ab7e2832271;type=shell;machineid=eeea40a1eed748f49a2965be795b68aa;user=root;hostname=pico-swan;bootid=d40acd51-a045-4711-aba6-15cffdd7fea1;pid=1208;cwd=/root\[   41.920217] PSL-BOOTTEST target=active
+[   41.604514] boottest[1094]: PSL-BOOTTEST target=active
+[?2004h[root@pico-swan ~]# [   41.994363] PSL-BOOTTEST pid1=systemd kernel=6.12.58
+[   41.674763] boottest[1094]: PSL-BOOTTEST pid1=systemd kernel=6.12.58
+[   42.164688] PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1 /dev/vdb /dev/vdb1 /dev/vdb2 /dev/vdb3 /dev/vdb4 /dev/vdb5 
+[   41.845038] boottest[1094]: PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda /dev/vda1 /dev/vdb /dev/vdb1 /dev/vdb2 /dev/vdb3 /dev/vdb4 /dev/vdb5
+[   42.236481] PSL-BOOTTEST modules=8021q dummy_hcd garp llc lz4_compress mrp nls_utf8 psnap stp virtio_blk zram zsmalloc 
+[   41.921613] boottest[1094]: PSL-BOOTTEST modules=8021q dummy_hcd garp llc lz4_compress mrp nls_utf8 psnap stp virtio_blk zram zsmalloc
+[   42.543602] PSL-BOOTTEST mounts=/ /dev/mapper/psl_root0 ext4 rw;/vendor_dlkm /dev/mapper/vendor_dlkm_a ext4 ro;/system_dlkm /dev/mapper/system_dlkm_a erofs ro;/vendor /dev/mapper/vendor_a erofs ro;
+[   42.231286] boottest[1094]: PSL-BOOTTEST mounts=/ /dev/mapper/psl_root0 ext4 rw;/vendor_dlkm /dev/mapper/vendor_dlkm_a ext4 ro;/system_dlkm /dev/mapper/system_dlkm_a erofs ro;/vendor /dev/mapper/vendor_a erofs ro;
+[   42.279343] boottest[1094]: PSL-BOOTTEST fwpath=/run/psl/firmware
+[   42.601006] PSL-BOOTTEST fwpath=/run/psl/firmware
+[   43.342744] PSL-BOOTTEST ro: vda=1 vda1(super)=1 vdb=1 vdb1(abl_a)=1 vdb2(boot_a)=1 vdb3(persist)=1 vdb4(misc)=1 vdb5(modem_a)=1 
+[   43.033329] boottest[1094]: PSL-BOOTTEST ro: vda=1 vda1(super)=1 vdb=1 vdb1(abl_a)=1 vdb2(boot_a)=1 vdb3(persist)=1 vdb4(misc)=1 vdb5(modem_a)=1[   43.539106] PSL-BOOTTEST etc= var= home=/dev/mapper/psl_home
 
-[   51.362994] boottest[1026]: PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=150 tagged=52
-[   51.741044] PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
-[   51.447783] boottest[1026]: PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
-[   51.751102] PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
-[   51.454304] boottest[1026]: PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
-[   51.760022] PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
-[   51.466624] boottest[1026]: PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
-[   52.001305] PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
-[   51.704534] boottest[1026]: PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
-[   52.339812] PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=35.704s
-[   52.051905] boottest[1026]: PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=35.704s
-[   52.436037] PSL-BOOTTEST meta=BOOT_COUNT=1 ATTEMPTS=0  logs=boot-1.log 
-[   52.139273] boottest[1026]: PSL-BOOTTEST meta=BOOT_COUNT=1 ATTEMPTS=0  logs=boot-1.log
-[   52.705630] PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
-[   52.408878] boottest[1026]: PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
-[   52.753531] PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
-[   52.456721] boottest[1026]: PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
-[   52.760669] PSL-BOOTTEST state: ROOT_CAND=lpx:psl_root0
-[   52.463672] boottest[1026]: PSL-BOOTTEST state: ROOT_CAND=lpx:psl_root0
-[   52.767247] PSL-BOOTTEST state: ROOT_DEV=/dev/mapper/psl_root0
-[   52.472848] boottest[1026]: PSL-BOOTTEST state: ROOT_DEV=/dev/mapper/psl_root0
-[   52.774603] PSL-BOOTTEST state: ROOT_MODE=rw
-[   52.479575] boottest[1026]: PSL-BOOTTEST state: ROOT_MODE=rw
-[   52.779741] PSL-BOOTTEST state: VAR_DEV=
-[   52.482988] boottest[1026]: PSL-BOOTTEST state: VAR_DEV=
-[   52.785145] PSL-BOOTTEST state: SLOT_SUFFIX=_a
-[   52.488274] boottest[1026]: PSL-BOOTTEST state: SLOT_SUFFIX=_a
-[   52.790462] PSL-BOOTTEST state: MODULES_OK=12
-[   52.493595] boottest[1026]: PSL-BOOTTEST state: MODULES_OK=12
-[   52.796877] PSL-BOOTTEST state: MODULES_FAIL=1
-[   52.500106] boottest[1026]: PSL-BOOTTEST state: MODULES_FAIL=1
-[   52.802637] PSL-BOOTTEST state: MODULES_BLOCKED=2
-[   52.507664] boottest[1026]: PSL-BOOTTEST state: MODULES_BLOCKED=2
-[   52.808787] PSL-BOOTTEST state: MODULES_DEFERRED=0
-[   52.512029] boottest[1026]: PSL-BOOTTEST state: MODULES_DEFERRED=0
-[   52.814470] PSL-BOOTTEST state: ANDROID_MODE=
-[   52.517696] boottest[1026]: PSL-BOOTTEST state: ANDROID_MODE=
-[   52.820219] PSL-BOOTTEST state: FIRMWARE_PATH=/run/psl/firmware
-[   52.523301] boottest[1026]: PSL-BOOTTEST state: FIRMWARE_PATH=/run/psl/firmware
-[   52.826807] PSL-BOOTTEST state: NO_DEVTMPFS=1
-[   52.531747] boottest[1026]: PSL-BOOTTEST state: NO_DEVTMPFS=1
-[   52.832049] PSL-BOOTTEST state: DLKM_DONE=1
-[   52.535207] boottest[1026]: PSL-BOOTTEST state: DLKM_DONE=1
-[   52.837397] PSL-BOOTTEST state: BLOCKDEV_LOCKED=6+3
-[   52.542627] boottest[1026]: PSL-BOOTTEST state: BLOCKDEV_LOCKED=6+3
-[   52.843341] PSL-BOOTTEST state: META=mounted
-[   52.546521] boottest[1026]: PSL-BOOTTEST state: META=mounted
-[   52.869514] PSL-BOOTTEST log-lines=39
-[   52.574388] boottest[1026]: PSL-BOOTTEST log-lines=39
-[   52.875090] PSL-BOOTTEST done
-[   52.578224] boottest[1026]: PSL-BOOTTEST done
-[   52.943830] systemd-logind[943]: poweroff requested from client PID 1336 ('systemctl') (unit psl-boottest.service)...
-[   52.954943] systemd-logind[943]: System is powering down.
-[   53.006013] systemd-logind[943]: The system will power off now!
-[   53.065427] systemd[1]: psl-boottest.service: Failed to read pids.max for control group /system.slice/psl-boottest.service, ignoring: No data available
-[   53.074553] systemd[1]: psl-boottest.service: Failed to read pids.max for control group /system.slice/psl-boottest.service, ignoring: No data available
+[   43.219298] boottest[1094]: PSL-BOOTTEST etc= var= home=/dev/mapper/psl_home
+[   43.602923] PSL-BOOTTEST etc-write=ok upper=
+[   43.286580] boottest[1094]: PSL-BOOTTEST etc-write=ok upper=
+[   43.990707] PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
+[   43.671091] boottest[1094]: PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
+[   44.735527] zram0: detected capacity change from 2030000 to 0
+[   44.842634] (udev-worker)[1310]: zram0: Failed to process device, ignoring: Device or resource busy
+[   44.916999] systemd[1]: psl-zram.service: Failed to read pids.max for control group /system.slice/psl-zram.service, ignoring: No data available
+[   44.924528] systemd[1]: psl-zram.service: Failed to read pids.max for control group /system.slice/psl-zram.service, ignoring: No data available
+[   44.936759] audit: type=1131 audit(1797003971.044:108): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-zram comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   45.349452] zram0: detected capacity change from 0 to 2030000
+[   45.482186] Adding 1014996k swap on /dev/zram0.  Priority:100 extents:1 across:1014996k SS
+[   45.603313] audit: type=1130 audit(1797003971.716:109): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-zram comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   45.919528] zram: Cannot change disksize for initialized device
+[   45.929568] /usr/lib/psl/boottest: line 20: echo: write error: Device or resource busy
+[   45.618121] boottest[1094]: /usr/lib/psl/boottest: line 20: echo: write error: Device or resource busy
+[   46.169524] zram0: detected capacity change from 2030000 to 0
+[   46.328314] zram0: detected capacity change from 0 to 2030000
+[   46.456819] Adding 1014996k swap on /dev/zram0.  Priority:100 extents:1 across:1014996k SS
+[   46.730753] PSL-BOOTTEST zram-rerun: rc=0,0,0 devices=1->1 swaps=1 unit=active
+[   46.411119] boottest[1094]: PSL-BOOTTEST zram-rerun: rc=0,0,0 devices=1->1 swaps=1 unit=active
+[   47.114149] PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+[   46.804474] boottest[1094]: PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+[   47.167020] PSL-BOOTTEST home-dir=psl:700
+[   46.847446] boottest[1094]: PSL-BOOTTEST home-dir=psl:700
+[   47.269856] PSL-BOOTTEST rootdev-ro=0
+[   46.950229] boottest[1094]: PSL-BOOTTEST rootdev-ro=0
+[   47.495987] PSL-BOOTTEST fw: path=/run/psl/firmware test=psl test firmware modem=psl modem image mac=Intf0MacAddress=00A0C6123456 ini=gEnableTest=1
+[   47.176187] boottest[1094]: PSL-BOOTTEST fw: path=/run/psl/firmware test=psl test firmware modem=psl modem image mac=Intf0MacAddress=00A0C6123456 ini=gEnableTest=1
+[   47.703559] PSL-BOOTTEST android-ro: persist=ext4 ro firmware_mnt=vfat ro persist-write=no
+[   47.383970] boottest[1094]: PSL-BOOTTEST android-ro: persist=ext4 ro firmware_mnt=vfat ro persist-write=no
+[   48.330776] PSL-BOOTTEST units: devices=11 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+[   48.021964] boottest[1094]: PSL-BOOTTEST units: devices=11 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+[   48.712552] PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=152 tagged=54
+[   48.397832] boottest[1094]: PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=152 tagged=54
+[   48.805790] PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+[   48.486116] boottest[1094]: PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+[   48.814977] PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+[   48.495353] boottest[1094]: PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+[   48.824627] PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+[   48.508422] boottest[1094]: PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+[   48.834347] PSL-BOOTTEST udevd: zram0: Failed to process device, ignoring: Device or resource busy
+[   48.518584] boottest[1094]: PSL-BOOTTEST udevd: zram0: Failed to process device, ignoring: Device or resource busy
+[   49.085635] PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+[   48.766028] boottest[1094]: PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+[   49.456211] PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=29.619s
+[   49.146741] boottest[1094]: PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=29.619s
+[   49.875134] PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=rw VERITY_NAME= OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1 
+[   49.555510] boottest[1094]: PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=rw VERITY_NAME= OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1
+[   50.123369] PSL-BOOTTEST image=0.4.0-20261210 verity= bootok=active mid=eeea40a1eed748f49a2965be795b68aa
+[   49.803809] boottest[1094]: PSL-BOOTTEST image=0.4.0-20261210 verity= bootok=active mid=eeea40a1eed748f49a2965be795b68aa
+[   50.237716] PSL-BOOTTEST carry: keep= drop=absent var=
+[   49.918112] boottest[1094]: PSL-BOOTTEST carry: keep= drop=absent var=
+[   50.407837] PSL-BOOTTEST meta=BOOT_COUNT=1 SLOT0_ATTEMPTS=0 SLOT0_STATE=good  logs=boot-1.log 
+[   50.088304] boottest[1094]: PSL-BOOTTEST meta=BOOT_COUNT=1 SLOT0_ATTEMPTS=0 SLOT0_STATE=good  logs=boot-1.log
+[   50.676813] PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+[   50.367222] boottest[1094]: PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active
+[   50.725125] PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+[   50.405518] boottest[1094]: PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+[   50.731899] PSL-BOOTTEST state: ROOT_CAND=lpx:psl_root0
+[   50.412338] boottest[1094]: PSL-BOOTTEST state: ROOT_CAND=lpx:psl_root0
+[   50.743003] PSL-BOOTTEST state: ROOT_DEV=/dev/mapper/psl_root0
+[   50.423395] boottest[1094]: PSL-BOOTTEST state: ROOT_DEV=/dev/mapper/psl_root0
+[   50.749998] PSL-BOOTTEST state: ROOT_MODE=rw
+[   50.432086] boottest[1094]: PSL-BOOTTEST state: ROOT_MODE=rw
+[   50.755069] PSL-BOOTTEST state: VAR_DEV=
+[   50.437715] boottest[1094]: PSL-BOOTTEST state: VAR_DEV=
+[   50.760583] PSL-BOOTTEST state: SLOT_SUFFIX=_a
+[   50.443215] boottest[1094]: PSL-BOOTTEST state: SLOT_SUFFIX=_a
+[   50.766106] PSL-BOOTTEST state: MODULES_OK=12
+[   50.448273] boottest[1094]: PSL-BOOTTEST state: MODULES_OK=12
+[   50.771351] PSL-BOOTTEST state: MODULES_FAIL=1
+[   50.453893] boottest[1094]: PSL-BOOTTEST state: MODULES_FAIL=1
+[   50.776511] PSL-BOOTTEST state: MODULES_BLOCKED=2
+[   50.458826] boottest[1094]: PSL-BOOTTEST state: MODULES_BLOCKED=2
+[   50.782221] PSL-BOOTTEST state: MODULES_DEFERRED=0
+[   50.464793] boottest[1094]: PSL-BOOTTEST state: MODULES_DEFERRED=0
+[   50.787776] PSL-BOOTTEST state: ANDROID_MODE=
+[   50.470286] boottest[1094]: PSL-BOOTTEST state: ANDROID_MODE=
+[   50.792950] PSL-BOOTTEST state: FIRMWARE_PATH=/run/psl/firmware
+[   50.473285] boottest[1094]: PSL-BOOTTEST state: FIRMWARE_PATH=/run/psl/firmware
+[   50.799330] PSL-BOOTTEST state: NO_DEVTMPFS=1
+[   50.481789] boottest[1094]: PSL-BOOTTEST state: NO_DEVTMPFS=1
+[   50.804160] PSL-BOOTTEST state: DLKM_DONE=1
+[   50.486419] boottest[1094]: PSL-BOOTTEST state: DLKM_DONE=1
+[   50.809759] PSL-BOOTTEST state: BLOCKDEV_LOCKED=6+3
+[   50.492496] boottest[1094]: PSL-BOOTTEST state: BLOCKDEV_LOCKED=6+3
+[   50.815765] PSL-BOOTTEST state: META=mounted
+[   50.498460] boottest[1094]: PSL-BOOTTEST state: META=mounted
+[   50.821346] PSL-BOOTTEST state: SLOTTED=1
+[   50.503813] boottest[1094]: PSL-BOOTTEST state: SLOTTED=1
+[   50.826269] PSL-BOOTTEST state: SLOT=0
+[   50.508365] boottest[1094]: PSL-BOOTTEST state: SLOT=0
+[   50.831262] PSL-BOOTTEST state: ACTIVE=0
+[   50.514098] boottest[1094]: PSL-BOOTTEST state: ACTIVE=0
+[   50.836110] PSL-BOOTTEST state: VERITY_NAME=
+[   50.518808] boottest[1094]: PSL-BOOTTEST state: VERITY_NAME=
+[   50.841491] PSL-BOOTTEST state: VERITY_ROOT_HASH=
+[   50.523939] boottest[1094]: PSL-BOOTTEST state: VERITY_ROOT_HASH=
+[   50.846844] PSL-BOOTTEST state: OTHER_SLOT=1
+[   50.529006] boottest[1094]: PSL-BOOTTEST state: OTHER_SLOT=1
+[   50.852593] PSL-BOOTTEST state: OTHER_ROOT_DEV=/dev/mapper/psl_root1
+[   50.537033] boottest[1094]: PSL-BOOTTEST state: OTHER_ROOT_DEV=/dev/mapper/psl_root1
+[   50.859990] PSL-BOOTTEST state: OTHER_VAR_DEV=/dev/mapper/psl_var1
+[   50.543830] boottest[1094]: PSL-BOOTTEST state: OTHER_VAR_DEV=/dev/mapper/psl_var1
+[   50.873991] PSL-BOOTTEST log-lines=40
+[   50.877002] PSL-BOOTTEST done
+[   50.559346] boottest[1094]: PSL-BOOTTEST log-lines=40
+[   50.562754] boottest[1094]: PSL-BOOTTEST done
+[   50.951479] systemd-logind[1011]: poweroff requested from client PID 1467 ('systemctl') (unit psl-boottest.service)...
+[   50.962318] audit: type=1101 audit(1797003977.068:110): pid=1057 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyGS0 res=success'
+[   50.973370] systemd-logind[1011]: System is powering down.
+[   50.976276] audit: type=1103 audit(1797003977.084:111): pid=1057 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyGS0 res=success'
+[   50.988534] audit: type=1006 audit(1797003977.100:112): pid=1057 uid=0 subj=kernel old-auid=4294967295 auid=0 tty=ttyGS0 old-ses=4294967295 ses=3 res=1
+[   50.994309] audit: type=1300 audit(1797003977.100:112): arch=c00000b7 syscall=64 success=yes exit=1 a0=3 a1=ffffd6a0c6b0 a2=1 a3=0 items=0 ppid=1 pid=1057 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=ttyGS0 ses=3 comm="login" exe="/usr/bin/login" subj=kernel key=(null)
+[   51.004731] audit: type=1327 audit(1797003977.100:112): proctitle=2F62696E2F6C6F67696E002D70002D66002D2D
+[   51.056809] systemd-logind[1011]: The system will power off now!
+[   51.112343] systemd[1]: psl-boottest.service: Failed to read pids.max for control group /system.slice/psl-boottest.service, ignoring: No data available
+[   51.121331] systemd[1]: psl-boottest.service: Failed to read pids.max for control group /system.slice/psl-boottest.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mPSL QEMU boot test[0m.
-[   53.088650] audit: type=1131 audit(1796947655.232:114): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-boottest comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   51.137312] audit: type=1131 audit(1797003977.248:113): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-boottest comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
 [?2004l[?2004h[?2004l
          Stopping [0;1;39mSession 1 of User root[0m...
-         Stopping [0;1;39mSession 3 of User root[0m...
 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/dirmngr[0m.
-[   53.156791] audit: type=1106 audit(1796947655.300:115): pid=982 uid=0 auid=0 ses=1 subj=kernel msg='op=PAM:session_close grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyAMA0 res=success'
-[   53.170014] audit: type=1104 audit(1796947655.316:116): pid=982 uid=0 auid=0 ses=1 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyAMA0 res=success'
 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/getty[0m.
 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/gpg-agent[0m.
 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/gpg-agent-browser[0m.
@@ -827,9 +870,6 @@ pico-swan login: root (automatic login)
 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/gpg-agent-ssh[0m.
 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/keyboxd[0m.
 [[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/modprobe[0m.
-[[0;32m  OK  [0m] Stopped target [0;1;39mMulti-User System[0m.
-[[0;32m  OK  [0m] Stopped target [0;1;39mLogin Prompts[0m.
-[[0;32m  OK  [0m] Stopped target [0;1;39mVirtual Machines and Containers[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mHost and Network Name Lookups[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mRemote Encrypted Volumes[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mRemote Integrity Protected Volumes[0m.
@@ -838,6 +878,11 @@ pico-swan login: root (automatic login)
 [[0;32m  OK  [0m] Stopped target [0;1;39mTimer Units[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mDaily verification of password and group files[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mDaily Cleanup of Temporary Directories[0m.
+[[0;32m  OK  [0m] Stopped [0;1;39mMark PSL boot as successfu…, reset boot attempts in psl_meta)[0m.
+[   51.309588] audit: type=1131 audit(1797003977.420:114): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-boot-success comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[[0;32m  OK  [0m] Stopped target [0;1;39mMulti-User System[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mLogin Prompts[0m.
+[[0;32m  OK  [0m] Stopped target [0;1;39mVirtual Machines and Containers[0m.
          Stopping [0;1;39mInitialize pacman keyring (first boot)[0m...
          Stopping [0;1;39mPSL boot breadcrumbs (kmsg/pmsg) and clean-shutdown marker[0m...
          Stopping [0;1;39mSerial Getty on ttyAMA0[0m...
@@ -846,118 +891,70 @@ pico-swan login: root (automatic login)
          Stopping [0;1;39mEnable Persistent Storage in systemd-networkd[0m...
          Stopping [0;1;39mLoad/Save OS Random Seed[0m...
 [[0;32m  OK  [0m] Stopped [0;1;39mLoad udev Rules from Credentials[0m.
-[   53.406107] audit: type=1131 audit(1796947655.548:117): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-udev-load-credentials comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   53.440403] systemd[1]: serial-getty@ttyAMA0.service: Failed to read pids.max for control group /system.slice/system-serial\x2dgetty.slice/serial-getty@ttyAMA0.service, ignoring: No data available
-[[0;32m  OK  [0m] Stopped [0;1;39mSerial Getty on ttyAMA0[0m.
-[   53.469608] audit: type=1131 audit(1796947655.612:118): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=serial-getty@ttyAMA0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[!p]104\[0m[?7h[1G[0J7[32766;32766H[6n8]3008;end=5a9276ab3ecf4e5bb38c3a445037cff2\[[0;32m  OK  [0m] Stopped [0;1;39mOpenSSH Daemon[0m.
-[   53.881821] audit: type=1131 audit(1796947656.028:119): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=sshd comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   53.898281] systemd[1]: psl-dump-info.service: Failed to read pids.max for control group /system.slice/psl-dump-info.service, ignoring: No data available
-[   53.905394] systemd[1]: psl-dump-info.service: Failed to read pids.max for control group /system.slice/psl-dump-info.service, ignoring: No data available
+[   51.419125] audit: type=1131 audit(1797003977.532:115): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-udev-load-credentials comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   51.449212] systemd[1]: serial-getty@ttyGS0.service: Failed to read pids.max for control group /system.slice/system-serial\x2dgetty.slice/serial-getty@ttyGS0.service, ignoring: No data available
+[[0;32m  OK  [0m] Stopped [0;1;39mSerial Getty on ttyGS0[0m.
+[   51.477486] audit: type=1131 audit(1797003977.588:116): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=serial-getty@ttyGS0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[[0;32m  OK  [0m] Stopped [0;1;39mOpenSSH Daemon[0m.
+[   66.942860] audit: type=1131 audit(1797003993.052:117): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=sshd comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   66.959698] systemd[1]: psl-dump-info.service: Failed to read pids.max for control group /system.slice/psl-dump-info.service, ignoring: No data available
+[   66.967097] systemd[1]: psl-dump-info.service: Failed to read pids.max for control group /system.slice/psl-dump-info.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mPSL boot breadcrumbs (kmsg/pmsg) and clean-shutdown marker[0m.
-[   53.922769] audit: type=1131 audit(1796947656.068:120): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-dump-info comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   53.936551] systemd[1]: systemd-random-seed.service: Failed to read pids.max for control group /system.slice/systemd-random-seed.service, ignoring: No data available
-[   53.943508] systemd[1]: systemd-random-seed.service: Failed to read pids.max for control group /system.slice/systemd-random-seed.service, ignoring: No data available
+[   66.983088] audit: type=1131 audit(1797003993.096:118): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-dump-info comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   66.995780] systemd[1]: systemd-random-seed.service: Failed to read pids.max for control group /system.slice/systemd-random-seed.service, ignoring: No data available
+[   67.005687] systemd[1]: systemd-random-seed.service: Failed to read pids.max for control group /system.slice/systemd-random-seed.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mLoad/Save OS Random Seed[0m.
-[   53.958534] audit: type=1131 audit(1796947656.104:121): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-random-seed comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   53.972605] systemd[1]: pacman-init.service: Failed to read pids.max for control group /system.slice/pacman-init.service, ignoring: No data available
+[   67.022532] audit: type=1131 audit(1797003993.132:119): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-random-seed comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   67.036592] systemd[1]: pacman-init.service: Failed to read pids.max for control group /system.slice/pacman-init.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mInitialize pacman keyring (first boot)[0m.
-[   53.986922] audit: type=1131 audit(1796947656.132:122): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=pacman-init comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[[0;32m  OK  [0m] Stopped [0;1;39mSession 1 of User root[0m.
+[   67.052659] audit: type=1131 audit(1797003993.164:120): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=pacman-init comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
 [[0;32m  OK  [0m] Stopped target [0;1;39mPSL device integration (PICO Space Pro, stage A)[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mSystem Time Synchronized[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mSystem Time Set[0m.
-[   54.209182] systemd[1]: systemd-networkd-persistent-storage.service: Failed to read pids.max for control group /system.slice/systemd-networkd-persistent-storage.service, ignoring: No data available
-[   54.218611] systemd[1]: systemd-networkd-persistent-storage.service: Failed to read pids.max for control group /system.slice/systemd-networkd-persistent-storage.service, ignoring: No data available
-[[0;32m  OK  [0m] Stopped [0;1;39mEnable Persistent Storage in systemd-networkd[0m.
-[   54.238440] audit: type=1131 audit(1796947656.380:123): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-networkd-persistent-storage comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[  [0;31m*[0;1;31m*[0m[0;31m* [0m] (1 of 2) A stop job is running for Session 3 of User root (3s / 20s)
-M[K[   [0;31m*[0;1;31m*[0m[0;31m*[0m] (1 of 2) A stop job is running for Session 3 of User root (3s / 20s)
-M[K[    [0;31m*[0;1;31m*[0m] (1 of 2) A stop job is running for Session 3 of User root (4s / 20s)
-M[K[     [0;31m*[0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (4s / 20s)
-M[K[    [0;31m*[0;1;31m*[0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (5s / 20s)
-M[K[   [0;31m*[0;1;31m*[0m[0;31m*[0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (5s / 20s)
-M[K[  [0;31m*[0;1;31m*[0m[0;31m* [0m] (1 of 2) A stop job is running for Session 3 of User root (6s / 20s)
-M[K[ [0;31m*[0;1;31m*[0m[0;31m*  [0m] (1 of 2) A stop job is running for Session 3 of User root (6s / 20s)
-M[K[[0;31m*[0;1;31m*[0m[0;31m*   [0m] (1 of 2) A stop job is running for Session 3 of User root (7s / 20s)
-M[K[[0;1;31m*[0m[0;31m*    [0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (7s / 20s)
-M[K[[0m[0;31m*     [0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (8s / 20s)
-M[K[[0;1;31m*[0m[0;31m*    [0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (8s / 20s)
-M[K[[0;31m*[0;1;31m*[0m[0;31m*   [0m] (1 of 2) A stop job is running for Session 3 of User root (9s / 20s)
-M[K[ [0;31m*[0;1;31m*[0m[0;31m*  [0m] (1 of 2) A stop job is running for Session 3 of User root (9s / 20s)
-M[K[  [0;31m*[0;1;31m*[0m[0;31m* [0m] (1 of 2) A stop job is running for Session 3 of User root (10s / 20s)
-M[K[   [0;31m*[0;1;31m*[0m[0;31m*[0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (10s / 20s)
-M[K[    [0;31m*[0;1;31m*[0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (11s / 20s)
-M[K[     [0;31m*[0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (11s / 20s)
-M[K[    [0;31m*[0;1;31m*[0m] (1 of 2) A stop job is running for Session 3 of User root (12s / 20s)
-M[K[   [0;31m*[0;1;31m*[0m[0;31m*[0m] (1 of 2) A stop job is running for Session 3 of User root (12s / 20s)
-M[K[  [0;31m*[0;1;31m*[0m[0;31m* [0m] (1 of 2) A stop job is running for Session 3 of User root (13s / 20s)
-M[K[ [0;31m*[0;1;31m*[0m[0;31m*  [0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (13s / 20s)
-M[K[[0;31m*[0;1;31m*[0m[0;31m*   [0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (14s / 20s)
-M[K[[0;1;31m*[0m[0;31m*    [0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (14s / 20s)
-M[K[[0m[0;31m*     [0m] (1 of 2) A stop job is running for Session 3 of User root (15s / 20s)
-M[K[[0;1;31m*[0m[0;31m*    [0m] (1 of 2) A stop job is running for Session 3 of User root (15s / 20s)
-M[K[[0;31m*[0;1;31m*[0m[0;31m*   [0m] (1 of 2) A stop job is running for Session 3 of User root (16s / 20s)
-M[K[ [0;31m*[0;1;31m*[0m[0;31m*  [0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (16s / 20s)
-M[K[  [0;31m*[0;1;31m*[0m[0;31m* [0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (17s / 20s)
-M[K[   [0;31m*[0;1;31m*[0m[0;31m*[0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (17s / 20s)
-M[K[    [0;31m*[0;1;31m*[0m] (1 of 2) A stop job is running for Session 3 of User root (18s / 20s)
-M[K[     [0;31m*[0m] (1 of 2) A stop job is running for Session 3 of User root (18s / 20s)
-M[K[    [0;31m*[0;1;31m*[0m] (1 of 2) A stop job is running for Session 3 of User root (19s / 20s)
-M[K[   [0;31m*[0;1;31m*[0m[0;31m*[0m] (2 of 2) A stop job is running for Serial Getty on ttyGS0 (19s / 20s)
-[   73.181208] systemd[1]: session-3.scope: Stopping timed out. Killing.
-[   73.188506] systemd[1]: session-3.scope: Failed to read pids.max for control group /user.slice/user-0.slice/session-3.scope, ignoring: No data available
-[   73.198351] systemd[1]: session-3.scope: Killing process 984 (login) with signal SIGKILL.
-[   73.203567] systemd[1]: session-3.scope: Killing process 1260 (bash) with signal SIGKILL.
-[   73.216054] systemd[1]: serial-getty@ttyGS0.service: Failed to read pids.max for control group /system.slice/system-serial\x2dgetty.slice/serial-getty@ttyGS0.service, ignoring: No data available
-M[K[[0;32m  OK  [0m] Stopped [0;1;39mSerial Getty on ttyGS0[0m.
-[K[   73.237057] audit: type=1131 audit(1796947675.380:124): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=serial-getty@ttyGS0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   88.886940] systemd[1]: session-3.scope: Failed with result 'timeout'.
-[[0;32m  OK  [0m] Stopped [0;1;39mSession 3 of User root[0m.
-[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/serial-getty[0m.
          Stopping [0;1;39mPSL USB debug gadget (NCM + ACM)[0m...
+[   67.162750] systemd-logind[1011]: Failed to start session scope session-3.scope: No such process
+[   67.180659] audit: type=1106 audit(1797003993.292:121): pid=1054 uid=0 auid=0 ses=1 subj=kernel msg='op=PAM:session_close grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyAMA0 res=success'
+[   67.208389] audit: type=1104 audit(1797003993.292:122): pid=1054 uid=0 auid=0 ses=1 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyAMA0 res=success'
+[   67.243207] systemd[1]: serial-getty@ttyAMA0.service: Failed to read pids.max for control group /system.slice/system-serial\x2dgetty.slice/serial-getty@ttyAMA0.service, ignoring: No data available
+[[0;32m  OK  [0m] Stopped [0;1;39mSerial Getty on ttyAMA0[0m.
+[   67.281583] audit: type=1131 audit(1797003993.392:123): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=serial-getty@ttyAMA0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[!p]104\[0m[?7h[1G[0J7[32766;32766H[6n8[   67.412085] usb 1-1: USB disconnect, device number 2
+]3008;end=6f4e862bdbfc49d193a626b49b719beb\[   67.666692] systemd[1]: systemd-networkd-persistent-storage.service: Failed to read pids.max for control group /system.slice/systemd-networkd-persistent-storage.service, ignoring: No data available
+[   67.675720] systemd[1]: systemd-networkd-persistent-storage.service: Failed to read pids.max for control group /system.slice/systemd-networkd-persistent-storage.service, ignoring: No data available
+[[0;32m  OK  [0m] Stopped [0;1;39mEnable Persistent Storage in systemd-networkd[0m.
+[   67.692891] audit: type=1131 audit(1797003993.804:124): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-networkd-persistent-storage comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   67.706656] systemd[1]: psl-usb-gadget.service: Failed to read pids.max for control group /system.slice/psl-usb-gadget.service, ignoring: No data available
+[   67.713679] systemd[1]: psl-usb-gadget.service: Failed to read pids.max for control group /system.slice/psl-usb-gadget.service, ignoring: No data available
+[[0;32m  OK  [0m] Stopped [0;1;39mPSL USB debug gadget (NCM + ACM)[0m.
+[   67.729854] audit: type=1131 audit(1797003993.840:125): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-usb-gadget comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[[0;32m  OK  [0m] Stopped [0;1;39mSession 1 of User root[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mSlice /system/serial-getty[0m.
          Stopping [0;1;39mPermit User Sessions[0m...
          Stopping [0;1;39mUser Manager for UID 0[0m...
-[   89.043151] systemd[1041]: dbus.socket: Failed to read pids.max for control group /user.slice/user-0.slice/user@0.service/app.slice/dbus.socket, ignoring: No data available
-[   89.212061] systemd[1]: systemd-user-sessions.service: Failed to read pids.max for control group /system.slice/systemd-user-sessions.service, ignoring: No data available
-[   89.223292] systemd[1]: systemd-user-sessions.service: Failed to read pids.max for control group /system.slice/systemd-user-sessions.service, ignoring: No data available
+[   67.838908] systemd[1114]: dbus.socket: Failed to read pids.max for control group /user.slice/user-0.slice/user@0.service/app.slice/dbus.socket, ignoring: No data available
+[   68.000681] systemd[1]: user@0.service: Failed to read pids.max for control group /user.slice/user-0.slice/user@0.service, ignoring: No data available
+[   68.023714] systemd[1]: systemd-user-sessions.service: Failed to read pids.max for control group /system.slice/systemd-user-sessions.service, ignoring: No data available
+[   68.031657] systemd[1]: systemd-user-sessions.service: Failed to read pids.max for control group /system.slice/systemd-user-sessions.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mPermit User Sessions[0m.
-[   89.256069] audit: type=1131 audit(1796947691.400:125): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-user-sessions comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   89.267653] (sd-pam)[1043]: pam_systemd(systemd-user:session): Varlink call io.systemd.Login.ReleaseSession failed: io.systemd.Login.NoSuchSession
-[   89.275071] (sd-pam)[1043]: pam_warn(systemd-user:setcred): function=[pam_sm_setcred] flags=0x8004 service=[systemd-user] terminal=[] user=[root] ruser=[<unknown>] rhost=[<unknown>]
-[   89.284326] audit: type=1106 audit(1796947691.412:126): pid=1043 uid=0 auid=0 ses=2 subj=kernel msg='op=PAM:session_close grantors=? acct="root" exe="/usr/lib/systemd/systemd-executor" hostname=? addr=? terminal=? res=failed'
-[   89.293509] audit: type=1104 audit(1796947691.420:127): pid=1043 uid=0 auid=0 ses=2 subj=kernel msg='op=PAM:setcred grantors=? acct="root" exe="/usr/lib/systemd/systemd-executor" hostname=? addr=? terminal=? res=failed'
-[   89.320959] usb 1-1: USB disconnect, device number 2
-[   89.341544] systemd[1]: user@0.service: Failed to read pids.max for control group /user.slice/user-0.slice/user@0.service, ignoring: No data available
+[   68.048206] audit: type=1131 audit(1797003994.160:126): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-user-sessions comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
 [[0;32m  OK  [0m] Stopped [0;1;39mUser Manager for UID 0[0m.
-[   89.376813] audit: type=1131 audit(1796947691.516:128): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=user@0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
 [[0;32m  OK  [0m] Stopped target [0;1;39mNetwork[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mRemote File Systems[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mPSL: create the default us…first boot, new or reset psl_home)[0m.
-[   89.444784] audit: type=1131 audit(1796947691.584:129): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-create-homedir comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
          Stopping [0;1;39mNetwork Management[0m...
 [[0;32m  OK  [0m] Stopped [0;1;39mLoad JSON user/group Records from Credentials[0m.
-[   89.510811] audit: type=1131 audit(1796947691.652:130): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-userdb-load-credentials comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
          Stopping [0;1;39mUser Runtime Directory /run/user/0[0m...
-[   89.670708] systemd[1]: systemd-networkd.service: Failed to read pids.max for control group /system.slice/systemd-networkd.service, ignoring: No data available
+[   68.420046] systemd[1]: systemd-networkd.service: Failed to read pids.max for control group /system.slice/systemd-networkd.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mNetwork Management[0m.
-[   89.712696] audit: type=1131 audit(1796947691.856:131): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=systemd-networkd comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   89.761907] audit: type=1334 audit(1796947691.904:132): prog-id=28 op=UNLOAD
-[[0;32m  OK  [0m] Unmounted [0;1;39m/run/user/0[0m.
-[   89.919448] systemd[1]: psl-usb-gadget.service: Failed to read pids.max for control group /system.slice/psl-usb-gadget.service, ignoring: No data available
-[   89.926769] systemd[1]: psl-usb-gadget.service: Failed to read pids.max for control group /system.slice/psl-usb-gadget.service, ignoring: No data available
-[[0;32m  OK  [0m] Stopped [0;1;39mPSL USB debug gadget (NCM + ACM)[0m.
-[   89.955690] audit: type=1131 audit(1796947692.100:133): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=psl-usb-gadget comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[   89.969224] systemd[1]: user-runtime-dir@0.service: Failed to read pids.max for control group /user.slice/user-0.slice/user-runtime-dir@0.service, ignoring: No data available
-[   89.977130] systemd[1]: user-runtime-dir@0.service: Failed to read pids.max for control group /user.slice/user-0.slice/user-runtime-dir@0.service, ignoring: No data available
-[[0;32m  OK  [0m] Stopped [0;1;39mUser Runtime Directory /run/user/0[0m.
-[   89.996939] audit: type=1131 audit(1796947692.140:134): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=user-runtime-dir@0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
-[[0;32m  OK  [0m] Removed slice [0;1;39mUser Slice of UID 0[0m.
 [[0;32m  OK  [0m] Closed [0;1;39mNetwork Management Resolve Hook Socket[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Network[0m.
-         Stopping [0;1;39mUser Login Management[0m...
 [[0;32m  OK  [0m] Stopped [0;1;39mGenerate Network Units from Kernel Command Line[0m.
-[   90.171793] systemd[1]: systemd-logind.service: Failed to read pids.max for control group /system.slice/systemd-logind.service, ignoring: No data available
+[[0;32m  OK  [0m] Unmounted [0;1;39m/run/user/0[0m.
+[   68.636215] systemd[1]: user-runtime-dir@0.service: Failed to read pids.max for control group /user.slice/user-0.slice/user-runtime-dir@0.service, ignoring: No data available
+[   68.643891] systemd[1]: user-runtime-dir@0.service: Failed to read pids.max for control group /user.slice/user-0.slice/user-runtime-dir@0.service, ignoring: No data available
+[[0;32m  OK  [0m] Stopped [0;1;39mUser Runtime Directory /run/user/0[0m.
+[[0;32m  OK  [0m] Removed slice [0;1;39mUser Slice of UID 0[0m.
+         Stopping [0;1;39mUser Login Management[0m...
 [[0;32m  OK  [0m] Stopped [0;1;39mUser Login Management[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mBasic System[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mPath Units[0m.
@@ -998,21 +995,21 @@ pico-swan login: root (automatic login)
 [[0;32m  OK  [0m] Stopped [0;1;39mRebuild Dynamic Linker Cache[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mRebuild Journal Catalog[0m.
          Stopping [0;1;39mRecord System Boot/Shutdown in UTMP[0m...
-[   90.605756] systemd[1]: systemd-nsresourced.service: Failed to read pids.max for control group /system.slice/systemd-nsresourced.service, ignoring: No data available
+[   69.141755] systemd[1]: systemd-nsresourced.service: Failed to read pids.max for control group /system.slice/systemd-nsresourced.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mNamespace Resource Manager[0m.
-[   90.632112] systemd[1]: psl-thermal-guard.service: Failed to read pids.max for control group /system.slice/psl-thermal-guard.service, ignoring: No data available
+[   69.161237] systemd[1]: psl-thermal-guard.service: Failed to read pids.max for control group /system.slice/psl-thermal-guard.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mPSL thermal guard (fan max, frequency caps, orderly poweroff)[0m.
-[   90.654274] systemd[1]: systemd-timesyncd.service: Failed to read pids.max for control group /system.slice/systemd-timesyncd.service, ignoring: No data available
+[   69.182871] systemd[1]: systemd-timesyncd.service: Failed to read pids.max for control group /system.slice/systemd-timesyncd.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mNetwork Time Synchronization[0m.
 [[0;32m  OK  [0m] Closed [0;1;39mNamespace Resource Manager Socket[0m.
          Stopping [0;1;39mNetwork Name Resolution[0m...
-[   90.787616] systemd[1]: systemd-resolved.service: Failed to read pids.max for control group /system.slice/systemd-resolved.service, ignoring: No data available
+[   69.322651] systemd[1]: systemd-resolved.service: Failed to read pids.max for control group /system.slice/systemd-resolved.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mNetwork Name Resolution[0m.
 [[0;32m  OK  [0m] Closed [0;1;39mResolve Monitor Varlink Socket[0m.
 [[0;32m  OK  [0m] Closed [0;1;39mResolve Service Varlink Socket[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mApply Kernel Variables[0m.
-[   90.873946] systemd[1]: systemd-update-utmp.service: Failed to read pids.max for control group /system.slice/systemd-update-utmp.service, ignoring: No data available
-[   90.879214] systemd[1]: systemd-update-utmp.service: Failed to read pids.max for control group /system.slice/systemd-update-utmp.service, ignoring: No data available
+[   69.398795] systemd[1]: systemd-update-utmp.service: Failed to read pids.max for control group /system.slice/systemd-update-utmp.service, ignoring: No data available
+[   69.406079] systemd[1]: systemd-update-utmp.service: Failed to read pids.max for control group /system.slice/systemd-update-utmp.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mRecord System Boot/Shutdown in UTMP[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mCreate System Files and Directories[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mLocal File Systems[0m.
@@ -1025,82 +1022,90 @@ pico-swan login: root (automatic login)
          Unmounting [0;1;39m/run/psl/mnt/vendor_dlkm[0m...
          Unmounting [0;1;39m/system_dlkm[0m...
          Unmounting [0;1;39mTemporary Directory /tmp[0m...
+[   69.911318] EXT4-fs (dm-7): unmounting filesystem da94bed8-bbd6-4474-a664-ba97aaf7ef0a.
+[   69.917535] EXT4-fs (vdb3): unmounting filesystem 9482904d-9c03-43cc-bc4d-4df8408b3aaa.
+[   69.930369] EXT4-fs (dm-0): unmounting filesystem 80647f88-a31f-4672-ae0b-7e62d3a192dc.
          Unmounting [0;1;39m/vendor/firmware_mnt[0m...
          Unmounting [0;1;39m/vendor_dlkm[0m...
-[   91.334228] EXT4-fs (dm-5): unmounting filesystem 0a177782-60e0-464c-82b5-a2b1d311558b.
 [[0;32m  OK  [0m] Unmounted [0;1;39m/home[0m.
-[   91.680804] EXT4-fs (dm-0): unmounting filesystem f6c40508-4873-45ea-b8e9-fae3f3217655.
-[[0;32m  OK  [0m] Unmounted [0;1;39m/run/psl/mnt/persist[0m.
-[[0;32m  OK  [0m] Unmounted [0;1;39m/run/psl/meta[0m.
-[   91.819630] EXT4-fs (dm-2): unmounting filesystem 8b72c397-261e-48b8-8342-d659979e146e.
-[   91.828305] EXT4-fs (vdb3): unmounting filesystem c7c61e88-d98c-420e-8ea6-16ee75f9a790.
-[[0;32m  OK  [0m] Unmounted [0;1;39m/vendor/firmware_mnt[0m.
-[[0;32m  OK  [0m] Unmounted [0;1;39m/run/psl/mnt/vendor_dlkm[0m.
 [[0;32m  OK  [0m] Unmounted [0;1;39m/mnt/vendor/persist[0m.
-[[0;32m  OK  [0m] Unmounted [0;1;39m/vendor_dlkm[0m.
-[[0;32m  OK  [0m] Unmounted [0;1;39m/system_dlkm[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/run/psl/meta[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/run/psl/mnt/persist[0m.
 [[0;32m  OK  [0m] Unmounted [0;1;39m/run/psl/mnt/system_dlkm[0m.
 [[0;32m  OK  [0m] Unmounted [0;1;39m/run/psl/mnt/vendor/firmware_mnt[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/run/psl/mnt/vendor_dlkm[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/system_dlkm[0m.
+[   70.304779] EXT4-fs (dm-2): unmounting filesystem 486071ac-85f9-49e1-a99c-326b9cfacda5.
 [[0;32m  OK  [0m] Unmounted [0;1;39mTemporary Directory /tmp[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/vendor/firmware_mnt[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/vendor_dlkm[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mSwaps[0m.
-         Deactivating swap [0;1;39m/dev/zram0[0m...
+         Deactivating swap [0;1;39m/dev/disk/by-diskseq/12[0m...
+         Deactivating swap [0;1;39m/dev/disk/by-uui…5049-9245-447f-bfa3-dbaf037b4b09[0m...
          Unmounting [0;1;39m/run/psl/mnt/vendor[0m...
          Unmounting [0;1;39m/vendor[0m...
          Stopping [0;1;39mPSL zram swap (no device units: stock GKI has no devtmpfs)[0m...
-[[0;32m  OK  [0m] Unmounted [0;1;39m/run/psl/mnt/vendor[0m.
+[[0;32m  OK  [0m] Deactivated swap [0;1;39m/dev/disk/by-diskseq/12[0m.
 [[0;32m  OK  [0m] Deactivated swap [0;1;39m/dev/zram0[0m.
+[   70.807716] systemd[1]: dev-disk-by\x2duuid-a9a45049\x2d9245\x2d447f\x2dbfa3\x2ddbaf037b4b09.swap: Swap process exited, code=exited, status=4/NOPERMISSION
+[   70.818785] systemd[1]: dev-disk-by\x2duuid-a9a45049\x2d9245\x2d447f\x2dbfa3\x2ddbaf037b4b09.swap: Failed with result 'exit-code'.
+[[0;32m  OK  [0m] Deactivated swap [0;1;39m/dev/disk/by-uuid…a45049-9245-447f-bfa3-dbaf037b4b09[0m.
 [[0;32m  OK  [0m] Unmounted [0;1;39m/vendor[0m.
+[[0;32m  OK  [0m] Unmounted [0;1;39m/run/psl/mnt/vendor[0m.
 [[0;32m  OK  [0m] Stopped target [0;1;39mPreparation for Local File Systems[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mUnmount All Filesystems[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mCreate Static Device Nodes in /dev[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mCreate System Users[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mRemount Root and Kernel File Systems[0m.
 [[0;32m  OK  [0m] Stopped [0;1;39mCreate Static Device Nodes in /dev gracefully[0m.
-[   92.950415] systemd[1]: psl-zram.service: Control process exited, code=exited, status=4/NOPERMISSION
-[   92.957255] systemd[1]: psl-zram.service: Failed to read pids.max for control group /system.slice/psl-zram.service, ignoring: No data available
-[   92.963503] systemd[1]: psl-zram.service: Failed to read pids.max for control group /system.slice/psl-zram.service, ignoring: No data available
-[   92.970834] systemd[1]: psl-zram.service: Failed with result 'exit-code'.
+[   71.080059] zram0: detected capacity change from 2030000 to 0
+[   71.296052] systemd[1]: psl-zram.service: Failed to read pids.max for control group /system.slice/psl-zram.service, ignoring: No data available
+[   71.302228] systemd[1]: psl-zram.service: Failed to read pids.max for control group /system.slice/psl-zram.service, ignoring: No data available
 [[0;32m  OK  [0m] Stopped [0;1;39mPSL zram swap (no device units: stock GKI has no devtmpfs)[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Shutdown[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mLate Shutdown Services[0m.
 [[0;32m  OK  [0m] Finished [0;1;39mSystem Power Off[0m.
 [[0;32m  OK  [0m] Reached target [0;1;39mSystem Power Off[0m.
-[   93.034827] systemd[1]: Shutting down.
-]3008;end=f12f6cc5d6014d28ab11fdf67def6b2d\[   93.398722] systemd-shutdown[1]: Syncing filesystems and block devices.
-[   93.457828] systemd-shutdown[1]: Sending SIGTERM to remaining processes...
-[   93.595792] systemd-journald[811]: Received SIGTERM from PID 1 (systemd-shutdow).
-[   93.775580] systemd-shutdown[1]: Sending SIGKILL to remaining processes...
-[   93.862348] systemd-shutdown[1]: Unmounting file systems.
-[   93.896661] (sd-umount)[1498]: Unmounting '/run/credentials/systemd-journald.service'.
-[   93.913588] (sd-remount)[1499]: Remounting '/' read-only with options ''.
-[   93.990818] EXT4-fs (dm-4): re-mounted 5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301 ro.
-[   94.024751] systemd-shutdown[1]: All filesystems unmounted.
-[   94.026542] systemd-shutdown[1]: Deactivating swaps.
-[   94.028085] systemd-shutdown[1]: All swaps deactivated.
-[   94.029180] systemd-shutdown[1]: Detaching loop devices.
-[   94.125437] systemd-shutdown[1]: All loop devices detached.
-[   94.128785] systemd-shutdown[1]: Stopping MD devices.
-[   94.131353] systemd-shutdown[1]: All MD devices stopped.
-[   94.132519] systemd-shutdown[1]: Detaching DM devices.
-[   94.152183] systemd-shutdown[1]: Detaching DM /dev/dm-5 (254:5).
-[   94.158043] systemd-shutdown[1]: Syncing /dev/dm-5.
-[   94.192720] systemd-shutdown[1]: Detaching DM /dev/dm-3 (254:3).
-[   94.198316] systemd-shutdown[1]: Syncing /dev/dm-3.
-[   94.227824] systemd-shutdown[1]: Detaching DM /dev/dm-2 (254:2).
-[   94.234196] systemd-shutdown[1]: Syncing /dev/dm-2.
-[   94.291506] systemd-shutdown[1]: Detaching DM /dev/dm-1 (254:1).
-[   94.297323] systemd-shutdown[1]: Syncing /dev/dm-1.
-[   94.335972] systemd-shutdown[1]: Detaching DM /dev/dm-0 (254:0).
-[   94.342070] systemd-shutdown[1]: Syncing /dev/dm-0.
-[   94.375921] systemd-shutdown[1]: Not all DM devices detached, 1 left.
-[   94.379405] systemd-shutdown[1]: Detaching DM devices.
-[   94.386479] systemd-shutdown[1]: Not all DM devices detached, 1 left.
-[   94.390055] systemd-shutdown[1]: Detaching DM devices.
-[   94.396322] systemd-shutdown[1]: Not all DM devices detached, 1 left.
-[   94.400681] systemd-shutdown[1]: Cannot finalize remaining DM devices, continuing.
-[   94.417494] systemd-shutdown[1]: Unable to finalize remaining DM devices, ignoring.
-[   94.428535] systemd-shutdown[1]: Syncing filesystems and block devices.
-[   94.448341] systemd-shutdown[1]: Powering off.
-[   94.454559] Flash device refused suspend due to active operation (state 20)
-[   94.461372] Flash device refused suspend due to active operation (state 20)
-[   94.469197] reboot: Power down
+[   71.339743] systemd[1]: Shutting down.
+]3008;end=177fbf3cb78e4112bd6eec165f31c6bd\[   71.679478] systemd-shutdown[1]: Syncing filesystems and block devices.
+[   71.725550] systemd-shutdown[1]: Sending SIGTERM to remaining processes...
+[   71.828348] systemd-journald[877]: Received SIGTERM from PID 1 (systemd-shutdow).
+[   71.979262] systemd-shutdown[1]: Sending SIGKILL to remaining processes...
+[   72.048570] systemd-shutdown[1]: Unmounting file systems.
+[   72.072923] (sd-umount)[1591]: Unmounting '/run/credentials/systemd-journald.service'.
+[   72.093270] (sd-remount)[1592]: Remounting '/' read-only with options ''.
+[   72.149278] EXT4-fs (dm-4): re-mounted 5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301 ro.
+[   72.183108] systemd-shutdown[1]: All filesystems unmounted.
+[   72.185665] systemd-shutdown[1]: Deactivating swaps.
+[   72.188230] systemd-shutdown[1]: All swaps deactivated.
+[   72.190408] systemd-shutdown[1]: Detaching loop devices.
+[   72.286058] systemd-shutdown[1]: All loop devices detached.
+[   72.288479] systemd-shutdown[1]: Stopping MD devices.
+[   72.291931] systemd-shutdown[1]: All MD devices stopped.
+[   72.294309] systemd-shutdown[1]: Detaching DM devices.
+[   72.320164] systemd-shutdown[1]: Detaching DM /dev/dm-7 (254:7).
+[   72.326891] systemd-shutdown[1]: Syncing /dev/dm-7.
+[   72.371025] systemd-shutdown[1]: Detaching DM /dev/dm-6 (254:6).
+[   72.377596] systemd-shutdown[1]: Syncing /dev/dm-6.
+[   72.414126] systemd-shutdown[1]: Detaching DM /dev/dm-5 (254:5).
+[   72.420471] systemd-shutdown[1]: Syncing /dev/dm-5.
+[   72.453998] systemd-shutdown[1]: Detaching DM /dev/dm-3 (254:3).
+[   72.460192] systemd-shutdown[1]: Syncing /dev/dm-3.
+[   72.502458] systemd-shutdown[1]: Detaching DM /dev/dm-2 (254:2).
+[   72.508613] systemd-shutdown[1]: Syncing /dev/dm-2.
+[   72.538272] systemd-shutdown[1]: Detaching DM /dev/dm-1 (254:1).
+[   72.544540] systemd-shutdown[1]: Syncing /dev/dm-1.
+[   72.585948] systemd-shutdown[1]: Detaching DM /dev/dm-0 (254:0).
+[   72.592596] systemd-shutdown[1]: Syncing /dev/dm-0.
+[   72.630128] systemd-shutdown[1]: Not all DM devices detached, 1 left.
+[   72.633701] systemd-shutdown[1]: Detaching DM devices.
+[   72.641042] systemd-shutdown[1]: Not all DM devices detached, 1 left.
+[   72.644431] systemd-shutdown[1]: Detaching DM devices.
+[   72.650693] systemd-shutdown[1]: Not all DM devices detached, 1 left.
+[   72.653484] systemd-shutdown[1]: Cannot finalize remaining DM devices, continuing.
+[   72.663683] systemd-shutdown[1]: Unable to finalize remaining DM devices, ignoring.
+[   72.670178] systemd-shutdown[1]: Syncing filesystems and block devices.
+[   72.684587] systemd-shutdown[1]: Powering off.
+[   72.688834] Flash device refused suspend due to active operation (state 20)
+[   72.691645] Flash device refused suspend due to active operation (state 20)
+[   72.696050] reboot: Power down

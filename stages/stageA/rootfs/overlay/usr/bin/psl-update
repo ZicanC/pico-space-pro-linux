@@ -1,0 +1,238 @@
+#!/bin/bash
+# psl-update —— PSL 的 A/B 系统更新（设计见 work/stageA/README.md §11）。
+#
+#   psl-update status                         当前槽、默认槽、每个槽的状态、dm-verity 状态
+#   psl-update install [--no-activate] [--allow-unsigned] <更新包|->
+#                                             写入非活动槽 → 回读校验 → 准备它的 var → 切换默认槽（重启后生效）
+#   psl-update activate [n] | rollback        把默认槽改成 n（缺省：另一个槽）
+#   psl-update boot-ok | confirm              登记本次启动成功（psl-boot-success.service 调用）
+#   psl-update verify                         通读当前根，让 dm-verity 校验每一块
+#
+# 更新包：不压缩的 tar，成员顺序 manifest、manifest.sig（可选）、rootfs.img（/usr/lib/psl/mkupdate 生成）。
+# 两个槽是 super 里的 psl_root0/1（只读根，erofs + dm-verity）和 psl_var0/1；状态在 psl_meta 的 bootstate 里，
+# 选槽、计数和回退由 initramfs 做。非活动槽的设备由 initramfs 预先映射好（/run/psl/state 的 OTHER_*）。
+set -uo pipefail
+export LC_ALL=C DM_DISABLE_UDEV=1
+STATE=/run/psl/state
+BST=/usr/lib/psl/bootstate
+W=${PSL_UPDATE_WORK:-/run/psl/update}
+KEYS=${PSL_UPDATE_KEYS:-/etc/psl/update-keys}
+ETC_KEEP=list
+[ -r /usr/lib/psl/update.conf ] && . /usr/lib/psl/update.conf
+[ -r /etc/psl/update.conf ] && . /etc/psl/update.conf
+
+say()  { echo "psl-update: $*"; }
+die()  { echo "psl-update: 错误：$*" >&2; exit 1; }
+st()   { sed -n "s/^$1=//p" "$STATE" 2>/dev/null | tail -1; }
+bget() { "$BST" get "$1" 2>/dev/null; }
+mf()   { sed -n "s/^$1=//p" "$W/manifest" 2>/dev/null | head -1; }
+isnum() { case "$1" in ""|*[!0-9]*) return 1;; esac; return 0; }
+slot_state() {   # 与 initramfs 的 slot_state 相同的缺省规则
+	local s; s=$(bget "SLOT$1_STATE")
+	case "$s" in good|new|bad|empty) echo "$s";; *) [ "$1" = "$(active)" ] && echo good || echo empty;; esac
+}
+active() { local a; a=$(bget ACTIVE); case "$a" in 0|1) echo "$a";; *) echo 0;; esac; }
+booted() { local s; s=$(st SLOT); case "$s" in 0|1) echo "$s";; *) echo 0;; esac; }
+verity_status() {   # V = 至今没发现损坏，C = 发现过损坏，- = 根不在 dm-verity 上
+	local n; n=$(st VERITY_NAME)
+	[ -n "$n" ] || { echo -; return; }
+	dmsetup status "$n" 2>/dev/null | awk '{print $4; exit}'
+}
+need_root() { [ "$(id -u)" = 0 ] || die "需要 root"; }
+need_meta() { grep -q " /run/psl/meta " /proc/mounts || die "psl_meta 没有挂载：没有地方记录槽的状态"; }
+
+cmd_status() {
+	local n b a
+	b=$(booted); a=$(active 2>/dev/null)
+	echo "运行中：槽 $b，镜像 $(sed -n 's/^IMAGE_VERSION=//p' /usr/lib/psl/image-info 2>/dev/null)，根 $(st ROOT_DEV)（$(st ROOT_MODE)）"
+	echo "dm-verity：$(case "$(verity_status)" in V) echo "已启用，没有发现损坏";; C) echo "已启用，发现过损坏的块";; -) echo "没有启用";; *) echo "状态未知";; esac)$( [ -n "$(st VERITY_ROOT_HASH)" ] && echo "，root hash $(st VERITY_ROOT_HASH)")"
+	if ! grep -q " /run/psl/meta " /proc/mounts; then echo "psl_meta 没有挂载：没有槽的记录"; return 0; fi
+	echo "默认槽：$a$([ "$(st SLOTTED)" = 1 ] || echo "（这次启动没有分槽：psl.root 写死了分区）")"
+	for n in 0 1; do
+		echo "槽 $n：$(slot_state $n)，未成功的启动 $(bget SLOT${n}_ATTEMPTS | grep . || echo 0) 次，版本 $(bget SLOT${n}_VERSION | grep . || echo "（没有记录）")$(r=$(bget SLOT${n}_REASON); [ -n "$r" ] && echo "，上次被跳过的原因 $r")"
+	done
+	[ -n "$(st OTHER_ROOT_DEV)" ] || echo "另一个槽没有映射（没有 psl_root$(st OTHER_SLOT) 分区？）：不能安装更新"
+}
+
+cmd_boot_ok() {
+	local n vs a
+	need_root; need_meta
+	n=$(booted); a=$(active)
+	vs=$(verity_status)
+	if [ "$vs" = C ]; then
+		echo "psl-update: dm-verity 在槽 $n 上发现了损坏的块：不登记启动成功（计数保留，到上限后 initramfs 会换槽）" >&2
+		exit 1
+	fi
+	if [ "$n" != "$a" ]; then
+		"$BST" setm "SLOT${n}_ATTEMPTS=0" "SLOT${n}_STATE=good" "SLOT${n}_REASON=" "ACTIVE=$n" || exit 1
+		say "槽 $n 启动成功。默认槽原来是 $a（$(slot_state "$a")），这次是回退过来的：默认槽改成 $n"
+	else
+		"$BST" setm "SLOT${n}_ATTEMPTS=0" "SLOT${n}_STATE=good" "SLOT${n}_REASON=" || exit 1
+		say "槽 $n 启动成功，计数已清零"
+	fi
+}
+
+cmd_activate() {
+	local n=${1:-} s
+	need_root; need_meta
+	[ "$(st SLOTTED)" = 1 ] || die "这次启动没有分槽"
+	[ -n "$n" ] || n=$((1 - $(booted)))
+	case "$n" in 0|1) ;; *) die "槽号只能是 0 或 1";; esac
+	s=$(slot_state "$n")
+	case "$s" in good|new) ;; *) die "槽 $n 的状态是 $s，不能设为默认槽";; esac
+	"$BST" setm "ACTIVE=$n" "SLOT${n}_ATTEMPTS=0" || exit 1
+	say "默认槽：$n（$s）。重启后生效"
+}
+
+cmd_verify() {
+	local n dev
+	n=$(st VERITY_NAME); [ -n "$n" ] || die "当前的根不在 dm-verity 上"
+	dev=/dev/mapper/$n
+	say "通读 $dev …"
+	if dd if="$dev" of=/dev/null bs=1M status=none && [ "$(verity_status)" = V ]; then say "没有发现损坏"; else die "发现损坏的块（见 dmesg）"; fi
+}
+
+# ---------- install ----------
+# 校验 manifest（和签名）。在写任何东西之前调用
+check_manifest() {
+	local k ok=0 nkeys=0 size devsize
+	[ -s "$W/manifest" ] || { echo "更新包里没有 manifest（或者它不在 rootfs.img 前面）"; return 1; }
+	for k in "$KEYS"/*.pem; do [ -f "$k" ] && nkeys=$((nkeys + 1)); done
+	if [ -s "$W/manifest.sig" ] && [ $nkeys -gt 0 ]; then
+		for k in "$KEYS"/*.pem; do
+			openssl pkeyutl -verify -pubin -inkey "$k" -rawin -in "$W/manifest" -sigfile "$W/manifest.sig" >/dev/null 2>&1 && { ok=1; echo "签名有效（$k）" > "$W/sig-note"; break; }
+		done
+		[ $ok = 1 ] || { echo "签名校验失败：$KEYS 里没有一把公钥能验证这个更新包"; return 1; }
+	elif [ $nkeys -gt 0 ]; then
+		[ "${PSL_UPDATE_ALLOW_UNSIGNED:-0}" = 1 ] || { echo "更新包没有签名，而这台设备装了更新公钥（$KEYS）：拒绝安装（--allow-unsigned 可以强制）"; return 1; }
+		echo "警告：更新包没有签名，按 --allow-unsigned 继续" > "$W/sig-note"
+	else
+		echo "警告：$KEYS 里没有公钥，更新包的来源没有校验" > "$W/sig-note"
+	fi
+	[ "$(mf FORMAT)" = psl-update-1 ] || { echo "不认识的更新包格式：$(mf FORMAT)"; return 1; }
+	k=$(sed -n 's/^COMPAT=//p' /usr/lib/psl/image-info 2>/dev/null)
+	[ -n "$k" ] && [ "$(mf COMPAT)" = "$k" ] || { echo "更新包是给 $(mf COMPAT) 的，这台设备是 ${k:-（未知）}"; return 1; }
+	size=$(mf IMAGE_SIZE); isnum "$size" && [ "$size" -gt 0 ] && [ $((size % 4096)) = 0 ] || { echo "manifest 里的 IMAGE_SIZE 不对"; return 1; }
+	case "$(mf IMAGE_SHA256)$(mf VERITY_ROOT_HASH)" in *[!0-9a-f]*) echo "manifest 里的哈希不是十六进制"; return 1;; esac
+	[ "$(mf IMAGE_SHA256 | wc -c)" = 65 ] && [ "$(mf VERITY_ROOT_HASH | wc -c)" = 65 ] || { echo "manifest 里缺少 IMAGE_SHA256 或 VERITY_ROOT_HASH"; return 1; }
+	devsize=$(blockdev --getsize64 "$PSL_UPDATE_DEV") || { echo "读不出 $PSL_UPDATE_DEV 的大小"; return 1; }
+	[ "$size" -le "$devsize" ] || { echo "镜像（$size 字节）比槽的分区（$devsize 字节）大"; return 1; }
+	return 0
+}
+# tar --to-command 对每个成员调用一次：成员内容在标准输入，名字在 TAR_FILENAME
+cmd_member() {
+	local name=${TAR_FILENAME#./} err
+	case "$name" in
+	manifest)     head -c 65536 > "$W/manifest";;
+	manifest.sig) head -c 4096 > "$W/manifest.sig";;
+	rootfs.img)
+		[ ! -e "$W/written" ] || { echo "更新包里有两个 rootfs.img" > "$W/error"; exit 1; }
+		if ! err=$(check_manifest); then echo "$err" > "$W/error"; exit 1; fi
+		[ "${TAR_SIZE:-}" = "$(mf IMAGE_SIZE)" ] || { echo "rootfs.img 的大小（${TAR_SIZE:-?}）与 manifest（$(mf IMAGE_SIZE)）不符" > "$W/error"; exit 1; }
+		if dd of="$PSL_UPDATE_DEV" bs=1M iflag=fullblock conv=fsync status=none; then : > "$W/written"
+		else echo "写 $PSL_UPDATE_DEV 失败" > "$W/error"; exit 1; fi;;
+	*) cat > /dev/null;;     # 不认识的成员：跳过（以后的格式可以加东西）
+	esac
+}
+prepare_var() {   # $1=新槽的 var 设备 $2=新槽的根设备 $3=槽号
+	local nv=$W/newvar nr=$W/newroot U=/var/lib/overlays/etc/upper NU pat p rc=0
+	mkdir -p "$nv" "$nr"
+	mkfs.ext4 -q -F -b 4096 -L "pslvar$3" "$1" || return 1
+	mount -o noatime "$1" "$nv" || return 1
+	if mount -t erofs -o ro "$2" "$nr"; then
+		cp -a "$nr/var/." "$nv/" || rc=1                    # 新镜像自带的 /var 初始内容
+		umount "$nr"
+	else rc=1; fi
+	if [ $rc = 0 ]; then
+		echo "psl-update $(date -u +%Y-%m-%dT%H:%M:%SZ) from-slot=$(booted)" > "$nv/.psl-seeded"
+		# 当前 /var 的内容盖上去；缓存、临时文件、core 和 /etc 的上层（下面单独处理）不带
+		rsync -aHAX --numeric-ids --exclude=/lost+found --exclude=/.psl-seeded --exclude='/cache/*' --exclude='/tmp/*' \
+			--exclude='/lib/systemd/coredump/*' --exclude='/lib/psl/cores/*' --exclude=/lib/psl/factory-reset \
+			--exclude=/lib/overlays/etc /var/ "$nv/" || rc=1
+	fi
+	if [ $rc = 0 ] && [ -d "$U" ]; then
+		NU=$nv/lib/overlays/etc/upper
+		mkdir -p "$NU" "$nv/lib/overlays/etc/work"
+		if [ "$ETC_KEEP" = all ]; then
+			rsync -aHAX --numeric-ids "$U/" "$NU/" || rc=1
+		else
+			# 只带白名单里的路径。--no-implied-dirs：上级目录按默认属性新建，不把旧上层目录的 overlay 属性带过去
+			while IFS= read -r pat; do
+				case "$pat" in ""|"#"*) continue;; esac
+				( cd "$U" && shopt -s nullglob dotglob && for p in $pat; do
+					{ [ -e "$p" ] || [ -L "$p" ]; } && { rsync -aHAXR --numeric-ids --no-implied-dirs "./$p" "$NU/" || exit 1; }
+				  done; exit 0 ) || rc=1
+			done < <(cat /usr/lib/psl/update-keep.conf /etc/psl/update-keep.conf 2>/dev/null)
+		fi
+	fi
+	sync; umount "$nv" || rc=1
+	return $rc
+}
+cmd_install() {
+	local activate=1 src= o dev var b size sha root D hroot rc tarsrc
+	while [ $# -gt 0 ]; do case "$1" in
+		--no-activate) activate=0; shift;;
+		--allow-unsigned) export PSL_UPDATE_ALLOW_UNSIGNED=1; shift;;
+		-*) [ "$1" = - ] && { src=-; shift; } || die "未知参数 $1";;
+		*) src=$1; shift;;
+	esac; done
+	[ -n "$src" ] || die "用法: psl-update install [--no-activate] [--allow-unsigned] <更新包|->"
+	need_root; need_meta
+	[ "$(st SLOTTED)" = 1 ] || die "这次启动没有分槽（psl.root 写死了分区），不能做 A/B 更新"
+	[ "$(st ROOT_MODE)" = ro ] || die "当前是可写的开发根（ext4），不是 A/B 槽镜像：直接用 pacman，或者重装成 erofs 槽镜像"
+	b=$(booted); o=$((1 - b)); dev=$(st OTHER_ROOT_DEV); var=$(st OTHER_VAR_DEV)
+	[ -n "$dev" ] && [ -b "$dev" ] || die "另一个槽（$o）没有映射：super 里没有 psl_root$o 分区？"
+	[ "$(blockdev --getro "$dev")" = 0 ] || die "$dev 是只读的"
+	grep -q "^$dev " /proc/mounts && die "$dev 正挂载着"
+	[ "$src" = - ] || [ -r "$src" ] || die "读不了 $src"
+	mkdir -p "${W%/*}"; mkdir "$W" 2>/dev/null || die "另一个 psl-update 正在运行（或上次异常退出：确认后删除 $W）"
+	trap 'umount "$W/newvar" "$W/newroot" 2>/dev/null; rm -rf "$W"' EXIT
+	export PSL_UPDATE_DEV=$dev PSL_UPDATE_WORK=$W
+
+	# 从这一刻起目标槽不可启动；默认槽若正指着它（回退后还没登记成功），先改回当前槽
+	say "目标：槽 $o（$dev）。先把它标成 empty"
+	if [ "$(active)" = "$o" ]; then "$BST" setm "ACTIVE=$b" "SLOT${o}_STATE=empty" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=" "SLOT${o}_ROOTHASH=" "SLOT${o}_REASON=" || exit 1
+	else "$BST" setm "SLOT${o}_STATE=empty" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=" "SLOT${o}_ROOTHASH=" "SLOT${o}_REASON=" || exit 1; fi
+
+	say "读更新包并写入槽 $o …"
+	tarsrc=$src
+	tar -xf "$tarsrc" --to-command="$0 --member" 2> "$W/tar.err"; rc=$?
+	[ -s "$W/error" ] && die "$(cat "$W/error")（槽 $o 保持 empty，默认槽没有变）"
+	[ -e "$W/written" ] || die "更新包里没有 rootfs.img（tar 返回 $rc：$(head -c 300 "$W/tar.err")）；槽 $o 保持 empty"
+	[ $rc = 0 ] || die "读更新包出错（tar 返回 $rc：$(head -c 300 "$W/tar.err")）；槽 $o 保持 empty"
+	[ -s "$W/sig-note" ] && say "$(cat "$W/sig-note")"
+	size=$(mf IMAGE_SIZE); sha=$(mf IMAGE_SHA256); root=$(mf VERITY_ROOT_HASH)
+
+	say "回读校验（$size 字节）…"
+	blockdev --flushbufs "$dev" 2>/dev/null
+	[ "$(head -c "$size" "$dev" | sha256sum | cut -d' ' -f1)" = "$sha" ] || die "回读的 SHA-256 与 manifest 不符：槽 $o 保持 empty，默认槽没有变"
+	D=$(( $(od -An -tu4 -j1060 -N4 "$dev" | tr -d ' ') << $(od -An -tu1 -j1036 -N1 "$dev" | tr -d ' ') ))
+	hroot=$(dd if="$dev" bs=4096 skip=$((D / 4096)) count=1 status=none | tr -d '\0' | sed -n 's/^root_hash=//p')
+	[ "$hroot" = "$root" ] || die "镜像头里的 root hash 与 manifest 不符：槽 $o 保持 empty"
+
+	if [ -n "$var" ] && [ -b "$var" ]; then
+		say "准备槽 $o 的 var（$var）：新镜像的初始内容 + 当前 /var；/etc 的改动按 $([ "$ETC_KEEP" = all ] && echo "ETC_KEEP=all 全部保留" || echo "白名单保留")"
+		prepare_var "$var" "$dev" "$o" || die "准备 var 失败：槽 $o 保持 empty，默认槽没有变"
+	else
+		say "警告：没有 psl_var$o 分区，新槽的 /var 会用 tmpfs（重启后改动丢失）"
+	fi
+
+	if [ $activate = 1 ]; then
+		"$BST" setm "SLOT${o}_STATE=new" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=$(mf VERSION)" "SLOT${o}_ROOTHASH=$root" "SLOT${o}_REASON=" "ACTIVE=$o" || exit 1
+		say "完成：槽 $o 装好了 $(mf VERSION)，已设为默认槽。重启后生效；启动不成功会自动回到槽 $b"
+	else
+		"$BST" setm "SLOT${o}_STATE=new" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=$(mf VERSION)" "SLOT${o}_ROOTHASH=$root" "SLOT${o}_REASON=" || exit 1
+		say "完成：槽 $o 装好了 $(mf VERSION)，默认槽没有变（--no-activate）。用 psl-update activate $o 切换"
+	fi
+}
+
+case "${1:-}" in
+status) cmd_status;;
+install) shift; cmd_install "$@";;
+activate) shift; cmd_activate "${1:-}";;
+rollback) cmd_activate "";;
+boot-ok|confirm) cmd_boot_ok;;
+verify) cmd_verify;;
+--member) cmd_member;;
+*) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64;;
+esac

@@ -23,4 +23,9 @@ fi
   -e PSL_DEV_AUTOLOGIN="${PSL_DEV_AUTOLOGIN:-1}" ${EXTRA[@]+"${EXTRA[@]}"} \
   "$HOST_IMG" /src/in-container/mkrootfs.sh "$MODE"
 if [ "$MODE" = relock ]; then mv "$OUT/packages.lock" "$STAGEA_DIR/rootfs/packages.lock"; log "已更新 rootfs/packages.lock"; fi
-[ "$MODE" = build ] && { cat "$OUT/SHA256SUMS"; cat "$OUT/build-info.txt"; }
+if [ "$MODE" = build ]; then
+  # 镜像设成只读（容器里 publish 已经 chmod 过，但 Docker Desktop 的文件共享不一定把权限位带到宿主）：
+  # 要改镜像的人必须先复制一份，发布出去的文件不会被原地改写
+  chmod 444 "$OUT"/psl-rootfs-aarch64.ext4 "$OUT"/psl-rootfs-aarch64.erofs
+  cat "$OUT/SHA256SUMS"; cat "$OUT/build-info.txt"
+fi

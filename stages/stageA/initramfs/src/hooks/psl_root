@@ -1,11 +1,19 @@
 # shellcheck shell=sh
 # SPDX-License-Identifier: GPL-2.0-only
-# 按 psl.root 候选顺序找根文件系统并挂到 /new_root。psl.root_mode=ro 时只读挂载（配合 etc_overlay）。
+# 找根文件系统并挂到 /new_root。
+#  - 候选来自 psl.root（里面的 %s 换成当前槽号）；一个槽的候选都不可用时记下来，同一次启动里换另一个槽（A/B，README §11）。
+#  - psl.root_mode=auto（默认）：erofs → 只读根（dm 映射只读 + dm-verity + etc_overlay 钩子的 var 和 /etc overlay）；
+#    其它（ext4）→ 可写的开发根。也可以写死 ro / rw。
+#  - 只读根带 PSL verity 头时（rootfs 的 mkverity 生成），用 psl-tool 建 dm-verity，根挂在它上面。
 run_hook() {
 	local md
 	maybe_break premount
-	# fail() 只在用户进了 shell 并 exit 后才返回：那时重新找（可能在 shell 里修好了）
-	until find_root; do fail "所有根文件系统候选都不可用（$PSL_ROOT）"; done
+	# fail() 只在用户进了 shell 并 exit 后才返回：那时重新找（可能在 shell 里修好了），槽也从头再试
+	until find_root_slots; do
+		fail "所有根文件系统候选都不可用（$PSL_ROOT）"
+		SLOT_TRIED=" "; meta_ok && slot_pick
+	done
+	slot_map_other
 	if [ "${PSL_MODULES:-all}" = all ] && [ "$DLKM_DONE" = 0 ]; then
 		case "${PSL_DLKM:-auto}" in
 		auto|rootfs)
@@ -16,46 +24,127 @@ run_hook() {
 	usb_debug
 	return 0
 }
-root_mount_opts() {   # 去掉 PSL_ROOTFLAGS 里的 rw/ro，再按 root_mode 放在最前
+# 当前槽找不到根就换下一个可启动的槽；都不行返回 1
+find_root_slots() {
+	while :; do
+		find_root && return 0
+		[ "$SLOTTED" = 1 ] && meta_ok || return 1
+		slot_fail root-unusable
+		slot_pick || return 1
+		log "改用槽 $SLOT"
+	done
+}
+root_mount_opts() {   # $1=ro|rw；去掉 PSL_ROOTFLAGS 里的 rw/ro，再把模式放在最前
 	local o
 	o=$(echo ",${PSL_ROOTFLAGS:-rw,noatime}," | sed -e 's/,rw,/,/g' -e 's/,ro,/,/g' -e 's/^,//' -e 's/,$//')
-	echo "${PSL_ROOT_MODE:-rw}${o:+,$o}"
+	echo "$1${o:+,$o}"
+}
+is_erofs() { [ "$(od -An -tx1 -j1024 -N4 "$1" 2>/dev/null | tr -d ' \n')" = e2e1f5e0 ]; }
+# 只读根的完整性校验。成功时 VDEV=要挂载的设备（带哈希树时是 dm-verity 设备，否则就是 $1）。
+# 返回 1 = 这个候选不能用：要求校验而镜像不带哈希树，或 root hash 与 psl_meta 记录的不一样，或建表失败
+verity_setup() {
+	local dev=$1 info root want= name
+	VDEV=$dev; VERITY_NAME=; VERITY_ROOT=
+	[ "${PSL_VERITY:-auto}" = off ] && return 0
+	[ "$SLOTTED" = 1 ] && want=$(meta_get "SLOT${SLOT}_ROOTHASH")
+	if ! info=$(psl-tool verityinfo "$dev" 2>>"$LOG"); then
+		if [ -n "$want" ] || [ "${PSL_VERITY:-auto}" = require ]; then
+			warn "根（$dev）不带可用的 dm-verity 哈希树，但这里要求校验（${want:+psl_meta 记了 root hash}${want:-psl.verity=require}）"
+			return 1
+		fi
+		log "根（$dev）不带 dm-verity 哈希树：不做完整性校验"
+		return 0
+	fi
+	root=$(echo "$info" | sed -n 's/^root_hash=//p')
+	if [ -n "$want" ] && [ "$want" != "$root" ]; then
+		warn "槽 $SLOT 的 root hash 与 psl_meta 记录的不符（镜像头 $root，记录 $want）"
+		return 1
+	fi
+	name=${dev##*/}-verity
+	psl-tool dmremove "$name" 2>/dev/null                 # 上一轮失败留下的同名设备
+	if ! psl-tool veritymap "$dev" "$name" "${PSL_VERITY_MODE:-eio}" >>"$LOG" 2>&1; then
+		warn "给 $dev 建 dm-verity 失败"
+		return 1
+	fi
+	echo "$name" >> "$R/dm-maps"
+	VDEV=/dev/mapper/$name; VERITY_NAME=$name; VERITY_ROOT=$root
+	log "dm-verity：$dev → $VDEV（root hash $root${want:+，与 psl_meta 的记录一致}，损坏时 ${PSL_VERITY_MODE:-eio}）"
+	return 0
 }
 try_mount_root() {   # $1=候选
-	local c=$1 dev fs=
-	# 只读根：dm 映射也设成只读，连 mount -o remount,rw 都不行
-	[ "${PSL_ROOT_MODE:-rw}" = ro ] && LP_FORCE_RO=1
-	dev=$(resolve_spec "$c"); local rc=$?
+	local c=$1 dev fs= mode=${PSL_ROOT_MODE:-auto} rc
+	# 先一律只读映射：只读根连 mount -o remount,rw 都不行；确定是可写的开发根之后再换成可写映射
+	LP_FORCE_RO=1
+	dev=$(resolve_spec "$c"); rc=$?
 	unset LP_FORCE_RO
 	[ $rc = 0 ] || return 1
 	[ -b "$dev" ] || { rescan; [ -b "$dev" ] || return 1; }
+	if [ "$mode" != ro ] && [ "$mode" != rw ]; then
+		if is_erofs "$dev"; then mode=ro; else mode=rw; fi
+	fi
+	if [ "$mode" = rw ]; then
+		case "$c" in
+		lpx:*) psl-tool dmremove "${dev##*/}" 2>>"$LOG" && dev=$(resolve_spec "$c") && [ -b "$dev" ] || return 1;;
+		esac
+	fi
 	# 只读模式也要检查归属：普通块设备上以 ro 挂载的 ext4 照样会回放日志、写设备
 	linux_owned_ok "$dev" "根文件系统 $c" || return 1
-	if [ "${PSL_ROOT_MODE:-rw}" = rw ]; then
+	VERITY_NAME=; VERITY_ROOT=; VDEV=$dev
+	if [ "$mode" = rw ]; then
 		fsck_dev "$dev" "根文件系统" || return 1
+	else
+		verity_setup "$dev" || return 1
 	fi
 	[ "${PSL_ROOTFSTYPE:-auto}" != auto ] && fs="-t $PSL_ROOTFSTYPE"
 	# shellcheck disable=SC2086
-	if ! mount $fs -o "$(root_mount_opts)" "$dev" "$NEWROOT" 2>>"$LOG"; then
+	if ! mount $fs -o "$(root_mount_opts $mode)" "$VDEV" "$NEWROOT" 2>>"$LOG"; then
 		# 只读设备上的 ext4 若日志需要回放会拒绝挂载：只读模式下再试一次 noload
-		[ "${PSL_ROOT_MODE:-rw}" = ro ] || return 1
 		# shellcheck disable=SC2086
-		mount $fs -o "$(root_mount_opts),noload" "$dev" "$NEWROOT" 2>>"$LOG" || return 1
+		if [ "$mode" != ro ] || ! mount $fs -o "$(root_mount_opts $mode),noload" "$VDEV" "$NEWROOT" 2>>"$LOG"; then
+			[ -n "$VERITY_NAME" ] && { warn "$c（$VDEV）挂不上（dm-verity 发现损坏时就是这样，见内核日志）"; psl-tool dmremove "$VERITY_NAME" 2>>"$LOG"; }
+			return 1
+		fi
 	fi
 	if [ ! -x "$NEWROOT$PSL_INIT" ] && [ ! -L "$NEWROOT$PSL_INIT" ]; then
-		warn "$c（$dev）上没有 $PSL_INIT，不是可用的 rootfs"; umount "$NEWROOT"; return 1
+		warn "$c（$VDEV）上没有 $PSL_INIT，不是可用的 rootfs"; umount "$NEWROOT"
+		[ -n "$VERITY_NAME" ] && psl-tool dmremove "$VERITY_NAME" 2>>"$LOG"
+		return 1
 	fi
-	ROOT_DEV=$dev; ROOT_CAND=$c
+	ROOT_DEV=$VDEV; ROOT_CAND=$c; ROOT_MODE=$mode
 	return 0
 }
 find_root() {
-	local deadline c
+	local deadline c list
+	list=$(slot_spec "$PSL_ROOT")
 	deadline=$(( $(uptime_s | cut -d. -f1) + ${PSL_ROOTWAIT:-15} ))
 	while :; do
-		for c in $(echo "$PSL_ROOT" | tr ',' ' '); do
-			try_mount_root "$c" && { log "根文件系统：$c → $ROOT_DEV（$(root_mount_opts)）"; return 0; }
+		for c in $(echo "$list" | tr ',' ' '); do
+			try_mount_root "$c" && { log "根文件系统：$c → $ROOT_DEV（$(root_mount_opts $ROOT_MODE)）${VERITY_NAME:+，dm-verity}"; return 0; }
 		done
 		[ "$(uptime_s | cut -d. -f1)" -ge "$deadline" ] && return 1
 		sleep 1; rescan
 	done
+}
+# 把另一个槽的根和 var 映射成可写，交给 Linux 里的 psl-update。必须在这里做：blockdev_ro 之后 super 是只读的，
+# 再也建不了可写映射。只在分槽、根来自 super 里的 psl_* 分区时做；分区不存在就留空（psl-update 会拒绝安装）。
+slot_map_other() {
+	local o c name d
+	OTHER_ROOT_DEV=; OTHER_VAR_DEV=
+	[ "$SLOTTED" = 1 ] || return 0
+	case "$ROOT_CAND" in lpx:*) ;; *) return 0;; esac
+	o=$((1 - SLOT))
+	c=${PSL_ROOT%%,*}; c=${c//%s/$o}
+	case "$c" in
+	lpx:*)
+		name=${c#lpx:}
+		psl-tool dmremove "$name-verity" "$name" 2>/dev/null     # 这次启动里试过又放弃的槽：换成可写映射
+		d=$(LP_FORCE_RW=1 lp_map_exact "$name" 2>>"$LOG") && [ -b "$d" ] && OTHER_ROOT_DEV=$d;;
+	esac
+	c=${PSL_VAR%%,*}; c=${c//%s/$o}
+	case "$c" in
+	lpx:*) d=$(LP_FORCE_RW=1 lp_map_exact "${c#lpx:}" 2>>"$LOG") && [ -b "$d" ] && OTHER_VAR_DEV=$d;;
+	esac
+	if [ -n "$OTHER_ROOT_DEV" ]; then log "另一个槽（$o）：根 $OTHER_ROOT_DEV，var ${OTHER_VAR_DEV:-（没有）}（可写映射，给 psl-update 用）"
+	else log "另一个槽（$o）没有根分区：只有一个槽，不能做 A/B 更新"; fi
+	return 0
 }

@@ -1,14 +1,18 @@
 # shellcheck shell=sh
 # SPDX-License-Identifier: GPL-2.0-only
-# PSL 自己的启动状态，参照 SteamOS 的 steamos-bootconf（boot-attempts）+ steamos-boot.service（启动成功才清零）：
-# 放在 super 里的 psl_meta（ext4，名字不带槽后缀），文件 bootstate（KEY=VALUE）：
+# PSL 自己的启动状态和 A/B 选槽，参照 SteamOS 的 steamos-bootconf（boot-attempts、image-invalid）+
+# steamos-boot.service（启动成功才清零）：放在 super 里的 psl_meta（ext4，名字不带槽后缀），文件 bootstate（KEY=VALUE）：
 #   NEXT_BOOT=android|shell   一次性启动目标（Linux 里用 psl-next-boot 设置），读到就清掉
-#   ATTEMPTS=n                已开始但还没成功的 Linux 启动次数；rootfs 里 psl-boot-success.service 在 multi-user 后清零
 #   BOOT_COUNT=n              启动序号（日志文件名用）
-# ATTEMPTS 达到 psl.max_attempts（默认 3）就回 Android 一次并清零：原厂 GKI 有 PANIC_ON_OOPS=y、PANIC_TIMEOUT=-1，
-# 模块或用户空间出问题会立刻重启，不加限制就会无限重启。放在模块阶段 2/3 之前，模块把内核弄崩也会计数。
+#   ACTIVE=0|1                默认启动的槽（psl-update 安装新系统后改它）
+#   SLOT<n>_STATE             good | new | bad | empty（缺省值见 init_functions 的 slot_state）
+#   SLOT<n>_ATTEMPTS          这个槽已开始但还没成功的启动次数；rootfs 里 psl-boot-success.service 在 multi-user 后清零
+#   SLOT<n>_VERSION / _ROOTHASH / _REASON   psl-update 记下的版本和 verity root hash；最近一次被跳过的原因
+# 计数到 psl.max_attempts（默认 3）的槽不再启动，换另一个槽；一个能启动的槽都没有时回 Android 一次并把好槽的计数清零：
+# 原厂 GKI 有 PANIC_ON_OOPS=y、PANIC_TIMEOUT=-1，模块或用户空间出问题会立刻重启，不加限制就会无限重启。
+# 放在模块阶段 2/3 之前，模块把内核弄崩也会计数。psl.root 里没有 %s（写死了分区）时不分槽，只用默认槽的计数。
 run_hook() {
-	local dev next attempts max count
+	local dev next max count states ok n
 	[ -n "${PSL_META:-}" ] || return 0
 	dev=$(resolve_simple "$PSL_META" 2>/dev/null) || { log "没有 psl_meta（$PSL_META），不记录启动状态"; return 0; }
 	mkdir -p "$R/meta"
@@ -24,10 +28,11 @@ run_hook() {
 	echo "$dev" >> "$R/rw-backing"
 	# psl_meta 可能被手工改过：数字先校验（num_or），坏值按 0 处理，不能让 $((…)) 出错杀掉 PID 1
 	count=$(num_or "$(meta_get BOOT_COUNT)" 0); count=$((count + 1)); meta_set BOOT_COUNT "$count"
-	next=$(meta_get NEXT_BOOT); attempts=$(num_or "$(meta_get ATTEMPTS)" 0); max=${PSL_MAX_ATTEMPTS:-3}
+	next=$(meta_get NEXT_BOOT); max=${PSL_MAX_ATTEMPTS:-3}
+	ACTIVE=$(meta_get ACTIVE); case "$ACTIVE" in 0|1) ;; *) ACTIVE=0;; esac
 	if [ -n "${PSL_LINUX_KEY:-}" ] && psl-tool keyheld "$PSL_LINUX_KEY" 2>/dev/null; then
 		log "检测到按键 $PSL_LINUX_KEY：清零启动计数，忽略 NEXT_BOOT，进 Linux"
-		meta_set ATTEMPTS 0; meta_set NEXT_BOOT ""; attempts=0; next=
+		meta_setm SLOT0_ATTEMPTS=0 SLOT1_ATTEMPTS=0 NEXT_BOOT=; next=
 	fi
 	if [ -n "$next" ]; then
 		# 一次性目标必须先清掉才能执行：清不掉就忽略，否则以后每次启动都会执行它
@@ -43,25 +48,29 @@ run_hook() {
 			warn "清不掉 NEXT_BOOT=$next：这次忽略它（否则以后每次启动都会执行）"
 		fi
 	fi
-	if [ "$max" -gt 0 ] && [ "$attempts" -ge "$max" ]; then
+	SLOT_EXHAUSTED=
+	if ! slot_pick; then
+		# 一个能启动的槽都没有。好槽的计数清零后回 Android 一次（下次再试 Linux）；
 		# 计数清不掉时不回 Android（否则以后每次都回）：这时计数本身也不可信，照常进 Linux
-		if meta_set ATTEMPTS 0; then
-			sync
-			boot_android "Linux 已连续 $attempts 次没有启动成功（上限 $max）：这次回 Android，计数已清零"
+		states="槽0=$(slot_state 0) 槽1=$(slot_state 1)"
+		ok=1
+		for n in 0 1; do
+			[ "$(slot_state $n)" = good ] && [ "$(num_or "$(meta_get "SLOT${n}_ATTEMPTS")" 0)" != 0 ] || continue
+			meta_set "SLOT${n}_ATTEMPTS" 0 || ok=0
+		done
+		sync
+		if [ $ok = 1 ]; then
+			if [ -n "$SLOT_EXHAUSTED" ]; then
+				boot_android "Linux 已连续 $SLOT_EXHAUSTED 次没有启动成功（上限 $max）：这次回 Android，计数已清零（$states）"
+			else
+				boot_android "没有可启动的 Linux 槽（$states）"
+			fi
 		else
-			warn "ATTEMPTS=$attempts 已到上限，但计数清不掉：不按计数回 Android"
+			warn "启动计数已到上限，但计数清不掉：不按计数回 Android"
 		fi
+		# 回不了 Android（纯 PSL ramdisk）或计数不可信：照常试默认槽
+		SLOT=$ACTIVE; SLOT_TRIED=" $ACTIVE "; SLOT_ATT=$(num_or "$(meta_get "SLOT${SLOT}_ATTEMPTS")" 0)
 	fi
-	meta_set ATTEMPTS $((attempts + 1)) || warn "写不进 psl_meta：这次启动不计数"
-	sync
-	log "psl_meta：第 $count 次启动，Linux 尝试 $((attempts + 1))/$max（进入 multi-user 后由 psl-boot-success.service 清零）"
+	log "psl_meta：第 $count 次启动，Linux 尝试 $SLOT_ATT/$max（槽 $SLOT，$(slot_state "$SLOT")；默认槽 $ACTIVE；进入 multi-user 后由 psl-boot-success.service 清零）"
 	return 0
-}
-meta_get() { sed -n "s/^$1=//p" "$R/meta/bootstate" 2>/dev/null | tail -1; }
-meta_set() {   # $1=键 $2=值（空 = 删除）。写失败（只读、满了）返回 1，原文件不动
-	local f=$R/meta/bootstate rc
-	grep -v "^$1=" "$f" > "$f.new" 2>/dev/null; rc=$?
-	if [ $rc -le 1 ] && { [ -z "$2" ] || echo "$1=$2" >> "$f.new"; } && mv -f "$f.new" "$f"; then return 0; fi
-	rm -f "$f.new" 2>/dev/null
-	return 1
 }

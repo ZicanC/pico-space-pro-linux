@@ -6,6 +6,7 @@ T=/tmp/pt; rm -rf $T; mkdir -p $T; cd $T
 pass=0; fail=0
 ok()  { echo "PASS: $*"; pass=$((pass+1)); }
 bad() { echo "FAIL: $*"; fail=$((fail+1)); }
+same() { [ "$(sha256sum < "$1")" = "$(sha256sum < "$2")" ]; }   # rootfs 里没有 diffutils（cmp）
 flip() { printf '\377' | dd of="$1" bs=1 seek="$2" conv=notrunc status=none; }   # $1=文件 $2=偏移：改坏一个字节
 
 $PT selftest >/dev/null 2>&1 && ok "SHA-256 自检（FIPS 180-2 向量 + 百万 a）" || bad "SHA-256 自检"
@@ -92,6 +93,66 @@ if [ -e /dev/mapper/control ] && L=$(losetup -f --show v12.img 2>/dev/null); the
   losetup -d "$L"
 else
   echo "SKIP: 容器里没有 device-mapper，dm 映射由 QEMU 测试覆盖"
+fi
+
+# ---------- PSL_LP_FORCE_RW（非活动槽：不管 LP 的只读属性，可写映射；FORCE_RO 优先）----------
+if [ -e /dev/mapper/control ] && L=$(losetup -f --show v12.img 2>/dev/null); then
+  $PT lpmapx "$L" _a sys_a >/dev/null 2>&1; r1=$(blockdev --getro /dev/mapper/sys_a); $PT dmremove sys_a >/dev/null 2>&1
+  PSL_LP_FORCE_RW=1 $PT lpmapx "$L" _a sys_a >/dev/null 2>&1; r2=$(blockdev --getro /dev/mapper/sys_a); $PT dmremove sys_a >/dev/null 2>&1
+  PSL_LP_FORCE_RW=1 PSL_LP_FORCE_RO=1 $PT lpmapx "$L" _a sys_a >/dev/null 2>&1; r3=$(blockdev --getro /dev/mapper/sys_a); $PT dmremove sys_a >/dev/null 2>&1
+  [ "$r1$r2$r3" = 101 ] && ok "LP 只读分区：默认只读映射，PSL_LP_FORCE_RW 可写，FORCE_RO 优先" || bad "FORCE_RW：ro=$r1$r2$r3"
+  losetup -d "$L"
+fi
+
+# ---------- dm-verity：PSL 槽镜像（erofs + PSL verity 头 + veritysetup 哈希树，/usr/lib/psl/mkverity 生成）----------
+mkdir -p vt/usr/lib; head -c 3000000 /dev/urandom > vt/usr/lib/blob; echo hello-verity > vt/hello
+mkfs.erofs --quiet -T0 -U 5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e3aa plain.erofs vt
+cp plain.erofs v.erofs; cp plain.erofs v2.erofs
+if /usr/lib/psl/mkverity v.erofs --salt 00112233aabb --uuid 5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e3ab > v.info 2> err && \
+   /usr/lib/psl/mkverity v2.erofs --salt 00112233aabb --uuid 5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e3ab > /dev/null 2>&1 && same v.erofs v2.erofs; then
+  ok "mkverity：生成槽镜像，固定盐值和 UUID 时两次结果逐位相同（$(stat -c %s plain.erofs) → $(stat -c %s v.erofs) 字节）"
+else bad "mkverity"; cat err; fi
+VROOT=$(sed -n 's/^root_hash=//p' v.info); D=$(stat -c %s plain.erofs)
+! /usr/lib/psl/mkverity v2.erofs >/dev/null 2>&1 && ok "mkverity：拒绝给已经带 verity 的镜像再追加一次" || bad "mkverity 重复追加"
+$PT verityinfo v.erofs > out 2> err && [ "$(sed -n 's/^root_hash=//p' out)" = "$VROOT" ] && [ "$(sed -n 's/^data_blocks=//p' out)" = $((D / 4096)) ] \
+  && ok "verityinfo：读出的 root hash、data_blocks 与 mkverity 一致" || { bad "verityinfo"; cat out err; }
+! $PT verityinfo plain.erofs > out 2>&1 && ok "verityinfo：纯 erofs（没有 verity 头）→ 返回 1" || bad "verityinfo 纯 erofs"
+! $PT verityinfo a.img > out 2>&1 && grep -q "不是 erofs" out && ok "verityinfo：不是 erofs → 返回 1" || bad "verityinfo 非 erofs"
+cp v.erofs h1.erofs; printf 'X' | dd of=h1.erofs bs=1 seek=$D conv=notrunc status=none
+! $PT verityinfo h1.erofs > out 2>&1 && ok "verity 头的魔数被改 → 拒绝" || bad "verity 头魔数"
+cp v.erofs h2.erofs; printf 'PSLVERITY1\ndata_blocks=1\ndata_block_size=4096\nhash_block_size=4096\nhash_start_block=3\nalgorithm=sha256\nsalt=00\nroot_hash=%s\nimage_bytes=%s\n' "$VROOT" "$(stat -c %s v.erofs)" | dd of=h2.erofs bs=4096 seek=$((D / 4096)) count=1 conv=notrunc,sync status=none
+! $PT verityinfo h2.erofs > out 2>&1 && grep -q "data_blocks 与 erofs 大小不符" out && ok "verity 头的 data_blocks 与 erofs 大小不符 → 拒绝" || { bad "verity 头 data_blocks"; cat out; }
+head -c $((D + 8192)) v.erofs > h3.erofs
+! $PT verityinfo h3.erofs > out 2>&1 && ok "镜像被截断（哈希树不全）→ 拒绝" || { bad "截断的镜像"; cat out; }
+export DM_DISABLE_UDEV=1
+if [ -e /dev/mapper/control ] && dmsetup targets 2>/dev/null | grep -q '^verity' && L=$(losetup -f --show v.erofs 2>/dev/null); then
+  if $PT veritymap "$L" pt-verity > out 2> err && [ -b /dev/mapper/pt-verity ] && [ "$(blockdev --getro /dev/mapper/pt-verity)" = 1 ]; then
+    ok "veritymap：建出只读的 dm-verity 设备"
+  else bad "veritymap"; cat out err; fi
+  # 和 veritysetup 自己建的表逐字段比较（除了设备号写法，应该完全一样）
+  veritysetup open "$L" vs-verity "$L" "$VROOT" --hash-offset=$((D + 4096)) > err 2>&1
+  t1=$(dmsetup table pt-verity | cut -d' ' -f1-3,6-); t2=$(dmsetup table vs-verity | cut -d' ' -f1-3,6-)
+  [ -n "$t1" ] && [ "$t1" = "$t2" ] && ok "dm 表与 veritysetup open 建的一致（$(echo "$t1" | cut -d' ' -f1-8) …）" || { bad "dm 表与 veritysetup 不一致"; echo "psl-tool:    $t1"; echo "veritysetup: $t2"; cat err; }
+  veritysetup close vs-verity >/dev/null 2>&1
+  mkdir -p m; mount -t erofs -o ro /dev/mapper/pt-verity m 2>/dev/null && [ "$(cat m/hello)" = hello-verity ] && same m/usr/lib/blob vt/usr/lib/blob \
+    && dd if=/dev/mapper/pt-verity of=/dev/null bs=1M status=none && [ "$(dmsetup status pt-verity | cut -d' ' -f4)" = V ] \
+    && ok "经 dm-verity 挂载 erofs，通读全部数据块，状态 V（没有损坏）" || bad "verity 挂载/通读：$(dmsetup status pt-verity)"
+  umount m 2>/dev/null; $PT dmremove pt-verity >/dev/null 2>&1; losetup -d "$L"
+  # 数据块被改（第 300 块里的一个字节）：读到那一块返回 I/O 错误，状态变成 C
+  cp v.erofs c.erofs; flip c.erofs $((300 * 4096 + 77)); L=$(losetup -f --show c.erofs)
+  $PT veritymap "$L" pt-verity > out 2> err
+  dd if=/dev/mapper/pt-verity of=/dev/null bs=4096 count=200 status=none 2>/dev/null; r1=$?
+  dd if=/dev/mapper/pt-verity of=/dev/null bs=4096 skip=300 count=1 iflag=direct status=none 2>/dev/null; r2=$?
+  [ $r1 = 0 ] && [ $r2 != 0 ] && [ "$(dmsetup status pt-verity | cut -d' ' -f4)" = C ] && ok "数据块被改：没坏的块照常读，坏块返回 I/O 错误，状态 C" || bad "损坏检测：r1=$r1 r2=$r2 $(dmsetup status pt-verity)"
+  $PT dmremove pt-verity >/dev/null 2>&1; losetup -d "$L"
+  # 头里的 root hash 被换成别的值：表能建，但第一次读就失败（挂不上）
+  cp v.erofs r.erofs; dd if=r.erofs bs=4096 skip=$((D / 4096)) count=1 status=none | tr -d '\0' | sed "s/^root_hash=..../root_hash=0000/" | dd of=r.erofs bs=4096 seek=$((D / 4096)) count=1 conv=notrunc,sync status=none
+  L=$(losetup -f --show r.erofs); $PT veritymap "$L" pt-verity > out 2> err
+  ! mount -t erofs -o ro /dev/mapper/pt-verity m 2>/dev/null && ok "root hash 不对：dm-verity 设备上什么都读不出来，挂载失败" || { bad "错误的 root hash 竟然能挂载"; umount m; }
+  $PT dmremove pt-verity >/dev/null 2>&1; losetup -d "$L"
+  ! $PT veritymap v.erofs pt-verity > out 2>&1 && ok "veritymap 拒绝普通文件（需要块设备）" || bad "veritymap 普通文件"
+else
+  echo "SKIP: 容器内核没有 dm-verity（或没有 device-mapper）：veritymap 由 QEMU 场景覆盖"
 fi
 echo "== psl-tool 测试: PASS=$pass FAIL=$fail"
 [ $fail = 0 ]

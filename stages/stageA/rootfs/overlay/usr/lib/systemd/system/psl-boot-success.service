@@ -1,5 +1,5 @@
 [Unit]
-Description=Mark PSL boot as successful (reset boot attempts in psl_meta)
+Description=Mark PSL boot as successful (slot good, reset boot attempts in psl_meta)
 Documentation=file:///usr/lib/psl/README
 # 参照 SteamOS 的 steamos-boot.service：目标真的进入 active 才算启动成功。只有 After= 时，
 # multi-user.target 因依赖失败没起来，这个服务照样会运行并把计数清零；Requisite= 让它在目标不 active 时直接失败
@@ -10,7 +10,9 @@ ConditionPathIsMountPoint=/run/psl/meta
 
 [Service]
 Type=oneshot
-ExecStart=/usr/lib/psl/bootstate set ATTEMPTS 0
+RemainAfterExit=yes
+# 当前槽：计数清零、状态改成 good、默认槽指向它（A/B，见 psl-update）。dm-verity 报告过损坏时不登记
+ExecStart=/usr/bin/psl-update boot-ok
 
 [Install]
 WantedBy=multi-user.target

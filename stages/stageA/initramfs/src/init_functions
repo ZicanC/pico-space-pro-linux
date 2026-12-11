@@ -10,6 +10,9 @@ R=/run/psl
 LOG=$R/initramfs.log
 MOD_OK=0; MOD_FAIL=0; MOD_SKIP=0; MOD_DEFER=0; DLKM_DONE=0; NO_DEVTMPFS=0
 ROOT_DEV=; ROOT_CAND=; SUPER_DEV=; SLOT_SUFFIX=; ANDROID_MODE=; ANDROID_ALARMBOOT=
+# A/B 槽（见“A/B 槽”一节）：SLOT=这次启动的槽，ACTIVE=psl_meta 里的默认槽，SLOTTED=psl.root 里有 %s
+SLOT=0; ACTIVE=0; SLOTTED=0; SLOT_TRIED=" "; ROOT_MODE=rw
+VERITY_NAME=; VERITY_ROOT=; OTHER_ROOT_DEV=; OTHER_VAR_DEV=
 
 # ---------- 日志 ----------
 uptime_s() { cut -d' ' -f1 /proc/uptime 2>/dev/null; }
@@ -137,6 +140,8 @@ psl_load_config() {
 		[ -n "$v" ] && warn "$k=$v 不是非负整数，改用默认值 ${kv#*:}"
 		eval "$k=${kv#*:}"
 	done
+	case "${PSL_ROOT:-}" in *%s*) SLOTTED=1;; esac
+	case "${PSL_SLOT:-}" in 0|1) SLOT=$PSL_SLOT; ACTIVE=$PSL_SLOT;; esac   # 没有 psl_meta 时手工指定槽（测试用）
 	[ "${PSL_DEBUG:-0}" = 1 ] && set -x
 	return 0
 }
@@ -188,7 +193,7 @@ lp_map_exact() {
 	find_super || return 1
 	if [ -b "/dev/mapper/$1" ]; then echo "/dev/mapper/$1"; return 0; fi
 	case "$1" in *_a|*_b) warn "拒绝映射 $1：PSL 分区名不能以 _a/_b 结尾"; return 1;; esac
-	out=$(env ${LP_FORCE_RO:+PSL_LP_FORCE_RO=1} psl-tool lpmapx "$SUPER_DEV" "${SLOT_SUFFIX:-_a}" "$1" 2>>"$LOG") || return 1
+	out=$(env ${LP_FORCE_RO:+PSL_LP_FORCE_RO=1} ${LP_FORCE_RW:+PSL_LP_FORCE_RW=1} psl-tool lpmapx "$SUPER_DEV" "${SLOT_SUFFIX:-_a}" "$1" 2>>"$LOG") || return 1
 	name=${out%% *}; echo "$name" >> "$R/dm-maps"
 	echo "/dev/mapper/$name"
 }
@@ -237,6 +242,73 @@ wait_for_spec() {
 		[ "$(uptime_s | cut -d. -f1)" -ge "$deadline" ] && return 1
 		sleep 1; rescan
 	done
+}
+
+# ---------- A/B 槽（psl_meta 里的 bootstate，见 hooks/psl_bootstate 和 README §11）----------
+meta_ok() { grep -q " $R/meta " /proc/mounts 2>/dev/null; }
+meta_get() { sed -n "s/^$1=//p" "$R/meta/bootstate" 2>/dev/null | tail -1; }
+meta_set() {   # $1=键 $2=值（空 = 删除）。写失败（只读、满了）返回 1，原文件不动
+	local f=$R/meta/bootstate rc
+	grep -v "^$1=" "$f" > "$f.new" 2>/dev/null; rc=$?
+	if [ $rc -le 1 ] && { [ -z "$2" ] || echo "$1=$2" >> "$f.new"; } && mv -f "$f.new" "$f"; then return 0; fi
+	rm -f "$f.new" 2>/dev/null
+	return 1
+}
+meta_setm() {   # KEY=VALUE…：一次改多个键，整个文件原子替换（值为空 = 删除）。失败返回 1，原文件不动
+	local f=$R/meta/bootstate kv pat=
+	[ -f "$f" ] || return 1
+	for kv in "$@"; do pat="$pat${pat:+|}${kv%%=*}"; done
+	{ grep -vE "^($pat)=" "$f"; for kv in "$@"; do [ -n "${kv#*=}" ] && echo "$kv"; done; true; } > "$f.new" 2>/dev/null \
+		&& mv -f "$f.new" "$f" && return 0
+	rm -f "$f.new" 2>/dev/null
+	return 1
+}
+# 把规格里的 %s 换成当前槽号
+slot_spec() { echo "${1//%s/$SLOT}"; }
+# 槽的状态：good（启动成功过）| new（刚装、还没成功过）| bad | empty。
+# 没有记录时：默认槽按 good（安装工具直接写进去的系统），另一个按 empty（不去试一个可能是空的分区）
+slot_state() {
+	local s
+	s=$(meta_get "SLOT$1_STATE")
+	case "$s" in good|new|bad|empty) echo "$s";; *) [ "$1" = "$ACTIVE" ] && echo good || echo empty;; esac
+}
+# 选出这次要启动的槽（先默认槽，再另一个；本次启动里已经试过的不再选），给它的计数 +1。没有可启动的槽返回 1。
+# 计数到上限的槽跳过：新装的槽从没成功过，直接标成 bad；好槽保留状态，等所有槽都不行、回 Android 时再清零。
+slot_pick() {
+	local n st att max=${PSL_MAX_ATTEMPTS:-3} order
+	order=$ACTIVE; [ "$SLOTTED" = 1 ] && order="$ACTIVE $((1 - ACTIVE))"
+	for n in $order; do
+		case "$SLOT_TRIED" in *" $n "*) continue;; esac
+		st=$(slot_state "$n")
+		case "$st" in good|new) ;; *) continue;; esac
+		att=$(num_or "$(meta_get "SLOT${n}_ATTEMPTS")" 0)
+		if [ "$max" -gt 0 ] && [ "$att" -ge "$max" ]; then
+			if [ "$st" = new ]; then
+				meta_setm "SLOT${n}_STATE=bad" "SLOT${n}_REASON=attempts"
+				warn "槽 $n（新装的）已连续 $att 次没有启动成功（上限 $max）：标记为 bad"
+			else
+				log "槽 $n 已连续 $att 次没有启动成功（上限 $max）：跳过"
+			fi
+			SLOT_EXHAUSTED=$att
+			continue
+		fi
+		SLOT=$n; SLOT_TRIED="$SLOT_TRIED$n "; SLOT_ATT=$((att + 1))
+		meta_set "SLOT${n}_ATTEMPTS" "$SLOT_ATT" || warn "写不进 psl_meta：槽 $n 这次启动不计数"
+		sync
+		[ "$n" = "$ACTIVE" ] || warn "回退：默认槽 $ACTIVE 不可启动（$(slot_state "$ACTIVE")），这次用槽 $n"
+		return 0
+	done
+	return 1
+}
+# 当前槽的根不可用（分区没有、verity 对不上、挂不上）：记下来，让 slot_pick 不再选它。
+# 新装的槽标成 bad；好槽把计数置满（和连续启动失败同样处理）。$1=原因（短的 ASCII 词）
+slot_fail() {
+	local max=${PSL_MAX_ATTEMPTS:-3}
+	warn "槽 $SLOT 的根不可用（$1）"
+	meta_ok || return 0
+	if [ "$(slot_state "$SLOT")" = new ]; then meta_setm "SLOT${SLOT}_STATE=bad" "SLOT${SLOT}_REASON=$1"
+	else meta_setm "SLOT${SLOT}_ATTEMPTS=$max" "SLOT${SLOT}_REASON=$1"; fi
+	sync
 }
 
 # ---------- 块层只读锁 ----------

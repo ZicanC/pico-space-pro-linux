@@ -19,11 +19,13 @@ P
 }
 drive_args=""
 # 磁盘名后缀 @4k：以 4096 字节逻辑扇区挂载
+# 磁盘名前缀 rw:：$W 下的可写工作盘，写入跨启动保留（多次启动的 A/B 场景）；其余是 /a 下的素材，snapshot=on（不改素材）
 add_drive() {
-  local n f=$1 opt=
-  case "$f" in *@4k) f=${f%@4k}; opt=",logical_block_size=4096,physical_block_size=4096";; esac
+  local n f=$1 opt= src="file=/a/$1,format=raw,if=none,snapshot=on"
+  case "$f" in *@4k) f=${f%@4k}; opt=",logical_block_size=4096,physical_block_size=4096"; src="file=/a/$f,format=raw,if=none,snapshot=on";; esac
+  case "$f" in rw:*) src="file=$W/${f#rw:},format=raw,if=none,cache=unsafe";; esac
   n=$(echo "$drive_args" | grep -o -- '-device' | wc -l)
-  drive_args="$drive_args -drive file=/a/$f,format=raw,if=none,id=d$n,snapshot=on -device virtio-blk-pci,drive=d$n,romfile=$opt"
+  drive_args="$drive_args -drive $src,id=d$n -device virtio-blk-pci,drive=d$n,romfile=$opt"
 }
 QEMU=(qemu-system-aarch64 -M virt -cpu max -smp 4 -m 2048 -accel tcg,thread=multi -display none -serial stdio -monitor none -nic none -no-reboot -kernel /k/Image)
 
@@ -95,6 +97,8 @@ psl.rootwait = 30' - disk-super.img disk-fw.img -- \
   'PSL-BOOTTEST units: devices=[0-9]* ttyAMA0-device=[a-z]* getty=active default=multi-user.target thermal=active hw=active dump=active' "$HEALTHY" \
   'PSL-BOOTTEST state: BLOCKDEV_LOCKED=6\+[0-9]+' 'PSL-BOOTTEST state: META=mounted' 'PSL-BOOTTEST state: FIRMWARE_PATH=/run/psl/firmware' \
   'PSL-BOOTTEST meta=.*ATTEMPTS=0' 'PSL-BOOTTEST meta=.*BOOT_COUNT=1' 'logs=boot-1.log' \
+  'PSL-BOOTTEST zram-rerun: rc=0,0,0 devices=1->1 swaps=1 unit=active' 'PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=rw VERITY_NAME= OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1' \
+  'PSL-BOOTTEST image=0\.[0-9.]+-[0-9]+ verity= bootok=active' 'PSL-BOOTTEST meta=.*SLOT0_STATE=good' \
   'PSL-BOOTTEST swap=/dev/zram0' 'pstore=enabled' 'journal-dirs=1' 'pacmandb=[1-9][0-9]+ pacman-q=[1-9][0-9]+' \
   'PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active' 'PSL-BOOTTEST net: usb0=.*configured.* addr=172.16.42.1/24' 'PSL-BOOTTEST done' -- \
   'PSL-BOOTTEST modules=.*\bdummy\b ' 'PSL-BOOTTEST modules=.*\bact_gact\b' "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "can't create /proc/sys/kernel/hotplug" \
@@ -140,6 +144,7 @@ INPUT_DELAY=20 run_test T7-fallback-shell 300 "$BASE psl.rootwait=2" - - disk-no
 run_test T8-ro-root-overlay 600 "$BASE psl.root=lpx:psl_root1 psl.root_mode=ro psl.var=lpx:psl_var1 psl.rw_parts=s*" 'androidboot.slot_suffix = "_a"' - disk-super.img -- \
   'PSL-BOOTTEST home-dir=psl:700' \
   'blockdev_ro：锁定 0 个分区、1 个整盘（mtdblock0）；保持可写： super' \
+  '不带 dm-verity 哈希树：不做完整性校验' 'PSL-BOOTTEST slot: SLOTTED=0 SLOT=0 ACTIVE=0 ROOT_MODE=ro VERITY_NAME= OTHER_ROOT_DEV= OTHER_VAR_DEV=' \
   '根文件系统：lpx:psl_root1 → /dev/mapper/psl_root1（ro,noatime）' '/var：lpx:psl_var1 → /dev/mapper/psl_var1' '/var 已用只读根里的初始内容填充' \
   '/etc overlay：upper 在 /var/lib/overlays/etc' '/home：lpx:psl_home → /dev/mapper/psl_home' \
   'PSL-BOOTTEST mounts=/ /dev/mapper/psl_root1 erofs ro' 'PSL-BOOTTEST rootdev-ro=1' 'PSL-BOOTTEST etc=overlay var=/dev/mapper/psl_var1,ext4 home=/dev/mapper/psl_home' \
@@ -198,6 +203,121 @@ run_test T17-4k-sectors 300 "$BASE psl.rootwait=2 psl.fallback-timeout=0" 'andro
   'Virtual A/B 状态（misc）：none version=2 source_slot=0' 'psl_meta：第 1 次启动，Linux 尝试 1/3' '不是可用的 rootfs' \
   '回到 Android：所有根文件系统候选都不可用' "$CLEAN_HANDOFF" 'FAKE-ANDROID-INIT newroot_mounted=0 dm=0' 'FAKE-ANDROID-INIT vda_logical_block_size=4096' -- \
   'Kernel panic' "$SHELLERR" 'blockdev_ro：' 'psl_meta.*失败'
+
+# ---------- A/B（README §11）：多次启动的场景，盘是 $W 下的可写副本，写入跨启动保留 ----------
+#   seq_begin 名称            （只跑点名的场景时返回 1）
+#   seq_boot 标签 超时 "cmdline" "bootconfig|-" "额外 cpio|-" 磁盘...      日志 /logs/<名称>.<标签>.log
+#   seq_expect 标签 正则...   / seq_reject 标签 正则...                    seq_end
+SEQ=; SEQ_OK=1; SEQ_T0=0; SEQ_N=0
+seq_begin() {
+  [ -n "$ONLY" ] && [ "$ONLY" != "$1" ] && return 1
+  SEQ=$1; SEQ_OK=1; SEQ_N=0; SEQ_T0=$(date +%s); echo "=== $SEQ"; return 0
+}
+seq_boot() {
+  local tag=$1 to=$2 cmd=$3 bcfg=$4 extra=$5 rc; shift 5
+  drive_args=""; for d in "$@"; do add_drive "$d"; done
+  cat /a/vendor_ramdisk.cpio.lz4 /i/psl-initramfs.cpio.lz4 > $W/rd
+  [ "$extra" != - ] && cat /a/$extra >> $W/rd
+  if [ "$bcfg" != - ]; then mkbootconfig $W/rd "$bcfg" $W/rd.bc; mv $W/rd.bc $W/rd; cmd="$cmd bootconfig"; fi
+  echo "   --- $tag: $cmd"
+  timeout $to "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < /dev/null > /logs/$SEQ.$tag.log 2>&1; rc=$?
+  tr -d '\r' < /logs/$SEQ.$tag.log > $W/l; mv $W/l /logs/$SEQ.$tag.log
+  SEQ_N=$((SEQ_N + 1))
+  [ $rc = 124 ] && { echo "   $tag：超时（${to}s）"; SEQ_OK=0; }
+  grep -E "^psl-init:|PSL-BOOTTEST (state|slot|image|carry|status|update|install|meta|failed)|FAKE-ANDROID|verity:.*corrupt|Kernel panic" /logs/$SEQ.$tag.log | awk '!seen[$0]++' | sed "s/^/   | $tag | /" | head -80
+}
+seq_expect() { local tag=$1 re; shift; for re in "$@"; do grep -qE -- "$re" /logs/$SEQ.$tag.log || { echo "   $tag 缺少: $re"; SEQ_OK=0; }; done; }
+seq_reject() { local tag=$1 re; shift; for re in "$@"; do grep -qE -- "$re" /logs/$SEQ.$tag.log && { echo "   $tag 不应出现: $re"; SEQ_OK=0; }; done; return 0; }
+seq_end() {
+  local dt=$(( $(date +%s) - SEQ_T0 ))
+  if [ $SEQ_OK = 1 ]; then echo "PASS: $SEQ（${dt}s，$SEQ_N 次启动）"; PASS=$((PASS+1)); else echo "FAIL: $SEQ（${dt}s，$SEQ_N 次启动），日志 logs/qemu/$SEQ.*.log"; FAIL=$((FAIL+1)); fi
+  rm -f $W/ab.img
+}
+[ -f /a/ab.env ] && . /a/ab.env
+AB_BC='androidboot.slot_suffix = "_a"'
+ab_disk() { cp --sparse=always /a/disk-ab.img $W/ab.img; }
+# 把槽 0 的镜像原样复制到槽 1（相当于两个槽装了同一个版本）
+ab_dup_slot() { dd if=$W/ab.img of=$W/ab.img bs=1M iflag=skip_bytes,count_bytes oflag=seek_bytes skip=$ROOT0_OFF seek=$ROOT1_OFF count=$V1_SIZE conv=notrunc,sparse status=none; }
+
+# T18：完整的更新流程。启动 1（槽 0，v1，根在 dm-verity 上）：先试两个应该被拒绝的包（签名后改过 manifest、没有签名），
+#      再装签名的 v2 → 写入槽 1、回读校验、准备 var、默认槽改成 1。启动 2：从槽 1（new）启动 v2，root hash 与记录一致，
+#      /var 和白名单里的 /etc 改动带过来了，不在白名单的没带；启动成功后槽 1 变成 good
+if seq_begin T18-ab-update; then
+  ab_disk
+  seq_boot b1 1500 "$BASE psltest=mark,status,install-vdc,install-vdd,install-vdb,status" "$AB_BC" - rw:ab.img bundle-v2.tar bundle-tampered.tar bundle-unsigned.tar
+  seq_expect b1 'psl_meta：第 1 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0' \
+    "dm-verity：/dev/mapper/psl_root0 → /dev/mapper/psl_root0-verity（root hash $V1_ROOT_HASH，损坏时 eio）" \
+    '根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0-verity（ro,noatime），dm-verity' '/var：lpx:psl_var0 → /dev/mapper/psl_var0' \
+    '另一个槽（1）：根 /dev/mapper/psl_root1，var /dev/mapper/psl_var1' '/etc overlay：upper 在 /var/lib/overlays/etc' \
+    'PSL-BOOTTEST mounts=/ /dev/mapper/psl_root0-verity erofs ro' 'PSL-BOOTTEST rootdev-ro=1' "$RUNNING" "$HEALTHY" \
+    'PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=ro VERITY_NAME=psl_root0-verity OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1' \
+    "PSL-BOOTTEST image=$V1_VERSION verity=V bootok=active" 'PSL-BOOTTEST status: dm-verity：已启用，没有发现损坏' \
+    'PSL-BOOTTEST update: .*签名校验失败' 'PSL-BOOTTEST install-vdc rc=1' \
+    'PSL-BOOTTEST update: .*没有签名，而这台设备装了更新公钥' 'PSL-BOOTTEST install-vdd rc=1' \
+    'PSL-BOOTTEST update: psl-update: 签名有效' 'PSL-BOOTTEST update: psl-update: 回读校验' \
+    "PSL-BOOTTEST update: psl-update: 完成：槽 1 装好了 $V1_VERSION\+v2，已设为默认槽" 'PSL-BOOTTEST install-vdb rc=0' \
+    "PSL-BOOTTEST status: 槽 1：new，未成功的启动 0 次，版本 $V1_VERSION\+v2" 'PSL-BOOTTEST status: 默认槽：1' \
+    "PSL-BOOTTEST meta=.*SLOT0_STATE=good.*SLOT1_STATE=new.*SLOT1_ROOTHASH=$V2_ROOT_HASH.*ACTIVE=1" 'PSL-BOOTTEST done'
+  seq_reject b1 "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "$SHELLERR" "$UNITERR" 'verity:.*corrupt'
+  seq_boot b2 900 "$BASE psltest=status" "$AB_BC" - rw:ab.img
+  seq_expect b2 'psl_meta：第 2 次启动，Linux 尝试 1/3（槽 1，new；默认槽 1' \
+    "dm-verity：/dev/mapper/psl_root1 → /dev/mapper/psl_root1-verity（root hash $V2_ROOT_HASH，与 psl_meta 的记录一致" \
+    '根文件系统：lpx:psl_root1 → /dev/mapper/psl_root1-verity（ro,noatime），dm-verity' '/var：lpx:psl_var1 → /dev/mapper/psl_var1' \
+    '另一个槽（0）：根 /dev/mapper/psl_root0，var /dev/mapper/psl_var0' \
+    'PSL-BOOTTEST slot: SLOTTED=1 SLOT=1 ACTIVE=1 ROOT_MODE=ro VERITY_NAME=psl_root1-verity OTHER_ROOT_DEV=/dev/mapper/psl_root0' \
+    "PSL-BOOTTEST image=$V1_VERSION\+v2 verity=V bootok=active" 'PSL-BOOTTEST carry: keep=kept drop=absent var=marker' \
+    'PSL-BOOTTEST var-old-marker=present seeded=yes' 'PSL-BOOTTEST etc=overlay var=/dev/mapper/psl_var1,ext4' "$RUNNING" "$HEALTHY" \
+    "PSL-BOOTTEST status: 槽 1：good，未成功的启动 0 次，版本 $V1_VERSION\+v2" 'PSL-BOOTTEST status: 槽 0：good' \
+    'PSL-BOOTTEST meta=.*SLOT1_STATE=good' 'PSL-BOOTTEST meta=.*SLOT1_ATTEMPTS=0' 'PSL-BOOTTEST meta=.*ACTIVE=1' 'PSL-BOOTTEST done'
+  seq_reject b2 "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "$SHELLERR" "$UNITERR" 'verity:.*corrupt' '回退：'
+  # machine-id 在白名单里：更新前后必须是同一个
+  m1=$(sed -n 's/.*PSL-BOOTTEST image=.* mid=\([0-9a-f]\{32\}\)$/\1/p' /logs/$SEQ.b1.log | head -1); m2=$(sed -n 's/.*PSL-BOOTTEST image=.* mid=\([0-9a-f]\{32\}\)$/\1/p' /logs/$SEQ.b2.log | head -1)
+  [ -n "$m1" ] && [ "$m1" = "$m2" ] || { echo "   machine-id 更新前后不同：$m1 / $m2"; SEQ_OK=0; }
+  seq_end
+fi
+
+# T19：新槽启动失败 → 自动回退。默认槽 1 是新装的（new），槽 0 是好的。前两次启动用 psl.init=/usr/bin/false 让 PID 1 立刻退出
+#      （内核 panic → 重启），上限设成 2。第三次启动：槽 1 试满 → 标成 bad → 回到槽 0；启动成功后默认槽改回 0
+if seq_begin T19-ab-rollback; then
+  ab_disk; ab_dup_slot
+  C="$BASE psl.meta=lpx:psl_meta_new1 psl.max_attempts=2"
+  seq_boot b1 300 "$C psl.init=/usr/bin/false" "$AB_BC" - rw:ab.img
+  seq_expect b1 'psl_meta：第 1 次启动，Linux 尝试 1/2（槽 1，new；默认槽 1' '根文件系统：lpx:psl_root1 → /dev/mapper/psl_root1-verity' 'switch_root → lpx:psl_root1' 'Kernel panic'
+  seq_boot b2 300 "$C psl.init=/usr/bin/false" "$AB_BC" - rw:ab.img
+  seq_expect b2 'psl_meta：第 2 次启动，Linux 尝试 2/2（槽 1，new；默认槽 1' 'switch_root → lpx:psl_root1' 'Kernel panic'
+  seq_boot b3 900 "$C psltest=status" "$AB_BC" - rw:ab.img
+  seq_expect b3 '槽 1（新装的）已连续 2 次没有启动成功（上限 2）：标记为 bad' '回退：默认槽 1 不可启动（bad），这次用槽 0' \
+    'psl_meta：第 3 次启动，Linux 尝试 1/2（槽 0，good；默认槽 1' '根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0-verity' '/var：lpx:psl_var0 → /dev/mapper/psl_var0' \
+    'PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=1 ROOT_MODE=ro VERITY_NAME=psl_root0-verity' "$RUNNING" \
+    'PSL-BOOTTEST status: 默认槽：0' 'PSL-BOOTTEST status: 槽 1：bad.*上次被跳过的原因 attempts' 'PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次' \
+    'PSL-BOOTTEST meta=.*SLOT1_STATE=bad' 'PSL-BOOTTEST meta=.*ACTIVE=0' 'PSL-BOOTTEST done'
+  seq_reject b3 "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "$SHELLERR" "$UNITERR"
+  seq_end
+fi
+
+# T20：dm-verity 发现损坏 → 同一次启动里换槽。两个槽都是好的（同一个镜像），槽 0 的第 0 块里改一个字节
+#      （erofs 自己不用这块的前 1024 字节，所以只有 verity 会发现）：verity 表能建，挂载时读第 0 块失败 → 槽 0 记为不可用 →
+#      当场改用槽 1，不用再重启；启动成功后默认槽改成 1
+if seq_begin T20-ab-verity-corrupt; then
+  ab_disk; ab_dup_slot
+  printf '\377' | dd of=$W/ab.img bs=1 seek=$((ROOT0_OFF + 16)) conv=notrunc status=none
+  seq_boot b1 900 "$BASE psl.meta=lpx:psl_meta_ab2 psl.rootwait=2 psltest=status" "$AB_BC" - rw:ab.img
+  seq_expect b1 'dm-verity：/dev/mapper/psl_root0 → /dev/mapper/psl_root0-verity' 'verity: .*data block 0 is corrupted' \
+    'lpx:psl_root0（/dev/mapper/psl_root0-verity）挂不上（dm-verity 发现损坏时就是这样' '槽 0 的根不可用（root-unusable）' \
+    '回退：默认槽 0 不可启动' '改用槽 1' '根文件系统：lpx:psl_root1 → /dev/mapper/psl_root1-verity（ro,noatime），dm-verity' \
+    'PSL-BOOTTEST slot: SLOTTED=1 SLOT=1 ACTIVE=0 ROOT_MODE=ro VERITY_NAME=psl_root1-verity OTHER_ROOT_DEV=/dev/mapper/psl_root0' \
+    'verity=V bootok=active' "$RUNNING" 'PSL-BOOTTEST status: 默认槽：1' 'PSL-BOOTTEST status: 槽 0：good，未成功的启动 3 次.*原因 root-unusable' \
+    'PSL-BOOTTEST meta=.*SLOT0_ATTEMPTS=3' 'PSL-BOOTTEST meta=.*ACTIVE=1' 'PSL-BOOTTEST done'
+  seq_reject b1 "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "$SHELLERR" "$UNITERR"
+  seq_end
+fi
+
+# T21：两个槽都不能用 → 回 Android，交接必须干净（dm-linear、dm-verity 都要拆掉）。
+#      槽 0 在 psl_meta 里记录的 root hash 和镜像头里的不一样（镜像被换过或写错了），槽 1 是 bad
+run_test T21-ab-none-android 300 "$BASE psl.meta=lpx:psl_meta_badhash psl.rootwait=2 psl.fallback-timeout=0" "$AB_BC" fake-android.cpio.lz4 disk-ab.img -- \
+  '槽 0 的 root hash 与 psl_meta 记录的不符（镜像头 [0-9a-f]{64}，记录 0{64}）' '槽 0 的根不可用（root-unusable）' \
+  '回到 Android：所有根文件系统候选都不可用' "$CLEAN_HANDOFF" 'FAKE-ANDROID-INIT pid=1 self=/init argv=\[\]$' 'FAKE-ANDROID-INIT newroot_mounted=0 dm=0' -- \
+  'Kernel panic' "$SHELLERR" 'blockdev_ro：' 'switch_root →' '改用槽 1'
 
 # D1（诊断，只在点名时运行）：同一个 rootfs 在不同内核变体上看 systemd 的 .device 单元是否正常
 #   KDIR=out/test-kernel-{base,fhandle,devtmpfs} run-tests.sh D1-device-units

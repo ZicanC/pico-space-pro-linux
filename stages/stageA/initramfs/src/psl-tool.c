@@ -11,6 +11,9 @@
  *                                                       和 lpmap、fs_mgr 一样读当前槽的元数据
  *   psl-tool vabstatus <misc-blockdev>                  读 misc 里 AOSP 的 Virtual A/B 消息（偏移 32 KiB），
  *                                                       输出 none/unknown/snapshotted/merging/cancelled/absent
+ *   psl-tool verityinfo <blockdev>                      读 PSL 槽镜像的 verity 头（erofs 之后的那一块），检查后输出 KEY=VALUE
+ *   psl-tool veritymap <blockdev> <name> [eio|restart|panic]
+ *                                                       按 verity 头建只读的 dm-verity 设备 /dev/mapper/<name>
  *   psl-tool dmremove <name>...                         删除映射
  *   psl-tool reboot  [arg]                              reboot(2) RESTART2，arg 如 bootloader / recovery
  *   psl-tool keyheld <keycode>                          任一 /dev/input/event* 上该键正按下则返回 0
@@ -27,6 +30,7 @@
 #include <stddef.h>
 #include <dirent.h>
 #include <linux/dm-ioctl.h>
+#include <linux/fs.h>
 #include <linux/input.h>
 #include <linux/reboot.h>
 #include <stdint.h>
@@ -301,18 +305,50 @@ static int dm_remove_name(int ctl, const char *name)
 /* 先在用户态把整张 dm 表建好、检查完，再 DM_DEV_CREATE；之后任何一步失败都删掉刚建的设备。
  * 留下的空 dm 设备会占住名字：原厂第一阶段 init 给 slot 元数据里的每个逻辑分区建同名 dm 设备，
  * 名字被占用（EBUSY）就 FATAL 重启。 */
+/* 表已经在用户态建好：建设备 → 装表 → 恢复 → 建 /dev/mapper 节点，输出 "<name> <major>:<minor>"。
+ * 任何一步失败都删掉刚建的设备（留下的空设备会占住名字）。 */
+static int dm_commit(struct dm_ioctl *io, const char *name)
+{
+	int ctl, created = 0, rc = 1;
+	struct dm_ioctl c;
+	ctl = open("/dev/mapper/control", O_RDWR | O_CLOEXEC);
+	if (ctl < 0) return die("打开 /dev/mapper/control 失败");
+	dm_init(&c, sizeof(c), name);
+	if (ioctl(ctl, DM_DEV_CREATE, &c)) { die("DM_DEV_CREATE"); goto out; }
+	created = 1;
+	if (ioctl(ctl, DM_TABLE_LOAD, io)) { die("DM_TABLE_LOAD"); goto out; }
+	dm_init(&c, sizeof(c), name);
+	if (ioctl(ctl, DM_DEV_SUSPEND, &c)) { die("DM_DEV_SUSPEND(resume)"); goto out; }
+	dev_t d = c.dev;
+	mkdir("/dev/mapper", 0755);
+	char path[300];
+	snprintf(path, sizeof(path), "/dev/mapper/%s", name);
+	if (access(path, F_OK) != 0) mknod(path, S_IFBLK | 0600, makedev(major(d), minor(d)));
+	printf("%s %u:%u\n", name, major(d), minor(d));
+	rc = 0;
+out:
+	if (rc && created) {
+		int e = errno;
+		if (dm_remove_name(ctl, name)) fprintf(stderr, "psl-tool: 回滚：删除 %s 失败: %s\n", name, strerror(errno));
+		errno = e;
+	}
+	close(ctl);
+	return rc;
+}
+
 static int dm_map(dev_t superdev, struct lp *lp, struct lp_partition *p, const char *name)
 {
 	/* 每个 target：dm_target_spec（40 字节）+ "MAJ:MIN 扇区" 参数，对齐到 8 字节，64 字节足够 */
 	size_t sz = sizeof(struct dm_ioctl) + (size_t)p->num_extents * (sizeof(struct dm_target_spec) + 64) + 64;
 	char *buf = calloc(1, sz);
 	struct dm_ioctl *io = (void *)buf;
-	int ctl = -1, created = 0, rc = 1;
+	int rc = 1;
 	if (!buf) { die("内存不足"); goto out; }
 
 	dm_init(io, sz, name);
 	/* 和 Android fs_mgr 一样按分区属性决定只读；PSL_LP_FORCE_RO=1 时全部只读 */
-	if ((p->attributes & LP_ATTR_READONLY) || getenv("PSL_LP_FORCE_RO")) io->flags = DM_READONLY_FLAG;
+	/* PSL_LP_FORCE_RW=1：不管 LP 的只读属性，可写映射（只给 PSL 自己的非活动槽用；FORCE_RO 优先） */
+	if (getenv("PSL_LP_FORCE_RO") || ((p->attributes & LP_ATTR_READONLY) && !getenv("PSL_LP_FORCE_RW"))) io->flags = DM_READONLY_FLAG;
 	if (!(io->flags & DM_READONLY_FLAG) && !lp_extents_sane(lp, p)) goto out;
 	size_t off = sizeof(*io);
 	uint64_t start = 0;
@@ -339,29 +375,8 @@ static int dm_map(dev_t superdev, struct lp *lp, struct lp_partition *p, const c
 		t->next = len; off += len; start += x->num_sectors; io->target_count++;
 	}
 
-	ctl = open("/dev/mapper/control", O_RDWR | O_CLOEXEC);
-	if (ctl < 0) { die("打开 /dev/mapper/control 失败"); goto out; }
-	struct dm_ioctl c;
-	dm_init(&c, sizeof(c), name);
-	if (ioctl(ctl, DM_DEV_CREATE, &c)) { die("DM_DEV_CREATE"); goto out; }
-	created = 1;
-	if (ioctl(ctl, DM_TABLE_LOAD, io)) { die("DM_TABLE_LOAD"); goto out; }
-	dm_init(&c, sizeof(c), name);
-	if (ioctl(ctl, DM_DEV_SUSPEND, &c)) { die("DM_DEV_SUSPEND(resume)"); goto out; }
-	dev_t d = c.dev;
-	mkdir("/dev/mapper", 0755);
-	char path[300];
-	snprintf(path, sizeof(path), "/dev/mapper/%s", name);
-	if (access(path, F_OK) != 0) mknod(path, S_IFBLK | 0600, makedev(major(d), minor(d)));
-	printf("%s %u:%u\n", name, major(d), minor(d));
-	rc = 0;
+	rc = dm_commit(io, name);
 out:
-	if (rc && created) {
-		int e = errno;
-		if (dm_remove_name(ctl, name)) fprintf(stderr, "psl-tool: 回滚：删除 %s 失败: %s\n", name, strerror(errno));
-		errno = e;
-	}
-	if (ctl >= 0) close(ctl);
 	free(buf);
 	return rc;
 }
@@ -382,6 +397,130 @@ static int cmd_lpmap(int argc, char **argv, int exact)
 		char name[64]; snprintf(name, sizeof(name), "%.36s", p->name);
 		if (dm_map(st.st_rdev, &lp, p, name)) rc = 1;
 	}
+	return rc;
+}
+
+/* ---------- dm-verity（PSL 槽镜像：erofs + PSL verity 头 + veritysetup 哈希树，见 rootfs 的 mkverity）---------- */
+#define EROFS_SB_OFF 1024
+#define EROFS_MAGIC  0xE0F5E1E2u
+#define VBLOCK 4096
+struct verity {
+	uint64_t data_blocks, hash_start, image_bytes;
+	char salt[129], root[65];
+};
+static int is_hex(const char *s, size_t minlen, size_t maxlen)
+{
+	size_t n = strlen(s);
+	if (n < minlen || n > maxlen || (n & 1)) return 0;
+	for (; *s; s++) if (!((*s >= '0' && *s <= '9') || (*s >= 'a' && *s <= 'f'))) return 0;
+	return 1;
+}
+/* 在头里找 "key=" 开头的一行，值复制到 out（去掉换行）。找不到返回 0 */
+static int hdr_get(const char *hdr, const char *key, char *out, size_t outsz)
+{
+	size_t kl = strlen(key);
+	for (const char *p = hdr; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL) {
+		if (!strncmp(p, key, kl) && p[kl] == '=') {
+			const char *v = p + kl + 1, *e = strchr(v, '\n');
+			size_t n = e ? (size_t)(e - v) : strlen(v);
+			if (n >= outsz) return 0;
+			memcpy(out, v, n); out[n] = 0;
+			return 1;
+		}
+	}
+	return 0;
+}
+static int hdr_u64(const char *hdr, const char *key, uint64_t *out)
+{
+	char v[32], *end;
+	if (!hdr_get(hdr, key, v, sizeof(v)) || !v[0] || strlen(v) > 18) return 0;
+	for (char *p = v; *p; p++) if (*p < '0' || *p > '9') return 0;
+	*out = strtoull(v, &end, 10);
+	return *end == 0;
+}
+/* 读并检查 verity 头。返回 0 = 可用；1 = 不是带 verity 的 PSL 槽镜像或头不合法（原因写到 stderr） */
+static int verity_read(int fd, struct verity *v)
+{
+	uint8_t sb[128];
+	char hdr[VBLOCK + 1], tmp[32];
+	uint64_t devsize = 0, dbs = 0, hbs = 0, d;
+	errno = 0;
+	if (ioctl(fd, BLKGETSIZE64, &devsize)) {            /* 普通文件（测试）：用文件大小 */
+		struct stat st;
+		if (fstat(fd, &st)) return die("读设备大小失败");
+		devsize = (uint64_t)st.st_size;
+	}
+	errno = 0;
+	if (pread_all(fd, sb, sizeof(sb), EROFS_SB_OFF)) return die("读 erofs 超级块失败");
+	errno = 0;
+	uint32_t magic, blocks;
+	memcpy(&magic, sb, 4); memcpy(&blocks, sb + 36, 4);
+	if (magic != EROFS_MAGIC) return die("不是 erofs");
+	if (sb[12] < 9 || sb[12] > 16) return die("erofs 块大小不合理");
+	d = (uint64_t)blocks << sb[12];
+	if (!d || d % VBLOCK || d + 3 * (uint64_t)VBLOCK > devsize) return die("erofs 之后放不下 verity 头");
+	if (pread_all(fd, hdr, VBLOCK, (off_t)d)) return die("读 verity 头失败");
+	errno = 0;
+	hdr[VBLOCK] = 0;
+	if (strncmp(hdr, "PSLVERITY1\n", 11)) return die("没有 PSL verity 头");
+	memset(v, 0, sizeof(*v));
+	if (!hdr_u64(hdr, "data_blocks", &v->data_blocks) || !hdr_u64(hdr, "hash_start_block", &v->hash_start) ||
+	    !hdr_u64(hdr, "image_bytes", &v->image_bytes) || !hdr_u64(hdr, "data_block_size", &dbs) ||
+	    !hdr_u64(hdr, "hash_block_size", &hbs) || !hdr_get(hdr, "algorithm", tmp, sizeof(tmp)) ||
+	    !hdr_get(hdr, "salt", v->salt, sizeof(v->salt)) || !hdr_get(hdr, "root_hash", v->root, sizeof(v->root)))
+		return die("verity 头缺少字段");
+	if (dbs != VBLOCK || hbs != VBLOCK || strcmp(tmp, "sha256")) return die("verity 头：只支持 4096 字节块和 sha256");
+	if (!is_hex(v->root, 64, 64) || !is_hex(v->salt, 2, 128)) return die("verity 头：root_hash 或 salt 不是十六进制");
+	if (v->data_blocks * VBLOCK != d) return die("verity 头：data_blocks 与 erofs 大小不符");
+	if (v->image_bytes % VBLOCK || v->image_bytes > devsize) return die("verity 头：镜像比设备大");
+	if (v->hash_start != v->data_blocks + 2 || v->hash_start >= v->image_bytes / VBLOCK) return die("verity 头：hash_start_block 不合理");
+	return 0;
+}
+static int cmd_verityinfo(char **argv)
+{
+	struct verity v;
+	int fd = open(argv[2], O_RDONLY | O_CLOEXEC);
+	if (fd < 0) return die(argv[2]);
+	int rc = verity_read(fd, &v);
+	close(fd);
+	if (rc) return 1;
+	printf("data_blocks=%" PRIu64 "\nhash_start_block=%" PRIu64 "\nimage_bytes=%" PRIu64 "\nalgorithm=sha256\nsalt=%s\nroot_hash=%s\n",
+	       v.data_blocks, v.hash_start, v.image_bytes, v.salt, v.root);
+	return 0;
+}
+static int cmd_veritymap(int argc, char **argv)
+{
+	struct verity v;
+	struct stat st;
+	const char *mode = argc > 4 ? argv[4] : "eio", *opt = "";
+	if (!strcmp(mode, "restart")) opt = " 1 restart_on_corruption";
+	else if (!strcmp(mode, "panic")) opt = " 1 panic_on_corruption";
+	else if (strcmp(mode, "eio")) { errno = 0; return die("模式只能是 eio、restart、panic"); }
+	int fd = open(argv[2], O_RDONLY | O_CLOEXEC);
+	if (fd < 0) return die(argv[2]);
+	if (fstat(fd, &st) || !S_ISBLK(st.st_mode)) { close(fd); errno = 0; return die("veritymap 需要块设备"); }
+	int rc = verity_read(fd, &v);
+	close(fd);
+	if (rc) return 1;
+	size_t sz = sizeof(struct dm_ioctl) + sizeof(struct dm_target_spec) + 512;
+	char *buf = calloc(1, sz);
+	if (!buf) return die("内存不足");
+	struct dm_ioctl *io = (void *)buf;
+	dm_init(io, sz, argv[3]);
+	io->flags = DM_READONLY_FLAG;
+	io->target_count = 1;
+	struct dm_target_spec *t = (void *)(buf + sizeof(*io));
+	char *params = (char *)(t + 1);
+	t->sector_start = 0; t->length = v.data_blocks * (VBLOCK / 512);
+	strcpy(t->target_type, "verity");
+	/* 版本 1，数据设备和哈希设备是同一个；数据块、哈希块都是 4096 */
+	int n = snprintf(params, 500, "1 %u:%u %u:%u %d %d %" PRIu64 " %" PRIu64 " sha256 %s %s%s",
+	                 major(st.st_rdev), minor(st.st_rdev), major(st.st_rdev), minor(st.st_rdev), VBLOCK, VBLOCK,
+	                 v.data_blocks, v.hash_start, v.root, v.salt, opt);
+	if (n < 0 || n >= 500) { free(buf); errno = 0; return die("dm 表缓冲区不够"); }
+	t->next = (sizeof(*t) + (size_t)n + 1 + 7) & ~(size_t)7;
+	rc = dm_commit(io, argv[3]);
+	free(buf);
 	return rc;
 }
 
@@ -479,8 +618,10 @@ int main(int argc, char **argv)
 	if (argc >= 5 && !strcmp(argv[1], "lpmap")) return cmd_lpmap(argc, argv, 0);
 	if (argc >= 5 && !strcmp(argv[1], "lpmapx")) return cmd_lpmap(argc, argv, 1);
 	if (argc >= 3 && !strcmp(argv[1], "vabstatus")) return cmd_vabstatus(argc, argv);
+	if (argc == 3 && !strcmp(argv[1], "verityinfo")) return cmd_verityinfo(argv);
+	if (argc >= 4 && !strcmp(argv[1], "veritymap")) return cmd_veritymap(argc, argv);
 	if (argc >= 3 && !strcmp(argv[1], "dmremove")) return cmd_dmremove(argc, argv);
 	if (argc >= 2 && !strcmp(argv[1], "reboot")) return cmd_reboot(argc, argv);
-	fprintf(stderr, "用法: psl-tool lplist <super> [slot] | lpmap <super> <slot> <name>... | lpmapx <super> <slot> <name>... | vabstatus <misc> | dmremove <name>... | reboot [arg] | keyheld <code>\n");
+	fprintf(stderr, "用法: psl-tool lplist <super> [slot] | lpmap <super> <slot> <name>... | lpmapx <super> <slot> <name>... | vabstatus <misc> | verityinfo <dev> | veritymap <dev> <name> [eio|restart|panic] | dmremove <name>... | reboot [arg] | keyheld <code>\n");
 	return 64;
 }

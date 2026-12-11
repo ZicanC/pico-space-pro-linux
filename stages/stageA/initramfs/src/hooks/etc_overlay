@@ -1,18 +1,18 @@
 # shellcheck shell=sh
 # SPDX-License-Identifier: GPL-2.0-only
 # 参照 SteamOS 的 etc_overlay：/var 来自 var 分区（SteamOS 是按槽的 var-A/var-B，PSL 是 super 里的
-# psl_var0/psl_var1，用 lpx: 精确名，见 psl.var；也可以是 label:/part:），/etc 是 overlayfs：lower = 只读根的 /etc，upper/work 在
+# psl_var0/psl_var1：psl.var 里的 %s 换成当前槽号；也可以是 label:/part:），/etc 是 overlayfs：lower = 只读根的 /etc，upper/work 在
 # /var/lib/overlays/etc。另可挂一个各槽共用的 /home。
 # 默认（开发用 rw 根、没配置 psl.var）什么都不做。原厂 GKI 有 OVERLAY_FS、EXT4、EROFS。
 run_latehook() {
-	local r cand dev want=0 O tmpv
-	VAR_DEV=
+	local r cand dev want=0 O tmpv varspec
+	VAR_DEV=; varspec=$(slot_spec "${PSL_VAR:-}")
 	case "${PSL_ETC_OVERLAY:-auto}" in
 	1|yes) want=1;;
-	auto) [ "${PSL_ROOT_MODE:-rw}" = ro ] && want=1;;
+	auto) [ "$ROOT_MODE" = ro ] && want=1;;
 	esac
-	if [ -n "${PSL_VAR:-}" ]; then
-		if r=$(wait_for_spec "$PSL_VAR" "${PSL_VARWAIT:-5}"); then
+	if [ -n "$varspec" ]; then
+		if r=$(wait_for_spec "$varspec" "${PSL_VARWAIT:-5}"); then
 			cand=${r%%|*}; dev=${r#*|}
 			tmpv=$R/mnt/var
 			mkdir -p "$tmpv"
@@ -26,10 +26,10 @@ run_latehook() {
 				warn "挂载 /var（$dev）失败"
 			fi
 		else
-			log "没有找到 var 分区（$PSL_VAR），/var 留在根文件系统里"
+			log "没有找到 var 分区（$varspec），/var 留在根文件系统里"
 		fi
 	fi
-	if [ "${PSL_ROOT_MODE:-rw}" = ro ] && [ -z "$VAR_DEV" ]; then
+	if [ "$ROOT_MODE" = ro ] && [ -z "$VAR_DEV" ]; then
 		tmpv=$R/mnt/var
 		mkdir -p "$tmpv"
 		mount -t tmpfs -o mode=0755,nosuid,nodev,size=25% varvol "$tmpv"

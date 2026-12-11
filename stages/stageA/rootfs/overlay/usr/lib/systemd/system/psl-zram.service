@@ -3,7 +3,7 @@ Description=PSL zram swap (no device units: stock GKI has no devtmpfs)
 Documentation=file:///usr/lib/psl/README
 DefaultDependencies=no
 # 不能 After=local-fs.target：tmp.mount 是 After=swap.target、Before=local-fs.target，会成环。
-# 用到的 zramctl/mkswap/swapon 都在根文件系统上（initramfs 已经挂好）
+# 用到的 mkswap/swapon 都在根文件系统上（initramfs 已经挂好）。zram-swap start 是幂等的，可以放心重试
 After=psl-devnodes.service
 Before=swap.target shutdown.target
 Conflicts=shutdown.target

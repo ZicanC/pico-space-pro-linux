@@ -2,7 +2,10 @@ PICO Space Pro Linux（阶段 A）运行时辅助文件。
 - mdev-daemon / psl-devnodes.service：原厂 GKI 没有 devtmpfs，由 busybox mdev 创建 /dev 节点。
 - initramfs 日志：/run/psl/initramfs.log、modules.log、state；启动后复制到 /var/log/psl/。
   psl_meta 分区存在时，最近 5 次的日志也在 /run/psl/meta/logs/（回 Android 的那几次也有）。
-- bootstate / psl-next-boot / psl-boot-success.service：psl_meta 里的一次性启动目标和连续失败计数。
+- bootstate / psl-next-boot / psl-boot-success.service：psl_meta 里的一次性启动目标、A/B 槽的状态和失败计数。
+- psl-update：A/B 系统更新（status / install / activate / rollback / verify）。两个槽是 super 里的 psl_root0/1（erofs + dm-verity）
+  和 psl_var0/1；选槽和回退由 initramfs 做。update-keep.conf 是更新时保留的 /etc 路径；更新公钥放 /etc/psl/update-keys/*.pem。
+- mkverity / mkupdate：生成槽镜像和更新包（构建机上用）。image-info：这个镜像的版本和兼容标识。
 - usb-gadget / psl-usb-gadget.service：有 UDC 时建 NCM（172.16.42.1）+ ACM（ttyGS0）调试 gadget。
 - psl-factory-reset：请求下次启动时清空 psl_var（和 psl_home）。
 - thermal-guard / psl-thermal-guard.service：没有 Android thermal-engine 时的最低限度温控（风扇拉满、限频、过热关机）。

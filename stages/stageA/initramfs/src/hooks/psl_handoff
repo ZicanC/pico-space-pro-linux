@@ -5,11 +5,15 @@ run_cleanuphook() {
 	local p
 	{
 		echo "PSL_VERSION=$PSL_VERSION"; echo "ROOT_CAND=$ROOT_CAND"; echo "ROOT_DEV=$ROOT_DEV"
-		echo "ROOT_MODE=${PSL_ROOT_MODE:-rw}"; echo "VAR_DEV=${VAR_DEV:-}"; echo "SLOT_SUFFIX=$SLOT_SUFFIX"
+		echo "ROOT_MODE=$ROOT_MODE"; echo "VAR_DEV=${VAR_DEV:-}"; echo "SLOT_SUFFIX=$SLOT_SUFFIX"
 		echo "MODULES_OK=$MOD_OK"; echo "MODULES_FAIL=$MOD_FAIL"; echo "MODULES_BLOCKED=$MOD_SKIP"; echo "MODULES_DEFERRED=$MOD_DEFER"
 		echo "ANDROID_MODE=$ANDROID_MODE"; echo "FIRMWARE_PATH=$(cat /sys/module/firmware_class/parameters/path 2>/dev/null)"
 		echo "NO_DEVTMPFS=$NO_DEVTMPFS"; echo "DLKM_DONE=$DLKM_DONE"; echo "BLOCKDEV_LOCKED=${BLOCKDEV_LOCKED:-0}"
 		echo "META=$(grep -q " $R/meta " /proc/mounts && echo mounted || echo none)"
+		# A/B（README §11）：这次启动的槽、默认槽、dm-verity 设备、给 psl-update 预先映射好的另一个槽
+		echo "SLOTTED=$SLOTTED"; echo "SLOT=$SLOT"; echo "ACTIVE=$ACTIVE"
+		echo "VERITY_NAME=$VERITY_NAME"; echo "VERITY_ROOT_HASH=$VERITY_ROOT"
+		echo "OTHER_SLOT=$((1 - SLOT))"; echo "OTHER_ROOT_DEV=$OTHER_ROOT_DEV"; echo "OTHER_VAR_DEV=$OTHER_VAR_DEV"
 	} > "$R/state"
 	[ "$NO_DEVTMPFS" = 1 ] && : > "$R/no-devtmpfs"
 	# 运行中内核的关键配置（OTA 换了内核时能看出差别），给 rootfs 里的单元做条件用

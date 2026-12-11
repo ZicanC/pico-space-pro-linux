@@ -16,6 +16,8 @@
 | QEMU 场景 | 主线 6.12.58 测试内核，配置逐项对齐原厂 GKI（没有 devtmpfs、fhandle、user/pid ns、autofs、VT、AF_ALG、NF_TABLES、SYSVIPC、dm-zero；usermode helper 全禁；panic_on_oops；SELinux），17 个场景（含 4096 字节逻辑扇区的 T17）；另用**真实的原厂 vendor ramdisk + 原厂第一阶段 init** 验证交接（仅本地），见 §8。 |
 | 对抗式代码审查 | 5 个只读审查代理（Android 回退、busybox ash 语义、数据安全、rootfs 单元、psl-tool）各自找问题，每组再由一个代理逐条反驳核实：47 条里 39 条成立，去重后约 30 个问题，**全部修复并补了测试**。最严重的是“回 Android 时 `/run` 卸不掉 → 原厂 init 的 SwitchRoot 会 FATAL 重启进 bootloader”（伪 init 测试原来没查出来，现在 9 个回退场景都要求交接时除 `/` 外没有任何挂载），见 §8.6。 |
 | 参考 Steam Frame | 按专题通读 SteamFrameOS（Valve Steam Frame 恢复镜像的分析和研究虚拟机），130 条做法逐条对照阶段 A 并核实：分区与更新、启动链与 initramfs、内核与低延迟、高通固件、虚拟机测试、其它。阶段 A 原有的 SteamOS 式结构（钩子、只读根 + var + /etc overlay、启动计数、块层只读锁）在 §4 里逐项对应；本次新采用 6 个小改动（4K 扇区测试和 4 KiB 块 ext4、启动成功要求目标 active、补建家目录、WLAN 固定 MAC 策略、RT 不默认拉满频率、telnet 救援提示），其余标明“以后”和对应阶段，见 §4。 |
+| A6 只读根 + A/B 更新 | 槽镜像 = erofs + dm-verity 哈希树（文件名仍是 `psl-rootfs-aarch64.erofs`，可复现）；initramfs 里选槽、计数、建 verity、失败回退到另一个槽，都不行再回 Android；`psl-update` 写入非活动槽、回读校验、切换、启动成功后确认；更新包可签名（Ed25519）。4 个新的 QEMU 场景（完整更新、新槽失败回退、verity 发现损坏当场换槽、两个槽都不可用回 Android）。只在 QEMU 里验证，见 §11。 |
+| devtools 发现的 3 个问题 | `[aur]` 源、镜像被原地改写、zram 脚本不能重复执行：都修了根因并加了回归测试，见 §12。 |
 | 最大风险 | ① bootloader 能否解锁（ABL 只见 `oem unlock-token`）；② userdata 有元数据加密，Linux 读不了，PSL 也拒绝写它；③ Android OTA 会替换 init_boot（PSL 随之消失，需要重刷）；④ Linux 下没有 Android 的温控，PSL 只有最低限度的守护（必须真机调）。 |
 
 ## 2. 目录
@@ -30,8 +32,9 @@ work/stageA/
 │   ├── packages.txt              顶层包列表（含“刻意不装”的理由）
 │   ├── packages.lock             依赖闭包：repo/名字/版本/文件名/sha256 + 同步数据库 sha256
 │   ├── rootfs.conf               镜像站、卷标、固定 UUID、大小、默认用户
-│   ├── overlay/                  放进镜像的配置和 PSL 单元（见 §5.3）
-│   ├── build-rootfs.sh / verify-rootfs.sh / in-container/
+│   ├── overlay/                  放进镜像的配置和 PSL 单元（见 §5.3），含 A/B 更新工具 psl-update、mkverity、mkupdate（§11）
+│   ├── build-rootfs.sh / verify-rootfs.sh / in-container/（publish.sh：原子发布产物，§12）
+│   ├── make-update-bundle.sh     从 out/rootfs 的槽镜像生成更新包（可选签名）
 ├── initramfs/                    A2
 │   ├── initramfs.conf            版本、固定时间戳、Debian 快照、钩子顺序、init_boot 头参数
 │   ├── src/init                  阶段运行器（38 行）
@@ -54,7 +57,8 @@ work/stageA/
 
 ```bash
 rootfs/build-rootfs.sh --relock     # 仅在要更新包版本时
-rootfs/build-rootfs.sh              # 按锁重建（约 40 秒）：ext4 + erofs
+rootfs/build-rootfs.sh              # 按锁重建（约 40 秒）：ext4 + erofs（带 dm-verity 哈希树的槽镜像）
+rootfs/make-update-bundle.sh        # 可选：生成 psl-update 用的更新包（--key 私钥.pem 则签名）
 rootfs/verify-rootfs.sh             # 容器验证（约 3 分钟）
 initramfs/build-initramfs.sh        # initramfs + local-only/init_boot.psl.img
 initramfs/test/stock-dryrun.sh      # 原厂模块列表干跑
@@ -351,6 +355,8 @@ A1 自编内核时（`CONFIG_DEVTMPFS`、`FHANDLE`、`USER_NS` 等）可以去�
 
 ## 8. 验证记录
 
+> 2026-12-11 更新：加入 A6 和 §12 的修复之后整套重跑（`./run-all.sh`，`logs/run-all.summary`），全部通过；下面的哈希和项数已是这一轮的。ash 单元测试现在是 31 项。
+
 最后一次完整运行：2026-12-10 18:42–18:56，`./run-all.sh` 一条命令跑完 rootfs 构建两次（比对）→ `verify-rootfs` → `build-initramfs`（含 SHA-256 自检和 ash 单元测试）→ `psl-tool-test` → `make-assets` → `run-tests` → `local-stock-handoff`，总结在 `logs/run-all.summary`；之后又单独构建一次 initramfs 比对哈希（全部在 Docker Desktop arm64 上；日志在 `logs/`）。
 
 ### 8.1 rootfs 可复现（A3）
@@ -359,14 +365,14 @@ A1 自编内核时（`CONFIG_DEVTMPFS`、`FHANDLE`、`USER_NS` 等）可以去�
 
 | 产物 | sha256 | 说明 |
 |---|---|---|
-| `psl-rootfs-aarch64.ext4` | `b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372` | 4 GiB 稀疏，卷标 `pslroot`，固定 UUID `…e301` |
-| `psl-rootfs-aarch64.erofs` | `d5d1435636e4aca572ff74927b9184ef3d54967130093a8263120a172e4897db` | 391,536,640 字节，lz4hc，卷标 `pslroot-ro` |
+| `psl-rootfs-aarch64.ext4` | `fcb04589831ff9cf2309deb537b3e86a86c6953886f5369afd3c71230ad84712` | 4 GiB 稀疏，卷标 `pslroot`，固定 UUID `…e301` |
+| `psl-rootfs-aarch64.erofs` | `e03785bbbc92012f9e04dcb7b06a071a36e33b2390b9b9034c2ebf0b3cbc0e90` | 394,649,600 字节（erofs 391,553,024 + dm-verity 哈希树，§11.2），lz4hc，卷标 `pslroot-ro`，root hash `14ece7f3…d504d901` |
 
 177 个包、展开约 772 MiB；`SOURCE_DATE_EPOCH=1796926872`（锁定包里最新的构建时间）；`stock_modules=0`（不含任何原厂文件）、`dev_autologin=1`（开发镜像）。
 
 ### 8.2 rootfs 容器验证
 
-`logs/verify-rootfs.log`：**62 项全部通过**。包括：SHA256SUMS 与 e2fsck；包数量与清单一致、`pacman -Dk`、`pacman -Qkk`（所有包文件完整性，只允许我们改过的 `/etc` 备份文件和规范化的 mtime）；动态链接；pacman 库位置；没有 iwd/lvm2/i2c-tools/man-db/linux-firmware；屏蔽的单元；getty/wpa_supplicant 的覆盖单元与软件包相比只差设备依赖那几行、生成器可重复且遇到格式变化会拒绝；zram 脚本不用 zramctl；PSL 单元与工具；参照 Steam Frame 的小改动（Requisite、补建家目录——实际删掉 /home/psl 再补建并检查属主和权限、MAC 策略、uclamp）；sysctl、journald；温控守护的分级测试和按顺序喂温度的状态机测试（CRIT 后恢复 CPU/GPU 限频、关机兜底在服务 cgroup 之外）；开发/正式镜像的登录与 sudo 设置；core 目录权限；pacman 联网（锁定镜像站）；erofs 与 ext4 逐文件一致（29,708 个文件）；`systemd-nspawn` 启动到 multi-user，**状态 running（没有失败的单元）**，用户空间 2.2 秒，并且 systemd 对任何单元文件都没有诊断输出、没有排序环。（容器里的 `console-getty` 会在 `/dev/console` 上 vhangup，曾经把测试输出截断，所以测试时屏蔽它、结果另写进镜像里的文件。）
+`logs/verify-rootfs.log`：**72 项全部通过**（2026-12-11；比上一轮多的 10 项是 §12 的回归测试和 §11 的槽镜像、更新工具检查）。包括：SHA256SUMS 与 e2fsck；包数量与清单一致、`pacman -Dk`、`pacman -Qkk`（所有包文件完整性，只允许我们改过的 `/etc` 备份文件和规范化的 mtime）；动态链接；pacman 库位置；没有 iwd/lvm2/i2c-tools/man-db/linux-firmware；屏蔽的单元；getty/wpa_supplicant 的覆盖单元与软件包相比只差设备依赖那几行、生成器可重复且遇到格式变化会拒绝；zram 脚本不用 zramctl；PSL 单元与工具；参照 Steam Frame 的小改动（Requisite、补建家目录——实际删掉 /home/psl 再补建并检查属主和权限、MAC 策略、uclamp）；sysctl、journald；温控守护的分级测试和按顺序喂温度的状态机测试（CRIT 后恢复 CPU/GPU 限频、关机兜底在服务 cgroup 之外）；开发/正式镜像的登录与 sudo 设置；core 目录权限；pacman 联网（锁定镜像站）；erofs 与 ext4 逐文件一致（29,708 个文件）；`systemd-nspawn` 启动到 multi-user，**状态 running（没有失败的单元）**，用户空间 2.2 秒，并且 systemd 对任何单元文件都没有诊断输出、没有排序环。（容器里的 `console-getty` 会在 `/dev/console` 上 vhangup，曾经把测试输出截断，所以测试时屏蔽它、结果另写进镜像里的文件。）
 
 ### 8.3 initramfs 构建与单元测试
 
@@ -374,13 +380,13 @@ A1 自编内核时（`CONFIG_DEVTMPFS`、`FHANDLE`、`USER_NS` 等）可以去�
 
 | 产物 | 大小 | sha256 |
 |---|---|---|
-| `out/initramfs/psl-initramfs.cpio.lz4`（可公开） | 2,448,555 字节 | `84dc82489fef6baab3e6155251887cf1f4c18acdaba77df6d62fa40fe0866677` |
-| `out/initramfs/psl-tool` | 静态 aarch64 | `3c9e8d6adf5953fe2f91f7e5d3a4b01beca9dbed5749a84a9ec3283f3106e388` |
-| `out/local-only/init_boot.psl.img`（含原厂 init，仅本地） | 合并后 ramdisk 5,363,673 字节，8 MiB 分区余量 2,955,303 字节 | `e44811ed9052a2d096dc162ad420e871fa26d9799d65162e65f2800ded4f127f` |
+| `out/initramfs/psl-initramfs.cpio.lz4`（可公开） | 2,454,436 字节 | `7f722801fd36996c34ecb6178982483124de550ef9e4ee63b579dfd9e388e799` |
+| `out/initramfs/psl-tool` | 静态 aarch64 | `545d53cbb49a06293ae08a29012acd9fc7615b2a039dd40905f6b1ee471a5374` |
+| `out/local-only/init_boot.psl.img`（含原厂 init，仅本地） | 合并后 ramdisk 5,369,469 字节，8 MiB 分区余量 2,949,507 字节 | `108646a098a48ace874122e6a1e3546795677f96661febd5ce4cdd4ff147d06a` |
 
 再构建一次（`logs/initramfs-build-repro.log`），三个产物的 sha256 都相同。
 
-`logs/psl-tool-test.log`：**psl-tool 单元测试 17/17**，用锁定的 android-tools 里的 AOSP `lpmake` 生成 v10.0 和 v10.2（`--virtual-ab`）元数据：两种格式都能读、校验和全过；主几何区坏了用备份、主备都坏拒绝；v10.2 扩展头（第 128~255 字节）坏了、分区表坏了都改用备份；主备元数据都坏拒绝（不会按坏表映射）；槽 0 全坏时槽 b 照常；用 bash 构造“校验和全对、但 psl_root0 与 sys_a 重叠”的元数据——可写映射被拒绝、不建 dm 设备，只读映射照常；容器里有 device-mapper，真实映射 psl_root0 内容与镜像一致；`lpmapx` 只认精确名字；loop 设备比 extent 短时 `DM_TABLE_LOAD` 真实失败（EINVAL），**刚建的 dm 设备被删掉、没有残留**。
+`logs/psl-tool-test.log`：**psl-tool 单元测试 26/26**（新增的 9 项是 `PSL_LP_FORCE_RW`、mkverity 和 verity 头的检查，见 §11.9；另有 5 项要真的建 dm-verity 设备，Docker 的内核没有 `DM_VERITY`，被跳过，由 QEMU 场景覆盖），用锁定的 android-tools 里的 AOSP `lpmake` 生成 v10.0 和 v10.2（`--virtual-ab`）元数据：两种格式都能读、校验和全过；主几何区坏了用备份、主备都坏拒绝；v10.2 扩展头（第 128~255 字节）坏了、分区表坏了都改用备份；主备元数据都坏拒绝（不会按坏表映射）；槽 0 全坏时槽 b 照常；用 bash 构造“校验和全对、但 psl_root0 与 sys_a 重叠”的元数据——可写映射被拒绝、不建 dm 设备，只读映射照常；容器里有 device-mapper，真实映射 psl_root0 内容与镜像一致；`lpmapx` 只认精确名字；loop 设备比 extent 短时 `DM_TABLE_LOAD` 真实失败（EINVAL），**刚建的 dm 设备被删掉、没有残留**。
 
 ### 8.4 原厂模块干跑（`logs/stock-dryrun.log`）
 
@@ -423,7 +429,7 @@ ALARM 的 `/usr/lib/initcpio/busybox` 是动态链接 PIE；镜像里 `lib`/`bin
 
 ### 8.7 QEMU 场景（`logs/qemu-all.log`，每个场景的完整串口输出在 `logs/qemu/`）
 
-**17 个场景全部通过**（`== QEMU 结果: PASS=17 FAIL=0`，合计约 593 秒，不含装包）。每个场景都要求串口里没有 `Kernel panic`；T1、T2、T8、T16、T17 还要求没有 initramfs 脚本的 shell 报错；T1、T2、T8 要求 systemd 进入 running（没有失败的单元）、0 个设备等待超时/依赖失败、没有任何单元文件诊断和排序环，T3 要求 running 和没有单元文件诊断；回 Android 的 9 个场景（T4、T5、T10–T15、T17）要求伪 init 看到的残留挂载为空。测试内核没有 devtmpfs，所有场景都走 mdev 路径。
+**21 个场景全部通过**（2026-12-11：`== QEMU 结果: PASS=21 FAIL=0`；T18–T21 是 A/B 场景，见 §11.9。下表是 T1–T17，耗时是 12-10 那一轮的）。每个场景都要求串口里没有 `Kernel panic`；T1、T2、T8、T16、T17 还要求没有 initramfs 脚本的 shell 报错；T1、T2、T8 要求 systemd 进入 running（没有失败的单元）、0 个设备等待超时/依赖失败、没有任何单元文件诊断和排序环，T3 要求 running 和没有单元文件诊断；回 Android 的 9 个场景（T4、T5、T10–T15、T17）要求伪 init 看到的残留挂载为空。测试内核没有 devtmpfs，所有场景都走 mdev 路径。
 
 | 场景 | 输入 | 检查（节选） | 结果 |
 |---|---|---|---|
@@ -492,7 +498,7 @@ udev 本身在三种内核上都正常（规则、标签、`/run/udev/data` 都�
 - Vivian（A4）：`bootsrv` 在 Linux 下运行之前，copro 上电模块保持暂缓。
 - 温控阈值必须在真机上按实测调整；在那之前不要长时间运行负载。
 - Virtual A/B 合并期间、OTA 之后的行为；OTA 会替换 init_boot。
-- A6：erofs + dm-verity（psl-tool 加载 verity 表，原厂没有 `DM_INIT`、`DM_VERITY_VERIFY_ROOTHASH_SIG`）、Linux 自己的槽表和更新后端（不依赖 Android boot control）、`/home` 外置的数据迁移（offload）。
+- A6 已做到 QEMU 验证（§11）；没做的部分和只验证到哪一步见 §11.10，其中 `/home` 外置的数据迁移（offload）、增量更新、防篡改的信任链都还没有。
 - 模块并行加载、音频 blocklist、`modules.options`。
 - 测试还没覆盖的（审查和核查时提出、本阶段没做）：跨两次启动的持久状态（pstore、psl_meta 计数）和 QMP 控制的掉电测试；从主机经 USB NCM 的 ssh 端到端；4K 扇区上启动到 systemd（T17 只覆盖到 initramfs 和 psl_meta，根、var、home 的 4K 挂载没端到端测）；早期 USB 救援模块（阶段 1 就起 NCM）；按键等待改用 poll；`psl-tool slotinfo`；build-info 记录全部输入的哈希；super 空间预算工具；devtmpfs 与设备单元关系在 systemd 源码层面的根因（目前只有二分结论）。
 - 参考 Steam Frame 后建议、本次没做的（§4）：thermal-guard 的温度遥测和 systemd 看门狗、`psl-report` 一键收集、镜像里的 build-info、Wi-Fi/有线上的 mDNS、devcoredump 本地保存；测试方面的 QMP 电源键、串口 socket 交互、ssh 场景、持久写入层的冷启动复测、记录 QEMU 版本和输入哈希；上真机后用 trace-cmd 测调度基线，再决定 CPU 分区、RT 优先级、sched_ext 和 WALT 参数。
@@ -500,3 +506,169 @@ udev 本身在三种内核上都正常（规则、标签、`/run/udev/data` 都�
 - 原厂第一阶段 init 在 QEMU 里只能跑到加载模块（原厂模块与测试内核不匹配），SwitchRoot 那一步只能靠分析和伪 init 的“残留挂载”检查，必须上真机确认回 Android 的完整路径。
 - 整盘只读与“盘上有要可写的分区”是取舍：同一 LUN 上有 Linux 分区时整盘设备保持可写（会警告）。
 - `misc` 里没有 Virtual A/B 消息（从没进过 Android 或 misc 被清）时按“没有更新”处理；真机上 boot control HAL 首次启动就会初始化它。
+
+## 11. A6：只读根分区 + A/B 系统更新
+
+> 状态：只在 QEMU 和容器里验证过，没有碰真机。验证结果见 §11.9，没做的部分见 §11.10。
+> 参考：仓库 `docs/references/holo-core-steamos.md`、ROADMAP 的 A6，以及 §4.1 里 Steam Frame 的做法（RAUC raw 槽、`activate-installed=false`、按槽的 var、启动计数）。只借做法，不用 RAUC：它的更新包是 SquashFS，原厂 GKI 没有。
+
+### 11.1 目标与边界
+
+- 根分区只读，内容有完整性校验：erofs + dm-verity，校验表在 initramfs 里建立（原厂 GKI 有 `DM_VERITY`，没有 `DM_INIT` 和 `DM_VERITY_VERIFY_ROOTHASH_SIG`，所以不能靠内核参数或内核验签）。
+- 两个系统槽，用已经预留的 `psl_root0/1`、`psl_var0/1`、`psl_meta`。选槽、计数、回退都在 initramfs 里做（ABL 改不了，也不碰 Android 的 boot control）。
+- 新槽启动失败自动回到上一个好槽；两个槽都不行时回 Android（原有行为不变）。
+- 更新工具 `psl-update`：写入非活动槽 → 校验 → 切换 → 启动成功后确认。
+- **不在范围内**：内核、vendor 模块和 initramfs 本身不随槽更新（它们在 boot/vendor_boot/init_boot，只有刷写才能换）；增量更新；真正的防篡改（见 §11.7）。
+
+### 11.2 槽镜像格式（镜像格式有变化，devtools 请注意）
+
+`out/rootfs/psl-rootfs-aarch64.erofs` 从“纯 erofs”变成“erofs + dm-verity 哈希树”，文件名不变，约大 1%。整个文件原样写进 `psl_root<n>` 的开头即可，分区可以比镜像大。不走 verity 时它照样能当普通 erofs 挂载（erofs 只看超级块里的大小）。
+
+| 范围（4096 字节的块） | 内容 |
+|---|---|
+| `[0, D)` | erofs。`D` = erofs 超级块里的 `blocks` × 块大小 |
+| `[D, D+4096)` | PSL verity 头：文本，第一行 `PSLVERITY1`，其后 `data_blocks`、`data_block_size`、`hash_block_size`、`hash_start_block`、`algorithm`、`salt`、`root_hash`、`image_bytes`，NUL 填充 |
+| `[D+4096, 末尾)` | veritysetup 的超级块（1 块）+ sha256 哈希树 |
+
+- 生成：`/usr/lib/psl/mkverity`（在镜像里，构建和做测试素材时在 chroot 里跑；用镜像自带的 `veritysetup`）。盐值由固定 UUID 派生，所以镜像仍然逐位可复现。
+- root hash 同时写在 `out/rootfs/build-info.txt`（`verity_root_hash=`）和 `out/rootfs/verity.info`。
+- ext4 镜像（开发用可写根）不变，不带 verity。
+- 镜像身份：`/usr/lib/psl/image-info`（`IMAGE_VERSION`、`COMPAT`），在只读根里，随槽走。
+
+### 11.3 分区布局（名字没变，多了两条要求）
+
+| 逻辑分区 | 用途 | 要求 |
+|---|---|---|
+| `psl_root0`、`psl_root1` | 两个系统槽 | 大小 ≥ 槽镜像，建议留出增长空间。LP 属性用 `none`（标成 `readonly` 也行：非活动槽由 initramfs 强制可写映射） |
+| `psl_var0`、`psl_var1` | 每个槽自己的 `/var`（含 `/etc` overlay 的上层） | ext4、4 KiB 块。`psl_var1` 可以不格式化，第一次更新时由 `psl-update` 建 |
+| `psl_home` | 两个槽共用 | 不变 |
+| `psl_meta` | 启动状态（下表）和最近的 initramfs 日志 | 不变；`bootstate` 可以是空文件 |
+
+只装一个槽（只有 `psl_root0`，没有 `psl_root1`）照样能用，只是没有可回退的槽，`psl-update install` 会拒绝执行。
+
+`psl_meta` 里 `bootstate` 的键（`KEY=VALUE`，一次改多个键时整文件原子替换）：
+
+| 键 | 含义 |
+|---|---|
+| `ACTIVE=0\|1` | 默认启动的槽。缺省 0 |
+| `SLOT<n>_STATE` | `good`（启动成功过）、`new`（刚装、还没成功过）、`bad`（新装的槽试满次数或根不可用）、`empty`。缺省：`ACTIVE` 那个槽按 `good`，另一个按 `empty` |
+| `SLOT<n>_ATTEMPTS` | 这个槽已开始但还没成功的启动次数，成功后清零（取代原来的 `ATTEMPTS`） |
+| `SLOT<n>_VERSION`、`SLOT<n>_ROOTHASH` | 更新时记下的版本和 verity root hash。记了 root hash 的槽，镜像头里的值必须与它相同 |
+| `SLOT<n>_REASON` | 最近一次被跳过或标坏的原因 |
+| `NEXT_BOOT`、`BOOT_COUNT` | 不变 |
+
+### 11.4 initramfs 里的流程
+
+配置默认值改成按槽的写法，`%s` 换成槽号：`psl.root=lpx:psl_root%s,part:linux`、`psl.var=lpx:psl_var%s`。写死槽号（例如 `psl.root=lpx:psl_root1`）就是不分槽的老行为。新增 `psl.root_mode=auto`（默认）、`psl.verity=auto|require|off`、`psl.verity_mode=eio|restart|panic`。
+
+1. **选槽**（`psl_bootstate`，在模块阶段 2/3 之前，所以模块把内核弄崩也会计数）：先 `ACTIVE`，再另一个。只考虑 `good`/`new` 的槽；`ATTEMPTS` 已到上限（默认 3）的跳过，其中 `new` 的直接改成 `bad`。选中后 `ATTEMPTS`+1。
+2. **没有可启动的槽**：把 `good` 槽的计数清零，这次回 Android（和原来“连续 3 次失败回 Android 一次”相同）。
+3. **挂根**（`psl_root`）：先只读映射，看文件系统魔数——erofs 就按只读根处理（verity + var + `/etc` overlay），ext4 就换成可写映射（开发根，行为和以前一样）。这样同一个 init_boot 两种镜像都能启动，不用改 vendor_boot 里的 cmdline。
+4. **verity**：`psl-tool verityinfo` 读头并检查，`psl-tool veritymap` 建只读的 dm-verity 设备 `<名字>-verity`，根挂在它上面。`psl_meta` 记了 root hash 而镜像头里的不一样，或者要求校验而镜像不带哈希树，这个槽就不可用。
+5. **槽的根不可用**（分区不存在、verity 对不上、挂不上、没有 systemd）：当场记下原因（`new` → `bad`，`good` → 计数置满），同一次启动里直接换另一个槽，不用再重启三次。
+6. **非活动槽**：根挂好之后，把另一个槽的 `psl_root`、`psl_var` 映射成可写，路径写进 `/run/psl/state`（`OTHER_ROOT_DEV`、`OTHER_VAR_DEV`）。必须在这里做：进入 Linux 前 super 会被块层锁成只读，之后再也建不了可写映射。
+7. `/run/psl/state` 新增 `SLOT`、`SLOTTED`、`ACTIVE`、`VERITY_NAME`、`VERITY_ROOT_HASH`、`OTHER_SLOT`。
+
+损坏的处理：默认 `eio`——读到坏块返回 I/O 错误，不重启。`psl-boot-success` 登记成功前检查 dm-verity 的状态，发现损坏就不登记，计数照常累加，到上限后回退。`restart` 是一发现就重启，回退更快，但启动成功之后才读到的坏块会造成反复重启，所以不是默认值。
+
+### 11.5 更新包与 `psl-update`
+
+更新包是一个不压缩的 tar（erofs 自己已经压缩），成员顺序固定：`manifest`、`manifest.sig`（可选）、`rootfs.img`（§11.2 的槽镜像）。可以是文件、块设备，也可以从标准输入读（`ssh … psl-update install -`），不需要先在设备上存一份。用 `rootfs/make-update-bundle.sh`（或镜像里的 `/usr/lib/psl/mkupdate`）生成。
+
+`manifest`：`FORMAT=psl-update-1`、`VERSION`、`COMPAT`、`IMAGE_SIZE`、`IMAGE_SHA256`、`VERITY_ROOT_HASH`。
+
+| 命令 | 做什么 |
+|---|---|
+| `psl-update status` | 当前槽、默认槽、每个槽的状态/版本/计数、verity 状态 |
+| `psl-update install [--no-activate] [--allow-unsigned] <包\|->` | 见下 |
+| `psl-update activate [n]` / `rollback` | 把默认槽改成 n（缺省是另一个槽）；只接受 `good`/`new` 的槽 |
+| `psl-update boot-ok` | 登记本次启动成功（`psl-boot-success.service` 调用；`psl-update confirm` 是同一个命令） |
+| `psl-update verify` | 通读当前根，让 dm-verity 校验每一块 |
+
+`install` 的步骤，任何一步失败都不会切换默认槽：
+
+1. 检查：分槽启动、`psl_meta` 可写、另一个槽的分区已映射且可写。
+2. 先把目标槽标成 `empty`（从这一刻起它不会被启动）。
+3. 读 `manifest`：校验签名（§11.7）、`FORMAT`、`COMPAT` 与当前镜像相同、镜像放得进分区。
+4. 把 `rootfs.img` 写进目标槽，刷盘。
+5. **回读校验**：从设备上读回 `IMAGE_SIZE` 字节算 SHA-256，必须等于 `manifest` 里的值；镜像头里的 root hash 必须等于 `VERITY_ROOT_HASH`。
+6. 准备新槽的 var：重建 `psl_var<另一槽>`，先放新镜像自带的 `/var` 初始内容，再把当前 `/var` 同步过去（不带缓存、临时文件、core）。`/etc` 的改动（overlay 上层）只带白名单里的（`/usr/lib/psl/update-keep.conf`，可在 `/etc/psl/update-keep.conf` 追加；`ETC_KEEP=all` 则全带）。参照 SteamOS 的 `atomic-update-keep.conf`：全带过去的话，旧的 `/etc` 文件会一直盖住新镜像里的同名文件。
+7. 记下 `SLOT<n>_STATE=new`、版本、root hash，并把 `ACTIVE` 指向新槽（`--no-activate` 则不改，相当于 RAUC 的 `activate-installed=false`）。重启后生效。
+
+旧槽和它的 var 一个字节都不动，所以回退之后回到的是更新前的系统和更新前的 `/var`；`/home` 两个槽共用。
+
+### 11.6 回退路径一览
+
+| 情况 | 结果 |
+|---|---|
+| 新槽能启动到 multi-user | `boot-ok`：`new` → `good`，计数清零 |
+| 新槽启动中崩溃或卡住被重启，连续到上限 | 标成 `bad`，下一次启动回到旧槽；旧槽启动成功后 `ACTIVE` 改回旧槽 |
+| 新槽的根不可用（verity 对不上、挂不上） | 同一次启动里标 `bad` 并换旧槽 |
+| 用了很久的好槽开始失败 | 计数到上限后换另一个 `good` 槽；没有就清零计数、回 Android 一次 |
+| 两个槽都不可用 | 回 Android（倒计时、按键、`psl-next-boot` 等原有通道都不变） |
+
+### 11.7 完整性与签名：能防什么，不能防什么
+
+- **能防**：存储位翻转、写了一半的镜像、写错分区、更新包传输损坏。dm-verity 在读每一块时校验；更新时有整镜像的回读校验。
+- **更新包签名**：`/etc/psl/update-keys/*.pem` 里有公钥时，`manifest.sig`（Ed25519，对 `manifest` 的签名，`openssl pkeyutl`）必须能被其中一把验证，否则拒绝安装；`manifest` 里的 `IMAGE_SHA256` 把签名延伸到整个镜像。镜像里不带任何公钥：没装公钥时接受未签名的包并警告（开发阶段）。测试用的密钥对在做测试素材时临时生成，不入库。
+- **不能防**：能改 `psl_meta` 或 init_boot 的人。root hash 的信任根在可写的 `psl_meta` 和未签名的 init_boot 里；解锁后的设备没有从 bootloader 延伸过来的信任链。要做到防篡改，得把公钥放进 initramfs 并让 init_boot 自己被 AVB 用自定义密钥校验，这取决于解锁方式，留到真机阶段。
+- 没有防降级：可以装更旧的版本。
+
+### 11.8 文件
+
+| 文件 | 说明 |
+|---|---|
+| `initramfs/src/psl-tool.c` | 新增 `verityinfo`、`veritymap`，`PSL_LP_FORCE_RW` |
+| `initramfs/src/init_functions` | 槽的公共函数：`meta_get/meta_set/meta_setm`、`slot_state`、`slot_pick`、`slot_fail`、`slot_spec` |
+| `initramfs/src/hooks/psl_bootstate`、`psl_root`、`etc_overlay`、`psl_preflight`、`psl_handoff` | 选槽、verity、按槽的 var、状态 |
+| `rootfs/overlay/usr/bin/psl-update` | 更新工具 |
+| `rootfs/overlay/usr/lib/psl/mkverity`、`mkupdate`、`update-keep.conf`、`bootstate` | 生成槽镜像和更新包、`/etc` 白名单、`bootstate setm` |
+| `rootfs/make-update-bundle.sh` | 在宿主上从 `out/rootfs` 生成更新包 |
+| `initramfs/test/in-container/mkassets.sh`、`qemu-tests.sh` | A/B 测试盘、更新包、多次启动的场景 |
+
+### 11.9 验证结果（2026-12-11，`./run-all.sh`，`logs/run-all.summary`）
+
+| 检查 | 结果 | 日志 |
+|---|---|---|
+| rootfs 两次构建 | 逐位相同（`TREE-SAME`）；第二次构建没有动已发布的镜像（`IMAGES-UNTOUCHED`） | `logs/rootfs-repro.log` |
+| 容器验证 | 72/72。其中 A6：`veritysetup verify` 用 build-info 里的 root hash 通过；`psl-update install` 全流程（两个 loop 设备当另一个槽）——未签名、别人签的、签名后改过 manifest、别的设备的包、镜像被改、不是更新包、镜像比分区大，7 种都被拒绝且默认槽不变；从标准输入流式安装；var 的内容和 `/etc` 白名单；`boot-ok`；`ETC_KEEP=all`；可写根上拒绝 | `logs/verify-rootfs.log` |
+| ash 单元测试 | 31/31。选槽 11 项：空状态、新槽、新槽试满标 bad 并回退、好槽试满换槽、没有可启动的槽、根不可用当场换槽、不分槽、坏数字 | `logs/initramfs-build.log` |
+| psl-tool 单元测试 | 26/26，另跳过 5 项（见下） | `logs/psl-tool-test.log` |
+| QEMU | 21/21 | `logs/qemu-all.log`、`logs/qemu/` |
+| 全部跑完后的镜像 | 与 `SHA256SUMS` 一致，文件没被动过（`OUTPUT-INTACT`） | `logs/rootfs-output-intact.log` |
+
+A/B 的 QEMU 场景（盘是可写副本，写入跨启动保留；每次启动的串口日志在 `logs/qemu/<场景>.b<n>.log`）：
+
+| 场景 | 内容 | 结果 |
+|---|---|---|
+| T18-ab-update | 启动 1：槽 0（v1）的根挂在 dm-verity 上，systemd running。先装两个坏包（签名后改过 manifest、没有签名）都被拒绝；再装签名的 v2：写入槽 1、回读校验、准备 var、默认槽改成 1。启动 2：从槽 1 启动 v2，root hash 与 `psl_meta` 的记录一致；`/var` 的内容和白名单里的 `/etc` 改动带过来了，不在白名单的没带，machine-id 不变；启动成功后槽 1 变成 `good` | **PASS**（2 次启动，256 秒） |
+| T19-ab-rollback | 默认槽 1 是新装的。前两次启动 PID 1 立刻退出（内核 panic 重启），上限设为 2。第三次启动：槽 1 标成 `bad`，回到槽 0，systemd running；默认槽改回 0 | **PASS**（3 次启动，154 秒） |
+| T20-ab-verity-corrupt | 两个槽都是好的，槽 0 的第 0 块改一个字节。verity 表能建，挂载时内核报 `data block 0 is corrupted`；槽 0 记为不可用，同一次启动里改用槽 1，默认槽改成 1 | **PASS**（1 次启动，141 秒） |
+| T21-ab-none-android | 槽 0 在 `psl_meta` 里记的 root hash 与镜像头不符，槽 1 是 `bad`：回 Android，交接时没有残留的挂载和 dm 设备 | **PASS**（12 秒） |
+
+原有场景里与 A6 有关的变化：T1（可写的 ext4 开发根）现在走默认的 `psl.root=lpx:psl_root%s` 和 `root_mode=auto`，并检查另一个槽被映射成可写；T8（不带哈希树的 erofs）检查“不做完整性校验”的提示；T13 的计数键改成 `SLOT0_ATTEMPTS`。
+
+### 11.10 没做的，和只验证到哪一步
+
+- **全部只在 QEMU（TCG，主线 6.12.58 测试内核）和容器里验证**。真机上的 dm-verity 性能、UFS 4K 扇区上的槽镜像、super 里放不放得下两个约 400 MiB 的根槽，都没有数据。
+- **psl-tool 的 5 项 dm-verity 设备测试被跳过**：Docker 的内核没有 `DM_VERITY`。其中“建表、挂载、读到坏块”由 T18、T20 在测试内核上覆盖；“dm 表与 `veritysetup open` 建的逐字段相同”和“坏块之后状态变成 C”这两项**没有在任何地方跑过**。
+- **`boot-ok` 在 verity 报告过损坏时拒绝登记**：代码有，没有场景触发它（T20 的损坏在挂载时就被发现，走的是换槽）。
+- **`psl.verity_mode=restart|panic`、`psl.verity=require|off`、`psl-update verify`、`activate`/`rollback` 的 QEMU 场景**没有；`activate` 只在容器测试里跑过。
+- **更新中途断电**没有测。设计上目标槽在写之前就标成 `empty`，所以不会被启动，但没有用掉电测试证明。
+- **防篡改**没有：见 §11.7。签名只保护更新包，不保护已经装在盘上的系统。没有防降级。
+- **内核、vendor 模块、initramfs 不随槽更新**。新镜像如果需要更新的 initramfs，目前没有版本检查。
+- **增量更新、`/home` 外置（offload）、更新后清理旧槽**都没做。
+- **4K 扇区上的 A/B**没有单独的场景（T17 只到 initramfs）。
+- **devtools 一侧**：安装脚本要按 §11.2、§11.3 写槽镜像和建分区；模拟器里 zram 的重试 drop-in 和 `pacman -Q` 的警告过滤可以去掉（§12）。这些不是 stageA 的文件，没有改。
+
+## 12. devtools 发现的 3 个问题：根因、修复、回归测试
+
+| 问题 | 根因 | 修复 | 回归测试 |
+|---|---|---|---|
+| `pacman.conf` 里有一个永远同步不上的 `[aur]` | 镜像用的是 ALARM 软件包自带的 `pacman.conf`，里面有 `[core] [extra] [alarm] [aur]` 四个仓库；而锁文件只锁了前三个（`rootfs.conf` 的 `ALARM_REPOS`）。目标按锁定快照装包时 `[aur]` 没有数据库，`pacman -Q` 每次为它报一条警告，devtools 只好过滤输出 | `mkrootfs.sh` 构建时把 `pacman.conf` 里不在 `ALARM_REPOS` 中的仓库段整段删掉，并当场核对剩下的仓库列表等于 `ALARM_REPOS`，不等就构建失败 | `verify.sh`：`pacman-conf --repo-list` 必须正好是 `core extra alarm`、文件里没有 `[aur]`；`pacman -Sy` 之后 `pacman -Q` 不能有任何 `warning` |
+| ext4 镜像被原地改写，构建或使用之后输出变了 | `mkrootfs.sh` 用 `cp` 把新镜像写到 `/out` 下的同名文件：inode 不变，内容先截断再写回。构建期间读它的人读到半截；对它做的 APFS 克隆每次重建后都要重新占一份空间，哪怕内容一样；清单文件也是直接 `>` 写进 `/out`。使用阶段（验证、素材、QEMU）本来就只用副本，这次加了检查来保证 | 新增 `rootfs/in-container/publish.sh`：产物先在容器里的暂存目录生成，发布时**内容相同就完全不动**（inode、mtime 不变），**内容不同就写临时名再 rename**（新 inode，已打开旧文件的进程继续读到旧内容）。镜像设成 0444。镜像先发布、`SHA256SUMS` 最后发布 | `verify.sh`：publish 的两条路径各一项（inode/mtime 不变；rename 后旧硬链接和已打开的句柄仍是旧内容、不留临时文件）；镜像是 0444 且构建脚本里没有往 `/out` 的 `cp`。`run-all.sh`：第二次构建后两个镜像的 inode 和 mtime 与第一次相同（`IMAGES-UNTOUCHED`）；全部测试跑完后再核对 `SHA256SUMS` 和 inode（`OUTPUT-INTACT`） |
+| zram 启动脚本重复执行会出问题 | `zram-swap start` 不是幂等的：已经有 zram 交换时再执行，会跳过在用的设备、`hot_add` 一个新的再配一遍；上次执行在“设了 disksize 之后”失败的话，那个设备永远不会被复用，每重试一次多一个设备。另外它等 mdev 建设备节点最多 5 秒，负载高时（TCG）等不到就失败，这正是 devtools 要加“失败自动重试”的原因 | 重写 `usr/lib/psl/zram-swap`：已有 zram 交换就直接返回 0；配置过但没在用的设备先 reset 再复用；设了 disksize 之后任何一步失败都把设备 reset 回未配置状态再退出；设备节点不再干等 mdev，等不到就按 sysfs 的设备号自己 `mknod`；`stop` 把配置过但没在用的设备也 reset | `verify.sh`：用伪造的 sysfs 跑 4 种情况（已在用、半途失败的设备复用且失败时自己收拾、节点自己建、stop）。QEMU T1：真实内核上再 `start` 一次、`systemctl restart psl-zram`、手工造出“设了 disksize 没成为交换”的状态后再 `start`，三次都返回 0，zram 设备始终 1 个、交换 1 个 |
+
+devtools 模拟器里给 `psl-zram.service` 加的“失败自动重试”drop-in（`devtools/DESIGN.md` §4.3、`devtools/psl/emu.py` 的 `ZRAM_DROPIN`）现在不需要了；留着也无害，因为 `start` 已经幂等。镜像里 `pacman -Q` 的警告过滤（`devtools/psl/devkit.py`）同样可以去掉。这两处是 devtools 的文件，这里没有改。
+
+**对使用方可见的变化**：`out/rootfs/` 下的两个镜像现在是只读文件（0444），要改必须先复制；内容没变的重建不会更新它们的修改时间；多了 `verity.info`，`build-info.txt` 多了 `image_version`、`erofs_data_size`、`verity_root_hash`。`psl-rootfs-aarch64.erofs` 的格式变化见 §11.2。

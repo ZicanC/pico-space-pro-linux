@@ -1,0 +1,34 @@
+#!/bin/bash
+# 给一个 erofs 镜像追加 dm-verity 哈希树，得到 PSL 的 A/B 槽镜像（构建时、做测试素材时用；设备上不需要）。
+# 用法: mkverity IMAGE [--salt HEX] [--uuid UUID]      IMAGE 被原地追加；标准输出是 PSL verity 头的内容
+#
+# 槽镜像的布局（4096 字节的块；整个镜像原样写进 psl_root<n> 分区的开头）：
+#   [0, D)          erofs（D = erofs 超级块里的 blocks × 块大小；不带 verity 也能直接挂载）
+#   [D, D+4096)     PSL verity 头：文本，第一行 PSLVERITY1，其后 KEY=VALUE，NUL 填充
+#   [D+4096, 末尾)  veritysetup 的超级块（1 块）+ 哈希树（sha256）
+# initramfs 的 psl-tool 从 erofs 超级块算出 D，读头，按头里的参数建 dm-verity 表（原厂 GKI 有 DM_VERITY）。
+set -euo pipefail
+img=${1:?用法: mkverity IMAGE [--salt HEX] [--uuid UUID]}; shift
+salt=; uuid=
+while [ $# -gt 0 ]; do case "$1" in --salt) salt=$2; shift 2;; --uuid) uuid=$2; shift 2;; *) echo "未知参数 $1" >&2; exit 64;; esac; done
+BS=4096
+[ "$(od -An -tx4 -j1024 -N4 "$img" | tr -d ' ')" = e0f5e1e2 ] || { echo "mkverity: $img 不是 erofs 镜像" >&2; exit 1; }
+bits=$(od -An -tu1 -j1036 -N1 "$img" | tr -d ' '); blocks=$(od -An -tu4 -j1060 -N4 "$img" | tr -d ' ')
+D=$(( blocks << bits ))
+size=$(stat -c %s "$img")
+[ $(( D % BS )) = 0 ] && [ "$size" -le "$D" ] && [ "$size" -gt $(( D - (1 << bits) )) ] || {
+  echo "mkverity: erofs 超级块里的大小（$D）与文件大小（$size）对不上，或镜像已经带了 verity" >&2; exit 1; }
+truncate -s "$D" "$img"
+[ -n "$salt" ] || salt=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
+out=$(veritysetup format --data-block-size=$BS --hash-block-size=$BS --hash=sha256 --salt="$salt" ${uuid:+--uuid="$uuid"} \
+  --data-blocks=$(( D / BS )) --hash-offset=$(( D + BS )) "$img" "$img")
+root=$(echo "$out" | sed -n 's/^Root hash:[[:space:]]*//p')
+[ ${#root} = 64 ] || { echo "mkverity: veritysetup 没有给出 root hash" >&2; echo "$out" >&2; exit 1; }
+total=$(stat -c %s "$img")
+[ $(( total % BS )) = 0 ] || { total=$(( (total + BS - 1) / BS * BS )); truncate -s "$total" "$img"; }
+hdr=$(printf 'PSLVERITY1\ndata_blocks=%s\ndata_block_size=%s\nhash_block_size=%s\nhash_start_block=%s\nalgorithm=sha256\nsalt=%s\nroot_hash=%s\nimage_bytes=%s\n' \
+  $(( D / BS )) $BS $BS $(( D / BS + 2 )) "$salt" "$root" "$total")
+printf '%s\n' "$hdr" | dd of="$img" bs=$BS seek=$(( D / BS )) count=1 conv=notrunc,sync status=none
+# 自检：用头里的参数校验整个镜像
+veritysetup verify --hash-offset=$(( D + BS )) "$img" "$img" "$root" >/dev/null
+printf '%s\n' "$hdr"

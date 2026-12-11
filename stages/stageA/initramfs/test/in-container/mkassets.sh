@@ -95,6 +95,12 @@ echo "PSL-BOOTTEST ro: $(for b in /sys/class/block/vd*; do n=$(sed -n 's/^PARTNA
 echo "PSL-BOOTTEST etc=$(findmnt -rn -o FSTYPE -M /etc) var=$(findmnt -rn -o SOURCE,FSTYPE -M /var | tr ' ' ,) home=$(findmnt -rn -o SOURCE -M /home)"
 if echo psl > /etc/psl-overlay-test 2>/dev/null; then echo "PSL-BOOTTEST etc-write=ok upper=$(ls /var/lib/overlays/etc/upper/psl-overlay-test 2>/dev/null)"; else echo "PSL-BOOTTEST etc-write=fail"; fi
 echo "PSL-BOOTTEST swap=$(swapon --noheadings --show=NAME 2>/dev/null | tr '\n' ' ') pstore=$(systemctl is-enabled systemd-pstore.service 2>/dev/null) journal-dirs=$(ls -d /var/log/journal/*/ 2>/dev/null | wc -l) wpa=$(systemctl cat wpa_supplicant@.service >/dev/null 2>&1 && echo yes || echo no)"
+# 回归：zram-swap 重复执行（再 start 一次、重启服务、模拟“设了 disksize 但没成为交换”的半途状态后再 start）
+if grep -q zram /proc/swaps; then
+  z0=$(ls -d /sys/block/zram* | wc -l); /usr/lib/psl/zram-swap start >/dev/null 2>&1; r1=$?; systemctl restart psl-zram.service; r2=$?
+  /usr/lib/psl/zram-swap stop; echo 64M > /sys/block/zram0/disksize; /usr/lib/psl/zram-swap start >/dev/null 2>&1; r3=$?
+  echo "PSL-BOOTTEST zram-rerun: rc=$r1,$r2,$r3 devices=$z0->$(ls -d /sys/block/zram* | wc -l) swaps=$(grep -c zram /proc/swaps) unit=$(systemctl is-active psl-zram.service)"
+fi
 echo "PSL-BOOTTEST var-old-marker=$([ -e /var/old-marker ] && echo present || echo absent) seeded=$([ -e /var/.psl-seeded ] && echo yes || echo no) pacmandb=$(ls /usr/lib/psl/pacman/local 2>/dev/null | wc -l) pacman-q=$(pacman -Q 2>/dev/null | wc -l)"
 echo "PSL-BOOTTEST home-dir=$(stat -c %U:%a /home/psl 2>/dev/null)"
 echo "PSL-BOOTTEST rootdev-ro=$(cat /sys/dev/block/$(findmnt -rn -o MAJ:MIN -M /)/ro 2>/dev/null)"
@@ -106,6 +112,18 @@ echo "PSL-BOOTTEST udev: active=$(systemctl is-active systemd-udevd) ttyAMA0-tag
 journalctl -b -u systemd-udevd -o cat 2>/dev/null | tail -6 | sed 's/^/PSL-BOOTTEST udevd: /'
 echo "PSL-BOOTTEST net: usb0=$(networkctl status usb0 2>/dev/null | sed -n 's/^ *State: //p' | head -1) addr=$(ip -4 -br addr show usb0 2>/dev/null | awk '{print $3}')"
 echo "PSL-BOOTTEST jobs: timeouts=$(journalctl -b -o cat 2>/dev/null | grep -c 'Timed out waiting for') depfail=$(journalctl -b -o cat 2>/dev/null | grep -c 'Dependency failed for') userspace=$(systemd-analyze time 2>/dev/null | sed -n 's/.*+ \([0-9.]*[a-z]*\) (userspace).*/\1/p')"
+# A/B（README §11）：这次启动的槽、镜像版本、dm-verity 状态、更新后带过来的东西
+echo "PSL-BOOTTEST slot: $(for k in SLOTTED SLOT ACTIVE ROOT_MODE VERITY_NAME OTHER_ROOT_DEV OTHER_VAR_DEV; do printf '%s ' "$(grep "^$k=" /run/psl/state)"; done)"
+echo "PSL-BOOTTEST image=$(sed -n 's/^IMAGE_VERSION=//p' /usr/lib/psl/image-info) verity=$(n=$(sed -n 's/^VERITY_NAME=//p' /run/psl/state); [ -n "$n" ] && DM_DISABLE_UDEV=1 dmsetup status "$n" 2>/dev/null | cut -d' ' -f4) bootok=$(systemctl is-active psl-boot-success.service) mid=$(cat /etc/machine-id)"
+echo "PSL-BOOTTEST carry: keep=$(cat /etc/psl/keepme 2>/dev/null) drop=$([ -e /etc/dropme.conf ] && echo present || echo absent) var=$(cat /var/lib/psl-ab-marker 2>/dev/null)"
+# 测试计划：cmdline 的 psltest=步骤,步骤…（mark | status | install-<块设备名>）
+for step in $(tr ' ' '\n' < /proc/cmdline | sed -n 's/^psltest=//p' | tr ',' ' '); do
+  case "$step" in
+  mark) mkdir -p /etc/psl; echo kept > /etc/psl/keepme; echo dropped > /etc/dropme.conf; echo marker > /var/lib/psl-ab-marker;;
+  status) psl-update status 2>&1 | sed 's/^/PSL-BOOTTEST status: /';;
+  install-*) psl-update install "/dev/${step#install-}" 2>&1 | sed 's/^/PSL-BOOTTEST update: /'; echo "PSL-BOOTTEST $step rc=${PIPESTATUS[0]}";;
+  esac
+done
 echo "PSL-BOOTTEST meta=$(tr '\n' ' ' < /run/psl/meta/bootstate 2>/dev/null) logs=$(ls /run/psl/meta/logs 2>/dev/null | tr '\n' ' ')"
 echo "PSL-BOOTTEST gadget=$(systemctl is-active psl-usb-gadget.service 2>/dev/null) udc=$(cat /sys/kernel/config/usb_gadget/psl/UDC 2>/dev/null) usb0=$(ip -br link show usb0 2>/dev/null | cut -d' ' -f1) ttyGS0=$(systemctl is-active serial-getty@ttyGS0.service 2>/dev/null)"
 sed 's/^/PSL-BOOTTEST state: /' /run/psl/state
@@ -117,15 +135,45 @@ chmod 755 /mnt/r/usr/lib/psl/boottest
 ln -sf /etc/systemd/system/psl-boottest.service /mnt/r/etc/systemd/system/multi-user.target.wants/psl-boottest.service
 log "只读根（erofs，参照 SteamOS 的只读 rootfs；原厂 GKI 没有 btrfs，但有 EROFS）+ var/home 镜像"
 mkfs.erofs --quiet -zlz4hc -T0 $O/rootfs-test.erofs /mnt/r
+log "A/B：槽镜像 v1（上面的 erofs + dm-verity）和 v2（只改了 image-info 里的版本号）"
+cp --sparse=always $O/rootfs-test.erofs $O/ab-v1.img
+/usr/lib/psl/mkverity $O/ab-v1.img --salt 5a5a01 > $O/ab-v1.info
+V1VER=$(sed -n 's/^IMAGE_VERSION=//p' /mnt/r/usr/lib/psl/image-info); COMPAT=$(sed -n 's/^COMPAT=//p' /mnt/r/usr/lib/psl/image-info)
+sed -i "s/^IMAGE_VERSION=.*/IMAGE_VERSION=$V1VER+v2/" /mnt/r/usr/lib/psl/image-info
+mkfs.erofs --quiet -zlz4hc -T0 $O/ab-v2.img /mnt/r
+sed -i "s/^IMAGE_VERSION=.*/IMAGE_VERSION=$V1VER/" /mnt/r/usr/lib/psl/image-info      # ext4 测试镜像保持原来的版本号
+/usr/lib/psl/mkverity $O/ab-v2.img --salt 5a5a02 > $O/ab-v2.info
 umount /mnt/r
+# 更新包：测试用的 Ed25519 密钥对当场生成，只存在于这次素材里（私钥用完就删，不入库）
+openssl genpkey -algorithm ed25519 -out $T/update-key.pem 2>/dev/null; openssl pkey -in $T/update-key.pem -pubout -out $T/update-pub.pem
+/usr/lib/psl/mkupdate $O/ab-v2.img $O/bundle-v2.tar --version "$V1VER+v2" --compat "$COMPAT" --key $T/update-key.pem > $O/bundle-v2.manifest
+rm -f $T/update-key.pem
+# 两个应该被拒绝的小包（rootfs.img 是 4 KiB 的零：校验在写之前就失败）：签名之后改过 manifest；没有签名
+mkdir -p $T/bx; tar -C $T/bx -xf $O/bundle-v2.tar manifest manifest.sig; head -c 4096 /dev/zero > $T/bx/rootfs.img
+sed -i 's/^VERSION=.*/VERSION=6.6.6-evil/' $T/bx/manifest
+tar -C $T/bx -cf $O/bundle-tampered.tar manifest manifest.sig rootfs.img
+tar -C $T/bx -xf $O/bundle-v2.tar manifest; tar -C $T/bx -cf $O/bundle-unsigned.tar manifest rootfs.img
 mkdir -p $T/var0; echo "written before first boot" > $T/var0/old-marker
 # PSL 自己的 ext4 一律 4K 块：小文件系统默认是 1K 块，而 1K 块的 ext4 在 4K 扇区的设备（高通 UFS 多半是）上挂不上
 mkfs.ext4 -q -F -b 4096 -L pslvar -d $T/var0 $O/var.img 192M
 mkfs.ext4 -q -F -b 4096 -L pslhome $O/home.img 32M
 mkdir -p $T/meta0 $T/meta-next $T/meta-tries
 echo "NEXT_BOOT=android" > $T/meta-next/bootstate
-printf 'ATTEMPTS=3\nBOOT_COUNT=7\n' > $T/meta-tries/bootstate
+printf 'SLOT0_ATTEMPTS=3\nBOOT_COUNT=7\n' > $T/meta-tries/bootstate
 for m in meta0 meta-next meta-tries; do mkfs.ext4 -q -F -b 4096 -L pslmeta -d $T/$m $O/$m.img 16M; done
+
+# A/B 测试盘用的 var 和 psl_meta：
+#   var-ab：槽 0 的 var，/etc 上层里预先放了更新公钥（装了公钥的设备只接受签名的更新包）
+#   meta-new1：默认槽 1 是新装的（new），槽 0 是好的   meta-ab2：两个槽都是好的
+#   meta-badhash：槽 0 记录的 root hash 是错的，槽 1 是 bad
+mkdir -p $T/var-ab/lib/overlays/etc/upper/psl/update-keys $T/var-ab/lib/overlays/etc/work $T/meta-new1 $T/meta-ab2 $T/meta-badhash
+cp $T/update-pub.pem $T/var-ab/lib/overlays/etc/upper/psl/update-keys/test.pem; echo "written before first boot" > $T/var-ab/old-marker
+mkfs.ext4 -q -F -b 4096 -L pslvar0 -d $T/var-ab $O/var-ab.img 96M
+mkfs.ext4 -q -F -b 4096 -L pslvar1 $O/var-ab1.img 96M
+printf 'ACTIVE=1\nSLOT1_STATE=new\nSLOT0_STATE=good\n' > $T/meta-new1/bootstate
+printf 'ACTIVE=0\nSLOT0_STATE=good\nSLOT1_STATE=good\n' > $T/meta-ab2/bootstate
+printf 'ACTIVE=0\nSLOT0_STATE=good\nSLOT0_ROOTHASH=%064d\nSLOT1_STATE=bad\n' 0 > $T/meta-badhash/bootstate
+for m in meta-new1 meta-ab2 meta-badhash; do mkfs.ext4 -q -F -b 4096 -L pslmeta -d $T/$m $O/$m.img 16M; done
 
 log "super.img（AOSP lpmake，真实的 liblp 格式）"
 A=1048576; al() { echo $(( ( $(stat -c %s $1) + A - 1 ) / A * A )); }
@@ -150,6 +198,27 @@ lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device supe
   --partition system_a-cow:none:$A \
   --output $O/super.img >/dev/null
 lpdump $O/super.img > $O/super.lpdump.txt
+# A/B 测试盘的 super：两个根槽（psl_root0 装 v1，psl_root1 空着、且故意标成 readonly——非活动槽由 initramfs 强制可写映射）、
+# 两个 var、home、psl_meta（空的 bootstate）和三个预置状态的 psl_meta_*。根槽比镜像大 16 MiB
+S_AB=$(( $(al $O/ab-v1.img) + 16*A )); S_VAB=$(al $O/var-ab.img)
+lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device super:$((2*S_AB + 2*S_VAB + S_H + 4*S_M + 16*A)) --virtual-ab \
+  --partition psl_root0:none:$S_AB --image psl_root0=$O/ab-v1.img \
+  --partition psl_root1:readonly:$S_AB \
+  --partition psl_var0:none:$S_VAB --image psl_var0=$O/var-ab.img \
+  --partition psl_var1:none:$S_VAB --image psl_var1=$O/var-ab1.img \
+  --partition psl_home:none:$S_H --image psl_home=$O/home.img \
+  --partition psl_meta:none:$S_M --image psl_meta=$O/meta0.img \
+  --partition psl_meta_new1:none:$S_M --image psl_meta_new1=$O/meta-new1.img \
+  --partition psl_meta_ab2:none:$S_M --image psl_meta_ab2=$O/meta-ab2.img \
+  --partition psl_meta_badhash:none:$S_M --image psl_meta_badhash=$O/meta-badhash.img \
+  --output $O/super-ab.img >/dev/null
+lpdump $O/super-ab.img > $O/super-ab.lpdump.txt
+lp_start() { awk -v n="Name: $1" '$0 ~ n"$" {f = 1} f && / linear / {print $NF; exit}' $O/super-ab.lpdump.txt; }
+# 各分区在测试盘里的字节偏移（GPT 分区从 1 MiB 开始）：QEMU 测试在盘的副本上直接改字节、复制槽
+{ echo "ROOT0_OFF=$(( A + $(lp_start psl_root0) * 512 ))"; echo "ROOT1_OFF=$(( A + $(lp_start psl_root1) * 512 ))"
+  echo "V1_SIZE=$(stat -c %s $O/ab-v1.img)"; echo "V1_ROOT_HASH=$(sed -n 's/^root_hash=//p' $O/ab-v1.info)"
+  echo "V2_ROOT_HASH=$(sed -n 's/^root_hash=//p' $O/ab-v2.info)"; echo "V1_VERSION=$V1VER"; } > $O/ab.env
+cat $O/ab.env >&2
 # 另一个小 super：只有 *-cow 分区、没有 PSL 根分区：*-cow 只记日志，回 Android 的原因应是找不到根
 lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device super:$((S_SD + S_SD + 8*A)) \
   --group psl_dynamic_partitions_a:$((2*S_SD)) \
@@ -166,6 +235,7 @@ gpt_disk() {
 log "测试磁盘"
 gpt_disk $O/disk-super.img super $O/super.img
 gpt_disk $O/disk-super-cow.img super $O/super-cow.img
+gpt_disk $O/disk-ab.img super $O/super-ab.img
 mkdir -p $T/userdata/linux; cp --sparse=always $O/rootfs-test.ext4 $T/userdata/linux/rootfs.img
 mkfs.ext4 -q -F -b 4096 -L userdata -d $T/userdata $O/userdata.fs $(( S_L/A + 128 ))M
 gpt_disk $O/disk-userdata.img userdata $O/userdata.fs
@@ -219,6 +289,7 @@ echo "FAKE-ANDROID-INIT init_is_android=$(grep -q FAKE-ANDROID /init && echo 1 |
 U
 chmod 755 $T/fake-android/init.android
 (cd $T/fake-android && echo init.android | bsdtar --format=newc --uid 0 --gid 0 -cf - -T -) | lz4 -l -9 -f -q - $O/fake-android.cpio.lz4
+rm -f $O/ab-v1.img $O/ab-v2.img $O/var-ab.img $O/var-ab1.img $O/super-ab.img
 rm -f $O/*.fs $O/modem.fs $O/system_dlkm.img $O/vendor_dlkm.img $O/vendor.img $O/var.img $O/home.img $O/meta*.img $O/super-cow.img $O/super4k.img
 ls -la $O
 log "完成"

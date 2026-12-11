@@ -6,7 +6,8 @@
 run_hook() {
 	local c any=0 late=0 name
 	[ "${PSL_EARLY_PROBE:-1}" = 1 ] || return 0
-	for c in $(echo "$PSL_ROOT" | tr ',' ' '); do
+	# 分槽时（候选里有 %s）两个槽的分区都算：只要有一个存在就继续
+	for c in $(echo "${PSL_ROOT//%s/0},${PSL_ROOT//%s/1}" | tr ',' ' '); do
 		case "$c" in
 		lpx:*|lp:*)
 			name=${c#*:}
