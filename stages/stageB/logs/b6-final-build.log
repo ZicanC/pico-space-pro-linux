@@ -1,0 +1,17 @@
+# run-all.sh step b6-build 2026-12-11T19:24:16Z force=0
+ok       out/drivers/mainline/base/modules-hdma.list (12 modules)
+ok       out/drivers/mainline/debug/modules-hdma.list (12 modules)
+ok       out/drivers/stock/modules-hdma.list (12 modules)
+RESULT: OK (0 failures)
+sha256 22a971ab8d751e48cb59361dcabef73b47d1f7a46af6c86ce744a75a6fd20374  out/b6/hdma-test/psl_copro_hdma_test/psl_copro_hdma_test.ko
+detail: module lists: base 12, debug 12, stock 12 modules (psl_dw_edma + psl_vivian_hdma + psl_hdma_test)
+detail: psl_dw_edma f84017d4ebd24761, psl_vivian_hdma a4d5e4128e917e1e, psl_hdma_test e4077721c051c837; stock client 22a971ab8d751e48
+# 2026-12-11T19:47:36Z run-all: UP-TO-DATE, step skipped; output of the check:
+#   # run-all.sh step b6-build 2026-12-11T19:47:36Z force=0
+#   ok       out/drivers/mainline/base/modules-hdma.list (12 modules)
+#   ok       out/drivers/mainline/debug/modules-hdma.list (12 modules)
+#   ok       out/drivers/stock/modules-hdma.list (12 modules)
+#   RESULT: OK (0 failures)
+#   sha256 22a971ab8d751e48cb59361dcabef73b47d1f7a46af6c86ce744a75a6fd20374  out/b6/hdma-test/psl_copro_hdma_test/psl_copro_hdma_test.ko
+#   detail: module lists: base 12, debug 12, stock 12 modules (psl_dw_edma + psl_vivian_hdma + psl_hdma_test)
+#   detail: psl_dw_edma f84017d4ebd24761, psl_vivian_hdma a4d5e4128e917e1e, psl_hdma_test e4077721c051c837; stock client 22a971ab8d751e48

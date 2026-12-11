@@ -1,0 +1,577 @@
+diff -ruN a/include/pico_copro.h b/include/pico_copro.h
+--- a/include/pico_copro.h	2026-12-11 11:14:37
++++ b/include/pico_copro.h	2026-12-11 11:14:57
+@@ -192,7 +192,9 @@
+ #define PC_SENSOR_DEV_HMD      "/dev/copro_sensor"
+ #define PC_SENSOR_DEV_TRACKER  "/dev/copro_tracker"
+ #define PC_SENSOR_DEV_CTRL     "/dev/copro_ctrl"
++#define PC_SENSOR_DEV_ALS      "/dev/copro_als"   /* processed ALS / flicker (types 13, 14) */
+ #define PC_SENSOR_SLOT_SIZE    152u   /* bytes copied into the mmap ring per event */
++#define PC_SENSOR_ALS_SLOT_SIZE 4992u /* event size of the /dev/copro_als ring */
+ 
+ /* Sample rates are Q10 fixed point: Hz * 1024 (the stock service uses 1000 Hz for
+  * acc / gyro / controller, 100 Hz for mag, 500 Hz for keyboard, 270 Hz for ALS / flicker). */
+@@ -242,9 +244,16 @@
+ int  pc_sensor_config_als(struct pc_sensor_ring *r, uint64_t rate, uint16_t again, uint16_t atime,
+                           uint16_t astep);
+ int  pc_sensor_config_flicker(struct pc_sensor_ring *r, uint64_t rate, uint16_t fgain, uint16_t ftime);
++/* Any type with the four parameter words of the ioctl ({q0, again | atime << 16, astep,
++ * fgain | ftime << 16}); on /dev/copro_als only types 13 (uses q0-q2) and 14 (q3). */
++int  pc_sensor_config_raw(struct pc_sensor_ring *r, uint32_t type, uint64_t rate, const uint32_t q[4]);
+ /* Fetch the next unread event. 1 = got one, 0 = none, < 0 = error.
+  * slot must hold PC_SENSOR_SLOT_SIZE bytes; ev->raw points into it. */
+ int  pc_sensor_next(struct pc_sensor_ring *r, uint8_t *slot, struct pc_sensor_event *ev);
++/* Same with a caller-sized buffer (cap >= PC_SENSOR_SLOT_SIZE, multiple of 8): copies
++ * min(element size, cap) bytes, e.g. the whole 4992-byte element of /dev/copro_als. */
++int  pc_sensor_next_buf(struct pc_sensor_ring *r, uint8_t *buf, size_t cap, struct pc_sensor_event *ev);
++uint32_t pc_sensor_elem_size(const struct pc_sensor_ring *r);
+ /* Number of events dropped because the reader fell behind. */
+ uint64_t pc_sensor_dropped(const struct pc_sensor_ring *r);
+ 
+diff -ruN a/src/sensor.c b/src/sensor.c
+--- a/src/sensor.c	2026-12-11 11:13:55
++++ b/src/sensor.c	2026-12-11 11:14:57
+@@ -160,9 +160,14 @@
+     return ioctl(r->fd, SENSOR_IOCTL_CFG, &cfg) < 0 ? -errno : 0;
+ }
+ 
+-static int config_params(struct pc_sensor_ring *r, uint32_t type, uint64_t rate, const uint32_t p[4])
++uint32_t pc_sensor_elem_size(const struct pc_sensor_ring *r)
+ {
+-    if (!r || r->fd < 0)
++    return r ? r->elem_size : 0;
++}
++
++int pc_sensor_config_raw(struct pc_sensor_ring *r, uint32_t type, uint64_t rate, const uint32_t p[4])
++{
++    if (!r || r->fd < 0 || !p)
+         return -EINVAL;
+     struct sensor_cfg cfg = { .type = type, .rate = rate };
+     memcpy(cfg.param, p, sizeof cfg.param);
+@@ -173,13 +178,13 @@
+                          uint16_t astep)
+ {
+     const uint32_t p[4] = { 0, (uint32_t)again | (uint32_t)atime << 16, astep, 0 };
+-    return config_params(r, PC_SENSOR_ALS, rate, p);
++    return pc_sensor_config_raw(r, PC_SENSOR_ALS, rate, p);
+ }
+ 
+ int pc_sensor_config_flicker(struct pc_sensor_ring *r, uint64_t rate, uint16_t fgain, uint16_t ftime)
+ {
+     const uint32_t p[4] = { 0, 0, 0, (uint32_t)fgain | (uint32_t)ftime << 16 };
+-    return config_params(r, PC_SENSOR_FLICKER, rate, p);
++    return pc_sensor_config_raw(r, PC_SENSOR_FLICKER, rate, p);
+ }
+ 
+ uint64_t pc_sensor_dropped(const struct pc_sensor_ring *r)
+@@ -290,10 +295,15 @@
+ 
+ int pc_sensor_next(struct pc_sensor_ring *r, uint8_t *slot, struct pc_sensor_event *ev)
+ {
+-    if (!r || !slot || !ev)
++    return pc_sensor_next_buf(r, slot, PC_SENSOR_SLOT_SIZE, ev);
++}
++
++int pc_sensor_next_buf(struct pc_sensor_ring *r, uint8_t *slot, size_t cap, struct pc_sensor_event *ev)
++{
++    if (!r || !slot || !ev || cap < 0x40)
+         return -EINVAL;
+     const uint32_t n = r->elem_cnt, keep = n - 1;   /* slots that are safe to read */
+-    uint32_t copy_len = r->elem_size < PC_SENSOR_SLOT_SIZE ? r->elem_size : PC_SENSOR_SLOT_SIZE;
++    uint32_t copy_len = r->elem_size < cap ? r->elem_size : (uint32_t)cap;
+ 
+     for (;;) {
+         uint32_t wr = pc_load32(r->map + CSR_OFF_WR);
+diff -ruN a/tools/copro-cli.c b/tools/copro-cli.c
+--- a/tools/copro-cli.c	2026-12-11 11:13:36
++++ b/tools/copro-cli.c	2026-12-11 11:16:36
+@@ -5,7 +5,30 @@
+  *   copro-cli lookup <service>            resolve a LiteRPC service address (A55)
+  *   copro-cli lq-info <queue>             open a LiteQueue and print its geometry
+  *   copro-cli lq-dump <queue> [n]         hex-dump the next n elements
+- *   copro-cli imu [n] [hz]                enable acc+gyro on /dev/copro_sensor, print n events
++ *   copro-cli imu [n] [hz] [options]      enable sensors (default acc+gyro on /dev/copro_sensor)
++ *                                         and print n events ("sensor" is the same command)
++ *       --dev sensor|ctrl|tracker|als|PATH   device node (als: /dev/copro_als, default type 13)
++ *       --types T[,T..]                      sensor types to enable (default 1,2)
++ *       --q Q0,Q1,Q2,Q3                      parameter words of the config request
++ *       --raw                                print the event bytes in hex instead of decoding
++ *       --norm                               timestamps relative to the first event of the type
++ *       --group                              n events of each type, printed grouped by type
++ *       --timeout-ms MS                      exit 3 when no event arrives for MS ms
++ *       --ready FILE                         create FILE once the sensors are configured
++ *       --keep                               leave the sensors enabled on exit
++ *   copro-cli timesync [options]          register on netlink 31, optionally write pulse ticks
++ *                                         to /dev/copro_ts, print the offset pushes
++ *       --count N                            pushes to wait for (no ticks given; default 3), or
++ *                                            the maximum number of ticks to process
++ *       --tick T (repeatable) | --ticks-stdin   counter values of sync pulses, one write each
++ *       --timeout-ms MS                      wait per push (default 1000)
++ *       --norm                               print per-push invariant checks instead of values
++ *       --v0 NS --ppm P --mcu-off NS         peer clock parameters for --norm (5e9, 20, 100000)
++ *       --no-vclock                          --norm without the peer clock formula
++ *       --clean                              ioctl "forget written ticks" first
++ *       --ready FILE                         create FILE once registered
++ * The output of imu / timesync contains no wall-clock time: for the same events (pushes) it is
++ * byte-identical between runs.
+  *   copro-cli pose [n] [--no-start]       start head tracking and print n poses
+  *   copro-cli track-cmd <cmd> [a0] [a1]   send a raw tracking control command
+  *
+@@ -99,40 +122,413 @@
+     return 0;
+ }
+ 
+-static int cmd_imu(int count, uint64_t rate)
++/* ---- sensors ------------------------------------------------------------------------- */
++
++struct sensor_opts {
++    int count;                /* events to print (per type with --group) */
++    uint64_t hz;
++    const char *dev;
++    uint32_t types[16];
++    int ntypes;
++    uint32_t q[4];
++    int raw, norm, group, keep, timeout_ms;
++    const char *ready;
++};
++
++static uint64_t fnv1a(const uint8_t *p, size_t n)
+ {
+-    struct pc_sensor_ring *r = pc_sensor_open(PC_SENSOR_DEV_HMD);
++    uint64_t h = 0xcbf29ce484222325ull;
++    for (size_t i = 0; i < n; i++)
++        h = (h ^ p[i]) * 0x100000001b3ull;
++    return h;
++}
++
++static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
++static uint32_t rd32(const uint8_t *p) { return (uint32_t)rd16(p) | (uint32_t)rd16(p + 2) << 16; }
++static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | (uint64_t)rd32(p + 4) << 32; }
++
++static float rdf32(const uint8_t *p)
++{
++    uint32_t u = rd32(p);
++    float f;
++    memcpy(&f, &u, sizeof f);
++    return f;
++}
++
++static void touch(const char *path)
++{
++    FILE *f = path ? fopen(path, "w") : NULL;
++    if (f)
++        fclose(f);
++}
++
++/* One line per event; nothing in it depends on when the event was read. With norm the
++ * timestamps are printed relative to the first event of the same type (ts0). */
++static void print_event(const struct pc_sensor_event *ev, const uint8_t *b, size_t len,
++                        const struct sensor_opts *o, int64_t ts0)
++{
++    const int t = ev->type;
++    printf("type=%2d ", t);
++    if (o->raw) {
++        printf("len=%zu raw=", len);
++        for (size_t i = 0; i < PC_SENSOR_SLOT_SIZE && i < len; i++)
++            printf("%02x", b[i]);
++        if (len > PC_SENSOR_SLOT_SIZE)
++            printf(" fnv=%016" PRIx64, fnv1a(b, len));
++        putchar('\n');
++        return;
++    }
++    if (o->norm)
++        printf("dts=%" PRId64, ev->timestamp_vivian - ts0);
++    else
++        printf("ts=%" PRId64, ev->timestamp_vivian);
++    switch (t) {
++    case PC_SENSOR_ACC:
++    case PC_SENSOR_GYRO:
++    case PC_SENSOR_MAG:
++        printf(" idx=%" PRIu64 " xyz=% .5f % .5f % .5f", ev->index, ev->xyz[0], ev->xyz[1], ev->xyz[2]);
++        if (t != PC_SENSOR_MAG)
++            printf(" temp=% .3f", ev->temperature);
++        break;
++    case PC_SENSOR_CONTROLLER:
++    case PC_SENSOR_KEYBOARD:
++    case PC_SENSOR_TRACKER:
++        printf(" src=%u idx=%" PRIu64, ev->source, ev->index);
++        if (t != PC_SENSOR_TRACKER)
++            printf(" cnt=%u", ev->count);
++        if (o->norm)
++            printf(" dev_dts=%" PRId64, ev->timestamp_dev - ev->timestamp_vivian);
++        else
++            printf(" dev_ts=%" PRId64, ev->timestamp_dev);
++        printf(" gyro_raw=%d %d %d acc_raw=%d %d %d", ev->raw_gyro[0], ev->raw_gyro[1], ev->raw_gyro[2],
++               ev->raw_acc[0], ev->raw_acc[1], ev->raw_acc[2]);
++        if (t == PC_SENSOR_TRACKER)
++            printf(" mag_raw=%u %u %u temp_raw=%d", rd16(b + 0x34), rd16(b + 0x36), rd16(b + 0x38),
++                   (int16_t)rd16(b + 0x3a));
++        else
++            printf(" temp_raw=%d", (int16_t)rd16(b + 0x25));
++        break;
++    case PC_SENSOR_ALS: {
++        struct pc_als_raw a;
++        pc_sensor_als_raw(ev, &a);
++        printf(" again=%u atime=%u astep=%u status=%u ch=", a.again, a.atime, a.astep, a.status);
++        for (int i = 0; i < 13; i++)
++            printf("%s%u", i ? "," : "", a.channel[i]);
++        break;
++    }
++    case PC_SENSOR_FLICKER: {
++        struct pc_flicker_sample s;
++        printf(" count=%u samples=", ev->count);
++        for (unsigned i = 0; pc_sensor_flicker_sample(ev, i, &s) == 0; i++)
++            printf("%s%u/%u/%u/%u", i ? "," : "", s.raw, s.gain, s.ftime, s.status);
++        break;
++    }
++    case PC_SENSOR_ALS_PROC:
++    case PC_SENSOR_FLICKER_PROC:
++        if (len >= 0x1374) {
++            uint64_t u = rd64(b + 0x28);
++            printf(" i0=%d i1=%d f=% .5f", (int32_t)rd32(b + 0x18), (int32_t)rd32(b + 0x1c), rdf32(b + 0x20));
++            if (o->norm)
++                printf(" u64_rel=%" PRId64, u ? (int64_t)u - ev->timestamp_vivian : 0);
++            else
++                printf(" u64=%" PRIu64, u);
++            printf(" axis=% .5f % .5f % .5f flags=0x%x fnv=%016" PRIx64, rdf32(b + 0x1364),
++                   rdf32(b + 0x1368), rdf32(b + 0x136c), rd32(b + 0x1370), fnv1a(b + 0x30, 0x1364 - 0x30));
++            break;
++        }
++        /* fall through */
++    default:
++        printf(" head=");
++        for (size_t i = 0x18; i < 0x40; i++)
++            printf("%02x", b[i]);
++        break;
++    }
++    putchar('\n');
++}
++
++static int cmd_sensor(const struct sensor_opts *o)
++{
++    struct pc_sensor_ring *r = pc_sensor_open(o->dev);
+     if (!r) {
+-        fprintf(stderr, "open %s: %s\n", PC_SENSOR_DEV_HMD, strerror(errno));
++        fprintf(stderr, "open %s: %s\n", o->dev, strerror(errno));
+         return 1;
+     }
+-    int e1 = pc_sensor_config(r, PC_SENSOR_ACC, PC_SENSOR_HZ(rate));
+-    int e2 = pc_sensor_config(r, PC_SENSOR_GYRO, PC_SENSOR_HZ(rate));
+-    if (e1 < 0 || e2 < 0)
+-        fprintf(stderr, "sensor config: %s / %s\n", strerror(-e1), strerror(-e2));
+-    uint8_t slot[PC_SENSOR_SLOT_SIZE];
+-    for (int got = 0; got < count;) {
++    const size_t esz = pc_sensor_elem_size(r);
++    const size_t cap = (esz + 7) & ~(size_t)7;
++    const int total = o->group ? o->count * o->ntypes : o->count;
++    uint8_t *store = malloc((size_t)(total > 0 ? total : 1) * cap);
++    int64_t ts0[16];
++    int have0[16] = { 0 }, per[16] = { 0 }, rc = 0;
++    if (!store) {
++        pc_sensor_close(r);
++        return 1;
++    }
++    for (int i = 0; i < o->ntypes; i++) {
++        int e = pc_sensor_config_raw(r, o->types[i], PC_SENSOR_HZ(o->hz), o->q);
++        if (e < 0)
++            fprintf(stderr, "sensor config type %u: %s\n", o->types[i], strerror(-e));
++    }
++    touch(o->ready);
++    int got = 0;
++    for (int idle = 0; got < total;) {
+         struct pc_sensor_event ev;
+-        int n = pc_sensor_next(r, slot, &ev);
++        uint8_t *b = store + (size_t)got * cap;
++        int n = pc_sensor_next_buf(r, b, cap, &ev);
+         if (n < 0) {
+             fprintf(stderr, "read: %s\n", strerror(-n));
++            rc = 1;
+             break;
+         }
+         if (n == 0) {
++            if (o->timeout_ms > 0 && ++idle > o->timeout_ms) {
++                fprintf(stderr, "timeout: %d of %d events\n", got, total);
++                rc = 3;
++                break;
++            }
+             sleep_ms(1);
+             continue;
+         }
++        idle = 0;
++        if (o->group) {                 /* keep the first count events of each requested type */
++            int k = -1;
++            for (int i = 0; i < o->ntypes; i++)
++                if ((uint32_t)ev.type == o->types[i])
++                    k = i;
++            if (k < 0 || per[k] >= o->count)
++                continue;
++            per[k]++;
++        }
+         got++;
+-        printf("type=%2d idx=%" PRIu64 " ts=%" PRId64 " xyz=% .5f % .5f % .5f\n", ev.type, ev.index,
+-               ev.timestamp_vivian, ev.xyz[0], ev.xyz[1], ev.xyz[2]);
+     }
++    /* print after the fact: arrival order, or grouped by type in the order of --types */
++    for (int pass = 0; pass < (o->group ? o->ntypes : 1); pass++)
++        for (int i = 0; i < got; i++) {
++            const uint8_t *b = store + (size_t)i * cap;
++            struct pc_sensor_event ev;
++            if (pc_sensor_parse(b, esz < cap ? esz : cap, &ev) < 0)
++                continue;
++            if (o->group && (uint32_t)ev.type != o->types[pass])
++                continue;
++            int t = ev.type & 15;
++            if (!have0[t]) {
++                have0[t] = 1;
++                ts0[t] = ev.timestamp_vivian;
++            }
++            print_event(&ev, b, esz, o, ts0[t]);
++        }
+     printf("dropped=%" PRIu64 "\n", pc_sensor_dropped(r));
+-    pc_sensor_config(r, PC_SENSOR_ACC, 0);
+-    pc_sensor_config(r, PC_SENSOR_GYRO, 0);
++    if (!o->keep)
++        for (int i = 0; i < o->ntypes; i++)
++            pc_sensor_config_raw(r, o->types[i], 0, o->q);
+     pc_sensor_close(r);
+-    return 0;
++    free(store);
++    return rc;
+ }
+ 
++static int parse_list(const char *s, uint32_t *out, int max)
++{
++    int n = 0;
++    while (*s && n < max) {
++        char *end;
++        out[n++] = (uint32_t)strtoul(s, &end, 0);
++        if (end == s)
++            return -1;
++        s = *end == ',' ? end + 1 : end;
++        if (*end && *end != ',')
++            return -1;
++    }
++    return n;
++}
++
++static int main_sensor(int argc, char **argv)
++{
++    struct sensor_opts o = { .count = 20, .hz = 1000, .dev = PC_SENSOR_DEV_HMD };
++    int pos = 0, als = 0;
++    for (int i = 2; i < argc; i++) {
++        const char *a = argv[i];
++        if (!strcmp(a, "--raw")) o.raw = 1;
++        else if (!strcmp(a, "--norm")) o.norm = 1;
++        else if (!strcmp(a, "--group")) o.group = 1;
++        else if (!strcmp(a, "--keep")) o.keep = 1;
++        else if (!strcmp(a, "--timeout-ms") && i + 1 < argc) o.timeout_ms = atoi(argv[++i]);
++        else if (!strcmp(a, "--ready") && i + 1 < argc) o.ready = argv[++i];
++        else if (!strcmp(a, "--types") && i + 1 < argc) {
++            if ((o.ntypes = parse_list(argv[++i], o.types, 16)) <= 0)
++                return 2;
++        } else if (!strcmp(a, "--q") && i + 1 < argc) {
++            if (parse_list(argv[++i], o.q, 4) < 0)
++                return 2;
++        } else if (!strcmp(a, "--dev") && i + 1 < argc) {
++            const char *d = argv[++i];
++            als = !strcmp(d, "als");
++            o.dev = !strcmp(d, "sensor") ? PC_SENSOR_DEV_HMD : !strcmp(d, "ctrl") ? PC_SENSOR_DEV_CTRL
++                  : !strcmp(d, "tracker") ? PC_SENSOR_DEV_TRACKER : als ? PC_SENSOR_DEV_ALS : d;
++        } else if (a[0] != '-' && pos == 0) { o.count = atoi(a); pos++; }
++        else if (a[0] != '-' && pos == 1) { o.hz = strtoull(a, NULL, 0); pos++; }
++        else return 2;
++    }
++    if (!o.ntypes) {
++        o.types[0] = als ? PC_SENSOR_ALS_PROC : PC_SENSOR_ACC;
++        o.types[1] = PC_SENSOR_GYRO;
++        o.ntypes = als ? 1 : 2;
++    }
++    if (o.count < 0)
++        return 2;
++    return cmd_sensor(&o);
++}
++
++/* ---- time sync ----------------------------------------------------------------------- */
++
++struct ts_opts {
++    int count, timeout_ms, norm, clean, from_stdin, vclock;
++    uint64_t ticks[64];
++    int nticks;
++    int64_t v0, ppm, mcu_off;
++    const char *ready;
++};
++
++/* Invariants of one push (only the inputs decide them, not when the kernel sampled):
++ *   sum     box_qts - vts == copro_offset
++ *   box     box_qts == qns(written tick)
++ *   vclock  vts == v0 + Q + sign(ppm) * floor(Q * |ppm| / 1e6), Q = box_qts (synthetic peer clock)
++ *   mcu     mcu_offset == mcu_off + previous offset (unchanged while the previous offset is 0) */
++static void ts_print_push(const struct ts_opts *o, int i, const struct pc_time_sample *s, int have_tick,
++                          uint64_t tick, int64_t prev_off, int64_t prev_mcu)
++{
++    if (!o->norm) {
++        printf("push %d copro_offset=%" PRId64 " vts=%" PRIu64 " box_qts=%" PRIu64 " mcu_offset=%" PRId64 "\n",
++               i, s->copro_offset, s->vts, s->box_qts, s->mcu_offset);
++        return;
++    }
++    int bad_sum = (int64_t)(s->box_qts - s->vts) != s->copro_offset;
++    int bad_box = have_tick && s->box_qts != pc_time_qns(tick);
++    uint64_t mag = (uint64_t)(o->ppm < 0 ? -o->ppm : o->ppm), d = s->box_qts / 1000000u * mag +
++                   s->box_qts % 1000000u * mag / 1000000u;
++    int bad_vc = o->vclock && s->vts != (uint64_t)o->v0 + s->box_qts + (o->ppm < 0 ? (uint64_t)0 - d : d);
++    int bad_mcu = s->mcu_offset != (prev_off ? o->mcu_off + prev_off : prev_mcu);
++    if (!bad_sum && !bad_box && !bad_vc && !bad_mcu)
++        printf("push %d ok\n", i);
++    else
++        printf("push %d BAD%s%s%s%s\n", i, bad_sum ? " sum" : "", bad_box ? " box" : "",
++               bad_vc ? " vclock" : "", bad_mcu ? " mcu" : "");
++}
++
++static int cmd_timesync(struct ts_opts *o)
++{
++    int64_t off = 0, prev_mcu = 0;
++    int dev = pc_ts_open(), rc = 0, n = 0;
++    if (dev < 0) {
++        fprintf(stderr, "open %s: %s\n", PC_TS_DEV, strerror(-dev));
++        if (o->nticks || o->from_stdin || o->clean)
++            return 1;
++    } else {
++        int e = pc_ts_get_offset(dev, &off);
++        if (e < 0)
++            printf("offset initial: %s\n", strerror(-e));
++        else if (o->norm)
++            printf("offset initial %s\n", off ? "nonzero" : "zero");
++        else
++            printf("offset initial=%" PRId64 "\n", off);
++    }
++    int nl = pc_time_netlink_open(o->timeout_ms > 0 ? o->timeout_ms : 5000);
++    if (nl < 0) {
++        fprintf(stderr, "netlink 31 register: %s\n", strerror(-nl));
++        pc_ts_close(dev);
++        return 1;
++    }
++    puts("registered");
++    if (o->clean)
++        printf("clean ret=%d\n", pc_ts_clean(dev));
++    fflush(stdout);
++    touch(o->ready);
++    const int tmo = o->timeout_ms > 0 ? o->timeout_ms : 1000;
++    for (int i = 0;; i++) {
++        uint64_t tick = 0;
++        int have_tick = 0;
++        struct pc_time_sample s;
++        if (o->from_stdin) {
++            char line[64];
++            if (!fgets(line, sizeof line, stdin))
++                break;
++            if (line[0] == '\n' || line[0] == '#') {
++                i--;
++                continue;
++            }
++            tick = strtoull(line, NULL, 0);
++            have_tick = 1;
++        } else if (o->nticks) {
++            if (i >= o->nticks)
++                break;
++            tick = o->ticks[i];
++            have_tick = 1;
++        } else if (i >= o->count) {
++            break;
++        }
++        if (o->count > 0 && (o->nticks || o->from_stdin) && i >= o->count)
++            break;
++        if (have_tick) {
++            int w = pc_ts_write_tick(dev, tick);
++            if (o->norm)
++                printf("write %d ret=%d\n", i, w);
++            else
++                printf("write %d tick=%" PRIu64 " ret=%d\n", i, tick, w);
++        }
++        int g = pc_time_netlink_recv(nl, tmo, &s);
++        if (g < 0) {
++            fprintf(stderr, "netlink recv: %s\n", strerror(-g));
++            rc = 1;
++            break;
++        }
++        if (g == 0) {
++            printf("push %d none\n", i);
++            if (!have_tick)
++                rc = 3;
++        } else {
++            ts_print_push(o, i, &s, have_tick, tick, off, prev_mcu);
++            off = s.copro_offset;
++            prev_mcu = s.mcu_offset;
++            n++;
++        }
++        fflush(stdout);
++    }
++    if (dev >= 0) {
++        int64_t cur = 0;
++        int e = pc_ts_get_offset(dev, &cur);
++        if (o->norm)
++            printf("offset final %s\n", e < 0 ? strerror(-e) : cur == off ? "matches-last-push" : "differs");
++        else
++            printf("offset final=%" PRId64 "\n", cur);
++    }
++    printf("pushes=%d\n", n);
++    pc_time_netlink_close(nl);
++    pc_ts_close(dev);
++    return rc;
++}
++
++static int main_timesync(int argc, char **argv)
++{
++    struct ts_opts o = { .v0 = 5000000000ll, .ppm = 20, .mcu_off = 100000, .vclock = 1 };
++    int count_set = 0;
++    for (int i = 2; i < argc; i++) {
++        const char *a = argv[i];
++        if (!strcmp(a, "--norm")) o.norm = 1;
++        else if (!strcmp(a, "--clean")) o.clean = 1;
++        else if (!strcmp(a, "--ticks-stdin")) o.from_stdin = 1;
++        else if (!strcmp(a, "--no-vclock")) o.vclock = 0;
++        else if (!strcmp(a, "--count") && i + 1 < argc) { o.count = atoi(argv[++i]); count_set = 1; }
++        else if (!strcmp(a, "--timeout-ms") && i + 1 < argc) o.timeout_ms = atoi(argv[++i]);
++        else if (!strcmp(a, "--ready") && i + 1 < argc) o.ready = argv[++i];
++        else if (!strcmp(a, "--v0") && i + 1 < argc) o.v0 = strtoll(argv[++i], NULL, 0);
++        else if (!strcmp(a, "--ppm") && i + 1 < argc) o.ppm = strtoll(argv[++i], NULL, 0);
++        else if (!strcmp(a, "--mcu-off") && i + 1 < argc) o.mcu_off = strtoll(argv[++i], NULL, 0);
++        else if (!strcmp(a, "--tick") && i + 1 < argc && o.nticks < 64) o.ticks[o.nticks++] = strtoull(argv[++i], NULL, 0);
++        else return 2;
++    }
++    if (!count_set && !o.nticks && !o.from_stdin)
++        o.count = 3;
++    return cmd_timesync(&o);
++}
++
+ static int cmd_pose(int count, int start)
+ {
+     struct pc_tracking t;
+@@ -202,7 +598,12 @@
+ static void usage(void)
+ {
+     fputs("usage: copro-cli domains | lookup <svc> | lq-info <q> | lq-dump <q> [n] |\n"
+-          "                 imu [n] [hz] | pose [n] [--no-start] | track-cmd <cmd> [a0] [a1]\n",
++          "                 pose [n] [--no-start] | track-cmd <cmd> [a0] [a1] |\n"
++          "                 imu|sensor [n] [hz] [--dev sensor|ctrl|tracker|als|PATH] [--types T,..]\n"
++          "                     [--q Q0,Q1,Q2,Q3] [--raw] [--norm] [--group] [--timeout-ms MS]\n"
++          "                     [--ready FILE] [--keep] |\n"
++          "                 timesync [--count N] [--tick T].. [--ticks-stdin] [--timeout-ms MS] [--norm]\n"
++          "                     [--v0 NS] [--ppm P] [--mcu-off NS] [--no-vclock] [--clean] [--ready FILE]\n",
+           stderr);
+ }
+ 
+@@ -221,8 +622,12 @@
+         return cmd_lq(argv[2], 0, 0);
+     if (!strcmp(c, "lq-dump") && argc > 2)
+         return cmd_lq(argv[2], 1, argc > 3 ? atoi(argv[3]) : 1);
+-    if (!strcmp(c, "imu"))
+-        return cmd_imu(argc > 2 ? atoi(argv[2]) : 20, argc > 3 ? strtoull(argv[3], NULL, 0) : 1000);
++    if (!strcmp(c, "imu") || !strcmp(c, "sensor") || !strcmp(c, "timesync")) {
++        int r = c[0] == 't' ? main_timesync(argc, argv) : main_sensor(argc, argv);
++        if (r == 2)
++            usage();
++        return r;
++    }
+     if (!strcmp(c, "pose"))
+         return cmd_pose(argc > 2 ? atoi(argv[2]) : 20,
+                         !(argc > 3 && !strcmp(argv[3], "--no-start")));

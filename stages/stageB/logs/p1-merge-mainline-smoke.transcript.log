@@ -1,0 +1,352 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset
+1 S rsc rsc-publish cycle=0 chans=template
+2 S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+3 S pci pci-cmd mem=1 bme=0
+4 S pci pci-cmd mem=1 bme=1
+5 A iatu R iatu+0x104 4 0x00000000 sym=ib0.CTRL2
+6 A iatu W iatu+0x104 4 0x00000000 sym=ib0.CTRL2
+7 A iatu R iatu+0x104 4 0x00000000 sym=ib0.CTRL2
+8 A iatu R iatu+0x304 4 0x00000000 sym=ib1.CTRL2
+9 A iatu W iatu+0x304 4 0x00000000 sym=ib1.CTRL2
+10 A iatu R iatu+0x304 4 0x00000000 sym=ib1.CTRL2
+11 A iatu R iatu+0x504 4 0x00000000 sym=ib2.CTRL2
+12 A iatu W iatu+0x504 4 0x00000000 sym=ib2.CTRL2
+13 A iatu R iatu+0x504 4 0x00000000 sym=ib2.CTRL2
+14 A iatu R iatu+0x704 4 0x00000000 sym=ib3.CTRL2
+15 A iatu W iatu+0x704 4 0x00000000 sym=ib3.CTRL2
+16 A iatu R iatu+0x704 4 0x00000000 sym=ib3.CTRL2
+17 A iatu R iatu+0x904 4 0x00000000 sym=ib4.CTRL2
+18 A iatu W iatu+0x904 4 0x00000000 sym=ib4.CTRL2
+19 A iatu R iatu+0x904 4 0x00000000 sym=ib4.CTRL2
+20 A iatu R iatu+0xb04 4 0x00000000 sym=ib5.CTRL2
+21 A iatu W iatu+0xb04 4 0x00000000 sym=ib5.CTRL2
+22 A iatu R iatu+0xb04 4 0x00000000 sym=ib5.CTRL2
+23 A iatu R iatu+0xd04 4 0x00000000 sym=ib6.CTRL2
+24 A iatu W iatu+0xd04 4 0x00000000 sym=ib6.CTRL2
+25 A iatu R iatu+0xd04 4 0x00000000 sym=ib6.CTRL2
+26 A iatu R iatu+0xf04 4 0x00000000 sym=ib7.CTRL2
+27 A iatu W iatu+0xf04 4 0x00000000 sym=ib7.CTRL2
+28 A iatu R iatu+0xf04 4 0x00000000 sym=ib7.CTRL2
+29 A iatu R iatu+0x1104 4 0x00000000 sym=ib8.CTRL2
+30 A iatu W iatu+0x1104 4 0x00000000 sym=ib8.CTRL2
+31 A iatu R iatu+0x1104 4 0x00000000 sym=ib8.CTRL2
+32 A iatu W iatu+0x108 4 0x08010000 sym=ib0.LOWER_BASE
+33 A iatu W iatu+0x10c 4 0x00000080 sym=ib0.UPPER_BASE
+34 A iatu W iatu+0x114 4 0x40000000 sym=ib0.LOWER_TARGET
+35 A iatu W iatu+0x118 4 0x00000000 sym=ib0.UPPER_TARGET
+36 A iatu R iatu+0x100 4 0x00000000 sym=ib0.CTRL1
+37 A iatu W iatu+0x100 4 0x00002000 sym=ib0.CTRL1
+38 A iatu W iatu+0x110 4 0x08010fff sym=ib0.LIMIT
+39 A iatu W iatu+0x120 4 0x00000080 sym=ib0.UPPER_LIMIT
+40 A iatu R iatu+0x104 4 0x00000000 sym=ib0.CTRL2
+41 A iatu W iatu+0x104 4 0x00000000 sym=ib0.CTRL2
+42 A iatu R iatu+0x104 4 0x00000000 sym=ib0.CTRL2
+43 A iatu W iatu+0x104 4 0x80000000 sym=ib0.CTRL2
+44 S iatu iatu-commit r=0 en=1 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok
+45 A iatu R iatu+0x104 4 0x80000000 sym=ib0.CTRL2
+46 A iatu W iatu+0x308 4 0x08011000 sym=ib1.LOWER_BASE
+47 A iatu W iatu+0x30c 4 0x00000080 sym=ib1.UPPER_BASE
+48 A iatu W iatu+0x314 4 0x40613000 sym=ib1.LOWER_TARGET
+49 A iatu W iatu+0x318 4 0x00000000 sym=ib1.UPPER_TARGET
+50 A iatu R iatu+0x300 4 0x00000000 sym=ib1.CTRL1
+51 A iatu W iatu+0x300 4 0x00002000 sym=ib1.CTRL1
+52 A iatu W iatu+0x310 4 0x08011fff sym=ib1.LIMIT
+53 A iatu W iatu+0x320 4 0x00000080 sym=ib1.UPPER_LIMIT
+54 A iatu R iatu+0x304 4 0x00000000 sym=ib1.CTRL2
+55 A iatu W iatu+0x304 4 0x00000000 sym=ib1.CTRL2
+56 A iatu R iatu+0x304 4 0x00000000 sym=ib1.CTRL2
+57 A iatu W iatu+0x304 4 0x80000000 sym=ib1.CTRL2
+58 S iatu iatu-commit r=1 en=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok
+59 A iatu R iatu+0x304 4 0x80000000 sym=ib1.CTRL2
+60 A iatu W iatu+0x508 4 0x08012000 sym=ib2.LOWER_BASE
+61 A iatu W iatu+0x50c 4 0x00000080 sym=ib2.UPPER_BASE
+62 A iatu W iatu+0x514 4 0x40800000 sym=ib2.LOWER_TARGET
+63 A iatu W iatu+0x518 4 0x00000000 sym=ib2.UPPER_TARGET
+64 A iatu R iatu+0x500 4 0x00000000 sym=ib2.CTRL1
+65 A iatu W iatu+0x500 4 0x00002000 sym=ib2.CTRL1
+66 A iatu W iatu+0x510 4 0x08012fff sym=ib2.LIMIT
+67 A iatu W iatu+0x520 4 0x00000080 sym=ib2.UPPER_LIMIT
+68 A iatu R iatu+0x504 4 0x00000000 sym=ib2.CTRL2
+69 A iatu W iatu+0x504 4 0x00000000 sym=ib2.CTRL2
+70 A iatu R iatu+0x504 4 0x00000000 sym=ib2.CTRL2
+71 A iatu W iatu+0x504 4 0x80000000 sym=ib2.CTRL2
+72 S iatu iatu-commit r=2 en=1 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok
+73 A iatu R iatu+0x504 4 0x80000000 sym=ib2.CTRL2
+74 A iatu W iatu+0x708 4 0x08013000 sym=ib3.LOWER_BASE
+75 A iatu W iatu+0x70c 4 0x00000080 sym=ib3.UPPER_BASE
+76 A iatu W iatu+0x714 4 0x40801000 sym=ib3.LOWER_TARGET
+77 A iatu W iatu+0x718 4 0x00000000 sym=ib3.UPPER_TARGET
+78 A iatu R iatu+0x700 4 0x00000000 sym=ib3.CTRL1
+79 A iatu W iatu+0x700 4 0x00002000 sym=ib3.CTRL1
+80 A iatu W iatu+0x710 4 0x08013fff sym=ib3.LIMIT
+81 A iatu W iatu+0x720 4 0x00000080 sym=ib3.UPPER_LIMIT
+82 A iatu R iatu+0x704 4 0x00000000 sym=ib3.CTRL2
+83 A iatu W iatu+0x704 4 0x00000000 sym=ib3.CTRL2
+84 A iatu R iatu+0x704 4 0x00000000 sym=ib3.CTRL2
+85 A iatu W iatu+0x704 4 0x80000000 sym=ib3.CTRL2
+86 S iatu iatu-commit r=3 en=1 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok
+87 A iatu R iatu+0x704 4 0x80000000 sym=ib3.CTRL2
+88 A iatu W iatu+0x908 4 0x00000000 sym=ib4.LOWER_BASE
+89 A iatu W iatu+0x90c 4 0x00000080 sym=ib4.UPPER_BASE
+90 A iatu W iatu+0x914 4 0x01c00000 sym=ib4.LOWER_TARGET
+91 A iatu W iatu+0x918 4 0x00000002 sym=ib4.UPPER_TARGET
+92 A iatu R iatu+0x900 4 0x00000000 sym=ib4.CTRL1
+93 A iatu W iatu+0x900 4 0x00002000 sym=ib4.CTRL1
+94 A iatu W iatu+0x910 4 0x001fffff sym=ib4.LIMIT
+95 A iatu W iatu+0x920 4 0x00000080 sym=ib4.UPPER_LIMIT
+96 A iatu R iatu+0x904 4 0x00000000 sym=ib4.CTRL2
+97 A iatu W iatu+0x904 4 0x00000000 sym=ib4.CTRL2
+98 A iatu R iatu+0x904 4 0x00000000 sym=ib4.CTRL2
+99 A iatu W iatu+0x904 4 0x80000000 sym=ib4.CTRL2
+100 S iatu iatu-commit r=4 en=1 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok
+101 A iatu R iatu+0x904 4 0x80000000 sym=ib4.CTRL2
+102 A iatu W iatu+0xb08 4 0x00200000 sym=ib5.LOWER_BASE
+103 A iatu W iatu+0xb0c 4 0x00000080 sym=ib5.UPPER_BASE
+104 A iatu W iatu+0xb14 4 0x20400000 sym=ib5.LOWER_TARGET
+105 A iatu W iatu+0xb18 4 0x00000000 sym=ib5.UPPER_TARGET
+106 A iatu R iatu+0xb00 4 0x00000000 sym=ib5.CTRL1
+107 A iatu W iatu+0xb00 4 0x00002000 sym=ib5.CTRL1
+108 A iatu W iatu+0xb10 4 0x0021ffff sym=ib5.LIMIT
+109 A iatu W iatu+0xb20 4 0x00000080 sym=ib5.UPPER_LIMIT
+110 A iatu R iatu+0xb04 4 0x00000000 sym=ib5.CTRL2
+111 A iatu W iatu+0xb04 4 0x00000000 sym=ib5.CTRL2
+112 A iatu R iatu+0xb04 4 0x00000000 sym=ib5.CTRL2
+113 A iatu W iatu+0xb04 4 0x80000000 sym=ib5.CTRL2
+114 S iatu iatu-commit r=5 en=1 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok
+115 A iatu R iatu+0xb04 4 0x80000000 sym=ib5.CTRL2
+116 A iatu W iatu+0xd08 4 0x00220000 sym=ib6.LOWER_BASE
+117 A iatu W iatu+0xd0c 4 0x00000080 sym=ib6.UPPER_BASE
+118 A iatu W iatu+0xd14 4 0x7fc00000 sym=ib6.LOWER_TARGET
+119 A iatu W iatu+0xd18 4 0x00000002 sym=ib6.UPPER_TARGET
+120 A iatu R iatu+0xd00 4 0x00000000 sym=ib6.CTRL1
+121 A iatu W iatu+0xd00 4 0x00002000 sym=ib6.CTRL1
+122 A iatu W iatu+0xd10 4 0x0041ffff sym=ib6.LIMIT
+123 A iatu W iatu+0xd20 4 0x00000080 sym=ib6.UPPER_LIMIT
+124 A iatu R iatu+0xd04 4 0x00000000 sym=ib6.CTRL2
+125 A iatu W iatu+0xd04 4 0x00000000 sym=ib6.CTRL2
+126 A iatu R iatu+0xd04 4 0x00000000 sym=ib6.CTRL2
+127 A iatu W iatu+0xd04 4 0x80000000 sym=ib6.CTRL2
+128 S iatu iatu-commit r=6 en=1 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok
+129 A iatu R iatu+0xd04 4 0x80000000 sym=ib6.CTRL2
+130 A iatu W iatu+0xf08 4 0x00420000 sym=ib7.LOWER_BASE
+131 A iatu W iatu+0xf0c 4 0x00000080 sym=ib7.UPPER_BASE
+132 A iatu W iatu+0xf14 4 0x40208000 sym=ib7.LOWER_TARGET
+133 A iatu W iatu+0xf18 4 0x00000000 sym=ib7.UPPER_TARGET
+134 A iatu R iatu+0xf00 4 0x00000000 sym=ib7.CTRL1
+135 A iatu W iatu+0xf00 4 0x00002000 sym=ib7.CTRL1
+136 A iatu W iatu+0xf10 4 0x00420fff sym=ib7.LIMIT
+137 A iatu W iatu+0xf20 4 0x00000080 sym=ib7.UPPER_LIMIT
+138 A iatu R iatu+0xf04 4 0x00000000 sym=ib7.CTRL2
+139 A iatu W iatu+0xf04 4 0x00000000 sym=ib7.CTRL2
+140 A iatu R iatu+0xf04 4 0x00000000 sym=ib7.CTRL2
+141 A iatu W iatu+0xf04 4 0x80000000 sym=ib7.CTRL2
+142 S iatu iatu-commit r=7 en=1 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok
+143 A iatu R iatu+0xf04 4 0x80000000 sym=ib7.CTRL2
+144 A iatu W iatu+0x1108 4 0x00421000 sym=ib8.LOWER_BASE
+145 A iatu W iatu+0x110c 4 0x00000080 sym=ib8.UPPER_BASE
+146 A iatu W iatu+0x1114 4 0x0c421000 sym=ib8.LOWER_TARGET
+147 A iatu W iatu+0x1118 4 0x00000002 sym=ib8.UPPER_TARGET
+148 A iatu R iatu+0x1100 4 0x00000000 sym=ib8.CTRL1
+149 A iatu W iatu+0x1100 4 0x00002000 sym=ib8.CTRL1
+150 A iatu W iatu+0x1110 4 0x07ffffff sym=ib8.LIMIT
+151 A iatu W iatu+0x1120 4 0x00000080 sym=ib8.UPPER_LIMIT
+152 A iatu R iatu+0x1104 4 0x00000000 sym=ib8.CTRL2
+153 A iatu W iatu+0x1104 4 0x00000000 sym=ib8.CTRL2
+154 A iatu R iatu+0x1104 4 0x00000000 sym=ib8.CTRL2
+155 A iatu W iatu+0x1104 4 0x80000000 sym=ib8.CTRL2
+156 S iatu iatu-commit r=8 en=1 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok
+157 S iatu iatu-ready n=9
+158 A iatu R iatu+0x1104 4 0x80000000 sym=ib8.CTRL2
+159 S pci.mask msi-mask v=0 m=1
+160 S pci.mask msi-mask v=1 m=1
+161 S pci.mask msi-mask v=2 m=1
+162 S pci.mask msi-mask v=3 m=1
+163 S pci.mask msi-mask v=4 m=1
+164 S pci.mask msi-mask v=5 m=1
+165 S pci.mask msi-mask v=6 m=1
+166 S pci.mask msi-mask v=7 m=1
+167 S pci.mask msi-mask v=8 m=1
+168 S pci.mask msi-mask v=9 m=1
+169 S pci.mask msi-mask v=10 m=1
+170 S pci.mask msi-mask v=11 m=1
+171 S pci.mask msi-mask v=12 m=1
+172 S pci.mask msi-mask v=13 m=1
+173 S pci.mask msi-mask v=14 m=1
+174 S pci.mask msi-mask v=15 m=1
+175 S pci.mask msi-mask v=16 m=1
+176 S pci.mask msi-mask v=17 m=1
+177 S pci.mask msi-mask v=18 m=1
+178 S pci.mask msi-mask v=19 m=1
+179 S pci.mask msi-mask v=20 m=1
+180 S pci.mask msi-mask v=21 m=1
+181 S pci.mask msi-mask v=22 m=1
+182 S pci.mask msi-mask v=23 m=1
+183 S pci.mask msi-mask v=24 m=1
+184 S pci.mask msi-mask v=25 m=1
+185 S pci.mask msi-mask v=26 m=1
+186 S pci.mask msi-mask v=27 m=1
+187 S pci.mask msi-mask v=28 m=1
+188 S pci.mask msi-mask v=29 m=1
+189 S pci.mask msi-mask v=30 m=1
+190 S pci.mask msi-mask v=31 m=1
+191 S pci msi-cfg en=0 mme=5 addr=0x0 data=0x0
+192 S pci msi-cfg en=0 mme=5 addr=its data=0x0
+193 S pci msi-cfg en=1 mme=5 addr=its data=0x0
+194 S pci link state=up cycle=1
+195 S rsc rsc-publish cycle=1 chans=template
+196 S pci.mask msi-mask v=26 m=0
+197 S pci.mask msi-mask v=27 m=0
+198 S pci.mask msi-mask v=28 m=0
+199 S pci.mask msi-mask v=20 m=0
+200 S pci.mask msi-mask v=21 m=0
+201 S pci.mask msi-mask v=22 m=0
+202 S pci.mask msi-mask v=23 m=0
+203 S pci.mask msi-mask v=24 m=0
+204 S pci.mask msi-mask v=25 m=0
+205 S pci.mask msi-mask v=11 m=0
+206 S pci.mask msi-mask v=12 m=0
+207 S pci.mask msi-mask v=13 m=0
+208 S pci.mask msi-mask v=14 m=0
+209 S pci.mask msi-mask v=15 m=0
+210 S pci.mask msi-mask v=16 m=0
+211 S pci.mask msi-mask v=17 m=0
+212 S pci.mask msi-mask v=18 m=0
+213 S pci.mask msi-mask v=19 m=0
+214 A ipc.d4c1 R mbx+0x60 4 0x00000000 sym=c1.SEND
+215 A ipc.d4c2 R mbx+0xa0 4 0x00000000 sym=c2.SEND
+216 A ipc.d4c3 R mbx+0xe0 4 0x00000000 sym=c3.SEND
+217 A ipc.d4c4 R mbx+0x120 4 0x00000000 sym=c4.SEND
+218 A ipc.d4c5 R mbx+0x160 4 0x00000000 sym=c5.SEND
+219 A ipc.d4c6 R mbx+0x1a0 4 0x00000000 sym=c6.SEND
+220 A ipc.d4c7 R mbx+0x1e0 4 0x00000000 sym=c7.SEND
+221 A ipc.d4c8 R mbx+0x220 4 0x00000000 sym=c8.SEND
+222 A ipc.d4c0 R mbx+0x20 4 0x00000000 sym=c0.SEND
+223 S hs hs state=req retry=0
+224 S lipc.0x2223130a ipc-rx d=4 c=2 mode=reg w=[0x2223130a,0x0,0x0,0x0,0x0,0x0,0x0]
+225 D pci msi v=13
+226 A ipc.d4c2 R mbx+0xa0 4 0x00000001 sym=c2.SEND
+227 A ipc.d4c2 R mbx+0xa4 4 0x2223130a sym=c2.DR0
+228 A ipc.d4c2 R mbx+0xa8 4 0x00000000 sym=c2.DR1
+229 A ipc.d4c2 R mbx+0xac 4 0x00000000 sym=c2.DR2
+230 A ipc.d4c2 R mbx+0xb0 4 0x00000000 sym=c2.DR3
+231 A ipc.d4c2 R mbx+0xb4 4 0x00000000 sym=c2.DR4
+232 A ipc.d4c2 R mbx+0xb8 4 0x00000000 sym=c2.DR5
+233 A ipc.d4c2 R mbx+0xbc 4 0x00000000 sym=c2.DR6
+234 A ipc.d4c2 W mbx+0xa0 4 0x00000002 sym=c2.SEND
+235 S ipc.d4c2 ipc-ack d=4 c=2
+236 A ipc.d2c2 R plc.a55+0xa0 4 0x00000000 sym=c2.SEND
+237 A ipc.d2c2 W plc.a55+0xa4 4 0x2223130a sym=c2.DR0
+238 A ipc.d2c2 W plc.a55+0xa8 4 0x0000c000 sym=c2.DR1
+239 A ipc.d2c2 W plc.a55+0xac 4 0xb9a80000 sym=c2.DR2
+240 A ipc.d2c2 W plc.a55+0xb0 4 0x00000000 sym=c2.DR3
+241 A ipc.d2c2 W plc.a55+0xb4 4 0x000000fe sym=c2.DR4
+242 A ipc.d2c2 W plc.a55+0xb8 4 0x00000020 sym=c2.DR5
+243 A ipc.d2c2 W plc.a55+0xa0 4 0x00000001 sym=c2.SEND
+244 D pci msi v=22
+245 S lipc.0x2223130a ipc-tx d=2 c=2 mode=reg n=6 w=[0x2223130a,0xc000,ap:ipcbuf.lo,ap:ipcbuf.hi,0xfe,0x20]
+246 S hs hs state=ringinfo base=ap:ipcbuf size=0xc000 n=0xfe esz=0x20 retry=0
+247 S hs hs state=resp
+248 S lipc.0x2223130a ipc-rx d=4 c=2 mode=reg w=[0x2223130a,0x0,0x0,0x0,0x0,0x0,0x0]
+249 D pci msi v=13
+250 A ipc.d4c2 R mbx+0xa0 4 0x00000001 sym=c2.SEND
+251 A ipc.d4c2 R mbx+0xa4 4 0x2223130a sym=c2.DR0
+252 A ipc.d4c2 R mbx+0xa8 4 0x00000000 sym=c2.DR1
+253 A ipc.d4c2 R mbx+0xac 4 0x00000000 sym=c2.DR2
+254 A ipc.d4c2 R mbx+0xb0 4 0x00000000 sym=c2.DR3
+255 A ipc.d4c2 R mbx+0xb4 4 0x00000000 sym=c2.DR4
+256 A ipc.d4c2 R mbx+0xb8 4 0x00000000 sym=c2.DR5
+257 A ipc.d4c2 R mbx+0xbc 4 0x00000000 sym=c2.DR6
+258 A ipc.d4c2 W mbx+0xa0 4 0x00000002 sym=c2.SEND
+259 S ipc.d4c2 ipc-ack d=4 c=2
+260 S hs hs state=done why=ack base=ap:ipcbuf
+261 A ipc.d2c2 W plc.a55+0xa0 4 0x00000000 sym=c2.SEND
+262 A ipc.d2c2 W plc.a55+0xa0 4 0x00000001 sym=c2.SEND
+263 S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+264 S lq lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+265 S hs hs state=ready
+266 S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+267 D pci msi v=13
+268 S ipc.d4c0 ipc-rx d=4 c=0 mode=mem w=[0xa55]
+269 D pci msi v=11
+270 S rsc a55 state=sent path=irq
+271 A ipc.d4c0 R mbx+0x20 4 0x00000000 sym=c0.SEND
+272 A ipc.d4c2 R mbx+0xa0 4 0x00000002 sym=c2.SEND
+273 S rsc a55 state=consumed path=irq
+274 A rsc R rsc+0x0 8 0x0000000000000001 sym=cvdev_cnt,rsv004
+275 A rsc R rsc+0x8 8 0x0000000000000004 sym=chan_num,rsv00c
+276 A rsc R rsc+0x10 8 0x0000000212502000 sym=shm_phys
+277 A rsc R rsc+0x18 8 0x0000000000ffe000 sym=shm_size
+278 A rsc R rsc+0x20 8 0x0000000000000004 sym=peer_domain,peer_ipc_ep
+279 A rsc R rsc+0x28 8 0x0000000000000000 sym=peer_ipc_tx_chan,peer_ipc_rx_chan
+280 A rsc R rsc+0x30 8 0x74742d67736d7072 sym=chan0.name
+281 A rsc R rsc+0x38 8 0x656e6e6168632d79 sym=chan0.name+0x8
+282 A rsc R rsc+0x40 8 0x000000000000006c sym=chan0.name+0x10
+283 A rsc R rsc+0x48 8 0x0000000000000000 sym=chan0.name+0x18
+284 A rsc R rsc+0x50 8 0x0000040200000401 sym=chan0.src,chan0.dst
+285 A rsc R rsc+0x58 8 0x7265735f63707262 sym=chan1.name
+286 A rsc R rsc+0x60 8 0x0000000000726576 sym=chan1.name+0x8
+287 A rsc R rsc+0x68 8 0x0000000000000000 sym=chan1.name+0x10
+288 A rsc R rsc+0x70 8 0x0000000000000000 sym=chan1.name+0x18
+289 A rsc R rsc+0x78 8 0x0000040400000403 sym=chan1.src,chan1.dst
+290 A rsc R rsc+0x80 8 0x696c635f63707262 sym=chan2.name
+291 A rsc R rsc+0x88 8 0x0000000000746e65 sym=chan2.name+0x8
+292 A rsc R rsc+0x90 8 0x0000000000000000 sym=chan2.name+0x10
+293 A rsc R rsc+0x98 8 0x0000000000000000 sym=chan2.name+0x18
+294 A rsc R rsc+0xa0 8 0x0000040600000405 sym=chan2.src,chan2.dst
+295 A rsc R rsc+0xa8 8 0x68635f67736d7072 sym=chan3.name
+296 A rsc R rsc+0xb0 8 0x3535413a76656472 sym=chan3.name+0x8
+297 A rsc R rsc+0xb8 8 0x0000000000000000 sym=chan3.name+0x10
+298 A rsc R rsc+0xc0 8 0x0000000000000000 sym=chan3.name+0x18
+299 A rsc R rsc+0xc8 8 0x0000040800000407 sym=chan3.src,chan3.dst
+300 A rsc R rsc+0xd0 8 0x0000000000000000 sym=chan4.name
+301 A rsc R rsc+0xd8 8 0x0000000000000000 sym=chan4.name+0x8
+302 A rsc R rsc+0xe0 8 0x0000000000000000 sym=chan4.name+0x10
+303 A rsc R rsc+0xe8 8 0x0000000000000000 sym=chan4.name+0x18
+304 A rsc R rsc+0xf0 8 0x0000000000000000 sym=chan4.src,chan4.dst
+305 A rsc R rsc+0xf8 8 0x0000000000000000 sym=chan5.name
+306 A rsc R rsc+0x100 8 0x0000000000000000 sym=chan5.name+0x8
+307 A rsc R rsc+0x108 8 0x0000000000000000 sym=chan5.name+0x10
+308 A rsc R rsc+0x110 8 0x0000000000000000 sym=chan5.name+0x18
+309 A rsc R rsc+0x118 8 0x0000000000000000 sym=chan5.src,chan5.dst
+310 A rsc R rsc+0x120 8 0x0000000000000000 sym=chan6.name
+311 A rsc R rsc+0x128 8 0x0000000000000000 sym=chan6.name+0x8
+312 A rsc R rsc+0x130 8 0x0000000000000000 sym=chan6.name+0x10
+313 A rsc R rsc+0x138 8 0x0000000000000000 sym=chan6.name+0x18
+314 A rsc R rsc+0x140 8 0x0000000000000000 sym=chan6.src,chan6.dst
+315 A rsc R rsc+0x148 8 0x0000000000000000 sym=chan7.name
+316 A rsc R rsc+0x150 8 0x0000000000000000 sym=chan7.name+0x8
+317 A rsc R rsc+0x158 8 0x0000000000000000 sym=chan7.name+0x10
+318 A rsc R rsc+0x160 8 0x0000000000000000 sym=chan7.name+0x18
+319 A rsc R rsc+0x168 8 0x0000000000000000 sym=chan7.src,chan7.dst
+320 A rsc R rsc+0x170 8 0x0000020000000000 sym=status,vstatus,rsv172,num
+321 A rsc R rsc+0x178 8 0x0000000000000010 sym=align,rsv17c
+322 A rsc W rsc+0x170 1 0x00 sym=status
+323 S rsc vdev-status from=0x0 to=0x0
+324 S rsc vdev-reset
+325 A rsc R rsc+0x170 1 0x00 sym=status
+326 A rsc W rsc+0x170 1 0x01 sym=status
+327 S rsc vdev-status from=0x0 to=0x1
+328 A rsc R rsc+0x170 1 0x01 sym=status
+329 A rsc W rsc+0x170 1 0x03 sym=status
+330 S rsc vdev-status from=0x1 to=0x3
+331 A rsc R rsc+0x174 4 0x00000200 sym=num
+332 A rsc R rsc+0x178 4 0x00000010 sym=align
+333 A rsc W rsc+0x198 8 0x0000001000000200 sym=vring0.num,vring0.align
+334 A rsc W rsc+0x180 8 0x00000000b9a8c000 sym=vring0.dma val=ap:vring0
+335 S rsc vq-setup q=0 ring=ap:vring0 num=0x200 align=0x10
+336 A rsc R rsc+0x174 4 0x00000200 sym=num
+337 A rsc R rsc+0x178 4 0x00000010 sym=align
+338 A rsc W rsc+0x1b8 8 0x0000001000000200 sym=vring1.num,vring1.align
+339 A rsc W rsc+0x1a0 8 0x00000000b9a90000 sym=vring1.dma val=ap:vring1
+340 S rsc vq-setup q=1 ring=ap:vring1 num=0x200 align=0x10
+341 A rsc R rsc+0x170 1 0x03 sym=status
+342 A rsc W rsc+0x1d8 4 0x00080000 sym=bufs_len
+343 A rsc W rsc+0x1c0 8 0x00000000bab00000 sym=bufs_dma val=ap:rpmsgbuf[0]
+344 A rsc W rsc+0x170 1 0x07 sym=status
+345 S rsc vdev-status from=0x3 to=0x7
+346 S rsc vdev-ready bufs=ap:rpmsgbuf len=0x80000 num=0x200 align=0x10
+347 A ipc.d2c0 W plc.a55+0x20 4 0x00000000 sym=c0.SEND
+348 A ipc.d2c0 W plc.a55+0x20 4 0x00000001 sym=c0.SEND
+349 S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x1]
+350 S vq0 kick q=0

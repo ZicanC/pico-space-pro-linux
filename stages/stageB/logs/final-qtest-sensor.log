@@ -1,0 +1,133 @@
+######## run 1
+== passive until used
+  PASS  no sensor line after realize, reset and link up
+  PASS  hooks sensor-emit / sensor-burst / sensor-fault / sensor-state registered
+  PASS  COPRO table entry 1 empty before the first OPEN
+  PASS  sensor-emit 1 1 -> not-enabled 1
+  PASS  sensor-state: run=step clients=0
+  PASS  name service: sensor_vivian_svr -> 0x412
+== OPEN / CONFIG / CLOSE
+  PASS  OPEN: reply 0x40 bytes {magic, 0x40, 0x00100004, 0, chl 1, 0, client 1, 'imu_raw_q' + NULs}
+  PASS    COPRO table entry 1 = {imu_raw_q, 0xc0, 128, V:0x2040_0000} (read through BAR4)
+  PASS    buffer wr_idx = 3
+  PASS    S lq lq op=create name=imu_raw_q idx=0x1 e_sz=0xc0 e_cnt=0x80 addr=0x20400000 wr=0x3 ext=1
+  PASS    S rpmsg.v0x412 sns op=open ... q=imu_raw_q res=0, after the lq create line
+  PASS  OPEN is_flick: chl 2, client 2, 'flick_data_q'
+  PASS    COPRO table entry 2 = {flick_data_q, 0x1380, 128, V:0x2_13c0_3000}
+  PASS  CONFIG type 1 @ 1000 Hz: reply 0x18 bytes, result 0
+  PASS    sns op=config chl=0x1 type=0x1 client=0x1 rate=0xfa000 p=[0x0,0x0,0x0,0x0] res=0
+  PASS  CONFIG unknown client -> -1
+  PASS  CONFIG type 16 -> -1
+  PASS  unknown command -> 0x18 bytes, -1 (op=unhandled)
+  PASS  bad magic -> 0x18 bytes, -1, 'X rpmsg.v0x412 sns-bad-request ... why=header'
+  PASS  OPEN shorter than 0x60 -> -1 (why=short)
+== synthetic events (step mode)
+  PASS  types 2, 6, 7, 11 (again/atime/astep), 12 (fgain/ftime) configured
+  PASS  sensor-emit 1,2,6,7,11,12 4 -> ok 24
+  PASS    wr_idx 3 -> 27
+  PASS    24 slots (192 bytes each) byte-identical to the spec formulas, in emit order
+  PASS    24 'S lq sns-emit type= n= q=imu_raw_q slot=' lines; first type=0x1 n=0x0 slot=0x3
+  PASS  rate change type 2 -> 500 Hz, 2 more events: timestamp step 2 000 000 ns, n continues
+  PASS  rate 0 disables type 1 (sensor-emit -> not-enabled 1); others unaffected
+  PASS  sensor-emit limits: 65 -> too-many; bad list -> unknown
+  PASS  sensor-burst 2 200 -> ok 200; wr_idx = (wr + 200) mod 128
+  PASS    newest slot = sample 6 + 199 at 500 Hz steps
+  PASS  sensor-burst 2 1025 -> too-many
+  PASS  flick client: CONFIG type 13 @ 10 Hz; sensor-emit 13 3 -> ok 3
+  PASS    flick_data_q slot 4 = type 13 sample 1 (4992 bytes), wr_idx 6
+  PASS  sensor-state lists both clients and type 2
+== fault injection (never active by default)
+  PASS  sensor-fault open-result -1 -> ok
+  PASS    next OPEN: result -1, empty name, no ids; fault=open-result logged
+  PASS  open-result-only -1: result -1 but name and client 3 present
+  PASS  config-result -2: result -2, not applied
+  PASS  drop-reply config: no reply at all
+  PASS  CLOSE client 3 -> 0
+  PASS  open-name-raw: 32 name bytes without NUL (the stock kernel must never see this)
+  PASS    close
+  PASS  ns-hide on: name service answers 0xffffffff
+  PASS  ns-hide off: 0x412 again
+  PASS  unknown fault name -> unknown
+== CLOSE, link down
+  PASS  CLOSE flick client -> 0; sns op=close is_flick=0x1 client=0x2 res=0
+  PASS    type 13 no longer enabled
+  PASS  link down: 'sns op=link-drop clients=0x1'
+  PASS    enable state gone, queue kept (entry and wr_idx)
+  PASS    OPEN after the link cycle: client 1 again, queue reused
+  PASS    new session: n = 0, ts = TS0
+  PASS    CLOSE -> 0
+######## run 1: transcript sha256 e08aa1c818d505147eb05cb142d18fe5213f2bdcd8be3e48e2478033337e70b1
+######## run 2
+== passive until used
+  PASS  no sensor line after realize, reset and link up
+  PASS  hooks sensor-emit / sensor-burst / sensor-fault / sensor-state registered
+  PASS  COPRO table entry 1 empty before the first OPEN
+  PASS  sensor-emit 1 1 -> not-enabled 1
+  PASS  sensor-state: run=step clients=0
+  PASS  name service: sensor_vivian_svr -> 0x412
+== OPEN / CONFIG / CLOSE
+  PASS  OPEN: reply 0x40 bytes {magic, 0x40, 0x00100004, 0, chl 1, 0, client 1, 'imu_raw_q' + NULs}
+  PASS    COPRO table entry 1 = {imu_raw_q, 0xc0, 128, V:0x2040_0000} (read through BAR4)
+  PASS    buffer wr_idx = 3
+  PASS    S lq lq op=create name=imu_raw_q idx=0x1 e_sz=0xc0 e_cnt=0x80 addr=0x20400000 wr=0x3 ext=1
+  PASS    S rpmsg.v0x412 sns op=open ... q=imu_raw_q res=0, after the lq create line
+  PASS  OPEN is_flick: chl 2, client 2, 'flick_data_q'
+  PASS    COPRO table entry 2 = {flick_data_q, 0x1380, 128, V:0x2_13c0_3000}
+  PASS  CONFIG type 1 @ 1000 Hz: reply 0x18 bytes, result 0
+  PASS    sns op=config chl=0x1 type=0x1 client=0x1 rate=0xfa000 p=[0x0,0x0,0x0,0x0] res=0
+  PASS  CONFIG unknown client -> -1
+  PASS  CONFIG type 16 -> -1
+  PASS  unknown command -> 0x18 bytes, -1 (op=unhandled)
+  PASS  bad magic -> 0x18 bytes, -1, 'X rpmsg.v0x412 sns-bad-request ... why=header'
+  PASS  OPEN shorter than 0x60 -> -1 (why=short)
+== synthetic events (step mode)
+  PASS  types 2, 6, 7, 11 (again/atime/astep), 12 (fgain/ftime) configured
+  PASS  sensor-emit 1,2,6,7,11,12 4 -> ok 24
+  PASS    wr_idx 3 -> 27
+  PASS    24 slots (192 bytes each) byte-identical to the spec formulas, in emit order
+  PASS    24 'S lq sns-emit type= n= q=imu_raw_q slot=' lines; first type=0x1 n=0x0 slot=0x3
+  PASS  rate change type 2 -> 500 Hz, 2 more events: timestamp step 2 000 000 ns, n continues
+  PASS  rate 0 disables type 1 (sensor-emit -> not-enabled 1); others unaffected
+  PASS  sensor-emit limits: 65 -> too-many; bad list -> unknown
+  PASS  sensor-burst 2 200 -> ok 200; wr_idx = (wr + 200) mod 128
+  PASS    newest slot = sample 6 + 199 at 500 Hz steps
+  PASS  sensor-burst 2 1025 -> too-many
+  PASS  flick client: CONFIG type 13 @ 10 Hz; sensor-emit 13 3 -> ok 3
+  PASS    flick_data_q slot 4 = type 13 sample 1 (4992 bytes), wr_idx 6
+  PASS  sensor-state lists both clients and type 2
+== fault injection (never active by default)
+  PASS  sensor-fault open-result -1 -> ok
+  PASS    next OPEN: result -1, empty name, no ids; fault=open-result logged
+  PASS  open-result-only -1: result -1 but name and client 3 present
+  PASS  config-result -2: result -2, not applied
+  PASS  drop-reply config: no reply at all
+  PASS  CLOSE client 3 -> 0
+  PASS  open-name-raw: 32 name bytes without NUL (the stock kernel must never see this)
+  PASS    close
+  PASS  ns-hide on: name service answers 0xffffffff
+  PASS  ns-hide off: 0x412 again
+  PASS  unknown fault name -> unknown
+== CLOSE, link down
+  PASS  CLOSE flick client -> 0; sns op=close is_flick=0x1 client=0x2 res=0
+  PASS    type 13 no longer enabled
+  PASS  link down: 'sns op=link-drop clients=0x1'
+  PASS    enable state gone, queue kept (entry and wr_idx)
+  PASS    OPEN after the link cycle: client 1 again, queue reused
+  PASS    new session: n = 0, ts = TS0
+  PASS    CLOSE -> 0
+######## run 2: transcript sha256 e08aa1c818d505147eb05cb142d18fe5213f2bdcd8be3e48e2478033337e70b1
+  PASS  two identical runs give byte-identical transcripts
+== sensor-run=timer (virtual clock)
+  PASS  no events before a CONFIG
+  PASS  20 ms of virtual time: 20 events @ 1000 Hz + 10 @ 500 Hz
+  PASS    every event matches the formulas; per-type sample numbers strictly increasing from 0
+  PASS    timer events are background lines (B lq sns-emit ... src=timer), none in class S
+  PASS  CLOSE stops production
+== bad property values are refused at realize
+qemu-system-aarch64: -device vivian-ep,id=vivian,addr=0x2,sensor-run=fast: vivian-ep: sensor-run must be step or timer
+  PASS  {'sensor-run': 'fast'} -> device not created
+qemu-system-aarch64: -device vivian-ep,id=vivian,addr=0x2,sensor-flick=x: vivian-ep: sensor-flick must be copro or ap
+  PASS  {'sensor-flick': 'x'} -> device not created
+qtest-vivian-sensor: 112/112 checks passed
+qtest-vivian-sensor: PASS
+rc=0

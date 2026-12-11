@@ -1,0 +1,200 @@
+######## run 1
+== normal handshake (stock AP order), 64-bit BARs
+  PASS  no request before hs-delay (500 ms after vector 13 unmask)
+  PASS  request at +500 ms: 'S hs hs state=req retry=0', MSI 13
+  PASS  request words {0x2223130a, 0 x6} in (4,2) DRs
+  PASS  ring info: tx-ack MSI 22, SEND=2
+  PASS  N15: ring info line symbolised w=[..,ap:ipcbuf.lo,ap:ipcbuf.hi,..]
+  PASS  'S hs hs state=ringinfo base=ap:ipcbuf size=0xc000 n=0xfe esz=0x20 retry=0'
+  PASS  no response before hs-resp-delay
+  PASS  response at +10 ms: 'state=resp', MSI 13
+  PASS  response words {0x2223130a, 0, ..} (word 1 = 0: success)
+  PASS  AP SEND=2 on (4,2) -> 'state=done why=ack base=ap:ipcbuf'
+  PASS  X ipc-ring-hdr k=1 at H4 (handshake geometry still used)
+== post-delay queueing, then ring 6
+  PASS  x-ipc-v2a 2 (LiteQueue reply) during post-delay -> ok (queued)
+  PASS  nothing written to ring 6 during hs-post-delay
+  PASS  still nothing at +999 ms
+  PASS  post-delay over: 'S hs hs state=ready', ring 6 w=1, MSI 13
+  PASS  element = 7 words, unused 0
+  PASS  'S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[..]'
+  PASS  x-ipc-state -> hs=done mem=1 ring=1
+== AP->V memory mode on (2,2)
+  PASS  mem doorbell: 'ipc-tx mode=mem n=5' (N9 known length), ap:lqbuf symbolised
+  PASS  r written back (ring 5 r=1), SEND stays 1, no tx-ack; LQ reply MSI 13 only
+  PASS  vivian-lq: 'S lq lq op=ap-instance addr=ap:lqbuf ... reply=0x10000021'
+  PASS  LQ AP-instance reply on ring 6 = {0x22231308,0,0,0,0x10000021,0,0}
+  PASS  one doorbell drains 3 elements (unknown id: n=7 len=?), no MSI
+  PASS  (2,1) doorbell without SEND=0 in H4 -> register mode + X ipc-reg-after-mem
+== ring full retry on (4,1)
+  PASS  first message fits
+  PASS  second: ring full -> queued (w stays 1)
+  PASS  still full after 5 ms of 1 ms retries
+  PASS  AP advanced r -> queued element written within 1 ms (w=2, MSI 12 x2)
+== (4,0) notify and coalescing (spec 9.5)
+  PASS  x-ipc-notify 0xa55 -> one ring 2 element w=[0xa55], one MSI 11
+  PASS  ipc-rx on stream ipc.d4c0
+  PASS  coalesce: same unconsumed word -> 2nd call writes nothing, sends no MSI
+  PASS  older than 2 s -> only the MSI is re-sent
+  PASS  different word -> new element
+  PASS  consumed -> same word written again
+== race 3: AP still in register mode (spurious SEND=2 on (4,2))
+  PASS  X hs-ap-still-reg c=2
+  PASS  (4,2) paused for hs-post-delay
+  PASS  pause over -> written
+== ring index corruption
+  PASS  w >= n -> X ipc-ring-idx k=3 w=0x12c
+  PASS  ring 3 stays dead for the rest of the cycle
+== unexpected handshake message in H4
+  PASS  X hs-unexpected state=done
+== link down -> H0, new cycle restarts the handshake
+  PASS  'S hs hs state=idle why=link'
+  PASS  x-ipc-state -> hs=idle mem=0 ring=0
+  PASS  cycle 2: request 500 ms after link up (vector 13 already unmasked)
+  PASS  cycle 2 ring info symbolised again (new ap:ipcbuf)
+== variants
+-- resends, then early switch by SEND=0 (race 2), 32-bit BARs
+  PASS  no ring info -> resent every hs-retry (retry=0,1,2)
+  PASS  ringinfo carries retry=2
+  PASS  SEND=0 in H2 -> 'state=done why=send0 early=1'
+  PASS  response never sent after the early switch (no MSI 13)
+  PASS  no further requests after ring info
+-- H3 timeout, link cycle, rejected ring info
+  PASS  no H4 before hs-resp-timeout
+  PASS  hs-resp-timeout -> 'state=done why=timeout'
+  PASS  bad size 0x8000 -> X hs-bad-ringinfo, 'state=failed why=bad-ringinfo'
+  PASS  reject {0x2223130a, 1} sent on (4,2)
+  PASS  X hs-failed why=bad-ringinfo
+-- resend exhaustion (hs-retry=10 hs-retry-max=3), skipped while busy
+  PASS  hs-retry below 2 s accepted with 'X model config'
+  PASS  second resend skipped while (4,2) still holds the first resend
+  PASS  after 3 resends: X hs-no-ringinfo retry=3, 'state=failed why=no-ringinfo'
+-- default resend budget and the 130 s hint
+  PASS  61 requests (retry 0..60) at 2 s intervals
+  PASS  H5 at 120.5 s, hint at 130.5 s
+-- x-ipc-force-mem (layer-test contract)
+  PASS  force-mem without link -> no-link
+  PASS  x-ipc-force-mem <buf> -> ok
+  PASS  'state=done forced=1 base=ap:ipcbuf' then 'state=ready'
+  PASS  notify works immediately (ring 2 w+1, MSI 11)
+-- P3 B2a hooks: x-ipc-hs-burst, x-ipc-hs-reject, x-ipc-ring-w
+  PASS  hook usage errors
+  PASS  x-ipc-ring-w without a ring -> no-ring
+  PASS  x-ipc-hs-burst 3 now without link -> no-link
+  PASS  x-ipc-hs-burst 3 (armed) -> ok
+  PASS  x-ipc-hs-reject (armed) -> ok
+  PASS  burst: 'S hs hs state=req retry=0 burst=3', first copy on (4,2), MSI 13
+  PASS  3 identical requests back-to-back, each right after SEND=2 (MSI 13 x3)
+  PASS  burst is one-shot: the resend is a single request (retry=1)
+  PASS  valid ring info accepted first ('state=ringinfo')
+  PASS  reject armed: after hs-resp-delay 'state=resp reject=1' then 'state=failed why=reject-hook'
+  PASS  reject {0x2223130a, 1} on (4,2), X hs-failed why=reject-hook
+  PASS  x-ipc-ring-w in H5 -> no-ring
+  PASS  reject is one-shot: cycle 2 response {0x2223130a, 0} -> 'state=done why=ack'
+  PASS  x-ipc-ring-w 1 0x1ff -> 'ok model-w=0x0', ring 4 w=0x1ff, MSI 12
+  PASS  the model keeps its own index: next (4,1) message at slot 0, w=1
+  PASS  x-ipc-hs-burst 2 now in H4 -> ok, 'S hs hs-inject n=2 state=done'
+  PASS  2 injected requests delivered in register mode on (4,2) (MSI 13 x2)
+######## run 1: sha256 ['48f33ba1f44e9f94', '2ff585404309666f']
+######## run 2
+== normal handshake (stock AP order), 64-bit BARs
+  PASS  no request before hs-delay (500 ms after vector 13 unmask)
+  PASS  request at +500 ms: 'S hs hs state=req retry=0', MSI 13
+  PASS  request words {0x2223130a, 0 x6} in (4,2) DRs
+  PASS  ring info: tx-ack MSI 22, SEND=2
+  PASS  N15: ring info line symbolised w=[..,ap:ipcbuf.lo,ap:ipcbuf.hi,..]
+  PASS  'S hs hs state=ringinfo base=ap:ipcbuf size=0xc000 n=0xfe esz=0x20 retry=0'
+  PASS  no response before hs-resp-delay
+  PASS  response at +10 ms: 'state=resp', MSI 13
+  PASS  response words {0x2223130a, 0, ..} (word 1 = 0: success)
+  PASS  AP SEND=2 on (4,2) -> 'state=done why=ack base=ap:ipcbuf'
+  PASS  X ipc-ring-hdr k=1 at H4 (handshake geometry still used)
+== post-delay queueing, then ring 6
+  PASS  x-ipc-v2a 2 (LiteQueue reply) during post-delay -> ok (queued)
+  PASS  nothing written to ring 6 during hs-post-delay
+  PASS  still nothing at +999 ms
+  PASS  post-delay over: 'S hs hs state=ready', ring 6 w=1, MSI 13
+  PASS  element = 7 words, unused 0
+  PASS  'S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[..]'
+  PASS  x-ipc-state -> hs=done mem=1 ring=1
+== AP->V memory mode on (2,2)
+  PASS  mem doorbell: 'ipc-tx mode=mem n=5' (N9 known length), ap:lqbuf symbolised
+  PASS  r written back (ring 5 r=1), SEND stays 1, no tx-ack; LQ reply MSI 13 only
+  PASS  vivian-lq: 'S lq lq op=ap-instance addr=ap:lqbuf ... reply=0x10000021'
+  PASS  LQ AP-instance reply on ring 6 = {0x22231308,0,0,0,0x10000021,0,0}
+  PASS  one doorbell drains 3 elements (unknown id: n=7 len=?), no MSI
+  PASS  (2,1) doorbell without SEND=0 in H4 -> register mode + X ipc-reg-after-mem
+== ring full retry on (4,1)
+  PASS  first message fits
+  PASS  second: ring full -> queued (w stays 1)
+  PASS  still full after 5 ms of 1 ms retries
+  PASS  AP advanced r -> queued element written within 1 ms (w=2, MSI 12 x2)
+== (4,0) notify and coalescing (spec 9.5)
+  PASS  x-ipc-notify 0xa55 -> one ring 2 element w=[0xa55], one MSI 11
+  PASS  ipc-rx on stream ipc.d4c0
+  PASS  coalesce: same unconsumed word -> 2nd call writes nothing, sends no MSI
+  PASS  older than 2 s -> only the MSI is re-sent
+  PASS  different word -> new element
+  PASS  consumed -> same word written again
+== race 3: AP still in register mode (spurious SEND=2 on (4,2))
+  PASS  X hs-ap-still-reg c=2
+  PASS  (4,2) paused for hs-post-delay
+  PASS  pause over -> written
+== ring index corruption
+  PASS  w >= n -> X ipc-ring-idx k=3 w=0x12c
+  PASS  ring 3 stays dead for the rest of the cycle
+== unexpected handshake message in H4
+  PASS  X hs-unexpected state=done
+== link down -> H0, new cycle restarts the handshake
+  PASS  'S hs hs state=idle why=link'
+  PASS  x-ipc-state -> hs=idle mem=0 ring=0
+  PASS  cycle 2: request 500 ms after link up (vector 13 already unmasked)
+  PASS  cycle 2 ring info symbolised again (new ap:ipcbuf)
+== variants
+-- resends, then early switch by SEND=0 (race 2), 32-bit BARs
+  PASS  no ring info -> resent every hs-retry (retry=0,1,2)
+  PASS  ringinfo carries retry=2
+  PASS  SEND=0 in H2 -> 'state=done why=send0 early=1'
+  PASS  response never sent after the early switch (no MSI 13)
+  PASS  no further requests after ring info
+-- H3 timeout, link cycle, rejected ring info
+  PASS  no H4 before hs-resp-timeout
+  PASS  hs-resp-timeout -> 'state=done why=timeout'
+  PASS  bad size 0x8000 -> X hs-bad-ringinfo, 'state=failed why=bad-ringinfo'
+  PASS  reject {0x2223130a, 1} sent on (4,2)
+  PASS  X hs-failed why=bad-ringinfo
+-- resend exhaustion (hs-retry=10 hs-retry-max=3), skipped while busy
+  PASS  hs-retry below 2 s accepted with 'X model config'
+  PASS  second resend skipped while (4,2) still holds the first resend
+  PASS  after 3 resends: X hs-no-ringinfo retry=3, 'state=failed why=no-ringinfo'
+-- default resend budget and the 130 s hint
+  PASS  61 requests (retry 0..60) at 2 s intervals
+  PASS  H5 at 120.5 s, hint at 130.5 s
+-- x-ipc-force-mem (layer-test contract)
+  PASS  force-mem without link -> no-link
+  PASS  x-ipc-force-mem <buf> -> ok
+  PASS  'state=done forced=1 base=ap:ipcbuf' then 'state=ready'
+  PASS  notify works immediately (ring 2 w+1, MSI 11)
+-- P3 B2a hooks: x-ipc-hs-burst, x-ipc-hs-reject, x-ipc-ring-w
+  PASS  hook usage errors
+  PASS  x-ipc-ring-w without a ring -> no-ring
+  PASS  x-ipc-hs-burst 3 now without link -> no-link
+  PASS  x-ipc-hs-burst 3 (armed) -> ok
+  PASS  x-ipc-hs-reject (armed) -> ok
+  PASS  burst: 'S hs hs state=req retry=0 burst=3', first copy on (4,2), MSI 13
+  PASS  3 identical requests back-to-back, each right after SEND=2 (MSI 13 x3)
+  PASS  burst is one-shot: the resend is a single request (retry=1)
+  PASS  valid ring info accepted first ('state=ringinfo')
+  PASS  reject armed: after hs-resp-delay 'state=resp reject=1' then 'state=failed why=reject-hook'
+  PASS  reject {0x2223130a, 1} on (4,2), X hs-failed why=reject-hook
+  PASS  x-ipc-ring-w in H5 -> no-ring
+  PASS  reject is one-shot: cycle 2 response {0x2223130a, 0} -> 'state=done why=ack'
+  PASS  x-ipc-ring-w 1 0x1ff -> 'ok model-w=0x0', ring 4 w=0x1ff, MSI 12
+  PASS  the model keeps its own index: next (4,1) message at slot 0, w=1
+  PASS  x-ipc-hs-burst 2 now in H4 -> ok, 'S hs hs-inject n=2 state=done'
+  PASS  2 injected requests delivered in register mode on (4,2) (MSI 13 x2)
+######## run 2: sha256 ['48f33ba1f44e9f94', '2ff585404309666f']
+  PASS  two runs give byte-identical transcripts
+QTEST-VIVIAN-IPC: 161/161 checks passed
+QTEST-VIVIAN-IPC: PASS
+rc=0

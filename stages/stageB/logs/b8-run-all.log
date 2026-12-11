@@ -1,0 +1,17 @@
+# run-all.sh 2026-12-11T16:30:18Z  steps: qemu tests p0  force=0 rebuild-payload=0
+# host Darwin arm64, docker 29.5.3, stageb-qemu /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu
+
+== qemu       pinned QEMU 11.1.4 + vivian-ep overlay (fetch-qemu.sh, build-qemu.sh, MODEL_VERSION check)
+   QEMU 11.1.4, binary 3810083ae5cb0f8a = qemu/MODEL_VERSION (b8-2026-12-11T16:23:39Z)
+   -> PASS (4s)  log: logs/final-qemu.log
+
+== tests      device-model qtests x10, svc-unit, tools-selftest (qemu/test/run-all.sh), compare tests
+   qemu/test/run-all.sh: 14/14 PASS (1870 checks) -> logs/final-qtest-summary.log
+   compare.sh tests (run-compare.sh): 12 cases PASS, 0 FAIL, 1 SKIP, verdict: PASS
+   -> PASS (44s)  log: logs/final-tests.log
+
+== p0         P0: stock GKI + 13 stock modules load and probe on vivian-ep (run-stock.sh)
+   psl-init: done: modules ok=13 failed=0 payload_rc=0; 5/5 expects OK; verdict=PASS -> logs/final-p0-stock.log
+   -> PASS (20s)  log: logs/final-p0.log
+
+run-all.sh: done, all selected steps passed. Total time 1 min 8 s; disk used by stageb-qemu 1.0G. Summary: logs/final-summary.log

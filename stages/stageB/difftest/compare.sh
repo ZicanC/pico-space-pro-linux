@@ -17,6 +17,7 @@
 #   strace       <dir>/strace.norm | <dir>/strace.raw normalised by difftest/native/strace-norm.py
 #   also         driver.rc, abi.results, cli.txt, test_host.txt (compared when either side has them;
 #                cli.txt after payload-norm.py cli = U5 pose time origin)
+#                sensor-tap.txt, tsync-tap.txt (stage B8: UT SENSOR-TAP / TSYNC-TAP sections)
 #   env          env.txt | UT ENV section: configuration identity, listed as info, not counted
 # Sections: boot (psl-init: done with failed=0 and the module count of the run's module list,
 # no panic, bring-up verdict, QEMU binary), userspace stdout diff, payload exit codes (driver.rc
@@ -140,7 +141,7 @@ discover() {
       { echo "compare.sh: strace-norm failed on $d/strace.raw" >&2; return 2; }
     echo "$d/strace.raw (normalised by difftest/native/strace-norm.py)" > "$WORK/$side/strace.src"
   fi
-  for f in driver.rc abi.results cli.txt test_host.txt env.txt; do
+  for f in driver.rc abi.results cli.txt test_host.txt env.txt sensor-tap.txt tsync-tap.txt; do
     [ -n "$d" ] && [ -f "$d/$f" ] && cp "$d/$f" "$WORK/$side/$f"
   done
   if [ "$PNORM" = 1 ] && [ -f "$WORK/$side/cli.txt" ]; then
@@ -285,6 +286,11 @@ cmp_file "4. strace (normalised)" strace "strace"
 cmp_file "5a. ABI results (abi.results)" abi.results "abi results"
 cmp_file "5b. copro-cli output (cli.txt)" cli.txt "cli"
 cmp_file "5c. test_host output" test_host.txt "test_host"
+# B8 (docs/b8-integration.md): TAP output of sensor-abi / tsync-abi, byte for byte; listed only
+# when a run has them (the P3 run names do not)
+for k in sensor-tap.txt tsync-tap.txt; do
+  [ ! -f "$WORK/a/$k" ] && [ ! -f "$WORK/b/$k" ] || cmp_file "5c. B8 TAP output ($k)" "$k" "${k%.txt}"
+done
 # env: configuration identity (kernel / stack / modules / debugfs controls / payload hashes) and
 # the /dev snapshot before the payload's device wait; listed, never counted (payload-norm U1)
 say ""
@@ -334,7 +340,9 @@ fi
 
 # exit code / cli / test_host alone do not make a userspace comparison
 if [ ! -f "$WORK/a/stdout" ] && [ ! -f "$WORK/a/abi.results" ] && [ ! -f "$WORK/a/cli.txt" ] &&
-   [ ! -f "$WORK/b/stdout" ] && [ ! -f "$WORK/b/abi.results" ] && [ ! -f "$WORK/b/cli.txt" ]; then
+   [ ! -f "$WORK/b/stdout" ] && [ ! -f "$WORK/b/abi.results" ] && [ ! -f "$WORK/b/cli.txt" ] &&
+   [ ! -f "$WORK/a/sensor-tap.txt" ] && [ ! -f "$WORK/a/tsync-tap.txt" ] &&
+   [ ! -f "$WORK/b/sensor-tap.txt" ] && [ ! -f "$WORK/b/tsync-tap.txt" ]; then
   incomplete=1
   say "INCOMPLETE: no userspace output (stdout / abi.results / cli.txt) in either run"
 fi
@@ -389,7 +397,7 @@ if [ -n "$OUT" ]; then
   cp "$REPORT" "$OUT/report.txt"
   for s in a b; do
     mkdir -p "$OUT/$s"
-    for f in stdout stdout.raw strace transcript.norm cli.txt cli.txt.raw env.txt abi.results; do [ ! -f "$WORK/$s/$f" ] || cp "$WORK/$s/$f" "$OUT/$s/$f"; done
+    for f in stdout stdout.raw strace transcript.norm cli.txt cli.txt.raw env.txt abi.results sensor-tap.txt tsync-tap.txt; do [ ! -f "$WORK/$s/$f" ] || cp "$WORK/$s/$f" "$OUT/$s/$f"; done
   done
 fi
 cat "$REPORT"

@@ -1,11 +1,11 @@
-# bringup run final-c-run-scenario-static-rep2 (stock)  2026-12-11T13:11:38Z
-# runner: stock/bringup/run-stock.sh (lib.sh sha256 08b4c493ca82c122)
+# bringup run final-c-run-scenario-static-rep2 (stock)  2026-12-11T20:25:39Z
+# runner: stock/bringup/run-stock.sh (lib.sh sha256 cf7d700b97b2f8f5)
 # kernel: /fw/boot/boot/kernel sha256 7613a243c4aee551
 # dtb: /stageb/out/dts/virt-copro-smp1.dtb sha256 bbe3515bd10e3185
-# initramfs: /stageb/out/p3/c/scenario-static/rerun/.work/initramfs.cpio.gz wrote /stageb/out/p3/c/scenario-static/rerun/.work/initramfs.cpio.gz (4420597 bytes, sha256 c594a050434299db, 9 modules, payload: /stageb/out/p3/a/payload/scenario, libs: 5, gzip, SOURCE_DATE_EPOCH=1700000000)
+# initramfs: /stageb/out/p3/c/scenario-static/rerun/.work/initramfs.cpio.gz wrote /stageb/out/p3/c/scenario-static/rerun/.work/initramfs.cpio.gz (4442224 bytes, sha256 92ab56b4dfac112a, 9 modules, payload: /stageb/out/p3/a/payload/scenario, libs: 5, gzip, SOURCE_DATE_EPOCH=1700000000)
 # modules: 9 (/stageb/out/p3/c/scenario-static/rerun/.work/modules.list)
 # payload: out/p3/a/payload/scenario  transcript: /stageb/out/p3/c/scenario-static/rerun/scenario-static.transcript
-# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 831d5d9dd9da2333 built 2026-12-11T19:23:54Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
 # cmd: qemu-system-aarch64 -M virt,gic-version=3 -cpu max -smp 1 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /fw/boot/boot/kernel -initrd /stageb/out/p3/c/scenario-static/rerun/.work/initramfs.cpio.gz -dtb /stageb/out/dts/virt-copro-smp1.dtb -append 'console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps psl.ut.wait=30 psl.ut.variant=static psl.ut.strace=1' -icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm -device vivian-ep,bus=pcie.0,addr=0x2,transcript=/stageb/out/p3/c/scenario-static/rerun/scenario-static.transcript
 [    0.000000][    T0] (0)[0|swapper]Booting Linux on physical CPU 0x0000000000 [0x000f0510]
 [    0.000000][    T0] (0)[0|swapper]Linux version 6.12.58-android16-6-maybe-dirty-4k (kleaf@build-host) (Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460), LLD 19.0.1) #1 SMP PREEMPT Thu Dec  3 18:23:42 UTC 2026
@@ -157,7 +157,7 @@
 [    0.008355][    T1] (0)[1|swapper/0]SME: minimum available vector length 16 bytes per vector
 [    0.008385][    T1] (0)[1|swapper/0]SME: maximum available vector length 256 bytes per vector
 [    0.008414][    T1] (0)[1|swapper/0]SME: default vector length 32 bytes per vector
-[    0.008518][    T1] (0)[1|swapper/0]Memory: 1949000K/2097152K available (19200K kernel code, 5514K rwdata, 14424K rodata, 4672K init, 1556K bss, 93224K reserved, 49152K cma-reserved)
+[    0.008518][    T1] (0)[1|swapper/0]Memory: 1948980K/2097152K available (19200K kernel code, 5514K rwdata, 14424K rodata, 4672K init, 1556K bss, 93244K reserved, 49152K cma-reserved)
 [    0.013444][    T1] (0)[1|swapper/0]clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
 [    0.013487][    T1] (0)[1|swapper/0]futex hash table entries: 256 (order: 2, 16384 bytes, linear)
 [    0.014613][    T1] (0)[1|swapper/0]21360 pages in range for non-PLT usage
@@ -185,10 +185,10 @@
 [    0.040640][    T1] (0)[1|swapper/0]iommu: DMA domain TLB invalidation policy: strict mode
 [    0.041375][    T1] (0)[1|swapper/0]SCSI subsystem initialized
 [    0.041532][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbfs
-[    0.041577][    T1] (0)[1|swapper/0]usbcore: registered new interface driver hub
+[    0.041576][    T1] (0)[1|swapper/0]usbcore: registered new interface driver hub
 [    0.041612][    T1] (0)[1|swapper/0]usbcore: registered new device driver usb
 [    0.041750][    T1] (0)[1|swapper/0]mc: Linux media interface: v0.10
-[    0.041791][    T1] (0)[1|swapper/0]videodev: Linux video capture interface: v2.00
+[    0.041790][    T1] (0)[1|swapper/0]videodev: Linux video capture interface: v2.00
 [    0.041874][    T1] (0)[1|swapper/0]EDAC MC: Ver: 3.0.0
 [    0.042051][    T1] (0)[1|swapper/0]scmi_core: SCMI protocol bus registered
 [    0.042226][    T1] (0)[1|swapper/0]Advanced Linux Sound Architecture Driver Initialized.
@@ -198,170 +198,170 @@
 [    0.045273][    T1] (0)[1|swapper/0]NET: Registered PF_INET protocol family
 [    0.051313][    T1] (0)[1|swapper/0]IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
 [    0.160999][    T1] (0)[1|swapper/0]tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
-[    0.161062][    T1] (0)[1|swapper/0]Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.161061][    T1] (0)[1|swapper/0]Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
 [    0.161118][    T1] (0)[1|swapper/0]TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
 [    0.161319][    T1] (0)[1|swapper/0]TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
 [    0.161593][    T1] (0)[1|swapper/0]TCP: Hash tables configured (established 16384 bind 16384)
 [    0.161641][    T1] (0)[1|swapper/0]UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
-[    0.161699][    T1] (0)[1|swapper/0]UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
-[    0.161802][    T1] (0)[1|swapper/0]NET: Registered PF_UNIX/PF_LOCAL protocol family
-[    0.161836][    T1] (0)[1|swapper/0]NET: Registered PF_XDP protocol family
+[    0.161698][    T1] (0)[1|swapper/0]UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.161801][    T1] (0)[1|swapper/0]NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.161835][    T1] (0)[1|swapper/0]NET: Registered PF_XDP protocol family
 [    0.161859][    T1] (0)[1|swapper/0]PCI: CLS 0 bytes, default 64
 [    0.162012][   T39] (0)[39|kworker/u4:2]Trying to unpack rootfs image as initramfs...
 [    0.171286][    T1] (0)[1|swapper/0]kvm [1]: HYP mode not available
-[    0.414249][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
-[    0.419281][    T1] (0)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
-[    0.420101][    T1] (0)[1|swapper/0]fuse: init (API version 7.41)
-[    0.540382][   T39] (0)[39|kworker/u4:2]Freeing initrd memory: 4316K
-[    0.543150][    T1] (0)[1|swapper/0]Key type asymmetric registered
-[    0.543170][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
-[    0.543218][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
-[    0.543256][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
-[    0.543301][    T1] (0)[1|swapper/0]io scheduler kyber registered
-[    0.543333][    T1] (0)[1|swapper/0]io scheduler bfq registered
-[    0.544165][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
-[    0.544805][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-[    0.545031][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-[    0.545069][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-[    0.545109][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-[    0.545146][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-[    0.545187][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-[    0.545234][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-[    0.545362][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-[    0.545391][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
-[    0.545416][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-[    0.545444][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-[    0.545473][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-[    0.545511][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-[    0.545696][    T1] (0)[1|swapper/0]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
-[    0.545734][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
-[    0.545765][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
-[    0.545795][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
-[    0.545825][    T1] (0)[1|swapper/0]pci 0000:00:02.0: enabling Extended Tags
-[    0.546908][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
-[    0.546942][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
-[    0.546976][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
-[    0.547009][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-[    0.547035][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-[    0.547063][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-[    0.549983][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
-[    0.554257][    T1] (0)[1|swapper/0]brd: module loaded
-[    0.560048][    T1] (0)[1|swapper/0]loop: module loaded
-[    0.560258][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
-[    0.560835][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
-[    0.560861][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
-[    0.561682][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
-[    0.561840][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
-[    0.562629][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
-[    0.562678][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
-[    0.562832][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
-[    0.563218][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
-[    0.563244][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
-[    0.563357][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
-[    0.563409][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
-[    0.563622][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
-[    0.563710][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
-[    0.564005][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
-[    0.564028][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
-[    0.564047][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
-[    0.564563][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
-[    0.565605][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
-[    0.565627][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
-[    0.565683][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
-[    0.566552][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-[    0.566964][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
-[    0.566984][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
-[    0.567372][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
-[    0.567551][    T1] (0)[1|swapper/0]GACT probability on
-[    0.567570][    T1] (0)[1|swapper/0]Mirror/redirect action on
-[    0.567600][    T1] (0)[1|swapper/0]netem: version 1.3
-[    0.567631][    T1] (0)[1|swapper/0]u32 classifier
-[    0.567647][    T1] (0)[1|swapper/0]    input device check on
-[    0.567665][    T1] (0)[1|swapper/0]    Actions configured
-[    0.568236][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
-[    0.568350][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
-[    0.568603][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
-[    0.568624][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
-[    0.569325][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
-[    0.569602][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
-[    0.569624][    T1] (0)[1|swapper/0]IPsec XFRM device driver
-[    0.569689][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
-[    0.570663][    T1] (0)[1|swapper/0]Segment Routing with IPv6
-[    0.570698][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
-[    0.570775][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
-[    0.571106][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
-[    0.571733][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
-[    0.572046][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
-[    0.572069][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
-[    0.572189][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
-[    0.581581][    T1] (0)[1|swapper/0]registered taskstats version 1
-[    0.581874][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
-[    0.584884][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
-[    0.597063][    T1] (0)[1|swapper/0]page_owner is disabled
-[    0.597199][    T1] (0)[1|swapper/0]Key type .fscrypt registered
-[    0.597218][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
-[    0.597525][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
-[    0.597726][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
-[    0.637176][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
-[    0.637195][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
-[    0.637217][    T1] (0)[1|swapper/0]ALSA device list:
-[    0.637236][    T1] (0)[1|swapper/0]  No soundcards found.
-[    0.638136][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
-[    0.638335][    T1] (0)[1|swapper/0]Run /init as init process
-[    0.638354][    T1] (0)[1|swapper/0]  with arguments:
-[    0.638370][    T1] (0)[1|swapper/0]    /init
-[    0.638386][    T1] (0)[1|swapper/0]  with environment:
-[    0.638403][    T1] (0)[1|swapper/0]    HOME=/
-[    0.638419][    T1] (0)[1|swapper/0]    TERM=linux
+[    0.416333][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
+[    0.416405][    T1] (0)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
+[    0.417232][    T1] (0)[1|swapper/0]fuse: init (API version 7.41)
+[    0.540884][   T39] (0)[39|kworker/u4:2]Freeing initrd memory: 4336K
+[    0.543897][    T1] (0)[1|swapper/0]Key type asymmetric registered
+[    0.543917][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
+[    0.543965][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
+[    0.544003][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
+[    0.544024][    T1] (0)[1|swapper/0]io scheduler kyber registered
+[    0.544056][    T1] (0)[1|swapper/0]io scheduler bfq registered
+[    0.544889][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
+[    0.545528][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    0.545755][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    0.545792][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    0.545832][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    0.545869][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    0.545910][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    0.545958][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    0.546085][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    0.546114][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
+[    0.546140][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    0.546167][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    0.546196][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    0.546234][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    0.546419][    T1] (0)[1|swapper/0]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[    0.546458][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
+[    0.546488][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
+[    0.546518][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
+[    0.546549][    T1] (0)[1|swapper/0]pci 0000:00:02.0: enabling Extended Tags
+[    0.547666][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[    0.547700][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[    0.547734][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[    0.547767][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    0.547794][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    0.547822][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    0.550706][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
+[    0.554991][    T1] (0)[1|swapper/0]brd: module loaded
+[    0.560784][    T1] (0)[1|swapper/0]loop: module loaded
+[    0.560994][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
+[    0.561571][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+[    0.561597][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
+[    0.562418][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
+[    0.562576][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
+[    0.563370][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
+[    0.563418][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
+[    0.563572][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
+[    0.563958][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
+[    0.563984][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+[    0.564069][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
+[    0.564121][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
+[    0.564334][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
+[    0.564423][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+[    0.564718][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
+[    0.564740][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
+[    0.564760][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
+[    0.565275][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
+[    0.566317][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
+[    0.566340][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
+[    0.566395][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
+[    0.567287][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    0.567699][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
+[    0.567719][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
+[    0.568084][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
+[    0.568262][    T1] (0)[1|swapper/0]GACT probability on
+[    0.568281][    T1] (0)[1|swapper/0]Mirror/redirect action on
+[    0.568312][    T1] (0)[1|swapper/0]netem: version 1.3
+[    0.568342][    T1] (0)[1|swapper/0]u32 classifier
+[    0.568358][    T1] (0)[1|swapper/0]    input device check on
+[    0.568376][    T1] (0)[1|swapper/0]    Actions configured
+[    0.568947][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
+[    0.569062][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
+[    0.569315][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
+[    0.569335][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
+[    0.570037][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
+[    0.570314][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
+[    0.570336][    T1] (0)[1|swapper/0]IPsec XFRM device driver
+[    0.570400][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
+[    0.571398][    T1] (0)[1|swapper/0]Segment Routing with IPv6
+[    0.571434][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
+[    0.571511][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
+[    0.571842][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+[    0.572449][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
+[    0.572762][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
+[    0.572785][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
+[    0.572905][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
+[    0.582288][    T1] (0)[1|swapper/0]registered taskstats version 1
+[    0.582581][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
+[    0.585529][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
+[    0.597760][    T1] (0)[1|swapper/0]page_owner is disabled
+[    0.597894][    T1] (0)[1|swapper/0]Key type .fscrypt registered
+[    0.597913][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
+[    0.598224][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
+[    0.598423][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
+[    0.637875][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
+[    0.637894][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
+[    0.637916][    T1] (0)[1|swapper/0]ALSA device list:
+[    0.637935][    T1] (0)[1|swapper/0]  No soundcards found.
+[    0.638835][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
+[    0.639034][    T1] (0)[1|swapper/0]Run /init as init process
+[    0.639053][    T1] (0)[1|swapper/0]  with arguments:
+[    0.639069][    T1] (0)[1|swapper/0]    /init
+[    0.639085][    T1] (0)[1|swapper/0]  with environment:
+[    0.639102][    T1] (0)[1|swapper/0]    HOME=/
+[    0.639118][    T1] (0)[1|swapper/0]    TERM=linux
 psl-init: start: uptime=0.69s kernel=6.12.58-android16-6-maybe-dirty-4k console=ttyAMA0
 psl-init: cmdline: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps psl.ut.wait=30 psl.ut.variant=static psl.ut.strace=1
 psl-init: settings: mdev=daemon pid=100 randomize_va_space=0
 psl-init: loading modules from /modules/modules.list
-[    0.742034][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
-[    0.752260][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+[    0.742671][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
+[    0.752889][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
 psl-init: insmod 1 rpmsg_ns.ko rc=0 OK
-[    0.889664][    T1] (0)[1|init]psl-init: >>> insmod 2 virtio_rpmsg_bus.ko 
-[    0.900482][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+[    0.890225][    T1] (0)[1|init]psl-init: >>> insmod 2 virtio_rpmsg_bus.ko 
+[    0.901035][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
 psl-init: insmod 2 virtio_rpmsg_bus.ko rc=0 OK
-[    1.040337][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 3 psl_vivian_pci.ko 
-[    1.046895][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
-[    1.048001][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
-[    1.048049][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
-[    1.048090][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
-[    1.049326][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
-[    1.049607][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
+[    1.040360][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 3 psl_vivian_pci.ko 
+[    1.046913][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
+[    1.048018][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
+[    1.048065][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
+[    1.048106][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[    1.049343][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
+[    1.049624][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
 psl-init: insmod 3 psl_vivian_pci.ko rc=0 OK
-[    1.188304][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 4 psl_vivian_mbox.ko 
-[    1.196551][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
-[    1.196784][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
+[    1.188293][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 4 psl_vivian_mbox.ko 
+[    1.196540][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[    1.196700][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
 psl-init: insmod 4 psl_vivian_mbox.ko rc=0 OK
-[    1.336307][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 5 psl_liteipc.ko 
-[    1.343926][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
-[    1.344156][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
+[    1.336296][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 5 psl_liteipc.ko 
+[    1.343915][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[    1.344137][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
 psl-init: insmod 5 psl_liteipc.ko rc=0 OK
-[    1.484354][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 6 psl_vivian_virtio.ko 
-[    1.492052][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    1.492289][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+[    1.484344][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 6 psl_vivian_virtio.ko 
+[    1.491992][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.492164][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
 psl-init: insmod 6 psl_vivian_virtio.ko rc=0 OK
-[    1.632467][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 7 psl_literpc.ko 
-[    1.640254][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
-[    1.640343][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
-[    1.695615][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
-[    1.697638][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
+[    1.632457][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 7 psl_literpc.ko 
+[    1.640490][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
+[    1.640542][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
+[    1.695614][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
+[    1.697634][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
 [    1.707614][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
 [    1.707649][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
 psl-init: insmod 7 psl_literpc.ko rc=0 OK
-[    1.780468][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 8 psl_litequeue.ko 
-[    1.788805][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
-[    1.788991][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+[    1.780460][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 8 psl_litequeue.ko 
+[    1.788971][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+[    1.789126][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
 psl-init: insmod 8 psl_litequeue.ko rc=0 OK
-[    1.928747][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 9 psl_vivian_testctl.ko 
-[    1.935906][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
-[    1.936010][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
+[    1.928714][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 9 psl_vivian_testctl.ko 
+[    1.935852][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
+[    1.935956][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
 psl-init: insmod 9 psl_vivian_testctl.ko rc=0 OK
 psl-init: modules: 9 tried, 9 ok, 0 failed
 psl-init: running /payload/run.sh
-[    2.093460][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
+[    2.093451][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
 -----BEGIN PSL PAYLOAD-----
 -----BEGIN PSL UT ENV-----
 payload=scenario variant=static strace=1
@@ -392,16 +392,16 @@ devnodes=lq
 -----END PSL UT ENV-----
 ut: sha256 ENV 2a04db712e67392d8aa51ab37fe93413e16a16a95502840271774dc5fb40b436 1018
 scenario: running: /payload/lib/ld-linux-aarch64.so.1 --library-path /payload/lib /payload/bin/strace -f -q -X raw -s 1100 -xx -o /tmp/ut/strace.raw -e trace=openat,ioctl,mmap,munmap,read,write,close,getdents64,ppoll -- /payload/bin/driver-native-static
-[    2.707630][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
-[    2.707691][  T305] [00:00:02](0)[305|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    2.708131][  T305] [00:00:02](0)[305|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    2.708474][  T305] [00:00:02](0)[305|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    2.708910][  T305] [00:00:02](0)[305|kworker/u6:1]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
-[    2.708971][  T305] [00:00:02](0)[305|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
-[    2.835631][  T304] [00:00:02](0)[304|driver-native-s]psl_vivian_pci 0000:00:02.0: stalled
-[    2.835996][  T304] [00:00:02](0)[304|driver-native-s]psl_vivian_pci 0000:00:02.0: stall cleared
-[    2.836317][  T304] [00:00:02](0)[304|driver-native-s]psl_litequeue psl_vivian.lq.16: LiteQueue offline
-[    2.838054][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (with AP instance)
+[    2.707629][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
+[    2.707690][  T305] [00:00:02](0)[305|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    2.708168][  T305] [00:00:02](0)[305|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+[    2.708546][  T305] [00:00:02](0)[305|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    2.709299][   T48] [00:00:02](0)[48|kworker/u6:0]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
+[    2.709359][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
+[    2.831043][  T304] [00:00:02](0)[304|driver-native-s]psl_vivian_pci 0000:00:02.0: stalled
+[    2.831429][  T304] [00:00:02](0)[304|driver-native-s]psl_vivian_pci 0000:00:02.0: stall cleared
+[    2.831755][  T304] [00:00:02](0)[304|driver-native-s]psl_litequeue psl_vivian.lq.16: LiteQueue offline
+[    2.833491][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (with AP instance)
 scenario: exit status 0
 -----BEGIN PSL UT DRIVER-STDOUT-----
 step1 connect brpc_tracking_svr: ok
@@ -453,7 +453,7 @@ done
 ut: sha256 DRIVER-STDOUT a05ef11e503baa3e782c3974d226a28dc5901a598c75f6c0354cd0f5e5817b26 1592
 -----BEGIN PSL UT DRIVER-STDERR-----
 driver-native: start (static build), wait 30 s, event wait 10 s
-driver-native: /dev/literpc_ctrl0 present after 132 ms
+driver-native: /dev/literpc_ctrl0 present after 131 ms
 driver-native: /sys/class/literpc/literpc_ctrl0/device/name present after 0 ms
 driver-native: /sys/class/literpc/literpc_ctrl0/device/name = "rpmsg_chrdev:A55"
 driver-native: /dev/lq present after 0 ms
@@ -473,14 +473,14 @@ driver-native: step15 suspend sub-step (state 0 0): SKIP (runtime PM out of P3 s
 driver-native: end marker: echo __END__ ret=0 reply=__END__
 driver-native: finished, 0 wait/control failure(s)
 -----END PSL UT DRIVER-STDERR-----
-ut: sha256 DRIVER-STDERR 6c75aa67c372ffab3286f1fcd68f3b81af19795fa952a708dd55e7fc9851c53a 1290
+ut: sha256 DRIVER-STDERR 125dde6c7e48341a6206f2c2d10b7475d1ec912cd87293accd5d8932b2b78d23 1290
 -----BEGIN PSL UT DRIVER-RC-----
 rc=0
 -----END PSL UT DRIVER-RC-----
 ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7d5494 5
 -----BEGIN PSL UT STRACE-RAW-----
 304   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x73\x74\x61\x72\x74\x20\x28\x73\x74\x61\x74\x69\x63\x20\x62\x75\x69\x6c\x64\x29\x2c\x20\x77\x61\x69\x74\x20\x33\x30\x20\x73\x2c\x20\x65\x76\x65\x6e\x74\x20\x77\x61\x69\x74\x20\x31\x30\x20\x73\x0a", 64) = 64
-304   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x2f\x64\x65\x76\x2f\x6c\x69\x74\x65\x72\x70\x63\x5f\x63\x74\x72\x6c\x30\x20\x70\x72\x65\x73\x65\x6e\x74\x20\x61\x66\x74\x65\x72\x20\x31\x33\x32\x20\x6d\x73\x0a", 55) = 55
+304   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x2f\x64\x65\x76\x2f\x6c\x69\x74\x65\x72\x70\x63\x5f\x63\x74\x72\x6c\x30\x20\x70\x72\x65\x73\x65\x6e\x74\x20\x61\x66\x74\x65\x72\x20\x31\x33\x31\x20\x6d\x73\x0a", 55) = 55
 304   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x2f\x73\x79\x73\x2f\x63\x6c\x61\x73\x73\x2f\x6c\x69\x74\x65\x72\x70\x63\x2f\x6c\x69\x74\x65\x72\x70\x63\x5f\x63\x74\x72\x6c\x30\x2f\x64\x65\x76\x69\x63\x65\x2f\x6e\x61\x6d\x65\x20\x70\x72\x65\x73\x65\x6e\x74\x20\x61\x66\x74\x65\x72\x20\x30\x20\x6d\x73\x0a", 79) = 79
 304   openat(-100, "\x2f\x73\x79\x73\x2f\x63\x6c\x61\x73\x73\x2f\x6c\x69\x74\x65\x72\x70\x63\x2f\x6c\x69\x74\x65\x72\x70\x63\x5f\x63\x74\x72\x6c\x30\x2f\x64\x65\x76\x69\x63\x65\x2f\x6e\x61\x6d\x65", 0x80000) = 3
 304   read(3, "\x72\x70\x6d\x73\x67\x5f\x63\x68\x72\x64\x65\x76\x3a\x41\x35\x35\x0a", 127) = 17
@@ -512,9 +512,9 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   close(4)                          = 0
 304   openat(-100, "\x2f\x64\x65\x76\x2f\x6c\x69\x74\x65\x72\x70\x63\x31", 0x80002) = 4
 304   close(3)                          = 0
-304   write(4, "\x00\x00\x00\x00\x00\x00\x00\x00\x57\x00\x00\x00\x00\x00\x00\x00\x62\x72\x70\x63\x5f\x74\x72\x61\x63\x6b\x69\x6e\x67\x5f\x73\x76\x72\x00", 34) = 34
+304   write(4, "\x00\x00\x00\x00\x00\x00\x00\x00\xf1\x00\x00\x00\x00\x00\x00\x00\x62\x72\x70\x63\x5f\x74\x72\x61\x63\x6b\x69\x6e\x67\x5f\x73\x76\x72\x00", 34) = 34
 304   ppoll([{fd=4, events=0x1}], 1, {tv_sec=3, tv_nsec=0}, NULL, 0) = 1 ([{fd=4, revents=0x1}], left {tv_sec=2, tv_nsec=999998960})
-304   read(4, "\x00\x00\x00\x00\x00\x04\x00\x00\x57\x00\x00\x00\x00\x00\x00\x00\x06\x04\x00\x00", 1016) = 20
+304   read(4, "\x00\x00\x00\x00\x00\x04\x00\x00\xf1\x00\x00\x00\x00\x00\x00\x00\x06\x04\x00\x00", 1016) = 20
 304   ioctl(4, 0xb502, 0)               = 0
 304   close(4)                          = 0
 304   openat(-100, "\x2f\x73\x79\x73\x2f\x63\x6c\x61\x73\x73\x2f\x6c\x69\x74\x65\x72\x70\x63\x2f", 0x84800) = 3
@@ -544,9 +544,9 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   openat(-100, "\x2f\x64\x65\x76\x2f\x6c\x69\x74\x65\x72\x70\x63\x31", 0x80002) = 4
 304   close(3)                          = 0
 304   write(1, "\x73\x74\x65\x70\x31\x20\x63\x6f\x6e\x6e\x65\x63\x74\x20\x62\x72\x70\x63\x5f\x74\x72\x61\x63\x6b\x69\x6e\x67\x5f\x73\x76\x72\x3a\x20\x6f\x6b\x0a", 36) = 36
-304   write(4, "\x00\x00\x00\x00\x06\x04\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\xcd\xab\x34\x12\x98\x00\x00\x00\x02\x00\x20\x00\x23\x00\x00\x00\x02\x90\x00\x00\x00\x00\x00\x00\x53\x6c\x61\x6d\x44\x61\x74\x61\x51\x75\x65\x75\x65\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 168) = 168
+304   write(4, "\x00\x00\x00\x00\x06\x04\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\xcd\xab\x34\x12\x98\x00\x00\x00\x02\x00\x20\x00\x23\x00\x00\x00\x02\x90\x00\x00\x00\x00\x00\x00\x53\x6c\x61\x6d\x44\x61\x74\x61\x51\x75\x65\x75\x65\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 168) = 168
 304   ppoll([{fd=4, events=0x1}], 1, {tv_sec=3, tv_nsec=0}, NULL, 0) = 1 ([{fd=4, revents=0x1}], left {tv_sec=2, tv_nsec=999998960})
-304   read(4, "\x06\x04\x00\x00\x01\x04\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\xcd\xab\x34\x12\x18\x00\x00\x00\x02\x00\x20\x00\x23\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 1016) = 40
+304   read(4, "\x06\x04\x00\x00\x01\x04\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\xcd\xab\x34\x12\x18\x00\x00\x00\x02\x00\x20\x00\x23\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 1016) = 40
 304   write(1, "\x73\x74\x65\x70\x32\x20\x63\x72\x65\x61\x74\x65\x44\x61\x74\x61\x43\x68\x61\x6e\x6e\x65\x6c\x20\x72\x65\x74\x3d\x30\x0a", 30) = 30
 304   write(1, "\x73\x74\x65\x70\x32\x20\x72\x65\x70\x6c\x79\x28\x32\x34\x29\x3a", 16) = 16
 304   write(1, "\x63\x64", 2)           = 2
@@ -574,9 +574,9 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   write(1, "\x30\x30", 2)           = 2
 304   write(1, "\x30\x30", 2)           = 2
 304   write(1, "\x0a", 1)               = 1
-304   write(4, "\x00\x00\x00\x00\x06\x04\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\xcd\xab\x34\x12\x18\x00\x00\x00\x02\x00\x20\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 40) = 40
+304   write(4, "\x00\x00\x00\x00\x06\x04\x00\x00\x11\x00\x00\x00\x00\x00\x00\x00\xcd\xab\x34\x12\x18\x00\x00\x00\x02\x00\x20\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 40) = 40
 304   ppoll([{fd=4, events=0x1}], 1, NULL, NULL, 0) = 1 ([{fd=4, revents=0x1}])
-304   read(4, "\x06\x04\x00\x00\x01\x04\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\xcd\xab\x34\x12\x18\x00\x00\x00\x02\x00\x20\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 1016) = 40
+304   read(4, "\x06\x04\x00\x00\x01\x04\x00\x00\x11\x00\x00\x00\x00\x00\x00\x00\xcd\xab\x34\x12\x18\x00\x00\x00\x02\x00\x20\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 1016) = 40
 304   write(1, "\x73\x74\x65\x70\x33\x20\x53\x54\x41\x52\x54\x20\x72\x65\x74\x3d\x30\x0a", 18) = 18
 304   write(1, "\x73\x74\x65\x70\x33\x20\x72\x65\x70\x6c\x79\x28\x32\x34\x29\x3a", 16) = 16
 304   write(1, "\x63\x64", 2)           = 2
@@ -604,7 +604,7 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   write(1, "\x30\x30", 2)           = 2
 304   write(1, "\x30\x30", 2)           = 2
 304   write(1, "\x0a", 1)               = 1
-304   write(4, "\x00\x00\x00\x00\x06\x04\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\xcd\xab\x34\x12\x18\x00\x00\x00\x02\x00\x20\x00\x15\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 40) = 40
+304   write(4, "\x00\x00\x00\x00\x06\x04\x00\x00\x12\x00\x00\x00\x00\x00\x00\x00\xcd\xab\x34\x12\x18\x00\x00\x00\x02\x00\x20\x00\x15\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 40) = 40
 304   write(1, "\x73\x74\x65\x70\x34\x20\x61\x73\x79\x6e\x63\x20\x72\x65\x74\x3d\x30\x0a", 18) = 18
 304   openat(-100, "\x2f\x73\x79\x73\x2f\x63\x6c\x61\x73\x73\x2f\x6c\x69\x74\x65\x72\x70\x63\x2f", 0x84800) = 3
 304   getdents64(3, 0x4ca8f0 /* 5 entries */, 32768) = 152
@@ -670,9 +670,9 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   close(6)                          = 0
 304   openat(-100, "\x2f\x64\x65\x76\x2f\x6c\x69\x74\x65\x72\x70\x63\x33", 0x80002) = 6
 304   close(3)                          = 0
-304   write(6, "\x00\x00\x00\x00\x00\x00\x00\x00\x80\x00\x00\x00\x00\x00\x00\x00\x73\x69\x6d\x5f\x63\x74\x6c\x5f\x73\x76\x72\x00", 28) = 28
+304   write(6, "\x00\x00\x00\x00\x00\x00\x00\x00\x75\x00\x00\x00\x00\x00\x00\x00\x73\x69\x6d\x5f\x63\x74\x6c\x5f\x73\x76\x72\x00", 28) = 28
 304   ppoll([{fd=6, events=0x1}], 1, {tv_sec=5, tv_nsec=0}, NULL, 0) = 1 ([{fd=6, revents=0x1}], left {tv_sec=4, tv_nsec=999998886})
-304   read(6, "\x00\x00\x00\x00\x03\x04\x00\x00\x80\x00\x00\x00\x00\x00\x00\x00\x10\x04\x00\x00", 1016) = 20
+304   read(6, "\x00\x00\x00\x00\x03\x04\x00\x00\x75\x00\x00\x00\x00\x00\x00\x00\x10\x04\x00\x00", 1016) = 20
 304   ioctl(6, 0xb502, 0)               = 0
 304   close(6)                          = 0
 304   openat(-100, "\x2f\x73\x79\x73\x2f\x63\x6c\x61\x73\x73\x2f\x6c\x69\x74\x65\x72\x70\x63\x2f", 0x84800) = 3
@@ -711,18 +711,16 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   openat(-100, "\x2f\x64\x65\x76\x2f\x6c\x69\x74\x65\x72\x70\x63\x33", 0x80002) = 6
 304   close(3)                          = 0
 304   write(1, "\x73\x74\x65\x70\x36\x20\x63\x6f\x6e\x6e\x65\x63\x74\x20\x73\x69\x6d\x5f\x63\x74\x6c\x5f\x73\x76\x72\x3a\x20\x6f\x6b\x0a", 30) = 30
-304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\x55\x00\x00\x00\x00\x00\x00\x00\x63\x61\x6c\x6c\x20\x64\x72\x76\x5f\x65\x63\x68\x6f\x20\x68\x65\x6c\x6c\x6f\x2d\x66\x72\x6f\x6d\x2d\x73\x69\x6d", 44 <unfinished ...>
-307   <... ppoll resumed>)              = 1 ([{fd=5, revents=0x1}], left {tv_sec=0, tv_nsec=95485520})
-304   <... write resumed>)              = 44
-307   read(5,  <unfinished ...>
+304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\xb1\x00\x00\x00\x00\x00\x00\x00\x63\x61\x6c\x6c\x20\x64\x72\x76\x5f\x65\x63\x68\x6f\x20\x68\x65\x6c\x6c\x6f\x2d\x66\x72\x6f\x6d\x2d\x73\x69\x6d", 44) = 44
+307   <... ppoll resumed>)              = 1 ([{fd=5, revents=0x1}], left {tv_sec=0, tv_nsec=95482596})
 304   ppoll([{fd=6, events=0x1}], 1, NULL, NULL, 0 <unfinished ...>
-307   <... read resumed>"\x11\x04\x00\x00\x02\x04\x00\x00\x34\x00\x00\x00\x00\x00\x00\x00\x68\x65\x6c\x6c\x6f\x2d\x66\x72\x6f\x6d\x2d\x73\x69\x6d", 1016) = 30
+307   read(5, "\x11\x04\x00\x00\x02\x04\x00\x00\x34\x00\x00\x00\x00\x00\x00\x00\x68\x65\x6c\x6c\x6f\x2d\x66\x72\x6f\x6d\x2d\x73\x69\x6d", 1016) = 30
 307   write(5, "\x00\x00\x00\x00\x11\x04\x00\x00\x34\x00\x00\x00\x00\x00\x00\x00\x65\x63\x68\x6f\x3a\x6d\x69\x73\x2d\x6d\x6f\x72\x66\x2d\x6f\x6c\x6c\x65\x68", 35 <unfinished ...>
 304   <... ppoll resumed>)              = 1 ([{fd=6, revents=0x1}])
 307   <... write resumed>)              = 35
 304   read(6,  <unfinished ...>
 307   ppoll([{fd=5, events=0x1}], 1, {tv_sec=0, tv_nsec=200000000}, NULL, 0 <unfinished ...>
-304   <... read resumed>"\x10\x04\x00\x00\x04\x04\x00\x00\x55\x00\x00\x00\x00\x00\x00\x00\x72\x65\x70\x6c\x79\x3a\x65\x63\x68\x6f\x3a\x6d\x69\x73\x2d\x6d\x6f\x72\x66\x2d\x6f\x6c\x6c\x65\x68", 1016) = 41
+304   <... read resumed>"\x10\x04\x00\x00\x04\x04\x00\x00\xb1\x00\x00\x00\x00\x00\x00\x00\x72\x65\x70\x6c\x79\x3a\x65\x63\x68\x6f\x3a\x6d\x69\x73\x2d\x6d\x6f\x72\x66\x2d\x6f\x6c\x6c\x65\x68", 1016) = 41
 304   write(1, "\x73\x74\x65\x70\x36\x20\x63\x61\x6c\x6c\x20\x72\x65\x74\x3d\x30\x20\x72\x65\x70\x6c\x79\x3d\x72\x65\x70\x6c\x79\x3a\x65\x63\x68\x6f\x3a\x6d\x69\x73\x2d\x6d\x6f\x72\x66\x2d\x6f\x6c\x6c\x65\x68\x0a", 49) = 49
 304   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x2f\x64\x65\x76\x2f\x6c\x71\x20\x70\x72\x65\x73\x65\x6e\x74\x20\x61\x66\x74\x65\x72\x20\x30\x20\x6d\x73\x0a", 42) = 42
 304   openat(-100, "\x2f\x64\x65\x76\x2f\x6c\x71", 0x80002) = 3
@@ -735,9 +733,9 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   write(1, "\x73\x74\x65\x70\x37\x20\x6c\x71\x5f\x6f\x70\x65\x6e\x20\x53\x6c\x61\x6d\x44\x61\x74\x61\x51\x75\x65\x75\x65\x3a\x20\x6f\x6b\x0a", 32) = 32
 304   write(1, "\x73\x74\x65\x70\x37\x20\x67\x65\x74\x69\x6e\x66\x6f\x20\x72\x65\x74\x3d\x30\x20\x6e\x61\x6d\x65\x3d\x53\x6c\x61\x6d\x44\x61\x74\x61\x51\x75\x65\x75\x65\x20\x65\x5f\x73\x7a\x3d\x30\x78\x31\x39\x30\x20\x65\x5f\x63\x6e\x74\x3d\x31\x36\x0a", 59) = 59
 304   write(1, "\x73\x74\x65\x70\x37\x20\x61\x76\x61\x69\x6c\x3d\x30\x0a", 14) = 14
-304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\x56\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x53\x6c\x61\x6d\x44\x61\x74\x61\x51\x75\x65\x75\x65\x20\x33", 39) = 39
+304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\xb2\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x53\x6c\x61\x6d\x44\x61\x74\x61\x51\x75\x65\x75\x65\x20\x33", 39) = 39
 304   ppoll([{fd=6, events=0x1}], 1, NULL, NULL, 0) = 1 ([{fd=6, revents=0x1}])
-304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\x56\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x33", 1016) = 20
+304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\xb2\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x33", 1016) = 20
 304   write(1, "\x73\x74\x65\x70\x37\x20\x70\x72\x6f\x64\x75\x63\x65\x3d\x6f\x6b\x20\x33\x20\x61\x76\x61\x69\x6c\x3d\x33\x0a", 27) = 27
 304   write(1, "\x73\x74\x65\x70\x37\x20\x72\x65\x61\x64\x3d\x33", 12) = 12
 304   write(1, "\x20\x5b\x73\x65\x71\x3d\x30\x20\x73\x75\x6d\x3d\x37\x37\x34\x63\x37\x37\x63\x36\x5d", 21) = 21
@@ -751,9 +749,9 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   ioctl(7, 0x6c02, 0x4c1a70)        = 0
 304   mmap(NULL, 4096, 0x3, 0x1, 7, 0)  = 0x7ff77e9000
 304   write(1, "\x73\x74\x65\x70\x38\x20\x6c\x71\x5f\x6f\x70\x65\x6e\x20\x54\x65\x73\x74\x51\x75\x65\x75\x65\x3a\x20\x6f\x6b\x0a", 28) = 28
-304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\x57\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x54\x65\x73\x74\x51\x75\x65\x75\x65\x20\x35", 35) = 35
+304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\xb3\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x54\x65\x73\x74\x51\x75\x65\x75\x65\x20\x35", 35) = 35
 304   ppoll([{fd=6, events=0x1}], 1, NULL, NULL, 0) = 1 ([{fd=6, revents=0x1}])
-304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\x57\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x35", 1016) = 20
+304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\xb3\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x35", 1016) = 20
 304   write(1, "\x73\x74\x65\x70\x38\x20\x61\x76\x61\x69\x6c\x3d\x35\x0a", 14) = 14
 304   write(1, "\x73\x74\x65\x70\x38\x61\x20\x72\x65\x61\x64\x3d\x35", 13) = 13
 304   write(1, "\x20\x5b\x73\x65\x71\x3d\x30\x20\x73\x75\x6d\x3d\x39\x32\x38\x61\x62\x33\x31\x65\x5d", 21) = 21
@@ -762,9 +760,9 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   write(1, "\x20\x5b\x73\x65\x71\x3d\x33\x20\x73\x75\x6d\x3d\x39\x36\x31\x61\x36\x66\x37\x62\x5d", 21) = 21
 304   write(1, "\x20\x5b\x73\x65\x71\x3d\x34\x20\x73\x75\x6d\x3d\x34\x31\x66\x35\x30\x33\x39\x61\x5d", 21) = 21
 304   write(1, "\x0a", 1)               = 1
-304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\x58\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x54\x65\x73\x74\x51\x75\x65\x75\x65\x20\x31\x30", 36) = 36
+304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\xb4\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x54\x65\x73\x74\x51\x75\x65\x75\x65\x20\x31\x30", 36) = 36
 304   ppoll([{fd=6, events=0x1}], 1, NULL, NULL, 0) = 1 ([{fd=6, revents=0x1}])
-304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\x58\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x31\x30", 1016) = 21
+304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\xb4\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x31\x30", 1016) = 21
 304   write(1, "\x73\x74\x65\x70\x38\x20\x61\x76\x61\x69\x6c\x2d\x61\x66\x74\x65\x72\x2d\x6f\x76\x65\x72\x72\x75\x6e\x3d\x32\x0a", 28) = 28
 304   write(1, "\x73\x74\x65\x70\x38\x62\x20\x72\x65\x61\x64\x3d\x32", 13) = 13
 304   write(1, "\x20\x5b\x73\x65\x71\x3d\x31\x33\x20\x73\x75\x6d\x3d\x34\x63\x61\x34\x33\x38\x62\x31\x5d", 22) = 22
@@ -806,20 +804,20 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   close(9)                          = 0
 304   openat(-100, "\x2f\x64\x65\x76\x2f\x6c\x69\x74\x65\x72\x70\x63\x34", 0x80002) = 9
 304   close(8)                          = 0
-304   write(9, "\x00\x00\x00\x00\x00\x00\x00\x00\xf9\x00\x00\x00\x00\x00\x00\x00\x6d\x69\x73\x73\x69\x6e\x67\x5f\x73\x76\x72\x00", 28) = 28
+304   write(9, "\x00\x00\x00\x00\x00\x00\x00\x00\xab\x00\x00\x00\x00\x00\x00\x00\x6d\x69\x73\x73\x69\x6e\x67\x5f\x73\x76\x72\x00", 28) = 28
 304   ppoll([{fd=9, events=0x1}], 1, {tv_sec=5, tv_nsec=0}, NULL, 0) = 1 ([{fd=9, revents=0x1}], left {tv_sec=4, tv_nsec=999998886})
-304   read(9, "\x00\x00\x00\x00\x05\x04\x00\x00\xf9\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\xff", 1016) = 20
+304   read(9, "\x00\x00\x00\x00\x05\x04\x00\x00\xab\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\xff", 1016) = 20
 304   ioctl(9, 0xb502, 0)               = 0
 304   close(9)                          = 0
 304   write(1, "\x73\x74\x65\x70\x31\x30\x20\x63\x6f\x6e\x6e\x65\x63\x74\x20\x6d\x69\x73\x73\x69\x6e\x67\x5f\x73\x76\x72\x3a\x20\x4e\x55\x4c\x4c\x0a", 33) = 33
-304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\x59\x00\x00\x00\x00\x00\x00\x00\x65\x63\x68\x6f\x20\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78", 616) = 616
+304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\xb5\x00\x00\x00\x00\x00\x00\x00\x65\x63\x68\x6f\x20\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78", 616) = 616
 304   ppoll([{fd=6, events=0x1}], 1, NULL, NULL, 0) = 1 ([{fd=6, revents=0x1}])
-304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\x59\x00\x00\x00\x00\x00\x00\x00\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78", 1016) = 611
+304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\xb5\x00\x00\x00\x00\x00\x00\x00\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78", 1016) = 611
 304   write(1, "\x73\x74\x65\x70\x31\x31\x20\x73\x65\x6e\x64\x36\x30\x30\x20\x72\x65\x74\x3d\x30\x20\x6f\x75\x74\x5f\x6c\x65\x6e\x3d\x35\x39\x35\x0a", 33) = 33
 304   write(1, "\x73\x74\x65\x70\x31\x32\x20\x73\x65\x6e\x64\x31\x30\x30\x31\x20\x72\x65\x74\x3d\x2d\x32\x32\x0a", 24) = 24
-304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\x5a\x00\x00\x00\x00\x00\x00\x00\x65\x63\x68\x6f\x20\x30\x31\x32\x33\x34\x35\x36\x37\x38\x39", 31) = 31
+304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\xb6\x00\x00\x00\x00\x00\x00\x00\x65\x63\x68\x6f\x20\x30\x31\x32\x33\x34\x35\x36\x37\x38\x39", 31) = 31
 304   ppoll([{fd=6, events=0x1}], 1, NULL, NULL, 0) = 1 ([{fd=6, revents=0x1}])
-304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\x5a\x00\x00\x00\x00\x00\x00\x00\x30\x31\x32\x33\x34\x35\x36\x37\x38\x39", 1016) = 26
+304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\xb6\x00\x00\x00\x00\x00\x00\x00\x30\x31\x32\x33\x34\x35\x36\x37\x38\x39", 1016) = 26
 304   write(1, "\x73\x74\x65\x70\x31\x33\x20\x73\x6d\x61\x6c\x6c\x62\x75\x66\x20\x72\x65\x74\x3d\x30\x20\x6f\x75\x74\x5f\x6c\x65\x6e\x3d\x34\x0a", 32) = 32
 304   ioctl(7, 0x6c02, 0x4c1a70)        = 0
 304   mmap(NULL, 4096, 0x3, 0x1, 7, 0)  = 0x7ff77e9000
@@ -852,9 +850,9 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x73\x74\x61\x74\x65\x20\x2b\x30\x78\x34\x20\x28\x6f\x6e\x6c\x69\x6e\x65\x29\x20\x3d\x3d\x20\x31\x20\x61\x66\x74\x65\x72\x20\x31\x30\x20\x6d\x73\x0a", 52) = 52
 304   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x2f\x64\x65\x76\x2f\x6c\x71\x20\x70\x72\x65\x73\x65\x6e\x74\x20\x61\x66\x74\x65\x72\x20\x30\x20\x6d\x73\x0a", 42) = 42
 304   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x73\x74\x65\x70\x31\x35\x20\x73\x75\x73\x70\x65\x6e\x64\x20\x73\x75\x62\x2d\x73\x74\x65\x70\x20\x28\x73\x74\x61\x74\x65\x20\x30\x20\x31\x29\x3a\x20\x53\x4b\x49\x50\x20\x28\x72\x75\x6e\x74\x69\x6d\x65\x20\x50\x4d\x20\x6f\x75\x74\x20\x6f\x66\x20\x50\x33\x20\x73\x63\x6f\x70\x65\x29\x0a", 86) = 86
-304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\x5b\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x54\x65\x73\x74\x51\x75\x65\x75\x65\x20\x32", 35) = 35
+304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\xb7\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x54\x65\x73\x74\x51\x75\x65\x75\x65\x20\x32", 35) = 35
 304   ppoll([{fd=6, events=0x1}], 1, NULL, NULL, 0) = 1 ([{fd=6, revents=0x1}])
-304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\x5b\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x32", 1016) = 20
+304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\xb7\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x32", 1016) = 20
 304   write(1, "\x73\x74\x65\x70\x31\x35\x20\x73\x75\x73\x70\x65\x6e\x64\x65\x64\x3a\x20\x61\x76\x61\x69\x6c\x3d\x2d\x31\x0a", 27) = 27
 304   write(1, "\x73\x74\x65\x70\x31\x35\x20\x72\x65\x61\x64\x3d\x2d\x31", 14) = 14
 304   write(1, "\x0a", 1)               = 1
@@ -864,9 +862,9 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   ioctl(7, 0x6c02, 0x4c1a70)        = 0
 304   mmap(NULL, 4096, 0x3, 0x1, 7, 0)  = 0x7ff77e9000
 304   write(1, "\x73\x74\x65\x70\x31\x35\x72\x20\x6c\x71\x5f\x6f\x70\x65\x6e\x20\x54\x65\x73\x74\x51\x75\x65\x75\x65\x3a\x20\x6f\x6b\x0a", 30) = 30
-304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\x5c\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x54\x65\x73\x74\x51\x75\x65\x75\x65\x20\x32", 35) = 35
+304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\xb8\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x54\x65\x73\x74\x51\x75\x65\x75\x65\x20\x32", 35) = 35
 304   ppoll([{fd=6, events=0x1}], 1, NULL, NULL, 0) = 1 ([{fd=6, revents=0x1}])
-304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\x5c\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x32", 1016) = 20
+304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\xb8\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x32", 1016) = 20
 304   write(1, "\x73\x74\x65\x70\x31\x35\x72\x20\x70\x72\x6f\x64\x75\x63\x65\x20\x54\x65\x73\x74\x51\x75\x65\x75\x65\x20\x72\x65\x74\x3d\x30\x20\x72\x65\x70\x6c\x79\x3d\x6f\x6b\x20\x32\x20\x61\x76\x61\x69\x6c\x3d\x32\x0a", 51) = 51
 304   write(1, "\x73\x74\x65\x70\x31\x35\x72\x20\x72\x65\x61\x64\x3d\x32", 14) = 14
 304   write(1, "\x20\x5b\x73\x65\x71\x3d\x31\x37\x20\x73\x75\x6d\x3d\x66\x63\x30\x65\x38\x39\x32\x64\x5d", 22) = 22
@@ -875,16 +873,16 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   munmap(0x7ff77e9000, 4096)        = 0
 304   ioctl(7, 0x6c04, 0x4c1a70)        = 0
 304   write(1, "\x73\x74\x65\x70\x31\x35\x72\x20\x63\x6c\x6f\x73\x65\x3d\x30\x0a", 16) = 16
-304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\x5d\x00\x00\x00\x00\x00\x00\x00\x61\x70\x2d\x71\x75\x65\x75\x65\x20\x53\x63\x6e\x41\x70\x51\x20\x36\x34\x20\x34", 36) = 36
+304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\xb9\x00\x00\x00\x00\x00\x00\x00\x61\x70\x2d\x71\x75\x65\x75\x65\x20\x53\x63\x6e\x41\x70\x51\x20\x36\x34\x20\x34", 36) = 36
 304   ppoll([{fd=6, events=0x1}], 1, NULL, NULL, 0) = 1 ([{fd=6, revents=0x1}])
-304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\x5d\x00\x00\x00\x00\x00\x00\x00\x6f\x6b", 1016) = 18
+304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\xb9\x00\x00\x00\x00\x00\x00\x00\x6f\x6b", 1016) = 18
 304   write(1, "\x73\x74\x65\x70\x31\x35\x72\x20\x61\x70\x2d\x71\x75\x65\x75\x65\x20\x53\x63\x6e\x41\x70\x51\x20\x72\x65\x74\x3d\x30\x20\x72\x65\x70\x6c\x79\x3d\x6f\x6b\x0a", 39) = 39
 304   ioctl(7, 0x6c02, 0x4c1a70)        = 524288
 304   mmap(NULL, 4096, 0x3, 0x1, 7, 0x80000) = 0x7ff77e9000
 304   write(1, "\x73\x74\x65\x70\x31\x35\x72\x20\x6c\x71\x5f\x6f\x70\x65\x6e\x20\x53\x63\x6e\x41\x70\x51\x3a\x20\x6f\x6b\x0a", 27) = 27
-304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\x5e\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x53\x63\x6e\x41\x70\x51\x20\x32", 32) = 32
+304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\xba\x00\x00\x00\x00\x00\x00\x00\x70\x72\x6f\x64\x75\x63\x65\x20\x53\x63\x6e\x41\x70\x51\x20\x32", 32) = 32
 304   ppoll([{fd=6, events=0x1}], 1, NULL, NULL, 0) = 1 ([{fd=6, revents=0x1}])
-304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\x5e\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x32", 1016) = 20
+304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\xba\x00\x00\x00\x00\x00\x00\x00\x6f\x6b\x20\x32", 1016) = 20
 304   write(1, "\x73\x74\x65\x70\x31\x35\x72\x20\x70\x72\x6f\x64\x75\x63\x65\x20\x53\x63\x6e\x41\x70\x51\x20\x72\x65\x74\x3d\x30\x20\x72\x65\x70\x6c\x79\x3d\x6f\x6b\x20\x32\x20\x61\x76\x61\x69\x6c\x3d\x32\x0a", 48) = 48
 304   write(1, "\x73\x74\x65\x70\x31\x35\x72\x20\x61\x70\x20\x72\x65\x61\x64\x3d\x32", 17) = 17
 304   write(1, "\x20\x5b\x73\x65\x71\x3d\x30\x20\x73\x75\x6d\x3d\x39\x32\x38\x61\x62\x33\x31\x65\x5d", 21) = 21
@@ -893,26 +891,24 @@ ut: sha256 DRIVER-RC 93ff7811a209e2a8479230bbb9b6bc19f7f311d3af383ec350c1db2a7e7
 304   munmap(0x7ff77e9000, 4096)        = 0
 304   ioctl(7, 0x6c04, 0x4c1a70)        = 0
 304   write(1, "\x73\x74\x65\x70\x31\x35\x72\x20\x61\x70\x20\x63\x6c\x6f\x73\x65\x3d\x30\x0a", 19) = 19
-304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\x5f\x00\x00\x00\x00\x00\x00\x00\x65\x63\x68\x6f\x20\x5f\x5f\x45\x4e\x44\x5f\x5f", 28) = 28
+304   write(6, "\x00\x00\x00\x00\x10\x04\x00\x00\xbb\x00\x00\x00\x00\x00\x00\x00\x65\x63\x68\x6f\x20\x5f\x5f\x45\x4e\x44\x5f\x5f", 28) = 28
 304   ppoll([{fd=6, events=0x1}], 1, NULL, NULL, 0) = 1 ([{fd=6, revents=0x1}])
-304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\x5f\x00\x00\x00\x00\x00\x00\x00\x5f\x5f\x45\x4e\x44\x5f\x5f", 1016) = 23
+304   read(6, "\x10\x04\x00\x00\x04\x04\x00\x00\xbb\x00\x00\x00\x00\x00\x00\x00\x5f\x5f\x45\x4e\x44\x5f\x5f", 1016) = 23
 304   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x65\x6e\x64\x20\x6d\x61\x72\x6b\x65\x72\x3a\x20\x65\x63\x68\x6f\x20\x5f\x5f\x45\x4e\x44\x5f\x5f\x20\x72\x65\x74\x3d\x30\x20\x72\x65\x70\x6c\x79\x3d\x5f\x5f\x45\x4e\x44\x5f\x5f\x0a", 60) = 60
 304   ioctl(6, 0xb502, 0)               = 0
 304   close(6)                          = 0
 304   ioctl(4, 0xb502, 0)               = 0
 304   close(4)                          = 0
-304   ioctl(5, 0xb502 <unfinished ...>
-307   <... ppoll resumed>)              = 1 ([{fd=5, revents=0x8}], left {tv_sec=0, tv_nsec=179430934})
-304   <... ioctl resumed>, 0)           = 0
+304   ioctl(5, 0xb502, 0)               = 0
+307   <... ppoll resumed>)              = 1 ([{fd=5, revents=0x8}], left {tv_sec=0, tv_nsec=179359485})
 304   close(5)                          = 0
-304   write(1, "\x73\x74\x65\x70\x31\x34\x20\x64\x69\x73\x63\x6f\x6e\x6e\x65\x63\x74\x2f\x64\x65\x73\x74\x72\x6f\x79\x20\x63\x61\x6c\x6c\x65\x64\x0a", 33 <unfinished ...>
 307   +++ exited with 0 +++
-304   <... write resumed>)              = 33
+304   write(1, "\x73\x74\x65\x70\x31\x34\x20\x64\x69\x73\x63\x6f\x6e\x6e\x65\x63\x74\x2f\x64\x65\x73\x74\x72\x6f\x79\x20\x63\x61\x6c\x6c\x65\x64\x0a", 33) = 33
 304   write(1, "\x64\x6f\x6e\x65\x0a", 5) = 5
 304   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x66\x69\x6e\x69\x73\x68\x65\x64\x2c\x20\x30\x20\x77\x61\x69\x74\x2f\x63\x6f\x6e\x74\x72\x6f\x6c\x20\x66\x61\x69\x6c\x75\x72\x65\x28\x73\x29\x0a", 51) = 51
 304   +++ exited with 0 +++
 -----END PSL UT STRACE-RAW-----
-ut: sha256 STRACE-RAW dd4ea1221ebe8f55500127deeb97a824aaf242910e719d434d918847d437fa90 51977
+ut: sha256 STRACE-RAW 1104ae874f281ce596c9e55baa8a61f0a19e7d01be31d7437d061a4ffcd56134 51784
 -----BEGIN PSL UT DIFF-VS-COPRO-SIM-----
 --- /payload/ref/vendor.out
 +++ /tmp/ut/driver.out
@@ -935,7 +931,7 @@ diff exit status 1
 -----END PSL UT DIFF-VS-COPRO-SIM-----
 ut: sha256 DIFF-VS-COPRO-SIM af8876b58447954f10f33cd97f85cf1909f8b56019e7275d7849729715ae056f 547
 -----END PSL PAYLOAD-----
-[    2.895191][    T1] [00:00:02](0)[1|init]psl-init: >>> payload end rc=0
+[    2.890580][    T1] [00:00:02](0)[1|init]psl-init: >>> payload end rc=0
 psl-init: payload rc=0
 -----BEGIN PSL SUMMARY-----
 kernel=6.12.58-android16-6-maybe-dirty-4k
@@ -955,51 +951,51 @@ mdev=daemon(100,alive)
 4	psl_vivian_mbox.ko	381312	f693c464b913d42c	0	OK	/stageb/out/p3/c/.ko/f693c464b913d42c5159ded4aec28edea3da00ee3900edb529c8a7b0e511d083/psl_vivian_mbox.ko	
 5	psl_liteipc.ko	367000	7ffb30122b0c3d0c	0	OK	/stageb/out/p3/c/.ko/7ffb30122b0c3d0cc4b2dba7e40547627736e47f34a8d2098f6bcbebfb878566/psl_liteipc.ko	
 6	psl_vivian_virtio.ko	390264	bc797bcd3b5280da	0	OK	/stageb/out/p3/c/.ko/bc797bcd3b5280dadeef5c24fca45eb6cfdca521d55c6d39bb8889543392dd9e/psl_vivian_virtio.ko	
-7	psl_literpc.ko	420256	eba9a62785b0ea20	0	OK	/stageb/out/p3/c/.ko/eba9a62785b0ea207ae20be762db1b477a772ebc74fabcb443db12ecb899fe20/psl_literpc.ko	
-8	psl_litequeue.ko	429352	ace2670b921ed301	0	OK	/stageb/out/p3/c/.ko/ace2670b921ed3016288536712c7a19b653391056cc257331e7c9fefed9181e2/psl_litequeue.ko	
+7	psl_literpc.ko	463152	15b2115183007970	0	OK	/stageb/out/p3/c/.ko/15b211518300797075f650271f43a8d284e88dbac646d9935dc52e1a5ba9d964/psl_literpc.ko	
+8	psl_litequeue.ko	451128	7d06b8a99e7742b8	0	OK	/stageb/out/p3/c/.ko/7d06b8a99e7742b87ab13093af20436cada889ff7dbcbb82493cc899bc44ee2d/psl_litequeue.ko	
 9	psl_vivian_testctl.ko	284792	0bd0a69771661870	0	OK	/stageb/out/p3/c/.ko/0bd0a697716618708d47fb47651b16579f28b53c65ee01f8d9d674cc9e23a6c8/psl_vivian_testctl.ko	
 -----END PSL MODULES-----
 -----BEGIN PSL MODULE-DMESG 001-rpmsg_ns.ko-----
-<6>[    0.752260][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+<6>[    0.752889][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
 -----END PSL MODULE-DMESG 001-rpmsg_ns.ko-----
 -----BEGIN PSL MODULE-DMESG 002-virtio_rpmsg_bus.ko-----
-<6>[    0.900482][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+<6>[    0.901035][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
 -----END PSL MODULE-DMESG 002-virtio_rpmsg_bus.ko-----
 -----BEGIN PSL MODULE-DMESG 003-psl_vivian_pci.ko-----
-<4>[    1.046895][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
-<6>[    1.048001][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
-<6>[    1.048049][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
-<6>[    1.048090][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
-<6>[    1.049326][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
-<6>[    1.049607][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
+<4>[    1.046913][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
+<6>[    1.048018][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
+<6>[    1.048065][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
+<6>[    1.048106][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+<6>[    1.049343][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
+<6>[    1.049624][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
 -----END PSL MODULE-DMESG 003-psl_vivian_pci.ko-----
 -----BEGIN PSL MODULE-DMESG 004-psl_vivian_mbox.ko-----
-<6>[    1.196551][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
-<6>[    1.196784][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
+<6>[    1.196540][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+<6>[    1.196700][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
 -----END PSL MODULE-DMESG 004-psl_vivian_mbox.ko-----
 -----BEGIN PSL MODULE-DMESG 005-psl_liteipc.ko-----
-<6>[    1.343926][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
-<6>[    1.344156][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
+<6>[    1.343915][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+<6>[    1.344137][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
 -----END PSL MODULE-DMESG 005-psl_liteipc.ko-----
 -----BEGIN PSL MODULE-DMESG 006-psl_vivian_virtio.ko-----
-<6>[    1.492052][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    1.492289][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+<6>[    1.491992][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.492164][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
 -----END PSL MODULE-DMESG 006-psl_vivian_virtio.ko-----
 -----BEGIN PSL MODULE-DMESG 007-psl_literpc.ko-----
-<6>[    1.640254][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
-<6>[    1.640343][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
-<6>[    1.695615][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
-<6>[    1.697638][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
+<6>[    1.640490][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
+<6>[    1.640542][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
+<6>[    1.695614][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
+<6>[    1.697634][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
 <6>[    1.707614][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
 <6>[    1.707649][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
 -----END PSL MODULE-DMESG 007-psl_literpc.ko-----
 -----BEGIN PSL MODULE-DMESG 008-psl_litequeue.ko-----
-<6>[    1.788805][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
-<6>[    1.788991][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+<6>[    1.788971][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+<6>[    1.789126][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
 -----END PSL MODULE-DMESG 008-psl_litequeue.ko-----
 -----BEGIN PSL MODULE-DMESG 009-psl_vivian_testctl.ko-----
-<6>[    1.935906][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
-<6>[    1.936010][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
+<6>[    1.935852][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
+<6>[    1.935956][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
 -----END PSL MODULE-DMESG 009-psl_vivian_testctl.ko-----
 -----BEGIN PSL NEW-AFTER-MODULES-----
 debugfs-top: copro_litequeue
@@ -1027,15 +1023,15 @@ virtual-devices: /sys/devices/virtual/devlink/auxiliary:psl_vivian.ipc.16--auxil
 virtual-devices: /sys/devices/virtual/devlink/auxiliary:psl_vivian.liteipc.16--auxiliary:psl_vivian.lq.16
 -----END PSL NEW-AFTER-MODULES-----
 -----BEGIN PSL STATE PROC-MODULES-----
-psl_vivian_testctl 12288 0 - Live 0xffffffd239b99000 (O)
-psl_litequeue 32768 0 - Live 0xffffffd239b8d000 (O)
-psl_literpc 36864 0 - Live 0xffffffd239b80000 (O)
-psl_vivian_virtio 32768 0 - Live 0xffffffd239b74000 (O)
-psl_liteipc 32768 1 psl_litequeue, Live 0xffffffd239b68000 (O)
-psl_vivian_mbox 36864 14 psl_vivian_virtio,psl_liteipc, Live 0xffffffd239b5b000 (O)
-psl_vivian_pci 45056 6 psl_vivian_testctl,psl_litequeue,psl_literpc,psl_vivian_virtio,psl_liteipc,psl_vivian_mbox, Live 0xffffffd239b4c000 (O)
-virtio_rpmsg_bus 28672 0 - Live 0xffffffd239b41000
-rpmsg_ns 16384 1 virtio_rpmsg_bus, Live 0xffffffd239b3a000
+psl_vivian_testctl 12288 0 - Live 0xffffffd23dce8000 (O)
+psl_litequeue 40960 0 - Live 0xffffffd23dcda000 (O)
+psl_literpc 45056 0 - Live 0xffffffd23dccb000 (O)
+psl_vivian_virtio 32768 0 - Live 0xffffffd23dcbf000 (O)
+psl_liteipc 32768 1 psl_litequeue, Live 0xffffffd23dcb3000 (O)
+psl_vivian_mbox 36864 14 psl_vivian_virtio,psl_liteipc, Live 0xffffffd23dca6000 (O)
+psl_vivian_pci 45056 6 psl_vivian_testctl,psl_litequeue,psl_literpc,psl_vivian_virtio,psl_liteipc,psl_vivian_mbox, Live 0xffffffd23dc97000 (O)
+virtio_rpmsg_bus 28672 0 - Live 0xffffffd23dc8c000
+rpmsg_ns 16384 1 virtio_rpmsg_bus, Live 0xffffffd23dc85000
 -----END PSL STATE PROC-MODULES-----
 -----BEGIN PSL STATE MODULE-TAINTS-----
 psl_liteipc taint=O refcnt=1 holders=psl_litequeue,
@@ -1145,7 +1141,7 @@ Block devices:
 -----END PSL STATE PROC-MISC-----
 -----BEGIN PSL STATE PROC-INTERRUPTS-----
            CPU0       
- 11:        570     GICv3  27 Level     arch_timer
+ 11:        568     GICv3  27 Level     arch_timer
  13:          0     GICv3  33 Level     uart-pl011
  15:          0     GICv3  34 Level     rtc-pl031
  16:          0     GICv3  23 Level     arm-pmu
@@ -1192,7 +1188,7 @@ Err:          0
   40200000-422fffff : Kernel code
   42300000-4278ffff : reserved
   42790000-42e8ffff : Kernel data
-  47fff000-48437fff : reserved
+  47fff000-4843cfff : reserved
   48600000-4860ffff : reserved
   ba500000-bd9fffff : reserved
   bdace000-bdae5fff : reserved
@@ -1623,7 +1619,7 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.008355][    T1] (0)[1|swapper/0]SME: minimum available vector length 16 bytes per vector
 <6>[    0.008385][    T1] (0)[1|swapper/0]SME: maximum available vector length 256 bytes per vector
 <6>[    0.008414][    T1] (0)[1|swapper/0]SME: default vector length 32 bytes per vector
-<6>[    0.008518][    T1] (0)[1|swapper/0]Memory: 1949000K/2097152K available (19200K kernel code, 5514K rwdata, 14424K rodata, 4672K init, 1556K bss, 93224K reserved, 49152K cma-reserved)
+<6>[    0.008518][    T1] (0)[1|swapper/0]Memory: 1948980K/2097152K available (19200K kernel code, 5514K rwdata, 14424K rodata, 4672K init, 1556K bss, 93244K reserved, 49152K cma-reserved)
 <6>[    0.013444][    T1] (0)[1|swapper/0]clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
 <6>[    0.013487][    T1] (0)[1|swapper/0]futex hash table entries: 256 (order: 2, 16384 bytes, linear)
 <6>[    0.014613][    T1] (0)[1|swapper/0]21360 pages in range for non-PLT usage
@@ -1649,10 +1645,10 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.040640][    T1] (0)[1|swapper/0]iommu: DMA domain TLB invalidation policy: strict mode
 <5>[    0.041375][    T1] (0)[1|swapper/0]SCSI subsystem initialized
 <6>[    0.041532][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbfs
-<6>[    0.041577][    T1] (0)[1|swapper/0]usbcore: registered new interface driver hub
+<6>[    0.041576][    T1] (0)[1|swapper/0]usbcore: registered new interface driver hub
 <6>[    0.041612][    T1] (0)[1|swapper/0]usbcore: registered new device driver usb
 <6>[    0.041750][    T1] (0)[1|swapper/0]mc: Linux media interface: v0.10
-<6>[    0.041791][    T1] (0)[1|swapper/0]videodev: Linux video capture interface: v2.00
+<6>[    0.041790][    T1] (0)[1|swapper/0]videodev: Linux video capture interface: v2.00
 <6>[    0.041874][    T1] (0)[1|swapper/0]EDAC MC: Ver: 3.0.0
 <6>[    0.042051][    T1] (0)[1|swapper/0]scmi_core: SCMI protocol bus registered
 <6>[    0.042226][    T1] (0)[1|swapper/0]Advanced Linux Sound Architecture Driver Initialized.
@@ -1662,171 +1658,171 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.045273][    T1] (0)[1|swapper/0]NET: Registered PF_INET protocol family
 <6>[    0.051313][    T1] (0)[1|swapper/0]IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
 <6>[    0.160999][    T1] (0)[1|swapper/0]tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
-<6>[    0.161062][    T1] (0)[1|swapper/0]Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+<6>[    0.161061][    T1] (0)[1|swapper/0]Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
 <6>[    0.161118][    T1] (0)[1|swapper/0]TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
 <6>[    0.161319][    T1] (0)[1|swapper/0]TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
 <6>[    0.161593][    T1] (0)[1|swapper/0]TCP: Hash tables configured (established 16384 bind 16384)
 <6>[    0.161641][    T1] (0)[1|swapper/0]UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
-<6>[    0.161699][    T1] (0)[1|swapper/0]UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
-<6>[    0.161802][    T1] (0)[1|swapper/0]NET: Registered PF_UNIX/PF_LOCAL protocol family
-<6>[    0.161836][    T1] (0)[1|swapper/0]NET: Registered PF_XDP protocol family
+<6>[    0.161698][    T1] (0)[1|swapper/0]UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+<6>[    0.161801][    T1] (0)[1|swapper/0]NET: Registered PF_UNIX/PF_LOCAL protocol family
+<6>[    0.161835][    T1] (0)[1|swapper/0]NET: Registered PF_XDP protocol family
 <6>[    0.161859][    T1] (0)[1|swapper/0]PCI: CLS 0 bytes, default 64
 <6>[    0.162012][   T39] (0)[39|kworker/u4:2]Trying to unpack rootfs image as initramfs...
 <6>[    0.171286][    T1] (0)[1|swapper/0]kvm [1]: HYP mode not available
-<5>[    0.414249][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
-<6>[    0.419281][    T1] (0)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
-<6>[    0.420101][    T1] (0)[1|swapper/0]fuse: init (API version 7.41)
-<6>[    0.540382][   T39] (0)[39|kworker/u4:2]Freeing initrd memory: 4316K
-<5>[    0.543150][    T1] (0)[1|swapper/0]Key type asymmetric registered
-<5>[    0.543170][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
-<6>[    0.543218][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
-<6>[    0.543256][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
-<6>[    0.543301][    T1] (0)[1|swapper/0]io scheduler kyber registered
-<6>[    0.543333][    T1] (0)[1|swapper/0]io scheduler bfq registered
-<6>[    0.544165][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
-<6>[    0.544805][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-<6>[    0.545031][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-<6>[    0.545069][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-<6>[    0.545109][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-<6>[    0.545146][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-<4>[    0.545187][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-<6>[    0.545234][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-<6>[    0.545362][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-<6>[    0.545391][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
-<6>[    0.545416][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-<6>[    0.545444][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-<6>[    0.545473][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-<6>[    0.545511][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-<6>[    0.545696][    T1] (0)[1|swapper/0]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
-<6>[    0.545734][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
-<6>[    0.545765][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
-<6>[    0.545795][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
-<6>[    0.545825][    T1] (0)[1|swapper/0]pci 0000:00:02.0: enabling Extended Tags
-<6>[    0.546908][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
-<6>[    0.546942][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
-<6>[    0.546976][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
-<6>[    0.547009][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-<6>[    0.547035][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-<6>[    0.547063][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-<6>[    0.549983][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
-<6>[    0.554257][    T1] (0)[1|swapper/0]brd: module loaded
-<6>[    0.560048][    T1] (0)[1|swapper/0]loop: module loaded
-<6>[    0.560258][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
-<6>[    0.560835][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
-<6>[    0.560861][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
-<6>[    0.561682][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
-<6>[    0.561840][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
-<6>[    0.562629][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
-<6>[    0.562678][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
-<6>[    0.562832][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
-<6>[    0.563218][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
-<6>[    0.563244][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
-<6>[    0.563357][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
-<6>[    0.563409][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
-<6>[    0.563622][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
-<6>[    0.563710][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
-<6>[    0.564005][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
-<6>[    0.564028][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
-<6>[    0.564047][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
-<6>[    0.564563][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
-<6>[    0.565605][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
-<6>[    0.565627][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
-<6>[    0.565683][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
-<6>[    0.566552][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-<6>[    0.566964][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
-<6>[    0.566984][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
-<6>[    0.567372][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
-<6>[    0.567551][    T1] (0)[1|swapper/0]GACT probability on
-<6>[    0.567570][    T1] (0)[1|swapper/0]Mirror/redirect action on
-<6>[    0.567600][    T1] (0)[1|swapper/0]netem: version 1.3
-<6>[    0.567631][    T1] (0)[1|swapper/0]u32 classifier
-<6>[    0.567647][    T1] (0)[1|swapper/0]    input device check on
-<6>[    0.567665][    T1] (0)[1|swapper/0]    Actions configured
-<6>[    0.568236][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
-<6>[    0.568350][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
-<6>[    0.568603][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
-<6>[    0.568624][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
-<6>[    0.569325][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
-<6>[    0.569602][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
-<6>[    0.569624][    T1] (0)[1|swapper/0]IPsec XFRM device driver
-<6>[    0.569689][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
-<6>[    0.570663][    T1] (0)[1|swapper/0]Segment Routing with IPv6
-<6>[    0.570698][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
-<6>[    0.570775][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
-<6>[    0.571106][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
-<6>[    0.571733][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
-<6>[    0.572046][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
-<6>[    0.572069][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
-<6>[    0.572189][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
-<6>[    0.581581][    T1] (0)[1|swapper/0]registered taskstats version 1
-<5>[    0.581874][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
-<5>[    0.584884][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
-<6>[    0.597063][    T1] (0)[1|swapper/0]page_owner is disabled
-<5>[    0.597199][    T1] (0)[1|swapper/0]Key type .fscrypt registered
-<5>[    0.597218][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
-<6>[    0.597525][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
-<6>[    0.597726][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
-<6>[    0.637176][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
-<6>[    0.637195][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
-<6>[    0.637217][    T1] (0)[1|swapper/0]ALSA device list:
-<6>[    0.637236][    T1] (0)[1|swapper/0]  No soundcards found.
-<6>[    0.638136][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
-<6>[    0.638335][    T1] (0)[1|swapper/0]Run /init as init process
-<7>[    0.638354][    T1] (0)[1|swapper/0]  with arguments:
-<7>[    0.638370][    T1] (0)[1|swapper/0]    /init
-<7>[    0.638386][    T1] (0)[1|swapper/0]  with environment:
-<7>[    0.638403][    T1] (0)[1|swapper/0]    HOME=/
-<7>[    0.638419][    T1] (0)[1|swapper/0]    TERM=linux
-<12>[    0.742034][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
-<6>[    0.752260][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
-<12>[    0.889664][    T1] (0)[1|init]psl-init: >>> insmod 2 virtio_rpmsg_bus.ko 
-<6>[    0.900482][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
-<12>[    1.040337][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 3 psl_vivian_pci.ko 
-<4>[    1.046895][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
-<6>[    1.048001][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
-<6>[    1.048049][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
-<6>[    1.048090][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
-<6>[    1.049326][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
-<6>[    1.049607][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
-<12>[    1.188304][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 4 psl_vivian_mbox.ko 
-<6>[    1.196551][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
-<6>[    1.196784][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
-<12>[    1.336307][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 5 psl_liteipc.ko 
-<6>[    1.343926][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
-<6>[    1.344156][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
-<12>[    1.484354][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 6 psl_vivian_virtio.ko 
-<6>[    1.492052][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    1.492289][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
-<12>[    1.632467][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 7 psl_literpc.ko 
-<6>[    1.640254][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
-<6>[    1.640343][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
-<6>[    1.695615][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
-<6>[    1.697638][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
+<5>[    0.416333][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
+<6>[    0.416405][    T1] (0)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
+<6>[    0.417232][    T1] (0)[1|swapper/0]fuse: init (API version 7.41)
+<6>[    0.540884][   T39] (0)[39|kworker/u4:2]Freeing initrd memory: 4336K
+<5>[    0.543897][    T1] (0)[1|swapper/0]Key type asymmetric registered
+<5>[    0.543917][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
+<6>[    0.543965][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
+<6>[    0.544003][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
+<6>[    0.544024][    T1] (0)[1|swapper/0]io scheduler kyber registered
+<6>[    0.544056][    T1] (0)[1|swapper/0]io scheduler bfq registered
+<6>[    0.544889][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
+<6>[    0.545528][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+<6>[    0.545755][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+<6>[    0.545792][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+<6>[    0.545832][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+<6>[    0.545869][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+<4>[    0.545910][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+<6>[    0.545958][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+<6>[    0.546085][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+<6>[    0.546114][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
+<6>[    0.546140][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+<6>[    0.546167][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+<6>[    0.546196][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+<6>[    0.546234][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+<6>[    0.546419][    T1] (0)[1|swapper/0]pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+<6>[    0.546458][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
+<6>[    0.546488][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
+<6>[    0.546518][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
+<6>[    0.546549][    T1] (0)[1|swapper/0]pci 0000:00:02.0: enabling Extended Tags
+<6>[    0.547666][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+<6>[    0.547700][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+<6>[    0.547734][    T1] (0)[1|swapper/0]pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+<6>[    0.547767][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+<6>[    0.547794][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+<6>[    0.547822][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+<6>[    0.550706][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
+<6>[    0.554991][    T1] (0)[1|swapper/0]brd: module loaded
+<6>[    0.560784][    T1] (0)[1|swapper/0]loop: module loaded
+<6>[    0.560994][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
+<6>[    0.561571][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+<6>[    0.561597][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
+<6>[    0.562418][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
+<6>[    0.562576][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
+<6>[    0.563370][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
+<6>[    0.563418][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
+<6>[    0.563572][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
+<6>[    0.563958][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
+<6>[    0.563984][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+<6>[    0.564069][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
+<6>[    0.564121][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
+<6>[    0.564334][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
+<6>[    0.564423][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+<6>[    0.564718][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
+<6>[    0.564740][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
+<6>[    0.564760][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
+<6>[    0.565275][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
+<6>[    0.566317][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
+<6>[    0.566340][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
+<6>[    0.566395][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
+<6>[    0.567287][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+<6>[    0.567699][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
+<6>[    0.567719][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
+<6>[    0.568084][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
+<6>[    0.568262][    T1] (0)[1|swapper/0]GACT probability on
+<6>[    0.568281][    T1] (0)[1|swapper/0]Mirror/redirect action on
+<6>[    0.568312][    T1] (0)[1|swapper/0]netem: version 1.3
+<6>[    0.568342][    T1] (0)[1|swapper/0]u32 classifier
+<6>[    0.568358][    T1] (0)[1|swapper/0]    input device check on
+<6>[    0.568376][    T1] (0)[1|swapper/0]    Actions configured
+<6>[    0.568947][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
+<6>[    0.569062][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
+<6>[    0.569315][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
+<6>[    0.569335][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
+<6>[    0.570037][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
+<6>[    0.570314][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
+<6>[    0.570336][    T1] (0)[1|swapper/0]IPsec XFRM device driver
+<6>[    0.570400][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
+<6>[    0.571398][    T1] (0)[1|swapper/0]Segment Routing with IPv6
+<6>[    0.571434][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
+<6>[    0.571511][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
+<6>[    0.571842][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+<6>[    0.572449][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
+<6>[    0.572762][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
+<6>[    0.572785][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
+<6>[    0.572905][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
+<6>[    0.582288][    T1] (0)[1|swapper/0]registered taskstats version 1
+<5>[    0.582581][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
+<5>[    0.585529][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
+<6>[    0.597760][    T1] (0)[1|swapper/0]page_owner is disabled
+<5>[    0.597894][    T1] (0)[1|swapper/0]Key type .fscrypt registered
+<5>[    0.597913][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
+<6>[    0.598224][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
+<6>[    0.598423][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
+<6>[    0.637875][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
+<6>[    0.637894][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
+<6>[    0.637916][    T1] (0)[1|swapper/0]ALSA device list:
+<6>[    0.637935][    T1] (0)[1|swapper/0]  No soundcards found.
+<6>[    0.638835][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
+<6>[    0.639034][    T1] (0)[1|swapper/0]Run /init as init process
+<7>[    0.639053][    T1] (0)[1|swapper/0]  with arguments:
+<7>[    0.639069][    T1] (0)[1|swapper/0]    /init
+<7>[    0.639085][    T1] (0)[1|swapper/0]  with environment:
+<7>[    0.639102][    T1] (0)[1|swapper/0]    HOME=/
+<7>[    0.639118][    T1] (0)[1|swapper/0]    TERM=linux
+<12>[    0.742671][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
+<6>[    0.752889][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+<12>[    0.890225][    T1] (0)[1|init]psl-init: >>> insmod 2 virtio_rpmsg_bus.ko 
+<6>[    0.901035][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+<12>[    1.040360][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 3 psl_vivian_pci.ko 
+<4>[    1.046913][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci: loading out-of-tree module taints kernel.
+<6>[    1.048018][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
+<6>[    1.048065][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: assigned reserved memory node copro_mem_region
+<6>[    1.048106][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+<6>[    1.049343][  T142] [00:00:00](0)[142|kmodload]psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (stock target): 32 MSI vectors, aux id 0x10, DT memory-region
+<6>[    1.049624][  T142] [00:00:00](0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_pci Load! 
+<12>[    1.188293][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 4 psl_vivian_mbox.ko 
+<6>[    1.196540][  T152] [00:00:00](0)[152|kmodload]psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+<6>[    1.196700][  T152] [00:00:00](0)[152|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_mbox Load! 
+<12>[    1.336296][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 5 psl_liteipc.ko 
+<6>[    1.343915][  T171] [00:00:00](0)[171|kmodload]psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+<6>[    1.344137][  T171] [00:00:00](0)[171|kmodload][STARTUP.Kernel.ModuleLoad] psl_liteipc Load! 
+<12>[    1.484344][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 6 psl_vivian_virtio.ko 
+<6>[    1.491992][  T181] [00:00:00](0)[181|kmodload]psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.492164][  T181] [00:00:00](0)[181|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+<12>[    1.632457][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 7 psl_literpc.ko 
+<6>[    1.640490][  T191] [00:00:00](0)[191|kmodload]psl_literpc: registered (stock target, channel rpmsg_chrdev:A55)
+<6>[    1.640542][  T191] [00:00:00](0)[191|kmodload][STARTUP.Kernel.ModuleLoad] psl_literpc Load! 
+<6>[    1.695614][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
+<6>[    1.697634][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000bdc00000 n 254 esz 32 on (2,2)
 <6>[    1.707614][  T156] [00:00:00](0)[156|irq/31-psl-ipc-]psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
 <6>[    1.707649][    T9] [00:00:00](0)[9|kworker/0:0]psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
-<12>[    1.780468][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 8 psl_litequeue.ko 
-<6>[    1.788805][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
-<6>[    1.788991][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
-<12>[    1.928747][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 9 psl_vivian_testctl.ko 
-<6>[    1.935906][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
-<6>[    1.936010][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
-<12>[    2.093460][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
-<6>[    2.707630][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
-<6>[    2.707691][  T305] [00:00:02](0)[305|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    2.708131][  T305] [00:00:02](0)[305|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    2.708474][  T305] [00:00:02](0)[305|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    2.708910][  T305] [00:00:02](0)[305|kworker/u6:1]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
-<6>[    2.708971][  T305] [00:00:02](0)[305|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
-<6>[    2.835631][  T304] [00:00:02](0)[304|driver-native-s]psl_vivian_pci 0000:00:02.0: stalled
-<6>[    2.835996][  T304] [00:00:02](0)[304|driver-native-s]psl_vivian_pci 0000:00:02.0: stall cleared
-<6>[    2.836317][  T304] [00:00:02](0)[304|driver-native-s]psl_litequeue psl_vivian.lq.16: LiteQueue offline
-<6>[    2.838054][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (with AP instance)
-<12>[    2.895191][    T1] [00:00:02](0)[1|init]psl-init: >>> payload end rc=0
+<12>[    1.780460][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 8 psl_litequeue.ko 
+<6>[    1.788971][    T9] [00:00:00](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+<6>[    1.789126][  T201] [00:00:00](0)[201|kmodload][STARTUP.Kernel.ModuleLoad] psl_litequeue Load! 
+<12>[    1.928714][    T1] [00:00:00](0)[1|init]psl-init: >>> insmod 9 psl_vivian_testctl.ko 
+<6>[    1.935852][  T211] [00:00:00](0)[211|kmodload]psl_vivian_testctl: ready (psl stack, stock target)
+<6>[    1.935956][  T211] [00:00:00](0)[211|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_testctl Load! 
+<12>[    2.093451][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
+<6>[    2.707629][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
+<6>[    2.707690][  T305] [00:00:02](0)[305|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    2.708168][  T305] [00:00:02](0)[305|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    2.708546][  T305] [00:00:02](0)[305|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    2.709299][   T48] [00:00:02](0)[48|kworker/u6:0]psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (stock target, name service literpc0, stall source psl_vivian)
+<6>[    2.709359][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
+<6>[    2.831043][  T304] [00:00:02](0)[304|driver-native-s]psl_vivian_pci 0000:00:02.0: stalled
+<6>[    2.831429][  T304] [00:00:02](0)[304|driver-native-s]psl_vivian_pci 0000:00:02.0: stall cleared
+<6>[    2.831755][  T304] [00:00:02](0)[304|driver-native-s]psl_litequeue psl_vivian.lq.16: LiteQueue offline
+<6>[    2.833491][    T9] [00:00:02](0)[9|kworker/0:0]psl_litequeue psl_vivian.lq.16: LiteQueue online (with AP instance)
+<12>[    2.890580][    T1] [00:00:02](0)[1|init]psl-init: >>> payload end rc=0
 -----END PSL DMESG-----
 psl-init: done: modules ok=9 failed=0 payload_rc=0
-[    3.495123][  T610] [00:00:03](0)[610|poweroff]reboot: [STARTUP.Kernel.Shutdown] POWER_OFF
-[    3.495235][  T610] [00:00:03](0)[610|poweroff]reboot: Power down
-[bringup] exit=0 wall=6s
+[    3.490342][  T610] [00:00:03](0)[610|poweroff]reboot: [STARTUP.Kernel.Shutdown] POWER_OFF
+[    3.490454][  T610] [00:00:03](0)[610|poweroff]reboot: Power down
+[bringup] exit=0 wall=10s
 [bringup] init: psl-init: done: modules ok=9 failed=0 payload_rc=0
 [bringup] kernel panic lines: 0
 [bringup] info copro_pcie probe: no
@@ -1834,5 +1830,5 @@ psl-init: done: modules ok=9 failed=0 payload_rc=0
 [bringup] info liteipc domains online: no
 [bringup] info handshake timeout: no
 [bringup] info /dev/lq during payload: no
-[bringup] transcript: /stageb/out/p3/c/scenario-static/rerun/scenario-static.transcript 710 lines sha256 8bbd7c3756f8757fa721fecc89e28c94c4c09357e1062d497393442fd3a9677e
+[bringup] transcript: /stageb/out/p3/c/scenario-static/rerun/scenario-static.transcript 710 lines sha256 147bce48f632ca50294f17e33f24e2bf92b25be608ee1833cd504694a8db2f44
 [bringup] verdict=PASS

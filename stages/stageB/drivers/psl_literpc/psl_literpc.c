@@ -40,8 +40,13 @@
  *  - name ids (literpc_ctrl<N>, literpc<M>) are released when the device is
  *    deleted, so every channel (link) cycle gets literpc_ctrl0 / literpc0
  *    again even while old file descriptors are still open.
- * Not implemented (driver-plan 6.3): the stock in-kernel literpc_* client /
- * server API, bd_event, PM callbacks, kernel-API timing statistics.
+ * In-kernel client API for other psl modules (stage B8, include/psl_literpc.h,
+ * docs/b8-driver.md section 3): psl_literpc_connect() / _call() /
+ * _disconnect() and an online / offline notifier. A kernel client is an
+ * endpoint device like any other (kernel_ept = 1, pool address). None of it
+ * runs unless another module calls it.
+ * Not implemented (driver-plan 6.3): the stock in-kernel literpc_* symbols,
+ * a kernel server API, bd_event, PM callbacks, kernel-API timing statistics.
  * Test knob (debugfs, allowed difference): psl_literpc/force_stall.
  */
 
@@ -53,12 +58,16 @@
 #include <linux/device.h>
 #include <linux/fs.h>
 #include <linux/idr.h>
+#include <linux/jiffies.h>
 #include <linux/kernel.h>
 #include <linux/list.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
+#include <linux/notifier.h>
 #include <linux/poll.h>
+#include <linux/random.h>
 #include <linux/rpmsg.h>
+#include <linux/sched.h>
 #include <linux/skbuff.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
@@ -70,6 +79,7 @@
 #include <linux/workqueue.h>
 
 #include "psl_compat.h"
+#include "psl_literpc.h"
 #include "psl_vivian.h"
 
 #define PSL_LRPC_CHANNEL	"rpmsg_chrdev:A55"
@@ -1334,6 +1344,355 @@ static struct rpmsg_driver psl_lrpc_driver = {
 	.probe = psl_lrpc_probe,
 	.remove = psl_lrpc_remove,
 };
+
+/* ------------------------------------------------- in-kernel client API */
+
+/* a kernel client gives up at this many frames with a foreign sequence number */
+#define PSL_LRPC_CLT_MISMATCH_MAX	5
+/* endpoint name of the temporary client that asks the remote name service */
+#define PSL_LRPC_CLT_NS_PEER		"FIXED_ADDR_0"
+
+/**
+ * struct psl_literpc_client - kernel client of a remote service
+ * @eptdev:	its endpoint device (reference held until disconnect)
+ * @call_lock:	one call at a time; protects @seqno
+ * @dst:	address of the service
+ * @seqno:	sequence number of the next request
+ */
+struct psl_literpc_client {
+	struct psl_lrpc_eptdev *eptdev;
+	struct mutex call_lock;		/* one call at a time, seqno */
+	u32 dst;
+	u8 seqno;
+};
+
+static atomic_t psl_lrpc_clt_count = ATOMIC_INIT(0);	/* endpoint name suffix */
+
+static BLOCKING_NOTIFIER_HEAD(psl_lrpc_chain);
+static DEFINE_MUTEX(psl_lrpc_chain_lock);	/* psl_lrpc_chain_users, bus notifier */
+static unsigned int psl_lrpc_chain_users;
+
+/* rx callback of a client endpoint: queue like a user endpoint, wake the caller */
+static int psl_lrpc_clt_cb(struct rpmsg_device *rpdev, void *buf, int len,
+			   void *priv, u32 src)
+{
+	struct psl_lrpc_eptdev *eptdev = priv;
+	int ret;
+
+	ret = psl_lrpc_ept_cb(rpdev, buf, len, priv, src);
+	wake_up(&eptdev->readq);	/* psl_literpc_call() sleeps uninterruptibly */
+	return ret;
+}
+
+static int psl_lrpc_ctrl_match(struct device *dev, const void *data)
+{
+	struct psl_lrpc_ctrldev *ctrl;
+	const char *domain = data;
+	const char *sep;
+	int match = 0;
+
+	if (dev->groups != psl_lrpc_ctrldev_groups)
+		return 0;
+	ctrl = dev_to_ctrldev(dev);
+	mutex_lock(&ctrl->ctrl_lock);
+	if (ctrl->rpdev) {
+		sep = strchr(ctrl->rpdev->id.name, ':');
+		match = sep && !strcmp(sep + 1, domain);
+	}
+	mutex_unlock(&ctrl->ctrl_lock);
+	return match;
+}
+
+/*
+ * Client endpoint "<comm>-<tgid>-<pid>-clt-<peer>-<n>" for the service at dst,
+ * with a pool address, opened.
+ */
+static struct psl_literpc_client *
+psl_lrpc_clt_open(struct psl_lrpc_ctrldev *ctrl, const char *peer, u32 dst)
+{
+	char name[PSL_LRPC_EPT_NAME_SIZE];
+	struct psl_literpc_client *clt;
+	struct psl_lrpc_eptdev *eptdev;
+	char comm[TASK_COMM_LEN];
+	int ret;
+
+	clt = kzalloc(sizeof(*clt), GFP_KERNEL);
+	if (!clt)
+		return ERR_PTR(-ENOMEM);
+
+	get_task_comm(comm, current);
+	snprintf(name, sizeof(name), "%s-%d-%d-clt-%s-%u", comm,
+		 task_tgid_nr(current), task_pid_nr(current), peer,
+		 (unsigned int)atomic_inc_return(&psl_lrpc_clt_count));
+
+	mutex_lock(&ctrl->ctrl_lock);
+	if (ctrl->rpdev)
+		eptdev = psl_lrpc_eptdev_create(ctrl, name, strlen(name) + 1,
+						RPMSG_ADDR_ANY, dst, true);
+	else
+		eptdev = ERR_PTR(-ENODEV);
+	if (!IS_ERR(eptdev))
+		get_device(&eptdev->dev);	/* the client's reference */
+	mutex_unlock(&ctrl->ctrl_lock);
+	if (IS_ERR(eptdev)) {
+		kfree(clt);
+		return ERR_CAST(eptdev);
+	}
+
+	mutex_lock(&eptdev->ept_lock);
+	ret = psl_lrpc_ept_open_locked(eptdev, psl_lrpc_clt_cb);
+	mutex_unlock(&eptdev->ept_lock);
+	if (ret) {
+		psl_lrpc_eptdev_destroy(&eptdev->dev, NULL);
+		put_device(&eptdev->dev);
+		kfree(clt);
+		return ERR_PTR(ret);
+	}
+
+	clt->eptdev = eptdev;
+	clt->dst = dst;
+	clt->seqno = get_random_u8();
+	mutex_init(&clt->call_lock);
+	return clt;
+}
+
+void psl_literpc_disconnect(struct psl_literpc_client *clt)
+{
+	if (IS_ERR_OR_NULL(clt))
+		return;
+	/* idempotent: the channel removal may have destroyed it already */
+	psl_lrpc_eptdev_destroy(&clt->eptdev->dev, NULL);
+	skb_queue_purge(&clt->eptdev->queue);
+	put_device(&clt->eptdev->dev);
+	mutex_destroy(&clt->call_lock);
+	kfree(clt);
+}
+EXPORT_SYMBOL_GPL(psl_literpc_disconnect);
+
+/* Same gates and statistics as a write to the endpoint device. */
+static int psl_lrpc_clt_send(struct psl_lrpc_eptdev *eptdev, void *frame,
+			     size_t len, u32 dst)
+{
+	int ret;
+
+	if (psl_lrpc_stalled(eptdev->ctrl)) {
+		atomic64_inc(&eptdev->stall_cnt);
+		return -EBUSY;
+	}
+
+	mutex_lock(&eptdev->ept_lock);
+	if (!eptdev->ept) {
+		atomic64_inc(&eptdev->epipe_cnt);
+		ret = -EPIPE;
+	} else if (rpmsg_sendto(eptdev->ept, frame, len, dst) < 0) {
+		atomic64_inc(&eptdev->tx_cnt.fail);
+		atomic64_add(len - PSL_LRPC_FRAME_HDR, &eptdev->tx_bytes.fail);
+		ret = -EIO;
+	} else {
+		atomic64_inc(&eptdev->tx_cnt.succ);
+		atomic64_add(len - PSL_LRPC_FRAME_HDR, &eptdev->tx_bytes.succ);
+		ret = 0;
+	}
+	mutex_unlock(&eptdev->ept_lock);
+	return ret;
+}
+
+int psl_literpc_call(struct psl_literpc_client *clt, const void *req,
+		     size_t req_len, void *rsp, size_t rsp_size,
+		     unsigned int timeout_ms)
+{
+	struct psl_lrpc_eptdev *eptdev = clt->eptdev;
+	unsigned int mismatch = 0;
+	unsigned long end, now;
+	struct sk_buff *skb;
+	size_t n;
+	u8 *frame;
+	u8 seqno;
+	int ret;
+
+	if (!req_len || req_len > PSL_LITERPC_MAX_PAYLOAD)
+		return -EINVAL;
+	frame = kzalloc(PSL_LRPC_FRAME_HDR + req_len, GFP_KERNEL);
+	if (!frame)
+		return -ENOMEM;
+	memcpy(frame + PSL_LRPC_FRAME_HDR, req, req_len);
+
+	mutex_lock(&clt->call_lock);
+	seqno = clt->seqno++;
+	frame[0] = seqno;
+	ret = psl_lrpc_clt_send(eptdev, frame, PSL_LRPC_FRAME_HDR + req_len,
+				clt->dst);
+	if (ret)
+		goto unlock;
+
+	end = jiffies + msecs_to_jiffies(timeout_ms);
+	for (;;) {
+		now = jiffies;
+		wait_event_timeout(eptdev->readq,
+				   !skb_queue_empty_lockless(&eptdev->queue) ||
+				   !READ_ONCE(eptdev->ept),
+				   time_before(now, end) ? end - now : 1);
+		skb = skb_dequeue(&eptdev->queue);
+		if (!skb) {
+			if (!READ_ONCE(eptdev->ept)) {
+				atomic64_inc(&eptdev->epipe_cnt);
+				ret = -EPIPE;
+				break;
+			}
+			if (time_after_eq(jiffies, end)) {
+				ret = -ETIMEDOUT;
+				break;
+			}
+			continue;
+		}
+		/* skb: {u32 sender, u32 local address, frame header, payload} */
+		if (skb->len < PSL_LRPC_STAT_HDR ||
+		    skb->data[PSL_LRPC_ADDR_HDR] != seqno) {
+			kfree_skb(skb);
+			atomic64_inc(&eptdev->rx_cnt.fail);
+			if (++mismatch >= PSL_LRPC_CLT_MISMATCH_MAX) {
+				ret = -EPIPE;
+				break;
+			}
+			continue;
+		}
+		n = min_t(size_t, skb->len - PSL_LRPC_STAT_HDR, rsp_size);
+		memcpy(rsp, skb->data + PSL_LRPC_STAT_HDR, n);
+		atomic64_inc(&eptdev->rx_cnt.succ);
+		atomic64_add(n, &eptdev->rx_bytes.succ);
+		kfree_skb(skb);
+		ret = n;
+		break;
+	}
+unlock:
+	mutex_unlock(&clt->call_lock);
+	kfree(frame);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(psl_literpc_call);
+
+struct psl_literpc_client *psl_literpc_connect(const char *domain,
+					       const char *service)
+{
+	struct psl_literpc_client *ns, *clt;
+	struct psl_lrpc_ctrldev *ctrl;
+	struct device *dev;
+	__le32 answer = cpu_to_le32(PSL_LRPC_NS_NOT_FOUND);
+	size_t len;
+	u32 addr;
+	int ret;
+
+	len = strnlen(service, PSL_LITERPC_NAME_MAX);
+	if (!len || len >= PSL_LITERPC_NAME_MAX)
+		return ERR_PTR(-EINVAL);
+
+	dev = class_find_device(&psl_lrpc_class, NULL, domain, psl_lrpc_ctrl_match);
+	if (!dev)
+		return ERR_PTR(-ENODEV);
+	ctrl = dev_to_ctrldev(dev);
+
+	/* the name query has its own short-lived client endpoint */
+	ns = psl_lrpc_clt_open(ctrl, PSL_LRPC_CLT_NS_PEER, PSL_LRPC_NS_ADDR);
+	if (IS_ERR(ns)) {
+		clt = ns;
+		goto put_ctrl;
+	}
+	ret = psl_literpc_call(ns, service, len + 1, &answer, sizeof(answer),
+			       PSL_LITERPC_NS_TIMEOUT_MS);
+	psl_literpc_disconnect(ns);
+	if (ret < 0) {
+		clt = ERR_PTR(ret);
+		goto put_ctrl;
+	}
+	if (ret != sizeof(answer)) {
+		clt = ERR_PTR(-EPROTO);
+		goto put_ctrl;
+	}
+	addr = le32_to_cpu(answer);
+	if (addr == PSL_LRPC_NS_NOT_FOUND) {
+		clt = ERR_PTR(-EAGAIN);
+		goto put_ctrl;
+	}
+
+	clt = psl_lrpc_clt_open(ctrl, service, addr);
+put_ctrl:
+	put_device(dev);
+	return clt;
+}
+EXPORT_SYMBOL_GPL(psl_literpc_connect);
+
+/*
+ * Online / offline for kernel clients, derived from the driver core's bus
+ * notifications for this driver. The bus notifier is only registered while
+ * somebody listens.
+ */
+static int psl_lrpc_bus_event(struct notifier_block *nb, unsigned long action,
+			      void *data)
+{
+	struct device *dev = data;
+	const char *sep;
+
+	if (dev->driver != &psl_lrpc_driver.drv)
+		return NOTIFY_DONE;
+	sep = strchr(container_of(dev, struct rpmsg_device, dev)->id.name, ':');
+	if (!sep)
+		return NOTIFY_DONE;
+
+	switch (action) {
+	case BUS_NOTIFY_BOUND_DRIVER:
+		blocking_notifier_call_chain(&psl_lrpc_chain,
+					     PSL_LITERPC_EVT_ONLINE,
+					     (void *)(sep + 1));
+		break;
+	case BUS_NOTIFY_UNBIND_DRIVER:
+		blocking_notifier_call_chain(&psl_lrpc_chain,
+					     PSL_LITERPC_EVT_OFFLINE,
+					     (void *)(sep + 1));
+		break;
+	default:
+		break;
+	}
+	return NOTIFY_OK;
+}
+
+static struct notifier_block psl_lrpc_bus_nb = {
+	.notifier_call = psl_lrpc_bus_event,
+};
+
+int psl_literpc_register_notifier(struct notifier_block *nb)
+{
+	int ret = 0;
+
+	mutex_lock(&psl_lrpc_chain_lock);
+	if (!psl_lrpc_chain_users)
+		ret = bus_register_notifier(psl_lrpc_driver.drv.bus,
+					    &psl_lrpc_bus_nb);
+	if (!ret) {
+		ret = blocking_notifier_chain_register(&psl_lrpc_chain, nb);
+		if (!ret)
+			psl_lrpc_chain_users++;
+		else if (!psl_lrpc_chain_users)
+			bus_unregister_notifier(psl_lrpc_driver.drv.bus,
+						&psl_lrpc_bus_nb);
+	}
+	mutex_unlock(&psl_lrpc_chain_lock);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(psl_literpc_register_notifier);
+
+int psl_literpc_unregister_notifier(struct notifier_block *nb)
+{
+	int ret;
+
+	mutex_lock(&psl_lrpc_chain_lock);
+	ret = blocking_notifier_chain_unregister(&psl_lrpc_chain, nb);
+	if (!ret && !--psl_lrpc_chain_users)
+		bus_unregister_notifier(psl_lrpc_driver.drv.bus,
+					&psl_lrpc_bus_nb);
+	mutex_unlock(&psl_lrpc_chain_lock);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(psl_literpc_unregister_notifier);
 
 static int __init psl_lrpc_init(void)
 {

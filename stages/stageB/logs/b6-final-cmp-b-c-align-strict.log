@@ -1,0 +1,93 @@
+=== difftest compare 2026-12-11T19:50:47Z  pair b-c
+A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/b/align
+   serial log: out/b6/final/b/align/serial.log
+   transcript: out/b6/final/b/align/align.transcript
+B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/c/align
+   serial log: out/b6/final/c/align/serial.log
+   transcript: out/b6/final/c/align/align.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=12 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 831d5d9dd9da2333; modules expected 12
+b: psl-init: done: modules ok=12 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 831d5d9dd9da2333; modules expected 12
+
+--- 2. userspace stdout
+a: out/b6/final/b/align/stdout.txt
+b: out/b6/final/c/align/stdout.txt
+IDENTICAL (105 lines)
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 3b. payload exit status (psl-init payload_rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+no wait values in either run
+
+--- 6. device transcript (tdiff strict, N12 batching tolerance (O-2))
+    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/b/align/align.transcript (v2, 3206 lines, cut at line 3154 (S hook hook cmd=echo src=simctl args=__END__))
+    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/c/align/align.transcript (v2, 3206 lines, cut at line 3154 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: strict; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+    === summary
+    strict: a 1203 records, b 1203 records
+    X: a 0, b 0 unique records, 0 differ
+    counts: 14 keys, 14 identical, 0 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 0 entries used, 4 unused
+      unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+      unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+    info (not compared; a = a, b = b):
+                                                                      a        b
+      N10 iATU inbound / miss access (snapshot / X)                 144      144
+      N10 iatu-commit (folded into snapshots)                         9        9
+      N10 mailbox SEND/DR access (decoded messages compared)        578      578
+      N10 rsc field write (folded into snapshots)                     6        6
+      N10 rsc read (dropped)                                         56       56
+      N12 ipc-ack                                                     2        2
+      N12 kick                                                      216      216
+      N12 kick word (ipc-tx on the kick ring)                       216      216
+      N12 msi                                                       164      164
+      N12 notify                                                    107      107
+      N12 notify word (ipc-rx on (4,0))                             107      107
+      N12 vq-used                                                   214      214
+      N14 seqno masked                                              215      215
+      N20 hdma AP-side element address masked                        52       52
+      N20 hdma MSI configuration access (compared as a snapshot)       37       37
+      N20 hdma element count dropped (done)                          52       52
+      N20 hdma element index dropped                                104      104
+      N20 hdma llp.lsb (joined with llp.msb)                         52       52
+      N20 hdma scenario marker                                       26       26
+      N7 msi-mask                                                    56       56
+      cut-dropped-lines                                              54       54
+    verdict: IDENTICAL
+
+--- summary (b-c)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        n/a
+payload_rc       IDENTICAL
+strace           n/a
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          n/a
+transcript       IDENTICAL (strict: a 1203 records, b 1203 records)
+verdict: PASS

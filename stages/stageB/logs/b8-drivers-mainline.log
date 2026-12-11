@@ -1,0 +1,60 @@
+# drivers/build.sh mainline psl_literpc psl_litequeue psl_copro_sensor psl_copro_als  2026-12-11T16:54:19Z
+# kernel 6.12.58-stageb image_sha256 08bb4f0faba27334 AUXILIARY_BUS=y
+=== psl_literpc (mainline/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/mainline/psl_literpc
+  KMI_STRICT=1
+  [16:54:21] extmod: /stageb/out/drivers/.stage/mainline/psl_literpc -> /stageb/out/drivers/.build/mainline/psl_literpc against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline/psl_liteipc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_literpc/build/=
+  [16:54:24] extmod: psl_literpc.ko 71200 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [16:54:24] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [16:54:24] kmi: psl_literpc.ko: 88 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [16:54:24] extmod: 0 warning/error lines in the build log
+  [16:54:24] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== psl_litequeue (mainline/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/mainline/psl_litequeue
+  KMI_STRICT=1
+  [16:54:25] extmod: /stageb/out/drivers/.stage/mainline/psl_litequeue -> /stageb/out/drivers/.build/mainline/psl_litequeue against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline/psl_liteipc/Module.symvers /stageb/out/drivers/.build/mainline/psl_literpc/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_litequeue/build/=
+  [16:54:28] extmod: psl_litequeue.ko 67064 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_liteipc'
+  [16:54:28] extmod: psl_vivian_testctl.ko 10416 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [16:54:28] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 4 KBUILD_EXTRA_SYMBOLS file(s)
+  [16:54:28] kmi: psl_litequeue.ko: 98 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [16:54:28] kmi: psl_vivian_testctl.ko: 14 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [16:54:28] extmod: 0 warning/error lines in the build log
+  [16:54:28] EXTMOD-DONE 2 module(s) for 6.12.58-stageb
+=== psl_copro_sensor (mainline/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/mainline/psl_copro_sensor
+  KMI_STRICT=1
+  [16:54:29] extmod: /stageb/out/drivers/.stage/mainline/psl_copro_sensor -> /stageb/out/drivers/.build/mainline/psl_copro_sensor against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline/psl_liteipc/Module.symvers /stageb/out/drivers/.build/mainline/psl_literpc/Module.symvers /stageb/out/drivers/.build/mainline/psl_litequeue/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_copro_sensor/build/=
+  [16:54:31] extmod: psl_copro_sensor.ko 44600 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_literpc,psl_litequeue'
+  [16:54:32] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 5 KBUILD_EXTRA_SYMBOLS file(s)
+  [16:54:32] kmi: psl_copro_sensor.ko: 56 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [16:54:32] extmod: 0 warning/error lines in the build log
+  [16:54:32] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== psl_copro_als (mainline/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/mainline/psl_copro_als
+  KMI_STRICT=1
+  [16:54:32] extmod: /stageb/out/drivers/.stage/mainline/psl_copro_als -> /stageb/out/drivers/.build/mainline/psl_copro_als against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline/psl_liteipc/Module.symvers /stageb/out/drivers/.build/mainline/psl_literpc/Module.symvers /stageb/out/drivers/.build/mainline/psl_litequeue/Module.symvers /stageb/out/drivers/.build/mainline/psl_copro_sensor/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_copro_als/build/=
+  [16:54:34] extmod: psl_copro_als.ko 21272 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_copro_sensor'
+  [16:54:34] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 6 KBUILD_EXTRA_SYMBOLS file(s)
+  [16:54:34] kmi: psl_copro_als.ko: 40 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [16:54:34] extmod: 0 warning/error lines in the build log
+  [16:54:34] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== modversion self-check (each .ko vs the chained Module.symvers)
+  crc: psl_vivian_pci.ko: ok (0 chained import(s) checked, 75 versioned)
+  crc: psl_vivian_mbox.ko: ok (19 chained import(s) checked, 77 versioned)
+  crc: psl_liteipc.ko: ok (11 chained import(s) checked, 68 versioned)
+  crc: psl_virtio_rpmsg_bus.ko: ok (0 chained import(s) checked, 62 versioned)
+  crc: psl_vivian_virtio.ko: ok (9 chained import(s) checked, 78 versioned)
+  crc: psl_literpc.ko: ok (2 chained import(s) checked, 89 versioned)
+  crc: psl_litequeue.ko: ok (20 chained import(s) checked, 99 versioned)
+  crc: psl_vivian_testctl.ko: ok (3 chained import(s) checked, 15 versioned)
+  crc: psl_copro_sensor.ko: ok (9 chained import(s) checked, 57 versioned)
+  crc: psl_copro_als.ko: ok (13 chained import(s) checked, 41 versioned)
+  CRC-CHECK: PASS 10 module(s), 0 with mismatches
+  wrote /stageb/out/drivers/mainline/base/modules.list (9 modules)
+  wrote /stageb/out/drivers/mainline/base/modules-sensor.list (11 modules)
+=== summary (mainline/base)
+  psl_literpc OK 71200 bytes
+  psl_litequeue OK 67064 bytes
+  psl_copro_sensor OK 44600 bytes
+  psl_copro_als OK 21272 bytes
+DRIVERS-BUILD: PASS 4 module(s) built and published

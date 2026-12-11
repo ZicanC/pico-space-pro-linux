@@ -18,6 +18,10 @@
 #include "vivian-lq.h"
 #include "vivian-svc-tracking.h"
 #include "vivian-svc-simctl.h"
+#include "vivian-svc-sensor.h"
+#include "vivian-tsync.h"
+#include "vivian-hdma.h"
+#include "vivian-dw.h"
 
 VivianEPState *svcu_s;
 bool svcu_vram_enabled = true;
@@ -223,10 +227,89 @@ void svcu_set_link(VivianLinkState st)
     notifier_list_notify(&s->link_notifiers, &ev);
 }
 
+/*
+ * MSI and BAR mocks of vivian-ep used by the HDMA engine (stage B6). One
+ * fake BAR4 of 0x100000 bytes at SVCU_BAR4_BASE whose first 0x10000 bytes
+ * translate to the V RAM region at VIVIAN_V_HDMA_LL, and 32 vectors whose
+ * message is (SVCU_MSI_ADDR, SVCU_MSI_DATA0 + v).
+ */
+static GArray *g_msi;               /* SvcuMsi */
+
+int vivian_msi_lookup(VivianEPState *s, uint64_t addr, uint32_t data)
+{
+    if (addr != SVCU_MSI_ADDR || data < SVCU_MSI_DATA0 ||
+        data >= SVCU_MSI_DATA0 + VIVIAN_MSI_NVEC) {
+        return -1;
+    }
+    return data - SVCU_MSI_DATA0;
+}
+
+void vivian_msi_message(VivianEPState *s, uint64_t addr, uint32_t data)
+{
+    SvcuMsi m = { addr, data, vivian_msi_lookup(s, addr, data) };
+
+    if (s->link != VIVIAN_LINK_UP || !g_bme) {
+        VLOG_X(s->log, VIVIAN_STREAM_PCI, "msi-drop", "raw=1 addr=0x%" PRIx64
+               " data=0x%x why=%s", addr, data,
+               g_bme ? "link-down" : "bme-off");
+        return;
+    }
+    g_array_append_val(g_msi, m);
+    if (m.vector >= 0) {
+        VLOG_D(s->log, VIVIAN_STREAM_PCI, "msi", "v=%d", m.vector);
+    }
+}
+
+const char *vivian_msi_addr_sym(uint64_t addr, VivianStr *b)
+{
+    if (addr == SVCU_MSI_ADDR) {
+        return "its";
+    }
+    g_snprintf(b->s, sizeof(b->s), "0x%" PRIx64, addr);
+    return b->s;
+}
+
+unsigned svcu_msi_count(void)
+{
+    return g_msi->len;
+}
+
+const SvcuMsi *svcu_msi_last(void)
+{
+    return g_msi->len ? &g_array_index(g_msi, SvcuMsi, g_msi->len - 1) : NULL;
+}
+
+void svcu_msi_clear(void)
+{
+    g_array_set_size(g_msi, 0);
+}
+
+uint64_t vivian_bar_addr(VivianEPState *s, int pci_bar)
+{
+    return pci_bar == 4 ? SVCU_BAR4_BASE : PCI_BAR_UNMAPPED;
+}
+
+bool vivian_addr_in_own_bar(VivianEPState *s, uint64_t addr, uint64_t len)
+{
+    return addr + len > SVCU_BAR4_BASE && addr < SVCU_BAR4_BASE + 0x100000;
+}
+
+bool vivian_dw_translate(VivianDW *dw, int pci_bar, hwaddr off, uint64_t *va)
+{
+    if (pci_bar != 4 || off >= SVCU_LL_SIZE) {
+        return false;
+    }
+    *va = VIVIAN_V_HDMA_LL + off;
+    return true;
+}
+
 /* --------------------------------------------------------- vivian-vspace */
 
 struct VivianVSpace {
     uint8_t *lqbuf;             /* VIVIAN_V_LQ_BUF .. + VIVIAN_V_LQ_BUF_SIZE */
+    uint8_t *sram;              /* VIVIAN_V_SH_SRAM .. + SVCU_SRAM_SIZE */
+    uint8_t *ll;                /* VIVIAN_V_HDMA_LL  .. + SVCU_LL_SIZE */
+    uint8_t *xfer;              /* VIVIAN_V_HDMA_XFER .. + SVCU_XFER_SIZE */
     GHashTable *io;             /* va -> MemoryRegion* */
 };
 
@@ -238,16 +321,55 @@ void vivian_vspace_add_io(VivianVSpace *vs, uint64_t va, MemoryRegion *mr)
     g_hash_table_insert(vs->io, g_memdup2(&va, sizeof(va)), mr);
 }
 
+/* the mock V RAM regions, in ascending order of address */
+static const struct { uint64_t va, size; size_t off; } g_vram[] = {
+    { VIVIAN_V_HDMA_LL,   SVCU_LL_SIZE,        offsetof(VivianVSpace, ll) },
+    { VIVIAN_V_HDMA_XFER, SVCU_XFER_SIZE,      offsetof(VivianVSpace, xfer) },
+    { VIVIAN_V_SH_SRAM,   SVCU_SRAM_SIZE,      offsetof(VivianVSpace, sram) },
+    { VIVIAN_V_LQ_BUF,    VIVIAN_V_LQ_BUF_SIZE, offsetof(VivianVSpace, lqbuf) },
+};
+
 void *vivian_vspace_ram_ptr(VivianVSpace *vs, uint64_t va, uint64_t len)
 {
+    unsigned i;
+
     if (!svcu_vram_enabled) {
         return NULL;
     }
-    if (va >= VIVIAN_V_LQ_BUF && len <= VIVIAN_V_LQ_BUF_SIZE &&
-        va - VIVIAN_V_LQ_BUF <= VIVIAN_V_LQ_BUF_SIZE - len) {
-        return vs->lqbuf + (va - VIVIAN_V_LQ_BUF);
+    for (i = 0; i < ARRAY_SIZE(g_vram); i++) {
+        if (va >= g_vram[i].va && len <= g_vram[i].size &&
+            va - g_vram[i].va <= g_vram[i].size - len) {
+            return *(uint8_t **)((char *)vs + g_vram[i].off) +
+                   (va - g_vram[i].va);
+        }
     }
     return NULL;
+}
+
+void *vivian_vspace_ram_span(VivianVSpace *vs, uint64_t va, uint64_t maxlen,
+                             uint64_t *span)
+{
+    uint64_t gap = UINT64_MAX - va;
+    unsigned i;
+
+    for (i = 0; i < ARRAY_SIZE(g_vram); i++) {
+        if (va >= g_vram[i].va && va - g_vram[i].va < g_vram[i].size) {
+            *span = MIN(maxlen, g_vram[i].size - (va - g_vram[i].va));
+            return *(uint8_t **)((char *)vs + g_vram[i].off) +
+                   (va - g_vram[i].va);
+        }
+        if (g_vram[i].va > va) {
+            gap = MIN(gap, g_vram[i].va - va);
+        }
+    }
+    *span = MIN(maxlen, MAX(gap, 1));
+    return NULL;
+}
+
+/* vivian-tsync is not part of svc-unit: the peer is always off here */
+bool vivian_tsync_vclock(VivianTsync *ts, int64_t t_ns, uint64_t *vts)
+{
+    return false;
 }
 
 uint8_t *svcu_vram(uint64_t va, uint64_t len)
@@ -604,7 +726,9 @@ void svcu_init(const char *log_path, void (*cfg_fn)(VivianConfig *c))
     s->cfg.svc_addr_tracking = VIVIAN_RPMSG_ADDR_TRACKING;
     s->cfg.svc_addr_simctl = VIVIAN_RPMSG_ADDR_SIMCTL;
     s->cfg.slam_rate_hz = 100;
+    s->cfg.svc_addr_sensor = VIVIAN_RPMSG_ADDR_SENSOR;
     s->cfg.vclock_offset_ns = 1000000000000ULL;
+    s->cfg.hdma_ap_chans = 3;
     if (cfg_fn) {
         cfg_fn(&s->cfg);
     }
@@ -612,6 +736,10 @@ void svcu_init(const char *log_path, void (*cfg_fn)(VivianConfig *c))
     s->link = VIVIAN_LINK_DOWN;
 
     g_vs.lqbuf = g_malloc0(VIVIAN_V_LQ_BUF_SIZE);
+    g_vs.sram = g_malloc0(SVCU_SRAM_SIZE);
+    g_vs.ll = g_malloc0(SVCU_LL_SIZE);
+    g_vs.xfer = g_malloc0(SVCU_XFER_SIZE);
+    g_msi = g_array_new(false, true, sizeof(SvcuMsi));
     g_vs.io = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
     g_apmem = g_malloc0(SVCU_AP_SIZE);
     g_rp.epts = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL,
@@ -636,10 +764,14 @@ void svcu_init(const char *log_path, void (*cfg_fn)(VivianConfig *c))
     s->lq = vivian_lq_new(s);
     s->trk = vivian_trk_new(s);
     s->simctl = vivian_simctl_new(s);
+    s->sns = vivian_sns_new(s);
+    s->hdma = vivian_hdma_new(s);
     if (!vivian_literpc_realize(s->lrpc, &err) ||
+        !vivian_hdma_realize(s->hdma, &err) ||
         !vivian_lq_realize(s->lq, &err) ||
         !vivian_trk_realize(s->trk, &err) ||
         !vivian_simctl_realize(s->simctl, &err) ||
+        !vivian_sns_realize(s->sns, &err) ||
         !vivian_hooks_realize(s->hooks, &err)) {
         fprintf(stderr, "realize: %s\n", err ? err->msg : "?");
         exit(2);
@@ -657,13 +789,18 @@ void svcu_reset(void)
     vivian_lq_reset(s->lq);
     vivian_trk_reset(s->trk);
     vivian_simctl_reset(s->simctl);
+    vivian_sns_reset(s->sns);
+    vivian_hdma_reset(s->hdma);
     vivian_hooks_reset(s->hooks);
+    svcu_msi_clear();
 }
 
 void svcu_fini(void)
 {
     VivianEPState *s = svcu_s;
 
+    vivian_hdma_free(s->hdma);
+    vivian_sns_free(s->sns);
     vivian_simctl_free(s->simctl);
     vivian_trk_free(s->trk);
     vivian_lq_free(s->lq);
@@ -672,6 +809,10 @@ void svcu_fini(void)
     vivian_log_close(s->log);
     vivian_log_free(s->log);
     g_free(g_vs.lqbuf);
+    g_free(g_vs.sram);
+    g_free(g_vs.ll);
+    g_free(g_vs.xfer);
+    g_array_free(g_msi, true);
     g_hash_table_destroy(g_vs.io);
     g_free(g_apmem);
     g_hash_table_destroy(g_rp.epts);

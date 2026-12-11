@@ -1,0 +1,368 @@
+=== difftest compare 2026-12-11T19:50:40Z  pair a-c
+A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/a/conc
+   serial log: out/b6/final/a/conc/serial.log
+   transcript: out/b6/final/a/conc/conc.transcript
+B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/c/conc
+   serial log: out/b6/final/c/conc/serial.log
+   transcript: out/b6/final/c/conc/conc.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=16 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 831d5d9dd9da2333; modules expected 16
+b: psl-init: done: modules ok=12 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 831d5d9dd9da2333; modules expected 12
+
+--- 2. userspace stdout
+a: out/b6/final/a/conc/stdout.txt
+b: out/b6/final/c/conc/stdout.txt
+IDENTICAL (54 lines)
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 3b. payload exit status (psl-init payload_rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+no wait values in either run
+
+--- 6. device transcript (tdiff strict, N12 batching tolerance (O-2))
+    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/a/conc/conc.transcript (v2, 1855 lines, cut at line 1750 (S hook hook cmd=echo src=simctl args=__END__))
+    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/c/conc/conc.transcript (v2, 1604 lines, cut at line 1552 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: strict; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+    allow-list record entries dropped: a 8, b 0
+    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+    strict: global sequence differs (152 records)
+        @@ a#19 b#19 @@
+          pci S link state=up cycle=1
+          rsc S rsc-publish cycle=1 chans=template
+        - lipc.0x22231308 S ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+        - lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+        - lipc.0x22231308 S ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+          hs S hs state=req
+          lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+        @@ a#29 b#26 @@
+          lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+          hs S hs state=done why=ack base=ap:ipcbuf
+        + lipc.0x22231308 S ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+        + lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+          hdma.ch0.wr A W ch=0 dir=wr int_setup 0x00000005
+          hdma.ch0.rd A W ch=0 dir=rd int_setup 0x00000005
+        @@ a#78 b#77 @@
+          hdma.ch7.rd A W ch=7 dir=rd ch_en 0x00000000
+          hs S hs state=ready
+        + lipc.0x22231308 S ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+          ipc.d4c0 S ipc-rx d=4 c=0 mode=mem w=[0xa55]
+          rsc S a55 state=sent path=irq
+        @@ a#461 b#461 @@
+          hdma.ch*.rd A W dir=rd ch_en 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd ch_en 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A R dir=wr int_setup 0x00000078 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd ch_en 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd ch_en 0x00000001 sc=h7-6jobs-loop
+        @@ a#470 b#469 @@
+          hdma.ch*.rd A W dir=rd control1 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd control1 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A R dir=wr int_stat 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd control1 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd control1 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A R dir=wr int_setup 0x00000078 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd control1 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd control1 0x00000001 sc=h7-6jobs-loop
+        @@ a#493 b#486 @@
+          hdma.ch*.rd A W dir=rd cycle_sync 0x00000003 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd cycle_sync 0x00000003 sc=h7-6jobs-loop
+        + hdma.ch*.wr A R dir=wr int_stat 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd cycle_sync 0x00000003 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd cycle_sync 0x00000003 sc=h7-6jobs-loop
+        @@ a#513 b#507 @@
+          hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr ch_en 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+        @@ a#523 b#537 @@
+          hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.rd A W dir=rd int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr control1 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd int_setup 0x00000078 sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd int_setup 0x00000078 sc=h7-6jobs-loop
+        @@ a#561 b#571 @@
+          hdma.ch*.rd A W dir=rd llp ll.* sc=h7-6jobs-loop
+          hdma.ch*.rd A W dir=rd llp ll.* sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr cycle_sync 0x00000003 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+        @@ a#585 b#591 @@
+          hdma.ch*.rd D done dir=rd st=done bytes=0x4000 crc=0x35b48819 sc=h7-6jobs-loop
+          hdma.ch*.rd D done dir=rd st=done bytes=0x4000 crc=0x45d46fa6 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr doorbell 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+        + hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+        @@ a#599 b#603 @@
+          hdma.ch*.rd D done dir=rd st=done bytes=0x4000 crc=0xc1aaa967 sc=h7-6jobs-loop
+          hdma.ch*.rd D done dir=rd st=done bytes=0x4000 crc=0xdf46e61f sc=h7-6jobs-loop
+        - hdma.ch*.rd D done dir=rd st=done bytes=0x4000 crc=0xea1b74b7 sc=h7-6jobs-loop
+        - hdma.ch*.rd D done dir=rd st=done bytes=0x4000 crc=0xfb5f2ff0 sc=h7-6jobs-loop
+        - hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+        - hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr int_clear 0x00000001 sc=h7-6jobs-loop
+        @@ a#617 b#613 @@
+          hdma.ch*.wr A W dir=wr int_setup 0x00000078 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr int_setup 0x00000078 sc=h7-6jobs-loop
+        + hdma.ch*.rd D done dir=rd st=done bytes=0x4000 crc=0xea1b74b7 sc=h7-6jobs-loop
+        + hdma.ch*.rd D done dir=rd st=done bytes=0x4000 crc=0xfb5f2ff0 sc=h7-6jobs-loop
+        + hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+          hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+          hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        @@ a#625 b#631 @@
+          hdma.ch*.wr A W dir=wr int_setup 0x00000078 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr int_setup 0x00000078 sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b00000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b00000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr int_setup 0x00000078 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr int_setup 0x00000078 sc=h7-6jobs-loop
+        @@ a#635 b#655 @@
+          hdma.ch*.wr A W dir=wr llp ll.* sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr llp ll.* sc=h7-6jobs-loop
+        - hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.rd D link dir=rd ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b04000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b04000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b08000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b08000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b0c000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b0c000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b10000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b10000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b14000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        + hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b14000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr llp ll.* sc=h7-6jobs-loop
+          hdma.ch*.wr A W dir=wr llp ll.* sc=h7-6jobs-loop
+        @@ a#659 b#679 @@
+          hdma.ch*.wr D done dir=wr st=done bytes=0x4000 crc=0xc1aaa967 sc=h7-6jobs-loop
+          hdma.ch*.wr D done dir=wr st=done bytes=0x4000 crc=0xdf46e61f sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd D msi dir=rd kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b00000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b00000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b04000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b04000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b08000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b08000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b0c000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b0c000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b10000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b10000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b14000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        - hdma.ch*.rd D xfer-run dir=rd dar=V:0x210b14000 sz=0x4000 cb=1 sc=h7-6jobs-loop
+        + hdma.ch*.rd S start dir=rd mode=ll llp=ll.* first=1 cycle=0x3 sc=h7-6jobs-loop
+        + hdma.ch*.rd S start dir=rd mode=ll llp=ll.* first=1 cycle=0x3 sc=h7-6jobs-loop
+        + hdma.ch*.rd S start dir=rd mode=ll llp=ll.* first=1 cycle=0x3 sc=h7-6jobs-loop
+        + hdma.ch*.rd S start dir=rd mode=ll llp=ll.* first=1 cycle=0x3 sc=h7-6jobs-loop
+          hdma.ch*.wr D done dir=wr st=done bytes=0x4000 crc=0xea1b74b7 sc=h7-6jobs-loop
+          hdma.ch*.wr D done dir=wr st=done bytes=0x4000 crc=0xfb5f2ff0 sc=h7-6jobs-loop
+        + hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        + hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+          hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+          hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        @@ a#695 b#705 @@
+          hdma.ch*.rd S start dir=rd mode=ll llp=ll.* first=1 cycle=0x3 sc=h7-6jobs-loop
+          hdma.ch*.rd S start dir=rd mode=ll llp=ll.* first=1 cycle=0x3 sc=h7-6jobs-loop
+        - hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+        - hdma.ch*.wr D link dir=wr ctl=0x6 llp=ll.* sc=h7-6jobs-loop
+          hdma.ch*.wr D msi dir=wr kind=stop addr=its sc=h7-6jobs-loop
+          hdma.ch*.wr D msi dir=wr kind=stop addr=its sc=h7-6jobs-loop
+          hdma.ch*.wr D msi dir=wr kind=stop addr=its sc=h7-6jobs-loop
+          hdma.ch*.wr D msi dir=wr kind=stop addr=its sc=h7-6jobs-loop
+        - hdma.ch*.rd S start dir=rd mode=ll llp=ll.* first=1 cycle=0x3 sc=h7-6jobs-loop
+        - hdma.ch*.rd S start dir=rd mode=ll llp=ll.* first=1 cycle=0x3 sc=h7-6jobs-loop
+        - hdma.ch*.rd S start dir=rd mode=ll llp=ll.* first=1 cycle=0x3 sc=h7-6jobs-loop
+        - hdma.ch*.rd S start dir=rd mode=ll llp=ll.* first=1 cycle=0x3 sc=h7-6jobs-loop
+          hdma.ch*.wr D msi dir=wr kind=stop addr=its sc=h7-6jobs-loop
+          hdma.ch*.wr D msi dir=wr kind=stop addr=its sc=h7-6jobs-loop
+    === summary
+    strict: a 746 records, b 746 records
+    X: a 0, b 0 unique records, 0 differ
+    counts: 14 keys, 11 identical, 3 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 4 entries used, 0 unused
+    info (not compared; a = a, b = b):
+                                                                        a        b
+      N10 iATU inbound / miss access (snapshot / X)                   189      144   *
+      N10 iatu-commit (folded into snapshots)                           9        9
+      N10 mailbox SEND/DR access (decoded messages compared)          104      118   *
+      N10 rsc field write (folded into snapshots)                       6        6
+      N10 rsc read (dropped)                                          225       56   *
+      N12 ipc-ack                                                       4        2   *
+      N12 kick                                                         32       32
+      N12 kick word (ipc-tx on the kick ring)                          32       32
+      N12 msi                                                          21       20   *
+      N12 notify                                                       15       15
+      N12 notify word (ipc-rx on (4,0))                                15       15
+      N12 vq-used                                                      30       30
+      N13 collapsed repeat                                             79       79
+      N14 seqno masked                                                 31       31
+      N20 hdma AP-side element address masked                          96      120   *
+      N20 hdma MSI configuration access (compared as a snapshot)       30       37   *
+      N20 hdma MSI counted without its vector (unordered scenario)       48       48
+      N20 hdma MSI vector masked (unordered scenario)                  96       96
+      N20 hdma channel masked (unordered scenario)                    288      312   *
+      N20 hdma contiguous elements joined                              48       72   *
+      N20 hdma element count dropped (done)                            48       48
+      N20 hdma element index dropped                                  144      168   *
+      N20 hdma llp.lsb (joined with llp.msb)                           48       48
+      N20 hdma records sorted as a multiset (unordered scenario)      678      678
+      N20 hdma scenario marker                                          5        5
+      N6 coalesced reads (xN dropped)                                   4        0   *
+      N7 msi-mask                                                      58       56   *
+      N7 store-only access (summarised)                                24        0   *
+      cut-dropped-lines                                               107       54   *
+    verdict: DIFFERENT (152 difference(s))
+
+--- summary (a-c)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        n/a
+payload_rc       IDENTICAL
+strace           n/a
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          n/a
+transcript       DIFFERENT (152 difference(s); strict: global sequence differs (152 records))
+verdict: FAIL

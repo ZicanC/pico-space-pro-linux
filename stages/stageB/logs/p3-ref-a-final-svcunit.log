@@ -1,0 +1,189 @@
+svc-unit: sources /stageb/qemu/overlay/hw/misc/vivian
+2141ec5e2c252eb77c0d270172106edee257189e7097320890bf6468bedc5533  qemu/overlay/hw/misc/vivian/vivian-literpc.c
+e9427bb7ff245ece3413097cfe566aa2d2b648565b8e7a08717cb17d90e2352f  qemu/overlay/hw/misc/vivian/vivian-svc-tracking.c
+f8a4eb7abef2178fe98ef2b25ed9f7d666b3ddafe028b57ca07072a59809bf1f  qemu/overlay/hw/misc/vivian/vivian-svc-simctl.c
+8491d9719e4bdcba86c634390663d95896ba2b16d185f9494a11888fdf8f27ad  qemu/overlay/hw/misc/vivian/vivian-lq.c
+57bf1102e158e5e8de3b11485ef173c3048299e9e124da9a648fd8eecc1b5e79  qemu/overlay/hw/misc/vivian/vivian-log.c
+6d64174de4600ddc2754b5e05b020b8466c74075084088af75c176e226f49c06  qemu/overlay/hw/misc/vivian/vivian-hooks.c
+svc-unit: built with gcc 14 -fsanitize=address,undefined
+== ns
+  PASS  brpc_tracking_svr -> 0x406
+  PASS  ns line: S rpmsg.v0x0 ns side=v name=brpc_tracking_svr addr=0x406
+  PASS  sim_ctl_svr -> 0x410
+  PASS  unknown -> 0xffffffff
+  PASS  28 bytes no NUL -> bad
+  PASS  empty request -> 0xffffffff
+  PASS  31-byte request -> bad
+  PASS  name escaped in the log: S rpmsg.v0x0 ns side=v name=name%20with%20space addr=none
+  PASS  frame shorter than the 8-byte header dropped (X lrpc-short)
+== server-api
+  PASS  server_add on a taken address -> -EEXIST
+  PASS  server_add at the name-service address -> -EEXIST
+  PASS  28-char name -> -EINVAL
+  PASS  server_add t_svr at 0x500
+  PASS  name table entry added
+  PASS  lookup miss
+  PASS  echo server replies
+  PASS  serve returning 0: no reply
+  PASS  serve error -> X
+  PASS  deferred: nothing yet
+  PASS  deferred reply carries the request seqno
+  PASS  reply > 1000 bytes -> -EINVAL
+  PASS  nonzero rsv: X lrpc-rsv, still served, reply rsv = 0
+  PASS  8-byte frame to a server -> X
+  PASS  send failure -> X lrpc-send-fail err=-11
+== ns-extra
+  PASS  ns-extra entry (spaces trimmed)
+  PASS  ns-extra wins over the server registration
+== tracking
+  PASS  createDataChannel reply == vendor.out step2
+  PASS  queue SlamDataQueue idx 1 0x190x16 at 0x213c03000
+  PASS  wr_idx 3
+  PASS  table entry 1 through the I/O region
+  PASS  not started yet
+  PASS  START reply (vendor.out step3)
+  PASS  vivian_trk_started() after START
+  PASS  START logged: S rpmsg.v0x406 trk cmd=0xa algo=0x200002 len=0x18 op=start mode=0x3 travel=0x0 opres=0
+  PASS  cmd 0x15 -> opRes -22
+  PASS  setPropertyData stored (dec=a)
+  PASS  dec=b line: S rpmsg.v0x406 trk-dec cmd=0x25 dec=b key=- val=-
+  PASS  92-byte key (no NUL) decoded as 92 chars
+  PASS  setAlgorithmParameters
+  PASS  bad magic: no reply
+  PASS  15 bytes: no reply
+  PASS  reuse + total
+  PASS  33-char queue name -> opRes -22 (lq rejects > 31)
+  PASS  0x5b-byte CDC -> -22
+  PASS  STOP clears started
+  PASS  16-byte START ok
+  PASS  DEINIT clears started
+  PASS  reset clears the property table
+== simctl
+  PASS  echo hello
+  PASS  bare echo -> unknown
+  PASS  leading spaces -> unknown
+  PASS  leading tab -> unknown
+  PASS  echo keeps spaces
+  PASS  state
+  PASS  NUL-only request
+  PASS  help through sim_ctl
+  PASS  1500-byte hook reply truncated to 1000 (len 1008)
+  PASS  empty reply: header only
+  PASS  produce SlamDataQueue 3
+  PASS  step7 checksums
+  PASS  step8a checksums, wr 0
+  PASS  step8b checksums, wr 2
+  PASS  sscanf-style parse (extra spaces, trailing text)
+  PASS  bad count -> unknown
+    reply: ok 4294967295
+  PASS  produce -1 (= 2^32-1, copro-sim %u) finishes quickly, wr 3
+== call
+  PASS  payload 0 bytes -> -EINVAL
+  PASS  27-char name accepted
+  PASS  query from 0x411, seqno 0x33, 28 bytes
+  PASS  second call -> -EBUSY
+  PASS  raw query -> -EBUSY
+  PASS  no completion before 3 s
+  PASS  timeout at 3 s
+  PASS  28-char name (29 with NUL) -> -EINVAL, not sent
+  PASS  call
+  PASS  query 0x34
+  PASS  reply from a wrong source ignored
+  PASS  wrong seqno ignored
+  PASS  request to 0x422 seqno 0x35
+  PASS  completion with the reply data
+  PASS  late duplicate after completion ignored
+  PASS  2-byte NS reply -> -EIO
+  PASS  send failure: call() returns 0, no sync callback
+  PASS    -EIO from the timer
+  PASS  link down -> -EIO once
+  PASS  reset -> -EIO
+  PASS  seqno back to 0x33 after reset
+  PASS  seqno wraps to 0x00 (got 0x0)
+  PASS  raw query: raw reply data, even 0xffffffff
+  PASS  simctl call query
+  PASS  vendor.out step6 reply
+  PASS  no-server
+  PASS  QMP call while busy
+  PASS  timeout -> no-server
+== lq-table
+  PASS  TestQueue at idx 0
+  PASS  entry 0 {0x40, 8, BUF}, wr 3
+  PASS  byte / halfword reads
+  PASS  reads not logged
+  PASS  create Q1 idx 1
+  PASS  write lines with field symbols
+  PASS  cleared -> destroy
+  PASS  cleared queue invisible
+  PASS  re-create rewrites, wr 3
+  PASS  geometry mismatch -> X, reuse
+  PASS  unaligned nonzero write
+  PASS  X only once per entry
+  PASS  stored
+  PASS  write across the end of the table (entry 127 + pad)
+  PASS  clamped at 0x2000
+  PASS  reads counted (B line)
+== lq-produce
+  PASS  Tiny e_sz 8
+  PASS  produce 5 into 4 slots
+  PASS  e_sz < 0x14: pattern only (no seq word, nothing past the ring), slots 0..3 = seq 1,2,3,4, wr 0
+  PASS  n = 0
+  PASS  corrupt wr_idx -> X, taken mod e_cnt
+  PASS  -ENOENT
+  PASS  hook produce
+  PASS  hook bad args
+  PASS  hook create-queue ok/ok(reuse)/invalid/unknown
+== lq-full
+  PASS  127 more queues fit (last idx 127)
+  PASS  entry 129 -> -ENOSPC / full
+  PASS  buffer area exhausted -> -ENOSPC
+  PASS  e_sz * e_cnt overflowing 32 bits -> -ENOSPC
+  PASS  invalid args
+== lq-ap
+  PASS  no instance
+  PASS  0x22231308 handled
+  PASS  reply {id,0,0,0,0x10000021}
+  PASS  ap-instance line
+  PASS  IOVA check (0x4010_0000)
+  PASS  retry answered again
+  PASS  ap-queue A
+  PASS  AP entry + wr_idx via DMA
+  PASS  addr symbolized: S lq lq op=create name=A idx=0x0 e_sz=0x40 e_cnt=0x8 addr=ap:lqbuf+0x2000 wr=0x3 where=ap
+  PASS  same name -> reuse
+  PASS  produce into the AP queue (overrun: slot 3 = seq 8)
+  PASS  too big
+  PASS  32+ char name
+  PASS  BME off -> error
+  PASS  lq-reply-len 9
+  PASS  9 bytes -> 3 words
+  PASS  next reply back to 5 words
+  PASS  100 bytes -> 7 words + X
+  PASS  different ctrl = new instance, AP queue list emptied
+  PASS  link down drops the instance
+  PASS  message while down ignored
+  PASS  COPRO queues survive the link cycle
+== lq without vspace RAM (CORE stub behaviour)
+  PASS  X lq-no-vram once
+  PASS  table still written
+  PASS  produce -> error
+== pose
+  PASS  off by default
+  PASS  pose on
+  PASS  3 elements in 30 ms at 100 Hz
+  PASS  element contents (seq, clocks, trajectory, pose2)
+  PASS  suspended (D3hot): paused
+  PASS  resumed
+  PASS  STOP pauses
+  PASS  wraps around e_cnt 16
+  PASS  per-element B lines limited (seq < 4, every 100th): 4
+  PASS  pose bad arg
+  PASS  SlamDataQueue with e_sz 0x100 (too small)
+  PASS  producer refuses e_sz < 0x190
+== pose-producer=on, 1 kHz
+  PASS  no START: idle
+  PASS  START: 5 elements in 5 ms
+== determinism
+  PASS  two runs give identical transcripts (2916 bytes)
+svc-unit: 163/163 checks passed
+svc-unit: PASS
+rc=0

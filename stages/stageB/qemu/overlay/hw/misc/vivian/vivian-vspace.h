@@ -41,6 +41,8 @@
 #define VIVIAN_V_DSP_LOG        0x201c00000ULL  /* 0x200000 RAM */
 #define VIVIAN_V_SH_SRAM        0x20400000ULL   /* 0x20000 RAM */
 #define VIVIAN_V_SH_DDR         0x27fc00000ULL  /* 0x200000 RAM */
+#define VIVIAN_V_HDMA_XFER      0x210b00000ULL  /* 0x1500000 RAM, hdma_transfer (B6) */
+#define VIVIAN_V_HDMA_XFER_SIZE 0x1500000ULL
 #define VIVIAN_V_DFX            0x212000000ULL  /* 0x400000 RAM */
 #define VIVIAN_V_HDMA_LL        0x212400000ULL  /* 0x100000 RAM (WR + RD) */
 #define VIVIAN_V_RSC_A55        0x212500000ULL  /* 0x2000 I/O + backing, rsc */
@@ -85,6 +87,15 @@ void vivian_vspace_add_io(VivianVSpace *vs, uint64_t va, MemoryRegion *mr);
  * against a guest reader use smp_wmb() between payload and index stores.
  */
 void *vivian_vspace_ram_ptr(VivianVSpace *vs, uint64_t va, uint64_t len);
+
+/*
+ * RAM span at va: returns the host pointer and *span = min(maxlen, bytes to
+ * the end of the RAM region) when va lies in a RAM region; otherwise NULL
+ * and *span = min(maxlen, bytes to the next RAM region above va). *span is
+ * never 0 for maxlen > 0. Used by the HDMA engine (V side = RAM only).
+ */
+void *vivian_vspace_ram_span(VivianVSpace *vs, uint64_t va, uint64_t maxlen,
+                             uint64_t *span);
 
 /*
  * Translated V access through vivian_vspace_as() (RAM, I/O regions and the

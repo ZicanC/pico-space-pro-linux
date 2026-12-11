@@ -1,0 +1,166 @@
+=== difftest compare 2026-12-11T03:39:02Z  pair a-b
+A: run=out/p3/a/abi
+   serial log: out/p3/a/abi/serial.log
+   transcript: out/p3/a/abi/abi.transcript
+B: run=out/p3/b/abi-notraps
+   serial log: out/p3/b/abi-notraps/serial.log
+   transcript: out/p3/b/abi-notraps/abi-notraps.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+b: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-stageb; stack psl; qemu 2de87fcfb78d83cc
+
+--- 2. userspace stdout
+a: out/p3/a/abi/serial.log (PSL PAYLOAD section, printk lines removed)
+b: out/p3/b/abi-notraps/serial.log (PSL PAYLOAD section, printk lines removed)
+DIFFERENT (39 lines)
+    --- a/stdout
+    +++ b/stdout
+    @@ -1,29 +1,32 @@
+     -----BEGIN PSL UT ENV-----
+    -payload=abi args=
+    -kernel=6.12.58-android16-6-maybe-dirty-4k
+    -stack=stock
+    -cmdline_ut=psl.ut.wait=30 
+    +payload=abi args=--no-traps
+    +kernel=6.12.58-stageb
+    +stack=psl
+    +cmdline_ut=psl.ut.wait=30 psl.ut.abi=--no-traps 
+     randomize_va_space=0
+    +control=/sys/kernel/debug/psl_vivian/stall
+     control=/sys/kernel/debug/psl_copro_testctl/stall
+    +control=/sys/kernel/debug/psl_litequeue/state
+     control=/sys/kernel/debug/copro_litequeue/state
+    -module=psl_copro_testctl
+    -module=copro_pcie
+    -module=copro_liteipc
+    -module=copro_virtio
+    -module=copro_literpc
+    -module=copro_litequeue
+    +module=psl_vivian_pci
+    +module=psl_vivian_mbox
+    +module=psl_liteipc
+    +module=psl_vivian_virtio
+    +module=psl_virtio_rpmsg_bus
+    +module=psl_literpc
+    +module=psl_litequeue
+     file=/payload/bin/abi-tests 0ef97d804c375a48 1060312
+    -devnodes=lq 
+    +devnodes=
+     -----END PSL UT ENV-----
+    -ut: sha256 ENV df8e1cc5b1a6e34efd7caac94e6bc113b99cafe12a437d7b4747ae661889aa47 412
+    -abi: running: abi-tests --wait 30 
+    +ut: sha256 ENV 9da6a2df0d9409cef3b2f72ab7f89709dadaa45c0b22252399acda962c61025d 537
+    +abi: running: abi-tests --wait 30 --no-traps
+     abi: exit status 0 (39 ok, 0 not ok, 6 skip)
+     -----BEGIN PSL UT ABI-TAP-----
+     TAP version 13
+     1..39
+    -# info: abi-tests kernel=6.12.58-android16-6-maybe-dirty-4k stack=stock traps=off disruptive=0 exhaustive=0
+    -# info: stall_ctl=/sys/kernel/debug/psl_copro_testctl/stall lq_state_ctl=/sys/kernel/debug/copro_litequeue/state
+    -# info: prerequisites after 801 ms: literpc=ready litequeue=ready sim_ctl=ready TestQueue=present
+    +# info: abi-tests kernel=6.12.58-stageb stack=psl traps=off disruptive=0 exhaustive=0
+    +# info: stall_ctl=/sys/kernel/debug/psl_vivian/stall lq_state_ctl=/sys/kernel/debug/psl_litequeue/state
+    +# info: prerequisites after 601 ms: literpc=ready litequeue=ready sim_ctl=ready TestQueue=present
+     # info:   sim_ctl_svr at V address 0x410
+     ok 1 - lr01 control device, class, device/name [LR1]
+     ok 2 - lr02 literpc0 is the AP name service svr-FIXED_ADDR_0 at address 0 [LR11 PartI-1]
+    @@ -68,9 +71,9 @@
+     ok 37 - lq18 stall: every ioctl and queue mmap -EBUSY, state +8 [LQ2 LQ5 LQ6]
+     ok 38 - lq19 exported lq_* kernel API [LQ11] # SKIP kernel-internal ABI (exported literpc_* / lq_* symbols): not observable from user space
+     ok 39 - lq20 29-byte AP-instance reply rejected without a crash [LQ8 trap] # SKIP panic trap for the stock modules (p0-feasibility.md 3.5): clean-room stack only (--traps forces)
+    -# summary: 39 cases, 0 not ok, 4 skipped by gate (stack=stock)
+    +# summary: 39 cases, 0 not ok, 4 skipped by gate (stack=psl)
+     -----END PSL UT ABI-TAP-----
+    -ut: sha256 ABI-TAP 45d6a4a40f180506f8c03367bf07be8ccb6e10a7f05122b83500c16382a7f5f4 3914
+    +ut: sha256 ABI-TAP b1286015a9455fd3c864c2ee1a97e5e1b0dbbcd047fdc721bab1c69808c59b19 3881
+     -----BEGIN PSL UT ABI-STDERR-----
+     -----END PSL UT ABI-STDERR-----
+     ut: sha256 ABI-STDERR e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+IDENTICAL (39 lines)
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 6. device transcript (tdiff semantic)
+    a: out/p3/a/abi/abi.transcript (v2, 1064 lines, no __END__ marker)
+    b: out/p3/b/abi-notraps/abi-notraps.transcript (v2, 786 lines, no __END__ marker)
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+    --- regs (info, not counted): store-only register summary differs
+        - regs.mbx A reg c4.DSET W=1 R=2
+        - regs.mbx A reg c12.DSET W=1 R=2
+        - regs.mbx A reg c20.DSET W=1 R=2
+        - regs.mbx A reg c28.DSET W=1 R=2
+        - regs.mbx A reg c36.DSET W=1 R=2
+        - regs.mbx A reg c44.DSET W=1 R=2
+        - regs.mbx A reg c52.DSET W=1 R=2
+        - regs.mbx A reg c60.DSET W=1 R=2
+    --- stream hs: DIFFERENT (a 6 records, b 5 records, 1 changed)
+        @@ a#4 b#4 @@
+          S hs state=done why=ack base=ap:ipcbuf
+          S hs state=ready
+        - S hs state=idle why=link   [a:L1031]
+    --- stream lq: DIFFERENT (a 11 records, b 10 records, 1 changed)
+        @@ a#9 b#9 @@
+          S lq op=create name=AbiApQ idx=0x4 e_sz=0x40 e_cnt=0x8 addr=0x213c08000 wr=0x3
+          S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+        - S lq op=ap-instance-drop why=link   [a:L1030]
+    --- stream pci: DIFFERENT (a 11 records, b 7 records, 4 changed)
+        @@ a#6 b#6 @@
+          S msi-cfg en=1 mme=5 addr=its data=0x0
+          S link state=up cycle=1
+        - S msi-cfg en=0 mme=5 addr=its data=0x0   [a:L1027]
+        - S link state=down cycle=1   [a:L1028]
+        - S msi-cfg en=0 mme=5 addr=0x0 data=0x0   [a:L1064]
+        - S pci-cmd mem=1 bme=0   [a:L1065]
+    === summary
+    streams: 12 compared, 9 identical, 3 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    regs: a 8, b 0 records, DIFFERENT (info only, not counted: store-only registers (N7 summary): info, not compared (driver-plan 8 item 3, docs/p3-reference.md))
+    N16: a55 path a=irq b=irq
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             189      144   *
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      136      158   *
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                    225       56   *
+      N12 ipc-ack                                                 4        2   *
+      N12 kick                                                   47       47
+      N12 kick word (ipc-tx on the kick ring)                    47       47
+      N12 msi                                                    30       29   *
+      N12 notify                                                 23       23
+      N12 notify word (ipc-rx on (4,0))                          23       23
+      N12 vq-used                                                46       46
+      N13 collapsed repeat (block)                                2        2
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           46       46
+      N6 coalesced reads (xN dropped)                             4        0   *
+      N7 class B                                                  2        1   *
+      N7 msi-mask                                               102       50   *
+      N7 store-only access (summarised)                          24        0   *
+      N7 store-only register (regs info, not compared)            8        0   *
+      lqtbl write (decoded by lq events)                          6        6
+    verdict: DIFFERENT (6 difference(s))
+
+--- summary (a-b)
+boot             ok / ok
+stdout           DIFFERENT (39 lines)
+exit code        n/a
+strace           n/a
+abi results      IDENTICAL
+cli              n/a
+test_host        n/a
+transcript       DIFFERENT (6 difference(s); streams: 12 compared, 9 identical, 3 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: FAIL

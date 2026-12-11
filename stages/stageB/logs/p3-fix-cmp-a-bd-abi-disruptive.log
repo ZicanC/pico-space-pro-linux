@@ -1,0 +1,386 @@
+=== difftest compare 2026-12-11T07:35:09Z  pair a-bd
+A: run=out/p3/a/abi-disruptive
+   serial log: out/p3/a/abi-disruptive/serial.log
+   transcript: out/p3/a/abi-disruptive/abi-disruptive.transcript
+B: run=out/p3/b/abi-disruptive-debug
+   serial log: 
+   transcript: out/p3/b/abi-disruptive-debug/abi-disruptive.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=1; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu dbf349d46a3d366c; modules expected 14
+b: no serial log (boot not checked)
+
+--- 2. userspace stdout
+a: out/p3/a/abi-disruptive/serial.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+only in a
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 3b. payload exit status (psl-init payload_rc)
+only in a
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+only in a
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+skipped
+
+--- 6. device transcript (tdiff semantic)
+    a: out/p3/a/abi-disruptive/abi-disruptive.transcript (v2, 1781 lines, cut at line 1714 (S hook hook cmd=echo src=simctl args=__END__))
+    b: out/p3/b/abi-disruptive-debug/abi-disruptive.transcript (v2, 351 lines, no __END__ marker)
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+    --- regs: store-only register summary differs (store-only registers (N7 summary): compared by tdiff, allow-list record entries apply (docs/p3-reference.md, docs/p3-fixes.md V5))
+        - regs.mbx A reg c4.DSET W=2 R=4   (allow-listed, side a)
+        - regs.mbx A reg c12.DSET W=2 R=4   (allow-listed, side a)
+        - regs.mbx A reg c20.DSET W=2 R=4   (allow-listed, side a)
+        - regs.mbx A reg c28.DSET W=2 R=4   (allow-listed, side a)
+        - regs.mbx A reg c36.DSET W=2 R=4   (allow-listed, side a)
+        - regs.mbx A reg c44.DSET W=2 R=4   (allow-listed, side a)
+        - regs.mbx A reg c52.DSET W=2 R=4   (allow-listed, side a)
+        - regs.mbx A reg c60.DSET W=2 R=4   (allow-listed, side a)
+    count ipc.d4c0 ipc-ack spurious: a 2, b 0 - allowed (allow-list line 51)
+    N17: __END__ marker only in a: tails are not comparable
+    --- stream hook: ONLY IN A (36 records)
+        - S hook cmd=echo src=simctl args=abi-probe   [a:L619]
+        - S hook-done cmd=echo src=simctl len=9 reply=abi-probe   [a:L620]
+        - S hook cmd=echo src=simctl args=lr09   [a:L636]
+        - S hook-done cmd=echo src=simctl len=4 reply=lr09   [a:L637]
+        - S hook cmd=echo src=simctl args=0123456789abcdef   [a:L653]
+        - S hook-done cmd=echo src=simctl len=16 reply=0123456789abcdef   [a:L654]
+        - S hook cmd=echo src=simctl args=A   [a:L670]
+        - S hook-done cmd=echo src=simctl len=1 reply=A   [a:L671]
+        - S hook cmd=echo src=simctl args=BB   [a:L687]
+        - S hook-done cmd=echo src=simctl len=2 reply=BB   [a:L688]
+        - S hook cmd=e src=simctl args=   [a:L704]
+        - S hook-done cmd=e src=simctl len=7 reply=unknown   [a:L705]
+        - S hook cmd=echo src=simctl args=yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy~   [a:L721]
+        - S hook-done cmd=echo src=simctl len=995 reply=yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy~   [a:L722]
+        - S hook cmd=echo src=simctl args=lr13   [a:L738]
+        - S hook-done cmd=echo src=simctl len=4 reply=lr13   [a:L739]
+        - S hook cmd=call src=simctl args=abi_echo%20ping   [a:L755]
+        - S hook-done cmd=call src=simctl len=15 reply=reply:pong:ping   [a:L789]
+        - S hook cmd=call src=simctl args=abi_closed%20x   [a:L805]
+        - S hook-done cmd=call src=simctl len=9 reply=no-server   [a:L824]
+        - S hook cmd=call src=simctl args=abi_nothere%20x   [a:L840]
+        - S hook-done cmd=call src=simctl len=9 reply=no-server   [a:L859]
+        - S hook cmd=echo src=simctl args=lr18   [a:L1559]
+        - S hook-done cmd=echo src=simctl len=4 reply=lr18   [a:L1560]
+        - S hook cmd=create-queue src=simctl args=AbiQueueNameWith31Characters_01%2064%204   [a:L1576]
+        - S hook-done cmd=create-queue src=simctl len=2 reply=ok   [a:L1578]
+        - S hook cmd=create-queue src=simctl args=AbiBigQ%20256%2032   [a:L1594]
+        - S hook-done cmd=create-queue src=simctl len=2 reply=ok   [a:L1596]
+        - S hook cmd=produce src=simctl args=TestQueue%201   [a:L1612]
+        - S hook-done cmd=produce src=simctl len=4 reply=ok%201   [a:L1614]
+        - S hook cmd=create-queue src=simctl args=AbiDestroyQ%2064%204   [a:L1630]
+        - S hook-done cmd=create-queue src=simctl len=2 reply=ok   [a:L1632]
+        - S hook cmd=ap-queue src=simctl args=AbiApQ%2064%208   [a:L1656]
+        - S hook-done cmd=ap-queue src=simctl len=2 reply=ok   [a:L1658]
+        - S hook cmd=create-queue src=simctl args=AbiApQ%2064%208   [a:L1674]
+        - S hook-done cmd=create-queue src=simctl len=2 reply=ok   [a:L1676]
+    --- stream hs: DIFFERENT (a 11 records, b 5 records, 6 changed)
+        @@ a#4 b#4 @@
+          S hs state=done why=ack base=ap:ipcbuf
+          S hs state=ready
+        - S hs state=idle why=link   [a:L898]
+        - S hs state=req   [a:L1264]
+        - S hs state=ringinfo base=ap:ipcbuf size=0xc000 n=0xfe esz=0x20   [a:L1286]
+        - S hs state=resp   [a:L1287]
+        - S hs state=done why=ack base=ap:ipcbuf   [a:L1299]
+        - S hs state=ready   [a:L1300]
+    --- stream iatu: DIFFERENT (a 90 records, b 10 records, 80 changed)
+        @@ a#9 b#9 @@
+          S win r=7 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok
+          S win r=8 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok
+        - S iatu-ready n=9   [a:L935]
+        - S win r=0 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok   [a:L935]
+        - S win r=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok   [a:L935]
+        - S win r=2 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok   [a:L935]
+        - S win r=3 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok   [a:L935]
+        - S win r=4 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok   [a:L935]
+        - S win r=5 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok   [a:L935]
+        - S win r=6 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok   [a:L935]
+        - S win r=7 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok   [a:L935]
+        - S win r=8 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok   [a:L935]
+        - S iatu-ready n=9   [a:L938]
+        - S win r=0 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok   [a:L938]
+        - S win r=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok   [a:L938]
+        - S win r=2 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok   [a:L938]
+        - S win r=3 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok   [a:L938]
+        - S win r=4 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok   [a:L938]
+        - S win r=5 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok   [a:L938]
+        - S win r=6 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok   [a:L938]
+        - S win r=7 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok   [a:L938]
+        - S win r=8 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok   [a:L938]
+        - S iatu-ready n=9   [a:L941]
+        - S win r=0 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok   [a:L941]
+        - S win r=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok   [a:L941]
+        - S win r=2 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok   [a:L941]
+        - S win r=3 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok   [a:L941]
+        - S win r=4 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok   [a:L941]
+        - S win r=5 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok   [a:L941]
+        - S win r=6 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok   [a:L941]
+        - S win r=7 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok   [a:L941]
+        - S win r=8 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok   [a:L941]
+        - S iatu-ready n=9   [a:L944]
+        - S win r=0 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok   [a:L944]
+        - S win r=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok   [a:L944]
+        - S win r=2 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok   [a:L944]
+        - S win r=3 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok   [a:L944]
+        - S win r=4 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok   [a:L944]
+        - S win r=5 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok   [a:L944]
+        - S win r=6 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok   [a:L944]
+        - S win r=7 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok   [a:L944]
+        - S win r=8 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok   [a:L944]
+        - S iatu-ready n=9   [a:L947]
+        - S win r=0 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok   [a:L947]
+        - S win r=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok   [a:L947]
+        - S win r=2 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok   [a:L947]
+        - S win r=3 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok   [a:L947]
+        - S win r=4 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok   [a:L947]
+        - S win r=5 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok   [a:L947]
+        - S win r=6 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok   [a:L947]
+        - S win r=7 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok   [a:L947]
+        - S win r=8 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok   [a:L947]
+        - S iatu-ready n=9   [a:L950]
+        - S win r=0 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok   [a:L950]
+        - S win r=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok   [a:L950]
+        - S win r=2 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok   [a:L950]
+        - S win r=3 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok   [a:L950]
+        - S win r=4 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok   [a:L950]
+        - S win r=5 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok   [a:L950]
+        - S win r=6 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok   [a:L950]
+        - S win r=7 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok   [a:L950]
+        - S win r=8 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok   [a:L950]
+        - S iatu-ready n=9   [a:L953]
+        - S win r=0 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok   [a:L953]
+        - S win r=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok   [a:L953]
+        - S win r=2 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok   [a:L953]
+        - S win r=3 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok   [a:L953]
+        - S win r=4 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok   [a:L953]
+        - S win r=5 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok   [a:L953]
+        - S win r=6 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok   [a:L953]
+        - S win r=7 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok   [a:L953]
+        - S win r=8 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok   [a:L953]
+        - S iatu-ready n=9   [a:L1185]
+        - S win r=0 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok   [a:L1185]
+        - S win r=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok   [a:L1185]
+        - S win r=2 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok   [a:L1185]
+        - S win r=3 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok   [a:L1185]
+        - S win r=4 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok   [a:L1185]
+        - S win r=5 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok   [a:L1185]
+        ... (diff truncated, --max-lines)
+    --- stream lipc.0x22231308: DIFFERENT (a 6 records, b 2 records, 4 changed)
+        @@ a#1 b#1 @@
+          S ipc-tx d=2 c=2 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+          S ipc-rx d=4 c=2 w=[0x22231308,0x0,0x0,0x0,0x10000021]
+        - S ipc-tx d=2 c=2 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]   [a:L1250]
+        - S ipc-rx d=4 c=2 w=[0x22231308,0x0,0x0,0x0,0x10000021]   [a:L1252]
+        - S ipc-tx d=2 c=2 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]   [a:L1689]
+        - S ipc-rx d=4 c=2 w=[0x22231308,0x0,0x0,0x0,0x10000021]   [a:L1691]
+    --- stream lipc.0x2223130a: DIFFERENT (a 5 records, b 3 records, 2 changed)
+        @@ a#2 b#2 @@
+          S ipc-tx d=2 c=2 w=[0x2223130a,0xc000,ap:ipcbuf.lo,ap:ipcbuf.hi,0xfe,0x20]
+          S ipc-rx d=4 c=2 w=[0x2223130a]
+        - S ipc-tx d=2 c=2 w=[0x2223130a,0xc000,ap:ipcbuf.lo,ap:ipcbuf.hi,0xfe,0x20]   [a:L1285]
+        - S ipc-rx d=4 c=2 w=[0x2223130a]   [a:L1288]
+    --- stream lq: DIFFERENT (a 12 records, b 2 records, 10 changed)
+        @@ a#1 b#1 @@
+          S lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+          S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+        - S lq op=ap-instance-drop why=link   [a:L897]
+        - S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5   [a:L1251]
+        - S lq op=create name=AbiQueueNameWith31Characters_01 idx=0x1 e_sz=0x40 e_cnt=0x4 addr=0x213c03000 wr=0x3   [a:L1577]
+        - S lq op=create name=AbiBigQ idx=0x2 e_sz=0x100 e_cnt=0x20 addr=0x213c04000 wr=0x3   [a:L1595]
+        - S lq op=produce name=TestQueue n=0x1 seq=0x0 wr=0x4   [a:L1613]
+        - S lq op=create name=AbiDestroyQ idx=0x3 e_sz=0x40 e_cnt=0x4 addr=0x213c07000 wr=0x3   [a:L1631]
+        - S lq op=destroy name=AbiDestroyQ idx=0x3 by=ap   [a:L1650]
+        - S lq op=create name=AbiApQ idx=0x0 e_sz=0x40 e_cnt=0x8 addr=ap:lqbuf+0x2000 wr=0x3 where=ap   [a:L1657]
+        - S lq op=create name=AbiApQ idx=0x4 e_sz=0x40 e_cnt=0x8 addr=0x213c08000 wr=0x3   [a:L1675]
+        - S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5   [a:L1690]
+    --- stream pci: DIFFERENT (a 29 records, b 7 records, 22 changed)
+        @@ a#6 b#6 @@
+          S msi-cfg en=1 mme=5 addr=its data=0x0
+          S link state=up cycle=1
+        - S msi-cfg en=0 mme=5 addr=its data=0x0   [a:L894]
+        - S link state=down cycle=1   [a:L895]
+        - S msi-cfg en=0 mme=5 addr=0x0 data=0x0   [a:L931]
+        - S pci-cmd mem=1 bme=0   [a:L932]
+        - S pci-cmd mem=0 bme=0   [a:L933]
+        - S pci-cmd mem=1 bme=0   [a:L934]
+        - S pci-cmd mem=0 bme=0   [a:L936]
+        - S pci-cmd mem=1 bme=0   [a:L937]
+        - S pci-cmd mem=0 bme=0   [a:L939]
+        - S pci-cmd mem=1 bme=0   [a:L940]
+        - S pci-cmd mem=0 bme=0   [a:L942]
+        - S pci-cmd mem=1 bme=0   [a:L943]
+        - S pci-cmd mem=0 bme=0   [a:L945]
+        - S pci-cmd mem=1 bme=0   [a:L946]
+        - S pci-cmd mem=0 bme=0   [a:L948]
+        - S pci-cmd mem=1 bme=0   [a:L949]
+        - S pci-cmd mem=0 bme=0   [a:L951]
+        - S pci-cmd mem=1 bme=0   [a:L952]
+        - S pci-cmd mem=1 bme=1   [a:L954]
+        - S msi-cfg en=0 mme=5 addr=its data=0x0   [a:L1219]
+        - S msi-cfg en=1 mme=5 addr=its data=0x0   [a:L1220]
+        - S link state=up cycle=2   [a:L1221]
+    --- stream rpmsg.v0x0: ONLY IN A (6 records)
+        - S rpmsg dir=a2v src=ape#1 dst=0x0 len=20 seq=+0 data=??0000000000000073696d5f63746c5f73767200   [a:L602]
+        - S ns side=v name=sim_ctl_svr addr=0x410   [a:L603]
+        - S rpmsg dir=v2a src=0x0 dst=ape#1 len=12 seq=+0 data=??0000000000000010040000   [a:L604]
+        - S rpmsg dir=a2v src=ape#2 dst=0x0 len=20 seq=+0 data=??0000000000000073696d5f63746c5f73767200   [a:L1697]
+        - S ns side=v name=sim_ctl_svr addr=0x410   [a:L1698]
+        - S rpmsg dir=v2a src=0x0 dst=ape#2 len=12 seq=+0 data=??0000000000000010040000   [a:L1699]
+    --- stream rpmsg.v0x410: ONLY IN A (37 records)
+        - S rpmsg dir=a2v src=ape#1 dst=0x410 len=22 seq=+1 data=??000000000000006563686f206162692d70726f6265   [a:L618]
+        - S rpmsg dir=v2a src=0x410 dst=ape#1 len=17 seq=+1 data=??000000000000006162692d70726f6265   [a:L621]
+        - S rpmsg dir=a2v src=ape#2 dst=0x410 len=17 seq=+0 data=??000000000000006563686f206c723039   [a:L635]
+        - S rpmsg dir=v2a src=0x410 dst=ape#2 len=12 seq=+0 data=??000000000000006c723039   [a:L638]
+        - S rpmsg dir=a2v src=ape#3 dst=0x410 len=29 seq=+0 data=??000000000000006563686f2030313233343536373839616263646566   [a:L652]
+        - S rpmsg dir=v2a src=0x410 dst=ape#3 len=24 seq=+0 data=??0000000000000030313233343536373839616263646566   [a:L655]
+        - S rpmsg dir=a2v src=ape#3 dst=0x410 len=14 seq=+1 data=??000000000000006563686f2041   [a:L669]
+        - S rpmsg dir=v2a src=0x410 dst=ape#3 len=9 seq=+1 data=??0000000000000041   [a:L672]
+        - S rpmsg dir=a2v src=ape#3 dst=0x410 len=15 seq=+2 data=??000000000000006563686f204242   [a:L686]
+        - S rpmsg dir=v2a src=0x410 dst=ape#3 len=10 seq=+2 data=??000000000000004242   [a:L689]
+        - S rpmsg dir=a2v src=ape#4 dst=0x410 len=9 seq=+0 data=??0000000000000065   [a:L703]
+        - S rpmsg dir=v2a src=0x410 dst=ape#4 len=15 seq=+0 data=??00000000000000756e6b6e6f776e   [a:L706]
+        - S rpmsg dir=a2v src=ape#4 dst=0x410 len=1008 seq=+1 data=??000000000000006563686f20797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979 lsha=cc127b30   [a:L720]
+        - S rpmsg dir=v2a src=0x410 dst=ape#4 len=1003 seq=+1 data=??000000000000007979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979 lsha=b4dba205   [a:L723]
+        - S rpmsg dir=a2v src=ape#5 dst=0x410 len=17 seq=+0 data=??000000000000006563686f206c723133   [a:L737]
+        - S rpmsg dir=v2a src=0x410 dst=ape#5 len=12 seq=+0 data=??000000000000006c723133   [a:L740]
+        - S rpmsg dir=a2v src=ape#6 dst=0x410 len=26 seq=+0 data=??0000000000000063616c6c206162695f6563686f2070696e67   [a:L754]
+        - S rpmsg dir=v2a src=0x410 dst=ape#6 len=23 seq=+0 data=??000000000000007265706c793a706f6e673a70696e67   [a:L790]
+        - S rpmsg dir=a2v src=ape#7 dst=0x410 len=25 seq=+0 data=??0000000000000063616c6c206162695f636c6f7365642078   [a:L804]
+        - S rpmsg dir=v2a src=0x410 dst=ape#7 len=17 seq=+0 data=??000000000000006e6f2d736572766572   [a:L825]
+        - S rpmsg dir=a2v src=ape#8 dst=0x410 len=26 seq=+0 data=??0000000000000063616c6c206162695f6e6f74686572652078   [a:L839]
+        - S rpmsg dir=v2a src=0x410 dst=ape#8 len=17 seq=+0 data=??000000000000006e6f2d736572766572   [a:L860]
+        - S rpmsg dir=a2v src=ape#1 dst=0x410 len=17 seq=+0 data=??000000000000006563686f206c723138   [a:L1558]
+        - S rpmsg dir=v2a src=0x410 dst=ape#1 len=12 seq=+0 data=??000000000000006c723138   [a:L1561]
+        - S rpmsg dir=a2v src=ape#9 dst=0x410 len=57 seq=+0 data=??000000000000006372656174652d71756575652041626951756575654e616d65576974683331436861726163746572735f30312036342034   [a:L1575]
+        - S rpmsg dir=v2a src=0x410 dst=ape#9 len=10 seq=+0 data=??000000000000006f6b   [a:L1579]
+        - S rpmsg dir=a2v src=ape#10 dst=0x410 len=35 seq=+0 data=??000000000000006372656174652d7175657565204162694269675120323536203332   [a:L1593]
+        - S rpmsg dir=v2a src=0x410 dst=ape#10 len=10 seq=+0 data=??000000000000006f6b   [a:L1597]
+        - S rpmsg dir=a2v src=ape#11 dst=0x410 len=27 seq=+0 data=??0000000000000070726f64756365205465737451756575652031   [a:L1611]
+        - S rpmsg dir=v2a src=0x410 dst=ape#11 len=12 seq=+0 data=??000000000000006f6b2031   [a:L1615]
+        - S rpmsg dir=a2v src=ape#12 dst=0x410 len=37 seq=+0 data=??000000000000006372656174652d71756575652041626944657374726f79512036342034   [a:L1629]
+        - S rpmsg dir=v2a src=0x410 dst=ape#12 len=10 seq=+0 data=??000000000000006f6b   [a:L1633]
+        - S rpmsg dir=a2v src=ape#2 dst=0x410 len=28 seq=+0 data=??0000000000000061702d7175657565204162694170512036342038   [a:L1655]
+        - S rpmsg dir=v2a src=0x410 dst=ape#2 len=10 seq=+0 data=??000000000000006f6b   [a:L1659]
+        - S rpmsg dir=a2v src=ape#13 dst=0x410 len=32 seq=+0 data=??000000000000006372656174652d7175657565204162694170512036342038   [a:L1673]
+        - S rpmsg dir=v2a src=0x410 dst=ape#13 len=10 seq=+0 data=??000000000000006f6b   [a:L1677]
+        - S rpmsg dir=a2v src=ape#3 dst=0x410 len=20 seq=+0 data=??000000000000006563686f205f5f454e445f5f   [a:L1713]
+    --- stream rpmsg.v0x411: ONLY IN A (17 records)
+        - S lrpc-call svc=abi_echo len=0x4   [a:L756]
+        - S rpmsg dir=v2a src=0x411 dst=ape#0 len=17 seq=+0 data=??000000000000006162695f6563686f00   [a:L757]
+        - S rpmsg dir=a2v src=ape#0 dst=0x411 len=12 seq=+0 data=??00000000000000{ape#1}   [a:L771]
+        - S ns side=ap name=abi_echo addr=ape#1   [a:L772]
+        - S rpmsg dir=v2a src=0x411 dst=ape#1 len=12 seq=+0 data=??0000000000000070696e67   [a:L773]
+        - S rpmsg dir=a2v src=ape#1 dst=0x411 len=17 seq=+0 data=??00000000000000706f6e673a70696e67   [a:L787]
+        - S lrpc-call-done svc=abi_echo status=ok len=0x9   [a:L788]
+        - S lrpc-call svc=abi_closed len=0x1   [a:L806]
+        - S rpmsg dir=v2a src=0x411 dst=ape#0 len=19 seq=+2 data=??000000000000006162695f636c6f73656400   [a:L807]
+        - S rpmsg dir=a2v src=ape#0 dst=0x411 len=12 seq=+0 data=??00000000000000ffffffff   [a:L821]
+        - S ns side=ap name=abi_closed addr=none   [a:L822]
+        - S lrpc-call-done svc=abi_closed status=no-server len=0x0   [a:L823]
+        - S lrpc-call svc=abi_nothere len=0x1   [a:L841]
+        - S rpmsg dir=v2a src=0x411 dst=ape#0 len=20 seq=+1 data=??000000000000006162695f6e6f746865726500   [a:L842]
+        - S rpmsg dir=a2v src=ape#0 dst=0x411 len=12 seq=+1 data=??00000000000000ffffffff   [a:L856]
+        - S ns side=ap name=abi_nothere addr=none   [a:L857]
+        - S lrpc-call-done svc=abi_nothere status=no-server len=0x0   [a:L858]
+    --- stream rsc: DIFFERENT (a 36 records, b 16 records, 20 changed)
+        @@ a#15 b#15 @@
+          S vdev-status from=0x3 to=0x7
+          S vdev-ready bufs=ap:rpmsgbuf len=0x80000 num=0x200 align=0x10
+        - S rsc-fields status=0x0 vring0.dma=ap:vring0 vring0.num=0x200 vring0.align=0x10 vring1.dma=ap:vring1 vring1.num=0x200 vring1.align=0x10 bufs_dma=ap:rpmsgbuf bufs_len=0x80000   [a:L871]
+        - S vdev-status from=0x7 to=0x0   [a:L872]
+        - S vdev-reset   [a:L873]
+        - S rsc-fields status=0x1 vring0.dma=ap:vring0 vring0.num=0x200 vring0.align=0x10 vring1.dma=ap:vring1 vring1.num=0x200 vring1.align=0x10 bufs_dma=ap:rpmsgbuf bufs_len=0x80000   [a:L875]
+        - S vdev-status from=0x0 to=0x1   [a:L876]
+        - S rsc-publish cycle=2 chans=template   [a:L1222]
+        - S a55 state=sent path=irq   [a:L1303]
+        - S a55 state=consumed path=irq   [a:L1304]
+        - S rsc-fields status=0x0   [a:L1523]
+        - S vdev-status from=0x0 to=0x0   [a:L1524]
+        - S vdev-reset   [a:L1525]
+        - S rsc-fields status=0x1   [a:L1527]
+        - S vdev-status from=0x0 to=0x1   [a:L1528]
+        - S rsc-fields status=0x3   [a:L1530]
+        - S vdev-status from=0x1 to=0x3   [a:L1531]
+        - S vq-setup q=0 ring=ap:vring0 num=0x200 align=0x10   [a:L1536]
+        - S vq-setup q=1 ring=ap:vring1 num=0x200 align=0x10   [a:L1541]
+        - S rsc-fields status=0x7 vring0.dma=ap:vring0 vring0.num=0x200 vring0.align=0x10 vring1.dma=ap:vring1 vring1.num=0x200 vring1.align=0x10 bufs_dma=ap:rpmsgbuf bufs_len=0x80000   [a:L1545]
+        - S vdev-status from=0x3 to=0x7   [a:L1546]
+        - S vdev-ready bufs=ap:rpmsgbuf len=0x80000 num=0x200 align=0x10   [a:L1547]
+    --- count ipc.d2c0 kick-word w=[0x1]: a 26, b 1
+    --- count ipc.d2c0 kick-word w=[0x2]: a 25, b 0
+    --- count ipc.d4c0 notify-word w=[0x1]: a 24, b 0
+    --- count ipc.d4c2 ipc-ack: a 6, b 2
+    --- count pci msi v=11: a 26, b 1
+    --- count pci msi v=13: a 7, b 3
+    --- count pci msi v=22: a 4, b 1
+    --- count vq0 kick q=0: a 26, b 1
+    --- count vq0 notify q=0: a 24, b 0
+    --- count vq0 vq-used q=0: a 24, b 0
+    --- count vq1 kick q=1: a 25, b 0
+    --- count vq1 vq-used q=1: a 24, b 0
+    === summary
+    streams: 8 compared, 1 identical, 7 different, 4 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    regs: a 8, b 0 records, 8 difference(s) allow-listed, 0 counted
+    counts: 13 keys, 0 identical, 1 allow-listed, 0 within batching tolerance, 12 different (link cycles a 2, b 1)
+    N16: a55 path a=irq,irq b=irq
+    allow-list: 2 entries used, 2 unused
+      unused line 47: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 48: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             378      144   *
+      N10 iatu-commit (folded into snapshots)                    27        9   *
+      N10 mailbox SEND/DR access (decoded messages compared)      184       40   *
+      N10 rsc field write (folded into snapshots)                12        6   *
+      N10 rsc read (dropped)                                    451       56   *
+      N12 ipc-ack                                                 8        2   *
+      N12 kick                                                   51        1   *
+      N12 kick word (ipc-tx on the kick ring)                    51        1   *
+      N12 msi                                                    37        5   *
+      N12 notify                                                 24        0   *
+      N12 notify word (ipc-rx on (4,0))                          24        0   *
+      N12 vq-used                                                48        0   *
+      N13 collapsed repeat                                        2        0   *
+      N14 AP ns reply address rewritten                           1        0   *
+      N14 seqno masked                                           49        0   *
+      N5 seqno epoch restarted                                    6        0   *
+      N6 coalesced reads (xN dropped)                             9        0   *
+      N7 class B                                                  2        0   *
+      N7 msi-mask                                               154       50   *
+      N7 store-only access (summarised)                          48        0   *
+      N7 store-only register (regs info, not compared)            8        0   *
+      cut-dropped-lines                                          69        0   *
+      lqtbl write (decoded by lq events)                          6        0   *
+    verdict: DIFFERENT (161 difference(s))
+
+--- summary (a-bd)
+boot             ok / not checked
+stdout           ONLY IN A
+exit code        n/a
+payload_rc       ONLY IN A
+strace           n/a
+abi results      ONLY IN A
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          skipped
+transcript       DIFFERENT (161 difference(s); streams: 8 compared, 1 identical, 7 different, 4 one-sided (+0 allowed), 0 skipped (N16))
+verdict: FAIL

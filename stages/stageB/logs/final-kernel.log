@@ -137,3 +137,199 @@ detail: debug: 6.12.58-stageb-debug Image 447619d3eb9f60da (up-to-date)
 #   [13:06:57] UP-TO-DATE 6.12.58-stageb-debug
 #   [13:06:58] kernel build: OK (UP-TO-DATE 6.12.58-stageb-debug)
 #   detail: debug: 6.12.58-stageb-debug Image 447619d3eb9f60da (up-to-date)
+# 2026-12-11T15:53:55Z run-all: UP-TO-DATE, step skipped; output of the check:
+#   # run-all.sh step kernel 2026-12-11T15:53:38Z force=0
+#   [15:53:38] kernel build: variant=base mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-base-last-run.log)
+#   [15:53:38] stage B kernel build: variant=base mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [15:53:38] config: gki-like.fragment body is identical to the stage A original
+#   [15:53:38] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [15:53:42] config: merged gki-like.fragment stageb.fragment ; 208 values redefined by a later fragment
+#   [15:53:45] config: all 344 asserted options took effect
+#   [15:53:45] config: 1133 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [15:53:45] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb" 
+#   [15:53:45] up to date: configuration, source and toolchain unchanged since the last build (stamp b1c7451ea66b4018611e2f790ec86a69a41cb3790e6a6382bba44d1b309e34f5)
+#   [15:53:47] extmod-check: psl_extcheck.ko built against /kbuild/out-base, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64'
+#   [15:53:47] UP-TO-DATE 6.12.58-stageb
+#   [15:53:47] kernel build: OK (UP-TO-DATE 6.12.58-stageb)
+#   detail: base: 6.12.58-stageb Image 08bb4f0faba27334 (up-to-date)
+#   [15:53:47] kernel build: variant=debug mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-debug-last-run.log)
+#   [15:53:47] stage B kernel build: variant=debug mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [15:53:47] config: gki-like.fragment body is identical to the stage A original
+#   [15:53:47] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [15:53:50] config: merged gki-like.fragment stageb.fragment debug.fragment ; 238 values redefined by a later fragment
+#   [15:53:53] config: all 377 asserted options took effect
+#   [15:53:53] config: 1178 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [15:53:53] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb-debug" 
+#   [15:53:53] up to date: configuration, source and toolchain unchanged since the last build (stamp d944c7728413efbc9dde96c481e1aeb72b33834d35c245ddecd877c3e8d181a3)
+#   [15:53:55] extmod-check: psl_extcheck.ko built against /kbuild/out-debug, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64'
+#   [15:53:55] UP-TO-DATE 6.12.58-stageb-debug
+#   [15:53:55] kernel build: OK (UP-TO-DATE 6.12.58-stageb-debug)
+#   detail: debug: 6.12.58-stageb-debug Image 447619d3eb9f60da (up-to-date)
+# 2026-12-11T17:31:44Z run-all: UP-TO-DATE, step skipped; output of the check:
+#   # run-all.sh step kernel 2026-12-11T17:31:19Z force=0
+#   [17:31:19] kernel build: variant=base mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-base-last-run.log)
+#   [17:31:19] stage B kernel build: variant=base mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [17:31:19] config: gki-like.fragment body is identical to the stage A original
+#   [17:31:20] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [17:31:29] config: merged gki-like.fragment stageb.fragment ; 208 values redefined by a later fragment
+#   [17:31:34] config: all 344 asserted options took effect
+#   [17:31:34] config: 1133 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [17:31:34] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb" 
+#   [17:31:34] up to date: configuration, source and toolchain unchanged since the last build (stamp b1c7451ea66b4018611e2f790ec86a69a41cb3790e6a6382bba44d1b309e34f5)
+#   [17:31:35] extmod-check: psl_extcheck.ko built against /kbuild/out-base, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64'
+#   [17:31:35] UP-TO-DATE 6.12.58-stageb
+#   [17:31:35] kernel build: OK (UP-TO-DATE 6.12.58-stageb)
+#   detail: base: 6.12.58-stageb Image 08bb4f0faba27334 (up-to-date)
+#   [17:31:35] kernel build: variant=debug mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-debug-last-run.log)
+#   [17:31:35] stage B kernel build: variant=debug mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [17:31:35] config: gki-like.fragment body is identical to the stage A original
+#   [17:31:35] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [17:31:39] config: merged gki-like.fragment stageb.fragment debug.fragment ; 238 values redefined by a later fragment
+#   [17:31:43] config: all 377 asserted options took effect
+#   [17:31:43] config: 1178 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [17:31:43] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb-debug" 
+#   [17:31:43] up to date: configuration, source and toolchain unchanged since the last build (stamp d944c7728413efbc9dde96c481e1aeb72b33834d35c245ddecd877c3e8d181a3)
+#   [17:31:44] extmod-check: psl_extcheck.ko built against /kbuild/out-debug, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64'
+#   [17:31:44] UP-TO-DATE 6.12.58-stageb-debug
+#   [17:31:44] kernel build: OK (UP-TO-DATE 6.12.58-stageb-debug)
+#   detail: debug: 6.12.58-stageb-debug Image 447619d3eb9f60da (up-to-date)
+# 2026-12-11T17:52:19Z run-all: UP-TO-DATE, step skipped; output of the check:
+#   # run-all.sh step kernel 2026-12-11T17:52:03Z force=0
+#   [17:52:03] kernel build: variant=base mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-base-last-run.log)
+#   [17:52:03] stage B kernel build: variant=base mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [17:52:03] config: gki-like.fragment body is identical to the stage A original
+#   [17:52:04] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [17:52:07] config: merged gki-like.fragment stageb.fragment ; 208 values redefined by a later fragment
+#   [17:52:10] config: all 344 asserted options took effect
+#   [17:52:10] config: 1133 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [17:52:10] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb" 
+#   [17:52:10] up to date: configuration, source and toolchain unchanged since the last build (stamp b1c7451ea66b4018611e2f790ec86a69a41cb3790e6a6382bba44d1b309e34f5)
+#   [17:52:11] extmod-check: psl_extcheck.ko built against /kbuild/out-base, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64'
+#   [17:52:11] UP-TO-DATE 6.12.58-stageb
+#   [17:52:11] kernel build: OK (UP-TO-DATE 6.12.58-stageb)
+#   detail: base: 6.12.58-stageb Image 08bb4f0faba27334 (up-to-date)
+#   [17:52:11] kernel build: variant=debug mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-debug-last-run.log)
+#   [17:52:11] stage B kernel build: variant=debug mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [17:52:11] config: gki-like.fragment body is identical to the stage A original
+#   [17:52:12] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [17:52:14] config: merged gki-like.fragment stageb.fragment debug.fragment ; 238 values redefined by a later fragment
+#   [17:52:17] config: all 377 asserted options took effect
+#   [17:52:17] config: 1178 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [17:52:17] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb-debug" 
+#   [17:52:17] up to date: configuration, source and toolchain unchanged since the last build (stamp d944c7728413efbc9dde96c481e1aeb72b33834d35c245ddecd877c3e8d181a3)
+#   [17:52:18] extmod-check: psl_extcheck.ko built against /kbuild/out-debug, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64'
+#   [17:52:18] UP-TO-DATE 6.12.58-stageb-debug
+#   [17:52:18] kernel build: OK (UP-TO-DATE 6.12.58-stageb-debug)
+#   detail: debug: 6.12.58-stageb-debug Image 447619d3eb9f60da (up-to-date)
+# 2026-12-11T18:19:48Z run-all: UP-TO-DATE, step skipped; output of the check:
+#   # run-all.sh step kernel 2026-12-11T18:19:27Z force=0
+#   [18:19:27] kernel build: variant=base mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-base-last-run.log)
+#   [18:19:27] stage B kernel build: variant=base mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [18:19:27] config: gki-like.fragment body is identical to the stage A original
+#   [18:19:27] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [18:19:32] config: merged gki-like.fragment stageb.fragment ; 208 values redefined by a later fragment
+#   [18:19:36] config: all 344 asserted options took effect
+#   [18:19:36] config: 1133 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [18:19:36] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb" 
+#   [18:19:36] up to date: configuration, source and toolchain unchanged since the last build (stamp b1c7451ea66b4018611e2f790ec86a69a41cb3790e6a6382bba44d1b309e34f5)
+#   [18:19:37] extmod-check: psl_extcheck.ko built against /kbuild/out-base, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64'
+#   [18:19:37] UP-TO-DATE 6.12.58-stageb
+#   [18:19:37] kernel build: OK (UP-TO-DATE 6.12.58-stageb)
+#   detail: base: 6.12.58-stageb Image 08bb4f0faba27334 (up-to-date)
+#   [18:19:38] kernel build: variant=debug mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-debug-last-run.log)
+#   [18:19:38] stage B kernel build: variant=debug mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [18:19:38] config: gki-like.fragment body is identical to the stage A original
+#   [18:19:38] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [18:19:42] config: merged gki-like.fragment stageb.fragment debug.fragment ; 238 values redefined by a later fragment
+#   [18:19:46] config: all 377 asserted options took effect
+#   [18:19:46] config: 1178 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [18:19:46] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb-debug" 
+#   [18:19:46] up to date: configuration, source and toolchain unchanged since the last build (stamp d944c7728413efbc9dde96c481e1aeb72b33834d35c245ddecd877c3e8d181a3)
+#   [18:19:48] extmod-check: psl_extcheck.ko built against /kbuild/out-debug, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64'
+#   [18:19:48] UP-TO-DATE 6.12.58-stageb-debug
+#   [18:19:48] kernel build: OK (UP-TO-DATE 6.12.58-stageb-debug)
+#   detail: debug: 6.12.58-stageb-debug Image 447619d3eb9f60da (up-to-date)
+# 2026-12-11T18:22:57Z run-all: UP-TO-DATE, step skipped; output of the check:
+#   # run-all.sh step kernel 2026-12-11T18:22:37Z force=0
+#   [18:22:37] kernel build: variant=base mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-base-last-run.log)
+#   [18:22:37] stage B kernel build: variant=base mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [18:22:37] config: gki-like.fragment body is identical to the stage A original
+#   [18:22:37] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [18:22:41] config: merged gki-like.fragment stageb.fragment ; 208 values redefined by a later fragment
+#   [18:22:45] config: all 344 asserted options took effect
+#   [18:22:45] config: 1133 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [18:22:45] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb" 
+#   [18:22:45] up to date: configuration, source and toolchain unchanged since the last build (stamp b1c7451ea66b4018611e2f790ec86a69a41cb3790e6a6382bba44d1b309e34f5)
+#   [18:22:46] extmod-check: psl_extcheck.ko built against /kbuild/out-base, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64'
+#   [18:22:46] UP-TO-DATE 6.12.58-stageb
+#   [18:22:46] kernel build: OK (UP-TO-DATE 6.12.58-stageb)
+#   detail: base: 6.12.58-stageb Image 08bb4f0faba27334 (up-to-date)
+#   [18:22:46] kernel build: variant=debug mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-debug-last-run.log)
+#   [18:22:47] stage B kernel build: variant=debug mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [18:22:47] config: gki-like.fragment body is identical to the stage A original
+#   [18:22:47] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [18:22:51] config: merged gki-like.fragment stageb.fragment debug.fragment ; 238 values redefined by a later fragment
+#   [18:22:55] config: all 377 asserted options took effect
+#   [18:22:55] config: 1178 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [18:22:55] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb-debug" 
+#   [18:22:55] up to date: configuration, source and toolchain unchanged since the last build (stamp d944c7728413efbc9dde96c481e1aeb72b33834d35c245ddecd877c3e8d181a3)
+#   [18:22:57] extmod-check: psl_extcheck.ko built against /kbuild/out-debug, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64'
+#   [18:22:57] UP-TO-DATE 6.12.58-stageb-debug
+#   [18:22:57] kernel build: OK (UP-TO-DATE 6.12.58-stageb-debug)
+#   detail: debug: 6.12.58-stageb-debug Image 447619d3eb9f60da (up-to-date)
+# 2026-12-11T19:30:44Z run-all: UP-TO-DATE, step skipped; output of the check:
+#   # run-all.sh step kernel 2026-12-11T19:30:28Z force=0
+#   [19:30:28] kernel build: variant=base mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-base-last-run.log)
+#   [19:30:28] stage B kernel build: variant=base mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [19:30:28] config: gki-like.fragment body is identical to the stage A original
+#   [19:30:28] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [19:30:32] config: merged gki-like.fragment stageb.fragment ; 208 values redefined by a later fragment
+#   [19:30:34] config: all 344 asserted options took effect
+#   [19:30:34] config: 1133 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [19:30:34] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb" 
+#   [19:30:34] up to date: configuration, source and toolchain unchanged since the last build (stamp b1c7451ea66b4018611e2f790ec86a69a41cb3790e6a6382bba44d1b309e34f5)
+#   [19:30:35] extmod-check: psl_extcheck.ko built against /kbuild/out-base, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64'
+#   [19:30:35] UP-TO-DATE 6.12.58-stageb
+#   [19:30:36] kernel build: OK (UP-TO-DATE 6.12.58-stageb)
+#   detail: base: 6.12.58-stageb Image 08bb4f0faba27334 (up-to-date)
+#   [19:30:36] kernel build: variant=debug mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-debug-last-run.log)
+#   [19:30:36] stage B kernel build: variant=debug mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [19:30:36] config: gki-like.fragment body is identical to the stage A original
+#   [19:30:36] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [19:30:39] config: merged gki-like.fragment stageb.fragment debug.fragment ; 238 values redefined by a later fragment
+#   [19:30:42] config: all 377 asserted options took effect
+#   [19:30:42] config: 1178 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [19:30:42] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb-debug" 
+#   [19:30:42] up to date: configuration, source and toolchain unchanged since the last build (stamp d944c7728413efbc9dde96c481e1aeb72b33834d35c245ddecd877c3e8d181a3)
+#   [19:30:44] extmod-check: psl_extcheck.ko built against /kbuild/out-debug, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64'
+#   [19:30:44] UP-TO-DATE 6.12.58-stageb-debug
+#   [19:30:44] kernel build: OK (UP-TO-DATE 6.12.58-stageb-debug)
+#   detail: debug: 6.12.58-stageb-debug Image 447619d3eb9f60da (up-to-date)
+# 2026-12-11T20:15:19Z run-all: UP-TO-DATE, step skipped; output of the check:
+#   # run-all.sh step kernel 2026-12-11T20:14:11Z force=1
+#   [20:14:11] kernel build: variant=base mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-base-last-run.log)
+#   [20:14:13] stage B kernel build: variant=base mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [20:14:13] config: gki-like.fragment body is identical to the stage A original
+#   [20:14:14] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [20:14:32] config: merged gki-like.fragment stageb.fragment ; 208 values redefined by a later fragment
+#   [20:14:44] config: all 344 asserted options took effect
+#   [20:14:44] config: 1133 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [20:14:44] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb" 
+#   [20:14:44] up to date: configuration, source and toolchain unchanged since the last build (stamp b1c7451ea66b4018611e2f790ec86a69a41cb3790e6a6382bba44d1b309e34f5)
+#   [20:14:48] extmod-check: psl_extcheck.ko built against /kbuild/out-base, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64'
+#   [20:14:48] UP-TO-DATE 6.12.58-stageb
+#   [20:14:49] kernel build: OK (UP-TO-DATE 6.12.58-stageb)
+#   detail: base: 6.12.58-stageb Image 08bb4f0faba27334 (up-to-date)
+#   [20:14:49] kernel build: variant=debug mode=all jobs=4 (log: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/kernel-build-debug-last-run.log)
+#   [20:14:51] stage B kernel build: variant=debug mode=all linux-6.12.58 jobs=4 Debian clang version 19.1.7 (3+b1)
+#   [20:14:51] config: gki-like.fragment body is identical to the stage A original
+#   [20:14:52] source: /kbuild/linux-6.12.58 present; tarball sha256 matches the one verified earlier (5f1c4c546660a6a81046fdfa6195306bad2c8d17c0d69876dc100a85ad4613ac)
+#   [20:15:03] config: merged gki-like.fragment stageb.fragment debug.fragment ; 238 values redefined by a later fragment
+#   [20:15:14] config: all 377 asserted options took effect
+#   [20:15:14] config: 1178 options =y, 7 =m: VIRTIO_BLK VIRTIO_CONSOLE VIRTIO_PCI_LIB VIRTIO_PCI_LIB_LEGACY VIRTIO_PCI RPMSG_NS RPMSG_VIRTIO 
+#   [20:15:14] config: CONFIG_CC_VERSION_TEXT="Debian clang version 19.1.7 (3+b1)" CONFIG_LOCALVERSION="-stageb-debug" 
+#   [20:15:14] up to date: configuration, source and toolchain unchanged since the last build (stamp d944c7728413efbc9dde96c481e1aeb72b33834d35c245ddecd877c3e8d181a3)
+#   [20:15:18] extmod-check: psl_extcheck.ko built against /kbuild/out-debug, vermagic '6.12.58-stageb-debug SMP preempt mod_unload modversions aarch64'
+#   [20:15:18] UP-TO-DATE 6.12.58-stageb-debug
+#   [20:15:19] kernel build: OK (UP-TO-DATE 6.12.58-stageb-debug)
+#   detail: debug: 6.12.58-stageb-debug Image 447619d3eb9f60da (up-to-date)

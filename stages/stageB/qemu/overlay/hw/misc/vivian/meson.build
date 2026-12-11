@@ -17,6 +17,7 @@ vivian_ss.add(files(
   'vivian-hooks.c',
   'vivian-vspace.c',
   'vivian-dw.c',
+  'vivian-hdma.c',
   'vivian-mbox.c',
   'vivian-ipc.c',
   'vivian-pm.c',
@@ -28,6 +29,8 @@ vivian_ss.add(files(
   'vivian-literpc.c',
   'vivian-svc-tracking.c',
   'vivian-svc-simctl.c',
+  'vivian-svc-sensor.c',
+  'vivian-tsync.c',
   'vivian-lq.c',
 ))
 

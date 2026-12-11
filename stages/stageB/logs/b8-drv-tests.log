@@ -1,0 +1,27 @@
+# B8 driver tests, final module build (2026-12-11T16:45:59Z); QEMU binary binary sha256 3810083ae5cb0f8a
+== b sensor-load:  sensor-load: PASS
+== b sensor-smoke: sensor-smoke: 41 checks, 0 failed
+== b sensor-abi:   31 ok, 0 not ok; # summary: 31 cases, 0 not ok, 3 skipped by gate
+== b sensor-cycle: sns-cycle: RESULT pass=21 fail=0
+   kernel problem scan lines: load 0 abi 0 cycle 0
+== c sensor-load:  sensor-load: PASS
+== c sensor-smoke: sensor-smoke: 41 checks, 0 failed
+== c sensor-abi:   31 ok, 0 not ok; # summary: 31 cases, 0 not ok, 3 skipped by gate
+== c sensor-cycle: sns-cycle: RESULT pass=21 fail=0
+   kernel problem scan lines: load 0 abi 5 cycle 0
+== b sensor-abi --traps,--multi-open,--strict-errno: 31 ok, 0 not ok; # summary: 31 cases, 0 not ok, 1 skipped by gate
+== c sensor-abi --traps,--multi-open,--strict-errno: 31 ok, 0 not ok; # summary: 31 cases, 0 not ok, 1 skipped by gate
+   full TAP b == c byte-identical
+== determinism (run 1 vs rerun, raw transcript + TAP)
+   b sensor-abi: byte-identical (6805 transcript lines)
+   c sensor-abi: byte-identical (6805 transcript lines)
+== TAP a/b/c (default arguments)
+   a == b byte-identical
+   a == c byte-identical
+== tdiff --semantic --batch-tolerance a vs b (sensor-abi): streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16) verdict: IDENTICAL 
+== tdiff --semantic a vs b (sensor-smoke): streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16) verdict: IDENTICAL 
+== tdiff --semantic --batch-tolerance a vs c (sensor-abi): streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16) verdict: IDENTICAL 
+== tdiff --semantic a vs c (sensor-smoke): streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16) verdict: IDENTICAL 
+== b debug kernel (KASAN / KFENCE / lockdep / kmemleak / DMA-API / UBSAN), final build
+sensor-abi --traps,--multi-open,--strict-errno: 31 ok, 0 not ok; kernel problem scan lines 0 (logs/b8-b-sensor-abi-debug.log)
+sensor-cycle: sns-cycle: RESULT pass=22 fail=0; PASS kmemleak: no unreferenced object; kernel problem scan lines 1 (logs/b8-b-sensor-cycle-debug.log)

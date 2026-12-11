@@ -1,0 +1,11 @@
+# run-all.sh step b6-debug 2026-12-11T20:01:43Z force=0
+bd conc rep1: runner exit 0
+bd errors rep1: runner exit 0
+bd xfer rep1: runner exit 0
+bd align rep1: runner exit 0
+xfer: results: 75 RESULT lines, 75 status=ok, 6 checks, 0 bad checks; kernel problem lines 0, user output = b
+conc: results: 48 RESULT lines, 48 status=ok, 1 checks, 0 bad checks; kernel problem lines 0
+errors: results: 13 RESULT lines, 9 status=ok, 1 checks, 0 bad checks; kernel problem lines 0, user output = b
+align: results: 52 RESULT lines, 52 status=ok, 27 checks, 0 bad checks; kernel problem lines 0
+detail: debug kernel: 4/4 runs PASS with no kernel problem line (KASAN / lockdep / kmemleak / UBSAN / DMA-API scan)
+detail: xfer kernel-problems=0, user output = b, conc kernel-problems=0, errors kernel-problems=0, user output = b, align kernel-problems=0

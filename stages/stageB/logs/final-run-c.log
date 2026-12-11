@@ -1,34 +1,34 @@
-# run-all.sh step run-c 2026-12-11T13:11:32Z force=1
-# final-c.sh 2026-12-11T13:13:19Z names: scenario-static scenario-dl scenario-vendor scenario-vendor-sysext abi-common cli scenario-static-topo2 abi-disruptive abi-exhaustive stack
+# run-all.sh step run-c 2026-12-11T20:25:29Z force=1
+# final-c.sh 2026-12-11T20:28:08Z names: scenario-static scenario-dl scenario-vendor scenario-vendor-sysext abi-common cli scenario-static-topo2 abi-disruptive abi-exhaustive stack
 scenario-static          verdict: DETERMINISTIC
-    run out/p3/c/scenario-static: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
-    run out/p3/c/scenario-static/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
+    run out/p3/c/scenario-static: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 92ab56b4dfac112a
+    run out/p3/c/scenario-static/rerun: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 92ab56b4dfac112a
 scenario-dl              verdict: DETERMINISTIC
-    run out/p3/c/scenario-dl: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
-    run out/p3/c/scenario-dl/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
+    run out/p3/c/scenario-dl: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 92ab56b4dfac112a
+    run out/p3/c/scenario-dl/rerun: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 92ab56b4dfac112a
 scenario-vendor          verdict: DETERMINISTIC
-    run out/p3/c/scenario-vendor: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 41df778091041f0f
-    run out/p3/c/scenario-vendor/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 41df778091041f0f
+    run out/p3/c/scenario-vendor: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 ed7da6c0f4f9ffee
+    run out/p3/c/scenario-vendor/rerun: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 ed7da6c0f4f9ffee
 scenario-vendor-sysext   verdict: DETERMINISTIC
-    run out/p3/c/scenario-vendor-sysext: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 ad6b9e80bd1bcb98
-    run out/p3/c/scenario-vendor-sysext/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 ad6b9e80bd1bcb98
+    run out/p3/c/scenario-vendor-sysext: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 5acb8b76aa4850ec
+    run out/p3/c/scenario-vendor-sysext/rerun: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 5acb8b76aa4850ec
 abi-common               verdict: DETERMINISTIC
-    run out/p3/c/abi-common: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 0913b304b939bf2a
-    run out/p3/c/abi-common/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 0913b304b939bf2a
+    run out/p3/c/abi-common: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 8573ca846f7705ac
+    run out/p3/c/abi-common/rerun: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 8573ca846f7705ac
 cli                      verdict: DETERMINISTIC
-    run out/p3/c/cli: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 5167d1bea46b994c
-    run out/p3/c/cli/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 5167d1bea46b994c
+    run out/p3/c/cli: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 14fbbc5190173ebe
+    run out/p3/c/cli/rerun: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 14fbbc5190173ebe
 scenario-static-topo2    verdict: DETERMINISTIC
-    run out/p3/c/scenario-static-topo2: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
-    run out/p3/c/scenario-static-topo2/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
+    run out/p3/c/scenario-static-topo2: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 92ab56b4dfac112a
+    run out/p3/c/scenario-static-topo2/rerun: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 92ab56b4dfac112a
 abi-disruptive           verdict: DETERMINISTIC
-    run out/p3/c/abi-disruptive: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 0913b304b939bf2a
-    run out/p3/c/abi-disruptive/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 0913b304b939bf2a
+    run out/p3/c/abi-disruptive: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 8573ca846f7705ac
+    run out/p3/c/abi-disruptive/rerun: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 8573ca846f7705ac
 abi-exhaustive           verdict: DETERMINISTIC
-    run out/p3/c/abi-exhaustive: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 d8adfe362820bf17
-    run out/p3/c/abi-exhaustive/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 d8adfe362820bf17
+    run out/p3/c/abi-exhaustive: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 963ab85d2679f586
+    run out/p3/c/abi-exhaustive/rerun: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 963ab85d2679f586
 stack                    verdict: DETERMINISTIC
-    run out/p3/c/stack: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 ffb0de777b8920d4
-    run out/p3/c/stack/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 ffb0de777b8920d4
+    run out/p3/c/stack: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 a0a11ce9d3652f26
+    run out/p3/c/stack/rerun: [bringup] verdict=PASS binary sha256 831d5d9dd9da2333 sha256 a0a11ce9d3652f26
 detail: 10 names x 2 runs: 20/20 verdict=PASS, 10/10 deterministic; stack: pass=115 fail=0 -> logs/final-c-final.log
 detail: reproduction: 190/190 files identical to the previous run, 0 different, 0 only before, 0 only now -> logs/final-c-reproduction.log

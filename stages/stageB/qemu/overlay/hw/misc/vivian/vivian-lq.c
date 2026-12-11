@@ -40,6 +40,7 @@
 #include "vivian-ipc.h"
 #include "vivian-vspace.h"
 #include "vivian-lq.h"
+#include "vivian-tsync.h"
 #include <math.h>
 
 #define MOD "vivian-lq"
@@ -68,6 +69,7 @@ typedef struct LqQueue {
     uint32_t e_sz, e_cnt;
     uint64_t va, size;
     uint32_t seq;               /* produce-hook sequence (not the producer's) */
+    bool ext;                   /* buffer at a caller-given V address (create_at) */
 } LqQueue;
 
 typedef struct LqApQueue {
@@ -383,6 +385,83 @@ static void lq_tbl_put(VivianLQ *lq, unsigned idx, const LqQueue *q)
 
 /* ------------------------------------------------------ COPRO queues */
 
+/*
+ * Queue with its buffer at the fixed V address va (RAM outside the COPRO
+ * queue area, e.g. the sensor-hub SRAM). Unlike vivian_lq_create() an
+ * existing queue of that name is re-registered when geometry or address
+ * differ (buffer zeroed, wr_idx 3, entry rewritten).
+ */
+int vivian_lq_create_at(VivianLQ *lq, const char *name, uint32_t e_sz,
+                        uint32_t e_cnt, uint64_t va)
+{
+    VivianLog *log = lq->s->log;
+    g_autofree char *en = lq_esc(name ? name : "");
+    uint64_t size = lq_qsize(e_sz, e_cnt);
+    bool rewrite = false;
+    LqQueue *q;
+    uint8_t *buf;
+    int idx;
+
+    if (!lq_name_ok(name) || e_sz == 0 || e_cnt == 0 || (va & 0x3f) ||
+        !vivian_vspace_ram_ptr(lq->s->vspace, va, size)) {
+        VLOG_X(log, VIVIAN_STREAM_LQ, "lq-create-invalid",
+               "name=%s e_sz=0x%x e_cnt=0x%x addr=0x%" PRIx64 " ext=1", en,
+               e_sz, e_cnt, va);
+        return -EINVAL;
+    }
+    idx = lq_find(lq, name, false);
+    if (idx >= 0) {
+        q = &lq->q[idx];
+        if (q->ext && !q->cleared && q->e_sz == e_sz && q->e_cnt == e_cnt &&
+            q->va == va) {
+            VLOG_S(log, VIVIAN_STREAM_LQ, "lq", "op=create name=%s idx=0x%x "
+                   "e_sz=0x%x e_cnt=0x%x addr=0x%" PRIx64 " reuse=1 ext=1",
+                   en, idx, q->e_sz, q->e_cnt, q->va);
+            return idx;
+        }
+        if (!q->ext) {
+            /* the name belongs to a queue of the COPRO buffer area */
+            VLOG_X(log, VIVIAN_STREAM_LQ, "lq-create-invalid",
+                   "name=%s why=not-ext", en);
+            return -EINVAL;
+        }
+        rewrite = true;
+    } else {
+        for (idx = 0; idx < VIVIAN_LQ_ENTRIES && lq->q[idx].used; idx++) {
+            /* first unused entry */
+        }
+        if (idx == VIVIAN_LQ_ENTRIES) {
+            VLOG_X(log, VIVIAN_STREAM_LQ, "lq-full",
+                   "name=%s e_sz=0x%x e_cnt=0x%x entries=full", en, e_sz,
+                   e_cnt);
+            return -ENOSPC;
+        }
+        q = &lq->q[idx];
+        memset(q, 0, sizeof(*q));
+        q->used = true;
+        q->ext = true;
+        g_strlcpy(q->name, name, sizeof(q->name));
+    }
+    q->e_sz = e_sz;
+    q->e_cnt = e_cnt;
+    q->va = va;
+    q->size = size;
+    q->cleared = false;
+
+    buf = lq_buf(lq, q);
+    if (buf) {
+        memset(buf, 0, size);
+        lq_set_wr(buf, VIVIAN_LQ_INIT_WR_IDX);
+    }
+    smp_wmb();
+    lq_tbl_put(lq, idx, q);
+    VLOG_S(log, VIVIAN_STREAM_LQ, "lq", "op=create name=%s idx=0x%x e_sz=0x%x "
+           "e_cnt=0x%x addr=0x%" PRIx64 " wr=0x%x%s ext=1", en, idx, e_sz,
+           e_cnt, q->va, VIVIAN_LQ_INIT_WR_IDX, rewrite ? " rewrite=1" : "");
+    lq_pose_eval(lq);
+    return idx;
+}
+
 int vivian_lq_create(VivianLQ *lq, const char *name, uint32_t e_sz,
                      uint32_t e_cnt)
 {
@@ -571,6 +650,68 @@ int vivian_lq_produce(VivianLQ *lq, const char *name, unsigned n)
     return -ENOENT;
 }
 
+/*
+ * Caller-built elements (n images of e_sz bytes each, back to back) written
+ * to consecutive slots; wr_idx is stored once, after the last element. Only
+ * the last e_cnt images are written when n > e_cnt (same result as n single
+ * writes). An image shorter than the queue's element is zero-padded, a
+ * longer one cut. No transcript line: the caller logs what it produced.
+ */
+int vivian_lq_put(VivianLQ *lq, const char *name, const uint8_t *elems,
+                  uint32_t e_sz, uint32_t n, uint32_t *first_slot)
+{
+    int idx = name ? lq_find(lq, name, true) : -ENOENT;
+    LqApQueue *a = idx < 0 && name ? lq_ap_find(lq, name) : NULL;
+    uint32_t q_esz, q_ecnt, wr, cp;
+    uint64_t k, skip, base = 0;
+    uint8_t *buf = NULL;
+    g_autofree uint8_t *el = NULL;
+
+    if (idx >= 0) {
+        q_esz = lq->q[idx].e_sz;
+        q_ecnt = lq->q[idx].e_cnt;
+        buf = lq_buf(lq, &lq->q[idx]);
+        if (!buf) {
+            return -EIO;
+        }
+        wr = ldl_le_p(buf);
+    } else if (a) {
+        q_esz = a->e_sz;
+        q_ecnt = a->e_cnt;
+        base = lq->ap_base + a->off;
+        if (!vivian_dma_ld32(lq->s, base, &wr, "lqbuf")) {
+            return -EIO;
+        }
+    } else {
+        return -ENOENT;
+    }
+    wr %= q_ecnt;
+    if (first_slot) {
+        *first_slot = wr;
+    }
+    cp = MIN(e_sz, q_esz);
+    el = g_malloc0(q_esz);
+    skip = n > q_ecnt ? n - q_ecnt : 0;
+    for (k = skip; k < n; k++) {
+        uint64_t slot = (wr + k) % q_ecnt;
+
+        memcpy(el, elems + k * e_sz, cp);
+        if (buf) {
+            memcpy(buf + VIVIAN_LQ_HDR + slot * q_esz, el, q_esz);
+        } else if (!vivian_dma_write(lq->s, base + VIVIAN_LQ_HDR +
+                                     slot * q_esz, el, q_esz, "lqbuf")) {
+            return -EIO;
+        }
+    }
+    wr = (uint32_t)((wr + (uint64_t)n) % q_ecnt);
+    if (buf) {
+        lq_set_wr(buf, wr);
+    } else if (!vivian_dma_st32(lq->s, base, wr, "lqbuf")) {
+        return -EIO;
+    }
+    return n > INT_MAX ? INT_MAX : (int)n;
+}
+
 /* ------------------------------------------------------- AP instance */
 
 static void lq_ap_drop(VivianLQ *lq, const char *why)
@@ -751,15 +892,21 @@ static void lq_pose_write(VivianLQ *lq, LqQueue *q, uint8_t *buf)
 {
     int64_t period = lq_pose_period(lq);
     double T = (double)period / NANOSECONDS_PER_SECOND;
-    int64_t vns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
-                  (int64_t)lq->s->cfg.vclock_offset_ns;
-    int64_t ts = vns - POSE_TS_LAG_NS;
+    int64_t tnow = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+    int64_t vns = tnow + (int64_t)lq->s->cfg.vclock_offset_ns;
+    int64_t ts;
     uint32_t seq = lq->pose_seq++;
     double t = seq * T;
     g_autofree uint8_t *el = g_malloc0(q->e_sz);
     uint8_t *algo = el + POSE_HDR;
     uint32_t wr = ldl_le_p(buf) % q->e_cnt;
+    uint64_t tsv;
 
+    /* time-sync peer on: one V clock for sync messages and pose stamps */
+    if (vivian_tsync_vclock(lq->s->tsync, tnow, &tsv)) {
+        vns = (int64_t)tsv;
+    }
+    ts = vns - POSE_TS_LAG_NS;
     stl_le_p(el + 0x00, seq);
     stq_le_p(el + 0x08, vns);
     lq_six_dof(algo, t, ts);

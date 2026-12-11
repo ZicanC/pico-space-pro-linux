@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Build with drivers/build.sh {mainline|stock}: it stages include/, psl_compat.h
+# and the generated psl_target.mk (target define + KERNELRELEASE cross-check)
+# next to this file before calling the target's build-ext-module.sh.
+#
+# psl_copro_als.ko  B8: /dev/copro_als (optional; needs psl_copro_sensor.ko)
+-include $(src)/psl_target.mk
+ifeq ($(PSL_TARGET),)
+$(error psl_copro_als: build through drivers/build.sh (psl_target.mk missing))
+endif
+ccflags-y += -I$(src)/include -I$(src)
+obj-m += psl_copro_als.o

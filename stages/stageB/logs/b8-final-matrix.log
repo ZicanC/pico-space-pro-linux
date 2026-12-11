@@ -1,0 +1,20 @@
+# B8 matrix (run-all.sh b8-compare) 2026-12-11T20:41:43Z
+# compare.sh aa0049ef905811f0  payload-norm bcef4694af1287b8  tnorm 9bf0cc8c5e25952f  tdiff 20092214fbda0754  tdiff-allow 2785c1fb23a5eff8 (4 entries, the P3 ones; none added for B8)
+# user output = the TAP / CLI section of the run (sensor-tap.txt, tsync-tap.txt, cli.txt), byte for byte; rules U6 and N19: docs/b8-integration.md
+NAME          PAIR  USER OUTPUT SEMANTIC (verdict)                           STRICT
+sensor-abi    a-b   IDENTICAL   PASS (12/12 streams identical)               FAIL
+sensor-abi    a-c   IDENTICAL   PASS (12/12 streams identical)               FAIL
+sensor-abi    b-c   IDENTICAL   PASS (12/12 streams identical)               PASS
+sensor-timer  a-b   IDENTICAL   PASS (12/12 streams identical)               FAIL
+sensor-timer  a-c   IDENTICAL   PASS (12/12 streams identical)               FAIL
+sensor-timer  b-c   IDENTICAL   PASS (12/12 streams identical)               PASS
+cli-imu       a-b   IDENTICAL   PASS (12/12 streams identical)               FAIL
+cli-imu       a-c   IDENTICAL   PASS (12/12 streams identical)               FAIL
+cli-imu       b-c   IDENTICAL   PASS (12/12 streams identical)               PASS
+cli-timesync  a-b   IDENTICAL   PASS (13/13 streams identical)               FAIL
+cli-timesync  a-c   IDENTICAL   PASS (13/13 streams identical)               FAIL
+cli-timesync  b-c   IDENTICAL   PASS (13/13 streams identical)               PASS
+tsync-abi     a-b   IDENTICAL   PASS (11/11 streams identical)               FAIL
+tsync-abi     a-c   IDENTICAL   PASS (11/11 streams identical)               FAIL
+tsync-abi     b-c   IDENTICAL   PASS (11/11 streams identical)               FAIL
+overall: PASS (user output 15/15 IDENTICAL, semantic 15/15 PASS, strict b-c 4/5 PASS)

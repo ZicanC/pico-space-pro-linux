@@ -1,0 +1,94 @@
+=== difftest compare 2026-12-11T11:17:07Z  pair b-c
+A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/cli
+   serial log: out/p3/b/cli/serial.log
+   transcript: out/p3/b/cli/cli.transcript
+B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/cli
+   serial log: out/p3/c/cli/serial.log
+   transcript: out/p3/c/cli/cli.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-stageb; stack psl; qemu dbf349d46a3d366c; modules expected 9
+b: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack psl; qemu dbf349d46a3d366c; modules expected 9
+
+--- 2. userspace stdout
+a: out/p3/b/cli/serial.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+b: out/p3/c/cli/serial.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+IDENTICAL (77 lines)
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 3b. payload exit status (psl-init payload_rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+a: out/p3/b/cli/cli.txt (payload-norm U5)
+b: out/p3/c/cli/cli.txt (payload-norm U5)
+IDENTICAL (73 lines)
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+DIFFERENT (info only, not counted): 3 lines
+    < kernel=6.12.58-stageb
+    > kernel=6.12.58-android16-6-maybe-dirty-4k
+    < module=psl_virtio_rpmsg_bus
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+    ok waitfor:/dev/literpc_ctrl0#1 a 390 ms b 330 ms
+    ok waitfor:/dev/lq#1 a 0 ms b 0 ms
+
+--- 6. device transcript (tdiff strict, N12 batching tolerance (O-2))
+    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/cli/cli.transcript (v2, 558 lines, cut at line 540 (S hook hook cmd=echo src=simctl args=__END__))
+    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/cli/cli.transcript (v2, 558 lines, cut at line 540 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: strict; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+    === summary
+    strict: a 82 records, b 82 records
+    X: a 0, b 0 unique records, 0 differ
+    counts: 12 keys, 12 identical, 0 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 0 entries used, 4 unused
+      unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+      unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             144      144
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)       93       93
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                     56       56
+      N12 ipc-ack                                                 2        2
+      N12 kick                                                   22       22
+      N12 kick word (ipc-tx on the kick ring)                    22       22
+      N12 msi                                                    15       15
+      N12 notify                                                 10       10
+      N12 notify word (ipc-rx on (4,0))                          10       10
+      N12 vq-used                                                20       20
+      N14 seqno masked                                           21       21
+      N7 class B                                                  6        6
+      N7 msi-mask                                                50       50
+      cut-dropped-lines                                          20       20
+    verdict: IDENTICAL
+
+--- summary (b-c)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        n/a
+payload_rc       IDENTICAL
+strace           n/a
+abi results      n/a
+cli              IDENTICAL
+test_host        n/a
+env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+latency          WITHIN BOUND (2 values)
+transcript       IDENTICAL (strict: a 82 records, b 82 records)
+verdict: PASS

@@ -1,0 +1,16 @@
+# run-all.sh p3-fix-qtest1  2026-12-11T06:36:04Z  volume psl-stageb-qemu-p3fix
+# qemu binary sha256 dbf349d46a3d366c68c0a4eb69e7e8c29ef1f8668cb834b8c2a8b552de15f2f2 built 2026-12-11T06:35:09Z
+# overlay tree sha256 ea10d38ff957bf9256a351cec68a9f44d845a241476b8acca1c4eb7513bebd53
+skel           PASS  rc=0  QTEST-SKEL: 121/121 checks passed QTEST-SKEL: PASS 
+iatu           PASS  rc=0  QTEST-VIVIAN-IATU: 101/101 checks passed QTEST-VIVIAN-IATU: PASS 
+mbox           PASS  rc=0  QTEST-VIVIAN-MBOX: 129/129 checks passed QTEST-VIVIAN-MBOX: PASS 
+ipc            PASS  rc=0  QTEST-VIVIAN-IPC: 161/161 checks passed QTEST-VIVIAN-IPC: PASS 
+hooks          PASS  rc=0  QTEST-VIVIAN-HOOKS: 46/46 checks passed QTEST-VIVIAN-HOOKS: PASS 
+literpc        PASS  rc=0  qtest-vivian-literpc: 167/167 checks passed qtest-vivian-literpc: PASS 
+lq             PASS  rc=0  qtest-vivian-lq: 145/145 checks passed qtest-vivian-lq: PASS 
+virtio-ring    PASS  rc=0  QTEST-VIVIAN-VIRTIO: 195/195 checks passed QTEST-VIVIAN-VIRTIO: PASS 
+virtio-hook    PASS  rc=0  QTEST-VIVIAN-VIRTIO: 195/195 checks passed QTEST-VIVIAN-VIRTIO: PASS 
+selfdma        FAIL  rc=1  qtest-vivian-selfdma: 15/17 checks passed qtest-vivian-selfdma: FAIL 
+svcunit        PASS  rc=0  svc-unit: 163/163 checks passed svc-unit: PASS 
+tools-selftest PASS  rc=0  # 104 checks, 0 failed, 46 cases 
+overall: FAIL

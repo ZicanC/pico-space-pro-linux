@@ -1,0 +1,13 @@
+# final-c.sh 2026-12-11T10:21:35Z names: abi-common abi-disruptive abi-exhaustive stack
+abi-common               verdict: DETERMINISTIC
+    run out/p3/c/abi-common: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 825d6ad401f9763d
+    run out/p3/c/abi-common/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 825d6ad401f9763d
+abi-disruptive           verdict: DETERMINISTIC
+    run out/p3/c/abi-disruptive: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 825d6ad401f9763d
+    run out/p3/c/abi-disruptive/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 825d6ad401f9763d
+abi-exhaustive           verdict: DETERMINISTIC
+    run out/p3/c/abi-exhaustive: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 de45ac0befcd0de9
+    run out/p3/c/abi-exhaustive/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 de45ac0befcd0de9
+stack                    verdict: DETERMINISTIC
+    run out/p3/c/stack: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 d7b4ff11df46a6f4
+    run out/p3/c/stack/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 d7b4ff11df46a6f4

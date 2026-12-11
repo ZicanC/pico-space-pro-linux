@@ -16,6 +16,12 @@
 
 #define SVCU_AP_BASE    0x40000000ULL   /* fake AP RAM for DMA */
 #define SVCU_AP_SIZE    (64ULL << 20)
+#define SVCU_SRAM_SIZE  0x20000ULL      /* sensor-hub SRAM at VIVIAN_V_SH_SRAM */
+#define SVCU_LL_SIZE    0x10000ULL      /* V RAM at VIVIAN_V_HDMA_LL (stage B6) */
+#define SVCU_XFER_SIZE  0x20000ULL      /* V RAM at VIVIAN_V_HDMA_XFER (stage B6) */
+#define SVCU_BAR4_BASE  0x9000000000ULL /* fake bus address of BAR4 (stage B6) */
+#define SVCU_MSI_ADDR   0x8080040ULL    /* fake MSI doorbell (stage B6) */
+#define SVCU_MSI_DATA0  96              /* vector v message data = DATA0 + v */
 
 typedef struct SvcuFrame {
     uint32_t src, dst;
@@ -61,6 +67,16 @@ MemoryRegion *svcu_io(uint64_t va);
 uint64_t svcu_io_read(uint64_t va, unsigned size);
 void svcu_io_write(uint64_t va, uint64_t val, unsigned size);
 uint8_t *svcu_ap(uint64_t addr, uint64_t len);
+
+/* MSI messages the HDMA engine asked for (stage B6) */
+typedef struct SvcuMsi {
+    uint64_t addr;
+    uint32_t data;
+    int vector;                         /* -1: no vector has this message */
+} SvcuMsi;
+unsigned svcu_msi_count(void);
+const SvcuMsi *svcu_msi_last(void);
+void svcu_msi_clear(void);
 
 /* transcript helpers (re-read the file every call) */
 int svcu_log_count(const char *substr);

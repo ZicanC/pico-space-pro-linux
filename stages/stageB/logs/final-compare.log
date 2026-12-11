@@ -1,7 +1,7 @@
-# run-all.sh step compare 2026-12-11T13:13:21Z force=1
-# P3 matrix (run-all.sh compare) 2026-12-11T13:13:21Z
-# MODEL_VERSION matches (tree ea10d38ff957bf9256a351cec68a9f44d845a241476b8acca1c4eb7513bebd53, binary dbf349d46a3d366c68c0a4eb69e7e8c29ef1f8668cb834b8c2a8b552de15f2f2 on psl-stageb-qemu)
-# compare.sh 84bf850e0653d81d  tnorm 1f77addac48fd38e  tdiff 20092214fbda0754  tdiff-allow 2785c1fb23a5eff8 (4 entries)  userspace-allow c8993a006cdd4f44 (11 entries)
+# run-all.sh step compare 2026-12-11T20:40:20Z force=0
+# P3 matrix (run-all.sh compare) 2026-12-11T20:40:20Z
+# MODEL_VERSION matches (tree 9b980a506f951939cff38c8bef4f1d03212792acf6416c76adaf402daadcbb83, binary 831d5d9dd9da233354f3a146fcaff704e8c4a1beaf2c8442cad42b40e7f34ee5 on psl-stageb-qemu)
+# compare.sh aa0049ef905811f0  tnorm 9bf0cc8c5e25952f  tdiff 20092214fbda0754  tdiff-allow 2785c1fb23a5eff8 (4 entries)  userspace-allow c8993a006cdd4f44 (11 entries)
 # N12 rule O-2 (docs/p3-fixes.md section 7): batching counters with tdiff --batch-tolerance (semantic, strict, uncut); tolerated deltas listed as info, never counted
 NAME                   PAIR  SEMANTIC (verdict)                           STRICT    UNCUT (tdiff --no-cut)
 scenario-static        a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
@@ -35,28 +35,28 @@ abi-disruptive         a-c   PASS (12/12 streams identical)               FAIL  
                              userspace allow-list: applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
 abi-disruptive         b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
 abi-exhaustive         a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-exhaustive         a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
                              batching (info): ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
                              batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 26 / b 25; vq0 kick q=0 a 26 / b 25
-abi-exhaustive         a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
 abi-exhaustive         b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
-                             batching (info): ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
-                             batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 25 / b 26; vq0 kick q=0 a 25 / b 26
+                             batching (info): ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+                             batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 26 / b 25; vq0 kick q=0 a 26 / b 25
 overall: PASS (27/27 semantic PASS, 27/27 uncut IDENTICAL, strict b-c 9/9 PASS; batching tolerance used (info) in 4 of 27 pairs)
 detail: semantic 27/27 PASS; uncut 27/27 IDENTICAL; strict b-c 9/9 PASS; batching deltas tolerated (info, O-2) in 4/27 pairs -> logs/final-matrix.log
-[13:13:54] PASS c0-cli (exit 0, want 0)
-[13:13:55] PASS c0-abi (exit 0, want 0)
-[13:13:55] PASS u5-interval (exit 1, want 1)
-[13:13:56] PASS u5-value (exit 1, want 1)
-[13:13:56] PASS u5-missing (exit 1, want 1)
-[13:13:57] PASS u5-offset (exit 0, want 0)
-[13:13:57] PASS u3-notpresent (exit 1, want 1)
-[13:13:58] PASS u3-prereq (exit 1, want 1)
-[13:13:58] PASS tap-notok (exit 1, want 1)
-[13:13:59] PASS u4-traps (exit 1, want 1)
-[13:13:59] PASS u1-env (exit 0, want 0)
-[13:14:00] PASS stderr-extra (exit 1, want 1)
-[13:14:00] PASS tr-lq (exit 1, want 1)
-[13:14:01] PASS raw-cli (exit 1, want 1)
+[20:41:10] PASS c0-cli (exit 0, want 0)
+[20:41:11] PASS c0-abi (exit 0, want 0)
+[20:41:12] PASS u5-interval (exit 1, want 1)
+[20:41:13] PASS u5-value (exit 1, want 1)
+[20:41:14] PASS u5-missing (exit 1, want 1)
+[20:41:15] PASS u5-offset (exit 0, want 0)
+[20:41:16] PASS u3-notpresent (exit 1, want 1)
+[20:41:17] PASS u3-prereq (exit 1, want 1)
+[20:41:18] PASS tap-notok (exit 1, want 1)
+[20:41:19] PASS u4-traps (exit 1, want 1)
+[20:41:20] PASS u1-env (exit 0, want 0)
+[20:41:21] PASS stderr-extra (exit 1, want 1)
+[20:41:22] PASS tr-lq (exit 1, want 1)
+[20:41:23] PASS raw-cli (exit 1, want 1)
 # 14 cases, verdict: PASS
 # selftest-mutations.py: base out/p3/b/<name> (mutated copy) vs out/p3/a/<name>; verdict = difftest/compare.sh --pair a-b (semantic)
 

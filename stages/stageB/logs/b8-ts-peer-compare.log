@@ -1,0 +1,11 @@
+# b8 tsync: user-visible output of tsync-abi, byte comparison (2026-12-11T17:17:49Z)
+common a: sha256 1e71aa440533b4a87079dc73d007a43c2794a1e2b664b953f21d3e53ca96ba3e 118 ok 0 not ok
+common b: sha256 1e71aa440533b4a87079dc73d007a43c2794a1e2b664b953f21d3e53ca96ba3e 118 ok 0 not ok
+common c: sha256 1e71aa440533b4a87079dc73d007a43c2794a1e2b664b953f21d3e53ca96ba3e 118 ok 0 not ok
+own b: sha256 9a17c5cf5c7cf2be26fe287f2c20cad5993bc4188669a058b93b06e6a3311b63 32 ok 0 not ok
+own c: sha256 9a17c5cf5c7cf2be26fe287f2c20cad5993bc4188669a058b93b06e6a3311b63 32 ok 0 not ok
+common a vs b: IDENTICAL
+common a vs c: IDENTICAL
+common b vs c: IDENTICAL
+own b vs c: IDENTICAL
+COMPARE: PASS

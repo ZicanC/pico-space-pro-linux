@@ -9,7 +9,7 @@ rules N1-N18 of 14.3); interpretation details and deviations: docs/transcript-v2
   tnorm.py [--semantic|--raw|--strict] [options] TRANSCRIPT [-o OUT]
 
 Modes
-  --semantic (default)  N1-N18: per-stream canonical records, grouped by stream (sorted), then the
+  --semantic (default)  N1-N20: per-stream canonical records, grouped by stream (sorted), then the
                         X class and the not-compared info counters. This is what tdiff --semantic
                         compares.
   --raw                 N1 (seq), N2 (@ns), N7 cfg drop (unless --keep-cfg), N17 cut only; global
@@ -146,6 +146,67 @@ BLOCK_STREAM_RE = re.compile(r'^(hs|rsc)$')
 RETRY_MAX_PERIOD = 4
 # N16: streams whose comparison depends on the 0xa55 path
 N16_STREAM_RE = re.compile(r'^(rsc|vq0|vq1|rpmsg\..+)$')
+# N19 (stage B8, docs/b8-integration.md section 3): time-sync pulses triggered relative to
+# guest time ('tsync pulse' hook: src=hook) latch a tick / vts that depends on when the command
+# reached the model, i.e. on the kernel's timing. For those pulses - and only those - the
+# time-dependent values are replaced by 'T' in the pulse record, in the vts words of the
+# (4,5) message and in the hook reply text ('tsync pulse', 'tsync now', and 'tsync get' /
+# 'tsync last' of such a pulse) together with its sim_ctl reply frame. Sequence numbers,
+# coproMcuOffset and everything about pulses of an absolute schedule (src=arm) stay compared.
+TSYNC_MSG_STREAM = 'lipc.0x30530705'
+TSYNC_MASK = 'T'
+
+# N20 (stage B6, docs/b6-integration.md section 3): the HDMA engine (stream 'hdma').  The AP's
+# register accesses to the HDMA block (BAR0+0x4000) are no longer summarised as store-only
+# registers (N7): they are the programming sequence of a transfer and are compared per channel
+# and direction, in order, with symbolic register names.  Normalisations, each with its reason
+# in docs/b6-integration.md section 3.2:
+#   a) stream: every record of the block (A and the S/D/X engine records) goes to
+#      'hdma.ch<n>.<wr|rd>'; the ch= key stays in the record.
+#   b) 'llp' is compared as the Vivian address of the link-list region it designates: the two
+#      halves of the register are joined and a bus/BAR form is translated through the reference
+#      iATU windows (device-spec 3.3).  Both an AP bus address and a V address are legal
+#      (b6-hdma-spec 2.6, b7-boot-spec 4.5) and both name the same memory.
+#   c) the MSI configuration of a channel (msi_stop, msi_abort, msi_msgdata, msi_watermark) is
+#      compared by the value the engine will use - a snapshot before the next doorbell and one
+#      at the end of the window - not by the individual accesses: a multi-MSI device needs a
+#      read-back and a fix-up write after dw_edma_probe() (docs/b6-driver.md 3.1) while the
+#      stock module writes the final value right away.  The engine uses the value, and a read
+#      of the block has no effect on it.
+#   d) the AP-side address of a transferred element ('ap:?k') is masked: it is the DMA address
+#      of the client's buffer, i.e. a property of the allocator and of the mapping layer.  What
+#      was moved is compared by the per-element crc and by the 'done' summary (bytes, crc).
+#   e) a scenario of the B6 payload announces itself with the sim_ctl hook 'echo b6:<tag>'; the
+#      tag is added to every record of the block as sc=<tag>.  A tag that starts with '~' marks
+#      a scenario whose transfers may run in any order (concurrent jobs): for those records the
+#      channel number is masked and the records of the tag are compared as a multiset, because
+#      which job gets which free channel is a property of the channel allocator, not of the
+#      engine contract.  Each channel has its own link-list region, so llp is masked there as
+#      well ('ll.*'); in every other scenario it is compared exactly (b).  Everything else
+#      (direction, length, crc, counts, doorbells, MSI vectors) stays compared exactly.
+#   f) consecutive data elements of one doorbell whose Vivian-side ranges are contiguous are
+#      joined into one 'xfer-run' record (its index and the per-element crc go away, the total
+#      length stays), and the element count n= of the 'done' record is dropped.  Reason: how a
+#      buffer is cut into elements is a property of the mapping layer - the stock module builds
+#      the scatter list itself and merges physically adjacent pages, a dmaengine client hands
+#      over one entry per page - while what the engine moved is the same.  The content is
+#      compared by the 'done' record (bytes and the crc over all moved bytes in order), the
+#      number of doorbells and the sequence of link elements stay exact.  For the same reason
+#      the element index i= is dropped from every record of the block.
+HDMA_REGS = {0x00: 'ch_en', 0x04: 'doorbell', 0x08: 'prefetch', 0x0c: 'handshake',
+             0x10: 'llp.lsb', 0x14: 'llp.msb', 0x18: 'cycle_sync', 0x1c: 'transfer_size',
+             0x20: 'sar.lsb', 0x24: 'sar.msb', 0x28: 'dar.lsb', 0x2c: 'dar.msb',
+             0x30: 'watermark_en', 0x34: 'control1', 0x38: 'func_num', 0x3c: 'qos',
+             0x80: 'ch_stat', 0x84: 'int_stat', 0x88: 'int_setup', 0x8c: 'int_clear',
+             0x90: 'msi_stop.lsb', 0x94: 'msi_stop.msb', 0x98: 'msi_watermark.lsb',
+             0x9c: 'msi_watermark.msb', 0xa0: 'msi_abort.lsb', 0xa4: 'msi_abort.msb',
+             0xa8: 'msi_msgdata'}
+HDMA_CH_STRIDE, HDMA_DIR_STRIDE = 0x200, 0x100
+# written at channel configuration, used when the engine raises an interrupt (N20 c)
+HDMA_MSI_REGS = ('msi_stop', 'msi_abort', 'msi_watermark', 'msi_msgdata')
+HDMA_AP_MASK = 'ap:*'
+HDMA_LL_MASK = 'll.*'          # the list region of a masked channel (N20 e)
+HDMA_B6_MARK = 'b6:'           # sim_ctl 'echo b6:<tag>' (N20 e)
 # N17 marker: the runner's sim_ctl 'echo __END__' (p0-feasibility.md 8 (g))
 DEFAULT_CUT_RE = r'^echo$'
 DEFAULT_CUT_ARGS = '__END__'
@@ -754,6 +815,9 @@ def _normalize_semantic(nm, lines, strict, keep_cfg, include_b, include_mask, ap
     cycle = 0
     seq_base = {}               # AP endpoint k -> [epoch base, last a2v seqno] (N5)
     a55_retries = [0]
+    ts = {'src': {}, 'last': None, 'args': {}, 'pending': None}     # N19 state
+    h6 = {'tag': None, 'unord': False, 'sc': [], 'msi': {}, 'msi_seen': {}, 'llp': {},
+          'bases': hdma_bar_bases(lines)}                               # N20
     for ln in lines:
         if ln.cls == 'S' and ln.stream == 'pci' and ln.event == 'link' and ln.get('state') == 'up':
             cycle += 1
@@ -764,10 +828,20 @@ def _normalize_semantic(nm, lines, strict, keep_cfg, include_b, include_mask, ap
             info['N7 msi-mask'] += 1
             continue
         if ln.cls == 'A':
-            _semantic_access(nm, ln, recs, regset, rsc_state, rsc_written, sym_map, cycle,
-                             keep_cfg, have_ipc_events)
+            if ln.acc['space'] == 'hdma':
+                _hdma_access(nm, ln, recs, h6, info)        # N20
+            else:
+                _semantic_access(nm, ln, recs, regset, rsc_state, rsc_written, sym_map, cycle,
+                                 keep_cfg, have_ipc_events)
             continue
+        _hdma_mark(ln, h6, info)                            # N20 e
         if ln.cls == 'X':
+            if ln.stream == 'hdma':
+                st, tk = _hdma_event(nm, ln, list(ln.toks), h6, info)
+                r = Rec(st, 'X', ln.event, tk, ln.no)
+                r.drop_keys(X_DROP_KEYS['*'] | X_DROP_KEYS.get(ln.event, set()))
+                recs.append(r)      # ordered with the transfers, not a set
+                continue
             r = Rec(ln.stream, 'X', ln.event, list(ln.toks), ln.no)
             r.drop_keys(X_DROP_KEYS['*'] | X_DROP_KEYS.get(ln.event, set()))
             xrecs.append(r)
@@ -775,6 +849,20 @@ def _normalize_semantic(nm, lines, strict, keep_cfg, include_b, include_mask, ap
         ev = ln.event
         if ev == 'link' and ln.stream == 'pci' and ln.get('state') == 'up':
             nm.cycles += 1
+        # N20: the completion / abort MSI of a transfer is 1:1 with it (b6-hdma-spec 2.5: a
+        # completion must not be lost), so it stays a record of its channel's stream instead of
+        # being counted (N12).  The 'D pci msi' that carries it is counted; inside an unordered
+        # scenario its vector names the channel, which is masked, so it is counted without it.
+        if ev == 'msi' and ln.stream == 'hdma':
+            h6['msi_v'] = ln.get('v')
+            stream, toks = _hdma_event(nm, ln, list(ln.toks), h6, info)
+            recs.append(Rec(stream, ln.cls, ev, toks, ln.no))
+            continue
+        if ev == 'msi' and ln.stream == 'pci' and h6['unord'] and \
+                ln.get('v') is not None and ln.get('v') == h6.get('msi_v'):
+            info['N20 hdma MSI counted without its vector (unordered scenario)'] += 1
+            nm.counts['pci msi v=* (hdma completion, unordered scenario)'] += 1
+            continue
         # N12: dropped from the records, their counts are compared (P3 fix V4)
         if ev in N12_DROP_EVENTS:
             info['N12 %s' % ev] += 1
@@ -804,7 +892,14 @@ def _normalize_semantic(nm, lines, strict, keep_cfg, include_b, include_mask, ap
             toks = [(k, strip_trailing_zero_words(v) if k == 'w' else v) for k, v in toks]
         if ev == 'rpmsg':
             toks = _rpmsg_tokens(toks, seq_base, ape_of_raw, info)
-        r = Rec(ln.stream, ln.cls, ev, toks, ln.no)
+        toks = _tsync_tokens(ln, toks, ts, info)                     # N19
+        stream = ln.stream
+        if stream == 'hdma':
+            stream, toks = _hdma_event(nm, ln, toks, h6, info)       # N20
+            if ev in ('done', 'elem-zero'):      # N20 f: element count not compared
+                toks = [(k, v) for k, v in toks if k != 'n']
+                info['N20 hdma element count dropped (done)'] += 1
+        r = Rec(stream, ln.cls, ev, toks, ln.no)
         drop = set(SEM_DROP_KEYS['*']) | SEM_DROP_KEYS.get(ev, set())
         if strict:
             drop -= STRICT_KEEP_KEYS
@@ -844,6 +939,12 @@ def _normalize_semantic(nm, lines, strict, keep_cfg, include_b, include_mask, ap
             else:
                 recs.append(r)
 
+    # N20 c: the MSI configuration of a channel that was never used afterwards
+    for (ch, d) in sorted(h6['msi']):
+        _hdma_msi_snapshot(h6, ch, d, 0, recs)
+    _hdma_coalesce(recs, info)                                       # N20 f
+    _hdma_sort_unordered(recs, info)                                 # N20 e
+
     # ---- pass 3: per-stream renumbering (N4 / ap:?k) and N13 collapse ----
     if ape == 'stream':
         _renumber_per_stream(recs)
@@ -859,6 +960,331 @@ def _normalize_semantic(nm, lines, strict, keep_cfg, include_b, include_mask, ap
         seen[key] = r
     nm.xrecords = list(seen.values())
     return nm
+
+
+def hdma_split(off):
+    """(channel, 'wr'|'rd', register name) of an offset in the HDMA block (N20)."""
+    ch, r = divmod(off, HDMA_CH_STRIDE)
+    d = 'rd' if r >= HDMA_DIR_STRIDE else 'wr'
+    o = r - HDMA_DIR_STRIDE if d == 'rd' else r
+    return ch, d, HDMA_REGS.get(o, '+0x%02x' % o)
+
+
+def hdma_bar_bases(lines):
+    """N20 b: {bar: bus base} learned from the model's own symbolisation.
+
+    The AP's write of the link-list pointer is logged as a plain value, while the engine record
+    of the doorbell that follows prints the same pointer symbolically ('barN+0xoff') when it
+    lies in one of our BARs.  One pair of the two gives the bus base of that BAR."""
+    bases, last = {}, {}
+    for ln in lines:
+        if ln.cls == 'A' and ln.acc['space'] == 'hdma' and ln.acc['rw'] == 'W':
+            ch, d, name = hdma_split(ln.acc['off'])
+            if name == 'llp.lsb':
+                last.setdefault((ch, d), {})['lo'] = ln.acc['val']
+            elif name == 'llp.msb':
+                last.setdefault((ch, d), {})['hi'] = ln.acc['val']
+            continue
+        if ln.cls != 'S' or ln.stream != 'hdma' or ln.event != 'start':
+            continue
+        m = re.match(r'^bar(\d+)\+0x([0-9a-fA-F]+)$', ln.get('llp') or '')
+        if not m:
+            continue
+        try:
+            ch, d = int(ln.get('ch'), 0), ln.get('dir')
+        except (TypeError, ValueError):
+            continue
+        p = last.get((ch, d))
+        if not p or 'lo' not in p:
+            continue
+        v = ((p.get('hi') or 0) << 32) | p['lo']
+        base = v - int(m.group(2), 16)
+        if base > 0:
+            bases.setdefault(int(m.group(1)), base)
+    return bases
+
+
+def hdma_vaddr(val, bases):
+    """N20 b: a link-list pointer as the V address it designates.
+
+    val is what the AP wrote: either a V address or a PCIe bus address inside one of our BARs
+    (which the model prints as 'barN+0xoff'); bases comes from hdma_bar_bases().  A bus address
+    is translated through the reference iATU windows (device-spec 3.3)."""
+    bar, off = None, val
+    if isinstance(val, str):
+        m = re.match(r'^bar(\d+)\+0x([0-9a-fA-F]+)$', val)
+        if m:
+            bar, off = int(m.group(1)), int(m.group(2), 16)
+        else:
+            m2 = re.match(r'^(?:V:)?0x([0-9a-fA-F]+)$', val)
+            if not m2:
+                return val
+            bar, off = None, int(m2.group(1), 16)
+    if bar is None:
+        for b, base in sorted(bases.items()):
+            if base <= off < base + BAR_SIZE.get(b, 0):
+                bar, off = b, off - base
+                break
+    if bar is None:
+        return 'V:0x%x' % off
+    for b, bo, v, size in IATU_REF:
+        if b == bar and bo <= off < bo + size:
+            return 'V:0x%x' % (v + off - bo)
+    return 'bar%d+0x%x' % (bar, off)
+
+
+def _hdma_stream(ch, d, unord):
+    return 'hdma.ch%s.%s' % ('*' if unord else ch, d)
+
+
+def _hdma_msi_snapshot(h6, ch, d, no, recs):
+    """N20 c: one record with the MSI configuration the engine would use now."""
+    st = h6['msi'].get((ch, d))
+    if st is None or h6['msi_seen'].get((ch, d)) == st:
+        return
+    h6['msi_seen'][(ch, d)] = dict(st)
+    toks = ([] if h6['unord'] else [('ch', str(ch))]) + [('dir', d)]
+    for n in HDMA_MSI_REGS:
+        lo, hi = st.get(n + '.lsb'), st.get(n + '.msb')
+        if n == 'msi_msgdata':
+            v = st.get(n)
+            if v is not None:
+                toks.append(('data', '0x%x' % v))
+            continue
+        if lo is None and hi is None:
+            continue
+        toks.append((n, '0x%x' % (((hi or 0) << 32) | (lo or 0))))
+    recs.append(Rec(_hdma_stream(ch, d, h6['unord']), 'S', 'msi-cfg', toks, no))
+
+
+def _hdma_access(nm, ln, recs, h6, info):
+    """N20: one AP access to the HDMA register block."""
+    a = ln.acc
+    ch, d, name = hdma_split(a['off'])
+    key = (ch, d)
+    cht = [] if h6['unord'] else [('ch', str(ch))]   # N20 e
+    if name.split('.')[0] in HDMA_MSI_REGS:
+        # compared as a snapshot (N20 c); a read of the block has no effect on the engine
+        if a['rw'] == 'W':
+            h6['msi'].setdefault(key, {})[name] = a['val']
+        info['N20 hdma MSI configuration access (compared as a snapshot)'] += 1
+        return
+    if a['rw'] == 'W' and name.startswith('llp.'):
+        h6['llp'].setdefault(key, {})[name] = a['val']
+        if name == 'llp.lsb':            # the pointer is complete with the msb write
+            info['N20 hdma llp.lsb (joined with llp.msb)'] += 1
+            return
+        p = h6['llp'][key]
+        v = ((p.get('llp.msb') or 0) << 32) | (p.get('llp.lsb') or 0)
+        recs.append(Rec(_hdma_stream(ch, d, h6['unord']), 'A', 'W',
+                        cht + [('dir', d), (None, 'llp'),
+                               (None, HDMA_LL_MASK if h6['unord']
+                                else hdma_vaddr(v, h6['bases']))] + h6['sc'], ln.no))
+        return
+    if a['rw'] == 'W' and name == 'doorbell' and (a['val'] & 1):
+        _hdma_msi_snapshot(h6, ch, d, ln.no, recs)
+    recs.append(Rec(_hdma_stream(ch, d, h6['unord']), 'A', a['rw'],
+                    cht + [('dir', d), (None, name),
+                           (None, '0x%0*x' % (a['size'] * 2, a['val']))] + h6['sc'], ln.no))
+
+
+def _hdma_event(nm, ln, toks, h6, info):
+    """N20: an engine record (S/D/X hdma ...) -> (stream, tokens)."""
+    d = dict((k, v) for k, v in toks if k)
+    try:
+        ch = int(d.get('ch', ''), 0)
+    except ValueError:
+        ch = '?'
+    dr = d.get('dir', '?')
+    out = []
+    for k, v in toks:
+        if k in ('v', 'data') and h6['unord'] and ln.event == 'msi':
+            # the vector names the channel, which is masked in an unordered scenario
+            info['N20 hdma MSI vector masked (unordered scenario)'] += 1
+            continue
+        if k == 'i':            # N20 f: element index (split-dependent)
+            info['N20 hdma element index dropped'] += 1
+            continue
+        if k == 'ch' and h6['unord']:
+            info['N20 hdma channel masked (unordered scenario)'] += 1
+            continue
+        if k == 'llp':
+            # in an unordered scenario the list region identifies the channel, which is masked
+            v = HDMA_LL_MASK if h6['unord'] else hdma_vaddr(v, h6['bases'])
+        elif k in ('sar', 'dar') and v.startswith('ap:'):
+            v = HDMA_AP_MASK
+            info['N20 hdma AP-side element address masked'] += 1
+        out.append((k, v))
+    return _hdma_stream(ch, dr, h6['unord']), out + h6['sc']
+
+
+def _hdma_mark(ln, h6, info):
+    """N20 e: 'echo b6:<tag>' through sim_ctl starts a scenario."""
+    if ln.cls != 'S' or ln.stream != 'hook' or ln.event != 'hook':
+        return
+    if (ln.get('cmd') or '') != 'echo':
+        return
+    args = _unescape(ln.get('args') or '')
+    if not args.startswith(HDMA_B6_MARK):
+        return
+    tag = args[len(HDMA_B6_MARK):]
+    h6['unord'] = tag.startswith('~')
+    h6['tag'] = tag.lstrip('~')
+    h6['sc'] = [('sc', h6['tag'])] if h6['tag'] else []
+    info['N20 hdma scenario marker'] += 1
+
+
+def _hdma_coalesce(recs, info):
+    """N20 f: join consecutive data elements with contiguous Vivian-side ranges."""
+    def vkey(r):
+        if r.cls != 'D' or r.event != 'xfer' or not r.stream.startswith('hdma.'):
+            return None
+        d = dict((k, v) for k, v in r.toks if k)
+        side = 'dar' if (d.get('dar') or '').startswith('V:') else \
+               ('sar' if (d.get('sar') or '').startswith('V:') else None)
+        if side is None or 'sz' not in d:
+            return None
+        try:
+            return side, int(d[side][2:], 16), int(d['sz'], 16), d
+        except ValueError:
+            return None
+
+    out, i = [], 0
+    while i < len(recs):
+        k = vkey(recs[i])
+        if k is None:
+            out.append(recs[i])
+            i += 1
+            continue
+        side, va, total, d = k
+        j, partial = i + 1, 'partial' in d
+        while j < len(recs) and recs[j].stream == recs[i].stream:
+            k2 = vkey(recs[j])
+            if k2 is None or k2[0] != side or k2[1] != va + total or \
+                    dict(k2[3]).get('sc') != d.get('sc'):
+                break
+            total += k2[2]
+            partial = partial or 'partial' in k2[3]
+            j += 1
+        toks = [('ch', d['ch'])] if 'ch' in d else []
+        toks += [('dir', d.get('dir', '?')), (side, 'V:0x%x' % va), ('sz', '0x%x' % total),
+                 ('cb', d.get('cb', '?'))]
+        if partial:
+            toks.append(('partial', '1'))
+        if 'sc' in d:
+            toks.append(('sc', d['sc']))
+        out.append(Rec(recs[i].stream, 'D', 'xfer-run', toks, recs[i].src))
+        if j > i + 1:
+            info['N20 hdma contiguous elements joined'] += j - i - 1
+        i = j
+    recs[:] = out
+
+
+def _hdma_sort_unordered(recs, info):
+    """N20 e: the records of a '~' scenario are a multiset within their stream.
+
+    Every record of a masked stream ('hdma.ch*.<dir>') with the same scenario tag is sorted by
+    its canonical text, the sorted order is written back into the positions those records
+    occupy. The comparison of that stream is then independent of the order in which the
+    concurrent jobs happened to run, while each record itself (and their number) stays
+    compared.
+    """
+    groups = {}
+    for i, r in enumerate(recs):
+        if not r.stream.startswith('hdma.ch*.'):
+            continue
+        groups.setdefault((r.stream, dict(r.toks).get('sc')), []).append(i)
+    for key, idx in sorted(groups.items(), key=lambda kv: str(kv[0])):
+        if len(idx) < 2:
+            continue
+        for pos, r in zip(idx, sorted((recs[i] for i in idx), key=lambda x: x.text())):
+            recs[pos] = r
+        info['N20 hdma records sorted as a multiset (unordered scenario)'] += len(idx)
+
+
+def _unescape(v):
+    return re.sub(r'%([0-9a-fA-F]{2})', lambda m: chr(int(m.group(1), 16)), v or '')
+
+
+def _tsync_tokens(ln, toks, ts, info):
+    """N19: mask the time-dependent values of relatively triggered time-sync pulses."""
+    ev, stream = ln.event, ln.stream
+    if stream == 'tsync':
+        if ev == 'tsync' and ln.get('op') == 'reset':
+            ts['src'].clear()
+            ts['last'] = None
+        elif ev == 'pulse':
+            src = ln.get('src')
+            try:
+                ts['src'][int(ln.get('seq') or '', 16)] = src
+            except ValueError:
+                pass
+            ts['last'] = src
+            if src == 'hook':
+                info['N19 tsync relative pulse (tick / vts masked)'] += 1
+                return [(k, TSYNC_MASK if k in ('tick', 'vts') else v) for k, v in toks]
+        return toks
+    if stream == TSYNC_MSG_STREAM and ev == 'ipc-rx':
+        out = []
+        for k, v in toks:
+            if k == 'w' and v.startswith('[') and v.endswith(']'):
+                parts = v[1:-1].split(',')
+                try:
+                    hook = len(parts) >= 3 and ts['src'].get(int(parts[1], 16)) == 'hook'
+                except ValueError:
+                    hook = False
+                if hook:
+                    parts[2:4] = [TSYNC_MASK] * len(parts[2:4])
+                    v = '[' + ','.join(parts) + ']'
+                    info['N19 tsync message of a relative pulse (vts words masked)'] += 1
+            out.append((k, v))
+        return out
+    if stream == 'hook' and ln.get('cmd') == 'tsync':
+        key = ln.get('src')
+        if ev == 'hook':
+            ts['args'][key] = _unescape(ln.get('args')).split()
+            return toks
+        if ev != 'hook-done':
+            return toks
+        args = ts['args'].pop(key, [])
+        reply = _unescape(ln.get('reply')).split(' ')
+        keep = None                 # indices of the reply words that stay
+        if reply[:1] == ['ok'] and args:
+            if args[0] == 'pulse' and len(reply) == 3:
+                keep = (0, 1)
+            elif args[0] == 'now' and len(reply) == 2:
+                keep = (0,)
+            elif args[0] in ('get', 'last') and len(reply) == 5:
+                try:
+                    src = ts['src'].get(int(reply[1]))
+                except ValueError:
+                    src = None
+                if src == 'hook':
+                    keep = (0, 1, 4)
+        if keep is None:
+            return toks
+        masked = ' '.join(w if i in keep else TSYNC_MASK for i, w in enumerate(reply))
+        info['N19 tsync hook reply (time-dependent words masked)'] += 1
+        if key == 'simctl':
+            ts['pending'] = (' '.join(reply), masked)
+        return [(k, masked.replace(' ', '%20') if k == 'reply' else v) for k, v in toks
+                if k != 'len']
+    if ev == 'rpmsg' and ts['pending'] and ln.get('dir') == 'v2a':
+        orig, masked = ts['pending']
+        data = ln.get('data') or ''
+        # the reply frame of the masked hook: 8-byte LiteRPC header + the reply text
+        if data[16:].lower() == orig.encode('latin-1').hex():
+            ts['pending'] = None
+            info['N19 sim_ctl reply frame of a masked tsync hook'] += 1
+            out = []
+            for k, v in toks:
+                if k == 'data':
+                    v = v[:16] + '{' + masked.replace(' ', '_') + '}'
+                elif k == 'len':
+                    v = TSYNC_MASK
+                out.append((k, v))
+            return out
+    return toks
 
 
 def _count_key(ln):

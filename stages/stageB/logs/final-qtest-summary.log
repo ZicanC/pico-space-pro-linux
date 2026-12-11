@@ -1,8 +1,8 @@
-# run-all.sh final-qtest  2026-12-11T13:07:53Z  volume psl-stageb-qemu
-# qemu binary sha256 dbf349d46a3d366c68c0a4eb69e7e8c29ef1f8668cb834b8c2a8b552de15f2f2 built 2026-12-11T06:35:09Z
-# overlay tree sha256 ea10d38ff957bf9256a351cec68a9f44d845a241476b8acca1c4eb7513bebd53
+# run-all.sh final-qtest  2026-12-11T20:19:00Z  volume psl-stageb-qemu
+# qemu binary sha256 831d5d9dd9da233354f3a146fcaff704e8c4a1beaf2c8442cad42b40e7f34ee5 built 2026-12-11T19:23:54Z
+# overlay tree sha256 9b980a506f951939cff38c8bef4f1d03212792acf6416c76adaf402daadcbb83
 skel           PASS  rc=0  QTEST-SKEL: 121/121 checks passed QTEST-SKEL: PASS 
-iatu           PASS  rc=0  QTEST-VIVIAN-IATU: 101/101 checks passed QTEST-VIVIAN-IATU: PASS 
+iatu           PASS  rc=0  QTEST-VIVIAN-IATU: 103/103 checks passed QTEST-VIVIAN-IATU: PASS 
 mbox           PASS  rc=0  QTEST-VIVIAN-MBOX: 129/129 checks passed QTEST-VIVIAN-MBOX: PASS 
 ipc            PASS  rc=0  QTEST-VIVIAN-IPC: 161/161 checks passed QTEST-VIVIAN-IPC: PASS 
 hooks          PASS  rc=0  QTEST-VIVIAN-HOOKS: 46/46 checks passed QTEST-VIVIAN-HOOKS: PASS 
@@ -11,6 +11,9 @@ lq             PASS  rc=0  qtest-vivian-lq: 145/145 checks passed qtest-vivian-l
 virtio-ring    PASS  rc=0  QTEST-VIVIAN-VIRTIO: 195/195 checks passed QTEST-VIVIAN-VIRTIO: PASS 
 virtio-hook    PASS  rc=0  QTEST-VIVIAN-VIRTIO: 195/195 checks passed QTEST-VIVIAN-VIRTIO: PASS 
 selfdma        PASS  rc=0  qtest-vivian-selfdma: 17/17 checks passed qtest-vivian-selfdma: PASS 
-svcunit        PASS  rc=0  svc-unit: 163/163 checks passed svc-unit: PASS 
-tools-selftest PASS  rc=0  # 113 checks, 0 failed, 53 cases 
+sensor         PASS  rc=0  qtest-vivian-sensor: 112/112 checks passed qtest-vivian-sensor: PASS 
+tsync          PASS  rc=0  qtest-vivian-tsync: 74/74 checks passed qtest-vivian-tsync: PASS 
+hdma           PASS  rc=0  qtest-vivian-hdma: 173/173 checks passed qtest-vivian-hdma: PASS 
+svcunit        PASS  rc=0  svc-unit: 355/355 checks passed svc-unit: PASS 
+tools-selftest PASS  rc=0  # 141 checks, 0 failed, 67 cases 
 overall: PASS

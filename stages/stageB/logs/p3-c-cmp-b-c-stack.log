@@ -1,0 +1,101 @@
+=== difftest compare 2026-12-11T05:12:09Z  pair b-c
+A: run=out/p3/c/b-recheck/stack
+   serial log: out/p3/c/b-recheck/stack/serial.log
+   transcript: out/p3/c/b-recheck/stack/stack.transcript
+B: run=out/p3/c/stack
+   serial log: out/p3/c/stack/serial.log
+   transcript: out/p3/c/stack/stack.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 2de87fcfb78d83cc
+b: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 2de87fcfb78d83cc
+
+--- 2. userspace stdout
+a: out/p3/c/b-recheck/stack/serial.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+b: out/p3/c/stack/serial.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+DIFFERENT (6 lines)
+    --- a/stdout
+    +++ b/stdout
+    @@ -1,4 +1,4 @@
+    -p3b: start bdf=0000:00:02.0 cycles=3 kernel=6.12.58-stageb vrb=psl_virtio_rpmsg_bus
+    +p3b: start bdf=0000:00:02.0 cycles=3 kernel=6.12.58-android16-6-maybe-dirty-4k vrb=virtio_rpmsg_bus
+     p3b: PASS initial: stack up (5 rpmsg devices, literpc_ctrl0/literpc0, /dev/lq online with AP instance)
+     p3b: PASS initial: literpc0 is svr-FIXED_ADDR_0
+     p3b: PASS initial: copro-cli lookup brpc_tracking_svr (brpc_tracking_svr -> addr 0x406)
+    @@ -12,7 +12,7 @@
+     p3b:   lqinfo: copro_cnt=128
+     p3b:   lqinfo: copro_fake=0
+     p3b:   lqinfo: ap_cnt=128
+    -p3b:   lqinfo: ap_dma=0x00000000b9b00000
+    +p3b:   lqinfo: ap_dma=0x00000000bdd00000
+     p3b:   lqinfo: ap_size=0x1000000
+     p3b:   lqinfo: cmd_attempts=1
+     p3b:   lqinfo: cmd_result=0
+    @@ -122,7 +122,7 @@
+     p3b: PASS rescan 3: copro-cli lq-info TestQueue (TestQueue: e_sz=64 e_cnt=8 wr_idx=4)
+     p3b:   abi: TAP version 13
+     p3b:   abi: 1..39
+    -p3b:   abi: # info: abi-tests kernel=6.12.58-stageb stack=psl traps=on disruptive=1 exhaustive=1
+    +p3b:   abi: # info: abi-tests kernel=6.12.58-android16-6-maybe-dirty-4k stack=psl traps=on disruptive=1 exhaustive=1
+     p3b:   abi: # info: stall_ctl=/sys/kernel/debug/psl_vivian/stall lq_state_ctl=/sys/kernel/debug/psl_litequeue/state
+     p3b:   abi: # info: prerequisites after 0 ms: literpc=ready litequeue=ready sim_ctl=ready TestQueue=present
+     p3b:   abi: # info:   sim_ctl_svr at V address 0x410
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+IDENTICAL
+
+--- 6. device transcript (tdiff semantic)
+    a: out/p3/c/b-recheck/stack/stack.transcript (v2, 7438 lines, cut at line 685 (S hook hook cmd=echo src=simctl args=__END__))
+    b: out/p3/c/stack/stack.transcript (v2, 7438 lines, cut at line 685 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+    === summary
+    streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    N16: a55 path a=irq b=irq
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             144      144
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      136      136
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                     56       56
+      N12 ipc-ack                                                 2        2
+      N12 kick                                                   38       38
+      N12 kick word (ipc-tx on the kick ring)                    38       38
+      N12 msi                                                    24       24
+      N12 notify                                                 18       18
+      N12 notify word (ipc-rx on (4,0))                          18       18
+      N12 vq-used                                                36       36
+      N13 collapsed repeat (block)                                2        2
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           37       37
+      N7 msi-mask                                                50       50
+      cut-dropped-lines                                        6755     6755
+    verdict: IDENTICAL
+
+--- summary (b-c)
+boot             ok / ok
+stdout           DIFFERENT (6 lines)
+exit code        n/a
+strace           n/a
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       IDENTICAL
+transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: FAIL

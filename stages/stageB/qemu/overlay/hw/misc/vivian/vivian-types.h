@@ -11,7 +11,8 @@
  *   vivian-ep        shell, properties, link state, MSI, dispatch   CORE
  *   vivian-log       transcript v2, symbol registry                 CORE
  *   vivian-hooks     test-hook command registry                     CORE
- *   vivian-dw        BAR0 dbi/hdma store, iATU                      CORE
+ *   vivian-dw        BAR0 dbi store, iATU                           CORE
+ *   vivian-hdma      HDMA register block and DMA engine (stage B6)  CORE
  *   vivian-vspace    Vivian address space, AP DMA helpers           CORE
  *   vivian-mbox      PL320 channels, register mode, tx-ack          CORE
  *   vivian-ipc       memory-mode rings, handshake, msg_id routing   CORE
@@ -23,6 +24,8 @@
  *   vivian-svc-tracking  brpc_tracking_svr                          SERVICES
  *   vivian-svc-simctl    sim_ctl_svr                                SERVICES
  *   vivian-lq        COPRO LiteQueue table, AP instance, producer   SERVICES
+ *   vivian-svc-sensor    sensor_vivian_svr (stage B8)                SERVICES
+ *   vivian-tsync     time-sync peer, synthetic V clock (stage B8)   SERVICES
  *
  * Context rule for the whole model: every function of every module runs with
  * the BQL held, from a vCPU MMIO / config-space callback, a reset handler, a
@@ -53,6 +56,9 @@ typedef struct VivianLiteRPC VivianLiteRPC;
 typedef struct VivianTracking VivianTracking;
 typedef struct VivianSimctl VivianSimctl;
 typedef struct VivianLQ VivianLQ;
+typedef struct VivianSensor VivianSensor;
+typedef struct VivianTsync VivianTsync;
+typedef struct VivianHdma VivianHdma;
 
 /* ------------------------------------------------------- link (spec 1.1) */
 typedef enum VivianLinkState {
@@ -107,6 +113,7 @@ enum {
 #define VIVIAN_RPMSG_ADDR_TRACKING  0x406   /* default, property svc-addr-tracking */
 #define VIVIAN_RPMSG_ADDR_SIMCTL    0x410   /* default, property svc-addr-simctl */
 #define VIVIAN_RPMSG_ADDR_REVCALL   0x411   /* V-side reverse-call client */
+#define VIVIAN_RPMSG_ADDR_SENSOR    0x412   /* default, property svc-addr-sensor */
 #define VIVIAN_RPMSG_ADDR_AP_NS     0x000   /* AP-side name service (AP address 0) */
 
 /* ----------------------------------------------- LiteRPC (spec 11) */

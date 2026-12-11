@@ -1,8 +1,8 @@
-a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi-exhaustive/abi-exhaustive.transcript (v2, 825 lines, no __END__ marker)
-b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi-exhaustive/abi-exhaustive.transcript (v2, 829 lines, no __END__ marker)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi-exhaustive/abi-exhaustive.transcript (v2, 829 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi-exhaustive/abi-exhaustive.transcript (v2, 825 lines, no __END__ marker)
 mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
-count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
-count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+count vq0 kick q=0: a 26, b 25 - within the batching tolerance 2 (info)
 === summary
 streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
 X: a 0, b 0 unique records, 0 differ
@@ -17,12 +17,12 @@ info (not compared; a = b, b = c):
                                                               a        b
   N10 iATU inbound / miss access (snapshot / X)             144      144
   N10 iatu-commit (folded into snapshots)                     9        9
-  N10 mailbox SEND/DR access (decoded messages compared)      167      169   *
+  N10 mailbox SEND/DR access (decoded messages compared)      169      167   *
   N10 rsc field write (folded into snapshots)                 6        6
   N10 rsc read (dropped)                                     56       56
   N12 ipc-ack                                                 2        2
-  N12 kick                                                   50       51   *
-  N12 kick word (ipc-tx on the kick ring)                    50       51   *
+  N12 kick                                                   51       50   *
+  N12 kick word (ipc-tx on the kick ring)                    51       50   *
   N12 msi                                                    31       31
   N12 notify                                                 25       25
   N12 notify word (ipc-rx on (4,0))                          25       25

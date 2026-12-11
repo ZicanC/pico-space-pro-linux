@@ -29,15 +29,31 @@
 #                          3x full rmmod/reload, other load order, partial reloads, PCI unbind/bind
 #                          (+ held files), remove/rescan, abi-tests --disruptive --exhaustive with
 #                          ulimit -n 4096; scenario payload + frozen abi-tests / copro-cli
+#   sensor-load            (B8, implies SENSOR=1) drivers/test/p3/payloads/sensor-load (shared
+#                          with (b)): sensor modules loaded and bound, /dev/copro_* nodes, open
+#   sensor-abi             (B8, implies SENSOR=1) out/userspace/payload/b8: userspace/sensor-tests
+#                          sensor-abi (TAP); arguments with --append psl.ut.sensor=A[,B..]
+#   sensor-smoke           (B8, implies SENSOR=1) out/b8/sensor-smoke/payload (sensor-smoke)
+#   sensor-cycle           (B8, implies SENSOR=1) life cycle: payloads/sensor-cycle (link cycle
+#                          with a configured node, module unload / reload; build.sh there first)
+#   sensor-timer, cli-imu, cli-timesync, tsync-abi   (B8) as in run-b.sh; the last two imply
+#                          TSYNC=1 (psl_time_sync.ko, counter at 19.2 MHz)
+#
+# Environment: SENSOR=1 (B8 opt-in, docs/b8-driver.md) loads the sensor modules as well: the
+# default module list becomes out/drivers/stock/modules-sensor.list, the run directory
+# out/b8/c/<NAME>/ and the default log prefix b8-c. Without it nothing changes.
 #
 # Options:
 #   --rep N               1 -> out/p3/c/<NAME>/, 2 -> out/p3/c/<NAME>/rerun/, N>2 -> rep<N>/
 #   --qemu-volume V       default psl-stageb-qemu (frozen model of qemu/MODEL_VERSION)
 #   --modules FILE        default out/drivers/stock/modules.list
+#   --out-root DIR        run directories below DIR (below out/) instead of out/p3/c
 #   --payload-root DIR    default out/p3/a/payload
 #   --append STR          extra kernel command line (NOT used for the P3 runs: c boots with the
 #                         command line of (a); no cma=64M needed, see above)
 #   --timeout S           QEMU wall-clock limit (default 900)
+#   --device-props P      extra vivian-ep properties (B8 runs only; the P3 names take theirs
+#                         from the table below)
 #   --log-prefix P        log name prefix (default p3-c-run): logs/<P>-<NAME>[-rep<N>].log
 #   --extract-only        no boot: redo post-processing from the existing log
 #
@@ -56,15 +72,19 @@ S="$(cd "$HERE/../../.." && pwd)"
 source "$S/env.sh"
 
 main() {
-REP=1 QVOL=psl-stageb-qemu MODS="" PROOT="" APPEND="" TMO=900 LPFX=p3-c-run XONLY=0
+REP=1 QVOL=psl-stageb-qemu MODS="" PROOT="" APPEND="" TMO=900 LPFX="" XONLY=0 SENSOR=${SENSOR:-0}
+TSYNC=${TSYNC:-0} DEVPROPS=""
+OROOT_OPT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --rep) REP=$2; shift 2 ;;
     --qemu-volume) QVOL=$2; shift 2 ;;
     --modules) MODS=$2; shift 2 ;;
+    --out-root) OROOT_OPT=$2; shift 2 ;;
     --payload-root) PROOT=$2; shift 2 ;;
     --append) APPEND="${APPEND:+$APPEND }$2"; shift 2 ;;
     --timeout) TMO=$2; shift 2 ;;
+    --device-props) DEVPROPS="${DEVPROPS:+$DEVPROPS,}$2"; shift 2 ;;
     --log-prefix) LPFX=$2; shift 2 ;;
     --extract-only) XONLY=1; shift ;;
     -h|--help) sed -n '3,/^set -euo/{/^set -euo/!p;}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -90,12 +110,32 @@ case "$NAME" in
   abi)                    PL=$P/abi ;;
   abi-notraps)            PL=$P/abi; UT+=" psl.ut.abi=--no-traps" ;;
   dtcheck|stack)          PL="" ;;
+  sensor-load)            PL=""; SENSOR=1 ;;
+  sensor-abi)             PL=$OUT_DIR/userspace/payload/b8; SENSOR=1 ;;
+  sensor-smoke)           PL=$OUT_DIR/b8/sensor-smoke/payload; SENSOR=1 ;;
+  sensor-cycle)           PL=""; SENSOR=1 ;;
+  sensor-timer)           PL=$OUT_DIR/userspace/payload/b8; SENSOR=1; UT+=" psl.ut.sensor=--only,s16,--timer"
+                          EXTRA+=(--device-props "${DEVPROPS:+$DEVPROPS,}sensor-run=timer"); DEVPROPS="" ;;
+  cli-imu|cli-timesync|tsync-abi)
+                          PL=""; SENSOR=1; [ "$NAME" = cli-imu ] || TSYNC=1 ;;
   *) die "unknown run name $NAME (see --help)" ;;
 esac
+# B8 opt-in: sensor modules, own output root and log prefix (the P3 results stay untouched)
+OROOT=$OUT_DIR/p3/c MLIST=modules.list
+if [ "$SENSOR" = 1 ]; then OROOT=$OUT_DIR/b8/c; MLIST=modules-sensor.list; LPFX=${LPFX:-b8-c}; fi
+LPFX=${LPFX:-p3-c-run}
+if [ -n "$OROOT_OPT" ]; then
+  mkdir -p "$OROOT_OPT"; OROOT=$(cd "$OROOT_OPT" && pwd)
+  case "$OROOT/" in "$OUT_DIR"/*) ;; *) die "--out-root must be below $OUT_DIR" ;; esac
+fi
 LOGN="$LPFX-$NAME"
-OUTD=$OUT_DIR/p3/c/$NAME
+OUTD=$OROOT/$NAME
 case "$REP" in 1) ;; 2) OUTD=$OUTD/rerun; LOGN="$LOGN-rep2" ;; *) OUTD=$OUTD/rep$REP; LOGN="$LOGN-rep$REP" ;; esac
-MODS=${MODS:-$OUT_DIR/drivers/stock/modules.list}
+# opt-in B8 time sync (TSYNC=1 in the environment): + psl_time_sync.ko, counter at 19.2 MHz
+# (with SENSOR=1 as well: modules-b8.list = sensor list + psl_time_sync.ko, the B8 matrix)
+[ "$TSYNC" != 1 ] || [ "$SENSOR" != 1 ] || MLIST=modules-b8.list
+[ -n "$MODS" ] || [ "$TSYNC" != 1 ] || [ "$SENSOR" = 1 ] || MODS=$OUT_DIR/drivers/stock/modules.tsync.list
+MODS=${MODS:-$OUT_DIR/drivers/stock/$MLIST}
 [ -f "$MODS" ] || die "module list $MODS missing (drivers/build.sh stock)"
 WORK=$OUTD/.work
 
@@ -108,6 +148,21 @@ mkdir -p "$WORK"
 if [ "$NAME" = dtcheck ]; then   # composed payload: own run.sh + the common helpers
   PL=$WORK/payload; mkdir -p "$PL"
   cp "$HERE/payloads/c-dtcheck/run.sh" "$PL/run.sh"; cp "$P/scenario/common.sh" "$PL/common.sh"
+elif [ "$NAME" = sensor-cycle ]; then   # the b8 payload + sns-hold + its own run.sh
+  [ -x "$OUT_DIR/b8/sensor-cycle/bin/sns-hold" ] || die "run drivers/test/p3/payloads/sensor-cycle/build.sh first"
+  PL=$WORK/payload; mkdir -p "$PL"; cp -a "$OUT_DIR/userspace/payload/b8/." "$PL/"
+  cp "$HERE/payloads/sensor-cycle/run.sh" "$PL/run.sh"
+  cp "$OUT_DIR/b8/sensor-cycle/bin/sns-hold" "$PL/bin/"
+elif [ "$NAME" = cli-imu ] || [ "$NAME" = cli-timesync ] || [ "$NAME" = tsync-abi ]; then
+  PL=$WORK/payload; mkdir -p "$PL"; cp -a "$OUT_DIR/userspace/payload/b8/." "$PL/"
+  cp "$HERE/payloads/$NAME/run.sh" "$PL/run.sh"
+  if [ "$NAME" = tsync-abi ]; then
+    [ -x "$OUT_DIR/b8/tsync/bin/tsync-abi" ] || die "run userspace/build.sh --tsync-tests first"
+    cp "$OUT_DIR/b8/tsync/bin/tsync-abi" "$PL/bin/"
+  fi
+elif [ "$NAME" = sensor-load ]; then
+  PL=$WORK/payload; mkdir -p "$PL"; cp -a "$P/scenario/." "$PL/"
+  cp "$HERE/payloads/sensor-load/run.sh" "$PL/run.sh"
 elif [ "$NAME" = stack ]; then
   PL=$WORK/payload; mkdir -p "$PL"; cp -a "$P/scenario/." "$PL/"
   cp "$HERE/payloads/stack/run.sh" "$PL/run.sh"
@@ -117,7 +172,7 @@ fi
 [ -f "$PL/run.sh" ] || die "payload $PL missing"
 
 # module snapshot: /stageb/... modules content-addressed, /fwfs (signed stock) kept by path
-KOSTORE=$OUT_DIR/p3/c/.ko
+KOSTORE=$OROOT/.ko
 mkdir -p "$KOSTORE"
 {
   echo "# $LOGN: snapshot of $(echo "$MODS" | sed "s#^$S/##") taken $(date -u +%FT%TZ)"
@@ -151,6 +206,8 @@ grep -q '/fwfs/.*copro\|msm_pcie\|ipc_logging' "$OUTD/modules.list" && die "conf
 args=(--log "$LOGN" --workdir "$WORK" --modules "$OUTD/modules.list" --payload "$PL"
       --transcript "$OUTD/$NAME.transcript" --qemu-volume "$QVOL" --append "$UT${APPEND:+ $APPEND}"
       --timeout "$TMO" --icount ${EXTRA[@]+"${EXTRA[@]}"})
+[ "$TSYNC" != 1 ] || args+=(--cntfrq 19200000)
+[ -z "$DEVPROPS" ] || args+=(--device-props "$DEVPROPS")
 printf '%q ' bash stock/bringup/run-stock.sh "${args[@]}" | sed "s#$S/##g" > "$OUTD/run.args"; echo >> "$OUTD/run.args"
 log "run-c: $LOGN -> ${OUTD#"$S"/}"
 set +e

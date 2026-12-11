@@ -42,9 +42,18 @@
  * buffer still mapped then is freed at the last munmap through B1's DMA
  * context (same device, same reserved pool).
  *
- * Not reproduced: the stock lq_* kernel API (its users are stock modules),
- * runtime PM beyond a get/put around every ioctl and queue mmap (P3 scope),
- * the "suspended" word (+0) is only cleared at online.
+ * In-kernel reader API for other psl modules (stage B8,
+ * include/psl_litequeue.h, docs/b8-driver.md section 3): psl_litequeue_open()
+ * / _info() / _read() / _close(). A handle is only a cursor: every read
+ * checks under lq.lock that the instance it was opened on is still the
+ * published one, so it never touches a BAR mapping or an AP buffer that is
+ * gone. These functions only ever try lq.lock (their callers hold locks
+ * that nest the other way round, see psl_lq_klock()). None of it runs
+ * unless another module calls it.
+ *
+ * Not reproduced: the stock lq_* kernel symbols (their users are stock
+ * modules), runtime PM beyond a get/put around every ioctl and queue mmap
+ * (P3 scope), the "suspended" word (+0) is only cleared at online.
  */
 #include <linux/auxiliary_bus.h>
 #include <linux/bitmap.h>
@@ -75,6 +84,7 @@
 #include "psl_compat.h"
 #include "psl_vivian.h"
 #include "psl_liteipc.h"
+#include "psl_litequeue.h"
 
 #define PSL_LQ_NAME_LEN		32
 #define PSL_LQ_ENTRIES		128		/* per table, COPRO and AP */
@@ -575,6 +585,228 @@ static const struct file_operations psl_lq_fops = {
 	.unlocked_ioctl = psl_lq_ioctl,
 	.mmap = psl_lq_mmap,
 };
+
+/* ------------------------------------------------- in-kernel reader API */
+
+#define PSL_LQ_DATA_OFF		0x40	/* slots start here, write index at 0 */
+
+/**
+ * struct psl_lq_handle - kernel reader of one queue
+ * @inst:	instance the queue was found on (compared, never dereferenced)
+ * @tbl:	its COPRO table (COPRO queue; compared only)
+ * @ap:		its AP buffer (AP queue; reference held)
+ * @io:		queue memory of a COPRO queue (BAR mapping or test window)
+ * @mem:	queue memory of an AP queue
+ * @map:	mapping number, for the "in use" bit
+ * @rd:		read index
+ * @info:	table entry as read at open
+ */
+struct psl_lq_handle {
+	const struct psl_lq_inst *inst;
+	const void __iomem *tbl;
+	struct psl_lq_apbuf *ap;
+	const void __iomem *io;
+	const void *mem;
+	unsigned int map;
+	u32 rd;
+	struct psl_litequeue_info info;
+};
+
+/* attempts of psl_litequeue_open() to get lq.lock, 0.5-1 ms apart */
+#define PSL_LQ_KLOCK_TRIES	20
+
+/*
+ * lq.lock for the reader API. Its callers come with locks of their own, and
+ * some of those are taken inside lq.lock elsewhere: /dev/lq is registered
+ * and deregistered under lq.lock (misc_mtx inside lq.lock), while the open()
+ * of any other misc device runs under misc_mtx. A reader API that slept on
+ * lq.lock from such an open() - or under a lock that is also taken there -
+ * could deadlock against an online / offline transition. So it only tries.
+ */
+static bool psl_lq_klock(unsigned int tries)
+{
+	while (!mutex_trylock(&lq.lock)) {
+		if (!--tries)
+			return false;
+		usleep_range(500, 1000);
+	}
+	return true;
+}
+
+/* The instance h was opened on is still published. lq.lock held. */
+static bool psl_lq_handle_valid(const struct psl_lq_handle *h)
+{
+	if (!lq.online || lq.inst != h->inst)
+		return false;
+	if (h->ap)
+		return lq.ap == h->ap && lq.ap_cnt;
+	return lq.copro_tbl == h->tbl;
+}
+
+static u32 psl_lq_handle_wr(const struct psl_lq_handle *h)
+{
+	u32 wr;
+
+	if (h->ap) {
+		wr = le32_to_cpu(READ_ONCE(*(const __le32 *)h->mem));
+		dma_rmb();	/* index before the slots it covers */
+		return wr;
+	}
+	return readl(h->io);
+}
+
+/* Queue memory of entry map for a kernel reader. lq.lock held. */
+static int psl_lq_handle_map(struct psl_lq_handle *h, unsigned int map,
+			     u64 bytes)
+{
+	u64 addr = h->info.addr;
+
+	if (map >= lq.copro_cnt) {
+		struct psl_lq_apbuf *ap = lq.ap;
+
+		if (addr < ap->dma || addr - ap->dma > ap->size ||
+		    bytes > ap->size - (addr - ap->dma))
+			return -ERANGE;
+		h->mem = ap->cpu + (addr - ap->dma);
+		h->ap = ap;
+		kref_get(&ap->ref);
+		return 0;
+	}
+	if (lq.copro_fake) {
+		if (addr < PSL_LQ_FAKE_VA || addr - PSL_LQ_FAKE_VA > PSL_LQ_FAKE_SIZE ||
+		    bytes > PSL_LQ_FAKE_SIZE - (addr - PSL_LQ_FAKE_VA))
+			return -ERANGE;
+		h->io = (__force void __iomem *)lq.fake + (addr - PSL_LQ_FAKE_VA);
+	} else {
+		/* the whole queue must lie inside one iATU window */
+		h->io = psl_vivian_v2virt(lq.inst->v, addr, bytes);
+		if (!h->io)
+			return -ERANGE;
+	}
+	h->tbl = lq.copro_tbl;
+	return 0;
+}
+
+struct psl_lq_handle *psl_litequeue_open(const char *name)
+{
+	char key[PSL_LQ_NAME_LEN] = { };
+	struct psl_lq_handle *h;
+	struct psl_lq_entry e;
+	u64 bytes;
+	int map;
+	int ret;
+
+	if (strnlen(name, PSL_LQ_NAME_LEN) >= PSL_LQ_NAME_LEN)
+		return ERR_PTR(-EINVAL);
+	strscpy(key, name);
+	if (psl_lq_stalled())
+		return ERR_PTR(-EBUSY);
+	h = kzalloc(sizeof(*h), GFP_KERNEL);
+	if (!h)
+		return ERR_PTR(-ENOMEM);
+
+	if (!psl_lq_klock(PSL_LQ_KLOCK_TRIES)) {
+		kfree(h);
+		return ERR_PTR(-EAGAIN);
+	}
+	if (!lq.online || !lq.inst) {
+		ret = -ENODEV;
+		goto err;
+	}
+	map = psl_lq_find(key, &e);
+	if (map < 0) {
+		ret = map;
+		goto err;
+	}
+	memcpy(h->info.name, e.name, PSL_LQ_NAME_LEN);
+	h->info.e_sz = le32_to_cpu(e.e_sz);
+	h->info.e_cnt = le32_to_cpu(e.e_cnt);
+	h->info.addr = le64_to_cpu(e.addr);
+	if (!h->info.e_sz || !h->info.e_cnt) {
+		ret = -ERANGE;
+		goto err;
+	}
+	bytes = (u64)h->info.e_sz * h->info.e_cnt + PSL_LQ_DATA_OFF;
+	ret = psl_lq_handle_map(h, map, bytes);
+	if (ret)
+		goto err;
+	h->inst = lq.inst;
+	h->map = map;
+	/* only what is produced from now on; a bad index reads as empty */
+	h->rd = psl_lq_handle_wr(h);
+	if (h->rd >= h->info.e_cnt)
+		h->rd = 0;
+	set_bit(map, lq.used);
+	mutex_unlock(&lq.lock);
+	return h;
+err:
+	mutex_unlock(&lq.lock);
+	kfree(h);
+	return ERR_PTR(ret);
+}
+EXPORT_SYMBOL_GPL(psl_litequeue_open);
+
+void psl_litequeue_close(struct psl_lq_handle *h)
+{
+	if (IS_ERR_OR_NULL(h))
+		return;
+	/* the "in use" bit is debugfs information: not worth waiting for */
+	if (psl_lq_klock(1)) {
+		if (psl_lq_handle_valid(h))
+			clear_bit(h->map, lq.used);
+		mutex_unlock(&lq.lock);
+	}
+	if (h->ap)
+		psl_lq_apbuf_put(h->ap);
+	kfree(h);
+}
+EXPORT_SYMBOL_GPL(psl_litequeue_close);
+
+void psl_litequeue_info(const struct psl_lq_handle *h,
+			struct psl_litequeue_info *info)
+{
+	*info = h->info;
+}
+EXPORT_SYMBOL_GPL(psl_litequeue_info);
+
+int psl_litequeue_read(struct psl_lq_handle *h, void *buf, size_t size)
+{
+	u32 e_sz = h->info.e_sz, e_cnt = h->info.e_cnt;
+	size_t max = min_t(size_t, size / e_sz, e_cnt);
+	size_t off, n = 0;
+	int ret;
+	u32 wr;
+
+	if (psl_lq_stalled())
+		return -EBUSY;
+	/* a transition or an ioctl is in progress: the elements wait */
+	if (!psl_lq_klock(1))
+		return 0;
+	if (!psl_lq_handle_valid(h)) {
+		ret = -ENODEV;
+		goto out;
+	}
+	wr = psl_lq_handle_wr(h);
+	if (wr >= e_cnt) {
+		ret = -EIO;	/* all ones: link down */
+		goto out;
+	}
+	while (h->rd != wr && n < max) {
+		off = PSL_LQ_DATA_OFF + (size_t)h->rd * e_sz;
+		if (h->ap)
+			memcpy(buf, h->mem + off, e_sz);
+		else
+			memcpy_fromio(buf, h->io + off, e_sz);
+		buf += e_sz;
+		h->rd = (h->rd + 1) % e_cnt;
+		n++;
+	}
+	ret = n;
+out:
+	mutex_unlock(&lq.lock);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(psl_litequeue_read);
 
 /* ------------------------------------------------ AP instance command */
 

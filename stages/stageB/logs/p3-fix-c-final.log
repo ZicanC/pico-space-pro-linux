@@ -1,0 +1,31 @@
+# final-c.sh 2026-12-11T07:12:56Z names: scenario-static scenario-dl scenario-vendor scenario-vendor-sysext abi-common cli scenario-static-topo2 abi-disruptive abi-exhaustive stack
+scenario-static          verdict: DETERMINISTIC
+    run out/p3/c/scenario-static: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
+    run out/p3/c/scenario-static/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
+scenario-dl              verdict: DETERMINISTIC
+    run out/p3/c/scenario-dl: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
+    run out/p3/c/scenario-dl/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
+scenario-vendor          verdict: DETERMINISTIC
+    run out/p3/c/scenario-vendor: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 41df778091041f0f
+    run out/p3/c/scenario-vendor/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 41df778091041f0f
+scenario-vendor-sysext   verdict: DETERMINISTIC
+    run out/p3/c/scenario-vendor-sysext: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 ad6b9e80bd1bcb98
+    run out/p3/c/scenario-vendor-sysext/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 ad6b9e80bd1bcb98
+abi-common               verdict: DETERMINISTIC
+    run out/p3/c/abi-common: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 7f6b8954a8df8581
+    run out/p3/c/abi-common/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 7f6b8954a8df8581
+cli                      verdict: DETERMINISTIC
+    run out/p3/c/cli: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 5167d1bea46b994c
+    run out/p3/c/cli/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 5167d1bea46b994c
+scenario-static-topo2    verdict: DETERMINISTIC
+    run out/p3/c/scenario-static-topo2: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
+    run out/p3/c/scenario-static-topo2/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 c594a050434299db
+abi-disruptive           verdict: DETERMINISTIC
+    run out/p3/c/abi-disruptive: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 7f6b8954a8df8581
+    run out/p3/c/abi-disruptive/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 7f6b8954a8df8581
+abi-exhaustive           verdict: DETERMINISTIC
+    run out/p3/c/abi-exhaustive: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 369b0308fd042eac
+    run out/p3/c/abi-exhaustive/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 369b0308fd042eac
+stack                    verdict: DETERMINISTIC
+    run out/p3/c/stack: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 538927f784c8b935
+    run out/p3/c/stack/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 538927f784c8b935

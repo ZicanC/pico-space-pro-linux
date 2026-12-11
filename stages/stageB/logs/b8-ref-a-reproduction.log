@@ -1,0 +1,9 @@
+# b8: run-a scenario-static, cli on the B8 model (binary 3810083ae5cb0f8a) vs the frozen out/p3/a results  2026-12-11T16:32:15Z
+reproduction: 28/30 files identical to the previous run, 2 different, 0 only before, 0 only now
+  DIFFERENT  a/scenario-static/qemu.txt
+  DIFFERENT  a/cli/qemu.txt
+reproduction verdict: DIFFERS
+transcript scenario-static: old 0bd56dd1381c23f858080c6dd3f88d7dcd63b30b99420a9ca2726685276db587 new 0bd56dd1381c23f858080c6dd3f88d7dcd63b30b99420a9ca2726685276db587 IDENTICAL
+transcript cli: old 8a66cfc750becc7eb1204c453840f057ca0140a4cf1bede33b275c1693578e97 new 8a66cfc750becc7eb1204c453840f057ca0140a4cf1bede33b275c1693578e97 IDENTICAL
+run dirs restored from backup afterwards (out/p3/a unchanged)
+note: the only differing files are qemu.txt (identity of the QEMU binary: sha256 + build time)

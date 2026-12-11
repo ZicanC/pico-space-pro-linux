@@ -1,0 +1,297 @@
+=== difftest compare 2026-12-11T19:50:46Z  pair a-c
+A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/a/align
+   serial log: out/b6/final/a/align/serial.log
+   transcript: out/b6/final/a/align/align.transcript
+B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/c/align
+   serial log: out/b6/final/c/align/serial.log
+   transcript: out/b6/final/c/align/align.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=16 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 831d5d9dd9da2333; modules expected 16
+b: psl-init: done: modules ok=12 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 831d5d9dd9da2333; modules expected 12
+
+--- 2. userspace stdout
+a: out/b6/final/a/align/stdout.txt
+b: out/b6/final/c/align/stdout.txt
+DIFFERENT (30 lines)
+    --- a/stdout
+    +++ b/stdout
+    @@ -8,9 +8,9 @@
+     hdma-test: SUMMARY tag=al-l1-o1 total=2 ok=2 failed=0
+     b6-h12: CHECK al-l1-o1 vram remote=0x210b00000 len=1 crc=0x70659eff match
+     hdma-test: RESULT tag=al-l1-o8 job=0 iter=0 dir=h2d len=1 remote=0x210b00000 seed=53 status=ok crc=0x3e611dab verify=skip
+    -hdma-test: RESULT tag=al-l1-o8 job=0 iter=0 dir=d2h len=1 remote=0x210b00000 seed=53 status=ok crc=0x74beb8ea verify=fail@0
+    -hdma-test: SUMMARY tag=al-l1-o8 total=2 ok=1 failed=1
+    -b6-h12: CHECK al-l1-o8 vram remote=0x210b00000 len=1 crc=0xd202ef8d MISMATCH
+    +hdma-test: RESULT tag=al-l1-o8 job=0 iter=0 dir=d2h len=1 remote=0x210b00000 seed=53 status=ok crc=0x3e611dab verify=ok
+    +hdma-test: SUMMARY tag=al-l1-o8 total=2 ok=2 failed=0
+    +b6-h12: CHECK al-l1-o8 vram remote=0x210b00000 len=1 crc=0x3e611dab match
+     hdma-test: RESULT tag=al-l1-o32 job=0 iter=0 dir=h2d len=1 remote=0x210b00000 seed=54 status=ok crc=0x29d6a3e8 verify=skip
+     hdma-test: RESULT tag=al-l1-o32 job=0 iter=0 dir=d2h len=1 remote=0x210b00000 seed=54 status=ok crc=0x29d6a3e8 verify=ok
+     hdma-test: SUMMARY tag=al-l1-o32 total=2 ok=2 failed=0
+    @@ -28,17 +28,17 @@
+     hdma-test: SUMMARY tag=al-l8-o1 total=2 ok=2 failed=0
+     b6-h12: CHECK al-l8-o1 vram remote=0x210b00000 len=8 crc=0xb42e9e9d match
+     hdma-test: RESULT tag=al-l8-o8 job=0 iter=0 dir=h2d len=8 remote=0x210b00000 seed=58 status=ok crc=0x56e4c382 verify=skip
+    -hdma-test: RESULT tag=al-l8-o8 job=0 iter=0 dir=d2h len=8 remote=0x210b00000 seed=58 status=ok crc=0xb3c03384 verify=fail@0
+    -hdma-test: SUMMARY tag=al-l8-o8 total=2 ok=1 failed=1
+    -b6-h12: CHECK al-l8-o8 vram remote=0x210b00000 len=8 crc=0x6522df69 MISMATCH
+    +hdma-test: RESULT tag=al-l8-o8 job=0 iter=0 dir=d2h len=8 remote=0x210b00000 seed=58 status=ok crc=0x56e4c382 verify=ok
+    +hdma-test: SUMMARY tag=al-l8-o8 total=2 ok=2 failed=0
+    +b6-h12: CHECK al-l8-o8 vram remote=0x210b00000 len=8 crc=0x56e4c382 match
+     hdma-test: RESULT tag=al-l8-o32 job=0 iter=0 dir=h2d len=8 remote=0x210b00000 seed=59 status=ok crc=0x86a7ea0a verify=skip
+     hdma-test: RESULT tag=al-l8-o32 job=0 iter=0 dir=d2h len=8 remote=0x210b00000 seed=59 status=ok crc=0x86a7ea0a verify=ok
+     hdma-test: SUMMARY tag=al-l8-o32 total=2 ok=2 failed=0
+     b6-h12: CHECK al-l8-o32 vram remote=0x210b00000 len=8 crc=0x86a7ea0a match
+     hdma-test: RESULT tag=al-l8-o64 job=0 iter=0 dir=h2d len=8 remote=0x210b00000 seed=60 status=ok crc=0x71aa398b verify=skip
+    -hdma-test: RESULT tag=al-l8-o64 job=0 iter=0 dir=d2h len=8 remote=0x210b00000 seed=60 status=ok crc=0xb3c03384 verify=fail@0
+    -hdma-test: SUMMARY tag=al-l8-o64 total=2 ok=1 failed=1
+    -b6-h12: CHECK al-l8-o64 vram remote=0x210b00000 len=8 crc=0x8651c3f3 MISMATCH
+    +hdma-test: RESULT tag=al-l8-o64 job=0 iter=0 dir=d2h len=8 remote=0x210b00000 seed=60 status=ok crc=0x71aa398b verify=ok
+    +hdma-test: SUMMARY tag=al-l8-o64 total=2 ok=2 failed=0
+    +b6-h12: CHECK al-l8-o64 vram remote=0x210b00000 len=8 crc=0x71aa398b match
+     hdma-test: RESULT tag=al-l63-o0 job=0 iter=0 dir=h2d len=63 remote=0x210b00000 seed=61 status=ok crc=0xbd4d1410 verify=skip
+     hdma-test: RESULT tag=al-l63-o0 job=0 iter=0 dir=d2h len=63 remote=0x210b00000 seed=61 status=ok crc=0xbd4d1410 verify=ok
+     hdma-test: SUMMARY tag=al-l63-o0 total=2 ok=2 failed=0
+    @@ -52,9 +52,9 @@
+     hdma-test: SUMMARY tag=al-l63-o8 total=2 ok=2 failed=0
+     b6-h12: CHECK al-l63-o8 vram remote=0x210b00000 len=63 crc=0x28ff09a9 match
+     hdma-test: RESULT tag=al-l63-o32 job=0 iter=0 dir=h2d len=63 remote=0x210b00000 seed=64 status=ok crc=0x945649ba verify=skip
+    -hdma-test: RESULT tag=al-l63-o32 job=0 iter=0 dir=d2h len=63 remote=0x210b00000 seed=64 status=ok crc=0xf8e42f00 verify=fail@0
+    -hdma-test: SUMMARY tag=al-l63-o32 total=2 ok=1 failed=1
+    -b6-h12: CHECK al-l63-o32 vram remote=0x210b00000 len=63 crc=0xe8aadae4 MISMATCH
+    +hdma-test: RESULT tag=al-l63-o32 job=0 iter=0 dir=d2h len=63 remote=0x210b00000 seed=64 status=ok crc=0x945649ba verify=ok
+    +hdma-test: SUMMARY tag=al-l63-o32 total=2 ok=2 failed=0
+    +b6-h12: CHECK al-l63-o32 vram remote=0x210b00000 len=63 crc=0x945649ba match
+     hdma-test: RESULT tag=al-l63-o64 job=0 iter=0 dir=h2d len=63 remote=0x210b00000 seed=65 status=ok crc=0x1e150a47 verify=skip
+     hdma-test: RESULT tag=al-l63-o64 job=0 iter=0 dir=d2h len=63 remote=0x210b00000 seed=65 status=ok crc=0x1e150a47 verify=ok
+     hdma-test: SUMMARY tag=al-l63-o64 total=2 ok=2 failed=0
+    @@ -64,9 +64,9 @@
+     hdma-test: SUMMARY tag=al-l64-o0 total=2 ok=2 failed=0
+     b6-h12: CHECK al-l64-o0 vram remote=0x210b00000 len=64 crc=0x1881ad72 match
+     hdma-test: RESULT tag=al-l64-o1 job=0 iter=0 dir=h2d len=64 remote=0x210b00000 seed=67 status=ok crc=0x98030d93 verify=skip
+    -hdma-test: RESULT tag=al-l64-o1 job=0 iter=0 dir=d2h len=64 remote=0x210b00000 seed=67 status=ok crc=0x74465cc5 verify=fail@0
+    -hdma-test: SUMMARY tag=al-l64-o1 total=2 ok=1 failed=1
+    -b6-h12: CHECK al-l64-o1 vram remote=0x210b00000 len=64 crc=0x758d6336 MISMATCH
+    +hdma-test: RESULT tag=al-l64-o1 job=0 iter=0 dir=d2h len=64 remote=0x210b00000 seed=67 status=ok crc=0x98030d93 verify=ok
+    +hdma-test: SUMMARY tag=al-l64-o1 total=2 ok=2 failed=0
+    +b6-h12: CHECK al-l64-o1 vram remote=0x210b00000 len=64 crc=0x98030d93 match
+     hdma-test: RESULT tag=al-l64-o8 job=0 iter=0 dir=h2d len=64 remote=0x210b00000 seed=68 status=ok crc=0xc957630f verify=skip
+     hdma-test: RESULT tag=al-l64-o8 job=0 iter=0 dir=d2h len=64 remote=0x210b00000 seed=68 status=ok crc=0xc957630f verify=ok
+     hdma-test: SUMMARY tag=al-l64-o8 total=2 ok=2 failed=0
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 3b. payload exit status (psl-init payload_rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+no wait values in either run
+
+--- 6. device transcript (tdiff strict, N12 batching tolerance (O-2))
+    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/a/align/align.transcript (v2, 3389 lines, cut at line 3284 (S hook hook cmd=echo src=simctl args=__END__))
+    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/c/align/align.transcript (v2, 3206 lines, cut at line 3154 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: strict; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+    allow-list record entries dropped: a 8, b 0
+    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+    strict: global sequence differs (26 records)
+        @@ a#19 b#19 @@
+          pci S link state=up cycle=1
+          rsc S rsc-publish cycle=1 chans=template
+        - lipc.0x22231308 S ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+        - lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+        - lipc.0x22231308 S ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+          hs S hs state=req
+          lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+        @@ a#29 b#26 @@
+          lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+          hs S hs state=done why=ack base=ap:ipcbuf
+        + lipc.0x22231308 S ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+        + lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+          hdma.ch0.wr A W ch=0 dir=wr int_setup 0x00000005
+          hdma.ch0.rd A W ch=0 dir=rd int_setup 0x00000005
+        @@ a#78 b#77 @@
+          hdma.ch7.rd A W ch=7 dir=rd ch_en 0x00000000
+          hs S hs state=ready
+        + lipc.0x22231308 S ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+          ipc.d4c0 S ipc-rx d=4 c=0 mode=mem w=[0xa55]
+          rsc S a55 state=sent path=irq
+        @@ a#203 b#203 @@
+          hdma.ch0.rd D xfer-run ch=0 dir=rd dar=V:0x210b00000 sz=0x1 cb=1 sc=al-l1-o8
+          hdma.ch0.rd D link ch=0 dir=rd ctl=0x6 llp=V:0x212480000 sc=al-l1-o8
+        - hdma.ch0.rd D done ch=0 dir=rd st=done bytes=0x1 crc=0xd202ef8d sc=al-l1-o8
+        + hdma.ch0.rd D done ch=0 dir=rd st=done bytes=0x1 crc=0x3e611dab sc=al-l1-o8
+          hdma.ch0.rd D msi ch=0 dir=rd kind=stop addr=its data=+5 v=5 sc=al-l1-o8
+          hdma.ch0.rd A R ch=0 dir=rd int_stat 0x00000001 sc=al-l1-o8
+        @@ a#217 b#217 @@
+          hdma.ch0.wr D xfer-run ch=0 dir=wr sar=V:0x210b00000 sz=0x1 cb=1 sc=al-l1-o8
+          hdma.ch0.wr D link ch=0 dir=wr ctl=0x6 llp=V:0x212400000 sc=al-l1-o8
+        - hdma.ch0.wr D done ch=0 dir=wr st=done bytes=0x1 crc=0xd202ef8d sc=al-l1-o8
+        + hdma.ch0.wr D done ch=0 dir=wr st=done bytes=0x1 crc=0x3e611dab sc=al-l1-o8
+          hdma.ch0.wr D msi ch=0 dir=wr kind=stop addr=its data=+0 v=0 sc=al-l1-o8
+          hdma.ch0.wr A R ch=0 dir=wr int_stat 0x00000001 sc=al-l1-o8
+        @@ a#226 b#226 @@
+          rpmsg.v0x410 S rpmsg dir=a2v src=ape#7 dst=0x410 len=32 seq=+0 data=??00000000000000782d68646d612d73756d2030783231306230303030302031
+          hook S hook cmd=x-hdma-sum src=simctl args=0x210b00000%201
+        - hook S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x1%20crc=0xd202ef8d
+        - rpmsg.v0x410 S rpmsg dir=v2a src=0x410 dst=ape#7 len=33 seq=+0 data=??000000000000006f6b206c656e3d307831206372633d30786432303265663864
+        + hook S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x1%20crc=0x3e611dab
+        + rpmsg.v0x410 S rpmsg dir=v2a src=0x410 dst=ape#7 len=33 seq=+0 data=??000000000000006f6b206c656e3d307831206372633d30783365363131646162
+          rpmsg.v0x0 S rpmsg dir=a2v src=ape#8 dst=0x0 len=20 seq=+0 data=??0000000000000073696d5f63746c5f73767200
+          rpmsg.v0x0 S ns side=v name=sim_ctl_svr addr=0x410
+        @@ a#413 b#413 @@
+          hdma.ch0.rd D xfer-run ch=0 dir=rd dar=V:0x210b00000 sz=0x8 cb=1 sc=al-l8-o8
+          hdma.ch0.rd D link ch=0 dir=rd ctl=0x6 llp=V:0x212480000 sc=al-l8-o8
+        - hdma.ch0.rd D done ch=0 dir=rd st=done bytes=0x8 crc=0x6522df69 sc=al-l8-o8
+        + hdma.ch0.rd D done ch=0 dir=rd st=done bytes=0x8 crc=0x56e4c382 sc=al-l8-o8
+          hdma.ch0.rd D msi ch=0 dir=rd kind=stop addr=its data=+5 v=5 sc=al-l8-o8
+          hdma.ch0.rd A R ch=0 dir=rd int_stat 0x00000001 sc=al-l8-o8
+        @@ a#427 b#427 @@
+          hdma.ch0.wr D xfer-run ch=0 dir=wr sar=V:0x210b00000 sz=0x8 cb=1 sc=al-l8-o8
+          hdma.ch0.wr D link ch=0 dir=wr ctl=0x6 llp=V:0x212400000 sc=al-l8-o8
+        - hdma.ch0.wr D done ch=0 dir=wr st=done bytes=0x8 crc=0x6522df69 sc=al-l8-o8
+        + hdma.ch0.wr D done ch=0 dir=wr st=done bytes=0x8 crc=0x56e4c382 sc=al-l8-o8
+          hdma.ch0.wr D msi ch=0 dir=wr kind=stop addr=its data=+0 v=0 sc=al-l8-o8
+          hdma.ch0.wr A R ch=0 dir=wr int_stat 0x00000001 sc=al-l8-o8
+        @@ a#436 b#436 @@
+          rpmsg.v0x410 S rpmsg dir=a2v src=ape#17 dst=0x410 len=32 seq=+0 data=??00000000000000782d68646d612d73756d2030783231306230303030302038
+          hook S hook cmd=x-hdma-sum src=simctl args=0x210b00000%208
+        - hook S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x8%20crc=0x6522df69
+        - rpmsg.v0x410 S rpmsg dir=v2a src=0x410 dst=ape#17 len=33 seq=+0 data=??000000000000006f6b206c656e3d307838206372633d30783635323264663639
+        + hook S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x8%20crc=0x56e4c382
+        + rpmsg.v0x410 S rpmsg dir=v2a src=0x410 dst=ape#17 len=33 seq=+0 data=??000000000000006f6b206c656e3d307838206372633d30783536653463333832
+          rpmsg.v0x0 S rpmsg dir=a2v src=ape#18 dst=0x0 len=20 seq=+0 data=??0000000000000073696d5f63746c5f73767200
+          rpmsg.v0x0 S ns side=v name=sim_ctl_svr addr=0x410
+        @@ a#497 b#497 @@
+          hdma.ch0.rd D xfer-run ch=0 dir=rd dar=V:0x210b00000 sz=0x8 cb=1 sc=al-l8-o64
+          hdma.ch0.rd D link ch=0 dir=rd ctl=0x6 llp=V:0x212480000 sc=al-l8-o64
+        - hdma.ch0.rd D done ch=0 dir=rd st=done bytes=0x8 crc=0x8651c3f3 sc=al-l8-o64
+        + hdma.ch0.rd D done ch=0 dir=rd st=done bytes=0x8 crc=0x71aa398b sc=al-l8-o64
+          hdma.ch0.rd D msi ch=0 dir=rd kind=stop addr=its data=+5 v=5 sc=al-l8-o64
+          hdma.ch0.rd A R ch=0 dir=rd int_stat 0x00000001 sc=al-l8-o64
+        @@ a#511 b#511 @@
+          hdma.ch0.wr D xfer-run ch=0 dir=wr sar=V:0x210b00000 sz=0x8 cb=1 sc=al-l8-o64
+          hdma.ch0.wr D link ch=0 dir=wr ctl=0x6 llp=V:0x212400000 sc=al-l8-o64
+        - hdma.ch0.wr D done ch=0 dir=wr st=done bytes=0x8 crc=0x8651c3f3 sc=al-l8-o64
+        + hdma.ch0.wr D done ch=0 dir=wr st=done bytes=0x8 crc=0x71aa398b sc=al-l8-o64
+          hdma.ch0.wr D msi ch=0 dir=wr kind=stop addr=its data=+0 v=0 sc=al-l8-o64
+          hdma.ch0.wr A R ch=0 dir=wr int_stat 0x00000001 sc=al-l8-o64
+        @@ a#520 b#520 @@
+          rpmsg.v0x410 S rpmsg dir=a2v src=ape#21 dst=0x410 len=32 seq=+0 data=??00000000000000782d68646d612d73756d2030783231306230303030302038
+          hook S hook cmd=x-hdma-sum src=simctl args=0x210b00000%208
+        - hook S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x8%20crc=0x8651c3f3
+        - rpmsg.v0x410 S rpmsg dir=v2a src=0x410 dst=ape#21 len=33 seq=+0 data=??000000000000006f6b206c656e3d307838206372633d30783836353163336633
+        + hook S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x8%20crc=0x71aa398b
+        + rpmsg.v0x410 S rpmsg dir=v2a src=0x410 dst=ape#21 len=33 seq=+0 data=??000000000000006f6b206c656e3d307838206372633d30783731616133393862
+          rpmsg.v0x0 S rpmsg dir=a2v src=ape#22 dst=0x0 len=20 seq=+0 data=??0000000000000073696d5f63746c5f73767200
+          rpmsg.v0x0 S ns side=v name=sim_ctl_svr addr=0x410
+        @@ a#665 b#665 @@
+          hdma.ch0.rd D xfer-run ch=0 dir=rd dar=V:0x210b00000 sz=0x3f cb=1 sc=al-l63-o32
+          hdma.ch0.rd D link ch=0 dir=rd ctl=0x6 llp=V:0x212480000 sc=al-l63-o32
+        - hdma.ch0.rd D done ch=0 dir=rd st=done bytes=0x3f crc=0xe8aadae4 sc=al-l63-o32
+        + hdma.ch0.rd D done ch=0 dir=rd st=done bytes=0x3f crc=0x945649ba sc=al-l63-o32
+          hdma.ch0.rd D msi ch=0 dir=rd kind=stop addr=its data=+5 v=5 sc=al-l63-o32
+          hdma.ch0.rd A R ch=0 dir=rd int_stat 0x00000001 sc=al-l63-o32
+        @@ a#679 b#679 @@
+          hdma.ch0.wr D xfer-run ch=0 dir=wr sar=V:0x210b00000 sz=0x3f cb=1 sc=al-l63-o32
+          hdma.ch0.wr D link ch=0 dir=wr ctl=0x6 llp=V:0x212400000 sc=al-l63-o32
+        - hdma.ch0.wr D done ch=0 dir=wr st=done bytes=0x3f crc=0xe8aadae4 sc=al-l63-o32
+        + hdma.ch0.wr D done ch=0 dir=wr st=done bytes=0x3f crc=0x945649ba sc=al-l63-o32
+          hdma.ch0.wr D msi ch=0 dir=wr kind=stop addr=its data=+0 v=0 sc=al-l63-o32
+          hdma.ch0.wr A R ch=0 dir=wr int_stat 0x00000001 sc=al-l63-o32
+        @@ a#688 b#688 @@
+          rpmsg.v0x410 S rpmsg dir=a2v src=ape#29 dst=0x410 len=33 seq=+0 data=??00000000000000782d68646d612d73756d203078323130623030303030203633
+          hook S hook cmd=x-hdma-sum src=simctl args=0x210b00000%2063
+        - hook S hook-done cmd=x-hdma-sum src=simctl len=26 reply=ok%20len=0x3f%20crc=0xe8aadae4
+        - rpmsg.v0x410 S rpmsg dir=v2a src=0x410 dst=ape#29 len=34 seq=+0 data=??000000000000006f6b206c656e3d30783366206372633d30786538616164616534
+        + hook S hook-done cmd=x-hdma-sum src=simctl len=26 reply=ok%20len=0x3f%20crc=0x945649ba
+        + rpmsg.v0x410 S rpmsg dir=v2a src=0x410 dst=ape#29 len=34 seq=+0 data=??000000000000006f6b206c656e3d30783366206372633d30783934353634396261
+          rpmsg.v0x0 S rpmsg dir=a2v src=ape#30 dst=0x0 len=20 seq=+0 data=??0000000000000073696d5f63746c5f73767200
+          rpmsg.v0x0 S ns side=v name=sim_ctl_svr addr=0x410
+        @@ a#791 b#791 @@
+          hdma.ch0.rd D xfer-run ch=0 dir=rd dar=V:0x210b00000 sz=0x40 cb=1 sc=al-l64-o1
+          hdma.ch0.rd D link ch=0 dir=rd ctl=0x6 llp=V:0x212480000 sc=al-l64-o1
+        - hdma.ch0.rd D done ch=0 dir=rd st=done bytes=0x40 crc=0x758d6336 sc=al-l64-o1
+        + hdma.ch0.rd D done ch=0 dir=rd st=done bytes=0x40 crc=0x98030d93 sc=al-l64-o1
+          hdma.ch0.rd D msi ch=0 dir=rd kind=stop addr=its data=+5 v=5 sc=al-l64-o1
+          hdma.ch0.rd A R ch=0 dir=rd int_stat 0x00000001 sc=al-l64-o1
+        @@ a#805 b#805 @@
+          hdma.ch0.wr D xfer-run ch=0 dir=wr sar=V:0x210b00000 sz=0x40 cb=1 sc=al-l64-o1
+          hdma.ch0.wr D link ch=0 dir=wr ctl=0x6 llp=V:0x212400000 sc=al-l64-o1
+        - hdma.ch0.wr D done ch=0 dir=wr st=done bytes=0x40 crc=0x758d6336 sc=al-l64-o1
+        + hdma.ch0.wr D done ch=0 dir=wr st=done bytes=0x40 crc=0x98030d93 sc=al-l64-o1
+          hdma.ch0.wr D msi ch=0 dir=wr kind=stop addr=its data=+0 v=0 sc=al-l64-o1
+          hdma.ch0.wr A R ch=0 dir=wr int_stat 0x00000001 sc=al-l64-o1
+        @@ a#814 b#814 @@
+          rpmsg.v0x410 S rpmsg dir=a2v src=ape#35 dst=0x410 len=33 seq=+0 data=??00000000000000782d68646d612d73756d203078323130623030303030203634
+          hook S hook cmd=x-hdma-sum src=simctl args=0x210b00000%2064
+        - hook S hook-done cmd=x-hdma-sum src=simctl len=26 reply=ok%20len=0x40%20crc=0x758d6336
+        - rpmsg.v0x410 S rpmsg dir=v2a src=0x410 dst=ape#35 len=34 seq=+0 data=??000000000000006f6b206c656e3d30783430206372633d30783735386436333336
+        + hook S hook-done cmd=x-hdma-sum src=simctl len=26 reply=ok%20len=0x40%20crc=0x98030d93
+        + rpmsg.v0x410 S rpmsg dir=v2a src=0x410 dst=ape#35 len=34 seq=+0 data=??000000000000006f6b206c656e3d30783430206372633d30783938303330643933
+          rpmsg.v0x0 S rpmsg dir=a2v src=ape#36 dst=0x0 len=20 seq=+0 data=??0000000000000073696d5f63746c5f73767200
+          rpmsg.v0x0 S ns side=v name=sim_ctl_svr addr=0x410
+    === summary
+    strict: a 1203 records, b 1203 records
+    X: a 0, b 0 unique records, 0 differ
+    counts: 15 keys, 12 identical, 3 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 4 entries used, 0 unused
+    info (not compared; a = a, b = b):
+                                                                      a        b
+      N10 iATU inbound / miss access (snapshot / X)                 189      144   *
+      N10 iatu-commit (folded into snapshots)                         9        9
+      N10 mailbox SEND/DR access (decoded messages compared)        472      578   *
+      N10 rsc field write (folded into snapshots)                     6        6
+      N10 rsc read (dropped)                                        225       56   *
+      N12 ipc-ack                                                     4        2   *
+      N12 kick                                                      216      216
+      N12 kick word (ipc-tx on the kick ring)                       216      216
+      N12 msi                                                       165      164   *
+      N12 notify                                                    107      107
+      N12 notify word (ipc-rx on (4,0))                             107      107
+      N12 vq-used                                                   214      214
+      N14 seqno masked                                              215      215
+      N20 hdma AP-side element address masked                        52       52
+      N20 hdma MSI configuration access (compared as a snapshot)       30       37   *
+      N20 hdma element count dropped (done)                          52       52
+      N20 hdma element index dropped                                104      104
+      N20 hdma llp.lsb (joined with llp.msb)                         52       52
+      N20 hdma scenario marker                                       26       26
+      N6 coalesced reads (xN dropped)                                 4        0   *
+      N7 msi-mask                                                    58       56   *
+      N7 store-only access (summarised)                              24        0   *
+      cut-dropped-lines                                             107       54   *
+    verdict: DIFFERENT (26 difference(s))
+
+--- summary (a-c)
+boot             ok / ok
+stdout           DIFFERENT (30 lines)
+exit code        n/a
+payload_rc       IDENTICAL
+strace           n/a
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          n/a
+transcript       DIFFERENT (26 difference(s); strict: global sequence differs (26 records))
+verdict: FAIL

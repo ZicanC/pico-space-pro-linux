@@ -1,0 +1,19 @@
+# e2e abi-exhaustive start 2026-12-11T11:00:56Z
+b rc=0 2026-12-11T11:01:05Z
+a rc=0 2026-12-11T11:01:09Z
+c rc=0 2026-12-11T11:01:10Z
+## fresh run vs o1-fix run dir (serial without '# ' header / [bringup] trailer, raw transcript, results)
+a: verdict PASS; serial IDENTICAL; transcript IDENTICAL; abi.results=same abi.tap=same abi.rc=same env.txt=same; vq0 kicks 26
+b: verdict PASS; serial IDENTICAL; transcript IDENTICAL; abi.results=same abi.tap=same abi.rc=same env.txt=same; vq0 kicks 25
+c: verdict PASS; serial IDENTICAL; transcript IDENTICAL; abi.results=same abi.tap=same abi.rc=same env.txt=same; vq0 kicks 26
+## compare.sh on the fresh runs
+a-b: rc=1 verdict: FAIL | transcript       DIFFERENT (2 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+          N12 kick                                                   50       49   *
+          N12 kick word (ipc-tx on the kick ring)                    50       49   *
+a-c: rc=0 verdict: PASS | transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+          N12 kick                                                   50       50
+          N12 kick word (ipc-tx on the kick ring)                    50       50
+b-c: rc=0 verdict: PASS | transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+          N12 kick                                                   49       50   *
+          N12 kick word (ipc-tx on the kick ring)                    49       50   *
+# e2e abi-exhaustive end 2026-12-11T11:01:12Z

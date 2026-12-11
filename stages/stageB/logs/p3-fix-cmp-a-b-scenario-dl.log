@@ -1,0 +1,126 @@
+=== difftest compare 2026-12-11T11:16:49Z  pair a-b
+A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/scenario-dl
+   serial log: out/p3/a/scenario-dl/serial.log
+   transcript: out/p3/a/scenario-dl/scenario-dl.transcript
+B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/scenario-dl
+   serial log: out/p3/b/scenario-dl/serial.log
+   transcript: out/p3/b/scenario-dl/scenario-dl.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu dbf349d46a3d366c; modules expected 14
+b: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-stageb; stack psl; qemu dbf349d46a3d366c; modules expected 9
+
+--- 2. userspace stdout
+a: out/p3/a/scenario-dl/driver.out
+b: out/p3/b/scenario-dl/driver.out
+IDENTICAL (45 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 3b. payload exit status (psl-init payload_rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+a: out/p3/a/scenario-dl/strace.norm
+b: out/p3/b/scenario-dl/strace.norm
+IDENTICAL (287 lines)
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+DIFFERENT (info only, not counted): 19 lines
+    < kernel=6.12.58-android16-6-maybe-dirty-4k
+    < stack=stock
+    > kernel=6.12.58-stageb
+    > stack=psl
+    > control=/sys/kernel/debug/psl_vivian/stall
+    > control=/sys/kernel/debug/psl_litequeue/state
+    < module=psl_copro_testctl
+    < module=copro_pcie
+    < module=copro_liteipc
+    < module=copro_virtio
+    < module=copro_literpc
+    < module=copro_litequeue
+    > module=psl_vivian_pci
+    > module=psl_vivian_mbox
+    > module=psl_liteipc
+    > module=psl_vivian_virtio
+    > module=psl_virtio_rpmsg_bus
+    > module=psl_literpc
+    > module=psl_litequeue
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+    ok driver-native:/dev/literpc_ctrl0:present#1 a 415 ms b 192 ms
+    ok driver-native:/dev/lq:gone#1 a 0 ms b 0 ms
+    ok driver-native:/dev/lq:present#1 a 0 ms b 0 ms
+    ok driver-native:/dev/lq:present#2 a 0 ms b 0 ms
+    ok driver-native:/sys/class/literpc/literpc_ctrl0/device/name:present#1 a 0 ms b 0 ms
+
+--- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
+    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/scenario-dl/scenario-dl.transcript (v2, 983 lines, cut at line 916 (S hook hook cmd=echo src=simctl args=__END__))
+    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/scenario-dl/scenario-dl.transcript (v2, 709 lines, cut at line 691 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+    --- regs: store-only register summary differs (store-only registers (N7 summary): compared by tdiff, allow-list record entries apply (docs/p3-reference.md, docs/p3-fixes.md V5))
+        - regs.mbx A reg c4.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c12.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c20.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c28.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c36.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c44.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c52.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c60.DSET W=1 R=2   (allow-listed, side a)
+    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+    === summary
+    streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    regs: a 8, b 0 records, 8 difference(s) allow-listed, 0 counted
+    counts: 13 keys, 10 identical, 3 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 4 entries used, 0 unused
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             189      144   *
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      118      136   *
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                    225       56   *
+      N12 ipc-ack                                                 4        2   *
+      N12 kick                                                   38       38
+      N12 kick word (ipc-tx on the kick ring)                    38       38
+      N12 msi                                                    25       24   *
+      N12 notify                                                 18       18
+      N12 notify word (ipc-rx on (4,0))                          18       18
+      N12 vq-used                                                36       36
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           37       37
+      N5 seqno epoch restarted                                    2        2
+      N6 coalesced reads (xN dropped)                             4        0   *
+      N7 msi-mask                                                52       50   *
+      N7 store-only access (summarised)                          24        0   *
+      N7 store-only register (regs info, not compared)            8        0   *
+      cut-dropped-lines                                          69       20   *
+    verdict: IDENTICAL
+
+--- summary (a-b)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        IDENTICAL
+payload_rc       IDENTICAL
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+latency          WITHIN BOUND (5 values)
+transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: PASS

@@ -1,0 +1,16 @@
+PASS node absent                                                        -> -110 (  310 ms), expected -110
+PASS stale char node 244:5, sysfs 244:0 (wrong minor)                   -> -110 (  309 ms), expected -110
+PASS stale char node 245:0, sysfs 244:0 (wrong major)                   -> -110 (  311 ms), expected -110
+PASS wrong node 1:3 (/dev/null number)                                  -> -110 (  301 ms), expected -110
+PASS block node with the right number                                   -> -110 (  308 ms), expected -110
+PASS regular file at the node path                                      -> -110 (  303 ms), expected -110
+PASS correct char node 244:0                                            ->    0 (    0 ms), expected 0
+PASS correct node but sysfs 'dev' missing                               -> -110 (  301 ms), expected -110
+PASS correct node but sysfs 'dev' unparsable                            -> -110 (  309 ms), expected -110
+PASS node created 200 ms later (mdev catching up): returns ~200 ms      ->    0 (  221 ms), expected 0
+PASS stale 244:7 replaced by 244:0 after 200 ms                         ->    0 (  209 ms), expected 0
+PASS symlink to a correct node (stat follows)                           ->    0 (    0 ms), expected 0
+PASS wait_no_devnodes: no /dev/literpc*                                 ->    0 (    0 ms), expected 0
+PASS wait_no_devnodes: /dev/literpc_ctrl0 left over                     -> -110 (  301 ms), expected -110
+PASS wait_no_devnodes: left-over node removed after 200 ms              ->    0 (  204 ms), expected 0
+summary: 15 PASS, 0 FAIL

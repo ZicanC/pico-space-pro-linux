@@ -1,0 +1,13 @@
+# run-all.sh step b8-debug 2026-12-11T17:42:53Z force=0
+bd sensor-timer rep1: runner exit 0
+bd cli-imu rep1: runner exit 0
+bd sensor-abi rep1: runner exit 0
+bd tsync-abi rep1: runner exit 0
+bd cli-timesync rep1: runner exit 0
+sensor-abi: [bringup] verdict=PASS; rc=0 (31 ok, 0 not ok, 4 skip); kernel problem lines 0, TAP = b
+sensor-timer: [bringup] verdict=PASS; rc=0 (1 ok, 0 not ok, 0 skip); kernel problem lines 0, TAP = b
+cli-imu: [bringup] verdict=PASS; 65 event line(s), 0 command(s) failed; kernel problem lines 0, CLI = b
+cli-timesync: [bringup] verdict=PASS; 10 push(es) ok, 0 bad, 1 none; kernel problem lines 0
+tsync-abi: [bringup] verdict=PASS; rc=0 (118 ok, 0 not ok, 0 bail out); kernel problem lines 0
+detail: debug kernel: 5/5 runs PASS with payload_rc=0 and no kernel problem line (KASAN / lockdep / kmemleak / UBSAN / DMA-API scan of run-b.sh)
+detail: sensor-abi rc=0 (31 ok, 0 not ok, 4 skip) kernel-problems=0, TAP = b, sensor-timer rc=0 (1 ok, 0 not ok, 0 skip) kernel-problems=0, TAP = b, cli-imu 65 event line(s), 0 command(s) failed kernel-problems=0, CLI = b, cli-timesync 10 push(es) ok, 0 bad, 1 none kernel-problems=0, tsync-abi rc=0 (118 ok, 0 not ok, 0 bail out) kernel-problems=0

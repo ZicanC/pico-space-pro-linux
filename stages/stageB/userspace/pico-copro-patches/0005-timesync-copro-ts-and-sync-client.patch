@@ -1,0 +1,230 @@
+diff -ruN a/include/pico_copro.h b/include/pico_copro.h
+--- a/include/pico_copro.h	2026-12-11 11:13:55
++++ b/include/pico_copro.h	2026-12-11 11:14:37
+@@ -272,6 +272,32 @@
+ int     pc_time_has_offset(void);
+ int64_t pc_time_vivian_to_host(int64_t vivian_ns);
+ 
++/* Synchronous netlink client (no background thread): register, then read the 32-byte
++ * offset messages one at a time. Each message is one successful pulse pairing. */
++struct pc_time_sample {
++    int64_t  copro_offset;    /* box_qts - vts */
++    uint64_t vts;             /* Vivian timestamp of the pulse (ns) */
++    uint64_t box_qts;         /* pc_time_qns(tick written to /dev/copro_ts) */
++    int64_t  mcu_offset;
++};
++int  pc_time_netlink_open(int timeout_ms);      /* registered socket fd, or < 0 */
++/* 1 = sample stored (and the process-wide offsets updated), 0 = timeout, < 0 = error. */
++int  pc_time_netlink_recv(int fd, int timeout_ms, struct pc_time_sample *out);
++void pc_time_netlink_close(int fd);             /* UNREGISTER + close */
++
++/* /dev/copro_ts: the AP side of the sync pulse. The pulse is captured outside the kernel
++ * (counter ticks of the AP's generic timer); writing the tick makes the kernel pair it
++ * with the Vivian timestamp of the same pulse (+-15 ms) and push a pc_time_sample. */
++#define PC_TS_DEV "/dev/copro_ts"
++/* "QTimer ns" of a raw counter value: floor(tick * 625 / 12) (ns at 19.2 MHz). */
++static inline uint64_t pc_time_qns(uint64_t tick) { return tick * 625u / 12u; }
++int  pc_ts_open(void);                          /* fd, or -errno */
++void pc_ts_close(int fd);
++int  pc_ts_write_tick(int fd, uint64_t tick);   /* 0, or -errno (the driver returns 0, not 8) */
++int  pc_ts_get_offset(int fd, int64_t *offset); /* current copro offset (0 before the first pairing) */
++int  pc_ts_get_qtimer_ns(int fd, uint64_t *qns);/* pc_time_qns(counter now), sampled by the kernel */
++int  pc_ts_clean(int fd);                       /* forget the written ticks; the offset is kept */
++
+ /* ------------------------------------------------------------------ */
+ /* Paths (overridable for tests): PICO_COPRO_SYSFS, PICO_COPRO_DEV     */
+ /* ------------------------------------------------------------------ */
+diff -ruN a/src/timesync.c b/src/timesync.c
+--- a/src/timesync.c	2026-12-10 13:46:39
++++ b/src/timesync.c	2026-12-11 11:14:37
+@@ -7,6 +7,15 @@
+  *   kernel -> user  type 3, "REGISTER_ACK" / "REGISTER_NACK" / "UNKNOWN_MSG"
+  *                   type 3, 32-byte payload {s64 copro_offset, u64 vts, u64 box_qts, s64 mcu_offset}
+  *   host QTimer ns = vivian ns + copro_offset;  = mcu ns + mcu_offset
++ * Requests need a payload of at least 17 bytes (shorter ones get no answer); every
++ * request, UNREGISTER included, is sent padded to 0x410 bytes. nlmsg_pid must be the
++ * bound port and a live process id (the kernel uses it for both).
++ *
++ * /dev/copro_ts (misc device of the same module):
++ *   write(u64 tick)         AP counter value of the sync pulse; returns 0 on success
++ *   ioctl 0x40016d01 (s64*) current offset      ioctl 0x40016d02 (u64*) QTimer ns now
++ *   ioctl 0x40016d03        forget the written ticks
++ * A push happens once per write that pairs with a Vivian sample, never periodically.
+  */
+ #include "pico_copro.h"
+ #include "internal.h"
+@@ -34,9 +43,63 @@
+ #include <sys/socket.h>
+ #include <unistd.h>
+ 
++#include <fcntl.h>
++#include <sys/ioctl.h>
++
+ #define TS_NETLINK_PROTO 31
+ #define TS_MSG_SIZE      0x410
++#define TS_IOCTL_OFFSET  0x40016d01u
++#define TS_IOCTL_QTIMER  0x40016d02u
++#define TS_IOCTL_CLEAN   0x40016d03u
+ 
++int pc_ts_open(void)
++{
++    int fd = open(PC_TS_DEV, O_RDWR | O_CLOEXEC);
++    return fd < 0 ? -errno : fd;
++}
++
++void pc_ts_close(int fd)
++{
++    if (fd >= 0)
++        close(fd);
++}
++
++int pc_ts_write_tick(int fd, uint64_t tick)
++{
++    uint8_t b[8];
++    for (int i = 0; i < 8; i++)
++        b[i] = (uint8_t)(tick >> (8 * i));
++    ssize_t n = write(fd, b, sizeof b);
++    if (n < 0)
++        return -errno;
++    return n == 0 ? 0 : -EIO;           /* the stock library treats any non-zero return as an error */
++}
++
++int pc_ts_get_offset(int fd, int64_t *offset)
++{
++    int64_t v = 0;
++    if (ioctl(fd, TS_IOCTL_OFFSET, &v) < 0)
++        return -errno;
++    if (offset)
++        *offset = v;
++    return 0;
++}
++
++int pc_ts_get_qtimer_ns(int fd, uint64_t *qns)
++{
++    uint64_t v = 0;
++    if (ioctl(fd, TS_IOCTL_QTIMER, &v) < 0)
++        return -errno;
++    if (qns)
++        *qns = v;
++    return 0;
++}
++
++int pc_ts_clean(int fd)
++{
++    return ioctl(fd, TS_IOCTL_CLEAN, 0) < 0 ? -errno : 0;
++}
++
+ static int g_ts_fd = -1;
+ static pthread_t g_ts_thread;
+ static atomic_int g_ts_stop;
+@@ -92,10 +155,8 @@
+     return NULL;
+ }
+ 
+-int pc_time_netlink_start(int timeout_ms)
++int pc_time_netlink_open(int timeout_ms)
+ {
+-    if (g_ts_fd >= 0)
+-        return 0;
+     int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, TS_NETLINK_PROTO);
+     if (fd < 0)
+         return -errno;
+@@ -120,6 +181,60 @@
+         close(fd);
+         return r;
+     }
++    /* Registering does not push the current offset: fetch it the way the stock library does. */
++    int ts = pc_ts_open();
++    if (ts >= 0) {
++        int64_t off;
++        if (pc_ts_get_offset(ts, &off) == 0 && off != 0)
++            pc_time_set_offset(off);
++        pc_ts_close(ts);
++    }
++    return fd;
++}
++
++int pc_time_netlink_recv(int fd, int timeout_ms, struct pc_time_sample *out)
++{
++    uint8_t buf[4096];
++    struct pollfd p = { .fd = fd, .events = POLLIN };
++    int pr = poll(&p, 1, timeout_ms);
++    if (pr < 0)
++        return errno == EINTR ? 0 : -errno;
++    if (pr == 0)
++        return 0;
++    ssize_t n = recv(fd, buf, sizeof buf, 0);
++    if (n < 0)
++        return -errno;
++    for (const struct nlmsghdr *h = (const void *)buf; NLMSG_OK(h, (unsigned)n); h = NLMSG_NEXT(h, n)) {
++        const uint8_t *pl = NLMSG_DATA(h);
++        if (h->nlmsg_len - NLMSG_HDRLEN != 32)
++            continue;                   /* text reply: not a sample */
++        if (out) {
++            out->copro_offset = (int64_t)pc_get_le64(pl + 0x00);
++            out->vts = pc_get_le64(pl + 0x08);
++            out->box_qts = pc_get_le64(pl + 0x10);
++            out->mcu_offset = (int64_t)pc_get_le64(pl + 0x18);
++        }
++        ts_handle((const uint8_t *)h, (ssize_t)h->nlmsg_len);
++        return 1;
++    }
++    return 0;
++}
++
++void pc_time_netlink_close(int fd)
++{
++    if (fd < 0)
++        return;
++    ts_send_text(fd, "UNREGISTER");
++    close(fd);
++}
++
++int pc_time_netlink_start(int timeout_ms)
++{
++    if (g_ts_fd >= 0)
++        return 0;
++    int fd = pc_time_netlink_open(timeout_ms);
++    if (fd < 0)
++        return fd;
+     g_ts_fd = fd;
+     atomic_store(&g_ts_stop, 0);
+     if (pthread_create(&g_ts_thread, NULL, ts_thread, NULL) != 0) {
+@@ -150,5 +265,25 @@
+ }
+ 
+ void pc_time_netlink_stop(void) {}
++
++int pc_time_netlink_open(int timeout_ms)
++{
++    (void)timeout_ms;
++    return -ENOSYS;
++}
++
++int pc_time_netlink_recv(int fd, int timeout_ms, struct pc_time_sample *out)
++{
++    (void)fd; (void)timeout_ms; (void)out;
++    return -ENOSYS;
++}
++
++void pc_time_netlink_close(int fd) { (void)fd; }
++int  pc_ts_open(void) { return -ENOSYS; }
++void pc_ts_close(int fd) { (void)fd; }
++int  pc_ts_write_tick(int fd, uint64_t tick) { (void)fd; (void)tick; return -ENOSYS; }
++int  pc_ts_get_offset(int fd, int64_t *offset) { (void)fd; (void)offset; return -ENOSYS; }
++int  pc_ts_get_qtimer_ns(int fd, uint64_t *qns) { (void)fd; (void)qns; return -ENOSYS; }
++int  pc_ts_clean(int fd) { (void)fd; return -ENOSYS; }
+ 
+ #endif
+diff -ruN a/tests/test_host.c b/tests/test_host.c
+--- a/tests/test_host.c	2026-12-11 11:13:55
++++ b/tests/test_host.c	2026-12-11 11:14:37
+@@ -325,6 +325,8 @@
+     int64_t co = 0, mc = 0;
+     CHECK(pc_time_parse_offset_msg(tm, 32, &co, &mc) == 0 && co == -12345 && mc == 777);
+     CHECK(pc_time_parse_offset_msg(tm, 16, &co, &mc) != 0);
++    /* counter ticks -> "QTimer ns": floor(tick * 625 / 12); 30 s at a 52 ns counter period */
++    CHECK(pc_time_qns(12) == 625 && pc_time_qns(30000000000ull / 52) == 30048076875ull);
+     CHECK(strcmp(pc_head_tracking_queues[3], "SlamPointCloudQueue") == 0);
+     CHECK(pc_data_channel_find("SlamDataQueue")->type == 0x9002);
+     CHECK(pc_data_channel_find("SlamDataQueue")->channel == 0x1000);

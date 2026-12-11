@@ -1,0 +1,314 @@
+=== difftest compare 2026-12-11T19:50:44Z  pair a-b
+A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/a/align
+   serial log: out/b6/final/a/align/serial.log
+   transcript: out/b6/final/a/align/align.transcript
+B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/b/align
+   serial log: out/b6/final/b/align/serial.log
+   transcript: out/b6/final/b/align/align.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=16 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 831d5d9dd9da2333; modules expected 16
+b: psl-init: done: modules ok=12 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 831d5d9dd9da2333; modules expected 12
+
+--- 2. userspace stdout
+a: out/b6/final/a/align/stdout.txt
+b: out/b6/final/b/align/stdout.txt
+DIFFERENT (30 lines)
+    --- a/stdout
+    +++ b/stdout
+    @@ -8,9 +8,9 @@
+     hdma-test: SUMMARY tag=al-l1-o1 total=2 ok=2 failed=0
+     b6-h12: CHECK al-l1-o1 vram remote=0x210b00000 len=1 crc=0x70659eff match
+     hdma-test: RESULT tag=al-l1-o8 job=0 iter=0 dir=h2d len=1 remote=0x210b00000 seed=53 status=ok crc=0x3e611dab verify=skip
+    -hdma-test: RESULT tag=al-l1-o8 job=0 iter=0 dir=d2h len=1 remote=0x210b00000 seed=53 status=ok crc=0x74beb8ea verify=fail@0
+    -hdma-test: SUMMARY tag=al-l1-o8 total=2 ok=1 failed=1
+    -b6-h12: CHECK al-l1-o8 vram remote=0x210b00000 len=1 crc=0xd202ef8d MISMATCH
+    +hdma-test: RESULT tag=al-l1-o8 job=0 iter=0 dir=d2h len=1 remote=0x210b00000 seed=53 status=ok crc=0x3e611dab verify=ok
+    +hdma-test: SUMMARY tag=al-l1-o8 total=2 ok=2 failed=0
+    +b6-h12: CHECK al-l1-o8 vram remote=0x210b00000 len=1 crc=0x3e611dab match
+     hdma-test: RESULT tag=al-l1-o32 job=0 iter=0 dir=h2d len=1 remote=0x210b00000 seed=54 status=ok crc=0x29d6a3e8 verify=skip
+     hdma-test: RESULT tag=al-l1-o32 job=0 iter=0 dir=d2h len=1 remote=0x210b00000 seed=54 status=ok crc=0x29d6a3e8 verify=ok
+     hdma-test: SUMMARY tag=al-l1-o32 total=2 ok=2 failed=0
+    @@ -28,17 +28,17 @@
+     hdma-test: SUMMARY tag=al-l8-o1 total=2 ok=2 failed=0
+     b6-h12: CHECK al-l8-o1 vram remote=0x210b00000 len=8 crc=0xb42e9e9d match
+     hdma-test: RESULT tag=al-l8-o8 job=0 iter=0 dir=h2d len=8 remote=0x210b00000 seed=58 status=ok crc=0x56e4c382 verify=skip
+    -hdma-test: RESULT tag=al-l8-o8 job=0 iter=0 dir=d2h len=8 remote=0x210b00000 seed=58 status=ok crc=0xb3c03384 verify=fail@0
+    -hdma-test: SUMMARY tag=al-l8-o8 total=2 ok=1 failed=1
+    -b6-h12: CHECK al-l8-o8 vram remote=0x210b00000 len=8 crc=0x6522df69 MISMATCH
+    +hdma-test: RESULT tag=al-l8-o8 job=0 iter=0 dir=d2h len=8 remote=0x210b00000 seed=58 status=ok crc=0x56e4c382 verify=ok
+    +hdma-test: SUMMARY tag=al-l8-o8 total=2 ok=2 failed=0
+    +b6-h12: CHECK al-l8-o8 vram remote=0x210b00000 len=8 crc=0x56e4c382 match
+     hdma-test: RESULT tag=al-l8-o32 job=0 iter=0 dir=h2d len=8 remote=0x210b00000 seed=59 status=ok crc=0x86a7ea0a verify=skip
+     hdma-test: RESULT tag=al-l8-o32 job=0 iter=0 dir=d2h len=8 remote=0x210b00000 seed=59 status=ok crc=0x86a7ea0a verify=ok
+     hdma-test: SUMMARY tag=al-l8-o32 total=2 ok=2 failed=0
+     b6-h12: CHECK al-l8-o32 vram remote=0x210b00000 len=8 crc=0x86a7ea0a match
+     hdma-test: RESULT tag=al-l8-o64 job=0 iter=0 dir=h2d len=8 remote=0x210b00000 seed=60 status=ok crc=0x71aa398b verify=skip
+    -hdma-test: RESULT tag=al-l8-o64 job=0 iter=0 dir=d2h len=8 remote=0x210b00000 seed=60 status=ok crc=0xb3c03384 verify=fail@0
+    -hdma-test: SUMMARY tag=al-l8-o64 total=2 ok=1 failed=1
+    -b6-h12: CHECK al-l8-o64 vram remote=0x210b00000 len=8 crc=0x8651c3f3 MISMATCH
+    +hdma-test: RESULT tag=al-l8-o64 job=0 iter=0 dir=d2h len=8 remote=0x210b00000 seed=60 status=ok crc=0x71aa398b verify=ok
+    +hdma-test: SUMMARY tag=al-l8-o64 total=2 ok=2 failed=0
+    +b6-h12: CHECK al-l8-o64 vram remote=0x210b00000 len=8 crc=0x71aa398b match
+     hdma-test: RESULT tag=al-l63-o0 job=0 iter=0 dir=h2d len=63 remote=0x210b00000 seed=61 status=ok crc=0xbd4d1410 verify=skip
+     hdma-test: RESULT tag=al-l63-o0 job=0 iter=0 dir=d2h len=63 remote=0x210b00000 seed=61 status=ok crc=0xbd4d1410 verify=ok
+     hdma-test: SUMMARY tag=al-l63-o0 total=2 ok=2 failed=0
+    @@ -52,9 +52,9 @@
+     hdma-test: SUMMARY tag=al-l63-o8 total=2 ok=2 failed=0
+     b6-h12: CHECK al-l63-o8 vram remote=0x210b00000 len=63 crc=0x28ff09a9 match
+     hdma-test: RESULT tag=al-l63-o32 job=0 iter=0 dir=h2d len=63 remote=0x210b00000 seed=64 status=ok crc=0x945649ba verify=skip
+    -hdma-test: RESULT tag=al-l63-o32 job=0 iter=0 dir=d2h len=63 remote=0x210b00000 seed=64 status=ok crc=0xf8e42f00 verify=fail@0
+    -hdma-test: SUMMARY tag=al-l63-o32 total=2 ok=1 failed=1
+    -b6-h12: CHECK al-l63-o32 vram remote=0x210b00000 len=63 crc=0xe8aadae4 MISMATCH
+    +hdma-test: RESULT tag=al-l63-o32 job=0 iter=0 dir=d2h len=63 remote=0x210b00000 seed=64 status=ok crc=0x945649ba verify=ok
+    +hdma-test: SUMMARY tag=al-l63-o32 total=2 ok=2 failed=0
+    +b6-h12: CHECK al-l63-o32 vram remote=0x210b00000 len=63 crc=0x945649ba match
+     hdma-test: RESULT tag=al-l63-o64 job=0 iter=0 dir=h2d len=63 remote=0x210b00000 seed=65 status=ok crc=0x1e150a47 verify=skip
+     hdma-test: RESULT tag=al-l63-o64 job=0 iter=0 dir=d2h len=63 remote=0x210b00000 seed=65 status=ok crc=0x1e150a47 verify=ok
+     hdma-test: SUMMARY tag=al-l63-o64 total=2 ok=2 failed=0
+    @@ -64,9 +64,9 @@
+     hdma-test: SUMMARY tag=al-l64-o0 total=2 ok=2 failed=0
+     b6-h12: CHECK al-l64-o0 vram remote=0x210b00000 len=64 crc=0x1881ad72 match
+     hdma-test: RESULT tag=al-l64-o1 job=0 iter=0 dir=h2d len=64 remote=0x210b00000 seed=67 status=ok crc=0x98030d93 verify=skip
+    -hdma-test: RESULT tag=al-l64-o1 job=0 iter=0 dir=d2h len=64 remote=0x210b00000 seed=67 status=ok crc=0x74465cc5 verify=fail@0
+    -hdma-test: SUMMARY tag=al-l64-o1 total=2 ok=1 failed=1
+    -b6-h12: CHECK al-l64-o1 vram remote=0x210b00000 len=64 crc=0x758d6336 MISMATCH
+    +hdma-test: RESULT tag=al-l64-o1 job=0 iter=0 dir=d2h len=64 remote=0x210b00000 seed=67 status=ok crc=0x98030d93 verify=ok
+    +hdma-test: SUMMARY tag=al-l64-o1 total=2 ok=2 failed=0
+    +b6-h12: CHECK al-l64-o1 vram remote=0x210b00000 len=64 crc=0x98030d93 match
+     hdma-test: RESULT tag=al-l64-o8 job=0 iter=0 dir=h2d len=64 remote=0x210b00000 seed=68 status=ok crc=0xc957630f verify=skip
+     hdma-test: RESULT tag=al-l64-o8 job=0 iter=0 dir=d2h len=64 remote=0x210b00000 seed=68 status=ok crc=0xc957630f verify=ok
+     hdma-test: SUMMARY tag=al-l64-o8 total=2 ok=2 failed=0
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 3b. payload exit status (psl-init payload_rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+no wait values in either run
+
+--- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
+    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/a/align/align.transcript (v2, 3389 lines, cut at line 3284 (S hook hook cmd=echo src=simctl args=__END__))
+    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/b/align/align.transcript (v2, 3206 lines, cut at line 3154 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+    --- regs: store-only register summary differs (store-only registers (N7 summary): compared by tdiff, allow-list record entries apply (docs/p3-reference.md, docs/p3-fixes.md V5))
+        - regs.mbx A reg c4.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c12.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c20.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c28.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c36.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c44.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c52.DSET W=1 R=2   (allow-listed, side a)
+        - regs.mbx A reg c60.DSET W=1 R=2   (allow-listed, side a)
+    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+    --- stream hdma.ch0.rd: DIFFERENT (a 368 records, b 368 records, 5 changed)
+        @@ a#41 b#41 @@
+          D xfer-run ch=0 dir=rd dar=V:0x210b00000 sz=0x1 cb=1 sc=al-l1-o8
+          D link ch=0 dir=rd ctl=0x6 llp=V:0x212480000 sc=al-l1-o8
+        - D done ch=0 dir=rd st=done bytes=0x1 crc=0xd202ef8d sc=al-l1-o8   [a:L955]
+        + D done ch=0 dir=rd st=done bytes=0x1 crc=0x3e611dab sc=al-l1-o8   [b:L730]
+          D msi ch=0 dir=rd kind=stop addr=its data=+5 v=5 sc=al-l1-o8
+          A R ch=0 dir=rd int_stat 0x00000001 sc=al-l1-o8
+        @@ a#111 b#111 @@
+          D xfer-run ch=0 dir=rd dar=V:0x210b00000 sz=0x8 cb=1 sc=al-l8-o8
+          D link ch=0 dir=rd ctl=0x6 llp=V:0x212480000 sc=al-l8-o8
+        - D done ch=0 dir=rd st=done bytes=0x8 crc=0x6522df69 sc=al-l8-o8   [a:L1445]
+        + D done ch=0 dir=rd st=done bytes=0x8 crc=0x56e4c382 sc=al-l8-o8   [b:L1240]
+          D msi ch=0 dir=rd kind=stop addr=its data=+5 v=5 sc=al-l8-o8
+          A R ch=0 dir=rd int_stat 0x00000001 sc=al-l8-o8
+        @@ a#139 b#139 @@
+          D xfer-run ch=0 dir=rd dar=V:0x210b00000 sz=0x8 cb=1 sc=al-l8-o64
+          D link ch=0 dir=rd ctl=0x6 llp=V:0x212480000 sc=al-l8-o64
+        - D done ch=0 dir=rd st=done bytes=0x8 crc=0x8651c3f3 sc=al-l8-o64   [a:L1641]
+        + D done ch=0 dir=rd st=done bytes=0x8 crc=0x71aa398b sc=al-l8-o64   [b:L1444]
+          D msi ch=0 dir=rd kind=stop addr=its data=+5 v=5 sc=al-l8-o64
+          A R ch=0 dir=rd int_stat 0x00000001 sc=al-l8-o64
+        @@ a#195 b#195 @@
+          D xfer-run ch=0 dir=rd dar=V:0x210b00000 sz=0x3f cb=1 sc=al-l63-o32
+          D link ch=0 dir=rd ctl=0x6 llp=V:0x212480000 sc=al-l63-o32
+        - D done ch=0 dir=rd st=done bytes=0x3f crc=0xe8aadae4 sc=al-l63-o32   [a:L2033]
+        + D done ch=0 dir=rd st=done bytes=0x3f crc=0x945649ba sc=al-l63-o32   [b:L1852]
+          D msi ch=0 dir=rd kind=stop addr=its data=+5 v=5 sc=al-l63-o32
+          A R ch=0 dir=rd int_stat 0x00000001 sc=al-l63-o32
+        @@ a#237 b#237 @@
+          D xfer-run ch=0 dir=rd dar=V:0x210b00000 sz=0x40 cb=1 sc=al-l64-o1
+          D link ch=0 dir=rd ctl=0x6 llp=V:0x212480000 sc=al-l64-o1
+        - D done ch=0 dir=rd st=done bytes=0x40 crc=0x758d6336 sc=al-l64-o1   [a:L2327]
+        + D done ch=0 dir=rd st=done bytes=0x40 crc=0x98030d93 sc=al-l64-o1   [b:L2158]
+          D msi ch=0 dir=rd kind=stop addr=its data=+5 v=5 sc=al-l64-o1
+          A R ch=0 dir=rd int_stat 0x00000001 sc=al-l64-o1
+    --- stream hdma.ch0.wr: DIFFERENT (a 368 records, b 368 records, 5 changed)
+        @@ a#41 b#41 @@
+          D xfer-run ch=0 dir=wr sar=V:0x210b00000 sz=0x1 cb=1 sc=al-l1-o8
+          D link ch=0 dir=wr ctl=0x6 llp=V:0x212400000 sc=al-l1-o8
+        - D done ch=0 dir=wr st=done bytes=0x1 crc=0xd202ef8d sc=al-l1-o8   [a:L971]
+        + D done ch=0 dir=wr st=done bytes=0x1 crc=0x3e611dab sc=al-l1-o8   [b:L746]
+          D msi ch=0 dir=wr kind=stop addr=its data=+0 v=0 sc=al-l1-o8
+          A R ch=0 dir=wr int_stat 0x00000001 sc=al-l1-o8
+        @@ a#111 b#111 @@
+          D xfer-run ch=0 dir=wr sar=V:0x210b00000 sz=0x8 cb=1 sc=al-l8-o8
+          D link ch=0 dir=wr ctl=0x6 llp=V:0x212400000 sc=al-l8-o8
+        - D done ch=0 dir=wr st=done bytes=0x8 crc=0x6522df69 sc=al-l8-o8   [a:L1461]
+        + D done ch=0 dir=wr st=done bytes=0x8 crc=0x56e4c382 sc=al-l8-o8   [b:L1256]
+          D msi ch=0 dir=wr kind=stop addr=its data=+0 v=0 sc=al-l8-o8
+          A R ch=0 dir=wr int_stat 0x00000001 sc=al-l8-o8
+        @@ a#139 b#139 @@
+          D xfer-run ch=0 dir=wr sar=V:0x210b00000 sz=0x8 cb=1 sc=al-l8-o64
+          D link ch=0 dir=wr ctl=0x6 llp=V:0x212400000 sc=al-l8-o64
+        - D done ch=0 dir=wr st=done bytes=0x8 crc=0x8651c3f3 sc=al-l8-o64   [a:L1657]
+        + D done ch=0 dir=wr st=done bytes=0x8 crc=0x71aa398b sc=al-l8-o64   [b:L1460]
+          D msi ch=0 dir=wr kind=stop addr=its data=+0 v=0 sc=al-l8-o64
+          A R ch=0 dir=wr int_stat 0x00000001 sc=al-l8-o64
+        @@ a#195 b#195 @@
+          D xfer-run ch=0 dir=wr sar=V:0x210b00000 sz=0x3f cb=1 sc=al-l63-o32
+          D link ch=0 dir=wr ctl=0x6 llp=V:0x212400000 sc=al-l63-o32
+        - D done ch=0 dir=wr st=done bytes=0x3f crc=0xe8aadae4 sc=al-l63-o32   [a:L2049]
+        + D done ch=0 dir=wr st=done bytes=0x3f crc=0x945649ba sc=al-l63-o32   [b:L1868]
+          D msi ch=0 dir=wr kind=stop addr=its data=+0 v=0 sc=al-l63-o32
+          A R ch=0 dir=wr int_stat 0x00000001 sc=al-l63-o32
+        @@ a#237 b#237 @@
+          D xfer-run ch=0 dir=wr sar=V:0x210b00000 sz=0x40 cb=1 sc=al-l64-o1
+          D link ch=0 dir=wr ctl=0x6 llp=V:0x212400000 sc=al-l64-o1
+        - D done ch=0 dir=wr st=done bytes=0x40 crc=0x758d6336 sc=al-l64-o1   [a:L2343]
+        + D done ch=0 dir=wr st=done bytes=0x40 crc=0x98030d93 sc=al-l64-o1   [b:L2174]
+          D msi ch=0 dir=wr kind=stop addr=its data=+0 v=0 sc=al-l64-o1
+          A R ch=0 dir=wr int_stat 0x00000001 sc=al-l64-o1
+    --- stream hook: DIFFERENT (a 106 records, b 106 records, 5 changed)
+        @@ a#12 b#12 @@
+          S hook-done cmd=echo src=simctl len=11 reply=b6:al-l1-o8
+          S hook cmd=x-hdma-sum src=simctl args=0x210b00000%201
+        - S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x1%20crc=0xd202ef8d   [a:L998]
+        + S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x1%20crc=0x3e611dab   [b:L774]
+          S hook cmd=echo src=simctl args=b6:al-l1-o32
+          S hook-done cmd=echo src=simctl len=12 reply=b6:al-l1-o32
+        @@ a#32 b#32 @@
+          S hook-done cmd=echo src=simctl len=11 reply=b6:al-l8-o8
+          S hook cmd=x-hdma-sum src=simctl args=0x210b00000%208
+        - S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x8%20crc=0x6522df69   [a:L1488]
+        + S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x8%20crc=0x56e4c382   [b:L1284]
+          S hook cmd=echo src=simctl args=b6:al-l8-o32
+          S hook-done cmd=echo src=simctl len=12 reply=b6:al-l8-o32
+        @@ a#40 b#40 @@
+          S hook-done cmd=echo src=simctl len=12 reply=b6:al-l8-o64
+          S hook cmd=x-hdma-sum src=simctl args=0x210b00000%208
+        - S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x8%20crc=0x8651c3f3   [a:L1684]
+        + S hook-done cmd=x-hdma-sum src=simctl len=25 reply=ok%20len=0x8%20crc=0x71aa398b   [b:L1488]
+          S hook cmd=echo src=simctl args=b6:al-l63-o0
+          S hook-done cmd=echo src=simctl len=12 reply=b6:al-l63-o0
+        @@ a#56 b#56 @@
+          S hook-done cmd=echo src=simctl len=13 reply=b6:al-l63-o32
+          S hook cmd=x-hdma-sum src=simctl args=0x210b00000%2063
+        - S hook-done cmd=x-hdma-sum src=simctl len=26 reply=ok%20len=0x3f%20crc=0xe8aadae4   [a:L2076]
+        + S hook-done cmd=x-hdma-sum src=simctl len=26 reply=ok%20len=0x3f%20crc=0x945649ba   [b:L1896]
+          S hook cmd=echo src=simctl args=b6:al-l63-o64
+          S hook-done cmd=echo src=simctl len=13 reply=b6:al-l63-o64
+        @@ a#68 b#68 @@
+          S hook-done cmd=echo src=simctl len=12 reply=b6:al-l64-o1
+          S hook cmd=x-hdma-sum src=simctl args=0x210b00000%2064
+        - S hook-done cmd=x-hdma-sum src=simctl len=26 reply=ok%20len=0x40%20crc=0x758d6336   [a:L2370]
+        + S hook-done cmd=x-hdma-sum src=simctl len=26 reply=ok%20len=0x40%20crc=0x98030d93   [b:L2202]
+          S hook cmd=echo src=simctl args=b6:al-l64-o8
+          S hook-done cmd=echo src=simctl len=12 reply=b6:al-l64-o8
+    --- stream rpmsg.v0x410: DIFFERENT (a 107 records, b 107 records, 5 changed)
+        @@ a#12 b#12 @@
+          S rpmsg dir=v2a src=0x410 dst=ape#6 len=19 seq=+0 data=??0000000000000062363a616c2d6c312d6f38
+          S rpmsg dir=a2v src=ape#7 dst=0x410 len=32 seq=+0 data=??00000000000000782d68646d612d73756d2030783231306230303030302031
+        - S rpmsg dir=v2a src=0x410 dst=ape#7 len=33 seq=+0 data=??000000000000006f6b206c656e3d307831206372633d30786432303265663864   [a:L999]
+        + S rpmsg dir=v2a src=0x410 dst=ape#7 len=33 seq=+0 data=??000000000000006f6b206c656e3d307831206372633d30783365363131646162   [b:L775]
+          S rpmsg dir=a2v src=ape#8 dst=0x410 len=25 seq=+0 data=??000000000000006563686f2062363a616c2d6c312d6f3332
+          S rpmsg dir=v2a src=0x410 dst=ape#8 len=20 seq=+0 data=??0000000000000062363a616c2d6c312d6f3332
+        @@ a#32 b#32 @@
+          S rpmsg dir=v2a src=0x410 dst=ape#16 len=19 seq=+0 data=??0000000000000062363a616c2d6c382d6f38
+          S rpmsg dir=a2v src=ape#17 dst=0x410 len=32 seq=+0 data=??00000000000000782d68646d612d73756d2030783231306230303030302038
+        - S rpmsg dir=v2a src=0x410 dst=ape#17 len=33 seq=+0 data=??000000000000006f6b206c656e3d307838206372633d30783635323264663639   [a:L1489]
+        + S rpmsg dir=v2a src=0x410 dst=ape#17 len=33 seq=+0 data=??000000000000006f6b206c656e3d307838206372633d30783536653463333832   [b:L1285]
+          S rpmsg dir=a2v src=ape#18 dst=0x410 len=25 seq=+0 data=??000000000000006563686f2062363a616c2d6c382d6f3332
+          S rpmsg dir=v2a src=0x410 dst=ape#18 len=20 seq=+0 data=??0000000000000062363a616c2d6c382d6f3332
+        @@ a#40 b#40 @@
+          S rpmsg dir=v2a src=0x410 dst=ape#20 len=20 seq=+0 data=??0000000000000062363a616c2d6c382d6f3634
+          S rpmsg dir=a2v src=ape#21 dst=0x410 len=32 seq=+0 data=??00000000000000782d68646d612d73756d2030783231306230303030302038
+        - S rpmsg dir=v2a src=0x410 dst=ape#21 len=33 seq=+0 data=??000000000000006f6b206c656e3d307838206372633d30783836353163336633   [a:L1685]
+        + S rpmsg dir=v2a src=0x410 dst=ape#21 len=33 seq=+0 data=??000000000000006f6b206c656e3d307838206372633d30783731616133393862   [b:L1489]
+          S rpmsg dir=a2v src=ape#22 dst=0x410 len=25 seq=+0 data=??000000000000006563686f2062363a616c2d6c36332d6f30
+          S rpmsg dir=v2a src=0x410 dst=ape#22 len=20 seq=+0 data=??0000000000000062363a616c2d6c36332d6f30
+        @@ a#56 b#56 @@
+          S rpmsg dir=v2a src=0x410 dst=ape#28 len=21 seq=+0 data=??0000000000000062363a616c2d6c36332d6f3332
+          S rpmsg dir=a2v src=ape#29 dst=0x410 len=33 seq=+0 data=??00000000000000782d68646d612d73756d203078323130623030303030203633
+        - S rpmsg dir=v2a src=0x410 dst=ape#29 len=34 seq=+0 data=??000000000000006f6b206c656e3d30783366206372633d30786538616164616534   [a:L2077]
+        + S rpmsg dir=v2a src=0x410 dst=ape#29 len=34 seq=+0 data=??000000000000006f6b206c656e3d30783366206372633d30783934353634396261   [b:L1897]
+          S rpmsg dir=a2v src=ape#30 dst=0x410 len=26 seq=+0 data=??000000000000006563686f2062363a616c2d6c36332d6f3634
+          S rpmsg dir=v2a src=0x410 dst=ape#30 len=21 seq=+0 data=??0000000000000062363a616c2d6c36332d6f3634
+        @@ a#68 b#68 @@
+          S rpmsg dir=v2a src=0x410 dst=ape#34 len=20 seq=+0 data=??0000000000000062363a616c2d6c36342d6f31
+          S rpmsg dir=a2v src=ape#35 dst=0x410 len=33 seq=+0 data=??00000000000000782d68646d612d73756d203078323130623030303030203634
+        - S rpmsg dir=v2a src=0x410 dst=ape#35 len=34 seq=+0 data=??000000000000006f6b206c656e3d30783430206372633d30783735386436333336   [a:L2371]
+        + S rpmsg dir=v2a src=0x410 dst=ape#35 len=34 seq=+0 data=??000000000000006f6b206c656e3d30783430206372633d30783938303330643933   [b:L2203]
+          S rpmsg dir=a2v src=ape#36 dst=0x410 len=25 seq=+0 data=??000000000000006563686f2062363a616c2d6c36342d6f38
+          S rpmsg dir=v2a src=0x410 dst=ape#36 len=20 seq=+0 data=??0000000000000062363a616c2d6c36342d6f38
+    === summary
+    streams: 27 compared, 23 identical, 4 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    regs: a 8, b 0 records, 8 difference(s) allow-listed, 0 counted
+    counts: 15 keys, 12 identical, 3 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 4 entries used, 0 unused
+    info (not compared; a = a, b = b):
+                                                                      a        b
+      N10 iATU inbound / miss access (snapshot / X)                 189      144   *
+      N10 iatu-commit (folded into snapshots)                         9        9
+      N10 mailbox SEND/DR access (decoded messages compared)        472      578   *
+      N10 rsc field write (folded into snapshots)                     6        6
+      N10 rsc read (dropped)                                        225       56   *
+      N12 ipc-ack                                                     4        2   *
+      N12 kick                                                      216      216
+      N12 kick word (ipc-tx on the kick ring)                       216      216
+      N12 msi                                                       165      164   *
+      N12 notify                                                    107      107
+      N12 notify word (ipc-rx on (4,0))                             107      107
+      N12 vq-used                                                   214      214
+      N14 seqno masked                                              215      215
+      N20 hdma AP-side element address masked                        52       52
+      N20 hdma MSI configuration access (compared as a snapshot)       30       37   *
+      N20 hdma element count dropped (done)                          52       52
+      N20 hdma element index dropped                                104      104
+      N20 hdma llp.lsb (joined with llp.msb)                         52       52
+      N20 hdma scenario marker                                       26       26
+      N6 coalesced reads (xN dropped)                                 4        0   *
+      N7 msi-mask                                                    58       56   *
+      N7 store-only access (summarised)                              24        0   *
+      N7 store-only register (regs info, not compared)                8        0   *
+      cut-dropped-lines                                             107       54   *
+    verdict: DIFFERENT (20 difference(s))
+
+--- summary (a-b)
+boot             ok / ok
+stdout           DIFFERENT (30 lines)
+exit code        n/a
+payload_rc       IDENTICAL
+strace           n/a
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          n/a
+transcript       DIFFERENT (20 difference(s); streams: 27 compared, 23 identical, 4 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: FAIL

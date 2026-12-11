@@ -1,0 +1,30 @@
+# drivers/build.sh mainline psl_time_sync  2026-12-11T16:30:25Z
+# kernel 6.12.58-stageb image_sha256 08bb4f0faba27334 AUXILIARY_BUS=y
+=== psl_time_sync (mainline/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/mainline/psl_time_sync
+  KMI_STRICT=1
+  [16:30:26] extmod: /stageb/out/drivers/.stage/mainline/psl_time_sync -> /stageb/out/drivers/.build/mainline/psl_time_sync against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline/psl_liteipc/Module.symvers /stageb/out/drivers/mainline/psl_literpc/Module.symvers /stageb/out/drivers/mainline/psl_litequeue/Module.symvers KCFLAGS=-ffile-prefix-map=/stageb/out/drivers/.build/mainline/psl_time_sync/build/=
+  [16:30:30] extmod: psl_time_sync.ko 37232 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_liteipc'
+  [16:30:30] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 5 KBUILD_EXTRA_SYMBOLS file(s)
+  [16:30:30] kmi: psl_time_sync.ko: 57 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [16:30:30] extmod: 0 warning/error lines in the build log
+  [16:30:30] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== modversion self-check (each .ko vs the chained Module.symvers)
+  crc: psl_vivian_pci.ko: ok (0 chained import(s) checked, 75 versioned)
+  crc: psl_vivian_mbox.ko: ok (19 chained import(s) checked, 77 versioned)
+  crc: psl_liteipc.ko: ok (11 chained import(s) checked, 68 versioned)
+  crc: psl_virtio_rpmsg_bus.ko: ok (0 chained import(s) checked, 62 versioned)
+  crc: psl_vivian_virtio.ko: ok (9 chained import(s) checked, 78 versioned)
+  crc: psl_literpc.ko: ok (2 chained import(s) checked, 89 versioned)
+  crc: psl_litequeue.ko: ok (20 chained import(s) checked, 97 versioned)
+  crc: psl_vivian_testctl.ko: ok (3 chained import(s) checked, 15 versioned)
+  crc: psl_copro_sensor.ko: ok (9 chained import(s) checked, 57 versioned)
+  crc: psl_copro_als.ko: ok (13 chained import(s) checked, 41 versioned)
+  crc: psl_time_sync.ko: ok (7 chained import(s) checked, 58 versioned)
+  CRC-CHECK: PASS 11 module(s), 0 with mismatches
+  wrote /stageb/out/drivers/mainline/base/modules.list (9 modules)
+  wrote /stageb/out/drivers/mainline/base/modules-sensor.list (11 modules)
+  wrote /stageb/out/drivers/mainline/base/modules.tsync.list
+=== summary (mainline/base)
+  psl_time_sync OK 37232 bytes
+DRIVERS-BUILD: PASS 1 module(s) built and published

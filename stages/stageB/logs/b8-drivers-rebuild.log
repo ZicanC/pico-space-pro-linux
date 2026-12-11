@@ -1,0 +1,18 @@
+# B8: rebuild of the three targets from unchanged sources; sha256 (first 16 hex) of every rebuilt .ko: build used for the tests / rebuild (2026-12-11T16:56:08Z)
+7ffb504f5b289e00 7ffb504f5b289e00 mainline/psl_literpc/psl_literpc.ko
+5a70b3fe6581a640 5a70b3fe6581a640 mainline/psl_litequeue/psl_litequeue.ko
+a2405897f1d1562f a2405897f1d1562f mainline/psl_litequeue/psl_vivian_testctl.ko
+6999b7d9d737e462 6999b7d9d737e462 mainline/psl_copro_als/psl_copro_als.ko
+8a5ebf7b948e2d45 8a5ebf7b948e2d45 mainline/psl_copro_sensor/psl_copro_sensor.ko
+3b89366025803bad 3b89366025803bad mainline-debug/psl_literpc/psl_literpc.ko
+59d6069b1830e74f 59d6069b1830e74f mainline-debug/psl_litequeue/psl_litequeue.ko
+bf2fb711b82a6218 bf2fb711b82a6218 mainline-debug/psl_litequeue/psl_vivian_testctl.ko
+916cad147de9d44c 916cad147de9d44c mainline-debug/psl_copro_als/psl_copro_als.ko
+39d988bb9dd16a6d 39d988bb9dd16a6d mainline-debug/psl_copro_sensor/psl_copro_sensor.ko
+15b2115183007970 15b2115183007970 stock/psl_literpc/psl_literpc.ko
+7d06b8a99e7742b8 7d06b8a99e7742b8 stock/psl_litequeue/psl_litequeue.ko
+0bd0a69771661870 0bd0a69771661870 stock/psl_litequeue/psl_vivian_testctl.ko
+fd7efafb862ca186 fd7efafb862ca186 stock/psl_copro_sensor/psl_copro_sensor.ko
+d44667fe92c5e73c d44667fe92c5e73c stock/psl_copro_als/psl_copro_als.ko
+REPRODUCIBLE: 15 modules byte-identical
+# note: several rebuild attempts of this run failed with WERROR=1 on make's "Clock skew detected" warning (file time about 1 ms ahead of the Docker VM clock, bind mount); retried until clean, no source change

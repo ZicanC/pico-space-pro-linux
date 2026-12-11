@@ -80,6 +80,21 @@ clang-19 -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC 
 step "abi-tests (static, -Werror)"
 gcc -static -O2 -g -std=gnu11 -Wall -Wextra -Werror -o "$OUT/bin/abi-tests" "$U/abi-tests/abi-tests.c"
 
+# --- B8 sensor path (docs/b8-userspace.md): begin ---
+step "B8: sensor tests (static, -Werror) and copro-cli-b8 (pico-copro with every patch)"
+for t in sensor-abi sensor-smoke; do
+  if [ ! -f "$U/sensor-tests/$t.c" ]; then echo "skip $t: no userspace/sensor-tests/$t.c"; continue; fi
+  if gcc -static -O2 -g -std=gnu11 -Wall -Wextra -Werror -o "$OUT/bin/$t" "$U/sensor-tests/$t.c" &&
+     file "$OUT/bin/$t" | grep -q 'statically linked'; then ok "$t built, static"
+  elif [ "$t" = sensor-smoke ]; then   # separately authored, may still be in progress: not fatal here
+    rm -f "$OUT/bin/$t"; echo "NOTE: sensor-smoke does not build (see the compiler output above); left out of bin/ and payload/b8"
+  else fail "$t build"; fi
+done
+# bin/copro-cli stays the selected (default: baseline) build of the frozen P3 payload; the B8
+# payloads need the patched command line (imu / sensor / timesync options), installed separately
+install -m 0755 "$OUT/build/pico-copro-p1/copro-cli" "$OUT/bin/copro-cli-b8"
+# --- B8 sensor path: end ---
+
 step "strace + glibc runtime (/payload/lib)"
 cp -L /usr/bin/strace "$OUT/bin/strace"
 for l in /lib/ld-linux-aarch64.so.1 /lib/aarch64-linux-gnu/libc.so.6 /lib/aarch64-linux-gnu/libdl.so.2 \
@@ -130,6 +145,18 @@ if [ "$SELFTEST" = 1 ]; then
   run cli-domains 0 "$OUT/bin/copro-cli" domains
   run cli-lookup 1 "$OUT/bin/copro-cli" lookup brpc_tracking_svr
   run cli-lq 1 "$OUT/bin/copro-cli" lq-info TestQueue
+  # --- B8 sensor path: begin ---
+  step "self-test: B8 binaries without any device (expected failures)"
+  run sensor-abi-list 0 "$OUT/bin/sensor-abi" --list
+  run sensor-abi-nodev 1 "$OUT/bin/sensor-abi" --wait 1
+  [ "$(grep -c '^not ok ' "$T/sensor-abi-nodev.out")" = 2 ] && [ "$(grep -c '# SKIP' "$T/sensor-abi-nodev.out")" = "$(($("$OUT/bin/sensor-abi" --list | wc -l) - 2))" ] &&
+    ok "sensor-abi-nodev: exactly n01 and n02 fail, the rest skip" || fail "sensor-abi-nodev counts"
+  run sensor-abi-usage 2 "$OUT/bin/sensor-abi" --bogus
+  run sensor-abi-simctl 1 "$OUT/bin/sensor-abi" --wait 1 --simctl "echo x"
+  run cli-b8-imu 1 "$OUT/bin/copro-cli-b8" imu 1 --timeout-ms 100
+  run cli-b8-imu-usage 2 "$OUT/bin/copro-cli-b8" imu --bogus
+  run cli-b8-timesync 1 "$OUT/bin/copro-cli-b8" timesync --count 1
+  # --- B8 sensor path: end ---
   step "self-test: strace recorder + normaliser (ptrace inside docker)"
   set +e
   (cd /tmp && PSL_DN_WAIT_S=1 "$L/ld-linux-aarch64.so.1" --library-path "$L" "$OUT/bin/strace" -f -q -X raw -s 1100 -xx \
@@ -165,6 +192,15 @@ mk_payload scenario driver-native-static driver-native-dl copro-driver strace
 cp -a "$OUT/lib" "$OUT/payload/scenario/lib"
 mkdir -p "$OUT/payload/scenario/ref"
 cp "$U/pico-copro/difftest/out/vendor.out" "$U/pico-copro/difftest/out/mine.out" "$OUT/payload/scenario/ref/"
+# --- B8 sensor path: begin --- (base payload "b8": run.sh = the sensor-abi definition; the other
+# B8 run names are composed over it from drivers/test/p3/payloads/<name>/run.sh)
+mkdir -p "$OUT/payload/b8/bin"
+install -m 0755 "$S/drivers/test/p3/payloads/sensor-abi/run.sh" "$OUT/payload/b8/run.sh"
+install -m 0644 "$N/payloads/common.sh" "$OUT/payload/b8/common.sh"
+install -m 0755 "$OUT/bin/copro-cli-b8" "$OUT/payload/b8/bin/copro-cli-b8"
+for b in sensor-abi sensor-smoke; do [ ! -f "$OUT/bin/$b" ] || install -m 0755 "$OUT/bin/$b" "$OUT/payload/b8/bin/$b"; done
+for n in sensor-abi cli-imu cli-timesync; do sh -n "$S/drivers/test/p3/payloads/$n/run.sh" && ok "payload definition $n: sh -n" || fail "payload definition $n"; done
+# --- B8 sensor path: end ---
 for d in "$OUT"/payload/*; do echo "$(basename "$d"): $(find "$d" -type f | wc -l) files, $(du -sh "$d" | cut -f1)"; done
 
 step "BUILDINFO"

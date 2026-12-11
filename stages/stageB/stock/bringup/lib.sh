@@ -23,6 +23,7 @@ BR_DEVPROPS="" BR_QEMU_VOLUME=psl-stageb-qemu BR_LOG="" BR_MODULES="" BR_APPEND=
 BR_TIMEOUT=600 BR_WAIT=20 BR_DTB="" BR_SMP="" BR_MEM=2G BR_WORKDIR="" BR_NODEVICE=0
 BR_DRYRUN=0 BR_VARIANT=base BR_EXPECT=() BR_KERNEL="" BR_PBIN=()
 BR_MACHINE="virt,gic-version=3" BR_CPU=max
+BR_CNTFRQ=""   # --cntfrq HZ (opt-in): -cpu $BR_CPU,cntfrq=HZ; the DTB check still compares $BR_CPU
 BR_ICOUNT_ARGS=(-icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm)
 
 br_common_usage() {
@@ -55,6 +56,9 @@ common options:
   --timeout S           wall-clock limit of the QEMU run (default 600; exit 124 when hit)
   --dtb FILE            DTB instead of the default (run-mainline.sh: "builtin" = QEMU's own DT)
   --smp N               cpus without --icount (default 2)
+  --cntfrq HZ           guest counter frequency (-cpu max,cntfrq=HZ; B8 time sync runs use
+                        19200000, docs/b8-timesync-spec.md 1.7); default: QEMU's (1 GHz).
+                        The DTB carries no counter frequency, so the DTB check ignores it
   --no-device           do not add vivian-ep (control runs)
   --expect REGEX        extended regex that must match a log line for verdict PASS (repeatable)
   --dry-run             build everything, print the QEMU command, do not run it
@@ -85,6 +89,7 @@ br_parse() {
       --timeout) BR_TIMEOUT=$2; shift 2 ;;
       --dtb) BR_DTB=$2; shift 2 ;;
       --smp) BR_SMP=$2; shift 2 ;;
+      --cntfrq) BR_CNTFRQ=$2; shift 2 ;;
       --no-device) BR_NODEVICE=1; shift ;;
       --expect) BR_EXPECT+=("$2"); shift 2 ;;
       --dry-run) BR_DRYRUN=1; shift ;;
@@ -211,7 +216,7 @@ br_run() {
   [ "$BR_ICOUNT" = 1 ] && cmdline+=" norandmaps"
   [ -z "$BR_APPEND" ] || cmdline+=" $BR_APPEND"
 
-  local q=(-M "$BR_MACHINE" -cpu "$BR_CPU" -smp "$BR_SMPN" -m "$BR_MEM"
+  local q=(-M "$BR_MACHINE" -cpu "$BR_CPU${BR_CNTFRQ:+,cntfrq=$BR_CNTFRQ}" -smp "$BR_SMPN" -m "$BR_MEM"
            -nodefaults -display none -serial stdio -no-reboot
            -kernel "$kc" -initrd "$(br_c "$initrd")" ${dtbargs[@]+"${dtbargs[@]}"} -append "$cmdline")
   [ "$BR_ICOUNT" = 1 ] && q+=("${BR_ICOUNT_ARGS[@]}")

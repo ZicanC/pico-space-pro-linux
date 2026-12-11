@@ -1,0 +1,132 @@
+######## run 1
+== stock iATU sequence, high BARs (/stageb/out/p3/a/qtest/qtest-iatu-high-1.transcript)
+  PASS  [high] exactly 9 commits (clear loop on inactive regions commits nothing)
+  PASS  [high] commits r=0..8 en=1 base/limit=barN+off target size ref=ok
+  PASS  [high] one 'S iatu iatu-ready n=9', right after the r=8 commit
+  PASS  [high] no X lines from the stock sequence
+  PASS  [high] CTRL1/CTRL2 read back 0x2000 / 0x80000000
+  PASS  [high] UPPER_BASE/UPPER_LIMIT hold the 64-bit high word
+  PASS  [high] clear loop n=24..31 lands in the PCIe_MAILBOX block (3 accesses each)
+  PASS  [high] iATU accesses symbolised ib<n>.<REG>
+== stock iATU sequence, low BARs (/stageb/out/p3/a/qtest/qtest-iatu-low-1.transcript)
+  PASS  [low] exactly 9 commits (clear loop on inactive regions commits nothing)
+  PASS  [low] commits r=0..8 en=1 base/limit=barN+off target size ref=ok
+  PASS  [low] one 'S iatu iatu-ready n=9', right after the r=8 commit
+  PASS  [low] no X lines from the stock sequence
+  PASS  [low] CTRL1/CTRL2 read back 0x2000 / 0x80000000
+  PASS  [low] UPPER_BASE/UPPER_LIMIT hold the 64-bit high word
+  PASS  [low] clear loop n=24..31 lands in the PCIe_MAILBOX block (3 accesses each)
+  PASS  [low] iATU accesses symbolised ib<n>.<REG>
+== BAR2/BAR4 -> Vivian regions (/stageb/out/p3/a/qtest/qtest-iatu-regions-1.transcript)
+-- BAR0 store spaces
+  PASS  PORT_LOGIC 32-bit store with byte merge
+  PASS  HDMA store
+  PASS  dbi 0x9000 8-byte store
+  PASS  outbound block store, no commit
+  PASS  spaces: dbi+0x710 (BAR0 offset), hdma+0x10, dbi+0x9000, iatu+0x608 sym=ob3.LOWER_BASE
+-- iatu-miss before any window
+  PASS  BAR2 read without window -> all-ones
+  PASS  X iatu-miss once per page (bar=2 off=0x24 R; bar=4 off=0x10 R)
+  PASS  miss accesses logged as 'A iatu R|W bar2+0x24'
+-- RAM windows (spec 4): distinct regions, not trapped
+  PASS  RAM windows keep distinct contents
+  PASS  RAM accesses are not logged
+-- re-targeted window: translation honours the target
+  PASS  re-target commit r=4 target=V:0x212000000 size=0x1000 ref=mismatch
+  PASS  BAR4+0x100 now reads the DFX word written through window 8
+  PASS  restored window 4: ref=ok and DSP_LOG content survived (Vivian RAM kept)
+  PASS  iatu-ready again after the reference set was restored (2 in total)
+-- PL320 blocks and CPUSS through the windows
+  PASS  PL320 A55 DR0 read back
+  PASS  A ipc.d2c1 W plc.a55+0x64 sym=c1.DR0; A ipc.d5c2 W plc.sh1+0x80 sym=c2.SOURCE
+  PASS  CPUSS +0x240 store (resume handshake)
+  PASS  CPUSS +0x238: 1 -> reads 1 until pm-ack-delay (20 ms), then 3; 0xffffffff -> 0
+  PASS  pm events: cpuss-240 val, cpuss-238 val=0x1, ack=0x3, suspend-ack-done
+  PASS  CPUSS accesses: space cpuss, sym=SUSPEND
+-- vmiss holes
+  PASS  hole reads 0
+  PASS  X iatu vmiss once per 4 KiB page
+-- fallback MMIO: unaligned windows, priority
+  PASS  unaligned extra window commit r=15 ref=extra
+  PASS  fallback reaches the CPUSS I/O region (no re-entrancy block)
+  PASS  outside the narrowed window -> iatu-miss all-ones
+  PASS  fallback into RAM: BAR4+0x420010 reads DSP_LOG+0x100
+  PASS  overlap: region 2 (SH0) wins over region 9 (A55)
+  PASS  r=9 commit ref=extra
+  PASS  region 2 off: region 9 maps BAR2+0x2000 onto A55 PLC
+-- bad / unsupported windows
+  PASS  X iatu-bad / iatu-barmatch / iatu-type
+  PASS  r=20 en=1 then en=0 when it became bad; r=21/22 never active
+-- BAR re-assignment: windows keep bus addresses
+  PASS  moved BAR4: old windows no longer match -> all-ones + iatu-miss
+  PASS  BAR4 moved back: windows match again
+  PASS  no iatu-ready while region 2/4.. are not the reference set
+######## run 1: sha256 ['377f89fe45d095a5', 'b50ffa1562e0babf', 'f7ba8098b37d5f14']
+######## run 2
+== stock iATU sequence, high BARs (/stageb/out/p3/a/qtest/qtest-iatu-high-2.transcript)
+  PASS  [high] exactly 9 commits (clear loop on inactive regions commits nothing)
+  PASS  [high] commits r=0..8 en=1 base/limit=barN+off target size ref=ok
+  PASS  [high] one 'S iatu iatu-ready n=9', right after the r=8 commit
+  PASS  [high] no X lines from the stock sequence
+  PASS  [high] CTRL1/CTRL2 read back 0x2000 / 0x80000000
+  PASS  [high] UPPER_BASE/UPPER_LIMIT hold the 64-bit high word
+  PASS  [high] clear loop n=24..31 lands in the PCIe_MAILBOX block (3 accesses each)
+  PASS  [high] iATU accesses symbolised ib<n>.<REG>
+== stock iATU sequence, low BARs (/stageb/out/p3/a/qtest/qtest-iatu-low-2.transcript)
+  PASS  [low] exactly 9 commits (clear loop on inactive regions commits nothing)
+  PASS  [low] commits r=0..8 en=1 base/limit=barN+off target size ref=ok
+  PASS  [low] one 'S iatu iatu-ready n=9', right after the r=8 commit
+  PASS  [low] no X lines from the stock sequence
+  PASS  [low] CTRL1/CTRL2 read back 0x2000 / 0x80000000
+  PASS  [low] UPPER_BASE/UPPER_LIMIT hold the 64-bit high word
+  PASS  [low] clear loop n=24..31 lands in the PCIe_MAILBOX block (3 accesses each)
+  PASS  [low] iATU accesses symbolised ib<n>.<REG>
+== BAR2/BAR4 -> Vivian regions (/stageb/out/p3/a/qtest/qtest-iatu-regions-2.transcript)
+-- BAR0 store spaces
+  PASS  PORT_LOGIC 32-bit store with byte merge
+  PASS  HDMA store
+  PASS  dbi 0x9000 8-byte store
+  PASS  outbound block store, no commit
+  PASS  spaces: dbi+0x710 (BAR0 offset), hdma+0x10, dbi+0x9000, iatu+0x608 sym=ob3.LOWER_BASE
+-- iatu-miss before any window
+  PASS  BAR2 read without window -> all-ones
+  PASS  X iatu-miss once per page (bar=2 off=0x24 R; bar=4 off=0x10 R)
+  PASS  miss accesses logged as 'A iatu R|W bar2+0x24'
+-- RAM windows (spec 4): distinct regions, not trapped
+  PASS  RAM windows keep distinct contents
+  PASS  RAM accesses are not logged
+-- re-targeted window: translation honours the target
+  PASS  re-target commit r=4 target=V:0x212000000 size=0x1000 ref=mismatch
+  PASS  BAR4+0x100 now reads the DFX word written through window 8
+  PASS  restored window 4: ref=ok and DSP_LOG content survived (Vivian RAM kept)
+  PASS  iatu-ready again after the reference set was restored (2 in total)
+-- PL320 blocks and CPUSS through the windows
+  PASS  PL320 A55 DR0 read back
+  PASS  A ipc.d2c1 W plc.a55+0x64 sym=c1.DR0; A ipc.d5c2 W plc.sh1+0x80 sym=c2.SOURCE
+  PASS  CPUSS +0x240 store (resume handshake)
+  PASS  CPUSS +0x238: 1 -> reads 1 until pm-ack-delay (20 ms), then 3; 0xffffffff -> 0
+  PASS  pm events: cpuss-240 val, cpuss-238 val=0x1, ack=0x3, suspend-ack-done
+  PASS  CPUSS accesses: space cpuss, sym=SUSPEND
+-- vmiss holes
+  PASS  hole reads 0
+  PASS  X iatu vmiss once per 4 KiB page
+-- fallback MMIO: unaligned windows, priority
+  PASS  unaligned extra window commit r=15 ref=extra
+  PASS  fallback reaches the CPUSS I/O region (no re-entrancy block)
+  PASS  outside the narrowed window -> iatu-miss all-ones
+  PASS  fallback into RAM: BAR4+0x420010 reads DSP_LOG+0x100
+  PASS  overlap: region 2 (SH0) wins over region 9 (A55)
+  PASS  r=9 commit ref=extra
+  PASS  region 2 off: region 9 maps BAR2+0x2000 onto A55 PLC
+-- bad / unsupported windows
+  PASS  X iatu-bad / iatu-barmatch / iatu-type
+  PASS  r=20 en=1 then en=0 when it became bad; r=21/22 never active
+-- BAR re-assignment: windows keep bus addresses
+  PASS  moved BAR4: old windows no longer match -> all-ones + iatu-miss
+  PASS  BAR4 moved back: windows match again
+  PASS  no iatu-ready while region 2/4.. are not the reference set
+######## run 2: sha256 ['377f89fe45d095a5', 'b50ffa1562e0babf', 'f7ba8098b37d5f14']
+  PASS  two runs give byte-identical transcripts
+QTEST-VIVIAN-IATU: 101/101 checks passed
+QTEST-VIVIAN-IATU: PASS
+rc=0

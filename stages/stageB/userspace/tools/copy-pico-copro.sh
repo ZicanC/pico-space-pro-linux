@@ -4,10 +4,14 @@
 # copy-pico-copro.sh - (re)create the baseline copy userspace/pico-copro/ from
 # WORK/pico-copro and write SOURCE.txt (origin + sha256 of every copied file).
 #
-#   userspace/tools/copy-pico-copro.sh [--check]
+#   userspace/tools/copy-pico-copro.sh [--check | --check-origin]
 #
-# --check: do not copy; verify that the copy still matches SOURCE.txt and the
-#          origin (exit 1 on any difference).
+# --check: do not copy; verify that the copy still matches SOURCE.txt (exit 1 on any
+#          difference). The copy is the pinned P3 baseline: files of the origin that
+#          have moved on since the copy are listed as a note and do not fail the check
+#          (the origin is developed further; what stage B needs from it arrives as
+#          patches in userspace/pico-copro-patches/, see its README).
+# --check-origin: as --check, but a changed origin is a failure too (exit 1).
 # The copy is never edited: fixes are patches in userspace/pico-copro-patches/.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,14 +30,21 @@ FILES=(Makefile README.md
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 size() { wc -c < "$1" | tr -d ' '; }
 
-if [ "${1:-}" = --check ]; then
-  bad=0
+if [ "${1:-}" = --check ] || [ "${1:-}" = --check-origin ]; then
+  bad=0 moved=0
   while read -r h s f; do
     case "$h" in '#'*|'') continue ;; esac
     [ "$(sha "$DST/$f")" = "$h" ] || { echo "copy differs from SOURCE.txt: $f"; bad=1; }
-    [ "$(sha "$SRC/$f")" = "$h" ] || { echo "origin changed since copy: $f"; bad=1; }
+    if [ ! -f "$SRC/$f" ] || [ "$(sha "$SRC/$f")" != "$h" ]; then
+      moved=$((moved + 1))
+      if [ "$1" = --check-origin ]; then echo "origin changed since copy: $f"; bad=1
+      else echo "note: origin has moved on since the copy (baseline stays pinned): $f"; fi
+    fi
   done < "$DST/SOURCE.txt"
-  [ "$bad" = 0 ] && echo "pico-copro copy: ${#FILES[@]} files match SOURCE.txt and origin"
+  if [ "$bad" = 0 ]; then
+    if [ "$moved" = 0 ]; then echo "pico-copro copy: ${#FILES[@]} files match SOURCE.txt and origin"
+    else echo "pico-copro copy: ${#FILES[@]} files match SOURCE.txt (pinned baseline; $moved origin files have moved on)"; fi
+  fi
   exit "$bad"
 fi
 

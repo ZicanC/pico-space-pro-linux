@@ -1,0 +1,31 @@
+--- a/errors
++++ b/errors
+@@ -1,10 +1,10 @@
+ b6-h12: CHECK probe channels=6
+-hdma-test: RESULT tag=h8-abort-h2d job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=11 status=ok crc=0xae3df689 verify=skip
+-hdma-test: SUMMARY tag=h8-abort-h2d total=1 ok=1 failed=0
++hdma-test: RESULT tag=h8-abort-h2d job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=11 status=aborted crc=0x00000000 verify=skip
++hdma-test: SUMMARY tag=h8-abort-h2d total=1 ok=0 failed=1
+ hdma-test: RESULT tag=h8-after-h2d job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=skip
+ hdma-test: RESULT tag=h8-after-h2d job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=ok
+ hdma-test: SUMMARY tag=h8-after-h2d total=2 ok=2 failed=0
+-hdma-test: RESULT tag=h8-abort-d2h job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=12 status=ok crc=0x4a9d36c6 verify=fail@0
++hdma-test: RESULT tag=h8-abort-d2h job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=12 status=aborted crc=0x00000000 verify=skip
+ hdma-test: SUMMARY tag=h8-abort-d2h total=1 ok=0 failed=1
+ hdma-test: RESULT tag=h8-after-d2h job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=skip
+ hdma-test: RESULT tag=h8-after-d2h job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=ok
+@@ -14,10 +14,10 @@
+ hdma-test: RESULT tag=vmiss-after job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=16 status=ok crc=0xa7ca4265 verify=skip
+ hdma-test: RESULT tag=vmiss-after job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=16 status=ok crc=0xa7ca4265 verify=ok
+ hdma-test: SUMMARY tag=vmiss-after total=2 ok=2 failed=0
+-hdma-test: RESULT tag=h9-lost-irq job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=17 status=ok crc=0xe613df0c verify=skip
+-hdma-test: SUMMARY tag=h9-lost-irq total=1 ok=1 failed=0
+-hdma-test: RESULT tag=h9-after-same-chan job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=18 status=ok crc=0x7fb4c973 verify=skip
+-hdma-test: SUMMARY tag=h9-after-same-chan total=1 ok=1 failed=0
++hdma-test: RESULT tag=h9-lost-irq job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=17 status=timeout crc=0x00000000 verify=skip
++hdma-test: SUMMARY tag=h9-lost-irq total=1 ok=0 failed=1
++hdma-test: RESULT tag=h9-after-same-chan job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=18 status=timeout crc=0x00000000 verify=skip
++hdma-test: SUMMARY tag=h9-after-same-chan total=1 ok=0 failed=1
+ hdma-test: RESULT tag=h9-after-other-chan job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=19 status=ok crc=0x46534f8e verify=skip
+ hdma-test: SUMMARY tag=h9-after-other-chan total=1 ok=1 failed=0
+ hdma-test: RESULT tag=h9-after-other-dir job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=19 status=ok crc=0x46534f8e verify=ok

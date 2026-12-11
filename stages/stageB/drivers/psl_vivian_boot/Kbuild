@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Build with drivers/build.sh {mainline|stock} (BOOT=1): it stages include/,
+# psl_compat.h and the generated psl_target.mk next to this file.
+-include $(src)/psl_target.mk
+ifeq ($(PSL_TARGET),)
+$(error psl_vivian_boot: build through drivers/build.sh (psl_target.mk missing))
+endif
+ccflags-y += -I$(src)/include -I$(src)
+obj-m += psl_vivian_boot.o
+# psl_part_info.c is shared with the host tools (userspace/boot-tools)
+psl_vivian_boot-y := psl_boot_core.o psl_part_info.o

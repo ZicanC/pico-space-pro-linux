@@ -29,6 +29,7 @@ static const VivianVRamDesc vivian_vram[] = {
     { "dsp-log",  VIVIAN_V_DSP_LOG,  0x200000 },
     { "sh-sram",  VIVIAN_V_SH_SRAM,  0x20000 },
     { "sh-ddr",   VIVIAN_V_SH_DDR,   0x200000 },
+    { "hdma-xfer", VIVIAN_V_HDMA_XFER, VIVIAN_V_HDMA_XFER_SIZE },
     { "dfx",      VIVIAN_V_DFX,      0x400000 },
     { "hdma-ll",  VIVIAN_V_HDMA_LL,  0x100000 },
     { "a55-shm",  VIVIAN_V_A55_SHM,  VIVIAN_V_A55_SHM_SIZE },
@@ -226,6 +227,28 @@ void *vivian_vspace_ram_ptr(VivianVSpace *vs, uint64_t va, uint64_t len)
                    (va - d->va);
         }
     }
+    return NULL;
+}
+
+void *vivian_vspace_ram_span(VivianVSpace *vs, uint64_t va, uint64_t maxlen,
+                             uint64_t *span)
+{
+    uint64_t gap = UINT64_MAX - va;     /* bytes to the next region above */
+    unsigned i;
+
+    for (i = 0; vs->realized && i < VIVIAN_NUM_VRAM; i++) {
+        const VivianVRamDesc *d = &vivian_vram[i];
+
+        if (va >= d->va && va - d->va < d->size) {
+            *span = MIN(maxlen, d->size - (va - d->va));
+            return (uint8_t *)memory_region_get_ram_ptr(&vs->ram[i]) +
+                   (va - d->va);
+        }
+        if (d->va > va) {
+            gap = MIN(gap, d->va - va);
+        }
+    }
+    *span = MIN(maxlen, MAX(gap, 1));
     return NULL;
 }
 

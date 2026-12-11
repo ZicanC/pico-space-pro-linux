@@ -1,0 +1,19 @@
+# final-b.sh 2026-12-11T02:43:46Z variant=base names: scenario-static scenario-dlopen scenario-vendor abi cli scenario-static-topo2
+scenario-static          verdict: DETERMINISTIC
+    run out/p3/b/p1model/scenario-static: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 84fce0b8ef657e58
+    run out/p3/b/p1model/scenario-static/rep2: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 84fce0b8ef657e58
+scenario-dlopen          verdict: DETERMINISTIC
+    run out/p3/b/p1model/scenario-dlopen: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 84fce0b8ef657e58
+    run out/p3/b/p1model/scenario-dlopen/rep2: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 84fce0b8ef657e58
+scenario-vendor          verdict: DETERMINISTIC
+    run out/p3/b/p1model/scenario-vendor: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 e8e73b507a401b24
+    run out/p3/b/p1model/scenario-vendor/rep2: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 e8e73b507a401b24
+abi                      verdict: DETERMINISTIC
+    run out/p3/b/p1model/abi: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 f5e03525c3d3dbe6
+    run out/p3/b/p1model/abi/rep2: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 f5e03525c3d3dbe6
+cli                      verdict: DETERMINISTIC
+    run out/p3/b/p1model/cli: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 1fcabc3aba8f401d
+    run out/p3/b/p1model/cli/rep2: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 1fcabc3aba8f401d
+scenario-static-topo2    verdict: DETERMINISTIC
+    run out/p3/b/p1model/scenario-static-topo2: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 84fce0b8ef657e58
+    run out/p3/b/p1model/scenario-static-topo2/rep2: [bringup] verdict=PASS binary sha256 5bb95c703652c489 sha256 84fce0b8ef657e58

@@ -1,0 +1,33 @@
+# run-all.sh step b6-a 2026-12-11T19:47:36Z force=0
+a conc rep2: runner exit 0
+a conc rep1: runner exit 0
+a xfer rep1: runner exit 0
+a xfer rep2: runner exit 0
+a errors rep2: runner exit 0
+a errors rep1: runner exit 0
+a align rep1: runner exit 0
+a align rep2: runner exit 0
+a stock-pm rep2: runner exit 0
+a stock-pm rep1: runner exit 0
+xfer: results: 75 RESULT lines, 75 status=ok, 6 checks, 0 bad checks; kernel problem lines 0
+conc: results: 48 RESULT lines, 48 status=ok, 1 checks, 0 bad checks; kernel problem lines 0
+errors: results: 13 RESULT lines, 13 status=ok, 1 checks, 0 bad checks; kernel problem lines 0
+align: results: 52 RESULT lines, 52 status=ok, 27 checks, 3 bad checks; kernel problem lines 0
+stock-pm: results: 12 RESULT lines, 10 status=ok, 5 checks, 0 bad checks; kernel problem lines 0
+xfer xfer.transcript: identical (5615 lines, sha256 af04fa0fd0439347)
+xfer stdout.txt: identical (97 lines, sha256 41dd918ff444abcf)
+xfer verdict: DETERMINISTIC
+conc conc.transcript: identical (1868 lines, sha256 60bd383489b7248d)
+conc stdout.txt: identical (54 lines, sha256 953989e8ea27e258)
+conc verdict: DETERMINISTIC
+errors errors.transcript: identical (1625 lines, sha256 9d25ce53ae428b71)
+errors stdout.txt: identical (24 lines, sha256 81b35ce52dbe33ea)
+errors verdict: DETERMINISTIC
+align align.transcript: identical (3390 lines, sha256 534f5a27a306c0f6)
+align stdout.txt: identical (105 lines, sha256 00512e5e4ee07243)
+align verdict: DETERMINISTIC
+stock-pm stock-pm.transcript: identical (2334 lines, sha256 5bbe62b16f8d4f4c)
+stock-pm stdout.txt: identical (24 lines, sha256 4b6e7e91d110ce9b)
+stock-pm verdict: DETERMINISTIC
+detail: 5 names x 2 runs: 10/10 verdict=PASS, 5/5 deterministic (raw transcript + user output) -> logs/b6-final-a-determinism.log
+detail: xfer 75 results, 75 status=ok, 6 checks, 0 bad checks, conc 48 results, 48 status=ok, 1 checks, 0 bad checks, errors 13 results, 13 status=ok, 1 checks, 0 bad checks, align 52 results, 52 status=ok, 27 checks, 3 bad checks, stock-pm 12 results, 10 status=ok, 5 checks, 0 bad checks

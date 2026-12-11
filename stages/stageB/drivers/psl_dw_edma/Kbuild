@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Mainline dw-edma core (linux-6.12.58 drivers/dma/dw-edma, eDMA v0 + HDMA v0)
+# built as the external module psl_dw_edma for kernels configured without
+# CONFIG_DW_EDMA (the stage B test kernels and the stock GKI). The sources in
+# dw-edma/, dmaengine.h and virt-dma.h are byte-identical to upstream (see
+# README.md); nothing is patched. dw-edma-pcie.c is not built: the endpoint's
+# PCI function is bound by psl_vivian_pci, the glue is psl_vivian_hdma.
+#
+# <linux/dma/edma.h> declares dw_edma_probe()/dw_edma_remove() only when
+# CONFIG_DW_EDMA is reachable and defines -ENODEV stubs otherwise, so the
+# module (and every user of it) is compiled as if DW_EDMA=m.
+-include $(src)/psl_target.mk
+ifeq ($(PSL_TARGET),)
+$(error psl_dw_edma: build through drivers/build.sh (psl_target.mk missing))
+endif
+ccflags-y += -DCONFIG_DW_EDMA_MODULE=1
+obj-m += psl_dw_edma.o
+psl_dw_edma-y := dw-edma/dw-edma-core.o dw-edma/dw-edma-v0-core.o \
+		 dw-edma/dw-hdma-v0-core.o
+psl_dw_edma-$(CONFIG_DEBUG_FS) += dw-edma/dw-edma-v0-debugfs.o \
+				  dw-edma/dw-hdma-v0-debugfs.o

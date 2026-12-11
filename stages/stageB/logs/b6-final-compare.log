@@ -1,0 +1,19 @@
+# run-all.sh step b6-compare 2026-12-11T19:49:13Z force=0
+xfer     a-b   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+xfer     a-c   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+xfer     b-c   IDENTICAL    IDENTICAL (streams: 29 compared,   PASS
+conc     a-b   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+conc     a-c   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+conc     b-c   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+errors   a-b   EXPECTED     IDENTICAL (streams: 27 compared,   FAIL
+errors   a-c   EXPECTED     IDENTICAL (streams: 27 compared,   FAIL
+errors   b-c   IDENTICAL    IDENTICAL (streams: 27 compared,   PASS
+align    a-b   INFO(12 lines) INFO (12 differences, section 4)   FAIL
+align    a-c   INFO(12 lines) INFO (12 differences, section 4)   FAIL
+align    b-c   IDENTICAL    IDENTICAL (streams: 27 compared,   PASS
+align b: 52 results, 26 model checksums match, 0 wrong (must be 0: mainline dw-edma is correct for every probed buffer)
+align c: 52 results, 26 model checksums match, 0 wrong (must be 0: mainline dw-edma is correct for every probed buffer)
+align a (stock, informational): 6 wrong result(s) with small / unaligned kmalloc buffers (finding F6), 0 of the page-aligned cases wrong (must be 0)
+overall: PASS (user output 12/12 as expected, semantic 10/12 IDENTICAL, strict 3/12 PASS)
+detail: PASS (user output 12/12 as expected, semantic 10/12 IDENTICAL, strict 3/12 PASS) -> logs/b6-final-matrix.log
+detail: B6 mutation self-test: RESULT: 18/18 cases as expected (15 must be caught, 3 pass by design) -> logs/b6-final-mutations.log

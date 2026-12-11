@@ -1,0 +1,267 @@
+# B8: sensor-abi (31 cases, default arguments), stock stack (a: run-stock.sh --icount --sensor, logs/b8-drv-a-sensor-abi.log, out/b8/a/sensor-abi) vs clean-room drivers, final build (out/b8/{b,c}/sensor-abi)
+# 2026-12-11T16:46:15Z; QEMU binary: a binary sha256 3810083ae5cb0f8a, b binary sha256 3810083ae5cb0f8a, c binary sha256 3810083ae5cb0f8a
+=== user-visible: SENSOR-TAP (stdout of sensor-abi)
+a vs b: byte-identical (31 ok, 0 not ok)
+a vs c: byte-identical (31 ok, 0 not ok)
+=== a vs b: tdiff --semantic --batch-tolerance
+a: out/b8/a/sensor-abi/sensor-abi.transcript (v2, 6813 lines, no __END__ marker)
+b: out/b8/b/sensor-abi/sensor-abi.transcript (v2, 6804 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+--- regs: store-only register summary differs (store-only registers (N7 summary): compared by tdiff, allow-list record entries apply (docs/p3-reference.md, docs/p3-fixes.md V5))
+    - regs.mbx A reg c4.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c12.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c20.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c28.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c36.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c44.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c52.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c60.DSET W=1 R=2   (allow-listed, side a)
+count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+=== summary
+streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+regs: a 8, b 0 records, 8 difference(s) allow-listed, 0 counted
+counts: 13 keys, 10 identical, 3 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+N16: a55 path a=irq b=irq
+allow-list: 4 entries used, 0 unused
+info (not compared; a = sensor-abi.transcript, b = sensor-abi.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      144   *
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)     1186     1470   *
+  N10 rsc field write (folded into snapshots)                 6        6
+  N10 rsc read (dropped)                                    225       56   *
+  N12 ipc-ack                                                 4        2   *
+  N12 kick                                                  573      573
+  N12 kick word (ipc-tx on the kick ring)                   573      573
+  N12 msi                                                   291      290   *
+  N12 notify                                                285      285
+  N12 notify word (ipc-rx on (4,0))                         285      285
+  N12 vq-used                                               572      572
+  N13 collapsed repeat                                        3        3
+  N14 seqno masked                                          572      572
+  N6 coalesced reads (xN dropped)                             4        0   *
+  N7 class B                                                  1        1
+  N7 msi-mask                                               102       50   *
+  N7 store-only access (summarised)                          24        0   *
+  N7 store-only register (regs info, not compared)            8        0   *
+verdict: IDENTICAL
+=== a vs b: tdiff --strict --batch-tolerance
+a: out/b8/a/sensor-abi/sensor-abi.transcript (v2, 6813 lines, no __END__ marker)
+b: out/b8/b/sensor-abi/sensor-abi.transcript (v2, 6804 lines, no __END__ marker)
+mode: strict; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+allow-list record entries dropped: a 8, b 0
+count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+strict: global sequence differs (6 records)
+    @@ a#19 b#19 @@
+      pci S link state=up cycle=1
+      rsc S rsc-publish cycle=1 chans=template
+    - lipc.0x22231308 S ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+    - lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+    - lipc.0x22231308 S ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+      hs S hs state=req
+      lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+    @@ a#29 b#26 @@
+      lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+      hs S hs state=done why=ack base=ap:ipcbuf
+    + lipc.0x22231308 S ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+    + lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+      hs S hs state=ready
+    + lipc.0x22231308 S ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+      ipc.d4c0 S ipc-rx d=4 c=0 mode=mem w=[0xa55]
+      rsc S a55 state=sent path=irq
+=== summary
+strict: a 2494 records, b 2494 records
+X: a 0, b 0 unique records, 0 differ
+counts: 13 keys, 10 identical, 3 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+N16: a55 path a=irq b=irq
+allow-list: 4 entries used, 0 unused
+info (not compared; a = sensor-abi.transcript, b = sensor-abi.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      144   *
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)     1186     1470   *
+  N10 rsc field write (folded into snapshots)                 6        6
+  N10 rsc read (dropped)                                    225       56   *
+  N12 ipc-ack                                                 4        2   *
+  N12 kick                                                  573      573
+  N12 kick word (ipc-tx on the kick ring)                   573      573
+  N12 msi                                                   291      290   *
+  N12 notify                                                285      285
+  N12 notify word (ipc-rx on (4,0))                         285      285
+  N12 vq-used                                               572      572
+  N13 collapsed repeat                                        3        3
+  N14 seqno masked                                          572      572
+  N6 coalesced reads (xN dropped)                             4        0   *
+  N7 class B                                                  1        1
+  N7 msi-mask                                               102       50   *
+  N7 store-only access (summarised)                          24        0   *
+verdict: DIFFERENT (6 difference(s))
+=== a vs c: tdiff --semantic --batch-tolerance
+a: out/b8/a/sensor-abi/sensor-abi.transcript (v2, 6813 lines, no __END__ marker)
+b: out/b8/c/sensor-abi/sensor-abi.transcript (v2, 6804 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+--- regs: store-only register summary differs (store-only registers (N7 summary): compared by tdiff, allow-list record entries apply (docs/p3-reference.md, docs/p3-fixes.md V5))
+    - regs.mbx A reg c4.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c12.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c20.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c28.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c36.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c44.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c52.DSET W=1 R=2   (allow-listed, side a)
+    - regs.mbx A reg c60.DSET W=1 R=2   (allow-listed, side a)
+count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+=== summary
+streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+regs: a 8, b 0 records, 8 difference(s) allow-listed, 0 counted
+counts: 13 keys, 10 identical, 3 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+N16: a55 path a=irq b=irq
+allow-list: 4 entries used, 0 unused
+info (not compared; a = sensor-abi.transcript, b = sensor-abi.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      144   *
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)     1186     1470   *
+  N10 rsc field write (folded into snapshots)                 6        6
+  N10 rsc read (dropped)                                    225       56   *
+  N12 ipc-ack                                                 4        2   *
+  N12 kick                                                  573      573
+  N12 kick word (ipc-tx on the kick ring)                   573      573
+  N12 msi                                                   291      290   *
+  N12 notify                                                285      285
+  N12 notify word (ipc-rx on (4,0))                         285      285
+  N12 vq-used                                               572      572
+  N13 collapsed repeat                                        3        3
+  N14 seqno masked                                          572      572
+  N6 coalesced reads (xN dropped)                             4        0   *
+  N7 class B                                                  1        1
+  N7 msi-mask                                               102       50   *
+  N7 store-only access (summarised)                          24        0   *
+  N7 store-only register (regs info, not compared)            8        0   *
+verdict: IDENTICAL
+=== a vs c: tdiff --strict --batch-tolerance
+a: out/b8/a/sensor-abi/sensor-abi.transcript (v2, 6813 lines, no __END__ marker)
+b: out/b8/c/sensor-abi/sensor-abi.transcript (v2, 6804 lines, no __END__ marker)
+mode: strict; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+allow-list record entries dropped: a 8, b 0
+count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+strict: global sequence differs (6 records)
+    @@ a#19 b#19 @@
+      pci S link state=up cycle=1
+      rsc S rsc-publish cycle=1 chans=template
+    - lipc.0x22231308 S ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+    - lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+    - lipc.0x22231308 S ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+      hs S hs state=req
+      lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+    @@ a#29 b#26 @@
+      lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+      hs S hs state=done why=ack base=ap:ipcbuf
+    + lipc.0x22231308 S ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+    + lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+      hs S hs state=ready
+    + lipc.0x22231308 S ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+      ipc.d4c0 S ipc-rx d=4 c=0 mode=mem w=[0xa55]
+      rsc S a55 state=sent path=irq
+=== summary
+strict: a 2494 records, b 2494 records
+X: a 0, b 0 unique records, 0 differ
+counts: 13 keys, 10 identical, 3 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+N16: a55 path a=irq b=irq
+allow-list: 4 entries used, 0 unused
+info (not compared; a = sensor-abi.transcript, b = sensor-abi.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      144   *
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)     1186     1470   *
+  N10 rsc field write (folded into snapshots)                 6        6
+  N10 rsc read (dropped)                                    225       56   *
+  N12 ipc-ack                                                 4        2   *
+  N12 kick                                                  573      573
+  N12 kick word (ipc-tx on the kick ring)                   573      573
+  N12 msi                                                   291      290   *
+  N12 notify                                                285      285
+  N12 notify word (ipc-rx on (4,0))                         285      285
+  N12 vq-used                                               572      572
+  N13 collapsed repeat                                        3        3
+  N14 seqno masked                                          572      572
+  N6 coalesced reads (xN dropped)                             4        0   *
+  N7 class B                                                  1        1
+  N7 msi-mask                                               102       50   *
+  N7 store-only access (summarised)                          24        0   *
+verdict: DIFFERENT (6 difference(s))
+=== b vs c: tdiff --semantic --batch-tolerance
+a: out/b8/b/sensor-abi/sensor-abi.transcript (v2, 6804 lines, no __END__ marker)
+b: out/b8/c/sensor-abi/sensor-abi.transcript (v2, 6804 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+=== summary
+streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+counts: 12 keys, 12 identical, 0 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+N16: a55 path a=irq b=irq
+allow-list: 0 entries used, 4 unused
+  unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+  unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+  unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+  unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+info (not compared; a = sensor-abi.transcript, b = sensor-abi.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             144      144
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)     1470     1470
+  N10 rsc field write (folded into snapshots)                 6        6
+  N10 rsc read (dropped)                                     56       56
+  N12 ipc-ack                                                 2        2
+  N12 kick                                                  573      573
+  N12 kick word (ipc-tx on the kick ring)                   573      573
+  N12 msi                                                   290      290
+  N12 notify                                                285      285
+  N12 notify word (ipc-rx on (4,0))                         285      285
+  N12 vq-used                                               572      572
+  N13 collapsed repeat                                        3        3
+  N14 seqno masked                                          572      572
+  N7 class B                                                  1        1
+  N7 msi-mask                                                50       50
+verdict: IDENTICAL
+=== b vs c: tdiff --strict --batch-tolerance
+a: out/b8/b/sensor-abi/sensor-abi.transcript (v2, 6804 lines, no __END__ marker)
+b: out/b8/c/sensor-abi/sensor-abi.transcript (v2, 6804 lines, no __END__ marker)
+mode: strict; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+=== summary
+strict: a 2494 records, b 2494 records
+X: a 0, b 0 unique records, 0 differ
+counts: 12 keys, 12 identical, 0 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+N16: a55 path a=irq b=irq
+allow-list: 0 entries used, 4 unused
+  unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+  unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+  unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+  unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+info (not compared; a = sensor-abi.transcript, b = sensor-abi.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             144      144
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)     1470     1470
+  N10 rsc field write (folded into snapshots)                 6        6
+  N10 rsc read (dropped)                                     56       56
+  N12 ipc-ack                                                 2        2
+  N12 kick                                                  573      573
+  N12 kick word (ipc-tx on the kick ring)                   573      573
+  N12 msi                                                   290      290
+  N12 notify                                                285      285
+  N12 notify word (ipc-rx on (4,0))                         285      285
+  N12 vq-used                                               572      572
+  N13 collapsed repeat                                        3        3
+  N14 seqno masked                                          572      572
+  N7 class B                                                  1        1
+  N7 msi-mask                                                50       50
+verdict: IDENTICAL

@@ -31,7 +31,31 @@
 #   abi-lr19               abi-tests lr19 alone, ulimit -n 4096, --timeout 1800 (debug kernel),
 #                          then kmemleak / DMA-API / lockdep reports
 #   cli-pose               copro-cli pose 3 WITH start (createDataChannel + START), pose-producer=on
+#   sensor-load            (B8, implies SENSOR=1) drivers/test/p3/payloads/sensor-load: sensor
+#                          modules loaded and bound, the four /dev/copro_* nodes, open / close
+#   sensor-abi             (B8, implies SENSOR=1) out/userspace/payload/b8: userspace/sensor-tests
+#                          sensor-abi (TAP); arguments with --append psl.ut.sensor=A[,B..]
+#   sensor-smoke           (B8, implies SENSOR=1) out/b8/sensor-smoke/payload (sensor-smoke)
+#   sensor-cycle           (B8, implies SENSOR=1) life cycle: payloads/sensor-cycle (link cycle
+#                          with a configured node, module unload / reload; build.sh there first)
+#   sensor-timer           (B8, implies SENSOR=1) sensor-abi s16 alone with the model's
+#                          free-running producer (sensor-run=timer, psl.ut.sensor=--only,s16,--timer)
+#   cli-imu                (B8, implies SENSOR=1) payloads/cli-imu over the b8 payload: the
+#                          patched copro-cli imu / sensor commands, model in step mode
+#   cli-timesync           (B8, implies SENSOR=1 TSYNC=1) payloads/cli-timesync: copro-cli
+#                          timesync against the model's time-sync peer (tsync hooks);
+#                          --append psl.ut.tsync_t0=MS adds the absolute part
+#   tsync-abi              (B8, implies SENSOR=1 TSYNC=1) payloads/tsync-abi: tsync-abi phase
+#                          common; the peer is armed by a model scenario file, passed with
+#                          --device-props scenario=... and --append psl.ut.tsync=ARG[,ARG..]
+#                          (scripts/b8-run.sh generates both)
 #   NAME:PAYLOAD           any other name with an explicit payload directory (testing)
+#
+# Environment: SENSOR=1 (B8 opt-in, docs/b8-driver.md) loads the sensor modules as well: the
+# default module list becomes out/drivers/mainline/<variant>/modules-sensor.list, the default
+# run directory out/b8/b/<NAME>[-<variant>]/ and the default log prefix b8-b. Without it
+# nothing changes. TSYNC=1 adds psl_time_sync.ko and runs the guest counter at 19.2 MHz
+# (modules.tsync.list; together with SENSOR=1: modules-b8.list).
 #
 # Options:
 #   --variant base|debug   kernel / module variant (default base)
@@ -74,7 +98,7 @@ source "$S/env.sh"
 # a (long) run is in flight must not change the running instance.
 main() {
 VARIANT=base REP=1 OUTD="" QVOL=psl-stageb-qemu MODS="" APPEND="" DEVPROPS="" WAIT=30 TMO=""
-KEEP=0 PROOT="" XONLY=0 LPFX=p3-bringup-b
+KEEP=0 PROOT="" XONLY=0 LPFX="" SENSOR=${SENSOR:-0}
 while [ $# -gt 0 ]; do
   case "$1" in
     --variant) VARIANT=$2; shift 2 ;;
@@ -101,7 +125,7 @@ case "$VARIANT" in base|debug) ;; *) die "--variant base|debug" ;; esac
 
 UP=${PROOT:-$OUT_DIR/userspace/payload}
 UP=$(cd "$UP" && pwd)
-PAYLOAD="" UT="" TOPO=0 BIONIC=0 COMPOSE=""
+PAYLOAD="" UT="" TOPO=0 BIONIC=0 COMPOSE="" SCYCLE=0 B8COMPOSE="" TSYNC=${TSYNC:-0}
 case "$NAME" in
   scenario-static)        PAYLOAD=$UP/scenario; UT="psl.ut.variant=static psl.ut.strace=1" ;;
   scenario-dl|scenario-dlopen)
@@ -122,22 +146,39 @@ case "$NAME" in
   stack)                  PAYLOAD=$UP/scenario; COMPOSE=stack ;;
   abi-lr19)               PAYLOAD=$UP/abi; COMPOSE=abi-lr19 ;;
   cli-pose)               PAYLOAD=$UP/cli; COMPOSE=cli-pose; DEVPROPS="${DEVPROPS:+$DEVPROPS,}pose-producer=on" ;;
+  sensor-load)            PAYLOAD=$UP/scenario; COMPOSE=sensor-load; SENSOR=1 ;;
+  sensor-abi)             PAYLOAD=$OUT_DIR/userspace/payload/b8; SENSOR=1 ;;
+  sensor-smoke)           PAYLOAD=$OUT_DIR/b8/sensor-smoke/payload; SENSOR=1 ;;
+  sensor-cycle)           PAYLOAD=$OUT_DIR/userspace/payload/b8; SCYCLE=1; SENSOR=1 ;;
+  sensor-timer)           PAYLOAD=$OUT_DIR/userspace/payload/b8; SENSOR=1; UT="psl.ut.sensor=--only,s16,--timer"
+                          DEVPROPS="${DEVPROPS:+$DEVPROPS,}sensor-run=timer" ;;
+  cli-imu)                PAYLOAD=$OUT_DIR/userspace/payload/b8; B8COMPOSE=cli-imu; SENSOR=1 ;;
+  cli-timesync)           PAYLOAD=$OUT_DIR/userspace/payload/b8; B8COMPOSE=cli-timesync; SENSOR=1; TSYNC=1 ;;
+  tsync-abi)              PAYLOAD=$OUT_DIR/userspace/payload/b8; B8COMPOSE=tsync-abi; SENSOR=1; TSYNC=1 ;;
   *:*)                    PAYLOAD=${NAME#*:}; NAME=${NAME%%:*} ;;
   *) die "unknown run name $NAME (see --help)" ;;
 esac
 [ -f "$PAYLOAD/run.sh" ] || die "payload $PAYLOAD missing (userspace/build.sh)"
 [ "$BIONIC" = 0 ] || [ -x "$OUT_DIR/bionic/root/run-vendor-driver.sh" ] || die "out/bionic/root missing (userspace/bionic/build-root.sh)"
 
+# B8 opt-in: sensor modules, own output root and log prefix (the P3 results stay untouched)
+OROOT=$OUT_DIR/p3/b MLIST=modules.list
+if [ "$SENSOR" = 1 ]; then OROOT=$OUT_DIR/b8/b; MLIST=modules-sensor.list; LPFX=${LPFX:-b8-b}; fi
+LPFX=${LPFX:-p3-bringup-b}
 SUFFIX=""
 [ "$VARIANT" = base ] || SUFFIX="-$VARIANT"
 LOGN="$LPFX-$NAME$SUFFIX"
 [ "$REP" = 1 ] || LOGN="$LOGN-rep$REP"
 if [ -z "$OUTD" ]; then
-  OUTD=$OUT_DIR/p3/b/$NAME$SUFFIX
+  OUTD=$OROOT/$NAME$SUFFIX
   case "$REP" in 1) ;; 2) OUTD=$OUTD/rerun ;; *) OUTD=$OUTD/rep$REP ;; esac
 fi
 case "$(cd "$(dirname "$OUTD")" 2>/dev/null && pwd || dirname "$OUTD")/" in "$OUT_DIR"/*) ;; *) die "--out must be below $OUT_DIR" ;; esac
-MODS=${MODS:-$OUT_DIR/drivers/mainline/$VARIANT/modules.list}
+# opt-in B8 time sync (TSYNC=1 in the environment): + psl_time_sync.ko, counter at 19.2 MHz
+# (with SENSOR=1 as well: modules-b8.list = sensor list + psl_time_sync.ko, the B8 matrix)
+[ "$TSYNC" != 1 ] || [ "$SENSOR" != 1 ] || MLIST=modules-b8.list
+[ -n "$MODS" ] || [ "$TSYNC" != 1 ] || [ "$SENSOR" = 1 ] || MODS=$OUT_DIR/drivers/mainline/$VARIANT/modules.tsync.list
+MODS=${MODS:-$OUT_DIR/drivers/mainline/$VARIANT/$MLIST}
 [ -f "$MODS" ] || die "module list $MODS missing (drivers/build.sh mainline${SUFFIX:+ with DEBUG=1})"
 [ -n "$TMO" ] || { [ "$VARIANT" = base ] && TMO=900 || TMO=2400; }
 
@@ -166,10 +207,22 @@ if [ -n "$COMPOSE" ]; then   # own payload script + the userspace binaries it ne
   # userspace does not change this run's initramfs
   cp "$UP/abi/bin/abi-tests" "$UP/cli/bin/copro-cli" "$WORK/payload/bin/"
 fi
+if [ -n "$B8COMPOSE" ]; then   # B8: own run.sh over the b8 base payload (+ tsync-abi)
+  cp "$HERE/payloads/$B8COMPOSE/run.sh" "$WORK/payload/run.sh"
+  if [ "$B8COMPOSE" = tsync-abi ]; then
+    [ -x "$OUT_DIR/b8/tsync/bin/tsync-abi" ] || die "run userspace/build.sh --tsync-tests first"
+    cp "$OUT_DIR/b8/tsync/bin/tsync-abi" "$WORK/payload/bin/"
+  fi
+fi
+if [ "$SCYCLE" = 1 ]; then   # B8 life cycle: the b8 payload + sns-hold + its own run.sh
+  [ -x "$OUT_DIR/b8/sensor-cycle/bin/sns-hold" ] || die "run drivers/test/p3/payloads/sensor-cycle/build.sh first"
+  cp "$HERE/payloads/sensor-cycle/run.sh" "$WORK/payload/run.sh"
+  cp "$OUT_DIR/b8/sensor-cycle/bin/sns-hold" "$WORK/payload/bin/"
+fi
 grep -Ev '^[[:space:]]*(#|$)' "$MODS" > "$WORK/modules.list.src"
 # content-addressed module snapshot (out/p3/b/.ko/<sha256>/<name>.ko): the initramfs report
 # prints each module's source path, so repeated runs of the same build must use the same path
-KOSTORE=$OUT_DIR/p3/b/.ko
+KOSTORE=$OROOT/.ko
 mkdir -p "$KOSTORE"
 : > "$OUTD/modules.list"
 echo "# $LOGN: snapshot of $(echo "$MODS" | sed "s#^$S/##") taken $(date -u +%FT%TZ)" >> "$OUTD/modules.list"
@@ -199,6 +252,7 @@ args=(--variant "$VARIANT" --icount --log "$LOGN" --payload "$WORK/payload" --wo
       --transcript "$OUTD/$NAME.transcript" --modules "$OUTD/modules.list" --qemu-volume "$QVOL"
       --timeout "$TMO" --topo "$TOPO" --append "cma=64M $ut${APPEND:+ $APPEND}")
 [ -z "$DEVPROPS" ] || args+=(--device-props "$DEVPROPS")
+[ "$TSYNC" != 1 ] || args+=(--cntfrq 19200000)
 log "run-b: $LOGN -> ${OUTD#"$S"/}"
 set +e
 bash "$S/stock/bringup/run-mainline.sh" "${args[@]}"

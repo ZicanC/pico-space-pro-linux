@@ -7,7 +7,8 @@
  * BAR0 map handled here: 0x0000-0x7fff and 0x9000-0xffff
  *   0x0700-0x0c93 PORT_LOGIC and every other non-HDMA/iATU offset:
  *                 space/stream "dbi" (offset = BAR0 offset), 32-bit store
- *   0x4000-0x4fff HDMA: space/stream "hdma" (offset from 0x4000), store
+ *   0x4000-0x4fff HDMA: space/stream "hdma" (offset from 0x4000): routed to
+ *                 vivian-hdma (register block + DMA engine, stage B6)
  *   0x5000-0x7fff iATU: space/stream "iatu" (offset from 0x5000), 24 regions
  *                 x 0x200: outbound block +0x000 (store only, sym ob<n>.*),
  *                 inbound block +0x100 (sym ib<n>.CTRL1 .. ib<n>.UPPER_LIMIT)

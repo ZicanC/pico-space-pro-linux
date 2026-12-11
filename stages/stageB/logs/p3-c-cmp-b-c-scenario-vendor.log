@@ -1,0 +1,80 @@
+=== difftest compare 2026-12-11T05:15:30Z  pair b-c
+A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/scenario-vendor
+   serial log: out/p3/b/scenario-vendor/serial.log
+   transcript: out/p3/b/scenario-vendor/scenario-vendor.transcript
+B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/scenario-vendor
+   serial log: out/p3/c/scenario-vendor/serial.log
+   transcript: out/p3/c/scenario-vendor/scenario-vendor.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-stageb; stack psl; qemu 2de87fcfb78d83cc
+b: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack psl; qemu 2de87fcfb78d83cc
+
+--- 2. userspace stdout
+a: out/p3/b/scenario-vendor/driver.out
+b: out/p3/c/scenario-vendor/driver.out
+IDENTICAL (36 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+a: out/p3/b/scenario-vendor/strace.norm
+b: out/p3/c/scenario-vendor/strace.norm
+IDENTICAL (269 lines)
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+DIFFERENT (info only, not counted): 3 lines
+    < kernel=6.12.58-stageb
+    > kernel=6.12.58-android16-6-maybe-dirty-4k
+    < module=psl_virtio_rpmsg_bus
+
+--- 6. device transcript (tdiff semantic)
+    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/scenario-vendor/scenario-vendor.transcript (v2, 645 lines, cut at line 634 (S hook hook cmd=echo src=simctl args=__END__))
+    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/scenario-vendor/scenario-vendor.transcript (v2, 645 lines, cut at line 634 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+    === summary
+    streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    N16: a55 path a=irq b=irq
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             144      144
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      121      121
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                     56       56
+      N12 ipc-ack                                                 2        2
+      N12 kick                                                   32       32
+      N12 kick word (ipc-tx on the kick ring)                    32       32
+      N12 msi                                                    21       21
+      N12 notify                                                 15       15
+      N12 notify word (ipc-rx on (4,0))                          15       15
+      N12 vq-used                                                30       30
+      N13 collapsed repeat (block)                                2        2
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           31       31
+      N7 msi-mask                                                50       50
+      cut-dropped-lines                                          13       13
+    verdict: IDENTICAL
+
+--- summary (b-c)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        IDENTICAL
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       DIFFERENT (not counted; devnodes: a '' b '')
+transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: PASS

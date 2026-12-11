@@ -1,0 +1,51 @@
+# selftest-b8-mutations.py: base out/b8/final/b/<name> (mutated copy) vs out/b8/final/a/<name>; verdict = difftest/compare.sh --pair a-b (semantic)
+
+B01-drop-sensor-config       sensor-abi    compare.sh=FAIL  expected=FAIL ok | one sensor CONFIG exchange missing (request frame, sns record, reply frame)
+                               transcript       DIFFERENT (7 difference(s); streams: 12 compared, 11 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- stream rpmsg.v0x412: DIFFERENT (a 556 records, b 553 records, 7 changed)
+B02-sensor-config-rate       sensor-abi    compare.sh=FAIL  expected=FAIL ok | one sensor CONFIG sent with another rate (500 Hz instead of 1000 Hz)
+                               transcript       DIFFERENT (2 difference(s); streams: 12 compared, 11 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- stream rpmsg.v0x412: DIFFERENT (a 556 records, b 556 records, 2 changed)
+B03-config-frame-byte        sensor-abi    compare.sh=FAIL  expected=FAIL ok | last byte of a CONFIG request frame changed (a reserved byte the service does not decode)
+                               transcript       DIFFERENT (1 difference(s); streams: 12 compared, 11 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- stream rpmsg.v0x412: DIFFERENT (a 556 records, b 556 records, 1 changed)
+B04-drop-close-channel       sensor-abi    compare.sh=FAIL  expected=FAIL ok | one CLOSE_CHANNEL never sent (the service-side client leaks)
+                               transcript       DIFFERENT (3 difference(s); streams: 12 compared, 11 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- stream rpmsg.v0x412: DIFFERENT (a 556 records, b 553 records, 3 changed)
+B05-duplicate-open           cli-imu       compare.sh=FAIL  expected=FAIL ok | a second OPEN_CHANNEL right after the first (the duplicate session of finding F-1)
+                               transcript       DIFFERENT (3 difference(s); streams: 12 compared, 11 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- stream rpmsg.v0x412: DIFFERENT (a 156 records, b 159 records, 3 changed)
+B06-drop-sensor-event        sensor-abi    compare.sh=FAIL  expected=FAIL ok | one step-mode sensor event not produced (S lq sns-emit removed)
+                               transcript       DIFFERENT (1 difference(s); streams: 12 compared, 11 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- stream lq: DIFFERENT (a 1526 records, b 1525 records, 1 changed)
+B07-sensor-tap-not-ok        sensor-abi    compare.sh=FAIL  expected=FAIL ok | sensor-abi case s06 reports not ok (TAP line)
+                               stdout           DIFFERENT (2 lines)
+                               sensor-tap       DIFFERENT (2 lines)
+B08-cli-imu-event-line       cli-imu       compare.sh=FAIL  expected=FAIL ok | copro-cli imu prints another sample index for one event
+                               stdout           DIFFERENT (2 lines)
+                               cli              DIFFERENT (2 lines)
+B09-timer-background-line    sensor-timer  compare.sh=PASS  expected=PASS ok | one background (timer mode) sns-emit log line missing  [by design: N7: class B (free-running producer) lines are background, their number depends on timing; s16 checks the events themselves in the guest]
+B10-drop-tsync-message       tsync-abi     compare.sh=FAIL  expected=FAIL ok | one (4,5) time-sync message not delivered
+                               transcript       DIFFERENT (1 difference(s); streams: 11 compared, 10 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- stream lipc.0x30530705: DIFFERENT (a 22 records, b 21 records, 1 changed)
+B11-tsync-message-no-ack     tsync-abi     compare.sh=FAIL  expected=FAIL ok | one (4,5) time-sync message never acknowledged by the AP (ipc-ack removed)
+                               transcript       DIFFERENT (1 difference(s); streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- count ipc.d4c5 ipc-ack: a 22, b 21
+B12-arm-pulse-vts            tsync-abi     compare.sh=FAIL  expected=FAIL ok | vts of an absolute-schedule pulse off by 1 ns
+                               transcript       DIFFERENT (1 difference(s); streams: 11 compared, 10 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- stream tsync: DIFFERENT (a 24 records, b 24 records, 1 changed)
+B13-relative-pulse-mcu       cli-timesync  compare.sh=FAIL  expected=FAIL ok | coproMcuOffset of a relative pulse differs
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- stream tsync: DIFFERENT (a 15 records, b 15 records, 1 changed)
+B14-relative-pulse-tick      cli-timesync  compare.sh=PASS  expected=PASS ok | a relative pulse latched 0.6 ms later (tick only)  [by design: N19: tick / vts of a pulse triggered relative to guest time depend on the kernel's timing; the push is checked against them by copro-cli --norm]
+B15-cli-timesync-offset      cli-timesync  compare.sh=FAIL  expected=FAIL ok | copro-cli timesync prints an offset 1 ns off for one push
+                               stdout           DIFFERENT (2 lines)
+                               cli              DIFFERENT (2 lines)
+B16-cli-timesync-no-push     cli-timesync  compare.sh=FAIL  expected=FAIL ok | one relative pulse gives no push (driver did not pair it)
+                               stdout           DIFFERENT (2 lines)
+                               cli              DIFFERENT (2 lines)
+B17-tsync-tap-value          tsync-abi     compare.sh=FAIL  expected=FAIL ok | tsync-abi reports another mcu_offset in one push line
+                               stdout           DIFFERENT (2 lines)
+                               tsync-tap        DIFFERENT (2 lines)
+
+RESULT: 17/17 cases as expected

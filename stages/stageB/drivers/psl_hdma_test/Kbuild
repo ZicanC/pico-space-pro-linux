@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Build with drivers/build.sh {mainline|stock} (HDMA=1).
+-include $(src)/psl_target.mk
+ifeq ($(PSL_TARGET),)
+$(error psl_hdma_test: build through drivers/build.sh (psl_target.mk missing))
+endif
+obj-m += psl_hdma_test.o

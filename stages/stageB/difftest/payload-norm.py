@@ -36,6 +36,13 @@ every result line, return code, readiness state, pose value and pose interval is
                'ts=+<N - N0>' (N0 = first ts of the block). ts is the device V-clock at production
                time; START happens at a different virtual time on each kernel (boot time), so only
                the absolute origin is removed: order, count and the 10 ms spacing are compared.
+  U6 (stdout)  stage B8 (docs/b8-integration.md section 3): the sections 'UT SENSOR-ENV' and
+               'UT TSYNC-ENV' (module names of the stack, device nodes, guest uptime) and
+               'UT SENSOR-STDERR' (sensor-abi's timing notes: 'prerequisites after N ms',
+               's17: open failed after N ms', incidental errno notes) are configuration identity
+               and timing like U1 / U3: removed from stdout, appended to --env-out under
+               '[<SECTION>]' (info diff, not counted). The compared results of those runs are the
+               SENSOR-TAP / TSYNC-TAP / CLI sections (byte for byte) and the exit codes.
 Exit: 0 ok, 2 usage / unreadable input.
 """
 import re
@@ -43,6 +50,9 @@ import sys
 
 ENV_BEGIN = '-----BEGIN PSL UT ENV-----'
 ENV_END = '-----END PSL UT ENV-----'
+# U6 (stage B8): further info-only sections, removed from stdout and appended to --env-out
+INFO_SECTIONS = ('SENSOR-ENV', 'TSYNC-ENV', 'SENSOR-STDERR')
+INFO_BEGIN = {'-----BEGIN PSL UT %s-----' % n: n for n in INFO_SECTIONS}
 SHA_RE = re.compile(r'^ut: sha256 \S+ \S+ \d+$')
 WAITFOR_RE = re.compile(r'^(psl-waitfor: \S+ present after )[0-9.]+( s)$')
 PREREQ_RE = re.compile(r'^(# info: prerequisites after )\d+( ms:)')
@@ -76,13 +86,17 @@ def norm_pose(lines):
 
 
 def norm_stdout(lines):
-    out, env, in_env = [], [], False
+    out, env, in_env, end = [], [], False, ENV_END
     for ln in lines:
         if ln == ENV_BEGIN:
-            in_env = True
+            in_env, end = True, ENV_END
+            continue
+        if not in_env and ln in INFO_BEGIN:                      # U6
+            in_env, end = True, '-----END PSL UT %s-----' % INFO_BEGIN[ln]
+            env.append('[%s]' % INFO_BEGIN[ln])
             continue
         if in_env:
-            if ln == ENV_END:
+            if ln == end:
                 in_env = False
             else:
                 env.append(ln)

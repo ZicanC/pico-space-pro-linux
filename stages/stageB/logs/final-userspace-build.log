@@ -40,6 +40,24 @@ apply 0001-literpc-reuse-unopened-endpoint.patch (sha256 628b6929029810e8)
 patching file src/literpc.c
 apply 0002-literpc-server-no-empty-reply.patch (sha256 d2431798203ec652)
 patching file src/literpc.c
+apply 0003-sensor-q10-rate-typed-events.patch (sha256 6ea8cda79ffad39b)
+patching file README.md
+patching file include/pico_copro.h
+patching file src/sensor.c
+patching file tests/test_host.c
+patching file tools/copro-cli.c
+apply 0004-sensor-spec-corrections.patch (sha256 22513403d843143b)
+patching file include/pico_copro.h
+patching file src/sensor.c
+patching file tests/test_host.c
+apply 0005-timesync-copro-ts-and-sync-client.patch (sha256 9352599cd0b7fa7e)
+patching file include/pico_copro.h
+patching file src/timesync.c
+patching file tests/test_host.c
+apply 0006-cli-deterministic-sensor-timesync.patch (sha256 9921a1cfaf794930)
+patching file include/pico_copro.h
+patching file src/sensor.c
+patching file tools/copro-cli.c
 
 === pico-copro p1: make libpicocopro.a libpicocopro.so (dynamic) and copro-cli test_host (static)
 make: Entering directory '/stageb/out/userspace/build/pico-copro-p1'
@@ -63,7 +81,7 @@ ok: p1: copro-cli is static
 ok: p1: test_host is static
 
 === pico-copro p1: test_host (static, aarch64 native)
-90 checks, 0 failures
+123 checks, 0 failures
 ok: p1: test_host passed
 
 === install pico-copro p0
@@ -82,6 +100,10 @@ ok: driver-native: 0 warnings (glibc static, glibc dl, bionic syntax)
 === copro-driver: unchanged pico-copro/difftest/driver.c, glibc + -ldl (flags of difftest/run.sh)
 
 === abi-tests (static, -Werror)
+
+=== B8: sensor tests (static, -Werror) and copro-cli-b8 (pico-copro with every patch)
+ok: sensor-abi built, static
+ok: sensor-smoke built, static
 
 === strace + glibc runtime (/payload/lib)
 ok: strace: library closure in lib/ (1 libs)
@@ -137,7 +159,7 @@ ok: abi-list rc=0
   out| 1..39
   out| # info: abi-tests kernel=6.12.76-linuxkit stack=none traps=off disruptive=0 exhaustive=0
   out| # info: stall_ctl=- lq_state_ctl=-
-  out| # info: prerequisites after 1002 ms: literpc=MISSING litequeue=MISSING sim_ctl=MISSING TestQueue=MISSING
+  out| # info: prerequisites after 1034 ms: literpc=MISSING litequeue=MISSING sim_ctl=MISSING TestQueue=MISSING
   out| # info:   literpc: /sys/class/literpc/literpc_ctrl*/device/name not present after 1 s (no rpmsg_chrdev:A55 channel bound)
   out| # info:   litequeue: /dev/lq not present after 1 s
   out| # info:   sim_ctl: no LiteRPC
@@ -167,14 +189,70 @@ ok: cli-lookup rc=1
   err| lq_open TestQueue: No such file or directory
 ok: cli-lq rc=1
 
+=== self-test: B8 binaries without any device (expected failures)
+--- sensor-abi-list: rc=0 (expected 0): /stageb/out/userspace/bin/sensor-abi --list
+  out| n01	1.5 3.1       		misc nodes copro_sensor, copro_ctrl, copro_tracker
+  out| n02	1.5 3.1       		misc node copro_als
+  out| s01	4.4#1 2.8 3.1 		open-close: new ring geometry, no read/write, poll always ready
+  out| s02	4.4#2 4.3     	hooks 	single-type: 50 events of type 1 byte for byte
+  out| s03	4.4#3 2.9     	hooks 	three-nodes: types 1,2,3,10 / 6 / 7 routed to their rings in order
+  out| s04	4.4#4 2.8     	hooks als 	als: ring parameters ioctl, 4992-byte events, counters continue across opens
+  out| s05	4.4#5         	hooks als 	sensor+als: independent clients, both closing orders
+  out| s06	4.4#6 4.2     	hooks 	rate-change: timestamp step follows the rate (Hz*1024)
+  out| s07	4.4#7         	hooks 	disable-enable: rate 0 stops a type, sample numbers continue
+  out| s08	4.4#8 3.2     	hooks 	als-params/flicker-params forwarded for types 11 and 12
+  out| s09	4.4#9         	hooks 	cross-node-config: type 1 configured through copro_ctrl
+  out| s10	4.4#10 2.9    	hooks 	unrouted-types: 8, 9, 15 reach no ring
+ok: sensor-abi-list rc=0
+--- sensor-abi-nodev: rc=1 (expected 1): /stageb/out/userspace/bin/sensor-abi --wait 1
+  out| TAP version 13
+  out| 1..31
+  out| #   FAIL (line 942) devnode_ok(NODE[i].dev, NODE[i].sys): /dev/copro_sensor is not the character device of /sys/class/misc/copro_sensor/dev
+  out| #   FAIL (line 942) devnode_ok(NODE[i].dev, NODE[i].sys): /dev/copro_ctrl is not the character device of /sys/class/misc/copro_ctrl/dev
+  out| #   FAIL (line 942) devnode_ok(NODE[i].dev, NODE[i].sys): /dev/copro_tracker is not the character device of /sys/class/misc/copro_tracker/dev
+  out| not ok 1 - n01 misc nodes copro_sensor, copro_ctrl, copro_tracker [1.5 3.1]
+  out| #   FAIL (line 949) devnode_ok(NODE[N_ALS].dev, NODE[N_ALS].sys): /dev/copro_als is not the character device of /sys/class/misc/copro_als/dev
+  out| not ok 2 - n02 misc node copro_als [1.5 3.1]
+  out| ok 3 - s01 open-close: new ring geometry, no read/write, poll always ready [4.4#1 2.8 3.1] # SKIP prereq: sensor device nodes missing (n01)
+  out| ok 4 - s02 single-type: 50 events of type 1 byte for byte [4.4#2 4.3] # SKIP prereq: sensor device nodes missing (n01)
+  out| ok 5 - s03 three-nodes: types 1,2,3,10 / 6 / 7 routed to their rings in order [4.4#3 2.9] # SKIP prereq: sensor device nodes missing (n01)
+  out| ok 6 - s04 als: ring parameters ioctl, 4992-byte events, counters continue across opens [4.4#4 2.8] # SKIP prereq: /dev/copro_als missing (n02)
+  err| sensor-abi: prerequisites after 1027 ms: nodes=0 als=0 literpc=0 sim_ctl=0 (0x0) hooks=0: no LiteRPC control device
+ok: sensor-abi-nodev rc=1
+ok: sensor-abi-nodev: exactly n01 and n02 fail, the rest skip
+--- sensor-abi-usage: rc=2 (expected 2): /stageb/out/userspace/bin/sensor-abi --bogus
+  err| usage: sensor-abi [--wait S] [--only ID[,ID..]] [--timeout S] [--traps] [--multi-open] [--timer]
+  err|                   [--strict-errno] [--list]
+  err|        sensor-abi [--wait S] --simctl '<hook command>'
+ok: sensor-abi-usage rc=2
+--- sensor-abi-simctl: rc=1 (expected 1): /stageb/out/userspace/bin/sensor-abi --wait 1 --simctl echo x
+  err| sensor-abi: sim_ctl_svr unavailable (no LiteRPC control device)
+ok: sensor-abi-simctl rc=1
+--- cli-b8-imu: rc=1 (expected 1): /stageb/out/userspace/bin/copro-cli-b8 imu 1 --timeout-ms 100
+  err| open /dev/copro_sensor: No such file or directory
+ok: cli-b8-imu rc=1
+--- cli-b8-imu-usage: rc=2 (expected 2): /stageb/out/userspace/bin/copro-cli-b8 imu --bogus
+  err| usage: copro-cli domains | lookup <svc> | lq-info <q> | lq-dump <q> [n] |
+  err|                  pose [n] [--no-start] | track-cmd <cmd> [a0] [a1] |
+  err|                  imu|sensor [n] [hz] [--dev sensor|ctrl|tracker|als|PATH] [--types T,..]
+  err|                      [--q Q0,Q1,Q2,Q3] [--raw] [--norm] [--group] [--timeout-ms MS]
+  err|                      [--ready FILE] [--keep] |
+  err|                  timesync [--count N] [--tick T].. [--ticks-stdin] [--timeout-ms MS] [--norm]
+  err|                      [--v0 NS] [--ppm P] [--mcu-off NS] [--no-vclock] [--clean] [--ready FILE]
+ok: cli-b8-imu-usage rc=2
+--- cli-b8-timesync: rc=1 (expected 1): /stageb/out/userspace/bin/copro-cli-b8 timesync --count 1
+  err| open /dev/copro_ts: No such file or directory
+  err| netlink 31 register: Protocol not supported
+ok: cli-b8-timesync rc=1
+
 === self-test: strace recorder + normaliser (ptrace inside docker)
 strace run rc=4 (6 raw lines)
-  raw| 307   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x73\x74\x61\x72\x74\x20\x28\x73\x74\x61\x74\x69\x63\x20\x62\x75\x69\x6c\x64\x29\x2c\x20\x77\x61\x69\x74\x20\x31\x20\x73\x2c\x20\x65\x76\x65\x6e\x74\x20\x77\x61\x69\x74\x20\x31\x30\x20\x73\x0a", 63) = 63
-  raw| 307   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x77\x61\x69\x74\x20\x2f\x64\x65\x76\x2f\x6c\x69\x74\x65\x72\x70\x63\x5f\x63\x74\x72\x6c\x30\x20\x70\x72\x65\x73\x65\x6e\x74\x3a\x20\x54\x49\x4d\x45\x4f\x55\x54\x20\x61\x66\x74\x65\x72\x20\x31\x30\x30\x30\x20\x6d\x73\x0a", 70) = 70
-  raw| 307   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x77\x61\x69\x74\x20\x2f\x73\x79\x73\x2f\x63\x6c\x61\x73\x73\x2f\x6c\x69\x74\x65\x72\x70\x63\x2f\x6c\x69\x74\x65\x72\x70\x63\x5f\x63\x74\x72\x6c\x30\x2f\x64\x65\x76\x69\x63\x65\x2f\x6e\x61\x6d\x65\x20\x70\x72\x65\x73\x65\x6e\x74\x3a\x20\x54\x49\x4d\x45\x4f\x55\x54\x20\x61\x66\x74\x65\x72\x20\x30\x20\x6d\x73\x0a", 93) = 93
-  raw| 307   openat(-100, "\x2f\x73\x79\x73\x2f\x63\x6c\x61\x73\x73\x2f\x6c\x69\x74\x65\x72\x70\x63\x2f", 0x84800) = -1 ENOENT (No such file or directory)
-  raw| 307   write(1, "\x73\x74\x65\x70\x31\x20\x63\x6f\x6e\x6e\x65\x63\x74\x20\x62\x72\x70\x63\x5f\x74\x72\x61\x63\x6b\x69\x6e\x67\x5f\x73\x76\x72\x3a\x20\x4e\x55\x4c\x4c\x0a", 38) = 38
-  raw| 307   +++ exited with 4 +++
+  raw| 371   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x73\x74\x61\x72\x74\x20\x28\x73\x74\x61\x74\x69\x63\x20\x62\x75\x69\x6c\x64\x29\x2c\x20\x77\x61\x69\x74\x20\x31\x20\x73\x2c\x20\x65\x76\x65\x6e\x74\x20\x77\x61\x69\x74\x20\x31\x30\x20\x73\x0a", 63) = 63
+  raw| 371   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x77\x61\x69\x74\x20\x2f\x64\x65\x76\x2f\x6c\x69\x74\x65\x72\x70\x63\x5f\x63\x74\x72\x6c\x30\x20\x70\x72\x65\x73\x65\x6e\x74\x3a\x20\x54\x49\x4d\x45\x4f\x55\x54\x20\x61\x66\x74\x65\x72\x20\x31\x30\x30\x30\x20\x6d\x73\x0a", 70) = 70
+  raw| 371   write(2, "\x64\x72\x69\x76\x65\x72\x2d\x6e\x61\x74\x69\x76\x65\x3a\x20\x77\x61\x69\x74\x20\x2f\x73\x79\x73\x2f\x63\x6c\x61\x73\x73\x2f\x6c\x69\x74\x65\x72\x70\x63\x2f\x6c\x69\x74\x65\x72\x70\x63\x5f\x63\x74\x72\x6c\x30\x2f\x64\x65\x76\x69\x63\x65\x2f\x6e\x61\x6d\x65\x20\x70\x72\x65\x73\x65\x6e\x74\x3a\x20\x54\x49\x4d\x45\x4f\x55\x54\x20\x61\x66\x74\x65\x72\x20\x30\x20\x6d\x73\x0a", 93) = 93
+  raw| 371   openat(-100, "\x2f\x73\x79\x73\x2f\x63\x6c\x61\x73\x73\x2f\x6c\x69\x74\x65\x72\x70\x63\x2f", 0x84800) = -1 ENOENT (No such file or directory)
+  raw| 371   write(1, "\x73\x74\x65\x70\x31\x20\x63\x6f\x6e\x6e\x65\x63\x74\x20\x62\x72\x70\x63\x5f\x74\x72\x61\x63\x6b\x69\x6e\x67\x5f\x73\x76\x72\x3a\x20\x4e\x55\x4c\x4c\x0a", 38) = 38
+  raw| 371   +++ exited with 4 +++
 strace-norm: 6 raw lines -> 2 lines; dropped exit/signal=1, dropped other fd=4, kept=1
 ok: strace-norm on a real trace
   norm| == T0
@@ -183,7 +261,11 @@ strace-norm self-test: OK (31 raw lines -> 23 normalised lines; stats dropped EN
 ok: strace-norm self-test
 
 === payloads
+ok: payload definition sensor-abi: sh -n
+ok: payload definition cli-imu: sh -n
+ok: payload definition cli-timesync: sh -n
 abi: 3 files, 1.1M
+b8: 5 files, 2.9M
 cli: 4 files, 2.0M
 scenario: 13 files, 5.1M
 
@@ -195,7 +277,11 @@ strace=strace -- version 6.13
 PICO_PATCHES=0
 patch=0001-literpc-reuse-unopened-endpoint.patch 628b6929029810e8be36f3423a444a5570efb9d2dbb21a215c68bc8bb8ed5177
 patch=0002-literpc-server-no-empty-reply.patch d2431798203ec652e32e4907763219049694d24feaa9e0c92976b307a1045d4f
-23M	/stageb/out/userspace
+patch=0003-sensor-q10-rate-typed-events.patch 6ea8cda79ffad39bc6ff980913b236f40f43e60698760a184def905f59566696
+patch=0004-sensor-spec-corrections.patch 22513403d843143b10ac18fc4252d734987af01680539f1e2488999fb6e70364
+patch=0005-timesync-copro-ts-and-sync-client.patch 9352599cd0b7fa7eadf910bec5461cf5d0c2b3a8732f85b7fe667901742a25d3
+patch=0006-cli-deterministic-sensor-timesync.patch 9921a1cfaf794930f867dfe9ab92bf2d9a450e659d8eb1041d3f85b9a5f954b7
+28M	/stageb/out/userspace
 
 === result
 BUILD OK (0 failures)

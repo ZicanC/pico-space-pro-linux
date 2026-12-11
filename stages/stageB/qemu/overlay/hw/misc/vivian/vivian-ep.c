@@ -37,6 +37,9 @@
 #include "vivian-lq.h"
 #include "vivian-svc-tracking.h"
 #include "vivian-svc-simctl.h"
+#include "vivian-svc-sensor.h"
+#include "vivian-tsync.h"
+#include "vivian-hdma.h"
 
 /* virt machine MSI doorbells, for msi-cfg symbolization only */
 #define VIRT_GITS_TRANSLATER    0x08090040ULL   /* ITS 0x08080000 + 0x10040 */
@@ -241,6 +244,47 @@ void vivian_msi(VivianEPState *s, unsigned v)
     VLOG_D(s->log, VIVIAN_STREAM_PCI, "msi", "v=%u", v);
 }
 
+int vivian_msi_lookup(VivianEPState *s, uint64_t addr, uint32_t data)
+{
+    PCIDevice *pdev = PCI_DEVICE(s);
+    unsigned v, n = msi_enabled(pdev) ? msi_nr_vectors_allocated(pdev) : 0;
+
+    for (v = 0; v < n && v < VIVIAN_MSI_NVEC; v++) {
+        MSIMessage m = msi_get_message(pdev, v);
+
+        if (m.address == addr && m.data == data) {
+            return v;
+        }
+    }
+    return -1;
+}
+
+void vivian_msi_message(VivianEPState *s, uint64_t addr, uint32_t data)
+{
+    PCIDevice *pdev = PCI_DEVICE(s);
+    int v = vivian_msi_lookup(s, addr, data);
+    const char *why = NULL;
+    MSIMessage m = { .address = addr, .data = data };
+
+    if (v >= 0) {
+        vivian_msi(s, v);
+        return;
+    }
+    if (s->forced_down || s->link != VIVIAN_LINK_UP) {
+        why = "link-down";
+    } else if (!vivian_bus_master(s)) {
+        why = "bme-off";
+    } else if (vivian_addr_in_own_bar(s, addr, 4)) {
+        why = "self-bar";
+    }
+    if (why) {
+        VLOG_X(s->log, VIVIAN_STREAM_PCI, "msi-drop",
+               "raw=1 addr=0x%" PRIx64 " data=0x%x why=%s", addr, data, why);
+        return;
+    }
+    msi_send_message(pdev, m);
+}
+
 /* Delivers model-pending vectors that became deliverable (spec 6.5). */
 static void vivian_ep_deliver_deferred(VivianEPState *s)
 {
@@ -315,7 +359,7 @@ static void vivian_ep_set_link(VivianEPState *s, VivianLinkState nl)
     notifier_list_notify(&s->link_notifiers, &ev);
 }
 
-static const char *msi_addr_sym(uint64_t addr, VivianStr *b)
+const char *vivian_msi_addr_sym(uint64_t addr, VivianStr *b)
 {
     if (addr == VIRT_GITS_TRANSLATER) {
         return "its";
@@ -390,7 +434,7 @@ static void vivian_ep_observe(VivianEPState *s, bool from_reset)
         VLOG_S(s->log, VIVIAN_STREAM_PCI, "msi-cfg",
                "en=%d mme=%u addr=%s data=0x%x",
                !!(flags & PCI_MSI_FLAGS_ENABLE), msi_mme(flags),
-               msi_addr_sym(addr, &b), data);
+               vivian_msi_addr_sym(addr, &b), data);
     }
     s->last_msi_flags = flags;
     s->last_msi_addr = addr;
@@ -668,6 +712,7 @@ static void vivian_ep_reset_hold(Object *obj, ResetType type)
 
     vivian_vspace_reset(s->vspace);
     vivian_dw_reset(s->dw);
+    vivian_hdma_reset(s->hdma);
     vivian_mbox_reset(s->mbox);
     vivian_ipc_reset(s->ipc);
     vivian_pm_reset(s->pm);
@@ -678,6 +723,8 @@ static void vivian_ep_reset_hold(Object *obj, ResetType type)
     vivian_lq_reset(s->lq);
     vivian_trk_reset(s->trk);
     vivian_simctl_reset(s->simctl);
+    vivian_sns_reset(s->sns);
+    vivian_tsync_reset(s->tsync);
     vivian_hooks_reset(s->hooks);
 }
 
@@ -698,6 +745,9 @@ static void vivian_ep_exit(PCIDevice *pdev)
     vivian_vq_stop(s->vq);
     vivian_literpc_stop_timers(s->lrpc);
     vivian_lq_stop_timers(s->lq);
+    vivian_sns_stop_timers(s->sns);
+    vivian_tsync_stop_timers(s->tsync);
+    vivian_hdma_stop_timers(s->hdma);
     vivian_hooks_stop_timers(s->hooks);
     if (s->migration_blocker) {
         migrate_del_blocker(&s->migration_blocker);
@@ -835,6 +885,9 @@ static void vivian_ep_realize(PCIDevice *pdev, Error **errp)
         !vivian_lq_realize(s->lq, errp) ||
         !vivian_trk_realize(s->trk, errp) ||
         !vivian_simctl_realize(s->simctl, errp) ||
+        !vivian_sns_realize(s->sns, errp) ||
+        !vivian_tsync_realize(s->tsync, errp) ||
+        !vivian_hdma_realize(s->hdma, errp) ||
         !vivian_hooks_realize(s->hooks, errp)) {
         goto fail;
     }
@@ -865,6 +918,9 @@ static void vivian_ep_instance_init(Object *obj)
     s->lq = vivian_lq_new(s);
     s->trk = vivian_trk_new(s);
     s->simctl = vivian_simctl_new(s);
+    s->sns = vivian_sns_new(s);
+    s->tsync = vivian_tsync_new(s);
+    s->hdma = vivian_hdma_new(s);
 }
 
 static void vivian_ep_instance_finalize(Object *obj)
@@ -872,6 +928,9 @@ static void vivian_ep_instance_finalize(Object *obj)
     VivianEPState *s = VIVIAN_EP(obj);
 
     /* reverse creation order; every _free handles a never-realized module */
+    vivian_hdma_free(s->hdma);
+    vivian_tsync_free(s->tsync);
+    vivian_sns_free(s->sns);
     vivian_simctl_free(s->simctl);
     vivian_trk_free(s->trk);
     vivian_lq_free(s->lq);
@@ -924,6 +983,23 @@ static const Property vivian_ep_properties[] = {
                        1000000000000ULL),
     DEFINE_PROP_UINT32("pm-ack-delay", VivianEPState, cfg.pm_ack_delay_ms,
                        20),
+    /* stage B8: sensor service and time-sync peer (docs/b8-model.md) */
+    DEFINE_PROP_UINT32("svc-addr-sensor", VivianEPState, cfg.svc_addr_sensor,
+                       VIVIAN_RPMSG_ADDR_SENSOR),
+    DEFINE_PROP_STRING("sensor-run", VivianEPState, cfg.sensor_run),
+    DEFINE_PROP_STRING("sensor-flick", VivianEPState, cfg.sensor_flick),
+    DEFINE_PROP_BOOL("tsync", VivianEPState, cfg.tsync, false),
+    DEFINE_PROP_INT64("tsync-v0", VivianEPState, cfg.tsync_v0, 5000000000LL),
+    DEFINE_PROP_INT32("tsync-ppm", VivianEPState, cfg.tsync_ppm, 20),
+    DEFINE_PROP_INT64("tsync-mcu-off", VivianEPState, cfg.tsync_mcu_off,
+                      100000),
+    DEFINE_PROP_UINT32("tsync-ipc-delay", VivianEPState,
+                       cfg.tsync_ipc_delay_us, 2000),
+    DEFINE_PROP_UINT32("tsync-cnt-period", VivianEPState,
+                       cfg.tsync_cnt_period, 0),
+    /* stage B6: HDMA engine (docs/b6-model.md) */
+    DEFINE_PROP_UINT32("hdma-ap-chans", VivianEPState, cfg.hdma_ap_chans, 3),
+    DEFINE_PROP_UINT32("hdma-delay-us", VivianEPState, cfg.hdma_delay_us, 0),
 };
 
 static void vivian_ep_class_init(ObjectClass *klass, const void *data)

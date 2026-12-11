@@ -1,0 +1,192 @@
+######## run 1
+   (mocks in this build: none; V reads via BAR4/iATU)
+  PASS  hooks call / ns-query-raw / produce / state registered
+== V-side name service (V address 0)
+  PASS  brpc_tracking_svr -> 0x406, seqno echoed, rsv 0, src 0 dst 0x420
+  PASS  S rpmsg.v0x0 ns side=v name=brpc_tracking_svr addr=0x406
+  PASS  sim_ctl_svr -> 0x410
+  PASS  unknown name -> 0xffffffff (AP client: -EAGAIN)
+  PASS    logged addr=none
+  PASS  28 bytes without NUL -> 0xffffffff, bad=1
+  PASS  27 chars + NUL (28 bytes, unknown) -> 0xffffffff without bad=1
+  PASS  29-byte request (NUL inside) -> 0xffffffff (> 28 bytes)
+  PASS  empty name (header only) -> 0xffffffff
+  PASS  bytes after the NUL ignored (16 bytes) -> 0x410
+  PASS  v2a rpmsg lines from 0x0 with ape# renumbering
+== brpc_tracking_svr (V 0x406)
+  PASS  createDataChannel SlamDataQueue: reply == vendor.out step2
+  PASS    seqno echoed, src 0x406
+  PASS    trk line op=create-data-channel name=SlamDataQueue type=0x9002 chan=0x1000 idx=0x1 opres=0
+  PASS    queue created: e_sz 0x190 e_cnt 0x10 idx 1 at V:0x213c03000 wr 3
+  PASS    COPRO table entry 1 = {SlamDataQueue, 0x190, 16, 0x2_13c0_3000}
+  PASS    queue buffer wr_idx = 3
+  PASS  START: reply == vendor.out step3
+  PASS    op=start mode=0x3 travel=0x0
+  PASS    START does not start the pose producer (pose-producer=off)
+  PASS  cmd 0x15 (getLogLevel, not in spec 12): reply opRes = -22 (copro-sim: 0)
+  PASS    op=unhandled opres=-22
+  PASS  setPropertyData (0xd0): reply opRes 0
+  PASS    dec=a key=ro.pxr.externalfunc val=0
+  PASS    alternative decoding logged (trk-dec dec=b)
+  PASS  setAlgorithmParameters (0x98): opRes 0, dec=a key=slam.mode val=fast
+  PASS  bad magic -> no reply
+  PASS    trk bad-request logged
+  PASS  12-byte request (< 16) -> no reply
+  PASS  createDataChannel again: reused (idx 1, reuse=1), reply OK
+  PASS    total_len 0x90 != length 0x98 logged as total=0x90
+  PASS  createDataChannel HandDataQueue: e_sz 0x100 (non-Slam), idx 2
+  PASS  createDataChannel shorter than 0x5c -> opRes -22, no queue
+  PASS  STOP: reply OK, op=stop
+  PASS  DEINIT with algo 0x00200004: algo echoed
+== sim_ctl_svr (V 0x410), copro-sim text semantics
+  PASS  echo hello -> 'hello' (no NUL), seqno echoed, src 0x410
+  PASS    logged as S hook hook cmd=echo src=simctl
+  PASS  bare 'echo' -> unknown (copro-sim)
+  PASS  leading space ' echo x' -> unknown (copro-sim)
+  PASS    run as '?<line>' in the transcript
+  PASS  unknown command -> unknown
+  PASS  state 2 1 -> unsupported (copro-sim only)
+  PASS  produce TestQueue (no count) -> unknown
+  PASS  produce NoSuchQueue 1 -> no-queue
+  PASS  request cut at the first NUL: 'echo ab\0cd' -> 'ab'
+  PASS  empty result -> header-only frame (copro-sim)
+  PASS  600-byte echo -> 595-byte reply (vendor.out step11)
+  PASS  echo 0123456789 -> 10 bytes
+  PASS  produce SlamDataQueue 3 -> 'ok 3'
+  PASS    elements seq 0..2 == vendor.out step7 checksums
+  PASS    wr_idx 3 -> 6
+  PASS  produce TestQueue 5 -> 'ok 5'
+  PASS    TestQueue seq 0..4 == vendor.out step8a
+  PASS  produce TestQueue 10 (overrun) -> 'ok 10'
+  PASS    slots 0,1 = seq 13,14 == vendor.out step8b
+  PASS    wr_idx = 2
+== reverse call (V 0x411 -> AP name service at AP 0 -> AP server)
+  PASS  step 1: name query from 0x411 to AP 0, seqno 0x33, data 'drv_echo\0'
+  PASS    S rpmsg.v0x411 lrpc-call svc=drv_echo
+  PASS  stale seqno reply ignored (X lrpc-seqno), still waiting
+  PASS  step 2: request to the resolved AP address 0x422, seqno 0x34, payload as-is
+  PASS    S rpmsg.v0x411 ns side=ap name=drv_echo addr=ape#k raw=0x422
+  PASS  sim_ctl reply 'reply:echo:mis-morf-olleh' == vendor.out step6, seqno 0x31
+  PASS    lrpc-call-done status=ok len=0x13
+  PASS  name service 0xffffffff -> 'no-server', seqno of the request continues (0x35)
+  PASS  no reply yet after 2.9 s
+  PASS  name query timeout (3 s) -> 'no-server'
+  PASS    status=timeout
+  PASS  second call while one is pending -> 'busy'
+  PASS  request timeout (3 s) -> 'no-server'
+  PASS  999-byte AP reply -> sim_ctl reply 'reply:' + 994 bytes (1000-byte cap)
+  PASS  QMP call: deferred hook reply 'reply:abc' (data up to its NUL)
+  PASS  service name of 28 chars (29 with NUL) -> 'no-server', nothing sent
+  PASS  call without payload -> unknown
+== ns-query-raw (ABI trap input, no NUL check)
+  PASS  28 bytes without NUL sent as-is from 0x411 to AP 0
+  PASS    hook reply = hex of the AP reply 'ffffffff'
+  PASS    no AP reply within 3 s -> 'ok'
+  PASS    bad hex -> unknown
+== unexpected traffic to the client endpoint
+  PASS  frame to 0x411 with nothing pending -> X lrpc-unexpected
+== link down aborts a pending call
+  PASS  pending call completed with status=io at link down
+######## run 1: transcript sha256 8cbca4db962e5013c324fe4292490b18b6f9bccbd5416f113c4693acf78f443b
+######## run 2
+   (mocks in this build: none; V reads via BAR4/iATU)
+  PASS  hooks call / ns-query-raw / produce / state registered
+== V-side name service (V address 0)
+  PASS  brpc_tracking_svr -> 0x406, seqno echoed, rsv 0, src 0 dst 0x420
+  PASS  S rpmsg.v0x0 ns side=v name=brpc_tracking_svr addr=0x406
+  PASS  sim_ctl_svr -> 0x410
+  PASS  unknown name -> 0xffffffff (AP client: -EAGAIN)
+  PASS    logged addr=none
+  PASS  28 bytes without NUL -> 0xffffffff, bad=1
+  PASS  27 chars + NUL (28 bytes, unknown) -> 0xffffffff without bad=1
+  PASS  29-byte request (NUL inside) -> 0xffffffff (> 28 bytes)
+  PASS  empty name (header only) -> 0xffffffff
+  PASS  bytes after the NUL ignored (16 bytes) -> 0x410
+  PASS  v2a rpmsg lines from 0x0 with ape# renumbering
+== brpc_tracking_svr (V 0x406)
+  PASS  createDataChannel SlamDataQueue: reply == vendor.out step2
+  PASS    seqno echoed, src 0x406
+  PASS    trk line op=create-data-channel name=SlamDataQueue type=0x9002 chan=0x1000 idx=0x1 opres=0
+  PASS    queue created: e_sz 0x190 e_cnt 0x10 idx 1 at V:0x213c03000 wr 3
+  PASS    COPRO table entry 1 = {SlamDataQueue, 0x190, 16, 0x2_13c0_3000}
+  PASS    queue buffer wr_idx = 3
+  PASS  START: reply == vendor.out step3
+  PASS    op=start mode=0x3 travel=0x0
+  PASS    START does not start the pose producer (pose-producer=off)
+  PASS  cmd 0x15 (getLogLevel, not in spec 12): reply opRes = -22 (copro-sim: 0)
+  PASS    op=unhandled opres=-22
+  PASS  setPropertyData (0xd0): reply opRes 0
+  PASS    dec=a key=ro.pxr.externalfunc val=0
+  PASS    alternative decoding logged (trk-dec dec=b)
+  PASS  setAlgorithmParameters (0x98): opRes 0, dec=a key=slam.mode val=fast
+  PASS  bad magic -> no reply
+  PASS    trk bad-request logged
+  PASS  12-byte request (< 16) -> no reply
+  PASS  createDataChannel again: reused (idx 1, reuse=1), reply OK
+  PASS    total_len 0x90 != length 0x98 logged as total=0x90
+  PASS  createDataChannel HandDataQueue: e_sz 0x100 (non-Slam), idx 2
+  PASS  createDataChannel shorter than 0x5c -> opRes -22, no queue
+  PASS  STOP: reply OK, op=stop
+  PASS  DEINIT with algo 0x00200004: algo echoed
+== sim_ctl_svr (V 0x410), copro-sim text semantics
+  PASS  echo hello -> 'hello' (no NUL), seqno echoed, src 0x410
+  PASS    logged as S hook hook cmd=echo src=simctl
+  PASS  bare 'echo' -> unknown (copro-sim)
+  PASS  leading space ' echo x' -> unknown (copro-sim)
+  PASS    run as '?<line>' in the transcript
+  PASS  unknown command -> unknown
+  PASS  state 2 1 -> unsupported (copro-sim only)
+  PASS  produce TestQueue (no count) -> unknown
+  PASS  produce NoSuchQueue 1 -> no-queue
+  PASS  request cut at the first NUL: 'echo ab\0cd' -> 'ab'
+  PASS  empty result -> header-only frame (copro-sim)
+  PASS  600-byte echo -> 595-byte reply (vendor.out step11)
+  PASS  echo 0123456789 -> 10 bytes
+  PASS  produce SlamDataQueue 3 -> 'ok 3'
+  PASS    elements seq 0..2 == vendor.out step7 checksums
+  PASS    wr_idx 3 -> 6
+  PASS  produce TestQueue 5 -> 'ok 5'
+  PASS    TestQueue seq 0..4 == vendor.out step8a
+  PASS  produce TestQueue 10 (overrun) -> 'ok 10'
+  PASS    slots 0,1 = seq 13,14 == vendor.out step8b
+  PASS    wr_idx = 2
+== reverse call (V 0x411 -> AP name service at AP 0 -> AP server)
+  PASS  step 1: name query from 0x411 to AP 0, seqno 0x33, data 'drv_echo\0'
+  PASS    S rpmsg.v0x411 lrpc-call svc=drv_echo
+  PASS  stale seqno reply ignored (X lrpc-seqno), still waiting
+  PASS  step 2: request to the resolved AP address 0x422, seqno 0x34, payload as-is
+  PASS    S rpmsg.v0x411 ns side=ap name=drv_echo addr=ape#k raw=0x422
+  PASS  sim_ctl reply 'reply:echo:mis-morf-olleh' == vendor.out step6, seqno 0x31
+  PASS    lrpc-call-done status=ok len=0x13
+  PASS  name service 0xffffffff -> 'no-server', seqno of the request continues (0x35)
+  PASS  no reply yet after 2.9 s
+  PASS  name query timeout (3 s) -> 'no-server'
+  PASS    status=timeout
+  PASS  second call while one is pending -> 'busy'
+  PASS  request timeout (3 s) -> 'no-server'
+  PASS  999-byte AP reply -> sim_ctl reply 'reply:' + 994 bytes (1000-byte cap)
+  PASS  QMP call: deferred hook reply 'reply:abc' (data up to its NUL)
+  PASS  service name of 28 chars (29 with NUL) -> 'no-server', nothing sent
+  PASS  call without payload -> unknown
+== ns-query-raw (ABI trap input, no NUL check)
+  PASS  28 bytes without NUL sent as-is from 0x411 to AP 0
+  PASS    hook reply = hex of the AP reply 'ffffffff'
+  PASS    no AP reply within 3 s -> 'ok'
+  PASS    bad hex -> unknown
+== unexpected traffic to the client endpoint
+  PASS  frame to 0x411 with nothing pending -> X lrpc-unexpected
+== link down aborts a pending call
+  PASS  pending call completed with status=io at link down
+######## run 2: transcript sha256 8cbca4db962e5013c324fe4292490b18b6f9bccbd5416f113c4693acf78f443b
+  PASS  two identical runs give byte-identical transcripts
+== property ns-extra (separate instance; ',,' = literal comma in -device)
+  PASS  ns-extra name resolves (foo_svr -> 0x555)
+  PASS  ns-extra overrides a server entry (brpc_tracking_svr -> 0x500)
+  PASS    the server itself still answers at 0x406
+== property svc-addr-tracking / svc-addr-simctl
+  PASS  tracking moved to 0x480 (name service follows)
+  PASS  sim_ctl answers at 0x481
+  PASS  nothing at 0x406 any more (rpmsg drop)
+qtest-vivian-literpc: 167/167 checks passed
+qtest-vivian-literpc: PASS
+rc=0

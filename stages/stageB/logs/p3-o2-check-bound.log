@@ -1,0 +1,18 @@
+# o2-check large-count bound (tdiff --batch-tolerance; a = b-run + 76 dup kicks = 100, b = c-run + n dup kicks) 2026-12-11T12:14:50Z
+  dup:^S vq0 kick q=0$:76: inserted 76 copies of line 352: 350 S vq0 kick q=0
+c+69 (--semantic): rc=1 --- count vq0 kick q=0: a 100, b 94 [batching class, beyond the tolerance 5] | verdict: DIFFERENT (1 difference(s))
+c+69 (--semantic --no-cut): rc=0 count vq0 kick q=0: a 101, b 95 - within the batching tolerance 6 (info) | verdict: IDENTICAL
+c+69 (--strict): rc=1 --- count vq0 kick q=0: a 100, b 94 [batching class, beyond the tolerance 5] | verdict: DIFFERENT (1 difference(s))
+c+70 (--semantic): rc=0 count vq0 kick q=0: a 100, b 95 - within the batching tolerance 5 (info) | verdict: IDENTICAL
+c+70 (--semantic --no-cut): rc=0 count vq0 kick q=0: a 101, b 96 - within the batching tolerance 6 (info) | verdict: IDENTICAL
+c+70 (--strict): rc=0 count vq0 kick q=0: a 100, b 95 - within the batching tolerance 5 (info) | verdict: IDENTICAL
+c+80 (--semantic): rc=0 count vq0 kick q=0: a 100, b 105 - within the batching tolerance 5 (info) | verdict: IDENTICAL
+c+80 (--semantic --no-cut): rc=0 count vq0 kick q=0: a 101, b 106 - within the batching tolerance 6 (info) | verdict: IDENTICAL
+c+80 (--strict): rc=0 count vq0 kick q=0: a 100, b 105 - within the batching tolerance 5 (info) | verdict: IDENTICAL
+c+81 (--semantic): rc=1 --- count vq0 kick q=0: a 100, b 106 [batching class, beyond the tolerance 5] | verdict: DIFFERENT (1 difference(s))
+c+81 (--semantic --no-cut): rc=0 count vq0 kick q=0: a 101, b 107 - within the batching tolerance 6 (info) | verdict: IDENTICAL
+c+81 (--strict): rc=1 --- count vq0 kick q=0: a 100, b 106 [batching class, beyond the tolerance 5] | verdict: DIFFERENT (1 difference(s))
+-- swapped order (first side smaller): a = c+69 (94), b = b+76 (100)
+rc=1 --- count vq0 kick q=0: a 94, b 100 [batching class, beyond the tolerance 5] | verdict: DIFFERENT (1 difference(s))
+-- tdiff default (no --batch-tolerance) on the unmodified abi-exhaustive a-b pair: must report the two counts
+rc=1 --- count ipc.d2c0 kick-word w=[0x1]: a 25, b 24;--- count vq0 kick q=0: a 25, b 24; | verdict: DIFFERENT (2 difference(s))

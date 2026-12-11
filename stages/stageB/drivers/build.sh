@@ -16,7 +16,8 @@
 #           GKI: permitted list or an export of the chained psl modules). Exception:
 #           psl_virtio_rpmsg_bus (mainline-only, never loaded on stock; it imports the
 #           protected rpmsg_ns_register_device) builds with KMI_STRICT=0 (report only). The
-#           debug variant is report-only inside kernel/build-ext-module.sh.
+#           debug variant is report-only inside kernel/build-ext-module.sh. psl_dw_edma (HDMA=1,
+#           unmodified upstream code) builds without W=1; C=1, WERROR and KMI_STRICT=1 apply.
 # stock:    stock/modbuild/build-ext-module.sh --extra-symbols ... <stage> <out>; the module is
 #           compiled with -DCONFIG_PSL_STOCK_GKI and must pass check_ko.py (no FAIL).
 #
@@ -25,7 +26,23 @@
 #   psl_virtio_rpmsg_bus                              mainline only
 #   psl_vivian_virtio psl_literpc psl_litequeue       both (psl_litequeue also builds
 #                                                     psl_vivian_testctl.ko)
+#   psl_copro_sensor psl_copro_als                    both (B8 sensor path, docs/b8-driver.md);
+#                                                     built and published with the rest but never
+#                                                     in modules.list: the default list + these
+#                                                     two is modules-sensor.list (SENSOR=1 runs)
 #   psl_copro_testctl                                 stock only (imports stock copro_pcie)
+#   psl_time_sync                                     both, only with TSYNC=1 in the environment
+#                                                     (B8; never in modules.list: the default
+#                                                     list + this module is modules.tsync.list)
+#                                                     modules-b8.list = modules-sensor.list +
+#                                                     this module (the B8 a/b/c matrix runs)
+#   psl_dw_edma psl_vivian_hdma psl_hdma_test         both, only with HDMA=1 in the environment
+#                                                     (B6, docs/b6-driver.md; never in
+#                                                     modules.list: the default list + these
+#                                                     three is modules-hdma.list). psl_dw_edma is
+#                                                     the unmodified mainline dw-edma core. A
+#                                                     build that names only these modules leaves
+#                                                     every other list file untouched.
 # Naming modules builds the earliest named one AND every later module of the order (the
 # dependants), so a changed export can never leave stale modversion CRCs behind. Modules
 # before it must have been built before (their published Module.symvers are chained).
@@ -53,11 +70,18 @@ source "$HERE/../env.sh"
 usage() { sed -n '3,/^set -euo/{/^set -euo/!p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
 
 ORDER=(psl_vivian_pci psl_vivian_mbox psl_liteipc psl_virtio_rpmsg_bus psl_vivian_virtio
-       psl_literpc psl_litequeue psl_copro_testctl)
+       psl_literpc psl_litequeue psl_copro_sensor psl_copro_als psl_copro_testctl)
+SENSOR_MODS=" psl_copro_sensor psl_copro_als "   # opt-in (B8): only in modules-sensor.list
+ORDER+=(psl_time_sync)   # opt-in (TSYNC=1): B8 time sync, docs/b8-timesync-driver.md
+HDMA_MODS=" psl_dw_edma psl_vivian_hdma psl_hdma_test "   # opt-in (HDMA=1): B6, docs/b6-driver.md
+# shellcheck disable=SC2206
+ORDER+=($HDMA_MODS)
 applies_to() {  # module target -> 0 if the module is built for target
   case "$1" in
     psl_virtio_rpmsg_bus) [ "$2" = mainline ] ;;
     psl_copro_testctl) [ "$2" = stock ] ;;
+    psl_time_sync) [ "${TSYNC:-0}" = 1 ] ;;
+    psl_dw_edma|psl_vivian_hdma|psl_hdma_test) [ "${HDMA:-0}" = 1 ] ;;
     *) return 0 ;;
   esac
 }
@@ -165,6 +189,12 @@ chain_symvers() {  # module -> Module.symvers files of the modules before it (bu
   for x in "${ORDER[@]}"; do
     [ "$x" = "$m" ] && break
     applies_to "$x" "$TARGET" || continue
+    # psl_time_sync imports nothing from the psl_copro_* modules (they need not be built)
+    [ "$m" = psl_time_sync ] && case "$x" in psl_copro_*) continue ;; esac
+    # the HDMA modules import from psl_vivian_pci and from each other only
+    case "$HDMA_MODS" in *" $m "*)
+      case "$x" in psl_vivian_pci) ;; *) case "$HDMA_MODS" in *" $x "*) ;; *) continue ;; esac ;; esac ;;
+    esac
     local sv; sv=$(symvers_of "$x")
     if [ -s "$sv" ]; then
       echo "$sv"
@@ -202,8 +232,11 @@ for m in "${mods[@]}"; do
     extra_c=()
     for c in ${chain[@]+"${chain[@]}"}; do extra_c+=("$(host_to_c "$c")"); done
     margs=()
+    # psl_dw_edma is unmodified upstream code: default warning level as in-tree (W=1 flags two
+    # unused static inlines of dw-edma-core.c under clang), sparse and WERROR stay on
+    w=$DRV_W; [ "$m" = psl_dw_edma ] && w=${w//W=1/}
     # shellcheck disable=SC2206
-    [ -n "$DRV_W" ] && margs+=($DRV_W)
+    [ -n "${w// /}" ] && margs+=($w)
     [ ${#extra_c[@]} -gt 0 ] && margs+=("KBUILD_EXTRA_SYMBOLS=${extra_c[*]}")
     # path-independent objects: kernel/build-ext-module.sh compiles in <out>/build (M=), so
     # __FILE__ and debug paths would embed the output root; map it away (P3 fix V12)
@@ -273,7 +306,10 @@ if [ "$fail" = 0 ]; then
       for x in "${ORDER[@]}"; do
         applies_to "$x" "$TARGET" || continue
         [ "$x" = psl_copro_testctl ] && continue      # stock-stack helper (config a), not ours
+        [ "$x" = psl_time_sync ] && continue          # opt-in: only in modules.tsync.list
         [ "$x" = psl_virtio_rpmsg_bus ] && continue   # listed in the bus lines
+        case "$SENSOR_MODS" in *" $x "*) continue ;; esac   # opt-in: only in modules-sensor.list
+        case "$HDMA_MODS" in *" $x "*) continue ;; esac     # opt-in: only in modules-hdma.list
         for k in "$x" psl_vivian_testctl; do
           [ "$k" = psl_vivian_testctl ] && [ "$x" != psl_litequeue ] && continue
           [ -f "$OUT/$x/$k.ko" ] || die "gen_list: $OUT/$x/$k.ko missing"
@@ -283,12 +319,46 @@ if [ "$fail" = 0 ]; then
     } > "$f.tmp" && mv "$f.tmp" "$f"
     echo "  wrote $(host_to_c "$f") ($(grep -vc '^#' "$f") modules)" | tee -a "$LOG"
   }
-  if [ "$TARGET" = mainline ]; then
+  # a build of the HDMA modules alone (they are last in ORDER) changes no other module:
+  # the existing lists stay as they are, byte for byte
+  hdma_only=0
+  case "$HDMA_MODS" in *" ${mods[0]} "*) hdma_only=1 ;; esac
+  if [ "$hdma_only" = 1 ]; then
+    :
+  elif [ "$TARGET" = mainline ]; then
     gen_list "$OUT_DIR/drivers/mainline/$VARIANT/modules.list" "mainline $VARIANT, clean-room stack" \
       "$(host_to_c "$OUT_DIR/kernel/$VARIANT/modules/rpmsg_ns.ko")" "$(host_to_c "$OUT/psl_virtio_rpmsg_bus/psl_virtio_rpmsg_bus.ko")"
   else
     gen_list "$OUT_DIR/drivers/stock/modules.list" "stock GKI, signed rpmsg bus + clean-room stack (config c)" \
       /fwfs/system_dlkm/lib/modules/rpmsg_ns.ko /fwfs/system_dlkm/lib/modules/virtio_rpmsg_bus.ko
+  fi
+  # opt-in B8 sensor list: the default list + psl_copro_sensor.ko + psl_copro_als.ko
+  # (written once both exist for this target)
+  if [ "$hdma_only" = 0 ] && [ -f "$OUT/psl_copro_sensor/psl_copro_sensor.ko" ] && [ -f "$OUT/psl_copro_als/psl_copro_als.ko" ]; then
+    sl=$OUT_DIR/drivers/mainline/$VARIANT/modules.list; [ "$TARGET" = mainline ] || sl=$OUT_DIR/drivers/stock/modules.list
+    { cat "$sl"; for x in $SENSOR_MODS; do host_to_c "$OUT/$x/$x.ko"; done; } > "${sl%.list}-sensor.list.tmp" &&
+      mv "${sl%.list}-sensor.list.tmp" "${sl%.list}-sensor.list"
+    echo "  wrote $(host_to_c "${sl%.list}-sensor.list") ($(grep -vc '^#' "${sl%.list}-sensor.list") modules)" | tee -a "$LOG"
+  fi
+  # opt-in B8 time sync list: the default list + psl_time_sync.ko (TSYNC=1 builds only)
+  if [ "$hdma_only" = 0 ] && applies_to psl_time_sync "$TARGET" && [ -f "$OUT/psl_time_sync/psl_time_sync.ko" ]; then
+    tl=$OUT_DIR/drivers/mainline/$VARIANT/modules.list; [ "$TARGET" = mainline ] || tl=$OUT_DIR/drivers/stock/modules.list
+    { cat "$tl"; host_to_c "$OUT/psl_time_sync/psl_time_sync.ko"; } > "${tl%.list}.tsync.list"
+    echo "  wrote $(host_to_c "${tl%.list}.tsync.list")" | tee -a "$LOG"
+    # B8 matrix list (scripts/b8-run.sh): the sensor list + psl_time_sync.ko
+    if [ -f "${tl%.list}-sensor.list" ]; then
+      { cat "${tl%.list}-sensor.list"; host_to_c "$OUT/psl_time_sync/psl_time_sync.ko"; } > "${tl%.list}-b8.list"
+      echo "  wrote $(host_to_c "${tl%.list}-b8.list") ($(grep -vc '^#' "${tl%.list}-b8.list") modules)" | tee -a "$LOG"
+    fi
+  fi
+  # opt-in B6 HDMA list: the default list + psl_dw_edma.ko + psl_vivian_hdma.ko +
+  # psl_hdma_test.ko (HDMA=1 builds only)
+  if applies_to psl_dw_edma "$TARGET" && [ -f "$OUT/psl_hdma_test/psl_hdma_test.ko" ]; then
+    hl=$OUT_DIR/drivers/mainline/$VARIANT/modules.list; [ "$TARGET" = mainline ] || hl=$OUT_DIR/drivers/stock/modules.list
+    [ -f "$hl" ] || die "no $hl: build the default set first"
+    { cat "$hl"; for x in $HDMA_MODS; do host_to_c "$OUT/$x/$x.ko"; done; } > "${hl%.list}-hdma.list.tmp" &&
+      mv "${hl%.list}-hdma.list.tmp" "${hl%.list}-hdma.list"
+    echo "  wrote $(host_to_c "${hl%.list}-hdma.list") ($(grep -vc '^#' "${hl%.list}-hdma.list") modules)" | tee -a "$LOG"
   fi
 fi
 {

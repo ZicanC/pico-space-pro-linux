@@ -1,0 +1,123 @@
+=== difftest compare 2026-12-11T19:50:38Z  pair a-c
+A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/a/xfer
+   serial log: out/b6/final/a/xfer/serial.log
+   transcript: out/b6/final/a/xfer/xfer.transcript
+B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/c/xfer
+   serial log: out/b6/final/c/xfer/serial.log
+   transcript: out/b6/final/c/xfer/xfer.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=16 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 831d5d9dd9da2333; modules expected 16
+b: psl-init: done: modules ok=12 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 831d5d9dd9da2333; modules expected 12
+
+--- 2. userspace stdout
+a: out/b6/final/a/xfer/stdout.txt
+b: out/b6/final/c/xfer/stdout.txt
+IDENTICAL (97 lines)
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 3b. payload exit status (psl-init payload_rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+no wait values in either run
+
+--- 6. device transcript (tdiff strict, N12 batching tolerance (O-2))
+    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/a/xfer/xfer.transcript (v2, 5614 lines, cut at line 5509 (S hook hook cmd=echo src=simctl args=__END__))
+    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final/c/xfer/xfer.transcript (v2, 5372 lines, cut at line 5320 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: strict; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+    allow-list record entries dropped: a 8, b 0
+    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+    strict: global sequence differs (6 records)
+        @@ a#19 b#19 @@
+          pci S link state=up cycle=1
+          rsc S rsc-publish cycle=1 chans=template
+        - lipc.0x22231308 S ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+        - lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+        - lipc.0x22231308 S ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+          hs S hs state=req
+          lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+        @@ a#29 b#26 @@
+          lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+          hs S hs state=done why=ack base=ap:ipcbuf
+        + lipc.0x22231308 S ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+        + lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+          hdma.ch0.wr A W ch=0 dir=wr int_setup 0x00000005
+          hdma.ch0.rd A W ch=0 dir=rd int_setup 0x00000005
+        @@ a#78 b#77 @@
+          hdma.ch7.rd A W ch=7 dir=rd ch_en 0x00000000
+          hs S hs state=ready
+        + lipc.0x22231308 S ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+          ipc.d4c0 S ipc-rx d=4 c=0 mode=mem w=[0xa55]
+          rsc S a55 state=sent path=irq
+    === summary
+    strict: a 1295 records, b 1295 records
+    X: a 0, b 0 unique records, 0 differ
+    counts: 20 keys, 17 identical, 3 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 4 entries used, 0 unused
+    info (not compared; a = a, b = b):
+                                                                        a        b
+      N10 iATU inbound / miss access (snapshot / X)                   189      144   *
+      N10 iatu-commit (folded into snapshots)                           9        9
+      N10 mailbox SEND/DR access (decoded messages compared)          232      278   *
+      N10 rsc field write (folded into snapshots)                       6        6
+      N10 rsc read (dropped)                                          225       56   *
+      N12 ipc-ack                                                       4        2   *
+      N12 kick                                                         96       96
+      N12 kick word (ipc-tx on the kick ring)                          96       96
+      N12 msi                                                         106      105   *
+      N12 notify                                                       47       47
+      N12 notify word (ipc-rx on (4,0))                                47       47
+      N12 vq-used                                                      94       94
+      N13 collapsed repeat                                             38       38
+      N14 seqno masked                                                 95       95
+      N20 hdma AP-side element address masked                        2904     2905   *
+      N20 hdma MSI configuration access (compared as a snapshot)       30       37   *
+      N20 hdma MSI counted without its vector (unordered scenario)       24       24
+      N20 hdma MSI vector masked (unordered scenario)                  48       48
+      N20 hdma channel masked (unordered scenario)                    120      120
+      N20 hdma contiguous elements joined                            2827     2828   *
+      N20 hdma element count dropped (done)                            77       77
+      N20 hdma element index dropped                                 2981     2982   *
+      N20 hdma llp.lsb (joined with llp.msb)                           75       75
+      N20 hdma records sorted as a multiset (unordered scenario)      336      336
+      N20 hdma scenario marker                                         17       17
+      N6 coalesced reads (xN dropped)                                   4        0   *
+      N7 msi-mask                                                      58       56   *
+      N7 store-only access (summarised)                                24        0   *
+      cut-dropped-lines                                               107       54   *
+    verdict: DIFFERENT (6 difference(s))
+
+--- summary (a-c)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        n/a
+payload_rc       IDENTICAL
+strace           n/a
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          n/a
+transcript       DIFFERENT (6 difference(s); strict: global sequence differs (6 records))
+verdict: FAIL

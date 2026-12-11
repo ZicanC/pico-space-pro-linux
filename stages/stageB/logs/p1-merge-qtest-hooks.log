@@ -1,0 +1,65 @@
+# p1-merge: qemu/test/qtest-vivian-hooks.py (main volume psl-stageb-qemu, binary 5bb95c70) 2026-12-11T01:58:40Z
+######## run 1
+== scenario loading
+  PASS  'S hook scenario lines=12' (comments, blank and tab-only lines skipped)
+== QMP hook property
+  PASS  set/get: 'echo hi there' -> 'hi there'
+  PASS  get repeats the last completed reply
+  PASS  unknown word -> 'unknown'
+  PASS  empty echo -> empty reply
+  PASS  help lists the CORE command words
+  PASS  'S hook hook cmd=echo src=qmp args=hi%20there'
+  PASS  'S hook hook-done cmd=echo src=qmp len=8 reply=hi%20there'
+  PASS  usage replies for bad arguments
+== scenario execution on virtual time
+  PASS  50 ms line ran at exactly 50 ms with %XX-escaped args
+  PASS  its reply is the verbatim text after 'echo '
+  PASS  two lines with the same time run in file order at 100 ms
+  PASS  ... both stamped 100 ms
+  PASS  300 ms suspend while the link is down -> 'err -11'
+== CORE commands under a scenario, link up
+  PASS  suspend via QMP with the link up -> ok
+  PASS  scenario 'ipc-stall on' at 2000 ms: doorbell not answered
+  PASS  scenario 'ipc-stall off' at 2100 ms: doorbell answered (MSI 27)
+  PASS  heartbeat on at 2.2 s, off at 33 s: 0x22231003/2 at 12.2, 22.2, 32.2 s
+  PASS  heartbeat lines 'S lipc.0x22231003 ipc-rx d=4 c=2 mode=reg w=[0x22231003,0x2,..]'
+  PASS  x-ipc-state at 34 s -> hs=idle (vector 13 masked)
+  PASS  link-down at 35 s / link-up at 35.5 s -> ok; link state down meanwhile
+  PASS  help ran from the scenario at 36 s (reply escaped, cut at 96 chars + '~')
+######## run 1: transcript sha256 e1fbda4921ee68f512b8dcc5e5fbd69c2be27049154abb8c65aa30c76bb9fb52
+######## run 2
+== scenario loading
+  PASS  'S hook scenario lines=12' (comments, blank and tab-only lines skipped)
+== QMP hook property
+  PASS  set/get: 'echo hi there' -> 'hi there'
+  PASS  get repeats the last completed reply
+  PASS  unknown word -> 'unknown'
+  PASS  empty echo -> empty reply
+  PASS  help lists the CORE command words
+  PASS  'S hook hook cmd=echo src=qmp args=hi%20there'
+  PASS  'S hook hook-done cmd=echo src=qmp len=8 reply=hi%20there'
+  PASS  usage replies for bad arguments
+== scenario execution on virtual time
+  PASS  50 ms line ran at exactly 50 ms with %XX-escaped args
+  PASS  its reply is the verbatim text after 'echo '
+  PASS  two lines with the same time run in file order at 100 ms
+  PASS  ... both stamped 100 ms
+  PASS  300 ms suspend while the link is down -> 'err -11'
+== CORE commands under a scenario, link up
+  PASS  suspend via QMP with the link up -> ok
+  PASS  scenario 'ipc-stall on' at 2000 ms: doorbell not answered
+  PASS  scenario 'ipc-stall off' at 2100 ms: doorbell answered (MSI 27)
+  PASS  heartbeat on at 2.2 s, off at 33 s: 0x22231003/2 at 12.2, 22.2, 32.2 s
+  PASS  heartbeat lines 'S lipc.0x22231003 ipc-rx d=4 c=2 mode=reg w=[0x22231003,0x2,..]'
+  PASS  x-ipc-state at 34 s -> hs=idle (vector 13 masked)
+  PASS  link-down at 35 s / link-up at 35.5 s -> ok; link state down meanwhile
+  PASS  help ran from the scenario at 36 s (reply escaped, cut at 96 chars + '~')
+######## run 2: transcript sha256 e1fbda4921ee68f512b8dcc5e5fbd69c2be27049154abb8c65aa30c76bb9fb52
+  PASS  two runs give byte-identical transcripts
+== malformed scenario file
+qemu-system-aarch64: -device vivian-ep,id=vivian,addr=0x2,transcript=/stageb/out/p1-dm-core/qtest-hooks-bad.transcript,scenario=/stageb/out/p1-dm-core/qtest-hooks-bad.scenario: vivian-ep: scenario '/stageb/out/p1-dm-core/qtest-hooks-bad.scenario' line 2: expected '<virtual ms> <command>'
+     (expected) QTestError: QMP socket did not appear (rc=1)
+  PASS  realize refuses a scenario line without '<virtual ms> <command>'
+QTEST-VIVIAN-HOOKS: 46/46 checks passed
+QTEST-VIVIAN-HOOKS: PASS
+# rc=0 wall=0s

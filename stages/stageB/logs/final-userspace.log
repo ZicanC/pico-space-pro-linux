@@ -1,16 +1,20 @@
-# run-all.sh step userspace 2026-12-11T13:07:34Z force=1
-pico-copro copy: 19 files match SOURCE.txt and origin
-[13:07:35] building userspace (PICO_PATCHES=0, selftest=1) -> out/userspace, log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-userspace-build.log
-  raw| 307   +++ exited with 4 +++
-strace-norm: 6 raw lines -> 2 lines; dropped exit/signal=1, dropped other fd=4, kept=1
-ok: strace-norm on a real trace
-  norm| == T0
-  norm| openat("/sys/class/literpc/", 0x84800) = -1 ENOENT
-strace-norm self-test: OK (31 raw lines -> 23 normalised lines; stats dropped ENOENT endpoint open (mdev timing)=2, dropped exit/signal=1, dropped mmap (anonymous/other)=1, dropped other fd=3, dropped other file=1, dropped ppoll timeout (timing)=1, kept=21)
-ok: strace-norm self-test
-
+# run-all.sh step userspace 2026-12-11T20:18:17Z force=1
+note: origin has moved on since the copy (baseline stays pinned): Makefile
+note: origin has moved on since the copy (baseline stays pinned): README.md
+note: origin has moved on since the copy (baseline stays pinned): include/pico_copro.h
+note: origin has moved on since the copy (baseline stays pinned): src/internal.h
+note: origin has moved on since the copy (baseline stays pinned): src/sensor.c
+note: origin has moved on since the copy (baseline stays pinned): src/tracking.c
+note: origin has moved on since the copy (baseline stays pinned): tests/test_host.c
+note: origin has moved on since the copy (baseline stays pinned): tools/copro-cli.c
+pico-copro copy: 19 files match SOURCE.txt (pinned baseline; 8 origin files have moved on)
+[20:18:18] building userspace (PICO_PATCHES=0, selftest=1) -> out/userspace, log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-userspace-build.log
 === payloads
+ok: payload definition sensor-abi: sh -n
+ok: payload definition cli-imu: sh -n
+ok: payload definition cli-timesync: sh -n
 abi: 3 files, 1.1M
+b8: 5 files, 2.9M
 cli: 4 files, 2.0M
 scenario: 13 files, 5.1M
 
@@ -22,12 +26,16 @@ strace=strace -- version 6.13
 PICO_PATCHES=0
 patch=0001-literpc-reuse-unopened-endpoint.patch 628b6929029810e8be36f3423a444a5570efb9d2dbb21a215c68bc8bb8ed5177
 patch=0002-literpc-server-no-empty-reply.patch d2431798203ec652e32e4907763219049694d24feaa9e0c92976b307a1045d4f
-23M	/stageb/out/userspace
+patch=0003-sensor-q10-rate-typed-events.patch 6ea8cda79ffad39bc6ff980913b236f40f43e60698760a184def905f59566696
+patch=0004-sensor-spec-corrections.patch 22513403d843143b10ac18fc4252d734987af01680539f1e2488999fb6e70364
+patch=0005-timesync-copro-ts-and-sync-client.patch 9352599cd0b7fa7eadf910bec5461cf5d0c2b3a8732f85b7fe667901742a25d3
+patch=0006-cli-deterministic-sensor-timesync.patch 9921a1cfaf794930f867dfe9ab92bf2d9a450e659d8eb1041d3f85b9a5f954b7
+28M	/stageb/out/userspace
 
 === result
 BUILD OK (0 failures)
-[13:07:42] userspace build OK
-[13:07:42] building the bionic root -> out/bionic (self-test 1), log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-bionic-build.log
+[20:18:38] userspace build OK
+[20:18:38] building the bionic root -> out/bionic (self-test 1), log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-bionic-build.log
 OK   programs built (our sources with -Wall -Wextra -Werror)
 OK   root assembled: 21 files
 OK   every DT_NEEDED and PT_INTERP resolves inside the root
@@ -49,5 +57,5 @@ OK   props off: bionic's own function, empty value, smoke passes
 OK   control: without ld.config.txt the linker warns (so the config is in use)
 OK   mounts undone
 bionic root build: PASS
-[13:07:49] bionic root OK
+[20:18:51] bionic root OK
 detail: userspace + bionic root rebuilt; 5/9 rebuilt binaries byte-identical to the frozen payload (different: bin/copro-cli bin/test_host bin/driver-native-static lib/libpicocopro.so)

@@ -1,0 +1,343 @@
+svc-unit: sources /stageb/qemu/overlay/hw/misc/vivian
+63ab48546268939d1a7278bd71eee1358d8a18a0d56f36c93890bb09086715c4  qemu/overlay/hw/misc/vivian/vivian-literpc.c
+e9427bb7ff245ece3413097cfe566aa2d2b648565b8e7a08717cb17d90e2352f  qemu/overlay/hw/misc/vivian/vivian-svc-tracking.c
+f8a4eb7abef2178fe98ef2b25ed9f7d666b3ddafe028b57ca07072a59809bf1f  qemu/overlay/hw/misc/vivian/vivian-svc-simctl.c
+6b5e1cf963cf83b2be32a45186d2107cb8274fc91f601a5ac2306a34ccf98912  qemu/overlay/hw/misc/vivian/vivian-lq.c
+4ed567e498f34af2e486ac5a4e207f64ceb08992338ee4074bc55deb85ca686f  qemu/overlay/hw/misc/vivian/vivian-svc-sensor.c
+57bf1102e158e5e8de3b11485ef173c3048299e9e124da9a648fd8eecc1b5e79  qemu/overlay/hw/misc/vivian/vivian-log.c
+75e8382178a782f88473fa1aa4146374697f12ee0905387a0d2c0ec3cda9a1dc  qemu/overlay/hw/misc/vivian/vivian-hooks.c
+svc-unit: built with gcc 14 -fsanitize=address,undefined
+== ns
+  PASS  brpc_tracking_svr -> 0x406
+  PASS  ns line: S rpmsg.v0x0 ns side=v name=brpc_tracking_svr addr=0x406
+  PASS  sim_ctl_svr -> 0x410
+  PASS  unknown -> 0xffffffff
+  PASS  28 bytes no NUL -> bad
+  PASS  empty request -> 0xffffffff
+  PASS  31-byte request -> bad
+  PASS  name escaped in the log: S rpmsg.v0x0 ns side=v name=name%20with%20space addr=none
+  PASS  frame shorter than the 8-byte header dropped (X lrpc-short)
+== server-api
+  PASS  server_add on a taken address -> -EEXIST
+  PASS  server_add at the name-service address -> -EEXIST
+  PASS  28-char name -> -EINVAL
+  PASS  server_add t_svr at 0x500
+  PASS  name table entry added
+  PASS  lookup miss
+  PASS  echo server replies
+  PASS  serve returning 0: no reply
+  PASS  serve error -> X
+  PASS  deferred: nothing yet
+  PASS  deferred reply carries the request seqno
+  PASS  reply > 1000 bytes -> -EINVAL
+  PASS  nonzero rsv: X lrpc-rsv, still served, reply rsv = 0
+  PASS  8-byte frame to a server -> X
+  PASS  send failure -> X lrpc-send-fail err=-11
+== ns-extra
+  PASS  ns-extra entry (spaces trimmed)
+  PASS  ns-extra wins over the server registration
+== tracking
+  PASS  createDataChannel reply == vendor.out step2
+  PASS  queue SlamDataQueue idx 1 0x190x16 at 0x213c03000
+  PASS  wr_idx 3
+  PASS  table entry 1 through the I/O region
+  PASS  not started yet
+  PASS  START reply (vendor.out step3)
+  PASS  vivian_trk_started() after START
+  PASS  START logged: S rpmsg.v0x406 trk cmd=0xa algo=0x200002 len=0x18 op=start mode=0x3 travel=0x0 opres=0
+  PASS  cmd 0x15 -> opRes -22
+  PASS  setPropertyData stored (dec=a)
+  PASS  dec=b line: S rpmsg.v0x406 trk-dec cmd=0x25 dec=b key=- val=-
+  PASS  92-byte key (no NUL) decoded as 92 chars
+  PASS  setAlgorithmParameters
+  PASS  bad magic: no reply
+  PASS  15 bytes: no reply
+  PASS  reuse + total
+  PASS  33-char queue name -> opRes -22 (lq rejects > 31)
+  PASS  0x5b-byte CDC -> -22
+  PASS  STOP clears started
+  PASS  16-byte START ok
+  PASS  DEINIT clears started
+  PASS  reset clears the property table
+== simctl
+  PASS  echo hello
+  PASS  bare echo -> unknown
+  PASS  leading spaces -> unknown
+  PASS  leading tab -> unknown
+  PASS  echo keeps spaces
+  PASS  state
+  PASS  NUL-only request
+  PASS  help through sim_ctl
+  PASS  1500-byte hook reply truncated to 1000 (len 1008)
+  PASS  empty reply: header only
+  PASS  produce SlamDataQueue 3
+  PASS  step7 checksums
+  PASS  step8a checksums, wr 0
+  PASS  step8b checksums, wr 2
+  PASS  sscanf-style parse (extra spaces, trailing text)
+  PASS  bad count -> unknown
+    reply: ok 4294967295
+  PASS  produce -1 (= 2^32-1, copro-sim %u) finishes quickly, wr 3
+== call
+  PASS  payload 0 bytes -> -EINVAL
+  PASS  27-char name accepted
+  PASS  query from 0x411, seqno 0x33, 28 bytes
+  PASS  second call -> -EBUSY
+  PASS  raw query -> -EBUSY
+  PASS  no completion before 3 s
+  PASS  timeout at 3 s
+  PASS  28-char name (29 with NUL) -> -EINVAL, not sent
+  PASS  call
+  PASS  query 0x34
+  PASS  reply from a wrong source ignored
+  PASS  wrong seqno ignored
+  PASS  request to 0x422 seqno 0x35
+  PASS  completion with the reply data
+  PASS  late duplicate after completion ignored
+  PASS  2-byte NS reply -> -EIO
+  PASS  send failure: call() returns 0, no sync callback
+  PASS    -EIO from the timer
+  PASS  link down -> -EIO once
+  PASS  reset -> -EIO
+  PASS  seqno back to 0x33 after reset
+  PASS  seqno wraps to 0x00 (got 0x0)
+  PASS  raw query: raw reply data, even 0xffffffff
+  PASS  simctl call query
+  PASS  vendor.out step6 reply
+  PASS  no-server
+  PASS  QMP call while busy
+  PASS  timeout -> no-server
+== lq-table
+  PASS  TestQueue at idx 0
+  PASS  entry 0 {0x40, 8, BUF}, wr 3
+  PASS  byte / halfword reads
+  PASS  reads not logged
+  PASS  create Q1 idx 1
+  PASS  write lines with field symbols
+  PASS  cleared -> destroy
+  PASS  cleared queue invisible
+  PASS  re-create rewrites, wr 3
+  PASS  geometry mismatch -> X, reuse
+  PASS  unaligned nonzero write
+  PASS  X only once per entry
+  PASS  stored
+  PASS  write across the end of the table (entry 127 + pad)
+  PASS  clamped at 0x2000
+  PASS  reads counted (B line)
+== lq-produce
+  PASS  Tiny e_sz 8
+  PASS  produce 5 into 4 slots
+  PASS  e_sz < 0x14: pattern only (no seq word, nothing past the ring), slots 0..3 = seq 1,2,3,4, wr 0
+  PASS  n = 0
+  PASS  corrupt wr_idx -> X, taken mod e_cnt
+  PASS  -ENOENT
+  PASS  hook produce
+  PASS  hook bad args
+  PASS  hook create-queue ok/ok(reuse)/invalid/unknown
+== lq-full
+  PASS  127 more queues fit (last idx 127)
+  PASS  entry 129 -> -ENOSPC / full
+  PASS  buffer area exhausted -> -ENOSPC
+  PASS  e_sz * e_cnt overflowing 32 bits -> -ENOSPC
+  PASS  invalid args
+== lq-ap
+  PASS  no instance
+  PASS  0x22231308 handled
+  PASS  reply {id,0,0,0,0x10000021}
+  PASS  ap-instance line
+  PASS  IOVA check (0x4010_0000)
+  PASS  retry answered again
+  PASS  ap-queue A
+  PASS  AP entry + wr_idx via DMA
+  PASS  addr symbolized: S lq lq op=create name=A idx=0x0 e_sz=0x40 e_cnt=0x8 addr=ap:lqbuf+0x2000 wr=0x3 where=ap
+  PASS  same name -> reuse
+  PASS  produce into the AP queue (overrun: slot 3 = seq 8)
+  PASS  too big
+  PASS  32+ char name
+  PASS  BME off -> error
+  PASS  lq-reply-len 9
+  PASS  9 bytes -> 3 words
+  PASS  next reply back to 5 words
+  PASS  100 bytes -> 7 words + X
+  PASS  different ctrl = new instance, AP queue list emptied
+  PASS  link down drops the instance
+  PASS  message while down ignored
+  PASS  COPRO queues survive the link cycle
+== lq without vspace RAM (CORE stub behaviour)
+  PASS  X lq-no-vram once
+  PASS  table still written
+  PASS  produce -> error
+== pose
+  PASS  off by default
+  PASS  pose on
+  PASS  3 elements in 30 ms at 100 Hz
+  PASS  element contents (seq, clocks, trajectory, pose2)
+  PASS  suspended (D3hot): paused
+  PASS  resumed
+  PASS  STOP pauses
+  PASS  wraps around e_cnt 16
+  PASS  per-element B lines limited (seq < 4, every 100th): 4
+  PASS  pose bad arg
+  PASS  SlamDataQueue with e_sz 0x100 (too small)
+  PASS  producer refuses e_sz < 0x190
+== pose-producer=on, 1 kHz
+  PASS  no START: idle
+  PASS  START: 5 elements in 5 ms
+== determinism
+  PASS  two runs give identical transcripts (2916 bytes)
+== sns-passive
+  PASS  no sensor line in the transcript after realize + reset + link up
+  PASS  name table: sensor_vivian_svr -> 0x412
+  PASS  name service answers 0x412
+  PASS  COPRO table entry 1 empty (no queue before the first OPEN)
+  PASS  sensor-emit before any client -> not-enabled 1
+  PASS  sensor-state: run=step clients=0 imu_q=0 flick_q=0
+  PASS  no clients
+== sns-rpc
+  PASS  OPEN: 0x40 bytes, result 0, chl 1, client 1, name imu_raw_q + NUL padding
+  PASS  COPRO table entry 1 = {imu_raw_q, 0xc0, 128, V:0x20400000}
+  PASS  imu_raw_q wr_idx = 3 (model convention)
+  PASS  S lq lq op=create ... ext=1 logged
+  PASS  S rpmsg.v0x412 sns op=open line: S rpmsg.v0x412 sns op=open len=0x60 elem_cnt=0x80 is_ap=0x0 inst=sensor_vivian_svr lq=sensor_vivian_svr e_sz=0xc0 is_ddr=0x0 is_flick=0x0 chl=0x1 client=0x1 q=imu_raw_q res=0
+  PASS  OPEN is_flick: chl 2, client 2, name flick_data_q
+  PASS  COPRO table entry 2 = {flick_data_q, 0x1380, 128, queue area}
+  PASS  CONFIG type 1 @ 1000 Hz -> 0
+  PASS  config line: S rpmsg.v0x412 sns op=config len=0x38 chl=0x1 type=0x1 client=0x1 rate=0xfa000 p=[0x0,0x0,0x0,0x0] res=0
+  PASS  CONFIG unknown client_id -> -1
+  PASS  CONFIG type 16 -> -1
+  PASS  CONFIG type 0xffffffff with rate != 0 -> -1
+  PASS  CONFIG with a wrong chl_id is accepted (looked up by client_id)
+  PASS  types 1, 2 on
+  PASS  CONFIG all-off -> 0
+  PASS  all-off disabled types 1 and 2
+  PASS  unknown command 9 -> 0x18 bytes, result -1
+  PASS  bad magic -> 0x18 bytes, result -1, X line
+  PASS  bad word +0x08 -> result -1
+  PASS  CONFIG shorter than 0x38 -> result -1 (why=short)
+  PASS  still two clients
+  PASS  CLOSE unknown client -> -1
+  PASS  CLOSE client 1 -> 0
+  PASS  CLOSE again -> -1
+  PASS  CONFIG after CLOSE -> -1
+  PASS  CLOSE keeps the queue entry
+  PASS  re-OPEN: slot 0 again (client 1), queue reused
+  PASS  both closed
+== sns-slots
+  PASS  32 clients: client_id 1..32 (32)
+  PASS  33rd OPEN -> 0x40 bytes, result -1, empty name
+  PASS  close client 7
+  PASS  lowest free slot reused (7)
+== sns-data
+  PASS  OPEN
+  PASS  11 types configured @ 1000 Hz
+  PASS  sensor-emit 11 types x 5 rounds -> ok 55 (ok 55)
+  PASS  wr_idx advanced by 55 (58)
+  PASS  55 elements byte-identical to the spec formulas (192 bytes each, 40 bytes of zero padding)
+  PASS  one S lq sns-emit line per event with n and slot
+  PASS  type 2 -> 500 Hz
+  PASS  3 more of type 2
+  PASS  type 2 n = 5..7 with 2 000 000 ns steps
+  PASS  type 3 @ 270 Hz
+  PASS  270 Hz step = 3 703 703 ns
+  PASS  rate 0 disables type 1
+  PASS  re-enabled
+  PASS  type 1 continues at n = 5
+  PASS  65 events for one queue -> too-many
+  PASS  2 types x 33 -> too-many
+  PASS  2 x 32 -> ok
+  PASS  bad arguments
+  PASS  type 13 not enabled
+  PASS  type 13 enabled through the normal channel, no flick queue -> no-queue
+  PASS  sensor-burst 1 200 -> ok 200
+  PASS  wr_idx = (wr + 200) mod 128
+  PASS  newest slot holds burst sample 199
+  PASS  oldest surviving slot holds burst sample 72
+  PASS  burst 1025 -> too-many
+  PASS  sensor-state lists type 1 n=238: run=step clients=1 imu_q=1 flick_q=0
+client 1 chl=1
+type 1 en=1 rate=0xfa000 n=238 ts=1000238000000
+type 2 en=1 rate=0x7d000 n=40 ts=1000075000000
+type 3 en=1 rate=0x43800 n=7 ts=1000012407406
+type 6 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 7 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 8 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 9 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 10 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 11 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 12 en=1 rate=0xfa000 n=5 ts=1000005000000
+type 13 en=1 rate=0x2800 n=0 ts=1000000000000
+type 15 en=1 rate=0xfa000 n=5 ts=1000005000000
+  PASS  CLOSE
+  PASS  new session
+  PASS  n = 0 and ts = TS0 again after clients went 0 -> 1
+== sns-flick
+  PASS  OPEN is_flick
+  PASS  types 13, 14 @ 10 Hz
+  PASS  sensor-emit 13,14 10 -> ok 20
+  PASS  flick_data_q wr_idx = 23
+  PASS  20 elements of 4992 bytes match the formulas (0 bad)
+  PASS  emit lines name flick_data_q
+  PASS  64 per call, 66 -> too-many
+== sns-flick-ap
+  PASS  sensor-flick=ap without an AP instance: OPEN result -2, no name
+  PASS  no client left behind
+  PASS  AP instance announced
+  PASS  OPEN is_flick
+  PASS  flick_data_q created in the AP instance
+  PASS  types 13, 14 @ 10 Hz
+  PASS  sensor-emit 13,14 10 -> ok 20
+  PASS  flick_data_q wr_idx = 23
+  PASS  20 elements of 4992 bytes match the formulas (0 bad)
+  PASS  emit lines name flick_data_q
+  PASS  64 per call, 66 -> too-many
+  PASS  link down drops the client (logged)
+== sns-faults
+  PASS  armed
+  PASS  open-result -1: result -1, no name, no client
+  PASS  fault was one-shot
+  PASS  close
+  PASS  open-result-only -1: result -1 but name and ids present
+  PASS  config-result -1: result -1, not applied
+  PASS  one-shot
+  PASS  drop-reply config: no reply, not applied
+  PASS  drop-reply close
+  PASS  close
+  PASS  drop-reply open
+  PASS  imu-esz 152: table entry e_sz = 152 (rewrite=1)
+  PASS  close
+  PASS  next OPEN registers 0xc0 again
+  PASS  close
+  PASS  open-name-raw: 32 name bytes without NUL (only on request)
+  PASS  close
+  PASS  open-client-id -5
+  PASS  close (real id 1)
+  PASS  ns-hide on: name gone
+  PASS  ns-hide off: name back at 0x412
+  PASS  clear
+  PASS  cleared fault not applied
+  PASS  unknown fault names
+== sns-lifecycle
+  PASS  session, 4 events
+  PASS  link down: clients dropped
+  PASS  enable state gone after the link cycle
+  PASS  queue and wr_idx survive the link cycle
+  PASS  new session
+  PASS  n restarted at 0, slot 7
+  PASS  reset: no clients, table entry gone
+  PASS  OPEN after reset: buffer zeroed, wr_idx 3
+== sns-timer
+  PASS  OPEN (sensor-run=timer)
+  PASS  no events before a CONFIG
+  PASS  type 1 @ 1000 Hz, type 2 @ 500 Hz
+  PASS  timer started
+  PASS  20 ms: 20 + 10 events (wr 33)
+  PASS  every timer event matches the formulas for its (type, n)
+  PASS  timer events are background (B) lines
+  PASS  all-off stops it
+  PASS  no more events
+  PASS  on again
+  PASS  link down stops the timer
+== sns-determinism
+  PASS  two identical sessions give byte-identical transcripts
+svc-unit: 294/294 checks passed
+svc-unit: PASS

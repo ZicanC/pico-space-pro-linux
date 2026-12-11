@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Build with drivers/build.sh {mainline|stock} (HDMA=1): it stages include/,
+# psl_compat.h and the generated psl_target.mk next to this file.
+-include $(src)/psl_target.mk
+ifeq ($(PSL_TARGET),)
+$(error psl_vivian_hdma: build through drivers/build.sh (psl_target.mk missing))
+endif
+# dw_edma_probe()/dw_edma_remove() come from psl_dw_edma (see its Kbuild)
+ccflags-y += -I$(src)/include -I$(src) -DCONFIG_DW_EDMA_MODULE=1
+obj-m += psl_vivian_hdma.o

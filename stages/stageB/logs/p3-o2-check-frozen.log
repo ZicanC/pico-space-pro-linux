@@ -1,0 +1,106 @@
+# o2-check frozen-input check 2026-12-11T12:18:27Z
+overlay tree  now ea10d38ff957bf9256a351cec68a9f44d845a241476b8acca1c4eb7513bebd53 (34 files)  MODEL_VERSION ea10d38ff957bf9256a351cec68a9f44d845a241476b8acca1c4eb7513bebd53 (34 files)  -> SAME
+patches tree  now b451ef6b25907491379eb8272689b72703754ee9b2ca0f41ee0dae1c2e119ecb  MODEL_VERSION b451ef6b25907491379eb8272689b72703754ee9b2ca0f41ee0dae1c2e119ecb  -> SAME
+model-version.sh --check: MODEL_VERSION matches (tree ea10d38ff957bf9256a351cec68a9f44d845a241476b8acca1c4eb7513bebd53, binary dbf349d46a3d366c68c0a4eb69e7e8c29ef1f8668cb834b8c2a8b552de15f2f2 on psl-stageb-qemu)
+--- built modules vs out/run-all/drivers-after.sha256 (finalize build 2026-12-11T08:57:17Z)
+  24/24 .ko identical to the finalize manifest; .ko files present now (excluding build/ copies): 24
+--- .ko sha256 recorded in the O-2 / run-all run dirs (inputs.txt) vs out/drivers
+  b/abi-common-debug/                11:44Z  8/8 clean-room .ko = out/drivers/mainline-debug
+  b/abi-common/                      11:21Z  8/8 clean-room .ko = out/drivers/mainline
+  b/abi-disruptive-debug/            11:48Z  8/8 clean-room .ko = out/drivers/mainline-debug
+  b/abi-disruptive/                  11:22Z  8/8 clean-room .ko = out/drivers/mainline
+  b/abi-exhaustive/                  11:22Z  8/8 clean-room .ko = out/drivers/mainline
+  MISMATCH out/p3/b/abi-full/ psl_virtio_rpmsg_bus.ko
+  MISMATCH out/p3/b/abi-full/ psl_vivian_pci.ko
+  MISMATCH out/p3/b/abi-full/ psl_vivian_mbox.ko
+  MISMATCH out/p3/b/abi-full/ psl_liteipc.ko
+  MISMATCH out/p3/b/abi-full/ psl_vivian_virtio.ko
+  MISMATCH out/p3/b/abi-full/ psl_literpc.ko
+  MISMATCH out/p3/b/abi-full/ psl_litequeue.ko
+  b/abi-full/                        03:41Z  1/8 clean-room .ko = out/drivers/mainline
+  MISMATCH out/p3/b/abi-lr19/ psl_virtio_rpmsg_bus.ko
+  MISMATCH out/p3/b/abi-lr19/ psl_vivian_pci.ko
+  MISMATCH out/p3/b/abi-lr19/ psl_vivian_mbox.ko
+  MISMATCH out/p3/b/abi-lr19/ psl_liteipc.ko
+  MISMATCH out/p3/b/abi-lr19/ psl_vivian_virtio.ko
+  MISMATCH out/p3/b/abi-lr19/ psl_literpc.ko
+  MISMATCH out/p3/b/abi-lr19/ psl_litequeue.ko
+  b/abi-lr19/                        03:42Z  1/8 clean-room .ko = out/drivers/mainline
+  b/cli-debug/                       11:40Z  8/8 clean-room .ko = out/drivers/mainline-debug
+  MISMATCH out/p3/b/cli-pose/ psl_virtio_rpmsg_bus.ko
+  MISMATCH out/p3/b/cli-pose/ psl_vivian_pci.ko
+  MISMATCH out/p3/b/cli-pose/ psl_vivian_mbox.ko
+  MISMATCH out/p3/b/cli-pose/ psl_liteipc.ko
+  MISMATCH out/p3/b/cli-pose/ psl_vivian_virtio.ko
+  MISMATCH out/p3/b/cli-pose/ psl_literpc.ko
+  MISMATCH out/p3/b/cli-pose/ psl_litequeue.ko
+  b/cli-pose/                        03:42Z  1/8 clean-room .ko = out/drivers/mainline
+  b/cli/                             11:22Z  8/8 clean-room .ko = out/drivers/mainline
+  b/scenario-dl/                     11:21Z  8/8 clean-room .ko = out/drivers/mainline
+  b/scenario-static-debug/           11:32Z  8/8 clean-room .ko = out/drivers/mainline-debug
+  b/scenario-static-topo2/           11:22Z  8/8 clean-room .ko = out/drivers/mainline
+  b/scenario-static/                 11:21Z  8/8 clean-room .ko = out/drivers/mainline
+  b/scenario-vendor-debug/           11:36Z  8/8 clean-room .ko = out/drivers/mainline-debug
+  b/scenario-vendor-sysext/          11:21Z  8/8 clean-room .ko = out/drivers/mainline
+  b/scenario-vendor/                 11:21Z  8/8 clean-room .ko = out/drivers/mainline
+  b/stack-debug/                     11:52Z  8/8 clean-room .ko = out/drivers/mainline-debug
+  b/stack/                           11:22Z  8/8 clean-room .ko = out/drivers/mainline
+  c/abi-common/                      11:23Z  7/7 clean-room .ko = out/drivers/stock
+  c/abi-disruptive/                  11:24Z  7/7 clean-room .ko = out/drivers/stock
+  c/abi-exhaustive/                  11:24Z  7/7 clean-room .ko = out/drivers/stock
+  c/cli/                             11:23Z  7/7 clean-room .ko = out/drivers/stock
+  MISMATCH out/p3/c/dtcheck/ psl_vivian_pci.ko
+  MISMATCH out/p3/c/dtcheck/ psl_vivian_mbox.ko
+  MISMATCH out/p3/c/dtcheck/ psl_liteipc.ko
+  MISMATCH out/p3/c/dtcheck/ psl_vivian_virtio.ko
+  MISMATCH out/p3/c/dtcheck/ psl_literpc.ko
+  MISMATCH out/p3/c/dtcheck/ psl_litequeue.ko
+  MISMATCH out/p3/c/dtcheck/ psl_vivian_testctl.ko
+  c/dtcheck/                         05:11Z  0/7 clean-room .ko = out/drivers/stock
+  c/scenario-dl/                     11:23Z  7/7 clean-room .ko = out/drivers/stock
+  c/scenario-static-topo2/           11:23Z  7/7 clean-room .ko = out/drivers/stock
+  c/scenario-static/                 11:22Z  7/7 clean-room .ko = out/drivers/stock
+  c/scenario-vendor-sysext/          11:23Z  7/7 clean-room .ko = out/drivers/stock
+  c/scenario-vendor/                 11:23Z  7/7 clean-room .ko = out/drivers/stock
+  c/stack/                           11:24Z  7/7 clean-room .ko = out/drivers/stock
+--- drivers/** files with mtime after the finalize driver build: 0
+--- qemu/overlay/** + qemu/patches/** files with mtime after qemu/MODEL_VERSION: 0
+drivers/** manifest now: 97 files, tree 560682b3335bee12 -> out/o2-check/drivers-src-now.sha256
+--- every file outside out/ logs/ cache/ modified since 2026-12-11T10:45Z (o1-fix end):
+  12:06:45Z README.md
+  11:12:52Z difftest/compare.sh
+  11:13:33Z difftest/p3-fix.sh
+  11:16:38Z difftest/selftest-mutations.py
+  11:14:15Z difftest/userspace-allow.txt
+  12:07:02Z docs/p3-diff.md
+  12:07:02Z docs/p3-fixes.md
+  11:19:58Z docs/transcript-v2.md
+  11:12:24Z qemu/test/tdiff-allow.txt
+  11:12:09Z qemu/test/tdiff.py
+  11:14:47Z qemu/test/tools-selftest/cases/e06c-batching-tolerance/case.conf
+  11:14:34Z qemu/test/tools-selftest/cases/e06d-missing-kick-counts/case.conf
+  11:14:22Z qemu/test/tools-selftest/cases/e06e-batching-beyond-tolerance/a.transcript
+  11:14:22Z qemu/test/tools-selftest/cases/e06e-batching-beyond-tolerance/b.transcript
+  11:14:34Z qemu/test/tools-selftest/cases/e06e-batching-beyond-tolerance/case.conf
+  11:14:22Z qemu/test/tools-selftest/cases/e06f-batching-zero-side/a.transcript
+  11:14:22Z qemu/test/tools-selftest/cases/e06f-batching-zero-side/b.transcript
+  11:14:34Z qemu/test/tools-selftest/cases/e06f-batching-zero-side/case.conf
+  11:14:22Z qemu/test/tools-selftest/cases/e06g-batching-class-only/a.transcript
+  11:14:22Z qemu/test/tools-selftest/cases/e06g-batching-class-only/b.transcript
+  11:14:34Z qemu/test/tools-selftest/cases/e06g-batching-class-only/case.conf
+  11:15:14Z qemu/test/tools-selftest/compare-fixtures/README
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/batch/driver.out
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/batch/driver.rc
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/batch/run.transcript
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/batch/strace.raw
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/kick0/driver.out
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/kick0/driver.rc
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/kick0/run.transcript
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/kick0/strace.raw
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/msgkick/driver.out
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/msgkick/driver.rc
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/msgkick/run.transcript
+  11:14:47Z qemu/test/tools-selftest/compare-fixtures/msgkick/strace.raw
+  11:15:55Z qemu/test/tools-selftest/run-compare.sh
+  11:18:13Z run-all.sh
+  11:10:18Z userspace/abi-tests/abi-tests.c

@@ -1,0 +1,178 @@
+# B8 regression: default module lists (no sensor modules), modules before the B8 change (old:
+# the .ko snapshots of out/p3/{b,c}/<name>/modules.list) vs after it (new: out/drivers), same QEMU binary
+# 2026-12-11T16:50:50Z
+== b abi-common: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old bd7c4519 07ae0ffa 054704a6 new bd7c4519 7ffb504f 5a70b3fe 
+   abi.results: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 830 / 830 lines, 4 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== b abi-disruptive: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old bd7c4519 07ae0ffa 054704a6 new bd7c4519 7ffb504f 5a70b3fe 
+   abi.results: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 1270 / 1270 lines, 4 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== b abi-exhaustive: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old bd7c4519 07ae0ffa 054704a6 new bd7c4519 7ffb504f 5a70b3fe 
+   abi.results: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+      count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+      count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+      count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+      count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+      count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+      count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+   raw transcript: 826 / 830 lines, 192 line(s) of old differ; 4 line(s) differ after masking the line number, the seqno byte and time stamps
+         1 > A ipc.d2c0 W plc.a55+0x20 4 0x00000000 sym=c0.SEND
+         1 > A ipc.d2c0 W plc.a55+0x20 4 0x00000001 sym=c0.SEND
+         1 > S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x1]
+         1 > S vq0 kick q=0
+   RESULT: SAME
+== b cli: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old bd7c4519 07ae0ffa 054704a6 new bd7c4519 7ffb504f 5a70b3fe 
+   cli.txt: identical after masking the pose timestamps (virtual time)
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 559 / 559 lines, 22 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== b scenario-dl: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old bd7c4519 07ae0ffa 054704a6 new bd7c4519 7ffb504f 5a70b3fe 
+   driver.out: byte-identical
+   driver.rc: byte-identical
+   strace.norm: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 710 / 710 lines, 34 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== b scenario-static-topo2: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old bd7c4519 07ae0ffa 054704a6 new bd7c4519 7ffb504f 5a70b3fe 
+   driver.out: byte-identical
+   driver.rc: byte-identical
+   strace.norm: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 710 / 710 lines, 34 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== b scenario-static: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old bd7c4519 07ae0ffa 054704a6 new bd7c4519 7ffb504f 5a70b3fe 
+   driver.out: byte-identical
+   driver.rc: byte-identical
+   strace.norm: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 710 / 710 lines, 34 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== b scenario-vendor-sysext: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old bd7c4519 07ae0ffa 054704a6 new bd7c4519 7ffb504f 5a70b3fe 
+   driver.out: byte-identical
+   driver.rc: byte-identical
+   strace.norm: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 710 / 710 lines, 34 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== b scenario-vendor: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old bd7c4519 07ae0ffa 054704a6 new bd7c4519 7ffb504f 5a70b3fe 
+   driver.out: byte-identical
+   driver.rc: byte-identical
+   strace.norm: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 710 / 710 lines, 34 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== c abi-common: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old 7ffb3012 eba9a627 ace2670b new 7ffb3012 15b21151 7d06b8a9 
+   abi.results: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 830 / 830 lines, 4 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== c abi-disruptive: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old 7ffb3012 eba9a627 ace2670b new 7ffb3012 15b21151 7d06b8a9 
+   abi.results: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 1270 / 1270 lines, 4 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== c abi-exhaustive: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old 7ffb3012 eba9a627 ace2670b new 7ffb3012 15b21151 7d06b8a9 
+   abi.results: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 830 / 830 lines, 4 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== c cli: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old 7ffb3012 eba9a627 ace2670b new 7ffb3012 15b21151 7d06b8a9 
+   cli.txt: identical after masking the pose timestamps (virtual time)
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 559 / 559 lines, 22 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== c scenario-dl: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old 7ffb3012 eba9a627 ace2670b new 7ffb3012 15b21151 7d06b8a9 
+   driver.out: byte-identical
+   driver.rc: byte-identical
+   strace.norm: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 710 / 710 lines, 34 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== c scenario-static-topo2: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old 7ffb3012 eba9a627 ace2670b new 7ffb3012 15b21151 7d06b8a9 
+   driver.out: byte-identical
+   driver.rc: byte-identical
+   strace.norm: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 710 / 710 lines, 34 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== c scenario-static: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old 7ffb3012 eba9a627 ace2670b new 7ffb3012 15b21151 7d06b8a9 
+   driver.out: byte-identical
+   driver.rc: byte-identical
+   strace.norm: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 710 / 710 lines, 34 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== c scenario-vendor-sysext: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old 7ffb3012 eba9a627 ace2670b new 7ffb3012 15b21151 7d06b8a9 
+   driver.out: byte-identical
+   driver.rc: byte-identical
+   strace.norm: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 710 / 710 lines, 34 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+== c scenario-vendor: qemu old [binary sha256 3810083ae5cb0f8a] new [binary sha256 3810083ae5cb0f8a]
+   psl_liteipc / psl_literpc / psl_litequeue sha256: old 7ffb3012 eba9a627 ace2670b new 7ffb3012 15b21151 7d06b8a9 
+   driver.out: byte-identical
+   driver.rc: byte-identical
+   strace.norm: byte-identical
+   tdiff --semantic --batch-tolerance: verdict: IDENTICAL
+   tdiff --strict --batch-tolerance: verdict: IDENTICAL
+   tdiff --semantic --no-cut --batch-tolerance: verdict: IDENTICAL
+   raw transcript: 710 / 710 lines, 34 line(s) of old differ; 0 line(s) differ after masking the line number, the seqno byte and time stamps
+   RESULT: SAME
+REGRESS: 18 pair(s), 0 not clean

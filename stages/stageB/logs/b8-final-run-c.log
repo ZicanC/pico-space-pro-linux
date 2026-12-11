@@ -1,0 +1,33 @@
+# run-all.sh step b8-c 2026-12-11T19:46:40Z force=0
+c sensor-timer rep2: runner exit 0
+c sensor-abi rep1: runner exit 0
+c sensor-abi rep2: runner exit 0
+c sensor-timer rep1: runner exit 0
+c cli-imu rep1: runner exit 0
+c cli-imu rep2: runner exit 0
+c cli-timesync rep1: runner exit 0
+c cli-timesync rep2: runner exit 0
+c tsync-abi rep1: runner exit 0
+c tsync-abi rep2: runner exit 0
+sensor-abi: [bringup] verdict=PASS / [bringup] verdict=PASS; rc=0 (31 ok, 0 not ok, 4 skip); kernel problem lines 5
+sensor-timer: [bringup] verdict=PASS / [bringup] verdict=PASS; rc=0 (1 ok, 0 not ok, 0 skip); kernel problem lines 0
+cli-imu: [bringup] verdict=PASS / [bringup] verdict=PASS; 65 event line(s), 0 command(s) failed; kernel problem lines 0
+cli-timesync: [bringup] verdict=PASS / [bringup] verdict=PASS; 10 push(es) ok, 0 bad, 1 none; kernel problem lines 0
+tsync-abi: [bringup] verdict=PASS / [bringup] verdict=PASS; rc=0 (118 ok, 0 not ok, 0 bail out); kernel problem lines 0
+sensor-abi sensor-abi.transcript: identical (7031 lines, sha256 31e6911a1529deef)
+sensor-abi sensor-tap.txt: identical (36 lines, sha256 418d9385bfcfc42e)
+sensor-abi verdict: DETERMINISTIC
+sensor-timer sensor-timer.transcript: identical (550 lines, sha256 d910b0817dfac921)
+sensor-timer sensor-tap.txt: identical (4 lines, sha256 dc7626371eaac112)
+sensor-timer verdict: DETERMINISTIC
+cli-imu cli-imu.transcript: identical (1877 lines, sha256 39db80def36b1773)
+cli-imu cli.txt: identical (98 lines, sha256 6cb315500a375ab4)
+cli-imu verdict: DETERMINISTIC
+cli-timesync cli-timesync.transcript: identical (1566 lines, sha256 6a96338edf6d6097)
+cli-timesync cli.txt: identical (51 lines, sha256 28dd00418c631089)
+cli-timesync verdict: DETERMINISTIC
+tsync-abi tsync-abi.transcript: identical (698 lines, sha256 dce5ec67b486a7f4)
+tsync-abi tsync-tap.txt: identical (122 lines, sha256 1e71aa440533b4a8)
+tsync-abi verdict: DETERMINISTIC
+detail: 5 names x 2 runs: 10/10 verdict=PASS, 5/5 deterministic (raw transcript + user output) -> logs/b8-final-c-determinism.log
+detail: sensor-abi rc=0 (31 ok, 0 not ok, 4 skip), sensor-timer rc=0 (1 ok, 0 not ok, 0 skip), cli-imu 65 event line(s), 0 command(s) failed, cli-timesync 10 push(es) ok, 0 bad, 1 none, tsync-abi rc=0 (118 ok, 0 not ok, 0 bail out)

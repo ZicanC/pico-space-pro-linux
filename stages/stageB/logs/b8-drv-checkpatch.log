@@ -1,0 +1,30 @@
+=== psl_copro_sensor/psl_sns_core.c
+=== psl_copro_sensor/psl_sns_hub.c
+=== psl_copro_als/psl_copro_als.c
+=== include/psl_sensor.h
+=== include/psl_literpc.h
+=== include/psl_litequeue.h
+=== psl_literpc/psl_literpc.c
+psl_literpc/psl_literpc.c:96: CHECK:LINE_SPACING: Please use a blank line after function/struct/union/enum declarations
+psl_literpc/psl_literpc.c:132: CHECK:UNCOMMENTED_DEFINITION: struct mutex definition without comment
+psl_literpc/psl_literpc.c:165: CHECK:UNCOMMENTED_DEFINITION: struct mutex definition without comment
+psl_literpc/psl_literpc.c:167: CHECK:UNCOMMENTED_DEFINITION: spinlock_t definition without comment
+psl_literpc/psl_literpc.c:173: CHECK:UNCOMMENTED_DEFINITION: spinlock_t definition without comment
+psl_literpc/psl_literpc.c:231: CHECK:UNCOMMENTED_DEFINITION: struct mutex definition without comment
+psl_literpc/psl_literpc.c:236: CHECK:UNCOMMENTED_DEFINITION: spinlock_t definition without comment
+psl_literpc/psl_literpc.c:747: CHECK:MACRO_ARG_REUSE: Macro argument reuse 'field' - possible side-effects?
+psl_literpc/psl_literpc.c:747: CHECK:MACRO_ARG_PRECEDENCE: Macro argument 'field' may be better as '(field)' to avoid precedence issues
+psl_literpc/psl_literpc.c:764: CHECK:MACRO_ARG_PRECEDENCE: Macro argument 'field' may be better as '(field)' to avoid precedence issues
+psl_literpc/psl_literpc.c:1705: WARNING:CONSTANT_COMPARISON: Comparisons should place the constant on the right side of the test
+total: 0 errors, 1 warnings, 10 checks, 1758 lines checked
+=== psl_litequeue/psl_litequeue.c
+psl_litequeue/psl_litequeue.c:145: CHECK:LINE_SPACING: Please use a blank line after function/struct/union/enum declarations
+psl_litequeue/psl_litequeue.c:1114: CHECK:LONG_LINE: line length of 104 exceeds 100 columns
+psl_litequeue/psl_litequeue.c:1139: CHECK:LONG_LINE_STRING: line length of 102 exceeds 100 columns
+psl_litequeue/psl_litequeue.c:1393: CHECK:COMPARISON_TO_NULL: Comparison to NULL could be written "lq.inst"
+psl_litequeue/psl_litequeue.c:1413: CHECK:COMPARISON_TO_NULL: Comparison to NULL could be written "s->private"
+total: 0 errors, 0 warnings, 5 checks, 1641 lines checked
+=== psl_copro_sensor/Kbuild
+=== psl_copro_als/Kbuild
+=== kernel-doc
+kernel-doc ok

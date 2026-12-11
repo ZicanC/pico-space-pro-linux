@@ -1,0 +1,95 @@
+######## run 1
+== off by default
+  PASS  no tsync line, no 0x30530705 message
+  PASS  tsync pulse while off -> off
+  PASS  tsync arm while off -> off
+  PASS  tsync last -> none
+  PASS  tsync now -> ok <cnt(now)> (works while off)
+  PASS  unknown sub-command -> unknown
+  PASS  still nothing logged on stream tsync
+== tsync on, relative pulse
+  PASS  tsync on -> ok ('S tsync tsync op=on')
+  PASS  tsync pulse -> ok 0 <tick of now + 1000 us>
+  PASS  S tsync pulse seq=0x0 tick= vts= mcu_off=0x186a0 src=hook
+  PASS  tsync last / get 0 -> ok 0 <tick> <vts> 100000
+  PASS  tsync get 5 -> none
+  PASS  message not sent before pulse time + tsync-ipc-delay (2000 us)
+  PASS  then {0x30530705, seq 0, vts lo, vts hi, mcu_off lo, mcu_off hi} on (4,5), register mode
+  PASS    MSI 16 raised once
+  PASS    DR0..DR6 of (4,5) hold the 6 words and 0
+== parameters
+  PASS  tsync set ppm -20 / v0 0 / mcu-off -7 / ipc-delay 500 -> ok
+  PASS  bad set -> unknown
+  PASS  pulse 250: seq 1, tick of now + 250 us
+  PASS    message after 250 + 500 us: vts = Q - floor(Q * 20 / 10^6), mcu_off = -7
+== absolute schedule (tsync arm)
+  PASS  tsync arm in the past -> late
+  PASS  tsync arm bad arguments -> unknown
+  PASS  tsync arm 153 500 3 -> ok
+  PASS  3 pulses at t0 + 500k ms: tick = floor(T_k / 52), vts = vclock(T_k), seq 2..4
+  PASS    pulse lines carry src=arm
+  PASS    schedule ends after count pulses
+== AP does not acknowledge: the next message waits
+  PASS  second message held back until SEND = 2
+  PASS    delivered after the acknowledge
+== tsync ipc off, link down, off, reset
+  PASS  tsync ipc off -> ok
+  PASS  pulse latched (seq 7, in the history) but not sent: X tsync tsync-nosend seq=0x7 why=ipc-off
+  PASS  link down: why=link
+  PASS  link up again: seq continues (9) and is delivered
+  PASS  tsync off -> ok; pending schedule cancelled
+  PASS    no pulse after off
+  PASS  tsync on, tsync reset -> ok: seq and history cleared
+######## run 1: transcript sha256 6a9d683e340e0aaebf960640526aa371a93eef9b6fef12b1e7ede2e31ed189e1
+######## run 2
+== off by default
+  PASS  no tsync line, no 0x30530705 message
+  PASS  tsync pulse while off -> off
+  PASS  tsync arm while off -> off
+  PASS  tsync last -> none
+  PASS  tsync now -> ok <cnt(now)> (works while off)
+  PASS  unknown sub-command -> unknown
+  PASS  still nothing logged on stream tsync
+== tsync on, relative pulse
+  PASS  tsync on -> ok ('S tsync tsync op=on')
+  PASS  tsync pulse -> ok 0 <tick of now + 1000 us>
+  PASS  S tsync pulse seq=0x0 tick= vts= mcu_off=0x186a0 src=hook
+  PASS  tsync last / get 0 -> ok 0 <tick> <vts> 100000
+  PASS  tsync get 5 -> none
+  PASS  message not sent before pulse time + tsync-ipc-delay (2000 us)
+  PASS  then {0x30530705, seq 0, vts lo, vts hi, mcu_off lo, mcu_off hi} on (4,5), register mode
+  PASS    MSI 16 raised once
+  PASS    DR0..DR6 of (4,5) hold the 6 words and 0
+== parameters
+  PASS  tsync set ppm -20 / v0 0 / mcu-off -7 / ipc-delay 500 -> ok
+  PASS  bad set -> unknown
+  PASS  pulse 250: seq 1, tick of now + 250 us
+  PASS    message after 250 + 500 us: vts = Q - floor(Q * 20 / 10^6), mcu_off = -7
+== absolute schedule (tsync arm)
+  PASS  tsync arm in the past -> late
+  PASS  tsync arm bad arguments -> unknown
+  PASS  tsync arm 153 500 3 -> ok
+  PASS  3 pulses at t0 + 500k ms: tick = floor(T_k / 52), vts = vclock(T_k), seq 2..4
+  PASS    pulse lines carry src=arm
+  PASS    schedule ends after count pulses
+== AP does not acknowledge: the next message waits
+  PASS  second message held back until SEND = 2
+  PASS    delivered after the acknowledge
+== tsync ipc off, link down, off, reset
+  PASS  tsync ipc off -> ok
+  PASS  pulse latched (seq 7, in the history) but not sent: X tsync tsync-nosend seq=0x7 why=ipc-off
+  PASS  link down: why=link
+  PASS  link up again: seq continues (9) and is delivered
+  PASS  tsync off -> ok; pending schedule cancelled
+  PASS    no pulse after off
+  PASS  tsync on, tsync reset -> ok: seq and history cleared
+######## run 2: transcript sha256 6a9d683e340e0aaebf960640526aa371a93eef9b6fef12b1e7ede2e31ed189e1
+  PASS  two identical runs give byte-identical transcripts
+== properties tsync=on, tsync-v0, tsync-ppm, tsync-mcu-off, tsync-ipc-delay; pose stamps
+  PASS  peer on from reset; message uses the property values
+  PASS  tsync-cnt-period=0: period floor(10^9 / cntfrq) of the first CPU (cntfrq 62500000 -> 16 ns)
+qemu-system-aarch64: -device vivian-ep,id=vivian,addr=0x2,tsync-ppm=2000000: vivian-ep: tsync-ppm must be within +-1000000 and tsync-ipc-delay <= 10000000 us
+  PASS  tsync-ppm out of range -> device not created
+qtest-vivian-tsync: 74/74 checks passed
+qtest-vivian-tsync: PASS
+rc=0

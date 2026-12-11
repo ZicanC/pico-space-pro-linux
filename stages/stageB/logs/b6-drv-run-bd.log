@@ -1,0 +1,1755 @@
+# bringup run b6-drv-run-bd (mainline)  2026-12-11T18:26:07Z
+# runner: stock/bringup/run-mainline.sh (lib.sh sha256 cf7d700b97b2f8f5)
+# kernel: /stageb/out/kernel/debug/Image sha256 447619d3eb9f60da
+# dtb: QEMU built-in
+# initramfs: /stageb/out/b6/bd/work/initramfs.cpio.gz wrote /stageb/out/b6/bd/work/initramfs.cpio.gz (1932308 bytes, sha256 fd9595e51d7449d3, 12 modules, payload: /stageb/out/b6/bd/work/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# modules: 12 (/stageb/out/b6/bd/work/modules.list)
+# payload: out/b6/bd/work/payload  transcript: /stageb/out/b6/bd/hdma.transcript
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 d8e9f10304c0eec3 built 2026-12-11T18:02:55Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+# cmd: qemu-system-aarch64 -M virt,gic-version=3 -cpu max -smp 1 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /stageb/out/kernel/debug/Image -initrd /stageb/out/b6/bd/work/initramfs.cpio.gz -append 'console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps cma=64M' -icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm -device vivian-ep,bus=pcie.0,addr=0x2,transcript=/stageb/out/b6/bd/hdma.transcript
+[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+[    0.000000][    T0] Linux version 6.12.58-stageb-debug (psl@stageb) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT Thu Nov 13 00:00:00 UTC 2025
+[    0.000000][    T0] KASLR enabled
+[    0.000000][    T0] random: crng init done
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] earlycon: pl11 at MMIO 0x0000000009000000 (options '')
+[    0.000000][    T0] printk: legacy bootconsole [pl11] enabled
+[    0.000000][    T0] efi: UEFI not found.
+[    0.000000][    T0] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+[    0.000000][    T0] Zone ranges:
+[    0.000000][    T0]   DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0]   Normal   empty
+[    0.000000][    T0] Movable zone start for each node
+[    0.000000][    T0] Early memory node ranges
+[    0.000000][    T0]   node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+[    0.000000][    T0] cma: Reserved 64 MiB at 0x00000000b9800000 on node -1
+[    0.000000][    T0] kasan: KernelAddressSanitizer initialized (generic)
+[    0.000000][    T0] psci: probing for conduit method from DT.
+[    0.000000][    T0] psci: PSCIv1.1 detected in firmware.
+[    0.000000][    T0] psci: Using standard PSCI v0.2 function IDs
+[    0.000000][    T0] psci: Trusted OS migration not required
+[    0.000000][    T0] psci: SMC Calling Convention v1.0
+[    0.000000][    T0] percpu: Embedded 56 pages/cpu s134992 r65536 d28848 u229376
+[    0.000000][    T0] pcpu-alloc: s134992 r65536 d28848 u229376 alloc=56*4096
+[    0.000000][    T0] pcpu-alloc: [0] 0 
+[    0.000000][    T0] Detected PIPT I-cache on CPU0
+[    0.000000][    T0] CPU features: detected: Address authentication (IMP DEF algorithm)
+[    0.000000][    T0] CPU features: detected: GIC system register CPU interface
+[    0.000000][    T0] CPU features: detected: Stage-1 Permission Indirection Extension (S1PIE)
+[    0.000000][    T0] CPU features: detected: Spectre-v4
+[    0.000000][    T0] alternatives: applying boot alternatives
+[    0.000000][    T0] Kernel command line: console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps cma=64M
+[    0.000000][    T0] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.000000][    T0] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.000000][    T0] Built 1 zonelists, mobility grouping on.  Total pages: 524288
+[    0.000000][    T0] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000][    T0] stackdepot: allocating hash table via alloc_large_system_hash
+[    0.000000][    T0] stackdepot hash table entries: 1048576 (order: 12, 16777216 bytes, linear)
+[    0.000000][    T0] software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+[    0.000000][    T0] software IO TLB: area num 1.
+[    0.000000][    T0] software IO TLB: mapped [mem 0x00000000a7d42000-0x00000000a7f42000] (2MB)
+[    0.000000][    T0] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000][    T0] allocated 4194304 bytes of page_ext
+[    0.000000][    T0] Running RCU self tests
+[    0.000000][    T0] Running RCU synchronous self tests
+[    0.000000][    T0] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000][    T0] rcu: 	RCU event tracing is enabled.
+[    0.000000][    T0] rcu: 	RCU lockdep checking is enabled.
+[    0.000000][    T0] rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=1.
+[    0.000000][    T0] rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+[    0.000000][    T0] rcu: 	RCU callback double-/use-after-free debug is enabled.
+[    0.000000][    T0] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000][    T0] 	Tracing variant of Tasks RCU enabled.
+[    0.000000][    T0] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000][    T0] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+[    0.000000][    T0] Running RCU synchronous self tests
+[    0.000000][    T0] RCU Tasks: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=1.
+[    0.000000][    T0] RCU Tasks Trace: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=1.
+[    0.000000][    T0] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000][    T0] GICv3: 256 SPIs implemented
+[    0.000000][    T0] GICv3: 0 Extended SPIs implemented
+[    0.000000][    T0] Root IRQ handler: gic_handle_irq
+[    0.000000][    T0] GICv3: GICv3 features: 16 PPIs
+[    0.000000][    T0] GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+[    0.000000][    T0] GICv3: CPU0: found redistributor 0 region 0:0x00000000080a0000
+[    0.000000][    T0] ITS [mem 0x08080000-0x0809ffff]
+[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Devices @44450000 (indirect, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Interrupt Collections @44460000 (flat, esz 8, psz 64K, shr 1)
+[    0.000000][    T0] GICv3: using LPI property table @0x0000000044470000
+[    0.000000][    T0] GICv3: CPU0: using allocated LPI pending table @0x0000000044480000
+[    0.000000][    T0] rcu: 	Offload RCU callbacks from CPUs: 0.
+[    0.000000][    T0] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000][    T0] arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+[    0.000000][    T0] clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.000002][    T0] sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+[    0.000977][    T0] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.003455][    T0] Lock dependency validator: Copyright (c) 2006 Red Hat, Inc., Ingo Molnar
+[    0.003584][    T0] ... MAX_LOCKDEP_SUBCLASSES:  8
+[    0.003946][    T0] ... MAX_LOCK_DEPTH:          48
+[    0.004051][    T0] ... MAX_LOCKDEP_KEYS:        8192
+[    0.004157][    T0] ... CLASSHASH_SIZE:          4096
+[    0.004263][    T0] ... MAX_LOCKDEP_ENTRIES:     32768
+[    0.004369][    T0] ... MAX_LOCKDEP_CHAINS:      65536
+[    0.004475][    T0] ... CHAINHASH_SIZE:          32768
+[    0.004581][    T0]  memory used by lock dependency info: 6429 kB
+[    0.004691][    T0]  memory used for stack traces: 4224 kB
+[    0.004798][    T0]  per task-struct memory footprint: 1920 bytes
+[    0.005185][    T0] Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+[    0.005366][    T0] pid_max: default: 32768 minimum: 301
+[    0.012736][    T0] LSM: initializing lsm=capability,selinux
+[    0.015556][    T0] SELinux:  Initializing.
+[    0.034125][    T0] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.034347][    T0] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.067256][    T0] Running RCU synchronous self tests
+[    0.067414][    T0] Running RCU synchronous self tests
+[    0.116673][    T1] Running RCU Tasks wait API self tests
+[    0.220760][    T1] Running RCU Tasks Trace wait API self tests
+[    0.228415][   T16] Callback from call_rcu_tasks_trace() invoked.
+[    0.229392][    T1] rcu: Hierarchical SRCU implementation.
+[    0.229499][    T1] rcu: 	Max phase no-delay instances is 1000.
+[    0.281812][    T1] EFI services will not be available.
+[    0.290350][    T1] smp: Bringing up secondary CPUs ...
+[    0.291672][    T1] smp: Brought up 1 node, 1 CPU
+[    0.291786][    T1] SMP: Total of 1 processors activated.
+[    0.291895][    T1] CPU: All CPU(s) started at EL1
+[    0.292000][    T1] CPU features: detected: Branch Target Identification
+[    0.292115][    T1] CPU features: detected: 32-bit EL0 Support
+[    0.292224][    T1] CPU features: detected: ARMv8.4 Translation Table Level
+[    0.292339][    T1] CPU features: detected: Instruction cache invalidation not required for I/D coherence
+[    0.292463][    T1] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.292588][    T1] CPU features: detected: Common not Private translations
+[    0.292703][    T1] CPU features: detected: CRC32 instructions
+[    0.292815][    T1] CPU features: detected: Data independent timing control (DIT)
+[    0.292932][    T1] CPU features: detected: E0PD
+[    0.293039][    T1] CPU features: detected: Enhanced Counter Virtualization
+[    0.293155][    T1] CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+[    0.293274][    T1] CPU features: detected: Enhanced Privileged Access Never
+[    0.294015][    T1] CPU features: detected: Enhanced Virtualization Traps
+[    0.294130][    T1] CPU features: detected: FPMR
+[    0.294237][    T1] CPU features: detected: Fine Grained Traps
+[    0.294353][    T1] CPU features: detected: Generic authentication (IMP DEF algorithm)
+[    0.294472][    T1] CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.294586][    T1] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+[    0.294704][    T1] CPU features: detected: LSE atomic instructions
+[    0.294817][    T1] CPU features: detected: Memory Copy and Memory Set instructions
+[    0.294936][    T1] CPU features: detected: Privileged Access Never
+[    0.295049][    T1] CPU features: detected: RAS Extension Support
+[    0.295161][    T1] CPU features: detected: Random Number Generator
+[    0.295274][    T1] CPU features: detected: Speculation barrier (SB)
+[    0.295387][    T1] CPU features: detected: Stage-2 Force Write-Back
+[    0.295502][    T1] CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+[    0.295622][    T1] CPU features: detected: TLB range maintenance instructions
+[    0.295738][    T1] CPU features: detected: WFx with timeout
+[    0.295850][    T1] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.295968][    T1] CPU features: detected: Scalable Vector Extension
+[    0.296605][    T1] alternatives: applying system-wide alternatives
+[    0.301635][    T1] CPU features: detected: Hardware dirty bit management on CPU0
+[    0.301760][    T1] SVE: maximum available vector length 256 bytes per vector
+[    0.301877][    T1] SVE: default vector length 64 bytes per vector
+[    0.312267][    T1] Memory: 1632080K/2097152K available (14912K kernel code, 8700K rwdata, 5984K rodata, 3392K init, 20197K bss, 386860K reserved, 65536K cma-reserved)
+[    0.567811][    T1] Running RCU synchronous self tests
+[    0.568142][    T1] Running RCU synchronous self tests
+[    0.662999][    T1] DMA-API: preallocated 65536 debug entries
+[    0.663110][    T1] DMA-API: debugging enabled by kernel config
+[    0.663233][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.663568][    T1] futex hash table entries: 256 (order: 3, 32768 bytes, linear)
+[    0.676852][   T15] Callback from call_rcu_tasks() invoked.
+[    0.915859][    T1] 19408 pages in range for non-PLT usage
+[    0.915911][    T1] 510928 pages in range for PLT usage
+[    0.925181][    T1] pinctrl core: initialized pinctrl subsystem
+[    0.976673][    T1] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    1.035512][    T1] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+[    1.039571][    T1] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    1.043491][    T1] audit: initializing netlink subsys (disabled)
+[    1.048671][   T27] audit: type=2000 audit(1.000:1): state=initialized audit_enabled=0 res=1
+[    1.077239][    T1] thermal_sys: Registered thermal governor 'step_wise'
+[    1.078647][    T1] cpuidle: using governor menu
+[    1.090417][    T1] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    1.090750][    T1] ASID allocator initialised with 65536 entries
+[    1.102126][    T1] Serial: AMBA PL011 UART driver
+[    1.401511][    T1] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+[    1.401976][    T1] printk: legacy console [ttyAMA0] enabled
+[    1.401976][    T1] printk: legacy console [ttyAMA0] enabled
+[    1.403367][    T1] printk: legacy bootconsole [pl11] disabled
+[    1.403367][    T1] printk: legacy bootconsole [pl11] disabled
+[    1.672009][    T1] iommu: Default domain type: Translated
+[    1.672156][    T1] iommu: DMA domain TLB invalidation policy: strict mode
+[    1.697520][    T1] pps_core: LinuxPPS API ver. 1 registered
+[    1.697652][    T1] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <email>
+[    1.721702][    T1] FPGA manager framework
+[    1.812457][    T1] clocksource: Switched to clocksource arch_sys_counter
+[    2.322189][    T1] VFS: Disk quotas dquot_6.6.0
+[    2.323503][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    2.391549][    T1] NET: Registered PF_INET protocol family
+[    2.395402][    T1] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    2.423516][    T1] tcp_listen_portaddr_hash hash table entries: 1024 (order: 4, 73728 bytes, linear)
+[    2.426408][    T1] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    2.428274][    T1] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    2.451788][    T1] TCP bind hash table entries: 16384 (order: 9, 2359296 bytes, linear)
+[    2.473141][    T1] TCP: Hash tables configured (established 16384 bind 16384)
+[    2.477835][    T1] UDP hash table entries: 1024 (order: 5, 163840 bytes, linear)
+[    2.481524][    T1] UDP-Lite hash table entries: 1024 (order: 5, 163840 bytes, linear)
+[    2.487387][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    2.489315][    T1] PCI: CLS 0 bytes, default 64
+[    2.522944][   T31] Unpacking initramfs...
+[    2.607860][    T1] Initialise system trusted keyrings
+[    2.619639][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
+[    3.045831][    T1] Key type asymmetric registered
+[    3.046169][    T1] Asymmetric key parser 'x509' registered
+[    3.050928][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+[    3.051186][    T1] io scheduler mq-deadline registered
+[    3.051334][    T1] io scheduler kyber registered
+[    3.057787][    T1] io scheduler bfq registered
+[    3.155260][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    3.202500][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    3.203065][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    3.203836][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    3.209555][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    3.210407][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    4.095105][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    4.119923][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    4.125481][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    4.125724][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    4.125934][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    4.126148][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    4.127042][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    4.151305][    T1] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[    4.151655][    T1] pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
+[    4.151925][    T1] pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
+[    4.152194][    T1] pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
+[    4.157561][    T1] pci 0000:00:02.0: enabling Extended Tags
+[    4.191829][    T1] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[    4.192092][    T1] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[    4.198922][    T1] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[    4.199546][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    4.199702][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    4.199863][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    4.520062][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    5.443926][    T1] loop: module loaded
+[    5.566655][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+[    5.567096][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:08 UTC (1767225608)
+[    5.612043][   T31] Freeing initrd memory: 1884K
+[    5.643701][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    5.646889][   T11] watchdog: NMI not fully supported
+[    5.647122][   T11] watchdog: Hard watchdog permanently disabled
+[    5.659000][    T1] NET: Registered PF_PACKET protocol family
+[    5.659770][    T1] Key type dns_resolver registered
+[    6.367912][    T1] registered taskstats version 1
+[    6.371945][    T1] Loading compiled-in X.509 certificates
+[    7.046764][    T1] kmemleak: Kernel memory leak detector initialized (mem pool available: 15786)
+[    7.046923][    T1] page_owner is disabled
+[    7.083005][    T1] clk: Disabling unused clocks
+[    7.125959][    T1] Freeing unused kernel memory: 3392K
+[    7.126631][    T1] Run /init as init process
+[    7.126757][    T1]   with arguments:
+[    7.126884][    T1]     /init
+[    7.127009][    T1]   with environment:
+[    7.127136][    T1]     HOME=/
+[    7.127262][    T1]     TERM=linux
+psl-init: start: uptime=9.78s kernel=6.12.58-stageb-debug console=ttyAMA0
+psl-init: cmdline: console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps cma=64M
+psl-init: settings: mdev=daemon pid=81 randomize_va_space=0
+psl-init: loading modules from /modules/modules.list
+[   11.474809][    T1] psl-init: >>> insmod 1 rpmsg_ns.ko 
+psl-init: insmod 1 rpmsg_ns.ko rc=0 OK
+[   14.527684][    T1] psl-init: >>> insmod 2 psl_virtio_rpmsg_bus.ko 
+[   14.711815][  T115] psl_virtio_rpmsg_bus: loading out-of-tree module taints kernel.
+psl-init: insmod 2 psl_virtio_rpmsg_bus.ko rc=0 OK
+[   16.465178][    T1] psl-init: >>> insmod 3 psl_vivian_pci.ko 
+[   16.684894][  T126] psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
+[   16.990078][  T126] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[   17.172196][  T126] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+psl-init: insmod 3 psl_vivian_pci.ko rc=0 OK
+[   19.130131][    T1] psl-init: >>> insmod 4 psl_vivian_mbox.ko 
+[   19.445147][  T147] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[   19.896907][  T153] psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
+[   19.923051][   T11] psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000b9880000 n 254 esz 32 on (2,2)
+[   19.933189][  T153] psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
+[   19.936838][   T11] psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
+psl-init: insmod 4 psl_vivian_mbox.ko rc=0 OK
+[   21.139620][    T1] psl-init: >>> insmod 5 psl_liteipc.ko 
+[   21.374544][  T170] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+psl-init: insmod 5 psl_liteipc.ko rc=0 OK
+[   23.171598][    T1] psl-init: >>> insmod 6 psl_vivian_virtio.ko 
+[   23.590992][  T182] psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (mainline target, rpmsg bus psl_virtio_rpmsg_bus, buffer 1024)
+[   23.595759][  T186] psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[   23.617555][  T186] psl_virtio_rpmsg_bus virtio0: rpmsg buffer size 1024 (transport config)
+[   23.662749][  T186] psl_virtio_rpmsg_bus virtio0: rpmsg host is online
+[   23.687023][  T186] psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
+psl-init: insmod 6 psl_vivian_virtio.ko rc=0 OK
+[   25.380718][    T1] psl-init: >>> insmod 7 psl_literpc.ko 
+[   25.650886][  T198] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+[   25.664650][  T198] psl_literpc: registered (mainline target, channel rpmsg_chrdev:A55)
+psl-init: insmod 7 psl_literpc.ko rc=0 OK
+[   27.529960][    T1] psl-init: >>> insmod 8 psl_litequeue.ko 
+[   27.811185][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+[   27.944738][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
+psl-init: insmod 8 psl_litequeue.ko rc=0 OK
+[   29.866610][    T1] psl-init: >>> insmod 9 psl_vivian_testctl.ko 
+[   30.066370][  T224] psl_vivian_testctl: ready (psl stack, mainline target)
+psl-init: insmod 9 psl_vivian_testctl.ko rc=0 OK
+[   31.797055][    T1] psl-init: >>> insmod 10 psl_dw_edma.ko 
+psl-init: insmod 10 psl_dw_edma.ko rc=0 OK
+[   33.933127][    T1] psl-init: >>> insmod 11 psl_vivian_hdma.ko 
+[   34.724197][  T247] psl_vivian_pci 0000:00:02.0: MSI data 0x00000000 | vector (multi-MSI: one message for all vectors)
+[   34.740520][  T247] psl_vivian_hdma psl_vivian.hdma.0: HDMA: 3 write + 3 read channels, 6 MSI vector(s), LL at bus 0x8006400000 / 0x8006480000
+psl-init: insmod 11 psl_vivian_hdma.ko rc=0 OK
+[   36.427992][    T1] psl-init: >>> insmod 12 psl_hdma_test.ko 
+psl-init: insmod 12 psl_hdma_test.ko rc=0 OK
+psl-init: modules: 12 tried, 12 ok, 0 failed
+psl-init: running /payload/run.sh
+[   39.116682][    T1] psl-init: >>> payload start
+-----BEGIN PSL PAYLOAD-----
+b6-hdma: start uptime=39.16 params: LIFECYCLE=1 
+b6-hdma: klog: [   31.797055][    T1] psl-init: >>> insmod 10 psl_dw_edma.ko 
+b6-hdma: klog: [   33.933127][    T1] psl-init: >>> insmod 11 psl_vivian_hdma.ko 
+b6-hdma: klog: [   34.740520][  T247] psl_vivian_hdma psl_vivian.hdma.0: HDMA: 3 write + 3 read channels, 6 MSI vector(s), LL at bus 0x8006400000 / 0x8006480000
+b6-hdma: klog: [   36.427992][    T1] psl-init: >>> insmod 12 psl_hdma_test.ko 
+b6-hdma: auxiliary device: psl_vivian.hdma.0 
+b6-hdma: dma channels: dma0chan0 dma0chan1 dma0chan2 dma0chan3 dma0chan4 dma0chan5 
+b6-hdma: dmaengine: dma0 (0000:00:02.0): number of channels: 6
+b6-hdma: irq: 17: 0 ITS-PCI-MSI-0000:00:02.0 0 Edge dw-edma-core:0000:00:02.0
+b6-hdma: irq: 18: 0 ITS-PCI-MSI-0000:00:02.0 1 Edge dw-edma-core:0000:00:02.0
+b6-hdma: irq: 19: 0 ITS-PCI-MSI-0000:00:02.0 2 Edge dw-edma-core:0000:00:02.0
+b6-hdma: irq: 22: 0 ITS-PCI-MSI-0000:00:02.0 5 Edge dw-edma-core:0000:00:02.0
+b6-hdma: irq: 23: 0 ITS-PCI-MSI-0000:00:02.0 6 Edge dw-edma-core:0000:00:02.0
+b6-hdma: irq: 24: 0 ITS-PCI-MSI-0000:00:02.0 7 Edge dw-edma-core:0000:00:02.0
+b6-hdma: vector 0 owner psl_vivian_hdma
+b6-hdma: vector 1 owner psl_vivian_hdma
+b6-hdma: vector 2 owner psl_vivian_hdma
+b6-hdma: vector 5 owner psl_vivian_hdma
+b6-hdma: vector 6 owner psl_vivian_hdma
+b6-hdma: vector 7 owner psl_vivian_hdma
+b6-hdma: debugfs dmaengine: 0000:00:02.0 summary 
+b6-hdma: sim_ctl after 0 polls; x-hdma-state: simctl: x-hdma-state -> ret=0 reply=ok
+b6-hdma: engine: present
+[   41.400027][  T288] psl_hdma_test: hdma-test: INFO tag=h2-h2d-4k job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   41.400141][  T288] psl_hdma_test: hdma-test: RESULT tag=h2-h2d-4k job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=1 status=ok crc=0x345f4a5d verify=skip
+[   41.401231][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h2-h2d-4k total=1 ok=1 failed=0
+[   41.875549][  T288] psl_hdma_test: hdma-test: INFO tag=h3-d2h-4k job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   41.875732][  T288] psl_hdma_test: hdma-test: RESULT tag=h3-d2h-4k job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=1 status=ok crc=0x345f4a5d verify=ok
+[   41.875916][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h3-d2h-4k total=1 ok=1 failed=0
+[   42.239506][  T288] psl_hdma_test: hdma-test: INFO tag=h3-d2h-pre job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   42.239689][  T288] psl_hdma_test: hdma-test: RESULT tag=h3-d2h-pre job=0 iter=0 dir=d2h len=4096 remote=0x210c00000 seed=77 status=ok crc=0x85f10404 verify=ok
+[   42.239874][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h3-d2h-pre total=1 ok=1 failed=0
+[   42.491699][  T288] psl_hdma_test: hdma-test: INFO tag=h4-vmalloc-64k job=0 iter=0 dir=h2d chan=dma0chan3 segs=16 buf=vmalloc
+[   42.491883][  T288] psl_hdma_test: hdma-test: RESULT tag=h4-vmalloc-64k job=0 iter=0 dir=h2d len=65536 remote=0x210b00000 seed=2 status=ok crc=0x68e75461 verify=skip
+[   42.492076][  T288] psl_hdma_test: hdma-test: INFO tag=h4-vmalloc-64k job=0 iter=0 dir=d2h chan=dma0chan0 segs=16 buf=vmalloc
+[   42.492284][  T288] psl_hdma_test: hdma-test: RESULT tag=h4-vmalloc-64k job=0 iter=0 dir=d2h len=65536 remote=0x210b00000 seed=2 status=ok crc=0x68e75461 verify=ok
+[   42.493635][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h4-vmalloc-64k total=2 ok=2 failed=0
+[   43.719960][  T288] psl_hdma_test: hdma-test: INFO tag=h5-multichunk job=0 iter=0 dir=h2d chan=dma0chan3 segs=1400 buf=kmalloc
+[   43.720145][  T288] psl_hdma_test: hdma-test: RESULT tag=h5-multichunk job=0 iter=0 dir=h2d len=89600 remote=0x210b00000 seed=3 status=ok crc=0xe4eddbf0 verify=skip
+[   43.720338][  T288] psl_hdma_test: hdma-test: INFO tag=h5-multichunk job=0 iter=0 dir=d2h chan=dma0chan0 segs=1400 buf=kmalloc
+[   43.720675][  T288] psl_hdma_test: hdma-test: RESULT tag=h5-multichunk job=0 iter=0 dir=d2h len=89600 remote=0x210b00000 seed=3 status=ok crc=0xe4eddbf0 verify=ok
+[   43.720862][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h5-multichunk total=2 ok=2 failed=0
+[   44.655883][  T288] psl_hdma_test: hdma-test: INFO tag=odd-1 job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   44.656066][  T288] psl_hdma_test: hdma-test: RESULT tag=odd-1 job=0 iter=0 dir=h2d len=1 remote=0x210b00000 seed=4 status=ok crc=0x8cdc1683 verify=skip
+[   44.656254][  T288] psl_hdma_test: hdma-test: INFO tag=odd-1 job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   44.656639][  T288] psl_hdma_test: hdma-test: RESULT tag=odd-1 job=0 iter=0 dir=d2h len=1 remote=0x210b00000 seed=4 status=ok crc=0x8cdc1683 verify=ok
+[   44.656821][  T288] psl_hdma_test: hdma-test: SUMMARY tag=odd-1 total=2 ok=2 failed=0
+[   44.866459][  T288] psl_hdma_test: hdma-test: INFO tag=odd-4097 job=0 iter=0 dir=h2d chan=dma0chan3 segs=2 buf=vmalloc
+[   44.866641][  T288] psl_hdma_test: hdma-test: RESULT tag=odd-4097 job=0 iter=0 dir=h2d len=4097 remote=0x210b00000 seed=5 status=ok crc=0xd0193daf verify=skip
+[   44.866830][  T288] psl_hdma_test: hdma-test: INFO tag=odd-4097 job=0 iter=0 dir=d2h chan=dma0chan0 segs=2 buf=vmalloc
+[   44.867035][  T288] psl_hdma_test: hdma-test: RESULT tag=odd-4097 job=0 iter=0 dir=d2h len=4097 remote=0x210b00000 seed=5 status=ok crc=0xd0193daf verify=ok
+[   44.867219][  T288] psl_hdma_test: hdma-test: SUMMARY tag=odd-4097 total=2 ok=2 failed=0
+[   45.027880][  T288] psl_hdma_test: hdma-test: INFO tag=big-1m job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.028062][  T288] psl_hdma_test: hdma-test: RESULT tag=big-1m job=0 iter=0 dir=h2d len=1048576 remote=0x210b00000 seed=6 status=ok crc=0x0879de92 verify=skip
+[   45.028251][  T288] psl_hdma_test: hdma-test: INFO tag=big-1m job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.028608][  T288] psl_hdma_test: hdma-test: RESULT tag=big-1m job=0 iter=0 dir=d2h len=1048576 remote=0x210b00000 seed=6 status=ok crc=0x0879de92 verify=ok
+[   45.028791][  T288] psl_hdma_test: hdma-test: SUMMARY tag=big-1m total=2 ok=2 failed=0
+[   45.552680][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.552862][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=7 status=ok crc=0x5f0c6f93 verify=skip
+[   45.553050][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.553254][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=7 status=ok crc=0x5f0c6f93 verify=ok
+[   45.553442][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=1 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.553645][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=1 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+[   45.553833][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=1 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.554038][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=1 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+[   45.554226][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.554429][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=2 dir=h2d len=4096 remote=0x210b00000 seed=9 status=ok crc=0x2b6c0359 verify=skip
+[   45.554618][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=2 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.554822][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=2 dir=d2h len=4096 remote=0x210b00000 seed=9 status=ok crc=0x2b6c0359 verify=ok
+[   45.555010][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.555213][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=3 dir=h2d len=4096 remote=0x210b00000 seed=10 status=ok crc=0xde16d162 verify=skip
+[   45.555402][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=3 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.555606][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=3 dir=d2h len=4096 remote=0x210b00000 seed=10 status=ok crc=0xde16d162 verify=ok
+[   45.555795][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=4 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.555999][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=4 dir=h2d len=4096 remote=0x210b00000 seed=11 status=ok crc=0xae3df689 verify=skip
+[   45.556187][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=4 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.557236][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=4 dir=d2h len=4096 remote=0x210b00000 seed=11 status=ok crc=0xae3df689 verify=ok
+[   45.557424][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=5 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.557628][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=5 dir=h2d len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=skip
+[   45.557816][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=5 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.558021][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=5 dir=d2h len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=ok
+[   45.558209][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=6 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.558413][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=6 dir=h2d len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=skip
+[   45.558601][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=6 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.558806][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=6 dir=d2h len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=ok
+[   45.558994][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=7 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.559198][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=7 dir=h2d len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=skip
+[   45.559386][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=7 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.559591][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=7 dir=d2h len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=ok
+[   45.559779][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=8 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.559983][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=8 dir=h2d len=4096 remote=0x210b00000 seed=15 status=ok crc=0x91fea430 verify=skip
+[   45.560171][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=8 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.560499][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=8 dir=d2h len=4096 remote=0x210b00000 seed=15 status=ok crc=0x91fea430 verify=ok
+[   45.560687][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=9 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.560891][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=9 dir=h2d len=4096 remote=0x210b00000 seed=16 status=ok crc=0xa7ca4265 verify=skip
+[   45.561079][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=9 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.561284][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=9 dir=d2h len=4096 remote=0x210b00000 seed=16 status=ok crc=0xa7ca4265 verify=ok
+[   45.561472][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=10 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.561677][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=10 dir=h2d len=4096 remote=0x210b00000 seed=17 status=ok crc=0xe613df0c verify=skip
+[   45.561865][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=10 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.562071][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=10 dir=d2h len=4096 remote=0x210b00000 seed=17 status=ok crc=0xe613df0c verify=ok
+[   45.562259][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=11 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.562464][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=11 dir=h2d len=4096 remote=0x210b00000 seed=18 status=ok crc=0x7fb4c973 verify=skip
+[   45.562653][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=11 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.562858][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=11 dir=d2h len=4096 remote=0x210b00000 seed=18 status=ok crc=0x7fb4c973 verify=ok
+[   45.563046][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=12 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.563251][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=12 dir=h2d len=4096 remote=0x210b00000 seed=19 status=ok crc=0x46534f8e verify=skip
+[   45.563440][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=12 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.563645][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=12 dir=d2h len=4096 remote=0x210b00000 seed=19 status=ok crc=0x46534f8e verify=ok
+[   45.563834][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=13 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.564038][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=13 dir=h2d len=4096 remote=0x210b00000 seed=20 status=ok crc=0x44b392b4 verify=skip
+[   45.564227][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=13 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.564553][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=13 dir=d2h len=4096 remote=0x210b00000 seed=20 status=ok crc=0x44b392b4 verify=ok
+[   45.564742][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=14 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.564946][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=14 dir=h2d len=4096 remote=0x210b00000 seed=21 status=ok crc=0x73e86cda verify=skip
+[   45.565135][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=14 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.565340][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=14 dir=d2h len=4096 remote=0x210b00000 seed=21 status=ok crc=0x73e86cda verify=ok
+[   45.565529][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=15 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.565734][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=15 dir=h2d len=4096 remote=0x210b00000 seed=22 status=ok crc=0x1c84932a verify=skip
+[   45.565922][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=15 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.566128][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=15 dir=d2h len=4096 remote=0x210b00000 seed=22 status=ok crc=0x1c84932a verify=ok
+[   45.566311][  T288] psl_hdma_test: hdma-test: SUMMARY tag=rep-16 total=32 ok=32 failed=0
+[   45.671436][  T288] psl_hdma_test: hdma-test: INFO tag=chan-0 job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   45.671618][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-0 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+[   45.671806][  T288] psl_hdma_test: hdma-test: INFO tag=chan-0 job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   45.672010][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-0 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+[   45.672193][  T288] psl_hdma_test: hdma-test: SUMMARY tag=chan-0 total=2 ok=2 failed=0
+[   45.773145][  T288] psl_hdma_test: hdma-test: INFO tag=chan-1 job=0 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+[   45.773327][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-1 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+[   45.773515][  T288] psl_hdma_test: hdma-test: INFO tag=chan-1 job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+[   45.773720][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-1 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+[   45.773902][  T288] psl_hdma_test: hdma-test: SUMMARY tag=chan-1 total=2 ok=2 failed=0
+[   45.875006][  T288] psl_hdma_test: hdma-test: INFO tag=chan-2 job=0 iter=0 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+[   45.875188][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-2 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+[   45.875376][  T288] psl_hdma_test: hdma-test: INFO tag=chan-2 job=0 iter=0 dir=d2h chan=dma0chan2 segs=1 buf=kmalloc
+[   45.875580][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-2 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+[   45.875763][  T288] psl_hdma_test: hdma-test: SUMMARY tag=chan-2 total=2 ok=2 failed=0
+[   46.001127][  T288] psl_hdma_test: hdma-test: INFO tag=h6-prefill job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   46.001309][  T288] psl_hdma_test: hdma-test: RESULT tag=h6-prefill job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=9 status=ok crc=0x68248407 verify=skip
+[   46.001499][  T288] psl_hdma_test: hdma-test: INFO tag=h6-prefill job=1 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+[   46.001706][  T288] psl_hdma_test: hdma-test: RESULT tag=h6-prefill job=1 iter=0 dir=h2d len=8192 remote=0x210b02000 seed=65545 status=ok crc=0x801f22e8 verify=skip
+[   46.001891][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h6-prefill total=2 ok=2 failed=0
+[   46.213597][  T288] psl_hdma_test: hdma-test: INFO tag=h6-bidir job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   46.213780][  T288] psl_hdma_test: hdma-test: RESULT tag=h6-bidir job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=9 status=ok crc=0x68248407 verify=skip
+[   46.213969][  T288] psl_hdma_test: hdma-test: INFO tag=h6-bidir job=1 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   46.214175][  T288] psl_hdma_test: hdma-test: RESULT tag=h6-bidir job=1 iter=0 dir=d2h len=8192 remote=0x210b02000 seed=65545 status=ok crc=0x801f22e8 verify=ok
+[   46.214359][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h6-bidir total=2 ok=2 failed=0
+[   46.486884][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   46.487067][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=10 status=ok crc=0xde16d162 verify=skip
+[   46.487256][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=0 iter=1 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   46.487461][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=0 iter=1 dir=h2d len=4096 remote=0x210b00000 seed=11 status=ok crc=0xae3df689 verify=skip
+[   46.487650][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=0 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   46.487856][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=0 iter=2 dir=h2d len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=skip
+[   46.488045][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=0 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   46.488251][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=0 iter=3 dir=h2d len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=skip
+[   46.489315][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=1 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+[   46.489521][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=1 iter=0 dir=h2d len=4096 remote=0x210b01000 seed=65546 status=ok crc=0x32723ad0 verify=skip
+[   46.489711][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=1 iter=1 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+[   46.489918][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=1 iter=1 dir=h2d len=4096 remote=0x210b01000 seed=65547 status=ok crc=0xf0805e9d verify=skip
+[   46.490107][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=1 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   46.490314][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=1 iter=2 dir=h2d len=4096 remote=0x210b01000 seed=65548 status=ok crc=0x2f4c0f82 verify=skip
+[   46.490503][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=1 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   46.490710][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=1 iter=3 dir=h2d len=4096 remote=0x210b01000 seed=65549 status=ok crc=0x4578236c verify=skip
+[   46.490900][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=2 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+[   46.491107][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=2 iter=0 dir=h2d len=4096 remote=0x210b02000 seed=131082 status=ok crc=0x71b9bff9 verify=skip
+[   46.491296][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=2 iter=1 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+[   46.491503][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=2 iter=1 dir=h2d len=4096 remote=0x210b02000 seed=131083 status=ok crc=0x34c9c64b verify=skip
+[   46.491693][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=2 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   46.491900][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=2 iter=2 dir=h2d len=4096 remote=0x210b02000 seed=131084 status=ok crc=0x7343eb64 verify=skip
+[   46.492090][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=2 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   46.492297][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=2 iter=3 dir=h2d len=4096 remote=0x210b02000 seed=131085 status=ok crc=0x2eed5f08 verify=skip
+[   46.497282][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=3 iter=0 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+[   46.497489][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=3 iter=0 dir=h2d len=4096 remote=0x210b03000 seed=196618 status=ok crc=0xd9bb6f7e verify=skip
+[   46.497679][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=3 iter=1 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+[   46.497886][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=3 iter=1 dir=h2d len=4096 remote=0x210b03000 seed=196619 status=ok crc=0x42f0ce84 verify=skip
+[   46.498076][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=3 iter=2 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+[   46.498283][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=3 iter=2 dir=h2d len=4096 remote=0x210b03000 seed=196620 status=ok crc=0xfe56c672 verify=skip
+[   46.498472][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=3 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   46.498680][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=3 iter=3 dir=h2d len=4096 remote=0x210b03000 seed=196621 status=ok crc=0xcd631d3d verify=skip
+[   46.498864][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h7-4jobs total=16 ok=16 failed=0
+[   46.749032][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs-rd job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   46.749215][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs-rd job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=ok
+[   46.749406][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs-rd job=1 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   46.749612][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs-rd job=1 iter=0 dir=d2h len=4096 remote=0x210b01000 seed=65549 status=ok crc=0x4578236c verify=ok
+[   46.749803][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs-rd job=2 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   46.750011][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs-rd job=2 iter=0 dir=d2h len=4096 remote=0x210b02000 seed=131085 status=ok crc=0x2eed5f08 verify=ok
+[   46.750201][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs-rd job=3 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   46.750409][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs-rd job=3 iter=0 dir=d2h len=4096 remote=0x210b03000 seed=196621 status=ok crc=0xcd631d3d verify=ok
+b6-hdma: common done uptime=46.95 state: simctl: x-hdma-state -> ret=0 reply=ok wr0:30/30/0 rd0:35/35/0 wr1:1/1/0 rd1:6/6/0 wr2:1/1/0 rd2:4/4/0
+b6-hdma: abort rd0: simctl: x-hdma-abort 0 rd 1 -> ret=0 reply=ok 1
+[   46.750595][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h7-4jobs-rd total=4 ok=4 failed=0
+[   47.637173][  T288] psl_hdma_test: hdma-test: INFO tag=h8-abort-h2d job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   47.637357][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-abort-h2d job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=11 status=aborted crc=0x00000000 verify=skip
+[   47.637543][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h8-abort-h2d total=1 ok=0 failed=1
+[   47.737264][  T288] psl_hdma_test: hdma-test: INFO tag=h8-after-h2d job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   47.737449][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-after-h2d job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=skip
+[   47.737640][  T288] psl_hdma_test: hdma-test: INFO tag=h8-after-h2d job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   47.737847][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-after-h2d job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=ok
+b6-hdma: abort wr1: simctl: x-hdma-abort 1 wr 1 -> ret=0 reply=ok 1
+[   47.738033][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h8-after-h2d total=2 ok=2 failed=0
+[   48.012992][  T288] psl_hdma_test: hdma-test: INFO tag=h8-abort-d2h job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+[   48.013176][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-abort-d2h job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=12 status=aborted crc=0x00000000 verify=skip
+[   48.013362][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h8-abort-d2h total=1 ok=0 failed=1
+[   48.116602][  T288] psl_hdma_test: hdma-test: INFO tag=h8-after-d2h job=0 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+[   48.116787][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-after-d2h job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=skip
+[   48.116978][  T288] psl_hdma_test: hdma-test: INFO tag=h8-after-d2h job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+[   48.117185][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-after-d2h job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=ok
+b6-hdma: unbind psl_vivian.hdma.0 rc=0 left: '' channels: ''
+[   48.117370][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h8-after-d2h total=2 ok=2 failed=0
+[   49.015881][  T288] psl_vivian_pci 0000:00:02.0: MSI data 0x00000000 | vector (multi-MSI: one message for all vectors)
+[   49.016544][  T288] psl_vivian_hdma psl_vivian.hdma.0: HDMA: 3 write + 3 read channels, 6 MSI vector(s), LL at bus 0x8006400000 / 0x8006480000
+b6-hdma: bind psl_vivian.hdma.0 rc=0 now: 'psl_vivian.hdma.0 ' channels: 'dma0chan0 dma0chan1 dma0chan2 dma0chan3 dma0chan4 dma0chan5 '
+[   49.359725][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   49.359815][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=20 status=ok crc=0x19a0fa62 verify=skip
+[   49.360006][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   49.360214][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=0 iter=0 dir=d2h len=8192 remote=0x210b00000 seed=20 status=ok crc=0x19a0fa62 verify=ok
+[   49.361894][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=1 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   49.362101][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=1 iter=0 dir=h2d len=8192 remote=0x210b02000 seed=65556 status=ok crc=0xcd06b630 verify=skip
+[   49.362293][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=1 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+[   49.362502][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=1 iter=0 dir=d2h len=8192 remote=0x210b02000 seed=65556 status=ok crc=0xcd06b630 verify=ok
+[   49.362694][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=2 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+[   49.362902][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=2 iter=0 dir=h2d len=8192 remote=0x210b04000 seed=131092 status=ok crc=0xd7b05b07 verify=skip
+[   49.363094][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=2 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   49.363304][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=2 iter=0 dir=d2h len=8192 remote=0x210b04000 seed=131092 status=ok crc=0xd7b05b07 verify=ok
+[   49.363490][  T288] psl_hdma_test: hdma-test: SUMMARY tag=lc-aux-rebind total=6 ok=6 failed=0
+[   49.741020][  T288] psl_litequeue psl_vivian.lq.16: LiteQueue offline
+[   50.726654][  T288] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+[   50.832339][  T288] psl_vivian_virtio psl_vivian.virtio.16: removed (0xa55 1, ignored 0, rejected tables 0, kicks 41, kick errors 0)
+[   50.859540][  T288] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 1, unmatched 0)
+[   51.278184][  T288] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake done)
+[   51.575775][  T288] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+b6-hdma: unbind 0000:00:02.0 rc=0 left: '' channels: ''
+[   52.875515][  T288] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+[   53.054755][  T288] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+[   53.061608][  T288] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+[   53.101647][  T288] psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (mainline target, rpmsg bus psl_virtio_rpmsg_bus, buffer 1024)
+[   53.128294][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+[   53.133951][  T288] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+[   53.457692][  T288] psl_vivian_pci 0000:00:02.0: MSI data 0x00000000 | vector (multi-MSI: one message for all vectors)
+[   53.458116][  T288] psl_vivian_hdma psl_vivian.hdma.0: HDMA: 3 write + 3 read channels, 6 MSI vector(s), LL at bus 0x8006400000 / 0x8006480000
+b6-hdma: bind 0000:00:02.0 rc=0
+[   53.498226][  T508] psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
+[   53.523587][   T11] psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000b9880000 n 254 esz 32 on (2,2)
+[   53.533187][  T508] psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
+[   53.537384][   T11] psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
+b6-hdma: hdma devices after 0 polls: 'psl_vivian.hdma.0 ' channels: 'dma0chan0 dma0chan1 dma0chan2 dma0chan3 dma0chan4 dma0chan5 ' uptime=53.79
+[   53.999843][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   53.999932][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=21 status=ok crc=0x6496c4e2 verify=skip
+[   54.000124][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+[   54.000332][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=0 iter=0 dir=d2h len=8192 remote=0x210b00000 seed=21 status=ok crc=0x6496c4e2 verify=ok
+[   54.000641][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=1 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   54.000848][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=1 iter=0 dir=h2d len=8192 remote=0x210b02000 seed=65557 status=ok crc=0x34eb6bb7 verify=skip
+[   54.001040][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=1 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   54.001249][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=1 iter=0 dir=d2h len=8192 remote=0x210b02000 seed=65557 status=ok crc=0x34eb6bb7 verify=ok
+[   54.001440][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=2 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+[   54.001649][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=2 iter=0 dir=h2d len=8192 remote=0x210b04000 seed=131093 status=ok crc=0x9a05a567 verify=skip
+[   54.001841][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=2 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+[   54.002050][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=2 iter=0 dir=d2h len=8192 remote=0x210b04000 seed=131093 status=ok crc=0x9a05a567 verify=ok
+[   54.002236][  T288] psl_hdma_test: hdma-test: SUMMARY tag=lc-pci-rebind total=6 ok=6 failed=0
+[   54.534649][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
+[   54.541645][  T515] psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[   54.568497][  T515] psl_virtio_rpmsg_bus virtio0: rpmsg buffer size 1024 (transport config)
+[   54.618166][  T515] psl_virtio_rpmsg_bus virtio0: rpmsg host is online
+[   54.664998][  T515] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+[   54.669694][  T515] psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
+[   54.722145][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind-chunks job=0 iter=0 dir=h2d chan=dma0chan3 segs=1400 buf=kmalloc
+[   54.722236][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind-chunks job=0 iter=0 dir=h2d len=89600 remote=0x210b00000 seed=22 status=ok crc=0x3e153388 verify=skip
+[   54.722432][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind-chunks job=0 iter=0 dir=d2h chan=dma0chan0 segs=1400 buf=kmalloc
+[   54.722644][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind-chunks job=0 iter=0 dir=d2h len=89600 remote=0x210b00000 seed=22 status=ok crc=0x3e153388 verify=ok
+b6-hdma: own done uptime=54.78
+b6-hdma: irq: 17: 4 ITS-PCI-MSI-0000:00:02.0 0 Edge dw-edma-core:0000:00:02.0
+b6-hdma: irq: 18: 1 ITS-PCI-MSI-0000:00:02.0 1 Edge dw-edma-core:0000:00:02.0
+b6-hdma: irq: 19: 0 ITS-PCI-MSI-0000:00:02.0 2 Edge dw-edma-core:0000:00:02.0
+b6-hdma: irq: 22: 5 ITS-PCI-MSI-0000:00:02.0 5 Edge dw-edma-core:0000:00:02.0
+b6-hdma: irq: 23: 0 ITS-PCI-MSI-0000:00:02.0 6 Edge dw-edma-core:0000:00:02.0
+b6-hdma: irq: 24: 0 ITS-PCI-MSI-0000:00:02.0 7 Edge dw-edma-core:0000:00:02.0
+b6-hdma: kmemleak report: 0 lines
+b6-hdma: BEGIN info
+hdma-test: INFO tag=h2-h2d-4k job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h3-d2h-4k job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=h3-d2h-pre job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=h4-vmalloc-64k job=0 iter=0 dir=h2d chan=dma0chan3 segs=16 buf=vmalloc
+hdma-test: INFO tag=h4-vmalloc-64k job=0 iter=0 dir=d2h chan=dma0chan0 segs=16 buf=vmalloc
+hdma-test: INFO tag=h5-multichunk job=0 iter=0 dir=h2d chan=dma0chan3 segs=1400 buf=kmalloc
+hdma-test: INFO tag=h5-multichunk job=0 iter=0 dir=d2h chan=dma0chan0 segs=1400 buf=kmalloc
+hdma-test: INFO tag=odd-1 job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=odd-1 job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=odd-4097 job=0 iter=0 dir=h2d chan=dma0chan3 segs=2 buf=vmalloc
+hdma-test: INFO tag=odd-4097 job=0 iter=0 dir=d2h chan=dma0chan0 segs=2 buf=vmalloc
+hdma-test: INFO tag=big-1m job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=big-1m job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=1 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=1 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=2 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=3 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=4 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=4 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=5 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=5 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=6 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=6 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=7 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=7 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=8 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=8 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=9 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=9 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=10 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=10 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=11 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=11 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=12 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=12 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=13 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=13 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=14 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=14 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=15 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=rep-16 job=0 iter=15 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=chan-0 job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=chan-0 job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=chan-1 job=0 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+hdma-test: INFO tag=chan-1 job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+hdma-test: INFO tag=chan-2 job=0 iter=0 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+hdma-test: INFO tag=chan-2 job=0 iter=0 dir=d2h chan=dma0chan2 segs=1 buf=kmalloc
+hdma-test: INFO tag=h6-prefill job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h6-prefill job=1 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+hdma-test: INFO tag=h6-bidir job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h6-bidir job=1 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=0 iter=1 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=0 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=0 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=1 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=1 iter=1 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=1 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=1 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=2 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=2 iter=1 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=2 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=2 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=3 iter=0 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=3 iter=1 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=3 iter=2 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs job=3 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs-rd job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs-rd job=1 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs-rd job=2 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=h7-4jobs-rd job=3 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=h8-abort-h2d job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h8-after-h2d job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=h8-after-h2d job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=h8-abort-d2h job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+hdma-test: INFO tag=h8-after-d2h job=0 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+hdma-test: INFO tag=h8-after-d2h job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-aux-rebind job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-aux-rebind job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-aux-rebind job=1 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-aux-rebind job=1 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-aux-rebind job=2 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-aux-rebind job=2 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-pci-rebind job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-pci-rebind job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-pci-rebind job=1 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-pci-rebind job=1 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-pci-rebind job=2 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-pci-rebind job=2 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+hdma-test: INFO tag=lc-pci-rebind-chunks job=0 iter=0 dir=h2d chan=dma0chan3 segs=1400 buf=kmalloc
+hdma-test: INFO tag=lc-pci-rebind-chunks job=0 iter=0 dir=d2h chan=dma0chan0 segs=1400 buf=kmalloc
+b6-hdma: END info
+b6-hdma: BEGIN common
+b6-hdma: CHECK probe channels=6 device=psl_vivian.hdma.0
+hdma-test: RESULT tag=h2-h2d-4k job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=1 status=ok crc=0x345f4a5d verify=skip
+hdma-test: SUMMARY tag=h2-h2d-4k total=1 ok=1 failed=0
+b6-hdma: CHECK h2-h2d-4k vram remote=0x210b00000 len=4096 crc=0x345f4a5d match
+hdma-test: RESULT tag=h3-d2h-4k job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=1 status=ok crc=0x345f4a5d verify=ok
+hdma-test: SUMMARY tag=h3-d2h-4k total=1 ok=1 failed=0
+hdma-test: RESULT tag=h3-d2h-pre job=0 iter=0 dir=d2h len=4096 remote=0x210c00000 seed=77 status=ok crc=0x85f10404 verify=ok
+hdma-test: SUMMARY tag=h3-d2h-pre total=1 ok=1 failed=0
+b6-hdma: CHECK h3-d2h-pre model-fill crc=0x85f10404 match
+hdma-test: RESULT tag=h4-vmalloc-64k job=0 iter=0 dir=h2d len=65536 remote=0x210b00000 seed=2 status=ok crc=0x68e75461 verify=skip
+hdma-test: RESULT tag=h4-vmalloc-64k job=0 iter=0 dir=d2h len=65536 remote=0x210b00000 seed=2 status=ok crc=0x68e75461 verify=ok
+hdma-test: SUMMARY tag=h4-vmalloc-64k total=2 ok=2 failed=0
+b6-hdma: CHECK h4-vmalloc-64k vram remote=0x210b00000 len=65536 crc=0x68e75461 match
+hdma-test: RESULT tag=h5-multichunk job=0 iter=0 dir=h2d len=89600 remote=0x210b00000 seed=3 status=ok crc=0xe4eddbf0 verify=skip
+hdma-test: RESULT tag=h5-multichunk job=0 iter=0 dir=d2h len=89600 remote=0x210b00000 seed=3 status=ok crc=0xe4eddbf0 verify=ok
+hdma-test: SUMMARY tag=h5-multichunk total=2 ok=2 failed=0
+b6-hdma: CHECK h5-multichunk vram remote=0x210b00000 len=89600 crc=0xe4eddbf0 match
+hdma-test: RESULT tag=odd-1 job=0 iter=0 dir=h2d len=1 remote=0x210b00000 seed=4 status=ok crc=0x8cdc1683 verify=skip
+hdma-test: RESULT tag=odd-1 job=0 iter=0 dir=d2h len=1 remote=0x210b00000 seed=4 status=ok crc=0x8cdc1683 verify=ok
+hdma-test: SUMMARY tag=odd-1 total=2 ok=2 failed=0
+hdma-test: RESULT tag=odd-4097 job=0 iter=0 dir=h2d len=4097 remote=0x210b00000 seed=5 status=ok crc=0xd0193daf verify=skip
+hdma-test: RESULT tag=odd-4097 job=0 iter=0 dir=d2h len=4097 remote=0x210b00000 seed=5 status=ok crc=0xd0193daf verify=ok
+hdma-test: SUMMARY tag=odd-4097 total=2 ok=2 failed=0
+hdma-test: RESULT tag=big-1m job=0 iter=0 dir=h2d len=1048576 remote=0x210b00000 seed=6 status=ok crc=0x0879de92 verify=skip
+hdma-test: RESULT tag=big-1m job=0 iter=0 dir=d2h len=1048576 remote=0x210b00000 seed=6 status=ok crc=0x0879de92 verify=ok
+hdma-test: SUMMARY tag=big-1m total=2 ok=2 failed=0
+b6-hdma: CHECK big-1m vram remote=0x210b00000 len=1048576 crc=0x0879de92 match
+hdma-test: RESULT tag=rep-16 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=7 status=ok crc=0x5f0c6f93 verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=7 status=ok crc=0x5f0c6f93 verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=1 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=1 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=2 dir=h2d len=4096 remote=0x210b00000 seed=9 status=ok crc=0x2b6c0359 verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=2 dir=d2h len=4096 remote=0x210b00000 seed=9 status=ok crc=0x2b6c0359 verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=3 dir=h2d len=4096 remote=0x210b00000 seed=10 status=ok crc=0xde16d162 verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=3 dir=d2h len=4096 remote=0x210b00000 seed=10 status=ok crc=0xde16d162 verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=4 dir=h2d len=4096 remote=0x210b00000 seed=11 status=ok crc=0xae3df689 verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=4 dir=d2h len=4096 remote=0x210b00000 seed=11 status=ok crc=0xae3df689 verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=5 dir=h2d len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=5 dir=d2h len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=6 dir=h2d len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=6 dir=d2h len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=7 dir=h2d len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=7 dir=d2h len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=8 dir=h2d len=4096 remote=0x210b00000 seed=15 status=ok crc=0x91fea430 verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=8 dir=d2h len=4096 remote=0x210b00000 seed=15 status=ok crc=0x91fea430 verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=9 dir=h2d len=4096 remote=0x210b00000 seed=16 status=ok crc=0xa7ca4265 verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=9 dir=d2h len=4096 remote=0x210b00000 seed=16 status=ok crc=0xa7ca4265 verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=10 dir=h2d len=4096 remote=0x210b00000 seed=17 status=ok crc=0xe613df0c verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=10 dir=d2h len=4096 remote=0x210b00000 seed=17 status=ok crc=0xe613df0c verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=11 dir=h2d len=4096 remote=0x210b00000 seed=18 status=ok crc=0x7fb4c973 verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=11 dir=d2h len=4096 remote=0x210b00000 seed=18 status=ok crc=0x7fb4c973 verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=12 dir=h2d len=4096 remote=0x210b00000 seed=19 status=ok crc=0x46534f8e verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=12 dir=d2h len=4096 remote=0x210b00000 seed=19 status=ok crc=0x46534f8e verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=13 dir=h2d len=4096 remote=0x210b00000 seed=20 status=ok crc=0x44b392b4 verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=13 dir=d2h len=4096 remote=0x210b00000 seed=20 status=ok crc=0x44b392b4 verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=14 dir=h2d len=4096 remote=0x210b00000 seed=21 status=ok crc=0x73e86cda verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=14 dir=d2h len=4096 remote=0x210b00000 seed=21 status=ok crc=0x73e86cda verify=ok
+hdma-test: RESULT tag=rep-16 job=0 iter=15 dir=h2d len=4096 remote=0x210b00000 seed=22 status=ok crc=0x1c84932a verify=skip
+hdma-test: RESULT tag=rep-16 job=0 iter=15 dir=d2h len=4096 remote=0x210b00000 seed=22 status=ok crc=0x1c84932a verify=ok
+hdma-test: SUMMARY tag=rep-16 total=32 ok=32 failed=0
+hdma-test: RESULT tag=chan-0 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+hdma-test: RESULT tag=chan-0 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+hdma-test: SUMMARY tag=chan-0 total=2 ok=2 failed=0
+hdma-test: RESULT tag=chan-1 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+hdma-test: RESULT tag=chan-1 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+hdma-test: SUMMARY tag=chan-1 total=2 ok=2 failed=0
+hdma-test: RESULT tag=chan-2 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+hdma-test: RESULT tag=chan-2 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+hdma-test: SUMMARY tag=chan-2 total=2 ok=2 failed=0
+hdma-test: RESULT tag=h6-prefill job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=9 status=ok crc=0x68248407 verify=skip
+hdma-test: RESULT tag=h6-prefill job=1 iter=0 dir=h2d len=8192 remote=0x210b02000 seed=65545 status=ok crc=0x801f22e8 verify=skip
+hdma-test: SUMMARY tag=h6-prefill total=2 ok=2 failed=0
+hdma-test: RESULT tag=h6-bidir job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=9 status=ok crc=0x68248407 verify=skip
+hdma-test: RESULT tag=h6-bidir job=1 iter=0 dir=d2h len=8192 remote=0x210b02000 seed=65545 status=ok crc=0x801f22e8 verify=ok
+hdma-test: SUMMARY tag=h6-bidir total=2 ok=2 failed=0
+hdma-test: RESULT tag=h7-4jobs job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=10 status=ok crc=0xde16d162 verify=skip
+hdma-test: RESULT tag=h7-4jobs job=0 iter=1 dir=h2d len=4096 remote=0x210b00000 seed=11 status=ok crc=0xae3df689 verify=skip
+hdma-test: RESULT tag=h7-4jobs job=0 iter=2 dir=h2d len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=skip
+hdma-test: RESULT tag=h7-4jobs job=0 iter=3 dir=h2d len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=skip
+hdma-test: RESULT tag=h7-4jobs job=1 iter=0 dir=h2d len=4096 remote=0x210b01000 seed=65546 status=ok crc=0x32723ad0 verify=skip
+hdma-test: RESULT tag=h7-4jobs job=1 iter=1 dir=h2d len=4096 remote=0x210b01000 seed=65547 status=ok crc=0xf0805e9d verify=skip
+hdma-test: RESULT tag=h7-4jobs job=1 iter=2 dir=h2d len=4096 remote=0x210b01000 seed=65548 status=ok crc=0x2f4c0f82 verify=skip
+hdma-test: RESULT tag=h7-4jobs job=1 iter=3 dir=h2d len=4096 remote=0x210b01000 seed=65549 status=ok crc=0x4578236c verify=skip
+hdma-test: RESULT tag=h7-4jobs job=2 iter=0 dir=h2d len=4096 remote=0x210b02000 seed=131082 status=ok crc=0x71b9bff9 verify=skip
+hdma-test: RESULT tag=h7-4jobs job=2 iter=1 dir=h2d len=4096 remote=0x210b02000 seed=131083 status=ok crc=0x34c9c64b verify=skip
+hdma-test: RESULT tag=h7-4jobs job=2 iter=2 dir=h2d len=4096 remote=0x210b02000 seed=131084 status=ok crc=0x7343eb64 verify=skip
+hdma-test: RESULT tag=h7-4jobs job=2 iter=3 dir=h2d len=4096 remote=0x210b02000 seed=131085 status=ok crc=0x2eed5f08 verify=skip
+hdma-test: RESULT tag=h7-4jobs job=3 iter=0 dir=h2d len=4096 remote=0x210b03000 seed=196618 status=ok crc=0xd9bb6f7e verify=skip
+hdma-test: RESULT tag=h7-4jobs job=3 iter=1 dir=h2d len=4096 remote=0x210b03000 seed=196619 status=ok crc=0x42f0ce84 verify=skip
+hdma-test: RESULT tag=h7-4jobs job=3 iter=2 dir=h2d len=4096 remote=0x210b03000 seed=196620 status=ok crc=0xfe56c672 verify=skip
+hdma-test: RESULT tag=h7-4jobs job=3 iter=3 dir=h2d len=4096 remote=0x210b03000 seed=196621 status=ok crc=0xcd631d3d verify=skip
+hdma-test: SUMMARY tag=h7-4jobs total=16 ok=16 failed=0
+hdma-test: RESULT tag=h7-4jobs-rd job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=ok
+hdma-test: RESULT tag=h7-4jobs-rd job=1 iter=0 dir=d2h len=4096 remote=0x210b01000 seed=65549 status=ok crc=0x4578236c verify=ok
+hdma-test: RESULT tag=h7-4jobs-rd job=2 iter=0 dir=d2h len=4096 remote=0x210b02000 seed=131085 status=ok crc=0x2eed5f08 verify=ok
+hdma-test: RESULT tag=h7-4jobs-rd job=3 iter=0 dir=d2h len=4096 remote=0x210b03000 seed=196621 status=ok crc=0xcd631d3d verify=ok
+hdma-test: SUMMARY tag=h7-4jobs-rd total=4 ok=4 failed=0
+b6-hdma: END common
+b6-hdma: BEGIN own
+hdma-test: RESULT tag=h8-abort-h2d job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=11 status=aborted crc=0x00000000 verify=skip
+hdma-test: SUMMARY tag=h8-abort-h2d total=1 ok=0 failed=1
+hdma-test: RESULT tag=h8-after-h2d job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=skip
+hdma-test: RESULT tag=h8-after-h2d job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=ok
+hdma-test: SUMMARY tag=h8-after-h2d total=2 ok=2 failed=0
+hdma-test: RESULT tag=h8-abort-d2h job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=12 status=aborted crc=0x00000000 verify=skip
+hdma-test: SUMMARY tag=h8-abort-d2h total=1 ok=0 failed=1
+hdma-test: RESULT tag=h8-after-d2h job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=skip
+hdma-test: RESULT tag=h8-after-d2h job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=ok
+hdma-test: SUMMARY tag=h8-after-d2h total=2 ok=2 failed=0
+b6-hdma: CHECK lc-aux-unbind channels=0
+b6-hdma: CHECK lc-aux-bind channels=6
+hdma-test: RESULT tag=lc-aux-rebind job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=20 status=ok crc=0x19a0fa62 verify=skip
+hdma-test: RESULT tag=lc-aux-rebind job=0 iter=0 dir=d2h len=8192 remote=0x210b00000 seed=20 status=ok crc=0x19a0fa62 verify=ok
+hdma-test: RESULT tag=lc-aux-rebind job=1 iter=0 dir=h2d len=8192 remote=0x210b02000 seed=65556 status=ok crc=0xcd06b630 verify=skip
+hdma-test: RESULT tag=lc-aux-rebind job=1 iter=0 dir=d2h len=8192 remote=0x210b02000 seed=65556 status=ok crc=0xcd06b630 verify=ok
+hdma-test: RESULT tag=lc-aux-rebind job=2 iter=0 dir=h2d len=8192 remote=0x210b04000 seed=131092 status=ok crc=0xd7b05b07 verify=skip
+hdma-test: RESULT tag=lc-aux-rebind job=2 iter=0 dir=d2h len=8192 remote=0x210b04000 seed=131092 status=ok crc=0xd7b05b07 verify=ok
+hdma-test: SUMMARY tag=lc-aux-rebind total=6 ok=6 failed=0
+b6-hdma: CHECK lc-pci-unbind channels=0
+b6-hdma: CHECK lc-pci-bind channels=6
+hdma-test: RESULT tag=lc-pci-rebind job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=21 status=ok crc=0x6496c4e2 verify=skip
+hdma-test: RESULT tag=lc-pci-rebind job=0 iter=0 dir=d2h len=8192 remote=0x210b00000 seed=21 status=ok crc=0x6496c4e2 verify=ok
+hdma-test: RESULT tag=lc-pci-rebind job=1 iter=0 dir=h2d len=8192 remote=0x210b02000 seed=65557 status=ok crc=0x34eb6bb7 verify=skip
+hdma-test: RESULT tag=lc-pci-rebind job=1 iter=0 dir=d2h len=8192 remote=0x210b02000 seed=65557 status=ok crc=0x34eb6bb7 verify=ok
+hdma-test: RESULT tag=lc-pci-rebind job=2 iter=0 dir=h2d len=8192 remote=0x210b04000 seed=131093 status=ok crc=0x9a05a567 verify=skip
+hdma-test: RESULT tag=lc-pci-rebind job=2 iter=0 dir=d2h len=8192 remote=0x210b04000 seed=131093 status=ok crc=0x9a05a567 verify=ok
+hdma-test: SUMMARY tag=lc-pci-rebind total=6 ok=6 failed=0
+hdma-test: RESULT tag=lc-pci-rebind-chunks job=0 iter=0 dir=h2d len=89600 remote=0x210b00000 seed=22 status=ok crc=0x3e153388 verify=skip
+hdma-test: RESULT tag=lc-pci-rebind-chunks job=0 iter=0 dir=d2h len=89600 remote=0x210b00000 seed=22 status=ok crc=0x3e153388 verify=ok
+hdma-test: SUMMARY tag=lc-pci-rebind-chunks total=2 ok=2 failed=0
+b6-hdma: END own
+b6-hdma: done uptime=78.35
+-----END PSL PAYLOAD-----
+[   54.722834][  T288] psl_hdma_test: hdma-test: SUMMARY tag=lc-pci-rebind-chunks total=2 ok=2 failed=0
+[   78.455522][    T1] psl-init: >>> payload end rc=0
+psl-init: payload rc=0
+-----BEGIN PSL SUMMARY-----
+kernel=6.12.58-stageb-debug
+uptime_at_init=9.78
+modules_tried=12
+modules_ok=12
+modules_failed=0
+payload_rc=0
+tainted=4096
+randomize_va_space=0
+mdev=daemon(81,alive)
+-----END PSL SUMMARY-----
+-----BEGIN PSL MODULES-----
+1	rpmsg_ns.ko	20432	a0260efd56b02f45	0	OK	/stageb/out/kernel/debug/modules/rpmsg_ns.ko	
+2	psl_virtio_rpmsg_bus.ko	62200	53980c130b43734c	0	OK	/stageb/out/drivers/mainline-debug/psl_virtio_rpmsg_bus/psl_virtio_rpmsg_bus.ko	
+3	psl_vivian_pci.ko	99176	48af792f4daca186	0	OK	/stageb/out/drivers/mainline-debug/psl_vivian_pci/psl_vivian_pci.ko	
+4	psl_vivian_mbox.ko	114424	e4d604722340b769	0	OK	/stageb/out/drivers/mainline-debug/psl_vivian_mbox/psl_vivian_mbox.ko	
+5	psl_liteipc.ko	78888	ecbd7561f6d0e633	0	OK	/stageb/out/drivers/mainline-debug/psl_liteipc/psl_liteipc.ko	
+6	psl_vivian_virtio.ko	93248	6269a1ffeab4c657	0	OK	/stageb/out/drivers/mainline-debug/psl_vivian_virtio/psl_vivian_virtio.ko	
+7	psl_literpc.ko	125328	3b89366025803bad	0	OK	/stageb/out/drivers/mainline-debug/psl_literpc/psl_literpc.ko	
+8	psl_litequeue.ko	109280	59d6069b1830e74f	0	OK	/stageb/out/drivers/mainline-debug/psl_litequeue/psl_litequeue.ko	
+9	psl_vivian_testctl.ko	15160	bf2fb711b82a6218	0	OK	/stageb/out/drivers/mainline-debug/psl_litequeue/psl_vivian_testctl.ko	
+10	psl_dw_edma.ko	165448	147122de4c540261	0	OK	/stageb/out/drivers/mainline-debug/psl_dw_edma/psl_dw_edma.ko	
+11	psl_vivian_hdma.ko	33816	583b506009a790d2	0	OK	/stageb/out/drivers/mainline-debug/psl_vivian_hdma/psl_vivian_hdma.ko	
+12	psl_hdma_test.ko	58760	56b0a345334ec9aa	0	OK	/stageb/out/drivers/mainline-debug/psl_hdma_test/psl_hdma_test.ko	
+-----END PSL MODULES-----
+-----BEGIN PSL MODULE-DMESG 001-rpmsg_ns.ko-----
+-----END PSL MODULE-DMESG 001-rpmsg_ns.ko-----
+-----BEGIN PSL MODULE-DMESG 002-psl_virtio_rpmsg_bus.ko-----
+<4>[   14.711815][  T115] psl_virtio_rpmsg_bus: loading out-of-tree module taints kernel.
+-----END PSL MODULE-DMESG 002-psl_virtio_rpmsg_bus.ko-----
+-----BEGIN PSL MODULE-DMESG 003-psl_vivian_pci.ko-----
+<6>[   16.684894][  T126] psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
+<6>[   16.990078][  T126] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+<6>[   17.172196][  T126] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+-----END PSL MODULE-DMESG 003-psl_vivian_pci.ko-----
+-----BEGIN PSL MODULE-DMESG 004-psl_vivian_mbox.ko-----
+<6>[   19.445147][  T147] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+<6>[   19.896907][  T153] psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
+<6>[   19.923051][   T11] psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000b9880000 n 254 esz 32 on (2,2)
+<6>[   19.933189][  T153] psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
+<6>[   19.936838][   T11] psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
+-----END PSL MODULE-DMESG 004-psl_vivian_mbox.ko-----
+-----BEGIN PSL MODULE-DMESG 005-psl_liteipc.ko-----
+<6>[   21.374544][  T170] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+-----END PSL MODULE-DMESG 005-psl_liteipc.ko-----
+-----BEGIN PSL MODULE-DMESG 006-psl_vivian_virtio.ko-----
+<6>[   23.590992][  T182] psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (mainline target, rpmsg bus psl_virtio_rpmsg_bus, buffer 1024)
+<6>[   23.595759][  T186] psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<6>[   23.617555][  T186] psl_virtio_rpmsg_bus virtio0: rpmsg buffer size 1024 (transport config)
+<6>[   23.662749][  T186] psl_virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[   23.687023][  T186] psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
+-----END PSL MODULE-DMESG 006-psl_vivian_virtio.ko-----
+-----BEGIN PSL MODULE-DMESG 007-psl_literpc.ko-----
+<6>[   25.650886][  T198] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+<6>[   25.664650][  T198] psl_literpc: registered (mainline target, channel rpmsg_chrdev:A55)
+-----END PSL MODULE-DMESG 007-psl_literpc.ko-----
+-----BEGIN PSL MODULE-DMESG 008-psl_litequeue.ko-----
+<6>[   27.811185][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+<6>[   27.944738][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
+-----END PSL MODULE-DMESG 008-psl_litequeue.ko-----
+-----BEGIN PSL MODULE-DMESG 009-psl_vivian_testctl.ko-----
+<6>[   30.066370][  T224] psl_vivian_testctl: ready (psl stack, mainline target)
+-----END PSL MODULE-DMESG 009-psl_vivian_testctl.ko-----
+-----BEGIN PSL MODULE-DMESG 010-psl_dw_edma.ko-----
+-----END PSL MODULE-DMESG 010-psl_dw_edma.ko-----
+-----BEGIN PSL MODULE-DMESG 011-psl_vivian_hdma.ko-----
+<6>[   34.724197][  T247] psl_vivian_pci 0000:00:02.0: MSI data 0x00000000 | vector (multi-MSI: one message for all vectors)
+<6>[   34.740520][  T247] psl_vivian_hdma psl_vivian.hdma.0: HDMA: 3 write + 3 read channels, 6 MSI vector(s), LL at bus 0x8006400000 / 0x8006480000
+-----END PSL MODULE-DMESG 011-psl_vivian_hdma.ko-----
+-----BEGIN PSL MODULE-DMESG 012-psl_hdma_test.ko-----
+-----END PSL MODULE-DMESG 012-psl_hdma_test.ko-----
+-----BEGIN PSL NEW-AFTER-MODULES-----
+debugfs-top: copro_litequeue
+debugfs-top: psl_copro_testctl
+debugfs-top: psl_hdma_test
+debugfs-top: psl_litequeue
+debugfs-top: psl_literpc
+debugfs-top: psl_vivian
+debugfs-top: psl_vivian_virtio
+dev-nodes: /dev/literpc0
+dev-nodes: /dev/literpc_ctrl0
+dev-nodes: /dev/lq
+pci-drivers: psl_vivian_pci
+proc-devices: 244 literpc
+proc-misc: 258 lq
+sys-class: literpc
+sys-module: psl_dw_edma
+sys-module: psl_hdma_test
+sys-module: psl_liteipc
+sys-module: psl_litequeue
+sys-module: psl_literpc
+sys-module: psl_virtio_rpmsg_bus
+sys-module: psl_vivian_hdma
+sys-module: psl_vivian_mbox
+sys-module: psl_vivian_pci
+sys-module: psl_vivian_testctl
+sys-module: psl_vivian_virtio
+sys-module: rpmsg_ns
+virtual-devices: /sys/devices/virtual/devlink/auxiliary:psl_vivian.ipc.16--auxiliary:psl_vivian.liteipc.16
+virtual-devices: /sys/devices/virtual/devlink/auxiliary:psl_vivian.ipc.16--auxiliary:psl_vivian.virtio.16
+virtual-devices: /sys/devices/virtual/devlink/auxiliary:psl_vivian.liteipc.16--auxiliary:psl_vivian.lq.16
+-----END PSL NEW-AFTER-MODULES-----
+-----BEGIN PSL STATE PROC-MODULES-----
+psl_hdma_test 32768 0 - Live 0xffffffdb95d0b000 (O)
+psl_vivian_hdma 24576 0 - Live 0xffffffdb95d01000 (O)
+psl_dw_edma 77824 1 psl_vivian_hdma, Live 0xffffffdb95cea000 (O)
+psl_vivian_testctl 12288 0 - Live 0xffffffdb95ce4000 (O)
+psl_litequeue 57344 0 - Live 0xffffffdb95cd2000 (O)
+psl_literpc 69632 0 - Live 0xffffffdb95cbd000 (O)
+psl_vivian_virtio 53248 0 - Live 0xffffffdb95cac000 (O)
+psl_liteipc 45056 1 psl_litequeue, Live 0xffffffdb95c9d000 (O)
+psl_vivian_mbox 61440 14 psl_vivian_virtio,psl_liteipc, Live 0xffffffdb95c8a000 (O)
+psl_vivian_pci 61440 7 psl_vivian_hdma,psl_vivian_testctl,psl_litequeue,psl_literpc,psl_vivian_virtio,psl_liteipc,psl_vivian_mbox, Live 0xffffffdb95c77000 (O)
+psl_virtio_rpmsg_bus 32768 0 - Live 0xffffffdb95c6b000 (O)
+rpmsg_ns 20480 1 psl_virtio_rpmsg_bus, Live 0xffffffdb95c62000
+-----END PSL STATE PROC-MODULES-----
+-----BEGIN PSL STATE MODULE-TAINTS-----
+psl_dw_edma taint=O refcnt=1 holders=psl_vivian_hdma,
+psl_hdma_test taint=O refcnt=0 holders=
+psl_liteipc taint=O refcnt=1 holders=psl_litequeue,
+psl_litequeue taint=O refcnt=0 holders=
+psl_literpc taint=O refcnt=0 holders=
+psl_virtio_rpmsg_bus taint=O refcnt=0 holders=
+psl_vivian_hdma taint=O refcnt=0 holders=
+psl_vivian_mbox taint=O refcnt=14 holders=psl_liteipc,psl_vivian_virtio,
+psl_vivian_pci taint=O refcnt=7 holders=psl_liteipc,psl_litequeue,psl_literpc,psl_vivian_hdma,psl_vivian_mbox,psl_vivian_testctl,psl_vivian_virtio,
+psl_vivian_testctl taint=O refcnt=0 holders=
+psl_vivian_virtio taint=O refcnt=0 holders=
+rpmsg_ns taint= refcnt=1 holders=psl_virtio_rpmsg_bus,
+-----END PSL STATE MODULE-TAINTS-----
+-----BEGIN PSL STATE TAINTED-----
+4096
+-----END PSL STATE TAINTED-----
+-----BEGIN PSL STATE PROC-DEVICES-----
+Character devices:
+  1 mem
+  2 pty
+  3 ttyp
+  4 ttyS
+  5 /dev/tty
+  5 /dev/console
+  5 /dev/ptmx
+ 10 misc
+ 13 input
+128 ptm
+136 pts
+204 ttyAMA
+244 literpc
+245 binder
+246 uio
+247 ttynull
+248 bsg
+249 remoteproc
+250 pps
+251 rtc
+252 dma_heap
+253 rpmsg_char
+254 gpiochip
+
+Block devices:
+  7 loop
+259 blkext
+-----END PSL STATE PROC-DEVICES-----
+-----BEGIN PSL STATE PROC-MISC-----
+258 lq
+257 cpu_dma_latency
+256 udmabuf
+237 loop-control
+183 hw_random
+-----END PSL STATE PROC-MISC-----
+-----BEGIN PSL STATE PROC-INTERRUPTS-----
+           CPU0       
+ 11:      20309     GICv3  27 Level     arch_timer
+ 13:          0     GICv3  33 Level     uart-pl011
+ 15:          0     GICv3  34 Level     rtc-pl031
+ 16:          0     GICv3  23 Level     arm-pmu
+ 17:          4  ITS-PCI-MSI-0000:00:02.0   0 Edge      dw-edma-core:0000:00:02.0
+ 18:          1  ITS-PCI-MSI-0000:00:02.0   1 Edge      dw-edma-core:0000:00:02.0
+ 19:          0  ITS-PCI-MSI-0000:00:02.0   2 Edge      dw-edma-core:0000:00:02.0
+ 22:          5  ITS-PCI-MSI-0000:00:02.0   5 Edge      dw-edma-core:0000:00:02.0
+ 23:          0  ITS-PCI-MSI-0000:00:02.0   6 Edge      dw-edma-core:0000:00:02.0
+ 24:          0  ITS-PCI-MSI-0000:00:02.0   7 Edge      dw-edma-core:0000:00:02.0
+ 28:          1  ITS-PCI-MSI-0000:00:02.0  11 Edge      psl-ipc-rx4.0
+ 29:          0  ITS-PCI-MSI-0000:00:02.0  12 Edge      psl-ipc-rx4.1
+ 30:          3  ITS-PCI-MSI-0000:00:02.0  13 Edge      psl-ipc-rx4.2
+ 31:          0  ITS-PCI-MSI-0000:00:02.0  14 Edge      psl-ipc-rx4.3
+ 32:          0  ITS-PCI-MSI-0000:00:02.0  15 Edge      psl-ipc-rx4.4
+ 33:          0  ITS-PCI-MSI-0000:00:02.0  16 Edge      psl-ipc-rx4.5
+ 34:          0  ITS-PCI-MSI-0000:00:02.0  17 Edge      psl-ipc-rx4.6
+ 35:          0  ITS-PCI-MSI-0000:00:02.0  18 Edge      psl-ipc-rx4.7
+ 36:          0  ITS-PCI-MSI-0000:00:02.0  19 Edge      psl-ipc-rx4.8
+ 37:          0  ITS-PCI-MSI-0000:00:02.0  20 Edge      psl-ipc-ack2.0
+ 38:          0  ITS-PCI-MSI-0000:00:02.0  21 Edge      psl-ipc-ack2.1
+ 39:          1  ITS-PCI-MSI-0000:00:02.0  22 Edge      psl-ipc-ack2.2
+ 40:          0  ITS-PCI-MSI-0000:00:02.0  23 Edge      psl-ipc-ack3.0
+ 41:          0  ITS-PCI-MSI-0000:00:02.0  24 Edge      psl-ipc-ack3.1
+ 42:          0  ITS-PCI-MSI-0000:00:02.0  25 Edge      psl-ipc-ack3.2
+ 43:          0  ITS-PCI-MSI-0000:00:02.0  26 Edge      psl-ipc-ack1.0
+ 44:          0  ITS-PCI-MSI-0000:00:02.0  27 Edge      psl-ipc-ack1.1
+ 45:          0  ITS-PCI-MSI-0000:00:02.0  28 Edge      psl-ipc-ack1.2
+IPI0:         0       Rescheduling interrupts
+IPI1:         0       Function call interrupts
+IPI2:         0       CPU stop interrupts
+IPI3:         0       CPU stop NMIs
+IPI4:         0       Timer broadcast interrupts
+IPI5:        48       IRQ work interrupts
+IPI6:         0       CPU backtrace interrupts
+IPI7:         0       KGDB roundup interrupts
+Err:          0
+-----END PSL STATE PROC-INTERRUPTS-----
+-----BEGIN PSL STATE PROC-IOMEM-----
+08000000-0800ffff : GICD
+080a0000-08ffffff : GICR
+09000000-09000fff : pl011@9000000
+  09000000-09000fff : 9000000.pl011 pl011@9000000
+09010000-09010fff : pl031@9010000
+  09010000-09010fff : rtc-pl031
+09030000-09030fff : pl061@9030000
+  09030000-09030fff : 9030000.pl061 pl061@9030000
+10000000-3efeffff : pcie@10000000
+40000000-bfffffff : System RAM
+  40200000-4168ffff : Kernel code
+  41690000-419dffff : reserved
+  419e0000-4362ffff : Kernel data
+  47fff000-481d7fff : reserved
+  48200000-482fffff : reserved
+  a7d3c000-a8f8efff : reserved
+  a8f8f000-a928ffff : reserved
+  a9290000-a9290fff : reserved
+  a9291000-a92c8fff : reserved
+  a92cb000-bf9d9fff : reserved
+  bf9da000-bf9dafff : reserved
+  bf9db000-bf9fbfff : reserved
+  bf9fc000-bfa07fff : reserved
+  bfa08000-bfffffff : reserved
+4010000000-401fffffff : PCI ECAM
+8000000000-ffffffffff : pcie@10000000
+  8000000000-8007ffffff : 0000:00:02.0
+    8000000000-8007ffffff : psl_vivian_pci
+  8008000000-800800ffff : 0000:00:02.0
+    8008000000-800800ffff : psl_vivian_pci
+  8008010000-8008013fff : 0000:00:02.0
+    8008010000-8008013fff : psl_vivian_pci
+-----END PSL STATE PROC-IOMEM-----
+-----BEGIN PSL STATE PCI-DEVICES-----
+0000:00:00.0 id=0x1b36:0x0008 class=0x060000 driver=- irq=0 msi_irqs=- msi_bus=1
+0000:00:02.0 id=0x1e93:0x100b class=0x0b4000 driver=psl_vivian_pci irq=17 msi_irqs=17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48, msi_bus=1
+    res0 0x0000008008000000-0x000000800800ffff flags=0x0000000000140204
+    res2 0x0000008008010000-0x0000008008013fff flags=0x0000000000140204
+    res4 0x0000008000000000-0x0000008007ffffff flags=0x0000000000140204
+-----END PSL STATE PCI-DEVICES-----
+-----BEGIN PSL STATE PCI-CAPS-----
+0000:00:00.0 1b36:0008 caps: none
+0000:00:02.0 1e93:100b caps: 01@0x40 05@0x50 10@0x70
+    MSI@0x50 enabled=1 capable=32 (MMC=5) enabled_vectors=32 (MME=5) 64bit=1 maskable=1 addr=0x0000000008090040 data=0x0
+-----END PSL STATE PCI-CAPS-----
+-----BEGIN PSL STATE PCI-DRIVERS-----
+8250_pericom    exar_serial     psl_vivian_pci
+cn10k_rng       pcieport        serial
+-----END PSL STATE PCI-DRIVERS-----
+-----BEGIN PSL STATE PLATFORM-DEVICES-----
+0.flash driver=-
+4010000000.pcie driver=pci-host-generic
+9020000.fw-cfg driver=-
+a000000.virtio_mmio driver=-
+a000200.virtio_mmio driver=-
+a000400.virtio_mmio driver=-
+a000600.virtio_mmio driver=-
+a000800.virtio_mmio driver=-
+a000a00.virtio_mmio driver=-
+a000c00.virtio_mmio driver=-
+a000e00.virtio_mmio driver=-
+a001000.virtio_mmio driver=-
+a001200.virtio_mmio driver=-
+a001400.virtio_mmio driver=-
+a001600.virtio_mmio driver=-
+a001800.virtio_mmio driver=-
+a001a00.virtio_mmio driver=-
+a001c00.virtio_mmio driver=-
+a001e00.virtio_mmio driver=-
+a002000.virtio_mmio driver=-
+a002200.virtio_mmio driver=-
+a002400.virtio_mmio driver=-
+a002600.virtio_mmio driver=-
+a002800.virtio_mmio driver=-
+a002a00.virtio_mmio driver=-
+a002c00.virtio_mmio driver=-
+a002e00.virtio_mmio driver=-
+a003000.virtio_mmio driver=-
+a003200.virtio_mmio driver=-
+a003400.virtio_mmio driver=-
+a003600.virtio_mmio driver=-
+a003800.virtio_mmio driver=-
+a003a00.virtio_mmio driver=-
+a003c00.virtio_mmio driver=-
+a003e00.virtio_mmio driver=-
+alarmtimer.0.auto driver=alarmtimer
+gpio-keys driver=-
+platform-bus@c000000 driver=-
+pmu driver=armv8-pmu
+psci driver=-
+psci-cpuidle driver=-
+reg-dummy driver=reg-dummy
+serial8250 driver=serial8250
+timer driver=-
+-----END PSL STATE PLATFORM-DEVICES-----
+-----BEGIN PSL STATE PLATFORM-DRIVERS-----
+alarmtimer           pci-host-generic     simple-reset
+armv8-pmu            pinctrl-single       smccc_trng
+basic-mmio-gpio      psci-cpuidle         sram
+dw-apb-uart          ramoops              syscon
+dw-pcie              rcpm                 syscon-poweroff
+gpio-clk             reg-dummy            syscon-reboot
+gpio-regulator       reg-fixed-voltage    syscon-reboot-mode
+gpio-syscon          rproc-virtio         vexpress-osc
+kirin-pcie           sbsa-uart            vexpress-syscfg
+of_fixed_clk         sdei                 vexpress-sysreg
+of_fixed_factor_clk  serial8250
+of_serial            simple-pm-bus
+-----END PSL STATE PLATFORM-DRIVERS-----
+-----BEGIN PSL STATE VIRTIO-DEVICES-----
+virtio0 driver=psl_virtio_rpmsg_bus
+-----END PSL STATE VIRTIO-DEVICES-----
+-----BEGIN PSL STATE RPMSG-DEVICES-----
+virtio0.brpc_client.1029.1030 driver=-
+virtio0.brpc_server.1027.1028 driver=-
+virtio0.rpmsg-tty-channel.1025.1026 driver=-
+virtio0.rpmsg_chrdev:A55.1031.1032 driver=psl_literpc
+virtio0.rpmsg_ctrl.0.0 driver=-
+-----END PSL STATE RPMSG-DEVICES-----
+-----BEGIN PSL STATE SYS-BUS-----
+amba          cpu           nvmem-layout  rpmsg         workqueue
+auxiliary     event_source  pci           serial
+clockevents   gpio          pci-epf       serial-base
+clocksource   memory        pci_express   soc
+container     nvmem         platform      virtio
+-----END PSL STATE SYS-BUS-----
+-----BEGIN PSL STATE SYS-CLASS-----
+bdi           dma_heap      mem           power_supply  thermal
+block         firmware      misc          pps           tty
+bsg           fpga_manager  net           regulator     uio
+devcoredump   input         pci_bus       remoteproc    wakeup
+devlink       iommu         pci_epc       rpmsg
+dma           literpc       phy           rtc
+-----END PSL STATE SYS-CLASS-----
+-----BEGIN PSL STATE DEV-----
+total 0
+crw-rw----    1 0        0           5,   1 Jan  1 00:00 console
+crw-rw----    1 0        0          10, 257 Jan  1 00:00 cpu_dma_latency
+crw-rw----    1 0        0           1,   7 Jan  1 00:00 full
+crw-rw----    1 0        0         254,   0 Jan  1 00:00 gpiochip0
+crw-rw----    1 0        0          10, 183 Jan  1 00:00 hwrng
+crw-rw----    1 0        0           1,  11 Jan  1 00:00 kmsg
+crw-rw----    1 0        0         244,   1 Jan  1 00:00 literpc0
+crw-rw----    1 0        0         244,   0 Jan  1 00:00 literpc_ctrl0
+crw-rw----    1 0        0          10, 237 Jan  1 00:00 loop-control
+brw-rw----    1 0        0           7,   0 Jan  1 00:00 loop0
+brw-rw----    1 0        0           7,   1 Jan  1 00:00 loop1
+brw-rw----    1 0        0           7,   2 Jan  1 00:00 loop2
+brw-rw----    1 0        0           7,   3 Jan  1 00:00 loop3
+brw-rw----    1 0        0           7,   4 Jan  1 00:00 loop4
+brw-rw----    1 0        0           7,   5 Jan  1 00:00 loop5
+brw-rw----    1 0        0           7,   6 Jan  1 00:00 loop6
+brw-rw----    1 0        0           7,   7 Jan  1 00:00 loop7
+crw-rw----    1 0        0          10, 258 Jan  1 00:00 lq
+crw-rw----    1 0        0           1,   1 Jan  1 00:00 mem
+crw-rw----    1 0        0           1,   3 Jan  1 00:00 null
+crw-rw----    1 0        0           5,   2 Jan  1 00:00 ptmx
+drwxr-xr-x    2 0        0                0 Jan  1 00:00 pts
+crw-rw----    1 0        0           2,   0 Jan  1 00:00 ptyp0
+crw-rw----    1 0        0           2,   1 Jan  1 00:00 ptyp1
+crw-rw----    1 0        0           2,   2 Jan  1 00:00 ptyp2
+crw-rw----    1 0        0           2,   3 Jan  1 00:00 ptyp3
+crw-rw----    1 0        0           2,   4 Jan  1 00:00 ptyp4
+crw-rw----    1 0        0           2,   5 Jan  1 00:00 ptyp5
+crw-rw----    1 0        0           2,   6 Jan  1 00:00 ptyp6
+crw-rw----    1 0        0           2,   7 Jan  1 00:00 ptyp7
+crw-rw----    1 0        0           2,   8 Jan  1 00:00 ptyp8
+crw-rw----    1 0        0           2,   9 Jan  1 00:00 ptyp9
+crw-rw----    1 0        0           2,  10 Jan  1 00:00 ptypa
+crw-rw----    1 0        0           2,  11 Jan  1 00:00 ptypb
+crw-rw----    1 0        0           2,  12 Jan  1 00:00 ptypc
+crw-rw----    1 0        0           2,  13 Jan  1 00:00 ptypd
+crw-rw----    1 0        0           2,  14 Jan  1 00:00 ptype
+crw-rw----    1 0        0           2,  15 Jan  1 00:00 ptypf
+crw-rw----    1 0        0           1,   8 Jan  1 00:00 random
+crw-rw----    1 0        0         251,   0 Jan  1 00:00 rtc0
+drwxr-xr-x    2 0        0               40 Jan  1 00:00 shm
+crw-rw----    1 0        0           5,   0 Jan  1 00:00 tty
+crw-rw----    1 0        0         204,  64 Jan  1 00:01 ttyAMA0
+crw-rw----    1 0        0           4,  64 Jan  1 00:00 ttyS0
+crw-rw----    1 0        0           4,  65 Jan  1 00:00 ttyS1
+crw-rw----    1 0        0           4,  66 Jan  1 00:00 ttyS2
+crw-rw----    1 0        0           4,  67 Jan  1 00:00 ttyS3
+crw-rw----    1 0        0         247,   0 Jan  1 00:00 ttynull
+crw-rw----    1 0        0           3,   0 Jan  1 00:00 ttyp0
+crw-rw----    1 0        0           3,   1 Jan  1 00:00 ttyp1
+crw-rw----    1 0        0           3,   2 Jan  1 00:00 ttyp2
+crw-rw----    1 0        0           3,   3 Jan  1 00:00 ttyp3
+crw-rw----    1 0        0           3,   4 Jan  1 00:00 ttyp4
+crw-rw----    1 0        0           3,   5 Jan  1 00:00 ttyp5
+crw-rw----    1 0        0           3,   6 Jan  1 00:00 ttyp6
+crw-rw----    1 0        0           3,   7 Jan  1 00:00 ttyp7
+crw-rw----    1 0        0           3,   8 Jan  1 00:00 ttyp8
+crw-rw----    1 0        0           3,   9 Jan  1 00:00 ttyp9
+crw-rw----    1 0        0           3,  10 Jan  1 00:00 ttypa
+crw-rw----    1 0        0           3,  11 Jan  1 00:00 ttypb
+crw-rw----    1 0        0           3,  12 Jan  1 00:00 ttypc
+crw-rw----    1 0        0           3,  13 Jan  1 00:00 ttypd
+crw-rw----    1 0        0           3,  14 Jan  1 00:00 ttype
+crw-rw----    1 0        0           3,  15 Jan  1 00:00 ttypf
+crw-rw----    1 0        0          10, 256 Jan  1 00:00 udmabuf
+crw-rw----    1 0        0           1,   9 Jan  1 00:00 urandom
+crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
+-----END PSL STATE DEV-----
+-----BEGIN PSL DMESG-----
+<6>[    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+<5>[    0.000000][    T0] Linux version 6.12.58-stageb-debug (psl@stageb) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT Thu Nov 13 00:00:00 UTC 2025
+<6>[    0.000000][    T0] KASLR enabled
+<5>[    0.000000][    T0] random: crng init done
+<6>[    0.000000][    T0] Machine model: linux,dummy-virt
+<6>[    0.000000][    T0] earlycon: pl11 at MMIO 0x0000000009000000 (options '')
+<6>[    0.000000][    T0] printk: legacy bootconsole [pl11] enabled
+<6>[    0.000000][    T0] efi: UEFI not found.
+<6>[    0.000000][    T0] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+<6>[    0.000000][    T0] Zone ranges:
+<6>[    0.000000][    T0]   DMA32    [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0]   Normal   empty
+<6>[    0.000000][    T0] Movable zone start for each node
+<6>[    0.000000][    T0] Early memory node ranges
+<6>[    0.000000][    T0]   node   0: [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0] Initmem setup node 0 [mem 0x0000000040000000-0x00000000bfffffff]
+<6>[    0.000000][    T0] cma: Reserved 64 MiB at 0x00000000b9800000 on node -1
+<6>[    0.000000][    T0] kasan: KernelAddressSanitizer initialized (generic)
+<6>[    0.000000][    T0] psci: probing for conduit method from DT.
+<6>[    0.000000][    T0] psci: PSCIv1.1 detected in firmware.
+<6>[    0.000000][    T0] psci: Using standard PSCI v0.2 function IDs
+<6>[    0.000000][    T0] psci: Trusted OS migration not required
+<6>[    0.000000][    T0] psci: SMC Calling Convention v1.0
+<6>[    0.000000][    T0] percpu: Embedded 56 pages/cpu s134992 r65536 d28848 u229376
+<7>[    0.000000][    T0] pcpu-alloc: s134992 r65536 d28848 u229376 alloc=56*4096
+<7>[    0.000000][    T0] pcpu-alloc: [0] 0 
+<6>[    0.000000][    T0] Detected PIPT I-cache on CPU0
+<6>[    0.000000][    T0] CPU features: detected: Address authentication (IMP DEF algorithm)
+<6>[    0.000000][    T0] CPU features: detected: GIC system register CPU interface
+<6>[    0.000000][    T0] CPU features: detected: Stage-1 Permission Indirection Extension (S1PIE)
+<6>[    0.000000][    T0] CPU features: detected: Spectre-v4
+<6>[    0.000000][    T0] alternatives: applying boot alternatives
+<5>[    0.000000][    T0] Kernel command line: console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps cma=64M
+<6>[    0.000000][    T0] Dentry cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+<6>[    0.000000][    T0] Inode-cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+<6>[    0.000000][    T0] Built 1 zonelists, mobility grouping on.  Total pages: 524288
+<6>[    0.000000][    T0] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+<6>[    0.000000][    T0] stackdepot: allocating hash table via alloc_large_system_hash
+<6>[    0.000000][    T0] stackdepot hash table entries: 1048576 (order: 12, 16777216 bytes, linear)
+<6>[    0.000000][    T0] software IO TLB: SWIOTLB bounce buffer size adjusted to 2MB
+<6>[    0.000000][    T0] software IO TLB: area num 1.
+<6>[    0.000000][    T0] software IO TLB: mapped [mem 0x00000000a7d42000-0x00000000a7f42000] (2MB)
+<6>[    0.000000][    T0] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+<6>[    0.000000][    T0] allocated 4194304 bytes of page_ext
+<6>[    0.000000][    T0] Running RCU self tests
+<6>[    0.000000][    T0] Running RCU synchronous self tests
+<6>[    0.000000][    T0] rcu: Preemptible hierarchical RCU implementation.
+<6>[    0.000000][    T0] rcu: 	RCU event tracing is enabled.
+<6>[    0.000000][    T0] rcu: 	RCU lockdep checking is enabled.
+<6>[    0.000000][    T0] rcu: 	RCU restricting CPUs from NR_CPUS=32 to nr_cpu_ids=1.
+<6>[    0.000000][    T0] rcu: 	RCU priority boosting: priority 1 delay 500 ms.
+<6>[    0.000000][    T0] rcu: 	RCU callback double-/use-after-free debug is enabled.
+<6>[    0.000000][    T0] 	Trampoline variant of Tasks RCU enabled.
+<6>[    0.000000][    T0] 	Tracing variant of Tasks RCU enabled.
+<6>[    0.000000][    T0] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+<6>[    0.000000][    T0] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+<6>[    0.000000][    T0] Running RCU synchronous self tests
+<6>[    0.000000][    T0] RCU Tasks: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=1.
+<6>[    0.000000][    T0] RCU Tasks Trace: Setting shift to 0 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=1.
+<6>[    0.000000][    T0] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+<6>[    0.000000][    T0] GICv3: 256 SPIs implemented
+<6>[    0.000000][    T0] GICv3: 0 Extended SPIs implemented
+<6>[    0.000000][    T0] Root IRQ handler: gic_handle_irq
+<6>[    0.000000][    T0] GICv3: GICv3 features: 16 PPIs
+<6>[    0.000000][    T0] GICv3: GICD_CTRL.DS=1, SCR_EL3.FIQ=0
+<6>[    0.000000][    T0] GICv3: CPU0: found redistributor 0 region 0:0x00000000080a0000
+<6>[    0.000000][    T0] ITS [mem 0x08080000-0x0809ffff]
+<6>[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Devices @44450000 (indirect, esz 8, psz 64K, shr 1)
+<6>[    0.000000][    T0] ITS@0x0000000008080000: allocated 8192 Interrupt Collections @44460000 (flat, esz 8, psz 64K, shr 1)
+<6>[    0.000000][    T0] GICv3: using LPI property table @0x0000000044470000
+<6>[    0.000000][    T0] GICv3: CPU0: using allocated LPI pending table @0x0000000044480000
+<6>[    0.000000][    T0] rcu: 	Offload RCU callbacks from CPUs: 0.
+<6>[    0.000000][    T0] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+<6>[    0.000000][    T0] arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+<6>[    0.000000][    T0] clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+<6>[    0.000002][    T0] sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+<6>[    0.000977][    T0] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+<4>[    0.003455][    T0] Lock dependency validator: Copyright (c) 2006 Red Hat, Inc., Ingo Molnar
+<4>[    0.003584][    T0] ... MAX_LOCKDEP_SUBCLASSES:  8
+<4>[    0.003946][    T0] ... MAX_LOCK_DEPTH:          48
+<4>[    0.004051][    T0] ... MAX_LOCKDEP_KEYS:        8192
+<4>[    0.004157][    T0] ... CLASSHASH_SIZE:          4096
+<4>[    0.004263][    T0] ... MAX_LOCKDEP_ENTRIES:     32768
+<4>[    0.004369][    T0] ... MAX_LOCKDEP_CHAINS:      65536
+<4>[    0.004475][    T0] ... CHAINHASH_SIZE:          32768
+<4>[    0.004581][    T0]  memory used by lock dependency info: 6429 kB
+<4>[    0.004691][    T0]  memory used for stack traces: 4224 kB
+<4>[    0.004798][    T0]  per task-struct memory footprint: 1920 bytes
+<6>[    0.005185][    T0] Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+<6>[    0.005366][    T0] pid_max: default: 32768 minimum: 301
+<6>[    0.012736][    T0] LSM: initializing lsm=capability,selinux
+<6>[    0.015556][    T0] SELinux:  Initializing.
+<6>[    0.034125][    T0] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+<6>[    0.034347][    T0] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+<6>[    0.067256][    T0] Running RCU synchronous self tests
+<6>[    0.067414][    T0] Running RCU synchronous self tests
+<6>[    0.116673][    T1] Running RCU Tasks wait API self tests
+<6>[    0.220760][    T1] Running RCU Tasks Trace wait API self tests
+<6>[    0.228415][   T16] Callback from call_rcu_tasks_trace() invoked.
+<6>[    0.229392][    T1] rcu: Hierarchical SRCU implementation.
+<6>[    0.229499][    T1] rcu: 	Max phase no-delay instances is 1000.
+<6>[    0.281812][    T1] EFI services will not be available.
+<6>[    0.290350][    T1] smp: Bringing up secondary CPUs ...
+<6>[    0.291672][    T1] smp: Brought up 1 node, 1 CPU
+<6>[    0.291786][    T1] SMP: Total of 1 processors activated.
+<6>[    0.291895][    T1] CPU: All CPU(s) started at EL1
+<6>[    0.292000][    T1] CPU features: detected: Branch Target Identification
+<6>[    0.292115][    T1] CPU features: detected: 32-bit EL0 Support
+<6>[    0.292224][    T1] CPU features: detected: ARMv8.4 Translation Table Level
+<6>[    0.292339][    T1] CPU features: detected: Instruction cache invalidation not required for I/D coherence
+<6>[    0.292463][    T1] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+<6>[    0.292588][    T1] CPU features: detected: Common not Private translations
+<6>[    0.292703][    T1] CPU features: detected: CRC32 instructions
+<6>[    0.292815][    T1] CPU features: detected: Data independent timing control (DIT)
+<6>[    0.292932][    T1] CPU features: detected: E0PD
+<6>[    0.293039][    T1] CPU features: detected: Enhanced Counter Virtualization
+<6>[    0.293155][    T1] CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+<6>[    0.293274][    T1] CPU features: detected: Enhanced Privileged Access Never
+<6>[    0.294015][    T1] CPU features: detected: Enhanced Virtualization Traps
+<6>[    0.294130][    T1] CPU features: detected: FPMR
+<6>[    0.294237][    T1] CPU features: detected: Fine Grained Traps
+<6>[    0.294353][    T1] CPU features: detected: Generic authentication (IMP DEF algorithm)
+<6>[    0.294472][    T1] CPU features: detected: RCpc load-acquire (LDAPR)
+<6>[    0.294586][    T1] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+<6>[    0.294704][    T1] CPU features: detected: LSE atomic instructions
+<6>[    0.294817][    T1] CPU features: detected: Memory Copy and Memory Set instructions
+<6>[    0.294936][    T1] CPU features: detected: Privileged Access Never
+<6>[    0.295049][    T1] CPU features: detected: RAS Extension Support
+<6>[    0.295161][    T1] CPU features: detected: Random Number Generator
+<6>[    0.295274][    T1] CPU features: detected: Speculation barrier (SB)
+<6>[    0.295387][    T1] CPU features: detected: Stage-2 Force Write-Back
+<6>[    0.295502][    T1] CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+<6>[    0.295622][    T1] CPU features: detected: TLB range maintenance instructions
+<6>[    0.295738][    T1] CPU features: detected: WFx with timeout
+<6>[    0.295850][    T1] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+<6>[    0.295968][    T1] CPU features: detected: Scalable Vector Extension
+<6>[    0.296605][    T1] alternatives: applying system-wide alternatives
+<6>[    0.301635][    T1] CPU features: detected: Hardware dirty bit management on CPU0
+<6>[    0.301760][    T1] SVE: maximum available vector length 256 bytes per vector
+<6>[    0.301877][    T1] SVE: default vector length 64 bytes per vector
+<6>[    0.312267][    T1] Memory: 1632080K/2097152K available (14912K kernel code, 8700K rwdata, 5984K rodata, 3392K init, 20197K bss, 386860K reserved, 65536K cma-reserved)
+<6>[    0.567811][    T1] Running RCU synchronous self tests
+<6>[    0.568142][    T1] Running RCU synchronous self tests
+<6>[    0.662999][    T1] DMA-API: preallocated 65536 debug entries
+<6>[    0.663110][    T1] DMA-API: debugging enabled by kernel config
+<6>[    0.663233][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+<6>[    0.663568][    T1] futex hash table entries: 256 (order: 3, 32768 bytes, linear)
+<6>[    0.676852][   T15] Callback from call_rcu_tasks() invoked.
+<6>[    0.915859][    T1] 19408 pages in range for non-PLT usage
+<6>[    0.915911][    T1] 510928 pages in range for PLT usage
+<6>[    0.925181][    T1] pinctrl core: initialized pinctrl subsystem
+<6>[    0.976673][    T1] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+<6>[    1.035512][    T1] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+<6>[    1.039571][    T1] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+<6>[    1.043491][    T1] audit: initializing netlink subsys (disabled)
+<5>[    1.048671][   T27] audit: type=2000 audit(1.000:1): state=initialized audit_enabled=0 res=1
+<6>[    1.077239][    T1] thermal_sys: Registered thermal governor 'step_wise'
+<6>[    1.078647][    T1] cpuidle: using governor menu
+<6>[    1.090417][    T1] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+<6>[    1.090750][    T1] ASID allocator initialised with 65536 entries
+<6>[    1.102126][    T1] Serial: AMBA PL011 UART driver
+<6>[    1.401511][    T1] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+<6>[    1.401976][    T1] printk: legacy console [ttyAMA0] enabled
+<6>[    1.403367][    T1] printk: legacy bootconsole [pl11] disabled
+<6>[    1.672009][    T1] iommu: Default domain type: Translated
+<6>[    1.672156][    T1] iommu: DMA domain TLB invalidation policy: strict mode
+<6>[    1.697520][    T1] pps_core: LinuxPPS API ver. 1 registered
+<6>[    1.697652][    T1] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <email>
+<6>[    1.721702][    T1] FPGA manager framework
+<6>[    1.812457][    T1] clocksource: Switched to clocksource arch_sys_counter
+<5>[    2.322189][    T1] VFS: Disk quotas dquot_6.6.0
+<6>[    2.323503][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+<6>[    2.391549][    T1] NET: Registered PF_INET protocol family
+<6>[    2.395402][    T1] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+<6>[    2.423516][    T1] tcp_listen_portaddr_hash hash table entries: 1024 (order: 4, 73728 bytes, linear)
+<6>[    2.426408][    T1] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+<6>[    2.428274][    T1] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+<6>[    2.451788][    T1] TCP bind hash table entries: 16384 (order: 9, 2359296 bytes, linear)
+<6>[    2.473141][    T1] TCP: Hash tables configured (established 16384 bind 16384)
+<6>[    2.477835][    T1] UDP hash table entries: 1024 (order: 5, 163840 bytes, linear)
+<6>[    2.481524][    T1] UDP-Lite hash table entries: 1024 (order: 5, 163840 bytes, linear)
+<6>[    2.487387][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
+<6>[    2.489315][    T1] PCI: CLS 0 bytes, default 64
+<6>[    2.522944][   T31] Unpacking initramfs...
+<5>[    2.607860][    T1] Initialise system trusted keyrings
+<6>[    2.619639][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
+<5>[    3.045831][    T1] Key type asymmetric registered
+<5>[    3.046169][    T1] Asymmetric key parser 'x509' registered
+<6>[    3.050928][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+<6>[    3.051186][    T1] io scheduler mq-deadline registered
+<6>[    3.051334][    T1] io scheduler kyber registered
+<6>[    3.057787][    T1] io scheduler bfq registered
+<6>[    3.155260][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+<6>[    3.202500][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+<6>[    3.203065][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+<6>[    3.203836][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+<6>[    3.209555][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+<4>[    3.210407][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+<6>[    4.095105][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+<6>[    4.119923][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+<6>[    4.125481][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+<6>[    4.125724][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+<6>[    4.125934][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+<6>[    4.126148][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+<6>[    4.127042][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+<6>[    4.151305][    T1] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+<6>[    4.151655][    T1] pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
+<6>[    4.151925][    T1] pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
+<6>[    4.152194][    T1] pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
+<6>[    4.157561][    T1] pci 0000:00:02.0: enabling Extended Tags
+<6>[    4.191829][    T1] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+<6>[    4.192092][    T1] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+<6>[    4.198922][    T1] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+<6>[    4.199546][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+<6>[    4.199702][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+<6>[    4.199863][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+<6>[    4.520062][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+<6>[    5.443926][    T1] loop: module loaded
+<6>[    5.566655][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+<6>[    5.567096][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:08 UTC (1767225608)
+<6>[    5.612043][   T31] Freeing initrd memory: 1884K
+<6>[    5.643701][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+<6>[    5.646889][   T11] watchdog: NMI not fully supported
+<6>[    5.647122][   T11] watchdog: Hard watchdog permanently disabled
+<6>[    5.659000][    T1] NET: Registered PF_PACKET protocol family
+<5>[    5.659770][    T1] Key type dns_resolver registered
+<6>[    6.367912][    T1] registered taskstats version 1
+<5>[    6.371945][    T1] Loading compiled-in X.509 certificates
+<6>[    7.046764][    T1] kmemleak: Kernel memory leak detector initialized (mem pool available: 15786)
+<6>[    7.046923][    T1] page_owner is disabled
+<6>[    7.083005][    T1] clk: Disabling unused clocks
+<6>[    7.125959][    T1] Freeing unused kernel memory: 3392K
+<6>[    7.126631][    T1] Run /init as init process
+<7>[    7.126757][    T1]   with arguments:
+<7>[    7.126884][    T1]     /init
+<7>[    7.127009][    T1]   with environment:
+<7>[    7.127136][    T1]     HOME=/
+<7>[    7.127262][    T1]     TERM=linux
+<12>[   11.474809][    T1] psl-init: >>> insmod 1 rpmsg_ns.ko 
+<12>[   14.527684][    T1] psl-init: >>> insmod 2 psl_virtio_rpmsg_bus.ko 
+<4>[   14.711815][  T115] psl_virtio_rpmsg_bus: loading out-of-tree module taints kernel.
+<12>[   16.465178][    T1] psl-init: >>> insmod 3 psl_vivian_pci.ko 
+<6>[   16.684894][  T126] psl_vivian_pci 0000:00:02.0: enabling device (0000 -> 0002)
+<6>[   16.990078][  T126] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+<6>[   17.172196][  T126] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+<12>[   19.130131][    T1] psl-init: >>> insmod 4 psl_vivian_mbox.ko 
+<6>[   19.445147][  T147] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+<6>[   19.896907][  T153] psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
+<6>[   19.923051][   T11] psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000b9880000 n 254 esz 32 on (2,2)
+<6>[   19.933189][  T153] psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
+<6>[   19.936838][   T11] psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
+<12>[   21.139620][    T1] psl-init: >>> insmod 5 psl_liteipc.ko 
+<6>[   21.374544][  T170] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+<12>[   23.171598][    T1] psl-init: >>> insmod 6 psl_vivian_virtio.ko 
+<6>[   23.590992][  T182] psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (mainline target, rpmsg bus psl_virtio_rpmsg_bus, buffer 1024)
+<6>[   23.595759][  T186] psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<6>[   23.617555][  T186] psl_virtio_rpmsg_bus virtio0: rpmsg buffer size 1024 (transport config)
+<6>[   23.662749][  T186] psl_virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[   23.687023][  T186] psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
+<12>[   25.380718][    T1] psl-init: >>> insmod 7 psl_literpc.ko 
+<6>[   25.650886][  T198] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+<6>[   25.664650][  T198] psl_literpc: registered (mainline target, channel rpmsg_chrdev:A55)
+<12>[   27.529960][    T1] psl-init: >>> insmod 8 psl_litequeue.ko 
+<6>[   27.811185][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+<6>[   27.944738][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
+<12>[   29.866610][    T1] psl-init: >>> insmod 9 psl_vivian_testctl.ko 
+<6>[   30.066370][  T224] psl_vivian_testctl: ready (psl stack, mainline target)
+<12>[   31.797055][    T1] psl-init: >>> insmod 10 psl_dw_edma.ko 
+<12>[   33.933127][    T1] psl-init: >>> insmod 11 psl_vivian_hdma.ko 
+<6>[   34.724197][  T247] psl_vivian_pci 0000:00:02.0: MSI data 0x00000000 | vector (multi-MSI: one message for all vectors)
+<6>[   34.740520][  T247] psl_vivian_hdma psl_vivian.hdma.0: HDMA: 3 write + 3 read channels, 6 MSI vector(s), LL at bus 0x8006400000 / 0x8006480000
+<12>[   36.427992][    T1] psl-init: >>> insmod 12 psl_hdma_test.ko 
+<12>[   39.116682][    T1] psl-init: >>> payload start
+<6>[   41.400027][  T288] psl_hdma_test: hdma-test: INFO tag=h2-h2d-4k job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   41.400141][  T288] psl_hdma_test: hdma-test: RESULT tag=h2-h2d-4k job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=1 status=ok crc=0x345f4a5d verify=skip
+<6>[   41.401231][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h2-h2d-4k total=1 ok=1 failed=0
+<6>[   41.875549][  T288] psl_hdma_test: hdma-test: INFO tag=h3-d2h-4k job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   41.875732][  T288] psl_hdma_test: hdma-test: RESULT tag=h3-d2h-4k job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=1 status=ok crc=0x345f4a5d verify=ok
+<6>[   41.875916][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h3-d2h-4k total=1 ok=1 failed=0
+<6>[   42.239506][  T288] psl_hdma_test: hdma-test: INFO tag=h3-d2h-pre job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   42.239689][  T288] psl_hdma_test: hdma-test: RESULT tag=h3-d2h-pre job=0 iter=0 dir=d2h len=4096 remote=0x210c00000 seed=77 status=ok crc=0x85f10404 verify=ok
+<6>[   42.239874][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h3-d2h-pre total=1 ok=1 failed=0
+<6>[   42.491699][  T288] psl_hdma_test: hdma-test: INFO tag=h4-vmalloc-64k job=0 iter=0 dir=h2d chan=dma0chan3 segs=16 buf=vmalloc
+<6>[   42.491883][  T288] psl_hdma_test: hdma-test: RESULT tag=h4-vmalloc-64k job=0 iter=0 dir=h2d len=65536 remote=0x210b00000 seed=2 status=ok crc=0x68e75461 verify=skip
+<6>[   42.492076][  T288] psl_hdma_test: hdma-test: INFO tag=h4-vmalloc-64k job=0 iter=0 dir=d2h chan=dma0chan0 segs=16 buf=vmalloc
+<6>[   42.492284][  T288] psl_hdma_test: hdma-test: RESULT tag=h4-vmalloc-64k job=0 iter=0 dir=d2h len=65536 remote=0x210b00000 seed=2 status=ok crc=0x68e75461 verify=ok
+<6>[   42.493635][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h4-vmalloc-64k total=2 ok=2 failed=0
+<6>[   43.719960][  T288] psl_hdma_test: hdma-test: INFO tag=h5-multichunk job=0 iter=0 dir=h2d chan=dma0chan3 segs=1400 buf=kmalloc
+<6>[   43.720145][  T288] psl_hdma_test: hdma-test: RESULT tag=h5-multichunk job=0 iter=0 dir=h2d len=89600 remote=0x210b00000 seed=3 status=ok crc=0xe4eddbf0 verify=skip
+<6>[   43.720338][  T288] psl_hdma_test: hdma-test: INFO tag=h5-multichunk job=0 iter=0 dir=d2h chan=dma0chan0 segs=1400 buf=kmalloc
+<6>[   43.720675][  T288] psl_hdma_test: hdma-test: RESULT tag=h5-multichunk job=0 iter=0 dir=d2h len=89600 remote=0x210b00000 seed=3 status=ok crc=0xe4eddbf0 verify=ok
+<6>[   43.720862][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h5-multichunk total=2 ok=2 failed=0
+<6>[   44.655883][  T288] psl_hdma_test: hdma-test: INFO tag=odd-1 job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   44.656066][  T288] psl_hdma_test: hdma-test: RESULT tag=odd-1 job=0 iter=0 dir=h2d len=1 remote=0x210b00000 seed=4 status=ok crc=0x8cdc1683 verify=skip
+<6>[   44.656254][  T288] psl_hdma_test: hdma-test: INFO tag=odd-1 job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   44.656639][  T288] psl_hdma_test: hdma-test: RESULT tag=odd-1 job=0 iter=0 dir=d2h len=1 remote=0x210b00000 seed=4 status=ok crc=0x8cdc1683 verify=ok
+<6>[   44.656821][  T288] psl_hdma_test: hdma-test: SUMMARY tag=odd-1 total=2 ok=2 failed=0
+<6>[   44.866459][  T288] psl_hdma_test: hdma-test: INFO tag=odd-4097 job=0 iter=0 dir=h2d chan=dma0chan3 segs=2 buf=vmalloc
+<6>[   44.866641][  T288] psl_hdma_test: hdma-test: RESULT tag=odd-4097 job=0 iter=0 dir=h2d len=4097 remote=0x210b00000 seed=5 status=ok crc=0xd0193daf verify=skip
+<6>[   44.866830][  T288] psl_hdma_test: hdma-test: INFO tag=odd-4097 job=0 iter=0 dir=d2h chan=dma0chan0 segs=2 buf=vmalloc
+<6>[   44.867035][  T288] psl_hdma_test: hdma-test: RESULT tag=odd-4097 job=0 iter=0 dir=d2h len=4097 remote=0x210b00000 seed=5 status=ok crc=0xd0193daf verify=ok
+<6>[   44.867219][  T288] psl_hdma_test: hdma-test: SUMMARY tag=odd-4097 total=2 ok=2 failed=0
+<6>[   45.027880][  T288] psl_hdma_test: hdma-test: INFO tag=big-1m job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.028062][  T288] psl_hdma_test: hdma-test: RESULT tag=big-1m job=0 iter=0 dir=h2d len=1048576 remote=0x210b00000 seed=6 status=ok crc=0x0879de92 verify=skip
+<6>[   45.028251][  T288] psl_hdma_test: hdma-test: INFO tag=big-1m job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.028608][  T288] psl_hdma_test: hdma-test: RESULT tag=big-1m job=0 iter=0 dir=d2h len=1048576 remote=0x210b00000 seed=6 status=ok crc=0x0879de92 verify=ok
+<6>[   45.028791][  T288] psl_hdma_test: hdma-test: SUMMARY tag=big-1m total=2 ok=2 failed=0
+<6>[   45.552680][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.552862][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=7 status=ok crc=0x5f0c6f93 verify=skip
+<6>[   45.553050][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.553254][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=7 status=ok crc=0x5f0c6f93 verify=ok
+<6>[   45.553442][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=1 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.553645][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=1 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+<6>[   45.553833][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=1 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.554038][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=1 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+<6>[   45.554226][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.554429][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=2 dir=h2d len=4096 remote=0x210b00000 seed=9 status=ok crc=0x2b6c0359 verify=skip
+<6>[   45.554618][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=2 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.554822][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=2 dir=d2h len=4096 remote=0x210b00000 seed=9 status=ok crc=0x2b6c0359 verify=ok
+<6>[   45.555010][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.555213][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=3 dir=h2d len=4096 remote=0x210b00000 seed=10 status=ok crc=0xde16d162 verify=skip
+<6>[   45.555402][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=3 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.555606][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=3 dir=d2h len=4096 remote=0x210b00000 seed=10 status=ok crc=0xde16d162 verify=ok
+<6>[   45.555795][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=4 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.555999][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=4 dir=h2d len=4096 remote=0x210b00000 seed=11 status=ok crc=0xae3df689 verify=skip
+<6>[   45.556187][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=4 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.557236][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=4 dir=d2h len=4096 remote=0x210b00000 seed=11 status=ok crc=0xae3df689 verify=ok
+<6>[   45.557424][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=5 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.557628][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=5 dir=h2d len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=skip
+<6>[   45.557816][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=5 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.558021][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=5 dir=d2h len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=ok
+<6>[   45.558209][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=6 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.558413][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=6 dir=h2d len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=skip
+<6>[   45.558601][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=6 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.558806][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=6 dir=d2h len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=ok
+<6>[   45.558994][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=7 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.559198][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=7 dir=h2d len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=skip
+<6>[   45.559386][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=7 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.559591][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=7 dir=d2h len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=ok
+<6>[   45.559779][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=8 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.559983][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=8 dir=h2d len=4096 remote=0x210b00000 seed=15 status=ok crc=0x91fea430 verify=skip
+<6>[   45.560171][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=8 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.560499][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=8 dir=d2h len=4096 remote=0x210b00000 seed=15 status=ok crc=0x91fea430 verify=ok
+<6>[   45.560687][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=9 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.560891][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=9 dir=h2d len=4096 remote=0x210b00000 seed=16 status=ok crc=0xa7ca4265 verify=skip
+<6>[   45.561079][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=9 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.561284][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=9 dir=d2h len=4096 remote=0x210b00000 seed=16 status=ok crc=0xa7ca4265 verify=ok
+<6>[   45.561472][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=10 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.561677][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=10 dir=h2d len=4096 remote=0x210b00000 seed=17 status=ok crc=0xe613df0c verify=skip
+<6>[   45.561865][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=10 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.562071][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=10 dir=d2h len=4096 remote=0x210b00000 seed=17 status=ok crc=0xe613df0c verify=ok
+<6>[   45.562259][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=11 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.562464][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=11 dir=h2d len=4096 remote=0x210b00000 seed=18 status=ok crc=0x7fb4c973 verify=skip
+<6>[   45.562653][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=11 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.562858][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=11 dir=d2h len=4096 remote=0x210b00000 seed=18 status=ok crc=0x7fb4c973 verify=ok
+<6>[   45.563046][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=12 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.563251][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=12 dir=h2d len=4096 remote=0x210b00000 seed=19 status=ok crc=0x46534f8e verify=skip
+<6>[   45.563440][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=12 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.563645][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=12 dir=d2h len=4096 remote=0x210b00000 seed=19 status=ok crc=0x46534f8e verify=ok
+<6>[   45.563834][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=13 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.564038][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=13 dir=h2d len=4096 remote=0x210b00000 seed=20 status=ok crc=0x44b392b4 verify=skip
+<6>[   45.564227][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=13 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.564553][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=13 dir=d2h len=4096 remote=0x210b00000 seed=20 status=ok crc=0x44b392b4 verify=ok
+<6>[   45.564742][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=14 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.564946][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=14 dir=h2d len=4096 remote=0x210b00000 seed=21 status=ok crc=0x73e86cda verify=skip
+<6>[   45.565135][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=14 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.565340][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=14 dir=d2h len=4096 remote=0x210b00000 seed=21 status=ok crc=0x73e86cda verify=ok
+<6>[   45.565529][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=15 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.565734][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=15 dir=h2d len=4096 remote=0x210b00000 seed=22 status=ok crc=0x1c84932a verify=skip
+<6>[   45.565922][  T288] psl_hdma_test: hdma-test: INFO tag=rep-16 job=0 iter=15 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.566128][  T288] psl_hdma_test: hdma-test: RESULT tag=rep-16 job=0 iter=15 dir=d2h len=4096 remote=0x210b00000 seed=22 status=ok crc=0x1c84932a verify=ok
+<6>[   45.566311][  T288] psl_hdma_test: hdma-test: SUMMARY tag=rep-16 total=32 ok=32 failed=0
+<6>[   45.671436][  T288] psl_hdma_test: hdma-test: INFO tag=chan-0 job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   45.671618][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-0 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+<6>[   45.671806][  T288] psl_hdma_test: hdma-test: INFO tag=chan-0 job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   45.672010][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-0 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+<6>[   45.672193][  T288] psl_hdma_test: hdma-test: SUMMARY tag=chan-0 total=2 ok=2 failed=0
+<6>[   45.773145][  T288] psl_hdma_test: hdma-test: INFO tag=chan-1 job=0 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+<6>[   45.773327][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-1 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+<6>[   45.773515][  T288] psl_hdma_test: hdma-test: INFO tag=chan-1 job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+<6>[   45.773720][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-1 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+<6>[   45.773902][  T288] psl_hdma_test: hdma-test: SUMMARY tag=chan-1 total=2 ok=2 failed=0
+<6>[   45.875006][  T288] psl_hdma_test: hdma-test: INFO tag=chan-2 job=0 iter=0 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+<6>[   45.875188][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-2 job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=skip
+<6>[   45.875376][  T288] psl_hdma_test: hdma-test: INFO tag=chan-2 job=0 iter=0 dir=d2h chan=dma0chan2 segs=1 buf=kmalloc
+<6>[   45.875580][  T288] psl_hdma_test: hdma-test: RESULT tag=chan-2 job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=8 status=ok crc=0x177c57fd verify=ok
+<6>[   45.875763][  T288] psl_hdma_test: hdma-test: SUMMARY tag=chan-2 total=2 ok=2 failed=0
+<6>[   46.001127][  T288] psl_hdma_test: hdma-test: INFO tag=h6-prefill job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   46.001309][  T288] psl_hdma_test: hdma-test: RESULT tag=h6-prefill job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=9 status=ok crc=0x68248407 verify=skip
+<6>[   46.001499][  T288] psl_hdma_test: hdma-test: INFO tag=h6-prefill job=1 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+<6>[   46.001706][  T288] psl_hdma_test: hdma-test: RESULT tag=h6-prefill job=1 iter=0 dir=h2d len=8192 remote=0x210b02000 seed=65545 status=ok crc=0x801f22e8 verify=skip
+<6>[   46.001891][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h6-prefill total=2 ok=2 failed=0
+<6>[   46.213597][  T288] psl_hdma_test: hdma-test: INFO tag=h6-bidir job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   46.213780][  T288] psl_hdma_test: hdma-test: RESULT tag=h6-bidir job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=9 status=ok crc=0x68248407 verify=skip
+<6>[   46.213969][  T288] psl_hdma_test: hdma-test: INFO tag=h6-bidir job=1 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   46.214175][  T288] psl_hdma_test: hdma-test: RESULT tag=h6-bidir job=1 iter=0 dir=d2h len=8192 remote=0x210b02000 seed=65545 status=ok crc=0x801f22e8 verify=ok
+<6>[   46.214359][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h6-bidir total=2 ok=2 failed=0
+<6>[   46.486884][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   46.487067][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=10 status=ok crc=0xde16d162 verify=skip
+<6>[   46.487256][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=0 iter=1 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   46.487461][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=0 iter=1 dir=h2d len=4096 remote=0x210b00000 seed=11 status=ok crc=0xae3df689 verify=skip
+<6>[   46.487650][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=0 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   46.487856][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=0 iter=2 dir=h2d len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=skip
+<6>[   46.488045][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=0 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   46.488251][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=0 iter=3 dir=h2d len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=skip
+<6>[   46.489315][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=1 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+<6>[   46.489521][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=1 iter=0 dir=h2d len=4096 remote=0x210b01000 seed=65546 status=ok crc=0x32723ad0 verify=skip
+<6>[   46.489711][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=1 iter=1 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+<6>[   46.489918][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=1 iter=1 dir=h2d len=4096 remote=0x210b01000 seed=65547 status=ok crc=0xf0805e9d verify=skip
+<6>[   46.490107][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=1 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   46.490314][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=1 iter=2 dir=h2d len=4096 remote=0x210b01000 seed=65548 status=ok crc=0x2f4c0f82 verify=skip
+<6>[   46.490503][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=1 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   46.490710][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=1 iter=3 dir=h2d len=4096 remote=0x210b01000 seed=65549 status=ok crc=0x4578236c verify=skip
+<6>[   46.490900][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=2 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+<6>[   46.491107][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=2 iter=0 dir=h2d len=4096 remote=0x210b02000 seed=131082 status=ok crc=0x71b9bff9 verify=skip
+<6>[   46.491296][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=2 iter=1 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+<6>[   46.491503][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=2 iter=1 dir=h2d len=4096 remote=0x210b02000 seed=131083 status=ok crc=0x34c9c64b verify=skip
+<6>[   46.491693][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=2 iter=2 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   46.491900][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=2 iter=2 dir=h2d len=4096 remote=0x210b02000 seed=131084 status=ok crc=0x7343eb64 verify=skip
+<6>[   46.492090][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=2 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   46.492297][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=2 iter=3 dir=h2d len=4096 remote=0x210b02000 seed=131085 status=ok crc=0x2eed5f08 verify=skip
+<6>[   46.497282][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=3 iter=0 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+<6>[   46.497489][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=3 iter=0 dir=h2d len=4096 remote=0x210b03000 seed=196618 status=ok crc=0xd9bb6f7e verify=skip
+<6>[   46.497679][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=3 iter=1 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+<6>[   46.497886][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=3 iter=1 dir=h2d len=4096 remote=0x210b03000 seed=196619 status=ok crc=0x42f0ce84 verify=skip
+<6>[   46.498076][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=3 iter=2 dir=h2d chan=dma0chan5 segs=1 buf=kmalloc
+<6>[   46.498283][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=3 iter=2 dir=h2d len=4096 remote=0x210b03000 seed=196620 status=ok crc=0xfe56c672 verify=skip
+<6>[   46.498472][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs job=3 iter=3 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   46.498680][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs job=3 iter=3 dir=h2d len=4096 remote=0x210b03000 seed=196621 status=ok crc=0xcd631d3d verify=skip
+<6>[   46.498864][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h7-4jobs total=16 ok=16 failed=0
+<6>[   46.749032][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs-rd job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   46.749215][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs-rd job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=13 status=ok crc=0xc2e74338 verify=ok
+<6>[   46.749406][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs-rd job=1 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   46.749612][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs-rd job=1 iter=0 dir=d2h len=4096 remote=0x210b01000 seed=65549 status=ok crc=0x4578236c verify=ok
+<6>[   46.749803][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs-rd job=2 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   46.750011][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs-rd job=2 iter=0 dir=d2h len=4096 remote=0x210b02000 seed=131085 status=ok crc=0x2eed5f08 verify=ok
+<6>[   46.750201][  T288] psl_hdma_test: hdma-test: INFO tag=h7-4jobs-rd job=3 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   46.750409][  T288] psl_hdma_test: hdma-test: RESULT tag=h7-4jobs-rd job=3 iter=0 dir=d2h len=4096 remote=0x210b03000 seed=196621 status=ok crc=0xcd631d3d verify=ok
+<6>[   46.750595][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h7-4jobs-rd total=4 ok=4 failed=0
+<6>[   47.637173][  T288] psl_hdma_test: hdma-test: INFO tag=h8-abort-h2d job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   47.637357][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-abort-h2d job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=11 status=aborted crc=0x00000000 verify=skip
+<6>[   47.637543][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h8-abort-h2d total=1 ok=0 failed=1
+<6>[   47.737264][  T288] psl_hdma_test: hdma-test: INFO tag=h8-after-h2d job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   47.737449][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-after-h2d job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=skip
+<6>[   47.737640][  T288] psl_hdma_test: hdma-test: INFO tag=h8-after-h2d job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   47.737847][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-after-h2d job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=12 status=ok crc=0x68c0215f verify=ok
+<6>[   47.738033][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h8-after-h2d total=2 ok=2 failed=0
+<6>[   48.012992][  T288] psl_hdma_test: hdma-test: INFO tag=h8-abort-d2h job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+<6>[   48.013176][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-abort-d2h job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=12 status=aborted crc=0x00000000 verify=skip
+<6>[   48.013362][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h8-abort-d2h total=1 ok=0 failed=1
+<6>[   48.116602][  T288] psl_hdma_test: hdma-test: INFO tag=h8-after-d2h job=0 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+<6>[   48.116787][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-after-d2h job=0 iter=0 dir=h2d len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=skip
+<6>[   48.116978][  T288] psl_hdma_test: hdma-test: INFO tag=h8-after-d2h job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+<6>[   48.117185][  T288] psl_hdma_test: hdma-test: RESULT tag=h8-after-d2h job=0 iter=0 dir=d2h len=4096 remote=0x210b00000 seed=14 status=ok crc=0x2777440f verify=ok
+<6>[   48.117370][  T288] psl_hdma_test: hdma-test: SUMMARY tag=h8-after-d2h total=2 ok=2 failed=0
+<6>[   49.015881][  T288] psl_vivian_pci 0000:00:02.0: MSI data 0x00000000 | vector (multi-MSI: one message for all vectors)
+<6>[   49.016544][  T288] psl_vivian_hdma psl_vivian.hdma.0: HDMA: 3 write + 3 read channels, 6 MSI vector(s), LL at bus 0x8006400000 / 0x8006480000
+<6>[   49.359725][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   49.359815][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=20 status=ok crc=0x19a0fa62 verify=skip
+<6>[   49.360006][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=0 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   49.360214][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=0 iter=0 dir=d2h len=8192 remote=0x210b00000 seed=20 status=ok crc=0x19a0fa62 verify=ok
+<6>[   49.361894][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=1 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   49.362101][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=1 iter=0 dir=h2d len=8192 remote=0x210b02000 seed=65556 status=ok crc=0xcd06b630 verify=skip
+<6>[   49.362293][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=1 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+<6>[   49.362502][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=1 iter=0 dir=d2h len=8192 remote=0x210b02000 seed=65556 status=ok crc=0xcd06b630 verify=ok
+<6>[   49.362694][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=2 iter=0 dir=h2d chan=dma0chan4 segs=1 buf=kmalloc
+<6>[   49.362902][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=2 iter=0 dir=h2d len=8192 remote=0x210b04000 seed=131092 status=ok crc=0xd7b05b07 verify=skip
+<6>[   49.363094][  T288] psl_hdma_test: hdma-test: INFO tag=lc-aux-rebind job=2 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   49.363304][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-aux-rebind job=2 iter=0 dir=d2h len=8192 remote=0x210b04000 seed=131092 status=ok crc=0xd7b05b07 verify=ok
+<6>[   49.363490][  T288] psl_hdma_test: hdma-test: SUMMARY tag=lc-aux-rebind total=6 ok=6 failed=0
+<6>[   49.741020][  T288] psl_litequeue psl_vivian.lq.16: LiteQueue offline
+<6>[   50.726654][  T288] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+<6>[   50.832339][  T288] psl_vivian_virtio psl_vivian.virtio.16: removed (0xa55 1, ignored 0, rejected tables 0, kicks 41, kick errors 0)
+<6>[   50.859540][  T288] psl_liteipc psl_vivian.liteipc.16: psl_liteipc unbound (rx 1, unmatched 0)
+<6>[   51.278184][  T288] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox unbound (handshake done)
+<6>[   51.575775][  T288] psl_vivian_pci 0000:00:02.0: psl_vivian_pci unbound
+<6>[   52.875515][  T288] psl_vivian_pci 0000:00:02.0: iATU: 9 inbound windows, BAR2 bus 0x8008010000, BAR4 bus 0x8000000000
+<6>[   53.054755][  T288] psl_liteipc psl_vivian.liteipc.16: psl_liteipc bound: rx (4,1..8), tx (2,1) (2,2)
+<6>[   53.061608][  T288] psl_vivian_mbox psl_vivian.ipc.16: psl_vivian_mbox bound: 5 controllers, 18 vectors (11..28)
+<6>[   53.101647][  T288] psl_vivian_virtio psl_vivian.virtio.16: waiting for 0xa55 on (4,0) (mainline target, rpmsg bus psl_virtio_rpmsg_bus, buffer 1024)
+<6>[   53.128294][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue online (COPRO table; AP instance follows)
+<6>[   53.133951][  T288] psl_vivian_pci 0000:00:02.0: psl_vivian_pci bound (mainline target): 32 MSI vectors, aux id 0x10
+<6>[   53.457692][  T288] psl_vivian_pci 0000:00:02.0: MSI data 0x00000000 | vector (multi-MSI: one message for all vectors)
+<6>[   53.458116][  T288] psl_vivian_hdma psl_vivian.hdma.0: HDMA: 3 write + 3 read channels, 6 MSI vector(s), LL at bus 0x8006400000 / 0x8006480000
+<6>[   53.498226][  T508] psl_vivian_mbox psl_vivian.ipc.16: handshake: request from Vivian
+<6>[   53.523587][   T11] psl_vivian_mbox psl_vivian.ipc.16: handshake: ring info 0xc000@0x00000000b9880000 n 254 esz 32 on (2,2)
+<6>[   53.533187][  T508] psl_vivian_mbox psl_vivian.ipc.16: handshake: response 0x0
+<6>[   53.537384][   T11] psl_vivian_mbox psl_vivian.ipc.16: handshake: memory mode on (2,0..2)/(4,0..2)
+<6>[   53.999843][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=0 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   53.999932][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=0 iter=0 dir=h2d len=8192 remote=0x210b00000 seed=21 status=ok crc=0x6496c4e2 verify=skip
+<6>[   54.000124][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=0 iter=0 dir=d2h chan=dma0chan1 segs=1 buf=kmalloc
+<6>[   54.000332][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=0 iter=0 dir=d2h len=8192 remote=0x210b00000 seed=21 status=ok crc=0x6496c4e2 verify=ok
+<6>[   54.000641][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=1 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   54.000848][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=1 iter=0 dir=h2d len=8192 remote=0x210b02000 seed=65557 status=ok crc=0x34eb6bb7 verify=skip
+<6>[   54.001040][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=1 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   54.001249][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=1 iter=0 dir=d2h len=8192 remote=0x210b02000 seed=65557 status=ok crc=0x34eb6bb7 verify=ok
+<6>[   54.001440][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=2 iter=0 dir=h2d chan=dma0chan3 segs=1 buf=kmalloc
+<6>[   54.001649][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=2 iter=0 dir=h2d len=8192 remote=0x210b04000 seed=131093 status=ok crc=0x9a05a567 verify=skip
+<6>[   54.001841][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind job=2 iter=0 dir=d2h chan=dma0chan0 segs=1 buf=kmalloc
+<6>[   54.002050][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind job=2 iter=0 dir=d2h len=8192 remote=0x210b04000 seed=131093 status=ok crc=0x9a05a567 verify=ok
+<6>[   54.002236][  T288] psl_hdma_test: hdma-test: SUMMARY tag=lc-pci-rebind total=6 ok=6 failed=0
+<6>[   54.534649][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue AP instance created
+<6>[   54.541645][  T515] psl_vivian_virtio psl_vivian.virtio.16: resource table: 4 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<6>[   54.568497][  T515] psl_virtio_rpmsg_bus virtio0: rpmsg buffer size 1024 (transport config)
+<6>[   54.618166][  T515] psl_virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[   54.664998][  T515] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+<6>[   54.669694][  T515] psl_vivian_virtio psl_vivian.virtio.16: 4/4 rpmsg channels created on virtio0
+<6>[   54.722145][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind-chunks job=0 iter=0 dir=h2d chan=dma0chan3 segs=1400 buf=kmalloc
+<6>[   54.722236][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind-chunks job=0 iter=0 dir=h2d len=89600 remote=0x210b00000 seed=22 status=ok crc=0x3e153388 verify=skip
+<6>[   54.722432][  T288] psl_hdma_test: hdma-test: INFO tag=lc-pci-rebind-chunks job=0 iter=0 dir=d2h chan=dma0chan0 segs=1400 buf=kmalloc
+<6>[   54.722644][  T288] psl_hdma_test: hdma-test: RESULT tag=lc-pci-rebind-chunks job=0 iter=0 dir=d2h len=89600 remote=0x210b00000 seed=22 status=ok crc=0x3e153388 verify=ok
+<6>[   54.722834][  T288] psl_hdma_test: hdma-test: SUMMARY tag=lc-pci-rebind-chunks total=2 ok=2 failed=0
+<12>[   78.455522][    T1] psl-init: >>> payload end rc=0
+-----END PSL DMESG-----
+psl-init: done: modules ok=12 failed=0 payload_rc=0
+[   93.839005][  T832] reboot: Power down
+[bringup] exit=0 wall=541s
+[bringup] init: psl-init: done: modules ok=12 failed=0 payload_rc=0
+[bringup] kernel panic lines: 0
+[bringup] info vivian-ep enumerated: yes (1 lines)
+[bringup] info endpoint bound to a driver: no
+[bringup] info 32 MSI (MME=5): yes (1 lines)
+[bringup] info auxiliary devices: no
+[bringup] transcript: /stageb/out/b6/bd/hdma.transcript 8776 lines sha256 2a715cb59e48c50cf6411f526be2574a3d0ece64ecb737e27da72ce928eac441
+[bringup] verdict=PASS

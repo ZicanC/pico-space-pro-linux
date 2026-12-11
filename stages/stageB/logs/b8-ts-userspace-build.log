@@ -1,0 +1,9 @@
+gcc (Debian 14.2.0-19) 14.2.0
+out/b8/tsync/bin/tsync-abi: ELF 64-bit LSB executable, ARM aarch64, version 1 (GNU/Linux), statically linked, BuildID[sha1]=dd441a33330033cfe790979b3a5816ad6c87c6a9, for GNU/Linux 3.7.0, with debug_info, not stripped
+TAP version 13
+# tsync-abi phase=common source=sched t0=30000ms period=1000ms cnt-period=52ns vclock=raw
+not ok 1 - open /dev/copro_ts O_RDWR = -ENOENT
+not ok 2 - netlink socket protocol 31, bound to getpid() = -EPROTONOSUPPORT
+Bail out! no time sync ABI
+sha256 f0e8bd290c40dba97f5a8ea8f26c515545c58cf52f2a37571e1709e79a76db08  out/b8/tsync/bin/tsync-abi
+TSYNC-TESTS-BUILD: OK

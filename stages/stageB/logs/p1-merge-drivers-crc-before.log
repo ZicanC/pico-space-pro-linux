@@ -1,0 +1,78 @@
+# p1-merge: modversion CRC check of the published out/drivers/*/*.ko BEFORE the merge rebuild (2026-12-11T02:00:39Z)
+# import CRCs (modprobe --dump-modversions) vs Module.symvers of psl_vivian_pci/psl_vivian_mbox/psl_liteipc of the same target
+# .ko timestamps (local time = UTC-5):
+Dec 10 19:51:01 out/drivers/mainline-debug/psl_literpc/psl_literpc.ko
+Dec 10 19:54:22 out/drivers/mainline-debug/psl_litequeue/psl_litequeue.ko
+Dec 10 19:54:22 out/drivers/mainline-debug/psl_litequeue/psl_vivian_testctl.ko
+Dec 10 19:56:33 out/drivers/mainline-debug/psl_virtio_rpmsg_bus/psl_virtio_rpmsg_bus.ko
+Dec 10 19:56:36 out/drivers/mainline-debug/psl_vivian_virtio/psl_vivian_virtio.ko
+Dec 10 20:00:54 out/drivers/mainline/psl_virtio_rpmsg_bus/psl_virtio_rpmsg_bus.ko
+Dec 10 20:00:56 out/drivers/mainline/psl_vivian_virtio/psl_vivian_virtio.ko
+Dec 10 20:01:01 out/drivers/mainline/psl_litequeue/psl_litequeue.ko
+Dec 10 20:01:01 out/drivers/mainline/psl_litequeue/psl_vivian_testctl.ko
+Dec 10 20:01:08 out/drivers/stock/psl_vivian_virtio/psl_vivian_virtio.ko
+Dec 10 20:01:10 out/drivers/stock/psl_literpc/psl_literpc.ko
+Dec 10 20:01:12 out/drivers/stock/psl_litequeue/psl_litequeue.ko
+Dec 10 20:01:12 out/drivers/stock/psl_litequeue/psl_vivian_testctl.ko
+Dec 10 20:01:14 out/drivers/stock/psl_copro_testctl/psl_copro_testctl.ko
+Dec 10 20:01:32 out/drivers/mainline/psl_literpc/psl_literpc.ko
+Dec 10 20:20:21 out/drivers/mainline/psl_vivian_pci/psl_vivian_pci.ko
+Dec 10 20:20:23 out/drivers/mainline/psl_vivian_mbox/psl_vivian_mbox.ko
+Dec 10 20:20:25 out/drivers/mainline/psl_liteipc/psl_liteipc.ko
+Dec 10 20:20:27 out/drivers/mainline-debug/psl_vivian_pci/psl_vivian_pci.ko
+Dec 10 20:20:29 out/drivers/mainline-debug/psl_vivian_mbox/psl_vivian_mbox.ko
+Dec 10 20:20:31 out/drivers/mainline-debug/psl_liteipc/psl_liteipc.ko
+Dec 10 20:20:33 out/drivers/stock/psl_vivian_pci/psl_vivian_pci.ko
+Dec 10 20:20:35 out/drivers/stock/psl_vivian_mbox/psl_vivian_mbox.ko
+Dec 10 20:20:36 out/drivers/stock/psl_liteipc/psl_liteipc.ko
+
+mainline/psl_liteipc/psl_liteipc.ko: psl imports=11 crc-mismatch=[]
+mainline/psl_litequeue/psl_litequeue.ko: psl imports=11 crc-mismatch=[psl_vivian_dma_dev psl_vivian_from_dev psl_vivian_get_provider psl_vivian_pdev ]
+mainline/psl_litequeue/psl_vivian_testctl.ko: psl imports=3 crc-mismatch=[psl_vivian_from_dev ]
+mainline/psl_literpc/psl_literpc.ko: psl imports=2 crc-mismatch=[psl_vivian_from_dev ]
+mainline/psl_virtio_rpmsg_bus/psl_virtio_rpmsg_bus.ko: psl imports=0 crc-mismatch=[]
+mainline/psl_vivian_mbox/psl_vivian_mbox.ko: psl imports=17 crc-mismatch=[]
+mainline/psl_vivian_pci/psl_vivian_pci.ko: psl imports=0 crc-mismatch=[]
+mainline/psl_vivian_virtio/psl_vivian_virtio.ko: psl imports=8 crc-mismatch=[psl_vivian_dma_dev psl_vivian_from_dev psl_vivian_get_provider ]
+mainline-debug/psl_liteipc/psl_liteipc.ko: psl imports=11 crc-mismatch=[]
+mainline-debug/psl_litequeue/psl_litequeue.ko: psl imports=11 crc-mismatch=[psl_vivian_dma_dev psl_vivian_from_dev psl_vivian_get_provider psl_vivian_pdev ]
+mainline-debug/psl_litequeue/psl_vivian_testctl.ko: psl imports=3 crc-mismatch=[psl_vivian_from_dev ]
+mainline-debug/psl_literpc/psl_literpc.ko: psl imports=2 crc-mismatch=[psl_vivian_from_dev ]
+mainline-debug/psl_virtio_rpmsg_bus/psl_virtio_rpmsg_bus.ko: psl imports=0 crc-mismatch=[]
+mainline-debug/psl_vivian_mbox/psl_vivian_mbox.ko: psl imports=17 crc-mismatch=[]
+mainline-debug/psl_vivian_pci/psl_vivian_pci.ko: psl imports=0 crc-mismatch=[]
+mainline-debug/psl_vivian_virtio/psl_vivian_virtio.ko: psl imports=8 crc-mismatch=[psl_vivian_dma_dev psl_vivian_from_dev psl_vivian_get_provider ]
+stock/psl_copro_testctl/psl_copro_testctl.ko: psl imports=0 crc-mismatch=[]
+stock/psl_liteipc/psl_liteipc.ko: psl imports=11 crc-mismatch=[]
+stock/psl_litequeue/psl_litequeue.ko: psl imports=11 crc-mismatch=[psl_vivian_dma_dev psl_vivian_from_dev psl_vivian_get_provider psl_vivian_pdev ]
+stock/psl_litequeue/psl_vivian_testctl.ko: psl imports=3 crc-mismatch=[psl_vivian_from_dev ]
+stock/psl_literpc/psl_literpc.ko: psl imports=2 crc-mismatch=[psl_vivian_from_dev ]
+stock/psl_vivian_mbox/psl_vivian_mbox.ko: psl imports=17 crc-mismatch=[]
+stock/psl_vivian_pci/psl_vivian_pci.ko: psl imports=0 crc-mismatch=[]
+stock/psl_vivian_virtio/psl_vivian_virtio.ko: psl imports=8 crc-mismatch=[psl_vivian_dma_dev psl_vivian_from_dev psl_vivian_get_provider ]
+
+# sha256 before:
+8791448f9997ecd9a05c04c4ecc54d6bb9607061e74365d2a857776537b38e69  out/drivers/mainline-debug/psl_liteipc/psl_liteipc.ko
+040d52ccd4d85ebf1b3476f678c6801c99e955e011ee3c645994f2c9116d6f81  out/drivers/mainline-debug/psl_litequeue/psl_litequeue.ko
+1c2a60b45e2fc92c88abdf3b433436ba3fe11716cc461dcd038632ca42aea4b3  out/drivers/mainline-debug/psl_litequeue/psl_vivian_testctl.ko
+d73992adc87ab73ff49f72e005e46b14f50668b9ecbf01964abefd5f4009d4a7  out/drivers/mainline-debug/psl_literpc/psl_literpc.ko
+7c91d2ed38cb4564e2c458d4ca55aa533aad563f7f9e0a82f34bf06d5a65a385  out/drivers/mainline-debug/psl_virtio_rpmsg_bus/psl_virtio_rpmsg_bus.ko
+5e23100caf828eaea657b9a854915a22bad33be91e1b6a1e6219c36aad0271a2  out/drivers/mainline-debug/psl_vivian_mbox/psl_vivian_mbox.ko
+880650f789666aef3c534e8ac5c821d32abe064b7636d0827fe2b19739205f66  out/drivers/mainline-debug/psl_vivian_pci/psl_vivian_pci.ko
+a52b5f40056d63047c457c5f3d6a7dddd3b970178c70551e9f792bbcd465379f  out/drivers/mainline-debug/psl_vivian_virtio/psl_vivian_virtio.ko
+e7e2c76ef1b9c9f229ebe0fdb2d8ac7e6dcef3ad12de9bc554499909d457f6ee  out/drivers/mainline/psl_liteipc/psl_liteipc.ko
+0a145ce370648e1010013108725f01ce50ce183adf0166641e47c4c1ecd0e28f  out/drivers/mainline/psl_litequeue/psl_litequeue.ko
+0f5f6d153803855a9afca84be256f257abc8915964be780d7a0ac881c77bc521  out/drivers/mainline/psl_litequeue/psl_vivian_testctl.ko
+599e4ce036e6593d5ef9a1d61c4158c13de013468bcc9604993e72376d70aeeb  out/drivers/mainline/psl_literpc/psl_literpc.ko
+dced6321df69b794dd73fa8b5ba3c517faa221dd3dded4a4b5bb560afe77c68f  out/drivers/mainline/psl_virtio_rpmsg_bus/psl_virtio_rpmsg_bus.ko
+a466f0ccf597f39cd5394a12534af10c7389d5602cc691aecf8a11985feb019e  out/drivers/mainline/psl_vivian_mbox/psl_vivian_mbox.ko
+2dd028151f0d83cab31e7d93df1602141c7a94554b18a77d04380a6d50daf7f8  out/drivers/mainline/psl_vivian_pci/psl_vivian_pci.ko
+f827a8eb87e7a4f716b324ee324a39cc13d39cc4555b806071834cdfffe826bd  out/drivers/mainline/psl_vivian_virtio/psl_vivian_virtio.ko
+8d4c41bb683722c0d5f838d29f783c528ecf098bc5a7ee6306aacf92dc972089  out/drivers/stock/psl_copro_testctl/psl_copro_testctl.ko
+9cf3182848a9720be73f0b160ad74788a40c6f84dec2e50b98f54146f9c2100c  out/drivers/stock/psl_liteipc/psl_liteipc.ko
+9c13a8e257faee695acfa459fd0cb6bb4db4a12380a273fc6cdb3e5f3e04521c  out/drivers/stock/psl_litequeue/psl_litequeue.ko
+328d02229c167588954613d2f99c1a48c556447353d790da576f9e4bdf11f52e  out/drivers/stock/psl_litequeue/psl_vivian_testctl.ko
+c3bbf354af183efc1b81bf642499f9341fca88aad232bb8afe31609cc1bd4146  out/drivers/stock/psl_literpc/psl_literpc.ko
+17297c068d674cb8c5a692704b7b465aa679f15374715eeb27345c808172837d  out/drivers/stock/psl_vivian_mbox/psl_vivian_mbox.ko
+2bb1f21620151f0ee6b94bbc87656bc3b4898ae8eca81fd83a205aea1cef75ec  out/drivers/stock/psl_vivian_pci/psl_vivian_pci.ko
+fbd39104074ada752f63b3c591dac9540eb8d5f7134efea6b0988deec450a128  out/drivers/stock/psl_vivian_virtio/psl_vivian_virtio.ko

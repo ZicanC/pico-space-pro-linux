@@ -89,6 +89,19 @@ typedef struct VivianConfig {
     uint32_t slam_rate_hz;       /* [13.5] 100 */
     uint64_t vclock_offset_ns;   /* [13.5] 1e12 */
     uint32_t pm_ack_delay_ms;    /* [15.1] CPUSS +0x238 ack delay, 20 */
+    /* stage B8 (docs/b8-model.md) */
+    uint32_t svc_addr_sensor;    /* sensor_vivian_svr, 0x412 */
+    char *sensor_run;            /* "step" (default) or "timer" */
+    char *sensor_flick;          /* flick_data_q in "copro" (default) or "ap" */
+    bool tsync;                  /* time-sync peer on at reset, default off */
+    int64_t tsync_v0;            /* V clock offset, 5e9 ns */
+    int32_t tsync_ppm;           /* V clock drift, 20 */
+    int64_t tsync_mcu_off;       /* coproMcuOffset, 100000 */
+    uint32_t tsync_ipc_delay_us; /* pulse -> message, 2000 */
+    uint32_t tsync_cnt_period;   /* counter period ns, 0 = from cntfrq */
+    /* stage B6 (docs/b6-model.md) */
+    uint32_t hdma_ap_chans;      /* channels per direction owned by the AP, 3 */
+    uint32_t hdma_delay_us;      /* doorbell -> completion, 0 = synchronous */
     /* derived at realize */
     bool a55_gate_hs;            /* a55_gate == "hs" */
     bool rsc_chans_dt;           /* rsc_chans == "dt" */
@@ -140,6 +153,9 @@ struct VivianEPState {
     VivianLQ *lq;
     VivianTracking *trk;
     VivianSimctl *simctl;
+    VivianSensor *sns;
+    VivianTsync *tsync;
+    VivianHdma *hdma;
 
     /* --- private to vivian-ep.c: use the accessors below --- */
     VivianLinkState link;
@@ -177,6 +193,20 @@ struct VivianEPState {
  * Never call msi_notify() directly anywhere else in the model.
  */
 void vivian_msi(VivianEPState *s, unsigned v);
+/*
+ * MSI message programmed by the AP into an engine register (HDMA msi_stop /
+ * msi_abort + msi_msgdata). vivian_msi_lookup() returns the vector whose
+ * current MSI capability message equals (addr, data), or -1.
+ * vivian_msi_message() sends it: through vivian_msi(v) when it is one of
+ * the function's own vectors (mask, pending and D3 rules apply), otherwise
+ * as a raw 4-byte write of data to addr with the function's requester id
+ * ("X pci msi-drop raw=1 ... why=" when the link is not up, Bus Master is
+ * off or addr lies in the function's own BARs).
+ */
+int vivian_msi_lookup(VivianEPState *s, uint64_t addr, uint32_t data);
+void vivian_msi_message(VivianEPState *s, uint64_t addr, uint32_t data);
+/* "its" / "v2m" for the virt machine's MSI doorbells, else raw hex. */
+const char *vivian_msi_addr_sym(uint64_t addr, VivianStr *b);
 /* Rule-1 check only: true if vivian_msi(v) would not drop; *why on false. */
 bool vivian_msi_can_send(VivianEPState *s, unsigned v, const char **why);
 bool vivian_msi_is_masked(VivianEPState *s, unsigned v);

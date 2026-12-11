@@ -5,7 +5,10 @@
 # inputs with ONE command: tool image, pinned QEMU + vivian-ep device model, mainline kernels, ACK
 # preparation + stock-kernel stubs, the clean-room drivers for both targets, DTBs, userspace and the
 # frozen P3 payload, device-model tests, the P0 stock-boot check, the P3 runs of configurations
-# a / b / c and the a-b / a-c / b-c comparison, then a summary table. Owner: finalize. README.md §3.
+# a / b / c and the a-b / a-c / b-c comparison, the stage B8 matrix (sensor path + time sync on
+# a / b / c and its comparison), the stage B6 matrix (HDMA: stock copro_hdma against mainline
+# dw-edma on a / b / c and its comparison), then a summary table. Owner: finalize.
+# README.md §3, §11, §12.
 #
 #   ./run-all.sh [options]
 #
@@ -20,13 +23,16 @@
 #                        build outputs (default: verify it against its manifests)
 #   --with-debug         also run the optional step b-debug (debug kernel, ~45 min)
 #   --with-faults        also run the optional step faults (fault / life-cycle tests, ~1 min)
+#   --with-b8-debug      also run the optional step b8-debug (B8 run names on the debug kernel)
+#   --with-b6-debug      also run the optional step b6-debug (B6 run names on the debug kernel)
 #   --log NAME           console log logs/NAME.log (default final-run-all, or final-run-all-partial
 #                        with --only/--from)
 #   -h, --help
 #
 # Steps (default order; each calls the existing component scripts, see --list):
 #   image inputs qemu kernel ack drivers dtb userspace payload tests p0 run-a run-b run-c compare
-#   summary          optional: b-debug faults
+#   b8-build b8-a b8-b b8-c b8-compare b6-build b6-a b6-b b6-c b6-compare summary
+#   optional: b-debug faults b8-debug b6-debug
 #
 # Behaviour
 #   * Idempotent: a step whose inputs did not change since its last PASS is skipped ("UP-TO-DATE");
@@ -35,12 +41,16 @@
 #   * Stops at the first failing step with its log path and the log's last lines.
 #   * Logs: console -> logs/final-run-all.log (full runs) or logs/final-run-all-partial.log
 #     (--only/--from); one log per step logs/final-<step>.log (a skipped step appends a note to the
-#     log of the run that did the work); component logs logs/final-*.log.
+#     log of the run that did the work); component logs logs/final-*.log. The B8 steps log to
+#     logs/b8-final-*.log (step b8-build -> b8-final-build.log, b8-a -> b8-final-run-a.log, ...);
+#     the B6 steps the same way to logs/b6-final-*.log.
 #     Component scripts that only write fixed log names of earlier phases (evidence) get those logs
 #     restored afterwards; this run's copies are kept as logs/final-*.log.
 #   * Results: summary table logs/final-summary.log (PASS/FAIL/UP-TO-DATE per step, log paths, the
 #     P3 matrix, determinism, reproduction vs. the previous run dirs), total time, disk usage.
-#   * Run directories are those of the component scripts: out/p3/{a,b,c}/<name>/ (+ rerun/).
+#   * Run directories are those of the component scripts: out/p3/{a,b,c}/<name>/ (+ rerun/);
+#     stage B8: out/b8/final/{a,b,c}/<name>/ (+ rerun/), stage B6: out/b6/final/{a,b,c}/<name>/
+#     (+ rerun/), nothing below out/p3.
 #     Before a configuration is re-run, a content fingerprint of its run dirs is saved
 #     (scripts/run-fingerprint.sh) and compared with the new one afterwards.
 #
@@ -64,8 +74,14 @@ VOL=psl-stageb-qemu
 NAMES=(scenario-static scenario-dl scenario-vendor scenario-vendor-sysext abi-common cli
        scenario-static-topo2 abi-disruptive abi-exhaustive)
 PAIRS=(a-b a-c b-c)
-DEFAULT_STEPS=(image inputs qemu kernel ack drivers dtb userspace payload tests p0 run-a run-b run-c compare summary)
-OPTIONAL_STEPS=(b-debug faults)
+B8_NAMES=(sensor-abi sensor-timer cli-imu cli-timesync tsync-abi)     # scripts/b8-run.sh
+B8=$OUT_DIR/b8/final
+B6_NAMES=(xfer conc errors align)                                     # scripts/b6-run.sh
+B6_A_ONLY=(stock-pm)                                                  # configuration a only
+B6=$OUT_DIR/b6/final
+DEFAULT_STEPS=(image inputs qemu kernel ack drivers dtb userspace payload tests p0 run-a run-b run-c compare
+               b8-build b8-a b8-b b8-c b8-compare b6-build b6-a b6-b b6-c b6-compare summary)
+OPTIONAL_STEPS=(b-debug faults b8-debug b6-debug)
 : "${PSL_APEX_DIR:=/Volumes/psl-casefs/$PSL_FW_VERSION/apex/com.android.runtime}"
 
 desc() {
@@ -75,11 +91,11 @@ desc() {
     qemu)      echo "pinned QEMU 11.1.4 + vivian-ep overlay (fetch-qemu.sh, build-qemu.sh, MODEL_VERSION check)" ;;
     kernel)    echo "mainline 6.12.58-stageb kernels base + debug (kernel/build-kernel.sh)" ;;
     ack)       echo "ACK android16-6.12.58_r00 prepare (setup-ack.sh) + stock-kernel stubs (build-stubs.sh)" ;;
-    drivers)   echo "clean-room drivers B1-B5: mainline base, mainline debug, stock (drivers/build.sh)" ;;
+    drivers)   echo "clean-room drivers B1-B5 + B8 (sensor, als, time sync): mainline base, mainline debug, stock (drivers/build.sh)" ;;
     dtb)       echo "virt DTBs with the copro nodes: smp2, smp1, topology-2 smp1 (make-virt-dtb.sh)" ;;
     userspace) echo "pico-copro copy check, userspace/build.sh, bionic root (build-root.sh)" ;;
     payload)   echo "frozen P3 payload out/p3/a/payload: verify manifests (or rebuild)" ;;
-    tests)     echo "device-model qtests x10, svc-unit, tools-selftest (qemu/test/run-all.sh), compare tests" ;;
+    tests)     echo "device-model qtests x12, svc-unit, tools-selftest (qemu/test/run-all.sh), compare tests" ;;
     p0)        echo "P0: stock GKI + 13 stock modules load and probe on vivian-ep (run-stock.sh)" ;;
     run-a)     echo "config a: stock GKI + stock modules, 9 run names x 2 + determinism (ref-a-run.sh)" ;;
     run-b)     echo "config b: mainline + clean-room, 9 names + stack, x 2 (final-b.sh)" ;;
@@ -88,11 +104,23 @@ desc() {
     summary)   echo "summary table, time, disk" ;;
     b-debug)   echo "(optional) config b on the debug kernel, 6 names x 2 + compare 5 names with a (final-b.sh --variant debug)" ;;
     faults)    echo "(optional) fault / life-cycle tests of the fix phase, 19 runs, ~1 min (drivers/test/p3/fix/queue.sh)" ;;
+    b8-build)  echo "B8: module lists with the sensor + time-sync modules, tsync-abi, payload b8 (sensor-abi, copro-cli-b8)" ;;
+    b8-a)      echo "B8 config a: stock GKI + stock modules + copro_common/sensor/als (+ time_sync), 5 run names x 2 (scripts/b8-run.sh)" ;;
+    b8-b)      echo "B8 config b: mainline + clean-room incl. psl_copro_sensor/als (+ psl_time_sync), 5 names x 2" ;;
+    b8-c)      echo "B8 config c: stock GKI + clean-room (ACK route) incl. the B8 modules, 5 names x 2" ;;
+    b8-compare) echo "B8: compare.sh a-b, a-c, b-c x 5 names (user output + semantic transcript; strict as info), B8 mutation self-test" ;;
+    b8-debug)  echo "(optional) B8 run names on the debug kernel (config b; KASAN / lockdep / kmemleak ...), 5 names x 1" ;;
+    b6-build)  echo "B6: module lists with dw-edma + glue + test client (HDMA=1), the stock test client of copro_hdma" ;;
+    b6-a)      echo "B6 config a: stock GKI + stock modules + stock copro_hdma + our client of its API, 4+1 run names x 2 (scripts/b6-run.sh)" ;;
+    b6-b)      echo "B6 config b: mainline + clean-room + unmodified mainline dw-edma + glue psl_vivian_hdma, 4 names x 2" ;;
+    b6-c)      echo "B6 config c: stock GKI + clean-room + mainline dw-edma (ACK route), 4 names x 2" ;;
+    b6-compare) echo "B6 differential H12: a-b, a-c, b-c x 4 names (user output + semantic transcript, rule N20), B6 mutation self-test" ;;
+    b6-debug)  echo "(optional) B6 run names on the debug kernel (config b; KASAN / lockdep / kmemleak ...), 4 names x 1" ;;
   esac
 }
 
 # ------------------------------------------------------------------------------------ options
-ONLY="" FROM="" FORCE=0 REBUILD_PAYLOAD=0 WITH_DEBUG=0 WITH_FAULTS=0 LIST=0 LOGNAME_OPT=""
+ONLY="" FROM="" FORCE=0 REBUILD_PAYLOAD=0 WITH_DEBUG=0 WITH_FAULTS=0 WITH_B8_DEBUG=0 WITH_B6_DEBUG=0 LIST=0 LOGNAME_OPT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --list) LIST=1; shift ;;
@@ -102,6 +130,8 @@ while [ $# -gt 0 ]; do
     --rebuild-payload) REBUILD_PAYLOAD=1; shift ;;
     --with-debug) WITH_DEBUG=1; shift ;;
     --with-faults) WITH_FAULTS=1; shift ;;
+    --with-b8-debug) WITH_B8_DEBUG=1; shift ;;
+    --with-b6-debug) WITH_B6_DEBUG=1; shift ;;
     --log) LOGNAME_OPT=$2; shift 2 ;;
     -h|--help) sed -n '3,/^set -uo/{/^set -uo/!p;}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "run-all.sh: unknown option $1 (--help)" >&2; exit 2 ;;
@@ -133,6 +163,8 @@ else
   [ -z "$FROM" ] || [ ${#STEPS[@]} -gt 0 ] || { echo "run-all.sh: unknown --from step $FROM" >&2; exit 2; }
   [ "$WITH_DEBUG" = 0 ] || STEPS+=(b-debug)
   [ "$WITH_FAULTS" = 0 ] || STEPS+=(faults)
+  [ "$WITH_B8_DEBUG" = 0 ] || STEPS+=(b8-debug)
+  [ "$WITH_B6_DEBUG" = 0 ] || STEPS+=(b6-debug)
   STEPS+=(summary)
 fi
 for s in "${STEPS[@]}"; do known "$s" || { echo "run-all.sh: unknown step '$s' (--list)" >&2; exit 2; }; done
@@ -205,10 +237,21 @@ kos() { find "$@" -name '*.ko' -type f ! -path '*/build/*' 2>/dev/null | LC_ALL=
 batch_info() { sed -n 's/^ *count \(.*\): a \([0-9]*\), b \([0-9]*\) - within the batching tolerance [0-9]* (info)$/\1 a \2 \/ b \3/p' "$1" 2>/dev/null |
                awk 'NR > 1 { printf "; " } { printf "%s", $0 }'; }
 
+# steplog STEP : the step's log (B8 steps: logs/b8-final-*.log, b8-a -> b8-final-run-a.log)
+steplog() {
+  case "$1" in
+    b8-[abc]) echo "$LOG_DIR/b8-final-run-${1#b8-}.log" ;;
+    b8-*)     echo "$LOG_DIR/b8-final-${1#b8-}.log" ;;
+    b6-[abc]) echo "$LOG_DIR/b6-final-run-${1#b6-}.log" ;;
+    b6-*)     echo "$LOG_DIR/b6-final-${1#b6-}.log" ;;
+    *)        echo "$LOG_DIR/final-$1.log" ;;
+  esac
+}
 # run_step STEP : run step_<STEP> with its output in logs/final-<STEP>.log; stop on failure
 FAILED=""
 run_step() {
-  local s=$1 f=step_${1//-/_} slog=$LOG_DIR/final-$1.log t rc st
+  local s=$1 f=step_${1//-/_} slog t rc st
+  slog=$(steplog "$1")
   t=$(date +%s); : > "$ST/.detail"
   printf '\n== %-10s %s\n' "$s" "$(desc "$s")"
   { echo "# run-all.sh step $s $(date -u +%FT%TZ) force=$FORCE"; "$f"; } > "$slog.tmp" 2>&1
@@ -328,9 +371,10 @@ step_drivers() {
     local try rc=1
     for try in 1 2; do   # one retry: virtiofs mtimes occasionally give 'Clock skew detected' under WERROR
       case "$t" in
-        mainline) DRV_LOG=$LOG_DIR/final-drivers-$t.log bash drivers/build.sh mainline ;;
-        mainline-debug) DEBUG=1 DRV_LOG=$LOG_DIR/final-drivers-$t.log bash drivers/build.sh mainline ;;
-        stock) DRV_LOG=$LOG_DIR/final-drivers-$t.log bash drivers/build.sh stock ;;
+        # TSYNC=1: psl_time_sync is built with the set (B8); it never enters modules.list
+        mainline) TSYNC=1 DRV_LOG=$LOG_DIR/final-drivers-$t.log bash drivers/build.sh mainline ;;
+        mainline-debug) TSYNC=1 DEBUG=1 DRV_LOG=$LOG_DIR/final-drivers-$t.log bash drivers/build.sh mainline ;;
+        stock) TSYNC=1 DRV_LOG=$LOG_DIR/final-drivers-$t.log bash drivers/build.sh stock ;;
       esac
       rc=$?
       [ $rc = 0 ] && break
@@ -572,6 +616,163 @@ step_compare() {
   [ $fail = 0 ] && [ $r1 = 0 ] && [ $r2 = 0 ] || return 1
 }
 
+# ------------------------------------------------------------------------------------ stage B8
+b8_lists() { echo "$OUT_DIR/drivers/mainline/base/modules-b8.list" "$OUT_DIR/drivers/mainline/debug/modules-b8.list" "$OUT_DIR/drivers/stock/modules-b8.list"; }
+b8_payload_files() { echo "$OUT_DIR/userspace/payload/b8" "$OUT_DIR/b8/tsync/bin/tsync-abi" drivers/test/p3/payloads/cli-imu drivers/test/p3/payloads/cli-timesync drivers/test/p3/payloads/tsync-abi scripts/b8-run.sh; }
+
+step_b8_build() {
+  local rc=10 l bad=0 f
+  # module lists with the B8 modules (written by the drivers step: drivers/build.sh with TSYNC=1)
+  for l in $(b8_lists); do
+    if [ -f "$l" ]; then echo "ok       $(rel "$l") ($(grep -cvE '^[[:space:]]*(#|$)' "$l") modules)"; else echo "MISSING  $(rel "$l")"; bad=1; fi
+  done
+  [ $bad = 0 ] || { detail "module lists with the B8 modules missing: run the drivers step (./run-all.sh --only drivers --force)"; return 1; }
+  # tsync-abi (static; its own build script)
+  if outdated "$OUT_DIR/b8/tsync/bin/tsync-abi" -- userspace/tsync-tests; then
+    UT_LOG=$LOG_DIR/b8-final-tsync-tests-build.log bash userspace/build.sh --tsync-tests || { detail "tsync-abi build FAILED (logs/b8-final-tsync-tests-build.log)"; return 1; }
+    rc=0
+  fi
+  # payload b8 is assembled by the userspace step; its run.sh is the sensor-abi definition, which
+  # lives outside userspace/ (the userspace step does not see a change there)
+  for f in bin/sensor-abi bin/copro-cli-b8 common.sh; do
+    [ -f "$OUT_DIR/userspace/payload/b8/$f" ] || { detail "out/userspace/payload/b8/$f missing: run the userspace step (./run-all.sh --only userspace --force)"; return 1; }
+  done
+  if ! cmp -s drivers/test/p3/payloads/sensor-abi/run.sh "$OUT_DIR/userspace/payload/b8/run.sh"; then
+    install -m 0755 drivers/test/p3/payloads/sensor-abi/run.sh "$OUT_DIR/userspace/payload/b8/run.sh"
+    echo "payload b8: run.sh refreshed from drivers/test/p3/payloads/sensor-abi/run.sh"; rc=0
+  fi
+  cmp -s "$OUT_DIR/userspace/bin/sensor-abi" "$OUT_DIR/userspace/payload/b8/bin/sensor-abi" &&
+    cmp -s "$OUT_DIR/userspace/bin/copro-cli-b8" "$OUT_DIR/userspace/payload/b8/bin/copro-cli-b8" ||
+    { detail "payload b8 binaries differ from out/userspace/bin: run the userspace step"; return 1; }
+  for f in drivers/test/p3/payloads/{sensor-abi,cli-imu,cli-timesync,tsync-abi}/run.sh; do sh -n "$f" || return 1; done
+  detail "module lists: base $(grep -cvE '^[[:space:]]*(#|$)' "$OUT_DIR/drivers/mainline/base/modules-b8.list"), debug $(grep -cvE '^[[:space:]]*(#|$)' "$OUT_DIR/drivers/mainline/debug/modules-b8.list"), stock $(grep -cvE '^[[:space:]]*(#|$)' "$OUT_DIR/drivers/stock/modules-b8.list") modules (sensor + als + time sync)"
+  detail "sensor-abi $(sha16 "$OUT_DIR/userspace/bin/sensor-abi"), copro-cli-b8 $(sha16 "$OUT_DIR/userspace/bin/copro-cli-b8"), tsync-abi $(sha16 "$OUT_DIR/b8/tsync/bin/tsync-abi"); payload b8 $(stamp_of "$OUT_DIR/userspace/payload/b8" | cut -c1-16)"
+  return $rc
+}
+
+b8_stamp() {   # cfg -> input fingerprint of a configuration's B8 runs
+  case "$1" in
+    a) stamp_of $(b8_payload_files) "$PSL_BOOT_DIR/boot/kernel" "$OUT_DIR/p3/a/payload/modules-a.list" "$OUT_DIR/p3/a/payload/psl_copro_testctl.ko" \
+         "$OUT_DIR/modbuild/stubs" "$OUT_DIR/dts/virt-copro-smp1.dtb" stock/bringup initramfs ;;
+    b) stamp_of $(b8_payload_files) "$OUT_DIR/kernel/base/Image" $(kos "$OUT_DIR/drivers/mainline") "$OUT_DIR/drivers/mainline/base/modules-b8.list" \
+         "$OUT_DIR/drivers/mainline/base/modules-sensor.list" drivers/test/p3/run-b.sh stock/bringup initramfs ;;
+    c) stamp_of $(b8_payload_files) "$PSL_BOOT_DIR/boot/kernel" $(kos "$OUT_DIR/drivers/stock") "$OUT_DIR/drivers/stock/modules-b8.list" \
+         "$OUT_DIR/drivers/stock/modules-sensor.list" "$OUT_DIR/dts/virt-copro-smp1.dtb" drivers/test/p3/run-c.sh stock/bringup initramfs ;;
+  esac
+}
+# b8_result DIR : the payload's own result line of a B8 run (from its serial log)
+b8_result() {
+  grep -a -E '^(sensor-abi: exit status|cli-imu: |cli-timesync: |tsync-abi: exit status)' "$1/serial.log" 2>/dev/null | tail -1 |
+    sed -e 's/^sensor-abi: exit status /rc=/' -e 's/^tsync-abi: exit status /rc=/' -e 's/^cli-[a-z]*: //'
+}
+# b8_run CFG : 5 run names x 2 repetitions (4 QEMUs at a time), verdicts, determinism
+b8_run() {
+  local c=$1 st n r bad=0 D=$LOG_DIR/b8-final-$1-determinism.log nd=0 npass=0 jobs=() res=""
+  st=$(echo "$(qemu_sha) $(b8_stamp "$c")" | shasum -a 256 | cut -c1-64)
+  if stamp_ok "b8-$c" "$st"; then detail "unchanged since last PASS: $(prev_detail "b8-$c")"; return 10; fi
+  for n in "${B8_NAMES[@]}"; do jobs+=("$c $n 1" "$c $n 2"); done
+  mkdir -p "$RA/b8"
+  printf '%s\n' "${jobs[@]}" | QEMU_VOLUME=$VOL xargs -P 4 -L 1 bash -c \
+    'bash scripts/b8-run.sh "$0" "$1" "$2" > "'"$RA"'/b8/run-$0-$1-$2.txt" 2>&1; echo "$0 $1 rep$2: runner exit $?"'
+  : > "$D"
+  for n in "${B8_NAMES[@]}"; do
+    local d=$B8/$c/$n same=1 f v1 v2
+    v1=$(grep -a '^\[bringup\] verdict' "$d/serial.log" 2>/dev/null | tail -1)
+    v2=$(grep -a '^\[bringup\] verdict' "$d/rerun/serial.log" 2>/dev/null | tail -1)
+    [ "$v1" = "[bringup] verdict=PASS" ] && npass=$((npass + 1))
+    [ "$v2" = "[bringup] verdict=PASS" ] && npass=$((npass + 1))
+    grep -aq '^psl-init: done.*payload_rc=0' "$d/serial.log" 2>/dev/null && grep -aq '^psl-init: done.*payload_rc=0' "$d/rerun/serial.log" 2>/dev/null || bad=1
+    for f in "$n.transcript" sensor-tap.txt tsync-tap.txt cli.txt; do
+      [ -f "$d/$f" ] || [ -f "$d/rerun/$f" ] || continue
+      if cmp -s "$d/$f" "$d/rerun/$f"; then echo "$n $f: identical ($(wc -l < "$d/$f" | tr -d ' ') lines, sha256 $(sha16 "$d/$f"))" >> "$D"
+      else echo "$n $f: DIFFERENT between the two runs" >> "$D"; same=0; fi
+    done
+    if [ $same = 1 ] && [ -f "$d/$n.transcript" ]; then echo "$n verdict: DETERMINISTIC" >> "$D"; nd=$((nd + 1)); else echo "$n verdict: NOT DETERMINISTIC" >> "$D"; fi
+    echo "$n: ${v1:-no verdict} / ${v2:-no verdict}; $(b8_result "$d"); kernel problem lines $(($(wc -l < "$d/kernel.txt" 2>/dev/null || echo 1) - 1))"
+    res+="${res:+, }$n $(b8_result "$d")"
+  done
+  cat "$D"
+  rm -rf "$RA/b8"
+  [ "$npass" = $((2 * ${#B8_NAMES[@]})) ] && [ "$nd" = "${#B8_NAMES[@]}" ] || bad=1
+  detail "${#B8_NAMES[@]} names x 2 runs: $npass/$((2 * ${#B8_NAMES[@]})) verdict=PASS, $nd/${#B8_NAMES[@]} deterministic (raw transcript + user output) -> $(rel "$D")"
+  detail "$res"
+  [ $bad = 0 ] || return 1
+  stamp_set "b8-$c" "$st"
+}
+step_b8_a() { b8_run a; }
+step_b8_b() { b8_run b; }
+step_b8_c() { b8_run c; }
+
+step_b8_compare() {
+  local C=$RA/b8cmp M=$LOG_DIR/b8-final-matrix.log n p x y v sv rc fail=0 tr uo k
+  rm -rf "$C"; mkdir -p "$C"
+  {
+    echo "# B8 matrix (run-all.sh b8-compare) $(date -u +%FT%TZ)"
+    echo "# compare.sh $(sha16 difftest/compare.sh)  payload-norm $(sha16 difftest/payload-norm.py)  tnorm $(sha16 qemu/test/tnorm.py)  tdiff $(sha16 qemu/test/tdiff.py)  tdiff-allow $(sha16 qemu/test/tdiff-allow.txt) ($(grep -cvE '^[[:space:]]*(#|$)' qemu/test/tdiff-allow.txt) entries, the P3 ones; none added for B8)"
+    echo "# user output = the TAP / CLI section of the run (sensor-tap.txt, tsync-tap.txt, cli.txt), byte for byte; rules U6 and N19: docs/b8-integration.md"
+    printf '%-13s %-5s %-11s %-44s %s\n' NAME PAIR "USER OUTPUT" "SEMANTIC (verdict)" STRICT
+  } > "$M"
+  for n in "${B8_NAMES[@]}"; do
+    for p in "${PAIRS[@]}"; do
+      x=${p%-*} y=${p#*-}
+      local A=$B8/$x/$n B=$B8/$y/$n L=$LOG_DIR/b8-final-cmp-$p-$n
+      if [ ! -d "$A" ] || [ ! -d "$B" ]; then printf '%-13s %-5s MISSING run dir\n' "$n" "$p" >> "$M"; fail=1; continue; fi
+      bash difftest/compare.sh --pair "$p" --name "$n" --out "$C/$p/$n" "$A" "$B" > "$L.log" 2>&1; rc=$?
+      v=$(grep -a '^verdict:' "$L.log" | tail -1 | sed 's/verdict: //')
+      tr=$(grep -a '^transcript ' "$L.log" | tail -1 | sed -E 's/.*streams: ([0-9]+) compared, ([0-9]+) identical.*/\2\/\1 streams identical/' | cut -c1-30)
+      uo=""
+      for k in sensor-tap tsync-tap cli; do
+        grep -aqE "^$k +IDENTICAL" "$L.log" && uo=IDENTICAL
+        grep -aqE "^$k +(DIFFERENT|ONLY)" "$L.log" && uo=DIFFERENT
+      done
+      [ $rc = 0 ] && [ "$uo" = IDENTICAL ] || fail=1
+      bash difftest/compare.sh --strict --pair "$p" --name "$n" "$A" "$B" > "$L-strict.log" 2>&1
+      sv=$(grep -a '^verdict:' "$L-strict.log" | tail -1 | sed 's/verdict: //')
+      printf '%-13s %-5s %-11s %-44s %s\n' "$n" "$p" "${uo:-MISSING}" "${v:-ERROR} ($tr)" "${sv:-?}" >> "$M"
+      k=$(batch_info "$L.log")
+      [ -z "$k" ] || printf '%-19s batching (info): %s\n' "" "$k" >> "$M"
+    done
+  done
+  rm -rf "$C"
+  local npass ntot nuo nsb=0
+  ntot=$(( ${#B8_NAMES[@]} * ${#PAIRS[@]} ))
+  npass=$(grep -cE '^[a-z0-9-]+ +[a-c]-[a-c] +[A-Z]+ +PASS ' "$M")
+  nuo=$(grep -cE '^[a-z0-9-]+ +[a-c]-[a-c] +IDENTICAL ' "$M")
+  for n in "${B8_NAMES[@]}"; do grep -aq '^verdict: PASS' "$LOG_DIR/b8-final-cmp-b-c-$n-strict.log" 2>/dev/null && nsb=$((nsb + 1)); done
+  echo "overall: $([ $fail = 0 ] && echo PASS || echo FAIL) (user output $nuo/$ntot IDENTICAL, semantic $npass/$ntot PASS, strict b-c $nsb/${#B8_NAMES[@]} PASS)" >> "$M"
+  cat "$M"
+  detail "user output $nuo/$ntot IDENTICAL; semantic $npass/$ntot PASS; strict b-c $nsb/${#B8_NAMES[@]} PASS -> logs/b8-final-matrix.log"
+  # injected-defect test of the B8 comparison (uses the run dirs just compared)
+  python3 -I difftest/selftest-b8-mutations.py > /dev/null; local r2=$?
+  detail "B8 mutation self-test: $(grep -a '^RESULT:' "$LOG_DIR/b8-final-mutations.log" | tail -1) -> logs/b8-final-mutations.log"
+  [ $fail = 0 ] && [ $r2 = 0 ] || return 1
+}
+
+step_b8_debug() {
+  local n bad=0 res="" jobs=() npass=0
+  [ -f "$OUT_DIR/drivers/mainline/debug/modules-b8.list" ] || { detail "out/drivers/mainline/debug/modules-b8.list missing (drivers step)"; return 1; }
+  for n in "${B8_NAMES[@]}"; do jobs+=("bd $n 1"); done
+  mkdir -p "$RA/b8"
+  printf '%s\n' "${jobs[@]}" | QEMU_VOLUME=$VOL xargs -P 3 -L 1 bash -c \
+    'bash scripts/b8-run.sh "$0" "$1" "$2" > "'"$RA"'/b8/run-$0-$1-$2.txt" 2>&1; echo "$0 $1 rep$2: runner exit $?"'
+  rm -rf "$RA/b8"
+  for n in "${B8_NAMES[@]}"; do
+    local d=$B8/bd/$n kp same=""
+    kp=$(($(wc -l < "$d/kernel.txt" 2>/dev/null || echo 1) - 1))
+    grep -aq '^\[bringup\] verdict=PASS' "$d/serial.log" 2>/dev/null && grep -aq '^psl-init: done.*payload_rc=0' "$d/serial.log" && [ "$kp" = 0 ] && npass=$((npass + 1)) || bad=1
+    case "$n" in   # same schedule-independent user output as the base kernel (the time-sync names use a later T0)
+      sensor-abi|sensor-timer) cmp -s "$d/sensor-tap.txt" "$B8/b/$n/sensor-tap.txt" && same=", TAP = b" || same=", TAP differs from b" ;;
+      cli-imu) cmp -s "$d/cli.txt" "$B8/b/$n/cli.txt" && same=", CLI = b" || same=", CLI differs from b" ;;
+    esac
+    echo "$n: $(grep -a '^\[bringup\] verdict' "$d/serial.log" 2>/dev/null | tail -1); $(b8_result "$d"); kernel problem lines $kp$same"
+    res+="${res:+, }$n $(b8_result "$d") kernel-problems=$kp$same"
+  done
+  detail "debug kernel: $npass/${#B8_NAMES[@]} runs PASS with payload_rc=0 and no kernel problem line (KASAN / lockdep / kmemleak / UBSAN / DMA-API scan of run-b.sh)"
+  detail "$res"
+  [ $bad = 0 ] || return 1
+  return 11
+}
+
 step_b_debug() {
   local names=(scenario-static scenario-vendor cli abi-common abi-disruptive stack) n sum=$LOG_DIR/final-bd-final-debug.log dn=()
   for n in "${names[@]}"; do dn+=("$n-debug"); done
@@ -621,6 +822,129 @@ step_faults() {
   return 11
 }
 
+# ------------------------------------------------------------------------------------ stage B6
+b6_mods() { echo "$OUT_DIR/drivers/mainline/base/modules-hdma.list" "$OUT_DIR/drivers/mainline/debug/modules-hdma.list" "$OUT_DIR/drivers/stock/modules-hdma.list"; }
+b6_stock_ko() { echo "$OUT_DIR/b6/hdma-test/psl_copro_hdma_test/psl_copro_hdma_test.ko"; }
+b6_files() { echo drivers/test/b6/h12/run.sh scripts/b6-run.sh difftest/b6-matrix.sh difftest/b6-expect; }
+
+step_b6_build() {
+  local rc=10 l bad=0 t
+  # the three module lists with dw-edma, the glue and the test client (HDMA=1)
+  for t in mainline:base mainline:debug stock:; do
+    local tgt=${t%%:*} var=${t#*:}
+    l=$OUT_DIR/drivers/$tgt${var:+/$var}/modules-hdma.list
+    if ! outdated "$l" -- drivers/psl_dw_edma drivers/psl_vivian_hdma drivers/psl_hdma_test drivers/build.sh; then
+      echo "ok       $(rel "$l") ($(grep -cvE '^[[:space:]]*(#|$)' "$l") modules)"
+      continue
+    fi
+    local args=(HDMA=1)
+    [ "$var" != debug ] || args+=(DEBUG=1)
+    echo "building the B6 modules for $tgt${var:+/$var}"
+    env "${args[@]}" DRV_LOG=$LOG_DIR/b6-final-drivers-$tgt${var:+-$var}.log bash drivers/build.sh "$tgt" psl_dw_edma ||
+      { detail "drivers/build.sh $tgt (HDMA=1) FAILED (logs/b6-final-drivers-$tgt${var:+-$var}.log)"; return 1; }
+    rc=0
+  done
+  for l in $(b6_mods); do [ -f "$l" ] || { echo "MISSING  $(rel "$l")"; bad=1; }; done
+  [ $bad = 0 ] || { detail "module lists with the B6 modules missing"; return 1; }
+  # our client of the stock copro_hdma API (configuration a), ACK route
+  if outdated "$(b6_stock_ko)" -- stock/hdma-test "$OUT_DIR/modbuild/Module.symvers"; then
+    bash stock/hdma-test/build.sh > /dev/null || { detail "stock/hdma-test/build.sh FAILED (logs/b6-hdma-test-build.log)"; return 1; }
+    rc=0
+  fi
+  grep -a 'RESULT:\|^sha256' "$LOG_DIR/b6-hdma-test-build.log" | tail -2
+  sh -n drivers/test/b6/h12/run.sh || return 1
+  detail "module lists: base $(grep -cvE '^[[:space:]]*(#|$)' "$OUT_DIR/drivers/mainline/base/modules-hdma.list"), debug $(grep -cvE '^[[:space:]]*(#|$)' "$OUT_DIR/drivers/mainline/debug/modules-hdma.list"), stock $(grep -cvE '^[[:space:]]*(#|$)' "$OUT_DIR/drivers/stock/modules-hdma.list") modules (psl_dw_edma + psl_vivian_hdma + psl_hdma_test)"
+  detail "psl_dw_edma $(sha16 "$OUT_DIR/drivers/mainline/psl_dw_edma/psl_dw_edma.ko"), psl_vivian_hdma $(sha16 "$OUT_DIR/drivers/mainline/psl_vivian_hdma/psl_vivian_hdma.ko"), psl_hdma_test $(sha16 "$OUT_DIR/drivers/mainline/psl_hdma_test/psl_hdma_test.ko"); stock client $(sha16 "$(b6_stock_ko)")"
+  return $rc
+}
+
+b6_stamp() {   # cfg -> input fingerprint of a configuration's B6 runs
+  case "$1" in
+    a) stamp_of $(b6_files) "$PSL_BOOT_DIR/boot/kernel" "$OUT_DIR/p3/a/payload/modules-a.list" \
+         "$(b6_stock_ko)" "$OUT_DIR/p3/a/payload/cli-ref/bin/p3-simctl" "$OUT_DIR/modbuild/stubs" \
+         "$OUT_DIR/dts/virt-copro-smp1.dtb" stock/bringup initramfs ;;
+    b) stamp_of $(b6_files) "$OUT_DIR/kernel/base/Image" $(kos "$OUT_DIR/drivers/mainline") \
+         "$OUT_DIR/drivers/mainline/base/modules-hdma.list" "$OUT_DIR/p3/a/payload/cli-ref/bin/p3-simctl" \
+         stock/bringup initramfs ;;
+    c) stamp_of $(b6_files) "$PSL_BOOT_DIR/boot/kernel" $(kos "$OUT_DIR/drivers/stock") \
+         "$OUT_DIR/drivers/stock/modules-hdma.list" "$OUT_DIR/p3/a/payload/cli-ref/bin/p3-simctl" \
+         "$OUT_DIR/dts/virt-copro-smp1.dtb" stock/bringup initramfs ;;
+  esac
+}
+# b6_run CFG : the run names x 2 repetitions (4 QEMUs at a time), verdicts, determinism
+b6_run() {
+  local c=$1 st n bad=0 D=$LOG_DIR/b6-final-$1-determinism.log nd=0 npass=0 jobs=() res="" names=()
+  st=$(echo "$(qemu_sha) $(b6_stamp "$c")" | shasum -a 256 | cut -c1-64)
+  if stamp_ok "b6-$c" "$st"; then detail "unchanged since last PASS: $(prev_detail "b6-$c")"; return 10; fi
+  names=("${B6_NAMES[@]}")
+  [ "$c" != a ] || names+=("${B6_A_ONLY[@]}")
+  for n in "${names[@]}"; do jobs+=("$c $n 1" "$c $n 2"); done
+  mkdir -p "$RA/b6"
+  printf '%s\n' "${jobs[@]}" | QEMU_VOLUME=$VOL xargs -P 4 -L 1 bash -c \
+    'bash scripts/b6-run.sh "$0" "$1" "$2" > "'"$RA"'/b6/run-$0-$1-$2.txt" 2>&1; echo "$0 $1 rep$2: runner exit $?"'
+  : > "$D"
+  for n in "${names[@]}"; do
+    local d=$B6/$c/$n same=1 f
+    for f in verdict; do :; done
+    grep -aq '^verdict: PASS' "$d/summary.txt" 2>/dev/null && npass=$((npass + 1)) || bad=1
+    grep -aq '^verdict: PASS' "$d/rerun/summary.txt" 2>/dev/null && npass=$((npass + 1)) || bad=1
+    for f in "$n.transcript" stdout.txt; do
+      [ -f "$d/$f" ] || { same=0; continue; }
+      if cmp -s "$d/$f" "$d/rerun/$f"; then echo "$n $f: identical ($(wc -l < "$d/$f" | tr -d ' ') lines, sha256 $(sha16 "$d/$f"))" >> "$D"
+      else echo "$n $f: DIFFERENT between the two runs" >> "$D"; same=0; fi
+    done
+    if [ $same = 1 ]; then echo "$n verdict: DETERMINISTIC" >> "$D"; nd=$((nd + 1))
+    else echo "$n verdict: NOT DETERMINISTIC" >> "$D"; fi
+    echo "$n: $(grep -a '^results:' "$d/summary.txt" 2>/dev/null); kernel problem lines $(($(wc -l < "$d/kernel.txt" 2>/dev/null || echo 1) - 1))"
+    res+="${res:+, }$n $(sed -n 's/^results: //p' "$d/summary.txt" 2>/dev/null | sed 's/ RESULT lines,/ results,/')"
+  done
+  cat "$D"
+  rm -rf "$RA/b6"
+  [ "$npass" = $((2 * ${#names[@]})) ] && [ "$nd" = "${#names[@]}" ] || bad=1
+  detail "${#names[@]} names x 2 runs: $npass/$((2 * ${#names[@]})) verdict=PASS, $nd/${#names[@]} deterministic (raw transcript + user output) -> $(rel "$D")"
+  detail "$res"
+  [ $bad = 0 ] || return 1
+  stamp_set "b6-$c" "$st"
+}
+step_b6_a() { b6_run a; }
+step_b6_b() { b6_run b; }
+step_b6_c() { b6_run c; }
+
+step_b6_compare() {
+  bash difftest/b6-matrix.sh > /dev/null 2>&1; local r1=$?
+  local M=$LOG_DIR/b6-final-matrix.log
+  [ -f "$M" ] || { detail "difftest/b6-matrix.sh wrote no matrix"; return 1; }
+  grep -aE '^(xfer|conc|errors|align) |^overall|^align ' "$M"
+  detail "$(grep -a '^overall:' "$M" | sed 's/^overall: //') -> logs/b6-final-matrix.log"
+  python3 -I difftest/selftest-b6-mutations.py > /dev/null 2>&1; local r2=$?
+  detail "B6 mutation self-test: $(grep -a '^RESULT:' "$LOG_DIR/b6-final-mutations.log" | tail -1) -> logs/b6-final-mutations.log"
+  [ $r1 = 0 ] && [ $r2 = 0 ] || return 1
+}
+
+step_b6_debug() {
+  local n bad=0 res="" jobs=() npass=0
+  [ -f "$OUT_DIR/drivers/mainline/debug/modules-hdma.list" ] || { detail "out/drivers/mainline/debug/modules-hdma.list missing (b6-build)"; return 1; }
+  for n in "${B6_NAMES[@]}"; do jobs+=("bd $n 1"); done
+  mkdir -p "$RA/b6"
+  printf '%s\n' "${jobs[@]}" | QEMU_VOLUME=$VOL xargs -P 3 -L 1 bash -c \
+    'bash scripts/b6-run.sh "$0" "$1" "$2" > "'"$RA"'/b6/run-$0-$1-$2.txt" 2>&1; echo "$0 $1 rep$2: runner exit $?"'
+  rm -rf "$RA/b6"
+  for n in "${B6_NAMES[@]}"; do
+    local d=$B6/bd/$n kp same=""
+    kp=$(($(wc -l < "$d/kernel.txt" 2>/dev/null || echo 1) - 1))
+    grep -aq '^verdict: PASS' "$d/summary.txt" 2>/dev/null && [ "$kp" = 0 ] && npass=$((npass + 1)) || bad=1
+    case "$n" in
+      xfer|errors) cmp -s "$d/stdout.txt" "$B6/b/$n/stdout.txt" && same=", user output = b" || same=", user output differs from b" ;;
+    esac
+    echo "$n: $(grep -a '^results:' "$d/summary.txt" 2>/dev/null); kernel problem lines $kp$same"
+    res+="${res:+, }$n kernel-problems=$kp$same"
+  done
+  detail "debug kernel: $npass/${#B6_NAMES[@]} runs PASS with no kernel problem line (KASAN / lockdep / kmemleak / UBSAN / DMA-API scan)"
+  detail "$res"
+  [ $bad = 0 ] || return 1
+  return 11
+}
+
 step_summary() {   # the step log logs/final-summary.log is the table
   local s line F=$RA/summary.txt tt
   tt=$(( $(date +%s) - T0 ))
@@ -641,6 +965,8 @@ step_summary() {   # the step log logs/final-summary.log is the table
     echo
     [ -f "$LOG_DIR/final-matrix.log" ] && cat "$LOG_DIR/final-matrix.log"
     echo
+    [ -f "$LOG_DIR/b8-final-matrix.log" ] && { cat "$LOG_DIR/b8-final-matrix.log"; echo; }
+    [ -f "$LOG_DIR/b6-final-matrix.log" ] && { grep -avE '^( |--- )' "$LOG_DIR/b6-final-matrix.log"; echo; }
     for s in a b c; do [ -f "$LOG_DIR/final-$s-reproduction.log" ] && echo "config $s $(head -1 "$LOG_DIR/final-$s-reproduction.log"); $(tail -1 "$LOG_DIR/final-$s-reproduction.log")"; done
     echo
     echo "run time (this invocation): $((tt / 60)) min $((tt % 60)) s"
@@ -655,7 +981,7 @@ step_summary() {   # the step log logs/final-summary.log is the table
 for s in "${STEPS[@]}"; do
   if ! run_step "$s"; then
     echo
-    echo "run-all.sh: STOPPED at step '$s' (FAIL). Log: logs/final-$s.log. Fix the cause and resume with: ./run-all.sh --from $s"
+    echo "run-all.sh: STOPPED at step '$s' (FAIL). Log: $(rel "$(steplog "$s")"). Fix the cause and resume with: ./run-all.sh --from $s"
     run_step summary > /dev/null 2>&1; echo; cat "$RA/summary.txt"
     echo "summary: logs/final-summary.log; total $(( $(date +%s) - T0 )) s"
     exit 1

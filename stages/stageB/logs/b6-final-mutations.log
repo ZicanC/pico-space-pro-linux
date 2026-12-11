@@ -1,0 +1,48 @@
+# selftest-b6-mutations.py: a mutated copy of out/b6/final/b/<name> compared with out/b6/final/a/<name> (run name "errors": with the unmutated out/b6/final/b/<name>, so that the documented stock differences are not counted); verdict = difftest/compare.sh (semantic, N20)
+
+M01-drop-transfer         xfer    compare.sh=FAIL  expected=FAIL ok | one complete transfer (doorbell .. completion MSI) missing
+                            transcript       DIFFERENT (5 difference(s); streams: 29 compared, 28 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                            --- stream hdma.ch0.rd: DIFFERENT (a 335 records, b 330 records, 5 changed)
+M02-drop-doorbell         xfer    compare.sh=FAIL  expected=FAIL ok | the AP's doorbell write of one transfer missing (read channel 0)
+                            transcript       DIFFERENT (1 difference(s); streams: 29 compared, 28 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                            --- stream hdma.ch0.rd: DIFFERENT (a 335 records, b 334 records, 1 changed)
+M03-done-crc              xfer    compare.sh=FAIL  expected=FAIL ok | the crc of one transfer changed (the engine moved other bytes)
+                            transcript       DIFFERENT (1 difference(s); streams: 29 compared, 28 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                            --- stream hdma.ch0.rd: DIFFERENT (a 335 records, b 335 records, 1 changed)
+M04-element-size          xfer    compare.sh=FAIL  expected=FAIL ok | the length of one link-list element changed (0x1000 -> 0xffc)
+                            transcript       DIFFERENT (2 difference(s); streams: 29 compared, 28 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                            --- stream hdma.ch0.rd: DIFFERENT (a 335 records, b 336 records, 2 changed)
+M05-drop-element          xfer    compare.sh=FAIL  expected=FAIL ok | one link-list element of a scatter-gather transfer missing
+                            transcript       DIFFERENT (2 difference(s); streams: 29 compared, 28 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                            --- stream hdma.ch0.rd: DIFFERENT (a 335 records, b 336 records, 2 changed)
+M06-llp-region            xfer    compare.sh=FAIL  expected=FAIL ok | the link-list pointer of one transfer names another list region
+                            transcript       DIFFERENT (1 difference(s); streams: 29 compared, 28 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                            --- stream hdma.ch0.wr: DIFFERENT (a 349 records, b 349 records, 1 changed)
+M07-msi-vector            xfer    compare.sh=FAIL  expected=FAIL ok | the completion of one channel reported on another MSI vector
+                            transcript       DIFFERENT (1 difference(s); streams: 29 compared, 28 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                            --- stream hdma.ch1.rd: DIFFERENT (a 18 records, b 18 records, 1 changed)
+M08-msgdata-value         xfer    compare.sh=FAIL  expected=FAIL ok | msi_msgdata of read channel 2 configured with another vector number
+                            transcript       DIFFERENT (1 difference(s); streams: 29 compared, 28 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                            --- stream hdma.ch2.rd: DIFFERENT (a 18 records, b 18 records, 1 changed)
+M09-int-setup             xfer    compare.sh=FAIL  expected=FAIL ok | int_setup of one transfer programmed with another interrupt mask
+                            transcript       DIFFERENT (1 difference(s); streams: 29 compared, 28 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                            --- stream hdma.ch0.rd: DIFFERENT (a 335 records, b 335 records, 1 changed)
+M10-cycle-sync            xfer    compare.sh=FAIL  expected=FAIL ok | cycle_sync of one transfer programmed with another value
+                            transcript       DIFFERENT (1 difference(s); streams: 29 compared, 28 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                            --- stream hdma.ch0.rd: DIFFERENT (a 335 records, b 335 records, 1 changed)
+M11-abort-record          errors  compare.sh=FAIL  expected=FAIL ok | the abort diagnostic of the injected abort missing
+                            transcript       DIFFERENT (1 difference(s); streams: 27 compared, 26 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                            --- stream hdma.ch0.rd: DIFFERENT (a 74 records, b 73 records, 1 changed)
+M12-user-drop-result      xfer    compare.sh=FAIL  expected=FAIL ok | one RESULT line of the test client missing
+                            stdout           DIFFERENT (1 lines)
+M13-user-crc              xfer    compare.sh=FAIL  expected=FAIL ok | the crc of one result line changed
+                            stdout           DIFFERENT (2 lines)
+M14-user-verify           xfer    compare.sh=FAIL  expected=FAIL ok | one verified read-back reported as a mismatch
+                            stdout           DIFFERENT (2 lines)
+M15-user-vram             xfer    compare.sh=FAIL  expected=FAIL ok | the model's checksum of the Vivian side reported as a mismatch
+                            stdout           DIFFERENT (2 lines)
+M16-msgdata-extra-write   xfer    compare.sh=PASS  expected=PASS ok | an extra msi_msgdata write that the next write corrects  [by design: N20 c: the MSI configuration is compared by the value the engine would use, not by the sequence of writes (the mainline route needs a fix-up write after dw_edma_probe)]
+M17-ap-address            xfer    compare.sh=PASS  expected=PASS ok | the AP-side address of one element renumbered  [by design: N20 d: the AP-side address of an element is the DMA address of the client buffer, a property of the allocator; what was moved is compared by the per-element crc]
+M18-swap-concurrent       conc    compare.sh=PASS  expected=PASS ok | two transfers of a concurrent scenario swapped between channels  [by design: N20 e: inside a scenario marked as concurrent (b6:~<tag>) the records are a multiset with the channel masked: which job gets which free channel is up to the allocator]
+
+RESULT: 18/18 cases as expected (15 must be caught, 3 pass by design)

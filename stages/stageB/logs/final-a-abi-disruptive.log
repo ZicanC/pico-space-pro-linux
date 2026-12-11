@@ -1,11 +1,11 @@
-# bringup run final-a-abi-disruptive (stock)  2026-12-11T13:09:35Z
-# runner: stock/bringup/run-stock.sh (lib.sh sha256 08b4c493ca82c122)
+# bringup run final-a-abi-disruptive (stock)  2026-12-11T20:22:08Z
+# runner: stock/bringup/run-stock.sh (lib.sh sha256 cf7d700b97b2f8f5)
 # kernel: /fw/boot/boot/kernel sha256 7613a243c4aee551
 # dtb: /stageb/out/dts/virt-copro-smp1.dtb sha256 bbe3515bd10e3185
 # initramfs: /stageb/out/p3/a/work/abi-disruptive-r1/initramfs.cpio.gz wrote /stageb/out/p3/a/work/abi-disruptive-r1/initramfs.cpio.gz (2864577 bytes, sha256 b8065b2221575be1, 14 modules, payload: /stageb/out/p3/a/payload/abi-common, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
 # modules: 14 (/stageb/out/p3/a/work/abi-disruptive-r1/modules.list)
 # payload: out/p3/a/payload/abi-common  transcript: /stageb/out/p3/a/abi-disruptive/abi-disruptive.transcript
-# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 831d5d9dd9da2333 built 2026-12-11T19:23:54Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
 # cmd: qemu-system-aarch64 -M virt,gic-version=3 -cpu max -smp 1 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /fw/boot/boot/kernel -initrd /stageb/out/p3/a/work/abi-disruptive-r1/initramfs.cpio.gz -dtb /stageb/out/dts/virt-copro-smp1.dtb -append 'console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps psl.ut.wait=30 psl.ut.abi=--disruptive' -icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm -device vivian-ep,bus=pcie.0,addr=0x2,transcript=/stageb/out/p3/a/abi-disruptive/abi-disruptive.transcript
 [    0.000000][    T0] (0)[0|swapper]Booting Linux on physical CPU 0x0000000000 [0x000f0510]
 [    0.000000][    T0] (0)[0|swapper]Linux version 6.12.58-android16-6-maybe-dirty-4k (kleaf@build-host) (Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460), LLD 19.0.1) #1 SMP PREEMPT Thu Dec  3 18:23:42 UTC 2026
@@ -2876,7 +2876,7 @@ psl-init: done: modules ok=14 failed=0 payload_rc=1
 [    6.545917][  T714] [00:00:05](0)[714|poweroff]copro_pci_err_handler_exit: Copro PCI error recovery exited
 [    6.546664][  T714] [00:00:05](0)[714|poweroff]deregister_event
 [    6.546769][  T714] [00:00:05](0)[714|poweroff]reboot: Power down
-[bringup] exit=0 wall=7s
+[bringup] exit=0 wall=13s
 [bringup] init: psl-init: done: modules ok=14 failed=0 payload_rc=1
 [bringup] kernel panic lines: 0
 [bringup] info copro_pcie probe: yes (5 lines)

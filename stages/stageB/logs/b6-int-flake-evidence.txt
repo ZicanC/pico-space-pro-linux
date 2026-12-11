@@ -1,0 +1,30 @@
+# B6 integration: evidence for the root cause of the b8-c flake (docs/b6-integration.md section 6)
+#
+# 1. How often the window is entered at all (diagnostic build in a private volume: a counter in
+#    icount_start_warp_timer(), QEMU 11.1.4 + patches 0001-0003, nothing else changed):
+#      logs/b6-diag-c-xfer.log        3 warp attempts in the whole boot, 0 with an unaccounted slice
+#      logs/b6-diag-c-sensor-abi.log  3 warp attempts in the whole boot, 0 with an unaccounted slice
+#    (grep 'DIAG icount' in those logs; the vCPU thread handles the timers itself, so the main
+#    loop warps only a few times per boot -> a very narrow race window)
+#
+# 2. Causality: the same diagnostic build with PSL_DIAG_WARP_SKEW=7919 PSL_DIAG_WARP_NTH=2, i.e.
+#    the second warp overshoots by 7919 ns - exactly what the race does - against the same run
+#    with skew 0 (scripts/b8-run.sh c sensor-abi, identical inputs):
+#      logs/b6-skew0-c-sensor-abi.log      (reference)
+#      logs/b6-skew7919-c-sensor-abi.log   (one DIAG line: "warp #2 overshoots by 7919 ns")
+#    Result of comparing the two runs' raw transcripts (7031 lines each, same length):
+#      466 lines differ
+#      466 of those 466 differ ONLY in the first byte of data= (the LiteRPC seqno)
+#      streams with differences: rpmsg.v0x0, rpmsg.v0x412   (both user-space endpoints)
+#      sensor-tap.txt (the user-visible output): byte-identical
+#    -> a constant offset of the virtual clock reproduces the reported signature exactly.
+#    (The two run directories under out/b6/skew* were deleted afterwards; the serial logs above
+#    are kept, the transcripts are not - they are 2 x 7031 lines of device traffic.)
+#
+# 3. Reproduction attempts of the original symptom (unpatched binary, exactly the run-all
+#    pattern: rep1 and rep2 of b8-run.sh c sensor-abi at the same time in one result root, plus
+#    cli-imu x 2 as host load): 12 + 40 = 52 iterations, 52/52 byte-identical. The symptom was
+#    NOT reproduced; the fix rests on 1., 2. and on source analysis (section 6.1).
+#
+# 4. Neutrality of the patch: 16 runs with the patched binary and 12 with the unpatched one, same
+#    inputs per index, gave the same transcript hashes.

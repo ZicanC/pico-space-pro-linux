@@ -1,0 +1,37 @@
+# drivers/build.sh stock psl_time_sync  2026-12-11T16:23:59Z
+# stock GKI via stock/modbuild (ACK tree in volume psl-stageb-ack), check_ko.py per module
+=== psl_time_sync (stock/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/stock/psl_time_sync
+      BTF [M] /tmp/extmod/psl_time_sync/psl_time_sync.ko
+    Skipping BTF generation for /tmp/extmod/psl_time_sync/psl_time_sync.ko due to unavailability of vmlinux
+  == psl_time_sync.ko (name psl_time_sync)
+    OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+    OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+    OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+    OK   signature      unsigned (as expected for out-of-tree modules)
+    OK   name           not a signed GKI module name
+    OK   imports        57/57 resolve with matching CRC and are permitted
+    OK   export         psl_timesync_copro_to_qtimer_ns (GPL) crc 0xd6a3790c
+    OK   export         psl_timesync_get_offset (GPL) crc 0x06ad2bd3
+    OK   export         psl_timesync_register_notifier (GPL) crc 0x0a227d4d
+    OK   export         psl_timesync_unregister_notifier (GPL) crc 0x0a227d4d
+    OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+    OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+  RESULT: OK (0 failures)
+  build-ext-module.sh: OK -> /stageb/out/drivers/.build/stock/psl_time_sync
+=== modversion self-check (each .ko vs the chained Module.symvers)
+  crc: psl_vivian_pci.ko: ok (0 chained import(s) checked, 72 versioned)
+  crc: psl_vivian_mbox.ko: ok (19 chained import(s) checked, 73 versioned)
+  crc: psl_liteipc.ko: ok (11 chained import(s) checked, 68 versioned)
+  crc: psl_vivian_virtio.ko: ok (9 chained import(s) checked, 74 versioned)
+  crc: psl_literpc.ko: ok (2 chained import(s) checked, 76 versioned)
+  crc: psl_litequeue.ko: ok (19 chained import(s) checked, 90 versioned)
+  crc: psl_vivian_testctl.ko: ok (3 chained import(s) checked, 15 versioned)
+  crc: psl_copro_testctl.ko: ok (4 chained import(s) checked, 13 versioned)
+  crc: psl_time_sync.ko: ok (7 chained import(s) checked, 58 versioned)
+  CRC-CHECK: PASS 9 module(s), 0 with mismatches
+  wrote /stageb/out/drivers/stock/modules.list (9 modules)
+  wrote /stageb/out/drivers/stock/modules.tsync.list
+=== summary (stock/base)
+  psl_time_sync OK 555800 bytes
+DRIVERS-BUILD: PASS 1 module(s) built and published

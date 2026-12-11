@@ -1,0 +1,33 @@
+# B6 matrix (difftest/b6-matrix.sh) 2026-12-11T19:50:36Z
+# runs /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/b6/final  compare.sh aa0049ef905811f0  tnorm 9bf0cc8c5e25952f  tdiff-allow 2785c1fb23a5eff8 (4 entries)
+# user output = stdout.txt (hdma-test RESULT / SUMMARY + b6-h12 CHECK lines), byte for byte
+NAME     PAIR  USER OUTPUT  SEMANTIC (transcript)              STRICT
+xfer     a-b   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+xfer     a-c   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+xfer     b-c   IDENTICAL    IDENTICAL (streams: 29 compared,   PASS
+conc     a-b   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+conc     a-c   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+conc     b-c   IDENTICAL    IDENTICAL (streams: 29 compared,   FAIL
+--- errors a-b: device-level differences (information, docs/b6-integration.md section 4):
+errors   a-b   EXPECTED     IDENTICAL (streams: 27 compared,   FAIL
+--- errors a-c: device-level differences (information, docs/b6-integration.md section 4):
+errors   a-c   EXPECTED     IDENTICAL (streams: 27 compared,   FAIL
+errors   b-c   IDENTICAL    IDENTICAL (streams: 27 compared,   PASS
+--- align a-b: device-level differences (information, docs/b6-integration.md section 4):
+    --- stream hdma.ch0.rd: DIFFERENT (a 368 records, b 368 records, 5 changed)
+    --- stream hdma.ch0.wr: DIFFERENT (a 368 records, b 368 records, 5 changed)
+    --- stream hook: DIFFERENT (a 106 records, b 106 records, 5 changed)
+    --- stream rpmsg.v0x410: DIFFERENT (a 107 records, b 107 records, 5 changed)
+align    a-b   INFO(20 lines) INFO (20 differences, section 4)   FAIL
+--- align a-c: device-level differences (information, docs/b6-integration.md section 4):
+    --- stream hdma.ch0.rd: DIFFERENT (a 368 records, b 368 records, 5 changed)
+    --- stream hdma.ch0.wr: DIFFERENT (a 368 records, b 368 records, 5 changed)
+    --- stream hook: DIFFERENT (a 106 records, b 106 records, 5 changed)
+    --- stream rpmsg.v0x410: DIFFERENT (a 107 records, b 107 records, 5 changed)
+align    a-c   INFO(20 lines) INFO (20 differences, section 4)   FAIL
+align    b-c   IDENTICAL    IDENTICAL (streams: 27 compared,   PASS
+align b: 52 results, 26 model checksums match, 0 wrong (must be 0: mainline dw-edma is correct for every probed buffer)
+align c: 52 results, 26 model checksums match, 0 wrong (must be 0: mainline dw-edma is correct for every probed buffer)
+align a (stock, informational): 10 wrong result(s) with small / unaligned kmalloc buffers (finding F6), 0 of the page-aligned cases wrong (must be 0)
+overall: PASS (user output 12/12 as expected, semantic 10/12 IDENTICAL, strict 3/12 PASS)
+findings (real differences stock vs mainline): docs/b6-integration.md section 4
