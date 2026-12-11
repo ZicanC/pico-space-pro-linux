@@ -2,7 +2,7 @@
 
 为 **PICO Space Pro** 研究原生 GNU/Linux 移植的可行性，并逐步实现硬件驱动、OpenXR Runtime 和空间计算桌面。
 
-> **状态：Phase 0 / 1（固件盘点与只读分析）**
+> **状态：阶段 0 / 1（固件盘点与只读分析）**
 > 本项目是独立的社区研究项目，**不是** PICO 官方项目，也未获得 PICO 官方支持或认可。
 
 ## 设备结构
@@ -32,11 +32,11 @@ PICO Space Pro 由两部分组成，用线缆连接：
 docs/          研究文档：固件报告、硬件矩阵、研究日志、官方合作
 tools/         自研分析工具（MIT）
 manifests/     固件校验清单（只有哈希，不含固件）
-kernel/        内核配置与补丁（Phase 3+）
-drivers/       驱动（Phase 4+）
-rootfs/        RootFS 构建（Phase 3+）
-monado/        OpenXR Runtime 集成（Phase 5+）
-compositor/    空间桌面 / 合成器（Phase 5+）
+kernel/        内核配置与补丁（阶段 3 起）
+drivers/       驱动（阶段 4 起）
+rootfs/        RootFS 构建（阶段 3 起）
+monado/        OpenXR Runtime 集成（阶段 5 起）
+compositor/    空间桌面 / 合成器（阶段 5 起）
 tests/         测试与验证记录
 ```
 

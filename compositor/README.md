@@ -1,3 +1,3 @@
 # compositor
 
-空间桌面 / 合成器（KDE / Wayland、Stardust XR 或自研）。Phase 5 起使用。
+空间桌面 / 合成器（KDE / Wayland、Stardust XR 或自研）。阶段 5 开始使用。
