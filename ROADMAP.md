@@ -1,10 +1,10 @@
 # 路线图
 
-只列要做的事和完成标准，不设时间。勾选状态以 [GitHub Issues](https://github.com/ZicanC/pico-space-linux/issues) 为准。
+只列要做的事，不设时间。勾选状态以 [GitHub Issues](https://github.com/ZicanC/pico-space-linux/issues) 为准。
 
 ## 目标
 
-做 PICO Space Pro 的 "Holo Core"：一层开源、可复现、给开发者用的 Linux 基础系统。
+做 PICO Space Pro 的 "Holo Core"：一层开源、可复现、给开发者用的 Linux 基础系统。用户空间采用 **Arch Linux ARM**；内核**先用原厂内核，后迁移到主线**。
 
 | 本项目提供（基础层） | 留给上层开发者 |
 |---|---|
@@ -22,124 +22,140 @@
 1. **把 Vivian 当黑盒**：继续运行原厂 Vivian 固件，在高通侧的 Linux 上重新实现 `copro_*` 驱动和通信协议，拿到位姿和透视画面。工作量最小，最先尝试。
 2. **接管 Vivian**：给 Vivian 也换成开源系统。受安全启动和防回滚限制，可行性很低，只作为远期研究。
 
-## 三条移植路线
+## 总体路线
 
-| 路线 | 内容 | 前提 |
-|---|---|---|
-| **A** | 在原厂系统支持的环境中验证 Linux 用户空间和工具链（不代表原生启动） | 无 |
-| **B** | 在官方支持的启动条件下，复用原厂内核和合法可用的硬件组件，构建独立 RootFS | 可自定义启动 + 可靠恢复 |
-| **C** | 评估主线 Linux 支持，逐步替换专有依赖，向上游贡献 | B 跑通 |
+| 阶段 | 内容 |
+|---|---|
+| **A** | 原厂内核 + Arch 用户空间（类似 Halium / Droidian 的做法） |
+| **B** | 逐层把 copro 协议栈换成自己写的主线风格驱动（仍跑在原厂内核上） |
+| **C** | 迁移到主线内核（需要 canoe 的主线支持就绪） |
 
-### 进入路线 B 前必须确认
+整体原则：
 
-- [ ] CPU 架构
-- [ ] GPU 型号
-- [ ] 固件依赖
-- [ ] 内核源码能否获得
-- [ ] 自定义内核的启动方式
-- [ ] 可靠的恢复方式
+- 每一步都先保证能退回原厂系统。
+- 不发布原厂固件、密钥和专有代码。
+- 对外不称官方支持。
 
-**拿不到启动权限，就停在用户空间研究路线，不冒险修改实体设备。**
+## 已完成：只读固件分析
 
-## 阶段 0：固件来源与校验
-
-- [x] 获取官方完整 OTA 包（SpaceOS 6.3.1 b19307）
-- [x] 计算 MD5 和 SHA-256，写入 `manifests/`
-- [ ] 建立第二份备份并校验
-- [ ] 确认固件的使用权限
-
-完成标准：原始镜像及校验清单；两份备份都可读。
-
-## 阶段 1：只读固件分析
-
-- [x] 解析 payload 分区清单
-- [x] 解包全部分区镜像
-- [x] 识别每个镜像的文件系统
-- [x] 解析内核、cmdline、ramdisk
-- [x] 反编译设备树
+- [x] 获取官方完整 OTA 包（SpaceOS 6.3.1 b19307），校验 MD5 / SHA-256，写入 `manifests/`
+- [x] 解包全部分区，识别文件系统，解析内核、cmdline、ramdisk、设备树
 - [x] 梳理系统服务和 init 脚本
+- [x] 确认主 SoC 平台（高通 `canoe`，ARM64），识别 Vivian 协处理器及其分区（`kernel`、`uboot`、`spl`、`sbl`、`scp_fw`、`c_ddr`）
+- [x] 梳理 `copro` 协议架构：[docs/protocol/copro.md](docs/protocol/copro.md)
+- [x] 还原 copro 协议栈各层格式（LiteRPC、virtio、PCIe / IPC、Vivian 启动流程、LiteQueue；本地笔记，未发布）
+- [ ] 还原各服务的命令和数据格式（进行中：传感器服务）
+- [ ] 建立第二份固件备份并校验；确认固件的使用权限
 - [ ] 记录 AVB 启动验证结构
-- [x] 识别 PICO 专有分区：`kernel`、`uboot`、`spl`、`sbl`、`scp_fw`、`c_ddr` 属于 Vivian
 - [ ] 识别剩余专有分区：`lrfpga`、`dcp`、`pdp`
-
-完成标准：分区图、固件报告、可复现的工具记录。
-
-## 阶段 2：硬件识别
-
-- [x] 确认 swanbox 的主 SoC 平台（高通 `canoe`）和 CPU 架构（ARM64）
 - [ ] 确认 `canoe` 商品名、GPU 型号，以及上游 Linux / Mesa 的支持情况
-- [x] 识别 XR 协处理器 Vivian 及其外设
-- [x] 梳理 `copro` 协议架构（分层、服务目录、数据通路）：[docs/protocol/copro.md](docs/protocol/copro.md)
-- [ ] 还原 `copro` 的消息格式、共享内存布局和 PCIe BAR 布局
-- [ ] 确认 Vivian 与头显之间的连接（SerDes 型号）
-- [ ] 识别头显侧显示、摄像头、IMU、眼动等硬件及其数据通路
-- [ ] 列出每个组件的驱动与固件依赖
-- [ ] 对照上游 Linux / Mesa 的支持情况
-- [ ] 整理需要向官方索取的文档
+- [ ] 确认 Vivian 与头显之间的连接（SerDes 型号），识别头显侧显示、摄像头、IMU、眼动硬件
 
-完成标准：[硬件支持矩阵](docs/hardware/support-matrix.md)、官方文档需求清单。
+## 阶段 0：前提条件
 
-## 阶段 3：最小系统
+任一项不满足，就不进入真机实验。
 
-- [ ] 构建最小 ARM64 RootFS
-- [ ] 在 QEMU 中启动到 Shell
-- [ ] 评估官方启动途径
-- [ ] （有条件）在实体设备上启动原生 Shell
+- [ ] 确认能否解锁 bootloader、引导自定义 boot / vendor_boot（向官方询问，或查找公开资料）
+- [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+- [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+- [ ] 准备串口或 adb 等调试手段；`video=vfb`、`qcom_geni_serial` 等 cmdline 线索需要再查
+- [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
 
-完成标准：QEMU 可启动；原生 Shell 是条件性目标。
+## 阶段 A：原厂内核 + Arch Linux ARM
 
-## 阶段 4：基础驱动
+### A1. 内核
 
-- [ ] 网络
-- [ ] 存储
-- [ ] 温控与电源管理
-- [ ] 图形与 GPU
-- [ ] Vivian 协处理器：PCIe 链路、固件加载、通信通道
-- [ ] 显示输出（经 Vivian 到头显）
-- [ ] 传感器
+- [ ] 用原厂 GKI 6.12.58 镜像，加上原厂 `vendor_dlkm` / `system_dlkm` 模块
+- [ ] 改动范围只限于 cmdline 和 initramfs，尽量不动内核二进制
+- [ ] 拿到 GPL 源码后，自己编译同版本内核，开启 Linux 需要的配置（如 VT、DRM_FBDEV、namespaces、cgroups v2）
 
-完成标准：逐项测试记录。**没有可靠温控，不做佩戴测试。**
+### A2. 启动链
 
-## 阶段 5：XR
+- [ ] 自制 initramfs：加载 vendor 模块，挂载 Arch rootfs（独立分区、userdata 里的镜像文件或 USB）
+- [ ] 保留 Android 双启动或回退路径
+- [ ] 让 Arch 的 init（systemd）接管
 
-- [ ] Monado 集成
-- [ ] 头部追踪
-- [ ] 手柄 / 手部追踪
-- [ ] 空间桌面
-- [ ] 应用兼容
-- [ ] 稳定性
+### A3. Arch 用户空间
 
-完成标准：基础 OpenXR 应用可运行，构建可复现。
+- [ ] 制作 Arch Linux ARM（aarch64）rootfs，写成可复现的构建脚本
+- [ ] 安装 libhybris 和 Android vendor 库容器（bionic 链接器、`/vendor`、`/odm`），桥接 GPU、相机等专有用户态
+- [ ] 基础硬件：USB / adb、Wi-Fi、蓝牙、存储、电源和电池、温控
+
+### A4. Vivian 与 copro（复用原厂）
+
+- [ ] 在 Linux 下运行原厂 `bootsrv` 把 Vivian 启动起来，或者先从原厂 Android 热切换过来
+- [ ] 验证 `/dev/literpc`、`/dev/copro_*`、LiteQueue 可用
+- [ ] 写一个 Linux 侧的 LiteRPC / LiteQueue 兼容库，读出 IMU 和位姿
+
+### A5. 显示与 XR
+
+- [ ] 头显显示链路：经 Vivian / DPU / SerDes 的输出路径，以及 `libbddisplay` 的作用
+- [ ] 跑通 Wayland 合成器（GPU 走 libhybris 或 Freedreno）
+- [ ] 接入 Monado：位姿来自 LiteQueue，手柄、手势、眼动按服务逐个接入
+- [ ] 透视画面（VstService）放到后续
+
+### A6. 基础层（Holo Core 化）
+
+- [ ] 定义基础层边界：内核 + 驱动 + copro 用户态库 + Monado 驱动 + 合成器
+- [ ] 打成 Arch 软件包仓库（如 `linux-pico-swan`、`pico-copro`、`monado-pico`），系统镜像可复现构建
+- [ ] 参考 SteamOS：只读根分区 + A/B 系统更新（见 [docs/references/holo-core-steamos.md](docs/references/holo-core-steamos.md)）
+
+## 阶段 B：把 copro 协议栈逐层改写成主线风格驱动
+
+在原厂内核上逐个替换，每替换一层就和原厂模块做对照测试。
+
+- [ ] B1 PCI 驱动：识别 Vivian endpoint，映射 BAR，配置 inbound iATU 窗口，申请 MSI
+- [ ] B2 门铃：按主线 mailbox 框架写控制器驱动（寄存器模式和内存模式）
+- [ ] B3 virtio 传输层：解析资源表，处理就绪握手，分配 vring，读写状态字节（参考 remoteproc_virtio）
+- [ ] B4 rpmsg：直接用主线 `virtio_rpmsg_bus` 和 `rpmsg_char`，端点名长度的差异用小补丁或在用户态处理
+- [ ] B5 LiteQueue：内核驱动，或纯用户态 mmap 实现
+- [ ] B6 HDMA：评估复用主线 `dw-edma`
+- [ ] B7 Vivian 启动：自写用户态加载器替代 `bootsrv`（A/B 分区、PART_INFO、SPI 和 PCIe 协议）。上电时序必须等官方资料或真机日志确认后再接管
+- [ ] B8 服务驱动：传感器、温控、时间同步、vtty、remotefs、nv 按需实现
+- [ ] 每一层都保持可以切回原厂模块
+
+## 阶段 C：迁移到主线内核
+
+- [ ] 跟踪 canoe（可能是 SM8850）的主线支持：时钟、电源域、PCIe 根端口、UFS、USB、显示、Adreno（Freedreno / Turnip）
+- [ ] 编写 swan 设备树（参考原厂 DT 的硬件描述，用主线绑定方式重写）
+- [ ] 把阶段 B 的驱动整理成可提交上游的形式，同时维护 out-of-tree 版本
+- [ ] 与 postmarketOS 等高通主线社区协作
+- [ ] 最终目标：Arch Linux ARM + 主线内核 + 自有 copro 驱动，不依赖 Android 二进制（GPU 固件这类 blob 除外）
 
 ## 贯穿各阶段
 
 - [ ] 向 PICO 提交技术合作咨询，见 [docs/official/requests.md](docs/official/requests.md)
 - [ ] 提交 GPL 源码请求：高通侧内核及 `copro_*` 等模块、Vivian 的 Linux 内核、U-Boot、busybox
 
-## 后续考虑
-
-- [ ] 参考 Holo Core 与 SteamOS 的分层关系来组织本项目的系统结构
-- [ ] 评估系统底层直接采用 Holo Core（ARM64 Arch Linux）作为 RootFS
-- [ ] 对比 Steam Frame 的 XR 栈与 Monado 方案
-- [ ] 评估 FEX 转译层，用于运行 x86 应用
-
-依赖阶段 2 确认 SoC 型号。详见 [docs/references/holo-core-steamos.md](docs/references/holo-core-steamos.md)。
-
 ## 版本门槛
 
 | 版本 | 发布门槛 |
 |---|---|
-| v0.0.1–0.0.2 | 研究工具、分区与硬件文档完成 |
-| v0.1.0 Bootstrap | 以受支持的方式启动原生 Linux Shell |
-| v0.2.0 Graphics | 图形输出及 GPU 加速经验证 |
-| v0.3.0–0.4.0 | 基础追踪及 OpenXR 应用可运行 |
-| v0.5.0 Alpha | 基础空间桌面及可复现构建 |
+| v0.0.x | 研究工具、分区与硬件文档、协议文档 |
+| v0.1.0 Bootstrap | 原厂内核上启动 Arch 用户空间并进入 Shell，可退回原厂系统 |
+| v0.2.0 Copro | Linux 下 Vivian 可用，读出 IMU 和位姿 |
+| v0.3.0 Graphics | 头显显示输出及 GPU 加速经验证 |
+| v0.4.0 XR | Monado 头部追踪，基础 OpenXR 应用可运行 |
+| v0.5.0 Alpha | 基础层软件包仓库、可复现镜像、基础空间桌面 |
 | v0.9.0–1.0.0 | 核心硬件、安全、稳定性及恢复机制达到发布要求 |
 
 Alpha 只在实际验收通过后发布。
 
 ## 风险与停止条件
 
-- 镜像内容、实际硬件架构和启动权限都还未验证，上面的组件都只是候选规划。
-- 缺乏授权、可靠恢复或温控机制时，停止相应的实体实验。
-- 未经 PICO 明确确认，不得把研究成果描述为官方支持。
+| 风险 | 应对 |
+|---|---|
+| bootloader 无法解锁 | 只做静态研究和原厂系统内的验证，等官方答复 |
+| 没有可靠的恢复手段 | 不刷写任何分区 |
+| Vivian 上电时序错误损坏硬件 | 阶段 A 不自行驱动上电 GPIO，B7 需要资料确认 |
+| 原厂内核版本被锁死 | 尽快拿到 GPL 源码，自己编译同版本内核 |
+| 主线 canoe 支持迟迟不就绪 | 阶段 B 的成果在原厂内核上也能用，不白做 |
+| 专有组件授权 | 只在本地使用原厂库，不再分发 |
+
+另外：缺乏授权、可靠恢复或温控机制时，停止相应的实体实验；没有可靠温控，不做佩戴测试。
+
+## 和现有工作的衔接
+
+- 已完成：固件盘点、copro 架构；LiteRPC、virtio、PCIe / IPC、启动流程、LiteQueue 的协议还原（本地笔记，未发布）
+- 进行中：传感器服务
+- 等待外部：官方 GPL 源码和 bootloader 解锁的答复

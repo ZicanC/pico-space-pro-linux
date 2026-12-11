@@ -4,7 +4,7 @@
 
 就像 Valve 的 Holo Core 是 SteamOS 下面那层 ARM64 Linux 底座，本项目要提供 PICO Space Pro 上的底层：内核与板级支持、固件加载、硬件驱动、基础 RootFS、镜像构建工具，以及一套标准的 Linux 接口（DRM/KMS、V4L2、IIO、OpenXR）。其他开发者可以在这一层之上做自己的发行版、空间桌面和应用，不必再从固件和驱动开始。
 
-> **状态：阶段 1（只读固件分析）基本完成，进入阶段 2（硬件识别）**
+> **状态：只读固件分析基本完成；路线为 Arch Linux ARM，先原厂内核、后主线驱动（见 [ROADMAP.md](ROADMAP.md)）**
 > 本项目是独立的社区研究项目，**不是** PICO 官方项目，也未获得 PICO 官方支持或认可。
 
 ## 设备结构
@@ -38,11 +38,11 @@ analysis/      固件分析区：可复现脚本 + 生成的报告
 docs/          研究文档：固件报告、硬件矩阵、研究日志、官方合作
 tools/         自研分析工具（MIT）
 manifests/     固件校验清单（只有哈希，不含固件）
-kernel/        内核配置与补丁（阶段 3 起）
-drivers/       驱动（阶段 4 起）
-rootfs/        RootFS 构建（阶段 3 起）
-monado/        OpenXR Runtime 集成（阶段 5 起）
-compositor/    空间桌面 / 合成器（阶段 5 起）
+kernel/        内核配置与补丁（阶段 A 起）
+drivers/       驱动（阶段 B 起）
+rootfs/        Arch Linux ARM RootFS 构建（阶段 A 起）
+monado/        OpenXR Runtime 集成（阶段 A5 起）
+compositor/    空间桌面 / 合成器（阶段 A5 起）
 tests/         测试与验证记录
 ```
 
