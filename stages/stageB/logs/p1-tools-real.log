@@ -1,0 +1,649 @@
+# run-real.sh 2026-12-11T01:22:19Z  tnorm 488b6b2f99f79993 tdiff 39d936f87de36592
+
+######## [identical] tdiff --raw  out/critic-emu/p10-icount-a.transcript out/critic-emu/p10-icount-b.transcript
+# input out/critic-emu/p10-icount-a.transcript sha256 91c3f270704008d5 lines 1002
+# input out/critic-emu/p10-icount-b.transcript sha256 91c3f270704008d5 lines 1002
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-icount-a.transcript (v1, 1001 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-icount-b.transcript (v1, 1001 lines, no __END__ marker)
+mode: raw (N1, N2, N7 cfg dropped, N17)
+raw: IDENTICAL (700 lines)
+verdict: IDENTICAL
+# exit 0
+
+######## [identical] tdiff --raw --keep-cfg out/critic-emu/p10-icount-a.transcript out/critic-emu/p10-icount-b.transcript
+# input out/critic-emu/p10-icount-a.transcript sha256 91c3f270704008d5 lines 1002
+# input out/critic-emu/p10-icount-b.transcript sha256 91c3f270704008d5 lines 1002
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-icount-a.transcript (v1, 1001 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-icount-b.transcript (v1, 1001 lines, no __END__ marker)
+mode: raw (N1, N2, N7 cfg kept, N17)
+raw: IDENTICAL (1001 lines)
+verdict: IDENTICAL
+# exit 0
+
+######## [identical] tdiff --semantic  out/critic-emu/p10-icount-a.transcript out/critic-emu/p10-icount-b.transcript
+# input out/critic-emu/p10-icount-a.transcript sha256 91c3f270704008d5 lines 1002
+# input out/critic-emu/p10-icount-b.transcript sha256 91c3f270704008d5 lines 1002
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-icount-a.transcript (v1, 1001 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-icount-b.transcript (v1, 1001 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+=== summary
+streams: 4 compared, 4 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+N16: a55 path a=none b=none
+info (not compared; a = p10-icount-a.transcript, b = p10-icount-b.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      189
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)      358      358
+  N12 ipc-ack                                                 1        1
+  N13 collapsed repeat                                       50       50
+  N7 cfg access                                             301      301
+  N7 store-only access (summarised)                          24       24
+  iatu-synthesised                                           10       10
+  ipc-synthesised                                            52       52
+  lqtbl read (decoded by lq events)                         128      128
+verdict: IDENTICAL
+# exit 0
+
+######## [report] tdiff --raw --keep-cfg out/critic-emu/p10-icount-a.transcript out/critic-emu/p10-noicount.transcript
+# input out/critic-emu/p10-icount-a.transcript sha256 91c3f270704008d5 lines 1002
+# input out/critic-emu/p10-noicount.transcript sha256 91c3f270704008d5 lines 1002
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-icount-a.transcript (v1, 1001 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-noicount.transcript (v1, 1001 lines, no __END__ marker)
+mode: raw (N1, N2, N7 cfg kept, N17)
+raw: IDENTICAL (1001 lines)
+verdict: IDENTICAL
+# exit 0
+
+######## [report] tdiff --semantic  out/critic-emu/p10-icount-a.transcript out/critic-emu/p10-noicount.transcript
+# input out/critic-emu/p10-icount-a.transcript sha256 91c3f270704008d5 lines 1002
+# input out/critic-emu/p10-noicount.transcript sha256 91c3f270704008d5 lines 1002
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-icount-a.transcript (v1, 1001 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-noicount.transcript (v1, 1001 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+=== summary
+streams: 4 compared, 4 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+N16: a55 path a=none b=none
+info (not compared; a = p10-icount-a.transcript, b = p10-noicount.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      189
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)      358      358
+  N12 ipc-ack                                                 1        1
+  N13 collapsed repeat                                       50       50
+  N7 cfg access                                             301      301
+  N7 store-only access (summarised)                          24       24
+  iatu-synthesised                                           10       10
+  ipc-synthesised                                            52       52
+  lqtbl read (decoded by lq events)                         128      128
+verdict: IDENTICAL
+# exit 0
+
+######## [report] tdiff --raw  out/critic-emu/p10-icount-a.transcript out/critic-emu/p10-topo2-icount.transcript
+# input out/critic-emu/p10-icount-a.transcript sha256 91c3f270704008d5 lines 1002
+# input out/critic-emu/p10-topo2-icount.transcript sha256 72e30f8e288216f6 lines 601
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-icount-a.transcript (v1, 1001 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-topo2-icount.transcript (v1, 600 lines, no __END__ marker)
+mode: raw (N1, N2, N7 cfg dropped, N17)
+raw: DIFFERENT (a 700 lines, b 313 lines, 423 changed)
+    @@ a#96 b#96 @@
+      A ipc.d4c60 W mbx+0xf04 4 0x00000000 sym=c60.DSET
+      A ipc.d4c60 R mbx+0xf04 4 0x00000000 sym=c60.DSET
+    - A iatu W iatu+0x108 4 0x08010000 sym=ib0.LOWER_BASE   [a:L245]
+    - A iatu W iatu+0x10c 4 0x00000080 sym=ib0.UPPER_BASE   [a:L246]
+    + A iatu W iatu+0x108 4 0x18010000 sym=ib0.LOWER_BASE   [b:L271]
+    + A iatu W iatu+0x10c 4 0x00000000 sym=ib0.UPPER_BASE   [b:L272]
+      A iatu W iatu+0x114 4 0x40000000 sym=ib0.LOWER_TARGET
+      A iatu W iatu+0x118 4 0x00000000 sym=ib0.UPPER_TARGET
+      A iatu R iatu+0x100 4 0x00000000 sym=ib0.CTRL1
+      A iatu W iatu+0x100 4 0x00002000 sym=ib0.CTRL1
+    - A iatu W iatu+0x110 4 0x08010fff sym=ib0.LIMIT   [a:L251]
+    - A iatu W iatu+0x120 4 0x00000080 sym=ib0.UPPER_LIMIT   [a:L252]
+    + A iatu W iatu+0x110 4 0x18010fff sym=ib0.LIMIT   [b:L277]
+    + A iatu W iatu+0x120 4 0x00000000 sym=ib0.UPPER_LIMIT   [b:L278]
+      A iatu R iatu+0x104 4 0x00000000 sym=ib0.CTRL2
+      A iatu W iatu+0x104 4 0x00000000 sym=ib0.CTRL2
+    @@ a#109 b#109 @@
+      A iatu W iatu+0x104 4 0x80000000 sym=ib0.CTRL2
+      A iatu R iatu+0x104 4 0x00000000 sym=ib0.CTRL2
+    - A iatu W iatu+0x308 4 0x08011000 sym=ib1.LOWER_BASE   [a:L258]
+    - A iatu W iatu+0x30c 4 0x00000080 sym=ib1.UPPER_BASE   [a:L259]
+    + A iatu W iatu+0x308 4 0x18011000 sym=ib1.LOWER_BASE   [b:L284]
+    + A iatu W iatu+0x30c 4 0x00000000 sym=ib1.UPPER_BASE   [b:L285]
+      A iatu W iatu+0x314 4 0x40613000 sym=ib1.LOWER_TARGET
+      A iatu W iatu+0x318 4 0x00000000 sym=ib1.UPPER_TARGET
+      A iatu R iatu+0x300 4 0x00000000 sym=ib1.CTRL1
+      A iatu W iatu+0x300 4 0x00002000 sym=ib1.CTRL1
+    - A iatu W iatu+0x310 4 0x08011fff sym=ib1.LIMIT   [a:L264]
+    - A iatu W iatu+0x320 4 0x00000080 sym=ib1.UPPER_LIMIT   [a:L265]
+    + A iatu W iatu+0x310 4 0x18011fff sym=ib1.LIMIT   [b:L290]
+    + A iatu W iatu+0x320 4 0x00000000 sym=ib1.UPPER_LIMIT   [b:L291]
+      A iatu R iatu+0x304 4 0x00000000 sym=ib1.CTRL2
+      A iatu W iatu+0x304 4 0x00000000 sym=ib1.CTRL2
+    @@ a#122 b#122 @@
+      A iatu W iatu+0x304 4 0x80000000 sym=ib1.CTRL2
+      A iatu R iatu+0x304 4 0x00000000 sym=ib1.CTRL2
+    - A iatu W iatu+0x508 4 0x08012000 sym=ib2.LOWER_BASE   [a:L271]
+    - A iatu W iatu+0x50c 4 0x00000080 sym=ib2.UPPER_BASE   [a:L272]
+    + A iatu W iatu+0x508 4 0x18012000 sym=ib2.LOWER_BASE   [b:L297]
+    + A iatu W iatu+0x50c 4 0x00000000 sym=ib2.UPPER_BASE   [b:L298]
+      A iatu W iatu+0x514 4 0x40800000 sym=ib2.LOWER_TARGET
+      A iatu W iatu+0x518 4 0x00000000 sym=ib2.UPPER_TARGET
+      A iatu R iatu+0x500 4 0x00000000 sym=ib2.CTRL1
+      A iatu W iatu+0x500 4 0x00002000 sym=ib2.CTRL1
+    - A iatu W iatu+0x510 4 0x08012fff sym=ib2.LIMIT   [a:L277]
+    - A iatu W iatu+0x520 4 0x00000080 sym=ib2.UPPER_LIMIT   [a:L278]
+    + A iatu W iatu+0x510 4 0x18012fff sym=ib2.LIMIT   [b:L303]
+    + A iatu W iatu+0x520 4 0x00000000 sym=ib2.UPPER_LIMIT   [b:L304]
+      A iatu R iatu+0x504 4 0x00000000 sym=ib2.CTRL2
+      A iatu W iatu+0x504 4 0x00000000 sym=ib2.CTRL2
+    @@ a#135 b#135 @@
+      A iatu W iatu+0x504 4 0x80000000 sym=ib2.CTRL2
+      A iatu R iatu+0x504 4 0x00000000 sym=ib2.CTRL2
+    - A iatu W iatu+0x708 4 0x08013000 sym=ib3.LOWER_BASE   [a:L284]
+    - A iatu W iatu+0x70c 4 0x00000080 sym=ib3.UPPER_BASE   [a:L285]
+    + A iatu W iatu+0x708 4 0x18013000 sym=ib3.LOWER_BASE   [b:L310]
+    + A iatu W iatu+0x70c 4 0x00000000 sym=ib3.UPPER_BASE   [b:L311]
+      A iatu W iatu+0x714 4 0x40801000 sym=ib3.LOWER_TARGET
+      A iatu W iatu+0x718 4 0x00000000 sym=ib3.UPPER_TARGET
+      A iatu R iatu+0x700 4 0x00000000 sym=ib3.CTRL1
+      A iatu W iatu+0x700 4 0x00002000 sym=ib3.CTRL1
+    - A iatu W iatu+0x710 4 0x08013fff sym=ib3.LIMIT   [a:L290]
+    - A iatu W iatu+0x720 4 0x00000080 sym=ib3.UPPER_LIMIT   [a:L291]
+    + A iatu W iatu+0x710 4 0x18013fff sym=ib3.LIMIT   [b:L316]
+    + A iatu W iatu+0x720 4 0x00000000 sym=ib3.UPPER_LIMIT   [b:L317]
+      A iatu R iatu+0x704 4 0x00000000 sym=ib3.CTRL2
+      A iatu W iatu+0x704 4 0x00000000 sym=ib3.CTRL2
+    @@ a#148 b#148 @@
+      A iatu W iatu+0x704 4 0x80000000 sym=ib3.CTRL2
+      A iatu R iatu+0x704 4 0x00000000 sym=ib3.CTRL2
+    - A iatu W iatu+0x908 4 0x00000000 sym=ib4.LOWER_BASE   [a:L297]
+    - A iatu W iatu+0x90c 4 0x00000080 sym=ib4.UPPER_BASE   [a:L298]
+    + A iatu W iatu+0x908 4 0x10000000 sym=ib4.LOWER_BASE   [b:L323]
+    + A iatu W iatu+0x90c 4 0x00000000 sym=ib4.UPPER_BASE   [b:L324]
+      A iatu W iatu+0x914 4 0x01c00000 sym=ib4.LOWER_TARGET
+      A iatu W iatu+0x918 4 0x00000002 sym=ib4.UPPER_TARGET
+      A iatu R iatu+0x900 4 0x00000000 sym=ib4.CTRL1
+      A iatu W iatu+0x900 4 0x00002000 sym=ib4.CTRL1
+    - A iatu W iatu+0x910 4 0x001fffff sym=ib4.LIMIT   [a:L303]
+    - A iatu W iatu+0x920 4 0x00000080 sym=ib4.UPPER_LIMIT   [a:L304]
+    + A iatu W iatu+0x910 4 0x101fffff sym=ib4.LIMIT   [b:L329]
+    + A iatu W iatu+0x920 4 0x00000000 sym=ib4.UPPER_LIMIT   [b:L330]
+      A iatu R iatu+0x904 4 0x00000000 sym=ib4.CTRL2
+      A iatu W iatu+0x904 4 0x00000000 sym=ib4.CTRL2
+    @@ a#161 b#161 @@
+      A iatu W iatu+0x904 4 0x80000000 sym=ib4.CTRL2
+      A iatu R iatu+0x904 4 0x00000000 sym=ib4.CTRL2
+    - A iatu W iatu+0xb08 4 0x00200000 sym=ib5.LOWER_BASE   [a:L310]
+    - A iatu W iatu+0xb0c 4 0x00000080 sym=ib5.UPPER_BASE   [a:L311]
+    + A iatu W iatu+0xb08 4 0x10200000 sym=ib5.LOWER_BASE   [b:L336]
+    + A iatu W iatu+0xb0c 4 0x00000000 sym=ib5.UPPER_BASE   [b:L337]
+      A iatu W iatu+0xb14 4 0x20400000 sym=ib5.LOWER_TARGET
+      A iatu W iatu+0xb18 4 0x00000000 sym=ib5.UPPER_TARGET
+      A iatu R iatu+0xb00 4 0x00000000 sym=ib5.CTRL1
+      A iatu W iatu+0xb00 4 0x00002000 sym=ib5.CTRL1
+    - A iatu W iatu+0xb10 4 0x0021ffff sym=ib5.LIMIT   [a:L316]
+    - A iatu W iatu+0xb20 4 0x00000080 sym=ib5.UPPER_LIMIT   [a:L317]
+    + A iatu W iatu+0xb10 4 0x1021ffff sym=ib5.LIMIT   [b:L342]
+    + A iatu W iatu+0xb20 4 0x00000000 sym=ib5.UPPER_LIMIT   [b:L343]
+      A iatu R iatu+0xb04 4 0x00000000 sym=ib5.CTRL2
+      A iatu W iatu+0xb04 4 0x00000000 sym=ib5.CTRL2
+    @@ a#174 b#174 @@
+      A iatu W iatu+0xb04 4 0x80000000 sym=ib5.CTRL2
+      A iatu R iatu+0xb04 4 0x00000000 sym=ib5.CTRL2
+    - A iatu W iatu+0xd08 4 0x00220000 sym=ib6.LOWER_BASE   [a:L323]
+    - A iatu W iatu+0xd0c 4 0x00000080 sym=ib6.UPPER_BASE   [a:L324]
+    + A iatu W iatu+0xd08 4 0x10220000 sym=ib6.LOWER_BASE   [b:L349]
+    + A iatu W iatu+0xd0c 4 0x00000000 sym=ib6.UPPER_BASE   [b:L350]
+      A iatu W iatu+0xd14 4 0x7fc00000 sym=ib6.LOWER_TARGET
+      A iatu W iatu+0xd18 4 0x00000002 sym=ib6.UPPER_TARGET
+      A iatu R iatu+0xd00 4 0x00000000 sym=ib6.CTRL1
+      A iatu W iatu+0xd00 4 0x00002000 sym=ib6.CTRL1
+    - A iatu W iatu+0xd10 4 0x0041ffff sym=ib6.LIMIT   [a:L329]
+    - A iatu W iatu+0xd20 4 0x00000080 sym=ib6.UPPER_LIMIT   [a:L330]
+    + A iatu W iatu+0xd10 4 0x1041ffff sym=ib6.LIMIT   [b:L355]
+    + A iatu W iatu+0xd20 4 0x00000000 sym=ib6.UPPER_LIMIT   [b:L356]
+      A iatu R iatu+0xd04 4 0x00000000 sym=ib6.CTRL2
+      A iatu W iatu+0xd04 4 0x00000000 sym=ib6.CTRL2
+    @@ a#187 b#187 @@
+      A iatu W iatu+0xd04 4 0x80000000 sym=ib6.CTRL2
+      A iatu R iatu+0xd04 4 0x00000000 sym=ib6.CTRL2
+    - A iatu W iatu+0xf08 4 0x00420000 sym=ib7.LOWER_BASE   [a:L336]
+    - A iatu W iatu+0xf0c 4 0x00000080 sym=ib7.UPPER_BASE   [a:L337]
+    + A iatu W iatu+0xf08 4 0x10420000 sym=ib7.LOWER_BASE   [b:L362]
+    + A iatu W iatu+0xf0c 4 0x00000000 sym=ib7.UPPER_BASE   [b:L363]
+      A iatu W iatu+0xf14 4 0x40208000 sym=ib7.LOWER_TARGET
+      A iatu W iatu+0xf18 4 0x00000000 sym=ib7.UPPER_TARGET
+      A iatu R iatu+0xf00 4 0x00000000 sym=ib7.CTRL1
+      A iatu W iatu+0xf00 4 0x00002000 sym=ib7.CTRL1
+    - A iatu W iatu+0xf10 4 0x00420fff sym=ib7.LIMIT   [a:L342]
+    - A iatu W iatu+0xf20 4 0x00000080 sym=ib7.UPPER_LIMIT   [a:L343]
+    + A iatu W iatu+0xf10 4 0x10420fff sym=ib7.LIMIT   [b:L368]
+    + A iatu W iatu+0xf20 4 0x00000000 sym=ib7.UPPER_LIMIT   [b:L369]
+      A iatu R iatu+0xf04 4 0x00000000 sym=ib7.CTRL2
+      A iatu W iatu+0xf04 4 0x00000000 sym=ib7.CTRL2
+    @@ a#200 b#200 @@
+      A iatu W iatu+0xf04 4 0x80000000 sym=ib7.CTRL2
+      A iatu R iatu+0xf04 4 0x00000000 sym=ib7.CTRL2
+    - A iatu W iatu+0x1108 4 0x00421000 sym=ib8.LOWER_BASE   [a:L349]
+    - A iatu W iatu+0x110c 4 0x00000080 sym=ib8.UPPER_BASE   [a:L350]
+    + A iatu W iatu+0x1108 4 0x10421000 sym=ib8.LOWER_BASE   [b:L375]
+    + A iatu W iatu+0x110c 4 0x00000000 sym=ib8.UPPER_BASE   [b:L376]
+      A iatu W iatu+0x1114 4 0x0c421000 sym=ib8.LOWER_TARGET
+      A iatu W iatu+0x1118 4 0x00000002 sym=ib8.UPPER_TARGET
+      A iatu R iatu+0x1100 4 0x00000000 sym=ib8.CTRL1
+      A iatu W iatu+0x1100 4 0x00002000 sym=ib8.CTRL1
+    - A iatu W iatu+0x1110 4 0x07ffffff sym=ib8.LIMIT   [a:L355]
+    - A iatu W iatu+0x1120 4 0x00000080 sym=ib8.UPPER_LIMIT   [a:L356]
+    + A iatu W iatu+0x1110 4 0x17ffffff sym=ib8.LIMIT   [b:L381]
+    + A iatu W iatu+0x1120 4 0x00000000 sym=ib8.UPPER_LIMIT   [b:L382]
+      A iatu R iatu+0x1104 4 0x00000000 sym=ib8.CTRL2
+      A iatu W iatu+0x1104 4 0x00000000 sym=ib8.CTRL2
+    @@ a#312 b#312 @@
+      A ipc.d2c2 W plc.a55+0xb4 4 0x00800020 sym=c2.DR4
+      A ipc.d2c2 W plc.a55+0xa0 4 0x00000001 sym=c2.SEND
+    - A ipc.d2c2 R plc.a55+0xa0 4 0x00000000 sym=c2.SEND   [a:L543]
+    - A ipc.d2c2 W plc.a55+0xa4 4 0x22231308 sym=c2.DR0   [a:L544]
+    - A ipc.d2c2 W plc.a55+0xa8 4 0xbdd00000 sym=c2.DR1   [a:L545]
+    - A ipc.d2c2 W plc.a55+0xac 4 0x00000000 sym=c2.DR2   [a:L546]
+    ... (diff truncated, --max-lines)
+verdict: DIFFERENT
+# exit 1
+
+######## [report] tdiff --semantic  out/critic-emu/p10-icount-a.transcript out/critic-emu/p10-topo2-icount.transcript
+# input out/critic-emu/p10-icount-a.transcript sha256 91c3f270704008d5 lines 1002
+# input out/critic-emu/p10-topo2-icount.transcript sha256 72e30f8e288216f6 lines 601
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-icount-a.transcript (v1, 1001 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/critic-emu/p10-topo2-icount.transcript (v1, 600 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+=== summary
+streams: 4 compared, 4 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+N16: a55 path a=none b=none
+info (not compared; a = p10-icount-a.transcript, b = p10-topo2-icount.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      189
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)      358       99   *
+  N12 ipc-ack                                                 1        1
+  N13 collapsed repeat                                       50       13   *
+  N7 cfg access                                             301      287   *
+  N7 store-only access (summarised)                          24       24
+  iatu-synthesised                                           10       10
+  ipc-synthesised                                            52       15   *
+  lqtbl read (decoded by lq events)                         128        0   *
+verdict: IDENTICAL
+# exit 0
+
+######## [identical] tdiff --raw  logs/p1-infra-p10-baseline.transcript logs/p1-infra-p10-baseline-b.transcript
+# input logs/p1-infra-p10-baseline.transcript sha256 8653ec278d619730 lines 817
+# input logs/p1-infra-p10-baseline-b.transcript sha256 8653ec278d619730 lines 817
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-infra-p10-baseline.transcript (v2, 816 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-infra-p10-baseline-b.transcript (v2, 816 lines, no __END__ marker)
+mode: raw (N1, N2, N7 cfg dropped, N17)
+raw: IDENTICAL (816 lines)
+verdict: IDENTICAL
+# exit 0
+
+######## [identical] tdiff --semantic  logs/p1-infra-p10-baseline.transcript logs/p1-infra-p10-baseline-b.transcript
+# input logs/p1-infra-p10-baseline.transcript sha256 8653ec278d619730 lines 817
+# input logs/p1-infra-p10-baseline-b.transcript sha256 8653ec278d619730 lines 817
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-infra-p10-baseline.transcript (v2, 816 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-infra-p10-baseline-b.transcript (v2, 816 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+=== summary
+streams: 3 compared, 3 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 6, b 6 unique records, 0 differ
+N16: a55 path a=none b=none
+info (not compared; a = p1-infra-p10-baseline.transcript, b = p1-infra-p10-baseline-b.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      189
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)      358      358
+  N12 ipc-ack                                                 1        1
+  N13 collapsed repeat                                       50       50
+  N7 msi-mask                                               100      100
+  N7 store-only access (summarised)                          24       24
+  iatu-synthesised                                            9        9
+  ipc-synthesised                                            52       52
+  lqtbl read (decoded by lq events)                         128      128
+verdict: IDENTICAL
+# exit 0
+
+######## [identical] tdiff --raw  logs/p1-dm-core-stock-handshake.transcript logs/p1-dm-core-stock-handshake-b.transcript
+# input logs/p1-dm-core-stock-handshake.transcript sha256 684c8fba544dc8d0 lines 536
+# input logs/p1-dm-core-stock-handshake-b.transcript sha256 684c8fba544dc8d0 lines 536
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-core-stock-handshake.transcript (v2, 535 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-core-stock-handshake-b.transcript (v2, 535 lines, no __END__ marker)
+mode: raw (N1, N2, N7 cfg dropped, N17)
+raw: IDENTICAL (535 lines)
+verdict: IDENTICAL
+# exit 0
+
+######## [identical] tdiff --semantic  logs/p1-dm-core-stock-handshake.transcript logs/p1-dm-core-stock-handshake-b.transcript
+# input logs/p1-dm-core-stock-handshake.transcript sha256 684c8fba544dc8d0 lines 536
+# input logs/p1-dm-core-stock-handshake-b.transcript sha256 684c8fba544dc8d0 lines 536
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-core-stock-handshake.transcript (v2, 535 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-core-stock-handshake-b.transcript (v2, 535 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+=== summary
+streams: 6 compared, 6 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 2, b 2 unique records, 0 differ
+N16: a55 path a=none b=none
+info (not compared; a = p1-dm-core-stock-handshake.transcript, b = p1-dm-core-stock-handshake-b.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      189
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)      132      132
+  N12 ipc-ack                                                 3        3
+  N12 msi                                                     4        4
+  N13 collapsed repeat                                       50       50
+  N7 msi-mask                                               100      100
+  N7 store-only access (summarised)                          24       24
+verdict: IDENTICAL
+# exit 0
+
+######## [report] tdiff --semantic  logs/p1-dm-core-stock-handshake.transcript logs/p1-dm-core-stock-noicount.transcript
+# input logs/p1-dm-core-stock-handshake.transcript sha256 684c8fba544dc8d0 lines 536
+# input logs/p1-dm-core-stock-noicount.transcript sha256 08028e5537616f23 lines 453
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-core-stock-handshake.transcript (v2, 535 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-core-stock-noicount.transcript (v2, 452 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+--- class X (set): 2 record(s) on one side only
+    - iatu X vmiss va=0x213c00028 dir=R size=8   [a:L480]
+    - iatu X vmiss va=0x213c01018 dir=R size=8   [a:L481]
+=== summary
+streams: 6 compared, 6 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 2, b 0 unique records, 2 differ
+N16: a55 path a=none b=none
+info (not compared; a = p1-dm-core-stock-handshake.transcript, b = p1-dm-core-stock-noicount.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      189
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)      132       78   *
+  N12 ipc-ack                                                 3        3
+  N12 msi                                                     4        4
+  N13 collapsed repeat                                       50       23   *
+  N7 msi-mask                                               100      100
+  N7 store-only access (summarised)                          24       24
+verdict: DIFFERENT (2 difference(s))
+# exit 1
+
+######## [identical] tdiff --raw  logs/p1-dm-virtio-stock-int-ns.transcript logs/p1-dm-virtio-stock-int-ns-b.transcript
+# input logs/p1-dm-virtio-stock-int-ns.transcript sha256 5d1ed1a507423a34 lines 702
+# input logs/p1-dm-virtio-stock-int-ns-b.transcript sha256 5d1ed1a507423a34 lines 702
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-virtio-stock-int-ns.transcript (v2, 701 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-virtio-stock-int-ns-b.transcript (v2, 701 lines, no __END__ marker)
+mode: raw (N1, N2, N7 cfg dropped, N17)
+raw: IDENTICAL (701 lines)
+verdict: IDENTICAL
+# exit 0
+
+######## [identical] tdiff --semantic  logs/p1-dm-virtio-stock-int-ns.transcript logs/p1-dm-virtio-stock-int-ns-b.transcript
+# input logs/p1-dm-virtio-stock-int-ns.transcript sha256 5d1ed1a507423a34 lines 702
+# input logs/p1-dm-virtio-stock-int-ns-b.transcript sha256 5d1ed1a507423a34 lines 702
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-virtio-stock-int-ns.transcript (v2, 701 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-virtio-stock-int-ns-b.transcript (v2, 701 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+=== summary
+streams: 10 compared, 10 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+N16: a55 path a=irq b=irq
+info (not compared; a = p1-dm-virtio-stock-int-ns.transcript, b = p1-dm-virtio-stock-int-ns-b.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      189
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)       58       58
+  N10 rsc field write (folded into snapshots)                 6        6
+  N10 rsc read (dropped)                                    225      225
+  N12 ipc-ack                                                 3        3
+  N12 kick                                                    5        5
+  N12 kick word (ipc-tx on the kick ring)                     5        5
+  N12 msi                                                     7        7
+  N12 notify                                                  2        2
+  N12 notify word (ipc-rx on (4,0))                           2        2
+  N12 vq-used                                                 4        4
+  N13 collapsed repeat                                        8        8
+  N14 seqno masked                                            4        4
+  N6 coalesced reads (xN dropped)                             4        4
+  N7 msi-mask                                               102      102
+  N7 store-only access (summarised)                          24       24
+verdict: IDENTICAL
+# exit 0
+
+######## [report] tdiff --semantic  logs/p1-dm-virtio-stock-int.transcript logs/p1-dm-virtio-stock-int-sync.transcript
+# input logs/p1-dm-virtio-stock-int.transcript sha256 6ecc0f2d7a91c61e lines 759
+# input logs/p1-dm-virtio-stock-int-sync.transcript sha256 7af3d0444161dcb8 lines 662
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-virtio-stock-int.transcript (v2, 758 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-dm-virtio-stock-int-sync.transcript (v2, 661 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+N16: 0xa55 path differs (a=irq, b=sync): streams rsc, vq0, vq1, rpmsg.* not compared
+=== summary
+streams: 7 compared, 7 identical, 0 different, 0 one-sided (+0 allowed), 1 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+N16: a55 path a=irq b=sync (DIFFERENT: dependent streams skipped)
+info (not compared; a = p1-dm-virtio-stock-int.transcript, b = p1-dm-virtio-stock-int-sync.transcript):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      189
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)      114       49   *
+  N10 rsc field write (folded into snapshots)                 6        6
+  N10 rsc read (dropped)                                    225      225
+  N12 ipc-ack                                                 3        3
+  N12 kick                                                    1        1
+  N12 kick word (ipc-tx on the kick ring)                     1        1
+  N12 msi                                                     5        5
+  N13 collapsed repeat                                       40       10   *
+  N6 coalesced reads (xN dropped)                             4        4
+  N7 msi-mask                                               102      100   *
+  N7 store-only access (summarised)                          24       24
+verdict: DIFFERENT (1 difference(s))
+# exit 1
+
+######## [report] tdiff --raw  out/p1-interfaces/qtest-skel-1.transcript out/p1-interfaces/qtest-skel-2.transcript
+# input out/p1-interfaces/qtest-skel-1.transcript sha256 2156332a764579c9 lines 21
+# input out/p1-interfaces/qtest-skel-2.transcript sha256 7b0b6065d646c0f7 lines 215
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p1-interfaces/qtest-skel-1.transcript (v2, 20 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p1-interfaces/qtest-skel-2.transcript (v2, 214 lines, no __END__ marker)
+mode: raw (N1, N2, N7 cfg dropped, N17)
+raw: DIFFERENT (a 20 lines, b 214 lines, 199 changed)
+    @@ a#1 b#1 @@
+    + X model unimplemented mod=vivian-vspace fn=add_io   [b:L2]
+      S hook scenario lines=2
+      S pci reset
+      S rsc rsc-publish cycle=0 chans=template
+    - S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3   [a:L5]
+      S hook hook cmd=help src=qmp args=
+    - S hook hook-done cmd=help src=qmp len=260 reply=a55-gate%20ap-queue%20call%20create-queue%20echo%20heartbeat%20help%20ipc-stall%20link-down%20li~   [a:L7]
+    + S hook hook-done cmd=help src=qmp len=199 reply=a55-gate%20ap-queue%20call%20create-queue%20echo%20heartbeat%20help%20ipc-stall%20link-down%20li~   [b:L7]
+      S hook hook cmd=echo src=qmp args=a%20b%20%20c
+      S hook hook-done cmd=echo src=qmp len=6 reply=a%20b%20%20c
+    @@ a#12 b#12 @@
+      S hook hook-done cmd=msi-test src=qmp len=4 reply=ok%200
+      S hook hook cmd=produce src=qmp args=TestQueue%203
+    - S lq lq op=produce name=TestQueue n=0x3 seq=0x0 wr=0x6   [a:L15]
+    - S hook hook-done cmd=produce src=qmp len=4 reply=ok%203   [a:L16]
+    + X model unimplemented mod=vivian-lq fn=produce   [b:L15]
+    + S hook hook-done cmd=produce src=qmp len=13 reply=unimplemented   [b:L16]
+      S hook hook cmd=state src=qmp args=2%201
+      S hook hook-done cmd=state src=qmp len=11 reply=unsupported
+      S pci pci-cmd mem=1 bme=0
+    + X model unimplemented mod=vivian-dw fn=bar0_read   [b:L20]
+      A iatu R iatu+0x104 4 0x00000000 sym=ib0.CTRL2 x3
+    + X model unimplemented mod=vivian-mbox fn=bar0_write   [b:L22]
+      A ipc.d4c0 W mbx+0x20 4 0x00000001 sym=c0.SEND
+    + X model unimplemented mod=vivian-dw fn=fallback_read   [b:L24]
+    + A rsc R rsc+0x170 8 0x0000000000000000 sym=status   [b:L25]
+    + S hook hook cmd=echo src=qmp args=   [b:L26]
+    + S hook hook-done cmd=echo src=qmp len=0 reply=   [b:L27]
+    + S pci pci-cmd mem=1 bme=1   [b:L28]
+    + S pci msi-cfg en=0 mme=0 addr=v2m data=0x0   [b:L29]
+    + S pci msi-cfg en=0 mme=0 addr=v2m data=0x60   [b:L30]
+    + S pci.mask msi-mask v=0 m=1   [b:L31]
+    + S pci.mask msi-mask v=1 m=1   [b:L32]
+    + S pci.mask msi-mask v=2 m=1   [b:L33]
+    + S pci.mask msi-mask v=4 m=1   [b:L34]
+    + S pci.mask msi-mask v=5 m=1   [b:L35]
+    + S pci.mask msi-mask v=6 m=1   [b:L36]
+    + S pci.mask msi-mask v=7 m=1   [b:L37]
+    + S pci.mask msi-mask v=8 m=1   [b:L38]
+    + S pci.mask msi-mask v=9 m=1   [b:L39]
+    + S pci.mask msi-mask v=10 m=1   [b:L40]
+    + S pci.mask msi-mask v=11 m=1   [b:L41]
+    + S pci.mask msi-mask v=12 m=1   [b:L42]
+    + S pci.mask msi-mask v=13 m=1   [b:L43]
+    + S pci.mask msi-mask v=14 m=1   [b:L44]
+    + S pci.mask msi-mask v=15 m=1   [b:L45]
+    + S pci.mask msi-mask v=16 m=1   [b:L46]
+    + S pci.mask msi-mask v=17 m=1   [b:L47]
+    + S pci.mask msi-mask v=18 m=1   [b:L48]
+    + S pci.mask msi-mask v=19 m=1   [b:L49]
+    + S pci.mask msi-mask v=20 m=1   [b:L50]
+    + S pci.mask msi-mask v=21 m=1   [b:L51]
+    + S pci.mask msi-mask v=22 m=1   [b:L52]
+    + S pci.mask msi-mask v=23 m=1   [b:L53]
+    + S pci.mask msi-mask v=24 m=1   [b:L54]
+    + S pci.mask msi-mask v=25 m=1   [b:L55]
+    + S pci.mask msi-mask v=26 m=1   [b:L56]
+    + S pci.mask msi-mask v=27 m=1   [b:L57]
+    + S pci.mask msi-mask v=28 m=1   [b:L58]
+    + S pci.mask msi-mask v=29 m=1   [b:L59]
+    + S pci.mask msi-mask v=30 m=1   [b:L60]
+    + S pci.mask msi-mask v=31 m=1   [b:L61]
+    + S pci msi-cfg en=1 mme=5 addr=v2m data=0x60   [b:L62]
+    + S pci link state=up cycle=1   [b:L63]
+    + S rsc rsc-publish cycle=1 chans=template   [b:L64]
+    + S hook hook cmd=msi-test src=qmp args=3   [b:L65]
+    + D pci msi v=3   [b:L66]
+    + S hook hook-done cmd=msi-test src=qmp len=4 reply=ok%201   [b:L67]
+    + S hook hook cmd=msi-test src=qmp args=13   [b:L68]
+    + D pci msi v=13 pending=1   [b:L69]
+    + S hook hook-done cmd=msi-test src=qmp len=4 reply=ok%201   [b:L70]
+    + S pci.mask msi-mask v=13 m=0   [b:L71]
+    + D pci msi v=13 deferred=1   [b:L72]
+    + S hook hook cmd=msi-test src=qmp args=   [b:L73]
+    + D pci msi v=0 pending=1   [b:L74]
+    + D pci msi v=1 pending=1   [b:L75]
+    + D pci msi v=2 pending=1   [b:L76]
+    + D pci msi v=3   [b:L77]
+    + D pci msi v=4 pending=1   [b:L78]
+    + D pci msi v=5 pending=1   [b:L79]
+    + D pci msi v=6 pending=1   [b:L80]
+    + D pci msi v=7 pending=1   [b:L81]
+    + D pci msi v=8 pending=1   [b:L82]
+    + D pci msi v=9 pending=1   [b:L83]
+    + D pci msi v=10 pending=1   [b:L84]
+    + D pci msi v=11 pending=1   [b:L85]
+    + D pci msi v=12 pending=1   [b:L86]
+    + D pci msi v=13   [b:L87]
+    + D pci msi v=14 pending=1   [b:L88]
+    + D pci msi v=15 pending=1   [b:L89]
+    + D pci msi v=16 pending=1   [b:L90]
+    + D pci msi v=17 pending=1   [b:L91]
+    + D pci msi v=18 pending=1   [b:L92]
+    + D pci msi v=19 pending=1   [b:L93]
+    + D pci msi v=20 pending=1   [b:L94]
+    + D pci msi v=21 pending=1   [b:L95]
+    + D pci msi v=22 pending=1   [b:L96]
+    + D pci msi v=23 pending=1   [b:L97]
+    + D pci msi v=24 pending=1   [b:L98]
+    + D pci msi v=25 pending=1   [b:L99]
+    + D pci msi v=26 pending=1   [b:L100]
+    + D pci msi v=27 pending=1   [b:L101]
+    + D pci msi v=28 pending=1   [b:L102]
+    + D pci msi v=29 pending=1   [b:L103]
+    + D pci msi v=30 pending=1   [b:L104]
+    + D pci msi v=31 pending=1   [b:L105]
+    + S hook hook-done cmd=msi-test src=qmp len=5 reply=ok%2032   [b:L106]
+    + S pci.mask msi-mask v=3 m=1   [b:L107]
+    + S pci.mask msi-mask v=13 m=1   [b:L108]
+    + S pci msi-cfg en=1 mme=2 addr=v2m data=0x60   [b:L109]
+    + S hook hook cmd=msi-test src=qmp args=5   [b:L110]
+    + X pci msi-drop v=5 why=mme   [b:L111]
+    + S hook hook-done cmd=msi-test src=qmp len=4 reply=ok%201   [b:L112]
+    + S pci.mask msi-mask v=0 m=0   [b:L113]
+    + S pci.mask msi-mask v=1 m=0   [b:L114]
+    + S pci.mask msi-mask v=2 m=0   [b:L115]
+    + S pci.mask msi-mask v=3 m=0   [b:L116]
+    + S pci.mask msi-mask v=4 m=0   [b:L117]
+    + S pci.mask msi-mask v=5 m=0   [b:L118]
+    + S pci.mask msi-mask v=6 m=0   [b:L119]
+    + S pci.mask msi-mask v=7 m=0   [b:L120]
+    + S pci.mask msi-mask v=8 m=0   [b:L121]
+    + S pci.mask msi-mask v=9 m=0   [b:L122]
+    + S pci.mask msi-mask v=10 m=0   [b:L123]
+    + S pci.mask msi-mask v=11 m=0   [b:L124]
+    + S pci.mask msi-mask v=12 m=0   [b:L125]
+    + S pci.mask msi-mask v=13 m=0   [b:L126]
+    + S pci.mask msi-mask v=14 m=0   [b:L127]
+    + S pci.mask msi-mask v=15 m=0   [b:L128]
+    + S pci.mask msi-mask v=16 m=0   [b:L129]
+    + S pci.mask msi-mask v=17 m=0   [b:L130]
+    + S pci.mask msi-mask v=18 m=0   [b:L131]
+    + S pci.mask msi-mask v=19 m=0   [b:L132]
+    + S pci.mask msi-mask v=20 m=0   [b:L133]
+    + S pci.mask msi-mask v=21 m=0   [b:L134]
+    + S pci.mask msi-mask v=22 m=0   [b:L135]
+    + S pci.mask msi-mask v=23 m=0   [b:L136]
+    + S pci.mask msi-mask v=24 m=0   [b:L137]
+    + S pci.mask msi-mask v=25 m=0   [b:L138]
+    + S pci.mask msi-mask v=26 m=0   [b:L139]
+    + S pci.mask msi-mask v=27 m=0   [b:L140]
+    + S pci.mask msi-mask v=28 m=0   [b:L141]
+    + S pci.mask msi-mask v=29 m=0   [b:L142]
+    + S pci.mask msi-mask v=30 m=0   [b:L143]
+    + S pci.mask msi-mask v=31 m=0   [b:L144]
+    + D pci msi v=0 deferred=1   [b:L145]
+    + D pci msi v=1 deferred=1   [b:L146]
+    + D pci msi v=2 deferred=1   [b:L147]
+    + S pci.mask msi-mask v=14 m=1   [b:L148]
+    + S pci msi-cfg en=1 mme=5 addr=v2m data=0x60   [b:L149]
+    + D pci msi v=4 deferred=1   [b:L150]
+    + D pci msi v=5 deferred=1   [b:L151]
+    + D pci msi v=6 deferred=1   [b:L152]
+    + D pci msi v=7 deferred=1   [b:L153]
+    + D pci msi v=8 deferred=1   [b:L154]
+    + D pci msi v=9 deferred=1   [b:L155]
+    + D pci msi v=10 deferred=1   [b:L156]
+    + X model unimplemented mod=vivian-ipc fn=consumed   [b:L157]
+    + D pci msi v=11 deferred=1   [b:L158]
+    ... (diff truncated, --max-lines)
+verdict: DIFFERENT
+# exit 1
+
+######## [identical] tdiff --raw  out/p1-interfaces/qtest-skel-mock-1.transcript out/p1-interfaces/qtest-skel-mock-2.transcript
+# input out/p1-interfaces/qtest-skel-mock-1.transcript sha256 2d3bccbe4aba398c lines 221
+# input out/p1-interfaces/qtest-skel-mock-2.transcript sha256 2d3bccbe4aba398c lines 221
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p1-interfaces/qtest-skel-mock-1.transcript (v2, 220 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p1-interfaces/qtest-skel-mock-2.transcript (v2, 220 lines, no __END__ marker)
+mode: raw (N1, N2, N7 cfg dropped, N17)
+raw: IDENTICAL (220 lines)
+verdict: IDENTICAL
+# exit 0
+
+######## [identical] tdiff --semantic  out/p1-interfaces/qtest-skel-mock-1.transcript out/p1-interfaces/qtest-skel-mock-2.transcript
+# input out/p1-interfaces/qtest-skel-mock-1.transcript sha256 2d3bccbe4aba398c lines 221
+# input out/p1-interfaces/qtest-skel-mock-2.transcript sha256 2d3bccbe4aba398c lines 221
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p1-interfaces/qtest-skel-mock-1.transcript (v2, 220 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p1-interfaces/qtest-skel-mock-2.transcript (v2, 220 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+=== summary
+streams: 6 compared, 6 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 11, b 11 unique records, 0 differ
+N16: a55 path a=none b=none
+info (not compared; a = qtest-skel-mock-1.transcript, b = qtest-skel-mock-2.transcript):
+                                                     a        b
+  N10 iATU inbound / miss access (snapshot / X)        9        9
+  N10 iatu-commit (folded into snapshots)            1        1
+  N10 rsc read (dropped)                             1        1
+  N12 msi                                           66       66
+  N14 seqno masked                                   1        1
+  N6 coalesced reads (xN dropped)                    1        1
+  N7 msi-mask                                       68       68
+  N7 store-only access (summarised)                  1        1
+  iatu-synthesised                                   1        1
+verdict: IDENTICAL
+# exit 0
+
+# verdict: PASS (all 'identical' pairs identical)

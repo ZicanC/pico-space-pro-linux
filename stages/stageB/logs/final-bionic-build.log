@@ -1,0 +1,261 @@
+# p1-bionic: userspace/bionic/build-root.sh  2026-12-11T13:07:42Z
+# apex: /Volumes/psl-casefs/6.3.1-b19307/apex/com.android.runtime  fs: /Volumes/psl-casefs/6.3.1-b19307/fs
+
+== inputs
+/apex/com.android.runtime/bin/linker64            2226864  42c80bd7c5336e7a
+/apex/com.android.runtime/lib64/bionic/libc.so    1265240  14c342c30a177d12
+/apex/com.android.runtime/lib64/bionic/libdl.so     50840  03d80d466a908987
+/fwfs/vendor/lib64/literpc.so                       51664  09ed1a7e5c59c493
+/fwfs/vendor/lib64/lite_queue.so                    56368  90d116b2e6946041
+/stageb/userspace/pico-copro/difftest/driver.c       9270  882f4889a7bb781a
+/stageb/userspace/pico-copro/difftest/crt_bionic.c      913  0d31939ed3404b4e
+/stageb/userspace/pico-copro/difftest/mini.h         2088  5078b7ad2cb6cf72
+toolchain: Debian clang version 19.1.7 (3+b1); gcc (Debian 14.2.0-19) 14.2.0
+
+== 1 build
++ clang-19 --target=aarch64-linux-android30 -DTARGET_BIONIC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -fuse-ld=lld-19 -nostdlib -c -o /stageb/out/bionic/build/crt_bionic.o /stageb/userspace/pico-copro/difftest/crt_bionic.c
+clang-19: warning: argument unused during compilation: '-fuse-ld=lld-19' [-Wunused-command-line-argument]
++ clang-19 --target=aarch64-linux-android30 -DTARGET_BIONIC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -fuse-ld=lld-19 -nostdlib -Wall -Wextra -Werror -I/stageb/userspace/bionic/src -pie -fPIE -Wl,--dynamic-linker=/system/bin/linker64 -Wl,-z,now -o /stageb/out/bionic/build/bionic-smoke /stageb/userspace/bionic/src/bionic-smoke.c /stageb/out/bionic/build/crt_bionic.o /apex/com.android.runtime/lib64/bionic/libc.so /apex/com.android.runtime/lib64/bionic/libdl.so
++ clang-19 --target=aarch64-linux-android30 -DTARGET_BIONIC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -fuse-ld=lld-19 -nostdlib -Wall -Wextra -Werror -I/stageb/userspace/bionic/src -shared -Wl,-soname,libpslprops.so -Wl,-z,now -o /stageb/out/bionic/build/libpslprops.so /stageb/userspace/bionic/src/pslprops.c /apex/com.android.runtime/lib64/bionic/libc.so
++ clang-19 --target=aarch64-linux-android30 -DTARGET_BIONIC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -fuse-ld=lld-19 -nostdlib -pie -fPIE -Wl,--dynamic-linker=/system/bin/linker64 -Wl,-z,now -o /stageb/out/bionic/build/copro-driver-bionic /stageb/userspace/pico-copro/difftest/driver.c /stageb/userspace/pico-copro/difftest/crt_bionic.c /apex/com.android.runtime/lib64/bionic/libc.so /apex/com.android.runtime/lib64/bionic/libdl.so
++ make -s -C /stageb/difftest/native OUT=/stageb/out/bionic/build BIONIC_RT=/apex/com.android.runtime/lib64/bionic bionic
++ gcc -static -O2 -Wall -Wextra -Werror -o /stageb/out/bionic/build/psl-logd /stageb/userspace/bionic/src/psl-logd.c
+bionic-smoke: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, BuildID[sha1]=26607a01027433421e04febe5f9aef32c25d3d1b
+libpslprops.so: ELF 64-bit LSB shared object, ARM aarch64, version 1 (SYSV), dynamically linked, BuildID[sha1]=0ffb8162c6b6b620965a82e5bcbcce6df5ba7764, not stripped
+copro-driver-bionic: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, BuildID[sha1]=66748f8a42a1d7a68a1cafc590ece647f0758159
+driver-native-bionic: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, BuildID[sha1]=324d68341d57c1234ebcf21de7e1912a0e181d8c
+psl-logd: ELF 64-bit LSB executable, ARM aarch64, version 1 (GNU/Linux), statically linked, BuildID[sha1]=af9b02aad9b39679c26cfea5f001b9e5ffe838f7, for GNU/Linux 3.7.0
+OK   programs built (our sources with -Wall -Wextra -Werror)
+
+== 2 root
+library                  needed by                  source
+libc.so                  literpc.so                 system:lib64/libc.so -> com.android.runtime/lib64/bionic/libc.so
+libcutils.so             literpc.so                 vendor:lib64/libcutils.so
+liblog.so                literpc.so                 system:lib64/liblog.so
+libc++.so                literpc.so                 vendor:lib64/libc++.so
+libm.so                  literpc.so                 system:lib64/libm.so -> com.android.runtime/lib64/bionic/libm.so
+libdl.so                 literpc.so                 system:lib64/libdl.so -> com.android.runtime/lib64/bionic/libdl.so
+ld-android.so            libc.so                    system:lib64/ld-android.so
+libbase.so               libcutils.so               vendor:lib64/libbase.so
+note: vendor libbase.so differs from system libbase.so (vendor copy used, as in the device's vendor namespace)
+note: vendor and system libc++.so are identical
+note: vendor libcutils.so differs from system libcutils.so (vendor copy used, as in the device's vendor namespace)
+OK   root assembled: 21 files
+
+== 3 static checks
+OK   every DT_NEEDED and PT_INTERP resolves inside the root
+symbols ok: vendor/lib64/libbase.so (141)
+symbols ok: vendor/lib64/libc++.so (168)
+symbols ok: vendor/lib64/libcutils.so (136)
+symbols ok: vendor/lib64/lite_queue.so (17)
+symbols ok: vendor/lib64/literpc.so (42)
+symbols ok: system/lib64/ld-android.so (0)
+symbols ok: system/lib64/libc.so (9)
+symbols ok: system/lib64/libdl.so (0)
+symbols ok: system/lib64/liblog.so (87)
+symbols ok: system/lib64/libm.so (5)
+symbols ok: system/lib64/libpslprops.so (10)
+symbols ok: system/bin/bionic-smoke (16)
+symbols ok: system/bin/copro-driver-bionic (10)
+symbols ok: system/bin/driver-native-bionic (21)
+OK   all strong undefined dynamic symbols are defined inside the root
+
+== 4 manifest, root.cpio, sizes
+# bionic root (userspace/bionic/build-root.sh): path size sha256[0:16] origin
+# origin: vendor:/system:/apex: = stock firmware file (never distribute), build: = our build, guest: = our script
+/bionic-lib.sh 6883 6e49f64e8ddf3bdf guest:bionic-lib.sh
+/linkerconfig/ld.config.txt 689 91905e465f6a1d8d guest:ld.config.txt
+/psl/bin/psl-logd 597928 25cc23116f73611d build:src/psl-logd.c
+/psl/props.txt 256 c82e35894fd25ac3 guest:props.txt
+/run-in-root.sh 960 c3007e082dc16314 guest:run-in-root.sh
+/run-vendor-driver.sh 2791 e47ccac0c5b3aa84 guest:run-vendor-driver.sh
+/system/bin/bionic-smoke 8984 99b920dc8407e7c7 build:src/bionic-smoke.c
+/system/bin/copro-driver-bionic 11920 b5a3931245e01b25 build:pico-copro/difftest/driver.c
+/system/bin/driver-native-bionic 19288 0b31cf556c09a797 build:difftest/native/driver-native.c
+/system/bin/linker64 2226864 42c80bd7c5336e7a apex:bin/linker64
+/system/lib64/ld-android.so 34184 934daed462f3322d system:lib64/ld-android.so
+/system/lib64/libc.so 1265240 14c342c30a177d12 system:lib64/libc.so -> com.android.runtime/lib64/bionic/libc.so
+/system/lib64/libdl.so 50840 03d80d466a908987 system:lib64/libdl.so -> com.android.runtime/lib64/bionic/libdl.so
+/system/lib64/liblog.so 101928 64d46282ea1b73f1 system:lib64/liblog.so
+/system/lib64/libm.so 249080 bca3d8347d16b040 system:lib64/libm.so -> com.android.runtime/lib64/bionic/libm.so
+/system/lib64/libpslprops.so 4568 c30460ddd4451098 build:src/pslprops.c
+/vendor/lib64/libbase.so 218672 3f27a429663a3062 vendor:lib64/libbase.so
+/vendor/lib64/libc++.so 1049704 2267f93b8b3c9d19 vendor:lib64/libc++.so
+/vendor/lib64/libcutils.so 118264 40984aa010936fdd vendor:lib64/libcutils.so
+/vendor/lib64/lite_queue.so 56368 90d116b2e6946041 vendor:lib64/lite_queue.so
+/vendor/lib64/literpc.so 51664 09ed1a7e5c59c493 vendor:lib64/literpc.so
+root: 6040 KiB on disk, 22 files, 6077075 bytes of file data (stock files 5422808, ours 654267)
+root.cpio: 6084608 bytes, gzip -6 2235584 bytes, sha256 b786958e5e4fcd3b
+OK   out/bionic/root and out/bionic/root.cpio written
+
+== 5 payloads
+OK   out/bionic/payload (run.sh + bionic/): standalone test payload
+OK   out/bionic/payload-scenario = out/userspace/payload/scenario + bionic/ (psl.ut.variant=vendor)
+
+== 6 self-test in this container (chroot, Docker VM kernel 6.12.76-linuxkit)
+smoke.out | smoke: start exe=/system/bin/bionic-smoke pagesize=4096
+smoke.out | smoke: property ro.build.version.sdk -> 0 ''
+smoke.out | smoke: node /dev/literpc_ctrl0 absent
+smoke.out | smoke: node /sys/class/literpc absent
+smoke.out | smoke: node /dev/lq absent
+smoke.out | smoke: node /sys/class/misc/lq absent
+smoke.out | smoke: dlopen /vendor/lib64/literpc.so ok
+smoke.out | smoke: dlopen /vendor/lib64/lite_queue.so ok
+smoke.out | smoke: loaded /system/bin/linker64
+smoke.out | smoke: loaded /system/bin/bionic-smoke
+smoke.out | smoke: loaded [vdso]
+smoke.out | smoke: loaded /system/lib64/libpslprops.so
+smoke.out | smoke: loaded /system/lib64/libc.so
+smoke.out | smoke: loaded /system/lib64/libdl.so
+smoke.out | smoke: loaded /vendor/lib64/literpc.so
+smoke.out | smoke: loaded /vendor/lib64/libcutils.so
+smoke.out | smoke: loaded /system/lib64/liblog.so
+smoke.out | smoke: loaded /vendor/lib64/libc++.so
+smoke.out | smoke: loaded /system/lib64/libm.so
+smoke.out | smoke: loaded /vendor/lib64/libbase.so
+smoke.out | smoke: loaded /vendor/lib64/lite_queue.so
+smoke.out | smoke: dlsym literpc_connect_server ok
+smoke.out | smoke: dlsym literpc_create_server ok
+smoke.out | smoke: dlsym literpc_send ok
+smoke.out | smoke: dlsym literpc_send_timeout ok
+smoke.out | smoke: dlsym literpc_send_async ok
+smoke.out | smoke: dlsym literpc_disconnect_server ok
+smoke.out | smoke: dlsym literpc_destroy_server ok
+smoke.out | smoke: dlsym lq_open ok
+smoke.out | smoke: dlsym lq_close ok
+smoke.out | smoke: dlsym lq_read ok
+smoke.out | smoke: dlsym lq_getinfo ok
+smoke.out | smoke: dlsym lq_get_avail_cnt ok
+smoke.out | smoke: literpc_connect_server(A55, brpc_tracking_svr) = NULL errno=2 (No such file or directory) after 0 ms
+smoke.out | smoke: lq_open(TestQueue) = NULL errno=2 (No such file or directory) after 2030 ms
+smoke.out | smoke: lq_open(NoSuchQueue) = NULL errno=2 (No such file or directory) after 2029 ms
+smoke.out | smoke: done
+smoke.err | bionic: run: /system/bin/bionic-smoke (root /tmp/bionic-root.Dy9hzw/selftest/root, props=log, logd=1)
+smoke.err | lq_get_mgr : Error, no device fd:/dev/lq!
+smoke.err | lq_open : Error,lq_get_mgr failed!
+smoke.err | lq_get_mgr : Error, no device fd:/dev/lq!
+smoke.err | lq_open : Error,lq_get_mgr failed!
+smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_connect_server++: domain: 4, name: brpc_tracking_svr
+smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_connect_server: generate seqno: 83
+smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /system/bin/bionic-smoke
+smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_get_remote_server_addr++: domain:4, name:brpc_tracking_svr
+smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_connect_server++: domain: 4, name: (null)
+smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_connect_server: generate seqno: 65
+smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /system/bin/bionic-smoke
+smoke.err | bionic: logcat: main D/bionic-smoke: [literpc] DBG: literpc_find_ctrldev_id++: start to find ctrldev_id for domain: A55.
+smoke.err | bionic: logcat: main E/bionic-smoke: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+smoke.err | bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+smoke.err | bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+smoke.err | bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_get_remote_server_addr--: failed to connect to ns server!
+smoke.err | bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+smoke.err | bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /system/bin/bionic-smoke-712-712-clt-brpc_tracking_svr-0. retval: -22
+smoke.err | bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+smoke.err | bionic: prop: get libc.debug.malloc.options -> 0 ''
+smoke.err | bionic: prop: get libc.debug.hooks.enable -> 0 ''
+smoke.err | bionic: prop: get heapprofd.enable -> 0 ''
+smoke.err | bionic: prop: get persist.fd.tracker.enable -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.build.version.sdk -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.arch -> 0 ''
+smoke.err | bionic: prop: get ro.log.file_logger.path -> 0 ''
+smoke.err | bionic: exit status 0
+OK   self-test smoke rc=0
+OK   no linker warnings
+native.out | step1 connect brpc_tracking_svr: NULL
+native.err | bionic: program native: /system/bin/driver-native-bionic as /payload/bin/driver-native-dl
+native.err | bionic: run: /payload/bin/driver-native-dl /vendor/lib64/literpc.so /vendor/lib64/lite_queue.so (root /tmp/bionic-root.Dy9hzw/selftest/root, props=log, logd=1)
+native.err | driver-native: start (dlopen build), wait 1 s, event wait 1 s
+native.err | driver-native: wait /dev/literpc_ctrl0 present: TIMEOUT after 1000 ms
+native.err | driver-native: wait /sys/class/literpc/literpc_ctrl0/device/name present: TIMEOUT after 0 ms
+native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_connect_server++: domain: 4, name: brpc_tracking_svr
+native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_connect_server: generate seqno: 178
+native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /payload/bin/driver-native-dl
+native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_get_remote_server_addr++: domain:4, name:brpc_tracking_svr
+native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_connect_server++: domain: 4, name: (null)
+native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_connect_server: generate seqno: 235
+native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /payload/bin/driver-native-dl
+native.err | bionic: logcat: main D/driver-native-dl: [literpc] DBG: literpc_find_ctrldev_id++: start to find ctrldev_id for domain: A55.
+native.err | bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+native.err | bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+native.err | bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+native.err | bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_get_remote_server_addr--: failed to connect to ns server!
+native.err | bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+native.err | bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/driver-native-dl-764-764-clt-brpc_tracking_svr-0. retval: -22
+native.err | bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+native.err | bionic: prop: get libc.debug.malloc.options -> 0 ''
+native.err | bionic: prop: get libc.debug.hooks.enable -> 0 ''
+native.err | bionic: prop: get heapprofd.enable -> 0 ''
+native.err | bionic: prop: get persist.vendor.fd.tracker.enable -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.arch -> 0 ''
+native.err | bionic: prop: get ro.log.file_logger.path -> 0 ''
+native.err | bionic: exit status 4
+OK   self-test driver-native (vendor libraries): step1 NULL, exit 4 (no LiteRPC devices, expected)
+OK   driver stdout = only driver lines
+orig.out | step1 connect brpc_tracking_svr: NULL
+orig.err | bionic: run: /system/bin/copro-driver-bionic /vendor/lib64/literpc.so /vendor/lib64/lite_queue.so (root /tmp/bionic-root.Dy9hzw/selftest/root, props=log, logd=1)
+orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_connect_server++: domain: 4, name: brpc_tracking_svr
+orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_connect_server: generate seqno: 206
+orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /system/bin/copro-driver-bionic
+orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_get_remote_server_addr++: domain:4, name:brpc_tracking_svr
+orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_connect_server++: domain: 4, name: (null)
+orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_connect_server: generate seqno: 215
+orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_fill_clt_eptinfo: exe path: /system/bin/copro-driver-bionic
+orig.err | bionic: logcat: main D/copro-driver-bionic: [literpc] DBG: literpc_find_ctrldev_id++: start to find ctrldev_id for domain: A55.
+orig.err | bionic: logcat: main E/copro-driver-bionic: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+orig.err | bionic: logcat: main I/copro-driver-bionic: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+orig.err | bionic: logcat: main I/copro-driver-bionic: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+orig.err | bionic: logcat: main I/copro-driver-bionic: [literpc] INFO: literpc_get_remote_server_addr--: failed to connect to ns server!
+orig.err | bionic: logcat: main I/copro-driver-bionic: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+orig.err | bionic: logcat: main I/copro-driver-bionic: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /system/bin/copro-driver-bionic-807-807-clt-brpc_tracking_svr-0. retval: -22
+orig.err | bionic: logcat: main I/copro-driver-bionic: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+orig.err | bionic: prop: get libc.debug.malloc.options -> 0 ''
+orig.err | bionic: prop: get libc.debug.hooks.enable -> 0 ''
+orig.err | bionic: prop: get heapprofd.enable -> 0 ''
+orig.err | bionic: prop: get persist.fd.tracker.enable -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.arch -> 0 ''
+orig.err | bionic: prop: get ro.log.file_logger.path -> 0 ''
+orig.err | bionic: exit status 4
+OK   self-test copro-driver (driver.c, vendor libraries): exit 4
+OK   liblog messages complete (no drop record)
+OK   property queries logged by libpslprops.so
+OK   props file: value delivered
+OK   props off: bionic's own function, empty value, smoke passes
+nocfg.err | WARNING: linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+nocfg.err | bionic: logcat: main W/linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+OK   control: without ld.config.txt the linker warns (so the config is in use)
+OK   mounts undone
+
+== result
+bionic root build: PASS

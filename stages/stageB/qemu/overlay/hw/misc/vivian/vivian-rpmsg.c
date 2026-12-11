@@ -59,16 +59,17 @@ static void log_msg(VivianRpmsg *rp, bool a2v, uint32_t src, uint32_t dst,
     uint32_t vaddr = a2v ? dst : src, apaddr = a2v ? src : dst;
     unsigned k = vivian_log_ape(rp->s->log, apaddr);
     g_autofree char *d = vivian_log_fmt_data(data, len);
+    g_autofree char *ls = vivian_log_fmt_lsha(data, len);
     VivianStr st;
 
     if (a2v) {
         VLOG_S(rp->s->log, vivian_log_stream_rpmsg(&st, vaddr), "rpmsg",
-               "dir=a2v src=ape#%u dst=0x%x len=%zu %s raw=0x%x%s", k, vaddr,
-               len, d, apaddr, drop ? " drop=1" : "");
+               "dir=a2v src=ape#%u dst=0x%x len=%zu %s%s raw=0x%x%s", k, vaddr,
+               len, d, ls, apaddr, drop ? " drop=1" : "");
     } else {
         VLOG_S(rp->s->log, vivian_log_stream_rpmsg(&st, vaddr), "rpmsg",
-               "dir=v2a src=0x%x dst=ape#%u len=%zu %s raw=0x%x", vaddr, k,
-               len, d, apaddr);
+               "dir=v2a src=0x%x dst=ape#%u len=%zu %s%s raw=0x%x", vaddr, k,
+               len, d, ls, apaddr);
     }
 }
 

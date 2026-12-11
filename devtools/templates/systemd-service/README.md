@@ -11,7 +11,7 @@
 | `@PSL_NAME@.service.in` | systemd 单元模板：CMake 的 `configure_file` 填入 `ExecStart` 的 bin 目录 |
 | `CMakeLists.txt` | 编译、安装；单元文件只在系统前缀（`/usr`，即打包时）安装，装到 `<前缀>/lib/systemd/system`（systemd 找系统单元的地方；不跟 `CMAKE_INSTALL_LIBDIR` 走，lib64/multiarch 布局下也对） |
 | `PKGBUILD` | 打成 pacman 包：`/usr/bin/@PSL_NAME@` + `/usr/lib/systemd/system/@PSL_NAME@.service` |
-| `psl.json` | psl 的项目清单；`"service": "@PSL_NAME@.service"` 告诉 `psl deploy --pkg` 装完包后启用哪个单元 |
+| `psl.json` | psl 的项目清单；`"service": "@PSL_NAME@.service"` 告诉 `psl deploy --pkg` 装完包后启用并重启哪个单元 |
 | `.gitignore` | 忽略 `build-psl/` 和 makepkg 产物 |
 
 ## 开发：前台运行
@@ -28,7 +28,8 @@ psl gdb --batch -b main -- --count 1          # 调试
 
 ```bash
 psl deploy --pkg       # = psl pkg build（makepkg，结果进本地仓库 psl-local）+ 目标上 pacman 安装
-                       #   + systemctl enable --now @PSL_NAME@.service
+                       #   + systemctl daemon-reload、enable、restart @PSL_NAME@.service，再确认它在运行
+                       #   （重新部署时进程会换成新的二进制；起不来时打印状态和最近的日志并以非零退出码结束）
 psl logs -u @PSL_NAME@.service -f             # 看心跳（journalctl -u）
 psl shell -- systemctl status @PSL_NAME@.service
 ```
@@ -50,7 +51,7 @@ psl shell -- systemctl status @PSL_NAME@.service
   需要网络就去掉 `PrivateNetwork=yes` 并放宽 `RestrictAddressFamilies`。
 - `psl build` 的安装目录（`build-psl/install`）里没有单元文件：那棵树是给 `psl run` / `psl deploy` 用的，
   里面的路径（前缀 = `build-psl/install`）在目标上没有意义；单元文件只随包安装。
-- 改了单元文件要在目标上 `sudo systemctl daemon-reload`（`psl deploy --pkg` 会做）。
+- 改了单元文件要在目标上 `sudo systemctl daemon-reload`（`psl deploy --pkg` 会做，并且总是重启服务）。
 
 ## 其它
 

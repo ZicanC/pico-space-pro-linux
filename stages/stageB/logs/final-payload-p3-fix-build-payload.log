@@ -1,0 +1,23 @@
+# build-fix-payload.sh 2026-12-11T11:10:56Z
+# driver-native.c sha256 ca9bb6f37a9352cb1a196ada8bf49e196ea950dfcbfd00d84032a9cbbbacc638
+# libpicocopro.a sha256 e38ea9af29082492810cf1a48fe9f45b89b91d74823e7dfa8a0925abe2a3a659
+7db3a89eff867a122ca30afd27d9c1411bbfe9a89bf17b21b088e0e49577e758  driver-native-static
+4ee4a795a96866eb01ca450209f05b24431027f8a53958e54d757e74bfefe4e4  driver-native-dl
+0b31cf556c09a797af82854fb7053ebd0b13e688dca9cffbadb2b626d0a13b58  driver-native-bionic
+/system/bin/driver-native-bionic 19288 0b31cf556c09a797 build:difftest/native/driver-native.c
+/system/bin/driver-native-bionic 19288 0b31cf556c09a797 build:difftest/native/driver-native.c
+18c18
+< ut_env "abi-common args=$EXTRA"
+---
+> ut_env "abi-lr19 (abi-common + ulimit -n 4096) args=$EXTRA"
+21c21
+< timeout "$UT_TIMEOUT" /payload/bin/abi-tests --wait "$UT_WAIT" --no-traps $EXTRA > "$UT_TMP/abi.tap" 2> "$UT_TMP/abi.err"
+---
+> ulimit -n 4096; timeout "$UT_TIMEOUT" /payload/bin/abi-tests --wait "$UT_WAIT" --no-traps $EXTRA > "$UT_TMP/abi.tap" 2> "$UT_TMP/abi.err"
+# build-sysext-payload.sh 2026-12-11T11:10:57Z
+literpc.so: vendor 09ed1a7e5c59c493 -> system_ext a19402a59c19b2a0
+lite_queue.so: vendor 90d116b2e6946041 -> system_ext 3224ab55f9c6c789
+/vendor/lib64/lite_queue.so 56368 3224ab55f9c6c789 system_ext:lib64/lite_queue.so (P3 fix V13: system_ext build at the vendor path)
+/vendor/lib64/literpc.so 51664 a19402a59c19b2a0 system_ext:lib64/literpc.so (P3 fix V13: system_ext build at the vendor path)
+# manifest 35 files
+# payload.sha256 107 files, sha256 fe18213e549af4049ca391c1fbb92e827fc141ef1f83f9dc9db63808877f06b0

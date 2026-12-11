@@ -3,7 +3,7 @@
  INFO [pico_swan_hmd_create] created with sim source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion none, restart on
  INFO [handle_track_events] first confident pose after tracking start
 Filters: [sim]
-Randomness seeded to: 2487440605
+Randomness seeded to: 4233039236
 ===============================================================================
 All tests passed (82 assertions in 1 test case)
 
@@ -74,7 +74,7 @@ service exited after SIGINT
 === monado-service (6s) ===
 --- monado-ctl ---
 Clients:
-	id: 1	act: 0	disp: 0	foc: 0	io: 1	ovly: 0	z: 0	pid: 59	monado-ctl
+	id: 1	act: 0	disp: 0	foc: 0	io: 1	ovly: 0	z: 0	pid: 60	monado-ctl
 
 Devices:
 	id: 0	name: 1	"PICO Space Pro (sim)"
@@ -147,7 +147,7 @@ DEBUG [handle_track_events] confidence 1, error type 0x0 (status40 1)
 	apiVersion: 1.3.230
 	driverVersion: 0x00000001
  INFO [vk_print_queues_info] Selected Queues/Families:
-	main_queue.queue: 0xaaaad4a55d98
+	main_queue.queue: 0xaaab068d3d28
 	main_queue.index: 0
 	main_queue.family_index: 0
  INFO [vk_print_features_info] Features:
@@ -192,7 +192,7 @@ DEBUG [handle_track_events] confidence 1, error type 0x0 (status40 1)
  INFO [ipc_handle_instance_describe_client] Client info:
 	id: 1
 	application_name: 'monado-ctl'
-	pid: 59
+	pid: 60
 	extensions:
 		ext_hand_tracking_enabled: false
 		ext_hand_tracking_data_source_enabled: false
@@ -217,9 +217,9 @@ TRK create-data-channel type=0x9005 name=HeadMarkerDataQueue channel=0x100b
 TRK cmd=0x23 len=0x98 id=0x200002 body=0490000000000000536c616d506f696e74436c6f7564517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 TRK create-data-channel type=0x9004 name=SlamPointCloudQueue channel=0x1008
 TRK cmd=0xa len=0x18 id=0x200002 body=0300000000000000
-TRK tracking started (poses so far 271)
+TRK tracking started (poses so far 262)
 TRK cmd=0xb len=0x18 id=0x200002 body=0000000000000000
-TRK tracking stopped (poses so far 272)
+TRK tracking stopped (poses so far 263)
 TRK cmd=0x25 len=0xd0 id=0x200002 body=0000000000000000726f2e7078722e65787465726e616c66756e6300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 TRK cmd=0x23 len=0x98 id=0x200002 body=0290000000000000536c616d44617461517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 TRK create-data-channel type=0x9002 name=SlamDataQueue channel=0x1000
@@ -230,7 +230,7 @@ TRK create-data-channel type=0x9005 name=HeadMarkerDataQueue channel=0x100b
 TRK cmd=0x23 len=0x98 id=0x200002 body=0490000000000000536c616d506f696e74436c6f7564517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 TRK create-data-channel type=0x9004 name=SlamPointCloudQueue channel=0x1008
 TRK cmd=0xa len=0x18 id=0x200002 body=0300000000000000
-TRK tracking started (poses so far 272)
+TRK tracking started (poses so far 263)
 TRK cmd=0xb len=0x18 id=0x200002 body=0000000000000000
-TRK tracking stopped (poses so far 7914)
-SIM stop (poses written 7914)
+TRK tracking stopped (poses so far 7947)
+SIM stop (poses written 7947)

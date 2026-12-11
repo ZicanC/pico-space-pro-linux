@@ -1,0 +1,9 @@
+# run-all.sh 2026-12-11T09:11:27Z  steps: b-debug  force=0 rebuild-payload=0
+# host Darwin arm64, docker 29.5.3, stageb-qemu /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu
+
+== b-debug    (optional) config b on the debug kernel, 6 names x 2 + compare with a (final-b.sh --variant debug)
+   debug: 12/12 verdict=PASS, 6/6 deterministic; vs a: scenario-static=PASS scenario-vendor=PASS cli=PASS abi-common=PASS; stack-debug pass=117 fail=1; abi-disruptive-debug: not ok 18 - lr18 write while stalled -EBUSY; read/open not g (open item O-1)
+   reproduction: 92/92 files identical to the previous run, 0 different, 0 only before, 0 only now -> logs/final-bd-reproduction.log
+   -> INFO (2611s)  log: logs/final-b-debug.log
+
+run-all.sh: done, all selected steps passed. Total time 43 min 31 s; disk used by stageb-qemu 976M. Summary: logs/final-summary.log

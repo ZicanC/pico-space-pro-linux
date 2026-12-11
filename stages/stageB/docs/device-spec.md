@@ -638,7 +638,7 @@ AP 在 (2,2) 发 5 字 `{0x22231308, dma_lo, dma_hi, size>>14, ctrl}`，原厂 c
 - **N11 确定性**：参考记录用 `-icount shift=0,sleep=off -smp 1 -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm`，内核命令行加 `norandmaps`，initramfs 固定（`SOURCE_DATE_EPOCH`），模型 `pose-producer=off`；在这些条件下同一内核两次运行原始记录必须逐字节相同（原厂栈 + 骨架已实测成立【确认】`logs/critic-emu-summary.log`；带用户态 LiteRPC 时还依赖 `norandmaps`：pico-copro 用 `CLOCK_MONOTONIC ^ pthread_self()` 播种 seqno【确认】`pico-copro/src/literpc.c:77-82`）。不同内核之间只比 N1–N18 之后的语义结果。
 
 **语义比较（`tdiff --semantic`，评审后补充）**：N1–N11 不足以让两种内核的记录可比，下列与时序相关的内容会留下差异【确认】critic-completeness：vq0 kick 跟随 AP 批处理、通知合并取决于 AP 消费速度；`msi` 行；`ipc-ack` 只在寄存器模式出现；环 r/w 写回随批处理变化；握手请求重发次数取决于 AP 注册回调的时刻；与模式切换赛跑的 0x22231308 回复导致 AP 1.5 s 后重发；`a55 state=msi-retry`；LiteRPC seqno 字节以原样出现在 `data=` 里；AP 名字服务回复里的 u32 AP 端点地址未重编号；关机时原厂跑事件 6 拆除（status 0/1 写、liteipc 下线）而 clean-room 计划没有定义同样的关机路径。因此语义比较按流把记录看成"不同协议消息的序列"：
-- **N12** 丢弃 `kick`、`notify`、`msi`、`ipc-ack`、环 / vring 索引写回、`vq-used` 行（只把各自的条数作为信息输出）。
+- **N12** 丢弃 `kick`、`notify`、`msi`、`ipc-ack`、环 / vring 索引写回、`vq-used` 行（只把各自的条数作为信息输出）。（finalize 注：P3 修复阶段起这些条数也比较，允许清单可放行精确差值；N13 只在重试流折叠；N5 按时期计基——现行规则见 `docs/p3-fixes.md` §1.3。）
 - **N13** 同一流内连续相同的消息折叠成一条（吸收重发与重试：握手请求、0x22231308 命令 / 回复、`a55 msi-retry`）。
 - **N14** `rpmsg` 行 `data=` 中 LiteRPC 帧的第 0 字节（seqno）掩码为 `??`；AP 名字服务回复（src = AP 地址 0）里的 u32 地址按 N4 的 `ape#k` 映射改写。
 - **N15** 引入 `ap:*` 符号的值（握手字 2–3、0x22231308 字 1–2）在打印该行**之前**登记，使该行本身就是符号化的。
@@ -699,14 +699,14 @@ AP 在 (2,2) 发 5 字 `{0x22231308, dma_lo, dma_hi, size>>14, ctrl}`，原厂 c
 | `pose on\|off` | 位姿生产者开关（§13.5，默认关） | `ok` |
 | `msi-test [v]` | 链路 up 时把向量 v（缺省 = 0…31 全部）各发一次，走 §1 的发送规则（未注册的被屏蔽向量进 pending） | `ok <n>` |
 | `ns-query-raw <hex>` | V 侧客户端（0x411）把 `<hex>` 原样作为名字查询发往 AP 地址 0（**不**做 §11.2 的 NUL 检查），用于 ABI 测试的 panic 陷阱输入；只在自写栈上用 | `ok` / AP 回复的十六进制 |
-| `lq-reply-len <n>` | 下一次 0x22231308 回复改为 n 字节（n > 28 触发原厂 fortify panic）；只在自写栈上用 | `ok` |
+| `lq-reply-len <n>` | 下一次 0x22231308 回复改为 n 字节（n > 28 触发原厂 fortify panic）；只在自写栈上用（finalize 注：一条 IPC 消息最多 7 字 = 28 字节，n > 28 时模型只发 28 字节并记 `X lq lq-reply-len … why=max-7-ipc-words`，原厂实测不 panic，这个陷阱不可达，见 `docs/p3-fixes.md` F2） | `ok` |
 | `a55-gate vec11\|hs` | 等同属性（§8.5），必须在链路周期开始前设置 | `ok` |
 | `state …` | copro-sim 专有（直接改状态页），真实系统无对应；P3 运行器把它映射为 AP 侧真实事件（`driver-plan.md` §7.2） | `unsupported` |
 
 **`link-down` / `link-up`**（评审后补充）：
 - `link-down`：把 BAR 容器上的全部 vspace 别名子区域 `memory_region_set_enabled(false)`，BAR 兜底 MMIO 返回全 1、写丢弃（只记一行 `X link-down-access` 计数，不逐次记录）；不发 MSI、不做 DMA；`link` 置 down，协议状态按 §1.1 清空。
 - `link-up`：恢复别名映射；**不**自行增加 `cycle`，链路周期只由配置位的 `down → up` 转换推进（§1.1）。
-- AP 自己不会发现断链（没有唤醒 GPIO），所以 `link-up` 之后 AP 会一直卡住，直到 sysfs remove / rescan。运行器流程固定为：`link-down` → `echo 1 > /sys/bus/pci/devices/<bdf>/remove` → `link-up` → `echo 1 > /sys/bus/pci/rescan`。
+- AP 自己不会发现断链（没有唤醒 GPIO），所以 `link-up` 之后 AP 会一直卡住，直到 sysfs remove / rescan（finalize 注：clean-room 栈上 unbind/bind 也会开始新的链路周期并恢复，原厂栈两者都不能恢复，见 `docs/p3-fixes.md` F3）。运行器流程固定为：`link-down` → `echo 1 > /sys/bus/pci/devices/<bdf>/remove` → `link-up` → `echo 1 > /sys/bus/pci/rescan`。
 - 断链期间原厂代码若读 BAR 会得到全 1（status 0xff、表字段全 1），可能踩到 `p0-feasibility.md` §3.5 的陷阱；P1-9 必须保证断链期间没有原厂代码解析 BAR 数据，或把 panic 记为预期结果【推断】。
 - 拓扑 1/2 下另可用 QMP `device_del` / `device_add` 做真正的热拔插。
 

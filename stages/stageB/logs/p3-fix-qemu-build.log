@@ -1,0 +1,42 @@
+[06:35:07] JOBS=4 volume=psl-stageb-qemu-p3fix overlay=/stageb/qemu/overlay
+[06:35:07] overlay: updated hw/misc/vivian/vivian-ep.c
+[06:35:07] overlay: updated hw/misc/vivian/vivian-ep.h
+[06:35:07] overlay: updated hw/misc/vivian/vivian-hooks.c
+[06:35:07] overlay: updated hw/misc/vivian/vivian-hooks.h
+[06:35:07] overlay: updated hw/misc/vivian/vivian-literpc.c
+[06:35:07] overlay: updated hw/misc/vivian/vivian-literpc.h
+[06:35:07] overlay: updated hw/misc/vivian/vivian-lq.c
+[06:35:07] overlay: updated hw/misc/vivian/vivian-lq.h
+[06:35:07] overlay: updated hw/misc/vivian/vivian-rsc.c
+[06:35:07] overlay: updated hw/misc/vivian/vivian-rsc.h
+[06:35:07] overlay: updated hw/misc/vivian/vivian-vq.c
+[06:35:07] overlay: updated hw/misc/vivian/vivian-vspace.c
+[06:35:07] patches: 2 applied (3 upstream files changed)
+[06:35:07] TIMING overlay+patches 0.1 s
+ninja: Entering directory `/qemu-build/build'
+ninja: no work to do.
+[06:35:07] ninja -j4: pc-bios/dtb/bamboo.dtb pc-bios/dtb/canyonlands.dtb pc-bios/dtb/pegasos1.dtb pc-bios/dtb/pegasos2.dtb pc-bios/dtb/petalogix-ml605.dtb pc-bios/dtb/petalogix-s3adsp1800.dtb qemu-system-aarch64 trace/trace-events-all 
+ninja: Entering directory `/qemu-build/build'
+[1/18] Generating qemu-version.h with a custom command (wrapped by meson to capture output)
+[2/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-hooks.c.o
+[3/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-vspace.c.o
+[4/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-dw.c.o
+[5/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-ep.c.o
+[6/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-pm.c.o
+[7/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-mbox.c.o
+[8/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-rsc.c.o
+[9/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-vq.c.o
+[10/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-ipc.c.o
+[11/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-rpmsg.c.o
+[12/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-svc-simctl.c.o
+[13/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-svc-tracking.c.o
+[14/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-literpc.c.o
+[15/16] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-lq.c.o
+[16/16] Linking target qemu-system-aarch64
+[06:35:09] TIMING build 1.8 s
+[06:35:09] TIMING install 0.1 s
+QEMU emulator version 11.1.4
+name "vivian-ep", bus PCI, desc "Vivian co-processor PCIe endpoint (stage B model)"
+[06:35:09] OVERLAY /stageb/qemu/overlay (34 files)
+[06:35:09] SIZE src=179M build=160M install=49M state=1M binary=36M
+[06:35:09] TIMING total 2.0 s

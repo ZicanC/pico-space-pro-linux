@@ -666,6 +666,11 @@ static void vivian_ep_exit(PCIDevice *pdev)
 {
     VivianEPState *s = VIVIAN_EP(pdev);
 
+    /* stop the CORE timers and drop the V address space (unplug / failure) */
+    vivian_mbox_reset(s->mbox);
+    vivian_ipc_reset(s->ipc);
+    vivian_pm_reset(s->pm);
+    vivian_vspace_unrealize(s->vspace);
     if (pci_is_express(pdev) && pdev->exp.exp_cap) {
         pcie_cap_exit(pdev);
     }
@@ -756,6 +761,13 @@ static void vivian_ep_realize(PCIDevice *pdev, Error **errp)
                            vivian_ep_bars[i].size);
         memory_region_init_io(&bar->mmio, OBJECT(s), &vivian_ep_bar_ops, bar,
                               mmio_name, vivian_ep_bars[i].size);
+        if (bar->pci_bar != 0) {
+            /*
+             * The BAR2/BAR4 fallback translates into V and reaches I/O
+             * regions of this same device (vivian-vspace.h, re-entrancy).
+             */
+            bar->mmio.disable_reentrancy_guard = true;
+        }
         memory_region_add_subregion(&bar->container, 0, &bar->mmio);
         pci_register_bar(pdev, vivian_ep_bars[i].pci_bar,
                          PCI_BASE_ADDRESS_SPACE_MEMORY |

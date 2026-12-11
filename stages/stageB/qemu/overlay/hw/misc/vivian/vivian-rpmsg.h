@@ -21,9 +21,10 @@
  *
  * Logging owned here (one line per message, both directions; N4: the AP
  * side is renumbered with vivian_log_ape(), raw value in raw=):
- *   S rpmsg.v0x<vaddr> rpmsg dir=a2v src=ape#<k> dst=0x<vaddr> len=<n> data=<hex> [sha=..] raw=0x<ap> [drop=1]
- *   S rpmsg.v0x<vaddr> rpmsg dir=v2a src=0x<vaddr> dst=ape#<k> len=<n> data=<hex> [sha=..] raw=0x<ap>
- * (len decimal; data via vivian_log_fmt_data; drop=1 = no endpoint at dst).
+ *   S rpmsg.v0x<vaddr> rpmsg dir=a2v src=ape#<k> dst=0x<vaddr> len=<n> data=<hex> [sha=.. lsha=..] raw=0x<ap> [drop=1]
+ *   S rpmsg.v0x<vaddr> rpmsg dir=v2a src=0x<vaddr> dst=ape#<k> len=<n> data=<hex> [sha=.. lsha=..] raw=0x<ap>
+ * (len decimal; data via vivian_log_fmt_data; for len > 256 also lsha= via
+ * vivian_log_fmt_lsha (P3); drop=1 = no endpoint at dst).
  * The v2a line is written when the service hands the message over (sent or
  * queued), so its position does not depend on AP buffer availability.
  *   X rpmsg.v0x<vaddr> rpmsg-v2a-overflow / rpmsg-v2a-drop why=link|desc|dma

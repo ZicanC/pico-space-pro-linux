@@ -1,11 +1,11 @@
-# bringup run p1-drv-virtio-load-nodev (mainline)  2026-12-11T00:52:45Z
+# bringup run p1-drv-virtio-load-nodev (mainline)  2026-12-11T01:01:25Z
 # runner: stock/bringup/run-mainline.sh (lib.sh sha256 08b4c493ca82c122)
 # kernel: /stageb/out/kernel/base/Image sha256 08bb4f0faba27334
 # dtb: QEMU built-in
-# initramfs: /stageb/out/drivers/test-drv-virtio/load/run-nodev/initramfs.cpio.gz wrote /stageb/out/drivers/test-drv-virtio/load/run-nodev/initramfs.cpio.gz (1359468 bytes, sha256 caab6b3811fe5365, 6 modules, payload: /stageb/drivers/psl_vivian_virtio/test/payload-load, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# initramfs: /stageb/out/drivers/test-drv-virtio/load/run-nodev/initramfs.cpio.gz wrote /stageb/out/drivers/test-drv-virtio/load/run-nodev/initramfs.cpio.gz (1360377 bytes, sha256 b05adae673f8ba45, 6 modules, payload: /stageb/drivers/psl_vivian_virtio/test/payload-load, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
 # modules: 6 (/stageb/out/drivers/test-drv-virtio/load/run-nodev/modules.list)
 # payload: drivers/psl_vivian_virtio/test/payload-load  transcript: /stageb/out/drivers/test-drv-virtio/load/run-nodev/p1-drv-virtio-load-nodev.transcript
-# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 75211750359f3903 built 2026-12-11T00:50:31Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 5bb95c703652c489 built 2026-12-11T00:58:46Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
 # cmd: qemu-system-aarch64 -M virt,gic-version=3 -cpu max -smp 1 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /stageb/out/kernel/base/Image -initrd /stageb/out/drivers/test-drv-virtio/load/run-nodev/initramfs.cpio.gz -append 'console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps' -icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm
 [    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
 [    0.000000][    T0] Linux version 6.12.58-stageb (psl@stageb) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT Thu Nov 13 00:00:00 UTC 2025
@@ -122,7 +122,7 @@
 [    0.004560][    T1] CPU features: detected: Hardware dirty bit management on CPU0
 [    0.004576][    T1] SVE: maximum available vector length 256 bytes per vector
 [    0.004590][    T1] SVE: default vector length 64 bytes per vector
-[    0.004680][    T1] Memory: 2009560K/2097152K available (9536K kernel code, 4688K rwdata, 3212K rodata, 2688K init, 1363K bss, 67032K reserved, 16384K cma-reserved)
+[    0.004680][    T1] Memory: 2009556K/2097152K available (9536K kernel code, 4688K rwdata, 3212K rodata, 2688K init, 1363K bss, 67036K reserved, 16384K cma-reserved)
 [    0.006986][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
 [    0.007009][    T1] futex hash table entries: 256 (order: 2, 16384 bytes, linear)
 [    0.007393][    T1] 27344 pages in range for non-PLT usage
@@ -149,7 +149,7 @@
 [    0.021058][    T1] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <email>
 [    0.021142][    T1] FPGA manager framework
 [    0.021556][    T1] clocksource: Switched to clocksource arch_sys_counter
-[    0.021828][    T1] VFS: Disk quotas dquot_6.6.0
+[    0.021829][    T1] VFS: Disk quotas dquot_6.6.0
 [    0.021849][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
 [    0.025033][    T1] NET: Registered PF_INET protocol family
 [    0.025090][    T1] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
@@ -159,77 +159,77 @@
 [    0.029931][    T1] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
 [    0.030193][    T1] TCP: Hash tables configured (established 16384 bind 16384)
 [    0.030230][    T1] UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
-[    0.030275][    T1] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.030276][    T1] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
 [    0.030360][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
 [    0.030383][    T1] PCI: CLS 0 bytes, default 64
 [    0.031247][    T1] Initialise system trusted keyrings
-[    0.031390][   T37] Unpacking initramfs...
+[    0.031388][   T37] Unpacking initramfs...
 [    0.033586][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
-[    0.185392][   T37] Freeing initrd memory: 1324K
-[    0.211138][    T1] Key type asymmetric registered
-[    0.211149][    T1] Asymmetric key parser 'x509' registered
-[    0.211181][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
-[    0.211194][    T1] io scheduler mq-deadline registered
-[    0.211205][    T1] io scheduler kyber registered
-[    0.211235][    T1] io scheduler bfq registered
-[    0.211791][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-[    0.212041][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-[    0.212067][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-[    0.212093][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-[    0.212116][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-[    0.212143][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-[    0.212177][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-[    0.212276][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-[    0.212293][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
-[    0.212308][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-[    0.212325][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-[    0.212342][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-[    0.212367][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-[    0.212919][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-[    0.212935][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-[    0.212952][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-[    0.218572][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
-[    0.226498][    T1] loop: module loaded
-[    0.226916][    T1] rtc-pl031 9010000.pl031: registered as rtc0
-[    0.226932][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
-[    0.227699][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-[    0.227762][   T11] watchdog: NMI not fully supported
-[    0.227772][   T11] watchdog: Hard watchdog permanently disabled
-[    0.227936][    T1] NET: Registered PF_PACKET protocol family
-[    0.227955][    T1] Key type dns_resolver registered
-[    0.233364][    T1] registered taskstats version 1
-[    0.233399][    T1] Loading compiled-in X.509 certificates
-[    0.242372][    T1] page_owner is disabled
-[    0.243094][    T1] clk: Disabling unused clocks
-[    0.243631][    T1] Freeing unused kernel memory: 2688K
-[    0.243712][    T1] Run /init as init process
-[    0.243722][    T1]   with arguments:
-[    0.243732][    T1]     /init
-[    0.243742][    T1]   with environment:
-[    0.243752][    T1]     HOME=/
-[    0.243762][    T1]     TERM=linux
+[    0.185399][   T37] Freeing initrd memory: 1328K
+[    0.211106][    T1] Key type asymmetric registered
+[    0.211116][    T1] Asymmetric key parser 'x509' registered
+[    0.211148][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+[    0.211162][    T1] io scheduler mq-deadline registered
+[    0.211173][    T1] io scheduler kyber registered
+[    0.211203][    T1] io scheduler bfq registered
+[    0.211758][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    0.212009][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    0.212035][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    0.212061][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    0.212084][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    0.212111][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    0.212144][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    0.212244][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    0.212260][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    0.212276][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    0.212292][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    0.212310][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    0.212334][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    0.212886][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    0.212902][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    0.212919][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    0.218539][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    0.226466][    T1] loop: module loaded
+[    0.226883][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+[    0.226899][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+[    0.227666][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    0.227730][   T11] watchdog: NMI not fully supported
+[    0.227740][   T11] watchdog: Hard watchdog permanently disabled
+[    0.227903][    T1] NET: Registered PF_PACKET protocol family
+[    0.227918][    T1] Key type dns_resolver registered
+[    0.233327][    T1] registered taskstats version 1
+[    0.233363][    T1] Loading compiled-in X.509 certificates
+[    0.242335][    T1] page_owner is disabled
+[    0.243052][    T1] clk: Disabling unused clocks
+[    0.243590][    T1] Freeing unused kernel memory: 2688K
+[    0.243670][    T1] Run /init as init process
+[    0.243680][    T1]   with arguments:
+[    0.243690][    T1]     /init
+[    0.243700][    T1]   with environment:
+[    0.243710][    T1]     HOME=/
+[    0.243720][    T1]     TERM=linux
 psl-init: start: uptime=0.28s kernel=6.12.58-stageb console=ttyAMA0
 psl-init: cmdline: console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps
 psl-init: settings: mdev=daemon pid=81 randomize_va_space=0
 psl-init: loading modules from /modules/modules.list
-[    0.328232][    T1] psl-init: >>> insmod 1 rpmsg_ns.ko 
+[    0.328230][    T1] psl-init: >>> insmod 1 rpmsg_ns.ko 
 psl-init: insmod 1 rpmsg_ns.ko rc=0 OK
-[    0.465213][    T1] psl-init: >>> insmod 2 psl_virtio_rpmsg_bus.ko 
-[    0.470333][  T113] psl_virtio_rpmsg_bus: loading out-of-tree module taints kernel.
+[    0.465206][    T1] psl-init: >>> insmod 2 psl_virtio_rpmsg_bus.ko 
+[    0.470326][  T113] psl_virtio_rpmsg_bus: loading out-of-tree module taints kernel.
 psl-init: insmod 2 psl_virtio_rpmsg_bus.ko rc=0 OK
-[    0.602474][    T1] psl-init: >>> insmod 3 psl_vivian_pci.ko 
+[    0.602463][    T1] psl-init: >>> insmod 3 psl_vivian_pci.ko 
 psl-init: insmod 3 psl_vivian_pci.ko rc=0 OK
-[    0.739989][    T1] psl-init: >>> insmod 4 psl_vivian_mbox.ko 
+[    0.739997][    T1] psl-init: >>> insmod 4 psl_vivian_mbox.ko 
 psl-init: insmod 4 psl_vivian_mbox.ko rc=0 OK
-[    0.877207][    T1] psl-init: >>> insmod 5 psl_liteipc.ko 
+[    0.877202][    T1] psl-init: >>> insmod 5 psl_liteipc.ko 
 psl-init: insmod 5 psl_liteipc.ko rc=0 OK
-[    1.014548][    T1] psl-init: >>> insmod 6 psl_vivian_virtio.ko 
+[    1.014538][    T1] psl-init: >>> insmod 6 psl_vivian_virtio.ko 
 psl-init: insmod 6 psl_vivian_virtio.ko rc=0 OK
 psl-init: modules: 6 tried, 6 ok, 0 failed
 psl-init: running /payload/run.sh
-[    1.164374][    T1] psl-init: >>> payload start
+[    1.164367][    T1] psl-init: >>> payload start
 -----BEGIN PSL PAYLOAD-----
-loadtest: kernel 6.12.58-stageb
+loadtest: kernel 6.12.58-stageb, rpmsg bus module psl_virtio_rpmsg_bus
 loadtest: lsmod: Module                  Size  Used by    Tainted: G  
 loadtest: lsmod: psl_vivian_virtio      28672  0 
 loadtest: lsmod: psl_liteipc            28672  0 
@@ -247,12 +247,12 @@ LOADTEST: PASS aux driver psl_vivian_virtio registered
 LOADTEST: PASS virtio driver psl_virtio_rpmsg_bus registered
 loadtest: auxiliary devices: 
 loadtest: virtio devices: 
-loadtest: log: [    0.465213][    T1] psl-init: >>> insmod 2 psl_virtio_rpmsg_bus.ko 
-loadtest: log: [    0.470333][  T113] psl_virtio_rpmsg_bus: loading out-of-tree module taints kernel.
-loadtest: log: [    0.602474][    T1] psl-init: >>> insmod 3 psl_vivian_pci.ko 
-loadtest: log: [    0.739989][    T1] psl-init: >>> insmod 4 psl_vivian_mbox.ko 
-loadtest: log: [    0.877207][    T1] psl-init: >>> insmod 5 psl_liteipc.ko 
-loadtest: log: [    1.014548][    T1] psl-init: >>> insmod 6 psl_vivian_virtio.ko 
+loadtest: log: [    0.465206][    T1] psl-init: >>> insmod 2 psl_virtio_rpmsg_bus.ko 
+loadtest: log: [    0.470326][  T113] psl_virtio_rpmsg_bus: loading out-of-tree module taints kernel.
+loadtest: log: [    0.602463][    T1] psl-init: >>> insmod 3 psl_vivian_pci.ko 
+loadtest: log: [    0.739997][    T1] psl-init: >>> insmod 4 psl_vivian_mbox.ko 
+loadtest: log: [    0.877202][    T1] psl-init: >>> insmod 5 psl_liteipc.ko 
+loadtest: log: [    1.014538][    T1] psl-init: >>> insmod 6 psl_vivian_virtio.ko 
 LOADTEST: PASS rmmod psl_vivian_virtio
 LOADTEST: PASS rmmod psl_liteipc
 LOADTEST: PASS rmmod psl_vivian_mbox
@@ -262,7 +262,7 @@ LOADTEST: PASS rmmod rpmsg_ns
 LOADTEST: PASS kernel log clean
 LOADTEST-RESULT: PASS (15 passed, 0 failed)
 -----END PSL PAYLOAD-----
-[    4.298521][    T1] psl-init: >>> payload end rc=0
+[    4.314519][    T1] psl-init: >>> payload end rc=0
 psl-init: payload rc=0
 -----BEGIN PSL SUMMARY-----
 kernel=6.12.58-stageb
@@ -278,15 +278,15 @@ mdev=daemon(81,alive)
 -----BEGIN PSL MODULES-----
 1	rpmsg_ns.ko	12600	0bd0b700a734c99d	0	OK	/stageb/out/kernel/base/modules/rpmsg_ns.ko	
 2	psl_virtio_rpmsg_bus.ko	37024	dced6321df69b794	0	OK	/stageb/out/drivers/mainline/psl_virtio_rpmsg_bus/psl_virtio_rpmsg_bus.ko	
-3	psl_vivian_pci.ko	49168	f2b840f0105bbee5	0	OK	/stageb/out/drivers/mainline/psl_vivian_pci/psl_vivian_pci.ko	
-4	psl_vivian_mbox.ko	44984	d7bfa2d7d12eeff5	0	OK	/stageb/out/drivers/mainline/psl_vivian_mbox/psl_vivian_mbox.ko	
+3	psl_vivian_pci.ko	50976	1f881946a3de6777	0	OK	/stageb/out/drivers/mainline/psl_vivian_pci/psl_vivian_pci.ko	
+4	psl_vivian_mbox.ko	45248	794cf353e3ad7141	0	OK	/stageb/out/drivers/mainline/psl_vivian_mbox/psl_vivian_mbox.ko	
 5	psl_liteipc.ko	38720	916374cd6982236c	0	OK	/stageb/out/drivers/mainline/psl_liteipc/psl_liteipc.ko	
-6	psl_vivian_virtio.ko	47512	6598d400165b1993	0	OK	/stageb/out/drivers/mainline/psl_vivian_virtio/psl_vivian_virtio.ko	
+6	psl_vivian_virtio.ko	48288	f827a8eb87e7a4f7	0	OK	/stageb/out/drivers/mainline/psl_vivian_virtio/psl_vivian_virtio.ko	
 -----END PSL MODULES-----
 -----BEGIN PSL MODULE-DMESG 001-rpmsg_ns.ko-----
 -----END PSL MODULE-DMESG 001-rpmsg_ns.ko-----
 -----BEGIN PSL MODULE-DMESG 002-psl_virtio_rpmsg_bus.ko-----
-<4>[    0.470333][  T113] psl_virtio_rpmsg_bus: loading out-of-tree module taints kernel.
+<4>[    0.470326][  T113] psl_virtio_rpmsg_bus: loading out-of-tree module taints kernel.
 -----END PSL MODULE-DMESG 002-psl_virtio_rpmsg_bus.ko-----
 -----BEGIN PSL MODULE-DMESG 003-psl_vivian_pci.ko-----
 -----END PSL MODULE-DMESG 003-psl_vivian_pci.ko-----
@@ -350,7 +350,7 @@ Block devices:
 -----END PSL STATE PROC-MISC-----
 -----BEGIN PSL STATE PROC-INTERRUPTS-----
            CPU0       
- 11:        222     GICv3  27 Level     arch_timer
+ 11:        224     GICv3  27 Level     arch_timer
  13:          0     GICv3  33 Level     uart-pl011
  15:          0     GICv3  34 Level     rtc-pl031
  16:          0     GICv3  23 Level     arm-pmu
@@ -378,7 +378,7 @@ Err:          0
   40200000-40e8ffff : Kernel code
   40e90000-4112ffff : reserved
   41130000-4172ffff : Kernel data
-  47fff000-4814bfff : reserved
+  47fff000-4814cfff : reserved
   48200000-482fffff : reserved
   bc600000-bf9fffff : reserved
   bfa05000-bfa1cfff : reserved
@@ -664,7 +664,7 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.004560][    T1] CPU features: detected: Hardware dirty bit management on CPU0
 <6>[    0.004576][    T1] SVE: maximum available vector length 256 bytes per vector
 <6>[    0.004590][    T1] SVE: default vector length 64 bytes per vector
-<6>[    0.004680][    T1] Memory: 2009560K/2097152K available (9536K kernel code, 4688K rwdata, 3212K rodata, 2688K init, 1363K bss, 67032K reserved, 16384K cma-reserved)
+<6>[    0.004680][    T1] Memory: 2009556K/2097152K available (9536K kernel code, 4688K rwdata, 3212K rodata, 2688K init, 1363K bss, 67036K reserved, 16384K cma-reserved)
 <6>[    0.006986][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
 <6>[    0.007009][    T1] futex hash table entries: 256 (order: 2, 16384 bytes, linear)
 <6>[    0.007393][    T1] 27344 pages in range for non-PLT usage
@@ -689,7 +689,7 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.021058][    T1] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <email>
 <6>[    0.021142][    T1] FPGA manager framework
 <6>[    0.021556][    T1] clocksource: Switched to clocksource arch_sys_counter
-<5>[    0.021828][    T1] VFS: Disk quotas dquot_6.6.0
+<5>[    0.021829][    T1] VFS: Disk quotas dquot_6.6.0
 <6>[    0.021849][    T1] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
 <6>[    0.025033][    T1] NET: Registered PF_INET protocol family
 <6>[    0.025090][    T1] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
@@ -699,67 +699,67 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.029931][    T1] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
 <6>[    0.030193][    T1] TCP: Hash tables configured (established 16384 bind 16384)
 <6>[    0.030230][    T1] UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
-<6>[    0.030275][    T1] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+<6>[    0.030276][    T1] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
 <6>[    0.030360][    T1] NET: Registered PF_UNIX/PF_LOCAL protocol family
 <6>[    0.030383][    T1] PCI: CLS 0 bytes, default 64
 <5>[    0.031247][    T1] Initialise system trusted keyrings
-<6>[    0.031390][   T37] Unpacking initramfs...
+<6>[    0.031388][   T37] Unpacking initramfs...
 <6>[    0.033586][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
-<6>[    0.185392][   T37] Freeing initrd memory: 1324K
-<5>[    0.211138][    T1] Key type asymmetric registered
-<5>[    0.211149][    T1] Asymmetric key parser 'x509' registered
-<6>[    0.211181][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
-<6>[    0.211194][    T1] io scheduler mq-deadline registered
-<6>[    0.211205][    T1] io scheduler kyber registered
-<6>[    0.211235][    T1] io scheduler bfq registered
-<6>[    0.211791][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-<6>[    0.212041][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-<6>[    0.212067][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-<6>[    0.212093][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-<6>[    0.212116][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-<4>[    0.212143][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-<6>[    0.212177][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-<6>[    0.212276][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-<6>[    0.212293][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
-<6>[    0.212308][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-<6>[    0.212325][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-<6>[    0.212342][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-<6>[    0.212367][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-<6>[    0.212919][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-<6>[    0.212935][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-<6>[    0.212952][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-<6>[    0.218572][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
-<6>[    0.226498][    T1] loop: module loaded
-<6>[    0.226916][    T1] rtc-pl031 9010000.pl031: registered as rtc0
-<6>[    0.226932][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
-<6>[    0.227699][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-<6>[    0.227762][   T11] watchdog: NMI not fully supported
-<6>[    0.227772][   T11] watchdog: Hard watchdog permanently disabled
-<6>[    0.227936][    T1] NET: Registered PF_PACKET protocol family
-<5>[    0.227955][    T1] Key type dns_resolver registered
-<6>[    0.233364][    T1] registered taskstats version 1
-<5>[    0.233399][    T1] Loading compiled-in X.509 certificates
-<6>[    0.242372][    T1] page_owner is disabled
-<6>[    0.243094][    T1] clk: Disabling unused clocks
-<6>[    0.243631][    T1] Freeing unused kernel memory: 2688K
-<6>[    0.243712][    T1] Run /init as init process
-<7>[    0.243722][    T1]   with arguments:
-<7>[    0.243732][    T1]     /init
-<7>[    0.243742][    T1]   with environment:
-<7>[    0.243752][    T1]     HOME=/
-<7>[    0.243762][    T1]     TERM=linux
-<12>[    0.328232][    T1] psl-init: >>> insmod 1 rpmsg_ns.ko 
-<12>[    0.465213][    T1] psl-init: >>> insmod 2 psl_virtio_rpmsg_bus.ko 
-<4>[    0.470333][  T113] psl_virtio_rpmsg_bus: loading out-of-tree module taints kernel.
-<12>[    0.602474][    T1] psl-init: >>> insmod 3 psl_vivian_pci.ko 
-<12>[    0.739989][    T1] psl-init: >>> insmod 4 psl_vivian_mbox.ko 
-<12>[    0.877207][    T1] psl-init: >>> insmod 5 psl_liteipc.ko 
-<12>[    1.014548][    T1] psl-init: >>> insmod 6 psl_vivian_virtio.ko 
-<12>[    1.164374][    T1] psl-init: >>> payload start
-<12>[    4.298521][    T1] psl-init: >>> payload end rc=0
+<6>[    0.185399][   T37] Freeing initrd memory: 1328K
+<5>[    0.211106][    T1] Key type asymmetric registered
+<5>[    0.211116][    T1] Asymmetric key parser 'x509' registered
+<6>[    0.211148][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+<6>[    0.211162][    T1] io scheduler mq-deadline registered
+<6>[    0.211173][    T1] io scheduler kyber registered
+<6>[    0.211203][    T1] io scheduler bfq registered
+<6>[    0.211758][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+<6>[    0.212009][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+<6>[    0.212035][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+<6>[    0.212061][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+<6>[    0.212084][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+<4>[    0.212111][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+<6>[    0.212144][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+<6>[    0.212244][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+<6>[    0.212260][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+<6>[    0.212276][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+<6>[    0.212292][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+<6>[    0.212310][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+<6>[    0.212334][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+<6>[    0.212886][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+<6>[    0.212902][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+<6>[    0.212919][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+<6>[    0.218539][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+<6>[    0.226466][    T1] loop: module loaded
+<6>[    0.226883][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+<6>[    0.226899][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+<6>[    0.227666][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+<6>[    0.227730][   T11] watchdog: NMI not fully supported
+<6>[    0.227740][   T11] watchdog: Hard watchdog permanently disabled
+<6>[    0.227903][    T1] NET: Registered PF_PACKET protocol family
+<5>[    0.227918][    T1] Key type dns_resolver registered
+<6>[    0.233327][    T1] registered taskstats version 1
+<5>[    0.233363][    T1] Loading compiled-in X.509 certificates
+<6>[    0.242335][    T1] page_owner is disabled
+<6>[    0.243052][    T1] clk: Disabling unused clocks
+<6>[    0.243590][    T1] Freeing unused kernel memory: 2688K
+<6>[    0.243670][    T1] Run /init as init process
+<7>[    0.243680][    T1]   with arguments:
+<7>[    0.243690][    T1]     /init
+<7>[    0.243700][    T1]   with environment:
+<7>[    0.243710][    T1]     HOME=/
+<7>[    0.243720][    T1]     TERM=linux
+<12>[    0.328230][    T1] psl-init: >>> insmod 1 rpmsg_ns.ko 
+<12>[    0.465206][    T1] psl-init: >>> insmod 2 psl_virtio_rpmsg_bus.ko 
+<4>[    0.470326][  T113] psl_virtio_rpmsg_bus: loading out-of-tree module taints kernel.
+<12>[    0.602463][    T1] psl-init: >>> insmod 3 psl_vivian_pci.ko 
+<12>[    0.739997][    T1] psl-init: >>> insmod 4 psl_vivian_mbox.ko 
+<12>[    0.877202][    T1] psl-init: >>> insmod 5 psl_liteipc.ko 
+<12>[    1.014538][    T1] psl-init: >>> insmod 6 psl_vivian_virtio.ko 
+<12>[    1.164367][    T1] psl-init: >>> payload start
+<12>[    4.314519][    T1] psl-init: >>> payload end rc=0
 -----END PSL DMESG-----
 psl-init: done: modules ok=6 failed=0 payload_rc=0
-[    4.733334][  T318] reboot: Power down
+[    4.749326][  T319] reboot: Power down
 [bringup] exit=0 wall=3s
 [bringup] init: psl-init: done: modules ok=6 failed=0 payload_rc=0
 [bringup] kernel panic lines: 0

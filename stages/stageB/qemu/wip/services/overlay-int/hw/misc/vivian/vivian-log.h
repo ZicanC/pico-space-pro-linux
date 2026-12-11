@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * Vivian endpoint model: transcript v2 (docs/device-spec.md section 14).
- * Owner next phase: CORE. Status: IMPLEMENTED (writer, coalescing, symbol
+ * Owner: CORE. Status: IMPLEMENTED (writer, coalescing, symbol
  * registry, AP endpoint renumbering, data/word formatting).
  *
  * One line per event, appended to the file named by the device property

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * Vivian endpoint model: brpc_tracking_svr (docs/device-spec.md section 12).
- * Owner next phase: SERVICES. Status: STUB (server not registered).
+ * Owner: SERVICES. Status: IMPLEMENTED.
  *
  * LiteRPC server "brpc_tracking_svr" at property svc-addr-tracking (0x406).
  * Header {u32 magic 0x1234abcd, total_len, algo_id, cmd}; reply 24 bytes
@@ -11,6 +11,10 @@
  * vivian_lq_set_tracking(); 0x25 setPropertyData; 0x20
  * setAlgorithmParameters (both decodings dec=a / dec=b logged).
  * Logs "S rpmsg.v0x406 trk cmd=0x.. algo=0x.. ..." (stream = server stream).
+ * Unknown commands (e.g. 0x15 getLogLevel) are answered with opRes = -22
+ * (spec 12; copro-sim answers 0); bad magic / < 16 bytes: no reply.
+ * createDataChannel reuses an existing queue (copro-sim); START/STOP only
+ * set the tracking flag for the pose producer (spec 13.5).
  */
 
 #ifndef HW_MISC_VIVIAN_SVC_TRACKING_H

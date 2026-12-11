@@ -1,0 +1,48 @@
+2026-12-11T02:14:11Z
+# P3 ref-a step 0: clone P1 baseline volume psl-stageb-qemu -> psl-stageb-qemu-p1ref
+# overlay files at clone time (sha256):
+8df098679ef494a834c0fc5b6cf676c4c82f7d3d6025855b0b8f131e074cb077  ./hw/misc/vivian/Kconfig
+5ba137ef537fd640339061f780f2c33b21144f5baa4a990cf73a0693fb7320cc  ./hw/misc/vivian/meson.build
+ac055952bd1dd7dbcfb5b4036b08216246adddd4491e4d476b14e4aedf7a418d  ./hw/misc/vivian/mock/vivian-rpmsg-mock.c
+6282e59c3c9f1beb95bc673a70424f4c5943b523fcf36291e1df98506ae1795d  ./hw/misc/vivian/vivian-dw.c
+620fb3b60025e9786325ee6701cd592a967c5429bc31f63b581e388bbed67565  ./hw/misc/vivian/vivian-dw.h
+3ea656d23a404b8ec8dd2fc9bc7b56f2ac80eb8caca0554bccd17a1ee1cb3391  ./hw/misc/vivian/vivian-ep.c
+794905a875bf76af1c6d3c61bf2865d239a11204023b4c4faa23d5a75ae1f6ec  ./hw/misc/vivian/vivian-ep.h
+6d64174de4600ddc2754b5e05b020b8466c74075084088af75c176e226f49c06  ./hw/misc/vivian/vivian-hooks.c
+7e6539adc7fc67935a8b179458b29f3d94f154dda6ecb2492fb0fa91d929f503  ./hw/misc/vivian/vivian-hooks.h
+809818b607ef24c3f776972a0b2fe940567e38934b0a464639c1e61af1f4718e  ./hw/misc/vivian/vivian-ipc.c
+c01510730dde3cede4c752e5a6e916406033d6259320f449e72eb1249055b4f1  ./hw/misc/vivian/vivian-ipc.h
+2141ec5e2c252eb77c0d270172106edee257189e7097320890bf6468bedc5533  ./hw/misc/vivian/vivian-literpc.c
+c80e675e02897bbf997115edbe2ce0fe6878ab201d62484109ff743efe545fe0  ./hw/misc/vivian/vivian-literpc.h
+78af528f37a63177300292a7eb8e6c7e0ffd5fa4df8ccdcf2466586fb58eb02b  ./hw/misc/vivian/vivian-log.c
+0e78e4bd9925020815536a713a792d907cc20908610f6ba16fed366319cbac76  ./hw/misc/vivian/vivian-log.h
+8491d9719e4bdcba86c634390663d95896ba2b16d185f9494a11888fdf8f27ad  ./hw/misc/vivian/vivian-lq.c
+3bd239709fd51258cbebf7a4bcb4b46a8ff9fff6170759d6ccfa7578323892bd  ./hw/misc/vivian/vivian-lq.h
+d5ec525f0ed88597f30caec945e424cccf9e8796dce5ff1c255d05f20e4dbf90  ./hw/misc/vivian/vivian-mbox.c
+357c9f52c247fdc88220675a6100bc147b9ef5e3d6f7c5319ab8f38610ea5752  ./hw/misc/vivian/vivian-mbox.h
+eee94df538ea4dcad9ff2f62f228a8a71273710157354c3a38e5a76618003f6f  ./hw/misc/vivian/vivian-pm.c
+2c7a090cc91ae34f7e0e0e01b75b0a91c467af037fccd7ca6175d96802e3f15b  ./hw/misc/vivian/vivian-pm.h
+abcc55eec97468f2edae633dd48e3795a5f7480945ce063cc7635cc4bd1e6d4c  ./hw/misc/vivian/vivian-rpmsg.c
+93c4243212b7884cd4b21256f65164b1f951c54ee887f25f0aba99bf6a52c92f  ./hw/misc/vivian/vivian-rpmsg.h
+d184f1bc8d91fa59cce6b4a05f1995c8b0ae7e176641bff524764c50c0d567f9  ./hw/misc/vivian/vivian-rsc.c
+5ad5bb5ab4a5c062b08555c0a67119693437e640f995cd4ce7efd95e98e582e3  ./hw/misc/vivian/vivian-rsc.h
+f8a4eb7abef2178fe98ef2b25ed9f7d666b3ddafe028b57ca07072a59809bf1f  ./hw/misc/vivian/vivian-svc-simctl.c
+50b6d43625efd66c33a05c369edddf396c9459e5fa9be72f0e520b02ae00099c  ./hw/misc/vivian/vivian-svc-simctl.h
+e9427bb7ff245ece3413097cfe566aa2d2b648565b8e7a08717cb17d90e2352f  ./hw/misc/vivian/vivian-svc-tracking.c
+326c83e9f5d375fc31a66ba52ca95f937b31c6bde998b0e2526bce4196c15ec7  ./hw/misc/vivian/vivian-svc-tracking.h
+5c59ea844e7154b7386bb2dc0bb36bc3e7a53c127b5c29c1a892aa2691b2c25e  ./hw/misc/vivian/vivian-types.h
+e58f941a023969ad9ea9ca066c6d5b4f83c3d8a700f443b95b9d3ff2216d6038  ./hw/misc/vivian/vivian-vq.c
+ac9a56967e746b14462ec0c2daf5d6b4fd0cdb6bc22bc82a36069ffb5b5bdcf6  ./hw/misc/vivian/vivian-vq.h
+26058e42c319391de049a4fe65e1db03a6ac2a777f5415553c64bf45ccc1b52e  ./hw/misc/vivian/vivian-vspace.c
+6e41e14e2376c8c79451b31d00270492d200bd473707382026fe3f8c0f927722  ./hw/misc/vivian/vivian-vspace.h
+[02:14:12] clone psl-stageb-qemu -> psl-stageb-qemu-p1ref
+cloned: 388 MB
+[02:14:12] 完成：QEMU_VOLUME=psl-stageb-qemu-p1ref QEMU_OVERLAY=<overlay> qemu/build-qemu.sh；运行：QEMU_VOLUME=psl-stageb-qemu-p1ref qemu/run-qemu.sh ...
+clone rc=0
+5bb95c703652c489198f788c7ab37540af9d202107e1ac97e6d0ee125e73caae  /q/install/bin/qemu-system-aarch64
+5bb95c703652c489198f788c7ab37540af9d202107e1ac97e6d0ee125e73caae  /d/install/bin/qemu-system-aarch64
+local     psl-stageb-ack
+local     psl-stageb-kbuild
+local     psl-stageb-qemu
+local     psl-stageb-qemu-b
+local     psl-stageb-qemu-p1ref

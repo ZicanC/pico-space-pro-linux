@@ -1,4 +1,7 @@
-"""命令行拼装：目标注册表、远端命令的引用（真的用 bash 执行一遍）、journalctl 参数、copro 写命令判断、`--` 分割。"""
+"""命令行拼装：目标注册表、远端命令的引用（真的用 bash 执行一遍）、journalctl 参数、copro 写命令判断、`--` 分割、
+命令组的帮助。"""
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -12,6 +15,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from psl import cli, copro, deploy  # noqa: E402
+from psl import common as C  # noqa: E402
 from psl import target as T  # noqa: E402
 
 
@@ -45,8 +49,10 @@ class TargetRegistryTest(unittest.TestCase):
         T.put(T.Target(name="dev", kind="ssh", host="172.16.42.1"), make_default=True)
         self.assertEqual(T.default_name(), "dev")
         self.assertIn("StrictHostKeyChecking=accept-new", T.get().ssh_opts(key="/k"))
-        T.remove("dev")
-        self.assertEqual(T.default_name(), "emu:default")
+        with mock.patch("sys.stderr"):
+            T.remove("dev")
+        # 删掉默认目标后不自动换成别的目标（更多情形见 test_target.py 的 DefaultTargetTest）
+        self.assertIsNone(T.default_name())
         with mock.patch.dict(os.environ, {"PSL_TARGET": "emu:default"}):
             self.assertEqual(T.get().name, "emu:default")
         data = json.loads(self.reg.read_text())
@@ -76,7 +82,16 @@ class RemoteCommandTest(unittest.TestCase):
         self.assertEqual(deploy.rpath("~/apps/x y"), "\"$HOME\"/'apps/x y'")
         self.assertEqual(deploy.rpath("/opt/a"), "/opt/a")
         cmd = deploy.remote_run_cmd({"name": "n", "run": "bin/n"}, [], {}, wrapper="gdbserver --once 127.0.0.1:2345")
-        self.assertIn("exec psl-app-run gdbserver --once 127.0.0.1:2345 ./bin/n", cmd)
+        self.assertIn("then psl-app-run gdbserver --once 127.0.0.1:2345 ./bin/n;", cmd)
+        # 不 exec：shell 留着把退出码（被信号结束时 128+N）经 exit-status 带回来（test_deploy.py 里真的跑）
+        self.assertNotIn("exec ", cmd)
+        self.assertTrue(cmd.endswith("fi; exit $?"), cmd)
+        self.assertNotIn("timeout", cmd)
+        cmd = deploy.remote_run_cmd({"name": "n", "run": "bin/n"}, [], {}, timeout=2.5)
+        self.assertIn("then timeout --foreground -k %s 2.5 psl-app-run ./bin/n;" % deploy.TIMEOUT_KILL_AFTER, cmd)
+        self.assertIn("else timeout --foreground -k %s 2.5 ./bin/n;" % deploy.TIMEOUT_KILL_AFTER, cmd)
+        self.assertEqual([deploy.secs(x) for x in (10, 2.5, 0.1, 1e9, 1e-9)],
+                         ["10", "2.5", "0.1", "1000000000", "0.001"])
 
     def _jargs(self, **kw):
         a = dict(output="short-precise", all_boots=False, kernel=False, unit=None, user_unit=None, grep=None,
@@ -108,6 +123,12 @@ class RemoteCommandTest(unittest.TestCase):
             with self.assertRaises(Exception, msg=repr(bad)):
                 deploy.check_remote_dir(bad)
 
+    def test_run_rel_keeps_hidden_dirs(self):
+        self.assertEqual(deploy.run_rel({"name": "x", "run": ".bin/x"}), "./.bin/x")
+        self.assertEqual(deploy.run_rel({"name": "x", "run": "././bin/x"}), "./bin/x")
+        self.assertEqual(deploy.run_rel({"name": "x", "run": ""}), "./bin/x")
+        self.assertEqual(deploy.run_rel({"name": "x", "run": "/usr/bin/true"}), "/usr/bin/true")
+
     def test_copro_write_guard(self):
         self.assertFalse(copro.is_write(["lookup", "some_svc"]))
         self.assertFalse(copro.is_write(["domains"]))
@@ -128,6 +149,89 @@ class DashDashTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             with mock.patch("sys.stderr"):
                 cli.main(["run", "--frmaes", "5"])
+
+
+class GroupHelpTest(unittest.TestCase):
+    """只给命令组、不给子命令时打印的是这个组自己的用法（原来 psl target 打印 psl shell 的、psl image 打印 psl device 的）。"""
+
+    def test_each_group_prints_its_own_usage(self):
+        for group in ("target", "image", "device", "trace"):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = cli.main([group])
+            self.assertEqual(rc, 2, group)
+            self.assertTrue(out.getvalue().startswith("usage: psl %s " % group), (group, out.getvalue()[:80]))
+
+
+class CoproArgsTest(unittest.TestCase):
+    def _parse(self, argv):
+        return cli.build_parser().parse_args(argv)
+
+    def test_misplaced_psl_options_rejected_before_anything_runs(self):
+        for argv, want in ((["copro", "imu", "10", "--allow-write"], "psl copro --allow-write imu 10"),
+                           (["copro", "imu", "--timeout", "5", "10"], "psl copro --timeout 5 imu 10"),
+                           (["copro", "lookup", "svc", "-t", "dev"], "psl copro -t dev lookup svc"),
+                           (["copro", "--", "pose", "5", "--target=dev"], "psl copro --target=dev pose 5")):
+            a = self._parse(argv)
+            with mock.patch.object(T, "get", side_effect=AssertionError("不应选目标")):
+                with self.assertRaises(C.PslError) as cm:
+                    copro.cmd_copro(a)
+            self.assertEqual(cm.exception.code, 2, argv)
+            self.assertIn(want, str(cm.exception))
+            self.assertIn("前面", str(cm.exception))
+
+    def test_options_before_args_still_work(self):
+        a = self._parse(["copro", "--allow-write", "--timeout", "5", "imu", "10"])
+        self.assertEqual((a.allow_write, a.timeout, a.cli_args), (True, 5.0, ["imu", "10"]))
+        self.assertEqual(copro.misplaced_options(["pose", "50", "--no-start"]), ([], ["pose", "50", "--no-start"]))
+
+    def test_write_refusal_shows_where_the_flag_goes(self):
+        a = self._parse(["copro", "imu", "10"])
+        dev = T.Target(name="dev", kind="ssh", host="h")
+        with mock.patch.object(T, "get", return_value=dev), self.assertRaises(C.PslError) as cm:
+            copro.cmd_copro(a)
+        self.assertIn("psl copro --allow-write imu 10", str(cm.exception))
+
+    def _run_remote(self, cli_args, body):
+        """copro.remote_cmd 真的用 bash 执行：PATH 里放假的 copro-cli 和 sudo（宿主上没有 /etc/psl/emulator）。"""
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in (("copro-cli", body), ("sudo", 'exec "$@"\n')):
+                p = Path(d) / name
+                p.write_text("#!/bin/sh\n" + text)
+                p.chmod(0o755)
+            return subprocess.run(["bash", "-c", copro.remote_cmd(cli_args)], capture_output=True, text=True,
+                                  env={"PATH": d + ":/usr/bin:/bin", "HOME": d})
+
+    def test_remote_cmd_exit_codes(self):
+        cp = self._run_remote(["domains"], 'echo "args:$*"; exit 7\n')
+        self.assertEqual((cp.returncode, cp.stdout), (7, "args:domains\n"))
+        cp = self._run_remote(["imu", "1"], "kill -SEGV $$\n")
+        self.assertEqual(cp.returncode, 128 + 11, cp.stderr)        # 原来 exec：ssh 只能报 255
+        self.assertNotIn("exec ", copro.remote_cmd(["x"]))
+
+
+class OwnerSpecificsTest(unittest.TestCase):
+    def test_no_owner_machine_specifics(self):
+        """代码里不写开发者自己机器的细节（Docker VM 大小、不相关的镜像名）。"""
+        from psl import common as Cm, emu
+        self.assertFalse(hasattr(Cm, "PROTECTED_IMAGES"))
+        for mod in (Cm, emu):
+            text = Path(mod.__file__).read_text()
+            self.assertNotIn("7.75", text, mod.__name__)
+            self.assertNotIn("10 核", text, mod.__name__)
+
+
+class ImageBuildHintTest(unittest.TestCase):
+    def test_hint_covers_boot_artefacts_and_snapshotless_instances(self):
+        from psl import image
+        ns = SimpleNamespace(relock=False, rootfs=False, initramfs=False, kernel=False, assets=False, dry_run=True)
+        err = io.StringIO()
+        with mock.patch.object(image, "run_stagea", return_value=0) as rs, contextlib.redirect_stderr(err):
+            self.assertEqual(image.cmd_build(ns), 0)
+        self.assertEqual([c.args[0] for c in rs.call_args_list], ["rootfs", "initramfs"])
+        text = err.getvalue()
+        for want in ("psl emu reset", "--allow-boot-update", "没有快照的实例", "内核/initramfs", "psl sdk build --relock"):
+            self.assertIn(want, text)
 
 
 if __name__ == "__main__":

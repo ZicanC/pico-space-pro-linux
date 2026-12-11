@@ -7,7 +7,7 @@ PCI identity, BAR assignment, transcript v2 format (+ coalescing), the MSI sendi
 rules of device-spec section 1 (drop / model-side pending / deferred delivery,
 never msi_notify on a masked vector), link state + cycles, the hook dispatcher
 (QMP 'hook' property, scenario file, command vocabulary), link-down / link-up,
-stub modules logging "unimplemented", and run-to-run determinism.
+no stub module left (no "unimplemented" line), and run-to-run determinism.
 
 Usage (host): python3 qemu/test/qtest-skel.py [--mock-rpmsg]
   QEMU_VOLUME selects the build volume (default psl-stageb-qemu).
@@ -19,17 +19,22 @@ import hashlib
 import os
 import sys
 
+# P3 (ref-a): CORE's adapted copy (qemu/wip/core/qtest-skel.py) adopted after the P1
+# merge: the stub-phase checks of BAR0/BAR4 raw logging are replaced by the implemented
+# vivian-dw / vivian-mbox behaviour, the help check accepts additional x- words, and the
+# SERVICES stub checks ('produce' -> unimplemented) now expect the implemented service.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import qtestlib as ql  # noqa: E402
 
 ql.ensure_container(__file__)
 
-OUT = "/stageb/out/p1-interfaces"
+OUT = "/stageb/out/p3/a/qtest"   # P3 qtest owner ref-a
 SCENARIO = f"{OUT}/qtest-skel.scenario"
 MOCK_RPMSG = "--mock-rpmsg" in sys.argv[1:]
 EXPECTED_HOOKS = sorted(
     "a55-gate ap-queue call create-queue echo heartbeat help ipc-stall link-down "
     "link-up lq-reply-len msi-test ns-query-raw pose produce state suspend".split()
+    + ["x-ipc-a2v", "x-ipc-force-mem", "x-ipc-notify", "x-ipc-state", "x-ipc-v2a"]
     + (["x-rpmsg-a2v", "x-rpmsg-v2a-last"] if MOCK_RPMSG else []))
 
 
@@ -82,18 +87,21 @@ def run(check, transcript):
               not q.events(stream="cfg"))
 
         print("== hooks before link-up")
-        check("help lists the full command vocabulary",
-              sorted(q.hook("help").split()) == EXPECTED_HOOKS, q.hook_reply())
+        check("help lists the full command vocabulary (other layers may add x- words)",
+              set(EXPECTED_HOOKS) <= set(q.hook("help").split()) and
+              all(w in EXPECTED_HOOKS or w.startswith("x-") for w in q.hook("help").split()),
+              q.hook_reply())
         check("echo through QMP", q.hook("echo a b  c") == "a b  c")
         check("unknown command", q.hook("frobnicate 1") == "unknown")
         check("msi-test while link down -> 'ok 0'", q.hook("msi-test") == "ok 0")
-        check("stub hook replies 'unimplemented'", q.hook("produce TestQueue 3") == "unimplemented")
-        check("stub logs X model unimplemented once",
-              len(q.events(cls="X", stream="model", event="unimplemented",
-                           mod="vivian-lq", fn="produce")) == 1)
+        check("produce on the reset-time TestQueue -> 'ok 3' (vivian-lq implemented)",
+              q.hook("produce TestQueue 3") == "ok 3", q.hook_reply())
+        check("no 'X model unimplemented' line from any module (no stubs left)",
+              not q.events(cls="X", stream="model", event="unimplemented"),
+              str([e["raw"] for e in q.events(cls="X", stream="model", event="unimplemented")]))
         check("state -> unsupported", q.hook("state 2 1") == "unsupported")
 
-        print("== BARs, stub register logging, read coalescing")
+        print("== BARs, CORE register logging, read coalescing")
         bars = q.assign_bars()
         q.enable(mem=True, bme=False)
         check("pci-cmd mem=1 bme=0 logged", bool(q.events(stream="pci", event="pci-cmd",
@@ -101,21 +109,26 @@ def run(check, transcript):
         for _ in range(3):
             v = q.readl(bars[0] + 0x5104)
         q.writel(bars[0] + 0x8020, 1)
-        check("stub BAR0 read returns 0", v == 0)
-        acc = q.events(cls="A", stream="bar0")
-        check("3 identical reads coalesced into one line x3",
-              len(acc) >= 2 and acc[0]["event"] == "R" and acc[0]["off"] == 0x5104
-              and acc[0]["count"] == 3, str([a["raw"] for a in acc]))
-        check("write logged with 2*size digits",
-              acc[-1]["raw"].endswith("W bar0+0x8020 4 0x00000001"), acc[-1]["raw"])
-        check("dw and mbox stubs flagged",
-              bool(q.events(event="unimplemented", mod="vivian-dw", fn="bar0_read")) and
-              bool(q.events(event="unimplemented", mod="vivian-mbox", fn="bar0_write")))
-        q.readq(bars[4] + 0x6500170)
+        check("iATU CTRL2 reads its reset value 0", v == 0)
+        acc = q.events(cls="A", stream="iatu")
+        check("3 identical reads coalesced into one line x3 (iatu+0x104 sym=ib0.CTRL2)",
+              len(acc) >= 1 and acc[0]["event"] == "R" and acc[0]["off"] == 0x104
+              and acc[0]["count"] == 3 and acc[0]["kv"].get("sym") == "ib0.CTRL2",
+              str([a["raw"] for a in acc]))
+        mb = q.events(cls="A", stream="ipc.d4c0")
+        check("write logged with 2*size digits (A ipc.d4c0 W mbx+0x20 4 0x00000001)",
+              mb and " W mbx+0x20 4 0x00000001 sym=c0.SEND" in mb[-1]["raw"],
+              mb[-1]["raw"] if mb else "none")
+        check("dw and mbox are not stubs any more",
+              not q.events(event="unimplemented", mod="vivian-dw") and
+              not q.events(event="unimplemented", mod="vivian-mbox"))
+        r = q.readq(bars[4] + 0x6500170)
         q.flush()                       # the read is held back by coalescing until now
-        check("BAR4 access reaches the vivian-dw fallback stub",
-              any(a["off"] == 0x6500170 and a["size"] == 8
-                  for a in q.events(cls="A", stream="bar4")))
+        check("BAR4 access without iATU window: all-ones + 'A iatu R bar4+0x6500170' + iatu-miss",
+              r == 0xFFFFFFFFFFFFFFFF and
+              any(a["off"] == 0x6500170 and a["size"] == 8 and a["space"] == "bar4"
+                  for a in q.events(cls="A", stream="iatu")) and
+              bool(q.events(cls="X", event="iatu-miss", bar=4, off="0x6500170")))
 
         print("== MSI rules (device-spec 1, 6.5)")
         q.enable(mem=True, bme=True)
@@ -190,7 +203,7 @@ def run(check, transcript):
         last = q.events(stream="pci", event="link")[-1]
         check("re-enable after link-up -> cycle 3", last["kv"] == {"state": "up", "cycle": "3"},
               last["raw"])
-        check("BAR0 decodes again (stub reads 0)", q.readl(bars[0]) == 0)
+        check("BAR0 decodes again (dbi+0x0 reads 0)", q.readl(bars[0]) == 0)
 
         print("== scenario file (virtual time)")
         check("virtual time still 0 (qtest: only clock_step moves it)", q.now() == 0)
@@ -218,11 +231,15 @@ def run(check, transcript):
               q.readl(ring + q.ring_of(6) + 4) == 254 and q.readl(ring + q.ring_of(6) + 8) == 32)
         q.iatu_program_reference(regions=[8])
         q.flush()
-        w = [e for e in q.events(cls="A", stream="bar0") if e["event"] == "W"
-             and 0x5000 + 8 * 0x200 + 0x100 <= e["off"] < 0x5000 + 9 * 0x200]
+        w = [e for e in q.events(cls="A", stream="iatu") if e["event"] == "W"
+             and 8 * 0x200 + 0x100 <= e["off"] < 9 * 0x200]
         check("iatu_program_reference(8): 8 register writes, CTRL2 last = 0x80000000",
-              len(w) == 8 and w[-1]["off"] == 0x5000 + 8 * 0x200 + 0x104 and
+              len(w) == 8 and w[-1]["off"] == 8 * 0x200 + 0x104 and
               w[-1]["value"] == 0x80000000, str([hex(e["off"]) for e in w]))
+        c = q.events(cls="S", stream="iatu", event="iatu-commit")
+        check("... one commit r=8 ref=ok, no iatu-ready (only 1 of 9 windows)",
+              len(c) == 1 and c[0]["kv"].get("r") == "8" and c[0]["kv"].get("ref") == "ok"
+              and not q.events(event="iatu-ready"), str([e["raw"] for e in c]))
 
         print("== guest RAM allocator / memory access")
         a = q.alloc(0x3000)

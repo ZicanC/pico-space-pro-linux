@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * Vivian endpoint model: test hooks (docs/device-spec.md section 16).
- * Owner next phase: CORE. Status: IMPLEMENTED (registry, dispatcher, QMP
- * property "hook", scenario file timer, built-ins "echo" and "help").
+ * Owner: CORE. Status: IMPLEMENTED (registry, dispatcher, QMP property
+ * "hook", scenario file timer, built-ins "echo" and "help"; the CORE words
+ * msi-test, link-down, link-up, ipc-stall, heartbeat, suspend and the x-ipc-*
+ * test words are implemented by their modules).
  *
  * One command vocabulary, three entry points:
  *   sim_ctl_svr (guest, via LiteRPC)  -> vivian-svc-simctl calls vivian_hooks_exec()
@@ -28,7 +30,13 @@
  *   vivian-literpc : call, ns-query-raw
  *   vivian-svc-simctl : state (replies "unsupported")
  * Test-only commands start with "x-" and belong to the module that
- * registers them (documented in docs/p1-interfaces.md).
+ * registers them (documented in docs/p1-interfaces.md and the module
+ * header): vivian-ipc x-ipc-force-mem, x-ipc-a2v, x-ipc-v2a, x-ipc-notify,
+ * x-ipc-state.
+ * Scenario file: one "<virtual ms> <command>" per line ('#' comments, blank
+ * lines ignored, space or tab after the time), stably sorted by time, run
+ * at absolute QEMU_CLOCK_VIRTUAL time, not restarted by a system reset; a
+ * malformed line makes realize fail.
  */
 
 #ifndef HW_MISC_VIVIAN_HOOKS_H

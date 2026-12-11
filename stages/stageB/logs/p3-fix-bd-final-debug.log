@@ -1,0 +1,19 @@
+# final-b.sh 2026-12-11T08:00:59Z variant=debug names: scenario-static scenario-vendor cli abi-common abi-disruptive stack
+scenario-static          verdict: DETERMINISTIC
+    run out/p3/b/scenario-static-debug: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 fee94a9a1a70be6b
+    run out/p3/b/scenario-static-debug/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 fee94a9a1a70be6b
+scenario-vendor          verdict: DETERMINISTIC
+    run out/p3/b/scenario-vendor-debug: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 2ecc3201495a27b2
+    run out/p3/b/scenario-vendor-debug/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 2ecc3201495a27b2
+cli                      verdict: DETERMINISTIC
+    run out/p3/b/cli-debug: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 42df5f9aca2c6559
+    run out/p3/b/cli-debug/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 42df5f9aca2c6559
+abi-common               verdict: DETERMINISTIC
+    run out/p3/b/abi-common-debug: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 60d2aedda4ed22d5
+    run out/p3/b/abi-common-debug/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 60d2aedda4ed22d5
+abi-disruptive           verdict: DETERMINISTIC
+    run out/p3/b/abi-disruptive-debug: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 60d2aedda4ed22d5
+    run out/p3/b/abi-disruptive-debug/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 60d2aedda4ed22d5
+stack                    verdict: DETERMINISTIC
+    run out/p3/b/stack-debug: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 3160486440246004
+    run out/p3/b/stack-debug/rerun: [bringup] verdict=PASS binary sha256 dbf349d46a3d366c sha256 3160486440246004

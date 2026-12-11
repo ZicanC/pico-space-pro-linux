@@ -92,6 +92,11 @@ class ManifestTest(_Quiet):
                 P.validate_manifest({"name": name})
             self.assertEqual(_code(cm), 2)
         self.assertEqual(P.validate_manifest({"name": "x" * 64})["name"], "x" * 64)
+        # 名字本身就要拒绝换行：不能靠默认 deploy_dir（~/apps/<名字>）里的控制字符检查顺带拦住
+        for name in ["demo\n", "de\nmo"]:
+            with self.assertRaises(C.PslError, msg=repr(name)) as cm:
+                P.validate_manifest({"name": name, "deploy_dir": "~/apps/demo", "run": "bin/demo"})
+            self.assertEqual(_code(cm), 2)
 
     def test_run(self):
         for run, want in [("bin/demo", "bin/demo"), ("./bin/demo", "bin/demo"), ("demo.sh", "demo.sh"),
@@ -369,6 +374,42 @@ class LocalRepoTest(_Quiet):
         self.assertIn("split", msg)
         self.assertNotIn("tree", msg.split("：")[0])            # 快照里的普通包不提示
         self.assertFalse((root / "build-psl" / "install").exists())
+
+
+class ContainerFailureTest(_Quiet):
+    """SDK 容器里构建失败：宿主这一侧必须保留上一次的 build-psl/install 和 last-build.json，删掉半成品，
+    并用容器的退出码失败。"""
+
+    def test_failed_container_build_keeps_previous_install(self):
+        root = self.dir / "app"
+        root.mkdir()
+        (root / "psl.json").write_text(json.dumps({"name": "app"}))
+        inst = root / "build-psl" / "install"
+        (inst / "bin").mkdir(parents=True)
+        (inst / "bin" / "app").write_text("old")
+        state = {"build": "cmake", "build_type": "Debug", "time": "t0", "build_dir": "build-psl/debug"}
+        C.save_json(root / "build-psl" / "last-build.json", state)
+        fake_sdk = types.ModuleType("psl.sdk")
+        fake_sdk.sdk_image = lambda: "psl-sdk:test"
+
+        def fake_run(script, **kw):
+            # 容器写了一半就失败：install.new 和 install.stage 里留下半成品
+            for sub in (P.INSTALL_NEW, P.INSTALL_STAGE):
+                d = root / "build-psl" / sub / "bin"
+                d.mkdir(parents=True)
+                (d / "app").write_text("partial")
+            return subprocess.CompletedProcess(["docker"], 7)
+        fake_sdk.run_in_sdk = fake_run
+        with mock.patch.object(P, "local_repo_dir", return_value=self.dir / "empty-repo"), \
+                mock.patch.dict(sys.modules, {"psl.sdk": fake_sdk}), \
+                mock.patch.object(psl, "sdk", fake_sdk, create=True):
+            with self.assertRaises(C.PslError) as cm:
+                P.build_project(str(root))
+        self.assertEqual(_code(cm), 7)
+        self.assertEqual((inst / "bin" / "app").read_text(), "old")
+        self.assertEqual(C.load_json(root / "build-psl" / "last-build.json"), state)
+        self.assertFalse((root / "build-psl" / P.INSTALL_NEW).exists())
+        self.assertFalse((root / "build-psl" / P.INSTALL_STAGE).exists())
 
 
 # ================================================================ 容器脚本（bash + 桩）

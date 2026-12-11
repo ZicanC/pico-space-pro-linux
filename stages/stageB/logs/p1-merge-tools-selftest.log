@@ -1,0 +1,217 @@
+# run-selftest.sh 2026-12-11T01:59:32Z
+# tnorm.py sha256 488b6b2f99f79993  tdiff.py sha256 39d936f87de36592  cases 45
+## host: python3 -I /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tools-selftest/selftest.py
+# tools self-test: tnorm/tdiff from /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test, python 3.14.3
+ok 1 - d01-payload-byte [a-b] differ: one payload byte (not the seqno) changed in an rpmsg message
+ok 2 - d01-payload-byte [b-a] differ: one payload byte (not the seqno) changed in an rpmsg message
+ok 3 - d02-missing-message [a-b] differ: the V->AP reply of a tracking command is missing
+ok 4 - d02-missing-message [b-a] differ: the V->AP reply of a tracking command is missing
+ok 5 - d03-iatu-window [a-b] differ: one iATU window target differs in the iatu-ready snapshot
+ok 6 - d03-iatu-window [b-a] differ: one iATU window target differs in the iatu-ready snapshot
+ok 7 - d04-rsc-field [a-b] differ: vring0.num written as 0x100 instead of 0x200 (resource-table snapshot)
+ok 8 - d04-rsc-field [b-a] differ: vring0.num written as 0x100 instead of 0x200 (resource-table snapshot)
+ok 9 - d05-cpuss-value [a-b] differ: a different value written to the CPUSS resume register
+ok 10 - d05-cpuss-value [b-a] differ: a different value written to the CPUSS resume register
+ok 11 - d06-store-only [a-b] differ: store-only register accesses differ: extra dbi register and a DSET write count
+ok 12 - d06-store-only [b-a] differ: store-only register accesses differ: extra dbi register and a DSET write count
+ok 13 - d07-reorder [a-b] differ: two tracking commands of one endpoint swapped inside the stream
+ok 14 - d07-reorder [b-a] differ: two tracking commands of one endpoint swapped inside the stream
+ok 15 - d08-ipc-word [a-b] differ: ring info element size 0x20 vs 0x40 in the handshake message
+ok 16 - d08-ipc-word [b-a] differ: ring info element size 0x20 vs 0x40 in the handshake message
+ok 17 - d09-one-sided-stream [a-b] differ: lq stream present on one side only, no allow-list entry (N18)
+ok 18 - d09-one-sided-stream [b-a] differ: lq stream present on one side only, no allow-list entry (N18)
+ok 19 - d10-x-only [a-b] differ: a class X diagnostic on one side only (compared separately)
+ok 20 - d10-x-only [b-a] differ: a class X diagnostic on one side only (compared separately)
+ok 21 - d10b-x-info [a-b] equal: same pair with --x info: X difference reported but not counted
+ok 22 - d10b-x-info [b-a] equal: same pair with --x info: X difference reported but not counted
+ok 23 - d11-ns-reply-target [a-b] differ: AP name-service reply names an endpoint other than the one then called (N14)
+ok 24 - d11-ns-reply-target [b-a] differ: AP name-service reply names an endpoint other than the one then called (N14)
+ok 25 - d12-hs-failed [a-b] differ: handshake fails on one side
+ok 26 - d12-hs-failed [b-a] differ: handshake fails on one side
+ok 27 - d13-marker-one-side [a-b] differ: the __END__ marker is present on one side only (N17)
+ok 28 - d13-marker-one-side [b-a] differ: the __END__ marker is present on one side only (N17)
+ok 29 - d14-a55-path [a-b] differ: 0xa55 delivered through different paths: dependent streams skipped (N16)
+ok 30 - d14-a55-path [b-a] differ: 0xa55 delivered through different paths: dependent streams skipped (N16)
+ok 31 - d14b-ape-global [a-b] differ: same pair with --ape global: model numbering differs
+ok 32 - d14b-ape-global [b-a] differ: same pair with --ape global: model numbering differs
+ok 33 - d14c-a55-one-side [a-b] differ: 0xa55 delivered on one side only (handshake failed on the other): ordinary per-stream differences, no N16 skip
+ok 34 - d14c-a55-one-side [b-a] differ: 0xa55 delivered on one side only (handshake failed on the other): ordinary per-stream differences, no N16 skip
+ok 35 - d15-strict-interleave [a-b] differ: e04 pair under --strict: global order is compared (N8 --strict)
+ok 36 - d15-strict-interleave [b-a] differ: e04 pair under --strict: global order is compared (N8 --strict)
+ok 37 - d15b-strict-mode [a-b] differ: e07 pair under --strict: mode= is compared
+ok 38 - d15b-strict-mode [b-a] differ: e07 pair under --strict: mode= is compared
+ok 39 - d16-raw-polls [a-b] differ: e03 pair under --raw: poll counts are part of the raw record
+ok 40 - d16-raw-polls [b-a] differ: e03 pair under --raw: poll counts are part of the raw record
+ok 41 - d17-seq-gap [a-b] differ: one endpoint skips a LiteRPC seqno between two requests (seq=+k compared, N5)
+ok 42 - d17-seq-gap [b-a] differ: one endpoint skips a LiteRPC seqno between two requests (seq=+k compared, N5)
+ok 43 - d18-long-payload [a-b] differ: a >256-byte message differing inside the first 256 bytes; whole-buffer sha masked
+ok 44 - d18-long-payload [b-a] differ: a >256-byte message differing inside the first 256 bytes; whole-buffer sha masked
+ok 45 - d19-msi-cfg [a-b] differ: MSI configured with MME 5 vs 4
+ok 46 - d19-msi-cfg [b-a] differ: MSI configured with MME 5 vs 4
+ok 47 - e00-full-acceptance [a-b] equal: full synthetic stock-like run vs the same run with -smp 2 / non-icount effects and different AP addresses, seqnos, retries, polls, batching, transport mode, write widths, teardown (acceptance self-test, device-spec 14.3)
+ok 48 - e00-full-acceptance [b-a] equal: full synthetic stock-like run vs the same run with -smp 2 / non-icount effects and different AP addresses, seqnos, retries, polls, batching, transport mode, write widths, teardown (acceptance self-test, device-spec 14.3)
+ok 49 - e01-ap-addresses [a-b] equal: raw AP DMA addresses and ap:?k numbers differ; symbols agree (N3, N15)
+ok 50 - e01-ap-addresses [b-a] equal: raw AP DMA addresses and ap:?k numbers differ; symbols agree (N3, N15)
+ok 51 - e02-retries [a-b] equal: handshake request resent 4x, 0x22231308 command/reply retried 3x, a55 msi-retry (N7 retry, N13)
+ok 52 - e02-retries [b-a] equal: handshake request resent 4x, 0x22231308 command/reply retried 3x, a55 msi-retry (N7 retry, N13)
+ok 53 - e03-poll-counts [a-b] equal: poll counts differ: xN on SEND / CPUSS reads, split poll runs (N6)
+ok 54 - e03-poll-counts [b-a] equal: poll counts differ: xN on SEND / CPUSS reads, split poll runs (N6)
+ok 55 - e04-interleaving [a-b] equal: identical per-stream sequences, different interleaving across streams (N8)
+ok 56 - e04-interleaving [b-a] equal: identical per-stream sequences, different interleaving across streams (N8)
+ok 57 - e05-seqno [a-b] equal: LiteRPC seqno start differs, AP ns reply address differs consistently (N5, N14)
+ok 58 - e05-seqno [b-a] equal: LiteRPC seqno start differs, AP ns reply address differs consistently (N5, N14)
+ok 59 - e06-kick-notify-msi [a-b] equal: kick / notify / msi / ipc-ack / vq-used counts differ (N12)
+ok 60 - e06-kick-notify-msi [b-a] equal: kick / notify / msi / ipc-ack / vq-used counts differ (N12)
+ok 61 - e07-reg-vs-mem [a-b] equal: register-mode vs memory-mode transport, 7 DRs vs truncated words (N8, N9)
+ok 62 - e07-reg-vs-mem [b-a] equal: register-mode vs memory-mode transport, 7 DRs vs truncated words (N8, N9)
+ok 63 - e08-iatu-topology [a-b] equal: raw iATU writes differ (topology 0 vs 2 values, widths, order, a re-commit); window set at iatu-ready identical (N3, N10)
+ok 64 - e08-iatu-topology [b-a] equal: raw iATU writes differ (topology 0 vs 2 values, widths, order, a re-commit); window set at iatu-ready identical (N3, N10)
+ok 65 - e09-rsc-widths [a-b] equal: resource-table writes: one 8-byte store vs two 4-byte stores, val= vs lookahead (N10 field snapshot at each status write, register-before-use)
+ok 66 - e09-rsc-widths [b-a] equal: resource-table writes: one 8-byte store vs two 4-byte stores, val= vs lookahead (N10 field snapshot at each status write, register-before-use)
+ok 67 - e10-allow-stream [a-b] equal: one-sided store-only stream accepted by a justified allow-list entry (N7, N18)
+ok 68 - e11-cut-end [a-b] equal: different teardown traffic after the runner marker echo __END__ (N17)
+ok 69 - e11-cut-end [b-a] equal: different teardown traffic after the runner marker echo __END__ (N17)
+ok 70 - e12-noise [a-b] equal: seq numbering, @ns timestamps, cfg lines, class B, msi-mask, duplicate X (N1, N2, N7)
+ok 71 - e12-noise [b-a] equal: seq numbering, @ns timestamps, cfg lines, class B, msi-mask, duplicate X (N1, N2, N7)
+ok 72 - e13-v1-topology [a-b] equal: v1 transcripts, topology 0 (BARs above 4 GiB) vs topology 2: iATU reconstructed from raw writes + cfg BARs, symbolised (v1 tolerance, N3, N10)
+ok 73 - e13-v1-topology [b-a] equal: v1 transcripts, topology 0 (BARs above 4 GiB) vs topology 2: iATU reconstructed from raw writes + cfg BARs, symbolised (v1 tolerance, N3, N10)
+ok 74 - e14-ape-renumber [a-b] equal: two AP endpoints first seen in different streams in a different global order: model ape#k swapped, per-stream renumbering makes them equal (N4, N8)
+ok 75 - e14-ape-renumber [b-a] equal: two AP endpoints first seen in different streams in a different global order: model ape#k swapped, per-stream renumbering makes them equal (N4, N8)
+ok 76 - e15-field-allow [a-b] equal: a field present on one side only, accepted by a field allow-list entry (N18)
+ok 77 - e15-field-allow [b-a] equal: a field present on one side only, accepted by a field allow-list entry (N18)
+ok 78 - e16-long-payload-seq [a-b] equal: a >256-byte message differing only in seqno (and therefore in the sha)
+ok 79 - e16-long-payload-seq [b-a] equal: a >256-byte message differing only in seqno (and therefore in the sha)
+ok 80 - x01-allow-no-reason [a-b] error: allow-list entry without reason= is rejected
+ok 81 - x02-allow-no-ref [a-b] error: allow-list entry without a spec reference is rejected
+ok 82 - x03-missing-file [a-b] error: missing transcript
+ok 83 - x04-empty [a-b] error: transcript without any parseable line
+ok 84 - x05-allow-bad-kind [a-b] error: unknown allow-list entry kind
+ok 85 - tnorm golden: canonical semantic form of e00 a.transcript
+ok 86 - tnorm --raw: drops seq (N1), @ns (N2), cfg (N7), cuts at __END__ (N17)
+ok 87 - tnorm --raw --keep-cfg keeps the 6 cfg lines
+ok 88 - tnorm --stream rpmsg.* selects only rpmsg streams
+ok 89 - tnorm --cls X prints no S/A/D record
+ok 90 - tnorm --global-order keeps transcript order with the stream as first column
+ok 91 - tnorm --include-b --include-mask keeps class B and the pci.mask stream
+ok 92 - tnorm --strict keeps mode= (N8 --strict)
+ok 93 - tnorm --no-cut ignores the __END__ marker
+ok 94 - tnorm exits 2 on a transcript without parseable lines
+ok 95 - tnorm fact: N3/N15 register-before-use: 4-byte dma writes resolved to ap:vring0/ap:rpmsgbuf
+ok 96 - tnorm fact: N14 AP ns reply address rewritten to an ape token
+ok 97 - tnorm fact: N14 seqno byte masked
+ok 98 - tnorm fact: N5 seq=+k inserted
+ok 99 - tnorm fact: N12 kick/notify/msi/ipc-ack/vq-used removed
+ok 100 - tnorm fact: N7 retry key dropped
+ok 101 - tnorm fact: N8 mode key dropped
+ok 102 - tnorm fact: N10 iATU snapshot present
+1..102
+# 102 checks, 0 failed, 45 cases
+## host: exit 0
+## container: drun -- python3 -I /stageb/qemu/test/tools-selftest/selftest.py --tools /stageb/qemu/test
+# tools self-test: tnorm/tdiff from /stageb/qemu/test, python 3.13.5
+ok 1 - d01-payload-byte [a-b] differ: one payload byte (not the seqno) changed in an rpmsg message
+ok 2 - d01-payload-byte [b-a] differ: one payload byte (not the seqno) changed in an rpmsg message
+ok 3 - d02-missing-message [a-b] differ: the V->AP reply of a tracking command is missing
+ok 4 - d02-missing-message [b-a] differ: the V->AP reply of a tracking command is missing
+ok 5 - d03-iatu-window [a-b] differ: one iATU window target differs in the iatu-ready snapshot
+ok 6 - d03-iatu-window [b-a] differ: one iATU window target differs in the iatu-ready snapshot
+ok 7 - d04-rsc-field [a-b] differ: vring0.num written as 0x100 instead of 0x200 (resource-table snapshot)
+ok 8 - d04-rsc-field [b-a] differ: vring0.num written as 0x100 instead of 0x200 (resource-table snapshot)
+ok 9 - d05-cpuss-value [a-b] differ: a different value written to the CPUSS resume register
+ok 10 - d05-cpuss-value [b-a] differ: a different value written to the CPUSS resume register
+ok 11 - d06-store-only [a-b] differ: store-only register accesses differ: extra dbi register and a DSET write count
+ok 12 - d06-store-only [b-a] differ: store-only register accesses differ: extra dbi register and a DSET write count
+ok 13 - d07-reorder [a-b] differ: two tracking commands of one endpoint swapped inside the stream
+ok 14 - d07-reorder [b-a] differ: two tracking commands of one endpoint swapped inside the stream
+ok 15 - d08-ipc-word [a-b] differ: ring info element size 0x20 vs 0x40 in the handshake message
+ok 16 - d08-ipc-word [b-a] differ: ring info element size 0x20 vs 0x40 in the handshake message
+ok 17 - d09-one-sided-stream [a-b] differ: lq stream present on one side only, no allow-list entry (N18)
+ok 18 - d09-one-sided-stream [b-a] differ: lq stream present on one side only, no allow-list entry (N18)
+ok 19 - d10-x-only [a-b] differ: a class X diagnostic on one side only (compared separately)
+ok 20 - d10-x-only [b-a] differ: a class X diagnostic on one side only (compared separately)
+ok 21 - d10b-x-info [a-b] equal: same pair with --x info: X difference reported but not counted
+ok 22 - d10b-x-info [b-a] equal: same pair with --x info: X difference reported but not counted
+ok 23 - d11-ns-reply-target [a-b] differ: AP name-service reply names an endpoint other than the one then called (N14)
+ok 24 - d11-ns-reply-target [b-a] differ: AP name-service reply names an endpoint other than the one then called (N14)
+ok 25 - d12-hs-failed [a-b] differ: handshake fails on one side
+ok 26 - d12-hs-failed [b-a] differ: handshake fails on one side
+ok 27 - d13-marker-one-side [a-b] differ: the __END__ marker is present on one side only (N17)
+ok 28 - d13-marker-one-side [b-a] differ: the __END__ marker is present on one side only (N17)
+ok 29 - d14-a55-path [a-b] differ: 0xa55 delivered through different paths: dependent streams skipped (N16)
+ok 30 - d14-a55-path [b-a] differ: 0xa55 delivered through different paths: dependent streams skipped (N16)
+ok 31 - d14b-ape-global [a-b] differ: same pair with --ape global: model numbering differs
+ok 32 - d14b-ape-global [b-a] differ: same pair with --ape global: model numbering differs
+ok 33 - d14c-a55-one-side [a-b] differ: 0xa55 delivered on one side only (handshake failed on the other): ordinary per-stream differences, no N16 skip
+ok 34 - d14c-a55-one-side [b-a] differ: 0xa55 delivered on one side only (handshake failed on the other): ordinary per-stream differences, no N16 skip
+ok 35 - d15-strict-interleave [a-b] differ: e04 pair under --strict: global order is compared (N8 --strict)
+ok 36 - d15-strict-interleave [b-a] differ: e04 pair under --strict: global order is compared (N8 --strict)
+ok 37 - d15b-strict-mode [a-b] differ: e07 pair under --strict: mode= is compared
+ok 38 - d15b-strict-mode [b-a] differ: e07 pair under --strict: mode= is compared
+ok 39 - d16-raw-polls [a-b] differ: e03 pair under --raw: poll counts are part of the raw record
+ok 40 - d16-raw-polls [b-a] differ: e03 pair under --raw: poll counts are part of the raw record
+ok 41 - d17-seq-gap [a-b] differ: one endpoint skips a LiteRPC seqno between two requests (seq=+k compared, N5)
+ok 42 - d17-seq-gap [b-a] differ: one endpoint skips a LiteRPC seqno between two requests (seq=+k compared, N5)
+ok 43 - d18-long-payload [a-b] differ: a >256-byte message differing inside the first 256 bytes; whole-buffer sha masked
+ok 44 - d18-long-payload [b-a] differ: a >256-byte message differing inside the first 256 bytes; whole-buffer sha masked
+ok 45 - d19-msi-cfg [a-b] differ: MSI configured with MME 5 vs 4
+ok 46 - d19-msi-cfg [b-a] differ: MSI configured with MME 5 vs 4
+ok 47 - e00-full-acceptance [a-b] equal: full synthetic stock-like run vs the same run with -smp 2 / non-icount effects and different AP addresses, seqnos, retries, polls, batching, transport mode, write widths, teardown (acceptance self-test, device-spec 14.3)
+ok 48 - e00-full-acceptance [b-a] equal: full synthetic stock-like run vs the same run with -smp 2 / non-icount effects and different AP addresses, seqnos, retries, polls, batching, transport mode, write widths, teardown (acceptance self-test, device-spec 14.3)
+ok 49 - e01-ap-addresses [a-b] equal: raw AP DMA addresses and ap:?k numbers differ; symbols agree (N3, N15)
+ok 50 - e01-ap-addresses [b-a] equal: raw AP DMA addresses and ap:?k numbers differ; symbols agree (N3, N15)
+ok 51 - e02-retries [a-b] equal: handshake request resent 4x, 0x22231308 command/reply retried 3x, a55 msi-retry (N7 retry, N13)
+ok 52 - e02-retries [b-a] equal: handshake request resent 4x, 0x22231308 command/reply retried 3x, a55 msi-retry (N7 retry, N13)
+ok 53 - e03-poll-counts [a-b] equal: poll counts differ: xN on SEND / CPUSS reads, split poll runs (N6)
+ok 54 - e03-poll-counts [b-a] equal: poll counts differ: xN on SEND / CPUSS reads, split poll runs (N6)
+ok 55 - e04-interleaving [a-b] equal: identical per-stream sequences, different interleaving across streams (N8)
+ok 56 - e04-interleaving [b-a] equal: identical per-stream sequences, different interleaving across streams (N8)
+ok 57 - e05-seqno [a-b] equal: LiteRPC seqno start differs, AP ns reply address differs consistently (N5, N14)
+ok 58 - e05-seqno [b-a] equal: LiteRPC seqno start differs, AP ns reply address differs consistently (N5, N14)
+ok 59 - e06-kick-notify-msi [a-b] equal: kick / notify / msi / ipc-ack / vq-used counts differ (N12)
+ok 60 - e06-kick-notify-msi [b-a] equal: kick / notify / msi / ipc-ack / vq-used counts differ (N12)
+ok 61 - e07-reg-vs-mem [a-b] equal: register-mode vs memory-mode transport, 7 DRs vs truncated words (N8, N9)
+ok 62 - e07-reg-vs-mem [b-a] equal: register-mode vs memory-mode transport, 7 DRs vs truncated words (N8, N9)
+ok 63 - e08-iatu-topology [a-b] equal: raw iATU writes differ (topology 0 vs 2 values, widths, order, a re-commit); window set at iatu-ready identical (N3, N10)
+ok 64 - e08-iatu-topology [b-a] equal: raw iATU writes differ (topology 0 vs 2 values, widths, order, a re-commit); window set at iatu-ready identical (N3, N10)
+ok 65 - e09-rsc-widths [a-b] equal: resource-table writes: one 8-byte store vs two 4-byte stores, val= vs lookahead (N10 field snapshot at each status write, register-before-use)
+ok 66 - e09-rsc-widths [b-a] equal: resource-table writes: one 8-byte store vs two 4-byte stores, val= vs lookahead (N10 field snapshot at each status write, register-before-use)
+ok 67 - e10-allow-stream [a-b] equal: one-sided store-only stream accepted by a justified allow-list entry (N7, N18)
+ok 68 - e11-cut-end [a-b] equal: different teardown traffic after the runner marker echo __END__ (N17)
+ok 69 - e11-cut-end [b-a] equal: different teardown traffic after the runner marker echo __END__ (N17)
+ok 70 - e12-noise [a-b] equal: seq numbering, @ns timestamps, cfg lines, class B, msi-mask, duplicate X (N1, N2, N7)
+ok 71 - e12-noise [b-a] equal: seq numbering, @ns timestamps, cfg lines, class B, msi-mask, duplicate X (N1, N2, N7)
+ok 72 - e13-v1-topology [a-b] equal: v1 transcripts, topology 0 (BARs above 4 GiB) vs topology 2: iATU reconstructed from raw writes + cfg BARs, symbolised (v1 tolerance, N3, N10)
+ok 73 - e13-v1-topology [b-a] equal: v1 transcripts, topology 0 (BARs above 4 GiB) vs topology 2: iATU reconstructed from raw writes + cfg BARs, symbolised (v1 tolerance, N3, N10)
+ok 74 - e14-ape-renumber [a-b] equal: two AP endpoints first seen in different streams in a different global order: model ape#k swapped, per-stream renumbering makes them equal (N4, N8)
+ok 75 - e14-ape-renumber [b-a] equal: two AP endpoints first seen in different streams in a different global order: model ape#k swapped, per-stream renumbering makes them equal (N4, N8)
+ok 76 - e15-field-allow [a-b] equal: a field present on one side only, accepted by a field allow-list entry (N18)
+ok 77 - e15-field-allow [b-a] equal: a field present on one side only, accepted by a field allow-list entry (N18)
+ok 78 - e16-long-payload-seq [a-b] equal: a >256-byte message differing only in seqno (and therefore in the sha)
+ok 79 - e16-long-payload-seq [b-a] equal: a >256-byte message differing only in seqno (and therefore in the sha)
+ok 80 - x01-allow-no-reason [a-b] error: allow-list entry without reason= is rejected
+ok 81 - x02-allow-no-ref [a-b] error: allow-list entry without a spec reference is rejected
+ok 82 - x03-missing-file [a-b] error: missing transcript
+ok 83 - x04-empty [a-b] error: transcript without any parseable line
+ok 84 - x05-allow-bad-kind [a-b] error: unknown allow-list entry kind
+ok 85 - tnorm golden: canonical semantic form of e00 a.transcript
+ok 86 - tnorm --raw: drops seq (N1), @ns (N2), cfg (N7), cuts at __END__ (N17)
+ok 87 - tnorm --raw --keep-cfg keeps the 6 cfg lines
+ok 88 - tnorm --stream rpmsg.* selects only rpmsg streams
+ok 89 - tnorm --cls X prints no S/A/D record
+ok 90 - tnorm --global-order keeps transcript order with the stream as first column
+ok 91 - tnorm --include-b --include-mask keeps class B and the pci.mask stream
+ok 92 - tnorm --strict keeps mode= (N8 --strict)
+ok 93 - tnorm --no-cut ignores the __END__ marker
+ok 94 - tnorm exits 2 on a transcript without parseable lines
+ok 95 - tnorm fact: N3/N15 register-before-use: 4-byte dma writes resolved to ap:vring0/ap:rpmsgbuf
+ok 96 - tnorm fact: N14 AP ns reply address rewritten to an ape token
+ok 97 - tnorm fact: N14 seqno byte masked
+ok 98 - tnorm fact: N5 seq=+k inserted
+ok 99 - tnorm fact: N12 kick/notify/msi/ipc-ack/vq-used removed
+ok 100 - tnorm fact: N7 retry key dropped
+ok 101 - tnorm fact: N8 mode key dropped
+ok 102 - tnorm fact: N10 iATU snapshot present
+1..102
+# 102 checks, 0 failed, 45 cases
+## container: exit 0
+# verdict: PASS

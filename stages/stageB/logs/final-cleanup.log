@@ -1,0 +1,175 @@
+# finalize cleanup 2026-12-11T09:10:19Z
+## before: S 1.1G, out 592M, logs 107M, cache 401M; host free 40Gi
+## 1. docker: private QEMU clone volume psl-stageb-qemu-p1ref (P1 binary 5bb95c70; kept by ref-a for finalize)
+5bb95c703652c489
+[09:10:19] 已删除 volume psl-stageb-qemu-p1ref
+  remaining volume: psl-stageb-ack
+  remaining volume: psl-stageb-kbuild
+  remaining volume: psl-stageb-qemu
+## 2. critic scratch (P0 review drafts; the reports stay in out/p0-reports/critic-*.json, the logs in logs/critic-*.log)
+  rm -rf out/critic-emu (2.2M)
+  rm -rf out/critic-binary (3.9M)
+## 3. verify-diff scratch (findings resolved by the fix phase; kept: out/verify-diff/{cmp,bin,runs/a,runs/b,runs/c} cited by its report)
+  rm -rf out/verify-diff/oroot (6.2M): driver rebuild into another root (V12, fixed; sha diffs in logs/p3-verify-diff-*)
+  rm -rf out/verify-diff/payload (1.9M): copy of frozen payload parts
+  rm -rf out/verify-diff/runs/repro (5.0M): byte-identical re-runs of P3 run dirs (duplicates)
+## 4. faults scratch: serial.log copies in out/faults/runs/* (byte-identical to logs/p3-faults-<name>.log), empty out/faults/work
+  removed 56 serial.log copies (7 MB)
+  rmdir out/faults/work
+## 5. intermediates (scripts/clean.sh intermediates --yes): initramfs images and virtio-blk scratch images below out/, run work dirs, run-all scratch, self-test fixtures, __pycache__
+      1604 KB  out/modbuild/initramfs/stubs.cpio.gz
+      1516 KB  out/modbuild/initramfs/ab.cpio.gz
+      1084 KB  out/modbuild/initramfs/negative-cfi.cpio.gz
+      1276 KB  out/modbuild/initramfs/negative-crc.cpio.gz
+      1604 KB  out/drivers/test-drv-virtio/fake-mainline/run/initramfs.cpio.gz
+      2176 KB  out/drivers/test-drv-virtio/load/run-nodev/initramfs.cpio.gz
+      2176 KB  out/drivers/test-drv-virtio/load/run-dev/initramfs.cpio.gz
+      2176 KB  out/drivers/test-drv-virtio/load/run-stock-dev/initramfs.cpio.gz
+      1636 KB  out/drivers/test-drv-virtio/fake-mainline-debug/run/initramfs.cpio.gz
+      1876 KB  out/drivers/test-drv-virtio/ref-stock/initramfs.cpio.gz
+      2176 KB  out/drivers/test-drv-virtio/fake-stock/run/initramfs.cpio.gz
+      1876 KB  out/bringup/p1-infra-p10-baseline-b/initramfs.cpio.gz
+      2176 KB  out/bringup/p1-infra-mainline-enum/initramfs.cpio.gz
+      1876 KB  out/bringup/p1-infra-p10-topo2/initramfs.cpio.gz
+      1876 KB  out/bringup/p1-infra-p10-noicount/initramfs.cpio.gz
+      1876 KB  out/bringup/p1-infra-p10-topo2-model/initramfs.cpio.gz
+      2176 KB  out/bringup/p1-infra-mainline-enum-topo2/initramfs.cpio.gz
+      2176 KB  out/bringup/p1-infra-p10-baseline/initramfs.cpio.gz
+      2176 KB  out/p1-dm-core/bringup-stock-handshake/initramfs.cpio.gz
+      3864 KB  out/p1-dm-services/p1-dm-services-stock-scenario-main/initramfs.cpio.gz
+      2176 KB  out/stock-boot/smoke-bootconfig.cpio.gz
+        12 KB  out/stock-boot/a-in.img
+      1260 KB  out/stock-boot/smoke.cpio.gz
+        12 KB  out/stock-boot/m-base-in.img
+      1260 KB  out/stock-boot/07-pci-highmem-off.cpio.gz
+      1024 KB  out/stock-boot/m-stagea-out.img
+      2176 KB  out/stock-boot/b2-ipc-logging.cpio.gz
+      2176 KB  out/stock-boot/07-pci-gicv2m.cpio.gz
+      2176 KB  out/stock-boot/e-copro-order.cpio.gz
+      1916 KB  out/stock-boot/c-pci-msm.cpio.gz
+      2176 KB  out/stock-boot/07-pci-its-off-msi.cpio.gz
+      3200 KB  out/stock-boot/d-copro-real.cpio.gz
+      1312 KB  out/stock-boot/b1-vendor-leaf.cpio.gz
+      1024 KB  out/stock-boot/m-base-out.img
+      2176 KB  out/stock-boot/08-m-stagea.cpio.gz
+      1260 KB  out/stock-boot/07-pci-gicv3.cpio.gz
+      1024 KB  out/stock-boot/a-out.img
+      3200 KB  out/stock-boot/a-gki-virtio.cpio.gz
+      1260 KB  out/stock-boot/07-pci-its-off.cpio.gz
+      6272 KB  out/stock-boot/06-modsig.cpio.gz
+        12 KB  out/stock-boot/m-stagea-in.img
+      1332 KB  out/stock-boot/08-m-base.cpio.gz
+      2176 KB  out/p1-drv-literpc/stock/run/initramfs.cpio.gz
+      2176 KB  out/p1-drv-literpc/base/run/initramfs.cpio.gz
+      2176 KB  out/p1-drv-literpc/debug/run/initramfs.cpio.gz
+      2176 KB  out/kernel/test/initramfs-test/run-scan/initramfs.cpio.gz
+      2176 KB  out/kernel/test/initramfs-test/run-icount/initramfs.cpio.gz
+      2176 KB  out/kernel/test/initramfs-test/run-aslr/initramfs.cpio.gz
+      1544 KB  out/kernel/base/smoke/initramfs.cpio.gz
+      1556 KB  out/kernel/debug/smoke/initramfs.cpio.gz
+        16 KB  out/p3/b/abi-common-debug/rerun/.work
+        16 KB  out/p3/b/abi-common-debug/.work
+        16 KB  out/p3/b/abi-lr19/.work
+        16 KB  out/p3/b/scenario-static-topo2/rerun/.work
+        16 KB  out/p3/b/scenario-static-topo2/.work
+        16 KB  out/p3/b/scenario-static-debug/rerun/.work
+        16 KB  out/p3/b/scenario-static-debug/.work
+        16 KB  out/p3/b/scenario-vendor/rerun/.work
+        16 KB  out/p3/b/scenario-vendor/.work
+        16 KB  out/p3/b/abi-disruptive/rerun/.work
+        16 KB  out/p3/b/abi-disruptive/.work
+        16 KB  out/p3/b/abi-disruptive-debug/rerun/.work
+        16 KB  out/p3/b/abi-disruptive-debug/.work
+        16 KB  out/p3/b/abi-full/.work
+        16 KB  out/p3/b/scenario-vendor-debug/rerun/.work
+        16 KB  out/p3/b/scenario-vendor-debug/.work
+        16 KB  out/p3/b/scenario-dl/rerun/.work
+        16 KB  out/p3/b/scenario-dl/.work
+        16 KB  out/p3/b/p1model/scenario-dlopen/rep2/.work
+        16 KB  out/p3/b/p1model/scenario-dlopen/.work
+        16 KB  out/p3/b/p1model/abi-lr19/.work
+        16 KB  out/p3/b/p1model/scenario-static-topo2/rep2/.work
+        16 KB  out/p3/b/p1model/scenario-static-topo2/.work
+        16 KB  out/p3/b/p1model/scenario-static-debug/.work
+        16 KB  out/p3/b/p1model/scenario-dlopen-debug/.work
+        16 KB  out/p3/b/p1model/scenario-vendor/rep2/.work
+        16 KB  out/p3/b/p1model/scenario-vendor/.work
+        16 KB  out/p3/b/p1model/abi-full-debug/.work
+        16 KB  out/p3/b/p1model/abi-full/.work
+        16 KB  out/p3/b/p1model/scenario-vendor-debug/.work
+        16 KB  out/p3/b/p1model/cli-pose/.work
+        16 KB  out/p3/b/p1model/cli-pose-debug/.work
+        16 KB  out/p3/b/p1model/cli-debug/.work
+        16 KB  out/p3/b/p1model/cli/rep2/.work
+        16 KB  out/p3/b/p1model/cli/.work
+        16 KB  out/p3/b/p1model/scenario-static/rep2/.work
+        16 KB  out/p3/b/p1model/scenario-static/.work
+        16 KB  out/p3/b/p1model/abi/rep2/.work
+        16 KB  out/p3/b/p1model/abi/.work
+        16 KB  out/p3/b/p1model/stack-debug/.work
+        16 KB  out/p3/b/p1model/abi-lr19-debug/.work
+        16 KB  out/p3/b/p1model/stack/.work
+        16 KB  out/p3/b/cli-pose/.work
+        16 KB  out/p3/b/cli-debug/rerun/.work
+        16 KB  out/p3/b/cli-debug/.work
+        16 KB  out/p3/b/abi-common/rerun/.work
+        16 KB  out/p3/b/abi-common/.work
+        16 KB  out/p3/b/cli/rerun/.work
+        16 KB  out/p3/b/cli/.work
+        16 KB  out/p3/b/scenario-static/rerun/.work
+        16 KB  out/p3/b/scenario-static/.work
+        16 KB  out/p3/b/scenario-vendor-sysext/rerun/.work
+        16 KB  out/p3/b/scenario-vendor-sysext/.work
+        16 KB  out/p3/b/stack-debug/rerun/.work
+        16 KB  out/p3/b/stack-debug/.work
+        16 KB  out/p3/b/abi-exhaustive/rerun/.work
+        16 KB  out/p3/b/abi-exhaustive/.work
+        16 KB  out/p3/b/stack/rerun/.work
+        16 KB  out/p3/b/stack/.work
+       224 KB  out/p3/a/work
+       972 KB  out/userspace/work
+       356 KB  out/bionic/work
+      2112 KB  out/p3/ab/selftest
+         0 KB  out/p3/fix/mut
+      5192 KB  out/run-all/cmp
+         0 KB  out/run-all/keep
+       184 KB  qemu/test/__pycache__
+  total 101 MB removed
+## 6. after the optional steps (faults, b-debug): intermediates again, duplicate console captures of run-all (identical to logs/final-run-all*.log)
+        16 KB  out/p3/b/abi-common-debug/rerun/.work
+        16 KB  out/p3/b/abi-common-debug/.work
+        16 KB  out/p3/b/scenario-static-debug/rerun/.work
+        16 KB  out/p3/b/scenario-static-debug/.work
+        16 KB  out/p3/b/abi-disruptive-debug/rerun/.work
+        16 KB  out/p3/b/abi-disruptive-debug/.work
+        16 KB  out/p3/b/scenario-vendor-debug/rerun/.work
+        16 KB  out/p3/b/scenario-vendor-debug/.work
+        16 KB  out/p3/b/cli-debug/rerun/.work
+        16 KB  out/p3/b/cli-debug/.work
+        16 KB  out/p3/b/stack-debug/rerun/.work
+        16 KB  out/p3/b/stack-debug/.work
+        76 KB  qemu/test/__pycache__
+  total 0 MB removed
+  rm out/run-all/console.txt
+  rm out/run-all/console-faults.txt
+  rm out/run-all/console-bd.txt
+  rm out/run-all/payload.sha256.before out/run-all/drivers-before.sha256 (inputs of finished checks)
+## 7. finalize scratch outside S (backups of the run dirs and payload taken before the e2e run): deleted after the reproduction checks were BYTE-IDENTICAL
+## after: S 976M, out 454M, logs 110M, cache 401M; host free 40Gi
+## largest out/ dirs:
+  8.8M	out/bringup
+  8.9M	out/p1-drv-lq
+   15M	out/verify-diff
+   18M	out/modbuild
+   20M	out/drivers
+   22M	out/userspace
+   30M	out/bionic
+   30M	out/dts
+   41M	out/faults
+   43M	out/dep
+   67M	out/kernel
+  136M	out/p3
+  docker: psl-stageb-ack      0         1.413GB
+  docker: psl-stageb-kbuild   0         1.513GB
+  docker: psl-stageb-qemu     0         362.8MB
+  docker: psl-stageb-base:1 1.77GB

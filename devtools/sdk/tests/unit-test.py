@@ -2,7 +2,8 @@
 """SDK 单元测试：不需要 Docker、不碰 stageA（用临时目录里的假 stageA 产物），几秒钟。
     /usr/bin/python3 devtools/sdk/tests/unit-test.py      （Python ≥3.9，只用标准库）
 覆盖：包集合哈希的规范化（与 shell 管道一致）、rootfs 快照与 SHA256SUMS、锁头解析与 lock_problems
-（ext4 字节变了不算问题）、rootfs 与锁定数据库一致性、配方哈希只覆盖进镜像的文件且不依赖 PSL_JOBS、
+（ext4 字节变了不算问题）、rootfs 与锁定数据库一致性、只读查询（_input_problems / status / info_dict）不等
+stageA 重建且只读一次 rootfs、配方哈希只覆盖进镜像的文件且不依赖 PSL_JOBS、
 psl sdk run 的参数（exec 形式、-c、-n）、uid 映射的启用条件和 docker 参数、clean() 选哪些镜像删。
 """
 from __future__ import annotations
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -78,12 +80,14 @@ class StageA(unittest.TestCase):
 
 class PackageSetHash(StageA):
     def test_matches_shell_pipeline(self):
-        """宿主的规范化 = grep -v '^#' | awk 'NF {print $1\" \"$2}' | LC_ALL=C sort | sha256sum。"""
+        """宿主的规范化 = grep -v '^#' | awk 'NF {print $1\" \"$2}' | LC_ALL=C sort | sha256sum（容器里的
+        build-sdk.sh 就这么算）。最后一步在这里用 hashlib：shasum 是 perl 脚本，精简安装的 Linux 宿主（没有 perl）
+        上没有它，而宿主依赖只应有 python3（selftest 的 unit 步骤也跑这个测试）。"""
         _, pkgs = sdk.rootfs_snapshot(wait=0)
         man = self.root / "out" / "rootfs" / "packages.manifest"
-        out = subprocess.run("grep -v '^#' '%s' | awk 'NF {print $1\" \"$2}' | LC_ALL=C sort | shasum -a 256"
-                             % man, shell=True, stdout=subprocess.PIPE, text=True, check=True).stdout.split()[0]
-        self.assertEqual(sdk.package_set_hash(pkgs), out)
+        normalized = subprocess.run("grep -v '^#' '%s' | awk 'NF {print $1\" \"$2}' | LC_ALL=C sort" % man,
+                                    shell=True, stdout=subprocess.PIPE, check=True).stdout
+        self.assertEqual(sdk.package_set_hash(pkgs), hashlib.sha256(normalized).hexdigest())
         # "bash" 与 "bash-completion"：空格（0x20）排在 "-"（0x2d）前，同 C 排序
         self.assertEqual(len(pkgs), 4)
 
@@ -163,6 +167,59 @@ class RootfsVsDb(StageA):
         self.assertIn("acl rootfs=2.4.0-1 锁=2.4.0-0", probs[0])
         self.assertIn("only-in-lock", probs[0])
         self.assertIn("重建 rootfs", probs[0])
+
+
+class InputProblems(StageA):
+    """只读查询（status / info / doctor）不等 stageA 重建：清单与 SHA256SUMS 不一致时立刻报告（wait=0），
+    info_dict 只读一次 rootfs。time.sleep 被换成报错：谁要是又去等（rootfs_snapshot 默认最多等 30 秒），测试立刻失败。"""
+
+    NO_WAIT = AssertionError("只读查询不应等 stageA 重建（rootfs_snapshot 应当 wait=0）")
+
+    def setUp(self):
+        super().setUp()
+        self.stack = mock.patch.multiple(sdk, check_lock_dbs=mock.DEFAULT, _inspect=mock.DEFAULT)
+        mocks = self.stack.start()
+        mocks["check_lock_dbs"].return_value = {"core": "c" * 64, "extra": "d" * 64}
+        mocks["_inspect"].return_value = None
+        self.p_docker = mock.patch.object(C, "docker", return_value=subprocess.CompletedProcess([], 0, "", ""))
+        self.p_docker.start()
+
+    def tearDown(self):
+        self.p_docker.stop()
+        self.stack.stop()
+        super().tearDown()
+
+    def break_manifest(self):
+        (self.root / "out" / "rootfs" / "packages.manifest").write_text(MANIFEST + "extra 1-1\n")
+
+    def test_input_problems_do_not_wait_for_stagea(self):
+        self.break_manifest()                                       # SHA256SUMS 还是旧的（stageA 正在重建）
+        t0 = time.time()
+        with mock.patch.object(sdk.time, "sleep", side_effect=self.NO_WAIT):
+            probs = sdk._input_problems()
+            st = sdk.status()
+            info = sdk.info_dict()
+        self.assertLess(time.time() - t0, 10)
+        self.assertTrue(any("SHA256SUMS" in p for p in probs), probs)
+        self.assertFalse(st["up_to_date"])
+        self.assertTrue(any("SHA256SUMS" in p for p in info["problems"]), info["problems"])
+        self.assertIsNone(info["rootfs_packages_sha256"])
+
+    def test_info_dict_reads_the_rootfs_once(self):
+        calls = []
+        real = sdk.rootfs_snapshot
+
+        def counting(*a, **kw):
+            calls.append(kw["wait"] if "wait" in kw else (a[0] if a else "默认"))
+            return real(*a, **kw)
+        with mock.patch.object(sdk, "rootfs_snapshot", counting), \
+                mock.patch.object(sdk.time, "sleep", side_effect=self.NO_WAIT):
+            d = sdk.info_dict()
+        self.assertEqual(calls, [0], "info_dict 只读一次 rootfs（同一份快照传给 _input_problems），而且不等")
+        self.assertEqual(d["rootfs_packages"], 4)
+        _, pkgs = real(wait=0)
+        self.assertEqual(d["rootfs_packages_sha256"], sdk.package_set_hash(pkgs))
+        self.assertFalse(d["up_to_date"])                           # 没有镜像（_inspect → None）
 
 
 class Recipe(unittest.TestCase):
@@ -257,9 +314,11 @@ class UidMap(unittest.TestCase):
         self.assertEqual(a[a.index("-u") + 1], "root")
         self.assertNotIn("--entrypoint", a)
         sdk._warned.discard("entry")
-        a = self.args({}, PSL_SDK_FORCE_UID="1001")               # 旧镜像没有 entry.sh：退回 -u psl 并警告
+        with mock.patch.object(C, "warn") as warn:
+            a = self.args({}, PSL_SDK_FORCE_UID="1001")           # 旧镜像没有 entry.sh：退回 -u psl 并警告
         self.assertEqual(a[a.index("-u") + 1], "psl")
         self.assertNotIn("--entrypoint", a)
+        self.assertTrue(any("entry.sh" in c[0][0] for c in warn.call_args_list))
 
 
 class _NoLock:

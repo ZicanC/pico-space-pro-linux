@@ -1,0 +1,185 @@
+# selftest-p3ab.sh 2026-12-11T11:17:43Z compare.sh 84bf850e0653d81d payload-norm.py 8f961ef2375a48f1
+
+######## c0-cli: expect exit 0 and /^verdict: PASS/
+  stdout           IDENTICAL
+  exit code        n/a
+  strace           n/a
+  abi results      n/a
+  cli              IDENTICAL
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: PASS
+# PASS (exit 0)
+
+######## c0-abi: expect exit 0 and /^verdict: PASS/
+  stdout           IDENTICAL
+  exit code        n/a
+  strace           n/a
+  abi results      IDENTICAL
+  cli              n/a
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: PASS
+# PASS (exit 0)
+
+######## u5-interval: expect exit 1 and /^cli +DIFFERENT/
+  stdout           DIFFERENT (2 lines)
+  exit code        n/a
+  strace           n/a
+  abi results      n/a
+  cli              DIFFERENT (2 lines)
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: FAIL
+  |     -ts=+90000000 pos=(-1.6000  0.0090  0.0996) q(xyzw)=(-0.0225  0.0000  0.0000  0.9997) conf=3 st=1 err=0 reloc=0
+  |     +ts=+91000000 pos=(-1.6000  0.0090  0.0996) q(xyzw)=(-0.0225  0.0000  0.0000  0.9997) conf=3 st=1 err=0 reloc=0
+  |     -ts=+90000000 pos=(-1.6000  0.0090  0.0996) q(xyzw)=(-0.0225  0.0000  0.0000  0.9997) conf=3 st=1 err=0 reloc=0
+  |     +ts=+91000000 pos=(-1.6000  0.0090  0.0996) q(xyzw)=(-0.0225  0.0000  0.0000  0.9997) conf=3 st=1 err=0 reloc=0
+# PASS (exit 1)
+
+######## u5-value: expect exit 1 and /^cli +DIFFERENT/
+  stdout           DIFFERENT (2 lines)
+  exit code        n/a
+  strace           n/a
+  abi results      n/a
+  cli              DIFFERENT (2 lines)
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: FAIL
+  |     -ts=+100000000 pos=(-1.6000  0.0100  0.0995) q(xyzw)=(-0.0250  0.0000  0.0000  0.9997) conf=3 st=1 err=0 reloc=0
+  |     +ts=+100000000 pos=(-1.6000  0.0100  0.0996) q(xyzw)=(-0.0250  0.0000  0.0000  0.9997) conf=3 st=1 err=0 reloc=0
+  |     -ts=+100000000 pos=(-1.6000  0.0100  0.0995) q(xyzw)=(-0.0250  0.0000  0.0000  0.9997) conf=3 st=1 err=0 reloc=0
+  |     +ts=+100000000 pos=(-1.6000  0.0100  0.0996) q(xyzw)=(-0.0250  0.0000  0.0000  0.9997) conf=3 st=1 err=0 reloc=0
+# PASS (exit 1)
+
+######## u5-missing: expect exit 1 and /^cli +DIFFERENT/
+  stdout           DIFFERENT (1 lines)
+  exit code        n/a
+  strace           n/a
+  abi results      n/a
+  cli              DIFFERENT (1 lines)
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: FAIL
+  |     -ts=+210000000 pos=(-1.6000  0.0208  0.0978) q(xyzw)=(-0.0525  0.0000  0.0000  0.9986) conf=3 st=1 err=0 reloc=0
+  |     -ts=+210000000 pos=(-1.6000  0.0208  0.0978) q(xyzw)=(-0.0525  0.0000  0.0000  0.9986) conf=3 st=1 err=0 reloc=0
+# PASS (exit 1)
+
+######## u5-offset: expect exit 0 and /^verdict: PASS/
+  stdout           IDENTICAL
+  exit code        n/a
+  strace           n/a
+  abi results      n/a
+  cli              IDENTICAL
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: PASS
+# PASS (exit 0)
+
+######## u3-notpresent: expect exit 1 and /^stdout +DIFFERENT/
+  stdout           DIFFERENT (2 lines)
+  exit code        n/a
+  strace           n/a
+  abi results      n/a
+  cli              IDENTICAL
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: FAIL
+  |     -psl-waitfor: /dev/lq present after T s
+  |     +psl-waitfor: /dev/lq not present after 30 s
+# PASS (exit 1)
+
+######## u3-prereq: expect exit 1 and /^stdout +DIFFERENT/
+  stdout           DIFFERENT (2 lines)
+  exit code        n/a
+  strace           n/a
+  abi results      IDENTICAL
+  cli              n/a
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: FAIL
+  |     -# info: prerequisites after T ms: literpc=ready litequeue=ready sim_ctl=ready TestQueue=present
+  |     +# info: prerequisites after T ms: literpc=ready litequeue=missing sim_ctl=ready TestQueue=present
+# PASS (exit 1)
+
+######## tap-notok: expect exit 1 and /^abi results +DIFFERENT/
+  stdout           DIFFERENT (2 lines)
+  exit code        n/a
+  strace           n/a
+  abi results      DIFFERENT (2 lines)
+  cli              n/a
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: FAIL
+  |     -ok 13 - lr13 poll: POLLIN|POLLRDNORM, never POLLOUT [LR9]
+  |     +not ok 13 - lr13 poll: POLLIN|POLLRDNORM, never POLLOUT [LR9]
+  |     -ok 13 - lr13 poll: POLLIN|POLLRDNORM, never POLLOUT [LR9]
+  |     +not ok 13 - lr13 poll: POLLIN|POLLRDNORM, never POLLOUT [LR9]
+# PASS (exit 1)
+
+######## u4-traps: expect exit 1 and /^stdout +DIFFERENT/
+  stdout           DIFFERENT (2 lines)
+  exit code        n/a
+  strace           n/a
+  abi results      IDENTICAL
+  cli              n/a
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: FAIL
+  |     -# info: abi-tests kernel=K stack=S traps=off disruptive=0 exhaustive=0
+  |     +# info: abi-tests kernel=K stack=S traps=on disruptive=0 exhaustive=0
+# PASS (exit 1)
+
+######## u1-env: expect exit 0 and /env \(info\) +DIFFERENT/
+  stdout           IDENTICAL
+  exit code        n/a
+  strace           n/a
+  abi results      n/a
+  cli              IDENTICAL
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'literpc_ctrl0 lq')
+  transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: PASS
+# PASS (exit 0)
+
+######## stderr-extra: expect exit 1 and /^stdout +DIFFERENT/
+  stdout           DIFFERENT (1 lines)
+  exit code        n/a
+  strace           n/a
+  abi results      IDENTICAL
+  cli              n/a
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: FAIL
+  |     +abi-tests: warning
+# PASS (exit 1)
+
+######## tr-lq: expect exit 1 and /^transcript +DIFFERENT/
+  stdout           IDENTICAL
+  exit code        n/a
+  strace           n/a
+  abi results      n/a
+  cli              IDENTICAL
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       DIFFERENT (1 difference(s); streams: 11 compared, 10 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: FAIL
+  |         - S lq op=create name=SlamDataQueue idx=0x1 e_sz=0x190 e_cnt=0x10 addr=0x213c03000 wr=0x3   [a:L652]
+# PASS (exit 1)
+
+######## raw-cli: expect exit 1 and /^cli +DIFFERENT/
+  stdout           DIFFERENT (125 lines)
+  exit code        n/a
+  strace           n/a
+  abi results      n/a
+  cli              DIFFERENT (100 lines)
+  env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+  transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  verdict: FAIL
+  |     -kernel=6.12.58-android16-6-maybe-dirty-4k
+  |     -stack=stock
+  |     +kernel=6.12.58-stageb
+  |     +stack=psl
+  |     +control=/sys/kernel/debug/psl_vivian/stall
+  |     +control=/sys/kernel/debug/psl_litequeue/state
+# PASS (exit 1)
+
+# 14 cases, verdict: PASS

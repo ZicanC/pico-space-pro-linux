@@ -27,7 +27,7 @@ import qtestlib as ql  # noqa: E402
 
 ql.ensure_container(__file__)
 
-OUT = "/stageb/out/p1-dm-core"
+OUT = "/stageb/out/p3/a/qtest"   # P3 qtest owner ref-a (was out/p1-dm-core)
 IB = ql.IATU_IB
 EN, BARMATCH, INCR = 1 << 31, 1 << 30, 1 << 13
 

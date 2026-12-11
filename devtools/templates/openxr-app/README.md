@@ -27,8 +27,10 @@ psl deploy                                 # 只推送到目标 ~/apps/@PSL_NAME
 psl logs --user-unit monado.service        # 运行时（Monado）的日志
 ```
 
-目标上需要 OpenXR 运行时：`psl devkit install`（模拟器上会装 Monado + copro-sim）。`psl.json` 的 `target_deps`
-（`psl-devkit`）缺了的话 `psl deploy` 会自动装。SDK 容器里没有运行时，在那里直接运行会得到明确的错误（退出码 3）。
+目标上需要 OpenXR 运行时，由模拟器后端（或真机上的运行时包）提供：`psl devkit install` 装 `psl-devkit` 和当前后端
+要求的包。只在本地的 copro-sim 后端会装 Monado 和模拟协处理器；公开的 `none` 后端没有 OpenXR 运行时，程序会以退出码 3
+结束（见 devtools README §8）。`psl.json` 的 `target_deps`（`psl-devkit`）缺了的话 `psl deploy` 会自动装。
+SDK 容器里没有运行时，在那里直接运行也会得到明确的错误（退出码 3）。
 
 ## 输出
 
@@ -82,8 +84,8 @@ CHECK FAIL <原因>: frames=… tracked=… moved=… path=…
 - `xrBeginSession` 忽略 `primaryViewConfigurationType`（程序仍然传一个 `xrEnumerateViewConfigurations` 给出的值，优先双目）。
 - `LOCAL` 空间在 Monado 里是**每个应用一个**、建在创建时刻的头部位置（只保留偏航）。所以 `VIEW` 相对 `LOCAL` 的位置
   从 (0,0,0) 附近开始，高度 y ≈ 0；要看离地高度用 `--space stage`（自测 `psl selftest` 就是这样跑的）。
-- 位姿来源：模拟器里是 copro-sim 生成的轨迹（经 Monado 的 `pico_swan` 驱动，站立高度 1.6 m 附近慢速绕圈），
-  真机上是 Vivian 协处理器的 SLAM 结果。
+- 位姿来源：当前运行时给出的头部位姿。模拟器里由后端决定（本地的 copro-sim 后端是一条站立高度 1.6 m 附近慢速
+  绕圈的模拟轨迹），真机上是协处理器的追踪结果。
 
 ## psl.json
 
@@ -102,7 +104,7 @@ CHECK FAIL <原因>: frames=… tracked=… moved=… path=…
 | `target_deps` | 目标上需要的包（`psl deploy` 检查并安装） |
 | `deploy_dir` | 目标上的部署目录。`psl deploy` 会先删掉它再整体替换，所以只接受 `~/…` 或至少两段的绝对路径，不接受家目录本身、`~/apps`（所有应用的父目录）、`~/.ssh` 这类点目录和系统目录 |
 | `env` | 运行时的环境变量 |
-| `service` | （可选）systemd 单元名，`psl deploy --pkg` 装包后启用 |
+| `service` | （可选）systemd 单元名，`psl deploy --pkg` 装包后启用并重启，确认它在运行 |
 
 ## 构建细节
 

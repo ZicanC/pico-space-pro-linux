@@ -1,0 +1,35 @@
+# verify-diff counter-example tests (bin/vd-mutate.py); base: out/verify-diff/runs/b/<name> (mutated copy) vs out/verify-diff/runs/a/<name>; verdict = difftest/compare.sh --pair a-b (semantic, the P3 rule set); own = bin/vd-ownnorm.py (minimal normalisation)
+
+M01-dup-apinst               scenario-static  compare.sh=PASS  own-norm 15->18 differing records | AP-instance command 0x22231308 sent twice back-to-back (2nd tx + lq ap-instance + rx inserted)
+M02-dup-rpmsg-frame          scenario-static  compare.sh=PASS  own-norm 15->16 differing records | name-service lookup rpmsg (a2v to 0x0) delivered twice, identical frame, no reply in between
+M03-dup-lookup+reply         scenario-static  compare.sh=FAIL  own-norm 15->18 differing records | name-service lookup + ns + reply repeated (period-3 block)
+                               transcript       DIFFERENT (3 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M04-dup-trk                  scenario-static  compare.sh=PASS  own-norm 15->16 differing records | tracking START command decoded twice consecutively (duplicate a2v without reply in between)
+M05-drop-ipc-ack             scenario-static  compare.sh=PASS  own-norm 15->16 differing records | AP never acks one register-mode (4,2) message (ipc-ack record removed)
+M06-drop-kick                scenario-static  compare.sh=PASS  own-norm 15->16 differing records | one vq0 kick missing
+M07-extra-kicks              scenario-static  compare.sh=PASS  own-norm 15->20 differing records | 5 spurious extra vq0 kicks
+M08-drop-msi+notify          scenario-static  compare.sh=PASS  own-norm 15->17 differing records | one MSI 11 + vq0 notify missing
+M09-v11-never-unmasked       scenario-static  compare.sh=PASS  own-norm 15->14 differing records | vector 11 never unmasked (all msi-mask v=11 m=0 records removed)
+M10-mode-reg-in-mem          scenario-static  compare.sh=PASS  own-norm 15->15 differing records | 2nd AP-instance command sent in register mode while the channel is in memory mode
+M11-outbound-iatu-write      scenario-static  compare.sh=PASS  own-norm 15->15 differing records | driver programs an OUTBOUND iATU region (store-only on the model) with a bogus address
+M12-store-mbx-write          scenario-static  compare.sh=PASS  own-norm 15->15 differing records | driver writes a store-only mailbox register (c4.DSET) that stock writes too
+M13-apinst-not-recreated     scenario-static  compare.sh=FAIL  own-norm 15->18 differing records | AP instance NOT re-created after LQ offline/online (2nd tx / lq ap-instance / rx removed)
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M14-apinst-lipc-only-dropped scenario-static  compare.sh=PASS  own-norm 15->17 differing records | 2nd AP-instance tx/rx removed from the lipc stream only (lq record kept)
+M15-apinst-late              scenario-static  compare.sh=FAIL  own-norm 15->17 differing records | 1st AP instance created only after rpmsg channels are up (moved before the drv_echo call hook)
+                               transcript       DIFFERENT (2 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M16-seqno                    scenario-static  compare.sh=FAIL  own-norm 15->15 differing records | LiteRPC seqno byte changed (by design N14)
+                               transcript       DIFFERENT (14 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M17-payload-byte             scenario-static  compare.sh=FAIL  own-norm 15->17 differing records | one rpmsg payload byte changed (sanity)
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M18-drop-hs-ready            scenario-static  compare.sh=FAIL  own-norm 15->16 differing records | handshake never reaches ready (sanity)
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M19-add-X                    scenario-static  compare.sh=FAIL  own-norm 15->16 differing records | class-X diagnostic added (sanity)
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M20-ready-after-29.95s       abi-common       compare.sh=PASS  own-norm 15->15 differing records | devices became ready only after 29.95 s (timeout 30 s) instead of < 1 s
+M21-ready-after-29.95s-cli   cli              compare.sh=PASS  own-norm 15->15 differing records | devices became ready only after 29.95 s (timeout 30 s) instead of < 1 s
+M22-module-load-failed       abi-common       compare.sh=PASS  own-norm 15->15 differing records | one module failed to load (psl-init: done ... failed=1), all results unchanged
+M23-env-no-lq-module         abi-common       compare.sh=PASS  own-norm 15->15 differing records | ENV module list lacks psl_litequeue (by design U1: info only)
+M24-pose-1ms-late            cli              compare.sh=FAIL  own-norm 15->15 differing records | 10th pose 1 ms late (sanity, U5)
+                               stdout           DIFFERENT (2 lines)
+                               cli              DIFFERENT (2 lines)

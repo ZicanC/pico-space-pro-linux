@@ -41,24 +41,24 @@ abi-tests [--wait S] [--only lr|lq|ID[,ID..]] [--traps|--no-traps] [--disruptive
 
 | id | 规格 | 期望（摘要） | 需要 | 原厂栈 a 实测 |
 |---|---|---|---|---|
-| lr01 | LR1 | `literpc` class；`literpc_ctrl0/device/name` = `rpmsg_chrdev:A55\n`；`/dev` 节点号与 sysfs `dev` 一致 | — | not ok（无通道，模型未实现） |
-| lr02 | LR11、Part I §1 | `literpc0` = `svr-FIXED_ADDR_0`，`addr` = `0\n` | | skip |
-| lr03 | LR2、LR3 | CREATE 返回 0；子设备在控制设备下与 class 下；`ept_name` = 完整 100 字符名 + `\n`；未打开 `addr` = `4294967295\n`；节点出现 | | skip |
-| lr04 | LR2 | 同名 CREATE 两次都成功，两个设备 | | skip |
-| lr05 | LR2、Part I §2 | 控制设备未知 ioctl（含主线 `0x4028b501`）→ EINVAL（先判命令）；CREATE 坏指针 → EFAULT | | skip |
-| lr06 | LR4 | open 分配 0x400..0x7ff | | skip |
-| lr07 | LR4 | 第二次 open → EBUSY | | skip |
-| lr08 | LR4 | 固定 src 0x3f0 生效；同地址第二个端点 open → EINVAL；第一个关闭后可用 | | skip |
-| lr09 | LR5、LR3 | close 保留设备与节点、`addr` 复位；重新 open 分新地址；未读消息丢弃 | （sim_ctl） | skip |
-| lr10 | LR6 | 端点未知 ioctl → EINVAL；DESTROY → 0、sysfs 目录与节点消失；之后 read/write EPIPE、poll POLLERR | | skip |
-| lr11 | LR7 | 一次一条；头 = 对端地址 + 本端地址；seqno 回显；截断后余下丢弃（EAGAIN）；空队列 O_NONBLOCK EAGAIN | sim_ctl | skip |
-| lr12 | LR8、LR10 | 16 / 1017 / 1100 字节 → EINVAL；dst 0xffffffff → EINVAL；17 字节 → 17；1016 字节（负载 1008，src 字段填垃圾）→ 1016，回复 995 字节 | （sim_ctl） | skip |
-| lr13 | LR9 | 有消息 revents = POLLIN\|POLLRDNORM；从不 POLLOUT | sim_ctl | skip |
-| lr14 | LR11 | Vivian 经 AP 名字服务调已打开的 `svr-abi_echo` → `reply:pong:ping`；已建未打开 / 不存在 → `no-server`（模型文本） | sim_ctl | skip |
+| lr01 | LR1 | `literpc` class；`literpc_ctrl0/device/name` = `rpmsg_chrdev:A55\n`；`/dev` 节点号与 sysfs `dev` 一致 | — | **ok** |
+| lr02 | LR11、Part I §1 | `literpc0` = `svr-FIXED_ADDR_0`，`addr` = `0\n` | | **ok** |
+| lr03 | LR2、LR3 | CREATE 返回 0；子设备在控制设备下与 class 下；`ept_name` = 完整 100 字符名 + `\n`；未打开 `addr` = `4294967295\n`；节点出现 | | **ok** |
+| lr04 | LR2 | 同名 CREATE 两次都成功，两个设备 | | **ok** |
+| lr05 | LR2、Part I §2 | 控制设备未知 ioctl（含主线 `0x4028b501`）→ EINVAL（先判命令）；CREATE 坏指针 → EFAULT | | **ok** |
+| lr06 | LR4 | open 分配 0x400..0x7ff | | **ok** |
+| lr07 | LR4 | 第二次 open → EBUSY | | **ok** |
+| lr08 | LR4 | 固定 src 0x3f0 生效；同地址第二个端点 open → EINVAL；第一个关闭后可用 | | **ok** |
+| lr09 | LR5、LR3 | close 保留设备与节点、`addr` 复位；重新 open 分新地址；未读消息丢弃 | （sim_ctl） | **ok**（sim_ctl 部分未查） |
+| lr10 | LR6 | 端点未知 ioctl → EINVAL；DESTROY → 0、sysfs 目录与节点消失；之后 read/write EPIPE、poll POLLERR | | **ok** |
+| lr11 | LR7 | 一次一条；头 = 对端地址 + 本端地址；seqno 回显；截断后余下丢弃（EAGAIN）；空队列 O_NONBLOCK EAGAIN | sim_ctl | skip（sim_ctl：V 侧名字服务未回复） |
+| lr12 | LR8、LR10 | 16 / 1017 / 1100 字节 → EINVAL；dst 0xffffffff → EINVAL；17 字节 → 17；1016 字节（负载 1008，src 字段填垃圾）→ 1016，回复 995 字节 | （sim_ctl） | **ok**（sim_ctl 部分未查） |
+| lr13 | LR9 | 有消息 revents = POLLIN\|POLLRDNORM；从不 POLLOUT | sim_ctl | skip（sim_ctl：V 侧名字服务未回复） |
+| lr14 | LR11 | Vivian 经 AP 名字服务调已打开的 `svr-abi_echo` → `reply:pong:ping`；已建未打开 / 不存在 → `no-server`（模型文本） | sim_ctl | skip（sim_ctl：V 侧名字服务未回复） |
 | lr15 | LR11（陷阱） | 28 字节无 NUL、29 字节名字 → `ffffffff`；之后正常查询仍解析 | sim_ctl，自写栈 | skip（陷阱） |
 | lr16 | LR12 | PCI remove → 全部 `literpc*` 消失；rescan → `literpc0` 重新是名字服务 | `--disruptive` | skip |
 | lr17 | LR13 | 内核导出符号：用户态不可观察 | — | skip（N/A） |
-| lr18 | LR8、Part I §4 | stall 时 write → EBUSY，read / open 不受影响；解除后恢复 | sim_ctl、stall 控制 | skip |
+| lr18 | LR8、Part I §4 | stall 时 write → EBUSY，read / open 不受影响；解除后恢复 | sim_ctl、stall 控制 | skip（sim_ctl：V 侧名字服务未回复） |
 | lr19 | LR4 | 地址池耗尽 → ENOMEM | `--exhaustive` | skip |
 | lq01 | LQ1 | `/dev/lq` 是 `/sys/class/misc/lq/dev`；open/close 无副作用；+4 == 1 | — | **ok** |
 | lq02 | LQ2 | 0x6c01 → -1 errno 524 | | **ok** |
@@ -76,17 +76,17 @@ abi-tests [--wait S] [--only lr|lq|ID[,ID..]] [--traps|--no-traps] [--disruptive
 | lq14 | LQ9 | 队列 +0 wr_idx < e_cnt；`produce 1` 后 +1；元素按 §13.2 图样（字节 i = (seq·7+i)&0xff，+0x10 = seq） | sim_ctl、TestQueue | skip |
 | lq15 | LQ2 | 0x6c03 清表项：之后 OPEN EPERM；再 DESTROY EINVAL | sim_ctl | skip |
 | lq16 | LQ3、LQ4、LQ8 | AP 队列映射号 128+i、addr 为页对齐 AP DMA 地址、可映射；同名 COPRO 项存在时仍命中 AP 表 | sim_ctl（`ap-queue`） | skip |
-| lq17 | LQ10、LQ1、LQ6 | offline：+4 = 0、`/dev/lq` 消失、旧 fd OPEN -1、队列 mmap EINVAL；online：节点回来、状态 {0,1,0,0}（+0xc 被清）、旧 fd 恢复工作 | LiteQueue 状态控制 | **ok**（重新上线 78.3 s：模型不回建实例命令，51 次重试） |
+| lq17 | LQ10、LQ1、LQ6 | offline：+4 = 0、`/dev/lq` 消失、旧 fd OPEN -1、队列 mmap EINVAL；online：节点回来、状态 {0,1,0,0}（+0xc 被清）、旧 fd 恢复工作 | LiteQueue 状态控制 | **ok**（重新上线 76.7 s：模型不回建实例命令，51 次重试） |
 | lq18 | LQ2、LQ5、LQ6 | stall：+8 = 1；全部 ioctl（含未知命令）EBUSY、队列 mmap EBUSY；解除后 +8 = 0 | stall 控制 | **ok**（队列 mmap 部分因无 TestQueue 未查） |
 | lq19 | LQ11 | 内核导出符号：N/A | — | skip（N/A） |
 | lq20 | LQ8（陷阱） | `lq-reply-len 29` 后 offline/online：不崩溃、重试后带 AP 实例上线 | sim_ctl、状态控制，自写栈 | skip（陷阱） |
 
-"原厂栈 a 实测"列 = 原厂 GKI + 13 个原厂模块 + `psl_copro_testctl.ko` + 共享卷里的骨架设备模型（无握手 / rpmsg / LiteRPC 服务 / COPRO 表内容）上的结果：能跑的 LiteQueue 用例全部通过，规格里 errno 524、EPERM、EINVAL、EFAULT（48 字节先拷）、stall EBUSY、状态页、离线 / 上线的说法在原厂模块上得到运行验证【确认】`logs/p1-userspace-a-abi.log`（12 ok / 1 not ok / 26 skip）。主线内核无驱动：lr01、lq01 `not ok`，其余 SKIP【确认】`logs/p1-userspace-m0-abi.log`。
+"原厂栈 a 实测"列 = 原厂 GKI + 13 个原厂模块 + `psl_copro_testctl.ko` + 共享卷 `psl-stageb-qemu` 的设备模型（二进制 sha256 75211750…，2026-12-11T00:50:31Z 构建：已有 rpmsg 通道 `rpmsg_chrdev:A55`，尚无 V 侧名字服务 / sim_ctl_svr、COPRO 表内容、建实例回复）上的最终结果：**23 ok / 0 not ok / 16 skip**。不需要 Vivian 服务的 LiteRPC 用例（lr01–lr10、lr12）与能跑的 LiteQueue 用例全部通过：规格里的 CREATE 不查重、未知 ioctl EINVAL / 坏指针 EFAULT、open 时分配 0x400..0x7ff（实测 0x404）、二次 open EBUSY、固定地址冲突 EINVAL、close 保留设备且 `addr` 复位、DESTROY 后 EPIPE / POLLERR、write 长度窗口与 dst 0xffffffff EINVAL、errno 524 / EPERM / EINVAL、48 字节先拷（EFAULT）、stall 时 EBUSY、状态页、离线 / 上线（无建实例回复时 76.7 s 重新上线）都在原厂模块上得到运行验证【确认】`logs/p1-userspace-a-abi.log`。同一用例在较早的骨架模型上（无 rpmsg 通道）为 12 ok / 1 not ok（lr01）/ 26 skip（日志已被最终运行覆盖，本段数字以最终运行为准）。主线内核无驱动：lr01、lq01 `not ok`，其余 SKIP【确认】`logs/p1-userspace-m0-abi.log`。
 
 ## 4. 已验证 / 未验证
 
-【确认】（证据见 `difftest/native/README.md` §7）：构建与自测；主线内核（m0）上三个 payload 全部启动、程序运行、等待超时路径与错误报告正确；两次运行逐字节相同；原厂内核（a）上 static 程序与 strace 可用、`test_host` 通过、ABI 的 LiteQueue 部分对原厂模块通过；bionic 变体能对原厂运行时 APEX 链接。
-未验证：LiteRPC 全部用例与完整 15 步场景（需要设备模型 CORE / VIRTIO / SERVICES 与自写驱动，P1-6 以后）；`lr16` / `lr19`（选项开启才跑）；陷阱用例（需自写栈）。
+【确认】（证据见 `difftest/native/README.md` §7）：构建与自测；主线内核（m0）上三个 payload 全部启动、程序运行、等待超时路径与错误报告正确；两次运行逐字节相同；原厂内核（a）上 static 程序与 strace 可用、`test_host` 通过、ABI 用例 23 项对原厂模块通过（0 失败）、场景跑到第 1 步的名字查询（V 侧名字服务未实现）；bionic 变体能对原厂运行时 APEX 链接。
+未验证：需要 Vivian 服务（sim_ctl_svr、名字服务、tracking、COPRO 表）的 ABI 用例与完整 15 步场景（设备模型 SERVICES 层与自写驱动，P1-6 以后）；自写驱动上的任何用例（配置 b / c）；`lr16` / `lr19`（选项开启才跑）；陷阱用例（需自写栈）。
 
 ## 5. 归属与产物
 

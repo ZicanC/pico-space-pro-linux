@@ -27,10 +27,28 @@
  *   4. exactly 32 MSI vectors (pci_alloc_irq_vectors(32, 32, MSI)).
  *   5. pci_save_state, debugfs psl_vivian/{stall,info}, auxiliary devices
  *      psl_vivian.{ipc,virtio,lq}.
- * Remove: chain PSL_VIVIAN_EVT_REMOVE, delete lq -> virtio -> ipc (the
- * mailbox driver deletes psl_vivian.liteipc in its own remove), free the
- * vectors; pcim releases the mappings and disables the device. A PCI
- * remove + rescan is a new link cycle (device-spec 1.1).
+ *   6. (with step 2) if the PCI device has a DT node with memory-region,
+ *      of_reserved_mem_device_init_by_idx(.., 0) gives it the dedicated
+ *      CMA pool of the stock DT (p0-dt.md 2/6); otherwise the global CMA is
+ *      used (kernel option cma=64M for the 16 MiB LiteQueue buffer).
+ * Remove: chain PSL_VIVIAN_EVT_REMOVE, hold DMA frees (psl_vivian_removing),
+ * delete lq -> virtio -> ipc (the mailbox driver deletes psl_vivian.liteipc
+ * in its own remove), free the vectors (MSI enable off: for the endpoint the
+ * link cycle ends here), bus mastering off, then free the held DMA buffers;
+ * pcim releases the mappings and disables the device. This MSI -> BME
+ * order is the one observed with the stock modules (config (a) transcript,
+ * logs/p3-fix-*); holding the frees until BME is off means memory whose
+ * address Vivian knows is never freed while the endpoint can still write.
+ * A PCI remove + rescan is a new link cycle (device-spec 1.1).
+ * Shutdown (reboot, poweroff, kexec): MSI enable off and the MSI message
+ * cleared, then bus mastering off; the children are not torn down (no
+ * blocking waits at shutdown). Same device-visible sequence as the stock
+ * shutdown observed in config (a).
+ * DMA context (struct psl_vivian_dctx, one per struct device): holds the
+ * device and its DT reserved-memory attachment until the last buffer that
+ * outlives the binding (LiteQueue AP buffer kept by user mappings) is freed,
+ * so late frees go back to the reserved pool; a re-probe of the same device
+ * reuses the context instead of attaching the region twice.
  *
  * Not reproduced (driver-plan 3): interconnect votes, ipc_logging/trace
  * reporting, msm_pcie event/error registration, wake GPIO, pci_lsm_*
@@ -41,9 +59,13 @@
 #include <linux/auxiliary_bus.h>
 #include <linux/debugfs.h>
 #include <linux/io.h>
+#include <linux/kref.h>
+#include <linux/list.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/notifier.h>
+#include <linux/of.h>
+#include <linux/of_reserved_mem.h>
 #include <linux/pci.h>
 #include <linux/seq_file.h>
 #include <linux/slab.h>
@@ -129,8 +151,32 @@ static const struct {
 	resource_size_t min;
 } psl_bars[] = { { 0, PSL_BAR0_MIN }, { 2, PSL_BAR2_MIN }, { 4, PSL_BAR4_MIN } };
 
+struct psl_vivian_dctx {
+	struct kref ref;
+	struct list_head node;		/* psl_dctx_list */
+	struct device *dev;		/* reference held */
+	bool rmem;			/* DT memory-region 0 attached to dev */
+	struct mutex lock;		/* v, hold, late */
+	struct psl_vivian *v;		/* bound binding or NULL */
+	bool hold;			/* PCI remove in progress: queue frees */
+	struct list_head late;		/* queued frees (struct psl_dctx_late) */
+	struct list_head adopted;	/* device-visible buffers kept until remove */
+};
+
+struct psl_dctx_late {
+	struct list_head node;
+	size_t size;
+	void *cpu;
+	dma_addr_t dma;
+};
+
+static LIST_HEAD(psl_dctx_list);
+static DEFINE_MUTEX(psl_dctx_list_lock);
+
 struct psl_vivian {
 	struct pci_dev *pdev;
+	struct psl_vivian_dctx *dctx;
+	bool removing;
 	struct mutex lock;			/* provider slots, vector owners, stall */
 	bool stalled;
 	unsigned long flags;
@@ -145,6 +191,7 @@ struct psl_vivian {
 	u64 bar_bus[PCI_STD_NUM_BARS];		/* bus address (iATU base) */
 	int nvec;
 	bool iatu_ok;
+	bool dma_quiesced;		/* BME switched off by a child */
 	struct dentry *dbg;
 	struct auxiliary_device *aux_ipc;
 	struct auxiliary_device *aux_virtio;
@@ -226,6 +273,29 @@ void __iomem *psl_vivian_v2virt(struct psl_vivian *v, u64 va, size_t len)
 }
 EXPORT_SYMBOL_GPL(psl_vivian_v2virt);
 
+int psl_vivian_v2phys(struct psl_vivian *v, u64 va, size_t len,
+		      phys_addr_t *phys)
+{
+	u64 page = va & ~(u64)(PAGE_SIZE - 1);
+	int i;
+
+	if (!v || !v->bar[0] || !len)
+		return -ENOMEM;
+	for (i = 0; i < PSL_VIVIAN_NR_IATU; i++) {
+		const struct psl_iatu_win *w = &psl_iatu_ref[i];
+
+		/* the mapping starts at the page of va and must stay in the window */
+		if (page >= w->target && len <= w->size &&
+		    page - w->target <= w->size - len) {
+			*phys = pci_resource_start(v->pdev, w->bar) + w->off +
+				(page - w->target);
+			return 0;
+		}
+	}
+	return -ENOMEM;
+}
+EXPORT_SYMBOL_GPL(psl_vivian_v2phys);
+
 /* ---------------------------------------------------------------- MSI */
 
 int psl_vivian_irq_claim(struct psl_vivian *v, unsigned int vector,
@@ -272,6 +342,125 @@ EXPORT_SYMBOL_GPL(psl_vivian_irq);
 
 /* ---------------------------------------------------------- DMA memory */
 
+/* psl_dctx_list_lock held by kref_put_mutex() */
+static void psl_dctx_release(struct kref *ref)
+{
+	struct psl_vivian_dctx *d = container_of(ref, struct psl_vivian_dctx, ref);
+
+	list_del(&d->node);
+	mutex_unlock(&psl_dctx_list_lock);
+	WARN_ON(!list_empty(&d->late) || !list_empty(&d->adopted));
+	if (d->rmem)
+		of_reserved_mem_device_release(d->dev);
+	put_device(d->dev);
+	kfree(d);
+}
+
+/* Context of dev: the leftover of an earlier binding or a new one. */
+static struct psl_vivian_dctx *psl_dctx_attach(struct device *dev)
+{
+	struct psl_vivian_dctx *d;
+	int ret;
+
+	mutex_lock(&psl_dctx_list_lock);
+	list_for_each_entry(d, &psl_dctx_list, node) {
+		if (d->dev == dev) {
+			kref_get(&d->ref);
+			mutex_unlock(&psl_dctx_list_lock);
+			return d;
+		}
+	}
+	d = kzalloc(sizeof(*d), GFP_KERNEL);
+	if (!d) {
+		mutex_unlock(&psl_dctx_list_lock);
+		return NULL;
+	}
+	kref_init(&d->ref);
+	mutex_init(&d->lock);
+	INIT_LIST_HEAD(&d->late);
+	INIT_LIST_HEAD(&d->adopted);
+	d->dev = get_device(dev);
+	if (dev->of_node && of_find_property(dev->of_node, "memory-region", NULL)) {
+		ret = of_reserved_mem_device_init_by_idx(dev, dev->of_node, 0);
+		if (ret)
+			dev_warn(dev, "memory-region 0 not usable (%d): global CMA\n", ret);
+		else
+			d->rmem = true;
+	}
+	list_add(&d->node, &psl_dctx_list);
+	mutex_unlock(&psl_dctx_list_lock);
+	return d;
+}
+
+struct psl_vivian_dctx *psl_vivian_dctx_get(struct psl_vivian *v)
+{
+	kref_get(&v->dctx->ref);
+	return v->dctx;
+}
+EXPORT_SYMBOL_GPL(psl_vivian_dctx_get);
+
+void psl_vivian_dctx_put(struct psl_vivian_dctx *d)
+{
+	if (d)
+		kref_put_mutex(&d->ref, psl_dctx_release, &psl_dctx_list_lock);
+}
+EXPORT_SYMBOL_GPL(psl_vivian_dctx_put);
+
+struct device *psl_vivian_dctx_dev(struct psl_vivian_dctx *d)
+{
+	return d->dev;
+}
+EXPORT_SYMBOL_GPL(psl_vivian_dctx_dev);
+
+void psl_vivian_dctx_free(struct psl_vivian_dctx *d, size_t size, void *cpu,
+			  dma_addr_t dma, bool dev_visible)
+{
+	struct psl_dctx_late *l;
+	struct list_head *to = NULL;
+
+	if (!cpu)
+		return;
+	mutex_lock(&d->lock);
+	if (d->hold)
+		to = &d->late;		/* freed by the remove once MSI and BME are off */
+	else if (dev_visible && d->v && !psl_vivian_link_down(d->v) &&
+		 !d->v->dma_quiesced)
+		to = &d->adopted;	/* Vivian may still write there: keep it */
+	if (to) {
+		l = kmalloc(sizeof(*l), GFP_KERNEL | __GFP_NOFAIL);
+		l->size = size;
+		l->cpu = cpu;
+		l->dma = dma;
+		list_add_tail(&l->node, to);
+		mutex_unlock(&d->lock);
+		return;
+	}
+	mutex_unlock(&d->lock);
+	dma_free_attrs(d->dev, size, cpu, dma, 0);
+}
+EXPORT_SYMBOL_GPL(psl_vivian_dctx_free);
+
+void *psl_vivian_dctx_reclaim(struct psl_vivian_dctx *d, size_t size,
+			      dma_addr_t *dma)
+{
+	struct psl_dctx_late *l;
+	void *cpu = NULL;
+
+	mutex_lock(&d->lock);
+	list_for_each_entry(l, &d->adopted, node) {
+		if (l->size == size) {
+			cpu = l->cpu;
+			*dma = l->dma;
+			list_del(&l->node);
+			kfree(l);
+			break;
+		}
+	}
+	mutex_unlock(&d->lock);
+	return cpu;
+}
+EXPORT_SYMBOL_GPL(psl_vivian_dctx_reclaim);
+
 void *psl_vivian_dma_alloc(struct psl_vivian *v, size_t size,
 			   dma_addr_t *dma, gfp_t gfp)
 {
@@ -282,9 +471,39 @@ EXPORT_SYMBOL_GPL(psl_vivian_dma_alloc);
 void psl_vivian_dma_free(struct psl_vivian *v, size_t size, void *cpu,
 			 dma_addr_t dma)
 {
-	dma_free_attrs(&v->pdev->dev, size, cpu, dma, 0);
+	psl_vivian_dctx_free(v->dctx, size, cpu, dma, false);
 }
 EXPORT_SYMBOL_GPL(psl_vivian_dma_free);
+
+bool psl_vivian_removing(struct psl_vivian *v)
+{
+	return READ_ONCE(v->removing);
+}
+EXPORT_SYMBOL_GPL(psl_vivian_removing);
+
+void psl_vivian_dma_quiesce(struct psl_vivian *v)
+{
+	mutex_lock(&v->lock);
+	if (!v->dma_quiesced) {
+		pci_clear_master(v->pdev);
+		v->dma_quiesced = true;
+		dev_info(&v->pdev->dev, "bus mastering off (DMA quiesced)\n");
+	}
+	mutex_unlock(&v->lock);
+}
+EXPORT_SYMBOL_GPL(psl_vivian_dma_quiesce);
+
+void psl_vivian_dma_resume(struct psl_vivian *v)
+{
+	mutex_lock(&v->lock);
+	if (v->dma_quiesced) {
+		pci_set_master(v->pdev);
+		v->dma_quiesced = false;
+		dev_info(&v->pdev->dev, "bus mastering on again (new link cycle)\n");
+	}
+	mutex_unlock(&v->lock);
+}
+EXPORT_SYMBOL_GPL(psl_vivian_dma_resume);
 
 /* -------------------------------------------------- stall and events */
 
@@ -418,6 +637,21 @@ void *psl_vivian_get_provider(struct device *consumer,
 }
 EXPORT_SYMBOL_GPL(psl_vivian_get_provider);
 
+void *psl_vivian_peek_provider(struct device *consumer,
+			       enum psl_vivian_provider slot)
+{
+	struct psl_vivian *v = psl_vivian_from_dev(consumer);
+	void *p;
+
+	if (!v || (unsigned int)slot >= PSL_VIVIAN_NR_PROV)
+		return ERR_PTR(-ENODEV);
+	mutex_lock(&v->lock);
+	p = v->prov[slot];
+	mutex_unlock(&v->lock);
+	return p ? p : ERR_PTR(-EPROBE_DEFER);
+}
+EXPORT_SYMBOL_GPL(psl_vivian_peek_provider);
+
 /* --------------------------------------------------- auxiliary devices */
 
 static void psl_vivian_aux_release(struct device *dev)
@@ -549,9 +783,9 @@ static int psl_vivian_info_show(struct seq_file *m, void *unused)
 	struct psl_vivian *v = m->private;
 	unsigned int i;
 
-	seq_printf(m, "target %s link_down %d stalled %d msi %d iatu_ok %d\n",
+	seq_printf(m, "target %s link_down %d stalled %d msi %d iatu_ok %d bme %d rmem %d\n",
 		   PSL_TARGET_NAME, psl_vivian_link_down(v), psl_vivian_stalled(v),
-		   v->nvec, v->iatu_ok);
+		   v->nvec, v->iatu_ok, !v->dma_quiesced, v->dctx->rmem);
 	for (i = 0; i < PCI_STD_NUM_BARS; i++) {
 		if (!v->bar[i])
 			continue;
@@ -640,6 +874,64 @@ static int psl_vivian_map_bars(struct psl_vivian *v)
 	return 0;
 }
 
+/* binding gone: queued frees (MSI and BME are off by now), then drop the context */
+static void psl_vivian_dctx_detach(struct psl_vivian *v)
+{
+	struct psl_vivian_dctx *d = v->dctx;
+	struct psl_dctx_late *l, *n;
+	LIST_HEAD(late);
+
+	mutex_lock(&d->lock);
+	d->hold = false;
+	d->v = NULL;
+	list_splice_init(&d->late, &late);
+	list_splice_init(&d->adopted, &late);
+	mutex_unlock(&d->lock);
+	list_for_each_entry_safe(l, n, &late, node) {
+		dma_free_attrs(d->dev, l->size, l->cpu, l->dma, 0);
+		list_del(&l->node);
+		kfree(l);
+	}
+	v->dctx = NULL;
+	psl_vivian_dctx_put(d);
+}
+
+/*
+ * Children, then MSI enable off (pci_free_irq_vectors), then bus mastering
+ * off, then the DMA buffers the children freed meanwhile (held by the
+ * context): memory whose address Vivian holds is freed only after the
+ * endpoint can no longer write to it. Remove and the probe error path.
+ */
+static void psl_vivian_teardown(struct psl_vivian *v)
+{
+	struct pci_dev *pdev = v->pdev;
+	unsigned int i;
+
+	mutex_lock(&v->dctx->lock);
+	v->dctx->hold = true;
+	mutex_unlock(&v->dctx->lock);
+	WRITE_ONCE(v->removing, true);
+	/* driver-plan 2: lq -> virtio -> (liteipc, by mbox) -> ipc */
+	psl_vivian_aux_destroy(v->aux_lq);
+	psl_vivian_aux_destroy(v->aux_virtio);
+	psl_vivian_aux_destroy(v->aux_ipc);
+	v->aux_lq = v->aux_virtio = v->aux_ipc = NULL;
+	cancel_work_sync(&v->link_work);
+	debugfs_remove(v->dbg);
+	v->dbg = NULL;
+	for (i = 0; i < PSL_VIVIAN_NR_VECTORS; i++)
+		WARN(v->vec_owner[i], "vector %u still owned by %s\n", i,
+		     v->vec_owner[i]);
+	for (i = 0; i < PSL_VIVIAN_NR_PROV; i++)
+		WARN(v->prov[i], "provider slot %u still registered\n", i);
+	pci_free_irq_vectors(pdev);
+	v->nvec = 0;
+	pci_clear_master(pdev);
+	psl_vivian_dctx_detach(v);
+	pci_set_drvdata(pdev, NULL);
+	kfree(v);
+}
+
 static int psl_vivian_probe(struct pci_dev *pdev, const struct pci_device_id *id)
 {
 	u32 aux_id = (pci_domain_nr(pdev->bus) << 16) | pci_dev_id(pdev);
@@ -669,11 +961,19 @@ static int psl_vivian_probe(struct pci_dev *pdev, const struct pci_device_id *id
 		dev_err(dev, "no 32-bit DMA: %d\n", ret);
 		goto err_free;
 	}
+	v->dctx = psl_dctx_attach(dev);
+	if (!v->dctx) {
+		ret = -ENOMEM;
+		goto err_free;
+	}
+	mutex_lock(&v->dctx->lock);
+	v->dctx->v = v;
+	mutex_unlock(&v->dctx->lock);
 	pci_set_master(pdev);
 
 	ret = psl_vivian_iatu_program(v);
 	if (ret)
-		goto err_free;
+		goto err_rmem;
 
 	ret = pci_alloc_irq_vectors(pdev, PSL_VIVIAN_NR_VECTORS,
 				    PSL_VIVIAN_NR_VECTORS, PCI_IRQ_MSI);
@@ -683,7 +983,7 @@ static int psl_vivian_probe(struct pci_dev *pdev, const struct pci_device_id *id
 			pci_free_irq_vectors(pdev);
 			ret = -ENOSPC;
 		}
-		goto err_free;
+		goto err_rmem;
 	}
 	v->nvec = ret;
 	pci_save_state(pdev);
@@ -709,17 +1009,15 @@ static int psl_vivian_probe(struct pci_dev *pdev, const struct pci_device_id *id
 		v->aux_lq = NULL;
 		goto err_aux;
 	}
-	dev_info(dev, "psl_vivian_pci bound (%s target): %d MSI vectors, aux id 0x%x\n",
-		 PSL_TARGET_NAME, v->nvec, aux_id);
+	dev_info(dev, "psl_vivian_pci bound (%s target): %d MSI vectors, aux id 0x%x%s\n",
+		 PSL_TARGET_NAME, v->nvec, aux_id, v->dctx->rmem ? ", DT memory-region" : "");
 	return 0;
 
 err_aux:
-	psl_vivian_aux_destroy(v->aux_lq);
-	psl_vivian_aux_destroy(v->aux_virtio);
-	psl_vivian_aux_destroy(v->aux_ipc);
-	debugfs_remove(v->dbg);
-	pci_set_drvdata(pdev, NULL);
-	pci_free_irq_vectors(pdev);
+	psl_vivian_teardown(v);
+	return ret;
+err_rmem:
+	psl_vivian_dctx_detach(v);
 err_free:
 	kfree(v);
 	return ret;
@@ -728,24 +1026,38 @@ err_free:
 static void psl_vivian_remove(struct pci_dev *pdev)
 {
 	struct psl_vivian *v = pci_get_drvdata(pdev);
-	unsigned int i;
 
 	psl_vivian_notify(v, PSL_VIVIAN_EVT_REMOVE);
-	/* driver-plan 2: lq -> virtio -> (liteipc, by mbox) -> ipc */
-	psl_vivian_aux_destroy(v->aux_lq);
-	psl_vivian_aux_destroy(v->aux_virtio);
-	psl_vivian_aux_destroy(v->aux_ipc);
-	cancel_work_sync(&v->link_work);
-	debugfs_remove(v->dbg);
-	for (i = 0; i < PSL_VIVIAN_NR_VECTORS; i++)
-		WARN(v->vec_owner[i], "vector %u still owned by %s\n", i,
-		     v->vec_owner[i]);
-	for (i = 0; i < PSL_VIVIAN_NR_PROV; i++)
-		WARN(v->prov[i], "provider slot %u still registered\n", i);
-	pci_free_irq_vectors(pdev);
-	pci_set_drvdata(pdev, NULL);
+	psl_vivian_teardown(v);
 	dev_info(&pdev->dev, "psl_vivian_pci unbound\n");
-	kfree(v);
+}
+
+/*
+ * Reboot / poweroff / kexec: the endpoint must stop signalling and
+ * mastering. MSI enable off and the MSI message cleared (raw config writes:
+ * the vectors stay allocated, the children keep their handlers and are not
+ * torn down, nothing here blocks), then bus mastering off.
+ */
+static void psl_vivian_shutdown(struct pci_dev *pdev)
+{
+	struct psl_vivian *v = pci_get_drvdata(pdev);
+	u16 flags;
+
+	if (!v)
+		return;
+	if (pdev->msi_cap && v->nvec) {
+		pci_read_config_word(pdev, pdev->msi_cap + PCI_MSI_FLAGS, &flags);
+		pci_write_config_word(pdev, pdev->msi_cap + PCI_MSI_FLAGS,
+				      flags & ~PCI_MSI_FLAGS_ENABLE);
+		pci_write_config_dword(pdev, pdev->msi_cap + PCI_MSI_ADDRESS_LO, 0);
+		if (flags & PCI_MSI_FLAGS_64BIT) {
+			pci_write_config_dword(pdev, pdev->msi_cap + PCI_MSI_ADDRESS_HI, 0);
+			pci_write_config_word(pdev, pdev->msi_cap + PCI_MSI_DATA_64, 0);
+		} else {
+			pci_write_config_word(pdev, pdev->msi_cap + PCI_MSI_DATA_32, 0);
+		}
+	}
+	pci_clear_master(pdev);
 }
 
 static const struct pci_device_id psl_vivian_ids[] = {
@@ -760,6 +1072,7 @@ static struct pci_driver psl_vivian_pci_driver = {
 	.id_table = psl_vivian_ids,
 	.probe = psl_vivian_probe,
 	.remove = psl_vivian_remove,
+	.shutdown = psl_vivian_shutdown,
 };
 module_pci_driver(psl_vivian_pci_driver);
 

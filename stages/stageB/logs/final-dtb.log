@@ -1,0 +1,28 @@
+# run-all.sh step dtb 2026-12-11T13:07:33Z force=1
+[13:07:34] dump: /qemu-build/install/bin/qemu-system-aarch64 -machine virt,gic-version=3 -cpu max -smp 2 -m 2G 
+qemu:    QEMU emulator version 11.1.4
+options: -machine virt,gic-version=3 -cpu max -smp 2 -m 2G
+defines: (none)
+sources: /stageb/out/run-all/dts-check/virt-copro.build/virt-prelude.dtsi /stageb/stock/dts/copro-nodes.dtsi
+sha256:  b6f29fcc531892812fb9bd9b585905a9fb826e3fd4d1d6dc0e592d984e8ab8c9  virt-copro.dtb  (21195 bytes)
+delta vs machine-generated DTB: 5 subtree(s) added, 7 propert(y/ies) changed on existing nodes, 0 node(s) removed
+[13:07:34] wrote /stageb/out/run-all/dts-check/virt-copro.dtb (intermediates in /stageb/out/run-all/dts-check/virt-copro.build)
+detail: virt-copro.dtb regenerated: byte-identical (b6f29fcc53189281)
+[13:07:34] dump: /qemu-build/install/bin/qemu-system-aarch64 -machine virt,gic-version=3 -cpu max -smp 1 -m 2G 
+qemu:    QEMU emulator version 11.1.4
+options: -machine virt,gic-version=3 -cpu max -smp 1 -m 2G
+defines: (none)
+sources: /stageb/out/run-all/dts-check/virt-copro-smp1.build/virt-prelude.dtsi /stageb/stock/dts/copro-nodes.dtsi
+sha256:  bbe3515bd10e318576444735e35d9ffb66a7c78f4fa498510490e2b3837aa345  virt-copro-smp1.dtb  (20905 bytes)
+delta vs machine-generated DTB: 5 subtree(s) added, 7 propert(y/ies) changed on existing nodes, 0 node(s) removed
+[13:07:34] wrote /stageb/out/run-all/dts-check/virt-copro-smp1.dtb (intermediates in /stageb/out/run-all/dts-check/virt-copro-smp1.build)
+detail: virt-copro-smp1.dtb regenerated: byte-identical (bbe3515bd10e3185)
+[13:07:34] dump: /qemu-build/install/bin/qemu-system-aarch64 -machine virt,gic-version=3 -cpu max -smp 1 -m 2G 
+qemu:    QEMU emulator version 11.1.4
+options: -machine virt,gic-version=3 -cpu max -smp 1 -m 2G
+defines: -DPSL_PCI_TOPO=2
+sources: /stageb/out/run-all/dts-check/virt-copro-topo2-smp1.build/virt-prelude.dtsi /stageb/stock/dts/copro-nodes.dtsi
+sha256:  eba4c5ceb0141d706710fdb57464af44cf747ad50b216a94022261e55cd69691  virt-copro-topo2-smp1.dtb  (21309 bytes)
+delta vs machine-generated DTB: 5 subtree(s) added, 7 propert(y/ies) changed on existing nodes, 0 node(s) removed
+[13:07:34] wrote /stageb/out/run-all/dts-check/virt-copro-topo2-smp1.dtb (intermediates in /stageb/out/run-all/dts-check/virt-copro-topo2-smp1.build)
+detail: virt-copro-topo2-smp1.dtb regenerated: byte-identical (eba4c5ceb0141d70)

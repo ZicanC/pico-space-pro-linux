@@ -23,7 +23,7 @@
 1. 0xa55 走哪条路径（copro_virtio 上线时的同步读 vs MSI 11 + work）取决于时序，icount 与非 icount、不同模块顺序结果不同【确认】§5 #13；已在 `device-spec.md` §8.5 用"向量 11 解除屏蔽"门控固定为中断路径。
 2. 端点自己发出的 MSI 从未经 ITS 投递过（骨架不能发 MSI；P1-0 里 32 个向量计数全 0）【确认】；P1-1 第一件事就是逐向量自测（§6）。
 3. 握手对 AP 侧时序敏感：AP 早期缓存回放、模式切换无 MMIO 信号【确认 AP 行为】；规格已加防护（`device-spec.md` §6.6），全部 bring-up 在 icount 下做。
-4. P3 差分的运行器、语义比较、ABI 一致性测试此前未定义；本文 §8 给出规格，尚未实现。
+4. P3 差分的运行器、语义比较、ABI 一致性测试此前未定义；本文 §8 给出规格，尚未实现（finalize 注：P3 已实现并完成，见 `docs/p3-reference.md`、`docs/p3-diff.md` §F、`README.md`）。
 5. 主线测试内核缺 auxiliary bus（P2 绑定模型的前提）【确认】。
 
 ---
@@ -191,7 +191,7 @@ P1-1 起每步都是在模型里加一层并复跑前面所有步骤（回归）
 - 协议不完整时的等待成本（客体时间）：LiteQueue 无回复 78.7 s；握手无请求 120 s；stall 后每次 lite_ipc 发送约 5 s【确认 / 推断 见 §3.4】。icount `sleep=off` 下空闲被跳过，墙钟成本小。
 - 现有 docker volume：`psl-stageb-qemu` 约 362 MB、`psl-stageb-ack` 约 1.4 GB、`psl-stageb-kbuild` 约 1.66 GB【确认】各子任务报告。评审草稿：`out/critic-emu/` 2.2 MB、`out/critic-binary/` 约 4 MB（含反汇编，不分发）。本修订没有新建 volume 或大文件。
 
-## 8. P3 差分运行器与 ABI 一致性测试（规格，未实现）
+## 8. P3 差分运行器与 ABI 一致性测试（规格；finalize 注：已实现，见 `docs/p3-reference.md`、`docs/p3-diff.md`）
 
 背景【确认】：`pico-copro/difftest/driver.c` 用 `dlopen/dlsym` 解析库 API，只在 `difftest/run.sh` 的 LD_PRELOAD 垫片（把 `/dev` 节点变成 socket）+ copro-sim 下跑过；客体 initramfs 只有 busybox-static 与 kmodload，没有 `ld-linux`、`libc.so.6`、`libdl`（`initramfs/build-initramfs.sh`）；第 15 步发 copro-sim 专有的 `state <idx> <val>`；垫片产生的 OPEN / IOCTL / MMAP / SYSFS-OPEN 记录在原生运行时不存在。pico-copro 的 `lq_open` 用 `pthread_once` 缓存一次失败的 `/dev/lq` 打开直到进程结束；控制设备 open 不重试。
 

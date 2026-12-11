@@ -1,0 +1,15 @@
+[01:57:40] JOBS=4 volume=psl-stageb-qemu overlay=/stageb/qemu/overlay
+[01:57:40] patches: 2 applied (3 upstream files changed)
+[01:57:40] TIMING overlay+patches 0.1 s
+ninja: Entering directory `/qemu-build/build'
+ninja: no work to do.
+[01:57:40] ninja -j4: pc-bios/dtb/bamboo.dtb pc-bios/dtb/canyonlands.dtb pc-bios/dtb/pegasos1.dtb pc-bios/dtb/pegasos2.dtb pc-bios/dtb/petalogix-ml605.dtb pc-bios/dtb/petalogix-s3adsp1800.dtb qemu-system-aarch64 trace/trace-events-all 
+ninja: Entering directory `/qemu-build/build'
+[1/4] Generating qemu-version.h with a custom command (wrapped by meson to capture output)
+[01:57:41] TIMING build 0.8 s
+[01:57:41] TIMING install 0.1 s
+QEMU emulator version 11.1.4
+name "vivian-ep", bus PCI, desc "Vivian co-processor PCIe endpoint (stage B model)"
+[01:57:41] OVERLAY /stageb/qemu/overlay (34 files)
+[01:57:41] SIZE src=179M build=160M install=49M state=1M binary=36M
+[01:57:41] TIMING total 1.1 s

@@ -1,0 +1,13 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset
+1 S pci pci-cmd mem=1 bme=1
+2 S pci msi-cfg en=1 mme=5 addr=its data=0x0
+3 S pci link state=up cycle=1
+4 S hs hs state=req retry=0
+5 S lipc.0x2223130a ipc-rx d=4 c=2 mode=reg w=[0x2223130a,0x0,0x0,0x0,0x0,0x0,0x0]
+6 S lipc.0x2223130a ipc-tx d=2 c=2 mode=reg n=6 w=[0x2223130a,0xc000,ap:ipcbuf.lo,ap:ipcbuf.hi,0xfe,0x40]
+7 S hs hs state=ringinfo base=ap:ipcbuf size=0xc000 n=0xfe esz=0x20 retry=0
+8 S hs hs state=resp
+9 S lipc.0x2223130a ipc-rx d=4 c=2 mode=reg w=[0x2223130a,0x0,0x0,0x0,0x0,0x0,0x0]
+10 S hs hs state=done why=ack base=ap:ipcbuf
+11 S hs hs state=ready

@@ -14,7 +14,8 @@ hs-resp-delay -> response -> AP SEND=2 -> H4 -> hs-post-delay -> memory mode:
   * link down -> H0 (symbols dropped, new cycle restarts the handshake);
   * variants: resends (retry=K), early switch by SEND=0 (race 2, no response sent),
     H3 timeout, rejected ring info, resend exhaustion with small hs-retry, request
-    skipped while (4,2) is busy, the 130 s hint, x-ipc-force-mem.
+    skipped while (4,2) is busy, the 130 s hint, x-ipc-force-mem;
+  * P3 (ref-a) B2a test hooks: x-ipc-hs-burst (armed / now), x-ipc-hs-reject, x-ipc-ring-w.
 
 Usage (host): QEMU_VOLUME=<vol> python3 qemu/test/qtest-vivian-ipc.py
 """
@@ -29,7 +30,7 @@ import qtestlib as ql  # noqa: E402
 
 ql.ensure_container(__file__)
 
-OUT = "/stageb/out/p1-dm-core"
+OUT = "/stageb/out/p3/a/qtest"   # P3 qtest owner ref-a (was out/p1-dm-core)
 HS = 0x2223130A
 LQ = 0x22231308
 ALL_MASKED = 0xFFFFFFFF
@@ -188,13 +189,25 @@ def run_main(check, transcript):
         lqbuf = 0x7DD00000
         ap_send_mem(q, buf, 2, [LQ, lqbuf, 0, 0x400, 0x800020])
         ev = q.events(cls="S", stream=f"lipc.{LQ:#010x}", event="ipc-tx")
+        # P3 (ref-a): since the SERVICES merge vivian-lq handles 0x22231308 (spec 13.3):
+        # no 'unhandled' key, and the AP-instance reply goes out on ring 6 with MSI 13.
         check("mem doorbell: 'ipc-tx mode=mem n=5' (N9 known length), ap:lqbuf symbolised",
               ev and ev[-1]["kv"] == {"d": "2", "c": "2", "mode": "mem", "n": "5",
-                                      "w": "[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]",
-                                      "unhandled": "1"}, ev[-1]["raw"] if ev else "")
-        check("r written back (ring 5 r=1), SEND stays 1, no tx-ack",
+                                      "w": "[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]"},
+              ev[-1]["raw"] if ev else "")
+        check("r written back (ring 5 r=1), SEND stays 1, no tx-ack; LQ reply MSI 13 only",
               q.readl(ring(buf, 5) + 0x0C) == 1 and q.readl(q.mbox_addr(2, 2, "SEND")) == 1
-              and q.msi_counts() == {}, str(q.msi_counts()))
+              and q.msi_counts() == {13: 1}, str(q.msi_counts()))
+        lqop = q.events(cls="S", stream="lq", event="lq")
+        check("vivian-lq: 'S lq lq op=ap-instance addr=ap:lqbuf ... reply=0x10000021'",
+              bool(lqop) and lqop[-1]["kv"].get("op") == "ap-instance" and
+              lqop[-1]["kv"].get("addr") == "ap:lqbuf" and
+              lqop[-1]["kv"].get("reply") == "0x10000021",
+              lqop[-1]["raw"] if lqop else "none")
+        got = ap_recv_mem(q, buf, 2)
+        check("LQ AP-instance reply on ring 6 = {0x22231308,0,0,0,0x10000021,0,0}",
+              got == [[LQ, 0, 0, 0, 0x10000021, 0, 0]], str(got))
+        q.msi_clear()
         r5 = ring(buf, 5)
         w = q.readl(r5 + 0x10)
         q.writel(q.mbox_addr(2, 2, "SEND"), 0)
@@ -204,8 +217,8 @@ def run_main(check, transcript):
         q.writel(r5 + 0x10, (w + 3) % 254)
         q.writel(q.mbox_addr(2, 2, "SEND"), 1)
         ev = [e for e in q.events(cls="S", event="ipc-tx") if e["kv"].get("mode") == "mem"]
-        check("one doorbell drains 3 elements (unknown id: n=7 len=?)",
-              [e["stream"] for e in ev[-3:]] == ["lipc.0x22230100", "lipc.0x22230101",
+        check("one doorbell drains 3 elements (unknown id: n=7 len=?), no MSI",
+              q.msi_counts() == {} and [e["stream"] for e in ev[-3:]] == ["lipc.0x22230100", "lipc.0x22230101",
                                                   "lipc.0x22230102"] and
               ev[-1]["kv"].get("len") == "?" and ev[-1]["kv"]["n"] == "7" and
               q.readl(r5 + 0x0C) == 4, str([e["raw"] for e in ev[-3:]]))
@@ -434,6 +447,77 @@ def run_variants(check, transcript):
         q.hook("x-ipc-notify 0xa55")
         check("notify works immediately (ring 2 w+1, MSI 11)",
               q.readl(ring(buf, 2) + 0x10) == w0 + 1 and q.msi_counts().get(11) == 1)
+    with ql.VivianQTest(transcript=transcript + ".f") as q:
+        print("-- P3 B2a hooks: x-ipc-hs-burst, x-ipc-hs-reject, x-ipc-ring-w")
+        check("hook usage errors",
+              q.hook("x-ipc-hs-burst 1").startswith("usage") and
+              q.hook("x-ipc-hs-burst 17").startswith("usage") and
+              q.hook("x-ipc-hs-burst 3 later").startswith("usage") and
+              q.hook("x-ipc-ring-w 3 1").startswith("usage") and
+              q.hook("x-ipc-hs-reject maybe").startswith("usage"), q.hook_reply())
+        check("x-ipc-ring-w without a ring -> no-ring", q.hook("x-ipc-ring-w 0 5") == "no-ring")
+        check("x-ipc-hs-burst 3 now without link -> no-link",
+              q.hook("x-ipc-hs-burst 3 now") == "no-link")
+        check("x-ipc-hs-burst 3 (armed) -> ok", q.hook("x-ipc-hs-burst 3") == "ok")
+        check("x-ipc-hs-reject (armed) -> ok", q.hook("x-ipc-hs-reject") == "ok")
+        buf = bringup(q)
+        q.msi_clear()
+        q.clock_step(500 * ql.MS)
+        check("burst: 'S hs hs state=req retry=0 burst=3', first copy on (4,2), MSI 13",
+              hs_kv(q) == [{"state": "req", "retry": "0", "burst": "3"}] and
+              q.msi_counts() == {13: 1}, f"{hs_kv(q)} {q.msi_counts()}")
+        got = [ap_recv_reg(q, 2) for _ in range(3)]
+        check("3 identical requests back-to-back, each right after SEND=2 (MSI 13 x3)",
+              got == [[HS] + [0] * 6] * 3 and q.msi_counts() == {13: 3} and
+              q.readl(q.mbox_addr(4, 2, "SEND")) == 2, f"{got} {q.msi_counts()}")
+        q.clock_step(2000 * ql.MS)
+        check("burst is one-shot: the resend is a single request (retry=1)",
+              hs_kv(q)[-1] == {"state": "req", "retry": "1"} and
+              ap_recv_reg(q, 2) == [HS] + [0] * 6 and
+              q.readl(q.mbox_addr(4, 2, "SEND")) == 2, str(hs_kv(q)[-1]))
+        q.msi_clear()
+        ap_send_reg(q, 2, 2, [HS, 0xC000, buf & 0xFFFFFFFF, buf >> 32, 0xFE, 0x20])
+        check("valid ring info accepted first ('state=ringinfo')",
+              hs_kv(q)[-1].get("state") == "ringinfo")
+        q.clock_step(10 * ql.MS)
+        check("reject armed: after hs-resp-delay 'state=resp reject=1' then "
+              "'state=failed why=reject-hook'",
+              hs_kv(q)[-2:] == [{"state": "resp", "reject": "1"},
+                                {"state": "failed", "why": "reject-hook"}], str(hs_kv(q)[-2:]))
+        rej = ap_recv_reg(q, 2)
+        check("reject {0x2223130a, 1} on (4,2), X hs-failed why=reject-hook",
+              rej == [HS, 1, 0, 0, 0, 0, 0] and q.msi_counts() == {22: 1, 13: 1} and
+              bool(q.events(cls="X", event="hs-failed", why="reject-hook")),
+              f"{rej} {q.msi_counts()}")
+        check("x-ipc-ring-w in H5 -> no-ring", q.hook("x-ipc-ring-w 0 5") == "no-ring")
+        q.enable(mem=True, bme=False)                     # new link cycle: reject consumed
+        q.enable(mem=True, bme=True)
+        q.clock_step(500 * ql.MS)
+        ap_recv_reg(q, 2)
+        ap_send_reg(q, 2, 2, [HS, 0xC000, buf & 0xFFFFFFFF, buf >> 32, 0xFE, 0x20])
+        q.clock_step(10 * ql.MS)
+        resp = ap_recv_reg(q, 2)
+        check("reject is one-shot: cycle 2 response {0x2223130a, 0} -> 'state=done why=ack'",
+              resp == [HS] + [0] * 6 and
+              hs_kv(q)[-1] == {"state": "done", "why": "ack", "base": "ap:ipcbuf"},
+              f"{resp} {hs_kv(q)[-1]}")
+        q.clock_step(1000 * ql.MS)
+        q.msi_clear()
+        r = q.hook("x-ipc-ring-w 1 0x1ff")
+        check("x-ipc-ring-w 1 0x1ff -> 'ok model-w=0x0', ring 4 w=0x1ff, MSI 12",
+              r == "ok model-w=0x0" and q.readl(ring(buf, 4) + 0x10) == 0x1FF and
+              q.msi_counts() == {12: 1}, f"{r} {q.msi_counts()}")
+        check("the model keeps its own index: next (4,1) message at slot 0, w=1",
+              q.hook("x-ipc-v2a 1 0x22131309 1") == "ok" and
+              q.readl(ring(buf, 4) + 0x10) == 1)
+        q.msi_clear()
+        check("x-ipc-hs-burst 2 now in H4 -> ok, 'S hs hs-inject n=2 state=done'",
+              q.hook("x-ipc-hs-burst 2 now") == "ok" and
+              bool(q.events(cls="S", stream="hs", event="hs-inject", n=2, state="done")))
+        got = [ap_recv_reg(q, 2) for _ in range(2)]
+        check("2 injected requests delivered in register mode on (4,2) (MSI 13 x2)",
+              got == [[HS] + [0] * 6] * 2 and q.msi_counts() == {13: 2},
+              f"{got} {q.msi_counts()}")
     return hashlib.sha256(open(transcript, "rb").read()).hexdigest()
 
 

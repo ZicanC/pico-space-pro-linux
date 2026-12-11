@@ -1,0 +1,20 @@
+# 逆向得来的协处理器协议标识符（只在本地：这份清单本身就是逆向知识，不能进公开仓库）。
+# tests/unit/test_audit.py 读这个文件，检查公开候选文件（local/、logs/、out/、cache/ 以外）里一个都没有。
+# 每行一个 Python 正则，匹配时不区分大小写；# 开头是注释。没有这个文件（公开检出）时那项检查记为 skip。
+#
+# 服务名、队列名、原厂属性、名字服务地址
+brpc_[a-z_]+
+[a-z]+dataqueue
+slampointcloudqueue
+trackerbonesqueue
+ro\.pxr\.
+svr-fixed_addr
+sim_ctl_svr
+# 传输层和设备节点
+literpc
+litequeue
+liteipc
+copro_lite[a-z_]*
+/dev/lq[0-9]*\b
+# 帧头魔数
+cdab3412

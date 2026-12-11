@@ -1,0 +1,18 @@
+# run-all.sh step p0 2026-12-11T13:08:09Z force=1
+[13:08:10] run final-p0-stock: stock kernel, topo 0, icount=1, timeout 600s -> /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-p0-stock.log
+[bringup] exit=0 wall=6s
+[bringup] init: psl-init: done: modules ok=13 failed=0 payload_rc=0
+[bringup] kernel panic lines: 0
+[bringup] info copro_pcie probe: yes (3 lines)
+[bringup] info 32 MSI (MME=5): yes (3 lines)
+[bringup] info liteipc domains online: yes (15 lines)
+[bringup] info handshake timeout: no
+[bringup] info /dev/lq during payload: no
+[bringup] expect OK (2 lines): psl-init: done: modules ok=13 failed=0
+[bringup] expect OK (3 lines): copro_pci_probe: copro PCI driver probed successfully
+[bringup] expect OK (3 lines): lite_ipc_probe.*copro Lite IPC driver probed successfully
+[bringup] expect OK (3 lines): enabled_vectors=32
+[bringup] expect OK (2 lines): ipc mem mode handshake successfully
+[bringup] transcript: /stageb/out/run-all/p0/p0-stock.transcript 654 lines sha256 02ddbb255f92eed2cb92ba0c09db64f3e291977608e5ff9325ffb71fd516a0a3
+[bringup] verdict=PASS
+detail: psl-init: done: modules ok=13 failed=0 payload_rc=0; 5/5 expects OK; verdict=PASS -> logs/final-p0-stock.log

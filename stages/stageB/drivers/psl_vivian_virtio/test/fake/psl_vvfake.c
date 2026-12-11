@@ -180,6 +180,15 @@ bool psl_vivian_stalled(struct psl_vivian *v)
 }
 EXPORT_SYMBOL_GPL(psl_vivian_stalled);
 
+/* B3 calls it when a reset is refused (stall): the fake only counts it */
+static unsigned int psl_vvfake_quiesced;
+void psl_vivian_dma_quiesce(struct psl_vivian *v)
+{
+	psl_vvfake_quiesced++;
+	pr_info("psl_vvfake: dma_quiesce (%u)\n", psl_vvfake_quiesced);
+}
+EXPORT_SYMBOL_GPL(psl_vivian_dma_quiesce);
+
 struct mbox_chan *psl_vivian_mbox_chan(struct auxiliary_device *adev,
 				       unsigned int domain, unsigned int chan)
 {

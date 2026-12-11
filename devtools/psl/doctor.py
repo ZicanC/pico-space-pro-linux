@@ -1,20 +1,29 @@
-"""psl doctor：宿主环境检查。只读，不构建、不启动任何东西（除了一个 `docker version`/`docker info`）。
+"""psl doctor：宿主环境检查。只读，不构建、不启动任何东西（docker 只做查询：version、info、network/image inspect）。
 
 结果分三级：PASS / WARN（能用但有缺项，会给出补救命令）/ FAIL（缺了就跑不起来）。有 FAIL 时退出码 1。
+这里发的 docker 查询都有超时（DOCKER_TIMEOUT）：守护进程还在启动或卡住了时记 FAIL，跳过后面要用 docker 的检查，
+照样给出完整报告。
 """
 from __future__ import annotations
 
 import json
 import os
 import platform
+import re
+import subprocess
 import sys
 from pathlib import Path
-from typing import List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from psl import common as C
 from psl import target as T
 
-FALLBACK_PACKAGES = ["psl-devkit", "psl-emu-guest", "pico-copro", "psl-copro-sim", "monado-pico", "psl-emu-copro"]
+DOCKER_TIMEOUT = 30          # 每个 docker 查询的超时（秒）
+# psl.pkg 加载失败时用的标准包目录（同 pkg.STANDARD_DIRS；同样只算这份检出里有 PKGBUILD 的）
+FALLBACK_PACKAGE_DIRS = ("pkgs/psl-devkit", "local/pkgs/pico-copro", "local/pkgs/psl-copro-sim",
+                         "local/pkgs/monado-pico", "pkgs/psl-emu-guest", "local/pkgs/psl-emu-copro")
+# local 配方里引用的 WORK 路径：$PSL_WORK/<路径> 或 ${PSL_WORK}/<路径>（路径到第一个空白、引号、$ 等为止）
+WORK_REF_RE = re.compile(r"\$\{?PSL_WORK\}?/([A-Za-z0-9._][A-Za-z0-9._/-]*)")
 
 
 def required_packages() -> List[str]:
@@ -22,9 +31,57 @@ def required_packages() -> List[str]:
     try:
         from psl import pkg
         dirs = list(pkg.STANDARD_DIRS)
-    except Exception:
-        return list(FALLBACK_PACKAGES)
+    except Exception:                       # pkg 模块坏了也要能报告清楚
+        dirs = list(FALLBACK_PACKAGE_DIRS)
     return [Path(d).name for d in dirs if (C.DEVTOOLS / d / "PKGBUILD").is_file()]
+
+
+def _docker(*args) -> Tuple[Optional[subprocess.CompletedProcess], str]:
+    """docker 查询（capture，DOCKER_TIMEOUT 秒超时）。超时等 PslError 不往外抛：返回 (None, 错误说明)。"""
+    try:
+        return C.docker(*args, check=False, capture=True, timeout=DOCKER_TIMEOUT), ""
+    except C.PslError as e:
+        return None, str(e)
+
+
+def _image_exists(ref: str) -> Tuple[Optional[bool], str]:
+    """镜像在不在；查询超时/出错时 (None, 错误说明)。"""
+    cp, err = _docker("image", "inspect", ref)
+    return (None, err) if cp is None else (cp.returncode == 0, "")
+
+
+def docker_config_note(cfg: Path) -> str:
+    """DOCKER_CONFIG 的说明。docker_config_dir() 保证没有凭据助手；配置真的是 {}（或空文件）时才说“只含 {}”。"""
+    try:
+        text = (Path(cfg) / "config.json").read_text()
+        data = json.loads(text or "{}")
+    except (OSError, ValueError):
+        data = None
+    if data == {}:
+        return "%s（只含 {}，不会弹钥匙串）" % cfg
+    return "%s：没有 credsStore/credHelpers（不会弹钥匙串）" % cfg
+
+
+def local_work_refs() -> Dict[str, List[str]]:
+    """local/pkgs/*/PKGBUILD 引用的 WORK 路径（$PSL_WORK/<路径>）→ 用到它的配方。没有 local/pkgs 时为空。
+
+    从配方本身读出来，这里不写死逆向源码树的布局。"""
+    refs: Dict[str, List[str]] = {}
+    d = C.DEVTOOLS / "local" / "pkgs"
+    if not d.is_dir():
+        return refs
+    for p in sorted(d.iterdir()):
+        try:
+            text = (p / "PKGBUILD").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for m in WORK_REF_RE.finditer(text):
+            rel = m.group(1).rstrip("/")
+            if rel and ".." not in rel.split("/"):
+                users = refs.setdefault(rel, [])
+                if p.name not in users:
+                    users.append(p.name)
+    return refs
 
 
 class Report:
@@ -85,18 +142,25 @@ def check_host(r: Report) -> None:
 
 
 def check_docker(r: Report) -> bool:
+    """docker 能用时返回 True。任何一个查询超时都记 FAIL 并返回 False（后面要用 docker 的检查跳过，不再一个个等超时）。"""
     if not C.have("docker"):
         return False
-    cfg = C.docker_config_dir()
-    r.ok("DOCKER_CONFIG", "%s（只含 {}，不会弹钥匙串）" % cfg)
-    cp = C.docker("version", "--format", "{{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}",
-                  check=False, capture=True, timeout=30)
+    r.ok("DOCKER_CONFIG", docker_config_note(C.docker_config_dir()))
+    cp, err = _docker("version", "--format", "{{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}")
+    if cp is None:
+        r.fail("docker 守护进程", "%s（Docker 还在启动，或者卡住了：等它就绪或重启 Docker 后再运行 psl doctor）" % err)
+        return False
     if cp.returncode != 0:
         r.fail("docker 守护进程", (cp.stderr or "").strip()[-300:] or "连不上")
         return False
     r.ok("docker 守护进程", cp.stdout.strip())
-    cp = C.docker("info", "--format", "{{.NCPU}} {{.MemTotal}} {{.Architecture}}", check=False, capture=True, timeout=30)
-    if cp.returncode == 0:
+    cp, err = _docker("info", "--format", "{{.NCPU}} {{.MemTotal}} {{.Architecture}}")
+    if cp is None:
+        r.fail("docker 资源", "%s（守护进程卡住了？）" % err)
+        return False
+    if cp.returncode != 0:
+        r.warn("docker 资源", "docker info 失败：%s" % ((cp.stderr or "").strip()[-300:] or "退出码 %d" % cp.returncode))
+    else:
         try:
             ncpu, mem, arch = cp.stdout.split()
             ncpu, mem = int(ncpu), int(mem)
@@ -110,7 +174,10 @@ def check_docker(r: Report) -> bool:
                 r.ok("docker 资源", detail)
         except ValueError:
             r.warn("docker 资源", cp.stdout.strip())
-    net = C.docker("network", "inspect", C.NETWORK, check=False, capture=True)
+    net, err = _docker("network", "inspect", C.NETWORK)
+    if net is None:
+        r.fail("docker 网络 " + C.NETWORK, err)
+        return False
     r.ok("docker 网络 " + C.NETWORK, "已存在" if net.returncode == 0 else "没有（第一次用时自动创建）")
     return True
 
@@ -140,9 +207,14 @@ def check_stagea(r: Report, docker_ok: bool) -> None:
 
 
 def check_images(r: Report) -> None:
-    if C.image_exists(C.SDK_IMAGE):
+    have, err = _image_exists(C.SDK_IMAGE)
+    if have is None:                       # 守护进程卡住了：记 FAIL，不再查后面的镜像
+        r.fail("SDK 镜像", err)
+        return
+    if have:
         # `docker image inspect .Size` 在 containerd 镜像存储下是压缩后的大小，会误导；用 image ls 的磁盘占用
-        size = C.docker("image", "ls", "--format", "{{.Size}}", C.SDK_IMAGE, check=False, capture=True).stdout.strip()
+        ls, _ = _docker("image", "ls", "--format", "{{.Size}}", C.SDK_IMAGE)
+        size = ls.stdout.strip() if ls is not None and ls.returncode == 0 else ""
         detail = "%s（磁盘占用 %s）" % (C.SDK_IMAGE, size.splitlines()[0] if size else "?")
         stale = None
         try:
@@ -159,7 +231,10 @@ def check_images(r: Report) -> None:
             r.ok("SDK 镜像", detail)
     else:
         r.warn("SDK 镜像", "没有 %s（psl sdk build）" % C.SDK_IMAGE)
-    if C.image_exists(C.EMU_IMAGE):
+    have, err = _image_exists(C.EMU_IMAGE)
+    if have is None:
+        r.fail("模拟器镜像", err)
+    elif have:
         r.ok("模拟器镜像", C.EMU_IMAGE)
     else:
         r.warn("模拟器镜像", "没有 %s（psl emu start 第一次运行时自动构建）" % C.EMU_IMAGE)
@@ -191,6 +266,30 @@ def check_repo(r: Report) -> None:
         r.ok("本地仓库 psl-local", "%d 个包，sha256 与数据库一致：%s" % (len(entries), ", ".join(sorted(entries))))
 
 
+def check_local_sources(r: Report) -> None:
+    """有 local/pkgs 的检出：local 配方从 WORK 复制的源码目录在不在。缺了只记 WARN：psl-local 里可能已经有
+    构建好的包，只是再构建这些 local 包会失败。没有 local/pkgs（公开检出）时不报这一项。"""
+    if not (C.DEVTOOLS / "local" / "pkgs").is_dir():
+        return
+    refs = local_work_refs()
+    if not refs:
+        return
+    missing: Dict[str, List[str]] = {}
+    for rel, users in sorted(refs.items()):
+        parts = rel.split("/")
+        for i in range(1, len(parts) + 1):          # 报第一个缺的上级目录：整个源码树都没有时只说它
+            head = "/".join(parts[:i])
+            if not (C.WORK / head).exists():
+                lst = missing.setdefault(head, [])
+                lst.extend(u for u in users if u not in lst)
+                break
+    if missing:
+        r.warn("local 包的源码", "%s 下缺少 %s：构建这些 local 包会失败（psl pkg build；psl-local 里已有的包不受影响）"
+               % (C.WORK, "；".join("%s/（%s 要用）" % (k, "、".join(v)) for k, v in sorted(missing.items()))))
+    else:
+        r.ok("local 包的源码", "%s 下有 %s" % (C.WORK, "、".join(k + "/" for k in sorted(refs))))
+
+
 def check_backends(r: Report) -> None:
     try:
         from psl import emu
@@ -215,6 +314,24 @@ def check_backends(r: Report) -> None:
     r.ok("模拟器后端", "%s；默认 %s" % (", ".join(detail) or "（无）", default))
 
 
+def probe_target(t, timeout: float = 8) -> Tuple[bool, str]:
+    """(SSH 可达, 不可达的原因)。target 模块提供 probe(t, timeout=…) → (可达, 原因) 时用它显示原因（例如 ssh 的
+    最后一行错误）；没有时退回 Target.reachable()，只有可达/不可达。"""
+    probe = getattr(T, "probe", None)
+    if callable(probe):
+        try:
+            res = probe(t, timeout=timeout)
+        except TypeError:                       # 签名对不上：当作没有 probe
+            res = None
+        except C.PslError as e:
+            return False, str(e)
+        if isinstance(res, tuple) and len(res) == 2:
+            return bool(res[0]), str(res[1] or "").strip()
+        if isinstance(res, bool):
+            return res, ""
+    return bool(t.reachable(timeout=timeout)), ""
+
+
 def check_targets(r: Report, probe: bool) -> None:
     targets = T.all_targets()
     if not targets:
@@ -225,11 +342,13 @@ def check_targets(r: Report, probe: bool) -> None:
         label = "目标 %s%s" % (name, "（默认）" if name == dflt else "")
         if not probe:
             r.ok(label, t.endpoint())
-        elif t.reachable(timeout=8):
+            continue
+        ok, why = probe_target(t, timeout=8)
+        if ok:
             r.ok(label, t.endpoint() + "，SSH 可达")
         else:
-            (r.warn if t.kind == "emu" else r.warn)(label, t.endpoint() + "，SSH 不可达"
-                                                    + ("（模拟器没在运行？psl emu start）" if t.kind == "emu" else ""))
+            r.warn(label, t.endpoint() + "，SSH 不可达" + ("：" + why if why else "")
+                   + ("（模拟器没在运行？psl emu start）" if t.kind == "emu" else ""))
 
 
 def check_usage(r: Report) -> None:
@@ -246,6 +365,7 @@ def run_checks(probe_targets: bool = False) -> Report:
     if docker_ok:
         check_images(r)
     check_repo(r)
+    check_local_sources(r)
     check_backends(r)
     check_targets(r, probe_targets)
     check_usage(r)

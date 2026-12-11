@@ -1,16 +1,9 @@
-[00:50:00] JOBS=4 volume=psl-stageb-qemu-services overlay=/stageb/qemu/wip/services/overlay-int
-[00:50:00] overlay: updated hw/misc/vivian/meson.build
-[00:50:00] overlay: updated hw/misc/vivian/mock/vivian-rpmsg-mock.c
-[00:50:00] overlay: updated hw/misc/vivian/vivian-lq.c
-[00:50:00] overlay: updated hw/misc/vivian/vivian-lq.h
-[00:50:00] overlay: updated hw/misc/vivian/vivian-rpmsg.c
-[00:50:00] overlay: updated hw/misc/vivian/vivian-rpmsg.h
-[00:50:00] overlay: updated hw/misc/vivian/vivian-rsc.c
-[00:50:00] overlay: updated hw/misc/vivian/vivian-rsc.h
-[00:50:00] overlay: updated hw/misc/vivian/vivian-vq.c
-[00:50:00] overlay: updated hw/misc/vivian/vivian-vq.h
-[00:50:00] patches: 2 applied (3 upstream files changed)
-[00:50:00] TIMING overlay+patches 0.1 s
+[00:57:40] JOBS=4 volume=psl-stageb-qemu-services overlay=/stageb/qemu/wip/services/overlay-int
+[00:57:40] overlay: removed hw/misc/vivian/svcmock/vivian-ipc-svcmock.c
+[00:57:40] overlay: removed hw/misc/vivian/svcmock/vivian-vspace-svcmock.c
+[00:57:40] overlay: updated hw/misc/vivian/meson.build
+[00:57:40] patches: 2 applied (3 upstream files changed)
+[00:57:40] TIMING overlay+patches 0.1 s
 ninja: Entering directory `/qemu-build/build'
 [0/1] Regenerating build files
 The Meson build system
@@ -493,7 +486,7 @@ qemu 11.1.4
     keycodemapdb                    : YES
 
   User defined options
-Cleaning... 1 files.
+Cleaning... 2 files.
     Native files                    : /qemu-build/build/config-meson.cross
     audio_drv_list                  : 
     auto_features                   : disabled
@@ -516,21 +509,16 @@ Cleaning... 1 files.
 Found ninja-1.12.1 at /usr/bin/ninja
 Running postconf script '/qemu-build/build/pyvenv/bin/python3 /qemu-build/src/qemu-11.1.4/scripts/symlink-install-tree.py'
 ninja: no work to do.
-[00:50:03] ninja -j4: pc-bios/dtb/bamboo.dtb pc-bios/dtb/canyonlands.dtb pc-bios/dtb/pegasos1.dtb pc-bios/dtb/pegasos2.dtb pc-bios/dtb/petalogix-ml605.dtb pc-bios/dtb/petalogix-s3adsp1800.dtb qemu-system-aarch64 trace/trace-events-all 
+[00:57:43] ninja -j4: pc-bios/dtb/bamboo.dtb pc-bios/dtb/canyonlands.dtb pc-bios/dtb/pegasos1.dtb pc-bios/dtb/pegasos2.dtb pc-bios/dtb/petalogix-ml605.dtb pc-bios/dtb/petalogix-s3adsp1800.dtb qemu-system-aarch64 trace/trace-events-all 
 ninja: Entering directory `/qemu-build/build'
-[1/11] Generating qemu-version.h with a custom command (wrapped by meson to capture output)
-[2/9] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-rpmsg.c.o
-[3/9] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-vq.c.o
-[4/9] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-ep.c.o
-[5/9] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-rsc.c.o
-[6/9] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-svc-tracking.c.o
-[7/9] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-literpc.c.o
-[8/9] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-lq.c.o
-[9/9] Linking target qemu-system-aarch64
-[00:50:04] TIMING build 4.0 s
-[00:50:04] TIMING install 0.2 s
+[1/6] Generating qemu-version.h with a custom command (wrapped by meson to capture output)
+[2/4] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-vspace.c.o
+[3/4] Compiling C object libsystem.a.p/hw_misc_vivian_vivian-ipc.c.o
+[4/4] Linking target qemu-system-aarch64
+[00:57:44] TIMING build 4.2 s
+[00:57:44] TIMING install 0.2 s
 QEMU emulator version 11.1.4
 name "vivian-ep", bus PCI, desc "Vivian co-processor PCIe endpoint (stage B model)"
-[00:50:04] OVERLAY /stageb/qemu/wip/services/overlay-int (36 files)
-[00:50:04] SIZE src=179M build=159M install=49M state=1M binary=36M
-[00:50:04] TIMING total 4.4 s
+[00:57:44] OVERLAY /stageb/qemu/wip/services/overlay-int (34 files)
+[00:57:44] SIZE src=179M build=160M install=49M state=1M binary=36M
+[00:57:44] TIMING total 4.6 s

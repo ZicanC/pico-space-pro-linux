@@ -1,0 +1,43 @@
+# p3-fix.sh 2026-12-11T11:16:45Z
+# MODEL_VERSION matches (tree ea10d38ff957bf9256a351cec68a9f44d845a241476b8acca1c4eb7513bebd53, binary dbf349d46a3d366c68c0a4eb69e7e8c29ef1f8668cb834b8c2a8b552de15f2f2 on psl-stageb-qemu)
+# compare.sh 84bf850e0653d81d  tnorm 1f77addac48fd38e  tdiff 20092214fbda0754  tdiff-allow 2785c1fb23a5eff8 (4 entries)  userspace-allow c8993a006cdd4f44
+# N12 rule O-2 (docs/p3-fixes.md section 7): batching counters with tdiff --batch-tolerance (semantic, strict, uncut); tolerated deltas listed as info
+NAME                   PAIR   SEMANTIC (verdict)                   STRICT    UNCUT (tdiff --no-cut)   DETERMINISM a/b/c
+scenario-static        a-b    PASS (IDENTICAL (streams: 13 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-static        a-c    PASS (IDENTICAL (streams: 13 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-static        b-c    PASS (IDENTICAL (streams: 13 compare) PASS      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-dl            a-b    PASS (IDENTICAL (streams: 13 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-dl            a-c    PASS (IDENTICAL (streams: 13 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-dl            b-c    PASS (IDENTICAL (streams: 13 compare) PASS      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-vendor        a-b    PASS (IDENTICAL (streams: 13 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+                              batching (info): ipc.d2c0 kick-word w=[0x1] a 18 / b 19; vq0 kick q=0 a 18 / b 19
+                              batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 19 / b 20; vq0 kick q=0 a 19 / b 20
+scenario-vendor        a-c    PASS (IDENTICAL (streams: 13 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+                              batching (info): ipc.d2c0 kick-word w=[0x1] a 18 / b 19; vq0 kick q=0 a 18 / b 19
+                              batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 19 / b 20; vq0 kick q=0 a 19 / b 20
+scenario-vendor        b-c    PASS (IDENTICAL (streams: 13 compare) PASS      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-vendor-sysext a-b    PASS (IDENTICAL (streams: 13 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-vendor-sysext a-c    PASS (IDENTICAL (streams: 13 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-vendor-sysext b-c    PASS (IDENTICAL (streams: 13 compare) PASS      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+abi-common             a-b    PASS (IDENTICAL (streams: 12 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+abi-common             a-c    PASS (IDENTICAL (streams: 12 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+abi-common             b-c    PASS (IDENTICAL (streams: 12 compare) PASS      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+cli                    a-b    PASS (IDENTICAL (streams: 11 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+cli                    a-c    PASS (IDENTICAL (streams: 11 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+cli                    b-c    PASS (IDENTICAL (streams: 11 compare) PASS      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-static-topo2  a-b    PASS (IDENTICAL (streams: 13 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-static-topo2  a-c    PASS (IDENTICAL (streams: 13 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+scenario-static-topo2  b-c    PASS (IDENTICAL (streams: 13 compare) PASS      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+abi-disruptive         a-b    PASS (IDENTICAL (streams: 12 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+                              userspace allow-list: applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+abi-disruptive         a-c    PASS (IDENTICAL (streams: 12 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+                              userspace allow-list: applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+abi-disruptive         b-c    PASS (IDENTICAL (streams: 12 compare) PASS      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+abi-exhaustive         a-b    PASS (IDENTICAL (streams: 12 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+                              batching (info): ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+                              batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 26 / b 25; vq0 kick q=0 a 26 / b 25
+abi-exhaustive         a-c    PASS (IDENTICAL (streams: 12 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+abi-exhaustive         b-c    PASS (IDENTICAL (streams: 12 compare) PASS      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+                              batching (info): ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+                              batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 25 / b 26; vq0 kick q=0 a 25 / b 26
+overall: PASS (semantic 27/27 PASS, uncut 27/27 IDENTICAL, strict b-c 9/9 PASS, determinism 27/27, batching tolerance used (info) in 4 of 27 pairs)

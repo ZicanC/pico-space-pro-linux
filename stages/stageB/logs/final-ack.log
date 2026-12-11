@@ -1,0 +1,127 @@
+# run-all.sh step ack 2026-12-11T13:06:58Z force=1
+# setup-ack.sh 2026-12-11T13:06:58Z
+tarball: android16-6.12.58_r00.tar.gz 254649722 bytes sha256 ef27bb0c364fd5f926399b2471d72c1332e72118f54691730d1edfa00d8421ac
+tree id 9d7e746931e984a911078180818795d7f4e88d62 verified (tag android16-6.12.58_r00 = commit bb362a4b5ee3881ccfd3a565d7560dee2c7155e6)
+RESULT: OK - every CRC recorded in the stock modules agrees with the recovered tables
+stock.config == IKCONFIG of the Image == stock-gki-6.12.58-android16.config
+patch already applied: 0001-stock-compat-make-THP_SWAP-selectable.patch
+patch already applied: 0002-stock-compat-vendor-struct-layouts.patch
+build tree up to date (stamp 1f80f09ab1d224460e8bac2397673397dc35a35934b44d265f9817ea656974e8)
+kernelrelease: 6.12.58-android16-6-maybe-dirty-4k
+Module.symvers: 14173 lines (recovered stock CRCs)
+== config difference: stock IKCONFIG (-) vs build tree (+)
+-ANDROID_BINDER_IPC_RUST m
++ASHMEM_C y
+-ASHMEM_RUST y
+ AS_VERSION 190001 -> 190107
+-BINDGEN_VERSION_TEXT "bindgen 0.69.5"
+-BLK_DEV_RUST_NULL n
++CC_HAS_COUNTED_BY y
+ CC_VERSION_TEXT "Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460)" -> "Debian clang version 19.1.7 (3+b1)"
+ CLANG_VERSION 190001 -> 190107
+-HAVE_CFI_ICALL_NORMALIZE_INTEGERS_RUSTC y
+-HAVE_RUST y
+ LLD_VERSION 190001 -> 190107
+ PAHOLE_VERSION 125 -> 130
+-RUST y
+-RUSTC_CLANG_LLVM_COMPATIBLE y
+ RUSTC_LLVM_MAJOR_VERSION 19 -> 0
+ RUSTC_LLVM_VERSION 190001 -> 0
+-RUSTC_SUPPORTS_ARM64 y
+ RUSTC_VERSION 108200 -> 0
+-RUSTC_VERSION_TEXT "rustc 1.82.0-dev (f6e511eec 2024-10-15) (Android Rust Toolchain version linux-12909517)"
+-RUST_BUILD_ASSERT_ALLOW n
+-RUST_DEBUG_ASSERTIONS n
+-RUST_FW_LOADER_ABSTRACTIONS n
+-RUST_INLINE_HELPERS y
+-RUST_IS_AVAILABLE y
+-RUST_OVERFLOW_CHECKS y
+-RUST_PHYLIB_ABSTRACTIONS n
+== toolchain
+Debian clang version 19.1.7 (3+b1)
+Debian LLD 19.1.7 (compatible with GNU linkers)
+vermagic expected: 6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64
+1.5G	/ack/src
+28M	/ack/out/stock
+# done 2026-12-11T13:06:59Z
+# build-stubs.sh 2026-12-11T13:06:59Z
+    CC [M]  /tmp/extmod/psl_ipc_logging_stub/psl_ipc_logging_stub.o
+    MODPOST /tmp/extmod/psl_ipc_logging_stub/Module.symvers
+    CC [M]  /tmp/extmod/psl_ipc_logging_stub/psl_ipc_logging_stub.mod.o
+    CC [M]  /tmp/extmod/psl_ipc_logging_stub/.module-common.o
+    LD [M]  /tmp/extmod/psl_ipc_logging_stub/psl_ipc_logging_stub.ko
+    BTF [M] /tmp/extmod/psl_ipc_logging_stub/psl_ipc_logging_stub.ko
+  Skipping BTF generation for /tmp/extmod/psl_ipc_logging_stub/psl_ipc_logging_stub.ko due to unavailability of vmlinux
+    MODPOST /tmp/extmod/psl_ipc_logging_stub/Module.symvers
+== psl_ipc_logging_stub.ko (name psl_ipc_logging_stub)
+  OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+  OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+  OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+  OK   signature      unsigned (as expected for out-of-tree modules)
+  OK   name           not a signed GKI module name
+  OK   imports        9/9 resolve with matching CRC and are permitted
+  OK   export         ipc_log_context_create replaces the export of stock module stock/qcom_ipc_logging: CRC 0x946a038b, stock importers expect 0x946a038b
+  OK   export         ipc_log_context_destroy replaces the export of stock module stock/qcom_ipc_logging: CRC 0x059e503c, stock importers expect 0x059e503c
+  OK   export         ipc_log_string replaces the export of stock module stock/qcom_ipc_logging: CRC 0x5feed93c, stock importers expect 0x5feed93c
+  OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+  OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+  OK   kcfi           cleanup_module id 0xe5c47d60, expected 0xe5c47d60 for _ZTSFvvE.normalized
+  OK   kcfi           init_module id 0x6fbb3035, expected 0x6fbb3035 for _ZTSFu3i32vE.normalized
+RESULT: OK (0 failures)
+build-ext-module.sh: OK -> /stageb/out/modbuild/stubs/psl_ipc_logging_stub
+# --stock-crc: natural vs stock CRC of the exports
+  ipc_log_context_create               natural 0x946a038b == stock 0x946a038b (stock/qcom_ipc_logging)  natural CRC matches
+  ipc_log_context_destroy              natural 0x059e503c == stock 0x059e503c (stock/qcom_ipc_logging)  natural CRC matches
+  ipc_log_string                       natural 0x5feed93c == stock 0x5feed93c (stock/qcom_ipc_logging)  natural CRC matches
+crc_override: 0 CRC(s) replaced, 3 matched naturally
+    CC [M]  /tmp/extmod/psl_msm_pcie_stub/psl_msm_pcie_stub.o
+    MODPOST /tmp/extmod/psl_msm_pcie_stub/Module.symvers
+    CC [M]  /tmp/extmod/psl_msm_pcie_stub/psl_msm_pcie_stub.mod.o
+    CC [M]  /tmp/extmod/psl_msm_pcie_stub/.module-common.o
+    LD [M]  /tmp/extmod/psl_msm_pcie_stub/psl_msm_pcie_stub.ko
+    BTF [M] /tmp/extmod/psl_msm_pcie_stub/psl_msm_pcie_stub.ko
+  Skipping BTF generation for /tmp/extmod/psl_msm_pcie_stub/psl_msm_pcie_stub.ko due to unavailability of vmlinux
+    MODPOST /tmp/extmod/psl_msm_pcie_stub/Module.symvers
+    CC [M]  /tmp/extmod/psl_msm_pcie_stub/psl_msm_pcie_stub.mod.o
+    LD [M]  /tmp/extmod/psl_msm_pcie_stub/psl_msm_pcie_stub.ko
+    BTF [M] /tmp/extmod/psl_msm_pcie_stub/psl_msm_pcie_stub.ko
+  Skipping BTF generation for /tmp/extmod/psl_msm_pcie_stub/psl_msm_pcie_stub.ko due to unavailability of vmlinux
+== psl_msm_pcie_stub.ko (name psl_msm_pcie_stub)
+  OK   vermagic       '6.12.58-android16-6-maybe-dirty-4k SMP preempt mod_unload modversions aarch64'
+  OK   this_module    size 0x640 align 64 init@0x188 exit@0x5f8 (stock: 0x640 64 0x188 0x5f8)
+  OK   gnu.property   040000001000000005000000474e5500000000c0040000000200000000000000
+  OK   signature      unsigned (as expected for out-of-tree modules)
+  OK   name           not a signed GKI module name
+  OK   imports        15/15 resolve with matching CRC and are permitted
+  OK   export         msm_pcie_config_access replaces the export of stock module stock/pci_msm_drv: CRC 0x3b0f26fa, stock importers expect 0x3b0f26fa
+  OK   export         msm_pcie_deregister_event replaces the export of stock module stock/pci_msm_drv: CRC 0x7eabc06f, stock importers expect 0x7eabc06f
+  OK   export         msm_pcie_do_recovery replaces the export of stock module stock/pci_msm_drv: CRC 0x36286860, stock importers expect 0x36286860
+  OK   export         msm_pcie_err_handler_register replaces the export of stock module stock/pci_msm_drv: CRC 0xa10e827c, stock importers expect 0xa10e827c
+  OK   export         msm_pcie_err_handler_unregister replaces the export of stock module stock/pci_msm_drv: CRC 0x5c54a68b, stock importers expect 0x5c54a68b
+  OK   export         msm_pcie_get_link_status replaces the export of stock module stock/pci_msm_drv: CRC 0xdac9fc43, stock importers expect 0xdac9fc43
+  OK   export         msm_pcie_pm_control replaces the export of stock module stock/pci_msm_drv: CRC 0x5df79c99, stock importers expect 0x5df79c99
+  OK   export         msm_pcie_register_event replaces the export of stock module stock/pci_msm_drv: CRC 0x7eabc06f, stock importers expect 0x7eabc06f
+  OK   export         msm_pcie_remove_ep replaces the export of stock module stock/pci_msm_drv: CRC 0x5c0037fa, stock importers expect 0x5c0037fa
+  OK   export         msm_pcie_rescan_ep replaces the export of stock module stock/pci_msm_drv: CRC 0x5c0037fa, stock importers expect 0x5c0037fa
+  OK   kcfi           init_module id 0x6fbb3035 (stock copro_pcie.ko: 0x6fbb3035)
+  OK   kcfi           cleanup_module id 0xe5c47d60 (stock copro_pcie.ko: 0xe5c47d60)
+  OK   kcfi           cleanup_module id 0xe5c47d60, expected 0xe5c47d60 for _ZTSFvvE.normalized
+  OK   kcfi           init_module id 0x6fbb3035, expected 0x6fbb3035 for _ZTSFu3i32vE.normalized
+  OK   kcfi           psl_inject_write id 0xc3d43b4d, expected 0xc3d43b4d for _ZTSFu3i64P4filePKu2u8u3u64PS_E.normalized
+  OK   kcfi           psl_regs_open id 0x9829071d, expected 0x9829071d for _ZTSFu3i32P5inodeP4fileE.normalized
+  OK   kcfi           psl_regs_show id 0x433f470f, expected 0x433f470f for _ZTSFu3i32P8seq_filePvE.normalized
+RESULT: OK (0 failures)
+build-ext-module.sh: OK -> /stageb/out/modbuild/stubs/psl_msm_pcie_stub
+# --stock-crc: natural vs stock CRC of the exports
+  msm_pcie_config_access               natural 0x9545febc != stock 0x3b0f26fa (stock/pci_msm_drv)  -> stock CRC
+  msm_pcie_register_event              natural 0x56586c8d != stock 0x7eabc06f (stock/pci_msm_drv)  -> stock CRC
+  msm_pcie_deregister_event            natural 0x56586c8d != stock 0x7eabc06f (stock/pci_msm_drv)  -> stock CRC
+  msm_pcie_remove_ep                   natural 0xaf889c98 != stock 0x5c0037fa (stock/pci_msm_drv)  -> stock CRC
+  msm_pcie_get_link_status             natural 0x5a9f5f0a != stock 0xdac9fc43 (stock/pci_msm_drv)  -> stock CRC
+  msm_pcie_do_recovery                 natural 0x79073e5c != stock 0x36286860 (stock/pci_msm_drv)  -> stock CRC
+  msm_pcie_rescan_ep                   natural 0xaf889c98 != stock 0x5c0037fa (stock/pci_msm_drv)  -> stock CRC
+  msm_pcie_pm_control                  natural 0x4816a59c != stock 0x5df79c99 (stock/pci_msm_drv)  -> stock CRC
+  msm_pcie_err_handler_unregister      natural 0x9ce48fb9 != stock 0x5c54a68b (stock/pci_msm_drv)  -> stock CRC
+  msm_pcie_err_handler_register        natural 0x2f02449c != stock 0xa10e827c (stock/pci_msm_drv)  -> stock CRC
+crc_override: 10 CRC(s) replaced, 0 matched naturally
+detail: ACK tree ready; stubs rebuilt (byte-identical to the previous build)

@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import http.server
 import io
 import os
@@ -57,14 +59,30 @@ def local_repo_db() -> Optional[Path]:
 
 
 class _DbIndex:
-    """锁定数据库里 文件名 → sha256 的索引（只在需要补下载时才解析）。"""
+    """锁定数据库里 文件名 → sha256、文件名 → 签名（%PGPSIG%，base64）的索引（只在需要时才解析）。"""
 
     def __init__(self, db: Path):
         self.db = db
         self._idx: Optional[Dict[str, str]] = None
+        self._sig: Dict[str, str] = {}
         self._lock = threading.Lock()
 
     def sha256(self, filename: str) -> Optional[str]:
+        self._load()
+        return (self._idx or {}).get(filename)
+
+    def pgpsig(self, filename: str) -> Optional[bytes]:
+        """包文件的分离签名（数据库里的 %PGPSIG%，解码后就是 <包>.sig 的内容）；没有时 None。"""
+        self._load()
+        b64 = self._sig.get(filename)
+        if not b64:
+            return None
+        try:
+            return base64.b64decode(b64, validate=True)
+        except (ValueError, binascii.Error):
+            return None
+
+    def _load(self) -> None:
         with self._lock:
             if self._idx is None:
                 self._idx = {}
@@ -87,7 +105,9 @@ class _DbIndex:
                         sha = (fields.get("SHA256SUM") or [None])[0]
                         if fn and sha:
                             self._idx[fn] = sha
-            return self._idx.get(filename)
+                        sig = "".join(fields.get("PGPSIG") or [])
+                        if fn and sig:
+                            self._sig[fn] = sig
 
 
 class RepoServer:
@@ -127,9 +147,27 @@ class RepoServer:
             p = d / name
             if p.exists():
                 return p
-        if self.online and not name.endswith(".sig"):
+        if name.endswith(".sig"):
+            # pacman（SigLevel = Required）总会另外请求 <包>.sig。缓存里没有时（例如干净检出、包是刚补下载的）
+            # 用锁定数据库里的 %PGPSIG% 写出来：不用联网，内容就是 pacman 要用 keyring 校验的那份签名
+            return self._sig_from_db(repo, name)
+        if self.online:
             return self._download(repo, name)
+        self.stats["missing"].append("%s/%s（缓存里没有；--offline 不补下载）" % (repo, name))
         return None
+
+    def _sig_from_db(self, repo: str, name: str) -> Optional[Path]:
+        data = self.index[repo].pgpsig(name[:-len(".sig")])
+        if not data:
+            self.stats["missing"].append("%s/%s（锁定数据库里没有这个包的签名）" % (repo, name))
+            return None
+        dst = C.PKG_CACHE / name
+        with self._dl_lock:
+            if not dst.exists():
+                tmp = dst.with_name(dst.name + ".part-psl")
+                tmp.write_bytes(data)
+                os.replace(tmp, dst)
+        return dst
 
     def _download(self, repo: str, name: str) -> Optional[Path]:
         sha = self.index[repo].sha256(name)

@@ -27,7 +27,10 @@
  *          none) through vivian_msi() inside the MMIO callback, then
  *          vivian_ipc_ap_message().
  *          With ipc-stall on: SEND stays 1, no MSI, no delivery, only
- *          "S ipc.d<d>c<c> ipc-stalled d= c=".
+ *          "S ipc.d<d>c<c> ipc-stalled d= c=". P3: at "ipc-stall off" each
+ *          doorbell swallowed this way whose SEND is still 1 (link up) is
+ *          delivered as above, after "S ipc.d<d>c<c> ipc-stall-resume d= c="
+ *          (cleared at link down / reset without delivery).
  *   other  store, "X ipc.d<d>c<c> ipc-unexpected-send d= c= v="
  * V->AP (domain 4): FIFO per channel (depth 64); one message in flight:
  *   DR0..DR6 := words (unused 0), SEND := 1, log

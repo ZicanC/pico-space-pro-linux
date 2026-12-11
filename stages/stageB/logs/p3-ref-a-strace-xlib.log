@@ -1,0 +1,33 @@
+# P3 ref-a: strace masking decision, vendor bionic (scenario-vendor) vs pico-copro dl (scenario-dl), config a, 2026-12-11T02:33:57Z
+# inputs: out/p3/a/scenario-vendor/strace.norm sha256 9b6861ee5b296cde, out/p3/a/scenario-dl/strace.norm sha256 b85b9aeb1cd83822; mask: qemu/test/p3/strace-xlib-mask.py sha256 ca380c916b3403c8
+## driver.out vendor vs dl:
+IDENTICAL
+## unmasked strace.norm diff (changed lines):
+193
+## unmasked: openat flag pairs (vendor | pico-copro dl):
+   6 openat("/dev/literpcN", 0x2)|   6 openat("/dev/literpcN", 0x80002)
+   6 openat("/dev/literpc_ctrl0", 0x2)|   6 openat("/dev/literpc_ctrl0", 0x80002)
+   1 openat("/dev/lq", 0x2)|   2 openat("/dev/lq", 0x80002)
+   1 openat("/dev/lq", 0x80002)|   6 openat("/sys/class/literpc/", 0x84800)
+   6 openat("/sys/class/literpc/", 0x84000)|  12 openat("/sys/class/literpc/literpc_ctrl0", 0x84800)
+  12 openat("/sys/class/literpc/literpc_ctrl0", 0x84000)|   7 openat("/sys/class/literpc/literpc_ctrl0/device/name", 0x80000)
+   6 openat("/sys/class/literpc/literpc_ctrl0/device/name", 0)|  26 openat("/sys/class/literpc/literpc_ctrl0/literpcN/ept_name", 0x80000)
+   1 openat("/sys/class/literpc/literpc_ctrl0/device/name", 0x80000)|   2 openat("<LQ_STATE_CTL>", 0x80001)
+  26 openat("/sys/class/literpc/literpc_ctrl0/literpcN/ept_name", 0)|   2 openat("<STALL_CTL>", 0x80001)
+   2 openat("<LQ_STATE_CTL>", 0x80001)|
+   2 openat("<STALL_CTL>", 0x80001)|
+## unmasked diff, lines other than openat flags / sysfs read counts:
+> ppoll([</dev/literpc2> events=0x1]) = 1 [</dev/literpc2> revents=0x1]
+< read(</dev/literpc2>, PTR, 1016) = -1 EPIPE
+> ppoll([</dev/literpc2> events=0x1]) = 1 [</dev/literpc2> revents=0x8]
+strace-xlib-mask: out/p3/a/scenario-vendor/strace.norm: X1 openat flags masked=24, X2 sysfs read count masked=33, X3 end of receive loop -> ENDPOINT-DESTROYED=1, X3 wait-before-read ppoll dropped=13
+strace-xlib-mask: out/p3/a/scenario-dl/strace.norm: X1 openat flags masked=69, X2 sysfs read count masked=33, X3 end of receive loop -> ENDPOINT-DESTROYED=1, X3 wait-before-read ppoll dropped=14
+strace-xlib-mask: out/p3/a/scenario-static/strace.norm: X1 openat flags masked=69, X2 sysfs read count masked=33, X3 end of receive loop -> ENDPOINT-DESTROYED=1, X3 wait-before-read ppoll dropped=14
+## masked vendor vs dl:
+IDENTICAL (256 lines)
+## masked static vs dl (program path in endpoint names differs by design: /proc/self/exe):
+IDENTICAL after program-name substitution
+## same library across reruns (unmasked strace.norm):
+scenario-vendor: rerun IDENTICAL
+scenario-dl: rerun IDENTICAL
+scenario-static: rerun IDENTICAL

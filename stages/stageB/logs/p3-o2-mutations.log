@@ -1,0 +1,61 @@
+# selftest-mutations.py: base out/p3/b/<name> (mutated copy) vs out/p3/a/<name>; verdict = difftest/compare.sh --pair a-b (semantic)
+
+M01-dup-apinst               scenario-static  compare.sh=FAIL  expected=FAIL ok | AP-instance command 0x22231308 sent twice back-to-back (2nd tx + lq ap-instance + rx inserted)
+                               transcript       DIFFERENT (2 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M02-dup-rpmsg-frame          scenario-static  compare.sh=FAIL  expected=FAIL ok | name-service lookup rpmsg (a2v to 0x0) delivered twice, identical frame, no reply in between
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M03-dup-lookup+reply         scenario-static  compare.sh=FAIL  expected=FAIL ok | name-service lookup + ns + reply repeated (period-3 block)
+                               transcript       DIFFERENT (3 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M04-dup-trk                  scenario-static  compare.sh=FAIL  expected=FAIL ok | tracking START command decoded twice consecutively (duplicate a2v without reply in between)
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M05-drop-ipc-ack             scenario-static  compare.sh=FAIL  expected=FAIL ok | AP never acks one register-mode (4,2) message (ipc-ack record removed)
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- count ipc.d4c2 ipc-ack: a 3, b 1
+M06-drop-kick                scenario-static  compare.sh=PASS  expected=PASS ok | one vq0 kick missing  [by design: N12 batching tolerance (O-2): one vq0 kick less is indistinguishable from valid kick coalescing (limitation; 3 missing: M25 FAIL)]
+                               batching (info)  1 tolerated: vq0 kick q=0 a 19 / b 18
+M07-extra-kicks              scenario-static  compare.sh=FAIL  expected=FAIL ok | 5 spurious extra vq0 kicks
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- count vq0 kick q=0: a 19, b 24 [batching class, beyond the tolerance 1]
+M08-drop-msi+notify          scenario-static  compare.sh=PASS  expected=PASS ok | one MSI 11 + vq0 notify missing  [by design: N12 batching tolerance (O-2): one MSI 11 + vq0 notify less is indistinguishable from valid notification coalescing (limitation)]
+                               batching (info)  2 tolerated: pci msi v=11 a 19 / b 18; vq0 notify q=0 a 18 / b 17
+M09-v11-never-unmasked       scenario-static  compare.sh=PASS  expected=PASS ok | vector 11 never unmasked (all msi-mask v=11 m=0 records removed)  [by design: N7: the pci.mask stream is not compared (stock masks vector 11 one extra time)]
+M10-mode-reg-in-mem          scenario-static  compare.sh=PASS  expected=PASS ok | 2nd AP-instance command sent in register mode while the channel is in memory mode  [by design: N8: mode= is a transport detail (D6: stock sends in register mode)]
+M11-outbound-iatu-write      scenario-static  compare.sh=FAIL  expected=FAIL ok | driver programs an OUTBOUND iATU region (store-only on the model) with a bogus address
+                               transcript       DIFFERENT (2 difference(s); streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M12-store-mbx-write          scenario-static  compare.sh=FAIL  expected=FAIL ok | driver writes a store-only mailbox register (c4.DSET) that stock writes too
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M13-apinst-not-recreated     scenario-static  compare.sh=FAIL  expected=FAIL ok | AP instance NOT re-created after LQ offline/online (2nd tx / lq ap-instance / rx removed)
+                               transcript       DIFFERENT (3 difference(s); streams: 13 compared, 11 identical, 2 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M14-apinst-lipc-only-dropped scenario-static  compare.sh=FAIL  expected=FAIL ok | 2nd AP-instance tx/rx removed from the lipc stream only (lq record kept)
+                               transcript       DIFFERENT (2 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M15-apinst-late              scenario-static  compare.sh=FAIL  expected=FAIL ok | 1st AP instance created only after rpmsg channels are up (moved before the drv_echo call hook)
+                               transcript       DIFFERENT (2 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M16-seqno                    scenario-static  compare.sh=FAIL  expected=FAIL ok | LiteRPC seqno byte changed (by design N14)
+                               transcript       DIFFERENT (20 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M17-payload-byte             scenario-static  compare.sh=FAIL  expected=FAIL ok | one rpmsg payload byte changed (sanity)
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M18-drop-hs-ready            scenario-static  compare.sh=FAIL  expected=FAIL ok | handshake never reaches ready (sanity)
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 12 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M19-add-X                    scenario-static  compare.sh=FAIL  expected=FAIL ok | class-X diagnostic added (sanity)
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+M20-ready-after-29.95s       abi-common       compare.sh=FAIL  expected=FAIL ok | devices became ready only after 29.95 s (timeout 30 s) instead of < 1 s
+                               latency          OUT OF BOUND (1 of 2 values)
+M21-ready-after-29.95s-cli   cli              compare.sh=FAIL  expected=FAIL ok | devices became ready only after 29.95 s (timeout 30 s) instead of < 1 s
+                               latency          OUT OF BOUND (2 of 2 values)
+M22-module-load-failed       abi-common       compare.sh=FAIL  expected=FAIL ok | one module failed to load (psl-init: done ... failed=1), all results unchanged
+                               boot             ok / FAIL (see section 1)
+M23-env-no-lq-module         abi-common       compare.sh=PASS  expected=PASS ok | ENV module list lacks psl_litequeue (by design U1: info only)  [by design: U1: the ENV section is configuration identity, info only]
+M24-pose-1ms-late            cli              compare.sh=FAIL  expected=FAIL ok | 10th pose 1 ms late (sanity, U5)
+                               stdout           DIFFERENT (2 lines)
+                               cli              DIFFERENT (2 lines)
+M25-drop-3-kicks             scenario-static  compare.sh=FAIL  expected=FAIL ok | three vq0 kicks missing (beyond the batching tolerance max(1, 5 %))
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- count vq0 kick q=0: a 19, b 16 [batching class, beyond the tolerance 1]
+M26-drop-vq-used             scenario-static  compare.sh=FAIL  expected=FAIL ok | one vq0 vq-used missing (a received buffer never returned: per buffer, exact)
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- count vq0 vq-used q=0: a 18, b 17
+M27-drop-vq1-kick            scenario-static  compare.sh=FAIL  expected=FAIL ok | one vq1 kick missing (a sent message never signalled: per message, exact)
+                               transcript       DIFFERENT (1 difference(s); streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+                               --- count vq1 kick q=1: a 19, b 18
+
+RESULT: 27/27 cases as expected

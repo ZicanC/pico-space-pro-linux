@@ -1,11 +1,11 @@
-# bringup run p1-userspace-a-cli (stock)  2026-12-11T00:48:48Z
+# bringup run p1-userspace-a-cli (stock)  2026-12-11T00:56:20Z
 # runner: stock/bringup/run-stock.sh (lib.sh sha256 08b4c493ca82c122)
 # kernel: /fw/boot/boot/kernel sha256 7613a243c4aee551
 # dtb: /stageb/out/dts/virt-copro-smp1.dtb sha256 bbe3515bd10e3185
 # initramfs: /stageb/out/userspace/work/p1-userspace-a-cli/initramfs.cpio.gz wrote /stageb/out/userspace/work/p1-userspace-a-cli/initramfs.cpio.gz (2895350 bytes, sha256 55efa46d3e8e1b43, 14 modules, payload: /stageb/out/userspace/payload/cli, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
 # modules: 14 (/stageb/out/userspace/work/p1-userspace-a-cli/modules.list)
 # payload: out/userspace/payload/cli  transcript: /stageb/out/userspace/work/p1-userspace-a-cli/p1-userspace-a-cli.transcript
-# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 2a3fb738783e4a20 built 2026-12-11T00:46:27Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 75211750359f3903 built 2026-12-11T00:50:31Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
 # cmd: qemu-system-aarch64 -M virt,gic-version=3 -cpu max -smp 1 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /fw/boot/boot/kernel -initrd /stageb/out/userspace/work/p1-userspace-a-cli/initramfs.cpio.gz -dtb /stageb/out/dts/virt-copro-smp1.dtb -append 'console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps psl.ut.wait=120 psl.ut.variant=static psl.ut.strace=1' -icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm -device vivian-ep,bus=pcie.0,addr=0x2,transcript=/stageb/out/userspace/work/p1-userspace-a-cli/p1-userspace-a-cli.transcript
 [    0.000000][    T0] (0)[0|swapper]Booting Linux on physical CPU 0x0000000000 [0x000f0510]
 [    0.000000][    T0] (0)[0|swapper]Linux version 6.12.58-android16-6-maybe-dirty-4k (kleaf@build-host) (Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460), LLD 19.0.1) #1 SMP PREEMPT Thu Dec  3 18:23:42 UTC 2026
@@ -472,22 +472,26 @@ psl-init: insmod 11 copro_liteipc.ko rc=0 OK
 [    2.331637][    T9] [00:00:02](0)[9|kworker/0:0]copro_buffer_alloc: litequeue: allocate pci buffer from [cma], requested by [lq_set_online_work [copro_litequeue]] size: 0x1000000 va: 0xffffff807dd00000 pa: 0xbdd00000 iova: 0xbdd00000
 [    2.331753][    T9] [00:00:02](0)[9|kworker/0:0][litequeue] INFO: lq command: mem_ptr_low=0xbdd00000, mem_ptr_high=0x0, mem_size=1024, ctrl=0x800020
 [    2.331788][    T9] [00:00:02](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: 0, retry_count:50
-[    2.332286][  T241] [00:00:02](0)[241|kmodload][STARTUP.Kernel.ModuleLoad] copro_litequeue Load! 
+[    2.331819][    T9] [00:00:02](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[    2.332312][  T241] [00:00:02](0)[241|kmodload][STARTUP.Kernel.ModuleLoad] copro_litequeue Load! 
 psl-init: insmod 12 copro_litequeue.ko rc=0 OK
-[    2.474397][    T1] [00:00:02](0)[1|init]psl-init: >>> insmod 13 copro_virtio.ko 
-[    2.483155][  T251] [00:00:02](0)[251|kmodload]copro_virtio: platform data is NULL.
-[    2.483181][  T251] [00:00:02](0)[251|kmodload]copro_pci_msi_request: [copro] request virq 31
-[    2.483404][  T251] [00:00:02](0)[251|kmodload]copro_virtio: rsc_tbl_ready irq registered.
-[    2.483607][  T251] [00:00:02](0)[251|kmodload]copro_virtio: copro_virtio init success!
-[    2.483716][  T251] [00:00:02](0)[251|kmodload][STARTUP.Kernel.ModuleLoad] copro_virtio Load! 
+[    2.474428][    T1] [00:00:02](0)[1|init]psl-init: >>> insmod 13 copro_virtio.ko 
+[    2.483197][  T251] [00:00:02](0)[251|kmodload]copro_virtio: platform data is NULL.
+[    2.483222][  T251] [00:00:02](0)[251|kmodload]copro_pci_msi_request: [copro] request virq 31
+[    2.483445][  T251] [00:00:02](0)[251|kmodload]copro_virtio: rsc_tbl_ready irq registered.
+[    2.483649][  T251] [00:00:02](0)[251|kmodload]copro_virtio: copro_virtio init success!
+[    2.483757][  T251] [00:00:02](0)[251|kmodload][STARTUP.Kernel.ModuleLoad] copro_virtio Load! 
 psl-init: insmod 13 copro_virtio.ko rc=0 OK
-[    2.625889][    T1] [00:00:02](0)[1|init]psl-init: >>> insmod 14 psl_copro_testctl.ko 
-[    2.634307][  T261] [00:00:02](0)[261|kmodload]psl_copro_testctl: ready (stock stack, stock target)
-[    2.634411][  T261] [00:00:02](0)[261|kmodload][STARTUP.Kernel.ModuleLoad] psl_copro_testctl Load! 
+[    2.625936][    T1] [00:00:02](0)[1|init]psl-init: >>> insmod 14 psl_copro_testctl.ko 
+[    2.634362][  T261] [00:00:02](0)[261|kmodload]psl_copro_testctl: ready (stock stack, stock target)
+[    2.634467][  T261] [00:00:02](0)[261|kmodload][STARTUP.Kernel.ModuleLoad] psl_copro_testctl Load! 
+[    2.681519][    C0] [00:00:02](0)[0|swapper/0]copro_liteipc:liteipc_init_msgcb:828: [liteipc] INFO: liteipc_init_msgcb[msg_id 0x2223130a] get state 2 
+[    2.691519][    C0] [00:00:02](0)[0|swapper/0]copro_liteipc:liteipc_init_msgcb:828: [liteipc] INFO: liteipc_init_msgcb[msg_id 0x2223130a] get state 3 
+[    2.691608][  T232] [00:00:02](0)[232|ipc_handshake_t]copro_liteipc:copro_ipc_mem_handshake_thread:964: [liteipc] WARN: ipc mem mode handshake successfully
 psl-init: insmod 14 psl_copro_testctl.ko rc=0 OK
 psl-init: modules: 14 tried, 14 ok, 0 failed
 psl-init: running /payload/run.sh
-[    2.793239][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
+[    2.793286][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
 -----BEGIN PSL PAYLOAD-----
 -----BEGIN PSL UT ENV-----
 payload=cli
@@ -513,192 +517,242 @@ ut: sha256 ENV 8e361ec3cc28ec43a1a02b5fd6f7db7edc4dea148d6751f37dcee01b7713a932 
 rc=0
 -----END PSL UT TEST-HOST-----
 ut: sha256 TEST-HOST 9a4de741fd3a7a6ec93f75d06e4400cd2bd1fd17c36c8fb1669dc99ad48d5a2a 27
-[    3.361610][    T9] [00:00:03](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[    3.361647][    T9] [00:00:03](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[    3.873609][    T9] [00:00:03](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:49
-[    4.897610][    T9] [00:00:04](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[    4.897647][    T9] [00:00:04](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[    5.409611][    T9] [00:00:04](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:48
-[    6.433609][    T9] [00:00:06](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[    6.433646][    T9] [00:00:06](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[    6.945609][    T9] [00:00:06](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:47
-[    7.969609][    T9] [00:00:07](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[    7.969646][    T9] [00:00:07](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[    8.481609][    T9] [00:00:07](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:46
-[    9.505609][    T9] [00:00:09](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[    9.505646][    T9] [00:00:09](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   10.017605][    T9] [00:00:09](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:45
-[   11.041610][    T9] [00:00:11](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   11.041647][    T9] [00:00:11](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   11.553610][    T9] [00:00:11](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:44
-[   12.577605][    T9] [00:00:12](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   12.577642][    T9] [00:00:12](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   13.089610][    T9] [00:00:12](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:43
-[   14.113611][    T9] [00:00:14](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   14.113648][    T9] [00:00:14](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   14.625609][    T9] [00:00:14](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:42
-[   15.649610][    T9] [00:00:15](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   15.649647][    T9] [00:00:15](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   16.161610][    T9] [00:00:15](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:41
-[   17.185609][    T9] [00:00:17](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   17.185646][    T9] [00:00:17](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   17.697609][    T9] [00:00:17](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:40
-[   18.721610][    T9] [00:00:18](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   18.721646][    T9] [00:00:18](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   19.233609][    T9] [00:00:18](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:39
-[   20.257609][    T9] [00:00:20](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   20.257646][    T9] [00:00:20](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   20.769610][    T9] [00:00:20](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:38
-[   21.793596][    T9] [00:00:21](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   21.793633][    T9] [00:00:21](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   22.305596][    T9] [00:00:21](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:37
-[   23.329714][    T9] [00:00:23](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   23.329750][    T9] [00:00:23](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   23.841604][    T9] [00:00:23](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:36
-[   24.865596][    T9] [00:00:24](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   24.865632][    T9] [00:00:24](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   25.377596][    T9] [00:00:24](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:35
-[   26.401596][    T9] [00:00:26](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   26.401633][    T9] [00:00:26](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   26.913599][    T9] [00:00:26](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:34
-[   27.937596][    T9] [00:00:27](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   27.937633][    T9] [00:00:27](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   28.449595][    T9] [00:00:27](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:33
-[   29.473597][    T9] [00:00:29](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   29.473634][    T9] [00:00:29](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   29.985597][    T9] [00:00:29](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:32
-[   31.009596][    T9] [00:00:31](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   31.009632][    T9] [00:00:31](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   31.521597][    T9] [00:00:31](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:31
-[   32.545597][    T9] [00:00:32](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   32.545634][    T9] [00:00:32](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   33.057596][    T9] [00:00:32](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:30
-[   34.081596][    T9] [00:00:34](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   34.081633][    T9] [00:00:34](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   34.593597][    T9] [00:00:34](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:29
-[   35.617597][    T9] [00:00:35](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   35.617633][    T9] [00:00:35](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   36.129595][    T9] [00:00:35](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:28
-[   37.153597][    T9] [00:00:37](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   37.153633][    T9] [00:00:37](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   37.665597][    T9] [00:00:37](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:27
-[   38.689596][    T9] [00:00:38](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   38.689632][    T9] [00:00:38](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   39.201660][    T9] [00:00:38](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:26
-[   40.225597][    T9] [00:00:40](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   40.225634][    T9] [00:00:40](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   40.737597][    T9] [00:00:40](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:25
-[   41.761597][    T9] [00:00:41](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   41.761634][    T9] [00:00:41](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   42.273597][    T9] [00:00:41](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:24
-[   43.297597][    T9] [00:00:43](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   43.297634][    T9] [00:00:43](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   43.809595][    T9] [00:00:43](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:23
-[   44.833599][    T9] [00:00:44](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   44.833636][    T9] [00:00:44](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   45.345597][    T9] [00:00:44](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:22
-[   46.369596][    T9] [00:00:46](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   46.369632][    T9] [00:00:46](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   46.881605][    T9] [00:00:46](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:21
-[   47.905597][    T9] [00:00:47](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   47.905633][    T9] [00:00:47](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   48.417596][    T9] [00:00:47](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:20
-[   49.441598][    T9] [00:00:49](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   49.441634][    T9] [00:00:49](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   49.953596][    T9] [00:00:49](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:19
-[   50.977596][    T9] [00:00:50](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   50.977632][    T9] [00:00:50](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   51.489596][    T9] [00:00:50](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:18
-[   52.513597][    T9] [00:00:52](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   52.513633][    T9] [00:00:52](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   53.025597][    T9] [00:00:52](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:17
-[   54.049596][    T9] [00:00:54](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   54.049633][    T9] [00:00:54](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   54.561596][    T9] [00:00:54](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:16
-[   55.585596][    T9] [00:00:55](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   55.585633][    T9] [00:00:55](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   56.097596][    T9] [00:00:55](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:15
-[   57.121597][    T9] [00:00:57](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   57.121634][    T9] [00:00:57](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   57.633597][    T9] [00:00:57](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:14
-[   58.657596][    T9] [00:00:58](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   58.657633][    T9] [00:00:58](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   59.169595][    T9] [00:00:58](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:13
-[   60.193603][    T9] [00:01:00](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   60.193639][    T9] [00:01:00](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   60.705596][    T9] [00:01:00](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:12
-[   61.729597][    T9] [00:01:01](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   61.729634][    T9] [00:01:01](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   62.241596][    T9] [00:01:01](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:11
-[   63.265596][    T9] [00:01:03](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   63.265633][    T9] [00:01:03](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   63.777596][    T9] [00:01:03](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:10
-[   64.801597][    T9] [00:01:04](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   64.801634][    T9] [00:01:04](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   65.313597][    T9] [00:01:04](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:9
-[   66.337596][    T9] [00:01:06](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   66.337632][    T9] [00:01:06](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   66.849599][    T9] [00:01:06](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:8
-[   67.873597][    T9] [00:01:07](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   67.873633][    T9] [00:01:07](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   68.385597][    T9] [00:01:07](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:7
-[   69.409597][    T9] [00:01:09](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   69.409633][    T9] [00:01:09](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   69.921597][    T9] [00:01:09](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:6
-[   70.945596][    T9] [00:01:10](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   70.945633][    T9] [00:01:10](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   71.457595][    T9] [00:01:10](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:5
-[   72.481598][    T9] [00:01:12](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   72.481634][    T9] [00:01:12](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   72.993595][    T9] [00:01:12](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:4
-[   74.017596][    T9] [00:01:14](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   74.017633][    T9] [00:01:14](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   74.529597][    T9] [00:01:14](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:3
-[   75.553597][    T9] [00:01:15](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   75.553633][    T9] [00:01:15](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   76.065596][    T9] [00:01:15](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:2
-[   77.089597][    T9] [00:01:17](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   77.089633][    T9] [00:01:17](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   77.601597][    T9] [00:01:17](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:1
-[   78.625597][    T9] [00:01:18](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   78.625633][    T9] [00:01:18](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   79.137597][    T9] [00:01:18](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:0
-[   80.161596][    T9] [00:01:20](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-[   80.161633][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-[   80.673597][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] ERROR: lq create instance cmd failed, ret: -11
-[   80.673623][    T9] [00:01:20](0)[9|kworker/0:0]__copro_buffer_free: litequeue free pci buffer (cma), va: 0xffffff807dd00000 pa: 0xbdd00000 iova: 0xbdd00000
-[   80.674916][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] WARN: lq failed to send create_instance cmd: -11
-[   80.674944][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] FAULT: lq failed to create AP instance: -11
-[   80.674988][   T49] [00:01:20](0)[49|kworker/0:2]trace_console:send_to_userspace nlmsg_multicast failed: -3
-[   80.689242][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] INFO: [copro]: cmd 19 entrys addr 0x0000000000000000 kernel addr 0x0000000069222be4 start 0xffffffc0afc00000 size 0x400000
-[   80.689345][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] INFO: lq_set_online_work: ******* Info, lq@0x0 **********
-[  123.877444][  T232] [00:02:03](0)[232|ipc_handshake_t][liteipc] FAULT:wait for copro handshake request timeout
-[  123.877818][    T9] [00:02:03](0)[9|kworker/0:0]trace_console:send_to_userspace nlmsg_multicast failed: -3
-psl-waitfor: /dev/literpc_ctrl0 missing after 120 s (timeout)
-psl-waitfor: /dev/lq present after 0.00 s
-[  128.944297][T12342] [00:02:08](0)[12342|copro-cli][litequeue] ERROR: lq_get_info_by_name AP table not init
-[  128.944330][T12342] [00:02:08](0)[12342|copro-cli][litequeue] WARN: lq_get_info_by_name lq TestQueue not found
-[  128.944357][T12342] [00:02:08](0)[12342|copro-cli][litequeue] WARN: lq open user queue: TestQueue, not exist
-[  128.946087][T12345] [00:02:08](0)[12345|copro-cli][litequeue] ERROR: lq_get_info_by_name AP table not init
-[  128.946119][T12345] [00:02:08](0)[12345|copro-cli][litequeue] WARN: lq_get_info_by_name lq NoSuchQueue not found
-[  128.946146][T12345] [00:02:08](0)[12345|copro-cli][litequeue] WARN: lq open user queue: NoSuchQueue, not exist
+[    3.691516][    C0] [00:00:03](0)[0|swapper/0]copro_virtio: RX rsc_tbl ready IRQ
+[    3.691544][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: label: a55_master_vdev
+[    3.691566][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: rsc_tbl_base phy_start: 0x8006500000, virt_start: 0xffffffc0ae500000
+[    3.691598][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: cvdev_cnt: 0x1
+[    3.691619][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: vdev_0:
+[    3.691640][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: peer_domain: 4
+[    3.691661][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: num: 0x200, align: 0x10
+[    3.691684][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: chan_0 name: rpmsg-tty-channel, src: 0x401, dst: 0x402
+[    3.691714][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: chan_1 name: brpc_server, src: 0x403, dst: 0x404
+[    3.691743][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: chan_2 name: brpc_client, src: 0x405, dst: 0x406
+[    3.691772][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: chan_3 name: rpmsg_chrdev:A55, src: 0x407, dst: 0x408
+[    3.691802][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: cvdev_rsc_dump shm_phys: 0x212502000, shm_size: 0xffe000
+[    3.691832][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: cvdev_rsc_dump peer_ipc_ep: 0x0, peer_ipc_tx_chan: 0x0, peer_ipc_rx_chan: 0x0
+[    3.691868][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio soc:copro,virtio_a55_vdev: shm_phys: 0x212502000, peer_shm_phys: 0x8006502000
+[    3.691903][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci_msi_free: [copro] free virq 31
+[    3.691914][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: master_vdev_probe slave_shm_dma_addr: 0x0, peer_shm_phys: 0x8006502000, peer_shm_size: 0xffe000, peer_shm_base: 0x0000000051eb573a
+[    3.691979][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci 0000:00:02.0: master_vdev_add: iommu_domain 0x0000000000000000
+[    3.692118][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci 0000:00:02.0: master_virtio_find_vq vq0 input, num: 0x200, align: 0x10, size: 0x4000
+[    3.692378][   T49] [00:00:03](0)[49|kworker/0:2]copro_buffer_alloc: virtio-vring: allocate pci buffer from [cma], requested by [master_virtio_find_vqs [copro_virtio]] size: 0x4000 va: 0xffffff807dc0c000 pa: 0xbdc0c000 iova: 0xbdc0c000
+[    3.692500][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci 0000:00:02.0: master_virtio_find_vq vq0 addr: 0x00000000388c953f, dma_h: 0xbdc0c000 vdev->dev.parent: 0x00000000c86f0764
+[    3.692545][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci 0000:00:02.0: master_virtio_find_vq vq1 output, num: 0x200, align: 0x10, size: 0x4000
+[    3.692639][   T49] [00:00:03](0)[49|kworker/0:2]copro_buffer_alloc: virtio-vring: allocate pci buffer from [cma], requested by [master_virtio_find_vqs [copro_virtio]] size: 0x4000 va: 0xffffff807dc10000 pa: 0xbdc10000 iova: 0xbdc10000
+[    3.692775][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci 0000:00:02.0: master_virtio_find_vq vq1 addr: 0x000000004e0f7267, dma_h: 0xbdc10000 vdev->dev.parent: 0x00000000c86f0764
+[    3.692820][   T49] [00:00:03](0)[49|kworker/0:2]virtio_rpmsg_bus virtio0: buf size: 1024
+[    3.693131][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: master_virtio_set_status vrp->bufs_dma: 0xbdc80000, total_size: 0x80000, status: 0x7
+[    3.693168][   T49] [00:00:03](0)[49|kworker/0:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    3.693247][   T49] [00:00:03](0)[49|kworker/0:2] soc:copro,virtio_a55_vdev#cvdev0: master_vdev_add: completed successfully
+[    3.693278][   T49] [00:00:03](0)[49|kworker/0:2] soc:copro,virtio_a55_vdev#cvdev0: master_vdev_probe: probe completed successfully
+[    3.693311][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio soc:copro,virtio_a55_vdev: copro_virtio_device_init: init completed successfully
+[    3.693344][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: set_rsc_tbl_ready: Set cvdev soc:copro,virtio_a55_vdev#cvdev0 to ready state successfully. ret: 0.
+[    3.693787][   T49] [00:00:03](0)[49|kworker/0:2][literpc] INFO: literpc_addr_allocator_init--: addr allocator init
+[    3.693866][   T49] [00:00:03](0)[49|kworker/0:2]literpc_ns_create++: create ns for ctrldev: rpmsg_chrdev:A55.
+[    3.694014][   T49] [00:00:03](0)[49|kworker/0:2][literpc] INFO: literpc_create_ept--: created kernel ept:svr-FIXED_ADDR_0, src:0, dst:-1
+[    3.694857][   T49] [00:00:03](0)[49|kworker/0:2]literpc_ns_create--: create ns success for domain: A55.
+[    3.694889][  T221] [00:00:03](0)[221|bevent[literpc_]bevent_mgr[literpc_bevent] map event order 0 0 1 
+[    3.695938][   T49] [00:00:03](0)[49|kworker/0:2]literpc literpc_ctrl0: literpc_chrdev_probe success! virtio0.rpmsg_chrdev:A55.1031.1032: 0
+[    3.695992][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci_msi_request: [copro] request virq 31
+[    3.696005][   T49] [00:00:03](0)[49|kworker/0:2] soc:copro,virtio_a55_vdev#cvdev0: registered virtio0 (type 7), timeout_cnt 5000
+psl-waitfor: /dev/literpc_ctrl0 present after 0.64 s
+[    3.841626][    T9] [00:00:03](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[    3.841648][    T9] [00:00:03](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:49
+[    3.841678][    T9] [00:00:03](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[    5.345610][    T9] [00:00:05](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[    5.345634][    T9] [00:00:05](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:48
+[    5.345663][    T9] [00:00:05](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[    6.849624][    T9] [00:00:06](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[    6.849648][    T9] [00:00:06](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:47
+[    6.849677][    T9] [00:00:06](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[    8.353609][    T9] [00:00:08](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[    8.353633][    T9] [00:00:08](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:46
+[    8.353662][    T9] [00:00:08](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[    9.857609][    T9] [00:00:09](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[    9.857633][    T9] [00:00:09](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:45
+[    9.857663][    T9] [00:00:09](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   11.361610][    T9] [00:00:11](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   11.361634][    T9] [00:00:11](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:44
+[   11.361664][    T9] [00:00:11](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   12.865610][    T9] [00:00:12](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   12.865633][    T9] [00:00:12](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:43
+[   12.865663][    T9] [00:00:12](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   14.369621][    T9] [00:00:14](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   14.369645][    T9] [00:00:14](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:42
+[   14.369675][    T9] [00:00:14](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   15.873614][    T9] [00:00:15](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   15.873638][    T9] [00:00:15](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:41
+[   15.873667][    T9] [00:00:15](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   17.377610][    T9] [00:00:17](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   17.377634][    T9] [00:00:17](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:40
+[   17.377664][    T9] [00:00:17](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   18.881610][    T9] [00:00:18](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   18.881634][    T9] [00:00:18](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:39
+[   18.881664][    T9] [00:00:18](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   20.385610][    T9] [00:00:20](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   20.385634][    T9] [00:00:20](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:38
+[   20.385663][    T9] [00:00:20](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   21.889596][    T9] [00:00:21](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   21.889620][    T9] [00:00:21](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:37
+[   21.889650][    T9] [00:00:21](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   23.393595][    T9] [00:00:23](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   23.393619][    T9] [00:00:23](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:36
+[   23.393649][    T9] [00:00:23](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   24.897596][    T9] [00:00:24](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   24.897620][    T9] [00:00:24](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:35
+[   24.897650][    T9] [00:00:24](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   26.401601][    T9] [00:00:26](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   26.401624][    T9] [00:00:26](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:34
+[   26.401654][    T9] [00:00:26](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   27.905595][    T9] [00:00:27](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   27.905619][    T9] [00:00:27](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:33
+[   27.905649][    T9] [00:00:27](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   29.409596][    T9] [00:00:29](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   29.409620][    T9] [00:00:29](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:32
+[   29.409650][    T9] [00:00:29](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   30.913622][    T9] [00:00:30](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   30.913646][    T9] [00:00:30](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:31
+[   30.913676][    T9] [00:00:30](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   32.417596][    T9] [00:00:32](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   32.417620][    T9] [00:00:32](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:30
+[   32.417649][    T9] [00:00:32](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   33.921597][    T9] [00:00:33](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   33.921620][    T9] [00:00:33](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:29
+[   33.921650][    T9] [00:00:33](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   35.425595][    T9] [00:00:35](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   35.425619][    T9] [00:00:35](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:28
+[   35.425649][    T9] [00:00:35](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   36.929597][    T9] [00:00:36](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   36.929621][    T9] [00:00:36](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:27
+[   36.929650][    T9] [00:00:36](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   38.433601][    T9] [00:00:38](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   38.433625][    T9] [00:00:38](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:26
+[   38.433654][    T9] [00:00:38](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   39.937601][    T9] [00:00:39](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   39.937624][    T9] [00:00:39](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:25
+[   39.937654][    T9] [00:00:39](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   41.441599][    T9] [00:00:41](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   41.441622][    T9] [00:00:41](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:24
+[   41.441652][    T9] [00:00:41](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   42.945596][    T9] [00:00:42](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   42.945619][    T9] [00:00:42](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:23
+[   42.945649][    T9] [00:00:42](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   44.449597][    T9] [00:00:44](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   44.449621][    T9] [00:00:44](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:22
+[   44.449650][    T9] [00:00:44](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   45.953599][    T9] [00:00:45](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   45.953623][    T9] [00:00:45](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:21
+[   45.953652][    T9] [00:00:45](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   47.457596][    T9] [00:00:47](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   47.457619][    T9] [00:00:47](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:20
+[   47.457649][    T9] [00:00:47](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   48.961596][    T9] [00:00:48](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   48.961620][    T9] [00:00:48](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:19
+[   48.961650][    T9] [00:00:48](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   50.465596][    T9] [00:00:50](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   50.465620][    T9] [00:00:50](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:18
+[   50.465650][    T9] [00:00:50](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   51.969595][    T9] [00:00:51](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   51.969619][    T9] [00:00:51](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:17
+[   51.969649][    T9] [00:00:51](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   53.473597][    T9] [00:00:53](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   53.473621][    T9] [00:00:53](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:16
+[   53.473650][    T9] [00:00:53](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   54.977596][    T9] [00:00:54](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   54.977620][    T9] [00:00:54](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:15
+[   54.977650][    T9] [00:00:54](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   56.481596][    T9] [00:00:56](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   56.481620][    T9] [00:00:56](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:14
+[   56.481649][    T9] [00:00:56](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   57.985596][    T9] [00:00:57](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   57.985620][    T9] [00:00:57](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:13
+[   57.985650][    T9] [00:00:57](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   59.489595][    T9] [00:00:59](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   59.489619][    T9] [00:00:59](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:12
+[   59.489649][    T9] [00:00:59](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   60.993596][    T9] [00:01:00](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   60.993620][    T9] [00:01:00](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:11
+[   60.993650][    T9] [00:01:00](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   62.497601][    T9] [00:01:02](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   62.497625][    T9] [00:01:02](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:10
+[   62.497654][    T9] [00:01:02](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   64.001600][    T9] [00:01:03](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   64.001624][    T9] [00:01:03](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:9
+[   64.001653][    T9] [00:01:03](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   65.505601][    T9] [00:01:05](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   65.505624][    T9] [00:01:05](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:8
+[   65.505654][    T9] [00:01:05](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   67.009597][    T9] [00:01:07](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   67.009621][    T9] [00:01:07](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:7
+[   67.009650][    T9] [00:01:07](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   68.513595][    T9] [00:01:08](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   68.513619][    T9] [00:01:08](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:6
+[   68.513648][    T9] [00:01:08](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   70.017597][    T9] [00:01:10](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   70.017621][    T9] [00:01:10](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:5
+[   70.017650][    T9] [00:01:10](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   71.521596][    T9] [00:01:11](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   71.521620][    T9] [00:01:11](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:4
+[   71.521649][    T9] [00:01:11](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   73.025597][    T9] [00:01:13](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   73.025620][    T9] [00:01:13](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:3
+[   73.025650][    T9] [00:01:13](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   74.529596][    T9] [00:01:14](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   74.529619][    T9] [00:01:14](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:2
+[   74.529649][    T9] [00:01:14](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   76.033596][    T9] [00:01:16](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   76.033620][    T9] [00:01:16](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:1
+[   76.033649][    T9] [00:01:16](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   77.537595][    T9] [00:01:17](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   77.537619][    T9] [00:01:17](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:0
+[   77.537648][    T9] [00:01:17](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+[   79.041597][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+[   79.041621][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] ERROR: lq create instance cmd failed, ret: -110
+[   79.041647][    T9] [00:01:19](0)[9|kworker/0:0]__copro_buffer_free: litequeue free pci buffer (cma), va: 0xffffff807dd00000 pa: 0xbdd00000 iova: 0xbdd00000
+[   79.042941][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] WARN: lq failed to send create_instance cmd: -110
+[   79.042969][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] FAULT: lq failed to create AP instance: -110
+[   79.043013][   T49] [00:01:19](0)[49|kworker/0:2]trace_console:send_to_userspace nlmsg_multicast failed: -3
+[   79.056193][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] INFO: [copro]: cmd 19 entrys addr 0x0000000000000000 kernel addr 0x0000000069222be4 start 0xffffffc0afc00000 size 0x400000
+[   79.056302][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] INFO: lq_set_online_work: ******* Info, lq@0x0 **********
+psl-waitfor: /dev/lq present after 71.84 s
+[   79.062406][ T7583] [00:01:19](0)[7583|copro-cli][literpc] INFO: literpc_allocate_addr--: found new addr:1024
+[   79.062434][ T7583] [00:01:19](0)[7583|copro-cli][literpc] INFO: literpc_eptdev_open--: created user ept:/payload/bin/copro-cli-7583-7583-clt-FIXED_ADDR_0-1, src:1024, dst:0
+[   84.067488][ T7583] [00:01:24](0)[7583|copro-cli][literpc] INFO: literpc_release_addr: release addr:1024
+[   84.069691][ T7586] [00:01:24](0)[7586|copro-cli][literpc] INFO: literpc_allocate_addr--: found new addr:1025
+[   84.069719][ T7586] [00:01:24](0)[7586|copro-cli][literpc] INFO: literpc_eptdev_open--: created user ept:/payload/bin/copro-cli-7586-7586-clt-FIXED_ADDR_0-1, src:1025, dst:0
+[   89.074773][ T7586] [00:01:29](0)[7586|copro-cli][literpc] INFO: literpc_release_addr: release addr:1025
+[   89.076961][ T7589] [00:01:29](0)[7589|copro-cli][literpc] INFO: literpc_allocate_addr--: found new addr:1026
+[   89.076990][ T7589] [00:01:29](0)[7589|copro-cli][literpc] INFO: literpc_eptdev_open--: created user ept:/payload/bin/copro-cli-7589-7589-clt-FIXED_ADDR_0-1, src:1026, dst:0
+[   94.082044][ T7589] [00:01:34](0)[7589|copro-cli][literpc] INFO: literpc_release_addr: release addr:1026
+[   94.083851][ T7592] [00:01:34](0)[7592|copro-cli][litequeue] ERROR: lq_get_info_by_name AP table not init
+[   94.083882][ T7592] [00:01:34](0)[7592|copro-cli][litequeue] WARN: lq_get_info_by_name lq TestQueue not found
+[   94.083909][ T7592] [00:01:34](0)[7592|copro-cli][litequeue] WARN: lq open user queue: TestQueue, not exist
+[   94.085640][ T7595] [00:01:34](0)[7595|copro-cli][litequeue] ERROR: lq_get_info_by_name AP table not init
+[   94.085671][ T7595] [00:01:34](0)[7595|copro-cli][litequeue] WARN: lq_get_info_by_name lq NoSuchQueue not found
+[   94.085699][ T7595] [00:01:34](0)[7595|copro-cli][litequeue] WARN: lq open user queue: NoSuchQueue, not exist
+[   94.088806][ T7598] [00:01:34](0)[7598|copro-cli][literpc] INFO: literpc_allocate_addr--: found new addr:1027
+[   94.088835][ T7598] [00:01:34](0)[7598|copro-cli][literpc] INFO: literpc_eptdev_open--: created user ept:/payload/bin/copro-cli-7598-7598-clt-FIXED_ADDR_0-1, src:1027, dst:0
+[  104.098889][ T7598] [00:01:44](0)[7598|copro-cli][literpc] INFO: literpc_release_addr: release addr:1027
+[  104.101087][ T7601] [00:01:44](0)[7601|copro-cli][literpc] INFO: literpc_allocate_addr--: found new addr:1028
+[  104.101116][ T7601] [00:01:44](0)[7601|copro-cli][literpc] INFO: literpc_eptdev_open--: created user ept:/payload/bin/copro-cli-7601-7601-clt-FIXED_ADDR_0-1, src:1028, dst:0
+[  114.111170][ T7601] [00:01:54](0)[7601|copro-cli][literpc] INFO: literpc_release_addr: release addr:1028
 -----BEGIN PSL UT CLI-----
 $ copro-cli domains
 local    -
 sh       -
 scp      -
 cam_mcu  -
-A55      -
+A55      literpc_ctrl0
 AP       -
 rc=0
 $ copro-cli lookup brpc_tracking_svr
-lookup brpc_tracking_svr: No such file or directory
+lookup brpc_tracking_svr: Connection timed out
 rc=1
 $ copro-cli lookup sim_ctl_svr
-lookup sim_ctl_svr: No such file or directory
+lookup sim_ctl_svr: Connection timed out
 rc=1
 $ copro-cli lookup missing_svr
-lookup missing_svr: No such file or directory
+lookup missing_svr: Connection timed out
 rc=1
 $ copro-cli lq-info TestQueue
 lq_open TestQueue: Operation not permitted
@@ -707,15 +761,15 @@ $ copro-cli lq-info NoSuchQueue
 lq_open NoSuchQueue: Operation not permitted
 rc=1
 $ copro-cli track-cmd 0x0a 3 0
-connect: No such file or directory
+connect: Connection timed out
 rc=1
 $ copro-cli track-cmd 0x0b 0 0
-connect: No such file or directory
+connect: Connection timed out
 rc=1
 -----END PSL UT CLI-----
-ut: sha256 CLI be40e339fcff197963968691a9b6115dd8a8851843bf48ed696dc53e5601c8a9 651
+ut: sha256 CLI 609e5a9a4b879530cc9b03ae2eeb1554064e98089b5b6f24554bcc2b92d8b45b 638
 -----END PSL PAYLOAD-----
-[  128.956888][    T1] [00:02:08](0)[1|init]psl-init: >>> payload end rc=0
+[  114.118427][    T1] [00:01:54](0)[1|init]psl-init: >>> payload end rc=0
 psl-init: payload rc=0
 -----BEGIN PSL SUMMARY-----
 kernel=6.12.58-android16-6-maybe-dirty-4k
@@ -899,18 +953,22 @@ mdev=daemon(100,alive)
 <6>[    2.331637][    T9] [00:00:02](0)[9|kworker/0:0]copro_buffer_alloc: litequeue: allocate pci buffer from [cma], requested by [lq_set_online_work [copro_litequeue]] size: 0x1000000 va: 0xffffff807dd00000 pa: 0xbdd00000 iova: 0xbdd00000
 <6>[    2.331753][    T9] [00:00:02](0)[9|kworker/0:0][litequeue] INFO: lq command: mem_ptr_low=0xbdd00000, mem_ptr_high=0x0, mem_size=1024, ctrl=0x800020
 <4>[    2.331788][    T9] [00:00:02](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: 0, retry_count:50
-<6>[    2.332286][  T241] [00:00:02](0)[241|kmodload][STARTUP.Kernel.ModuleLoad] copro_litequeue Load! 
+<6>[    2.331819][    T9] [00:00:02](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<6>[    2.332312][  T241] [00:00:02](0)[241|kmodload][STARTUP.Kernel.ModuleLoad] copro_litequeue Load! 
 -----END PSL MODULE-DMESG 012-copro_litequeue.ko-----
 -----BEGIN PSL MODULE-DMESG 013-copro_virtio.ko-----
-<6>[    2.483155][  T251] [00:00:02](0)[251|kmodload]copro_virtio: platform data is NULL.
-<6>[    2.483181][  T251] [00:00:02](0)[251|kmodload]copro_pci_msi_request: [copro] request virq 31
-<6>[    2.483404][  T251] [00:00:02](0)[251|kmodload]copro_virtio: rsc_tbl_ready irq registered.
-<3>[    2.483607][  T251] [00:00:02](0)[251|kmodload]copro_virtio: copro_virtio init success!
-<6>[    2.483716][  T251] [00:00:02](0)[251|kmodload][STARTUP.Kernel.ModuleLoad] copro_virtio Load! 
+<6>[    2.483197][  T251] [00:00:02](0)[251|kmodload]copro_virtio: platform data is NULL.
+<6>[    2.483222][  T251] [00:00:02](0)[251|kmodload]copro_pci_msi_request: [copro] request virq 31
+<6>[    2.483445][  T251] [00:00:02](0)[251|kmodload]copro_virtio: rsc_tbl_ready irq registered.
+<3>[    2.483649][  T251] [00:00:02](0)[251|kmodload]copro_virtio: copro_virtio init success!
+<6>[    2.483757][  T251] [00:00:02](0)[251|kmodload][STARTUP.Kernel.ModuleLoad] copro_virtio Load! 
 -----END PSL MODULE-DMESG 013-copro_virtio.ko-----
 -----BEGIN PSL MODULE-DMESG 014-psl_copro_testctl.ko-----
-<6>[    2.634307][  T261] [00:00:02](0)[261|kmodload]psl_copro_testctl: ready (stock stack, stock target)
-<6>[    2.634411][  T261] [00:00:02](0)[261|kmodload][STARTUP.Kernel.ModuleLoad] psl_copro_testctl Load! 
+<6>[    2.634362][  T261] [00:00:02](0)[261|kmodload]psl_copro_testctl: ready (stock stack, stock target)
+<6>[    2.634467][  T261] [00:00:02](0)[261|kmodload][STARTUP.Kernel.ModuleLoad] psl_copro_testctl Load! 
+<6>[    2.681519][    C0] [00:00:02](0)[0|swapper/0]copro_liteipc:liteipc_init_msgcb:828: [liteipc] INFO: liteipc_init_msgcb[msg_id 0x2223130a] get state 2 
+<6>[    2.691519][    C0] [00:00:02](0)[0|swapper/0]copro_liteipc:liteipc_init_msgcb:828: [liteipc] INFO: liteipc_init_msgcb[msg_id 0x2223130a] get state 3 
+<4>[    2.691608][  T232] [00:00:02](0)[232|ipc_handshake_t]copro_liteipc:copro_ipc_mem_handshake_thread:964: [liteipc] WARN: ipc mem mode handshake successfully
 -----END PSL MODULE-DMESG 014-psl_copro_testctl.ko-----
 -----BEGIN PSL NEW-AFTER-MODULES-----
 debugfs-top: bevent
@@ -963,7 +1021,7 @@ virtual-devices: /sys/devices/virtual/misc/trace_policy
 psl_copro_testctl 12288 0 - Live 0xffffffd23cbf1000 (O)
 copro_virtio 40960 0 - Live 0xffffffd23cbe3000 (O)
 copro_litequeue 61440 0 - Live 0xffffffd23cbd0000 (O)
-copro_liteipc 94208 3 copro_virtio,copro_litequeue, Live 0xffffffd23cbb5000 (O)
+copro_liteipc 94208 4 copro_virtio,copro_litequeue, Live 0xffffffd23cbb5000 (O)
 copro_literpc 73728 0 - Live 0xffffffd23cb9f000 (O)
 copro_pcie 77824 5 psl_copro_testctl,copro_virtio,copro_litequeue,copro_liteipc,copro_literpc, Live 0xffffffd23cb88000 (O)
 trace_console 57344 5 copro_litequeue,copro_liteipc,copro_literpc,copro_pcie, Live 0xffffffd23cb76000 (O)
@@ -977,7 +1035,7 @@ psl_ipc_logging_stub 20480 1 copro_pcie, Live 0xffffffd23cb36000 (O)
 -----END PSL STATE PROC-MODULES-----
 -----BEGIN PSL STATE MODULE-TAINTS-----
 bd_event taint=O refcnt=4 holders=copro_literpc,copro_pcie,copro_pm,hmd_pm,
-copro_liteipc taint=O refcnt=3 holders=copro_litequeue,copro_virtio,
+copro_liteipc taint=O refcnt=4 holders=copro_litequeue,copro_virtio,
 copro_litequeue taint=O refcnt=0 holders=
 copro_literpc taint=O refcnt=0 holders=
 copro_pcie taint=O refcnt=5 holders=copro_liteipc,copro_litequeue,copro_literpc,copro_virtio,psl_copro_testctl,
@@ -1092,16 +1150,16 @@ Block devices:
 -----END PSL STATE PROC-MISC-----
 -----BEGIN PSL STATE PROC-INTERRUPTS-----
            CPU0       
- 11:      16701     GICv3  27 Level     arch_timer
+ 11:      12161     GICv3  27 Level     arch_timer
  13:          0     GICv3  33 Level     uart-pl011
  15:          0     GICv3  34 Level     rtc-pl031
  16:          0     GICv3  23 Level     arm-pmu
  17:          0 9030000.pl061   3 Edge      GPIO Key Poweroff
  18:          0 9030000.pl061   1 Edge      hmd_wakeup_irq
  19:          0 9030000.pl061   0 Edge      copro_pci_wakeup
- 31:          0  ITS-PCI-MSI-0000:00:02.0  11 Edge      a55_rsc_tbl_intr
+ 31:          1  ITS-PCI-MSI-0000:00:02.0  11 Edge      a55_rx_vq_intr
  32:          0  ITS-PCI-MSI-0000:00:02.0  12 Edge      lite-ipc-rx
- 33:          0  ITS-PCI-MSI-0000:00:02.0  13 Edge      lite-ipc-rx
+ 33:          2  ITS-PCI-MSI-0000:00:02.0  13 Edge      lite-ipc-rx
  34:          0  ITS-PCI-MSI-0000:00:02.0  14 Edge      lite-ipc-rx
  35:          0  ITS-PCI-MSI-0000:00:02.0  15 Edge      lite-ipc-rx
  36:          0  ITS-PCI-MSI-0000:00:02.0  16 Edge      lite-ipc-rx
@@ -1110,7 +1168,7 @@ Block devices:
  39:          0  ITS-PCI-MSI-0000:00:02.0  19 Edge      lite-ipc-rx
  40:          0  ITS-PCI-MSI-0000:00:02.0  20 Edge      lite-ipc-tx-ack
  41:          0  ITS-PCI-MSI-0000:00:02.0  21 Edge      lite-ipc-tx-ack
- 42:          0  ITS-PCI-MSI-0000:00:02.0  22 Edge      lite-ipc-tx-ack
+ 42:          2  ITS-PCI-MSI-0000:00:02.0  22 Edge      lite-ipc-tx-ack
  43:          0  ITS-PCI-MSI-0000:00:02.0  23 Edge      lite-ipc-tx-ack
  44:          0  ITS-PCI-MSI-0000:00:02.0  24 Edge      lite-ipc-tx-ack
  45:          0  ITS-PCI-MSI-0000:00:02.0  25 Edge      lite-ipc-tx-ack
@@ -1300,8 +1358,14 @@ hi3660-mbox             reg-fixed-voltage
 hi3660-reset            reset-hi6220
 -----END PSL STATE PLATFORM-DRIVERS-----
 -----BEGIN PSL STATE VIRTIO-DEVICES-----
+virtio0 driver=virtio_rpmsg_bus
 -----END PSL STATE VIRTIO-DEVICES-----
 -----BEGIN PSL STATE RPMSG-DEVICES-----
+virtio0.brpc_client.1029.1030 driver=-
+virtio0.brpc_server.1027.1028 driver=-
+virtio0.rpmsg-tty-channel.1025.1026 driver=-
+virtio0.rpmsg_chrdev:A55.1031.1032 driver=literpc_chrdev
+virtio0.rpmsg_ctrl.0.0 driver=-
 -----END PSL STATE RPMSG-DEVICES-----
 -----BEGIN PSL STATE SYS-BUS-----
 amba           event_source   media          pci-epf        serio
@@ -1358,6 +1422,8 @@ crw-rw----    1 0        0          10, 183 Jan  1 00:00 hwrng
 drwxr-xr-x    2 0        0               60 Jan  1 00:00 input
 crw-rw----    1 0        0           1,  11 Jan  1 00:00 kmsg
 crw-rw----    1 0        0          10, 269 Jan  1 00:00 lite-ipc
+crw-rw----    1 0        0         504,   1 Jan  1 00:00 literpc0
+crw-rw----    1 0        0         504,   0 Jan  1 00:00 literpc_ctrl0
 crw-rw----    1 0        0          10, 267 Jan  1 00:00 logmgr
 crw-rw----    1 0        0          10, 237 Jan  1 00:00 loop-control
 brw-rw----    1 0        0           7,   0 Jan  1 00:00 loop0
@@ -1406,7 +1472,7 @@ drwxr-xr-x    2 0        0               60 Jan  1 00:00 snd
 crw-rw----    1 0        0          10, 266 Jan  1 00:00 sw_sync
 crw-rw----    1 0        0          10, 268 Jan  1 00:00 trace_policy
 crw-rw----    1 0        0           5,   0 Jan  1 00:00 tty
-crw-rw----    1 0        0         204,  64 Jan  1 00:02 ttyAMA0
+crw-rw----    1 0        0         204,  64 Jan  1 00:01 ttyAMA0
 crw-rw----    1 0        0         238,   0 Jan  1 00:00 ttynull
 crw-rw----    1 0        0          10, 258 Jan  1 00:00 ublk-control
 crw-rw----    1 0        0          10, 259 Jan  1 00:00 udmabuf
@@ -1869,251 +1935,316 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    2.331637][    T9] [00:00:02](0)[9|kworker/0:0]copro_buffer_alloc: litequeue: allocate pci buffer from [cma], requested by [lq_set_online_work [copro_litequeue]] size: 0x1000000 va: 0xffffff807dd00000 pa: 0xbdd00000 iova: 0xbdd00000
 <6>[    2.331753][    T9] [00:00:02](0)[9|kworker/0:0][litequeue] INFO: lq command: mem_ptr_low=0xbdd00000, mem_ptr_high=0x0, mem_size=1024, ctrl=0x800020
 <4>[    2.331788][    T9] [00:00:02](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: 0, retry_count:50
-<6>[    2.332286][  T241] [00:00:02](0)[241|kmodload][STARTUP.Kernel.ModuleLoad] copro_litequeue Load! 
-<12>[    2.474397][    T1] [00:00:02](0)[1|init]psl-init: >>> insmod 13 copro_virtio.ko 
-<6>[    2.483155][  T251] [00:00:02](0)[251|kmodload]copro_virtio: platform data is NULL.
-<6>[    2.483181][  T251] [00:00:02](0)[251|kmodload]copro_pci_msi_request: [copro] request virq 31
-<6>[    2.483404][  T251] [00:00:02](0)[251|kmodload]copro_virtio: rsc_tbl_ready irq registered.
-<3>[    2.483607][  T251] [00:00:02](0)[251|kmodload]copro_virtio: copro_virtio init success!
-<6>[    2.483716][  T251] [00:00:02](0)[251|kmodload][STARTUP.Kernel.ModuleLoad] copro_virtio Load! 
-<12>[    2.625889][    T1] [00:00:02](0)[1|init]psl-init: >>> insmod 14 psl_copro_testctl.ko 
-<6>[    2.634307][  T261] [00:00:02](0)[261|kmodload]psl_copro_testctl: ready (stock stack, stock target)
-<6>[    2.634411][  T261] [00:00:02](0)[261|kmodload][STARTUP.Kernel.ModuleLoad] psl_copro_testctl Load! 
-<12>[    2.793239][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
-<4>[    3.361610][    T9] [00:00:03](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[    3.361647][    T9] [00:00:03](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[    3.873609][    T9] [00:00:03](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:49
-<4>[    4.897610][    T9] [00:00:04](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[    4.897647][    T9] [00:00:04](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[    5.409611][    T9] [00:00:04](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:48
-<4>[    6.433609][    T9] [00:00:06](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[    6.433646][    T9] [00:00:06](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[    6.945609][    T9] [00:00:06](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:47
-<4>[    7.969609][    T9] [00:00:07](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[    7.969646][    T9] [00:00:07](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[    8.481609][    T9] [00:00:07](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:46
-<4>[    9.505609][    T9] [00:00:09](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[    9.505646][    T9] [00:00:09](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   10.017605][    T9] [00:00:09](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:45
-<4>[   11.041610][    T9] [00:00:11](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   11.041647][    T9] [00:00:11](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   11.553610][    T9] [00:00:11](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:44
-<4>[   12.577605][    T9] [00:00:12](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   12.577642][    T9] [00:00:12](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   13.089610][    T9] [00:00:12](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:43
-<4>[   14.113611][    T9] [00:00:14](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   14.113648][    T9] [00:00:14](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   14.625609][    T9] [00:00:14](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:42
-<4>[   15.649610][    T9] [00:00:15](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   15.649647][    T9] [00:00:15](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   16.161610][    T9] [00:00:15](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:41
-<4>[   17.185609][    T9] [00:00:17](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   17.185646][    T9] [00:00:17](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   17.697609][    T9] [00:00:17](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:40
-<4>[   18.721610][    T9] [00:00:18](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   18.721646][    T9] [00:00:18](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   19.233609][    T9] [00:00:18](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:39
-<4>[   20.257609][    T9] [00:00:20](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   20.257646][    T9] [00:00:20](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   20.769610][    T9] [00:00:20](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:38
-<4>[   21.793596][    T9] [00:00:21](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   21.793633][    T9] [00:00:21](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   22.305596][    T9] [00:00:21](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:37
-<4>[   23.329714][    T9] [00:00:23](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   23.329750][    T9] [00:00:23](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   23.841604][    T9] [00:00:23](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:36
-<4>[   24.865596][    T9] [00:00:24](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   24.865632][    T9] [00:00:24](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   25.377596][    T9] [00:00:24](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:35
-<4>[   26.401596][    T9] [00:00:26](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   26.401633][    T9] [00:00:26](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   26.913599][    T9] [00:00:26](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:34
-<4>[   27.937596][    T9] [00:00:27](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   27.937633][    T9] [00:00:27](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   28.449595][    T9] [00:00:27](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:33
-<4>[   29.473597][    T9] [00:00:29](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   29.473634][    T9] [00:00:29](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   29.985597][    T9] [00:00:29](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:32
-<4>[   31.009596][    T9] [00:00:31](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   31.009632][    T9] [00:00:31](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   31.521597][    T9] [00:00:31](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:31
-<4>[   32.545597][    T9] [00:00:32](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   32.545634][    T9] [00:00:32](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   33.057596][    T9] [00:00:32](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:30
-<4>[   34.081596][    T9] [00:00:34](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   34.081633][    T9] [00:00:34](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   34.593597][    T9] [00:00:34](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:29
-<4>[   35.617597][    T9] [00:00:35](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   35.617633][    T9] [00:00:35](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   36.129595][    T9] [00:00:35](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:28
-<4>[   37.153597][    T9] [00:00:37](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   37.153633][    T9] [00:00:37](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   37.665597][    T9] [00:00:37](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:27
-<4>[   38.689596][    T9] [00:00:38](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   38.689632][    T9] [00:00:38](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   39.201660][    T9] [00:00:38](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:26
-<4>[   40.225597][    T9] [00:00:40](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   40.225634][    T9] [00:00:40](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   40.737597][    T9] [00:00:40](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:25
-<4>[   41.761597][    T9] [00:00:41](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   41.761634][    T9] [00:00:41](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   42.273597][    T9] [00:00:41](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:24
-<4>[   43.297597][    T9] [00:00:43](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   43.297634][    T9] [00:00:43](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   43.809595][    T9] [00:00:43](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:23
-<4>[   44.833599][    T9] [00:00:44](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   44.833636][    T9] [00:00:44](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   45.345597][    T9] [00:00:44](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:22
-<4>[   46.369596][    T9] [00:00:46](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   46.369632][    T9] [00:00:46](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   46.881605][    T9] [00:00:46](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:21
-<4>[   47.905597][    T9] [00:00:47](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   47.905633][    T9] [00:00:47](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   48.417596][    T9] [00:00:47](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:20
-<4>[   49.441598][    T9] [00:00:49](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   49.441634][    T9] [00:00:49](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   49.953596][    T9] [00:00:49](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:19
-<4>[   50.977596][    T9] [00:00:50](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   50.977632][    T9] [00:00:50](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   51.489596][    T9] [00:00:50](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:18
-<4>[   52.513597][    T9] [00:00:52](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   52.513633][    T9] [00:00:52](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   53.025597][    T9] [00:00:52](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:17
-<4>[   54.049596][    T9] [00:00:54](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   54.049633][    T9] [00:00:54](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   54.561596][    T9] [00:00:54](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:16
-<4>[   55.585596][    T9] [00:00:55](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   55.585633][    T9] [00:00:55](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   56.097596][    T9] [00:00:55](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:15
-<4>[   57.121597][    T9] [00:00:57](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   57.121634][    T9] [00:00:57](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   57.633597][    T9] [00:00:57](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:14
-<4>[   58.657596][    T9] [00:00:58](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   58.657633][    T9] [00:00:58](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   59.169595][    T9] [00:00:58](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:13
-<4>[   60.193603][    T9] [00:01:00](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   60.193639][    T9] [00:01:00](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   60.705596][    T9] [00:01:00](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:12
-<4>[   61.729597][    T9] [00:01:01](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   61.729634][    T9] [00:01:01](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   62.241596][    T9] [00:01:01](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:11
-<4>[   63.265596][    T9] [00:01:03](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   63.265633][    T9] [00:01:03](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   63.777596][    T9] [00:01:03](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:10
-<4>[   64.801597][    T9] [00:01:04](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   64.801634][    T9] [00:01:04](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   65.313597][    T9] [00:01:04](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:9
-<4>[   66.337596][    T9] [00:01:06](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   66.337632][    T9] [00:01:06](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   66.849599][    T9] [00:01:06](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:8
-<4>[   67.873597][    T9] [00:01:07](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   67.873633][    T9] [00:01:07](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   68.385597][    T9] [00:01:07](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:7
-<4>[   69.409597][    T9] [00:01:09](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   69.409633][    T9] [00:01:09](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   69.921597][    T9] [00:01:09](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:6
-<4>[   70.945596][    T9] [00:01:10](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   70.945633][    T9] [00:01:10](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   71.457595][    T9] [00:01:10](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:5
-<4>[   72.481598][    T9] [00:01:12](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   72.481634][    T9] [00:01:12](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   72.993595][    T9] [00:01:12](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:4
-<4>[   74.017596][    T9] [00:01:14](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   74.017633][    T9] [00:01:14](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   74.529597][    T9] [00:01:14](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:3
-<4>[   75.553597][    T9] [00:01:15](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   75.553633][    T9] [00:01:15](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   76.065596][    T9] [00:01:15](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:2
-<4>[   77.089597][    T9] [00:01:17](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   77.089633][    T9] [00:01:17](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   77.601597][    T9] [00:01:17](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:1
-<4>[   78.625597][    T9] [00:01:18](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   78.625633][    T9] [00:01:18](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<4>[   79.137597][    T9] [00:01:18](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -11, retry_count:0
-<4>[   80.161596][    T9] [00:01:20](0)[9|kworker/0:0]copro_liteipc:__copro_ipc_xmit_bar:339: [liteipc] WARN: soc:a55_ipc: wait chan (2) for tx_ack timeout
-<3>[   80.161633][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] ERROR: lq failed to send command, ret: -110
-<3>[   80.673597][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] ERROR: lq create instance cmd failed, ret: -11
-<6>[   80.673623][    T9] [00:01:20](0)[9|kworker/0:0]__copro_buffer_free: litequeue free pci buffer (cma), va: 0xffffff807dd00000 pa: 0xbdd00000 iova: 0xbdd00000
-<4>[   80.674916][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] WARN: lq failed to send create_instance cmd: -11
-<0>[   80.674944][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] FAULT: lq failed to create AP instance: -11
-<3>[   80.674988][   T49] [00:01:20](0)[49|kworker/0:2]trace_console:send_to_userspace nlmsg_multicast failed: -3
-<6>[   80.689242][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] INFO: [copro]: cmd 19 entrys addr 0x0000000000000000 kernel addr 0x0000000069222be4 start 0xffffffc0afc00000 size 0x400000
-<6>[   80.689345][    T9] [00:01:20](0)[9|kworker/0:0][litequeue] INFO: lq_set_online_work: ******* Info, lq@0x0 **********
-<0>[  123.877444][  T232] [00:02:03](0)[232|ipc_handshake_t][liteipc] FAULT:wait for copro handshake request timeout
-<3>[  123.877818][    T9] [00:02:03](0)[9|kworker/0:0]trace_console:send_to_userspace nlmsg_multicast failed: -3
-<3>[  128.944297][T12342] [00:02:08](0)[12342|copro-cli][litequeue] ERROR: lq_get_info_by_name AP table not init
-<4>[  128.944330][T12342] [00:02:08](0)[12342|copro-cli][litequeue] WARN: lq_get_info_by_name lq TestQueue not found
-<4>[  128.944357][T12342] [00:02:08](0)[12342|copro-cli][litequeue] WARN: lq open user queue: TestQueue, not exist
-<3>[  128.946087][T12345] [00:02:08](0)[12345|copro-cli][litequeue] ERROR: lq_get_info_by_name AP table not init
-<4>[  128.946119][T12345] [00:02:08](0)[12345|copro-cli][litequeue] WARN: lq_get_info_by_name lq NoSuchQueue not found
-<4>[  128.946146][T12345] [00:02:08](0)[12345|copro-cli][litequeue] WARN: lq open user queue: NoSuchQueue, not exist
-<12>[  128.956888][    T1] [00:02:08](0)[1|init]psl-init: >>> payload end rc=0
+<6>[    2.331819][    T9] [00:00:02](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<6>[    2.332312][  T241] [00:00:02](0)[241|kmodload][STARTUP.Kernel.ModuleLoad] copro_litequeue Load! 
+<12>[    2.474428][    T1] [00:00:02](0)[1|init]psl-init: >>> insmod 13 copro_virtio.ko 
+<6>[    2.483197][  T251] [00:00:02](0)[251|kmodload]copro_virtio: platform data is NULL.
+<6>[    2.483222][  T251] [00:00:02](0)[251|kmodload]copro_pci_msi_request: [copro] request virq 31
+<6>[    2.483445][  T251] [00:00:02](0)[251|kmodload]copro_virtio: rsc_tbl_ready irq registered.
+<3>[    2.483649][  T251] [00:00:02](0)[251|kmodload]copro_virtio: copro_virtio init success!
+<6>[    2.483757][  T251] [00:00:02](0)[251|kmodload][STARTUP.Kernel.ModuleLoad] copro_virtio Load! 
+<12>[    2.625936][    T1] [00:00:02](0)[1|init]psl-init: >>> insmod 14 psl_copro_testctl.ko 
+<6>[    2.634362][  T261] [00:00:02](0)[261|kmodload]psl_copro_testctl: ready (stock stack, stock target)
+<6>[    2.634467][  T261] [00:00:02](0)[261|kmodload][STARTUP.Kernel.ModuleLoad] psl_copro_testctl Load! 
+<6>[    2.681519][    C0] [00:00:02](0)[0|swapper/0]copro_liteipc:liteipc_init_msgcb:828: [liteipc] INFO: liteipc_init_msgcb[msg_id 0x2223130a] get state 2 
+<6>[    2.691519][    C0] [00:00:02](0)[0|swapper/0]copro_liteipc:liteipc_init_msgcb:828: [liteipc] INFO: liteipc_init_msgcb[msg_id 0x2223130a] get state 3 
+<4>[    2.691608][  T232] [00:00:02](0)[232|ipc_handshake_t]copro_liteipc:copro_ipc_mem_handshake_thread:964: [liteipc] WARN: ipc mem mode handshake successfully
+<12>[    2.793286][    T1] [00:00:02](0)[1|init]psl-init: >>> payload start
+<3>[    3.691516][    C0] [00:00:03](0)[0|swapper/0]copro_virtio: RX rsc_tbl ready IRQ
+<6>[    3.691544][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: label: a55_master_vdev
+<6>[    3.691566][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: rsc_tbl_base phy_start: 0x8006500000, virt_start: 0xffffffc0ae500000
+<6>[    3.691598][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: cvdev_cnt: 0x1
+<6>[    3.691619][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: vdev_0:
+<6>[    3.691640][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: peer_domain: 4
+<6>[    3.691661][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: num: 0x200, align: 0x10
+<6>[    3.691684][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: chan_0 name: rpmsg-tty-channel, src: 0x401, dst: 0x402
+<6>[    3.691714][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: chan_1 name: brpc_server, src: 0x403, dst: 0x404
+<6>[    3.691743][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: chan_2 name: brpc_client, src: 0x405, dst: 0x406
+<6>[    3.691772][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: chan_3 name: rpmsg_chrdev:A55, src: 0x407, dst: 0x408
+<6>[    3.691802][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: cvdev_rsc_dump shm_phys: 0x212502000, shm_size: 0xffe000
+<6>[    3.691832][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: cvdev_rsc_dump peer_ipc_ep: 0x0, peer_ipc_tx_chan: 0x0, peer_ipc_rx_chan: 0x0
+<6>[    3.691868][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio soc:copro,virtio_a55_vdev: shm_phys: 0x212502000, peer_shm_phys: 0x8006502000
+<6>[    3.691903][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci_msi_free: [copro] free virq 31
+<6>[    3.691914][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: master_vdev_probe slave_shm_dma_addr: 0x0, peer_shm_phys: 0x8006502000, peer_shm_size: 0xffe000, peer_shm_base: 0x0000000051eb573a
+<6>[    3.691979][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci 0000:00:02.0: master_vdev_add: iommu_domain 0x0000000000000000
+<6>[    3.692118][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci 0000:00:02.0: master_virtio_find_vq vq0 input, num: 0x200, align: 0x10, size: 0x4000
+<6>[    3.692378][   T49] [00:00:03](0)[49|kworker/0:2]copro_buffer_alloc: virtio-vring: allocate pci buffer from [cma], requested by [master_virtio_find_vqs [copro_virtio]] size: 0x4000 va: 0xffffff807dc0c000 pa: 0xbdc0c000 iova: 0xbdc0c000
+<6>[    3.692500][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci 0000:00:02.0: master_virtio_find_vq vq0 addr: 0x00000000388c953f, dma_h: 0xbdc0c000 vdev->dev.parent: 0x00000000c86f0764
+<6>[    3.692545][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci 0000:00:02.0: master_virtio_find_vq vq1 output, num: 0x200, align: 0x10, size: 0x4000
+<6>[    3.692639][   T49] [00:00:03](0)[49|kworker/0:2]copro_buffer_alloc: virtio-vring: allocate pci buffer from [cma], requested by [master_virtio_find_vqs [copro_virtio]] size: 0x4000 va: 0xffffff807dc10000 pa: 0xbdc10000 iova: 0xbdc10000
+<6>[    3.692775][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci 0000:00:02.0: master_virtio_find_vq vq1 addr: 0x000000004e0f7267, dma_h: 0xbdc10000 vdev->dev.parent: 0x00000000c86f0764
+<3>[    3.692820][   T49] [00:00:03](0)[49|kworker/0:2]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    3.693131][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: master_virtio_set_status vrp->bufs_dma: 0xbdc80000, total_size: 0x80000, status: 0x7
+<6>[    3.693168][   T49] [00:00:03](0)[49|kworker/0:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    3.693247][   T49] [00:00:03](0)[49|kworker/0:2] soc:copro,virtio_a55_vdev#cvdev0: master_vdev_add: completed successfully
+<6>[    3.693278][   T49] [00:00:03](0)[49|kworker/0:2] soc:copro,virtio_a55_vdev#cvdev0: master_vdev_probe: probe completed successfully
+<6>[    3.693311][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio soc:copro,virtio_a55_vdev: copro_virtio_device_init: init completed successfully
+<3>[    3.693344][   T49] [00:00:03](0)[49|kworker/0:2]copro_virtio: set_rsc_tbl_ready: Set cvdev soc:copro,virtio_a55_vdev#cvdev0 to ready state successfully. ret: 0.
+<6>[    3.693787][   T49] [00:00:03](0)[49|kworker/0:2][literpc] INFO: literpc_addr_allocator_init--: addr allocator init
+<3>[    3.693866][   T49] [00:00:03](0)[49|kworker/0:2]literpc_ns_create++: create ns for ctrldev: rpmsg_chrdev:A55.
+<6>[    3.694014][   T49] [00:00:03](0)[49|kworker/0:2][literpc] INFO: literpc_create_ept--: created kernel ept:svr-FIXED_ADDR_0, src:0, dst:-1
+<3>[    3.694857][   T49] [00:00:03](0)[49|kworker/0:2]literpc_ns_create--: create ns success for domain: A55.
+<6>[    3.694889][  T221] [00:00:03](0)[221|bevent[literpc_]bevent_mgr[literpc_bevent] map event order 0 0 1 
+<3>[    3.695938][   T49] [00:00:03](0)[49|kworker/0:2]literpc literpc_ctrl0: literpc_chrdev_probe success! virtio0.rpmsg_chrdev:A55.1031.1032: 0
+<6>[    3.695992][   T49] [00:00:03](0)[49|kworker/0:2]copro_pci_msi_request: [copro] request virq 31
+<6>[    3.696005][   T49] [00:00:03](0)[49|kworker/0:2] soc:copro,virtio_a55_vdev#cvdev0: registered virtio0 (type 7), timeout_cnt 5000
+<3>[    3.841626][    T9] [00:00:03](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[    3.841648][    T9] [00:00:03](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:49
+<6>[    3.841678][    T9] [00:00:03](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[    5.345610][    T9] [00:00:05](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[    5.345634][    T9] [00:00:05](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:48
+<6>[    5.345663][    T9] [00:00:05](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[    6.849624][    T9] [00:00:06](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[    6.849648][    T9] [00:00:06](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:47
+<6>[    6.849677][    T9] [00:00:06](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[    8.353609][    T9] [00:00:08](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[    8.353633][    T9] [00:00:08](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:46
+<6>[    8.353662][    T9] [00:00:08](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[    9.857609][    T9] [00:00:09](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[    9.857633][    T9] [00:00:09](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:45
+<6>[    9.857663][    T9] [00:00:09](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   11.361610][    T9] [00:00:11](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   11.361634][    T9] [00:00:11](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:44
+<6>[   11.361664][    T9] [00:00:11](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   12.865610][    T9] [00:00:12](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   12.865633][    T9] [00:00:12](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:43
+<6>[   12.865663][    T9] [00:00:12](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   14.369621][    T9] [00:00:14](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   14.369645][    T9] [00:00:14](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:42
+<6>[   14.369675][    T9] [00:00:14](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   15.873614][    T9] [00:00:15](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   15.873638][    T9] [00:00:15](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:41
+<6>[   15.873667][    T9] [00:00:15](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   17.377610][    T9] [00:00:17](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   17.377634][    T9] [00:00:17](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:40
+<6>[   17.377664][    T9] [00:00:17](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   18.881610][    T9] [00:00:18](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   18.881634][    T9] [00:00:18](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:39
+<6>[   18.881664][    T9] [00:00:18](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   20.385610][    T9] [00:00:20](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   20.385634][    T9] [00:00:20](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:38
+<6>[   20.385663][    T9] [00:00:20](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   21.889596][    T9] [00:00:21](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   21.889620][    T9] [00:00:21](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:37
+<6>[   21.889650][    T9] [00:00:21](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   23.393595][    T9] [00:00:23](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   23.393619][    T9] [00:00:23](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:36
+<6>[   23.393649][    T9] [00:00:23](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   24.897596][    T9] [00:00:24](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   24.897620][    T9] [00:00:24](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:35
+<6>[   24.897650][    T9] [00:00:24](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   26.401601][    T9] [00:00:26](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   26.401624][    T9] [00:00:26](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:34
+<6>[   26.401654][    T9] [00:00:26](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   27.905595][    T9] [00:00:27](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   27.905619][    T9] [00:00:27](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:33
+<6>[   27.905649][    T9] [00:00:27](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   29.409596][    T9] [00:00:29](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   29.409620][    T9] [00:00:29](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:32
+<6>[   29.409650][    T9] [00:00:29](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   30.913622][    T9] [00:00:30](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   30.913646][    T9] [00:00:30](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:31
+<6>[   30.913676][    T9] [00:00:30](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   32.417596][    T9] [00:00:32](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   32.417620][    T9] [00:00:32](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:30
+<6>[   32.417649][    T9] [00:00:32](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   33.921597][    T9] [00:00:33](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   33.921620][    T9] [00:00:33](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:29
+<6>[   33.921650][    T9] [00:00:33](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   35.425595][    T9] [00:00:35](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   35.425619][    T9] [00:00:35](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:28
+<6>[   35.425649][    T9] [00:00:35](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   36.929597][    T9] [00:00:36](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   36.929621][    T9] [00:00:36](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:27
+<6>[   36.929650][    T9] [00:00:36](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   38.433601][    T9] [00:00:38](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   38.433625][    T9] [00:00:38](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:26
+<6>[   38.433654][    T9] [00:00:38](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   39.937601][    T9] [00:00:39](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   39.937624][    T9] [00:00:39](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:25
+<6>[   39.937654][    T9] [00:00:39](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   41.441599][    T9] [00:00:41](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   41.441622][    T9] [00:00:41](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:24
+<6>[   41.441652][    T9] [00:00:41](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   42.945596][    T9] [00:00:42](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   42.945619][    T9] [00:00:42](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:23
+<6>[   42.945649][    T9] [00:00:42](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   44.449597][    T9] [00:00:44](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   44.449621][    T9] [00:00:44](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:22
+<6>[   44.449650][    T9] [00:00:44](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   45.953599][    T9] [00:00:45](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   45.953623][    T9] [00:00:45](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:21
+<6>[   45.953652][    T9] [00:00:45](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   47.457596][    T9] [00:00:47](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   47.457619][    T9] [00:00:47](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:20
+<6>[   47.457649][    T9] [00:00:47](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   48.961596][    T9] [00:00:48](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   48.961620][    T9] [00:00:48](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:19
+<6>[   48.961650][    T9] [00:00:48](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   50.465596][    T9] [00:00:50](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   50.465620][    T9] [00:00:50](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:18
+<6>[   50.465650][    T9] [00:00:50](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   51.969595][    T9] [00:00:51](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   51.969619][    T9] [00:00:51](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:17
+<6>[   51.969649][    T9] [00:00:51](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   53.473597][    T9] [00:00:53](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   53.473621][    T9] [00:00:53](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:16
+<6>[   53.473650][    T9] [00:00:53](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   54.977596][    T9] [00:00:54](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   54.977620][    T9] [00:00:54](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:15
+<6>[   54.977650][    T9] [00:00:54](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   56.481596][    T9] [00:00:56](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   56.481620][    T9] [00:00:56](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:14
+<6>[   56.481649][    T9] [00:00:56](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   57.985596][    T9] [00:00:57](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   57.985620][    T9] [00:00:57](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:13
+<6>[   57.985650][    T9] [00:00:57](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   59.489595][    T9] [00:00:59](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   59.489619][    T9] [00:00:59](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:12
+<6>[   59.489649][    T9] [00:00:59](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   60.993596][    T9] [00:01:00](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   60.993620][    T9] [00:01:00](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:11
+<6>[   60.993650][    T9] [00:01:00](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   62.497601][    T9] [00:01:02](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   62.497625][    T9] [00:01:02](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:10
+<6>[   62.497654][    T9] [00:01:02](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   64.001600][    T9] [00:01:03](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   64.001624][    T9] [00:01:03](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:9
+<6>[   64.001653][    T9] [00:01:03](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   65.505601][    T9] [00:01:05](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   65.505624][    T9] [00:01:05](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:8
+<6>[   65.505654][    T9] [00:01:05](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   67.009597][    T9] [00:01:07](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   67.009621][    T9] [00:01:07](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:7
+<6>[   67.009650][    T9] [00:01:07](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   68.513595][    T9] [00:01:08](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   68.513619][    T9] [00:01:08](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:6
+<6>[   68.513648][    T9] [00:01:08](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   70.017597][    T9] [00:01:10](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   70.017621][    T9] [00:01:10](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:5
+<6>[   70.017650][    T9] [00:01:10](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   71.521596][    T9] [00:01:11](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   71.521620][    T9] [00:01:11](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:4
+<6>[   71.521649][    T9] [00:01:11](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   73.025597][    T9] [00:01:13](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   73.025620][    T9] [00:01:13](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:3
+<6>[   73.025650][    T9] [00:01:13](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   74.529596][    T9] [00:01:14](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   74.529619][    T9] [00:01:14](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:2
+<6>[   74.529649][    T9] [00:01:14](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   76.033596][    T9] [00:01:16](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   76.033620][    T9] [00:01:16](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:1
+<6>[   76.033649][    T9] [00:01:16](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   77.537595][    T9] [00:01:17](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<4>[   77.537619][    T9] [00:01:17](0)[9|kworker/0:0][litequeue] WARN: try to send create_instance cmd: -110, retry_count:0
+<6>[   77.537648][    T9] [00:01:17](0)[9|kworker/0:0][litequeue] INFO: start to wait for lq command response
+<3>[   79.041597][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] ERROR: lq command timed out.
+<3>[   79.041621][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] ERROR: lq create instance cmd failed, ret: -110
+<6>[   79.041647][    T9] [00:01:19](0)[9|kworker/0:0]__copro_buffer_free: litequeue free pci buffer (cma), va: 0xffffff807dd00000 pa: 0xbdd00000 iova: 0xbdd00000
+<4>[   79.042941][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] WARN: lq failed to send create_instance cmd: -110
+<0>[   79.042969][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] FAULT: lq failed to create AP instance: -110
+<3>[   79.043013][   T49] [00:01:19](0)[49|kworker/0:2]trace_console:send_to_userspace nlmsg_multicast failed: -3
+<6>[   79.056193][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] INFO: [copro]: cmd 19 entrys addr 0x0000000000000000 kernel addr 0x0000000069222be4 start 0xffffffc0afc00000 size 0x400000
+<6>[   79.056302][    T9] [00:01:19](0)[9|kworker/0:0][litequeue] INFO: lq_set_online_work: ******* Info, lq@0x0 **********
+<6>[   79.062406][ T7583] [00:01:19](0)[7583|copro-cli][literpc] INFO: literpc_allocate_addr--: found new addr:1024
+<6>[   79.062434][ T7583] [00:01:19](0)[7583|copro-cli][literpc] INFO: literpc_eptdev_open--: created user ept:/payload/bin/copro-cli-7583-7583-clt-FIXED_ADDR_0-1, src:1024, dst:0
+<6>[   84.067488][ T7583] [00:01:24](0)[7583|copro-cli][literpc] INFO: literpc_release_addr: release addr:1024
+<6>[   84.069691][ T7586] [00:01:24](0)[7586|copro-cli][literpc] INFO: literpc_allocate_addr--: found new addr:1025
+<6>[   84.069719][ T7586] [00:01:24](0)[7586|copro-cli][literpc] INFO: literpc_eptdev_open--: created user ept:/payload/bin/copro-cli-7586-7586-clt-FIXED_ADDR_0-1, src:1025, dst:0
+<6>[   89.074773][ T7586] [00:01:29](0)[7586|copro-cli][literpc] INFO: literpc_release_addr: release addr:1025
+<6>[   89.076961][ T7589] [00:01:29](0)[7589|copro-cli][literpc] INFO: literpc_allocate_addr--: found new addr:1026
+<6>[   89.076990][ T7589] [00:01:29](0)[7589|copro-cli][literpc] INFO: literpc_eptdev_open--: created user ept:/payload/bin/copro-cli-7589-7589-clt-FIXED_ADDR_0-1, src:1026, dst:0
+<6>[   94.082044][ T7589] [00:01:34](0)[7589|copro-cli][literpc] INFO: literpc_release_addr: release addr:1026
+<3>[   94.083851][ T7592] [00:01:34](0)[7592|copro-cli][litequeue] ERROR: lq_get_info_by_name AP table not init
+<4>[   94.083882][ T7592] [00:01:34](0)[7592|copro-cli][litequeue] WARN: lq_get_info_by_name lq TestQueue not found
+<4>[   94.083909][ T7592] [00:01:34](0)[7592|copro-cli][litequeue] WARN: lq open user queue: TestQueue, not exist
+<3>[   94.085640][ T7595] [00:01:34](0)[7595|copro-cli][litequeue] ERROR: lq_get_info_by_name AP table not init
+<4>[   94.085671][ T7595] [00:01:34](0)[7595|copro-cli][litequeue] WARN: lq_get_info_by_name lq NoSuchQueue not found
+<4>[   94.085699][ T7595] [00:01:34](0)[7595|copro-cli][litequeue] WARN: lq open user queue: NoSuchQueue, not exist
+<6>[   94.088806][ T7598] [00:01:34](0)[7598|copro-cli][literpc] INFO: literpc_allocate_addr--: found new addr:1027
+<6>[   94.088835][ T7598] [00:01:34](0)[7598|copro-cli][literpc] INFO: literpc_eptdev_open--: created user ept:/payload/bin/copro-cli-7598-7598-clt-FIXED_ADDR_0-1, src:1027, dst:0
+<6>[  104.098889][ T7598] [00:01:44](0)[7598|copro-cli][literpc] INFO: literpc_release_addr: release addr:1027
+<6>[  104.101087][ T7601] [00:01:44](0)[7601|copro-cli][literpc] INFO: literpc_allocate_addr--: found new addr:1028
+<6>[  104.101116][ T7601] [00:01:44](0)[7601|copro-cli][literpc] INFO: literpc_eptdev_open--: created user ept:/payload/bin/copro-cli-7601-7601-clt-FIXED_ADDR_0-1, src:1028, dst:0
+<6>[  114.111170][ T7601] [00:01:54](0)[7601|copro-cli][literpc] INFO: literpc_release_addr: release addr:1028
+<12>[  114.118427][    T1] [00:01:54](0)[1|init]psl-init: >>> payload end rc=0
 -----END PSL DMESG-----
 psl-init: done: modules ok=14 failed=0 payload_rc=0
-[  129.600653][T12677] [00:02:08](0)[12677|poweroff]reboot: [STARTUP.Kernel.Shutdown] POWER_OFF
-[  129.600715][  T209] [00:02:08](0)[209|bevent[copro_be]bevent_mgr[copro_bevent] map event order 4 4 1 
-[  129.600742][  T209] [00:02:08](0)[209|bevent[copro_be][litequeue] WARN: litequeue received pcie bevent, name: liteuqeue_pcie_notify, event: 4.
-[  129.600775][  T209] [00:02:08](0)[209|bevent[copro_be][litequeue] WARN: litequeue handled pcie set stall bevent.
-[  129.600805][T12677] [00:02:08](0)[12677|poweroff]config_access: rc 0 dev 0x100b allow 0 (no-op)
-[  129.600835][  T209] [00:02:08](0)[209|bevent[copro_be]bevent_mgr[copro_bevent] map event order 6 6 1 
-[  129.600862][  T209] [00:02:08](0)[209|bevent[copro_be]copro_virtio: cvdev soc:copro,virtio_a55_vdev#cvdev0 received pcie bevent, name: virtio_pcie_notify-0, event: 6.
-[  129.600900][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 31
-[  129.600913][  T209] [00:02:08](0)[209|bevent[copro_be]copro_virtio: rsc_tbl_ready irq unregistered.
-[  129.600957][  T209] [00:02:08](0)[209|bevent[copro_be]copro_virtio: set_rsc_tbl_ready: cvdev soc:copro,virtio_a55_vdev#cvdev0 rsc_tbl is already unready.
-[  129.600992][  T209] [00:02:08](0)[209|bevent[copro_be]copro_virtio: cvdev soc:copro,virtio_a55_vdev#cvdev0 handled pcie link down bevent.
-[  129.601024][  T209] [00:02:08](0)[209|bevent[copro_be][litequeue] WARN: litequeue received pcie bevent, name: liteuqeue_pcie_notify, event: 6.
-[  129.601097][  T209] [00:02:08](0)[209|bevent[copro_be][litequeue] INFO: lq_set_online: start wait for upper-layer to stop xfer, user_count: 0, kernel_count: 0
-[  129.601134][  T209] [00:02:08](0)[209|bevent[copro_be][litequeue] INFO: lq_set_online: success wait for upper-layer to stop xfer, user_count: 0, kernel_count: 0
-[  129.601171][  T209] [00:02:08](0)[209|bevent[copro_be][litequeue] INFO: lq COPRO instance destroyed
-[  129.601195][  T209] [00:02:08](0)[209|bevent[copro_be][litequeue] INFO: lq_set_online: ******* Info, exit **********
-[  129.601223][  T209] [00:02:08](0)[209|bevent[copro_be][litequeue] WARN: litequeue handled pcie linkdown bevent.
-[  129.601250][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1367: [liteipc] WARN: ipc_dev soc:a55_ipc received pcie bevent, name: ipc_pcie_notify-2, event: 6.
-[  129.601295][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 40
-[  129.601317][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 41
-[  129.601357][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 42
-[  129.601458][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_set_online:1345: [liteipc] INFO: soc:a55_ipc: ipc domain 2 set to offline successfully.
-[  129.601516][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1377: [liteipc] WARN: ipc_dev soc:a55_ipc handled pcie link down bevent.
-[  129.601555][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1367: [liteipc] WARN: ipc_dev soc:sh_ipc received pcie bevent, name: ipc_pcie_notify-3, event: 6.
-[  129.601605][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 43
-[  129.601625][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 44
-[  129.601665][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 45
-[  129.601719][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_set_online:1345: [liteipc] INFO: soc:sh_ipc: ipc domain 3 set to offline successfully.
-[  129.601777][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1377: [liteipc] WARN: ipc_dev soc:sh_ipc handled pcie link down bevent.
-[  129.601816][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1367: [liteipc] WARN: ipc_dev soc:pcie_ipc received pcie bevent, name: ipc_pcie_notify-4, event: 6.
-[  129.601861][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 32
-[  129.601909][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 33
-[  129.601957][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 34
-[  129.602008][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 35
-[  129.602056][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 36
-[  129.602104][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 37
-[  129.602152][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 38
-[  129.602200][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 39
-[  129.602262][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_set_online:1345: [liteipc] INFO: soc:pcie_ipc: ipc domain 4 set to offline successfully.
-[  129.602321][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1377: [liteipc] WARN: ipc_dev soc:pcie_ipc handled pcie link down bevent.
-[  129.602360][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1367: [liteipc] WARN: ipc_dev soc:sh_ipc1 received pcie bevent, name: ipc_pcie_notify-5, event: 6.
-[  129.602446][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_set_online:1345: [liteipc] INFO: soc:sh_ipc1: ipc domain 5 set to offline successfully.
-[  129.602485][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1377: [liteipc] WARN: ipc_dev soc:sh_ipc1 handled pcie link down bevent.
-[  129.602524][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1367: [liteipc] WARN: ipc_dev soc:scp_ipc received pcie bevent, name: ipc_pcie_notify-1, event: 6.
-[  129.602569][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 46
-[  129.602589][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 47
-[  129.602628][  T209] [00:02:08](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 48
-[  129.602671][  T209] [00:02:08](0)[209|bevent[copro_be]__copro_buffer_free: liteipc free pci buffer (cma), va: 0xffffff807dc00000 pa: 0xbdc00000 iova: 0xbdc00000
-[  129.602753][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_set_online:1345: [liteipc] INFO: soc:scp_ipc: ipc domain 1 set to offline successfully.
-[  129.602792][  T209] [00:02:08](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1377: [liteipc] WARN: ipc_dev soc:scp_ipc handled pcie link down bevent.
-[  129.602852][T12677] [00:02:08](0)[12677|poweroff]copro dmabuf start cleanup resource 
-[  129.602874][T12677] [00:02:08](0)[12677|poweroff]copro dmabuf finish cleanup resource [cnt 0]
-[  129.602899][T12677] [00:02:08](0)[12677|poweroff]comuser[copro_pcie_pm_bevent] deregister succed 
-[  129.602924][T12677] [00:02:08](0)[12677|poweroff]err_handler_unregister
-[  129.602943][T12677] [00:02:08](0)[12677|poweroff]copro_pci_err_handler_exit: Copro PCI error recovery exited
-[  129.603698][T12677] [00:02:08](0)[12677|poweroff]deregister_event
-[  129.603771][T12677] [00:02:08](0)[12677|poweroff]reboot: Power down
-[bringup] exit=0 wall=29s
+[  114.767033][ T7931] [00:01:54](0)[7931|poweroff]reboot: [STARTUP.Kernel.Shutdown] POWER_OFF
+[  114.767098][  T209] [00:01:54](0)[209|bevent[copro_be]bevent_mgr[copro_bevent] map event order 4 4 1 
+[  114.767125][  T209] [00:01:54](0)[209|bevent[copro_be][litequeue] WARN: litequeue received pcie bevent, name: liteuqeue_pcie_notify, event: 4.
+[  114.767158][  T209] [00:01:54](0)[209|bevent[copro_be][litequeue] WARN: litequeue handled pcie set stall bevent.
+[  114.767188][ T7931] [00:01:54](0)[7931|poweroff]config_access: rc 0 dev 0x100b allow 0 (no-op)
+[  114.767217][  T209] [00:01:54](0)[209|bevent[copro_be]bevent_mgr[copro_bevent] map event order 6 6 1 
+[  114.767244][  T209] [00:01:54](0)[209|bevent[copro_be]copro_virtio: cvdev soc:copro,virtio_a55_vdev#cvdev0 received pcie bevent, name: virtio_pcie_notify-0, event: 6.
+[  114.767283][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 31
+[  114.769594][  T221] [00:01:54](0)[221|bevent[literpc_]bevent_mgr[literpc_bevent] map event order 1 1 0 
+[  114.773595][  T209] [00:01:54](0)[209|bevent[copro_be]comuser[literpc_pm_notify-0] deregister succed 
+[  114.773621][  T209] [00:01:54](0)[209|bevent[copro_be]literpc_ns_destroy++: destroy ns for ctrldev: rpmsg_chrdev:A55.
+[  114.773656][  T394] [00:01:54](0)[394|literpc_thread:][literpc] ERROR: literpc_receive_thread: eptdev:svr-FIXED_ADDR_0 closed or destoryed.
+[  114.773735][  T209] [00:01:54](0)[209|bevent[copro_be]literpc_ns_destroy--: destroy ns success for domain: A55.
+[  114.773857][  T209] [00:01:54](0)[209|bevent[copro_be][literpc] INFO: literpc_addr_allocator_exit--: addr allocator exit
+[  114.773938][  T209] [00:01:54](0)[209|bevent[copro_be]copro_virtio: master_virtio_reset: pcie is stalled, not resetting.
+[  114.774007][  T209] [00:01:54](0)[209|bevent[copro_be]__copro_buffer_free: virtio-vring free pci buffer (cma), va: 0xffffff807dc0c000 pa: 0xbdc0c000 iova: 0xbdc0c000
+[  114.774082][  T209] [00:01:54](0)[209|bevent[copro_be]__copro_buffer_free: virtio-vring free pci buffer (cma), va: 0xffffff807dc10000 pa: 0xbdc10000 iova: 0xbdc10000
+[  114.774195][  T209] [00:01:54](0)[209|bevent[copro_be]copro_virtio: master_virtio_get_status: pcie is stalled, not getting status.
+[  114.774225][  T209] [00:01:54](0)[209|bevent[copro_be]copro_virtio: master_virtio_get_status: pcie is stalled, not getting status.
+[  114.774256][  T209] [00:01:54](0)[209|bevent[copro_be]copro_virtio: master_virtio_set_status: pcie is stalled, not setting status.
+[  114.774307][  T209] [00:01:54](0)[209|bevent[copro_be]copro_virtio: set_rsc_tbl_ready: Set cvdev soc:copro,virtio_a55_vdev#cvdev0 to unready state successfully. ret: 0.
+[  114.774346][  T209] [00:01:54](0)[209|bevent[copro_be]copro_virtio: cvdev soc:copro,virtio_a55_vdev#cvdev0 handled pcie link down bevent.
+[  114.774378][  T209] [00:01:54](0)[209|bevent[copro_be][litequeue] WARN: litequeue received pcie bevent, name: liteuqeue_pcie_notify, event: 6.
+[  114.774452][  T209] [00:01:54](0)[209|bevent[copro_be][litequeue] INFO: lq_set_online: start wait for upper-layer to stop xfer, user_count: 0, kernel_count: 0
+[  114.774488][  T209] [00:01:54](0)[209|bevent[copro_be][litequeue] INFO: lq_set_online: success wait for upper-layer to stop xfer, user_count: 0, kernel_count: 0
+[  114.774525][  T209] [00:01:54](0)[209|bevent[copro_be][litequeue] INFO: lq COPRO instance destroyed
+[  114.774549][  T209] [00:01:54](0)[209|bevent[copro_be][litequeue] INFO: lq_set_online: ******* Info, exit **********
+[  114.774577][  T209] [00:01:54](0)[209|bevent[copro_be][litequeue] WARN: litequeue handled pcie linkdown bevent.
+[  114.774604][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1367: [liteipc] WARN: ipc_dev soc:a55_ipc received pcie bevent, name: ipc_pcie_notify-2, event: 6.
+[  114.774649][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 40
+[  114.774669][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 41
+[  114.774709][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 42
+[  114.801624][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_set_online:1345: [liteipc] INFO: soc:a55_ipc: ipc domain 2 set to offline successfully.
+[  114.801682][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1377: [liteipc] WARN: ipc_dev soc:a55_ipc handled pcie link down bevent.
+[  114.801721][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1367: [liteipc] WARN: ipc_dev soc:sh_ipc received pcie bevent, name: ipc_pcie_notify-3, event: 6.
+[  114.801766][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 43
+[  114.801788][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 44
+[  114.801827][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 45
+[  114.801881][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_set_online:1345: [liteipc] INFO: soc:sh_ipc: ipc domain 3 set to offline successfully.
+[  114.801940][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1377: [liteipc] WARN: ipc_dev soc:sh_ipc handled pcie link down bevent.
+[  114.801978][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1367: [liteipc] WARN: ipc_dev soc:pcie_ipc received pcie bevent, name: ipc_pcie_notify-4, event: 6.
+[  114.802024][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 32
+[  114.802072][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 33
+[  114.802120][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 34
+[  114.802168][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 35
+[  114.802216][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 36
+[  114.802264][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 37
+[  114.802315][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 38
+[  114.802363][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 39
+[  114.802425][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_set_online:1345: [liteipc] INFO: soc:pcie_ipc: ipc domain 4 set to offline successfully.
+[  114.802484][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1377: [liteipc] WARN: ipc_dev soc:pcie_ipc handled pcie link down bevent.
+[  114.802523][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1367: [liteipc] WARN: ipc_dev soc:sh_ipc1 received pcie bevent, name: ipc_pcie_notify-5, event: 6.
+[  114.802609][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_set_online:1345: [liteipc] INFO: soc:sh_ipc1: ipc domain 5 set to offline successfully.
+[  114.802648][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1377: [liteipc] WARN: ipc_dev soc:sh_ipc1 handled pcie link down bevent.
+[  114.802687][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1367: [liteipc] WARN: ipc_dev soc:scp_ipc received pcie bevent, name: ipc_pcie_notify-1, event: 6.
+[  114.802732][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 46
+[  114.802752][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 47
+[  114.802791][  T209] [00:01:54](0)[209|bevent[copro_be]copro_pci_msi_free: [copro] free virq 48
+[  114.802831][  T209] [00:01:54](0)[209|bevent[copro_be]__copro_buffer_free: liteipc free pci buffer (cma), va: 0xffffff807dc00000 pa: 0xbdc00000 iova: 0xbdc00000
+[  114.802913][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_set_online:1345: [liteipc] INFO: soc:scp_ipc: ipc domain 1 set to offline successfully.
+[  114.802952][  T209] [00:01:54](0)[209|bevent[copro_be]copro_liteipc:copro_ipc_pcie_link_state_notify:1377: [liteipc] WARN: ipc_dev soc:scp_ipc handled pcie link down bevent.
+[  114.803009][ T7931] [00:01:54](0)[7931|poweroff]copro dmabuf start cleanup resource 
+[  114.803031][ T7931] [00:01:54](0)[7931|poweroff]copro dmabuf finish cleanup resource [cnt 0]
+[  114.803055][ T7931] [00:01:54](0)[7931|poweroff]comuser[copro_pcie_pm_bevent] deregister succed 
+[  114.803080][ T7931] [00:01:54](0)[7931|poweroff]err_handler_unregister
+[  114.803099][ T7931] [00:01:54](0)[7931|poweroff]copro_pci_err_handler_exit: Copro PCI error recovery exited
+[  114.803853][ T7931] [00:01:54](0)[7931|poweroff]deregister_event
+[  114.803926][ T7931] [00:01:54](0)[7931|poweroff]reboot: Power down
+[bringup] exit=0 wall=43s
 [bringup] init: psl-init: done: modules ok=14 failed=0 payload_rc=0
 [bringup] kernel panic lines: 0
 [bringup] info copro_pcie probe: yes (3 lines)
 [bringup] info 32 MSI (MME=5): yes (1 lines)
 [bringup] info liteipc domains online: yes (15 lines)
-[bringup] info handshake timeout: yes (2 lines)
+[bringup] info handshake timeout: no
 [bringup] info /dev/lq during payload: no
-[bringup] transcript: /stageb/out/userspace/work/p1-userspace-a-cli/p1-userspace-a-cli.transcript 948 lines sha256 029b10f4b7d8c2441c139dbe46c743af51edb8730cc7aabb5cee31d23cb6a1ee
+[bringup] transcript: /stageb/out/userspace/work/p1-userspace-a-cli/p1-userspace-a-cli.transcript 821 lines sha256 025a265755140ad46224d55d5e00020bc3844c935781de2290939c62631973d6
 [bringup] verdict=PASS

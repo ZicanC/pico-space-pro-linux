@@ -89,6 +89,8 @@ typedef struct VivianVdevInfo {
 VivianRsc *vivian_rsc_new(VivianEPState *s);
 bool vivian_rsc_realize(VivianRsc *rsc, Error **errp);
 void vivian_rsc_reset(VivianRsc *rsc);  /* publishes the template (spec 8.4) */
+/* unrealize: stop the 0xa55 / gate timers (safe on a never-realized module) */
+void vivian_rsc_stop_timers(VivianRsc *rsc);
 void vivian_rsc_free(VivianRsc *rsc);
 
 /* (Re)publish: template fields rewritten, 0x170 and 0x180..0x1df zeroed. */

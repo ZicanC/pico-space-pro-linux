@@ -1,0 +1,161 @@
+# p3-ab.sh 2026-12-11T04:57:29Z  pair a-b
+# model: MODEL_VERSION matches (tree 79949e20437bb09498838f14d2fa9f613707e077a5c6e6967efd59410c369eb9, binary 2de87fcfb78d83cce37f60ad53e993a884acdd9ccaa2046456dfb4138d4f59f1 on psl-stageb-qemu)
+# tools: compare.sh ab22a8c9a2d5131a payload-norm.py b403fa013b27f32f tnorm.py 347f8c85a393951f tdiff.py 8c2ec802d0cf0816 tdiff-allow.txt 0 entries
+name                   role a-run                  b-run                    semantic  strict    raw        raw changed a/b
+scenario-static        P3   scenario-static        scenario-static          PASS      FAIL      DIFFERENT  346/118
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           IDENTICAL
+      exit code        IDENTICAL
+      strace           IDENTICAL
+      abi results      n/a
+      cli              n/a
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b '')
+      transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: PASS
+scenario-dlopen        P3   scenario-dl            scenario-dl              PASS      FAIL      DIFFERENT  346/118
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           IDENTICAL
+      exit code        IDENTICAL
+      strace           IDENTICAL
+      abi results      n/a
+      cli              n/a
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b '')
+      transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: PASS
+scenario-vendor        P3   scenario-vendor        scenario-vendor          PASS      FAIL      DIFFERENT  346/118
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           IDENTICAL
+      exit code        IDENTICAL
+      strace           IDENTICAL
+      abi results      n/a
+      cli              n/a
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b '')
+      transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: PASS
+abi                    P3   abi-common             abi-common               PASS      FAIL      DIFFERENT  327/108
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           IDENTICAL
+      exit code        n/a
+      strace           n/a
+      abi results      IDENTICAL
+      cli              n/a
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b '')
+      transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: PASS
+cli                    P3   cli                    cli                      PASS      FAIL      DIFFERENT  340/106
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           IDENTICAL
+      exit code        n/a
+      strace           n/a
+      abi results      n/a
+      cli              IDENTICAL
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b '')
+      transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: PASS
+scenario-static-topo2  P3   scenario-static-topo2  scenario-static-topo2    PASS      FAIL      DIFFERENT  346/118
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           IDENTICAL
+      exit code        IDENTICAL
+      strace           IDENTICAL
+      abi results      n/a
+      cli              n/a
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b '')
+      transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: PASS
+abi-noend              sup  abi                    abi-notraps              FAIL      FAIL      DIFFERENT  381/103
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           DIFFERENT (2 lines)
+      exit code        n/a
+      strace           n/a
+      abi results      IDENTICAL
+      cli              n/a
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b '')
+      transcript       DIFFERENT (6 difference(s); streams: 12 compared, 9 identical, 3 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: FAIL
+abi-traps              sup  abi                    abi                      FAIL      FAIL      DIFFERENT  434/310
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           DIFFERENT (10 lines)
+      exit code        n/a
+      strace           n/a
+      abi results      DIFFERENT (4 lines)
+      cli              n/a
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b '')
+      transcript       DIFFERENT (52 difference(s); streams: 12 compared, 6 identical, 6 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: FAIL
+scenario-static-debug  sup  scenario-static        scenario-static-debug    PASS      FAIL      DIFFERENT  346/118
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           IDENTICAL
+      exit code        IDENTICAL
+      strace           IDENTICAL
+      abi results      n/a
+      cli              n/a
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'literpc0 literpc_ctrl0 lq')
+      transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: PASS
+scenario-dlopen-debug  sup  scenario-dl            scenario-dl-debug        PASS      FAIL      DIFFERENT  346/118
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           IDENTICAL
+      exit code        IDENTICAL
+      strace           IDENTICAL
+      abi results      n/a
+      cli              n/a
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'literpc0 literpc_ctrl0 lq')
+      transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: PASS
+scenario-vendor-debug  sup  scenario-vendor        scenario-vendor-debug    PASS      FAIL      DIFFERENT  346/118
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           IDENTICAL
+      exit code        IDENTICAL
+      strace           IDENTICAL
+      abi results      n/a
+      cli              n/a
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'literpc0 literpc_ctrl0 lq')
+      transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: PASS
+cli-debug              sup  cli                    cli-debug                PASS      FAIL      DIFFERENT  340/106
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           IDENTICAL
+      exit code        n/a
+      strace           n/a
+      abi results      n/a
+      cli              IDENTICAL
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'literpc0 literpc_ctrl0 lq')
+      transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: PASS
+abi-traps-debug        sup  abi                    abi-debug                FAIL      FAIL      DIFFERENT  434/310
+      --- summary (a-b)
+      boot             ok / ok
+      stdout           DIFFERENT (12 lines)
+      exit code        n/a
+      strace           n/a
+      abi results      DIFFERENT (4 lines)
+      cli              n/a
+      test_host        n/a
+      env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'literpc0 literpc_ctrl0 lq')
+      transcript       DIFFERENT (52 difference(s); streams: 12 compared, 6 identical, 6 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+      verdict: FAIL
+# P3 matrix verdict: PASS (every run name identical or only allow-listed / info-only differences)

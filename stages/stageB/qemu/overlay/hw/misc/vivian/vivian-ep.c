@@ -22,6 +22,7 @@
 #include "hw/pci/msi.h"
 #include "hw/pci/pci.h"
 #include "hw/pci/pcie.h"
+#include "migration/blocker.h"
 #include "vivian-ep.h"
 #include "vivian-hooks.h"
 #include "vivian-vspace.h"
@@ -94,6 +95,24 @@ uint64_t vivian_bar_addr(VivianEPState *s, int pci_bar)
         return PCI_BAR_UNMAPPED;
     }
     return pci_get_bar_addr(PCI_DEVICE(s), pci_bar);
+}
+
+bool vivian_addr_in_own_bar(VivianEPState *s, uint64_t addr, uint64_t len)
+{
+    unsigned i;
+
+    if (!len || addr + len < addr) {
+        return len != 0;            /* wrapping ranges are refused too */
+    }
+    for (i = 0; i < VIVIAN_NUM_BARS; i++) {
+        uint64_t a = pci_get_bar_addr(PCI_DEVICE(s), vivian_ep_bars[i].pci_bar);
+
+        if (a != PCI_BAR_UNMAPPED && addr < a + vivian_ep_bars[i].size &&
+            a < addr + len) {
+            return true;
+        }
+    }
+    return false;
 }
 
 MemoryRegion *vivian_bar_container(VivianEPState *s, int pci_bar)
@@ -666,10 +685,23 @@ static void vivian_ep_exit(PCIDevice *pdev)
 {
     VivianEPState *s = VIVIAN_EP(pdev);
 
-    /* stop the CORE timers and drop the V address space (unplug / failure) */
+    /*
+     * Stop every module's timers before the V address space and the log go
+     * (unplug / realize failure); finalize only frees them. CORE modules by
+     * their reset, the others by timer-only helpers that are safe on a
+     * module whose realize never ran (no logging, no V accesses).
+     */
     vivian_mbox_reset(s->mbox);
     vivian_ipc_reset(s->ipc);
     vivian_pm_reset(s->pm);
+    vivian_rsc_stop_timers(s->rsc);
+    vivian_vq_stop(s->vq);
+    vivian_literpc_stop_timers(s->lrpc);
+    vivian_lq_stop_timers(s->lq);
+    vivian_hooks_stop_timers(s->hooks);
+    if (s->migration_blocker) {
+        migrate_del_blocker(&s->migration_blocker);
+    }
     vivian_vspace_unrealize(s->vspace);
     if (pci_is_express(pdev) && pdev->exp.exp_cap) {
         pcie_cap_exit(pdev);
@@ -761,19 +793,26 @@ static void vivian_ep_realize(PCIDevice *pdev, Error **errp)
                            vivian_ep_bars[i].size);
         memory_region_init_io(&bar->mmio, OBJECT(s), &vivian_ep_bar_ops, bar,
                               mmio_name, vivian_ep_bars[i].size);
-        if (bar->pci_bar != 0) {
-            /*
-             * The BAR2/BAR4 fallback translates into V and reaches I/O
-             * regions of this same device (vivian-vspace.h, re-entrancy).
-             */
-            bar->mmio.disable_reentrancy_guard = true;
-        }
+        /*
+         * The re-entrancy guard stays on for every BAR: the BAR2/BAR4
+         * fallback translates into V and reaches I/O regions of this same
+         * device, and those V regions (vivian-vspace.c) are the ones that
+         * bypass the guard. AP DMA into the own BARs is refused separately
+         * (vivian_addr_in_own_bar).
+         */
         memory_region_add_subregion(&bar->container, 0, &bar->mmio);
         pci_register_bar(pdev, vivian_ep_bars[i].pci_bar,
                          PCI_BASE_ADDRESS_SPACE_MEMORY |
                          PCI_BASE_ADDRESS_MEM_TYPE_64,
                          &bar->container);
         s->last_bar_addr[i] = PCI_BAR_UNMAPPED;
+    }
+
+    /* no VMState for the model's protocol state: refuse migration/savevm */
+    error_setg(&s->migration_blocker,
+               "vivian-ep: device model state is not migratable");
+    if (migrate_add_blocker(&s->migration_blocker, errp) < 0) {
+        return;
     }
 
     vivian_hooks_register(s->hooks, "msi-test", hook_msi_test, s,

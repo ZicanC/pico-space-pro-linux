@@ -28,7 +28,7 @@ import qtestlib as ql  # noqa: E402
 
 ql.ensure_container(__file__)
 
-OUT = "/stageb/out/p1-dm-core"
+OUT = "/stageb/out/p3/a/qtest"   # P3 qtest owner ref-a (was out/p1-dm-core)
 TXACK = {1: 26, 2: 20, 3: 23, 5: None}
 
 
@@ -138,12 +138,29 @@ def run(check, transcript):
               len(q.events(event="ipc-tx")) == n_tx and
               bool(q.events(cls="S", stream="ipc.d3c2", event="ipc-stalled")))
         check("ipc-stall off", q.hook("ipc-stall off") == "ok")
+        # P3 (ref-a) model choice: a doorbell swallowed by the stall is delivered at
+        # 'ipc-stall off' while its SEND is still 1 (vivian-mbox.h)
+        check("P3: stall off delivers the swallowed (3,2) doorbell: S ipc-stall-resume, "
+              "SEND=2, tx-ack 25, ipc-tx",
+              bool(q.events(cls="S", stream="ipc.d3c2", event="ipc-stall-resume", d=3, c=2))
+              and q.readl(q.mbox_addr(3, 2, "SEND")) == 2 and q.msi_counts() == {25: 1} and
+              len(q.events(event="ipc-tx")) == n_tx + 1 and
+              q.events(event="ipc-tx")[-1]["kv"].get("w") == "[0x33300001]",
+              f"{q.msi_counts()} {q.events(event='ipc-tx')[-1]['raw']}")
         check("ipc-stall bad arg -> usage", q.hook("ipc-stall maybe").startswith("usage"))
+        q.msi_clear()
         busy = ap_send(q, 3, 1, [0x33100002])
         check("after stall off: doorbell answered again (SEND=2, MSI 24)",
               not busy and q.readl(q.mbox_addr(3, 1, "SEND")) == 2 and q.msi_counts() == {24: 1})
-        check("AP sees the stalled channel busy (SEND still 1)",
-              q.readl(q.mbox_addr(3, 2, "SEND")) == 1)
+        q.hook("ipc-stall on")
+        q.msi_clear()
+        n_res = len(q.events(event="ipc-stall-resume"))
+        ap_send(q, 3, 0, [0x33000003])
+        q.writel(q.mbox_addr(3, 0, "SEND"), 0)            # AP gave up and cleared SEND
+        q.hook("ipc-stall off")
+        check("P3: stalled doorbell whose SEND was cleared by the AP is not delivered",
+              len(q.events(event="ipc-stall-resume")) == n_res and q.msi_counts() == {} and
+              q.readl(q.mbox_addr(3, 0, "SEND")) == 0, str(q.msi_counts()))
 
         print("== masked tx-ack vector (spec 6.5 latch)")
         q.msi_clear()
@@ -213,9 +230,12 @@ def run(check, transcript):
         print("== link down drops V->AP state, clears a SEND left at 1")
         q.hook("ipc-stall on")
         ap_send(q, 1, 2, [0x12300001])                    # SEND left at 1
-        q.hook("ipc-stall off")
-        q.enable(mem=True, bme=False)
+        q.enable(mem=True, bme=False)                     # link cycle while stalled
         q.enable(mem=True, bme=True)
+        n_res = len(q.events(event="ipc-stall-resume"))
+        q.hook("ipc-stall off")
+        check("P3: the stall doorbell pending at link down is dropped (no resume)",
+              len(q.events(event="ipc-stall-resume")) == n_res)
         q.msi_clear()
         q.writel(q.mbox_addr(4, 5, "SEND"), 2)            # old in-flight message
         check("after the link cycle the (4,5) FIFO is gone (ack is spurious, no MSI)",

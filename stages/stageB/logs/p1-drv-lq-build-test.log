@@ -37,3 +37,23 @@
   debug/psl_liteipc: [00:54:45] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
   debug/psl_liteipc: [00:54:45] extmod: 0 warning/error lines in the build log
   debug/psl_liteipc: [00:54:45] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+  debug/mock_liteipc: [00:54:48] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 2 KBUILD_EXTRA_SYMBOLS file(s)
+  debug/mock_liteipc: [00:54:49] kmi: psl_liteipc.ko: 29 undefined symbols, 8 not importable by an unsigned module on the stock GKI: __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_register_globals(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) lockdep_init_map_type(absent)
+  debug/mock_liteipc: [00:54:49] extmod: 0 warning/error lines in the build log
+  debug/mock_liteipc: [00:54:49] EXTMOD-DONE 1 module(s) for 6.12.58-stageb-debug
+  debug/psl_litequeue: [00:54:52] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  debug/psl_litequeue: [00:54:52] kmi: psl_litequeue.ko: 103 undefined symbols, 25 not importable by an unsigned module on the stock GKI: __asan_handle_no_return(absent) __asan_load1_noabort(absent) __asan_load4_noabort(absent) __asan_load8_noabort(absent) __asan_memcpy(absent) __asan_memset(absent) __asan_register_globals(absent) __asan_store1_noabort(absent) __asan_store4_noabort(absent) __asan_store8_noabort(absent) __asan_unregister_globals(absent) __init_work(absent) __kasan_check_read(absent) __kasan_check_write(absent) __might_fault(absent) __raw_spin_lock_init(absent) __ubsan_handle_load_invalid_value(absent) __ubsan_handle_out_of_bounds(absent) __virt_to_phys(absent) lockdep_init_map_type(absent) mutex_lock_interruptible_nested(absent) mutex_lock_nested(absent) trace_hardirqs_off(absent) trace_hardirqs_on(absent) warn_bogus_irq_restore(absent)
+  debug/psl_litequeue: [00:54:52] kmi: psl_vivian_testctl.ko: 17 undefined symbols, 4 not importable by an unsigned module on the stock GKI: __asan_register_globals(absent) __asan_unregister_globals(absent) __ubsan_handle_load_invalid_value(absent) mutex_lock_nested(absent)
+  debug/psl_litequeue: [00:54:52] kmi: KMI_STRICT=1 is not enforced for the debug variant (instrumentation symbols); check against base
+  debug/psl_litequeue: [00:54:52] extmod: 0 warning/error lines in the build log
+  debug/psl_litequeue: [00:54:52] EXTMOD-DONE 2 module(s) for 6.12.58-stageb-debug
+  debug: mock psl_liteipc exports = stub exports (CRC)
+[00:54:52] == stock
+  stock/psl_vivian_pci: RESULT: OK (0 failures)
+  stock/psl_vivian_mbox: RESULT: OK (0 failures)
+  stock/psl_liteipc: RESULT: OK (0 failures)
+  stock/mock_liteipc: RESULT: OK (0 failures)
+  stock/psl_litequeue: RESULT: OK (0 failures)
+  stock: mock psl_liteipc exports = stub exports (CRC)
+  lq_test: ELF 64-bit LSB executable, ARM aarch64, version 1 (GNU/Linux
+[00:55:01] build-test: OK (all)

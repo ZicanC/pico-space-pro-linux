@@ -88,6 +88,7 @@ struct psl_liteipc_ctx {
 	struct psl_ipc_msg q[LI_CTXQ_MAX];
 	unsigned int qhead, qn;
 	u32 qdrop;
+	bool abort;			/* psl_liteipc_abort(): sends end with -ECANCELED */
 };
 
 struct psl_liteipc {
@@ -387,6 +388,27 @@ void psl_liteipc_close(struct psl_liteipc_ctx *ctx)
 }
 EXPORT_SYMBOL_GPL(psl_liteipc_close);
 
+bool psl_liteipc_tx_ready(struct psl_liteipc_ctx *ctx)
+{
+	struct psl_liteipc *li;
+
+	if (IS_ERR_OR_NULL(ctx))
+		return false;
+	li = ctx->li;
+	if (ctx->tx->d != PSL_IPC_DOM_A55)
+		return true;
+	return psl_vivian_mbox_mem_ready(li->adev) ||
+	       (long)(li->hs_deadline - jiffies) <= 0;
+}
+EXPORT_SYMBOL_GPL(psl_liteipc_tx_ready);
+
+void psl_liteipc_abort(struct psl_liteipc_ctx *ctx)
+{
+	if (!IS_ERR_OR_NULL(ctx))
+		WRITE_ONCE(ctx->abort, true);
+}
+EXPORT_SYMBOL_GPL(psl_liteipc_abort);
+
 int psl_liteipc_send(struct psl_liteipc_ctx *ctx, const u32 *words,
 		     unsigned int n, unsigned int timeout_ms)
 {
@@ -401,6 +423,8 @@ int psl_liteipc_send(struct psl_liteipc_ctx *ctx, const u32 *words,
 		return -EINVAL;
 	li = ctx->li;
 	ch = ctx->tx;
+	if (READ_ONCE(ctx->abort))
+		return -ECANCELED;
 	if (READ_ONCE(li->dead) || psl_vivian_link_down(li->v))
 		return -ENODEV;
 	if (psl_vivian_stalled(li->v))
@@ -408,7 +432,17 @@ int psl_liteipc_send(struct psl_liteipc_ctx *ctx, const u32 *words,
 	if (ch->d == PSL_IPC_DOM_A55 && !psl_vivian_mbox_mem_ready(li->adev)) {
 		left = (long)(li->hs_deadline - jiffies);
 		if (left > 0) {
-			ret = psl_vivian_mbox_wait_mem_ready(li->adev, left);
+			/* in 100 ms slices so that removal of psl_liteipc is not held up */
+			do {
+				ret = psl_vivian_mbox_wait_mem_ready(li->adev,
+								     min_t(long, left, HZ / 10));
+				left = (long)(li->hs_deadline - jiffies);
+			} while (ret == -ETIMEDOUT && left > 0 && !READ_ONCE(li->dead) &&
+				 !READ_ONCE(ctx->abort));
+			if (READ_ONCE(li->dead))
+				return -ENODEV;
+			if (READ_ONCE(ctx->abort))
+				return -ECANCELED;
 			if (ret == -ERESTARTSYS || ret == -ENODEV)
 				return ret;
 			if (ret) {
@@ -500,6 +534,12 @@ static int psl_li_state_show(struct seq_file *s, void *unused)
 		seq_printf(s, "ctx 0x%08x tx (%u,%u) rx (4,%u) %s queued %u dropped %u\n",
 			   ctx->msg_id, ctx->tx->d, ctx->tx->c, ctx->rx_chan,
 			   ctx->cb ? "callback" : "queue", ctx->qn, ctx->qdrop);
+	for (c = 0; c < li->early_n; c++) {
+		const struct psl_li_rx *e = &li->early[(li->early_head + c) % LI_EARLY_MAX];
+
+		seq_printf(s, "unmatched %u (4,%u) w=[0x%x,0x%x,0x%x]\n", c, e->chan,
+			   e->msg.w[0], e->msg.w[1], e->msg.w[2]);
+	}
 	mutex_unlock(&li->lock);
 	return 0;
 }
@@ -513,7 +553,7 @@ static ssize_t psl_li_send_write(struct file *f, const char __user *ubuf,
 	u32 w[PSL_IPC_WORDS];
 	struct psl_ipc_msg reply;
 	struct psl_liteipc_ctx *ctx;
-	unsigned int n = 0;
+	unsigned int n = 0, wait_ms = 0;
 	int ret, rr = -ENODATA;
 	size_t o;
 
@@ -522,6 +562,55 @@ static ssize_t psl_li_send_write(struct file *f, const char __user *ubuf,
 	if (copy_from_user(buf, ubuf, len))
 		return -EFAULT;
 	buf[len] = 0;
+	if (!strncmp(buf, "burst ", 6)) {
+		/* "burst <count> <msg_id> [w1]": count sends, no reply wait */
+		unsigned int cnt, i, okn = 0;
+		int first = 0;
+
+		n = sscanf(buf + 6, "%u %x %x", &cnt, &w[0], &w[1]);
+		if (n < 2 || !cnt || cnt > 1000)
+			return -EINVAL;
+		n--;
+		mutex_lock(&li->test_lock);
+		ctx = psl_liteipc_open(li, w[0], NULL, NULL, 0);
+		if (IS_ERR(ctx)) {
+			ret = PTR_ERR(ctx);
+			snprintf(li->test_result, sizeof(li->test_result),
+				 "burst 0x%08x open %d\n", w[0], ret);
+			goto out;
+		}
+		for (i = 0; i < cnt; i++) {
+			ret = psl_liteipc_send(ctx, w, n, LI_TX_TOUT_DEFAULT);
+			if (ret) {
+				first = ret;
+				break;
+			}
+			okn++;
+		}
+		psl_liteipc_close(ctx);
+		snprintf(li->test_result, sizeof(li->test_result),
+			 "burst 0x%08x sent %u of %u first_error %d\n", w[0], okn, cnt, first);
+		dev_info(li->dev, "test: %s", li->test_result);
+		goto out;
+	}
+	if (!strncmp(buf, "wait ", 5)) {
+		/* "wait <msg_id> <ms>": context with PSL_LITEIPC_F_REPLAY, receive only */
+		if (sscanf(buf + 5, "%x %u", &w[0], &wait_ms) != 2 || !wait_ms)
+			return -EINVAL;
+		mutex_lock(&li->test_lock);
+		ctx = psl_liteipc_open(li, w[0], NULL, NULL, PSL_LITEIPC_F_REPLAY);
+		if (IS_ERR(ctx)) {
+			ret = PTR_ERR(ctx);
+			snprintf(li->test_result, sizeof(li->test_result),
+				 "wait 0x%08x open %d\n", w[0], ret);
+			goto out;
+		}
+		rr = psl_liteipc_recv(ctx, &reply, msecs_to_jiffies(wait_ms));
+		psl_liteipc_close(ctx);
+		o = scnprintf(li->test_result, sizeof(li->test_result),
+			      "wait 0x%08x reply %d", w[0], rr);
+		goto fmt;
+	}
 	while ((tok = strsep(&p, " \t\n")) != NULL) {
 		if (!*tok)
 			continue;
@@ -546,6 +635,7 @@ static ssize_t psl_li_send_write(struct file *f, const char __user *ubuf,
 	psl_liteipc_close(ctx);
 	o = scnprintf(li->test_result, sizeof(li->test_result),
 		      "msg 0x%08x n %u send %d reply %d", w[0], n, ret, rr);
+fmt:
 	if (!rr)
 		o += scnprintf(li->test_result + o, sizeof(li->test_result) - o,
 			       " w=[0x%x,0x%x,0x%x,0x%x,0x%x,0x%x,0x%x]",
@@ -661,13 +751,13 @@ static void psl_liteipc_remove(struct auxiliary_device *adev)
 	struct psl_liteipc_ctx *ctx, *tmp;
 
 	psl_vivian_unregister_provider(li->v, PSL_VIVIAN_PROV_LITEIPC, li);
-	debugfs_remove(li->dbg_send);	/* waits for a running test send */
-	debugfs_remove(li->dbg_state);
-	WRITE_ONCE(li->dead, true);
+	WRITE_ONCE(li->dead, true);	/* ends handshake-gate and receive waits */
 	mutex_lock(&li->lock);
 	list_for_each_entry(ctx, &li->ctxs, node)
 		wake_up_all(&ctx->wq);
 	mutex_unlock(&li->lock);
+	debugfs_remove(li->dbg_send);	/* waits for a running test send */
+	debugfs_remove(li->dbg_state);
 	psl_li_unbind_all(li);		/* rx first: no new callbacks */
 	destroy_workqueue(li->wq);	/* drains the delivery work */
 	list_for_each_entry_safe(ctx, tmp, &li->ctxs, node) {

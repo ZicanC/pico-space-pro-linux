@@ -1,0 +1,550 @@
+# P3 ref-a: difftest/compare.sh on the reference run dirs (rep 1 vs rep 2 must PASS) 2026-12-11T02:34:20Z
+######## scenario-static
+=== difftest compare 2026-12-11T02:34:21Z  pair a-a
+A: run=out/p3/a/scenario-static
+   serial log: out/p3/a/scenario-static/serial.log
+   transcript: out/p3/a/scenario-static/scenario-static.transcript
+B: run=out/p3/a/scenario-static/rerun
+   serial log: out/p3/a/scenario-static/rerun/serial.log
+   transcript: out/p3/a/scenario-static/rerun/scenario-static.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+b: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+
+--- 2. userspace stdout
+a: out/p3/a/scenario-static/driver.out
+b: out/p3/a/scenario-static/rerun/driver.out
+IDENTICAL (36 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+a: out/p3/a/scenario-static/strace.norm
+b: out/p3/a/scenario-static/rerun/strace.norm
+IDENTICAL (270 lines)
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 6. device transcript (tdiff semantic)
+    a: out/p3/a/scenario-static/scenario-static.transcript (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+    b: out/p3/a/scenario-static/rerun/scenario-static.transcript (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+    === summary
+    streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    regs: identical (8 records, info only)
+    N16: a55 path a=irq b=irq
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             189      189
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      106      106
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                    225      225
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                   32       32
+      N12 kick word (ipc-tx on the kick ring)                    32       32
+      N12 msi                                                    22       22
+      N12 notify                                                 15       15
+      N12 notify word (ipc-rx on (4,0))                          15       15
+      N12 vq-used                                                30       30
+      N13 collapsed repeat (block)                                2        2
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           31       31
+      N6 coalesced reads (xN dropped)                             4        4
+      N7 msi-mask                                                52       52
+      N7 store-only access (summarised)                          24       24
+      N7 store-only register (regs info, not compared)            8        8
+      cut-dropped-lines                                          69       69
+    verdict: IDENTICAL
+
+--- summary (a-a)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        IDENTICAL
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: PASS
+compare.sh exit 0
+######## scenario-dl
+=== difftest compare 2026-12-11T02:34:21Z  pair a-a
+A: run=out/p3/a/scenario-dl
+   serial log: out/p3/a/scenario-dl/serial.log
+   transcript: out/p3/a/scenario-dl/scenario-dl.transcript
+B: run=out/p3/a/scenario-dl/rerun
+   serial log: out/p3/a/scenario-dl/rerun/serial.log
+   transcript: out/p3/a/scenario-dl/rerun/scenario-dl.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+b: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+
+--- 2. userspace stdout
+a: out/p3/a/scenario-dl/driver.out
+b: out/p3/a/scenario-dl/rerun/driver.out
+IDENTICAL (36 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+a: out/p3/a/scenario-dl/strace.norm
+b: out/p3/a/scenario-dl/rerun/strace.norm
+IDENTICAL (270 lines)
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 6. device transcript (tdiff semantic)
+    a: out/p3/a/scenario-dl/scenario-dl.transcript (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+    b: out/p3/a/scenario-dl/rerun/scenario-dl.transcript (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+    === summary
+    streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    regs: identical (8 records, info only)
+    N16: a55 path a=irq b=irq
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             189      189
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      106      106
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                    225      225
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                   32       32
+      N12 kick word (ipc-tx on the kick ring)                    32       32
+      N12 msi                                                    22       22
+      N12 notify                                                 15       15
+      N12 notify word (ipc-rx on (4,0))                          15       15
+      N12 vq-used                                                30       30
+      N13 collapsed repeat (block)                                2        2
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           31       31
+      N6 coalesced reads (xN dropped)                             4        4
+      N7 msi-mask                                                52       52
+      N7 store-only access (summarised)                          24       24
+      N7 store-only register (regs info, not compared)            8        8
+      cut-dropped-lines                                          69       69
+    verdict: IDENTICAL
+
+--- summary (a-a)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        IDENTICAL
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: PASS
+compare.sh exit 0
+######## scenario-vendor
+=== difftest compare 2026-12-11T02:34:21Z  pair a-a
+A: run=out/p3/a/scenario-vendor
+   serial log: out/p3/a/scenario-vendor/serial.log
+   transcript: out/p3/a/scenario-vendor/scenario-vendor.transcript
+B: run=out/p3/a/scenario-vendor/rerun
+   serial log: out/p3/a/scenario-vendor/rerun/serial.log
+   transcript: out/p3/a/scenario-vendor/rerun/scenario-vendor.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+b: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+
+--- 2. userspace stdout
+a: out/p3/a/scenario-vendor/driver.out
+b: out/p3/a/scenario-vendor/rerun/driver.out
+IDENTICAL (36 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+a: out/p3/a/scenario-vendor/strace.norm
+b: out/p3/a/scenario-vendor/rerun/strace.norm
+IDENTICAL (269 lines)
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 6. device transcript (tdiff semantic)
+    a: out/p3/a/scenario-vendor/scenario-vendor.transcript (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+    b: out/p3/a/scenario-vendor/rerun/scenario-vendor.transcript (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+    === summary
+    streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    regs: identical (8 records, info only)
+    N16: a55 path a=irq b=irq
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             189      189
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      106      106
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                    225      225
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                   32       32
+      N12 kick word (ipc-tx on the kick ring)                    32       32
+      N12 msi                                                    22       22
+      N12 notify                                                 15       15
+      N12 notify word (ipc-rx on (4,0))                          15       15
+      N12 vq-used                                                30       30
+      N13 collapsed repeat (block)                                2        2
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           31       31
+      N6 coalesced reads (xN dropped)                             4        4
+      N7 msi-mask                                                52       52
+      N7 store-only access (summarised)                          24       24
+      N7 store-only register (regs info, not compared)            8        8
+      cut-dropped-lines                                          69       69
+    verdict: IDENTICAL
+
+--- summary (a-a)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        IDENTICAL
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: PASS
+compare.sh exit 0
+######## abi
+=== difftest compare 2026-12-11T02:34:21Z  pair a-a
+A: run=out/p3/a/abi
+   serial log: out/p3/a/abi/serial.log
+   transcript: out/p3/a/abi/abi.transcript
+B: run=out/p3/a/abi/rerun
+   serial log: out/p3/a/abi/rerun/serial.log
+   transcript: out/p3/a/abi/rerun/abi.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+b: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+
+--- 2. userspace stdout
+a: out/p3/a/abi/serial.log (PSL PAYLOAD section, printk lines removed)
+b: out/p3/a/abi/rerun/serial.log (PSL PAYLOAD section, printk lines removed)
+IDENTICAL (80 lines)
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+IDENTICAL (39 lines)
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 6. device transcript (tdiff semantic)
+    a: out/p3/a/abi/abi.transcript (v2, 1064 lines, no __END__ marker)
+    b: out/p3/a/abi/rerun/abi.transcript (v2, 1064 lines, no __END__ marker)
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+    === summary
+    streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    regs: identical (8 records, info only)
+    N16: a55 path a=irq b=irq
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             189      189
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      136      136
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                    225      225
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                   47       47
+      N12 kick word (ipc-tx on the kick ring)                    47       47
+      N12 msi                                                    30       30
+      N12 notify                                                 23       23
+      N12 notify word (ipc-rx on (4,0))                          23       23
+      N12 vq-used                                                46       46
+      N13 collapsed repeat (block)                                2        2
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           46       46
+      N6 coalesced reads (xN dropped)                             4        4
+      N7 class B                                                  2        2
+      N7 msi-mask                                               102      102
+      N7 store-only access (summarised)                          24       24
+      N7 store-only register (regs info, not compared)            8        8
+      lqtbl write (decoded by lq events)                          6        6
+    verdict: IDENTICAL
+
+--- summary (a-a)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        n/a
+strace           n/a
+abi results      IDENTICAL
+cli              n/a
+test_host        n/a
+transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: PASS
+compare.sh exit 0
+######## cli
+=== difftest compare 2026-12-11T02:34:21Z  pair a-a
+A: run=out/p3/a/cli
+   serial log: out/p3/a/cli/serial.log
+   transcript: out/p3/a/cli/cli.transcript
+B: run=out/p3/a/cli/rerun
+   serial log: out/p3/a/cli/rerun/serial.log
+   transcript: out/p3/a/cli/rerun/cli.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+b: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+
+--- 2. userspace stdout
+a: out/p3/a/cli/serial.log (PSL PAYLOAD section, printk lines removed)
+b: out/p3/a/cli/rerun/serial.log (PSL PAYLOAD section, printk lines removed)
+IDENTICAL (98 lines)
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+IDENTICAL (73 lines)
+
+--- 5c. test_host output
+not present in either run
+
+--- 6. device transcript (tdiff semantic)
+    a: out/p3/a/cli/cli.transcript (v2, 841 lines, cut at line 774 (S hook hook cmd=echo src=simctl args=__END__))
+    b: out/p3/a/cli/rerun/cli.transcript (v2, 841 lines, cut at line 774 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+    === summary
+    streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    regs: identical (8 records, info only)
+    N16: a55 path a=irq b=irq
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             189      189
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)       84       84
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                    225      225
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                   22       22
+      N12 kick word (ipc-tx on the kick ring)                    22       22
+      N12 msi                                                    16       16
+      N12 notify                                                 10       10
+      N12 notify word (ipc-rx on (4,0))                          10       10
+      N12 vq-used                                                20       20
+      N14 seqno masked                                           21       21
+      N6 coalesced reads (xN dropped)                             4        4
+      N7 class B                                                  6        6
+      N7 msi-mask                                                52       52
+      N7 store-only access (summarised)                          24       24
+      N7 store-only register (regs info, not compared)            8        8
+      cut-dropped-lines                                          69       69
+    verdict: IDENTICAL
+
+--- summary (a-a)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        n/a
+strace           n/a
+abi results      n/a
+cli              IDENTICAL
+test_host        n/a
+transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: PASS
+compare.sh exit 0
+######## scenario-static-topo2
+=== difftest compare 2026-12-11T02:34:21Z  pair a-a
+A: run=out/p3/a/scenario-static-topo2
+   serial log: out/p3/a/scenario-static-topo2/serial.log
+   transcript: out/p3/a/scenario-static-topo2/scenario-static-topo2.transcript
+B: run=out/p3/a/scenario-static-topo2/rerun
+   serial log: out/p3/a/scenario-static-topo2/rerun/serial.log
+   transcript: out/p3/a/scenario-static-topo2/rerun/scenario-static-topo2.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+b: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+
+--- 2. userspace stdout
+a: out/p3/a/scenario-static-topo2/driver.out
+b: out/p3/a/scenario-static-topo2/rerun/driver.out
+IDENTICAL (36 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+a: out/p3/a/scenario-static-topo2/strace.norm
+b: out/p3/a/scenario-static-topo2/rerun/strace.norm
+IDENTICAL (270 lines)
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 6. device transcript (tdiff semantic)
+    a: out/p3/a/scenario-static-topo2/scenario-static-topo2.transcript (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+    b: out/p3/a/scenario-static-topo2/rerun/scenario-static-topo2.transcript (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+    === summary
+    streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    regs: identical (8 records, info only)
+    N16: a55 path a=irq b=irq
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             189      189
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      106      106
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                    225      225
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                   32       32
+      N12 kick word (ipc-tx on the kick ring)                    32       32
+      N12 msi                                                    22       22
+      N12 notify                                                 15       15
+      N12 notify word (ipc-rx on (4,0))                          15       15
+      N12 vq-used                                                30       30
+      N13 collapsed repeat (block)                                2        2
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           31       31
+      N6 coalesced reads (xN dropped)                             4        4
+      N7 msi-mask                                                52       52
+      N7 store-only access (summarised)                          24       24
+      N7 store-only register (regs info, not compared)            8        8
+      cut-dropped-lines                                          69       69
+    verdict: IDENTICAL
+
+--- summary (a-a)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        IDENTICAL
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: PASS
+compare.sh exit 0
+######## informative: scenario-static (topo 0) vs scenario-static-topo2
+=== difftest compare 2026-12-11T02:34:22Z  pair topo0-topo2
+A: run=out/p3/a/scenario-static
+   serial log: out/p3/a/scenario-static/serial.log
+   transcript: out/p3/a/scenario-static/scenario-static.transcript
+B: run=out/p3/a/scenario-static-topo2
+   serial log: out/p3/a/scenario-static-topo2/serial.log
+   transcript: out/p3/a/scenario-static-topo2/scenario-static-topo2.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+b: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+
+--- 2. userspace stdout
+a: out/p3/a/scenario-static/driver.out
+b: out/p3/a/scenario-static-topo2/driver.out
+IDENTICAL (36 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+a: out/p3/a/scenario-static/strace.norm
+b: out/p3/a/scenario-static-topo2/strace.norm
+IDENTICAL (270 lines)
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 6. device transcript (tdiff semantic)
+    a: out/p3/a/scenario-static/scenario-static.transcript (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+    b: out/p3/a/scenario-static-topo2/scenario-static-topo2.transcript (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+    === summary
+    streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 0 unique records, 0 differ
+    regs: identical (8 records, info only)
+    N16: a55 path a=irq b=irq
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             189      189
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      106      106
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                    225      225
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                   32       32
+      N12 kick word (ipc-tx on the kick ring)                    32       32
+      N12 msi                                                    22       22
+      N12 notify                                                 15       15
+      N12 notify word (ipc-rx on (4,0))                          15       15
+      N12 vq-used                                                30       30
+      N13 collapsed repeat (block)                                2        2
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           31       31
+      N6 coalesced reads (xN dropped)                             4        4
+      N7 msi-mask                                                52       52
+      N7 store-only access (summarised)                          24       24
+      N7 store-only register (regs info, not compared)            8        8
+      cut-dropped-lines                                          69       69
+    verdict: IDENTICAL
+
+--- summary (topo0-topo2)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        IDENTICAL
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: PASS
+compare.sh exit 0

@@ -183,7 +183,8 @@ if [ -w $D/kmemleak ]; then
 	echo "vvtest: kmemleak: $nleak unreferenced object(s) (informational)"
 	grep -A12 '^unreferenced object' $D/kmemleak | grep -E 'psl_|rpmsg|virtio|vring' | head -20 | sed 's/^/vvtest: kmemleak: /'
 fi
-bad=$(dmesg | grep -E 'WARNING:|BUG:|Oops|KASAN|DMA-API|UBSAN|possible circular|possible recursive|INFO: task|refcount_t|Unable to handle' | head -20)
+bad=$(dmesg | grep -E 'WARNING:|BUG:|Oops|KASAN|DMA-API|UBSAN|possible circular|possible recursive|INFO: task|refcount_t|Unable to handle' |
+	grep -vE 'DMA-API: (preallocated [0-9]+ debug entries|debugging enabled by kernel config)' | head -20)
 if [ -z "$bad" ]; then ok "kernel log clean"; else ko "kernel log:"; echo "$bad" | sed 's/^/vvtest: dmesg: /'; fi
 dmesg | grep -E 'psl_vivian|psl_vvfake|rpmsg|virtio' | tail -40 | sed 's/^/vvtest: log: /'
 

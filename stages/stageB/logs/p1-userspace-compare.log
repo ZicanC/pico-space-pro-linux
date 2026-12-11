@@ -1,23 +1,41 @@
-# p1-userspace: ut-results.py compare checks
+# p1-userspace: ut-results.py compare checks (final runs, QEMU volume psl-stageb-qemu binary 75211750 built 2026-12-11T00:50:31Z)
 ## m0-scenario vs m0-scenario-b (same config twice, icount+norandmaps)
 driver.out     IDENTICAL
 strace.norm    IDENTICAL
 rc=0
-## m0-scenario (mainline, no modules) vs a-scenario (stock kernel + stock modules, stub model)
-driver.out     IDENTICAL
-strace.norm    DIFFERENT (6 lines)
-    --- p1-userspace-m0-scenario/strace.norm	2026-12-10 19:43:17
-    +++ p1-userspace-a-scenario/strace.norm	2026-12-10 19:48:46
-    @@ -1,2 +1,5 @@
-     == T0
-    -openat("/sys/class/literpc/", 0x84800) = -1 ENOENT
-    +openat("/sys/class/literpc/", 0x84800) = FD
-    +getdents64(</sys/class/literpc/>) = 48 /* 2 entries */
-    +getdents64(</sys/class/literpc/>) = 0 /* 0 entries */
-    +close(</sys/class/literpc/>) = 0
-    
-rc=1
 ## m0-scenario (static) vs m0-scenario-dl (dlopen build)
 driver.out     IDENTICAL
 strace.norm    IDENTICAL
 rc=0
+## m0-scenario (mainline, no modules) vs a-scenario (stock kernel + stock modules)
+driver.out     IDENTICAL
+strace.norm    DIFFERENT (34 lines)
+    --- p1-userspace-m0-scenario/strace.norm	2026-12-10 19:54:30
+    +++ p1-userspace-a-scenario/strace.norm	2026-12-10 19:56:17
+    @@ -1,2 +1,33 @@
+     == T0
+    -openat("/sys/class/literpc/", 0x84800) = -1 ENOENT
+    +openat("/sys/class/literpc/literpc_ctrl0/device/name", 0x80000) = FD
+    +read(</sys/class/literpc/literpc_ctrl0/device/name>, "rpmsg_chrdev:A55\n", 127) = 17
+    +close(</sys/class/literpc/literpc_ctrl0/device/name>) = 0
+    +openat("/sys/class/literpc/", 0x84800) = FD
+    +getdents64(</sys/class/literpc/>) = 120 /* 4 entries */
+    +openat("/sys/class/literpc/literpc_ctrl0/device/name", 0x80000) = FD
+    +read(</sys/class/literpc/literpc_ctrl0/device/name>, "rpmsg_chrdev:A55\n", 127) = 17
+    +close(</sys/class/literpc/literpc_ctrl0/device/name>) = 0
+    +close(</sys/class/literpc/>) = 0
+    +openat("/sys/class/literpc/literpc_ctrl0", 0x84800) = FD
+    +getdents64(</sys/class/literpc/literpc_ctrl0>) = 320 /* 10 entries */
+    +openat("/sys/class/literpc/literpc_ctrl0/literpc0/ept_name", 0x80000) = FD
+    +read(</sys/class/literpc/literpc_ctrl0/literpc0/ept_name>, "svr-FIXED_ADDR_0\n", 135) = 17
+## m0-abi vs a-abi
+abi.results    DIFFERENT (67 lines)
+    --- p1-userspace-m0-abi/abi.results	2026-12-10 19:55:14
+    +++ p1-userspace-a-abi/abi.results	2026-12-10 19:55:59
+    @@ -1,39 +1,39 @@
+    -not ok 1 - lr01 control device, class, device/name [LR1]
+    -ok 2 - lr02 literpc0 is the AP name service svr-FIXED_ADDR_0 at address 0 [LR11 PartI-1] # SKIP prereq: LiteRPC control device missing (lr01)
+    -ok 3 - lr03 CREATE: child device, full ept_name, addr 4294967295 before open [LR2 LR3] # SKIP prereq: LiteRPC control device missing (lr01)
+    -ok 4 - lr04 CREATE does not check for duplicate names [LR2] # SKIP prereq: LiteRPC control device missing (lr01)
+## serial log determinism m0-scenario vs -b (minus '# ' header and [bringup] trailer)
+IDENTICAL

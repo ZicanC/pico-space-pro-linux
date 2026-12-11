@@ -171,6 +171,9 @@ static int pop_avail(VivianVQ *vq, unsigned q, uint16_t *head)
     if (r->broken) {
         return -EINVAL;
     }
+    if (!vq->running || !r->num) {
+        return 0;                   /* stopped meanwhile (device reset) */
+    }
     if (!vivian_dma_ld16(vq->s, r->avail + 2, &aidx, "vring")) {
         return -EIO;
     }
@@ -219,6 +222,13 @@ static bool push_used(VivianVQ *vq, unsigned q, uint16_t head, uint32_t len)
     VivianVring *r = &vq->q[q];
     uint8_t e[VRING_USED_ELEM_SIZE];
 
+    /*
+     * Every DMA may have reset the device (e.g. the buffer write of a
+     * delivery): never touch a stopped ring (num is 0 then).
+     */
+    if (!vq->running || !r->num) {
+        return false;
+    }
     stl_le_p(e, head);
     stl_le_p(e + 4, len);
     if (!vivian_dma_write(vq->s, r->used + 4 +
@@ -227,6 +237,9 @@ static bool push_used(VivianVQ *vq, unsigned q, uint16_t head, uint32_t len)
         return false;
     }
     r->used_idx++;
+    if (!vq->running) {
+        return false;
+    }
     if (!vivian_dma_st16(vq->s, r->used + 2, r->used_idx, "vring")) {
         return false;
     }

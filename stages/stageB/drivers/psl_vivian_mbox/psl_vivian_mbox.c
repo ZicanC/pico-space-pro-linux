@@ -25,7 +25,9 @@
  *    wait for the tx-ack MSI; SEND == 1 -> re-read every 1 ms; memory mode
  *    = SEND 0 -> element at w -> dma_wmb -> w+1 -> SEND 1 (that order is
  *    how the device recognises a memory-mode doorbell, device-spec 5.3),
- *    ring full -> re-check every 1 ms. A transfer that does not complete
+ *    ring full -> re-check every 1 ms and re-ring the doorbell without a
+ *    new element every 100 ms (recovers lost doorbells; an addition to
+ *    driver-plan 4.1, visible only while a ring is full). A transfer that does not complete
  *    within 1 s of its start ends with -ETIMEDOUT. Completions are passed
  *    to the mailbox core from an irq_work (never from send_data).
  *  - Receive (threaded irq): register mode = SEND must read 1, then DR0..6,
@@ -45,8 +47,19 @@
  *    0x2223130a is the response: word 1 == 0 -> switch (2,0..2) and
  *    (4,0..2) to the rings and complete mem_ready; != 0 or no response in
  *    10 s -> failed, register mode stays. Requests seen before the ring
- *    info was acknowledged are logged and ignored; a request after a
- *    failure restarts the handshake; 0x2223130a after success is ignored.
+ *    info was taken are logged and ignored; a request after a failure
+ *    restarts the handshake; 0x2223130a after success is ignored.
+ *    Ring info written but not acknowledged within 1 s (Vivian stalled):
+ *    while SEND(2,2) still reads 1 the ring info is still posted and Vivian
+ *    takes it when it recovers, so the handshake keeps waiting (up to
+ *    120 s) instead of failing; once SEND(2,2) no longer reads 1 (or a late
+ *    tx-ack arrives) the ring info counts as taken and the next 0x2223130a
+ *    is the response. A ring info still posted when the handshake failed
+ *    is remembered: a 0x2223130a that arrives after Vivian took it is that
+ *    response, not a new request (no split brain with Vivian in memory mode
+ *    and the AP in register mode). The state moves to wait-response in the
+ *    tx-ack interrupt itself, so a response that overtakes the irq_work is
+ *    not mistaken for a repeated request.
  *    Fully interrupt/work driven, cancellable at remove (no unstoppable
  *    retry loop).
  *  - All ones from SEND = dead link: nothing is acknowledged or delivered,
@@ -93,8 +106,11 @@
 
 #define TX_TIMEOUT_MS		1000
 #define TX_POLL_US		1000
+#define TX_REKICK_MS		100	/* doorbell re-ring interval while a ring is full */
 #define EARLY_MAX		64
 #define HS_RESP_TIMEOUT_MS	10000
+#define HS_RI_WAIT_MS		120000	/* ring info posted but not taken (stalled Vivian) */
+#define HS_RI_POLL_MS		100
 #define PSL_MBOX_OWNER		"psl_vivian_mbox"
 
 static_assert(6 * RING_SIZE == RINGBUF_SIZE);
@@ -152,8 +168,10 @@ struct psl_mchan {
 	char irq_name[20];
 	/* memory mode (A55 channels 0..2 only) */
 	bool mem;
+	bool int_posted;	/* internal message written (DRs + SEND = 1) this attempt */
 	bool broken;
 	u32 lidx;		/* own ring index: tx -> w, rx -> r */
+	ktime_t rekick;		/* next allowed doorbell re-ring (ring full) */
 	/* transmit engine (protected by lock) */
 	spinlock_t lock;
 	struct psl_tx_slot slot[NR_SLOTS];
@@ -167,7 +185,7 @@ struct psl_mchan {
 	struct psl_ipc_msg early[EARLY_MAX];
 	unsigned int early_head, early_n;
 	/* statistics */
-	u32 n_tx, n_tx_err, n_rx, n_spurious, n_early, n_early_drop;
+	u32 n_tx, n_tx_err, n_rx, n_spurious, n_early, n_early_drop, n_rekick;
 };
 
 struct psl_mdom {
@@ -212,7 +230,9 @@ struct psl_vivian_mbox {
 	bool hs_tx_done;
 	int hs_tx_result;
 	u32 hs_resp;
-	unsigned int hs_dup, hs_late, hs_rounds;
+	bool hs_ri_pending;	/* failed with the ring info still posted */
+	bool hs_late_resp;	/* ... and its response came later: hs_work completes */
+	unsigned int hs_dup, hs_late, hs_rounds, hs_ri_waits;
 	void *ringbuf;
 	dma_addr_t ringbuf_dma;
 	wait_queue_head_t mem_wq;
@@ -258,6 +278,18 @@ static void psl_timer_arm(struct psl_vivian_mbox *mb)
 static void psl_tx_finish(struct psl_mchan *mc, int r)
 {
 	struct psl_tx_slot *s = &mc->slot[mc->active];
+
+	/*
+	 * Ring info acknowledged: wait for the response from here on, before
+	 * the irq_work runs (a response may overtake it on another CPU).
+	 * Lock order mc->lock -> hs_lock; interrupts are off here.
+	 */
+	if (mc->active == SLOT_INTERNAL && !r) {
+		spin_lock(&mc->mb->hs_lock);
+		if (mc->mb->hs == HS_SENDING)
+			mc->mb->hs = HS_WAIT_RESP;
+		spin_unlock(&mc->mb->hs_lock);
+	}
 
 	s->used = false;
 	if (r)
@@ -309,8 +341,21 @@ static int psl_tx_mem(struct psl_mchan *mc, const struct psl_ipc_msg *m)
 			mc->c, r);
 		return -EIO;
 	}
-	if ((w + 1) % RING_N == r)
-		return -EBUSY;				/* full */
+	if ((w + 1) % RING_N == r) {
+		/*
+		 * Full. The device drains a ring only on a doorbell; if it lost
+		 * some (e.g. it was stalled), nobody would move. Ring the doorbell
+		 * again without a new element (SEND 0 -> 1, device-spec 5.3: it
+		 * then processes r..w), at most every TX_REKICK_MS.
+		 */
+		if (ktime_after(ktime_get(), mc->rekick)) {
+			writel(0, mc->regs + MBX_SEND);
+			writel(SEND_POSTED, mc->regs + MBX_SEND);
+			mc->rekick = ktime_add_ms(ktime_get(), TX_REKICK_MS);
+			mc->n_rekick++;
+		}
+		return -EBUSY;
+	}
 	writel(0, mc->regs + MBX_SEND);
 	e = psl_ring_elem(mb, idx, w);
 	for (i = 0; i < RING_ESZ / 4; i++)
@@ -372,6 +417,8 @@ static void psl_tx_kick(struct psl_mchan *mc)
 			psl_tx_finish(mc, ret);
 			continue;
 		}
+		if (mc->active == SLOT_INTERNAL)
+			mc->int_posted = true;
 		if (mc->mem) {
 			psl_tx_finish(mc, 0);		/* no acknowledgement */
 			continue;
@@ -468,6 +515,7 @@ static void psl_done_work(struct irq_work *w)
 static irqreturn_t psl_txack_irq(int irq, void *data)
 {
 	struct psl_mchan *mc = data;
+	bool late = false;
 
 	spin_lock(&mc->lock);
 	if (mc->active >= 0 && mc->state == TX_WAIT_ACK) {
@@ -475,9 +523,29 @@ static irqreturn_t psl_txack_irq(int irq, void *data)
 		psl_tx_kick(mc);
 	} else {
 		mc->n_spurious++;
+		/* may be the late ack of a ring info still posted: let hs_work look */
+		late = mc->int_posted;
 	}
 	spin_unlock(&mc->lock);
+	if (late)
+		wake_up_all(&mc->mb->hs_wq);
 	return IRQ_HANDLED;
+}
+
+/*
+ * The ring info of this attempt was written and Vivian took it: SEND(2,2)
+ * no longer reads 1 (Vivian sets 2 when it takes a message, device-spec
+ * 5.3). Any context; reads one register.
+ */
+static bool psl_hs_ri_taken(struct psl_vivian_mbox *mb)
+{
+	struct psl_mchan *tx = &mb->dom[PSL_IPC_DOM_A55].mc[2];
+	u32 send;
+
+	if (!READ_ONCE(tx->int_posted))
+		return false;
+	send = readl(tx->regs + MBX_SEND);
+	return !PCI_POSSIBLE_ERROR(send) && send != SEND_POSTED;
 }
 
 /* ------------------------------------------------------------- receive */
@@ -485,20 +553,38 @@ static irqreturn_t psl_txack_irq(int irq, void *data)
 static void psl_hs_rx(struct psl_vivian_mbox *mb, const struct psl_ipc_msg *m,
 		      bool via_ring)
 {
-	enum psl_hs_state old;
+	enum psl_hs_state old, new;
 	unsigned long flags;
 	bool queue = false;
 
 	spin_lock_irqsave(&mb->hs_lock, flags);
 	old = mb->hs;
 	switch (mb->hs) {
-	case HS_IDLE:
 	case HS_FAILED:
+		if (mb->hs_ri_pending && psl_hs_ri_taken(mb)) {
+			/* the response to the ring info that was still posted */
+			mb->hs_ri_pending = false;
+			mb->hs_late_resp = true;
+			mb->hs_resp = m->w[1];
+			mb->hs = HS_RESP;
+			queue = true;
+			break;
+		}
+		fallthrough;
+	case HS_IDLE:
+		mb->hs_ri_pending = false;
 		mb->hs = HS_REQ;
 		queue = true;
 		break;
-	case HS_REQ:
 	case HS_SENDING:
+		if (psl_hs_ri_taken(mb)) {
+			/* taken, tx-ack not seen yet: this is the response */
+			mb->hs_resp = m->w[1];
+			mb->hs = HS_RESP;
+			break;
+		}
+		fallthrough;
+	case HS_REQ:
 		mb->hs_dup++;
 		break;
 	case HS_WAIT_RESP:
@@ -509,17 +595,27 @@ static void psl_hs_rx(struct psl_vivian_mbox *mb, const struct psl_ipc_msg *m,
 		mb->hs_late++;
 		break;
 	}
+	new = mb->hs;
 	spin_unlock_irqrestore(&mb->hs_lock, flags);
 
 	switch (old) {
 	case HS_IDLE:
 	case HS_FAILED:
-		dev_info(mb->dev, "handshake: request from Vivian%s\n",
-			 old == HS_FAILED ? " (restart after failure)" : "");
+		if (new == HS_RESP)
+			dev_info(mb->dev, "handshake: late response 0x%x to the posted ring info\n",
+				 m->w[1]);
+		else
+			dev_info(mb->dev, "handshake: request from Vivian%s\n",
+				 old == HS_FAILED ? " (restart after failure)" : "");
 		break;
 	case HS_REQ:
 	case HS_SENDING:
-		dev_info(mb->dev, "handshake: repeated request ignored (ring info pending)\n");
+		if (new == HS_RESP) {
+			dev_info(mb->dev, "handshake: response 0x%x\n", m->w[1]);
+			wake_up_all(&mb->hs_wq);
+		} else {
+			dev_info(mb->dev, "handshake: repeated request ignored (ring info pending)\n");
+		}
 		break;
 	case HS_WAIT_RESP:
 		dev_info(mb->dev, "handshake: response 0x%x\n", m->w[1]);
@@ -597,8 +693,8 @@ static bool psl_rx_ring(struct psl_mchan *mc)
 	}
 }
 
-/* rx_lock held: take everything the device posted on (4,c) */
-static void psl_rx_drain(struct psl_mchan *mc)
+/* rx_lock held: take everything the device posted on (4,c); irq: count spurious */
+static void psl_rx_drain(struct psl_mchan *mc, bool irq)
 {
 	struct psl_ipc_msg m;
 	bool any = false;
@@ -623,7 +719,7 @@ static void psl_rx_drain(struct psl_mchan *mc)
 	}
 	if (mc->mem && !mc->broken && psl_rx_ring(mc))
 		any = true;
-	if (!any)
+	if (!any && irq)
 		mc->n_spurious++;
 }
 
@@ -637,7 +733,7 @@ static irqreturn_t psl_rx_thread(int irq, void *data)
 	struct psl_mchan *mc = data;
 
 	mutex_lock(&mc->rx_lock);
-	psl_rx_drain(mc);
+	psl_rx_drain(mc, true);
 	mutex_unlock(&mc->rx_lock);
 	return IRQ_HANDLED;
 }
@@ -704,21 +800,115 @@ static void psl_hs_set(struct psl_vivian_mbox *mb, enum psl_hs_state st)
 	spin_unlock_irqrestore(&mb->hs_lock, flags);
 }
 
+/*
+ * The ring info got no tx-ack in time. If it was written and SEND(2,2)
+ * still reads 1, Vivian has not taken it (it may be stalled): it stays
+ * posted and Vivian takes it when it recovers, so keep waiting (up to
+ * HS_RI_WAIT_MS) until it is taken (SEND != 1, or the state moved on
+ * because a late tx-ack or the response arrived). 0 = taken; -EIO = never
+ * written; -ETIMEDOUT = still posted at the limit (*posted set);
+ * -ENODEV = removed / link down.
+ */
+static int psl_hs_wait_posted(struct psl_vivian_mbox *mb, bool *posted)
+{
+	struct psl_mchan *tx = &mb->dom[PSL_IPC_DOM_A55].mc[2];
+	unsigned long end = jiffies + msecs_to_jiffies(HS_RI_WAIT_MS);
+	unsigned long flags;
+	bool logged = false;
+	u32 send;
+
+	*posted = false;
+	for (;;) {
+		if (READ_ONCE(mb->dead))
+			return -ENODEV;
+		if (READ_ONCE(mb->hs) != HS_SENDING)
+			return 0;		/* tx-ack (late) or response seen */
+		if (!READ_ONCE(tx->int_posted))
+			return -EIO;
+		send = readl(tx->regs + MBX_SEND);
+		if (PCI_POSSIBLE_ERROR(send)) {
+			psl_link_lost(mb);
+			return -ENODEV;
+		}
+		if (send != SEND_POSTED) {
+			spin_lock_irqsave(&mb->hs_lock, flags);
+			if (mb->hs == HS_SENDING)
+				mb->hs = HS_WAIT_RESP;
+			spin_unlock_irqrestore(&mb->hs_lock, flags);
+			dev_info(mb->dev, "handshake: ring info taken late (SEND %u)\n", send);
+			return 0;
+		}
+		if (!logged) {
+			mb->hs_ri_waits++;
+			dev_info(mb->dev, "handshake: no tx-ack for the ring info in %d ms, still posted: waiting for Vivian\n",
+				 TX_TIMEOUT_MS);
+			logged = true;
+		}
+		if (time_after(jiffies, end)) {
+			*posted = true;
+			return -ETIMEDOUT;
+		}
+		wait_event_timeout(mb->hs_wq, READ_ONCE(mb->dead) ||
+				   READ_ONCE(mb->hs) != HS_SENDING,
+				   msecs_to_jiffies(HS_RI_POLL_MS));
+	}
+}
+
+/* Response received (hs == HS_RESP): switch or fail. */
+static void psl_hs_complete(struct psl_vivian_mbox *mb)
+{
+	unsigned int c;
+
+	if (mb->hs_resp) {
+		psl_hs_set(mb, HS_FAILED);
+		wake_up_all(&mb->mem_wq);
+		dev_err(mb->dev, "handshake failed: rejected by Vivian (%d); register mode stays\n",
+			-EPROTO);
+		return;
+	}
+	psl_switch_mem(mb, true);
+	psl_hs_set(mb, HS_DONE);
+	WRITE_ONCE(mb->mem_ready, true);
+	wake_up_all(&mb->mem_wq);
+	dev_info(mb->dev, "handshake: memory mode on (2,0..2)/(4,0..2)\n");
+	/* anything written to the rings before the switch */
+	for (c = 0; c < RING_MEM_CHANS; c++) {
+		struct psl_mchan *rx = &mb->dom[PSL_IPC_DOM_PCIE].mc[c];
+
+		mutex_lock(&rx->rx_lock);
+		if (rx->mem && !rx->broken)
+			psl_rx_ring(rx);
+		mutex_unlock(&rx->rx_lock);
+	}
+}
+
 static void psl_hs_work(struct work_struct *work)
 {
 	struct psl_vivian_mbox *mb = container_of(work, struct psl_vivian_mbox, hs_work);
 	struct psl_mchan *tx = &mb->dom[PSL_IPC_DOM_A55].mc[2];
 	struct psl_ipc_msg m = { .n = 6 };
+	bool posted = false;
 	unsigned long flags;
 	const char *why;
-	unsigned int c;
 	int ret;
 
 	spin_lock_irqsave(&mb->hs_lock, flags);
-	if (mb->hs != HS_REQ || mb->dead) {
+	if (mb->dead) {
 		spin_unlock_irqrestore(&mb->hs_lock, flags);
 		return;
 	}
+	if (mb->hs == HS_RESP && mb->hs_late_resp) {
+		/* response to a ring info that was still posted at the failure */
+		mb->hs_late_resp = false;
+		spin_unlock_irqrestore(&mb->hs_lock, flags);
+		psl_hs_complete(mb);
+		return;
+	}
+	if (mb->hs != HS_REQ) {
+		spin_unlock_irqrestore(&mb->hs_lock, flags);
+		return;
+	}
+	mb->hs_ri_pending = false;
 	spin_unlock_irqrestore(&mb->hs_lock, flags);
 
 	if (!mb->ringbuf) {
@@ -749,24 +939,32 @@ static void psl_hs_work(struct work_struct *work)
 	dev_info(mb->dev, "handshake: ring info 0xc000@%pad n %u esz %u on (2,2)\n",
 		 &mb->ringbuf_dma, RING_N, RING_ESZ);
 	spin_lock_irqsave(&tx->lock, flags);
+	tx->int_posted = false;
 	tx->slot[SLOT_INTERNAL].msg = m;
 	tx->slot[SLOT_INTERNAL].used = true;
 	tx->slot[SLOT_INTERNAL].done = false;
 	psl_tx_kick(tx);
 	spin_unlock_irqrestore(&tx->lock, flags);
 
-	wait_event_timeout(mb->hs_wq, READ_ONCE(mb->hs_tx_done) || READ_ONCE(mb->dead),
+	wait_event_timeout(mb->hs_wq, READ_ONCE(mb->hs_tx_done) || READ_ONCE(mb->dead) ||
+			   READ_ONCE(mb->hs) == HS_WAIT_RESP || READ_ONCE(mb->hs) == HS_RESP,
 			   msecs_to_jiffies(TX_TIMEOUT_MS + 200));
-	if (!READ_ONCE(mb->hs_tx_done)) {
+	if (READ_ONCE(mb->dead)) {
 		psl_tx_internal_cancel(tx);
-		why = READ_ONCE(mb->dead) ? "removed" : "no tx-ack for the ring info";
-		ret = -ETIMEDOUT;
+		why = "removed";
+		ret = -ENODEV;
 		goto fail;
 	}
-	if (mb->hs_tx_result) {
-		why = "ring info not sent";
-		ret = mb->hs_tx_result;
-		goto fail;
+	if (READ_ONCE(mb->hs) == HS_SENDING) {
+		/* no tx-ack: finished with an error, or still waiting */
+		if (!READ_ONCE(mb->hs_tx_done))
+			psl_tx_internal_cancel(tx);
+		ret = psl_hs_wait_posted(mb, &posted);
+		if (ret) {
+			why = ret == -EIO ? "ring info not sent" :
+			      ret == -ETIMEDOUT ? "ring info never taken" : "removed";
+			goto fail;
+		}
 	}
 	wait_event_timeout(mb->hs_wq, READ_ONCE(mb->hs) == HS_RESP || READ_ONCE(mb->dead),
 			   msecs_to_jiffies(HS_RESP_TIMEOUT_MS));
@@ -775,28 +973,19 @@ static void psl_hs_work(struct work_struct *work)
 		ret = -ETIMEDOUT;
 		goto fail;
 	}
-	if (mb->hs_resp) {
-		why = "rejected by Vivian";
-		ret = -EPROTO;
-		goto fail;
-	}
-	psl_switch_mem(mb, true);
-	psl_hs_set(mb, HS_DONE);
-	WRITE_ONCE(mb->mem_ready, true);
-	wake_up_all(&mb->mem_wq);
-	dev_info(mb->dev, "handshake: memory mode on (2,0..2)/(4,0..2)\n");
-	/* anything written to the rings before the switch */
-	for (c = 0; c < RING_MEM_CHANS; c++) {
-		struct psl_mchan *rx = &mb->dom[PSL_IPC_DOM_PCIE].mc[c];
-
-		mutex_lock(&rx->rx_lock);
-		if (rx->mem && !rx->broken)
-			psl_rx_ring(rx);
-		mutex_unlock(&rx->rx_lock);
-	}
+	psl_hs_complete(mb);
 	return;
 fail:
-	psl_hs_set(mb, HS_FAILED);
+	spin_lock_irqsave(&mb->hs_lock, flags);
+	if (mb->hs == HS_RESP && !READ_ONCE(mb->dead)) {
+		/* the response arrived while we were giving up: use it */
+		spin_unlock_irqrestore(&mb->hs_lock, flags);
+		psl_hs_complete(mb);
+		return;
+	}
+	mb->hs = HS_FAILED;
+	mb->hs_ri_pending = posted;
+	spin_unlock_irqrestore(&mb->hs_lock, flags);
 	wake_up_all(&mb->mem_wq);
 	dev_err(mb->dev, "handshake failed: %s (%d); register mode stays\n", why, ret);
 }
@@ -873,7 +1062,7 @@ static int psl_startup(struct mbox_chan *chan)
 			mbox_chan_received_data(chan, &m);
 		}
 		mc->rx_active = true;
-		psl_rx_drain(mc);	/* what arrived before the vector was usable */
+		psl_rx_drain(mc, false);	/* anything posted before the client bound */
 		mutex_unlock(&mc->rx_lock);
 		return 0;
 	}
@@ -947,7 +1136,9 @@ EXPORT_SYMBOL_GPL(psl_vivian_mbox_chan);
 
 bool psl_vivian_mbox_mem_ready(struct auxiliary_device *adev)
 {
-	struct psl_vivian_mbox *mb = psl_vivian_get_mbox(adev);
+	/* send path of a consumer that linked to the mbox in its probe */
+	struct psl_vivian_mbox *mb = psl_vivian_peek_provider(&adev->dev,
+							      PSL_VIVIAN_PROV_MBOX);
 
 	if (IS_ERR(mb))
 		return false;
@@ -958,7 +1149,8 @@ EXPORT_SYMBOL_GPL(psl_vivian_mbox_mem_ready);
 int psl_vivian_mbox_wait_mem_ready(struct auxiliary_device *adev,
 				   unsigned long timeout)
 {
-	struct psl_vivian_mbox *mb = psl_vivian_get_mbox(adev);
+	struct psl_vivian_mbox *mb = psl_vivian_peek_provider(&adev->dev,
+							      PSL_VIVIAN_PROV_MBOX);
 	long ret;
 
 	if (IS_ERR(mb))
@@ -991,23 +1183,23 @@ static int psl_mbox_state_show(struct seq_file *s, void *unused)
 	struct psl_vivian_mbox *mb = s->private;
 	unsigned int d, c;
 
-	seq_printf(s, "handshake %s rounds %u dup %u late %u mem_ready %d ringbuf %pad dead %d\n",
+	seq_printf(s, "handshake %s rounds %u dup %u late %u ri_waits %u ri_pending %d mem_ready %d ringbuf %pad dead %d\n",
 		   psl_hs_names[READ_ONCE(mb->hs)], mb->hs_rounds, mb->hs_dup,
-		   mb->hs_late, READ_ONCE(mb->mem_ready), &mb->ringbuf_dma,
-		   READ_ONCE(mb->dead));
+		   mb->hs_late, mb->hs_ri_waits, READ_ONCE(mb->hs_ri_pending),
+		   READ_ONCE(mb->mem_ready), &mb->ringbuf_dma, READ_ONCE(mb->dead));
 	for (d = 1; d < PSL_IPC_NR_DOMS; d++) {
 		struct psl_mdom *dom = &mb->dom[d];
 
 		for (c = 0; c < dom->info->nchan; c++) {
 			struct psl_mchan *mc = &dom->mc[c];
 
-			seq_printf(s, "(%u,%u) irq %d %s%s client %d state %s tx %u err %u rx %u spurious %u early %u/%u drop %u\n",
+			seq_printf(s, "(%u,%u) irq %d %s%s client %d state %s tx %u err %u rx %u spurious %u early %u/%u drop %u rekick %u\n",
 				   d, c, mc->irq, mc->mem ? "mem" : "reg",
 				   mc->broken ? " broken" : "",
 				   dom->info->rx ? mc->rx_active : mc->bound,
 				   psl_tx_state_names[mc->state], mc->n_tx, mc->n_tx_err,
 				   mc->n_rx, mc->n_spurious, mc->early_n, mc->n_early,
-				   mc->n_early_drop);
+				   mc->n_early_drop, mc->n_rekick);
 		}
 	}
 	return 0;
@@ -1148,8 +1340,18 @@ static void psl_mbox_teardown(struct psl_vivian_mbox *mb)
 		}
 	}
 	psl_vivian_unregister_notifier(mb->v, &mb->nb);
-	if (mb->ringbuf)
+	if (mb->ringbuf) {
+		/*
+		 * Vivian may still hold the ring address (memory mode, or ring
+		 * info sent). PCI remove: psl_vivian_pci frees the buffer after it
+		 * switched MSI and bus mastering off (psl_vivian_dma_free queues
+		 * it). This driver alone going away: stop the DMA here; the next
+		 * probe switches bus mastering on again (new link cycle).
+		 */
+		if (!psl_vivian_removing(mb->v))
+			psl_vivian_dma_quiesce(mb->v);
 		psl_vivian_dma_free(mb->v, RINGBUF_SIZE, mb->ringbuf, mb->ringbuf_dma);
+	}
 	mb->ringbuf = NULL;
 }
 
@@ -1180,6 +1382,8 @@ static int psl_vivian_mbox_probe(struct auxiliary_device *adev,
 	mb->timer.function = psl_timer_fn;
 	mb->nb.notifier_call = psl_mbox_event;
 	auxiliary_set_drvdata(adev, mb);
+	/* after an earlier unbind of this driver: bus mastering back on */
+	psl_vivian_dma_resume(v);
 
 	ret = psl_vivian_register_notifier(v, &mb->nb);
 	if (ret)

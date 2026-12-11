@@ -1,4 +1,4 @@
-"""目标上的 pacman 包与本地仓库 psl-local（DESIGN.md §5）：psl pkg build|list|install。
+"""目标上的 pacman 包与本地仓库 psl-local（DESIGN.md §5）：psl pkg build|list|remove|install。
 
 psl pkg build <PKGBUILD 目录>... [--no-check] [--rebuild] [--allow-older]
                                      （--all：标准包，按依赖顺序；没有 local/ 时只构建原创包）
@@ -20,6 +20,8 @@ psl pkg build <PKGBUILD 目录>... [--no-check] [--rebuild] [--allow-older]
   2. 发布容器（root，没有网络）：/psl/result 只读，/psl/repo 读写。包先复制成 .<文件名>.part-psl，
      改名成正式文件名后马上 repo-add --prevent-downgrade（--allow-older 时不加），属主改成仓库目录的属主。
      被顶替的旧包文件在 repo-add 之后才由宿主删掉（不用 repo-add --remove，那样会先删旧文件再换数据库）。
+     发布成功后状态文件记下这个包发布过的所有版本（max_version / published：原来记的 + 发布前 psl-local 里的
+     版本 + 这次的版本；状态记录缺失或是旧格式时，发布前的版本只能从数据库里知道）。
   repo-add 拒绝某个包（仓库里已有更新的版本）时 psl pkg build 失败（PslError，退出码非 0），刚放进去的文件删掉。
 
 版本（每个包在 psl-local 里的版本只升不降；内容没变时不变）：
@@ -35,6 +37,11 @@ psl pkg build <PKGBUILD 目录>... [--no-check] [--rebuild] [--allow-older]
     中更高的那个：--allow-older 回退之后再往前走，也不会重复使用以前发布过的版本号
 psl pkg list [--json]   psl-local 里的包：名字、版本、架构、大小、构建时间，并逐个核对包文件的 sha256
                         （MISSING / MISMATCH 时退出码 1）；还列出没登记的包文件
+psl pkg remove <包名>…  从 psl-local 删除包：持有同一把锁（out/repo/psl-local.lock），先把要删的版本记进发布历史，
+                        再在一次性容器（root，没有网络）里 repo-remove，然后删掉这些包的包文件（数据库登记的、被顶替
+                        留下的旧版本，以及 .sig）。状态文件里只留下发布历史（max_version / published）、来源和删除时间：
+                        以后重新构建同名的包也不会重复使用这些版本号。有名字不在 psl-local 里时什么都不改，退出码 1。
+                        成功时每个包只打印一行（psl-local 里还有别的包依赖它时，另有一行警告）。不卸载目标上已经装了的包
 psl pkg install …       解析器挂在这里，实现在 devkit.py（devkit.add_pkg_install_args / devkit.cmd_pkg_install）
 
 给其它模块的 API：
@@ -51,11 +58,15 @@ psl pkg install …       解析器挂在这里，实现在 devkit.py（devkit.a
                                    按给出的顺序逐个构建；每个目录返回 {dir, action, version, packages（构建后
                                    psl-local 里这个 PKGBUILD 的包文件名）, added, kept, rejected, removed, seconds}
                                    action = build | skip | verify。任何失败都抛 PslError
+  remove(names) -> List[Dict]      从 psl-local 删除包，返回 [{name, version, files（删掉的包文件名）}]
   cleanup_superseded() / orphan_files() / split_pkgfile() / vercmp() / resolve_pkgbuild_dir()
+  状态文件的更新（纯函数，返回新字典）：version_history() / record_published() / record_verified() /
+  record_removing() / record_removed()
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import itertools
@@ -178,7 +189,20 @@ done
 for f in "$@"; do mv -f ".$f.part-psl" "$f"; done
 args=()
 if [ "${PSL_PKG_ALLOW_OLDER:-0}" != 1 ]; then args+=(--prevent-downgrade); fi
+rm -f psl-local.db.tar.gz.lck     # 宿主持有 psl-local.lock：这里的 repo-add 锁文件只能是被 docker kill 的容器留下的
 repo-add "${args[@]}" psl-local.db.tar.gz "$@"
+chown -h "$own" psl-local.db psl-local.db.tar.gz psl-local.files psl-local.files.tar.gz 2>/dev/null || true
+chown "$own" psl-local.db.tar.gz.old psl-local.files.tar.gz.old 2>/dev/null || true
+"""
+
+# psl pkg remove 的容器（root，没有网络）："$@" = 要删的包名（宿主已核对过都在数据库里）。输出由宿主收集，
+# 成功时不显示（repo-remove 删掉最后一个包时会警告 "No packages remain"）；包文件由宿主在这之后删掉
+REMOVE_SH = r"""
+set -euo pipefail
+cd /psl/repo
+own=$(stat -c %u:%g .)
+rm -f psl-local.db.tar.gz.lck
+repo-remove --nocolor --quiet psl-local.db.tar.gz "$@"
 chown -h "$own" psl-local.db psl-local.db.tar.gz psl-local.files psl-local.files.tar.gz 2>/dev/null || true
 chown "$own" psl-local.db.tar.gz.old psl-local.files.tar.gz.old 2>/dev/null || true
 """
@@ -280,14 +304,18 @@ class VersionRefused(Exception):
 
 
 def decide_version(cand: str, derived: bool, reg: Optional[str], same_inputs: bool, files_ok: bool,
-                   rebuild: bool = False, allow_older: bool = False) -> Tuple[str, str, str]:
+                   rebuild: bool = False, allow_older: bool = False, unchecked: bool = False,
+                   current: Optional[str] = None, published: Sequence[str] = ()) -> Tuple[str, str, str]:
     """决定这次构建的动作和版本，返回 (action, version, reason)。
 
     cand：PKGBUILD 给出的完整版本（有 pkgver() 时是它算出的）；derived：PKGBUILD 有 pkgver()；
-    reg：psl-local 里登记的版本（同一 pkgbase 的包里最新的），没有时 None；same_inputs：输入哈希与登记的相同
-    （而且这个 pkgbase 的每个包都登记了）；files_ok：登记的包文件都在、sha256 都对。
+    reg：比较基准，即发布过的最高版本（输入没变时是登记的版本），没有时 None；same_inputs：输入哈希与登记的相同
+    （而且这个 pkgbase 的每个包都登记了）；files_ok：登记的包文件都在、sha256 都对；unchecked：登记的包构建时
+    跳过了 check()（--no-check）而这次要跑 check()；current：psl-local 现在登记的版本（只用于提示；None = psl-local
+    里没有这个包，reg 只来自状态文件记下的发布历史）；
+    published：发布过的所有版本（--allow-older 回退时避开它们：版本号永不重复使用）。
     action：build（构建并加入仓库）、skip（不构建）、verify（构建、跑 check()，结果丢掉，仓库不变）。
-    reason：new / unchanged / unchanged-rebuild / repair / newer / bumped / older-allowed。
+    reason：new / unchanged / unchanged-rebuild / unchecked / repair / newer / bumped / older-allowed。
     """
     if reg is None:
         return "build", cand, "new"
@@ -296,6 +324,8 @@ def decide_version(cand: str, derived: bool, reg: Optional[str], same_inputs: bo
             return "build", reg, "repair"
         if rebuild:
             return "verify", reg, "unchanged-rebuild"
+        if unchecked:
+            return "verify", reg, "unchecked"
         return "skip", reg, "unchanged"
     if vercmp(cand, reg) > 0:
         return "build", cand, "newer"
@@ -304,10 +334,20 @@ def decide_version(cand: str, derived: bool, reg: Optional[str], same_inputs: bo
     if derived or vercmp("%s:%s" % (ce, cv), "%s:%s" % (re_, rv)) == 0:
         return "build", bump_pkgrel(reg), "bumped"
     if allow_older:
-        return "build", cand, "older-allowed"
+        used = set(published) | {v for v in (current, reg) if v}
+        v = cand
+        while v in used:                       # 同名同版本、内容不同的包文件会让装过它的目标永远看不到变化
+            v = bump_pkgrel(v)
+        return "build", v, "older-allowed"
+    if current is None:
+        where = "发布过的最高版本 %s（psl-local 里现在没有这个包）" % reg
+    elif current == reg:
+        where = "psl-local 里登记的 %s" % reg
+    else:
+        where = "发布过的最高版本 %s（psl-local 现在登记的是 %s）" % (reg, current)
     raise VersionRefused(
-        "PKGBUILD 的版本 %s 比 psl-local 里登记的 %s 旧（比较 epoch:pkgver；pkgrel 只在 pkgver 相同时才起作用）。"
-        "确实要用这个旧版本替换：加 --allow-older；要让它成为新版本：提高 pkgver 或 epoch" % (cand, reg))
+        "PKGBUILD 的版本 %s 比%s旧（比较 epoch:pkgver；pkgrel 只在 pkgver 相同时才起作用）。"
+        "确实要用这个旧版本替换：加 --allow-older；要让它成为新版本：提高 pkgver 或 epoch" % (cand, where))
 
 
 # ================================================================ 输入哈希
@@ -413,7 +453,7 @@ def parse_srcinfo(text: str) -> Dict[str, object]:
         elif k == "pkgname":
             info["pkgname"].append(v)          # type: ignore[union-attr]
         elif re.match(r"^(make)?depends(_[A-Za-z0-9_]+)?$", k):
-            name = re.split(r"[<>=]", v, 1)[0].strip()
+            name = re.split(r"[<>=]", v, maxsplit=1)[0].strip()
             if name and name not in info["deps"]:   # type: ignore[operator]
                 info["deps"].append(name)       # type: ignore[union-attr]
     if not info["pkgbase"] and info["pkgname"]:
@@ -483,12 +523,19 @@ def container_stamp(argv: Sequence[str]) -> int:
     for e in regs:
         if reg is None or vercmp(e["version"], reg) > 0:
             reg = e["version"]
+    published = set()
     for x in names:            # 发布过的最高版本（--allow-older 回退过也记得）：版本号永不重复使用
-        for v in ((entries.get(x) or {}).get("version"), (entries.get(x) or {}).get("max_version")):
-            if v and (highest is None or vercmp(v, highest) > 0):
-                highest = v
+        ex = entries.get(x) or {}
+        published.update(v for v in ex.get("published") or [] if v)
+        for v in (ex.get("version"), ex.get("max_version")):
+            if v:
+                published.add(v)
+                if highest is None or vercmp(v, highest) > 0:
+                    highest = v
     same = bool(regs) and len(regs) == len(names) and all(e.get("inputs") == h for e in regs)
     files_ok = all(e.get("file_ok") for e in regs)
+    # 登记的包是 --no-check 构建的、这次要跑 check()：输入没变也重新构建一次跑 check()（结果不替换登记的包）
+    unchecked = bool(reg_all.get("check", True)) and any(e.get("checked") is False for e in regs)
     decision = {"pkgbase": pkgbase, "pkgnames": names, "candidate": cand, "derived": derived,
                 "registered": reg, "highest": highest, "inputs": h, "input_entries": n, "local_deps": local_deps}
     if same and reg is not None:
@@ -496,7 +543,8 @@ def container_stamp(argv: Sequence[str]) -> int:
     try:
         action, version, reason = decide_version(cand, derived, highest, same, files_ok,
                                                  rebuild=bool(reg_all.get("rebuild")),
-                                                 allow_older=bool(reg_all.get("allow_older")))
+                                                 allow_older=bool(reg_all.get("allow_older")),
+                                                 unchecked=unchecked, current=reg, published=sorted(published))
     except VersionRefused as e:
         decision.update(action="refused", error=str(e))
         (out / "decision.json").write_text(json.dumps(decision, indent=2) + "\n", encoding="ascii")
@@ -687,8 +735,87 @@ def recorded_inputs(entries: Dict[str, Dict[str, object]], state: Dict[str, Dict
     return out
 
 
+# ---------------------------------------------------------------- 状态文件的更新（纯函数：返回新字典，不改参数）
+def _state_entry(state: Dict[str, Dict[str, object]], name: str) -> Dict[str, object]:
+    s = state.get(name)
+    return s if isinstance(s, dict) else {}
+
+
+def version_history(old: Dict[str, object], *versions: Optional[str]) -> Tuple[Optional[str], List[str]]:
+    """一个包发布过的版本：状态记录里的 max_version、published 再加上 versions（None 忽略）。
+    返回 (最高版本, 全部版本按字符串排序)；什么都没有时 (None, [])。"""
+    pub = old.get("published")
+    vs = {str(v) for v in [old.get("max_version")] + (list(pub) if isinstance(pub, list) else []) + list(versions)
+          if v}
+    top: Optional[str] = None
+    for v in sorted(vs):                     # 按字符串顺序扫：vercmp 相等的不同写法也总选同一个
+        if top is None or vercmp(v, top) > 0:
+            top = v
+    return top, sorted(vs)
+
+
+def record_published(state: Dict[str, Dict[str, object]], added: Sequence[str],
+                     after: Dict[str, Dict[str, object]], before: Dict[str, Dict[str, object]],
+                     decision: Dict[str, object], label: str, now: str, checked: bool) -> Dict[str, Dict[str, object]]:
+    """repo-add 收下 added（包文件名）之后的状态。after / before：发布后 / 构建开始时（持有仓库锁）读的数据库。
+
+    max_version / published 记住这个包发布过的所有版本：状态里原来记的、发布前 psl-local 里的版本和这次的版本。
+    发布前的版本一定要记：状态记录缺失（状态文件被删或读不了、上次发布后来不及写状态）或是还没有这两项的旧格式时，
+    它只在数据库里，而数据库里它刚被这次的版本顶替 —— 不记下来，以后就可能把这个版本号再发布一次（内容不同），
+    装过它的目标永远看不到变化。"""
+    new = dict(state)
+    for fn in added:
+        sp = split_pkgfile(fn)
+        e = after.get(sp[0]) if sp else None
+        if e is None:
+            continue
+        name = str(e["name"])
+        top, pub = version_history(_state_entry(state, name), (before.get(name) or {}).get("version"),
+                                   str(e["version"]))
+        new[name] = {"filename": fn, "sha256": e["sha256"], "inputs": decision.get("inputs"),
+                     "pkgbase": decision.get("pkgbase"), "dir": label, "built": now,
+                     "max_version": top, "published": pub, "checked": bool(checked)}
+    return new
+
+
+def record_verified(state: Dict[str, Dict[str, object]], names: Sequence[str],
+                    kept: Sequence[str]) -> Dict[str, Dict[str, object]]:
+    """验证构建（输入没变，重新构建并跑过 check()，结果丢掉）之后：文件名与登记的包（kept）一致的记录标记为跑过 check()。"""
+    new = dict(state)
+    for n in names:
+        s = state.get(n)
+        if isinstance(s, dict) and s.get("filename") in kept:
+            new[n] = dict(s, checked=True)
+    return new
+
+
+def record_removing(state: Dict[str, Dict[str, object]], entries: Dict[str, Dict[str, object]],
+                    names: Sequence[str]) -> Dict[str, Dict[str, object]]:
+    """psl pkg remove 动手之前：把要删的包现在的版本记进发布历史，其余字段不动（repo-remove 失败时状态照样一致）。"""
+    new = dict(state)
+    for n in names:
+        old = _state_entry(state, n)
+        top, pub = version_history(old, (entries.get(n) or {}).get("version"))
+        new[n] = dict(old, max_version=top, published=pub)
+    return new
+
+
+def record_removed(state: Dict[str, Dict[str, object]], entries: Dict[str, Dict[str, object]],
+                   names: Sequence[str], now: str) -> Dict[str, Dict[str, object]]:
+    """psl pkg remove 成功之后：这些包的记录只留发布历史（含刚删掉的版本；以后重新构建时避开这些版本号）、
+    来源（pkgbase、dir）和删除时间。_registered_payload 把这样的记录当作“数据库里已经没有、但发布过的包”。"""
+    new = dict(state)
+    for n in names:
+        old = _state_entry(state, n)
+        top, pub = version_history(old, (entries.get(n) or {}).get("version"))
+        rec: Dict[str, object] = {"max_version": top, "published": pub, "removed": now}
+        rec.update({k: old[k] for k in ("pkgbase", "dir") if old.get(k)})
+        new[n] = rec
+    return new
+
+
 class _RepoLock:
-    """out/repo/psl-local.lock 上的 flock：同一时间只有一个构建写 psl-local（和状态文件）。"""
+    """out/repo/psl-local.lock 上的 flock：同一时间只有一个 psl pkg build / remove 写 psl-local（和状态文件）。"""
 
     def __init__(self) -> None:
         self.path = C.REPO_DIR / LOCK_NAME
@@ -700,7 +827,7 @@ class _RepoLock:
         try:
             fcntl.flock(self.fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            C.info("另一个 psl pkg build 正在写 psl-local，等它结束…")
+            C.info("另一个 psl pkg build / remove 正在写 psl-local，等它结束…")
             fcntl.flock(self.fh.fileno(), fcntl.LOCK_EX)
         return self
 
@@ -773,11 +900,12 @@ def _kill_container(name: str) -> None:
         C.warn("停止容器 %s 时出错：%s" % (name, e))
 
 
-def _run_container(cmd, *, name: str, mounts, env: Dict[str, str], user: str, network: bool):
+def _run_container(cmd, *, name: str, mounts, env: Dict[str, str], user: str, network: bool,
+                   capture: bool = False):
     from psl import sdk
     try:
         return sdk.run_in_sdk(cmd, mounts=mounts, env=env, user=user, network=network, name=name,
-                              keys=False, check=False)
+                              keys=False, check=False, capture=capture)
     except C.PslError:
         raise                       # 容器还没起来（没有镜像、挂载路径不对…）
     except BaseException:
@@ -794,18 +922,21 @@ def _cname(kind: str) -> str:
 
 
 def _registered_payload(entries: Dict[str, Dict[str, object]], state: Dict[str, Dict[str, object]],
-                        rebuild: bool, allow_older: bool) -> Dict[str, object]:
+                        rebuild: bool, allow_older: bool, check: bool = True) -> Dict[str, object]:
     rec = recorded_inputs(entries, state)
     out: Dict[str, Dict[str, object]] = {}
     for n, e in entries.items():
+        st = state.get(n) or {}
         out[n] = {"version": e["version"], "filename": e["filename"], "inputs": rec.get(n),
                   "file_ok": e.get("file_status", "ok") == "ok",
-                  "max_version": (state.get(n) or {}).get("max_version")}
-    for n, st in state.items():                  # 数据库里已经没有、但发布过的包：只记得最高版本
-        if n not in out and st.get("max_version"):
+                  "max_version": st.get("max_version"), "published": list(st.get("published") or []),
+                  # 状态文件里没有这一项（旧记录）时当作跑过 check()
+                  "checked": st.get("checked", True) if rec.get(n) else True}
+    for n, st in state.items():                  # 数据库里已经没有、但发布过的包：只记得发布过的版本
+        if n not in out and (st.get("max_version") or st.get("published")):
             out[n] = {"version": None, "filename": None, "inputs": None, "file_ok": False,
-                      "max_version": st.get("max_version")}
-    return {"rebuild": rebuild, "allow_older": allow_older, "entries": out}
+                      "max_version": st.get("max_version"), "published": list(st.get("published") or [])}
+    return {"rebuild": rebuild, "allow_older": allow_older, "check": check, "entries": out}
 
 
 def _publish(res_dir: Path, built: Sequence[str], label: str, allow_older: bool) -> None:
@@ -838,7 +969,7 @@ def build_one(pkgdir: Path, check: bool = True, rebuild: bool = False, allow_old
                                  "removed": []}
     try:
         (res_dir / "registered.json").write_text(json.dumps(
-            _registered_payload(entries, state, rebuild, allow_older), indent=1), encoding="ascii")
+            _registered_payload(entries, state, rebuild, allow_older, check), indent=1), encoding="ascii")
         env = {"PSL_PKG_NOCHECK": "0" if check else "1", "PSL_PKG_LABEL": label, "TINI_KILL_PROCESS_GROUP": "1"}
         mounts = [(pkgdir, IN_PKGBUILD, "ro"), (rd, IN_REPO, "ro"), (res_dir, IN_RESULT, "rw"),
                   (C.DEVTOOLS / "psl", IN_LIB + "/psl", "ro")]
@@ -879,8 +1010,11 @@ def build_one(pkgdir: Path, check: bool = True, rebuild: bool = False, allow_old
             if action == "verify":
                 kept = [str(entries[n]["filename"]) for n in names if n in entries]
                 result.update(packages=kept, kept=kept)
-                C.info("%s：输入没变，按 --rebuild 重新构建并通过了 check()；保留 psl-local 里原来的 %s"
-                       % (label, "、".join(kept)))
+                if check:                         # 登记的包（输入相同）现在算跑过 check() 了
+                    save_state(record_verified(load_state(), names, kept))
+                why = "登记的包构建时跳过了 check()，" if decision.get("reason") == "unchecked" else "按 --rebuild "
+                C.info("%s：输入没变，%s重新构建%s；保留 psl-local 里原来的 %s"
+                       % (label, why, "并通过了 check()" if check else "（跳过 check()）", "、".join(kept)))
             else:
                 _publish(res_dir, built, label, allow_older)
                 after = read_repo()
@@ -893,23 +1027,13 @@ def build_one(pkgdir: Path, check: bool = True, rebuild: bool = False, allow_old
                     C.die(rejection_message(rejected, after), 1)
                 removed = cleanup_superseded(after)
                 now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-                state = load_state()
-                for fn in added:
-                    sp = split_pkgfile(fn)
-                    e = after[sp[0]] if sp else None
-                    if e is None:
-                        continue
-                    prev = (state.get(str(e["name"])) or {}).get("max_version")
-                    top = str(e["version"]) if not prev or vercmp(str(e["version"]), str(prev)) > 0 else str(prev)
-                    state[str(e["name"])] = {"filename": fn, "sha256": e["sha256"], "inputs": decision.get("inputs"),
-                                             "pkgbase": decision.get("pkgbase"), "dir": label, "built": now,
-                                             "max_version": top}
-                save_state(state)
+                # entries = 构建开始时读的数据库（一直持有仓库锁）：发布前 psl-local 里的版本也记进发布历史
+                save_state(record_published(load_state(), added, after, entries, decision, label, now, check))
                 for fn in added:
                     e = after[split_pkgfile(fn)[0]]           # type: ignore[index]
                     C.info("已加入 psl-local：%s %s（%s，安装后 %s；%s）"
                            % (e["name"], e["version"], _size(e["csize"]), _size(e["isize"]),
-                              _REASONS.get(str(decision.get("reason")), decision.get("reason"))))
+                              publish_reason(decision)))
                 for fn in removed:
                     C.info("删除被顶替的包文件 %s" % fn)
                 result.update(packages=added, added=added, removed=removed)
@@ -925,12 +1049,37 @@ _REASONS = {
     "newer": "输入变了，PKGBUILD 的版本更新",
     "bumped": "输入变了但 PKGBUILD 的版本不比登记的新：pkgrel 加 1",
     "repair": "输入没变，登记的文件缺失或损坏：按原版本重建",
-    "older-allowed": "--allow-older：换成更旧的版本",
+    "older-allowed": "--allow-older：换成更旧的版本（避开发布过的版本号）",
 }
+
+
+def publish_reason(decision: Dict[str, object]) -> str:
+    """“已加入 psl-local”那一行括号里的原因。psl-local 里没有这个包、但发布过（psl pkg remove 删掉过，或仓库目录
+    被删而状态文件还在）时，比较的是发布历史，不是“登记的”版本，输入也不一定变了。"""
+    reason = str(decision.get("reason"))
+    if reason in ("newer", "bumped") and decision.get("registered") is None and decision.get("highest"):
+        return "psl-local 里没有这个包，发布过的最高版本是 %s：%s" % (
+            decision["highest"], "PKGBUILD 的版本更新" if reason == "newer" else "pkgrel 加 1（版本号不重复使用）")
+    return _REASONS.get(reason, reason)
 
 
 class _Terminated(SystemExit):
     pass
+
+
+@contextlib.contextmanager
+def _sigterm_as_exit():
+    """这段时间里 SIGTERM（例如 timeout 命令）当作中断：先停掉容器、再释放锁，进程以 143 退出。只在主线程里生效。"""
+    old_term = None
+    if threading.current_thread() is threading.main_thread():
+        def on_term(signum, frame):
+            raise _Terminated(128 + signum)
+        old_term = signal.signal(signal.SIGTERM, on_term)
+    try:
+        yield
+    finally:
+        if old_term is not None:
+            signal.signal(signal.SIGTERM, old_term)
 
 
 def build(dirs: Sequence, check: bool = True, rebuild: bool = False, allow_older: bool = False) -> List[Dict[str, object]]:
@@ -942,20 +1091,11 @@ def build(dirs: Sequence, check: bool = True, rebuild: bool = False, allow_older
         C.die("没有要构建的 PKGBUILD 目录")
     results = []
     t0 = time.time()
-    old_term = None
-    if threading.current_thread() is threading.main_thread():
-        def on_term(signum, frame):
-            raise _Terminated(128 + signum)
-        old_term = signal.signal(signal.SIGTERM, on_term)
-    try:
-        with _RepoLock():
-            for i, p in enumerate(paths, 1):
-                if len(paths) > 1:
-                    C.info("—— [%d/%d] %s ——" % (i, len(paths), C.rel(p)))
-                results.append(build_one(p, check=check, rebuild=rebuild, allow_older=allow_older))
-    finally:
-        if old_term is not None:
-            signal.signal(signal.SIGTERM, old_term)
+    with _sigterm_as_exit(), _RepoLock():
+        for i, p in enumerate(paths, 1):
+            if len(paths) > 1:
+                C.info("—— [%d/%d] %s ——" % (i, len(paths), C.rel(p)))
+            results.append(build_one(p, check=check, rebuild=rebuild, allow_older=allow_older))
     if len(paths) > 1:
         acts = {}
         for r in results:
@@ -963,6 +1103,95 @@ def build(dirs: Sequence, check: bool = True, rebuild: bool = False, allow_older
         C.info("%d 个 PKGBUILD 完成（构建 %d、没变跳过 %d、只验证 %d），用时 %s"
                % (len(paths), acts.get("build", 0), acts.get("skip", 0), acts.get("verify", 0),
                   _dur(time.time() - t0)))
+    return results
+
+
+# ================================================================ 删除
+def dependents(entries: Dict[str, Dict[str, object]], names: Sequence[str]) -> Dict[str, List[str]]:
+    """psl-local 里留下的包中，depends 直接写了 names 里某个包的：{被依赖的包: [依赖它的包]}。"""
+    gone = set(names)
+    out: Dict[str, List[str]] = {}
+    for n in sorted(entries):
+        if n in gone:
+            continue
+        for dep in entries[n].get("depends") or []:          # type: ignore[union-attr]
+            d = re.split(r"[<>=]", str(dep), maxsplit=1)[0].strip()
+            if d in gone and n not in out.get(d, []):
+                out.setdefault(d, []).append(n)
+    return out
+
+
+def not_in_repo_message(unknown: Sequence[str], entries: Dict[str, Dict[str, object]],
+                        state: Dict[str, Dict[str, object]]) -> str:
+    parts = []
+    for n in unknown:
+        when = _state_entry(state, n).get("removed")
+        parts.append("%s（%s 已经删除过）" % (n, when) if when else n)
+    have = "现有的包：%s" % "、".join(sorted(entries)) if entries else "psl-local 是空的"
+    return "psl-local 里没有 %s，什么都没有删（%s）" % ("、".join(parts), have)
+
+
+def _delete_pkg_files(d: Path, names: Sequence[str], entries: Dict[str, Dict[str, object]]) -> Dict[str, List[str]]:
+    """删掉 names 的包文件：数据库登记的那个、被顶替留下的旧版本，以及它们的 .sig。返回 {包名: [删掉的包文件名]}。"""
+    gone = set(names)
+    targets: Dict[str, str] = {}
+    for p in _pkg_files(d):
+        sp = split_pkgfile(p.name)
+        if sp and sp[0] in gone:
+            targets[p.name] = sp[0]
+    for n in names:                                  # 登记的文件名不合包文件名的格式时也删（只认仓库目录里的文件）
+        fn = str((entries.get(n) or {}).get("filename") or "")
+        if fn and "/" not in fn and not fn.startswith(".") and (d / fn).is_file():
+            targets.setdefault(fn, n)
+    out: Dict[str, List[str]] = {n: [] for n in names}
+    for fn, n in sorted(targets.items()):
+        for x in (d / fn, d / (fn + ".sig")):
+            if x.is_file() or x.is_symlink():
+                x.unlink()
+        out[n].append(fn)
+    return out
+
+
+def remove(names: Sequence[str]) -> List[Dict[str, object]]:
+    """从 psl-local 删除包（见模块文档 psl pkg remove）。返回 [{name, version, files}]。
+
+    有名字不在 psl-local 里：不起容器、什么都不改，PslError（退出码 1）。SIGTERM 的处理同 build()。"""
+    want: List[str] = []
+    for n in names:
+        n = str(n).strip()
+        if n and n not in want:
+            want.append(n)
+    if not want:
+        C.die("给出要从 psl-local 删除的包名（psl pkg list 的第一列）", 2)
+    rd = repo_dir()
+    with _sigterm_as_exit(), _RepoLock():
+        entries = read_repo()
+        unknown = [n for n in want if n not in entries]
+        if unknown:
+            C.die(not_in_repo_message(unknown, entries, load_state()), 1)
+        for dep, users in sorted(dependents(entries, want).items()):
+            C.warn("psl-local 里的 %s 依赖 %s：删掉 %s 之后目标上装不了它们（一起删掉，或重新构建去掉这个依赖）"
+                   % ("、".join(users), dep, dep))
+        save_state(record_removing(load_state(), entries, want))
+        cp = _run_container(["bash", "-c", REMOVE_SH, "psl-remove"] + want, name=_cname("remove"),
+                            mounts=[(rd, IN_REPO, "rw")], env={"TINI_KILL_PROCESS_GROUP": "1"},
+                            user="root", network=False, capture=True)
+        if cp.returncode != 0:
+            out = "\n".join(s.strip() for s in (cp.stdout, cp.stderr) if s and s.strip())
+            C.die("从 psl-local 删除 %s 失败（repo-remove 退出码 %d；包文件都还在，psl pkg list 可以核对）%s"
+                  % ("、".join(want), cp.returncode, ("：\n" + out[-3000:]) if out else ""), cp.returncode)
+        after = read_repo()
+        still = [n for n in want if n in after]
+        if still:
+            C.die("repo-remove 之后 psl-local 的数据库里仍有 %s" % "、".join(still))
+        files = _delete_pkg_files(rd, want, entries)
+        save_state(record_removed(load_state(), entries, want, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())))
+    results = []
+    for n in want:
+        fs = files.get(n) or []
+        results.append({"name": n, "version": entries[n]["version"], "files": fs})
+        C.info("已从 psl-local 删除 %s %s（%s）" % (n, entries[n]["version"],
+                                              "删掉 " + "、".join(fs) if fs else "包文件本来就不在"))
     return results
 
 
@@ -990,6 +1219,11 @@ def cmd_build(args) -> int:
     for r in results:
         for fn in r["packages"]:                        # type: ignore[union-attr]
             print(str(repo_dir() / fn))
+    return 0
+
+
+def cmd_remove(args) -> int:
+    remove(args.names)
     return 0
 
 
@@ -1059,6 +1293,11 @@ def register(sub) -> None:
     q = sp.add_parser("list", help="列出 psl-local 里的包，并核对包文件的 sha256（MISSING/MISMATCH 时退出码 1）")
     q.add_argument("--json", action="store_true", help="JSON 输出")
     q.set_defaults(func=cmd_list)
+    q = sp.add_parser("remove", help="从 psl-local 删除包并删掉包文件（发布过的版本号仍然记着，以后重新构建不会"
+                                     "重复使用；不卸载目标上已装的包）")
+    q.add_argument("names", nargs="+", metavar="包名",
+                   help="psl-local 里的包名（psl pkg list 的第一列）；有一个不在 psl-local 里就什么都不删，退出码 1")
+    q.set_defaults(func=cmd_remove)
     q = sp.add_parser("install", help="在目标上安装包（锁定快照里的官方包，或 psl-local 里的本地包）")
     try:
         from psl import devkit
@@ -1068,4 +1307,4 @@ def register(sub) -> None:
         msg = "%s: %s" % (type(e).__name__, e)
         q.add_argument("rest", nargs=argparse.REMAINDER)
         q.set_defaults(func=lambda a, _m=msg: C.die("psl pkg install 不可用（psl.devkit 加载失败：%s）" % _m))
-    p.set_defaults(func=lambda a: (p.print_help(), 2)[1])
+    p.set_defaults(func=lambda a, _p=p: (_p.print_help(), 2)[1])

@@ -3,6 +3,7 @@
  INFO [setup_distortion] no DDC table (PICO_SWAN_DDC_DIR not set): no lens distortion correction. The vendor polynomial coefficients are an older path with unknown formula and are not used.
  INFO [synth_start] pico_swan: synthetic source started (500 Hz, 64 elements)
  INFO [pico_swan_hmd_create] created with synthetic source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion none, restart on
+DEBUG [handle_track_events] confidence 1, error type 0x0 (status40 1)
  INFO [p_create_system] Creating system:
 	Builders:
 		remote: Remote simulation devices builder
@@ -32,6 +33,7 @@
 		hand_tracking.conforming.left: <none> (<none>)
 		hand_tracking.conforming.right: <none> (<none>)
 	Result: XRT_SUCCESS
+ INFO [handle_track_events] first confident pose after tracking start
  :: Creating instance!
  :: Creating system devices!
  :: Regular built in drivers
@@ -126,7 +128,7 @@ DEBUG [handle_track_events] confidence 1, error type 0x0 (status40 1)
 	apiVersion: 1.3.230
 	driverVersion: 0x00000001
  INFO [vk_print_queues_info] Selected Queues/Families:
-	main_queue.queue: 0xaaaae36fa208
+	main_queue.queue: 0xaaaae97ff148
 	main_queue.index: 0
 	main_queue.family_index: 0
  INFO [vk_print_features_info] Features:

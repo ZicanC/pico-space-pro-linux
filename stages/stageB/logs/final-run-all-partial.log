@@ -1,0 +1,75 @@
+# run-all.sh 2026-12-11T09:09:56Z  steps: faults summary  force=0 rebuild-payload=0
+# host Darwin arm64, docker 29.5.3, stageb-qemu /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu
+
+== faults     (optional) fault / life-cycle tests of the fix phase, 19 runs (drivers/test/p3/fix/queue.sh)
+   19 fault/life-cycle runs: 18 with fail=0, 1 with failures (a-lr16obs: 2 expected stock failures, docs/p3-fixes.md §3.3) -> logs/final-faults-summary.log
+   -> INFO (47s)  log: logs/final-faults.log
+
+== summary    summary table, time, disk
+   -> PASS (0s)  log: logs/final-summary.log
+
+# stage B run-all summary 2026-12-11T09:10:43Z
+# model: build_id=p3-fix-2026-12-11T06:35:09Z qemu_binary_sha256=dbf349d46a3d366c68c0a4eb69e7e8c29ef1f8668cb834b8c2a8b552de15f2f2 
+STEP       RESULT        TIME  LOG                                DETAIL
+image      UP-TO-DATE      0s  logs/final-image.log               psl-stageb-base:1 present (400852c5db80, 2026-12-10T20:48:27)
+inputs     PASS            0s  logs/final-inputs.log              stock extraction + tarballs present: yes; free 39 GiB
+qemu       PASS            2s  logs/final-qemu.log                QEMU 11.1.4, binary dbf349d46a3d366c = qemu/MODEL_VERSION (p3-fix-2026-12-11T06:35:09Z)
+kernel     UP-TO-DATE     13s  logs/final-kernel.log              base: 6.12.58-stageb Image 08bb4f0faba27334 (up-to-date);debug: 6.12.58-stageb-debug Image 447619d3eb9f60da (up-to-date)
+ack        PASS            1s  logs/final-ack.log                 ACK tree ready (setup-ack.sh idempotent); stubs up to date
+drivers    UP-TO-DATE      0s  logs/final-drivers.log             24 .ko up to date
+dtb        UP-TO-DATE      0s  logs/final-dtb.log                 virt-copro.dtb present (b6f29fcc53189281, -machine virt,gic-version=3 -cpu max -smp 2 -m 2G);virt-copro-smp1.dtb present (bbe3515bd10e3185, -machine virt,gic-version=3 -cpu max -smp 1 -m 2G);virt-copro-topo2-smp1.dtb present (eba4c5ceb0141d70, -machine virt,gic-version=3 -cpu max -smp 1 -m 2G)
+userspace  UP-TO-DATE      0s  logs/final-userspace.log           pico-copro copy matches its origin; out/userspace and out/bionic up to date
+payload    PASS            1s  logs/final-payload.log             snapshot verified (150 manifest lines), payload.sha256 e68f383e25aa1ea0
+tests      PASS           17s  logs/final-tests.log               qemu/test/run-all.sh: 12/12 PASS (1547 checks) -> logs/final-qtest-summary.log;compare.sh tests (run-compare.sh): 9 cases PASS, 0 FAIL, verdict: PASS
+p0         UP-TO-DATE      0s  logs/final-p0.log                  unchanged since last PASS: psl-init: done: modules ok=13 failed=0 payload_rc=0; 5/5 expects OK; verdict=PASS -> logs/final-p0-stock.log
+run-a      UP-TO-DATE      1s  logs/final-run-a.log               unchanged since last PASS: 9 names x 2 runs: all verdict=PASS; 9/9 deterministic -> logs/final-a-determinism.log;reproduction (recomputed without model.txt): 164/164 files ident
+run-b      UP-TO-DATE      0s  logs/final-run-b.log               unchanged since last PASS: 10 names x 2 runs: 20/20 verdict=PASS, 10/10 deterministic; stack: pass=115 fail=0 -> logs/final-b-final.log;reproduction: 170/170 files identical to 
+run-c      UP-TO-DATE      1s  logs/final-run-c.log               unchanged since last PASS: 10 names x 2 runs: 20/20 verdict=PASS, 10/10 deterministic; stack: pass=115 fail=0 -> logs/final-c-final.log;reproduction: 190/190 files identical to 
+compare    PASS           49s  logs/final-compare.log             semantic 27/27 PASS; uncut 27/27 IDENTICAL; strict b-c 9/9 PASS -> logs/final-matrix.log;userspace-norm self-test: 14 cases, verdict: PASS; mutation self-test: RESULT: 24/24 cases as expected
+b-debug    not-run                                                
+faults     INFO           47s  logs/final-faults.log              19 fault/life-cycle runs: 18 with fail=0, 1 with failures (a-lr16obs: 2 expected stock failures, docs/p3-fixes.md §3.3) -> logs/final-faults-summary.log
+
+# P3 matrix (run-all.sh compare) 2026-12-11T09:08:21Z
+# MODEL_VERSION matches (tree ea10d38ff957bf9256a351cec68a9f44d845a241476b8acca1c4eb7513bebd53, binary dbf349d46a3d366c68c0a4eb69e7e8c29ef1f8668cb834b8c2a8b552de15f2f2 on psl-stageb-qemu)
+# compare.sh c66ad29fd4db9ad7  tnorm 1f77addac48fd38e  tdiff a1d2c4f6aa4e1959  tdiff-allow 9fef430f7e4764f7 (6 entries)  userspace-allow 94214c18f391fb15 (11 entries)
+NAME                   PAIR  SEMANTIC (verdict)                           STRICT    UNCUT (tdiff --no-cut)
+scenario-static        a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static        a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static        b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-dl            a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-dl            a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-dl            b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-vendor        a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor        a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor        b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-vendor-sysext a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor-sysext a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor-sysext b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+abi-common             a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-common             a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-common             b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+cli                    a-b   PASS (11/11 streams identical)               FAIL      IDENTICAL
+cli                    a-c   PASS (11/11 streams identical)               FAIL      IDENTICAL
+cli                    b-c   PASS (11/11 streams identical)               PASS      IDENTICAL
+scenario-static-topo2  a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static-topo2  a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static-topo2  b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+abi-disruptive         a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+                             userspace allow-list: applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+abi-disruptive         a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+                             userspace allow-list: applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+abi-disruptive         b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+abi-exhaustive         a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-exhaustive         a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-exhaustive         b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+overall: PASS (27/27 semantic PASS, 27/27 uncut IDENTICAL)
+
+config a reproduction: 164/164 files identical to the previous run, 0 different, 0 only before, 0 only now; reproduction verdict: BYTE-IDENTICAL
+config b reproduction: 170/170 files identical to the previous run, 0 different, 0 only before, 0 only now; reproduction verdict: BYTE-IDENTICAL
+config c reproduction: 190/190 files identical to the previous run, 0 different, 0 only before, 0 only now; reproduction verdict: BYTE-IDENTICAL
+
+run time (this invocation): 0 min 47 s
+disk: stageb-qemu 1.0G (out 555M, logs 108M, cache 401M); host free 40Gi
+docker (stage B): volumes psl-stageb-ack 1.413GB; psl-stageb-kbuild 1.513GB; psl-stageb-qemu 362.8MB; image psl-stageb-base:1 1.77GB 
+
+run-all.sh: done, all selected steps passed. Total time 0 min 47 s; disk used by stageb-qemu 1.0G. Summary: logs/final-summary.log

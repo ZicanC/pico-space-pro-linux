@@ -1,0 +1,11 @@
+Synthetic run directories for difftest/compare.sh tests (run-compare.sh).
+ref: e00 a.transcript (P3 fix phase version); same: ref transcript with another LiteRPC seqno seed (N5/N14) + strace
+with other pid/fd/pointers/seqno (must PASS vs ref; the e00 -smp 2 / non-icount twin stays in the tdiff self-test, its
+N12 counts legitimately differ and compare.sh gates them, docs/p3-fixes.md V4);
+changed: ref transcript with one tracking payload byte changed, other stdout line, an extra ioctl (must FAIL vs ref).
+strace.raw is synthetic (strace -xx format), normalised by difftest/native/strace-norm.py.
+N12 batching rule O-2 (docs/p3-fixes.md section 7; compare.sh runs tdiff --batch-tolerance by default):
+batch: ref + one extra rx-refill vq0 kick and its (2,0) kick word 0x1 (a 1 / b 2: coalescing, must PASS
+with the delta listed as 'batching (info)'; FAIL with --exact-counts);
+kick0: ref without its only vq0 kick + kick word (a 1 / b 0: a batching counter that is 0 on one side is
+never tolerated, must FAIL); msgkick: ref without one vq1 kick + kick word 0x2 (per message, exact, must FAIL).

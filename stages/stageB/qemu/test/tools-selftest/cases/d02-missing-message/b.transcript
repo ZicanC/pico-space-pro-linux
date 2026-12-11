@@ -1,0 +1,13 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset
+1 S pci pci-cmd mem=1 bme=1
+2 S pci msi-cfg en=1 mme=5 addr=its data=0x0
+3 S pci link state=up cycle=1
+4 S rpmsg.v0x0 rpmsg dir=a2v src=ape#1 dst=0x0 len=26 data=5a00000000000000627270635f747261636b696e675f73767200 raw=0x401
+5 S rpmsg.v0x0 ns side=v name=brpc_tracking_svr addr=0x406
+6 S rpmsg.v0x0 rpmsg dir=v2a src=0x0 dst=ape#1 len=12 data=5a0000000000000006040000 raw=0x401
+7 S rpmsg.v0x406 rpmsg dir=a2v src=ape#1 dst=0x406 len=32 data=5b00000000000000cdab341218000000020020000a0000000300000000000000 raw=0x401
+8 S rpmsg.v0x406 trk cmd=0xa algo=0x200002 len=0x18 opres=0
+9 S rpmsg.v0x410 rpmsg dir=a2v src=ape#9 dst=0x410 len=20 data=12000000000000006563686f205f5f454e445f5f raw=0x4ff
+10 S hook hook cmd=echo src=simctl args=__END__
+11 S hook hook-done cmd=echo src=simctl len=7 reply=__END__

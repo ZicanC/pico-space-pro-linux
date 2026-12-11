@@ -1,0 +1,52 @@
+[11:10:56] dry run: nothing started (log header in /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-payload-modlist.log)
+# build-p3-payload.sh 2026-12-11T11:10:56Z
+# libpicocopro.a sha256 e38ea9af29082492810cf1a48fe9f45b89b91d74823e7dfa8a0925abe2a3a659
+/stageb/out/p3/a/payload/cli-ref/bin/p3-simctl: ELF 64-bit LSB executable, ARM aarch64, version 1 (GNU/Linux), statically linked, BuildID[sha1]=e39bfc36cd9e7525fa84ed43d431bf2966664acb, for GNU/Linux 3.7.0, with debug_info, not stripped
+65e797c43ef05ed808af44716169568d2f79c3e2b14a5992430e3ccbe7dc00ba  /stageb/out/p3/a/payload/cli-ref/bin/p3-simctl
+fb7fe08a6292ef4b3641c5799e4456a33f1ff1da009c89ef485968f5d4ad05c5  ./bin/copro-cli
+65e797c43ef05ed808af44716169568d2f79c3e2b14a5992430e3ccbe7dc00ba  ./bin/p3-simctl
+766142bbeef7797ece38906c96432847018acabd109b23d1dad51d692463a396  ./bin/test_host
+4baa06e6e5980d581549de90b3fa1e0e1158d3377f913319f856d41cdfa2f415  ./common.sh
+f9f5cac72ef664c15c0e1fccab845eeb20f07a7bafcb112c86bcf4bc097064d6  ./run.sh
+# build-abi-common.sh 2026-12-11T11:10:56Z
+# source: abi/ (abi-tests c3f565f141265bd3), cli-ref/bin/p3-simctl (65e797c43ef05ed8), qemu/test/p3/payload-abi-common.sh
+c3f565f141265bd3d7febebf17e7143025c6b1183966b807dbe667c97d9d2902  ./abi-common/bin/abi-tests
+65e797c43ef05ed808af44716169568d2f79c3e2b14a5992430e3ccbe7dc00ba  ./abi-common/bin/p3-simctl
+4baa06e6e5980d581549de90b3fa1e0e1158d3377f913319f856d41cdfa2f415  ./abi-common/common.sh
+e19d95a8389e842acf102879add8218040c41b3b5b9b7526b8ceb5793241fcd5  ./abi-common/run.sh
+# ref-a manifest unchanged: ba9d56f3266dabede9c9dea80a6486be5bb6c12a68e7cdaa1334ca24414905c2
+# build-fix-payload.sh 2026-12-11T11:10:56Z
+# driver-native.c sha256 ca9bb6f37a9352cb1a196ada8bf49e196ea950dfcbfd00d84032a9cbbbacc638
+# libpicocopro.a sha256 e38ea9af29082492810cf1a48fe9f45b89b91d74823e7dfa8a0925abe2a3a659
+7db3a89eff867a122ca30afd27d9c1411bbfe9a89bf17b21b088e0e49577e758  driver-native-static
+4ee4a795a96866eb01ca450209f05b24431027f8a53958e54d757e74bfefe4e4  driver-native-dl
+0b31cf556c09a797af82854fb7053ebd0b13e688dca9cffbadb2b626d0a13b58  driver-native-bionic
+/system/bin/driver-native-bionic 19288 0b31cf556c09a797 build:difftest/native/driver-native.c
+/system/bin/driver-native-bionic 19288 0b31cf556c09a797 build:difftest/native/driver-native.c
+18c18
+< ut_env "abi-common args=$EXTRA"
+---
+> ut_env "abi-lr19 (abi-common + ulimit -n 4096) args=$EXTRA"
+21c21
+< timeout "$UT_TIMEOUT" /payload/bin/abi-tests --wait "$UT_WAIT" --no-traps $EXTRA > "$UT_TMP/abi.tap" 2> "$UT_TMP/abi.err"
+---
+> ulimit -n 4096; timeout "$UT_TIMEOUT" /payload/bin/abi-tests --wait "$UT_WAIT" --no-traps $EXTRA > "$UT_TMP/abi.tap" 2> "$UT_TMP/abi.err"
+# build-sysext-payload.sh 2026-12-11T11:10:57Z
+literpc.so: vendor 09ed1a7e5c59c493 -> system_ext a19402a59c19b2a0
+lite_queue.so: vendor 90d116b2e6946041 -> system_ext 3224ab55f9c6c789
+/vendor/lib64/lite_queue.so 56368 3224ab55f9c6c789 system_ext:lib64/lite_queue.so (P3 fix V13: system_ext build at the vendor path)
+/vendor/lib64/literpc.so 51664 a19402a59c19b2a0 system_ext:lib64/literpc.so (P3 fix V13: system_ext build at the vendor path)
+# manifest 35 files
+# payload.sha256 107 files, sha256 fe18213e549af4049ca391c1fbb92e827fc141ef1f83f9dc9db63808877f06b0
+p3-payload: payload.sha256: 107 files OK  (manifest sha256 fe18213e549af404)
+p3-payload: payload-abi-common.sha256: 4 files OK  (manifest sha256 ccb0c24423a0d3bc)
+p3-payload: payload-abi-lr19.sha256: 4 files OK  (manifest sha256 c879c8fbd17f641f)
+p3-payload: payload-scenario-vendor-sysext.sha256: 35 files OK  (manifest sha256 6d92581a522d444e)
+p3-payload: snapshot verified (150 manifest lines)
+p3-payload compare: 103 identical, 4 different, 0 only old, 0 only new
+  DIFFERENT ./BUILDINFO.userspace.txt  (documentation file, not booted)
+  DIFFERENT ./abi-common/bin/abi-tests
+  DIFFERENT ./abi-lr19/bin/abi-tests
+  DIFFERENT ./abi/bin/abi-tests
+p3-payload compare: booted files DIFFERENT (3)
+p3-payload: the rebuilt snapshot DIFFERS in booted files: configurations a, b and c must be re-run

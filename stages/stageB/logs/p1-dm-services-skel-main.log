@@ -1,0 +1,35 @@
+######## run 1
+== identity / capabilities
+  PASS  IDs 1e93:100b
+  PASS  subsystem 1e93:0000
+  PASS  class 0x0b4000 rev 0
+  PASS  interrupt pin 0 (no INTx)
+  PASS  capability chain PM@0x40 MSI@0x50 PCIe@0x70
+  PASS  MSI: 32 vectors, 64-bit, per-vector mask (msgctl 0x018a)
+== transcript v2 basics
+  PASS  realize then reset: 'S hook scenario lines=2', 'S pci reset'
+  PASS  v2 header
+  PASS  no cfg lines by default (transcript-config=off)
+== hooks before link-up
+  FAIL  help lists the full command vocabulary  [a55-gate ap-queue call create-queue echo heartbeat help ipc-stall link-down link-up lq-reply-len msi-test ns-query-raw pose produce state suspend x-ipc-a2v x-ipc-force-mem x-ipc-notify x-ipc-state x-ipc-v2a x-rpmsg-a2v x-rpmsg-echo x-rpmsg-v2a x-rpmsg-v2a-last]
+  PASS  echo through QMP
+  PASS  unknown command
+  PASS  msi-test while link down -> 'ok 0'
+  FAIL  stub hook replies 'unimplemented'
+  FAIL  stub logs X model unimplemented once
+  PASS  state -> unsupported
+== BARs, stub register logging, read coalescing
+  PASS  pci-cmd mem=1 bme=0 logged
+  PASS  stub BAR0 read returns 0
+  FAIL  3 identical reads coalesced into one line x3  [[]]
+Traceback (most recent call last):
+  File "/stageb/qemu/test/qtest-skel.py", line 248, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/stageb/qemu/test/qtest-skel.py", line 241, in main
+    digests.append(run(check, f"{OUT}/qtest-skel{tag}-{n}.transcript"))
+                   ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/stageb/qemu/test/qtest-skel.py", line 110, in run
+    acc[-1]["raw"].endswith("W bar0+0x8020 4 0x00000001"), acc[-1]["raw"])
+    ~~~^^^^
+IndexError: list index out of range

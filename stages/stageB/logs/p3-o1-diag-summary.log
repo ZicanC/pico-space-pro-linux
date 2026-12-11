@@ -1,0 +1,210 @@
+# O-1 diagnostics summary 2026-12-11T10:20:12Z (extracted from logs/p3-o1-diag-*.log; full traces in the TAP sections '# o1:' / '# o1w:')
+# repro (exact matrix recipe, unmodified payload): logs/p3-o1-repro-abi-disruptive-debug.log -> out/p3/o1/repro
+repro: #   FAIL (line 1051) r == 0 && ept_open(&e, O_NONBLOCK) >= 0: create/open
+repro: not ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4]
+repro: # summary: 39 cases, 1 not ok, 3 skipped by gate (stack=psl)
+repro serial (without header/trailer) and transcript identical to out/p3/b/abi-disruptive-debug (matrix run, 2026-12-11 04:26Z): yes
+
+=== o1earlyb (logs/p3-o1-diag-o1earlyb.log): psl.ut.abi=--disruptive,--o1trace,--o1watch,--o1early ; abi: exit status 0 (39 ok, 0 not ok, 5 skip)  [bringup] verdict=PASS
+  printk: [    2.707728][  T273] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+  printk: [    4.238270][  T286] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+  printk: [    4.243668][  T289] o1: lr18 start mono=4.241497
+  # o1: 2.699559 [273] lr16: writing /sys/bus/pci/devices/0000:00:02.0/remove
+  # o1: 2.722916 [273] lr16: remove write returned
+  # o1: 2.722928 [273] lr16: sysfs /sys/class/literpc/literpc_ctrl0 gone
+  # o1: 2.723044 [273] lr16: writing /sys/bus/pci/rescan
+  # o1: 2.730165 [273] lr16: rescan write returned
+  # o1: 4.239668 [273] lr16: sysfs /sys/class/literpc/literpc_ctrl0 back
+  # o1: 4.239701 [273] lr16-sysfs-back /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 4.239751 [273] lr16-sysfs-back /dev: literpc0=244:1 literpc_ctrl0=244:0
+  # o1: 4.240071 [273] lr16-end /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 4.240600 [273] open /dev/literpc1 -> 4 OK
+  # o1: 4.240603 [273] lr16 early probe: ept_new -> 0 (OK), ept_open -> 4 (OK)
+  # o1: 4.241593 [289] lr18-start /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 4.241984 [289] ept_new abi-289-lr18-1: CREATE -> 0 OK
+  # o1: 4.242076 [289] ept_new abi-289-lr18-1: sysfs ids n=1 id=1
+  # o1: 4.242084 [289] ept_new abi-289-lr18-1: wait_path(/dev/literpc1) -> 0 after 0 ms
+  # o1: 4.242169 [289] open /dev/literpc1 -> 4 OK
+  # o1w: 2.705441 [272] ue seq=535 remove@.../literpc0 subsys=literpc devname=literpc0 244:1
+  # o1w: 2.705543 [272] in DELETE literpc0 
+  # o1w: 2.705664 [272] ue seq=537 remove@.../literpc_ctrl0 subsys=literpc devname=literpc_ctrl0 244:0
+  # o1w: 2.705700 [272] in DELETE literpc_ctrl0 
+  # o1w: 4.235865 [272] ue seq=574 add@.../literpc_ctrl0 subsys=literpc devname=literpc_ctrl0 244:0
+  # o1w: 4.235948 [272] in CREATE literpc_ctrl0 244:0
+  # o1w: 4.236048 [272] ue seq=575 add@.../literpc0 subsys=literpc devname=literpc0 244:1
+  # o1w: 4.236128 [272] in CREATE literpc0 244:1
+
+=== o1trace-debug (logs/p3-o1-diag-o1trace-debug.log): psl.ut.abi=--disruptive,--o1trace ; abi: exit status 0 (39 ok, 0 not ok, 5 skip)  [bringup] verdict=PASS
+  printk: [   36.897330][  T300] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+  printk: [   40.494438][  T311] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+  printk: [   40.610313][  T314] o1: lr18 start mono=40.540813
+  # o1: 36.131426 [300] lr16: writing /sys/bus/pci/devices/0000:00:02.0/remove
+  # o1: 38.386432 [300] lr16: remove write returned
+  # o1: 38.387270 [300] lr16: sysfs /sys/class/literpc/literpc_ctrl0 gone
+  # o1: 38.396474 [300] lr16: writing /sys/bus/pci/rescan
+  # o1: 38.945949 [300] lr16: rescan write returned
+  # o1: 40.434729 [300] lr16: sysfs /sys/class/literpc/literpc_ctrl0 back
+  # o1: 40.442513 [300] lr16-sysfs-back /dev/literpc_ctrl0 node=absent(No such file or directory) sysfs=244:0  MISMATCH
+  # o1: 40.450813 [300] lr16-sysfs-back /dev: (no literpc nodes)
+  # o1: 40.488952 [300] lr16-end /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.546077 [314] lr18-start /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.569110 [314] ept_new abi-314-lr18-1: CREATE -> 0 OK
+  # o1: 40.581274 [314] ept_new abi-314-lr18-1: sysfs ids n=1 id=1
+  # o1: 40.592408 [314] ept_new abi-314-lr18-1: wait_path(/dev/literpc1) -> 0 after 11 ms
+  # o1: 40.599441 [314] open /dev/literpc1 -> 3 OK
+
+=== o1watch-debug (logs/p3-o1-diag-o1watch-debug.log): psl.ut.abi=--disruptive,--o1trace,--o1watch ; abi: exit status 0 (39 ok, 0 not ok, 5 skip)  [bringup] verdict=PASS
+  printk: [   36.878176][  T300] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+  printk: [   40.547690][  T311] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+  printk: [   40.669059][  T314] o1: lr18 start mono=40.598797
+  # o1: 36.112167 [300] lr16: writing /sys/bus/pci/devices/0000:00:02.0/remove
+  # o1: 38.422433 [300] lr16: remove write returned
+  # o1: 38.423270 [300] lr16: sysfs /sys/class/literpc/literpc_ctrl0 gone
+  # o1: 38.439426 [300] lr16: writing /sys/bus/pci/rescan
+  # o1: 38.987704 [300] lr16: rescan write returned
+  # o1: 40.467045 [300] lr16: sysfs /sys/class/literpc/literpc_ctrl0 back
+  # o1: 40.494135 [300] lr16-sysfs-back /dev/literpc_ctrl0 node=absent(No such file or directory) sysfs=244:0  MISMATCH
+  # o1: 40.506845 [300] lr16-sysfs-back /dev: (no literpc nodes)
+  # o1: 40.548586 [300] lr16-end /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.604521 [314] lr18-start /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.628542 [314] ept_new abi-314-lr18-1: CREATE -> 0 OK
+  # o1: 40.637682 [314] ept_new abi-314-lr18-1: sysfs ids n=1 id=1
+  # o1: 40.637923 [314] ept_new abi-314-lr18-1: wait_path(/dev/literpc1) -> 0 after 0 ms
+  # o1: 40.655205 [314] open /dev/literpc1 -> 4 OK
+  # o1w: 36.797211 [299] ue seq=539 remove@.../literpc0 subsys=literpc devname=literpc0 244:1
+  # o1w: 36.801034 [299] in DELETE literpc0 
+  # o1w: 36.815750 [299] ue seq=541 remove@.../literpc_ctrl0 subsys=literpc devname=literpc_ctrl0 244:0
+  # o1w: 36.823329 [299] in DELETE literpc_ctrl0 
+  # o1w: 40.489136 [299] ue seq=578 add@.../literpc_ctrl0 subsys=literpc devname=literpc_ctrl0 244:0
+  # o1w: 40.489368 [299] ue seq=579 add@.../literpc0 subsys=literpc devname=literpc0 244:1
+  # o1w: 40.533587 [299] in CREATE literpc_ctrl0 244:0
+  # o1w: 40.544612 [299] in CREATE literpc0 244:1
+
+=== o1early-debug (logs/p3-o1-diag-o1early-debug.log): psl.ut.abi=--disruptive,--o1trace,--o1watch,--o1early ; abi: exit status 0 (39 ok, 0 not ok, 5 skip)  [bringup] verdict=PASS
+  printk: [   36.927775][  T302] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+  printk: [   40.618493][  T313] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+  printk: [   40.810222][  T316] o1: lr18 start mono=40.740822
+  # o1: 36.145632 [302] lr16: writing /sys/bus/pci/devices/0000:00:02.0/remove
+  # o1: 38.478414 [302] lr16: remove write returned
+  # o1: 38.479252 [302] lr16: sysfs /sys/class/literpc/literpc_ctrl0 gone
+  # o1: 38.488366 [302] lr16: writing /sys/bus/pci/rescan
+  # o1: 39.071098 [302] lr16: rescan write returned
+  # o1: 40.559945 [302] lr16: sysfs /sys/class/literpc/literpc_ctrl0 back
+  # o1: 40.567045 [302] lr16-sysfs-back /dev/literpc_ctrl0 node=absent(No such file or directory) sysfs=244:0  MISMATCH
+  # o1: 40.586569 [302] lr16-sysfs-back /dev: (no literpc nodes)
+  # o1: 40.626293 [302] lr16-end /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.682553 [302] open /dev/literpc1 -> 4 OK
+  # o1: 40.682572 [302] lr16 early probe: ept_new -> 0 (OK), ept_open -> 4 (OK)
+  # o1: 40.745736 [316] lr18-start /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.773482 [316] ept_new abi-316-lr18-1: CREATE -> 0 OK
+  # o1: 40.780391 [316] ept_new abi-316-lr18-1: sysfs ids n=1 id=1
+  # o1: 40.780632 [316] ept_new abi-316-lr18-1: wait_path(/dev/literpc1) -> 0 after 0 ms
+  # o1: 40.787293 [316] open /dev/literpc1 -> 4 OK
+  # o1w: 36.846164 [301] ue seq=539 remove@.../literpc0 subsys=literpc devname=literpc0 244:1
+  # o1w: 36.849867 [301] in DELETE literpc0 
+  # o1w: 36.865875 [301] ue seq=541 remove@.../literpc_ctrl0 subsys=literpc devname=literpc_ctrl0 244:0
+  # o1w: 36.870644 [301] in DELETE literpc_ctrl0 
+  # o1w: 40.556512 [301] ue seq=578 add@.../literpc_ctrl0 subsys=literpc devname=literpc_ctrl0 244:0
+  # o1w: 40.556908 [301] ue seq=579 add@.../literpc0 subsys=literpc devname=literpc0 244:1
+  # o1w: 40.608829 [301] in CREATE literpc_ctrl0 244:0
+  # o1w: 40.617886 [301] in CREATE literpc0 244:1
+
+=== o1strace-debug (logs/p3-o1-diag-o1strace-debug.log): psl.ut.abi=--disruptive,--o1trace ; abi: exit status 0 (39 ok, 0 not ok, 5 skip)  [bringup] verdict=PASS
+  printk: [   43.739838][  T328] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+  printk: [   47.496881][  T339] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+  printk: [   48.166498][  T342] o1: lr18 start mono=48.083942
+  # o1: 43.162150 [328] lr16: writing /sys/bus/pci/devices/0000:00:02.0/remove
+  # o1: 45.210294 [328] lr16: remove write returned
+  # o1: 45.213291 [328] lr16: sysfs /sys/class/literpc/literpc_ctrl0 gone
+  # o1: 45.405533 [328] lr16: writing /sys/bus/pci/rescan
+  # o1: 45.966791 [328] lr16: rescan write returned
+  # o1: 47.447992 [328] lr16: sysfs /sys/class/literpc/literpc_ctrl0 back
+  # o1: 47.484415 [328] lr16-sysfs-back /dev/literpc_ctrl0 node=absent(No such file or directory) sysfs=244:0  MISMATCH
+  # o1: 47.525599 [328] lr16-sysfs-back /dev: (no literpc nodes)
+  # o1: 47.690353 [328] lr16-end /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 48.138401 [342] lr18-start /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 48.348556 [342] ept_new abi-342-lr18-1: CREATE -> 0 OK
+  # o1: 48.431325 [342] ept_new abi-342-lr18-1: sysfs ids n=1 id=1
+  # o1: 48.442388 [342] ept_new abi-342-lr18-1: wait_path(/dev/literpc1) -> 0 after 6 ms
+  # o1: 48.530137 [342] open /dev/literpc1 -> 3 OK
+
+=== o1imm-debug (logs/p3-o1-diag-o1imm-debug.log): psl.ut.abi=--disruptive,--o1trace,--o1early=imm ; abi: exit status 0 (39 ok, 0 not ok, 5 skip)  [bringup] verdict=PASS
+  printk: [   36.858319][  T300] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+  printk: [   40.462702][  T311] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+  printk: [   40.624006][  T314] o1: lr18 start mono=40.555580
+  # o1: 36.092847 [300] lr16: writing /sys/bus/pci/devices/0000:00:02.0/remove
+  # o1: 38.378457 [300] lr16: remove write returned
+  # o1: 38.379285 [300] lr16: sysfs /sys/class/literpc/literpc_ctrl0 gone
+  # o1: 38.395067 [300] lr16: writing /sys/bus/pci/rescan
+  # o1: 38.923082 [300] lr16: rescan write returned
+  # o1: 40.408240 [300] early probe (immediately after sysfs ctrl is back): start
+  # o1: 40.421455 [300] open /dev/literpc_ctrl0 -> -1 No such file or directory
+  # o1: 40.428248 [300] after-failed-open /dev/literpc_ctrl0 node=absent(No such file or directory) sysfs=244:0  MISMATCH
+  # o1: 40.453363 [300] private open of /dev/literpc_ctrl0 through /tmp/o1node-300 (244:0) -> 3 OK
+  # o1: 40.454396 [300] early probe (immediately after sysfs ctrl is back): ept_new -> -2 (No such file or directory), ept_open -> 0 (OK)
+  # o1: 40.471633 [300] lr16: sysfs /sys/class/literpc/literpc_ctrl0 back
+  # o1: 40.474096 [300] lr16-sysfs-back /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.477337 [300] lr16-sysfs-back /dev: literpc0=244:1 literpc_ctrl0=244:0
+  # o1: 40.505185 [300] lr16-end /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.560359 [314] lr18-start /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.581233 [314] ept_new abi-314-lr18-1: CREATE -> 0 OK
+  # o1: 40.592260 [314] ept_new abi-314-lr18-1: sysfs ids n=1 id=1
+  # o1: 40.592502 [314] ept_new abi-314-lr18-1: wait_path(/dev/literpc1) -> 0 after 0 ms
+  # o1: 40.599184 [314] open /dev/literpc1 -> 3 OK
+
+=== o1immp-debug (logs/p3-o1-diag-o1immp-debug.log): psl.ut.abi=--disruptive,--o1trace,--o1early=imm,--o1priv=2 ; abi: exit status 0 (39 ok, 0 not ok, 5 skip)  [bringup] verdict=PASS
+  printk: [   36.848564][  T300] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+  printk: [   40.478208][  T310] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+  printk: [   40.669174][  T314] o1: lr18 start mono=40.599607
+  # o1: 36.017010 [300] lr16: writing /sys/bus/pci/devices/0000:00:02.0/remove
+  # o1: 38.398386 [300] lr16: remove write returned
+  # o1: 38.399252 [300] lr16: sysfs /sys/class/literpc/literpc_ctrl0 gone
+  # o1: 38.407607 [300] lr16: writing /sys/bus/pci/rescan
+  # o1: 38.909868 [300] lr16: rescan write returned
+  # o1: 40.418454 [300] early probe (immediately after sysfs ctrl is back): start
+  # o1: 40.433584 [300] open /dev/literpc_ctrl0 -> -1 No such file or directory
+  # o1: 40.440461 [300] after-failed-open /dev/literpc_ctrl0 node=absent(No such file or directory) sysfs=244:0  MISMATCH
+  # o1: 40.469503 [300] private open of /dev/literpc_ctrl0 through /tmp/o1node-300 (244:0) -> 3 OK
+  # o1: 40.511892 [300] open /dev/literpc1 -> 3 OK
+  # o1: 40.511911 [300] early probe (immediately after sysfs ctrl is back): ept_new -> 0 (OK), ept_open -> 3 (OK)
+  # o1: 40.527428 [300] lr16: sysfs /sys/class/literpc/literpc_ctrl0 back
+  # o1: 40.530055 [300] lr16-sysfs-back /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.532963 [300] lr16-sysfs-back /dev: literpc0=244:1 literpc_ctrl0=244:0
+  # o1: 40.549206 [300] lr16-end /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.604670 [314] lr18-start /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.625085 [314] ept_new abi-314-lr18-1: CREATE -> 0 OK
+  # o1: 40.635908 [314] ept_new abi-314-lr18-1: sysfs ids n=1 id=1
+  # o1: 40.637375 [314] ept_new abi-314-lr18-1: wait_path(/dev/literpc1) -> 0 after 2 ms
+  # o1: 40.644238 [314] open /dev/literpc1 -> 3 OK
+
+=== o1immw-debug (logs/p3-o1-diag-o1immw-debug.log): psl.ut.abi=--disruptive,--o1trace,--o1watch,--o1early=imm ; abi: exit status 0 (39 ok, 0 not ok, 5 skip)  [bringup] verdict=PASS
+  printk: [   36.869260][  T302] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 removed
+  printk: [   40.532425][  T313] psl_literpc virtio0.rpmsg_chrdev:A55.1031.1032: literpc_ctrl0 ready (mainline target, name service literpc0, stall source psl_vivian)
+  printk: [   40.700081][  T316] o1: lr18 start mono=40.631655
+  # o1: 36.019630 [302] lr16: writing /sys/bus/pci/devices/0000:00:02.0/remove
+  # o1: 38.428218 [302] lr16: remove write returned
+  # o1: 38.429056 [302] lr16: sysfs /sys/class/literpc/literpc_ctrl0 gone
+  # o1: 38.438339 [302] lr16: writing /sys/bus/pci/rescan
+  # o1: 39.026518 [302] lr16: rescan write returned
+  # o1: 40.475436 [302] early probe (immediately after sysfs ctrl is back): start
+  # o1: 40.493428 [302] open /dev/literpc_ctrl0 -> -1 No such file or directory
+  # o1: 40.500218 [302] after-failed-open /dev/literpc_ctrl0 node=absent(No such file or directory) sysfs=244:0  MISMATCH
+  # o1: 40.525641 [302] private open of /dev/literpc_ctrl0 through /tmp/o1node-302 (244:0) -> 4 OK
+  # o1: 40.526527 [302] early probe (immediately after sysfs ctrl is back): ept_new -> -2 (No such file or directory), ept_open -> 0 (OK)
+  # o1: 40.546936 [302] lr16: sysfs /sys/class/literpc/literpc_ctrl0 back
+  # o1: 40.549541 [302] lr16-sysfs-back /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.553262 [302] lr16-sysfs-back /dev: literpc0=244:1 literpc_ctrl0=244:0
+  # o1: 40.581068 [302] lr16-end /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.636713 [316] lr18-start /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+  # o1: 40.657452 [316] ept_new abi-316-lr18-1: CREATE -> 0 OK
+  # o1: 40.670649 [316] ept_new abi-316-lr18-1: sysfs ids n=1 id=1
+  # o1: 40.670890 [316] ept_new abi-316-lr18-1: wait_path(/dev/literpc1) -> 0 after 0 ms
+  # o1: 40.678157 [316] open /dev/literpc1 -> 4 OK
+  # o1w: 36.788826 [301] ue seq=539 remove@.../literpc0 subsys=literpc devname=literpc0 244:1
+  # o1w: 36.794224 [301] in DELETE literpc0 
+  # o1w: 36.814779 [301] ue seq=541 remove@.../literpc_ctrl0 subsys=literpc devname=literpc_ctrl0 244:0
+  # o1w: 36.814947 [301] in DELETE literpc_ctrl0 
+  # o1w: 40.456836 [301] ue seq=578 add@.../literpc_ctrl0 subsys=literpc devname=literpc_ctrl0 244:0
+  # o1w: 40.472524 [301] ue seq=579 add@.../literpc0 subsys=literpc devname=literpc0 244:1
+  # o1w: 40.528690 [301] in CREATE literpc_ctrl0 244:0
+  # o1w: 40.537165 [301] in CREATE literpc0 244:1

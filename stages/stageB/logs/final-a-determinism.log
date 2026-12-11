@@ -1,0 +1,112 @@
+# P3 ref-a determinism / index  2026-12-11T13:09:57Z
+# build_id=p3-fix-2026-12-11T06:35:09Z overlay_tree_sha256=ea10d38ff957bf9256a351cec68a9f44d845a241476b8acca1c4eb7513bebd53 qemu_binary_sha256=dbf349d46a3d366c68c0a4eb69e7e8c29ef1f8668cb834b8c2a8b552de15f2f2 
+== scenario-static   (QEMU emulator version 11.1.4 binary dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1)
+   init: psl-init: done: modules ok=14 failed=0 payload_rc=0  bringup: [bringup] verdict=PASS
+   file                         rep1               rep2               result
+   serial.log                   747bf63222c850db   747bf63222c850db   identical
+   diff-vs-copro-sim.txt        af8876b58447954f   af8876b58447954f   identical
+   driver.err                   57c21c5ce691b143   57c21c5ce691b143   identical
+   driver.out                   a05ef11e503baa3e   a05ef11e503baa3e   identical
+   driver.rc                    93ff7811a209e2a8   93ff7811a209e2a8   identical
+   env.txt                      2e08644998dcc6d4   2e08644998dcc6d4   identical
+   scenario-static.transcript   0bd56dd1381c23f8   0bd56dd1381c23f8   identical
+   strace.norm                  a1856f4f8acc8268   a1856f4f8acc8268   identical
+   strace.raw                   c1e81a23079381a6   c1e81a23079381a6   identical
+   => rep1 == rep2: DETERMINISTIC
+== scenario-dl   (QEMU emulator version 11.1.4 binary dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1)
+   init: psl-init: done: modules ok=14 failed=0 payload_rc=0  bringup: [bringup] verdict=PASS
+   file                         rep1               rep2               result
+   serial.log                   bdecd393f6376950   bdecd393f6376950   identical
+   diff-vs-copro-sim.txt        af8876b58447954f   af8876b58447954f   identical
+   driver.err                   a949da47de0e458d   a949da47de0e458d   identical
+   driver.out                   a05ef11e503baa3e   a05ef11e503baa3e   identical
+   driver.rc                    93ff7811a209e2a8   93ff7811a209e2a8   identical
+   env.txt                      c506732cd88a3fcd   c506732cd88a3fcd   identical
+   scenario-dl.transcript       901f873e602ab36a   901f873e602ab36a   identical
+   strace.norm                  6579be1a6ddb5e89   6579be1a6ddb5e89   identical
+   strace.raw                   7c38e890c03a0bed   7c38e890c03a0bed   identical
+   => rep1 == rep2: DETERMINISTIC
+== scenario-vendor   (QEMU emulator version 11.1.4 binary dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1)
+   init: psl-init: done: modules ok=14 failed=0 payload_rc=0  bringup: [bringup] verdict=PASS
+   file                         rep1               rep2               result
+   serial.log                   c322a3c20e867eff   c322a3c20e867eff   identical
+   diff-vs-copro-sim.txt        af8876b58447954f   af8876b58447954f   identical
+   driver.err                   78ae9d648056cec9   78ae9d648056cec9   identical
+   driver.out                   a05ef11e503baa3e   a05ef11e503baa3e   identical
+   driver.rc                    93ff7811a209e2a8   93ff7811a209e2a8   identical
+   env.txt                      3dbb1435964f3d81   3dbb1435964f3d81   identical
+   scenario-vendor.transcript   bf84a0634bd7c61a   bf84a0634bd7c61a   identical
+   strace.norm                  4fd25b864077d26a   4fd25b864077d26a   identical
+   strace.raw                   92a18c4c517ed0a7   92a18c4c517ed0a7   identical
+   => rep1 == rep2: DETERMINISTIC
+== scenario-vendor-sysext   (QEMU emulator version 11.1.4 binary dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1)
+   init: psl-init: done: modules ok=14 failed=0 payload_rc=0  bringup: [bringup] verdict=PASS
+   file                         rep1               rep2               result
+   serial.log                   05cfffdc1ce61d21   05cfffdc1ce61d21   identical
+   diff-vs-copro-sim.txt        af8876b58447954f   af8876b58447954f   identical
+   driver.err                   d4cb8bd31a9527ea   d4cb8bd31a9527ea   identical
+   driver.out                   a05ef11e503baa3e   a05ef11e503baa3e   identical
+   driver.rc                    93ff7811a209e2a8   93ff7811a209e2a8   identical
+   env.txt                      3dbb1435964f3d81   3dbb1435964f3d81   identical
+   scenario-vendor-sysext.transcript 8f9f70c0ad2fcc00   8f9f70c0ad2fcc00   identical
+   strace.norm                  4fd25b864077d26a   4fd25b864077d26a   identical
+   strace.raw                   bafc2809d3886c4e   bafc2809d3886c4e   identical
+   => rep1 == rep2: DETERMINISTIC
+== abi-common   (QEMU emulator version 11.1.4 binary dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1)
+   init: psl-init: done: modules ok=14 failed=0 payload_rc=0  bringup: [bringup] verdict=PASS
+   file                         rep1               rep2               result
+   serial.log                   2220cea4366cac04   2220cea4366cac04   identical
+   abi-common.transcript        01073ef42fe798c7   01073ef42fe798c7   identical
+   abi-end.txt                  e129dcff482d0ee7   e129dcff482d0ee7   identical
+   abi.err                      e3b0c44298fc1c14   e3b0c44298fc1c14   identical
+   abi.rc                       93ff7811a209e2a8   93ff7811a209e2a8   identical
+   abi.results                  637fd01802f382ba   637fd01802f382ba   identical
+   abi.tap                      cbbf52e5b0b07d8f   cbbf52e5b0b07d8f   identical
+   env.txt                      b8a64f66a951e1bc   b8a64f66a951e1bc   identical
+   => rep1 == rep2: DETERMINISTIC
+== cli   (QEMU emulator version 11.1.4 binary dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1)
+   init: psl-init: done: modules ok=14 failed=0 payload_rc=0  bringup: [bringup] verdict=PASS
+   file                         rep1               rep2               result
+   serial.log                   5b7f0cc36716d258   5b7f0cc36716d258   identical
+   cli.transcript               8a66cfc750becc7e   8a66cfc750becc7e   identical
+   cli.txt                      ba3cb19f68ebf897   ba3cb19f68ebf897   identical
+   env.txt                      2f1f9b736bda8531   2f1f9b736bda8531   identical
+   => rep1 == rep2: DETERMINISTIC
+== scenario-static-topo2   (QEMU emulator version 11.1.4 binary dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=2 bdf=0000:04:00.0 smp=1)
+   init: psl-init: done: modules ok=14 failed=0 payload_rc=0  bringup: [bringup] verdict=PASS
+   file                         rep1               rep2               result
+   serial.log                   599829f2ccacc020   599829f2ccacc020   identical
+   diff-vs-copro-sim.txt        af8876b58447954f   af8876b58447954f   identical
+   driver.err                   ddd3d10271051f6a   ddd3d10271051f6a   identical
+   driver.out                   a05ef11e503baa3e   a05ef11e503baa3e   identical
+   driver.rc                    93ff7811a209e2a8   93ff7811a209e2a8   identical
+   env.txt                      2e08644998dcc6d4   2e08644998dcc6d4   identical
+   scenario-static-topo2.transcript 1d0078dcfc5402bf   1d0078dcfc5402bf   identical
+   strace.norm                  a1856f4f8acc8268   a1856f4f8acc8268   identical
+   strace.raw                   b2168c0c8bcb6bc2   b2168c0c8bcb6bc2   identical
+   => rep1 == rep2: DETERMINISTIC
+== abi-disruptive   (QEMU emulator version 11.1.4 binary dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1)
+   init: psl-init: done: modules ok=14 failed=0 payload_rc=1  bringup: [bringup] verdict=PASS
+   file                         rep1               rep2               result
+   serial.log                   22db2bd6e8a86512   22db2bd6e8a86512   identical
+   abi-disruptive.transcript    184fc8fa5e1b2e50   184fc8fa5e1b2e50   identical
+   abi-end.txt                  e129dcff482d0ee7   e129dcff482d0ee7   identical
+   abi.err                      e3b0c44298fc1c14   e3b0c44298fc1c14   identical
+   abi.rc                       91d957f8f2748a95   91d957f8f2748a95   identical
+   abi.results                  cdc588c2a99eeaa3   cdc588c2a99eeaa3   identical
+   abi.tap                      80711a03403cdaec   80711a03403cdaec   identical
+   env.txt                      b34e2bb9c6888568   b34e2bb9c6888568   identical
+   => rep1 == rep2: DETERMINISTIC
+== abi-exhaustive   (QEMU emulator version 11.1.4 binary dbf349d46a3d366c built 2026-12-11T06:35:09Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1)
+   init: psl-init: done: modules ok=14 failed=0 payload_rc=0  bringup: [bringup] verdict=PASS
+   file                         rep1               rep2               result
+   serial.log                   9c3cd539997ddf47   9c3cd539997ddf47   identical
+   abi-end.txt                  e129dcff482d0ee7   e129dcff482d0ee7   identical
+   abi-exhaustive.transcript    9771244a6bd3f107   9771244a6bd3f107   identical
+   abi.err                      e3b0c44298fc1c14   e3b0c44298fc1c14   identical
+   abi.rc                       93ff7811a209e2a8   93ff7811a209e2a8   identical
+   abi.results                  7822406b12dbd57e   7822406b12dbd57e   identical
+   abi.tap                      c104ef24f5129e6d   c104ef24f5129e6d   identical
+   env.txt                      796987ad4a804ae9   796987ad4a804ae9   identical
+   => rep1 == rep2: DETERMINISTIC
+overall (icount runs): PASS

@@ -366,7 +366,7 @@ def lock_problems(lock: Dict[str, object], dbshas: Dict[str, str], pkgset: str) 
 
 # ================================================================ docker 小工具
 def _inspect(ref: str) -> Optional[dict]:
-    cp = C.docker("image", "inspect", ref, check=False, capture=True)
+    cp = C.docker("image", "inspect", ref, check=False, capture=True, timeout=30)
     if cp.returncode != 0:
         return None
     try:
@@ -1046,13 +1046,17 @@ def _stale_reasons(labels: Dict[str, str]) -> List[str]:
     return reasons
 
 
-def _input_problems() -> List[str]:
-    """锁与当前输入（stageA 数据库、rootfs 包集合、packages.txt）以及 rootfs 与数据库的一致性。"""
+def _input_problems(pkgs: Optional[Dict[str, str]] = None) -> List[str]:
+    """锁与当前输入（stageA 数据库、rootfs 包集合、packages.txt）以及 rootfs 与数据库的一致性。
+
+    只读查询（status/info/doctor）不等 stageA 重建：清单与 SHA256SUMS 不一致时立刻报告（wait=0）；
+    只有 build() 才等。"""
     if not PACKAGES_LOCK.exists():
         return ["没有 sdk/packages.lock（psl sdk build --relock）"]
     try:
         dbshas = check_lock_dbs()
-        _, pkgs = rootfs_snapshot()
+        if pkgs is None:
+            _, pkgs = rootfs_snapshot(wait=0)
         return rootfs_db_problems(pkgs) + lock_problems(parse_lock(), dbshas, package_set_hash(pkgs))
     except C.PslError as e:
         return [str(e)]
@@ -1282,8 +1286,9 @@ def info_dict() -> Dict[str, object]:
     """psl sdk info 的数据（--json 原样输出；doctor/selftest 也可以用）。"""
     d = {"image": C.SDK_IMAGE, "exists": False, "up_to_date": False, "problems": []}
     probs = d["problems"]
+    pkgs = None
     try:
-        rootfs_sha, pkgs = rootfs_snapshot()
+        rootfs_sha, pkgs = rootfs_snapshot(wait=0)
         d["stagea_rootfs_sha256"] = rootfs_sha
         d["rootfs_packages_sha256"] = package_set_hash(pkgs)
         d["rootfs_packages"] = len(pkgs)
@@ -1296,7 +1301,10 @@ def info_dict() -> Dict[str, object]:
         lock = parse_lock()
         d["lock_packages"] = len(lock["entries"])
         d["lock_rootfs_packages_sha256"] = lock["rootfs_packages"]
-    probs.extend(p for p in _input_problems() if p not in probs)
+    if pkgs is not None:
+        probs.extend(p for p in _input_problems(pkgs) if p not in probs)
+    elif not PACKAGES_LOCK.exists():
+        probs.append("没有 sdk/packages.lock（psl sdk build --relock）")
     d["recipe_sha256"] = recipe_sha256()
     meta = _inspect(C.SDK_IMAGE)
     if meta is None:
@@ -1411,4 +1419,4 @@ def register(sub) -> None:
     q.add_argument("--dry-run", action="store_true", help="只列出会删什么")
     q.set_defaults(func=cmd_clean)
 
-    p.set_defaults(func=lambda a: (p.print_help(), 2)[1])
+    p.set_defaults(func=lambda a, _p=p: (_p.print_help(), 2)[1])

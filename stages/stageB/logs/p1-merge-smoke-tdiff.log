@@ -1,0 +1,131 @@
+# p1-merge: semantic transcript diffs of the three smoke runs (qemu/test/tdiff.py, default allow-list, 2026-12-11T02:04:22Z)
+# a = stock GKI + 13 stock modules (logs/p1-merge-stock-smoke.log)
+# b = mainline base + clean-room drivers (logs/p1-merge-mainline-smoke.log)
+# c = stock GKI + signed stock rpmsg_ns/virtio_rpmsg_bus + clean-room stock builds (logs/p1-merge-stockpsl-smoke.log)
+# NOTE: smoke payload only (no userspace traffic, no __END__ marker); not a P3 result.
+
+######## pair ab
+a: logs/p1-merge-stock-smoke.transcript.log (v2, 653 lines, no __END__ marker)
+b: logs/p1-merge-mainline-smoke.transcript.log (v2, 351 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+--- stream hs: DIFFERENT (a 6 records, b 5 records, 1 changed)
+    @@ a#4 b#4 @@
+      S hs state=done why=ack base=ap:ipcbuf
+      S hs state=ready
+    - S hs state=idle why=link   [a:L620]
+--- stream lq: DIFFERENT (a 3 records, b 2 records, 1 changed)
+    @@ a#1 b#1 @@
+      S lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+      S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+    - S lq op=ap-instance-drop why=link   [a:L619]
+--- stream pci: DIFFERENT (a 11 records, b 7 records, 4 changed)
+    @@ a#6 b#6 @@
+      S msi-cfg en=1 mme=5 addr=its data=0x0
+      S link state=up cycle=1
+    - S msi-cfg en=0 mme=5 addr=its data=0x0   [a:L616]
+    - S link state=down cycle=1   [a:L617]
+    - S msi-cfg en=0 mme=5 addr=0x0 data=0x0   [a:L653]
+    - S pci-cmd mem=1 bme=0   [a:L654]
+--- stream regs.mbx: ONLY IN A (8 records)
+    - A reg c4.DSET W=1 R=2
+    - A reg c12.DSET W=1 R=2
+    - A reg c20.DSET W=1 R=2
+    - A reg c28.DSET W=1 R=2
+    - A reg c36.DSET W=1 R=2
+    - A reg c44.DSET W=1 R=2
+    - A reg c52.DSET W=1 R=2
+    - A reg c60.DSET W=1 R=2
+=== summary
+streams: 8 compared, 5 identical, 3 different, 1 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+N16: a55 path a=irq b=irq
+info (not compared; a = stock-stock, b = mainline-psl):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      144   *
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)       42       41   *
+  N10 rsc field write (folded into snapshots)                 6        6
+  N10 rsc read (dropped)                                    225       55   *
+  N12 ipc-ack                                                 4        2   *
+  N12 kick                                                    1        1
+  N12 kick word (ipc-tx on the kick ring)                     1        1
+  N12 msi                                                     6        5   *
+  N6 coalesced reads (xN dropped)                             4        0   *
+  N7 class B                                                  1        0   *
+  N7 msi-mask                                               102       50   *
+  N7 store-only access (summarised)                          24        0   *
+verdict: DIFFERENT (7 difference(s))
+
+######## pair ac
+a: logs/p1-merge-stock-smoke.transcript.log (v2, 653 lines, no __END__ marker)
+b: logs/p1-merge-stockpsl-smoke.transcript.log (v2, 351 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+--- stream hs: DIFFERENT (a 6 records, b 5 records, 1 changed)
+    @@ a#4 b#4 @@
+      S hs state=done why=ack base=ap:ipcbuf
+      S hs state=ready
+    - S hs state=idle why=link   [a:L620]
+--- stream lq: DIFFERENT (a 3 records, b 2 records, 1 changed)
+    @@ a#1 b#1 @@
+      S lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+      S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+    - S lq op=ap-instance-drop why=link   [a:L619]
+--- stream pci: DIFFERENT (a 11 records, b 7 records, 4 changed)
+    @@ a#6 b#6 @@
+      S msi-cfg en=1 mme=5 addr=its data=0x0
+      S link state=up cycle=1
+    - S msi-cfg en=0 mme=5 addr=its data=0x0   [a:L616]
+    - S link state=down cycle=1   [a:L617]
+    - S msi-cfg en=0 mme=5 addr=0x0 data=0x0   [a:L653]
+    - S pci-cmd mem=1 bme=0   [a:L654]
+--- stream regs.mbx: ONLY IN A (8 records)
+    - A reg c4.DSET W=1 R=2
+    - A reg c12.DSET W=1 R=2
+    - A reg c20.DSET W=1 R=2
+    - A reg c28.DSET W=1 R=2
+    - A reg c36.DSET W=1 R=2
+    - A reg c44.DSET W=1 R=2
+    - A reg c52.DSET W=1 R=2
+    - A reg c60.DSET W=1 R=2
+=== summary
+streams: 8 compared, 5 identical, 3 different, 1 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+N16: a55 path a=irq b=irq
+info (not compared; a = stock-stock, b = stock-psl):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             189      144   *
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)       42       41   *
+  N10 rsc field write (folded into snapshots)                 6        6
+  N10 rsc read (dropped)                                    225       55   *
+  N12 ipc-ack                                                 4        2   *
+  N12 kick                                                    1        1
+  N12 kick word (ipc-tx on the kick ring)                     1        1
+  N12 msi                                                     6        5   *
+  N6 coalesced reads (xN dropped)                             4        0   *
+  N7 class B                                                  1        0   *
+  N7 msi-mask                                               102       50   *
+  N7 store-only access (summarised)                          24        0   *
+verdict: DIFFERENT (7 difference(s))
+
+######## pair bc
+a: logs/p1-merge-mainline-smoke.transcript.log (v2, 351 lines, no __END__ marker)
+b: logs/p1-merge-stockpsl-smoke.transcript.log (v2, 351 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+=== summary
+streams: 8 compared, 8 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+N16: a55 path a=irq b=irq
+info (not compared; a = mainline-psl, b = stock-psl):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             144      144
+  N10 iatu-commit (folded into snapshots)                     9        9
+  N10 mailbox SEND/DR access (decoded messages compared)       41       41
+  N10 rsc field write (folded into snapshots)                 6        6
+  N10 rsc read (dropped)                                     55       55
+  N12 ipc-ack                                                 2        2
+  N12 kick                                                    1        1
+  N12 kick word (ipc-tx on the kick ring)                     1        1
+  N12 msi                                                     5        5
+  N7 msi-mask                                                50       50
+verdict: IDENTICAL

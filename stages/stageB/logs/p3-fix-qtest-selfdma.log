@@ -1,0 +1,20 @@
+  PASS  run 1: QEMU alive after the delivery attempt
+  PASS  run 1: delivery into the own BAR4 refused (X dma-drop why=self-bar)
+  PASS  run 1: no vdev reset caused by the delivery
+  PASS  run 1: no vq-used record for the refused delivery
+  PASS  run 1: status byte still 7
+  PASS  run 1: vring num field still 0x200
+  PASS  run 1: a later delivery into guest RAM works (vq-used)
+  PASS  run 1: payload landed in guest RAM
+  PASS  run 2: QEMU alive after the delivery attempt
+  PASS  run 2: delivery into the own BAR4 refused (X dma-drop why=self-bar)
+  PASS  run 2: no vdev reset caused by the delivery
+  PASS  run 2: no vq-used record for the refused delivery
+  PASS  run 2: status byte still 7
+  PASS  run 2: vring num field still 0x200
+  PASS  run 2: a later delivery into guest RAM works (vq-used)
+  PASS  run 2: payload landed in guest RAM
+  PASS  two identical runs give byte-identical transcripts
+qtest-vivian-selfdma: 17/17 checks passed
+qtest-vivian-selfdma: PASS
+rc=0

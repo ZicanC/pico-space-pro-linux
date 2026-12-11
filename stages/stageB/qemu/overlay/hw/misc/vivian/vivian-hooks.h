@@ -64,6 +64,8 @@ typedef void (*VivianHookDoneFn)(void *opaque, const char *reply, size_t len);
 VivianHooks *vivian_hooks_new(VivianEPState *s);
 bool vivian_hooks_realize(VivianHooks *h, Error **errp); /* loads the scenario */
 void vivian_hooks_reset(VivianHooks *h);
+/* unrealize: stop the scenario timer (safe on a never-realized module) */
+void vivian_hooks_stop_timers(VivianHooks *h);
 void vivian_hooks_free(VivianHooks *h);
 
 /*

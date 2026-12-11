@@ -1,0 +1,55 @@
+# P3 ref-a: regs.* rule (tnorm --regs info, semantic default) applied to the P1 merge scenario transcripts a/b/c 2026-12-11T02:37:16Z
+######## a vs b (default --semantic = --regs info)
+a: logs/p1-merge-scen-a.transcript.log (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+b: logs/p1-merge-scen-b.transcript.log (v2, 645 lines, cut at line 634 (S hook hook cmd=echo src=simctl args=__END__))
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+--- regs (info, not counted): store-only register summary differs
+    - regs.mbx A reg c4.DSET W=1 R=2
+    - regs.mbx A reg c12.DSET W=1 R=2
+    - regs.mbx A reg c20.DSET W=1 R=2
+    - regs.mbx A reg c28.DSET W=1 R=2
+    - regs.mbx A reg c36.DSET W=1 R=2
+    - regs.mbx A reg c44.DSET W=1 R=2
+    - regs.mbx A reg c52.DSET W=1 R=2
+    - regs.mbx A reg c60.DSET W=1 R=2
+=== summary
+streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+regs: a 8, b 0 records, DIFFERENT (info only, not counted: store-only registers (N7 summary): info, not compared (driver-plan 8 item 3, docs/p3-reference.md))
+N16: a55 path a=irq b=irq
+verdict: IDENTICAL
+exit 0
+######## a vs b with --regs compare (old behaviour)
+=== summary
+streams: 13 compared, 13 identical, 0 different, 1 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+N16: a55 path a=irq b=irq
+verdict: DIFFERENT (1 difference(s))
+exit 0
+######## a vs c (default --semantic = --regs info)
+a: logs/p1-merge-scen-a.transcript.log (v2, 929 lines, cut at line 862 (S hook hook cmd=echo src=simctl args=__END__))
+b: logs/p1-merge-scen-c.transcript.log (v2, 645 lines, cut at line 634 (S hook hook cmd=echo src=simctl args=__END__))
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+--- regs (info, not counted): store-only register summary differs
+    - regs.mbx A reg c4.DSET W=1 R=2
+    - regs.mbx A reg c12.DSET W=1 R=2
+    - regs.mbx A reg c20.DSET W=1 R=2
+    - regs.mbx A reg c28.DSET W=1 R=2
+    - regs.mbx A reg c36.DSET W=1 R=2
+    - regs.mbx A reg c44.DSET W=1 R=2
+    - regs.mbx A reg c52.DSET W=1 R=2
+    - regs.mbx A reg c60.DSET W=1 R=2
+=== summary
+streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+regs: a 8, b 0 records, DIFFERENT (info only, not counted: store-only registers (N7 summary): info, not compared (driver-plan 8 item 3, docs/p3-reference.md))
+N16: a55 path a=irq b=irq
+verdict: IDENTICAL
+exit 0
+######## a vs c with --regs compare (old behaviour)
+=== summary
+streams: 13 compared, 13 identical, 0 different, 1 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+N16: a55 path a=irq b=irq
+verdict: DIFFERENT (1 difference(s))
+exit 0

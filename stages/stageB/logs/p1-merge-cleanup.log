@@ -1,0 +1,14 @@
+# p1-merge: cleanup of private build volumes (2026-12-11T02:08:02Z)
+## docker volumes named psl-stageb*:
+psl-stageb-ack
+psl-stageb-kbuild
+psl-stageb-qemu
+## private QEMU volumes psl-stageb-qemu-* (implementer volumes core/virtio/services/p1if were deleted by their owners; psl-stageb-qemu-merge was created and dropped by this task twice):
+(none)
+## containers psl-stageb-* (all states):
+psl-stageb-br-mainline-75974 Up 3 minutes
+## sizes:
+psl-stageb-ack      0         1.413GB
+psl-stageb-kbuild   0         1.513GB
+psl-stageb-qemu     1         362.7MB
+## kept: psl-stageb-qemu (default, shared), psl-stageb-kbuild (kernel build, infra), psl-stageb-ack (ACK source, drv-literpc/infra) - not private QEMU volumes, not touched

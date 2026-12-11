@@ -14,8 +14,9 @@
 #   PSL_SYSROOT 和 PSL_SDK_DIR 不能含空白字符：CC/CXX、$PSL_MESON_CROSS_ARGS 和 pkg-config 的输出都会被
 #   make/shell/meson 按空格拆开（env.sh 发现时报错并不切换）。macOS 上 sysroot 必须放在区分大小写的卷上
 #   （见 toolchain.cmake 顶部）。
-#   Meson 常量文件：$XDG_RUNTIME_DIR/psl-sdk-meson-sysroot.ini（每用户私有目录）；没有 XDG_RUNTIME_DIR 时
-#   用 mktemp 在 ${TMPDIR:-/tmp} 里建一个名字不可预测的文件（每次 source 一个新文件）。
+#   Meson 常量文件：<私有目录>/psl-sdk-meson-sysroot-<sysroot 路径的 cksum>.ini。私有目录是 $XDG_RUNTIME_DIR，
+#   没有时用 ${TMPDIR:-/tmp}/psl-sdk-<uid>（0700，必须属于当前用户且不是软链接，否则报错不生成）。
+#   同一个 sysroot 反复 source 复用同一个文件。
 #   状态：交叉模式没有在 macOS 宿主上测过（见 toolchain.cmake 顶部）。
 
 PSL_SDK=1
@@ -47,12 +48,23 @@ if [ -n "${PSL_SYSROOT:-}" ]; then
   PKG_CONFIG_LIBDIR="$PSL_SYSROOT/usr/lib/pkgconfig:$PSL_SYSROOT/usr/share/pkgconfig"
   unset PKG_CONFIG_PATH
   CMAKE_TOOLCHAIN_FILE="$PSL_SDK_TOOLCHAIN"
-  # Meson 机器文件读不了环境变量：sysroot 写进一个常量文件。不用 /tmp 下可预测的名字（别人可以预先放软链接）
+  # Meson 机器文件读不了环境变量：sysroot 写进一个常量文件。放在只属于当前用户的目录里（XDG_RUNTIME_DIR，
+  # 没有就 $TMPDIR/psl-sdk-<uid>，0700、不能是软链接），文件名带 sysroot 路径的校验和：
+  # 同一个 sysroot 反复 source 只用一个文件，不同 sysroot 互不覆盖，不会越积越多
+  _psl_meson_dir=
   if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] && [ -w "$XDG_RUNTIME_DIR" ]; then
-    _psl_meson_consts="$XDG_RUNTIME_DIR/psl-sdk-meson-sysroot.ini"
+    _psl_meson_dir="$XDG_RUNTIME_DIR"
   else
-    _psl_meson_consts=$(mktemp "${TMPDIR:-/tmp}/psl-sdk-meson-sysroot.XXXXXX") \
-      || { echo "psl-sdk env.sh: 错误: mktemp 失败，没有生成 Meson 常量文件" >&2; _psl_meson_consts=; }
+    _psl_meson_dir="${TMPDIR:-/tmp}"; _psl_meson_dir="${_psl_meson_dir%/}/psl-sdk-$(id -u)"
+    mkdir -m 700 "$_psl_meson_dir" 2>/dev/null || true
+    if [ -L "$_psl_meson_dir" ] || [ ! -d "$_psl_meson_dir" ] || [ ! -O "$_psl_meson_dir" ]; then
+      echo "psl-sdk env.sh: 错误: $_psl_meson_dir 不是当前用户自己的目录，没有生成 Meson 常量文件" >&2
+      _psl_meson_dir=
+    fi
+  fi
+  _psl_meson_consts=
+  if [ -n "$_psl_meson_dir" ]; then
+    _psl_meson_consts="$_psl_meson_dir/psl-sdk-meson-sysroot-$(printf '%s' "$PSL_SYSROOT" | cksum | cut -d' ' -f1).ini"
   fi
   if [ -n "$_psl_meson_consts" ]; then
     # Meson 的字符串用单引号：反斜杠和单引号要转义
@@ -60,7 +72,7 @@ if [ -n "${PSL_SYSROOT:-}" ]; then
     printf "[constants]\nsysroot = '%s'\n" "$_psl_esc" > "$_psl_meson_consts"
     PSL_MESON_CROSS_ARGS="--cross-file $_psl_meson_consts --cross-file $PSL_SDK_MESON_CROSS"
   fi
-  unset _psl_meson_consts _psl_esc
+  unset _psl_meson_consts _psl_meson_dir _psl_esc
   export CC CXX LDFLAGS PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR CMAKE_TOOLCHAIN_FILE PSL_MESON_CROSS_ARGS
   command -v "${PSL_CLANG:-clang}" >/dev/null 2>&1 \
     || echo "psl-sdk env.sh: 警告: 交叉模式需要 clang（${PSL_CLANG:-clang} 不在 PATH 里）" >&2

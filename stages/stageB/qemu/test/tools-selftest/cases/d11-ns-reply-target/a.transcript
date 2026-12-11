@@ -1,0 +1,10 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset
+1 S pci pci-cmd mem=1 bme=1
+2 S pci msi-cfg en=1 mme=5 addr=its data=0x0
+3 S pci link state=up cycle=1
+4 S rpmsg.v0x0 rpmsg dir=a2v src=ape#1 dst=0x0 len=9 data=0100 raw=0x407
+5 S rpmsg.v0x411 rpmsg dir=v2a src=0x411 dst=ape#0 len=17 data=33000000000000006472765f6563686f00 raw=0x0
+6 S rpmsg.v0x411 rpmsg dir=a2v src=ape#0 dst=0x411 len=12 data=330000000000000005040000 raw=0x0
+7 S rpmsg.v0x411 ns side=ap name=drv_echo addr=ape#2 raw=0x405
+8 S rpmsg.v0x411 rpmsg dir=v2a src=0x411 dst=ape#2 len=13 data=340000000000000068656c6c6f raw=0x405

@@ -1,0 +1,1251 @@
+# run-compare.sh 2026-12-11T11:15:55Z  compare.sh sha256 84bf850e0653d81d
+
+######## expect exit 0: synthetic: ref vs same (stdout equal, strace equal after pid/fd/ptr/seqno normalisation, transcripts semantically equal)
+# compare.sh --pair a-b qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/same
+=== difftest compare 2026-12-11T11:15:55Z  pair a-b
+A: run=qemu/test/tools-selftest/compare-fixtures/ref
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
+B: run=qemu/test/tools-selftest/compare-fixtures/same
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/same/run.transcript
+
+--- 1. boot
+a: no serial log (boot not checked)
+b: no serial log (boot not checked)
+
+--- 2. userspace stdout
+a: qemu/test/tools-selftest/compare-fixtures/ref/driver.out
+b: qemu/test/tools-selftest/compare-fixtures/same/driver.out
+IDENTICAL (3 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 3b. payload exit status (psl-init payload_rc)
+not present in either run
+
+--- 4. strace (normalised)
+a: qemu/test/tools-selftest/compare-fixtures/ref/strace.raw (normalised by difftest/native/strace-norm.py)
+b: qemu/test/tools-selftest/compare-fixtures/same/strace.raw (normalised by difftest/native/strace-norm.py)
+IDENTICAL (7 lines)
+a: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+b: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+skipped
+
+--- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
+    a: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript (v2, 170 lines, cut at line 163 (S hook hook cmd=echo src=simctl args=__END__))
+    b: qemu/test/tools-selftest/compare-fixtures/same/run.transcript (v2, 170 lines, cut at line 163 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: qemu/test/tdiff-allow.txt (4 entries); X: compare
+    === summary
+    streams: 14 compared, 14 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 1, b 1 unique records, 0 differ
+    regs: identical (2 records)
+    counts: 13 keys, 13 identical, 0 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 0 entries used, 4 unused
+      unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+      unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)              11       11
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)       20       20
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                      6        6
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                    5        5
+      N12 kick word (ipc-tx on the kick ring)                     5        5
+      N12 msi                                                     8        8
+      N12 notify                                                  2        2
+      N12 notify word (ipc-rx on (4,0))                           2        2
+      N12 vq-used                                                 3        3
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           13       13
+      N5 seqno epoch restarted                                    2        2
+      N6 coalesced reads (xN dropped)                             1        1
+      N7 class B                                                  1        1
+      N7 msi-mask                                                 4        4
+      N7 store-only access (summarised)                           6        6
+      N7 store-only register (regs info, not compared)            2        2
+      cut-dropped-lines                                           9        9
+    verdict: IDENTICAL
+
+--- summary (a-b)
+boot             not checked / not checked
+stdout           IDENTICAL
+exit code        IDENTICAL
+payload_rc       n/a
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          skipped
+transcript       IDENTICAL (streams: 14 compared, 14 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: PASS
+# PASS (exit 0)
+
+######## expect exit 1: synthetic: ref vs changed (stdout line, extra ioctl, rpmsg payload byte)
+# compare.sh --pair a-c qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/changed
+=== difftest compare 2026-12-11T11:15:56Z  pair a-c
+A: run=qemu/test/tools-selftest/compare-fixtures/ref
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
+B: run=qemu/test/tools-selftest/compare-fixtures/changed
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/changed/run.transcript
+
+--- 1. boot
+a: no serial log (boot not checked)
+b: no serial log (boot not checked)
+
+--- 2. userspace stdout
+a: qemu/test/tools-selftest/compare-fixtures/ref/driver.out
+b: qemu/test/tools-selftest/compare-fixtures/changed/driver.out
+DIFFERENT (2 lines)
+    --- a/stdout
+    +++ b/stdout
+    @@ -1,3 +1,3 @@
+     step1 connect brpc_tracking_svr: ok
+     step2 createDataChannel ret=0
+    -step6 call ret=0 reply=reply:echo:hello
+    +step6 call ret=-11 reply=reply:echo:hello
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 3b. payload exit status (psl-init payload_rc)
+not present in either run
+
+--- 4. strace (normalised)
+a: qemu/test/tools-selftest/compare-fixtures/ref/strace.raw (normalised by difftest/native/strace-norm.py)
+b: qemu/test/tools-selftest/compare-fixtures/changed/strace.raw (normalised by difftest/native/strace-norm.py)
+DIFFERENT (1 lines)
+    --- a/strace
+    +++ b/strace
+    @@ -4,4 +4,5 @@
+     openat("/dev/literpc5", 0x80002) = FD
+     write(</dev/literpc5>, "\x00\x00\x00\x00\x00\x00\x00\x00\x??\x00\x00\x00\x00\x00\x00\x00hello\x00\x00\x00", 24) = 24
+     read(</dev/literpc5>, "\x00\x00\x00\x00\x00\x00\x00\x00\x??\x00\x00\x00\x00\x00\x00\x00echo:hello\x00\x00", 1024) = 28
+    +ioctl(</dev/literpc_ctrl0>, 0x4004b502, PTR) = -1 EINVAL
+     close(</dev/literpc5>) = 0
+a: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+b: strace-norm: 8 raw lines -> 8 lines; dropped exit/signal=1, kept=7
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+skipped
+
+--- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
+    a: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript (v2, 170 lines, cut at line 163 (S hook hook cmd=echo src=simctl args=__END__))
+    b: qemu/test/tools-selftest/compare-fixtures/changed/run.transcript (v2, 170 lines, cut at line 163 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: qemu/test/tdiff-allow.txt (4 entries); X: compare
+    --- stream rpmsg.v0x406: DIFFERENT (a 3 records, b 3 records, 1 changed)
+        @@ a#1 b#1 @@
+        - S rpmsg dir=a2v src=ape#1 dst=0x406 len=32 seq=+1 data=??00000000000000cdab341218000000020020000a0000000300000000000000   [a:L125]
+        + S rpmsg dir=a2v src=ape#1 dst=0x406 len=32 seq=+1 data=??00000000000000cdab341218000000020020000a0000000100000000000000   [b:L125]
+          S trk cmd=0xa algo=0x200002 len=0x18 mode=0x3 travel=0x0 opres=0
+          S rpmsg dir=v2a src=0x406 dst=ape#1 len=32 seq=+1 data=??00000000000000cdab341218000000020020000a0000000000000000000000
+    === summary
+    streams: 14 compared, 13 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 1, b 1 unique records, 0 differ
+    regs: identical (2 records)
+    counts: 13 keys, 13 identical, 0 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 0 entries used, 4 unused
+      unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+      unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)              11       11
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)       20       20
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                      6        6
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                    5        5
+      N12 kick word (ipc-tx on the kick ring)                     5        5
+      N12 msi                                                     8        8
+      N12 notify                                                  2        2
+      N12 notify word (ipc-rx on (4,0))                           2        2
+      N12 vq-used                                                 3        3
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           13       13
+      N5 seqno epoch restarted                                    2        2
+      N6 coalesced reads (xN dropped)                             1        1
+      N7 class B                                                  1        1
+      N7 msi-mask                                                 4        4
+      N7 store-only access (summarised)                           6        6
+      N7 store-only register (regs info, not compared)            2        2
+      cut-dropped-lines                                           9        9
+    verdict: DIFFERENT (1 difference(s))
+
+--- summary (a-c)
+boot             not checked / not checked
+stdout           DIFFERENT (2 lines)
+exit code        IDENTICAL
+payload_rc       n/a
+strace           DIFFERENT (1 lines)
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          skipped
+transcript       DIFFERENT (1 difference(s); streams: 14 compared, 13 identical, 1 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: FAIL
+# PASS (exit 1)
+
+######## expect exit 0: synthetic: --strict is accepted, --out writes the report
+# compare.sh --strict --out /private/tmp/claude-501/s/068117932929/scratchpad/crout qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/ref
+=== difftest compare 2026-12-11T11:15:56Z
+A: run=qemu/test/tools-selftest/compare-fixtures/ref
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
+B: run=qemu/test/tools-selftest/compare-fixtures/ref
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
+
+--- 1. boot
+a: no serial log (boot not checked)
+b: no serial log (boot not checked)
+
+--- 2. userspace stdout
+a: qemu/test/tools-selftest/compare-fixtures/ref/driver.out
+b: qemu/test/tools-selftest/compare-fixtures/ref/driver.out
+IDENTICAL (3 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 3b. payload exit status (psl-init payload_rc)
+not present in either run
+
+--- 4. strace (normalised)
+a: qemu/test/tools-selftest/compare-fixtures/ref/strace.raw (normalised by difftest/native/strace-norm.py)
+b: qemu/test/tools-selftest/compare-fixtures/ref/strace.raw (normalised by difftest/native/strace-norm.py)
+IDENTICAL (7 lines)
+a: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+b: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+skipped
+
+--- 6. device transcript (tdiff strict, N12 batching tolerance (O-2))
+    a: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript (v2, 170 lines, cut at line 163 (S hook hook cmd=echo src=simctl args=__END__))
+    b: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript (v2, 170 lines, cut at line 163 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: strict; allow-list: qemu/test/tdiff-allow.txt (4 entries); X: compare
+    === summary
+    strict: a 79 records, b 79 records
+    X: a 1, b 1 unique records, 0 differ
+    counts: 13 keys, 13 identical, 0 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 0 entries used, 4 unused
+      unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+      unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)              11       11
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)       20       20
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                      6        6
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                    5        5
+      N12 kick word (ipc-tx on the kick ring)                     5        5
+      N12 msi                                                     8        8
+      N12 notify                                                  2        2
+      N12 notify word (ipc-rx on (4,0))                           2        2
+      N12 vq-used                                                 3        3
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           13       13
+      N5 seqno epoch restarted                                    2        2
+      N6 coalesced reads (xN dropped)                             1        1
+      N7 class B                                                  1        1
+      N7 msi-mask                                                 4        4
+      N7 store-only access (summarised)                           6        6
+      cut-dropped-lines                                           9        9
+    verdict: IDENTICAL
+
+--- summary
+boot             not checked / not checked
+stdout           IDENTICAL
+exit code        IDENTICAL
+payload_rc       n/a
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          skipped
+transcript       IDENTICAL (strict: a 79 records, b 79 records)
+verdict: PASS
+# PASS (exit 0)
+
+######## expect exit 0: synthetic: ref vs batch (one rx-refill vq0 kick + kick word 0x1 more: coalescing, O-2): PASS, delta listed as info
+# compare.sh --pair a-b qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/batch
+=== difftest compare 2026-12-11T11:15:56Z  pair a-b
+A: run=qemu/test/tools-selftest/compare-fixtures/ref
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
+B: run=qemu/test/tools-selftest/compare-fixtures/batch
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/batch/run.transcript
+
+--- 1. boot
+a: no serial log (boot not checked)
+b: no serial log (boot not checked)
+
+--- 2. userspace stdout
+a: qemu/test/tools-selftest/compare-fixtures/ref/driver.out
+b: qemu/test/tools-selftest/compare-fixtures/batch/driver.out
+IDENTICAL (3 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 3b. payload exit status (psl-init payload_rc)
+not present in either run
+
+--- 4. strace (normalised)
+a: qemu/test/tools-selftest/compare-fixtures/ref/strace.raw (normalised by difftest/native/strace-norm.py)
+b: qemu/test/tools-selftest/compare-fixtures/batch/strace.raw (normalised by difftest/native/strace-norm.py)
+IDENTICAL (7 lines)
+a: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+b: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+skipped
+
+--- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
+    a: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript (v2, 170 lines, cut at line 163 (S hook hook cmd=echo src=simctl args=__END__))
+    b: qemu/test/tools-selftest/compare-fixtures/batch/run.transcript (v2, 172 lines, cut at line 165 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: qemu/test/tdiff-allow.txt (4 entries); X: compare
+    count ipc.d2c0 kick-word w=[0x1]: a 1, b 2 - within the batching tolerance 1 (info)
+    count vq0 kick q=0: a 1, b 2 - within the batching tolerance 1 (info)
+    === summary
+    streams: 14 compared, 14 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 1, b 1 unique records, 0 differ
+    regs: identical (2 records)
+    counts: 13 keys, 11 identical, 0 allow-listed, 2 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 0 entries used, 4 unused
+      unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+      unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)              11       11
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)       20       20
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                      6        6
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                    5        6   *
+      N12 kick word (ipc-tx on the kick ring)                     5        6   *
+      N12 msi                                                     8        8
+      N12 notify                                                  2        2
+      N12 notify word (ipc-rx on (4,0))                           2        2
+      N12 vq-used                                                 3        3
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           13       13
+      N5 seqno epoch restarted                                    2        2
+      N6 coalesced reads (xN dropped)                             1        1
+      N7 class B                                                  1        1
+      N7 msi-mask                                                 4        4
+      N7 store-only access (summarised)                           6        6
+      N7 store-only register (regs info, not compared)            2        2
+      cut-dropped-lines                                           9        9
+    verdict: IDENTICAL
+
+--- summary (a-b)
+boot             not checked / not checked
+stdout           IDENTICAL
+exit code        IDENTICAL
+payload_rc       n/a
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          skipped
+transcript       IDENTICAL (streams: 14 compared, 14 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 1 / b 2; vq0 kick q=0 a 1 / b 2
+verdict: PASS
+# PASS (exit 0)
+
+######## expect exit 1: synthetic: ref vs batch with --exact-counts (tdiff without --batch-tolerance): FAIL
+# compare.sh --exact-counts --pair a-b qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/batch
+=== difftest compare 2026-12-11T11:15:57Z  pair a-b
+A: run=qemu/test/tools-selftest/compare-fixtures/ref
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
+B: run=qemu/test/tools-selftest/compare-fixtures/batch
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/batch/run.transcript
+
+--- 1. boot
+a: no serial log (boot not checked)
+b: no serial log (boot not checked)
+
+--- 2. userspace stdout
+a: qemu/test/tools-selftest/compare-fixtures/ref/driver.out
+b: qemu/test/tools-selftest/compare-fixtures/batch/driver.out
+IDENTICAL (3 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 3b. payload exit status (psl-init payload_rc)
+not present in either run
+
+--- 4. strace (normalised)
+a: qemu/test/tools-selftest/compare-fixtures/ref/strace.raw (normalised by difftest/native/strace-norm.py)
+b: qemu/test/tools-selftest/compare-fixtures/batch/strace.raw (normalised by difftest/native/strace-norm.py)
+IDENTICAL (7 lines)
+a: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+b: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+skipped
+
+--- 6. device transcript (tdiff semantic, exact counts)
+    a: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript (v2, 170 lines, cut at line 163 (S hook hook cmd=echo src=simctl args=__END__))
+    b: qemu/test/tools-selftest/compare-fixtures/batch/run.transcript (v2, 172 lines, cut at line 165 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: qemu/test/tdiff-allow.txt (4 entries); X: compare
+    --- count ipc.d2c0 kick-word w=[0x1]: a 1, b 2
+    --- count vq0 kick q=0: a 1, b 2
+    === summary
+    streams: 14 compared, 14 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 1, b 1 unique records, 0 differ
+    regs: identical (2 records)
+    counts: 13 keys, 11 identical, 0 allow-listed, 0 within batching tolerance, 2 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 0 entries used, 4 unused
+      unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+      unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)              11       11
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)       20       20
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                      6        6
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                    5        6   *
+      N12 kick word (ipc-tx on the kick ring)                     5        6   *
+      N12 msi                                                     8        8
+      N12 notify                                                  2        2
+      N12 notify word (ipc-rx on (4,0))                           2        2
+      N12 vq-used                                                 3        3
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           13       13
+      N5 seqno epoch restarted                                    2        2
+      N6 coalesced reads (xN dropped)                             1        1
+      N7 class B                                                  1        1
+      N7 msi-mask                                                 4        4
+      N7 store-only access (summarised)                           6        6
+      N7 store-only register (regs info, not compared)            2        2
+      cut-dropped-lines                                           9        9
+    verdict: DIFFERENT (2 difference(s))
+
+--- summary (a-b)
+boot             not checked / not checked
+stdout           IDENTICAL
+exit code        IDENTICAL
+payload_rc       n/a
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          skipped
+transcript       DIFFERENT (2 difference(s); streams: 14 compared, 14 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: FAIL
+# PASS (exit 1)
+
+######## expect exit 1: synthetic: ref vs kick0 (the only vq0 kick + kick word missing): never tolerated, FAIL
+# compare.sh --pair a-b qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/kick0
+=== difftest compare 2026-12-11T11:15:57Z  pair a-b
+A: run=qemu/test/tools-selftest/compare-fixtures/ref
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
+B: run=qemu/test/tools-selftest/compare-fixtures/kick0
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/kick0/run.transcript
+
+--- 1. boot
+a: no serial log (boot not checked)
+b: no serial log (boot not checked)
+
+--- 2. userspace stdout
+a: qemu/test/tools-selftest/compare-fixtures/ref/driver.out
+b: qemu/test/tools-selftest/compare-fixtures/kick0/driver.out
+IDENTICAL (3 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 3b. payload exit status (psl-init payload_rc)
+not present in either run
+
+--- 4. strace (normalised)
+a: qemu/test/tools-selftest/compare-fixtures/ref/strace.raw (normalised by difftest/native/strace-norm.py)
+b: qemu/test/tools-selftest/compare-fixtures/kick0/strace.raw (normalised by difftest/native/strace-norm.py)
+IDENTICAL (7 lines)
+a: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+b: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+skipped
+
+--- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
+    a: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript (v2, 170 lines, cut at line 163 (S hook hook cmd=echo src=simctl args=__END__))
+    b: qemu/test/tools-selftest/compare-fixtures/kick0/run.transcript (v2, 168 lines, cut at line 161 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: qemu/test/tdiff-allow.txt (4 entries); X: compare
+    --- count ipc.d2c0 kick-word w=[0x1]: a 1, b 0 [batching class, but 0 on one side: not tolerated]
+    --- count vq0 kick q=0: a 1, b 0 [batching class, but 0 on one side: not tolerated]
+    === summary
+    streams: 14 compared, 14 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 1, b 1 unique records, 0 differ
+    regs: identical (2 records)
+    counts: 13 keys, 11 identical, 0 allow-listed, 0 within batching tolerance, 2 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 0 entries used, 4 unused
+      unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+      unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)              11       11
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)       20       20
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                      6        6
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                    5        4   *
+      N12 kick word (ipc-tx on the kick ring)                     5        4   *
+      N12 msi                                                     8        8
+      N12 notify                                                  2        2
+      N12 notify word (ipc-rx on (4,0))                           2        2
+      N12 vq-used                                                 3        3
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           13       13
+      N5 seqno epoch restarted                                    2        2
+      N6 coalesced reads (xN dropped)                             1        1
+      N7 class B                                                  1        1
+      N7 msi-mask                                                 4        4
+      N7 store-only access (summarised)                           6        6
+      N7 store-only register (regs info, not compared)            2        2
+      cut-dropped-lines                                           9        9
+    verdict: DIFFERENT (2 difference(s))
+
+--- summary (a-b)
+boot             not checked / not checked
+stdout           IDENTICAL
+exit code        IDENTICAL
+payload_rc       n/a
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          skipped
+transcript       DIFFERENT (2 difference(s); streams: 14 compared, 14 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: FAIL
+# PASS (exit 1)
+
+######## expect exit 1: synthetic: ref vs msgkick (one vq1 kick + kick word 0x2 missing: per message, exact): FAIL
+# compare.sh --pair a-b qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/msgkick
+=== difftest compare 2026-12-11T11:15:57Z  pair a-b
+A: run=qemu/test/tools-selftest/compare-fixtures/ref
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript
+B: run=qemu/test/tools-selftest/compare-fixtures/msgkick
+   serial log: 
+   transcript: qemu/test/tools-selftest/compare-fixtures/msgkick/run.transcript
+
+--- 1. boot
+a: no serial log (boot not checked)
+b: no serial log (boot not checked)
+
+--- 2. userspace stdout
+a: qemu/test/tools-selftest/compare-fixtures/ref/driver.out
+b: qemu/test/tools-selftest/compare-fixtures/msgkick/driver.out
+IDENTICAL (3 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 3b. payload exit status (psl-init payload_rc)
+not present in either run
+
+--- 4. strace (normalised)
+a: qemu/test/tools-selftest/compare-fixtures/ref/strace.raw (normalised by difftest/native/strace-norm.py)
+b: qemu/test/tools-selftest/compare-fixtures/msgkick/strace.raw (normalised by difftest/native/strace-norm.py)
+IDENTICAL (7 lines)
+a: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+b: strace-norm: 7 raw lines -> 7 lines; dropped exit/signal=1, kept=6
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+skipped
+
+--- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
+    a: qemu/test/tools-selftest/compare-fixtures/ref/run.transcript (v2, 170 lines, cut at line 163 (S hook hook cmd=echo src=simctl args=__END__))
+    b: qemu/test/tools-selftest/compare-fixtures/msgkick/run.transcript (v2, 168 lines, cut at line 161 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: semantic; allow-list: qemu/test/tdiff-allow.txt (4 entries); X: compare
+    --- count ipc.d2c0 kick-word w=[0x2]: a 4, b 3
+    --- count vq1 kick q=1: a 4, b 3
+    === summary
+    streams: 14 compared, 14 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 1, b 1 unique records, 0 differ
+    regs: identical (2 records)
+    counts: 13 keys, 11 identical, 0 allow-listed, 0 within batching tolerance, 2 different (link cycles a 1, b 1)
+    N16: a55 path a=irq b=irq
+    allow-list: 0 entries used, 4 unused
+      unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+      unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)              11       11
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)       20       20
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                      6        6
+      N12 ipc-ack                                                 4        4
+      N12 kick                                                    5        4   *
+      N12 kick word (ipc-tx on the kick ring)                     5        4   *
+      N12 msi                                                     8        8
+      N12 notify                                                  2        2
+      N12 notify word (ipc-rx on (4,0))                           2        2
+      N12 vq-used                                                 3        3
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           13       13
+      N5 seqno epoch restarted                                    2        2
+      N6 coalesced reads (xN dropped)                             1        1
+      N7 class B                                                  1        1
+      N7 msi-mask                                                 4        4
+      N7 store-only access (summarised)                           6        6
+      N7 store-only register (regs info, not compared)            2        2
+      cut-dropped-lines                                           9        9
+    verdict: DIFFERENT (2 difference(s))
+
+--- summary (a-b)
+boot             not checked / not checked
+stdout           IDENTICAL
+exit code        IDENTICAL
+payload_rc       n/a
+strace           IDENTICAL
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          skipped
+transcript       DIFFERENT (2 difference(s); streams: 14 compared, 14 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: FAIL
+# PASS (exit 1)
+
+######## expect exit 2: missing run directory
+# compare.sh qemu/test/tools-selftest/compare-fixtures/ref qemu/test/tools-selftest/compare-fixtures/does-not-exist
+compare.sh: qemu/test/tools-selftest/compare-fixtures/does-not-exist: no such run directory or log
+# PASS (exit 2)
+
+######## expect exit 2: no transcript and no userspace output: INCOMPLETE
+# compare.sh qemu/test/tools-selftest/compare-fixtures qemu/test/tools-selftest/compare-fixtures
+=== difftest compare 2026-12-11T11:15:57Z
+A: run=qemu/test/tools-selftest/compare-fixtures
+   serial log: 
+   transcript: 
+B: run=qemu/test/tools-selftest/compare-fixtures
+   serial log: 
+   transcript: 
+
+--- 1. boot
+a: no serial log (boot not checked)
+b: no serial log (boot not checked)
+
+--- 2. userspace stdout
+not present in either run
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 3b. payload exit status (psl-init payload_rc)
+not present in either run
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+not present in both runs
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+skipped
+INCOMPLETE: no userspace output (stdout / abi.results / cli.txt) in either run
+
+--- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
+MISSING transcript: a='' b=''
+
+--- summary
+boot             not checked / not checked
+stdout           n/a
+exit code        n/a
+payload_rc       n/a
+strace           n/a
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       n/a
+latency          skipped
+transcript       MISSING
+verdict: INCOMPLETE
+# PASS (exit 2)
+SKIP (real: m0 scenario vs its rerun (mainline kernel, no modules)): missing /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/userspace/work/p1-userspace-m0-scenario/p1-userspace-m0-scenario.transcript
+
+######## expect exit 1: real: stock-kernel scenario (a) vs mainline without modules (m0)
+# compare.sh --pair a-m0 out/userspace/runs/p1-userspace-a-scenario out/userspace/runs/p1-userspace-m0-scenario
+=== difftest compare 2026-12-11T11:15:58Z  pair a-m0
+A: run=out/userspace/runs/p1-userspace-a-scenario
+   serial log: logs/p1-userspace-a-scenario.log
+   transcript: 
+B: run=out/userspace/runs/p1-userspace-m0-scenario
+   serial log: logs/p1-userspace-m0-scenario.log
+   transcript: 
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=4; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 75211750359f3903; modules expected ?
+b: psl-init: done: modules ok=0 failed=0 payload_rc=4; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-stageb; stack none; qemu 75211750359f3903; modules expected ?
+
+--- 2. userspace stdout
+a: out/userspace/runs/p1-userspace-a-scenario/driver.out
+b: out/userspace/runs/p1-userspace-m0-scenario/driver.out
+IDENTICAL (1 lines)
+
+--- 3. payload exit code (driver.rc)
+IDENTICAL (1 lines)
+
+--- 3b. payload exit status (psl-init payload_rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+a: out/userspace/runs/p1-userspace-a-scenario/strace.norm
+b: out/userspace/runs/p1-userspace-m0-scenario/strace.norm
+DIFFERENT (33 lines)
+    --- a/strace
+    +++ b/strace
+    @@ -1,33 +1,2 @@
+     == T0
+    -openat("/sys/class/literpc/literpc_ctrl0/device/name", 0x80000) = FD
+    -read(</sys/class/literpc/literpc_ctrl0/device/name>, "rpmsg_chrdev:A55\n", 127) = 17
+    -close(</sys/class/literpc/literpc_ctrl0/device/name>) = 0
+    -openat("/sys/class/literpc/", 0x84800) = FD
+    -getdents64(</sys/class/literpc/>) = 120 /* 4 entries */
+    -openat("/sys/class/literpc/literpc_ctrl0/device/name", 0x80000) = FD
+    -read(</sys/class/literpc/literpc_ctrl0/device/name>, "rpmsg_chrdev:A55\n", 127) = 17
+    -close(</sys/class/literpc/literpc_ctrl0/device/name>) = 0
+    -close(</sys/class/literpc/>) = 0
+    -openat("/sys/class/literpc/literpc_ctrl0", 0x84800) = FD
+    -getdents64(</sys/class/literpc/literpc_ctrl0>) = 320 /* 10 entries */
+    -openat("/sys/class/literpc/literpc_ctrl0/literpc0/ept_name", 0x80000) = FD
+    -read(</sys/class/literpc/literpc_ctrl0/literpc0/ept_name>, "svr-FIXED_ADDR_0\n", 135) = 17
+    -close(</sys/class/literpc/literpc_ctrl0/literpc0/ept_name>) = 0
+    -getdents64(</sys/class/literpc/literpc_ctrl0>) = 0 /* 0 entries */
+    -close(</sys/class/literpc/literpc_ctrl0>) = 0
+    -openat("/dev/literpc_ctrl0", 0x80002) = FD
+    -ioctl(</dev/literpc_ctrl0>, 0x4088b501, PTR) = 0
+    -openat("/sys/class/literpc/literpc_ctrl0", 0x84800) = FD
+    -getdents64(</sys/class/literpc/literpc_ctrl0>) = 352 /* 11 entries */
+    -openat("/sys/class/literpc/literpc_ctrl0/literpc0/ept_name", 0x80000) = FD
+    -read(</sys/class/literpc/literpc_ctrl0/literpc0/ept_name>, "svr-FIXED_ADDR_0\n", 135) = 17
+    -close(</sys/class/literpc/literpc_ctrl0/literpc0/ept_name>) = 0
+    -openat("/sys/class/literpc/literpc_ctrl0/literpc1/ept_name", 0x80000) = FD
+    -read(</sys/class/literpc/literpc_ctrl0/literpc1/ept_name>, "/payload/bin/driver-native-static-PID-TID-clt-FIXED_ADDR_0-1\n", 135) = 61
+    -close(</sys/class/literpc/literpc_ctrl0/literpc1/ept_name>) = 0
+    -close(</sys/class/literpc/literpc_ctrl0>) = 0
+    -openat("/dev/literpc1", 0x80002) = FD
+    -close(</dev/literpc_ctrl0>) = 0
+    -write(</dev/literpc1>, "\x00\x00\x00\x00\x00\x00\x00\x00\x??\x00\x00\x00\x00\x00\x00\x00brpc_tracking_svr\x00", 34) = 34
+    -ioctl(</dev/literpc1>, 0xb502, 0) = 0
+    -close(</dev/literpc1>) = 0
+    +openat("/sys/class/literpc/", 0x84800) = -1 ENOENT
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+DIFFERENT (info only, not counted): 14 lines
+    < kernel=6.12.58-android16-6-maybe-dirty-4k
+    < stack=stock
+    < cmdline_ut=psl.ut.wait=120 psl.ut.variant=static psl.ut.strace=1 
+    > kernel=6.12.58-stageb
+    > stack=none
+    > cmdline_ut=psl.ut.wait=30 psl.ut.variant=static psl.ut.strace=1 
+    < control=/sys/kernel/debug/psl_copro_testctl/stall
+    < control=/sys/kernel/debug/copro_litequeue/state
+    < module=psl_copro_testctl
+    < module=copro_pcie
+    < module=copro_liteipc
+    < module=copro_virtio
+    < module=copro_literpc
+    < module=copro_litequeue
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+    info driver-native:/dev/literpc_ctrl0:present#1 a 415 ms (not in b)
+    info driver-native:/sys/class/literpc/literpc_ctrl0/device/name:present#1 a 0 ms (not in b)
+
+--- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
+MISSING transcript: a='' b=''
+
+--- summary (a-m0)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        IDENTICAL
+payload_rc       IDENTICAL
+strace           DIFFERENT (33 lines)
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       DIFFERENT (not counted; devnodes: a '' b '')
+latency          WITHIN BOUND (0 values)
+transcript       MISSING
+verdict: FAIL
+# PASS (exit 1)
+
+######## expect exit 1: real: ABI tests stock stack vs no modules
+# compare.sh out/userspace/runs/p1-userspace-a-abi out/userspace/runs/p1-userspace-m0-abi
+=== difftest compare 2026-12-11T11:15:58Z
+A: run=out/userspace/runs/p1-userspace-a-abi
+   serial log: logs/p1-userspace-a-abi.log
+   transcript: 
+B: run=out/userspace/runs/p1-userspace-m0-abi
+   serial log: logs/p1-userspace-m0-abi.log
+   transcript: 
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 75211750359f3903; modules expected ?
+b: psl-init: done: modules ok=0 failed=0 payload_rc=1; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-stageb; stack none; qemu 75211750359f3903; modules expected ?
+
+--- 2. userspace stdout
+a: logs/p1-userspace-a-abi.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+b: logs/p1-userspace-m0-abi.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+DIFFERENT (90 lines)
+    --- a/stdout
+    +++ b/stdout
+    @@ -1,62 +1,60 @@
+    -abi: running: abi-tests --wait 150 
+    -abi: exit status 0 (39 ok, 0 not ok, 16 skip)
+    +abi: running: abi-tests --wait 30 
+    +abi: exit status 1 (37 ok, 2 not ok, 37 skip)
+     -----BEGIN PSL UT ABI-TAP-----
+     TAP version 13
+     1..39
+     # info: abi-tests kernel=K stack=S traps=off disruptive=0 exhaustive=0
+     # info: stall_ctl=<ctl> lq_state_ctl=<ctl>
+    -# info: prerequisites after T ms: literpc=ready litequeue=ready sim_ctl=MISSING TestQueue=MISSING
+    -# info:   sim_ctl: name service query failed: Connection timed out
+    -ok 1 - lr01 control device, class, device/name [LR1]
+    -ok 2 - lr02 literpc0 is the AP name service svr-FIXED_ADDR_0 at address 0 [LR11 PartI-1]
+    -ok 3 - lr03 CREATE: child device, full ept_name, addr 4294967295 before open [LR2 LR3]
+    -ok 4 - lr04 CREATE does not check for duplicate names [LR2]
+    -ok 5 - lr05 control device: unknown ioctl -EINVAL, bad pointer -EFAULT [LR2 PartI-2]
+    -# info: lr06 allocated address 0x404
+    -ok 6 - lr06 open allocates an address in 0x400..0x7ff [LR4]
+    -ok 7 - lr07 second open -EBUSY [LR4]
+    -ok 8 - lr08 fixed src; address conflict -EINVAL [LR4]
+    -# info: lr09 without sim_ctl: unread-message discard not checked
+    -ok 9 - lr09 close keeps the device, resets addr, drops unread messages; reopen works [LR5 LR3]
+    -ok 10 - lr10 endpoint ioctl: unknown -EINVAL; DESTROY removes the device, then EPIPE/POLLERR [LR6]
+    -ok 11 - lr11 read: one message, src/dst header, truncation drops the rest, EAGAIN [LR7] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -# info: lr12 without sim_ctl: 17- and 1016-byte writes not checked
+    -ok 12 - lr12 write: 17..1016 bytes, src ignored, dst 0xffffffff -EINVAL, 1008-byte payload [LR8 LR10]
+    -ok 13 - lr13 poll: POLLIN|POLLRDNORM, never POLLOUT [LR9] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -ok 14 - lr14 AP name service resolves opened svr-<name> endpoints for Vivian [LR11] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    +# info: prerequisites after T ms: literpc=MISSING litequeue=MISSING sim_ctl=MISSING TestQueue=MISSING
+    +# info:   literpc: /sys/class/literpc/literpc_ctrl*/device/name not present after 30 s (no rpmsg_chrdev:A55 channel bound)
+    +# info:   litequeue: /dev/lq not present after 30 s
+    +# info:   sim_ctl: no LiteRPC
+    +#   FAIL (line 538) stat(SYSCLS, &st) == 0 && S_ISDIR(st.st_mode): class directory /sys/class/literpc missing
+    +#   FAIL (line 540) 0: LiteRPC control device: /sys/class/literpc/literpc_ctrl*/device/name not present after 30 s (no rpmsg_chrdev:A55 channel bound)
+    +not ok 1 - lr01 control device, class, device/name [LR1]
+    +ok 2 - lr02 literpc0 is the AP name service svr-FIXED_ADDR_0 at address 0 [LR11 PartI-1] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 3 - lr03 CREATE: child device, full ept_name, addr 4294967295 before open [LR2 LR3] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 4 - lr04 CREATE does not check for duplicate names [LR2] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 5 - lr05 control device: unknown ioctl -EINVAL, bad pointer -EFAULT [LR2 PartI-2] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 6 - lr06 open allocates an address in 0x400..0x7ff [LR4] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 7 - lr07 second open -EBUSY [LR4] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 8 - lr08 fixed src; address conflict -EINVAL [LR4] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 9 - lr09 close keeps the device, resets addr, drops unread messages; reopen works [LR5 LR3] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 10 - lr10 endpoint ioctl: unknown -EINVAL; DESTROY removes the device, then EPIPE/POLLERR [LR6] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 11 - lr11 read: one message, src/dst header, truncation drops the rest, EAGAIN [LR7] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 12 - lr12 write: 17..1016 bytes, src ignored, dst 0xffffffff -EINVAL, 1008-byte payload [LR8 LR10] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 13 - lr13 poll: POLLIN|POLLRDNORM, never POLLOUT [LR9] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 14 - lr14 AP name service resolves opened svr-<name> endpoints for Vivian [LR11] # SKIP prereq: LiteRPC control device missing (lr01)
+     ok 15 - lr15 AP name service: unterminated / 29-byte names answer 0xffffffff [LR11 trap] # SKIP panic trap for the stock modules (p0-feasibility.md 3.5): clean-room stack only (--traps forces)
+     ok 16 - lr16 channel removal destroys all endpoint devices (PCI remove/rescan) [LR12] # SKIP disruptive (PCI remove/rescan): run with --disruptive
+     ok 17 - lr17 exported literpc_* kernel API [LR13] # SKIP kernel-internal ABI (exported literpc_* / lq_* symbols): not observable from user space
+    -ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    +ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4] # SKIP prereq: LiteRPC control device missing (lr01)
+     ok 19 - lr19 address pool exhaustion -ENOMEM [LR4] # SKIP slow (1024 endpoints): run with --exhaustive
+    -ok 20 - lq01 /dev/lq: misc device present while online, open/close without side effects [LQ1]
+    -ok 21 - lq02 CREATE (0x6c01) -> errno 524 [LQ2]
+    -ok 22 - lq03 OPEN hit: map index << 12, e_sz/e_cnt/addr written back [LQ2 LQ4 LQ7] # SKIP prereq: TestQueue not in the COPRO table (device model, device-spec 13.1)
+    -ok 23 - lq04 OPEN miss: -1 EPERM, argument untouched [LQ2]
+    -# info: lq05 without TestQueue: repeated OPEN/CLOSE of a hit not checked
+    -ok 24 - lq05 CLOSE: 0 (repeatable), miss -EINVAL; OPEN not exclusive [LQ2]
+    -ok 25 - lq06 WAKEUP (0x6c05) returns 0 [LQ2]
+    -ok 26 - lq07 unknown ioctl -EINVAL [LQ2]
+    -ok 27 - lq08 every command copies 48 bytes first (-EFAULT) [LQ2]
+    -ok 28 - lq09 name[31] forced to NUL, 32-byte compare [LQ2 LQ3] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -# info: lq10 without the model services: map index 0 (128 = AP table present)
+    -ok 29 - lq10 empty name hits the first all-zero entry [LQ3 PartIII-9]
+    -ok 30 - lq11 state page: mmap offset 0x12345000, 1 shared page, words 0/1/0 [LQ5 LQ6]
+    -ok 31 - lq12 queue mmap length must equal round_up(e_sz*e_cnt+0x40, 4096) [LQ5] # SKIP prereq: neither TestQueue nor sim_ctl (create-queue) available
+    -ok 32 - lq13 mmap at an invalid page offset -EINVAL [LQ5 PartII-7]
+    -ok 33 - lq14 queue memory: +0 wr_idx, elements from +0x40 [LQ9] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -ok 34 - lq15 DESTROY (0x6c03) clears the table entry; miss -EINVAL [LQ2] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -ok 35 - lq16 AP queue: index 128+i, AP table searched before the COPRO table [LQ3 LQ4 LQ8] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -# info: lq17 online again after T ms
+    -ok 36 - lq17 offline/online: /dev/lq removed and back, state +4, user_count cleared [LQ10 LQ1 LQ6]
+    -# info: lq18 without TestQueue: queue mmap under stall not checked
+    -ok 37 - lq18 stall: every ioctl and queue mmap -EBUSY, state +8 [LQ2 LQ5 LQ6]
+    +#   FAIL (line 1111) 0: LiteQueue device: /dev/lq not present after 30 s
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 3b. payload exit status (psl-init payload_rc)
+DIFFERENT (2 lines)
+    --- a/payload_rc
+    +++ b/payload_rc
+    @@ -1 +1 @@
+    -payload_rc=0
+    +payload_rc=1
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+DIFFERENT (66 lines)
+    --- a/abi.results
+    +++ b/abi.results
+    @@ -1,39 +1,39 @@
+    -ok 1 - lr01 control device, class, device/name [LR1]
+    -ok 2 - lr02 literpc0 is the AP name service svr-FIXED_ADDR_0 at address 0 [LR11 PartI-1]
+    -ok 3 - lr03 CREATE: child device, full ept_name, addr 4294967295 before open [LR2 LR3]
+    -ok 4 - lr04 CREATE does not check for duplicate names [LR2]
+    -ok 5 - lr05 control device: unknown ioctl -EINVAL, bad pointer -EFAULT [LR2 PartI-2]
+    -ok 6 - lr06 open allocates an address in 0x400..0x7ff [LR4]
+    -ok 7 - lr07 second open -EBUSY [LR4]
+    -ok 8 - lr08 fixed src; address conflict -EINVAL [LR4]
+    -ok 9 - lr09 close keeps the device, resets addr, drops unread messages; reopen works [LR5 LR3]
+    -ok 10 - lr10 endpoint ioctl: unknown -EINVAL; DESTROY removes the device, then EPIPE/POLLERR [LR6]
+    -ok 11 - lr11 read: one message, src/dst header, truncation drops the rest, EAGAIN [LR7] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -ok 12 - lr12 write: 17..1016 bytes, src ignored, dst 0xffffffff -EINVAL, 1008-byte payload [LR8 LR10]
+    -ok 13 - lr13 poll: POLLIN|POLLRDNORM, never POLLOUT [LR9] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -ok 14 - lr14 AP name service resolves opened svr-<name> endpoints for Vivian [LR11] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    +not ok 1 - lr01 control device, class, device/name [LR1]
+    +ok 2 - lr02 literpc0 is the AP name service svr-FIXED_ADDR_0 at address 0 [LR11 PartI-1] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 3 - lr03 CREATE: child device, full ept_name, addr 4294967295 before open [LR2 LR3] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 4 - lr04 CREATE does not check for duplicate names [LR2] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 5 - lr05 control device: unknown ioctl -EINVAL, bad pointer -EFAULT [LR2 PartI-2] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 6 - lr06 open allocates an address in 0x400..0x7ff [LR4] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 7 - lr07 second open -EBUSY [LR4] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 8 - lr08 fixed src; address conflict -EINVAL [LR4] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 9 - lr09 close keeps the device, resets addr, drops unread messages; reopen works [LR5 LR3] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 10 - lr10 endpoint ioctl: unknown -EINVAL; DESTROY removes the device, then EPIPE/POLLERR [LR6] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 11 - lr11 read: one message, src/dst header, truncation drops the rest, EAGAIN [LR7] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 12 - lr12 write: 17..1016 bytes, src ignored, dst 0xffffffff -EINVAL, 1008-byte payload [LR8 LR10] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 13 - lr13 poll: POLLIN|POLLRDNORM, never POLLOUT [LR9] # SKIP prereq: LiteRPC control device missing (lr01)
+    +ok 14 - lr14 AP name service resolves opened svr-<name> endpoints for Vivian [LR11] # SKIP prereq: LiteRPC control device missing (lr01)
+     ok 15 - lr15 AP name service: unterminated / 29-byte names answer 0xffffffff [LR11 trap] # SKIP panic trap for the stock modules (p0-feasibility.md 3.5): clean-room stack only (--traps forces)
+     ok 16 - lr16 channel removal destroys all endpoint devices (PCI remove/rescan) [LR12] # SKIP disruptive (PCI remove/rescan): run with --disruptive
+     ok 17 - lr17 exported literpc_* kernel API [LR13] # SKIP kernel-internal ABI (exported literpc_* / lq_* symbols): not observable from user space
+    -ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    +ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4] # SKIP prereq: LiteRPC control device missing (lr01)
+     ok 19 - lr19 address pool exhaustion -ENOMEM [LR4] # SKIP slow (1024 endpoints): run with --exhaustive
+    -ok 20 - lq01 /dev/lq: misc device present while online, open/close without side effects [LQ1]
+    -ok 21 - lq02 CREATE (0x6c01) -> errno 524 [LQ2]
+    -ok 22 - lq03 OPEN hit: map index << 12, e_sz/e_cnt/addr written back [LQ2 LQ4 LQ7] # SKIP prereq: TestQueue not in the COPRO table (device model, device-spec 13.1)
+    -ok 23 - lq04 OPEN miss: -1 EPERM, argument untouched [LQ2]
+    -ok 24 - lq05 CLOSE: 0 (repeatable), miss -EINVAL; OPEN not exclusive [LQ2]
+    -ok 25 - lq06 WAKEUP (0x6c05) returns 0 [LQ2]
+    -ok 26 - lq07 unknown ioctl -EINVAL [LQ2]
+    -ok 27 - lq08 every command copies 48 bytes first (-EFAULT) [LQ2]
+    -ok 28 - lq09 name[31] forced to NUL, 32-byte compare [LQ2 LQ3] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -ok 29 - lq10 empty name hits the first all-zero entry [LQ3 PartIII-9]
+    -ok 30 - lq11 state page: mmap offset 0x12345000, 1 shared page, words 0/1/0 [LQ5 LQ6]
+    -ok 31 - lq12 queue mmap length must equal round_up(e_sz*e_cnt+0x40, 4096) [LQ5] # SKIP prereq: neither TestQueue nor sim_ctl (create-queue) available
+    -ok 32 - lq13 mmap at an invalid page offset -EINVAL [LQ5 PartII-7]
+    -ok 33 - lq14 queue memory: +0 wr_idx, elements from +0x40 [LQ9] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -ok 34 - lq15 DESTROY (0x6c03) clears the table entry; miss -EINVAL [LQ2] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -ok 35 - lq16 AP queue: index 128+i, AP table searched before the COPRO table [LQ3 LQ4 LQ8] # SKIP prereq: sim_ctl_svr unavailable (name service query failed: Connection timed out)
+    -ok 36 - lq17 offline/online: /dev/lq removed and back, state +4, user_count cleared [LQ10 LQ1 LQ6]
+    -ok 37 - lq18 stall: every ioctl and queue mmap -EBUSY, state +8 [LQ2 LQ5 LQ6]
+    +not ok 20 - lq01 /dev/lq: misc device present while online, open/close without side effects [LQ1]
+    +ok 21 - lq02 CREATE (0x6c01) -> errno 524 [LQ2] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 22 - lq03 OPEN hit: map index << 12, e_sz/e_cnt/addr written back [LQ2 LQ4 LQ7] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 23 - lq04 OPEN miss: -1 EPERM, argument untouched [LQ2] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 24 - lq05 CLOSE: 0 (repeatable), miss -EINVAL; OPEN not exclusive [LQ2] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 25 - lq06 WAKEUP (0x6c05) returns 0 [LQ2] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 26 - lq07 unknown ioctl -EINVAL [LQ2] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 27 - lq08 every command copies 48 bytes first (-EFAULT) [LQ2] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 28 - lq09 name[31] forced to NUL, 32-byte compare [LQ2 LQ3] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 29 - lq10 empty name hits the first all-zero entry [LQ3 PartIII-9] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 30 - lq11 state page: mmap offset 0x12345000, 1 shared page, words 0/1/0 [LQ5 LQ6] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 31 - lq12 queue mmap length must equal round_up(e_sz*e_cnt+0x40, 4096) [LQ5] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 32 - lq13 mmap at an invalid page offset -EINVAL [LQ5 PartII-7] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 33 - lq14 queue memory: +0 wr_idx, elements from +0x40 [LQ9] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 34 - lq15 DESTROY (0x6c03) clears the table entry; miss -EINVAL [LQ2] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 35 - lq16 AP queue: index 128+i, AP table searched before the COPRO table [LQ3 LQ4 LQ8] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 36 - lq17 offline/online: /dev/lq removed and back, state +4, user_count cleared [LQ10 LQ1 LQ6] # SKIP prereq: /dev/lq not online (lq01)
+    +ok 37 - lq18 stall: every ioctl and queue mmap -EBUSY, state +8 [LQ2 LQ5 LQ6] # SKIP prereq: /dev/lq not online (lq01)
+     ok 38 - lq19 exported lq_* kernel API [LQ11] # SKIP kernel-internal ABI (exported literpc_* / lq_* symbols): not observable from user space
+     ok 39 - lq20 29-byte AP-instance reply rejected without a crash [LQ8 trap] # SKIP panic trap for the stock modules (p0-feasibility.md 3.5): clean-room stack only (--traps forces)
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+DIFFERENT (info only, not counted): 14 lines
+    < kernel=6.12.58-android16-6-maybe-dirty-4k
+    < stack=stock
+    < cmdline_ut=psl.ut.wait=150 psl.ut.variant=static psl.ut.strace=1 
+    > kernel=6.12.58-stageb
+    > stack=none
+    > cmdline_ut=psl.ut.wait=30 psl.ut.variant=static psl.ut.strace=1 
+    < control=/sys/kernel/debug/psl_copro_testctl/stall
+    < control=/sys/kernel/debug/copro_litequeue/state
+    < module=psl_copro_testctl
+    < module=copro_pcie
+    < module=copro_liteipc
+    < module=copro_virtio
+    < module=copro_literpc
+    < module=copro_litequeue
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+    info lq17-online#1 a 76739 ms (not in b)
+    BAD prereq#1 a 76199 ms b 30041 ms
+
+--- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
+MISSING transcript: a='' b=''
+
+--- summary
+boot             ok / ok
+stdout           DIFFERENT (90 lines)
+exit code        n/a
+payload_rc       DIFFERENT (2 lines)
+strace           n/a
+abi results      DIFFERENT (66 lines)
+cli              n/a
+test_host        n/a
+env (info)       DIFFERENT (not counted; devnodes: a '' b '')
+latency          OUT OF BOUND (1 of 1 values)
+transcript       MISSING
+verdict: FAIL
+# PASS (exit 1)
+
+######## expect exit 0: real: bring-up serial logs (PAYLOAD section + transcript from the [bringup] line), P1-0 baseline vs rerun
+# compare.sh logs/p1-infra-p10-baseline.log logs/p1-infra-p10-baseline-b.log
+=== difftest compare 2026-12-11T11:15:58Z
+A: run=logs/p1-infra-p10-baseline.log
+   serial log: logs/p1-infra-p10-baseline.log
+   transcript: logs/p1-infra-p10-baseline.transcript
+B: run=logs/p1-infra-p10-baseline-b.log
+   serial log: logs/p1-infra-p10-baseline-b.log
+   transcript: logs/p1-infra-p10-baseline-b.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=13 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 4c60a7c7030f373b; modules expected ?
+b: psl-init: done: modules ok=13 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; qemu 4c60a7c7030f373b; modules expected ?
+
+--- 2. userspace stdout
+a: logs/p1-infra-p10-baseline.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+b: logs/p1-infra-p10-baseline-b.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+IDENTICAL (42 lines)
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 3b. payload exit status (psl-init payload_rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+not present in either run
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+IDENTICAL
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+no wait values in either run
+
+--- 6. device transcript (tdiff semantic, N12 batching tolerance (O-2))
+    a: logs/p1-infra-p10-baseline.transcript (v2, 816 lines, no __END__ marker)
+    b: logs/p1-infra-p10-baseline-b.transcript (v2, 816 lines, no __END__ marker)
+    mode: semantic; allow-list: qemu/test/tdiff-allow.txt (4 entries); X: compare
+    === summary
+    streams: 2 compared, 2 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 6, b 6 unique records, 0 differ
+    regs: identical (8 records)
+    counts: 1 keys, 1 identical, 0 allow-listed, 0 within batching tolerance, 0 different (link cycles a 1, b 1)
+    N16: a55 path a=none b=none
+    allow-list: 0 entries used, 4 unused
+      unused line 41: record regs.mbx '^A reg c(4|12|20|28|36|44|52|60)\.DSET W=\d+ R=\d+$' side=a reason="stock iATU clear loop: regions 24-31 alias the store-only mailbox DSET registers" ref="device-spec §3.3, §5.2; docs/p3-reference.md"
+      unused line 49: count pci 'msi v=22' side=a delta=1/cycle reason="D6: tx-ack of the register-mode LiteQueue AP-instance command (stock), ring mode on b/c" ref="device-spec §5.3, §5.5, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 50: count ipc.d4c2 ipc-ack side=a delta=1/cycle reason="D6: SEND=2 acknowledgement of the register-mode reply to the AP-instance command (stock)" ref="device-spec §5.3, §14.3 N8; docs/driver-plan.md 4.2; docs/p3-diff.md"
+      unused line 53: count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="stock acknowledges (4,0) once at domain-4 start-up with nothing posted" ref="device-spec §5.3, §14.3 N7"
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             189      189
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      358      358
+      N12 ipc-ack                                                 1        1
+      N13 collapsed repeat                                       50       50
+      N7 msi-mask                                               100      100
+      N7 store-only access (summarised)                          24       24
+      N7 store-only register (regs info, not compared)            8        8
+      iatu-synthesised                                            9        9
+      ipc-synthesised                                            52       52
+      lqtbl read (decoded by lq events)                         128      128
+    verdict: IDENTICAL
+
+--- summary
+boot             ok / ok
+stdout           IDENTICAL
+exit code        n/a
+payload_rc       IDENTICAL
+strace           n/a
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       IDENTICAL
+latency          n/a
+transcript       IDENTICAL (streams: 2 compared, 2 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: PASS
+# PASS (exit 0)
+# --out report: /private/tmp/claude-501/s/068117932929/scratchpad/crout/report.txt (96 lines)
+
+# verdict: PASS

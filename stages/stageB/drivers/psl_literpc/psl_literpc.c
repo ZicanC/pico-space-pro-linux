@@ -1266,13 +1266,19 @@ static int psl_lrpc_probe(struct rpmsg_device *rpdev)
 	if (ret)
 		goto err;
 
+	/*
+	 * ctrl_lock across both: a CREATE through the new node waits until
+	 * the name-service endpoint exists, so it is always literpc<first>.
+	 */
+	mutex_lock(&ctrl->ctrl_lock);
 	ret = cdev_device_add(&ctrl->cdev, dev);
-	if (ret)
+	if (ret) {
+		mutex_unlock(&ctrl->ctrl_lock);
 		goto err;
+	}
 
 	dev_set_drvdata(&rpdev->dev, ctrl);
 
-	mutex_lock(&ctrl->ctrl_lock);
 	psl_lrpc_ns_create(ctrl);	/* failure is reported, not fatal */
 	mutex_unlock(&ctrl->ctrl_lock);
 

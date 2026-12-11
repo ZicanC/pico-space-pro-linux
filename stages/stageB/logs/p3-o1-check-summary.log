@@ -1,0 +1,121 @@
+# o1-check (independent skeptic of o1-fix) evidence summary 2026-12-11T11:03:55Z
+# scripts: out/o1-check/scripts/{run-o1check.sh,run-o1check-inj2.sh,run-e2e.sh,p3-cmp-check.sh,ref-a-run-chk.sh,run-c-chk.sh,o1chk-inject.sh(v2),o1chk-inject-v1.sh,abi-tests-wrapper.sh}
+# binaries: out/o1-check/bin (abi-tests.old 0ef97d80 = pre-fix frozen, abi-tests.new fe8f3f12, abi-tests-o1diag fbb59505; all three rebuilt bit-identically from source: logs/p3-o1-check-rebuild.log)
+
+== 1. root cause: exact reproductions on b-debug (logs/p3-o1-check-debug-repro.log)
+  # o1-check: fresh debug-kernel runs vs earlier run dirs (serial without '# ' header and [bringup] trailer; raw transcript)
+  out/o1-check/runs/D1-old-debug vs out/p3/o1/repro: serial IDENTICAL, transcript IDENTICAL, initramfs sha256 60d2aedda4ed22d5 / sha256 60d2aedda4ed22d5
+  out/o1-check/runs/D1-old-debug vs out/p3/o1/before-fix/b/abi-disruptive-debug: serial IDENTICAL, transcript IDENTICAL, initramfs sha256 60d2aedda4ed22d5 / sha256 60d2aedda4ed22d5
+  out/o1-check/runs/D3-new-debug vs out/p3/b/abi-disruptive-debug: serial IDENTICAL, transcript IDENTICAL, initramfs sha256 3cdc78817cf9803a / sha256 3cdc78817cf9803a
+  out/o1-check/runs/D3-new-debug vs out/p3/b/abi-disruptive-debug/rerun: serial IDENTICAL, transcript IDENTICAL, initramfs sha256 3cdc78817cf9803a / sha256 3cdc78817cf9803a
+  out/o1-check/runs/D2-diag-o1immw-debug vs out/p3/o1/runs/o1immw: serial IDENTICAL, transcript IDENTICAL, initramfs sha256 25184694780e6dc9 / sha256 25184694780e6dc9
+  D1 old binary, matrix recipe:
+    abi: exit status 1 (38 ok, 1 not ok, 5 skip)
+    #   FAIL (line 1051) r == 0 && ept_open(&e, O_NONBLOCK) >= 0: create/open
+    not ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4]
+  D3 new binary, matrix recipe:
+    abi: exit status 0 (39 ok, 0 not ok, 5 skip)
+  D2 diag (old source + trace), --o1early=imm:
+    # o1: 35.110326 [293] private open of /dev/literpc2 through /tmp/o1node-293 (244:3) -> -1 Invalid argument
+    # o1: 35.979291 [302] pre-open /dev/literpc_ctrl0 node=244:0 sysfs=244:0
+    # o1: 35.979667 [302] open /dev/literpc_ctrl0 -> 4 OK
+    # o1: 40.475436 [302] early probe (immediately after sysfs ctrl is back): start
+    # o1: 40.482820 [302] pre-open /dev/literpc_ctrl0 node=absent(No such file or directory) sysfs=244:0  MISMATCH
+    # o1: 40.493428 [302] open /dev/literpc_ctrl0 -> -1 No such file or directory
+    # o1: 40.500218 [302] after-failed-open /dev/literpc_ctrl0 node=absent(No such file or directory) sysfs=244:0  MISMATCH
+    # o1: 40.525641 [302] private open of /dev/literpc_ctrl0 through /tmp/o1node-302 (244:0) -> 4 OK
+  failing run's own end state (no leaked lr18 endpoint => CREATE never created a device):
+    dev-nodes: /dev/literpc0
+    dev-nodes: /dev/literpc_ctrl0
+  transcript: first a2v message after lr16 in the failing run uses raw=0x400 (no lr18 endpoint ever opened):
+
+== 2. widened window: guest injector SIGSTOPs the resident 'mdev -d' after the lr16 remove and SIGCONTs it 1 s after sysfs literpc_ctrl0 is back (v2 injector)
+  V1-old-delay1000:
+    abi: exit status 1 (22 ok, 17 not ok, 6 skip)
+    #   FAIL (line 1051) r == 0 && ept_open(&e, O_NONBLOCK) >= 0: create/open
+    not ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4]
+  V1d-old-delay1000-debug:
+    abi: exit status 1 (22 ok, 17 not ok, 6 skip)
+    #   FAIL (line 1051) r == 0 && ept_open(&e, O_NONBLOCK) >= 0: create/open
+    not ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4]
+  V2-diag-delay1000:
+    abi: exit status 1 (34 ok, 5 not ok, 6 skip)
+    #   FAIL (line 1448) r == 0 && ept_open(&e, O_NONBLOCK) >= 0: create/open
+    not ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4]
+  V3-new-delay1000:
+    abi: exit status 0 (39 ok, 0 not ok, 5 skip)
+  V3d-new-delay1000-debug:
+    abi: exit status 0 (39 ok, 0 not ok, 5 skip)
+  W1d-old-delay1000-debug:
+    abi: exit status 1 (22 ok, 17 not ok, 6 skip)
+    #   FAIL (line 1051) r == 0 && ept_open(&e, O_NONBLOCK) >= 0: create/open
+    not ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4]
+  W3d-new-delay1000-debug:
+    abi: exit status 0 (39 ok, 0 not ok, 5 skip)
+  V2 (diag, old source) trace at the real lr18 call site:
+    # o1: 4.259459 [623] lr18-start /dev/literpc_ctrl0 node=absent(No such file or directory) sysfs=244:0  MISMATCH
+    # o1: 4.259619 [623] open /dev/literpc_ctrl0 -> -1 No such file or directory
+    # o1: 4.259816 [623] private open of /dev/literpc_ctrl0 through /tmp/o1node-623 (244:0) -> 3 OK
+    # o1: 4.259830 [623] ept_new abi-623-lr18-1: CREATE -> -2 No such file or directory
+    # o1: 4.259841 [623] lr18: create/open failed: ept_new r=-2 (No such file or directory) id=-1
+    # o1: 4.262891 [632] open /dev/literpc_ctrl0 -> -1 No such file or directory
+
+== 3. negative cases (the new waits must not hide a missing node or a wrong major:minor)
+  unit test (container, root): logs/p3-o1-check-unit-waitdevnode.log -> summary: 15 PASS, 0 FAIL
+  M1-new-stuck:
+    [   19.262655][  T262] o1chk: SIGCONT mdev (81)
+    abi: exit status 1 (38 ok, 1 not ok, 5 skip)
+    #   FAIL (line 1183) wait_devnode(dp, p, DEVNODE_WAIT_MS) == 0: /dev/literpc_ctrl0 not created with the number of /sys/class/literpc/literpc_ctrl0/dev within 10 s
+    not ok 16 - lr16 channel removal destroys all endpoint devices (PCI remove/rescan) [LR12]
+  M2-new-wrongnum:
+    [    4.262625][  T262] o1chk: mknod /dev/literpc_ctrl0 c 1 3 -> crw-r--r--    1 0        0           1,   3 Jan  1 00:00 /dev/literpc_ctrl0
+    [   19.264722][  T262] o1chk: SIGCONT mdev (81)
+    abi: exit status 1 (33 ok, 6 not ok, 6 skip)
+    #   FAIL (line 1183) wait_devnode(dp, p, DEVNODE_WAIT_MS) == 0: /dev/literpc_ctrl0 not created with the number of /sys/class/literpc/literpc_ctrl0/dev within 10 s
+    not ok 16 - lr16 channel removal destroys all endpoint devices (PCI remove/rescan) [LR12]
+    not ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4]
+  M3-old-wrongnum:
+    [    4.287292][  T263] o1chk: mknod /dev/literpc_ctrl0 c 1 3 -> crw-r--r--    1 0        0           1,   3 Jan  1 00:00 /dev/literpc_ctrl0
+    abi: exit status 1 (21 ok, 18 not ok, 6 skip)
+    not ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4]
+  v1 injector runs W1-W3/N1-N3 (base) triggered at the initial bring-up, not at lr16 (abi-tests starts before literpc_ctrl0 exists on the base kernel): superseded by V*/M*; N2/N3 show a wrong-number control node is caught by lr01 in both binaries
+  N2-new-wrongnum: not ok 1 - lr01 control device, class, device/name [LR1]
+  N3-old-wrongnum: not ok 1 - lr01 control device, class, device/name [LR1]
+
+== 4. matrix after the change (copy of difftest/p3-fix.sh, outputs redirected): logs/p3-o1-check-matrix.log
+  abi-exhaustive         a-b    FAIL (DIFFERENT (2 difference(s); st) FAIL      DIFFERENT (2 difference( DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+  abi-exhaustive         a-c    PASS (IDENTICAL (streams: 12 compare) FAIL      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+  abi-exhaustive         b-c    PASS (IDENTICAL (streams: 12 compare) PASS      IDENTICAL                DETERMINISTIC/DETERMINISTIC/DETERMINISTIC
+  overall: FAIL
+  semantic PASS: 26/27; identical to o1-fix logs/p3-fix-summary.log except the header line
+  before the fix (out/p3/o1/before-fix, logs/p3-o1-check-o2-beforefix.log):
+    before-fix a-b rc=0 verdict: PASS |       N12 kick                                                   50       50
+    before-fix a-c rc=0 verdict: PASS |       N12 kick                                                   50       50
+    before-fix b-c rc=0 verdict: PASS |       N12 kick                                                   50       50
+    a before: 26 after: 26
+    b before: 26 after: 25
+    c before: 26 after: 26
+  tdiff --batch-tolerance on the fresh e2e runs: verdict: IDENTICAL
+
+== 5. end-to-end spot check abi-exhaustive a/b/c (logs/p3-o1-check-e2e-abi-exhaustive-summary.log)
+  ## fresh run vs o1-fix run dir (serial without '# ' header / [bringup] trailer, raw transcript, results)
+  a: verdict PASS; serial IDENTICAL; transcript IDENTICAL; abi.results=same abi.tap=same abi.rc=same env.txt=same; vq0 kicks 26
+  b: verdict PASS; serial IDENTICAL; transcript IDENTICAL; abi.results=same abi.tap=same abi.rc=same env.txt=same; vq0 kicks 25
+  c: verdict PASS; serial IDENTICAL; transcript IDENTICAL; abi.results=same abi.tap=same abi.rc=same env.txt=same; vq0 kicks 26
+  ## compare.sh on the fresh runs
+  a-b: rc=1 verdict: FAIL | transcript       DIFFERENT (2 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+            N12 kick                                                   50       49   *
+            N12 kick word (ipc-tx on the kick ring)                    50       49   *
+  a-c: rc=0 verdict: PASS | transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+            N12 kick                                                   50       50
+            N12 kick word (ipc-tx on the kick ring)                    50       50
+  b-c: rc=0 verdict: PASS | transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+            N12 kick                                                   49       50   *
+            N12 kick word (ipc-tx on the kick ring)                    49       50   *
+  # e2e abi-exhaustive end 2026-12-11T11:01:12Z
+
+== addendum to 1: transcript (raw AP endpoint address of the first create-queue sim_ctl message after lr16)
+  D1-old-debug: raw=0x400; lr18 echo present: 0
+  D3-new-debug: raw=0x402; lr18 echo present: 1
+  (failing run: raw=0x400 reused, no lr18 traffic -> no lr18 endpoint was ever opened; passing run: lr18 used 0x400/0x401)
+  driver facts (drivers/psl_literpc/psl_literpc.c): ctrl open cannot fail (psl_lrpc_ctrldev_open); rpdev is set before cdev_device_add and ctrl_lock is held across cdev_device_add + name-service creation (psl_lrpc_probe); endpoint devices survive close ('the device stays', psl_lrpc_eptdev_release) -> a CREATE that succeeded would have left literpc1 in the end state

@@ -93,7 +93,7 @@
 
 ## 不需要硬件、P1/P2 自己能回答的问题
 
-这些是 P0 留下的**仿真内**未决项（评审后更新；状态以日志为准）：
+这些是 P0 留下的**仿真内**未决项（评审后更新；状态以日志为准）。（finalize 注，P1–P3 之后的状态：第 4、10 条已回答——`docs/p3-reference.md` §6 的 14.3 验收，smp1 icount / smp2 icount / smp2 非 icount 语义相同；第 7 条：icount 运行中 0xa55 走中断路径（`docs/p1-merge.md` §4.1）；第 5 条：常驻 `mdev -d` 能建出节点（全部 P3 运行），但它的异步性是开放项 O-1 的主要假设（`docs/p3-fixes.md` §4 第 9 条）；第 9 条（挂起）在 P3 范围外，未回答；其余各条以 P1 各报告为准。本节保留 P0 原文。）
 1. ~~原厂内核 + ITS 上 `pci_alloc_irq_vectors(pdev, 32, 32, PCI_IRQ_MSI)` 能否成功~~ → **能**（MME = 5，拓扑 0 与拓扑 2）【确认】`logs/critic-emu-p10-noicount.log`、`-p10-topo2-icount.log`。
 2. ~~带桩的 copro_pcie 完整 probe~~ → **通过**：`assigned reserved memory node copro_mem_region`、`copro_pci_wakeup` / `hmd_wakeup_irq` 挂在 PL061、无 `qcom,iommu-group` 时只打印 `pdev device of_node is NULL!`（正常现象）【确认】同上。
 3. `register_virtio_device` 在原厂内核上是否同步触发 VRB probe（copro_virtio 的 5 s 轮询依赖它）——P1-4 回答。

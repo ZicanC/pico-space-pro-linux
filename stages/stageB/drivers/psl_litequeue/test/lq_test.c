@@ -519,8 +519,8 @@ static int test_basic(int strict)
 	check(ret == 0 && all_zero(DBG "test_ap", 1 * ENTRY, ENTRY), "DESTROY Dup clears AP entry 1");
 	ret = lq_cmd(fd, LQ_OPEN, "Dup", &out, &err);
 	check(ret == 2L << 12 && out.e_cnt == 4, "OPEN Dup now finds COPRO entry 2 (ret %#lx)", ret);
-	r = read_file(DBG "copro_table", buf, sizeof(buf));
-	check(r > 0 && strstr(buf, "name=TestQueue"), "debugfs copro_table lists TestQueue");
+	r = read_file(DBG "tbl_copro", buf, sizeof(buf));
+	check(r > 0 && strstr(buf, "name=TestQueue"), "debugfs tbl_copro lists TestQueue");
 
 	/* ----------------------------------------------------------- mmap */
 	tq = map(fd, 0x1000, 0 << 12, &err);
@@ -615,7 +615,7 @@ static int test_basic(int strict)
 	r = write_file(DBG_LINK, "offline");
 	dt = now() - t0;
 	check(r == 0 && g_state[1] == 0, "copro_litequeue/state (symlink) offline -> +4 = 0 (r %d)", r);
-	check(dt > 9.5 && dt < 13.0, "offline waited for the user count (%.2f s; 499 x msleep(20), HZ 250)", dt);
+	check(dt > 9.5 && dt < 13.0, "offline waited for the user count (%.2f s; about 10 s in 20 ms steps)", dt);
 	check(g_state[3] == 2, "user count untouched by offline (%u)", g_state[3]);
 	read_file(DBG "state", buf, sizeof(buf));
 	check(!strcmp(buf, "offline\n"), "debugfs state reads offline");

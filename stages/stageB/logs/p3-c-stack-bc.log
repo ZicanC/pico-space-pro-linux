@@ -1,0 +1,53 @@
+# p3-c life-cycle (stack payload) b vs c, 2026-12-11T05:13:04Z
+# b: out/p3/c/b-recheck/stack (drivers/test/p3/run-b.sh --log-prefix p3-c-b --out out/p3/c/b-recheck/stack stack; logs/p3-c-b-stack.log)
+# c: out/p3/c/stack (+ rerun/; drivers/test/p3/final-c.sh --log-prefix p3-c-extra stack; logs/p3-c-extra-run-stack[-rep2].log)
+## results
+logs/p3-bringup-b-stack.log: start bdf=0000:00:02.0 cycles=3 kernel=6.12.58-stageb | p3b: RESULT pass=114 fail=0 | [bringup] verdict=PASS
+logs/p3-c-b-stack.log: start bdf=0000:00:02.0 cycles=3 kernel=6.12.58-stageb vrb=psl_virtio_rpmsg_bus | p3b: RESULT pass=114 fail=0 | [bringup] verdict=PASS
+logs/p3-c-extra-run-stack.log: start bdf=0000:00:02.0 cycles=3 kernel=6.12.58-android16-6-maybe-dirty-4k vrb=virtio_rpmsg_bus | p3b: RESULT pass=114 fail=0 | [bringup] verdict=PASS
+logs/p3-c-extra-run-stack-rep2.log: start bdf=0000:00:02.0 cycles=3 kernel=6.12.58-android16-6-maybe-dirty-4k vrb=virtio_rpmsg_bus | p3b: RESULT pass=114 fail=0 | [bringup] verdict=PASS
+## payload stdout (p3b lines): bringup-b original stack run vs b re-run with the VRB-auto-detect payload
+IDENTICAL (except the start line's kernel=/vrb= fields)
+## payload stdout (p3b lines): b vs c
+1c1
+< p3b: start bdf=0000:00:02.0 cycles=3 kernel=6.12.58-stageb vrb=psl_virtio_rpmsg_bus
+---
+> p3b: start bdf=0000:00:02.0 cycles=3 kernel=6.12.58-android16-6-maybe-dirty-4k vrb=virtio_rpmsg_bus
+15c15
+< p3b:   lqinfo: ap_dma=0x00000000b9b00000
+---
+> p3b:   lqinfo: ap_dma=0x00000000bdd00000
+125c125
+< p3b:   abi: # info: abi-tests kernel=6.12.58-stageb stack=psl traps=on disruptive=1 exhaustive=1
+---
+> p3b:   abi: # info: abi-tests kernel=6.12.58-android16-6-maybe-dirty-4k stack=psl traps=on disruptive=1 exhaustive=1
+## compare.sh --pair b-c (cut at the scenario's echo __END__ in step 1): logs/p3-c-cmp-b-c-stack.log
+--- summary (b-c)
+boot             ok / ok
+stdout           DIFFERENT (6 lines)
+exit code        n/a
+strace           n/a
+abi results      n/a
+cli              n/a
+test_host        n/a
+env (info)       IDENTICAL
+transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: FAIL
+## tdiff --semantic --no-cut (whole life cycle): out/p3/c/cmp/b-c/stack/semantic-nocut.txt
+--- stream rpmsg.v0x0: DIFFERENT (a 114 records, b 114 records, 64 changed)
+--- stream rpmsg.v0x406: DIFFERENT (a 60 records, b 60 records, 32 changed)
+--- stream rpmsg.v0x410: DIFFERENT (a 62 records, b 62 records, 16 changed)
+X: a 1, b 1 unique records, 0 differ
+verdict: DIFFERENT (112 difference(s))
+## p3-rawcat --no-cut: out/p3/c/cmp/b-c/stack/rawcat-nocut.txt
+a: out/p3/c/b-recheck/stack/stack.transcript (7438 raw records, no __END__)
+b: out/p3/c/stack/stack.transcript (7438 raw records, no __END__)
+aligned equal records: 7251; changed: a 187, b 187
+category          a-only  b-only   moved   seqno    addr  description
+rsc-write              0       0       0       0      45  resource-table writes
+mbox-access           14      14       0       0       0  mailbox SEND / DR register accesses
+rpmsg                  0       0       4     124       0  rpmsg / LiteRPC messages
+TOTAL                 14      14       4     124      45
+examples (first 2 per side):
+## raw no-cut changed lines after masking the LiteRPC seqno byte, sha= and DMA address values
+IDENTICAL multisets (187 changed lines per side): b and c differ only in seqno and DMA addresses over the whole life cycle

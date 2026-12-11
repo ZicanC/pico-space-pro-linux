@@ -505,6 +505,30 @@ class SharedFilesTest(unittest.TestCase):
         st["overlay"] = {"snapshot": True, "backing_host": str(snap / "gone.ext4")}
         with self.assertRaises(C.PslError):
             emu.check_rootfs("i", st, art)                 # 快照不见了：拒绝
+        st["overlay"] = {"snapshot": True, "backing_host": str(snap / "rootfs-old.ext4")}
+        emu.check_rootfs("i", st, dict(art, rootfs=dict(art["rootfs"], sha256=None)))   # stageA 重建中：只提示
+
+    def test_existing_snapshot_instance_does_not_need_stagea_rootfs(self):
+        sa = Path(self.tmp.name) / "stageA"
+        (sa / "kernel").mkdir(parents=True)
+        (sa / "initramfs").mkdir()
+        (sa / "rootfs").mkdir()
+        paths = {"kernel": sa / "kernel" / "Image", "kernel_modules": sa / "kernel" / "modules",
+                 "initramfs": sa / "initramfs" / "initramfs.img", "initramfs_sums": sa / "initramfs" / "SHA256SUMS",
+                 "rootfs_ext4": sa / "rootfs" / "psl-rootfs-aarch64.ext4", "rootfs_sums": sa / "rootfs" / "SHA256SUMS"}
+        paths["kernel"].write_bytes(b"k")
+        paths["initramfs"].write_bytes(b"i")
+        paths["rootfs_ext4"].write_bytes(b"r")
+        paths["rootfs_sums"].write_text("")                    # stageA 重建中：SHA256SUMS 被截断
+        be = {"name": "t"}
+        with mock.patch.object(C, "stagea_paths", lambda: paths):
+            with self.assertRaises(C.PslError):
+                emu.locate_artefacts(be)                       # 新实例需要它：拒绝
+            art = emu.locate_artefacts(be, need_rootfs=False)  # 已有快照的实例：不需要
+            self.assertIsNone(art["rootfs"]["sha256"])
+            paths["rootfs_sums"].unlink()
+            paths["rootfs_ext4"].unlink()
+            self.assertIsNone(emu.locate_artefacts(be, need_rootfs=False)["rootfs"]["sha256"])
         rec = {"base": {"kernel": {"sha256": "a" * 64}, "initramfs": {"sha256": "b" * 64}}}
         cur = {"kernel": {"sha256": "a" * 64}, "initramfs": {"sha256": "c" * 64}}
         with self.assertRaises(C.PslError):
@@ -513,7 +537,131 @@ class SharedFilesTest(unittest.TestCase):
         self.assertEqual(emu.check_base("i", rec, dict(cur, initramfs={"sha256": "b" * 64})), [])
 
 
+def fake_stagea_paths(root):
+    """最小的假 stageA（内核、initramfs、rootfs ext4 和它的 SHA256SUMS），stagea_paths() 的格式。"""
+    sa = Path(root) / "stageA"
+    for sub in ("kernel", "initramfs", "rootfs"):
+        (sa / sub).mkdir(parents=True, exist_ok=True)
+    paths = {"kernel": sa / "kernel" / "Image", "kernel_modules": sa / "kernel" / "modules",
+             "initramfs": sa / "initramfs" / "initramfs.img", "initramfs_sums": sa / "initramfs" / "SHA256SUMS",
+             "rootfs_ext4": sa / "rootfs" / "psl-rootfs-aarch64.ext4", "rootfs_sums": sa / "rootfs" / "SHA256SUMS"}
+    paths["kernel"].write_bytes(b"k")
+    paths["initramfs"].write_bytes(b"i")
+    paths["rootfs_ext4"].write_bytes(b"r")
+    return paths
+
+
+class BaseChangesTest(unittest.TestCase):
+    """_base_changes（psl emu status 的“stageA 产物变了没有”）：有 rootfs 快照的实例不需要 stageA 现在的 rootfs
+    （stageA 正在重建、SHA256SUMS 暂时没有 rootfs 的记录也不算 missing）；直接用 stageA ext4 的实例需要。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.paths = fake_stagea_paths(self.tmp.name)
+        self.paths["rootfs_sums"].write_text("")                   # stageA 重建中：SHA256SUMS 被截断
+        self.p = mock.patch.object(C, "stagea_paths", lambda: self.paths)
+        self.p.start()
+        self.st = {"backend_descriptor": {"name": "t"}, "overlay": {"snapshot": True},
+                   "base": {"kernel": {"sha256": emu._sha(b"k")}, "initramfs": {"sha256": emu._sha(b"i")},
+                            "rootfs": {"sha256": "o" * 64}}}
+
+    def tearDown(self):
+        self.p.stop()
+        self.tmp.cleanup()
+
+    def test_snapshot_instance_does_not_need_stagea_rootfs(self):
+        self.assertEqual(emu._base_changes(self.st), [])
+        self.paths["kernel"].write_bytes(b"k2")
+        self.assertEqual(emu._base_changes(self.st), ["kernel"])
+        # rootfs 也有记录了、而且变了：照样报告（status 只提示，快照实例不受影响）
+        self.paths["rootfs_sums"].write_text("%s  psl-rootfs-aarch64.ext4\n" % ("n" * 64))
+        self.assertEqual(emu._base_changes(self.st), ["rootfs", "kernel"])
+
+    def test_instance_on_stagea_ext4_needs_its_record(self):
+        st = dict(self.st, overlay={"snapshot": False})
+        self.assertEqual(emu._base_changes(st), ["missing"])
+        self.assertEqual(emu._base_changes(dict(st, overlay=None)), ["missing"])
+        self.paths["rootfs_sums"].write_text("%s  psl-rootfs-aarch64.ext4\n" % ("o" * 64))
+        self.assertEqual(emu._base_changes(st), [])
+        self.assertEqual(emu._base_changes({"base": {}}), [])
+
+
+class StartNeedRootfsTest(unittest.TestCase):
+    """_start 把 need_rootfs 传给 locate_artefacts：已有可用 rootfs 快照的实例不需要 stageA 现在的 rootfs（stageA
+    正在重建时也能启动），新实例和没有快照的实例需要。只跑到 locate_artefacts 为止：docker、端口、密钥都换成假的
+    （真去调 docker 就报错）。"""
+
+    class Reached(Exception):
+        pass
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / "emu"
+        (self.root / "_base").mkdir(parents=True)
+        self.calls = []
+
+        def locate(be, need_rootfs=True):
+            self.calls.append(need_rootfs)
+            raise self.Reached()
+        no_docker = AssertionError("这个测试不应调用 docker / 外部命令")
+        self.stack = contextlib.ExitStack()
+        for attr, sub in (("STATE_ROOT", ""), ("BASE_DIR", "_base"), ("CACHE_DIR", "_cache"), ("LOCK_DIR", "_lock")):
+            self.stack.enter_context(mock.patch.object(emu, attr, self.root / sub if sub else self.root))
+        self.stack.enter_context(quiet())
+        for obj, attr, kw in ((C, "docker", {"side_effect": no_docker}), (C, "run", {"side_effect": no_docker}),
+                              (C, "container_state", {"return_value": None}), (C, "port_open", {"return_value": False}),
+                              (C, "disk_free_gib", {"return_value": 100.0}),
+                              (C, "ensure_network", {"return_value": "psl-net"}),
+                              (C, "ensure_dev_key", {"return_value": (Path("/k"), Path("/k.pub"))}),
+                              (emu, "ensure_image", {"return_value": None}),
+                              (emu, "default_backend", {"return_value": "t"}),
+                              (emu, "load_backend", {"return_value": {"name": "t", "available": True}}),
+                              (emu, "locate_artefacts", {"side_effect": locate})):
+            self.stack.enter_context(mock.patch.object(obj, attr, **kw))
+
+    def tearDown(self):
+        self.stack.close()
+        self.tmp.cleanup()
+
+    def need_rootfs(self, overlay=None, qcow2=True):
+        d = self.root / "i1"
+        if overlay is not None or qcow2:
+            d.mkdir(exist_ok=True)
+            (d / "emu.json").write_text(json.dumps({"backend": "t", "overlay": overlay} if overlay else {"backend": "t"}))
+            if qcow2:
+                (d / "root.qcow2").write_bytes(qcow2_header("/base/rootfs-aaaa.ext4"))
+        with self.assertRaises(self.Reached):
+            emu._start("i1", None, None, None, None, None, 60, False, False)
+        self.assertEqual(len(self.calls), 1)
+        return self.calls.pop()
+
+    def test_new_instance_needs_stagea_rootfs(self):
+        self.assertIs(self.need_rootfs(qcow2=False), True)
+        self.assertFalse((self.root / "i1").exists(), "locate_artefacts 之前不建实例目录")
+
+    def test_existing_snapshot_instance_does_not(self):
+        snap = self.root / "_base" / "rootfs-aaaa.ext4"
+        snap.write_text("snapshot")
+        self.assertIs(self.need_rootfs({"snapshot": True, "backing_host": str(snap)}), False)
+
+    def test_unusable_snapshot_or_no_snapshot_needs_it(self):
+        gone = str(self.root / "_base" / "rootfs-gone.ext4")
+        self.assertIs(self.need_rootfs({"snapshot": True, "backing_host": gone}), True)       # 快照文件不见了
+        snap = self.root / "_base" / "rootfs-aaaa.ext4"
+        snap.write_text("snapshot")
+        self.assertIs(self.need_rootfs({"snapshot": False, "backing_host": str(snap)}), True)  # 后备就是 stageA 的 ext4
+        (self.root / "i1" / "root.qcow2").unlink()
+        self.assertIs(self.need_rootfs({"snapshot": True, "backing_host": str(snap)}, qcow2=False), True)  # 没有覆盖层
+
+
 class LockTest(unittest.TestCase):
+    def test_lock_timeout_env_is_parsed_lazily(self):
+        with quiet():
+            for raw, want in (("", 1800.0), ("30", 30.0), ("0.5", 0.5), ("30s", 1800.0), ("-1", 1800.0),
+                              ("nan", 1800.0), ("inf", 1800.0)):
+                with mock.patch.dict(os.environ, {"PSL_EMU_LOCK_TIMEOUT": raw}):
+                    self.assertEqual(emu.lock_timeout(), want, raw)
+
     def test_reentrant_and_exclusive(self):
         with tempfile.TemporaryDirectory() as t, quiet():
             path = Path(t) / "_lock" / "x.lock"

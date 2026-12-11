@@ -84,7 +84,12 @@ struct VivianIPC {
 
     bool heartbeat;
     QEMUTimer *hb_timer;
+
+    /* B2a test hooks (P3): kept across link cycles, cleared at QEMU reset */
+    bool hs_reject_armed;           /* x-ipc-hs-reject: next ring info -> {id, 1} */
+    unsigned hs_burst;              /* x-ipc-hs-burst <n>: next request sent n times */
 };
+#define IPC_HS_BURST_MAX    16
 
 static const char *hs_name(VivianHsState st)
 {
@@ -629,7 +634,18 @@ static void hs_send_request(VivianIPC *ipc)
         /* the previous message on (4,2) was not taken yet: do not pile up */
         VLOG_X(s->log, VIVIAN_STREAM_HS, "hs-req-skipped",
                "retry=%u pending=%u", ipc->retry, busy);
+    } else if (ipc->hs_burst > 1) {
+        /* x-ipc-hs-burst: n copies back-to-back in the (4,2) FIFO */
+        unsigned i, n = ipc->hs_burst;
+
+        ipc->hs_burst = 0;
+        VLOG_S(s->log, VIVIAN_STREAM_HS, "hs", "state=req retry=%u burst=%u",
+               ipc->retry, n);
+        for (i = 0; i < n; i++) {
+            hs_post(ipc, 0);
+        }
     } else {
+        ipc->hs_burst = 0;
         VLOG_S(s->log, VIVIAN_STREAM_HS, "hs", "state=req retry=%u",
                ipc->retry);
         hs_post(ipc, 0);
@@ -714,6 +730,14 @@ static void hs_timer_cb(void *opaque)
         hs_send_request(ipc);
         break;
     case VIVIAN_HS_RINGINFO:
+        if (ipc->hs_reject_armed) {
+            /* x-ipc-hs-reject: response {id, 1} = rejection (spec 6.6 H2/H5) */
+            ipc->hs_reject_armed = false;
+            VLOG_S(s->log, VIVIAN_STREAM_HS, "hs", "state=resp reject=1");
+            hs_post(ipc, 1);
+            hs_fail(ipc, "reject-hook");
+            break;
+        }
         /* response {id, 0, ...} (spec 6.6 H3) */
         hs_set(ipc, VIVIAN_HS_RESPONSE);
         VLOG_S(s->log, VIVIAN_STREAM_HS, "hs", "state=resp");
@@ -1076,6 +1100,96 @@ static void hook_state(void *opaque, VivianHookCtx *ctx, const char *args)
                       vivian_ipc_mem_ready(ipc), vivian_ipc_ring_known(ipc));
 }
 
+/*
+ * B2a test hooks (P3, requested by drv-ipc; docs/p3-reference.md 2):
+ *   x-ipc-hs-reject [on|off]   the next valid ring info is answered (after
+ *                              hs-resp-delay) with {0x2223130a, 1} = reject,
+ *                              then H5 ("S hs hs state=resp reject=1",
+ *                              "state=failed why=reject-hook")
+ *   x-ipc-ring-w <c> <w>       DMA-write w into the write index of the V->AP
+ *                              ring of (4,c), c = 0..2 (ring 2c+2, +0x10),
+ *                              then MSI 11+c; the model's own index is kept
+ *                              (reply "ok model-w=0x..", or "no-ring")
+ *   x-ipc-hs-burst <n> [now]   n (2..16) handshake requests back-to-back in
+ *                              the (4,2) FIFO (each one delivered right after
+ *                              the AP's SEND=2): armed for the next request
+ *                              the state machine sends (first or resend), or
+ *                              with "now" immediately in any state, outside
+ *                              the state machine ("S hs hs-inject n= state=";
+ *                              deliberately breaks spec 6.6 rule 4)
+ */
+static void hook_hs_reject(void *opaque, VivianHookCtx *ctx, const char *args)
+{
+    VivianIPC *ipc = opaque;
+
+    if (!*args || !strcmp(args, "on")) {
+        ipc->hs_reject_armed = true;
+    } else if (!strcmp(args, "off")) {
+        ipc->hs_reject_armed = false;
+    } else {
+        vivian_hook_reply(ctx, "usage: x-ipc-hs-reject [on|off]");
+        return;
+    }
+    vivian_hook_reply(ctx, "ok");
+}
+
+static void hook_ring_w(void *opaque, VivianHookCtx *ctx, const char *args)
+{
+    VivianIPC *ipc = opaque;
+    VivianEPState *s = ipc->s;
+    uint64_t v[2];
+
+    if (parse_u64s(args, v, 2) != 2 || v[0] >= IPC_A55_CHANS ||
+        v[1] > UINT32_MAX) {
+        vivian_hook_reply(ctx, "usage: x-ipc-ring-w <chan 0..2> <w>");
+        return;
+    }
+    if (!vivian_ipc_ring_known(ipc) || !vivian_link_is_up(s)) {
+        vivian_hook_reply(ctx, "no-ring");
+        return;
+    }
+    if (!vivian_dma_st32(s, ring_addr(ipc, VIVIAN_IPC_RING_RX(v[0])) + 0x10,
+                         v[1], "ipcbuf")) {
+        vivian_hook_reply(ctx, "dma");
+        return;
+    }
+    vivian_msi(s, VIVIAN_MSI_RX_BASE + v[0]);
+    vivian_hook_reply(ctx, "ok model-w=0x%x", ipc->rx[v[0]].w);
+}
+
+static void hook_hs_burst(void *opaque, VivianHookCtx *ctx, const char *args)
+{
+    VivianIPC *ipc = opaque;
+    VivianEPState *s = ipc->s;
+    unsigned long n;
+    char *end;
+    unsigned i;
+
+    errno = 0;
+    n = strtoul(args, &end, 0);
+    if (end == args || errno || n < 2 || n > IPC_HS_BURST_MAX ||
+        (*end && strcmp(end, " now"))) {
+        vivian_hook_reply(ctx, "usage: x-ipc-hs-burst <2..%u> [now]",
+                          IPC_HS_BURST_MAX);
+        return;
+    }
+    if (!*end) {
+        ipc->hs_burst = n;
+        vivian_hook_reply(ctx, "ok");
+        return;
+    }
+    if (!vivian_link_is_up(s)) {
+        vivian_hook_reply(ctx, "no-link");
+        return;
+    }
+    VLOG_S(s->log, VIVIAN_STREAM_HS, "hs-inject", "n=%lu state=%s", n,
+           hs_name(ipc->hs));
+    for (i = 0; i < n; i++) {
+        hs_post(ipc, 0);
+    }
+    vivian_hook_reply(ctx, "ok");
+}
+
 /* ------------------------------------------------------------ lifecycle */
 
 VivianIPC *vivian_ipc_new(VivianEPState *s)
@@ -1134,6 +1248,15 @@ bool vivian_ipc_realize(VivianIPC *ipc, Error **errp)
                           "x-ipc-notify <word> [coalesce]: test: (4,0) notify");
     vivian_hooks_register(h, "x-ipc-state", hook_state, ipc,
                           "x-ipc-state: test: handshake state");
+    vivian_hooks_register(h, "x-ipc-hs-reject", hook_hs_reject, ipc,
+                          "x-ipc-hs-reject [on|off]: test: reject the next "
+                          "ring info");
+    vivian_hooks_register(h, "x-ipc-ring-w", hook_ring_w, ipc,
+                          "x-ipc-ring-w <c> <w>: test: write the (4,c) ring "
+                          "w index + MSI");
+    vivian_hooks_register(h, "x-ipc-hs-burst", hook_hs_burst, ipc,
+                          "x-ipc-hs-burst <n> [now]: test: n handshake "
+                          "requests back-to-back");
     ipc->realized = true;
     ipc_set_heartbeat(ipc, s->cfg.heartbeat);
     return true;
@@ -1142,6 +1265,8 @@ bool vivian_ipc_realize(VivianIPC *ipc, Error **errp)
 void vivian_ipc_reset(VivianIPC *ipc)
 {
     ipc_cycle_reset(ipc);
+    ipc->hs_reject_armed = false;
+    ipc->hs_burst = 0;
     if (ipc->realized) {
         ipc_set_heartbeat(ipc, ipc->s->cfg.heartbeat);
     }

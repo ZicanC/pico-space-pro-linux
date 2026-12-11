@@ -2,7 +2,7 @@
 /*
  * Vivian co-processor PCIe endpoint model: the device shell (QOM object,
  * properties, link state, MSI, config-space observation, module dispatch).
- * Owner next phase: CORE. Status: IMPLEMENTED (everything declared here).
+ * Owner: CORE. Status: IMPLEMENTED (everything declared here).
  * Specification: docs/device-spec.md sections 1, 1.1, 6.5, 16, 18;
  * interfaces: docs/p1-interfaces.md.
  *

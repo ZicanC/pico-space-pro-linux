@@ -1,0 +1,87 @@
+# p1-bionic: ut-results.py compare out/bionic/runs/scenario-a-tc (vendor, bionic) out/bionic/runs/scenario-a-dl-tc (pico-copro, glibc dl)
+# 2026-12-11T01:18:23Z; qemu: # qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 5bb95c703652c489 built 2026-12-11T00:58:46Z)  icount=1 topo=0 bd
+driver.out     IDENTICAL
+strace.norm    DIFFERENT (194 lines)
+    --- /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/bionic/runs/scenario-a-tc/strace.norm	2026-12-10 20:18:13
+    +++ /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/bionic/runs/scenario-a-dl-tc/strace.norm	2026-12-10 20:18:23
+    @@ -2,62 +2,62 @@
+     openat("/sys/class/literpc/literpc_ctrl0/device/name", 0x80000) = FD
+     read(</sys/class/literpc/literpc_ctrl0/device/name>, "rpmsg_chrdev:A55\n", 127) = 17
+     close(</sys/class/literpc/literpc_ctrl0/device/name>) = 0
+    -openat("/sys/class/literpc/", 0x84000) = FD
+    +openat("/sys/class/literpc/", 0x84800) = FD
+     getdents64(</sys/class/literpc/>) = 120 /* 4 entries */
+    -openat("/sys/class/literpc/literpc_ctrl0/device/name", 0) = FD
+    -read(</sys/class/literpc/literpc_ctrl0/device/name>, "rpmsg_chrdev:A55\n", 32) = 17
+    +openat("/sys/class/literpc/literpc_ctrl0/device/name", 0x80000) = FD
+    +read(</sys/class/literpc/literpc_ctrl0/device/name>, "rpmsg_chrdev:A55\n", 127) = 17
+     close(</sys/class/literpc/literpc_ctrl0/device/name>) = 0
+     close(</sys/class/literpc/>) = 0
+    -openat("/sys/class/literpc/literpc_ctrl0", 0x84000) = FD
+    +openat("/sys/class/literpc/literpc_ctrl0", 0x84800) = FD
+     getdents64(</sys/class/literpc/literpc_ctrl0>) = 320 /* 10 entries */
+    -openat("/sys/class/literpc/literpc_ctrl0/literpc0/ept_name", 0) = FD
+    -read(</sys/class/literpc/literpc_ctrl0/literpc0/ept_name>, "svr-FIXED_ADDR_0\n", 128) = 17
+    +openat("/sys/class/literpc/literpc_ctrl0/literpc0/ept_name", 0x80000) = FD
+    +read(</sys/class/literpc/literpc_ctrl0/literpc0/ept_name>, "svr-FIXED_ADDR_0\n", 135) = 17
+     close(</sys/class/literpc/literpc_ctrl0/literpc0/ept_name>) = 0
+     getdents64(</sys/class/literpc/literpc_ctrl0>) = 0 /* 0 entries */
+     close(</sys/class/literpc/literpc_ctrl0>) = 0
+    -openat("/dev/literpc_ctrl0", 0x2) = FD
+    +openat("/dev/literpc_ctrl0", 0x80002) = FD
+     ioctl(</dev/literpc_ctrl0>, 0x4088b501, PTR) = 0
+    -openat("/sys/class/literpc/literpc_ctrl0", 0x84000) = FD
+    +openat("/sys/class/literpc/literpc_ctrl0", 0x84800) = FD
+     getdents64(</sys/class/literpc/literpc_ctrl0>) = 352 /* 11 entries */
+    -openat("/sys/class/literpc/literpc_ctrl0/literpc0/ept_name", 0) = FD
+    -read(</sys/class/literpc/literpc_ctrl0/literpc0/ept_name>, "svr-FIXED_ADDR_0\n", 128) = 17
+    +openat("/sys/class/literpc/literpc_ctrl0/literpc0/ept_name", 0x80000) = FD
+    +read(</sys/class/literpc/literpc_ctrl0/literpc0/ept_name>, "svr-FIXED_ADDR_0\n", 135) = 17
+     close(</sys/class/literpc/literpc_ctrl0/literpc0/ept_name>) = 0
+    -openat("/sys/class/literpc/literpc_ctrl0/literpc1/ept_name", 0) = FD
+    -read(</sys/class/literpc/literpc_ctrl0/literpc1/ept_name>, "/payload/bin/driver-native-dl-PID-TID-clt-FIXED_ADDR_0-1\n", 128) = 57
+    +openat("/sys/class/literpc/literpc_ctrl0/literpc1/ept_name", 0x80000) = FD
+    +read(</sys/class/literpc/literpc_ctrl0/literpc1/ept_name>, "/payload/bin/driver-native-dl-PID-TID-clt-FIXED_ADDR_0-1\n", 135) = 57
+     close(</sys/class/literpc/literpc_ctrl0/literpc1/ept_name>) = 0
+     close(</sys/class/literpc/literpc_ctrl0>) = 0
+    -openat("/dev/literpc1", 0x2) = FD
+    +openat("/dev/literpc1", 0x80002) = FD
+     close(</dev/literpc_ctrl0>) = 0
+     write(</dev/literpc1>, "\x00\x00\x00\x00\x00\x00\x00\x00\x??\x00\x00\x00\x00\x00\x00\x00brpc_tracking_svr\x00", 34) = 34
+     ppoll([</dev/literpc1> events=0x1]) = 1 [</dev/literpc1> revents=0x1]
+     read(</dev/literpc1>, "\x00\x00\x00\x00\x00\x04\x00\x00\x??\x00\x00\x00\x00\x00\x00\x00\x06\x04\x00\x00", 1016) = 20
+     ioctl(</dev/literpc1>, 0xb502, 0) = 0
+     close(</dev/literpc1>) = 0
+    -openat("/sys/class/literpc/", 0x84000) = FD
+    +openat("/sys/class/literpc/", 0x84800) = FD
+     getdents64(</sys/class/literpc/>) = 120 /* 4 entries */
+    -openat("/sys/class/literpc/literpc_ctrl0/device/name", 0) = FD
+    -read(</sys/class/literpc/literpc_ctrl0/device/name>, "rpmsg_chrdev:A55\n", 32) = 17
+    +openat("/sys/class/literpc/literpc_ctrl0/device/name", 0x80000) = FD
+    +read(</sys/class/literpc/literpc_ctrl0/device/name>, "rpmsg_chrdev:A55\n", 127) = 17
+     close(</sys/class/literpc/literpc_ctrl0/device/name>) = 0
+     close(</sys/class/literpc/>) = 0
+    -openat("/sys/class/literpc/literpc_ctrl0", 0x84000) = FD
+compare exit status 1
+scenario-a-tc: rc=0; vs copro-sim vendor.out: diff exit status 0
+scenario-a-dl-tc: rc=0; vs copro-sim vendor.out: diff exit status 0
+== strace.norm with openat flags and sysfs read sizes masked (diff vendor dl):
+266a267
+> ppoll([</dev/literpc2> events=0x1]) = 1 [</dev/literpc2> revents=0x1]
+269c270
+< read(</dev/literpc2>, PTR, 1016) = -1 EPIPE
+---
+> ppoll([</dev/literpc2> events=0x1]) = 1 [</dev/literpc2> revents=0x8]
+masked diff exit status 1
+== openat flags per path (vendor | pico-copro):
+   6 openat("/dev/literpcN", 0x2)|   6 openat("/dev/literpcN", 0x80002)
+   6 openat("/dev/literpc_ctrl0", 0x2)|   6 openat("/dev/literpc_ctrl0", 0x80002)
+   1 openat("/dev/lq", 0x2)|   2 openat("/dev/lq", 0x80002)
+   1 openat("/dev/lq", 0x80002)|   6 openat("/sys/class/literpc/", 0x84800)
+   6 openat("/sys/class/literpc/", 0x84000)|  12 openat("/sys/class/literpc/literpc_ctrl0", 0x84800)
+  12 openat("/sys/class/literpc/literpc_ctrl0", 0x84000)|   7 openat("/sys/class/literpc/literpc_ctrl0/device/name", 0x80000)
+   6 openat("/sys/class/literpc/literpc_ctrl0/device/name", 0)|  26 openat("/sys/class/literpc/literpc_ctrl0/literpcN/ept_name", 0x80000)
+   1 openat("/sys/class/literpc/literpc_ctrl0/device/name", 0x80000)|   2 openat("<LQ_STATE_CTL>", 0x80001)
+  26 openat("/sys/class/literpc/literpc_ctrl0/literpcN/ept_name", 0)|   2 openat("<STALL_CTL>", 0x80001)
+   2 openat("<LQ_STATE_CTL>", 0x80001)|
+   2 openat("<STALL_CTL>", 0x80001)|

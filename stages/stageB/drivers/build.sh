@@ -23,10 +23,26 @@
 # Modules (dependency order; targets):
 #   psl_vivian_pci psl_vivian_mbox psl_liteipc        both
 #   psl_virtio_rpmsg_bus                              mainline only
-#   psl_vivian_virtio psl_literpc psl_litequeue       both
+#   psl_vivian_virtio psl_literpc psl_litequeue       both (psl_litequeue also builds
+#                                                     psl_vivian_testctl.ko)
 #   psl_copro_testctl                                 stock only (imports stock copro_pcie)
-# Naming modules builds only those (their dependencies must have been built before).
+# Naming modules builds the earliest named one AND every later module of the order (the
+# dependants), so a changed export can never leave stale modversion CRCs behind. Modules
+# before it must have been built before (their published Module.symvers are chained).
 #
+# Builds go to out/drivers/.build/<target>/ first; only when every module built and the CRC
+# self-check (drivers/tools/check-crc.py: each .ko's __versions vs the chained Module.symvers
+# of the whole set) passes are the module directories moved into out/drivers/<target>/ (one
+# rename per module), so a failed build never clobbers the published set. Then the load
+# lists are regenerated (build-initramfs -m format, container paths):
+#   out/drivers/mainline/base/modules.list    rpmsg_ns (out/kernel/base) + 9 psl modules
+#   out/drivers/mainline/debug/modules.list   same for DEBUG=1 (out/drivers/mainline-debug)
+#   out/drivers/stock/modules.list            signed /fwfs rpmsg_ns + virtio_rpmsg_bus + the
+#                                             8 psl modules of our stack (not psl_copro_testctl)
+# Staged sources never include the module's test/ directory or README.md.
+#
+# Mainline objects are built with KCFLAGS=-ffile-prefix-map=<build dir>/= so that a rebuild
+# into another output root gives byte-identical .ko files (checked by sha256).
 # Environment: DEBUG=1 (mainline: debug kernel variant), DRV_LOG=<log file>,
 #              DRV_W="W=1 C=1" (mainline make flags; set empty to drop W=1/sparse).
 set -euo pipefail
@@ -34,7 +50,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../env.sh
 source "$HERE/../env.sh"
 
-usage() { sed -n '3,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '3,/^set -euo/{/^set -euo/!p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
 
 ORDER=(psl_vivian_pci psl_vivian_mbox psl_liteipc psl_virtio_rpmsg_bus psl_vivian_virtio
        psl_literpc psl_litequeue psl_copro_testctl)
@@ -71,6 +87,21 @@ for m in "${mods[@]}"; do
   printf '%s\n' "${ORDER[@]}" | grep -qx -- "$m" || die "unknown module: $m"
   applies_to "$m" "$TARGET" || die "$m is not built for the $TARGET target"
 done
+# expand to the earliest named module and all of its successors (dependants) in ORDER
+first=""
+for x in "${ORDER[@]}"; do
+  for m in "${mods[@]}"; do [ "$m" = "$x" ] && { first=$x; break 2; }; done
+done
+mods=()
+on=0
+for x in "${ORDER[@]}"; do
+  [ "$x" = "$first" ] && on=1
+  [ "$on" = 1 ] && applies_to "$x" "$TARGET" && mods+=("$x")
+done
+BUILD_OUT="$OUT_DIR/drivers/.build/$OUTNAME"
+rm -rf "$BUILD_OUT"; mkdir -p "$BUILD_OUT"
+built() { local x; for x in "${mods[@]}"; do [ "$x" = "$1" ] && return 0; done; return 1; }
+symvers_of() { if built "$1"; then echo "$BUILD_OUT/$1/Module.symvers"; else echo "$OUT/$1/Module.symvers"; fi; }
 
 # ------------------------------------------------------------------ preconditions
 if [ "$TARGET" = mainline ]; then
@@ -98,7 +129,7 @@ stage_module() {  # module -> staged dir
   local m=$1 st="$STAGE_ROOT/$1" p
   rm -rf "$st"; mkdir -p "$st"
   cp -a "$HERE/$m/." "$st/"
-  rm -rf "$st/patches"
+  rm -rf "$st/patches" "$st/test" "$st/README.md"
   cp -a "$HERE/include" "$st/include"
   cp "$HERE/psl_compat.h" "$st/"
   if [ -d "$HERE/$m/patches" ]; then
@@ -134,9 +165,10 @@ chain_symvers() {  # module -> Module.symvers files of the modules before it (bu
   for x in "${ORDER[@]}"; do
     [ "$x" = "$m" ] && break
     applies_to "$x" "$TARGET" || continue
-    if [ -s "$OUT/$x/Module.symvers" ]; then
-      echo "$OUT/$x/Module.symvers"
-    elif [ -f "$OUT/$x/Module.symvers" ]; then
+    local sv; sv=$(symvers_of "$x")
+    if [ -s "$sv" ]; then
+      echo "$sv"
+    elif [ -f "$sv" ]; then
       :   # module without exports
     else
       echo "MISSING:$x"
@@ -163,8 +195,8 @@ for m in "${mods[@]}"; do
     case "$c" in MISSING:*) die "$m needs ${c#MISSING:} built first for $TARGET (run without module names)";; esac
   done
   st=$(stage_module "$m" | tee -a "$LOG" | tail -n 1)
-  modlog="$OUT/$m.log"
-  mkdir -p "$OUT/$m"
+  modlog="$BUILD_OUT/$m.log"
+  mkdir -p "$BUILD_OUT/$m"
   rc=0
   if [ "$TARGET" = mainline ]; then
     extra_c=()
@@ -173,9 +205,12 @@ for m in "${mods[@]}"; do
     # shellcheck disable=SC2206
     [ -n "$DRV_W" ] && margs+=($DRV_W)
     [ ${#extra_c[@]} -gt 0 ] && margs+=("KBUILD_EXTRA_SYMBOLS=${extra_c[*]}")
+    # path-independent objects: kernel/build-ext-module.sh compiles in <out>/build (M=), so
+    # __FILE__ and debug paths would embed the output root; map it away (P3 fix V12)
+    margs+=("KCFLAGS=-ffile-prefix-map=$(host_to_c "$BUILD_OUT/$m/build")/=")
     kmi=1
     if [ "$m" = psl_virtio_rpmsg_bus ]; then kmi=0; fi
-    WERROR=1 KMI_STRICT=$kmi "$STAGEB_DIR/kernel/build-ext-module.sh" "$st" "$OUT/$m" "$VARIANT" \
+    WERROR=1 KMI_STRICT=$kmi "$STAGEB_DIR/kernel/build-ext-module.sh" "$st" "$BUILD_OUT/$m" "$VARIANT" \
       ${margs[@]+"${margs[@]}"} ${EXTRA_MAKE[@]+"${EXTRA_MAKE[@]}"} > "$modlog" 2>&1 || rc=$?
     echo "  KMI_STRICT=$kmi" | tee -a "$LOG"
     grep -E 'extmod: |kmi: |EXTMOD-DONE|ERROR' "$modlog" | sed 's/^/  /' | tee -a "$LOG" || true
@@ -185,13 +220,13 @@ for m in "${mods[@]}"; do
     if [ "$m" = psl_copro_testctl ]; then
       eargs+=(--extra-symbols "$STOCK_EXT_DIR/copro_pcie.symvers")
     fi
-    "$STAGEB_DIR/stock/modbuild/build-ext-module.sh" ${eargs[@]+"${eargs[@]}"} "$st" "$OUT/$m" \
+    "$STAGEB_DIR/stock/modbuild/build-ext-module.sh" ${eargs[@]+"${eargs[@]}"} "$st" "$BUILD_OUT/$m" \
       > "$modlog" 2>&1 || rc=$?
     sed 's/^/  /' "$modlog" | grep -vE '^\s+(CC|LD|MODPOST)\b' | tee -a "$LOG" || true
   fi
-  ko="$OUT/$m/$m.ko"
+  ko="$BUILD_OUT/$m/$m.ko"
   if [ "$rc" = 0 ] && [ -f "$ko" ]; then
-    [ -f "$OUT/$m/Module.symvers" ] || : > "$OUT/$m/Module.symvers"
+    [ -f "$BUILD_OUT/$m/Module.symvers" ] || : > "$BUILD_OUT/$m/Module.symvers"
     results+=("$m OK $(wc -c < "$ko" | tr -d ' ') bytes")
   else
     [ "$rc" = 0 ] && rc=5
@@ -201,9 +236,64 @@ for m in "${mods[@]}"; do
     break
   fi
 done
+# ------------------------------------------------- CRC self-check of the whole set, publish
+if [ "$fail" = 0 ]; then
+  sv_args=() kos=()
+  for x in "${ORDER[@]}"; do
+    applies_to "$x" "$TARGET" || continue
+    d=$OUT/$x; built "$x" && d=$BUILD_OUT/$x
+    [ -f "$d/Module.symvers" ] || continue        # never built for this target yet
+    sv_args+=(--symvers "$d/Module.symvers")
+    for k in "$d"/*.ko; do [ -f "$k" ] && kos+=("$k"); done
+  done
+  [ "$TARGET" = stock ] && sv_args+=(--symvers "$STOCK_EXT_DIR/copro_pcie.symvers")
+  echo "=== modversion self-check (each .ko vs the chained Module.symvers)" | tee -a "$LOG"
+  if ! python3 "$HERE/tools/check-crc.py" "${sv_args[@]}" "${kos[@]}" > "$BUILD_OUT/crc.txt" 2>&1; then
+    fail=1; results+=("CRC self-check FAILED: nothing published")
+  fi
+  sed 's/^/  /' "$BUILD_OUT/crc.txt" | tee -a "$LOG"
+  rm -f "$BUILD_OUT/crc.txt"
+fi
+if [ "$fail" = 0 ]; then
+  for m in "${mods[@]}"; do
+    rm -rf "$OUT/$m.old"
+    [ -d "$OUT/$m" ] && mv "$OUT/$m" "$OUT/$m.old"
+    mv "$BUILD_OUT/$m" "$OUT/$m"
+    mv "$BUILD_OUT/$m.log" "$OUT/$m.log"
+    rm -rf "$OUT/$m.old"
+  done
+  rmdir "$BUILD_OUT" 2>/dev/null || true
+  # load lists (build-initramfs -m format)
+  gen_list() {  # file header-comment rpmsg-lines...
+    local f=$1 hdr=$2 x k; shift 2
+    mkdir -p "$(dirname "$f")"
+    {
+      echo "# generated by drivers/build.sh $TARGET${DEBUG:+ DEBUG=$DEBUG} $(date -u +%FT%TZ): $hdr"
+      printf '%s\n' "$@"
+      for x in "${ORDER[@]}"; do
+        applies_to "$x" "$TARGET" || continue
+        [ "$x" = psl_copro_testctl ] && continue      # stock-stack helper (config a), not ours
+        [ "$x" = psl_virtio_rpmsg_bus ] && continue   # listed in the bus lines
+        for k in "$x" psl_vivian_testctl; do
+          [ "$k" = psl_vivian_testctl ] && [ "$x" != psl_litequeue ] && continue
+          [ -f "$OUT/$x/$k.ko" ] || die "gen_list: $OUT/$x/$k.ko missing"
+          host_to_c "$OUT/$x/$k.ko"
+        done
+      done
+    } > "$f.tmp" && mv "$f.tmp" "$f"
+    echo "  wrote $(host_to_c "$f") ($(grep -vc '^#' "$f") modules)" | tee -a "$LOG"
+  }
+  if [ "$TARGET" = mainline ]; then
+    gen_list "$OUT_DIR/drivers/mainline/$VARIANT/modules.list" "mainline $VARIANT, clean-room stack" \
+      "$(host_to_c "$OUT_DIR/kernel/$VARIANT/modules/rpmsg_ns.ko")" "$(host_to_c "$OUT/psl_virtio_rpmsg_bus/psl_virtio_rpmsg_bus.ko")"
+  else
+    gen_list "$OUT_DIR/drivers/stock/modules.list" "stock GKI, signed rpmsg bus + clean-room stack (config c)" \
+      /fwfs/system_dlkm/lib/modules/rpmsg_ns.ko /fwfs/system_dlkm/lib/modules/virtio_rpmsg_bus.ko
+  fi
+fi
 {
   echo "=== summary ($TARGET/$VARIANT)"
   printf '  %s\n' "${results[@]}"
-  if [ "$fail" = 0 ]; then echo "DRIVERS-BUILD: PASS ${#results[@]} module(s)"; else echo "DRIVERS-BUILD: FAIL"; fi
+  if [ "$fail" = 0 ]; then echo "DRIVERS-BUILD: PASS ${#mods[@]} module(s) built and published"; else echo "DRIVERS-BUILD: FAIL (published set unchanged; partial build in $(host_to_c "$BUILD_OUT"))"; fi
 } | tee -a "$LOG"
 exit "$fail"

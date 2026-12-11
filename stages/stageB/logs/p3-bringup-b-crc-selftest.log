@@ -1,0 +1,17 @@
+# p3-bringup-b: drivers/tools/check-crc.py self-test 2026-12-11T02:54:24Z
+## 1. published mainline set vs its chained Module.symvers
+crc: psl_liteipc.ko: ok (11 chained import(s) checked, 68 versioned)
+crc: psl_litequeue.ko: ok (11 chained import(s) checked, 83 versioned)
+crc: psl_vivian_testctl.ko: ok (3 chained import(s) checked, 15 versioned)
+crc: psl_literpc.ko: ok (2 chained import(s) checked, 76 versioned)
+crc: psl_virtio_rpmsg_bus.ko: ok (0 chained import(s) checked, 62 versioned)
+crc: psl_vivian_mbox.ko: ok (17 chained import(s) checked, 74 versioned)
+crc: psl_vivian_pci.ko: ok (0 chained import(s) checked, 67 versioned)
+crc: psl_vivian_virtio.ko: ok (8 chained import(s) checked, 77 versioned)
+CRC-CHECK: PASS 8 module(s), 0 with mismatches
+rc=0
+## 2. psl_vivian_from_dev CRC in psl_vivian_pci/Module.symvers altered by +1 (copy)
+crc: psl_literpc.ko: MISMATCH 1/2: psl_vivian_from_dev ko=0x3d5f5473 symvers=0x3d5f5474
+crc: psl_litequeue.ko: MISMATCH 1/8: psl_vivian_from_dev ko=0x3d5f5473 symvers=0x3d5f5474
+CRC-CHECK: FAIL 2 module(s), 2 with mismatches
+rc=1 (expected 1)

@@ -26,9 +26,13 @@
  * of domains 1/3/5 when the first context needs them. (2,0)/(4,0) belong to
  * the virtio transport and are refused. A received 0x22131309 (Vivian asks
  * to suspend) also runs the psl_vivian chain with PSL_VIVIAN_EVT_SUSPEND_REQ.
- * debugfs (below psl_vivian/): liteipc (state), liteipc_send (test hook:
- * write "<msg_id> [w1..w6]" in hex, a temporary context sends it and waits
- * 1.5 s for a message with the same msg_id; read gives the last result).
+ * debugfs (below psl_vivian/): liteipc (state, unmatched messages),
+ * liteipc_send (test hook: write "<msg_id> [w1..w6]" in hex, a temporary
+ * context sends it and waits 1.5 s for a message with the same msg_id; or
+ * "wait <msg_id> <ms>": a temporary context opened with
+ * PSL_LITEIPC_F_REPLAY waits for one message; or "burst <count> <msg_id>
+ * [w1]": count sends without reply wait, stops at the first error; read
+ * gives the last result).
  *
  * Status (drv-ipc phase): implemented (driver-plan 4.2).
  */
@@ -61,13 +65,27 @@ struct psl_liteipc_ctx *psl_liteipc_open(struct psl_liteipc *li, u32 msg_id,
 					 unsigned int flags);
 /* Closes ctx; no callback runs after it returns. Not from a callback. */
 void psl_liteipc_close(struct psl_liteipc_ctx *ctx);
+/*
+ * Makes every running and later psl_liteipc_send() on ctx return -ECANCELED
+ * (a send waiting for the handshake stops within 100 ms), so that a caller
+ * can cancel a work item that sends without waiting up to the 120 s
+ * handshake limit. Any context; the context stays open.
+ */
+void psl_liteipc_abort(struct psl_liteipc_ctx *ctx);
+/*
+ * True when a send on ctx goes out without waiting for the domain-2
+ * memory-mode handshake (other domain, handshake done, or its wait limit
+ * passed). Any context.
+ */
+bool psl_liteipc_tx_ready(struct psl_liteipc_ctx *ctx);
 
 /*
  * Sends n (1..7) words; words[0] must equal the context's msg_id. Blocks up
  * to timeout_ms for the tx acknowledgement (at least the controller's 1 s
  * transfer limit; 0 = default 1000), plus the domain-2 handshake wait.
  * 0, -EINVAL, -EBUSY (stalled), -ETIMEDOUT, -ENODEV (removed / link down),
- * -EIO, -ERESTARTSYS (signal during the handshake wait). Process context;
+ * -EIO, -ERESTARTSYS (signal during the handshake wait), -ECANCELED
+ * (psl_liteipc_abort()). Process context;
  * may be called from a receive callback.
  */
 int psl_liteipc_send(struct psl_liteipc_ctx *ctx, const u32 *words,

@@ -56,6 +56,7 @@
 #include <linux/mutex.h>
 #include <linux/rpmsg.h>
 #include <linux/seq_file.h>
+#include <linux/sizes.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
 #include <linux/string.h>
@@ -272,9 +273,22 @@ static void psl_vv_set_status(struct virtio_device *vdev, u8 status)
 	if ((status & VIRTIO_CONFIG_S_DRIVER_OK) && vdev->priv) {
 		const struct psl_vrb_info *vrp = vdev->priv;
 
-		/* stock order and widths ((C)4, p0-dep-copro_virtio.md 4.6, 8 #17-19) */
-		writel(vrp->num_bufs * vrp->buf_size, vv->tbl + PSL_VV_RSC_BUFS_LEN);
-		writeq(vrp->bufs_dma, vv->tbl + PSL_VV_RSC_BUFS_DMA);
+		/*
+		 * Sanity check of the layout mirror at run time: the bus driver's
+		 * private data must point back at this device and describe a
+		 * non-empty buffer block inside the 32-bit DMA range.
+		 */
+		if (vrp->vdev != vdev || !vrp->bufs_dma || !vrp->num_bufs ||
+		    !vrp->buf_size || vrp->num_bufs > 4096 || vrp->buf_size > SZ_64K ||
+		    vrp->bufs_dma + (u64)vrp->num_bufs * vrp->buf_size > BIT_ULL(32)) {
+			dev_err(vv->dev, "rpmsg bus private data not as expected (vdev %s, bufs %pad, %u x %u): buffer block not published\n",
+				vrp->vdev == vdev ? "ok" : "mismatch", &vrp->bufs_dma,
+				vrp->num_bufs, vrp->buf_size);
+		} else {
+			/* stock order and widths ((C)4, p0-dep-copro_virtio.md 4.6, 8 #17-19) */
+			writel(vrp->num_bufs * vrp->buf_size, vv->tbl + PSL_VV_RSC_BUFS_LEN);
+			writeq(vrp->bufs_dma, vv->tbl + PSL_VV_RSC_BUFS_DMA);
+		}
 	}
 	writeb(status, vv->tbl + PSL_VV_RSC_STATUS);
 	if (status & VIRTIO_CONFIG_S_DRIVER_OK)
@@ -290,8 +304,17 @@ static void psl_vv_reset(struct virtio_device *vdev)
 	spin_lock_irqsave(&vv->lock, flags);
 	vv->notify_enabled = false;
 	spin_unlock_irqrestore(&vv->lock, flags);
-	if (psl_vv_status_blocked(vv, "reset", 0))
+	if (psl_vv_status_blocked(vv, "reset", 0)) {
+		/*
+		 * The device was not reset, yet the bus driver frees the vrings
+		 * and its buffers next: stop Vivian's DMA first (bus mastering
+		 * off; a new link cycle brings it back). Not needed when the link
+		 * is dead.
+		 */
+		if (!READ_ONCE(vv->link_dead))
+			psl_vivian_dma_quiesce(vv->v);
 		return;
+	}
 	writeb(0, vv->tbl + PSL_VV_RSC_STATUS);
 }
 
@@ -411,6 +434,20 @@ static void psl_vv_del_vqs(struct virtio_device *vdev)
 		cancel_work_sync(&vv->vq_work[i]);
 
 	list_for_each_entry_safe(vq, n, &vdev->vqs, list) {
+		unsigned int left = 0;
+
+		/*
+		 * Buffers still in the ring are DMA-mapped by virtio_ring (no
+		 * premapped vqs, driver-plan 0) and the rpmsg bus driver frees its
+		 * buffer block after del_vqs without detaching them (mainline and
+		 * stock): unmap them here, the bus driver has reset the device and
+		 * ignores the tokens. Without this every link cycle leaks up to 512
+		 * streaming mappings (DMA_API_DEBUG: "overlapping mappings").
+		 */
+		while (virtqueue_detach_unused_buf(vq))
+			left++;
+		if (left)
+			dev_dbg(vv->dev, "vq%u: %u unused buffer(s) unmapped\n", vq->index, left);
 		i = vq->index;
 		vring_del_virtqueue(vq);
 		if (i < PSL_VV_NR_VQS)
@@ -590,24 +627,35 @@ static int psl_vv_match_ctrl(struct device *dev, void *data)
 	       !strcmp(psl_to_rpmsg_device(dev)->id.name, "rpmsg_ctrl");
 }
 
+/*
+ * Creates the channels of the table below the rpmsg_ctrl device of the bus
+ * driver. Runs with the virtio device locked, so it never overlaps a probe
+ * or unbind of the bus driver (whose remove deletes every child rpmsg
+ * device and frees its state). Lock order everywhere: vv->mutex, then the
+ * device lock of the virtio device (rsc_work and teardown take the device
+ * lock through register / unregister_virtio_device).
+ */
 static void psl_vv_chan_work(struct work_struct *work)
 {
 	struct psl_vv *vv = container_of(to_delayed_work(work), struct psl_vv, chan_work);
+	struct virtio_device *vdev;
 	struct device *ctrl;
 	unsigned long flags;
 	unsigned int i, made = 0;
 	bool done;
 
 	mutex_lock(&vv->mutex);
-	if (psl_vv_is_dying(vv) || !vv->vdev)
+	vdev = vv->vdev;
+	if (psl_vv_is_dying(vv) || !vdev)
 		goto out;
+	device_lock(&vdev->dev);
 	spin_lock_irqsave(&vv->lock, flags);
 	done = vv->notify_enabled;
 	spin_unlock_irqrestore(&vv->lock, flags);
-	if (done)
-		goto out;
+	if (done || !vdev->dev.driver)
+		goto unlock;	/* done, or no bus driver: DRIVER_OK / bind requeue us */
 
-	ctrl = device_find_child(&vv->vdev->dev, NULL, psl_vv_match_ctrl);
+	ctrl = device_find_child(&vdev->dev, NULL, psl_vv_match_ctrl);
 	if (!ctrl) {
 		if (time_before(jiffies, vv->chan_deadline)) {
 			spin_lock_irqsave(&vv->lock, flags);
@@ -615,10 +663,10 @@ static void psl_vv_chan_work(struct work_struct *work)
 				queue_delayed_work(vv->wq, &vv->chan_work,
 						   msecs_to_jiffies(PSL_VV_CHAN_RETRY_MS));
 			spin_unlock_irqrestore(&vv->lock, flags);
-			goto out;
+			goto unlock;
 		}
 		dev_err(vv->dev, "no rpmsg_ctrl device below %s after %d s: rpmsg channels not created\n",
-			dev_name(&vv->vdev->dev), PSL_VV_CHAN_TIMEOUT_MS / 1000);
+			dev_name(&vdev->dev), PSL_VV_CHAN_TIMEOUT_MS / 1000);
 	} else {
 		/* table order ((C)8); a failure is reported, the others are still created */
 		for (i = 0; i < vv->rsc.chan_num; i++) {
@@ -635,7 +683,7 @@ static void psl_vv_chan_work(struct work_struct *work)
 		}
 		put_device(ctrl);
 		dev_info(vv->dev, "%u/%u rpmsg channels created on %s\n", made,
-			 vv->rsc.chan_num, dev_name(&vv->vdev->dev));
+			 vv->rsc.chan_num, dev_name(&vdev->dev));
 	}
 	/* open the gate and process both vqs once (notifications that came meanwhile) */
 	spin_lock_irqsave(&vv->lock, flags);
@@ -644,22 +692,28 @@ static void psl_vv_chan_work(struct work_struct *work)
 		if (vv->ring[i].vq)
 			queue_work(vv->wq, &vv->vq_work[i]);
 	spin_unlock_irqrestore(&vv->lock, flags);
+unlock:
+	device_unlock(&vdev->dev);
 out:
 	mutex_unlock(&vv->mutex);
 }
 
-/* vv->mutex held, the rpmsg bus driver possibly still bound */
+/* vv->mutex held; the virtio device is locked like in psl_vv_chan_work() */
 static void psl_vv_release_channels(struct psl_vv *vv)
 {
-	struct device *ctrl;
+	struct device *dev = &vv->vdev->dev;
+	struct device *ctrl = NULL;
 	unsigned int i;
 
-	ctrl = device_find_child(&vv->vdev->dev, NULL, psl_vv_match_ctrl);
-	if (!ctrl)
-		return;		/* bus driver unbound: it removed every channel itself */
-	for (i = 0; i < vv->rsc.chan_num; i++)
-		rpmsg_release_channel(psl_to_rpmsg_device(ctrl), &vv->rsc.chans[i]);
-	put_device(ctrl);
+	device_lock(dev);
+	if (dev->driver)	/* else the bus driver already removed every channel */
+		ctrl = device_find_child(dev, NULL, psl_vv_match_ctrl);
+	if (ctrl) {
+		for (i = 0; i < vv->rsc.chan_num; i++)
+			rpmsg_release_channel(psl_to_rpmsg_device(ctrl), &vv->rsc.chans[i]);
+		put_device(ctrl);
+	}
+	device_unlock(dev);
 }
 
 static int psl_vv_bus_notify(struct notifier_block *nb, unsigned long action, void *data)

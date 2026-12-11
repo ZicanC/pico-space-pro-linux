@@ -1,0 +1,13 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset
+1 S pci pci-cmd mem=1 bme=1
+2 S pci msi-cfg en=1 mme=5 addr=its data=0x0
+3 S pci link state=up cycle=1
+4 A ipc.d2c2 R plc.a55+0xa0 4 0x00000002 sym=c2.SEND x12
+5 A pm W cpuss+0x238 4 0x00000001 sym=SUSPEND
+6 S pm pm op=cpuss-238 val=0x1
+7 A pm R cpuss+0x238 4 0x00000001 sym=SUSPEND x9
+8 S pm pm op=cpuss-238 ack=0x3
+9 A pm R cpuss+0x238 4 0x00000003 sym=SUSPEND
+10 A pm W cpuss+0x238 4 0xffffffff sym=SUSPEND
+11 S pm pm op=suspend-ack-done

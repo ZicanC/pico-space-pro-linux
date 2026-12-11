@@ -74,12 +74,27 @@ LOCK_DIR = STATE_ROOT / "_lock"
 
 DEFAULT_NAME = "default"
 DEFAULT_SSH_PORT = 2242
-DEFAULT_MEMORY = 2048          # MiB；Docker VM 只有 7.75 GiB 且与其它会话共用
+DEFAULT_MEMORY = 2048          # MiB；Docker VM 的内存有上限（psl doctor 的“docker 资源”一行显示总量）
 DEFAULT_SMP = 4
 DEFAULT_TIMEOUT = 600
 POWEROFF_WAIT = 90             # ssh poweroff 之后等 QEMU 退出的秒数
 POWERDOWN_WAIT = 30            # 监视器 system_powerdown 之后再等的秒数
-LOCK_TIMEOUT = float(os.environ.get("PSL_EMU_LOCK_TIMEOUT") or 1800)   # 等别的 psl 进程放开实例锁的秒数
+LOCK_TIMEOUT_DEFAULT = 1800.0          # 等别的 psl 进程放开实例锁的秒数（PSL_EMU_LOCK_TIMEOUT 可改）
+
+
+def lock_timeout() -> float:
+    """PSL_EMU_LOCK_TIMEOUT（秒）。用到时才解析：写错了只警告、用默认值，不让 import psl.emu 失败。"""
+    raw = (os.environ.get("PSL_EMU_LOCK_TIMEOUT") or "").strip()
+    if not raw:
+        return LOCK_TIMEOUT_DEFAULT
+    try:
+        v = float(raw)
+        if v >= 0 and v == v and v != float("inf"):
+            return v
+    except ValueError:
+        pass
+    C.warn("PSL_EMU_LOCK_TIMEOUT=%r 不是非负的秒数：按 %d 秒" % (raw, LOCK_TIMEOUT_DEFAULT))
+    return LOCK_TIMEOUT_DEFAULT
 CMDLINE_MAX = 2048             # arm64 的 COMMAND_LINE_SIZE
 
 QEMU_BINARY = "qemu-system-aarch64"
@@ -461,12 +476,15 @@ def _state_port(st: dict) -> Optional[int]:
     return int(p) if p else None
 
 
-def _unregister(name: str) -> None:
-    """注销目标 emu:<名字>（实例没了或没启动起来时，别让 deploy/shell 连到一个不存在的模拟器）。"""
+def _unregister(name: str, permanent: bool = False) -> None:
+    """注销目标 emu:<名字>（实例没了或没启动起来时，别让 deploy/shell 连到一个不存在的模拟器）。
+
+    它是默认目标时：permanent=False（start --fresh、启动失败）默认目标继续指向它，重新登记时恢复，期间不给 -t 的
+    命令报错而不是落到别的机器上；permanent=True（psl emu reset）清空默认目标（T.remove 会提示怎么选）。"""
     tn = "emu:" + name
     try:
         if tn in T.all_targets():
-            T.remove(tn)
+            T.remove(tn, keep_default=not permanent)
             C.info("已注销目标 %s" % tn)
     except C.PslError as e:
         C.warn("注销目标 %s 失败：%s" % (tn, e))
@@ -503,7 +521,7 @@ def _flock(path: Path, what: str, timeout: Optional[float] = None) -> Iterator[N
                 holder = os.pread(fd, 200, 0).decode("utf-8", "replace").strip() or "?"
             except OSError:
                 holder = "?"
-            wait = LOCK_TIMEOUT if timeout is None else timeout
+            wait = lock_timeout() if timeout is None else timeout
             C.info("另一个 psl 进程正在操作（%s：%s），等它结束（最多 %s）" % (what, holder, _dur(wait)))
             deadline = time.time() + wait
             while not _try_flock(fd):
@@ -607,8 +625,11 @@ def qcow2_info(path: Path) -> dict:
 
 
 # ---------------------------------------------------------------- stageA 产物
-def locate_artefacts(be: dict) -> dict:
-    """内核、initramfs、rootfs 的位置和各自 SHA256SUMS 的记录值（这里不计算 sha256）。"""
+def locate_artefacts(be: dict, need_rootfs: bool = True) -> dict:
+    """内核、initramfs、rootfs 的位置和各自 SHA256SUMS 的记录值（这里不计算 sha256）。
+
+    need_rootfs=False：调用方用不到 stageA 现在的 rootfs（已有实例用自己的快照）。这时 ext4 或它的 SHA256SUMS
+    暂时不在（stageA 正在重建）不算错，rootfs.sha256 为 None。"""
     sp = C.stagea_paths()
     if be.get("kernel"):
         kernel = C.require(_work_path(be["kernel"]), "后端 %s 的 kernel 不存在" % be["name"])
@@ -617,10 +638,12 @@ def locate_artefacts(be: dict) -> dict:
         kernel = C.require(sp["kernel"], "先构建 stageA 的测试内核：stageA/kernel-test/build-test-kernel.sh")
         moddir = sp["kernel_modules"]
     initramfs = C.require(sp["initramfs"], "先构建 PSL initramfs：stageA/initramfs/build-initramfs.sh")
-    rootfs = C.require(sp["rootfs_ext4"], "先构建 rootfs：stageA/rootfs/build-rootfs.sh")
-    C.require(sp["rootfs_sums"], "rootfs 没有 SHA256SUMS：重新运行 stageA/rootfs/build-rootfs.sh")
-    rsha = C.recorded_sha256(sp["rootfs_sums"], rootfs.name)
-    if not rsha:
+    if need_rootfs:
+        rootfs = C.require(sp["rootfs_ext4"], "先构建 rootfs：stageA/rootfs/build-rootfs.sh")
+        C.require(sp["rootfs_sums"], "rootfs 没有 SHA256SUMS：重新运行 stageA/rootfs/build-rootfs.sh")
+    rootfs = sp["rootfs_ext4"]
+    rsha = C.recorded_sha256(sp["rootfs_sums"], rootfs.name) if sp["rootfs_sums"].exists() else None
+    if not rsha and need_rootfs:
         C.die("%s 里没有 %s 的 sha256：重新运行 stageA 的 rootfs 构建" % (sp["rootfs_sums"], rootfs.name))
     extras = []
     for x in be.get("initrd_extra") or []:
@@ -741,12 +764,15 @@ def check_rootfs(name: str, st: dict, art: dict) -> None:
     ov = st.get("overlay") or {}
     opt = _opt(name)
     backing_host = ov.get("backing_host")
-    changed = bool(rec.get("sha256")) and rec["sha256"] != art["rootfs"]["sha256"]
-    detail = "记录 %s，现在 %s" % ((rec.get("sha256") or "?")[:12], art["rootfs"]["sha256"][:12])
+    cur_sha = art["rootfs"]["sha256"]
+    changed = bool(rec.get("sha256")) and bool(cur_sha) and rec["sha256"] != cur_sha
+    detail = "记录 %s，现在 %s" % ((rec.get("sha256") or "?")[:12], (cur_sha or "?")[:12])
     if ov.get("snapshot"):
         if not backing_host or not Path(backing_host).is_file():
             C.die("实例 %s 的 rootfs 快照 %s 不见了：psl emu reset%s 后重新 start" % (name, backing_host, opt))
-        if changed:
+        if not cur_sha:
+            C.warn("stageA 的 rootfs 现在没有记录（可能正在重建）；实例继续用它自己的快照 %s" % C.rel(Path(backing_host)))
+        elif changed:
             C.warn("stageA 的 rootfs 在实例创建后变了（%s）。实例继续用它自己的快照 %s（客体里的改动都在）；"
                    "要换到新的 rootfs：psl emu reset%s 后重新 start（或 start%s --fresh）"
                    % (detail, C.rel(Path(backing_host)), opt, opt))
@@ -1311,8 +1337,9 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
     smp = int(smp or st.get("smp") or DEFAULT_SMP)
     if memory < 512 or smp < 1 or smp > 16:
         C.die("--memory 至少 512（MiB），--smp 在 1–16 之间")
-    if memory > 2048:
-        C.warn("客体内存 %d MiB：Docker VM 只有 7.75 GiB 且与其它会话共用，建议不超过 2048" % memory)
+    if memory > DEFAULT_MEMORY:
+        C.warn("客体内存 %d MiB 超过默认的 %d MiB：注意 Docker VM 的内存上限（psl doctor 的“docker 资源”一行显示总量），"
+               "QEMU 容器和同时运行的编译也要内存" % (memory, DEFAULT_MEMORY))
     if share:
         share_dir = Path(os.path.expanduser(share)).resolve()
     elif st.get("share") and Path(st["share"]).is_dir():
@@ -1327,7 +1354,10 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
     ensure_image(image)
     C.ensure_network()
     _priv, pub = C.ensure_dev_key()
-    art = locate_artefacts(be)
+    ov0 = st.get("overlay") or {}
+    reuse_snapshot = bool((d / "root.qcow2").exists() and ov0.get("snapshot") and ov0.get("backing_host")
+                          and Path(ov0["backing_host"]).is_file())
+    art = locate_artefacts(be, need_rootfs=not reuse_snapshot)
 
     new_dir = not d.exists()
     d.mkdir(parents=True, exist_ok=True)
@@ -1350,6 +1380,10 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
             if not st.get("overlay") or not (st.get("base") or {}).get("rootfs"):
                 C.die("覆盖层 %s 存在，但 emu.json 里没有它的后备记录（emu.json 丢了？）：psl emu reset%s 后重新 start"
                       % (C.rel(overlay), _opt(name)))
+            if not st["overlay"].get("backing_host"):
+                C.die("实例 %s 是旧版 psl（emu.json 版本 %s）建的，没有 rootfs 快照记录，这一版不能接着用：\n"
+                      "  psl emu reset%s 后重新 start（或 psl emu start%s --fresh）；客体里的改动会丢失。"
+                      % (name, st.get("version", 1), _opt(name), _opt(name)))
             want = st["overlay"].get("backing")
             got = qcow2_info(overlay).get("backing")
             if got != want:
@@ -1527,13 +1561,14 @@ def _base_changes(st: dict) -> List[str]:
         return []
     be = st.get("backend_descriptor") or {"name": st.get("backend") or "?"}
     try:
-        art = locate_artefacts(be)
+        art = locate_artefacts(be, need_rootfs=not (st.get("overlay") or {}).get("snapshot"))
         cur = {"kernel": {"sha256": C.sha256_file(Path(art["kernel"]["path"]))},
                "initramfs": {"sha256": C.sha256_file(Path(art["initramfs"]["path"]))}}
     except (C.PslError, OSError):
         return ["missing"]
     out = _boot_changes(rec, cur)
-    if (rec.get("rootfs") or {}).get("sha256") and rec["rootfs"]["sha256"] != art["rootfs"]["sha256"]:
+    if (rec.get("rootfs") or {}).get("sha256") and art["rootfs"]["sha256"] \
+            and rec["rootfs"]["sha256"] != art["rootfs"]["sha256"]:
         out.insert(0, "rootfs")
     return out
 
@@ -1671,7 +1706,7 @@ def reset(name: str = DEFAULT_NAME, force: bool = False) -> None:
     with _instance_lock(name, "reset"):
         _stop(name, force=force)
         _delete_instance_dir(name)
-        _unregister(name)
+        _unregister(name, permanent=True)
     for r in gc_shared():
         C.info("已删除没有实例再用的 %s" % r)
 
@@ -1806,4 +1841,4 @@ def register(sub) -> None:
     q = sp.add_parser("list", help="列出模拟器实例和后端")
     q.set_defaults(func=cmd_list)
 
-    p.set_defaults(func=lambda a: (p.print_help(), 2)[1])
+    p.set_defaults(func=lambda a, _p=p: (_p.print_help(), 2)[1])

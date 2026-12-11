@@ -1,0 +1,32 @@
+# p1-merge: from-scratch recompile of all hw/misc/vivian objects on a clone of psl-stageb-qemu (2026-12-11T01:57:57Z)
+[01:57:57] clone psl-stageb-qemu -> psl-stageb-qemu-merge
+cloned: 388 MB
+[01:57:58] 完成：QEMU_VOLUME=psl-stageb-qemu-merge QEMU_OVERLAY=<overlay> qemu/build-qemu.sh；运行：QEMU_VOLUME=psl-stageb-qemu-merge qemu/run-qemu.sh ...
+15
+deleted
+[01:57:59] SHA-256 OK: 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
+[01:57:59] GPG 验签已做过（/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/cache/qemu/qemu-11.1.4.verified）
+[01:57:59] 构建 qemu-11.1.4 (volume psl-stageb-qemu-merge, overlay /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/overlay, JOBS=4, 日志 /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-merge-qemu-rebuild-ninja.log)
+[01:57:59] JOBS=4 volume=psl-stageb-qemu-merge overlay=/stageb/qemu/overlay
+[01:57:59] patches: 2 applied (3 upstream files changed)
+[01:57:59] TIMING overlay+patches 0.1 s
+[01:57:59] ninja -j4: pc-bios/dtb/bamboo.dtb pc-bios/dtb/canyonlands.dtb pc-bios/dtb/pegasos1.dtb pc-bios/dtb/pegasos2.dtb pc-bios/dtb/petalogix-ml605.dtb pc-bios/dtb/petalogix-s3adsp1800.dtb qemu-system-aarch64 trace/trace-events-all 
+[01:58:00] TIMING build 1.5 s
+[01:58:00] TIMING install 0.1 s
+QEMU emulator version 11.1.4
+name "vivian-ep", bus PCI, desc "Vivian co-processor PCIe endpoint (stage B model)"
+[01:58:00] OVERLAY /stageb/qemu/overlay (34 files)
+[01:58:00] SIZE src=179M build=160M install=49M state=1M binary=36M
+[01:58:00] TIMING total 1.7 s
+[01:58:01] 完成：psl-stageb-qemu-merge:/qemu-build/install/bin/qemu-system-aarch64（用 QEMU_VOLUME=psl-stageb-qemu-merge qemu/run-qemu.sh 运行）
+5bb95c703652c489198f788c7ab37540af9d202107e1ac97e6d0ee125e73caae  /q/install/bin/qemu-system-aarch64
+2026-12-11 00:58:46.663290011 +0000
+-Werror
+5bb95c703652c489198f788c7ab37540af9d202107e1ac97e6d0ee125e73caae  /q/install/bin/qemu-system-aarch64
+2026-12-11 01:58:00.833274003 +0000
+-Werror
+binary identical to main volume -> dropping clone
+[01:58:11] 已删除 volume psl-stageb-qemu-merge
+psl-stageb-ack
+psl-stageb-kbuild
+psl-stageb-qemu

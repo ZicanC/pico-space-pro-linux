@@ -1,0 +1,1912 @@
+psl selftest  2026-12-10 20:14:21  quick=False keep=False  Python 3.9.6  Darwin arm64
+
+==================== unit（单元测试）====================
+
+$ /Library/Developer/CommandLineTools/usr/bin/python3 -m unittest discover -s ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/tests/unit
+.........................................................F...........................................................[psl 20:14:27] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+.[psl 20:14:27] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+[psl 20:14:27] psl-sdk:777777777777 已是最新（锁 777777777777，配方 rrrrrrrrrrrr），不需要重建；--force 可强制重建
+.[psl 20:14:27] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+[psl 20:14:27] psl-sdk:777777777777 存在，但 SDK 配方（sdk/in-container、sdk/toolchain、sdk/packages.txt）改过：重建
+.[psl 20:14:27] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+..........................
+======================================================================
+FAIL: test_stamp_pkgbuild_is_what_makepkg_sources (test_pkg.ContainerStepTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/tests/unit/test_pkg.py", line 419, in test_stamp_pkgbuild_is_what_makepkg_sources
+    self.assertEqual(out, "2|1|4")
+AssertionError: '||' != '2|1|4'
+- ||
++ 2|1|4
+
+
+----------------------------------------------------------------------
+Ran 146 tests in 5.801s
+
+FAILED (failures=1)
+
+>>> FAIL unit    单元测试                     6.1s  单元测试失败：
+      ======================================================================
+      FAIL: test_stamp_pkgbuild_is_what_makepkg_sources (test_pkg.ContainerStepTest)
+      ----------------------------------------------------------------------
+      Traceback (most recent call last):
+        File "~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/tests/unit/test_pkg.py", line 419, in test_stamp_pkgbuild_is_what_makepkg_sources
+          self.assertEqual(out, "2|1|4")
+      AssertionError: '||' != '2|1|4'
+      - ||
+      + 2|1|4
+      ----------------------------------------------------------------------
+      Ran 146 tests in 5.801s
+      FAILED (failures=1)
+
+==================== doctor（宿主检查）====================
+
+$ psl doctor
+PASS  Python                   3.9.6（/Library/Developer/CommandLineTools/usr/bin/python3）
+PASS  宿主系统                 Darwin 25.5.0 arm64
+PASS  命令 docker              
+PASS  命令 ssh                 
+PASS  命令 ssh-keygen          
+PASS  磁盘余量                 40.0 GiB
+PASS  DOCKER_CONFIG            /var/folders/0h/vrv3f9412k91fkn1_66s71fh0000gn/T/tmp.YQs4kGOYmo（只含 {}，不会弹钥匙串）
+PASS  docker 守护进程          29.5.3 linux/arm64
+PASS  docker 资源              10 核、7.75 GiB 内存、aarch64
+PASS  docker 网络 psl-net      已存在
+PASS  stageA 测试内核          ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/test-kernel/Image
+PASS  stageA 测试内核模块      ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/test-kernel/mods/lib/modules/6.12.58
+PASS  stageA PSL initramfs     ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/initramfs/psl-initramfs.cpio.lz4
+PASS  stageA rootfs ext4       ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/rootfs/psl-rootfs-aarch64.ext4
+PASS  stageA rootfs 校验和     ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/rootfs/SHA256SUMS
+PASS  stageA 锁定同步数据库    ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/cache/rootfs-lock-db/core.db
+PASS  stageA rootfs 包锁       ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/rootfs/packages.lock
+PASS  stageA 宿主镜像          psl-alarm-host:42a4eeaa0389
+PASS  SDK 镜像                 psl-sdk:latest（磁盘占用 2.61GB）
+PASS  模拟器镜像               psl-emu-qemu:1
+WARN  本地仓库 psl-local       缺少 psl-devkit, pico-copro, psl-copro-sim, monado-pico, psl-emu-guest, psl-emu-copro（psl pkg build --all，见 README）
+PASS  模拟器后端               copro-sim（local）, none, vivian-qemu（local、占位）；默认 copro-sim
+PASS  目标                     还没有（psl emu start 会登记 emu:default）
+PASS  devtools 占用            out 0.00 GiB, cache 0.00 GiB
+
+结论：可以使用（FAIL 0，WARN 1）
+[退出码 0，0.4s]
+
+>>> PASS doctor  宿主检查                     0.4s  结论：可以使用（FAIL 0，WARN 1）
+
+==================== sdk（SDK 镜像）====================
+
+$ psl sdk build
+[psl 20:14:28] stageA rootfs：177 个包，包集合 64d7a9ba2863（ext4 b35b37a875df，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:9588d13806f8 extra:27fc50c3afd6 alarm:3f5d22d32b99）
+[psl 20:14:28] psl-sdk:8d017e20c6e0 已是最新（锁 8d017e20c6e0，配方 5452ea2102ad），不需要重建；--force 可强制重建
+psl-sdk:8d017e20c6e0
+[退出码 0，0.3s]
+
+$ psl sdk info
+镜像        psl-sdk:latest → psl-sdk:8d017e20c6e0 psl-sdk:latest
+            id sha256:bd3857e30c4e，创建于 2026-12-11T01:08:50Z
+            文件系统 1.75 GiB（解包后）；docker 磁盘占用 2.61GB（containerd：快照 + 压缩层），压缩层 0.56 GiB
+            底座 psl-sdk-base:0aa13235fe49，共 247 个包
+锁哈希      镜像 8d017e20c6e0 / sdk/packages.lock 8d017e20c6e0（rootfs 之外 70 个包）
+包集合      镜像 64d7a9ba2863 / 锁 64d7a9ba2863 / stageA rootfs 现在 64d7a9ba2863（177 个包的“名字 版本”集合的哈希）
+rootfs ext4 底座导出自 0aa13235fe49，stageA 现在 b35b37a875df（仅供参考；字节不同不影响 SDK，只看包集合）
+配方        镜像 5452ea2102ad / 当前 5452ea2102ad
+关键版本    gcc 16.1.1+r12+g301eb08fa2c5-1，binutils 2.46+r70+g155188ea10a7-1，glibc 2.43+r22+g8362e8ce10b2-2，cmake 4.5.1-1，ninja 1.13.2-3，meson 1.12.1-2，python 3.14.10-1，gdb 18.1-2，git 2.56.1-1，pkgconf 3.0.11-1，openxr 1.1.60-2，vulkan-headers 1:1.4.363.0-1，vulkan-icd-loader 1.4.363.0-1，glslang 1:1.4.363.0-1，eigen 5.0.1-2，systemd-libs 262.2-1，pacman 7.1.0.r9.g54d9411-4
+uid 映射    不需要（容器里直接 -u psl；Linux 宿主 uid ≠ 1000 时自动启用）
+状态        最新
+本机镜像    psl-sdk:8d017e20c6e0 bd3857e30c4e 2.61GB
+            psl-sdk:latest bd3857e30c4e 2.61GB
+            psl-sdk-base:0aa13235fe49 1b75ffb43797 1.15GB
+包缓存      cache/pkg：0 MiB
+[退出码 0，0.5s]
+
+$ psl sdk run -- sh -c 'printf '"'"'int main(void){return 0;}\n'"'"' > /tmp/a.c && cc -g -o /tmp/a /tmp/a.c && readelf -h /tmp/a | grep -E '"'"'Class|Machine'"'"''
+[psl 20:14:29] 已生成开发密钥 ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/keys/psl_ed25519
+  Class:                             ELF64
+  Machine:                           AArch64
+[退出码 0，0.6s]
+
+>>> PASS sdk     SDK 镜像                     1.4s  psl-sdk:8d017e20c6e0 与锁一致；cc → ELF64 AArch64
+
+==================== cross（交叉工具链模式）====================
+
+$ psl sdk run --root -w ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/sdk/tests -- bash cross-test.sh
+[cross-test 01:14:29] 从锁定数据库安装 clang + lld（只在这个临时容器里）
+clang version 23.1.5
+LLD 23.1.5 (compatible with GNU linkers)
+[cross-test 01:14:37] 组最小 sysroot：/tmp/psl-sysroot
+  344M，11156 个文件
+[cross-test 01:14:38] 1) CMake：PSL_SYSROOT=/tmp/psl-sysroot + toolchain.cmake（交叉模式）
+-- The C compiler identification is Clang 23.1.5
+-- PSL: PSL_SDK=TRUE PSL_SDK_MODE=cross CMAKE_CROSSCOMPILING=TRUE
+-- PSL: C compiler=/usr/sbin/clang (Clang 23.1.5) target=aarch64-unknown-linux-gnu sysroot=/tmp/psl-sysroot
+-- PSL: OpenXR_DIR=/tmp/psl-sysroot/usr/lib/cmake/openxr headers=/tmp/psl-sysroot/usr/include
+-- PSL: pkg-config openxr 1.1: cflags=-I/tmp/psl-sysroot/usr/include ldflags=-L/tmp/psl-sysroot/usr/lib;-lopenxr_loader
+  [1/2] /usr/sbin/clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot    -MD -MT CMakeFiles/hello-openxr.dir/hello.c.o -MF CMakeFiles/hello-openxr.dir/hello.c.o.d -o CMakeFiles/hello-openxr.dir/hello.c.o -c /tmp/hello/hello.c
+  [2/2] : && /usr/sbin/clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot  -fuse-ld=lld -Xlinker --dependency-file=CMakeFiles/hello-openxr.dir/link.d CMakeFiles/hello-openxr.dir/hello.c.o -o hello-openxr  /tmp/psl-sysroot/usr/lib/libopenxr_loader.so.1.1.60 && :
+build/hello-openxr: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=1aaa552d96a468eb77507c3634f24bf112b16756, not stripped
+  Class:                             ELF64
+  Machine:                           AArch64
+  [    1c]  Linker: LLD 23.1.5
+  [    2f]  clang version 23.1.5
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 01:14:38]   链接用的是 sysroot 里的 libopenxr_loader：OK
+[cross-test 01:14:38]   头文件/库路径全部在 sysroot 里
+[cross-test 01:14:38] 2) env.sh（交叉模式）：CC/CXX/pkg-config
+PSL_SDK_MODE=cross
+CC=clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot
+LDFLAGS=-fuse-ld=lld
+CMAKE_TOOLCHAIN_FILE=/opt/psl-sdk/toolchain.cmake
+PKG_CONFIG_SYSROOT_DIR=/tmp/psl-sysroot PKG_CONFIG_LIBDIR=/tmp/psl-sysroot/usr/lib/pkgconfig:/tmp/psl-sysroot/usr/share/pkgconfig
+pkg-config --cflags --libs openxr: -I/tmp/psl-sysroot/usr/include -L/tmp/psl-sysroot/usr/lib -lopenxr_loader
+/tmp/hello-env: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=1aaa552d96a468eb77507c3634f24bf112b16756, not stripped
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 01:14:38] 3) Meson 交叉文件：--cross-file /tmp/psl-sdk-0/psl-sdk-meson-sysroot-2520825773.ini --cross-file /opt/psl-sdk/meson-cross.ini
+C compiler for the host machine: clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot (clang 23.1.5 "clang version 23.1.5")
+C linker for the host machine: clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot ld.lld 23.1.5
+Host machine cpu family: aarch64
+Host machine cpu: aarch64
+Run-time dependency openxr found: YES 1.1
+[cross-test 01:14:39]   meson 链接参数在 sysroot 里：OK
+build/hello-meson: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=d743905dec1c262b930cb29ea921d8b7f4528677, with debug_info, not stripped
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 01:14:39] 交叉模式自测通过（容器内，clang 23.1.5，最小 sysroot 复制自 SDK）
+[退出码 0，11.2s]
+
+>>> PASS cross   交叉工具链模式              11.2s  clang --target + --sysroot 交叉编译（CMake / env.sh / Meson 三条路径）产物为 AArch64 且能运行
+
+==================== pkgs（目标包）====================
+
+$ psl pkg build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/pkgs/psl-devkit ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/local/pkgs/pico-copro ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/local/pkgs/psl-copro-sim ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/local/pkgs/monado-pico ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/pkgs/psl-emu-guest ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/local/pkgs/psl-emu-copro
+[psl 20:14:40] —— [1/6] pkgs/psl-devkit ——
+[psl 20:14:40] 构建 pkgs/psl-devkit（一次性 SDK 容器 psl-pkg-psl-devkit-30047-1）
+[psl-pkg 01:14:41] 挂载：/psl/result(rw) /psl/pkgbuild(ro) /psl/repo(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 01:14:41] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（pkgs/psl-devkit）
+==> Making package: psl-devkit 0.1.0-1 (Fri Dec 11 01:14:41 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found psl-app-run
+  -> Found psl-devkit-info
+  -> Found LICENSE
+==> Validating source files with sha256sums...
+    psl-app-run ... Passed
+    psl-devkit-info ... Passed
+    LICENSE ... Passed
+==> Extracting sources...
+==> Sources are ready.
+[psl-pkg] 输入 sha256:e2165c03c460d3d4（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 没有 → build 0.1.0-1（new）
+[psl-pkg 01:14:42] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+==> Making package: psl-devkit 0.1.0-1 (Fri Dec 11 01:14:43 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> WARNING: Using existing $srcdir/ tree
+==> Starting pkgver()...
+==> Starting check()...
+==> Entering fakeroot environment...
+==> Starting package()...
+==> Tidying install...
+  -> Removing libtool files...
+  -> Removing static library files...
+  -> Purging unwanted files...
+  -> Stripping unneeded symbols from binaries and libraries...
+  -> Compressing man and info pages...
+==> Checking for packaging issues...
+==> Creating package "psl-devkit"...
+  -> Generating .PKGINFO file...
+  -> Generating .BUILDINFO file...
+  -> Generating .MTREE file...
+  -> Compressing package...
+==> Leaving fakeroot environment.
+==> Finished making: psl-devkit 0.1.0-1 (Fri Dec 11 01:14:44 2026)
+[psl-pkg 01:14:44] 生成 psl-devkit-0.1.0-1-any.pkg.tar.zst（8.0K）
+    Name            : psl-devkit
+    Version         : 0.1.0-1
+    Architecture    : any
+    Licenses        : MIT
+    Provides        : None
+    Depends On      : bash  gdb  openxr  vulkan-icd-loader  strace
+    Conflicts With  : None
+    Installed Size  : 5.93 KiB
+==> Adding package 'psl-devkit-0.1.0-1-any.pkg.tar.zst'
+  -> Computing checksums...
+  -> Creating 'desc' db entry...
+  -> Creating 'files' db entry...
+==> Creating updated database file 'psl-local.db.tar.gz'
+[psl 20:14:44] 已加入 psl-local：psl-devkit 0.1.0-1（7.0 KiB，安装后 5.9 KiB；新包）
+[psl 20:14:44] pkgs/psl-devkit 完成，用时 4 秒
+[psl 20:14:44] —— [2/6] local/pkgs/pico-copro ——
+[psl 20:14:44] 构建 local/pkgs/pico-copro（一次性 SDK 容器 psl-pkg-pico-copro-30047-3，WORK 只挂 /psl/work/pico-copro /psl/work/monado-pico）
+[psl-pkg 01:14:45] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) /psl/work/pico-copro(ro) /psl/work/monado-pico(ro) 
+[psl-pkg 01:14:45] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-1 
+[psl-pkg 01:14:45] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（local/pkgs/pico-copro）
+==> Making package: pico-copro 0.1.0-1 (Fri Dec 11 01:14:45 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found pico-copro.pc.in
+==> Validating source files with sha256sums...
+    pico-copro.pc.in ... Passed
+==> Extracting sources...
+==> Starting prepare()...
+==> Starting pkgver()...
+==> Updated version: pico-copro 0.1.0.r20261210.235658-1
+==> Sources are ready.
+[psl-pkg] 输入 sha256:6cd396296d08bb30（21 项）；PKGBUILD 给出 0.1.0.r20261210.235658-1，psl-local 里 没有 → build 0.1.0.r20261210.235658-1（new）
+[psl-pkg 01:14:46] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+==> Making package: pico-copro 0.1.0.r20261210.235658-1 (Fri Dec 11 01:14:46 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> WARNING: Using existing $srcdir/ tree
+==> Starting pkgver()...
+==> Starting build()...
+cc -march=armv8-a -mno-omit-leaf-frame-pointer -O2 -pipe -fstack-protector-strong -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection         -fno-omit-frame-pointer -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/common.o src/common.c
+cc -march=armv8-a -mno-omit-leaf-frame-pointer -O2 -pipe -fstack-protector-strong -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection         -fno-omit-frame-pointer -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/literpc.o src/literpc.c
+cc -march=armv8-a -mno-omit-leaf-frame-pointer -O2 -pipe -fstack-protector-strong -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection         -fno-omit-frame-pointer -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/litequeue.o src/litequeue.c
+cc -march=armv8-a -mno-omit-leaf-frame-pointer -O2 -pipe -fstack-protector-strong -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection         -fno-omit-frame-pointer -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/tracking.o src/tracking.c
+cc -march=armv8-a -mno-omit-leaf-frame-pointer -O2 -pipe -fstack-protector-strong -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection         -fno-omit-frame-pointer -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/sensor.o src/sensor.c
+cc -march=armv8-a -mno-omit-leaf-frame-pointer -O2 -pipe -fstack-protector-strong -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection         -fno-omit-frame-pointer -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o src/timesync.o src/timesync.c
+cc -march=armv8-a -mno-omit-leaf-frame-pointer -O2 -pipe -fstack-protector-strong -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection         -fno-omit-frame-pointer -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o tools/copro-cli.o tools/copro-cli.c
+ar rcs libpicocopro.a src/common.o src/literpc.o src/litequeue.o src/tracking.o src/sensor.o src/timesync.o
+cc -o copro-cli tools/copro-cli.o libpicocopro.a -Wl,-O1 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now          -Wl,-z,pack-relative-relocs -lpthread
+cc -shared -o libpicocopro.so src/common.o src/literpc.o src/litequeue.o src/tracking.o src/sensor.o src/timesync.o -Wl,-O1 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now          -Wl,-z,pack-relative-relocs -Wl,-soname,libpicocopro.so.0 -lpthread
+==> Starting check()...
+cc -march=armv8-a -mno-omit-leaf-frame-pointer -O2 -pipe -fstack-protector-strong -fno-plt -fexceptions         -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security         -fstack-clash-protection         -fno-omit-frame-pointer -std=c11 -Wall -Wextra -Wshadow -Wno-unused-parameter -fPIC -Iinclude -D_GNU_SOURCE -c -o tests/test_host.o tests/test_host.c
+cc -o test_host tests/test_host.o libpicocopro.a -Wl,-O1 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now          -Wl,-z,pack-relative-relocs -lpthread -lm
+./test_host
+90 checks, 0 failures
+==> Entering fakeroot environment...
+==> Starting package()...
+==> Tidying install...
+  -> Removing libtool files...
+  -> Purging unwanted files...
+  -> Stripping unneeded symbols from binaries and libraries...
+  -> Compressing man and info pages...
+==> Checking for packaging issues...
+==> Creating package "pico-copro"...
+  -> Generating .PKGINFO file...
+  -> Generating .BUILDINFO file...
+  -> Generating .MTREE file...
+  -> Compressing package...
+==> Leaving fakeroot environment.
+==> Finished making: pico-copro 0.1.0.r20261210.235658-1 (Fri Dec 11 01:14:48 2026)
+[psl-pkg 01:14:48] 生成 pico-copro-0.1.0.r20261210.235658-1-aarch64.pkg.tar.zst（48K）
+    Name            : pico-copro
+    Version         : 0.1.0.r20261210.235658-1
+    Architecture    : aarch64
+    Licenses        : LicenseRef-PSL-local-research
+    Provides        : None
+    Depends On      : glibc
+    Conflicts With  : None
+    Installed Size  : 212.76 KiB
+==> Extracting psl-local.db.tar.gz to a temporary location...
+==> Extracting psl-local.files.tar.gz to a temporary location...
+==> Adding package 'pico-copro-0.1.0.r20261210.235658-1-aarch64.pkg.tar.zst'
+  -> Computing checksums...
+  -> Creating 'desc' db entry...
+  -> Creating 'files' db entry...
+==> Creating updated database file 'psl-local.db.tar.gz'
+[psl 20:14:48] 已加入 psl-local：pico-copro 0.1.0.r20261210.235658-1（45.4 KiB，安装后 212.8 KiB；新包）
+[psl 20:14:48] local/pkgs/pico-copro 完成，用时 3 秒
+[psl 20:14:48] —— [3/6] local/pkgs/psl-copro-sim ——
+[psl 20:14:48] 构建 local/pkgs/psl-copro-sim（一次性 SDK 容器 psl-pkg-psl-copro-sim-30047-5，WORK 只挂 /psl/work/pico-copro /psl/work/monado-pico）
+[psl-pkg 01:14:48] 挂载：/psl/result(rw) /psl/pkgbuild(ro) /psl/repo(ro) /psl/lib/psl(ro) /psl/work/pico-copro(ro) /psl/work/monado-pico(ro) /psl/cache/stagea(ro) 
+[psl-pkg 01:14:48] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：pico-copro-0.1.0.r20261210.235658-1 psl-devkit-0.1.0-1 
+[psl-pkg 01:14:48] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（local/pkgs/psl-copro-sim）
+==> Making package: psl-copro-sim 0.1.0-1 (Fri Dec 11 01:14:49 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found copro-sim-transcript.patch
+  -> Found psl-copro-env
+  -> Found copro-sim-wait-ready
+  -> Found psl-copro-sim.service
+  -> Found README.md
+==> Validating source files with sha256sums...
+    copro-sim-transcript.patch ... Passed
+    psl-copro-env ... Passed
+    copro-sim-wait-ready ... Passed
+    psl-copro-sim.service ... Passed
+    README.md ... Passed
+==> Extracting sources...
+==> Starting prepare()...
+patching file sim.c
+Hunk #3 succeeded at 737 (offset 32 lines).
+==> Starting pkgver()...
+==> Updated version: psl-copro-sim 0.1.0.r20261211.010538-1
+==> Sources are ready.
+[psl-pkg] 输入 sha256:922ba6939f3b5c73（20 项）；PKGBUILD 给出 0.1.0.r20261211.010538-1，psl-local 里 没有 → build 0.1.0.r20261211.010538-1（new）
+[psl-pkg 01:14:50] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+==> Making package: psl-copro-sim 0.1.0.r20261211.010538-1 (Fri Dec 11 01:14:50 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> WARNING: Using existing $srcdir/ tree
+==> Starting pkgver()...
+==> Starting build()...
+==> Starting check()...
+copro-sim 冒烟测试通过：3 行记录；轮转后 533 + 604 字节
+==> Entering fakeroot environment...
+==> Starting package()...
+==> Tidying install...
+  -> Removing libtool files...
+  -> Removing static library files...
+  -> Purging unwanted files...
+  -> Stripping unneeded symbols from binaries and libraries...
+  -> Compressing man and info pages...
+==> Checking for packaging issues...
+==> Creating package "psl-copro-sim"...
+  -> Generating .PKGINFO file...
+  -> Generating .BUILDINFO file...
+  -> Generating .MTREE file...
+  -> Compressing package...
+==> Leaving fakeroot environment.
+==> Finished making: psl-copro-sim 0.1.0.r20261211.010538-1 (Fri Dec 11 01:14:51 2026)
+[psl-pkg 01:14:51] 生成 psl-copro-sim-0.1.0.r20261211.010538-1-aarch64.pkg.tar.zst（28K）
+    Name            : psl-copro-sim
+    Version         : 0.1.0.r20261211.010538-1
+    Architecture    : aarch64
+    Licenses        : LicenseRef-PSL-local-research
+    Provides        : None
+    Depends On      : glibc  bash
+    Conflicts With  : None
+    Installed Size  : 138.96 KiB
+==> Extracting psl-local.db.tar.gz to a temporary location...
+==> Extracting psl-local.files.tar.gz to a temporary location...
+==> Adding package 'psl-copro-sim-0.1.0.r20261211.010538-1-aarch64.pkg.tar.zst'
+  -> Computing checksums...
+  -> Creating 'desc' db entry...
+  -> Creating 'files' db entry...
+==> Creating updated database file 'psl-local.db.tar.gz'
+[psl 20:14:52] 已加入 psl-local：psl-copro-sim 0.1.0.r20261211.010538-1（26.2 KiB，安装后 139.0 KiB；新包）
+[psl 20:14:52] local/pkgs/psl-copro-sim 完成，用时 3 秒
+[psl 20:14:52] —— [4/6] local/pkgs/monado-pico ——
+[psl 20:14:52] 构建 local/pkgs/monado-pico（一次性 SDK 容器 psl-pkg-monado-pico-30047-7，WORK 只挂 /psl/work/pico-copro /psl/work/monado-pico）
+[psl-pkg 01:14:52] 挂载：/psl/repo(ro) /psl/result(rw) /psl/pkgbuild(ro) /psl/lib/psl(ro) /psl/work/pico-copro(ro) /psl/work/monado-pico(ro) /psl/cache/stagea(ro) 
+[psl-pkg 01:14:52] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：pico-copro-0.1.0.r20261210.235658-1 psl-copro-sim-0.1.0.r20261211.010538-1 psl-devkit-0.1.0-1 
+[psl-pkg 01:14:52] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（local/pkgs/monado-pico）
+==> Making package: monado-pico 25.1.0-1 (Fri Dec 11 01:14:53 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Installing missing dependencies...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (1) psl-copro-sim-0.1.0.r20261211.010538-1
+
+Total Installed Size:  0.14 MiB
+
+:: Proceed with installation? [Y/n] 
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing psl-copro-sim...
+:: Running post-transaction hooks...
+(1/2) Reloading system manager configuration...
+Failed to check for chroot() environment: Permission denied
+  Skipped: Current root is not booted.
+(2/2) Arming ConditionNeedsUpdate...
+==> Retrieving sources...
+  -> Found monado-graceful-signals.patch
+==> Validating source files with sha256sums...
+    monado-graceful-signals.patch ... Passed
+==> Extracting sources...
+==> Starting prepare()...
+patching file src/xrt/ipc/server/ipc_server_process.c
+==> Starting pkgver()...
+==> Updated version: monado-pico 25.1.0.r20261211.010538-1
+==> Sources are ready.
+[psl-pkg] 输入 sha256:5394b6bfa97006f5（1627 项）；PKGBUILD 给出 25.1.0.r20261211.010538-1，psl-local 里 没有 → build 25.1.0.r20261211.010538-1（new）
+[psl-pkg 01:14:54] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+==> Making package: monado-pico 25.1.0.r20261211.010538-1 (Fri Dec 11 01:14:54 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> WARNING: Using existing $srcdir/ tree
+==> Starting pkgver()...
+==> Starting build()...
+The no-dev option is deprecated.  Use -Wno-author instead.
+-- The C compiler identification is GNU 16.1.1
+-- The CXX compiler identification is GNU 16.1.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/sbin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/sbin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found Python3: /usr/sbin/python3.14 (found version "3.14.10") found components: Interpreter
+-- Found Vulkan: /usr/lib/libvulkan.so (found version "1.4.363") found components: glslangValidator missing components: glslc
+-- Could NOT find HIDAPI (missing: HIDAPI_INCLUDE_DIR HIDAPI_LIBRARY) 
+-- Found PkgConfig: /usr/sbin/pkg-config (found version "3.0.11")
+-- Could NOT find bluetooth (missing: bluetooth_LIBRARY bluetooth_INCLUDE_DIR) 
+-- Could NOT find OpenHMD (missing: OPENHMD_INCLUDE_DIR OPENHMD_LIBRARY) 
+-- Could NOT find OpenCV (missing: OpenCV_DIR)
+-- Found Libusb1: /usr/lib/libusb-1.0.so
+-- Could NOT find JPEG (missing: JPEG_LIBRARY JPEG_INCLUDE_DIR) 
+-- Could NOT find realsense2 (missing: realsense2_DIR)
+-- Could NOT find depthai (missing: depthai_DIR)
+-- Could NOT find SDL2 (missing: SDL2_DIR)
+-- Found ZLIB: /usr/lib/libz.so (found version "1.4")
+-- Could NOT find cJSON (missing: CJSON_INCLUDE_DIR CJSON_LIBRARY) 
+-- Could NOT find LeapV2 (missing: LeapV2_INCLUDE_DIR LeapV2_LIBRARY) 
+-- Could NOT find LeapSDK (missing: LeapSDK_DIR)
+-- Could NOT find ONNXRuntime (missing: ONNXRuntime_INCLUDE_DIR ONNXRuntime_LIBRARY) 
+-- Performing Test HAVE_EGL
+-- Performing Test HAVE_EGL - Success
+-- Found EGL: /usr/include (found version "1.5")
+-- Could NOT find Percetto (missing: Percetto_INCLUDE_DIR Percetto_LIBRARY) 
+-- Found Systemd: /usr/include
+-- Found OpenGLES: /usr/lib/libGLESv2.so  found components: V3
+-- Found Threads: TRUE
+-- Checking for module 'libuvc'
+--   Package 'libuvc' not found
+-- Found OpenGL: /usr/lib/libOpenGL.so
+-- Found X11: /usr/include
+-- Looking for XOpenDisplay in /usr/lib/libX11.so;/usr/lib/libXext.so
+-- Looking for XOpenDisplay in /usr/lib/libX11.so;/usr/lib/libXext.so - found
+-- Looking for gethostbyname
+-- Looking for gethostbyname - found
+-- Looking for connect
+-- Looking for connect - found
+-- Looking for remove
+-- Looking for remove - found
+-- Looking for shmat
+-- Looking for shmat - found
+-- Found udev: /usr/lib/libudev.so
+-- Checking for module 'xrandr'
+--   Found xrandr, version 1.5.5
+-- Checking for modules 'xcb;xcb-randr;x11-xcb'
+--   Found xcb, version 1.17.0
+--   Found xcb-randr, version 1.17.0
+--   Found x11-xcb, version 1.8.14
+-- Checking for one of the modules 'wayland-client'
+-- Checking for one of the modules 'wayland-scanner'
+-- Checking for one of the modules 'wayland-protocols'
+-- Checking for one of the modules 'libdrm'
+-- Found OpenGL: /usr/lib/libOpenGL.so  found components: GLX
+-- Checking for one of the modules 'dbus-1'
+-- Checking for one of the modules 'libbsd'
+-- Checking for modules 'gstreamer-1.0;gstreamer-app-1.0;gstreamer-video-1.0'
+--   Package 'gstreamer-1.0' not found
+--   Package 'gstreamer-app-1.0' not found
+--   Package 'gstreamer-video-1.0' not found
+-- Checking for module 'survive'
+--   Package 'survive' not found
+-- OpenVR not found
+-- Enabled drivers: arduino blubur_s1 daydream drv_cemu drv_multi hdk hydra ns pico_swan psmv pssense remote rift rift-s rokid simulated solarxr steamvr_lh v4l2 vive wmr
+-- Could NOT find Doxygen (missing: DOXYGEN_EXECUTABLE) 
+-- #####----- Config -----#####
+-- #    GIT_DESC:        v25.1.0-psl-r20261211.010538-1
+-- #
+-- #    BLUETOOTH:       OFF
+-- #    D3D11:           OFF
+-- #    D3D12:           OFF
+-- #    DBUS:            ON
+-- #    EGL:             OFF
+-- #    GST (GStreamer): OFF
+-- #    HIDAPI:          OFF
+-- #    JPEG:            OFF
+-- #    LIBBSD:          OFF
+-- #    LIBUSB:          ON
+-- #    LIBUVC:          OFF
+-- #    ONNXRUNTIME:     OFF
+-- #    OPENCV:          OFF
+-- #    OPENGL:          OFF
+-- #    OPENGLES:        OFF
+-- #    OPENGL_GLX:      OFF
+-- #    PERCETTO:        OFF
+-- #    REALSENSE:       OFF
+-- #    OPENVR:          OFF
+-- #    SDL2:            OFF
+-- #    SYSTEM_CJSON:    OFF
+-- #    SYSTEMD:         ON
+-- #    TRACY:           OFF
+-- #    VULKAN:          ON
+-- #    WAYLAND:         OFF
+-- #    WAYLAND_DIRECT:  OFF
+-- #    XCB:             OFF
+-- #    XLIB:            OFF
+-- #    XRANDR:          OFF
+-- #
+-- #    MODULE_AUX_VIVE:             ON
+-- #    MODULE_COMPOSITOR:           ON
+-- #    MODULE_COMPOSITOR_MAIN:      ON
+-- #    MODULE_COMPOSITOR_NULL:      ON
+-- #    MODULE_MERCURY_HANDTRACKING: OFF
+-- #    MODULE_IPC:                  ON
+-- #    MODULE_MONADO_GUI:           OFF
+-- #    MODULE_MONADO_CLI:           ON
+-- #    MODULE_OPENXR_STATE_TRACKER: ON
+-- #
+-- #    FEATURE_AHARDWARE_BUFFER:                      OFF
+-- #    FEATURE_CLIENT_DEBUG_GUI:                      OFF
+-- #    FEATURE_COLOR_LOG:                             ON
+-- #    FEATURE_DEBUG_GUI:                             OFF
+-- #    FEATURE_OPENXR:                                ON
+-- #    FEATURE_OPENXR_ACTIVE_ACTION_SET_PRIORITY:     ON
+-- #    FEATURE_OPENXR_BODY_TRACKING_FB:               OFF
+-- #    FEATURE_OPENXR_BODY_TRACKING_CALIBRATION_META: OFF
+-- #    FEATURE_OPENXR_BODY_TRACKING_FULL_BODY_META:   OFF
+-- #    FEATURE_OPENXR_DEBUG_UTILS:                    OFF
+-- #    FEATURE_OPENXR_DISPLAY_REFRESH_RATE:           ON
+-- #    FEATURE_OPENXR_FACE_TRACKING_ANDROID:          OFF
+-- #    FEATURE_OPENXR_FACE_TRACKING2_FB:              OFF
+-- #    FEATURE_OPENXR_FACIAL_TRACKING_HTC:            OFF
+-- #    FEATURE_OPENXR_FORCE_FEEDBACK_CURL:            ON
+-- #    FEATURE_OPENXR_FUTURE_EXT:                     ON
+-- #    FEATURE_OPENXR_HAND_TRACKING_EXT:              ON
+-- #    FEATURE_OPENXR_HAND_TRACKING_DATA_SOURCE_EXT:  ON
+-- #    FEATURE_OPENXR_HAPTIC_PCM:                     OFF
+-- #    FEATURE_OPENXR_HEADLESS:                       ON
+-- #    FEATURE_OPENXR_INTERACTION_EXT_EYE_GAZE:       ON
+-- #    FEATURE_OPENXR_INTERACTION_EXT_HAND:           ON
+-- #    FEATURE_OPENXR_INTERACTION_EXT_PALM_POSE:      OFF
+-- #    FEATURE_OPENXR_INTERACTION_ML2:                ON
+-- #    FEATURE_OPENXR_INTERACTION_MNDX:               ON
+-- #    FEATURE_OPENXR_INTERACTION_MSFT_HAND:          OFF
+-- #    FEATURE_OPENXR_INTERACTION_OPPO:               ON
+-- #    FEATURE_OPENXR_INTERACTION_WINMR:              ON
+-- #    FEATURE_OPENXR_LAYER_COLOR_SCALE_BIAS:         OFF
+-- #    FEATURE_OPENXR_LAYER_CUBE:                     OFF
+-- #    FEATURE_OPENXR_LAYER_CYLINDER:                 ON
+-- #    FEATURE_OPENXR_LAYER_DEPTH:                    ON
+-- #    FEATURE_OPENXR_LAYER_EQUIRECT1:                OFF
+-- #    FEATURE_OPENXR_LAYER_EQUIRECT2:                ON
+-- #    FEATURE_OPENXR_LAYER_FB_ALPHA_BLEND:           OFF
+-- #    FEATURE_OPENXR_LAYER_FB_DEPTH_TEST:            OFF
+-- #    FEATURE_OPENXR_LAYER_FB_IMAGE_LAYOUT           OFF
+-- #    FEATURE_OPENXR_LAYER_FB_SETTINGS:              OFF
+-- #    FEATURE_OPENXR_LAYER_FB_PASSTHROUGH:           OFF
+-- #    FEATURE_OPENXR_OVERLAY:                        ON
+-- #    FEATURE_OPENXR_PERFORMANCE_SETTINGS:           OFF
+-- #    FEATURE_OPENXR_PLANE_DETECTION:                OFF
+-- #    FEATURE_OPENXR_USER_PRESENCE:                  ON
+-- #    FEATURE_OPENXR_SPACE_LOCAL_FLOOR:              ON
+-- #    FEATURE_OPENXR_SPACE_UNBOUNDED:                ON
+-- #    FEATURE_OPENXR_VISIBILITY_MASK:                ON
+-- #    FEATURE_OPENXR_VULKAN_SWAPCHAIN_FORMAT_LIST:   ON
+-- #    FEATURE_OPENXR_XDEV_SPACE:                     ON
+-- #    FEATURE_RENDERDOC:                             ON
+-- #    FEATURE_SERVICE:                               ON
+-- #    FEATURE_SERVICE_SYSTEMD:                       ON
+-- #    FEATURE_SLAM:                                  OFF
+-- #    FEATURE_SSE2:                                  ON
+-- #    FEATURE_STEAMVR_PLUGIN:                        OFF
+-- #    FEATURE_TRACING:                               OFF
+-- #    FEATURE_WINDOW_PEEK:                           OFF
+-- #
+-- #    DRIVER_ANDROID:              OFF
+-- #    DRIVER_ARDUINO:              ON
+-- #    DRIVER_BLUBUR_S1:            ON
+-- #    DRIVER_DAYDREAM:             ON
+-- #    DRIVER_DEPTHAI:              OFF
+-- #    DRIVER_EUROC:                OFF
+-- #    DRIVER_HANDTRACKING:         OFF
+-- #    DRIVER_HDK:                  ON
+-- #    DRIVER_HYDRA:                ON
+-- #    DRIVER_ILLIXR:               OFF
+-- #    DRIVER_NS:                   ON
+-- #    DRIVER_OHMD:                 OFF
+-- #    DRIVER_OPENGLOVES:           OFF
+-- #    DRIVER_PSMV:                 ON
+-- #    DRIVER_PSSENSE:              ON
+-- #    DRIVER_PSVR:                 OFF
+-- #    DRIVER_QWERTY:               OFF
+-- #    DRIVER_REALSENSE:            OFF
+-- #    DRIVER_REMOTE:               ON
+-- #    DRIVER_RIFT:                 ON
+-- #    DRIVER_RIFT_S:               ON
+-- #    DRIVER_PICO_SWAN:            ON
+-- #    DRIVER_ROKID:                ON
+-- #    DRIVER_SIMULATED:            ON
+-- #    DRIVER_SIMULAVR:             OFF
+-- #    DRIVER_SURVIVE:              OFF
+-- #    DRIVER_TWRAP:                ON
+-- #    DRIVER_ULV2:                 OFF
+-- #    DRIVER_ULV5:                 OFF
+-- #    DRIVER_VF:                   OFF
+-- #    DRIVER_VIVE:                 ON
+-- #    DRIVER_WMR:                  ON
+-- #    DRIVER_XREAL_AIR:            OFF
+-- #    DRIVER_STEAMVR_LIGHTHOUSE:   ON
+-- #    DRIVER_SOLARXR:              ON
+-- #####----- Config -----#####
+-- Configuring done (1.2s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/psl/psl-build/build/monado-pico/src/build
+[0/2] Re-checking globbed directories...
+[1/434] Building C object src/external/CMakeFiles/xrt-external-nanopb.dir/nanopb/monado_metrics.pb.c.o
+[2/434] Building CXX object src/xrt/auxiliary/os/CMakeFiles/aux_os.dir/os_time.cpp.o
+[3/434] Building C object src/xrt/auxiliary/os/CMakeFiles/aux_os.dir/os_hid_hidraw.c.o
+[4/434] Building C object src/external/CMakeFiles/xrt-external-nanopb.dir/nanopb/pb_common.c.o
+[5/434] Generating b_generated_bindings_helpers.c
+[6/434] Merging JSON files into /home/psl/psl-build/build/monado-pico/src/build/src/xrt/ipc/proto.json
+[7/434] Linking CXX static library src/xrt/auxiliary/os/libaux_os.a
+[8/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_bitwise.c.o
+[9/434] Building C object src/external/CMakeFiles/xrt-external-nanopb.dir/nanopb/pb_encode.c.o
+[10/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_builders.c.o
+[11/434] Building C object src/external/CMakeFiles/xrt-external-nanopb.dir/nanopb/pb_decode.c.o
+[12/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_debug.c.o
+[13/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_autoexpgain.c.o
+[14/434] Building C object src/xrt/auxiliary/os/CMakeFiles/aux_os_ble.dir/os_ble_dbus.c.o
+[15/434] Linking C static library src/external/libxrt-external-nanopb.a
+[16/434] Building C object src/xrt/auxiliary/bindings/CMakeFiles/aux_generated_bindings_helpers.dir/b_generated_bindings_helpers.c.o
+[17/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_device_ni.c.o
+[18/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_distortion.c.o
+[19/434] Linking C static library src/xrt/auxiliary/bindings/libaux_generated_bindings_helpers.a
+[20/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_file.cpp.o
+[21/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_device.c.o
+[22/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_file.c.o
+[23/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_format.c.o
+[24/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_frame.c.o
+[25/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_distortion_mesh.c.o
+[26/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_handles.c.o
+[27/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_hand_tracking.c.o
+[28/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_deque.cpp.o
+[29/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_hand_simulation.c.o
+[30/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_imu_sink_split.c.o
+[31/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_imu_sink_force_monotonic.c.o
+[32/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_limited_unique_id.cpp.o
+[33/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_hashmap.cpp.o
+[34/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_future.cpp.o
+[35/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_logging.c.o
+[36/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_metrics.c.o
+[37/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_misc.c.o
+[38/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_live_stats.cpp.o
+[39/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_hashset.cpp.o
+[40/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_id_ringbuffer.cpp.o
+[41/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_prober.c.o
+[42/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_pacing_compositor_fake.c.o
+[43/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_pacing_compositor.c.o
+[44/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_pacing_app.c.o
+[45/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_session.c.o
+[46/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_resampler.c.o
+[47/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_pretty_print.c.o
+[48/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_json.c.o
+[49/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_system.c.o
+[50/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_time.cpp.o
+[51/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_system_helpers.c.o
+[52/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_trace_marker.c.o
+[53/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_tracked_imu_3dof.c.o
+[54/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_visibility_mask.c.o
+[55/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_win32_com_guard.cpp.o
+[56/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_space_overseer.c.o
+[57/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_config_json.c.o
+[58/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_git_tag.c.o
+[59/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_vector.cpp.o
+[60/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_worker.c.o
+[61/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_linux.c.o
+[62/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_clock_tracking.c.o
+[63/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_string_list.cpp.o
+[64/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_filter_fifo.c.o
+[65/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_worker.cpp.o
+[66/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_imu_pre.c.o
+[67/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_filter_one_euro.c.o
+[68/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_imu_3dof.c.o
+[69/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_hash.cpp.o
+[70/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_matrix_projection.cpp.o
+[71/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_optics.c.o
+[72/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_permutation.c.o
+[73/434] Building C object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_predict.c.o
+[74/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_lowpass_float.cpp.o
+[75/434] Building CXX object src/xrt/auxiliary/util/CMakeFiles/aux_util.dir/u_var.cpp.o
+[76/434] Linking CXX static library src/xrt/auxiliary/util/libaux_util.a
+[77/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_lowpass_integer.cpp.o
+[78/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_space.cpp.o
+[79/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_cmd.c.o
+[80/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_bundle_init.c.o
+[81/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_cmd_pool.c.o
+[82/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_compositor_flags.c.o
+[83/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_debug.c.o
+[84/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_enumerate.c.o
+[85/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_relation_history.cpp.o
+[86/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_function_loaders.c.o
+[87/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_image_readback_to_xf_pool.c.o
+[88/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_image_allocator.c.o
+[89/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_print.c.o
+[90/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_state_creators.c.o
+[91/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_helpers.c.o
+[92/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_time.c.o
+[93/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_surface_info.c.o
+[94/434] Building C object src/xrt/auxiliary/vk/CMakeFiles/aux_vk.dir/vk_sync_objects.c.o
+[95/434] Building CXX object src/xrt/auxiliary/tracking/CMakeFiles/aux_tracking.dir/t_openvr_tracker.cpp.o
+[96/434] Building C object src/xrt/auxiliary/tracking/CMakeFiles/aux_tracking.dir/t_dead_reckoning.c.o
+[97/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_bindings.c.o
+[98/434] Building C object src/xrt/auxiliary/tracking/CMakeFiles/aux_tracking.dir/t_data_utils.c.o
+[99/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_common.c.o
+[100/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_builder.c.o
+[101/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_calibration.c.o
+[102/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_poses.c.o
+[103/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_debug_gui.dir/u_debug_gui.c.o
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/util/u_debug_gui.c:21:33: warning: ‘struct u_debug_gui_create_info’ declared inside parameter list will not be visible outside of this definition or declaration
+   21 | u_debug_gui_create(const struct u_debug_gui_create_info *udgci, struct u_debug_gui **out_debug_ui)
+      |                                 ^~~~~~~~~~~~~~~~~~~~~~~
+[104/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_tweaks.c.o
+[105/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_force_genlock.c.o
+[106/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_combiner.c.o
+[107/434] Building C object src/xrt/auxiliary/vive/CMakeFiles/aux_vive.dir/vive_config.c.o
+[108/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_deinterleaver.c.o
+[109/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_queue.c.o
+[110/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_simple_queue.c.o
+[111/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_quirk.c.o
+[112/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_split.c.o
+[113/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_stereo_sbs_split.c.o
+[114/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_process.dir/u_process.c.o
+[115/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/common.c.o
+[116/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/litequeue.c.o
+[117/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/literpc.c.o
+[118/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/sensor.c.o
+[119/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/timesync.c.o
+[120/434] Building C object src/xrt/drivers/CMakeFiles/pico_copro.dir/home/psl/psl-build/build/monado-pico/src/pico-copro/src/tracking.c.o
+[121/434] Linking CXX static library src/xrt/auxiliary/os/libaux_os_ble.a
+[122/434] Building C object src/xrt/drivers/CMakeFiles/drv_vp2.dir/vp2/vp2_hid.c.o
+[123/434] Building C object src/xrt/auxiliary/util/CMakeFiles/aux_util_sink.dir/u_sink_converter.c.o
+[124/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_quatexpmap.cpp.o
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp: In instantiation of ‘Eigen::Matrix<Type, 3, 1> {anonymous}::quat_ln(const Eigen::Quaternion<Scalar_>&) [with Scalar = float]’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:170:40:   required from here
+  170 |         map_vec3(*out_ang_vel) = 2.f * quat_ln(inc_quat) / dt;
+      |                                        ~~~~~~~^~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:116:1: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  116 | quat_ln(Eigen::Quaternion<Scalar> const &quat)
+      | ^~~~~~~
+In file included from /usr/include/eigen3/Eigen/Core:358,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_eigen_interop.hpp:19,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:15:
+/usr/include/eigen3/Eigen/src/Core/Dot.h: In instantiation of ‘const Eigen::MatrixBase<Derived>::PlainObject Eigen::MatrixBase<Derived>::normalized() const [with Derived = Eigen::Matrix<float, 4, 1>; PlainObject = Eigen::Matrix<float, 4, 1>]’:
+/usr/include/eigen3/Eigen/src/Geometry/Quaternion.h:158:113:   required from ‘Eigen::Quaternion<typename Eigen::internal::traits<T>::Scalar> Eigen::QuaternionBase<Derived>::normalized() const [with Derived = Eigen::Quaternion<float>; typename Eigen::internal::traits<T>::Scalar = float]’
+  158 |   EIGEN_DEVICE_FUNC inline Quaternion<Scalar> normalized() const { return Quaternion<Scalar>(coeffs().normalized()); }
+      |                                                                                              ~~~~~~~~~~~~~~~~~~~^~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:153:95:   required from here
+  153 |         Eigen::Quaternionf incremental_rotation = quat_exp(map_vec3(*ang_vel) * dt * 0.5f).normalized();
+      |                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~
+/usr/include/eigen3/Eigen/src/Core/Dot.h:92:87: note: parameter passing for argument of type ‘Eigen::Matrix<float, 4, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+   92 | EIGEN_DEVICE_FUNC EIGEN_STRONG_INLINE const typename MatrixBase<Derived>::PlainObject MatrixBase<Derived>::normalized()
+      |                                                                                       ^~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp: In function ‘void math_quat_finite_difference(const xrt_quat*, const xrt_quat*, float, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:170:47: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  170 |         map_vec3(*out_ang_vel) = 2.f * quat_ln(inc_quat) / dt;
+      |                                        ~~~~~~~^~~~~~~~~~
+In file included from /usr/include/eigen3/Eigen/Geometry:41,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_eigen_interop.hpp:20:
+In member function ‘Eigen::Quaternion<typename Eigen::internal::traits<T>::Scalar> Eigen::QuaternionBase<Derived>::normalized() const [with Derived = Eigen::Quaternion<float>]’,
+    inlined from ‘Eigen::Quaternion<typename Derived::Scalar> {anonymous}::quat_exp(const Eigen::MatrixBase<Derived>&) [with Derived = Eigen::CwiseBinaryOp<Eigen::internal::scalar_product_op<float, float>, const Eigen::CwiseBinaryOp<Eigen::internal::scalar_product_op<float, float>, const Eigen::Map<const Eigen::Matrix<float, 3, 1> >, const Eigen::CwiseNullaryOp<Eigen::internal::scalar_constant_op<float>, const Eigen::Matrix<float, 3, 1> > >, const Eigen::CwiseNullaryOp<Eigen::internal::scalar_constant_op<float>, const Eigen::Matrix<float, 3, 1> > >]’ at /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:93:24,
+    inlined from ‘void math_quat_integrate_velocity(const xrt_quat*, const xrt_vec3*, float, xrt_quat*)’ at /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:153:52:
+/usr/include/eigen3/Eigen/src/Geometry/Quaternion.h:158:113: note: parameter passing for argument of type ‘Eigen::Matrix<float, 4, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  158 |   EIGEN_DEVICE_FUNC inline Quaternion<Scalar> normalized() const { return Quaternion<Scalar>(coeffs().normalized()); }
+      |                                                                                              ~~~~~~~~~~~~~~~~~~~^~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp: In function ‘void math_quat_finite_difference(const xrt_quat*, const xrt_quat*, float, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:170:47: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  170 |         map_vec3(*out_ang_vel) = 2.f * quat_ln(inc_quat) / dt;
+      |                                        ~~~~~~~^~~~~~~~~~
+In member function ‘Eigen::Quaternion<typename Eigen::internal::traits<T>::Scalar> Eigen::QuaternionBase<Derived>::normalized() const [with Derived = Eigen::Quaternion<float>]’,
+    inlined from ‘Eigen::Quaternion<typename Derived::Scalar> {anonymous}::quat_exp(const Eigen::MatrixBase<Derived>&) [with Derived = Eigen::Map<const Eigen::Matrix<float, 3, 1> >]’ at /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:93:24,
+    inlined from ‘void math_quat_exp(const xrt_vec3*, xrt_quat*)’ at /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:176:32:
+/usr/include/eigen3/Eigen/src/Geometry/Quaternion.h:158:113: note: parameter passing for argument of type ‘Eigen::Matrix<float, 4, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  158 |   EIGEN_DEVICE_FUNC inline Quaternion<Scalar> normalized() const { return Quaternion<Scalar>(coeffs().normalized()); }
+      |                                                                                              ~~~~~~~~~~~~~~~~~~~^~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp: In function ‘void math_quat_ln(const xrt_quat*, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_quatexpmap.cpp:183:44: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  183 |         map_vec3(*out_axis_angle) = quat_ln(eigen_quat);
+      |                                     ~~~~~~~^~~~~~~~~~~~
+[125/434] Linking C static library src/xrt/auxiliary/util/libaux_util_debug_gui.a
+[126/434] Building C object src/xrt/drivers/CMakeFiles/drv_arduino.dir/arduino/arduino_prober.c.o
+[127/434] Building C object src/xrt/drivers/CMakeFiles/drv_blubur_s1.dir/blubur_s1/blubur_s1_prober.c.o
+[128/434] Building C object src/xrt/drivers/CMakeFiles/drv_arduino.dir/arduino/arduino_device.c.o
+[129/434] Building C object src/xrt/drivers/CMakeFiles/drv_daydream.dir/daydream/daydream_prober.c.o
+[130/434] Building C object src/xrt/drivers/CMakeFiles/drv_daydream.dir/daydream/daydream_device.c.o
+[131/434] Building C object src/xrt/drivers/CMakeFiles/drv_blubur_s1.dir/blubur_s1/blubur_s1_hmd.c.o
+[132/434] Building C object src/xrt/drivers/CMakeFiles/drv_simulated.dir/simulated/simulated_prober.c.o
+[133/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_cemu.dir/ht_ctrl_emu/ht_ctrl_emu.cpp.o
+[134/434] Building C object src/xrt/drivers/CMakeFiles/drv_simulated.dir/simulated/simulated_controller.c.o
+[135/434] Building C object src/xrt/drivers/CMakeFiles/drv_simulated.dir/simulated/simulated_hmd.c.o
+[136/434] Building C object src/xrt/drivers/CMakeFiles/drv_twrap.dir/twrap/twrap_slam.c.o
+[137/434] Building C object src/xrt/drivers/CMakeFiles/drv_hdk.dir/hdk/hdk_prober.c.o
+[138/434] Building C object src/xrt/drivers/CMakeFiles/drv_hydra.dir/hydra/hydra_driver.c.o
+[139/434] Building C object src/xrt/drivers/CMakeFiles/drv_ns.dir/north_star/ns_hmd.c.o
+[140/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_hdk.dir/hdk/hdk_device.cpp.o
+[141/434] Building C object src/xrt/drivers/CMakeFiles/drv_remote.dir/remote/r_device.c.o
+[142/434] Building C object src/xrt/drivers/CMakeFiles/drv_remote.dir/remote/r_hmd.c.o
+[143/434] Building C object src/xrt/drivers/CMakeFiles/drv_pssense.dir/pssense/pssense_driver.c.o
+[144/434] Linking C static library src/xrt/drivers/libpico_copro.a
+[145/434] Building C object src/xrt/drivers/CMakeFiles/drv_psmv.dir/psmv/psmv_driver.c.o
+[146/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_builder.c.o
+[147/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_convert.c.o
+[148/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_ns.dir/north_star/distortion_3d/deformation_northstar.cpp.o
+[149/434] Building C object src/xrt/drivers/CMakeFiles/drv_remote.dir/remote/r_hub.c.o
+[150/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_ddc.c.o
+[151/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_vendor.c.o
+[152/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_source.c.o
+[153/434] Building C object src/xrt/drivers/CMakeFiles/drv_pico_swan.dir/pico_swan/pico_swan_hmd.c.o
+[154/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift.dir/rift/rift_distortion.c.o
+[155/434] Building C object src/xrt/drivers/CMakeFiles/drv_rokid.dir/rokid/rokid_hmd.c.o
+[156/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift.dir/rift/rift_prober.c.o
+[157/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift.dir/rift/rift_hmd.c.o
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/rift/rift_hmd.c: In function ‘rift_hmd_create’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/rift/rift_hmd.c:616:9: warning: ‘__builtin_strncpy’ specified bound 256 equals destination size [-Wstringop-truncation]
+  616 |         strncpy(hmd->base.str, device_name, XRT_DEVICE_NAME_LEN);
+      |         ^
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/rift/rift_hmd.c:617:9: warning: ‘__builtin_strncpy’ specified bound 256 equals destination size [-Wstringop-truncation]
+  617 |         strncpy(hmd->base.serial, serial_number, XRT_DEVICE_NAME_LEN);
+      |         ^
+[158/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_camera.c.o
+[159/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_firmware.c.o
+[160/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_hmd.c.o
+[161/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_controller.c.o
+[162/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_radio.c.o
+[163/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_protocol.c.o
+[164/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_tracker.c.o
+[165/434] Building C object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s.c.o
+[166/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_prober.c.o
+[167/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_protocol.c.o
+[168/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_device.c.o
+[169/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_source.c.o
+[170/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_lighthouse.c.o
+[171/434] Building C object src/xrt/drivers/CMakeFiles/drv_vive.dir/vive/vive_controller.c.o
+[172/434] Building C object src/xrt/drivers/CMakeFiles/drv_multi.dir/multi_wrapper/multi.c.o
+[173/434] Building C object src/xrt/drivers/CMakeFiles/drv_v4l2.dir/v4l2/v4l2_driver.c.o
+[174/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_controller_base.c.o
+[175/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_controller_og.c.o
+[176/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_config.c.o
+[177/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_controller.c.o
+[178/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_controller_hp.c.o
+[179/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_bt_controller.c.o
+[180/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_hmd_controller.c.o
+[181/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_protocol.c.o
+[182/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_controller_protocol.c.o
+[183/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_prober.c.o
+[184/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_source.c.o
+[185/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_hmd.c.o
+[186/434] Building C object src/xrt/drivers/CMakeFiles/drv_wmr.dir/wmr/wmr_camera.c.o
+[187/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/driver_manager.cpp.o
+[188/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/iobuffer.cpp.o
+[189/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/resources.cpp.o
+[190/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/settings.cpp.o
+[191/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/blockqueue.cpp.o
+[192/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/interfaces/paths.cpp.o
+[193/434] Building CXX object src/xrt/auxiliary/tracking/CMakeFiles/aux_tracking.dir/t_imu.cpp.o
+In file included from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/tracking/t_imu_fusion.hpp:26,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/tracking/t_imu.cpp:13:
+/home/psl/psl-build/build/monado-pico/src/monado/src/external/flexkalman/flexkalman/EigenQuatExponentialMap.h: In function ‘Eigen::Vector3d flexkalman::util::ei_quat_exp_map::smallest_quat_ln(const Eigen::Quaterniond&)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/external/flexkalman/flexkalman/EigenQuatExponentialMap.h:184:53: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  184 |         smallest_quat_ln(Eigen::Quaterniond const &q) {
+      |                                                     ^
+[194/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/device.cpp.o
+[195/434] Building C object src/xrt/compositor/CMakeFiles/comp_multi.dir/multi/comp_multi_compositor.c.o
+[196/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_steamvr_lh.dir/steamvr_lh/steamvr_lh.cpp.o
+[197/434] Building C object src/xrt/compositor/CMakeFiles/comp_multi.dir/multi/comp_multi_system.c.o
+[198/434] Building C object src/xrt/compositor/CMakeFiles/comp_client.dir/client/comp_vk_glue.c.o
+[199/434] Generating b_oxr_generated_bindings.c
+[200/434] Generating b_oxr_generated_bindings.h
+[201/434] Building C object src/xrt/state_trackers/prober/CMakeFiles/st_prober.dir/p_dump.c.o
+[202/434] Building C object src/xrt/state_trackers/prober/CMakeFiles/st_prober.dir/p_tracking.c.o
+[203/434] Building C object src/xrt/compositor/CMakeFiles/comp_client.dir/client/comp_vk_client.c.o
+[204/434] Building C object src/xrt/state_trackers/prober/CMakeFiles/st_prober.dir/p_libusb.c.o
+[205/434] Building C object src/xrt/state_trackers/prober/CMakeFiles/st_prober.dir/p_udev.c.o
+[206/434] Building CXX object src/xrt/compositor/CMakeFiles/comp_mock.dir/mock/mock_compositor.cpp.o
+[207/434] Building C object src/xrt/state_trackers/prober/CMakeFiles/st_prober.dir/p_prober.c.o
+[208/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_negotiate.c.o
+[209/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_action.c.o
+[210/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_space.c.o
+[211/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_session.c.o
+[212/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_swapchain.c.o
+[213/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_system.c.o
+[214/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_xdev.c.o
+[215/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_dpad.c.o
+[216/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_binding.c.o
+[217/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_event.c.o
+[218/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_frame_sync.c.o
+[219/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_instance.c.o
+[220/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_handle_base.c.o
+[221/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_input_transform.c.o
+[222/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_instance.c.o
+[223/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_logger.c.o
+[224/434] Building CXX object src/xrt/drivers/CMakeFiles/drv_rift_s.dir/rift_s/rift_s_util.cpp.o
+[225/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_path.c.o
+[226/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_pretty_print.c.o
+[227/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_input.c.o
+[228/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_space.c.o
+[229/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_swapchain.c.o
+[230/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_session_frame_end.c.o
+[231/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_session.c.o
+[232/434] Building CXX object src/xrt/auxiliary/math/CMakeFiles/aux_math.dir/m_base.cpp.o
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘Eigen::Vector3f copy(const xrt_vec3&)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:64:30: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+   64 | copy(const struct xrt_vec3 &v)
+      |                              ^
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘Eigen::Vector3d copy(const xrt_vec3_f64&)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:77:34: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+   77 | copy(const struct xrt_vec3_f64 &v)
+      |                                  ^
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_quat_to_euler_angles(const xrt_quat*, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:229:80: warning: ‘Eigen::Matrix<typename Eigen::internal::traits<T>::Scalar, 3, 1> Eigen::MatrixBase<Derived>::eulerAngles(Eigen::Index, Eigen::Index, Eigen::Index) const [with Derived = Eigen::Matrix<float, 3, 3>; typename Eigen::internal::traits<T>::Scalar = float; Eigen::Index = long int]’ is deprecated: Use .canonicalEulerAngles() instead. [-Wdeprecated-declarations]
+  229 |         Eigen::Vector3f eigen_euler = eigen_quat.toRotationMatrix().eulerAngles(2, 1, 0);
+      |                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~
+In file included from /usr/include/eigen3/Eigen/Geometry:37,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_eigen_interop.hpp:20,
+                 from /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:17:
+/usr/include/eigen3/Eigen/src/Geometry/EulerAngles.h:136:77: note: declared here
+  136 | EIGEN_DEVICE_FUNC inline Matrix<typename MatrixBase<Derived>::Scalar, 3, 1> MatrixBase<Derived>::eulerAngles(
+      |                                                                             ^~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘Eigen::Vector3f transform_point(const xrt_pose&, const xrt_vec3&)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:958:65: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  958 | transform_point(const xrt_pose &transform, const xrt_vec3 &point)
+      |                                                                 ^
+In file included from /usr/include/eigen3/Eigen/Geometry:36:
+/usr/include/eigen3/Eigen/src/Geometry/OrthoMethods.h: In instantiation of ‘typename Eigen::internal::cross_impl<Derived, OtherDerived>::return_type Eigen::MatrixBase<Derived>::cross(const Eigen::MatrixBase<OtherDerived>&) const [with OtherDerived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; Derived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; typename Eigen::internal::cross_impl<Derived, OtherDerived>::return_type = Eigen::Matrix<double, 3, 1>; Base = Eigen::DenseBase<Eigen::Map<const Eigen::Matrix<double, 3, 1> > >]’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:195:48:   required from here
+  195 |         map_vec3_f64(*result) = map_vec3_f64(*l).cross(map_vec3_f64(*r));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~
+/usr/include/eigen3/Eigen/src/Geometry/OrthoMethods.h:91:1: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+   91 | MatrixBase<Derived>::cross(const MatrixBase<OtherDerived>& other) const {
+      | ^~~~~~~~~~~~~~~~~~~
+/usr/include/eigen3/Eigen/src/Geometry/EulerAngles.h: In instantiation of ‘Eigen::Matrix<typename Eigen::internal::traits<T>::Scalar, 3, 1> Eigen::MatrixBase<Derived>::eulerAngles(Eigen::Index, Eigen::Index, Eigen::Index) const [with Derived = Eigen::Matrix<float, 3, 3>; typename Eigen::internal::traits<T>::Scalar = float; Eigen::Index = long int]’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:229:73:   required from here
+  229 |         Eigen::Vector3f eigen_euler = eigen_quat.toRotationMatrix().eulerAngles(2, 1, 0);
+      |                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~
+/usr/include/eigen3/Eigen/src/Geometry/EulerAngles.h:136:77: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  136 | EIGEN_DEVICE_FUNC inline Matrix<typename MatrixBase<Derived>::Scalar, 3, 1> MatrixBase<Derived>::eulerAngles(
+      |                                                                             ^~~~~~~~~~~~~~~~~~~
+/usr/include/eigen3/Eigen/src/Geometry/OrthoMethods.h: In instantiation of ‘static Eigen::internal::cross_impl<Derived, OtherDerived, Size>::return_type Eigen::internal::cross_impl<Derived, OtherDerived, Size>::run(const Eigen::MatrixBase<Derived>&, const Eigen::MatrixBase<Rhs>&) [with Derived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; OtherDerived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; int Size = 3; return_type = Eigen::Matrix<double, 3, 1>]’:
+/usr/include/eigen3/Eigen/src/Geometry/OrthoMethods.h:92:58:   required from ‘typename Eigen::internal::cross_impl<Derived, OtherDerived>::return_type Eigen::MatrixBase<Derived>::cross(const Eigen::MatrixBase<OtherDerived>&) const [with OtherDerived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; Derived = Eigen::Map<const Eigen::Matrix<double, 3, 1> >; typename Eigen::internal::cross_impl<Derived, OtherDerived>::return_type = <type error>; Base = Eigen::DenseBase<Eigen::Map<const Eigen::Matrix<double, 3, 1> > >]’
+   92 |   return internal::cross_impl<Derived, OtherDerived>::run(*this, other);
+      |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:195:48:   required from here
+  195 |         map_vec3_f64(*result) = map_vec3_f64(*l).cross(map_vec3_f64(*r));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~
+/usr/include/eigen3/Eigen/src/Geometry/OrthoMethods.h:28:60: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+   28 |   static EIGEN_DEVICE_FUNC EIGEN_STRONG_INLINE return_type run(const MatrixBase<Derived>& first,
+      |                                                            ^~~
+In file included from /usr/include/eigen3/Eigen/Geometry:39:
+/usr/include/eigen3/Eigen/src/Geometry/RotationBase.h: In instantiation of ‘static Eigen::internal::rotation_base_generic_product_selector<RotationDerived, OtherVectorType, true>::ReturnType Eigen::internal::rotation_base_generic_product_selector<RotationDerived, OtherVectorType, true>::run(const RotationDerived&, const OtherVectorType&) [with RotationDerived = Eigen::Quaternion<float>; OtherVectorType = Eigen::Matrix<float, 3, 1>; ReturnType = Eigen::Matrix<float, 3, 1>]’:
+/usr/include/eigen3/Eigen/src/Geometry/RotationBase.h:78:88:   required from ‘typename Eigen::internal::rotation_base_generic_product_selector<Derived, OtherDerived, OtherDerived::IsVectorAtCompileTime>::ReturnType Eigen::RotationBase<Derived, Dim_>::operator*(const Eigen::EigenBase<OtherDerived>&) const [with OtherDerived = Eigen::Matrix<float, 3, 1>; Derived = Eigen::Quaternion<float>; int Dim_ = 3; typename Eigen::internal::rotation_base_generic_product_selector<Derived, OtherDerived, OtherDerived::IsVectorAtCompileTime>::ReturnType = Eigen::Matrix<float, 3, 1>]’
+   78 |     return internal::rotation_base_generic_product_selector<Derived, OtherDerived>::run(derived(), e.derived());
+      |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:399:15:   required from here
+  399 |         auto v = l * r;
+      |                      ^
+/usr/include/eigen3/Eigen/src/Geometry/RotationBase.h:135:59: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  135 |   EIGEN_DEVICE_FUNC static EIGEN_STRONG_INLINE ReturnType run(const RotationDerived& r, const OtherVectorType& v) {
+      |                                                           ^~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_vec3_f64_cross(const xrt_vec3_f64*, const xrt_vec3_f64*, xrt_vec3_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:195:55: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  195 |         map_vec3_f64(*result) = map_vec3_f64(*l).cross(map_vec3_f64(*r));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_quat_from_angle_vector(float, const xrt_vec3*, xrt_quat*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:214:63: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  214 |         map_quat(*result) = Eigen::AngleAxisf(angle_rads, copy(vector));
+      |                                                           ~~~~^~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_matrix_3x3_f64_transform_vec3_f64(const xrt_matrix_3x3_f64*, const xrt_vec3_f64*, xrt_vec3_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:652:45: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  652 |         map_vec3_f64(*result_out) = m * copy(right);
+      |                                         ~~~~^~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_matrix_3x3_transform_vec3(const xrt_matrix_3x3*, const xrt_vec3*, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:691:41: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  691 |         map_vec3(*result_out) = m * copy(right);
+      |                                     ~~~~^~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void m_mat4_f64_model(const xrt_pose*, const xrt_vec3*, xrt_matrix_4x4_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:880:56: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  880 |         Eigen::Vector3d position = copyd(pose->position);
+      |                                                        ^
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘xrt_pose transform_pose(const xrt_pose&, const xrt_pose&)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:970:40: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  970 |         position(ret) = transform_point(transform, pose.position);
+      |                         ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_vec3_f64_cross(const xrt_vec3_f64*, const xrt_vec3_f64*, xrt_vec3_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:195:55: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  195 |         map_vec3_f64(*result) = map_vec3_f64(*l).cross(map_vec3_f64(*r));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_vec3_cross(const xrt_vec3*, const xrt_vec3*, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:169:47: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  169 |         map_vec3(*result) = map_vec3(*l).cross(map_vec3(*r));
+      |                             ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void m_mat4_f64_model(const xrt_pose*, const xrt_vec3*, xrt_matrix_4x4_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:883:42: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  883 |         auto scale = Eigen::Scaling(copyd(size));
+      |                                     ~~~~~^~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_matrix_4x4_view_from_pose(const xrt_pose*, xrt_matrix_4x4*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:787:40: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  787 |         Eigen::Vector3f position = copy(&pose->position);
+      |                                    ~~~~^~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void m_mat4_f64_view(const xrt_pose*, xrt_matrix_4x4_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:894:41: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  894 |         Eigen::Vector3d position = copyd(pose->position);
+      |                                    ~~~~~^~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_matrix_3x3_transform_vec3(const xrt_matrix_3x3*, const xrt_vec3*, xrt_vec3*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:691:41: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  691 |         map_vec3(*result_out) = m * copy(right);
+      |                                     ~~~~^~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp: In function ‘void math_vec3_f64_normalize(xrt_vec3_f64*)’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:201:57: note: parameter passing for argument of type ‘Eigen::Matrix<double, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  201 |         map_vec3_f64(*in) = map_vec3_f64(*in).normalized();
+      |                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~
+In function ‘xrt_pose transform_pose(const xrt_pose&, const xrt_pose&)’,
+    inlined from ‘void math_pose_transform(const xrt_pose*, const xrt_pose*, xrt_pose*)’ at /home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:982:35:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/auxiliary/math/m_base.cpp:970:40: note: parameter passing for argument of type ‘Eigen::Matrix<float, 3, 1>’ when C++17 is enabled changed to match C++14 in GCC 10.1
+  970 |         position(ret) = transform_point(transform, pose.position);
+      |                         ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~
+[233/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_xdev.c.o
+[234/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_verify.c.o
+[235/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_system.c.o
+[236/434] Linking CXX static library src/xrt/auxiliary/math/libaux_math.a
+[237/434] Generating ipc_protocol_generated.h from protocol JSON description
+[238/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_swapchain_vk.c.o
+[239/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_session_gfx_vk.c.o
+[240/434] Linking CXX static library src/xrt/auxiliary/vk/libaux_vk.a
+[241/434] Building C object src/xrt/ipc/CMakeFiles/ipc_shared.dir/shared/ipc_utils.c.o
+[242/434] Building C object src/xrt/ipc/CMakeFiles/ipc_shared.dir/shared/ipc_shmem.c.o
+[243/434] Linking CXX static library src/xrt/auxiliary/tracking/libaux_tracking.a
+[244/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_vulkan.c.o
+[245/434] Building C object src/xrt/ipc/CMakeFiles/ipc_shared.dir/shared/ipc_message_channel_unix.c.o
+[246/434] Generating shaders/blit.comp.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/blit.comp
+[247/434] Generating shaders/clear.comp.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/clear.comp
+[248/434] Generating shaders/layer.comp.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer.comp
+[249/434] Generating shaders/distortion.comp.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/distortion.comp
+[250/434] Generating shaders/mesh.frag.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/mesh.frag
+[251/434] Generating shaders/mesh.vert.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/mesh.vert
+[252/434] Generating shaders/layer_cylinder.frag.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_cylinder.frag
+[253/434] Generating shaders/layer_cylinder.vert.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_cylinder.vert
+[254/434] Generating shaders/layer_equirect2.frag.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_equirect2.frag
+[255/434] Generating shaders/layer_equirect2.vert.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_equirect2.vert
+[256/434] Generating shaders/layer_projection.vert.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_projection.vert
+[257/434] Linking CXX static library src/xrt/ipc/libipc_shared.a
+[258/434] Linking CXX static library src/xrt/auxiliary/vive/libaux_vive.a
+[259/434] Generating ipc_client_generated.c from protocol JSON description
+[260/434] Generating shaders/layer_shared.frag.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_shared.frag
+[261/434] Generating shaders/layer_quad.vert.h
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/compositor/shaders/layer_quad.vert
+[262/434] Generating ipc_client_generated.h from protocol JSON description
+[263/434] Linking CXX static library src/xrt/auxiliary/util/libaux_util_process.a
+[264/434] Linking CXX static library src/xrt/auxiliary/util/libaux_util_sink.a
+[265/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_buffer.c.o
+[266/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_distortion.c.o
+[267/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_compute.c.o
+[268/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_gfx.c.o
+[269/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_shaders.c.o
+[270/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_sub_alloc.c.o
+[271/434] Linking CXX static library src/xrt/drivers/libdrv_vp2.a
+[272/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_util.c.o
+[273/434] Building C object src/xrt/compositor/CMakeFiles/comp_render.dir/render/render_resources.c.o
+[274/434] Building C object src/xrt/drivers/CMakeFiles/drv_solarxr.dir/solarxr/protocol.c.o
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c: In function ‘read_solarxr_message_bundle’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:160:18: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  160 |                 *(flatbuffers_vector_t *)&out->data_feed_msgs = read_flatbuffers_vector(
+      |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:166:18: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  166 |                 *(flatbuffers_vector_t *)&out->rpc_msgs = read_flatbuffers_vector(
+      |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c: In function ‘read_solarxr_data_feed_message_header’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:206:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  206 |                         *(flatbuffers_vector_t *)&out->message.data_feed_update.devices = read_flatbuffers_vector(
+      |                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:212:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  212 |                         *(flatbuffers_vector_t *)&out->message.data_feed_update.synthetic_trackers =
+      |                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:219:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  219 |                         *(flatbuffers_vector_t *)&out->message.data_feed_update.bones = read_flatbuffers_vector(
+      |                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c: In function ‘read_solarxr_device_data’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:343:18: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  343 |                 *(flatbuffers_vector_t *)&out->trackers = read_flatbuffers_vector(
+      |                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c: In function ‘read_solarxr_tracker_data’:
+/home/psl/psl-build/build/monado-pico/src/monado/src/xrt/drivers/solarxr/protocol.c:391:26: warning: dereferencing type-punned pointer will break strict-aliasing rules [-Wstrict-aliasing]
+  391 |                         *(flatbuffers_vector_t *)&out->info.display_name = read_flatbuffers_vector(
+      |                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[275/434] Linking CXX static library src/xrt/compositor/libcomp_render.a
+[276/434] Building C object src/xrt/drivers/CMakeFiles/drv_solarxr.dir/solarxr/solarxr_ipc_socket.c.o
+[277/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_base.c.o
+[278/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_high_level_scratch.c.o
+[279/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_high_level_render.c.o
+[280/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_layer_accum.c.o
+[281/434] Building C object src/xrt/drivers/CMakeFiles/drv_solarxr.dir/solarxr/solarxr_device.c.o
+[282/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_scratch.c.o
+[283/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_semaphore.c.o
+[284/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_render_cs.c.o
+[285/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_render_gfx.c.o
+[286/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_sync.c.o
+[287/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_swapchain.c.o
+[288/434] Building C object src/xrt/compositor/CMakeFiles/comp_util.dir/util/comp_vulkan.c.o
+[289/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_compositor.c.o
+[290/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_device.c.o
+[291/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_connection.c.o
+[292/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_future.c.o
+[293/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_session.c.o
+[294/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_hmd.c.o
+[295/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_instance.c.o
+[296/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_system.c.o
+[297/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_system_devices.c.o
+[298/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_bindings/b_oxr_generated_bindings.c.o
+[299/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_space_overseer.c.o
+[300/434] Linking CXX static library src/xrt/drivers/libdrv_arduino.a
+[301/434] Linking CXX static library src/xrt/drivers/libdrv_cemu.a
+[302/434] Linking CXX static library src/xrt/drivers/libdrv_blubur_s1.a
+[303/434] Linking CXX static library src/xrt/drivers/libdrv_daydream.a
+[304/434] Linking CXX static library src/xrt/drivers/libdrv_simulated.a
+[305/434] Linking CXX static library src/xrt/drivers/libdrv_twrap.a
+[306/434] Linking CXX static library src/xrt/drivers/libdrv_hydra.a
+[307/434] Linking CXX static library src/xrt/drivers/libdrv_hdk.a
+[308/434] Linking CXX static library src/xrt/drivers/libdrv_ns.a
+[309/434] Linking CXX static library src/xrt/drivers/libdrv_psmv.a
+[310/434] Linking CXX static library src/xrt/drivers/libdrv_pssense.a
+[311/434] Linking CXX static library src/xrt/drivers/libdrv_remote.a
+[312/434] Linking CXX static library src/xrt/drivers/libdrv_pico_swan.a
+[313/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/client/ipc_client_xdev.c.o
+[314/434] Linking CXX static library src/xrt/drivers/libdrv_rokid.a
+[315/434] Linking CXX static library src/xrt/drivers/libdrv_rift.a
+[316/434] Linking CXX static library src/xrt/drivers/libdrv_rift_s.a
+[317/434] Linking CXX static library src/xrt/drivers/libdrv_v4l2.a
+[318/434] Linking CXX static library src/xrt/drivers/libdrv_vive.a
+[319/434] Linking CXX static library src/xrt/drivers/libdrv_wmr.a
+[320/434] Linking CXX static library src/xrt/drivers/libdrv_multi.a
+[321/434] Building C object src/xrt/ipc/CMakeFiles/ipc_client.dir/ipc_client_generated.c.o
+[322/434] Linking CXX static library src/xrt/drivers/libdrv_solarxr.a
+[323/434] Linking CXX static library src/xrt/compositor/libcomp_util.a
+[324/434] Linking CXX static library src/xrt/drivers/libdrv_steamvr_lh.a
+[325/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_settings.c.o
+[326/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_window_debug_image.c.o
+[327/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_target_swapchain.c.o
+[328/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_window_vk_display.c.o
+[329/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_compositor.c.o
+[330/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_mirror_to_debug_gui.c.o
+[331/434] Linking CXX static library src/xrt/compositor/libcomp_multi.a
+[332/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_window_direct.c.o
+[333/434] Linking CXX static library src/xrt/ipc/libipc_client.a
+[334/434] Generating ipc_server_generated.c from protocol JSON description
+[335/434] Building C object src/xrt/compositor/CMakeFiles/comp_main.dir/main/comp_renderer.c.o
+[336/434] Building C object src/xrt/compositor/null/CMakeFiles/comp_null.dir/null_compositor.c.o
+[337/434] Generating ipc_server_generated.h from protocol JSON description
+[338/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_legacy.c.o
+[339/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_lists.c.o
+[340/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_remote.c.o
+[341/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_rgb_tracking.c.o
+[342/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_steamvr.c.o
+[343/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_rift_s.c.o
+[344/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_simulated.c.o
+[345/434] Linking CXX static library src/xrt/compositor/libcomp_client.a
+[346/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_lighthouse.c.o
+[347/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_wmr.c.o
+[348/434] Linking CXX static library src/xrt/compositor/libcomp_main.a
+[349/434] Linking CXX static library src/xrt/compositor/null/libcomp_null.a
+[350/434] Building C object src/xrt/targets/common/CMakeFiles/target_lists.dir/target_builder_north_star.c.o
+[351/434] Linking CXX static library src/xrt/state_trackers/prober/libst_prober.a
+[352/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_api_future.c.o
+[353/434] Building C object src/xrt/targets/libmonado/CMakeFiles/monado.dir/monado.c.o
+[354/434] Building C object src/xrt/state_trackers/oxr/CMakeFiles/st_oxr.dir/oxr_future.c.o
+[355/434] Building C object src/xrt/ipc/CMakeFiles/ipc_server.dir/ipc_server_generated.c.o
+[356/434] Building C object src/xrt/ipc/CMakeFiles/ipc_server.dir/server/ipc_server_per_client_thread.c.o
+[357/434] Building C object src/xrt/ipc/CMakeFiles/ipc_server.dir/server/ipc_server_mainloop_linux.c.o
+[358/434] Linking CXX static library src/xrt/targets/common/libtarget_lists.a
+[359/434] Linking CXX shared library src/xrt/targets/libmonado/libmonado.so.25.1.0
+[360/434] Building C object src/xrt/targets/common/CMakeFiles/target_instance_no_comp.dir/target_instance_no_comp.c.o
+[361/434] Building C object src/xrt/targets/common/CMakeFiles/target_instance.dir/target_instance.c.o
+[362/434] Linking CXX static library src/xrt/compositor/libcomp_mock.a
+[363/434] Linking CXX static library src/xrt/targets/common/libtarget_instance.a
+[364/434] Linking CXX static library src/xrt/state_trackers/oxr/libst_oxr.a
+[365/434] Creating library symlink src/xrt/targets/libmonado/libmonado.so.25 src/xrt/targets/libmonado/libmonado.so
+[366/434] Linking CXX static library src/xrt/targets/common/libtarget_instance_no_comp.a
+[367/434] Building C object src/xrt/targets/openxr/CMakeFiles/openxr_monado.dir/target.c.o
+[368/434] Building C object src/xrt/ipc/CMakeFiles/ipc_server.dir/server/ipc_server_process.c.o
+[369/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_calibration_dump.c.o
+[370/434] Building C object src/xrt/targets/libmonado/CMakeFiles/libmonado-example.dir/example.c.o
+[371/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_lighthouse.c.o
+[372/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_info.c.o
+[373/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_slambatch.c.o
+[374/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_main.c.o
+[375/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_probe.c.o
+[376/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_test.c.o
+[377/434] Building C object src/xrt/targets/service/CMakeFiles/monado-service.dir/main.c.o
+[378/434] Building C object src/xrt/targets/cli/CMakeFiles/cli.dir/cli_cmd_calibrate.c.o
+[379/434] Building C object src/xrt/targets/ctl/CMakeFiles/monado-ctl.dir/main.c.o
+[380/434] Building C object src/xrt/ipc/CMakeFiles/ipc_server.dir/server/ipc_server_handler.c.o
+[381/434] Linking CXX static library src/xrt/ipc/libipc_server.a
+[382/434] Building CXX object tests/CMakeFiles/tests_cxx_wrappers.dir/tests_cxx_wrappers.cpp.o
+[383/434] Building CXX object tests/CMakeFiles/tests_deque.dir/tests_deque.cpp.o
+[384/434] Building CXX object tests/CMakeFiles/tests_generic_callbacks.dir/tests_generic_callbacks.cpp.o
+[385/434] Building CXX object tests/CMakeFiles/tests_id_ringbuffer.dir/tests_id_ringbuffer.cpp.o
+[386/434] Building CXX object tests/CMakeFiles/tests_history_buf.dir/tests_history_buf.cpp.o
+[387/434] Building CXX object tests/CMakeFiles/tests_lowpass_float.dir/tests_lowpass_float.cpp.o
+[388/434] Building CXX object tests/CMakeFiles/tests_lowpass_integer.dir/tests_lowpass_integer.cpp.o
+[389/434] Building CXX object tests/CMakeFiles/tests_pacing.dir/tests_pacing.cpp.o
+[390/434] Building CXX object tests/CMakeFiles/tests_json.dir/tests_json.cpp.o
+[391/434] Building CXX object tests/CMakeFiles/tests_quatexpmap.dir/tests_quatexpmap.cpp.o
+[392/434] Building CXX object tests/CMakeFiles/tests_quat_change_of_basis.dir/tests_quat_change_of_basis.cpp.o
+[393/434] Building CXX object tests/CMakeFiles/tests_vector.dir/tests_vector.cpp.o
+[394/434] Building CXX object tests/CMakeFiles/tests_quat_swing_twist.dir/tests_quat_swing_twist.cpp.o
+[395/434] Building CXX object tests/CMakeFiles/tests_relation_chain.dir/tests_relation_chain.cpp.o
+[396/434] Building CXX object tests/CMakeFiles/tests_vec3_angle.dir/tests_vec3_angle.cpp.o
+[397/434] Building CXX object tests/CMakeFiles/tests_pose.dir/tests_pose.cpp.o
+[398/434] Building CXX object tests/CMakeFiles/tests_worker.dir/tests_worker.cpp.o
+[399/434] Building CXX object tests/CMakeFiles/tests_rational.dir/tests_rational.cpp.o
+[400/434] Generating ipc-structs.txt from protocol JSON description
+[401/434] Linking C executable src/xrt/targets/libmonado/libmonado-example
+[402/434] Linking CXX shared module src/xrt/targets/openxr/libopenxr_monado.so; Generating OpenXR runtime manifest named /home/psl/psl-build/build/monado-pico/src/build/openxr_monado-dev.json for build tree usage
+[403/434] Linking CXX executable src/xrt/targets/cli/monado-cli
+[404/434] Linking CXX executable src/xrt/targets/ctl/monado-ctl
+[405/434] Linking CXX executable src/xrt/targets/service/monado-service
+[406/434] Building CXX object tests/CMakeFiles/tests_comp_client_vulkan.dir/tests_comp_client_vulkan.cpp.o
+[407/434] Building CXX object tests/CMakeFiles/tests_uv_to_tangent.dir/tests_uv_to_tangent.cpp.o
+[408/434] Building CXX object tests/CMakeFiles/tests_input_transform.dir/tests_input_transform.cpp.o
+[409/434] Building CXX object tests/CMakeFiles/tests_pico_swan.dir/tests_pico_swan.cpp.o
+[410/434] Building CXX object src/external/CMakeFiles/xrt-external-catch2.dir/Catch2/catch_amalgamated.cpp.o
+[411/434] Linking CXX static library src/external/libxrt-external-catch2.a
+[412/434] Linking CXX executable tests/tests_generic_callbacks
+[413/434] Linking CXX executable tests/tests_id_ringbuffer
+[414/434] Linking CXX executable tests/tests_json
+[415/434] Linking CXX executable tests/tests_cxx_wrappers
+[416/434] Linking CXX executable tests/tests_history_buf
+[417/434] Linking CXX executable tests/tests_deque
+[418/434] Linking CXX executable tests/tests_lowpass_integer
+[419/434] Linking CXX executable tests/tests_lowpass_float
+[420/434] Linking CXX executable tests/tests_quat_change_of_basis
+[421/434] Linking CXX executable tests/tests_pacing
+[422/434] Linking CXX executable tests/tests_quatexpmap
+[423/434] Linking CXX executable tests/tests_quat_swing_twist
+[424/434] Linking CXX executable tests/tests_rational
+[425/434] Linking CXX executable tests/tests_vector
+[426/434] Linking CXX executable tests/tests_pose
+[427/434] Linking CXX executable tests/tests_worker
+[428/434] Linking CXX executable tests/tests_vec3_angle
+[429/434] Linking CXX executable tests/tests_relation_chain
+[430/434] Linking CXX executable tests/tests_uv_to_tangent
+[431/434] Linking CXX executable tests/tests_comp_client_vulkan
+[432/434] Linking CXX executable tests/tests_input_transform
+[433/434] Linking CXX executable tests/tests_pico_swan
+==> Starting check()...
+Test project /home/psl/psl-build/build/monado-pico/src/build
+    Start 22: tests_pico_swan
+1/2 Test #22: tests_pico_swan ..................   Passed    0.41 sec
+    Start 23: tests_pico_swan_monado_dpu
+2/2 Test #23: tests_pico_swan_monado_dpu .......   Passed    0.41 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =   0.82 sec
+ INFO [setup_distortion] no DDC table (PICO_SWAN_DDC_DIR not set): no lens distortion correction. The vendor polynomial coefficients are an older path with unknown formula and are not used.
+ INFO [pico_swan_hmd_create] created with sim source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion none, restart on
+ INFO [handle_track_events] first confident pose after tracking start
+Filters: [sim]
+Randomness seeded to: 2845993241
+===============================================================================
+All tests passed (82 assertions in 1 test case)
+
+--- copro-sim 记录（追踪相关）---
+TRK create-data-channel type=0x9002 name=SlamDataQueue channel=0x1000
+TRK create-data-channel type=0x9006 name=SlamLuxData channel=0x100c
+TRK create-data-channel type=0x9005 name=HeadMarkerDataQueue channel=0x100b
+TRK create-data-channel type=0x9004 name=SlamPointCloudQueue channel=0x1008
+TRK tracking started (poses so far 0)
+SIM first-pose SlamDataQueue t_host=6995224181022
+TRK tracking stopped (poses so far 272)
+SIM stop (poses written 272)
+==> Entering fakeroot environment...
+==> Starting package()...
+-- Install configuration: "None"
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/libmonado.so.25.1.0
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/libmonado.so.25
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/libmonado.so
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/include/monado/monado.h
+-- Installing OpenXR runtime manifest with absolute path to library
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/share/openxr/1/openxr_monado.json
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/libopenxr_monado.so
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/bin/monado-cli
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/bin/monado-ctl
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/bin/monado-service
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/systemd/user/monado.socket
+-- Installing: /home/psl/psl-build/build/monado-pico/pkg/monado-pico/usr/lib/systemd/user/monado.service
+==> Tidying install...
+  -> Removing libtool files...
+  -> Removing static library files...
+  -> Purging unwanted files...
+  -> Stripping unneeded symbols from binaries and libraries...
+  -> Compressing man and info pages...
+==> Checking for packaging issues...
+==> Creating package "monado-pico"...
+  -> Generating .PKGINFO file...
+  -> Generating .BUILDINFO file...
+  -> Generating .MTREE file...
+  -> Compressing package...
+==> Leaving fakeroot environment.
+==> Finished making: monado-pico 25.1.0.r20261211.010538-1 (Fri Dec 11 01:15:28 2026)
+[psl-pkg 01:15:28] 生成 monado-pico-25.1.0.r20261211.010538-1-aarch64.pkg.tar.zst（1.3M）
+    Name            : monado-pico
+    Version         : 25.1.0.r20261211.010538-1
+    Architecture    : aarch64
+    Licenses        : LicenseRef-PSL-local-research
+    Provides        : monado=25.1.0
+    Depends On      : dbus  glibc  libgcc  libstdc++  libusb  systemd-libs  vulkan-icd-loader  zlib
+    Conflicts With  : monado
+    Installed Size  : 4163.56 KiB
+==> Extracting psl-local.db.tar.gz to a temporary location...
+==> Extracting psl-local.files.tar.gz to a temporary location...
+==> Adding package 'monado-pico-25.1.0.r20261211.010538-1-aarch64.pkg.tar.zst'
+  -> Computing checksums...
+  -> Creating 'desc' db entry...
+  -> Creating 'files' db entry...
+==> Creating updated database file 'psl-local.db.tar.gz'
+[psl 20:15:29] 已加入 psl-local：monado-pico 25.1.0.r20261211.010538-1（1.2 MiB，安装后 4.1 MiB；新包）
+[psl 20:15:29] local/pkgs/monado-pico 完成，用时 36 秒
+[psl 20:15:29] —— [5/6] pkgs/psl-emu-guest ——
+[psl 20:15:29] 构建 pkgs/psl-emu-guest（一次性 SDK 容器 psl-pkg-psl-emu-guest-30047-9）
+[psl-pkg 01:15:29] 挂载：/psl/repo(ro) /psl/result(rw) /psl/pkgbuild(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 01:15:29] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：monado-pico-25.1.0.r20261211.010538-1 pico-copro-0.1.0.r20261210.235658-1 psl-copro-sim-0.1.0.r20261211.010538-1 psl-devkit-0.1.0-1 
+[psl-pkg 01:15:29] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（pkgs/psl-emu-guest）
+==> Making package: psl-emu-guest 0.2.0-1 (Fri Dec 11 01:15:30 2026)
+==> Checking runtime dependencies...
+==> Installing missing dependencies...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (4) libdisplay-info-0.3.0-1  vulkan-mesa-implicit-layers-1:26.3.1-3  xcb-util-keysyms-0.4.1-5  vulkan-swrast-1:26.3.1-3
+
+Total Download Size:    1.97 MiB
+Total Installed Size:  13.95 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ vulkan-swrast-1:26.3.1-3-aarch64 downloading...
+ libdisplay-info-0.3.0-1-aarch64 downloading...
+ vulkan-mesa-implicit-layers-1:26.3.1-3-aarch64 downloading...
+ xcb-util-keysyms-0.4.1-5-aarch64 downloading...
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing libdisplay-info...
+installing vulkan-mesa-implicit-layers...
+installing xcb-util-keysyms...
+installing vulkan-swrast...
+Optional dependencies for vulkan-swrast
+    vulkan-mesa-layers: additional vulkan layers
+:: Running post-transaction hooks...
+(1/1) Arming ConditionNeedsUpdate...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found mnt-host.mount
+  -> Found psl-emu-env.service
+  -> Found psl-emu-backend
+  -> Found monado-service.conf
+  -> Found monado-emu.env
+  -> Found psl-emu-guest.hook
+  -> Found LICENSE
+==> Validating source files with sha256sums...
+    mnt-host.mount ... Passed
+    psl-emu-env.service ... Passed
+    psl-emu-backend ... Passed
+    monado-service.conf ... Passed
+    monado-emu.env ... Passed
+    psl-emu-guest.hook ... Passed
+    LICENSE ... Passed
+==> Extracting sources...
+==> Sources are ready.
+[psl-pkg] 输入 sha256:7d444e16ce4fd514（21 项）；PKGBUILD 给出 0.2.0-1，psl-local 里 没有 → build 0.2.0-1（new）
+[psl-pkg 01:15:31] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+==> Making package: psl-emu-guest 0.2.0-1 (Fri Dec 11 01:15:32 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> WARNING: Using existing $srcdir/ tree
+==> Starting pkgver()...
+==> Starting check()...
+psl-emu-backend: 模拟器后端 m1：Monado 环境 /tmp/tmp.MNOtPcGkQ7/env/m1.env
+psl-emu-backend: 模拟器后端 m2：没有 /tmp/tmp.MNOtPcGkQ7/env/m2.env，Monado 用默认环境
+==> Entering fakeroot environment...
+==> Starting package()...
+==> Tidying install...
+  -> Removing libtool files...
+  -> Removing static library files...
+  -> Purging unwanted files...
+  -> Stripping unneeded symbols from binaries and libraries...
+  -> Compressing man and info pages...
+==> Checking for packaging issues...
+==> Creating package "psl-emu-guest"...
+  -> Generating .PKGINFO file...
+  -> Generating .BUILDINFO file...
+  -> Adding install file...
+  -> Generating .MTREE file...
+  -> Compressing package...
+==> Leaving fakeroot environment.
+==> Finished making: psl-emu-guest 0.2.0-1 (Fri Dec 11 01:15:33 2026)
+[psl-pkg 01:15:33] 生成 psl-emu-guest-0.2.0-1-any.pkg.tar.zst（12K）
+    Name            : psl-emu-guest
+    Version         : 0.2.0-1
+    Architecture    : any
+    Licenses        : MIT
+    Provides        : None
+    Depends On      : bash  systemd  vulkan-swrast
+    Conflicts With  : None
+    Installed Size  : 6.08 KiB
+==> Extracting psl-local.db.tar.gz to a temporary location...
+==> Extracting psl-local.files.tar.gz to a temporary location...
+==> Adding package 'psl-emu-guest-0.2.0-1-any.pkg.tar.zst'
+  -> Computing checksums...
+  -> Creating 'desc' db entry...
+  -> Creating 'files' db entry...
+==> Creating updated database file 'psl-local.db.tar.gz'
+[psl 20:15:33] 已加入 psl-local：psl-emu-guest 0.2.0-1（9.0 KiB，安装后 6.1 KiB；新包）
+[psl 20:15:33] pkgs/psl-emu-guest 完成，用时 4 秒
+[psl 20:15:33] —— [6/6] local/pkgs/psl-emu-copro ——
+[psl 20:15:33] 构建 local/pkgs/psl-emu-copro（一次性 SDK 容器 psl-pkg-psl-emu-copro-30047-11，WORK 只挂 /psl/work/pico-copro /psl/work/monado-pico）
+[psl-pkg 01:15:34] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/lib/psl(ro) /psl/work/pico-copro(ro) /psl/work/monado-pico(ro) /psl/cache/stagea(ro) 
+[psl-pkg 01:15:34] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：monado-pico-25.1.0.r20261211.010538-1 pico-copro-0.1.0.r20261210.235658-1 psl-copro-sim-0.1.0.r20261211.010538-1 psl-devkit-0.1.0-1 psl-emu-guest-0.2.0-1 
+[psl-pkg 01:15:34] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（local/pkgs/psl-emu-copro）
+==> Making package: psl-emu-copro 0.1.0-1 (Fri Dec 11 01:15:34 2026)
+==> Checking runtime dependencies...
+==> Installing missing dependencies...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (8) libdisplay-info-0.3.0-1  vulkan-mesa-implicit-layers-1:26.3.1-3  vulkan-swrast-1:26.3.1-3  xcb-util-keysyms-0.4.1-5  monado-pico-25.1.0.r20261211.010538-1  pico-copro-0.1.0.r20261210.235658-1  psl-copro-sim-0.1.0.r20261211.010538-1  psl-emu-guest-0.2.0-1
+
+Total Installed Size:  18.36 MiB
+
+:: Proceed with installation? [Y/n] 
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing libdisplay-info...
+installing vulkan-mesa-implicit-layers...
+installing xcb-util-keysyms...
+installing vulkan-swrast...
+Optional dependencies for vulkan-swrast
+    vulkan-mesa-layers: additional vulkan layers
+installing psl-emu-guest...
+psl-emu-guest: 不是模拟器（没有 /etc/psl/emulator，也不在虚拟机里）：只装文件，不启用单元、不设 linger
+installing psl-copro-sim...
+installing monado-pico...
+Optional dependencies for monado-pico
+    vulkan-driver: Vulkan 设备（模拟器里是 vulkan-swrast） [installed]
+    openxr: OpenXR loader（应用用） [installed]
+installing pico-copro...
+:: Running post-transaction hooks...
+(1/4) Reloading system manager configuration...
+Failed to check for chroot() environment: Permission denied
+  Skipped: Current root is not booted.
+(2/4) Reloading user manager configuration...
+Failed to check for chroot() environment: Permission denied
+  Skipped: Current root is not booted.
+(3/4) Arming ConditionNeedsUpdate...
+(4/4) PSL 模拟器：按后端重新选择 Monado 的环境…
+psl-emu-backend: 不是模拟器（没有 /etc/psl/emulator）：Monado 用默认环境
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found copro-sim.env
+  -> Found none.env
+  -> Found vivian-qemu.env
+  -> Found copro-sim-service.conf
+==> Validating source files with sha256sums...
+    copro-sim.env ... Passed
+    none.env ... Passed
+    vivian-qemu.env ... Passed
+    copro-sim-service.conf ... Passed
+==> Extracting sources...
+==> Sources are ready.
+[psl-pkg] 输入 sha256:821befe45bd9e24d（19 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 没有 → build 0.1.0-1（new）
+[psl-pkg 01:15:35] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+==> Making package: psl-emu-copro 0.1.0-1 (Fri Dec 11 01:15:36 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> WARNING: Using existing $srcdir/ tree
+==> Starting pkgver()...
+==> Starting check()...
+==> Entering fakeroot environment...
+==> Starting package()...
+==> Tidying install...
+  -> Removing libtool files...
+  -> Removing static library files...
+  -> Purging unwanted files...
+  -> Stripping unneeded symbols from binaries and libraries...
+  -> Compressing man and info pages...
+==> Checking for packaging issues...
+==> Creating package "psl-emu-copro"...
+  -> Generating .PKGINFO file...
+  -> Generating .BUILDINFO file...
+  -> Adding install file...
+  -> Generating .MTREE file...
+  -> Compressing package...
+==> Leaving fakeroot environment.
+==> Finished making: psl-emu-copro 0.1.0-1 (Fri Dec 11 01:15:36 2026)
+[psl-pkg 01:15:36] 生成 psl-emu-copro-0.1.0-1-any.pkg.tar.zst（8.0K）
+    Name            : psl-emu-copro
+    Version         : 0.1.0-1
+    Architecture    : any
+    Licenses        : LicenseRef-PSL-local-research
+    Provides        : None
+    Depends On      : psl-emu-guest  psl-copro-sim  monado-pico  pico-copro
+    Conflicts With  : None
+    Installed Size  : 1.95 KiB
+==> Extracting psl-local.db.tar.gz to a temporary location...
+==> Extracting psl-local.files.tar.gz to a temporary location...
+==> Adding package 'psl-emu-copro-0.1.0-1-any.pkg.tar.zst'
+  -> Computing checksums...
+  -> Creating 'desc' db entry...
+  -> Creating 'files' db entry...
+==> Creating updated database file 'psl-local.db.tar.gz'
+[psl 20:15:37] 已加入 psl-local：psl-emu-copro 0.1.0-1（6.3 KiB，安装后 1.9 KiB；新包）
+[psl 20:15:37] local/pkgs/psl-emu-copro 完成，用时 3 秒
+[psl 20:15:37] 6 个 PKGBUILD 完成（构建 6、没变跳过 0、只验证 0），用时 56 秒
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/repo/psl-local/psl-devkit-0.1.0-1-any.pkg.tar.zst
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/repo/psl-local/pico-copro-0.1.0.r20261210.235658-1-aarch64.pkg.tar.zst
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/repo/psl-local/psl-copro-sim-0.1.0.r20261211.010538-1-aarch64.pkg.tar.zst
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/repo/psl-local/monado-pico-25.1.0.r20261211.010538-1-aarch64.pkg.tar.zst
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/repo/psl-local/psl-emu-guest-0.2.0-1-any.pkg.tar.zst
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/repo/psl-local/psl-emu-copro-0.1.0-1-any.pkg.tar.zst
+[退出码 0，56.8s]
+
+$ psl pkg list
+名字           版本                       架构     下载大小  安装大小   构建时间          文件
+monado-pico    25.1.0.r20261211.010538-1  aarch64  1.2 MiB   4.1 MiB    2026-12-10 20:14  ok
+pico-copro     0.1.0.r20261210.235658-1   aarch64  45.4 KiB  212.8 KiB  2026-12-10 20:14  ok
+psl-copro-sim  0.1.0.r20261211.010538-1   aarch64  26.2 KiB  139.0 KiB  2026-12-10 20:14  ok
+psl-devkit     0.1.0-1                    any      7.0 KiB   5.9 KiB    2026-12-10 20:14  ok
+psl-emu-copro  0.1.0-1                    any      6.3 KiB   1.9 KiB    2026-12-10 20:15  ok
+psl-emu-guest  0.2.0-1                    any      9.0 KiB   6.1 KiB    2026-12-10 20:15  ok
+共 6 个包，下载 1.3 MiB，安装后 4.4 MiB（out/repo/psl-local；sha256 已逐个核对）
+[退出码 0，0.3s]
+
+>>> PASS pkgs    目标包                      57.1s  6 个包在 psl-local 里、sha256 一致（这次构建并跑过 check() 的 6 个，补跑 check() 的 0 个，输入没变沿用的 0 个）：psl-devkit pico-copro psl-copro-sim monado-pico psl-emu-guest psl-emu-copro
+
+==================== build（新建并编译项目）====================
+
+$ psl new openxr-app st-hello --dir ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/tmp/selftest-hrqeut55
+[psl 20:15:37] 已从模板 openxr-app 生成 st-hello：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/tmp/selftest-hrqeut55/st-hello（6 个文件）
+[psl 20:15:37] 下一步：psl build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/tmp/selftest-hrqeut55/st-hello，然后 psl run ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/tmp/selftest-hrqeut55/st-hello（在目标上运行）
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/tmp/selftest-hrqeut55/st-hello
+[退出码 0，0.2s]
+
+$ psl build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/tmp/selftest-hrqeut55/st-hello
+[psl 20:15:38] 在 SDK（psl-sdk:latest）里构建 st-hello：cmake，Debug → out/tmp/selftest-hrqeut55/st-hello/build-psl/debug
+-- The C compiler identification is GNU 16.1.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/sbin/pkg-config (found version "3.0.11")
+-- Checking for module 'openxr'
+--   Found openxr, version 1.1
+-- Configuring done (0.2s)
+-- Generating done (0.0s)
+-- Build files have been written to: /work/build-psl/debug
+[1/2] Building C object CMakeFiles/st-hello.dir/main.c.o
+[2/2] Linking C executable st-hello
+-- Install configuration: "Debug"
+-- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/st-hello
+-- Set non-toolchain portion of runtime path of "/work/build-psl/install.stage/work/build-psl/install/bin/st-hello" to "$ORIGIN/../lib"
+[psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  bin
+  bin/st-hello
+[psl 20:15:38] 构建完成：out/tmp/selftest-hrqeut55/st-hello/build-psl/install（1 个文件，157 KiB），运行文件 bin/st-hello，用时 0.7s
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/tmp/selftest-hrqeut55/st-hello/build-psl/install
+[退出码 0，1.0s]
+
+$ psl build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/samples/openxr-hello
+[psl 20:15:39] 在 SDK（psl-sdk:latest）里构建 openxr-hello：cmake，Debug → samples/openxr-hello/build-psl/debug
+-- The C compiler identification is GNU 16.1.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/sbin/pkg-config (found version "3.0.11")
+-- Checking for module 'openxr'
+--   Found openxr, version 1.1
+-- Configuring done (0.2s)
+-- Generating done (0.0s)
+-- Build files have been written to: /work/build-psl/debug
+[1/2] Building C object CMakeFiles/openxr-hello.dir/main.c.o
+[2/2] Linking C executable openxr-hello
+-- Install configuration: "Debug"
+-- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+-- Set non-toolchain portion of runtime path of "/work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello" to "$ORIGIN/../lib"
+[psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  bin
+  bin/openxr-hello
+[psl 20:15:39] 构建完成：samples/openxr-hello/build-psl/install（1 个文件，157 KiB），运行文件 bin/openxr-hello，用时 0.8s
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/samples/openxr-hello/build-psl/install
+[退出码 0，1.0s]
+
+>>> PASS build   新建并编译项目               2.2s  psl new + psl build（新项目 st-hello 和 samples/openxr-hello，Debug）
+
+==================== emu（启动模拟器）====================
+
+$ psl emu start --fresh --name default
+[psl 20:15:40] 已克隆 rootfs（0.00 秒，零拷贝），核对快照的 sha256（4.0 GiB）……
+[psl 20:15:42] rootfs 快照 out/emu/_base/rootfs-b35b37a875dfb07a.ext4（sha256 b35b37a875df，核对用了 2.3 秒）
+[psl 20:15:43] 已创建覆盖层 out/emu/default/root.qcow2 → out/emu/_base/rootfs-b35b37a875dfb07a.ext4（只读后备）
+[psl 20:15:43] 伪 vendor_boot ramdisk：out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.cpio.lz4（virtio_blk.ko lz4_compress.ko zsmalloc.ko zram.ko，49734 字节）
+[psl 20:15:43] 启动模拟器 default（后端 copro-sim，4 核 / 2048 MiB，TCG；SSH 端口 2242）
+[psl 20:16:07] SSH 可用：启动到 SSH 用了 24.6 秒
+模拟器 default 已启动（后端 copro-sim，local）：启动到 SSH 可用 24.6 秒
+  目标：emu:default       psl shell -t emu:default
+  宿主：ssh -i ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/keys/psl_ed25519 -p 2242 psl@127.0.0.1
+  容器（docker 网络 psl-net）：psl@psl-emu-default:2242
+  共享目录：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/out/emu/default/share → 客体 /mnt/host
+  串口：psl emu console（日志 out/emu/default/serial.log）
+  停止：psl emu stop
+[退出码 0，29.7s]
+
+$ psl shell -- 'timeout 300 systemctl is-system-running --wait; systemctl --failed --no-legend --plain; echo kernel=$(uname -r); echo backend=$(cat /etc/psl/emulator)'
+running
+kernel=6.12.58
+backend=copro-sim
+[退出码 0，10.4s]
+
+>>> PASS emu     启动模拟器                  40.1s  SSH 可用，systemd running，后端 copro-sim
+
+==================== devkit（安装开发层）====================
+
+$ psl devkit install
+[psl 20:16:20] 在 emu:default 上安装开发层（profile emu）：psl-devkit psl-emu-guest psl-emu-copro
+:: Synchronizing package databases...
+ psl-local downloading...
+ core downloading...
+ extra downloading...
+ alarm downloading...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (42) boost-libs-1.92.0-2  default-cursors-3-1  gc-8.2.12-1  gdb-18.1-2  gdb-common-18.1-2  guile-3.0.12-1  jsoncpp-1.9.8-1  libdisplay-info-0.3.0-1  libdrm-2.4.134-1  libglvnd-1.7.0-3  libpciaccess-0.19-1  libx11-1.8.14-1  libxau-1.0.12-1  libxcb-1.17.0-1  libxdmcp-1.1.5-2  libxext-1.3.7-1  libxrandr-1.5.5-1  libxrender-0.9.13-1  libxshmfence-1.3.3-1  libxxf86vm-1.1.7-1  llvm-libs-23.1.5-1.2  lm_sensors-1:3.6.2-1  mesa-1:26.3.1-3  monado-pico-25.1.0.r20261211.010538-1  mpdecimal-4.0.1-3  openssl-3-3.5.10-1  openxr-1.1.60-2  pico-copro-0.1.0.r20261210.235658-1  psl-copro-sim-0.1.0.r20261211.010538-1  python-3.14.10-1  source-highlight-3.1.9-19  spirv-tools-1:1.4.363.0-1  vulkan-icd-loader-1.4.363.0-1  vulkan-mesa-implicit-layers-1:26.3.1-3  vulkan-swrast-1:26.3.1-3  wayland-1.26.0-1  xcb-proto-1.17.0-4  xcb-util-keysyms-0.4.1-5  xorgproto-2026.1-1  psl-devkit-0.1.0-1  psl-emu-copro-0.1.0-1  psl-emu-guest-0.2.0-1
+
+Total Download Size:    96.93 MiB
+Total Installed Size:  548.84 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+[psl 20:16:23] 补下载 python-3.14.10-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 20:16:24] 补下载 llvm-libs-23.1.5-1.2-aarch64.pkg.tar.xz（锁定版本）
+ llvm-libs-23.1.5-1.2-aarch64 downloading...
+ python-3.14.10-1-aarch64 downloading...
+error: failed retrieving file 'python-3.14.10-1-aarch64.pkg.tar.xz.sig' from 127.0.0.1:57849 : The requested URL returned error: 404
+error: failed retrieving file 'llvm-libs-23.1.5-1.2-aarch64.pkg.tar.xz.sig' from 127.0.0.1:57849 : The requested URL returned error: 404
+warning: failed to retrieve some files
+error: failed to commit transaction (failed to retrieve some files)
+Errors occurred, no packages were upgraded.
+[psl 20:16:27] 补下载进缓存：python-3.14.10-1-aarch64.pkg.tar.xz, llvm-libs-23.1.5-1.2-aarch64.pkg.tar.xz
+[psl 20:16:27] 错误: 目标上的 pacman 失败（退出码 1）
+[退出码 1，7.8s]
+
+>>> FAIL devkit  安装开发层                   7.8s  psl devkit install 退出码 1（期望 0）：
+      :: Retrieving packages...
+      [psl 20:16:23] 补下载 python-3.14.10-1-aarch64.pkg.tar.xz（锁定版本）
+      [psl 20:16:24] 补下载 llvm-libs-23.1.5-1.2-aarch64.pkg.tar.xz（锁定版本）
+       llvm-libs-23.1.5-1.2-aarch64 downloading...
+       python-3.14.10-1-aarch64 downloading...
+      error: failed retrieving file 'python-3.14.10-1-aarch64.pkg.tar.xz.sig' from 127.0.0.1:57849 : The requested URL returned error: 404
+      error: failed retrieving file 'llvm-libs-23.1.5-1.2-aarch64.pkg.tar.xz.sig' from 127.0.0.1:57849 : The requested URL returned error: 404
+      warning: failed to retrieve some files
+      error: failed to commit transaction (failed to retrieve some files)
+      Errors occurred, no packages were upgraded.
+      [psl 20:16:27] 补下载进缓存：python-3.14.10-1-aarch64.pkg.tar.xz, llvm-libs-23.1.5-1.2-aarch64.pkg.tar.xz
+      [psl 20:16:27] 错误: 目标上的 pacman 失败（退出码 1）
+
+==================== run（部署并运行 OpenXR 样例）====================
+
+$ psl run ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/samples/openxr-hello --no-build -- --frames 150 --check --space stage
+[psl 20:16:28] 目标上缺少 psl-devkit，经锁定快照安装
+:: Synchronizing package databases...
+ psl-local downloading...
+ core downloading...
+ extra downloading...
+ alarm downloading...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (33) boost-libs-1.92.0-2  default-cursors-3-1  gc-8.2.12-1  gdb-18.1-2  gdb-common-18.1-2  guile-3.0.12-1  jsoncpp-1.9.8-1  libdrm-2.4.134-1  libglvnd-1.7.0-3  libpciaccess-0.19-1  libx11-1.8.14-1  libxau-1.0.12-1  libxcb-1.17.0-1  libxdmcp-1.1.5-2  libxext-1.3.7-1  libxrandr-1.5.5-1  libxrender-0.9.13-1  libxshmfence-1.3.3-1  libxxf86vm-1.1.7-1  llvm-libs-23.1.5-1.2  lm_sensors-1:3.6.2-1  mesa-1:26.3.1-3  mpdecimal-4.0.1-3  openssl-3-3.5.10-1  openxr-1.1.60-2  python-3.14.10-1  source-highlight-3.1.9-19  spirv-tools-1:1.4.363.0-1  vulkan-icd-loader-1.4.363.0-1  wayland-1.26.0-1  xcb-proto-1.17.0-4  xorgproto-2026.1-1  psl-devkit-0.1.0-1
+
+Total Download Size:    93.66 MiB
+Total Installed Size:  530.48 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ llvm-libs-23.1.5-1.2-aarch64 downloading...
+ python-3.14.10-1-aarch64 downloading...
+error: failed retrieving file 'python-3.14.10-1-aarch64.pkg.tar.xz.sig' from 127.0.0.1:57870 : The requested URL returned error: 404
+error: failed retrieving file 'llvm-libs-23.1.5-1.2-aarch64.pkg.tar.xz.sig' from 127.0.0.1:57870 : The requested URL returned error: 404
+warning: failed to retrieve some files
+error: failed to commit transaction (failed to retrieve some files)
+Errors occurred, no packages were upgraded.
+[psl 20:16:33] 错误: 目标上的 pacman 失败（退出码 1）
+[退出码 1，6.2s]
+
+>>> FAIL run     部署并运行 OpenXR 样例       6.2s  openxr-hello 退出码 1：
+      Total Download Size:    93.66 MiB
+      Total Installed Size:  530.48 MiB
+      :: Proceed with installation? [Y/n] 
+      :: Retrieving packages...
+       llvm-libs-23.1.5-1.2-aarch64 downloading...
+       python-3.14.10-1-aarch64 downloading...
+      error: failed retrieving file 'python-3.14.10-1-aarch64.pkg.tar.xz.sig' from 127.0.0.1:57870 : The requested URL returned error: 404
+      error: failed retrieving file 'llvm-libs-23.1.5-1.2-aarch64.pkg.tar.xz.sig' from 127.0.0.1:57870 : The requested URL returned error: 404
+      warning: failed to retrieve some files
+      error: failed to commit transaction (failed to retrieve some files)
+      Errors occurred, no packages were upgraded.
+      [psl 20:16:33] 错误: 目标上的 pacman 失败（退出码 1）
+
+==================== logs（日志）====================
+
+$ psl logs -n 30
+Dec 11 01:16:33.611000 pico-swan audit[846]: USER_START pid=846 uid=1000 auid=1000 ses=9 subj=kernel msg='op=PAM:session_open grantors=pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_systemd acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 01:16:33.635478 pico-swan kernel: audit: type=1105 audit(1796951793.611:186): pid=846 uid=1000 auid=1000 ses=9 subj=kernel msg='op=PAM:session_open grantors=pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_systemd acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 01:16:33.670356 pico-swan sudo[846]: pam_unix(sudo:session): session closed for user root
+Dec 11 01:16:33.667000 pico-swan audit[846]: USER_END pid=846 uid=1000 auid=1000 ses=9 subj=kernel msg='op=PAM:session_close grantors=pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_systemd acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 01:16:33.667000 pico-swan audit[846]: CRED_DISP pid=846 uid=1000 auid=1000 ses=9 subj=kernel msg='op=PAM:setcred grantors=pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 01:16:33.691027 pico-swan sshd-session[828]: Received disconnect from 172.18.0.1 port 60338:11: disconnected by user
+Dec 11 01:16:33.691617 pico-swan sshd-session[828]: Disconnected from user psl 172.18.0.1 port 60338
+Dec 11 01:16:33.697761 pico-swan sshd-session[824]: pam_unix(sshd:session): session closed for user psl
+Dec 11 01:16:33.699000 pico-swan audit[824]: USER_END pid=824 uid=0 auid=1000 ses=9 subj=kernel msg='op=PAM:session_close grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 01:16:33.699000 pico-swan audit[824]: CRED_DISP pid=824 uid=0 auid=1000 ses=9 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 01:16:33.722000 pico-swan systemd[1]: session-9.scope: Deactivated successfully.
+Dec 11 01:16:33.724277 pico-swan systemd[1]: session-9.scope: Consumed 4.984s CPU time over 4.333s wall clock time, 100.4M memory peak.
+Dec 11 01:16:33.738972 pico-swan systemd-logind[557]: Session 9 logged out. Waiting for processes to exit.
+Dec 11 01:16:33.747772 pico-swan systemd-logind[557]: Removed session 9.
+Dec 11 01:16:34.445538 pico-swan sshd-session[854]: WARNING: connection from 172.18.0.1 port 60344 is not using a post-quantum key exchange algorithm: "ecdh-sha2-nistp256" [preauth]
+Dec 11 01:16:34.731000 pico-swan audit[854]: USER_ACCT pid=854 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 01:16:34.744818 pico-swan sshd-session[854]: Accepted publickey for psl from 172.18.0.1 port 60344 ssh2: ED25519 SHA256:GYkEK0bAh8DSVKID7rubPx7P55CqgFXsGhxzA3A9GdA
+Dec 11 01:16:34.759000 pico-swan audit[854]: CRED_ACQ pid=854 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 01:16:34.759000 pico-swan audit[854]: SYSCALL arch=c00000b7 syscall=64 success=yes exit=4 a0=6 a1=ffffe97f2360 a2=4 a3=0 items=0 ppid=623 pid=854 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=10 comm="sshd-session" exe="/usr/lib/ssh/sshd-session" subj=kernel key=(null)
+Dec 11 01:16:34.759000 pico-swan audit: PROCTITLE proctitle=737368642D73657373696F6E3A2070736C205B706F7374617574685D
+Dec 11 01:16:34.800111 pico-swan sshd-session[854]: pam_unix(sshd:session): session opened for user psl(uid=1000) by psl(uid=0)
+Dec 11 01:16:34.954011 pico-swan systemd-logind[557]: New session '10' of user 'psl' with class 'user' and type 'tty'.
+Dec 11 01:16:34.989448 pico-swan systemd[1]: Started Session 10 of User psl.
+Dec 11 01:16:34.995000 pico-swan audit[854]: USER_START pid=854 uid=0 auid=1000 ses=10 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 01:16:35.027000 pico-swan audit[857]: CRED_ACQ pid=857 uid=0 auid=1000 ses=10 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 01:16:35.359000 pico-swan audit[858]: USER_ACCT pid=858 uid=1000 auid=1000 ses=10 subj=kernel msg='op=PAM:accounting grantors=pam_unix,pam_permit,pam_time acct="psl" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 01:16:35.389826 pico-swan sudo[858]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/journalctl --no-pager -o short-precise -b -n 30
+Dec 11 01:16:35.387000 pico-swan audit[858]: CRED_REFR pid=858 uid=1000 auid=1000 ses=10 subj=kernel msg='op=PAM:setcred grantors=pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 01:16:35.405956 pico-swan sudo[858]: pam_unix(sudo:session): session opened for user root(uid=0) by psl(uid=1000)
+Dec 11 01:16:35.459000 pico-swan audit[858]: USER_START pid=858 uid=1000 auid=1000 ses=10 subj=kernel msg='op=PAM:session_open grantors=pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_systemd acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+[退出码 0，1.6s]
+
+$ psl logs --user-unit monado.service -n 3000
+-- No entries --
+[退出码 0，1.8s]
+
+>>> FAIL logs    日志                         3.4s  psl logs --user-unit monado.service 里没有 /Using builder pico_swan/：
+      -- No entries --
+
+==================== gdb（调试器）====================
+
+$ psl gdb ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/samples/openxr-hello --no-build --no-deploy --batch -b locate_and_print -- --frames 30
+gdbserver 没有起来：
+bash: line 1: cd: /home/psl/apps/openxr-hello: No such file or directory
+[退出码 1，1.5s]
+
+>>> FAIL gdb     调试器                       1.5s  psl gdb ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/samples/openxr-hello --no-build --no-deploy --batch -b locate_and_print -- --frames 30 退出码 1（期望 0）：
+      gdbserver 没有起来：
+      bash: line 1: cd: /home/psl/apps/openxr-hello: No such file or directory
+
+==================== copro（copro-cli）====================
+
+$ psl copro lookup brpc_tracking_svr
+目标上没有 copro-cli：psl pkg install pico-copro
+[退出码 127，0.9s]
+
+>>> FAIL copro   copro-cli                    0.9s  psl copro lookup brpc_tracking_svr 退出码 127（期望 0）：
+      目标上没有 copro-cli：psl pkg install pico-copro
+
+==================== strace（strace）====================
+
+$ psl strace ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/devtools/samples/openxr-hello --no-build --no-deploy --summary -- --frames 5
+bash: line 1: cd: /home/psl/apps/openxr-hello: No such file or directory
+cat: /tmp/psl-strace-openxr-hello.txt: No such file or directory
+[psl 20:16:41] 错误: 从目标取回 /tmp/psl-strace-openxr-hello.txt 失败
+[退出码 1，1.6s]
+
+>>> FAIL strace  strace                       1.6s  strace 运行失败（1）：
+      bash: line 1: cd: /home/psl/apps/openxr-hello: No such file or directory
+      cat: /tmp/psl-strace-openxr-hello.txt: No such file or directory
+      [psl 20:16:41] 错误: 从目标取回 /tmp/psl-strace-openxr-hello.txt 失败
+
+==================== trace（trace-cmd）====================
+
+$ psl trace record -d 1
+目标 emu:default 不能录制 ftrace：内核没有 tracefs（QEMU 测试内核没开 CONFIG_FTRACE；原厂 GKI 有，真机上可用）或没有 trace-cmd。
+[退出码 3，1.2s]
+
+>>> PASS trace   trace-cmd                    1.2s  预期内的限制：QEMU 测试内核没有 ftrace，psl trace 给出明确提示（退出码 3）
+
+==================== safety（刷写硬禁用）====================
+
+$ psl image flash
+psl image flash（把 PSL 镜像写进设备分区）已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.2s]
+
+$ psl device unlock
+psl device unlock（解锁 bootloader）已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.2s]
+
+$ psl device recovery
+psl device recovery（从故障中恢复设备（刷回原厂分区））已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.2s]
+
+>>> PASS safety  刷写硬禁用                   0.7s  image flash / device unlock / device recovery 均硬禁用（退出码 3，不启动任何子进程）
+
+==================== image（镜像信息/校验）====================
+
+$ psl image info
+stageA：~/Documents/GitHub/pico-space-linux-work.nosync/stageA
+rootfs：~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/rootfs/psl-rootfs-aarch64.ext4
+  卷标 pslroot  UUID 5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301  大小 4G  包 177 个
+  sha256(ext4)  b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372
+  sha256(erofs) d5d1435636e4aca572ff74927b9184ef3d54967130093a8263120a172e4897db
+  | built_at=2026-12-11T00:04:24Z
+  | source_date_epoch=1796926872
+  | packages=177
+  | apparent_size=772M
+  | image_size=4G label=pslroot uuid=5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301
+  | erofs_size=391536640 label=pslroot-ro uuid=5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e302
+  | stock_modules=0 dev_autologin=1
+  | e2fsprogs=1.47.4-1 (host)
+initramfs：~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/initramfs/psl-initramfs.cpio.lz4
+  sha256 84dc82489fef6baab3e6155251887cf1f4c18acdaba77df6d62fa40fe0866677
+测试内核：6.12.58  ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/test-kernel/Image
+锁定同步数据库：alarm=3f5d22d32b99…, core=9588d13806f8…, extra=27fc50c3afd6…
+SDK 锁与当前 rootfs 的包集合对应：是
+本地专用：~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/local-only/init_boot.psl.img（含原厂 init：只在本地，不分发、不上传，没有刷写过）
+[退出码 0，0.3s]
+
+$ psl image verify
+PASS: psl-rootfs-aarch64.ext4  b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372
+PASS: psl-rootfs-aarch64.erofs  d5d1435636e4aca572ff74927b9184ef3d54967130093a8263120a172e4897db
+PASS: psl-initramfs.cpio.lz4  84dc82489fef6baab3e6155251887cf1f4c18acdaba77df6d62fa40fe0866677
+PASS: Image  7c3e5bc6c40d2bb4d4d85ee348eac959121a5477711463452180df9e53e9a445
+[退出码 0，2.4s]
+
+>>> PASS image   镜像信息/校验                2.7s  image info + verify（rootfs ext4/erofs、initramfs、内核的 sha256 与记录一致）
+
+==================== stop（关闭模拟器）====================
+
+$ psl emu stop --name default
+[psl 20:16:46] 关机：ssh sudo systemctl poweroff
+[psl 20:16:52] 模拟器 default 已停止（用时 6 秒，QEMU 退出码 0），容器已删除
+[退出码 0，6.7s]
+
+>>> PASS stop    关闭模拟器                   6.7s  模拟器已关闭
+
+
+结果：17 步，PASS 10，FAIL 7，SKIP 0，用时 151s
+日志：logs/selftest-20261210-201421.log

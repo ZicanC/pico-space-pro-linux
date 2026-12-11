@@ -30,7 +30,7 @@ import qtestlib as ql  # noqa: E402
 ql.ensure_container(__file__)
 
 KICK = "hook" if "--kick=hook" in sys.argv[1:] else "ring"
-OUT = "/stageb/qemu/wip/virtio/out"
+OUT = "/stageb/out/p3/a/qtest"   # P3 qtest owner ref-a (was qemu/wip/virtio/out)
 for i, a in enumerate(sys.argv[1:]):
     if a == "--out" and i + 2 < len(sys.argv):
         OUT = sys.argv[i + 2]
@@ -416,6 +416,14 @@ def run(check, transcript):
         e = ev(q, stream="rpmsg.v0x406", event="rpmsg", dir="v2a", len=1008)
         check("long payload logged with 256 bytes + sha=", bool(e) and
               len(e[-1]["kv"]["data"]) == 512 and "sha" in e[-1]["kv"])
+        check("P3: lsha= = sha256 of the payload without the 8-byte LiteRPC header (seqno)",
+              bool(e) and e[-1]["kv"].get("lsha") == hashlib.sha256(big[8:]).hexdigest()[:8]
+              and e[-1]["kv"].get("sha") == hashlib.sha256(big).hexdigest()[:8],
+              e[-1]["raw"][-60:] if e else "none")
+        e = ev(q, stream="rpmsg.v0x406", event="rpmsg", dir="v2a", len=1)
+        check("P3: short payload (len=1): neither sha= nor lsha=", bool(e) and
+              "sha" not in e[-1]["kv"] and "lsha" not in e[-1]["kv"],
+              e[-1]["raw"][-40:] if e else "none")
         check("1009-byte payload refused (too-long)",
               q.hook(f"x-rpmsg-v2a 0x406 0x402 {(big + b'x').hex()}") == "too-long")
         ap.r2_consume()

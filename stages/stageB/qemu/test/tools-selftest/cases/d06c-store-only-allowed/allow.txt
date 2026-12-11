@@ -1,0 +1,4 @@
+# the three store-only differences of d06b, each justified for its side (selftest fixture)
+record regs.dbi '^A reg \+0x710 W=1 R=0$' side=b reason="fixture: one justified store-only write on side b" ref="device-spec §5.2"
+record regs.mbx '^A reg c4\.DSET W=1 R=1$' side=a reason="fixture: DSET write count of side a" ref="device-spec §5.2"
+record regs.mbx '^A reg c4\.DSET W=2 R=1$' side=b reason="fixture: DSET write count of side b" ref="device-spec §5.2"

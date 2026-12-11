@@ -110,10 +110,14 @@ def image_info() -> dict:
     }
     lockhdr = [l for l in _read(p["packages_lock"]).splitlines() if l.startswith("#db ")]
     info["lock_db"] = {l.split()[1]: l.split()[2] for l in lockhdr if len(l.split()) >= 3}
-    sdk_lock = C.DEVTOOLS / "sdk" / "packages.lock"
-    if sdk_lock.exists() and info["rootfs"]["sha256"]:
-        hdr = sdk_lock.read_text().splitlines()[:20]
-        info["sdk_lock_matches_rootfs"] = any(info["rootfs"]["sha256"] in l for l in hdr)
+    if (C.DEVTOOLS / "sdk" / "packages.lock").exists():
+        # SDK 锁绑定的是 rootfs 的包集合（#rootfs-packages），不是 ext4 的字节：包集合不变的 stageA 重建不用 relock
+        try:
+            from psl import sdk
+            _, pkgs = sdk.rootfs_snapshot(wait=0)
+            info["sdk_lock_matches_rootfs"] = sdk.parse_lock().get("rootfs_packages") == sdk.package_set_hash(pkgs)
+        except C.PslError:
+            info["sdk_lock_matches_rootfs"] = False
     return info
 
 
@@ -135,7 +139,8 @@ def cmd_info(args) -> int:
     print("测试内核：%s  %s" % (k["release"] or "?", k["image"] if k["exists"] else "（不存在）"))
     print("锁定同步数据库：%s" % ", ".join("%s=%s…" % (n, s[:12]) for n, s in sorted(info["lock_db"].items())))
     if "sdk_lock_matches_rootfs" in info:
-        print("SDK 锁与当前 rootfs 对应：%s" % ("是" if info["sdk_lock_matches_rootfs"] else "否（需要 psl sdk build --relock）"))
+        print("SDK 锁与当前 rootfs 的包集合对应：%s" % ("是" if info["sdk_lock_matches_rootfs"]
+                                                     else "否（包集合变了或 stageA 正在重建：psl sdk info 看原因，必要时 psl sdk build --relock）"))
     if lo["exists"]:
         print("本地专用：%s（%s）" % (lo["init_boot"], lo["note"]))
     return 0
@@ -199,10 +204,18 @@ def build_plan(args) -> list:
     return parts
 
 
+AFTER_BUILD_HINT = (
+    "之后对已有模拟器实例的影响：\n"
+    "  - rootfs：有 rootfs 快照的实例继续用各自的快照，psl emu reset（或 start --fresh）才换到新的 rootfs；"
+    "没有快照的实例（文件系统不支持零拷贝克隆）在 rootfs 变了以后只能 reset\n"
+    "  - 内核/initramfs：字节变了时 psl emu start 会拒绝启动已有实例，要加 --allow-boot-update（保留客体里的改动）"
+    "或 reset\n"
+    "  - SDK：只有 rootfs 的包集合或锁定数据库变了才需要 psl sdk build --relock（psl sdk info 会提示）")
+
+
 def cmd_build(args) -> int:
     parts = build_plan(args)
-    C.info("构建 stageA 产物：%s（结果写在 %s/out；之后需要 psl emu reset 和 psl sdk build --relock）"
-           % (" → ".join(parts), C.STAGEA))
+    C.info("构建 stageA 产物：%s（结果写在 %s/out）。%s" % (" → ".join(parts), C.STAGEA, AFTER_BUILD_HINT))
     for n in parts:
         rc = run_stagea(n, dry_run=args.dry_run)
         if rc != 0:
@@ -231,7 +244,8 @@ def register(sub) -> None:
     q = sp.add_parser("flash", help="（硬禁用，阶段 0 之前不可用）")
     q.add_argument("rest", nargs=argparse.REMAINDER)
     q.set_defaults(func=cmd_disabled, disabled_group="image", disabled_cmd="flash", passthrough=True)
-    p.set_defaults(func=lambda a: (p.print_help(), 2)[1])
+    # _p=p：在定义时绑定（直接引用 p 会拿到下面重新赋值的 device 解析器）
+    p.set_defaults(func=lambda a, _p=p: (_p.print_help(), 2)[1])
 
     p = sub.add_parser("device", help="真机操作：unlock/lock/recovery/backup/reboot-bootloader（全部硬禁用）")
     sp = p.add_subparsers(dest="device_cmd", metavar="<子命令>")
@@ -241,4 +255,4 @@ def register(sub) -> None:
         q = sp.add_parser(c, help="（硬禁用）" + what)
         q.add_argument("rest", nargs=argparse.REMAINDER)
         q.set_defaults(func=cmd_disabled, disabled_group="device", disabled_cmd=c, passthrough=True)
-    p.set_defaults(func=lambda a: (p.print_help(), 2)[1])
+    p.set_defaults(func=lambda a, _p=p: (_p.print_help(), 2)[1])

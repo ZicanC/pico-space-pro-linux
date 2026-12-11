@@ -1,0 +1,1197 @@
+psl selftest  2026-12-10 22:18:24  quick=False keep=False  Python 3.9.6  Darwin arm64  实例 selftest（emu:selftest，SSH 端口 2252）
+
+==================== unit（单元测试）====================
+
+$ /Library/Developer/CommandLineTools/usr/bin/python3 -m unittest discover -s ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/tests/unit
+........s.....................................................................................................................................................................................................s.............[psl 22:18:41] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+.[psl 22:18:41] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+[psl 22:18:41] psl-sdk:777777777777 已是最新（锁 777777777777，配方 rrrrrrrrrrrr），不需要重建；--force 可强制重建
+.[psl 22:18:41] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+[psl 22:18:41] psl-sdk:777777777777 存在，但 SDK 配方（sdk/in-container、sdk/toolchain、sdk/packages.txt）改过：重建
+.[psl 22:18:41] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+..............................................................................................
+----------------------------------------------------------------------
+Ran 317 tests in 17.782s
+
+OK (skipped=2)
+
+>>> PASS unit    单元测试                    18.1s  317 个单元测试通过（Python 3.9.6）
+
+==================== doctor（宿主检查）====================
+
+$ psl doctor
+----- stdout -----
+PASS  Python                   3.9.6（/Library/Developer/CommandLineTools/usr/bin/python3）
+PASS  宿主系统                 Darwin 25.5.0 arm64
+PASS  命令 docker              
+PASS  命令 ssh                 
+PASS  命令 ssh-keygen          
+PASS  磁盘余量                 36.2 GiB
+PASS  DOCKER_CONFIG            /var/folders/0h/vrv3f9412k91fkn1_66s71fh0000gn/T/tmp.gsIvUWNu9Z（只含 {}，不会弹钥匙串）
+PASS  docker 守护进程          29.5.3 linux/arm64
+PASS  docker 资源              10 核、7.75 GiB 内存、aarch64
+PASS  docker 网络 psl-net      已存在
+PASS  stageA 测试内核          ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/test-kernel/Image
+PASS  stageA 测试内核模块      ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/test-kernel/mods/lib/modules/6.12.58
+PASS  stageA PSL initramfs     ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/initramfs/psl-initramfs.cpio.lz4
+PASS  stageA rootfs ext4       ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/rootfs/psl-rootfs-aarch64.ext4
+PASS  stageA rootfs 校验和     ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/rootfs/SHA256SUMS
+PASS  stageA 锁定同步数据库    ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/cache/rootfs-lock-db/core.db
+PASS  stageA rootfs 包锁       ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/rootfs/packages.lock
+PASS  stageA 宿主镜像          psl-alarm-host:42a4eeaa0389
+PASS  SDK 镜像                 psl-sdk:latest（磁盘占用 2.61GB）
+PASS  模拟器镜像               psl-emu-qemu:1
+WARN  本地仓库 psl-local       缺少 psl-devkit, psl-emu-guest（psl pkg build --all，见 README）
+PASS  模拟器后端               none；默认 none
+PASS  目标                     还没有（psl emu start 会登记 emu:default）
+PASS  devtools 占用            out 0.00 GiB, cache 0.00 GiB
+
+结论：可以使用（FAIL 0，WARN 1）
+----- stderr：空 -----
+[退出码 0，0.4s]
+
+>>> PASS doctor  宿主检查                     0.4s  结论：可以使用（FAIL 0，WARN 1）
+
+==================== sdk（SDK 镜像）====================
+
+$ psl sdk build
+----- stdout -----
+psl-sdk:8d017e20c6e0
+----- stderr -----
+[psl 22:18:43] stageA rootfs：177 个包，包集合 64d7a9ba2863（ext4 b35b37a875df，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:9588d13806f8 extra:27fc50c3afd6 alarm:3f5d22d32b99）
+[psl 22:18:43] psl-sdk:8d017e20c6e0 已是最新（锁 8d017e20c6e0，配方 4627c1d46608），不需要重建；--force 可强制重建
+[退出码 0，0.3s]
+
+$ psl sdk info
+----- stdout -----
+镜像        psl-sdk:latest → psl-sdk:8d017e20c6e0 psl-sdk:latest
+            id sha256:2e58c2edce53，创建于 2026-12-11T02:22:49Z
+            文件系统 1.75 GiB（解包后）；docker 磁盘占用 2.61GB（containerd：快照 + 压缩层），压缩层 0.56 GiB
+            底座 psl-sdk-base:0aa13235fe49，共 247 个包
+锁哈希      镜像 8d017e20c6e0 / sdk/packages.lock 8d017e20c6e0（rootfs 之外 70 个包）
+包集合      镜像 64d7a9ba2863 / 锁 64d7a9ba2863 / stageA rootfs 现在 64d7a9ba2863（177 个包的“名字 版本”集合的哈希）
+rootfs ext4 底座导出自 0aa13235fe49，stageA 现在 b35b37a875df（仅供参考；字节不同不影响 SDK，只看包集合）
+配方        镜像 4627c1d46608 / 当前 4627c1d46608
+关键版本    gcc 16.1.1+r12+g301eb08fa2c5-1，binutils 2.46+r70+g155188ea10a7-1，glibc 2.43+r22+g8362e8ce10b2-2，cmake 4.5.1-1，ninja 1.13.2-3，meson 1.12.1-2，python 3.14.10-1，gdb 18.1-2，git 2.56.1-1，pkgconf 3.0.11-1，openxr 1.1.60-2，vulkan-headers 1:1.4.363.0-1，vulkan-icd-loader 1.4.363.0-1，glslang 1:1.4.363.0-1，eigen 5.0.1-2，systemd-libs 262.2-1，pacman 7.1.0.r9.g54d9411-4
+uid 映射    不需要（容器里直接 -u psl；Linux 宿主 uid ≠ 1000 时自动启用）
+状态        最新
+本机镜像    psl-sdk:8d017e20c6e0 2e58c2edce53 2.61GB
+            psl-sdk:latest 2e58c2edce53 2.61GB
+            psl-sdk-base:0aa13235fe49 1b75ffb43797 1.15GB
+包缓存      cache/pkg：0 MiB
+----- stderr：空 -----
+[退出码 0，0.4s]
+
+$ psl sdk run -- sh -c 'printf '"'"'int main(void){return 0;}\n'"'"' > /tmp/a.c && cc -g -o /tmp/a /tmp/a.c && readelf -h /tmp/a | grep -E '"'"'Class|Machine'"'"''
+----- stdout -----
+  Class:                             ELF64
+  Machine:                           AArch64
+----- stderr -----
+[psl 22:18:43] 已生成开发密钥 ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/keys/psl_ed25519
+[退出码 0，0.5s]
+
+>>> PASS sdk     SDK 镜像                     1.2s  psl-sdk:8d017e20c6e0（stdout 只有镜像名）与锁一致；cc → ELF64 AArch64
+
+==================== cross（交叉工具链模式）====================
+
+$ psl sdk run --root -w ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/sdk/tests -- bash cross-test.sh
+----- stdout -----
+[cross-test 03:18:44] 从锁定数据库安装 clang + lld（只在这个临时容器里）
+clang version 23.1.5
+LLD 23.1.5 (compatible with GNU linkers)
+[cross-test 03:18:51] 组最小 sysroot：/tmp/psl-sysroot
+  344M，11156 个文件
+[cross-test 03:18:51] 1) CMake：PSL_SYSROOT=/tmp/psl-sysroot + toolchain.cmake（交叉模式）
+-- The C compiler identification is Clang 23.1.5
+-- PSL: PSL_SDK=TRUE PSL_SDK_MODE=cross CMAKE_CROSSCOMPILING=TRUE
+-- PSL: C compiler=/usr/sbin/clang (Clang 23.1.5) target=aarch64-unknown-linux-gnu sysroot=/tmp/psl-sysroot
+-- PSL: OpenXR_DIR=/tmp/psl-sysroot/usr/lib/cmake/openxr headers=/tmp/psl-sysroot/usr/include
+-- PSL: pkg-config openxr 1.1: cflags=-I/tmp/psl-sysroot/usr/include ldflags=-L/tmp/psl-sysroot/usr/lib;-lopenxr_loader
+  [1/2] /usr/sbin/clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot    -MD -MT CMakeFiles/hello-openxr.dir/hello.c.o -MF CMakeFiles/hello-openxr.dir/hello.c.o.d -o CMakeFiles/hello-openxr.dir/hello.c.o -c /tmp/hello/hello.c
+  [2/2] : && /usr/sbin/clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot  -fuse-ld=lld -Xlinker --dependency-file=CMakeFiles/hello-openxr.dir/link.d CMakeFiles/hello-openxr.dir/hello.c.o -o hello-openxr  /tmp/psl-sysroot/usr/lib/libopenxr_loader.so.1.1.60 && :
+build/hello-openxr: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=1aaa552d96a468eb77507c3634f24bf112b16756, not stripped
+  Class:                             ELF64
+  Machine:                           AArch64
+  [    1c]  Linker: LLD 23.1.5
+  [    2f]  clang version 23.1.5
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 03:18:51]   链接用的是 sysroot 里的 libopenxr_loader：OK
+[cross-test 03:18:51]   头文件/库路径全部在 sysroot 里
+[cross-test 03:18:51] 2) env.sh（交叉模式）：CC/CXX/pkg-config
+PSL_SDK_MODE=cross
+CC=clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot
+LDFLAGS=-fuse-ld=lld
+CMAKE_TOOLCHAIN_FILE=/opt/psl-sdk/toolchain.cmake
+PKG_CONFIG_SYSROOT_DIR=/tmp/psl-sysroot PKG_CONFIG_LIBDIR=/tmp/psl-sysroot/usr/lib/pkgconfig:/tmp/psl-sysroot/usr/share/pkgconfig
+pkg-config --cflags --libs openxr: -I/tmp/psl-sysroot/usr/include -L/tmp/psl-sysroot/usr/lib -lopenxr_loader
+/tmp/hello-env: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=1aaa552d96a468eb77507c3634f24bf112b16756, not stripped
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 03:18:52] 3) Meson 交叉文件：--cross-file /tmp/psl-sdk-0/psl-sdk-meson-sysroot-2520825773.ini --cross-file /opt/psl-sdk/meson-cross.ini
+C compiler for the host machine: clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot (clang 23.1.5 "clang version 23.1.5")
+C linker for the host machine: clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot ld.lld 23.1.5
+Host machine cpu family: aarch64
+Host machine cpu: aarch64
+Run-time dependency openxr found: YES 1.1
+[cross-test 03:18:52]   meson 链接参数在 sysroot 里：OK
+build/hello-meson: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=d743905dec1c262b930cb29ea921d8b7f4528677, with debug_info, not stripped
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 03:18:52] 交叉模式自测通过（容器内，clang 23.1.5，最小 sysroot 复制自 SDK）
+----- stderr：空 -----
+[退出码 0，9.0s]
+
+>>> PASS cross   交叉工具链模式               9.0s  clang --target + --sysroot 交叉编译（CMake / env.sh / Meson 三条路径）产物为 AArch64 且能运行
+
+==================== pkgs（目标包）====================
+
+$ psl pkg build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/pkgs/psl-devkit ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/pkgs/psl-emu-guest
+----- stdout -----
+==> Making package: psl-devkit 0.1.0-1 (Fri Dec 11 03:18:53 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found psl-app-run
+  -> Found psl-devkit-info
+  -> Found LICENSE
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Sources are ready.
+==> Making package: psl-devkit 0.1.0-1 (Fri Dec 11 03:18:54 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Starting pkgver()...
+==> Starting check()...
+==> Entering fakeroot environment...
+==> Starting package()...
+==> Tidying install...
+  -> Removing libtool files...
+  -> Removing static library files...
+  -> Purging unwanted files...
+  -> Stripping unneeded symbols from binaries and libraries...
+  -> Compressing man and info pages...
+==> Checking for packaging issues...
+==> Creating package "psl-devkit"...
+  -> Generating .PKGINFO file...
+  -> Generating .BUILDINFO file...
+  -> Generating .MTREE file...
+  -> Compressing package...
+==> Leaving fakeroot environment.
+==> Finished making: psl-devkit 0.1.0-1 (Fri Dec 11 03:18:55 2026)
+==> Adding package 'psl-devkit-0.1.0-1-any.pkg.tar.zst'
+  -> Computing checksums...
+  -> Creating 'desc' db entry...
+  -> Creating 'files' db entry...
+==> Creating updated database file 'psl-local.db.tar.gz'
+==> Making package: psl-emu-guest 0.2.0-1 (Fri Dec 11 03:18:56 2026)
+==> Checking runtime dependencies...
+==> Installing missing dependencies...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (4) libdisplay-info-0.3.0-1  vulkan-mesa-implicit-layers-1:26.3.1-3  xcb-util-keysyms-0.4.1-5  vulkan-swrast-1:26.3.1-3
+
+Total Download Size:    1.97 MiB
+Total Installed Size:  13.95 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ vulkan-swrast-1:26.3.1-3-aarch64 downloading...
+ libdisplay-info-0.3.0-1-aarch64 downloading...
+ vulkan-mesa-implicit-layers-1:26.3.1-3-aarch64 downloading...
+ xcb-util-keysyms-0.4.1-5-aarch64 downloading...
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing libdisplay-info...
+installing vulkan-mesa-implicit-layers...
+installing xcb-util-keysyms...
+installing vulkan-swrast...
+Optional dependencies for vulkan-swrast
+    vulkan-mesa-layers: additional vulkan layers
+:: Running post-transaction hooks...
+(1/1) Arming ConditionNeedsUpdate...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found mnt-host.mount
+  -> Found psl-emu-env.service
+  -> Found psl-emu-backend
+  -> Found monado-service.conf
+  -> Found monado-emu.env
+  -> Found psl-emu-guest.hook
+  -> Found LICENSE
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Sources are ready.
+==> Making package: psl-emu-guest 0.2.0-1 (Fri Dec 11 03:18:57 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Starting pkgver()...
+==> Starting check()...
+psl-emu-backend: 模拟器后端 m1：Monado 环境 /tmp/tmp.efDO0ALyZP/env/m1.env
+psl-emu-backend: 模拟器后端 m2：没有 /tmp/tmp.efDO0ALyZP/env/m2.env，Monado 用默认环境
+==> Entering fakeroot environment...
+==> Starting package()...
+==> Tidying install...
+  -> Removing libtool files...
+  -> Removing static library files...
+  -> Purging unwanted files...
+  -> Stripping unneeded symbols from binaries and libraries...
+  -> Compressing man and info pages...
+==> Checking for packaging issues...
+==> Creating package "psl-emu-guest"...
+  -> Generating .PKGINFO file...
+  -> Generating .BUILDINFO file...
+  -> Adding install file...
+  -> Generating .MTREE file...
+  -> Compressing package...
+==> Leaving fakeroot environment.
+==> Finished making: psl-emu-guest 0.2.0-1 (Fri Dec 11 03:18:58 2026)
+==> Extracting psl-local.db.tar.gz to a temporary location...
+==> Extracting psl-local.files.tar.gz to a temporary location...
+==> Adding package 'psl-emu-guest-0.2.0-1-any.pkg.tar.zst'
+  -> Computing checksums...
+  -> Creating 'desc' db entry...
+  -> Creating 'files' db entry...
+==> Creating updated database file 'psl-local.db.tar.gz'
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/repo/psl-local/psl-devkit-0.1.0-1-any.pkg.tar.zst
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/repo/psl-local/psl-emu-guest-0.2.0-1-any.pkg.tar.zst
+----- stderr -----
+[psl 22:18:53] —— [1/2] pkgs/psl-devkit ——
+[psl 22:18:53] 构建 pkgs/psl-devkit（一次性 SDK 容器 psl-pkg-psl-devkit-53945-1）
+[psl-pkg 03:18:53] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 03:18:53] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（pkgs/psl-devkit）
+    psl-app-run ... Passed
+    psl-devkit-info ... Passed
+    LICENSE ... Passed
+[psl-pkg] 输入 sha256:ca7e930e7e3223f9（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 没有 → build 0.1.0-1（new）
+[psl-pkg 03:18:54] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+==> WARNING: Using existing $srcdir/ tree
+[psl-pkg 03:18:55] 生成 psl-devkit-0.1.0-1-any.pkg.tar.zst（8.0K）
+    Name            : psl-devkit
+    Version         : 0.1.0-1
+    Architecture    : any
+    Licenses        : MIT
+    Provides        : None
+    Depends On      : bash  gdb  openxr  vulkan-icd-loader  strace
+    Conflicts With  : None
+    Installed Size  : 6.12 KiB
+[psl 22:18:55] 已加入 psl-local：psl-devkit 0.1.0-1（7.1 KiB，安装后 6.1 KiB；新包）
+[psl 22:18:55] pkgs/psl-devkit 完成，用时 2 秒
+[psl 22:18:55] —— [2/2] pkgs/psl-emu-guest ——
+[psl 22:18:55] 构建 pkgs/psl-emu-guest（一次性 SDK 容器 psl-pkg-psl-emu-guest-53945-3）
+[psl-pkg 03:18:55] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) 
+[psl-pkg 03:18:55] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-1 
+[psl-pkg 03:18:55] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（pkgs/psl-emu-guest）
+    mnt-host.mount ... Passed
+    psl-emu-env.service ... Passed
+    psl-emu-backend ... Passed
+    monado-service.conf ... Passed
+    monado-emu.env ... Passed
+    psl-emu-guest.hook ... Passed
+    LICENSE ... Passed
+[psl-pkg] 输入 sha256:0d67507e7f074921（21 项）；PKGBUILD 给出 0.2.0-1，psl-local 里 没有 → build 0.2.0-1（new）
+[psl-pkg 03:18:57] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+==> WARNING: Using existing $srcdir/ tree
+[psl-pkg 03:18:58] 生成 psl-emu-guest-0.2.0-1-any.pkg.tar.zst（12K）
+    Name            : psl-emu-guest
+    Version         : 0.2.0-1
+    Architecture    : any
+    Licenses        : MIT
+    Provides        : None
+    Depends On      : bash  systemd  vulkan-swrast
+    Conflicts With  : None
+    Installed Size  : 6.08 KiB
+[psl 22:18:58] 已加入 psl-local：psl-emu-guest 0.2.0-1（9.0 KiB，安装后 6.1 KiB；新包）
+[psl 22:18:58] pkgs/psl-emu-guest 完成，用时 3 秒
+[psl 22:18:58] 2 个 PKGBUILD 完成（构建 2、没变跳过 0、只验证 0），用时 5 秒
+[退出码 0，5.6s]
+
+$ psl pkg list
+----- stdout -----
+名字           版本     架构  下载大小  安装大小  构建时间          文件
+psl-devkit     0.1.0-1  any   7.1 KiB   6.1 KiB   2026-12-10 22:18  ok
+psl-emu-guest  0.2.0-1  any   9.0 KiB   6.1 KiB   2026-12-10 22:18  ok
+共 2 个包，下载 16.1 KiB，安装后 12.2 KiB（out/repo/psl-local；sha256 已逐个核对）
+----- stderr：空 -----
+[退出码 0，0.2s]
+
+>>> PASS pkgs    目标包                       5.9s  2 个包在 psl-local 里、sha256 一致（这次构建并跑过 check() 的 2 个，补跑 check() 的 0 个，输入没变沿用的 0 个）：psl-devkit psl-emu-guest（没有 local/：只有公开包）
+
+==================== build（新建并编译项目）====================
+
+$ psl new openxr-app st-hello --dir ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq
+----- stdout -----
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/st-hello
+----- stderr -----
+[psl 22:18:59] 已从模板 openxr-app 生成 st-hello：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/st-hello（6 个文件）
+[psl 22:18:59] 下一步：psl build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/st-hello，然后 psl run ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/st-hello（在目标上运行）
+[退出码 0，0.2s]
+
+$ psl build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/st-hello
+----- stdout -----
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/st-hello/build-psl/install
+----- stderr -----
+[psl 22:18:59] 在 SDK（psl-sdk:latest）里构建 st-hello：cmake，Debug → out/tmp/selftest-ipqx5pyq/st-hello/build-psl/debug
+-- The C compiler identification is GNU 16.1.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/sbin/pkg-config (found version "3.0.11")
+-- Checking for module 'openxr'
+--   Found openxr, version 1.1
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /work/build-psl/debug
+[1/2] Building C object CMakeFiles/st-hello.dir/main.c.o
+[2/2] Linking C executable st-hello
+-- Install configuration: "Debug"
+-- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/st-hello
+-- Set non-toolchain portion of runtime path of "/work/build-psl/install.stage/work/build-psl/install/bin/st-hello" to "$ORIGIN/../lib"
+[psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  bin
+  bin/st-hello
+[psl 22:19:00] 构建完成：out/tmp/selftest-ipqx5pyq/st-hello/build-psl/install（1 个文件，157 KiB），运行文件 bin/st-hello，用时 0.5s
+[退出码 0，0.8s]
+
+$ psl build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/samples/openxr-hello
+----- stdout -----
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/samples/openxr-hello/build-psl/install
+----- stderr -----
+[psl 22:19:00] 在 SDK（psl-sdk:latest）里构建 openxr-hello：cmake，Debug → samples/openxr-hello/build-psl/debug
+-- The C compiler identification is GNU 16.1.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/sbin/pkg-config (found version "3.0.11")
+-- Checking for module 'openxr'
+--   Found openxr, version 1.1
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /work/build-psl/debug
+[1/2] Building C object CMakeFiles/openxr-hello.dir/main.c.o
+[2/2] Linking C executable openxr-hello
+-- Install configuration: "Debug"
+-- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+-- Set non-toolchain portion of runtime path of "/work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello" to "$ORIGIN/../lib"
+[psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  bin
+  bin/openxr-hello
+[psl 22:19:00] 构建完成：samples/openxr-hello/build-psl/install（1 个文件，157 KiB），运行文件 bin/openxr-hello，用时 0.6s
+[退出码 0，0.8s]
+
+>>> PASS build   新建并编译项目               1.8s  psl new + psl build（新项目 st-hello 和 samples/openxr-hello，Debug；stdout 只有安装目录）
+
+==================== emu（启动模拟器）====================
+
+$ psl emu start --fresh --name selftest --ssh-port 2252
+----- stdout -----
+模拟器 selftest 已启动（后端 none）：启动到 SSH 可用 24.1 秒
+  目标：emu:selftest       psl shell -t emu:selftest
+  宿主：ssh -i ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/keys/psl_ed25519 -p 2252 psl@127.0.0.1
+  容器（docker 网络 psl-net）：psl@psl-emu-selftest:2252
+  共享目录：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/emu/selftest/share → 客体 /mnt/host
+  串口：psl emu console --name selftest（日志 out/emu/selftest/serial.log）
+  停止：psl emu stop --name selftest
+----- stderr -----
+[psl 22:19:01] 已克隆 rootfs（0.00 秒，零拷贝），核对快照的 sha256（4.0 GiB）……
+[psl 22:19:03] rootfs 快照 out/emu/_base/rootfs-b35b37a875dfb07a.ext4（sha256 b35b37a875df，核对用了 2.0 秒）
+[psl 22:19:03] 已创建覆盖层 out/emu/selftest/root.qcow2 → out/emu/_base/rootfs-b35b37a875dfb07a.ext4（只读后备）
+[psl 22:19:03] 伪 vendor_boot ramdisk：out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.cpio.lz4（virtio_blk.ko lz4_compress.ko zsmalloc.ko zram.ko，49734 字节）
+[psl 22:19:03] 启动模拟器 selftest（后端 none，4 核 / 2048 MiB，TCG；SSH 端口 2252）
+[psl 22:19:27] SSH 可用：启动到 SSH 用了 24.1 秒
+[退出码 0，28.5s]
+
+$ psl shell -- 'timeout 300 systemctl is-system-running --wait; systemctl --failed --no-legend --plain; echo kernel=$(uname -r); echo backend=$(cat /etc/psl/emulator)'
+----- stdout -----
+running
+kernel=6.12.58
+backend=none
+----- stderr：空 -----
+[退出码 0，1.1s]
+
+>>> PASS emu     启动模拟器                  29.5s  emu:selftest（SSH 端口 2252）可用，systemd running，后端 none
+
+==================== devkit（安装开发层）====================
+
+$ psl devkit install
+----- stdout -----
+:: Synchronizing package databases...
+ psl-local downloading...
+ core downloading...
+ extra downloading...
+ alarm downloading...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (38) boost-libs-1.92.0-2  default-cursors-3-1  gc-8.2.12-1  gdb-18.1-2  gdb-common-18.1-2  guile-3.0.12-1  jsoncpp-1.9.8-1  libdisplay-info-0.3.0-1  libdrm-2.4.134-1  libglvnd-1.7.0-3  libpciaccess-0.19-1  libx11-1.8.14-1  libxau-1.0.12-1  libxcb-1.17.0-1  libxdmcp-1.1.5-2  libxext-1.3.7-1  libxrandr-1.5.5-1  libxrender-0.9.13-1  libxshmfence-1.3.3-1  libxxf86vm-1.1.7-1  llvm-libs-23.1.5-1.2  lm_sensors-1:3.6.2-1  mesa-1:26.3.1-3  mpdecimal-4.0.1-3  openssl-3-3.5.10-1  openxr-1.1.60-2  python-3.14.10-1  source-highlight-3.1.9-19  spirv-tools-1:1.4.363.0-1  vulkan-icd-loader-1.4.363.0-1  vulkan-mesa-implicit-layers-1:26.3.1-3  vulkan-swrast-1:26.3.1-3  wayland-1.26.0-1  xcb-proto-1.17.0-4  xcb-util-keysyms-0.4.1-5  xorgproto-2026.1-1  psl-devkit-0.1.0-1  psl-emu-guest-0.2.0-1
+
+Total Download Size:    95.64 MiB
+Total Installed Size:  544.43 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ llvm-libs-23.1.5-1.2-aarch64 downloading...
+ python-3.14.10-1-aarch64 downloading...
+ mesa-1:26.3.1-3-aarch64 downloading...
+ guile-3.0.12-1-aarch64 downloading...
+ gdb-18.1-2-aarch64 downloading...
+ boost-libs-1.92.0-2-aarch64 downloading...
+ openssl-3-3.5.10-1-aarch64 downloading...
+ libx11-1.8.14-1-aarch64 downloading...
+ spirv-tools-1:1.4.363.0-1-aarch64 downloading...
+ vulkan-swrast-1:26.3.1-3-aarch64 downloading...
+ openxr-1.1.60-2-aarch64 downloading...
+ libxcb-1.17.0-1-aarch64 downloading...
+ source-highlight-3.1.9-19-aarch64 downloading...
+ libdrm-2.4.134-1-aarch64 downloading...
+ libglvnd-1.7.0-3-aarch64 downloading...
+ xorgproto-2026.1-1-any downloading...
+ gc-8.2.12-1-aarch64 downloading...
+ vulkan-icd-loader-1.4.363.0-1-aarch64 downloading...
+ wayland-1.26.0-1-aarch64 downloading...
+ jsoncpp-1.9.8-1-aarch64 downloading...
+ xcb-proto-1.17.0-4-any downloading...
+ lm_sensors-1:3.6.2-1-aarch64 downloading...
+ gdb-common-18.1-2-aarch64 downloading...
+ libdisplay-info-0.3.0-1-aarch64 downloading...
+ libxext-1.3.7-1-aarch64 downloading...
+ mpdecimal-4.0.1-3-aarch64 downloading...
+ vulkan-mesa-implicit-layers-1:26.3.1-3-aarch64 downloading...
+ libxrender-0.9.13-1-aarch64 downloading...
+ libxdmcp-1.1.5-2-aarch64 downloading...
+ libxrandr-1.5.5-1-aarch64 downloading...
+ libpciaccess-0.19-1-aarch64 downloading...
+ libxxf86vm-1.1.7-1-aarch64 downloading...
+ libxau-1.0.12-1-aarch64 downloading...
+ psl-emu-guest-0.2.0-1-any downloading...
+ xcb-util-keysyms-0.4.1-5-aarch64 downloading...
+ psl-devkit-0.1.0-1-any downloading...
+ libxshmfence-1.3.3-1-aarch64 downloading...
+ default-cursors-3-1-any downloading...
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing boost-libs...
+Optional dependencies for boost-libs
+    openmpi: for mpi support
+installing openssl-3...
+installing mpdecimal...
+installing python...
+Optional dependencies for python
+    python-setuptools: for building Python packages using tooling that is usually bundled with Python
+    python-pip: for installing Python packages using tooling that is usually bundled with Python
+    python-pipx: for installing Python software not packaged on Arch Linux
+    sqlite: for a default database integration [installed]
+    xz: for lzma [installed]
+    tk: for tkinter
+installing gc...
+installing guile...
+installing gdb-common...
+installing source-highlight...
+Optional dependencies for source-highlight
+    lesspipe: src-hilite-lesspipe.sh
+installing gdb...
+installing jsoncpp...
+Optional dependencies for jsoncpp
+    jsoncpp-doc: documentation
+installing xcb-proto...
+installing xorgproto...
+installing libxdmcp...
+installing libxau...
+installing libxcb...
+installing libx11...
+installing vulkan-icd-loader...
+Optional dependencies for vulkan-icd-loader
+    vulkan-driver: packaged vulkan driver [pending]
+installing libxext...
+installing libpciaccess...
+installing libdrm...
+Optional dependencies for libdrm
+    cairo: needed for modetest tool
+installing libxshmfence...
+installing libxxf86vm...
+installing llvm-libs...
+installing lm_sensors...
+Optional dependencies for lm_sensors
+    rrdtool: for logging with sensord
+    perl: for sensor detection and configuration convert
+installing spirv-tools...
+installing default-cursors...
+Optional dependencies for default-cursors
+    adwaita-cursors: default cursor theme
+installing wayland...
+installing mesa...
+Optional dependencies for mesa
+    opengl-man-pages: for the OpenGL API man pages
+installing libglvnd...
+installing libxrender...
+installing libxrandr...
+installing openxr...
+installing psl-devkit...
+installing libdisplay-info...
+installing vulkan-mesa-implicit-layers...
+installing xcb-util-keysyms...
+installing vulkan-swrast...
+Optional dependencies for vulkan-swrast
+    vulkan-mesa-layers: additional vulkan layers
+installing psl-emu-guest...
+:: Running post-transaction hooks...
+(1/4) Reloading system manager configuration...
+(2/4) Reloading user manager configuration...
+(3/4) Arming ConditionNeedsUpdate...
+(4/4) PSL 模拟器：按后端重新选择 Monado 的环境…
+psl-emu-backend: 模拟器后端 none：没有 /usr/lib/psl-emu-guest/monado-env/none.env，Monado 用默认环境
+== 包
+  psl-devkit 0.1.0-1
+  psl-emu-guest 0.2.0-1
+  gdb 18.1-2
+  strace 7.3-1
+  openxr 1.1.60-2
+  vulkan-icd-loader 1.4.363.0-1
+  vulkan-swrast 1:26.3.1-3
+== 模拟器标记
+  none
+== 单元
+  linger: psl 
+== psl-devkit-info
+  == 系统
+    内核                 Linux 6.12.58 aarch64
+    发行版              Arch Linux ARM
+    模拟器              是（后端：none）
+  == 包
+    psl-devkit             0.1.0-1
+    psl-emu-guest          0.2.0-1
+    gdb                    18.1-2
+    openxr                 1.1.60-2
+    vulkan-icd-loader      1.4.363.0-1
+    vulkan-swrast          1:26.3.1-3
+    strace                 7.3-1
+  == OpenXR
+    运行时清单        （没有 /etc/xdg/openxr/1/active_runtime.json）
+    loader                 /usr/lib/libopenxr_loader.so.1
+  == Vulkan ICD
+    icd.d                  lvp_icd.json 
+  == 服务
+    psl-copro-sim.service  inactive
+    monado.socket（psl） inactive
+    monado.service（psl） inactive
+    linger                 psl 
+    IPC 套接字          （没有）
+  == copro-sim
+    状态                 没有安装
+----- stderr -----
+[psl 22:19:30] 在 emu:selftest 上安装开发层（profile emu）：psl-devkit psl-emu-guest
+[psl 22:19:33] 补下载 python-3.14.10-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:34] 补下载 llvm-libs-23.1.5-1.2-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:35] 补下载 mesa-1:26.3.1-3-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:36] 补下载 guile-3.0.12-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:36] 补下载 gdb-18.1-2-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:37] 补下载 boost-libs-1.92.0-2-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:37] 补下载 openssl-3-3.5.10-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:38] 补下载 libx11-1.8.14-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:38] 补下载 spirv-tools-1:1.4.363.0-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:39] 补下载 openxr-1.1.60-2-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:39] 补下载 libxcb-1.17.0-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:40] 补下载 source-highlight-3.1.9-19-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:40] 补下载 libdrm-2.4.134-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:41] 补下载 libglvnd-1.7.0-3-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:41] 补下载 xorgproto-2026.1-1-any.pkg.tar.xz（锁定版本）
+[psl 22:19:41] 补下载 gc-8.2.12-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:42] 补下载 vulkan-icd-loader-1.4.363.0-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:42] 补下载 wayland-1.26.0-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:42] 补下载 jsoncpp-1.9.8-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:42] 补下载 xcb-proto-1.17.0-4-any.pkg.tar.xz（锁定版本）
+[psl 22:19:43] 补下载 lm_sensors-1:3.6.2-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:43] 补下载 gdb-common-18.1-2-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:43] 补下载 libxext-1.3.7-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:43] 补下载 mpdecimal-4.0.1-3-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:43] 补下载 libxrender-0.9.13-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:44] 补下载 libxdmcp-1.1.5-2-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:44] 补下载 libxrandr-1.5.5-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:44] 补下载 libpciaccess-0.19-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:44] 补下载 libxxf86vm-1.1.7-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:44] 补下载 libxau-1.0.12-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:44] 补下载 libxshmfence-1.3.3-1-aarch64.pkg.tar.xz（锁定版本）
+[psl 22:19:45] 补下载 default-cursors-3-1-any.pkg.tar.xz（锁定版本）
+[psl 22:20:30] 补下载进缓存：python-3.14.10-1-aarch64.pkg.tar.xz, llvm-libs-23.1.5-1.2-aarch64.pkg.tar.xz, mesa-1:26.3.1-3-aarch64.pkg.tar.xz, guile-3.0.12-1-aarch64.pkg.tar.xz, gdb-18.1-2-aarch64.pkg.tar.xz, boost-libs-1.92.0-2-aarch64.pkg.tar.xz, openssl-3-3.5.10-1-aarch64.pkg.tar.xz, libx11-1.8.14-1-aarch64.pkg.tar.xz, spirv-tools-1:1.4.363.0-1-aarch64.pkg.tar.xz, openxr-1.1.60-2-aarch64.pkg.tar.xz, libxcb-1.17.0-1-aarch64.pkg.tar.xz, source-highlight-3.1.9-19-aarch64.pkg.tar.xz, libdrm-2.4.134-1-aarch64.pkg.tar.xz, libglvnd-1.7.0-3-aarch64.pkg.tar.xz, xorgproto-2026.1-1-any.pkg.tar.xz, gc-8.2.12-1-aarch64.pkg.tar.xz, vulkan-icd-loader-1.4.363.0-1-aarch64.pkg.tar.xz, wayland-1.26.0-1-aarch64.pkg.tar.xz, jsoncpp-1.9.8-1-aarch64.pkg.tar.xz, xcb-proto-1.17.0-4-any.pkg.tar.xz, lm_sensors-1:3.6.2-1-aarch64.pkg.tar.xz, gdb-common-18.1-2-aarch64.pkg.tar.xz, libxext-1.3.7-1-aarch64.pkg.tar.xz, mpdecimal-4.0.1-3-aarch64.pkg.tar.xz, libxrender-0.9.13-1-aarch64.pkg.tar.xz, libxdmcp-1.1.5-2-aarch64.pkg.tar.xz, libxrandr-1.5.5-1-aarch64.pkg.tar.xz, libpciaccess-0.19-1-aarch64.pkg.tar.xz, libxxf86vm-1.1.7-1-aarch64.pkg.tar.xz, libxau-1.0.12-1-aarch64.pkg.tar.xz, libxshmfence-1.3.3-1-aarch64.pkg.tar.xz, default-cursors-3-1-any.pkg.tar.xz
+[psl 22:20:30] 启动后端 none 要求的单元（开机自启由包负责）：（无）
+[退出码 0，65.9s]
+
+$ psl devkit status
+----- stdout -----
+== 包
+  psl-devkit 0.1.0-1
+  psl-emu-guest 0.2.0-1
+  gdb 18.1-2
+  strace 7.3-1
+  openxr 1.1.60-2
+  vulkan-icd-loader 1.4.363.0-1
+  vulkan-swrast 1:26.3.1-3
+== 模拟器标记
+  none
+== 单元
+  linger: psl 
+== psl-devkit-info
+  == 系统
+    内核                 Linux 6.12.58 aarch64
+    发行版              Arch Linux ARM
+    模拟器              是（后端：none）
+  == 包
+    psl-devkit             0.1.0-1
+    psl-emu-guest          0.2.0-1
+    gdb                    18.1-2
+    openxr                 1.1.60-2
+    vulkan-icd-loader      1.4.363.0-1
+    vulkan-swrast          1:26.3.1-3
+    strace                 7.3-1
+  == OpenXR
+    运行时清单        （没有 /etc/xdg/openxr/1/active_runtime.json）
+    loader                 /usr/lib/libopenxr_loader.so.1
+  == Vulkan ICD
+    icd.d                  lvp_icd.json 
+  == 服务
+    psl-copro-sim.service  inactive
+    monado.socket（psl） inactive
+    monado.service（psl） inactive
+    linger                 psl 
+    IPC 套接字          （没有）
+  == copro-sim
+    状态                 没有安装
+----- stderr：空 -----
+[退出码 0，3.1s]
+
+>>> PASS devkit  安装开发层                  69.1s  已装 psl-devkit, psl-emu-guest；运行中：（后端不要求服务）
+
+==================== run（部署并运行 OpenXR 样例）====================
+
+>>> SKIP run     部署并运行 OpenXR 样例       0.0s  当前后端 none 没有 OpenXR 运行时（只有带 selftest 判据的后端才跑位姿检查）
+
+==================== logs（日志）====================
+
+$ psl logs -n 30
+----- stdout -----
+Dec 11 03:20:39.681594 pico-swan kernel: audit: type=1106 audit(1796959239.601:358): pid=1343 uid=0 auid=1000 ses=10 subj=kernel msg='op=PAM:session_close grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:20:39.682114 pico-swan kernel: audit: type=1104 audit(1796959239.601:359): pid=1343 uid=0 auid=1000 ses=10 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:20:39.710408 pico-swan systemd[1]: session-10.scope: Deactivated successfully.
+Dec 11 03:20:39.722841 pico-swan systemd[1]: session-10.scope: Consumed 3.114s CPU time over 2.606s wall clock time, 8.8M memory peak.
+Dec 11 03:20:39.738822 pico-swan systemd-logind[557]: Session 10 logged out. Waiting for processes to exit.
+Dec 11 03:20:39.776686 pico-swan systemd-logind[557]: Removed session 10.
+Dec 11 03:20:40.140384 pico-swan sshd-session[1410]: WARNING: connection from 172.18.0.1 port 58212 is not using a post-quantum key exchange algorithm: "ecdh-sha2-nistp256" [preauth]
+Dec 11 03:20:40.406000 pico-swan audit[1410]: USER_ACCT pid=1410 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:20:40.426244 pico-swan kernel: audit: type=1101 audit(1796959240.406:360): pid=1410 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:20:40.428685 pico-swan sshd-session[1410]: Accepted publickey for psl from 172.18.0.1 port 58212 ssh2: ED25519 SHA256:9Av6Nf/lIY8UwRHhU5ZwCF91/A5ut3C1NfxBYJB6dTo
+Dec 11 03:20:40.446000 pico-swan audit[1410]: CRED_ACQ pid=1410 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:20:40.458000 pico-swan audit[1410]: SYSCALL arch=c00000b7 syscall=64 success=yes exit=4 a0=6 a1=ffffdf7ab4f0 a2=4 a3=0 items=0 ppid=643 pid=1410 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=11 comm="sshd-session" exe="/usr/lib/ssh/sshd-session" subj=kernel key=(null)
+Dec 11 03:20:40.458000 pico-swan audit: PROCTITLE proctitle=737368642D73657373696F6E3A2070736C205B706F7374617574685D
+Dec 11 03:20:40.488069 pico-swan kernel: audit: type=1103 audit(1796959240.446:361): pid=1410 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:20:40.488405 pico-swan kernel: audit: type=1006 audit(1796959240.458:362): pid=1410 uid=0 subj=kernel old-auid=4294967295 auid=1000 tty=(none) old-ses=4294967295 ses=11 res=1
+Dec 11 03:20:40.488633 pico-swan kernel: audit: type=1300 audit(1796959240.458:362): arch=c00000b7 syscall=64 success=yes exit=4 a0=6 a1=ffffdf7ab4f0 a2=4 a3=0 items=0 ppid=643 pid=1410 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=11 comm="sshd-session" exe="/usr/lib/ssh/sshd-session" subj=kernel key=(null)
+Dec 11 03:20:40.488934 pico-swan kernel: audit: type=1327 audit(1796959240.458:362): proctitle=737368642D73657373696F6E3A2070736C205B706F7374617574685D
+Dec 11 03:20:40.492501 pico-swan sshd-session[1410]: pam_unix(sshd:session): session opened for user psl(uid=1000) by psl(uid=0)
+Dec 11 03:20:40.665276 pico-swan systemd-logind[557]: New session '11' of user 'psl' with class 'user' and type 'tty'.
+Dec 11 03:20:40.710377 pico-swan systemd[1]: Started Session 11 of User psl.
+Dec 11 03:20:40.718000 pico-swan audit[1410]: USER_START pid=1410 uid=0 auid=1000 ses=11 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:20:40.735717 pico-swan kernel: audit: type=1105 audit(1796959240.718:363): pid=1410 uid=0 auid=1000 ses=11 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:20:40.750000 pico-swan audit[1418]: CRED_ACQ pid=1418 uid=0 auid=1000 ses=11 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:20:40.767493 pico-swan kernel: audit: type=1103 audit(1796959240.750:364): pid=1418 uid=0 auid=1000 ses=11 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:20:41.014000 pico-swan audit[1419]: USER_ACCT pid=1419 uid=1000 auid=1000 ses=11 subj=kernel msg='op=PAM:accounting grantors=pam_unix,pam_permit,pam_time acct="psl" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 03:20:41.028010 pico-swan kernel: audit: type=1101 audit(1796959241.014:365): pid=1419 uid=1000 auid=1000 ses=11 subj=kernel msg='op=PAM:accounting grantors=pam_unix,pam_permit,pam_time acct="psl" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 03:20:41.055138 pico-swan sudo[1419]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/journalctl --no-pager -o short-precise -b -n 30
+Dec 11 03:20:41.054000 pico-swan audit[1419]: CRED_REFR pid=1419 uid=1000 auid=1000 ses=11 subj=kernel msg='op=PAM:setcred grantors=pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 03:20:41.079639 pico-swan sudo[1419]: pam_unix(sudo:session): session opened for user root(uid=0) by psl(uid=1000)
+Dec 11 03:20:41.126000 pico-swan audit[1419]: USER_START pid=1419 uid=1000 auid=1000 ses=11 subj=kernel msg='op=PAM:session_open grantors=pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_systemd acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+----- stderr：空 -----
+[退出码 0，1.7s]
+
+$ psl logs --serial -n 80
+----- stdout -----
+[   22.492200] audit: type=1006 audit(1796959166.881:69): pid=662 uid=0 subj=kernel old-auid=4294967295 auid=1000 tty=(none) old-ses=4294967295 ses=2 res=1
+[   22.499108] audit: type=1300 audit(1796959166.881:69): arch=c00000b7 syscall=64 success=yes exit=4 a0=a a1=ffffd85a7210 a2=4 a3=0 items=0 ppid=1 pid=662 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=2 comm="(systemd)" exe="/usr/lib/systemd/systemd-executor" subj=kernel key=(null)
+[[0;32m  OK  [0m] Started [0;1;39mUser Manager for UID 1000[0m.
+[[0;32m  OK  [0m] Started [0;1;39mSession 1 of User psl[0m.
+[!p]104\[0m[?7h[1G[0J7[32766;32766H[6n8[!p]104\[0m[?7h[1G[0J7[32766;32766H[6n8]3008;start=592aff46da4b4d64858cb02b1978710c;user=root;hostname=pico-swan;machineid=c168877e35394057b8d0e1b8cd08bcd6;bootid=2e8d115df6244c0c98a460345fe6a4c2;pid=594;pidfdid=894;comm=(agetty);servicename=serial-getty@ttyAMA0.service;invocationid=89bca8f987a04e478eb16822957508d5;type=service\P+q6E616D65\[   24.465966] sudo[708]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/mkdir -p /mnt/host
+
+Arch Linux ARM 6.12.58 (ttyAMA0)
+
+pico-swan login: root (automatic login)
+
+[   24.832088] sudo[712]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/mount -t 9p -o trans=virtio,version=9p2000.L pslshare /mnt/host
+[   25.509877] (systemd)[725]: pam_warn(systemd-user:setcred): function=[pam_sm_setcred] flags=0x8002 service=[systemd-user] terminal=[] user=[root] ruser=[<unknown>] rhost=[<unknown>]
+[   26.912418] kauditd_printk_skb: 132 callbacks suppressed
+[   26.912448] audit: type=1130 audit(1796959171.239:137): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='unit=user@0 comm="systemd" exe="/usr/lib/systemd/systemd" hostname=? addr=? terminal=? res=success'
+[   26.963510] audit: type=1101 audit(1796959171.287:138): pid=745 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+]3008;start=376dd865ae394ec0b813d1a012f1fe92;user=root;hostname=pico-swan;machineid=c168877e35394057b8d0e1b8cd08bcd6;bootid=2e8d115df6244c0c98a460345fe6a4c2;pid=594;pidfdid=894;comm=login;targetuser=root;sessionid=4;type=session\[   26.989495] audit: type=1105 audit(1796959171.314:139): pid=594 uid=0 auid=0 ses=4 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyAMA0 res=success'
+[   27.003826] audit: type=1110 audit(1796959171.330:140): pid=594 uid=0 auid=0 ses=4 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyAMA0 res=success'
+[   27.021543] audit: type=1103 audit(1796959171.346:141): pid=745 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   27.035852] audit: type=1006 audit(1796959171.362:142): pid=745 uid=0 subj=kernel old-auid=4294967295 auid=1000 tty=(none) old-ses=4294967295 ses=7 res=1
+[   27.043403] audit: type=1300 audit(1796959171.362:142): arch=c00000b7 syscall=64 success=yes exit=4 a0=6 a1=ffffef3429e0 a2=4 a3=0 items=0 ppid=643 pid=745 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=7 comm="sshd-session" exe="/usr/lib/ssh/sshd-session" subj=kernel key=(null)
+[   27.057241] audit: type=1327 audit(1796959171.362:142): proctitle=737368642D73657373696F6E3A2070736C205B706F7374617574685D
+[   27.088202] login[594]: ROOT LOGIN ON ttyAMA0
+[   27.237911] audit: type=1105 audit(1796959171.560:143): pid=745 uid=0 auid=1000 ses=7 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   27.280996] audit: type=1103 audit(1796959171.603:144): pid=761 uid=0 auid=1000 ses=7 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+]3008;start=5ae162e3-74c1-4c76-b35a-598828298403;type=shell;machineid=c168877e35394057b8d0e1b8cd08bcd6;user=root;hostname=pico-swan;bootid=2e8d115d-f624-4c0c-98a4-60345fe6a4c2;pid=755;cwd=/root\[?2004h[root@pico-swan ~]# [   27.719499] sudo[772]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/pacman --config /tmp/psl-pacman.conf -Sy --noconfirm --needed psl-devkit psl-emu-guest
+[   76.235579] systemd[1]: Reload requested from client PID 1028 ('systemctl') (unit session-7.scope)...
+[   77.814747] kauditd_printk_skb: 3 callbacks suppressed
+[   77.820062] audit: type=1334 audit(1796959222.068:148): prog-id=47 op=LOAD
+[   77.821722] audit: type=1334 audit(1796959222.076:149): prog-id=48 op=LOAD
+[   77.824287] audit: type=1334 audit(1796959222.080:150): prog-id=26 op=UNLOAD
+[   77.830438] audit: type=1334 audit(1796959222.088:151): prog-id=27 op=UNLOAD
+[   77.842097] audit: type=1334 audit(1796959222.096:152): prog-id=49 op=LOAD
+[   77.845867] audit: type=1334 audit(1796959222.100:153): prog-id=28 op=UNLOAD
+[   77.854979] audit: type=1334 audit(1796959222.112:154): prog-id=50 op=LOAD
+[   77.857116] audit: type=1334 audit(1796959222.112:155): prog-id=18 op=UNLOAD
+[   77.861186] audit: type=1334 audit(1796959222.116:156): prog-id=51 op=LOAD
+[   77.865365] audit: type=1334 audit(1796959222.124:157): prog-id=52 op=LOAD
+[   78.098416] systemd[1]: Reload requested from client PID 1077 ('systemctl') (unit session-7.scope)...
+[   81.138491] systemd[1]: Reload requested from client PID 1136 ('systemctl') (unit session-7.scope)...
+[   83.316853] systemd[725]: Reexecuting.
+[   83.323642] systemd[662]: Reexecuting.
+[   83.535407] kauditd_printk_skb: 98 callbacks suppressed
+[   83.535441] audit: type=1334 audit(1796959227.792:256): prog-id=101 op=LOAD
+[   83.546039] audit: type=1300 audit(1796959227.792:256): arch=c00000b7 syscall=280 success=yes exit=8 a0=5 a1=fffffe61b7f0 a2=a8 a3=ffffbc6fc540 items=0 ppid=1 pid=725 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=5 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[   83.558787] audit: type=1327 audit(1796959227.792:256): proctitle="(systemd)"
+[   83.561981] audit: type=1334 audit(1796959227.804:257): prog-id=101 op=UNLOAD
+[   83.564732] audit: type=1300 audit(1796959227.804:257): arch=c00000b7 syscall=57 success=yes exit=0 a0=8 a1=0 a2=0 a3=0 items=0 ppid=1 pid=725 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=5 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[   83.576072] audit: type=1327 audit(1796959227.804:257): proctitle="(systemd)"
+[   83.589664] audit: type=1334 audit(1796959227.848:258): prog-id=102 op=LOAD
+[   83.593899] audit: type=1300 audit(1796959227.848:258): arch=c00000b7 syscall=280 success=yes exit=10 a0=5 a1=fffffe61b4c0 a2=94 a3=ffffbc6fc540 items=0 ppid=1 pid=725 auid=0 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=5 comm="systemd" exe="/usr/lib/systemd/systemd" subj=kernel key=(null)
+[   83.606596] audit: type=1327 audit(1796959227.848:258): proctitle="(systemd)"
+[   83.608508] audit: type=1334 audit(1796959227.848:259): prog-id=102 op=UNLOAD
+[   85.758960] sudo[1207]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/find /var/cache/pacman/pkg -maxdepth 1 -type f -name *.pkg.tar* -newer /tmp/psl-pacman.stamp -delete
+[   86.151866] sudo[1214]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/fstrim /
+[   86.315884] systemd[1]: session-7.scope: Consumed 45.295s CPU time over 59.022s wall clock time, 809.2M memory peak.
+[   87.447955] sudo[1223]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/systemctl daemon-reload
+[   87.523466] systemd[1]: Reload requested from client PID 1225 ('systemctl') (unit session-8.scope)...
+[   89.142050] kauditd_printk_skb: 98 callbacks suppressed
+[   89.142080] audit: type=1334 audit(1796959233.407:306): prog-id=115 op=LOAD
+[   89.147494] audit: type=1334 audit(1796959233.407:307): prog-id=83 op=UNLOAD
+[   89.152122] audit: type=1334 audit(1796959233.415:308): prog-id=116 op=LOAD
+[   89.155971] audit: type=1334 audit(1796959233.419:309): prog-id=117 op=LOAD
+[   89.159081] audit: type=1334 audit(1796959233.419:310): prog-id=84 op=UNLOAD
+[   89.161992] audit: type=1334 audit(1796959233.419:311): prog-id=85 op=UNLOAD
+[   89.175070] audit: type=1334 audit(1796959233.435:312): prog-id=118 op=LOAD
+[   89.178749] audit: type=1334 audit(1796959233.439:313): prog-id=86 op=UNLOAD
+[   89.183045] audit: type=1334 audit(1796959233.447:314): prog-id=119 op=LOAD
+[   89.192229] audit: type=1334 audit(1796959233.455:315): prog-id=120 op=LOAD
+[   95.338276] kauditd_printk_skb: 46 callbacks suppressed
+[   95.339723] audit: type=1106 audit(1796959239.601:358): pid=1343 uid=0 auid=1000 ses=10 subj=kernel msg='op=PAM:session_close grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   95.385718] audit: type=1104 audit(1796959239.601:359): pid=1343 uid=0 auid=1000 ses=10 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   96.141380] audit: type=1101 audit(1796959240.406:360): pid=1410 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   96.181163] audit: type=1103 audit(1796959240.446:361): pid=1410 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   96.193681] audit: type=1006 audit(1796959240.458:362): pid=1410 uid=0 subj=kernel old-auid=4294967295 auid=1000 tty=(none) old-ses=4294967295 ses=11 res=1
+[   96.198955] audit: type=1300 audit(1796959240.458:362): arch=c00000b7 syscall=64 success=yes exit=4 a0=6 a1=ffffdf7ab4f0 a2=4 a3=0 items=0 ppid=643 pid=1410 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=11 comm="sshd-session" exe="/usr/lib/ssh/sshd-session" subj=kernel key=(null)
+[   96.213618] audit: type=1327 audit(1796959240.458:362): proctitle=737368642D73657373696F6E3A2070736C205B706F7374617574685D
+[   96.450412] audit: type=1105 audit(1796959240.718:363): pid=1410 uid=0 auid=1000 ses=11 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   96.483236] audit: type=1103 audit(1796959240.750:364): pid=1418 uid=0 auid=1000 ses=11 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   96.748917] audit: type=1101 audit(1796959241.014:365): pid=1419 uid=1000 auid=1000 ses=11 subj=kernel msg='op=PAM:accounting grantors=pam_unix,pam_permit,pam_time acct="psl" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+[   96.790506] sudo[1419]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/journalctl --no-pager -o short-precise -b -n 30
+----- stderr：空 -----
+[退出码 0，0.3s]
+
+>>> PASS logs    日志                         2.0s  journal 可读；串口日志可读
+
+==================== gdb（调试器）====================
+
+>>> SKIP gdb     调试器                       0.0s  当前后端没有 OpenXR 运行时，样例程序起不来
+
+==================== copro（copro-cli）====================
+
+>>> SKIP copro   copro-cli                    0.0s  当前后端 none 没有协处理器
+
+==================== strace（strace）====================
+
+$ psl strace ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/samples/openxr-hello --no-build --summary -- --frames 5
+----- stdout -----
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 27.50    0.001779          40        44           write
+ 22.58    0.001461          58        25           mmap
+ 14.54    0.000941          67        14           mprotect
+  9.18    0.000594          66         9         2 openat
+  7.25    0.000469          36        13           munmap
+  5.63    0.000364          60         6         6 newfstatat
+  4.87    0.000315          52         6           read
+  2.98    0.000193          27         7           close
+  2.74    0.000177          25         7           fstat
+  0.82    0.000053          17         3           brk
+  0.45    0.000029          29         1           set_tid_address
+  0.45    0.000029          29         1           rseq
+  0.43    0.000028          28         1           set_robust_list
+  0.37    0.000024          24         1           madvise
+  0.22    0.000014          14         1           prlimit64
+  0.00    0.000000           0         1         1 faccessat
+  0.00    0.000000           0         1           readlinkat
+  0.00    0.000000           0         1           futex
+  0.00    0.000000           0         2           rt_sigaction
+  0.00    0.000000           0         1           uname
+  0.00    0.000000           0         1           execve
+  0.00    0.000000           0         1           getrandom
+------ ----------- ----------- --------- --------- ----------------
+100.00    0.006470          44       147         9 total
+----- stderr -----
+[psl 22:20:43] 已部署 openxr-hello → emu:selftest:~/apps/openxr-hello（1 个文件，0.9s）
+psl-app-run: 警告: 没有 OpenXR 运行时清单 /etc/xdg/openxr/1/active_runtime.json（运行时由模拟器后端要求的包或单独的运行时包提供；公开的 none 后端没有）
+psl-app-run: 警告: /run/user/1000/monado_comp_ipc 不存在：Monado 没有在监听（systemctl --user status monado.socket）
+strace: -t/--absolute-timestamps has no effect with -c/--summary-only
+Error [GENERAL |  | OpenXR-Loader] : failed to open /etc/xdg/openxr/1/active_runtime.json.  Does it exist?
+Error [GENERAL | xrEnumerateInstanceExtensionProperties | OpenXR-Loader] : RuntimeInterface::LoadRuntimes - failed to load a runtime
+Error [GENERAL | xrEnumerateInstanceExtensionProperties | OpenXR-Loader] : Failed to find default runtime with RuntimeInterface::LoadRuntime()
+Error [GENERAL | xrEnumerateInstanceExtensionProperties | OpenXR-Loader] : Failed querying extension properties
+openxr-hello: error: no usable OpenXR runtime: xrEnumerateInstanceExtensionProperties returned XR_ERROR_RUNTIME_UNAVAILABLE (-51)
+openxr-hello: hint: the OpenXR loader finds the runtime through $XR_RUNTIME_JSON or active_runtime.json in /etc/xdg/openxr/1/ (or ~/.config/openxr/1/). On a PSL target the runtime comes from the emulator backend's packages (`psl devkit install`) or a separate runtime package; the public 'none' backend has none, and the SDK container has none either, so run this program on a target with a runtime.
+[psl 22:20:44] strace 输出（26 行）：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/samples/openxr-hello/build-psl/strace-20261210-222044.txt；应用退出码 3
+[退出码 3，3.5s]
+
+>>> PASS strace  strace                       3.5s  strace -c 输出已取回（无运行时，应用退出码 3）
+
+==================== service（服务打包部署）====================
+
+$ psl new systemd-service psl-selftest-svc --dir ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq
+----- stdout -----
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/psl-selftest-svc
+----- stderr -----
+[psl 22:20:45] 已从模板 systemd-service 生成 psl-selftest-svc：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/psl-selftest-svc（7 个文件）
+[psl 22:20:45] 下一步：psl build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/psl-selftest-svc，然后 psl run ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/psl-selftest-svc（在目标上运行）
+[退出码 0，0.2s]
+
+$ psl deploy --pkg ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/psl-selftest-svc
+----- stdout -----
+==> Making package: psl-selftest-svc 0.1.0-1 (Fri Dec 11 03:20:46 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found CMakeLists.txt
+  -> Found main.c
+  -> Found psl-selftest-svc.service.in
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Sources are ready.
+==> Making package: psl-selftest-svc 0.1.0-1 (Fri Dec 11 03:20:47 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Starting pkgver()...
+==> Starting build()...
+-- The C compiler identification is GNU 16.1.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/sbin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/psl/psl-build/build/psl-selftest-svc/src/build
+[1/2] Building C object CMakeFiles/psl-selftest-svc.dir/main.c.o
+[2/2] Linking C executable psl-selftest-svc
+==> Entering fakeroot environment...
+==> Starting package()...
+-- Install configuration: "None"
+-- Installing: /home/psl/psl-build/build/psl-selftest-svc/pkg/psl-selftest-svc/usr/bin/psl-selftest-svc
+-- Installing: /home/psl/psl-build/build/psl-selftest-svc/pkg/psl-selftest-svc/usr/lib/systemd/system/psl-selftest-svc.service
+==> Tidying install...
+  -> Removing libtool files...
+  -> Removing static library files...
+  -> Purging unwanted files...
+  -> Stripping unneeded symbols from binaries and libraries...
+  -> Compressing man and info pages...
+==> Checking for packaging issues...
+==> Creating package "psl-selftest-svc"...
+  -> Generating .PKGINFO file...
+  -> Generating .BUILDINFO file...
+  -> Generating .MTREE file...
+  -> Compressing package...
+==> Leaving fakeroot environment.
+==> Finished making: psl-selftest-svc 0.1.0-1 (Fri Dec 11 03:20:48 2026)
+==> Extracting psl-local.db.tar.gz to a temporary location...
+==> Extracting psl-local.files.tar.gz to a temporary location...
+==> Adding package 'psl-selftest-svc-0.1.0-1-aarch64.pkg.tar.zst'
+  -> Computing checksums...
+  -> Creating 'desc' db entry...
+  -> Creating 'files' db entry...
+==> Creating updated database file 'psl-local.db.tar.gz'
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/repo/psl-local/psl-selftest-svc-0.1.0-1-aarch64.pkg.tar.zst
+:: Synchronizing package databases...
+ psl-local downloading...
+ core downloading...
+ extra downloading...
+ alarm downloading...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (1) psl-selftest-svc-0.1.0-1
+
+Total Download Size:   0.01 MiB
+Total Installed Size:  0.07 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ psl-selftest-svc-0.1.0-1-aarch64 downloading...
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing psl-selftest-svc...
+:: Running post-transaction hooks...
+(1/2) Reloading system manager configuration...
+(2/2) Arming ConditionNeedsUpdate...
+● psl-selftest-svc.service - psl-selftest-svc heartbeat daemon (PSL systemd-service template)
+     Loaded: loaded (/usr/lib/systemd/system/psl-selftest-svc.service; enabled; preset: disabled)
+     Active: active (running) since Fri 2026-12-11 03:20:59 UTC; 2s ago
+ Invocation: ee0ff893d60d425bb398423148cdda84
+   Main PID: 1657 (psl-selftest-sv)
+----- stderr -----
+[psl 22:20:45] 构建 out/tmp/selftest-ipqx5pyq/psl-selftest-svc（一次性 SDK 容器 psl-pkg-psl-selftest-svc-54705-1）
+[psl-pkg 03:20:45] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) 
+[psl-pkg 03:20:46] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-1 psl-emu-guest-0.2.0-1 
+[psl-pkg 03:20:46] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/selftest-ipqx5pyq/psl-selftest-svc）
+    CMakeLists.txt ... Skipped
+    main.c ... Skipped
+    psl-selftest-svc.service.in ... Skipped
+[psl-pkg] 输入 sha256:e7ebee019f942279（14 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 没有 → build 0.1.0-1（new）
+[psl-pkg 03:20:47] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+==> WARNING: Using existing $srcdir/ tree
+[psl-pkg 03:20:48] 生成 psl-selftest-svc-0.1.0-1-aarch64.pkg.tar.zst（12K）
+    Name            : psl-selftest-svc
+    Version         : 0.1.0-1
+    Architecture    : aarch64
+    Licenses        : 0BSD
+    Provides        : None
+    Depends On      : glibc  systemd
+    Conflicts With  : None
+    Installed Size  : 67.34 KiB
+[psl 22:20:48] 已加入 psl-local：psl-selftest-svc 0.1.0-1（8.7 KiB，安装后 67.3 KiB；新包）
+[psl 22:20:48] out/tmp/selftest-ipqx5pyq/psl-selftest-svc 完成，用时 3 秒
+[psl 22:20:53] 重启服务 psl-selftest-svc.service（daemon-reload → enable → restart）并确认它在运行
+Created symlink '/etc/systemd/system/multi-user.target.wants/psl-selftest-svc.service' → '/usr/lib/systemd/system/psl-selftest-svc.service'.
+[psl 22:21:01] 已在 emu:selftest 上安装 psl-selftest-svc，服务 psl-selftest-svc.service 在运行新装的版本
+[退出码 0，16.5s]
+
+$ psl shell -- 'echo "state=$(systemctl is-active psl-selftest-svc.service)"; echo "pid=$(systemctl show -p MainPID --value psl-selftest-svc.service)"'
+----- stdout -----
+state=active
+pid=1657
+----- stderr：空 -----
+[退出码 0，1.3s]
+
+$ psl deploy --pkg ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/psl-selftest-svc
+----- stdout -----
+==> Making package: psl-selftest-svc 0.1.0-1 (Fri Dec 11 03:21:04 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found CMakeLists.txt
+  -> Found main.c
+  -> Found psl-selftest-svc.service.in
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Sources are ready.
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/repo/psl-local/psl-selftest-svc-0.1.0-1-aarch64.pkg.tar.zst
+:: Synchronizing package databases...
+ psl-local downloading...
+ core downloading...
+ extra downloading...
+ alarm downloading...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (1) psl-selftest-svc-0.1.0-1
+
+Total Download Size:   0.01 MiB
+Total Installed Size:  0.07 MiB
+Net Upgrade Size:      0.00 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ psl-selftest-svc-0.1.0-1-aarch64 downloading...
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+reinstalling psl-selftest-svc...
+:: Running post-transaction hooks...
+(1/3) Reloading system manager configuration...
+(2/3) Enqueuing marked services...
+(3/3) Arming ConditionNeedsUpdate...
+● psl-selftest-svc.service - psl-selftest-svc heartbeat daemon (PSL systemd-service template)
+     Loaded: loaded (/usr/lib/systemd/system/psl-selftest-svc.service; enabled; preset: disabled)
+     Active: active (running) since Fri 2026-12-11 03:21:15 UTC; 2s ago
+ Invocation: 4f24156873a94cf78ff80324a3a1fada
+   Main PID: 1879 (psl-selftest-sv)
+----- stderr -----
+[psl 22:21:03] 构建 out/tmp/selftest-ipqx5pyq/psl-selftest-svc（一次性 SDK 容器 psl-pkg-psl-selftest-svc-54839-1）
+[psl-pkg 03:21:03] 挂载：/psl/result(rw) /psl/pkgbuild(ro) /psl/repo(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 03:21:03] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：psl-devkit-0.1.0-1 psl-emu-guest-0.2.0-1 psl-selftest-svc-0.1.0-1 
+[psl-pkg 03:21:03] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/selftest-ipqx5pyq/psl-selftest-svc）
+    CMakeLists.txt ... Skipped
+    main.c ... Skipped
+    psl-selftest-svc.service.in ... Skipped
+[psl-pkg] 输入 sha256:e7ebee019f942279（14 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.1.0-1 → skip 0.1.0-1（unchanged）
+[psl 22:21:04] out/tmp/selftest-ipqx5pyq/psl-selftest-svc：输入没变（sha256:e7ebee019f942279），沿用 psl-local 里的 psl-selftest-svc-0.1.0-1-aarch64.pkg.tar.zst（--rebuild 可以强制重新构建）
+[psl 22:21:04] out/tmp/selftest-ipqx5pyq/psl-selftest-svc 完成，用时 1 秒
+warning: psl-selftest-svc-0.1.0-1 is up to date -- reinstalling
+[psl 22:21:09] 重启服务 psl-selftest-svc.service（daemon-reload → enable → restart）并确认它在运行
+[psl 22:21:17] 已在 emu:selftest 上安装 psl-selftest-svc，服务 psl-selftest-svc.service 在运行新装的版本
+[退出码 0，14.6s]
+
+$ psl shell -- 'echo "state=$(systemctl is-active psl-selftest-svc.service)"; echo "pid=$(systemctl show -p MainPID --value psl-selftest-svc.service)"'
+----- stdout -----
+state=active
+pid=1879
+----- stderr：空 -----
+[退出码 0，1.0s]
+
+$ psl shell -- 'sudo systemctl disable --now psl-selftest-svc.service 2>/dev/null || true; if pacman -Q psl-selftest-svc >/dev/null 2>&1; then sudo pacman -R --noconfirm psl-selftest-svc; fi'
+----- stdout -----
+checking dependencies...
+
+Packages (1) psl-selftest-svc-0.1.0-1
+
+Total Removed Size:  0.07 MiB
+
+:: Do you want to remove these packages? [Y/n] 
+:: Processing package changes...
+removing psl-selftest-svc...
+:: Running post-transaction hooks...
+(1/2) Reloading system manager configuration...
+(2/2) Arming ConditionNeedsUpdate...
+----- stderr -----
+warning: database file for 'aur' does not exist (use '-Sy' to download)
+[退出码 0，6.2s]
+
+$ psl pkg remove psl-selftest-svc
+----- stdout：空 -----
+----- stderr -----
+[psl 22:21:25] 已从 psl-local 删除 psl-selftest-svc 0.1.0-1（删掉 psl-selftest-svc-0.1.0-1-aarch64.pkg.tar.zst）
+[退出码 0，0.5s]
+
+>>> PASS service 服务打包部署                40.4s  psl new systemd-service → psl deploy --pkg：psl-selftest-svc.service active（MainPID 1657）；再部署一次后重启（MainPID 1657 → 1879）
+
+==================== trace（trace-cmd）====================
+
+$ psl trace record -d 1 -o ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/fresh-checkout/public-checkout/devtools/out/tmp/selftest-ipqx5pyq/trace.dat
+----- stdout：空 -----
+----- stderr -----
+目标 emu:selftest 不能录制 ftrace：内核没有 tracefs（QEMU 测试内核没开 CONFIG_FTRACE；原厂 GKI 有，真机上可用）。
+[退出码 3，1.3s]
+
+>>> PASS trace   trace-cmd                    1.3s  预期内的限制：QEMU 测试内核没有 ftrace，psl trace 给出明确提示（退出码 3）
+
+==================== safety（刷写硬禁用）====================
+
+$ psl image flash
+----- stdout：空 -----
+----- stderr -----
+psl image flash（把 PSL 镜像写进设备分区）已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.2s]
+
+$ psl device unlock
+----- stdout：空 -----
+----- stderr -----
+psl device unlock（解锁 bootloader）已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.2s]
+
+$ psl device recovery
+----- stdout：空 -----
+----- stderr -----
+psl device recovery（从故障中恢复设备（刷回原厂分区））已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.2s]
+
+>>> PASS safety  刷写硬禁用                   0.7s  image flash / device unlock / device recovery 均硬禁用（退出码 3，不启动任何子进程）
+
+==================== image（镜像信息/校验）====================
+
+$ psl image info
+----- stdout -----
+stageA：~/Documents/GitHub/pico-space-linux-work.nosync/stageA
+rootfs：~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/rootfs/psl-rootfs-aarch64.ext4
+  卷标 pslroot  UUID 5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301  大小 4G  包 177 个
+  sha256(ext4)  b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372
+  sha256(erofs) d5d1435636e4aca572ff74927b9184ef3d54967130093a8263120a172e4897db
+  | built_at=2026-12-11T00:04:24Z
+  | source_date_epoch=1796926872
+  | packages=177
+  | apparent_size=772M
+  | image_size=4G label=pslroot uuid=5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301
+  | erofs_size=391536640 label=pslroot-ro uuid=5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e302
+  | stock_modules=0 dev_autologin=1
+  | e2fsprogs=1.47.4-1 (host)
+initramfs：~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/initramfs/psl-initramfs.cpio.lz4
+  sha256 84dc82489fef6baab3e6155251887cf1f4c18acdaba77df6d62fa40fe0866677
+测试内核：6.12.58  ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/test-kernel/Image
+锁定同步数据库：alarm=3f5d22d32b99…, core=9588d13806f8…, extra=27fc50c3afd6…
+SDK 锁与当前 rootfs 的包集合对应：是
+本地专用：~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/local-only/init_boot.psl.img（含原厂 init：只在本地，不分发、不上传，没有刷写过）
+----- stderr：空 -----
+[退出码 0，0.2s]
+
+$ psl image verify
+----- stdout -----
+PASS: psl-rootfs-aarch64.ext4  b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372
+PASS: psl-rootfs-aarch64.erofs  d5d1435636e4aca572ff74927b9184ef3d54967130093a8263120a172e4897db
+PASS: psl-initramfs.cpio.lz4  84dc82489fef6baab3e6155251887cf1f4c18acdaba77df6d62fa40fe0866677
+PASS: Image  7c3e5bc6c40d2bb4d4d85ee348eac959121a5477711463452180df9e53e9a445
+----- stderr：空 -----
+[退出码 0，2.4s]
+
+>>> PASS image   镜像信息/校验                2.6s  image info + verify（rootfs ext4/erofs、initramfs、内核的 sha256 与记录一致）
+
+==================== stop（关闭并删除模拟器）====================
+
+$ psl emu stop --name selftest
+----- stdout：空 -----
+----- stderr -----
+[psl 22:21:30] 关机：ssh sudo systemctl poweroff
+[psl 22:21:37] 模拟器 selftest 已停止（用时 6 秒，QEMU 退出码 0），容器已删除
+[退出码 0，7.3s]
+
+$ psl emu reset --name selftest --force
+----- stdout：空 -----
+----- stderr -----
+[psl 22:21:37] 模拟器 selftest 没有在运行
+[psl 22:21:37] 已删除实例目录 out/emu/selftest
+[psl 22:21:37] 已注销目标 emu:selftest
+[psl 22:21:37] 已删除没有实例再用的 out/emu/_base/rootfs-b35b37a875dfb07a.ext4
+[psl 22:21:37] 已删除没有实例再用的 out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.cpio.lz4
+[psl 22:21:37] 已删除没有实例再用的 out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.json
+[退出码 0，0.3s]
+
+>>> PASS stop    关闭并删除模拟器             7.5s  psl emu stop 关机；psl emu reset 删除了自测实例 selftest（覆盖层、日志、目标 emu:selftest）
+
+
+结果：18 步，PASS 15，FAIL 0，SKIP 3，用时 193s
+日志：logs/selftest-20261210-221824.log

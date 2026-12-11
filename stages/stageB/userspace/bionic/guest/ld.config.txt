@@ -1,0 +1,13 @@
+# Linker configuration of the bionic root (userspace/bionic/build-root.sh), read by the stock
+# linker64 from /linkerconfig/ld.config.txt (otherwise it warns on every start and falls back
+# to its built-in default paths).
+# One non-isolated default namespace for programs in /system/bin and /payload/bin: vendor
+# libraries first (the vendor copies of libc++ / libcutils, as a vendor process on the device
+# would load them), then the system / runtime APEX ones (libc, libm, libdl, ld-android, liblog).
+dir.psl = /system/bin/
+dir.psl = /payload/bin/
+
+[psl]
+namespace.default.isolated = false
+namespace.default.search.paths = /vendor/${LIB}
+namespace.default.search.paths += /system/${LIB}

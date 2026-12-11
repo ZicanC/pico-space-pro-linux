@@ -1,8 +1,8 @@
-# bringup run p1-drv-virtio-fake-stock (stock)  2026-12-11T00:52:09Z
+# bringup run p1-drv-virtio-fake-stock (stock)  2026-12-11T00:57:03Z
 # runner: stock/bringup/run-stock.sh (lib.sh sha256 08b4c493ca82c122)
 # kernel: /fw/boot/boot/kernel sha256 7613a243c4aee551
 # dtb: /stageb/out/dts/virt-copro-smp1.dtb sha256 bbe3515bd10e3185
-# initramfs: /stageb/out/drivers/test-drv-virtio/fake-stock/run/initramfs.cpio.gz wrote /stageb/out/drivers/test-drv-virtio/fake-stock/run/initramfs.cpio.gz (2224560 bytes, sha256 690c4c08b7af60fb, 3 modules, payload: /stageb/out/drivers/test-drv-virtio/fake-stock/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# initramfs: /stageb/out/drivers/test-drv-virtio/fake-stock/run/initramfs.cpio.gz wrote /stageb/out/drivers/test-drv-virtio/fake-stock/run/initramfs.cpio.gz (2226058 bytes, sha256 5ef761d18e8c054e, 3 modules, payload: /stageb/out/drivers/test-drv-virtio/fake-stock/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
 # modules: 3 (/stageb/out/drivers/test-drv-virtio/fake-stock/run/modules.list)
 # payload: out/drivers/test-drv-virtio/fake-stock/payload  transcript: none
 # qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 75211750359f3903 built 2026-12-11T00:50:31Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
@@ -209,121 +209,121 @@
 [    0.166395][    T1] (0)[1|swapper/0]PCI: CLS 0 bytes, default 64
 [    0.166817][    T1] (0)[1|swapper/0]kvm [1]: HYP mode not available
 [    0.169630][   T12] (0)[12|kworker/u4:0]Trying to unpack rootfs image as initramfs...
-[    0.378771][   T12] (0)[12|kworker/u4:0]Freeing initrd memory: 2172K
-[    0.395192][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
-[    0.395268][    T1] (0)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
-[    0.396101][    T1] (0)[1|swapper/0]fuse: init (API version 7.41)
-[    0.460466][    T1] (0)[1|swapper/0]Key type asymmetric registered
-[    0.460486][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
-[    0.460531][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
-[    0.460569][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
-[    0.460591][    T1] (0)[1|swapper/0]io scheduler kyber registered
-[    0.460623][    T1] (0)[1|swapper/0]io scheduler bfq registered
-[    0.461525][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
-[    0.462178][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-[    0.462408][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-[    0.462446][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-[    0.462486][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-[    0.462523][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-[    0.462564][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-[    0.462612][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-[    0.462741][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-[    0.462769][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
-[    0.462795][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-[    0.462822][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-[    0.462851][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-[    0.462889][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-[    0.464107][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-[    0.464133][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-[    0.464161][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-[    0.467257][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
-[    0.471581][    T1] (0)[1|swapper/0]brd: module loaded
-[    0.477358][    T1] (0)[1|swapper/0]loop: module loaded
-[    0.477575][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
-[    0.478153][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
-[    0.478179][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
-[    0.479006][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
-[    0.479162][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
-[    0.479996][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
-[    0.480045][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
-[    0.480197][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
-[    0.480581][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
-[    0.480607][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
-[    0.480690][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
-[    0.480738][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
-[    0.480963][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
-[    0.481049][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
-[    0.481347][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
-[    0.481370][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
-[    0.481389][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
-[    0.481957][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
-[    0.483008][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
-[    0.483031][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
-[    0.483086][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
-[    0.484004][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-[    0.484447][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
-[    0.484467][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
-[    0.484842][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
-[    0.485019][    T1] (0)[1|swapper/0]GACT probability on
-[    0.485038][    T1] (0)[1|swapper/0]Mirror/redirect action on
-[    0.485069][    T1] (0)[1|swapper/0]netem: version 1.3
-[    0.485099][    T1] (0)[1|swapper/0]u32 classifier
-[    0.485115][    T1] (0)[1|swapper/0]    input device check on
-[    0.485133][    T1] (0)[1|swapper/0]    Actions configured
-[    0.485728][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
-[    0.485842][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
-[    0.486087][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
-[    0.486107][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
-[    0.486814][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
-[    0.487088][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
-[    0.487111][    T1] (0)[1|swapper/0]IPsec XFRM device driver
-[    0.487177][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
-[    0.488163][    T1] (0)[1|swapper/0]Segment Routing with IPv6
-[    0.488199][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
-[    0.488270][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
-[    0.488604][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
-[    0.489213][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
-[    0.489551][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
-[    0.489575][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
-[    0.489690][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
-[    0.498998][    T1] (0)[1|swapper/0]registered taskstats version 1
-[    0.499291][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
-[    0.502380][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
-[    0.514562][    T1] (0)[1|swapper/0]page_owner is disabled
-[    0.514701][    T1] (0)[1|swapper/0]Key type .fscrypt registered
-[    0.514720][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
-[    0.515013][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
-[    0.515213][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
-[    0.554674][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
-[    0.554693][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
-[    0.554715][    T1] (0)[1|swapper/0]ALSA device list:
-[    0.554734][    T1] (0)[1|swapper/0]  No soundcards found.
-[    0.555634][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
-[    0.555832][    T1] (0)[1|swapper/0]Run /init as init process
-[    0.555850][    T1] (0)[1|swapper/0]  with arguments:
-[    0.555867][    T1] (0)[1|swapper/0]    /init
-[    0.555882][    T1] (0)[1|swapper/0]  with environment:
-[    0.555899][    T1] (0)[1|swapper/0]    HOME=/
-[    0.555915][    T1] (0)[1|swapper/0]    TERM=linux
+[    0.378787][   T12] (0)[12|kworker/u4:0]Freeing initrd memory: 2172K
+[    0.395089][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
+[    0.395166][    T1] (0)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
+[    0.395999][    T1] (0)[1|swapper/0]fuse: init (API version 7.41)
+[    0.460435][    T1] (0)[1|swapper/0]Key type asymmetric registered
+[    0.460454][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
+[    0.460500][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
+[    0.460538][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
+[    0.460560][    T1] (0)[1|swapper/0]io scheduler kyber registered
+[    0.460592][    T1] (0)[1|swapper/0]io scheduler bfq registered
+[    0.461471][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
+[    0.462147][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    0.462377][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    0.462415][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    0.462455][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    0.462492][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    0.462533][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    0.462581][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    0.462709][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    0.462738][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
+[    0.462764][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    0.462791][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    0.462820][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    0.462858][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    0.464075][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    0.464102][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    0.464130][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    0.467226][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
+[    0.471550][    T1] (0)[1|swapper/0]brd: module loaded
+[    0.477327][    T1] (0)[1|swapper/0]loop: module loaded
+[    0.477544][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
+[    0.478121][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+[    0.478148][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
+[    0.478974][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
+[    0.479131][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
+[    0.479965][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
+[    0.480013][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
+[    0.480166][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
+[    0.480550][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
+[    0.480575][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+[    0.480659][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
+[    0.480706][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
+[    0.480932][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
+[    0.481017][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+[    0.481316][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
+[    0.481338][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
+[    0.481358][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
+[    0.481925][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
+[    0.482977][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
+[    0.483000][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
+[    0.483055][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
+[    0.483973][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    0.484416][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
+[    0.484436][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
+[    0.484811][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
+[    0.484987][    T1] (0)[1|swapper/0]GACT probability on
+[    0.485006][    T1] (0)[1|swapper/0]Mirror/redirect action on
+[    0.485037][    T1] (0)[1|swapper/0]netem: version 1.3
+[    0.485067][    T1] (0)[1|swapper/0]u32 classifier
+[    0.485084][    T1] (0)[1|swapper/0]    input device check on
+[    0.485101][    T1] (0)[1|swapper/0]    Actions configured
+[    0.485696][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
+[    0.485811][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
+[    0.486055][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
+[    0.486076][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
+[    0.486782][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
+[    0.487057][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
+[    0.487079][    T1] (0)[1|swapper/0]IPsec XFRM device driver
+[    0.487146][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
+[    0.488132][    T1] (0)[1|swapper/0]Segment Routing with IPv6
+[    0.488167][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
+[    0.488239][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
+[    0.488573][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+[    0.489182][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
+[    0.489520][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
+[    0.489543][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
+[    0.489659][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
+[    0.498967][    T1] (0)[1|swapper/0]registered taskstats version 1
+[    0.499259][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
+[    0.502350][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
+[    0.514529][    T1] (0)[1|swapper/0]page_owner is disabled
+[    0.514665][    T1] (0)[1|swapper/0]Key type .fscrypt registered
+[    0.514684][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
+[    0.514980][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
+[    0.515180][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
+[    0.554640][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
+[    0.554659][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
+[    0.554682][    T1] (0)[1|swapper/0]ALSA device list:
+[    0.554700][    T1] (0)[1|swapper/0]  No soundcards found.
+[    0.555600][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
+[    0.555798][    T1] (0)[1|swapper/0]Run /init as init process
+[    0.555816][    T1] (0)[1|swapper/0]  with arguments:
+[    0.555833][    T1] (0)[1|swapper/0]    /init
+[    0.555849][    T1] (0)[1|swapper/0]  with environment:
+[    0.555866][    T1] (0)[1|swapper/0]    HOME=/
+[    0.555881][    T1] (0)[1|swapper/0]    TERM=linux
 psl-init: start: uptime=0.61s kernel=6.12.58-android16-6-maybe-dirty-4k console=ttyAMA0
 psl-init: cmdline: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps
 psl-init: settings: mdev=daemon pid=100 randomize_va_space=0
 psl-init: loading modules from /modules/modules.list
-[    0.659512][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
-[    0.669670][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+[    0.659451][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
+[    0.669465][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
 psl-init: insmod 1 rpmsg_ns.ko rc=0 OK
-[    0.806302][    T1] (0)[1|init]psl-init: >>> insmod 2 psl_vvfake.ko 
-[    0.812648][  T132] (0)[132|kmodload]psl_vvfake: loading out-of-tree module taints kernel.
-[    0.813782][  T132] (0)[132|kmodload]psl_vvfake psl_vvfake: psl_vvfake ready (TEST ONLY): psl_vivian/virtio, table ffffff80050bc000
-[    0.813961][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] psl_vvfake Load! 
+[    0.806355][    T1] (0)[1|init]psl-init: >>> insmod 2 psl_vvfake.ko 
+[    0.812697][  T132] (0)[132|kmodload]psl_vvfake: loading out-of-tree module taints kernel.
+[    0.813831][  T132] (0)[132|kmodload]psl_vvfake psl_vvfake: psl_vvfake ready (TEST ONLY): psl_vivian/virtio, table ffffff80050bc000
+[    0.814010][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] psl_vvfake Load! 
 psl-init: insmod 2 psl_vvfake.ko rc=0 OK
-[    0.954304][    T1] (0)[1|init]psl-init: >>> insmod 3 psl_vivian_virtio.ko 
-[    0.961657][  T142] (0)[142|kmodload]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    0.961864][  T142] (0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+[    0.954356][    T1] (0)[1|init]psl-init: >>> insmod 3 psl_vivian_virtio.ko 
+[    0.961738][  T142] (0)[142|kmodload]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    0.961945][  T142] (0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
 psl-init: insmod 3 psl_vivian_virtio.ko rc=0 OK
 psl-init: modules: 3 tried, 3 ok, 0 failed
 psl-init: running /payload/run.sh
-[    1.118873][    T1] [00:00:01](0)[1|init]psl-init: >>> payload start
+[    1.118954][    T1] [00:00:01](0)[1|init]psl-init: >>> payload start
 -----BEGIN PSL PAYLOAD-----
 vvtest: bus driver virtio_rpmsg_bus, kernel 6.12.58-android16-6-maybe-dirty-4k
 == T0 probe
@@ -332,46 +332,46 @@ VVTEST: PASS waiting for 0xa55
 VVTEST: PASS target reported
 vvtest: target stock, bus virtio_rpmsg_bus, buf 1024
 == T1 invalid tables are rejected, no panic, the driver keeps waiting
-[    1.133977][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num 10, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+[    1.134069][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num 10, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
 VVTEST: PASS table 'set 8 a' rejected: chan_num outside 0..8
-[    1.137569][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num 9, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+[    1.137698][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num 9, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
 VVTEST: PASS table 'set 8 9' rejected: chan_num outside 0..8
-[    1.140904][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num -1, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+[    1.141020][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num -1, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
 VVTEST: PASS table 'set 8 ffffffff' rejected: chan_num outside 0..8
-[    1.144512][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: cvdev_cnt < 1 (cvdev_cnt 0, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+[    1.145563][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: cvdev_cnt < 1 (cvdev_cnt 0, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
 VVTEST: PASS table 'set 0 0' rejected: cvdev_cnt < 1
-[    1.147888][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain is not 4 (cvdev_cnt 1, chan_num 5, peer_domain 7, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+[    1.149281][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain is not 4 (cvdev_cnt 1, chan_num 5, peer_domain 7, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
 VVTEST: PASS table 'set 20 7' rejected: peer_domain is not 4
-[    1.151484][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain 1 (SH variant) not supported (cvdev_cnt 1, chan_num 5, peer_domain 1, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+[    1.255466][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain 1 (SH variant) not supported (cvdev_cnt 1, chan_num 5, peer_domain 1, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
 VVTEST: PASS table 'set 20 1' rejected: peer_domain 1 (SH variant) not supported
-[    1.156189][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain is not 4 (cvdev_cnt 1, chan_num 5, peer_domain 0, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+[    1.361550][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain is not 4 (cvdev_cnt 1, chan_num 5, peer_domain 0, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
 VVTEST: PASS table 'set 20 0' rejected: peer_domain is not 4
-[    1.261531][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_ipc_tx_chan is not 0 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 1, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+[    1.467688][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_ipc_tx_chan is not 0 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 1, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
 VVTEST: PASS table 'set 28 1' rejected: peer_ipc_tx_chan is not 0
-[    1.265532][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_ipc_rx_chan outside 0..2 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 3, num 0x200, align 0x10); waiting for a new 0xa55
+[    1.572884][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_ipc_rx_chan outside 0..2 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 3, num 0x200, align 0x10); waiting for a new 0xa55
 VVTEST: PASS table 'set 2c 3' rejected: peer_ipc_rx_chan outside 0..2
-[    1.269224][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring num not a power of two <= 0x200 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x3, align 0x10); waiting for a new 0xa55
+[    1.576085][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring num not a power of two <= 0x200 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x3, align 0x10); waiting for a new 0xa55
 VVTEST: PASS table 'set 174 3' rejected: vring num not a power of two <= 0x200
-[    1.375518][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring num not a power of two <= 0x200 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x400, align 0x10); waiting for a new 0xa55
+[    1.579463][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring num not a power of two <= 0x200 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x400, align 0x10); waiting for a new 0xa55
 VVTEST: PASS table 'set 174 400' rejected: vring num not a power of two <= 0x200
-[    1.481472][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring align not a power of two in 4..4096 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x2); waiting for a new 0xa55
+[    1.583089][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring align not a power of two in 4..4096 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x2); waiting for a new 0xa55
 VVTEST: PASS table 'set 178 2' rejected: vring align not a power of two in 4..4096
-[    1.586411][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring align not a power of two in 4..4096 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x18); waiting for a new 0xa55
+[    1.586494][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring align not a power of two in 4..4096 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x18); waiting for a new 0xa55
 VVTEST: PASS table 'set 178 18' rejected: vring align not a power of two in 4..4096
 VVTEST: PASS still waiting after bad tables
 VVTEST: PASS no virtio device registered
 VVTEST: PASS remote untouched (status 0)
 == T2 fixed table, rpmsg bus driver not loaded yet (late-load path)
-[    1.595195][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    1.595294][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: virtio0 registered, waiting for virtio_rpmsg_bus to bind
+[    1.595302][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.595402][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: virtio0 registered, waiting for virtio_rpmsg_bus to bind
 VVTEST: PASS virtio device registered
 VVTEST: PASS one virtio device
 VVTEST: PASS status 1 (reset + ACK) without a bus driver
 VVTEST: PASS no rpmsg devices before the bus driver
-[    1.608664][  T266] [00:00:01](0)[266|insmod]virtio_rpmsg_bus virtio0: buf size: 1024
-[    1.609908][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    1.610046][  T266] [00:00:01](0)[266|insmod]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    1.610278][  T266] [00:00:01](0)[266|insmod][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+[    1.608899][  T266] [00:00:01](0)[266|insmod]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.609468][  T266] [00:00:01](0)[266|insmod]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.609962][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.610483][  T266] [00:00:01](0)[266|insmod][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
 VVTEST: PASS insmod virtio_rpmsg_bus
 VVTEST: PASS late bus driver: 5 channels + rpmsg_ctrl, /dev/rpmsg0
 vvtest: rpmsg device virtio0.brpc_client.1029.1030
@@ -401,16 +401,16 @@ VVTEST: PASS first kick (vq0 buffers) reached the remote
 VVTEST: PASS ECHO-OK /dev/rpmsg0 size=16 count=4
 VVTEST: PASS ECHO-OK /dev/rpmsg0 size=1000 count=4
 VVTEST: PASS ECHO-OK /dev/rpmsg0 size=1008 count=2
-[    1.659745][  T325] [00:00:01](0)[325|rpmsg_echo]rpmsg_chrdev virtio0.rpmsg-raw.1056.1057: message is too big (1009)
+[    1.659986][  T326] [00:00:01](0)[326|rpmsg_echo]rpmsg_chrdev virtio0.rpmsg-raw.1056.1057: message is too big (1009)
 VVTEST: PASS ECHO-OK /dev/rpmsg0 size=1009 write failed with errno 90 as expected
 VVTEST: PASS ECHO-OK /dev/rpmsg0 size=64 count=300
 VVTEST: PASS every vq1 descriptor inside [bufs_dma, +bufs_len)
 VVTEST: PASS remote received and echoed
 VVTEST: PASS no kick errors
 == T4 repeated 0xa55 and unexpected words are ignored
-[    1.684337][   T39] [00:00:01](0)[39|kworker/u4:2]psl_vivian_virtio psl_vivian.virtio.0: repeated 0xa55 ignored (virtio device exists)
+[    1.684904][   T39] [00:00:01](0)[39|kworker/u4:2]psl_vivian_virtio psl_vivian.virtio.0: repeated 0xa55 ignored (virtio device exists)
 VVTEST: PASS repeated 0xa55 ignored
-[    1.686169][   T39] [00:00:01](0)[39|kworker/u4:2]psl_vivian_virtio psl_vivian.virtio.0: (4,0): unexpected word 0x1234 ignored
+[    1.686346][   T39] [00:00:01](0)[39|kworker/u4:2]psl_vivian_virtio psl_vivian.virtio.0: (4,0): unexpected word 0x1234 ignored
 VVTEST: PASS word 0x1234 ignored
 VVTEST: PASS still one remote activation
 VVTEST: PASS ECHO-OK /dev/rpmsg0 size=32 count=2
@@ -418,211 +418,211 @@ VVTEST: PASS ECHO-OK /dev/rpmsg0 size=32 count=2
 VVTEST: PASS rmmod virtio_rpmsg_bus
 VVTEST: PASS channels gone with the bus driver
 VVTEST: PASS status 1 after unbind (reset, ACK)
-[    1.710666][  T361] [00:00:01](0)[361|insmod]virtio_rpmsg_bus virtio0: buf size: 1024
-[    1.711695][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    1.711896][  T361] [00:00:01](0)[361|insmod]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    1.712013][  T361] [00:00:01](0)[361|insmod][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+[    1.710564][  T361] [00:00:01](0)[361|insmod]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.711060][  T361] [00:00:01](0)[361|insmod]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.711481][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.711977][  T361] [00:00:01](0)[361|insmod][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
 VVTEST: PASS insmod virtio_rpmsg_bus again
 VVTEST: PASS bus driver reloaded: 5 channels + rpmsg_ctrl, /dev/rpmsg0
 VVTEST: PASS ECHO-OK /dev/rpmsg0 size=200 count=3
 == T6 stalled link: status writes refused during teardown
-[    1.715938][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: PCIe stalled: virtio reset 0x0 refused
-[    1.716055][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: PCIe stalled: virtio set_status 0x1 refused
-[    1.716117][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 15, ignored 1, rejected tables 13, kicks 630, kick errors 0)
+[    1.715834][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: PCIe stalled: virtio reset 0x0 refused
+[    1.716186][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: PCIe stalled: virtio set_status 0x1 refused
+[    1.716508][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 15, ignored 1, rejected tables 13, kicks 632, kick errors 0)
 VVTEST: PASS status still 7 after a stalled teardown
-[    1.720287][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    1.720381][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    1.720792][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    1.721250][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    1.721675][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.720471][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.720570][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.721025][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.721472][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.721893][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
 VVTEST: PASS after stall: 5 channels + rpmsg_ctrl, /dev/rpmsg0
 VVTEST: PASS ECHO-OK /dev/rpmsg0 size=48 count=2
 == T7 20 link cycles (aux-del, publish, aux-add, 0xa55, echo)
-[    1.726002][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    1.829459][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    1.830309][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    1.830771][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    1.831224][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    1.831565][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    1.938030][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    1.940244][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    1.940375][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    1.940756][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-[    1.941199][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    1.941581][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    1.945447][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    1.947967][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    1.948099][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    1.948475][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    1.948908][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    1.949275][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    1.953499][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    1.955832][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    1.955930][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    1.956351][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-[    1.956784][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    1.957125][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    1.961316][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    1.963660][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    1.963758][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    1.964139][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    1.964571][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    1.964914][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    1.969190][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    1.971531][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    1.971659][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    1.972095][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-[    1.972528][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    1.972869][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    1.976810][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    2.080403][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    2.081293][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    2.081705][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    2.082138][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    2.082479][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    2.188619][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    2.292106][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    2.292997][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    2.293431][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-[    2.293888][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    2.294233][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    2.400352][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    2.503556][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    2.503834][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    2.504327][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-[    2.504760][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    2.505102][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    2.509167][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    2.511431][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    2.511560][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    2.511988][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    2.512421][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    2.512780][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    2.516712][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    2.620270][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    2.621161][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    2.621562][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-[    2.621996][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    2.622337][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    2.728455][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    2.831942][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    2.832831][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    2.833266][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    2.833719][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    2.834060][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    2.940188][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    3.043386][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    3.043667][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    3.044115][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-[    3.044547][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    3.044888][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    3.048952][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    3.051211][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    3.051343][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    3.051769][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    3.052215][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    3.052563][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    3.056465][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    3.160046][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    3.160935][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    3.161318][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-[    3.161775][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    3.162119][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    3.268237][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    3.371443][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    3.371723][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    3.372173][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
-[    3.372610][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    3.372955][   T48] [00:00:03](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    3.377014][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    3.379279][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    3.379373][  T184] [00:00:03](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    3.379797][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    3.380247][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    3.380599][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    3.384530][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    3.487709][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    3.487984][   T48] [00:00:03](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    3.488381][   T48] [00:00:03](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-[    3.488817][   T48] [00:00:03](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    3.489162][  T184] [00:00:03](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    3.493207][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    3.495484][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    3.495579][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    3.496006][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
-[    3.496455][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    3.496808][   T48] [00:00:03](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    3.500980][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-[    3.503251][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    3.503395][  T184] [00:00:03](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    3.503768][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-[    3.504205][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    3.504550][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.726684][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.728851][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.728995][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.729462][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.729939][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.730293][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.734711][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.736928][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.737022][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.737377][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.737849][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.738207][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.742719][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.744947][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.745045][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.745449][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.745904][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.746272][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.750788][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.753017][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.753111][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.753532][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.753974][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.754332][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.758851][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.761078][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.761172][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.761580][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.762015][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.762380][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.766939][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.769164][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.769296][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.769702][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.770140][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.770504][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.775047][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.777214][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.777307][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.777753][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.778190][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.778535][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.783097][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.785277][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.785421][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.785828][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.786264][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.786625][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.791142][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.793372][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.793466][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.793872][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.794310][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.794672][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.799200][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.801370][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.801649][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.802041][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.802475][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.802816][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.807266][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.809495][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.809768][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.810204][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.810638][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.810979][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.815402][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.817760][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.817854][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.818288][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.818722][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.819063][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.823524][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.825877][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.826009][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.826442][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.826876][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.827217][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.831636][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.833991][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.834085][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.834517][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.834951][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.835292][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.839740][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.842083][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.842181][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.842613][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.843047][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.843389][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.847839][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.850182][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.850276][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.850707][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.851141][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.851483][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.855927][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.858273][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.858367][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.858799][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.859233][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.859575][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.864034][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.866371][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.866465][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.866899][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.867333][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.867675][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.872146][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.874487][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.874581][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.875015][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.875449][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.875791][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    1.880255][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.882627][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    1.882724][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    1.883158][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+[    1.883592][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    1.883935][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
 VVTEST: PASS 20 link cycles with echo
 VVTEST: PASS remote errors still 0
 == T8 0xa55 sent before the transport binds (replayed at bind)
-[    3.514119][  T555] [00:00:03](0)[555|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    1.893735][  T522] [00:00:01](0)[522|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
 VVTEST: PASS rmmod psl_vivian_virtio
 VVTEST: PASS 0xa55 held by the controller while unbound
-[    4.533740][   T48] [00:00:04](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-[    4.534199][   T48] [00:00:04](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-[    4.534633][   T48] [00:00:04](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-[    4.534974][   T48] [00:00:04](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-[    4.535441][  T564] [00:00:04](0)[564|insmod]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-[    4.535539][  T564] [00:00:04](0)[564|insmod][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+[    2.913641][  T406] [00:00:02](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+[    2.914103][  T406] [00:00:02](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+[    2.914537][  T406] [00:00:02](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+[    2.914878][  T406] [00:00:02](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+[    2.915346][  T531] [00:00:02](0)[531|insmod]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+[    2.915444][  T531] [00:00:02](0)[531|insmod][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
 VVTEST: PASS insmod psl_vivian_virtio
 VVTEST: PASS early 0xa55: 5 channels + rpmsg_ctrl, /dev/rpmsg0
 VVTEST: PASS ECHO-OK /dev/rpmsg0 size=500 count=2
 == T9 unload everything
-[    4.540034][  T569] [00:00:04](0)[569|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+[    2.920113][  T536] [00:00:02](0)[536|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
 VVTEST: PASS rmmod psl_vivian_virtio
 VVTEST: PASS rmmod virtio_rpmsg_bus
 VVTEST: PASS rmmod psl_vvfake
 == kernel log check
 VVTEST: PASS kernel log clean
-vvtest: log: [    3.161775][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-vvtest: log: [    3.162119][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-vvtest: log: [    3.268237][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-vvtest: log: [    3.371443][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-vvtest: log: [    3.371723][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-vvtest: log: [    3.372173][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
-vvtest: log: [    3.372610][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
-vvtest: log: [    3.372955][   T48] [00:00:03](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-vvtest: log: [    3.377014][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-vvtest: log: [    3.379279][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-vvtest: log: [    3.379373][  T184] [00:00:03](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-vvtest: log: [    3.379797][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-vvtest: log: [    3.380247][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-vvtest: log: [    3.380599][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-vvtest: log: [    3.384530][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-vvtest: log: [    3.487709][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-vvtest: log: [    3.487984][   T48] [00:00:03](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-vvtest: log: [    3.488381][   T48] [00:00:03](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-vvtest: log: [    3.488817][   T48] [00:00:03](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-vvtest: log: [    3.489162][  T184] [00:00:03](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-vvtest: log: [    3.493207][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-vvtest: log: [    3.495484][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-vvtest: log: [    3.495579][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-vvtest: log: [    3.496006][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
-vvtest: log: [    3.496455][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
-vvtest: log: [    3.496808][   T48] [00:00:03](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-vvtest: log: [    3.500980][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-vvtest: log: [    3.503251][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-vvtest: log: [    3.503395][  T184] [00:00:03](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-vvtest: log: [    3.503768][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-vvtest: log: [    3.504205][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-vvtest: log: [    3.504550][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-vvtest: log: [    3.514119][  T555] [00:00:03](0)[555|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-vvtest: log: [    4.533740][   T48] [00:00:04](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-vvtest: log: [    4.534199][   T48] [00:00:04](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-vvtest: log: [    4.534633][   T48] [00:00:04](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-vvtest: log: [    4.534974][   T48] [00:00:04](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-vvtest: log: [    4.535441][  T564] [00:00:04](0)[564|insmod]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-vvtest: log: [    4.535539][  T564] [00:00:04](0)[564|insmod][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
-vvtest: log: [    4.540034][  T569] [00:00:04](0)[569|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+vvtest: log: [    1.843047][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+vvtest: log: [    1.843389][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+vvtest: log: [    1.847839][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+vvtest: log: [    1.850182][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+vvtest: log: [    1.850276][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+vvtest: log: [    1.850707][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+vvtest: log: [    1.851141][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+vvtest: log: [    1.851483][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+vvtest: log: [    1.855927][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+vvtest: log: [    1.858273][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+vvtest: log: [    1.858367][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+vvtest: log: [    1.858799][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+vvtest: log: [    1.859233][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+vvtest: log: [    1.859575][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+vvtest: log: [    1.864034][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+vvtest: log: [    1.866371][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+vvtest: log: [    1.866465][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+vvtest: log: [    1.866899][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+vvtest: log: [    1.867333][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+vvtest: log: [    1.867675][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+vvtest: log: [    1.872146][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+vvtest: log: [    1.874487][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+vvtest: log: [    1.874581][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+vvtest: log: [    1.875015][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+vvtest: log: [    1.875449][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+vvtest: log: [    1.875791][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+vvtest: log: [    1.880255][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+vvtest: log: [    1.882627][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+vvtest: log: [    1.882724][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+vvtest: log: [    1.883158][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+vvtest: log: [    1.883592][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+vvtest: log: [    1.883935][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+vvtest: log: [    1.893735][  T522] [00:00:01](0)[522|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+vvtest: log: [    2.913641][  T406] [00:00:02](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+vvtest: log: [    2.914103][  T406] [00:00:02](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+vvtest: log: [    2.914537][  T406] [00:00:02](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+vvtest: log: [    2.914878][  T406] [00:00:02](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+vvtest: log: [    2.915346][  T531] [00:00:02](0)[531|insmod]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+vvtest: log: [    2.915444][  T531] [00:00:02](0)[531|insmod][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+vvtest: log: [    2.920113][  T536] [00:00:02](0)[536|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
 VVTEST-RESULT: PASS (74 passed, 0 failed)
 -----END PSL PAYLOAD-----
-[    4.604747][    T1] [00:00:04](0)[1|init]psl-init: >>> payload end rc=0
+[    2.999860][    T1] [00:00:02](0)[1|init]psl-init: >>> payload end rc=0
 psl-init: payload rc=0
 -----BEGIN PSL SUMMARY-----
 kernel=6.12.58-android16-6-maybe-dirty-4k
@@ -638,19 +638,19 @@ mdev=daemon(100,alive)
 -----BEGIN PSL MODULES-----
 1	rpmsg_ns.ko	277778	064c4bb7779c1bc1	0	OK	/fwfs/system_dlkm/lib/modules/rpmsg_ns.ko	
 2	psl_vvfake.ko	366912	092e01512873150f	0	OK	/stageb/out/drivers/test-drv-virtio/fake-stock/psl_vvfake/psl_vvfake.ko	
-3	psl_vivian_virtio.ko	387984	62637eef08d166c7	0	OK	/stageb/out/drivers/test-drv-virtio/fake-stock/psl_vivian_virtio/psl_vivian_virtio.ko	
+3	psl_vivian_virtio.ko	389200	dd45fe350b05cf7d	0	OK	/stageb/out/drivers/test-drv-virtio/fake-stock/psl_vivian_virtio/psl_vivian_virtio.ko	
 -----END PSL MODULES-----
 -----BEGIN PSL MODULE-DMESG 001-rpmsg_ns.ko-----
-<6>[    0.669670][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+<6>[    0.669465][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
 -----END PSL MODULE-DMESG 001-rpmsg_ns.ko-----
 -----BEGIN PSL MODULE-DMESG 002-psl_vvfake.ko-----
-<4>[    0.812648][  T132] (0)[132|kmodload]psl_vvfake: loading out-of-tree module taints kernel.
-<6>[    0.813782][  T132] (0)[132|kmodload]psl_vvfake psl_vvfake: psl_vvfake ready (TEST ONLY): psl_vivian/virtio, table ffffff80050bc000
-<6>[    0.813961][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] psl_vvfake Load! 
+<4>[    0.812697][  T132] (0)[132|kmodload]psl_vvfake: loading out-of-tree module taints kernel.
+<6>[    0.813831][  T132] (0)[132|kmodload]psl_vvfake psl_vvfake: psl_vvfake ready (TEST ONLY): psl_vivian/virtio, table ffffff80050bc000
+<6>[    0.814010][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] psl_vvfake Load! 
 -----END PSL MODULE-DMESG 002-psl_vvfake.ko-----
 -----BEGIN PSL MODULE-DMESG 003-psl_vivian_virtio.ko-----
-<6>[    0.961657][  T142] (0)[142|kmodload]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    0.961864][  T142] (0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+<6>[    0.961738][  T142] (0)[142|kmodload]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    0.961945][  T142] (0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
 -----END PSL MODULE-DMESG 003-psl_vivian_virtio.ko-----
 -----BEGIN PSL NEW-AFTER-MODULES-----
 debugfs-top: psl_vivian_virtio
@@ -762,7 +762,7 @@ Block devices:
 -----END PSL STATE PROC-MISC-----
 -----BEGIN PSL STATE PROC-INTERRUPTS-----
            CPU0       
- 11:        710     GICv3  27 Level     arch_timer
+ 11:        525     GICv3  27 Level     arch_timer
  13:          0     GICv3  33 Level     uart-pl011
  15:          0     GICv3  34 Level     rtc-pl031
  16:          0     GICv3  23 Level     arm-pmu
@@ -1250,280 +1250,280 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.166395][    T1] (0)[1|swapper/0]PCI: CLS 0 bytes, default 64
 <6>[    0.166817][    T1] (0)[1|swapper/0]kvm [1]: HYP mode not available
 <6>[    0.169630][   T12] (0)[12|kworker/u4:0]Trying to unpack rootfs image as initramfs...
-<6>[    0.378771][   T12] (0)[12|kworker/u4:0]Freeing initrd memory: 2172K
-<5>[    0.395192][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
-<6>[    0.395268][    T1] (0)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
-<6>[    0.396101][    T1] (0)[1|swapper/0]fuse: init (API version 7.41)
-<5>[    0.460466][    T1] (0)[1|swapper/0]Key type asymmetric registered
-<5>[    0.460486][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
-<6>[    0.460531][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
-<6>[    0.460569][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
-<6>[    0.460591][    T1] (0)[1|swapper/0]io scheduler kyber registered
-<6>[    0.460623][    T1] (0)[1|swapper/0]io scheduler bfq registered
-<6>[    0.461525][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
-<6>[    0.462178][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-<6>[    0.462408][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-<6>[    0.462446][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-<6>[    0.462486][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-<6>[    0.462523][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-<4>[    0.462564][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-<6>[    0.462612][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-<6>[    0.462741][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-<6>[    0.462769][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
-<6>[    0.462795][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-<6>[    0.462822][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-<6>[    0.462851][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-<6>[    0.462889][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-<6>[    0.464107][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-<6>[    0.464133][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-<6>[    0.464161][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-<6>[    0.467257][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
-<6>[    0.471581][    T1] (0)[1|swapper/0]brd: module loaded
-<6>[    0.477358][    T1] (0)[1|swapper/0]loop: module loaded
-<6>[    0.477575][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
-<6>[    0.478153][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
-<6>[    0.478179][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
-<6>[    0.479006][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
-<6>[    0.479162][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
-<6>[    0.479996][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
-<6>[    0.480045][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
-<6>[    0.480197][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
-<6>[    0.480581][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
-<6>[    0.480607][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
-<6>[    0.480690][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
-<6>[    0.480738][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
-<6>[    0.480963][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
-<6>[    0.481049][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
-<6>[    0.481347][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
-<6>[    0.481370][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
-<6>[    0.481389][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
-<6>[    0.481957][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
-<6>[    0.483008][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
-<6>[    0.483031][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
-<6>[    0.483086][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
-<6>[    0.484004][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-<6>[    0.484447][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
-<6>[    0.484467][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
-<6>[    0.484842][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
-<6>[    0.485019][    T1] (0)[1|swapper/0]GACT probability on
-<6>[    0.485038][    T1] (0)[1|swapper/0]Mirror/redirect action on
-<6>[    0.485069][    T1] (0)[1|swapper/0]netem: version 1.3
-<6>[    0.485099][    T1] (0)[1|swapper/0]u32 classifier
-<6>[    0.485115][    T1] (0)[1|swapper/0]    input device check on
-<6>[    0.485133][    T1] (0)[1|swapper/0]    Actions configured
-<6>[    0.485728][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
-<6>[    0.485842][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
-<6>[    0.486087][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
-<6>[    0.486107][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
-<6>[    0.486814][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
-<6>[    0.487088][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
-<6>[    0.487111][    T1] (0)[1|swapper/0]IPsec XFRM device driver
-<6>[    0.487177][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
-<6>[    0.488163][    T1] (0)[1|swapper/0]Segment Routing with IPv6
-<6>[    0.488199][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
-<6>[    0.488270][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
-<6>[    0.488604][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
-<6>[    0.489213][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
-<6>[    0.489551][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
-<6>[    0.489575][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
-<6>[    0.489690][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
-<6>[    0.498998][    T1] (0)[1|swapper/0]registered taskstats version 1
-<5>[    0.499291][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
-<5>[    0.502380][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
-<6>[    0.514562][    T1] (0)[1|swapper/0]page_owner is disabled
-<5>[    0.514701][    T1] (0)[1|swapper/0]Key type .fscrypt registered
-<5>[    0.514720][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
-<6>[    0.515013][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
-<6>[    0.515213][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
-<6>[    0.554674][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
-<6>[    0.554693][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
-<6>[    0.554715][    T1] (0)[1|swapper/0]ALSA device list:
-<6>[    0.554734][    T1] (0)[1|swapper/0]  No soundcards found.
-<6>[    0.555634][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
-<6>[    0.555832][    T1] (0)[1|swapper/0]Run /init as init process
-<7>[    0.555850][    T1] (0)[1|swapper/0]  with arguments:
-<7>[    0.555867][    T1] (0)[1|swapper/0]    /init
-<7>[    0.555882][    T1] (0)[1|swapper/0]  with environment:
-<7>[    0.555899][    T1] (0)[1|swapper/0]    HOME=/
-<7>[    0.555915][    T1] (0)[1|swapper/0]    TERM=linux
-<12>[    0.659512][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
-<6>[    0.669670][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
-<12>[    0.806302][    T1] (0)[1|init]psl-init: >>> insmod 2 psl_vvfake.ko 
-<4>[    0.812648][  T132] (0)[132|kmodload]psl_vvfake: loading out-of-tree module taints kernel.
-<6>[    0.813782][  T132] (0)[132|kmodload]psl_vvfake psl_vvfake: psl_vvfake ready (TEST ONLY): psl_vivian/virtio, table ffffff80050bc000
-<6>[    0.813961][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] psl_vvfake Load! 
-<12>[    0.954304][    T1] (0)[1|init]psl-init: >>> insmod 3 psl_vivian_virtio.ko 
-<6>[    0.961657][  T142] (0)[142|kmodload]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    0.961864][  T142] (0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
-<12>[    1.118873][    T1] [00:00:01](0)[1|init]psl-init: >>> payload start
-<3>[    1.133977][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num 10, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
-<3>[    1.137569][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num 9, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
-<3>[    1.140904][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num -1, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
-<3>[    1.144512][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: cvdev_cnt < 1 (cvdev_cnt 0, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
-<3>[    1.147888][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain is not 4 (cvdev_cnt 1, chan_num 5, peer_domain 7, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
-<3>[    1.151484][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain 1 (SH variant) not supported (cvdev_cnt 1, chan_num 5, peer_domain 1, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
-<3>[    1.156189][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain is not 4 (cvdev_cnt 1, chan_num 5, peer_domain 0, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
-<3>[    1.261531][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_ipc_tx_chan is not 0 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 1, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
-<3>[    1.265532][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_ipc_rx_chan outside 0..2 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 3, num 0x200, align 0x10); waiting for a new 0xa55
-<3>[    1.269224][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring num not a power of two <= 0x200 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x3, align 0x10); waiting for a new 0xa55
-<3>[    1.375518][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring num not a power of two <= 0x200 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x400, align 0x10); waiting for a new 0xa55
-<3>[    1.481472][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring align not a power of two in 4..4096 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x2); waiting for a new 0xa55
-<3>[    1.586411][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring align not a power of two in 4..4096 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x18); waiting for a new 0xa55
-<6>[    1.595195][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<6>[    1.595294][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: virtio0 registered, waiting for virtio_rpmsg_bus to bind
-<3>[    1.608664][  T266] [00:00:01](0)[266|insmod]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    1.609908][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    1.610046][  T266] [00:00:01](0)[266|insmod]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    1.610278][  T266] [00:00:01](0)[266|insmod][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
-<3>[    1.659745][  T325] [00:00:01](0)[325|rpmsg_echo]rpmsg_chrdev virtio0.rpmsg-raw.1056.1057: message is too big (1009)
-<4>[    1.684337][   T39] [00:00:01](0)[39|kworker/u4:2]psl_vivian_virtio psl_vivian.virtio.0: repeated 0xa55 ignored (virtio device exists)
-<4>[    1.686169][   T39] [00:00:01](0)[39|kworker/u4:2]psl_vivian_virtio psl_vivian.virtio.0: (4,0): unexpected word 0x1234 ignored
-<3>[    1.710666][  T361] [00:00:01](0)[361|insmod]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    1.711695][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    1.711896][  T361] [00:00:01](0)[361|insmod]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    1.712013][  T361] [00:00:01](0)[361|insmod][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
-<4>[    1.715938][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: PCIe stalled: virtio reset 0x0 refused
-<4>[    1.716055][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: PCIe stalled: virtio set_status 0x1 refused
-<6>[    1.716117][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 15, ignored 1, rejected tables 13, kicks 630, kick errors 0)
-<6>[    1.720287][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    1.720381][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    1.720792][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    1.721250][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    1.721675][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    1.726002][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    1.829459][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    1.830309][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    1.830771][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    1.831224][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    1.831565][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    1.938030][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    1.940244][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    1.940375][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    1.940756][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    1.941199][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    1.941581][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    1.945447][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    1.947967][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    1.948099][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    1.948475][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    1.948908][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    1.949275][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    1.953499][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    1.955832][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    1.955930][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    1.956351][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    1.956784][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    1.957125][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    1.961316][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    1.963660][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    1.963758][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    1.964139][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    1.964571][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    1.964914][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    1.969190][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    1.971531][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    1.971659][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    1.972095][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    1.972528][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    1.972869][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    1.976810][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    2.080403][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    2.081293][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    2.081705][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    2.082138][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    2.082479][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    2.188619][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    2.292106][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    2.292997][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    2.293431][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    2.293888][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    2.294233][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    2.400352][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    2.503556][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    2.503834][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    2.504327][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    2.504760][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    2.505102][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    2.509167][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    2.511431][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    2.511560][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    2.511988][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    2.512421][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    2.512780][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    2.516712][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    2.620270][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    2.621161][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    2.621562][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    2.621996][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    2.622337][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    2.728455][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    2.831942][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    2.832831][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    2.833266][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    2.833719][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    2.834060][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    2.940188][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    3.043386][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    3.043667][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    3.044115][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    3.044547][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    3.044888][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    3.048952][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    3.051211][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    3.051343][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    3.051769][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    3.052215][  T184] [00:00:02](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    3.052563][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    3.056465][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    3.160046][  T164] [00:00:02](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    3.160935][   T48] [00:00:02](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    3.161318][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    3.161775][   T48] [00:00:02](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    3.162119][  T184] [00:00:02](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    3.268237][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    3.371443][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    3.371723][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    3.372173][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    3.372610][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    3.372955][   T48] [00:00:03](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    3.377014][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    3.379279][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    3.379373][  T184] [00:00:03](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    3.379797][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    3.380247][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    3.380599][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    3.384530][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    3.487709][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    3.487984][   T48] [00:00:03](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    3.488381][   T48] [00:00:03](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    3.488817][   T48] [00:00:03](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    3.489162][  T184] [00:00:03](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    3.493207][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    3.495484][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    3.495579][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    3.496006][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    3.496455][  T327] [00:00:03](0)[327|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    3.496808][   T48] [00:00:03](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    3.500980][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    3.503251][  T164] [00:00:03](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    3.503395][  T184] [00:00:03](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    3.503768][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    3.504205][  T184] [00:00:03](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    3.504550][  T327] [00:00:03](0)[327|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    3.514119][  T555] [00:00:03](0)[555|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<6>[    4.533740][   T48] [00:00:04](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
-<3>[    4.534199][   T48] [00:00:04](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
-<6>[    4.534633][   T48] [00:00:04](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
-<6>[    4.534974][   T48] [00:00:04](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
-<6>[    4.535441][  T564] [00:00:04](0)[564|insmod]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
-<6>[    4.535539][  T564] [00:00:04](0)[564|insmod][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
-<6>[    4.540034][  T569] [00:00:04](0)[569|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
-<12>[    4.604747][    T1] [00:00:04](0)[1|init]psl-init: >>> payload end rc=0
+<6>[    0.378787][   T12] (0)[12|kworker/u4:0]Freeing initrd memory: 2172K
+<5>[    0.395089][    T1] (0)[1|swapper/0]Initialise system trusted keyrings
+<6>[    0.395166][    T1] (0)[1|swapper/0]workingset: timestamp_bits=46 max_order=19 bucket_order=0
+<6>[    0.395999][    T1] (0)[1|swapper/0]fuse: init (API version 7.41)
+<5>[    0.460435][    T1] (0)[1|swapper/0]Key type asymmetric registered
+<5>[    0.460454][    T1] (0)[1|swapper/0]Asymmetric key parser 'x509' registered
+<6>[    0.460500][    T1] (0)[1|swapper/0]Block layer SCSI generic (bsg) driver version 0.4 loaded (major 241)
+<6>[    0.460538][    T1] (0)[1|swapper/0]io scheduler mq-deadline registered
+<6>[    0.460560][    T1] (0)[1|swapper/0]io scheduler kyber registered
+<6>[    0.460592][    T1] (0)[1|swapper/0]io scheduler bfq registered
+<6>[    0.461471][    T1] (0)[1|swapper/0]pinctrl-single bfe00000.pinctrl: 64 pins, size 256
+<6>[    0.462147][    T1] (0)[1|swapper/0]pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+<6>[    0.462377][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+<6>[    0.462415][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+<6>[    0.462455][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+<6>[    0.462492][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+<4>[    0.462533][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+<6>[    0.462581][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+<6>[    0.462709][    T1] (0)[1|swapper/0]pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+<6>[    0.462738][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [bus 00-ff]
+<6>[    0.462764][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+<6>[    0.462791][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+<6>[    0.462820][    T1] (0)[1|swapper/0]pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+<6>[    0.462858][    T1] (0)[1|swapper/0]pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+<6>[    0.464075][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+<6>[    0.464102][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+<6>[    0.464130][    T1] (0)[1|swapper/0]pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+<6>[    0.467226][    T1] (0)[1|swapper/0]printk: legacy console [ttynull0] enabled
+<6>[    0.471550][    T1] (0)[1|swapper/0]brd: module loaded
+<6>[    0.477327][    T1] (0)[1|swapper/0]loop: module loaded
+<6>[    0.477544][    T1] (0)[1|swapper/0]dmabuf_leak_detector initialized
+<6>[    0.478121][    T1] (0)[1|swapper/0]wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+<6>[    0.478148][    T1] (0)[1|swapper/0]wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <email>. All Rights Reserved.
+<6>[    0.478974][    T1] (0)[1|swapper/0]tun: Universal TUN/TAP device driver, 1.6
+<6>[    0.479131][    T1] (0)[1|swapper/0]VFIO - User Level meta-driver version: 0.3
+<6>[    0.479965][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uas
+<6>[    0.480013][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usb-storage
+<6>[    0.480166][    T1] (0)[1|swapper/0]usbcore: registered new interface driver xpad
+<6>[    0.480550][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: registered as rtc0
+<6>[    0.480575][    T1] (0)[1|swapper/0]rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+<6>[    0.480659][    T1] (0)[1|swapper/0]gspca_main: v2.14.0 registered
+<6>[    0.480706][    T1] (0)[1|swapper/0]usbcore: registered new interface driver uvcvideo
+<6>[    0.480932][    T1] (0)[1|swapper/0]device-mapper: uevent: version 1.0.3
+<6>[    0.481017][    T1] (0)[1|swapper/0]device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+<6>[    0.481316][    T1] (0)[1|swapper/0]sdhci: Secure Digital Host Controller Interface driver
+<6>[    0.481338][    T1] (0)[1|swapper/0]sdhci: Copyright(c) Pierre Ossman
+<6>[    0.481358][    T1] (0)[1|swapper/0]sdhci-pltfm: SDHCI platform and OF driver helper
+<6>[    0.481925][    T1] (0)[1|swapper/0]hid: raw HID events driver (C) Jiri Kosina
+<6>[    0.482977][    T1] (0)[1|swapper/0]usbcore: registered new interface driver usbhid
+<6>[    0.483000][    T1] (0)[1|swapper/0]usbhid: USB HID core driver
+<6>[    0.483055][    T1] (0)[1|swapper/0]ashmem_rust: Using Rust implementation.
+<6>[    0.483973][    T1] (0)[1|swapper/0]hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+<6>[    0.484416][    T9] (0)[9|kworker/0:0]watchdog: NMI not fully supported
+<6>[    0.484436][    T9] (0)[9|kworker/0:0]watchdog: Hard watchdog permanently disabled
+<6>[    0.484811][    T1] (0)[1|swapper/0]usbcore: registered new interface driver snd-usb-audio
+<6>[    0.484987][    T1] (0)[1|swapper/0]GACT probability on
+<6>[    0.485006][    T1] (0)[1|swapper/0]Mirror/redirect action on
+<6>[    0.485037][    T1] (0)[1|swapper/0]netem: version 1.3
+<6>[    0.485067][    T1] (0)[1|swapper/0]u32 classifier
+<6>[    0.485084][    T1] (0)[1|swapper/0]    input device check on
+<6>[    0.485101][    T1] (0)[1|swapper/0]    Actions configured
+<6>[    0.485696][    T1] (0)[1|swapper/0]xt_time: kernel timezone is -0000
+<6>[    0.485811][    T1] (0)[1|swapper/0]ipip: IPv4 and MPLS over IPv4 tunneling driver
+<6>[    0.486055][    T1] (0)[1|swapper/0]gre: GRE over IPv4 demultiplexor driver
+<6>[    0.486076][    T1] (0)[1|swapper/0]ip_gre: GRE over IPv4 tunneling driver
+<6>[    0.486782][    T1] (0)[1|swapper/0]IPv4 over IPsec tunneling driver
+<6>[    0.487057][    T1] (0)[1|swapper/0]Initializing XFRM netlink socket
+<6>[    0.487079][    T1] (0)[1|swapper/0]IPsec XFRM device driver
+<6>[    0.487146][    T1] (0)[1|swapper/0]NET: Registered PF_INET6 protocol family
+<6>[    0.488132][    T1] (0)[1|swapper/0]Segment Routing with IPv6
+<6>[    0.488167][    T1] (0)[1|swapper/0]In-situ OAM (IOAM) with IPv6
+<6>[    0.488239][    T1] (0)[1|swapper/0]mip6: Mobile IPv6
+<6>[    0.488573][    T1] (0)[1|swapper/0]sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
+<6>[    0.489182][    T1] (0)[1|swapper/0]ip6_gre: GRE over IPv6 tunneling driver
+<6>[    0.489520][    T1] (0)[1|swapper/0]NET: Registered PF_PACKET protocol family
+<6>[    0.489543][    T1] (0)[1|swapper/0]NET: Registered PF_KEY protocol family
+<6>[    0.489659][    T1] (0)[1|swapper/0]NET: Registered PF_VSOCK protocol family
+<6>[    0.498967][    T1] (0)[1|swapper/0]registered taskstats version 1
+<5>[    0.499259][    T1] (0)[1|swapper/0]Loading compiled-in X.509 certificates
+<5>[    0.502350][    T1] (0)[1|swapper/0]Loaded X.509 cert 'Build time autogenerated kernel key: <key-id>'
+<6>[    0.514529][    T1] (0)[1|swapper/0]page_owner is disabled
+<5>[    0.514665][    T1] (0)[1|swapper/0]Key type .fscrypt registered
+<5>[    0.514684][    T1] (0)[1|swapper/0]Key type fscrypt-provisioning registered
+<6>[    0.514980][    T1] (0)[1|swapper/0]dmabuf-ref-track: Initialized successfully
+<6>[    0.515180][    T1] (0)[1|swapper/0]input: gpio-keys as /devices/platform/gpio-keys/input/input0
+<6>[    0.554640][    T1] (0)[1|swapper/0]clk: Disabling unused clocks
+<6>[    0.554659][    T1] (0)[1|swapper/0]PM: genpd: Disabling unused power domains
+<6>[    0.554682][    T1] (0)[1|swapper/0]ALSA device list:
+<6>[    0.554700][    T1] (0)[1|swapper/0]  No soundcards found.
+<6>[    0.555600][    T1] (0)[1|swapper/0]Freeing unused kernel memory: 4672K
+<6>[    0.555798][    T1] (0)[1|swapper/0]Run /init as init process
+<7>[    0.555816][    T1] (0)[1|swapper/0]  with arguments:
+<7>[    0.555833][    T1] (0)[1|swapper/0]    /init
+<7>[    0.555849][    T1] (0)[1|swapper/0]  with environment:
+<7>[    0.555866][    T1] (0)[1|swapper/0]    HOME=/
+<7>[    0.555881][    T1] (0)[1|swapper/0]    TERM=linux
+<12>[    0.659451][    T1] (0)[1|init]psl-init: >>> insmod 1 rpmsg_ns.ko 
+<6>[    0.669465][  T121] (0)[121|kmodload][STARTUP.Kernel.ModuleLoad] rpmsg_ns Load! 
+<12>[    0.806355][    T1] (0)[1|init]psl-init: >>> insmod 2 psl_vvfake.ko 
+<4>[    0.812697][  T132] (0)[132|kmodload]psl_vvfake: loading out-of-tree module taints kernel.
+<6>[    0.813831][  T132] (0)[132|kmodload]psl_vvfake psl_vvfake: psl_vvfake ready (TEST ONLY): psl_vivian/virtio, table ffffff80050bc000
+<6>[    0.814010][  T132] (0)[132|kmodload][STARTUP.Kernel.ModuleLoad] psl_vvfake Load! 
+<12>[    0.954356][    T1] (0)[1|init]psl-init: >>> insmod 3 psl_vivian_virtio.ko 
+<6>[    0.961738][  T142] (0)[142|kmodload]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    0.961945][  T142] (0)[142|kmodload][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+<12>[    1.118954][    T1] [00:00:01](0)[1|init]psl-init: >>> payload start
+<3>[    1.134069][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num 10, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+<3>[    1.137698][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num 9, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+<3>[    1.141020][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: chan_num outside 0..8 (cvdev_cnt 1, chan_num -1, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+<3>[    1.145563][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: cvdev_cnt < 1 (cvdev_cnt 0, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+<3>[    1.149281][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain is not 4 (cvdev_cnt 1, chan_num 5, peer_domain 7, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+<3>[    1.255466][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain 1 (SH variant) not supported (cvdev_cnt 1, chan_num 5, peer_domain 1, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+<3>[    1.361550][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_domain is not 4 (cvdev_cnt 1, chan_num 5, peer_domain 0, tx_chan 0, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+<3>[    1.467688][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_ipc_tx_chan is not 0 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 1, rx_chan 0, num 0x200, align 0x10); waiting for a new 0xa55
+<3>[    1.572884][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: peer_ipc_rx_chan outside 0..2 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 3, num 0x200, align 0x10); waiting for a new 0xa55
+<3>[    1.576085][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring num not a power of two <= 0x200 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x3, align 0x10); waiting for a new 0xa55
+<3>[    1.579463][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring num not a power of two <= 0x200 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x400, align 0x10); waiting for a new 0xa55
+<3>[    1.583089][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring align not a power of two in 4..4096 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x2); waiting for a new 0xa55
+<3>[    1.586494][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table rejected: vring align not a power of two in 4..4096 (cvdev_cnt 1, chan_num 5, peer_domain 4, tx_chan 0, rx_chan 0, num 0x200, align 0x18); waiting for a new 0xa55
+<6>[    1.595302][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<6>[    1.595402][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: virtio0 registered, waiting for virtio_rpmsg_bus to bind
+<3>[    1.608899][  T266] [00:00:01](0)[266|insmod]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.609468][  T266] [00:00:01](0)[266|insmod]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.609962][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.610483][  T266] [00:00:01](0)[266|insmod][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+<3>[    1.659986][  T326] [00:00:01](0)[326|rpmsg_echo]rpmsg_chrdev virtio0.rpmsg-raw.1056.1057: message is too big (1009)
+<4>[    1.684904][   T39] [00:00:01](0)[39|kworker/u4:2]psl_vivian_virtio psl_vivian.virtio.0: repeated 0xa55 ignored (virtio device exists)
+<4>[    1.686346][   T39] [00:00:01](0)[39|kworker/u4:2]psl_vivian_virtio psl_vivian.virtio.0: (4,0): unexpected word 0x1234 ignored
+<3>[    1.710564][  T361] [00:00:01](0)[361|insmod]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.711060][  T361] [00:00:01](0)[361|insmod]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.711481][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.711977][  T361] [00:00:01](0)[361|insmod][STARTUP.Kernel.ModuleLoad] virtio_rpmsg_bus Load! 
+<4>[    1.715834][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: PCIe stalled: virtio reset 0x0 refused
+<4>[    1.716186][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: PCIe stalled: virtio set_status 0x1 refused
+<6>[    1.716508][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 15, ignored 1, rejected tables 13, kicks 632, kick errors 0)
+<6>[    1.720471][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.720570][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.721025][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.721472][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.721893][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.726684][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.728851][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.728995][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.729462][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.729939][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.730293][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.734711][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.736928][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.737022][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.737377][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.737849][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.738207][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.742719][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.744947][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.745045][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.745449][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.745904][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.746272][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.750788][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.753017][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.753111][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.753532][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.753974][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.754332][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.758851][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.761078][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.761172][  T267] [00:00:01](0)[267|kworker/u6:2]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.761580][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.762015][  T267] [00:00:01](0)[267|kworker/u6:2]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.762380][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.766939][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.769164][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.769296][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.769702][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.770140][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.770504][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.775047][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.777214][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.777307][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.777753][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.778190][   T48] [00:00:01](0)[48|kworker/u6:0]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.778535][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.783097][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.785277][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.785421][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.785828][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.786264][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.786625][   T48] [00:00:01](0)[48|kworker/u6:0]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.791142][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.793372][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.793466][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.793872][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.794310][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.794672][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.799200][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.801370][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.801649][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.802041][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.802475][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.802816][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.807266][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.809495][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.809768][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.810204][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.810638][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.810979][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.815402][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.817760][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.817854][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.818288][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.818722][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.819063][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.823524][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.825877][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.826009][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.826442][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.826876][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.827217][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.831636][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.833991][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.834085][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.834517][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.834951][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.835292][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.839740][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.842083][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.842181][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.842613][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.843047][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.843389][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.847839][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.850182][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.850276][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.850707][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.851141][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.851483][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.855927][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.858273][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.858367][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.858799][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.859233][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.859575][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.864034][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.866371][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.866465][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.866899][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.867333][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.867675][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.872146][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.874487][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.874581][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.875015][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.875449][  T406] [00:00:01](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.875791][  T406] [00:00:01](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.880255][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    1.882627][  T164] [00:00:01](0)[164|sh]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    1.882724][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    1.883158][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    1.883592][  T184] [00:00:01](0)[184|kworker/u6:1]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    1.883935][  T184] [00:00:01](0)[184|kworker/u6:1]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    1.893735][  T522] [00:00:01](0)[522|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<6>[    2.913641][  T406] [00:00:02](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: resource table: 5 channel(s), peer_domain 4, notify (4,0), kick (2,0), vring num 0x200 align 0x10, shm 0x212502000+0xffe000
+<3>[    2.914103][  T406] [00:00:02](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: buf size: 1024
+<6>[    2.914537][  T406] [00:00:02](0)[406|kworker/u6:3]virtio_rpmsg_bus virtio0: rpmsg host is online
+<6>[    2.914878][  T406] [00:00:02](0)[406|kworker/u6:3]psl_vivian_virtio psl_vivian.virtio.0: 5/5 rpmsg channels created on virtio0
+<6>[    2.915346][  T531] [00:00:02](0)[531|insmod]psl_vivian_virtio psl_vivian.virtio.0: waiting for 0xa55 on (4,0) (stock target, rpmsg bus virtio_rpmsg_bus, buffer 1024)
+<6>[    2.915444][  T531] [00:00:02](0)[531|insmod][STARTUP.Kernel.ModuleLoad] psl_vivian_virtio Load! 
+<6>[    2.920113][  T536] [00:00:02](0)[536|rmmod]psl_vivian_virtio psl_vivian.virtio.0: removed (0xa55 1, ignored 0, rejected tables 0, kicks 5, kick errors 0)
+<12>[    2.999860][    T1] [00:00:02](0)[1|init]psl-init: >>> payload end rc=0
 -----END PSL DMESG-----
 psl-init: done: modules ok=3 failed=0 payload_rc=0
-[    5.088291][  T707] [00:00:04](0)[707|poweroff]reboot: [STARTUP.Kernel.Shutdown] POWER_OFF
-[    5.088394][  T707] [00:00:04](0)[707|poweroff]reboot: Power down
-[bringup] exit=0 wall=7s
+[    3.483552][  T674] [00:00:02](0)[674|poweroff]reboot: [STARTUP.Kernel.Shutdown] POWER_OFF
+[    3.483655][  T674] [00:00:02](0)[674|poweroff]reboot: Power down
+[bringup] exit=0 wall=5s
 [bringup] init: psl-init: done: modules ok=3 failed=0 payload_rc=0
 [bringup] kernel panic lines: 0
 [bringup] info copro_pcie probe: no

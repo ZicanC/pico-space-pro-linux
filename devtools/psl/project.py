@@ -21,7 +21,7 @@ psl.json（项目清单，JSON；load_project 补齐默认值并规范化）：
                ~/<相对路径> 或至少两段的绝对路径，拒绝家目录本身、~/apps、家目录下的点目录、系统目录等
                （规则见 check_deploy_dir）；返回规范化后的写法
   env          运行时环境变量 {名字: 字符串}，默认 {}
-  service      可选：systemd 单元名（psl deploy --pkg 装包后 enable --now），默认 None
+  service      可选：systemd 单元名（psl deploy --pkg 装包后 daemon-reload + enable + restart，并确认它在运行），默认 None
   其它键原样保留（例如 package、description）。
 
 构建（psl build；SDK 的一次性容器，项目目录挂到 /work，以 psl 用户运行）：

@@ -1,0 +1,31 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset
+1 S pci pci-cmd mem=1 bme=1
+2 S pci msi-cfg en=1 mme=5 addr=its data=0x0
+3 S pci link state=up cycle=1
+4 S ipc.d4c0 ipc-rx d=4 c=0 mode=mem w=[0xa55]
+5 D pci msi v=11
+6 S rsc a55 state=sent path=irq
+7 S rsc a55 state=consumed path=irq
+8 S rsc rsc-publish cycle=1 chans=template
+9 A rsc W rsc+0x170 1 0x01 sym=status
+10 S rsc vdev-status from=0x0 to=0x1
+11 A rsc W rsc+0x170 1 0x03 sym=status
+12 S rsc vdev-status from=0x1 to=0x3
+13 A rsc W rsc+0x180 4 0xbe40c000 sym=vring0.dma
+14 A rsc W rsc+0x184 4 0x00000000 sym=vring0.dma+0x4
+15 S rsc vq-setup q=0 ring=ap:vring0 num=0x200 align=0x10
+16 A rsc W rsc+0x198 4 0x00000200 sym=vring0.num
+17 A rsc W rsc+0x19c 4 0x00000010 sym=vring0.align
+18 A rsc W rsc+0x1a0 4 0xbe410000 sym=vring1.dma
+19 A rsc W rsc+0x1a4 4 0x00000000 sym=vring1.dma+0x4
+20 S rsc vq-setup q=1 ring=ap:vring1 num=0x200 align=0x10
+21 A rsc W rsc+0x1b8 4 0x00000200 sym=vring1.num
+22 A rsc W rsc+0x1bc 4 0x00000010 sym=vring1.align
+23 A rsc W rsc+0x1c0 4 0xbe480000 sym=bufs_dma
+24 A rsc W rsc+0x1c4 4 0x00000000 sym=bufs_dma+0x4
+25 A rsc W rsc+0x1d8 4 0x00080000 sym=bufs_len
+26 A rsc W rsc+0x170 1 0x07 sym=status
+27 S rsc vdev-status from=0x3 to=0x7
+28 S rsc vdev-ready bufs=ap:rpmsgbuf len=0x80000 num=0x200 align=0x10
+29 A rsc R rsc+0x30 8 0x2d6773706d7072 sym=chan0.name

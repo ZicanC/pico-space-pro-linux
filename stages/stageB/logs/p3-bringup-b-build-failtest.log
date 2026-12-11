@@ -1,0 +1,24 @@
+# drivers/build.sh mainline psl_litequeue  2026-12-11T02:54:34Z
+# kernel 6.12.58-stageb image_sha256 08bb4f0faba27334 AUXILIARY_BUS=y
+=== psl_litequeue (mainline/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/mainline/psl_litequeue
+  KMI_STRICT=1
+  [02:54:35] extmod: /stageb/out/drivers/.stage/mainline/psl_litequeue -> /stageb/out/drivers/.build/mainline/psl_litequeue against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline/psl_liteipc/Module.symvers KCFLAGS=-Wpsl-bogus-option
+  [02:54:35] ERROR: make failed (exit 2), see /stageb/out/drivers/.build/mainline/psl_litequeue/build.log
+  | [02:54:35] aux: CONFIG_AUXILIARY_BUS=y, exports present: auxiliary_device_init __auxiliary_device_add __auxiliary_driver_register auxiliary_driver_unregister
+  | [02:54:35] extmod: /stageb/out/drivers/.stage/mainline/psl_litequeue -> /stageb/out/drivers/.build/mainline/psl_litequeue against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline/psl_liteipc/Module.symvers KCFLAGS=-Wpsl-bogus-option
+  | make: Entering directory '/kbuild/linux-6.12.58'
+  | make[1]: Entering directory '/kbuild/out-base'
+  |   CC [M]  /stageb/out/drivers/.build/mainline/psl_litequeue/build/psl_litequeue.o
+  | error: unknown warning option '-Wpsl-bogus-option' [-Werror,-Wunknown-warning-option]
+  | make[3]: *** [/kbuild/linux-6.12.58/scripts/Makefile.build:229: /stageb/out/drivers/.build/mainline/psl_litequeue/build/psl_litequeue.o] Error 1
+  | make[2]: *** [/kbuild/linux-6.12.58/Makefile:1945: /stageb/out/drivers/.build/mainline/psl_litequeue/build] Error 2
+  | make[1]: *** [/kbuild/linux-6.12.58/Makefile:224: __sub-make] Error 2
+  | make[1]: Leaving directory '/kbuild/out-base'
+  | make: *** [Makefile:224: __sub-make] Error 2
+  | make: Leaving directory '/kbuild/linux-6.12.58'
+  | [02:54:35] ERROR: make failed (exit 2), see /stageb/out/drivers/.build/mainline/psl_litequeue/build.log
+=== summary (mainline/base)
+  psl_litequeue FAIL rc=1 (log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.build/mainline/psl_litequeue.log)
+DRIVERS-BUILD: FAIL (published set unchanged; partial build in /stageb/out/drivers/.build/mainline)
+before f922e3f48d2f2f43 after f922e3f48d2f2f43

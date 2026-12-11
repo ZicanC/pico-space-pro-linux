@@ -1,6 +1,7 @@
 # @PSL_NAME@: pacman package of this project (PSL template systemd-service).
 # Build: psl pkg build <project dir> (makepkg in the SDK, result goes to the local repo psl-local);
-# install and start on the target: psl deploy --pkg (pacman + systemctl enable --now @PSL_NAME@.service).
+# install and (re)start on the target: psl deploy --pkg (pacman, then systemctl daemon-reload, enable and
+# restart @PSL_NAME@.service, and a check that it is active).
 # Sources are the project's own files: add new source files to source=() (and a SKIP to sha256sums).
 pkgname=@PSL_NAME@
 pkgver=0.1.0

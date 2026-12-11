@@ -1,0 +1,55 @@
+# p3-bringup-b summary 2026-12-11T04:37:49Z: configuration (b) = mainline 6.12.58-stageb + clean-room drivers
+abi-debug                  exit=0 wall=223s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | abi: plan 1..39, 39 results: 35 ok, 0 not ok, 4 skip | kernel problem lines: 2
+abi-full                   exit=0 wall=56s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=1 | abi: plan 1..39, 39 results: 36 ok, 1 not ok, 2 skip | kernel problem lines: 2
+abi-lr19                   exit=0 wall=54s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | abi: plan 1..1, 1 results: 1 ok, 0 not ok, 0 skip | kernel problem lines: 0
+abi-notraps                exit=0 wall=3s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | abi: plan 1..39, 39 results: 33 ok, 0 not ok, 6 skip | kernel problem lines: 2
+abi                        exit=0 wall=4s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | abi: plan 1..39, 39 results: 35 ok, 0 not ok, 4 skip | kernel problem lines: 2 | rep2: verdict: DETERMINISTIC
+cli-debug                  exit=0 wall=213s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | kernel problem lines: 0
+cli-pose                   exit=0 wall=4s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | cli-pose: 3 pose line(s) with conf=3 st=1 | kernel problem lines: 0
+cli                        exit=0 wall=5s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | kernel problem lines: 0 | rep2: verdict: DETERMINISTIC
+scenario-dl-debug          exit=0 wall=233s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | driver rc=0, diff exit status 0, strace.norm b85b9aeb1cd8 | kernel problem lines: 0
+scenario-dl                exit=0 wall=5s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | driver rc=0, diff exit status 0, strace.norm b85b9aeb1cd8 | kernel problem lines: 0 | rep2: verdict: DETERMINISTIC
+scenario-static-debug      exit=0 wall=254s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | driver rc=0, diff exit status 0, strace.norm 45bbde6ffc55 | kernel problem lines: 0
+scenario-static-topo2      exit=0 wall=6s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | driver rc=0, diff exit status 0, strace.norm 45bbde6ffc55 | kernel problem lines: 0 | rep2: verdict: DETERMINISTIC
+scenario-static            exit=0 wall=5s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | driver rc=0, diff exit status 0, strace.norm 45bbde6ffc55 | kernel problem lines: 0 | rep2: verdict: DETERMINISTIC
+scenario-vendor-debug      exit=0 wall=310s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | driver rc=0, diff exit status 0, strace.norm 9b6861ee5b29 | kernel problem lines: 0
+scenario-vendor            exit=0 wall=7s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | driver rc=0, diff exit status 0, strace.norm 9b6861ee5b29 | kernel problem lines: 0 | rep2: verdict: DETERMINISTIC
+stack-debug                exit=0 wall=1473s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=1 | p3b: RESULT pass=116 fail=1 | kernel problem lines: 2
+stack                      exit=0 wall=65s qemu 2de87fcfb78d83cc | modules ok=9 failed=0 payload_rc=0 | p3b: RESULT pass=114 fail=0 | kernel problem lines: 2
+# a-b comparisons
+logs/p3-bringup-b-cmp-a-b-abi-notraps.log: verdict: FAIL
+   stdout           DIFFERENT (39 lines)
+   strace           n/a
+   transcript       DIFFERENT (6 difference(s); streams: 12 compared, 9 identical, 3 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+logs/p3-bringup-b-cmp-a-b-abi.log: verdict: FAIL
+   stdout           DIFFERENT (39 lines)
+   strace           n/a
+   transcript       DIFFERENT (52 difference(s); streams: 12 compared, 6 identical, 6 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+logs/p3-bringup-b-cmp-a-b-cli.log: verdict: FAIL
+   stdout           DIFFERENT (127 lines)
+   strace           n/a
+   transcript       IDENTICAL (streams: 11 compared, 11 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+logs/p3-bringup-b-cmp-a-b-scenario-dl.log: verdict: PASS
+   stdout           IDENTICAL
+   strace           IDENTICAL
+   transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+logs/p3-bringup-b-cmp-a-b-scenario-static-topo2.log: verdict: PASS
+   stdout           IDENTICAL
+   strace           IDENTICAL
+   transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+logs/p3-bringup-b-cmp-a-b-scenario-static.log: verdict: PASS
+   stdout           IDENTICAL
+   strace           IDENTICAL
+   transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+logs/p3-bringup-b-cmp-a-b-scenario-vendor.log: verdict: PASS
+   stdout           IDENTICAL
+   strace           IDENTICAL
+   transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+logs/p3-bringup-b-cmp-p1a-scenario-dlopen.log: verdict: PASS
+   stdout           IDENTICAL
+   strace           IDENTICAL
+   transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+logs/p3-bringup-b-cmp-p1a-scenario-vendor.log: verdict: PASS
+   stdout           IDENTICAL
+   strace           IDENTICAL
+   transcript       IDENTICAL (streams: 13 compared, 13 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))

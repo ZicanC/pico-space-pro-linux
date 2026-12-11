@@ -3,8 +3,7 @@
  * Vivian endpoint model: IPC engine above the PL320 registers: memory-mode
  * rings, the Vivian-initiated handshake and V-side routing by msg_id
  * (docs/device-spec.md sections 5.4, 6, 7).
- * Owner next phase: CORE. Status: STUB (handshake never starts, sends return
- * -ENOSYS, registrations are recorded but never invoked).
+ * Owner: CORE. Status: IMPLEMENTED.
  *
  * Users:
  *   vivian-mbox  -> the "called by vivian-mbox" functions (AP doorbells)
@@ -14,23 +13,60 @@
  *   vivian-pm    -> vivian_ipc_send() of 0x22131309 on (4,1)
  *
  * Logging owned here:
- *   S lipc.<id> ipc-tx d= c= mode=reg|mem n= w=[..]   AP->V lite_ipc (N9 trimmed)
- *   S ipc.d2c<c> ipc-tx ...                           AP->V raw kick word
+ *   S lipc.<id> ipc-tx d= c= mode=reg|mem n= w=[..] [len=?] [unhandled=1]
+ *        AP->V lite_ipc. N9: register mode lists the DRs written before the
+ *        doorbell, memory mode trims to the known length of the msg_id
+ *        (0x2223130a 6, 0x22231308 5, else 7 + "len=?"). N15: words that
+ *        carry an AP DMA address (0x2223130a words 2-3, 0x22231308 words 1-2,
+ *        0x2223130c words 2-3) print as "<sym>.lo,<sym>.hi" (registered
+ *        "ap:*" symbol or "ap:?k"); ap:ipcbuf (handshake, H1) and ap:lqbuf
+ *        (0x22231308, size = w3 << 14) are registered before the line.
+ *   S ipc.d2c<c> ipc-tx d=2 c= mode= n= w=[..]        AP->V raw kick word
+ *   X ipc.d2c<c> kick-bad w= / kick-unhandled w=
  *   S lipc.<id>|ipc.d4c0 ipc-rx d=4 c= mode=mem w=[..] V->AP written to a ring
  *     (register-mode ipc-rx lines are logged by vivian-mbox when it writes DRs)
- *   S hs hs state=req|ringinfo|resp|done|failed ...  handshake (spec 14.2)
- *   X ipc-ring-idx / ipc-ring-hdr / hs-* / ipc-reg-after-mem / ipc-txq-overflow
+ *   S hs hs state=req retry=K
+ *   S hs hs state=ringinfo base=ap:ipcbuf size= n= esz= retry=K
+ *   S hs hs state=resp
+ *   S hs hs state=done why=ack|timeout|send0 [early=1] | state=done forced=1
+ *   S hs hs state=ready            (hs-post-delay over: memory mode usable)
+ *   S hs hs state=failed why=no-ringinfo|bad-ringinfo
+ *   S hs hs state=idle why=link    (link down left a non-idle handshake)
+ *   X hs hs-no-ringinfo / hs-bad-ringinfo / hs-failed / hs-unexpected /
+ *     hs-ap-still-reg / hs-req-skipped,
+ *   X ipc.d2c<c>|ipc.d4c<c> ipc-ring-idx / ipc-ring-hdr / ipc-txq-overflow /
+ *     ipc-msgid-chan
  * Memory-mode ring indexes are accessed only with vivian_dma_ld32/st32, in a
  * separate call after the payload (spec 6.2).
  *
- * Test hooks this module must register (contract for layer tests, see
+ * Handshake (spec 6.6, model side): trigger = link UP and iatu-ready and MSI
+ * vector 13 unmasked, then hs-delay -> request {0x2223130a, 0 x6} on (4,2)
+ * (register mode), resent every hs-retry while no ring info arrived (at most
+ * hs-retry-max resends; a resend is skipped while (4,2) is still busy);
+ * ring info {id, 0xc000, lo, hi, n, esz} validated (size 0xc000, n >= 2,
+ * esz >= 28 and a multiple of 4, n*esz + 0x40 <= 0x2000, address != 0);
+ * after hs-resp-delay the response {id, 0 x6} -> H3; H4 on the AP's SEND=2
+ * for the response, hs-resp-timeout, or an AP SEND=0 on (2,c<=2) in H2/H3
+ * (early=1, the response is then not sent). H4 reads the ring indexes from
+ * the ring headers; V->AP messages of (4,0..2) are queued from H2 until
+ * hs-post-delay after H4, then written to the rings. "X hs-no-ringinfo
+ * hint=ap-replay?" 130 s after the first request without ring info.
+ *
+ * Test hooks registered here (contract for layer tests, see
  * docs/p1-interfaces.md; not part of the device behaviour):
  *   x-ipc-force-mem <ap-ringbuf-addr>  jump to H4 with the post-delay already
  *        elapsed, ring buffer at the given AP address (laid out by the test
- *        with qtestlib ipc_ringbuf_init); ready notifiers run; reply "ok"
+ *        with qtestlib ipc_ringbuf_init: n=254, esz=32); ready notifiers run;
+ *        reply "ok" ("no-link" when the link is not up)
  *   x-ipc-a2v <dom> <chan> <w0> [w1 .. w6]  route an AP->V message as if it
  *        arrived in register mode on (dom,chan) (no SEND/tx-ack); reply "ok"
  *        or "unhandled"
+ *   x-ipc-v2a <chan> <w0> [w1 .. w6]  vivian_ipc_send() (chan 1..8) or
+ *        vivian_ipc_notify(w0, false) (chan 0); reply "ok" or "err <errno>"
+ *   x-ipc-notify <word> [coalesce 0|1]  vivian_ipc_notify(); "ok"/"err <errno>"
+ *   x-ipc-state  reply "hs=<state> mem=<0|1> ring=<0|1>"
+ * Hook "heartbeat on|off" (spec 7, 16): {0x22231003, 2, 0 x5} on (4,2) every
+ * 10 s while on (property heartbeat= sets the initial value).
  */
 
 #ifndef HW_MISC_VIVIAN_IPC_H

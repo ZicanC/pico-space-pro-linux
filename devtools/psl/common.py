@@ -2,8 +2,9 @@
 
 约定（所有模块都遵守）：
 - 只用标准库，兼容 Python 3.9（不用 match、不用运行期的 `X | None` 注解）。
-- docker 一律经 docker() 调用：它保证 DOCKER_CONFIG 指向只含 {} 的配置（不弹 macOS 钥匙串），
-  平台固定为 linux/arm64（PLATFORM）。绝不删除 PROTECTED_IMAGES 里的镜像/卷，绝不 prune。
+- docker 一律经 docker() 调用：它保证 DOCKER_CONFIG 指向只含 {} 的配置（不弹 macOS 钥匙串）。
+  跑目标代码的容器（SDK、rootfs 导出、包构建）由调用方传 --platform PLATFORM（linux/arm64）；
+  模拟器的 QEMU 容器用宿主原生平台（psl emu）。只删除带 org.psl.kind 标签的镜像，绝不 prune。
 - 出错时 raise PslError（cli 统一打印并以其 code 退出），不要直接 sys.exit。
 - 日志写 stderr（info/warn/error），命令的“结果”写 stdout，便于脚本使用。
 """
@@ -35,11 +36,10 @@ PKG_CACHE = CACHE / "pkg"          # devtools 自己的包缓存（可写）；s
 # ---------------------------------------------------------------- docker
 PLATFORM = os.environ.get("PSL_DOCKER_PLATFORM", "linux/arm64")
 NETWORK = os.environ.get("PSL_DOCKER_NETWORK", "psl-net")   # SDK 容器与模拟器容器互通用的用户网络
-JOBS = int(os.environ.get("PSL_JOBS", "6"))                  # Docker VM 10 核 / 7.75 GiB，且与其它会话共用
+JOBS = int(os.environ.get("PSL_JOBS", "6"))                  # 并行编译数：Docker VM 的核数/内存有限时调小
 SDK_REPO = "psl-sdk"                                         # 镜像 psl-sdk:<锁哈希> 与 psl-sdk:latest
 SDK_IMAGE = os.environ.get("PSL_SDK_IMAGE", SDK_REPO + ":latest")
 EMU_IMAGE = os.environ.get("PSL_EMU_IMAGE", "psl-emu-qemu:1")
-PROTECTED_IMAGES = ("psl-alarm-host", "psl-stagea-kbuild", "monado-pico-build", "jellyfin")
 
 VERBOSE = bool(os.environ.get("PSL_VERBOSE"))
 
@@ -161,8 +161,8 @@ def docker(*args, **kw) -> subprocess.CompletedProcess:
     return run(["docker", *args], **kw)
 
 
-def image_exists(ref: str) -> bool:
-    return docker("image", "inspect", ref, check=False, capture=True).returncode == 0
+def image_exists(ref: str, timeout: Optional[float] = None) -> bool:
+    return docker("image", "inspect", ref, check=False, capture=True, timeout=timeout).returncode == 0
 
 
 def image_id(ref: str) -> Optional[str]:
@@ -196,7 +196,7 @@ def host_alarm_image() -> str:
     if not sha:
         die("读不到 %s：先在 stageA 里运行 rootfs/fetch-bootstrap.sh" % lock)
     ref = "psl-alarm-host:" + sha[:12]
-    if not image_exists(ref):
+    if not image_exists(ref, timeout=30):
         die("没有宿主镜像 %s：先运行 %s/rootfs/fetch-bootstrap.sh" % (ref, STAGEA))
     return ref
 
@@ -296,17 +296,31 @@ def port_open(host: str, port: int, timeout: float = 1.0) -> bool:
 
 
 def ensure_dev_key() -> Tuple[Path, Path]:
-    """devtools 的开发 SSH 密钥（out/keys/psl_ed25519），没有就生成。只在本地使用。"""
+    """devtools 的开发 SSH 密钥（out/keys/psl_ed25519），没有就生成。只在本地使用。
+
+    已有的私钥绝不删除或替换（设备镜像里可能装着它的公钥，换了就再也登不上）：只缺 .pub 时用
+    ssh-keygen -y 从私钥重新导出公钥；只有私钥不存在时才生成新的一对。"""
     KEYS.mkdir(parents=True, exist_ok=True)
     os.chmod(KEYS, 0o700)
     priv = KEYS / "psl_ed25519"
     pub = KEYS / "psl_ed25519.pub"
-    if not priv.exists() or not pub.exists():
-        for p in (priv, pub):
-            if p.exists():
-                p.unlink()
+    if not priv.exists():
+        if pub.exists():
+            pub.unlink()           # 没有私钥的公钥没有用处（公钥不是机密）
         run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "psl-devtools", "-f", str(priv)])
         info("已生成开发密钥 %s" % priv)
+    elif not pub.exists():
+        # -P ""：私钥万一带口令就直接失败，不在这里等输入
+        cp = run(["ssh-keygen", "-y", "-P", "", "-f", str(priv)], check=False, capture=True)
+        line = (cp.stdout or "").strip()
+        if cp.returncode != 0 or len(line.split()) < 2:
+            die("开发密钥 %s 的公钥 %s 不见了，从私钥导出也失败（%s）。psl 不会删除或替换已有的私钥：请检查它"
+                "（权限应为 600、不带口令）" % (priv, pub.name, (cp.stderr or "").strip()[-300:] or "没有输出"))
+        tmp = pub.with_name(pub.name + ".tmp")
+        tmp.write_text(line.splitlines()[0] + "\n")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, pub)
+        info("已从私钥重新导出开发公钥 %s" % pub)
     return priv, pub
 
 

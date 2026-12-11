@@ -1,0 +1,25 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset
+1 S pci pci-cmd mem=1 bme=1
+2 S pci msi-cfg en=1 mme=5 addr=its data=0x0
+3 S pci link state=up cycle=1
+4 S hs hs state=req retry=0
+5 S lipc.0x2223130a ipc-rx d=4 c=2 mode=reg w=[0x2223130a,0x0,0x0,0x0,0x0,0x0,0x0]
+6 S lipc.0x2223130a ipc-tx d=2 c=2 mode=reg n=6 w=[0x2223130a,0xc000,ap:ipcbuf.lo,ap:ipcbuf.hi,0xfe,0x20]
+7 S hs hs state=ringinfo base=ap:ipcbuf size=0xc000 n=0xfe esz=0x20 retry=0
+8 S hs hs state=resp
+9 S lipc.0x2223130a ipc-rx d=4 c=2 mode=reg w=[0x2223130a,0x0,0x0,0x0,0x0,0x0,0x0]
+10 S hs hs state=done why=ack base=ap:ipcbuf
+11 S hs hs state=ready
+12 S lipc.0x22231308 ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+13 S lq lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+14 S lipc.0x22231308 ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021,0x0,0x0]
+15 S rpmsg.v0x0 rpmsg dir=a2v src=ape#1 dst=0x0 len=26 data=5a00000000000000627270635f747261636b696e675f73767200 raw=0x401
+16 S rpmsg.v0x0 ns side=v name=brpc_tracking_svr addr=0x406
+17 S rpmsg.v0x0 rpmsg dir=v2a src=0x0 dst=ape#1 len=12 data=5a0000000000000006040000 raw=0x401
+18 S hook hook cmd=produce src=simctl args=TestQueue%202
+19 S lq lq op=produce name=TestQueue n=0x2 seq=0x0 wr=0x5
+20 S hook hook-done cmd=produce src=simctl len=4 reply=ok%202
+21 S rpmsg.v0x406 rpmsg dir=a2v src=ape#1 dst=0x406 len=32 data=5b00000000000000cdab341218000000020020000a0000000300000000000000 raw=0x401
+22 S rpmsg.v0x406 trk cmd=0xa algo=0x200002 len=0x18 opres=0
+23 S rpmsg.v0x406 rpmsg dir=v2a src=0x406 dst=ape#1 len=32 data=5b00000000000000cdab341218000000020020000a0000000000000000000000 raw=0x401

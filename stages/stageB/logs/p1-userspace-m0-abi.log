@@ -1,11 +1,11 @@
-# bringup run p1-userspace-m0-abi (mainline)  2026-12-11T00:44:22Z
+# bringup run p1-userspace-m0-abi (mainline)  2026-12-11T00:55:11Z
 # runner: stock/bringup/run-mainline.sh (lib.sh sha256 08b4c493ca82c122)
 # kernel: /stageb/out/kernel/base/Image sha256 08bb4f0faba27334
 # dtb: QEMU built-in
-# initramfs: /stageb/out/userspace/work/p1-userspace-m0-abi/initramfs.cpio.gz wrote /stageb/out/userspace/work/p1-userspace-m0-abi/initramfs.cpio.gz (1739593 bytes, sha256 ff7ac20813b06141, 0 modules, payload: /stageb/out/userspace/payload/abi, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# initramfs: /stageb/out/userspace/work/p1-userspace-m0-abi/initramfs.cpio.gz wrote /stageb/out/userspace/work/p1-userspace-m0-abi/initramfs.cpio.gz (1742193 bytes, sha256 5601748dadb294b7, 0 modules, payload: /stageb/out/userspace/payload/abi, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
 # modules: 0 (/stageb/out/userspace/work/p1-userspace-m0-abi/modules.list)
 # payload: out/userspace/payload/abi  transcript: /stageb/out/userspace/work/p1-userspace-m0-abi/p1-userspace-m0-abi.transcript
-# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 4c60a7c7030f373b built 2026-12-11T00:14:29Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 75211750359f3903 built 2026-12-11T00:50:31Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
 # cmd: qemu-system-aarch64 -M virt,gic-version=3 -cpu max -smp 1 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /stageb/out/kernel/base/Image -initrd /stageb/out/userspace/work/p1-userspace-m0-abi/initramfs.cpio.gz -append 'console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps psl.ut.wait=30 psl.ut.variant=static psl.ut.strace=1' -icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm -device vivian-ep,bus=pcie.0,addr=0x2,transcript=/stageb/out/userspace/work/p1-userspace-m0-abi/p1-userspace-m0-abi.transcript
 [    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
 [    0.000000][    T0] Linux version 6.12.58-stageb (psl@stageb) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT Thu Nov 13 00:00:00 UTC 2025
@@ -85,7 +85,7 @@
 [    0.001969][    T1] rcu: 	Max phase no-delay instances is 1000.
 [    0.002494][    T1] EFI services will not be available.
 [    0.002554][    T1] smp: Bringing up secondary CPUs ...
-[    0.002569][    T1] smp: Brought up 1 node, 1 CPU
+[    0.002568][    T1] smp: Brought up 1 node, 1 CPU
 [    0.002581][    T1] SMP: Total of 1 processors activated.
 [    0.002593][    T1] CPU: All CPU(s) started at EL1
 [    0.002603][    T1] CPU features: detected: Branch Target Identification
@@ -122,7 +122,7 @@
 [    0.004561][    T1] CPU features: detected: Hardware dirty bit management on CPU0
 [    0.004577][    T1] SVE: maximum available vector length 256 bytes per vector
 [    0.004591][    T1] SVE: default vector length 64 bytes per vector
-[    0.004681][    T1] Memory: 2009184K/2097152K available (9536K kernel code, 4688K rwdata, 3212K rodata, 2688K init, 1363K bss, 67408K reserved, 16384K cma-reserved)
+[    0.004681][    T1] Memory: 2009180K/2097152K available (9536K kernel code, 4688K rwdata, 3212K rodata, 2688K init, 1363K bss, 67412K reserved, 16384K cma-reserved)
 [    0.007039][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
 [    0.007062][    T1] futex hash table entries: 256 (order: 2, 16384 bytes, linear)
 [    0.007447][    T1] 27344 pages in range for non-PLT usage
@@ -165,63 +165,63 @@
 [    0.030850][   T37] Unpacking initramfs...
 [    0.034177][    T1] Initialise system trusted keyrings
 [    0.037634][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
-[    0.223562][    T1] Key type asymmetric registered
-[    0.223573][    T1] Asymmetric key parser 'x509' registered
-[    0.223607][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
-[    0.223620][    T1] io scheduler mq-deadline registered
-[    0.223632][    T1] io scheduler kyber registered
-[    0.223659][    T1] io scheduler bfq registered
-[    0.226453][   T37] Freeing initrd memory: 1696K
-[    0.226975][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-[    0.227236][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-[    0.227262][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-[    0.227288][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-[    0.227312][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-[    0.227338][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-[    0.227372][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-[    0.227472][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-[    0.227488][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
-[    0.227504][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-[    0.227520][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-[    0.227538][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-[    0.227562][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-[    0.227692][    T1] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
-[    0.227715][    T1] pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
-[    0.227733][    T1] pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
-[    0.227752][    T1] pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
-[    0.227771][    T1] pci 0000:00:02.0: enabling Extended Tags
-[    0.228344][    T1] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
-[    0.228365][    T1] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
-[    0.228386][    T1] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
-[    0.228406][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-[    0.228422][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-[    0.228439][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-[    0.234101][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
-[    0.240118][    T1] loop: module loaded
-[    0.240529][    T1] rtc-pl031 9010000.pl031: registered as rtc0
-[    0.240545][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
-[    0.242901][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-[    0.242966][   T11] watchdog: NMI not fully supported
-[    0.242976][   T11] watchdog: Hard watchdog permanently disabled
-[    0.243138][    T1] NET: Registered PF_PACKET protocol family
-[    0.243155][    T1] Key type dns_resolver registered
-[    0.247025][    T1] registered taskstats version 1
-[    0.247061][    T1] Loading compiled-in X.509 certificates
-[    0.255971][    T1] page_owner is disabled
-[    0.256700][    T1] clk: Disabling unused clocks
-[    0.257238][    T1] Freeing unused kernel memory: 2688K
-[    0.257320][    T1] Run /init as init process
-[    0.257330][    T1]   with arguments:
-[    0.257340][    T1]     /init
-[    0.257350][    T1]   with environment:
-[    0.257360][    T1]     HOME=/
-[    0.257370][    T1]     TERM=linux
+[    0.223485][    T1] Key type asymmetric registered
+[    0.223496][    T1] Asymmetric key parser 'x509' registered
+[    0.223530][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+[    0.223543][    T1] io scheduler mq-deadline registered
+[    0.223555][    T1] io scheduler kyber registered
+[    0.223582][    T1] io scheduler bfq registered
+[    0.226564][   T37] Freeing initrd memory: 1700K
+[    0.227086][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    0.227347][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    0.227373][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    0.227399][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    0.227423][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    0.227450][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    0.227483][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    0.227583][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    0.227600][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    0.227615][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    0.227631][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    0.227649][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    0.227673][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    0.227803][    T1] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+[    0.227826][    T1] pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
+[    0.227845][    T1] pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
+[    0.227863][    T1] pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
+[    0.227882][    T1] pci 0000:00:02.0: enabling Extended Tags
+[    0.228455][    T1] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+[    0.228476][    T1] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+[    0.228497][    T1] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+[    0.228517][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    0.228533][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    0.228550][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    0.234212][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    0.240778][    T1] loop: module loaded
+[    0.241189][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+[    0.241205][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+[    0.242938][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    0.243002][   T11] watchdog: NMI not fully supported
+[    0.243012][   T11] watchdog: Hard watchdog permanently disabled
+[    0.243174][    T1] NET: Registered PF_PACKET protocol family
+[    0.243189][    T1] Key type dns_resolver registered
+[    0.247058][    T1] registered taskstats version 1
+[    0.247093][    T1] Loading compiled-in X.509 certificates
+[    0.256000][    T1] page_owner is disabled
+[    0.256742][    T1] clk: Disabling unused clocks
+[    0.257279][    T1] Freeing unused kernel memory: 2688K
+[    0.257361][    T1] Run /init as init process
+[    0.257371][    T1]   with arguments:
+[    0.257381][    T1]     /init
+[    0.257391][    T1]   with environment:
+[    0.257401][    T1]     HOME=/
+[    0.257411][    T1]     TERM=linux
 psl-init: start: uptime=0.30s kernel=6.12.58-stageb console=ttyAMA0
 psl-init: cmdline: console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps psl.ut.wait=30 psl.ut.variant=static psl.ut.strace=1
 psl-init: settings: mdev=daemon pid=81 randomize_va_space=0
 psl-init: no modules to load
 psl-init: running /payload/run.sh
-[    0.356629][    T1] psl-init: >>> payload start
+[    0.356601][    T1] psl-init: >>> payload start
 -----BEGIN PSL PAYLOAD-----
 -----BEGIN PSL UT ENV-----
 payload=abi args=
@@ -229,10 +229,10 @@ kernel=6.12.58-stageb
 stack=none
 cmdline_ut=psl.ut.wait=30 psl.ut.variant=static psl.ut.strace=1 
 randomize_va_space=0
-file=/payload/bin/abi-tests 3e729ac97da1238b 1054408
+file=/payload/bin/abi-tests 0ef97d804c375a48 1060312
 devnodes=
 -----END PSL UT ENV-----
-ut: sha256 ENV 66e83bafa52c1e32a774f205bc7601d0c638d24fae07e0222a959a4ace2536c8 200
+ut: sha256 ENV 5fcc34cd0446c68bd414c2558f48de4f7446e72496099c68480c8f8986a0dce3 200
 abi: running: abi-tests --wait 30 
 abi: exit status 1 (37 ok, 2 not ok, 37 skip)
 -----BEGIN PSL UT ABI-TAP-----
@@ -240,12 +240,12 @@ TAP version 13
 1..39
 # info: abi-tests kernel=6.12.58-stageb stack=none traps=off disruptive=0 exhaustive=0
 # info: stall_ctl=- lq_state_ctl=-
-# info: prerequisites after 30042 ms: literpc=MISSING litequeue=MISSING sim_ctl=MISSING
+# info: prerequisites after 30041 ms: literpc=MISSING litequeue=MISSING sim_ctl=MISSING TestQueue=MISSING
 # info:   literpc: /sys/class/literpc/literpc_ctrl*/device/name not present after 30 s (no rpmsg_chrdev:A55 channel bound)
 # info:   litequeue: /dev/lq not present after 30 s
 # info:   sim_ctl: no LiteRPC
-#   FAIL (line 537) stat(SYSCLS, &st) == 0 && S_ISDIR(st.st_mode): class directory /sys/class/literpc missing
-#   FAIL (line 539) 0: LiteRPC control device: /sys/class/literpc/literpc_ctrl*/device/name not present after 30 s (no rpmsg_chrdev:A55 channel bound)
+#   FAIL (line 538) stat(SYSCLS, &st) == 0 && S_ISDIR(st.st_mode): class directory /sys/class/literpc missing
+#   FAIL (line 540) 0: LiteRPC control device: /sys/class/literpc/literpc_ctrl*/device/name not present after 30 s (no rpmsg_chrdev:A55 channel bound)
 not ok 1 - lr01 control device, class, device/name [LR1]
 ok 2 - lr02 literpc0 is the AP name service svr-FIXED_ADDR_0 at address 0 [LR11 PartI-1] # SKIP prereq: LiteRPC control device missing (lr01)
 ok 3 - lr03 CREATE: child device, full ept_name, addr 4294967295 before open [LR2 LR3] # SKIP prereq: LiteRPC control device missing (lr01)
@@ -265,7 +265,7 @@ ok 16 - lr16 channel removal destroys all endpoint devices (PCI remove/rescan) [
 ok 17 - lr17 exported literpc_* kernel API [LR13] # SKIP kernel-internal ABI (exported literpc_* / lq_* symbols): not observable from user space
 ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4] # SKIP prereq: LiteRPC control device missing (lr01)
 ok 19 - lr19 address pool exhaustion -ENOMEM [LR4] # SKIP slow (1024 endpoints): run with --exhaustive
-#   FAIL (line 1110) 0: LiteQueue device: /dev/lq not present after 30 s
+#   FAIL (line 1111) 0: LiteQueue device: /dev/lq not present after 30 s
 not ok 20 - lq01 /dev/lq: misc device present while online, open/close without side effects [LQ1]
 ok 21 - lq02 CREATE (0x6c01) -> errno 524 [LQ2] # SKIP prereq: /dev/lq not online (lq01)
 ok 22 - lq03 OPEN hit: map index << 12, e_sz/e_cnt/addr written back [LQ2 LQ4 LQ7] # SKIP prereq: /dev/lq not online (lq01)
@@ -288,7 +288,7 @@ ok 38 - lq19 exported lq_* kernel API [LQ11] # SKIP kernel-internal ABI (exporte
 ok 39 - lq20 29-byte AP-instance reply rejected without a crash [LQ8 trap] # SKIP panic trap for the stock modules (p0-feasibility.md 3.5): clean-room stack only (--traps forces)
 # summary: 39 cases, 2 not ok, 35 skipped by gate (stack=none)
 -----END PSL UT ABI-TAP-----
-ut: sha256 ABI-TAP a083e12b4914f953e6675732b359ea05d5178fdb9082c2ebf1db72b13be36aac 5594
+ut: sha256 ABI-TAP e26b7967974112ebb510558e3edca1362a26f3414c92ce1476d62d9834e99a69 5612
 -----BEGIN PSL UT ABI-STDERR-----
 -----END PSL UT ABI-STDERR-----
 ut: sha256 ABI-STDERR e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
@@ -297,7 +297,7 @@ rc=1
 -----END PSL UT ABI-RC-----
 ut: sha256 ABI-RC 91d957f8f2748a950526d4d21e0d5cd3bf5518e6c60b1beb470a13be1f978b1d 5
 -----END PSL PAYLOAD-----
-[   30.535181][    T1] psl-init: >>> payload end rc=1
+[   30.535615][    T1] psl-init: >>> payload end rc=1
 psl-init: payload rc=1
 -----BEGIN PSL SUMMARY-----
 kernel=6.12.58-stageb
@@ -358,7 +358,7 @@ Block devices:
 -----END PSL STATE PROC-MISC-----
 -----BEGIN PSL STATE PROC-INTERRUPTS-----
            CPU0       
- 11:       1537     GICv3  27 Level     arch_timer
+ 11:       1536     GICv3  27 Level     arch_timer
  13:          0     GICv3  33 Level     uart-pl011
  15:          0     GICv3  34 Level     rtc-pl031
  16:          0     GICv3  23 Level     arm-pmu
@@ -386,7 +386,7 @@ Err:          0
   40200000-40e8ffff : Kernel code
   40e90000-4112ffff : reserved
   41130000-4172ffff : Kernel data
-  47fff000-481a8fff : reserved
+  47fff000-481a9fff : reserved
   48200000-482fffff : reserved
   bc600000-bf9fffff : reserved
   bfa05000-bfa1cfff : reserved
@@ -644,7 +644,7 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.001969][    T1] rcu: 	Max phase no-delay instances is 1000.
 <6>[    0.002494][    T1] EFI services will not be available.
 <6>[    0.002554][    T1] smp: Bringing up secondary CPUs ...
-<6>[    0.002569][    T1] smp: Brought up 1 node, 1 CPU
+<6>[    0.002568][    T1] smp: Brought up 1 node, 1 CPU
 <6>[    0.002581][    T1] SMP: Total of 1 processors activated.
 <6>[    0.002593][    T1] CPU: All CPU(s) started at EL1
 <6>[    0.002603][    T1] CPU features: detected: Branch Target Identification
@@ -681,7 +681,7 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.004561][    T1] CPU features: detected: Hardware dirty bit management on CPU0
 <6>[    0.004577][    T1] SVE: maximum available vector length 256 bytes per vector
 <6>[    0.004591][    T1] SVE: default vector length 64 bytes per vector
-<6>[    0.004681][    T1] Memory: 2009184K/2097152K available (9536K kernel code, 4688K rwdata, 3212K rodata, 2688K init, 1363K bss, 67408K reserved, 16384K cma-reserved)
+<6>[    0.004681][    T1] Memory: 2009180K/2097152K available (9536K kernel code, 4688K rwdata, 3212K rodata, 2688K init, 1363K bss, 67412K reserved, 16384K cma-reserved)
 <6>[    0.007039][    T1] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
 <6>[    0.007062][    T1] futex hash table entries: 256 (order: 2, 16384 bytes, linear)
 <6>[    0.007447][    T1] 27344 pages in range for non-PLT usage
@@ -722,68 +722,68 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.030850][   T37] Unpacking initramfs...
 <5>[    0.034177][    T1] Initialise system trusted keyrings
 <6>[    0.037634][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
-<5>[    0.223562][    T1] Key type asymmetric registered
-<5>[    0.223573][    T1] Asymmetric key parser 'x509' registered
-<6>[    0.223607][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
-<6>[    0.223620][    T1] io scheduler mq-deadline registered
-<6>[    0.223632][    T1] io scheduler kyber registered
-<6>[    0.223659][    T1] io scheduler bfq registered
-<6>[    0.226453][   T37] Freeing initrd memory: 1696K
-<6>[    0.226975][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-<6>[    0.227236][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-<6>[    0.227262][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-<6>[    0.227288][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-<6>[    0.227312][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-<4>[    0.227338][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-<6>[    0.227372][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-<6>[    0.227472][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-<6>[    0.227488][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
-<6>[    0.227504][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-<6>[    0.227520][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-<6>[    0.227538][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-<6>[    0.227562][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-<6>[    0.227692][    T1] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
-<6>[    0.227715][    T1] pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
-<6>[    0.227733][    T1] pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
-<6>[    0.227752][    T1] pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
-<6>[    0.227771][    T1] pci 0000:00:02.0: enabling Extended Tags
-<6>[    0.228344][    T1] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
-<6>[    0.228365][    T1] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
-<6>[    0.228386][    T1] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
-<6>[    0.228406][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-<6>[    0.228422][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-<6>[    0.228439][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-<6>[    0.234101][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
-<6>[    0.240118][    T1] loop: module loaded
-<6>[    0.240529][    T1] rtc-pl031 9010000.pl031: registered as rtc0
-<6>[    0.240545][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
-<6>[    0.242901][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-<6>[    0.242966][   T11] watchdog: NMI not fully supported
-<6>[    0.242976][   T11] watchdog: Hard watchdog permanently disabled
-<6>[    0.243138][    T1] NET: Registered PF_PACKET protocol family
-<5>[    0.243155][    T1] Key type dns_resolver registered
-<6>[    0.247025][    T1] registered taskstats version 1
-<5>[    0.247061][    T1] Loading compiled-in X.509 certificates
-<6>[    0.255971][    T1] page_owner is disabled
-<6>[    0.256700][    T1] clk: Disabling unused clocks
-<6>[    0.257238][    T1] Freeing unused kernel memory: 2688K
-<6>[    0.257320][    T1] Run /init as init process
-<7>[    0.257330][    T1]   with arguments:
-<7>[    0.257340][    T1]     /init
-<7>[    0.257350][    T1]   with environment:
-<7>[    0.257360][    T1]     HOME=/
-<7>[    0.257370][    T1]     TERM=linux
-<12>[    0.356629][    T1] psl-init: >>> payload start
-<12>[   30.535181][    T1] psl-init: >>> payload end rc=1
+<5>[    0.223485][    T1] Key type asymmetric registered
+<5>[    0.223496][    T1] Asymmetric key parser 'x509' registered
+<6>[    0.223530][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
+<6>[    0.223543][    T1] io scheduler mq-deadline registered
+<6>[    0.223555][    T1] io scheduler kyber registered
+<6>[    0.223582][    T1] io scheduler bfq registered
+<6>[    0.226564][   T37] Freeing initrd memory: 1700K
+<6>[    0.227086][    T1] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+<6>[    0.227347][    T1] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+<6>[    0.227373][    T1] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+<6>[    0.227399][    T1] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+<6>[    0.227423][    T1] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+<4>[    0.227450][    T1] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+<6>[    0.227483][    T1] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+<6>[    0.227583][    T1] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+<6>[    0.227600][    T1] pci_bus 0000:00: root bus resource [bus 00-ff]
+<6>[    0.227615][    T1] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+<6>[    0.227631][    T1] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+<6>[    0.227649][    T1] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+<6>[    0.227673][    T1] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+<6>[    0.227803][    T1] pci 0000:00:02.0: [1e93:100b] type 00 class 0x0b4000 PCIe Root Complex Integrated Endpoint
+<6>[    0.227826][    T1] pci 0000:00:02.0: BAR 0 [mem 0x00000000-0x0000ffff 64bit]
+<6>[    0.227845][    T1] pci 0000:00:02.0: BAR 2 [mem 0x00000000-0x00003fff 64bit]
+<6>[    0.227863][    T1] pci 0000:00:02.0: BAR 4 [mem 0x00000000-0x07ffffff 64bit]
+<6>[    0.227882][    T1] pci 0000:00:02.0: enabling Extended Tags
+<6>[    0.228455][    T1] pci 0000:00:02.0: BAR 4 [mem 0x8000000000-0x8007ffffff 64bit]: assigned
+<6>[    0.228476][    T1] pci 0000:00:02.0: BAR 0 [mem 0x8008000000-0x800800ffff 64bit]: assigned
+<6>[    0.228497][    T1] pci 0000:00:02.0: BAR 2 [mem 0x8008010000-0x8008013fff 64bit]: assigned
+<6>[    0.228517][    T1] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+<6>[    0.228533][    T1] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+<6>[    0.228550][    T1] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+<6>[    0.234212][    T1] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+<6>[    0.240778][    T1] loop: module loaded
+<6>[    0.241189][    T1] rtc-pl031 9010000.pl031: registered as rtc0
+<6>[    0.241205][    T1] rtc-pl031 9010000.pl031: setting system clock to 2026-01-01T00:00:00 UTC (1767225600)
+<6>[    0.242938][    T1] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+<6>[    0.243002][   T11] watchdog: NMI not fully supported
+<6>[    0.243012][   T11] watchdog: Hard watchdog permanently disabled
+<6>[    0.243174][    T1] NET: Registered PF_PACKET protocol family
+<5>[    0.243189][    T1] Key type dns_resolver registered
+<6>[    0.247058][    T1] registered taskstats version 1
+<5>[    0.247093][    T1] Loading compiled-in X.509 certificates
+<6>[    0.256000][    T1] page_owner is disabled
+<6>[    0.256742][    T1] clk: Disabling unused clocks
+<6>[    0.257279][    T1] Freeing unused kernel memory: 2688K
+<6>[    0.257361][    T1] Run /init as init process
+<7>[    0.257371][    T1]   with arguments:
+<7>[    0.257381][    T1]     /init
+<7>[    0.257391][    T1]   with environment:
+<7>[    0.257401][    T1]     HOME=/
+<7>[    0.257411][    T1]     TERM=linux
+<12>[    0.356601][    T1] psl-init: >>> payload start
+<12>[   30.535615][    T1] psl-init: >>> payload end rc=1
 -----END PSL DMESG-----
 psl-init: done: modules ok=0 failed=0 payload_rc=1
-[   31.030635][  T368] reboot: Power down
-[bringup] exit=0 wall=4s
+[   31.031104][  T368] reboot: Power down
+[bringup] exit=0 wall=3s
 [bringup] init: psl-init: done: modules ok=0 failed=0 payload_rc=1
 [bringup] kernel panic lines: 0
 [bringup] info vivian-ep enumerated: yes (1 lines)
 [bringup] info endpoint bound to a driver: no
 [bringup] info 32 MSI (MME=5): no
 [bringup] info auxiliary devices: no
-[bringup] transcript: /stageb/out/userspace/work/p1-userspace-m0-abi/p1-userspace-m0-abi.transcript 2 lines sha256 85bfd323be7a5631813dde06a42169a2351a3741817f52d800ba5622ef0f3401
+[bringup] transcript: /stageb/out/userspace/work/p1-userspace-m0-abi/p1-userspace-m0-abi.transcript 3 lines sha256 9c4044570dc49ffd621f59a7ee8686de834a156ca72a97cd92b21fbf51a8f71a
 [bringup] verdict=PASS

@@ -2,18 +2,25 @@
 /*
  * Vivian endpoint model: Vivian address space ("V", spec section 4) and the
  * AP DMA helpers (spec 1 "DMA 规则", 6.2, 9.1).
- * Owner next phase: CORE.
- * Status: AP DMA helpers (vivian_dma_*) IMPLEMENTED; address space container,
- * RAM regions, I/O registration and V accessors are STUBS.
+ * Owner: CORE. Status: IMPLEMENTED (container, RAM regions, I/O
+ * registration, vmiss background, V accessors, AP DMA helpers).
  *
  * V is a 64-bit QEMU container. RAM regions are plain RAM (never trapped,
  * never logged). I/O regions are MemoryRegions created and owned by the
  * module that implements them (mbox: PL320 blocks of domains 1/2/3/5, pm:
  * CPUSS page, rsc: resource table, lq: LiteQueue table page) and registered
- * here. Uncovered V addresses read 0, drop writes and log "X vmiss" once per
- * 4 KiB page (background region at priority -1).
+ * here. Uncovered V addresses read 0, drop writes and log
+ * "X iatu vmiss va=0x.. dir=R|W size=N" once per 4 KiB page (background
+ * region at priority -1).
  * The model's own services access V RAM through host pointers
  * (vivian_vspace_ram_ptr), not through translation.
+ *
+ * Re-entrancy: the BAR2/BAR4 fallback MMIO of vivian-dw reaches I/O regions
+ * of V through vivian_vspace_read/write() from inside an MMIO callback of the
+ * same device. QEMU's per-device re-entrancy guard would block that, so
+ * vivian-ep clears the guard on the BAR2/BAR4 fallback regions and
+ * vivian_vspace_add_io() sets mr->disable_reentrancy_guard on registered
+ * regions (an I/O handler may then itself use vivian_vspace_read/write).
  */
 
 #ifndef HW_MISC_VIVIAN_VSPACE_H
@@ -53,6 +60,8 @@
 VivianVSpace *vivian_vspace_new(VivianEPState *s);
 bool vivian_vspace_realize(VivianVSpace *vs, Error **errp);
 void vivian_vspace_reset(VivianVSpace *vs);     /* RAM contents are kept */
+/* Device exit (unplug or failed realize): destroys the AddressSpace. */
+void vivian_vspace_unrealize(VivianVSpace *vs);
 void vivian_vspace_free(VivianVSpace *vs);
 
 /* ---------------------------------------------------- address space */
@@ -63,9 +72,10 @@ AddressSpace *vivian_vspace_as(VivianVSpace *vs);
 
 /*
  * Registers an I/O region at V address va (size = memory_region_size(mr)).
- * Called by the owning module in its realize (before vivian_vspace_realize
- * returns is not required: registration order is irrelevant). The region
- * must not overlap RAM or another I/O region.
+ * Called by the owning module in its realize; registration before
+ * vivian_vspace_realize() is also accepted (the region is added when the
+ * container exists). The region must not overlap RAM or another I/O region
+ * ("X model vspace-overlap" is logged and the region is added anyway).
  */
 void vivian_vspace_add_io(VivianVSpace *vs, uint64_t va, MemoryRegion *mr);
 

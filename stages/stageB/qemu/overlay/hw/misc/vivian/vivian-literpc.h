@@ -2,8 +2,8 @@
 /*
  * Vivian endpoint model: LiteRPC framing, the V-side name service at V
  * address 0 and the reverse-call client at 0x411 (docs/device-spec.md 11).
- * Owner next phase: SERVICES. Status: STUB (servers are recorded, nothing
- * is answered; call / ns-query-raw hooks reply "unimplemented").
+ * Owner: SERVICES. Status: IMPLEMENTED (name service, servers, deferred
+ * replies, reverse-call client, hooks "call" / "ns-query-raw").
  *
  * Frame (rpmsg payload): u8 seqno; u8 rsv[7]; u8 data[1..1000]. Replies
  * carry the request seqno, rsv = 0, non-empty data.
@@ -41,6 +41,10 @@ typedef struct VivianLrpcToken {
 
 #define VIVIAN_LRPC_DEFER   (-EINPROGRESS)
 
+/* Reverse-call client (spec 11.2): reply timeout per step, first seqno. */
+#define VIVIAN_LRPC_CLIENT_TIMEOUT_MS   3000
+#define VIVIAN_LRPC_CLIENT_SEQ_INIT     0x33
+
 /*
  * Server callback. Write the reply data (<= cap = 1000 bytes) to reply and
  * return its length (>= 1); return 0 to send no reply; return
@@ -59,6 +63,8 @@ typedef void (*VivianLrpcCallDone)(void *opaque, int status,
 VivianLiteRPC *vivian_literpc_new(VivianEPState *s);
 bool vivian_literpc_realize(VivianLiteRPC *lr, Error **errp);
 void vivian_literpc_reset(VivianLiteRPC *lr);
+/* unrealize: stop the call timer (safe on a never-realized module) */
+void vivian_literpc_stop_timers(VivianLiteRPC *lr);
 void vivian_literpc_free(VivianLiteRPC *lr);
 
 /*
@@ -78,13 +84,25 @@ void vivian_literpc_ns_add(VivianLiteRPC *lr, const char *name,
 int vivian_literpc_ns_lookup(VivianLiteRPC *lr, const char *name,
                              uint32_t *vaddr);
 
-/* Reverse call of AP service svc (spec 11.2). 0 started, -EBUSY, -EINVAL. */
+/*
+ * Reverse call of AP service svc (spec 11.2). 0 started, -EBUSY, -EINVAL
+ * (name with NUL > 28 bytes - never sent -, len 0 or > 1000). cb runs
+ * exactly once, never from inside this function: from the rx path, the
+ * 3 s timeout timer, or (link down / send failure / reset) with -EIO.
+ * Seqnos: query s, request s+1; s starts at 0x33 and increments per frame.
+ * Hook "call <svr> <payload>" (copro-sim "call %63s %999[^\n]"): replies
+ * "reply:<data up to its first NUL>" / "no-server" / "busy" / "unknown".
+ */
 int vivian_literpc_call(VivianLiteRPC *lr, const char *svc,
                         const void *payload, size_t len,
                         VivianLrpcCallDone cb, void *opaque);
 /*
  * Hook ns-query-raw: sends name bytes as-is (no NUL check) from 0x411 to
- * AP address 0; cb gets the raw reply data. 0 started, -EBUSY.
+ * AP address 0; cb gets the raw reply data (status 0) or -ETIMEDOUT / -EIO.
+ * 0 started, -EBUSY, -EINVAL (len 0 or > 1000). Shares the client (and its
+ * one-outstanding-request rule and seqno sequence) with vivian_literpc_call.
+ * Hook replies: hex of the reply data, "ok" (sent, no reply in 3 s),
+ * "busy", "error", "unknown" (bad hex).
  */
 int vivian_literpc_ns_query_raw(VivianLiteRPC *lr, const uint8_t *name,
                                 size_t len, VivianLrpcCallDone cb,

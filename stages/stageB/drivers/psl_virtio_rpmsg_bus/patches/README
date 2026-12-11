@@ -1,4 +1,4 @@
-psl_virtio_rpmsg_bus patches (owner next phase: drv-virtio)
+psl_virtio_rpmsg_bus patches (owner: drv-virtio)
 
 virtio_rpmsg_bus.c and rpmsg_internal.h in the parent directory are verbatim
 copies of linux-6.12.58 (tarball sha256 5f1c4c54...13ac, verified tree):
@@ -9,9 +9,33 @@ applies the patches in name order with "patch -p1 -F0 -N" to the staged
 copy (paths a/virtio_rpmsg_bus.c, b/virtio_rpmsg_bus.c relative to the
 module directory); a patch that does not apply fails the build.
 
-Planned (docs/driver-plan.md 5.1):
-  0001-...  (a) REQUIRED: buf_size from the transport config space (u32 at
-           offset 0 via virtio_cread_le when vdev->config->get is set;
-           512..4096 and a power of two, else 512)
-  0002-...  (b) OPTIONAL (IOMMU / real hardware only): fill sg_dma_address
-           in rpmsg_sg_init and the send path; only then PSL_VQ_PREMAPPED
+Applied (docs/driver-plan.md 5.1):
+  0001-buf-size-from-transport-config.patch  (a) REQUIRED, +29/-1 lines.
+       rpmsg_probe() takes the buffer size from the first 4 bytes of the
+       transport's config space (__le32, read with config->get into a
+       zeroed value instead of virtio_cread_le, so a get() that leaves the
+       buffer untouched falls back too; accepted: power of two in
+       [512, 4096]; otherwise, and without get(): 512 as in mainline) and
+       logs "rpmsg buffer size N (transport config)" when N is not 512.
+       psl_vivian_virtio (mainline target) reports 1024 (psl_compat.h
+       PSL_VDEV_CONFIG_BUF_SIZE). Every size check of the file already uses
+       vrp->buf_size: 512 buffers, 0x80000 bytes, MTU 1008.
+
+Evaluated, not written (2026-12-11):
+  (b) sg_dma_address prefill + premapped vrings: only needed with an IOMMU
+      (per-buffer IOVAs would leave [bufs_dma, bufs_dma + bufs_len),
+      device-spec 9.1). QEMU virt has no IOMMU and a dma-coherent PCIe host:
+      dma_map_page() of an rpmsg buffer returns its physical address =
+      bufs_dma + offset, the value the remote computes. Checked at runtime by
+      the psl_vvfake remote, which tests every vq1 descriptor (24 link
+      cycles, > 350 messages per run, addr_err 0 on mainline, mainline-debug
+      and stock: logs/p1-drv-virtio-fake-*.log). PSL_VQ_PREMAPPED stays 0.
+  Non-premapped side effect: virtio_ring maps each rpmsg buffer through the
+      DMA API and rpmsg_remove() frees the buffer block after del_vqs without
+      detaching the buffers still in the rings (mainline, and the signed stock
+      module that cannot be patched): up to 512 streaming mappings leak per
+      link cycle (DMA_API_DEBUG "exceeded 7 overlapping mappings",
+      logs/p1-drv-virtio-fake-mainline-debug-pre-detach.log). Fixed in the
+      transport for both targets: psl_vivian_virtio's del_vqs detaches the
+      unused buffers (virtqueue_detach_unused_buf) before
+      vring_del_virtqueue(). No change to this file is needed for it.

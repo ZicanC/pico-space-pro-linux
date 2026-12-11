@@ -1,0 +1,2 @@
+# selftest: stock iATU clear loop only on side a
+stream regs.mbx side=a reason="stock iATU clear loop (regions 24-31) writes the PCIe_MAILBOX store registers; the clean-room driver touches only its 9 regions" ref="§3.3 §14.3 N7"

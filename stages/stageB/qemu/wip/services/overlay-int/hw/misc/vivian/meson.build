@@ -15,10 +15,10 @@ vivian_ss.add(files(
   'vivian-ep.c',
   'vivian-log.c',
   'vivian-hooks.c',
-  'svcmock/vivian-vspace-svcmock.c',   # PRIVATE (wip/services, integration preview)
+  'vivian-vspace.c',
   'vivian-dw.c',
   'vivian-mbox.c',
-  'svcmock/vivian-ipc-svcmock.c',      # PRIVATE (wip/services, integration preview)
+  'vivian-ipc.c',
   'vivian-pm.c',
   # VIRTIO
   'vivian-rsc.c',

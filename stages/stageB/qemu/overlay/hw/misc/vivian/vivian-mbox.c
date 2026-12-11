@@ -29,6 +29,9 @@ typedef struct VivianMboxChan {
     /* AP->V channels (domains 1/2/3/5) */
     uint8_t dr_written;             /* DRs written since the last doorbell */
     bool send0_seen;                /* SEND=0 since the last doorbell */
+    bool stall_pending;             /* doorbell swallowed by ipc-stall (P3) */
+    bool stall_send0;               /* ... its SEND=0 flag */
+    unsigned stall_n;               /* ... its DR count */
     /* V->AP channels (domain 4) */
     VivianIpcMsg fifo[VIVIAN_MBOX_TXQ_DEPTH];
     unsigned head;
@@ -133,30 +136,16 @@ static void set_send(VivianMboxBlock *b, unsigned c, uint32_t v)
 
 /* ---------------------------------------------- AP -> V (1/2/3/5) */
 
-static void ap_doorbell(VivianMboxBlock *b, unsigned c)
+/* deliver one AP->V doorbell: memory mode or register mode (spec 5.3) */
+static void ap_doorbell_deliver(VivianMboxBlock *b, unsigned c, unsigned n,
+                                bool send0)
 {
     VivianMbox *mb = b->mb;
     VivianEPState *s = mb->s;
-    VivianMboxChan *ch = &b->ch[c];
-    VivianIpcMsg m = { .n = 0 };
-    bool send0 = ch->send0_seen;
+    VivianIpcMsg m = { .n = n };
     unsigned i;
     VivianStr st;
 
-    for (i = 0; i < VIVIAN_IPC_WORDS; i++) {
-        if (ch->dr_written & (1u << i)) {
-            m.n = i + 1;
-        }
-    }
-    ch->send0_seen = false;
-    ch->dr_written = 0;
-
-    if (mb->stalled) {
-        /* spec 5.3 / 16: SEND stays 1, no MSI, no delivery */
-        VLOG_S(s->log, vivian_log_stream_ipc(&st, b->dom, c), "ipc-stalled",
-               "d=%d c=%u", b->dom, c);
-        return;
-    }
     if (b->dom == VIVIAN_DOM_A55 && c < VIVIAN_PLC_CHANS && send0 &&
         vivian_ipc_ring_known(s->ipc)) {
         /* memory-mode doorbell: SEND unchanged, no tx-ack (spec 5.3) */
@@ -177,6 +166,40 @@ static void ap_doorbell(VivianMboxBlock *b, unsigned c)
         vivian_msi(s, b->txack_base + c);
     }
     vivian_ipc_ap_message(s->ipc, b->dom, c, &m);
+}
+
+static void ap_doorbell(VivianMboxBlock *b, unsigned c)
+{
+    VivianMbox *mb = b->mb;
+    VivianEPState *s = mb->s;
+    VivianMboxChan *ch = &b->ch[c];
+    bool send0 = ch->send0_seen;
+    unsigned i, n = 0;
+    VivianStr st;
+
+    for (i = 0; i < VIVIAN_IPC_WORDS; i++) {
+        if (ch->dr_written & (1u << i)) {
+            n = i + 1;
+        }
+    }
+    ch->send0_seen = false;
+    ch->dr_written = 0;
+
+    if (mb->stalled) {
+        /*
+         * spec 5.3 / 16: SEND stays 1, no MSI, no delivery. P3 choice: the
+         * doorbell is remembered and delivered at "ipc-stall off" if SEND is
+         * still 1 then (a frozen Vivian services its pending interrupt when
+         * it resumes), so the channel is not dead until the next link cycle.
+         */
+        VLOG_S(s->log, vivian_log_stream_ipc(&st, b->dom, c), "ipc-stalled",
+               "d=%d c=%u", b->dom, c);
+        ch->stall_pending = true;
+        ch->stall_send0 = send0;
+        ch->stall_n = n;
+        return;
+    }
+    ap_doorbell_deliver(b, c, n, send0);
 }
 
 static void ap_send_write(VivianMboxBlock *b, unsigned c, uint32_t v)
@@ -420,6 +443,7 @@ static void mbox_link_event(Notifier *n, void *data)
             VivianMboxChan *ch = &b->ch[c];
             ch->dr_written = 0;
             ch->send0_seen = false;
+            ch->stall_pending = false;
             ch->count = 0;
             ch->head = 0;
             ch->in_flight = false;
@@ -452,7 +476,38 @@ static void hook_ipc_stall(void *opaque, VivianHookCtx *ctx, const char *args)
 
 void vivian_mbox_set_stall(VivianMbox *mb, bool on)
 {
+    VivianEPState *s = mb->s;
+    bool was = mb->stalled;
+    unsigned d, c;
+    VivianStr st;
+
     mb->stalled = on;
+    if (on || !was) {
+        return;
+    }
+    /* P3: deliver the doorbells swallowed during the stall (SEND still 1) */
+    for (d = 1; d < VIVIAN_NUM_DOMS; d++) {
+        VivianMboxBlock *b = &mb->blk[d];
+        if (d == VIVIAN_DOM_PCIE) {
+            continue;
+        }
+        for (c = 0; c < b->nchan; c++) {
+            VivianMboxChan *ch = &b->ch[c];
+            if (!ch->stall_pending) {
+                continue;
+            }
+            ch->stall_pending = false;
+            if (send_reg(b, c) != 1 || vivian_link_state(s) != VIVIAN_LINK_UP) {
+                continue;
+            }
+            VLOG_S(s->log, vivian_log_stream_ipc(&st, b->dom, c),
+                   "ipc-stall-resume", "d=%d c=%u", b->dom, c);
+            ap_doorbell_deliver(b, c, ch->stall_n, ch->stall_send0);
+            if (mb->stalled) {
+                return;                 /* a handler stalled again */
+            }
+        }
+    }
 }
 
 bool vivian_mbox_stalled(VivianMbox *mb)

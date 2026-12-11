@@ -5,7 +5,7 @@
 #     -n, --print-env   只打印将要使用的环境，不运行
 #     -q, --quiet       不打印警告
 #
-#   XR_RUNTIME_JSON   未设置时用 /etc/xdg/openxr/1/active_runtime.json（monado-pico 安装的激活运行时）
+#   XR_RUNTIME_JSON   未设置时用 /etc/xdg/openxr/1/active_runtime.json（运行时包安装的激活运行时）
 #   XDG_RUNTIME_DIR   未设置时用 /run/user/<uid>（Monado 的 IPC 套接字 monado_comp_ipc 在这里；
 #                     SSH 登录会话由 pam_systemd 设置，cron/su 等场合可能没有）
 # 其它环境原样传给程序。程序找不到时退出码 127。
@@ -33,7 +33,7 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
 fi
 
 if [ ! -e "$XR_RUNTIME_JSON" ]; then
-  warn "没有 OpenXR 运行时清单 $XR_RUNTIME_JSON（装 monado-pico：psl devkit install）"
+  warn "没有 OpenXR 运行时清单 $XR_RUNTIME_JSON（运行时由模拟器后端要求的包或单独的运行时包提供；公开的 none 后端没有）"
 fi
 if [ ! -d "$XDG_RUNTIME_DIR" ]; then
   warn "$XDG_RUNTIME_DIR 不存在：这个用户没有登录会话，也没有 linger（loginctl enable-linger）"

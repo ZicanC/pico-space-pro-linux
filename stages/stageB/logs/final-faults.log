@@ -1,0 +1,22 @@
+# run-all.sh step faults 2026-12-11T12:04:51Z force=0
+925648b83ab471302894278835161046fc777211aec16c862dd3f866a98a43c9  /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/fix/bin/ft
+a-devorder                 RESULT pass=4 fail=0
+b-devorder                 RESULT pass=4 fail=0
+c-devorder                 RESULT pass=4 fail=0
+b-apmap                    RESULT pass=19 fail=0
+c-apmap                    RESULT pass=19 fail=0
+a-lr16obs                  RESULT pass=1 fail=2
+b-lr16obs                  RESULT pass=3 fail=0
+c-lr16obs                  RESULT pass=3 fail=0
+a-boot-bootstall2600       RESULT pass=6 fail=0
+b-boot-bootstall1800       RESULT pass=6 fail=0
+b-boot-bootstall2600       RESULT pass=6 fail=0
+b-boot-bootstall4600       RESULT pass=6 fail=0
+b-boot-bootstall6          RESULT pass=6 fail=0
+c-boot-bootstall1800       RESULT pass=6 fail=0
+c-boot-bootstall3200       RESULT pass=6 fail=0
+c-boot-bootstall5200       RESULT pass=6 fail=0
+c-boot-bootstall6          RESULT pass=6 fail=0
+b-ipcstall-stalloff        RESULT pass=29 fail=0
+c-ipcstall-stalloff        RESULT pass=29 fail=0
+detail: 19 fault/life-cycle runs: 18 with fail=0, 1 with failures (a-lr16obs: 2 expected stock failures, docs/p3-fixes.md §3.3) -> logs/final-faults-summary.log

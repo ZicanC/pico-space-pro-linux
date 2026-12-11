@@ -1,0 +1,67 @@
+# P3 fault-injection runs (key: faults), generated 2026-12-11T06:07:55Z
+# run | bringup verdict | payload RESULT | kernel problem lines (payload scan) | panic lines | taint | transcript lines | FAIL items
+a-boot-bootstall1800 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 773 | 
+a-boot-bootstall2600 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 775 | 
+a-boot-bootstall3200 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 775 | 
+a-boot-bootstall4600 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 788 | 
+a-boot-bootstall5200 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 783 | 
+a-boot-bootstall6 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 783 | 
+a-boot-burst4 | PASS | pass=0 fail=1 | 0 | 0 | 4096 | 951 | B stack up within 90 s without intervention;
+a-boot-reject | PASS | pass=0 fail=1 | 0 | 0 | 4096 | 403 | B stack up within 90 s without intervention;
+a-hs-hsstall | PASS | pass=10 fail=0 | 0 | 0 | 4096 | 920 | 
+a-idle | PASS | pass=5 fail=0 | 15 | 0 | 4096 | 735 | 
+a-ipcstall-stalloff | PASS | pass=16 fail=0 | 0 | 0 | 4096 | 5500 | 
+a-linkdown-linkup | PASS | pass=9 fail=3 | 2 | 0 | 4608 | 9650 | K1 probe during link-down does not bind (driver none) and does not crash;K1 after link-up + rescan: stack up within 40s;K2 after remove/rescan: stack up within 40s;
+a-lqlong | PASS | pass=10 fail=0 | 0 | 0 | 4096 | 930 | 
+a-nsraw | FAIL | no RESULT | ? | 1 | ? | 707 | 
+a-ringw-ringw | FAIL | no RESULT | ? | 0 | ? | 682 | 
+a-ringw2-ringw2 | PASS | pass=7 fail=3 | 0 | 0 | 4096 | 805 | R2 stack after the in-range bogus index (self-recovery?): copro-cli lookup (lookup brpc_tr;R2 stack after the in-range bogus index (self-recovery?): copro-cli track-cmd (connect: Co;R2 stack after the in-range bogus index (self-recovery?): sim_ctl echo (simctl: echo fc-R2;
+b-boot-bootstall1800 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 553 | 
+b-boot-bootstall2600 | PASS | pass=5 fail=1 | 0 | 0 | 4096 | 1696 | B stack up within 90 s without intervention;
+b-boot-bootstall4600 | PASS | pass=5 fail=1 | 0 | 0 | 4096 | 1696 | B stack up within 90 s without intervention;
+b-boot-bootstall6 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 593 | 
+b-boot-burst4 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 585 | 
+b-boot-reject | PASS | pass=5 fail=1 | 0 | 0 | 4096 | 893 | B stack up within 90 s without intervention;
+b-hs-hsstall | PASS | pass=44 fail=1 | 0 | 0 | 4096 | 4005 | H4 LiteRPC call fails cleanly with (4,0) broken;
+b-hsrm-hsrm | PASS | pass=8 fail=0 | 0 | 0 | 4096 | 1191 | 
+b-ipcstall-stalloff | PASS | pass=29 fail=1 | 0 | 0 | 4096 | 7567 | S3 after ipc-stall off (bind happened during the stall): stack up within 40s;
+b-linkdown-linkup | PASS | pass=26 fail=0 | 0 | 0 | 4096 | 9820 | 
+b-load | PASS | pass=61 fail=0 | 0 | 0 | 4096 | 61887 | 
+b-race | PASS | pass=12 fail=0 | 0 | 0 | 4096 | 105042 | 
+b-ringw-ringw | PASS | pass=28 fail=3 | 0 | 0 | 4096 | 2361 | R2 stack after the in-range bogus index (self-recovery?): copro-cli lookup (lookup brpc_tr;R2 stack after the in-range bogus index (self-recovery?): copro-cli track-cmd (connect: Co;R2 stack after the in-range bogus index (self-recovery?): sim_ctl echo (simctl: echo fc-R2;
+b-traps | PASS | pass=18 fail=0 | 0 | 0 | 4096 | 8274 | 
+bd-boot-bootstall2600 | PASS | pass=9 fail=0 | 1 | 0 | 4096 | 551 | 
+bd-hs-hsstall-bd | PASS | pass=47 fail=1 | 1 | 0 | 4096 | 4005 | H4 LiteRPC call fails cleanly with (4,0) broken;
+bd-hsrm-hsrm-bd | PASS | pass=11 fail=0 | 1 | 0 | 4096 | 1290 | 
+bd-ipcstall-stalloff | PASS | pass=31 fail=2 | 1 | 0 | 4096 | 8527 | S1 call issued during the stall completes after ipc-stall off (t1=86.65 >= 29+60);S3 after ipc-stall off (bind happened during the stall): stack up within 40s;
+bd-linkdown-linkup-bd | PASS | pass=29 fail=0 | 1 | 0 | 4096 | 9337 | 
+bd-load | PASS | pass=64 fail=0 | 1 | 0 | 4096 | 46369 | 
+bd-race | PASS | pass=15 fail=0 | 1 | 0 | 4096 | 67171 | 
+bd-ringw-ringw-bd | PASS | pass=31 fail=3 | 1 | 0 | 4096 | 2361 | R2 stack after the in-range bogus index (self-recovery?): copro-cli lookup (lookup brpc_tr;R2 stack after the in-range bogus index (self-recovery?): copro-cli track-cmd (connect: Co;R2 stack after the in-range bogus index (self-recovery?): sim_ctl echo (simctl: echo fc-R2;
+bd-traps | PASS | pass=21 fail=0 | 1 | 0 | 4096 | 8274 | 
+c-boot-bootstall1800 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 553 | 
+c-boot-bootstall2600 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 553 | 
+c-boot-bootstall3200 | PASS | pass=5 fail=1 | 0 | 0 | 4096 | 1696 | B stack up within 90 s without intervention;
+c-boot-bootstall4600 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 579 | 
+c-boot-bootstall5200 | PASS | pass=5 fail=1 | 0 | 0 | 4096 | 1696 | B stack up within 90 s without intervention;
+c-boot-bootstall6 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 593 | 
+c-boot-burst4 | PASS | pass=6 fail=0 | 0 | 0 | 4096 | 585 | 
+c-boot-reject | PASS | pass=5 fail=1 | 0 | 0 | 4096 | 893 | B stack up within 90 s without intervention;
+c-hs-hsstall | PASS | pass=44 fail=1 | 0 | 0 | 4096 | 4005 | H4 LiteRPC call fails cleanly with (4,0) broken;
+c-hsrm-hsrm | PASS | pass=8 fail=0 | 0 | 0 | 4096 | 1191 | 
+c-idle | PASS | pass=5 fail=0 | 3 | 0 | 4096 | 439 | 
+c-ipcstall-stalloff | PASS | pass=29 fail=1 | 0 | 0 | 4096 | 7567 | S3 after ipc-stall off (bind happened during the stall): stack up within 40s;
+c-linkdown-linkup | PASS | pass=26 fail=0 | 0 | 0 | 4096 | 9854 | 
+c-load | PASS | pass=61 fail=0 | 3 | 0 | 4096 | 61955 | 
+c-race | PASS | pass=12 fail=0 | 0 | 0 | 4096 | 105183 | 
+c-ringw-ringw | PASS | pass=28 fail=3 | 0 | 0 | 4096 | 2361 | R2 stack after the in-range bogus index (self-recovery?): copro-cli lookup (lookup brpc_tr;R2 stack after the in-range bogus index (self-recovery?): copro-cli track-cmd (connect: Co;R2 stack after the in-range bogus index (self-recovery?): sim_ctl echo (simctl: echo fc-R2;
+c-traps | PASS | pass=18 fail=0 | 0 | 0 | 4096 | 8278 | 
+# notes: bd-* "kernel problem lines 1" = the boot banner "rcu: RCU callback double-/use-after-free debug is enabled"
+#   (pattern use-after-free), not a report; every bd run has kmemleak 0, DMA-API error_count 0, debug_locks 1.
+# a-idle 15 / c-idle 3 / c-load 3 = GKI khungtaskd "mem_boost" (+ stock bd_event threads on a) after ~240 s uptime, no fault.
+# a-linkdown 2 = stock "WARNING ... virtio_dev_remove+0xec" + its Call trace. a-nsraw FAIL = stock fortify on the lr15 input
+#   (premise check). a-ringw FAIL = stock hard-IRQ livelock, QEMU stopped by the faults agent (log truncated, see note inside).
+# FAIL items that are expected / test artifacts: *-boot-reject and a-boot-burst4 (no LiteRPC without memory mode, by model
+#   design); *-hs H4 (x-ipc-ring-w 0 via sim_ctl is overwritten by the reply, see ringw); *-ringw R2 (parity with stock a,
+#   a-ringw2); bd-ipcstall S1 (debug-kernel uptime lags virtual time by ~3.3 s; the call did complete after "off").
+# Defect: b/c-ipcstall S3, b-boot-bootstall2600/4600, c-boot-bootstall3200/5200 (B2a handshake split-brain, faults.json F1).

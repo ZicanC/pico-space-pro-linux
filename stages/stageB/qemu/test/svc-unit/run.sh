@@ -31,7 +31,7 @@ gcc -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
     $V/vivian-log.c $V/vivian-hooks.c \
     $(pkg-config --libs glib-2.0) -lm -o $B/svc-unit
 echo "svc-unit: built with gcc $(gcc -dumpversion) -fsanitize=address,undefined"
-L=/stageb/out/p1-dm-services/svcu          # unit-test transcripts (inspectable)
+L=/stageb/out/p3/a/qtest/svcu              # unit-test transcripts (inspectable; P3 owner ref-a, was out/p1-dm-services/svcu)
 mkdir -p $L
 ASAN_OPTIONS=detect_leaks=1:abort_on_error=0 UBSAN_OPTIONS=print_stacktrace=1 \
     $B/svc-unit $L

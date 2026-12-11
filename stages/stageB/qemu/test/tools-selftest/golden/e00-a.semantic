@@ -1,0 +1,135 @@
+# tnorm 2 mode=semantic src=<a> format=v2 lines=170
+# N17 cut at source line 163: S hook hook cmd=echo src=simctl args=__END__
+# N16 a55 path: irq
+== hook
+S hook cmd=call src=simctl args=drv_echo%20hello
+S hook-done cmd=call src=simctl len=16 reply=reply:echo:hello
+== hs
+S hs state=req
+S hs state=ringinfo base=ap:ipcbuf size=0xc000 n=0xfe esz=0x20
+S hs state=resp
+S hs state=done why=ack base=ap:ipcbuf
+S hs state=ready
+== iatu
+S iatu-ready n=9
+S win r=0 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok
+S win r=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok
+S win r=2 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok
+S win r=3 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok
+S win r=4 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok
+S win r=5 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok
+S win r=6 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok
+S win r=7 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok
+S win r=8 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok
+== ipc.d4c0
+S ipc-rx d=4 c=0 w=[0xa55]
+== lipc.0x22231308
+S ipc-tx d=2 c=2 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+S ipc-rx d=4 c=2 w=[0x22231308,0x0,0x0,0x0,0x10000021]
+== lipc.0x2223130a
+S ipc-rx d=4 c=2 w=[0x2223130a]
+S ipc-tx d=2 c=2 w=[0x2223130a,0xc000,ap:ipcbuf.lo,ap:ipcbuf.hi,0xfe,0x20]
+S ipc-rx d=4 c=2 w=[0x2223130a]
+== lq
+S lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+== pci
+S reset
+S pci-cmd mem=1 bme=0
+S pci-cmd mem=1 bme=1
+S msi-cfg en=0 mme=5 addr=0x0 data=0x0
+S msi-cfg en=0 mme=5 addr=its data=0x0
+S msi-cfg en=1 mme=5 addr=its data=0x0
+S link state=up cycle=1
+== pm
+A W cpuss+0x238 4 0x00000001 sym=SUSPEND
+S pm op=cpuss-238 val=0x1
+A R cpuss+0x238 4 0x00000001 sym=SUSPEND
+S pm op=cpuss-238 ack=0x3
+A R cpuss+0x238 4 0x00000003 sym=SUSPEND
+A W cpuss+0x238 4 0xffffffff sym=SUSPEND
+S pm op=suspend-ack-done
+A W cpuss+0x240 4 0x0000aabb sym=RESUME
+S pm op=cpuss-240 val=0xaabb
+A R cpuss+0x240 4 0x0000aabb sym=RESUME
+== rpmsg.v0x0
+S rpmsg dir=a2v src=ape#1 dst=0x0 len=26 seq=+0 data=??00000000000000627270635f747261636b696e675f73767200
+S ns side=v name=brpc_tracking_svr addr=0x406
+S rpmsg dir=v2a src=0x0 dst=ape#1 len=12 seq=+0 data=??0000000000000006040000
+S rpmsg dir=a2v src=ape#2 dst=0x0 len=20 seq=+0 data=??0000000000000073696d5f63746c5f73767200
+S ns side=v name=sim_ctl_svr addr=0x410
+S rpmsg dir=v2a src=0x0 dst=ape#2 len=12 seq=+0 data=??0000000000000010040000
+== rpmsg.v0x406
+S rpmsg dir=a2v src=ape#1 dst=0x406 len=32 seq=+1 data=??00000000000000cdab341218000000020020000a0000000300000000000000
+S trk cmd=0xa algo=0x200002 len=0x18 mode=0x3 travel=0x0 opres=0
+S rpmsg dir=v2a src=0x406 dst=ape#1 len=32 seq=+1 data=??00000000000000cdab341218000000020020000a0000000000000000000000
+== rpmsg.v0x410
+S rpmsg dir=a2v src=ape#1 dst=0x410 len=27 seq=+1 data=??0000000000000063616c6c206472765f6563686f2068656c6c6f
+S rpmsg dir=v2a src=0x410 dst=ape#1 len=24 seq=+1 data=??000000000000007265706c793a6563686f3a68656c6c6f
+S rpmsg dir=a2v src=ape#1 dst=0x410 len=20 seq=+2 data=??000000000000006563686f205f5f454e445f5f
+== rpmsg.v0x411
+S lrpc-call svc=drv_echo len=0x5
+S rpmsg dir=v2a src=0x411 dst=ape#0 len=17 seq=+0 data=??000000000000006472765f6563686f00
+S rpmsg dir=a2v src=ape#0 dst=0x411 len=12 seq=+0 data=??00000000000000{ape#1}
+S ns side=ap name=drv_echo addr=ape#1
+S rpmsg dir=v2a src=0x411 dst=ape#1 len=13 seq=+0 data=??0000000000000068656c6c6f
+S rpmsg dir=a2v src=ape#1 dst=0x411 len=18 seq=+0 data=??000000000000006563686f3a68656c6c6f
+S lrpc-call-done svc=drv_echo status=ok len=0xa
+== rsc
+S rsc-publish cycle=0 chans=template
+S rsc-publish cycle=1 chans=template
+S a55 state=sent path=irq
+S a55 state=consumed path=irq
+S rsc-fields status=0x0
+S vdev-status from=0x0 to=0x0
+S vdev-reset
+S rsc-fields status=0x1
+S vdev-status from=0x0 to=0x1
+S rsc-fields status=0x3
+S vdev-status from=0x1 to=0x3
+S vq-setup q=0 ring=ap:vring0 num=0x200 align=0x10
+S vq-setup q=1 ring=ap:vring1 num=0x200 align=0x10
+S rsc-fields status=0x7 vring0.dma=ap:vring0 vring0.num=0x200 vring0.align=0x10 vring1.dma=ap:vring1 vring1.num=0x200 vring1.align=0x10 bufs_dma=ap:rpmsgbuf bufs_len=0x80000
+S vdev-status from=0x3 to=0x7
+S vdev-ready bufs=ap:rpmsgbuf len=0x80000 num=0x200 align=0x10
+== X (compared as a set)
+iatu X vmiss va=0x213c00028 dir=R size=8
+== regs (store-only registers (N7 summary): compared by tdiff, allow-list record entries apply (docs/p3-reference.md, docs/p3-fixes.md V5))
+regs.mbx A reg c4.DSET W=1 R=2
+regs.mbx A reg c12.DSET W=1 R=2
+== counts (N12 counts (compared by tdiff; allow-list count entries apply, docs/p3-fixes.md V4); link cycles 1)
+ipc.d2c0 kick-word w=[0x1]: 1
+ipc.d2c0 kick-word w=[0x2]: 4
+ipc.d4c0 ipc-ack spurious: 1
+ipc.d4c0 notify-word w=[0x1]: 2
+ipc.d4c2 ipc-ack: 3
+pci msi v=11: 3
+pci msi v=13: 3
+pci msi v=22: 2
+vq0 kick q=0: 1
+vq0 notify q=0: 2
+vq0 vq-used q=0: 2
+vq1 kick q=1: 4
+vq1 vq-used q=1: 1
+== info (not compared)
+N10 iATU inbound / miss access (snapshot / X): 11
+N10 iatu-commit (folded into snapshots): 9
+N10 mailbox SEND/DR access (decoded messages compared): 20
+N10 rsc field write (folded into snapshots): 6
+N10 rsc read (dropped): 6
+N12 ipc-ack: 4
+N12 kick: 5
+N12 kick word (ipc-tx on the kick ring): 5
+N12 msi: 8
+N12 notify: 2
+N12 notify word (ipc-rx on (4,0)): 2
+N12 vq-used: 3
+N14 AP ns reply address rewritten: 1
+N14 seqno masked: 13
+N5 seqno epoch restarted: 2
+N6 coalesced reads (xN dropped): 1
+N7 class B: 1
+N7 msi-mask: 4
+N7 store-only access (summarised): 6
+N7 store-only register (regs info, not compared): 2
+cut-dropped-lines: 9

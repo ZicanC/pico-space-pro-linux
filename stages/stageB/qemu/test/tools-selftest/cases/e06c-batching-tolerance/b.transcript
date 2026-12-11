@@ -1,0 +1,25 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset
+1 S pci pci-cmd mem=1 bme=1
+2 S pci msi-cfg en=1 mme=5 addr=its data=0x0
+3 S pci link state=up cycle=1
+6 S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x2]
+7 S vq1 kick q=1
+8 S rpmsg.v0x0 rpmsg dir=a2v src=ape#1 dst=0x0 len=26 data=5a00000000000000627270635f747261636b696e675f73767200 raw=0x401
+9 D vq1 vq-used q=1 head=0x100 buf=ap:rpmsgbuf[256] len=0x2a
+10 S rpmsg.v0x0 ns side=v name=brpc_tracking_svr addr=0x406
+11 S rpmsg.v0x0 rpmsg dir=v2a src=0x0 dst=ape#1 len=12 data=5a0000000000000006040000 raw=0x401
+12 D vq0 vq-used q=0 head=0x0 buf=ap:rpmsgbuf[0] len=0x400
+13 S ipc.d4c0 ipc-rx d=4 c=0 mode=mem w=[0x1]
+14 D pci msi v=11
+15 D vq0 notify q=0
+16 S ipc.d4c2 ipc-ack d=4 c=2
+17 S ipc.d4c0 ipc-ack d=4 c=0 spurious=1
+18 S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x1]
+19 S vq0 kick q=0
+20 S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x2]
+21 S vq1 kick q=1
+22 S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x1]
+23 S vq0 kick q=0
+24 S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x2]
+25 S vq1 kick q=1

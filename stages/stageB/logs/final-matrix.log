@@ -1,0 +1,43 @@
+# P3 matrix (run-all.sh compare) 2026-12-11T13:13:21Z
+# MODEL_VERSION matches (tree ea10d38ff957bf9256a351cec68a9f44d845a241476b8acca1c4eb7513bebd53, binary dbf349d46a3d366c68c0a4eb69e7e8c29ef1f8668cb834b8c2a8b552de15f2f2 on psl-stageb-qemu)
+# compare.sh 84bf850e0653d81d  tnorm 1f77addac48fd38e  tdiff 20092214fbda0754  tdiff-allow 2785c1fb23a5eff8 (4 entries)  userspace-allow c8993a006cdd4f44 (11 entries)
+# N12 rule O-2 (docs/p3-fixes.md section 7): batching counters with tdiff --batch-tolerance (semantic, strict, uncut); tolerated deltas listed as info, never counted
+NAME                   PAIR  SEMANTIC (verdict)                           STRICT    UNCUT (tdiff --no-cut)
+scenario-static        a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static        a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static        b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-dl            a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-dl            a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-dl            b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-vendor        a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+                             batching (info): ipc.d2c0 kick-word w=[0x1] a 18 / b 19; vq0 kick q=0 a 18 / b 19
+                             batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 19 / b 20; vq0 kick q=0 a 19 / b 20
+scenario-vendor        a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+                             batching (info): ipc.d2c0 kick-word w=[0x1] a 18 / b 19; vq0 kick q=0 a 18 / b 19
+                             batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 19 / b 20; vq0 kick q=0 a 19 / b 20
+scenario-vendor        b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-vendor-sysext a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor-sysext a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor-sysext b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+abi-common             a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-common             a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-common             b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+cli                    a-b   PASS (11/11 streams identical)               FAIL      IDENTICAL
+cli                    a-c   PASS (11/11 streams identical)               FAIL      IDENTICAL
+cli                    b-c   PASS (11/11 streams identical)               PASS      IDENTICAL
+scenario-static-topo2  a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static-topo2  a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static-topo2  b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+abi-disruptive         a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+                             userspace allow-list: applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+abi-disruptive         a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+                             userspace allow-list: applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+abi-disruptive         b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+abi-exhaustive         a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+                             batching (info): ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+                             batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 26 / b 25; vq0 kick q=0 a 26 / b 25
+abi-exhaustive         a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-exhaustive         b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+                             batching (info): ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+                             batching (info, uncut): ipc.d2c0 kick-word w=[0x1] a 25 / b 26; vq0 kick q=0 a 25 / b 26
+overall: PASS (27/27 semantic PASS, 27/27 uncut IDENTICAL, strict b-c 9/9 PASS; batching tolerance used (info) in 4 of 27 pairs)

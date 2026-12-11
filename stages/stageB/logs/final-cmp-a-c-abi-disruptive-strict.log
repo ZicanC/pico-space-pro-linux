@@ -1,0 +1,149 @@
+=== difftest compare 2026-12-11T13:13:48Z  pair a-c
+A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/abi-disruptive
+   serial log: out/p3/a/abi-disruptive/serial.log
+   transcript: out/p3/a/abi-disruptive/abi-disruptive.transcript
+B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi-disruptive
+   serial log: out/p3/c/abi-disruptive/serial.log
+   transcript: out/p3/c/abi-disruptive/abi-disruptive.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=1; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu dbf349d46a3d366c; modules expected 14
+b: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack psl; qemu dbf349d46a3d366c; modules expected 9
+
+--- 2. userspace stdout
+a: out/p3/a/abi-disruptive/serial.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+b: out/p3/c/abi-disruptive/serial.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+IDENTICAL (64 lines)
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 3b. payload exit status (psl-init payload_rc)
+IDENTICAL (1 lines)
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+IDENTICAL (39 lines)
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+DIFFERENT (info only, not counted): 16 lines
+    < stack=stock
+    > stack=psl
+    > control=/sys/kernel/debug/psl_vivian/stall
+    > control=/sys/kernel/debug/psl_litequeue/state
+    < module=psl_copro_testctl
+    < module=copro_pcie
+    < module=copro_liteipc
+    < module=copro_virtio
+    < module=copro_literpc
+    < module=copro_litequeue
+    > module=psl_vivian_pci
+    > module=psl_vivian_mbox
+    > module=psl_liteipc
+    > module=psl_vivian_virtio
+    > module=psl_literpc
+    > module=psl_litequeue
+
+--- 5e. readiness latency (U3 wait values; bound: <= reference + 2000 ms, < 27000 ms)
+    ok lq17-online#1 a 10 ms b 10 ms
+    ok prereq#1 a 751 ms b 451 ms
+
+userspace allow-list (/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/difftest/userspace-allow.txt, run name abi-disruptive) applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+
+--- 6. device transcript (tdiff strict, N12 batching tolerance (O-2))
+    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/abi-disruptive/abi-disruptive.transcript (v2, 1781 lines, cut at line 1714 (S hook hook cmd=echo src=simctl args=__END__))
+    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi-disruptive/abi-disruptive.transcript (v2, 1269 lines, cut at line 1251 (S hook hook cmd=echo src=simctl args=__END__))
+    mode: strict; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+    allow-list record entries dropped: a 8, b 0
+    count ipc.d4c0 ipc-ack spurious: a 2, b 0 - allowed (allow-list line 53)
+    count ipc.d4c2 ipc-ack: a 6, b 4 - allowed (allow-list line 50)
+    count pci msi v=22: a 4, b 2 - allowed (allow-list line 49)
+    strict: global sequence differs (12 records)
+        @@ a#19 b#19 @@
+          pci S link state=up cycle=1
+          rsc S rsc-publish cycle=1 chans=template
+        - lipc.0x22231308 S ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+        - lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+        - lipc.0x22231308 S ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+          hs S hs state=req
+          lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+        @@ a#29 b#26 @@
+          lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+          hs S hs state=done why=ack base=ap:ipcbuf
+        + lipc.0x22231308 S ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+        + lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+          hs S hs state=ready
+        + lipc.0x22231308 S ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+          ipc.d4c0 S ipc-rx d=4 c=0 mode=mem w=[0xa55]
+          rsc S a55 state=sent path=irq
+        @@ a#219 b#219 @@
+          pci S link state=up cycle=2
+          rsc S rsc-publish cycle=2 chans=template
+        - lipc.0x22231308 S ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+        - lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+        - lipc.0x22231308 S ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+          hs S hs state=req
+          lipc.0x2223130a S ipc-tx d=2 c=2 mode=reg n=6 w=[0x2223130a,0xc000,ap:ipcbuf.lo,ap:ipcbuf.hi,0xfe,0x20]
+        @@ a#228 b#225 @@
+          lipc.0x2223130a S ipc-rx d=4 c=2 mode=reg w=[0x2223130a]
+          hs S hs state=done why=ack base=ap:ipcbuf
+        + lipc.0x22231308 S ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+        + lq S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+          hs S hs state=ready
+        + lipc.0x22231308 S ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+          rsc S a55 state=sent path=irq
+          rsc S a55 state=consumed path=irq
+    === summary
+    strict: a 286 records, b 286 records
+    X: a 0, b 0 unique records, 0 differ
+    counts: 13 keys, 10 identical, 3 allow-listed, 0 within batching tolerance, 0 different (link cycles a 2, b 2)
+    N16: a55 path a=irq,irq b=irq,irq
+    allow-list: 4 entries used, 0 unused
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             378      288   *
+      N10 iatu-commit (folded into snapshots)                    27       27
+      N10 mailbox SEND/DR access (decoded messages compared)      184      207   *
+      N10 rsc field write (folded into snapshots)                12       12
+      N10 rsc read (dropped)                                    451      113   *
+      N12 ipc-ack                                                 8        4   *
+      N12 kick                                                   51       51
+      N12 kick word (ipc-tx on the kick ring)                    51       51
+      N12 msi                                                    37       35   *
+      N12 notify                                                 24       24
+      N12 notify word (ipc-rx on (4,0))                          24       24
+      N12 vq-used                                                48       48
+      N13 collapsed repeat                                        2        2
+      N14 AP ns reply address rewritten                           1        1
+      N14 seqno masked                                           49       49
+      N5 seqno epoch restarted                                    6        6
+      N6 coalesced reads (xN dropped)                             9        1   *
+      N7 class B                                                  2        2
+      N7 msi-mask                                               154      150   *
+      N7 store-only access (summarised)                          48        0   *
+      cut-dropped-lines                                          69       20   *
+      lqtbl write (decoded by lq events)                          6        6
+    verdict: DIFFERENT (12 difference(s))
+
+--- summary (a-c)
+boot             ok / ok
+stdout           IDENTICAL
+exit code        n/a
+payload_rc       IDENTICAL
+strace           n/a
+abi results      IDENTICAL
+cli              n/a
+test_host        n/a
+env (info)       DIFFERENT (not counted; devnodes: a 'lq' b 'lq')
+latency          WITHIN BOUND (2 values)
+uallow           applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+transcript       DIFFERENT (12 difference(s); strict: global sequence differs (12 records))
+verdict: FAIL

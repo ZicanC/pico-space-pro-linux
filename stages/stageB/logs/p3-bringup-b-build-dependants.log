@@ -1,0 +1,37 @@
+# drivers/build.sh mainline psl_literpc psl_litequeue  2026-12-11T02:54:35Z
+# kernel 6.12.58-stageb image_sha256 08bb4f0faba27334 AUXILIARY_BUS=y
+=== psl_literpc (mainline/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/mainline/psl_literpc
+  KMI_STRICT=1
+  [02:54:36] extmod: /stageb/out/drivers/.stage/mainline/psl_literpc -> /stageb/out/drivers/.build/mainline/psl_literpc against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline/psl_liteipc/Module.symvers
+  [02:54:37] extmod: psl_literpc.ko 57784 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [02:54:37] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [02:54:37] kmi: psl_literpc.ko: 75 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [02:54:37] extmod: 0 warning/error lines in the build log
+  [02:54:37] EXTMOD-DONE 1 module(s) for 6.12.58-stageb
+=== psl_litequeue (mainline/base)
+/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/drivers/.stage/mainline/psl_litequeue
+  KMI_STRICT=1
+  [02:54:38] extmod: /stageb/out/drivers/.stage/mainline/psl_litequeue -> /stageb/out/drivers/.build/mainline/psl_litequeue against /kbuild/out-base (6.12.58-stageb), make args: W=1 C=1 KBUILD_EXTRA_SYMBOLS=/stageb/out/drivers/mainline/psl_vivian_pci/Module.symvers /stageb/out/drivers/mainline/psl_vivian_mbox/Module.symvers /stageb/out/drivers/mainline/psl_liteipc/Module.symvers
+  [02:54:39] extmod: psl_litequeue.ko 54128 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci,psl_liteipc'
+  [02:54:39] extmod: psl_vivian_testctl.ko 10416 bytes, vermagic '6.12.58-stageb SMP preempt mod_unload modversions aarch64', depends 'psl_vivian_pci'
+  [02:54:39] kmi: allowed imports = the stock permitted-import list (10245 symbols) + exports of this build + 3 KBUILD_EXTRA_SYMBOLS file(s)
+  [02:54:39] kmi: psl_litequeue.ko: 82 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [02:54:39] kmi: psl_vivian_testctl.ko: 14 undefined symbols, 0 not importable by an unsigned module on the stock GKI
+  [02:54:39] extmod: 0 warning/error lines in the build log
+  [02:54:39] EXTMOD-DONE 2 module(s) for 6.12.58-stageb
+=== modversion self-check (each .ko vs the chained Module.symvers)
+  crc: psl_vivian_pci.ko: ok (0 chained import(s) checked, 67 versioned)
+  crc: psl_vivian_mbox.ko: ok (17 chained import(s) checked, 74 versioned)
+  crc: psl_liteipc.ko: ok (11 chained import(s) checked, 68 versioned)
+  crc: psl_virtio_rpmsg_bus.ko: ok (0 chained import(s) checked, 62 versioned)
+  crc: psl_vivian_virtio.ko: ok (8 chained import(s) checked, 77 versioned)
+  crc: psl_literpc.ko: ok (2 chained import(s) checked, 76 versioned)
+  crc: psl_litequeue.ko: ok (11 chained import(s) checked, 83 versioned)
+  crc: psl_vivian_testctl.ko: ok (3 chained import(s) checked, 15 versioned)
+  CRC-CHECK: PASS 8 module(s), 0 with mismatches
+  wrote /stageb/out/drivers/mainline/base/modules.list (9 modules)
+=== summary (mainline/base)
+  psl_literpc OK 57784 bytes
+  psl_litequeue OK 54128 bytes
+DRIVERS-BUILD: PASS 2 module(s) built and published

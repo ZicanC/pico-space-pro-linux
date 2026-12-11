@@ -260,6 +260,8 @@ static bool dma_allowed(VivianEPState *s, uint64_t addr, uint64_t len,
         why = "link-down";
     } else if (!vivian_bus_master(s)) {
         why = "bme-off";
+    } else if (vivian_addr_in_own_bar(s, addr, len)) {
+        why = "self-bar";           /* would re-enter the model (fix A1) */
     }
     if (why) {
         VLOG_X(s->log, VIVIAN_STREAM_PCI, "dma-drop",

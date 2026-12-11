@@ -3,7 +3,8 @@
 # 只读，任何一项查不到都不报错（退出码总是 0）。psl devkit status 会调用它。
 set -uo pipefail
 
-PKGS=(psl-devkit psl-emu-guest psl-emu-copro monado-pico psl-copro-sim pico-copro gdb openxr vulkan-icd-loader vulkan-swrast strace)
+# 包：装了的 psl-* 包（开发层和后端带来的，名字不写死在这里）+ 开发层用到的官方包
+OFFICIAL_PKGS=(gdb openxr vulkan-icd-loader vulkan-swrast strace)
 ACTIVE_RUNTIME=/etc/xdg/openxr/1/active_runtime.json
 SIM_DIR=${COPRO_SIM_DIR:-/run/copro-sim}
 USER_NAME=psl
@@ -22,7 +23,8 @@ else
 fi
 
 section "包"
-for p in "${PKGS[@]}"; do
+psl_pkgs=$(pacman -Qq 2>/dev/null | grep '^psl-' || true)
+for p in $psl_pkgs "${OFFICIAL_PKGS[@]}"; do
   v=$(pacman -Q "$p" 2>/dev/null | awk '{print $2}')
   item "$p" "${v:-（未安装）}"
 done

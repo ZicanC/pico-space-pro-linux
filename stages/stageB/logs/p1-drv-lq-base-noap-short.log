@@ -1,8 +1,8 @@
-# bringup run p1-drv-lq-base-noap-short (mainline)  2026-12-11T00:52:39Z
+# bringup run p1-drv-lq-base-noap-short (mainline)  2026-12-11T00:55:31Z
 # runner: stock/bringup/run-mainline.sh (lib.sh sha256 08b4c493ca82c122)
 # kernel: /stageb/out/kernel/base/Image sha256 08bb4f0faba27334
 # dtb: QEMU built-in
-# initramfs: /stageb/out/p1-drv-lq/run/p1-drv-lq-base-noap-short/initramfs.cpio.gz wrote /stageb/out/p1-drv-lq/run/p1-drv-lq-base-noap-short/initramfs.cpio.gz (1661233 bytes, sha256 8e09302e815d225f, 5 modules, payload: /stageb/out/p1-drv-lq/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# initramfs: /stageb/out/p1-drv-lq/run/p1-drv-lq-base-noap-short/initramfs.cpio.gz wrote /stageb/out/p1-drv-lq/run/p1-drv-lq-base-noap-short/initramfs.cpio.gz (1661301 bytes, sha256 517aeb9e7000a520, 5 modules, payload: /stageb/out/p1-drv-lq/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
 # modules: 5 (/stageb/out/p1-drv-lq/run/p1-drv-lq-base-noap-short/modules.list)
 # payload: out/p1-drv-lq/payload  transcript: none
 # qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 75211750359f3903 built 2026-12-11T00:50:31Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
@@ -165,7 +165,7 @@
 [    0.031300][   T37] Unpacking initramfs...
 [    0.038704][    T1] Initialise system trusted keyrings
 [    0.038768][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
-[    0.218586][   T37] Freeing initrd memory: 1620K
+[    0.218589][   T37] Freeing initrd memory: 1620K
 [    0.224776][    T1] Key type asymmetric registered
 [    0.224787][    T1] Asymmetric key parser 'x509' registered
 [    0.224820][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
@@ -232,8 +232,8 @@ psl-init: insmod 2 psl_vivian_mbox.ko rc=0 OK
 [    0.620770][  T123] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock psl_liteipc bound (lq_reply=short)
 psl-init: insmod 3 psl_liteipc.ko rc=0 OK
 [    0.752338][    T1] psl-init: >>> insmod 4 psl_litequeue.ko test_hooks=1
-[    0.758441][  T133] psl_litequeue: test_hooks enabled (test builds only)
-[    0.758579][    T9] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock: open msg_id 0x22231308
+[    0.758442][  T133] psl_litequeue: test_hooks enabled (test builds only)
+[    0.758580][    T9] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock: open msg_id 0x22231308
 [    0.770137][   T11] psl_litequeue psl_vivian.lq.16: LiteQueue reply of 4 words ignored (short)
 psl-init: insmod 4 psl_litequeue.ko rc=0 OK
 [    0.889942][    T1] psl-init: >>> insmod 5 psl_vivian_testctl.ko 
@@ -300,7 +300,7 @@ CmaTotal:          65536 kB CmaFree:           48640 kB
 [   77.475372][    T9] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock: close msg_id 0x22231308
 [   77.475389][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue: failed to create the AP instance: -110
 [   77.475406][    T9] psl_litequeue psl_vivian.lq.16: test_hooks: region 19 unavailable (-38), using the RAM window
-[   77.475526][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue online (without AP instance)
+[   77.475527][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue online (without AP instance)
 ok 1 - /dev/lq appears without AP instance
 ok 2 - online
 ok 3 - no AP instance (ap_cnt 0)
@@ -322,8 +322,8 @@ lqtest: dbg: total 0
 lqtest: dbg: -rw-------    1 0        0                0 Jan  1 00:00 stall
 lqtest: kernel-log problems: 0
 [    0.752338][    T1] psl-init: >>> insmod 4 psl_litequeue.ko test_hooks=1
-[    0.758441][  T133] psl_litequeue: test_hooks enabled (test builds only)
-[    0.758579][    T9] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock: open msg_id 0x22231308
+[    0.758442][  T133] psl_litequeue: test_hooks enabled (test builds only)
+[    0.758580][    T9] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock: open msg_id 0x22231308
 [    0.770137][   T11] psl_litequeue psl_vivian.lq.16: LiteQueue reply of 4 words ignored (short)
 [    0.889942][    T1] psl-init: >>> insmod 5 psl_vivian_testctl.ko 
 [    0.895339][  T144] psl_vivian_testctl: ready (psl stack, mainline target)
@@ -380,7 +380,7 @@ lqtest: kernel-log problems: 0
 [   77.475372][    T9] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock: close msg_id 0x22231308
 [   77.475389][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue: failed to create the AP instance: -110
 [   77.475406][    T9] psl_litequeue psl_vivian.lq.16: test_hooks: region 19 unavailable (-38), using the RAM window
-[   77.475526][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue online (without AP instance)
+[   77.475527][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue online (without AP instance)
 lqtest: done uptime=77.54
 -----END PSL PAYLOAD-----
 [   77.544172][    T1] psl-init: >>> payload end rc=0
@@ -400,7 +400,7 @@ mdev=daemon(81,alive)
 1	psl_vivian_pci.ko	26776	82e483b0ef7c593d	0	OK	/stageb/out/p1-drv-lq/build/base/psl_vivian_pci/psl_vivian_pci.ko	
 2	psl_vivian_mbox.ko	12600	0a75673287efcb71	0	OK	/stageb/out/p1-drv-lq/build/base/psl_vivian_mbox/psl_vivian_mbox.ko	
 3	psl_liteipc.ko	19280	f89ff295d4d80acb	0	OK	/stageb/out/p1-drv-lq/build/base/mock_liteipc/psl_liteipc.ko	lq_reply=short
-4	psl_litequeue.ko	53928	06ef88ecd8f0e678	0	OK	/stageb/out/p1-drv-lq/build/base/psl_litequeue/psl_litequeue.ko	test_hooks=1
+4	psl_litequeue.ko	54128	0706e89d628b8741	0	OK	/stageb/out/p1-drv-lq/build/base/psl_litequeue/psl_litequeue.ko	test_hooks=1
 5	psl_vivian_testctl.ko	10416	9f6ec036c22faab3	0	OK	/stageb/out/p1-drv-lq/build/base/psl_litequeue/psl_vivian_testctl.ko	
 -----END PSL MODULES-----
 -----BEGIN PSL MODULE-DMESG 001-psl_vivian_pci.ko-----
@@ -415,8 +415,8 @@ mdev=daemon(81,alive)
 <6>[    0.620770][  T123] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock psl_liteipc bound (lq_reply=short)
 -----END PSL MODULE-DMESG 003-psl_liteipc.ko-----
 -----BEGIN PSL MODULE-DMESG 004-psl_litequeue.ko-----
-<4>[    0.758441][  T133] psl_litequeue: test_hooks enabled (test builds only)
-<6>[    0.758579][    T9] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock: open msg_id 0x22231308
+<4>[    0.758442][  T133] psl_litequeue: test_hooks enabled (test builds only)
+<6>[    0.758580][    T9] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock: open msg_id 0x22231308
 <3>[    0.770137][   T11] psl_litequeue psl_vivian.lq.16: LiteQueue reply of 4 words ignored (short)
 -----END PSL MODULE-DMESG 004-psl_litequeue.ko-----
 -----BEGIN PSL MODULE-DMESG 005-psl_vivian_testctl.ko-----
@@ -436,8 +436,8 @@ virtual-devices: /sys/devices/virtual/devlink/auxiliary:psl_vivian.ipc.16--auxil
 virtual-devices: /sys/devices/virtual/devlink/auxiliary:psl_vivian.liteipc.16--auxiliary:psl_vivian.lq.16
 -----END PSL NEW-AFTER-MODULES-----
 -----BEGIN PSL STATE PROC-MODULES-----
-psl_vivian_testctl 12288 0 - Live 0xffffffdb9742e000 (O)
-psl_litequeue 28672 0 - Live 0xffffffdb97423000 (O)
+psl_vivian_testctl 12288 0 - Live 0xffffffdb9742f000 (O)
+psl_litequeue 32768 0 - Live 0xffffffdb97423000 (O)
 psl_liteipc 16384 1 psl_litequeue, Live 0xffffffdb9741c000 (O)
 psl_vivian_mbox 12288 0 - Live 0xffffffdb97416000 (O)
 psl_vivian_pci 20480 4 psl_vivian_testctl,psl_litequeue,psl_liteipc,psl_vivian_mbox, Live 0xffffffdb9740e000 (O)
@@ -490,7 +490,7 @@ Block devices:
 -----END PSL STATE PROC-MISC-----
 -----BEGIN PSL STATE PROC-INTERRUPTS-----
            CPU0       
- 11:       3730     GICv3  27 Level     arch_timer
+ 11:       3731     GICv3  27 Level     arch_timer
  13:          0     GICv3  33 Level     uart-pl011
  15:          0     GICv3  34 Level     rtc-pl031
  16:          0     GICv3  23 Level     arm-pmu
@@ -856,7 +856,7 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[    0.031300][   T37] Unpacking initramfs...
 <5>[    0.038704][    T1] Initialise system trusted keyrings
 <6>[    0.038768][    T1] workingset: timestamp_bits=46 max_order=19 bucket_order=0
-<6>[    0.218586][   T37] Freeing initrd memory: 1620K
+<6>[    0.218589][   T37] Freeing initrd memory: 1620K
 <5>[    0.224776][    T1] Key type asymmetric registered
 <5>[    0.224787][    T1] Asymmetric key parser 'x509' registered
 <6>[    0.224820][    T1] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 248)
@@ -916,8 +916,8 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <12>[    0.615055][    T1] psl-init: >>> insmod 3 psl_liteipc.ko lq_reply=short
 <6>[    0.620770][  T123] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock psl_liteipc bound (lq_reply=short)
 <12>[    0.752338][    T1] psl-init: >>> insmod 4 psl_litequeue.ko test_hooks=1
-<4>[    0.758441][  T133] psl_litequeue: test_hooks enabled (test builds only)
-<6>[    0.758579][    T9] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock: open msg_id 0x22231308
+<4>[    0.758442][  T133] psl_litequeue: test_hooks enabled (test builds only)
+<6>[    0.758580][    T9] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock: open msg_id 0x22231308
 <3>[    0.770137][   T11] psl_litequeue psl_vivian.lq.16: LiteQueue reply of 4 words ignored (short)
 <12>[    0.889942][    T1] psl-init: >>> insmod 5 psl_vivian_testctl.ko 
 <6>[    0.895339][  T144] psl_vivian_testctl: ready (psl stack, mainline target)
@@ -975,12 +975,12 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 <6>[   77.475372][    T9] psl_liteipc.psl_liteipc psl_vivian.liteipc.16: mock: close msg_id 0x22231308
 <4>[   77.475389][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue: failed to create the AP instance: -110
 <4>[   77.475406][    T9] psl_litequeue psl_vivian.lq.16: test_hooks: region 19 unavailable (-38), using the RAM window
-<6>[   77.475526][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue online (without AP instance)
+<6>[   77.475527][    T9] psl_litequeue psl_vivian.lq.16: LiteQueue online (without AP instance)
 <12>[   77.544172][    T1] psl-init: >>> payload end rc=0
 -----END PSL DMESG-----
 psl-init: done: modules ok=5 failed=0 payload_rc=0
-[   78.069156][  T426] reboot: Power down
-[bringup] exit=0 wall=4s
+[   78.069157][  T426] reboot: Power down
+[bringup] exit=0 wall=5s
 [bringup] init: psl-init: done: modules ok=5 failed=0 payload_rc=0
 [bringup] kernel panic lines: 0
 [bringup] info vivian-ep enumerated: yes (1 lines)
@@ -989,4 +989,5 @@ psl-init: done: modules ok=5 failed=0 payload_rc=0
 [bringup] info auxiliary devices: no
 [bringup] expect OK (1 lines): ^LQ-TEST: PASS
 [bringup] expect OK (1 lines): ^lqtest: done
+[bringup] expect OK (1 lines): ^lqtest: kernel-log problems: 0$
 [bringup] verdict=PASS

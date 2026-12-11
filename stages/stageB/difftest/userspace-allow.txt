@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# userspace-allow.txt - justified userspace differences for difftest/compare.sh (difftest/uallow.py).
+#
+# Syntax: <run-name-glob> <key[,key..]> <side a|b> <python regex> map=<TOKEN>|drop [in=<SECTION>]
+#         [pair=a-b,a-c] reason=".." ref=".." (in=: only inside the payload section 'PSL UT <SECTION>';
+#         pair=: only for those compare.sh --pair labels; side a/b are positions in the comparison)
+# A matching line of that file on that side becomes '<allowed:TOKEN>' (map) or disappears (drop);
+# the two sides of one difference map to the same token, so every other line must still be equal.
+# side a = first run given to compare.sh (the reference: a for a-b / a-c, b for b-c).
+# Keys: stdout (normalised PSL PAYLOAD section or driver.out), abi.results, cli.txt, driver.rc,
+# strace, payload_rc ('payload_rc=N' from the psl-init done line).
+#
+# --- lr16 (abi-tests, PCI remove + rescan; run name abi-disruptive) ---------------------------
+# Observed on the stock modules (logs/p3-fix-a-lr16obs.log, payload drivers/test/p3/fix/payloads/
+# lr16obs): after a PCI remove + rescan the stock literpc driver gives the new name-service
+# endpoint the next free device id, never id 0 again: literpc0 -> literpc1 (first rescan),
+# literpc3 (second, with literpc2 held by a client), literpc2 (third). That is the lowest-free
+# allocation of an id allocator in which the removed channel's name-service id stays allocated
+# (it is not released with the channel). B4 releases it, so after a rescan the name service is
+# literpc0 again, as before the removal. abi-tests lr16 expects id 0 (an expectation of the
+# clean-room design, not of stock) and reports 'not ok 16' on (a) only. The endpoint is found by
+# name ('svr-FIXED_ADDR_0') in both cases; keeping an id leak was not reproduced on purpose
+# (docs/p3-fixes.md V2, docs/p3-diff.md). Pairs: a-b, a-c and a-bd (a vs b on the debug kernel,
+# run-all.sh b-debug; added with O-2, docs/p3-fixes.md section 7: the same stock behaviour).
+abi-disruptive stdout,abi.results a '^not ok 16 - lr16 channel removal destroys all endpoint devices \(PCI remove/rescan\) \[LR12\]$' map=LR16 pair=a-b,a-c,a-bd reason="stock keeps the name-service endpoint id of a removed channel: not literpc0 after rescan" ref="docs/p3-fixes.md V2"
+abi-disruptive stdout,abi.results b '^ok 16 - lr16 channel removal destroys all endpoint devices \(PCI remove/rescan\) \[LR12\]$' map=LR16 pair=a-b,a-c,a-bd reason="B4 releases it: literpc0 again" ref="docs/p3-fixes.md V2"
+abi-disruptive stdout a '^#   FAIL \(line \d+\) lr_ids\("svr-FIXED_ADDR_0", ids, 4\) == 1 && ids\[0\] == 0: name service endpoint not literpc0 after rescan$' drop pair=a-b,a-c,a-bd reason="diagnostic of the same lr16 difference" ref="docs/p3-fixes.md V2"
+abi-disruptive stdout a '^abi: exit status 1 \(38 ok, 1 not ok, 5 skip\)$' map=LR16-SUMMARY pair=a-b,a-c,a-bd reason="summary line of the same lr16 difference (all other cases equal)" ref="docs/p3-fixes.md V2"
+abi-disruptive stdout b '^abi: exit status 0 \(39 ok, 0 not ok, 5 skip\)$' map=LR16-SUMMARY pair=a-b,a-c,a-bd reason="summary line of the same lr16 difference" ref="docs/p3-fixes.md V2"
+abi-disruptive stdout a '^# summary: 39 cases, 1 not ok, 3 skipped by gate \(stack=S\)$' map=LR16-TAPSUM pair=a-b,a-c,a-bd reason="TAP summary of the same lr16 difference" ref="docs/p3-fixes.md V2"
+abi-disruptive stdout b '^# summary: 39 cases, 0 not ok, 3 skipped by gate \(stack=S\)$' map=LR16-TAPSUM pair=a-b,a-c,a-bd reason="TAP summary of the same lr16 difference" ref="docs/p3-fixes.md V2"
+abi-disruptive stdout a '^rc=1$' map=LR16-RC in=ABI-RC pair=a-b,a-c,a-bd reason="abi-tests exit status of the same lr16 difference" ref="docs/p3-fixes.md V2"
+abi-disruptive stdout b '^rc=0$' map=LR16-RC in=ABI-RC pair=a-b,a-c,a-bd reason="abi-tests exit status of the same lr16 difference" ref="docs/p3-fixes.md V2"
+abi-disruptive payload_rc a '^payload_rc=1$' map=LR16-RC pair=a-b,a-c,a-bd reason="payload exit status of the same lr16 difference" ref="docs/p3-fixes.md V2"
+abi-disruptive payload_rc b '^payload_rc=0$' map=LR16-RC pair=a-b,a-c,a-bd reason="payload exit status of the same lr16 difference" ref="docs/p3-fixes.md V2"

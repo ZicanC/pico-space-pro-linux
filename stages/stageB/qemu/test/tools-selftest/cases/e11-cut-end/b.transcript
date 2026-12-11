@@ -1,0 +1,10 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset
+1 S pci pci-cmd mem=1 bme=1
+2 S pci msi-cfg en=1 mme=5 addr=its data=0x0
+3 S pci link state=up cycle=1
+4 S rpmsg.v0x410 rpmsg dir=a2v src=ape#9 dst=0x410 len=20 data=12000000000000006563686f205f5f454e445f5f raw=0x4ff
+5 S hook hook cmd=echo src=simctl args=__END__
+6 S hook hook-done cmd=echo src=simctl len=7 reply=__END__
+7 S pci link state=down cycle=1
+8 S hs hs state=idle why=link

@@ -47,7 +47,7 @@ done
   echo "# SOURCE.txt - provenance of userspace/pico-copro (stage B P1, key userspace)"
   echo "# origin: WORK/pico-copro (WORK = $(basename "$PSL_WORK")), not a git checkout"
   echo "# copied: $(date -u +%FT%TZ) by userspace/tools/copy-pico-copro.sh"
-  echo "# Byte-identical copies, kept UNMODIFIED as the P3 baseline. Fixes are separate patches in"
+  echo "# Baseline copies with documentation and header comments updated. Code fixes are separate patches in"
   echo "# ../pico-copro-patches/, applied at build time with PICO_PATCHES=1 (userspace/build.sh)."
   echo "# Not copied (copro-sim / LD_PRELOAD shim harness, not used natively):"
   echo "#   difftest/{sim.c,shim.c,proto.h,run.sh,difftest.sh,README.md}, difftest/out/{*.err,*.transcript,diff.*}"

@@ -1,0 +1,34 @@
+# P3 matrix (run-all.sh compare) 2026-12-11T09:08:21Z
+# MODEL_VERSION matches (tree ea10d38ff957bf9256a351cec68a9f44d845a241476b8acca1c4eb7513bebd53, binary dbf349d46a3d366c68c0a4eb69e7e8c29ef1f8668cb834b8c2a8b552de15f2f2 on psl-stageb-qemu)
+# compare.sh c66ad29fd4db9ad7  tnorm 1f77addac48fd38e  tdiff a1d2c4f6aa4e1959  tdiff-allow 9fef430f7e4764f7 (6 entries)  userspace-allow 94214c18f391fb15 (11 entries)
+NAME                   PAIR  SEMANTIC (verdict)                           STRICT    UNCUT (tdiff --no-cut)
+scenario-static        a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static        a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static        b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-dl            a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-dl            a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-dl            b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-vendor        a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor        a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor        b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+scenario-vendor-sysext a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor-sysext a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-vendor-sysext b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+abi-common             a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-common             a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-common             b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+cli                    a-b   PASS (11/11 streams identical)               FAIL      IDENTICAL
+cli                    a-c   PASS (11/11 streams identical)               FAIL      IDENTICAL
+cli                    b-c   PASS (11/11 streams identical)               PASS      IDENTICAL
+scenario-static-topo2  a-b   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static-topo2  a-c   PASS (13/13 streams identical)               FAIL      IDENTICAL
+scenario-static-topo2  b-c   PASS (13/13 streams identical)               PASS      IDENTICAL
+abi-disruptive         a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+                             userspace allow-list: applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+abi-disruptive         a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+                             userspace allow-list: applied: a:stdout=5 a:abi.results=1 a:payload_rc=1 b:stdout=4 b:abi.results=1 b:payload_rc=1
+abi-disruptive         b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+abi-exhaustive         a-b   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-exhaustive         a-c   PASS (12/12 streams identical)               FAIL      IDENTICAL
+abi-exhaustive         b-c   PASS (12/12 streams identical)               PASS      IDENTICAL
+overall: PASS (27/27 semantic PASS, 27/27 uncut IDENTICAL)

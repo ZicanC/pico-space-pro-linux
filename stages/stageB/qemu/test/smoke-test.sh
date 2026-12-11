@@ -3,7 +3,7 @@
 #
 #   smoke-test.sh [case...]
 #
-#   qtest         no kernel: qtest protocol drives ECAM + BARs, transcript compared exactly
+#   qtest         no kernel: qtest-skel.py (transcript v2; replaces the retired qtest-smoke.py)
 #   qtest-apis    no kernel: DMA, virtual-clock timer and MSI checked with QEMU's "edu" device
 #   icount        mainline test kernel booted 3x with -icount, fixed seed and RTC, one vCPU:
 #                 the transcripts including virtual timestamps must be bit-identical
@@ -46,12 +46,12 @@ expect() {
 }
 
 run_qtest() {
+  # P3 (ref-a): the v1-era qtest-smoke.py was retired (it hard-coded transcript v1 and
+  # transcript-config=on); this case now runs its v2 successor qtest-skel.py.
   local out="$LOG_DIR/qemu-build-smoke-qtest.log" rc=0
-  note "== qtest"
-  drun -v psl-stageb-qemu:/qemu-build:ro --name "psl-stageb-qemu-qtest-$$" -- \
-    timeout -k 10 120 python3 /stageb/qemu/test/qtest-smoke.py \
-      --transcript /stageb/logs/qemu-build-smoke-qtest.transcript.log > "$out" 2>&1 || rc=$?
-  expect "$out" '^QTEST-SMOKE: PASS$' "qtest: IDs, capability chain, BAR sizing, exact + reproducible transcript (rc=$rc)"
+  note "== qtest (qtest-skel.py, transcript v2)"
+  QEMU_VOLUME="${QEMU_VOLUME:-psl-stageb-qemu}" python3 "$HERE/qtest-skel.py" > "$out" 2>&1 || rc=$?
+  expect "$out" '^QTEST-SKEL: PASS$' "qtest: IDs, capabilities, BARs, transcript v2, MSI rules, link, hooks, determinism (rc=$rc)"
 }
 
 run_qtest_apis() {

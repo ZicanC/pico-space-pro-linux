@@ -467,8 +467,9 @@ static int create_instance(struct app *app)
 		note("error: no usable OpenXR runtime: xrEnumerateInstanceExtensionProperties returned %s (%d)",
 		     result_str(r), (int)r);
 		note("hint: the OpenXR loader finds the runtime through $XR_RUNTIME_JSON or active_runtime.json in "
-		     "/etc/xdg/openxr/1/ (or ~/.config/openxr/1/). On a PSL target `psl devkit install` installs and "
-		     "activates Monado; the SDK container has no runtime, so run this program on a target (psl run).");
+		     "/etc/xdg/openxr/1/ (or ~/.config/openxr/1/). On a PSL target the runtime comes from the emulator "
+		     "backend's packages (`psl devkit install`) or a separate runtime package; the public 'none' backend "
+		     "has none, and the SDK container has none either, so run this program on a target with a runtime.");
 		return EXIT_NO_RUNTIME;
 	}
 

@@ -3,7 +3,7 @@
 模块与命令：
   doctor   psl doctor
   sdk      psl sdk build|shell|run|info
-  pkg      psl pkg build|list|install
+  pkg      psl pkg build|list|remove|install
   project  psl new / psl build
   emu      psl emu start|stop|status|console|reset
   target   psl target … / psl shell

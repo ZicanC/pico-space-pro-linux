@@ -1,0 +1,30 @@
+# p1-merge summary (2026-12-11T02:08:21Z); QEMU main volume psl-stageb-qemu binary sha256 5bb95c703652c489 (built 2026-12-11T00:58:46Z)
+## overlay copy-back check (owned files, wip vs qemu/overlay/hw/misc/vivian): 34/34 identical (see docs/p1-merge.md §1)
+## qtests (main volume)
+iatu                 QTEST-VIVIAN-IATU: 101/101 checks passed | # rc=0 wall=1s
+mbox                 QTEST-VIVIAN-MBOX: 125/125 checks passed | # rc=0 wall=1s
+ipc                  QTEST-VIVIAN-IPC: 117/123 checks passed | # rc=1 wall=1s
+hooks                QTEST-VIVIAN-HOOKS: 46/46 checks passed | # rc=0 wall=0s
+virtio-ring          QTEST-VIVIAN-VIRTIO: 191/191 checks passed | # rc=0 wall=1s
+virtio-hook          QTEST-VIVIAN-VIRTIO: 191/191 checks passed | # rc=0 wall=1s
+literpc              qtest-vivian-literpc: 167/167 checks passed | # rc=0 wall=1s
+lq                   qtest-vivian-lq: 145/145 checks passed | # rc=0 wall=0s
+skel-original        IndexError: list index out of range | # rc=1 wall=1s
+skel-core-adapted    QTEST-SKEL: 117/121 checks passed | # rc=1 wall=1s
+svc-unit             svc-unit: 163/163 checks passed
+tools-selftest       # 102 checks, 0 failed, 45 cases # 102 checks, 0 failed, 45 cases # verdict: PASS 
+## drivers
+mainline         DRIVERS-BUILD: PASS 7 module(s)
+mainline-debug   DRIVERS-BUILD: PASS 7 module(s)
+stock            DRIVERS-BUILD: PASS 7 module(s)
+stock check_ko: 7/7 'RESULT: OK (0 failures)'
+CRC before rebuild: 12 .ko with stale psl_vivian_* CRCs; after: 0
+## smoke
+stock-smoke      psl-init: done: modules ok=13 failed=0 payload_rc=0 verdict=PASS
+mainline-smoke   psl-init: done: modules ok=9 failed=0 payload_rc=0 verdict=PASS
+stockpsl-smoke   psl-init: done: modules ok=9 failed=0 payload_rc=0 verdict=PASS
+scen-a           psl-init: done: modules ok=14 failed=0 payload_rc=0 verdict=PASS
+scen-b           psl-init: done: modules ok=9 failed=0 payload_rc=0 verdict=PASS
+scen-c           psl-init: done: modules ok=9 failed=0 payload_rc=0 verdict=PASS
+mainline-debug-smoke [bringup] init: psl-init: done: modules ok=9 failed=0 payload_rc=0
+mainline-debug-smoke [bringup] verdict=PASS

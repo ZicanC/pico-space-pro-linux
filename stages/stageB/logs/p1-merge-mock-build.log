@@ -1,0 +1,25 @@
+# p1-merge: link check of the merged overlay with mock/vivian-rpmsg-mock.c swapped in (private clone psl-stageb-qemu-merge, overlay copy in a scratch dir) 2026-12-11T02:07:44Z
+[02:07:44] clone psl-stageb-qemu -> psl-stageb-qemu-merge
+cloned: 388 MB
+[02:07:45] 完成：QEMU_VOLUME=psl-stageb-qemu-merge QEMU_OVERLAY=<overlay> qemu/build-qemu.sh；运行：QEMU_VOLUME=psl-stageb-qemu-merge qemu/run-qemu.sh ...
+[02:07:45] SHA-256 OK: 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
+[02:07:45] GPG 验签已做过（/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/cache/qemu/qemu-11.1.4.verified）
+[02:07:45] 构建 qemu-11.1.4 (volume psl-stageb-qemu-merge, overlay /private/tmp/claude-501/s/068117932929/scratchpad/mockovl, JOBS=4, 日志 /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/p1-merge-mock-build-ninja.log)
+[02:07:46] JOBS=4 volume=psl-stageb-qemu-merge overlay=/overlay
+[02:07:46] overlay: updated hw/misc/vivian/meson.build
+[02:07:46] patches: 2 applied (3 upstream files changed)
+[02:07:46] TIMING overlay+patches 0.1 s
+[02:07:48] ninja -j4: pc-bios/dtb/bamboo.dtb pc-bios/dtb/canyonlands.dtb pc-bios/dtb/pegasos1.dtb pc-bios/dtb/pegasos2.dtb pc-bios/dtb/petalogix-ml605.dtb pc-bios/dtb/petalogix-s3adsp1800.dtb qemu-system-aarch64 trace/trace-events-all 
+[02:07:49] TIMING build 3.4 s
+[02:07:49] TIMING install 0.1 s
+QEMU emulator version 11.1.4
+name "vivian-ep", bus PCI, desc "Vivian co-processor PCIe endpoint (stage B model)"
+[02:07:49] OVERLAY /overlay (34 files)
+[02:07:49] SIZE src=179M build=160M install=49M state=1M binary=36M
+[02:07:49] TIMING total 3.7 s
+[02:07:49] 完成：psl-stageb-qemu-merge:/qemu-build/install/bin/qemu-system-aarch64（用 QEMU_VOLUME=psl-stageb-qemu-merge qemu/run-qemu.sh 运行）
+build-rc=0
+[02:07:55] 已删除 volume psl-stageb-qemu-merge
+psl-stageb-ack
+psl-stageb-kbuild
+psl-stageb-qemu

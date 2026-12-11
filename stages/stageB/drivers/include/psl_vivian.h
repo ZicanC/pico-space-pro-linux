@@ -164,11 +164,60 @@ void psl_vivian_irq_release(struct psl_vivian *v, unsigned int vector);
 int psl_vivian_irq(struct psl_vivian *v, unsigned int vector);
 
 /* --------------------------------------------------------- DMA memory */
-/* dma_alloc_attrs() on the PCI device; returns NULL on failure. */
+/*
+ * dma_alloc_attrs() on the PCI device; returns NULL on failure. During the
+ * PCI remove (psl_vivian_removing()) psl_vivian_dma_free() only queues the
+ * buffer: psl_vivian_pci frees it after it switched MSI and bus mastering
+ * off, so memory whose address Vivian holds is never freed while the
+ * endpoint can still write to it (process context).
+ */
 void *psl_vivian_dma_alloc(struct psl_vivian *v, size_t size,
 			   dma_addr_t *dma, gfp_t gfp);
 void psl_vivian_dma_free(struct psl_vivian *v, size_t size, void *cpu,
 			 dma_addr_t dma);
+/* True from the start of the PCI remove (before the children go). */
+bool psl_vivian_removing(struct psl_vivian *v);
+
+/*
+ * DMA context of the PCI device, for a buffer that may outlive the binding
+ * (a LiteQueue AP buffer kept alive by user mappings). The context holds the
+ * struct device and its DT reserved-memory attachment until the last
+ * reference is gone, so a late dma_free returns the pages to the pool they
+ * came from. psl_vivian_dctx_free() queues like psl_vivian_dma_free() while
+ * the owning binding is being removed; with dev_visible (Vivian may still
+ * hold the address) on a bound device whose link is up, psl_vivian_pci
+ * adopts the buffer: it frees it at the PCI remove (after MSI and BME are
+ * off) unless psl_vivian_dctx_reclaim() hands it back first (a buffer of
+ * exactly size, contents undefined; NULL if none). All process context.
+ */
+struct psl_vivian_dctx;
+struct psl_vivian_dctx *psl_vivian_dctx_get(struct psl_vivian *v);
+void psl_vivian_dctx_put(struct psl_vivian_dctx *d);
+struct device *psl_vivian_dctx_dev(struct psl_vivian_dctx *d);
+void psl_vivian_dctx_free(struct psl_vivian_dctx *d, size_t size, void *cpu,
+			  dma_addr_t dma, bool dev_visible);
+void *psl_vivian_dctx_reclaim(struct psl_vivian_dctx *d, size_t size,
+			      dma_addr_t *dma);
+/*
+ * Vivian address -> physical address in the BAR through the 9 reference
+ * iATU windows, for a user mapping of len bytes starting at the page of va:
+ * the whole range must lie inside one window. 0 or -ENOMEM.
+ */
+int psl_vivian_v2phys(struct psl_vivian *v, u64 va, size_t len,
+		      phys_addr_t *phys);
+
+/*
+ * Bus mastering (device-spec 1.1: the device's link is up <=> Memory, BME and
+ * MSI enable). A child that handed DMA addresses to Vivian (ring buffer,
+ * vrings, LiteQueue buffers) and goes away while the PCI device stays bound
+ * calls psl_vivian_dma_quiesce() before it frees that memory: BME off, the
+ * endpoint can no longer DMA into it (for the device model this ends the link
+ * cycle and its protocol state). psl_vivian_dma_resume() (called by the next
+ * probe of that child) switches BME back on: a new link cycle, so the
+ * handshake and 0xa55 run again. Both are no-ops when nothing changes.
+ */
+void psl_vivian_dma_quiesce(struct psl_vivian *v);
+void psl_vivian_dma_resume(struct psl_vivian *v);
 
 /* ------------------------------------------------- stall and events */
 /* Any context. */
@@ -216,10 +265,15 @@ void psl_vivian_unregister_provider(struct psl_vivian *v,
 				    void *provider);
 /*
  * Provider in slot for consumer dev: ERR_PTR(-ENODEV) without psl_vivian,
- * ERR_PTR(-EPROBE_DEFER) while the slot is empty. Adds the device link.
+ * ERR_PTR(-EPROBE_DEFER) while the slot is empty. Adds the device link
+ * (probe path). psl_vivian_peek_provider() only looks the slot up (no device
+ * link, no driver-core locks): for hot paths of a consumer that already got
+ * the provider in its probe, so its link exists while it is bound.
  */
 void *psl_vivian_get_provider(struct device *consumer,
 			      enum psl_vivian_provider slot);
+void *psl_vivian_peek_provider(struct device *consumer,
+			       enum psl_vivian_provider slot);
 
 static inline struct psl_vivian_mbox *
 psl_vivian_get_mbox(struct auxiliary_device *adev)

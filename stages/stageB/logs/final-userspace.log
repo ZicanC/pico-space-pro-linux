@@ -1,0 +1,53 @@
+# run-all.sh step userspace 2026-12-11T13:07:34Z force=1
+pico-copro copy: 19 files match SOURCE.txt and origin
+[13:07:35] building userspace (PICO_PATCHES=0, selftest=1) -> out/userspace, log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-userspace-build.log
+  raw| 307   +++ exited with 4 +++
+strace-norm: 6 raw lines -> 2 lines; dropped exit/signal=1, dropped other fd=4, kept=1
+ok: strace-norm on a real trace
+  norm| == T0
+  norm| openat("/sys/class/literpc/", 0x84800) = -1 ENOENT
+strace-norm self-test: OK (31 raw lines -> 23 normalised lines; stats dropped ENOENT endpoint open (mdev timing)=2, dropped exit/signal=1, dropped mmap (anonymous/other)=1, dropped other fd=3, dropped other file=1, dropped ppoll timeout (timing)=1, kept=21)
+ok: strace-norm self-test
+
+=== payloads
+abi: 3 files, 1.1M
+cli: 4 files, 2.0M
+scenario: 13 files, 5.1M
+
+=== BUILDINFO
+gcc=gcc (Debian 14.2.0-19) 14.2.0
+clang=Debian clang version 19.1.7 (3+b1)
+glibc=ldd (Debian GLIBC 2.41-12+deb13u6) 2.41
+strace=strace -- version 6.13
+PICO_PATCHES=0
+patch=0001-literpc-reuse-unopened-endpoint.patch 628b6929029810e8be36f3423a444a5570efb9d2dbb21a215c68bc8bb8ed5177
+patch=0002-literpc-server-no-empty-reply.patch d2431798203ec652e32e4907763219049694d24feaa9e0c92976b307a1045d4f
+23M	/stageb/out/userspace
+
+=== result
+BUILD OK (0 failures)
+[13:07:42] userspace build OK
+[13:07:42] building the bionic root -> out/bionic (self-test 1), log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-bionic-build.log
+OK   programs built (our sources with -Wall -Wextra -Werror)
+OK   root assembled: 21 files
+OK   every DT_NEEDED and PT_INTERP resolves inside the root
+OK   all strong undefined dynamic symbols are defined inside the root
+root: 6040 KiB on disk, 22 files, 6077075 bytes of file data (stock files 5422808, ours 654267)
+root.cpio: 6084608 bytes, gzip -6 2235584 bytes, sha256 b786958e5e4fcd3b
+OK   out/bionic/root and out/bionic/root.cpio written
+OK   out/bionic/payload (run.sh + bionic/): standalone test payload
+OK   out/bionic/payload-scenario = out/userspace/payload/scenario + bionic/ (psl.ut.variant=vendor)
+OK   self-test smoke rc=0
+OK   no linker warnings
+OK   self-test driver-native (vendor libraries): step1 NULL, exit 4 (no LiteRPC devices, expected)
+OK   driver stdout = only driver lines
+OK   self-test copro-driver (driver.c, vendor libraries): exit 4
+OK   liblog messages complete (no drop record)
+OK   property queries logged by libpslprops.so
+OK   props file: value delivered
+OK   props off: bionic's own function, empty value, smoke passes
+OK   control: without ld.config.txt the linker warns (so the config is in use)
+OK   mounts undone
+bionic root build: PASS
+[13:07:49] bionic root OK
+detail: userspace + bionic root rebuilt; 5/9 rebuilt binaries byte-identical to the frozen payload (different: bin/copro-cli bin/test_host bin/driver-native-static lib/libpicocopro.so)

@@ -3,30 +3,45 @@
  * Vivian endpoint model: PL320 IPCM channel registers, register-mode
  * transfers, tx-ack MSIs and the domain-4 send queues
  * (docs/device-spec.md sections 5.1-5.5).
- * Owner next phase: CORE. Status: STUB (accesses logged raw, read 0; no
- * PLC I/O regions registered; vivian_mbox_post returns -ENOSYS).
+ * Owner: CORE. Status: IMPLEMENTED.
  *
- * Register blocks: domain 4 = BAR0 0x8000-0x8fff (routed here by vivian-ep);
- * domains 1/2/3/5 = V:0x4000_0000 / 0x4061_3000 / 0x4080_0000 / 0x4080_1000,
+ * Register blocks: domain 4 = BAR0 0x8000-0x8fff (routed here by vivian-ep,
+ * space "mbx"); domains 1/2/3/5 = V:0x4000_0000 / 0x4061_3000 /
+ * 0x4080_0000 / 0x4080_1000 (spaces plc.scp / plc.a55 / plc.sh0 / plc.sh1),
  * I/O regions created here and registered with vivian_vspace_add_io().
- * Channel c at block + c*0x40: +0x00..0x1c store, +0x20 SEND, +0x24 DR0..DR6.
+ * Channel c at block + c*0x40: +0x00..0x1c store, +0x20 SEND, +0x24 DR0..DR6;
+ * offsets past the last channel: store. All registers reset to 0, read back
+ * the current value, reads have no side effect. Every AP access is logged
+ * "A ipc.d<d>c<c> R|W <space>+0x<off> <size> <val> sym=c<c>.<REG>" (c =
+ * off / 0x40 even past the channel count).
  *
  * AP->V (domains 1/2/3/5), SEND write v:
  *   v = 0  store; remember "SEND=0 seen" for the channel; for (2,c<=2) call
  *          vivian_ipc_ap_send0()
- *   v = 1  memory-mode doorbell iff SEND=0 was seen since the last doorbell
- *          and vivian_ipc_ring_known(): vivian_ipc_ap_mem_doorbell(), SEND
- *          unchanged, no tx-ack. Otherwise register mode: message = DR0..DR6
- *          (n = DRs written since the last doorbell), SEND := 2, tx-ack MSI
- *          (domain 1: 26+c, 2: 20+c, 3: 23+c; domain 5: none) through
- *          vivian_msi() inside the MMIO callback, then vivian_ipc_ap_message().
- *          With ipc-stall on: nothing but "E ipc-stalled".
- *   other  store, "X ipc-unexpected-send"
+ *   v = 1  memory-mode doorbell iff domain 2, c <= 2, SEND=0 was seen since
+ *          the last doorbell and vivian_ipc_ring_known():
+ *          vivian_ipc_ap_mem_doorbell(), SEND unchanged, no tx-ack.
+ *          Otherwise register mode: message = DR0..DR6 with n = highest DR
+ *          written since the last doorbell + 1 (words >= n passed as 0),
+ *          SEND := 2, tx-ack MSI (domain 1: 26+c, 2: 20+c, 3: 23+c; domain 5:
+ *          none) through vivian_msi() inside the MMIO callback, then
+ *          vivian_ipc_ap_message().
+ *          With ipc-stall on: SEND stays 1, no MSI, no delivery, only
+ *          "S ipc.d<d>c<c> ipc-stalled d= c=".
+ *   other  store, "X ipc.d<d>c<c> ipc-unexpected-send d= c= v="
  * V->AP (domain 4): FIFO per channel (depth 64); one message in flight:
- *   DR0..DR6 := words (unused 0), SEND := 1, vivian_msi(11 + c), log
- *   "S <stream> ipc-rx d=4 c= mode=reg w=[..]"; the next message only after
- *   the AP wrote SEND = 2 ("S ... ipc-ack d=4 c="); >1 s waiting -> one
- *   "X ipc-rx-stuck". AP SEND=2 with nothing in flight -> ipc-ack spurious=1.
+ *   DR0..DR6 := words (unused 0), SEND := 1, log
+ *   "S <stream> ipc-rx d=4 c= mode=reg w=[..]" (stream lipc.0x<id> for c >= 1,
+ *   ipc.d4c0 for c = 0), vivian_msi(11 + c); the next message only after the
+ *   AP wrote SEND = 2 ("S ipc.d4c<c> ipc-ack d=4 c="); >1 s waiting -> one
+ *   "X ipc.d4c<c> ipc-rx-stuck d=4 c=". AP SEND=2 with nothing in flight ->
+ *   "S ipc.d4c<c> ipc-ack d=4 c= spurious=1". Other AP values: store only.
+ *   Messages are sent only while the link is UP (held while SUSPENDED,
+ *   dropped at link down).
+ * Link down (spec 1.1): FIFOs and in-flight state dropped; AP->V channels
+ * forget their DR bitmap and SEND=0 flag, and a SEND left at 1 by a memory-
+ * mode doorbell is cleared to 0 (choice: otherwise the AP's first register-
+ * mode send of the next cycle would find the channel busy).
  */
 
 #ifndef HW_MISC_VIVIAN_MBOX_H

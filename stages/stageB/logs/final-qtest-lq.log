@@ -1,0 +1,177 @@
+######## run 1
+   (mocks in this build: none)
+  PASS  hooks produce create-queue ap-queue pose lq-reply-len registered
+== reset state: COPRO table with the pre-built TestQueue
+  PASS  S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+  PASS  table entry 0 = {TestQueue, 0x40, 8, V:0x2_13c0_2000}
+  PASS  TestQueue wr_idx = 3
+  PASS  entry 1 empty
+  PASS  AP reads of the table are not logged as A lines
+== create-queue hook
+  PASS  create-queue MyQ 64 4 -> ok
+  PASS    entry 1 = {MyQ, 64, 4, 0x2_13c0_3000} (page after TestQueue)
+  PASS    wr_idx 3
+  PASS  create-queue Big 1024 1024 -> ok (4 KiB-rounded 0x100040 -> 0x101000)
+  PASS  create-queue Huge 4096 1024 (4 MiB) -> full
+  PASS  create-queue Z 0 4 -> invalid
+  PASS  create-queue with a 32-char name -> invalid
+  PASS  create-queue missing args -> unknown
+  PASS  create-queue MyQ 64 4 again -> ok (reuse=1)
+== AP table writes (ioctl 0x6c03 clears an entry)
+  PASS  48 zero bytes -> six 8-byte writes logged 'A lq W lqtbl+0x30 8 0x0000000000000000 sym=e1.name' ...
+  PASS  AP reads counted (B lq lqtbl-reads before the first write)
+  PASS  S lq lq op=destroy name=MyQ idx=0x1 by=ap
+  PASS  no X for zero writes
+  PASS  produce MyQ 1 while cleared -> no-queue
+  PASS  create-queue MyQ 64 4 -> ok, entry rewritten in place (same buffer, wr 3)
+  PASS  non-zero AP write -> X lq lqtbl-write idx=0x5 (once)
+== produce hook (copro-sim pattern, overrun)
+  PASS  produce TestQueue 5 -> 'ok 5'
+  PASS  slot 3 = seq 0 pattern (byte i = i, u32 seq @0x10)
+  PASS  slot 4 = seq 1 (byte i = 7 + i)
+  PASS  wr_idx 3 + 5 = 0 (mod 8)
+  PASS  S lq lq op=produce name=TestQueue n=0x5 seq=0x0 wr=0x0
+  PASS  produce TestQueue 1000003 -> ok (only the last 8 slots written)
+  PASS    wr = (0 + 1000003) % 8 = 3
+  PASS    slot 2 holds the newest element (seq 1000007)
+  PASS  produce Big 0 -> 'ok 0'
+== AP instance (msg_id 0x22231308, spec 13.3)
+  PASS  ap-queue before any AP instance -> no-instance
+  PASS  x-ipc-a2v 2 2 {0x22231308, lo, hi, 0x400, 0x00800020} -> ok
+  PASS  S lq lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+  PASS  reply on (4,2): {0x22231308, 0, 0, 0, 0x10000021}
+  PASS  AP retry -> answered again with an identical line (idempotent)
+== ap-queue hook (queue inside the AP buffer, via DMA)
+  PASS  ap-queue ApQ 64 8 -> ok
+  PASS  AP table entry 0 = {ApQ, 64, 8, apbuf + 0x2000}
+  PASS  AP queue wr_idx = 3
+  PASS    logged addr=ap:lqbuf+0x2000
+  PASS  ap-queue Ap2 4096 8 -> ok, next page-aligned slot
+  PASS  produce ApQ 2 -> 'ok 2' (AP queue through DMA)
+  PASS    slot 3 = seq 0 pattern, wr_idx 5
+  PASS  ap-queue too large -> full
+== lq-reply-len
+  PASS  lq-reply-len 4 -> ok
+  PASS    next reply has 1 word (msg_id only), n=0x1
+  PASS    only for one reply (back to 5 words)
+  PASS  lq-reply-len 29 -> 7 words + X lq-reply-len (IPC carries at most 28 bytes)
+  PASS  lq-reply-len 0 -> unknown
+  PASS  short request (3 words) -> X lq-ap-short, still answered
+== link down drops the AP instance, keeps the COPRO table
+  PASS  S lq lq op=ap-instance-drop why=link
+  PASS  ap-queue after link down -> no-instance
+  PASS  produce ApQ 1 -> no-queue (AP queues gone)
+  PASS  COPRO TestQueue still there
+  PASS  request injected while the link is down: ignored (X lq-ap-link-down), no instance
+== SlamDataQueue pose producer (off by default, spec 13.5)
+  PASS  START with pose-producer=off: nothing produced in 50 ms
+  PASS  pose on -> ok
+  PASS    B lq pose op=start
+  PASS  100 Hz: 3 elements after 35 ms (wr 3 -> 6)
+  PASS  elements: seq, V clock (+1e12), ts = v - 2 ms, trajectory, status/confidence, pose2, kinematics
+  PASS  pose off -> producer stops
+  PASS    no element after pose off
+  PASS  link down pauses the producer
+  PASS  link up resumes it
+  PASS  STOP stops it
+  PASS  AP clearing the SlamDataQueue entry stops it
+== system reset: table emptied, TestQueue re-created
+  PASS  entry 1 empty after reset
+  PASS  entry 0 = TestQueue, wr 3
+  PASS  old queue contents zeroed
+== table page through the iATU fallback MMIO (unaligned window 8)
+  PASS  entry 0 read through the fallback = TestQueue
+  PASS  write through the fallback logged (sym=e9.e_sz)
+######## run 1: transcript sha256 07dd1dce3fe14b5ce51c8dca3dfd70d8dbd064c33cc9a543e2463857177f2219
+######## run 2
+   (mocks in this build: none)
+  PASS  hooks produce create-queue ap-queue pose lq-reply-len registered
+== reset state: COPRO table with the pre-built TestQueue
+  PASS  S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+  PASS  table entry 0 = {TestQueue, 0x40, 8, V:0x2_13c0_2000}
+  PASS  TestQueue wr_idx = 3
+  PASS  entry 1 empty
+  PASS  AP reads of the table are not logged as A lines
+== create-queue hook
+  PASS  create-queue MyQ 64 4 -> ok
+  PASS    entry 1 = {MyQ, 64, 4, 0x2_13c0_3000} (page after TestQueue)
+  PASS    wr_idx 3
+  PASS  create-queue Big 1024 1024 -> ok (4 KiB-rounded 0x100040 -> 0x101000)
+  PASS  create-queue Huge 4096 1024 (4 MiB) -> full
+  PASS  create-queue Z 0 4 -> invalid
+  PASS  create-queue with a 32-char name -> invalid
+  PASS  create-queue missing args -> unknown
+  PASS  create-queue MyQ 64 4 again -> ok (reuse=1)
+== AP table writes (ioctl 0x6c03 clears an entry)
+  PASS  48 zero bytes -> six 8-byte writes logged 'A lq W lqtbl+0x30 8 0x0000000000000000 sym=e1.name' ...
+  PASS  AP reads counted (B lq lqtbl-reads before the first write)
+  PASS  S lq lq op=destroy name=MyQ idx=0x1 by=ap
+  PASS  no X for zero writes
+  PASS  produce MyQ 1 while cleared -> no-queue
+  PASS  create-queue MyQ 64 4 -> ok, entry rewritten in place (same buffer, wr 3)
+  PASS  non-zero AP write -> X lq lqtbl-write idx=0x5 (once)
+== produce hook (copro-sim pattern, overrun)
+  PASS  produce TestQueue 5 -> 'ok 5'
+  PASS  slot 3 = seq 0 pattern (byte i = i, u32 seq @0x10)
+  PASS  slot 4 = seq 1 (byte i = 7 + i)
+  PASS  wr_idx 3 + 5 = 0 (mod 8)
+  PASS  S lq lq op=produce name=TestQueue n=0x5 seq=0x0 wr=0x0
+  PASS  produce TestQueue 1000003 -> ok (only the last 8 slots written)
+  PASS    wr = (0 + 1000003) % 8 = 3
+  PASS    slot 2 holds the newest element (seq 1000007)
+  PASS  produce Big 0 -> 'ok 0'
+== AP instance (msg_id 0x22231308, spec 13.3)
+  PASS  ap-queue before any AP instance -> no-instance
+  PASS  x-ipc-a2v 2 2 {0x22231308, lo, hi, 0x400, 0x00800020} -> ok
+  PASS  S lq lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+  PASS  reply on (4,2): {0x22231308, 0, 0, 0, 0x10000021}
+  PASS  AP retry -> answered again with an identical line (idempotent)
+== ap-queue hook (queue inside the AP buffer, via DMA)
+  PASS  ap-queue ApQ 64 8 -> ok
+  PASS  AP table entry 0 = {ApQ, 64, 8, apbuf + 0x2000}
+  PASS  AP queue wr_idx = 3
+  PASS    logged addr=ap:lqbuf+0x2000
+  PASS  ap-queue Ap2 4096 8 -> ok, next page-aligned slot
+  PASS  produce ApQ 2 -> 'ok 2' (AP queue through DMA)
+  PASS    slot 3 = seq 0 pattern, wr_idx 5
+  PASS  ap-queue too large -> full
+== lq-reply-len
+  PASS  lq-reply-len 4 -> ok
+  PASS    next reply has 1 word (msg_id only), n=0x1
+  PASS    only for one reply (back to 5 words)
+  PASS  lq-reply-len 29 -> 7 words + X lq-reply-len (IPC carries at most 28 bytes)
+  PASS  lq-reply-len 0 -> unknown
+  PASS  short request (3 words) -> X lq-ap-short, still answered
+== link down drops the AP instance, keeps the COPRO table
+  PASS  S lq lq op=ap-instance-drop why=link
+  PASS  ap-queue after link down -> no-instance
+  PASS  produce ApQ 1 -> no-queue (AP queues gone)
+  PASS  COPRO TestQueue still there
+  PASS  request injected while the link is down: ignored (X lq-ap-link-down), no instance
+== SlamDataQueue pose producer (off by default, spec 13.5)
+  PASS  START with pose-producer=off: nothing produced in 50 ms
+  PASS  pose on -> ok
+  PASS    B lq pose op=start
+  PASS  100 Hz: 3 elements after 35 ms (wr 3 -> 6)
+  PASS  elements: seq, V clock (+1e12), ts = v - 2 ms, trajectory, status/confidence, pose2, kinematics
+  PASS  pose off -> producer stops
+  PASS    no element after pose off
+  PASS  link down pauses the producer
+  PASS  link up resumes it
+  PASS  STOP stops it
+  PASS  AP clearing the SlamDataQueue entry stops it
+== system reset: table emptied, TestQueue re-created
+  PASS  entry 1 empty after reset
+  PASS  entry 0 = TestQueue, wr 3
+  PASS  old queue contents zeroed
+== table page through the iATU fallback MMIO (unaligned window 8)
+  PASS  entry 0 read through the fallback = TestQueue
+  PASS  write through the fallback logged (sym=e9.e_sz)
+######## run 2: transcript sha256 07dd1dce3fe14b5ce51c8dca3dfd70d8dbd064c33cc9a543e2463857177f2219
+  PASS  two identical runs give byte-identical transcripts
+== property pose-producer=on, slam-rate-hz=1000 (separate instance)
+  PASS  no START yet: no element
+  PASS  START + pose-producer=on at 1 kHz: 5 elements in 5 ms
+qtest-vivian-lq: 145/145 checks passed
+qtest-vivian-lq: PASS
+rc=0

@@ -1,0 +1,472 @@
+# o2-check mutations 2026-12-11T12:13:39Z  S=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu
+# tdiff 20092214fbda0754  compare.sh 84bf850e0653d81d  tdiff-allow 2785c1fb23a5eff8
+=== case base-ab (a-b; expect PASS): control: unmodified a-b (a 25 / b 24 batching info)
+  transcript: unchanged copy
+  compare.sh (matrix verdict, batch tol): rc=0 PASS
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=0 IDENTICAL
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: count vq0 kick q=0: a 25, b 24 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    count vq0 kick q=0: a 26, b 25 - within the batching tolerance 2 (info)
+  summary:  transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+  RESULT: as expected (PASS)
+=== case base-bc (b-c; expect PASS): control: unmodified b-c
+  transcript: unchanged copy
+  compare.sh (matrix verdict, batch tol): rc=0 PASS
+  compare.sh --strict:                   rc=0 PASS
+  tdiff --no-cut --batch-tolerance:      rc=0 IDENTICAL
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+  summary:  transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+  RESULT: as expected (PASS)
+=== case msg-vq1kick (a-b; expect FAIL): per-message: one vq1 kick missing (25 -> 24)
+  mutate: del:^S vq1 kick q=1$:1: deleted 1 line(s) matching '^S vq1 kick q=1$' (25 available before __END__)
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: count vq0 kick q=0: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: --- count vq1 kick q=1: a 25, b 24
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    count vq0 kick q=0: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    --- count vq1 kick q=1: a 25, b 24
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+  RESULT: as expected (FAIL)
+=== case msg-kickword2 (a-b; expect FAIL): per-message: one (2,0) kick word 0x2 missing
+  mutate: del:^S ipc\.d2c0 ipc-tx .*w=\[0x2\]$:1: deleted 1 line(s) matching '^S ipc\\.d2c0 ipc-tx .*w=\\[0x2\\]$' (25 available before __END__)
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: count vq0 kick q=0: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: --- count ipc.d2c0 kick-word w=[0x2]: a 25, b 24
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    count vq0 kick q=0: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    --- count ipc.d2c0 kick-word w=[0x2]: a 25, b 24
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+  RESULT: as expected (FAIL)
+=== case msg-vq1kick-pair (a-b; expect FAIL): per-message: vq1 kick and its kick word 0x2 missing
+  mutate: del:^S vq1 kick q=1$:1: deleted 1 line(s) matching '^S vq1 kick q=1$' (25 available before __END__)
+  mutate: del:^S ipc\.d2c0 ipc-tx .*w=\[0x2\]$:1: deleted 1 line(s) matching '^S ipc\\.d2c0 ipc-tx .*w=\\[0x2\\]$' (25 available before __END__)
+  transcript: mutated (2 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (2 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: count vq0 kick q=0: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: --- count ipc.d2c0 kick-word w=[0x2]: a 25, b 24
+  semantic: --- count vq1 kick q=1: a 25, b 24
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    count vq0 kick q=0: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    --- count ipc.d2c0 kick-word w=[0x2]: a 25, b 24
+  uncut:    --- count vq1 kick q=1: a 25, b 24
+  summary:  transcript       DIFFERENT (2 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+  RESULT: as expected (FAIL)
+=== case msg-ipcack-ab (a-b; expect FAIL): per-message: one (4,2) ipc-ack missing on b (a 3 / b 1: delta 2, allow entry wants exactly 1/cycle)
+  mutate: del:^S ipc\.d4c2 ipc-ack d=4 c=2$:1: deleted 1 line(s) matching '^S ipc\\.d4c2 ipc-ack d=4 c=2$' (2 available before __END__)
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: count vq0 kick q=0: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: --- count ipc.d4c2 ipc-ack: a 3, b 1
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    count vq0 kick q=0: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    --- count ipc.d4c2 ipc-ack: a 3, b 1
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+  RESULT: as expected (FAIL)
+=== case msg-ipcack-bc-plus (b-c; expect FAIL): per-message: one extra (4,2) ipc-ack on c (second side higher: no allow entry)
+  mutate: dup:^S ipc\.d4c2 ipc-ack d=4 c=2$:1: inserted 1 copies of line 237: 235 S ipc.d4c2 ipc-ack d=4 c=2
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: --- count ipc.d4c2 ipc-ack: a 2, b 3
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    --- count ipc.d4c2 ipc-ack: a 2, b 3
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+  RESULT: as expected (FAIL)
+=== case msg-msi22-bc-plus (b-c; expect FAIL): per-message: one extra tx-ack MSI 22 on c
+  mutate: dup:^D pci msi v=22$:1: inserted 1 copies of line 246: 244 D pci msi v=22
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: --- count pci msi v=22: a 1, b 2
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    --- count pci msi v=22: a 1, b 2
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+  RESULT: as expected (FAIL)
+=== case msg-vq1kick-bc (b-c; expect FAIL): per-message: one vq1 kick missing on c
+  mutate: del:^S vq1 kick q=1$:1: deleted 1 line(s) matching '^S vq1 kick q=1$' (25 available before __END__)
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: --- count vq1 kick q=1: a 25, b 24
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    --- count vq1 kick q=1: a 25, b 24
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+  RESULT: as expected (FAIL)
+=== case msg-kickword2-bc (b-c; expect FAIL): per-message: one extra (2,0) kick word 0x2 on c
+  mutate: dup:^S ipc\.d2c0 ipc-tx .*w=\[0x2\]$:1: inserted 1 copies of line 356: 354 S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x2]
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: --- count ipc.d2c0 kick-word w=[0x2]: a 25, b 26
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    --- count ipc.d2c0 kick-word w=[0x2]: a 25, b 26
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+  RESULT: as expected (FAIL)
+=== case scope-ipcack-bc (b-c; expect PASS): PRE-EXISTING allow-list scope (not O-2): c misses one (4,2) ipc-ack; the D6 entry side=a delta=1/cycle applies to b as the first side of b-c
+  mutate: del:^S ipc\.d4c2 ipc-ack d=4 c=2$:1: deleted 1 line(s) matching '^S ipc\\.d4c2 ipc-ack d=4 c=2$' (2 available before __END__)
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=0 PASS
+  compare.sh --strict:                   rc=0 PASS
+  tdiff --no-cut --batch-tolerance:      rc=0 IDENTICAL
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c2 ipc-ack: a 2, b 1 - allowed (allow-list line 50)
+  semantic: count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c2 ipc-ack: a 2, b 1 - allowed (allow-list line 50)
+  uncut:    count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+  summary:  transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+  RESULT: as expected (PASS)
+=== case scope-msi22-bc (b-c; expect PASS): PRE-EXISTING allow-list scope (not O-2): c misses its tx-ack MSI 22; the D6 entry side=a delta=1/cycle applies to b as the first side of b-c
+  mutate: del:^D pci msi v=22$:1: deleted 1 line(s) matching '^D pci msi v=22$' (1 available before __END__)
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=0 PASS
+  compare.sh --strict:                   rc=0 PASS
+  tdiff --no-cut --batch-tolerance:      rc=0 IDENTICAL
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: count pci msi v=22: a 1, b 0 - allowed (allow-list line 49)
+  semantic: count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    count pci msi v=22: a 1, b 0 - allowed (allow-list line 49)
+  uncut:    count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+  summary:  transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+  RESULT: as expected (PASS)
+=== case msg-msi22-a (a-b; expect FAIL): per-message: MSI 22 missing on b where a already has the allowed +1/cycle (delta 2 != 1)
+  mutate: del:^D pci msi v=22$:1: deleted 1 line(s) matching '^D pci msi v=22$' (1 available before __END__)
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count vq0 kick q=0: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: --- count pci msi v=22: a 2, b 0
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count vq0 kick q=0: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    --- count pci msi v=22: a 2, b 0
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+  RESULT: as expected (FAIL)
+=== case msg-msi13 (a-b; expect FAIL): per-message: one MSI 13 missing
+  mutate: del:^D pci msi v=13$:1: deleted 1 line(s) matching '^D pci msi v=13$' (4 available before __END__)
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: count vq0 kick q=0: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: --- count pci msi v=13: a 4, b 3
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    count vq0 kick q=0: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    --- count pci msi v=13: a 4, b 3
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+  RESULT: as expected (FAIL)
+=== case buf-vq0used (a-b; expect FAIL): per-buffer: one vq0 vq-used missing (24 -> 23)
+  mutate: del:^D vq0 vq-used q=0 :1: deleted 1 line(s) matching '^D vq0 vq-used q=0 ' (24 available before __END__)
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: count vq0 kick q=0: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: --- count vq0 vq-used q=0: a 24, b 23
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    count vq0 kick q=0: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    --- count vq0 vq-used q=0: a 25, b 24
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+  RESULT: as expected (FAIL)
+=== case buf-vq1used (b-c; expect FAIL): per-buffer: one vq1 vq-used missing on c
+  mutate: del:^D vq1 vq-used q=1 :1: deleted 1 line(s) matching '^D vq1 vq-used q=1 ' (24 available before __END__)
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: --- count vq1 vq-used q=1: a 24, b 23
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    --- count vq1 vq-used q=1: a 25, b 24
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+  RESULT: as expected (FAIL)
+=== case buf-vq0used-plus (b-c; expect FAIL): per-buffer: one extra vq0 vq-used on c
+  mutate: dup:^D vq0 vq-used q=0 :1: inserted 1 copies of line 361: 359 D vq0 vq-used q=0 head=0x0 buf=ap:rpmsgbuf[0] len=0x400
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: --- count vq0 vq-used q=0: a 24, b 25
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    --- count vq0 vq-used q=0: a 25, b 26
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+  RESULT: as expected (FAIL)
+=== case bat-kick+10 (a-b; expect FAIL): batching class far beyond 5 %: vq0 kick b 24 -> 34 (a 25, +36 %)
+  mutate: dup:^S vq0 kick q=0$:10: inserted 10 copies of line 352: 350 S vq0 kick q=0
+  transcript: mutated (10 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: --- count vq0 kick q=0: a 25, b 34 [batching class, beyond the tolerance 2]
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    --- count vq0 kick q=0: a 26, b 35 [batching class, beyond the tolerance 2]
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  1 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24
+  RESULT: as expected (FAIL)
+=== case bat-kick-6 (a-b; expect FAIL): batching class: 6 more vq0 kicks + kick words missing (b 18, a 25, -28 %)
+  mutate: del:^S vq0 kick q=0$:6: deleted 6 line(s) matching '^S vq0 kick q=0$' (24 available before __END__)
+  mutate: del:^S ipc\.d2c0 ipc-tx .*w=\[0x1\]$:6: deleted 6 line(s) matching '^S ipc\\.d2c0 ipc-tx .*w=\\[0x1\\]$' (24 available before __END__)
+  transcript: mutated (12 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (2 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: --- count ipc.d2c0 kick-word w=[0x1]: a 25, b 18 [batching class, beyond the tolerance 2]
+  semantic: --- count vq0 kick q=0: a 25, b 18 [batching class, beyond the tolerance 2]
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    --- count ipc.d2c0 kick-word w=[0x1]: a 26, b 19 [batching class, beyond the tolerance 2]
+  uncut:    --- count vq0 kick q=0: a 26, b 19 [batching class, beyond the tolerance 2]
+  summary:  transcript       DIFFERENT (2 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  RESULT: as expected (FAIL)
+=== case bat-kick-edge2 (a-b; expect PASS): boundary: b 23 vs a 25 = delta 2 = max(1, ceil(5 % x 25)) -> tolerated by the documented rule
+  mutate: del:^S vq0 kick q=0$:1: deleted 1 line(s) matching '^S vq0 kick q=0$' (24 available before __END__)
+  transcript: mutated (1 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=0 PASS
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=0 IDENTICAL
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: count vq0 kick q=0: a 25, b 23 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    count vq0 kick q=0: a 26, b 24 - within the batching tolerance 2 (info)
+  summary:  transcript       IDENTICAL (streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 23
+  RESULT: as expected (PASS)
+=== case bat-kick-edge3 (a-b; expect FAIL): boundary: b 22 vs a 25 = delta 3 > 2
+  mutate: del:^S vq0 kick q=0$:2: deleted 2 line(s) matching '^S vq0 kick q=0$' (24 available before __END__)
+  transcript: mutated (2 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: --- count vq0 kick q=0: a 25, b 22 [batching class, beyond the tolerance 2]
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    --- count vq0 kick q=0: a 26, b 23 [batching class, beyond the tolerance 2]
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  1 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24
+  RESULT: as expected (FAIL)
+=== case bat-msi11+30 (a-b; expect FAIL): batching class: MSI 11 b 25 -> 55 (+120 %)
+  mutate: dup:^D pci msi v=11$:30: inserted 30 copies of line 271: 269 D pci msi v=11
+  transcript: mutated (30 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: count vq0 kick q=0: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: --- count pci msi v=11: a 25, b 55 [batching class, beyond the tolerance 2]
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    count vq0 kick q=0: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    --- count pci msi v=11: a 26, b 56 [batching class, beyond the tolerance 2]
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+  RESULT: as expected (FAIL)
+=== case bat-msi11-5 (b-c; expect FAIL): batching class: MSI 11 c 25 -> 20 (-20 %)
+  mutate: del:^D pci msi v=11$:5: deleted 5 line(s) matching '^D pci msi v=11$' (25 available before __END__)
+  transcript: mutated (5 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: --- count pci msi v=11: a 25, b 20 [batching class, beyond the tolerance 2]
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    --- count pci msi v=11: a 26, b 21 [batching class, beyond the tolerance 2]
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+  RESULT: as expected (FAIL)
+=== case bat-notify0 (a-b; expect FAIL): batching class, zero side: every vq0 notify removed on b
+  mutate: delall:^D vq0 notify q=0$: deleted 24 line(s) matching '^D vq0 notify q=0$' (24 available before __END__)
+  transcript: mutated (24 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  semantic: count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  semantic: count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  semantic: count vq0 kick q=0: a 25, b 24 - within the batching tolerance 2 (info)
+  semantic: --- count vq0 notify q=0: a 24, b 0 [batching class, but 0 on one side: not tolerated]
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    count ipc.d4c0 ipc-ack spurious: a 1, b 0 - allowed (allow-list line 53)
+  uncut:    count ipc.d4c2 ipc-ack: a 3, b 2 - allowed (allow-list line 50)
+  uncut:    count pci msi v=22: a 2, b 1 - allowed (allow-list line 49)
+  uncut:    count vq0 kick q=0: a 26, b 25 - within the batching tolerance 2 (info)
+  uncut:    --- count vq0 notify q=0: a 25, b 1 [batching class, beyond the tolerance 2]
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 25 / b 24; vq0 kick q=0 a 25 / b 24
+  RESULT: as expected (FAIL)
+=== case bat-notifyword+12 (b-c; expect FAIL): batching class: (4,0) notify word 0x1 c 24 -> 36 (+50 %)
+  mutate: dup:^S ipc\.d4c0 ipc-rx d=4 c=0 mode=mem w=\[0x1\]$:12: inserted 12 copies of line 363: 361 S ipc.d4c0 ipc-rx d=4 c=0 mode=mem w=[0x1]
+  transcript: mutated (12 line(s) differ)
+  compare.sh (matrix verdict, batch tol): rc=1 FAIL
+  compare.sh --strict:                   rc=1 FAIL
+  tdiff --no-cut --batch-tolerance:      rc=1 DIFFERENT (1 difference(s))
+  compare.sh --exact-counts (control):   rc=1 FAIL
+  semantic: count ipc.d2c0 kick-word w=[0x1]: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: count vq0 kick q=0: a 24, b 25 - within the batching tolerance 2 (info)
+  semantic: --- count ipc.d4c0 notify-word w=[0x1]: a 24, b 36 [batching class, beyond the tolerance 2]
+  uncut:    count ipc.d2c0 kick-word w=[0x1]: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    count vq0 kick q=0: a 25, b 26 - within the batching tolerance 2 (info)
+  uncut:    --- count ipc.d4c0 notify-word w=[0x1]: a 25, b 37 [batching class, beyond the tolerance 2]
+  summary:  transcript       DIFFERENT (1 difference(s); streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+  summary:  batching (info)  2 tolerated: ipc.d2c0 kick-word w=[0x1] a 24 / b 25; vq0 kick q=0 a 24 / b 25
+  RESULT: as expected (FAIL)
+RESULT: 25/25 cases as expected, 0 unexpected

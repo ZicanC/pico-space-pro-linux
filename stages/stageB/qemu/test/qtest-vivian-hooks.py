@@ -26,7 +26,7 @@ import qtestlib as ql  # noqa: E402
 
 ql.ensure_container(__file__)
 
-OUT = "/stageb/out/p1-dm-core"
+OUT = "/stageb/out/p3/a/qtest"   # P3 qtest owner ref-a (was out/p1-dm-core)
 SCENARIO = f"{OUT}/qtest-hooks.scenario"
 BAD_SCENARIO = f"{OUT}/qtest-hooks-bad.scenario"
 CORE_WORDS = {"echo", "help", "msi-test", "link-down", "link-up", "ipc-stall", "heartbeat",
@@ -119,8 +119,12 @@ def run(check, transcript):
         q.clock_set(2150 * ql.MS)
         q.writel(q.mbox_addr(1, 1, "DR0"), 0x10630F02)
         q.writel(q.mbox_addr(1, 1, "SEND"), 1)
-        check("scenario 'ipc-stall off' at 2100 ms: doorbell answered (MSI 27)",
-              q.readl(q.mbox_addr(1, 1, "SEND")) == 2 and q.msi_counts() == {27: 1},
+        # P3 (ref-a): at 'ipc-stall off' the swallowed (1,0) doorbell is delivered (MSI 26)
+        check("scenario 'ipc-stall off' at 2100 ms: stalled (1,0) doorbell resumed (MSI 26), "
+              "new (1,1) doorbell answered (MSI 27)",
+              q.readl(q.mbox_addr(1, 0, "SEND")) == 2 and
+              q.readl(q.mbox_addr(1, 1, "SEND")) == 2 and q.msi_counts() == {26: 1, 27: 1} and
+              bool(q.events(cls="S", stream="ipc.d1c0", event="ipc-stall-resume")),
               str(q.msi_counts()))
         hb = []
         for t in (12200, 22200, 32200, 42200):

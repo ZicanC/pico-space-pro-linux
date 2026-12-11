@@ -66,7 +66,7 @@ check() {
   rm -rf "$t"
 
   # 安装脚本：用桩函数代替 systemctl / loginctl / systemd-detect-virt，检查“只在模拟器里做；升级时重做；
-  # 卸载只撤销自己做过的”。真实的 systemctl 见 local/pkgs/tests/runtime-check.sh
+  # 卸载只撤销自己做过的”。这里只检查逻辑；真实 systemd 下的行为要在模拟器里验证
   (
     t=$(mktemp -d)
     en="$t/enabled-units"

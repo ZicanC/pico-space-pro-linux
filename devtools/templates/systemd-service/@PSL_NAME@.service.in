@@ -1,7 +1,7 @@
 # @PSL_NAME@.service - generated from the PSL systemd-service template.
 # CMake's configure_file fills in the bin directory of ExecStart; the package installs this to
 # /usr/lib/systemd/system. Enable: sudo systemctl enable --now @PSL_NAME@.service
-# (psl deploy --pkg does that). Logs: journalctl -u @PSL_NAME@.service (psl logs -u @PSL_NAME@.service)
+# (psl deploy --pkg runs daemon-reload, enable and restart, then checks that the unit is active). Logs: journalctl -u @PSL_NAME@.service (psl logs -u @PSL_NAME@.service)
 [Unit]
 Description=@PSL_NAME@ heartbeat daemon (PSL systemd-service template)
 

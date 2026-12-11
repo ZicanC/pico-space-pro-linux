@@ -3,24 +3,25 @@
 > 范围：给 PICO Space Linux（PSL）这层“Holo Core 式”基础系统写应用、驱动用户态和系统组件的开发者用的工具链。
 > **今天没有真机**：所有工具都必须在 Docker + QEMU 里完整可用；同一套命令将来换成真机目标时不改用法。
 > 本目录只在本地，不提交、不推送、不上传。
+> 本文描述的是**已经实现**的样子（MVP）；“后续”项单独标出。使用说明和验证记录见 README.md。
 
 ## 0. 设计原则
 
 1. **一个前端，多个目标**：所有操作都通过 `psl <子命令>`，操作对象是一个“目标”（target）：现在是模拟器，将来是真机（USB NCM / Wi-Fi 上的 SSH）。部署、运行、日志、调试只依赖“目标能 SSH”，不依赖 QEMU。
 2. **包装，不复制**：镜像构建、rootfs、initramfs、测试内核都调用 `work/stageA` 的现有脚本和产物；pico-copro、copro-sim、monado-pico 的源码在构建时从原目录复制，不在这里另存一份。
-3. **可复现**：SDK = stageA 的锁定 rootfs（178 个包，逐位可复现）+ 同一份锁定同步数据库里解析出来的开发包（`sdk/packages.lock`，带 sha256）。模拟器不改 stageA 产物：qcow2 写时复制层叠在原 ext4 上。
-4. **安全**：刷写、解锁、恢复类命令存在但**硬禁用**（没有开关能打开），不调用 fastboot/adb/edl。模拟器只用开源组件（测试内核、PSL initramfs、由测试内核模块生成的“伪 vendor_boot”），不含任何原厂文件。
-5. **宿主依赖最少**：macOS/Linux 上只要 `python3`（≥3.9，只用标准库）、`docker`、`ssh`。QEMU、工具链、gdb 都在容器里。Docker 一律用只含 `{}` 的 `DOCKER_CONFIG`（不弹钥匙串）。
-6. **逆向产物隔离**：依赖逆向代码（pico-copro、copro-sim、monado-pico）的部分全部放在 `local/` 下，只在本地使用；其余是原创代码，将来可以进公开仓库。
+3. **可复现**：SDK = stageA 的锁定 rootfs（177 个包）+ 同一份锁定同步数据库里解析出来的开发包（`sdk/packages.lock`，带 sha256）。SDK 锁绑定的是 rootfs 的**包集合**，不是 ext4 的字节：包集合不变的 stageA 重建不需要重新锁定或重建 SDK。模拟器不改 stageA 产物：每个实例的 qcow2 写时复制层叠在 stageA ext4 的零拷贝快照（APFS clonefile / Linux reflink）上。
+4. **安全**：刷写、解锁、恢复类命令存在但**硬禁用**（没有开关能打开），不调用 fastboot/adb/edl。模拟器只用开源组件（测试内核、PSL initramfs、由测试内核模块生成的“伪 vendor_boot”），不含任何原厂文件。会删除目标上目录的操作（`psl deploy` 整体替换部署目录）有一份统一的路径规则，拒绝家目录、系统目录等。
+5. **宿主依赖最少**：macOS/Linux 上只要 `python3`（≥3.9，只用标准库）、`docker`、`ssh`。QEMU、工具链、gdb 都在容器里。Docker 一律用没有凭据助手（credsStore/credHelpers）的 `DOCKER_CONFIG`：已设置的这类配置沿用，否则用 psl 自己生成的只含 `{}` 的配置（不弹 macOS 钥匙串）。
+6. **逆向产物隔离**：依赖逆向代码的部分全部放在 `local/` 下，只在本地使用：pico-copro、copro-sim、monado-pico 的包，`psl-emu-copro` 元包，copro-sim / vivian-qemu 后端描述（含依赖逆向知识的自测判据），`copro-client` 模板，构建 Monado 驱动的 SDK 测试。其余是原创代码，将来可以进公开仓库；公开部分不含协议标识符，由 `tests/unit/test_audit.py` 检查。`logs/`（运行记录）也只在本地。
 
 ## 1. 参照：Valve / Collabora 怎么做 SteamOS（Steam Frame）开发
 
-从 `~/Documents/GitHub/SteamFrameOS` 的分析里能看到（只参照做法，没有复制任何文件）：
+从 SteamFrameOS 仓库的分析里能看到（只参照做法，没有复制任何文件）：
 
 | SteamOS 的做法 | PSL devtools 对应 |
 |---|---|
 | 设备侧 `steamos-devkit-service`（Python HTTP 服务，`User=steamos`）+ polkit 助手 `steamos-devkit-mode` + DNS-SD 广播；宿主侧 devkit 客户端配对后用 SSH/rsync 把游戏推到设备 | `psl target` + `psl deploy`/`run`/`logs`/`gdb` 全走 SSH；目前密钥由模拟器启动参数注入（§4.3），真机配对服务（mDNS + 设备上确认）列为后续 |
-| 镜像里直接带 `gdb`、`strace`、`perf`、`valgrind`、`renderdoc` | 开发层元包 `psl-devkit`（gdb/gdbserver、OpenXR loader、诊断脚本），用 pacman 装到目标上，不进基础镜像 |
+| 镜像里直接带 `gdb`、`strace`、`perf`、`valgrind`、`renderdoc` | 开发层元包 `psl-devkit`（gdb/gdbserver、strace、OpenXR loader、诊断脚本），用 pacman 装到目标上，不进基础镜像 |
 | Steam Runtime / Holo Core 用 Docker 容器做 SDK | `psl sdk`：以锁定 rootfs 为底的 arm64 容器，头文件和库与目标逐包一致 |
 | RAUC + `atomic-update-keep.conf` 指定更新时保留的 `/etc` 内容 | 不在 devtools 范围（stageA 的 A6）；devtools 只做 `psl image build/verify/info` 包装 |
 | SteamOS 研究 VM：QEMU + qcow2 覆盖层 + 专用 SSH 端口 + 串口/QMP 套接字 | `psl emu`：同样的结构，但内核用 stageA 的“按原厂 GKI 配置”的测试内核、启动链用 PSL initramfs |
@@ -29,82 +30,90 @@
 
 | 命令 | 作用 | 状态 |
 |---|---|---|
-| `psl doctor` | 宿主检查：python、docker（arm64 能否运行）、`DOCKER_CONFIG`、磁盘余量、ssh、stageA 产物、SDK/模拟器镜像、本地仓库 | MVP |
-| `psl sdk build [--relock]` | 构建 SDK 镜像 `psl-sdk:<锁哈希>` | MVP |
-| `psl sdk shell` / `psl sdk run -- 命令` / `psl sdk info` | 在 SDK 里交互/执行；当前目录挂到 `/work` | MVP |
-| `psl sdk sysroot --out DIR` | 导出 sysroot 给容器外的交叉工具链（clang `--target` + `--sysroot`） | 后续（工具链文件已支持 `PSL_SYSROOT`） |
+| `psl doctor [--targets]` | 宿主检查：python、docker（arm64 能否运行；docker 卡住时报 FAIL 而不是中止）、`DOCKER_CONFIG`、磁盘余量、ssh、stageA 产物、SDK/模拟器镜像、本地仓库（逐个核对 sha256）、local 包要复制的 WORK 源码、模拟器后端；`--targets` 检查目标能否连上并给出原因 | MVP |
+| `psl sdk build [--relock] [--force]` | 构建 SDK 镜像 `psl-sdk:<锁哈希>`（并打 `latest`）；成功后删掉被顶替的 SDK 镜像和没人用的底座 | MVP |
+| `psl sdk shell` / `psl sdk run [-w 目录] [-n] [--root] (-c 命令行 \| -- 命令…)` / `psl sdk info [--json]` / `psl sdk clean [--dry-run]` | 在 SDK 里交互/执行（`--` 后是 exec 形式，`-c` 经 `bash -lc`，`-n` 不接 stdin）；查看与锁/配方是否一致；清理旧镜像 | MVP |
+| `psl sdk sysroot --out DIR` | 导出 sysroot 给容器外的交叉工具链（clang `--target` + `--sysroot`） | 后续（工具链文件已支持 `PSL_SYSROOT`，容器内的交叉模式已有自测） |
 | `psl new <模板> <名字>` | 项目脚手架：`openxr-app`、`systemd-service`；`copro-client`（local） | MVP |
-| `psl build [目录]` | 按 `psl.json` 在 SDK 里配置+编译+安装到 `build-psl/install` | MVP |
-| `psl pkg build <PKGBUILD 目录>` / `psl pkg list` | SDK 里 `makepkg`，结果进本地 pacman 仓库 `psl-local` | MVP |
-| `psl emu start/stop/status/console/reset` | 虚拟设备：QEMU arm64 + 测试内核 + PSL initramfs + stageA rootfs（qcow2 覆盖层）+ 协处理器后端 | MVP |
-| `psl target list/add/remove/default` | 目标登记（`emu:<名字>` 自动登记；`ssh` 类目标给真机/其它 Linux 机器） | MVP |
-| `psl devkit install [--profile emu]` | 在目标上装开发层（`psl-devkit`；模拟器另加 `psl-emu-guest`、copro-sim、monado-pico） | MVP |
+| `psl build [目录] [--release] [--clean]` | 按 `psl.json` 在 SDK 里配置+编译+安装到 `build-psl/install`（成功才替换） | MVP |
+| `psl pkg build [--all] [--no-check] [--rebuild] [--allow-older] [目录…]` / `psl pkg list [--json]` / `psl pkg remove <包…>` | SDK 里 `makepkg`，结果进本地 pacman 仓库 `psl-local`；输入没变时跳过；`list` 逐个核对包文件的 sha256；`remove` 从 psl-local 删包（版本历史保留，不卸载目标上的） | MVP |
+| `psl emu start/stop/status/console/reset/list` | 虚拟设备：QEMU arm64 + 测试内核 + PSL initramfs + stageA rootfs 快照（qcow2 覆盖层）+ 协处理器后端 | MVP |
+| `psl target list [--check]/add/remove/default` | 目标登记（`emu:<名字>` 自动登记；`ssh` 类目标给真机/其它 Linux 机器）。默认目标从不自动换到别的机器：删掉默认目标（`target remove`、`emu reset`）后没有默认目标；`emu start --fresh` 期间默认目标仍指向这个模拟器，重新登记后恢复 | MVP |
+| `psl devkit install [--profile emu\|device]` / `psl devkit status` | 在目标上装开发层：`psl-devkit`；模拟器另加当前后端描述里的 `guest_packages`（copro-sim 后端：`psl-emu-guest` + `psl-emu-copro`），并启动后端要求的单元 | MVP |
 | `psl pkg install <包…>` | 从“锁定快照 + 本地仓库”给目标装任意包（同一机制） | MVP |
-| `psl deploy [目录]` | 把 `build-psl/install` 推到目标 `~/apps/<名字>` | MVP |
-| `psl run [目录] [-- 参数]` | 在目标上运行（带 OpenXR 环境） | MVP |
+| `psl deploy [目录] [--pkg]` | 把 `build-psl/install` 推到目标的 `deploy_dir`（默认 `~/apps/<名字>`，整体替换）；`--pkg`：打包进 psl-local、目标上安装，有 `service` 时 daemon-reload + enable + restart 并确认在运行 | MVP |
+| `psl run [目录] [--timeout 秒] [--env K=V] [-- 参数]` | 部署后在目标上运行（带 OpenXR 环境）；退出码原样返回，被信号杀掉时 128+N；`--timeout` 在目标上执行（SIGTERM，5 秒后 SIGKILL），退出码 124 | MVP |
 | `psl shell [-- 命令]` | SSH 到目标 | MVP |
-| `psl logs [-u 单元] [-f] [--kernel] [--serial]` | journal / dmesg / 模拟器串口日志 | MVP |
-| `psl gdb [目录] [--break 符号] [--batch]` | 目标上 gdbserver，SDK 里 gdb（sysroot 与目标一致） | MVP |
-| `psl strace [目录] [-- 参数]` | 目标上 strace 运行并取回输出 | MVP |
-| `psl trace record` | trace-cmd 录制并取回（原厂 GKI 有 ftrace；测试内核没有，模拟器里给出明确提示） | 钩子（模拟器内不可用） |
-| `psl copro …` | 目标上的 `copro-cli`（模拟器里自动接 copro-sim） | MVP（local） |
+| `psl logs [-u 单元] [--user-unit 单元] [-f] [--kernel] [--serial]` | journal / dmesg / 模拟器串口日志 | MVP |
+| `psl gdb [目录] [-b 符号] [--batch] [--sysroot target:]` | 目标上 gdbserver，SDK 容器里 gdb（sysroot = SDK，与目标的 rootfs 一致；只装在目标上的库用 `--sysroot target:`） | MVP |
+| `psl strace [目录] [--summary] [-- 参数]` | 目标上 strace 运行并取回输出（每次用新的远端文件，取回后删除） | MVP |
+| `psl trace record` | trace-cmd 录制并取回（原厂 GKI 有 ftrace；测试内核没有 tracefs，模拟器里明确报告，退出码 3；目标上没有 trace-cmd 退出码 2；SSH 连不上 255） | 钩子（模拟器内不可用） |
+| `psl copro [--allow-write] [--timeout 秒] …` | 目标上的 `copro-cli`；默认只放行只读命令，其它命令在非模拟器目标上要 `--allow-write`；psl 的选项写在 copro-cli 参数后面时报错（退出码 2） | MVP（需要 local 包） |
 | `psl image build/verify/info` | 调用 stageA 的 rootfs/initramfs 构建与校验 | MVP |
 | `psl image flash`、`psl device unlock/recovery/backup` | **硬禁用**：打印阶段 0 检查清单后以退出码 3 结束 | 禁用到阶段 0 确认 |
-| `psl selftest [--quick]` | 端到端自测（§7） | MVP |
+| `psl selftest [--quick] [--keep] [--keep-going] [--only/--skip/--from 步骤]` | 端到端自测，18 步，在自己的模拟器实例 `selftest` 上跑（§7） | MVP |
 | `psl pair`（mDNS + 设备上确认的配对服务） | 真机配对，参照 steamos-devkit-service | 后续 |
 | perf / RenderDoc / Tracy 集成 | 需要 GPU 栈和更重的依赖 | 后续 |
 
 ## 3. SDK（`sdk/`）
 
-**底座就是目标 rootfs**：从 stageA 的 `out/rootfs/psl-rootfs-aarch64.ext4` 只读挂载、打 tar 流直接 `docker import`（不落盘），得到 `psl-sdk-base:<rootfs sha256 前 12 位>`。再在容器里用**同一份锁定同步数据库**（`stageA/cache/rootfs-lock-db`）`pacman -S` 开发包，`docker commit` 成 `psl-sdk:<lock 哈希>`（并打 `psl-sdk:latest`）。
+**底座就是目标 rootfs**：从 stageA 的 `out/rootfs/psl-rootfs-aarch64.ext4` 只读挂载、打 tar 流直接 `docker import`（不落盘），先打临时标签 `psl-sdk-base:<sha12>-unverified`，逐文件核对（tree.list / tree.sha256）通过后才改成 `psl-sdk-base:<rootfs sha256 前 12 位>`；中断或核对失败时临时镜像被删掉。再在容器里用**同一份锁定同步数据库**（`stageA/cache/rootfs-lock-db`）`pacman -S` 开发包，`docker commit` 成 `psl-sdk:<lock 哈希>`（并打 `psl-sdk:latest`）。
 
 - `sdk/packages.txt`：顶层开发包（`base-devel cmake ninja meson git python gdb openxr vulkan-headers vulkan-icd-loader glslang eigen` 等，逐项写理由）。
-- `sdk/packages.lock`：`--relock` 时对锁定数据库解析出的闭包（仓库/名字/版本/文件名/sha256）+ 数据库的 sha256（必须等于 stageA `packages.lock` 里记录的值）。默认构建按锁安装并核对“已装集合 = rootfs 集合 ∪ SDK 锁”。
-- 包缓存：`devtools/cache/pkg`（可写）+ `stageA/cache/pkg`（只读复用）；签名由 pacman 用数据库里的 PGPSIG 和 rootfs 自带的 archlinuxarm-keyring 校验（`SigLevel = Required`）。
+- `sdk/packages.lock`：`--relock` 时对锁定数据库解析出的闭包（仓库/名字/版本/文件名/sha256）+ 三个数据库的 sha256（必须等于 stageA `packages.lock` 里记录的值）+ 头部 `#rootfs-packages <包集合哈希>`。包集合哈希的规范化：取 `packages.manifest` 的 “名字 版本” 行，按字节序排序、每行以换行结尾，整体 sha256（等于 `grep -v '^#' | awk 'NF{print $1" "$2}' | LC_ALL=C sort | sha256sum`，也等于底座里 `pacman -Q | LC_ALL=C sort | sha256sum`）。只有数据库、包集合或 `packages.txt` 变了才需要 `--relock`；ext4 字节变了而包集合不变不算问题。还要求 rootfs 里每个包的版本等于 stageA `rootfs/packages.lock` 里锁定的版本。
+- **底座按包集合复用**：底座镜像带标签 `org.psl.rootfs.packages`（包集合哈希）和 `org.psl.sdk.base.recipe`（导出脚本的哈希），两者都对上就复用。代价：复用的底座可能缺 stageA 后来加的非包文件（例如新的 `/usr/lib/psl` 脚本）；头文件和库与目标一致。要强制重新导出：`docker rmi psl-sdk-base:<sha12> && psl sdk build --force`。
+- 构建顺序：先检查输入（数据库、包集合、rootfs 与数据库的一致性）、解析并核对锁、判断“已是最新”，最后才准备底座（只有 `--relock` 需要先有底座）。`psl sdk build` 的 stdout 只有镜像名，pacman 的输出都在 stderr。
+- 清理：构建成功后删掉被顶替的 SDK 镜像和没有引用的底座；`psl sdk clean [--dry-run]` 按需做同样的事。只碰带 `org.psl.kind=sdk/sdk-base` 标签的镜像，从不删 `latest` 指向的镜像，Docker 说正在用的跳过。
+- 包缓存：`devtools/cache/pkg`（可写）+ `stageA/cache/pkg`（只读复用）；签名由 pacman 用 rootfs 自带的 archlinuxarm-keyring 校验（`SigLevel = Required`）。镜像里的 keyring 不含私钥。
 - 限制同 stageA：ALARM 没有快照服务，旧版本包可能从镜像站消失，复现依赖保留缓存。
-- 镜像里：构建用户 `psl`（uid 1000，与目标一致；makepkg 不能用 root）、`/opt/psl-sdk/{toolchain.cmake,meson-cross.ini,env.sh}`、`/opt/psl-sdk/manifest.txt`。
-- 工具链文件：容器内是原生 aarch64（Apple Silicon/arm64 Linux 原生运行；x86_64 宿主由 Docker 的 qemu-user 透明运行）；设置 `PSL_SYSROOT` 时切换为 clang `--target=aarch64-unknown-linux-gnu --sysroot=$PSL_SYSROOT` 的真交叉模式，pkg-config 指向 sysroot。
-- 容器约定：`--platform linux/arm64`，加入 Docker 网络 `psl-net`（这样容器里的 ssh/gdb 能按名字连到模拟器容器；Docker Desktop 的容器连不到宿主只监听 127.0.0.1 的端口，已实测），`-v 项目:/work`，`MAKEFLAGS=-j6`（Docker VM 只有 10 核 / 7.75 GiB，且和别的会话共用）。
+- 镜像里：构建用户 `psl`（uid 1000，与目标一致；makepkg 不能用 root）、`/opt/psl-sdk/{toolchain.cmake,meson-cross.ini,env.sh,entry.sh}`、`/opt/psl-sdk/manifest.txt`、`/opt/psl-sdk/sdk-info.json`。
+- **宿主 uid**：macOS（Docker Desktop）直接以 `psl` 运行。Linux 宿主的 uid 不是 1000（也不是 0）时，容器以 root 启动，`entry.sh` 把 `psl` 的 uid/gid 改成宿主的，再降权运行（`sudo` 照常可用；只改镜像自己文件系统里的属主，挂在 `/home/psl` 下的宿主目录/文件不动，只读挂载也不会让它失败）；`PSL_SDK_FORCE_UID/GID` 可以在任何宿主上测试这条路径。
+- 工具链文件：容器内是原生 aarch64（Apple Silicon/arm64 Linux 原生运行；x86_64 宿主由 Docker 的 qemu-user 透明运行）；设置 `PSL_SYSROOT` 时切换为 clang `--target=aarch64-unknown-linux-gnu --sysroot=$PSL_SYSROOT` 的真交叉模式，pkg-config 指向 sysroot（`sdk/tests/cross-test.sh` 在容器里验证 CMake、env.sh、Meson 三条路径）。macOS 上 sysroot 必须放在区分大小写的卷上。
+- 容器约定：`--platform linux/arm64`，加入 Docker 网络 `psl-net`（这样容器里的 ssh/gdb 能按名字连到模拟器容器；Docker Desktop 的容器连不到宿主只监听 127.0.0.1 的端口，已实测），`-v 项目:/work`，`MAKEFLAGS=-j6`（`PSL_JOBS` 可改；给共用的 Docker VM 留余量）。
+- 测试：`sdk/tests/unit-test.py`（纯函数，挂进 `tests/unit`）、`cross-test.sh`、`api-test.py`、`hygiene-test.py`、`uidmap-test.py`、`base-export-test.py`；构建 Monado 驱动的测试在 `local/sdk-tests/`。
 
 ## 4. 虚拟设备（`emu/`，`psl emu`）
 
 ### 4.1 组成
 
 ```
-宿主 127.0.0.1:2242 ──(docker -p)──> 容器 psl-emu-<名字>（镜像 psl-emu-qemu，Debian bookworm + qemu-system-aarch64，TCG）
-                                     └ QEMU virt, -cpu max, 4 核, 3 GiB
-                                        kernel = stageA/out/test-kernel/Image（6.12.58，配置逐项对齐原厂 GKI）
+宿主 127.0.0.1:2242 ──(docker -p)──> 容器 psl-emu-<名字>（镜像 psl-emu-qemu:1，Debian bookworm（按 digest 固定）+ qemu-system-aarch64，TCG，宿主原生平台）
+                                     └ QEMU virt, -cpu max,pauth-impdef=on, 4 核, 2 GiB
+                                        kernel = 实例目录里的内核快照（来自 stageA/out/test-kernel/Image，6.12.58，配置逐项对齐原厂 GKI）
                                         initrd = 伪 vendor_boot ramdisk（virtio_blk/zram 等开源模块）‖ PSL initramfs（和真机一样直接拼接）
-                                        vda    = out/emu/<名字>/root.qcow2 → 只读后备 stageA/out/rootfs/psl-rootfs-aarch64.ext4
+                                        vda    = out/emu/<名字>/root.qcow2 → 只读后备 out/emu/_base/rootfs-<sha16>.ext4
+                                                 （stageA ext4 的零拷贝快照，同一个 sha 的实例共用，最后一个用户 reset 时删除）
                                         net    = virtio-net + user 网络，hostfwd 22 → 2242
                                         9p     = 共享目录 out/emu/<名字>/share（标签 pslshare，客体挂在 /mnt/host）
                                         串口   = out/emu/<名字>/serial.log + 套接字（psl emu console）
 ```
 
-- 启动参数：`console=ttyAMA0 panic=-1 psl.root=label:pslroot` + systemd 凭据（§4.3）。不改 stageA 的任何文件；stageA 产物的 sha256 记在 `emu.json` 里，变了就要求 `psl emu reset`。
+- 启动参数：`console=ttyAMA0 panic=-1 psl.root=label:pslroot` + systemd 凭据（§4.3）。不改 stageA 的任何文件。
+- **stageA 重建时**：内核和 initramfs 每次 start 都现算 sha256；和实例记录的不同就拒绝（`--allow-boot-update` 才换，并保留覆盖层），和 SHA256SUMS 不一致则当作“stageA 正在重建”拒绝。rootfs 钉在实例自己的快照上：stageA 怎么重建都不影响已有或运行中的实例（start/status 只提示；stageA 正在重建、SHA256SUMS 暂时为空时也照常启动），`psl emu reset` 或 `start --fresh` 才换到新的 rootfs。文件系统不支持克隆时退回直接用 stageA 的 ext4（不整份复制 4 GiB），这时 rootfs 一变就拒绝、要求 reset。旧版 psl 建的实例（emu.json 版本 1）要 reset 后重建。
+- 并发：每个实例一把 flock（`out/emu/_lock/<名字>.lock`），共享快照和缓存另一把；`PSL_EMU_LOCK_TIMEOUT` 设等待秒数。
 - 停机：先 SSH `systemctl poweroff`（QEMU 带 `-no-reboot`，客体关机即退出），超时再 `docker stop`。
-- 性能：Docker Desktop 里没有 KVM，只能 TCG。宿主装了带 HVF 的 qemu 时可以直接在宿主跑（`--engine host`，后续；本机没有宿主 qemu，未验证）。
+- 性能：Docker Desktop 里没有 KVM，只能 TCG（开机到 SSH 约 20–80 秒，看负载）。宿主装了带 HVF 的 qemu 时可以直接在宿主跑（后续；本机没有宿主 qemu，未验证）。
 
 ### 4.2 协处理器后端（可插拔）
 
-后端是 `emu/backends/<名字>.json` 描述文件，Python 代码不需要改：
+后端是一个 JSON 描述文件，Python 代码不需要改。先找 `local/emu/backends/`（依赖逆向知识的后端，只在本地），再找 `emu/backends/`（公开）。默认后端：有 `copro-sim` 描述时用它，否则用 `none`。字段说明见 `emu/backends/README.md`。
 
-| 后端 | 内容 | Monado 数据源 |
-|---|---|---|
-| `none` | 没有协处理器 | `synthetic`（Monado 驱动内置的合成轨迹） |
-| `copro-sim`（默认，local） | 客体里跑用户态模拟器 copro-sim（`psl-copro-sim.service`），客户端经 LD_PRELOAD 垫片把 `/dev/literpc*`、`/dev/lq` 转给它 | `sim` |
-| `vivian-qemu`（预留给 stageb-qemu） | QEMU 里的 Vivian PCIe 设备模型 + 客体内核驱动，出现真正的 `/dev/literpc*` | `device`（与真机相同，不用垫片） |
+| 后端 | 位置 | 内容 | Monado 数据源 |
+|---|---|---|---|
+| `none` | 公开 | 没有协处理器，也没有 XR 运行时（锁定快照里没有公开的 Monado 包）；只装 `psl-emu-guest` | — |
+| `copro-sim`（默认） | local | 客体里跑用户态模拟器 copro-sim（`psl-copro-sim.service`），客户端经 LD_PRELOAD 垫片把对协处理器设备节点的访问转给它 | `sim` |
+| `vivian-qemu`（占位，留给 stageb-qemu） | local | QEMU 里的 Vivian PCIe 设备模型 + 客体内核驱动，出现真正的协处理器设备节点 | `device`（与真机相同，不用垫片） |
 
-描述文件字段：`qemu_image`（换成带设备模型的 QEMU 镜像）、`qemu_args`、`kernel`/`initrd_extra`（换内核或追加 ramdisk）、`guest_packages`（`psl devkit install --profile emu` 时追加安装）、`monado_env`。stageb 的会话只要提供一个这样的 JSON 和对应产物即可接入。
+描述文件字段：`qemu_image`（换成带设备模型的 QEMU 镜像）、`qemu_binary`、`qemu_args`、`kernel`/`kernel_modules`/`initrd_extra`/`cmdline_extra`（换内核或追加 ramdisk、参数）、`guest_packages`（`psl devkit install --profile emu` 时追加安装）、`guest_units` / `guest_user_units`（装完后要运行的系统单元 / `psl` 用户单元，也是 `psl devkit status` 和自测的判据）、`selftest`（后端特有的自测判据：OpenXR 系统名、STAGE 空间里的平均高度范围、要在日志里找到的行、一条只读的协处理器探测）、`monado_env`（说明用）。`local/` 下的描述强制 `local_only`，公开目录里不许出现 `local_only` 或本地包。stageb 的会话只要提供一个这样的 JSON 和对应产物即可接入。
 
 ### 4.3 不改镜像的客体配置：systemd 凭据
 
-systemd 262 支持在内核命令行上传凭据：`systemd.set_credential_binary=tmpfiles.extra:<base64>`。`systemd-tmpfiles-setup.service` 会把它当成额外的 tmpfiles.d 配置执行，用来写：
+systemd 支持在内核命令行上传凭据：`systemd.set_credential_binary=<名字>:<base64>`。`tmpfiles.extra` 凭据被 `systemd-tmpfiles-setup.service` 当成额外的 tmpfiles.d 配置执行，用来写：
 
-- `/etc/ssh/authorized_keys.d/psl`：devtools 生成的开发密钥（`out/keys/psl_ed25519.pub`；stageA 的 sshd 已认这个路径）；
-- `/etc/psl/emulator`：标记文件（写入后端名），客体里的工具据此知道自己在模拟器里。
+- `/etc/psl/emu/keys/psl`：devtools 生成的开发公钥（`out/keys/psl_ed25519.pub`），加上 sshd drop-in `/etc/ssh/sshd_config.d/05-psl-emu.conf`（sshd 用第一个 `AuthorizedKeysFile`，所以这里把镜像原有的路径也列上）。镜像自己的 `/etc/ssh/authorized_keys.d/psl`（stageA 的 `authorized_keys.local`）不动；
+- `/etc/psl/emulator`：标记文件（写入后端名），客体里的工具和包的安装脚本据此知道自己在模拟器里。
 
-公钥出现在 `/proc/cmdline` 里没有问题；真机上公钥由镜像构建（stageA 的 `authorized_keys.local`）或后续的配对服务提供。
+另外几条只在模拟器里需要的调整也走凭据：`psl-zram.service` 失败后自动重试的 drop-in、屏蔽 `psl-remoteproc`（模拟器里没有远程处理器），以及只对没有自带 `serial-getty@` 覆盖的旧镜像才加的串口 getty 补丁。公钥出现在 `/proc/cmdline` 里没有问题；真机上公钥由镜像构建（stageA 的 `authorized_keys.local`）或后续的配对服务提供。
 
 ### 4.4 给目标装软件：锁定快照 + 本地仓库，经 SSH 反向隧道
 
@@ -112,21 +121,25 @@ systemd 262 支持在内核命令行上传凭据：`systemd.set_credential_binar
 
 1. 宿主起一个只读 HTTP 服务（Python 标准库），提供 `core/extra/alarm` = **与 rootfs 相同的锁定数据库** + 包缓存里的文件（缺的文件按锁定版本从镜像站补下载进缓存），以及 `psl-local` = 本地构建的包；
 2. `ssh -R 127.0.0.1:<口>:127.0.0.1:<宿主口> 目标 sudo pacman --config /tmp/psl-pacman.conf -Sy --needed …`；
-3. 官方包的签名照常用数据库里的 PGPSIG 校验；`psl-local` 未签名（`SigLevel = Optional TrustAll`，只在这份临时配置里），签名列为后续。
+3. 官方包的签名照常校验（`SigLevel = Required`）：pacman 会另外请求 `<包>.sig`，缓存里没有时（干净检出、刚补下载的包）包服务用锁定数据库里该包的 `%PGPSIG%` 写出这个文件——不用联网，内容和镜像站上的 `.sig` 逐字节相同，由目标上的 keyring 校验；`psl-local` 未签名（`SigLevel = Optional TrustAll`，只在这份临时配置里），签名列为后续；
+4. 装完删掉这次下载进目标 `/var/cache/pacman/pkg` 的包文件并 `fstrim /`（模拟器的 qcow2 不因此膨胀）。
 
-模拟器和真机用的是完全相同的路径。
+`psl-emu-*` 包只能装进模拟器目标；`psl-local` 里缺少本地配方的包时提示先 `psl pkg build --all`（`psl devkit install`、`psl pkg install`、`psl deploy` 的 `target_deps` 和 `psl deploy --pkg` 都走这同一道检查）。模拟器和真机用的是完全相同的路径。
 
 ## 5. 目标上的包（PKGBUILD，用 `psl pkg build` 构建）
 
 | 包 | 内容 | 类别 |
 |---|---|---|
-| `psl-devkit` | 元包：gdb（gdbserver）、openxr（loader）、vulkan-icd-loader；`psl-app-run`（带 OpenXR 环境运行应用）、`psl-devkit-info` | 原创 |
-| `psl-emu-guest` | 模拟器专用：vulkan-swrast（Mesa lavapipe，Monado 的 null 合成器需要 Vulkan）、`/mnt/host` 9p 挂载单元、`psl` 用户 linger、按 `/etc/psl/emulator` 选择 Monado 环境 | 原创 |
+| `psl-devkit` | 元包：gdb（gdbserver）、strace、openxr（loader）、vulkan-icd-loader；`psl-app-run`（带 OpenXR 环境运行应用）、`psl-devkit-info` | 原创 |
+| `psl-emu-guest` | 模拟器通用部分：依赖 vulkan-swrast（Mesa lavapipe，Monado 的 null 合成器需要 Vulkan）、`/mnt/host` 9p 挂载单元、`psl` 用户 linger、按 `/etc/psl/emulator` 的后端名选择 Monado 环境文件（`/usr/lib/psl-emu-guest/monado-env/<后端>.env`，由提供后端的包安装；开机由 `psl-emu-env.service`、装包时由 pacman 钩子选择）。不依赖任何 local 包；安装脚本的副作用（启用单元、linger）只在模拟器里做，并记录下来，卸载时撤销 | 原创 |
 | `pico-copro` | `libpicocopro`（静态+动态）、头文件、`copro-cli` | local |
 | `psl-copro-sim` | copro-sim（带位姿生成器的版本，来自 monado-pico/sim）+ LD_PRELOAD 垫片 + `psl-copro-sim.service` + `psl-copro-env` 包装 | local |
-| `monado-pico` | Monado v25.1.0 + `pico_swan` 驱动（monado-pico 的工作树），`monado-service` 作为 `psl` 用户的 systemd 用户服务，激活运行时 JSON | local |
+| `monado-pico` | Monado v25.1.0 + `pico_swan` 驱动（monado-pico 的工作树），`monado.socket` / `monado.service` 用户单元，激活运行时 JSON | local |
+| `psl-emu-copro` | copro-sim 后端的元包：依赖 `psl-emu-guest`、`psl-copro-sim`、`monado-pico`、`pico-copro`；带各后端的 Monado 环境文件（都含 `XRT_NO_STDIN=1`）、`psl-copro-sim.service` 的 drop-in；安装脚本只在模拟器里启用 copro-sim 和（全局）`monado.socket` | local |
 
-Monado 运行方式：`psl` 用户 linger + 用户单元 `psl-monado.service`（null 合成器，`XRT_COMPOSITOR_NULL=1`）；模拟器里由 `psl-emu-guest` 的 drop-in 加上 `LD_PRELOAD=垫片`、`PICO_SWAN_SOURCE=sim`；真机上没有这个 drop-in，走 `device` 源。
+Monado 运行方式：`psl` 用户 linger + 用户单元 `monado.socket`（套接字激活 `monado.service`，null 合成器，`XRT_COMPOSITOR_NULL=1`）；模拟器里环境文件加上 `LD_PRELOAD=垫片`、`PICO_SWAN_SOURCE=sim`；真机上没有这些，走 `device` 源。
+
+`psl pkg build` 的版本语义：每个包记录“输入哈希”（配方目录、复制进来的源码、SDK 的 `manifest.txt` 和 `makepkg.conf`、依赖的本地包版本），记在 `out/repo/psl-local.inputs.json`。输入没变：跳过（`--rebuild` 强制重新构建并跑 `check()`，但保留登记的包；登记的包是 `--no-check` 构建的时会自动补跑一次 `check()`）。输入变了而版本没涨：`pkgrel` 自动加 1。静态 `pkgver` 降低 = 回退，要 `--allow-older`，并且自动避开发布过的版本号（同名同版本、内容不同的包文件会让装过它的目标永远看不到变化）。版本历史（`max_version`、`published`）在发布时连同被顶替的那个版本一起记下，状态文件丢了或是旧格式也不会重复使用版本号。repo-add 拒绝也算失败。`psl pkg remove <包…>` 在一次性容器里 repo-remove 并删掉包文件，版本历史保留（重新构建同名包时 pkgrel 继续往上加）；它和 `pkg build` 用同一把 psl-local 锁，被 Ctrl-C 打断留下的 repo-add 锁文件会自动清掉。构建在一次性 SDK 容器里进行，结果先写容器内的目录，发布时原子地复制进 `psl-local`；只读挂载缓存，WORK 只挂 local 配方需要的 `pico-copro`、`monado-pico`；Ctrl-C 时 `docker kill` 构建容器。
 
 ## 6. 项目模板与样例
 
@@ -136,37 +149,51 @@ Monado 运行方式：`psl` 用户 linger + 用户单元 `psl-monado.service`（
 { "name": "openxr-hello", "build": "cmake", "run": "bin/openxr-hello", "sdk_deps": [], "target_deps": ["psl-devkit"] }
 ```
 
-- `templates/openxr-app`：C11 + CMake；headless OpenXR（`XR_MND_headless`）应用：建实例/会话、跑帧循环、`xrLocateSpace(VIEW, LOCAL)` 打印位姿，可选“检查模式”对位姿做断言（自测用）。
-- `templates/systemd-service`：小守护进程 + 单元文件 + PKGBUILD，演示打包和 `psl pkg install`。
-- `local/templates/copro-client`：用 pico-copro 启动头部追踪、从位姿队列读数据的最小客户端（依赖逆向代码，local）。
+- `templates/openxr-app`：C11 + CMake；headless OpenXR（`XR_MND_headless`）应用：建实例/会话、跑帧循环、`xrLocateSpace(VIEW, LOCAL 或 STAGE)` 打印位姿，可选“检查模式”对位姿做断言（自测用）。stdout 约定：`RUNTIME …`、`SYSTEM … name=…`、每帧 `POSE frame=… t=… flags=0x… pos=x,y,z quat=x,y,z,w`、最后 `CHECK PASS frames=… tracked=… moved=… m`。Monado 的 LOCAL 空间以开机时的头部位置为原点（平均高度约 0），所以自测用 `--space stage`（约 1.6 m）。gdb 的断点目标是 `locate_and_print()`（`noinline`，由 `run_frame_loop()` 调用）。
+- `templates/systemd-service`：小守护进程 + 单元文件 + PKGBUILD，演示打包部署：`psl deploy --pkg` = `psl pkg build` → psl-local → 目标上安装 → `systemctl daemon-reload`、`enable`、`restart`，约 2 秒后要求单元 active 且没有自动重启过（oneshot 单元以 Result=success 为准）；不满足时打印 `systemctl status` 和最近 20 行日志并以非零退出码结束。
+- `local/templates/copro-client`：用 pico-copro 启动头部追踪、读位姿的最小客户端（依赖逆向代码，local）。
 - `samples/openxr-hello`：由 `openxr-app` 模板生成的样例，端到端测试用它。
+- `psl build`：先装到 `build-psl/install.new`，成功且 `run` 是普通文件后才替换 `build-psl/install`；失败时保留上一次的安装和 `last-build.json`。stdout 只有安装目录。
+- `deploy_dir` 规则（`project.check_deploy_dir`，`psl deploy` 也用同一份）：只接受 `~/<相对路径>` 或至少两段的绝对路径；拒绝 `.`/`..` 段、控制字符、`~` 本身、`/`、家目录本身、`~/apps` 这类所有应用的父目录、家目录下不到三层的点目录、`/usr` `/etc` `/var` `/root` `/boot` 等系统目录下的任何位置、`/mnt/<x>` 这类挂载点。目标端还有一道 shell 检查（不许是空、`/` 或 `$HOME`）。
+- `psl run`：远端命令不用 `exec` 启动应用，最后 `exit $?`，所以应用被信号杀掉时退出码是 128+N（不会和 SSH 失败的 255 混淆）；`--timeout N` 在目标上用 coreutils `timeout --foreground -k 5 N` 执行（到时 SIGTERM，5 秒后 SIGKILL，退出码 124），本地另有一个 N+15 秒的兜底，并在需要时恢复终端。`--env` 的变量名按 `psl.json` 的规则检查。
 
 ## 7. 验证（`psl selftest`）
 
+每一步都调用真实的 `bin/psl …` 子进程，stdout 和 stderr 分开记录、分开判定。自测用自己的模拟器实例 `selftest`（SSH 端口 2252，目标 `emu:selftest`，每个子进程都带 `PSL_TARGET=emu:selftest`），不碰用户的 `emu:default`；结束时（某一步失败、没有 `--keep-going` 时也一样）停掉并删除这个实例，`--keep` 才保留。与后端有关的判据来自当前模拟器后端描述的 `selftest` 字段，公开代码里没有协议细节；没有这些判据的后端（`none`，例如没有 `local/` 的公开检出）把相关步骤记为 SKIP。
+
 | 步骤 | 判据 |
 |---|---|
-| 单元测试 | `python3 -m unittest`：命令行拼装、凭据编码、清单解析、刷写硬禁用（假 fastboot/adb 不能被调用） |
-| doctor | 全部必需项通过 |
-| SDK | 镜像存在且 `manifest` 与锁一致；SDK 里 `cc` 编出的程序是 aarch64 ELF |
-| 包 | 五个包构建成功并进入 `psl-local` |
-| 样例 | `psl build samples/openxr-hello` 成功 |
-| 模拟器 | `psl emu start` 后 SSH 可用、`systemctl is-system-running` 为 running/degraded 且无 PSL 单元失败 |
-| devkit | `psl devkit install --profile emu` 成功，monado 服务和 copro-sim 运行 |
-| 部署+运行 | `psl deploy` + `psl run`：OpenXR 会话建立，读到 N 帧 VALID+TRACKED 的位姿，且位姿随时间变化（来自模拟器的轨迹） |
-| 日志 | `psl logs -u` 能看到 Monado 选中 `pico_swan`、copro-sim 收到 START |
-| 调试 | `psl gdb --batch`：断点命中、回溯包含应用函数 |
-| copro | 后端描述里的 `copro_probe`（copro-sim 后端：一条只读的 copro-cli 查询）得到预期输出 |
-| 安全 | `psl image flash` 退出码 3，假 fastboot 未被调用 |
+| unit | `python3 -m unittest discover -s tests/unit` 全部通过（含 SDK 的纯函数测试、公开/本地分界审计） |
+| doctor | 没有 FAIL |
+| sdk | `psl sdk build` 成功且 stdout 恰好一行 `psl-sdk:<12 位十六进制>`，`psl sdk info` 退出码 0（与锁、配方一致），SDK 里 `cc` 编出的是 ELF64 AArch64 |
+| cross | `sdk/tests/cross-test.sh`：clang `--target` + 最小 sysroot，CMake / env.sh / Meson 三条路径都只用 sysroot 里的头文件和库，产物是 AArch64 且能运行 |
+| pkgs | 这份检出里有配方的标准包（有 `local/` 时 6 个，否则 `psl-devkit`、`psl-emu-guest`）都在 `psl-local` 里，`psl pkg list` 退出码 0（每个包文件的 sha256 与数据库一致） |
+| build | `psl new openxr-app` 生成的新项目和 `samples/openxr-hello` 都能 `psl build`；两次的 stdout 都恰好是安装目录这一行 |
+| emu | `psl emu start --fresh --name selftest --ssh-port 2252` 后 SSH 可用，`/etc/psl/emulator` 与这个实例的后端一致，`systemctl is-system-running --wait` 为 running/degraded，且没有失败的 `psl-*` 单元 |
+| devkit | `psl devkit install` 成功（后端要求的单元缺失或没起来时它本身就会失败）；`psl devkit status` 里后端的 `guest_units`、`guest_user_units` 都是 active |
+| run | `psl run samples/openxr-hello -- --frames 150 --check --space stage`：退出码 0、有 CHECK PASS、≥100 帧位姿、时间戳严格递增、≥80% VALID+TRACKED、移动 > 1 cm；系统名和平均高度符合后端判据 |
+| logs | `psl logs` 能读 journal；后端判据里的单元日志含指定的行（copro-sim 后端：Monado 选中 `pico_swan` 驱动、copro-sim 开始追踪）；`--serial` 能读串口日志 |
+| gdb | `psl gdb --batch -b locate_and_print`：断点命中，回溯的 `#1` 是 `run_frame_loop`（release 构建里内联进 `main`） |
+| copro | 后端判据里的 `copro_probe`（一条只读的 copro-cli 查询）得到预期输出 |
+| strace | `psl strace --summary` 取回 `strace -c` 统计 |
+| service | `psl new systemd-service psl-selftest-svc` → `psl deploy --pkg`：单元 active，记下 MainPID；再 `psl deploy --pkg` 一次：MainPID 变了（确实重启了）。最后（失败时也一样）在目标上停用并卸载这个包，宿主上 `psl pkg remove` 把它从 psl-local 删掉。没有 `templates/systemd-service` 时 SKIP |
+| trace | 只接受两种结果：退出码 3 且输出明确说内核没有 ftrace/tracefs（测试内核就是这样），或退出码 0 且真的取回了录制文件；2（没有 trace-cmd）和 255（SSH 失败）都是 FAIL |
+| safety | `psl image flash`、`psl device unlock/recovery` 退出码 3（硬禁用，不启动子进程） |
+| image | `psl image info` + `psl image verify`（rootfs ext4/erofs、initramfs、内核的 sha256 与记录一致） |
+| stop | `psl emu stop --name selftest` + `psl emu reset --name selftest --force`（不留下约 0.7 GiB 的覆盖层） |
 
-每次运行的输出写进 `logs/selftest-*.log`，README 的“验证记录”节摘录结果。
+每次运行的输出写进 `logs/selftest-*.log`（本地，不入库；家目录写成 `~`），README 的“验证记录”节摘录结果。
 
 ## 8. 真机到来后会变的地方
 
-- 目标：`psl target add dev --host 172.16.42.1`（USB NCM，stageA 的 `psl-usb-gadget`）或 `pico-swan.local`（mDNS）。其余命令不变。
-- 密钥：镜像构建时放入；之后做配对服务（参照 steamos-devkit-service：mDNS 广播 + 设备上确认）。
-- `psl devkit install` 不带 `--profile emu`：不装 lavapipe、copro-sim；GPU 栈待定（Turnip-KGSL 或 Freedreno）；Monado 走 `device` 源。
+- 目标：`psl target add dev --host 172.16.42.1`（USB NCM，stageA 的 `psl-usb-gadget`）或 `pico-swan.local`（mDNS）。部署、运行、日志、gdb、strace 的命令不变。
+- 密钥：`ssh` 类目标只用开发密钥 `out/keys/psl_ed25519` 登录：镜像构建前把 `out/keys/psl_ed25519.pub` 复制到 stageA 的 `rootfs/authorized_keys.local`（`psl target add` 会提示）；之后做配对服务（参照 steamos-devkit-service：mDNS 广播 + 设备上确认）。主机密钥记在 `out/known_hosts`（首次接受，之后核对；`psl target remove` 会删掉对应条目，主机密钥变了时 `psl target list --check` 给出 `ssh-keygen -R` 命令），gdb 在 SDK 容器里用同一份记录核对。
+- `psl devkit install` 在 `ssh` 目标上自动用 `--profile device`：只装 `psl-devkit`；`psl-emu-*` 包拒绝装到非模拟器目标。GPU 栈待定（Turnip-KGSL 或 Freedreno）；Monado 走 `device` 源，需要一个真机用的 Monado 包/配置（替代 `psl-emu-copro`）。
+- `psl copro` 在真机上默认只放行只读命令，写操作要 `--allow-write`。
+- 自测：真机目标需要一份“设备描述”（相当于后端描述的 `selftest` 判据：期望的系统名、单元等），`psl selftest` 的 emu/stop 步骤换成“目标可达”；其余步骤不变。
 - `psl trace` 在原厂 GKI 上可用（有 ftrace）。
 - `psl image flash` 等：阶段 0（解锁 + 可靠恢复）确认后才实现；只允许写 init_boot 和 `psl_*` 逻辑分区，先备份，永远不碰 userdata。
+- `vivian-qemu` 后端接入后，模拟器里也会出现真正的协处理器设备节点，客户端和 Monado 走与真机相同的 `device` 路径。
 - `psl emu` 保留作 CI 和无设备开发。
 
 ## 9. 目录与归属
@@ -175,17 +202,18 @@ Monado 运行方式：`psl` 用户 linger + 用户单元 `psl-monado.service`（
 devtools/
 ├── bin/psl                 入口（python3）
 ├── psl/                    CLI（标准库）：cli、common（docker/ssh/路径）、sdk、emu、target、repo（HTTP 仓库 + 隧道）、
-│                           devkit、deploy（deploy/run/logs/gdb/strace/trace）、project（new/build）、image、doctor、copro、selftest
-├── sdk/                    packages.txt、packages.lock、in-container/、toolchain/
-├── emu/                    Dockerfile（QEMU 镜像）、backends/*.json、in-container/
-├── pkgs/                   psl-devkit、psl-emu-guest（原创）
+│                           devkit、deploy（deploy/run/logs/gdb/strace/trace）、project（new/build）、pkg、image、doctor、copro、selftest
+├── sdk/                    packages.txt、packages.lock、in-container/、toolchain/、tests/
+├── emu/                    Dockerfile（QEMU 镜像）、backends/（none.json + 字段说明）、in-container/
+├── pkgs/                   psl-devkit、psl-emu-guest（原创）、tests/
 ├── templates/              openxr-app、systemd-service（原创）
 ├── samples/openxr-hello    样例（原创）
-├── local/                  **只在本地**：pkgs/{pico-copro,psl-copro-sim,monado-pico}、templates/copro-client、backends 的 copro-sim 部分
-├── tests/                  单元测试 + 端到端
-├── logs/                   验证日志（保留）
-├── out/                    产物（不入库）：repo/、emu/、keys/、build/
+├── local/                  **只在本地**：pkgs/{pico-copro,psl-copro-sim,monado-pico,psl-emu-copro}、emu/backends/{copro-sim,vivian-qemu}.json、
+│                           templates/copro-client、sdk-tests/
+├── tests/unit/             单元测试（含公开/本地分界审计 test_audit.py）
+├── logs/                   验证日志（本地，不入库）
+├── out/                    产物（不入库）：repo/psl-local、emu/{<实例>/,_base/,_cache/,_lock/}、keys/、tmp/
 └── cache/                  包缓存（不入库）
 ```
 
-将来并入公开仓库时：除 `local/`、`out/`、`cache/` 外都可以入库（建议放 `tools/devtools/`）。`local/` 等原厂回复后再决定。
+将来并入公开仓库时：除 `local/`、`logs/`、`out/`、`cache/` 外都可以入库（建议放 `tools/devtools/`）。`local/` 等原厂回复后再决定。

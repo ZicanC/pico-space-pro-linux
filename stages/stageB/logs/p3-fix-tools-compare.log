@@ -1,0 +1,10 @@
+[08:36:54] PASS exit 0: synthetic: ref vs same (stdout equal, strace equal after pid/fd/ptr/seqno normalisation, transcripts semantically equal)
+[08:36:55] PASS exit 1: synthetic: ref vs changed (stdout line, extra ioctl, rpmsg payload byte)
+[08:36:55] PASS exit 0: synthetic: --strict is accepted, --out writes the report
+[08:36:55] PASS exit 2: missing run directory
+[08:36:55] PASS exit 2: no transcript and no userspace output: INCOMPLETE
+[08:36:56] PASS exit 0: real: m0 scenario vs its rerun (mainline kernel, no modules)
+[08:36:56] PASS exit 1: real: stock-kernel scenario (a) vs mainline without modules (m0)
+[08:36:57] PASS exit 1: real: ABI tests stock stack vs no modules
+[08:36:57] PASS exit 0: real: bring-up serial logs (PAYLOAD section + transcript from the [bringup] line), P1-0 baseline vs rerun
+# verdict: PASS

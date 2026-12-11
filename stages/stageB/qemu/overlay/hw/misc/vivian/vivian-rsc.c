@@ -778,6 +778,16 @@ bool vivian_rsc_realize(VivianRsc *rsc, Error **errp)
     return true;
 }
 
+void vivian_rsc_stop_timers(VivianRsc *rsc)
+{
+    if (rsc && rsc->a55_timer) {
+        timer_del(rsc->a55_timer);
+    }
+    if (rsc && rsc->gate_timer) {
+        timer_del(rsc->gate_timer);
+    }
+}
+
 void vivian_rsc_reset(VivianRsc *rsc)
 {
     rsc->vdev_ready = false;

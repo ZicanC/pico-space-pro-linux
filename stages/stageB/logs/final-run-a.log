@@ -1,0 +1,13 @@
+# run-all.sh step run-a 2026-12-11T13:08:17Z force=1
+scenario-static: rep1 rc=0 rep2 rc=0  [bringup] verdict=PASS
+scenario-dl: rep1 rc=0 rep2 rc=0  [bringup] verdict=PASS
+scenario-vendor: rep1 rc=0 rep2 rc=0  [bringup] verdict=PASS
+scenario-vendor-sysext: rep1 rc=0 rep2 rc=0  [bringup] verdict=PASS
+abi-common: rep1 rc=0 rep2 rc=0  [bringup] verdict=PASS
+cli: rep1 rc=0 rep2 rc=0  [bringup] verdict=PASS
+scenario-static-topo2: rep1 rc=0 rep2 rc=0  [bringup] verdict=PASS
+abi-disruptive: rep1 rc=0 rep2 rc=0  [bringup] verdict=PASS
+abi-exhaustive: rep1 rc=0 rep2 rc=0  [bringup] verdict=PASS
+overall (icount runs): PASS
+detail: 9 names x 2 runs: all verdict=PASS; 9/9 deterministic -> logs/final-a-determinism.log
+detail: reproduction: 164/164 files identical to the previous run, 0 different, 0 only before, 0 only now -> logs/final-a-reproduction.log

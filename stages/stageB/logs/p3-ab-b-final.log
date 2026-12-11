@@ -1,0 +1,25 @@
+# final-b.sh 2026-12-11T04:46:38Z variant=base names: scenario-static scenario-dl scenario-vendor abi-common cli scenario-static-topo2 abi abi-notraps
+scenario-static          verdict: DETERMINISTIC
+    run out/p3/b/scenario-static: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 84fce0b8ef657e58
+    run out/p3/b/scenario-static/rerun: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 84fce0b8ef657e58
+scenario-dl              verdict: DETERMINISTIC
+    run out/p3/b/scenario-dl: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 84fce0b8ef657e58
+    run out/p3/b/scenario-dl/rerun: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 84fce0b8ef657e58
+scenario-vendor          verdict: DETERMINISTIC
+    run out/p3/b/scenario-vendor: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 e8e73b507a401b24
+    run out/p3/b/scenario-vendor/rerun: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 e8e73b507a401b24
+abi-common               verdict: DETERMINISTIC
+    run out/p3/b/abi-common: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 6fad8668795b1132
+    run out/p3/b/abi-common/rerun: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 6fad8668795b1132
+cli                      verdict: DETERMINISTIC
+    run out/p3/b/cli: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 323d26da2827b78c
+    run out/p3/b/cli/rerun: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 323d26da2827b78c
+scenario-static-topo2    verdict: DETERMINISTIC
+    run out/p3/b/scenario-static-topo2: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 84fce0b8ef657e58
+    run out/p3/b/scenario-static-topo2/rerun: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 84fce0b8ef657e58
+abi                      verdict: DETERMINISTIC
+    run out/p3/b/abi: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 f5e03525c3d3dbe6
+    run out/p3/b/abi/rerun: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 f5e03525c3d3dbe6
+abi-notraps              verdict: DETERMINISTIC
+    run out/p3/b/abi-notraps: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 f5e03525c3d3dbe6
+    run out/p3/b/abi-notraps/rerun: [bringup] verdict=PASS binary sha256 2de87fcfb78d83cc sha256 f5e03525c3d3dbe6

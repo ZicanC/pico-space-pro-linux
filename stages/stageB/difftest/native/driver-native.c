@@ -16,6 +16,9 @@
  *                          the device hook "suspend" over sim_ctl and waits for state page +0 == 1
  *      state 3 0        -> dropped (copro-sim only)
  *    after each event the runner waits for the state page / /dev/lq to follow (10 s).
+ *  - end of step 15 (P3 fix V11): after online a fresh TestQueue handle reads 2 elements
+ *    produced after it was opened, then an AP queue (sim_ctl ap-queue ScnApQ 64 4) in the
+ *    re-created AP instance the same way (stdout lines step15r ...).
  *  - after step 15: sim_ctl "echo __END__" (transcript truncation marker, device-spec 14.3 N17).
  *  - stdout keeps exactly the format of the earlier vendor.out / mine.out; everything new
  *    (waits, controls, SKIP notes, failures) goes to stderr with the prefix "driver-native:".
@@ -544,6 +547,32 @@ int main(int argc, char **argv)
         suspend_step(ctl, 0);                                    /* was: state 0 0 */
         /* was: state 3 0 (copro-sim only: user count reset) - dropped */
         OUT("step15 close=%d\n", q_close(q));
+
+        /*
+         * native (P3 fix V11): the data path after offline -> online. The handle above was
+         * closed in the offline sub-step, so the "suspended" lines read nothing. A fresh
+         * handle only sees elements produced after it was opened (pico-copro starts reading
+         * at the current write index): open, produce 2, read - for TestQueue (COPRO) and for
+         * an AP queue in the re-created AP instance (sim_ctl hook ap-queue, device-spec 13/16).
+         */
+        q = q_open("TestQueue");
+        OUT("step15r lq_open TestQueue: %s\n", q ? "ok" : "NULL");
+        if (q) {
+            r = ctl_call(ctl, "produce TestQueue 2", reply, sizeof reply);
+            OUT("step15r produce TestQueue ret=%d reply=%s avail=%d\n", r, reply, q_avail(q));
+            read_all(q, "step15r", 0x40);
+            OUT("step15r close=%d\n", q_close(q));
+        }
+        r = ctl_call(ctl, "ap-queue ScnApQ 64 4", reply, sizeof reply);
+        OUT("step15r ap-queue ScnApQ ret=%d reply=%s\n", r, reply);
+        q = q_open("ScnApQ");
+        OUT("step15r lq_open ScnApQ: %s\n", q ? "ok" : "NULL");
+        if (q) {
+            r = ctl_call(ctl, "produce ScnApQ 2", reply, sizeof reply);
+            OUT("step15r produce ScnApQ ret=%d reply=%s avail=%d\n", r, reply, q_avail(q));
+            read_all(q, "step15r ap", 0x40);
+            OUT("step15r ap close=%d\n", q_close(q));
+        }
     }
 
     /* native: transcript truncation marker (device-spec 14.3 N17), before the teardown */

@@ -969,6 +969,12 @@ bool vivian_lq_realize(VivianLQ *lq, Error **errp)
 
     memory_region_init_io(&lq->tbl_mr, OBJECT(s), &lq_tbl_ops, lq,
                           "vivian-lq.table", VIVIAN_V_LQ_TABLE_SIZE);
+    /*
+     * Reached from the device's own BAR fallback MMIO through the vspace
+     * AddressSpace (unaligned iATU windows): without this QEMU blocks the
+     * nested access as re-entrant I/O. The ops touch only lq state.
+     */
+    lq->tbl_mr.disable_reentrancy_guard = true;
     vivian_vspace_add_io(s->vspace, VIVIAN_V_LQ_TABLE, &lq->tbl_mr);
     vivian_ipc_register_msgid(s->ipc, VIVIAN_MSGID_LQ_AP, lq_ap_msg, lq);
     lq->pose_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, lq_pose_tick, lq);

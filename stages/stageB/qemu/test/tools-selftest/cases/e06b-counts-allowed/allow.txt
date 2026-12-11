@@ -1,0 +1,11 @@
+# fixture: every count difference of e06 named with its exact delta (side and per link cycle)
+count ipc.d2c0 'kick-word w=[[]0x1[]]' side=a delta=3 reason="fixture" ref="device-spec §14.3"
+count ipc.d2c0 'kick-word w=[[]0x2[]]' side=a delta=3 reason="fixture" ref="device-spec §14.3"
+count ipc.d2c0 'kick-word w=[[]0x3[]]' side=b delta=1 reason="fixture" ref="device-spec §14.3"
+count ipc.d4c0 'ipc-ack spurious' side=a delta=1/cycle reason="fixture" ref="device-spec §14.3"
+count ipc.d4c0 'notify-word w=[[]0x2[]]' side=b delta=1 reason="fixture" ref="device-spec §14.3"
+count ipc.d4c2 ipc-ack side=a delta=1 reason="fixture" ref="device-spec §14.3"
+count pci 'msi v=11' side=b delta=2 reason="fixture" ref="device-spec §14.3"
+count vq0 'kick q=0' side=a delta=2 reason="fixture" ref="device-spec §14.3"
+count vq1 'kick q=1' side=a delta=2 reason="fixture" ref="device-spec §14.3"
+count vq1 'notify q=1' side=b delta=1 reason="fixture" ref="device-spec §14.3"

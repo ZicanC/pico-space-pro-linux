@@ -118,7 +118,7 @@ build() {
 
 check() {
   # pico_swan 的两组单元测试；--no-tests=error：一个用例都没匹配上时失败（而不是“0 个用例，通过”）
-  timeout 120 ctest --test-dir build --output-on-failure --no-tests=error -R pico_swan
+  timeout -k 10 120 ctest --test-dir build --output-on-failure --no-tests=error -R pico_swan
 
   # 隐藏用例 [sim]：copro-sim + 垫片（psl-copro-sim），pico_swan 用 sim 数据源（同 monado-pico/docker/run-sim.sh）。
   # 子 shell + EXIT trap：任何一步失败或超时，copro-sim 都会被杀掉，不会让构建容器一直挂着
@@ -135,7 +135,7 @@ check() {
     fi
     rc=0
     LD_PRELOAD=/usr/lib/psl-copro-sim/shim.so COPRO_SIM_DIR="$simdir/s" PICO_COPRO_SYSFS="$simdir/s/sysfs/" \
-      PICO_SWAN_SOURCE=sim PICO_SWAN_ENABLE=1 timeout 120 build/tests/tests_pico_swan "[sim]" || rc=$?
+      PICO_SWAN_SOURCE=sim PICO_SWAN_ENABLE=1 timeout -k 10 120 build/tests/tests_pico_swan "[sim]" || rc=$?
     [ "$rc" = 0 ] || echo "tests_pico_swan [sim] 失败（退出码 $rc；124 = 超过 120 秒）" >&2
     kill -TERM "$simpid"
     for i in $(seq 100); do kill -0 "$simpid" 2>/dev/null || break; sleep 0.1; done

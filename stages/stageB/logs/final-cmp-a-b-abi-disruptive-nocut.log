@@ -1,0 +1,47 @@
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/abi-disruptive/abi-disruptive.transcript (v2, 1781 lines, no __END__ marker)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi-disruptive/abi-disruptive.transcript (v2, 1269 lines, no __END__ marker)
+mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (4 entries); X: compare
+--- regs: store-only register summary differs (store-only registers (N7 summary): compared by tdiff, allow-list record entries apply (docs/p3-reference.md, docs/p3-fixes.md V5))
+    - regs.mbx A reg c4.DSET W=2 R=4   (allow-listed, side a)
+    - regs.mbx A reg c12.DSET W=2 R=4   (allow-listed, side a)
+    - regs.mbx A reg c20.DSET W=2 R=4   (allow-listed, side a)
+    - regs.mbx A reg c28.DSET W=2 R=4   (allow-listed, side a)
+    - regs.mbx A reg c36.DSET W=2 R=4   (allow-listed, side a)
+    - regs.mbx A reg c44.DSET W=2 R=4   (allow-listed, side a)
+    - regs.mbx A reg c52.DSET W=2 R=4   (allow-listed, side a)
+    - regs.mbx A reg c60.DSET W=2 R=4   (allow-listed, side a)
+count ipc.d4c0 ipc-ack spurious: a 2, b 0 - allowed (allow-list line 53)
+count ipc.d4c2 ipc-ack: a 6, b 4 - allowed (allow-list line 50)
+count pci msi v=22: a 4, b 2 - allowed (allow-list line 49)
+=== summary
+streams: 12 compared, 12 identical, 0 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+X: a 0, b 0 unique records, 0 differ
+regs: a 8, b 0 records, 8 difference(s) allow-listed, 0 counted
+counts: 13 keys, 10 identical, 3 allow-listed, 0 within batching tolerance, 0 different (link cycles a 2, b 2)
+N16: a55 path a=irq,irq b=irq,irq
+allow-list: 4 entries used, 0 unused
+info (not compared; a = a, b = b):
+                                                              a        b
+  N10 iATU inbound / miss access (snapshot / X)             378      288   *
+  N10 iatu-commit (folded into snapshots)                    27       27
+  N10 mailbox SEND/DR access (decoded messages compared)      186      210   *
+  N10 rsc field write (folded into snapshots)                12       12
+  N10 rsc read (dropped)                                    451      113   *
+  N12 ipc-ack                                                 8        4   *
+  N12 kick                                                   52       52
+  N12 kick word (ipc-tx on the kick ring)                    52       52
+  N12 msi                                                    38       36   *
+  N12 notify                                                 25       25
+  N12 notify word (ipc-rx on (4,0))                          25       25
+  N12 vq-used                                                50       50
+  N13 collapsed repeat                                        2        2
+  N14 AP ns reply address rewritten                           1        1
+  N14 seqno masked                                           50       50
+  N5 seqno epoch restarted                                    6        6
+  N6 coalesced reads (xN dropped)                             9        1   *
+  N7 class B                                                  3        3
+  N7 msi-mask                                               204      150   *
+  N7 store-only access (summarised)                          48        0   *
+  N7 store-only register (regs info, not compared)            8        0   *
+  lqtbl write (decoded by lq events)                          6        6
+verdict: IDENTICAL

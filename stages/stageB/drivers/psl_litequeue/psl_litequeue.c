@@ -21,15 +21,26 @@
  *    under lq.lock; after offline they find empty tables (OPEN -1,
  *    CLOSE / DESTROY -EINVAL, queue mmap -EINVAL).
  *
- * Online (a work item, like the stock driver): AP instance (16 MiB DMA
- * buffer + lite_ipc command 0x22231308, 51 attempts of 1.5 s) -> COPRO
- * table (B1 region 19) -> misc_register("lq") -> state page {0,1,0,0}.
- * Without a reply the driver goes online with the COPRO table only.
+ * Online (a work item): COPRO table (B1 region 19) -> misc_register("lq")
+ * -> state page {0,1,0,0}, then the AP instance (16 MiB DMA buffer +
+ * lite_ipc command 0x22231308, 51 attempts of 1.5 s, driver-plan 7.1),
+ * whose table is published when Vivian accepted it. /dev/lq therefore
+ * exists before the memory-mode handshake (the domain-2 command waits for
+ * it, driver-plan 4.2), as in configuration (a), where it exists well
+ * before /dev/literpc_ctrl0. Without a reply the driver stays online with
+ * the COPRO table only.
  * Offline (debugfs "offline", auxiliary remove): online = 0,
- * misc_deregister, wait <= 10 s for the user count, drop the instances,
- * close the lite_ipc context. The AP buffer is reference counted by the
- * user mappings of AP queues, so an old mapping never points at freed
- * memory (the stock driver frees it under the mapping).
+ * misc_deregister, wait <= 10 s for the user count, hide the tables, close
+ * the lite_ipc context (a pending command is aborted first).
+ * AP buffer: reference counted by the core and by every user mapping of an
+ * AP queue, so a mapping never points at freed memory. It is kept across
+ * offline/online and auxiliary unbind/bind of the same PCI device and
+ * reused (cleared) for the next AP instance: Vivian is never left with the
+ * address of freed memory while the link is up. It is released when the
+ * PCI device goes (B1 frees it after MSI and bus mastering are off), when
+ * the next instance belongs to another PCI device, or at module exit; a
+ * buffer still mapped then is freed at the last munmap through B1's DMA
+ * context (same device, same reserved pool).
  *
  * Not reproduced: the stock lq_* kernel API (its users are stock modules),
  * runtime PM beyond a get/put around every ioctl and queue mmap (P3 scope),
@@ -81,7 +92,7 @@
 #define PSL_LQ_IOC_WAKEUP	_IO('l', 5)
 static_assert(PSL_LQ_IOC_CREATE == 0x6c01 && PSL_LQ_IOC_WAKEUP == 0x6c05);
 
-/* AP instance command (stock: 375 jiffies at HZ = 250 per attempt) */
+/* AP instance command (driver-plan 7.1) */
 #define PSL_LQ_CMD_TRIES	51
 #define PSL_LQ_CMD_WAIT_MS	1500
 #define PSL_LQ_CMD_RESEND_MS	500
@@ -90,7 +101,7 @@ static_assert(PSL_LQ_IOC_CREATE == 0x6c01 && PSL_LQ_IOC_WAKEUP == 0x6c05);
 #define PSL_LQ_MSG_TYPE_REPLY	1
 #define PSL_LQ_RESULT_OK	1
 
-/* offline: wait for the user count, 499 x 20 ms (about 10 s) */
+/* offline: wait for the user count, about 10 s in 20 ms steps (driver-plan 7.2) */
 #define PSL_LQ_DRAIN_TRIES	499
 #define PSL_LQ_DRAIN_STEP_MS	20
 
@@ -125,37 +136,14 @@ static_assert(sizeof(struct psl_lq_info) == 48);
 static_assert(sizeof(struct psl_lq_entry) == 48);
 #define PSL_LQ_TBL_BYTES	(PSL_LQ_ENTRIES * sizeof(struct psl_lq_entry))
 
-/*
- * Inbound iATU reference windows (device-spec 3.3, programmed by B1):
- * Vivian address -> BAR offset. Used for the physical address of a COPRO
- * queue (B1 offers only a kernel-virtual translation, psl_vivian_v2virt()).
- */
-struct psl_lq_window {
-	u64 target;
-	u32 size;
-	u32 bar_off;
-	u8 bar;
-};
-
-static const struct psl_lq_window psl_lq_windows[] = {
-	{ 0x040000000ULL, 0x0001000, 0x0000000, 2 },
-	{ 0x040613000ULL, 0x0001000, 0x0001000, 2 },
-	{ 0x040800000ULL, 0x0001000, 0x0002000, 2 },
-	{ 0x040801000ULL, 0x0001000, 0x0003000, 2 },
-	{ 0x201c00000ULL, 0x0200000, 0x0000000, 4 },
-	{ 0x020400000ULL, 0x0020000, 0x0200000, 4 },
-	{ 0x27fc00000ULL, 0x0200000, 0x0220000, 4 },
-	{ 0x040208000ULL, 0x0001000, 0x0420000, 4 },
-	{ 0x20c421000ULL, 0x7bdf000, 0x0421000, 4 },
-};
-
-/* AP instance buffer; one reference per user mapping of an AP queue. */
+/* AP instance buffer; references: the core (lq.ap) + one per user mapping. */
 struct psl_lq_apbuf {
 	struct kref ref;
-	struct device *dev;		/* DMA device, reference held */
+	struct psl_vivian_dctx *dctx;	/* B1 DMA context (device + reserved pool) */
 	void *cpu;
 	dma_addr_t dma;
 	size_t size;
+	bool visible;			/* address sent to Vivian */
 };
 
 struct psl_lq_inst {
@@ -166,6 +154,7 @@ struct psl_lq_inst {
 	struct notifier_block nb;
 	struct work_struct online_work;
 	bool stopping;			/* offline requested: abort the online work */
+	bool first_online;		/* the online after probe (link up) not done yet */
 	spinlock_t cmd_lock;
 	bool cmd_pending;
 	u32 cmd_resp;			/* word 4 of the accepted reply */
@@ -183,8 +172,8 @@ struct psl_lq_core {
 	void __iomem *copro_tbl;
 	unsigned int copro_cnt;
 	bool copro_fake;		/* copro_tbl is the test_hooks RAM window */
-	struct psl_lq_apbuf *ap;
-	unsigned int ap_cnt;
+	struct psl_lq_apbuf *ap;	/* AP buffer, kept across offline (core reference) */
+	unsigned int ap_cnt;		/* 0 = AP table not published */
 	DECLARE_BITMAP(used, PSL_LQ_MAX_MAP);	/* "in use", debugfs only */
 	struct miscdevice misc;
 	struct dentry *dbg;
@@ -192,6 +181,7 @@ struct psl_lq_core {
 	void *fake;			/* test_hooks RAM window */
 	unsigned int cmd_attempts;	/* last online: AP command attempts */
 	int cmd_result;			/* ... and their result */
+	bool ap_retry;			/* online without AP instance for lack of DMA memory */
 };
 
 static bool test_hooks;
@@ -227,13 +217,17 @@ static u32 psl_lq_state_get(unsigned int word)
 
 /* ---------------------------------------------------------- AP buffer */
 
+static void psl_lq_retry_ap(void);
+
 static void psl_lq_apbuf_release(struct kref *ref)
 {
 	struct psl_lq_apbuf *ap = container_of(ref, struct psl_lq_apbuf, ref);
 
-	dma_free_attrs(ap->dev, ap->size, ap->cpu, ap->dma, 0);
-	put_device(ap->dev);
+	psl_vivian_dctx_free(ap->dctx, ap->size, ap->cpu, ap->dma, ap->visible);
+	psl_vivian_dctx_put(ap->dctx);
 	kfree(ap);
+	/* a binding that went online without AP instance (DMA memory held by this one) */
+	psl_lq_retry_ap();
 }
 
 static void psl_lq_apbuf_put(struct psl_lq_apbuf *ap)
@@ -243,26 +237,33 @@ static void psl_lq_apbuf_put(struct psl_lq_apbuf *ap)
 
 static struct psl_lq_apbuf *psl_lq_apbuf_alloc(struct psl_vivian *v)
 {
-	struct device *dev = psl_vivian_dma_dev(v);
 	struct psl_lq_apbuf *ap;
+	struct device *dev;
 
 	ap = kzalloc(sizeof(*ap), GFP_KERNEL);
 	if (!ap)
 		return NULL;
 	ap->size = PSL_LQ_AP_BUF_SIZE;
+	ap->dctx = psl_vivian_dctx_get(v);
+	dev = psl_vivian_dctx_dev(ap->dctx);
 	/*
-	 * B1's DMA device (psl_vivian_dma_alloc() is the same call without
-	 * __GFP_NOWARN). 16 MiB contiguous needs CMA (cma=64M without a DT
-	 * memory-region); a failure only costs the AP instance.
+	 * A buffer an earlier load of this module left with B1 (Vivian still
+	 * knew its address), else B1's DMA device. 16 MiB contiguous needs CMA
+	 * (cma=64M without a DT memory-region); a failure only costs the AP
+	 * instance.
 	 */
-	ap->cpu = dma_alloc_attrs(dev, ap->size, &ap->dma,
-				  GFP_KERNEL | __GFP_NOWARN, 0);
+	ap->cpu = psl_vivian_dctx_reclaim(ap->dctx, ap->size, &ap->dma);
+	if (ap->cpu)
+		memset(ap->cpu, 0, ap->size);
+	else
+		ap->cpu = dma_alloc_attrs(dev, ap->size, &ap->dma,
+					  GFP_KERNEL | __GFP_NOWARN, 0);
 	if (!ap->cpu) {
 		dev_warn(dev, "no 16 MiB DMA buffer for the LiteQueue AP instance (CMA too small?)\n");
+		psl_vivian_dctx_put(ap->dctx);
 		kfree(ap);
 		return NULL;
 	}
-	ap->dev = get_device(dev);
 	kref_init(&ap->ref);
 	return ap;
 }
@@ -286,14 +287,32 @@ static const struct vm_operations_struct psl_lq_ap_vm_ops = {
 
 /* ---------------------------------------------------------------- tables */
 
+/*
+ * AP table entry i, written by Vivian through DMA with the name last
+ * (device-spec 13): name, then (after a read barrier) the fields, then the
+ * name again; a name that changed meanwhile gives an empty entry.
+ */
+static void psl_lq_ap_entry_read(unsigned int i, struct psl_lq_entry *e)
+{
+	const struct psl_lq_entry *src = lq.ap->cpu + i * sizeof(*e);
+
+	memcpy(e->name, src->name, PSL_LQ_NAME_LEN);
+	dma_rmb();
+	e->e_sz = READ_ONCE(src->e_sz);
+	e->e_cnt = READ_ONCE(src->e_cnt);
+	e->addr = READ_ONCE(src->addr);
+	dma_rmb();
+	if (memcmp(e->name, src->name, PSL_LQ_NAME_LEN))
+		memset(e, 0, sizeof(*e));
+}
+
 /* Entry of mapping number map (< copro_cnt + ap_cnt). lq.lock held. */
 static void psl_lq_entry_read(unsigned int map, struct psl_lq_entry *e)
 {
 	if (map < lq.copro_cnt)
 		memcpy_fromio(e, lq.copro_tbl + map * sizeof(*e), sizeof(*e));
 	else
-		memcpy(e, lq.ap->cpu + (map - lq.copro_cnt) * sizeof(*e),
-		       sizeof(*e));
+		psl_lq_ap_entry_read(map - lq.copro_cnt, e);
 }
 
 /*
@@ -308,7 +327,7 @@ static int psl_lq_find(const char *name, struct psl_lq_entry *e)
 	unsigned int i;
 
 	for (i = 0; i < lq.ap_cnt; i++) {
-		memcpy(e, lq.ap->cpu + i * sizeof(*e), sizeof(*e));
+		psl_lq_ap_entry_read(i, e);
 		if (!strncmp(name, e->name, PSL_LQ_NAME_LEN))
 			return lq.copro_cnt + i;
 	}
@@ -342,31 +361,6 @@ static u32 psl_lq_map_len(const struct psl_lq_entry *e)
 	return (bytes + 0x103f) & 0xfffff000;
 }
 
-/*
- * BAR physical address of the page holding Vivian address va through the
- * reference windows, for a mapping of len bytes. -ENOMEM when va is in no
- * window or the mapping would leave the BAR.
- */
-static int psl_lq_window_phys(struct pci_dev *pdev, u64 va, u32 len,
-			      phys_addr_t *phys)
-{
-	const struct psl_lq_window *w;
-	u64 start;
-	unsigned int i;
-
-	for (i = 0; i < ARRAY_SIZE(psl_lq_windows); i++) {
-		w = &psl_lq_windows[i];
-		if (va < w->target || va - w->target >= w->size)
-			continue;
-		start = (w->bar_off + (va - w->target)) & ~(u64)(PAGE_SIZE - 1);
-		if (start + len > pci_resource_len(pdev, w->bar))
-			return -ENOMEM;
-		*phys = pci_resource_start(pdev, w->bar) + start;
-		return 0;
-	}
-	return -ENOMEM;
-}
-
 /* Same for the current COPRO instance (test_hooks RAM window). lq.lock held. */
 static int psl_lq_copro_phys(u64 va, u32 len, phys_addr_t *phys)
 {
@@ -383,7 +377,8 @@ static int psl_lq_copro_phys(u64 va, u32 len, phys_addr_t *phys)
 	}
 	if (!lq.inst)
 		return -ENODEV;
-	return psl_lq_window_phys(psl_vivian_pdev(lq.inst->v), va, len, phys);
+	/* B1's translation: the whole mapping must stay inside one iATU window */
+	return psl_vivian_v2phys(lq.inst->v, va, len, phys);
 }
 
 /* ------------------------------------------------------- gating helpers */
@@ -526,7 +521,8 @@ static int psl_lq_mmap_ap(struct vm_area_struct *vma, u64 addr)
 	 * address outside the buffer makes it fail with -ENXIO.
 	 */
 	vma->vm_pgoff = (addr - ap->dma) >> PAGE_SHIFT;
-	ret = dma_mmap_attrs(ap->dev, vma, ap->cpu, ap->dma, ap->size, 0);
+	ret = dma_mmap_attrs(psl_vivian_dctx_dev(ap->dctx), vma, ap->cpu,
+			     ap->dma, ap->size, 0);
 	if (ret)
 		return ret;
 	vma->vm_private_data = ap;
@@ -587,7 +583,7 @@ static void psl_lq_rx(void *priv, const struct psl_ipc_msg *msg)
 	struct psl_lq_inst *inst = priv;
 	struct device *dev = &inst->adev->dev;
 
-	/* the stock driver BUG()s on replies of 29 bytes or more */
+	/* longer replies cannot be represented (struct psl_ipc_msg): defensive */
 	if (msg->n > PSL_IPC_WORDS) {
 		dev_err(dev, "LiteQueue reply of %u words ignored (max %u)\n",
 			msg->n, PSL_IPC_WORDS);
@@ -679,33 +675,87 @@ static int psl_lq_create_instance(struct psl_lq_inst *inst, dma_addr_t dma,
 	return ret;
 }
 
-/* AP instance: lite_ipc context, 16 MiB buffer, create command. */
+/*
+ * Buffer for the next AP instance: the kept one if it belongs to the same
+ * PCI device (cleared, as a fresh allocation would be), else a new one (the
+ * old one, if any, was for a PCI device that is gone). Returns a new
+ * reference; the core keeps its own in lq.ap.
+ */
+static struct psl_lq_apbuf *psl_lq_ap_buffer(struct psl_lq_inst *inst)
+{
+	struct psl_vivian_dctx *d = psl_vivian_dctx_get(inst->v);
+	struct psl_lq_apbuf *ap, *old = NULL;
+
+	mutex_lock(&lq.lock);
+	ap = lq.ap;
+	if (ap && ap->dctx == d) {
+		kref_get(&ap->ref);
+		memset(ap->cpu, 0, ap->size);
+		mutex_unlock(&lq.lock);
+		psl_vivian_dctx_put(d);
+		return ap;
+	}
+	old = lq.ap;
+	lq.ap = NULL;
+	mutex_unlock(&lq.lock);
+	psl_vivian_dctx_put(d);
+	if (old)
+		psl_lq_apbuf_put(old);
+	ap = psl_lq_apbuf_alloc(inst->v);
+	if (!ap)
+		return NULL;
+	mutex_lock(&lq.lock);
+	lq.ap = ap;			/* the core's reference */
+	kref_get(&ap->ref);		/* the caller's */
+	mutex_unlock(&lq.lock);
+	return ap;
+}
+
+/* lite_ipc context of the AP-instance command (inst->ctx), opened once per online. */
+static int psl_lq_ctx_open(struct psl_lq_inst *inst)
+{
+	struct psl_liteipc_ctx *ctx;
+
+	ctx = psl_liteipc_open(inst->li, PSL_MSGID_LQ_AP, psl_lq_rx, inst, 0);
+	if (IS_ERR(ctx))
+		return PTR_ERR(ctx);
+	spin_lock(&inst->cmd_lock);
+	inst->ctx = ctx;
+	spin_unlock(&inst->cmd_lock);
+	if (READ_ONCE(inst->stopping))
+		psl_liteipc_abort(ctx);
+	return 0;
+}
+
+static void psl_lq_ctx_close(struct psl_lq_inst *inst)
+{
+	struct psl_liteipc_ctx *ctx;
+
+	spin_lock(&inst->cmd_lock);
+	ctx = inst->ctx;
+	inst->ctx = NULL;
+	spin_unlock(&inst->cmd_lock);
+	psl_liteipc_close(ctx);		/* NULL-safe */
+}
+
+/* AP instance: 16 MiB buffer + create command (inst->ctx open). */
 static struct psl_lq_apbuf *psl_lq_ap_setup(struct psl_lq_inst *inst)
 {
 	struct device *dev = &inst->adev->dev;
-	struct psl_liteipc_ctx *ctx;
 	struct psl_lq_apbuf *ap;
 	int ret;
 
 	WRITE_ONCE(lq.cmd_attempts, 0);
-	ctx = psl_liteipc_open(inst->li, PSL_MSGID_LQ_AP, psl_lq_rx, inst, 0);
-	if (IS_ERR(ctx)) {
-		ret = PTR_ERR(ctx);
-		goto fail;
-	}
-	ap = psl_lq_apbuf_alloc(inst->v);
+	ap = psl_lq_ap_buffer(inst);
 	if (!ap) {
-		psl_liteipc_close(ctx);
 		ret = -ENOMEM;
 		goto fail;
 	}
-	inst->ctx = ctx;
+	ap->visible = true;		/* from the first send on, Vivian may know it */
 	ret = psl_lq_create_instance(inst, ap->dma, ap->size, PSL_LQ_ENTRIES,
 				     PSL_LQ_AP_TYPE);
 	if (ret) {
-		psl_lq_apbuf_put(ap);
-		psl_liteipc_close(ctx);
-		inst->ctx = NULL;
+		psl_lq_apbuf_put(ap);	/* the core keeps the buffer */
 		goto fail;
 	}
 	WRITE_ONCE(lq.cmd_result, 0);
@@ -746,6 +796,57 @@ static int psl_lq_copro_setup(struct psl_lq_inst *inst, void __iomem **tbl,
 
 /* ----------------------------------------------------- online / offline */
 
+/* /dev/lq with the COPRO table and, if given, the AP table; state page online. */
+static int psl_lq_go_online(struct psl_lq_inst *inst, void __iomem *tbl, bool fake,
+			    struct psl_lq_apbuf *ap)
+{
+	struct device *dev = &inst->adev->dev;
+	int ret;
+
+	mutex_lock(&lq.lock);
+	if (READ_ONCE(inst->stopping) || lq.online) {
+		mutex_unlock(&lq.lock);
+		return -ECANCELED;
+	}
+	lq.copro_tbl = tbl;
+	lq.copro_cnt = PSL_LQ_ENTRIES;
+	lq.copro_fake = fake;
+	lq.ap_cnt = ap && lq.ap == ap ? PSL_LQ_ENTRIES : 0;
+	bitmap_zero(lq.used, PSL_LQ_MAX_MAP);
+	lq.misc.minor = MISC_DYNAMIC_MINOR;
+	lq.misc.parent = dev;
+	ret = misc_register(&lq.misc);
+	if (ret) {
+		dev_err(dev, "cannot register /dev/lq: %d\n", ret);
+		lq.copro_tbl = NULL;
+		lq.copro_cnt = 0;
+		lq.copro_fake = false;
+		lq.ap_cnt = 0;
+		mutex_unlock(&lq.lock);
+		return ret;
+	}
+	psl_lq_state_set(PSL_LQ_ST_SUSPENDED, 0);
+	psl_lq_state_set(PSL_LQ_ST_STALL, 0);
+	psl_lq_state_set(PSL_LQ_ST_USERS, 0);
+	psl_lq_state_set(PSL_LQ_ST_ONLINE, 1);
+	WRITE_ONCE(lq.online, true);
+	mutex_unlock(&lq.lock);
+	return 0;
+}
+
+/*
+ * Online. After probe (a new link cycle) /dev/lq appears right away with
+ * the COPRO table and the AP table is published when Vivian accepted the
+ * instance: the stock driver gets its reply at once in register mode, the
+ * clean-room command goes through the rings after the memory-mode handshake
+ * (driver-plan 4.2) and Vivian holds ring replies until its post-handshake
+ * delay is over (device-spec 6.6) - about when /dev/literpc_ctrl0 appears.
+ * Registering first keeps /dev/lq ahead of /dev/literpc_ctrl0 as in
+ * configuration (a) (P3 fix V1). A later online request (debugfs, link up
+ * long ago, replies immediate) and any online whose command can go out at
+ * once otherwise create the AP instance first and register /dev/lq with
+ * both tables, the stock order.
+ */
 static void psl_lq_online_work(struct work_struct *work)
 {
 	struct psl_lq_inst *inst = container_of(work, struct psl_lq_inst,
@@ -753,57 +854,83 @@ static void psl_lq_online_work(struct work_struct *work)
 	struct device *dev = &inst->adev->dev;
 	struct psl_lq_apbuf *ap;
 	void __iomem *tbl = NULL;
-	bool fake = false;
+	bool fake = false, early;
 	int ret;
 
-	/* re-queued while a previous run brought it online, or cancelled */
-	if (READ_ONCE(lq.online) || READ_ONCE(inst->stopping))
+	if (READ_ONCE(inst->stopping))
 		return;
-	ap = psl_lq_ap_setup(inst);
-	ret = READ_ONCE(inst->stopping) ? -ECANCELED :
-	      psl_lq_copro_setup(inst, &tbl, &fake);
-
-	mutex_lock(&lq.lock);
-	if (!ret && (READ_ONCE(inst->stopping) || lq.online))
-		ret = -ECANCELED;
-	if (!ret) {
-		lq.copro_tbl = tbl;
-		lq.copro_cnt = PSL_LQ_ENTRIES;
-		lq.copro_fake = fake;
-		lq.ap = ap;
-		lq.ap_cnt = ap ? PSL_LQ_ENTRIES : 0;
-		bitmap_zero(lq.used, PSL_LQ_MAX_MAP);
-		lq.misc.minor = MISC_DYNAMIC_MINOR;
-		lq.misc.parent = dev;
-		ret = misc_register(&lq.misc);
-		if (ret) {
-			dev_err(dev, "cannot register /dev/lq: %d\n", ret);
-			lq.copro_tbl = NULL;
-			lq.copro_cnt = 0;
-			lq.copro_fake = false;
-			lq.ap = NULL;
-			lq.ap_cnt = 0;
-		}
+	if (READ_ONCE(lq.online)) {
+		/*
+		 * Online without AP instance because the DMA memory was still held
+		 * (an AP-queue mapping of the previous PCI device kept its buffer):
+		 * re-queued when that buffer was freed. Only the AP instance.
+		 */
+		if (!READ_ONCE(lq.ap_retry) || READ_ONCE(lq.ap_cnt))
+			return;
+		WRITE_ONCE(lq.ap_retry, false);
+		if (psl_lq_ctx_open(inst))
+			return;
+		early = true;
+		dev_info(dev, "LiteQueue: DMA memory released, creating the AP instance again\n");
+		goto ap_only;
 	}
-	if (!ret) {
-		psl_lq_state_set(PSL_LQ_ST_SUSPENDED, 0);
-		psl_lq_state_set(PSL_LQ_ST_STALL, 0);
-		psl_lq_state_set(PSL_LQ_ST_USERS, 0);
-		psl_lq_state_set(PSL_LQ_ST_ONLINE, 1);
-		WRITE_ONCE(lq.online, true);
-	}
-	mutex_unlock(&lq.lock);
-
+	ret = psl_lq_copro_setup(inst, &tbl, &fake);
+	if (ret)
+		return;
+	ret = psl_lq_ctx_open(inst);
 	if (ret) {
-		if (ap)
-			psl_lq_apbuf_put(ap);
-		if (inst->ctx) {
-			psl_liteipc_close(inst->ctx);
-			inst->ctx = NULL;
-		}
+		dev_warn(dev, "LiteQueue: no lite_ipc context (%d): online without AP instance\n", ret);
+		WRITE_ONCE(lq.cmd_result, ret);
+		if (!psl_lq_go_online(inst, tbl, fake, NULL))
+			dev_info(dev, "LiteQueue online (without AP instance)\n");
 		return;
 	}
-	dev_info(dev, "LiteQueue online (%s AP instance)\n", ap ? "with" : "without");
+	early = READ_ONCE(inst->first_online) || !psl_liteipc_tx_ready(inst->ctx);
+	WRITE_ONCE(inst->first_online, false);
+	if (early) {
+		if (psl_lq_go_online(inst, tbl, fake, NULL)) {
+			psl_lq_ctx_close(inst);
+			return;
+		}
+		dev_info(dev, "LiteQueue online (COPRO table; AP instance follows)\n");
+	}
+
+ap_only:
+	ap = psl_lq_ap_setup(inst);
+	if (!ap) {
+		psl_lq_ctx_close(inst);
+		if (READ_ONCE(lq.cmd_result) == -ENOMEM && !READ_ONCE(inst->stopping))
+			WRITE_ONCE(lq.ap_retry, true);
+	}
+	if (!early) {
+		if (!psl_lq_go_online(inst, tbl, fake, ap))
+			dev_info(dev, "LiteQueue online (%s AP instance)\n", ap ? "with" : "without");
+	} else if (ap) {
+		mutex_lock(&lq.lock);
+		if (lq.online && !READ_ONCE(inst->stopping) && lq.ap == ap)
+			lq.ap_cnt = PSL_LQ_ENTRIES;
+		ret = lq.ap_cnt ? 0 : -ECANCELED;
+		mutex_unlock(&lq.lock);
+		if (!ret)
+			dev_info(dev, "LiteQueue AP instance created\n");
+	} else if (!READ_ONCE(inst->stopping)) {
+		dev_info(dev, "LiteQueue stays online without AP instance\n");
+	}
+	if (ap)
+		psl_lq_apbuf_put(ap);
+}
+
+/* queue the AP-only online work of the bound instance (any context but hard irq) */
+static void psl_lq_retry_ap(void)
+{
+	unsigned long flags;
+
+	if (!READ_ONCE(lq.ap_retry))
+		return;
+	spin_lock_irqsave(&lq.vlock, flags);
+	if (lq.inst && !READ_ONCE(lq.inst->stopping))
+		queue_work(system_long_wq, &lq.inst->online_work);
+	spin_unlock_irqrestore(&lq.vlock, flags);
 }
 
 /* lq.state_lock held */
@@ -815,15 +942,23 @@ static void psl_lq_request_online(struct psl_lq_inst *inst)
 	queue_work(system_long_wq, &inst->online_work);
 }
 
-/* lq.state_lock held. Like the stock lq_set_online(false). */
-static void psl_lq_offline(struct psl_lq_inst *inst)
+/*
+ * lq.state_lock held. drop: the PCI device goes away (link down for
+ * Vivian), the core's reference to the AP buffer is dropped as well.
+ */
+static void psl_lq_offline(struct psl_lq_inst *inst, bool drop)
 {
 	struct device *dev = &inst->adev->dev;
-	struct psl_lq_apbuf *ap;
+	struct psl_lq_apbuf *ap = NULL;
 	unsigned int i;
 
 	WRITE_ONCE(inst->stopping, true);
+	WRITE_ONCE(lq.ap_retry, false);
 	complete(&inst->cmd_done);		/* wake a waiting AP command */
+	spin_lock(&inst->cmd_lock);
+	if (inst->ctx)
+		psl_liteipc_abort(inst->ctx);	/* ... or one waiting for the handshake */
+	spin_unlock(&inst->cmd_lock);
 	cancel_work_sync(&inst->online_work);
 
 	mutex_lock(&lq.lock);
@@ -843,21 +978,23 @@ static void psl_lq_offline(struct psl_lq_inst *inst)
 			 psl_lq_state_get(PSL_LQ_ST_USERS));
 
 	mutex_lock(&lq.lock);
-	ap = lq.ap;
-	lq.ap = NULL;
 	lq.ap_cnt = 0;
 	lq.copro_tbl = NULL;
 	lq.copro_cnt = 0;
 	lq.copro_fake = false;
 	mutex_unlock(&lq.lock);
-	if (ap)
-		psl_lq_apbuf_put(ap);
 	dev_info(dev, "LiteQueue offline\n");
 out:
-	if (inst->ctx) {		/* lq_cmd_deinit */
-		psl_liteipc_close(inst->ctx);
-		inst->ctx = NULL;
+	if (drop) {
+		mutex_lock(&lq.lock);
+		ap = lq.ap;
+		lq.ap = NULL;
+		lq.ap_cnt = 0;
+		mutex_unlock(&lq.lock);
+		if (ap)
+			psl_lq_apbuf_put(ap);	/* freed by B1 once MSI/BME are off */
 	}
+	psl_lq_ctx_close(inst);
 }
 
 /*
@@ -874,7 +1011,7 @@ static int psl_lq_request_state(bool online)
 	else if (online)
 		psl_lq_request_online(lq.inst);
 	else
-		psl_lq_offline(lq.inst);
+		psl_lq_offline(lq.inst, false);
 	mutex_unlock(&lq.state_lock);
 	return ret;
 }
@@ -919,6 +1056,7 @@ static int psl_lq_probe(struct auxiliary_device *adev,
 	inst->v = v;
 	inst->li = li;
 	inst->nb.notifier_call = psl_lq_vivian_event;
+	inst->first_online = true;
 	INIT_WORK(&inst->online_work, psl_lq_online_work);
 	spin_lock_init(&inst->cmd_lock);
 	init_completion(&inst->cmd_done);
@@ -953,7 +1091,8 @@ static void psl_lq_remove(struct auxiliary_device *adev)
 	struct psl_lq_inst *inst = auxiliary_get_drvdata(adev);
 
 	mutex_lock(&lq.state_lock);
-	psl_lq_offline(inst);
+	/* PCI remove: Vivian loses the AP instance with the link, the buffer goes */
+	psl_lq_offline(inst, psl_vivian_removing(inst->v));
 	psl_vivian_unregister_notifier(inst->v, &inst->nb);
 	mutex_lock(&lq.lock);
 	spin_lock(&lq.vlock);
@@ -1036,7 +1175,7 @@ static int psl_lq_info_show(struct seq_file *s, void *unused)
 }
 DEFINE_SHOW_ATTRIBUTE(psl_lq_info);
 
-/* copro_table / ap_table: entries with addr != 0 */
+/* tbl_copro / tbl_ap: entries with addr != 0 */
 static int psl_lq_tbl_show(struct seq_file *s, void *unused)
 {
 	bool ap = s->private != NULL;
@@ -1159,7 +1298,7 @@ static ssize_t psl_lq_test_v2phys_write(struct file *file,
 	if (!lq.inst)
 		ret = -ENODEV;
 	else
-		ret = psl_lq_window_phys(psl_vivian_pdev(lq.inst->v), va, (u32)len, &phys);
+		ret = psl_vivian_v2phys(lq.inst->v, va, (size_t)len, &phys);
 	if (ret)
 		snprintf(psl_lq_test_v2phys_res, sizeof(psl_lq_test_v2phys_res),
 			 "err=%d\n", ret);
@@ -1195,8 +1334,8 @@ static void psl_lq_debugfs_init(void)
 	lq.dbg_link = debugfs_create_symlink("copro_litequeue", NULL, "psl_litequeue");
 	debugfs_create_file("state", 0644, lq.dbg, NULL, &psl_lq_dbg_state_fops);
 	debugfs_create_file("info", 0444, lq.dbg, NULL, &psl_lq_info_fops);
-	debugfs_create_file("copro_table", 0444, lq.dbg, NULL, &psl_lq_tbl_fops);
-	debugfs_create_file("ap_table", 0444, lq.dbg, &lq, &psl_lq_tbl_fops);
+	debugfs_create_file("tbl_copro", 0444, lq.dbg, NULL, &psl_lq_tbl_fops);
+	debugfs_create_file("tbl_ap", 0444, lq.dbg, &lq, &psl_lq_tbl_fops);
 	if (lq.fake) {
 		debugfs_create_file("test_copro", 0600, lq.dbg, NULL,
 				    &psl_lq_test_copro_fops);
@@ -1246,6 +1385,15 @@ err_page:
 static void __exit psl_lq_exit(void)
 {
 	auxiliary_driver_unregister(&psl_lq_driver);
+	/*
+	 * Kept AP buffer: if its PCI device is still bound with the link up,
+	 * Vivian still has the address; B1 then keeps the memory until the PCI
+	 * device goes (freed after MSI/BME off) or hands it back to the next
+	 * load of this module (psl_vivian_dctx_free, dev_visible).
+	 */
+	if (lq.ap)
+		psl_lq_apbuf_put(lq.ap);
+	lq.ap = NULL;
 	debugfs_remove(lq.dbg_link);
 	debugfs_remove(lq.dbg);
 	if (lq.fake)

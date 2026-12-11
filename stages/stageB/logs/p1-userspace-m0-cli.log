@@ -1,11 +1,11 @@
-# bringup run p1-userspace-m0-cli (mainline)  2026-12-11T00:44:27Z
+# bringup run p1-userspace-m0-cli (mainline)  2026-12-11T00:55:16Z
 # runner: stock/bringup/run-mainline.sh (lib.sh sha256 08b4c493ca82c122)
 # kernel: /stageb/out/kernel/base/Image sha256 08bb4f0faba27334
 # dtb: QEMU built-in
 # initramfs: /stageb/out/userspace/work/p1-userspace-m0-cli/initramfs.cpio.gz wrote /stageb/out/userspace/work/p1-userspace-m0-cli/initramfs.cpio.gz (2178534 bytes, sha256 871012bdf43d5463, 0 modules, payload: /stageb/out/userspace/payload/cli, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
 # modules: 0 (/stageb/out/userspace/work/p1-userspace-m0-cli/modules.list)
 # payload: out/userspace/payload/cli  transcript: /stageb/out/userspace/work/p1-userspace-m0-cli/p1-userspace-m0-cli.transcript
-# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 4c60a7c7030f373b built 2026-12-11T00:14:29Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 75211750359f3903 built 2026-12-11T00:50:31Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
 # cmd: qemu-system-aarch64 -M virt,gic-version=3 -cpu max -smp 1 -m 2G -nodefaults -display none -serial stdio -no-reboot -kernel /stageb/out/kernel/base/Image -initrd /stageb/out/userspace/work/p1-userspace-m0-cli/initramfs.cpio.gz -append 'console=ttyAMA0 earlycon loglevel=8 psl.insmod_timeout=200 bringup.wait=20 bringup.bdf=0000:00:02.0 norandmaps psl.ut.wait=30 psl.ut.variant=static psl.ut.strace=1' -icount shift=0,sleep=off -seed 42 -rtc base=2026-01-01T00:00:00,clock=vm -device vivian-ep,bus=pcie.0,addr=0x2,transcript=/stageb/out/userspace/work/p1-userspace-m0-cli/p1-userspace-m0-cli.transcript
 [    0.000000][    T0] Booting Linux on physical CPU 0x0000000000 [0x000f0510]
 [    0.000000][    T0] Linux version 6.12.58-stageb (psl@stageb) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT Thu Nov 13 00:00:00 UTC 2025
@@ -755,12 +755,12 @@ crw-rw----    1 0        0           1,   5 Jan  1 00:00 zero
 -----END PSL DMESG-----
 psl-init: done: modules ok=0 failed=0 payload_rc=0
 [   64.031409][ T6385] reboot: Power down
-[bringup] exit=0 wall=20s
+[bringup] exit=0 wall=25s
 [bringup] init: psl-init: done: modules ok=0 failed=0 payload_rc=0
 [bringup] kernel panic lines: 0
 [bringup] info vivian-ep enumerated: yes (1 lines)
 [bringup] info endpoint bound to a driver: no
 [bringup] info 32 MSI (MME=5): no
 [bringup] info auxiliary devices: no
-[bringup] transcript: /stageb/out/userspace/work/p1-userspace-m0-cli/p1-userspace-m0-cli.transcript 2 lines sha256 85bfd323be7a5631813dde06a42169a2351a3741817f52d800ba5622ef0f3401
+[bringup] transcript: /stageb/out/userspace/work/p1-userspace-m0-cli/p1-userspace-m0-cli.transcript 3 lines sha256 9c4044570dc49ffd621f59a7ee8686de834a156ca72a97cd92b21fbf51a8f71a
 [bringup] verdict=PASS

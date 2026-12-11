@@ -1,0 +1,344 @@
+# p1-bionic QEMU tests 2026-12-11T01:16:34Z; root 297e21c68c6dad10 (5976 KiB)
+=== stock-s0 rc=0 log=logs/p1-bionic-stock-s0.log
+[run-qemu] kernel=/fw/boot/boot/kernel sha256=7613a243c4aee551 initrd=/stageb/out/bionic/work/stock-s0/initramfs.cpio.gz (3527078 bytes)
+[run-qemu] exit=0 wall=41.8s
+psl-init: start: uptime=1.18s kernel=6.12.58-android16-6-maybe-dirty-4k console=ttyAMA0
+psl-init: payload rc=0
+psl-init: done: modules ok=0 failed=0 payload_rc=0
+kernel=6.12.58-android16-6-maybe-dirty-4k
+stack=none
+root_kib=5976 files=22
+bionic payload: test smoke exit status 0
+smoke: start exe=/system/bin/bionic-smoke pagesize=4096
+smoke: property ro.build.version.sdk -> 0 ''
+smoke: node /dev/literpc_ctrl0 absent
+smoke: node /sys/class/literpc absent
+smoke: node /dev/lq absent
+smoke: node /sys/class/misc/lq absent
+smoke: literpc_connect_server(A55, brpc_tracking_svr) = NULL errno=2 (No such file or directory) after 5 ms
+smoke: lq_open(TestQueue) = NULL errno=2 (No such file or directory) after 2056 ms
+smoke: lq_open(NoSuchQueue) = NULL errno=2 (No such file or directory) after 2004 ms
+smoke: done
+rc=0
+bionic payload: test native exit status 4
+step1 connect brpc_tracking_svr: NULL
+rc=4
+bionic payload: test orig exit status 4
+step1 connect brpc_tracking_svr: NULL
+rc=4
+kernel=6.12.58-android16-6-maybe-dirty-4k
+   1 bionic: logcat: main E/bionic-smoke: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+   1 bionic: logcat: main E/copro-driver: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /system/bin/bionic-smoke-1214-1214-clt-brpc_tracking_svr-0. retval: -22
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_get_remote_server_addr--: failed to connect to ns server!
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/copro-driver-2358-2358-clt-brpc_tracking_svr-0. retval: -22
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_get_remote_server_addr--: failed to connect to ns server!
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/driver-native-dl-1285-1285-clt-brpc_tracking_svr-0. retval: -22
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+   3 bionic: prop: get heapprofd.enable -> 0 ''
+   3 bionic: prop: get libc.debug.hooks.enable -> 0 ''
+   3 bionic: prop: get libc.debug.malloc.options -> 0 ''
+   1 bionic: prop: get persist.fd.tracker.enable -> 0 ''
+   2 bionic: prop: get persist.vendor.fd.tracker.enable -> 0 ''
+  36 bionic: prop: get ro.arch -> 0 ''
+   1 bionic: prop: get ro.build.version.sdk -> 0 ''
+   3 bionic: prop: get ro.log.file_logger.path -> 0 ''
+=== stock-a rc=0 log=logs/p1-bionic-stock-a.log
+# kernel: /fw/boot/boot/kernel sha256 7613a243c4aee551
+# initramfs: /stageb/out/bionic/work/stock-a/initramfs.cpio.gz wrote /stageb/out/bionic/work/stock-a/initramfs.cpio.gz (4156668 bytes, sha256 2d8100290a9172a2, 13 modules, payload: /stageb/out/bionic/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 5bb95c703652c489 built 2026-12-11T00:58:46Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+[bringup] exit=0 wall=8s
+[bringup] init: psl-init: done: modules ok=13 failed=0 payload_rc=0
+[bringup] verdict=PASS
+psl-init: start: uptime=0.68s kernel=6.12.58-android16-6-maybe-dirty-4k console=ttyAMA0
+psl-init: modules: 13 tried, 13 ok, 0 failed
+psl-init: payload rc=0
+psl-init: done: modules ok=13 failed=0 payload_rc=0
+kernel=6.12.58-android16-6-maybe-dirty-4k
+stack=stock
+root_kib=5976 files=22
+bionic payload: test smoke exit status 0
+smoke: start exe=/system/bin/bionic-smoke pagesize=4096
+smoke: property ro.build.version.sdk -> 0 ''
+smoke: node /dev/literpc_ctrl0 present
+smoke: node /sys/class/literpc present
+smoke: node /dev/lq present
+smoke: node /sys/class/misc/lq present
+smoke: literpc_connect_server(A55, brpc_tracking_svr) = handle errno=0 (Success) after 2 ms
+smoke: lq_open(TestQueue) = handle errno=0 (Success) after 0 ms
+smoke: lq_getinfo = 0 name=TestQueue e_sz=0x40 e_cnt=8 avail=0
+smoke: lq_open(NoSuchQueue) = NULL errno=1 (Operation not permitted) after 0 ms
+smoke: done
+rc=0
+bionic payload: test native exit status 6
+step1 connect brpc_tracking_svr: ok
+rc=6
+bionic payload: test orig exit status 0
+step1 connect brpc_tracking_svr: ok
+rc=0
+kernel=6.12.58-android16-6-maybe-dirty-4k
+   1 bionic: logcat: main E/copro-driver: [literpc] ERROR: _literpc_send--: paramIn_len is illegal: 1001. session: /payload/bin/copro-driver-589-589-clt-sim_ctl_svr-2
+   1 bionic: logcat: main E/copro-driver: [literpc] ERROR: _literpc_send: paramOut_len: 10 is invalid, response len: 4. session: /payload/bin/copro-driver-589-589-clt-sim_ctl_svr-2
+   1 bionic: logcat: main E/copro-driver: [literpc] ERROR: literpc_fill_clt_eptinfo--: server:missing_svr not yet created, try again later.
+   1 bionic: logcat: main E/copro-driver: [literpc] ERROR: literpc_receive_thread: eptdev:svr-drv_echo closed or destoryed. retval: -1, errno: 32(Broken pipe)
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: _literpc_send--: paramIn_len is illegal: 1001. session: /payload/bin/driver-native-dl-515-515-clt-sim_ctl_svr-2
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: _literpc_send: paramOut_len: 10 is invalid, response len: 4. session: /payload/bin/driver-native-dl-515-515-clt-sim_ctl_svr-2
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_fill_clt_eptinfo--: server:missing_svr not yet created, try again later.
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_receive_thread: eptdev:svr-drv_echo closed or destoryed. retval: -1, errno: 32(Broken pipe)
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: missing_svr.
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/copro-driver-589-589-clt-missing_svr-4. retval: -11
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: missing_svr.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/driver-native-dl-515-515-clt-missing_svr-4. retval: -11
+   3 lq_get_mgr : mmap success! check shm data: 0
+   3 lq_open : Error, LITE_QUEUE_IOCTL_OPEN failed!
+   1 lq_open : Error,litequeue is not online!
+   3 bionic: prop: get heapprofd.enable -> 0 ''
+   3 bionic: prop: get libc.debug.hooks.enable -> 0 ''
+   3 bionic: prop: get libc.debug.malloc.options -> 0 ''
+   1 bionic: prop: get persist.fd.tracker.enable -> 0 ''
+   2 bionic: prop: get persist.vendor.fd.tracker.enable -> 0 ''
+  36 bionic: prop: get ro.arch -> 0 ''
+   1 bionic: prop: get ro.build.version.sdk -> 0 ''
+   3 bionic: prop: get ro.log.file_logger.path -> 0 ''
+=== mainline-m0 rc=0 log=logs/p1-bionic-mainline-m0.log
+# kernel: /stageb/out/kernel/base/Image sha256 08bb4f0faba27334
+# initramfs: /stageb/out/bionic/work/mainline-m0/initramfs.cpio.gz wrote /stageb/out/bionic/work/mainline-m0/initramfs.cpio.gz (3527078 bytes, sha256 3a9a93779180deb2, 0 modules, payload: /stageb/out/bionic/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 5bb95c703652c489 built 2026-12-11T00:58:46Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+[bringup] exit=0 wall=8s
+[bringup] init: psl-init: done: modules ok=0 failed=0 payload_rc=0
+[bringup] verdict=PASS
+psl-init: start: uptime=0.36s kernel=6.12.58-stageb console=ttyAMA0
+psl-init: payload rc=0
+psl-init: done: modules ok=0 failed=0 payload_rc=0
+kernel=6.12.58-stageb
+stack=none
+root_kib=5976 files=22
+bionic payload: test smoke exit status 0
+smoke: start exe=/system/bin/bionic-smoke pagesize=4096
+smoke: property ro.build.version.sdk -> 0 ''
+smoke: node /dev/literpc_ctrl0 absent
+smoke: node /sys/class/literpc absent
+smoke: node /dev/lq absent
+smoke: node /sys/class/misc/lq absent
+smoke: literpc_connect_server(A55, brpc_tracking_svr) = NULL errno=2 (No such file or directory) after 0 ms
+smoke: lq_open(TestQueue) = NULL errno=2 (No such file or directory) after 1064 ms
+smoke: lq_open(NoSuchQueue) = NULL errno=2 (No such file or directory) after 1064 ms
+smoke: done
+rc=0
+bionic payload: test native exit status 4
+step1 connect brpc_tracking_svr: NULL
+rc=4
+bionic payload: test orig exit status 4
+step1 connect brpc_tracking_svr: NULL
+rc=4
+kernel=6.12.58-stageb
+   1 bionic: logcat: main E/bionic-smoke: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+   1 bionic: logcat: main E/copro-driver: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /system/bin/bionic-smoke-1187-1187-clt-brpc_tracking_svr-0. retval: -22
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_get_remote_server_addr--: failed to connect to ns server!
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/copro-driver-2331-2331-clt-brpc_tracking_svr-0. retval: -22
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_get_remote_server_addr--: failed to connect to ns server!
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/driver-native-dl-1258-1258-clt-brpc_tracking_svr-0. retval: -22
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+   3 bionic: prop: get heapprofd.enable -> 0 ''
+   3 bionic: prop: get libc.debug.hooks.enable -> 0 ''
+   3 bionic: prop: get libc.debug.malloc.options -> 0 ''
+   1 bionic: prop: get persist.fd.tracker.enable -> 0 ''
+   2 bionic: prop: get persist.vendor.fd.tracker.enable -> 0 ''
+  36 bionic: prop: get ro.arch -> 0 ''
+   1 bionic: prop: get ro.build.version.sdk -> 0 ''
+   3 bionic: prop: get ro.log.file_logger.path -> 0 ''
+=== mainline-m0-b rc=0 log=logs/p1-bionic-mainline-m0-b.log
+# kernel: /stageb/out/kernel/base/Image sha256 08bb4f0faba27334
+# initramfs: /stageb/out/bionic/work/mainline-m0-b/initramfs.cpio.gz wrote /stageb/out/bionic/work/mainline-m0-b/initramfs.cpio.gz (3527078 bytes, sha256 3a9a93779180deb2, 0 modules, payload: /stageb/out/bionic/payload, libs: 0, gzip, SOURCE_DATE_EPOCH=1700000000)
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 5bb95c703652c489 built 2026-12-11T00:58:46Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+[bringup] exit=0 wall=8s
+[bringup] init: psl-init: done: modules ok=0 failed=0 payload_rc=0
+[bringup] verdict=PASS
+psl-init: start: uptime=0.36s kernel=6.12.58-stageb console=ttyAMA0
+psl-init: payload rc=0
+psl-init: done: modules ok=0 failed=0 payload_rc=0
+kernel=6.12.58-stageb
+stack=none
+root_kib=5976 files=22
+bionic payload: test smoke exit status 0
+smoke: start exe=/system/bin/bionic-smoke pagesize=4096
+smoke: property ro.build.version.sdk -> 0 ''
+smoke: node /dev/literpc_ctrl0 absent
+smoke: node /sys/class/literpc absent
+smoke: node /dev/lq absent
+smoke: node /sys/class/misc/lq absent
+smoke: literpc_connect_server(A55, brpc_tracking_svr) = NULL errno=2 (No such file or directory) after 0 ms
+smoke: lq_open(TestQueue) = NULL errno=2 (No such file or directory) after 1064 ms
+smoke: lq_open(NoSuchQueue) = NULL errno=2 (No such file or directory) after 1064 ms
+smoke: done
+rc=0
+bionic payload: test native exit status 4
+step1 connect brpc_tracking_svr: NULL
+rc=4
+bionic payload: test orig exit status 4
+step1 connect brpc_tracking_svr: NULL
+rc=4
+kernel=6.12.58-stageb
+   1 bionic: logcat: main E/bionic-smoke: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+   1 bionic: logcat: main E/copro-driver: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /system/bin/bionic-smoke-1187-1187-clt-brpc_tracking_svr-0. retval: -22
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+   1 bionic: logcat: main I/bionic-smoke: [literpc] INFO: literpc_get_remote_server_addr--: failed to connect to ns server!
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/copro-driver-2331-2331-clt-brpc_tracking_svr-0. retval: -22
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+   1 bionic: logcat: main I/copro-driver: [literpc] INFO: literpc_get_remote_server_addr--: failed to connect to ns server!
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/driver-native-dl-1258-1258-clt-brpc_tracking_svr-0. retval: -22
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+   3 bionic: prop: get heapprofd.enable -> 0 ''
+   3 bionic: prop: get libc.debug.hooks.enable -> 0 ''
+   3 bionic: prop: get libc.debug.malloc.options -> 0 ''
+   1 bionic: prop: get persist.fd.tracker.enable -> 0 ''
+   2 bionic: prop: get persist.vendor.fd.tracker.enable -> 0 ''
+  36 bionic: prop: get ro.arch -> 0 ''
+   1 bionic: prop: get ro.build.version.sdk -> 0 ''
+   3 bionic: prop: get ro.log.file_logger.path -> 0 ''
+=== scenario-a rc=0 log=logs/p1-bionic-scenario-a.log
+# kernel: /fw/boot/boot/kernel sha256 7613a243c4aee551
+# initramfs: /stageb/out/bionic/work/scenario-a/initramfs.cpio.gz wrote /stageb/out/bionic/work/scenario-a/initramfs.cpio.gz (6097962 bytes, sha256 49f2a64c96f347f4, 13 modules, payload: /stageb/out/bionic/payload-scenario, libs: 5, gzip, SOURCE_DATE_EPOCH=1700000000)
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 5bb95c703652c489 built 2026-12-11T00:58:46Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+[bringup] exit=0 wall=9s
+[bringup] init: psl-init: done: modules ok=13 failed=0 payload_rc=6
+[bringup] verdict=PASS
+psl-init: start: uptime=0.75s kernel=6.12.58-android16-6-maybe-dirty-4k console=ttyAMA0
+psl-init: modules: 13 tried, 13 ok, 0 failed
+psl-init: payload rc=6
+psl-init: done: modules ok=13 failed=0 payload_rc=6
+kernel=6.12.58-android16-6-maybe-dirty-4k
+stack=stock
+step1 connect brpc_tracking_svr: ok
+rc=6
+kernel=6.12.58-android16-6-maybe-dirty-4k
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: _literpc_send--: paramIn_len is illegal: 1001. session: /payload/bin/driver-native-dl-381-381-clt-sim_ctl_svr-2
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: _literpc_send: paramOut_len: 10 is invalid, response len: 4. session: /payload/bin/driver-native-dl-381-381-clt-sim_ctl_svr-2
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_fill_clt_eptinfo--: server:missing_svr not yet created, try again later.
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_receive_thread: eptdev:svr-drv_echo closed or destoryed. retval: -1, errno: 32(Broken pipe)
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: missing_svr.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/driver-native-dl-381-381-clt-missing_svr-4. retval: -11
+   1 lq_get_mgr : mmap success! check shm data: 0
+   1 lq_open : Error, LITE_QUEUE_IOCTL_OPEN failed!
+   1 lq_open : Error,litequeue is not online!
+   1 bionic: prop: get heapprofd.enable -> 0 ''
+   1 bionic: prop: get libc.debug.hooks.enable -> 0 ''
+   1 bionic: prop: get libc.debug.malloc.options -> 0 ''
+   1 bionic: prop: get persist.vendor.fd.tracker.enable -> 0 ''
+  12 bionic: prop: get ro.arch -> 0 ''
+   1 bionic: prop: get ro.log.file_logger.path -> 0 ''
+=== scenario-m0 rc=0 log=logs/p1-bionic-scenario-m0.log
+# kernel: /stageb/out/kernel/base/Image sha256 08bb4f0faba27334
+# initramfs: /stageb/out/bionic/work/scenario-m0/initramfs.cpio.gz wrote /stageb/out/bionic/work/scenario-m0/initramfs.cpio.gz (5473341 bytes, sha256 2a7f4e9d87bc9964, 0 modules, payload: /stageb/out/bionic/payload-scenario, libs: 5, gzip, SOURCE_DATE_EPOCH=1700000000)
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 5bb95c703652c489 built 2026-12-11T00:58:46Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+[bringup] exit=0 wall=4s
+[bringup] init: psl-init: done: modules ok=0 failed=0 payload_rc=4
+[bringup] verdict=PASS
+psl-init: start: uptime=0.44s kernel=6.12.58-stageb console=ttyAMA0
+psl-init: payload rc=4
+psl-init: done: modules ok=0 failed=0 payload_rc=4
+kernel=6.12.58-stageb
+stack=none
+step1 connect brpc_tracking_svr: NULL
+rc=4
+kernel=6.12.58-stageb
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_find_ctrldev_id: failed to open dir: /sys/class/literpc/. -2: No such file or directory
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: (null).
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: brpc_tracking_svr.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/driver-native-dl-222-222-clt-brpc_tracking_svr-0. retval: -22
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to find ctrldev_id for domain: A55.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_fill_clt_eptinfo--: failed to get remote server addr for name: brpc_tracking_svr.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_get_remote_server_addr--: failed to connect to ns server!
+   1 bionic: prop: get heapprofd.enable -> 0 ''
+   1 bionic: prop: get libc.debug.hooks.enable -> 0 ''
+   1 bionic: prop: get libc.debug.malloc.options -> 0 ''
+   1 bionic: prop: get persist.vendor.fd.tracker.enable -> 0 ''
+  12 bionic: prop: get ro.arch -> 0 ''
+   1 bionic: prop: get ro.log.file_logger.path -> 0 ''
+=== scenario-a-tc rc=0 log=logs/p1-bionic-scenario-a-tc.log
+# kernel: /fw/boot/boot/kernel sha256 7613a243c4aee551
+# initramfs: /stageb/out/bionic/work/scenario-a-tc/initramfs.cpio.gz wrote /stageb/out/bionic/work/scenario-a-tc/initramfs.cpio.gz (6190336 bytes, sha256 243305f2c4a0736c, 14 modules, payload: /stageb/out/bionic/payload-scenario, libs: 5, gzip, SOURCE_DATE_EPOCH=1700000000)
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 5bb95c703652c489 built 2026-12-11T00:58:46Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+[bringup] exit=0 wall=9s
+[bringup] init: psl-init: done: modules ok=14 failed=0 payload_rc=0
+[bringup] verdict=PASS
+psl-init: start: uptime=0.76s kernel=6.12.58-android16-6-maybe-dirty-4k console=ttyAMA0
+psl-init: modules: 14 tried, 14 ok, 0 failed
+psl-init: payload rc=0
+psl-init: done: modules ok=14 failed=0 payload_rc=0
+kernel=6.12.58-android16-6-maybe-dirty-4k
+stack=stock
+step1 connect brpc_tracking_svr: ok
+rc=0
+kernel=6.12.58-android16-6-maybe-dirty-4k
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: _literpc_send--: paramIn_len is illegal: 1001. session: /payload/bin/driver-native-dl-391-391-clt-sim_ctl_svr-2
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: _literpc_send: paramOut_len: 10 is invalid, response len: 4. session: /payload/bin/driver-native-dl-391-391-clt-sim_ctl_svr-2
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_fill_clt_eptinfo--: server:missing_svr not yet created, try again later.
+   1 bionic: logcat: main E/driver-native-dl: [literpc] ERROR: literpc_receive_thread: eptdev:svr-drv_echo closed or destoryed. retval: -1, errno: 32(Broken pipe)
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server--: failed to connect server for ep: missing_svr.
+   1 bionic: logcat: main I/driver-native-dl: [literpc] INFO: literpc_connect_server: failed to fill eptinfo for ep: /payload/bin/driver-native-dl-391-391-clt-missing_svr-4. retval: -11
+   1 lq_get_mgr : mmap success! check shm data: 0
+   1 lq_open : Error, LITE_QUEUE_IOCTL_OPEN failed!
+   1 lq_open : Error,litequeue is not online!
+   1 lq_open : Error,litequeue is pcie stalled!
+   1 bionic: prop: get heapprofd.enable -> 0 ''
+   1 bionic: prop: get libc.debug.hooks.enable -> 0 ''
+   1 bionic: prop: get libc.debug.malloc.options -> 0 ''
+   1 bionic: prop: get persist.vendor.fd.tracker.enable -> 0 ''
+  12 bionic: prop: get ro.arch -> 0 ''
+   1 bionic: prop: get ro.log.file_logger.path -> 0 ''
+=== scenario-a-dl-tc rc=0 log=logs/p1-bionic-scenario-a-dl-tc.log
+# kernel: /fw/boot/boot/kernel sha256 7613a243c4aee551
+# initramfs: /stageb/out/bionic/work/scenario-a-dl-tc/initramfs.cpio.gz wrote /stageb/out/bionic/work/scenario-a-dl-tc/initramfs.cpio.gz (6190331 bytes, sha256 a1886813064d1a3a, 14 modules, payload: /stageb/out/bionic/payload-scenario, libs: 5, gzip, SOURCE_DATE_EPOCH=1700000000)
+# qemu: QEMU emulator version 11.1.4 (volume psl-stageb-qemu, binary sha256 5bb95c703652c489 built 2026-12-11T00:58:46Z)  icount=1 topo=0 bdf=0000:00:02.0 smp=1
+[bringup] exit=0 wall=7s
+[bringup] init: psl-init: done: modules ok=14 failed=0 payload_rc=0
+[bringup] verdict=PASS
+psl-init: start: uptime=0.75s kernel=6.12.58-android16-6-maybe-dirty-4k console=ttyAMA0
+psl-init: modules: 14 tried, 14 ok, 0 failed
+psl-init: payload rc=0
+psl-init: done: modules ok=14 failed=0 payload_rc=0
+kernel=6.12.58-android16-6-maybe-dirty-4k
+stack=stock
+step1 connect brpc_tracking_svr: ok
+rc=0
+kernel=6.12.58-android16-6-maybe-dirty-4k
+=== determinism: mainline-m0 and mainline-m0-b serial logs identical
+=== vendor vs pico-copro (stock kernel + stock modules + testctl): driver.out IDENTICAL;strace.norm DIFFERENT (194 lines); see logs/p1-bionic-compare-a.log
+=== failed tests: 0

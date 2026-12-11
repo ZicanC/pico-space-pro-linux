@@ -161,5 +161,13 @@ char *vivian_log_fmt_words(const uint32_t *w, unsigned n);
  * buffer>". len == 0 gives "data=". Caller frees with g_free().
  */
 char *vivian_log_fmt_data(const void *buf, size_t len);
+/*
+ * " lsha=<first 8 hex digits of sha256 over buf[8..len)>" when len > 256,
+ * "" otherwise (P3: tools request, docs/transcript-v2.md 9 item 1). The
+ * hash covers the LiteRPC payload only, without the 8-byte LiteRPC header
+ * that holds the random-start seqno byte (N5/N14), so it is comparable
+ * across kernels where sha= is not. Caller frees with g_free().
+ */
+char *vivian_log_fmt_lsha(const void *buf, size_t len);
 
 #endif /* HW_MISC_VIVIAN_LOG_H */

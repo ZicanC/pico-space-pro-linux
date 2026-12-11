@@ -81,7 +81,9 @@ P3 判据（§8 (h)）：三种配置之间 `driver.out` 相同、`strace.norm` 
 | 容器内无设备自测 | 静态 / dlopen / 原 driver.c 三种运行器在 1 s 等待后报 `TIMEOUT`、第 1 步 NULL、退出码 4；用法 2、坏库 3；strace 在容器里可用；规范化自测 OK | 【确认】`logs/p1-userspace-build.log` |
 | m0 scenario（static / dl / orig） | 30 s 客体时间等待超时、stderr 报告、退出码 4；客体内 strace 可用，`strace.norm` 两个变体相同 | 【确认】`logs/p1-userspace-m0-scenario{,-dl,-orig}.log` |
 | m0 scenario 两次 | 串口日志（去掉 `# ` 头与 `[bringup]` 尾）逐字节相同，`strace.raw` 相同 | 【确认】`logs/p1-userspace-m0-scenario{,-b}.log`、`logs/p1-userspace-compare.log` |
-| a scenario（原厂内核 + 原厂模块 + 共享卷骨架模型） | 原厂内核上静态程序与 strace 正常；无 rpmsg 通道 → 第 1 步 NULL（模型尚无握手 / virtio） | 【确认】`logs/p1-userspace-a-scenario.log` |
+| a scenario（原厂内核 + 原厂模块 + 共享卷模型 75211750…，00:50:31Z 构建） | `/dev/literpc_ctrl0` 0.4 s 出现、`device/name` = `rpmsg_chrdev:A55`；pico-copro 建端点、打开 `/dev/literpc1`、向 V 地址 0 发名字查询 `brpc_tracking_svr`（34 字节 write 成功），模型尚无 V 侧名字服务 → 3 s 超时 → 第 1 步 NULL、退出码 4。原厂内核上静态程序与 strace 正常，`strace.norm` 33 行（seqno 已掩码、pid/tid 已替换） | 【确认】`logs/p1-userspace-a-scenario.log`、`out/userspace/runs/p1-userspace-a-scenario/strace.norm` |
 | m0 / a cli | 客体内静态 `test_host` `90 checks, 0 failures`（主线与原厂内核）；copro-cli 报告缺设备 / 原厂 OPEN 未命中 `Operation not permitted` | 【确认】`logs/p1-userspace-{m0,a}-cli.log` |
 
-尚未验证：完整场景（需要设备模型的握手、virtio、rpmsg、LiteRPC 服务与自写驱动，P1-6 起）；`vendor` 变体（bionic 负责人）；挂起钩子模式。
+尚未验证：完整场景（需要设备模型的 V 侧名字服务、brpc_tracking_svr、sim_ctl_svr、LiteQueue 表与自写驱动，P1-6 起）；`vendor` 变体（bionic 负责人）；挂起钩子模式。
+
+注意：共享卷 `psl-stageb-qemu` 在本任务期间被设备模型工作原地重建（日志头 `# qemu:` 行记二进制 sha256 与构建时间）；上表最终运行全部用 75211750…（2026-12-11T00:50:31Z）。

@@ -1,0 +1,169 @@
+# vivian-ep transcript v2: <seq> <cls> <stream> <event> [key=value ...] | <seq> A <stream> R|W <space>+<off> <size> <value> [sym=] [val=] [xN]
+0 S pci reset @0
+1 S rsc rsc-publish cycle=0 chans=template @0
+2 S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3 @0
+3 A cfg R cfg+0x0 4 0x100b1e93 @812000000
+4 A cfg W cfg+0x10 4 0xffffffff @812000100
+5 A cfg W cfg+0x10 4 0x18000004 @812000200
+6 A cfg W cfg+0x4 2 0x0002 @812000300
+7 S pci pci-cmd mem=1 bme=0 @812000301
+8 A cfg W cfg+0x4 2 0x0006 @812000400
+9 S pci pci-cmd mem=1 bme=1 @812000401
+10 A iatu R iatu+0x104 4 0x00000000 sym=ib0.CTRL2 @900000000
+11 A iatu W iatu+0x104 4 0x00000000 sym=ib0.CTRL2 @900000100
+12 A iatu R iatu+0x104 4 0x00000000 sym=ib0.CTRL2 @900000200
+13 A ipc.d4c4 R mbx+0x104 4 0x00000000 sym=c4.DSET @900000300
+14 A ipc.d4c4 W mbx+0x104 4 0x00000000 sym=c4.DSET @900000400
+15 A ipc.d4c4 R mbx+0x104 4 0x00000000 sym=c4.DSET @900000500
+16 A ipc.d4c12 R mbx+0x304 4 0x00000000 sym=c12.DSET @900000600
+17 A ipc.d4c12 W mbx+0x304 4 0x00000000 sym=c12.DSET @900000700
+18 A ipc.d4c12 R mbx+0x304 4 0x00000000 sym=c12.DSET @900000800
+19 A iatu W iatu+0x114 4 0x40000000 sym=ib0.LOWER_TARGET @900000900
+20 A iatu W iatu+0x118 4 0x00000000 sym=ib0.UPPER_TARGET @900001000
+21 A iatu W iatu+0x108 4 0x18010000 sym=ib0.LOWER_BASE @900001100
+22 A iatu W iatu+0x10c 4 0x00000000 sym=ib0.UPPER_BASE @900001200
+23 A iatu W iatu+0x110 4 0x18010fff sym=ib0.LIMIT @900001300
+24 A iatu W iatu+0x100 4 0x00000000 sym=ib0.CTRL1 @900001400
+25 A iatu W iatu+0x104 4 0x80000000 sym=ib0.CTRL2 @900001500
+26 S iatu iatu-commit r=0 en=1 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok @900001501
+27 S iatu iatu-commit r=1 en=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok @900002000
+28 S iatu iatu-commit r=2 en=1 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok @900003000
+29 S iatu iatu-commit r=3 en=1 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok @900004000
+30 S iatu iatu-commit r=4 en=1 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok @900005000
+31 S iatu iatu-commit r=5 en=1 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok @900006000
+32 S iatu iatu-commit r=6 en=1 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok @900007000
+33 S iatu iatu-commit r=7 en=1 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok @900008000
+34 S iatu iatu-commit r=8 en=1 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok @900009000
+35 S iatu iatu-ready n=9 @900009001
+36 A cfg W cfg+0x52 2 0x01db @901000000
+37 S pci msi-cfg en=0 mme=5 addr=0x0 data=0x0 @901000001
+38 S pci msi-cfg en=0 mme=5 addr=its data=0x0 @901000100
+39 S pci msi-cfg en=1 mme=5 addr=its data=0x0 @901000200
+40 S pci link state=up cycle=1 @901000201
+41 S rsc rsc-publish cycle=1 chans=template @901000202
+42 S pci.mask msi-mask v=22 m=0 @902000000
+43 S pci.mask msi-mask v=12 m=0 @902000100
+44 S pci.mask msi-mask v=13 m=0 @902000200
+45 S ipc.d4c0 ipc-ack d=4 c=0 spurious=1 @903000000
+46 S hs hs state=req retry=0 @1403000000
+47 S lipc.0x2223130a ipc-rx d=4 c=2 mode=reg w=[0x2223130a,0x0,0x0,0x0,0x0,0x0,0x0] @1403000001
+48 D pci msi v=13 @1403000002
+49 S hs hs state=req retry=1 @3403000000
+50 S lipc.0x2223130a ipc-rx d=4 c=2 mode=reg w=[0x2223130a,0x0,0x0,0x0,0x0,0x0,0x0] @3403000001
+51 D pci msi v=13 @3403000002
+52 S ipc.d4c2 ipc-ack d=4 c=2 @3403000500
+53 S hs hs state=req retry=2 @5403000000
+54 S lipc.0x2223130a ipc-rx d=4 c=2 mode=reg w=[0x2223130a,0x0,0x0,0x0,0x0,0x0,0x0] @5403000001
+55 D pci msi v=13 @5403000002
+56 S ipc.d4c2 ipc-ack d=4 c=2 @5403000500
+57 A ipc.d2c2 R plc.a55+0xa0 4 0x00000000 sym=c2.SEND x3 @5404000000
+58 A ipc.d2c2 W plc.a55+0xa4 4 0x2223130a sym=c2.DR0 @5404000100
+59 A ipc.d2c2 W plc.a55+0xa8 4 0x0000c000 sym=c2.DR1 @5404000200
+60 A ipc.d2c2 W plc.a55+0xac 4 0xbe500000 sym=c2.DR2 @5404000300
+61 A ipc.d2c2 W plc.a55+0xb0 4 0x00000000 sym=c2.DR3 @5404000400
+62 A ipc.d2c2 W plc.a55+0xb4 4 0x000000fe sym=c2.DR4 @5404000500
+63 A ipc.d2c2 W plc.a55+0xb8 4 0x00000020 sym=c2.DR5 @5404000600
+64 A ipc.d2c2 W plc.a55+0xbc 4 0x00000000 sym=c2.DR6 @5404000650
+65 A ipc.d2c2 W plc.a55+0xa0 4 0x00000001 sym=c2.SEND @5404000700
+66 S lipc.0x2223130a ipc-tx d=2 c=2 mode=reg n=7 w=[0x2223130a,0xc000,ap:ipcbuf.lo,ap:ipcbuf.hi,0xfe,0x20,0x0] @5404000701
+67 D pci msi v=22 @5404000702
+68 S hs hs state=ringinfo base=ap:ipcbuf size=0xc000 n=0xfe esz=0x20 retry=2 @5404000703
+69 S hs hs state=resp @5414000000
+70 S lipc.0x2223130a ipc-rx d=4 c=2 mode=reg w=[0x2223130a,0x0,0x0,0x0,0x0,0x0,0x0] @5414000001
+71 D pci msi v=13 @5414000002
+72 S ipc.d4c2 ipc-ack d=4 c=2 @5414000500
+73 S hs hs state=done why=ack base=ap:ipcbuf @5414000501
+74 S hs hs state=ready @6414000501
+75 S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020] @6500000000
+76 S lq lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5 @6500000001
+77 S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021,0x0,0x0] @6500000002
+78 D pci msi v=13 @6500000003
+79 S pci.mask msi-mask v=11 m=0 @6600000000
+80 S ipc.d4c0 ipc-rx d=4 c=0 mode=mem w=[0xa55] @6600000001
+81 D pci msi v=11 @6600000002
+82 S rsc a55 state=sent path=irq @6600000003
+83 S rsc a55 state=msi-retry n=1 @8600000003
+84 D pci msi v=11 @8600000004
+85 A rsc R rsc+0x0 8 0x0000000000000001 sym=cvdev_cnt,rsv004 @8700000000
+86 A rsc R rsc+0x8 8 0x0000000000000004 sym=chan_num,rsv00c @8700000100
+87 S rsc a55 state=consumed path=irq @8700000101
+88 A rsc W rsc+0x170 1 0x00 sym=status @8800000000
+89 S rsc vdev-status from=0x0 to=0x0 @8800000001
+90 S rsc vdev-reset @8800000002
+91 A rsc W rsc+0x170 1 0x01 sym=status @8800000100
+92 S rsc vdev-status from=0x0 to=0x1 @8800000101
+93 A rsc W rsc+0x170 1 0x03 sym=status @8800000200
+94 S rsc vdev-status from=0x1 to=0x3 @8800000201
+95 A rsc W rsc+0x198 4 0x00000200 sym=vring0.num @8800000300
+96 A rsc W rsc+0x19c 4 0x00000010 sym=vring0.align @8800000400
+97 A rsc W rsc+0x180 4 0xbe40c000 sym=vring0.dma @8800000500
+98 A rsc W rsc+0x184 4 0x00000000 sym=vring0.dma+0x4 @8800000600
+99 S rsc vq-setup q=0 ring=ap:vring0 num=0x200 align=0x10 @8800000601
+100 A rsc W rsc+0x1b8 4 0x00000200 sym=vring1.num @8800000700
+101 A rsc W rsc+0x1bc 4 0x00000010 sym=vring1.align @8800000800
+102 A rsc W rsc+0x1a0 4 0xbe410000 sym=vring1.dma @8800000900
+103 A rsc W rsc+0x1a4 4 0x00000000 sym=vring1.dma+0x4 @8800001000
+104 S rsc vq-setup q=1 ring=ap:vring1 num=0x200 align=0x10 @8800001001
+105 A rsc W rsc+0x1c0 4 0xbe480000 sym=bufs_dma @8800001100
+106 A rsc W rsc+0x1c4 4 0x00000000 sym=bufs_dma+0x4 @8800001200
+107 A rsc W rsc+0x1d8 4 0x00080000 sym=bufs_len @8800001300
+108 A rsc W rsc+0x170 1 0x07 sym=status @8800001400
+109 S rsc vdev-status from=0x3 to=0x7 @8800001401
+110 S rsc vdev-ready bufs=ap:rpmsgbuf len=0x80000 num=0x200 align=0x10 @8800001402
+111 S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x3] @8800002000
+112 S vq0 kick q=0 @8800002001
+113 S vq1 kick q=1 @8800002002
+114 S rpmsg.v0x0 rpmsg dir=a2v src=ape#1 dst=0x0 len=26 data=9000000000000000627270635f747261636b696e675f73767200 raw=0x40a @8800002003
+115 S rpmsg.v0x0 ns side=v name=brpc_tracking_svr addr=0x406 @8800002004
+116 S rpmsg.v0x0 rpmsg dir=v2a src=0x0 dst=ape#1 len=12 data=900000000000000006040000 raw=0x40a @8800002005
+117 D vq1 vq-used q=1 head=0x100 buf=ap:rpmsgbuf[256] len=0x2a @8800002006
+118 D vq0 vq-used q=0 head=0x0 buf=ap:rpmsgbuf[0] len=0x400 @8800002007
+119 S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x2] @8800003000
+120 S vq1 kick q=1 @8800003001
+121 S rpmsg.v0x406 rpmsg dir=a2v src=ape#1 dst=0x406 len=32 data=9100000000000000cdab341218000000020020000a0000000300000000000000 raw=0x40a @8800003002
+122 S rpmsg.v0x406 trk cmd=0xa algo=0x200002 len=0x18 mode=0x3 travel=0x0 opres=0 @8800003003
+123 S rpmsg.v0x406 rpmsg dir=v2a src=0x406 dst=ape#1 len=32 data=9100000000000000cdab341218000000020020000a0000000000000000000000 raw=0x40a @8800003004
+124 D vq1 vq-used q=1 head=0x101 buf=ap:rpmsgbuf[257] len=0x30 @8800003005
+125 D vq0 vq-used q=0 head=0x1 buf=ap:rpmsgbuf[1] len=0x400 @8800003006
+126 S ipc.d4c0 ipc-rx d=4 c=0 mode=mem w=[0x1] @8800003007
+127 D pci msi v=11 @8800003008
+128 D vq0 notify q=0 @8800003009
+129 S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x2] @8800004000
+130 S vq1 kick q=1 @8800004001
+131 S rpmsg.v0x0 rpmsg dir=a2v src=ape#2 dst=0x0 len=20 data=c40000000000000073696d5f63746c5f73767200 raw=0x40c @8800004002
+132 S rpmsg.v0x0 ns side=v name=sim_ctl_svr addr=0x410 @8800004003
+133 S rpmsg.v0x0 rpmsg dir=v2a src=0x0 dst=ape#2 len=12 data=c40000000000000010040000 raw=0x40c @8800004004
+134 S ipc.d2c0 ipc-tx d=2 c=0 mode=mem n=1 w=[0x2] @8800005000
+135 S vq1 kick q=1 @8800005001
+136 S rpmsg.v0x410 rpmsg dir=a2v src=ape#2 dst=0x410 len=27 data=c50000000000000063616c6c206472765f6563686f2068656c6c6f raw=0x40c @8800005002
+137 S hook hook cmd=call src=simctl args=drv_echo%20hello @8800005003
+138 S rpmsg.v0x411 lrpc-call svc=drv_echo len=0x5 @8800005004
+139 S rpmsg.v0x411 rpmsg dir=v2a src=0x411 dst=ape#0 len=17 data=33000000000000006472765f6563686f00 raw=0x0 @8800005005
+140 S rpmsg.v0x411 rpmsg dir=a2v src=ape#0 dst=0x411 len=12 data=33000000000000000e040000 raw=0x0 @8800006000
+141 S rpmsg.v0x411 ns side=ap name=drv_echo addr=ape#3 raw=0x40e @8800006001
+142 S rpmsg.v0x411 rpmsg dir=v2a src=0x411 dst=ape#3 len=13 data=340000000000000068656c6c6f raw=0x40e @8800006002
+143 S rpmsg.v0x411 rpmsg dir=a2v src=ape#3 dst=0x411 len=18 data=34000000000000006563686f3a68656c6c6f raw=0x40e @8800007000
+144 S rpmsg.v0x411 lrpc-call-done svc=drv_echo status=ok len=0xa @8800007001
+145 S hook hook-done cmd=call src=simctl len=16 reply=reply:echo:hello @8800007002
+146 S rpmsg.v0x410 rpmsg dir=v2a src=0x410 dst=ape#2 len=24 data=c5000000000000007265706c793a6563686f3a68656c6c6f raw=0x40c @8800007003
+147 X iatu vmiss va=0x213c00028 dir=R size=8 @8800008000
+148 B lq lqtbl-reads n=0x10 @8800008001
+149 A pm W cpuss+0x238 4 0x00000001 sym=SUSPEND @8900000000
+150 S pm pm op=cpuss-238 val=0x1 @8900000001
+151 A pm R cpuss+0x238 4 0x00000001 sym=SUSPEND x3 @8900000002
+152 S pm pm op=cpuss-238 ack=0x3 @8920000000
+153 A pm R cpuss+0x238 4 0x00000003 sym=SUSPEND @8920000001
+154 A pm W cpuss+0x238 4 0xffffffff sym=SUSPEND @8920000002
+155 S pm pm op=suspend-ack-done @8920000003
+156 A pm W cpuss+0x240 4 0x0000aabb sym=RESUME @8930000000
+157 S pm pm op=cpuss-240 val=0xaabb @8930000001
+158 A pm R cpuss+0x240 4 0x0000aabb sym=RESUME @8930000002
+159 X iatu vmiss va=0x213c00028 dir=R size=8 @8930000003
+160 S rpmsg.v0x410 rpmsg dir=a2v src=ape#2 dst=0x410 len=20 data=c6000000000000006563686f205f5f454e445f5f raw=0x40c @9000000000
+161 S hook hook cmd=echo src=simctl args=__END__ @9000000001
+162 S hook hook-done cmd=echo src=simctl len=7 reply=__END__ @9000000002
+163 S rpmsg.v0x410 rpmsg dir=v2a src=0x410 dst=ape#2 len=15 data=c6000000000000005f5f454e445f5f raw=0x40c @9000000003
+164 S pci msi-cfg en=0 mme=5 addr=its data=0x0 @9100000000
+165 S pci link state=down cycle=1 @9100000001
+166 S lq lq op=ap-instance-drop why=link @9100000002
+167 S hs hs state=idle why=link @9100000003

@@ -161,6 +161,7 @@ struct VivianEPState {
     NotifierList link_notifiers;
     NotifierList msi_mask_notifiers;
     NotifierList bar_notifiers;
+    Error *migration_blocker;    /* no VMState: migration and savevm refused */
 };
 
 /* ------------------------------------------------------------------ MSI */
@@ -192,6 +193,12 @@ unsigned vivian_link_cycle(VivianEPState *s);
 bool vivian_bus_master(VivianEPState *s);
 /* Current bus address of BAR 0/2/4, PCI_BAR_UNMAPPED when not decoded. */
 uint64_t vivian_bar_addr(VivianEPState *s, int pci_bar);
+/*
+ * True if [addr, addr + len) overlaps one of this device's decoded BARs.
+ * AP DMA into the endpoint's own BARs is refused (spec 14 / P3 fix A1): it
+ * would re-enter the device model from inside one of its own operations.
+ */
+bool vivian_addr_in_own_bar(VivianEPState *s, uint64_t addr, uint64_t len);
 /* Container MemoryRegion of BAR 0/2/4 (vivian-dw adds alias subregions). */
 MemoryRegion *vivian_bar_container(VivianEPState *s, int pci_bar);
 

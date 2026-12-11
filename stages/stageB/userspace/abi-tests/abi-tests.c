@@ -18,6 +18,14 @@
  * Panic traps (inputs that crash the stock modules, p0-feasibility.md 3.5) only run on the
  * clean-room stack (auto-detected; --traps / --no-traps override).
  *
+ * /dev nodes: the P3 initramfs has no devtmpfs; nodes are created and removed asynchronously
+ * by the resident 'busybox mdev -d' from uevents (initramfs/init). Before opening a node of a
+ * device that was just created (CREATE, PCI rescan, LiteQueue online) the tests wait until the
+ * node exists with the major:minor of the device's sysfs 'dev' attribute (wait_devnode, at most
+ * 10 s, polled every 10 ms); after the PCI remove, lr16 waits until mdev has removed the old
+ * nodes. Without this a test can race mdev: open a missing node (ENOENT) or a stale one
+ * (docs/p3-fixes.md, O-1).
+ *
  * Output: TAP version 13 on stdout. Result lines "ok N - <id> <title> [<refs>]";
  * "# info:" lines are informational (may differ between configurations), "#   FAIL" lines
  * explain a failed check. Exit status 0 = no "not ok", 1 = failures, 2 = usage.
@@ -41,6 +49,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/types.h>
@@ -221,6 +230,61 @@ static int wait_path(const char *path, int present, int timeout_ms)
     return 0;
 }
 
+/* device number in the sysfs 'dev' attribute of the class device directory sysdir */
+static int sys_devt(const char *sysdir, dev_t *devt)
+{
+    char p[160], v[32];
+    unsigned ma, mi;
+    snprintf(p, sizeof p, "%s/dev", sysdir);
+    if (read_file(p, v, sizeof v) <= 0 || sscanf(v, "%u:%u", &ma, &mi) != 2)
+        return -ENOENT;
+    *devt = makedev(ma, mi);
+    return 0;
+}
+
+/* wait until devpath is a character node with the number of sysdir/dev (mdev has caught up
+ * with the uevent of that device); 0 or -ETIMEDOUT */
+#define DEVNODE_WAIT_MS 10000
+static int wait_devnode(const char *devpath, const char *sysdir, int timeout_ms)
+{
+    long t0 = now_ms();
+    for (;;) {
+        struct stat st;
+        dev_t want;
+        if (sys_devt(sysdir, &want) == 0 && stat(devpath, &st) == 0 && S_ISCHR(st.st_mode) && st.st_rdev == want)
+            return 0;
+        if (now_ms() - t0 >= timeout_ms)
+            return -ETIMEDOUT;
+        msleep(10);
+    }
+}
+
+/* number of /dev entries whose name starts with prefix */
+static int count_devnodes(const char *prefix)
+{
+    DIR *d = opendir("/dev");
+    if (!d)
+        return -errno;
+    int n = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL)
+        n += strncmp(e->d_name, prefix, strlen(prefix)) == 0;
+    closedir(d);
+    return n;
+}
+
+/* wait until no /dev node named prefix* is left (mdev has processed the remove uevents) */
+static int wait_no_devnodes(const char *prefix, int timeout_ms)
+{
+    long t0 = now_ms();
+    while (count_devnodes(prefix) != 0) {
+        if (now_ms() - t0 >= timeout_ms)
+            return -ETIMEDOUT;
+        msleep(10);
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------------------------------------
  * LiteRPC helpers
  * ------------------------------------------------------------------------------------------ */
@@ -313,9 +377,68 @@ static uint32_t lr_addr(int id)
 
 struct ept { int id; int fd; char name[128]; };
 
+/* ids of the endpoint devices that exist (lr19: locate a new device without reading every
+ * ept_name, docs/p2-bringup.md 4.1) */
+#define IDMAP_MAX 4096
+struct idmap { unsigned char used[IDMAP_MAX]; int max; };
+
+static void idmap_init(struct idmap *m)
+{
+    char dir[96];
+    memset(m, 0, sizeof *m);
+    m->max = -1;
+    snprintf(dir, sizeof dir, SYSCLS "/literpc_ctrl%d", P.ctrl);
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    int id;
+    while (d && (e = readdir(d)) != NULL)
+        if (strncmp(e->d_name, "literpc_ctrl", 12) != 0 && sscanf(e->d_name, "literpc%d", &id) == 1 &&
+            id >= 0 && id < IDMAP_MAX) {
+            m->used[id] = 1;
+            if (id > m->max)
+                m->max = id;
+        }
+    if (d)
+        closedir(d);
+}
+
+/* does endpoint device literpc<id> exist and carry ept_name name? */
+static int ept_is(int id, const char *name)
+{
+    char v[160], want[160];
+    snprintf(want, sizeof want, "%s\n", name);
+    return id >= 0 && lr_attr(id, "ept_name", v, sizeof v) > 0 && strcmp(v, want) == 0;
+}
+
+/* id of the device just created with the unique name: the lowest unused id, then max + 1, then
+ * a full scan */
+static int idmap_locate(struct idmap *m, const char *name)
+{
+    int ids[8], lo = 0, id;
+    while (lo < IDMAP_MAX && m->used[lo])
+        lo++;
+    if (ept_is(lo, name))
+        id = lo;
+    else if (ept_is(m->max + 1, name))
+        id = m->max + 1;
+    else {
+        int n = lr_ids(name, ids, 8);
+        if (n < 1)
+            return -ENOENT;
+        id = ids[n - 1];
+    }
+    if (id < IDMAP_MAX) {
+        m->used[id] = 1;
+        if (id > m->max)
+            m->max = id;
+    }
+    return id;
+}
+
 /* create an endpoint device with a unique name ("abi-<pid>-<tag>-<n>" unless tag starts
- * with '=' : then tag+1 is the exact name), wait for its /dev node; not opened */
-static int ept_new(struct ept *e, const char *tag, uint32_t src)
+ * with '=' : then tag+1 is the exact name), wait for its /dev node (the number of its sysfs
+ * 'dev'); not opened. m: optional id map (lr19) */
+static int ept_new_m(struct ept *e, const char *tag, uint32_t src, struct idmap *m)
 {
     int ids[8];
     memset(e, 0, sizeof *e);
@@ -328,13 +451,24 @@ static int ept_new(struct ept *e, const char *tag, uint32_t src)
     int r = lr_create(e->name, src, LR_ADDR_ANY);
     if (r < 0)
         return r;
-    int n = lr_ids(e->name, ids, 8);
-    if (n < 1)
-        return -ENOENT;
-    e->id = ids[n - 1];
-    char p[64];
+    if (m) {
+        if ((e->id = idmap_locate(m, e->name)) < 0)
+            return e->id;
+    } else {
+        int n = lr_ids(e->name, ids, 8);
+        if (n < 1)
+            return -ENOENT;
+        e->id = ids[n - 1];
+    }
+    char p[64], sd[96];
     snprintf(p, sizeof p, "/dev/literpc%d", e->id);
-    return wait_path(p, 1, 5000);
+    snprintf(sd, sizeof sd, SYSCLS "/literpc%d", e->id);
+    return wait_devnode(p, sd, DEVNODE_WAIT_MS);
+}
+
+static int ept_new(struct ept *e, const char *tag, uint32_t src)
+{
+    return ept_new_m(e, tag, src, NULL);
 }
 
 static int ept_open(struct ept *e, int extra)
@@ -594,9 +728,12 @@ static int t_lr03(void)
           "ept_name = \"%s\", expected the full 100-character name", esc(got));
     CHECK(lr_attr(e.id, "addr", got, sizeof got) > 0 && strcmp(got, "4294967295\n") == 0,
           "addr before open = \"%s\", expected \"4294967295\\n\"", esc(got));
+    char sd[96];
     snprintf(p, sizeof p, "/dev/literpc%d", e.id);
+    snprintf(sd, sizeof sd, SYSCLS "/literpc%d", e.id);
     struct stat st;
-    CHECK(wait_path(p, 1, 5000) == 0 && stat(p, &st) == 0 && S_ISCHR(st.st_mode), "%s did not appear", p);
+    CHECK(wait_devnode(p, sd, DEVNODE_WAIT_MS) == 0 && stat(p, &st) == 0 && S_ISCHR(st.st_mode),
+          "%s did not appear with the number of %s/dev", p, sd);
     ept_kill(&e);
     return RES_PASS;
 }
@@ -612,9 +749,10 @@ static int t_lr04(void)
     CHECK(n == 2 && ids[0] != ids[1], "%d devices with the same ept_name, expected 2", n);
     for (int i = 0; i < n; i++) {
         struct ept e = { .id = ids[i], .fd = -1 };
-        char p[64];
+        char p[64], sd[96];
         snprintf(p, sizeof p, "/dev/literpc%d", e.id);
-        wait_path(p, 1, 5000);
+        snprintf(sd, sizeof sd, SYSCLS "/literpc%d", e.id);
+        wait_devnode(p, sd, DEVNODE_WAIT_MS);
         ept_kill(&e);
     }
     return RES_PASS;
@@ -1034,12 +1172,35 @@ static int t_lr16(void)
     if (d)
         closedir(d);
     CHECK(left == 0, "%d literpc* devices left after the channel was removed", left);
+    /* mdev removes the old nodes asynchronously: none may be left over to be taken for a new
+     * device of the same name after the rescan */
+    CHECK(wait_no_devnodes("literpc", DEVNODE_WAIT_MS) == 0, "/dev/literpc* still present %d s after the devices were removed",
+          DEVNODE_WAIT_MS / 1000);
     CHECK(write_file("/sys/bus/pci/rescan", "1") == 0, "rescan");
     CHECK(wait_path(p, 1, 60000) == 0, "%s not back 60 s after rescan", p);
+    char dp[64];
+    snprintf(dp, sizeof dp, "/dev/literpc_ctrl%d", P.ctrl);
+    CHECK(wait_devnode(dp, p, DEVNODE_WAIT_MS) == 0, "%s not created with the number of %s/dev within %d s", dp, p,
+          DEVNODE_WAIT_MS / 1000);
     int ids[4];
     CHECK(lr_ids("svr-FIXED_ADDR_0", ids, 4) == 1 && ids[0] == 0, "name service endpoint not literpc0 after rescan");
     if (e.id != 0)
         CHECK(lr_ids(e.name, ids, 4) == 0, "pre-remove endpoint %s survived", e.name);
+    int nns = lr_ids("svr-FIXED_ADDR_0", ids, 4);
+    for (int i = 0; i < nns; i++) {
+        char np[64], sd[96];
+        snprintf(np, sizeof np, "/dev/literpc%d", ids[i]);
+        snprintf(sd, sizeof sd, SYSCLS "/literpc%d", ids[i]);
+        CHECK(wait_devnode(np, sd, DEVNODE_WAIT_MS) == 0, "%s not created with the number of %s/dev within %d s", np, sd,
+              DEVNODE_WAIT_MS / 1000);
+    }
+    /* the rescan re-creates the LiteQueue misc device too; the following lq cases (lq01 first)
+     * use /dev/lq directly, so wait until mdev has re-created it with the new number (same race
+     * as above; docs/p3-fixes.md section 7, o1-check) */
+    if (P.lq)
+        CHECK(wait_devnode("/dev/lq", "/sys/class/misc/lq", DEVNODE_WAIT_MS) == 0,
+              "/dev/lq not created with the number of /sys/class/misc/lq/dev within %d s after the rescan",
+              DEVNODE_WAIT_MS / 1000);
     return RES_PASS;
 }
 
@@ -1076,9 +1237,20 @@ static int t_lr18(void)
 static int t_lr19(void)
 {
     static struct ept e[1100];
+    static struct idmap m;
     int n = 0, last = 0;
+    /* 1024 endpoint fds + stdio + the control fd do not fit the usual soft limit of 1024: raise
+     * it (never lower it; an EMFILE would show up below as a create or open failure) */
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur < 2048) {
+        rl.rlim_cur = 2048;
+        if (rl.rlim_max < rl.rlim_cur)
+            rl.rlim_max = rl.rlim_cur;
+        if (setrlimit(RLIMIT_NOFILE, &rl) < 0) { /* EMFILE below */ }
+    }
+    idmap_init(&m);
     for (; n < 1100; n++) {
-        int r = ept_new(&e[n], "lr19", LR_ADDR_ANY);
+        int r = ept_new_m(&e[n], "lr19", LR_ADDR_ANY, &m);
         if (r < 0) {
             CHECK(0, "create #%d: %s", n, strerror(-r));
             break;
@@ -1515,7 +1687,7 @@ static int t_lq17(void)
     CHECK(r == 0, "write online: %s", strerror(-r));
     /* going online re-creates the AP instance: up to 51 x 1.5 s if Vivian does not answer */
     long t0 = now_ms();
-    CHECK(wait_path("/dev/lq", 1, 90000) == 0, "/dev/lq not back 90 s after online");
+    CHECK(wait_devnode("/dev/lq", "/sys/class/misc/lq", 90000) == 0, "/dev/lq not back 90 s after online");
     CHECK(wait_state(st, 1, 1, 10000) == 0, "state +4 = %u after online", st[1]);
     diag("info: lq17 online again after %ld ms", now_ms() - t0);
     CHECK(st[0] == 0 && st[2] == 0 && st[3] == 0, "state after online %u/%u/%u/%u, expected {0,1,0,0}", st[0], st[1], st[2], st[3]);
@@ -1585,7 +1757,7 @@ static int t_lq20(void)
     r = lq_set_state("online");                    /* AP instance re-created: first reply is 29 bytes */
     CHECK(r == 0, "online: %s", strerror(-r));
     CHECK(wait_state(st, 1, 1, 30000) == 0, "not online 30 s after the 29-byte reply");
-    CHECK(wait_path("/dev/lq", 1, 10000) == 0, "/dev/lq missing");
+    CHECK(wait_devnode("/dev/lq", "/sys/class/misc/lq", DEVNODE_WAIT_MS) == 0, "/dev/lq missing");
     simctl1("ap-queue AbiTrapQ 64 8", reply, sizeof reply, 5000);
     CHECK(strcmp(reply, "ok") == 0, "ap-queue after the oversized reply: \"%s\" (AP instance expected from the retry)", esc(reply));
     int q = lq_cmd(fd, LQ_OPEN, "AbiTrapQ", NULL);
@@ -1708,7 +1880,7 @@ static void after_case(const struct tcase *t)
         ap_stall(0);
     if ((t->flags & F_LQSTATE) && C.lqstate_ctl && !exists("/dev/lq")) {
         lq_set_state("online");
-        wait_path("/dev/lq", 1, 10000);
+        wait_devnode("/dev/lq", "/sys/class/misc/lq", DEVNODE_WAIT_MS);
     }
 }
 

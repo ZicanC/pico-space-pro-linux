@@ -1,0 +1,438 @@
+# p1-merge: qtest transcripts produced on the merged main build (binary 5bb95c70) vs the owners' earlier copies
+# The qtests write to fixed owner directories; owners' originals were restored after this comparison.
+# format: <sha256 merged-run> <path> : same|DIFF (+ lines that differ ignoring the seq column, count x line)
+e1fbda4921ee68f5 out/p1-dm-core/qtest-hooks-1.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+e1fbda4921ee68f5 out/p1-dm-core/qtest-hooks-2.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+83811e5eb600c8c3 out/p1-dm-core/qtest-hooks-bad.transcript : same
+377f89fe45d095a5 out/p1-dm-core/qtest-iatu-high-1.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+377f89fe45d095a5 out/p1-dm-core/qtest-iatu-high-2.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+b50ffa1562e0babf out/p1-dm-core/qtest-iatu-low-1.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+b50ffa1562e0babf out/p1-dm-core/qtest-iatu-low-2.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+f7ba8098b37d5f14 out/p1-dm-core/qtest-iatu-regions-1.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+f7ba8098b37d5f14 out/p1-dm-core/qtest-iatu-regions-2.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+48f33ba1f44e9f94 out/p1-dm-core/qtest-ipc-1.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+         1 > S lq lq op=ap-instance-drop why=link
+         1 > S lq lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+         1 > S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+         1 > S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+         1 > D pci msi v=13
+         1 < S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020] unhandled=1
+48f33ba1f44e9f94 out/p1-dm-core/qtest-ipc-2.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+         1 > S lq lq op=ap-instance-drop why=link
+         1 > S lq lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+         1 > S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+         1 > S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+         1 > D pci msi v=13
+         1 < S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020] unhandled=1
+2ff585404309666f out/p1-dm-core/qtest-ipc-var-1.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+e945bfd16515dfe4 out/p1-dm-core/qtest-ipc-var-1.transcript.b : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+6b3973dffe4c256a out/p1-dm-core/qtest-ipc-var-1.transcript.c : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+955ccc7e88946840 out/p1-dm-core/qtest-ipc-var-1.transcript.d : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+72a3fdd74d22990e out/p1-dm-core/qtest-ipc-var-1.transcript.e : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+2ff585404309666f out/p1-dm-core/qtest-ipc-var-2.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+e945bfd16515dfe4 out/p1-dm-core/qtest-ipc-var-2.transcript.b : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+6b3973dffe4c256a out/p1-dm-core/qtest-ipc-var-2.transcript.c : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+955ccc7e88946840 out/p1-dm-core/qtest-ipc-var-2.transcript.d : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+72a3fdd74d22990e out/p1-dm-core/qtest-ipc-var-2.transcript.e : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+90c94f918e97cb92 out/p1-dm-core/qtest-mbox-1.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+90c94f918e97cb92 out/p1-dm-core/qtest-mbox-2.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+a0fd8e0d79394b91 out/p1-dm-core/qtest-skel-core-1.transcript : same
+a0fd8e0d79394b91 out/p1-dm-core/qtest-skel-core-2.transcript : same
+7778a424bfe5830c out/p1-dm-services/qtest-literpc-1.transcript : same
+7778a424bfe5830c out/p1-dm-services/qtest-literpc-2.transcript : same
+4101652bd7119d84 out/p1-dm-services/qtest-literpc-nsextra.transcript : same
+430fd3f09ef4f744 out/p1-dm-services/qtest-literpc-svcaddr.transcript : same
+2bf8b028e29bc11c out/p1-dm-services/qtest-lq-1.transcript : same
+2bf8b028e29bc11c out/p1-dm-services/qtest-lq-2.transcript : same
+41df71669dde6229 out/p1-dm-services/qtest-lq-poseprop.transcript : same
+ea412d8025b1f783 qemu/wip/virtio/out/qtest-virtio-dt.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+f45c9cfcbbca9b74 qemu/wip/virtio/out/qtest-virtio-hook-1.transcript : DIFF
+         4 > S hs hs state=ready
+         3 > S hs hs state=idle why=link
+         1 > X rsc rsc-unaligned off=0x1001 size=4
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+         1 > S iatu iatu-ready n=9
+         1 > S iatu iatu-commit r=8 en=1 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok
+         1 > S iatu iatu-commit r=7 en=1 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok
+         1 > S iatu iatu-commit r=6 en=1 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok
+         1 > S iatu iatu-commit r=5 en=1 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok
+         1 > S iatu iatu-commit r=4 en=1 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok
+         1 > S iatu iatu-commit r=3 en=1 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok
+         1 > S iatu iatu-commit r=2 en=1 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok
+         1 > S iatu iatu-commit r=1 en=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok
+         1 > S iatu iatu-commit r=0 en=1 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok
+         1 > S hook hook-done cmd=help src=qmp len=260 reply=a55-gate%20ap-queue%20call%20create-queue%20echo%20heartbeat%20help%20ipc-stall%20link-down%20li~
+         1 > A rsc R rsc+0x1001 4 0x44556677
+         1 > A iatu W iatu+0xf20 4 0x00000080 sym=ib7.UPPER_LIMIT
+         1 > A iatu W iatu+0xf18 4 0x00000000 sym=ib7.UPPER_TARGET
+         1 > A iatu W iatu+0xf14 4 0x40208000 sym=ib7.LOWER_TARGET
+         1 > A iatu W iatu+0xf10 4 0x08420fff sym=ib7.LIMIT
+         1 > A iatu W iatu+0xf0c 4 0x00000080 sym=ib7.UPPER_BASE
+         1 > A iatu W iatu+0xf08 4 0x08420000 sym=ib7.LOWER_BASE
+         1 > A iatu W iatu+0xf04 4 0x80000000 sym=ib7.CTRL2
+         1 > A iatu W iatu+0xf00 4 0x00002000 sym=ib7.CTRL1
+         1 > A iatu W iatu+0xd20 4 0x00000080 sym=ib6.UPPER_LIMIT
+         1 > A iatu W iatu+0xd18 4 0x00000002 sym=ib6.UPPER_TARGET
+         1 > A iatu W iatu+0xd14 4 0x7fc00000 sym=ib6.LOWER_TARGET
+         1 > A iatu W iatu+0xd10 4 0x0841ffff sym=ib6.LIMIT
+         1 > A iatu W iatu+0xd0c 4 0x00000080 sym=ib6.UPPER_BASE
+         1 > A iatu W iatu+0xd08 4 0x08220000 sym=ib6.LOWER_BASE
+         1 > A iatu W iatu+0xd04 4 0x80000000 sym=ib6.CTRL2
+         1 > A iatu W iatu+0xd00 4 0x00002000 sym=ib6.CTRL1
+         1 > A iatu W iatu+0xb20 4 0x00000080 sym=ib5.UPPER_LIMIT
+         1 > A iatu W iatu+0xb18 4 0x00000000 sym=ib5.UPPER_TARGET
+         1 > A iatu W iatu+0xb14 4 0x20400000 sym=ib5.LOWER_TARGET
+         1 > A iatu W iatu+0xb10 4 0x0821ffff sym=ib5.LIMIT
+         1 > A iatu W iatu+0xb0c 4 0x00000080 sym=ib5.UPPER_BASE
+         1 > A iatu W iatu+0xb08 4 0x08200000 sym=ib5.LOWER_BASE
+         1 > A iatu W iatu+0xb04 4 0x80000000 sym=ib5.CTRL2
+         1 > A iatu W iatu+0xb00 4 0x00002000 sym=ib5.CTRL1
+         1 > A iatu W iatu+0x920 4 0x00000080 sym=ib4.UPPER_LIMIT
+         1 > A iatu W iatu+0x918 4 0x00000002 sym=ib4.UPPER_TARGET
+         1 > A iatu W iatu+0x914 4 0x01c00000 sym=ib4.LOWER_TARGET
+         1 > A iatu W iatu+0x910 4 0x081fffff sym=ib4.LIMIT
+         1 > A iatu W iatu+0x90c 4 0x00000080 sym=ib4.UPPER_BASE
+         1 > A iatu W iatu+0x908 4 0x08000000 sym=ib4.LOWER_BASE
+         1 > A iatu W iatu+0x904 4 0x80000000 sym=ib4.CTRL2
+         1 > A iatu W iatu+0x900 4 0x00002000 sym=ib4.CTRL1
+         1 > A iatu W iatu+0x720 4 0x00000080 sym=ib3.UPPER_LIMIT
+         1 > A iatu W iatu+0x718 4 0x00000000 sym=ib3.UPPER_TARGET
+         1 > A iatu W iatu+0x714 4 0x40801000 sym=ib3.LOWER_TARGET
+         1 > A iatu W iatu+0x710 4 0x00013fff sym=ib3.LIMIT
+         1 > A iatu W iatu+0x70c 4 0x00000080 sym=ib3.UPPER_BASE
+         1 > A iatu W iatu+0x708 4 0x00013000 sym=ib3.LOWER_BASE
+         1 > A iatu W iatu+0x704 4 0x80000000 sym=ib3.CTRL2
+         1 > A iatu W iatu+0x700 4 0x00002000 sym=ib3.CTRL1
+         1 > A iatu W iatu+0x520 4 0x00000080 sym=ib2.UPPER_LIMIT
+         1 > A iatu W iatu+0x518 4 0x00000000 sym=ib2.UPPER_TARGET
+         1 > A iatu W iatu+0x514 4 0x40800000 sym=ib2.LOWER_TARGET
+         1 > A iatu W iatu+0x510 4 0x00012fff sym=ib2.LIMIT
+         1 > A iatu W iatu+0x50c 4 0x00000080 sym=ib2.UPPER_BASE
+         1 > A iatu W iatu+0x508 4 0x00012000 sym=ib2.LOWER_BASE
+         1 > A iatu W iatu+0x504 4 0x80000000 sym=ib2.CTRL2
+         1 > A iatu W iatu+0x500 4 0x00002000 sym=ib2.CTRL1
+         1 > A iatu W iatu+0x320 4 0x00000080 sym=ib1.UPPER_LIMIT
+         1 > A iatu W iatu+0x318 4 0x00000000 sym=ib1.UPPER_TARGET
+         1 > A iatu W iatu+0x314 4 0x40613000 sym=ib1.LOWER_TARGET
+         1 > A iatu W iatu+0x310 4 0x00011fff sym=ib1.LIMIT
+         1 > A iatu W iatu+0x30c 4 0x00000080 sym=ib1.UPPER_BASE
+         1 > A iatu W iatu+0x308 4 0x00011000 sym=ib1.LOWER_BASE
+         1 > A iatu W iatu+0x304 4 0x80000000 sym=ib1.CTRL2
+         1 > A iatu W iatu+0x300 4 0x00002000 sym=ib1.CTRL1
+         1 > A iatu W iatu+0x120 4 0x00000080 sym=ib0.UPPER_LIMIT
+         1 > A iatu W iatu+0x118 4 0x00000000 sym=ib0.UPPER_TARGET
+         1 > A iatu W iatu+0x114 4 0x40000000 sym=ib0.LOWER_TARGET
+         1 > A iatu W iatu+0x1120 4 0x00000080 sym=ib8.UPPER_LIMIT
+         1 > A iatu W iatu+0x1118 4 0x00000002 sym=ib8.UPPER_TARGET
+         1 > A iatu W iatu+0x1114 4 0x0c421000 sym=ib8.LOWER_TARGET
+         1 > A iatu W iatu+0x1110 4 0x0fffffff sym=ib8.LIMIT
+         1 > A iatu W iatu+0x110c 4 0x00000080 sym=ib8.UPPER_BASE
+         1 > A iatu W iatu+0x1108 4 0x08421000 sym=ib8.LOWER_BASE
+         1 > A iatu W iatu+0x1104 4 0x80000000 sym=ib8.CTRL2
+         1 > A iatu W iatu+0x1100 4 0x00002000 sym=ib8.CTRL1
+         1 > A iatu W iatu+0x110 4 0x00010fff sym=ib0.LIMIT
+         1 > A iatu W iatu+0x10c 4 0x00000080 sym=ib0.UPPER_BASE
+         1 > A iatu W iatu+0x108 4 0x00010000 sym=ib0.LOWER_BASE
+         1 > A iatu W iatu+0x104 4 0x80000000 sym=ib0.CTRL2
+         1 > A iatu W iatu+0x100 4 0x00002000 sym=ib0.CTRL1
+         1 < X model mock mod=vivian-vspace
+         1 < X model mock mod=vivian-mbox
+         1 < X model mock mod=vivian-ipc
+         1 < X model mock mod=vivian-dw
+         1 < S hook hook-done cmd=help src=qmp len=225 reply=a55-gate%20ap-queue%20call%20create-queue%20echo%20heartbeat%20help%20ipc-stall%20link-down%20li~
+         1 < A rsc R rsc+0x1004 1 0x44
+         1 < A rsc R rsc+0x1002 2 0x5566
+         1 < A rsc R rsc+0x1001 1 0x77
+         1 < A bar0 W bar0+0x6120 4 0x00000080
+         1 < A bar0 W bar0+0x6118 4 0x00000002
+         1 < A bar0 W bar0+0x6114 4 0x0c421000
+         1 < A bar0 W bar0+0x6110 4 0x0fffffff
+         1 < A bar0 W bar0+0x610c 4 0x00000080
+         1 < A bar0 W bar0+0x6108 4 0x08421000
+         1 < A bar0 W bar0+0x6104 4 0x80000000
+         1 < A bar0 W bar0+0x6100 4 0x00002000
+         1 < A bar0 W bar0+0x5f20 4 0x00000080
+         1 < A bar0 W bar0+0x5f18 4 0x00000000
+         1 < A bar0 W bar0+0x5f14 4 0x40208000
+         1 < A bar0 W bar0+0x5f10 4 0x08420fff
+         1 < A bar0 W bar0+0x5f0c 4 0x00000080
+         1 < A bar0 W bar0+0x5f08 4 0x08420000
+         1 < A bar0 W bar0+0x5f04 4 0x80000000
+         1 < A bar0 W bar0+0x5f00 4 0x00002000
+         1 < A bar0 W bar0+0x5d20 4 0x00000080
+         1 < A bar0 W bar0+0x5d18 4 0x00000002
+         1 < A bar0 W bar0+0x5d14 4 0x7fc00000
+         1 < A bar0 W bar0+0x5d10 4 0x0841ffff
+         1 < A bar0 W bar0+0x5d0c 4 0x00000080
+         1 < A bar0 W bar0+0x5d08 4 0x08220000
+         1 < A bar0 W bar0+0x5d04 4 0x80000000
+         1 < A bar0 W bar0+0x5d00 4 0x00002000
+         1 < A bar0 W bar0+0x5b20 4 0x00000080
+         1 < A bar0 W bar0+0x5b18 4 0x00000000
+         1 < A bar0 W bar0+0x5b14 4 0x20400000
+         1 < A bar0 W bar0+0x5b10 4 0x0821ffff
+         1 < A bar0 W bar0+0x5b0c 4 0x00000080
+         1 < A bar0 W bar0+0x5b08 4 0x08200000
+         1 < A bar0 W bar0+0x5b04 4 0x80000000
+         1 < A bar0 W bar0+0x5b00 4 0x00002000
+         1 < A bar0 W bar0+0x5920 4 0x00000080
+         1 < A bar0 W bar0+0x5918 4 0x00000002
+         1 < A bar0 W bar0+0x5914 4 0x01c00000
+         1 < A bar0 W bar0+0x5910 4 0x081fffff
+         1 < A bar0 W bar0+0x590c 4 0x00000080
+         1 < A bar0 W bar0+0x5908 4 0x08000000
+         1 < A bar0 W bar0+0x5904 4 0x80000000
+         1 < A bar0 W bar0+0x5900 4 0x00002000
+         1 < A bar0 W bar0+0x5720 4 0x00000080
+         1 < A bar0 W bar0+0x5718 4 0x00000000
+         1 < A bar0 W bar0+0x5714 4 0x40801000
+         1 < A bar0 W bar0+0x5710 4 0x00013fff
+         1 < A bar0 W bar0+0x570c 4 0x00000080
+         1 < A bar0 W bar0+0x5708 4 0x00013000
+         1 < A bar0 W bar0+0x5704 4 0x80000000
+         1 < A bar0 W bar0+0x5700 4 0x00002000
+         1 < A bar0 W bar0+0x5520 4 0x00000080
+         1 < A bar0 W bar0+0x5518 4 0x00000000
+         1 < A bar0 W bar0+0x5514 4 0x40800000
+         1 < A bar0 W bar0+0x5510 4 0x00012fff
+         1 < A bar0 W bar0+0x550c 4 0x00000080
+         1 < A bar0 W bar0+0x5508 4 0x00012000
+         1 < A bar0 W bar0+0x5504 4 0x80000000
+         1 < A bar0 W bar0+0x5500 4 0x00002000
+         1 < A bar0 W bar0+0x5320 4 0x00000080
+         1 < A bar0 W bar0+0x5318 4 0x00000000
+         1 < A bar0 W bar0+0x5314 4 0x40613000
+         1 < A bar0 W bar0+0x5310 4 0x00011fff
+         1 < A bar0 W bar0+0x530c 4 0x00000080
+         1 < A bar0 W bar0+0x5308 4 0x00011000
+         1 < A bar0 W bar0+0x5304 4 0x80000000
+         1 < A bar0 W bar0+0x5300 4 0x00002000
+         1 < A bar0 W bar0+0x5120 4 0x00000080
+         1 < A bar0 W bar0+0x5118 4 0x00000000
+         1 < A bar0 W bar0+0x5114 4 0x40000000
+         1 < A bar0 W bar0+0x5110 4 0x00010fff
+         1 < A bar0 W bar0+0x510c 4 0x00000080
+         1 < A bar0 W bar0+0x5108 4 0x00010000
+         1 < A bar0 W bar0+0x5104 4 0x80000000
+         1 < A bar0 W bar0+0x5100 4 0x00002000
+f45c9cfcbbca9b74 qemu/wip/virtio/out/qtest-virtio-hook-2.transcript : DIFF
+         4 > S hs hs state=ready
+         3 > S hs hs state=idle why=link
+         1 > X rsc rsc-unaligned off=0x1001 size=4
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+         1 > S iatu iatu-ready n=9
+         1 > S iatu iatu-commit r=8 en=1 base=bar4+0x421000 limit=bar4+0x7ffffff target=V:0x20c421000 size=0x7bdf000 ref=ok
+         1 > S iatu iatu-commit r=7 en=1 base=bar4+0x420000 limit=bar4+0x420fff target=V:0x40208000 size=0x1000 ref=ok
+         1 > S iatu iatu-commit r=6 en=1 base=bar4+0x220000 limit=bar4+0x41ffff target=V:0x27fc00000 size=0x200000 ref=ok
+         1 > S iatu iatu-commit r=5 en=1 base=bar4+0x200000 limit=bar4+0x21ffff target=V:0x20400000 size=0x20000 ref=ok
+         1 > S iatu iatu-commit r=4 en=1 base=bar4 limit=bar4+0x1fffff target=V:0x201c00000 size=0x200000 ref=ok
+         1 > S iatu iatu-commit r=3 en=1 base=bar2+0x3000 limit=bar2+0x3fff target=V:0x40801000 size=0x1000 ref=ok
+         1 > S iatu iatu-commit r=2 en=1 base=bar2+0x2000 limit=bar2+0x2fff target=V:0x40800000 size=0x1000 ref=ok
+         1 > S iatu iatu-commit r=1 en=1 base=bar2+0x1000 limit=bar2+0x1fff target=V:0x40613000 size=0x1000 ref=ok
+         1 > S iatu iatu-commit r=0 en=1 base=bar2 limit=bar2+0xfff target=V:0x40000000 size=0x1000 ref=ok
+         1 > S hook hook-done cmd=help src=qmp len=260 reply=a55-gate%20ap-queue%20call%20create-queue%20echo%20heartbeat%20help%20ipc-stall%20link-down%20li~
+         1 > A rsc R rsc+0x1001 4 0x44556677
+         1 > A iatu W iatu+0xf20 4 0x00000080 sym=ib7.UPPER_LIMIT
+         1 > A iatu W iatu+0xf18 4 0x00000000 sym=ib7.UPPER_TARGET
+         1 > A iatu W iatu+0xf14 4 0x40208000 sym=ib7.LOWER_TARGET
+         1 > A iatu W iatu+0xf10 4 0x08420fff sym=ib7.LIMIT
+         1 > A iatu W iatu+0xf0c 4 0x00000080 sym=ib7.UPPER_BASE
+         1 > A iatu W iatu+0xf08 4 0x08420000 sym=ib7.LOWER_BASE
+         1 > A iatu W iatu+0xf04 4 0x80000000 sym=ib7.CTRL2
+         1 > A iatu W iatu+0xf00 4 0x00002000 sym=ib7.CTRL1
+         1 > A iatu W iatu+0xd20 4 0x00000080 sym=ib6.UPPER_LIMIT
+         1 > A iatu W iatu+0xd18 4 0x00000002 sym=ib6.UPPER_TARGET
+         1 > A iatu W iatu+0xd14 4 0x7fc00000 sym=ib6.LOWER_TARGET
+         1 > A iatu W iatu+0xd10 4 0x0841ffff sym=ib6.LIMIT
+         1 > A iatu W iatu+0xd0c 4 0x00000080 sym=ib6.UPPER_BASE
+         1 > A iatu W iatu+0xd08 4 0x08220000 sym=ib6.LOWER_BASE
+         1 > A iatu W iatu+0xd04 4 0x80000000 sym=ib6.CTRL2
+         1 > A iatu W iatu+0xd00 4 0x00002000 sym=ib6.CTRL1
+         1 > A iatu W iatu+0xb20 4 0x00000080 sym=ib5.UPPER_LIMIT
+         1 > A iatu W iatu+0xb18 4 0x00000000 sym=ib5.UPPER_TARGET
+         1 > A iatu W iatu+0xb14 4 0x20400000 sym=ib5.LOWER_TARGET
+         1 > A iatu W iatu+0xb10 4 0x0821ffff sym=ib5.LIMIT
+         1 > A iatu W iatu+0xb0c 4 0x00000080 sym=ib5.UPPER_BASE
+         1 > A iatu W iatu+0xb08 4 0x08200000 sym=ib5.LOWER_BASE
+         1 > A iatu W iatu+0xb04 4 0x80000000 sym=ib5.CTRL2
+         1 > A iatu W iatu+0xb00 4 0x00002000 sym=ib5.CTRL1
+         1 > A iatu W iatu+0x920 4 0x00000080 sym=ib4.UPPER_LIMIT
+         1 > A iatu W iatu+0x918 4 0x00000002 sym=ib4.UPPER_TARGET
+         1 > A iatu W iatu+0x914 4 0x01c00000 sym=ib4.LOWER_TARGET
+         1 > A iatu W iatu+0x910 4 0x081fffff sym=ib4.LIMIT
+         1 > A iatu W iatu+0x90c 4 0x00000080 sym=ib4.UPPER_BASE
+         1 > A iatu W iatu+0x908 4 0x08000000 sym=ib4.LOWER_BASE
+         1 > A iatu W iatu+0x904 4 0x80000000 sym=ib4.CTRL2
+         1 > A iatu W iatu+0x900 4 0x00002000 sym=ib4.CTRL1
+         1 > A iatu W iatu+0x720 4 0x00000080 sym=ib3.UPPER_LIMIT
+         1 > A iatu W iatu+0x718 4 0x00000000 sym=ib3.UPPER_TARGET
+         1 > A iatu W iatu+0x714 4 0x40801000 sym=ib3.LOWER_TARGET
+         1 > A iatu W iatu+0x710 4 0x00013fff sym=ib3.LIMIT
+         1 > A iatu W iatu+0x70c 4 0x00000080 sym=ib3.UPPER_BASE
+         1 > A iatu W iatu+0x708 4 0x00013000 sym=ib3.LOWER_BASE
+         1 > A iatu W iatu+0x704 4 0x80000000 sym=ib3.CTRL2
+         1 > A iatu W iatu+0x700 4 0x00002000 sym=ib3.CTRL1
+         1 > A iatu W iatu+0x520 4 0x00000080 sym=ib2.UPPER_LIMIT
+         1 > A iatu W iatu+0x518 4 0x00000000 sym=ib2.UPPER_TARGET
+         1 > A iatu W iatu+0x514 4 0x40800000 sym=ib2.LOWER_TARGET
+         1 > A iatu W iatu+0x510 4 0x00012fff sym=ib2.LIMIT
+         1 > A iatu W iatu+0x50c 4 0x00000080 sym=ib2.UPPER_BASE
+         1 > A iatu W iatu+0x508 4 0x00012000 sym=ib2.LOWER_BASE
+         1 > A iatu W iatu+0x504 4 0x80000000 sym=ib2.CTRL2
+         1 > A iatu W iatu+0x500 4 0x00002000 sym=ib2.CTRL1
+         1 > A iatu W iatu+0x320 4 0x00000080 sym=ib1.UPPER_LIMIT
+         1 > A iatu W iatu+0x318 4 0x00000000 sym=ib1.UPPER_TARGET
+         1 > A iatu W iatu+0x314 4 0x40613000 sym=ib1.LOWER_TARGET
+         1 > A iatu W iatu+0x310 4 0x00011fff sym=ib1.LIMIT
+         1 > A iatu W iatu+0x30c 4 0x00000080 sym=ib1.UPPER_BASE
+         1 > A iatu W iatu+0x308 4 0x00011000 sym=ib1.LOWER_BASE
+         1 > A iatu W iatu+0x304 4 0x80000000 sym=ib1.CTRL2
+         1 > A iatu W iatu+0x300 4 0x00002000 sym=ib1.CTRL1
+         1 > A iatu W iatu+0x120 4 0x00000080 sym=ib0.UPPER_LIMIT
+         1 > A iatu W iatu+0x118 4 0x00000000 sym=ib0.UPPER_TARGET
+         1 > A iatu W iatu+0x114 4 0x40000000 sym=ib0.LOWER_TARGET
+         1 > A iatu W iatu+0x1120 4 0x00000080 sym=ib8.UPPER_LIMIT
+         1 > A iatu W iatu+0x1118 4 0x00000002 sym=ib8.UPPER_TARGET
+         1 > A iatu W iatu+0x1114 4 0x0c421000 sym=ib8.LOWER_TARGET
+         1 > A iatu W iatu+0x1110 4 0x0fffffff sym=ib8.LIMIT
+         1 > A iatu W iatu+0x110c 4 0x00000080 sym=ib8.UPPER_BASE
+         1 > A iatu W iatu+0x1108 4 0x08421000 sym=ib8.LOWER_BASE
+         1 > A iatu W iatu+0x1104 4 0x80000000 sym=ib8.CTRL2
+         1 > A iatu W iatu+0x1100 4 0x00002000 sym=ib8.CTRL1
+         1 > A iatu W iatu+0x110 4 0x00010fff sym=ib0.LIMIT
+         1 > A iatu W iatu+0x10c 4 0x00000080 sym=ib0.UPPER_BASE
+         1 > A iatu W iatu+0x108 4 0x00010000 sym=ib0.LOWER_BASE
+         1 > A iatu W iatu+0x104 4 0x80000000 sym=ib0.CTRL2
+         1 > A iatu W iatu+0x100 4 0x00002000 sym=ib0.CTRL1
+         1 < X model mock mod=vivian-vspace
+         1 < X model mock mod=vivian-mbox
+         1 < X model mock mod=vivian-ipc
+         1 < X model mock mod=vivian-dw
+         1 < S hook hook-done cmd=help src=qmp len=225 reply=a55-gate%20ap-queue%20call%20create-queue%20echo%20heartbeat%20help%20ipc-stall%20link-down%20li~
+         1 < A rsc R rsc+0x1004 1 0x44
+         1 < A rsc R rsc+0x1002 2 0x5566
+         1 < A rsc R rsc+0x1001 1 0x77
+         1 < A bar0 W bar0+0x6120 4 0x00000080
+         1 < A bar0 W bar0+0x6118 4 0x00000002
+         1 < A bar0 W bar0+0x6114 4 0x0c421000
+         1 < A bar0 W bar0+0x6110 4 0x0fffffff
+         1 < A bar0 W bar0+0x610c 4 0x00000080
+         1 < A bar0 W bar0+0x6108 4 0x08421000
+         1 < A bar0 W bar0+0x6104 4 0x80000000
+         1 < A bar0 W bar0+0x6100 4 0x00002000
+         1 < A bar0 W bar0+0x5f20 4 0x00000080
+         1 < A bar0 W bar0+0x5f18 4 0x00000000
+         1 < A bar0 W bar0+0x5f14 4 0x40208000
+         1 < A bar0 W bar0+0x5f10 4 0x08420fff
+         1 < A bar0 W bar0+0x5f0c 4 0x00000080
+         1 < A bar0 W bar0+0x5f08 4 0x08420000
+         1 < A bar0 W bar0+0x5f04 4 0x80000000
+         1 < A bar0 W bar0+0x5f00 4 0x00002000
+         1 < A bar0 W bar0+0x5d20 4 0x00000080
+         1 < A bar0 W bar0+0x5d18 4 0x00000002
+         1 < A bar0 W bar0+0x5d14 4 0x7fc00000
+         1 < A bar0 W bar0+0x5d10 4 0x0841ffff
+         1 < A bar0 W bar0+0x5d0c 4 0x00000080
+         1 < A bar0 W bar0+0x5d08 4 0x08220000
+         1 < A bar0 W bar0+0x5d04 4 0x80000000
+         1 < A bar0 W bar0+0x5d00 4 0x00002000
+         1 < A bar0 W bar0+0x5b20 4 0x00000080
+         1 < A bar0 W bar0+0x5b18 4 0x00000000
+         1 < A bar0 W bar0+0x5b14 4 0x20400000
+         1 < A bar0 W bar0+0x5b10 4 0x0821ffff
+         1 < A bar0 W bar0+0x5b0c 4 0x00000080
+         1 < A bar0 W bar0+0x5b08 4 0x08200000
+         1 < A bar0 W bar0+0x5b04 4 0x80000000
+         1 < A bar0 W bar0+0x5b00 4 0x00002000
+         1 < A bar0 W bar0+0x5920 4 0x00000080
+         1 < A bar0 W bar0+0x5918 4 0x00000002
+         1 < A bar0 W bar0+0x5914 4 0x01c00000
+         1 < A bar0 W bar0+0x5910 4 0x081fffff
+         1 < A bar0 W bar0+0x590c 4 0x00000080
+         1 < A bar0 W bar0+0x5908 4 0x08000000
+         1 < A bar0 W bar0+0x5904 4 0x80000000
+         1 < A bar0 W bar0+0x5900 4 0x00002000
+         1 < A bar0 W bar0+0x5720 4 0x00000080
+         1 < A bar0 W bar0+0x5718 4 0x00000000
+         1 < A bar0 W bar0+0x5714 4 0x40801000
+         1 < A bar0 W bar0+0x5710 4 0x00013fff
+         1 < A bar0 W bar0+0x570c 4 0x00000080
+         1 < A bar0 W bar0+0x5708 4 0x00013000
+         1 < A bar0 W bar0+0x5704 4 0x80000000
+         1 < A bar0 W bar0+0x5700 4 0x00002000
+         1 < A bar0 W bar0+0x5520 4 0x00000080
+         1 < A bar0 W bar0+0x5518 4 0x00000000
+         1 < A bar0 W bar0+0x5514 4 0x40800000
+         1 < A bar0 W bar0+0x5510 4 0x00012fff
+         1 < A bar0 W bar0+0x550c 4 0x00000080
+         1 < A bar0 W bar0+0x5508 4 0x00012000
+         1 < A bar0 W bar0+0x5504 4 0x80000000
+         1 < A bar0 W bar0+0x5500 4 0x00002000
+         1 < A bar0 W bar0+0x5320 4 0x00000080
+         1 < A bar0 W bar0+0x5318 4 0x00000000
+         1 < A bar0 W bar0+0x5314 4 0x40613000
+         1 < A bar0 W bar0+0x5310 4 0x00011fff
+         1 < A bar0 W bar0+0x530c 4 0x00000080
+         1 < A bar0 W bar0+0x5308 4 0x00011000
+         1 < A bar0 W bar0+0x5304 4 0x80000000
+         1 < A bar0 W bar0+0x5300 4 0x00002000
+         1 < A bar0 W bar0+0x5120 4 0x00000080
+         1 < A bar0 W bar0+0x5118 4 0x00000000
+         1 < A bar0 W bar0+0x5114 4 0x40000000
+         1 < A bar0 W bar0+0x5110 4 0x00010fff
+         1 < A bar0 W bar0+0x510c 4 0x00000080
+         1 < A bar0 W bar0+0x5108 4 0x00010000
+         1 < A bar0 W bar0+0x5104 4 0x80000000
+         1 < A bar0 W bar0+0x5100 4 0x00002000
+c1d54136d67f447c qemu/wip/virtio/out/qtest-virtio-ring-1.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+c1d54136d67f447c qemu/wip/virtio/out/qtest-virtio-ring-2.transcript : DIFF
+         1 > S lq lq op=create name=TestQueue idx=0x0 e_sz=0x40 e_cnt=0x8 addr=0x213c02000 wr=0x3
+333266f3163a6726 out/p1-interfaces/p10-icount.transcript : same
+2156332a764579c9 out/p1-interfaces/qtest-skel-1.transcript : same
+7b0b6065d646c0f7 out/p1-interfaces/qtest-skel-2.transcript : same
+2d3bccbe4aba398c out/p1-interfaces/qtest-skel-mock-1.transcript : same
+2d3bccbe4aba398c out/p1-interfaces/qtest-skel-mock-2.transcript : same
+# svc-unit transcripts out/p1-dm-services/svcu:
+526bbbef695c329b out/p1-dm-services/svcu/svcu-call.transcript : same
+314aa2fd3d7a5e64 out/p1-dm-services/svcu/svcu-det-a.transcript : same
+314aa2fd3d7a5e64 out/p1-dm-services/svcu/svcu-det-b.transcript : same
+d1a2cf2e40527b63 out/p1-dm-services/svcu/svcu-lq-ap.transcript : same
+65cf1d84b6a1e5f9 out/p1-dm-services/svcu/svcu-lq-full.transcript : same
+24ec677866f94bab out/p1-dm-services/svcu/svcu-lq-novram.transcript : same
+a142f3bc83e7d74d out/p1-dm-services/svcu/svcu-lq-produce.transcript : same
+f72889f7c7fd3d93 out/p1-dm-services/svcu/svcu-lq-table.transcript : same
+123e1835859a0619 out/p1-dm-services/svcu/svcu-ns-extra.transcript : same
+a39dffd7e7efa4d9 out/p1-dm-services/svcu/svcu-ns.transcript : same
+3d65856c09ae1159 out/p1-dm-services/svcu/svcu-pose-prop.transcript : same
+c8874c9dc39315dd out/p1-dm-services/svcu/svcu-pose.transcript : same
+65e469829c16c971 out/p1-dm-services/svcu/svcu-server-api.transcript : same
+149ae7ea54de3bec out/p1-dm-services/svcu/svcu-simctl.transcript : same
+a186481137590952 out/p1-dm-services/svcu/svcu-tracking.transcript : same
+restored out/p1-dm-core
+restored out/p1-dm-services
+restored qemu/wip/virtio/out
+restored out/p1-interfaces

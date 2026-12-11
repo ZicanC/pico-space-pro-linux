@@ -28,7 +28,7 @@ import qtestlib as ql  # noqa: E402
 
 ql.ensure_container(__file__)
 
-OUT = "/stageb/out/p1-dm-services"
+OUT = "/stageb/out/p3/a/qtest"   # P3 qtest owner ref-a (was out/p1-dm-services)
 MAGIC = 0x1234ABCD
 ALGO = 0x00200002
 V_TRK, V_SIMCTL, V_CLIENT = 0x406, 0x410, 0x411

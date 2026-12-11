@@ -436,3 +436,15 @@ char *vivian_log_fmt_data(const void *buf, size_t len)
     }
     return g_string_free(s, false);
 }
+
+char *vivian_log_fmt_lsha(const void *buf, size_t len)
+{
+    const uint8_t *p = buf;
+    g_autofree char *hex = NULL;
+
+    if (len <= 256) {
+        return g_strdup("");
+    }
+    hex = g_compute_checksum_for_data(G_CHECKSUM_SHA256, p + 8, len - 8);
+    return g_strdup_printf(" lsha=%.8s", hex);
+}

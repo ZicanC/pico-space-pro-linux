@@ -324,6 +324,13 @@ void vivian_hooks_reset(VivianHooks *h)
     /* the scenario runs on absolute virtual time and is not restarted */
 }
 
+void vivian_hooks_stop_timers(VivianHooks *h)
+{
+    if (h && h->timer) {
+        timer_del(h->timer);
+    }
+}
+
 void vivian_hooks_free(VivianHooks *h)
 {
     guint i;

@@ -1,0 +1,448 @@
+######## a-c scenario-static (a/scenario-static vs c/scenario-static)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/scenario-static/scenario-static.transcript (860 raw records, cut at line 862)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/scenario-static/scenario-static.transcript (632 raw records, cut at line 634)
+aligned equal records: 518; changed: a 342, b 114
+category          a-only  b-only   moved   seqno    addr  description
+iatu-clear-loop       69       0       0       0       0  stock copro_pcie clears CTRL2 of 32 inbound regions; regions 9-23 are unused iATU slots, 24-31 alias PCIe_MAILBOX cN.DSET (store-only); B1 touches only the 9 windows
+rsc-read             212      43       4       0       0  resource-table reads (polling / field reads)
+mbox-access           15      30       2       0       0  mailbox SEND / DR register accesses
+msi-mask               2       0       4       0       0  per-vector MSI mask/unmask order
+msi                    1       0       1       0       0  MSI deliveries
+ipc-ack                2       0       0       0       0  register-mode acknowledgements (SEND=2)
+lipc-msg               2       2       0       0       0  lite_ipc messages (mode=reg/mem and position)
+lq                     0       0       1       0       0  LiteQueue service events
+rpmsg                  0       0       0      27       0  rpmsg / LiteRPC messages
+TOTAL                303      75      12      27       0
+examples (first 2 per side):
+  iatu-clear-loop  a: A iatu R iatu+0x1304 4 0x00000000 sym=ib9.CTRL2
+  iatu-clear-loop  a: A iatu R iatu+0x1504 4 0x00000000 sym=ib10.CTRL2
+  rsc-read         a: A rsc R rsc+0x0 4 0x00000001 sym=cvdev_cnt x2
+  rsc-read         a: A rsc R rsc+0x10 8 0x0000000212502000 sym=shm_phys
+  rsc-read         b: A rsc R rsc+0x0 8 0x0000000000000001 sym=cvdev_cnt,rsv004
+  rsc-read         b: A rsc R rsc+0x100 8 0x0000000000000000 sym=chan5.name+0x8
+  mbox-access      a: A ipc.d2c2 R plc.a55+0xa0 4 0x00000002 sym=c2.SEND
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xa4 4 0x22231308 sym=c2.DR0
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xa0 4 0x00000000 sym=c2.SEND
+  mbox-access      b: A ipc.d4c0 R mbx+0x20 4 0x00000000 sym=c0.SEND
+  msi-mask         a: S pci.mask msi-mask v=11 m=0
+  msi-mask         a: S pci.mask msi-mask v=11 m=1
+  msi              a: D pci msi v=22
+  ipc-ack          a: S ipc.d4c0 ipc-ack d=4 c=0 spurious=1
+  ipc-ack          a: S ipc.d4c2 ipc-ack d=4 c=2
+  lipc-msg         a: S lipc.0x22231308 ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         a: S lipc.0x22231308 ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+  lipc-msg         b: S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         b: S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+verdict: RAW DIFFERENT
+
+######## a-c scenario-dlopen (a/scenario-dl vs c/scenario-dl)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/scenario-dl/scenario-dl.transcript (860 raw records, cut at line 862)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/scenario-dl/scenario-dl.transcript (632 raw records, cut at line 634)
+aligned equal records: 518; changed: a 342, b 114
+category          a-only  b-only   moved   seqno    addr  description
+iatu-clear-loop       69       0       0       0       0  stock copro_pcie clears CTRL2 of 32 inbound regions; regions 9-23 are unused iATU slots, 24-31 alias PCIe_MAILBOX cN.DSET (store-only); B1 touches only the 9 windows
+rsc-read             212      43       4       0       0  resource-table reads (polling / field reads)
+mbox-access           15      30       2       0       0  mailbox SEND / DR register accesses
+msi-mask               2       0       4       0       0  per-vector MSI mask/unmask order
+msi                    1       0       1       0       0  MSI deliveries
+ipc-ack                2       0       0       0       0  register-mode acknowledgements (SEND=2)
+lipc-msg               2       2       0       0       0  lite_ipc messages (mode=reg/mem and position)
+lq                     0       0       1       0       0  LiteQueue service events
+rpmsg                  0       0       0      27       0  rpmsg / LiteRPC messages
+TOTAL                303      75      12      27       0
+examples (first 2 per side):
+  iatu-clear-loop  a: A iatu R iatu+0x1304 4 0x00000000 sym=ib9.CTRL2
+  iatu-clear-loop  a: A iatu R iatu+0x1504 4 0x00000000 sym=ib10.CTRL2
+  rsc-read         a: A rsc R rsc+0x0 4 0x00000001 sym=cvdev_cnt x2
+  rsc-read         a: A rsc R rsc+0x10 8 0x0000000212502000 sym=shm_phys
+  rsc-read         b: A rsc R rsc+0x0 8 0x0000000000000001 sym=cvdev_cnt,rsv004
+  rsc-read         b: A rsc R rsc+0x100 8 0x0000000000000000 sym=chan5.name+0x8
+  mbox-access      a: A ipc.d2c2 R plc.a55+0xa0 4 0x00000002 sym=c2.SEND
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xa4 4 0x22231308 sym=c2.DR0
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xa0 4 0x00000000 sym=c2.SEND
+  mbox-access      b: A ipc.d4c0 R mbx+0x20 4 0x00000000 sym=c0.SEND
+  msi-mask         a: S pci.mask msi-mask v=11 m=0
+  msi-mask         a: S pci.mask msi-mask v=11 m=1
+  msi              a: D pci msi v=22
+  ipc-ack          a: S ipc.d4c0 ipc-ack d=4 c=0 spurious=1
+  ipc-ack          a: S ipc.d4c2 ipc-ack d=4 c=2
+  lipc-msg         a: S lipc.0x22231308 ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         a: S lipc.0x22231308 ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+  lipc-msg         b: S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         b: S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+verdict: RAW DIFFERENT
+
+######## a-c scenario-vendor (a/scenario-vendor vs c/scenario-vendor)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/scenario-vendor/scenario-vendor.transcript (860 raw records, cut at line 862)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/scenario-vendor/scenario-vendor.transcript (632 raw records, cut at line 634)
+aligned equal records: 518; changed: a 342, b 114
+category          a-only  b-only   moved   seqno    addr  description
+iatu-clear-loop       69       0       0       0       0  stock copro_pcie clears CTRL2 of 32 inbound regions; regions 9-23 are unused iATU slots, 24-31 alias PCIe_MAILBOX cN.DSET (store-only); B1 touches only the 9 windows
+rsc-read             212      43       4       0       0  resource-table reads (polling / field reads)
+mbox-access           15      30       2       0       0  mailbox SEND / DR register accesses
+msi-mask               2       0       4       0       0  per-vector MSI mask/unmask order
+msi                    1       0       1       0       0  MSI deliveries
+ipc-ack                2       0       0       0       0  register-mode acknowledgements (SEND=2)
+lipc-msg               2       2       0       0       0  lite_ipc messages (mode=reg/mem and position)
+lq                     0       0       1       0       0  LiteQueue service events
+rpmsg                  0       0       0      27       0  rpmsg / LiteRPC messages
+TOTAL                303      75      12      27       0
+examples (first 2 per side):
+  iatu-clear-loop  a: A iatu R iatu+0x1304 4 0x00000000 sym=ib9.CTRL2
+  iatu-clear-loop  a: A iatu R iatu+0x1504 4 0x00000000 sym=ib10.CTRL2
+  rsc-read         a: A rsc R rsc+0x0 4 0x00000001 sym=cvdev_cnt x2
+  rsc-read         a: A rsc R rsc+0x10 8 0x0000000212502000 sym=shm_phys
+  rsc-read         b: A rsc R rsc+0x0 8 0x0000000000000001 sym=cvdev_cnt,rsv004
+  rsc-read         b: A rsc R rsc+0x100 8 0x0000000000000000 sym=chan5.name+0x8
+  mbox-access      a: A ipc.d2c2 R plc.a55+0xa0 4 0x00000002 sym=c2.SEND
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xa4 4 0x22231308 sym=c2.DR0
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xa0 4 0x00000000 sym=c2.SEND
+  mbox-access      b: A ipc.d4c0 R mbx+0x20 4 0x00000000 sym=c0.SEND
+  msi-mask         a: S pci.mask msi-mask v=11 m=0
+  msi-mask         a: S pci.mask msi-mask v=11 m=1
+  msi              a: D pci msi v=22
+  ipc-ack          a: S ipc.d4c0 ipc-ack d=4 c=0 spurious=1
+  ipc-ack          a: S ipc.d4c2 ipc-ack d=4 c=2
+  lipc-msg         a: S lipc.0x22231308 ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         a: S lipc.0x22231308 ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+  lipc-msg         b: S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         b: S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+verdict: RAW DIFFERENT
+
+######## a-c abi (a/abi-common vs c/abi-common)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/abi-common/abi-common.transcript (1028 raw records, cut at line 1030)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi-common/abi-common.transcript (809 raw records, cut at line 811)
+aligned equal records: 705; changed: a 323, b 104
+category          a-only  b-only   moved   seqno    addr  description
+iatu-clear-loop       69       0       0       0       0  stock copro_pcie clears CTRL2 of 32 inbound regions; regions 9-23 are unused iATU slots, 24-31 alias PCIe_MAILBOX cN.DSET (store-only); B1 touches only the 9 windows
+rsc-read             212      43       4       0       0  resource-table reads (polling / field reads)
+mbox-access           15      39       2       0       0  mailbox SEND / DR register accesses
+other-access           0       0       4       0       0  other register accesses
+msi-mask               2       0       4       0       0  per-vector MSI mask/unmask order
+msi                    1       0       1       0       0  MSI deliveries
+ipc-ack                2       0       0       0       0  register-mode acknowledgements (SEND=2)
+lipc-msg               2       2       0       0       0  lite_ipc messages (mode=reg/mem and position)
+lq                     0       0       1       0       0  LiteQueue service events
+rpmsg                  0       0       0       3       0  rpmsg / LiteRPC messages
+other                  1       1       0       0       0  anything else
+TOTAL                304      85      16       3       0
+examples (first 2 per side):
+  iatu-clear-loop  a: A iatu R iatu+0x1304 4 0x00000000 sym=ib9.CTRL2
+  iatu-clear-loop  a: A iatu R iatu+0x1504 4 0x00000000 sym=ib10.CTRL2
+  rsc-read         a: A rsc R rsc+0x0 4 0x00000001 sym=cvdev_cnt x2
+  rsc-read         a: A rsc R rsc+0x10 8 0x0000000212502000 sym=shm_phys
+  rsc-read         b: A rsc R rsc+0x0 8 0x0000000000000001 sym=cvdev_cnt,rsv004
+  rsc-read         b: A rsc R rsc+0x100 8 0x0000000000000000 sym=chan5.name+0x8
+  mbox-access      a: A ipc.d2c2 R plc.a55+0xa0 4 0x00000002 sym=c2.SEND
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xa4 4 0x22231308 sym=c2.DR0
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xa0 4 0x00000000 sym=c2.SEND
+  mbox-access      b: A ipc.d4c0 R mbx+0x20 4 0x00000000 sym=c0.SEND
+  msi-mask         a: S pci.mask msi-mask v=11 m=0
+  msi-mask         a: S pci.mask msi-mask v=11 m=1
+  msi              a: D pci msi v=22
+  ipc-ack          a: S ipc.d4c0 ipc-ack d=4 c=0 spurious=1
+  ipc-ack          a: S ipc.d4c2 ipc-ack d=4 c=2
+  lipc-msg         a: S lipc.0x22231308 ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         a: S lipc.0x22231308 ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+  lipc-msg         b: S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         b: S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+  other            a: B lq lqtbl-reads n=0x1e3
+  other            b: B lq lqtbl-reads n=0x6e8
+verdict: RAW DIFFERENT
+
+######## a-c cli (a/cli vs c/cli)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/cli/cli.transcript (772 raw records, cut at line 774)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/cli/cli.transcript (538 raw records, cut at line 540)
+aligned equal records: 436; changed: a 336, b 102
+category          a-only  b-only   moved   seqno    addr  description
+iatu-clear-loop       69       0       0       0       0  stock copro_pcie clears CTRL2 of 32 inbound regions; regions 9-23 are unused iATU slots, 24-31 alias PCIe_MAILBOX cN.DSET (store-only); B1 touches only the 9 windows
+rsc-read             212      43       4       0       0  resource-table reads (polling / field reads)
+mbox-access           15      24       2       0       0  mailbox SEND / DR register accesses
+msi-mask               2       0       4       0       0  per-vector MSI mask/unmask order
+msi                    1       0       1       0       0  MSI deliveries
+ipc-ack                2       0       0       0       0  register-mode acknowledgements (SEND=2)
+lipc-msg               2       2       0       0       0  lite_ipc messages (mode=reg/mem and position)
+lq                     0       0       1       0       0  LiteQueue service events
+rpmsg                  0       0       0      21       0  rpmsg / LiteRPC messages
+TOTAL                303      69      12      21       0
+examples (first 2 per side):
+  iatu-clear-loop  a: A iatu R iatu+0x1304 4 0x00000000 sym=ib9.CTRL2
+  iatu-clear-loop  a: A iatu R iatu+0x1504 4 0x00000000 sym=ib10.CTRL2
+  rsc-read         a: A rsc R rsc+0x0 4 0x00000001 sym=cvdev_cnt x2
+  rsc-read         a: A rsc R rsc+0x10 8 0x0000000212502000 sym=shm_phys
+  rsc-read         b: A rsc R rsc+0x0 8 0x0000000000000001 sym=cvdev_cnt,rsv004
+  rsc-read         b: A rsc R rsc+0x100 8 0x0000000000000000 sym=chan5.name+0x8
+  mbox-access      a: A ipc.d2c2 R plc.a55+0xa0 4 0x00000002 sym=c2.SEND
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xa4 4 0x22231308 sym=c2.DR0
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xa0 4 0x00000000 sym=c2.SEND
+  mbox-access      b: A ipc.d4c0 R mbx+0x20 4 0x00000000 sym=c0.SEND
+  msi-mask         a: S pci.mask msi-mask v=11 m=0
+  msi-mask         a: S pci.mask msi-mask v=11 m=1
+  msi              a: D pci msi v=22
+  ipc-ack          a: S ipc.d4c0 ipc-ack d=4 c=0 spurious=1
+  ipc-ack          a: S ipc.d4c2 ipc-ack d=4 c=2
+  lipc-msg         a: S lipc.0x22231308 ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         a: S lipc.0x22231308 ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+  lipc-msg         b: S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         b: S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+verdict: RAW DIFFERENT
+
+######## a-c scenario-static-topo2 (a/scenario-static-topo2 vs c/scenario-static-topo2)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/scenario-static-topo2/scenario-static-topo2.transcript (860 raw records, cut at line 862)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/scenario-static-topo2/scenario-static-topo2.transcript (632 raw records, cut at line 634)
+aligned equal records: 518; changed: a 342, b 114
+category          a-only  b-only   moved   seqno    addr  description
+iatu-clear-loop       69       0       0       0       0  stock copro_pcie clears CTRL2 of 32 inbound regions; regions 9-23 are unused iATU slots, 24-31 alias PCIe_MAILBOX cN.DSET (store-only); B1 touches only the 9 windows
+rsc-read             212      43       4       0       0  resource-table reads (polling / field reads)
+mbox-access           15      30       2       0       0  mailbox SEND / DR register accesses
+msi-mask               2       0       4       0       0  per-vector MSI mask/unmask order
+msi                    1       0       1       0       0  MSI deliveries
+ipc-ack                2       0       0       0       0  register-mode acknowledgements (SEND=2)
+lipc-msg               2       2       0       0       0  lite_ipc messages (mode=reg/mem and position)
+lq                     0       0       1       0       0  LiteQueue service events
+rpmsg                  0       0       0      27       0  rpmsg / LiteRPC messages
+TOTAL                303      75      12      27       0
+examples (first 2 per side):
+  iatu-clear-loop  a: A iatu R iatu+0x1304 4 0x00000000 sym=ib9.CTRL2
+  iatu-clear-loop  a: A iatu R iatu+0x1504 4 0x00000000 sym=ib10.CTRL2
+  rsc-read         a: A rsc R rsc+0x0 4 0x00000001 sym=cvdev_cnt x2
+  rsc-read         a: A rsc R rsc+0x10 8 0x0000000212502000 sym=shm_phys
+  rsc-read         b: A rsc R rsc+0x0 8 0x0000000000000001 sym=cvdev_cnt,rsv004
+  rsc-read         b: A rsc R rsc+0x100 8 0x0000000000000000 sym=chan5.name+0x8
+  mbox-access      a: A ipc.d2c2 R plc.a55+0xa0 4 0x00000002 sym=c2.SEND
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xa4 4 0x22231308 sym=c2.DR0
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xa0 4 0x00000000 sym=c2.SEND
+  mbox-access      b: A ipc.d4c0 R mbx+0x20 4 0x00000000 sym=c0.SEND
+  msi-mask         a: S pci.mask msi-mask v=11 m=0
+  msi-mask         a: S pci.mask msi-mask v=11 m=1
+  msi              a: D pci msi v=22
+  ipc-ack          a: S ipc.d4c0 ipc-ack d=4 c=0 spurious=1
+  ipc-ack          a: S ipc.d4c2 ipc-ack d=4 c=2
+  lipc-msg         a: S lipc.0x22231308 ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         a: S lipc.0x22231308 ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+  lipc-msg         b: S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         b: S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+verdict: RAW DIFFERENT
+
+######## b-c scenario-static (b/scenario-static vs c/scenario-static)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/scenario-static/scenario-static.transcript (632 raw records, cut at line 634)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/scenario-static/scenario-static.transcript (632 raw records, cut at line 634)
+aligned equal records: 601; changed: a 31, b 31
+category          a-only  b-only   moved   seqno    addr  description
+rsc-write              0       0       0       0       3  resource-table writes
+mbox-access            1       1       0       0       0  mailbox SEND / DR register accesses
+rpmsg                  0       0       0      27       0  rpmsg / LiteRPC messages
+TOTAL                  1       1       0      27       3
+examples (first 2 per side):
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xac 4 0xb9a80000 sym=c2.DR2
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xac 4 0xbdc00000 sym=c2.DR2
+verdict: RAW DIFFERENT
+
+######## b-c scenario-dlopen (b/scenario-dl vs c/scenario-dl)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/scenario-dl/scenario-dl.transcript (632 raw records, cut at line 634)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/scenario-dl/scenario-dl.transcript (632 raw records, cut at line 634)
+aligned equal records: 601; changed: a 31, b 31
+category          a-only  b-only   moved   seqno    addr  description
+rsc-write              0       0       0       0       3  resource-table writes
+mbox-access            1       1       0       0       0  mailbox SEND / DR register accesses
+rpmsg                  0       0       0      27       0  rpmsg / LiteRPC messages
+TOTAL                  1       1       0      27       3
+examples (first 2 per side):
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xac 4 0xb9a80000 sym=c2.DR2
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xac 4 0xbdc00000 sym=c2.DR2
+verdict: RAW DIFFERENT
+
+######## b-c scenario-vendor (b/scenario-vendor vs c/scenario-vendor)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/scenario-vendor/scenario-vendor.transcript (632 raw records, cut at line 634)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/scenario-vendor/scenario-vendor.transcript (632 raw records, cut at line 634)
+aligned equal records: 601; changed: a 31, b 31
+category          a-only  b-only   moved   seqno    addr  description
+rsc-write              0       0       0       0       3  resource-table writes
+mbox-access            1       1       0       0       0  mailbox SEND / DR register accesses
+rpmsg                  0       0       0      27       0  rpmsg / LiteRPC messages
+TOTAL                  1       1       0      27       3
+examples (first 2 per side):
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xac 4 0xb9a80000 sym=c2.DR2
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xac 4 0xbdc00000 sym=c2.DR2
+verdict: RAW DIFFERENT
+
+######## b-c abi (b/abi-common vs c/abi-common)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi-common/abi-common.transcript (809 raw records, cut at line 811)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi-common/abi-common.transcript (809 raw records, cut at line 811)
+aligned equal records: 802; changed: a 7, b 7
+category          a-only  b-only   moved   seqno    addr  description
+rsc-write              0       0       0       0       3  resource-table writes
+mbox-access            1       1       0       0       0  mailbox SEND / DR register accesses
+rpmsg                  0       0       0       3       0  rpmsg / LiteRPC messages
+TOTAL                  1       1       0       3       3
+examples (first 2 per side):
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xac 4 0xb9a80000 sym=c2.DR2
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xac 4 0xbdc00000 sym=c2.DR2
+verdict: RAW DIFFERENT
+
+######## b-c cli (b/cli vs c/cli)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/cli/cli.transcript (538 raw records, cut at line 540)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/cli/cli.transcript (538 raw records, cut at line 540)
+aligned equal records: 513; changed: a 25, b 25
+category          a-only  b-only   moved   seqno    addr  description
+rsc-write              0       0       0       0       3  resource-table writes
+mbox-access            1       1       0       0       0  mailbox SEND / DR register accesses
+rpmsg                  0       0       0      21       0  rpmsg / LiteRPC messages
+TOTAL                  1       1       0      21       3
+examples (first 2 per side):
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xac 4 0xb9a80000 sym=c2.DR2
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xac 4 0xbdc00000 sym=c2.DR2
+verdict: RAW DIFFERENT
+
+######## b-c scenario-static-topo2 (b/scenario-static-topo2 vs c/scenario-static-topo2)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/scenario-static-topo2/scenario-static-topo2.transcript (632 raw records, cut at line 634)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/scenario-static-topo2/scenario-static-topo2.transcript (632 raw records, cut at line 634)
+aligned equal records: 601; changed: a 31, b 31
+category          a-only  b-only   moved   seqno    addr  description
+rsc-write              0       0       0       0       3  resource-table writes
+mbox-access            1       1       0       0       0  mailbox SEND / DR register accesses
+rpmsg                  0       0       0      27       0  rpmsg / LiteRPC messages
+TOTAL                  1       1       0      27       3
+examples (first 2 per side):
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xac 4 0xb9a80000 sym=c2.DR2
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xac 4 0xbdc00000 sym=c2.DR2
+verdict: RAW DIFFERENT
+
+######## a-c abi-noend (a/abi vs c/abi-notraps)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/abi/abi.transcript (1064 raw records, no __END__)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi-notraps/abi-notraps.transcript (786 raw records, no __END__)
+aligned equal records: 687; changed: a 377, b 99
+category          a-only  b-only   moved   seqno    addr  description
+iatu-clear-loop       69       0       0       0       0  stock copro_pcie clears CTRL2 of 32 inbound regions; regions 9-23 are unused iATU slots, 24-31 alias PCIe_MAILBOX cN.DSET (store-only); B1 touches only the 9 windows
+rsc-read             212      43       4       0       0  resource-table reads (polling / field reads)
+mbox-access           15      37       2       0       0  mailbox SEND / DR register accesses
+other-access           0       0       4       0       0  other register accesses
+msi-mask              52       0       4       0       0  per-vector MSI mask/unmask order
+msi                    1       0       1       0       0  MSI deliveries
+ipc-ack                2       0       0       0       0  register-mode acknowledgements (SEND=2)
+lipc-msg               2       2       0       0       0  lite_ipc messages (mode=reg/mem and position)
+hs                     1       0       0       0       0  memory-mode handshake states
+lq                     1       0       1       0       0  LiteQueue service events
+pci                    4       0       0       0       0  PCI command / MSI config / link events
+other                  2       1       0       0       0  anything else
+TOTAL                361      83      16       0       0
+examples (first 2 per side):
+  iatu-clear-loop  a: A iatu R iatu+0x1304 4 0x00000000 sym=ib9.CTRL2
+  iatu-clear-loop  a: A iatu R iatu+0x1504 4 0x00000000 sym=ib10.CTRL2
+  rsc-read         a: A rsc R rsc+0x0 4 0x00000001 sym=cvdev_cnt x2
+  rsc-read         a: A rsc R rsc+0x10 8 0x0000000212502000 sym=shm_phys
+  rsc-read         b: A rsc R rsc+0x0 8 0x0000000000000001 sym=cvdev_cnt,rsv004
+  rsc-read         b: A rsc R rsc+0x100 8 0x0000000000000000 sym=chan5.name+0x8
+  mbox-access      a: A ipc.d2c2 R plc.a55+0xa0 4 0x00000002 sym=c2.SEND
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xa4 4 0x22231308 sym=c2.DR0
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xa0 4 0x00000000 sym=c2.SEND
+  mbox-access      b: A ipc.d4c0 R mbx+0x20 4 0x00000000 sym=c0.SEND
+  msi-mask         a: S pci.mask msi-mask v=0 m=0
+  msi-mask         a: S pci.mask msi-mask v=1 m=0
+  msi              a: D pci msi v=22
+  ipc-ack          a: S ipc.d4c0 ipc-ack d=4 c=0 spurious=1
+  ipc-ack          a: S ipc.d4c2 ipc-ack d=4 c=2
+  lipc-msg         a: S lipc.0x22231308 ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         a: S lipc.0x22231308 ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+  lipc-msg         b: S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         b: S lipc.0x22231308 ipc-tx d=2 c=2 mode=mem n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+  hs               a: S hs hs state=idle why=link
+  lq               a: S lq lq op=ap-instance-drop why=link
+  pci              a: S pci link state=down cycle=1
+  pci              a: S pci msi-cfg en=0 mme=5 addr=0x0 data=0x0
+  other            a: B lq lqtbl-reads n=0x1e3
+  other            a: B lq lqtbl-reads n=0x2f5
+  other            b: B lq lqtbl-reads n=0x6e8
+verdict: RAW DIFFERENT
+
+######## a-c abi-traps (a/abi vs c/abi)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/abi/abi.transcript (1064 raw records, no __END__)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi/abi.transcript (940 raw records, no __END__)
+aligned equal records: 634; changed: a 430, b 306
+category          a-only  b-only   moved   seqno    addr  description
+iatu-clear-loop       69       0       0       0       0  stock copro_pcie clears CTRL2 of 32 inbound regions; regions 9-23 are unused iATU slots, 24-31 alias PCIe_MAILBOX cN.DSET (store-only); B1 touches only the 9 windows
+rsc-read             212      43       4       0       0  resource-table reads (polling / field reads)
+mbox-access           15      81       6       0       0  mailbox SEND / DR register accesses
+other-access           0       0       6       0       0  other register accesses
+msi-mask              52       0       4       0       0  per-vector MSI mask/unmask order
+msi                    1       9       2       0       0  MSI deliveries
+ipc-ack                2       0       0       0       0  register-mode acknowledgements (SEND=2)
+lipc-msg               2       4       0       0       0  lite_ipc messages (mode=reg/mem and position)
+hs                     1       0       0       0       0  memory-mode handshake states
+lq                     1       2       7       0       0  LiteQueue service events
+rpmsg                 14      36       0       0       0  rpmsg / LiteRPC messages
+virtio-ring            6      70       8       0       0  virtio kicks / notifications / used entries
+pci                    4       0       0       0       0  PCI command / MSI config / link events
+hook                   0      10      12       0       0  sim_ctl hook events
+other                  2       2       0       0       0  anything else
+TOTAL                381     257      49       0       0
+examples (first 2 per side):
+  iatu-clear-loop  a: A iatu R iatu+0x1304 4 0x00000000 sym=ib9.CTRL2
+  iatu-clear-loop  a: A iatu R iatu+0x1504 4 0x00000000 sym=ib10.CTRL2
+  rsc-read         a: A rsc R rsc+0x0 4 0x00000001 sym=cvdev_cnt x2
+  rsc-read         a: A rsc R rsc+0x10 8 0x0000000212502000 sym=shm_phys
+  rsc-read         b: A rsc R rsc+0x0 8 0x0000000000000001 sym=cvdev_cnt,rsv004
+  rsc-read         b: A rsc R rsc+0x100 8 0x0000000000000000 sym=chan5.name+0x8
+  mbox-access      a: A ipc.d2c2 R plc.a55+0xa0 4 0x00000002 sym=c2.SEND
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xa4 4 0x22231308 sym=c2.DR0
+  mbox-access      b: A ipc.d2c0 W plc.a55+0x20 4 0x00000000 sym=c0.SEND
+  mbox-access      b: A ipc.d2c0 W plc.a55+0x20 4 0x00000001 sym=c0.SEND
+  msi-mask         a: S pci.mask msi-mask v=0 m=0
+  msi-mask         a: S pci.mask msi-mask v=1 m=0
+  msi              a: D pci msi v=22
+  msi              b: D pci msi v=11
+  msi              b: D pci msi v=13
+  ipc-ack          a: S ipc.d4c0 ipc-ack d=4 c=0 spurious=1
+  ipc-ack          a: S ipc.d4c2 ipc-ack d=4 c=2
+  lipc-msg         a: S lipc.0x22231308 ipc-rx d=4 c=2 mode=reg w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  lipc-msg         a: S lipc.0x22231308 ipc-tx d=2 c=2 mode=reg n=5 w=[0x22231308,ap:lqbuf.lo,ap:lqbuf.hi,0x400,0x800020]
+  lipc-msg         b: S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021,0x0,0x0]
+  lipc-msg         b: S lipc.0x22231308 ipc-rx d=4 c=2 mode=mem w=[0x22231308,0x0,0x0,0x0,0x10000021]
+  hs               a: S hs hs state=idle why=link
+  lq               a: S lq lq op=ap-instance-drop why=link
+  lq               b: S lq lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x7
+  lq               b: S lq lq op=create name=AbiTrapQ idx=0x1 e_sz=0x40 e_cnt=0x8 addr=ap:lqbuf+0x3000 wr=0x3 where=ap
+  rpmsg            a: S rpmsg.v0x410 rpmsg dir=a2v src=ape#10 dst=0x410 len=17 data=44000000000000006563686f206c723138 raw=0x411
+  rpmsg            a: S rpmsg.v0x410 rpmsg dir=a2v src=ape#11 dst=0x410 len=57 data=43000000000000006372656174652d71756575652041626951756575654e616d65576974683331436861726163746572735f30312036342034 raw=0x413
+  rpmsg            b: S rpmsg.v0x410 rpmsg dir=a2v src=ape#10 dst=0x410 len=77 data=43000000000000006e732d71756572792d72617720343134313431343134313431343134313431343134313431343134313431343134313431343134313431343134313...
+  rpmsg            b: S rpmsg.v0x410 rpmsg dir=a2v src=ape#11 dst=0x410 len=79 data=44000000000000006e732d71756572792d72617720343234323432343234323432343234323432343234323432343234323432343234323432343234323432343234323...
+  virtio-ring      a: D vq1 vq-used q=1 head=0x10 buf=ap:rpmsgbuf[272] len=0x21
+  virtio-ring      a: D vq1 vq-used q=1 head=0x11 buf=ap:rpmsgbuf[273] len=0x49
+  virtio-ring      b: D vq0 notify q=0
+  virtio-ring      b: D vq0 vq-used q=0 head=0x17 buf=ap:rpmsgbuf[23] len=0x400
+  pci              a: S pci link state=down cycle=1
+  pci              a: S pci msi-cfg en=0 mme=5 addr=0x0 data=0x0
+  hook             b: S hook hook cmd=ap-queue src=simctl args=AbiTrapQ%2064%208
+  hook             b: S hook hook cmd=lq-reply-len src=simctl args=29
+  other            a: B lq lqtbl-reads n=0x1e3
+  other            a: B lq lqtbl-reads n=0x2f5
+  other            b: B lq lqtbl-reads n=0x6e8
+  other            b: X lq lq-reply-len want=0x1d sent=0x1c why=max-7-ipc-words
+verdict: RAW DIFFERENT
+
+######## b-c abi-traps (b/abi vs c/abi)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi/abi.transcript (940 raw records, no __END__)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi/abi.transcript (940 raw records, no __END__)
+aligned equal records: 936; changed: a 4, b 4
+category          a-only  b-only   moved   seqno    addr  description
+rsc-write              0       0       0       0       3  resource-table writes
+mbox-access            1       1       0       0       0  mailbox SEND / DR register accesses
+TOTAL                  1       1       0       0       3
+examples (first 2 per side):
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xac 4 0xb9a80000 sym=c2.DR2
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xac 4 0xbdc00000 sym=c2.DR2
+verdict: RAW DIFFERENT
+
+######## b-c abi-notraps (b/abi-notraps vs c/abi-notraps)
+a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi-notraps/abi-notraps.transcript (786 raw records, no __END__)
+b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/c/abi-notraps/abi-notraps.transcript (786 raw records, no __END__)
+aligned equal records: 782; changed: a 4, b 4
+category          a-only  b-only   moved   seqno    addr  description
+rsc-write              0       0       0       0       3  resource-table writes
+mbox-access            1       1       0       0       0  mailbox SEND / DR register accesses
+TOTAL                  1       1       0       0       3
+examples (first 2 per side):
+  mbox-access      a: A ipc.d2c2 W plc.a55+0xac 4 0xb9a80000 sym=c2.DR2
+  mbox-access      b: A ipc.d2c2 W plc.a55+0xac 4 0xbdc00000 sym=c2.DR2
+verdict: RAW DIFFERENT
+

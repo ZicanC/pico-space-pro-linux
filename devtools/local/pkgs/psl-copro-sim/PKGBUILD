@@ -110,7 +110,7 @@ check() {
     _shim() {   # <模拟器目录> <命令…>：经垫片运行，最多 30 秒
       local d=$1
       shift
-      LD_PRELOAD="$PWD/shim.so" COPRO_SIM_DIR="$d" PICO_COPRO_SYSFS="$d/sysfs/" timeout 30 "$@"
+      LD_PRELOAD="$PWD/shim.so" COPRO_SIM_DIR="$d" PICO_COPRO_SYSFS="$d/sysfs/" timeout -k 5 30 "$@"
     }
 
     # 1. 文件记录 + 垫片

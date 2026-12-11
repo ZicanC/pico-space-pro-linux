@@ -1,0 +1,33 @@
+=== psl_vivian_pci/psl_vivian_pci.c
+psl_vivian_pci/psl_vivian_pci.c:918: CHECK:MULTIPLE_ASSIGNMENTS: multiple assignments should be avoided
+total: 0 errors, 0 warnings, 1 checks, 1080 lines checked
+=== psl_vivian_mbox/psl_vivian_mbox.c
+psl_vivian_mbox/psl_vivian_mbox.c:248: CHECK:PARENTHESIS_ALIGNMENT: Alignment should match open parenthesis
+psl_vivian_mbox/psl_vivian_mbox.c:271: CHECK:LONG_LINE: line length of 101 exceeds 100 columns
+psl_vivian_mbox/psl_vivian_mbox.c:423: CHECK:TYPO_SPELLING: 'acknowledgement' may be misspelled - perhaps 'acknowledgment'?
+total: 0 errors, 0 warnings, 3 checks, 1478 lines checked
+=== psl_liteipc/psl_liteipc.c
+psl_liteipc/psl_liteipc.c:86: CHECK:UNCOMMENTED_DEFINITION: spinlock_t definition without comment
+psl_liteipc/psl_liteipc.c:103: CHECK:UNCOMMENTED_DEFINITION: spinlock_t definition without comment
+psl_liteipc/psl_liteipc.c:115: CHECK:UNCOMMENTED_DEFINITION: struct mutex definition without comment
+total: 0 errors, 0 warnings, 3 checks, 787 lines checked
+=== psl_litequeue/psl_litequeue.c
+psl_litequeue/psl_litequeue.c:907: CHECK:LONG_LINE_STRING: line length of 102 exceeds 100 columns
+psl_litequeue/psl_litequeue.c:1161: CHECK:COMPARISON_TO_NULL: Comparison to NULL could be written "lq.inst"
+psl_litequeue/psl_litequeue.c:1181: CHECK:COMPARISON_TO_NULL: Comparison to NULL could be written "s->private"
+total: 0 errors, 0 warnings, 5 checks, 1409 lines checked
+=== psl_literpc/psl_literpc.c
+psl_literpc/psl_literpc.c:737: CHECK:MACRO_ARG_PRECEDENCE: Macro argument 'field' may be better as '(field)' to avoid precedence issues
+psl_literpc/psl_literpc.c:754: CHECK:MACRO_ARG_PRECEDENCE: Macro argument 'field' may be better as '(field)' to avoid precedence issues
+psl_literpc/psl_literpc.c:1346: WARNING:CONSTANT_COMPARISON: Comparisons should place the constant on the right side of the test
+total: 0 errors, 1 warnings, 10 checks, 1399 lines checked
+=== psl_vivian_virtio/psl_vivian_virtio.c
+psl_vivian_virtio/psl_vivian_virtio.c:81: WARNING:AVOID_EXTERNS: externs should be avoided in .c files
+psl_vivian_virtio/psl_vivian_virtio.c:108: CHECK:LINE_SPACING: Please use a blank line after function/struct/union/enum declarations
+total: 0 errors, 1 warnings, 1 checks, 1059 lines checked
+=== include/psl_vivian.h
+include/psl_vivian.h:111: WARNING:BLOCK_COMMENT_STYLE: Block comments use a trailing */ on a separate line
+total: 0 errors, 1 warnings, 0 checks, 301 lines checked
+=== include/psl_liteipc.h
+include/psl_liteipc.h:84: CHECK:TYPO_SPELLING: 'acknowledgement' may be misspelled - perhaps 'acknowledgment'?
+total: 0 errors, 0 warnings, 1 checks, 102 lines checked

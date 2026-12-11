@@ -1,0 +1,258 @@
+=== difftest compare 2026-12-11T04:57:35Z  pair a-b
+A: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/abi
+   serial log: out/p3/a/abi/serial.log
+   transcript: out/p3/a/abi/abi.transcript
+B: run=/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi
+   serial log: out/p3/b/abi/serial.log
+   transcript: out/p3/b/abi/abi.transcript
+
+--- 1. boot
+a: psl-init: done: modules ok=14 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-android16-6-maybe-dirty-4k; stack stock; qemu 2de87fcfb78d83cc
+b: psl-init: done: modules ok=9 failed=0 payload_rc=0; panic lines 0; [bringup] verdict=PASS; kernel 6.12.58-stageb; stack psl; qemu 2de87fcfb78d83cc
+
+--- 2. userspace stdout
+a: out/p3/a/abi/serial.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+b: out/p3/b/abi/serial.log (PSL PAYLOAD section, printk lines removed, payload-norm U1-U5)
+DIFFERENT (10 lines)
+    --- a/stdout
+    +++ b/stdout
+    @@ -1,9 +1,9 @@
+     abi: running: abi-tests --wait 30 
+    -abi: exit status 0 (39 ok, 0 not ok, 6 skip)
+    +abi: exit status 0 (39 ok, 0 not ok, 4 skip)
+     -----BEGIN PSL UT ABI-TAP-----
+     TAP version 13
+     1..39
+    -# info: abi-tests kernel=K stack=S traps=off disruptive=0 exhaustive=0
+    +# info: abi-tests kernel=K stack=S traps=on disruptive=0 exhaustive=0
+     # info: stall_ctl=<ctl> lq_state_ctl=<ctl>
+     # info: prerequisites after T ms: literpc=ready litequeue=ready sim_ctl=ready TestQueue=present
+     # info:   sim_ctl_svr at V address 0x410
+    @@ -23,7 +23,7 @@
+     ok 13 - lr13 poll: POLLIN|POLLRDNORM, never POLLOUT [LR9]
+     # info: lr14 reverse call from V address 0x411
+     ok 14 - lr14 AP name service resolves opened svr-<name> endpoints for Vivian [LR11]
+    -ok 15 - lr15 AP name service: unterminated / 29-byte names answer 0xffffffff [LR11 trap] # SKIP panic trap for the stock modules (p0-feasibility.md 3.5): clean-room stack only (--traps forces)
+    +ok 15 - lr15 AP name service: unterminated / 29-byte names answer 0xffffffff [LR11 trap]
+     ok 16 - lr16 channel removal destroys all endpoint devices (PCI remove/rescan) [LR12] # SKIP disruptive (PCI remove/rescan): run with --disruptive
+     ok 17 - lr17 exported literpc_* kernel API [LR13] # SKIP kernel-internal ABI (exported literpc_* / lq_* symbols): not observable from user space
+     ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4]
+    @@ -49,8 +49,8 @@
+     ok 36 - lq17 offline/online: /dev/lq removed and back, state +4, user_count cleared [LQ10 LQ1 LQ6]
+     ok 37 - lq18 stall: every ioctl and queue mmap -EBUSY, state +8 [LQ2 LQ5 LQ6]
+     ok 38 - lq19 exported lq_* kernel API [LQ11] # SKIP kernel-internal ABI (exported literpc_* / lq_* symbols): not observable from user space
+    -ok 39 - lq20 29-byte AP-instance reply rejected without a crash [LQ8 trap] # SKIP panic trap for the stock modules (p0-feasibility.md 3.5): clean-room stack only (--traps forces)
+    -# summary: 39 cases, 0 not ok, 4 skipped by gate (stack=S)
+    +ok 39 - lq20 29-byte AP-instance reply rejected without a crash [LQ8 trap]
+    +# summary: 39 cases, 0 not ok, 2 skipped by gate (stack=S)
+     -----END PSL UT ABI-TAP-----
+     -----BEGIN PSL UT ABI-STDERR-----
+     -----END PSL UT ABI-STDERR-----
+
+--- 3. payload exit code (driver.rc)
+not present in either run
+
+--- 4. strace (normalised)
+not present in either run
+
+--- 5a. ABI results (abi.results)
+DIFFERENT (4 lines)
+    --- a/abi.results
+    +++ b/abi.results
+    @@ -12,7 +12,7 @@
+     ok 12 - lr12 write: 17..1016 bytes, src ignored, dst 0xffffffff -EINVAL, 1008-byte payload [LR8 LR10]
+     ok 13 - lr13 poll: POLLIN|POLLRDNORM, never POLLOUT [LR9]
+     ok 14 - lr14 AP name service resolves opened svr-<name> endpoints for Vivian [LR11]
+    -ok 15 - lr15 AP name service: unterminated / 29-byte names answer 0xffffffff [LR11 trap] # SKIP panic trap for the stock modules (p0-feasibility.md 3.5): clean-room stack only (--traps forces)
+    +ok 15 - lr15 AP name service: unterminated / 29-byte names answer 0xffffffff [LR11 trap]
+     ok 16 - lr16 channel removal destroys all endpoint devices (PCI remove/rescan) [LR12] # SKIP disruptive (PCI remove/rescan): run with --disruptive
+     ok 17 - lr17 exported literpc_* kernel API [LR13] # SKIP kernel-internal ABI (exported literpc_* / lq_* symbols): not observable from user space
+     ok 18 - lr18 write while stalled -EBUSY; read/open not gated [LR8 PartI-4]
+    @@ -36,4 +36,4 @@
+     ok 36 - lq17 offline/online: /dev/lq removed and back, state +4, user_count cleared [LQ10 LQ1 LQ6]
+     ok 37 - lq18 stall: every ioctl and queue mmap -EBUSY, state +8 [LQ2 LQ5 LQ6]
+     ok 38 - lq19 exported lq_* kernel API [LQ11] # SKIP kernel-internal ABI (exported literpc_* / lq_* symbols): not observable from user space
+    -ok 39 - lq20 29-byte AP-instance reply rejected without a crash [LQ8 trap] # SKIP panic trap for the stock modules (p0-feasibility.md 3.5): clean-room stack only (--traps forces)
+    +ok 39 - lq20 29-byte AP-instance reply rejected without a crash [LQ8 trap]
+
+--- 5b. copro-cli output (cli.txt)
+not present in either run
+
+--- 5c. test_host output
+not present in either run
+
+--- 5d. payload environment (env.txt / UT ENV; info, not counted)
+DIFFERENT (info only, not counted): 21 lines
+    < kernel=6.12.58-android16-6-maybe-dirty-4k
+    < stack=stock
+    > kernel=6.12.58-stageb
+    > stack=psl
+    > control=/sys/kernel/debug/psl_vivian/stall
+    > control=/sys/kernel/debug/psl_litequeue/state
+    < module=psl_copro_testctl
+    < module=copro_pcie
+    < module=copro_liteipc
+    < module=copro_virtio
+    < module=copro_literpc
+    < module=copro_litequeue
+    > module=psl_vivian_pci
+    > module=psl_vivian_mbox
+    > module=psl_liteipc
+    > module=psl_vivian_virtio
+    > module=psl_virtio_rpmsg_bus
+    > module=psl_literpc
+    > module=psl_litequeue
+    < devnodes=lq 
+    > devnodes=
+
+--- 6. device transcript (tdiff semantic)
+    a: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/a/abi/abi.transcript (v2, 1064 lines, no __END__ marker)
+    b: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/out/p3/b/abi/abi.transcript (v2, 940 lines, no __END__ marker)
+    mode: semantic; allow-list: /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/test/tdiff-allow.txt (0 entries); X: compare
+    --- regs (info, not counted): store-only register summary differs
+        - regs.mbx A reg c4.DSET W=1 R=2
+        - regs.mbx A reg c12.DSET W=1 R=2
+        - regs.mbx A reg c20.DSET W=1 R=2
+        - regs.mbx A reg c28.DSET W=1 R=2
+        - regs.mbx A reg c36.DSET W=1 R=2
+        - regs.mbx A reg c44.DSET W=1 R=2
+        - regs.mbx A reg c52.DSET W=1 R=2
+        - regs.mbx A reg c60.DSET W=1 R=2
+    --- stream hook: DIFFERENT (a 36 records, b 46 records, 10 changed)
+        @@ a#21 b#21 @@
+          S hook cmd=call src=simctl args=abi_nothere%20x
+          S hook-done cmd=call src=simctl len=9 reply=no-server
+        + S hook cmd=ns-query-raw src=simctl args=41414141414141414141414141414141414141414141414141414141   [b:L647]
+        + S hook-done cmd=ns-query-raw src=simctl len=8 reply=ffffffff   [b:L666]
+        + S hook cmd=ns-query-raw src=simctl args=4242424242424242424242424242424242424242424242424242424200   [b:L683]
+        + S hook-done cmd=ns-query-raw src=simctl len=8 reply=ffffffff   [b:L702]
+        + S hook cmd=ns-query-raw src=simctl args=6162695f72617700   [b:L719]
+        + S hook-done cmd=ns-query-raw src=simctl len=8 reply=13040000   [b:L738]
+          S hook cmd=echo src=simctl args=lr18
+          S hook-done cmd=echo src=simctl len=4 reply=lr18
+        @@ a#35 b#41 @@
+          S hook cmd=create-queue src=simctl args=AbiApQ%2064%208
+          S hook-done cmd=create-queue src=simctl len=2 reply=ok
+        + S hook cmd=lq-reply-len src=simctl args=29   [b:L902]
+        + S hook-done cmd=lq-reply-len src=simctl len=2 reply=ok   [b:L903]
+        + S hook cmd=ap-queue src=simctl args=AbiTrapQ%2064%208   [b:L928]
+        + S hook-done cmd=ap-queue src=simctl len=2 reply=ok   [b:L930]
+    --- stream hs: DIFFERENT (a 6 records, b 5 records, 1 changed)
+        @@ a#4 b#4 @@
+          S hs state=done why=ack base=ap:ipcbuf
+          S hs state=ready
+        - S hs state=idle why=link   [a:L1031]
+    --- stream lq: DIFFERENT (a 11 records, b 12 records, 2 changed)
+        @@ a#9 b#9 @@
+          S lq op=create name=AbiApQ idx=0x4 e_sz=0x40 e_cnt=0x8 addr=0x213c08000 wr=0x3
+          S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x5
+        - S lq op=ap-instance-drop why=link   [a:L1030]
+        + S lq op=ap-instance addr=ap:lqbuf size=0x1000000 e_cnt=0x80 type=0x0 ctrl=0x800020 reply=0x10000021 n=0x7   [b:L919]
+        + S lq op=create name=AbiTrapQ idx=0x1 e_sz=0x40 e_cnt=0x8 addr=ap:lqbuf+0x3000 wr=0x3 where=ap   [b:L929]
+    --- stream pci: DIFFERENT (a 11 records, b 7 records, 4 changed)
+        @@ a#6 b#6 @@
+          S msi-cfg en=1 mme=5 addr=its data=0x0
+          S link state=up cycle=1
+        - S msi-cfg en=0 mme=5 addr=its data=0x0   [a:L1027]
+        - S link state=down cycle=1   [a:L1028]
+        - S msi-cfg en=0 mme=5 addr=0x0 data=0x0   [a:L1064]
+        - S pci-cmd mem=1 bme=0   [a:L1065]
+    --- stream rpmsg.v0x410: DIFFERENT (a 36 records, b 46 records, 22 changed)
+        @@ a#21 b#21 @@
+          S rpmsg dir=a2v src=ape#8 dst=0x410 len=26 seq=+0 data=??0000000000000063616c6c206162695f6e6f74686572652078
+          S rpmsg dir=v2a src=0x410 dst=ape#8 len=17 seq=+0 data=??000000000000006e6f2d736572766572
+        - S rpmsg dir=a2v src=ape#9 dst=0x410 len=17 seq=+0 data=??000000000000006563686f206c723138   [a:L874]
+        - S rpmsg dir=v2a src=0x410 dst=ape#9 len=12 seq=+0 data=??000000000000006c723138   [a:L877]
+        - S rpmsg dir=a2v src=ape#10 dst=0x410 len=57 seq=+0 data=??000000000000006372656174652d71756575652041626951756575654e616d65576974683331436861726163746572735f30312036342034   [a:L891]
+        - S rpmsg dir=v2a src=0x410 dst=ape#10 len=10 seq=+0 data=??000000000000006f6b   [a:L895]
+        - S rpmsg dir=a2v src=ape#11 dst=0x410 len=35 seq=+0 data=??000000000000006372656174652d7175657565204162694269675120323536203332   [a:L909]
+        - S rpmsg dir=v2a src=0x410 dst=ape#11 len=10 seq=+0 data=??000000000000006f6b   [a:L913]
+        - S rpmsg dir=a2v src=ape#12 dst=0x410 len=27 seq=+0 data=??0000000000000070726f64756365205465737451756575652031   [a:L927]
+        - S rpmsg dir=v2a src=0x410 dst=ape#12 len=12 seq=+0 data=??000000000000006f6b2031   [a:L931]
+        - S rpmsg dir=a2v src=ape#13 dst=0x410 len=37 seq=+0 data=??000000000000006372656174652d71756575652041626944657374726f79512036342034   [a:L945]
+        + S rpmsg dir=a2v src=ape#9 dst=0x410 len=77 seq=+0 data=??000000000000006e732d71756572792d726177203431343134313431343134313431343134313431343134313431343134313431343134313431343134313431343134313431343134313431   [b:L646]
+        + S rpmsg dir=v2a src=0x410 dst=ape#9 len=16 seq=+0 data=??000000000000006666666666666666   [b:L667]
+        + S rpmsg dir=a2v src=ape#10 dst=0x410 len=79 seq=+0 data=??000000000000006e732d71756572792d7261772034323432343234323432343234323432343234323432343234323432343234323432343234323432343234323432343234323432343234323030   [b:L682]
+        + S rpmsg dir=v2a src=0x410 dst=ape#10 len=16 seq=+0 data=??000000000000006666666666666666   [b:L703]
+        + S rpmsg dir=a2v src=ape#11 dst=0x410 len=37 seq=+0 data=??000000000000006e732d71756572792d7261772036313632363935663732363137373030   [b:L718]
+        + S rpmsg dir=v2a src=0x410 dst=ape#11 len=16 seq=+0 data=??000000000000003133303430303030   [b:L739]
+        + S rpmsg dir=a2v src=ape#12 dst=0x410 len=17 seq=+0 data=??000000000000006563686f206c723138   [b:L754]
+        + S rpmsg dir=v2a src=0x410 dst=ape#12 len=12 seq=+0 data=??000000000000006c723138   [b:L757]
+        + S rpmsg dir=a2v src=ape#13 dst=0x410 len=57 seq=+0 data=??000000000000006372656174652d71756575652041626951756575654e616d65576974683331436861726163746572735f30312036342034   [b:L772]
+          S rpmsg dir=v2a src=0x410 dst=ape#13 len=10 seq=+0 data=??000000000000006f6b
+        - S rpmsg dir=a2v src=ape#14 dst=0x410 len=28 seq=+0 data=??0000000000000061702d7175657565204162694170512036342038   [a:L971]
+        + S rpmsg dir=a2v src=ape#14 dst=0x410 len=35 seq=+0 data=??000000000000006372656174652d7175657565204162694269675120323536203332   [b:L791]
+          S rpmsg dir=v2a src=0x410 dst=ape#14 len=10 seq=+0 data=??000000000000006f6b
+        - S rpmsg dir=a2v src=ape#15 dst=0x410 len=32 seq=+0 data=??000000000000006372656174652d7175657565204162694170512036342038   [a:L989]
+        - S rpmsg dir=v2a src=0x410 dst=ape#15 len=10 seq=+0 data=??000000000000006f6b   [a:L993]
+        + S rpmsg dir=a2v src=ape#15 dst=0x410 len=27 seq=+0 data=??0000000000000070726f64756365205465737451756575652031   [b:L810]
+        + S rpmsg dir=v2a src=0x410 dst=ape#15 len=12 seq=+0 data=??000000000000006f6b2031   [b:L814]
+        + S rpmsg dir=a2v src=ape#16 dst=0x410 len=37 seq=+0 data=??000000000000006372656174652d71756575652041626944657374726f79512036342034   [b:L829]
+        + S rpmsg dir=v2a src=0x410 dst=ape#16 len=10 seq=+0 data=??000000000000006f6b   [b:L833]
+        + S rpmsg dir=a2v src=ape#17 dst=0x410 len=28 seq=+0 data=??0000000000000061702d7175657565204162694170512036342038   [b:L856]
+        + S rpmsg dir=v2a src=0x410 dst=ape#17 len=10 seq=+0 data=??000000000000006f6b   [b:L860]
+        + S rpmsg dir=a2v src=ape#18 dst=0x410 len=32 seq=+0 data=??000000000000006372656174652d7175657565204162694170512036342038   [b:L875]
+        + S rpmsg dir=v2a src=0x410 dst=ape#18 len=10 seq=+0 data=??000000000000006f6b   [b:L879]
+        + S rpmsg dir=a2v src=ape#19 dst=0x410 len=23 seq=+0 data=??000000000000006c712d7265706c792d6c656e203239   [b:L901]
+        + S rpmsg dir=v2a src=0x410 dst=ape#19 len=10 seq=+0 data=??000000000000006f6b   [b:L904]
+        + S rpmsg dir=a2v src=ape#20 dst=0x410 len=30 seq=+0 data=??0000000000000061702d71756575652041626954726170512036342038   [b:L927]
+        + S rpmsg dir=v2a src=0x410 dst=ape#20 len=10 seq=+0 data=??000000000000006f6b   [b:L931]
+    --- stream rpmsg.v0x411: DIFFERENT (a 17 records, b 29 records, 12 changed)
+        @@ a#16 b#16 @@
+          S ns side=ap name=abi_nothere addr=none
+          S lrpc-call-done svc=abi_nothere status=no-server len=0x0
+        + S ns-query-raw len=0x1c   [b:L648]
+        + S rpmsg dir=v2a src=0x411 dst=ape#0 len=36 seq=+4 data=??0000000000000041414141414141414141414141414141414141414141414141414141   [b:L649]
+        + S rpmsg dir=a2v src=ape#0 dst=0x411 len=12 seq=+4 data=??00000000000000ffffffff   [b:L664]
+        + S ns-query-raw-done status=ok len=0x4   [b:L665]
+        + S ns-query-raw len=0x1d   [b:L684]
+        + S rpmsg dir=v2a src=0x411 dst=ape#0 len=37 seq=+5 data=??000000000000004242424242424242424242424242424242424242424242424242424200   [b:L685]
+        + S rpmsg dir=a2v src=ape#0 dst=0x411 len=12 seq=+5 data=??00000000000000ffffffff   [b:L700]
+        + S ns-query-raw-done status=ok len=0x4   [b:L701]
+        + S ns-query-raw len=0x8   [b:L720]
+        + S rpmsg dir=v2a src=0x411 dst=ape#0 len=16 seq=+6 data=??000000000000006162695f72617700   [b:L721]
+        + S rpmsg dir=a2v src=ape#0 dst=0x411 len=12 seq=+6 data=??00000000000000{ape#2}   [b:L736]
+        + S ns-query-raw-done status=ok len=0x4   [b:L737]
+    --- class X (set): 1 record(s) on one side only
+        + lq X lq-reply-len want=0x1d sent=0x1c why=max-7-ipc-words   [b:L918]
+    === summary
+    streams: 12 compared, 6 identical, 6 different, 0 one-sided (+0 allowed), 0 skipped (N16)
+    X: a 0, b 1 unique records, 1 differ
+    regs: a 8, b 0 records, DIFFERENT (info only, not counted: store-only registers (N7 summary): info, not compared (driver-plan 8 item 3, docs/p3-reference.md))
+    N16: a55 path a=irq b=irq
+    info (not compared; a = a, b = b):
+                                                                  a        b
+      N10 iATU inbound / miss access (snapshot / X)             189      144   *
+      N10 iatu-commit (folded into snapshots)                     9        9
+      N10 mailbox SEND/DR access (decoded messages compared)      136      202   *
+      N10 rsc field write (folded into snapshots)                 6        6
+      N10 rsc read (dropped)                                    225       56   *
+      N12 ipc-ack                                                 4        2   *
+      N12 kick                                                   47       63   *
+      N12 kick word (ipc-tx on the kick ring)                    47       63   *
+      N12 msi                                                    30       38   *
+      N12 notify                                                 23       31   *
+      N12 notify word (ipc-rx on (4,0))                          23       31   *
+      N12 vq-used                                                46       62   *
+      N13 collapsed repeat (block)                                2        4   *
+      N14 AP ns reply address rewritten                           1        2   *
+      N14 seqno masked                                           46       62   *
+      N6 coalesced reads (xN dropped)                             4        0   *
+      N7 class B                                                  2        1   *
+      N7 msi-mask                                               102       50   *
+      N7 store-only access (summarised)                          24        0   *
+      N7 store-only register (regs info, not compared)            8        0   *
+      lqtbl write (decoded by lq events)                          6        6
+    verdict: DIFFERENT (52 difference(s))
+
+--- summary (a-b)
+boot             ok / ok
+stdout           DIFFERENT (10 lines)
+exit code        n/a
+strace           n/a
+abi results      DIFFERENT (4 lines)
+cli              n/a
+test_host        n/a
+env (info)       DIFFERENT (not counted; devnodes: a 'lq' b '')
+transcript       DIFFERENT (52 difference(s); streams: 12 compared, 6 identical, 6 different, 0 one-sided (+0 allowed), 0 skipped (N16))
+verdict: FAIL

@@ -1,0 +1,1874 @@
+psl selftest  2026-12-10 22:28:32  quick=False keep=False  Python 3.14.3  Darwin arm64  实例 selftest（emu:selftest，SSH 端口 2252）
+
+==================== unit（单元测试）====================
+
+$ /opt/homebrew/opt/python@3.14/bin/python3.14 -m unittest discover -s ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/tests/unit
+............................................................................................................................................................................................................................[psl 22:28:48] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+.[psl 22:28:48] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+[psl 22:28:48] psl-sdk:777777777777 已是最新（锁 777777777777，配方 rrrrrrrrrrrr），不需要重建；--force 可强制重建
+.[psl 22:28:48] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+[psl 22:28:48] psl-sdk:777777777777 存在，但 SDK 配方（sdk/in-container、sdk/toolchain、sdk/packages.txt）改过：重建
+.[psl 22:28:48] stageA rootfs：2 个包，包集合 03a33efe5fe1（ext4 aaaaaaaaaaaa，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:cccccccccccc）
+..............................................................................................
+----------------------------------------------------------------------
+Ran 317 tests in 16.471s
+
+OK
+
+>>> PASS unit    单元测试                    16.7s  317 个单元测试通过（Python 3.14.3）
+
+==================== doctor（宿主检查）====================
+
+$ psl doctor
+----- stdout -----
+PASS  Python                   3.14.3（/opt/homebrew/opt/python@3.14/bin/python3.14）
+PASS  宿主系统                 Darwin 25.5.0 arm64
+PASS  命令 docker              
+PASS  命令 ssh                 
+PASS  命令 ssh-keygen          
+PASS  磁盘余量                 35.6 GiB
+PASS  DOCKER_CONFIG            /private/tmp/claude-501/s/049010130993/scratchpad/dockercfg（只含 {}，不会弹钥匙串）
+PASS  docker 守护进程          29.5.3 linux/arm64
+PASS  docker 资源              10 核、7.75 GiB 内存、aarch64
+PASS  docker 网络 psl-net      已存在
+PASS  stageA 测试内核          ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/test-kernel/Image
+PASS  stageA 测试内核模块      ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/test-kernel/mods/lib/modules/6.12.58
+PASS  stageA PSL initramfs     ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/initramfs/psl-initramfs.cpio.lz4
+PASS  stageA rootfs ext4       ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/rootfs/psl-rootfs-aarch64.ext4
+PASS  stageA rootfs 校验和     ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/rootfs/SHA256SUMS
+PASS  stageA 锁定同步数据库    ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/cache/rootfs-lock-db/core.db
+PASS  stageA rootfs 包锁       ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/rootfs/packages.lock
+PASS  stageA 宿主镜像          psl-alarm-host:42a4eeaa0389
+PASS  SDK 镜像                 psl-sdk:latest（磁盘占用 2.61GB）
+PASS  模拟器镜像               psl-emu-qemu:1
+PASS  本地仓库 psl-local       6 个包，sha256 与数据库一致：monado-pico, pico-copro, psl-copro-sim, psl-devkit, psl-emu-copro, psl-emu-guest
+PASS  local 包的源码           ~/Documents/GitHub/pico-space-linux-work.nosync 下有 monado-pico/monado/、monado-pico/sim/、pico-copro/
+PASS  模拟器后端               copro-sim（local）, none, vivian-qemu（local、占位）；默认 copro-sim
+PASS  目标                     还没有（psl emu start 会登记 emu:default）
+PASS  devtools 占用            out 0.00 GiB, cache 0.26 GiB
+
+结论：可以使用（FAIL 0，WARN 0）
+----- stderr：空 -----
+[退出码 0，0.2s]
+
+>>> PASS doctor  宿主检查                     0.2s  结论：可以使用（FAIL 0，WARN 0）
+
+==================== sdk（SDK 镜像）====================
+
+$ psl sdk build
+----- stdout -----
+psl-sdk:8d017e20c6e0
+----- stderr -----
+[psl 22:28:49] stageA rootfs：177 个包，包集合 64d7a9ba2863（ext4 b35b37a875df，仅供参考）；锁定数据库与 stageA/rootfs/packages.lock 一致（core:9588d13806f8 extra:27fc50c3afd6 alarm:3f5d22d32b99）
+[psl 22:28:49] psl-sdk:8d017e20c6e0 已是最新（锁 8d017e20c6e0，配方 4627c1d46608），不需要重建；--force 可强制重建
+[退出码 0，0.2s]
+
+$ psl sdk info
+----- stdout -----
+镜像        psl-sdk:latest → psl-sdk:8d017e20c6e0 psl-sdk:latest
+            id sha256:2e58c2edce53，创建于 2026-12-11T02:22:49Z
+            文件系统 1.75 GiB（解包后）；docker 磁盘占用 2.61GB（containerd：快照 + 压缩层），压缩层 0.56 GiB
+            底座 psl-sdk-base:0aa13235fe49，共 247 个包
+锁哈希      镜像 8d017e20c6e0 / sdk/packages.lock 8d017e20c6e0（rootfs 之外 70 个包）
+包集合      镜像 64d7a9ba2863 / 锁 64d7a9ba2863 / stageA rootfs 现在 64d7a9ba2863（177 个包的“名字 版本”集合的哈希）
+rootfs ext4 底座导出自 0aa13235fe49，stageA 现在 b35b37a875df（仅供参考；字节不同不影响 SDK，只看包集合）
+配方        镜像 4627c1d46608 / 当前 4627c1d46608
+关键版本    gcc 16.1.1+r12+g301eb08fa2c5-1，binutils 2.46+r70+g155188ea10a7-1，glibc 2.43+r22+g8362e8ce10b2-2，cmake 4.5.1-1，ninja 1.13.2-3，meson 1.12.1-2，python 3.14.10-1，gdb 18.1-2，git 2.56.1-1，pkgconf 3.0.11-1，openxr 1.1.60-2，vulkan-headers 1:1.4.363.0-1，vulkan-icd-loader 1.4.363.0-1，glslang 1:1.4.363.0-1，eigen 5.0.1-2，systemd-libs 262.2-1，pacman 7.1.0.r9.g54d9411-4
+uid 映射    不需要（容器里直接 -u psl；Linux 宿主 uid ≠ 1000 时自动启用）
+状态        最新
+本机镜像    psl-sdk:8d017e20c6e0 2e58c2edce53 2.61GB
+            psl-sdk:latest 2e58c2edce53 2.61GB
+            psl-sdk-base:0aa13235fe49 1b75ffb43797 1.15GB
+包缓存      cache/pkg：260 MiB
+----- stderr：空 -----
+[退出码 0，0.3s]
+
+$ psl sdk run -- sh -c 'printf '"'"'int main(void){return 0;}\n'"'"' > /tmp/a.c && cc -g -o /tmp/a /tmp/a.c && readelf -h /tmp/a | grep -E '"'"'Class|Machine'"'"''
+----- stdout -----
+  Class:                             ELF64
+  Machine:                           AArch64
+----- stderr -----
+[psl 22:28:50] 已生成开发密钥 ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/keys/psl_ed25519
+[退出码 0，0.4s]
+
+>>> PASS sdk     SDK 镜像                     0.9s  psl-sdk:8d017e20c6e0（stdout 只有镜像名）与锁一致；cc → ELF64 AArch64
+
+==================== cross（交叉工具链模式）====================
+
+$ psl sdk run --root -w ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/sdk/tests -- bash cross-test.sh
+----- stdout -----
+[cross-test 03:28:50] 从锁定数据库安装 clang + lld（只在这个临时容器里）
+clang version 23.1.5
+LLD 23.1.5 (compatible with GNU linkers)
+[cross-test 03:28:55] 组最小 sysroot：/tmp/psl-sysroot
+  344M，11156 个文件
+[cross-test 03:28:56] 1) CMake：PSL_SYSROOT=/tmp/psl-sysroot + toolchain.cmake（交叉模式）
+-- The C compiler identification is Clang 23.1.5
+-- PSL: PSL_SDK=TRUE PSL_SDK_MODE=cross CMAKE_CROSSCOMPILING=TRUE
+-- PSL: C compiler=/usr/sbin/clang (Clang 23.1.5) target=aarch64-unknown-linux-gnu sysroot=/tmp/psl-sysroot
+-- PSL: OpenXR_DIR=/tmp/psl-sysroot/usr/lib/cmake/openxr headers=/tmp/psl-sysroot/usr/include
+-- PSL: pkg-config openxr 1.1: cflags=-I/tmp/psl-sysroot/usr/include ldflags=-L/tmp/psl-sysroot/usr/lib;-lopenxr_loader
+  [1/2] /usr/sbin/clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot    -MD -MT CMakeFiles/hello-openxr.dir/hello.c.o -MF CMakeFiles/hello-openxr.dir/hello.c.o.d -o CMakeFiles/hello-openxr.dir/hello.c.o -c /tmp/hello/hello.c
+  [2/2] : && /usr/sbin/clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot  -fuse-ld=lld -Xlinker --dependency-file=CMakeFiles/hello-openxr.dir/link.d CMakeFiles/hello-openxr.dir/hello.c.o -o hello-openxr  /tmp/psl-sysroot/usr/lib/libopenxr_loader.so.1.1.60 && :
+build/hello-openxr: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=1aaa552d96a468eb77507c3634f24bf112b16756, not stripped
+  Class:                             ELF64
+  Machine:                           AArch64
+  [    1c]  Linker: LLD 23.1.5
+  [    2f]  clang version 23.1.5
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 03:28:56]   链接用的是 sysroot 里的 libopenxr_loader：OK
+[cross-test 03:28:56]   头文件/库路径全部在 sysroot 里
+[cross-test 03:28:56] 2) env.sh（交叉模式）：CC/CXX/pkg-config
+PSL_SDK_MODE=cross
+CC=clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot
+LDFLAGS=-fuse-ld=lld
+CMAKE_TOOLCHAIN_FILE=/opt/psl-sdk/toolchain.cmake
+PKG_CONFIG_SYSROOT_DIR=/tmp/psl-sysroot PKG_CONFIG_LIBDIR=/tmp/psl-sysroot/usr/lib/pkgconfig:/tmp/psl-sysroot/usr/share/pkgconfig
+pkg-config --cflags --libs openxr: -I/tmp/psl-sysroot/usr/include -L/tmp/psl-sysroot/usr/lib -lopenxr_loader
+/tmp/hello-env: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=1aaa552d96a468eb77507c3634f24bf112b16756, not stripped
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 03:28:56] 3) Meson 交叉文件：--cross-file /tmp/psl-sdk-0/psl-sdk-meson-sysroot-2520825773.ini --cross-file /opt/psl-sdk/meson-cross.ini
+C compiler for the host machine: clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot (clang 23.1.5 "clang version 23.1.5")
+C linker for the host machine: clang --target=aarch64-unknown-linux-gnu --sysroot=/tmp/psl-sysroot ld.lld 23.1.5
+Host machine cpu family: aarch64
+Host machine cpu: aarch64
+Run-time dependency openxr found: YES 1.1
+[cross-test 03:28:57]   meson 链接参数在 sysroot 里：OK
+build/hello-meson: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, for GNU/Linux 3.7.0, BuildID[sha1]=d743905dec1c262b930cb29ea921d8b7f4528677, with debug_info, not stripped
+psl-sdk hello-openxr: headers 1.1.60, xrEnumerateApiLayerProperties -> 0, 3 API layers
+[cross-test 03:28:57] 交叉模式自测通过（容器内，clang 23.1.5，最小 sysroot 复制自 SDK）
+----- stderr：空 -----
+[退出码 0，7.3s]
+
+>>> PASS cross   交叉工具链模式               7.3s  clang --target + --sysroot 交叉编译（CMake / env.sh / Meson 三条路径）产物为 AArch64 且能运行
+
+==================== pkgs（目标包）====================
+
+$ psl pkg build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/pkgs/psl-devkit ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/local/pkgs/pico-copro ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/local/pkgs/psl-copro-sim ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/local/pkgs/monado-pico ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/pkgs/psl-emu-guest ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/local/pkgs/psl-emu-copro
+----- stdout -----
+==> Making package: psl-devkit 0.1.0-1 (Fri Dec 11 03:28:58 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found psl-app-run
+  -> Found psl-devkit-info
+  -> Found LICENSE
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Sources are ready.
+==> Making package: pico-copro 0.1.0-1 (Fri Dec 11 03:28:59 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found pico-copro.pc.in
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Starting prepare()...
+==> Starting pkgver()...
+==> Updated version: pico-copro 0.1.0.r20261210.235658-1
+==> Sources are ready.
+==> Making package: psl-copro-sim 0.1.0-1 (Fri Dec 11 03:29:00 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found copro-sim-transcript.patch
+  -> Found psl-copro-env
+  -> Found copro-sim-wait-ready
+  -> Found psl-copro-sim.service
+  -> Found README.md
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Starting prepare()...
+patching file sim.c
+Hunk #3 succeeded at 737 (offset 32 lines).
+==> Starting pkgver()...
+==> Updated version: psl-copro-sim 0.1.0.r20261211.010538-1
+==> Sources are ready.
+==> Making package: monado-pico 25.1.0-1 (Fri Dec 11 03:29:02 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Installing missing dependencies...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (1) psl-copro-sim-0.1.0.r20261211.010538-1
+
+Total Installed Size:  0.14 MiB
+
+:: Proceed with installation? [Y/n] 
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing psl-copro-sim...
+:: Running post-transaction hooks...
+(1/2) Reloading system manager configuration...
+Failed to check for chroot() environment: Permission denied
+  Skipped: Current root is not booted.
+(2/2) Arming ConditionNeedsUpdate...
+==> Retrieving sources...
+  -> Found monado-graceful-signals.patch
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Starting prepare()...
+patching file src/xrt/ipc/server/ipc_server_process.c
+==> Starting pkgver()...
+==> Updated version: monado-pico 25.1.0.r20261211.010538-1
+==> Sources are ready.
+==> Making package: psl-emu-guest 0.2.0-1 (Fri Dec 11 03:29:03 2026)
+==> Checking runtime dependencies...
+==> Installing missing dependencies...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (4) libdisplay-info-0.3.0-1  vulkan-mesa-implicit-layers-1:26.3.1-3  xcb-util-keysyms-0.4.1-5  vulkan-swrast-1:26.3.1-3
+
+Total Installed Size:  13.95 MiB
+
+:: Proceed with installation? [Y/n] 
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing libdisplay-info...
+installing vulkan-mesa-implicit-layers...
+installing xcb-util-keysyms...
+installing vulkan-swrast...
+Optional dependencies for vulkan-swrast
+    vulkan-mesa-layers: additional vulkan layers
+:: Running post-transaction hooks...
+(1/1) Arming ConditionNeedsUpdate...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found mnt-host.mount
+  -> Found psl-emu-env.service
+  -> Found psl-emu-backend
+  -> Found monado-service.conf
+  -> Found monado-emu.env
+  -> Found psl-emu-guest.hook
+  -> Found LICENSE
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Sources are ready.
+==> Making package: psl-emu-copro 0.1.0-1 (Fri Dec 11 03:29:05 2026)
+==> Checking runtime dependencies...
+==> Installing missing dependencies...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (8) libdisplay-info-0.3.0-1  vulkan-mesa-implicit-layers-1:26.3.1-3  vulkan-swrast-1:26.3.1-3  xcb-util-keysyms-0.4.1-5  monado-pico-25.1.0.r20261211.010538-1  pico-copro-0.1.0.r20261210.235658-1  psl-copro-sim-0.1.0.r20261211.010538-1  psl-emu-guest-0.2.0-2
+
+Total Installed Size:  18.36 MiB
+
+:: Proceed with installation? [Y/n] 
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing libdisplay-info...
+installing vulkan-mesa-implicit-layers...
+installing xcb-util-keysyms...
+installing vulkan-swrast...
+Optional dependencies for vulkan-swrast
+    vulkan-mesa-layers: additional vulkan layers
+installing psl-emu-guest...
+psl-emu-guest: 不是模拟器（没有 /etc/psl/emulator，也不在虚拟机里）：只装文件，不启用单元、不设 linger
+installing psl-copro-sim...
+installing monado-pico...
+Optional dependencies for monado-pico
+    vulkan-driver: Vulkan 设备（模拟器里是 vulkan-swrast） [installed]
+    openxr: OpenXR loader（应用用） [installed]
+installing pico-copro...
+:: Running post-transaction hooks...
+(1/4) Reloading system manager configuration...
+Failed to check for chroot() environment: Permission denied
+  Skipped: Current root is not booted.
+(2/4) Reloading user manager configuration...
+Failed to check for chroot() environment: Permission denied
+  Skipped: Current root is not booted.
+(3/4) Arming ConditionNeedsUpdate...
+(4/4) PSL 模拟器：按后端重新选择 Monado 的环境…
+psl-emu-backend: 不是模拟器（没有 /etc/psl/emulator）：Monado 用默认环境
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found copro-sim.env
+  -> Found none.env
+  -> Found vivian-qemu.env
+  -> Found copro-sim-service.conf
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Sources are ready.
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/repo/psl-local/psl-devkit-0.1.0-3-any.pkg.tar.zst
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/repo/psl-local/pico-copro-0.1.0.r20261210.235658-1-aarch64.pkg.tar.zst
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/repo/psl-local/psl-copro-sim-0.1.0.r20261211.010538-1-aarch64.pkg.tar.zst
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/repo/psl-local/monado-pico-25.1.0.r20261211.010538-1-aarch64.pkg.tar.zst
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/repo/psl-local/psl-emu-guest-0.2.0-2-any.pkg.tar.zst
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/repo/psl-local/psl-emu-copro-0.1.0-4-any.pkg.tar.zst
+----- stderr -----
+[psl 22:28:58] —— [1/6] pkgs/psl-devkit ——
+[psl 22:28:58] 构建 pkgs/psl-devkit（一次性 SDK 容器 psl-pkg-psl-devkit-58459-1）
+[psl-pkg 03:28:58] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) 
+[psl-pkg 03:28:58] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：monado-pico-25.1.0.r20261211.010538-1 pico-copro-0.1.0.r20261210.235658-1 psl-copro-sim-0.1.0.r20261211.010538-1 psl-devkit-0.1.0-3 psl-emu-copro-0.1.0-4 psl-emu-guest-0.2.0-2 
+[psl-pkg 03:28:58] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（pkgs/psl-devkit）
+    psl-app-run ... Passed
+    psl-devkit-info ... Passed
+    LICENSE ... Passed
+[psl-pkg] 输入 sha256:ca7e930e7e3223f9（12 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.1.0-3 → skip 0.1.0-3（unchanged）
+[psl 22:28:59] pkgs/psl-devkit：输入没变（sha256:ca7e930e7e3223f9），沿用 psl-local 里的 psl-devkit-0.1.0-3-any.pkg.tar.zst（--rebuild 可以强制重新构建）
+[psl 22:28:59] pkgs/psl-devkit 完成，用时 1 秒
+[psl 22:28:59] —— [2/6] local/pkgs/pico-copro ——
+[psl 22:28:59] 构建 local/pkgs/pico-copro（一次性 SDK 容器 psl-pkg-pico-copro-58459-2，WORK 只挂 /psl/work/pico-copro /psl/work/monado-pico）
+[psl-pkg 03:28:59] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) /psl/work/pico-copro(ro) /psl/work/monado-pico(ro) 
+[psl-pkg 03:28:59] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：monado-pico-25.1.0.r20261211.010538-1 pico-copro-0.1.0.r20261210.235658-1 psl-copro-sim-0.1.0.r20261211.010538-1 psl-devkit-0.1.0-3 psl-emu-copro-0.1.0-4 psl-emu-guest-0.2.0-2 
+[psl-pkg 03:28:59] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（local/pkgs/pico-copro）
+    pico-copro.pc.in ... Passed
+[psl-pkg] 输入 sha256:6cd396296d08bb30（21 项）；PKGBUILD 给出 0.1.0.r20261210.235658-1，psl-local 里 0.1.0.r20261210.235658-1 → skip 0.1.0.r20261210.235658-1（unchanged）
+[psl 22:29:00] local/pkgs/pico-copro：输入没变（sha256:6cd396296d08bb30），沿用 psl-local 里的 pico-copro-0.1.0.r20261210.235658-1-aarch64.pkg.tar.zst（--rebuild 可以强制重新构建）
+[psl 22:29:00] local/pkgs/pico-copro 完成，用时 1 秒
+[psl 22:29:00] —— [3/6] local/pkgs/psl-copro-sim ——
+[psl 22:29:00] 构建 local/pkgs/psl-copro-sim（一次性 SDK 容器 psl-pkg-psl-copro-sim-58459-3，WORK 只挂 /psl/work/pico-copro /psl/work/monado-pico）
+[psl-pkg 03:29:00] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/work/pico-copro(ro) /psl/work/monado-pico(ro) /psl/cache/stagea(ro) /psl/lib/psl(ro) 
+[psl-pkg 03:29:00] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：monado-pico-25.1.0.r20261211.010538-1 pico-copro-0.1.0.r20261210.235658-1 psl-copro-sim-0.1.0.r20261211.010538-1 psl-devkit-0.1.0-3 psl-emu-copro-0.1.0-4 psl-emu-guest-0.2.0-2 
+[psl-pkg 03:29:00] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（local/pkgs/psl-copro-sim）
+    copro-sim-transcript.patch ... Passed
+    psl-copro-env ... Passed
+    copro-sim-wait-ready ... Passed
+    psl-copro-sim.service ... Passed
+    README.md ... Passed
+[psl-pkg] 输入 sha256:922ba6939f3b5c73（20 项）；PKGBUILD 给出 0.1.0.r20261211.010538-1，psl-local 里 0.1.0.r20261211.010538-1 → skip 0.1.0.r20261211.010538-1（unchanged）
+[psl 22:29:01] local/pkgs/psl-copro-sim：输入没变（sha256:922ba6939f3b5c73），沿用 psl-local 里的 psl-copro-sim-0.1.0.r20261211.010538-1-aarch64.pkg.tar.zst（--rebuild 可以强制重新构建）
+[psl 22:29:01] local/pkgs/psl-copro-sim 完成，用时 1 秒
+[psl 22:29:01] —— [4/6] local/pkgs/monado-pico ——
+[psl 22:29:01] 构建 local/pkgs/monado-pico（一次性 SDK 容器 psl-pkg-monado-pico-58459-4，WORK 只挂 /psl/work/pico-copro /psl/work/monado-pico）
+[psl-pkg 03:29:01] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) /psl/work/pico-copro(ro) /psl/work/monado-pico(ro) 
+[psl-pkg 03:29:01] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：monado-pico-25.1.0.r20261211.010538-1 pico-copro-0.1.0.r20261210.235658-1 psl-copro-sim-0.1.0.r20261211.010538-1 psl-devkit-0.1.0-3 psl-emu-copro-0.1.0-4 psl-emu-guest-0.2.0-2 
+[psl-pkg 03:29:01] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（local/pkgs/monado-pico）
+    monado-graceful-signals.patch ... Passed
+[psl-pkg] 输入 sha256:5394b6bfa97006f5（1627 项）；PKGBUILD 给出 25.1.0.r20261211.010538-1，psl-local 里 25.1.0.r20261211.010538-1 → skip 25.1.0.r20261211.010538-1（unchanged）
+[psl 22:29:03] local/pkgs/monado-pico：输入没变（sha256:5394b6bfa97006f5），沿用 psl-local 里的 monado-pico-25.1.0.r20261211.010538-1-aarch64.pkg.tar.zst（--rebuild 可以强制重新构建）
+[psl 22:29:03] local/pkgs/monado-pico 完成，用时 1 秒
+[psl 22:29:03] —— [5/6] pkgs/psl-emu-guest ——
+[psl 22:29:03] 构建 pkgs/psl-emu-guest（一次性 SDK 容器 psl-pkg-psl-emu-guest-58459-5）
+[psl-pkg 03:29:03] 挂载：/psl/result(rw) /psl/pkgbuild(ro) /psl/repo(ro) /psl/lib/psl(ro) /psl/cache/stagea(ro) 
+[psl-pkg 03:29:03] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：monado-pico-25.1.0.r20261211.010538-1 pico-copro-0.1.0.r20261210.235658-1 psl-copro-sim-0.1.0.r20261211.010538-1 psl-devkit-0.1.0-3 psl-emu-copro-0.1.0-4 psl-emu-guest-0.2.0-2 
+[psl-pkg 03:29:03] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（pkgs/psl-emu-guest）
+    mnt-host.mount ... Passed
+    psl-emu-env.service ... Passed
+    psl-emu-backend ... Passed
+    monado-service.conf ... Passed
+    monado-emu.env ... Passed
+    psl-emu-guest.hook ... Passed
+    LICENSE ... Passed
+[psl-pkg] 输入 sha256:0d67507e7f074921（21 项）；PKGBUILD 给出 0.2.0-1，psl-local 里 0.2.0-2 → skip 0.2.0-2（unchanged）
+[psl 22:29:04] pkgs/psl-emu-guest：输入没变（sha256:0d67507e7f074921），沿用 psl-local 里的 psl-emu-guest-0.2.0-2-any.pkg.tar.zst（--rebuild 可以强制重新构建）
+[psl 22:29:04] pkgs/psl-emu-guest 完成，用时 1 秒
+[psl 22:29:04] —— [6/6] local/pkgs/psl-emu-copro ——
+[psl 22:29:04] 构建 local/pkgs/psl-emu-copro（一次性 SDK 容器 psl-pkg-psl-emu-copro-58459-6，WORK 只挂 /psl/work/pico-copro /psl/work/monado-pico）
+[psl-pkg 03:29:05] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/lib/psl(ro) /psl/work/pico-copro(ro) /psl/work/monado-pico(ro) /psl/cache/stagea(ro) 
+[psl-pkg 03:29:05] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：monado-pico-25.1.0.r20261211.010538-1 pico-copro-0.1.0.r20261210.235658-1 psl-copro-sim-0.1.0.r20261211.010538-1 psl-devkit-0.1.0-3 psl-emu-copro-0.1.0-4 psl-emu-guest-0.2.0-2 
+[psl-pkg 03:29:05] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（local/pkgs/psl-emu-copro）
+    copro-sim.env ... Passed
+    none.env ... Passed
+    vivian-qemu.env ... Passed
+    copro-sim-service.conf ... Passed
+[psl-pkg] 输入 sha256:17bce11b8d5967d9（19 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.1.0-4 → skip 0.1.0-4（unchanged）
+[psl 22:29:06] local/pkgs/psl-emu-copro：输入没变（sha256:17bce11b8d5967d9），沿用 psl-local 里的 psl-emu-copro-0.1.0-4-any.pkg.tar.zst（--rebuild 可以强制重新构建）
+[psl 22:29:06] local/pkgs/psl-emu-copro 完成，用时 1 秒
+[psl 22:29:06] 6 个 PKGBUILD 完成（构建 0、没变跳过 6、只验证 0），用时 8 秒
+[退出码 0，8.6s]
+
+$ psl pkg list
+----- stdout -----
+名字           版本                       架构     下载大小  安装大小   构建时间          文件
+monado-pico    25.1.0.r20261211.010538-1  aarch64  1.2 MiB   4.1 MiB    2026-12-10 20:09  ok
+pico-copro     0.1.0.r20261210.235658-1   aarch64  45.4 KiB  212.8 KiB  2026-12-10 19:22  ok
+psl-copro-sim  0.1.0.r20261211.010538-1   aarch64  26.2 KiB  139.0 KiB  2026-12-10 20:09  ok
+psl-devkit     0.1.0-3                    any      7.1 KiB   6.1 KiB    2026-12-10 22:11  ok
+psl-emu-copro  0.1.0-4                    any      6.3 KiB   1.9 KiB    2026-12-10 22:11  ok
+psl-emu-guest  0.2.0-2                    any      9.0 KiB   6.1 KiB    2026-12-10 22:11  ok
+共 6 个包，下载 1.3 MiB，安装后 4.4 MiB（out/repo/psl-local；sha256 已逐个核对）
+----- stderr：空 -----
+[退出码 0，0.1s]
+
+>>> PASS pkgs    目标包                       8.7s  6 个包在 psl-local 里、sha256 一致（这次构建并跑过 check() 的 0 个，补跑 check() 的 0 个，输入没变沿用的 6 个）：psl-devkit pico-copro psl-copro-sim monado-pico psl-emu-guest psl-emu-copro
+
+==================== build（新建并编译项目）====================
+
+$ psl new openxr-app st-hello --dir ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed
+----- stdout -----
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/st-hello
+----- stderr -----
+[psl 22:29:06] 已从模板 openxr-app 生成 st-hello：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/st-hello（6 个文件）
+[psl 22:29:06] 下一步：psl build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/st-hello，然后 psl run ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/st-hello（在目标上运行）
+[退出码 0，0.1s]
+
+$ psl build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/st-hello
+----- stdout -----
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/st-hello/build-psl/install
+----- stderr -----
+[psl 22:29:06] 在 SDK（psl-sdk:latest）里构建 st-hello：cmake，Debug → out/tmp/selftest-j3xbiwed/st-hello/build-psl/debug
+-- The C compiler identification is GNU 16.1.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/sbin/pkg-config (found version "3.0.11")
+-- Checking for module 'openxr'
+--   Found openxr, version 1.1
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /work/build-psl/debug
+[1/2] Building C object CMakeFiles/st-hello.dir/main.c.o
+[2/2] Linking C executable st-hello
+-- Install configuration: "Debug"
+-- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/st-hello
+-- Set non-toolchain portion of runtime path of "/work/build-psl/install.stage/work/build-psl/install/bin/st-hello" to "$ORIGIN/../lib"
+[psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  bin
+  bin/st-hello
+[psl 22:29:07] 构建完成：out/tmp/selftest-j3xbiwed/st-hello/build-psl/install（1 个文件，157 KiB），运行文件 bin/st-hello，用时 0.5s
+[退出码 0，0.7s]
+
+$ psl build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/samples/openxr-hello
+----- stdout -----
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/samples/openxr-hello/build-psl/install
+----- stderr -----
+[psl 22:29:07] 在 SDK（psl-sdk:latest）里构建 openxr-hello：cmake，Debug → samples/openxr-hello/build-psl/debug
+-- The C compiler identification is GNU 16.1.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: /usr/sbin/pkg-config (found version "3.0.11")
+-- Checking for module 'openxr'
+--   Found openxr, version 1.1
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /work/build-psl/debug
+[1/2] Building C object CMakeFiles/openxr-hello.dir/main.c.o
+[2/2] Linking C executable openxr-hello
+-- Install configuration: "Debug"
+-- Installing: /work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello
+-- Set non-toolchain portion of runtime path of "/work/build-psl/install.stage/work/build-psl/install/bin/openxr-hello" to "$ORIGIN/../lib"
+[psl build] 新的安装结果 build-psl/install.new（宿主检查 run 之后替换 build-psl/install）：
+  bin
+  bin/openxr-hello
+[psl 22:29:08] 构建完成：samples/openxr-hello/build-psl/install（1 个文件，157 KiB），运行文件 bin/openxr-hello，用时 0.5s
+[退出码 0，0.7s]
+
+>>> PASS build   新建并编译项目               1.5s  psl new + psl build（新项目 st-hello 和 samples/openxr-hello，Debug；stdout 只有安装目录）
+
+==================== emu（启动模拟器）====================
+
+$ psl emu start --fresh --name selftest --ssh-port 2252
+----- stdout -----
+模拟器 selftest 已启动（后端 copro-sim，local）：启动到 SSH 可用 22.7 秒
+  目标：emu:selftest       psl shell -t emu:selftest
+  宿主：ssh -i ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/keys/psl_ed25519 -p 2252 psl@127.0.0.1
+  容器（docker 网络 psl-net）：psl@psl-emu-selftest:2252
+  共享目录：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/emu/selftest/share → 客体 /mnt/host
+  串口：psl emu console --name selftest（日志 out/emu/selftest/serial.log）
+  停止：psl emu stop --name selftest
+----- stderr -----
+[psl 22:29:08] 已克隆 rootfs（0.00 秒，零拷贝），核对快照的 sha256（4.0 GiB）……
+[psl 22:29:10] rootfs 快照 out/emu/_base/rootfs-b35b37a875dfb07a.ext4（sha256 b35b37a875df，核对用了 2.0 秒）
+[psl 22:29:10] 已创建覆盖层 out/emu/selftest/root.qcow2 → out/emu/_base/rootfs-b35b37a875dfb07a.ext4（只读后备）
+[psl 22:29:10] 伪 vendor_boot ramdisk：out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.cpio.lz4（virtio_blk.ko lz4_compress.ko zsmalloc.ko zram.ko，49734 字节）
+[psl 22:29:10] 启动模拟器 selftest（后端 copro-sim，4 核 / 2048 MiB，TCG；SSH 端口 2252）
+[psl 22:29:33] SSH 可用：启动到 SSH 用了 22.7 秒
+[退出码 0，26.9s]
+
+$ psl shell -- 'timeout 300 systemctl is-system-running --wait; systemctl --failed --no-legend --plain; echo kernel=$(uname -r); echo backend=$(cat /etc/psl/emulator)'
+----- stdout -----
+running
+kernel=6.12.58
+backend=copro-sim
+----- stderr：空 -----
+[退出码 0，3.2s]
+
+>>> PASS emu     启动模拟器                  30.2s  emu:selftest（SSH 端口 2252）可用，systemd running，后端 copro-sim
+
+==================== devkit（安装开发层）====================
+
+$ psl devkit install
+----- stdout -----
+:: Synchronizing package databases...
+ psl-local downloading...
+ core downloading...
+ extra downloading...
+ alarm downloading...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (42) boost-libs-1.92.0-2  default-cursors-3-1  gc-8.2.12-1  gdb-18.1-2  gdb-common-18.1-2  guile-3.0.12-1  jsoncpp-1.9.8-1  libdisplay-info-0.3.0-1  libdrm-2.4.134-1  libglvnd-1.7.0-3  libpciaccess-0.19-1  libx11-1.8.14-1  libxau-1.0.12-1  libxcb-1.17.0-1  libxdmcp-1.1.5-2  libxext-1.3.7-1  libxrandr-1.5.5-1  libxrender-0.9.13-1  libxshmfence-1.3.3-1  libxxf86vm-1.1.7-1  llvm-libs-23.1.5-1.2  lm_sensors-1:3.6.2-1  mesa-1:26.3.1-3  monado-pico-25.1.0.r20261211.010538-1  mpdecimal-4.0.1-3  openssl-3-3.5.10-1  openxr-1.1.60-2  pico-copro-0.1.0.r20261210.235658-1  psl-copro-sim-0.1.0.r20261211.010538-1  python-3.14.10-1  source-highlight-3.1.9-19  spirv-tools-1:1.4.363.0-1  vulkan-icd-loader-1.4.363.0-1  vulkan-mesa-implicit-layers-1:26.3.1-3  vulkan-swrast-1:26.3.1-3  wayland-1.26.0-1  xcb-proto-1.17.0-4  xcb-util-keysyms-0.4.1-5  xorgproto-2026.1-1  psl-devkit-0.1.0-3  psl-emu-copro-0.1.0-4  psl-emu-guest-0.2.0-2
+
+Total Download Size:    96.93 MiB
+Total Installed Size:  548.84 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ llvm-libs-23.1.5-1.2-aarch64 downloading...
+ python-3.14.10-1-aarch64 downloading...
+ mesa-1:26.3.1-3-aarch64 downloading...
+ guile-3.0.12-1-aarch64 downloading...
+ gdb-18.1-2-aarch64 downloading...
+ boost-libs-1.92.0-2-aarch64 downloading...
+ openssl-3-3.5.10-1-aarch64 downloading...
+ libx11-1.8.14-1-aarch64 downloading...
+ spirv-tools-1:1.4.363.0-1-aarch64 downloading...
+ vulkan-swrast-1:26.3.1-3-aarch64 downloading...
+ openxr-1.1.60-2-aarch64 downloading...
+ monado-pico-25.1.0.r20261211.010538-1-aarch64 downloading...
+ libxcb-1.17.0-1-aarch64 downloading...
+ source-highlight-3.1.9-19-aarch64 downloading...
+ libdrm-2.4.134-1-aarch64 downloading...
+ libglvnd-1.7.0-3-aarch64 downloading...
+ xorgproto-2026.1-1-any downloading...
+ gc-8.2.12-1-aarch64 downloading...
+ vulkan-icd-loader-1.4.363.0-1-aarch64 downloading...
+ wayland-1.26.0-1-aarch64 downloading...
+ jsoncpp-1.9.8-1-aarch64 downloading...
+ xcb-proto-1.17.0-4-any downloading...
+ lm_sensors-1:3.6.2-1-aarch64 downloading...
+ gdb-common-18.1-2-aarch64 downloading...
+ libdisplay-info-0.3.0-1-aarch64 downloading...
+ libxext-1.3.7-1-aarch64 downloading...
+ mpdecimal-4.0.1-3-aarch64 downloading...
+ pico-copro-0.1.0.r20261210.235658-1-aarch64 downloading...
+ vulkan-mesa-implicit-layers-1:26.3.1-3-aarch64 downloading...
+ libxrender-0.9.13-1-aarch64 downloading...
+ psl-copro-sim-0.1.0.r20261211.010538-1-aarch64 downloading...
+ libxdmcp-1.1.5-2-aarch64 downloading...
+ libxrandr-1.5.5-1-aarch64 downloading...
+ libpciaccess-0.19-1-aarch64 downloading...
+ libxxf86vm-1.1.7-1-aarch64 downloading...
+ libxau-1.0.12-1-aarch64 downloading...
+ psl-emu-guest-0.2.0-2-any downloading...
+ xcb-util-keysyms-0.4.1-5-aarch64 downloading...
+ psl-devkit-0.1.0-3-any downloading...
+ psl-emu-copro-0.1.0-4-any downloading...
+ libxshmfence-1.3.3-1-aarch64 downloading...
+ default-cursors-3-1-any downloading...
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing boost-libs...
+Optional dependencies for boost-libs
+    openmpi: for mpi support
+installing openssl-3...
+installing mpdecimal...
+installing python...
+Optional dependencies for python
+    python-setuptools: for building Python packages using tooling that is usually bundled with Python
+    python-pip: for installing Python packages using tooling that is usually bundled with Python
+    python-pipx: for installing Python software not packaged on Arch Linux
+    sqlite: for a default database integration [installed]
+    xz: for lzma [installed]
+    tk: for tkinter
+installing gc...
+installing guile...
+installing gdb-common...
+installing source-highlight...
+Optional dependencies for source-highlight
+    lesspipe: src-hilite-lesspipe.sh
+installing gdb...
+installing jsoncpp...
+Optional dependencies for jsoncpp
+    jsoncpp-doc: documentation
+installing xcb-proto...
+installing xorgproto...
+installing libxdmcp...
+installing libxau...
+installing libxcb...
+installing libx11...
+installing vulkan-icd-loader...
+Optional dependencies for vulkan-icd-loader
+    vulkan-driver: packaged vulkan driver [pending]
+installing libxext...
+installing libpciaccess...
+installing libdrm...
+Optional dependencies for libdrm
+    cairo: needed for modetest tool
+installing libxshmfence...
+installing libxxf86vm...
+installing llvm-libs...
+installing lm_sensors...
+Optional dependencies for lm_sensors
+    rrdtool: for logging with sensord
+    perl: for sensor detection and configuration convert
+installing spirv-tools...
+installing default-cursors...
+Optional dependencies for default-cursors
+    adwaita-cursors: default cursor theme
+installing wayland...
+installing mesa...
+Optional dependencies for mesa
+    opengl-man-pages: for the OpenGL API man pages
+installing libglvnd...
+installing libxrender...
+installing libxrandr...
+installing openxr...
+installing psl-devkit...
+installing libdisplay-info...
+installing vulkan-mesa-implicit-layers...
+installing xcb-util-keysyms...
+installing vulkan-swrast...
+Optional dependencies for vulkan-swrast
+    vulkan-mesa-layers: additional vulkan layers
+installing psl-emu-guest...
+installing psl-copro-sim...
+installing monado-pico...
+Optional dependencies for monado-pico
+    vulkan-driver: Vulkan 设备（模拟器里是 vulkan-swrast） [installed]
+    openxr: OpenXR loader（应用用） [installed]
+installing pico-copro...
+installing psl-emu-copro...
+:: Running post-transaction hooks...
+(1/4) Reloading system manager configuration...
+(2/4) Reloading user manager configuration...
+(3/4) Arming ConditionNeedsUpdate...
+(4/4) PSL 模拟器：按后端重新选择 Monado 的环境…
+psl-emu-backend: 模拟器后端 copro-sim：Monado 环境 /usr/lib/psl-emu-guest/monado-env/copro-sim.env
+== 包
+  psl-devkit 0.1.0-3
+  psl-emu-guest 0.2.0-2
+  psl-emu-copro 0.1.0-4
+  gdb 18.1-2
+  strace 7.3-1
+  openxr 1.1.60-2
+  vulkan-icd-loader 1.4.363.0-1
+  vulkan-swrast 1:26.3.1-3
+== 模拟器标记
+  copro-sim
+  Monado 环境：/usr/lib/psl-emu-guest/monado-env/copro-sim.env
+== 单元
+  unit psl-copro-sim.service: active
+  user-unit monado.socket: active
+  linger: psl 
+== psl-devkit-info
+  == 系统
+    内核                 Linux 6.12.58 aarch64
+    发行版              Arch Linux ARM
+    模拟器              是（后端：copro-sim）
+  == 包
+    psl-copro-sim          0.1.0.r20261211.010538-1
+    psl-devkit             0.1.0-3
+    psl-emu-copro          0.1.0-4
+    psl-emu-guest          0.2.0-2
+    gdb                    18.1-2
+    openxr                 1.1.60-2
+    vulkan-icd-loader      1.4.363.0-1
+    vulkan-swrast          1:26.3.1-3
+    strace                 7.3-1
+  == OpenXR
+    运行时清单        /etc/xdg/openxr/1/active_runtime.json → /usr/share/openxr/1/openxr_monado.json
+    运行时库           /usr/lib/libopenxr_monado.so
+    loader                 /usr/lib/libopenxr_loader.so.1
+  == Vulkan ICD
+    icd.d                  lvp_icd.json 
+  == 服务
+    psl-copro-sim.service  active
+    monado.socket（psl） active
+    monado.service（psl） inactive
+    linger                 psl 
+    IPC 套接字          /run/user/1000/monado_comp_ipc
+  == copro-sim
+    状态                 就绪（/run/copro-sim）
+    队列                 q0 state 
+----- stderr -----
+[psl 22:29:38] 在 emu:selftest 上安装开发层（profile emu）：psl-devkit psl-emu-guest psl-emu-copro
+[psl 22:30:32] 启动后端 copro-sim 要求的单元（开机自启由包负责）：psl-copro-sim.service monado.socket
+[退出码 0，61.6s]
+
+$ psl devkit status
+----- stdout -----
+== 包
+  psl-devkit 0.1.0-3
+  psl-emu-guest 0.2.0-2
+  psl-emu-copro 0.1.0-4
+  gdb 18.1-2
+  strace 7.3-1
+  openxr 1.1.60-2
+  vulkan-icd-loader 1.4.363.0-1
+  vulkan-swrast 1:26.3.1-3
+== 模拟器标记
+  copro-sim
+  Monado 环境：/usr/lib/psl-emu-guest/monado-env/copro-sim.env
+== 单元
+  unit psl-copro-sim.service: active
+  user-unit monado.socket: active
+  linger: psl 
+== psl-devkit-info
+  == 系统
+    内核                 Linux 6.12.58 aarch64
+    发行版              Arch Linux ARM
+    模拟器              是（后端：copro-sim）
+  == 包
+    psl-copro-sim          0.1.0.r20261211.010538-1
+    psl-devkit             0.1.0-3
+    psl-emu-copro          0.1.0-4
+    psl-emu-guest          0.2.0-2
+    gdb                    18.1-2
+    openxr                 1.1.60-2
+    vulkan-icd-loader      1.4.363.0-1
+    vulkan-swrast          1:26.3.1-3
+    strace                 7.3-1
+  == OpenXR
+    运行时清单        /etc/xdg/openxr/1/active_runtime.json → /usr/share/openxr/1/openxr_monado.json
+    运行时库           /usr/lib/libopenxr_monado.so
+    loader                 /usr/lib/libopenxr_loader.so.1
+  == Vulkan ICD
+    icd.d                  lvp_icd.json 
+  == 服务
+    psl-copro-sim.service  active
+    monado.socket（psl） active
+    monado.service（psl） inactive
+    linger                 psl 
+    IPC 套接字          /run/user/1000/monado_comp_ipc
+  == copro-sim
+    状态                 就绪（/run/copro-sim）
+    队列                 q0 state 
+----- stderr：空 -----
+[退出码 0，3.8s]
+
+>>> PASS devkit  安装开发层                  65.4s  已装 psl-devkit, psl-emu-guest, psl-emu-copro；运行中：psl-copro-sim.service, monado.socket
+
+==================== run（部署并运行 OpenXR 样例）====================
+
+$ psl run ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/samples/openxr-hello --no-build -- --frames 150 --check --space stage
+----- stdout -----
+RUNTIME version=25.1.0 name=Monado(XRT) by Collabora et al 'v25.1.0-psl-r20261211.010538-1'
+SYSTEM id=1 vendor=0x2a orientation_tracking=1 position_tracking=1 name=Monado: PICO Space Pro (sim)
+POSE frame=0 t=42912750 flags=0xf pos=-0.069516,1.601340,0.071886 quat=-0.000000,-0.088884,0.000000,0.996042
+POSE frame=1 t=58061906 flags=0xf pos=-0.070058,1.600734,0.071357 quat=-0.000000,-0.089694,0.000000,0.995969
+POSE frame=2 t=70830577 flags=0xf pos=-0.070513,1.600224,0.070908 quat=0.000000,-0.090375,0.000000,0.995908
+POSE frame=3 t=85128939 flags=0xf pos=-0.071018,1.599652,0.070402 quat=-0.000000,-0.091136,0.000000,0.995838
+POSE frame=4 t=98988319 flags=0xf pos=-0.071504,1.599098,0.069908 quat=-0.000000,-0.091872,0.000000,0.995771
+POSE frame=5 t=112373180 flags=0xf pos=-0.071970,1.598563,0.069428 quat=-0.000000,-0.092582,0.000000,0.995705
+POSE frame=6 t=125959763 flags=0xf pos=-0.072440,1.598022,0.068938 quat=-0.000000,-0.093300,0.000000,0.995638
+POSE frame=7 t=140492601 flags=0xf pos=-0.072939,1.597444,0.068410 quat=-0.000000,-0.094067,0.000000,0.995566
+POSE frame=8 t=153539190 flags=0xf pos=-0.073384,1.596928,0.067932 quat=-0.000000,-0.094754,0.000000,0.995501
+POSE frame=9 t=169021913 flags=0xf pos=-0.073907,1.596317,0.067362 quat=-0.000000,-0.095567,0.000000,0.995423
+POSE frame=10 t=181576446 flags=0xf pos=-0.074329,1.595825,0.066897 quat=-0.000000,-0.096224,0.000000,0.995360
+POSE frame=11 t=196850263 flags=0xf pos=-0.074838,1.595230,0.066327 quat=0.000000,-0.097023,0.000000,0.995282
+POSE frame=12 t=209349130 flags=0xf pos=-0.075251,1.594746,0.065858 quat=-0.000000,-0.097674,0.000000,0.995218
+POSE frame=13 t=223418232 flags=0xf pos=-0.075712,1.594205,0.065328 quat=-0.000000,-0.098406,0.000000,0.995146
+POSE frame=14 t=237975407 flags=0xf pos=-0.076186,1.593650,0.064775 quat=-0.000000,-0.099161,0.000000,0.995071
+POSE frame=15 t=250831906 flags=0xf pos=-0.076600,1.593164,0.064284 quat=-0.000000,-0.099827,0.000000,0.995005
+POSE frame=16 t=265138605 flags=0xf pos=-0.077058,1.592629,0.063734 quat=-0.000000,-0.100566,0.000000,0.994930
+POSE frame=17 t=278892060 flags=0xf pos=-0.077495,1.592121,0.063203 quat=-0.000000,-0.101274,0.000000,0.994859
+POSE frame=18 t=292822532 flags=0xf pos=-0.077933,1.591612,0.062661 quat=-0.000000,-0.101990,0.000000,0.994785
+POSE frame=19 t=306943189 flags=0xf pos=-0.078373,1.591102,0.062110 quat=-0.000000,-0.102713,0.000000,0.994711
+POSE frame=20 t=320395845 flags=0xf pos=-0.078789,1.590624,0.061581 quat=-0.000000,-0.103401,0.000000,0.994640
+POSE frame=21 t=336158647 flags=0xf pos=-0.079272,1.590072,0.060958 quat=-0.000000,-0.104204,0.000000,0.994556
+POSE frame=22 t=348915029 flags=0xf pos=-0.079660,1.589632,0.060451 quat=-0.000000,-0.104853,0.000000,0.994488
+POSE frame=23 t=362905168 flags=0xf pos=-0.080080,1.589158,0.059893 quat=-0.000000,-0.105562,0.000000,0.994413
+POSE frame=24 t=377022017 flags=0xf pos=-0.080501,1.588688,0.059326 quat=-0.000000,-0.106276,0.000000,0.994337
+POSE frame=25 t=390931080 flags=0xf pos=-0.080912,1.588233,0.058765 quat=-0.000000,-0.106978,0.000000,0.994261
+POSE frame=26 t=404890385 flags=0xf pos=-0.081320,1.587786,0.058198 quat=-0.000000,-0.107680,0.000000,0.994186
+POSE frame=27 t=419157578 flags=0xf pos=-0.081733,1.587339,0.057617 quat=-0.000000,-0.108395,0.000000,0.994108
+POSE frame=28 t=433190423 flags=0xf pos=-0.082135,1.586910,0.057042 quat=-0.000000,-0.109097,0.000000,0.994031
+POSE frame=29 t=445347272 flags=0xf pos=-0.082481,1.586546,0.056542 quat=-0.000000,-0.109704,0.000000,0.993964
+POSE frame=30 t=459330207 flags=0xf pos=-0.082874,1.586138,0.055964 quat=-0.000000,-0.110399,0.000000,0.993887
+POSE frame=31 t=473357615 flags=0xf pos=-0.083264,1.585739,0.055381 quat=-0.000000,-0.111095,0.000000,0.993810
+POSE frame=32 t=487177574 flags=0xf pos=-0.083645,1.585357,0.054804 quat=-0.000000,-0.111779,0.000000,0.993733
+POSE frame=33 t=502079745 flags=0xf pos=-0.084051,1.584957,0.054180 quat=-0.000000,-0.112514,0.000000,0.993650
+POSE frame=34 t=515816036 flags=0xf pos=-0.084421,1.584601,0.053601 quat=-0.000000,-0.113189,0.000000,0.993573
+POSE frame=35 t=529192549 flags=0xf pos=-0.084778,1.584265,0.053035 quat=-0.000000,-0.113845,0.000000,0.993499
+POSE frame=36 t=542811666 flags=0xf pos=-0.085137,1.583935,0.052457 quat=-0.000000,-0.114511,0.000000,0.993422
+POSE frame=37 t=557906390 flags=0xf pos=-0.085530,1.583582,0.051813 quat=-0.000000,-0.115247,0.000000,0.993337
+POSE frame=38 t=570778048 flags=0xf pos=-0.085862,1.583294,0.051261 quat=0.000000,-0.115872,0.000000,0.993264
+POSE frame=39 t=584523459 flags=0xf pos=-0.086212,1.582998,0.050670 quat=-0.000000,-0.116538,0.000000,0.993186
+POSE frame=40 t=598953191 flags=0xf pos=-0.086576,1.582701,0.050046 quat=-0.000000,-0.117235,0.000000,0.993104
+POSE frame=41 t=612384123 flags=0xf pos=-0.086910,1.582438,0.049464 quat=-0.000000,-0.117881,0.000000,0.993028
+POSE frame=42 t=626062571 flags=0xf pos=-0.087246,1.582182,0.048868 quat=-0.000000,-0.118538,0.000000,0.992950
+POSE frame=43 t=639795070 flags=0xf pos=-0.087580,1.581940,0.048268 quat=-0.000000,-0.119195,0.000000,0.992871
+POSE frame=44 t=654877201 flags=0xf pos=-0.087941,1.581689,0.047606 quat=-0.000000,-0.119914,0.000000,0.992784
+POSE frame=45 t=668968629 flags=0xf pos=-0.088274,1.581469,0.046986 quat=-0.000000,-0.120584,0.000000,0.992703
+POSE frame=46 t=682857967 flags=0xf pos=-0.088599,1.581268,0.046371 quat=-0.000000,-0.121242,0.000000,0.992623
+POSE frame=47 t=696150732 flags=0xf pos=-0.088905,1.581088,0.045781 quat=-0.000000,-0.121870,0.000000,0.992546
+POSE frame=48 t=709314564 flags=0xf pos=-0.089204,1.580923,0.045195 quat=-0.000000,-0.122490,0.000000,0.992470
+POSE frame=49 t=723537534 flags=0xf pos=-0.089523,1.580760,0.044560 quat=-0.000000,-0.123157,0.000000,0.992387
+POSE frame=50 t=736830091 flags=0xf pos=-0.089817,1.580622,0.043964 quat=-0.000000,-0.123779,0.000000,0.992310
+POSE frame=51 t=750961729 flags=0xf pos=-0.090126,1.580490,0.043328 quat=-0.000000,-0.124437,0.000000,0.992227
+POSE frame=52 t=765976081 flags=0xf pos=-0.090449,1.580366,0.042650 quat=-0.000000,-0.125135,0.000000,0.992140
+POSE frame=53 t=779873452 flags=0xf pos=-0.090743,1.580268,0.042021 quat=-0.000000,-0.125778,0.000000,0.992058
+POSE frame=54 t=792928238 flags=0xf pos=-0.091015,1.580190,0.041428 quat=-0.000000,-0.126380,0.000000,0.991982
+POSE frame=55 t=807721779 flags=0xf pos=-0.091319,1.580117,0.040753 quat=-0.000000,-0.127060,0.000000,0.991895
+POSE frame=56 t=822167928 flags=0xf pos=-0.091611,1.580063,0.040093 quat=-0.000000,-0.127721,0.000000,0.991810
+POSE frame=57 t=834722418 flags=0xf pos=-0.091861,1.580029,0.039517 quat=-0.000000,-0.128294,0.000000,0.991736
+POSE frame=58 t=848294733 flags=0xf pos=-0.092127,1.580007,0.038892 quat=-0.000000,-0.128912,0.000000,0.991656
+POSE frame=59 t=862878297 flags=0xf pos=-0.092408,1.580000,0.038220 quat=-0.000000,-0.129572,0.000000,0.991570
+POSE frame=60 t=876980237 flags=0xf pos=-0.092675,1.580009,0.037567 quat=-0.000000,-0.130209,0.000000,0.991487
+POSE frame=61 t=890953979 flags=0xf pos=-0.092936,1.580034,0.036919 quat=-0.000000,-0.130837,0.000000,0.991404
+POSE frame=62 t=904905944 flags=0xf pos=-0.093191,1.580074,0.036270 quat=-0.000000,-0.131463,0.000000,0.991321
+POSE frame=63 t=919042574 flags=0xf pos=-0.093445,1.580131,0.035610 quat=-0.000000,-0.132094,0.000000,0.991237
+POSE frame=64 t=933198757 flags=0xf pos=-0.093695,1.580203,0.034948 quat=0.000000,-0.132723,0.000000,0.991153
+POSE frame=65 t=946095376 flags=0xf pos=-0.093918,1.580283,0.034343 quat=-0.000000,-0.133295,0.000000,0.991076
+POSE frame=66 t=959312345 flags=0xf pos=-0.094143,1.580379,0.033721 quat=-0.000000,-0.133878,0.000000,0.990998
+POSE frame=67 t=973273175 flags=0xf pos=-0.094376,1.580495,0.033063 quat=-0.000000,-0.134492,0.000000,0.990915
+POSE frame=68 t=987375947 flags=0xf pos=-0.094607,1.580627,0.032397 quat=-0.000000,-0.135110,0.000000,0.990831
+POSE frame=69 t=1000916629 flags=0xf pos=-0.094824,1.580769,0.031756 quat=-0.000000,-0.135701,0.000000,0.990750
+POSE frame=70 t=1015572420 flags=0xf pos=-0.095054,1.580938,0.031060 quat=-0.000000,-0.136338,0.000000,0.990662
+POSE frame=71 t=1029891858 flags=0xf pos=-0.095274,1.581119,0.030379 quat=-0.000000,-0.136957,0.000000,0.990577
+POSE frame=72 t=1043809150 flags=0xf pos=-0.095483,1.581310,0.029715 quat=-0.000000,-0.137557,0.000000,0.990494
+POSE frame=73 t=1058147038 flags=0xf pos=-0.095694,1.581522,0.029030 quat=-0.000000,-0.138173,0.000000,0.990408
+POSE frame=74 t=1070542896 flags=0xf pos=-0.095872,1.581717,0.028436 quat=-0.000000,-0.138703,0.000000,0.990334
+POSE frame=75 t=1085040295 flags=0xf pos=-0.096075,1.581960,0.027740 quat=-0.000000,-0.139320,0.000000,0.990247
+POSE frame=76 t=1098886335 flags=0xf pos=-0.096265,1.582206,0.027075 quat=-0.000000,-0.139907,0.000000,0.990165
+POSE frame=77 t=1112973635 flags=0xf pos=-0.096453,1.582470,0.026396 quat=-0.000000,-0.140502,0.000000,0.990080
+POSE frame=78 t=1126930304 flags=0xf pos=-0.096635,1.582746,0.025722 quat=0.000000,-0.141089,0.000000,0.989997
+POSE frame=79 t=1140912383 flags=0xf pos=-0.096813,1.583036,0.025046 quat=-0.000000,-0.141675,0.000000,0.989913
+POSE frame=80 t=1155001523 flags=0xf pos=-0.096987,1.583341,0.024363 quat=-0.000000,-0.142262,0.000000,0.989829
+POSE frame=81 t=1167689587 flags=0xf pos=-0.097139,1.583627,0.023748 quat=-0.000000,-0.142789,0.000000,0.989753
+POSE frame=82 t=1184918285 flags=0xf pos=-0.097340,1.584032,0.022910 quat=-0.000000,-0.143501,0.000000,0.989650
+POSE frame=83 t=1195386371 flags=0xf pos=-0.097459,1.584288,0.022400 quat=-0.000000,-0.143931,0.000000,0.989588
+POSE frame=84 t=1209374466 flags=0xf pos=-0.097613,1.584640,0.021718 quat=-0.000000,-0.144505,0.000000,0.989504
+POSE frame=85 t=1225884634 flags=0xf pos=-0.097789,1.585071,0.020911 quat=-0.000000,-0.145178,0.000000,0.989406
+POSE frame=86 t=1237515016 flags=0xf pos=-0.097909,1.585385,0.020342 quat=-0.000000,-0.145650,0.000000,0.989336
+POSE frame=87 t=1251053009 flags=0xf pos=-0.098045,1.585760,0.019679 quat=-0.000000,-0.146197,0.000000,0.989255
+POSE frame=88 t=1265790580 flags=0xf pos=-0.098187,1.586180,0.018956 quat=-0.000000,-0.146790,0.000000,0.989168
+POSE frame=89 t=1279030479 flags=0xf pos=-0.098310,1.586568,0.018306 quat=-0.000000,-0.147320,0.000000,0.989089
+POSE frame=90 t=1293267786 flags=0xf pos=-0.098438,1.586995,0.017605 quat=-0.000000,-0.147888,0.000000,0.989004
+POSE frame=91 t=1306300107 flags=0xf pos=-0.098551,1.587395,0.016964 quat=-0.000000,-0.148405,0.000000,0.988927
+POSE frame=92 t=1321241991 flags=0xf pos=-0.098675,1.587865,0.016227 quat=-0.000000,-0.148995,0.000000,0.988838
+POSE frame=93 t=1334937272 flags=0xf pos=-0.098783,1.588305,0.015551 quat=-0.000000,-0.149534,0.000000,0.988757
+POSE frame=94 t=1348969577 flags=0xf pos=-0.098890,1.588765,0.014857 quat=-0.000000,-0.150082,0.000000,0.988674
+POSE frame=95 t=1363314393 flags=0xf pos=-0.098994,1.589244,0.014148 quat=-0.000000,-0.150641,0.000000,0.988589
+POSE frame=96 t=1376883204 flags=0xf pos=-0.099088,1.589706,0.013476 quat=0.000000,-0.151166,0.000000,0.988508
+POSE frame=97 t=1390588773 flags=0xf pos=-0.099178,1.590179,0.012796 quat=-0.000000,-0.151694,0.000000,0.988427
+POSE frame=98 t=1404875298 flags=0xf pos=-0.099267,1.590681,0.012088 quat=-0.000000,-0.152242,0.000000,0.988343
+POSE frame=99 t=1418644919 flags=0xf pos=-0.099348,1.591172,0.011404 quat=-0.000000,-0.152768,0.000000,0.988262
+POSE frame=100 t=1431831423 flags=0xf pos=-0.099421,1.591648,0.010749 quat=-0.000000,-0.153268,0.000000,0.988185
+POSE frame=101 t=1445258691 flags=0xf pos=-0.099491,1.592139,0.010081 quat=-0.000000,-0.153776,0.000000,0.988106
+POSE frame=102 t=1459332274 flags=0xf pos=-0.099559,1.592660,0.009381 quat=-0.000000,-0.154305,0.000000,0.988023
+POSE frame=103 t=1472971382 flags=0xf pos=-0.099621,1.593170,0.008702 quat=-0.000000,-0.154815,0.000000,0.987944
+POSE frame=104 t=1487403566 flags=0xf pos=-0.099681,1.593716,0.007982 quat=-0.000000,-0.155352,0.000000,0.987859
+POSE frame=105 t=1500969582 flags=0xf pos=-0.099733,1.594233,0.007306 quat=-0.000000,-0.155854,0.000000,0.987780
+POSE frame=106 t=1514948194 flags=0xf pos=-0.099781,1.594771,0.006609 quat=-0.000000,-0.156368,0.000000,0.987699
+POSE frame=107 t=1528945030 flags=0xf pos=-0.099825,1.595313,0.005910 quat=-0.000000,-0.156880,0.000000,0.987618
+POSE frame=108 t=1542911768 flags=0xf pos=-0.099864,1.595858,0.005213 quat=-0.000000,-0.157389,0.000000,0.987537
+POSE frame=109 t=1556996225 flags=0xf pos=-0.099898,1.596411,0.004510 quat=-0.000000,-0.157899,0.000000,0.987455
+POSE frame=110 t=1570637444 flags=0xf pos=-0.099927,1.596949,0.003828 quat=-0.000000,-0.158390,0.000000,0.987377
+POSE frame=111 t=1584476897 flags=0xf pos=-0.099951,1.597497,0.003137 quat=-0.000000,-0.158886,0.000000,0.987297
+POSE frame=112 t=1598827494 flags=0xf pos=-0.099971,1.598067,0.002420 quat=-0.000000,-0.159397,0.000000,0.987215
+POSE frame=113 t=1612911774 flags=0xf pos=-0.099985,1.598629,0.001715 quat=0.000000,-0.159896,0.000000,0.987134
+POSE frame=114 t=1626292245 flags=0xf pos=-0.099995,1.599163,0.001046 quat=-0.000000,-0.160367,0.000000,0.987058
+POSE frame=115 t=1641020220 flags=0xf pos=-0.100000,1.599752,0.000310 quat=-0.000000,-0.160882,0.000000,0.986974
+POSE frame=116 t=1655164887 flags=0xf pos=-0.099999,1.600318,-0.000397 quat=-0.000000,-0.161374,0.000000,0.986893
+POSE frame=117 t=1668887790 flags=0xf pos=-0.099994,1.600866,-0.001083 quat=-0.000000,-0.161849,0.000000,0.986816
+POSE frame=118 t=1682950325 flags=0xf pos=-0.099984,1.601428,-0.001786 quat=-0.000000,-0.162333,0.000000,0.986736
+POSE frame=119 t=1695371711 flags=0xf pos=-0.099971,1.601923,-0.002407 quat=-0.000000,-0.162757,0.000000,0.986666
+POSE frame=120 t=1709396036 flags=0xf pos=-0.099952,1.602481,-0.003108 quat=-0.000000,-0.163234,0.000000,0.986587
+POSE frame=121 t=1723442491 flags=0xf pos=-0.099927,1.603037,-0.003810 quat=-0.000000,-0.163709,0.000000,0.986509
+POSE frame=122 t=1736956424 flags=0xf pos=-0.099899,1.603570,-0.004485 quat=-0.000000,-0.164163,0.000000,0.986433
+POSE frame=123 t=1750888441 flags=0xf pos=-0.099866,1.604117,-0.005181 quat=-0.000000,-0.164628,0.000000,0.986356
+POSE frame=124 t=1764757688 flags=0xf pos=-0.099827,1.604658,-0.005873 quat=-0.000000,-0.165088,0.000000,0.986279
+POSE frame=125 t=1778727018 flags=0xf pos=-0.099784,1.605200,-0.006570 quat=-0.000000,-0.165548,0.000000,0.986202
+POSE frame=126 t=1793269368 flags=0xf pos=-0.099733,1.605759,-0.007296 quat=-0.000000,-0.166025,0.000000,0.986122
+POSE frame=127 t=1806745332 flags=0xf pos=-0.099682,1.606273,-0.007968 quat=-0.000000,-0.166463,0.000000,0.986048
+POSE frame=128 t=1820847629 flags=0xf pos=-0.099623,1.606806,-0.008670 quat=-0.000000,-0.166919,0.000000,0.985971
+POSE frame=129 t=1834909492 flags=0xf pos=-0.099560,1.607332,-0.009371 quat=-0.000000,-0.167371,0.000000,0.985894
+POSE frame=130 t=1848932906 flags=0xf pos=-0.099492,1.607851,-0.010068 quat=-0.000000,-0.167819,0.000000,0.985818
+POSE frame=131 t=1863005105 flags=0xf pos=-0.099419,1.608366,-0.010768 quat=-0.000000,-0.168265,0.000000,0.985742
+POSE frame=132 t=1876852174 flags=0xf pos=-0.099342,1.608866,-0.011456 quat=-0.000000,-0.168701,0.000000,0.985667
+POSE frame=133 t=1891026971 flags=0xf pos=-0.099258,1.609370,-0.012160 quat=-0.000000,-0.169144,0.000000,0.985591
+POSE frame=134 t=1905090802 flags=0xf pos=-0.099170,1.609864,-0.012858 quat=-0.000000,-0.169581,0.000000,0.985516
+POSE frame=135 t=1918521980 flags=0xf pos=-0.099081,1.610327,-0.013523 quat=-0.000000,-0.169996,0.000000,0.985445
+POSE frame=136 t=1932937028 flags=0xf pos=-0.098981,1.610817,-0.014237 quat=-0.000000,-0.170437,0.000000,0.985369
+POSE frame=137 t=1945875270 flags=0xf pos=-0.098887,1.611248,-0.014877 quat=-0.000000,-0.170831,0.000000,0.985300
+POSE frame=138 t=1960029857 flags=0xf pos=-0.098779,1.611713,-0.015579 quat=0.000000,-0.171260,0.000000,0.985226
+POSE frame=139 t=1973759881 flags=0xf pos=-0.098670,1.612153,-0.016254 quat=-0.000000,-0.171671,0.000000,0.985154
+POSE frame=140 t=1986894788 flags=0xf pos=-0.098561,1.612566,-0.016902 quat=-0.000000,-0.172062,0.000000,0.985086
+POSE frame=141 t=2000953948 flags=0xf pos=-0.098440,1.612998,-0.017595 quat=-0.000000,-0.172478,0.000000,0.985013
+POSE frame=142 t=2014909358 flags=0xf pos=-0.098315,1.613417,-0.018281 quat=0.000000,-0.172888,0.000000,0.984942
+POSE frame=143 t=2028916274 flags=0xf pos=-0.098184,1.613827,-0.018969 quat=-0.000000,-0.173296,0.000000,0.984870
+POSE frame=144 t=2043052221 flags=0xf pos=-0.098048,1.614230,-0.019663 quat=-0.000000,-0.173705,0.000000,0.984798
+POSE frame=145 t=2056890010 flags=0xf pos=-0.097909,1.614614,-0.020340 quat=-0.000000,-0.174103,0.000000,0.984728
+POSE frame=146 t=2071211773 flags=0xf pos=-0.097761,1.614999,-0.021041 quat=-0.000000,-0.174511,0.000000,0.984655
+POSE frame=147 t=2084944997 flags=0xf pos=-0.097615,1.615357,-0.021712 quat=-0.000000,-0.174899,0.000000,0.984586
+POSE frame=148 t=2098973499 flags=0xf pos=-0.097460,1.615710,-0.022396 quat=-0.000000,-0.175293,0.000000,0.984516
+POSE frame=149 t=2112960158 flags=0xf pos=-0.097301,1.616050,-0.023077 quat=-0.000000,-0.175682,0.000000,0.984447
+CHECK PASS frames=150/150 tracked=150 (100%) moved=0.1000 m path=0.1204 m
+----- stderr -----
+[psl 22:30:45] 已部署 openxr-hello → emu:selftest:~/apps/openxr-hello（1 个文件，0.9s）
+[psl 22:30:45] 在 emu:selftest 上运行 openxr-hello
+LOG in xrCreateInstance: Instance created
+	createInfo->applicationInfo.applicationName: openxr-hello
+	createInfo->applicationInfo.applicationVersion: 1
+	createInfo->applicationInfo.engineName: psl-openxr-app
+	createInfo->applicationInfo.engineVersion: 1
+	createInfo->applicationInfo.apiVersion: 1.0.60
+	appinfo.detected.engine.name: (null)
+	appinfo.detected.engine.version: 0.0.0
+	quirks.disable_vulkan_format_depth: false
+	quirks.disable_vulkan_format_depth_stencil: false
+	quirks.no_validation_error_in_create_ref_space: true
+	quirks.skip_end_session: false
+	quirks.parallel_views: false
+
+LOG in xrGetSystem: Selected devices
+	Head: 'PICO Space Pro (sim)'
+	Eyes: '<none>'
+	Left: '<none>'
+	Right: '<none>'
+	Gamepad: '<none>'
+	Hand-Tracking Left (unobstructed): '<none>'
+	Hand-Tracking Right (unobstructed): '<none>'
+	Hand-Tracking Left (conforming): '<none>'
+	Hand-Tracking Right (conforming): '<none>'
+openxr-hello: view configuration XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, blend mode 1
+openxr-hello: spaces: VIEW located in XR_REFERENCE_SPACE_TYPE_STAGE
+openxr-hello: session state XR_SESSION_STATE_UNKNOWN -> XR_SESSION_STATE_IDLE
+openxr-hello: session state XR_SESSION_STATE_IDLE -> XR_SESSION_STATE_READY
+openxr-hello: session state XR_SESSION_STATE_READY -> XR_SESSION_STATE_SYNCHRONIZED
+openxr-hello: session state XR_SESSION_STATE_SYNCHRONIZED -> XR_SESSION_STATE_VISIBLE
+openxr-hello: session state XR_SESSION_STATE_VISIBLE -> XR_SESSION_STATE_FOCUSED
+openxr-hello: the runtime gives no frame timing (headless session): not calling xrWaitFrame/xrBeginFrame/xrEndFrame any more; pacing at 72.0 Hz and locating at the current time
+openxr-hello: 150 frames, 150 VALID+TRACKED; frame loop: no runtime frame timing, paced locally (no xrWaitFrame/xrBeginFrame/xrEndFrame)
+openxr-hello: session state XR_SESSION_STATE_FOCUSED -> XR_SESSION_STATE_VISIBLE
+openxr-hello: session state XR_SESSION_STATE_VISIBLE -> XR_SESSION_STATE_SYNCHRONIZED
+openxr-hello: session state XR_SESSION_STATE_SYNCHRONIZED -> XR_SESSION_STATE_STOPPING
+openxr-hello: session state XR_SESSION_STATE_STOPPING -> XR_SESSION_STATE_IDLE
+openxr-hello: session state XR_SESSION_STATE_IDLE -> XR_SESSION_STATE_EXITING
+openxr-hello: clean shutdown
+[退出码 0，6.1s]
+
+>>> PASS run     部署并运行 OpenXR 样例       6.1s  150 帧位姿，150 帧 VALID+TRACKED，移动 0.100 m，平均高度 1.59 m，系统：Monado: PICO Space Pro (sim)
+
+==================== logs（日志）====================
+
+$ psl logs -n 30
+----- stdout -----
+Dec 11 03:30:49.743889 pico-swan systemd-logind[551]: Session 13 logged out. Waiting for processes to exit.
+Dec 11 03:30:49.752934 pico-swan systemd-logind[551]: Removed session 13.
+Dec 11 03:30:50.090470 pico-swan sshd-session[1574]: WARNING: connection from 172.18.0.1 port 62938 is not using a post-quantum key exchange algorithm: "ecdh-sha2-nistp256" [preauth]
+Dec 11 03:30:50.237000 pico-swan audit[1574]: USER_ACCT pid=1574 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:30:50.257437 pico-swan kernel: kauditd_printk_skb: 8 callbacks suppressed
+Dec 11 03:30:50.257898 pico-swan kernel: audit: type=1101 audit(1796959850.237:423): pid=1574 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:30:50.257482 pico-swan sshd-session[1574]: Accepted publickey for psl from 172.18.0.1 port 62938 ssh2: ED25519 SHA256:Mt5zeHybmkPuvTBLcVosnhSwyvR0vClq87MQdoOnTJs
+Dec 11 03:30:50.265000 pico-swan audit[1574]: CRED_ACQ pid=1574 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:30:50.276473 pico-swan kernel: audit: type=1103 audit(1796959850.265:424): pid=1574 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:30:50.273000 pico-swan audit[1574]: SYSCALL arch=c00000b7 syscall=64 success=yes exit=4 a0=6 a1=ffffc30b0d70 a2=4 a3=0 items=0 ppid=592 pid=1574 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=14 comm="sshd-session" exe="/usr/lib/ssh/sshd-session" subj=kernel key=(null)
+Dec 11 03:30:50.273000 pico-swan audit: PROCTITLE proctitle=737368642D73657373696F6E3A2070736C205B706F7374617574685D
+Dec 11 03:30:50.291470 pico-swan kernel: audit: type=1006 audit(1796959850.273:425): pid=1574 uid=0 subj=kernel old-auid=4294967295 auid=1000 tty=(none) old-ses=4294967295 ses=14 res=1
+Dec 11 03:30:50.291740 pico-swan kernel: audit: type=1300 audit(1796959850.273:425): arch=c00000b7 syscall=64 success=yes exit=4 a0=6 a1=ffffc30b0d70 a2=4 a3=0 items=0 ppid=592 pid=1574 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=14 comm="sshd-session" exe="/usr/lib/ssh/sshd-session" subj=kernel key=(null)
+Dec 11 03:30:50.292688 pico-swan kernel: audit: type=1327 audit(1796959850.273:425): proctitle=737368642D73657373696F6E3A2070736C205B706F7374617574685D
+Dec 11 03:30:50.293983 pico-swan sshd-session[1574]: pam_unix(sshd:session): session opened for user psl(uid=1000) by psl(uid=0)
+Dec 11 03:30:50.382616 pico-swan systemd-logind[551]: New session '14' of user 'psl' with class 'user' and type 'tty'.
+Dec 11 03:30:50.433634 pico-swan systemd[1]: Started Session 14 of User psl.
+Dec 11 03:30:50.441000 pico-swan audit[1574]: USER_START pid=1574 uid=0 auid=1000 ses=14 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:30:50.457757 pico-swan kernel: audit: type=1105 audit(1796959850.441:426): pid=1574 uid=0 auid=1000 ses=14 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:30:50.473000 pico-swan audit[1577]: CRED_ACQ pid=1577 uid=0 auid=1000 ses=14 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:30:50.490623 pico-swan kernel: audit: type=1103 audit(1796959850.473:427): pid=1577 uid=0 auid=1000 ses=14 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+Dec 11 03:30:50.745000 pico-swan audit[1578]: USER_ACCT pid=1578 uid=1000 auid=1000 ses=14 subj=kernel msg='op=PAM:accounting grantors=pam_unix,pam_permit,pam_time acct="psl" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 03:30:50.758836 pico-swan kernel: audit: type=1101 audit(1796959850.745:428): pid=1578 uid=1000 auid=1000 ses=14 subj=kernel msg='op=PAM:accounting grantors=pam_unix,pam_permit,pam_time acct="psl" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 03:30:50.771742 pico-swan sudo[1578]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/journalctl --no-pager -o short-precise -b -n 30
+Dec 11 03:30:50.769000 pico-swan audit[1578]: CRED_REFR pid=1578 uid=1000 auid=1000 ses=14 subj=kernel msg='op=PAM:setcred grantors=pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 03:30:50.794833 pico-swan systemd-journald[425]: Missed 1 kernel messages
+Dec 11 03:30:50.794833 pico-swan kernel: audit: type=1110 audit(1796959850.769:429): pid=1578 uid=1000 auid=1000 ses=14 subj=kernel msg='op=PAM:setcred grantors=pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 03:30:50.799467 pico-swan sudo[1578]: pam_unix(sudo:session): session opened for user root(uid=0) by psl(uid=1000)
+Dec 11 03:30:50.821000 pico-swan audit[1578]: USER_START pid=1578 uid=1000 auid=1000 ses=14 subj=kernel msg='op=PAM:session_open grantors=pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_systemd acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+Dec 11 03:30:50.840578 pico-swan kernel: audit: type=1105 audit(1796959850.821:430): pid=1578 uid=1000 auid=1000 ses=14 subj=kernel msg='op=PAM:session_open grantors=pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_systemd acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+----- stderr：空 -----
+[退出码 0，1.3s]
+
+$ psl logs --user-unit monado.service -n 3000
+----- stdout -----
+Dec 11 03:30:46.170511 pico-swan systemd[654]: Started Monado XR runtime service module.
+Dec 11 03:30:46.291140 pico-swan monado-service[1547]: XRT_JSON_LOG=FALSE (nil)
+Dec 11 03:30:46.291140 pico-swan monado-service[1547]: XRT_METRICS_FILE=(null) (nil)
+Dec 11 03:30:46.291140 pico-swan monado-service[1547]: XRT_LOG=warn (nil)
+Dec 11 03:30:46.301127 pico-swan monado-service[1547]: IPC_EXIT_ON_DISCONNECT=FALSE (OFF)
+Dec 11 03:30:46.301127 pico-swan monado-service[1547]: IPC_LOG=info (nil)
+Dec 11 03:30:46.301127 pico-swan monado-service[1547]:  INFO [ipc_server_main_common] Monado(XRT) by Collabora et al 'v25.1.0-psl-r20261211.010538-1' starting up...
+Dec 11 03:30:46.301127 pico-swan monado-service[1547]: XRT_NO_STDIN=TRUE (1)
+Dec 11 03:30:46.301127 pico-swan monado-service[1547]: IPC_EXIT_WHEN_IDLE=FALSE (nil)
+Dec 11 03:30:46.301127 pico-swan monado-service[1547]: IPC_EXIT_WHEN_IDLE_DELAY_MS=5000 (nil)
+Dec 11 03:30:46.301127 pico-swan monado-service[1547]: PROBER_LOG=info (nil)
+Dec 11 03:30:46.301127 pico-swan monado-service[1547]: XRT_TRACK_VARIABLES=FALSE (nil)
+Dec 11 03:30:46.301127 pico-swan monado-service[1547]: PICO_SWAN_ENABLE=TRUE (1)
+Dec 11 03:30:46.301127 pico-swan monado-service[1547]: SIMULATED_ENABLE=FALSE (nil)
+Dec 11 03:30:46.315007 pico-swan monado-service[1547]: ARDUINO_ENABLE=TRUE (nil)
+Dec 11 03:30:46.315007 pico-swan monado-service[1547]: DAYDREAM_ENABLE=TRUE (nil)
+Dec 11 03:30:46.317116 pico-swan monado-service[1547]: QWERTY_ENABLE=FALSE (nil)
+Dec 11 03:30:46.319870 pico-swan monado-service[1547]:  INFO [print_linux_end_user_started_information]
+Dec 11 03:30:46.319870 pico-swan monado-service[1547]: ################################################################################
+Dec 11 03:30:46.319870 pico-swan monado-service[1547]: #                                                                              #
+Dec 11 03:30:46.319870 pico-swan monado-service[1547]: #                        The Monado service has started.                       #
+Dec 11 03:30:46.319870 pico-swan monado-service[1547]: #                                                                              #
+Dec 11 03:30:46.319870 pico-swan monado-service[1547]: ################################################################################
+Dec 11 03:30:46.324224 pico-swan monado-service[1547]: P_OVERRIDE_ACTIVE_CONFIG=(null) (nil)
+Dec 11 03:30:46.324603 pico-swan monado-service[1547]: PICO_SWAN_SOURCE=sim (sim)
+Dec 11 03:30:46.324603 pico-swan monado-service[1547]: PICO_SWAN_BASIS=app (nil)
+Dec 11 03:30:46.326880 pico-swan monado-service[1547]: PICO_SWAN_HOST_CLOCK=(null) (nil)
+Dec 11 03:30:46.326880 pico-swan monado-service[1547]: PICO_SWAN_TIMESYNC=AUTO (nil)
+Dec 11 03:30:46.326880 pico-swan monado-service[1547]: PICO_SWAN_NO_START=FALSE (nil)
+Dec 11 03:30:46.326880 pico-swan monado-service[1547]: PICO_SWAN_TRK_MODE=3 (nil)
+Dec 11 03:30:46.326880 pico-swan monado-service[1547]: PICO_SWAN_TRAVEL=0 (nil)
+Dec 11 03:30:46.326880 pico-swan monado-service[1547]: PICO_SWAN_IMU=FALSE (nil)
+Dec 11 03:30:46.326880 pico-swan monado-service[1547]: PICO_SWAN_IMU_RATE=500 (nil)
+Dec 11 03:30:46.326880 pico-swan monado-service[1547]: PICO_SWAN_TIME_OFFSET_NS=(null) (nil)
+Dec 11 03:30:46.327898 pico-swan monado-service[1547]: PICO_SWAN_LOG=info (nil)
+Dec 11 03:30:46.328922 pico-swan monado-service[1547]: PICO_SWAN_PREDICT=vendor (nil)
+Dec 11 03:30:46.328922 pico-swan monado-service[1547]: PICO_SWAN_RESTART_MS=10000 (nil)
+Dec 11 03:30:46.330646 pico-swan monado-service[1547]: PICO_SWAN_IPD_MM=63.000000 (nil)
+Dec 11 03:30:46.330646 pico-swan monado-service[1547]: PICO_SWAN_CANT_DEG=5.000000 (nil)
+Dec 11 03:30:46.330646 pico-swan monado-service[1547]: PICO_SWAN_DISPLAY_MODE=(null) (nil)
+Dec 11 03:30:46.333738 pico-swan monado-service[1547]: MATH_DEBUG_VIEWS=FALSE (nil)
+Dec 11 03:30:46.333738 pico-swan monado-service[1547]: PICO_SWAN_DDC_DIR=(null) (nil)
+Dec 11 03:30:46.333738 pico-swan monado-service[1547]:  INFO [setup_distortion] no DDC table (PICO_SWAN_DDC_DIR not set): no lens distortion correction. The vendor polynomial coefficients are an older path with unknown formula and are not used.
+Dec 11 03:30:46.372091 pico-swan monado-service[1547]:  INFO [pico_swan_hmd_create] created with sim source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion none, restart on
+Dec 11 03:30:46.372091 pico-swan monado-service[1547]: XRT_TRACKING_ORIGIN_OFFSET_X=0.000000 (nil)
+Dec 11 03:30:46.372091 pico-swan monado-service[1547]: XRT_TRACKING_ORIGIN_OFFSET_Y=0.000000 (nil)
+Dec 11 03:30:46.372091 pico-swan monado-service[1547]: XRT_TRACKING_ORIGIN_OFFSET_Z=0.000000 (nil)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:  INFO [p_create_system] Creating system:
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:         Builders:
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 remote: Remote simulation devices builder
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 pico_swan: PICO Space Pro (pico-copro)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 simulated: Simulated devices builder
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 rift_s: Oculus Rift S
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 rgb_tracking: RGB tracking based devices (PSVR, PSMV, ...)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 steamvr: SteamVR proprietary wrapper (Vive, Index, Tundra trackers, etc.) devices builder
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 lighthouse: Lighthouse-tracked FLOSS (Vive, Index, Tundra trackers, etc.) devices builder
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 north_star: North Star headset
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 wmr: Windows Mixed Reality
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 legacy: Legacy probing system
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:         No builder selected in config (or wasn't compiled in)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:         Selected pico_swan because it was certain it could create a head
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:         Using builder pico_swan: PICO Space Pro (pico-copro)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:         Got devices:
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 0: PICO Space Pro (sim)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:         In roles:
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 head: PICO Space Pro (sim) (pico-swan-0), view count: 2
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 eyes: <none> (<none>)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 face: <none> (<none>)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 left: <none> (<none>)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 right: <none> (<none>)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 gamepad: <none> (<none>)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 hand_tracking.unobstructed.left: <none> (<none>)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 hand_tracking.unobstructed.right: <none> (<none>)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 hand_tracking.conforming.left: <none> (<none>)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:                 hand_tracking.conforming.right: <none> (<none>)
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]:         Result: XRT_SUCCESS
+Dec 11 03:30:46.374624 pico-swan monado-service[1547]: XRT_COMPOSITOR_NULL=TRUE (1)
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]:  INFO [handle_track_events] first confident pose after tracking start
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: XRT_COMPOSITOR_LOG=debug (debug)
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: DEBUG [null_compositor_create_system] Doing init 0xaaaaeabd1c00
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]:  INFO [null_compositor_create_system]
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: ################################################################################
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: # Null compositor starting, if you intended to use the null compositor (for CI #
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: # integration) then everything is mostly likely setup correctly. But if you    #
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: # intended to use Monado with real hardware it you probably built Monado       #
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: # without the main compositor, please check your build config and make sure    #
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: # that the main compositor is being built. Also make sure that the environment #
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: # variable XRT_COMPOSITOR_NULL is not set.                                     #
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: ################################################################################
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: U_PACING_COMP_PRESENT_TO_DISPLAY_OFFSET_MS=4.000000 (nil)
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: U_PACING_COMP_TIME_FRACTION_PERCENT=20.000000 (nil)
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: U_PACING_COMP_MIN_TIME_MS=3.000000 (nil)
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]: U_PACING_COMPOSITOR_FAKE_LOG=info (nil)
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]:  INFO [u_pc_fake_create] Created pacer (non-feedback version aka "fake")
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]:         estimated_frame_period: 50.000000ms
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]:         percentage: 20.000000%
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]:         min_comp_time: 3.000000ms
+Dec 11 03:30:46.378375 pico-swan monado-service[1547]:         comp_time: 10.000000ms
+Dec 11 03:30:46.592166 pico-swan monado-service[1547]: DEBUG [should_skip_optional_instance_ext] Skipping optional instance extension VK_EXT_display_surface_counter because VK_KHR_display is not enabled
+Dec 11 03:30:46.628829 pico-swan monado-service[1547]: DEBUG [select_physical_device] Choosing Vulkan device index
+Dec 11 03:30:46.628829 pico-swan monado-service[1547]: DEBUG [select_physical_device] Available GPUs
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [vk_print_device_info] GPU index 0
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         name: llvmpipe (LLVM 23.1.5, 128 bits)
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         vendor: 0x10005
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         product: 0x0000
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         deviceType: VK_PHYSICAL_DEVICE_TYPE_CPU
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         apiVersion: 1.4.363
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         driverVersion: 0x06803001
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [vk_print_device_info] Selected GPU: 0
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         name: llvmpipe (LLVM 23.1.5, 128 bits)
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         vendor: 0x10005
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         product: 0x0000
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         deviceType: VK_PHYSICAL_DEVICE_TYPE_CPU
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         apiVersion: 1.4.363
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         driverVersion: 0x06803001
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using required device ext VK_KHR_dedicated_allocation
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using required device ext VK_KHR_external_fence
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using required device ext VK_KHR_external_memory
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using required device ext VK_KHR_external_semaphore
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using required device ext VK_KHR_get_memory_requirements2
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using required device ext VK_KHR_external_memory_fd
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] NOT using optional device ext VK_GOOGLE_display_timing
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using optional device ext VK_EXT_global_priority
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using optional device ext VK_KHR_external_semaphore_fd
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using optional device ext VK_KHR_external_fence_fd
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using optional device ext VK_KHR_global_priority
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using optional device ext VK_KHR_image_format_list
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using optional device ext VK_KHR_maintenance1
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using optional device ext VK_KHR_maintenance2
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using optional device ext VK_KHR_timeline_semaphore
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using optional device ext VK_EXT_calibrated_timestamps
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [build_device_extensions] Using optional device ext VK_EXT_robustness2
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]: DEBUG [filter_device_features] Features:
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         ext_fmt_resolve: 0
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         null_descriptor: 0
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         shader_image_gather_extended: 1
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         shader_storage_image_write_without_format: 1
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         storage_buffer_8bit_access: 0
+Dec 11 03:30:46.631716 pico-swan monado-service[1547]:         synchronization_2: 0
+Dec 11 03:30:46.649761 pico-swan monado-service[1547]:         timeline_semaphore: 1
+Dec 11 03:30:46.649761 pico-swan monado-service[1547]:         video_maintenance_1: 0
+Dec 11 03:30:47.488361 pico-swan monado-service[1547]:  INFO [create_device] Created device and GRAPHICS queue with QUEUE_GLOBAL_PRIORITY_REALTIME.
+Dec 11 03:30:47.488361 pico-swan monado-service[1547]:  INFO [vk_print_device_info] Device info:
+Dec 11 03:30:47.488361 pico-swan monado-service[1547]:         name: llvmpipe (LLVM 23.1.5, 128 bits)
+Dec 11 03:30:47.488361 pico-swan monado-service[1547]:         vendor: 0x10005
+Dec 11 03:30:47.488361 pico-swan monado-service[1547]:         product: 0x0000
+Dec 11 03:30:47.488361 pico-swan monado-service[1547]:         deviceType: VK_PHYSICAL_DEVICE_TYPE_CPU
+Dec 11 03:30:47.488361 pico-swan monado-service[1547]:         apiVersion: 1.4.363
+Dec 11 03:30:47.488361 pico-swan monado-service[1547]:         driverVersion: 0x06803001
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:  INFO [vk_print_queues_info] Selected Queues/Families:
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         main_queue.queue: 0xaaaaeacbc6a8
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         main_queue.index: 0
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         main_queue.family_index: 0
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         encode_queue.queue: (nil)
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         encode_queue.index: -1
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         encode_queue.family_index: -1
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:  INFO [vk_print_features_info] Features:
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         timestamp_compute_and_graphics: true
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         timestamp_period: 1.000000
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         timestamp_valid_bits: 64
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         timeline_semaphore: true
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:  INFO [vk_print_external_handles_info] Supported images:
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT:
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:                 color import=true export=true
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:                 depth import=true export=true
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:  INFO [vk_print_external_handles_info] Supported fences:
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT: true
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         VK_EXTERNAL_FENCE_HANDLE_TYPE_OPAQUE_FD_BIT: false
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:  INFO [vk_print_external_handles_info] Supported semaphores:
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT(binary): true
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT(binary): false
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT(timeline): false
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]:         VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT(timeline): false
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]: DEBUG [fill_in_results] Selected 0 with uuid: 6d 65 73 61 32 36 2e 33 2e 31 2d 61 72 63 68 00
+Dec 11 03:30:47.491655 pico-swan monado-service[1547]: DEBUG [fill_in_results] Suggest 0 with uuid: 6d 65 73 61 32 36 2e 33 2e 31 2d 61 72 63 68 00 to clients
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]: DEBUG [vk_csci_is_format_supported] Format 'VK_FORMAT_R16G16B16_UNORM' cannot be sampled from in optimal layout!
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]: DEBUG [vk_csci_is_format_supported] Format 'VK_FORMAT_R16G16B16_SFLOAT' cannot be sampled from in optimal layout!
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]: DEBUG [vk_csci_is_format_supported] Format 'VK_FORMAT_R8G8B8_SRGB' cannot be sampled from in optimal layout!
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]: DEBUG [vk_csci_is_format_supported] Format 'VK_FORMAT_R8G8B8_UNORM' cannot be sampled from in optimal layout!
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]: DEBUG [vk_csci_is_format_supported] Format 'VK_FORMAT_B8G8R8_UNORM' cannot be sampled from in optimal layout!
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:  INFO [comp_vulkan_formats_log] Supported formats:
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_R16G16B16A16_UNORM: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_R16G16B16A16_SFLOAT: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_R16G16B16_UNORM: false
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_R16G16B16_SFLOAT: false
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_R8G8B8A8_SRGB: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_B8G8R8A8_SRGB: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_R8G8B8_SRGB: false
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_R8G8B8A8_UNORM: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_B8G8R8A8_UNORM: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_R8G8B8_UNORM: false
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_B8G8R8_UNORM: false
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_R5G6B5_UNORM_PACK16: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_R32_SFLOAT: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_D32_SFLOAT: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_D16_UNORM: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_X8_D24_UNORM_PACK32: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_D24_UNORM_S8_UINT: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_D32_SFLOAT_S8_UINT: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:         VK_FORMAT_S8_UINT: true
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]: DEBUG [null_compositor_create_system] Done 0xaaaaeabd1c00
+Dec 11 03:30:47.497449 pico-swan monado-service[1547]:  WARN [u_linux_try_to_set_realtime_priority_on_thread] Could not raise priority for thread 'Multi Client Module'
+Dec 11 03:30:47.550684 pico-swan monado-service[1547]:  INFO [client_connected] Client 1 connected
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:  INFO [ipc_handle_instance_describe_client] Client info:
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:         id: 1
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:         application_name: 'openxr-hello'
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:         pid: 1546
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:         extensions:
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:                 ext_hand_tracking_enabled: false
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:                 ext_hand_tracking_data_source_enabled: false
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:                 ext_eye_gaze_interaction_enabled: false
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:                 ext_future_enabled: false
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:                 ext_hand_interaction_enabled: false
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:                 htc_facial_tracking_enabled: false
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:                 fb_body_tracking_enabled: false
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:                 meta_body_tracking_full_body_enabled: false
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:                 meta_body_tracking_calibration_enabled: false
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:                 fb_face_tracking2_enabled: false
+Dec 11 03:30:47.551995 pico-swan monado-service[1547]:                 android_face_tracking_enabled: false
+Dec 11 03:30:47.571309 pico-swan monado-service[1547]:  INFO [ipc_handle_session_create] App asked for headless session, creating native compositor anyways
+Dec 11 03:30:47.571757 pico-swan monado-service[1547]: U_PACING_APP_MIN_MARGIN_MS=2.000000 (nil)
+Dec 11 03:30:47.571757 pico-swan monado-service[1547]: U_PACING_APP_MIN_TIME_MS=1.000000 (nil)
+Dec 11 03:30:49.679159 pico-swan monado-service[1547]:  INFO [client_disconnected] Client 1 disconnected
+----- stderr：空 -----
+[退出码 0，1.1s]
+
+$ psl logs -u psl-copro-sim.service -n 3000
+----- stdout -----
+Dec 11 03:30:35.091665 pico-swan systemd[1]: Starting copro-sim：模拟的 PICO 协处理器（LiteRPC / LiteQueue + Vivian 侧服务）...
+Dec 11 03:30:35.493539 pico-swan copro-sim[1320]: SIM queue-created TestQueue e_sz=64 e_cnt=8
+Dec 11 03:30:35.527332 pico-swan systemd[1]: Started copro-sim：模拟的 PICO 协处理器（LiteRPC / LiteQueue + Vivian 侧服务）.
+Dec 11 03:30:46.336471 pico-swan copro-sim[1320]: SYSFS-OPENDIR .
+Dec 11 03:30:46.338891 pico-swan copro-sim[1320]: SYSFS-OPEN literpc_ctrl0/device/name
+Dec 11 03:30:46.338891 pico-swan copro-sim[1320]: SYSFS-OPENDIR literpc_ctrl0
+Dec 11 03:30:46.338891 pico-swan copro-sim[1320]: OPEN ctrl#0 -> ok
+Dec 11 03:30:46.342122 pico-swan copro-sim[1320]: IOCTL ctrl CREATE_EPT name="/usr/bin/monado-service-PID-TID-clt-FIXED_ADDR_0-1" name_tail=0 src=0xffffffff dst=0x0 -> ept#0 addr=0x420
+Dec 11 03:30:46.342644 pico-swan copro-sim[1320]: SYSFS-OPENDIR literpc_ctrl0
+Dec 11 03:30:46.343159 pico-swan copro-sim[1320]: SYSFS-OPEN literpc_ctrl0/literpc0/ept_name
+Dec 11 03:30:46.343788 pico-swan copro-sim[1320]: OPEN ept#0 -> ok
+Dec 11 03:30:46.344217 pico-swan copro-sim[1320]: CLOSE ctrl#0
+Dec 11 03:30:46.344823 pico-swan copro-sim[1320]: TX ept#0 usrc=0x0 dst=0x0 seq=+0 rsv=0 len=18 data=627270635f747261636b696e675f73767200
+Dec 11 03:30:46.344823 pico-swan copro-sim[1320]: NS lookup brpc_tracking_svr -> 0x406
+Dec 11 03:30:46.345537 pico-swan copro-sim[1320]: RX ept#0 src=0x0 seq=+0 len=4 ns-reply data=06040000
+Dec 11 03:30:46.345664 pico-swan copro-sim[1320]: IOCTL ept#0 DESTROY_EPT
+Dec 11 03:30:46.346529 pico-swan copro-sim[1320]: CLOSE ept#0
+Dec 11 03:30:46.347075 pico-swan copro-sim[1320]: SYSFS-OPENDIR .
+Dec 11 03:30:46.347640 pico-swan copro-sim[1320]: SYSFS-OPEN literpc_ctrl0/device/name
+Dec 11 03:30:46.348135 pico-swan copro-sim[1320]: SYSFS-OPENDIR literpc_ctrl0
+Dec 11 03:30:46.348686 pico-swan copro-sim[1320]: OPEN ctrl#0 -> ok
+Dec 11 03:30:46.349837 pico-swan copro-sim[1320]: IOCTL ctrl CREATE_EPT name="/usr/bin/monado-service-PID-TID-clt-brpc_tracking_svr-0" name_tail=0 src=0xffffffff dst=0x406 -> ept#1 addr=0x421
+Dec 11 03:30:46.350337 pico-swan copro-sim[1320]: SYSFS-OPENDIR literpc_ctrl0
+Dec 11 03:30:46.351653 pico-swan copro-sim[1320]: SYSFS-OPEN literpc_ctrl0/literpc1/ept_name
+Dec 11 03:30:46.351653 pico-swan copro-sim[1320]: OPEN ept#1 -> ok
+Dec 11 03:30:46.351653 pico-swan copro-sim[1320]: CLOSE ctrl#0
+Dec 11 03:30:46.352351 pico-swan copro-sim[1320]: TX ept#1 usrc=0x0 dst=0x406 seq=+0 rsv=0 len=208 data=cdab3412d000000002002000250000000000000000000000726f2e7078722e65787465726e616c66756e63000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+Dec 11 03:30:46.352586 pico-swan copro-sim[1320]: TRK cmd=0x25 len=0xd0 id=0x200002 body=0000000000000000726f2e7078722e65787465726e616c66756e6300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+Dec 11 03:30:46.352586 pico-swan copro-sim[1320]: RX ept#1 src=0x406 seq=+0 len=24 trk-reply data=cdab34121800000002002000250000000000000000000000
+Dec 11 03:30:46.355160 pico-swan copro-sim[1320]: TX ept#1 usrc=0x0 dst=0x406 seq=+1 rsv=0 len=152 data=cdab34129800000002002000230000000290000000000000536c616d446174615175657565000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000
+Dec 11 03:30:46.355160 pico-swan copro-sim[1320]: TRK cmd=0x23 len=0x98 id=0x200002 body=0290000000000000536c616d44617461517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+Dec 11 03:30:46.355160 pico-swan copro-sim[1320]: TRK create-data-channel type=0x9002 name=SlamDataQueue channel=0x1000
+Dec 11 03:30:46.356307 pico-swan copro-sim[1320]: SIM queue-created SlamDataQueue e_sz=400 e_cnt=16
+Dec 11 03:30:46.356307 pico-swan copro-sim[1320]: RX ept#1 src=0x406 seq=+1 len=24 trk-reply data=cdab34121800000002002000230000000000000000000000
+Dec 11 03:30:46.358016 pico-swan copro-sim[1320]: TX ept#1 usrc=0x0 dst=0x406 seq=+2 rsv=0 len=152 data=cdab34129800000002002000230000000690000000000000536c616d4c75784461746100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c1000000000000000000000
+Dec 11 03:30:46.358016 pico-swan copro-sim[1320]: TRK cmd=0x23 len=0x98 id=0x200002 body=0690000000000000536c616d4c75784461746100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+Dec 11 03:30:46.358016 pico-swan copro-sim[1320]: TRK create-data-channel type=0x9006 name=SlamLuxData channel=0x100c
+Dec 11 03:30:46.359791 pico-swan copro-sim[1320]: SIM queue-created SlamLuxData e_sz=256 e_cnt=16
+Dec 11 03:30:46.359791 pico-swan copro-sim[1320]: RX ept#1 src=0x406 seq=+2 len=24 trk-reply data=cdab34121800000002002000230000000000000000000000
+Dec 11 03:30:46.360231 pico-swan copro-sim[1320]: TX ept#1 usrc=0x0 dst=0x406 seq=+3 rsv=0 len=152 data=cdab34129800000002002000230000000590000000000000486561644d61726b65724461746151756575650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b1000000000000000000000
+Dec 11 03:30:46.360231 pico-swan copro-sim[1320]: TRK cmd=0x23 len=0x98 id=0x200002 body=0590000000000000486561644d61726b65724461746151756575650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+Dec 11 03:30:46.362003 pico-swan copro-sim[1320]: TRK create-data-channel type=0x9005 name=HeadMarkerDataQueue channel=0x100b
+Dec 11 03:30:46.362003 pico-swan copro-sim[1320]: SIM queue-created HeadMarkerDataQueue e_sz=256 e_cnt=16
+Dec 11 03:30:46.362003 pico-swan copro-sim[1320]: RX ept#1 src=0x406 seq=+3 len=24 trk-reply data=cdab34121800000002002000230000000000000000000000
+Dec 11 03:30:46.363910 pico-swan copro-sim[1320]: TX ept#1 usrc=0x0 dst=0x406 seq=+4 rsv=0 len=152 data=cdab34129800000002002000230000000490000000000000536c616d506f696e74436c6f75645175657565000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000081000000000000000000000
+Dec 11 03:30:46.363910 pico-swan copro-sim[1320]: TRK cmd=0x23 len=0x98 id=0x200002 body=0490000000000000536c616d506f696e74436c6f7564517565756500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+Dec 11 03:30:46.363910 pico-swan copro-sim[1320]: TRK create-data-channel type=0x9004 name=SlamPointCloudQueue channel=0x1008
+Dec 11 03:30:46.367124 pico-swan copro-sim[1320]: SIM queue-created SlamPointCloudQueue e_sz=256 e_cnt=16
+Dec 11 03:30:46.367124 pico-swan copro-sim[1320]: RX ept#1 src=0x406 seq=+4 len=24 trk-reply data=cdab34121800000002002000230000000000000000000000
+Dec 11 03:30:46.367556 pico-swan copro-sim[1320]: TX ept#1 usrc=0x0 dst=0x406 seq=+5 rsv=0 len=24 data=cdab341218000000020020000a0000000300000000000000
+Dec 11 03:30:46.367556 pico-swan copro-sim[1320]: TRK cmd=0xa len=0x18 id=0x200002 body=0300000000000000
+Dec 11 03:30:46.367556 pico-swan copro-sim[1320]: TRK tracking started (poses so far 0)
+Dec 11 03:30:46.367556 pico-swan copro-sim[1320]: RX ept#1 src=0x406 seq=+5 len=24 trk-reply data=cdab341218000000020020000a0000000000000000000000
+Dec 11 03:30:46.369706 pico-swan copro-sim[1320]: SIM first-pose SlamDataQueue t_host=94560753298
+Dec 11 03:30:46.369706 pico-swan copro-sim[1320]: OPEN lq#0 -> ok
+Dec 11 03:30:46.369706 pico-swan copro-sim[1320]: MMAP lq state len=0x1000
+Dec 11 03:30:46.370384 pico-swan copro-sim[1320]: IOCTL lq OPEN name=SlamDataQueue argtail=00000000000000000000000000000000 -> ok
+Dec 11 03:30:46.371711 pico-swan copro-sim[1320]: MMAP lq queue=SlamDataQueue len=0x2000 -> ok
+----- stderr：空 -----
+[退出码 0，1.1s]
+
+$ psl logs --serial -n 80
+----- stdout -----
+[   69.858637] audit: type=1334 audit(1796959820.995:148): prog-id=47 op=LOAD
+[   69.865062] audit: type=1334 audit(1796959821.003:149): prog-id=21 op=UNLOAD
+[   69.873683] audit: type=1334 audit(1796959821.011:150): prog-id=48 op=LOAD
+[   69.879416] audit: type=1334 audit(1796959821.019:151): prog-id=49 op=LOAD
+[   69.882619] audit: type=1334 audit(1796959821.019:152): prog-id=22 op=UNLOAD
+[   69.886077] audit: type=1334 audit(1796959821.019:153): prog-id=23 op=UNLOAD
+[   69.896353] audit: type=1334 audit(1796959821.035:154): prog-id=50 op=LOAD
+[   69.908617] audit: type=1334 audit(1796959821.047:155): prog-id=18 op=UNLOAD
+[   69.914358] audit: type=1334 audit(1796959821.051:156): prog-id=51 op=LOAD
+[   69.920042] audit: type=1334 audit(1796959821.059:157): prog-id=52 op=LOAD
+[   70.212609] systemd[1]: Reload requested from client PID 1064 ('systemctl') (unit session-7.scope)...
+[   72.671046] systemd[1]: Reload requested from client PID 1121 ('systemctl') (unit session-7.scope)...
+[   75.390985] systemd[1]: Reload requested from client PID 1177 ('systemctl') (unit session-7.scope)...
+[   76.848059] kauditd_printk_skb: 98 callbacks suppressed
+[   76.848100] audit: type=1334 audit(1796959827.987:256): prog-id=101 op=LOAD
+[   76.853285] audit: type=1334 audit(1796959827.991:257): prog-id=83 op=UNLOAD
+[   76.868085] audit: type=1334 audit(1796959828.007:258): prog-id=102 op=LOAD
+[   76.871805] audit: type=1334 audit(1796959828.011:259): prog-id=84 op=UNLOAD
+[   76.881479] audit: type=1334 audit(1796959828.019:260): prog-id=103 op=LOAD
+[   76.884565] audit: type=1334 audit(1796959828.019:261): prog-id=85 op=UNLOAD
+[   76.893417] audit: type=1334 audit(1796959828.031:262): prog-id=104 op=LOAD
+[   76.896992] audit: type=1334 audit(1796959828.031:263): prog-id=86 op=UNLOAD
+[   76.901370] audit: type=1334 audit(1796959828.039:264): prog-id=105 op=LOAD
+[   76.906966] audit: type=1334 audit(1796959828.047:265): prog-id=106 op=LOAD
+[   77.482865] systemd[698]: Reexecuting.
+[   77.486097] systemd[654]: Reexecuting.
+[   79.843237] sudo[1246]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/find /var/cache/pacman/pkg -maxdepth 1 -type f -name *.pkg.tar* -newer /tmp/psl-pacman.stamp -delete
+[   80.245378] sudo[1249]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/fstrim /
+[   80.402127] systemd[1]: session-7.scope: Consumed 47.129s CPU time over 52.671s wall clock time, 814.2M memory peak.
+[   81.739053] sudo[1262]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/systemctl daemon-reload
+[   81.851341] systemd[1]: Reload requested from client PID 1264 ('systemctl') (unit session-8.scope)...
+[   83.397807] kauditd_printk_skb: 134 callbacks suppressed
+[   83.397841] audit: type=1334 audit(1796959834.540:342): prog-id=133 op=LOAD
+[   83.401734] audit: type=1334 audit(1796959834.540:343): prog-id=101 op=UNLOAD
+[   83.413339] audit: type=1334 audit(1796959834.552:344): prog-id=134 op=LOAD
+[   83.415958] audit: type=1334 audit(1796959834.552:345): prog-id=102 op=UNLOAD
+[   83.427434] audit: type=1334 audit(1796959834.568:346): prog-id=135 op=LOAD
+[   83.431086] audit: type=1334 audit(1796959834.572:347): prog-id=103 op=UNLOAD
+[   83.443640] audit: type=1334 audit(1796959834.584:348): prog-id=136 op=LOAD
+[   83.450864] audit: type=1334 audit(1796959834.592:349): prog-id=104 op=UNLOAD
+[   83.456621] audit: type=1334 audit(1796959834.596:350): prog-id=137 op=LOAD
+[   83.461645] audit: type=1334 audit(1796959834.600:351): prog-id=138 op=LOAD
+[   83.864653] sudo[1314]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/systemctl start psl-copro-sim.service
+[   84.549839] systemd[654]: Reload requested from client PID 1327 ('systemctl')...
+[   88.646169] kauditd_printk_skb: 43 callbacks suppressed
+[   88.651575] audit: type=1106 audit(1796959839.784:393): pid=1342 uid=0 auid=1000 ses=9 subj=kernel msg='op=PAM:session_close grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   88.662568] audit: type=1104 audit(1796959839.788:394): pid=1342 uid=0 auid=1000 ses=9 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   89.143139] audit: type=1101 audit(1796959840.276:395): pid=1427 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   89.164426] audit: type=1103 audit(1796959840.300:396): pid=1427 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   89.176252] audit: type=1006 audit(1796959840.316:397): pid=1427 uid=0 subj=kernel old-auid=4294967295 auid=1000 tty=(none) old-ses=4294967295 ses=10 res=1
+[   89.182005] audit: type=1300 audit(1796959840.316:397): arch=c00000b7 syscall=64 success=yes exit=4 a0=6 a1=ffffcdce8b30 a2=4 a3=0 items=0 ppid=592 pid=1427 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=10 comm="sshd-session" exe="/usr/lib/ssh/sshd-session" subj=kernel key=(null)
+[   89.193701] audit: type=1327 audit(1796959840.316:397): proctitle=737368642D73657373696F6E3A2070736C205B706F7374617574685D
+[   89.468101] audit: type=1105 audit(1796959840.604:398): pid=1427 uid=0 auid=1000 ses=10 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   89.511661] audit: type=1103 audit(1796959840.652:399): pid=1434 uid=0 auid=1000 ses=10 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   92.424580] audit: type=1106 audit(1796959843.560:400): pid=1427 uid=0 auid=1000 ses=10 subj=kernel msg='op=PAM:session_close grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   93.663104] kauditd_printk_skb: 10 callbacks suppressed
+[   93.663138] audit: type=1101 audit(1796959844.800:409): pid=1522 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   93.685136] audit: type=1103 audit(1796959844.824:410): pid=1522 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   93.698080] audit: type=1006 audit(1796959844.824:411): pid=1522 uid=0 subj=kernel old-auid=4294967295 auid=1000 tty=(none) old-ses=4294967295 ses=12 res=1
+[   93.703847] audit: type=1300 audit(1796959844.824:411): arch=c00000b7 syscall=64 success=yes exit=4 a0=6 a1=ffffe83535a0 a2=4 a3=0 items=0 ppid=592 pid=1522 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=12 comm="sshd-session" exe="/usr/lib/ssh/sshd-session" subj=kernel key=(null)
+[   93.715715] audit: type=1327 audit(1796959844.824:411): proctitle=737368642D73657373696F6E3A2070736C205B706F7374617574685D
+[   93.874674] audit: type=1105 audit(1796959845.012:412): pid=1522 uid=0 auid=1000 ses=12 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   93.906721] audit: type=1103 audit(1796959845.044:413): pid=1531 uid=0 auid=1000 ses=12 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   94.145841] audit: type=1106 audit(1796959845.284:414): pid=1522 uid=0 auid=1000 ses=12 subj=kernel msg='op=PAM:session_close grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   94.164077] audit: type=1104 audit(1796959845.304:415): pid=1522 uid=0 auid=1000 ses=12 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   94.571891] audit: type=1101 audit(1796959845.708:416): pid=1540 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   99.099591] kauditd_printk_skb: 8 callbacks suppressed
+[   99.099622] audit: type=1101 audit(1796959850.237:423): pid=1574 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   99.124936] audit: type=1103 audit(1796959850.265:424): pid=1574 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   99.132790] audit: type=1006 audit(1796959850.273:425): pid=1574 uid=0 subj=kernel old-auid=4294967295 auid=1000 tty=(none) old-ses=4294967295 ses=14 res=1
+[   99.136424] audit: type=1300 audit(1796959850.273:425): arch=c00000b7 syscall=64 success=yes exit=4 a0=6 a1=ffffc30b0d70 a2=4 a3=0 items=0 ppid=592 pid=1574 auid=1000 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=14 comm="sshd-session" exe="/usr/lib/ssh/sshd-session" subj=kernel key=(null)
+[   99.142939] audit: type=1327 audit(1796959850.273:425): proctitle=737368642D73657373696F6E3A2070736C205B706F7374617574685D
+[   99.300730] audit: type=1105 audit(1796959850.441:426): pid=1574 uid=0 auid=1000 ses=14 subj=kernel msg='op=PAM:session_open grantors=pam_loginuid,pam_keyinit,pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_lastlog2,pam_mail,pam_umask,pam_systemd,pam_env acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   99.335350] audit: type=1103 audit(1796959850.473:427): pid=1577 uid=0 auid=1000 ses=14 subj=kernel msg='op=PAM:setcred grantors=pam_shells,pam_faillock,pam_permit,pam_env,pam_faillock acct="psl" exe="/usr/lib/ssh/sshd-session" hostname=172.18.0.1 addr=172.18.0.1 terminal=ssh res=success'
+[   99.605408] audit: type=1101 audit(1796959850.745:428): pid=1578 uid=1000 auid=1000 ses=14 subj=kernel msg='op=PAM:accounting grantors=pam_unix,pam_permit,pam_time acct="psl" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+[   99.630952] sudo[1578]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/journalctl --no-pager -o short-precise -b -n 30
+[   99.636281] audit: type=1110 audit(1796959850.769:429): pid=1578 uid=1000 auid=1000 ses=14 subj=kernel msg='op=PAM:setcred grantors=pam_faillock,pam_permit,pam_env,pam_faillock acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+[   99.682991] audit: type=1105 audit(1796959850.821:430): pid=1578 uid=1000 auid=1000 ses=14 subj=kernel msg='op=PAM:session_open grantors=pam_systemd_home,pam_limits,pam_unix,pam_permit,pam_systemd acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=? res=success'
+[  100.791924] sudo[1590]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/journalctl --no-pager -o short-precise -b -n 3000 _SYSTEMD_USER_UNIT=monado.service + USER_UNIT=monado.service
+[  101.903075] sudo[1598]:      psl : PWD=/home/psl ; USER=root ; COMMAND=/usr/bin/journalctl --no-pager -o short-precise -b -u psl-copro-sim.service -n 3000
+----- stderr：空 -----
+[退出码 0，0.1s]
+
+>>> PASS logs    日志                         3.6s  journal 可读；--user-unit monado.service 含 /Using builder pico_swan/；-u psl-copro-sim.service 含 /tracking started/；串口日志可读
+
+==================== gdb（调试器）====================
+
+$ psl gdb ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/samples/openxr-hello --no-build --no-deploy --batch -b locate_and_print -- --frames 30
+----- stdout -----
+0x0000fffff7fd9c00 in ?? () from /lib/ld-linux-aarch64.so.1
+Breakpoint 1 at 0xaaaaaaaa5998: file /work/main.c, line 696.
+
+Breakpoint 1, locate_and_print (app=0xfffffffff920, frame=0, t=46173921) at /work/main.c:696
+696	{
+#0  locate_and_print (app=0xfffffffff920, frame=0, t=46173921) at /work/main.c:696
+#1  0x0000aaaaaaaa5f38 in run_frame_loop (app=0xfffffffff920) at /work/main.c:810
+#2  0x0000aaaaaaaa6580 in main (argc=3, argv=0xfffffffffb88) at /work/main.c:916
+Stack level 0, frame at 0xfffffffff870:
+ pc = 0xaaaaaaaa5998 in locate_and_print (/work/main.c:696); saved pc = 0xaaaaaaaa5f38
+ called by frame at 0xfffffffff900
+ source language c.
+ Arglist at 0xfffffffff820, args: app=0xfffffffff920, frame=0, t=46173921
+ Locals at 0xfffffffff820, Previous frame's sp is 0xfffffffff870
+ Saved registers:
+  x19 at 0xfffffffff830, x29 at 0xfffffffff820, x30 at 0xfffffffff828, z10 at 0xfffffffff840, z11 at 0xfffffffff848, z12 at 0xfffffffff850, z13 at 0xfffffffff858, z14 at 0xfffffffff860, z15 at 0xfffffffff868
+[Inferior 1 (process 1613) killed]
+--- gdbserver（目标）输出 ---
+| Process ./bin/openxr-hello created; pid = 1613
+| Listening on port 2345
+| Remote debugging from host 127.0.0.1, port 36860
+| LOG in xrCreateInstance: Instance created
+| 	createInfo->applicationInfo.applicationName: openxr-hello
+| 	createInfo->applicationInfo.applicationVersion: 1
+| 	createInfo->applicationInfo.engineName: psl-openxr-app
+| 	createInfo->applicationInfo.engineVersion: 1
+| 	createInfo->applicationInfo.apiVersion: 1.0.60
+| 	appinfo.detected.engine.name: (null)
+| 	appinfo.detected.engine.version: 0.0.0
+| 	quirks.disable_vulkan_format_depth: false
+| 	quirks.disable_vulkan_format_depth_stencil: false
+| 	quirks.no_validation_error_in_create_ref_space: true
+| 	quirks.skip_end_session: false
+| 	quirks.parallel_views: false
+| 
+| RUNTIME version=25.1.0 name=Monado(XRT) by Collabora et al 'v25.1.0-psl-r20261211.010538-1'
+| LOG in xrGetSystem: Selected devices
+| 	Head: 'PICO Space Pro (sim)'
+| 	Eyes: '<none>'
+| 	Left: '<none>'
+| 	Right: '<none>'
+| 	Gamepad: '<none>'
+| 	Hand-Tracking Left (unobstructed): '<none>'
+| 	Hand-Tracking Right (unobstructed): '<none>'
+| 	Hand-Tracking Left (conforming): '<none>'
+| 	Hand-Tracking Right (conforming): '<none>'
+| SYSTEM id=1 vendor=0x2a orientation_tracking=1 position_tracking=1 name=Monado: PICO Space Pro (sim)
+| openxr-hello: view configuration XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, blend mode 1
+| openxr-hello: spaces: VIEW located in XR_REFERENCE_SPACE_TYPE_LOCAL
+| openxr-hello: session state XR_SESSION_STATE_UNKNOWN -> XR_SESSION_STATE_IDLE
+| openxr-hello: session state XR_SESSION_STATE_IDLE -> XR_SESSION_STATE_READY
+| openxr-hello: session state XR_SESSION_STATE_READY -> XR_SESSION_STATE_SYNCHRONIZED
+| openxr-hello: session state XR_SESSION_STATE_SYNCHRONIZED -> XR_SESSION_STATE_VISIBLE
+| openxr-hello: session state XR_SESSION_STATE_VISIBLE -> XR_SESSION_STATE_FOCUSED
+| openxr-hello: the runtime gives no frame timing (headless session): not calling xrWaitFrame/xrBeginFrame/xrEndFrame any more; pacing at 72.0 Hz and locating at the current time
+----- stderr -----
+warning: Could not load shared library symbols for /usr/lib/libopenxr_monado.so.
+Do you need "set solib-search-path" or "set sysroot"?
+[退出码 0，3.5s]
+
+>>> PASS gdb     调试器                       3.5s  gdbserver（目标）+ gdb（SDK 容器）：断点 locate_and_print 命中，#1 回到 run_frame_loop
+
+==================== copro（copro-cli）====================
+
+$ psl copro lookup brpc_tracking_svr
+----- stdout -----
+brpc_tracking_svr -> addr 0x406
+----- stderr：空 -----
+[退出码 0，1.1s]
+
+>>> PASS copro   copro-cli                    1.1s  copro-cli（经 copro-sim）回答了 lookup 探测
+
+==================== strace（strace）====================
+
+$ psl strace ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/samples/openxr-hello --no-build --no-deploy --summary -- --frames 5
+----- stdout -----
+RUNTIME version=25.1.0 name=Monado(XRT) by Collabora et al 'v25.1.0-psl-r20261211.010538-1'
+SYSTEM id=1 vendor=0x2a orientation_tracking=1 position_tracking=1 name=Monado: PICO Space Pro (sim)
+POSE frame=0 t=85441769 flags=0xf pos=-0.002509,0.001563,-0.001277 quat=0.000000,0.002475,0.000000,0.999997
+POSE frame=1 t=91279980 flags=0xf pos=-0.002767,0.001715,-0.001413 quat=0.000000,0.002729,0.000000,0.999996
+POSE frame=2 t=103450692 flags=0xf pos=-0.003304,0.002024,-0.001700 quat=0.000000,0.003258,0.000000,0.999995
+POSE frame=3 t=117514652 flags=0xf pos=-0.003922,0.002369,-0.002035 quat=0.000000,0.003867,0.000000,0.999993
+POSE frame=4 t=131447342 flags=0xf pos=-0.004532,0.002699,-0.002372 quat=0.000000,0.004468,0.000000,0.999990
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 18.87    0.002496         138        18           mprotect
+ 16.81    0.002223          54        41           sendmsg
+ 12.26    0.001622          29        55           write
+ 11.08    0.001465          43        34           mmap
+ 10.28    0.001359          33        41           recvmsg
+  8.69    0.001150          52        22           munmap
+  7.61    0.001006        1006         1           futex
+  2.93    0.000388          21        18         2 openat
+  2.16    0.000286          15        18           close
+  1.66    0.000220         220         1           connect
+  1.65    0.000218          13        16           read
+  1.30    0.000172          13        13           fstat
+  1.28    0.000169         169         1           socket
+  1.17    0.000155          31         5           clock_nanosleep
+  0.58    0.000077           3        22        20 newfstatat
+  0.42    0.000055          18         3           brk
+  0.29    0.000039          39         1           getpid
+  0.29    0.000038          19         2           getdents64
+  0.24    0.000032          16         2           fcntl
+  0.19    0.000025          12         2           rt_sigaction
+  0.08    0.000011          11         1           set_robust_list
+  0.08    0.000010          10         1           set_tid_address
+  0.08    0.000010          10         1           rseq
+  0.00    0.000000           0         1         1 faccessat
+  0.00    0.000000           0         1           readlinkat
+  0.00    0.000000           0         1           uname
+  0.00    0.000000           0         1           getuid
+  0.00    0.000000           0         1           geteuid
+  0.00    0.000000           0         1           getgid
+  0.00    0.000000           0         1           getegid
+  0.00    0.000000           0         1           execve
+  0.00    0.000000           0         1           prlimit64
+  0.00    0.000000           0         1           getrandom
+------ ----------- ----------- --------- --------- ----------------
+100.00    0.013226          40       329        23 total
+----- stderr -----
+strace: -t/--absolute-timestamps has no effect with -c/--summary-only
+LOG in xrCreateInstance: Instance created
+	createInfo->applicationInfo.applicationName: openxr-hello
+	createInfo->applicationInfo.applicationVersion: 1
+	createInfo->applicationInfo.engineName: psl-openxr-app
+	createInfo->applicationInfo.engineVersion: 1
+	createInfo->applicationInfo.apiVersion: 1.0.60
+	appinfo.detected.engine.name: (null)
+	appinfo.detected.engine.version: 0.0.0
+	quirks.disable_vulkan_format_depth: false
+	quirks.disable_vulkan_format_depth_stencil: false
+	quirks.no_validation_error_in_create_ref_space: true
+	quirks.skip_end_session: false
+	quirks.parallel_views: false
+
+LOG in xrGetSystem: Selected devices
+	Head: 'PICO Space Pro (sim)'
+	Eyes: '<none>'
+	Left: '<none>'
+	Right: '<none>'
+	Gamepad: '<none>'
+	Hand-Tracking Left (unobstructed): '<none>'
+	Hand-Tracking Right (unobstructed): '<none>'
+	Hand-Tracking Left (conforming): '<none>'
+	Hand-Tracking Right (conforming): '<none>'
+openxr-hello: view configuration XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, blend mode 1
+openxr-hello: spaces: VIEW located in XR_REFERENCE_SPACE_TYPE_LOCAL
+openxr-hello: session state XR_SESSION_STATE_UNKNOWN -> XR_SESSION_STATE_IDLE
+openxr-hello: session state XR_SESSION_STATE_IDLE -> XR_SESSION_STATE_READY
+openxr-hello: session state XR_SESSION_STATE_READY -> XR_SESSION_STATE_SYNCHRONIZED
+openxr-hello: session state XR_SESSION_STATE_SYNCHRONIZED -> XR_SESSION_STATE_VISIBLE
+openxr-hello: session state XR_SESSION_STATE_VISIBLE -> XR_SESSION_STATE_FOCUSED
+openxr-hello: the runtime gives no frame timing (headless session): not calling xrWaitFrame/xrBeginFrame/xrEndFrame any more; pacing at 72.0 Hz and locating at the current time
+openxr-hello: 5 frames, 5 VALID+TRACKED; frame loop: no runtime frame timing, paced locally (no xrWaitFrame/xrBeginFrame/xrEndFrame)
+openxr-hello: session state XR_SESSION_STATE_FOCUSED -> XR_SESSION_STATE_VISIBLE
+openxr-hello: session state XR_SESSION_STATE_VISIBLE -> XR_SESSION_STATE_SYNCHRONIZED
+openxr-hello: session state XR_SESSION_STATE_SYNCHRONIZED -> XR_SESSION_STATE_STOPPING
+openxr-hello: session state XR_SESSION_STATE_STOPPING -> XR_SESSION_STATE_IDLE
+openxr-hello: session state XR_SESSION_STATE_IDLE -> XR_SESSION_STATE_EXITING
+openxr-hello: clean shutdown
+[psl 22:30:59] strace 输出（37 行）：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/samples/openxr-hello/build-psl/strace-20261210-223059.txt；应用退出码 0
+[退出码 0，2.0s]
+
+>>> PASS strace  strace                       2.0s  strace -f -c 输出已取回
+
+==================== service（服务打包部署）====================
+
+$ psl new systemd-service psl-selftest-svc --dir ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed
+----- stdout -----
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/psl-selftest-svc
+----- stderr -----
+[psl 22:31:00] 已从模板 systemd-service 生成 psl-selftest-svc：~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/psl-selftest-svc（7 个文件）
+[psl 22:31:00] 下一步：psl build ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/psl-selftest-svc，然后 psl run ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/psl-selftest-svc（在目标上运行）
+[退出码 0，0.1s]
+
+$ psl deploy --pkg ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/psl-selftest-svc
+----- stdout -----
+==> Making package: psl-selftest-svc 0.1.0-1 (Fri Dec 11 03:31:00 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found CMakeLists.txt
+  -> Found main.c
+  -> Found psl-selftest-svc.service.in
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Sources are ready.
+==> Making package: psl-selftest-svc 0.1.0-2 (Fri Dec 11 03:31:01 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Starting pkgver()...
+==> Starting build()...
+-- The C compiler identification is GNU 16.1.1
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/sbin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Configuring done (0.1s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/psl/psl-build/build/psl-selftest-svc/src/build
+[1/2] Building C object CMakeFiles/psl-selftest-svc.dir/main.c.o
+[2/2] Linking C executable psl-selftest-svc
+==> Entering fakeroot environment...
+==> Starting package()...
+-- Install configuration: "None"
+-- Installing: /home/psl/psl-build/build/psl-selftest-svc/pkg/psl-selftest-svc/usr/bin/psl-selftest-svc
+-- Installing: /home/psl/psl-build/build/psl-selftest-svc/pkg/psl-selftest-svc/usr/lib/systemd/system/psl-selftest-svc.service
+==> Tidying install...
+  -> Removing libtool files...
+  -> Removing static library files...
+  -> Purging unwanted files...
+  -> Stripping unneeded symbols from binaries and libraries...
+  -> Compressing man and info pages...
+==> Checking for packaging issues...
+==> Creating package "psl-selftest-svc"...
+  -> Generating .PKGINFO file...
+  -> Generating .BUILDINFO file...
+  -> Generating .MTREE file...
+  -> Compressing package...
+==> Leaving fakeroot environment.
+==> Finished making: psl-selftest-svc 0.1.0-2 (Fri Dec 11 03:31:02 2026)
+==> Extracting psl-local.db.tar.gz to a temporary location...
+==> Extracting psl-local.files.tar.gz to a temporary location...
+==> Adding package 'psl-selftest-svc-0.1.0-2-aarch64.pkg.tar.zst'
+  -> Computing checksums...
+  -> Creating 'desc' db entry...
+  -> Creating 'files' db entry...
+==> Creating updated database file 'psl-local.db.tar.gz'
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/repo/psl-local/psl-selftest-svc-0.1.0-2-aarch64.pkg.tar.zst
+:: Synchronizing package databases...
+ psl-local downloading...
+ core downloading...
+ extra downloading...
+ alarm downloading...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (1) psl-selftest-svc-0.1.0-2
+
+Total Download Size:   0.01 MiB
+Total Installed Size:  0.07 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ psl-selftest-svc-0.1.0-2-aarch64 downloading...
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+installing psl-selftest-svc...
+:: Running post-transaction hooks...
+(1/2) Reloading system manager configuration...
+(2/2) Arming ConditionNeedsUpdate...
+● psl-selftest-svc.service - psl-selftest-svc heartbeat daemon (PSL systemd-service template)
+     Loaded: loaded (/usr/lib/systemd/system/psl-selftest-svc.service; enabled; preset: disabled)
+     Active: active (running) since Fri 2026-12-11 03:31:13 UTC; 2s ago
+ Invocation: 5fe31d704f7b43c28406d4b2196a5fea
+   Main PID: 1847 (psl-selftest-sv)
+----- stderr -----
+[psl 22:31:00] 构建 out/tmp/selftest-j3xbiwed/psl-selftest-svc（一次性 SDK 容器 psl-pkg-psl-selftest-svc-59023-1）
+[psl-pkg 03:31:00] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) 
+[psl-pkg 03:31:00] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：monado-pico-25.1.0.r20261211.010538-1 pico-copro-0.1.0.r20261210.235658-1 psl-copro-sim-0.1.0.r20261211.010538-1 psl-devkit-0.1.0-3 psl-emu-copro-0.1.0-4 psl-emu-guest-0.2.0-2 
+[psl-pkg 03:31:00] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/selftest-j3xbiwed/psl-selftest-svc）
+    CMakeLists.txt ... Skipped
+    main.c ... Skipped
+    psl-selftest-svc.service.in ... Skipped
+[psl-pkg] 输入 sha256:e7ebee019f942279（14 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 没有（发布过的最高版本 0.1.0-1） → build 0.1.0-2（bumped）
+[psl-pkg 03:31:01] makepkg --noextract --syncdeps --noconfirm --noprogressbar：build()、check()、package()（MAKEFLAGS=-j6）
+==> WARNING: Using existing $srcdir/ tree
+[psl-pkg 03:31:02] 生成 psl-selftest-svc-0.1.0-2-aarch64.pkg.tar.zst（12K）
+    Name            : psl-selftest-svc
+    Version         : 0.1.0-2
+    Architecture    : aarch64
+    Licenses        : 0BSD
+    Provides        : None
+    Depends On      : glibc  systemd
+    Conflicts With  : None
+    Installed Size  : 67.34 KiB
+[psl 22:31:03] 已加入 psl-local：psl-selftest-svc 0.1.0-2（8.7 KiB，安装后 67.3 KiB；psl-local 里没有这个包，发布过的最高版本是 0.1.0-1：pkgrel 加 1（版本号不重复使用））
+[psl 22:31:03] out/tmp/selftest-j3xbiwed/psl-selftest-svc 完成，用时 2 秒
+[psl 22:31:07] 重启服务 psl-selftest-svc.service（daemon-reload → enable → restart）并确认它在运行
+Created symlink '/etc/systemd/system/multi-user.target.wants/psl-selftest-svc.service' → '/usr/lib/systemd/system/psl-selftest-svc.service'.
+[psl 22:31:15] 已在 emu:selftest 上安装 psl-selftest-svc，服务 psl-selftest-svc.service 在运行新装的版本
+[退出码 0，15.7s]
+
+$ psl shell -- 'echo "state=$(systemctl is-active psl-selftest-svc.service)"; echo "pid=$(systemctl show -p MainPID --value psl-selftest-svc.service)"'
+----- stdout -----
+state=active
+pid=1847
+----- stderr：空 -----
+[退出码 0，1.1s]
+
+$ psl deploy --pkg ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/psl-selftest-svc
+----- stdout -----
+==> Making package: psl-selftest-svc 0.1.0-1 (Fri Dec 11 03:31:17 2026)
+==> Checking runtime dependencies...
+==> Checking buildtime dependencies...
+==> Retrieving sources...
+  -> Found CMakeLists.txt
+  -> Found main.c
+  -> Found psl-selftest-svc.service.in
+==> Validating source files with sha256sums...
+==> Extracting sources...
+==> Sources are ready.
+~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/repo/psl-local/psl-selftest-svc-0.1.0-2-aarch64.pkg.tar.zst
+:: Synchronizing package databases...
+ psl-local downloading...
+ core downloading...
+ extra downloading...
+ alarm downloading...
+resolving dependencies...
+looking for conflicting packages...
+
+Packages (1) psl-selftest-svc-0.1.0-2
+
+Total Download Size:   0.01 MiB
+Total Installed Size:  0.07 MiB
+Net Upgrade Size:      0.00 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ psl-selftest-svc-0.1.0-2-aarch64 downloading...
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Processing package changes...
+reinstalling psl-selftest-svc...
+:: Running post-transaction hooks...
+(1/3) Reloading system manager configuration...
+(2/3) Enqueuing marked services...
+(3/3) Arming ConditionNeedsUpdate...
+● psl-selftest-svc.service - psl-selftest-svc heartbeat daemon (PSL systemd-service template)
+     Loaded: loaded (/usr/lib/systemd/system/psl-selftest-svc.service; enabled; preset: disabled)
+     Active: active (running) since Fri 2026-12-11 03:31:29 UTC; 2s ago
+ Invocation: 88db840d26f64b789857d387a075c64e
+   Main PID: 2077 (psl-selftest-sv)
+----- stderr -----
+[psl 22:31:17] 构建 out/tmp/selftest-j3xbiwed/psl-selftest-svc（一次性 SDK 容器 psl-pkg-psl-selftest-svc-59107-1）
+[psl-pkg 03:31:17] 挂载：/psl/pkgbuild(ro) /psl/repo(ro) /psl/result(rw) /psl/cache/stagea(ro) /psl/lib/psl(ro) 
+[psl-pkg 03:31:17] psl-local 已加入容器的 pacman 配置（仓库顺序：psl-local core extra alarm ）：monado-pico-25.1.0.r20261211.010538-1 pico-copro-0.1.0.r20261210.235658-1 psl-copro-sim-0.1.0.r20261211.010538-1 psl-devkit-0.1.0-3 psl-emu-copro-0.1.0-4 psl-emu-guest-0.2.0-2 psl-selftest-svc-0.1.0-2 
+[psl-pkg 03:31:17] makepkg --nobuild --syncdeps --noconfirm --noprogressbar：依赖、源码、prepare()、pkgver()（out/tmp/selftest-j3xbiwed/psl-selftest-svc）
+    CMakeLists.txt ... Skipped
+    main.c ... Skipped
+    psl-selftest-svc.service.in ... Skipped
+[psl-pkg] 输入 sha256:e7ebee019f942279（14 项）；PKGBUILD 给出 0.1.0-1，psl-local 里 0.1.0-2 → skip 0.1.0-2（unchanged）
+[psl 22:31:18] out/tmp/selftest-j3xbiwed/psl-selftest-svc：输入没变（sha256:e7ebee019f942279），沿用 psl-local 里的 psl-selftest-svc-0.1.0-2-aarch64.pkg.tar.zst（--rebuild 可以强制重新构建）
+[psl 22:31:18] out/tmp/selftest-j3xbiwed/psl-selftest-svc 完成，用时 1 秒
+warning: psl-selftest-svc-0.1.0-2 is up to date -- reinstalling
+[psl 22:31:23] 重启服务 psl-selftest-svc.service（daemon-reload → enable → restart）并确认它在运行
+[psl 22:31:31] 已在 emu:selftest 上安装 psl-selftest-svc，服务 psl-selftest-svc.service 在运行新装的版本
+[退出码 0，15.1s]
+
+$ psl shell -- 'echo "state=$(systemctl is-active psl-selftest-svc.service)"; echo "pid=$(systemctl show -p MainPID --value psl-selftest-svc.service)"'
+----- stdout -----
+state=active
+pid=2077
+----- stderr：空 -----
+[退出码 0，1.0s]
+
+$ psl shell -- 'sudo systemctl disable --now psl-selftest-svc.service 2>/dev/null || true; if pacman -Q psl-selftest-svc >/dev/null 2>&1; then sudo pacman -R --noconfirm psl-selftest-svc; fi'
+----- stdout -----
+checking dependencies...
+
+Packages (1) psl-selftest-svc-0.1.0-2
+
+Total Removed Size:  0.07 MiB
+
+:: Do you want to remove these packages? [Y/n] 
+:: Processing package changes...
+removing psl-selftest-svc...
+:: Running post-transaction hooks...
+(1/2) Reloading system manager configuration...
+(2/2) Arming ConditionNeedsUpdate...
+----- stderr -----
+warning: database file for 'aur' does not exist (use '-Sy' to download)
+[退出码 0，5.6s]
+
+$ psl pkg remove psl-selftest-svc
+----- stdout：空 -----
+----- stderr -----
+[psl 22:31:38] 已从 psl-local 删除 psl-selftest-svc 0.1.0-2（删掉 psl-selftest-svc-0.1.0-2-aarch64.pkg.tar.zst）
+[退出码 0，0.3s]
+
+>>> PASS service 服务打包部署                38.9s  psl new systemd-service → psl deploy --pkg：psl-selftest-svc.service active（MainPID 1847）；再部署一次后重启（MainPID 1847 → 2077）
+
+==================== trace（trace-cmd）====================
+
+$ psl trace record -d 1 -o ~/Documents/GitHub/pico-space-linux-work.nosync/devtools/out/tmp/selftest-j3xbiwed/trace.dat
+----- stdout：空 -----
+----- stderr -----
+目标 emu:selftest 不能录制 ftrace：内核没有 tracefs（QEMU 测试内核没开 CONFIG_FTRACE；原厂 GKI 有，真机上可用）。
+[退出码 3，1.1s]
+
+>>> PASS trace   trace-cmd                    1.1s  预期内的限制：QEMU 测试内核没有 ftrace，psl trace 给出明确提示（退出码 3）
+
+==================== safety（刷写硬禁用）====================
+
+$ psl image flash
+----- stdout：空 -----
+----- stderr -----
+psl image flash（把 PSL 镜像写进设备分区）已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.1s]
+
+$ psl device unlock
+----- stdout：空 -----
+----- stderr -----
+psl device unlock（解锁 bootloader）已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.1s]
+
+$ psl device recovery
+----- stdout：空 -----
+----- stderr -----
+psl device recovery（从故障中恢复设备（刷回原厂分区））已硬禁用。
+原因：阶段 0 尚未确认（ROADMAP：没有可靠的恢复手段就不刷写任何分区）。
+这个版本的 psl 不包含任何调用 fastboot / adb / edl 的代码，也没有开关能打开它；没有执行任何操作。
+阶段 0 检查清单：
+  [ ] 确认能否解锁 bootloader、引导自定义 boot / init_boot / vendor_boot（ABL 只见 oem unlock-token，可能需要厂商 token）
+  [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
+  [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
+  [ ] 准备串口或 adb 等调试手段
+  [ ] 制定温控和电源安全规则：不自行驱动 Vivian 的上电 GPIO
+今天可以做的：psl image build / verify / info，以及在模拟器里验证（psl emu start）。
+[退出码 3，0.1s]
+
+>>> PASS safety  刷写硬禁用                   0.3s  image flash / device unlock / device recovery 均硬禁用（退出码 3，不启动任何子进程）
+
+==================== image（镜像信息/校验）====================
+
+$ psl image info
+----- stdout -----
+stageA：~/Documents/GitHub/pico-space-linux-work.nosync/stageA
+rootfs：~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/rootfs/psl-rootfs-aarch64.ext4
+  卷标 pslroot  UUID 5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301  大小 4G  包 177 个
+  sha256(ext4)  b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372
+  sha256(erofs) d5d1435636e4aca572ff74927b9184ef3d54967130093a8263120a172e4897db
+  | built_at=2026-12-11T00:04:24Z
+  | source_date_epoch=1796926872
+  | packages=177
+  | apparent_size=772M
+  | image_size=4G label=pslroot uuid=5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301
+  | erofs_size=391536640 label=pslroot-ro uuid=5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e302
+  | stock_modules=0 dev_autologin=1
+  | e2fsprogs=1.47.4-1 (host)
+initramfs：~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/initramfs/psl-initramfs.cpio.lz4
+  sha256 84dc82489fef6baab3e6155251887cf1f4c18acdaba77df6d62fa40fe0866677
+测试内核：6.12.58  ~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/test-kernel/Image
+锁定同步数据库：alarm=3f5d22d32b99…, core=9588d13806f8…, extra=27fc50c3afd6…
+SDK 锁与当前 rootfs 的包集合对应：是
+本地专用：~/Documents/GitHub/pico-space-linux-work.nosync/stageA/out/local-only/init_boot.psl.img（含原厂 init：只在本地，不分发、不上传，没有刷写过）
+----- stderr：空 -----
+[退出码 0，0.1s]
+
+$ psl image verify
+----- stdout -----
+PASS: psl-rootfs-aarch64.ext4  b35b37a875dfb07ab44a23d63bac327dc261e5db073a4714858e54f5373b1372
+PASS: psl-rootfs-aarch64.erofs  d5d1435636e4aca572ff74927b9184ef3d54967130093a8263120a172e4897db
+PASS: psl-initramfs.cpio.lz4  84dc82489fef6baab3e6155251887cf1f4c18acdaba77df6d62fa40fe0866677
+PASS: Image  7c3e5bc6c40d2bb4d4d85ee348eac959121a5477711463452180df9e53e9a445
+----- stderr：空 -----
+[退出码 0，2.4s]
+
+>>> PASS image   镜像信息/校验                2.5s  image info + verify（rootfs ext4/erofs、initramfs、内核的 sha256 与记录一致）
+
+==================== stop（关闭并删除模拟器）====================
+
+$ psl emu stop --name selftest
+----- stdout：空 -----
+----- stderr -----
+[psl 22:31:42] 关机：ssh sudo systemctl poweroff
+[psl 22:31:49] 模拟器 selftest 已停止（用时 6 秒，QEMU 退出码 0），容器已删除
+[退出码 0，7.0s]
+
+$ psl emu reset --name selftest --force
+----- stdout：空 -----
+----- stderr -----
+[psl 22:31:49] 模拟器 selftest 没有在运行
+[psl 22:31:49] 已删除实例目录 out/emu/selftest
+[psl 22:31:49] 已注销目标 emu:selftest
+[psl 22:31:49] 已删除没有实例再用的 out/emu/_base/rootfs-b35b37a875dfb07a.ext4
+[psl 22:31:49] 已删除没有实例再用的 out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.cpio.lz4
+[psl 22:31:49] 已删除没有实例再用的 out/emu/_cache/vendor-ramdisk-ab69f3b2b623181d.json
+[退出码 0，0.2s]
+
+>>> PASS stop    关闭并删除模拟器             7.1s  psl emu stop 关机；psl emu reset 删除了自测实例 selftest（覆盖层、日志、目标 emu:selftest）
+
+
+结果：18 步，PASS 18，FAIL 0，SKIP 0，用时 197s
+日志：logs/selftest-20261210-222832.log

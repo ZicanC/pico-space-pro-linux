@@ -27,7 +27,7 @@ import qtestlib as ql  # noqa: E402
 
 ql.ensure_container(__file__)
 
-OUT = "/stageb/out/p1-dm-services"
+OUT = "/stageb/out/p3/a/qtest"   # P3 qtest owner ref-a (was out/p1-dm-services)
 TBL = 0x213C00000
 BUF = 0x213C02000
 LQ_ID = 0x22231308

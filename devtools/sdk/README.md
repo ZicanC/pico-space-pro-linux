@@ -103,7 +103,7 @@ psl sdk clean [--dry-run]            删掉被顶替的 SDK 镜像和不再被�
   `clang --target=aarch64-unknown-linux-gnu --sysroot=$PSL_SYSROOT` + `-fuse-ld=lld`，`find_*` 只在 sysroot
   里找，pkg-config 用 `PKG_CONFIG_SYSROOT_DIR`/`PKG_CONFIG_LIBDIR` 指向 sysroot。`PSL_CLANG`/`PSL_CLANGXX`/`PSL_LD`
   可换编译器/链接器。`source env.sh` 会导出 CC/CXX/LDFLAGS/PKG_CONFIG_*/`CMAKE_TOOLCHAIN_FILE` 和
-  `$PSL_MESON_CROSS_ARGS`（Meson 常量文件放在 `$XDG_RUNTIME_DIR`，没有时用 `mktemp`）。`PSL_SYSROOT` 不能含空格
+  `$PSL_MESON_CROSS_ARGS`（Meson 常量文件放在 `$XDG_RUNTIME_DIR`，没有时放在 `${TMPDIR:-/tmp}/psl-sdk-<uid>`，同一个 sysroot 复用一个文件）。`PSL_SYSROOT` 不能含空格
   （env.sh 会拒绝）。sysroot 导出命令 `psl sdk sysroot --out DIR` 尚未实现。
   **macOS**：sysroot 必须放在**区分大小写**的卷上（磁盘工具建 “APFS（区分大小写）” 卷或磁盘映像）：默认 APFS 不区分
   大小写，linux-api-headers 里只差大小写的头文件（`xt_CONNMARK.h`/`xt_connmark.h` 等）会互相覆盖，sysroot 悄悄就坏了。
