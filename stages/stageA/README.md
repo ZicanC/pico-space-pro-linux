@@ -3,7 +3,6 @@
 > 状态：**只做了构建和验证，没有刷写任何东西，也没有真机**。结论来自原厂镜像的静态分析、arm64 容器和 QEMU。
 > 设计参照了 SteamFrameOS（Valve Steam Frame 的 SteamOS 恢复镜像分析，`~/Documents/GitHub/SteamFrameOS`）：
 > 那是一个基于 Arch、跑在高通 SM8650 上的独立 XR 系统，和 PSL 想做的最接近。参照的是做法，没有复制 Valve 的文件。
-> 本项目不是 PICO 官方项目，也没有官方支持。
 
 ## 1. 结论摘要
 

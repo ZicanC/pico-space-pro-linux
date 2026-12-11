@@ -34,7 +34,6 @@
 
 - 每一步都先保证能退回原厂系统。
 - 不发布原厂固件、密钥和专有代码。
-- 对外不称官方支持。
 
 ## 已完成：只读固件分析
 
@@ -55,7 +54,7 @@
 
 任一项不满足，就不进入真机实验。
 
-- [ ] 确认能否解锁 bootloader、引导自定义 boot / vendor_boot（向官方询问，或查找公开资料）。AVB 结构已确认锁定设备会拒绝任何自定义启动镜像；ABL 只见 `oem unlock-token` 类命令，未见标准 `flashing unlock`，解锁很可能需要厂商 token
+- [ ] 确认能否解锁 bootloader、引导自定义 boot / vendor_boot。AVB 结构已确认锁定设备会拒绝任何自定义启动镜像；ABL 只见 `oem unlock-token` 类命令，未见标准 `flashing unlock`，解锁很可能需要厂商 token
 - [ ] 确认恢复手段：A/B 回滚、fastboot、高通 EDL（9008），以及有没有可用的官方刷机包
 - [ ] 备份原厂分区的 hash 和必要镜像（只存本地）
 - [ ] 准备串口或 adb 等调试手段；`video=vfb`、`qcom_geni_serial` 等 cmdline 线索需要再查
@@ -122,11 +121,6 @@
 - [ ] 与 postmarketOS 等高通主线社区协作
 - [ ] 最终目标：Arch Linux ARM + 主线内核 + 自有 copro 驱动，不依赖 Android 二进制（GPU 固件这类 blob 除外）
 
-## 贯穿各阶段
-
-- [ ] 向 PICO 提交技术合作咨询，见 [docs/official/requests.md](docs/official/requests.md)
-- [ ] 提交 GPL 源码请求：高通侧内核及 `copro_*` 等模块、Vivian 的 Linux 内核、U-Boot、busybox
-
 ## 版本门槛
 
 | 版本 | 发布门槛 |
@@ -145,7 +139,7 @@ Alpha 只在实际验收通过后发布。
 
 | 风险 | 应对 |
 |---|---|
-| bootloader 无法解锁 | 只做静态研究和原厂系统内的验证，等官方答复 |
+| bootloader 无法解锁 | 只做静态研究和原厂系统内的验证 |
 | 没有可靠的恢复手段 | 不刷写任何分区 |
 | Vivian 上电时序错误损坏硬件 | 阶段 A 不自行驱动上电 GPIO，B7 需要资料确认 |
 | 原厂内核版本被锁死 | 尽快拿到 GPL 源码，自己编译同版本内核 |
@@ -158,4 +152,4 @@ Alpha 只在实际验收通过后发布。
 
 - 已完成：固件盘点、copro 架构；LiteRPC、virtio、PCIe / IPC、启动流程、LiteQueue 的协议还原（本地笔记，未发布）
 - 进行中：传感器服务
-- 等待外部：官方 GPL 源码和 bootloader 解锁的答复
+- 待确认：可用的内核源码和 bootloader 解锁方式

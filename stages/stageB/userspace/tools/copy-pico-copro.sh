@@ -45,7 +45,7 @@ for f in "${FILES[@]}"; do
 done
 {
   echo "# SOURCE.txt - provenance of userspace/pico-copro (stage B P1, key userspace)"
-  echo "# origin: WORK/pico-copro (WORK = $(basename "$PSL_WORK")), local research code, not a git checkout"
+  echo "# origin: WORK/pico-copro (WORK = $(basename "$PSL_WORK")), not a git checkout"
   echo "# copied: $(date -u +%FT%TZ) by userspace/tools/copy-pico-copro.sh"
   echo "# Byte-identical copies, kept UNMODIFIED as the P3 baseline. Fixes are separate patches in"
   echo "# ../pico-copro-patches/, applied at build time with PICO_PATCHES=1 (userspace/build.sh)."

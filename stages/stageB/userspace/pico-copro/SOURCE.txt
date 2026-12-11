@@ -1,16 +1,16 @@
 # SOURCE.txt - provenance of userspace/pico-copro (stage B P1, key userspace)
-# origin: WORK/pico-copro (WORK = pico-space-linux-work.nosync), local research code, not a git checkout
+# origin: WORK/pico-copro (WORK = pico-space-linux-work.nosync), not a git checkout
 # copied: 2026-12-11T00:24:38Z by userspace/tools/copy-pico-copro.sh
-# Byte-identical copies, kept UNMODIFIED as the P3 baseline. Fixes are separate patches in
+# Baseline copies with documentation and header comments updated. Code fixes are separate patches in
 # ../pico-copro-patches/, applied at build time with PICO_PATCHES=1 (userspace/build.sh).
 # Not copied (copro-sim / LD_PRELOAD shim harness, not used natively):
 #   difftest/{sim.c,shim.c,proto.h,run.sh,difftest.sh,README.md}, difftest/out/{*.err,*.transcript,diff.*}
 # difftest/out/{vendor,mine}.out = the earlier copro-sim difftest API outputs (reference format).
 # format: sha256  bytes  path
 b9d4d7f8d0ac36ac9265ba44cceaa4539bbeed4edc0b58b8598a993a8860da9d  863  Makefile
-1b96629411853d07eed64133c57ed5d3fad8fed2d5703e77c8709b1d571f3638  5601  README.md
-9bd650c9ab1b84dbf6da919bca5f1bbdb1eaa81e96d22738fef440567d95f4bc  2034  include/litequeue.h
-5198ad45ba7f10f4169d8aa9690630786eee48e5119c482804e466de164d85b9  3573  include/literpc.h
+d375e3c3e3c94dbd27dad23d3627cd1af6c46ca9aea81c8a3560e0e6e1bb876c  5595  README.md
+353f758e4d12cc88eba808c8b87e1bba097902e549f8d62f67720e02091f7810  1954  include/litequeue.h
+6fef876bdfad3d718ec5e893a55cd5503078bca327594446ef8d6079a86c61a4  3493  include/literpc.h
 3df55fbd8412ca8a9a2e4ea880ac1b7d5923d61d846fd6f3c6f1a0e5288b8433  10019  include/pico_copro.h
 0dec8526995ed6d68b396a74645d0cc4f6c0e5ec236d0628d9815326a0c7c4a2  2238  src/common.c
 5e9b4609b9f798f300945e171656ed3e8d281bc48d152ec65a84718cddd30b5e  3506  src/internal.h

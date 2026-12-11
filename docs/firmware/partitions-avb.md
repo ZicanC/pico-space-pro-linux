@@ -48,5 +48,5 @@ vbmeta（SHA256_RSA4096，OEM 密钥 A）
 结论：
 
 1. **锁定状态下无法启动任何自定义 boot / init_boot / vendor_boot / dtbo**，所有路径都依赖 OEM 私钥。
-2. **必须先解锁 bootloader。** ABL 里能看到 `oem unlock-token` 一类的 token 解锁命令，**看不到标准的 `flashing unlock` 字符串**——解锁很可能需要厂商提供的 token，能否做到尚未确认（已列入官方咨询）。
+2. **必须先解锁 bootloader。** ABL 里能看到 `oem unlock-token` 一类的 token 解锁命令，**看不到标准的 `flashing unlock` 字符串**——解锁很可能需要厂商提供的 token，能否做到尚未确认。
 3. Vivian 协处理器的镜像和 FPGA 比特流不在 AVB 保护范围内，有各自独立的校验机制；替换它们与 Android 的解锁状态无关。

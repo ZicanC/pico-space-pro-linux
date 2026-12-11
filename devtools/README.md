@@ -3,7 +3,7 @@
 > 给 PICO Space Linux（PSL，PICO Space Pro 上的“Holo Core 式”开源基础系统）写应用、服务和系统组件用的工具链：
 > SDK 容器、虚拟设备（QEMU + 模拟协处理器 + Monado）、部署/运行/日志/调试、镜像工具、项目模板、自检。
 > **今天没有真机，全部在 Docker + QEMU 里运行；同一套命令将来对真机照样适用。psl 永远不刷写设备。**
-> 非官方项目，与 PICO / 字节跳动无关。本目录只在本地：不提交、不推送、不上传。设计见 [DESIGN.md](DESIGN.md)。
+> 本目录只在本地：不提交、不推送、不上传。设计见 [DESIGN.md](DESIGN.md)。
 
 ## 0. 快速开始
 

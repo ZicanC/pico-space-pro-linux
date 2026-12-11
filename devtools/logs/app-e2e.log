@@ -31,13 +31,13 @@ psl run command line (deploy.remote_run_cmd): cd "$HOME"/apps/openxr-hello || ex
 
 [e2e 00:02:34] start copro-sim and monado-service (pico_swan, sim source through the shim, null compositor, lavapipe)
   monado| 	Selected pico_swan because it was certain it could create a head
-  monado| 	Using builder pico_swan: PICO Space Pro (unofficial, pico-copro)
+  monado| 	Using builder pico_swan: PICO Space Pro (pico-copro)
   monado|  INFO [vk_print_queues_info] Selected Queues/Families:
 
 [e2e 00:02:34] debug build, run exactly like psl run: cd "$HOME"/apps/openxr-hello || exit 127; if command -v psl-app-run >/dev/null 2>&1; then exec psl-app-run ./bin/openxr-hello --frames 150 --check --space stage; else exec ./bin/openxr-hello --frames 150 --check --space stage; fi
   exit=0
   out| RUNTIME version=25.1.0 name=Monado(XRT) by Collabora et al 'v25.1.0-pico_swan-25.1.0.r20261210.224844'
-  out| SYSTEM id=1 vendor=0x2a orientation_tracking=1 position_tracking=1 name=Monado: PICO Space Pro (unofficial, sim)
+  out| SYSTEM id=1 vendor=0x2a orientation_tracking=1 position_tracking=1 name=Monado: PICO Space Pro (sim)
   out| CHECK PASS frames=150/150 tracked=150 (100%) moved=0.1029 m path=0.1178 m
   out| POSE frame=0 t=15152208 flags=0xf pos=-0.093703,1.580206,0.034925 quat=0.000000,0.194193,0.000000,0.980963
   out| POSE frame=1 t=29186541 flags=0xf pos=-0.093946,1.580294,0.034267 quat=0.000000,0.194367,0.000000,0.980929
@@ -67,7 +67,7 @@ psl run command line (deploy.remote_run_cmd): cd "$HOME"/apps/openxr-hello || ex
 [e2e 00:02:36] release build, run exactly like psl run: cd "$HOME"/apps/openxr-hello || exit 127; if command -v psl-app-run >/dev/null 2>&1; then exec psl-app-run ./bin/openxr-hello --frames 150 --check --space stage; else exec ./bin/openxr-hello --frames 150 --check --space stage; fi
   exit=0
   out| RUNTIME version=25.1.0 name=Monado(XRT) by Collabora et al 'v25.1.0-pico_swan-25.1.0.r20261210.224844'
-  out| SYSTEM id=1 vendor=0x2a orientation_tracking=1 position_tracking=1 name=Monado: PICO Space Pro (unofficial, sim)
+  out| SYSTEM id=1 vendor=0x2a orientation_tracking=1 position_tracking=1 name=Monado: PICO Space Pro (sim)
   out| CHECK PASS frames=150/150 tracked=150 (100%) moved=0.0993 m path=0.1210 m
   out| POSE frame=0 t=15180292 flags=0xf pos=-0.075100,1.605078,-0.066030 quat=0.000000,0.180569,0.000000,0.983562
   out| POSE frame=1 t=29389792 flags=0xf pos=-0.074629,1.604526,-0.066562 quat=0.000000,0.180216,0.000000,0.983627

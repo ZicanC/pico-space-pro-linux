@@ -3,8 +3,6 @@
  *
  * Queues are created by Vivian; the AP opens them by name through /dev/lq and
  * reads/writes the shared ring buffer directly from user space after mmap.
- *
- * Local research code. Not affiliated with or endorsed by PICO / ByteDance.
  */
 #ifndef PICO_LITEQUEUE_H
 #define PICO_LITEQUEUE_H

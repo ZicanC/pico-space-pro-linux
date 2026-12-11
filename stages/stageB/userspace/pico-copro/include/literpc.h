@@ -3,8 +3,6 @@
  *
  * Talks to the stock copro_literpc kernel driver through /dev/literpc_ctrlN and
  * /dev/literpcN (an rpmsg_char-style interface). See NOTES.md for the wire format.
- *
- * Local research code. Not affiliated with or endorsed by PICO / ByteDance.
  */
 #ifndef PICO_LITERPC_H
 #define PICO_LITERPC_H

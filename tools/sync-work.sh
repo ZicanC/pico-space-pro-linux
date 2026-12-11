@@ -49,4 +49,3 @@ sync monado-pico  monado/pico-swan --exclude='/monado/'   # 上游 Monado 源码
 sync stageA       stages/stageA
 sync stageb-qemu  stages/stageB
 sync devtools     devtools
-sync official     docs/official/drafts

@@ -177,7 +177,7 @@ AP 侧对应的 HAL 是 `vendor.pico.hardware.cds`（CDS，推测为 Co-processo
 | L4 服务 | 按需实现：先做启动、传感器、追踪通道；位姿接入 Monado |
 | 启动 | 用户态加载器替代 `bootsrv`：读分区、PCIe 写入、下发 cmdline |
 
-**GPL**：上面所有 `copro_*` 模块都声明了 GPL 许可证，源码可以依法请求，这会省掉大部分 L0–L3 的逆向工作（见 [docs/official/requests.md](../official/requests.md)）。
+**GPL**：上面所有 `copro_*` 模块都声明了 GPL 许可证。对应版本的源码可用于核对 L0–L3 的实现。
 
 ## 待分析
 

@@ -2,7 +2,7 @@
 
 > **只在本地使用。** 这个项目由 PSL 的 local 模板 `copro-client` 生成，链接 **pico-copro**——一个按静态分析
 > （逆向）写出来的 Vivian 协处理器协议库（LiteRPC / LiteQueue），未经真机验证。基于它的代码只在本地使用，
-> 不提交、不推送、不发布。与 PICO / 字节跳动无关。
+> 不提交、不推送、不发布。
 
 最小的 pico-copro 客户端（C11 + CMake）：经追踪服务 `brpc_tracking_svr` 启动头部追踪（原厂顺序：setProperty →
 4 个 createDataChannel → START），从 LiteQueue `SlamDataQueue` 读最新的头部位姿并打印，结束时发 STOP。

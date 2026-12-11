@@ -21,7 +21,7 @@
     "XRT_COMPOSITOR_NULL": "1"
   },
   "selftest": {
-    "system_name_regex": "\\(unofficial, sim\\)",
+    "system_name_regex": "\\((?:[^(),]+, )?sim\\)",
     "mean_y_range": [1.3, 1.9],
     "logs": [
       {"args": ["--user-unit", "monado.service"], "regex": "Using builder pico_swan"},

@@ -14,7 +14,6 @@
 | `stageA/` | `stages/stageA/` | Arch Linux ARM rootfs、initramfs 与 `psl-tool`、QEMU 测试、验证日志 |
 | `stageb-qemu/` | `stages/stageB/` | 在 QEMU 里模拟 Vivian、自写 copro 驱动，与原厂驱动做差分（进行中） |
 | `devtools/` | `devtools/` | `psl` 开发工具：SDK、虚拟设备、部署调试、打包、模板（进行中） |
-| `official/` | `docs/official/drafts/` | 给官方的信件草稿 |
 
 每个目录的 README 是入口。脚本仍然按 work 目录的路径编写（`env.sh` 等）；在仓库里直接运行，需要先把 `WORK`、`PSL_WORK` 之类的变量指过去，或者以后统一改成相对仓库根的路径。
 

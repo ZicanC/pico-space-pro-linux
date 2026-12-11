@@ -143,12 +143,12 @@ PASS monado-service（pid 622，stdin = /dev/null）在 /run/user/1000/monado_co
   	id: 1	act: 0	disp: 0	foc: 0	io: 1	ovly: 0	z: 0	pid: 652	monado-ctl
   
   Devices:
-  	id: 0	name: 1	"PICO Space Pro (unofficial, sim)"
+  	id: 0	name: 1	"PICO Space Pro (sim)"
 PASS monado-ctl 列出 PICO 设备
    INFO [ipc_server_main_common] Monado(XRT) by Collabora et al 'v25.1.0-psl-r20261211.002953-1' starting up...
    INFO [pico_swan_hmd_create] created with sim source: display bypass 3552x3840@72Hz, FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor, basis app, distortion none, restart on
   	Selected pico_swan because it was certain it could create a head
-  		head: PICO Space Pro (unofficial, sim) (pico-swan-0), view count: 2
+  		head: PICO Space Pro (sim) (pico-swan-0), view count: 2
   DEBUG [vk_print_device_info] Selected GPU: 0
    INFO [vk_print_queues_info] Selected Queues/Families:
 PASS 日志里 Monado 选中了 pico_swan（Selected pico_swan…）
@@ -159,7 +159,7 @@ PASS 启动行的版本串里不再有驱动名（selftest 不会被版本串误
   XDG_RUNTIME_DIR=/run/user/1000
 PASS xr-probe：会话建立，位姿 VALID+TRACKED 且在变化
   runtime: Monado(XRT) by Collabora et al 'v25.1.0-psl-r20261211.002953-1' 25.1.0
-  system: Monado: PICO Space Pro (unofficial, sim) (vendor 0x2a)
+  system: Monado: PICO Space Pro (sim) (vendor 0x2a)
   base space: LOCAL
   pose 10 flags=0xf pos=( 0.0086 -0.0040  0.0062) q(xyzw)=( 0.0000  0.0121  0.0000  0.9999)
   pose 20 flags=0xf pos=( 0.0178 -0.0120  0.0146) q(xyzw)=( 0.0000  0.0260  0.0000  0.9997)

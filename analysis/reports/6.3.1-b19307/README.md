@@ -27,7 +27,7 @@ swanbox 里有**两颗**应用处理器：一颗高通 **canoe** 跑 Android 16�
 
 1. **主 SoC 是高通，Linux 移植目标明确**：canoe 是高通较新的平台，上游 Linux 支持情况要专门核实。
 2. **追踪和显示被 Vivian 包了**：Linux 系统不需要自己去驱动 14 个摄像头和跑 SLAM，而是要会和 Vivian 说话，也就是重新实现或移植高通侧的 `copro_*` 驱动栈和上层协议。
-3. **GPL 杠杆很大**：`copro_*`、`vivid`、`lsfpga`、`hmd_pm` 都是 Linux 内核模块；Vivian 上还有 Linux 5.10 内核、U-Boot、busybox。这些都受 GPL 约束，可以依法向 PICO 请求源码。
+3. **GPL 组件**：`copro_*`、`vivid`、`lsfpga`、`hmd_pm` 都是 Linux 内核模块；Vivian 上还有 Linux 5.10 内核、U-Boot、busybox。这些组件受 GPL 约束。
 4. **Vivian 本身已经是一个 ARM64 GNU/Linux 系统**，说明 PICO 内部就在 Linux 上跑 XR 感知栈。
 
 ## 待验证

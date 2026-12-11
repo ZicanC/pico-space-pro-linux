@@ -2,8 +2,8 @@
 
 基于 pico-copro 的 Monado（OpenXR 运行时）驱动 `pico_swan`：从 Vivian 协处理器的 `SlamDataQueue` 读头部 6DoF 位姿，按原厂运行时的规则预测、换轴、加头部偏移，交给 Monado；显示几何（FOV、外倾、眼位）用原厂配置里的值，畸变可选加载原厂 DDC 表。
 
-> **非官方，与 PICO / 字节跳动无关，未经真机验证。** 协议和参数全部来自静态分析（`../re/tracking-*.md`、`../re/display-*.md`，以及本轮对原厂库的反汇编核对，见“原厂行为核对”一节）。
-> 本目录是本地研究代码：不提交、不推送、不公开。源码和补丁里**没有**固件、原厂代码或原厂表数据（DDC 表只在运行时从用户自己的设备读取）。
+> **未经真机验证。** 协议和参数全部来自静态分析（`../re/tracking-*.md`、`../re/display-*.md`，以及本轮对原厂库的反汇编核对，见“原厂行为核对”一节）。
+> 本目录仅供本地使用。不提交、不推送、不公开。源码和补丁里**没有**固件、原厂代码或原厂表数据（DDC 表只在运行时从用户自己的设备读取）。
 
 ## 状态（2026-12-10）
 
@@ -231,7 +231,7 @@ docker/run.sh sh /src/monado-pico/docker/run-service.sh 6
 ```
 
 预期输出包含 `Selected pico_swan because it was certain it could create a head`、`created with synthetic source: ... FOV 95.0x86.0 deg, cant 5.0 deg, IPD 63.0 mm (soft), prediction vendor ...`、
-`monado-ctl` 列出 `"PICO Space Pro (unofficial, synthetic)"`、`service still running after 6s: OK`、`service exited after SIGINT`。
+`monado-ctl` 列出 `"PICO Space Pro (synthetic)"`、`service still running after 6s: OK`、`service exited after SIGINT`。
 加 `EXTRA_DOCKER_ARGS="-v <ddc 目录>:/ddc:ro -e PICO_SWAN_DDC_DIR=/ddc"` 时还会看到 `EXPERIMENTAL DDC distortion from /ddc: 51x51 mesh at EPP (0, 0, 15) mm (index 8,9,11)`。
 
 注意：`monado-service` 会对 stdin 做 epoll，后台运行时 stdin 不能是 `/dev/null`（脚本里接了一个管道）。

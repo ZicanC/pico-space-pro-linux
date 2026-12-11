@@ -1,12 +1,11 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 41e822af0..bf11cc8f8 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -343,6 +343,8 @@ option_with_deps(XRT_BUILD_DRIVER_REALSENSE "Enable RealSense device driver" DEP
  option_with_deps(XRT_BUILD_DRIVER_REMOTE "Enable remote debugging driver" DEPENDS "XRT_HAVE_LINUX OR ANDROID OR WIN32")
  option_with_deps(XRT_BUILD_DRIVER_RIFT "Enable Oculus Rift (DK2) device driver")
  option_with_deps(XRT_BUILD_DRIVER_RIFT_S "Enable Oculus Rift S device driver" DEPENDS XRT_HAVE_V4L2)
-+option(XRT_BUILD_DRIVER_PICO_SWAN "Enable PICO Space Pro driver (unofficial, needs PICO_COPRO_DIR)" OFF)
++option(XRT_BUILD_DRIVER_PICO_SWAN "Enable PICO Space Pro driver (needs PICO_COPRO_DIR)" OFF)
 +set(PICO_COPRO_DIR "" CACHE PATH "Path to a local copy of pico-copro (for XRT_BUILD_DRIVER_PICO_SWAN)")
  option_with_deps(XRT_BUILD_DRIVER_ROKID "Enable Rokid driver" DEPENDS "XRT_HAVE_LIBUSB")
  option_with_deps(XRT_BUILD_DRIVER_STEAMVR_LIGHTHOUSE "Enable SteamVR Lighthouse driver" DEPENDS XRT_HAVE_LINUX XRT_MODULE_AUX_VIVE)
@@ -77,11 +76,11 @@ index bd31b3374..25b1958b7 100644
  	target_link_libraries(
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_builder.c b/src/xrt/drivers/pico_swan/pico_swan_builder.c
 new file mode 100644
-index 000000000..e480f9c8f
+index 000000000..1a315efc2
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_builder.c
 @@ -0,0 +1,88 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
@@ -162,7 +161,7 @@ index 000000000..e480f9c8f
 +	ub->base.open_system = u_builder_open_system_static_roles;
 +	ub->base.destroy = pswan_destroy;
 +	ub->base.identifier = "pico_swan";
-+	ub->base.name = "PICO Space Pro (unofficial, pico-copro)";
++	ub->base.name = "PICO Space Pro (pico-copro)";
 +	ub->base.driver_identifiers = driver_list;
 +	ub->base.driver_identifier_count = ARRAY_SIZE(driver_list);
 +	ub->base.exclude_from_automatic_discovery = !(debug_get_bool_option_pswan_enable() || lq_device_present());
@@ -171,11 +170,11 @@ index 000000000..e480f9c8f
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_convert.c b/src/xrt/drivers/pico_swan/pico_swan_convert.c
 new file mode 100644
-index 000000000..080de6bd7
+index 000000000..9b3f3a472
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_convert.c
 @@ -0,0 +1,244 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
@@ -421,11 +420,11 @@ index 000000000..080de6bd7
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_convert.h b/src/xrt/drivers/pico_swan/pico_swan_convert.h
 new file mode 100644
-index 000000000..4965c13cd
+index 000000000..71b854f11
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_convert.h
 @@ -0,0 +1,138 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
@@ -565,11 +564,11 @@ index 000000000..4965c13cd
 +#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_ddc.c b/src/xrt/drivers/pico_swan/pico_swan_ddc.c
 new file mode 100644
-index 000000000..26f1bccf9
+index 000000000..c83066d1a
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_ddc.c
 @@ -0,0 +1,381 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
@@ -952,11 +951,11 @@ index 000000000..26f1bccf9
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_ddc.h b/src/xrt/drivers/pico_swan/pico_swan_ddc.h
 new file mode 100644
-index 000000000..d245452c2
+index 000000000..70b1ce8a6
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_ddc.h
 @@ -0,0 +1,123 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
@@ -1081,11 +1080,11 @@ index 000000000..d245452c2
 +#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_display_params.h b/src/xrt/drivers/pico_swan/pico_swan_display_params.h
 new file mode 100644
-index 000000000..2b09e3b39
+index 000000000..c6e4ce43b
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_display_params.h
 @@ -0,0 +1,120 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
@@ -1207,11 +1206,11 @@ index 000000000..2b09e3b39
 +#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_hmd.c b/src/xrt/drivers/pico_swan/pico_swan_hmd.c
 new file mode 100644
-index 000000000..0f19a79a6
+index 000000000..fc321eda5
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_hmd.c
 @@ -0,0 +1,760 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
@@ -1900,7 +1899,7 @@ index 000000000..0f19a79a6
 +	h->base.supported.position_tracking = true;
 +	h->base.tracking_origin->type = XRT_TRACKING_TYPE_OTHER;
 +	snprintf(h->base.tracking_origin->name, XRT_TRACKING_NAME_LEN, "PICO Vivian SLAM");
-+	snprintf(h->base.str, XRT_DEVICE_NAME_LEN, "PICO Space Pro (unofficial, %s)", src->name);
++	snprintf(h->base.str, XRT_DEVICE_NAME_LEN, "PICO Space Pro (%s)", src->name);
 +	snprintf(h->base.serial, XRT_DEVICE_NAME_LEN, "pico-swan-0");
 +	h->base.inputs[0].name = XRT_INPUT_GENERIC_HEAD_POSE;
 +
@@ -1973,15 +1972,15 @@ index 000000000..0f19a79a6
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_interface.h b/src/xrt/drivers/pico_swan/pico_swan_interface.h
 new file mode 100644
-index 000000000..6e408b422
+index 000000000..648c9d553
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_interface.h
 @@ -0,0 +1,48 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
-+ * @brief  Interface to the PICO Space Pro ("swan") driver. Unofficial, not affiliated with PICO.
++ * @brief  Interface to the PICO Space Pro ("swan") driver.
 + * @ingroup drv_pico_swan
 + */
 +
@@ -2027,11 +2026,11 @@ index 000000000..6e408b422
 +#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_source.c b/src/xrt/drivers/pico_swan/pico_swan_source.c
 new file mode 100644
-index 000000000..722f109e6
+index 000000000..d27c11a9b
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_source.c
 @@ -0,0 +1,662 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
@@ -2695,11 +2694,11 @@ index 000000000..722f109e6
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_source.h b/src/xrt/drivers/pico_swan/pico_swan_source.h
 new file mode 100644
-index 000000000..49a7ec1a8
+index 000000000..5da37ac3a
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_source.h
 @@ -0,0 +1,238 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
@@ -2939,11 +2938,11 @@ index 000000000..49a7ec1a8
 +#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_vendor.c b/src/xrt/drivers/pico_swan/pico_swan_vendor.c
 new file mode 100644
-index 000000000..c3b76a941
+index 000000000..9e102ff3e
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_vendor.c
 @@ -0,0 +1,493 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
@@ -3438,11 +3437,11 @@ index 000000000..c3b76a941
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_vendor.h b/src/xrt/drivers/pico_swan/pico_swan_vendor.h
 new file mode 100644
-index 000000000..2503a87ba
+index 000000000..71ef3d674
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_vendor.h
 @@ -0,0 +1,237 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
@@ -3749,11 +3748,11 @@ index 18995f3bd..9bdc755c3 100644
 +endif()
 diff --git a/tests/tests_pico_swan.cpp b/tests/tests_pico_swan.cpp
 new file mode 100644
-index 000000000..710efcb99
+index 000000000..c52b664eb
 --- /dev/null
 +++ b/tests/tests_pico_swan.cpp
 @@ -0,0 +1,1581 @@
-+// Copyright 2026, monado-pico contributors (local research code, not upstream)
++// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
 + * @file
