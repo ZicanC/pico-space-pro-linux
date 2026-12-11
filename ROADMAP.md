@@ -2,6 +2,26 @@
 
 只列要做的事和完成标准，不设时间。勾选状态以 [GitHub Issues](https://github.com/ZicanC/pico-space-linux/issues) 为准。
 
+## 目标
+
+做 PICO Space Pro 的 "Holo Core"：一层开源、可复现、给开发者用的 Linux 基础系统。
+
+| 本项目提供（基础层） | 留给上层开发者 |
+|---|---|
+| 内核与板级支持（设备树、配置、补丁） | 发行版与软件包选择 |
+| 固件加载与 Vivian 协处理器驱动 | 空间桌面 / 合成器 |
+| 标准接口：DRM/KMS、V4L2、IIO、输入、电源、温控 | XR 应用 |
+| OpenXR Runtime（Monado 驱动） | 游戏与内容 |
+| 基础 ARM64 RootFS 与镜像构建工具 | |
+| 刷写、恢复工具和开发者文档 | |
+
+## 架构上的关键点
+
+固件分析发现，swanbox 里除了高通 SoC，还有一颗字节跳动 Vivian 协处理器负责全部摄像头、追踪和头显显示链路，它自己跑一套 Linux。所以基础层有两条路：
+
+1. **把 Vivian 当黑盒**：继续运行原厂 Vivian 固件，在高通侧的 Linux 上重新实现 `copro_*` 驱动和通信协议，拿到位姿和透视画面。工作量最小，最先尝试。
+2. **接管 Vivian**：给 Vivian 也换成开源系统。受安全启动和防回滚限制，可行性很低，只作为远期研究。
+
 ## 三条移植路线
 
 | 路线 | 内容 | 前提 |
@@ -33,20 +53,24 @@
 ## 阶段 1：只读固件分析
 
 - [x] 解析 payload 分区清单
-- [ ] 解包全部分区镜像
-- [ ] 识别每个镜像的文件系统
-- [ ] 解析内核、cmdline、ramdisk
-- [ ] 反编译设备树
-- [ ] 梳理系统服务和 init 脚本
+- [x] 解包全部分区镜像
+- [x] 识别每个镜像的文件系统
+- [x] 解析内核、cmdline、ramdisk
+- [x] 反编译设备树
+- [x] 梳理系统服务和 init 脚本
 - [ ] 记录 AVB 启动验证结构
-- [ ] 识别 PICO 专有分区（`lrfpga`、`dcp`、`pdp`、`uboot`、独立的 `kernel`）
+- [x] 识别 PICO 专有分区：`kernel`、`uboot`、`spl`、`sbl`、`scp_fw`、`c_ddr` 属于 Vivian
+- [ ] 识别剩余专有分区：`lrfpga`、`dcp`、`pdp`
 
 完成标准：分区图、固件报告、可复现的工具记录。
 
 ## 阶段 2：硬件识别
 
-- [ ] 确认 swanbox 的 SoC、CPU 架构、GPU
-- [ ] 确认 swan 与 swanbox 之间的连接协议
+- [x] 确认 swanbox 的主 SoC 平台（高通 `canoe`）和 CPU 架构（ARM64）
+- [ ] 确认 `canoe` 商品名、GPU 型号，以及上游 Linux / Mesa 的支持情况
+- [x] 识别 XR 协处理器 Vivian 及其外设
+- [ ] 分析高通与 Vivian 之间的 `copro` 协议（启动、消息、位姿、透视、显示）
+- [ ] 确认 Vivian 与头显之间的连接（SerDes 型号）
 - [ ] 识别头显侧显示、摄像头、IMU、眼动等硬件及其数据通路
 - [ ] 列出每个组件的驱动与固件依赖
 - [ ] 对照上游 Linux / Mesa 的支持情况
@@ -69,7 +93,8 @@
 - [ ] 存储
 - [ ] 温控与电源管理
 - [ ] 图形与 GPU
-- [ ] 显示输出（经头显）
+- [ ] Vivian 协处理器：PCIe 链路、固件加载、通信通道
+- [ ] 显示输出（经 Vivian 到头显）
 - [ ] 传感器
 
 完成标准：逐项测试记录。**没有可靠温控，不做佩戴测试。**
@@ -88,7 +113,7 @@
 ## 贯穿各阶段
 
 - [ ] 向 PICO 提交技术合作咨询，见 [docs/official/requests.md](docs/official/requests.md)
-- [ ] 设备上市后提交 GPL 内核源码请求
+- [ ] 提交 GPL 源码请求：高通侧内核及 `copro_*` 等模块、Vivian 的 Linux 内核、U-Boot、busybox
 
 ## 后续考虑
 

@@ -1,27 +1,31 @@
 # PICO Space Linux
 
-为 **PICO Space Pro** 研究原生 GNU/Linux 移植的可行性，并逐步实现硬件驱动、OpenXR Runtime 和空间计算桌面。
+为 **PICO Space Pro** 做一个开源的 Linux 基础系统：**这台设备的 "Holo Core"**。
 
-> **状态：阶段 0 / 1（固件盘点与只读分析）**
+就像 Valve 的 Holo Core 是 SteamOS 下面那层 ARM64 Linux 底座，本项目要提供 PICO Space Pro 上的底层：内核与板级支持、固件加载、硬件驱动、基础 RootFS、镜像构建工具，以及一套标准的 Linux 接口（DRM/KMS、V4L2、IIO、OpenXR）。其他开发者可以在这一层之上做自己的发行版、空间桌面和应用，不必再从固件和驱动开始。
+
+> **状态：阶段 1（只读固件分析）基本完成，进入阶段 2（硬件识别）**
 > 本项目是独立的社区研究项目，**不是** PICO 官方项目，也未获得 PICO 官方支持或认可。
 
 ## 设备结构
 
-PICO Space Pro 由两部分组成，用线缆连接：
+PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显只有屏幕、摄像头和传感器；计算盒里有**两颗**应用处理器：
 
-| 部件 | 代号 | 内容 |
+| 处理器 | 系统 | 职责 |
 |---|---|---|
-| 头显 | `swan` | 显示与追踪硬件（屏幕、光学、摄像头、IMU 等），**不含计算单元** |
-| 主机盒 | `swanbox` | 计算单元（SoC、内存、存储、网络、电池等） |
+| 高通 `canoe` SoC（主板代号 `swan`） | Android 16 / Linux 6.12 | 应用、渲染、网络、存储、电源 |
+| 字节跳动 **Vivian** ASIC（8 × A55 + NPU/ISP/DPU） | Linux 5.10 / GNU 用户空间 | 14 路摄像头、SLAM、手势与眼动追踪、透视、头显显示链路 |
 
-所以 Linux 移植的目标是 **swanbox 上的 SoC**，头显是它的外设，需要驱动它的显示与追踪链路。详见 [docs/hardware/device-architecture.md](docs/hardware/device-architecture.md)。
+两者通过 PCIe 连接。所以 Linux 移植的主目标是**高通 SoC**，而追踪和显示要通过和 Vivian 通信来实现。详见 [docs/hardware/device-architecture.md](docs/hardware/device-architecture.md)。
 
 ## 目前进度
 
 - [x] 获取官方完整 OTA 包 SpaceOS 6.3.1（`b19307`，Android 16），已校验 MD5 和 SHA-256：[manifests/](manifests/)
 - [x] 只读解析 payload 分区清单（63 个分区）：[docs/firmware/6.3.1-b19307.md](docs/firmware/6.3.1-b19307.md)
-- [ ] 解包分区镜像，识别内核、设备树、build.prop
-- [ ] 确认 SoC / GPU 型号，建立硬件支持矩阵：[docs/hardware/support-matrix.md](docs/hardware/support-matrix.md)
+- [x] 解包全部分区，识别内核、设备树、系统属性、驱动和服务：[analysis/](analysis/README.md)
+- [x] 发现 Vivian 协处理器及其完整的 Linux 系统：[分析结论](analysis/reports/6.3.1-b19307/README.md)
+- [ ] 确认 SoC 商品名和上游 Linux 支持，完善硬件支持矩阵：[docs/hardware/support-matrix.md](docs/hardware/support-matrix.md)
+- [ ] 弄清高通与 Vivian 之间的 `copro` 通信协议
 - [ ] 最小 RootFS 在 QEMU 中启动
 
 完整路线见 [ROADMAP.md](ROADMAP.md)，每天的工作记录见 [docs/research-log/](docs/research-log/)。
@@ -29,6 +33,7 @@ PICO Space Pro 由两部分组成，用线缆连接：
 ## 仓库结构
 
 ```
+analysis/      固件分析区：可复现脚本 + 生成的报告
 docs/          研究文档：固件报告、硬件矩阵、研究日志、官方合作
 tools/         自研分析工具（MIT）
 manifests/     固件校验清单（只有哈希，不含固件）

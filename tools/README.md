@@ -1,5 +1,7 @@
 # 工具
 
+固件全量分析的脚本在 [analysis/](../analysis/README.md)。
+
 ## 自研工具
 
 | 工具 | 用途 |

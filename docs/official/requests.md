@@ -11,10 +11,20 @@
 
 ## GPL 源码请求
 
-Linux 内核以 GPLv2 发布。设备上市后，可以依据 GPL 向 PICO 请求对应版本的内核源码，这条路不依赖合作关系：
+Linux 内核、U-Boot、busybox 以 GPLv2 发布。设备发售后，可以依据 GPL 向 PICO 请求对应版本的源码，这条路不依赖合作关系。
 
-- 版本：SpaceOS 6.3.1，构建 `20261204022939`
-- 需要：内核源码、内核配置、设备树源码，以及其他 GPL 组件（如 U‑Boot，如果确实在用）
+固件分析确认了以下 GPL 组件（SpaceOS 6.3.1，构建 `20261204022939`）：
+
+| 处理器 | 组件 | 版本 / 说明 |
+|---|---|---|
+| 高通 canoe | Linux 内核 | `6.12.58-android16`（GKI） |
+| 高通 canoe | vendor 内核模块 | 尤其是 `copro_*`（约 20 个）、`vivid`、`vivid_fw_mgr`、`lsfpga`、`hmd_pm`、`bytegpu`、`bd_*`、`byted_*` |
+| 高通 canoe | 设备树 | `Pico. swan-*` 板级 dtbo |
+| Vivian | Linux 内核 | `5.10.162-00594-gf1f19d1bffa`，含 `drivers/soc/bytedance/vivian_*` |
+| Vivian | U-Boot | `uboot` 分区 |
+| Vivian | busybox 及其他 GPL 用户空间 | 内置 initramfs |
+
+其中 `copro_*` 模块的源码最关键：它定义了高通和 Vivian 之间的通信方式，是让 Linux 拿到追踪和显示能力的入口。
 
 ## 往来记录
 
