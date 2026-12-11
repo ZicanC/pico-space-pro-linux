@@ -1,3 +1,0 @@
-# 布局探针：不加载、不链接，只为了让编译器算出一批内核结构体在“这次配置”下的大小（符号 psl_sz__<名字> 的大小）。
-obj-m := probe.o
-ccflags-y := -I$(srctree)/kernel/sched -I$(srctree)/kernel -Wno-unused-variable
