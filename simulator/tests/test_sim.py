@@ -946,6 +946,40 @@ class ScreenTest(Base):
             self.assertTrue(rep.passed, rep.lines)
             self.assertTrue(any("cup (%s)" % state in line for line in rep.lines), rep.lines)
 
+    def bilinear(self, images, name, shift=0):
+        """Both eye images enlarged SCALE times with bilinear filtering, optionally moved `shift`
+        eye-image pixels to the right."""
+        sc, w, h = self.SCALE, self.W, self.H
+        sw, sh = 2 * w * sc, h * sc
+        buf = bytearray(sw * sh * 3)
+        for e, eye in enumerate("LR"):
+            img = (w, h, images[eye])
+            for y in range(sh):
+                for x in range(w * sc):
+                    px = screen._ideal(img, sc, sc, x - shift * sc, y)
+                    o = 3 * (y * sw + e * w * sc + x)
+                    buf[o:o + 3] = bytes(px)
+        path = os.path.join(self.tmp.name, name)
+        with open(path, "wb") as f:
+            f.write(b"P6\n%d %d\n255\n" % (sw, sh) + bytes(buf))
+        return path
+
+    def test_filtered_screen_passes_and_a_shift_of_two_pixels_fails(self):
+        # A screen that is the eye image enlarged with filtering: every object, also a framed or
+        # a held one next to other objects, is where it is expected. The same picture two
+        # eye-image pixels to the right must fail on the centroid.
+        gazed, held = self.frames()
+        for frame in (gazed, held):
+            run, images = self.make(frame)
+            # (Only the centroid lines are looked at: these tiny pictures are mostly edges, so the
+            # share of pixels that survive the filter unchanged is below the limit of that check.)
+            rep = screen.check_screen(self.rec, run, frame, self.bilinear(images, "bil.ppm"))
+            lines = [line for line in rep.lines if "off by" in line]
+            self.assertTrue(lines and all(line.startswith("ok") and "off by (+0.00, +0.00)" in line for line in lines), rep.lines)
+            rep = screen.check_screen(self.rec, run, frame, self.bilinear(images, "bil-shift.ppm", 2))
+            self.assertFalse(rep.passed)
+            self.assertTrue(any("FAIL" in line and "off by (+2.0" in line for line in rep.lines), rep.lines)
+
     def test_wrong_screens_fail(self):
         gazed, held = self.frames()
         run, images = self.make(gazed)

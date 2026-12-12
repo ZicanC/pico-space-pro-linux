@@ -84,6 +84,20 @@ must_mismatch "改过的轨迹对原来的运行" $PSL compare "$RUNS/run1" "$RU
 must_mismatch "改过的运行对原来的录制" $PSL check "$REC" "$RUNS/run-changed"
 set -- ${HOLD_FRAMES//,/ }
 [ -f "$RES/run1-f$2.ppm" ] && must_mismatch "把第 $2 帧（抓着）的截屏当成第 $1 帧（注视）" $PSL check-screen "$REC" "$RUNS/run1" "$1" "$RES/run1-f$2.ppm"
+# 针对形心判据的反向用例：把第一张截屏整体向右平移 2 个眼图像素，检查必须不过，而且不过的要包括形心那一项
+if [ -f "$RES/run1-f$1.ppm" ]; then
+  python3 -B - "$RES/run1-f$1.ppm" "$OUT/.shifted.ppm" "${EYE_SIZE%x*}" <<'PY'
+import sys
+d = open(sys.argv[1], "rb").read().split(b"\n", 3)
+w, h = map(int, d[1].split()); px = d[3]; k = 2 * (w // 2) // int(sys.argv[3])     # 2 eye-image pixels in screen pixels
+rows = [px[3 * y * w:3 * (y + 1) * w] for y in range(h)]
+open(sys.argv[2], "wb").write(b"P6\n%d %d\n255\n" % (w, h) + b"".join(r[-3 * k:] + r[:-3 * k] for r in rows))
+PY
+  $PSL check-screen "$REC" "$RUNS/run1" "$1" "$OUT/.shifted.ppm" > "$OUT/.judge.tmp" 2>&1; e=$?
+  if [ $e = 1 ] && grep -q "FAIL.*off by" "$OUT/.judge.tmp"; then ok "第 $1 帧的截屏整体平移 2 个眼图像素（被检出，形心一项不过 $(grep -c 'FAIL.*off by' "$OUT/.judge.tmp") 处）"; else bad "平移 2 个眼图像素的截屏没有被形心判据检出（退出码 ${e}）"; fi
+  grep -E "FAIL" "$OUT/.judge.tmp" | head -3 | cut -c1-200 | sed 's/^/        /'
+  rm -f "$OUT/.shifted.ppm"
+fi
 if grep -q "PSL-COMPTEST app noclock rc=1" "$RES/serial.log" 2>/dev/null && grep -q "psl-room-app:.*clock" "$RES/app-noclock.log"; then
   ok "Monado 没开帧时钟时应用报错退出：$(grep 'psl-room-app:' "$RES/app-noclock.log" | tail -1 | cut -c1-120)"
 else bad "Monado 没开帧时钟时应用没有按预期报错"; fi
