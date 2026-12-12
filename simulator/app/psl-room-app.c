@@ -23,10 +23,16 @@
  *
  * usage: psl-room-app --room <room.json> --out <dir> [--frames N] [--socket <path>]
  *                     [--runtime <libopenxr_monado.so>] [--frame-sleep-us N]
- *                     [--render [--eye-size WxH] [--shots <dir>] [--shot-every N]]
+ *                     [--render [--eye-size WxH] [--shots <dir>] [--shot-every N] [--shot-frames A,B,..]
+ *                               [--hold-frames A,B,.. --hold-dir <dir>]]
  * --eye-size: size of each eye image (default: the runtime's recommended size divided by 8,
  * 4, 2 or 1, the smallest that is still 320 pixels wide; the compositor scales the layer). --shot-every N: every N-th frame, both eyes, as
- * <dir>/shot-<frame>-L.ppm and -R.ppm (default dir: <out>/shots).
+ * <dir>/shot-<frame>-L.ppm and -R.ppm (default dir: <out>/shots). --shot-frames: these frames
+ * as well. --hold-frames: after submitting each of these frames the application stops and
+ * submits nothing more until the file <hold-dir>/release-<frame> exists (it prints
+ * "psl-room-app: holding frame <n>" first). While it waits the compositor keeps showing that
+ * frame, so a screenshot of the display taken then belongs to exactly this frame; the
+ * simulation clock must not move meanwhile, which is checked when the hold ends.
  * --frame-sleep-us makes every frame take longer on the host (to show that a frame-stepped
  * replay does not depend on how fast the host is).
  * The OpenXR runtime is loaded with dlopen: --runtime / PSL_XR_RUNTIME names a runtime
@@ -562,6 +568,20 @@ static void frame_end(struct app *a, XrTime t, const XrCompositionLayerProjectio
     CHECK_XR(xrEndFrame_(a->session, &ei));
 }
 
+static int in_list(const char *list, unsigned long long n)
+{
+    while (list && *list) {
+        char *end;
+        const unsigned long long v = strtoull(list, &end, 10);
+        if (end == list)
+            break;
+        if (v == n)
+            return 1;
+        list = *end == ',' ? end + 1 : end;
+    }
+    return 0;
+}
+
 static void write_ppm(const char *dir, unsigned long long frame, int eye, const uint8_t *rgb, uint32_t w, uint32_t h)
 {
     char path[1100];
@@ -578,8 +598,9 @@ int main(int argc, char **argv)
     long max_frames = 0;
     long frame_sleep_us = 0, shot_every = 0;
     unsigned eye_w = 0, eye_h = 0;
-    const char *shots_dir = NULL;
+    const char *shots_dir = NULL, *shot_frames = NULL, *hold_frames = NULL, *hold_dir = NULL;
     char shots_default[1040];
+    double held_s = 0.0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--room") && i + 1 < argc) room_path = argv[++i];
         else if (!strcmp(argv[i], "--out") && i + 1 < argc) out_dir = argv[++i];
@@ -591,9 +612,12 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--eye-size") && i + 1 < argc && sscanf(argv[i + 1], "%ux%u", &eye_w, &eye_h) == 2) i++;
         else if (!strcmp(argv[i], "--shots") && i + 1 < argc) shots_dir = argv[++i];
         else if (!strcmp(argv[i], "--shot-every") && i + 1 < argc) shot_every = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--shot-frames") && i + 1 < argc) shot_frames = argv[++i];
+        else if (!strcmp(argv[i], "--hold-frames") && i + 1 < argc) hold_frames = argv[++i];
+        else if (!strcmp(argv[i], "--hold-dir") && i + 1 < argc) hold_dir = argv[++i];
         else die("usage: psl-room-app --room <room.json> --out <dir> [--frames N] [--socket <path>] "
                  "[--runtime <lib>] [--frame-sleep-us N] [--render [--eye-size WxH] [--shots <dir>] "
-                 "[--shot-every N]]");
+                 "[--shot-every N] [--shot-frames A,B,..] [--hold-frames A,B,.. --hold-dir <dir>]]");
     }
     if (!room_path || !out_dir)
         die("--room and --out are required");
@@ -601,8 +625,11 @@ int main(int argc, char **argv)
     if (g_render)
         die("this build has no rendering path (build with -DPSL_ROOM_APP_VULKAN and link libvulkan)");
 #endif
-    if (!g_render && (shot_every || shots_dir || eye_w))
-        die("--eye-size, --shots and --shot-every need --render");
+    if (!g_render && (shot_every || shots_dir || eye_w || shot_frames || hold_frames))
+        die("--eye-size, --shots, --shot-every, --shot-frames and --hold-frames need --render");
+    if ((hold_frames != NULL) != (hold_dir != NULL))
+        die("--hold-frames and --hold-dir go together");
+    setvbuf(stdout, NULL, _IOLBF, 0);
 
     static struct psl_interaction it;
     load_room(room_path, &it);
@@ -704,7 +731,7 @@ int main(int argc, char **argv)
             die("eye image size %ux%u is not usable (recommended %ux%u)", eye_w, eye_h,
                 vcv[0].recommendedImageRectWidth, vcv[0].recommendedImageRectHeight);
         gfx_swapchains(&g_gfx, a.session, eye_w, eye_h);
-        if (shot_every > 0) {
+        if (shot_every > 0 || shot_frames || hold_frames) {
             if (!shots_dir) {
                 snprintf(shots_default, sizeof shots_default, "%s/shots", out_dir);
                 shots_dir = shots_default;
@@ -1038,7 +1065,8 @@ int main(int argc, char **argv)
                 memcpy(view.q, sp.q, sizeof view.q);
                 psl_rr_render(&g_scene, &view, e->rgb);
                 gfx_present_eye(&g_gfx, e);
-                if (shot_every > 0 && (frame % (uint64_t)shot_every) == 0)
+                if ((shot_every > 0 && (frame % (uint64_t)shot_every) == 0) || in_list(shot_frames, frame) ||
+                    in_list(hold_frames, frame))
                     write_ppm(shots_dir, (unsigned long long)frame, v, e->rgb, e->w, e->h);
                 pv[v] = (XrCompositionLayerProjectionView){
                     .type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW, .pose = stage_views[v].pose,
@@ -1051,6 +1079,31 @@ int main(int argc, char **argv)
         frame_end(&a, xt, submit);
         frames++;
         last_t = sim_t;
+        if (in_list(hold_frames, frame)) {
+            /* Stand still: nothing is submitted and the clock is not stepped until released. */
+            char path[1100];
+            struct timespec h0, h1;
+            snprintf(path, sizeof path, "%s/release-%llu", hold_dir, (unsigned long long)frame);
+            clock_gettime(CLOCK_MONOTONIC, &h0);
+            printf("psl-room-app: holding frame %llu\n", (unsigned long long)frame);
+            while (access(path, F_OK) != 0)
+                usleep(200000);
+            clock_gettime(CLOCK_MONOTONIC, &h1);
+            const double dt = (double)(h1.tv_sec - h0.tv_sec) + (double)(h1.tv_nsec - h0.tv_nsec) * 1e-9;
+            held_s += dt;
+            /* The back end must still be at this frame: only this application steps it. */
+            char rsp[512];
+            unsigned long long now_frame = 0;
+            sc_request(&sc, "info", rsp, sizeof rsp);
+            const char *fp = strstr(rsp, " frame=");
+            if (fp)
+                now_frame = strtoull(fp + 7, NULL, 10);
+            printf("psl-room-app: released frame %llu after %.1f s, clock frame %llu\n", (unsigned long long)frame, dt,
+                   now_frame);
+            if (sc.frame_mode && now_frame != frame)
+                die("the simulation clock moved while frame %llu was held (now %llu)", (unsigned long long)frame,
+                    now_frame);
+        }
     }
     clock_gettime(CLOCK_MONOTONIC, &t1);
     fclose(f_head); fclose(f_views); fclose(f_gaze); fclose(f_hands); fclose(f_ctrl); fclose(f_events);
@@ -1062,7 +1115,7 @@ int main(int argc, char **argv)
             (long long)last_t, sc.inputs, (unsigned long long)n_events, g_render ? "true" : "false", eye_w, eye_h);
     fclose(f_run);
     /* Host cost is reported apart from simulation time (it never goes into a stream). */
-    const double wall = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-9;
+    const double wall = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-9 - held_s;
     printf("psl-room-app: %llu frames, %llu events, %.2f s wall (%.1f frames/s), %s clock, inputs %.12s\n",
            (unsigned long long)frames, (unsigned long long)n_events, wall, wall > 0 ? (double)frames / wall : 0.0,
            sc.frame_mode ? "frame-stepped" : "realtime", sc.inputs);

@@ -2,7 +2,7 @@
 
 写给 `devtools/`（`psl` 工具、软件包、虚拟设备）。本目录没有改 devtools 的任何文件。下面是把 M4 的东西装进虚拟设备客体、并从 `psl` 调起来所需要的全部内容。
 
-> **验证范围。** 下面的程序和流程都在 `monado-pico` 的构建容器里跑过（Debian bookworm，arm64，Monado 的 null 合成器，lavapipe）。**没有在 QEMU 客体里跑过，也没有经过真正的合成器上屏。** 标了“未验证”的地方是我按 `compositor/docs/devtools-handoff.md` 和 devtools 现有的包推出来的，装进客体后请先核对。全部结论是合成测试。
+> **验证范围。** 下面的程序和流程在 `monado-pico` 的构建容器里跑过（Debian bookworm，arm64，null 合成器），**第 2 节的启动方式也在 QEMU（TCG）客体里、经过真正的合成器（window 和 lease 两条路径）实测过**：用的是 compositor 的测试 rootfs，测试程序经共享目录送进客体，没有打包。做法、判定和结果见 [qemu.md](qemu.md)。没有验证的是：打成包之后的安装路径、`psl` 命令。全部结论是合成测试。
 
 ## 1. 要打包的东西
 
@@ -78,15 +78,19 @@ psl-sim record /tmp/room.json /usr/share/psl-simulator/scenarios/walk-look-grab.
 
 copro-sim 启动时读环境变量 `COPRO_SIM_REPLAY=<replay.bin 的路径>`，之后不再生成固定轨迹。一个后端进程只放它启动时加载的那一段；换录制要重启它。按帧推进的录制可以重复放吗：**不可以**，放到最后一帧之后再 `step` 只会回答“结束”，要重放也得重启 copro-sim。
 
-建议的做法（未验证，按现有单元推的）：给 `psl-copro-sim.service` 加一个 drop-in，从一个运行时文件读环境：
+实测可用的做法（QEMU 客体里，见 [qemu.md](qemu.md)）：给 `psl-copro-sim.service` 加一个 drop-in，从一个运行时文件读环境：
 
 ```ini
-# /etc/systemd/system/psl-copro-sim.service.d/30-replay.conf
+# /etc/systemd/system/psl-copro-sim.service.d/30-replay.conf（测试里写在 /run/systemd/system/ 下，再 daemon-reload）
 [Service]
 EnvironmentFile=-/run/psl-simulator/copro-sim.env
 ```
 
-`psl` 侧的命令在回放前写 `/run/psl-simulator/copro-sim.env`（`COPRO_SIM_REPLAY=/路径/replay.bin`）并 `systemctl restart psl-copro-sim.service`；回放完删掉文件再重启，回到固定轨迹。
+`psl` 侧的命令在回放前写这个环境文件（`COPRO_SIM_REPLAY=/路径/replay.bin`）并 `systemctl restart psl-copro-sim.service`；回放完删掉文件再重启，回到固定轨迹。实测中的几点：
+
+- 单元以 `psl` 用户运行，录制目录和 `replay.bin` 要它可读；单元原有的 `ExecStartPost`（等 `ready`）对回放的 copro-sim 照常起作用。
+- 测试 rootfs 里的 psl-copro-sim 0.1.0-3 还不会回放，测试里在 drop-in 中多写了 `ExecStart=`（清空）和 `ExecStart=/opt/psl-sim/copro-sim /run/copro-sim <transcript>` 换成新编的程序。包按 1.2 节更新之后这两行不需要。
+- 每换一次录制、每重放一次都重启这个单元；测试里连续重启了 4 次，没有失败单元。
 
 ### 2.3 Monado 开帧时钟
 
@@ -99,9 +103,9 @@ EnvironmentFile=-/run/psl-simulator/copro-sim.env
 | `PICO_SWAN_SIM_LOG_DIR` | 运行目录 | 驱动把 `drv_imu.jsonl`、`drv_events.jsonl` 写到这里。目录要已存在，`psl` 用户可写 |
 | `PICO_SWAN_SIM_CLOCK_SOCKET` | 可不设 | 帧时钟套接字，默认 `$XDG_RUNTIME_DIR/pico_swan_simclock`（`/run/user/1000/pico_swan_simclock`） |
 
-可以照 compositor 测试的办法叠一个 drop-in（`monado.service.d/30-psl-replay.conf`，`EnvironmentFile=-/run/psl-simulator/monado.env`），回放前写文件、回放后删掉，并在两头各 `systemctl --user stop monado.service`（下一个客户端连上时按新环境启动）。
+用 drop-in 加 `EnvironmentFile=` 的办法**实测可用**：测试里用的是 rootfs 中 compositor 测试包已有的 `monado.service.d/20-psl-sim.conf`（`EnvironmentFile=-/run/psl-comptest-env/monado-sim.env`），往那个文件写上面这些变量和数据源的变量。devtools 自己的包可以叠一个同样写法的 drop-in（比如 `30-psl-replay.conf` 读 `/run/psl-simulator/monado.env`；这个文件名的没有测，写法相同）。回放前写文件、回放后删掉，并在两头各 `systemctl --user stop monado.service`（下一个客户端连上时按新环境启动；实测停得下来、再连能起来）。去掉 `PICO_SWAN_SIM_CLOCK` 那一行时，应用报“连不上帧时钟”并以 1 退出（实测）。
 
-`monado.service` 是套接字激活的：房间应用连上 `monado.socket` 时它才启动，驱动这时才创建帧时钟套接字。房间应用是先建会话、再连帧时钟的，顺序没有问题。
+`monado.service` 是套接字激活的：房间应用连上 `monado.socket` 时它才启动，驱动这时才创建帧时钟套接字。房间应用是先建会话、再连帧时钟的，顺序没有问题（实测）。应用不给 `--runtime` 时经 OpenXR loader 和 `/etc/xdg/openxr/1/active_runtime.json` 找到 Monado（实测）。
 
 有图形会话时不要设 `XRT_COMPOSITOR_NULL=1`（见 compositor 的对接说明）；没有显示设备时 `psl-xr-env` 会自己设它，房间应用在 null 合成器上照样能跑渲染方式（容器里验证的就是这种）。
 
@@ -124,7 +128,9 @@ psl-sim check-render /tmp/rec /tmp/run1
 - `seal` 给目录补上清单；`check` 对录制核对数值和事件；`check-render` 核对存下的图。三个命令成功返回 0，不一致返回 1，用法或文件问题返回 2，最后一行是 `=> PASS` 或 `=> FAIL (n)`。
 - 同一段录制回放两次后 `psl-sim compare <运行 1> <运行 2>`：按帧推进时要求逐条相同。
 
-软件渲染下的耗时：每只眼默认 444×480（头显推荐尺寸 1776×1920 的四分之一），两只眼一帧约 43 万条光线；容器里（本机 CPU，当时还有别的构建在跑）320×240 的 1023 帧用了约 52 秒，每秒约 20 帧；QEMU（TCG）里没量过，估计每帧在秒的量级。嫌慢用 `--eye-size 222x240`，或不带 `--render` 跑无头方式（观察流和事件流与渲染方式逐条相同）。
+软件渲染下的耗时：容器里（本机 CPU，当时还有别的构建在跑）320×240 的 1023 帧用了约 52 秒，每秒约 20 帧。**QEMU（TCG）里实测每帧约 1 秒**（每只眼 222×480，80 帧用 82–117 秒，比原生慢约 20 倍；详见 [qemu.md](qemu.md)）。默认的眼缓冲是推荐尺寸除以 8 / 4 / 2 / 1 里宽度仍不小于 320 的最小一档：bypass 档位下推荐尺寸是 1776×3840，默认就是 444×960，TCG 里估计每帧 4 秒左右（没有量）；嫌慢用 `--eye-size 222x480`，或不带 `--render` 跑无头方式（观察流和事件流与渲染方式逐条相同）。
+
+要对合成器的输出截屏时用 `--hold-frames A,B,.. --hold-dir DIR`：应用交完第 N 帧后打印 `psl-room-app: holding frame N` 并等 `DIR/release-N` 出现，其间屏上稳定下来的就是第 N 帧；`--shot-frames A,B,..` 指定存哪些帧的眼图。截屏用 `psl-sim check-screen <录制> <运行> <帧> <截屏.ppm>` 检查（只适用于 bypass 档位）。
 
 ### 2.5 按实时推进
 
@@ -150,9 +156,10 @@ psl-sim camera /tmp/rec /tmp/camera --renderer /usr/bin/psl-camrender
 | `psl sim compare <运行 1> <运行 2>` | `psl-sim compare` |
 | `psl simtest` | 宿主上的整链回归：`simulator/tests/run.sh`（在 monado-pico 构建容器里，约 2 分钟），末行 `M4 replay: ALL OK` |
 
-## 5. 没验证、要你们核对的
+## 5. 实测结论和还没验证的
 
-1. 整套东西在 QEMU 客体里从没跑过：systemd 单元、套接字激活的 Monado、`psl` 用户的权限、经 OpenXR loader 加载运行时。
-2. 经真正的合成器（window / lease 路径）上屏时，房间应用交的 STAGE 空间投影层会被运行时重投影；画面在面板上的位置没有检查过。`check-render` 检查的是应用交上去之前的像素。
-3. 帧时钟现在由应用推进。合成器有自己的帧节奏；应用一帧算得慢时合成器会重复上屏上一帧，这不影响应用记录的东西，但“显示帧号”和“应用帧号”不再一一对应。要在显示帧的证据里写明用的是哪个模拟时间，合成器一侧需要知道当前帧号（`pico_swan_hmd_sim_info()` 或套接字的 `info` 能查到）。
-4. QEMU 里的 Vivian 模型还不能回放录制（接口见 [backend-replay.md](backend-replay.md) 第 6 节）；现在能回放的后端只有 copro-sim。
+1. **已实测**（QEMU 客体，compositor 的测试 rootfs，window 和 lease 两条路径，见 [qemu.md](qemu.md)）：systemd 单元加 drop-in 的启动方式、套接字激活的 Monado、`psl` 用户的权限、经 OpenXR loader 加载运行时。**没验证**：打成 `psl-simulator` 包之后的路径（测试里程序放在 `/opt/psl-sim/`）、`psl` 命令。
+2. **已实测**：经真正的合成器上屏时，应用交的投影层和合成器上屏用的是同一组视图位姿，重投影是恒等变换；截屏里物体的位置与眼图相差不到 0.35 个眼图像素，注视和抓起的变化能从截屏判定。只测了 bypass 档位、三帧。
+3. **已实测**：帧时钟跟应用的帧走。应用停住时合成器继续重复上屏，模拟时间不动；合成器比应用慢、漏掉应用的帧时，观察流和事件流也不受影响。帧号带里的数字是 Monado 合成器的帧计数，不是应用帧号；截屏对应哪个应用帧要靠 `--hold-frames`（见 2.4），不停住时从截屏本身查不到。
+4. 逐条相同只在同一个 `monado-service` 构建之间成立：构建容器里编的 Monado 和包里的 Monado 在注视方向、视图位姿上有 1e-7 量级的末位差异（远小于 `check` 的容差）。比较两次运行前先确认是同一个包。
+5. QEMU 里的 Vivian 模型还不能回放录制（接口见 [backend-replay.md](backend-replay.md) 第 6 节）；现在能回放的后端只有 copro-sim。

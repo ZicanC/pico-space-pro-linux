@@ -14,6 +14,8 @@
   psl-sim check <recording-dir> <run-dir> [--pos-tol M] [--ang-tol RAD]
   psl-sim check-realtime <recording-dir> <run-dir> tolerance check of a realtime replay
   psl-sim check-render <recording-dir> <run-dir>   the eye images of a rendering run against the reference
+  psl-sim check-screen <recording-dir> <run-dir> <frame> <screenshot.ppm>
+                                                   a screenshot of the display against that frame's eye images
   psl-sim expect <recording-dir>                   print the expected events
 """
 import argparse
@@ -24,7 +26,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from psl_sim import camera, compare, drive, pack, recording, room, world  # noqa: E402
+from psl_sim import camera, compare, drive, pack, recording, room, screen, world  # noqa: E402
 
 
 def cmd_room(a):
@@ -173,6 +175,11 @@ def cmd_check_render(a):
     return _print(compare.check_render(a.recording, a.run), f"image check {a.run} against {a.recording}")
 
 
+def cmd_check_screen(a):
+    return _print(screen.check_screen(a.recording, a.run, a.frame, a.screenshot),
+                  f"screen check {a.screenshot} against frame {a.frame} of {a.run}")
+
+
 def cmd_expect(a):
     for e in recording.Recording(a.dir).stream("expect_events"):
         print(recording.dump_line(e))
@@ -206,6 +213,8 @@ def main(argv):
     s.set_defaults(fn=cmd_check_realtime)
     s = sub.add_parser("check-render"); s.add_argument("recording"); s.add_argument("run")
     s.set_defaults(fn=cmd_check_render)
+    s = sub.add_parser("check-screen"); s.add_argument("recording"); s.add_argument("run")
+    s.add_argument("frame", type=int); s.add_argument("screenshot"); s.set_defaults(fn=cmd_check_screen)
     s = sub.add_parser("expect"); s.add_argument("dir"); s.set_defaults(fn=cmd_expect)
     a = p.parse_args(argv)
     try:

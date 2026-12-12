@@ -7,7 +7,8 @@
 ```
 psl-room-app --room <room.json> --out <运行目录> [--frames N] [--socket <帧时钟套接字>]
              [--runtime <libopenxr_monado.so>] [--frame-sleep-us N]
-             [--render [--eye-size WxH] [--shots <目录>] [--shot-every N]]
+             [--render [--eye-size WxH] [--shots <目录>] [--shot-every N] [--shot-frames A,B,..]
+                       [--hold-frames A,B,.. --hold-dir <目录>]]
 ```
 
 - 运行时用 `dlopen` 加载，没有链接期依赖。`--runtime`（或环境变量 `PSL_XR_RUNTIME`）直接指定运行时的库，应用自己和它协商接口；不指定就用系统的 OpenXR loader（`libopenxr_loader.so.1`）。
@@ -43,6 +44,8 @@ psl-room-app --room <room.json> --out <运行目录> [--frames N] [--socket <帧
 - 画面是这一帧交互处理完之后的样子：先更新抓取和注视，再画。
 - `--eye-size WxH`：每只眼图像的尺寸。默认取运行时推荐尺寸除以 8、4、2 或 1 里“宽度仍不小于 320 的最小一档”（头显是 1776×1920 时就是 444×480），合成器负责缩放。软件渲染下尺寸越大越慢。
 - `--shot-every N`：每 N 帧把交上去的两只眼的图像各存一张 `shot-<帧号六位>-L.ppm` / `-R.ppm`，默认放在 `<运行目录>/shots/`，`--shots` 可以换目录。存的是应用自己画出来、拷进交换链之前的那份像素，不是从合成器输出读回来的。
+- `--shot-frames A,B,..`：只存列出的这些帧的图（可以和 `--shot-every` 一起用）。
+- `--hold-frames A,B,.. --hold-dir <目录>`：交完列出的帧之后停住，打印 `psl-room-app: holding frame <N>`，等 `<目录>/release-<N>` 出现再继续；放行时向帧时钟查一次帧号，打印 `psl-room-app: released frame <N> after <秒> s, clock frame <M>`，M 不等于 N 就报错退出。停住的帧一定存图；停住的时间不计入最后一行的用时。用来对合成器的输出截屏（[qemu.md](qemu.md)）。
 - 交换链优先选 sRGB 的 8 位 RGBA / BGRA 格式，写进去的字节就是显示的字节。
 - `obs_views` 里每只眼多了 `sp`、`sq`：这只眼在 STAGE 里的位姿（无头时也有）。`run.json` 多了 `rendered` 和 `eye_size`。
 

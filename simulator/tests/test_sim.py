@@ -13,8 +13,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from psl_sim import (FRAME_INTERVAL_NS, camera, compare, drive, expect, interact, pack, recording, room,  # noqa: E402
-                     world)
+from psl_sim import (FRAME_INTERVAL_NS, camera, compare, drive, expect, interact, pack, recording, render_ref,  # noqa: E402
+                     room, screen, world)
 from psl_sim.mathx import q_angle, q_yaw_pitch, qmul, qconj, qrot, qrot_inv, vadd, vnorm, vscale, vsub  # noqa: E402
 
 SCENARIOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scenarios")
@@ -880,6 +880,85 @@ class CameraTest(Base):
     def test_runs_are_refused(self):
         with self.assertRaises(recording.RecordingError):
             camera.render(PackTest._fake_run(self, "camrun"), os.path.join(self.tmp.name, "x"), renderer=self.renderer)
+
+
+class ScreenTest(Base):
+    """psl-sim check-screen on small synthetic screenshots (the real ones come from QEMU)."""
+
+    W, H, SCALE = 48, 40, 6
+
+    def make(self, frame, state_frame=None):
+        """A run directory with the two eye images of `frame`, drawn by the reference renderer
+        from a fixed viewpoint with the scene of `state_frame` (default: the same frame)."""
+        rec = recording.Recording(self.rec)
+        tr = camera.object_tracks(rec)[(state_frame or frame) - 1]
+        scene = render_ref.Scene(rec.room())
+        scene.place(tr["poses"], tr["gaze"], tr["held"])
+        run = os.path.join(self.tmp.name, "screen-run-%d-%s" % (frame, state_frame))
+        os.makedirs(os.path.join(run, "shots"), exist_ok=True)
+        images = {}
+        for eye, dx in (("L", -0.03), ("R", 0.03)):
+            # close to the table, looking down at where the cup stands and where it is carried to
+            view = render_ref.View([0.5 + dx, 1.3, -0.75], q_yaw_pitch(0.0, -0.9), -0.8, 0.8, 0.7, -0.7, self.W, self.H)
+            data = bytearray()
+            for j in range(self.H):
+                for i in range(self.W):
+                    data += bytes(render_ref.pixel(scene, view, i, j)[0])
+            with open(os.path.join(run, "shots", "shot-%06d-%s.ppm" % (frame, eye)), "wb") as f:
+                f.write(b"P6\n%d %d\n255\n" % (self.W, self.H) + bytes(data))
+            images[eye] = bytes(data)
+        return run, images
+
+    def screenshot(self, images, name, shift=0):
+        """Both eye images side by side, each pixel SCALE x SCALE, plus the frame mark band."""
+        s, w, h = self.SCALE, self.W, self.H
+        sw, sh = 2 * w * s, h * s
+        buf = bytearray(sw * sh * 3)
+        for e, eye in enumerate("LR"):
+            for j in range(h):
+                row = bytearray()
+                for i in range(w):
+                    k = min(w - 1, max(0, i - shift))
+                    row += images[eye][3 * (j * w + k):3 * (j * w + k) + 3] * s
+                for y in range(j * s, (j + 1) * s):
+                    o = 3 * (y * sw + e * w * s)
+                    buf[o:o + len(row)] = row
+        for y in range(sh - 8, sh):                      # the frame number band, bottom left
+            for x in range(min(512, sw)):
+                o = 3 * (y * sw + x)
+                buf[o:o + 3] = b"\xff\x00\xff"
+        path = os.path.join(self.tmp.name, name)
+        with open(path, "wb") as f:
+            f.write(b"P6\n%d %d\n255\n" % (sw, sh) + bytes(buf))
+        return path
+
+    def frames(self):
+        ev = recording.Recording(self.rec).stream("expect_events")
+        grab = next(e["frame"] for e in ev if e["type"] == "grab")
+        gaze = next(e["frame"] for e in ev if e["type"] == "gaze_enter")
+        return gaze + 20, grab + 10
+
+    def test_screen_that_shows_the_eye_images_passes(self):
+        gazed, held = self.frames()
+        for frame, state in ((gazed, "gazed"), (held, "held")):
+            run, images = self.make(frame)
+            rep = screen.check_screen(self.rec, run, frame, self.screenshot(images, "ok.ppm"))
+            self.assertTrue(rep.passed, rep.lines)
+            self.assertTrue(any("cup (%s)" % state in line for line in rep.lines), rep.lines)
+
+    def test_wrong_screens_fail(self):
+        gazed, held = self.frames()
+        run, images = self.make(gazed)
+        # the picture two eye-image pixels to the right
+        self.assertFalse(screen.check_screen(self.rec, run, gazed, self.screenshot(images, "shift.ppm", 2)).passed)
+        # the screen shows the frame in which the cup is held
+        _, other = self.make(held)
+        self.assertFalse(screen.check_screen(self.rec, run, gazed, self.screenshot(other, "other.ppm")).passed)
+        # the application drew the cup without the feedback the recording asks for
+        run2, plain = self.make(held, state_frame=1)
+        self.assertFalse(screen.check_screen(self.rec, run2, held, self.screenshot(plain, "plain.ppm")).passed)
+        # no eye image for that frame
+        self.assertFalse(screen.check_screen(self.rec, run, gazed + 1, self.screenshot(images, "none.ppm")).passed)
 
 
 class MathTest(unittest.TestCase):

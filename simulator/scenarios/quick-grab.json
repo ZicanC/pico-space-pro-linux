@@ -1,0 +1,16 @@
+{
+ "name": "quick-grab",
+ "rate_hz": 72,
+ "start": {"pos": [0.2, -0.45], "yaw_deg": -10, "pitch_deg": -25, "height": 1.62},
+ "tail": 0.1,
+ "steps": [
+  {"do": "wait", "dur": 0.05},
+  {"do": "look", "object": "cup", "dur": 0.15},
+  {"do": "grab", "effector": "hand_right", "object": "cup", "dur": 0.35},
+  {"do": "parallel", "steps": [
+   [{"do": "carry", "effector": "hand_right", "to": [0.5, 0.92, -1.0], "dur": 0.25}],
+   [{"do": "turn", "yaw_deg": -18, "dur": 0.25}]
+  ]},
+  {"do": "release", "effector": "hand_right", "dur": 0.2}
+ ]
+}

@@ -1,0 +1,124 @@
+# 在 QEMU 客体里、经过合成器回放（M4 第五阶段）
+
+`tests/qemu/` 把一段录制放进 QEMU（TCG）客体里回放：能回放的 copro-sim 加载录制，Monado（`pico_swan`，按帧推进）由 systemd 单元带起，合成器会话上屏，`psl-room-app --render` 跑完整段录制。不依赖 `devtools/`。全部结论是合成测试。
+
+```bash
+tools/workspace.py run simulator/tests/qemu/run-qemu.sh sim-window   # Monado 在 sway 里开全屏窗口
+tools/workspace.py run simulator/tests/qemu/run-qemu.sh sim-lease    # 头显连接器 non-desktop，Monado 经 DRM 租约上屏
+```
+
+产物在构建副本的 `simulator/out/qemu/<场景>/`，汇总 `summary.log`，末行 `M4 qemu <场景>: ALL OK` 才算通过。单独重做判定：`simulator/tests/qemu/judge.sh <out 目录> <场景> 0`（整幅截屏判定后只留缩小的 PNG，要重判截屏得带 `KEEP_PPM=1` 重跑）。
+
+## 用的是什么
+
+| 东西 | 来源 |
+|---|---|
+| 内核、图形会话的测试 rootfs | `compositor/out/kernel/Image`、`compositor/out/rootfs/psl-compositor-rootfs-aarch64.ext4`（只读，QEMU 用 `snapshot=on`）。里面有 monado-pico 25.1.0-10、psl-compositor 0.1.0-5、psl-copro-sim 0.1.0-3、openxr 1.1.60、vulkan-swrast（Mesa 26.3.1，llvmpipe） |
+| initramfs | `stageA/out/initramfs/psl-initramfs.cpio.lz4` |
+| 客体里的入口 | rootfs 里 compositor 测试包的 `psl-comptest.service`：挂 9p 共享目录，运行共享目录里的 `guest/run.sh`。simulator 只提供这个脚本，没有再叠 rootfs 层 |
+| 客体用的三个程序 | `copro-sim`（`-DCOPRO_SIM_REPLAY`）、`shim.so`、`psl-room-app`（带渲染），在 monado-pico 的构建容器里编出来，经共享目录送进客体，拷到 `/opt/psl-sim/`。rootfs 里的 psl-copro-sim 0.1.0-3 不会回放，所以换掉它的程序 |
+| Monado | rootfs 里包好的那个（25.1.0-10，已经带帧时钟的驱动），没有换 |
+| QEMU | 自己的测试镜像 `psl-sim-tools:1`（Debian trixie，QEMU 10.0）；容器名 `psl-sim-*`。`-M virt -cpu max -smp 4 -m 4096 -accel tcg,thread=multi`，`virtio-gpu-pci`，内核参数 `virtio_gpu.psl_hmd=1`（lease 场景再加 `virtio_gpu.psl_non_desktop=1`） |
+| 录制 | `scenarios/quick-grab.json`：80 帧（1.097 s），注视杯子（第 14 帧起）→ 右手抓起（第 38 帧）→ 放下（第 62 帧）。反向用例用的是把“抓”那一步延长 0.1 s 的版本（87 帧） |
+| 眼缓冲 | 每只眼 222×480（`--eye-size`，环境变量 `EYE_SIZE` 可改）。bypass 档位下运行时推荐的是 1776×3840；用小的是因为 TCG 里慢 |
+
+用短的录制和小的眼缓冲是为了让一次运行在十几分钟内结束；1023 帧的 `walk-look-grab` 没有在客体里跑过。
+
+## 客体里怎么带起来（实测可用的做法）
+
+都是运行时写的文件，不改包里的单元（`tests/qemu/guest/run.sh`）：
+
+1. **copro-sim 回放录制。** 给系统单元 `psl-copro-sim.service` 写 drop-in `/run/systemd/system/psl-copro-sim.service.d/30-replay.conf`：
+
+   ```ini
+   [Service]
+   EnvironmentFile=-/run/psl-sim/copro-sim.env
+   ExecStart=
+   ExecStart=/opt/psl-sim/copro-sim /run/copro-sim /run/psl-sim/copro-sim.transcript
+   ```
+
+   `systemctl daemon-reload`；每次回放前往 `/run/psl-sim/copro-sim.env` 写 `COPRO_SIM_REPLAY=<录制>/replay.bin`，再 `systemctl restart psl-copro-sim.service`。单元原有的 `ExecStartPost`（等 `ready`）照常起作用。录制目录要 `psl` 用户可读。等包里的 copro-sim 会回放之后，`ExecStart` 那两行就不需要了，只留 `EnvironmentFile`。
+2. **Monado 开帧时钟。** rootfs 里已有 compositor 测试包的 drop-in `monado.service.d/20-psl-sim.conf`（`EnvironmentFile=-/run/psl-comptest-env/monado-sim.env`）。往这个文件写：
+
+   ```
+   LD_PRELOAD=/opt/psl-sim/shim.so
+   COPRO_SIM_DIR=/run/copro-sim
+   PICO_COPRO_SYSFS=/run/copro-sim/sysfs/
+   PICO_SWAN_SOURCE=sim
+   PICO_SWAN_ENABLE=1
+   PICO_SWAN_SIM_CLOCK=frame
+   PICO_SWAN_IMU=1
+   PICO_SWAN_SIM_LOG_DIR=<运行目录，psl 可写>
+   PSL_FRAME_MARK=1
+   PSL_FRAME_MARK_ORIGIN=bl
+   ```
+
+   `monado.service` 是用户单元、套接字激活：房间应用连上时才按当时的环境文件启动。两次回放之间 `systemctl --user stop monado.service`（驱动的两条日志这时才写完），下一次连接时重新启动。
+3. **房间应用。** 以 `psl` 用户（`XDG_RUNTIME_DIR=/run/user/1000`）运行，不给 `--runtime`：经 OpenXR loader（`/usr/lib/libopenxr_loader.so.1` + `/etc/xdg/openxr/1/active_runtime.json`）找到 Monado。
+
+## 判定和容差（容差在第一次进 QEMU 之前就写进了代码）
+
+**1. 客体里的结果对容器里同一段录制的结果。** 有两个对照：
+
+- 对照乙：把客体的 rootfs 只读挂进一个容器、chroot 进去，用客体里那个 `monado-service` 和同样的三个程序、同样的参数回放（原生 CPU，null 合成器；`tests/qemu/native-ref.sh`，容器要 `--privileged` 才能挂 loop，镜像文件不被写）。它和客体的差别只剩 TCG 和合成器会话。**要求 8 条流逐条相同。**
+- 对照甲：monado-pico 的构建容器（Debian bookworm，自己编的 `monado-service`）。两边的 Monado 不是同一个构建，不要求逐条相同，只报告差异；数值由 `psl-sim check`（对录制的真值，容差 1e-4 m / 1e-4 rad）判定。
+
+**2. 屏上的画面**（`psl-sim check-screen <录制> <运行> <帧> <截屏>`，`psl_sim/screen.py`）。截屏是 QEMU 的 `screendump`，也就是 virtio-gpu 头显连接器的扫描输出（3552×3840）。应用在三帧上停住（注视着杯子的一帧、抓着的一帧、放下之后的一帧，由录制的预期事件算出来：第 26、50、68 帧），停住之后等合成器又上屏 3 帧再截。
+
+应用交的投影层用的就是运行时给的那一帧的视图位姿和视场，合成器上屏用同一组位姿，所以重投影是恒等变换，眼图只是被放大到各自的视口里（bypass 档位：左右各 1776×3840，不旋转，无畸变校正）。容差：
+
+- 眼图的每个像素在屏上取它覆盖区域的中心点比较（左下角 512×8 的帧号带除外），每通道差 ≤ 8，**至少 97 % 的像素一致**（放大时的滤波会让边缘那一圈像素混色）；
+- 眼图里够 12 个像素的每个物体，屏上同一种颜色的形心与眼图里的形心相差 **≤ 1 个眼图像素**（放大 8 倍后即 8 个屏幕像素）。物体在眼图里的位置已经由 `check-render` 按那一帧的位姿用独立的参考渲染核对过；
+- 录制说被抓着的物体，屏上必须是补色；被注视的必须有白框像素；其余的两样都不能有。
+
+**3. 同一段录制在客体里回放两次**：`psl-sim compare`，8 条流逐条相同。第一次带停住和截屏，第二次不停，所以也说明停住不影响记录的东西。
+
+**4. 反向用例**（都在客体里触发）：回放改过的录制，`compare` 对原来的运行、`check` 对原来的录制都必须报不一致；把抓着那一帧的截屏当成注视那一帧来检查必须不过；Monado 不设 `PICO_SWAN_SIM_CLOCK` 时应用必须报“连不上帧时钟”并以 1 退出。
+
+## 实测结果（2026-12-12，合成测试）
+
+两个场景各跑一次，都是 `ALL OK`（window 另有一次更早的运行，数据流和截屏的数字相同）。跑的时候机器上还有别的会话的构建和 QEMU，负载 11–17。
+
+| 项目 | sim-window | sim-lease |
+|---|---|---|
+| 上屏路径（`PSL_XR_PATH_RESOLVED`） | window（sway 里的全屏窗口） | lease（DRM 租约，dumb 缓冲） |
+| 客体系统状态 | running，无失败单元，无等待超时 | 同左 |
+| 运行时怎么找到的 | OpenXR loader + `active_runtime.json` | 同左 |
+| 判定 3：客体里两次回放 | 8 条流逐条相同（头 / 视图 / 注视 / 手 / 手柄各 80 条，事件 4 条，`drv_imu` 2196 条，`drv_events` 2 条） | 同左 |
+| 判定 1：对照乙（同一用户态，原生，null 合成器）对客体 | 8 条流逐条相同 | 同左 |
+| 判定 1：对照甲（构建容器）对客体 | 不是逐条相同，见下 | 同左（数字相同） |
+| 客体里的观察值对录制 | 通过：头部位置最大差 1.2e-8 m、朝向 2.6e-8 rad，手部关节 2.7e-7 m，传感器 1.3e-7，4 个事件一致 | 同左 |
+| 客体里的眼图对参考渲染 | 36 张图，60480 个采样像素 100 % 相同 | 同左 |
+| 判定 2：截屏（第 26 / 50 / 68 帧） | 三帧都通过；像素一致率 99.42–99.51 %（要求 97 %），物体形心最大偏 0.35 个眼图像素（允许 1）；第 26 帧杯子有白框，第 50 帧杯子是补色，第 68 帧都是原色 | 同左（数字相同） |
+| 帧时钟：停住时合成器帧号 → 放行时 | 4→9、11→16、17→22，时钟帧号 26 / 50 / 68 没动 | 12→17、19→24、25→30，没动 |
+| 判定 4：反向用例 | 4 个都被检出 | 同左 |
+| QEMU 总用时 | 665 s | 609 s |
+
+**对照甲的差异和原因。** 第一处不同：`obs_gaze` 第 7 帧的 `dir`（-0.0194425988 对 -0.0194425976）；`obs_head` 只有第 43 帧的 `q` 不同，`obs_views` 第 43 帧起。总共 `obs_head` 1 / 80 条、`obs_gaze` 33 / 80 条、`obs_views` 24 / 80 条不同，最大差 1.2e-7；手、手柄、事件、驱动的两条流逐条相同。原因定位到“Monado 是两个不同的构建”：构建容器里是 GCC 12.2 / glibc 2.36 编的，客体里是 GCC 16.1 / glibc 2.43 编的包；把客体的用户态拿到原生 CPU 上跑（对照乙），结果就和客体逐条相同，所以不是 TCG 的浮点、也不是合成器造成的。是编译器生成的浮点指令不同还是 libm 不同，没有再往下分。房间应用和 copro-sim 在两边是同一个二进制文件。这和 README“已知限制”里原来写的“换一份不同编译选项的 `monado-service`，结果可能在最后一位上不同”是同一件事，现在是实测到了。
+
+**每帧耗时（TCG，222×480 每眼，停住的时间已扣除）。**
+
+| 运行 | 帧数 | 用时 | 每帧 |
+|---|---|---|---|
+| window：run1 / run2 / 改过的 | 80 / 80 / 87 | 105.0 s / 116.9 s / 113.5 s（更早一次 95.5 / 95.5 / 96.6 s） | 1.1–1.5 s |
+| lease：run1 / run2 / 改过的 | 80 / 80 / 87 | 84.6 s / 91.6 s / 81.9 s | 0.9–1.15 s |
+| 构建容器（原生，null 合成器） | 80 | 4.1–5.0 s | 0.05–0.06 s |
+| 对照乙（原生，客体用户态） | 80 | 4.5 s | 0.06 s |
+
+也就是 TCG 里比原生慢约 20 倍，每帧 1 秒左右。合成器自己上屏一帧（整幅 3552×3840）要 8–15 秒，比应用慢一个量级。
+
+## 帧时钟和合成器的关系（实测）
+
+按约定文档现在的写法，推进跟的是应用的帧，合成器重复上屏不推进。在真正的合成器下确认了：
+
+- 应用在某一帧停住（不再交新帧）期间，合成器继续上屏（Monado 的帧号标记在走：每次停住期间至少又走了 5 帧），放行时应用向帧时钟查到的帧号仍然是停住的那一帧（不是则应用报错退出）。停住的时间在 40–70 秒。
+- 反过来，TCG 里合成器比应用慢得多：整幅 3552×3840 的输出，合成器 8–15 秒才上屏一帧，应用约 1 秒一帧。应用交的 80 帧里合成器只上屏了其中一小部分（整次运行合成器帧号只走到 20–30），观察流和事件流不受影响（与对照乙逐条相同）。
+- **截屏对应的应用帧号怎么查。** 帧号带里的数字是 Monado 合成器自己的帧计数，不是应用帧号。要截到确定的一帧，用应用的 `--hold-frames A,B,.. --hold-dir DIR`：应用交完第 N 帧后打印 `psl-room-app: holding frame N` 并等 `DIR/release-N` 出现；这期间屏上稳定下来的就是第 N 帧。对应关系记在结果目录的 `hold-run1.txt`（应用帧号、截屏时和放行时的合成器帧号）和应用日志的 `released frame N after … s, clock frame N` 里。不停住的时候，屏上是哪一个应用帧没有办法从截屏本身查到——帧号带不带应用帧号，这一点没有做。
+
+## 没有覆盖的
+
+- 只有 bypass 档位（无旋转、无畸变校正）。别的档位下眼图到面板的映射不是简单放大，`check-screen` 不适用。
+- 只在三帧上截了屏；其余帧只有应用交上去之前的眼图（每 5 帧存一张，`check-render` 核对）。
+- 重投影是恒等的情形。应用如果用旧位姿交帧（真实应用算得慢时会这样），画面会被运行时扭到新位姿上，这里没有测。
+- 实时推进方式没有在客体里跑：每帧一秒以上，没有意义。
+- QEMU 里的 Vivian 模型作后端还没有接（等 Stage B）。

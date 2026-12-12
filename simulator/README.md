@@ -4,7 +4,7 @@
 
 > **全部是合成测试。** 这里的结果只说明模拟链路自洽，不说明真机行为。Vivian 队列的轴向、单位、关节顺序来自静态分析，仍是假设（见 [monado/pico-swan/README.md](../monado/pico-swan/README.md)）。目录里没有原厂固件、二进制、数据表、标定数据或设备标识。
 
-## 状态（2026-12-12，三个阶段都已完成）
+## 状态（2026-12-12，五个阶段都已完成）
 
 | 项目 | 状态 |
 |---|---|
@@ -28,10 +28,10 @@
 | 动态 IPD | ✅ 后端随 STEP 应答报告硬件瞳距，驱动换眼位，应用报 `ipd_change`；超出 50–80 mm 的值被驱动夹住 |
 | 手柄震动 | ✅ 应用在手柄抓起物体时发震动并记 `haptic` 事件；请求经驱动到后端，驱动日志和后端日志都有 |
 | QEMU 里的 Vivian 模型回放同一段录制 | ❌ 接口已定（[docs/backend-replay.md](docs/backend-replay.md)），模型侧要 Stage B 实现 |
-| 合成器出帧驱动帧时钟 | ❌ 现在由房间应用自己推进帧时钟，见下面“已知限制” |
+| 帧时钟和合成器 | ✅ 推进跟应用的帧走（约定文档现在的写法）；在真正的合成器下实测：合成器重复上屏时模拟时间不动 |
 | 虚拟房间的相机渲染（M3 用） | ✅ `psl-sim camera`：按录制的头部运动渲染两路相机帧，写成 Stage B 的相机目录。逐字节可重复，有手算的像素断言。没有接进 Stage B 的模型实跑 |
 | SLAM 特征 / 点云、深度图 | ❌ 没做。头部位姿直接来自录制，不经过任何 SLAM 模拟 |
-| 在 QEMU 客体里跑 | ❌ 全部测试都在 monado-pico 的构建容器里（Debian，null 合成器）。打包和启动方式写在 [docs/devtools-handoff.md](docs/devtools-handoff.md)，没有在客体里验证 |
+| 在 QEMU 客体里、经过合成器跑 | ✅ `tests/qemu/`：compositor 的测试 rootfs 里，copro-sim 回放录制、Monado 由 systemd 带起、合成器会话上屏（window 和 lease 两条路径），房间应用跑完 80 帧的录制；数据流、截屏、重复回放、反向用例都有判定。见 [docs/qemu.md](docs/qemu.md)。没有打包，程序经共享目录送进客体 |
 
 ## 实测结果（容器内，合成测试，2026-12-12）
 
@@ -50,7 +50,7 @@
 
 | 路径 | 内容 |
 |---|---|
-| `psl_sim/` | Python 包（只用标准库）：房间、录制、世界模拟、交互规则参考实现、录制包、比较 |
+| `psl_sim/` | Python 包（只用标准库）：房间、录制、世界模拟、交互规则参考实现、录制包、比较、截屏检查 |
 | `tools/psl-sim` | 命令行入口 |
 | `tools/psl-drive` | 键盘和鼠标驱动虚拟头显的窗口工具（要显示器和 tkinter） |
 | `scenarios/` | 轨迹脚本和一份键鼠输入日志 |
@@ -59,9 +59,10 @@
 | `backend/psl_simclock.h` | 后端要回答的模拟时钟命令 |
 | `app/` | 房间应用 `psl-room-app`（OpenXR，C） |
 | `tests/` | Python 单元测试、容器内的整链测试 |
+| `tests/qemu/` | QEMU 客体里经合成器回放的测试：宿主脚本、客体脚本、判定 |
 | `docs/` | 各种格式和接口的说明 |
 
-文档：[房间文件](docs/room-format.md)、[录制目录](docs/recording-format.md)、[轨迹脚本](docs/scenario-format.md)、[后端回放接口](docs/backend-replay.md)、[房间应用和交互规则](docs/room-app.md)、[键鼠驱动](docs/drive.md)、[相机帧](docs/camera.md)、[给 devtools 的对接说明](docs/devtools-handoff.md)。
+文档：[房间文件](docs/room-format.md)、[录制目录](docs/recording-format.md)、[轨迹脚本](docs/scenario-format.md)、[后端回放接口](docs/backend-replay.md)、[房间应用和交互规则](docs/room-app.md)、[键鼠驱动](docs/drive.md)、[相机帧](docs/camera.md)、[QEMU 客体里回放](docs/qemu.md)、[给 devtools 的对接说明](docs/devtools-handoff.md)。
 
 ## 数据怎么流
 
@@ -133,12 +134,21 @@ simulator/tools/psl-drive /tmp/room.json /tmp/drive
 simulator/tools/psl-sim drive /tmp/room.json simulator/scenarios/drive-sample.jsonl /tmp/drive
 ```
 
+QEMU 客体里的回放（每个场景约 12 分钟，机器忙时更久）：
+
+```bash
+tools/workspace.py run simulator/tests/qemu/run-qemu.sh sim-window
+tools/workspace.py run simulator/tests/qemu/run-qemu.sh sim-lease
+```
+
+末行 `M4 qemu <场景>: ALL OK`。需要 compositor 和 stageA 已经构建好的内核、rootfs、initramfs。
+
 ## 已知限制
 
-- **帧时钟由房间应用推进。** 约定文档写的是“合成器每出一帧，模拟时间前进一个帧间隔”。现在合成器还没有接帧时钟，房间应用是无头会话，每帧自己发一次 `step`。这样应用每一帧看到的模拟时间是确定的，但没有覆盖“合成器重复上屏旧帧”的情况。接入合成器时要注意：如果合成器在应用没交新帧时也推进模拟时间，应用两次回放看到的位姿就不再逐条相同。对约定文档的建议写在 [docs/backend-replay.md](docs/backend-replay.md) 的最后一节。
-- **渲染方式存下的图是应用交给运行时之前的像素**，不是从合成器输出读回来的。合成器怎样把它放到面板上不在这里的检查范围内。
+- **帧时钟由房间应用推进。** 应用每帧自己发一次 `step`，合成器不推进。在真正的合成器下实测过两种情况（[docs/qemu.md](docs/qemu.md)）：应用停住、合成器重复上屏时模拟时间不动；合成器比应用慢、漏掉应用的帧时应用记录的东西不变。屏上是哪一个应用帧，不停住应用的话从截屏查不到。
+- **截屏检查只适用于 bypass 档位**（眼图只是被放大到视口里），只在客体里截了三帧。其余帧存下的图是应用交给运行时之前的像素。
 - **无头会话没有帧循环。** Monado 的无头会话里 `xrWaitFrame` 立即返回且不给显示时间，`xrBeginFrame` 报错。房间应用因此不调用 `xrBeginFrame` / `xrEndFrame`，取位姿用当前时间（按帧推进时驱动不看这个时间）。
-- **逐条相同靠的是关掉浮点乘加融合。** 第一次用不同优化级别编译时，放下位置和个别手部关节的最后一位不同，原因是编译器把乘法和加法合成了一条指令。现在“真值到队列”的换算放在 `backend/psl_replay.h` 里并关掉了融合，房间应用整个文件也关掉了。驱动和 Monado 没有这样处理：换一份不同编译选项的 `monado-service`，结果可能在最后一位上不同，这一点没有测。
+- **逐条相同靠的是关掉浮点乘加融合。** 第一次用不同优化级别编译时，放下位置和个别手部关节的最后一位不同，原因是编译器把乘法和加法合成了一条指令。现在“真值到队列”的换算放在 `backend/psl_replay.h` 里并关掉了融合，房间应用整个文件也关掉了。驱动和 Monado 没有这样处理：构建容器里编的 `monado-service`（GCC 12）和客体包里的（GCC 16）在注视方向和视图位姿上有 1e-7 量级的末位差异（实测，[docs/qemu.md](docs/qemu.md)）；同一个构建之间才逐条相同。
 - **观察值和真值不是逐位相同**，只是在容差内：队列里手部关节、注视方向、按键模拟量是单精度，运行时的位姿也是单精度。两次回放之间才要求逐条相同。
 - **录制不能跨平台逐位重现。** 轨迹用到 `sin`、`cos`，不同 libm 的最后一位可能不同，所以同一个脚本在 macOS 和 Linux 上生成的录制摘要可以不同。每次运行都记下它回放的输入摘要，比较只在回放同一份录制的运行之间做。
 - **手的模型很简单**：所有关节的朝向都等于手腕朝向，只有拇指和食指随捏合移动，其余手指略微弯曲。够用来测关节数据的通路和捏合判定，不是真实的手。
