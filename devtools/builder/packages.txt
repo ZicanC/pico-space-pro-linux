@@ -60,3 +60,7 @@ systemd-libs
 libdrm
 mesa
 socat
+# 阶段 B 驱动的 W=1 C=1 静态检查（sparse）；阶段 A initramfs 按固定的 Debian 快照造 chroot（与 Docker 构建同一套包）
+sparse
+debootstrap
+debian-archive-keyring

@@ -2,7 +2,7 @@
 # P 仓库 名字 版本 文件 sha256 = 从镜像站下载的包；T - 名字 版本 - - = 基础镜像里原有的版本
 V psl-builder-lock/1
 B 42a4eeaa038994ffd31fa173256ef2f0ef511358eeb41b9ea1f8626391b9b319
-W c1e4cdbf58a627b081cf3647fe0bd736b91c355e5cebe33fed150cb894003e1b
+W 2fb3c69ca1e7125fc568c0d6cb1063ba4810263319a3d9d091c8ccf66d7f27a4
 T - acl 2.4.0-1 - -
 P extra arch-install-scripts 31-2 arch-install-scripts-31-2-any.pkg.tar.xz 9f346dfa37925779f228855ef05742749ffdb0753be4c43ad87b2659576a46de
 P core archlinux-keyring 20261204-1 archlinux-keyring-20261204-1-any.pkg.tar.xz 3809fa9e8939320a61991c4fab661cf92a4c999944e36a9a5555016f0a8387cd
@@ -40,11 +40,15 @@ P core dbus 1.16.6-1 dbus-1.16.6-1-aarch64.pkg.tar.xz 38fb93feb8c06418521a7013f3
 T - dbus-broker 37-3 - -
 T - dbus-broker-units 37-3 - -
 T - dbus-units 37-3 - -
+P extra debian-archive-keyring 2025.1-1 debian-archive-keyring-2025.1-1-any.pkg.tar.xz 9a01e5bb45287ad38360752b871867d93c871aa0a8ae033db00c4bd171c3fb89
+P extra debootstrap 1.0.145-1 debootstrap-1.0.145-1-any.pkg.tar.xz 3c83ace7678a78b2aa4de05abeff61e4467a71689ea488e7047765ee709572be
 P core debugedit 5.4-1 debugedit-5.4-1-aarch64.pkg.tar.xz fb12458915bd3e7601603342c64cd247bdab5a1404d5afba4028d9f175cef2b0
 P extra default-cursors 3-1 default-cursors-3-1-any.pkg.tar.xz 19a87290af8829271e9670576096b08b9262d8fac1e3deb4167d7cd3d3ae1830
 P core device-mapper 2.03.44-1 device-mapper-2.03.44-1-aarch64.pkg.tar.xz c81af248a59eeefa22c87890f51b7661412d12354a0dd10563f4554de12750ee
 P extra dhcpcd 10.5.3-1 dhcpcd-10.5.3-1-aarch64.pkg.tar.xz e1e60481399f49bf51e04ebec0c0ae7e17c93ca535ab2ecee727f2a53e9ae0ed
 T - diffutils 3.12-2 - -
+P extra distro-info 1.20-1 distro-info-1.20-1-aarch64.pkg.tar.xz 6fa7191199c856e9a9626db968adab96a35e22f4f9b1c870ed91412231040731
+P extra distro-info-data 2026.10.12-1 distro-info-data-2026.10.12-1-any.pkg.tar.xz 9238be81f64dc4565829a0e863a0f4a589e08d5f160e08f346e5c9dda9235c99
 P core dosfstools 4.2-5 dosfstools-4.2-5-aarch64.pkg.tar.xz c41120c6c89469f259d5248ea2ed0a7bea19f8a38d493682f7ff82037a862c21
 P extra dtc 1:1.8.1-1 dtc-1:1.8.1-1-aarch64.pkg.tar.xz c60faaee0f149ef74fc9feb9aba5cc564d971e021c5bff523568ae0fb257a319
 T - e2fsprogs 1.47.4-1 - -
@@ -244,6 +248,7 @@ P extra shaderc 2026.4-1 shaderc-2026.4-1-aarch64.pkg.tar.xz 1226fd6b06bb34a1805
 P core shadow 4.20.4.arch1-1 shadow-4.20.4.arch1-1-aarch64.pkg.tar.xz 6afdd9564a1259c2a4f81e033d11aff55384d4ef89bde72c06be6fd744e18435
 P extra socat 1.8.1.3-2 socat-1.8.1.3-2-aarch64.pkg.tar.xz dcc9929313d17abb89258c6e122a538dc6ed3406e68b2b769e4e98983a9989cf
 P extra source-highlight 3.1.9-19 source-highlight-3.1.9-19-aarch64.pkg.tar.xz a57c75341cead24523eb282a4ba8e739e0a560fdd49325fe5025504f28b42b4d
+P extra sparse 0.6.5+rc1-3 sparse-0.6.5+rc1-3-aarch64.pkg.tar.xz 244641d796232a2d5e98830cc9f198f1a2b9494a646ec8bde0e6ff5789e514f2
 P extra spirv-tools 1:1.4.363.0-1 spirv-tools-1:1.4.363.0-1-aarch64.pkg.tar.xz d282448db01407a880b50ba5cc03b86bb1e36bf7d5b90ef7d0ab54644aecacfb
 P core sqlite 3.55.0-1 sqlite-3.55.0-1-aarch64.pkg.tar.xz d2adedb13434a26cc8f7b165e798df2cfd9fdf14e39afa56ec6dcf8fe4fd3d45
 P extra squashfs-tools 4.7.5-1 squashfs-tools-4.7.5-1-aarch64.pkg.tar.xz 824baab4fbafb7a1e6a350dd9ea6825243ecb2b082c07ea0840ec2532f0fe7dc
@@ -264,6 +269,7 @@ P extra vulkan-headers 1:1.4.363.0-1 vulkan-headers-1:1.4.363.0-1-any.pkg.tar.xz
 P extra vulkan-icd-loader 1.4.363.0-1 vulkan-icd-loader-1.4.363.0-1-aarch64.pkg.tar.xz aac2d10b977d9a0e7f7e45a4dd0799aa0256f6df2a32baf8231cd027b342e993
 P extra wayland 1.26.0-1 wayland-1.26.0-1-aarch64.pkg.tar.xz 9382b38f97ee3841597f89aa6ca1fceea3d968ae759151eaab9c4b5373d1ce72
 P extra wayland-protocols 1.50-1 wayland-protocols-1.50-1-any.pkg.tar.xz f80768571ee75bb4676d3d28acc4955942c52b891d520a2edb4467cf00d75c70
+P extra wget 1.25.0-6 wget-1.25.0-6-aarch64.pkg.tar.xz e2bf0067cca93877c737c7d48bc36fff32e184c7874829429b9473c10a12dd39
 T - which 2.25-1 - -
 P extra xcb-proto 1.17.0-4 xcb-proto-1.17.0-4-any.pkg.tar.xz c494c60bbb63fe42cd68a37710d389818611775fd74dcb228d901003958aa8ee
 P extra xorgproto 2026.1-1 xorgproto-2026.1-1-any.pkg.tar.xz 8869e139c5f9fd2df006a01f45ec4d2173ef2f7f8e03d54bfcda9ab38370ae81
