@@ -37,6 +37,8 @@ tools/workspace.py psl selftest
 | stages/hybris | hybris |
 | compositor | compositor |
 | devtools | devtools |
+| desktop | desktop |
+| simulator | simulator |
 
 归档的驱动和内核研究保留在 `later/stage-b-c`。本机 data/legacy/kernel 保留迁移前的内核工作副本。不要从其他分支运行旧的反向同步脚本。
 

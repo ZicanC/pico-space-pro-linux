@@ -18,7 +18,8 @@ MODULES = {
     "stages/stageA": "stageA", "stages/stageB": "stageb-qemu",
     "stages/hybris": "hybris", "research/reverse-engineering": "re",
     "monado/pico-swan": "monado-pico", "lib/pico-copro": "pico-copro",
-    "compositor": "compositor", "devtools": "devtools",
+    "compositor": "compositor", "devtools": "devtools", "desktop": "desktop",
+    "simulator": "simulator",
 }
 
 
