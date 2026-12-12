@@ -484,11 +484,12 @@ used.len 的依据：Vivian 镜像在投递路径（VIV@0x6f16fc 附近）把某
 |---|---|---|
 | 0x000 | LiteRPC 名字服务（V 侧） | §11.1 |
 | 0x406 | `brpc_tracking_svr` | 地址是**选择**：沿用 copro-sim（`sim.c` `ADDR_TRK`）；真机由 Vivian 名字服务分配，未知【推断】 |
+| 0x407 | `brpc_eye_tracking_svr` | **同一个跟踪服务的第二个名字**，命令和队列都一样。名字和地址都是**假设**：来自 AP 侧驱动和 copro-sim 垫片（`monado/pico-swan`，那边名字服务也答 0x407），不是 Vivian 侧的证据【假设】。不注册这个名字的后果是驱动拿到 -11 后整个运行放弃眼动（M4 房间应用实测） |
 | 0x410 | `sim_ctl_svr`（测试控制服务） | §16.1；沿用 copro-sim |
 | 0x411 | 反向调用客户端（V 侧调用 AP 服务时用作 src） | §11.2；沿用 copro-sim |
 | 0x402、0x404、0x406、0x408 | 资源表通道的 V 侧地址 | AP 不往这些地址发 LiteRPC 消息；收到时按目的地址分派（0x406 恰为 tracking），其余记 `E rpmsg … drop` |
 
-属性 `svc-addr-tracking=`、`svc-addr-simctl=` 可改地址。未知目的地址 → `E rpmsg dir=a2v … drop`。
+属性 `svc-addr-tracking=`、`svc-addr-eye-tracking=`、`svc-addr-simctl=` 可改地址。未知目的地址 → `E rpmsg dir=a2v … drop`。
 AP→V 消息的 src 是 AP 端点地址（LiteRPC 用户端点 0x400…0x7ff，AP 内核名字服务 = AP 地址 0）【确认】。V 侧回复的 dst = 请求的 src，src = 服务地址。
 
 ---

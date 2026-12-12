@@ -1,6 +1,6 @@
 # M4 回放：在模型里回放模拟器的录制（模型侧）
 
-状态：2026-12-12，**模型侧实现完成并已验证，客体端到端未验证**。`qemu/test/qtest-vivian-replay.py` **82 项检查 0 失败**；全套 23/23 PASS（2766 项）；冻结为 `m4repl-2026-12-12T10:31:11Z`（overlay 50 → **55** 文件）。客体里用 `psl-sim compare` 逐条比两个后端**还没做**（见第 4 节）。
+状态：2026-12-12，**模型侧实现完成并已验证，客体端到端未验证**。`qemu/test/qtest-vivian-replay.py` **82 项检查 0 失败**；全套 23/23 PASS（2787 项）；冻结为 `m4repl-2026-12-12T11:20:00Z`（overlay 50 → **55** 文件）。客体里用 `psl-sim compare` 逐条比两个后端**还没做**（见第 4 节）。
 
 规则不是这里定的：照 `simulator/docs/backend-replay.md`（模拟器会话的文档）。另一个照它做的后端是 copro-sim（`monado/pico-swan/sim/sim.c` 的 "recording replay"）。本文只写**模型这一侧怎么做的、和 copro-sim 差在哪、哪些还没有**。
 
@@ -78,7 +78,7 @@
 
 | | 用什么 | 怎么起 |
 |---|---|---|
-| **devtools 镜像**（推荐给你们） | `psl-emu-vivian-qemu:1` | 里面是 `/opt/qemu/bin/qemu-system-aarch64`，配了 slirp/virtfs/vnc，就是 devtools 虚拟设备用的那一个 |
+| **devtools 镜像**（推荐给你们） | `psl-emu-vivian-qemu:1` | 里面是 `/opt/vivian-qemu/bin/qemu-system-aarch64`，配了 slirp/virtfs/vnc，就是 devtools 虚拟设备用的那一个 |
 | 本模块的 volume | docker volume `psl-stageb-qemu` 的 `/qemu-build/install/bin/qemu-system-aarch64` | 我的测试脚本用的这个；没有 slirp/virtfs |
 
 当前冻结的身份在 `qemu/MODEL_VERSION`（`build_id`、overlay 和二进制的 sha256）。镜像里也有同样的标记，`docker/compare-emu-qemu.sh` 可以把两个镜像的属性表和行为对比出来。
@@ -107,6 +107,11 @@ psl_copro_sensor  psl_copro_als  psl_time_sync
 
 `modprobe -d out/export/emu-hmd -S <rel> <名字>`，或按上面的顺序逐个 `insmod`。
 
+**另外两件容易踩的事**（M4 实跑时踩到了，这里补上）：
+
+1. **`virtio_blk` 在 `emu-hmd` 里是模块**（`CONFIG_VIRTIO_BLK=m`，`lib/modules/<rel>/kernel/virtio_blk.ko`），不在内核里。用 virtio-blk 根文件系统启动的话要自己先加载它；上面那张列表只管协处理器这一摞，不含它。
+2. **模块加载完要等 `/dev/literpc_ctrl0` 出现，再去连服务**。这个节点不是 `insmod` 返回时就有的：它在 rpmsg 通道起来之后异步创建（我这次的客体日志 `logs/m4-replay.log`：`psl_literpc.ko` 在内核时间 3.773 s 加载完，`literpc_ctrl0 ready` 在 4.428 s，差 **0.66 s**；这取决于链路握商的快慢，别写死 sleep）。早于它去连服务会拿到 **-2（ENOENT）**。等法：客体里用 `psl-waitfor /dev/literpc_ctrl0 10`（我的 initramfs 自带这个助手），或自己轮询这个路径。
+
 ### 5.3 `vivian-ep` 的属性
 
 ```
@@ -132,6 +137,8 @@ psl_copro_sensor  psl_copro_als  psl_time_sync
 scripts/m4-run-replay.sh --frames 6          # 默认用 replay-pack.py demo 现生成一段
 scripts/m4-run-replay.sh --pack /路径/replay.bin --frames 20
 ```
+
+（脚本里也体现了上面第 2 条：payload 先等 `/dev/literpc_ctrl0` 再调 `copro-cli`。）
 
 它做的事：生成或接收 pack → 从 `out/export/emu-hmd/` 组模块列表（`modules-b8.list`）→ 把 `out/userspace/bin/copro-cli` 放进 payload → 起 QEMU（`sim-replay=` 指向容器里的 pack）→ 客体里 `copro-cli sim-info` 看装载情况、一个 `copro-cli pose N` 作为读者占住 START、另一个进程 `copro-cli sim-step 1` 逐帧推进 → 把读出来的位姿打进串口日志。
 
@@ -183,8 +190,22 @@ m4: pose lines: 6
 
 | 流 | 能不能逐条相同 | 为什么 |
 |---|---|---|
-| 头、手柄、按键、手势、眼动 | **应该可以** | 换算全用你们的 `psl_replay.h`（关了浮点乘加融合），队列元素字段逐一对过（§3.5） |
-| `imu` | **字节应该一样，但传输不同** | 模型写 COPRO 队列 `imu_raw_q`（0xc0 字节元素 ×128，传感器 hub SRAM），copro-sim 写 `/dev/copro_sensor`（152 字节槽 ×400）。**槽内偏移完全相同**，所以 `drv_imu` 记下来的内容应当一致——**这一点没有实测**，是这次比较最该看的地方。另外模型回放时按类型的事件序号从 0 起（照 copro-sim），元素首字仍写 1（模型合成事件一直如此），如果 `drv_imu` 因此有差，告诉我，我这边改一行 |
+| 头、视图、手柄、按键、手势 | **可以，已实测** | M4 的房间应用跑下来这几条逐条相同（`simulator/docs/qemu-vivian.md`）。换算全用你们的 `psl_replay.h`（关了浮点乘加融合），队列元素字段逐一对过（§3.5） |
+| 眼动 | **2026-12-12 之前根本走不通**，现在应该可以，但**没实测** | 驱动查的是服务名 `brpc_eye_tracking_svr`，模型以前只注册了 `brpc_tracking_svr`，于是驱动拿到 -11、整个运行放弃眼动，注视流 0 帧有效。现在这个名字注册在**地址 0x407**（属性 `svc-addr-eye-tracking`），是同一个跟踪服务的第二个名字，createDataChannel / START 照旧。**名字和地址都是假设**：来自 AP 侧驱动和 copro-sim 垫片（`monado/pico-swan`），不是 Vivian 侧的证据。队列内容没变，元素应当和以前一样对得上——请 M4 复跑确认 |
+| `imu` | **内容和顺序相同（M4 已实测），但"第几帧读到"不可能保证** | 内容部分成立：模型写 COPRO 队列 `imu_raw_q`（0xc0 字节元素 ×128），copro-sim 写 `/dev/copro_sensor`（152 字节槽 ×400），**槽内偏移完全相同**，M4 实测内容和顺序一致。时序部分**不成立**，原因见下面两段，是结构性的：不要把"晚 0 或 1 帧"当成模型的 bug，也不要期望它稳定 |
 | `scenario` | 温度/降频/瞳距**可以**；睡眠/唤醒只记日志 | 模型没有睡眠状态机 |
 | 按实时推进的录制（`--advance realtime`） | **不可能** | 模型用的是 QEMU 虚拟时钟，不是宿主 `CLOCK_MONOTONIC`；推进方式本身决定两边时间轴不同。客体里请只用按帧推进 |
 | 显示帧号 ↔ 应用帧号 | 不一一对应 | 和 copro-sim 一样：合成器有自己的节奏（你们 handoff 第 5 节第 3 条） |
+
+#### IMU 为什么"晚 0 或 1 帧"，查到哪一层（M4 的第 2 条）
+
+**(a) 模型是先写环、后回 `STEP` 应答的——本来就对，没改。** `vivian_replay_command()` 处理 `CMD_STEP` 时先 `rp_publish()`（其中 `rp_write_imu()` 把该帧所有到期样本写进环并推进写索引），**之后**才把 `psl_sim_step` 填进回复缓冲交给 LiteRPC 发出。应答返回时样本已经在环里。
+
+**(b) 晚到和末帧丢失都在 AP 侧内核驱动那一层，不在模型。** 关键事实：**传感器队列没有门铃**——`vivian_lq_put()` 只写元素、推进写索引，不发中断也不发 IPC 消息（模型自己的非回放传感器路径一直如此，客体 a-sensor 用例始终是绿的）。AP 靠轮询发现新数据：`psl_copro_sensor` 的 hub 起一个 kthread，队列空就睡 `poll_us`（默认 **1000 µs**）加 slack，醒来把队列抽干（`psl_sns_hub.c`，`PSL_SNS_POLL_US`，可用 ioctl 改）。于是：
+
+- 一帧 13.9 ms、轮询约 1 ms，样本通常在同一帧内被取走；但 `STEP` 恰好落在一次轮询刚过之后时，这一帧的样本要等下一次轮询才可见，**在用户态看就是晚一帧**。落点每次运行不同，所以"六次里三次"这种分布是预期的，不是随机 bug。
+- **末帧**：运行收尾时（`copro-cli` 退出、传感器关闭、kthread 停止）没有最后一次抽干，样本留在环里没人读。不是模型没写，也不是内核缓冲吃掉了——是**最后一次轮询没来**。
+- 我**不会**给模型加一个传感器门铃：没有证据说明真 Vivian 为传感器队列发中断，加了既不像设备也不像 copro-sim。按帧推进时让驱动一侧等该帧样本读齐再返回（M4 的打算）是对的地方。
+
+**模型这边能做、已经做了的：把丢弃变成可见的。** 传感器服务只在"该类型已使能且队列就绪"时收事件，否则拒收；回放以前**无声地**把这些记录标记为已处理，计数也只报录制里的条数，AP 对不上时无从分辨是模型丢了还是自己漏读。现在拒收会计数并打日志（`X lq replay why=imu-not-taken type=… rc=… dropped=…`，首次及每 1000 次一条），`replay counts` 多了 **`imu_sent=` / `imu_dropped=`**（单位是传感器事件，一条 IMU 记录两个：acc 和 gyro）。比较 IMU 前先看这两个数：`imu_dropped` 非 0 说明使能时机有问题，而不是内容不对。`qtest-vivian-replay.py` 第 13 节固定了这个行为。
+

@@ -40,6 +40,7 @@ struct VivianReplay {
     uint64_t frame;                 /* display frame current, 0 = none yet */
     int64_t epoch;                  /* realtime packs: virtual time of sim 0 */
     uint64_t done[PSL_REPLAY_STREAM_MAX];
+    uint64_t imu_sent, imu_dropped;  /* sensor events that landed / did not */
     uint64_t steps, outputs, elems;
     /* scheduled events (scenario stream) */
     float temperature;              /* 30.0 as copro-sim starts */
@@ -407,6 +408,32 @@ static void rp_write_gaze(VivianReplay *rp, int64_t t)
  * only the newest (backend-replay.md section 3) - as one accelerometer and
  * one gyroscope event, in that order, values as recorded.
  */
+/*
+ * One record is two sensor events (acc then gyro). The sensor service takes an
+ * event only while that type is enabled and its queue is up, so events can be
+ * refused - before the AP enables acc / gyro, or after it stops them. The
+ * records are consumed either way (their time has passed, and on the device
+ * nobody would be listening either), but the refusals are COUNTED and logged:
+ * the AP comparing its IMU stream against the recording has to be able to see
+ * that the model dropped samples rather than guess (hook "replay counts").
+ */
+static void rp_imu_event(VivianReplay *rp, unsigned type, uint64_t ts,
+                         const float v[3])
+{
+    int r = vivian_sns_replay_event(rp->s->sns, type, ts, v, rp->temperature);
+
+    if (r > 0) {
+        rp->imu_sent++;
+        return;
+    }
+    rp->imu_dropped++;
+    if (rp->imu_dropped == 1 || rp->imu_dropped % 1000 == 0) {
+        VLOG_X(rp->s->log, VIVIAN_STREAM_LQ, "replay",
+               "why=imu-not-taken type=0x%x rc=%d dropped=%" PRIu64
+               " ts=%" PRIu64, type, r, rp->imu_dropped, ts);
+    }
+}
+
 static void rp_write_imu(VivianReplay *rp, int64_t t)
 {
     uint64_t n = psl_replay_upto(&rp->rp, PSL_REPLAY_IMU, t), i;
@@ -421,10 +448,8 @@ static void rp_write_imu(VivianReplay *rp, int64_t t)
             acc[k] = (float)m->acc[k];
             gyro[k] = (float)m->gyro[k];
         }
-        vivian_sns_replay_event(rp->s->sns, 1, (uint64_t)rp_viv(rp, m->t),
-                                acc, rp->temperature);
-        vivian_sns_replay_event(rp->s->sns, 2, (uint64_t)rp_viv(rp, m->t),
-                                gyro, rp->temperature);
+        rp_imu_event(rp, 1, (uint64_t)rp_viv(rp, m->t), acc);
+        rp_imu_event(rp, 2, (uint64_t)rp_viv(rp, m->t), gyro);
     }
     rp->done[PSL_REPLAY_IMU] = n;
 }
@@ -664,9 +689,12 @@ static void rp_hook(void *opaque, VivianHookCtx *ctx, const char *args)
                           st.status, st.frame, st.sim_time_ns, st.vivian_ns,
                           st.ipd_um);
     } else if (g_str_equal(dup, "counts")) {
-        vivian_hook_reply(ctx, "ok head=%" PRIu64 " imu=%" PRIu64
+        /* imu_sent / imu_dropped are sensor EVENTS (two per imu record) */
+        vivian_hook_reply(ctx, "ok imu_sent=%" PRIu64 " imu_dropped=%" PRIu64
+                          " head=%" PRIu64 " imu=%" PRIu64
                           " gaze=%" PRIu64 " hands=%" PRIu64
                           " ctrl=%" PRIu64,
+                          rp->imu_sent, rp->imu_dropped,
                           rp->loaded ?
                           psl_replay_count(&rp->rp, PSL_REPLAY_HEAD) : 0,
                           rp->loaded ?
@@ -745,6 +773,7 @@ void vivian_replay_reset(VivianReplay *rp)
     rp->frame = 0;
     rp->epoch = 0;
     rp->steps = rp->outputs = rp->elems = 0;
+    rp->imu_sent = rp->imu_dropped = 0;
     for (i = 0; i < PSL_REPLAY_STREAM_MAX; i++) {
         rp->done[i] = 0;
     }

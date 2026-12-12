@@ -1004,6 +1004,8 @@ static const Property vivian_ep_properties[] = {
     DEFINE_PROP_STRING("rsc-chans", VivianEPState, cfg.rsc_chans),
     DEFINE_PROP_UINT32("svc-addr-tracking", VivianEPState,
                        cfg.svc_addr_tracking, VIVIAN_RPMSG_ADDR_TRACKING),
+    DEFINE_PROP_UINT32("svc-addr-eye-tracking", VivianEPState,
+                       cfg.svc_addr_eye_tracking, VIVIAN_RPMSG_ADDR_EYE_TRK),
     DEFINE_PROP_UINT32("svc-addr-simctl", VivianEPState, cfg.svc_addr_simctl,
                        VIVIAN_RPMSG_ADDR_SIMCTL),
     DEFINE_PROP_STRING("ns-extra", VivianEPState, cfg.ns_extra),

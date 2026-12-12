@@ -288,8 +288,8 @@ with ql.VivianQTest(transcript=f"{OUT}/replay-load.transcript",
     check(st["loaded"] == "on" and st["advance"] == "frame" and
           st["interval"] == str(HZ72) and st["frames"] == "4",
           "the model reads the header the generator wrote: %s" % st)
-    check(cnt == {"head": "4", "imu": "8", "gaze": "4", "hands": "4",
-                  "ctrl": "4"},
+    check(cnt == {"imu_sent": "0", "imu_dropped": "0", "head": "4",
+                  "imu": "8", "gaze": "4", "hands": "4", "ctrl": "4"},
           "and every stream has the number of records that were written: %s"
           % cnt)
     check(st["frame"] == "0" and st["elems"] == "0",
@@ -729,6 +729,42 @@ check(r.returncode == 0 and tail and tail[-1].endswith("0 failed"),
       "replay-pack's own self-test passes, so the expectations above come "
       "from a checked independent implementation of the pack format: %s"
       % tail)
+
+# ------------------------------- 13. IMU events the sensor service refuses
+# The sensor service takes an event only while that type is enabled and its
+# queue is up. Before the AP enables acc / gyro every event is refused, and
+# the records are consumed anyway (their time has passed - on the device
+# nobody would be listening either). That used to be SILENT: nothing counted
+# or logged it, so an AP comparing its IMU stream against the recording could
+# not tell a model-side drop from a miss of its own. Reported from the M4
+# room-application run, where IMU records went missing.
+print("== 13. refused IMU events are counted, not dropped in silence")
+pack = write_pack("imu-drop", frames=3, imu_per_frame=2)
+with ql.VivianQTest(transcript=f"{OUT}/replay-imu-drop.transcript",
+                    props={"sim-replay": pack}) as q:
+    q.enumerate()
+    before = q.hook("replay counts")
+    check("imu_sent=0" in before and "imu_dropped=0" in before,
+          "before stepping: nothing sent, nothing dropped: %s" % before)
+    for _ in range(3):
+        q.hook("replay step 1")
+    q.flush()
+    after = q.hook("replay counts")
+    # Three steps reach frame time 2*interval, so five of the six records are
+    # due (the sixth sits half an interval later) - ten events, acc and gyro
+    # of each, and not one of them taken.
+    check("imu_sent=0" in after and "imu_dropped=10" in after and
+          "imu=6" in after,
+          "with the sensors never enabled every due event is counted as "
+          "dropped, and the pack's own record count is still reported: %s"
+          % after)
+    ev = [x for x in (ql.parse_line(l) for l in q.transcript_lines())
+          if x and x["event"] == "replay"
+          and x["kv"].get("why") == "imu-not-taken"]
+    check(bool(ev) and ev[0]["kv"].get("type") == "0x1" and
+          ev[0]["kv"].get("dropped") == "1",
+          "the first refusal is logged with the type and the running count: %s"
+          % (ev[0]["raw"] if ev else "none"))
 
 print("\n# %d checks, %d failed" % (checks, len(failures)))
 for f in failures:

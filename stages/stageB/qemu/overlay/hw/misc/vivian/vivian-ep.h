@@ -83,6 +83,7 @@ typedef struct VivianConfig {
     uint32_t a55_vec11_timeout_ms; /* [8.5] fallback to hs gate, 5000 */
     char *rsc_chans;             /* [8.2] "template" (default) or "dt" */
     uint32_t svc_addr_tracking;  /* [10] 0x406 */
+    uint32_t svc_addr_eye_tracking; /* [10] 0x407, second name of [10] */
     uint32_t svc_addr_simctl;    /* [10] 0x410 */
     char *ns_extra;              /* [11.1] "name:addr,..." extra V-side names */
     bool pose_producer;          /* [13.5] default off */

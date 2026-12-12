@@ -725,6 +725,9 @@ void svcu_init(const char *log_path, void (*cfg_fn)(VivianConfig *c))
     svcu_rpmsg_send_err = 0;
     svcu_s = s;
     s->cfg.svc_addr_tracking = VIVIAN_RPMSG_ADDR_TRACKING;
+    /* the tracking service's second name; 0 would be the name service's own
+     * address, so leaving this unset makes realize refuse the device */
+    s->cfg.svc_addr_eye_tracking = VIVIAN_RPMSG_ADDR_EYE_TRK;
     s->cfg.svc_addr_simctl = VIVIAN_RPMSG_ADDR_SIMCTL;
     s->cfg.slam_rate_hz = 100;
     s->cfg.pose_confidence = 3;         /* QOM default of pose-confidence */

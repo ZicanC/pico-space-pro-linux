@@ -94,6 +94,14 @@ say() { echo "m4: \$*"; }
 CLI=/payload/bin/copro-cli
 FRAMES=$FRAMES
 
+# /dev/literpc_ctrl0 is created asynchronously once the rpmsg channel is up,
+# not when insmod returns; connecting to a service before that gives -2.
+if psl-waitfor /dev/literpc_ctrl0 10; then
+  say "literpc_ctrl0 ready"
+else
+  say "no /dev/literpc_ctrl0 after 10 s"; exit 1
+fi
+
 say "sim-info before any step"
 \$CLI sim-info 2>&1 | sed 's/^/m4-info: /'
 
@@ -139,6 +147,7 @@ rc=0
 br_run "$VARIANT" "$(br_c "$KERNEL_HOST")" "$KERNEL_HOST" \
   "console=ttyAMA0 earlycon loglevel=7 cma=64M psl.insmod_timeout=200" \
   "vivian-ep enumerated|^0000:0[04]:0[02]\.0 id=0x1e93:0x100b" \
+  "literpc_ctrl0 appeared before the first service call|^m4: literpc_ctrl0 ready" \
   "the recording is loaded|^m4-info: status=0 \(ok\) advance=frame" \
   "the first step publishes frame 1|^m4-step1: status=0 \(ok\) .*frame=1 sim_time=0 " \
   "the AP read frame 1 at Vivian time 1e9|^m4-pose: ts=1000000000 " \

@@ -118,6 +118,14 @@ enum {
 #define VIVIAN_RPMSG_MTU        (VIVIAN_RPMSG_BUF_SIZE - VIVIAN_RPMSG_HDR_LEN)
 #define VIVIAN_RPMSG_ADDR_NS        0x000   /* V-side LiteRPC name service */
 #define VIVIAN_RPMSG_ADDR_TRACKING  0x406   /* default, property svc-addr-tracking */
+/*
+ * The eye tracker is a SECOND NAME of the same tracking service, at its own
+ * address; the AP driver looks up "brpc_eye_tracking_svr" and gives up on eye
+ * tracking when the name service does not answer. Both the name and the
+ * address 0x407 are an ASSUMPTION - they come from the AP-side driver and from
+ * the copro-sim shim (monado/pico-swan), not from the Vivian side.
+ */
+#define VIVIAN_RPMSG_ADDR_EYE_TRK   0x407   /* default, property svc-addr-eye-tracking */
 #define VIVIAN_RPMSG_ADDR_SIMCTL    0x410   /* default, property svc-addr-simctl */
 #define VIVIAN_RPMSG_ADDR_REVCALL   0x411   /* V-side reverse-call client */
 #define VIVIAN_RPMSG_ADDR_SENSOR    0x412   /* default, property svc-addr-sensor */

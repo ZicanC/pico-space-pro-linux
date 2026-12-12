@@ -300,6 +300,25 @@ bool vivian_trk_realize(VivianTracking *t, Error **errp)
                    t->s->cfg.svc_addr_tracking, strerror(-r));
         return false;
     }
+    /*
+     * The same service under its eye-tracking name, on its own address: the
+     * AP driver looks up "brpc_eye_tracking_svr", and with no answer it logs
+     * -ENODEV and drops eye tracking for the whole run (reported from the M4
+     * room-application run, where the gaze stream stayed empty). The commands
+     * are the ones the tracking service already serves - createDataChannel
+     * for the eye algorithms, START / STOP - so the same handler serves both
+     * names and a channel created on either reaches the same queues.
+     * ASSUMPTION: the name and the address are the AP side's and copro-sim's,
+     * not the Vivian side's (docs/m4-replay.md section 5.8).
+     */
+    r = vivian_literpc_server_add(t->s->lrpc, "brpc_eye_tracking_svr",
+                                  t->s->cfg.svc_addr_eye_tracking, trk_serve,
+                                  t);
+    if (r < 0) {
+        error_setg(errp, "vivian-ep: brpc_eye_tracking_svr at 0x%x: %s",
+                   t->s->cfg.svc_addr_eye_tracking, strerror(-r));
+        return false;
+    }
     return true;
 }
 

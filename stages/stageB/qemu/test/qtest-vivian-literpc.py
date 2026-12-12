@@ -32,6 +32,7 @@ OUT = "/stageb/out/p3/a/qtest"   # P3 qtest owner ref-a (was out/p1-dm-services)
 MAGIC = 0x1234ABCD
 ALGO = 0x00200002
 V_TRK, V_SIMCTL, V_CLIENT = 0x406, 0x410, 0x411
+V_EYE = 0x407          # brpc_eye_tracking_svr, the tracking service's second name
 V_LQ_TABLE = 0x213C00000
 
 
@@ -113,6 +114,19 @@ def ns_section(q, ap, check):
     ev = q.events(stream="rpmsg.v0x0", event="ns")
     check("S rpmsg.v0x0 ns side=v name=brpc_tracking_svr addr=0x406",
           ev and ev[-1]["kv"] == {"side": "v", "name": "brpc_tracking_svr", "addr": "0x406"},
+          ev[-1]["raw"] if ev else "none")
+    # The tracking service answers to a SECOND name for eye tracking: the AP
+    # userspace looks up brpc_eye_tracking_svr, and with no answer it drops eye
+    # tracking for the whole run (the M4 room-application run had 0 valid gaze
+    # frames because of this). Name and address are an ASSUMPTION from the AP
+    # side, not from Vivian.
+    r = ap.call(0x420, 0x0, 0x22, b"brpc_eye_tracking_svr\0")
+    check("brpc_eye_tracking_svr -> 0x407 (second name of the tracking service)",
+          r and r["data"] == struct.pack("<I", 0x407) and r["seq"] == 0x22, str(r))
+    ev = q.events(stream="rpmsg.v0x0", event="ns")
+    check("  S rpmsg.v0x0 ns side=v name=brpc_eye_tracking_svr addr=0x407",
+          ev and ev[-1]["kv"] == {"side": "v", "name": "brpc_eye_tracking_svr",
+                                  "addr": "0x407"},
           ev[-1]["raw"] if ev else "none")
     r = ap.call(0x423, 0x0, 0x90, b"sim_ctl_svr\0")
     check("sim_ctl_svr -> 0x410", r and r["data"] == struct.pack("<I", 0x410), str(r))
@@ -236,6 +250,36 @@ def trk_section(q, ap, check):
           q.events(stream="rpmsg.v0x406", event="trk")[-1]["kv"].get("op") == "stop")
     r = ap.call(0x421, V_TRK, 0x4B, trk_req(0x0E, 0x18, length=0x18, algo=0x00200004))
     check("DEINIT with algo 0x00200004: algo echoed", r and r["data"] == trk_reply(0x0E, algo=0x00200004))
+
+
+    # (placed last in this section: a new queue index would shift the
+    # indexes the checks above expect)
+    # the eye name reaches the SAME service: a channel created on 0x407 lands
+    # in the same queue table, and the service keeps its own START flag for
+    # the eye algorithm (so eye tracking no longer depends on the head one)
+    body = (struct.pack("<II", 0x9401, 0) +
+            b"EyeDataQueue".ljust(0x40, b"\0") + struct.pack("<I", 0x1400))
+    r = ap.call(0x421, V_EYE, 0x50, trk_req(0x23, 0x98, body, length=0x98))
+    check("createDataChannel EyeDataQueue on 0x407: opRes 0",
+          r and r["data"][-4:] == bytes(4) and r["src"] == V_EYE,
+          r["data"].hex() if r else "none")
+    t2 = q.events(stream="rpmsg.v0x407", event="trk")
+    check("  logged on the eye endpoint: op=create-data-channel "
+          "name=EyeDataQueue type=0x9401",
+          t2 and t2[-1]["kv"].get("op") == "create-data-channel" and
+          t2[-1]["kv"].get("name") == "EyeDataQueue" and
+          t2[-1]["kv"].get("type") == "0x9401",
+          t2[-1]["raw"] if t2 else "none")
+    lq2 = q.events(stream="lq", event="lq", op="create", name="EyeDataQueue")
+    check("  the queue is created in the same table as the head one",
+          bool(lq2), lq2[-1]["raw"] if lq2 else "none")
+    r = ap.call(0x421, V_EYE, 0x51, trk_req(0x0A, 0x18, struct.pack("<II", 3, 0)))
+    check("START on the eye name: opRes 0", r and r["data"][-4:] == bytes(4),
+          r["data"].hex() if r else "none")
+    check("  logged on the eye endpoint",
+          q.events(stream="rpmsg.v0x407", event="trk")[-1]["kv"].get("op")
+          == "start")
+
 
 
 def simctl_section(q, ap, check):
@@ -428,6 +472,30 @@ def ns_extra_run(check):
         check("sim_ctl answers at 0x481", r and r["data"] == b"moved", str(r))
         r = ap.call(0x420, 0x406, 3, trk_req(0x0A, 0x18, length=0x18))
         check("nothing at 0x406 any more (rpmsg drop)", r is None)
+    print("== property svc-addr-eye-tracking, and the 0x407 neighbourhood")
+    # 0x407 is also a resource-table channel address - the AP side of
+    # rpmsg_chrdev:A55 with rsc-chans=template and the V side of it with
+    # rsc-chans=dt (section 8.2). Those are not LiteRPC endpoints, so the eye
+    # server can live there in BOTH modes; this pins that down, because a
+    # collision would make the device refuse to realize.
+    for mode in ("template", "dt"):
+        with ql.VivianQTest(transcript="none",
+                            props={"rsc-chans": mode}) as q:
+            setup(q)
+            r = Ap(q).call(0x420, 0, 1, b"brpc_eye_tracking_svr\0")
+            check("rsc-chans=%s: brpc_eye_tracking_svr still answers 0x407 "
+                  "(no clash with the channel addresses)" % mode,
+                  r and r["data"] == struct.pack("<I", 0x407), str(r))
+    with ql.VivianQTest(transcript="none",
+                        props={"svc-addr-eye-tracking": 0x409}) as q:
+        setup(q)
+        ap = Ap(q)
+        r = ap.call(0x420, 0, 1, b"brpc_eye_tracking_svr\0")
+        check("the address is a property: moved to 0x409",
+              r and r["data"] == struct.pack("<I", 0x409), str(r))
+        r = ap.call(0x421, 0x409, 2, trk_req(0x0A, 0x18, length=0x18))
+        check("  and the service answers there", r and
+              r["data"] == trk_reply(0x0A), str(r))
 
 
 def run(check, transcript):

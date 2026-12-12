@@ -1,15 +1,33 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=m4repl-2026-12-12T10:31:11Z
+build_id=m4repl-2026-12-12T11:20:00Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=8edf92a90263822d15dd929dee99a952eca71f8405d921e7893df8938201b063
+overlay_tree_sha256=d63ff3be1a8b34c787e2d03e6868f378d08d1ab35023b6f73370b72d1a03bb5c
 overlay_files=55
 patches_tree_sha256=7648281989555d6e3456d186675d98fe49a089b185a28f92a687cb887bac0d9c
-qemu_binary_sha256=263f34b7f6f30fd85883124460e32069ceaffb3fef84b7144d74185f4c5c841b
-qemu_binary_built=2026-12-12T10:31:11Z
+qemu_binary_sha256=d227ef36a99e2ecec0970377135332882693ea08e3833651c1bf3becad70c65c
+qemu_binary_built=2026-12-12T11:20:00Z
 qemu_volume=psl-stageb-qemu
 reference=docs/p3-reference.md, out/p3/a/
-change=The eye output's marker band now uses the geometry the evidence table
+change=The eye tracker's service name, and IMU drops that were silent. Both from
+  the M4 room-application run on this model (simulator/docs/qemu-vivian.md).
+  1) The tracking service now also answers to "brpc_eye_tracking_svr", on its own
+  address 0x407 (new property svc-addr-eye-tracking); the AP userspace looks that
+  name up and, with no answer, dropped eye tracking for the whole run, so the gaze
+  stream was empty. Same handler, same commands, same queues - only the name and
+  the address are new, and BOTH ARE AN ASSUMPTION from the AP side and copro-sim,
+  not from Vivian. 0x407 is also a resource-table channel address, but those are
+  not LiteRPC endpoints, so there is no clash under rsc-chans=template or dt
+  (pinned by qtest-vivian-literpc.py, which also moves the address by property).
+  2) Replay IMU events that the sensor service refuses (type not enabled yet, or
+  its queue not up) were consumed SILENTLY: nothing counted or logged them, so an
+  AP comparing its IMU stream against the recording could not tell a model-side
+  drop from a miss of its own. They are now counted and logged
+  ("X lq replay why=imu-not-taken ... dropped=N", first one and every 1000th),
+  and the hook "replay counts" reports imu_sent= / imu_dropped=
+  (qtest-vivian-replay.py section 13). The ordering itself needed no change: the
+  ring write happens inside the CMD_STEP handler, before the reply.
+  Before that, in the same batch: The eye output's marker band now uses the geometry the evidence table
   decodes with (vivian_frame_mark_geom): the draw was pinned to top-left cell 8
   while the decode honours frame-mark-origin / frame-mark-cell. Under
   frame-mark-origin=bl the eyeR row then had no frame number (none/level) and the
