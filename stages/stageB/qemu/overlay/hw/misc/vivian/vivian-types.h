@@ -66,6 +66,7 @@ typedef struct VivianFrame VivianFrame;
 typedef struct VivianEyes VivianEyes;
 typedef struct VivianDisplay VivianDisplay;
 typedef struct VivianReplay VivianReplay;
+typedef struct VivianPreview VivianPreview;
 
 /* ------------------------------------------------------- link (spec 1.1) */
 typedef enum VivianLinkState {
@@ -152,11 +153,23 @@ typedef enum VivianHookSrc {
  *   -EINVAL      malformed argument (logged as an X line by the callee)
  *   -ENOENT      no such object (queue, endpoint, service)
  *   -ENOSPC      table/queue full (message dropped, X line logged)
- *   -EAGAIN      not possible in the current link/handshake state; the
+ *   -VIV_EAGAIN      not possible in the current link/handshake state; the
  *                caller may retry later (nothing was logged as an error)
  *   -EIO         a DMA transfer failed (X dma-fail already logged)
- *   -ENOSYS      the function is still a stub (X ... unimplemented logged)
+ *   -VIV_ENOSYS      the function is still a stub (X ... unimplemented logged)
  * bool-returning APIs return true on success with the same logging rules.
  */
+
+/*
+ * Error numbers the model reports (hook replies, transcripts, statuses it hands back) are the
+ * Linux ones, whatever the host. Four of the ones the model uses have other values on macOS
+ * (EAGAIN 35, ETIMEDOUT 60, ENOSYS 78, EINPROGRESS 36), which made the macOS build's transcripts
+ * and replies differ from the Linux build's (M5.6). The model uses these names for its own
+ * results only; it never compares them with errno or with a QEMU API's return value.
+ */
+#define VIV_EAGAIN       11
+#define VIV_ETIMEDOUT    110
+#define VIV_ENOSYS       38
+#define VIV_EINPROGRESS  115
 
 #endif /* HW_MISC_VIVIAN_TYPES_H */

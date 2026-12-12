@@ -95,7 +95,7 @@ static void send_held(VivianVQ *vq)
             continue;
         }
         r = vivian_ipc_notify(s->ipc, i == 0 ? 1 : 2, true);
-        if (r == -EAGAIN) {
+        if (r == -VIV_EAGAIN) {
             if (!timer_pending(vq->retry)) {
                 timer_mod(vq->retry, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
                           VQ_NOTIFY_RETRY_MS);
@@ -349,11 +349,11 @@ int vivian_vq_deliver(VivianVQ *vq, uint32_t src, uint32_t dst,
         return -EINVAL;
     }
     if (!vq->running) {
-        return -EAGAIN;
+        return -VIV_EAGAIN;
     }
     r = pop_avail(vq, 0, &head);
     if (r == 0 || r == -EINVAL) {
-        return -EAGAIN;         /* no buffer (or broken ring: wait for reset) */
+        return -VIV_EAGAIN;         /* no buffer (or broken ring: wait for reset) */
     }
     if (r < 0 || !read_desc(vq, 0, head, &d)) {
         return -EIO;

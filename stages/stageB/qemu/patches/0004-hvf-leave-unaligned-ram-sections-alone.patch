@@ -1,0 +1,32 @@
+hvf: leave RAM sections that are not host-page aligned alone
+
+hvf_set_phys_mem() turned a RAM section that is not aligned to the host page into
+an unmap, and hv_vm_unmap() of an unaligned range fails with HV_BAD_ARGUMENT,
+which aborts QEMU (assert_hvf_ok). Such a section can never have been mapped, so
+there is nothing to undo: return and let guest accesses trap to the emulated path.
+
+Seen with the Vivian endpoint model (stage B) under HVF on Apple silicon (16 KiB
+host pages): its iATU inbound windows put 4 KiB aliases of model RAM into BAR2,
+and the abort came as soon as the guest driver programmed them (M5.6). The Linux
+build does not compile accel/hvf, so its binary is unchanged.
+
+Applies to QEMU 11.1.4 (-p1, no fuzz).
+
+--- a/accel/hvf/hvf-all.c
++++ b/accel/hvf/hvf-all.c
+@@ -113,8 +113,13 @@
+ 
+     if (!QEMU_IS_ALIGNED(size, page_size) ||
+         !QEMU_IS_ALIGNED(gpa, page_size)) {
+-        /* Not page aligned, so we can not map as RAM */
+-        add = false;
++        /*
++         * Not page aligned, so we can not map as RAM - and it never was mapped:
++         * leave it alone and let accesses trap. hv_vm_unmap() of a range that is
++         * not host-page aligned fails with HV_BAD_ARGUMENT, which aborted QEMU
++         * when a device put a 4 KiB RAM alias into a BAR on a 16 KiB-page host.
++         */
++        return;
+     }
+ 
+     if (!add) {

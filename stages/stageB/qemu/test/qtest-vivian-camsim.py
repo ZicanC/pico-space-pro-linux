@@ -256,8 +256,12 @@ with open("%s/head.jsonl" % tdir, "w") as fp:
         fp.write(json.dumps(r) + "\n")
 for name in os.listdir(SIMCAM):
     if name.endswith(".ppm"):
-        os.path.exists("%s/%s" % (tdir, name)) or os.symlink(
-            "%s/%s" % (SIMCAM, name), "%s/%s" % (tdir, name))
+        # a link left by a run with another SIMCAM (container /simcam vs. the native macOS path)
+        # dangles here: replace any link that does not point at this run's sample
+        src, dst = "%s/%s" % (SIMCAM, name), "%s/%s" % (tdir, name)
+        if os.path.islink(dst) and os.readlink(dst) != src:
+            os.unlink(dst)
+        os.path.lexists(dst) or os.symlink(src, dst)
 d2 = "%s/run-t" % WORK
 subprocess.run(["rm", "-rf", d2], check=False)
 with ql.VivianQTest(transcript="none",

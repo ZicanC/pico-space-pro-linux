@@ -18,6 +18,7 @@
   evidence psl evidence list|show|check（每次验证运行留下的证据记录）
   displaytest psl displaytest（显示链路用例：帧有没有经过设备模型；现场取帧或离线回放）
   simtest  psl simtest（在虚拟设备里回放一段录制、运行房间应用、比较两次回放；判定用 simulator 的 psl-sim）
+  simulator psl simulator start|smoke|replay|prepare（交互式模拟器 M5.5/M5.6：Mac 上原生 QEMU + HVF，实现在 simulator/interactive/）
 """
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ from psl import __version__
 from psl import common as C
 
 MODULES = ["doctor", "sdk", "pkg", "baserepo", "project", "emu", "target", "devkit", "deploy", "copro",
-           "image", "simdev", "provision", "selftest", "evidence", "displaytest", "simtest"]
+           "image", "simdev", "provision", "selftest", "evidence", "displaytest", "simtest", "simulator"]
 
 
 def build_parser() -> argparse.ArgumentParser:

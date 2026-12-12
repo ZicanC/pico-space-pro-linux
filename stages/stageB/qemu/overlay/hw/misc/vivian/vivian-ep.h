@@ -16,6 +16,7 @@
 #define HW_MISC_VIVIAN_EP_H
 
 #include "hw/pci/pci_device.h"
+#include "chardev/char-fe.h"
 #include "qemu/notify.h"
 #include "qemu/units.h"
 #include "qom/object.h"
@@ -134,6 +135,10 @@ typedef struct VivianConfig {
     char *frame_mr_hz;              /* 72 (default) | 90 (B18c, B18f) */
     char *frame_mr_stall;           /* B18f: display frames, "" = 3, 0 = off */
     char *sim_replay;               /* M4: host path of a replay.bin, "" off */
+    CharFrontend sim_live;          /* M5.6: live head/controller records (struct sim_live) */
+    char *frame_preview;            /* M5.6: on | off (default): the live preview console */
+    bool frame_hash;                /* M5.6: sha256 of each frame (default on; off for interactive runs) */
+    char *frame_preview_size;       /* M5.6: WxH, default 1280x720 */
     char *frame_screen_chroma;      /* B18e: a table file, or off (default) */
     char *frame_screen_uniformity;
     char *frame_screen_gamma;
@@ -211,6 +216,7 @@ struct VivianEPState {
     VivianEyes *eyes;
     VivianDisplay *display;
     VivianReplay *replay;
+    VivianPreview *preview;
 
     /* --- private to vivian-ep.c: use the accessors below --- */
     VivianLinkState link;

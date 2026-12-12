@@ -37,6 +37,7 @@ EXPECTED_HOOKS = sorted(
     "sensor-burst sensor-emit sensor-fault sensor-state tsync "              # stage B8
     "frame eyes vst ".split()                                              # stage B11/B13/B12
     + ["replay"]                                                     # M4 replay
+    + ["live", "preview"]                                            # M5.6 live input, preview console
     + ["x-ipc-a2v", "x-ipc-force-mem", "x-ipc-notify", "x-ipc-state", "x-ipc-v2a"]
     + (["x-rpmsg-a2v", "x-rpmsg-v2a-last"] if MOCK_RPMSG else []))
 

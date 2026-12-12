@@ -400,7 +400,7 @@ void vivian_ipc_ap_mem_doorbell(VivianIPC *ipc, unsigned a55_chan)
 
 /* -------------------------------------------------- V -> AP rings */
 
-/* 0 written, -EAGAIN full, -EIO DMA failure or corrupt ring (logged) */
+/* 0 written, -VIV_EAGAIN full, -EIO DMA failure or corrupt ring (logged) */
 static int rx_ring_put(VivianIPC *ipc, unsigned c, const VivianIpcMsg *m)
 {
     VivianEPState *s = ipc->s;
@@ -423,7 +423,7 @@ static int rx_ring_put(VivianIPC *ipc, unsigned c, const VivianIpcMsg *m)
         return -EIO;
     }
     if ((x->w + 1) % ipc->ring_n == r) {
-        return -EAGAIN;
+        return -VIV_EAGAIN;
     }
     for (i = 0; i < VIVIAN_IPC_WORDS; i++) {
         el[i] = cpu_to_le32(i < m->n ? m->w[i] : 0);
@@ -456,7 +456,7 @@ static void rx_flush(VivianIPC *ipc, unsigned c)
     while (x->qcount && !x->paused && ipc->mem_ready &&
            vivian_link_state(ipc->s) == VIVIAN_LINK_UP) {
         int r = rx_ring_put(ipc, c, &x->q[x->qhead]);
-        if (r == -EAGAIN) {
+        if (r == -VIV_EAGAIN) {
             timer_mod(x->retry_timer, now_ms() + IPC_RING_RETRY_MS);
             return;
         }
@@ -517,7 +517,7 @@ int vivian_ipc_send(VivianIPC *ipc, unsigned chan, const uint32_t *w,
         return -EINVAL;
     }
     if (vivian_link_state(s) == VIVIAN_LINK_DOWN) {
-        return -EAGAIN;
+        return -VIV_EAGAIN;
     }
     for (i = 0; i < n; i++) {
         m.w[i] = w[i];
@@ -538,7 +538,7 @@ int vivian_ipc_notify(VivianIPC *ipc, uint32_t word, bool coalesce)
 
     if (ipc->hs != VIVIAN_HS_MEM || !ipc->mem_ready ||
         vivian_link_state(s) == VIVIAN_LINK_DOWN) {
-        return -EAGAIN;
+        return -VIV_EAGAIN;
     }
     if (coalesce && x->last_valid && x->last_word0 == word && !x->qcount &&
         !x->corrupt) {

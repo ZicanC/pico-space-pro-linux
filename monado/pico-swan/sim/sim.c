@@ -16,6 +16,11 @@
  * include path) the simulator can also play a recording instead of its fixed trajectories:
  *   COPRO_SIM_REPLAY=<replay.bin>   see "recording replay" below and simulator/docs/backend-replay.md
  * Without the define this file builds on its own as before.
+ *
+ * Live input (interactive simulator, simulator/interactive/README.md):
+ *   COPRO_SIM_LIVE=<socket path>    a datagram socket; an input bridge sends struct sim_live
+ *                                   (below) and the head, right controller and gaze follow it.
+ * Without the variable nothing changes.
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -321,8 +326,53 @@ static void putf64(uint8_t *p, double d) { uint64_t u; memcpy(&u, &d, 8); put64(
 /* Trajectory in the app basis (OpenXR: +Y up), as pswan_synth_trajectory. */
 struct sim_pose { double p[3], q[3], w, v[3], a[3], om[3], al[3]; };
 
+/* ---------------- live input (interactive simulator) ----------------
+ * COPRO_SIM_LIVE=<path> binds a UNIX datagram socket. Each datagram is one struct sim_live from an
+ * input bridge (simulator/interactive/psl-simdrive.c): the latest head pose, right controller and
+ * gaze. While live input is on, the fixed head, controller and eye generators return the latest
+ * state instead of their trajectories; velocities and accelerations are zero, the hands are not
+ * written (the driver reports them untracked) and the left controller stays parked. A recording
+ * (COPRO_SIM_REPLAY) wins: live input is ignored while one is loaded. Not a vendor mechanism.
+ * All poses are in the app basis (OpenXR: +Y up, -Z forward), room frame; the gaze is in the
+ * headset frame of eye_encode (x right, y up, +z forward). Little-endian; every field is naturally
+ * aligned, so the struct has no padding (160 bytes, checked below). */
+#define SIM_LIVE_MAGIC   0x564c5350u    /* "PSLV" */
+#define SIM_LIVE_VERSION 1u
+#define SIM_LIVE_HEAD    0x1u           /* flags: head pose valid */
+#define SIM_LIVE_RCTL    0x2u           /* right controller tracked */
+#define SIM_LIVE_GAZE    0x4u           /* gaze valid */
+struct sim_live {
+    uint32_t magic, version, seq, flags;
+    double head_p[3], head_q[4];        /* q: x y z w */
+    double rctl_p[3], rctl_q[4];
+    float trigger, squeeze, stick_x, stick_y;
+    uint32_t buttons;                   /* SimCtrlInput bit layout */
+    float gaze[3];
+};
+_Static_assert(sizeof(struct sim_live) == 160, "struct sim_live is a wire format");
+static int g_live_fd = -1;
+static int g_live_have;
+static struct sim_live g_live;
+static uint64_t g_live_msgs, g_live_bad;
+
+static int live_on(void) { return g_live_fd >= 0 && g_live_have && !g_replay_loaded; }
+
+static void live_pose(const double p[3], const double q[4], struct sim_pose *o)
+{
+    memset(o, 0, sizeof *o);
+    for (int i = 0; i < 3; i++) {
+        o->p[i] = p[i];
+        o->q[i] = q[i];
+    }
+    o->w = q[3];
+}
+
 static void sim_trajectory(int64_t t_host, struct sim_pose *o)
 {
+    if (live_on()) {
+        live_pose(g_live.head_p, g_live.head_q, o);
+        return;
+    }
     const double t = (double)t_host * 1e-9;
     const double yaw = 0.4 * sin(0.3 * t);
     memset(o, 0, sizeof *o);
@@ -477,6 +527,14 @@ static void put_algo_result(uint8_t *p, int64_t t_host, int64_t dt, void (*traj)
 /* Controller i (0 left, 1 right), app basis; as pswan_synth_ctrl_trajectory. */
 static void ctrl_trajectory(int64_t t_host, int i, struct sim_pose *o)
 {
+    if (live_on()) {
+        static const double park_p[3] = { -0.25, 0.90, -0.20 }, ident[4] = { 0.0, 0.0, 0.0, 1.0 };
+        if (i == 1 && (g_live.flags & SIM_LIVE_RCTL))
+            live_pose(g_live.rctl_p, g_live.rctl_q, o);
+        else
+            live_pose(park_p, ident, o);     /* left controller (and an untracked right one) parked */
+        return;
+    }
     const double t = (double)t_host * 1e-9, s = i ? 1.0 : -1.0;
     const double th = 0.5 * sin(0.6 * t + i);
     memset(o, 0, sizeof *o);
@@ -568,6 +626,15 @@ static void eye_encode(uint8_t *el, int64_t t_host)
 {
     const double t = (double)t_host * 1e-9;
     double g[3] = { 0.2 * sin(0.5 * t), 0.1 * cos(0.7 * t), 1.0 };
+    if (live_on()) {
+        if (g_live.flags & SIM_LIVE_GAZE) {
+            g[0] = g_live.gaze[0]; g[1] = g_live.gaze[1]; g[2] = g_live.gaze[2];
+        } else {
+            g[0] = 0.0; g[1] = 0.0; g[2] = 1.0;      /* straight ahead */
+        }
+        if (g[0] * g[0] + g[1] * g[1] + g[2] * g[2] < 1e-12)
+            g[2] = 1.0;
+    }
     const double n = sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
     const int64_t viv = t_host - g_pose_offset;
     uint8_t *r = el + 0x20;
@@ -592,6 +659,21 @@ static void svc_write(const char *qname, uint32_t algo, uint32_t min, int64_t no
     if (!strcmp(qname, "HandDataQueue")) {
         for (int i = 0; i < 2; i++) {
             hand_encode(q_slot(q), now, i);
+            q_commit(q);
+        }
+    } else if (!strcmp(qname, "SimCtrlInput") && live_on()) {
+        for (int i = 0; i < 2; i++) {
+            const int r = i == 1 && (g_live.flags & SIM_LIVE_RCTL);
+            el = q_slot(q);
+            put64(el, (uint64_t)viv);
+            put32(el + 0x08, (uint32_t)i);
+            put32(el + 0x0c, r ? g_live.buttons & 0x1ffu : 0u);
+            putf32(el + 0x10, r ? g_live.trigger : 0.0f);
+            putf32(el + 0x14, r ? g_live.squeeze : 0.0f);
+            putf32(el + 0x18, r ? g_live.stick_x : 0.0f);
+            putf32(el + 0x1c, r ? g_live.stick_y : 0.0f);
+            put32(el + 0x20, 100u);
+            put32(el + 0x24, i == 1 && !r ? 1u : 0u); /* an untracked right controller reads as disconnected */
             q_commit(q);
         }
     } else if (!strcmp(qname, "SimCtrlInput")) {
@@ -653,7 +735,7 @@ static void svc_tick(void)
         svc_write("ConDataQueue", ALGO_CTRL, 0x300, now, period);
         svc_write("SimCtrlInput", ALGO_CTRL, 0x40, now, period);
     }
-    if (g_svc_on[ALGO_HAND & 15] && g_hand_dofae)
+    if (g_svc_on[ALGO_HAND & 15] && g_hand_dofae && !live_on())
         svc_write("HandDataQueue", ALGO_HAND, 0x1348, now, period);
     if (g_svc_on[ALGO_TRKR & 15]) {
         svc_write("TrackerDataQueue", ALGO_TRKR, 0x1a8, now, period);
@@ -1481,6 +1563,48 @@ static struct conn *conn_add(int fd, int role)
 
 static void on_stop(int s) { (void)s; g_stop = 1; }
 
+/* Live input socket (see struct sim_live): bind, and drain whatever has arrived. */
+static void live_open(const char *path)
+{
+    struct sockaddr_un a = { .sun_family = AF_UNIX };
+    if (strlen(path) >= sizeof a.sun_path) {
+        tlog("SIM live socket path too long, live input off");
+        return;
+    }
+    strcpy(a.sun_path, path);
+    unlink(path);
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (fd < 0 || bind(fd, (struct sockaddr *)&a, sizeof a) != 0) {
+        tlog("SIM live socket %s: %s, live input off", path, strerror(errno));
+        if (fd >= 0)
+            close(fd);
+        return;
+    }
+    chmod(path, 0666);
+    g_live_fd = fd;
+    tlog("SIM live socket %s (message %zu bytes)", path, sizeof(struct sim_live));
+}
+
+static void live_drain(void)
+{
+    struct sim_live m;
+    for (;;) {
+        ssize_t r = recv(g_live_fd, &m, sizeof m, 0);
+        if (r < 0)
+            return;
+        if (r != (ssize_t)sizeof m || m.magic != SIM_LIVE_MAGIC || m.version != SIM_LIVE_VERSION) {
+            if (g_live_bad++ == 0)
+                tlog("SIM live bad message (len %zd)", r);
+            continue;
+        }
+        g_live = m;
+        if (!g_live_have)
+            tlog("SIM live first message seq=%u flags=0x%x", m.seq, m.flags);
+        g_live_have = 1;
+        g_live_msgs++;
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) {
@@ -1524,15 +1648,20 @@ int main(int argc, char **argv)
     }
 #endif
 
+    if (getenv("COPRO_SIM_LIVE") && *getenv("COPRO_SIM_LIVE"))
+        live_open(getenv("COPRO_SIM_LIVE"));
     int lctl = listen_on(SIM_CTL_SOCK), ldata = listen_on(SIM_DATA_SOCK);
     snprintf(p, sizeof p, "%s/ready", g_dir);
     write_file(p, "1\n");
 
     while (!g_stop) {
-        struct pollfd pf[MAX_CONN + 2];
-        int map[MAX_CONN + 2], n = 0;
+        struct pollfd pf[MAX_CONN + 3];
+        int map[MAX_CONN + 3], n = 0;
         pf[n] = (struct pollfd){ lctl, POLLIN, 0 }; map[n++] = -1;
         pf[n] = (struct pollfd){ ldata, POLLIN, 0 }; map[n++] = -2;
+        if (g_live_fd >= 0) {
+            pf[n] = (struct pollfd){ g_live_fd, POLLIN, 0 }; map[n++] = -3;
+        }
         for (int i = 0; i < MAX_CONN; i++)
             if (g_conn[i].role) {
                 pf[n] = (struct pollfd){ g_conn[i].fd, POLLIN, 0 };
@@ -1549,6 +1678,10 @@ int main(int argc, char **argv)
         for (int k = 0; k < n; k++) {
             if (!pf[k].revents)
                 continue;
+            if (map[k] == -3) {
+                live_drain();
+                continue;
+            }
             if (map[k] == -1 || map[k] == -2) {
                 int fd = accept(pf[k].fd, NULL, NULL);
                 if (fd < 0)
@@ -1605,6 +1738,9 @@ int main(int argc, char **argv)
 #endif
     if (g_sensor_events)
         tlog("SIM sensor stop (events %llu)", (unsigned long long)g_sensor_events);
+    if (g_live_fd >= 0)
+        tlog("SIM live stop (messages %llu, bad %llu)", (unsigned long long)g_live_msgs,
+             (unsigned long long)g_live_bad);
     tlog("SIM stop (poses written %llu)", (unsigned long long)g_pose_count);
     fclose(g_log);
     return 0;

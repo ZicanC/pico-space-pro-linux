@@ -896,6 +896,12 @@ bool vivian_replay_loaded(VivianReplay *rp)
     return false;                       /* no recording in the unit harness */
 }
 
+bool vivian_replay_active(VivianReplay *rp)
+{
+    (void)rp;
+    return false;                       /* no recording in the unit harness */
+}
+
 int vivian_replay_command(VivianReplay *rp, uint32_t cmd, uint32_t arg0,
                           uint32_t arg1, const uint8_t *payload, size_t n,
                           uint8_t *out)

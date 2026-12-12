@@ -54,6 +54,12 @@ void vivian_replay_free(VivianReplay *rp);
 
 /* A recording is loaded, so the model's own generators must stay quiet. */
 bool vivian_replay_loaded(VivianReplay *rp);
+/*
+ * A recording is loaded or live input is attached (sim-live): the input queues get the
+ * replayed widths and SimCtrlInput is created. The simulation-clock commands stay with
+ * vivian_replay_loaded(): live input has no simulation clock to step.
+ */
+bool vivian_replay_active(VivianReplay *rp);
 
 /*
  * One simulation-clock command from brpc_tracking_svr: fills the reply

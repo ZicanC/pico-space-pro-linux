@@ -24,7 +24,7 @@
 #define RSC_A55_WORD        0xa55u
 #define RSC_A55_RETRY_MS    2000    /* spec 8.5 rule 4 */
 #define RSC_A55_RETRY_MAX   30
-#define RSC_SEND_RETRY_MS   10      /* vivian_ipc_notify() said -EAGAIN */
+#define RSC_SEND_RETRY_MS   10      /* vivian_ipc_notify() said -VIV_EAGAIN */
 #define RSC_STATUS_ACK      0x01
 #define RSC_STATUS_DRIVER   0x02
 #define RSC_STATUS_DRIVER_OK 0x04

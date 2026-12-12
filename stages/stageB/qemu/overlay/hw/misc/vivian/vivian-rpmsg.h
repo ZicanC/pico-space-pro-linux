@@ -73,7 +73,7 @@ void vivian_rpmsg_ept_del(VivianRpmsg *rp, uint32_t vaddr);
  * V->AP: sends len (<= 1008) payload bytes from V address src to AP address
  * dst through vivian_vq_deliver(); kept in a FIFO (depth 512) while no AP
  * buffer is available. Returns 0 (sent or queued), -EINVAL (len), -ENOSPC
- * (FIFO full, "X rpmsg-v2a-overflow"), -EAGAIN (link down: dropped),
+ * (FIFO full, "X rpmsg-v2a-overflow"), -VIV_EAGAIN (link down: dropped),
  * -EIO (DMA failure while delivering: dropped, X dma-fail logged).
  */
 int vivian_rpmsg_send(VivianRpmsg *rp, uint32_t src, uint32_t dst,

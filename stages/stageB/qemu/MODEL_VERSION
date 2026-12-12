@@ -1,15 +1,45 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=m4repl-2026-12-12T14:18:38Z
+build_id=m56-live-2026-12-12T21:47:36Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=0e4e8934ae50dc42c663a263c3d3ecabb08ecfa8b323ce68692d9acebfeb5e48
-overlay_files=55
-patches_tree_sha256=7648281989555d6e3456d186675d98fe49a089b185a28f92a687cb887bac0d9c
-qemu_binary_sha256=94dc5e9d653e68efca02a6c56bc49fa99027a36083921c4efe3ead80700a2f23
-qemu_binary_built=2026-12-12T14:18:38Z
+overlay_tree_sha256=1d4d6e5bf15f5951d9d52fd30cb3e40bc5c673b10fe5545bbfd089afdcc20540
+overlay_files=57
+patches_tree_sha256=13ba922f2bfc7fe4d20ae7e6175a52d93de149fbec9b22b64ff48743b5c94a06
+qemu_binary_sha256=007b30f6f8c9f4b1a186248269faf1c2afd73b3916ba678adf33a1a47695707b
+qemu_binary_built=2026-12-12T21:47:36Z
 qemu_volume=psl-stageb-qemu
 reference=docs/p3-reference.md, out/p3/a/
-change=The camera stall: what it shows, and when it is declared. All three from
+change=Interactive full mode (M5.6): live input, a preview console, frame-hash; and the
+  first patch for HVF. All three properties are off or unchanged by default, so a run that does
+  not set them sees the same model (the 19 existing qtests pass with the same counts on Linux
+  and on the macOS build).
+  1) sim-live=<chardev>: struct sim_live records (160 bytes, the datagram copro-sim takes on
+  COPRO_SIM_LIVE) become the newest head and controller records, published at slam-rate-hz into
+  SlamDataQueue, ConDataQueue and SimCtrlInput through the replay module's own writers (the
+  same psl_replay.h conversions). Gates that opened only for a loaded recording (queue widths,
+  SimCtrlInput) now open for either (vivian_replay_active); the simulation-clock commands stay
+  with a recording. The stream resynchronises on the magic. Hook 'live'. Excludes sim-replay.
+  New qtest-vivian-live.py, 27 checks, byte by byte against values computed in the test.
+  2) frame-preview=on: the device's own graphic console shows the AP input frame, the left or
+  right eye or both, downscaled to frame-preview-size; hook 'preview'; a red 'no output'
+  screen after a second without frames. The frame tap never attaches to it.
+  3) frame-hash=off: no sha256 over each frame (frames.csv and the transcript carry '-');
+  ~150 ms per bypass frame through GLib's software SHA-256.
+  4) qemu/patches/0004: HVF leaves RAM sections that are not host-page aligned alone instead
+  of unmapping them; the iATU's 4 KiB RAM aliases in BAR2 aborted QEMU on 16 KiB-page hosts.
+  The Linux build does not compile accel/hvf.
+  Before that, in the same batch: Error numbers are the Linux ones on every host (M5.6, macOS build). The model
+  returned -EAGAIN, -ETIMEDOUT, -ENOSYS and -EINPROGRESS with the host's values, and macOS
+  numbers those four differently (35, 60, 78, 36 against 11, 110, 38, 115), so on the native
+  macOS build hook replies such as 'err -11' read 'err -35' and qtest-vivian-mbox/-hooks
+  failed 2 checks each. vivian-types.h now defines VIV_EAGAIN/VIV_ETIMEDOUT/VIV_ENOSYS/
+  VIV_EINPROGRESS with the Linux numbers and the model uses those for its own results (it
+  never compares them with errno or a QEMU API's return). No change on Linux: the values are
+  the same, and run-all.sh linux-errno passes 23/23 rows with the same check counts. The macOS
+  build (qemu/build-qemu-macos.py) passes the 19 qtests with the same counts
+  (qemu/test/run-native.py); of 101 transcripts 63 are byte-identical to the Linux run's and the
+  other 38 differ only in the host path of files they name (and the len= of replies carrying it).
+  Before that: The camera stall: what it shows, and when it is declared. All three from
   M3's end-to-end cases on the room application (devtools/DESIGN.md 7.4).
   1) WHAT IT SHOWS. During a stall the model keeps the last CAMERA frame and
   goes on reprojecting it for each new display frame's head pose - so with the

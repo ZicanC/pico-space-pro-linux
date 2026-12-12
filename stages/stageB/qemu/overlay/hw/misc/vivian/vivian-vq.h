@@ -23,7 +23,7 @@
  * batch (all used entries written first, then the notifications, vq1 before
  * vq0). Notifications are held back while vivian_rsc_vq_notify_allowed() is
  * false (0xa55 quiet window, spec 8.5 rule 5) and retried every 10 ms while
- * vivian_ipc_notify() answers -EAGAIN.
+ * vivian_ipc_notify() answers -VIV_EAGAIN.
  * Logs: "S vq<q> kick q=", "D vq<q> notify q=", "D vq<q> vq-used q= head=
  * buf=ap:rpmsgbuf[i] len=", "X vq<q> vq-addr|vq-chain|vq-len|vq-flags|
  * vq-hdr|vq-head|vq-avail|vq-kick-idle".
@@ -54,7 +54,7 @@ void vivian_vq_kick(VivianVQ *vq, uint32_t word);
 /*
  * Delivers one rpmsg message (16-byte header built here + payload) into the
  * next vq0 AP buffer and notifies. len <= VIVIAN_RPMSG_MTU.
- * Returns 0, -EAGAIN (not running or no AP buffer: caller keeps it queued),
+ * Returns 0, -VIV_EAGAIN (not running or no AP buffer: caller keeps it queued),
  * -EINVAL (too long / bad descriptor, X logged), -EIO (DMA failure).
  */
 int vivian_vq_deliver(VivianVQ *vq, uint32_t src, uint32_t dst,

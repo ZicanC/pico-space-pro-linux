@@ -19,6 +19,7 @@
 #include "qemu/units.h"
 #include "qapi/error.h"
 #include "hw/core/qdev-properties.h"
+#include "hw/core/qdev-properties-system.h"
 #include "hw/pci/msi.h"
 #include "hw/pci/pci.h"
 #include "hw/pci/pcie.h"
@@ -42,6 +43,7 @@
 #include "vivian-eyes.h"
 #include "vivian-svc-display.h"
 #include "vivian-replay.h"
+#include "vivian-preview.h"
 #include "vivian-frame.h"
 #include "vivian-hdma.h"
 
@@ -910,6 +912,7 @@ static void vivian_ep_realize(PCIDevice *pdev, Error **errp)
         !vivian_display_realize(s->display, errp) ||
         !vivian_eyes_realize(s->eyes, errp) ||
         !vivian_replay_realize(s->replay, errp) ||
+        !vivian_preview_realize(s->preview, errp) ||
         !vivian_hooks_realize(s->hooks, errp)) {
         goto fail;
     }
@@ -947,6 +950,7 @@ static void vivian_ep_instance_init(Object *obj)
     s->eyes = vivian_eyes_new(s);
     s->display = vivian_display_new(s);
     s->replay = vivian_replay_new(s);
+    s->preview = vivian_preview_new(s);
 }
 
 static void vivian_ep_instance_finalize(Object *obj)
@@ -954,6 +958,7 @@ static void vivian_ep_instance_finalize(Object *obj)
     VivianEPState *s = VIVIAN_EP(obj);
 
     /* reverse creation order; every _free handles a never-realized module */
+    vivian_preview_free(s->preview);
     vivian_replay_free(s->replay);
     vivian_display_free(s->display);
     vivian_eyes_free(s->eyes);
@@ -1068,6 +1073,10 @@ static const Property vivian_ep_properties[] = {
     DEFINE_PROP_STRING("frame-mr-hz", VivianEPState, cfg.frame_mr_hz),
     DEFINE_PROP_STRING("frame-mr-stall", VivianEPState, cfg.frame_mr_stall),
     DEFINE_PROP_STRING("sim-replay", VivianEPState, cfg.sim_replay),
+    DEFINE_PROP_CHR("sim-live", VivianEPState, cfg.sim_live),
+    DEFINE_PROP_STRING("frame-preview", VivianEPState, cfg.frame_preview),
+    DEFINE_PROP_BOOL("frame-hash", VivianEPState, cfg.frame_hash, true),
+    DEFINE_PROP_STRING("frame-preview-size", VivianEPState, cfg.frame_preview_size),
     DEFINE_PROP_STRING("frame-screen-chroma", VivianEPState,
                        cfg.frame_screen_chroma),
     DEFINE_PROP_STRING("frame-screen-uniformity", VivianEPState,

@@ -33,6 +33,20 @@
 #define RP_ESZ_EYE      0x480
 #define RP_ESZ_SIMCTRL  0x40
 
+/*
+ * Live input (M5.6, interactive simulator full mode): property sim-live names a chardev
+ * that carries struct sim_live records, the datagram copro-sim takes on COPRO_SIM_LIVE
+ * (monado/pico-swan/sim/sim.c; little-endian, naturally aligned, 160 bytes). The guest's
+ * input bridge (simulator/interactive/psl-simdrive.c) writes them to a virtio-serial port
+ * whose chardev the launcher connects to this one. Not a vendor interface: the simulator
+ * invents the whole path, as it does for copro-sim.
+ */
+#define RP_LIVE_SIZE    160
+#define RP_LIVE_MAGIC   0x564c5350u     /* "PSLV" */
+#define RP_LIVE_VERSION 1u
+#define RP_LIVE_HEAD    0x1u
+#define RP_LIVE_RCTL    0x2u
+
 struct VivianReplay {
     VivianEPState *s;
     bool loaded;
@@ -50,6 +64,17 @@ struct VivianReplay {
     uint64_t pub_frame;
     int64_t pub_time;
     QEMUTimer *tick;                /* realtime packs only */
+    /* live input (sim-live): the newest records and the ones before them */
+    bool live;
+    uint8_t lbuf[RP_LIVE_SIZE];
+    size_t lfill;
+    bool lhave;
+    struct psl_replay_head lhead, lhead_prev;
+    struct psl_replay_controllers lctrl, lctrl_prev;
+    uint32_t lseq;
+    int64_t lrecv;                  /* virtual time of the newest record */
+    uint64_t lmsgs, lbad, lticks;
+    QEMUTimer *ltick;
 };
 
 static void rp_put64(uint8_t *p, uint64_t v) { stq_le_p(p, v); }
@@ -195,12 +220,30 @@ static const struct psl_replay_head *rp_head_at(VivianReplay *rp, int64_t t,
     return n ? psl_replay_record(&rp->rp, PSL_REPLAY_HEAD, n - 1) : NULL;
 }
 
-static void rp_write_head(VivianReplay *rp, int64_t t)
+/* One SlamDataQueue element from head record c (pv: the one before it). */
+static bool rp_emit_head(VivianReplay *rp, const struct psl_replay_head *c,
+                         const struct psl_replay_head *pv)
 {
-    const struct psl_replay_head *c, *pv;
     struct psl_replay_raw cur, prev;
     uint32_t e_sz;
     uint8_t *el;
+
+    if (!rp_queue_begin(rp, VIVIAN_LQ_SLAM_NAME, VIVIAN_LQ_SLAM_ESZ,
+                        &el, &e_sz)) {
+        return false;
+    }
+    psl_replay_to_raw(c->p, c->q, c->v, c->w, c->a, c->dw, &cur);
+    psl_replay_to_raw(pv->p, pv->q, pv->v, pv->w, pv->a, pv->dw, &prev);
+    rp_put64(el + 0x08, (uint64_t)rp_viv(rp, c->t));
+    rp_algo_result(el + 0x20, &cur, rp_viv(rp, c->t), &prev,
+                   rp_viv(rp, pv->t));
+    el[0x20 + 0x41] = c->tracked ? 1 : 0;   /* confidence 0: tracking lost */
+    return rp_queue_end(rp, VIVIAN_LQ_SLAM_NAME, el, e_sz, 1);
+}
+
+static void rp_write_head(VivianReplay *rp, int64_t t)
+{
+    const struct psl_replay_head *c, *pv;
     uint64_t n;
 
     c = rp_head_at(rp, t, &n);
@@ -208,18 +251,8 @@ static void rp_write_head(VivianReplay *rp, int64_t t)
         !vivian_trk_algo_started(rp->s->trk, VIVIAN_TRK_ALGO_HEAD)) {
         return;
     }
-    if (!rp_queue_begin(rp, VIVIAN_LQ_SLAM_NAME, VIVIAN_LQ_SLAM_ESZ,
-                        &el, &e_sz)) {
-        return;
-    }
     pv = n >= 2 ? psl_replay_record(&rp->rp, PSL_REPLAY_HEAD, n - 2) : c;
-    psl_replay_to_raw(c->p, c->q, c->v, c->w, c->a, c->dw, &cur);
-    psl_replay_to_raw(pv->p, pv->q, pv->v, pv->w, pv->a, pv->dw, &prev);
-    rp_put64(el + 0x08, (uint64_t)rp_viv(rp, c->t));
-    rp_algo_result(el + 0x20, &cur, rp_viv(rp, c->t), &prev,
-                   rp_viv(rp, pv->t));
-    el[0x20 + 0x41] = c->tracked ? 1 : 0;   /* confidence 0: tracking lost */
-    if (rp_queue_end(rp, VIVIAN_LQ_SLAM_NAME, el, e_sz, 1)) {
+    if (rp_emit_head(rp, c, pv)) {
         if (!rp->done[PSL_REPLAY_HEAD]) {
             VLOG_S(rp->s->log, VIVIAN_STREAM_LQ, "replay",
                    "first-data q=%s sim_t=%" PRId64, VIVIAN_LQ_SLAM_NAME,
@@ -229,25 +262,19 @@ static void rp_write_head(VivianReplay *rp, int64_t t)
     }
 }
 
-static void rp_write_controllers(VivianReplay *rp, int64_t t)
+/* One ConDataQueue element and the two SimCtrlInput elements from record c. */
+static bool rp_emit_controllers(VivianReplay *rp,
+                                const struct psl_replay_controllers *c,
+                                const struct psl_replay_controllers *pv)
 {
-    const struct psl_replay_controllers *c, *pv;
-    uint64_t n = psl_replay_upto(&rp->rp, PSL_REPLAY_CONTROLLERS, t);
     uint32_t e_sz, i_sz;
     uint8_t *el, *ic;
     int64_t viv;
     unsigned i;
 
-    if (!n || n == rp->done[PSL_REPLAY_CONTROLLERS] ||
-        !vivian_trk_algo_started(rp->s->trk, VIVIAN_TRK_ALGO_CTRL)) {
-        return;
-    }
     if (!rp_queue_begin(rp, "ConDataQueue", RP_ESZ_CON, &el, &e_sz)) {
-        return;
+        return false;
     }
-    c = psl_replay_record(&rp->rp, PSL_REPLAY_CONTROLLERS, n - 1);
-    pv = n >= 2 ? psl_replay_record(&rp->rp, PSL_REPLAY_CONTROLLERS, n - 2)
-                : c;
     viv = rp_viv(rp, c->t);
     rp_put64(el, (uint64_t)viv);
     rp_put64(el + 8, (uint64_t)viv);
@@ -268,7 +295,7 @@ static void rp_write_controllers(VivianReplay *rp, int64_t t)
                        prev_tracked ? rp_viv(rp, pv->t) : viv);
     }
     if (!rp_queue_end(rp, "ConDataQueue", el, e_sz, 1)) {
-        return;
+        return false;
     }
     /* the buttons: one SimCtrlInput element per hand (simulator-only queue) */
     if (rp_queue_begin(rp, "SimCtrlInput", RP_ESZ_SIMCTRL, &ic, &i_sz)) {
@@ -289,6 +316,24 @@ static void rp_write_controllers(VivianReplay *rp, int64_t t)
                      (c->ctrl[i].flags & PSL_REPLAY_CTRL_CONNECTED) ? 0u : 1u);
         }
         rp_queue_end(rp, "SimCtrlInput", ic, i_sz, 2);
+    }
+    return true;
+}
+
+static void rp_write_controllers(VivianReplay *rp, int64_t t)
+{
+    const struct psl_replay_controllers *c, *pv;
+    uint64_t n = psl_replay_upto(&rp->rp, PSL_REPLAY_CONTROLLERS, t);
+
+    if (!n || n == rp->done[PSL_REPLAY_CONTROLLERS] ||
+        !vivian_trk_algo_started(rp->s->trk, VIVIAN_TRK_ALGO_CTRL)) {
+        return;
+    }
+    c = psl_replay_record(&rp->rp, PSL_REPLAY_CONTROLLERS, n - 1);
+    pv = n >= 2 ? psl_replay_record(&rp->rp, PSL_REPLAY_CONTROLLERS, n - 2)
+                : c;
+    if (!rp_emit_controllers(rp, c, pv)) {
+        return;
     }
     if (!rp->done[PSL_REPLAY_CONTROLLERS]) {
         VLOG_S(rp->s->log, VIVIAN_STREAM_LQ, "replay",
@@ -529,6 +574,152 @@ static void rp_tick(void *opaque)
     }
 }
 
+/* ------------------------------------------------------------ live input */
+
+static double rp_ld_f64(const uint8_t *p)
+{
+    uint64_t v = ldq_le_p(p);
+    double d;
+
+    memcpy(&d, &v, sizeof(d));
+    return d;
+}
+
+static float rp_ld_f32(const uint8_t *p)
+{
+    uint32_t v = ldl_le_p(p);
+    float f;
+
+    memcpy(&f, &v, sizeof(f));
+    return f;
+}
+
+/* One complete struct sim_live: becomes the newest head and controller records. */
+static void rp_live_record(VivianReplay *rp, const uint8_t *m)
+{
+    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+    uint32_t flags = ldl_le_p(m + 12);
+    struct psl_replay_controller *r, *l;
+    unsigned i;
+
+    rp->lhead_prev = rp->lhead;
+    rp->lctrl_prev = rp->lctrl;
+    memset(&rp->lhead, 0, sizeof(rp->lhead));
+    memset(&rp->lctrl, 0, sizeof(rp->lctrl));
+    rp->lhead.t = now;
+    rp->lctrl.t = now;
+    rp->lseq = ldl_le_p(m + 8);
+    if (flags & RP_LIVE_HEAD) {
+        for (i = 0; i < 3; i++) {
+            rp->lhead.p[i] = rp_ld_f64(m + 16 + 8 * i);
+        }
+        for (i = 0; i < 4; i++) {
+            rp->lhead.q[i] = rp_ld_f64(m + 40 + 8 * i);  /* x y z w, as the records */
+        }
+        rp->lhead.tracked = 1;
+    } else {
+        rp->lhead.q[3] = 1.0;
+        rp->lhead.p[1] = 1.6;
+    }
+    /* velocities stay zero: the bridge sends poses only (same as copro-sim) */
+    r = &rp->lctrl.ctrl[1];
+    r->flags = PSL_REPLAY_CTRL_CONNECTED;
+    r->q[3] = 1.0;
+    if (flags & RP_LIVE_RCTL) {
+        r->flags |= PSL_REPLAY_CTRL_TRACKED;
+        for (i = 0; i < 3; i++) {
+            r->p[i] = rp_ld_f64(m + 72 + 8 * i);
+        }
+        for (i = 0; i < 4; i++) {
+            r->q[i] = rp_ld_f64(m + 96 + 8 * i);
+        }
+    }
+    r->trigger = rp_ld_f32(m + 128);
+    r->squeeze = rp_ld_f32(m + 132);
+    r->stick[0] = rp_ld_f32(m + 136);
+    r->stick[1] = rp_ld_f32(m + 140);
+    r->buttons = ldl_le_p(m + 144);
+    /* left controller: connected and parked where copro-sim's live mode parks it */
+    l = &rp->lctrl.ctrl[0];
+    l->flags = PSL_REPLAY_CTRL_CONNECTED | PSL_REPLAY_CTRL_TRACKED;
+    l->p[0] = -0.25;
+    l->p[1] = 0.90;
+    l->p[2] = -0.20;
+    l->q[3] = 1.0;
+    if (!rp->lhave) {
+        rp->lhead_prev = rp->lhead;
+        rp->lctrl_prev = rp->lctrl;
+        VLOG_S(rp->s->log, VIVIAN_STREAM_LQ, "replay", "live first seq=%u flags=0x%x",
+               rp->lseq, flags);
+    }
+    rp->lhave = true;
+    rp->lrecv = now;
+    rp->lmsgs++;
+}
+
+static int rp_live_can_read(void *opaque)
+{
+    VivianReplay *rp = opaque;
+
+    return (int)(RP_LIVE_SIZE - rp->lfill);
+}
+
+static void rp_live_read(void *opaque, const uint8_t *buf, int size)
+{
+    VivianReplay *rp = opaque;
+
+    while (size > 0) {
+        size_t n = MIN((size_t)size, RP_LIVE_SIZE - rp->lfill);
+
+        memcpy(rp->lbuf + rp->lfill, buf, n);
+        rp->lfill += n;
+        buf += n;
+        size -= (int)n;
+        /* resynchronise on the magic: a byte stream can start mid-record */
+        while (rp->lfill >= 4 && ldl_le_p(rp->lbuf) != RP_LIVE_MAGIC) {
+            memmove(rp->lbuf, rp->lbuf + 1, --rp->lfill);
+            if (rp->lbad++ == 0) {
+                VLOG_X(rp->s->log, VIVIAN_STREAM_LQ, "replay", "why=live-resync");
+            }
+        }
+        if (rp->lfill == RP_LIVE_SIZE) {
+            if (ldl_le_p(rp->lbuf + 4) == RP_LIVE_VERSION) {
+                rp_live_record(rp, rp->lbuf);
+            } else {
+                rp->lbad++;
+            }
+            rp->lfill = 0;
+        }
+    }
+}
+
+/* Publish the newest live records at the SLAM rate (slam-rate-hz), on the virtual clock. */
+static void rp_live_tick(void *opaque)
+{
+    VivianReplay *rp = opaque;
+    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+    int64_t period = NANOSECONDS_PER_SECOND / MAX(1u, rp->s->cfg.slam_rate_hz);
+
+    if (rp->lhave && !rp->asleep) {
+        struct psl_replay_head h = rp->lhead, hp = rp->lhead_prev;
+        struct psl_replay_controllers c = rp->lctrl, cp = rp->lctrl_prev;
+
+        /* stamped now: the pose is the newest the bridge sent, held between records */
+        hp.t = now - period;
+        h.t = now;
+        cp.t = now - period;
+        c.t = now;
+        if (vivian_trk_algo_started(rp->s->trk, VIVIAN_TRK_ALGO_HEAD)) {
+            rp_emit_head(rp, &h, &hp);
+        }
+        if (vivian_trk_algo_started(rp->s->trk, VIVIAN_TRK_ALGO_CTRL)) {
+            rp_emit_controllers(rp, &c, &cp);
+        }
+        rp->lticks++;
+    }
+    timer_mod(rp->ltick, now + period);
+}
+
 int vivian_replay_command(VivianReplay *rp, uint32_t cmd, uint32_t arg0,
                           uint32_t arg1, const uint8_t *payload, size_t n,
                           uint8_t *out)
@@ -619,7 +810,7 @@ int vivian_replay_command(VivianReplay *rp, uint32_t cmd, uint32_t arg0,
 uint32_t vivian_replay_queue_esz(VivianReplay *rp, const char *name,
                                  uint32_t dflt)
 {
-    if (!rp || !rp->loaded) {
+    if (!rp || !(rp->loaded || rp->live)) {
         return dflt;            /* no recording: the geometry is unchanged */
     }
     if (g_str_equal(name, "ConDataQueue")) {
@@ -637,6 +828,24 @@ uint32_t vivian_replay_queue_esz(VivianReplay *rp, const char *name,
 bool vivian_replay_loaded(VivianReplay *rp)
 {
     return rp && rp->loaded;
+}
+
+bool vivian_replay_active(VivianReplay *rp)
+{
+    return rp && (rp->loaded || rp->live);
+}
+
+static void rp_live_hook(void *opaque, VivianHookCtx *ctx, const char *args)
+{
+    VivianReplay *rp = opaque;
+    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+
+    vivian_hook_reply(ctx, "ok live=%s msgs=%" PRIu64 " bad=%" PRIu64 " ticks=%" PRIu64
+                      " seq=%u age_ms=%" PRId64 " head=%.3f,%.3f,%.3f trigger=%.2f",
+                      rp->live ? "on" : "off", rp->lmsgs, rp->lbad, rp->lticks, rp->lseq,
+                      rp->lhave ? (now - rp->lrecv) / 1000000 : -1,
+                      rp->lhead.p[0], rp->lhead.p[1], rp->lhead.p[2],
+                      rp->lctrl.ctrl[1].trigger);
 }
 
 static void rp_hook(void *opaque, VivianHookCtx *ctx, const char *args)
@@ -732,6 +941,23 @@ bool vivian_replay_realize(VivianReplay *rp, Error **errp)
     vivian_hooks_register(rp->s->hooks, "replay", rp_hook, rp,
                           "replay status|step [n]|counts: replay of a "
                           "simulator recording (docs/m4-replay.md)");
+    vivian_hooks_register(rp->s->hooks, "live", rp_live_hook, rp,
+                          "live: live head/controller input (sim-live chardev, M5.6)");
+    if (qemu_chr_fe_backend_connected(&rp->s->cfg.sim_live)) {
+        if (path && path[0]) {
+            error_setg(errp, "vivian-ep: sim-live and sim-replay exclude each other");
+            return false;
+        }
+        rp->live = true;
+        rp->ltick = timer_new_ns(QEMU_CLOCK_VIRTUAL, rp_live_tick, rp);
+        qemu_chr_fe_set_handlers(&rp->s->cfg.sim_live, rp_live_can_read, rp_live_read,
+                                 NULL, NULL, rp, NULL, true);
+        timer_mod(rp->ltick, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+                  NANOSECONDS_PER_SECOND / MAX(1u, rp->s->cfg.slam_rate_hz));
+        VLOG_S(rp->s->log, VIVIAN_STREAM_LQ, "replay", "live attached rate=%u",
+               rp->s->cfg.slam_rate_hz);
+        return true;
+    }
     if (!path || !path[0]) {
         return true;                /* off by default */
     }
@@ -786,6 +1012,7 @@ void vivian_replay_reset(VivianReplay *rp)
     if (rp->tick) {
         timer_del(rp->tick);
     }
+    /* live input keeps flowing across a device reset: the newest pose is still the pose */
 }
 
 void vivian_replay_free(VivianReplay *rp)
@@ -795,6 +1022,9 @@ void vivian_replay_free(VivianReplay *rp)
     }
     if (rp->tick) {
         timer_free(rp->tick);
+    }
+    if (rp->ltick) {
+        timer_free(rp->ltick);
     }
     if (rp->loaded) {
         psl_replay_close(&rp->rp);

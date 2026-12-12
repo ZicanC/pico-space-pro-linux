@@ -39,7 +39,7 @@ typedef struct VivianLrpcToken {
     uint8_t seqno;
 } VivianLrpcToken;
 
-#define VIVIAN_LRPC_DEFER   (-EINPROGRESS)
+#define VIVIAN_LRPC_DEFER   (-VIV_EINPROGRESS)
 
 /* Reverse-call client (spec 11.2): reply timeout per step, first seqno. */
 #define VIVIAN_LRPC_CLIENT_TIMEOUT_MS   3000
@@ -56,7 +56,7 @@ typedef int (*VivianLrpcServeFn)(void *opaque, const VivianLrpcReq *req,
                                  const VivianLrpcToken *token);
 
 /* Reverse-call completion: status 0 (data = reply data), -ENOENT
- * ("no-server": name service said 0xffffffff), -ETIMEDOUT, -EIO. */
+ * ("no-server": name service said 0xffffffff), -VIV_ETIMEDOUT, -EIO. */
 typedef void (*VivianLrpcCallDone)(void *opaque, int status,
                                    const uint8_t *data, size_t len);
 
@@ -100,7 +100,7 @@ int vivian_literpc_call(VivianLiteRPC *lr, const char *svc,
                         VivianLrpcCallDone cb, void *opaque);
 /*
  * Hook ns-query-raw: sends name bytes as-is (no NUL check) from 0x411 to
- * AP address 0; cb gets the raw reply data (status 0) or -ETIMEDOUT / -EIO.
+ * AP address 0; cb gets the raw reply data (status 0) or -VIV_ETIMEDOUT / -EIO.
  * 0 started, -EBUSY, -EINVAL (len 0 or > 1000). Shares the client (and its
  * one-outstanding-request rule and seqno sequence) with vivian_literpc_call.
  * Hook replies: hex of the reply data, "ok" (sent, no reply in 3 s),

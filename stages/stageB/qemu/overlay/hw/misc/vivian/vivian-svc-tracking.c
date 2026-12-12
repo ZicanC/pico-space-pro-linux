@@ -222,7 +222,7 @@ static int trk_serve(void *opaque, const VivianLrpcReq *req, uint8_t *reply,
          * while a recording is loaded, so nothing new appears by default.
          */
         if (algo == VIVIAN_TRK_ALGO_CTRL &&
-            vivian_replay_loaded(t->s->replay)) {
+            vivian_replay_active(t->s->replay)) {
             vivian_lq_create(lq, "SimCtrlInput", 0x40, 32);
         }
         break;

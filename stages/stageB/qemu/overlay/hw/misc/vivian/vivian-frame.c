@@ -31,6 +31,7 @@
 #include "ui/qemu-pixman.h"
 #include "vivian-ep.h"
 #include "vivian-frame.h"
+#include "vivian-preview.h"
 #include "vivian-hooks.h"
 #include "vivian-svc-display.h"
 #include "vivian-tsync.h"
@@ -661,8 +662,17 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
     fi.frame_no_src = have_mark ? "pixel" : "none";
     fi.mark_flags = mflags;
     fi.meta_src = have_mark ? "pixel" : "none";
-    hex = g_compute_checksum_for_data(G_CHECKSUM_SHA256, px, (size_t)w * h * 3);
-    snprintf(fi.sha, sizeof(fi.sha), "%s", hex);
+    /*
+     * frame-hash=off (interactive runs, M5.6): no sha256 over the pixels. It is most of the
+     * per-frame cost at link resolution (~80 MB per bypass frame through GLib's software
+     * SHA-256); frames.csv and the transcript then carry "-" as for a dropped frame.
+     */
+    if (f->s->cfg.frame_hash) {
+        hex = g_compute_checksum_for_data(G_CHECKSUM_SHA256, px, (size_t)w * h * 3);
+        snprintf(fi.sha, sizeof(fi.sha), "%s", hex);
+    } else {
+        snprintf(fi.sha, sizeof(fi.sha), "-");
+    }
 
     if (have_mark) {
         stem = g_strdup_printf("%06u-f%06u", fi.seq, mno);
@@ -683,6 +693,7 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
 
     if (is_eye) {
         f->n_out++;
+        vivian_preview_offer(f->s->preview, kind == VIVIAN_FRAME_EYE_L ? 1 : 2, fi.frame_no, w, h, px);
         VLOG_S(f->s->log, VIVIAN_STREAM_FRAME, "out",
                "seq=0x%x frame=%" PRId64 " kind=%s w=0x%x h=0x%x sha=%.16s",
                fi.seq, fi.frame_no, fr_kind_name(kind), w, h, fi.sha);
@@ -693,6 +704,7 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
     if (have_mark) {
         f->last_frame_no = (int64_t)mno;
     }
+    vivian_preview_offer(f->s->preview, 0, fi.frame_no, w, h, px);
     if (f->inject == FR_INJECT_REPLAY && !inject_replay) {
         size_t need = (size_t)w * h * 3;
 
@@ -873,7 +885,7 @@ static const DisplayChangeListenerOps fr_dcl_ops = {
 };
 
 /* frame-console: "" = first graphic console, "index:<n>", "<id>[.<head>]" */
-static QemuConsole *fr_find_console(const char *spec, const char **why)
+static QemuConsole *fr_find_console(VivianFrame *f, const char *spec, const char **why)
 {
     QemuConsole *con;
     unsigned i;
@@ -885,7 +897,8 @@ static QemuConsole *fr_find_console(const char *spec, const char **why)
             if (!con) {
                 break;
             }
-            if (qemu_console_is_graphic(con)) {
+            /* never the model's own preview console (frame-preview=on) */
+            if (qemu_console_is_graphic(con) && !vivian_preview_owns(f->s->preview, con)) {
                 return con;
             }
         }
@@ -931,7 +944,7 @@ static void fr_attach(Notifier *n, void *data)
         VLOG_X(f->s->log, VIVIAN_STREAM_FRAME, "tap-failed", "why=already");
         return;
     }
-    con = fr_find_console(f->s->cfg.frame_console, &why);
+    con = fr_find_console(f, f->s->cfg.frame_console, &why);
     if (!con) {
         VLOG_X(f->s->log, VIVIAN_STREAM_FRAME, "tap-failed", "why=%s", why);
         warn_report("%s: no usable graphics console for frame-tap (%s); "

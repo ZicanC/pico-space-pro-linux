@@ -48,11 +48,11 @@ class MonadoRecipeTest(unittest.TestCase):
         self.assertEqual(patch_order(self.ours), order)
 
     def test_pkgrel_stays_clear_of_the_compositor_numbers(self):
-        """两个内容不同的包不能同号：合成器顺序编号，这边的 pkgrel 从 20 起。"""
+        """两个内容不同的包不能同号：合成器顺序编号，这边的 pkgrel 从 30 起（合成器 2026-12-12 用到了 21，原来的起点 20 被越过）。"""
         ours = int(re.search(r"^pkgrel=(\d+)$", self.ours, re.M).group(1))
         theirs = int(re.search(r"^pkgrel=(\d+)$", self.theirs, re.M).group(1))
-        self.assertGreaterEqual(ours, 20)
-        self.assertLess(theirs, 20, "合成器的 pkgrel 到 20 了：这边的起点要再往上挪")
+        self.assertGreaterEqual(ours, 30)
+        self.assertLess(theirs, 30, "合成器的 pkgrel 到 30 了：这边的起点要再往上挪")
 
 
 @unittest.skipUnless((LOCAL / "psl-copro-sim" / "PKGBUILD").is_file(), "没有 local/")

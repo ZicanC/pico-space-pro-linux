@@ -296,7 +296,7 @@ static const char *lrpc_status_name(int status)
     switch (status) {
     case 0: return "ok";
     case -ENOENT: return "no-server";
-    case -ETIMEDOUT: return "timeout";
+    case -VIV_ETIMEDOUT: return "timeout";
     default: return "io";
     }
 }
@@ -352,7 +352,7 @@ static void lrpc_timer_cb(void *opaque)
 {
     VivianLiteRPC *lr = opaque;
 
-    lrpc_finish(lr, lr->deferred_status ? lr->deferred_status : -ETIMEDOUT,
+    lrpc_finish(lr, lr->deferred_status ? lr->deferred_status : -VIV_ETIMEDOUT,
                 NULL, 0);
 }
 
@@ -573,7 +573,7 @@ static void hook_raw_done(void *opaque, int status, const uint8_t *data,
         }
         hex[2 * len] = 0;
         vivian_hook_reply_data(ctx, hex, 2 * len);
-    } else if (status == -ETIMEDOUT) {
+    } else if (status == -VIV_ETIMEDOUT) {
         vivian_hook_reply(ctx, "ok");       /* sent, no reply within 3 s */
     } else {
         vivian_hook_reply(ctx, "error");

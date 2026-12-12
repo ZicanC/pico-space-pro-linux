@@ -139,7 +139,7 @@ void vivian_ipc_set_kick_handler(VivianIPC *ipc, unsigned a55_chan,
  * for chan <= 2 queued from H2 until the H4 post-delay ends, then written to
  * ring 2c+2 (+ vivian_msi(11+chan)); ring full -> retried every 1 ms.
  * Returns 0 (sent or queued), -EINVAL, -ENOSPC (queue overflow, X logged),
- * -EAGAIN (link not up: dropped, spec 1.1).
+ * -VIV_EAGAIN (link not up: dropped, spec 1.1).
  */
 int vivian_ipc_send(VivianIPC *ipc, unsigned chan, const uint32_t *w,
                     unsigned n);
@@ -147,10 +147,10 @@ int vivian_ipc_send(VivianIPC *ipc, unsigned chan, const uint32_t *w,
 /*
  * Raw one-word message on (4,0) through ring 2 + MSI 11 (0xa55, vq
  * notifications 1/2; spec 8.5, 9.5). Only possible once the handshake is in
- * H4 and the post-delay is over (-EAGAIN otherwise, nothing logged).
+ * H4 and the post-delay is over (-VIV_EAGAIN otherwise, nothing logged).
  * coalesce: if the last unconsumed element of ring 2 equals word, no new
  * element is written (only the MSI is re-sent when it is older than 2 s).
- * Returns 0, -EAGAIN, -EIO (DMA failure, logged).
+ * Returns 0, -VIV_EAGAIN, -EIO (DMA failure, logged).
  */
 int vivian_ipc_notify(VivianIPC *ipc, uint32_t word, bool coalesce);
 

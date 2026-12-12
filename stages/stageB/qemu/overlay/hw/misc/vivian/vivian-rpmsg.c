@@ -126,7 +126,7 @@ unsigned vivian_rpmsg_pending(VivianRpmsg *rp)
 }
 
 /*
- * Delivers m through vq0. Returns 0 (delivered), -EAGAIN (keep it queued),
+ * Delivers m through vq0. Returns 0 (delivered), -VIV_EAGAIN (keep it queued),
  * or another negative errno (m must be dropped; the reason is logged).
  */
 static int try_deliver(VivianRpmsg *rp, const VivianRpmsgMsg *m)
@@ -134,10 +134,10 @@ static int try_deliver(VivianRpmsg *rp, const VivianRpmsgMsg *m)
     int r;
 
     if (vivian_link_state(rp->s) != VIVIAN_LINK_UP) {
-        return -EAGAIN;         /* D3hot: deferred to D0 (spec 15.2) */
+        return -VIV_EAGAIN;         /* D3hot: deferred to D0 (spec 15.2) */
     }
     r = vivian_vq_deliver(rp->s->vq, m->src, m->dst, m->data, m->len);
-    if (r == 0 || r == -EAGAIN) {
+    if (r == 0 || r == -VIV_EAGAIN) {
         return r;
     }
     log_drop(rp, m, r == -EIO ? "dma" : "desc");
@@ -155,7 +155,7 @@ void vivian_rpmsg_tx_ready(VivianRpmsg *rp)
     while ((m = g_queue_peek_head(&rp->fifo))) {
         int r = try_deliver(rp, m);
 
-        if (r == -EAGAIN) {
+        if (r == -VIV_EAGAIN) {
             break;
         }
         g_queue_pop_head(&rp->fifo);
@@ -190,7 +190,7 @@ int vivian_rpmsg_send(VivianRpmsg *rp, uint32_t src, uint32_t dst,
     if (link == VIVIAN_LINK_DOWN) {
         log_drop(rp, m, "link");
         g_free(m);
-        return -EAGAIN;
+        return -VIV_EAGAIN;
     }
     if (g_queue_get_length(&rp->fifo) >= VIVIAN_RPMSG_PENDING_MAX) {
         VLOG_X(rp->s->log, vivian_log_stream_rpmsg(&st, src),
@@ -206,7 +206,7 @@ int vivian_rpmsg_send(VivianRpmsg *rp, uint32_t src, uint32_t dst,
         return 0;
     }
     r = try_deliver(rp, m);
-    if (r == -EAGAIN) {
+    if (r == -VIV_EAGAIN) {
         g_queue_push_tail(&rp->fifo, m);
         return 0;
     }
@@ -319,7 +319,7 @@ static void hook_v2a(void *opaque, VivianHookCtx *ctx, const char *args)
         return;
     }
     r = vivian_rpmsg_send(rp, src, dst, buf, len);
-    vivian_hook_reply(ctx, "%s", r == 0 ? "ok" : r == -EAGAIN ? "link-down"
+    vivian_hook_reply(ctx, "%s", r == 0 ? "ok" : r == -VIV_EAGAIN ? "link-down"
                       : r == -ENOSPC ? "full" : r == -EINVAL ? "too-long"
                       : "dma");
 }
