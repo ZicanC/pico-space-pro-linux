@@ -9,6 +9,9 @@ for x in ext-image-capture-source/ext-image-capture-source-v1 ext-image-copy-cap
   wayland-scanner client-header "$P/$x.xml" "$OUT/gen/$b-client-protocol.h"
   wayland-scanner private-code "$P/$x.xml" "$OUT/gen/$b-protocol.c"
 done
+# 虚拟键盘协议（wlroots 的 virtual-keyboard-unstable-v1）不在 wayland-protocols 里，接口描述放在 src/protocols/
+wayland-scanner client-header "$SRC/protocols/virtual-keyboard-unstable-v1.xml" "$OUT/gen/virtual-keyboard-unstable-v1-client-protocol.h"
+wayland-scanner private-code "$SRC/protocols/virtual-keyboard-unstable-v1.xml" "$OUT/gen/virtual-keyboard-unstable-v1-protocol.c"
 # shellcheck disable=SC2046
 cc ${CFLAGS:--O2 -g} -std=c11 -Wall -Wextra -Werror -I"$OUT/gen" -o "$OUT/psl-spaced" "$SRC/psl-spaced/psl-spaced.c" "$OUT"/gen/*-protocol.c \
    $(pkg-config --cflags --libs wayland-client openxr vulkan) -lm

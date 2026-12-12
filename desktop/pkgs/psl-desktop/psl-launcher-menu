@@ -1,0 +1,23 @@
+#!/bin/bash
+# 启动器的菜单：在 psl-desktopctl launcher 开的终端窗口里运行。列出 launcher.conf 里的应用，按数字键启动，q 或 Esc 关闭。
+# 选完之后启动器自己的窗口关掉，新应用的窗口出现在头的正前方。界面用英文：默认的终端字体没有中文字形。
+CONF=${PSL_DESKTOP_LAUNCHER:-/etc/psl/desktop/launcher.conf}
+mapfile -t names < <(grep -v '^[[:space:]]*#' "$CONF" | grep '|' | cut -d'|' -f1 | head -n 9)
+printf '\033[2J\033[H\n  Launch an application\n\n'
+i=1
+for n in "${names[@]}"; do printf '   %d   %s\n' "$i" "$n"; i=$((i+1)); done
+printf '\n   q   close\n'
+pick=""
+while IFS= read -rsn1 k; do
+  case "$k" in
+    q|$'\e') break ;;
+    [1-9]) pick=${names[$((k-1))]:-}; [ -n "$pick" ] && break ;;
+  esac
+done
+# 另起一个不属于这个终端的进程：先关掉启动器的窗口（这个脚本也随之结束），再启动选中的应用
+if [ -n "$pick" ]; then
+  setsid -f sh -c 'psl-desktopctl close launcher; exec psl-desktopctl launch "$1"' sh "$pick" >/dev/null 2>&1 </dev/null
+else
+  setsid -f psl-desktopctl close launcher >/dev/null 2>&1 </dev/null
+fi
+sleep 5

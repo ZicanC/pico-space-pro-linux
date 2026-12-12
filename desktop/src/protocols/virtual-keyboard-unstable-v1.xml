@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="virtual_keyboard_unstable_v1">
+  <copyright>
+    Interface description of the virtual-keyboard-unstable-v1 protocol as wlroots
+    compositors implement it. Written for psl-spaced: only what a client needs to
+    generate its bindings (interface names, versions, request order, argument
+    types). The protocol itself is by its authors (Kristian Høgsberg, Intel
+    Corporation, Collabora Ltd., Purism SPC) and is distributed with wlroots
+    under the MIT license; refer to that file for the documentation.
+
+    SPDX-License-Identifier: MIT
+  </copyright>
+
+  <interface name="zwp_virtual_keyboard_v1" version="1">
+    <description summary="virtual keyboard">
+      A keyboard made by a client. Its events reach the client that has the keyboard focus.
+    </description>
+    <request name="keymap">
+      <description summary="keyboard mapping">
+        Same format, file descriptor and size as wl_keyboard.keymap.
+      </description>
+      <arg name="format" type="uint" summary="keymap format"/>
+      <arg name="fd" type="fd" summary="keymap file descriptor"/>
+      <arg name="size" type="uint" summary="keymap size, in bytes"/>
+    </request>
+    <enum name="error">
+      <entry name="no_keymap" value="0" summary="no keymap was set"/>
+    </enum>
+    <request name="key">
+      <description summary="key event">
+        Same as wl_keyboard.key. A keymap must have been set.
+      </description>
+      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
+      <arg name="key" type="uint" summary="key that produced the event"/>
+      <arg name="state" type="uint" summary="physical state of the key"/>
+    </request>
+    <request name="modifiers">
+      <description summary="modifier and group state">
+        Same as wl_keyboard.modifiers. A keymap must have been set.
+      </description>
+      <arg name="mods_depressed" type="uint" summary="depressed modifiers"/>
+      <arg name="mods_latched" type="uint" summary="latched modifiers"/>
+      <arg name="mods_locked" type="uint" summary="locked modifiers"/>
+      <arg name="group" type="uint" summary="keyboard layout"/>
+    </request>
+    <request name="destroy" type="destructor" since="1">
+      <description summary="destroy the virtual keyboard object"/>
+    </request>
+  </interface>
+
+  <interface name="zwp_virtual_keyboard_manager_v1" version="1">
+    <description summary="virtual keyboard manager">
+      Makes virtual keyboards.
+    </description>
+    <enum name="error">
+      <entry name="unauthorized" value="0" summary="client not authorized to use the interface"/>
+    </enum>
+    <request name="create_virtual_keyboard">
+      <description summary="create a new virtual keyboard"/>
+      <arg name="seat" type="object" interface="wl_seat"/>
+      <arg name="id" type="new_id" interface="zwp_virtual_keyboard_v1"/>
+    </request>
+  </interface>
+</protocol>

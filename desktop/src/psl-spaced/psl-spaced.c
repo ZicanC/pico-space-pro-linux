@@ -51,6 +51,7 @@
 #include <wayland-client.h>
 #include "ext-image-capture-source-v1-client-protocol.h"
 #include "ext-image-copy-capture-v1-client-protocol.h"
+#include "virtual-keyboard-unstable-v1-client-protocol.h"
 
 #include <vulkan/vulkan.h>
 #define XR_USE_GRAPHICS_API_VULKAN
@@ -74,6 +75,7 @@ enum anchor
 {
 	ANCHOR_ROOM,
 	ANCHOR_HEAD,
+	ANCHOR_PLANE, // relative to a plane of the room file, see space.h
 };
 
 struct output
@@ -91,7 +93,10 @@ struct window
 
 	// layout (saved)
 	enum anchor anchor;
+	char plane[48]; // anchor == ANCHOR_PLANE: the id of the plane
 	bool pinned;
+	bool builtin; // drawn by this program (the on-screen keyboard), not captured from an output
+	bool hidden;
 	double pos[3];
 	double ori[4]; // x y z w
 	double width_m;
@@ -154,6 +159,8 @@ static struct
 	struct wl_display *display;
 	struct wl_registry *registry;
 	struct wl_shm *shm;
+	struct wl_seat *seat;
+	struct zwp_virtual_keyboard_manager_v1 *vkbd_mgr;
 	struct ext_output_image_capture_source_manager_v1 *source_mgr;
 	struct ext_image_copy_capture_manager_v1 *copy_mgr;
 	struct output outputs[MAX_OUTPUTS];
@@ -396,6 +403,9 @@ layout_parse(const char *path, struct window *out, int max)
 				seen |= 1;
 			} else if (!strcmp(k, "anchor") && (!strcmp(v, "room") || !strcmp(v, "head"))) {
 				w.anchor = !strcmp(v, "head") ? ANCHOR_HEAD : ANCHOR_ROOM;
+			} else if (!strcmp(k, "anchor") && !strncmp(v, "plane:", 6) && v[6] && strlen(v + 6) < sizeof(w.plane)) {
+				w.anchor = ANCHOR_PLANE;
+				snprintf(w.plane, sizeof(w.plane), "%s", v + 6);
 			} else if (!strcmp(k, "pinned") && (!strcmp(v, "0") || !strcmp(v, "1"))) {
 				w.pinned = v[0] == '1';
 			} else if (!strcmp(k, "pos") && sscanf(v, "%lf,%lf,%lf", &w.pos[0], &w.pos[1], &w.pos[2]) == 3) {
@@ -489,8 +499,9 @@ mkdir_parents(const char *path)
 static void
 window_format(const struct window *w, char *buf, size_t n)
 {
-	snprintf(buf, n, "window id=%s anchor=%s pinned=%d pos=%.6f,%.6f,%.6f ori=%.6f,%.6f,%.6f,%.6f width=%.6f pixels=%dx%d",
-	         w->id, w->anchor == ANCHOR_HEAD ? "head" : "room", w->pinned ? 1 : 0, w->pos[0], w->pos[1], w->pos[2],
+	snprintf(buf, n, "window id=%s anchor=%s%s pinned=%d pos=%.6f,%.6f,%.6f ori=%.6f,%.6f,%.6f,%.6f width=%.6f pixels=%dx%d",
+	         w->id, w->anchor == ANCHOR_HEAD ? "head" : w->anchor == ANCHOR_PLANE ? "plane:" : "room",
+	         w->anchor == ANCHOR_PLANE ? w->plane : "", w->pinned ? 1 : 0, w->pos[0], w->pos[1], w->pos[2],
 	         w->ori[0], w->ori[1], w->ori[2], w->ori[3], w->width_m, w->want_w, w->want_h);
 }
 
@@ -910,6 +921,10 @@ registry_global(void *data, struct wl_registry *registry, uint32_t name, const c
 		g.source_mgr = wl_registry_bind(registry, name, &ext_output_image_capture_source_manager_v1_interface, 1);
 	} else if (!strcmp(interface, ext_image_copy_capture_manager_v1_interface.name)) {
 		g.copy_mgr = wl_registry_bind(registry, name, &ext_image_copy_capture_manager_v1_interface, 1);
+	} else if (!strcmp(interface, wl_seat_interface.name) && !g.seat) {
+		g.seat = wl_registry_bind(registry, name, &wl_seat_interface, 1);
+	} else if (!strcmp(interface, zwp_virtual_keyboard_manager_v1_interface.name)) {
+		g.vkbd_mgr = wl_registry_bind(registry, name, &zwp_virtual_keyboard_manager_v1_interface, 1);
 	} else if (!strcmp(interface, wl_output_interface.name) && version >= 4) {
 		for (int i = 0; i < MAX_OUTPUTS; i++) {
 			if (!g.outputs[i].used) {
@@ -954,6 +969,20 @@ static const struct wl_registry_listener registry_listener = {
 /*
  * OpenXR / Vulkan.
  */
+
+// Implemented in space.h (simulation clock, input, interaction, plane anchors).
+static uint32_t sp_extensions(const char **names, uint32_t cap);
+static void sp_input_setup(void);
+static void sp_clock_open(void);
+static void sp_session_state(XrSessionState state);
+static void sp_frame_begin(bool should_render);
+static void sp_tick(void);
+static void sp_frame_input(XrTime time);
+static void sp_frame_log(FILE *f);
+static bool sp_layer_pose(const struct window *w, XrPosef *pose, bool *view_space);
+static void sp_window_gone(const struct window *w);
+static void sp_event_window_changed(const struct window *w);
+static void default_path(char *out, size_t n, const char *env, const char *fallback_home_rel, const char *leaf);
 
 static bool
 xr_ok(XrResult r, const char *what)
@@ -1147,12 +1176,13 @@ window_upload(struct window *w)
 static bool
 xr_init(void)
 {
-	const char *exts[] = {XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME};
+	const char *exts[8] = {XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME};
+	uint32_t ext_count = 1 + sp_extensions(exts + 1, 7);
 	XrInstanceCreateInfo ici = {.type = XR_TYPE_INSTANCE_CREATE_INFO,
 	                            .applicationInfo = {.applicationName = "psl-spaced",
 	                                                .applicationVersion = 1,
 	                                                .apiVersion = XR_MAKE_VERSION(1, 0, 0)},
-	                            .enabledExtensionCount = 1,
+	                            .enabledExtensionCount = ext_count,
 	                            .enabledExtensionNames = exts};
 	XrResult r = xrCreateInstance(&ici, &g.instance);
 	if (XR_FAILED(r)) {
@@ -1304,6 +1334,8 @@ xr_init(void)
 	       XR_VERSION_PATCH(ip.runtimeVersion), sp.systemName, g.view_w[0], g.view_h[0], g.view_w[1], g.view_h[1],
 	       (long long)g.format, pdp.deviceName, g.room_space_name);
 	g.xr_ready = true;
+	sp_input_setup();
+	sp_clock_open();
 	// The swapchains of all windows of the layout, now, while the runtime has nothing to draw.
 	for (int i = 0; i < MAX_WINDOWS; i++) {
 		if (g.windows[i].used) {
@@ -1321,6 +1353,7 @@ xr_poll_events(void)
 		if (ev.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
 			XrEventDataSessionStateChanged *sc = (XrEventDataSessionStateChanged *)&ev;
 			logmsg("session state %d", (int)sc->state);
+			sp_session_state(sc->state);
 			if (sc->state == XR_SESSION_STATE_READY) {
 				XrSessionBeginInfo sbi = {.type = XR_TYPE_SESSION_BEGIN_INFO,
 				                          .primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO};
@@ -1350,6 +1383,7 @@ frame_log_write(XrTime display_time, int64_t locate_ns, const XrCompositionLayer
 	// mono_ns: CLOCK_MONOTONIC when the head pose was queried; end_ns: after xrEndFrame returned.
 	fprintf(f, "{\"frame\":%lu,\"mono_ns\":%lld,\"end_ns\":%lld,\"display_time\":%lld,\"room_space\":\"%s\"", g.frames,
 	        (long long)locate_ns, (long long)ts_ns(now_mono()), (long long)display_time, g.room_space_name);
+	sp_frame_log(f);
 	fprintf(f, ",\"head\":{\"valid\":%s,\"pos\":[%.6f,%.6f,%.6f],\"ori\":[%.6f,%.6f,%.6f,%.6f]}",
 	        g.head_valid ? "true" : "false", g.head.position.x, g.head.position.y, g.head.position.z,
 	        g.head.orientation.x, g.head.orientation.y, g.head.orientation.z, g.head.orientation.w);
@@ -1388,6 +1422,7 @@ xr_frame(void)
 	static struct window *shown[MAX_WINDOWS];
 	const XrCompositionLayerBaseHeader *layers[MAX_WINDOWS];
 	uint32_t count = 0;
+	sp_frame_begin(fs.shouldRender); // replay: this frame of the recording, before any pose is read
 	int64_t locate_ns = ts_ns(now_mono());
 
 	if (fs.shouldRender) {
@@ -1413,28 +1448,35 @@ xr_frame(void)
 
 		for (int i = 0; i < MAX_WINDOWS; i++) {
 			struct window *w = &g.windows[i];
-			if (!w->used || !w->output_name[0] || !w->pixels) {
-				continue;
-			}
-			if (w->dirty || w->sc_w != w->pix_w || w->sc_h != w->pix_h) {
+			if (w->used && !w->hidden && w->pixels && (w->builtin || w->output_name[0]) &&
+			    (w->dirty || w->sc_w != w->pix_w || w->sc_h != w->pix_h)) {
 				window_upload(w);
 			}
-			if (!w->has_image) {
-				continue;
+		}
+		sp_frame_input(fs.predictedDisplayTime); // may move windows
+		// Application windows first, panels drawn by this program on top of them.
+		for (int pass = 0; pass < 2; pass++) {
+			for (int i = 0; i < MAX_WINDOWS; i++) {
+				struct window *w = &g.windows[i];
+				XrPosef pose;
+				bool view_space = false;
+				if (!w->used || w->hidden || w->builtin != (pass == 1) || !w->has_image || (!w->builtin && !w->output_name[0]) ||
+				    !sp_layer_pose(w, &pose, &view_space)) {
+					continue;
+				}
+				double height_m = w->width_m * (double)w->sc_h / (double)w->sc_w;
+				quads[count] = (XrCompositionLayerQuad){
+				    .type = XR_TYPE_COMPOSITION_LAYER_QUAD,
+				    .space = view_space ? g.view_space : g.stage_space,
+				    .eyeVisibility = XR_EYE_VISIBILITY_BOTH,
+				    .subImage = {.swapchain = w->swapchain, .imageRect = {{0, 0}, {(int32_t)w->sc_w, (int32_t)w->sc_h}}},
+				    .pose = pose,
+				    .size = {(float)w->width_m, (float)height_m},
+				};
+				shown[count] = w;
+				layers[count] = (const XrCompositionLayerBaseHeader *)&quads[count];
+				count++;
 			}
-			double height_m = w->width_m * (double)w->sc_h / (double)w->sc_w;
-			quads[count] = (XrCompositionLayerQuad){
-			    .type = XR_TYPE_COMPOSITION_LAYER_QUAD,
-			    .space = w->anchor == ANCHOR_HEAD ? g.view_space : g.stage_space,
-			    .eyeVisibility = XR_EYE_VISIBILITY_BOTH,
-			    .subImage = {.swapchain = w->swapchain, .imageRect = {{0, 0}, {(int32_t)w->sc_w, (int32_t)w->sc_h}}},
-			    .pose = {.orientation = {(float)w->ori[0], (float)w->ori[1], (float)w->ori[2], (float)w->ori[3]},
-			             .position = {(float)w->pos[0], (float)w->pos[1], (float)w->pos[2]}},
-			    .size = {(float)w->width_m, (float)height_m},
-			};
-			shown[count] = w;
-			layers[count] = (const XrCompositionLayerBaseHeader *)&quads[count];
-			count++;
 		}
 	}
 
@@ -1494,6 +1536,7 @@ changed(struct reply *r, const struct window *w)
 	window_format(w, line, sizeof(line));
 	rprintf(r, "OK %s\n", line);
 	logmsg("layout: %s", line);
+	sp_event_window_changed(w);
 }
 
 // The pose of the headset frame in the room frame, as doubles. false: not known (yet).
@@ -1512,6 +1555,8 @@ head_pose(double pos[3], double ori[4])
 	ori[3] = g.head.orientation.w;
 	return true;
 }
+
+#include "space.h"
 
 /*
  * Commands (arguments separated by blanks, one command per connection). The reply is one or
@@ -1532,7 +1577,8 @@ head_pose(double pos[3], double ori[4])
  *   face ID                     turn the window (yaw only) so that it faces the headset
  *   width ID METRES             set the width in space; the height follows the pixel aspect
  *   scale ID FACTOR             multiply the width
- *   anchor ID room|head         change the anchor frame, keeping the window where it is now
+ *   anchor ID room|head|plane:P change the anchor frame, keeping the window where it is now
+ *   (more in space.h: simclock, vkbd, planes, snap)
  *   pin ID 0|1|toggle           a pinned window refuses every change of pose, size and anchor
  *   save                        write the layout file now
  *   quit                        save and exit
@@ -1550,6 +1596,9 @@ handle_command(char *line, struct reply *r)
 		return;
 	}
 	const char *cmd = argv[0];
+	if (sp_command(argc, argv, r)) {
+		return;
+	}
 
 	if (!strcmp(cmd, "status") && argc == 1) {
 		int attached = 0, total = 0;
@@ -1564,6 +1613,8 @@ handle_command(char *line, struct reply *r)
 		        g.room_space_name ? g.room_space_name : "none", total, attached, g.layout_source);
 		rprintf(r, "layout %s\n", g.layout_note);
 		rprintf(r, "clock mono_ns=%lld\n", (long long)ts_ns(now_mono()));
+		rprintf(r, "space sim_clock=%s input=%s%s%s focused=%d planes=%d events=%s\n", sp.clock_on ? "on" : "off", sp.have_gaze ? "gaze," : "",
+		        sp.have_hands ? "hands," : "", sp.have_ctrl ? "controllers" : "", sp.focused, sp.nplanes, sp.events ? sp.events_path : "-");
 		if (g.xr_ready) {
 			rprintf(r, "runtime %s\nsystem %s\n", g.runtime_name, g.system_name);
 		}
@@ -1583,8 +1634,9 @@ handle_command(char *line, struct reply *r)
 			}
 			char line2[512];
 			window_format(w, line2, sizeof(line2));
-			rprintf(r, "%s output=%s captured=%ux%u captures=%lu uploads=%lu\n", line2,
-			        w->output_name[0] ? w->output_name : "-", w->pix_w, w->pix_h, w->captures, w->uploads);
+			rprintf(r, "%s output=%s captured=%ux%u captures=%lu uploads=%lu%s%s\n", line2,
+			        w->output_name[0] ? w->output_name : "-", w->pix_w, w->pix_h, w->captures, w->uploads,
+			        w->builtin ? " builtin" : "", w->hidden ? " hidden" : "");
 		}
 		return;
 	}
@@ -1653,12 +1705,14 @@ handle_command(char *line, struct reply *r)
 		return;
 	}
 	if (!strcmp(cmd, "detach") && argc == 2) {
+		sp_window_gone(w);
 		window_detach(w);
 		attach_state_save();
 		rprintf(r, "OK detached %s\n", id);
 		return;
 	}
 	if (!strcmp(cmd, "forget") && argc == 2) {
+		sp_window_gone(w);
 		window_detach(w);
 		free(w->pixels);
 		if (g.xr_ready) {
@@ -1782,34 +1836,31 @@ handle_command(char *line, struct reply *r)
 	}
 	if (!strcmp(cmd, "anchor") && argc == 3) {
 		enum anchor to;
+		const char *plane = "";
 		if (!strcmp(argv[2], "room")) {
 			to = ANCHOR_ROOM;
 		} else if (!strcmp(argv[2], "head")) {
 			to = ANCHOR_HEAD;
+		} else if (!strncmp(argv[2], "plane:", 6) && argv[2][6] && strlen(argv[2] + 6) < sizeof(w->plane)) {
+			to = ANCHOR_PLANE;
+			plane = argv[2] + 6;
 		} else {
-			rprintf(r, "ERR anchor takes room or head\n");
+			rprintf(r, "ERR anchor takes room, head or plane:ID\n");
 			return;
 		}
-		if (to != w->anchor) {
-			double hp[3], ho[4];
-			if (!head_pose(hp, ho)) {
-				rprintf(r, "ERR the head pose is not known\n");
-				return;
-			}
-			if (to == ANCHOR_HEAD) { // room -> head: p' = Rh^-1 (p - ph), q' = qh^-1 q
-				double hc[4] = {-ho[0], -ho[1], -ho[2], ho[3]}, d[3] = {w->pos[0] - hp[0], w->pos[1] - hp[1], w->pos[2] - hp[2]};
-				quat_rotate(hc, d, w->pos);
-				quat_mul(hc, w->ori, w->ori);
-			} else { // head -> room: p' = ph + Rh p, q' = qh q
-				double d[3];
-				quat_rotate(ho, w->pos, d);
-				for (int i = 0; i < 3; i++) {
-					w->pos[i] = hp[i] + d[i];
-				}
-				quat_mul(ho, w->ori, w->ori);
-			}
-			quat_normalize(w->ori);
-			w->anchor = to;
+		// Keep the window where it is: its pose in the room, expressed in the new anchor frame.
+		struct sp_pose room;
+		struct window old = *w;
+		if (!sp_window_room_pose(w, &room)) {
+			rprintf(r, "ERR the present anchor frame is not known (head pose or plane)\n");
+			return;
+		}
+		w->anchor = to;
+		snprintf(w->plane, sizeof(w->plane), "%s", plane);
+		if (!sp_window_set_room_pose(w, &room)) {
+			*w = old;
+			rprintf(r, "ERR the new anchor frame is not known (head pose, or no such plane in the room file)\n");
+			return;
 		}
 		changed(r, w);
 		return;
@@ -1975,16 +2026,19 @@ main(int argc, char **argv)
 	signal(SIGPIPE, SIG_IGN);
 
 	layout_load();
+	sp_config();
+	if (sp_kbd_window(false)) {
+		sp_kbd_window(false)->hidden = true; // the keyboard panel is in the layout; it starts hidden
+	}
 	// Windows that were attached before this process started (it is restarted after a runtime
 	// failure): show them again.
 	FILE *af = fopen(g.attach_path, "r");
 	if (af) {
 		char id[64], out[64];
 		while (fscanf(af, "%63s %63s", id, out) == 2) {
+			// Only windows the layout knows: a record left by an earlier session of the
+			// compositor names outputs that are gone, and must not bring windows back.
 			struct window *w = id_ok(id) ? window_find(id) : NULL;
-			if (!w && id_ok(id)) {
-				w = window_create(id);
-			}
 			if (w) {
 				snprintf(w->output_name, sizeof(w->output_name), "%s", out);
 				logmsg("window %s: attached to %s (from the attach state)", w->id, w->output_name);
@@ -2016,6 +2070,7 @@ main(int argc, char **argv)
 	logmsg("ready, control socket %s, layout %s", g.socket_path, g.layout_path);
 
 	while (!g_stop && !g.exit_requested) {
+		sp_tick();
 		if (!g.xr_ready) {
 			if (ts_ns(now_mono()) >= ts_ns(g.xr_retry_at)) {
 				if (!xr_init()) {

@@ -5,6 +5,8 @@
 场景：desktop-window（QEMU，头显是普通输出，Monado 开全屏窗口，bypass 链路帧）
       desktop-lease（QEMU，头显带 non-desktop，Monado 经 DRM 租约）
       container（arm64 容器里的 headless 会话，原生速度；不是验收用的结果，只用来开发和回归）
+      container-replay、desktop-replay（回放一段录制：头部位姿、注视、手、手柄来自录制，按帧推进；见 replay_scenario）
+      录制目录用环境变量 REC_DIR 给出，默认 /rec
 
 投影检查的做法（见 docs/02-verification.md）：
   头部位姿来自 pico_swan 的合成轨迹，是时间的确定函数，但截屏那一帧用的是哪个时刻的位姿不知道。所以在
@@ -17,6 +19,8 @@
 截屏是 PPM（P6）。检查完生成 1/8 的 PNG 缩略图留证，默认删掉 PPM；KEEP_PPM=1 保留。"""
 import json, math, os, re, struct, subprocess, sys, zlib
 sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import spacerules
 
 TOL = 14            # 每通道容差（sRGB 往返、双线性采样、缩放）
 BLACK_MAX = 10      # 外圈和背景：每通道不超过它算黑
@@ -115,9 +119,10 @@ class Window:
         return (self.id, self.anchor, self.pinned, self.pos, self.ori, self.width, self.px)
 
 class View:
-    """一只眼：相对头显系的位姿、视场角（弧度，左右上下）、在链路帧里的视口。"""
-    def __init__(self, pos, ori, fov, rect):
-        self.pos, self.ori, self.fov, self.rect = tuple(pos), tuple(ori), tuple(fov), tuple(rect)
+    """一只眼：相对头显系的位姿、视场角（弧度，左右上下）、在链路帧里的视口，以及眼图在视口里的旋转。
+    rot="right"（DPU 链路模式）：眼图顺时针转 90°，图像的左上角到了视口的右上角（定义同 compositor/tests 的 rotate()）。"""
+    def __init__(self, pos, ori, fov, rect, rot="none"):
+        self.pos, self.ori, self.fov, self.rect, self.rot = tuple(pos), tuple(ori), tuple(fov), tuple(rect), rot
         self.tl, self.tr, self.tu, self.td = (math.tan(a) for a in fov)
 
 def default_views(eye_w=EYE_W, eye_h=EYE_H):
@@ -133,6 +138,8 @@ def projector(win, view, head):
     hp, hq = head
     hqc, eqc = q_conj(hq), q_conj(view.ori)
     x0, y0, w, h = view.rect
+    right = view.rot == "right"
+    lw, lh = (h, w) if right else (w, h)        # 眼图自己的尺寸（应用看到的）
     def f(u, v):
         p = v_add(win.pos, q_rot(win.ori, ((u - 0.5) * wm, (0.5 - v) * hm, 0.0)))
         if win.anchor == "room":
@@ -141,7 +148,8 @@ def projector(win, view, head):
         if e[2] > -0.05:
             return None
         xt, yt = e[0] / -e[2], e[1] / -e[2]
-        return (x0 + (xt - view.tl) / (view.tr - view.tl) * w, y0 + (view.tu - yt) / (view.tu - view.td) * h)
+        xl, yl = (xt - view.tl) / (view.tr - view.tl) * lw, (view.tu - yt) / (view.tu - view.td) * lh
+        return (x0 + (lh - yl), y0 + xl) if right else (x0 + xl, y0 + yl)
     return f
 
 def inside_quad(pt, quad):
@@ -301,6 +309,7 @@ def parse_layout_lines(text):
         if not line.startswith("window "):
             continue
         kv = dict(tok.split("=", 1) for tok in line.split()[1:] if "=" in tok)
+        flags = [tok for tok in line.split()[1:] if "=" not in tok]
         try:
             px = tuple(int(v) for v in kv["pixels"].split("x"))
             cap = kv.get("captured")
@@ -311,6 +320,9 @@ def parse_layout_lines(text):
                                     kv["pinned"] == "1", kv.get("output", "-"))
             wins[kv["id"]].want_px = tuple(int(v) for v in kv["pixels"].split("x"))
             wins[kv["id"]].captures = int(kv.get("captures", "0")); wins[kv["id"]].uploads = int(kv.get("uploads", "0"))
+            wins[kv["id"]].builtin = "builtin" in flags; wins[kv["id"]].hidden = "hidden" in flags
+            if wins[kv["id"]].builtin and not wins[kv["id"]].hidden:
+                wins[kv["id"]].output = "builtin"       # psl-spaced 自己画的面板：没有虚拟输出，但在显示
         except (KeyError, ValueError):
             pass
     return wins
@@ -325,13 +337,16 @@ def frame_log(d, name="frames.jsonl"):
         except ValueError: pass
     return recs
 
-def views_from_log(recs):
+def views_from_log(recs, rot="none"):
+    """帧日志里最后一条带两只眼的记录 → [View, View]。size 是运行时推荐的眼图尺寸（缩放 100% 时 = 视口尺寸；
+    rot="right" 时视口的宽高和眼图的对调）。"""
     for r in reversed(recs):
         vs = r.get("views") or []
         if len(vs) == 2 and all(v["size"][0] > 0 for v in vs):
             x = 0; out = []
             for v in vs:
-                out.append(View(v["pos"], v["ori"], v["fov"], (x, 0, v["size"][0], v["size"][1]))); x += v["size"][0]
+                w, h = (v["size"][1], v["size"][0]) if rot == "right" else (v["size"][0], v["size"][1])
+                out.append(View(v["pos"], v["ori"], v["fov"], (x, 0, w, h), rot)); x += w
             return out
     return None
 
@@ -680,6 +695,298 @@ def scenario(rep, d, sc):
     failed = read(d, "failed-user-units.txt").strip()
     rep.check(failed == "", "结束时没有失败的用户单元", failed[:200])
 
+# ---------- 回放场景 ----------
+def read_events(d, name):
+    out = []
+    for line in read(d, name).splitlines():
+        out.append(json.loads(line))
+    return out
+
+def rules_windows(wins):
+    """psl-spacectl list 解析出来的窗口表 → spacerules 用的窗口表（顺序不变）。"""
+    return [spacerules.Win(w.id, w.anchor, w.pos, w.ori, w.width, w.px, w.pinned, w.builtin,
+                           shown=not w.hidden and (w.builtin or w.output != "-")) for w in wins.values()]
+
+def in_room(wins, planes, head):
+    """把窗口表换成都以房间系为锚点的（贴在平面上的窗口用房间文件里的平面算出房间系位姿）。定不下来的窗口丢掉。"""
+    out = {}
+    for w in wins.values() if isinstance(wins, dict) else wins:
+        if w.anchor == "room" or w.anchor == "head":
+            out[w.id] = w; continue
+        pose = spacerules.room_pose(spacerules.Win(w.id, w.anchor, w.pos, w.ori, w.width, w.px), planes, head)
+        if pose is not None:
+            nw = Window(w.id, "room", pose[0], pose[1], w.width, w.px, w.pinned, w.output)
+            out[w.id] = nw
+    return out
+
+def check_projection_at(rep, shot, views, head, wins, label, expect=True, refs=None, note=""):
+    """头部位姿已知（来自录制）时的投影检查：不搜索，直接用这个位姿。wins 是 {id: Window}（房间系或头显系）。"""
+    refs = refs if refs is not None else shot["refs"]
+    ws = [w for w in wins.values() if w.id in refs and w.output != "-" and not getattr(w, "hidden", False)]
+    ev = evaluate(shot["img"], refs, ws, views, head, FULL_POINTS)
+    ok, lines, why = verdict(ev, ws, len(views))
+    yaw = math.degrees(2 * math.atan2(head[1][1], head[1][3]))
+    detail = "%s头部 %.3f,%.3f,%.3f 偏航 %.1f°，%d 个窗口；%s" % (note, head[0][0], head[0][1], head[0][2], yaw, len(ws), "；".join(why) if why else "全部符合")
+    if expect:
+        rep.check(ok and len(ws) > 0, shot["tag"] + label, detail)
+        for line in lines:
+            rep.note(shot["tag"] + line)
+    else:
+        rep.check(not ok, shot["tag"] + label, detail)
+    return ok
+
+def close_window(a, b, tol=2e-4):
+    return (a.anchor == b.anchor and abs(a.width - b.width) < 1e-6 and all(abs(x - y) <= tol for x, y in zip(a.pos, b.pos))
+            and min(max(abs(x - y) for x, y in zip(a.ori, b.ori)), max(abs(x + y) for x, y in zip(a.ori, b.ori))) <= tol)
+
+def summon_pose(head, dist=1.2, drop=0.10):
+    """psl-spaced 的 summon：头的水平前方 dist 米、比头低 drop 米、面朝头。"""
+    d = q_rot(head[1], (0.0, 0.0, -1.0)); n = math.hypot(d[0], d[2])
+    yaw = math.atan2(-d[0], -d[2])
+    return (head[0][0] + dist * d[0] / n, head[0][1] - drop, head[0][2] + dist * d[2] / n), (0.0, math.sin(yaw / 2), 0.0, math.cos(yaw / 2))
+
+EVENT_TYPES = {"window_move", "gaze_enter", "gaze_leave", "grab", "release", "key"}
+
+def replay_scenario(rep, d, sc):
+    recdir = os.environ.get("REC_DIR", "/rec")
+    try:
+        rec = spacerules.Recording(os.path.join(recdir, "desk-drag"))
+        rec_changed = spacerules.Recording(os.path.join(recdir, "desk-drag-changed"))
+    except (OSError, ValueError) as e:
+        rep.check(False, "读得到录制 desk-drag 和 desk-drag-changed", str(e)); return
+    rep.check(read(d, "recording-manifest.json") == read(recdir, "desk-drag/manifest.json"), "客体回放的就是这段录制（清单相同）",
+              "%d 帧，帧间隔 %d ns，输入摘要 %s" % (rec.frames, rec.interval, rec.manifest.get("inputs_sha256", "")[:12]))
+    steps = parse_meta(read(d, "steps.txt"))
+    rep.check(steps.get("timeouts", "1") == "0", "客体里没有步骤超时", "timeouts=%s" % steps.get("timeouts", "?"))
+    recs = frame_log(d, "r1-frames.jsonl")
+    views = views_from_log(recs)
+    if not rep.check(views is not None, "帧日志里有两只眼的视场和视口", "%d 条记录" % len(recs)):
+        return
+    st = read(d, "r1-status.txt")
+    m = re.search(r"^space sim_clock=(\S+) input=(\S*) focused=(\d) planes=(\d+)", st, re.M)
+    rep.check(bool(m) and m.group(1) == "on" and m.group(2).rstrip(",") == "gaze,hands,controllers" and int(m.group(4)) == len(rec.planes),
+              "psl-spaced 接上了驱动的帧时钟，注视、手、手柄三种输入都有，房间文件里的平面都读到了",
+              (m.group(0) if m else "status 里没有 space 这一行") + "；房间文件里有 %d 个平面" % len(rec.planes))
+    rep.check("room_space=stage" in st, "房间系用的是 OpenXR 的 STAGE 空间", "")
+
+    # —— 1. 头部位姿来自录制
+    seen = {}; bad = 0; worst = 0.0; order_ok = True; last = 0
+    for r in recs:
+        f = r.get("sim_frame")
+        if f is None or not r.get("head", {}).get("valid"):
+            continue
+        if f < last: order_ok = False
+        if f > last + 1 and last: order_ok = False
+        last = f
+        seen[f] = seen.get(f, 0) + 1
+        hp, hq = rec.head_pose(f)
+        e = max(max(abs(a - b) for a, b in zip(r["head"]["pos"], hp)),
+                min(max(abs(a - b) for a, b in zip(r["head"]["ori"], hq)), max(abs(a + b) for a, b in zip(r["head"]["ori"], hq))))
+        worst = max(worst, e); bad += e > 2e-4
+    rep.check(len(seen) == rec.frames and bad == 0, "psl-spaced 每一帧用的头部位姿 = 录制里同一帧的头部位姿",
+              "帧日志覆盖录制的 %d / %d 帧，最大偏差 %.2e（米或四元数分量）" % (len(seen), rec.frames, worst))
+    rep.check(order_ok and all(seen.get(f, 0) == 1 for f in range(2, rec.frames)), "回放开始后每出一帧录制前进一帧：不跳帧，不重复",
+              "第 1 帧出现 %d 次（回放开始前停在这里），最后一帧出现 %d 次（回放结束后停在这里）" % (seen.get(1, 0), seen.get(rec.frames, 0)))
+    head1, headN = rec.head_pose(1), rec.head_pose(rec.frames)
+    rep.note("录制的头部位姿：第 1 帧偏航 %.1f°，最后一帧偏航 %.1f°" % tuple(math.degrees(2 * math.atan2(h[1][1], h[1][3])) for h in (head1, headN)))
+
+    # —— 2. 回放前：贴在墙上的浏览器、终端、文件管理器、虚拟键盘
+    before = load_shot(rep, d, "r1-before")
+    if before is None:
+        return
+    check_frame_shape(rep, before, views)
+    check_apps_present(rep, before)
+    bw = before["wins"]
+    br = bw.get("browser")
+    rep.check(br is not None and br.anchor == "plane:wall.front" and br.pinned and all(abs(a - b) < 1e-6 for a, b in zip(br.pos, (0.0, 0.5, 0.01))),
+              "[r1-before] 浏览器的锚点是房间文件里的平面 wall.front，面内偏移 (0, 0.5)，离墙面 1 厘米，已固定",
+              "" if br is None else "anchor=%s pos=%s pinned=%s" % (br.anchor, br.pos, br.pinned))
+    kb = bw.get("keyboard")
+    rep.check(kb is not None and kb.builtin and not kb.hidden and "keyboard" in before["refs"], "[r1-before] 虚拟键盘的面板在显示（psl-spaced 自己画的，640x240）",
+              "" if kb is None else fmt_win(kb))
+    if "keyboard" in before["refs"]:
+        im = before["refs"]["keyboard"].img
+        keys = sum(near(im.at(int(im.w * (c + 0.12) / 10), int(im.h * (r + 0.5) / 4)), (72, 76, 96), 2) for r in range(4) for c in range(10))
+        white = sum(1 for y in range(0, im.h, 2) for x in range(0, im.w, 2) if im.at(x, y) == (255, 255, 255))
+        rep.check(keys == 40 and white > 400, "[r1-before] 面板上是 4 行 10 列的按键，上面有字", "%d 个键位是键的底色，%d 个白色采样点" % (keys, white))
+    planes = rec.planes
+    ok = check_projection_at(rep, before, views, head1, in_room(bw, planes, head1),
+                             "回放前：四个窗口在两眼画面里的位置 = 用录制第 1 帧的头部位姿和房间文件里的平面算出的投影")
+    if ok:
+        default = parse_layout_lines(read(d, "default-layout") or "")
+        wrong = dict(in_room(bw, planes, head1))
+        w = wrong["browser"]
+        wrong["browser"] = Window(w.id, "room", (0.0, 1.80, -1.60), (0.0, 0.0, 0.0, 1.0), w.width, w.px, w.pinned, w.output)
+        check_projection_at(rep, before, views, head1, wrong, "反向用例：把浏览器当成还在默认位置（没有贴到墙上），投影检查判失败", expect=False)
+        off = dict(planes); c, q = planes["wall.front"]; off["wall.front"] = ((c[0], c[1], c[2] - 0.30), q)
+        check_projection_at(rep, before, views, head1, in_room(bw, off, head1), "反向用例：把房间文件里的前墙推远 30 厘米，投影检查判失败", expect=False)
+    finish_shot(d, "r1-before", before["img"])
+
+    # —— 3. 窗口事件
+    interval = rec.interval
+    try:
+        ev1 = read_events(d, "r1-events.jsonl")
+    except ValueError as e:
+        rep.check(False, "events 流的每一行都是 JSON", str(e)); return
+    fmt_ok = all(isinstance(e.get("t"), int) and isinstance(e.get("frame"), int) and e.get("type") in EVENT_TYPES and isinstance(e.get("object"), str)
+                 and e["t"] == (e["frame"] - 1) * interval for e in ev1)
+    mono_ok = all(a["t"] <= b["t"] for a, b in zip(ev1, ev1[1:]))
+    ids = set(parse_layout_lines(read(d, "r1-after-list.txt")))
+    rep.check(len(ev1) > 0 and fmt_ok and mono_ok and all(e["object"] in ids for e in ev1),
+              "events 流：每行是一条 JSON，有 t、frame、type、object；t 是模拟时间 = (帧号 − 1) × 帧间隔，不倒退；object 是布局里的窗口标识",
+              "%d 条，类型 %s" % (len(ev1), sorted({e["type"] for e in ev1})))
+    cmd1 = [e for e in ev1 if e.get("by") == "command"]
+    act1 = [e for e in ev1 if e.get("by") != "command"]
+    rep.check(len(cmd1) >= 1 and ev1[:len(cmd1)] == cmd1 and all(e["type"] == "window_move" and e["frame"] == 1 for e in cmd1),
+              "回放开始前用命令摆布局产生的事件排在最前面，都记在第 1 帧上", "%d 条 by=command 的 window_move" % len(cmd1))
+    before_list = parse_layout_lines(read(d, "r1-before-list.txt"))
+    stats = {}
+    wins_exp = rules_windows(before_list)
+    expected = spacerules.simulate(rec, wins_exp, stats)
+    kinds = {}
+    for e in expected: kinds[e["type"]] = kinds.get(e["type"], 0) + 1
+    grabs = [(e["object"], e["by"]) for e in expected if e["type"] == "grab"]
+    rep.check(grabs == [("terminal", "hand_right"), ("files", "ctrl_right")] and kinds.get("key") == 4 and stats.get("refused_pinned", 0) >= 1,
+              "按规则在录制的真值上算出的预期：右手抓终端，右手柄抓文件管理器，四次按键；对着固定住的浏览器捏合不算抓取",
+              "预期 %d 条：%s；被固定挡下的抓取 %d 次" % (len(expected), kinds, stats.get("refused_pinned", 0)))
+    ok, detail, wp, wq = spacerules.compare_events(act1, expected)
+    rep.check(ok, "psl-spaced 写的窗口事件 = 预期事件（条数、顺序、帧号、类型、对象、执行器、按键相同；位姿在容差内）",
+              "%s；位置最大差 %.2e 米，四元数最大差 %.2e" % (detail, wp, wq))
+    after_list = parse_layout_lines(read(d, "r1-after-list.txt"))
+    exp_final = {w.id: w for w in wins_exp}
+    moved_ok = all(wid in after_list and close_window(after_list[wid], exp_final[wid]) for wid in exp_final)
+    rep.check(moved_ok, "回放结束时每个窗口的位姿 = 按轨迹算出的位姿",
+              "；".join("%s %s" % (wid, fmt_win(after_list[wid])) for wid in ("terminal", "files") if wid in after_list))
+    tb, ta = before_list.get("terminal"), after_list.get("terminal")
+    rep.check(tb is not None and ta is not None and all(abs((a - b) - dlt) < 2e-4 for a, b, dlt in zip(ta.pos, tb.pos, (0.12, 0.08, -0.08))) and ta.ori == tb.ori,
+              "终端平移的量 = 轨迹脚本里右手移动的量 (+0.12, +0.08, −0.08) 米，朝向没变", "" if not (tb and ta) else "之前 %s，之后 %s" % (tb.pos, ta.pos))
+    fb, fa = before_list.get("files"), after_list.get("files")
+    rep.check(fb is not None and fa is not None and max(abs(a - b) for a, b in zip(fa.pos, fb.pos)) > 0.1 and fa.ori != fb.ori,
+              "文件管理器跟着右手柄平移并转动了", "" if not (fb and fa) else "之前 %s，之后 %s" % (fmt_win(fb), fmt_win(fa)))
+    rep.check("browser" in after_list and same_window(after_list["browser"], before_list["browser"]), "固定住的浏览器没有动", "")
+    layout = parse_layout_lines(read(d, "r1-layout"))
+    rep.check(all(wid in layout and same_window(layout[wid], after_list[wid]) for wid in after_list) and "anchor=plane:wall.front" in read(d, "r1-layout"),
+              "布局文件里记的 = 回放结束时的窗口表（放下窗口时存盘）；贴墙的窗口记成 anchor=plane:wall.front", "%d 个窗口" % len(layout))
+
+    # —— 4. 回放后的画面
+    after = load_shot(rep, d, "r1-after")
+    if after is not None:
+        check_apps_present(rep, after)
+        ok = check_projection_at(rep, after, views, headN, in_room(after["wins"], planes, headN),
+                                 "回放后：窗口在两眼画面里的位置 = 用录制最后一帧的头部位姿和回放后的布局算出的投影")
+        if ok:
+            check_projection_at(rep, after, views, head1, in_room(after["wins"], planes, head1),
+                                "反向用例：换成录制第 1 帧的头部位姿（头还没转），投影检查判失败", expect=False)
+            check_projection_at(rep, after, views, headN, in_room({**after["wins"], **{w: Window(w, before_list[w].anchor, before_list[w].pos, before_list[w].ori, before_list[w].width, after["wins"][w].px, False, after["wins"][w].output) for w in ("terminal", "files")}}, planes, headN),
+                                "反向用例：用回放前的布局去对回放后的截屏，投影检查判失败（窗口确实被拖走了）", expect=False)
+            # 改动过的轨迹算出的窗口位置去对这张截屏：必须对不上
+            wins_chg = rules_windows(before_list)
+            spacerules.simulate(rec_changed, wins_chg)
+            chg = dict(after["wins"])
+            for w in wins_chg:
+                if w.id in chg and w.id in ("terminal", "files"):
+                    chg[w.id] = Window(w.id, w.anchor, w.pos, w.ori, w.width, chg[w.id].px, False, chg[w.id].output)
+            check_projection_at(rep, after, views, headN, in_room(chg, planes, headN),
+                                "反向用例：用改动过的轨迹（右手多移 5 厘米）算出的窗口位置去对这张截屏，投影检查判失败", expect=False)
+        finish_shot(d, "r1-after", after["img"])
+
+    # —— 5. 两次回放逐行相同；改动轨迹后不同
+    e1, e2, ec = read(d, "r1-events.jsonl"), read(d, "r2-events.jsonl"), read(d, "rc-events.jsonl")
+    rep.check(len(e1) > 0 and e1 == e2, "同一段录制回放两次，窗口事件逐行相同", "%d 行和 %d 行" % (len(e1.splitlines()), len(e2.splitlines())))
+    rep.check(read(d, "r1-layout") == read(d, "r2-layout") and read(d, "r1-layout") != "", "两次回放之后的布局文件逐字相同", "")
+    rep.check(len(ec) > 0 and ec != e1, "反向用例：回放改动过的轨迹，窗口事件和第一次回放不同", "%d 行" % len(ec.splitlines()))
+    try:
+        actc = [e for e in read_events(d, "rc-events.jsonl") if e.get("by") != "command"]
+    except ValueError:
+        actc = []
+    okc, detailc, _, _ = spacerules.compare_events(actc, expected)
+    rep.check(not okc, "反向用例：改动过的轨迹回放出来的事件去和原轨迹的预期事件比，比较判失败", detailc)
+    exp_c = spacerules.simulate(rec_changed, rules_windows(parse_layout_lines(read(d, "rc-before-list.txt"))))
+    okcc, detailcc, wp, wq = spacerules.compare_events(actc, exp_c)
+    rep.check(okcc, "改动过的轨迹回放出来的事件 = 按改动过的轨迹算出的预期事件", "%s；位置最大差 %.2e 米" % (detailcc, wp))
+
+    # —— 6. 虚拟键盘打字
+    clock = read(d, "r1-clock.txt")
+    rep.check(read(d, "r1-typed.txt") == "psl\n" and "keys_failed=0" in clock.split(),
+              "虚拟键盘：回放里左手柄的射线依次点了 p、s、l、回车，终端里的 cat 收到的正是 psl 加换行", "文件内容 %r；%s" % (read(d, "r1-typed.txt"), clock.strip()[:160]))
+    rep.check(read(d, "typed-cmd.txt") == "psl\nok\n", "虚拟键盘：用命令按 o、k、回车，同样打进了有键盘焦点的终端（文件里多了一行 ok）", "文件内容 %r" % read(d, "typed-cmd.txt"))
+    hid = parse_layout_lines(read(d, "vkbd-hidden-list.txt")).get("keyboard")
+    rep.check(hid is not None and hid.hidden, "虚拟键盘收起后不再显示（窗口表里标着 hidden）", "")
+
+    # —— 7. 启动器
+    l1 = read(d, "launch-1.txt"); l2 = read(d, "launch-2.txt")
+    shot = load_shot(rep, d, "launch")
+    if shot is not None:
+        lw = shot["wins"]
+        rep.check(l1.startswith("OK terminal-2 HEADLESS-") and "terminal-2" in lw and lw["terminal-2"].output.startswith("HEADLESS-"),
+                  "启动器：psl-desktopctl launch terminal 开出新窗口 terminal-2，它有自己的虚拟显示器并进了布局", l1.strip()[:80])
+        ll = parse_layout_lines(read(d, "launcher-list.txt"))
+        lt = tree_apps(read(d, "launcher-tree.json"))
+        rep.check("launcher" in ll and ll["launcher"].output.startswith("HEADLESS-") and "psl-launcher" in lt.get(ll["launcher"].output, []),
+                  "启动器：psl-desktopctl launcher 打开了菜单窗口（app_id psl-launcher）", l2.strip()[:80])
+        rep.check("calendar-2" in lw and lw["calendar-2"].output.startswith("HEADLESS-") and any(a.startswith("psl-calendar-2-") for a in shot["apps"].get(lw["calendar-2"].output, [])),
+                  "启动器：在菜单里按数字键 3，启动了列表里的第三项（calendar），新窗口 calendar-2 进了布局", "%s" % shot["apps"].get(lw["calendar-2"].output if "calendar-2" in lw else "", []))
+        rep.check("launcher" in lw and lw["launcher"].output == "-", "启动器：选完之后菜单窗口自己关掉了", "")
+        if "calendar-2" in lw:
+            pos, ori = summon_pose(headN)
+            w = lw["calendar-2"]
+            rep.check(all(abs(a - b) < 1e-3 for a, b in zip(w.pos + w.ori, pos + ori)) and abs(w.width - 0.5) < 1e-6,
+                      "启动器：新窗口出现在头的正前方 1.2 米、比头低 0.1 米、面朝头（头部位姿是录制最后一帧的）", "%s，预期位置 %.3f,%.3f,%.3f" % (fmt_win(w), *pos))
+        layout = parse_layout_lines(read(d, "launch-layout"))
+        rep.check("terminal-2" in layout and "calendar-2" in layout, "启动器：新窗口写进了布局文件", "%d 个窗口" % len(layout))
+        check_projection_at(rep, shot, views, headN, in_room(lw, planes, headN), "启动器开出的窗口和原有的窗口都在两眼画面里按布局算出的位置上")
+        launch_ref = shot["refs"].get("terminal-2")
+        finish_shot(d, "launch", shot["img"])
+        # —— 8. 多个窗口共用一个显示器
+        sh = load_shot(rep, d, "shared")
+        if sh is not None and "terminal-2" in sh["wins"]:
+            out = sh["wins"]["terminal-2"].output
+            apps = sh["apps"].get(out, [])
+            rep.check(read(d, "shared.txt").startswith("OK terminal-2 ") and len(apps) == 2 and any(a.startswith("psl-terminal-2-") for a in apps),
+                      "共用显示器：psl-desktopctl launch calendar --on terminal-2 之后，terminal-2 的虚拟显示器上有两个应用窗口", "输出 %s 上：%s" % (out, apps))
+            rep.check(set(sh["wins"]) == set(lw), "共用显示器：没有多出新的空间窗口", "%d 个" % len(sh["wins"]))
+            a, b = launch_ref, sh["refs"].get("terminal-2")
+            if a and b and (a.img.w, a.img.h) == (b.img.w, b.img.h):
+                half = sum(a.img.at(x, y) != b.img.at(x, y) for y in range(0, a.img.h, 4) for x in range(a.img.w // 2 + 8, a.img.w, 4))
+                tot = len(range(0, a.img.h, 4)) * len(range(a.img.w // 2 + 8, a.img.w, 4))
+                rep.check(half / tot > 0.005, "共用显示器：这个显示器的右半边现在是第二个应用的画面（和启动前不同）", "右半边 %.1f%% 的采样点变了" % (100.0 * half / tot))
+            check_projection_at(rep, sh, views, headN, in_room(sh["wins"], planes, headN), "共用显示器：两个应用平铺在同一个空间窗口里，窗口仍在按布局算出的位置上")
+            finish_shot(d, "shared", sh["img"])
+
+    # —— 9. 重启会话后布局恢复（含贴墙的窗口）
+    rep.check(read(d, "layout-before-restart") == read(d, "layout-after-restart") and read(d, "layout-before-restart") != "", "重启会话前后，布局文件逐字相同", "")
+    rl = parse_layout_lines(read(d, "restored-list.txt"))
+    bl = parse_layout_lines(read(d, "layout-before-restart"))
+    rep.check("layout_source=file" in read(d, "restored-status.txt") and all(w in rl and same_window(rl[w], bl[w]) for w in ("browser", "terminal", "files")),
+              "重启后三个窗口的位姿、锚点（浏览器仍是 plane:wall.front）、固定状态都恢复了", "；".join("%s %s %s" % (w, rl[w].anchor, fmt_win(rl[w])) for w in ("browser", "terminal", "files") if w in rl))
+    rs = load_shot(rep, d, "restored")
+    if rs is not None:
+        check_projection_at(rep, rs, views, head1, in_room(rs["wins"], planes, head1),
+                            "重启后（录制回到第 1 帧）三个窗口在两眼画面里的位置 = 恢复出来的布局的投影")
+        finish_shot(d, "restored", rs["img"])
+    env = read(d, "monado-env.txt")
+    rep.check("PICO_SWAN_SIM_CLOCK=frame" in env and "PICO_SWAN_SOURCE=sim" in env, "Monado 的数据源是 copro-sim，驱动按帧推进", "")
+    if sc.startswith("desktop-"):
+        rep.check("PSL_XR_PATH_RESOLVED=window" in env and "PICO_SWAN_DISPLAY_MODE=bypass" in env, "上屏方式是 window，回放时的链路模式是 bypass", "")
+
+    # —— 10. DPU 链路模式下的桌面
+    dv = views_from_log(frame_log(d, "dpu-frames.jsonl"), "right")
+    ds = load_shot(rep, d, "dpu")
+    if ds is not None and rep.check(dv is not None, "[dpu] 帧日志里有两只眼的视场和眼图尺寸", ""):
+        denv = read(d, "monado-env-dpu.txt")
+        rep.check("PICO_SWAN_DISPLAY_MODE=dpu" in denv and "PICO_SWAN_VIEW_ROT=right" in denv, "[dpu] 链路模式是 dpu，眼图旋转是 right（compositor 的 hmd-dpu 配置）", "")
+        rep.check((ds["img"].w, ds["img"].h) == (4160, 2176) and [v.rect for v in dv] == [(0, 0, 2080, 2176), (2080, 0, 2080, 2176)],
+                  "[dpu] 链路帧是 4160x2176，每只眼的视口 2080x2176，眼图自己是 2176x2080", "截屏 %dx%d，视口 %s" % (ds["img"].w, ds["img"].h, [v.rect for v in dv]))
+        check_apps_present(rep, ds)
+        ok = check_projection_at(rep, ds, dv, head1, in_room(ds["wins"], planes, head1),
+                                 "DPU 模式：三个窗口在链路帧里的位置 = 按布局投影到眼图、再顺时针转 90° 放进视口算出的位置")
+        if ok:
+            flat = [View(v.pos, v.ori, v.fov, v.rect, "none") for v in dv]
+            check_projection_at(rep, ds, flat, head1, in_room(ds["wins"], planes, head1), "反向用例：不考虑眼图的旋转，投影检查判失败", expect=False)
+            swapped = [View(dv[1].pos, dv[1].ori, dv[1].fov, dv[0].rect, "right"), View(dv[0].pos, dv[0].ori, dv[0].fov, dv[1].rect, "right")]
+            check_projection_at(rep, ds, swapped, head1, in_room(ds["wins"], planes, head1), "反向用例：左右眼对调，投影检查判失败", expect=False)
+        finish_shot(d, "dpu", ds["img"])
+
 # ---------- 自测 ----------
 def synth_ref(w, h, colors, text=True):
     """合成的窗口内容：四个色块 + 一些细条纹（模拟文字）。"""
@@ -788,7 +1095,7 @@ if __name__ == "__main__":
     elif len(sys.argv) == 3:
         sc, d = sys.argv[1], sys.argv[2]
         rep = Report()
-        scenario(rep, d, sc)
+        (replay_scenario if "replay" in sc else scenario)(rep, d, sc)
     else:
         print(__doc__); sys.exit(2)
     print("RESULT %s %s pass=%d fail=%d" % (sc, "PASS" if rep.failed == 0 and rep.passed > 0 else "FAIL", rep.passed, rep.failed))

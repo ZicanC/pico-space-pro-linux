@@ -27,6 +27,12 @@ start() {
     t=$((t+1)); [ "$t" -ge "$SPACED_WAIT_S" ] && { say "等了 ${SPACED_WAIT_S} 秒，psl-spaced 的控制接口还没有起来"; exit 1; }
     sleep 1
   done
+  # 上一次图形会话留下的对应关系：虚拟输出已经不在了的窗口先摘掉（合成器重启后输出都是新的）
+  local cur wid wout
+  cur=$(outputs)
+  ctl list | sed -n 's/^window id=\([^ ]*\) .* output=\(HEADLESS-[0-9]*\) .*/\1 \2/p' | while read -r wid wout; do
+    echo "$cur" | grep -qx -- "$wout" || ctl detach "$wid" >/dev/null 2>&1 || true
+  done
   : > "$STATE.new"
   local n=0 first="" failed=0 id appid px cmd out before w h
   while IFS='|' read -r id appid px cmd; do
@@ -46,7 +52,8 @@ start() {
     swaymsg -- output "$out" mode "${w}x${h}" position $((32768 + n * 8192)) 0 scale 1 >/dev/null \
       || say "输出 ${out} 设不上 ${w}x${h}"
     swaymsg "workspace desk-$id output $out" >/dev/null
-    swaymsg "for_window [app_id=\"$appid\"] move container to workspace desk-$id" >/dev/null
+    # 条件是正则，要写成整串匹配：不然 psl-terminal 也会匹配启动器开的 psl-terminal-2-…
+    swaymsg "for_window [app_id=\"^$appid\$\"] move container to workspace desk-$id" >/dev/null
     swaymsg "focus output $out; workspace desk-$id" >/dev/null
     ctl attach "$id" "$out" || { say "psl-spaced 不接受窗口 ${id}"; exit 1; }
     echo "$id $out" >> "$STATE.new"

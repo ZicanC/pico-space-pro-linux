@@ -1,0 +1,25 @@
+# psl-desktop-tests：空间桌面的 QEMU / 容器验证用（不属于设备镜像）。
+#   /usr/lib/psl-desktop-tests/copro-sim-replay   能回放录制的协处理器模拟器：monado/pico-swan/sim/sim.c 加
+#       -DCOPRO_SIM_REPLAY 编译，用 simulator/backend 的头文件。两处源码都是只读引用，这里不改、不复制进本目录。
+#       运行方式和 psl-copro-sim 的 copro-sim 相同，多一个环境变量 COPRO_SIM_REPLAY=<replay.bin>
+# 构建：desktop/pkgs/build-pkgs.sh（容器里 /work/monado-pico 和 /work/simulator 是只读挂载）
+pkgname=psl-desktop-tests
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='PICO Space Linux spatial desktop verification: recording-replay build of copro-sim (local research build, never publish)'
+arch=('aarch64')
+license=('BSL-1.0')
+depends=('psl-desktop' 'psl-copro-sim')
+source=()
+
+build() {
+  : "${PSL_WORK_SRC:?PSL_WORK_SRC 没有设置（由 pkgs/in-container/build.sh 给出）}"
+  mkdir -p "$srcdir/build"
+  # 编译选项和 simulator/tests/in-container.sh 的第一种构建相同（gcc -O2）
+  gcc -O2 -Wall -Wextra -Werror -DCOPRO_SIM_REPLAY -I"$PSL_WORK_SRC/simulator/backend" \
+      -o "$srcdir/build/copro-sim-replay" "$PSL_WORK_SRC/monado-pico/sim/sim.c" -lm
+}
+
+package() {
+  install -Dm755 "$srcdir/build/copro-sim-replay" "$pkgdir/usr/lib/psl-desktop-tests/copro-sim-replay"
+}

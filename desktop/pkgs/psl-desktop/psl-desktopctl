@@ -3,11 +3,63 @@
 #   psl-desktopctl <命令> <窗口|focused> [参数…]   转给 psl-spaced（命令见 psl-spacectl；例如 slide、scale、turnby、face、pin）
 #   psl-desktopctl pixels <窗口|focused> <宽> <高>  改窗口的像素尺寸：记进布局，并把它的虚拟输出设成这个模式
 #   psl-desktopctl focus <窗口|next|prev>            把键盘焦点交给某个窗口
-#   psl-desktopctl list | status | save               原样转给 psl-spaced
+#   psl-desktopctl list | status | save | planes     原样转给 psl-spaced
+#   psl-desktopctl launch <名字> [--on <窗口>]       启动 launcher.conf 里的一个应用。不带 --on：给它一个新的虚拟显示器，
+#                                                    新窗口出现在头的正前方；带 --on：放到已有窗口的那个虚拟显示器上，
+#                                                    和上面原有的窗口平铺在一起（多个窗口共用一个显示器）
+#   psl-desktopctl launcher                          打开启动器：一个列出应用的小窗口，按数字键启动
+#   psl-desktopctl close <窗口|focused>              关掉一个窗口：结束它的显示器上的应用，拔掉显示器（布局里仍记着它的位置）
+#   psl-desktopctl vkbd show|hide|toggle|key <键>    虚拟键盘（psl-spaced 自己画的面板，按下的键打进有键盘焦点的窗口）
 # focused = 键盘焦点所在的虚拟输出上的那个窗口。
 set -euo pipefail
+RT=${XDG_RUNTIME_DIR:?没有 XDG_RUNTIME_DIR}
+DIR=$RT/psl-desktop; STATE=$DIR/outputs
+LCONF=${PSL_DESKTOP_LAUNCHER:-/etc/psl/desktop/launcher.conf}
+APP_WAIT_S=${PSL_DESKTOP_APP_WAIT_S:-300}
+export SWAYSOCK=${SWAYSOCK:-$RT/sway-ipc.sock}
 ctl() { psl-spacectl "$@"; }
 die() { echo "psl-desktopctl: $*" >&2; exit 1; }
+outputs() { swaymsg -p -t get_outputs | sed -n 's/^Output \([^ ]*\) .*/\1/p'; }
+# 一个工作区上有几个窗口。swaymsg -p -t get_workspaces 里每个工作区有一行 "Representation: H[foot foot]"
+ws_count() {
+  swaymsg -p -t get_workspaces | awk -v w="$1" '
+    $1 == "Workspace" { on = ($2 == w) }
+    on && $1 == "Representation:" { s = $0; sub(/^ *Representation: */, "", s); gsub(/[HVTS]\[/, " ", s); gsub(/\]/, " ", s)
+                                    if (s ~ /\(null\)/) s = ""; n = split(s, a, " "); print n; found = 1; exit }
+    END { if (!found) print 0 }'
+}
+# new_display <窗口标识> <默认宽> <默认高>：建一个虚拟输出给这个窗口，交给 psl-spaced 显示。
+# 结果在 out（输出名）和 known（1 = 布局里本来就有这个窗口）里。
+new_display() {
+  local id=$1 w=$2 h=$3 before num got
+  known=0
+  if got=$(ctl get "$id" pixels 2>/dev/null); then set -- $got; w=$2; h=$3; known=1; fi
+  before=$(outputs)
+  swaymsg create_output >/dev/null || die "建不了虚拟输出"
+  out=$(outputs | grep -vxF -- "$before" | head -n1) || true
+  [ -n "$out" ] || die "建了虚拟输出但找不到它"
+  num=${out##*-}
+  # 排在会话自己建的那些输出（32768 + n × 8192，n 从 1 起）的右边，互不重叠
+  swaymsg -- output "$out" mode "${w}x${h}" position $((32768 + (num + 16) * 8192)) 0 scale 1 >/dev/null || die "输出 ${out} 设不上 ${w}x${h}"
+  swaymsg "workspace desk-$id output $out" >/dev/null
+  ctl attach "$id" "$out" >/dev/null || die "psl-spaced 不接受窗口 ${id}"
+  mkdir -p "$DIR"; echo "$id $out" >> "$STATE"
+  [ "$known" = 1 ] || ctl setpixels "$id" "$w" "$h" >/dev/null
+}
+# start_app <窗口标识> <输出> <命令>：在这个窗口的显示器上启动一个应用，等它的窗口出现
+start_app() {
+  local id=$1 out=$2 cmdline=$3 c0 t=0
+  swaymsg "focus output $out; workspace desk-$id" >/dev/null
+  c0=$(ws_count "desk-$id")
+  # 去掉 sway 的启动令牌：从按键绑定（sway 的 exec）一路继承下来的令牌会让新窗口回到按键那一刻有焦点的工作区，
+  # 而不是刚才切过去的这个
+  (cd "${HOME:-/}" && unset XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID &&
+   GDK_BACKEND=wayland NO_AT_BRIDGE=1 setsid -f sh -c "exec $cmdline" >"$DIR/app-$id.log" 2>&1 </dev/null)
+  until [ "$(ws_count "desk-$id")" -gt "$c0" ]; do
+    t=$((t+1)); [ "$t" -lt $((APP_WAIT_S * 5)) ] || die "等了 ${APP_WAIT_S} 秒，${cmdline%% *} 的窗口没有出现"
+    sleep 0.2
+  done
+}
 # 窗口表：每行 "标识 输出名"（只列已经对应到输出的）
 windows() { ctl list | sed -n 's/^window id=\([^ ]*\) .* output=\([^ ]*\) .*/\1 \2/p' | awk '$2 != "-"'; }
 focused_output() { swaymsg -p -t get_outputs | sed -n 's/^Output \([^ ]*\) .*(focused).*/\1/p' | head -n1; }
@@ -23,7 +75,44 @@ output_of() { windows | awk -v i="$1" '$1 == i {print $2}'; }
 cmd=${1:-}; [ -n "$cmd" ] || die "用法见脚本开头"
 shift
 case "$cmd" in
-  list|status|save) ctl "$cmd" ;;
+  list|status|save|planes) ctl "$cmd" ;;
+  vkbd) ctl vkbd "$@" ;;
+  launch)
+    { [ $# = 1 ] || { [ $# = 3 ] && [ "$2" = --on ]; }; } || die "用法：psl-desktopctl launch <名字> [--on <窗口>]"
+    name=$1
+    line=$(grep -v '^[[:space:]]*#' "$LCONF" | awk -F'|' -v n="$name" '$1 == n' | head -n1) || true
+    [ -n "$line" ] || die "启动器的列表里没有 ${name}（${LCONF}）"
+    IFS='|' read -r _ px width cmdline <<< "$line"
+    if [ $# = 3 ]; then
+      id=$(resolve "$3"); out=$(output_of "$id"); [ -n "$out" ] || die "窗口 ${id} 没有对应的输出"
+    else
+      # 窗口标识：名字-2、名字-3……里第一个现在没有显示着的。布局里记着它的话，它回到上次的位置
+      n=2; while windows | awk '{print $1}' | grep -qx -- "$name-$n"; do n=$((n+1)); done
+      id=$name-$n
+      new_display "$id" "${px%x*}" "${px#*x}"
+      if [ "$known" = 0 ]; then ctl width "$id" "$width" >/dev/null; ctl summon "$id" >/dev/null || true; fi
+    fi
+    start_app "$id" "$out" "${cmdline//%APPID%/psl-$id-$$}"
+    echo "OK $id $out"
+    ;;
+  launcher)
+    [ $# = 0 ] || die "用法：psl-desktopctl launcher"
+    if out=$(output_of launcher) && [ -n "$out" ]; then swaymsg focus output "$out" >/dev/null; exit 0; fi
+    new_display launcher 640 400
+    if [ "$known" = 0 ]; then ctl width launcher 0.45 >/dev/null; ctl summon launcher 0.9 >/dev/null || true; fi
+    start_app launcher "$out" "foot --app-id psl-launcher -e /usr/lib/psl-desktop/psl-launcher-menu"
+    echo "OK launcher $out"
+    ;;
+  close)
+    [ $# = 1 ] || die "用法：psl-desktopctl close <窗口|focused>"
+    id=$(resolve "$1"); out=$(output_of "$id"); [ -n "$out" ] || die "窗口 ${id} 没有显示着"
+    swaymsg "[workspace=\"desk-$id\"] kill" >/dev/null 2>&1 || true
+    t=0; until [ "$(ws_count "desk-$id")" = 0 ] || [ "$t" -ge 50 ]; do t=$((t+1)); sleep 0.2; done
+    ctl detach "$id" >/dev/null
+    swaymsg -- output "$out" unplug >/dev/null 2>&1 || true
+    if [ -f "$STATE" ]; then grep -v "^$id " "$STATE" > "$STATE.tmp" || true; mv "$STATE.tmp" "$STATE"; fi
+    echo "OK closed $id"
+    ;;
   pixels)
     [ $# = 3 ] || die "用法：psl-desktopctl pixels <窗口|focused> <宽> <高>"
     id=$(resolve "$1"); out=$(output_of "$id"); [ -n "$out" ] || die "窗口 ${id} 没有对应的输出"

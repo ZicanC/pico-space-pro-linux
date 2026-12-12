@@ -1,12 +1,13 @@
 # psl-desktop：PICO Space Linux 的空间桌面。
 #   /usr/bin/psl-spaced        把每个窗口（各占一个虚拟输出）抓下来，作为 OpenXR 的 quad 图层交给 Monado；管理布局
 #   /usr/bin/psl-spacectl      给 psl-spaced 发一条命令
-#   /usr/bin/psl-desktopctl    面向用户的入口：认识“当前窗口”，改像素尺寸时同时改虚拟输出
+#   /usr/bin/psl-desktopctl    面向用户的入口：认识“当前窗口”，改像素尺寸时同时改虚拟输出；启动器；虚拟键盘
+#   /etc/psl/desktop/launcher.conf   启动器列出的应用
 #   psl-desktop.target         图形会话里的空间桌面（psl-spaced + 三个应用）；默认不启用
 # 构建：desktop/pkgs/build-pkgs.sh
 pkgname=psl-desktop
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc='PICO Space Linux spatial desktop: Wayland windows as OpenXR quad layers'
 arch=('aarch64')
 license=('BSL-1.0')
@@ -15,7 +16,7 @@ makedepends=('wayland-protocols' 'vulkan-headers')
 optdepends=('foot: 默认的终端'
             'netsurf: 默认的浏览器'
             'thunar: 默认的文件管理器')
-backup=('etc/psl/desktop/apps.conf' 'etc/psl/desktop/default-layout')
+backup=('etc/psl/desktop/apps.conf' 'etc/psl/desktop/launcher.conf' 'etc/psl/desktop/default-layout')
 source=()
 
 _src() { printf '%s' "$startdir/../../src"; }
@@ -33,6 +34,8 @@ package() {
   cd "$startdir"
   install -Dm755 psl-desktopctl "$pkgdir/usr/bin/psl-desktopctl"
   install -Dm755 psl-desktop-session "$pkgdir/usr/lib/psl-desktop/psl-desktop-session"
+  install -Dm755 psl-launcher-menu "$pkgdir/usr/lib/psl-desktop/psl-launcher-menu"
+  install -Dm644 launcher.conf "$pkgdir/etc/psl/desktop/launcher.conf"
   install -Dm644 apps.conf "$pkgdir/etc/psl/desktop/apps.conf"
   install -Dm644 default-layout "$pkgdir/etc/psl/desktop/default-layout"
   install -Dm644 sway-desktop.conf "$pkgdir/etc/psl/compositor/sway.d/50-psl-desktop.conf"

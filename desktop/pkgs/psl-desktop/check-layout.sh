@@ -28,4 +28,12 @@ $W colour=red"
 bad "不是 window 开头的行" "$H
 display id=a"
 if "$B/psl-spaced" --check-layout "$T/does-not-exist" >/dev/null; then fail "不存在的文件应当报错"; fi
-echo "check-layout: 11 项通过"
+# 贴在房间文件的平面上的窗口：anchor=plane:<平面 id>，pos 是面内偏移和离面的距离
+P='window id=a anchor=plane:wall.front pinned=1 pos=0,0.5,0.01 ori=0,0,0,1 width=0.9 pixels=1280x800'
+printf '%s\n%s\n' "$H" "$P" > "$T/plane"
+"$B/psl-spaced" --check-layout "$T/plane" | grep -q '^window id=a anchor=plane:wall.front pinned=1 pos=0.000000,0.500000,0.010000 ' || fail "贴在平面上的窗口读不回来"
+bad "平面锚点没有名字" "$H
+window id=a anchor=plane: pinned=0 pos=0,1,-1 ori=0,0,0,1 width=0.8 pixels=1280x800"
+bad "未知的锚点" "$H
+window id=a anchor=sky pinned=0 pos=0,1,-1 ori=0,0,0,1 width=0.8 pixels=1280x800"
+echo "check-layout: 14 项通过"

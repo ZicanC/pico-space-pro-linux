@@ -28,7 +28,7 @@ while read -r set repo name ver file sum; do
   echo "$sum  $p" | sha256sum -c --quiet -
   files+=("$p")
 done < $LOCK
-local_pkgs=("/repo/$(cat /repo/psl-desktop.current)")
+local_pkgs=("/repo/$(cat /repo/psl-desktop.current)" "/repo/$(cat /repo/psl-desktop-tests.current)")
 ( cd /repo && sha256sum -c --quiet SHA256SUMS )
 
 log "挂载"
@@ -60,7 +60,8 @@ pacman --root $R --dbpath $DBP -Q | sort > /tmp/after
 { for p in "${local_pkgs[@]}"; do pacman -Qp "$p"; done; awk '$1=="apps" {print $3" "$4}' $LOCK; cat /tmp/before; } \
   | awk '!seen[$1]++' | sort > /tmp/expected
 diff -u /tmp/expected /tmp/after || { log "已安装集合与预期不同"; exit 1; }
-for f in usr/bin/psl-spaced usr/bin/netsurf-gtk3 usr/bin/thunar usr/bin/foot usr/lib/systemd/user/psl-desktop.target etc/psl/compositor/sway.d/50-psl-desktop.conf; do
+for f in usr/bin/psl-spaced usr/bin/netsurf-gtk3 usr/bin/thunar usr/bin/foot usr/lib/systemd/user/psl-desktop.target \
+         etc/psl/compositor/sway.d/50-psl-desktop.conf usr/lib/psl-desktop-tests/copro-sim-replay usr/lib/psl-copro-sim/shim.so; do
   [ -e "$R/$f" ] || { log "镜像里没有 /$f"; exit 1; }
 done
 # 空间桌面默认不启用：基础镜像的启动行为不变

@@ -1,7 +1,7 @@
 # desktop：Linux 空间桌面（M5）
 
-> 2026-12-12。全部工作只在 arm64 容器和 QEMU（TCG，软件渲染）里做，没有真机。结论等级都是合成测试。
-> §3 是验证结果，每项对应日志里的一行。§5 是没有验证和没有做的部分。§6 是需要别的目录配合的事。
+> 2026-12-12（第一阶段和第二阶段）。全部工作只在 arm64 容器和 QEMU（TCG，软件渲染）里做，没有真机。结论等级都是合成测试。
+> §3 是第一阶段的验证结果，§3A 是第二阶段的，每项对应日志里的一行。§5 是没有验证和没有做的部分。§6 是需要别的目录配合的事。
 
 对应 [路线图](../ROADMAP.md) 的 M5：同时运行浏览器、终端和文件管理器，能在空间中操作多个窗口，重启会话后恢复布局。
 坐标系、时间和帧号照 [模拟器的共同约定](../docs/simulator/conventions.md)。
@@ -17,18 +17,32 @@
 | 怎样判定画面对不对 | 按布局和头部轨迹算出每个窗口在两眼画面里的投影，和截屏逐点比对。见 [docs/02-verification.md](docs/02-verification.md) |
 | 对现有会话的影响 | 没有。包默认不启用，`compositor/` 的 rootfs 和测试里没有它 |
 
+第二阶段（做法见 [docs/03-interaction.md](docs/03-interaction.md)）：
+
+| 问题 | 结论 |
+|---|---|
+| 头部位姿从哪来 | 可以来自一段录制。`psl-spaced` 接上 `pico_swan` 驱动的帧时钟，每出一帧让录制前进一帧。默认关闭，不设环境变量时和第一阶段一样 |
+| 注视和手 | 注视落在哪个窗口上就选中哪个，捏合抓起，手移动多少窗口平移多少。手柄用射线选中、扳机抓起，窗口跟着手柄平移和转动。固定的窗口抓不动 |
+| 窗口事件 | 桌面自己写 `events` 流（JSON Lines）：`window_move`、`grab`、`release`、`gaze_enter`、`gaze_leave`、`key`，窗口用布局里的标识，时间是模拟时间 |
+| 窗口贴在墙上 | 布局里写 `anchor=plane:<平面 id>`，位置是面内偏移。平面来自房间文件 |
+| 启动器 | `psl-desktopctl launch <名字>`，或 Super+空格打开一个列出应用的小窗口按数字键。新窗口出现在头的正前方并进入布局 |
+| 虚拟键盘 | `psl-spaced` 自己画的 40 键面板。射线加扳机、注视加捏合或命令都能按，字打进有键盘焦点的窗口 |
+| 多个窗口共用一个显示器 | `psl-desktopctl launch <名字> --on <窗口>`：应用启动到已有窗口的虚拟显示器上，由 sway 平铺 |
+| DPU 链路模式 | 能用。`psl-spaced` 不需要改，链路帧的布局和眼图的旋转都在 Monado 的驱动里 |
+
 ## 2. 目录和复现
 
 ```
 desktop/
-├── README.md、docs/01-design.md（方案和结构）、docs/02-verification.md（判定方法）
+├── README.md、docs/01-design.md（方案和结构）、docs/02-verification.md（判定方法）、docs/03-interaction.md（回放、输入、事件流、贴墙、键盘、启动器）
 ├── run-all.sh                 一条命令重建并重跑全部验证；汇总 logs/run-all.summary
 ├── env.sh                     公共环境（docker 配置、容器名前缀 psl-desktop-、负载等待）
 ├── docker/Dockerfile          psl-desktop-tools:1（QEMU 10 + 检查脚本用的 python）
-├── src/                       psl-spaced（守护进程）、psl-spacectl（命令行客户端）、build-dev.sh（两者的编译命令）
-├── pkgs/                      PKGBUILD：psl-desktop（程序、会话脚本、单元、默认配置）；build-pkgs.sh
+├── src/                       psl-spaced（守护进程；space.h 是第二阶段的部分）、psl-spacectl（命令行客户端）、protocols/（虚拟键盘协议的接口描述）、build-dev.sh
+├── pkgs/                      PKGBUILD：psl-desktop（程序、会话脚本、单元、默认配置）、psl-desktop-tests（验证用：能回放录制的 copro-sim）；build-pkgs.sh
 ├── rootfs/                    packages.apps.txt、packages.lock、relock.sh、build-rootfs.sh（在 compositor 的测试 rootfs 上再叠一层）
-├── tests/                     run-qemu.sh、run-container.sh、guest/run.sh（客体里的场景脚本）、in-container/{orchestrate,checks}.py
+├── tests/                     run-qemu.sh、run-container.sh、guest/{run,replay}.sh（客体里的场景脚本）、in-container/{orchestrate,checks,spacerules}.py、
+│                              make-recordings.sh、scenarios/desk-drag.json（回放场景的轨迹脚本）
 └── logs/、out/、cache/        只在构建副本里：日志、产物（repo/、rootfs/、results/<场景>/）、下载缓存
 ```
 
@@ -50,7 +64,9 @@ STEPS="container" tools/workspace.py run desktop/run-all.sh
 tools/workspace.py run desktop/tests/run-qemu.sh desktop-window
 ```
 
-- `run-all.sh` 的步骤：静态检查、检查器自测、软件包、rootfs、容器回归、QEMU 窗口上屏、QEMU DRM 租约。`--force` 让构建步骤不跳过。
+- `run-all.sh` 的步骤：静态检查、检查器自测、软件包、rootfs、录制、容器回归、容器回放、QEMU 窗口上屏、QEMU DRM 租约、QEMU 回放。`--force` 让构建步骤不跳过。
+- 回放场景单独跑：`tools/workspace.py run desktop/tests/make-recordings.sh`，然后 `tools/workspace.py run desktop/tests/run-container.sh replay`
+  或 `tools/workspace.py run desktop/tests/run-qemu.sh desktop-replay`。
 - `KEEP_PPM=1` 保留截屏原图（每张 40 MB）。默认只留 1/8 的缩略图 `out/results/<场景>/*.thumb.png`。
 - 改了 `rootfs/packages.apps.txt`，或者阶段 A 换了锁定的同步数据库，要先 `tools/workspace.py run desktop/rootfs/relock.sh`（要联网），
   再把 `out/lock/packages.lock` 拷回主仓库的 `desktop/rootfs/packages.lock`。
@@ -61,6 +77,8 @@ tools/workspace.py run desktop/tests/run-qemu.sh desktop-window
 前提（只读引用）：`compositor/` 已跑通（`out/kernel/Image`、`out/rootfs` 的测试 rootfs、`out/repo` 里的 `monado-pico`），
 阶段 A 的 initramfs、锁定的同步数据库和 `psl-alarm-host` 镜像，devtools 的 `psl-sdk:latest` 镜像，
 Stage B 的 `stageb-qemu/userspace/tools/frame-mark.py`（读帧号标记带，没有它时检查器退回到按时间范围找）。
+回放场景另外只读使用：`simulator/` 的 `tools/psl-sim` 和 `backend/` 的两个头文件，`monado-pico/sim/sim.c`，
+devtools 的 `psl-copro-sim` 包（容器回放用它的垫片；QEMU 用的 rootfs 里本来就有）。
 
 在设备（或虚拟设备）上启用：
 
@@ -68,7 +86,9 @@ Stage B 的 `stageb-qemu/userspace/tools/frame-mark.py`（读帧号标记带，�
 systemctl --user enable --now psl-desktop.target
 ```
 
-## 3. 验证结果
+## 3. 验证结果（第一阶段）
+
+下面是第一阶段跑的那一轮。同样的三个场景在第二阶段用新的包重跑过，结果在 §3A 的表里。
 
 2026-12-12，`tools/workspace.py run desktop/run-all.sh` 一次跑完，7 步全部通过，用时 1390 秒。汇总在构建副本的
 `desktop/logs/run-all.summary`。被测的是 `psl-desktop 0.1.0-1`（sha256 `553b8a08…`），基础镜像是 `compositor/` 当时的测试 rootfs
@@ -160,11 +180,112 @@ QEMU 里 `psl-spaced` 一轮提交约 1.2 万帧，Monado 只合成了 40 多帧
 | 基础镜像一变就不能构建 | compositor 的测试 rootfs 中途换了包集合，rootfs 没有重建，测的还是旧包 | 只在锁定的包和基础镜像里已装的版本冲突时拒绝构建 |
 | 重启后过早判定“窗口就绪” | 租约场景里重启后只记到两个应用的进程号 | 先等应用单元变成 active，再看窗口 |
 
+## 3A. 第二阶段的验证结果
+
+2026-12-12，`tools/workspace.py run desktop/run-all.sh` 一次跑完，10 步全部通过，用时 2730 秒。汇总在构建副本的
+`desktop/logs/run-all.summary`。被测的是 `psl-desktop 0.1.0-2`（sha256 `5acbc4ce…`）和 `psl-desktop-tests 0.1.0-1`（`05987513…`）。
+基础镜像是 `compositor/` 当时的测试 rootfs（`8d316ec3…`，里面是 `monado-pico 25.1.0-11`、`psl-compositor 0.1.0-5`、`psl-copro-sim 0.1.0-3`），
+叠上去之后 319 个包，比基础镜像多 57 个。
+
+| 步骤 | 判定日志（构建副本的 `desktop/logs/`） | 结果 |
+|---|---|---|
+| 静态检查 | `static-checks.log` | PASS。23 个脚本语法，其余同第一阶段 |
+| 检查器自测 | `checker-selftest.log` | PASS，14 项 |
+| 软件包 | `pkg-build.log` | PASS。`check()` 里布局文件的规则是 14 项（多了平面锚点的 3 项） |
+| rootfs | `rootfs-build.log` | PASS |
+| 录制 | `make-recordings.log` | PASS。`psl-sim validate` 通过 |
+| 容器回归（第一阶段的） | `check-container.log` | PASS，76 项通过、0 项失败 |
+| 容器回放 | `check-container-replay.log` | PASS，101 项通过、0 项失败。不是验收用的结果 |
+| QEMU：desktop-window（第一阶段的） | `check-desktop-window.log` | PASS，80 项通过、0 项失败 |
+| QEMU：desktop-lease（第一阶段的） | `check-desktop-lease.log` | PASS，81 项通过、0 项失败 |
+| **QEMU：desktop-replay**（回放，窗口上屏） | `check-desktop-replay.log` | **PASS，102 项通过、0 项失败** |
+
+第一阶段的三个场景（容器回归、desktop-window、desktop-lease）用第二阶段的包重跑了，检查项和第一阶段相同。
+
+下面每一项后面是 `desktop-replay`（QEMU）判定日志里对应的那一行，去掉了行首的 `PASS`。`container-replay` 里有同样的行。
+回放的录制是 `desk-drag`：432 帧，72 Hz，轨迹见 [tests/scenarios/README.md](tests/scenarios/README.md)。
+
+### 3A.1 头部位姿来自录制
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 回放的是这段录制，输入都接上了 | `客体回放的就是这段录制（清单相同）  [432 帧，帧间隔 13888889 ns…]`、`psl-spaced 接上了驱动的帧时钟，注视、手、手柄三种输入都有，房间文件里的平面都读到了  [space sim_clock=on input=gaze,hands,controllers focused=1 planes=11…]` |
+| 每一帧的头部位姿是录制里同一帧的 | `psl-spaced 每一帧用的头部位姿 = 录制里同一帧的头部位姿  [帧日志覆盖录制的 432 / 432 帧，最大偏差 5.15e-07（米或四元数分量）]` |
+| 一帧走一步 | `回放开始后每出一帧录制前进一帧：不跳帧，不重复` |
+| **回放前的画面，按录制第 1 帧的头部位姿投影** | `[r1-before] 回放前：四个窗口在两眼画面里的位置 = 用录制第 1 帧的头部位姿和房间文件里的平面算出的投影  [头部 0.000,1.620,0.600 偏航 0.0°，4 个窗口；全部符合]` |
+| **回放后的画面，按录制最后一帧的头部位姿投影** | `[r1-after] 回放后：窗口在两眼画面里的位置 = 用录制最后一帧的头部位姿和回放后的布局算出的投影  [头部 0.000,1.620,0.600 偏航 -6.0°，4 个窗口；全部符合]` |
+| 用的确实是最后一帧的头部位姿 | `[r1-after] 反向用例：换成录制第 1 帧的头部位姿（头还没转），投影检查判失败` |
+
+### 3A.2 注视和手、手柄
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 预期是什么 | `按规则在录制的真值上算出的预期：右手抓终端，右手柄抓文件管理器，四次按键；对着固定住的浏览器捏合不算抓取  [预期 103 条：{'gaze_enter': 3, 'gaze_leave': 2, 'grab': 2, 'window_move': 90, 'release': 2, 'key': 4}；被固定挡下的抓取 1 次]` |
+| **`psl-spaced` 报的事件和预期逐条一致** | `psl-spaced 写的窗口事件 = 预期事件（条数、顺序、帧号、类型、对象、执行器、按键相同；位姿在容差内）  [103 条；位置最大差 2.14e-07 米，四元数最大差 3.83e-09]` |
+| **窗口在按轨迹算出的位置上** | `回放结束时每个窗口的位姿 = 按轨迹算出的位姿  [terminal pos=-0.300,1.280,-1.580 宽 0.700 m 1024x768；files pos=0.727,1.340,-1.528 宽 0.700 m 1024x768]`、`终端平移的量 = 轨迹脚本里右手移动的量 (+0.12, +0.08, −0.08) 米，朝向没变`、`文件管理器跟着右手柄平移并转动了`、`固定住的浏览器没有动` |
+| **截屏和布局文件一致** | `布局文件里记的 = 回放结束时的窗口表（放下窗口时存盘）；贴墙的窗口记成 anchor=plane:wall.front`，以及上面 `[r1-after]` 的投影检查 |
+| 截屏确实不是回放前的布局 | `[r1-after] 反向用例：用回放前的布局去对回放后的截屏，投影检查判失败（窗口确实被拖走了）` |
+| **同一段录制回放两次，窗口事件逐行相同** | `同一段录制回放两次，窗口事件逐行相同  [105 行和 105 行]`、`两次回放之后的布局文件逐字相同` |
+| **改动轨迹后比较失败** | `反向用例：回放改动过的轨迹，窗口事件和第一次回放不同`、`反向用例：改动过的轨迹回放出来的事件去和原轨迹的预期事件比，比较判失败`、`[r1-after] 反向用例：用改动过的轨迹（右手多移 5 厘米）算出的窗口位置去对这张截屏，投影检查判失败` |
+| 第二份实现不是只对一段轨迹成立 | `改动过的轨迹回放出来的事件 = 按改动过的轨迹算出的预期事件  [103 条；位置最大差 2.14e-07 米]` |
+
+另外有一条不在检查项里的观察：这一轮里 QEMU 的两次回放和容器的两次回放，四个事件文件的 SHA-256 相同（`9f552e82…`）；
+两边回放改动过的轨迹得到的事件文件也相同（`a6b2491f…`）。QEMU 里是完整的系统和软件渲染，一帧比容器里慢得多。
+
+### 3A.3 事件流和贴墙的窗口
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 事件流的格式 | `events 流：每行是一条 JSON，有 t、frame、type、object；t 是模拟时间 = (帧号 − 1) × 帧间隔，不倒退；object 是布局里的窗口标识  [105 条，类型 ['gaze_enter', 'gaze_leave', 'grab', 'key', 'release', 'window_move']]`、`回放开始前用命令摆布局产生的事件排在最前面，都记在第 1 帧上` |
+| 窗口的锚点是房间文件里的平面 | `[r1-before] 浏览器的锚点是房间文件里的平面 wall.front，面内偏移 (0, 0.5)，离墙面 1 厘米，已固定` |
+| 画面里它确实在墙上 | `[r1-before]` 的投影检查，以及 `反向用例：把浏览器当成还在默认位置（没有贴到墙上），投影检查判失败`、`反向用例：把房间文件里的前墙推远 30 厘米，投影检查判失败` |
+| 重启后锚点恢复 | `重启后三个窗口的位姿、锚点（浏览器仍是 plane:wall.front）、固定状态都恢复了`、`[restored] 重启后（录制回到第 1 帧）三个窗口在两眼画面里的位置 = 恢复出来的布局的投影` |
+
+### 3A.4 启动器和虚拟键盘
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 启动一个应用，新窗口进入布局 | `启动器：psl-desktopctl launch terminal 开出新窗口 terminal-2，它有自己的虚拟显示器并进了布局`、`启动器：新窗口写进了布局文件` |
+| 菜单 | `启动器：psl-desktopctl launcher 打开了菜单窗口（app_id psl-launcher）`、`启动器：在菜单里按数字键 3，启动了列表里的第三项（calendar），新窗口 calendar-2 进了布局`、`启动器：选完之后菜单窗口自己关掉了`。QEMU 里菜单是用虚拟键盘的 Super+空格打开的，数字键也是从那里按的 |
+| 新窗口的位置 | `启动器：新窗口出现在头的正前方 1.2 米、比头低 0.1 米、面朝头（头部位姿是录制最后一帧的）  [pos=0.125,1.520,-0.593 宽 0.500 m 800x600，预期位置 0.125,1.520,-0.593]` |
+| 画面 | `[launch] 启动器开出的窗口和原有的窗口都在两眼画面里按布局算出的位置上  [头部 0.000,1.620,0.600 偏航 -6.0°，6 个窗口；全部符合]` |
+| 键盘面板在画面里 | `[r1-before] 虚拟键盘的面板在显示（psl-spaced 自己画的，640x240）`、`[r1-before] 面板上是 4 行 10 列的按键，上面有字`，面板也在 `[r1-before]`、`[r1-after]`、`[launch]` 的投影检查里 |
+| **虚拟键盘能往当前窗口里输入** | `虚拟键盘：回放里左手柄的射线依次点了 p、s、l、回车，终端里的 cat 收到的正是 psl 加换行`、`虚拟键盘：用命令按 o、k、回车，同样打进了有键盘焦点的终端（文件里多了一行 ok）` |
+| 收起 | `虚拟键盘收起后不再显示（窗口表里标着 hidden）` |
+
+### 3A.5 共用显示器和 DPU 链路模式
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 一个虚拟显示器上两个应用 | `共用显示器：psl-desktopctl launch calendar --on terminal-2 之后，terminal-2 的虚拟显示器上有两个应用窗口`、`共用显示器：没有多出新的空间窗口`、`共用显示器：这个显示器的右半边现在是第二个应用的画面（和启动前不同）` |
+| 画面 | `[shared] 共用显示器：两个应用平铺在同一个空间窗口里，窗口仍在按布局算出的位置上` |
+| DPU 模式的链路帧 | `[dpu] 链路模式是 dpu，眼图旋转是 right（compositor 的 hmd-dpu 配置）`、`[dpu] 链路帧是 4160x2176，每只眼的视口 2080x2176，眼图自己是 2176x2080` |
+| **DPU 模式下三个窗口的位置** | `[dpu] DPU 模式：三个窗口在链路帧里的位置 = 按布局投影到眼图、再顺时针转 90° 放进视口算出的位置  [头部 0.000,1.620,0.600 偏航 0.0°，3 个窗口；全部符合]` |
+| 这项检查能判错 | `[dpu] 反向用例：不考虑眼图的旋转，投影检查判失败`、`[dpu] 反向用例：左右眼对调，投影检查判失败` |
+
+### 3A.6 过程中修掉的问题
+
+| 问题 | 怎么发现的 | 怎么改的 |
+|---|---|---|
+| 启动器开的终端跑到了原终端的显示器上 | 容器里 `launch terminal` 等不到新窗口 | sway 的 `for_window [app_id=…]` 是不带锚的正则，`psl-terminal` 匹配了 `psl-terminal-2-…`。会话脚本里的规则改成 `^…$` |
+| 手指捏合时多出 `window_move` 事件 | 容器里实际事件比预期多 9 条 | 拇指尖和食指尖的中点在真值里不动，单精度的观察值有 10⁻⁸ 米的抖动。“动了”的门槛从 10⁻⁹ 改成 10⁻⁶ |
+| 虚拟键盘的第一个键丢失 | 容器里 `psl` 只收到 `sl`；早先用 `wtype` 时丢得更多 | 量了丢键的条件（docs/03 第 7 节）。改成一个一直在的虚拟键盘，建好后等 200 毫秒，每串按键先发一个不产生字符的键 |
+| 从 Super+空格打开的菜单窗口落到了别的窗口的显示器上 | QEMU 里按了数字键没有反应，窗口树里菜单在 terminal-2 的显示器上 | sway 的 `exec` 给子进程的启动令牌让新窗口回到按键时的工作区。启动应用前去掉 `XDG_ACTIVATION_TOKEN`，绑定写成 `exec --no-startup-id` |
+| 合成器重启后，上一次会话里启动器开的窗口又出现在布局里 | QEMU 里第二次回放后的布局文件多了两个窗口（容器里停会话的顺序不同，没有出现） | `psl-spaced` 重启时只接回布局里有的窗口；会话启动时先摘掉输出已经不在的窗口 |
+| `top` 让截屏等不到稳定 | 容器里启动器那一步要 80 秒 | 测试改用画面不变的 `calendar` |
+
 ## 4. 已知限制
 
 | 限制 | 说明 |
 |---|---|
-| 一个虚拟输出只放一个窗口 | 应用自己再开的顶层窗口（对话框、第二个窗口）和主窗口挤在同一个输出上，由 sway 平铺 |
+| 一个虚拟输出上的窗口由 sway 平铺 | 应用自己再开的顶层窗口（对话框、第二个窗口）和主窗口挤在同一个输出上。第二阶段的“共用显示器”用的就是这个行为，没有做浮动窗口和窗口装饰 |
+| 注视和射线只能抓窗口、按虚拟键盘 | 落点没有画出来，也没有转成窗口里的指针事件。点网页上的链接、选文件还得用鼠标 |
+| 手拖动窗口是平移，不转 | 手的朝向没有用。手柄拖动时窗口跟着手柄转 |
+| 回放进行中的画面没有检查 | Monado 的合成器不是帧时钟的拥有者，它出一帧时录制走到哪里不确定。截屏只在头不动的时候做（docs/02 §7.2） |
+| 启动器和虚拟键盘在 DRM 租约路径上没有试 | 新窗口和第一次显示的键盘面板要在运行中创建交换链。第一阶段在 QEMU 的租约路径上看到过这时 Monado 崩溃（§6.1）。回放场景只走窗口上屏 |
+| 启动器开的窗口重启后不自动重开 | 布局里留着位置，再启动同名的窗口时回到原位 |
+| 虚拟键盘只有 40 个键 | 小写字母、数字、减号、空格、退格、回车。没有大写、符号、修饰键、输入法 |
+| DPU 模式下输出的是普通图像 | 用的是 `compositor/` 的 `hmd-dpu` 配置。Vivian 要的 DFS 布局和帧内元数据是 `hmd-dpu-dfs`（实验格式），桌面没有在那个配置下跑过 |
 | `psl-spaced` 占着 Monado 的主会话 | 它运行时别的 OpenXR 应用进不来。要共存得改用 `XR_EXTX_overlay` |
 | 指针不认识空间 | 鼠标在 sway 的输出布局里移动，和窗口在空间里的位置无关 |
 | 窗口内容多一次 CPU 拷贝 | 抓屏用共享内存。有 GPU 之后应当换成 dmabuf |
@@ -179,26 +300,32 @@ QEMU 里 `psl-spaced` 一轮提交约 1.2 万帧，Monado 只合成了 40 多帧
 
 | 项 | 状态 |
 |---|---|
-| `move`、`orient`、`turnby`、`face`、`moveby`、`width` 命令 | 实现了。`turnby` 和 `face` 只手工跑过，没有检查项 |
-| `anchor`（房间系和头显系之间切换）| 实现了，没有测试 |
-| Super+PageUp / PageDown、Super+方括号、Super+F、Super+Shift+Tab | 绑定写了，测试只按了方向键左右和上、等号、减号、P、Tab |
-| 鼠标滚轮缩放（Super+滚轮） | 绑定写了。测试里没有鼠标设备 |
-| 鼠标指针在窗口之间移动、点击 | 没有测试 |
-| `psl-spaced` 在 Monado 中途退出后自己重连 | 单元写了 `Restart=on-failure`，重启后按运行时目录里的记录接回窗口。只在租约路径的失败里被动触发过一次，没有专门的检查项 |
-| 运行时不提供 STAGE 空间时退到 LOCAL | 代码里有，Monado 配 `pico_swan` 时用不到，没有触发过 |
+| `orient`、`turnby`、`moveby`、`width` 命令 | 实现了。`turnby` 只手工跑过，没有检查项。`move` 和 `face` 在回放场景里各用了一次（把新窗口挪开），结果进了投影检查 |
+| `anchor` 命令（换锚点而窗口不动）和 `anchor=head` 的窗口 | 实现了，没有测试。贴墙用的是 `snap` 命令，那个测了 |
+| 贴在墙以外的平面上（地面、天花板、家具的面） | 代码不区分，测试只贴了前墙 |
+| 注视加捏合按虚拟键盘、`vkbd tap` | 实现了。测试里按键用的是手柄射线和 `vkbd key` |
+| 左手抓窗口、左手柄抓窗口、两个执行器同时各抓一个 | 规则里有，测试的轨迹只用了右手和右手柄抓 |
+| 追踪丢失时放下窗口 | 规则里有，测试的轨迹里没有丢失 |
+| Super+K（虚拟键盘）、`psl-desktopctl close` 单独使用 | 绑定写了。`close` 只经启动器菜单关自己那一次间接跑到 |
+| Super+PageUp / PageDown、Super+方括号、Super+F、Super+Shift+Tab | 绑定写了，测试只按了方向键左右和上、等号、减号、P、Tab、空格 |
+| 鼠标滚轮缩放（Super+滚轮）、鼠标指针在窗口之间移动、点击 | 绑定写了。测试里没有鼠标设备 |
+| `psl-spaced` 在 Monado 中途退出后自己重连 | 单元写了 `Restart=on-failure`。没有专门的检查项 |
+| 回放场景走 DRM 租约 | 没有跑。`desktop-replay` 只走窗口上屏；租约路径由第一阶段的 `desktop-lease` 覆盖 |
+| 按实时推进的录制 | 没有做。`psl-spaced` 只接按帧推进的帧时钟，后端不是按帧推进就拒绝 |
 | 真实 GPU、真机 | 没有 |
 
-没有做：
+没有做，以及原因：
 
-- 手势和眼动输入，按视线或手柄射线定位指针
-- 多个虚拟显示器（一个输出上放多个窗口的二维桌面）
-- 启动器、虚拟键盘、设置、通知
-- 蓝牙外设
-- Android 兼容层里的应用
-- DPU 链路模式下的空间桌面（只跑了 bypass）
-- 和别的 OpenXR 应用共存
-- Firefox、Chromium、Epiphany 这类主流引擎的浏览器（没有试，能不能在这个环境里启动没有结论）
-- 接入共同约定里的模拟时间、录制文件、`events` 流和虚拟房间文件（§7）
+| 项 | 原因 |
+|---|---|
+| 蓝牙外设（键盘、鼠标、手柄配对） | 没有硬件。QEMU 里没有蓝牙控制器的模型，真机的蓝牙芯片也还没有驱动。做一个假的配对界面没有意义 |
+| Android 兼容层里的应用 | 阶段 A3 的 Android 容器没有图形栈：里面的应用出不了画面，没有东西可以放进空间。要等容器那边有了图形输出（比如把 SurfaceFlinger 的输出接到一个 Wayland 窗口）才能接 |
+| 设置 | 没有做界面。现在能改的东西都在文本文件里：`/etc/psl/desktop/apps.conf`、`launcher.conf`、`default-layout`、`~/.local/state/psl-desktop/layout` |
+| 通知 | 没有做。没有装通知守护进程，应用发的桌面通知没有地方显示 |
+| 窗口里的指针 | 注视或射线的落点没有转成指针事件（§4） |
+| 双手缩放 | 没有做。缩放用键盘或命令 |
+| 和别的 OpenXR 应用共存 | `psl-spaced` 占着 Monado 的主会话。要共存得改用 `XR_EXTX_overlay` |
+| Firefox、Chromium、Epiphany 这类主流引擎的浏览器 | 没有试，能不能在这个环境里启动没有结论 |
 
 ## 6. 需要其他目录配合的事（本目录没有改它们）
 
@@ -227,23 +354,38 @@ Monado 的 `do_post_create_vulkan_setup` 等 10 秒就超时，之后在出错�
 
 ### 6.2 simulator（M4）
 
-1. **按录制回放的头部位姿源。** 现在头部位姿来自 `pico_swan` 的合成轨迹，按客体的单调时钟生成。约定文档要的是按模拟时间回放录制。
-   有了这样的数据源，桌面的投影检查可以直接用录制里的位姿，不用再按时间搜索。
-2. **能停住不动的头部位姿。** 现在的轨迹偏航摆动 ±23°，最快每秒 7°。默认布局因此排成了上下两排（docs/01 §6）。
-   一个可以固定位姿的开关会让桌面的测试简单很多。
+第一阶段提的两件事（按录制回放的头部位姿源、能停住不动的头）第二阶段都用上了：M4 的录制回放和帧时钟。下面是用的过程中碰到的：
+
+1. **能回放录制的 copro-sim 没有包。** `psl-copro-sim` 包里的 `copro-sim` 是不带 `COPRO_SIM_REPLAY` 编译的。这里在自己的测试包
+   `psl-desktop-tests` 里又编了一份（`/usr/lib/psl-desktop-tests/copro-sim-replay`），并用 `systemd-run` 把它放在 `psl-copro-sim.service` 的位置上。
+   如果 devtools 的包直接带上回放（设了 `COPRO_SIM_REPLAY` 就回放），这一层可以去掉。
+2. **录制的字节和宿主有关。** 同一个轨迹脚本，在 macOS 上和在 Linux 容器里用 `psl-sim record` 生成的录制，`inputs_sha256` 不同
+   （macOS 上是 `59c697e3…`，容器里是 `96887742…`）。推测是两边的数学库算三角函数差了最后一位，没有去查是哪个流。这里的录制都在容器里生成，不受影响。
+   如果录制要跨机器比对摘要，要知道这件事。
+3. **合成器不是帧时钟的拥有者。** 约定里写“合成器每出一帧，模拟时间前进一个帧间隔”，`backend-replay.md` 第 7 节已经指出了这个问题。
+   现在是应用（`psl-spaced`）发 `step`。后果是回放进行中合成器画面里的头部位姿和应用用的那一帧可以不同，所以桌面的截屏检查只在头不动时做。
+4. **驱动的瞄准位姿等于握持位姿。** 手柄射线的方向因此就是握持位姿的 −Z。真机上两者有固定的偏移，到时候射线的落点会变。
 
 ### 6.3 stageA / devtools
 
 暂时不需要。等空间桌面要进设备镜像时，要把 `rootfs/packages.lock` 里的 55 个包和 `psl-desktop` 包并进阶段 A 的包集合，
-并在 SDK 的虚拟设备里带上。这一步会改冻结的输入，现在没有提。
+并在 SDK 的虚拟设备里带上。这一步会改冻结的输入，现在没有提。`psl-desktop-tests` 只是验证用的，不进设备镜像。
 
 ## 7. 对共同约定的问题
 
-照做了的部分：坐标系、四元数顺序、窗口系、房间系对应 STAGE、结论等级。下面这些没有对上，原因写在 docs/01 §7：
+第一阶段提的三个问题有了答复，第二阶段照着做了：
 
-| 约定 | 现状 | 需要定的事 |
+| 约定 | 答复 | 现在的做法 |
 |---|---|---|
-| 模拟时间 | 没有用。帧日志和检查用的是客体的单调时钟 | 模拟时间从哪里读（谁提供、什么接口） |
-| `events` 流里的窗口移动事件 | 没有产生 | 谁来写这条流（桌面自己写，还是交给模拟器的记录器），记录里窗口用什么标识 |
-| 虚拟房间文件 | 没有读 | 窗口锚点怎样引用房间里的平面（现在窗口位姿只是房间系里的数） |
-| 相对头显系的窗口 | 这里多做了一种 `anchor=head` | 约定里只写了窗口位姿相对房间系。要不要把跟随头显的窗口写进约定 |
+| 模拟时间 | 从驱动的帧时钟读（`simulator/docs/backend-replay.md` 第 4、5 节） | `psl-spaced` 连帧时钟端口，事件和帧日志里的时间是模拟时间 |
+| `events` 流里的窗口事件 | 桌面自己写，窗口用布局里的窗口标识 | 见 docs/03 第 5 节 |
+| 窗口锚点引用房间里的平面 | 引用房间文件里平面的 id，加面内偏移 | `anchor=plane:<id>`，见 docs/03 第 6 节 |
+
+还没有定的：
+
+| 事情 | 现状 |
+|---|---|
+| 相对头显系的窗口 | 这里有 `anchor=head`。约定里只写了窗口位姿相对房间系 |
+| 桌面的 `events` 和房间应用的 `events` 是不是同一条流 | 现在是两个文件、两套类型。字段名（`t`、`type`、`object`）一样，`grab`、`release`、`gaze_enter`、`gaze_leave` 的名字也一样，但 `object` 一边是窗口标识一边是房间里的物体 |
+| 事件里的位姿相对什么 | 这里的 `p`、`q` 是相对锚点的（和布局文件一致），不是房间系的。贴墙的窗口要结合房间文件才能得到房间系位姿 |
+| 平面系的 +Y | 这里取 法线 × `u`。房间文件格式写了“第二条边 = 法线 × u”，这里照它做的，但约定文档本身没有写 |

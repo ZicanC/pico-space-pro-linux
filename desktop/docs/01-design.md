@@ -38,7 +38,8 @@
 
 代价和限制：
 
-- 一个虚拟输出只放一个窗口。应用自己再开的顶层窗口（对话框、第二个窗口）会和主窗口挤在同一个输出上，由 sway 平铺 [没做：多窗口应用]。
+- 一个虚拟输出上的窗口由 sway 平铺。应用自己再开的顶层窗口（对话框、第二个窗口）会和主窗口挤在同一个输出上。
+  第二阶段的“多个窗口共用一个显示器”用的就是这个行为 [QEMU]。
 - 窗口内容多一次拷贝（合成器 → 共享内存 → Vulkan 暂存缓冲 → 交换链图像）。有 GPU 之后应当换成 dmabuf [没做]。
 - `psl-spaced` 现在是 Monado 的普通（主）会话。它运行的时候别的 OpenXR 应用进不来。要和 XR 应用共存，得改用
   `XR_EXTX_overlay` [没做]。
@@ -71,10 +72,14 @@ systemd 用户会话（psl）
 | `/usr/bin/psl-desktopctl` | 用户入口。认识“当前窗口”（键盘焦点所在的那个），改像素尺寸时同时改虚拟输出的模式，切换焦点 |
 | `/usr/lib/psl-desktop/psl-desktop-session` | 启动和停止应用及其虚拟输出 |
 | `/etc/psl/desktop/apps.conf` | 启动哪些应用：窗口标识、app_id、默认像素尺寸、命令 |
+| `/etc/psl/desktop/launcher.conf`、`/usr/lib/psl-desktop/psl-launcher-menu` | 第二阶段：启动器列出的应用，和启动器的菜单 |
 | `/etc/psl/desktop/default-layout` | 默认布局 |
 | `/etc/psl/compositor/sway.d/50-psl-desktop.conf` | 键盘和鼠标滚轮的绑定 |
 | `~/.local/state/psl-desktop/layout` | 保存的布局 |
 | `psl-desktop.target` | 整个空间桌面。默认不启用，`systemctl --user enable psl-desktop.target` 之后随图形会话启停 |
+
+第二阶段加进 `psl-spaced` 的部分在 `src/psl-spaced/space.h` 里（帧时钟、输入、交互规则、事件流、平面锚点、虚拟键盘面板），
+都是不设环境变量就不起作用的。见 [03-interaction.md](03-interaction.md)。
 
 两种上屏路径（窗口、DRM 租约）对 `psl-spaced` 没有区别。它只和 Monado 说 OpenXR，上屏方式由 `compositor/` 的 `psl-xr-env` 决定。
 
@@ -148,14 +153,25 @@ window id=browser anchor=room pinned=0 pos=0.000000,1.800000,-1.600000 ori=0.000
 | 空间坐标系、四元数顺序、单位 | 一致。布局文件、控制命令、帧日志都用它 |
 | 窗口系，窗口位姿相对房间系 | 一致（`anchor=room`）。另外多了一种相对头显系的锚点 |
 | 房间系对应 STAGE | 一致 |
-| 模拟时间、录制文件 | **没有接入** [没做]。头部位姿来自 `pico_swan` 的合成轨迹（协处理器模拟器按客体的单调时钟生成），不是按录制回放的。`psl-spaced` 的帧日志记的是客体的单调时钟 |
-| `events` 流里的窗口移动事件 | **没有产生** [没做]。窗口的每次改动现在只进了 `psl-spaced` 的日志和布局文件 |
-| 虚拟房间文件、窗口锚点 | **没有读** [没做]。窗口位姿是房间系里的数，没有和房间文件里的墙、桌面这些平面关联 |
-| 显示帧号 | 没有用。投影检查不靠帧号，见 `02-verification.md` |
+| 模拟时间、录制文件 | 第二阶段接上了，默认关闭。设 `PSL_SPACED_SIM_CLOCK` 时 `psl-spaced` 连驱动的帧时钟端口，每出一帧让录制前进一帧，头部位姿、注视、手、手柄都来自录制。不设时和第一阶段一样（合成轨迹，客体的单调时钟） |
+| `events` 流里的窗口移动事件 | 第二阶段做了。桌面自己写 `events` 流，窗口用布局里的窗口标识 |
+| 虚拟房间文件、窗口锚点 | 第二阶段做了。`anchor=plane:<平面 id>` 引用房间文件里的平面，位置是面内偏移 |
+| 显示帧号 | 回放时事件和帧日志里的帧号是录制的帧号（第 F 帧对应模拟时间 (F − 1) × 帧间隔）。不回放时没有用 |
 
-需要约定文档或别的模块定下来之后才能接的：按录制回放头部位姿的数据源（M4），`events` 流的写入方和记录格式。这两项写在 README 的配合清单里。
+这三项的做法写在 [03-interaction.md](03-interaction.md)。
 
-## 8. 后续项（这一轮都没有做）
+## 8. 第二阶段加的东西和仍然没有做的
 
-手势和眼动输入、按视线或射线定位指针、多个虚拟显示器（一个输出上放多个窗口的桌面）、启动器、虚拟键盘、设置、通知、蓝牙外设、
-Android 兼容层里的应用、DPU 链路模式下的空间桌面、和 XR 应用共存。
+第二阶段做了：回放录制的头部位姿和输入、注视加捏合和手柄射线加扳机拖窗口、事件流、贴在房间平面上的窗口、启动器、虚拟键盘、
+多个窗口共用一个虚拟显示器、DPU 链路模式下的桌面。做法见 [03-interaction.md](03-interaction.md)，验证见 [02-verification.md](02-verification.md) 第 7 节。
+
+多个窗口共用一个显示器没有引入新的结构。本来每个空间窗口就是一个虚拟输出，上面是 sway 的一个工作区。
+`psl-desktopctl launch <名字> --on <窗口>` 只是把新应用启动到那个工作区上，sway 把它和原有的窗口平铺。空间里仍然是一个 quad。
+
+DPU 链路模式对 `psl-spaced` 是透明的：链路帧的尺寸和眼图的旋转都在 Monado 的 `pico_swan` 驱动里（`PICO_SWAN_DISPLAY_MODE`、
+`PICO_SWAN_VIEW_ROT`，由 `compositor/` 的配置给出），应用看到的只是推荐的眼图尺寸从 1776×3840 变成 2176×2080。这里没有改代码，只加了验证。
+要注意的是 `hmd-dpu` 这个配置输出的是普通图像。Vivian 在 DPU 模式下要的是 DFS 布局加帧内元数据，那是 `hmd-dpu-dfs`（实验格式），
+桌面没有在那个配置下跑过。
+
+仍然没有做：蓝牙外设、Android 兼容层里的应用、设置、通知、窗口里的指针（注视或射线落点转成指针事件）、双手缩放、和别的 XR 应用共存。
+原因写在 README 第 5 节。
