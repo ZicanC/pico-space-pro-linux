@@ -74,6 +74,12 @@ cmd_prepare() {
   cp -a "$B10/ddir/." "$DDIR/"
   # read-only copy of the compositor session's patches; that session owns the originals
   cp "$COMP"/kernel/patches/*.patch "$KDIR/patches/"
+  # The patch set is SOURCE, and the in-container staleness stamp (input_stamp, from the
+  # b10k kernel scripts) only hashes the .config, the upstream tarball, the compilers and
+  # the version strings - not the content of the patched tree. Without this file a changed
+  # patch left the previous Image in place and reported "up to date". The patched tree
+  # itself gets its own stamp in cmd_src; this one makes the KERNEL step notice too.
+  cat "$KDIR/patches"/*.patch | shasum -a 256 | cut -d" " -f1 > "$KDIR/patchset.sha"
   cat > "$KDIR/patches/SOURCE.txt" <<EOF
 Copied read-only from $COMP/kernel/patches on $(date -u +%FT%TZ).
 Owner: the compositor session. Do not edit here; change the originals instead.
@@ -92,6 +98,10 @@ EOF
   subst "$f" 'case "$VARIANT" in base|debug|emu) ;;' \
              'case "$VARIANT" in base|debug|emu|emu-hmd) ;;'
   subst "$f" 'SRC=$W/linux-$V' 'SRC=${KSRC:-$W/linux-$V}'
+  # emu-hmd builds a patched tree, so the patch set belongs in the staleness stamp
+  subst "$f" '    echo "$KBUILD_BUILD_TIMESTAMP|$KBUILD_BUILD_USER|$KBUILD_BUILD_HOST|$V|$VARIANT"' \
+             '    echo "$KBUILD_BUILD_TIMESTAMP|$KBUILD_BUILD_USER|$KBUILD_BUILD_HOST|$V|$VARIANT"
+    [ "$VARIANT" != emu-hmd ] || cat "$KDIR/patchset.sha"'
   subst "$f" '  [ "$VARIANT" != emu ] || echo "$KDIR/emu.fragment"' \
              '  case "$VARIANT" in emu|emu-hmd) echo "$KDIR/emu.fragment" ;; esac
   [ "$VARIANT" != emu-hmd ] || echo "$KDIR/hmd.fragment"'
@@ -125,7 +135,8 @@ if [ "$TARGET" = mainline ] && [ "${HMD:-0}" = 1 ]; then VARIANT=emu-hmd; OUTNAM
 cmd_src() {
   local name=psl-stageb-hmd-src sha
   [ -d "$KDIR/patches" ] || die "run 'prepare' first"
-  sha=$(cat "$KDIR/patches"/*.patch | shasum -a 256 | cut -c1-16)
+  [ -f "$KDIR/patchset.sha" ] || die "run 'prepare' first (no $KDIR/patchset.sha)"
+  sha=$(cut -c1-16 "$KDIR/patchset.sha")
   ensure_base_image
   docker volume inspect psl-stageb-kbuild >/dev/null 2>&1 ||
     die "docker volume psl-stageb-kbuild missing: build the emu kernel first (b10k-build.sh kernel)"

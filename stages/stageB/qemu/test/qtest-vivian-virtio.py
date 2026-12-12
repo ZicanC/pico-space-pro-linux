@@ -575,7 +575,10 @@ def run(check, transcript):
 
 
 def run_dt(check):
-    with ql.VivianQTest(transcript=f"{OUT}/qtest-virtio-dt.transcript",
+    # the transcript name carries the kick mode: run-all.sh runs --kick=ring
+    # and --kick=hook at the same time, and one deleting the other's file at
+    # realize made this section fail at random
+    with ql.VivianQTest(transcript=f"{OUT}/qtest-virtio-dt-{KICK}.transcript",
                         props={"rsc-chans": "dt", "a55-gate": "hs"}) as q:
         print("== rsc-chans=dt, a55-gate=hs properties")
         ap = AP(q)

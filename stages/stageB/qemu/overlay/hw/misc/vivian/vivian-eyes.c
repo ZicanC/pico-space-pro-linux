@@ -36,6 +36,25 @@ struct VivianEyes {
     const VivianEyeUnfoldOps *unfold;
     VivianEyeDfs *dfs;              /* non-NULL only with unfold=dfs */
     VivianEyeUnfoldOps dfs_ops;
+    VivianEyeAlpha alpha;           /* the MR alpha carrier (stage B18d) */
+    VivianEyeMr *mr;                /* non-NULL only with frame-mr-camera */
+    unsigned mr_hz;                 /* 72 or 90: the display frame interval */
+    /*
+     * The virtual clock (stage B18f). It advances by one frame interval per
+     * display frame and never reads the host's own elapsed time. Over a rate
+     * switch, over a frame-number restart (the compositor restarted: the
+     * convention says numbers start again at 1) and over an unnumbered frame
+     * it rebases - the next frame is simply "one interval later" - so the
+     * time never runs backwards and a capture can span a restart.
+     */
+    int64_t clk_ns;                 /* time of the last display frame, -1 none */
+    int64_t clk_frame;
+    bool clk_rebase;
+    uint64_t n_rebase, n_svc_reset;
+    VivianEyeScreen *screen;        /* non-NULL only with a table named */
+    uint8_t *abuf;                  /* one eye's alpha panel */
+    size_t abuf_len;
+    uint64_t n_mrgeom, n_noalpha;
     unsigned panel_w, panel_h;      /* 0 = the region's own size */
     uint64_t n_geom;                /* inputs whose size was not the DPU one */
     bool nearest;                   /* frame-eye-fit=nearest */
@@ -115,6 +134,15 @@ static const char *ey_link_name(VivianEyeLink v)
 #define EY_DPU_IN_H   2176u
 #define EY_DPU_PANEL_W 3552u
 #define EY_DPU_PANEL_H 3840u
+
+/*
+ * The MR link frame of docs/b18-mr-plan.md: twice as wide, the right half the
+ * alpha map. Bypass 7104x3840, dpu 8320x2176. EXPERIMENTAL CONVENTION.
+ */
+#define EY_MR_BYPASS_W 7104u
+#define EY_MR_BYPASS_H 3840u
+#define EY_MR_DPU_W    8320u
+#define EY_MR_DPU_H    2176u
 
 static void ey_copy_crop(const uint8_t *src, unsigned sw,
                          unsigned rx, unsigned ry, unsigned rw, unsigned rh,
@@ -257,7 +285,7 @@ static void ey_tag(uint8_t *rgb, unsigned w, unsigned h, bool right)
 
 static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
                    const uint8_t *src, unsigned sw, unsigned sh,
-                   int64_t frame_no)
+                   unsigned pic_w, int64_t frame_no)
 {
     unsigned rx, ry, rw, rh, pw, ph;
     bool content_right = right;
@@ -266,7 +294,12 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
     if (e->fault == VIVIAN_EYE_FAULT_SWAP && e->fault_left) {
         content_right = !right;
     }
-    if (!ey_region(e, content_right, sw, sh, &rx, &ry, &rw, &rh)) {
+    /*
+     * With the MR alpha carrier the eye split, the panel fit and the DPU
+     * unfold all work on the PICTURE half (pic_w wide); sw stays the row
+     * stride of the whole frame.
+     */
+    if (!ey_region(e, content_right, pic_w, sh, &rx, &ry, &rw, &rh)) {
         ey_skip(e, "region");
         return false;
     }
@@ -301,6 +334,51 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
     }
 
     /*
+     * The alpha half (stage B18d): the same region shifted by pic_w, through
+     * the same geometry, then out = graphics + (1 - alpha) * camera. Without a
+     * camera source the alpha is still split and checked but the picture is
+     * left alone, so frame-alpha=split on its own is a pure carrier test.
+     */
+    if (e->alpha == VIVIAN_EYE_ALPHA_SPLIT && e->mr) {
+        size_t need = (size_t)pw * ph * 3;
+        bool ok;
+
+        if (e->abuf_len < need) {
+            e->abuf = g_realloc(e->abuf, need);
+            e->abuf_len = need;
+        }
+        if (e->link == VIVIAN_EYE_LINK_DPU) {
+            ok = e->dfs ?
+                 vivian_eye_dfs_again(e->dfs, content_right, src, sw,
+                                      rx + pic_w, ry, rw, rh,
+                                      e->abuf, pw, ph) :
+                 e->unfold->run(e->unfold->opaque, content_right, src, sw, sh,
+                                rx + pic_w, ry, rw, rh, e->abuf, pw, ph);
+        } else {
+            ey_fit(e, src, sw, rx + pic_w, ry, rw, rh, e->abuf, pw, ph);
+            ok = true;
+        }
+        if (!ok) {
+            ey_skip(e, "alpha-unfold");
+            return false;
+        }
+        if (!vivian_eye_mr_blend(e->mr, right, e->clk_ns, dst, e->abuf,
+                                 pw, ph)) {
+            ey_skip(e, "mr-plane");
+            return false;
+        }
+    }
+
+    /*
+     * The screen-side stages (B18e). They run on the finished panel image,
+     * before the frame-number band: the band is a test marker of ours, and
+     * keeping it out of these stages is what lets the other tests read it.
+     */
+    if (e->screen) {
+        vivian_eye_screen_run(e->screen, dst, pw, ph);
+    }
+
+    /*
      * The frame number and the eye go into the pixels, with the same marker
      * the compositor draws (docs/b11-frame-interface.md section 3). The band
      * describes the PANEL (eyeL on the left panel even when the content was
@@ -328,6 +406,8 @@ static int ey_sink(void *opaque, const VivianFrameInfo *in, const uint8_t *rgb)
     VivianEyes *e = opaque;
     const uint8_t *src = rgb;
     unsigned sw = in->width, sh = in->height;
+    unsigned pic_w = in->width;     /* the picture half; the whole frame
+                                     * unless the MR alpha carrier is on */
     int64_t frame_no = in->frame_no;
     bool stale = false, swap = false;
     size_t need;
@@ -338,11 +418,38 @@ static int ey_sink(void *opaque, const VivianFrameInfo *in, const uint8_t *rgb)
     }
     e->n_in++;
     /*
+     * With the MR alpha carrier the frame must be splittable in two halves,
+     * and the nominal size is the doubled one (7104x3840 bypass, 8320x2176
+     * dpu). An odd width cannot be split, so that one IS refused; any other
+     * size is recorded once and let through, like the dpu geometry below.
+     */
+    if (e->alpha == VIVIAN_EYE_ALPHA_SPLIT) {
+        unsigned want_w = e->link == VIVIAN_EYE_LINK_DPU ?
+                          EY_MR_DPU_W : EY_MR_BYPASS_W;
+        unsigned want_h = e->link == VIVIAN_EYE_LINK_DPU ?
+                          EY_MR_DPU_H : EY_MR_BYPASS_H;
+
+        if (sw % 2) {
+            ey_skip(e, "alpha-odd");
+            return 0;
+        }
+        if (sw != want_w || sh != want_h) {
+            e->n_mrgeom++;
+            if (vivian_log_once(e->s->log, "eyes:mr-geom")) {
+                VLOG_X(e->s->log, VIVIAN_STREAM_FRAME, "mr-geom",
+                       "why=unexpected got=%ux%u want=%ux%u n=%" PRIu64,
+                       sw, sh, want_w, want_h, e->n_mrgeom);
+            }
+        }
+        pic_w = sw / 2;
+    }
+
+    /*
      * In dpu mode the plan's nominal input is EY_DPU_IN_W x EY_DPU_IN_H. A
      * different size is a fact worth recording, not a reason to refuse the
      * frame: the eye regions are still halves of whatever arrived.
      */
-    if (e->link == VIVIAN_EYE_LINK_DPU &&
+    if (e->link == VIVIAN_EYE_LINK_DPU && e->alpha == VIVIAN_EYE_ALPHA_OFF &&
         (sw != EY_DPU_IN_W || sh != EY_DPU_IN_H)) {
         e->n_geom++;
         if (vivian_log_once(e->s->log, "eyes:geom")) {
@@ -388,10 +495,33 @@ static int ey_sink(void *opaque, const VivianFrameInfo *in, const uint8_t *rgb)
            "frame=%" PRId64 " in=%" PRId64 " split=%s swap=%d stale=%d",
            frame_no, in->frame_no, ey_split_name(e->split), swap, stale);
 
-    if (ey_one(e, in, false, src, sw, sh, frame_no)) {
+    if (e->alpha == VIVIAN_EYE_ALPHA_SPLIT) {
+        pic_w = sw / 2;             /* src may be the stashed previous frame */
+    } else {
+        pic_w = sw;
+    }
+    /* the virtual clock: one interval per display frame (B18f) */
+    {
+        int64_t iv = e->mr_hz == 90 ? 11111111 : 13888889;
+
+        if (e->clk_ns < 0) {
+            e->clk_ns = frame_no >= 1 ? (frame_no - 1) * iv : 0;
+        } else if (e->clk_rebase || frame_no < 1 || frame_no <= e->clk_frame) {
+            e->clk_ns += iv;
+            if (e->clk_rebase) {
+                e->clk_rebase = false;
+            } else {
+                e->n_rebase++;      /* a frame-number restart or no number */
+            }
+        } else {
+            e->clk_ns += (frame_no - e->clk_frame) * iv;
+        }
+        e->clk_frame = frame_no;
+    }
+    if (ey_one(e, in, false, src, sw, sh, pic_w, frame_no)) {
         e->n_out++;
     }
-    if (ey_one(e, in, true, src, sw, sh, frame_no)) {
+    if (ey_one(e, in, true, src, sw, sh, pic_w, frame_no)) {
         e->n_out++;
     }
     if (e->fault_left) {
@@ -468,6 +598,63 @@ static void ey_hook(void *opaque, VivianHookCtx *ctx, const char *args)
             vivian_eye_dfs_status(e->dfs, buf, sizeof(buf));
             vivian_hook_reply(ctx, "ok %s", buf);
         }
+    } else if (g_str_equal(dup, "mr")) {
+        char buf[1024];
+
+        if (!e->mr) {
+            vivian_hook_reply(ctx, "ok mr=off alpha=%s",
+                              e->alpha == VIVIAN_EYE_ALPHA_SPLIT ?
+                              "split" : "off");
+        } else {
+            vivian_eye_mr_status(e->mr, buf, sizeof(buf));
+            vivian_hook_reply(ctx, "ok alpha=%s %s geom=%" PRIu64,
+                              e->alpha == VIVIAN_EYE_ALPHA_SPLIT ?
+                              "split" : "off", buf, e->n_mrgeom);
+        }
+    } else if (g_str_equal(dup, "clock")) {
+        vivian_hook_reply(ctx, "ok hz=%u interval=%d t=%" PRId64
+                          " frame=%" PRId64 " rebases=%" PRIu64
+                          " svcresets=%" PRIu64 " stalled=%s",
+                          e->mr_hz, e->mr_hz == 90 ? 11111111 : 13888889,
+                          e->clk_ns, e->clk_frame, e->n_rebase,
+                          e->n_svc_reset,
+                          vivian_eye_mr_stalled(e->mr) ? "on" : "off");
+    } else if (g_str_equal(dup, "hz")) {
+        if (!g_str_equal(rest, "72") && !g_str_equal(rest, "90")) {
+            vivian_hook_reply(ctx, "err arg");
+            return;
+        }
+        e->mr_hz = g_str_equal(rest, "90") ? 90 : 72;
+        e->clk_rebase = true;       /* the next frame is one NEW interval on */
+        VLOG_S(e->s->log, VIVIAN_STREAM_FRAME, "clock",
+               "hz=%u interval=%d t=%" PRId64, e->mr_hz,
+               e->mr_hz == 90 ? 11111111 : 13888889, e->clk_ns);
+        vivian_hook_reply(ctx, "ok");
+    } else if (g_str_equal(dup, "svc-reset")) {
+        /*
+         * The model's display service was reset (stage B18f). The display
+         * side forgets its clock, its stashed frame and the camera stall; the
+         * counters stay, because one run is one evidence table.
+         */
+        e->n_svc_reset++;
+        e->clk_ns = -1;
+        e->clk_frame = -1;
+        e->clk_rebase = false;
+        e->have_prev = false;
+        e->prev_frame_no = -1;
+        vivian_eye_mr_svc_reset(e->mr);
+        VLOG_S(e->s->log, VIVIAN_STREAM_FRAME, "svc-reset",
+               "n=%" PRIu64 " hz=%u", e->n_svc_reset, e->mr_hz);
+        vivian_hook_reply(ctx, "ok");
+    } else if (g_str_equal(dup, "screen")) {
+        char buf[512];
+
+        if (!e->screen) {
+            vivian_hook_reply(ctx, "ok screen=off");
+        } else {
+            vivian_eye_screen_status(e->screen, buf, sizeof(buf));
+            vivian_hook_reply(ctx, "ok %s", buf);
+        }
     } else if (g_str_equal(dup, "on") || g_str_equal(dup, "off")) {
         e->enabled = g_str_equal(dup, "on");
         vivian_hook_reply(ctx, "ok");
@@ -535,6 +722,8 @@ VivianEyes *vivian_eyes_new(VivianEPState *s)
 
     e->s = s;
     e->prev_frame_no = -1;
+    e->clk_ns = -1;
+    e->clk_frame = -1;
     return e;
 }
 
@@ -612,6 +801,70 @@ bool vivian_eyes_realize(VivianEyes *e, Error **errp)
                    "or 'dfs'");
         return false;
     }
+
+    /*
+     * The MR alpha carrier and the camera plane (stage B18d,
+     * docs/b18-mr-plan.md). Both default off, so a command line without them
+     * behaves exactly as B13/B16 did.
+     */
+    if (!c->frame_alpha || !c->frame_alpha[0] ||
+        g_str_equal(c->frame_alpha, "off")) {
+        e->alpha = VIVIAN_EYE_ALPHA_OFF;
+    } else if (g_str_equal(c->frame_alpha, "split")) {
+        e->alpha = VIVIAN_EYE_ALPHA_SPLIT;
+    } else {
+        error_setg(errp, "vivian-ep: frame-alpha must be 'off' or 'split'");
+        return false;
+    }
+    e->mr_hz = 72;
+    if (c->frame_mr_hz && c->frame_mr_hz[0]) {
+        if (g_str_equal(c->frame_mr_hz, "90")) {
+            e->mr_hz = 90;
+        } else if (!g_str_equal(c->frame_mr_hz, "72")) {
+            error_setg(errp, "vivian-ep: frame-mr-hz must be '72' or '90'");
+            return false;
+        }
+    }
+    if ((c->frame_mr_camera && c->frame_mr_camera[0] &&
+         !g_str_equal(c->frame_mr_camera, "off")) ||
+        (c->frame_mr_inject && c->frame_mr_inject[0] &&
+         !g_str_equal(c->frame_mr_inject, "off")) ||
+        (c->frame_mr_reproject && c->frame_mr_reproject[0] &&
+         !g_str_equal(c->frame_mr_reproject, "off")) ||
+        (c->frame_mr_stall && c->frame_mr_stall[0])) {
+        if (e->alpha != VIVIAN_EYE_ALPHA_SPLIT) {
+            error_setg(errp, "vivian-ep: frame-mr-camera / frame-mr-inject "
+                       "need frame-alpha=split");
+            return false;
+        }
+        e->mr = vivian_eye_mr_new(e->s, c->frame_mr_camera,
+                                  c->frame_mr_inject, c->frame_mr_reproject,
+                                  c->frame_mr_stall, errp);
+        if (!e->mr) {
+            return false;
+        }
+    }
+    {
+        const char *paths[VIVIAN_EYE_SCREEN_STAGES] = {
+            c->frame_screen_chroma, c->frame_screen_uniformity,
+            c->frame_screen_gamma, c->frame_screen_tonemap,
+            c->frame_screen_lut3d,
+        };
+        unsigned i;
+        bool any = false;
+
+        for (i = 0; i < VIVIAN_EYE_SCREEN_STAGES; i++) {
+            if (paths[i] && paths[i][0] && !g_str_equal(paths[i], "off")) {
+                any = true;
+            }
+        }
+        if (any) {
+            e->screen = vivian_eye_screen_new(e->s, paths, errp);
+            if (!e->screen) {
+                return false;
+            }
+        }
+    }
     if (!c->frame_eye_tag || g_str_equal(c->frame_eye_tag, "off")) {
         e->tag = false;
     } else if (g_str_equal(c->frame_eye_tag, "corner")) {
@@ -662,6 +915,10 @@ void vivian_eyes_reset(VivianEyes *e)
     e->fault_left = 0;
     e->have_prev = false;
     e->prev_frame_no = -1;
+    e->clk_ns = -1;
+    e->clk_frame = -1;
+    e->clk_rebase = false;
+    vivian_eye_mr_svc_reset(e->mr);
 }
 
 void vivian_eyes_free(VivianEyes *e)
@@ -670,6 +927,9 @@ void vivian_eyes_free(VivianEyes *e)
         return;
     }
     vivian_eye_dfs_free(e->dfs);
+    vivian_eye_mr_free(e->mr);
+    vivian_eye_screen_free(e->screen);
+    g_free(e->abuf);
     g_free(e->prev);
     g_free(e->out);
     g_free(e);

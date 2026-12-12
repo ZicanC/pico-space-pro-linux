@@ -12,6 +12,12 @@
  * Read-only by default except "imu", "pose" and "track-cmd", which send commands
  * to Vivian. Requires the stock kernel modules and a running Vivian.
  */
+/*
+ * Two more commands, for a QEMU model that is replaying a recording (kept out
+ * of the block above because userspace/pico-copro-patches rewrites it):
+ *   copro-cli sim-info                    what recording is loaded
+ *   copro-cli sim-step [n]                advance the simulation clock n frames
+ */
 #include "pico_copro.h"
 
 #include <errno.h>
@@ -199,6 +205,99 @@ static int cmd_track(uint32_t cmd, uint32_t a0, uint32_t a1)
     return e < 0;
 }
 
+/*
+ * The simulation clock of the QEMU model (NOT a stock interface: algo id
+ * 0x7f505301 on brpc_tracking_svr, see stages/stageB/docs/m4-replay.md and the
+ * simulator session's backend-replay.md). Without a recording loaded the model
+ * answers like any unknown algo id (op_res -22), which is what "no recording"
+ * looks like from here.
+ */
+/*
+ * Little-endian readers (the library's own are internal to src/). The sensor
+ * patch in userspace/pico-copro-patches adds rd32/rd64 of its own, so these
+ * carry their own names and both builds compile.
+ */
+static uint32_t sim_rd32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 |
+           (uint32_t)p[3] << 24;
+}
+
+static uint64_t sim_rd64(const uint8_t *p)
+{
+    return (uint64_t)sim_rd32(p) | (uint64_t)sim_rd32(p + 4) << 32;
+}
+
+#define SIM_ALGO_ID     0x7f505301u
+#define SIM_CMD_INFO    0x5301u
+#define SIM_CMD_STEP    0x5302u
+
+static const char *sim_status_name(uint32_t s)
+{
+    switch (s) {
+    case 0: return "ok";
+    case 1: return "end";
+    case 2: return "no-recording";
+    case 3: return "not-frame";
+    default: return "?";
+    }
+}
+
+static int cmd_sim(uint32_t cmd, uint32_t frames)
+{
+    struct pc_tracking t;
+    int e = pc_tracking_open(&t, SIM_ALGO_ID, 10000);
+    if (e < 0) {
+        fprintf(stderr, "connect: %s\n", strerror(-e));
+        return 1;
+    }
+    uint8_t pl[112] = {0};
+    uint32_t got = 0;
+    struct pc_rpc_reply rp;
+
+    e = pc_tracking_cmd_raw(&t, cmd, cmd == SIM_CMD_STEP ? frames : 0, 0, &rp,
+                            pl, sizeof pl, &got);
+    pc_tracking_close(&t);
+    if (e < 0) {
+        fprintf(stderr, "sim cmd 0x%x: %s\n", cmd, strerror(-e));
+        return 1;
+    }
+    if (rp.op_res == -22 || got == 0) {
+        printf("simulation clock: not answered (op_res=%d, %u payload bytes) - "
+               "either no recording is loaded or this is not the QEMU model\n",
+               rp.op_res, got);
+        return 1;
+    }
+    uint32_t status = sim_rd32(pl + 0);
+    if (cmd == SIM_CMD_INFO) {
+        if (got < 88) {
+            fprintf(stderr, "short INFO reply: %u bytes\n", got);
+            return 1;
+        }
+        printf("status=%u (%s) advance=%s interval=%" PRIu64 " ns frames=%" PRIu64
+               " duration=%" PRIu64 " ns frame=%" PRIu64 " sim_time=%" PRId64 " ns\n",
+               status, sim_status_name(status),
+               sim_rd32(pl + 4) ? "realtime" : "frame",
+               sim_rd64(pl + 8), sim_rd64(pl + 16), sim_rd64(pl + 24),
+               sim_rd64(pl + 32), (int64_t)sim_rd64(pl + 40));
+        printf("inputs_sha256=");
+        for (int i = 0; i < 32; i++)
+            printf("%02x", pl[56 + i]);
+        printf("\n");
+        return 0;
+    }
+    if (got < 32) {
+        fprintf(stderr, "short STEP reply: %u bytes\n", got);
+        return 1;
+    }
+    printf("status=%u (%s) ipd_um=%u frame=%" PRIu64 " sim_time=%" PRId64
+           " ns vivian_ts=%" PRId64 "\n",
+           status, sim_status_name(status), sim_rd32(pl + 4),
+           sim_rd64(pl + 8), (int64_t)sim_rd64(pl + 16),
+           (int64_t)sim_rd64(pl + 24));
+    return status == 0 || status == 1 ? 0 : 1;
+}
+
 static void usage(void)
 {
     fputs("usage: copro-cli domains | lookup <svc> | lq-info <q> | lq-dump <q> [n] |\n"
@@ -230,6 +329,10 @@ int main(int argc, char **argv)
         return cmd_track((uint32_t)strtoul(argv[2], NULL, 0),
                          argc > 3 ? (uint32_t)strtoul(argv[3], NULL, 0) : 0,
                          argc > 4 ? (uint32_t)strtoul(argv[4], NULL, 0) : 0);
+    if (!strcmp(c, "sim-info"))
+        return cmd_sim(SIM_CMD_INFO, 0);
+    if (!strcmp(c, "sim-step"))
+        return cmd_sim(SIM_CMD_STEP, argc > 2 ? (uint32_t)atoi(argv[2]) : 1);
     usage();
     return 2;
 }

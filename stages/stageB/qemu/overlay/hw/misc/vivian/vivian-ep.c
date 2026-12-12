@@ -41,6 +41,7 @@
 #include "vivian-tsync.h"
 #include "vivian-eyes.h"
 #include "vivian-svc-display.h"
+#include "vivian-replay.h"
 #include "vivian-frame.h"
 #include "vivian-hdma.h"
 
@@ -731,6 +732,7 @@ static void vivian_ep_reset_hold(Object *obj, ResetType type)
     vivian_frame_reset(s->frame);
     vivian_eyes_reset(s->eyes);
     vivian_display_reset(s->display);
+    vivian_replay_reset(s->replay);
     vivian_hooks_reset(s->hooks);
 }
 
@@ -907,6 +909,7 @@ static void vivian_ep_realize(PCIDevice *pdev, Error **errp)
         !vivian_frame_realize(s->frame, errp) ||
         !vivian_display_realize(s->display, errp) ||
         !vivian_eyes_realize(s->eyes, errp) ||
+        !vivian_replay_realize(s->replay, errp) ||
         !vivian_hooks_realize(s->hooks, errp)) {
         goto fail;
     }
@@ -943,6 +946,7 @@ static void vivian_ep_instance_init(Object *obj)
     s->frame = vivian_frame_new(s);
     s->eyes = vivian_eyes_new(s);
     s->display = vivian_display_new(s);
+    s->replay = vivian_replay_new(s);
 }
 
 static void vivian_ep_instance_finalize(Object *obj)
@@ -950,6 +954,7 @@ static void vivian_ep_instance_finalize(Object *obj)
     VivianEPState *s = VIVIAN_EP(obj);
 
     /* reverse creation order; every _free handles a never-realized module */
+    vivian_replay_free(s->replay);
     vivian_display_free(s->display);
     vivian_eyes_free(s->eyes);
     vivian_frame_free(s->frame);
@@ -1052,6 +1057,25 @@ static const Property vivian_ep_properties[] = {
                        cfg.frame_eye_dfs_row),
     DEFINE_PROP_STRING("frame-eye-dfs-invalid", VivianEPState,
                        cfg.frame_eye_dfs_invalid),
+    /* stage B18: MR passthrough (docs/b18-mr-plan.md) */
+    DEFINE_PROP_STRING("frame-alpha", VivianEPState, cfg.frame_alpha),
+    DEFINE_PROP_STRING("frame-mr-camera", VivianEPState, cfg.frame_mr_camera),
+    DEFINE_PROP_STRING("frame-mr-inject", VivianEPState, cfg.frame_mr_inject),
+    DEFINE_PROP_STRING("frame-mr-reproject", VivianEPState,
+                       cfg.frame_mr_reproject),
+    DEFINE_PROP_STRING("frame-mr-hz", VivianEPState, cfg.frame_mr_hz),
+    DEFINE_PROP_STRING("frame-mr-stall", VivianEPState, cfg.frame_mr_stall),
+    DEFINE_PROP_STRING("sim-replay", VivianEPState, cfg.sim_replay),
+    DEFINE_PROP_STRING("frame-screen-chroma", VivianEPState,
+                       cfg.frame_screen_chroma),
+    DEFINE_PROP_STRING("frame-screen-uniformity", VivianEPState,
+                       cfg.frame_screen_uniformity),
+    DEFINE_PROP_STRING("frame-screen-gamma", VivianEPState,
+                       cfg.frame_screen_gamma),
+    DEFINE_PROP_STRING("frame-screen-tonemap", VivianEPState,
+                       cfg.frame_screen_tonemap),
+    DEFINE_PROP_STRING("frame-screen-lut3d", VivianEPState,
+                       cfg.frame_screen_lut3d),
     DEFINE_PROP_STRING("frame-gate", VivianEPState, cfg.frame_gate),
     DEFINE_PROP_STRING("frame-inject", VivianEPState, cfg.frame_inject),
     /* stage B12: display control service (docs/b12-display-rpc.md) */

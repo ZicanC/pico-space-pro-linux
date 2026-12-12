@@ -66,7 +66,13 @@
 #define VIVIAN_FRAME_MARK_MAGIC     0x5a
 #define VIVIAN_FRAME_MARK_VERSION   1
 #define VIVIAN_FRAME_MARK_CELL_DEF  8
-#define VIVIAN_FRAME_MAX_DIM        8192
+/*
+ * Raised from 8192 to 16384 in stage B18: the MR link frame carries the alpha
+ * map beside the picture, so the dpu-mode frame is 8320 px wide
+ * (docs/b18-mr-plan.md "对接约定"). Only a size ABOVE the old cap behaves
+ * differently; everything that was accepted before still is.
+ */
+#define VIVIAN_FRAME_MAX_DIM        16384
 
 typedef enum VivianFrameKind {
     VIVIAN_FRAME_IN = 0,        /* what the AP handed to the adapter */
@@ -147,6 +153,9 @@ int vivian_frame_mark_decode(const uint8_t *rgb, unsigned w, unsigned h,
                              VivianFrameKind *kind, uint32_t *frame_no,
                              uint8_t *flags, const char **why);
 /* Draws the band into canonical RGB rows (used by the model's test pattern). */
+uint8_t *vivian_frame_ppm_read(const char *path, unsigned *wp, unsigned *hp,
+                               const char **why);
+
 void vivian_frame_mark_draw(uint8_t *rgb, unsigned w, unsigned h,
                             unsigned cell, bool bottom, VivianFrameKind kind,
                             uint32_t frame_no, uint8_t flags);

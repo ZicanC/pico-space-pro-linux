@@ -122,9 +122,22 @@ typedef struct VivianConfig {
     char *frame_eye_fit;         /* "crop" (default) or "nearest" */
     char *frame_eye_tag;         /* "off" (default) or "corner" */
     char *frame_eye_link;        /* "bypass" (default) or "dpu" (B16) */
-    char *frame_eye_unfold;
+    char *frame_eye_unfold;      /* "passthrough" (default); "dfs" = B16 */
     char *frame_eye_dfs_row;        /* top | bottom (B16) */
-    char *frame_eye_dfs_invalid;    /* preset | refuse | hold (B16) */      /* "passthrough" (default); "dfs" = B16 */
+    char *frame_eye_dfs_invalid;    /* preset | refuse | hold (B16) */
+    char *frame_alpha;              /* off | split (B18d) */
+    char *frame_mr_camera;          /* off | rgb:R/G/B | file:<ppm>
+                                     * | dir:<recording> (B18d, B18c) */
+    char *frame_mr_inject;          /* off | alpha-invert | cam-stale */
+    char *frame_mr_reproject;       /* off | homography (B18c) */
+    char *frame_mr_hz;              /* 72 (default) | 90 (B18c, B18f) */
+    char *frame_mr_stall;           /* B18f: display frames, "" = 3, 0 = off */
+    char *sim_replay;               /* M4: host path of a replay.bin, "" off */
+    char *frame_screen_chroma;      /* B18e: a table file, or off (default) */
+    char *frame_screen_uniformity;
+    char *frame_screen_gamma;
+    char *frame_screen_tonemap;
+    char *frame_screen_lut3d;
     char *frame_gate;            /* "off" (default) or "display" (B12) */
     char *frame_inject;          /* "off" (default), "drop:<N>" or "replay:<N>" (B14) */
     /* stage B12 (docs/b12-display-rpc.md) */
@@ -196,6 +209,7 @@ struct VivianEPState {
     VivianFrame *frame;
     VivianEyes *eyes;
     VivianDisplay *display;
+    VivianReplay *replay;
 
     /* --- private to vivian-ep.c: use the accessors below --- */
     VivianLinkState link;

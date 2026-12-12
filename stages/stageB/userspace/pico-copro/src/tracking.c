@@ -74,9 +74,11 @@ void pc_tracking_close(struct pc_tracking *t)
     }
 }
 
-static int trk_call(struct pc_tracking *t, void *req, uint32_t len, struct pc_rpc_reply *reply)
+static int trk_call_raw(struct pc_tracking *t, void *req, uint32_t len,
+                        struct pc_rpc_reply *reply, void *payload, uint32_t cap,
+                        uint32_t *got)
 {
-    uint8_t rsp[64] = {0};
+    uint8_t rsp[256] = {0};
     struct literpc_invoke_params p = { .in = req, .in_len = len, .out = rsp, .out_len = sizeof rsp };
     int r = literpc_send_timeout(t->rpc, &p, TRK_DEFAULT_TIMEOUT);
     if (r < 0)
@@ -95,11 +97,36 @@ static int trk_call(struct pc_tracking *t, void *req, uint32_t len, struct pc_rp
     t->last_op_res = rp.op_res;
     if (reply)
         *reply = rp;
+    /* Anything after the 24-byte reply head, for services that answer with a
+     * structure (the simulation clock of the QEMU model, for one). */
+    if (payload && cap) {
+        uint32_t n = p.out_len > 24 ? p.out_len - 24 : 0;
+
+        if (n > cap)
+            n = cap;
+        memcpy(payload, rsp + 24, n);
+        if (got)
+            *got = n;
+    } else if (got) {
+        *got = 0;
+    }
     return 0;
+}
+
+static int trk_call(struct pc_tracking *t, void *req, uint32_t len, struct pc_rpc_reply *reply)
+{
+    return trk_call_raw(t, req, len, reply, NULL, 0, NULL);
 }
 
 int pc_tracking_cmd(struct pc_tracking *t, uint32_t cmd, uint32_t arg0, uint32_t arg1,
                     struct pc_rpc_reply *reply)
+{
+    return pc_tracking_cmd_raw(t, cmd, arg0, arg1, reply, NULL, 0, NULL);
+}
+
+int pc_tracking_cmd_raw(struct pc_tracking *t, uint32_t cmd, uint32_t arg0, uint32_t arg1,
+                        struct pc_rpc_reply *reply, void *payload, uint32_t cap,
+                        uint32_t *got)
 {
     if (!t || !t->rpc)
         return -EINVAL;
@@ -107,7 +134,7 @@ int pc_tracking_cmd(struct pc_tracking *t, uint32_t cmd, uint32_t arg0, uint32_t
     pc_rpc_head_fill(req, TRK_CTRL_LEN, t->algo_id, cmd);
     pc_put_le32(req + 0x10, arg0);
     pc_put_le32(req + 0x14, arg1);
-    return trk_call(t, req, sizeof req, reply);
+    return trk_call_raw(t, req, sizeof req, reply, payload, cap, got);
 }
 
 int pc_tracking_create_channel(struct pc_tracking *t, const struct pc_data_channel *ch)

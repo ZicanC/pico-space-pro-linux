@@ -30,7 +30,8 @@ tests=(skel:qtest-skel.py iatu:qtest-vivian-iatu.py mbox:qtest-vivian-mbox.py
        lq:qtest-vivian-lq.py "virtio-ring:qtest-vivian-virtio.py --kick=ring"
        "virtio-hook:qtest-vivian-virtio.py --kick=hook" selfdma:qtest-vivian-selfdma.py
        sensor:qtest-vivian-sensor.py tsync:qtest-vivian-tsync.py hdma:qtest-vivian-hdma.py
-       pose:qtest-vivian-pose.py frame:qtest-vivian-frame.py eyes:qtest-vivian-eyes.py vst:qtest-vivian-display.py)
+       pose:qtest-vivian-pose.py frame:qtest-vivian-frame.py eyes:qtest-vivian-eyes.py vst:qtest-vivian-display.py
+       replay:qtest-vivian-replay.py camsim:qtest-vivian-camsim.py)
 
 {
   echo "# run-all.sh $PFX  $(date -u +%FT%TZ)  volume $VOL"
@@ -54,12 +55,15 @@ for t in "${tests[@]}"; do
   while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 2; done
 done
 bash "$HERE/svc-unit/run.sh" > "$L/$PFX-svcunit.log" 2>&1; echo "rc=$?" >> "$L/$PFX-svcunit.log"
+# the vendored simulator headers must still match simulator/backend (M4 replay)
+bash "$S/scripts/replay-vendor.sh" check > "$L/$PFX-replay-vendor.log" 2>&1
+echo "rc=$?" >> "$L/$PFX-replay-vendor.log"
 python3 "$HERE/tools-selftest/selftest.py" > "$L/$PFX-tools-selftest.log" 2>&1
 echo "rc=$?" >> "$L/$PFX-tools-selftest.log"
 wait
 
 fail=0
-for t in "${tests[@]}" svcunit: tools-selftest:; do
+for t in "${tests[@]}" svcunit: tools-selftest: replay-vendor:; do
   name=${t%%:*}
   log=$L/$PFX-$name.log
   verdict=$(grep -E -a ': (PASS|FAIL)$|checks passed|checks, [0-9]+ failed|^# [0-9]+ checks|PASS|FAIL' "$log" | tail -n 2 | tr '\n' ' ')

@@ -26,6 +26,7 @@
 #include "vivian-literpc.h"
 #include "vivian-lq.h"
 #include "vivian-svc-tracking.h"
+#include "vivian-replay.h"
 
 #define MOD "vivian-svc-tracking"
 
@@ -49,6 +50,8 @@ struct VivianTracking {
     uint32_t mode, travel;      /* START +0x10 / +0x14 */
     GHashTable *props;          /* setPropertyData key -> value (dec=a) */
     GHashTable *params;         /* setAlgorithmParameters key -> value */
+    bool algo_started[16];      /* START per algorithm id & 15 (M4) */
+    bool hand_dofae;            /* hand algorithm command 0x9002 (M4) */
 };
 
 /* String field at [off, off+max) of the request, cut at NUL / request end. */
@@ -138,6 +141,36 @@ static int trk_serve(void *opaque, const VivianLrpcReq *req, uint8_t *reply,
     algo = ldl_le_p(p + 8);
     cmd = ldl_le_p(p + 12);
 
+    /*
+     * The simulation-clock commands of the recording replay (M4). NOT a
+     * vendor interface: they borrow this framing under an algorithm id no
+     * vendor service uses, so without a recording the model answers them
+     * like any other unknown id (opRes -22) and a real device does as it
+     * likes. simulator/docs/backend-replay.md section 4.
+     */
+    if (algo == VIVIAN_REPLAY_ALGO_ID &&
+        vivian_replay_loaded(t->s->replay)) {
+        uint8_t pl[VIVIAN_REPLAY_MAX_REPLY];
+        int len = vivian_replay_command(t->s->replay, cmd,
+                                        n >= 0x18 ? ldl_le_p(p + 0x10) : 0,
+                                        n >= 0x18 ? ldl_le_p(p + 0x14) : 0,
+                                        p + 0x18, n >= 0x18 ? n - 0x18 : 0,
+                                        pl);
+
+        if (len > 0 && (size_t)(TRK_REPLY_LEN + len) <= cap) {
+            memcpy(reply + TRK_REPLY_LEN, pl, (size_t)len);
+        } else {
+            len = 0;
+        }
+        stl_le_p(reply + 0, VIVIAN_TRK_MAGIC);
+        stl_le_p(reply + 4, TRK_REPLY_LEN + (uint32_t)len);
+        stl_le_p(reply + 8, algo);
+        stl_le_p(reply + 12, cmd);
+        stl_le_p(reply + 16, 0);
+        stl_le_p(reply + 20, 0);
+        return TRK_REPLY_LEN + len;
+    }
+
     switch (cmd) {
     case VIVIAN_TRK_CREATE_CHANNEL: {
         char name[TRK_CDC_NAME_LEN + 1] = "";
@@ -151,9 +184,18 @@ static int trk_serve(void *opaque, const VivianLrpcReq *req, uint8_t *reply,
         }
         memcpy(name, p + TRK_CDC_NAME, TRK_CDC_NAME_LEN);
         ename = trk_esc(name);
+        /*
+         * The request's own element-size field has never been decoded, so the
+         * model uses 0x100 for everything but the SLAM queue. While a
+         * recording is loaded the replayed elements need more than that, and
+         * vivian_replay_queue_esz() supplies the (experimental) widths; with
+         * no recording the geometry is exactly as before.
+         */
         r = vivian_lq_create(lq, name,
-                             strcmp(name, TRK_SLAM_QUEUE) ? TRK_QUEUE_ESZ
-                                                          : VIVIAN_LQ_SLAM_ESZ,
+                             vivian_replay_queue_esz(
+                                 t->s->replay, name,
+                                 strcmp(name, TRK_SLAM_QUEUE)
+                                     ? TRK_QUEUE_ESZ : VIVIAN_LQ_SLAM_ESZ),
                              TRK_QUEUE_ECNT);
         g_string_append_printf(f, " op=create-data-channel type=0x%x name=%s "
                                "chan=0x%x", trk_word(p, n, TRK_CDC_TYPE),
@@ -169,13 +211,25 @@ static int trk_serve(void *opaque, const VivianLrpcReq *req, uint8_t *reply,
         t->mode = trk_word(p, n, 0x10);
         t->travel = trk_word(p, n, 0x14);
         t->started = true;
+        t->algo_started[algo & 15] = true;
         g_string_append_printf(f, " op=start mode=0x%x travel=0x%x", t->mode,
                                t->travel);
         vivian_lq_set_tracking(lq, true);
+        /*
+         * The controller buttons travel in a queue of the simulator's own
+         * (SimCtrlInput, not a vendor format): copro-sim creates it when the
+         * controller service starts, so the model does the same - but only
+         * while a recording is loaded, so nothing new appears by default.
+         */
+        if (algo == VIVIAN_TRK_ALGO_CTRL &&
+            vivian_replay_loaded(t->s->replay)) {
+            vivian_lq_create(lq, "SimCtrlInput", 0x40, 32);
+        }
         break;
     case VIVIAN_TRK_STOP:
     case VIVIAN_TRK_DEINIT:
         t->started = false;
+        t->algo_started[algo & 15] = false;
         g_string_append_printf(f, " op=%s p0=0x%x p1=0x%x",
                                cmd == VIVIAN_TRK_STOP ? "stop" : "deinit",
                                trk_word(p, n, 0x10), trk_word(p, n, 0x14));
@@ -192,10 +246,19 @@ static int trk_serve(void *opaque, const VivianLrpcReq *req, uint8_t *reply,
         /* a: key +0x18 (64) / value +0x58 (<= 63 + NUL);
          * b: key +0x10 (64) / value +0x50 (72): choice, spec 12 gives no b */
         g_string_append(f, " op=set-algo-param");
+        /* fall through to the key/value decodings */
         trk_kv(t, t->params, stream, cmd, p, n, f, 0x18, 64, 0x58, 64,
                0x10, 64, 0x50, 72);
         break;
     default:
+        if (algo == VIVIAN_TRK_ALGO_HAND &&
+            (cmd == VIVIAN_TRK_HAND_DOFAE_ON ||
+             cmd == VIVIAN_TRK_HAND_DOFAE_OFF)) {
+            t->hand_dofae = cmd == VIVIAN_TRK_HAND_DOFAE_ON;
+            g_string_append_printf(f, " op=hand-dofae on=%d",
+                                   t->hand_dofae ? 1 : 0);
+            break;
+        }
         g_string_append(f, " op=unhandled");
         opres = TRK_EINVAL;
         break;
@@ -244,6 +307,8 @@ void vivian_trk_reset(VivianTracking *t)
 {
     t->started = false;
     t->mode = t->travel = 0;
+    memset(t->algo_started, 0, sizeof(t->algo_started));
+    t->hand_dofae = false;
     g_hash_table_remove_all(t->props);
     g_hash_table_remove_all(t->params);
 }
@@ -261,6 +326,16 @@ void vivian_trk_free(VivianTracking *t)
 bool vivian_trk_started(VivianTracking *t)
 {
     return t->started;
+}
+
+bool vivian_trk_algo_started(VivianTracking *t, uint32_t algo)
+{
+    return t && t->algo_started[algo & 15];
+}
+
+bool vivian_trk_hand_dofae(VivianTracking *t)
+{
+    return t && t->hand_dofae;
 }
 
 const char *vivian_trk_property(VivianTracking *t, const char *key)

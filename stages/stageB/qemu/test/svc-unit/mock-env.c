@@ -13,6 +13,7 @@
 #include "vivian-hooks.h"
 #include "vivian-vspace.h"
 #include "vivian-rpmsg.h"
+#include "vivian-replay.h"
 #include "vivian-ipc.h"
 #include "vivian-literpc.h"
 #include "vivian-lq.h"
@@ -869,4 +870,39 @@ const char *svcu_log_last(const char *substr)
         }
     }
     return buf;
+}
+
+/*
+ * M4 replay: the tracking service asks the replay state for a queue's element
+ * and the sensor service hands it recorded events. The unit harness builds no
+ * replay state (there is no recording in these tests), so the stub answers
+ * "nothing loaded": queues keep their default widths and no event is written.
+ * The replay path itself is checked in qemu/test/qtest-vivian-replay.py.
+ */
+uint32_t vivian_replay_queue_esz(VivianReplay *rp, const char *name,
+                                 uint32_t dflt)
+{
+    (void)rp;
+    (void)name;
+    return dflt;
+}
+
+bool vivian_replay_loaded(VivianReplay *rp)
+{
+    (void)rp;
+    return false;                       /* no recording in the unit harness */
+}
+
+int vivian_replay_command(VivianReplay *rp, uint32_t cmd, uint32_t arg0,
+                          uint32_t arg1, const uint8_t *payload, size_t n,
+                          uint8_t *out)
+{
+    (void)rp;
+    (void)cmd;
+    (void)arg0;
+    (void)arg1;
+    (void)payload;
+    (void)n;
+    (void)out;
+    return -1;                          /* not one of ours: unknown algo id */
 }

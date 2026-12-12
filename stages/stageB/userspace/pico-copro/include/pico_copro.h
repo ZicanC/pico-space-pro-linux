@@ -91,6 +91,12 @@ void pc_tracking_close(struct pc_tracking *t);
 /* Raw 24-byte control command (START/STOP/DEINIT/...). */
 int pc_tracking_cmd(struct pc_tracking *t, uint32_t cmd, uint32_t arg0, uint32_t arg1,
                     struct pc_rpc_reply *reply);
+/* Same, but also copies up to `cap` bytes of the reply after the 24-byte head
+ * into `payload` (*got = how many). For services that answer with a structure;
+ * the stock tracking commands answer with the head alone. */
+int pc_tracking_cmd_raw(struct pc_tracking *t, uint32_t cmd, uint32_t arg0, uint32_t arg1,
+                        struct pc_rpc_reply *reply, void *payload, uint32_t cap,
+                        uint32_t *got);
 int pc_tracking_create_channel(struct pc_tracking *t, const struct pc_data_channel *ch);
 int pc_tracking_set_property(struct pc_tracking *t, const char *key, const char *value);
 int pc_tracking_set_algo_params(struct pc_tracking *t, const char *key, const char *value);

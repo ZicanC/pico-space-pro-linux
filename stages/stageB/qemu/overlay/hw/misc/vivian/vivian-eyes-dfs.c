@@ -85,6 +85,9 @@ struct VivianEyeDfs {
     VivianEyeDfsRow row;
     VivianEyeDfsInvalid invalid;
     DfsZones prev[2];               /* per eye, for invalid=hold */
+    DfsZones used[2];               /* per eye, what the last frame unfolded
+                                     * with - the alpha half of an MR frame
+                                     * reuses exactly this (stage B18d) */
     uint64_t n_frame, n_preset, n_hold, n_refuse;
     uint64_t n_redundancy;
 };
@@ -393,7 +396,28 @@ static bool dfs_run(void *opaque, bool right,
            ((uint32_t)elem[DFS_I_CRC_HI] << 16) | elem[DFS_I_CRC_LO],
            dfs_meta_crc(elem));
 
+    d->used[right ? 1 : 0] = z;
     dfs_unfold_zones(&z, src, sw, rx, ry, dst, pw, ph);
+    return true;
+}
+
+/*
+ * The alpha half of an MR link frame (docs/b18-mr-plan.md): no metadata row of
+ * its own, so it is unfolded with the zones this eye's last successful decode
+ * used. Fails when there has been no such decode.
+ */
+bool vivian_eye_dfs_again(VivianEyeDfs *d, bool right, const uint8_t *src,
+                          unsigned sw, unsigned rx, unsigned ry,
+                          unsigned rw, unsigned rh,
+                          uint8_t *dst, unsigned pw, unsigned ph)
+{
+    const DfsZones *z = &d->used[right ? 1 : 0];
+
+    (void)rw; (void)rh;
+    if (!z->valid) {
+        return false;
+    }
+    dfs_unfold_zones(z, src, sw, rx, ry, dst, pw, ph);
     return true;
 }
 

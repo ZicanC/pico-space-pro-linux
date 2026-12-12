@@ -456,6 +456,16 @@ static void vst_hook(void *opaque, VivianHookCtx *ctx, const char *args)
     }
 }
 
+void vivian_display_camera_abnormal(VivianDisplay *d)
+{
+    if (!d || !d->enabled || d->state == VIVIAN_VST_FAULT) {
+        return;
+    }
+    timer_del(d->ready_timer);
+    vst_set_state(d, VIVIAN_VST_FAULT, "abnormal");
+    vst_report(d, "VST_CAMERA_ABNORMAL");
+}
+
 /* ------------------------------------------------------------ lifecycle */
 
 VivianDisplay *vivian_display_new(VivianEPState *s)

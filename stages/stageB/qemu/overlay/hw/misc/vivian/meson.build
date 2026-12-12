@@ -36,7 +36,11 @@ vivian_ss.add(files(
   'vivian-frame.c',
   'vivian-eyes.c',
   'vivian-eyes-dfs.c',
+  'vivian-eyes-mr.c',
+  'vivian-eyes-cam.c',
+  'vivian-eyes-screen.c',
   'vivian-svc-display.c',
+  'vivian-replay.c',
 ))
 
 system_ss.add_all(when: 'CONFIG_VIVIAN_EP', if_true: vivian_ss)

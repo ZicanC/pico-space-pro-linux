@@ -66,4 +66,16 @@ void vivian_sns_free(VivianSensor *sn);
 /* Number of open clients (both channel kinds). */
 unsigned vivian_sns_clients(VivianSensor *sn);
 
+/*
+ * M4 replay: one event of type `type` (1 accelerometer, 2 gyroscope) with the
+ * given Vivian timestamp, three values and temperature, in the same element
+ * layout the synthetic events use (+0x08 type, +0x10 timestamp, +0x18 three
+ * floats, +0x24 temperature, +0x30 the per-type sequence). The sequence
+ * counts from 0 here, as copro-sim's ring does, not from 1 like the model's
+ * own synthetic events - see docs/m4-replay.md. Returns 1, 0 (the AP has
+ * not enabled this type, so nothing is written), -ENOENT or -EIO.
+ */
+int vivian_sns_replay_event(VivianSensor *sn, unsigned type, uint64_t ts,
+                            const float v[3], float temp);
+
 #endif /* HW_MISC_VIVIAN_SVC_SENSOR_H */

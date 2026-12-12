@@ -987,3 +987,40 @@ void vivian_sns_free(VivianSensor *sn)
     }
     g_free(sn);
 }
+
+/*
+ * M4 replay: one recorded event, same slot layout as the synthetic ones. The
+ * per-type sequence counts from 0 (copro-sim's ring), while the synthetic
+ * path keeps its n + 1; docs/m4-replay.md says so and why. Nothing is
+ * written for a type the AP has not enabled, as with any event here.
+ */
+int vivian_sns_replay_event(VivianSensor *sn, unsigned type, uint64_t ts,
+                            const float v[3], float temp)
+{
+    int q = sns_queue_of(type);
+    uint32_t esz = sns_qesz(q);
+    g_autofree uint8_t *e = NULL;
+    unsigned i;
+    int r;
+
+    if (!sn || type >= VIVIAN_SNS_NTYPES || !sns_enabled(sn, type) ||
+        !sn->q_ready[q]) {
+        return 0;
+    }
+    e = g_malloc0(esz);
+    stl_le_p(e + 0x00, 1);
+    stl_le_p(e + 0x08, type);
+    stq_le_p(e + 0x10, ts);
+    for (i = 0; i < 3; i++) {
+        sns_f32(e + 0x18 + 4 * i, v[i]);
+    }
+    sns_f32(e + 0x24, temp);
+    stq_le_p(e + 0x30, sn->ty[type].n);
+    r = vivian_lq_put(sn->s->lq, sns_qname(q), e, esz, 1, NULL);
+    if (r < 0) {
+        return r == -ENOENT ? -ENOENT : -EIO;
+    }
+    sn->ty[type].n++;
+    sn->ty[type].ts = ts;
+    return 1;
+}

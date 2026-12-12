@@ -123,6 +123,33 @@ typedef enum {
 
 typedef struct VivianEyeDfs VivianEyeDfs;
 
+/*
+ * The MR stage (stage B18d, docs/b18-mr-plan.md). The link frame is twice as
+ * wide: the left half is the premultiplied picture, the right half the alpha
+ * map. EXPERIMENTAL CONVENTION, no stock evidence.
+ */
+typedef enum {
+    VIVIAN_EYE_ALPHA_OFF,           /* one-half frame, no alpha (B13/B16) */
+    VIVIAN_EYE_ALPHA_SPLIT,         /* double-wide frame: picture | alpha */
+} VivianEyeAlpha;
+
+typedef enum {
+    VIVIAN_EYE_MR_INJECT_OFF,
+    VIVIAN_EYE_MR_INJECT_ALPHA_INVERT,
+    VIVIAN_EYE_MR_INJECT_CAM_STALE,     /* B18c: an older camera frame */
+    VIVIAN_EYE_MR_INJECT_NO_RECOVER,    /* B18f: the stall never clears */
+} VivianEyeMrInject;
+
+typedef struct VivianEyeMr VivianEyeMr;
+
+/* The camera path (stage B18c), docs/b18-mr-model.md section 2. */
+typedef enum {
+    VIVIAN_EYE_CAM_REPROJECT_OFF,       /* scale the camera frame to the panel */
+    VIVIAN_EYE_CAM_REPROJECT_HOMOGRAPHY,/* one plane at frame-mr-plane metres */
+} VivianEyeCamReproject;
+
+typedef struct VivianEyeCam VivianEyeCam;
+
 typedef struct VivianEyeUnfoldOps {
     const char *name;
     bool (*run)(void *opaque, bool right,
@@ -150,6 +177,61 @@ void vivian_eye_dfs_free(VivianEyeDfs *d);
 void vivian_eye_dfs_ops(VivianEyeDfs *d, VivianEyeUnfoldOps *ops);
 int vivian_eye_dfs_status(VivianEyeDfs *d, char *buf, size_t len);
 const char *vivian_eye_dfs_row_name(VivianEyeDfsRow v);
+/* Unfold another region of the same frame with the zones the last successful
+ * decode of this eye used - the alpha half carries no metadata row. */
+bool vivian_eye_dfs_again(VivianEyeDfs *d, bool right, const uint8_t *src,
+                          unsigned sw, unsigned rx, unsigned ry,
+                          unsigned rw, unsigned rh,
+                          uint8_t *dst, unsigned pw, unsigned ph);
+
+VivianEyeMr *vivian_eye_mr_new(VivianEPState *s, const char *camera,
+                               const char *inject, const char *reproject,
+                               const char *stall, Error **errp);
+/* stage B18f: the MR stage forwards these to the camera path */
+void vivian_eye_mr_svc_reset(VivianEyeMr *m);
+bool vivian_eye_mr_stalled(VivianEyeMr *m);
+void vivian_eye_mr_free(VivianEyeMr *m);
+bool vivian_eye_mr_plane(VivianEyeMr *m, bool right, int64_t display,
+                         unsigned pw, unsigned ph, const uint8_t **out);
+bool vivian_eye_mr_blend(VivianEyeMr *m, bool right, int64_t display,
+                         uint8_t *dst, const uint8_t *alpha,
+                         unsigned pw, unsigned ph);
+
+/*
+ * The screen-side stages (stage B18e, docs/b18-mr-model.md section 3): five
+ * stages in a fixed order, each switched on only by naming a table file, each
+ * a passthrough otherwise. EXPERIMENTAL CONVENTION; the tables of a real unit
+ * are per-unit calibration data and are NOT in this repository.
+ */
+#define VIVIAN_EYE_SCREEN_STAGES 5
+
+typedef struct VivianEyeScreen VivianEyeScreen;
+
+VivianEyeScreen *vivian_eye_screen_new(VivianEPState *s,
+                                       const char *const *paths,
+                                       Error **errp);
+void vivian_eye_screen_free(VivianEyeScreen *c);
+void vivian_eye_screen_run(VivianEyeScreen *c, uint8_t *px,
+                           unsigned w, unsigned h);
+bool vivian_eye_screen_any(VivianEyeScreen *c);
+int vivian_eye_screen_status(VivianEyeScreen *c, char *buf, size_t len);
+const char *vivian_eye_screen_stage_name(unsigned i);
+
+VivianEyeCam *vivian_eye_cam_new(VivianEPState *s, const char *dir,
+                                 const char *reproject, Error **errp);
+void vivian_eye_cam_free(VivianEyeCam *c);
+bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
+                          unsigned pw, unsigned ph, const uint8_t **out);
+void vivian_eye_cam_stale(VivianEyeCam *c, bool on);
+/* stage B18f */
+void vivian_eye_cam_no_recover(VivianEyeCam *c, bool on);
+void vivian_eye_cam_stall_limit(VivianEyeCam *c, unsigned frames);
+bool vivian_eye_cam_stalled(VivianEyeCam *c);
+void vivian_eye_cam_svc_reset(VivianEyeCam *c);
+int vivian_eye_cam_status(VivianEyeCam *c, char *buf, size_t len);
+const char *vivian_eye_cam_reproject_name(VivianEyeCamReproject v);
+int vivian_eye_mr_status(VivianEyeMr *m, char *buf, size_t len);
+const char *vivian_eye_mr_inject_name(VivianEyeMrInject v);
 const char *vivian_eye_dfs_invalid_name(VivianEyeDfsInvalid v);
 
 #endif /* HW_MISC_VIVIAN_EYES_H */

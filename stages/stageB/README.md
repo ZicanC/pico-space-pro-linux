@@ -48,7 +48,7 @@
 | — B8 洁净室驱动 `psl_copro_sensor` / `psl_copro_als` / `psl_time_sync` | PASS：三个目标都编过（共 33 个 .ko），可选模块、不进默认模块表；与原厂的差分见上；b、c 另有链路周期 / 模块重载测试（`sensor-cycle` 21/21、`tsync-abi` own + rebind 32/32） | `docs/b8-driver.md`、`docs/b8-timesync-driver.md`；`logs/b8-ts-peer-compare.log` |
 | **B6** HDMA 引擎 + "主线 `dw-edma` 能否直接用"（§12） | **PASS**：原厂 `copro_hdma.ko` 在模型上加载并 probe（H1，无桩、无 DT）；**主线 `dw-edma` 0 行改动** + 281 行 glue 即可驱动同一个引擎（唯一的平台不符是 multi-MSI 的 12 行 `msi_msgdata` 修正）；H12 差分 4 个公共运行名 × a / b / c × 2 次全 PASS 且逐字节确定，`xfer` / `conc` 的用户输出三配置逐字节相同、语义 transcript 在 `xfer` / `conc` / `errors` 上 9/9 IDENTICAL，`errors` 的 a↔主线差异等于记录在案的期望差异；**未新增允许清单项**；变异自测 18/18；真实差异 7 条（F1–F7，含原厂把中止 / 丢中断报成成功、小非对齐缓冲搬错地址）；顺带读出主线两处缺陷（待上游核实） | `logs/b6-final-matrix.log`、`logs/b6-final-run-{a,b,c}.log`、`logs/b6-final-{a,b,c}-determinism.log`、`logs/b6-final-mutations.log`、`logs/b6-a-h1-probe.log`；`docs/b6-integration.md` |
 | — B6 设备模型（`vivian-hdma`）与 AP 侧驱动 | PASS：模型 overlay 40 个文件（B6 冻结，本阶段**未改**）、qtest 173 + svc-unit 56 项；`psl_dw_edma`（主线逐字节副本 3061 行）+ `psl_vivian_hdma`（glue）+ `psl_hdma_test`（通用 dmaengine 客户端），三个目标都编过，可选模块、不进默认模块表 | `docs/b6-model.md`、`docs/b6-driver.md` |
-| **B11 / B13 / B12** 显示链（§13） | **PASS**：一次客体启动把"合成器画帧 → 模型取帧 → 左右眼后端 → 显示状态 RPC"串起来；三步各自的客体运行都 verdict=PASS，qtest 从 16 个增到 19 个（B16 后 2482 项检查），`run-all.sh` 默认步骤 13 → **14**，全部通过。B14 跟进（§13.5）：输入侧故障注入 `frame-inject`、`emu-hmd` 的替身模块、§3.2 的 CRC 笔误 | `logs/b11-*`、`logs/b13-*`、`logs/b12-*`；`docs/b11-frame-interface.md`、`docs/b13-eye-backend.md`、`docs/b12-display-rpc.md` |
+| **B11 / B13 / B12** 显示链（§13） | **PASS**：一次客体启动把"合成器画帧 → 模型取帧 → 左右眼后端 → 显示状态 RPC"串起来；三步各自的客体运行都 verdict=PASS，qtest 从 16 个增到 21 个（M4 回放后 2733 项检查），`run-all.sh` 默认步骤 13 → **14**，全部通过。B14 跟进（§13.5）：输入侧故障注入 `frame-inject`、`emu-hmd` 的替身模块、§3.2 的 CRC 笔误 | `logs/b11-*`、`logs/b13-*`、`logs/b12-*`；`docs/b11-frame-interface.md`、`docs/b13-eye-backend.md`、`docs/b12-display-rpc.md` |
 | — B11 取帧接口（`vivian-frame`） | PASS：挂在虚拟显示适配器的刷新事件上（不是 `screendump`，原有截图测试不受影响）；帧号画在像素里（8 字节标记带 + CRC-8），证据表 `frames.csv`；离线回放一帧可独立复核；qtest frame 组（100 项）+ `userspace/tools/frame-mark.py decode` 两条独立解码路径；**输入侧故障注入 `frame-inject=drop:N\|replay:N`**（默认关闭，§13.5） | `docs/b11-frame-interface.md`（§8 是 devtools 对接清单）；`scripts/b11-run-frame.sh` |
 | — B13 左右眼后端（`vivian-eyes`） | PASS：独立 CPU 后端模拟解压后的 DSI RX 与屏输出，产出左右眼两路；输入与左右输出及帧号都保存；插入可见测试标记后只有输出变化；**拆掉后端或重放旧帧时新测试失败，原有截图测试仍通过**（`nobackend:DETECTED stale:DETECTED`）；分眼方式、旋转、alpha 全部标为假设 | `docs/b13-eye-backend.md`；`scripts/b13-run-eyes.sh`、`scripts/b13-judge.py` |
 | — B12 显示状态 RPC（`vivian-svc-display` + `psl_bddisplay` 替身） | PASS：VstService / XrDisplay LiteRPC 仿真（服务地址 0x414）+ AP 侧 `/dev/bd_display0` 替身与 `psl-vst-ap`；开屏 / 关屏 / 重复请求 / 开机闸门超时 / 恢复都重放过；记录 `0x5003` 参数与实际帧尺寸（`frame-check … match=1`）；**关屏后不误报新帧**（`frame-gate=display`，实测 `recorded=[1,3]`，关屏期间 1319 次刷新全部 `drop:display-off`）；6 个返回码**全部标明是模型自定、未证实**；compositor 的 `psl-bddisplay` 原样编译，有节点走通两个 ioctl、无节点仍按原样退出 3 | `docs/b12-display-rpc.md`；`scripts/b12-build-ap.sh`、`scripts/b12-run-display.sh` |
@@ -343,6 +343,8 @@ scripts/clean.sh docker               # 列出本阶段的 docker volume / 镜�
 | `p0-dep-copro_virtio.md` | 静态行为图：copro_virtio + GKI rpmsg 总线（资源表、0xa55、1024 缓冲） |
 | `p0-dep-literpc-litequeue.md` | 静态行为图：LiteRPC / LiteQueue 用户态 ABI、pico-copro 偏差、笔记更正汇总（仅本地） |
 | `device-spec.md` | vivian-ep 设备模型完整行为规格（寄存器、邮箱、握手、资源表、服务、钩子 §16、transcript §14） |
+| `b18-mr-plan.md` | B18（M3）MR 透视的工作项与对接约定（协调会话写的计划；B18c–B18f 归模型） |
+| `b18-mr-model.md` | B18 模型侧的实现：B18d 的 Alpha 载体与混合（已完成），B18c/B18e/B18f 待做 |
 | `b16-dfs-decoder.md` | B16 DFS 参考解码器：三层的证据分量（载体层同源 / 结构层与展开层独立）、参数与来源强制、元数据结构与检查、取样规则与预先写明的误差范围、加噪、图案与手算控制点、没验证的清单 |
 | `driver-plan.md` | P2 洁净室驱动计划 B1–B5：决策摘要、模块划分、作者规则、P3 差分基准（§8） |
 | `open-questions.md` | 只有真机或厂商能回答的问题（A–H），仿真里的选择与真机查法 |
@@ -613,3 +615,81 @@ docker/compare-emu-qemu.sh                              # devtools 镜像新旧�
 - **没有用 devtools 镜像实际取过一次帧**：等 B14 的 `LiveAdapter` 接上（devtools 会话在做）。
 - **B16 的载体层和编码器同源**（§13.6）：那一层出自 AP 侧材料，对接成功不算独立验证；独立的只有结构层和展开层。
 - **B16 里标成假设的**：元数据行在首行还是末行、哪一半是左眼、无效元数据时的行为、插值的取整与边界规则、判决阈值。DSC 没有模拟（用加噪替身），Lanczos3 不是 DPU 那一个的位级模型，fs_mode 1/3 没做。
+
+---
+
+## 14. M3 · MR 透视：模型侧的 B18c–B18f（2026-12-12 起）
+
+计划与对接约定在 **`docs/b18-mr-plan.md`**（协调会话写的），模型侧的实现记在 **`docs/b18-mr-model.md`**。共同约定（坐标系、模拟时间、帧号、录制文件）在仓库的 `docs/simulator/conventions.md`。
+
+**整项都是实验格式**：Alpha 载体、相机标定、重投影、屏端处理各级顺序，两份 B15 记录都没有证据，这里实现的是计划文档约定的那一套，没有和原厂对照过。
+
+### 14.1 B18d 拆 Alpha 和混合（完成）
+
+- **载体**：链路帧宽一倍，左半是预乘过 Alpha 的画面，右半是 Alpha 图（值写在 R/G/B）。眼别切分、面板 fit、DPU 展开、元数据行、帧号标记带**只认左半**；右半走同一套几何，DPU 模式下**用左半解出的同一组分区**展开。标称 Bypass 7104×3840 / DPU 8320×2176；非标称尺寸记一条 `X frame mr-geom` 并照常出图，**只有奇数宽才拒帧**。`VIVIAN_FRAME_MAX_DIM` 8192 → 16384（DPU 的 MR 帧宽 8320）。
+- **混合**：`输出 = 图形 + (1 − Alpha) × 相机`，整数 `g + ((255 − a)·c + 127) / 255`；`a=255` 精确得 `g`、`a=0` 精确得 `g+c`，两端都能手算。夹到 255 的像素计数（`clip=`），Alpha 三通道不一致也计数（`alphadis=`）。
+- **新属性，全部默认关闭**：`frame-alpha=off|split`、`frame-mr-camera=off|rgb:R/G/B|file:<ppm>`、`frame-mr-inject=off|alpha-invert`。给了相机却没开载体 → realize 阶段拒绝。分隔符用 `/` 不是 `,`（逗号会切断 `-device` 选项，有反向用例）。
+- **跑过的**：qtest eyes 组 157 → **198 项 0 失败**，全套 19/19 PASS（**2523 项**）。全不透明逐字节等于图形、全透明等于图形+相机（黑画面时精确等于相机）、横向斜坡逐通道等于公式、`file:` 静态图原样、DPU+MR 的分区对齐与"只把 1:1 区的 Alpha 置 0"按区混合。**反向用例**：Alpha 反相、不开载体、只拆不混、Alpha 三通道不一致、奇数宽、相机文件读不到、`rgb:1,2,3`、没开载体就给相机。
+- 模型重新冻结为 `build_id=b18d-2026-12-12T07:45:54Z`（overlay **48** 个文件 `ec7a8a7d…`，二进制 `521f1ab9…`），镜像重编，`compare-emu-qemu.sh --old psl-emu-vivian-qemu:pre-b18d`：属性 **81 → 84**（只多那三个，没少），两镜像 14 VERIFY PASS / 0 FAIL 逐行相同。
+- **一个要反馈给合成器的发现**：计划说"Alpha 半边的元数据行写 0"，但左半的元数据行是载体、不是预乘画面，所以那几行出来是"元数据图样 + 相机"并夹到 255，不是"只有相机"（已测，`clip=` 非零）。改法在合成器那一侧（那一行写 255 最省事），我没有自己改。另外：DPU 模式下 Alpha 和画面走同一组分区压缩（真机若用 Lanczos3，Alpha 与画面模糊方式不同会出光晕）；Alpha 占满三通道等于三倍带宽传一个值，而链路是 DSC 有损。
+- **没验证的**：原厂的载体/预乘/混合顺序全无证据；相机现在是常量色或静态图，**没有帧号、位姿、重投影**（B18c）；屏端处理（B18e）、时序与断流（B18f）还没做；真实尺寸只验了属性与几何，吞吐没量。
+
+### 14.2 B18c 相机通路（完成）
+
+- **录制目录**：`frame-mr-camera=dir:<目录>`，里面是 `calib.json`、`camera.jsonl`、`head.jsonl` 和相机图像，字段照共同约定的 `camera` / `head` 流。**标定是合成的**（`userspace/tools/mr-camgen.py` 生成；内参 `fx=fy=宽`、主点在中心、外参 ±32 mm，都为了能手算），仓库里不放原厂或个体标定数据。
+- **每显示帧每只眼**：显示时刻 = `(n−1)×间隔`（72 Hz 13888889 ns / 90 Hz 11111111 ns，`frame-mr-hz`）→ 选 `sim_time ≤ 显示时刻` 的最新相机记录（重复用就计数，B18f 的断流判定建在这上面）→ 取曝光位姿和显示位姿（查表取最近的旧样本，**不插值**）→ 平面单应 `H = K_eye·(R + t·nᵀ/d)·K_cam⁻¹`，最近邻取样，视场外留黑并计数。没有深度、没有畸变——计划第一步只做平面单应。
+- **属性**：`frame-mr-reproject=off|homography`（默认 `off` = B18d 的缩放）、`frame-mr-hz=72|90`、`frame-mr-inject` 新增 `cam-stale`（发上一条记录，devtools 要的"相机帧换成旧帧"）。
+- **跑过的**：qtest eyes 198 → **230 项 0 失败**，全套 19/19 PASS（**2555 项**）。期望值全部来自 `mr-camgen.py`（**独立实现同一套重投影**，自带 16 项自测，在 qtest 里先验证它自己）：恒等位姿逐像素相符；选帧与两个时刻和它一致；曝光早一帧 + 5° 偏航时点移动 **fx·tan(5°)=44.8 px**（实测 45）且每个亮像素都回到相机那个点；30° 偏航时 36626 像素计入视场外；慢相机 `reuse=4`；没有可用相机帧时**跳帧**并报 `X frame cam why=no-frame`。**反向用例 9 条**：`reproject=off` 点不动、`cam-stale` 拿到更旧的帧、7 种 realize 拒绝（目录不存在、`calib.json` 没相机、时间倒退、未知 reproject、`hz=60`、`cam-stale` 没 `dir:`、没开载体）。
+- 冻结为 `b18c-2026-12-12T08:23:11Z`（overlay **49** 文件 `db6777c1…`，二进制 `ba79b9e5…`），镜像重编，`compare-emu-qemu.sh`：属性 **84 → 86**（只多 `frame-mr-hz`、`frame-mr-reproject`），两镜像 14 VERIFY PASS / 0 FAIL 逐行相同。
+- **没验证的**：原厂的标定格式、重投影做法、真实外参全无证据；只有平面单应，无深度/畸变/时间插值；相机图像还是合成图案，`simulator/` 的房间渲染没接；72/90 现在只是启动属性。
+
+### 14.3 B18e 屏端处理（完成）
+
+- **五级，固定顺序 chroma → uniformity → gamma → tonemap → lut3d，各自单独开关，默认全直通**：只有给了表文件（`frame-screen-chroma` / `-uniformity` / `-gamma` / `-tonemap` / `-lut3d`）那一级才打开。chroma 是每通道径向缩放（唯一的几何级）；uniformity 是粗网格 1/256 增益；gamma 是每通道 256 项查表；tonemap 是对亮度 `(77R+150G+29B)/256` 查表再等比缩放三通道（保色相）；lut3d 是 N³ 三线性插值。**顺序本身是假设**，没有记录说原厂按什么顺序。
+- 表是 JSON，字段逐个查范围，**不合格在 realize 阶段拒绝**；全部由 `userspace/tools/screen-tables.py` 按公式生成，**仓库里没有任何原厂或个体标定数据**。
+- **跑在成品面板图上，混合之后、帧号标记带之前**——标记带是我们自己的测试标记，这样其它测试才继续读得出帧号（也是一条有意的假设）。
+- **跑过的**：qtest eyes 230 → **272 项 0 失败**，全套 19/19 PASS（**2597 项**）。期望值来自 `screen-tables.py`（独立实现同一套五级，自带 15 项自测，在 qtest 里先验证它自己）：一级不开时逐字节不变；五级各自的直通表逐字节不变且只有那一级跑过；五级各自的非直通表逐像素相符（并先断言该表确实改变了图）；手算单点 gamma `(10,20,30)→(245,20,15)`、lut3d `→(30,20,10)`、tonemap 灰 100→50；五级全开时逐像素等于同序的独立实现，夹值被计数。**反向用例 13 条**：倒序结果不同（证明"固定顺序"是真假设）、开着 gamma 时帧号仍读得出、11 种坏表全部在 realize 拒绝。
+- 冻结为 `b18e-2026-12-12T08:40:37Z`（overlay **50** 文件 `3c9dcbcc…`，二进制 `dff836bb…`），镜像重编，`compare-emu-qemu.sh`：属性 **86 → 91**（只多那五个），两镜像 14 VERIFY PASS / 0 FAIL 逐行相同。
+- **没验证的**：原厂有哪几级、顺序、算法和表格式全无证据；真机表是个体标定数据，不入库；chroma 没有畸变多项式、uniformity 没有插值、tonemap 的保色相做法是自选；运行时改表还没做；真实面板尺寸下的耗时没量。
+
+### 14.4 `emu-hmd` 的两个 MR 模式（已在，重建带进去了）
+
+7104×3840 和 8320×2176 不需要我这边新写：**合成器会话已经把它们加进了 `compositor/kernel/patches/0001-virtio-gpu-psl-test-hmd-output.patch`**（连同 `#undef XRES_MAX` / `#define XRES_MAX 16384`，因为这两个模式比 virtio-gpu 驱动原来的 8192 上限宽）。那份补丁是合成器会话的，我这边只读着用。
+
+我重建了 `emu-hmd` 内核把它们带进来：`scripts/b11-hmd-build.sh all` 之后 `out/export/emu-hmd/Image` 里四个模式名都在（`4160x2176`、`3552x3840`、`8320x2176`、`7104x3840`），`emu` 变体里**一个 MR 模式都没有**（按要求没动它）。
+
+**新鲜度问题已修**：第一次 `all` 时 `src` 步骤正确应用了新补丁，内核步骤却判成 `up to date: configuration, source and toolchain unchanged`，Image 里没有新模式。原因是容器内的 `input_stamp()`（来自 b10k 那套内核脚本，由归档提交恢复出来、只读）只哈希 `.config`、上游 tarball 的签名戳、编译器版本和版本字符串——**不包含打过补丁的源码**。对 base/debug/emu 没问题（它们用的是未打补丁的树），对 `emu-hmd` 就漏了。
+
+修法在我自己的 `scripts/b11-hmd-build.sh` 里（那份 `in-container-build.sh` 是恢复出来的只读副本，prepare 本来就已经在打补丁式改写它）：
+
+1. `prepare` 把补丁集的 sha256 写成 `kdir/patchset.sha`；
+2. 同时改写 `input_stamp()`，`VARIANT=emu-hmd` 时把 `patchset.sha` 一起哈希进去；
+3. `src` 步骤不再自己算一遍补丁哈希，改成读同一个文件，两处永远不会不一致（没有 `patchset.sha` 就要求先跑 `prepare`）。
+
+这样补丁一变，`prepare` 写出的 sha 就变，内核步骤的戳也变，**不带 `FORCE=1` 也会重建**。
+
+### 14.5 B18f 时序和恢复（完成）
+
+- **虚拟时钟**：每显示帧推进一个帧间隔（72 Hz 13888889 ns / 90 Hz 11111111 ns），**从不读宿主真实耗时**；连续帧的结果和 B18c 的 `(n−1)×间隔` 完全一致。**刷新率切换**（`eyes hz 72|90`）、**帧号重启**（合成器重启）和**无编号帧**都"重定基到一个间隔之后"，所以**时间永不倒退、一段记录可以跨越重启**。`eyes clock` 给出 `hz/interval/t/frame/rebases/svcresets/stalled`。
+- **相机断流**：每只眼各记"连续多少个显示帧没有新相机帧"；达到 `frame-mr-stall`（默认 3，`0`=永不上报）就**保持最后一帧**、记 `X frame cam why=stalled … held=<帧号> frames=<k>`、并让显示服务进 `abnormal` + 发 `VST_CAMERA_ABNORMAL`（和 B12 的 `vst abnormal camera` 同一条路）。新相机帧**解除模型自己的断流**并记 `S frame cam recovered`；**显示服务的异常仍由 AP 的 `vst recover` 清**——真机上恢复由 AP 驱动，模型不悄悄清别人的服务状态（有意的选择）。
+- **显示服务复位**（`eyes svc-reset`）：忘掉时钟、暂存帧、断流，**计数器不清**（一次运行一张证据表），记 `S frame svc-reset`；之后合成器从帧 1 回来，`t` 从 0 继续，混合照常。
+- **故障注入三条齐了**：`alpha-invert`（B18d）、`cam-stale`（B18c）、**`no-recover`**（断流后无论来多少新帧都不恢复）。
+- **跑过的**：qtest eyes 272 → **307 项 0 失败**，全套 19/19 PASS（**2632 项**）。每种扰动"稳态→扰动→稳态"三段：MR 全关时时钟照样走；72→90 切换后第一帧正好 +11111111；帧号重启后 `t` 继续加而不倒退（`rebases=1`）；断流在第 2 个无新帧的显示帧触发、`held=1`、服务变 `abnormal`，断流期间面板的相机部分与上一帧**逐像素相同**；新帧后 `recovered=2`、`vst recover` 才清服务；复位后计数器留着、帧 1 又在 `t=0`。**反向用例 5 条**：`frame-mr-stall=0` 不上报但照样保持、`no-recover` 永不恢复、三种 realize 拒绝。
+- 冻结为 `b18f-2026-12-12T08:52:53Z`（overlay 仍 **50** 文件 `089f4018…`，二进制 `1bc6ff80…`），镜像重编，`compare-emu-qemu.sh`：属性 **91 → 92**（只多 `frame-mr-stall`），两镜像 14 VERIFY PASS / 0 FAIL 逐行相同。
+- **没验证的**：真机的断流判定、保持策略、上报消息和恢复时序全无证据；**宿主实际耗时和吞吐没有量**（计划里要求单独报告，这一项没做）；刷新率切换没有模拟换模式时的黑屏/重同步；`eyes svc-reset` 只模拟"模型显示服务复位"这一种。
+
+M3 模型侧四项（B18c–B18f）做完。`emu-hmd` 的两个 MR 模式（7104×3840、8320×2176）已经由合成器会话加在 `compositor/kernel/patches/0001-virtio-gpu-psl-test-hmd-output.patch` 里（连同把 `XRES_MAX` 提到 16384），我这边重建了 `emu-hmd` 内核把它们带进去；`emu` 变体没动。
+
+### 14.6 宿主耗时和吞吐（完成）
+
+量法本身踩了一个坑：顺序一个个量，同一配置两遍能差一倍，还出现过"某配置比它自己的子集还快"。改成**交错测**（一组配置的 QEMU 同时开着轮流各放一帧）之后数字才站得住。结论只有量级上的两条：**开 MR 大约把每帧处理翻一倍**（DPU 25.0 → 52.0 ms，Bypass 35.7 → 72–90 ms），**DPU 链路比 Bypass 便宜**（9.0 对 13.6 Mpx）。MR 四个变种之间的差别全在噪声里——这台机器 10 核、量时负载 6.3–9.1（别的会话在跑 QEMU），同配置两次能差 10–15 ms。详细表和每一行的计数器见 `docs/b18-mr-model.md` §5，harness 是 `qemu/test/bench-vivian-mr.py`（`-n` 给帧数，`--only` 挑配置）。
+
+### 14.7 用渲染出来的房间跑相机通路（完成）
+
+M4 会话的 `psl-sim camera` 输出（构建副本 `simulator/out/camera/`：1023 帧录制、两路相机 512 帧 320×240）**实跑通了**：`qemu/test/qtest-vivian-camsim.py`，**19 项 0 失败**，判据还是 `mr-camgen.py`（同一约定的另一份实现，这次指向渲染目录）。选帧、每只眼各自的相机、曝光/显示时刻、`oob=0`、alpha=0 处逐点等于判据单应指向的相机像素、alpha=255 处房间不透过来，全对。顺带改了两处：**`camera.jsonl` / `head.jsonl` 的时间字段 `t` 和 `sim_time_ns` 都认**（相机目录因此可以直接是录制目录的一部分），**每条流 4096 的静默截断改成报错并把上限提到 262144**（72 Hz 约 60 分钟）。**限制**：重投影是 `plane_m` 单平面的，渲染画面有真实远近，所以只有那个距离上的东西位置对；要做带深度的重投影需要渲染器每帧给一张深度图（每像素到光心的米数，float32，同分辨率同相机编号，无效给 0/NaN，外加近/远裁剪面）——M3 验收不要求，没做。
+
+### 14.8 M4 回放：在模型里回放模拟器的录制（模型侧完成，客体端到端未验证）
+
+`sim-replay=<宿主路径>` 读 M4 的 `replay.bin`（**默认空 = 关**，不给录制行为一字不变），按 `simulator/docs/backend-replay.md` §6 把头、手柄+按键、手势、眼动、IMU 五条流写进对应队列，处理 `scenario`（温度、降频、瞳距、睡眠/唤醒），加载录制后停掉模型自己的固定轨迹；算术全部用模拟器会话的 `psl_replay.h`（只读副本在 `qemu/overlay/.../vendor/`，`scripts/replay-vendor.sh check` 进了套件防止悄悄分叉）。`qemu/test/qtest-vivian-replay.py` **82 项 0 失败**：INFO/STEP 逐字节、每条队列元素逐字段、§3 的服务门控、IMU"时刻之前的每条都要发"、scenario 的效果、以及 9 条反向用例。细节、和 copro-sim 的差别（IMU 传输、序号基点、按实时推进用的是 QEMU 虚拟时钟）、以及**还没验证的**（客体里的 `psl-sim compare` 逐条比较、`drv_imu` 是否一致）都在 `docs/m4-replay.md`。
+
+**客体里跑通了一次**（`scripts/m4-run-replay.sh`，`logs/m4-replay.log`）：带 `sim-replay=` 的模型上十二个模块照常加载（ok=12 failed=0），AP 用 `copro-cli sim-step` 逐帧推进模拟时钟，`copro-cli pose` 从 SlamDataQueue 读回六条位姿，时间戳精确是 1e9+i·13888889、位置精确是录制里的 `[0.01·i, 1.6, -0.02·i]`——整条"录制 → 模型 RAW 轴 → 驱动 → 库 app 轴"把房间坐标原样还回来了。为此给 `copro-cli` 加了 `sim-info` / `sim-step`（`pc_tracking_cmd_raw` 保留回复负载）。**这不是端到端比较**：`psl-sim compare` 还要房间应用进客体，缺口写在 `docs/m4-replay.md` §5.4。

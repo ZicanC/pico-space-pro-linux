@@ -1,29 +1,41 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=b16-2026-12-12T07:22:53Z
+build_id=m4repl-2026-12-12T09:55:25Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=64dc6acb50cdcf1ebcc8f746166e167f2ac32e719697595262a89824211ee8e7
-overlay_files=47
+overlay_tree_sha256=f3b3b91db0d25c814303aecc863327b3d7ce5f4ceb836c83380509ab6adfd6ca
+overlay_files=55
 patches_tree_sha256=7648281989555d6e3456d186675d98fe49a089b185a28f92a687cb887bac0d9c
-qemu_binary_sha256=868609726be19939993397efbc0f6f2b04b03b35a3814f8d4d9b9a2668121be5
-qemu_binary_built=2026-12-12T07:22:53Z
+qemu_binary_sha256=6a297bef2b73d8b608d8f673557b6bc57083d2915fd5ea65ef3cc6bccb248e94
+qemu_binary_built=2026-12-12T09:55:25Z
 qemu_volume=psl-stageb-qemu
 reference=docs/p3-reference.md, out/p3/a/
-previous=b16prep-2026-12-12T06:32:28Z (overlay f5ff7d5a…, binary 0439b34c…)
-change=B16, the DFS unfold stage: one new overlay file, vivian-eyes-dfs.c (47 files now),
-  which implements frame-eye-unfold=dfs - the carrier row (pixels -> 172 elements), the
-  structure checks (count, markers, CRC-32 over elements 4..167, fs_mode, monotonic bounds,
-  last == size, scale range, zone consistency) and the 5x5 zone unfold with nearest-
-  neighbour sampling. It is a SECOND implementation of the algorithm the independent
-  reference decoder in userspace/dfs/ implements (host code, not part of the model); the two
-  share no code, so the qtest comparison between them is a real check. The model's stage does
-  only the geometry: the record's own default filter is Lanczos3 and the model does not model
-  the DPU's picture quality. Two new properties in vivian-ep.c/.h and vivian-eyes.c:
-  frame-eye-dfs-row (top|bottom, the metadata row's position - an ASSUMPTION, neither record
-  has evidence) and frame-eye-dfs-invalid (preset|refuse|hold, what to do without valid
-  metadata - also an assumption, section 5.7 of the record has no evidence). Vivian's own
-  startup preset (record section 4.3, confirmed) is compiled in as the preset fallback. One
-  "S frame dfs" evidence line per decoded eye plus a new "eyes dfs" hook command with the
-  counters. frame-eye-unfold=dfs is no longer refused at realize. All four properties default
-  to the old behaviour, so with the P0-P3 / B6 / B8 / B10 / B11 / B12 / B13 / B14 command
-  lines the device behaves exactly as before. See docs/b16-dfs-decoder.md.
+previous=b18f-2026-12-12T08:52:53Z (overlay 089f4018…, binary 1bc6ff80…); the
+  b19-2026-12-12T09:44:50Z freeze of this same work was renamed to m4repl (the display
+  plan already uses B19 for the real-device evidence item) - only comments and doc paths
+  differ between the two, the behaviour is identical
+change=M4 replay, replaying the simulator's recording in the model, plus the camera
+  on a rendered room. Five new overlay files (50 -> 55): vivian-replay.c/.h and
+  read-only copies of the simulator session's psl_replay.h / psl_simclock.h under
+  vendor/ with vendor/SOURCE.txt recording their owner and sha256
+  (scripts/replay-vendor.sh check, now in the qtest suite, fails when they drift).
+  New property sim-replay=<host path> reads an M4 replay.bin; it is EMPTY BY
+  DEFAULT and nothing about the model changes without a recording. While one is
+  loaded the model answers algo id 0x7f505301 (INFO/STEP/OUTPUT) on
+  brpc_tracking_svr, writes the head, controller, hand, gaze and imu streams into
+  SlamDataQueue / ConDataQueue / SimCtrlInput / HandDataQueue / EyeDataQueue and
+  the sensor ring, handles the scenario stream (thermal, throttle, IPD,
+  sleep/wake), and stops its own fixed trajectory; every truth-to-queue conversion
+  comes from the vendored psl_replay.h so both back ends produce the same bytes.
+  Three things the model had to gain to carry it, all gated on a loaded recording:
+  the non-SLAM createDataChannel widths (0x100 -> 0x300/0x1348/0x480), per-algorithm
+  START plus the hand DOFAE command, and creating SimCtrlInput. New hook words
+  "replay status|step [n]|counts". The camera path now reads both the recording
+  format's "t" and the camera generator's "sim_time_ns", and its per-stream cap
+  went from a silent truncation at 4096 records to an error at 262144 (~60 min at
+  72 Hz) with the record count in the message. Checked: 23/23 suite rows PASS,
+  2733 checks - qtest-vivian-replay.py 82/0 (INFO and STEP byte for byte against
+  structs built in the test, every queue element field by field, section 3's
+  gating, nine reverse cases) and qtest-vivian-camsim.py 19/0 against the
+  simulator's rendered room with mr-camgen.py as the independent oracle. NOT
+  checked: the guest-side psl-sim compare between this model and copro-sim, and
+  whether drv_imu sees the same bytes - see docs/m4-replay.md.

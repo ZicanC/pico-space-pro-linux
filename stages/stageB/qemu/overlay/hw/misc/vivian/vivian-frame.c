@@ -327,9 +327,12 @@ static bool fr_ppm_write(const char *path, unsigned w, unsigned h,
     return ok;
 }
 
-/* Reads one P6 file; *why names the problem on failure. */
-static uint8_t *fr_ppm_read(const char *path, unsigned *wp, unsigned *hp,
-                            const char **why)
+/*
+ * Reads one P6 file; *why names the problem on failure. Exported because the
+ * MR stage (stage B18) reads camera frames the same way.
+ */
+uint8_t *vivian_frame_ppm_read(const char *path, unsigned *wp, unsigned *hp,
+                               const char **why)
 {
     FILE *fp;
     char magic[3] = { 0 };
@@ -994,7 +997,7 @@ static void fr_hook_frame(void *opaque, VivianHookCtx *ctx, const char *args)
             vivian_hook_reply(ctx, "err args");
             return;
         }
-        buf = fr_ppm_read(rest, &w, &h, &why);
+        buf = vivian_frame_ppm_read(rest, &w, &h, &why);
         if (!buf) {
             VLOG_X(f->s->log, VIVIAN_STREAM_FRAME, "replay-failed",
                    "why=%s", why);

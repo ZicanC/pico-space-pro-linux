@@ -267,7 +267,7 @@ X frame sink rc=<负 errno>
 qom-set <dev> hook "frame replay /stageb/out/b11/x.ppm"
 ```
 
-- 只接受二进制 PPM（`P6`，maxval 255），尺寸上限 8192×8192。
+- 只接受二进制 PPM（`P6`，maxval 255），尺寸上限 16384×16384（B18 从 8192 提高：MR 链路帧在 DPU 模式下宽 8320，见 `docs/b18-mr-plan.md`）。
 - 走的是和 console 完全相同的后半条路：解标记 → 去重 → 落盘 → 写证据表 → 调 B13 后端。证据表里 `source=replay`。
 - 失败原因：`open`（打不开）、`magic`（不是 P6）、`header`、`size`（尺寸越界）、`maxval`、`short`（像素不足）、`dropped`（读到了但被丢弃规则拒了）。
 - 造图：`userspace/tools/frame-mark.py new <out.ppm> <宽> <高> <帧号>` 生成"标记带 + 四角不对称标记（左上 1、右上 2、左下 3、右下 4 个方块）+ 确定性渐变"的测试图；`draw` 把带画进已有的 PPM。

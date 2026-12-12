@@ -30,6 +30,8 @@ Usage (host): [QEMU_VOLUME=psl-stageb-qemu] python3 qemu/test/qtest-vivian-eyes.
 """
 
 import importlib.util
+import json
+import math
 import os
 import struct
 import subprocess
@@ -886,6 +888,1113 @@ for prop, val, want in (("frame-eye-dfs-row", "middle", "must be 'top'"),
     raised, err = realize_error(dict(DPROPS, **{prop: val}))
     check(raised and want in err,
           "%s=%s is refused at realize (%s)" % (prop, val, want))
+
+# ------------------------- the MR alpha carrier and the blend (stage B18d)
+# docs/b18-mr-plan.md "对接约定（实验格式）": the link frame is twice as wide,
+# left half = premultiplied picture, right half = alpha in R/G/B. The blend is
+#     out = graphics + (1 - alpha) * camera,  integer: g + ((255-a)*c+127)/255
+# EXPERIMENTAL CONVENTION - there is no stock evidence for any of it.
+print("== 12. the MR alpha carrier and the blend (stage B18d)")
+
+
+def mr_frame(w, h, pic, alpha):
+    """A double-wide frame: pic(x,y) on the left, alpha(x,y) on the right.
+    `alpha` returns one value, written into R, G and B as the convention
+    says."""
+    px = bytearray(2 * w * h * 3)
+    for y in range(h):
+        for x in range(w):
+            o = (y * 2 * w + x) * 3
+            px[o], px[o + 1], px[o + 2] = pic(x, y)
+            a = alpha(x, y)
+            o = (y * 2 * w + w + x) * 3
+            px[o] = px[o + 1] = px[o + 2] = a
+    return 2 * w, h, px
+
+
+def blend1(g, a, c):
+    """The convention's integer blend, computed here independently."""
+    return min(255, g + ((255 - a) * c + 127) // 255)
+
+
+MRW, MRH = 256, 32
+CAM = (10, 200, 60)
+MRPROPS = {"frame-eyes": "on", "frame-alpha": "split",
+           "frame-mark": "optional", "frame-eye-split": "same"}
+
+# 1. alpha = 255 everywhere -> the output is the graphics, untouched
+# 2. alpha = 0 everywhere   -> the output is graphics + camera
+# 3. a vertical alpha ramp  -> every pixel equals the formula
+for name, afn in (("opaque", lambda x, y: 255),
+                  ("transparent", lambda x, y: 0),
+                  ("ramp", lambda x, y: (x * 255) // (MRW - 1))):
+    d = fresh("mr-%s" % name)
+    w, h, px = mr_frame(MRW, MRH, lambda x, y: (x % 251, y % 253, 7), afn)
+    f = write_raw("%s/mr-%s.ppm" % (WORK, name), w, h, px)
+    with ql.VivianQTest(transcript=f"{OUT}/eyes-mr-{name}.transcript",
+                        props=dict(MRPROPS, **{
+                            "frame-dir": d,
+                            "frame-mr-camera": "rgb:%d/%d/%d" % CAM})) as q:
+        r = q.hook(f"frame replay {f}")
+        check(r.startswith("ok seq=0"), "%s: the double-wide frame replays "
+              "(%s)" % (name, r))
+        pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+        check((pw, ph) == (MRW, MRH),
+              "%s: the panel is the PICTURE half's size %dx%d (got %dx%d)"
+              % (name, MRW, MRH, pw, ph))
+        bad = []
+        for y in range(0, ph, 7):
+            for x in range(pw):
+                g = (x % 251, y % 253, 7)
+                a = afn(x, y)
+                want = tuple(blend1(g[k], a, CAM[k]) for k in range(3))
+                got = tuple(out[(y * pw + x) * 3 + k] for k in range(3))
+                if got != want:
+                    bad.append((x, y, got, want))
+        check(not bad, "%s: every sampled pixel equals the formula "
+              "(%d differ, first %s)" % (name, len(bad), bad[:2]))
+        if name == "opaque":
+            check(all(out[(y * pw + x) * 3] == x % 251
+                      for y in range(0, ph, 5) for x in range(0, pw, 5)),
+                  "alpha=255: the output IS the graphics half, byte for byte")
+        if name == "transparent":
+            check(all(tuple(out[(y * pw + x) * 3 + k] for k in range(3)) ==
+                      tuple(min(255, (x % 251, y % 253, 7)[k] + CAM[k])
+                            for k in range(3))
+                      for y in range(0, ph, 5) for x in range(0, pw, 5)),
+                  "alpha=0: the output is graphics + camera (black graphics "
+                  "would be the camera alone)")
+        st = kv(q.hook("eyes mr"))
+        check(st["alpha"] == "split" and st["blended"] == "2" and
+              st["alphadis"] == "0",
+              "%s: both eyes blended, no alpha channel disagreement: %s"
+              % (name, st))
+        q.flush()
+        ev = [ql.parse_line(x) for x in q.transcript_lines()]
+        mr = [x for x in ev if x and x["event"] == "mr"]
+        check(len(mr) == 2 and {x["kv"]["eye"] for x in mr} == {"L", "R"} and
+              all(x["kv"]["cam"] == "rgb" for x in mr),
+              "%s: one 'S frame mr' line per eye: %s" % (name, [x["kv"]
+                                                               for x in mr]))
+
+# a fully transparent frame with BLACK graphics must equal the camera picture
+d = fresh("mr-camera-only")
+w, h, px = mr_frame(MRW, MRH, lambda x, y: (0, 0, 0), lambda x, y: 0)
+f = write_raw("%s/mr-camonly.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript="none",
+                    props=dict(MRPROPS, **{
+                        "frame-dir": d,
+                        "frame-mr-camera": "rgb:%d/%d/%d" % CAM})) as q:
+    q.hook(f"frame replay {f}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    check(all(tuple(out[(y * pw + x) * 3 + k] for k in range(3)) == CAM
+              for y in range(0, ph, 4) for x in range(0, pw, 4)),
+          "fully transparent over black graphics = the camera plane exactly")
+
+# camera source "file:<ppm>": a still exactly the panel's size is used 1:1
+d = fresh("mr-file")
+still = bytearray(MRW * MRH * 3)
+for y in range(MRH):
+    for x in range(MRW):
+        o = (y * MRW + x) * 3
+        still[o], still[o + 1], still[o + 2] = (x % 256), (y * 8) % 256, 9
+f_still = write_raw("%s/mr-still.ppm" % WORK, MRW, MRH, still)
+w, h, px = mr_frame(MRW, MRH, lambda x, y: (0, 0, 0), lambda x, y: 0)
+f = write_raw("%s/mr-file.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript="none",
+                    props=dict(MRPROPS, **{
+                        "frame-dir": d,
+                        "frame-mr-camera": "file:%s" % f_still})) as q:
+    q.hook(f"frame replay {f}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    bad = [(x, y) for y in range(0, ph, 3) for x in range(0, pw, 3)
+           if tuple(out[(y * pw + x) * 3 + k] for k in range(3)) !=
+           tuple(still[(y * MRW + x) * 3 + k] for k in range(3))]
+    check(not bad, "camera=file: a panel-sized still over transparent black "
+          "graphics comes out unchanged (%d differ)" % len(bad))
+    st = kv(q.hook("eyes mr"))
+    check(st["cam"] == "file:%dx%d" % (MRW, MRH),
+          "...and 'eyes mr' names the still's size: %s" % st)
+raised, err = realize_error(dict(MRPROPS, **{
+    "frame-mr-camera": "file:/stageb/does-not-exist.ppm"}))
+check(raised and "open" in err,
+      "a camera still that cannot be read is refused at realize (%s)"
+      % err.strip().splitlines()[-1:])
+raised, err = realize_error(dict(MRPROPS, **{"frame-mr-camera": "rgb:1,2,3"}))
+check(raised and ("'/'" in err or "not found" in err),
+      "rgb:R,G,B with commas is refused - QEMU's own option parser cuts the "
+      "value at the comma, which is exactly why the separator is '/': %s"
+      % err.strip().splitlines()[-1:])
+raised, err = realize_error({"frame-eyes": "on", "frame-mr-camera":
+                             "rgb:1/2/3"})
+check(raised and "frame-alpha=split" in err,
+      "a camera without frame-alpha=split is refused, not silently ignored")
+
+# REVERSE CASE 1: frame-mr-inject=alpha-invert must CHANGE the output
+d = fresh("mr-invert")
+w, h, px = mr_frame(MRW, MRH, lambda x, y: (x % 251, y % 253, 7),
+                    lambda x, y: 255)
+f = write_raw("%s/mr-inv.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript="none",
+                    props=dict(MRPROPS, **{
+                        "frame-dir": d, "frame-mr-camera": "rgb:%d/%d/%d" % CAM,
+                        "frame-mr-inject": "alpha-invert"})) as q:
+    q.hook(f"frame replay {f}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    bad = [(x, y) for y in range(0, ph, 7) for x in range(0, pw, 3)
+           if tuple(out[(y * pw + x) * 3 + k] for k in range(3)) !=
+           tuple(blend1((x % 251, y % 253, 7)[k], 0, CAM[k])
+                 for k in range(3))]
+    check(not bad, "inject=alpha-invert: an opaque frame comes out as the "
+          "TRANSPARENT result (%d differ)" % len(bad))
+    st = kv(q.hook("eyes mr"))
+    check(st["inject"] == "alpha-invert",
+          "...and the fault is named in 'eyes mr': %s" % st)
+
+# REVERSE CASE 2: without the alpha carrier nothing is blended at all
+d = fresh("mr-off")
+with ql.VivianQTest(transcript="none",
+                    props={"frame-dir": d, "frame-eyes": "on"}) as q:
+    check(q.hook("eyes mr") == "ok mr=off alpha=off",
+          "with no frame-alpha the MR stage does not exist")
+    st = kv(q.hook("eyes status"))
+    check(st["unfold"] == "passthrough" and st["link"] == "bypass",
+          "and the eye backend's defaults are unchanged: %s" % st)
+
+# REVERSE CASE 3: frame-alpha=split alone splits but does NOT blend
+d = fresh("mr-nocam")
+w, h, px = mr_frame(MRW, MRH, lambda x, y: (x % 251, y % 253, 7),
+                    lambda x, y: 0)
+f = write_raw("%s/mr-nocam.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript="none",
+                    props=dict(MRPROPS, **{"frame-dir": d})) as q:
+    q.hook(f"frame replay {f}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    check((pw, ph) == (MRW, MRH) and
+          all(out[(y * pw + x) * 3] == x % 251
+              for y in range(0, ph, 5) for x in range(0, pw, 5)),
+          "frame-alpha=split with no camera: the picture half passes through "
+          "untouched even where alpha is 0")
+
+# the alpha half's channels must agree; a disagreement is counted, not hidden
+d = fresh("mr-disagree")
+w, h, px = mr_frame(MRW, MRH, lambda x, y: (0, 0, 0), lambda x, y: 255)
+for k in range(4):                      # break G on four pixels of row 0
+    px[(0 * 2 * MRW + MRW + k) * 3 + 1] = 0
+f = write_raw("%s/mr-dis.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript="none",
+                    props=dict(MRPROPS, **{
+                        "frame-dir": d,
+                        "frame-mr-camera": "rgb:%d/%d/%d" % CAM})) as q:
+    q.hook(f"frame replay {f}")
+    st = kv(q.hook("eyes mr"))
+    check(st["alphadis"] == "8",
+          "4 pixels with a disagreeing alpha channel are counted on both "
+          "eyes (8): %s" % st)
+
+# an odd frame width cannot be split in two halves -> refused, not guessed
+d = fresh("mr-odd")
+px = bytearray(255 * 8 * 3)
+f = write_raw("%s/mr-odd.ppm" % WORK, 255, 8, px)
+with ql.VivianQTest(transcript=f"{OUT}/eyes-mr-odd.transcript",
+                    props=dict(MRPROPS, **{"frame-dir": d})) as q:
+    q.hook(f"frame replay {f}")
+    st = kv(q.hook("eyes status"))
+    check(st["out"] == "0" and st["skipped"] != "0",
+          "an odd-width frame is refused, not split by guessing: %s" % st)
+
+# an unexpected (but even) size is recorded once and let through
+d = fresh("mr-geom")
+w, h, px = mr_frame(MRW, MRH, lambda x, y: (1, 2, 3), lambda x, y: 255)
+f = write_raw("%s/mr-geom.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript=f"{OUT}/eyes-mr-geom.transcript",
+                    props=dict(MRPROPS, **{"frame-dir": d})) as q:
+    q.hook(f"frame replay {f}")
+    q.flush()
+    ev = [ql.parse_line(x) for x in q.transcript_lines()]
+    g = [x for x in ev if x and x["event"] == "mr-geom"]
+    check(len(g) == 1 and g[0]["kv"]["want"] == "7104x3840" and
+          g[0]["kv"]["got"] == "%dx%d" % (w, h),
+          "a size other than the nominal 7104x3840 is recorded once: %s"
+          % [x["kv"] for x in g])
+    st = kv(q.hook("eyes status"))
+    check(st["out"] == "2", "...and the frame is still turned into 2 panels")
+
+# the dpu path: the alpha half is unfolded with the SAME zones as the picture
+d = fresh("mr-dpu")
+dmeta = dfs_meta()
+w, h, px = dfs_frame(dmeta)
+mw = 2 * w
+mpx = bytearray(mw * h * 3)
+for y in range(h):
+    row = px[(y * w) * 3:(y * w + w) * 3]
+    mpx[(y * mw) * 3:(y * mw + w) * 3] = row            # picture half
+    for x in range(w):                                   # alpha half: 255
+        o = (y * mw + w + x) * 3
+        mpx[o] = mpx[o + 1] = mpx[o + 2] = 255
+f_mrdpu = write_raw("%s/mr-dpu.ppm" % WORK, mw, h, mpx)
+with ql.VivianQTest(transcript=f"{OUT}/eyes-mr-dpu.transcript",
+                    props=dict(DPROPS, **{
+                        "frame-dir": d, "frame-alpha": "split",
+                        "frame-mr-camera": "rgb:%d/%d/%d" % CAM})) as q:
+    r = q.hook(f"frame replay {f_mrdpu}")
+    check(r.startswith("ok seq=0"), "dpu+MR: the 2x-wide frame replays (%s)"
+          % r)
+    st = kv(q.hook("eyes dfs"))
+    check(st["dfsframe"] == "2",
+          "dpu+MR: the metadata still comes from the picture half: %s" % st)
+    st = kv(q.hook("eyes mr"))
+    check(st["blended"] == "2" and st["alphadis"] == "0",
+          "dpu+MR: both eyes blended: %s" % st)
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+
+    def src_pic(x, y):
+        o = (y * mw + x) * 3
+        return mpx[o], mpx[o + 1], mpx[o + 2]
+
+    y_out, y_in = DTCYO[1] + 1, DTCYI[1] + 1
+    check(all(tuple(out[(y_out * pw + DTCXO[1] + u) * 3 + k]
+                    for k in range(3)) == src_pic(DTCXI[1] + u, y_in)
+              for u in range(0, DZX[2], 11)),
+          "dpu+MR: alpha=255 everywhere, so the 1:1 centre zone is still the "
+          "picture pixel for pixel")
+
+# docs/b18-mr-plan.md now writes 255 into the alpha half where the metadata
+# row and the frame-number band sit, because the picture half is a CARRIER
+# there, not premultiplied picture. First the CURRENT convention: alpha=255 on
+# that row leaves the carrier rows exactly as they were, nothing blended.
+d = fresh("mr-dpu-metarow-255")
+with ql.VivianQTest(transcript="none",
+                    props=dict(DPROPS, **{
+                        "frame-dir": d, "frame-alpha": "split",
+                        "frame-mr-camera": "rgb:%d/%d/%d" % CAM})) as q:
+    q.hook(f"frame replay {f_mrdpu}")   # its alpha half is 255 everywhere
+    st = kv(q.hook("eyes mr"))
+    check(st["clip"] == "0",
+          "alpha=255 on the metadata row (the convention): nothing clamps, "
+          "so the carrier rows are untouched: %s" % st)
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    check(all(tuple(out[(0 * pw + x) * 3 + k] for k in range(3)) ==
+              src_pic(x // 4, 0) for x in range(0, DTCXO[0], 37)),
+          "...and those rows are the metadata pattern itself, not blended")
+
+# REVERSE CASE: the OLD convention wrote 0 there. Keeping it as a test shows
+# what that costs - the carrier is not premultiplied, so the rows come out as
+# "metadata pattern + camera" and the clamp counter says so.
+d = fresh("mr-dpu-metarow")
+mpx3 = bytearray(mpx)
+for x in range(w):                      # the alpha half's row 0 -> 0
+    o3 = (0 * mw + w + x) * 3
+    mpx3[o3] = mpx3[o3 + 1] = mpx3[o3 + 2] = 0
+f3 = write_raw("%s/mr-dpu-metarow.ppm" % WORK, mw, h, mpx3)
+with ql.VivianQTest(transcript="none",
+                    props=dict(DPROPS, **{
+                        "frame-dir": d, "frame-alpha": "split",
+                        "frame-mr-camera": "rgb:%d/%d/%d" % CAM})) as q:
+    q.hook(f"frame replay {f3}")
+    st = kv(q.hook("eyes mr"))
+    check(int(st["clip"]) > 0,
+          "alpha=0 on the metadata row (the superseded convention): the "
+          "carrier is not premultiplied, so the blend clamps and says so "
+          "(clip=%s)" % st["clip"])
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    y0 = 0
+    # x zone 0 only, where the mapping is the hand-computable 4x upscale
+    bad = [x for x in range(0, DTCXO[0], 37)
+           if tuple(out[(y0 * pw + x) * 3 + k] for k in range(3)) !=
+           tuple(blend1(src_pic(x // 4, 0)[k], 0, CAM[k]) for k in range(3))]
+    check(not bad, "...and those rows are metadata+camera, NOT camera alone "
+          "(%d of the sampled points differ from the formula)" % len(bad))
+    y_out, y_in = DTCYO[1] + 1, DTCYI[1] + 1
+    check(tuple(out[(y_out * pw + DTCXO[1]) * 3 + k] for k in range(3)) ==
+          src_pic(DTCXI[1], y_in),
+          "...while the picture rows, whose alpha stayed 255, are untouched")
+
+# dpu+MR with alpha 0 in a band: the blend follows the zones, not the pixels
+d = fresh("mr-dpu-band")
+mpx2 = bytearray(mpx)
+for y in range(h):
+    for x in range(DTCXI[1], DTCXI[2]):          # the 1:1 input zone only
+        o = (y * mw + w + x) * 3
+        mpx2[o] = mpx2[o + 1] = mpx2[o + 2] = 0
+f2 = write_raw("%s/mr-dpu-band.ppm" % WORK, mw, h, mpx2)
+with ql.VivianQTest(transcript="none",
+                    props=dict(DPROPS, **{
+                        "frame-dir": d, "frame-alpha": "split",
+                        "frame-mr-camera": "rgb:%d/%d/%d" % CAM})) as q:
+    q.hook(f"frame replay {f2}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    y_out, y_in = DTCYO[1] + 1, DTCYI[1] + 1
+    bad = [u for u in range(0, DZX[2], 11)
+           if tuple(out[(y_out * pw + DTCXO[1] + u) * 3 + k]
+                    for k in range(3)) !=
+           tuple(blend1(src_pic(DTCXI[1] + u, y_in)[k], 0, CAM[k])
+                 for k in range(3))]
+    check(not bad, "dpu+MR: the transparent input zone maps to the matching "
+          "output zone and blends there (%d differ)" % len(bad))
+    check(tuple(out[(y_out * pw + 0) * 3 + k] for k in range(3)) ==
+          src_pic(0, y_in),
+          "...while x zone 0, whose alpha stayed 255, is untouched")
+
+
+
+# ---------------------------------------------------------------------------
+# 13. B18c: the camera path - a recording directory, the synthetic
+#     calibration and the planar-homography reprojection.
+#     docs/b18-mr-model.md section 2. The expected values come from
+#     userspace/tools/mr-camgen.py, an independent implementation of the same
+#     rule, NOT from this model.
+# ---------------------------------------------------------------------------
+
+_cg = importlib.util.spec_from_file_location(
+    "mr_camgen", "/stageb/userspace/tools/mr-camgen.py")
+camgen = importlib.util.module_from_spec(_cg)
+_cg.loader.exec_module(camgen)
+
+_cgrc = subprocess.run([sys.executable, "/stageb/userspace/tools/mr-camgen.py",
+                        "selftest"], stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT)
+check(_cgrc.returncode == 0,
+      "mr-camgen's own self-test passes, so the expected values below come "
+      "from a checked independent implementation: %s"
+      % [l.lstrip("# ") for l in
+         _cgrc.stdout.decode().strip().splitlines()[-1:]])
+
+CW, CH = 512, 64            # camera image = picture half = panel
+IV72, IV90 = 13888889, 11111111
+
+
+def cam_frame(n, alpha_below=0):
+    """A double-wide link frame: a black picture with the frame-number band in
+    its first rows, and an alpha half that is 255 where the band sits (the
+    convention) and `alpha_below` everywhere else."""
+    pic = bytearray(CW * CH * 3)
+    fmtool.draw_band(pic, CW, CH, n, kind=0, cell=CELL)
+    px = bytearray(2 * CW * CH * 3)
+    for y in range(CH):
+        for x in range(CW):
+            o = (y * CW + x) * 3
+            d = (y * 2 * CW + x) * 3
+            px[d], px[d + 1], px[d + 2] = pic[o], pic[o + 1], pic[o + 2]
+            a = 255 if y < CELL else alpha_below
+            d = (y * 2 * CW + CW + x) * 3
+            px[d] = px[d + 1] = px[d + 2] = a
+    return 2 * CW, CH, px
+
+
+def camprops(d, rec, **kw):
+    p = {"frame-eyes": "on", "frame-alpha": "split",
+         "frame-eye-split": "same", "frame-dir": d,
+         "frame-mr-camera": "dir:%s" % rec}
+    p.update(kw)
+    return p
+
+
+def lit_pixels(out, pw, ph, y0=CELL):
+    return [(x, y) for y in range(y0, ph) for x in range(pw)
+            if out[(y * pw + x) * 3] == 255]
+
+
+# (a) an identity recording: the camera image lands on the panel 1:1
+rec = "%s/camrec-id" % WORK
+camgen.write_recording(rec, frames=3, w=CW, h=CH)
+img = fmtool.ppm_read("%s/cam0-000001.ppm" % rec)
+d = fresh("cam-id")
+w, h, px = cam_frame(1)
+f = write_raw("%s/cam-id.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript=f"{OUT}/eyes-cam-id.transcript",
+                    props=camprops(d, rec,
+                                   **{"frame-mr-reproject": "homography"})) as q:
+    q.hook(f"frame replay {f}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    iw, ih, ipx = img
+    check((pw, ph) == (CW, CH) and (iw, ih) == (CW, CH),
+          "camera path: panel and camera image are both %dx%d" % (CW, CH))
+    bad = [(x, y) for y in range(CELL, ph) for x in range(0, pw, 7)
+           if tuple(out[(y * pw + x) * 3 + k] for k in range(3)) !=
+           tuple(ipx[(y * iw + x) * 3 + k] for k in range(3))]
+    check(not bad, "identity poses and K_eye == K_cam: the homography is the "
+          "identity, so the camera frame lands on the panel pixel for pixel "
+          "(%d of the sampled points differ)" % len(bad))
+    st = kv(q.hook("eyes mr"))
+    exp = camgen.expect(rec, "L", 1, (CW, CH), (0, 0))
+    expr = camgen.expect(rec, "R", 1, (CW, CH), (0, 0))
+    check(st["cam"] == "dir" and st["reproj"] == "homography" and
+          st["camframe"] == "%d/%d" % (exp["camframe"], expr["camframe"]) and
+          st["display"] == str(exp["display"]) and
+          st["expose"] == "%d/%d" % (exp["expose"], expr["expose"]) and
+          st["oob"] == "0",
+          "...and the chosen camera frame, exposure and display time match "
+          "mr-camgen's own answer %s: %s" % (exp, st))
+    check(st["recs"] == "10" and st["head"] == "5" and st["plane_m"] == "2.000",
+          "the recording's two streams and the plane distance are read from "
+          "the directory: %s" % st)
+with open(f"{OUT}/eyes-cam-id.transcript") as fp:
+    tr = fp.read()
+check("S frame cam eye=L cam=0 camframe=1 expose=0 display=0 "
+      "reproj=homography oob=0" in tr,
+      "the evidence line names the camera frame, both times and the camera")
+check("hp=0.0000/0.0000/0.0000 hq=0.0000/0.0000/0.0000/1.0000" in tr,
+      "...and the head pose used at display time")
+
+# (b) three display frames: the camera frame chosen per frame, vs mr-camgen
+d = fresh("cam-walk")
+files = []
+for n in (1, 2, 3):
+    w, h, px = cam_frame(n)
+    files.append(write_raw("%s/cam-walk-%d.ppm" % (WORK, n), w, h, px))
+with ql.VivianQTest(transcript=f"{OUT}/eyes-cam-walk.transcript",
+                    props=camprops(d, rec,
+                                   **{"frame-mr-reproject": "homography"})) as q:
+    got = []
+    for n, fn in zip((1, 2, 3), files):
+        q.hook(f"frame replay {fn}")
+        st = kv(q.hook("eyes mr"))
+        got.append((st["camframe"].split("/")[0], st["display"]))
+    want = [(str(camgen.expect(rec, "L", n, (CW, CH), (0, 0))["camframe"]),
+             str((n - 1) * IV72)) for n in (1, 2, 3)]
+    check(got == want,
+          "display frames 1..3 pick camera frames %s at the 72 Hz display "
+          "times (got %s)" % (want, got))
+    st = kv(q.hook("eyes mr"))
+    check(st["reuse"] == "0",
+          "with a camera as fast as the display nothing is reused: %s" % st)
+
+# (c) a 5-degree yaw with the camera exposed one display frame earlier: the
+#     sample moves by fx * tan(theta), and every lit panel pixel maps back to
+#     the dot - checked against mr-camgen, not against this model.
+yrec = "%s/camrec-yaw" % WORK
+camgen.write_recording(yrec, frames=4, w=CW, h=CH, pattern="dot",
+                       dot=(CW // 2, CH // 2), yaw=5.0,
+                       cam_period_ns=2 * IV72, one_camera=True)
+d = fresh("cam-yaw")
+w, h, px = cam_frame(2)
+f = write_raw("%s/cam-yaw.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript="none",
+                    props=camprops(d, yrec,
+                                   **{"frame-mr-reproject": "homography"})) as q:
+    q.hook(f"frame replay {f}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    lit = lit_pixels(out, pw, ph)
+    check(lit, "yaw: the dot is still on the panel (%d lit pixels)" % len(lit))
+    bad = [p for p in lit
+           if camgen.expect(yrec, "L", 2, (CW, CH), p)["src"] !=
+           (CW // 2, CH // 2)]
+    check(lit and not bad,
+          "every lit panel pixel samples the camera's lit pixel, by "
+          "mr-camgen's own mapping (%d of %d do not)" % (len(bad), len(lit)))
+    shift = CW * math.tan(math.radians(5.0))
+    dx = min(abs(p[0] - CW // 2) for p in lit)
+    check(abs(dx - shift) < 2.0,
+          "the dot moved by fx*tan(5deg) = %.1f px (measured %d)"
+          % (shift, dx))
+    st = kv(q.hook("eyes mr"))
+    check(st["camframe"].split("/")[0] == "1" and
+          st["expose"].split("/")[0] == "0" and
+          st["display"] == str(IV72),
+          "the camera frame used was exposed one display frame earlier: %s"
+          % st)
+
+# (d) REVERSE CASE: reproject=off on the same recording leaves the dot put
+d = fresh("cam-yaw-off")
+with ql.VivianQTest(transcript="none", props=camprops(d, yrec)) as q:
+    q.hook(f"frame replay {f}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    lit = lit_pixels(out, pw, ph)
+    check(lit and all(p[0] == CW // 2 for p in lit),
+          "reproject=off (the default): the camera frame is only scaled, so "
+          "the dot stays at the centre column (%s)" % lit[:3])
+    check(kv(q.hook("eyes mr"))["reproj"] == "off",
+          "...and the status says reproj=off")
+
+# (e) REVERSE CASE: frame-mr-inject=cam-stale hands out the previous record
+d = fresh("cam-stale")
+with ql.VivianQTest(transcript="none",
+                    props=camprops(d, rec, **{
+                        "frame-mr-reproject": "homography",
+                        "frame-mr-inject": "cam-stale"})) as q:
+    for n, fn in zip((1, 2, 3), files):
+        q.hook(f"frame replay {fn}")
+    st = kv(q.hook("eyes mr"))
+    fresh_cf = camgen.expect(rec, "L", 3, (CW, CH), (0, 0))["camframe"]
+    check(st["inject"] == "cam-stale" and st["stale"] == "on" and
+          int(st["camframe"].split("/")[0]) < fresh_cf,
+          "inject=cam-stale: display frame 3 gets an older camera frame than "
+          "the %d it should (%s)" % (fresh_cf, st))
+
+# (f) a camera slower than the display: the same frame is reused and counted
+srec = "%s/camrec-slow" % WORK
+camgen.write_recording(srec, frames=4, w=CW, h=CH,
+                       cam_period_ns=3 * IV72, one_camera=True)
+d = fresh("cam-slow")
+with ql.VivianQTest(transcript="none",
+                    props=camprops(d, srec,
+                                   **{"frame-mr-reproject": "homography"})) as q:
+    cfs = []
+    for n, fn in zip((1, 2, 3), files):
+        q.hook(f"frame replay {fn}")
+        cfs.append(kv(q.hook("eyes mr"))["camframe"].split("/")[0])
+    st = kv(q.hook("eyes mr"))
+    check(cfs == ["1", "1", "1"] and int(st["reuse"]) == 4,
+          "a camera 3x slower than the display holds its frame and the reuse "
+          "counter sees it (frames %s, %s) - this count is what B18f's "
+          "stall rule will be built on" % (cfs, st))
+
+# (g) no camera frame at or before the display time: the frame is skipped and
+#     the reason is recorded, rather than a silently black panel
+lrec = "%s/camrec-late" % WORK
+camgen.write_recording(lrec, frames=3, w=CW, h=CH, one_camera=True)
+lines = [l for l in open("%s/camera.jsonl" % lrec) if l.strip()]
+with open("%s/camera.jsonl" % lrec, "w") as fp:
+    fp.writelines(lines[1:])           # drop the record exposed at t=0
+d = fresh("cam-late")
+with ql.VivianQTest(transcript=f"{OUT}/eyes-cam-late.transcript",
+                    props=camprops(d, lrec,
+                                   **{"frame-mr-reproject": "homography"})) as q:
+    q.hook(f"frame replay {files[0]}")          # display frame 1, t = 0
+    st = kv(q.hook("eyes status"))
+    check(st["out"] == "0" and int(st["skipped"]) >= 1,
+          "no camera frame at or before display frame 1: the frame is "
+          "skipped, not blended with nothing: %s" % st)
+    st = kv(q.hook("eyes mr"))
+    check(int(st["missing"]) >= 1, "...and counted as missing: %s" % st)
+    q.hook(f"frame replay {files[1]}")          # display frame 2 has one
+    check(int(kv(q.hook("eyes mr"))["blended"]) >= 1,
+          "...while the next display frame, which has a camera frame, blends")
+with open(f"{OUT}/eyes-cam-late.transcript") as fp:
+    check("X frame cam why=no-frame" in fp.read(),
+          "the missing camera frame is an X line with a reason")
+
+# (h) a big yaw pushes part of the panel off the camera image: counted, black
+brec = "%s/camrec-bigyaw" % WORK
+camgen.write_recording(brec, frames=4, w=CW, h=CH, yaw=30.0,
+                       cam_period_ns=2 * IV72, one_camera=True)
+d = fresh("cam-oob")
+with ql.VivianQTest(transcript="none",
+                    props=camprops(d, brec,
+                                   **{"frame-mr-reproject": "homography"})) as q:
+    q.hook(f"frame replay {f}")
+    st = kv(q.hook("eyes mr"))
+    check(int(st["oob"]) > 0,
+          "a 30-degree yaw sends part of the panel outside the camera image, "
+          "and those pixels are counted rather than guessed: %s" % st)
+
+# (i) 90 Hz: the display times, and so the camera frames, change
+d = fresh("cam-90")
+with ql.VivianQTest(transcript="none",
+                    props=camprops(d, rec, **{
+                        "frame-mr-reproject": "homography",
+                        "frame-mr-hz": "90"})) as q:
+    q.hook(f"frame replay {files[1]}")          # display frame 2
+    st = kv(q.hook("eyes mr"))
+    clk = kv(q.hook("eyes clock"))
+    exp = camgen.expect(rec, "L", 2, (CW, CH), (0, 0), hz=90)
+    check(clk["interval"] == str(IV90) and st["display"] == str(IV90) and
+          st["camframe"].split("/")[0] == str(exp["camframe"]),
+          "frame-mr-hz=90: display frame 2 is at 11111111 ns and takes camera "
+          "frame %s (%s, %s)" % (exp["camframe"], clk, st))
+
+# (j) REVERSE CASES: everything that must be refused at realize
+bad_dir = "%s/camrec-bad" % WORK
+os.makedirs(bad_dir, exist_ok=True)
+with open("%s/calib.json" % bad_dir, "w") as fp:
+    fp.write('{"plane_m": 2.0, "eyes": []}')
+with open("%s/camera.jsonl" % bad_dir, "w") as fp:
+    fp.write('{"cam_frame": 1, "sim_time_ns": 0, "camera_id": 0, '
+             '"image": "x.ppm"}\n')
+unsorted = "%s/camrec-unsorted" % WORK
+camgen.write_recording(unsorted, frames=2, w=16, h=16, one_camera=True)
+lines = [l for l in open("%s/camera.jsonl" % unsorted) if l.strip()]
+with open("%s/camera.jsonl" % unsorted, "w") as fp:
+    fp.writelines(reversed(lines))
+for props, want, what in (
+        ({"frame-mr-camera": "dir:/stageb/no-such-recording"}, "cannot read",
+         "a recording directory that is not there"),
+        ({"frame-mr-camera": "dir:%s" % bad_dir}, "cameras",
+         "a calibration file with no camera"),
+        ({"frame-mr-camera": "dir:%s" % unsorted}, "back in simulated time",
+         "a camera stream that goes back in simulated time"),
+        ({"frame-mr-camera": "dir:%s" % rec,
+          "frame-mr-reproject": "bilinear"}, "homography",
+         "an unknown frame-mr-reproject"),
+        ({"frame-mr-camera": "dir:%s" % rec, "frame-mr-hz": "60"}, "'72'",
+         "an unsupported refresh rate"),
+        ({"frame-mr-camera": "rgb:1/2/3",
+          "frame-mr-inject": "cam-stale"}, "cam-stale",
+         "cam-stale without a recording directory")):
+    raised, err = realize_error(dict(
+        {"frame-eyes": "on", "frame-alpha": "split"}, **props))
+    check(raised and want in err, "refused at realize: %s (%s)"
+          % (what, err.strip().splitlines()[-1:]))
+raised, err = realize_error({"frame-eyes": "on",
+                             "frame-mr-reproject": "homography"})
+check(raised and "frame-alpha=split" in err,
+      "refused at realize: frame-mr-reproject without the alpha carrier")
+
+
+
+# ---------------------------------------------------------------------------
+# 14. B18e: the screen-side stages. docs/b18-mr-model.md section 3.
+#     The tables and the expected pixels come from
+#     userspace/tools/screen-tables.py, an independent implementation of the
+#     same five stages, NOT from this model.
+# ---------------------------------------------------------------------------
+
+_sc = importlib.util.spec_from_file_location(
+    "screen_tables", "/stageb/userspace/tools/screen-tables.py")
+scr = importlib.util.module_from_spec(_sc)
+_sc.loader.exec_module(scr)
+
+_scrc = subprocess.run([sys.executable,
+                        "/stageb/userspace/tools/screen-tables.py",
+                        "selftest"], stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT)
+check(_scrc.returncode == 0,
+      "screen-tables' own self-test passes, so the tables and expectations "
+      "below come from a checked independent implementation: %s"
+      % [l.lstrip("# ") for l in
+         _scrc.stdout.decode().strip().splitlines()[-1:]])
+
+TABDIR = "%s/screen-tables" % WORK
+TAB = scr.write_all(TABDIR)
+SW, SH = 64, 16          # panel for the screen stages
+
+
+def screen_src(x, y):
+    """The picture the screen stages are fed, and the same formula the test
+    uses to compute the expected result."""
+    return ((x * 31) % 256, (y * 17) % 256, (x + y) % 251)
+
+
+def screen_frame():
+    px = bytearray(SW * SH * 3)
+    for y in range(SH):
+        for x in range(SW):
+            o = (y * SW + x) * 3
+            px[o], px[o + 1], px[o + 2] = screen_src(x, y)
+    return SW, SH, px
+
+
+SPROPS = {"frame-eyes": "on", "frame-mark": "optional",
+          "frame-eye-split": "same"}
+sw_, sh_, spx = screen_frame()
+sfile = write_raw("%s/screen-in.ppm" % WORK, sw_, sh_, spx)
+
+# every stage off: the panel is byte-for-byte the input (the default path)
+d = fresh("screen-off")
+with ql.VivianQTest(transcript="none",
+                    props=dict(SPROPS, **{"frame-dir": d})) as q:
+    q.hook(f"frame replay {sfile}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    check(bytes(out) == bytes(spx),
+          "no table named: the panel is byte-for-byte the input")
+    check(kv(q.hook("eyes screen"))["screen"] == "off",
+          "...and 'eyes screen' says the whole block is off")
+
+# each stage's PASSTHROUGH table, one at a time: still byte-for-byte
+for stage in scr.STAGES:
+    d = fresh("screen-pass-%s" % stage)
+    with ql.VivianQTest(transcript="none",
+                        props=dict(SPROPS, **{
+                            "frame-dir": d,
+                            "frame-screen-%s" % stage:
+                                TAB[(stage, "pass")]})) as q:
+        q.hook(f"frame replay {sfile}")
+        pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+        check(bytes(out) == bytes(spx),
+              "%s with its passthrough table: the panel is unchanged" % stage)
+        st = kv(q.hook("eyes screen"))
+        check(st[stage] == "on" and st["n_%s" % stage] == "2" and
+              all(st[o] == "off" for o in scr.STAGES if o != stage),
+              "...and only that stage ran, twice (one per eye): %s" % st)
+
+# each stage's NON-PASSTHROUGH table, one at a time, against screen-tables.py
+for stage in scr.STAGES:
+    d = fresh("screen-test-%s" % stage)
+    want = bytearray(spx)
+    scr.apply(stage, scr.load(TAB[(stage, "test")]), want, SW, SH)
+    check(bytes(want) != bytes(spx),
+          "%s's test table really changes the picture (a passing comparison "
+          "below would be worthless otherwise)" % stage)
+    with ql.VivianQTest(transcript="none",
+                        props=dict(SPROPS, **{
+                            "frame-dir": d,
+                            "frame-screen-%s" % stage:
+                                TAB[(stage, "test")]})) as q:
+        q.hook(f"frame replay {sfile}")
+        pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+        bad = [(x, y) for y in range(SH) for x in range(SW)
+               if bytes(out[(y * SW + x) * 3:(y * SW + x) * 3 + 3]) !=
+               bytes(want[(y * SW + x) * 3:(y * SW + x) * 3 + 3])]
+        check(not bad, "%s: every panel pixel equals screen-tables' own "
+              "result (%d of %d differ, first %s)"
+              % (stage, len(bad), SW * SH, bad[:3]))
+
+# hand-computed single pixels, written out here rather than computed
+# (gamma: 255-v / v / v//2; tonemap: grey 100 -> 50; lut3d: r and b swap)
+HAND = ((0, 0), (1, 0), (0, 1))
+d = fresh("screen-hand")
+hpx = bytearray(SW * SH * 3)
+for i in range(SW * SH):
+    hpx[i * 3:i * 3 + 3] = bytes((10, 20, 30))
+hfile = write_raw("%s/screen-hand.ppm" % WORK, SW, SH, hpx)
+for stage, want in (("gamma", (245, 20, 15)),
+                    ("lut3d", (30, 20, 10))):
+    d = fresh("screen-hand-%s" % stage)
+    with ql.VivianQTest(transcript="none",
+                        props=dict(SPROPS, **{
+                            "frame-dir": d,
+                            "frame-screen-%s" % stage:
+                                TAB[(stage, "test")]})) as q:
+        q.hook(f"frame replay {hfile}")
+        pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+        got = tuple(out[0:3])
+        check(got == want and all(tuple(out[i * 3:i * 3 + 3]) == want
+                                  for i in (5, 100, SW * SH - 1)),
+              "%s: (10,20,30) comes out as %s by hand (got %s)"
+              % (stage, want, got))
+d = fresh("screen-hand-tonemap")
+gpx = bytearray(b"\x64" * (SW * SH * 3))
+gfile = write_raw("%s/screen-grey.ppm" % WORK, SW, SH, gpx)
+with ql.VivianQTest(transcript="none",
+                    props=dict(SPROPS, **{
+                        "frame-dir": d,
+                        "frame-screen-tonemap": TAB[("tonemap", "test")]})) as q:
+    q.hook(f"frame replay {gfile}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    check(all(v == 50 for v in out[:300]),
+          "tonemap: grey 100 has luma 100, the curve halves it, so every "
+          "channel comes out 50 (%s)" % list(out[:3]))
+
+# all five at once: the model's fixed order must match screen-tables' order
+d = fresh("screen-all")
+want = bytearray(spx)
+for stage in scr.STAGES:
+    scr.apply(stage, scr.load(TAB[(stage, "test")]), want, SW, SH)
+props = dict(SPROPS, **{"frame-dir": d})
+for stage in scr.STAGES:
+    props["frame-screen-%s" % stage] = TAB[(stage, "test")]
+with ql.VivianQTest(transcript=f"{OUT}/eyes-screen-all.transcript",
+                    props=props) as q:
+    q.hook(f"frame replay {sfile}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    bad = [(x, y) for y in range(SH) for x in range(SW)
+           if bytes(out[(y * SW + x) * 3:(y * SW + x) * 3 + 3]) !=
+           bytes(want[(y * SW + x) * 3:(y * SW + x) * 3 + 3])]
+    check(not bad, "all five stages on: the panel equals screen-tables' "
+          "result in the same fixed order chroma -> uniformity -> gamma -> "
+          "tonemap -> lut3d (%d differ)" % len(bad))
+    st = kv(q.hook("eyes screen"))
+    check(all(st[s] == "on" and st["n_%s" % s] == "2" for s in scr.STAGES),
+          "...and each of the five ran once per eye: %s" % st)
+    check(int(st["clip"]) > 0,
+          "...and the clamped values are counted rather than hidden "
+          "(clip=%s)" % st["clip"])
+
+# REVERSE CASE: the order is not a free choice - the reverse order differs
+rev = bytearray(spx)
+for stage in reversed(scr.STAGES):
+    scr.apply(stage, scr.load(TAB[(stage, "test")]), rev, SW, SH)
+check(bytes(rev) != bytes(want),
+      "the five stages do not commute, so the fixed order is a real "
+      "assumption and the check above would catch a wrong one")
+
+# REVERSE CASE: the band is still readable, so screen processing runs before it
+d = fresh("screen-band")
+BW, BH = MARK_CELLS * CELL, 32      # wide enough for the real band
+bpx = bytearray(BW * BH * 3)
+for y in range(BH):
+    for x in range(BW):
+        o = (y * BW + x) * 3
+        bpx[o], bpx[o + 1], bpx[o + 2] = screen_src(x, y)
+fmtool.draw_band(bpx, BW, BH, 7, kind=0, cell=CELL)
+bfile = write_raw("%s/screen-band.ppm" % WORK, BW, BH, bpx)
+with ql.VivianQTest(transcript="none",
+                    props=dict(SPROPS, **{
+                        "frame-dir": d, "frame-mark": "optional",
+                        "frame-screen-gamma": TAB[("gamma", "test")]})) as q:
+    q.hook(f"frame replay {bfile}")
+    r = rows_of(d)[-1]
+    check(r["frame_no"] == "7",
+          "the frame number still comes out of the link frame with a screen "
+          "stage on: %s" % r["frame_no"])
+
+# REVERSE CASES: every bad table is refused at realize
+bad_dir = "%s/screen-bad" % WORK
+os.makedirs(bad_dir, exist_ok=True)
+
+
+def badtab(name, obj):
+    p = "%s/%s.json" % (bad_dir, name)
+    with open(p, "w") as fp:
+        json.dump(obj, fp)
+    return p
+
+
+for prop, path, want, what in (
+        ("gamma", "/stageb/no-such-table.json", "cannot read",
+         "a table file that is not there"),
+        ("gamma", badtab("wrongkind", {"kind": "tonemap", "size": 256,
+                                       "table": list(range(256))}),
+         '"kind" must be "gamma"',
+         "a table whose kind does not match the stage it is given to"),
+        ("gamma", badtab("shortgamma", {"kind": "gamma", "size": 256,
+                                        "table": [list(range(256))] * 2}),
+         "of 768", "a gamma table with two channels instead of three"),
+        ("tonemap", badtab("shorttone", {"kind": "tonemap", "size": 256,
+                                         "table": list(range(100))}),
+         "has 100 of 256", "a tonemap curve that is too short"),
+        ("tonemap", badtab("bigtone", {"kind": "tonemap", "size": 128,
+                                       "table": list(range(128))}),
+         "must be 256", "a tonemap curve of the wrong size"),
+        ("uniformity", badtab("badgrid", {"kind": "uniformity", "cols": 2,
+                                          "rows": 2, "gain_q8": [256, 256]}),
+         "has 2 of 4", "a uniformity grid with too few gains"),
+        ("uniformity", badtab("biggain", {"kind": "uniformity", "cols": 1,
+                                          "rows": 1, "gain_q8": [99999]}),
+         "out of range", "a uniformity gain out of range"),
+        ("lut3d", badtab("smalllut", {"kind": "lut3d", "size": 1,
+                                      "table": [[0, 0, 0]]}),
+         "size must be", "a 3D LUT of size 1"),
+        ("lut3d", badtab("shortlut", {"kind": "lut3d", "size": 4,
+                                      "table": [[0, 0, 0]] * 10}),
+         "has 10 of 64", "a 3D LUT with too few entries"),
+        ("chroma", badtab("badscale", {"kind": "chroma", "scale": [0.0, 1, 1]}),
+         "out of range", "a chroma scale of zero"),
+        ("chroma", badtab("noscale", {"kind": "chroma"}),
+         "needs \"scale\"", "a chroma table with no scale")):
+    raised, err = realize_error({"frame-eyes": "on",
+                                 "frame-screen-%s" % prop: path})
+    check(raised and want in err, "refused at realize: %s (%s)"
+          % (what, err.strip().splitlines()[-1:]))
+
+
+
+# ---------------------------------------------------------------------------
+# 15. B18f: the virtual clock, the 72/90 Hz switch, the camera stall with its
+#     hold / report / recovery, and the display-service reset.
+#     docs/b18-mr-model.md section 4. Every disturbance has a steady stretch
+#     before and after it, and the state changes go into the evidence table.
+# ---------------------------------------------------------------------------
+
+# the clock alone, without any MR property: the default path still has one
+d = fresh("clk-plain")
+cfiles = []
+for n in range(1, 7):
+    w, h, px = cam_frame(n)
+    cfiles.append(write_raw("%s/clk-%d.ppm" % (WORK, n), w, h, px))
+pfiles = []
+for n in range(1, 7):
+    pp = bytearray(CW * CH * 3)
+    fmtool.draw_band(pp, CW, CH, n, kind=0, cell=CELL)
+    pfiles.append(write_raw("%s/clkp-%d.ppm" % (WORK, n), CW, CH, pp))
+with ql.VivianQTest(transcript="none",
+                    props={"frame-eyes": "on", "frame-dir": d}) as q:
+    seen = []
+    for f_ in pfiles[:3]:
+        q.hook(f"frame replay {f_}")
+        seen.append(kv(q.hook("eyes clock"))["t"])
+    check(seen == [str(i * IV72) for i in range(3)],
+          "the virtual clock advances one 72 Hz interval per display frame "
+          "even with the whole MR block off: %s" % seen)
+    check(kv(q.hook("eyes clock"))["rebases"] == "0",
+          "...and nothing had to be rebased")
+
+# 72 -> 90 at run time: a steady stretch, the switch, a steady stretch
+d = fresh("clk-switch")
+with ql.VivianQTest(transcript=f"{OUT}/eyes-clk-switch.transcript",
+                    props={"frame-eyes": "on", "frame-dir": d}) as q:
+    before = []
+    for f_ in pfiles[:3]:
+        q.hook(f"frame replay {f_}")
+        before.append(int(kv(q.hook("eyes clock"))["t"]))
+    check(q.hook("eyes hz 90").startswith("ok"), "the rate switches at 90 Hz")
+    after = []
+    for f_ in pfiles[3:6]:
+        q.hook(f"frame replay {f_}")
+        after.append(int(kv(q.hook("eyes clock"))["t"]))
+    check([before[i + 1] - before[i] for i in range(2)] == [IV72, IV72],
+          "steady before: the step is the 72 Hz interval (%s)" % before)
+    check(after[0] - before[-1] == IV90 and
+          [after[i + 1] - after[i] for i in range(2)] == [IV90, IV90],
+          "the switch rebases to one 90 Hz interval and stays there (%s -> "
+          "%s)" % (before, after))
+    st = kv(q.hook("eyes clock"))
+    check(st["hz"] == "90" and st["rebases"] == "0",
+          "...and the switch is not counted as a frame-number rebase: %s" % st)
+    check(q.hook("eyes hz 60") == "err arg",
+          "a rate the convention does not have is refused")
+with open(f"{OUT}/eyes-clk-switch.transcript") as fp:
+    tr = fp.read()
+check("S frame clock hz=90 interval=11111111" in tr,
+      "the rate switch is one line in the evidence table")
+
+# a compositor restart: frame numbers start again at 1 and time goes forward
+d = fresh("clk-restart")
+with ql.VivianQTest(transcript="none",
+                    props={"frame-eyes": "on", "frame-dir": d}) as q:
+    for f_ in pfiles[:3]:
+        q.hook(f"frame replay {f_}")
+    t_before = int(kv(q.hook("eyes clock"))["t"])
+    for f_ in pfiles[:2]:               # 1, 2 again - the compositor restarted
+        q.hook(f"frame replay {f_}")
+    st = kv(q.hook("eyes clock"))
+    check(int(st["t"]) == t_before + 2 * IV72 and st["frame"] == "2",
+          "a frame-number restart does not move the clock backwards: it just "
+          "goes on one interval per frame (%s after %d)" % (st, t_before))
+    check(int(st["rebases"]) == 1,
+          "...and the rebase is counted, so a capture can span a restart: %s"
+          % st)
+
+# the camera stall: hold the last frame, report it, recover on a new frame
+srec2 = "%s/camrec-stall" % WORK
+camgen.write_recording(srec2, frames=8, w=CW, h=CH, one_camera=True,
+                       cam_period_ns=4 * IV72)
+d = fresh("cam-stall")
+with ql.VivianQTest(transcript=f"{OUT}/eyes-cam-stall.transcript",
+                    props=camprops(d, srec2, **{
+                        "frame-mr-reproject": "homography",
+                        "frame-mr-stall": "2", "display": "on"})) as q:
+    # frame 1: a new camera frame. frames 2..4: none, so a stall at frame 3
+    q.hook(f"frame replay {cfiles[0]}")
+    st = kv(q.hook("eyes mr"))
+    check(st["stalled"] == "off" and st["hold"] == "0",
+          "steady before: a new camera frame, no stall, nothing held: %s" % st)
+    q.hook(f"frame replay {cfiles[1]}")
+    check(kv(q.hook("eyes mr"))["stalled"] == "off",
+          "one display frame without a new camera frame is not yet a stall")
+    q.hook(f"frame replay {cfiles[2]}")
+    st = kv(q.hook("eyes mr"))
+    check(st["stalled"] == "on" and st["stallev"] == "2",
+          "frame-mr-stall=2: the second display frame without a new camera "
+          "frame is a stall, for each eye: %s" % st)
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[-1])
+    check(st["camframe"].split("/")[0] == "1",
+          "...and the held camera frame is still number 1: %s" % st)
+    vst = kv(q.hook("vst status"))
+    check(vst["state"] == "abnormal",
+          "...and the display service went abnormal, which is how the AP "
+          "hears about it: %s" % vst)
+    # frame 5 has a new camera frame (exposed at 4 * interval): recovery
+    q.hook(f"frame replay {cfiles[4]}")
+    st = kv(q.hook("eyes mr"))
+    check(st["stalled"] == "off" and int(st["recovered"]) == 2 and
+          st["camframe"].split("/")[0] == "2",
+          "a new camera frame clears the stall and the next camera frame is "
+          "used: %s" % st)
+    check(kv(q.hook("vst status"))["state"] == "abnormal",
+          "the display service stays abnormal until the AP recovers it - the "
+          "model does not silently un-fault someone else's service")
+    check(q.hook("vst recover").startswith("ok") and
+          kv(q.hook("vst status"))["state"] == "off",
+          "...and 'vst recover' is what clears it, as before B18f")
+    q.hook(f"frame replay {cfiles[5]}")
+    st = kv(q.hook("eyes mr"))
+    check(st["stalled"] == "off" and int(st["blended"]) >= 10,
+          "steady after: frames keep being blended (%s)" % st)
+with open(f"{OUT}/eyes-cam-stall.transcript") as fp:
+    tr = fp.read()
+check("X frame cam why=stalled eye=L cam=0 held=1 frames=2" in tr,
+      "the stall is an X line naming the held camera frame and how many "
+      "display frames went by")
+check("S frame cam recovered eye=L cam=0 camframe=2" in tr,
+      "the recovery is its own S line")
+check("S vst report svc=XrDisplay msg=VST_CAMERA_ABNORMAL" in tr,
+      "...and the camera fault reaches the display service's report, the same "
+      "message the 'vst abnormal camera' hook sends")
+
+# the held plane really is the last camera frame, pixel for pixel
+d = fresh("cam-hold-px")
+with ql.VivianQTest(transcript="none",
+                    props=camprops(d, srec2, **{"frame-mr-stall": "2"})) as q:
+    q.hook(f"frame replay {cfiles[0]}")
+    pw, ph, first = read_dump(d, "eyeL/" + dumps(d, "eyeL")[-1])
+    q.hook(f"frame replay {cfiles[1]}")
+    q.hook(f"frame replay {cfiles[2]}")
+    pw2, ph2, held = read_dump(d, "eyeL/" + dumps(d, "eyeL")[-1])
+    rows = [y for y in range(CELL, ph)
+            if bytes(first[y * pw * 3:(y + 1) * pw * 3]) !=
+            bytes(held[y * pw2 * 3:(y + 1) * pw2 * 3])]
+    check(not rows, "while stalled the camera half of the panel is the held "
+          "frame pixel for pixel (%d rows differ)" % len(rows))
+
+# REVERSE CASE: frame-mr-stall=0 never reports a stall, but still holds
+d = fresh("cam-stall-off")
+with ql.VivianQTest(transcript="none",
+                    props=camprops(d, srec2, **{"frame-mr-stall": "0"})) as q:
+    for f_ in cfiles[:4]:
+        q.hook(f"frame replay {f_}")
+    st = kv(q.hook("eyes mr"))
+    check(st["stalled"] == "off" and st["stallev"] == "0" and
+          int(st["reuse"]) > 0,
+          "frame-mr-stall=0: no stall is ever reported, the frame is still "
+          "held and the reuse is still counted: %s" % st)
+
+# REVERSE CASE: frame-mr-inject=no-recover - the recovery does not happen
+d = fresh("cam-norecover")
+with ql.VivianQTest(transcript="none",
+                    props=camprops(d, srec2, **{
+                        "frame-mr-reproject": "homography",
+                        "frame-mr-stall": "2",
+                        "frame-mr-inject": "no-recover"})) as q:
+    for f_ in cfiles[:3]:
+        q.hook(f"frame replay {f_}")
+    st = kv(q.hook("eyes mr"))
+    check(st["stalled"] == "on" and st["norecover"] == "on",
+          "inject=no-recover: the stall happens as usual: %s" % st)
+    for f_ in cfiles[4:6]:              # new camera frames are available
+        q.hook(f"frame replay {f_}")
+    st = kv(q.hook("eyes mr"))
+    check(st["stalled"] == "on" and st["recovered"] == "0" and
+          st["camframe"].split("/")[0] == "1",
+          "...and however many new camera frames arrive, the stall never "
+          "clears and the held frame never changes: %s" % st)
+
+# the display-service reset: the clock, the stash and the stall are forgotten
+d = fresh("svc-reset")
+with ql.VivianQTest(transcript=f"{OUT}/eyes-svc-reset.transcript",
+                    props=camprops(d, srec2, **{
+                        "frame-mr-reproject": "homography",
+                        "frame-mr-stall": "2"})) as q:
+    for f_ in cfiles[:3]:
+        q.hook(f"frame replay {f_}")
+    check(kv(q.hook("eyes mr"))["stalled"] == "on",
+          "before the reset: the camera is stalled")
+    check(q.hook("eyes svc-reset").startswith("ok"),
+          "the model's display service is reset")
+    st = kv(q.hook("eyes mr"))
+    clk = kv(q.hook("eyes clock"))
+    check(st["stalled"] == "off" and clk["t"] == "-1" and
+          clk["svcresets"] == "1",
+          "the reset forgets the stall and the clock: %s %s" % (clk, st))
+    check(int(st["blended"]) == 6,
+          "...but not the counters: one run is one evidence table (%s)"
+          % st["blended"])
+    # the compositor comes back and starts at frame 1 again
+    q.hook(f"frame replay {cfiles[0]}")
+    st = kv(q.hook("eyes mr"))
+    clk = kv(q.hook("eyes clock"))
+    check(clk["t"] == "0" and st["camframe"].split("/")[0] == "1" and
+          int(st["blended"]) == 8,
+          "steady after: frame 1 is at t=0 again, the camera frame is used "
+          "and the blend continues (%s %s)" % (clk, st))
+with open(f"{OUT}/eyes-svc-reset.transcript") as fp:
+    check("S frame svc-reset n=1" in fp.read(),
+          "the reset is one line in the evidence table")
+
+# REVERSE CASES at realize
+for props, want, what in (
+        ({"frame-mr-stall": "x"}, "number of display frames",
+         "a stall limit that is not a number"),
+        ({"frame-mr-stall": "5000"}, "0..1000", "a stall limit out of range"),
+        ({"frame-mr-camera": "rgb:1/2/3", "frame-mr-inject": "no-recover"},
+         "no-recover needs", "no-recover without a recording directory")):
+    base = {"frame-eyes": "on", "frame-alpha": "split",
+            "frame-mr-camera": "dir:%s" % srec2}
+    base.update(props)
+    raised, err = realize_error(base)
+    check(raised and want in err, "refused at realize: %s (%s)"
+          % (what, err.strip().splitlines()[-1:]))
 
 print("\n# %d checks, %d failed" % (checks, len(failures)))
 for f in failures:

@@ -103,4 +103,13 @@ bool vivian_display_frames_allowed(VivianDisplay *d);
  */
 void vivian_display_check_frame(VivianDisplay *d, unsigned w, unsigned h);
 
+/*
+ * Stage B18f: the camera path found its camera stalled and says so, exactly
+ * as the hook word "vst abnormal camera" does (state -> abnormal, one
+ * VST_CAMERA_ABNORMAL report). No-op when the service is disabled or already
+ * abnormal. Clearing it stays with the AP ("vst recover"): on the device the
+ * AP drives recovery, so the model does not silently un-fault the service.
+ */
+void vivian_display_camera_abnormal(VivianDisplay *d);
+
 #endif /* HW_MISC_VIVIAN_SVC_DISPLAY_H */

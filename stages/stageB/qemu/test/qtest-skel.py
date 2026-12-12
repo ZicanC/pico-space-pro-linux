@@ -35,7 +35,8 @@ EXPECTED_HOOKS = sorted(
     "a55-gate ap-queue call create-queue echo heartbeat help ipc-stall link-down "
     "link-up lq-reply-len msi-test ns-query-raw pose produce state suspend "
     "sensor-burst sensor-emit sensor-fault sensor-state tsync "              # stage B8
-    "frame eyes vst".split()                                               # stage B11/B13/B12
+    "frame eyes vst ".split()                                              # stage B11/B13/B12
+    + ["replay"]                                                     # M4 replay
     + ["x-ipc-a2v", "x-ipc-force-mem", "x-ipc-notify", "x-ipc-state", "x-ipc-v2a"]
     + (["x-rpmsg-a2v", "x-rpmsg-v2a-last"] if MOCK_RPMSG else []))
 

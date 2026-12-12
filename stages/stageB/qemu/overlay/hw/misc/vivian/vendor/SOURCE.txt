@@ -1,0 +1,14 @@
+Read-only copies of the simulator session's back-end headers, taken from
+simulator/backend/ on 2026-12-12T09:23:02Z.
+
+Owner: the M4 simulator session. Do NOT edit them here - change the originals.
+They are vendored because the model must produce bit-identical queue bytes from
+the same recording (simulator/docs/backend-replay.md section 2: the conversion
+functions are compiled with floating-point contraction off for exactly that
+reason), so the model uses the same code rather than its own copy of the
+arithmetic.
+
+Refresh and check with scripts/replay-vendor.sh (check runs in the qtest suite).
+
+671fa89070874d108f39d35057553f7d59c76f81b5931c3051be62472d11117d  psl_replay.h
+789f82ea83f91daf06ae6bca7a97fd777657f3758e49781eff84560e23b92348  psl_simclock.h
