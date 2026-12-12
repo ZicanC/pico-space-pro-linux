@@ -19,6 +19,8 @@
   displaytest psl displaytest（显示链路用例：帧有没有经过设备模型；现场取帧或离线回放）
   simtest  psl simtest（在虚拟设备里回放一段录制、运行房间应用、比较两次回放；判定用 simulator 的 psl-sim）
   simulator psl simulator start|smoke|prepare（交互式模拟器 M5.5：Mac 上原生 QEMU + HVF，实现在 simulator/interactive/）
+  build    psl build system（全量构建，M5.9：按顺序运行各模块的构建入口）
+  test     psl test all（全量回归，M5.9：设备模型、阶段 A、合成器、桌面、selftest/simtest/displaytest、交互式模拟器）
   builder  psl builder init|start|stop|status|rebuild|shell|lock|build|verify|handoff|compare（Builder VM M5.7：原生 QEMU 里的 Arch Linux ARM 构建机）
 """
 from __future__ import annotations
@@ -32,7 +34,7 @@ from psl import __version__
 from psl import common as C
 
 MODULES = ["doctor", "sdk", "pkg", "baserepo", "project", "emu", "target", "devkit", "deploy", "copro",
-           "image", "simdev", "provision", "selftest", "evidence", "displaytest", "simtest", "simulator", "builder"]
+           "image", "simdev", "provision", "selftest", "evidence", "displaytest", "simtest", "simulator", "builder", "regress"]
 
 
 def build_parser() -> argparse.ArgumentParser:

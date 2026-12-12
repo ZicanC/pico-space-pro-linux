@@ -1,0 +1,248 @@
+"""psl build system / psl test all：全量构建和全量回归（M5.9）。
+
+  psl build system [--only 步骤,…] [--skip 步骤,…] [--no-docker] [--list]
+  psl test all     [--only 步骤,…] [--skip 步骤,…] [--no-docker] [--quick] [--list]
+
+两条命令都按一张步骤表依次运行各模块自己的入口（脚本在 WORK 里，经 tools/workspace.py 准备好的构建副本），
+不重写各模块的构建和判据。每一步：日志、用时、退出码；运行期间每两秒采一次宿主上所有 qemu-system 进程的
+常驻内存之和，记下峰值；子进程的 CPU 时间。前提不满足的步骤记为“跳过”并写原因，单列，不计入通过。
+
+--no-docker：PATH 最前面放一个 docker 替身，任何调用都记进日志并以 127 失败，DOCKER_HOST 指向不存在的套接字。
+某一步调用过 docker，这一步就判失败（“回退到 Docker”），哪怕它自己的退出码是 0。这是 M5.9“确认不会回退调用
+Docker”的检查；真正没有装 Docker 的机器上它什么也不拦，结果相同。
+
+结果：WORK/devtools/out/regress/<时间>-<命令>/report.json 和 summary.md（每步一行）。
+"""
+from __future__ import annotations
+
+import json
+import os
+import resource
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from psl import common as C
+
+PSL = [sys.executable, "-B", str(C.DEVTOOLS / "bin" / "psl")]
+
+
+def _exists(*rel: str) -> Optional[str]:
+    missing = [r for r in rel if not (C.WORK / r).exists()]
+    return ("缺少 " + "、".join(missing)) if missing else None
+
+
+# 步骤：名字、说明、命令（相对 WORK 运行）、前提检查（返回 None 表示满足，否则是跳过的原因）、超时（秒）。
+BUILD_STEPS: List[Dict] = [
+    {"name": "builder", "title": "Builder VM 就绪（没有就初始化）",
+     "cmd": ["bash", "-c", "%s builder status --json >/dev/null 2>&1 && %s builder status | head -n 20 || %s builder init"
+             % ((" ".join(PSL),) * 3)], "timeout": 1800},
+    {"name": "vivian-qemu", "title": "macOS 版 Vivian QEMU", "cmd": [sys.executable, "stageb-qemu/qemu/build-qemu-macos.py"],
+     "pre": lambda: None if sys.platform == "darwin" else "只在 macOS 上", "timeout": 3600},
+    {"name": "stagea-kernel", "title": "阶段 A 测试内核", "cmd": ["bash", "stageA/kernel-test/build-test-kernel.sh"], "timeout": 7200},
+    {"name": "stagea-rootfs", "title": "阶段 A rootfs", "cmd": ["bash", "stageA/rootfs/build-rootfs.sh"], "timeout": 7200},
+    {"name": "stagea-initramfs", "title": "阶段 A initramfs", "cmd": ["bash", "stageA/initramfs/build-initramfs.sh"], "timeout": 3600},
+    {"name": "stageb-kernel-emu", "title": "阶段 B emu 内核与 Vivian 驱动", "cmd": ["bash", "stageb-qemu/scripts/b10k-build.sh"],
+     "timeout": 7200},
+    {"name": "stageb-kernel-hmd", "title": "阶段 B emu-hmd 内核", "cmd": ["bash", "stageb-qemu/scripts/b11-hmd-build.sh"],
+     "timeout": 7200},
+    {"name": "compositor-kernel", "title": "合成器测试内核", "cmd": ["bash", "compositor/kernel/build-kernel.sh"], "timeout": 7200},
+    {"name": "compositor-pkgs", "title": "合成器软件包", "cmd": ["bash", "compositor/pkgs/build-pkgs.sh"], "timeout": 7200},
+    {"name": "compositor-rootfs", "title": "合成器 rootfs", "cmd": ["bash", "compositor/rootfs/build-rootfs.sh"], "timeout": 7200},
+    {"name": "desktop-pkgs", "title": "桌面软件包", "cmd": ["bash", "desktop/pkgs/build-pkgs.sh"], "timeout": 7200},
+    {"name": "desktop-rootfs", "title": "桌面 rootfs", "cmd": ["bash", "desktop/rootfs/build-rootfs.sh"], "timeout": 7200},
+    {"name": "repo", "title": "基础仓库（psl repo build）", "cmd": PSL + ["repo", "build"], "timeout": 7200},
+    {"name": "simulator-guest", "title": "交互式模拟器的客体程序", "cmd": [sys.executable, "simulator/interactive/launch.py", "prepare"],
+     "timeout": 1800},
+]
+
+LAUNCH = [sys.executable, "simulator/interactive/launch.py"]
+TEST_STEPS: List[Dict] = [
+    {"name": "unit", "title": "devtools 单元测试", "cmd": [sys.executable, "-m", "unittest", "discover", "-s", "devtools/tests/unit"],
+     "timeout": 1800, "env": {"PYTHONPATH": "devtools"}},
+    {"name": "qtest", "title": "Vivian 模型 qtest（原生）", "cmd": [sys.executable, "stageb-qemu/qemu/test/run-native.py", "m59"],
+     "pre": lambda: _exists("stageb-qemu/out/macos/qemu-system-aarch64"), "timeout": 1800},
+    {"name": "stagea-qemu", "title": "阶段 A 的 QEMU 场景", "cmd": ["bash", "stageA/initramfs/test/run-tests.sh"], "timeout": 7200},
+    {"name": "compositor", "title": "合成器回归（窗口、DRM 租约、无显示、无补丁）", "cmd": ["bash", "compositor/run-all.sh"],
+     "timeout": 14400},
+    {"name": "desktop", "title": "空间桌面回归", "cmd": ["bash", "desktop/run-all.sh"], "timeout": 14400},
+    {"name": "selftest", "title": "psl selftest", "cmd": PSL + ["selftest"], "timeout": 14400},
+    {"name": "simtest", "title": "psl simtest（录制回放）", "cmd": PSL + ["simtest"], "timeout": 7200},
+    {"name": "displaytest", "title": "psl displaytest（显示链路，含故障注入）", "cmd": PSL + ["displaytest"], "timeout": 14400},
+    {"name": "sim-fast", "title": "交互式模拟器快速模式自测", "cmd": LAUNCH + ["smoke"], "timeout": 1800},
+    {"name": "sim-replay", "title": "交互式模拟器回放复核", "cmd": LAUNCH + ["replay"], "timeout": 1800},
+    {"name": "sim-full-bypass", "title": "完整模式 Bypass", "cmd": LAUNCH + ["smoke", "--mode", "full", "--link", "bypass"],
+     "timeout": 1800},
+    {"name": "sim-full-dpu", "title": "完整模式 DPU", "cmd": LAUNCH + ["smoke", "--mode", "full", "--link", "dpu"], "timeout": 1800},
+    {"name": "sim-full-mr", "title": "完整模式 MR", "cmd": LAUNCH + ["smoke", "--mode", "full", "--link", "mr"], "timeout": 1800},
+    {"name": "sim-full-notap", "title": "完整模式：模型断开时提示面板无输出",
+     "cmd": LAUNCH + ["smoke", "--mode", "full", "--link", "bypass", "--no-tap"], "timeout": 1800},
+]
+QUICK = {"unit", "qtest", "sim-fast", "sim-replay", "sim-full-bypass", "sim-full-notap"}
+
+DOCKER_STUB = """#!/bin/sh
+# psl regress --no-docker：这里不该用 Docker。记下调用，按“没装 Docker”失败。
+echo "$(date +%s) docker $*" >> "$PSL_DOCKER_LOG"
+echo "docker: 这次运行禁止使用 Docker（psl regress --no-docker）" >&2
+exit 127
+"""
+
+
+class QemuSampler:
+    """Sum of the resident memory of all qemu-system processes on the host, every 2 s; keeps the peak."""
+
+    def __init__(self):
+        self.peak_mb = 0.0
+        self.stop = threading.Event()
+        self.t = threading.Thread(target=self.run, daemon=True)
+
+    def run(self):
+        while not self.stop.wait(2.0):
+            try:
+                out = subprocess.run(["ps", "-A", "-o", "rss=,comm="], capture_output=True, text=True, timeout=10).stdout
+            except (OSError, subprocess.SubprocessError):
+                continue
+            mb = sum(int(l.split()[0]) for l in out.splitlines() if "qemu-system" in l and l.split()[0].isdigit()) / 1024
+            self.peak_mb = max(self.peak_mb, mb)
+
+    def __enter__(self):
+        self.t.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.stop.set()
+        self.t.join(timeout=5)
+
+
+def run_steps(kind: str, steps: List[Dict], args) -> int:
+    names = [s["name"] for s in steps]
+    if args.list:
+        for s in steps:
+            print("%-18s %s" % (s["name"], s["title"]))
+        return 0
+    only = set(args.only.split(",")) if args.only else None
+    skip = set(args.skip.split(",")) if args.skip else set()
+    for n in (only or set()) | skip:
+        if n not in names:
+            C.die("没有这一步：%s（psl %s --list）" % (n, kind))
+    if getattr(args, "quick", False):
+        only = (only or set(names)) & QUICK
+    run_id = time.strftime("%Y%m%d-%H%M%S") + "-" + kind.replace(" ", "-")
+    out = C.WORK / "devtools" / "out" / "regress" / run_id
+    out.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, PSL_WORK=str(C.WORK))
+    dlog = out / "docker-calls.log"
+    if args.no_docker:
+        stub = out / "no-docker-bin"
+        stub.mkdir()
+        (stub / "docker").write_text(DOCKER_STUB)
+        (stub / "docker").chmod(0o755)
+        env["PATH"] = str(stub) + os.pathsep + env.get("PATH", "")
+        env["DOCKER_HOST"] = "unix:///nonexistent/psl-no-docker.sock"
+        env["PSL_DOCKER_LOG"] = str(dlog)
+        dlog.write_text("")
+    host = {"platform": sys.platform, "cpus": os.cpu_count(), "python": sys.version.split()[0]}
+    try:
+        host["mem_gb"] = round(int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) / 2 ** 30, 1)
+        host["os"] = subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True).stdout.strip()
+    except (OSError, ValueError):
+        pass
+    report = {"command": "psl " + kind, "run_id": run_id, "no_docker": args.no_docker, "host": host, "steps": []}
+    t_all = time.time()
+    failed = 0
+    for s in steps:
+        rec = {"name": s["name"], "title": s["title"], "cmd": " ".join(s["cmd"])}
+        if only is not None and s["name"] not in only or s["name"] in skip:
+            rec.update(status="skip", reason="没有选这一步")
+            report["steps"].append(rec)
+            continue
+        why = s.get("pre", lambda: None)()
+        if why:
+            rec.update(status="skip", reason=why)
+            report["steps"].append(rec)
+            C.info("跳过 %s：%s" % (s["name"], why))
+            continue
+        log = out / (s["name"] + ".log")
+        before = dlog.read_text().count("\n") if args.no_docker else 0
+        ru0 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        C.info("== %s：%s" % (s["name"], s["title"]))
+        t0 = time.time()
+        step_env = dict(env, **s.get("env", {}))
+        with QemuSampler() as smp, open(log, "w") as f:
+            try:
+                rc = subprocess.run(s["cmd"], cwd=str(C.WORK), env=step_env, stdout=f, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, timeout=s.get("timeout", 7200)).returncode
+            except subprocess.TimeoutExpired:
+                rc = 124
+                f.write("\n[regress] 超时（%ss）\n" % s.get("timeout"))
+        ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        rec.update(seconds=round(time.time() - t0, 1), exit=rc, log=str(log.relative_to(out)),
+                   qemu_rss_peak_mb=round(smp.peak_mb), cpu_s=round((ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime), 1),
+                   child_maxrss_mb=round(ru1.ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024)))
+        calls = (dlog.read_text().count("\n") - before) if args.no_docker else 0
+        rec["docker_calls"] = calls
+        ok = rc == 0 and calls == 0
+        rec["status"] = "pass" if ok else ("docker" if rc == 0 else "fail")
+        failed += 0 if ok else 1
+        C.info("%s %s（%.0fs%s）" % ("PASS" if ok else "FAIL", s["name"], rec["seconds"],
+                                    "，调用了 docker %d 次" % calls if calls else ""))
+        report["steps"].append(rec)
+        if not ok and not args.keep_going:
+            C.info("这一步失败，停在这里（--keep-going 继续）")
+            break
+    report["seconds"] = round(time.time() - t_all, 1)
+    ran = [r for r in report["steps"] if r["status"] in ("pass", "fail", "docker")]
+    report["result"] = "pass" if ran and not failed else "fail"
+    C.write_text(out / "report.json", json.dumps(report, ensure_ascii=False, indent=1) + "\n")
+    lines = ["# psl %s %s" % (kind, run_id), "",
+             "宿主：%s；%s；no-docker=%s；总用时 %.0f 秒" % (host.get("os", sys.platform), json.dumps(host, ensure_ascii=False),
+                                                     args.no_docker, report["seconds"]), "",
+             "| 步骤 | 结果 | 用时（秒） | QEMU 内存峰值（MB） | 子进程 CPU（秒） | 说明 |", "|---|---|---|---|---|---|"]
+    for r in report["steps"]:
+        lines.append("| %s | %s | %s | %s | %s | %s |" % (r["name"], {"pass": "通过", "fail": "失败", "docker": "回退到 Docker",
+                                                                 "skip": "跳过"}[r["status"]],
+                                                       r.get("seconds", ""), r.get("qemu_rss_peak_mb", ""), r.get("cpu_s", ""),
+                                                       r.get("reason") or r["title"]))
+    skipped = [r for r in report["steps"] if r["status"] == "skip" and r.get("reason") != "没有选这一步"]
+    if skipped:
+        lines += ["", "跳过（不计入通过）：" + "；".join("%s（%s）" % (r["name"], r["reason"]) for r in skipped)]
+    C.write_text(out / "summary.md", "\n".join(lines) + "\n")
+    C.info("结果：%s，%s" % ("通过" if report["result"] == "pass" else "失败", C.rel(out / "summary.md")))
+    return 0 if report["result"] == "pass" else 1
+
+
+def build_system(argv: List[str]) -> int:
+    """psl build system [选项]：从 psl build（project.py）转过来，选项在这里解析。"""
+    import argparse
+    p = argparse.ArgumentParser(prog="psl build system", description="全量构建（M5.9）")
+    _opts(p)
+    return run_steps("build system", BUILD_STEPS, p.parse_args(argv))
+
+
+def cmd_test(args) -> int:
+    if args.what != "all":
+        C.die("只有 psl test all")
+    return run_steps("test all", TEST_STEPS, args)
+
+
+def _opts(p) -> None:
+    p.add_argument("--only", help="只跑这些步骤（逗号分隔）")
+    p.add_argument("--skip", help="跳过这些步骤（逗号分隔）")
+    p.add_argument("--no-docker", action="store_true", help="禁止调用 Docker：调用了就判这一步失败")
+    p.add_argument("--keep-going", action="store_true", help="某一步失败后继续")
+    p.add_argument("--list", action="store_true", help="只列出步骤")
+
+
+def register(sub) -> None:
+    # psl build system 挂在 psl build（project.py）下面，见 build_system()
+    p = sub.add_parser("test", help="全量回归（M5.9）：psl test all",
+                       description="设备模型 qtest、阶段 A 场景、合成器和空间桌面回归、psl selftest / simtest / displaytest、"
+                                   "交互式模拟器两种模式。跳过的单列，不计入通过。结果在 out/regress/。")
+    p.add_argument("what", choices=["all"])
+    p.add_argument("--quick", action="store_true", help="只跑快的几步：%s" % " ".join(sorted(QUICK)))
+    _opts(p)
+    p.set_defaults(func=cmd_test)

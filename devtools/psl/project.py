@@ -854,6 +854,12 @@ def cmd_new(args) -> int:
 
 
 def cmd_build(args) -> int:
+    # psl build system：全量构建（M5.9，psl/regress.py）；只在没有叫 system 的项目目录时
+    if args.dir == "system" and not (Path("system") / "psl.json").is_file():
+        from psl import regress
+        return regress.build_system(getattr(args, "rest", None) or [])
+    if getattr(args, "rest", None):
+        C.die("不认识的参数：%s" % " ".join(args.rest))
     if args.pkg:
         if args.release or args.clean:
             C.warn("--pkg 按 PKGBUILD 打包，忽略 --release/--clean")
@@ -881,4 +887,5 @@ def register(sub) -> None:
     p.add_argument("--release", action="store_true", help="RelWithDebInfo（-O2 -g），构建到 build-psl/relwithdebinfo")
     p.add_argument("--pkg", action="store_true",
                    help="改为按项目的 PKGBUILD 打包（调用 psl pkg build），结果进本地仓库 psl-local")
-    p.set_defaults(func=cmd_build)
+    # passthrough：psl build system 的选项（--only/--skip/--no-docker/…）交给 psl/regress.py
+    p.set_defaults(func=cmd_build, passthrough=True)
