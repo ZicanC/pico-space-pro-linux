@@ -616,7 +616,9 @@ def _judge_mr_disturbance(cap: Dict, dist: Dict, put) -> None:
             eyes = sorted({e.get("eye") for e in dist.get("recovered") or []})
             if eyes != ["L", "R"]:
                 p.append("模型没有给两只眼都记恢复（记了 %s）" % (eyes or "无"))
-            recovered = [f for f in inputs if any(v["recovered"] for v in f["mr"]["expect"].values())]
+            # 恢复事件可能早于同帧的 AP 截屏，首个新帧这时是 post 的第一帧。两段按输入序号互斥。
+            recovered = [f for f in inputs + (post.get("model") or []) if f.get("mr")
+                         and any(v["recovered"] for v in f["mr"]["expect"].values())]
             p.extend(_mr_camera_problems(recovered))
             expected = sorted((eye, str(v["cam_frame"]), str(f["mr"]["t"])) for f in recovered
                               for eye, v in f["mr"]["expect"].items() if v["recovered"])

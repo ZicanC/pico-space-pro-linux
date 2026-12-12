@@ -636,6 +636,22 @@ class MrJudgeTest(unittest.TestCase):
                        lambda d: d.update(model_status_after="ok hold=1")):
             st = judged("stall", lambda c: mutate(c["mr"]["disturbance"]))
             self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
+        # 恢复事件比 AP 截屏先到：新曝光首次出现在 post，检查的帧号和时刻不变。
+        cap = D.synthetic_mr_capture("stall")
+        dist = cap["mr"]["disturbance"]
+        frame = dist["during"].pop()
+        post = cap["mr"]["post"]
+        for k in ("ap", "model", "left", "right"):
+            for f in post[k]:
+                f["seq"] -= 1
+                if "reported_seq" in f:
+                    f["reported_seq"] -= 1
+                if "aux_seq" in f:
+                    f["aux_seq"] -= 1
+        post["model"][0].update(mr=frame["mr"], mr_model=frame["mr_model"])
+        self.assertIsNone(E.first_failure(D.judge(cap)))
+        dist["recovered"][0]["camframe"] = "55"
+        self.assertEqual(E.first_failure(D.judge(cap))["id"], "mr-recovery")
         st = judged("stall", lambda c: c["mr"]["disturbance"]["recovered"][0].update(camframe="55"))
         self.assertEqual(E.first_failure(st)["id"], "mr-recovery")
         st = judged("hz", lambda c: c["mr"]["disturbance"].update(output={
