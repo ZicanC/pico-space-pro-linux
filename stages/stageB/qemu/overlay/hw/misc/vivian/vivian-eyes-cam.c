@@ -107,7 +107,8 @@ struct VivianEyeCam {
     VivianEyeCamReproject reproject;
     bool stale;                     /* fault injection: use the record before */
     bool no_recover;                /* fault injection: never leave a stall */
-    unsigned stall_limit;           /* display frames without a new frame */
+    unsigned stall_limit;           /* the stall threshold, see cam_stalling */
+    int64_t cam_period[CAM_MAX];    /* exposure period, ns; 0 = not known */
     unsigned no_new[2];
     bool stalled[2];
     uint64_t n_stall, n_recover, n_hold;
@@ -532,6 +533,33 @@ static bool cam_load_streams(VivianEyeCam *c, Error **errp)
         return false;
     }
 
+    /*
+     * Each camera's exposure period, as the SMALLEST gap between two of its
+     * consecutive exposures. The records are sorted by time (checked above),
+     * and a dropout only ever makes a gap LARGER, so the smallest gap is the
+     * cadence the recording was made at and a dropout still stands out
+     * against it. It stays 0 for a camera with a single record, and for a
+     * camera source that is not a recording at all (rgb:, file:); the stall
+     * rule falls back to counting display frames there.
+     */
+    for (i = 0; i < c->n_rec; i++) {
+        unsigned id = c->rec[i].id;
+        unsigned j;
+
+        for (j = i + 1; j < c->n_rec; j++) {
+            int64_t gap;
+
+            if (c->rec[j].id != id) {
+                continue;
+            }
+            gap = c->rec[j].t - c->rec[i].t;
+            if (gap > 0 && (!c->cam_period[id] || gap < c->cam_period[id])) {
+                c->cam_period[id] = gap;
+            }
+            break;
+        }
+    }
+
     /* the head stream is optional: without it every pose is the identity */
     if (!g_file_get_contents(hpath, &htext, &len, &gerr)) {
         g_clear_error(&gerr);
@@ -621,6 +649,21 @@ static const CamRec *cam_pick(VivianEyeCam *c, unsigned id, int64_t t)
     return best;
 }
 
+/* The record with this camera frame number, for the "keep showing the frame
+ * the eye last used" paths. */
+static const CamRec *cam_find_frame(VivianEyeCam *c, unsigned id,
+                                    int64_t frame)
+{
+    unsigned i;
+
+    for (i = 0; i < c->n_rec; i++) {
+        if (c->rec[i].id == id && c->rec[i].frame == frame) {
+            return &c->rec[i];
+        }
+    }
+    return NULL;
+}
+
 void vivian_eye_cam_stale(VivianEyeCam *c, bool on)
 {
     c->stale = on;
@@ -653,6 +696,8 @@ void vivian_eye_cam_svc_reset(VivianEyeCam *c)
         c->plane_h[e] = 0;
         c->last_used[e] = -1;
         c->cur_frame[e] = -1;
+        c->cur_t[e] = -1;       /* no exposure yet: the stall rule falls back
+                                 * to counting display frames */
     }
 }
 
@@ -705,6 +750,35 @@ static bool cam_hold(VivianEyeCam *c, unsigned eye, unsigned pw, unsigned ph,
     return true;
 }
 
+/*
+ * Has this eye gone without a new camera frame for long enough to call it a
+ * stall? The threshold (frame-mr-stall) counts the CAMERA'S OWN EXPOSURE
+ * PERIODS when the recording says what that period is, and display frames
+ * when it does not.
+ *
+ * Counting display frames alone cannot work for a camera slower than the
+ * display: a camera exposing once every four display frames reuses its frame
+ * on three of them by design, so a threshold of 3 display frames would call
+ * every single cadence a stall (and the 72/90 Hz clock rounds to whole
+ * nanoseconds, so a frame exposed a nanosecond after a display instant adds
+ * one more reused frame and trips a threshold that is exactly the cadence).
+ * Against the camera's own period both go away: a cadence is one period, and
+ * a stall is N of them with nothing new.
+ */
+static bool cam_stalling(VivianEyeCam *c, unsigned eye, unsigned id,
+                         int64_t display)
+{
+    int64_t period = c->cam_period[id];
+
+    if (!c->stall_limit || c->stalled[eye]) {
+        return false;
+    }
+    if (period > 0 && c->cur_t[eye] >= 0) {
+        return display - c->cur_t[eye] >= (int64_t)c->stall_limit * period;
+    }
+    return c->no_new[eye] >= c->stall_limit;
+}
+
 static void cam_stall_enter(VivianEyeCam *c, unsigned eye, unsigned id,
                             int64_t display)
 {
@@ -754,8 +828,7 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
             return false;
         }
         c->no_new[eye]++;
-        if (c->stall_limit && !c->stalled[eye] &&
-            c->no_new[eye] >= c->stall_limit) {
+        if (cam_stalling(c, eye, id, display)) {
             cam_stall_enter(c, eye, id, display);
         }
         return true;
@@ -766,13 +839,27 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
     }
     /*
      * Fault injection "the recovery does not happen": a stalled eye stays
-     * stalled and keeps showing the held plane, however many new camera
-     * frames arrive. Everything else behaves, so a test can tell the two
-     * apart.
+     * stalled and keeps showing the camera frame it last used, however many
+     * new camera frames arrive. Everything else behaves, so a test can tell
+     * the two apart.
+     *
+     * It keeps showing that frame the way an un-injected stall does - the old
+     * CAMERA frame, reprojected for the head pose of each new display frame -
+     * so that the only difference between the two is the recovery (stage
+     * B18g; before it this path handed back the frozen panel plane instead,
+     * which made the fault differ from a plain stall in a second way nobody
+     * asked for). With the record gone from the recording there is nothing to
+     * reproject, so the frozen plane is still the fallback.
      */
     if (c->no_recover && c->stalled[eye]) {
+        const CamRec *held = cam_find_frame(c, id, c->last_used[eye]);
+
         c->no_new[eye]++;
-        if (cam_hold(c, eye, pw, ph, out)) {
+        if (held) {
+            r = held;
+            is_new = false;
+            c->n_reuse++;
+        } else if (cam_hold(c, eye, pw, ph, out)) {
             return true;
         }
     }
@@ -788,8 +875,7 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
         c->no_new[eye] = 0;
     } else {
         c->no_new[eye]++;
-        if (c->stall_limit && !c->stalled[eye] &&
-            c->no_new[eye] >= c->stall_limit) {
+        if (cam_stalling(c, eye, id, display)) {
             cam_stall_enter(c, eye, id, display);
         }
     }
@@ -936,6 +1022,8 @@ VivianEyeCam *vivian_eye_cam_new(VivianEPState *s, const char *dir,
     c->plane_m = 2.0;
     c->last_used[0] = c->last_used[1] = -1;
     c->cur_frame[0] = c->cur_frame[1] = -1;
+    c->cur_t[0] = c->cur_t[1] = -1;
+
     c->stall_limit = 3;
     c->reproject = VIVIAN_EYE_CAM_REPROJECT_OFF;
 
@@ -982,7 +1070,8 @@ int vivian_eye_cam_status(VivianEyeCam *c, char *buf, size_t len)
 {
     return snprintf(buf, len,
                     "dir=%s recs=%u head=%u plane_m=%.3f reproj=%s "
-                    "stale=%s norecover=%s stall=%u stalled=%s "
+                    "stale=%s norecover=%s stall=%u camperiod=%" PRId64
+                    " stalled=%s "
                     "planes=%" PRIu64
                     " camframe=%" PRId64 "/%" PRId64
                     " expose=%" PRId64 "/%" PRId64
@@ -993,7 +1082,7 @@ int vivian_eye_cam_status(VivianEyeCam *c, char *buf, size_t len)
                     c->dir, c->n_rec, c->n_head, c->plane_m,
                     vivian_eye_cam_reproject_name(c->reproject),
                     c->stale ? "on" : "off", c->no_recover ? "on" : "off",
-                    c->stall_limit,
+                    c->stall_limit, c->cam_period[c->cam_of_eye[0]],
                     vivian_eye_cam_stalled(c) ? "on" : "off",
                     c->n_plane, c->cur_frame[0], c->cur_frame[1],
                     c->cur_t[0], c->cur_t[1], c->cur_display,

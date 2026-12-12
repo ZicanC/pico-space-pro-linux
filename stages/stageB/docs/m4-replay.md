@@ -1,6 +1,6 @@
 # M4 回放：在模型里回放模拟器的录制（模型侧）
 
-状态：2026-12-12，**模型侧实现完成并已验证，客体端到端未验证**。`qemu/test/qtest-vivian-replay.py` **82 项检查 0 失败**；全套 23/23 PASS（2787 项）；冻结为 `m4repl-2026-12-12T11:20:00Z`（overlay 50 → **55** 文件）。客体里用 `psl-sim compare` 逐条比两个后端**还没做**（见第 4 节）。
+状态：2026-12-12，**模型侧实现完成并已验证，客体端到端未验证**。`qemu/test/qtest-vivian-replay.py` **82 项检查 0 失败**；全套 23/23 PASS（2801 项）；冻结为 `m4repl-2026-12-12T14:18:38Z`（overlay 50 → **55** 文件）。客体里用 `psl-sim compare` 逐条比两个后端**还没做**（见第 4 节）。
 
 规则不是这里定的：照 `simulator/docs/backend-replay.md`（模拟器会话的文档）。另一个照它做的后端是 copro-sim（`monado/pico-swan/sim/sim.c` 的 "recording replay"）。本文只写**模型这一侧怎么做的、和 copro-sim 差在哪、哪些还没有**。
 

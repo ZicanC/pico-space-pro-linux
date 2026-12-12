@@ -311,6 +311,23 @@ cmd_verify() {
     else
       echo "non-OK export_id: EXPORT-INFO says ${want:-<missing>}, tree is $got"
     fi
+    # The export records which model the tree was exported ALONGSIDE. It is
+    # not an input to the guest image (the kernel and the modules do not
+    # depend on the QEMU model), so a re-freeze of the model leaves it stale
+    # unless the export is written again - and a stale line is worse than no
+    # line, because someone reads it to say which model they ran against
+    # (B18g/M3 hit exactly that). Say so here rather than let it pass quietly.
+    echo; echo "== model_build_id vs qemu/MODEL_VERSION"
+    mwant=$(sed -n 's/^model_build_id=//p' "$root/EXPORT-INFO.txt")
+    mgot=$(sed -n 's/^build_id=//p' "$STAGEB_DIR/qemu/MODEL_VERSION" \
+           2>/dev/null || true)
+    if [ -n "$mwant" ] && [ "$mwant" = "$mgot" ]; then
+      echo "OK $mgot"
+    else
+      echo "non-OK model_build_id: EXPORT-INFO says ${mwant:-<missing>}," \
+           "the model is now ${mgot:-<missing>};" \
+           "re-run 'b11-hmd-build.sh modtree' to export it again"
+    fi
   } > "$LOGP-verify.log" 2>&1 || rc=$?
   grep -E '^(==|\(none|non-OK)' "$LOGP-verify.log" >&2
   log "verify: $LOGP-verify.log (rc=$rc)"

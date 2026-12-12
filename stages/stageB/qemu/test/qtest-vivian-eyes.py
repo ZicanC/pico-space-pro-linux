@@ -1846,40 +1846,61 @@ with ql.VivianQTest(transcript="none",
           "...and the rebase is counted, so a capture can span a restart: %s"
           % st)
 
-# the camera stall: hold the last frame, report it, recover on a new frame
+# the camera stall: keep showing the last camera frame, report it, recover on
+# a new one.
+#
+# The recording is a camera running AT the display rate that then drops out:
+# frames 1..3 at 0, 1 and 2 intervals, nothing until 8 intervals, then frames
+# 9.. every interval again. The threshold counts the camera's own exposure
+# periods (one display interval here, the smallest gap in the recording), so
+# this is a real dropout and not a camera that is simply slower than the
+# display - stage B18g; before it the threshold counted display frames, which
+# called every cadence of a slower camera a stall.
 srec2 = "%s/camrec-stall" % WORK
-camgen.write_recording(srec2, frames=8, w=CW, h=CH, one_camera=True,
-                       cam_period_ns=4 * IV72)
+camgen.write_recording(srec2, frames=12, w=CW, h=CH, one_camera=True,
+                       cam_period_ns=IV72)
+_hole = [l for l in open("%s/camera.jsonl" % srec2)
+         if not 4 <= json.loads(l)["cam_frame"] <= 8]
+with open("%s/camera.jsonl" % srec2, "w") as _fp:
+    _fp.write("".join(_hole))
+sfiles = []                             # ten display frames for this section
+for n_ in range(1, 11):
+    w, h, px = cam_frame(n_)
+    sfiles.append(write_raw("%s/stall-%d.ppm" % (WORK, n_), w, h, px))
 d = fresh("cam-stall")
 with ql.VivianQTest(transcript=f"{OUT}/eyes-cam-stall.transcript",
                     props=camprops(d, srec2, **{
                         "frame-mr-reproject": "homography",
                         "frame-mr-stall": "2", "display": "on"})) as q:
-    # frame 1: a new camera frame. frames 2..4: none, so a stall at frame 3
-    q.hook(f"frame replay {cfiles[0]}")
+    # frames 1..3: a new camera frame each. 4..8: the dropout, so a stall
+    for f_ in sfiles[:3]:
+        q.hook(f"frame replay {f_}")
     st = kv(q.hook("eyes mr"))
-    check(st["stalled"] == "off" and st["hold"] == "0",
-          "steady before: a new camera frame, no stall, nothing held: %s" % st)
-    q.hook(f"frame replay {cfiles[1]}")
+    check(st["stalled"] == "off" and st["hold"] == "0" and
+          st["camperiod"] == str(IV72),
+          "steady before: new camera frames, no stall, nothing frozen, and "
+          "the exposure period read off the recording: %s" % st)
+    q.hook(f"frame replay {sfiles[3]}")
     check(kv(q.hook("eyes mr"))["stalled"] == "off",
-          "one display frame without a new camera frame is not yet a stall")
-    q.hook(f"frame replay {cfiles[2]}")
+          "one exposure period without a new camera frame is not yet a stall")
+    q.hook(f"frame replay {sfiles[4]}")
     st = kv(q.hook("eyes mr"))
     check(st["stalled"] == "on" and st["stallev"] == "2",
-          "frame-mr-stall=2: the second display frame without a new camera "
-          "frame is a stall, for each eye: %s" % st)
+          "frame-mr-stall=2: two of the camera's own exposure periods with "
+          "nothing new is a stall, for each eye: %s" % st)
     pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[-1])
-    check(st["camframe"].split("/")[0] == "1",
-          "...and the held camera frame is still number 1: %s" % st)
+    check(st["camframe"].split("/")[0] == "3",
+          "...and the camera frame being shown is still number 3: %s" % st)
     vst = kv(q.hook("vst status"))
     check(vst["state"] == "abnormal",
           "...and the display service went abnormal, which is how the AP "
           "hears about it: %s" % vst)
-    # frame 5 has a new camera frame (exposed at 4 * interval): recovery
-    q.hook(f"frame replay {cfiles[4]}")
+    # display frame 9 has a new camera frame (exposed at 8 * interval)
+    for f_ in sfiles[5:9]:
+        q.hook(f"frame replay {f_}")
     st = kv(q.hook("eyes mr"))
     check(st["stalled"] == "off" and int(st["recovered"]) == 2 and
-          st["camframe"].split("/")[0] == "2",
+          st["camframe"].split("/")[0] == "9",
           "a new camera frame clears the stall and the next camera frame is "
           "used: %s" % st)
     check(kv(q.hook("vst status"))["state"] == "abnormal",
@@ -1888,41 +1909,46 @@ with ql.VivianQTest(transcript=f"{OUT}/eyes-cam-stall.transcript",
     check(q.hook("vst recover").startswith("ok") and
           kv(q.hook("vst status"))["state"] == "off",
           "...and 'vst recover' is what clears it, as before B18f")
-    q.hook(f"frame replay {cfiles[5]}")
+    q.hook(f"frame replay {sfiles[9]}")
     st = kv(q.hook("eyes mr"))
     check(st["stalled"] == "off" and int(st["blended"]) >= 10,
           "steady after: frames keep being blended (%s)" % st)
 with open(f"{OUT}/eyes-cam-stall.transcript") as fp:
     tr = fp.read()
-check("X frame cam why=stalled eye=L cam=0 held=1 frames=2" in tr,
+check("X frame cam why=stalled eye=L cam=0 held=3 frames=2" in tr,
       "the stall is an X line naming the held camera frame and how many "
       "display frames went by")
-check("S frame cam recovered eye=L cam=0 camframe=2" in tr,
+check("S frame cam recovered eye=L cam=0 camframe=9" in tr,
       "the recovery is its own S line")
 check("S vst report svc=XrDisplay msg=VST_CAMERA_ABNORMAL" in tr,
       "...and the camera fault reaches the display service's report, the same "
       "message the 'vst abnormal camera' hook sends")
 
-# the held plane really is the last camera frame, pixel for pixel
+# with the head STILL, showing the last camera frame is pixel for pixel the
+# last panel: the head pose at display has not changed, so reprojecting the
+# same camera frame again lands in the same place. (srec2 has no yaw; the
+# moving-head case is the section below, where the panel must NOT repeat.)
 d = fresh("cam-hold-px")
 with ql.VivianQTest(transcript="none",
                     props=camprops(d, srec2, **{"frame-mr-stall": "2"})) as q:
-    q.hook(f"frame replay {cfiles[0]}")
+    for f_ in sfiles[:3]:
+        q.hook(f"frame replay {f_}")
     pw, ph, first = read_dump(d, "eyeL/" + dumps(d, "eyeL")[-1])
-    q.hook(f"frame replay {cfiles[1]}")
-    q.hook(f"frame replay {cfiles[2]}")
+    q.hook(f"frame replay {sfiles[3]}")
+    q.hook(f"frame replay {sfiles[4]}")
     pw2, ph2, held = read_dump(d, "eyeL/" + dumps(d, "eyeL")[-1])
     rows = [y for y in range(CELL, ph)
             if bytes(first[y * pw * 3:(y + 1) * pw * 3]) !=
             bytes(held[y * pw2 * 3:(y + 1) * pw2 * 3])]
-    check(not rows, "while stalled the camera half of the panel is the held "
-          "frame pixel for pixel (%d rows differ)" % len(rows))
+    check(not rows, "with the head still, the camera half of the panel during "
+          "a stall is the previous panel pixel for pixel (%d rows differ)"
+          % len(rows))
 
 # REVERSE CASE: frame-mr-stall=0 never reports a stall, but still holds
 d = fresh("cam-stall-off")
 with ql.VivianQTest(transcript="none",
                     props=camprops(d, srec2, **{"frame-mr-stall": "0"})) as q:
-    for f_ in cfiles[:4]:
+    for f_ in sfiles[:5]:
         q.hook(f"frame replay {f_}")
     st = kv(q.hook("eyes mr"))
     check(st["stalled"] == "off" and st["stallev"] == "0" and
@@ -1937,18 +1963,93 @@ with ql.VivianQTest(transcript="none",
                         "frame-mr-reproject": "homography",
                         "frame-mr-stall": "2",
                         "frame-mr-inject": "no-recover"})) as q:
-    for f_ in cfiles[:3]:
+    for f_ in sfiles[:5]:
         q.hook(f"frame replay {f_}")
     st = kv(q.hook("eyes mr"))
     check(st["stalled"] == "on" and st["norecover"] == "on",
           "inject=no-recover: the stall happens as usual: %s" % st)
-    for f_ in cfiles[4:6]:              # new camera frames are available
+    for f_ in sfiles[5:10]:             # new camera frames are available
         q.hook(f"frame replay {f_}")
     st = kv(q.hook("eyes mr"))
     check(st["stalled"] == "on" and st["recovered"] == "0" and
-          st["camframe"].split("/")[0] == "1",
+          st["camframe"].split("/")[0] == "3",
           "...and however many new camera frames arrive, the stall never "
-          "clears and the held frame never changes: %s" % st)
+          "clears and the camera frame being shown never changes: %s" % st)
+    check(st["hold"] == "0",
+          "...and it is still REPROJECTING that frame, not handing back a "
+          "frozen panel - nothing was frozen at all (%s)" % st)
+
+# ---------------------------------------------------------------------------
+# 15b. B18g: what a stall SHOWS while the head is moving. The frame that is
+#      held is the CAMERA frame, not the panel: it is reprojected again for
+#      every new display frame's head pose, so with the head turning the panel
+#      changes every frame even though no new camera frame arrived. Freezing
+#      the panel instead would let the see-through picture turn with the head,
+#      which is worse than an old frame put in the right place.
+#
+#      Both the plain stall and inject=no-recover do this - that is the point
+#      of the pair below; before B18g the injected one handed back the frozen
+#      panel and so differed from a plain stall in a second way.
+#
+#      The expected panel comes from mr-camgen's own homography with the
+#      camera frame forced (expect(..., camframe=N)), not from this model.
+# ---------------------------------------------------------------------------
+mrec = "%s/camrec-stall-yaw" % WORK
+camgen.write_recording(mrec, frames=12, w=CW, h=CH, one_camera=True,
+                       pattern="dot", dot=(CW // 2, CH // 2), yaw=3.0,
+                       cam_period_ns=IV72)
+_hole = [l for l in open("%s/camera.jsonl" % mrec)
+         if not 4 <= json.loads(l)["cam_frame"] <= 8]
+with open("%s/camera.jsonl" % mrec, "w") as _fp:
+    _fp.write("".join(_hole))
+
+for inject, when, held_cf in (("off", 5, 3), ("no-recover", 10, 3)):
+    # display frame 5 is two exposure periods into the dropout (the stall);
+    # display frame 10 is past the point where new camera frames are back, so
+    # only the injected run is still stalled there.
+    props = {"frame-mr-reproject": "homography", "frame-mr-stall": "2"}
+    if inject != "off":
+        props["frame-mr-inject"] = inject
+    d = fresh("cam-stall-yaw-%s" % inject)
+    with ql.VivianQTest(transcript="none",
+                        props=camprops(d, mrec, **props)) as q:
+        panels = []
+        for f_ in sfiles[:when]:
+            q.hook(f"frame replay {f_}")
+            pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[-1])
+            panels.append((pw, ph, bytes(out)))
+        st = kv(q.hook("eyes mr"))
+        check(st["stalled"] == "on" and
+              st["camframe"].split("/")[0] == str(held_cf),
+              "inject=%s: stalled on camera frame %d at display frame %d: %s"
+              % (inject, held_cf, when, st))
+        pw, ph, out = panels[-1]
+        lit = lit_pixels(out, pw, ph)
+        bad = [q_ for q_ in lit
+               if camgen.expect(mrec, "L", when, (CW, CH), q_,
+                                camframe=held_cf)["src"] !=
+               (CW // 2, CH // 2)]
+        check(lit and not bad,
+              "inject=%s: every lit panel pixel of the stalled frame samples "
+              "the camera's lit pixel under mr-camgen's own homography for "
+              "camera frame %d at display frame %d's head pose (%d of %d do "
+              "not)" % (inject, held_cf, when, len(bad), len(lit)))
+        # and it really moved: the frozen-panel reading would repeat
+        prev = panels[-2]
+        check(bytes(prev[2][CELL * pw * 3:]) != bytes(out[CELL * pw * 3:]),
+              "inject=%s: ...and with the head yawing the panel is NOT the "
+              "previous panel repeated, which is what freezing the panel "
+              "would have given" % inject)
+        own = camgen.expect(mrec, "L", held_cf, (CW, CH), (CW // 2, CH // 2),
+                            camframe=held_cf)
+        now = camgen.expect(mrec, "L", when, (CW, CH), (CW // 2, CH // 2),
+                            camframe=held_cf)
+        check(own["src"] != now["src"],
+              "inject=%s: (the two are different by mr-camgen too: %s vs %s)"
+              % (inject, own["src"], now["src"]))
+        check(st["hold"] == "0",
+              "inject=%s: nothing was frozen: the camera plane is reprojected "
+              "every display frame (%s)" % (inject, st))
 
 # the display-service reset: the clock, the stash and the stall are forgotten
 d = fresh("svc-reset")
@@ -1956,7 +2057,7 @@ with ql.VivianQTest(transcript=f"{OUT}/eyes-svc-reset.transcript",
                     props=camprops(d, srec2, **{
                         "frame-mr-reproject": "homography",
                         "frame-mr-stall": "2"})) as q:
-    for f_ in cfiles[:3]:
+    for f_ in sfiles[:5]:
         q.hook(f"frame replay {f_}")
     check(kv(q.hook("eyes mr"))["stalled"] == "on",
           "before the reset: the camera is stalled")
@@ -1967,15 +2068,15 @@ with ql.VivianQTest(transcript=f"{OUT}/eyes-svc-reset.transcript",
     check(st["stalled"] == "off" and clk["t"] == "-1" and
           clk["svcresets"] == "1",
           "the reset forgets the stall and the clock: %s %s" % (clk, st))
-    check(int(st["blended"]) == 6,
+    check(int(st["blended"]) == 10,
           "...but not the counters: one run is one evidence table (%s)"
           % st["blended"])
     # the compositor comes back and starts at frame 1 again
-    q.hook(f"frame replay {cfiles[0]}")
+    q.hook(f"frame replay {sfiles[0]}")
     st = kv(q.hook("eyes mr"))
     clk = kv(q.hook("eyes clock"))
     check(clk["t"] == "0" and st["camframe"].split("/")[0] == "1" and
-          int(st["blended"]) == 8,
+          int(st["blended"]) == 12,
           "steady after: frame 1 is at t=0 again, the camera frame is used "
           "and the blend continues (%s %s)" % (clk, st))
 with open(f"{OUT}/eyes-svc-reset.transcript") as fp:

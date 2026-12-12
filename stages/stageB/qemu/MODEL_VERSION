@@ -1,15 +1,44 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=m4repl-2026-12-12T11:20:00Z
+build_id=m4repl-2026-12-12T14:18:38Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=d63ff3be1a8b34c787e2d03e6868f378d08d1ab35023b6f73370b72d1a03bb5c
+overlay_tree_sha256=0e4e8934ae50dc42c663a263c3d3ecabb08ecfa8b323ce68692d9acebfeb5e48
 overlay_files=55
 patches_tree_sha256=7648281989555d6e3456d186675d98fe49a089b185a28f92a687cb887bac0d9c
-qemu_binary_sha256=d227ef36a99e2ecec0970377135332882693ea08e3833651c1bf3becad70c65c
-qemu_binary_built=2026-12-12T11:20:00Z
+qemu_binary_sha256=94dc5e9d653e68efca02a6c56bc49fa99027a36083921c4efe3ead80700a2f23
+qemu_binary_built=2026-12-12T14:18:38Z
 qemu_volume=psl-stageb-qemu
 reference=docs/p3-reference.md, out/p3/a/
-change=The eye tracker's service name, and IMU drops that were silent. Both from
+change=The camera stall: what it shows, and when it is declared. All three from
+  M3's end-to-end cases on the room application (devtools/DESIGN.md 7.4).
+  1) WHAT IT SHOWS. During a stall the model keeps the last CAMERA frame and
+  goes on reprojecting it for each new display frame's head pose - so with the
+  head still the panel repeats pixel for pixel, and with the head moving it
+  does not. That was already what an ordinary stall did (the reuse path falls
+  through to the homography); inject=no-recover was the odd one out, handing
+  back the frozen panel plane, so the injected fault differed from a plain
+  stall in a second way nobody asked for. It now reprojects too, and the only
+  difference is the recovery. The frozen plane is still the fallback where
+  there is no record to reproject (a clock rebase, or the image file gone),
+  and "hold=" counts only those, so hold=0 through a normal stall.
+  2) WHEN IT IS DECLARED. frame-mr-stall now counts the CAMERA'S OWN EXPOSURE
+  PERIODS, not display frames; the period is the smallest gap between two
+  consecutive exposures of that camera in the recording (a dropout only makes
+  a gap larger, so the smallest one is the cadence), reported as camperiod=.
+  Counting display frames cannot work for a camera slower than the display:
+  one exposure per 4 display frames reuses its frame on 3 of them by design,
+  so the default of 3 called every normal cadence a stall - and the integer
+  frame interval added one more reused frame whenever an exposure landed a
+  nanosecond after a display instant, so a threshold equal to the cadence
+  misjudged once more. With no period to be had (a single record, or a
+  camera source that is not a recording at all) it still counts display
+  frames, which is the B18f behaviour.
+  3) Refused IMU events are counted, not dropped in silence - unchanged from
+  the entry below.
+  The virtual clock was NOT touched: its interval is integer nanoseconds and
+  so drifts ~0.11 ns per frame, but every published display timestamp would
+  move if that were fixed. Written down under "what B18f did not verify".
+  Before that, in the same batch: The eye tracker's service name, and IMU drops that were silent. Both from
   the M4 room-application run on this model (simulator/docs/qemu-vivian.md).
   1) The tracking service now also answers to "brpc_eye_tracking_svr", on its own
   address 0x407 (new property svc-addr-eye-tracking); the AP userspace looks that

@@ -306,15 +306,26 @@ def pick(cam, cid, t):
     return best
 
 
-def expect(d, eye, frame_no, panel, point, hz=72):
+def expect(d, eye, frame_no, panel, point, hz=72, camframe=None):
     """What the model must put at panel pixel `point` of this eye, by the
-    independent implementation above. Returns a dict."""
+    independent implementation above. Returns a dict.
+
+    `camframe` forces which camera frame is reprojected instead of taking the
+    newest one at or before the display time. That is what a camera stall
+    looks like: the frame the eye last got, reprojected for the head pose of
+    the display frame it is being shown on (docs/b18-mr-model.md section 4).
+    """
     calib, cam, head = load(d)
     eye_idx = 1 if eye.upper() == "R" else 0
     cid = eye_idx if len(calib["cameras"]) > 1 else 0
     iv = interval_ns(hz)
     display = (frame_no - 1) * iv if frame_no >= 1 else 0
-    rec = pick(cam, cid, display)
+    if camframe is not None:
+        rec = next((r for r in cam
+                    if r["camera_id"] == cid and r["cam_frame"] == camframe),
+                   None)
+    else:
+        rec = pick(cam, cid, display)
     if rec is None:
         return {"camframe": None}
     hd = head_at(head, display)
@@ -433,7 +444,27 @@ def selftest():
     check(a == b == 1, "a camera slower than the display reuses the same "
           "camera frame (%s, %s)" % (a, b))
 
-    print("# %d checks, %d failed" % (7 + 9, n_fail))
+    # 8. camframe= forces the reprojected frame (what a stall shows): the old
+    #    frame against the NEW display frame's head pose, which is not the
+    #    same thing as the old frame's own panel
+    d7 = tempfile.mkdtemp(prefix="camgen-")
+    write_recording(d7, frames=4, w=16, h=16, pattern="dot", dot=(8, 8),
+                    yaw=5.0, one_camera=True)
+    held = expect(d7, "L", 3, (16, 16), (8, 8), camframe=1)
+    live = expect(d7, "L", 3, (16, 16), (8, 8))
+    own = expect(d7, "L", 1, (16, 16), (8, 8), camframe=1)
+    check(held["camframe"] == 1 and held["expose"] == 0 and
+          held["display"] == 2 * 13888889,
+          "camframe=1 reprojects camera frame 1 at display frame 3's time "
+          "(%s)" % held)
+    check(live["camframe"] == 3 and held["src"] != live["src"],
+          "...which is not the frame that display frame 3 would use by "
+          "itself (%s vs %s)" % (held, live))
+    check(held["src"] != own["src"],
+          "...and with the head yawing it does not map like camera frame 1 "
+          "did on its own display frame either (%s vs %s)" % (held, own))
+
+    print("# %d checks, %d failed" % (7 + 9 + 3, n_fail))
     return 1 if n_fail else 0
 
 
