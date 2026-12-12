@@ -1,0 +1,51 @@
+#!/bin/bash
+# psl-desktopctl：空间桌面的用户入口（键盘绑定和脚本都用它）。
+#   psl-desktopctl <命令> <窗口|focused> [参数…]   转给 psl-spaced（命令见 psl-spacectl；例如 slide、scale、turnby、face、pin）
+#   psl-desktopctl pixels <窗口|focused> <宽> <高>  改窗口的像素尺寸：记进布局，并把它的虚拟输出设成这个模式
+#   psl-desktopctl focus <窗口|next|prev>            把键盘焦点交给某个窗口
+#   psl-desktopctl list | status | save               原样转给 psl-spaced
+# focused = 键盘焦点所在的虚拟输出上的那个窗口。
+set -euo pipefail
+ctl() { psl-spacectl "$@"; }
+die() { echo "psl-desktopctl: $*" >&2; exit 1; }
+# 窗口表：每行 "标识 输出名"（只列已经对应到输出的）
+windows() { ctl list | sed -n 's/^window id=\([^ ]*\) .* output=\([^ ]*\) .*/\1 \2/p' | awk '$2 != "-"'; }
+focused_output() { swaymsg -p -t get_outputs | sed -n 's/^Output \([^ ]*\) .*(focused).*/\1/p' | head -n1; }
+resolve() {   # 窗口标识或 focused → 窗口标识
+  if [ "$1" != focused ]; then echo "$1"; return; fi
+  local out id; out=$(focused_output)
+  id=$(windows | awk -v o="$out" '$2 == o {print $1}')
+  [ -n "$id" ] || die "键盘焦点不在空间桌面的窗口上（焦点在输出 ${out:-无}）"
+  echo "$id"
+}
+output_of() { windows | awk -v i="$1" '$1 == i {print $2}'; }
+
+cmd=${1:-}; [ -n "$cmd" ] || die "用法见脚本开头"
+shift
+case "$cmd" in
+  list|status|save) ctl "$cmd" ;;
+  pixels)
+    [ $# = 3 ] || die "用法：psl-desktopctl pixels <窗口|focused> <宽> <高>"
+    id=$(resolve "$1"); out=$(output_of "$id"); [ -n "$out" ] || die "窗口 ${id} 没有对应的输出"
+    ctl setpixels "$id" "$2" "$3"
+    swaymsg -- output "$out" mode "${2}x${3}" >/dev/null || die "输出 ${out} 设不上 ${2}x${3}"
+    ;;
+  focus)
+    [ $# = 1 ] || die "用法：psl-desktopctl focus <窗口|next|prev>"
+    case "$1" in
+      next|prev)
+        cur=$(focused_output); list=$(windows | awk '{print $2}'); n=$(echo "$list" | grep -c . || true)
+        [ "$n" -gt 0 ] || die "空间桌面里没有窗口"
+        i=$(echo "$list" | grep -nx -- "$cur" | cut -d: -f1 || true)
+        if [ -z "$i" ]; then i=1; elif [ "$1" = next ]; then i=$(( i % n + 1 )); else i=$(( (i + n - 2) % n + 1 )); fi
+        out=$(echo "$list" | sed -n "${i}p") ;;
+      *) out=$(output_of "$1"); [ -n "$out" ] || die "没有窗口 $1" ;;
+    esac
+    swaymsg focus output "$out" >/dev/null
+    ;;
+  *)
+    [ $# -ge 1 ] || die "缺少窗口"
+    id=$(resolve "$1"); shift
+    ctl "$cmd" "$id" "$@"
+    ;;
+esac

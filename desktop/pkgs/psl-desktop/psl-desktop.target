@@ -1,0 +1,9 @@
+# 空间桌面。默认不启用；启用：systemctl --user enable psl-desktop.target（之后随图形会话启动和停止）。
+[Unit]
+Description=PSL 空间桌面
+After=psl-session.target
+PartOf=psl-session.target
+Wants=psl-desktop.service psl-desktop-apps.service
+
+[Install]
+WantedBy=psl-session.target

@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# 一条命令重建并重跑 desktop/ 的全部验证。日志在 logs/，汇总在 logs/run-all.summary（末尾 PASS / FAIL）。
+#   ./run-all.sh            输入没变的构建步骤跳过（包、rootfs），验证步骤总是重跑
+#   ./run-all.sh --force    构建步骤也全部重做
+#   ./run-all.sh --list     只列出步骤
+#   STEPS="名字…" ./run-all.sh   只跑其中几步：static selftest pkgs rootfs container qemu-window qemu-lease（汇总在 logs/run-all.partial.summary）
+# 前提（只读引用，本脚本不改它们）：compositor 已跑通（out/kernel/Image、out/rootfs 的测试 rootfs、out/repo 的 monado-pico），
+# stageA 的 initramfs、锁定的同步数据库和 psl-alarm-host 镜像，devtools 的 psl-sdk:latest 镜像。
+# 资源：同一时间只起一个重的容器 / 一个 QEMU；每个重步骤前负载高于 MAX_LOAD（默认 14）就等。
+source "$(dirname "$0")/env.sh"
+FORCE=; LIST=0
+for a in "$@"; do case "$a" in --force) FORCE=--force;; --list) LIST=1;; *) die "未知参数 $a";; esac; done
+ALL="static selftest pkgs rootfs container qemu-window qemu-lease"
+title() {
+  case "$1" in
+    static) echo "静态检查" ;;
+    selftest) echo "检查器自测（投影检查能判错）" ;;
+    pkgs) echo "软件包（psl-desktop）" ;;
+    rootfs) echo "rootfs（图形会话的测试 rootfs + 三个应用）" ;;
+    container) echo "容器回归（headless 会话，原生速度）" ;;
+    qemu-window) echo "QEMU：desktop-window（窗口上屏）" ;;
+    qemu-lease) echo "QEMU：desktop-lease（DRM 租约）" ;;
+    *) die "未知步骤 $1" ;;
+  esac
+}
+if [ "$LIST" = 1 ]; then for s in $ALL; do printf '%-12s %s\n' "$s" "$(title "$s")"; done; exit 0; fi
+# 只跑其中几步时汇总写到另一个文件，不覆盖完整一轮的汇总
+if [ -n "${STEPS:-}" ]; then SUM="$LOG_DIR/run-all.partial.summary"; else SUM="$LOG_DIR/run-all.summary"; fi
+: > "$SUM"
+T0=$(date +%s); FAILS=0
+# step <日志文件名> <命令…>
+step() {
+  local name=$1 logf="$LOG_DIR/$2" t rc; shift 2
+  log "== $name"
+  t=$(date +%s); set +e
+  "$@" > "$logf" 2>&1; rc=$?
+  set -e
+  if [ $rc = 0 ]; then printf 'PASS  %-44s %5ds  logs/%s\n' "$name" $(( $(date +%s) - t )) "$(basename "$logf")" | tee -a "$SUM"
+  else printf 'FAIL  %-44s %5ds  logs/%s（退出码 %d）\n' "$name" $(( $(date +%s) - t )) "$(basename "$logf")" $rc | tee -a "$SUM"; FAILS=$((FAILS+1)); fi
+  return 0
+}
+selftest() {
+  tools_image
+  docker run --rm --name "$NAME_PREFIX-selftest" --platform "$DOCKER_PLATFORM" -v "$DESK_DIR/tests/in-container:/t:ro" "$TOOLS_IMAGE" python3 -B /t/checks.py --selftest
+}
+static_checks() {   # 不需要容器的检查：脚本语法、锁文件覆盖包清单、源码目录里没有二进制文件、宿主脚本里变量后面不紧跟中文
+  local f rc=0 n=0
+  for f in "$DESK_DIR"/run-all.sh "$DESK_DIR"/env.sh "$DESK_DIR"/*/*.sh "$DESK_DIR"/*/in-container/*.sh "$DESK_DIR"/tests/guest/run.sh \
+           "$DESK_DIR"/pkgs/psl-desktop/psl-desktopctl "$DESK_DIR"/pkgs/psl-desktop/psl-desktop-session "$DESK_DIR"/pkgs/psl-desktop/check-layout.sh "$DESK_DIR"/pkgs/psl-desktop/PKGBUILD; do
+    bash -n "$f" || { echo "语法错误：$f"; rc=1; }; n=$((n+1))
+  done
+  echo "bash -n：${n} 个脚本"
+  for p in $(sed -e 's/#.*//' "$DESK_DIR/rootfs/packages.apps.txt" | xargs); do
+    grep -q "^apps [a-z]* $p " "$DESK_DIR/rootfs/packages.lock" || { echo "packages.apps.txt 里的 $p 不在锁文件里（要 relock）"; rc=1; }
+  done
+  echo "锁文件：$(grep -c '^apps ' "$DESK_DIR/rootfs/packages.lock") 个包，顶层 $(sed -e 's/#.*//' "$DESK_DIR/rootfs/packages.apps.txt" | xargs)"
+  # 在宿主上运行的脚本：变量后面紧跟中文字符时必须写成 ${VAR}（macOS 的 bash 3.2 在 UTF-8 环境下会把中文读进变量名）
+  local bad; bad=$(python3 -c '
+import re, sys
+for path in sys.argv[1:]:
+    for n, line in enumerate(open(path, "rb"), 1):
+        if re.search(rb"\$[A-Za-z_][A-Za-z0-9_]*[\x80-\xff]", line):
+            print("%s:%d: %s" % (path, n, line.decode("utf-8", "replace").strip()))
+' "$DESK_DIR"/run-all.sh "$DESK_DIR"/env.sh "$DESK_DIR"/tests/*.sh "$DESK_DIR"/pkgs/*.sh "$DESK_DIR"/rootfs/*.sh)
+  [ -z "$bad" ] || { echo "变量后面紧跟中文字符："; echo "$bad"; rc=1; }
+  echo "宿主脚本里没有 \$VAR 后面紧跟中文字符的写法"
+  local bins; bins=$(cd "$DESK_DIR" && find . \( -path ./out -o -path ./cache -o -path ./logs -o -name __pycache__ \) -prune -o -type f -print0 | xargs -0 file | grep -vE 'text|JSON|empty' || true)
+  [ -z "$bins" ] || { echo "源码目录里有非文本文件："; echo "$bins"; rc=1; }
+  echo "源码目录里没有二进制文件"
+  return $rc
+}
+run() {
+  case "$1" in
+    static) step "$(title "$1")" static-checks.log static_checks ;;
+    selftest) step "$(title "$1")" checker-selftest.log selftest ;;
+    pkgs) step "$(title "$1")" pkg-build.log "$DESK_DIR/pkgs/build-pkgs.sh" $FORCE ;;
+    rootfs) step "$(title "$1")" rootfs-build.log "$DESK_DIR/rootfs/build-rootfs.sh" $FORCE ;;
+    container) step "$(title "$1")" run-container.log "$DESK_DIR/tests/run-container.sh" ;;
+    qemu-window) step "$(title "$1")" run-qemu-desktop-window.log "$DESK_DIR/tests/run-qemu.sh" desktop-window ;;
+    qemu-lease) step "$(title "$1")" run-qemu-desktop-lease.log "$DESK_DIR/tests/run-qemu.sh" desktop-lease ;;
+  esac
+}
+for s in ${STEPS:-$ALL}; do title "$s" >/dev/null; run "$s"; done
+{
+  echo "---"
+  for sc in container desktop-window desktop-lease; do tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"; done
+  tail -n1 "$LOG_DIR/checker-selftest.log" 2>/dev/null
+  echo "用时 $(( $(date +%s) - T0 )) 秒；磁盘：$(du -sh "$DESK_DIR" | cut -f1)（desktop/）"
+  if [ $FAILS = 0 ]; then echo "总结：PASS（全部 $(grep -c '^PASS' "$SUM") 步通过）"; else echo "总结：FAIL（${FAILS} 步失败）"; fi
+} | tee -a "$SUM"
+[ $FAILS = 0 ]

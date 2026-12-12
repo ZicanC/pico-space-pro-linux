@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# 跑一个 QEMU 场景并判定：tests/run-qemu.sh desktop-window|desktop-lease
+#   desktop-window  头显连接器是普通输出：Monado 在 sway 里开全屏窗口，bypass 链路帧 3552x3840（先做的路径）
+#   desktop-lease   头显连接器带 non-desktop：Monado 经 DRM 租约直出，同样的步骤
+# 步骤：启动空间桌面（布局文件不存在）→ 三个应用上屏 → 键盘移动和缩放两个窗口、往终端里打字 → 固定 → 重启会话 →
+#       关掉一个应用 → 布局文件损坏。判定见 tests/in-container/checks.py。
+# 内核和 initramfs 用 compositor 和 stageA 的（只读）；rootfs 是本目录在 compositor 的测试 rootfs 上叠出来的。
+# 产物：out/results/<场景>/，日志 logs/qemu-<场景>.log、logs/check-<场景>.log
+source "$(dirname "$0")/../env.sh"
+SC=${1:?用法: run-qemu.sh desktop-window|desktop-lease}
+case "$SC" in
+  desktop-window) APPEND="virtio_gpu.psl_hmd=1" ;;
+  desktop-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
+  *) die "未知场景 $SC" ;;
+esac
+[ -z "${READY_WAIT_S:-}" ] || APPEND="$APPEND psl.deskwait=$READY_WAIT_S"     # 等三个窗口就绪的上限（秒），默认 2400
+tools_image
+KERNEL="$COMP_DIR/out/kernel/Image"; INITRD="$STAGEA_DIR/out/initramfs/psl-initramfs.cpio.lz4"; ROOTFS="$OUT_DIR/rootfs/psl-desktop-rootfs-aarch64.ext4"
+for f in "$KERNEL" "$INITRD" "$ROOTFS"; do [ -f "$f" ] || die "缺少 $f"; done
+RES="$OUT_DIR/results/$SC"; rm -rf "$RES"; mkdir -p "$RES"
+wait_load
+set +e
+docker run --rm --name "$NAME_PREFIX-qemu-$SC" --platform "$DOCKER_PLATFORM" \
+  -v "$COMP_DIR/out/kernel:/k:ro" -v "$STAGEA_DIR/out/initramfs:/i:ro" -v "$OUT_DIR/rootfs:/r:ro" \
+  -v "$DESK_DIR/tests/guest:/share/guest:ro" -v "$RES:/share/results" -v "$DESK_DIR/tests/in-container:/t:ro" \
+  "$TOOLS_IMAGE" python3 -B /t/orchestrate.py --scenario "$SC" --kernel /k/Image --initrd /i/psl-initramfs.cpio.lz4 \
+     --rootfs /r/psl-desktop-rootfs-aarch64.ext4 --append "$APPEND" --timeout "${QEMU_TIMEOUT:-7200}" 2>&1 | tee "$LOG_DIR/qemu-$SC.log"
+qrc=${PIPESTATUS[0]}
+# 帧号标记带的解码器：Stage B 的参考实现（只读）。没有它时检查器退回到按时间范围找
+FM_DIR="${FRAME_MARK_DIR:-$PSL_WORK/stageb-qemu/userspace/tools}"; mkdir -p "$CACHE_DIR/empty"; [ -f "$FM_DIR/frame-mark.py" ] || FM_DIR="$CACHE_DIR/empty"
+docker run --rm --name "$NAME_PREFIX-check-$SC" --platform "$DOCKER_PLATFORM" -e KEEP_PPM="${KEEP_PPM:-0}" \
+  -v "$RES:/res" -v "$DESK_DIR/tests/in-container:/t:ro" -v "$FM_DIR:/fm:ro" "$TOOLS_IMAGE" python3 -B /t/checks.py "$SC" /res 2>&1 | tee "$LOG_DIR/check-$SC.log"
+crc=${PIPESTATUS[0]}
+set -e
+[ "$qrc" = 0 ] || log "QEMU 没有正常走完（退出码 ${qrc}）"
+[ "$qrc" = 0 ] && [ "$crc" = 0 ]

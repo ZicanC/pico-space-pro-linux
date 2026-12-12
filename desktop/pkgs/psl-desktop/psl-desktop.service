@@ -1,0 +1,14 @@
+# 空间桌面的显示部分：把各个虚拟输出上的窗口作为 XR 图层交给 Monado（monado.socket 按需启动它）。
+# Monado 停掉或出错时 psl-spaced 退出，由这里重新拉起；窗口和虚拟输出的对应关系记在运行时目录里，重启后接着用。
+[Unit]
+Description=PSL 空间桌面：窗口作为 XR 图层（psl-spaced）
+After=psl-session.target monado.socket
+Wants=monado.socket
+PartOf=psl-session.target psl-desktop.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/psl-spaced
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=120

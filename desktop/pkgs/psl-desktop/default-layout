@@ -1,0 +1,9 @@
+# psl-desktop layout v1
+# 默认布局：布局文件不存在或读不出来时用它。浏览器在正前方 1.6 米、中心高 1.80 米；终端和文件管理器在它下面
+# 左右各一个，离原点 1.5 米左右、中心高 1.20 米，各自朝向房间原点上方。排成上下两排而不是一横排，是为了头部
+# 左右转动时三个窗口仍然都在两只眼的视野里（每只眼的水平视场约 95°）。
+# pos 单位是米，ori 是四元数 x,y,z,w，width 是窗口在空间里的宽度（米），pixels 是虚拟输出的像素尺寸。
+# 坐标系见 docs/simulator/conventions.md：+X 向右，+Y 向上，-Z 向前；窗口面朝自己的 +Z。
+window id=browser anchor=room pinned=0 pos=0.000000,1.800000,-1.600000 ori=0.000000,0.000000,0.000000,1.000000 width=0.900000 pixels=1280x800
+window id=terminal anchor=room pinned=0 pos=-0.420000,1.200000,-1.500000 ori=0.000000,0.135716,0.000000,0.990748 width=0.700000 pixels=1024x768
+window id=files anchor=room pinned=0 pos=0.420000,1.200000,-1.500000 ori=0.000000,-0.135716,0.000000,0.990748 width=0.700000 pixels=1024x768

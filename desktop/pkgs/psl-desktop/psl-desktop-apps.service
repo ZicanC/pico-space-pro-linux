@@ -1,0 +1,15 @@
+# 空间桌面的应用部分：给 apps.conf 里的每个应用建一个虚拟输出、启动应用、交给 psl-spaced 显示。
+# 应用进程留在本单元的控制组里，停单元时一起结束，虚拟输出随之拔掉。
+[Unit]
+Description=PSL 空间桌面：应用和它们的虚拟输出
+After=psl-desktop.service
+Requires=psl-desktop.service
+PartOf=psl-session.target psl-desktop.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/psl-desktop/psl-desktop-session start
+ExecStop=/usr/lib/psl-desktop/psl-desktop-session stop
+TimeoutStartSec=1800
+TimeoutStopSec=120

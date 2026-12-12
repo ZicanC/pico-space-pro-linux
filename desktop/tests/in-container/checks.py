@@ -1,0 +1,795 @@
+#!/usr/bin/env python3
+"""空间桌面的判定：截屏里每个窗口是不是在按布局算出的位置上、内容是不是对应的应用、操作和重启之后布局对不对。
+用法：checks.py <场景> <结果目录>   打印每条检查的 PASS / FAIL，末尾一行 "RESULT <场景> PASS|FAIL pass=N fail=M"
+      checks.py --selftest          检查器自测：对合成的正确 / 错误画面，投影检查必须分别通过 / 失败
+场景：desktop-window（QEMU，头显是普通输出，Monado 开全屏窗口，bypass 链路帧）
+      desktop-lease（QEMU，头显带 non-desktop，Monado 经 DRM 租约）
+      container（arm64 容器里的 headless 会话，原生速度；不是验收用的结果，只用来开发和回归）
+
+投影检查的做法（见 docs/02-verification.md）：
+  头部位姿来自 pico_swan 的合成轨迹，是时间的确定函数，但截屏那一帧用的是哪个时刻的位姿不知道。所以在
+  截屏前后的一段时间里找一个时刻 t*，使得三个窗口在两眼里的投影同时和截屏吻合。吻合的判据是三类采样点：
+    内部   窗口里面的点，颜色要等于该窗口的参考截图（合成器对它的虚拟输出的截图）在同一位置的颜色
+    边缘   窗口边界内侧一点的点，同上：窗口再小一点或偏一点，这些点就会落到黑底上
+    外圈   窗口边界外侧一点的点，要是黑的：窗口再大一点或偏一点，这些点就会落到窗口里
+  只比参考截图里局部均匀、而且不是黑色的点（文字边缘不比；和黑底分不开的点比了也说明不了什么），每通道容差 TOL。
+  一个窗口可比的内部点不足 10 个就判失败，所以全黑的窗口（应用没有起来）过不了。
+截屏是 PPM（P6）。检查完生成 1/8 的 PNG 缩略图留证，默认删掉 PPM；KEEP_PPM=1 保留。"""
+import json, math, os, re, struct, subprocess, sys, zlib
+sys.dont_write_bytecode = True
+
+TOL = 14            # 每通道容差（sRGB 往返、双线性采样、缩放）
+BLACK_MAX = 10      # 外圈和背景：每通道不超过它算黑
+FLAT_RANGE = 24     # 参考截图里一个点周围的通道极差不超过它，才算局部均匀
+MIN_INTERIOR = 0.95
+MIN_EDGE = 0.85
+MIN_RING = 0.90
+MIN_VISIBLE = 0.25  # 窗口内部采样点至少这么多落在该眼的画面里，才算这只眼能看到它
+EYE_W, EYE_H = 1776, 3840   # bypass 链路帧：左右各半，不旋转（compositor/docs/05）
+
+# ---------- 图像 ----------
+class Image:
+    def __init__(self, path=None, w=0, h=0, data=None):
+        if path is None:
+            self.w, self.h, self.px = w, h, memoryview(bytes(data)); return
+        with open(path, "rb") as f:
+            data = f.read()
+        m = re.match(rb"P6\s+(?:#[^\n]*\n\s*)*(\d+)\s+(\d+)\s+(\d+)\s", data)
+        if not m or int(m.group(3)) != 255:
+            raise ValueError("%s 不是 8 位 P6 PPM" % path)
+        self.w, self.h = int(m.group(1)), int(m.group(2))
+        self.px = memoryview(data)[m.end():]
+        if len(self.px) != self.w * self.h * 3:
+            raise ValueError("%s 的数据长度和头不符" % path)
+    def at(self, x, y):
+        i = (y * self.w + x) * 3
+        return (self.px[i], self.px[i + 1], self.px[i + 2])
+    def box(self, x, y, r):
+        """(x, y) 周围 (2r+1)² 个像素的平均色和通道极差。越界返回 None。"""
+        x, y = int(round(x)), int(round(y))
+        if x - r < 0 or y - r < 0 or x + r >= self.w or y + r >= self.h:
+            return None
+        s = [0, 0, 0]; lo = [255, 255, 255]; hi = [0, 0, 0]
+        w, px = self.w, self.px
+        for yy in range(y - r, y + r + 1):
+            i = (yy * w + x - r) * 3
+            row = px[i:i + (2 * r + 1) * 3]
+            for k in range(0, len(row), 3):
+                for c in range(3):
+                    v = row[k + c]; s[c] += v
+                    if v < lo[c]: lo[c] = v
+                    if v > hi[c]: hi[c] = v
+        n = (2 * r + 1) ** 2
+        return (s[0] / n, s[1] / n, s[2] / n), max(hi[c] - lo[c] for c in range(3))
+    def dominant(self, n=48):
+        """n×n 个采样点里出现最多的颜色（每通道量化到 8 的倍数）和它占的比例。"""
+        seen = {}
+        for j in range(n):
+            y = self.h * (2 * j + 1) // (2 * n)
+            for i in range(n):
+                c = self.at(self.w * (2 * i + 1) // (2 * n), y)
+                q = (c[0] & 0xf8, c[1] & 0xf8, c[2] & 0xf8)
+                seen[q] = seen.get(q, 0) + 1
+        c, k = max(seen.items(), key=lambda kv: kv[1])
+        return c, k / (n * n)
+    def thumbnail_png(self, path, f=8):
+        w, h = self.w // f, self.h // f
+        raw = bytearray()
+        for y in range(h):
+            raw.append(0)
+            row = self.px[(y * f) * self.w * 3:(y * f) * self.w * 3 + self.w * 3]
+            for x in range(w):
+                raw += row[x * f * 3:x * f * 3 + 3]
+        def chunk(t, d):
+            return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+        with open(path, "wb") as fo:
+            fo.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b""))
+
+# ---------- 几何（约定见 docs/simulator/conventions.md：右手系，米，四元数 x y z w） ----------
+def q_mul(a, b):
+    return (a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
+            a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0],
+            a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3],
+            a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2])
+def q_conj(q): return (-q[0], -q[1], -q[2], q[3])
+def q_rot(q, v):
+    r = q_mul(q_mul(q, (v[0], v[1], v[2], 0.0)), q_conj(q))
+    return (r[0], r[1], r[2])
+def v_add(a, b): return (a[0]+b[0], a[1]+b[1], a[2]+b[2])
+def v_sub(a, b): return (a[0]-b[0], a[1]-b[1], a[2]-b[2])
+
+def trajectory(t):
+    """pico_swan 合成源和 copro-sim 共用的头部轨迹（monado/pico-swan：pswan_synth_trajectory / sim_trajectory）。
+    t 是客体的 CLOCK_MONOTONIC，单位秒。返回房间系里的位置和姿态。"""
+    yaw = 0.4 * math.sin(0.3 * t)
+    return ((0.10 * math.sin(0.5 * t), 1.60 + 0.02 * math.sin(2.0 * t), -0.10 * math.cos(0.5 * t)),
+            (0.0, math.sin(yaw / 2.0), 0.0, math.cos(yaw / 2.0)))
+
+class Window:
+    def __init__(self, wid, anchor, pos, ori, width, px, pinned=False, output="-"):
+        self.id, self.anchor, self.pos, self.ori, self.width, self.px, self.pinned, self.output = wid, anchor, tuple(pos), tuple(ori), width, tuple(px), pinned, output
+    def size_m(self):
+        return self.width, self.width * self.px[1] / self.px[0]
+    def key(self):
+        return (self.id, self.anchor, self.pinned, self.pos, self.ori, self.width, self.px)
+
+class View:
+    """一只眼：相对头显系的位姿、视场角（弧度，左右上下）、在链路帧里的视口。"""
+    def __init__(self, pos, ori, fov, rect):
+        self.pos, self.ori, self.fov, self.rect = tuple(pos), tuple(ori), tuple(fov), tuple(rect)
+        self.tl, self.tr, self.tu, self.td = (math.tan(a) for a in fov)
+
+def default_views(eye_w=EYE_W, eye_h=EYE_H):
+    """pico_swan 的默认参数：瞳距 63 mm，外倾 5°，视场 95°×86°。只在没有帧日志时用（自测）。"""
+    s = math.sin(math.radians(2.5)); c = math.cos(math.radians(2.5))
+    fov = (-math.radians(47.5), math.radians(47.5), math.radians(43.0), -math.radians(43.0))
+    return [View((-0.0315, 0, 0), (0, s, 0, c), fov, (0, 0, eye_w, eye_h)),
+            View((0.0315, 0, 0), (0, -s, 0, c), fov, (eye_w, 0, eye_w, eye_h))]
+
+def projector(win, view, head):
+    """返回函数 (u, v) → 链路帧里的像素坐标（或 None：在眼后面）。u、v 是窗口里的位置，左上角 (0, 0)，右下角 (1, 1)。"""
+    wm, hm = win.size_m()
+    hp, hq = head
+    hqc, eqc = q_conj(hq), q_conj(view.ori)
+    x0, y0, w, h = view.rect
+    def f(u, v):
+        p = v_add(win.pos, q_rot(win.ori, ((u - 0.5) * wm, (0.5 - v) * hm, 0.0)))
+        if win.anchor == "room":
+            p = q_rot(hqc, v_sub(p, hp))
+        e = q_rot(eqc, v_sub(p, view.pos))
+        if e[2] > -0.05:
+            return None
+        xt, yt = e[0] / -e[2], e[1] / -e[2]
+        return (x0 + (xt - view.tl) / (view.tr - view.tl) * w, y0 + (view.tu - yt) / (view.tu - view.td) * h)
+    return f
+
+def inside_quad(pt, quad):
+    """点是否在凸四边形里（顶点按顺序）。"""
+    sign = 0
+    for i in range(4):
+        a, b = quad[i], quad[(i + 1) % 4]
+        cr = (b[0] - a[0]) * (pt[1] - a[1]) - (b[1] - a[1]) * (pt[0] - a[0])
+        if cr != 0:
+            s = 1 if cr > 0 else -1
+            if sign == 0: sign = s
+            elif s != sign: return False
+    return True
+
+# ---------- 采样点 ----------
+def sample_points(n_in, n_edge):
+    """(类别, u, v)。内部：n_in×n_in 的网格；边缘：四条边内侧 2% 处各 n_edge 个；外圈：四条边外侧 3% 处各 n_edge 个。"""
+    pts = []
+    for j in range(n_in):
+        for i in range(n_in):
+            pts.append(("in", 0.06 + 0.88 * (i + 0.5) / n_in, 0.06 + 0.88 * (j + 0.5) / n_in))
+    for k in range(n_edge):
+        s = 0.04 + 0.92 * (k + 0.5) / n_edge
+        for kind, d in (("edge", 0.02), ("ring", -0.03)):
+            pts += [(kind, s, d), (kind, s, 1 - d), (kind, d, s), (kind, 1 - d, s)]
+    return pts
+
+FULL_POINTS = sample_points(10, 12)
+COARSE_POINTS = sample_points(4, 4)
+
+class Ref:
+    """一个窗口的参考截图，带局部均匀性的缓存。"""
+    def __init__(self, img):
+        self.img = img; self.cache = {}
+    def color(self, u, v, r=3):
+        """(u, v) 周围半径 r 个像素的平均色；这一片不均匀（通道极差超过 FLAT_RANGE）或越界时返回 None。"""
+        k = (u, v, r)
+        if k not in self.cache:
+            b = self.img.box(u * (self.img.w - 1), v * (self.img.h - 1), r)
+            self.cache[k] = None if b is None or b[1] > FLAT_RANGE else b[0]
+        return self.cache[k]
+
+def evaluate(img, refs, wins, views, head, points):
+    """对一个头部位姿算每个（窗口, 眼）的三类计数。返回 {(窗口, 眼序号): {"in": [符合, 总数], "edge": …, "ring": …, "visible": 比例}}。"""
+    out = {}
+    for ei, view in enumerate(views):
+        x0, y0, w, h = view.rect
+        fs = {win.id: projector(win, view, head) for win in wins}
+        quads = {}
+        for win in wins:
+            c = [fs[win.id](u, v) for u, v in ((0, 0), (1, 0), (1, 1), (0, 1))]
+            quads[win.id] = None if any(p is None for p in c) else c
+        for win in wins:
+            f, ref = fs[win.id], refs[win.id]
+            # 窗口在屏上被缩小了多少：屏上 3×3 像素对应参考截图里多大一片，均匀性就要在那么大一片上看
+            a, b = f(0.0, 0.5), f(1.0, 0.5)
+            span = math.hypot(b[0] - a[0], b[1] - a[1]) if a and b else 0.0
+            rr = max(3, min(24, int(math.ceil(2.0 * ref.img.w / span)))) if span > 1 else 3
+            cnt = {"in": [0, 0], "edge": [0, 0], "ring": [0, 0]}
+            vis = [0, 0]
+            for kind, u, v in points:
+                p = f(u, v)
+                on = p is not None and x0 + 3 <= p[0] < x0 + w - 3 and y0 + 3 <= p[1] < y0 + h - 3
+                if kind == "in":
+                    vis[1] += 1; vis[0] += on
+                if not on:
+                    continue
+                if kind == "ring":
+                    if any(o != win.id and quads[o] is not None and inside_quad(p, quads[o]) for o in quads):
+                        continue        # 这个点落在别的窗口里，不算
+                    got = img.box(p[0], p[1], 1)
+                    cnt["ring"][1] += 1
+                    cnt["ring"][0] += got is not None and max(got[0]) <= BLACK_MAX
+                else:
+                    want = ref.color(u, v, rr)
+                    if want is None or max(want) <= BLACK_MAX + TOL:
+                        continue        # 参考截图里这一点不是局部均匀的，或者和黑底分不开（比了也说明不了什么）
+                    if any(o != win.id and quads[o] is not None and inside_quad(p, quads[o]) for o in quads):
+                        continue        # 被别的窗口挡住或挡着别的窗口，不算
+                    got = img.box(p[0], p[1], 1)
+                    cnt[kind][1] += 1
+                    cnt[kind][0] += got is not None and all(abs(got[0][c] - want[c]) <= TOL for c in range(3))
+            cnt["visible"] = vis[0] / vis[1] if vis[1] else 0.0
+            out[(win.id, ei)] = cnt
+    return out
+
+def score(ev):
+    """粗搜索用的总分：三类符合比例的平均（没有采样点的类别不计）。"""
+    tot = n = 0
+    for cnt in ev.values():
+        for kind in ("in", "edge", "ring"):
+            if cnt[kind][1]:
+                tot += cnt[kind][0] / cnt[kind][1]; n += 1
+    return tot / n if n else 0.0
+
+def verdict(ev, wins, nviews=2):
+    """按阈值判定。返回 (是否通过, 每个窗口每只眼的说明, 不通过的原因)。"""
+    ok = True; lines = []; why = []
+    for win in wins:
+        for ei in range(nviews):
+            c = ev[(win.id, ei)]
+            eye = "左眼" if ei == 0 else "右眼"
+            fr = lambda k: (c[k][0] / c[k][1]) if c[k][1] else None
+            lines.append("%s %s：内部 %d/%d，边缘 %d/%d，外圈黑 %d/%d，可见 %d%%" % (
+                win.id, eye, c["in"][0], c["in"][1], c["edge"][0], c["edge"][1], c["ring"][0], c["ring"][1], round(c["visible"] * 100)))
+            bad = []
+            if c["visible"] < MIN_VISIBLE: bad.append("不在视野里")
+            else:
+                if c["in"][1] < 10: bad.append("可比的内部点不足 10 个")
+                elif fr("in") < MIN_INTERIOR: bad.append("内部不符")
+                if c["edge"][1] >= 6 and fr("edge") < MIN_EDGE: bad.append("边缘不符")
+                if c["ring"][1] >= 6 and fr("ring") < MIN_RING: bad.append("外圈不黑")
+            if bad:
+                ok = False; why.append("%s %s %s" % (win.id, eye, "、".join(bad)))
+    return ok, lines, why
+
+def fit(img, refs, wins, views, t_lo, t_hi, coarse=0.02):
+    """在 [t_lo, t_hi] 里找使投影最吻合的时刻。返回 (t*, 完整采样点的计数)。"""
+    best = (-1.0, t_lo)
+    n = max(1, int((t_hi - t_lo) / coarse))
+    for i in range(n + 1):
+        t = t_lo + (t_hi - t_lo) * i / n
+        s = score(evaluate(img, refs, wins, views, trajectory(t), COARSE_POINTS))
+        if s > best[0]:
+            best = (s, t)
+    # 在粗搜索的最优点两侧各一格里细分
+    t0 = best[1]; fine = (-1.0, t0)
+    for i in range(-10, 11):
+        t = t0 + coarse * i / 10
+        s = score(evaluate(img, refs, wins, views, trajectory(t), FULL_POINTS))
+        if s > fine[0]:
+            fine = (s, t)
+    return fine[1], evaluate(img, refs, wins, views, trajectory(fine[1]), FULL_POINTS)
+
+# ---------- 报告 ----------
+class Report:
+    def __init__(self): self.passed = self.failed = 0
+    def check(self, ok, what, detail=""):
+        self.passed += bool(ok); self.failed += not ok
+        print("%s  %s%s" % ("PASS" if ok else "FAIL", what, ("  [" + detail + "]") if detail else ""), flush=True)
+        return bool(ok)
+    def note(self, text):
+        print("NOTE  " + text, flush=True)
+
+# ---------- 结果目录里的文件 ----------
+def read(d, name):
+    try:
+        with open(os.path.join(d, name), errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+def parse_layout_lines(text):
+    """psl-spacectl list 的输出或布局文件 → {id: Window}（按出现顺序）。"""
+    wins = {}
+    for line in text.splitlines():
+        if not line.startswith("window "):
+            continue
+        kv = dict(tok.split("=", 1) for tok in line.split()[1:] if "=" in tok)
+        try:
+            px = tuple(int(v) for v in kv["pixels"].split("x"))
+            cap = kv.get("captured")
+            if cap and cap != "0x0":
+                px = tuple(int(v) for v in cap.split("x"))      # 实际抓到的尺寸（决定窗口在空间里的高度）
+            wins[kv["id"]] = Window(kv["id"], kv["anchor"], [float(v) for v in kv["pos"].split(",")],
+                                    [float(v) for v in kv["ori"].split(",")], float(kv["width"]), px,
+                                    kv["pinned"] == "1", kv.get("output", "-"))
+            wins[kv["id"]].want_px = tuple(int(v) for v in kv["pixels"].split("x"))
+            wins[kv["id"]].captures = int(kv.get("captures", "0")); wins[kv["id"]].uploads = int(kv.get("uploads", "0"))
+        except (KeyError, ValueError):
+            pass
+    return wins
+
+def parse_meta(text):
+    return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+
+def frame_log(d, name="frames.jsonl"):
+    recs = []
+    for line in read(d, name).splitlines():
+        try: recs.append(json.loads(line))
+        except ValueError: pass
+    return recs
+
+def views_from_log(recs):
+    for r in reversed(recs):
+        vs = r.get("views") or []
+        if len(vs) == 2 and all(v["size"][0] > 0 for v in vs):
+            x = 0; out = []
+            for v in vs:
+                out.append(View(v["pos"], v["ori"], v["fov"], (x, 0, v["size"][0], v["size"][1]))); x += v["size"][0]
+            return out
+    return None
+
+def tree_apps(text):
+    """sway 的 get_tree → {输出名: [该输出上各窗口的 app_id]}。"""
+    try: tree = json.loads(text)
+    except ValueError: return {}
+    res = {}
+    def walk(node, out):
+        if node.get("type") == "output":
+            out = node.get("name")
+        if node.get("app_id") and out:
+            res.setdefault(out, []).append(node["app_id"])
+        for k in ("nodes", "floating_nodes"):
+            for c in node.get(k, []) or []:
+                walk(c, out)
+    walk(tree, None)
+    return res
+
+# —— 帧号标记带：屏上是 Monado 合成的第几帧。用 Stage B 的参考解码器读（只读挂载在 /fm），编码在 compositor 的 monado-pico 里
+FRAME_MARK_TOOL = os.environ.get("FRAME_MARK_TOOL", "/fm/frame-mark.py")
+
+def mark_decode(path):
+    """→ 帧号，读不出来（没有打开标记带、没有解码器）时是 None。标记带在左下角，格子 8 像素。"""
+    if not os.path.exists(FRAME_MARK_TOOL) or not os.path.exists(path):
+        return None
+    r = subprocess.run([sys.executable, "-B", FRAME_MARK_TOOL, "decode", path, "--cell", "8", "--origin", "bl"], capture_output=True, text=True)
+    m = re.match(r"frame_no=(\d+) kind=(\S+) flags=(\d+)", r.stdout)
+    return int(m.group(1)) if r.returncode == 0 and m else None
+
+def journal_marks(text):
+    """日志（journalctl -o short-monotonic）里 Monado 每合成一帧记的一行 → [(客体单调时钟秒, 进程号, 帧号)]。"""
+    out = []
+    for m in re.finditer(r"^\[\s*(\d+\.\d+)\] \S+ monado-service\[(\d+)\]: .*PSL frame mark: frame (\d+) ", text, re.M):
+        out.append((float(m.group(1)), int(m.group(2)), int(m.group(3))))
+    return out
+
+def frame_window(marks, frame_no, t_after):
+    """屏上那一帧的合成时间段：从同一个进程的上一帧记下标记，到这一帧记下标记。找不到返回 None。"""
+    cand = [e for e in marks if e[2] == frame_no and e[0] <= t_after + 1.0]
+    if not cand:
+        return None
+    t, pid, _ = cand[-1]
+    prev = [e for e in marks if e[1] == pid and e[2] == frame_no - 1]
+    return (prev[-1][0] if prev else t - 30.0), t
+
+def finish_shot(d, name, img):
+    try:
+        img.thumbnail_png(os.path.join(d, name + ".thumb.png"))
+    except Exception as e:
+        print("NOTE  缩略图 %s 没有生成：%s" % (name, e))
+    if os.environ.get("KEEP_PPM") != "1":
+        for f in os.listdir(d):
+            if f == name + ".ppm" or (f.startswith(name + "-ref-") and f.endswith(".ppm")):
+                try: os.remove(os.path.join(d, f))
+                except OSError: pass
+
+# ---------- 各项检查 ----------
+APPS = {"browser": "netsurf-gtk3", "terminal": "psl-terminal", "files": "thunar"}
+RED, GREEN, BLUE, YELLOW = (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)
+
+def near(c, want, tol=TOL):
+    return all(abs(c[k] - want[k]) <= tol for k in range(3))
+
+def load_shot(rep, d, name):
+    """读一次截屏的全部材料。返回 dict 或 None。"""
+    tag = "[%s] " % name
+    try:
+        img = Image(os.path.join(d, name + ".ppm"))
+    except (OSError, ValueError) as e:
+        rep.check(False, tag + "有头显画面的截屏", str(e)); return None
+    wins = parse_layout_lines(read(d, name + "-list.txt"))
+    refs = {}
+    for wid in wins:
+        try: refs[wid] = Ref(Image(os.path.join(d, "%s-ref-%s.ppm" % (name, wid))))
+        except (OSError, ValueError): pass
+    meta = parse_meta(read(d, name + ".meta"))
+    return {"name": name, "tag": tag, "img": img, "wins": wins, "refs": refs, "meta": meta,
+            "apps": tree_apps(read(d, name + "-tree.json")),
+            "mark": mark_decode(os.path.join(d, name + ".ppm")), "marks": journal_marks(read(d, "journal.txt"))}
+
+def check_apps_present(rep, shot, expect_ids=("browser", "terminal", "files"), quiet=False):
+    """三个应用的窗口都在各自的虚拟输出上，参考截图的内容对得上这个应用。quiet：只返回缺了什么，不记检查项。"""
+    tag = shot["tag"]; missing = []
+    chk = (lambda ok, what, detail="": ok) if quiet else rep.check
+    for wid in expect_ids:
+        win = shot["wins"].get(wid)
+        if not chk(win is not None and win.output != "-", tag + "窗口 %s 在布局里并对应到一个虚拟输出" % wid,
+                   "" if win is None else "输出 %s，%dx%d" % (win.output, win.px[0], win.px[1])):
+            missing.append(wid); continue
+        ids = shot["apps"].get(win.output, [])
+        if not chk(APPS[wid] in ids, tag + "输出 %s 上的窗口是 %s（app_id %s）" % (win.output, wid, APPS[wid]), "实际 %s" % (ids or "没有窗口")):
+            missing.append(wid)
+        ref = shot["refs"].get(wid)
+        if not chk(ref is not None, tag + "有窗口 %s 的参考截图" % wid):
+            if wid not in missing: missing.append(wid)
+            continue
+        im = ref.img
+        chk((im.w, im.h) == win.px, tag + "窗口 %s 的参考截图尺寸 = psl-spaced 抓到的尺寸" % wid, "%dx%d，%dx%d" % (im.w, im.h, win.px[0], win.px[1]))
+        dom, frac = im.dominant()
+        if wid == "browser":
+            # 起始页最上面是四个等宽的色块（页面宽度的 25%），在工具栏下面：取页面区域里 4 个色块的中心
+            got = []
+            y = None
+            for yy in range(20, min(im.h, 400), 4):      # 从上往下找第一行红色（色块的上沿）
+                if near(im.at(int(im.w * 0.10), yy), RED): y = yy; break
+            if y is not None:
+                got = [im.at(int(im.w * f), y + 40) for f in (0.10, 0.36, 0.61, 0.86)]
+            ok = len(got) == 4 and all(near(g, w) for g, w in zip(got, (RED, GREEN, BLUE, YELLOW)))
+            if not chk(ok, tag + "浏览器的参考截图里是起始页：从左到右红、绿、蓝、黄四个色块", "色块上沿 y=%s，取到 %s" % (y, got)):
+                if wid not in missing: missing.append(wid)
+        elif wid == "terminal":
+            # 终端：一大片均匀的深色背景，上面有少量文字
+            dark = max(dom) < 96
+            if not chk(dark and 0.5 < frac < 0.9999, tag + "终端的参考截图是深色背景加文字", "主色 %s 占 %.1f%%" % (dom, frac * 100)):
+                if wid not in missing: missing.append(wid)
+        elif wid == "files":
+            # 文件管理器：浅色背景，里面有文件夹图标（蓝色调的像素）
+            light = min(dom) > 200
+            blue = 0
+            for j in range(0, im.h, 6):
+                for i in range(0, im.w, 6):
+                    c = im.at(i, j)
+                    blue += c[2] > c[0] + 40 and c[2] > 120
+            if not chk(light and blue >= 20, tag + "文件管理器的参考截图是浅色背景，里面有文件夹图标（测试在主目录里建了三个文件夹）", "主色 %s 占 %.1f%%，蓝色调采样点 %d 个" % (dom, frac * 100, blue)):
+                if wid not in missing: missing.append(wid)
+    return missing
+
+def check_projection(rep, shot, views, wins=None, refs=None, label="三个窗口在两眼画面里的位置和按布局算出的投影一致", expect=True, lag=None):
+    """投影检查。expect=False：这是一个反向用例，要求检查判失败。返回 (是否吻合, t*)。"""
+    tag = shot["tag"]; img = shot["img"]
+    wins = list((wins if wins is not None else shot["wins"]).values())
+    refs = refs if refs is not None else shot["refs"]
+    wins = [w for w in wins if w.id in refs and w.output != "-"]
+    meta = shot["meta"]
+    try:
+        t_before, t_after = float(meta["mono_before"]), float(meta["mono_after"])
+    except (KeyError, ValueError):
+        rep.check(False, tag + "截屏带着客体的单调时钟（.meta）"); return False, None
+    if lag is None:
+        lag = float(meta.get("lag", "40"))
+    # 时间范围：画面里有帧号标记带、日志里有这一帧的记录时，就是 Monado 合成这一帧的那段时间（前后各放宽 1 秒）；
+    # 否则是截屏前 lag 秒到截屏后 0.5 秒
+    win = frame_window(shot.get("marks") or [], shot.get("mark"), t_after) if shot.get("mark") is not None else None
+    if win:
+        t_lo, t_hi = win[0] - 1.0, win[1] + 1.0
+        span = "屏上是 Monado 的第 %d 帧，合成于 %.2f–%.2f s，截屏在 %.2f–%.2f s" % (shot["mark"], win[0], win[1], t_before, t_after)
+    else:
+        t_lo, t_hi = t_before - lag, t_after + 0.5
+        span = "截屏在 %.2f–%.2f s，向前找 %.0f 秒" % (t_before, t_after, lag)
+    t, ev = fit(img, refs, wins, views, t_lo, t_hi)
+    ok, lines, why = verdict(ev, wins, len(views))
+    pos, ori = trajectory(t)
+    yaw = math.degrees(2 * math.asin(ori[1]))
+    detail = "t*=%.2f s（%s），头部偏航 %.1f°；%s" % (t, span, yaw, "；".join(why) if why else "全部符合")
+    if expect:
+        rep.check(ok, tag + label, detail)
+        for line in lines:
+            rep.note(tag + line)
+    else:
+        rep.check(not ok, tag + label, detail)
+    return ok, t
+
+def check_frame_shape(rep, shot, views):
+    tag = shot["tag"]; img = shot["img"]
+    total_w = sum(v.rect[2] for v in views)
+    rep.check((img.w, img.h) == (total_w, views[0].rect[3]), tag + "截屏的尺寸 = 链路帧（左右各一只眼）", "%dx%d，每眼 %dx%d" % (img.w, img.h, views[0].rect[2], views[0].rect[3]))
+
+def check_head_on_trajectory(rep, recs):
+    """帧日志里的头部位姿都在合成轨迹上（时间基准和轨迹公式是对的）。"""
+    worst = 0.0; n = 0; worst_dt = 0.0
+    for r in recs:
+        if not r.get("head", {}).get("valid"):
+            continue
+        t0 = r["mono_ns"] * 1e-9; best = (1e9, 0.0)
+        for i in range(-300, 101):      # 位姿是为预测的显示时刻取的，驱动最多外推 45 毫秒；软件渲染下记录时刻和它可以差几秒
+            dt = i * 0.01
+            p, q = trajectory(t0 + dt)
+            e = max(max(abs(p[k] - r["head"]["pos"][k]) for k in range(3)), 0.5 * abs(q[1] - r["head"]["ori"][1]))
+            if e < best[0]: best = (e, dt)
+        n += 1
+        if best[0] > worst: worst, worst_dt = best
+    rep.check(n >= 3 and worst < 0.004, "psl-spaced 记下的头部位姿都在合成轨迹上（时间基准是客体的单调时钟）",
+              "%d 帧，最大偏差 %.1f mm（该帧相对记录时刻 %+.2f s）" % (n, worst * 1000, worst_dt))
+
+def same_window(a, b, tol=2e-6):
+    return (a.id == b.id and a.anchor == b.anchor and a.pinned == b.pinned and a.px == b.px and abs(a.width - b.width) <= tol
+            and all(abs(x - y) <= tol for x, y in zip(a.pos + a.ori, b.pos + b.ori)))
+
+def fmt_win(w):
+    return "pos=%.3f,%.3f,%.3f 宽 %.3f m %dx%d%s" % (w.pos[0], w.pos[1], w.pos[2], w.width, w.px[0], w.px[1], " pinned" if w.pinned else "")
+
+# ---------- 场景 ----------
+def scenario(rep, d, sc):
+    recs = frame_log(d)
+    views = views_from_log(recs)
+    if not rep.check(views is not None, "帧日志里有两只眼的视场和视口", "%d 条记录" % len(recs)):
+        return
+    for i, v in enumerate(views):
+        rep.note("%s：相对头显 %.4f,%.4f,%.4f 米，外倾 %.1f°，视场 左 %.1f° 右 %.1f° 上 %.1f° 下 %.1f°，视口 %dx%d+%d" % (
+            "左眼" if i == 0 else "右眼", v.pos[0], v.pos[1], v.pos[2], math.degrees(2 * math.asin(v.ori[1])),
+            *(math.degrees(a) for a in v.fov), v.rect[2], v.rect[3], v.rect[0]))
+    check_head_on_trajectory(rep, recs)
+    marks = journal_marks(read(d, "journal.txt"))
+    if marks:
+        gaps = sorted(b[0] - a[0] for a, b in zip(marks, marks[1:]) if a[1] == b[1])
+        rep.note("Monado 一共合成了 %d 帧，相邻两帧的间隔：中位数 %.1f 秒，最长 %.1f 秒（软件渲染；没有图层的帧很快，有图层的帧慢）；psl-spaced 提交了 %d 帧" % (
+            len(marks), gaps[len(gaps) // 2] if gaps else 0.0, gaps[-1] if gaps else 0.0, len(recs)))
+    steps = parse_meta(read(d, "steps.txt"))
+    rep.check(steps.get("timeouts", "1") == "0", "客体里没有步骤超时", "timeouts=%s" % steps.get("timeouts", "?"))
+    default = parse_layout_lines(read(d, "default-layout"))
+
+    # —— 1. 初始：布局文件不存在，走默认布局；三个应用同时在两眼的画面里
+    st = read(d, "initial-status.txt")
+    rep.check("layout_source=default" in st and "layout file missing" in st,
+              "反向用例：布局文件不存在时 psl-spaced 用默认布局", (st.splitlines() or ["没有 status"])[0][:160])
+    rep.check("room_space=stage" in st, "房间系用的是 OpenXR 的 STAGE 空间", "")
+    shot = load_shot(rep, d, "initial")
+    if shot is None:
+        return
+    check_frame_shape(rep, shot, views)
+    check_apps_present(rep, shot)
+    rep.check(len(default) == 3 and all(w in shot["wins"] and all(abs(a - b) < 2e-6 for a, b in zip(
+        shot["wins"][w].pos + shot["wins"][w].ori + (shot["wins"][w].width,), default[w].pos + default[w].ori + (default[w].width,))) for w in default),
+        "[initial] 三个窗口的位姿和宽度 = 默认布局文件里写的", "；".join("%s %s" % (w, fmt_win(shot["wins"][w])) for w in shot["wins"]))
+    doms = {w: shot["refs"][w].img.dominant()[0] for w in shot["refs"]}
+    rep.check(len(set(doms.values())) == len(doms) == 3, "[initial] 三个窗口的参考截图主色两两不同（内容能区分是哪个应用）", str(doms))
+    ok, _ = check_projection(rep, shot, views)
+    if ok:
+        # 反向：把两个窗口的参考截图对调、把一个窗口挪 10 厘米、放大 1.25 倍，同一张截屏都必须判失败
+        swapped = dict(shot["refs"]); swapped["terminal"], swapped["files"] = shot["refs"]["files"], shot["refs"]["terminal"]
+        if (swapped["terminal"].img.w, swapped["terminal"].img.h) == shot["wins"]["terminal"].px:
+            check_projection(rep, shot, views, refs=swapped, expect=False, label="反向用例：把终端和文件管理器的参考截图对调，投影检查判失败")
+        moved = dict(shot["wins"]); w = moved["browser"]
+        moved["browser"] = Window(w.id, w.anchor, (w.pos[0] + 0.10, w.pos[1], w.pos[2]), w.ori, w.width, w.px, w.pinned, w.output)
+        check_projection(rep, shot, views, wins=moved, expect=False, label="反向用例：布局里把浏览器右移 10 厘米（画面没动），投影检查判失败")
+        scaled = dict(shot["wins"]); w = scaled["files"]
+        scaled["files"] = Window(w.id, w.anchor, w.pos, w.ori, w.width * 1.25, w.px, w.pinned, w.output)
+        check_projection(rep, shot, views, wins=scaled, expect=False, label="反向用例：布局里把文件管理器放大到 1.25 倍（画面没动），投影检查判失败")
+    initial = shot
+    finish_shot(d, "initial", shot["img"])
+
+    # —— 2. 脚本化的输入：移动并缩放终端和文件管理器，浏览器不动；往终端里打字
+    shot = load_shot(rep, d, "moved")
+    if shot is None:
+        return
+    how = steps.get("input", "?")
+    rep.note("输入方式：%s" % {"qmp-keyboard": "QEMU 的虚拟键盘（QMP send-key）→ sway 的按键绑定 → psl-desktopctl", "ctl": "直接调用 psl-desktopctl（容器里没有输入设备）"}.get(how, how))
+    a, b = initial["wins"], shot["wins"]
+    # 期望：终端沿自己的 +X 滑 0.20 米、宽度 ×1.25；文件管理器沿自己的 +Y 滑 0.10 米、宽度 ×0.8、像素 1200x700
+    def expect(w, slide, factor):
+        d3 = q_rot(w.ori, slide)
+        return v_add(w.pos, d3), w.width * factor
+    for wid, slide, factor in (("terminal", (0.20, 0, 0), 1.25), ("files", (0, 0.10, 0), 0.8)):
+        if wid in a and wid in b:
+            pos, width = expect(a[wid], slide, factor)
+            ok = all(abs(x - y) < 1e-5 for x, y in zip(b[wid].pos, pos)) and abs(b[wid].width - width) < 1e-5 and b[wid].ori == a[wid].ori
+            rep.check(ok, "[moved] 窗口 %s 到了新位置：沿自己的方向滑动 %s 米，宽度 ×%s" % (wid, slide, factor),
+                      "之前 %s；之后 %s" % (fmt_win(a[wid]), fmt_win(b[wid])))
+    rep.check("files" in b and b["files"].px == (1200, 700), "[moved] 文件管理器的像素尺寸改成了 1200x700（虚拟输出和抓到的画面都是）",
+              "%dx%d" % b["files"].px if "files" in b else "")
+    rep.check("browser" in a and "browser" in b and same_window(a["browser"], b["browser"]), "[moved] 浏览器没有动", fmt_win(b["browser"]) if "browser" in b else "")
+    check_apps_present(rep, shot)
+    # 打字：终端的参考截图变了（多了几行文字），但仍是终端
+    t0, t1 = initial["refs"].get("terminal"), shot["refs"].get("terminal")
+    if how != "qmp-keyboard":
+        rep.note("没有输入设备，这一轮不检查往终端里打字")
+    elif t0 and t1 and (t0.img.w, t0.img.h) == (t1.img.w, t1.img.h):
+        diff = tot = 0
+        for j in range(0, t0.img.h, 3):
+            for i in range(0, t0.img.w, 3):
+                tot += 1; diff += t0.img.at(i, j) != t1.img.at(i, j)
+        rep.check(0.0005 < diff / tot < 0.30, "[moved] 键盘输入到了终端：终端的画面多了文字", "%.2f%% 的采样点变了" % (100.0 * diff / tot))
+    ok, _ = check_projection(rep, shot, views)
+    if ok:
+        check_projection(rep, shot, views, wins={**b, **{w: Window(a[w].id, a[w].anchor, a[w].pos, a[w].ori, a[w].width, b[w].px, a[w].pinned, b[w].output) for w in ("terminal", "files") if w in a and w in b}},
+                         expect=False, label="反向用例：用移动之前的布局去对移动之后的截屏，投影检查判失败（窗口确实换了位置）")
+    moved = shot
+    finish_shot(d, "moved", shot["img"])
+
+    # —— 3. 固定：pinned 的窗口不响应移动和缩放
+    pin = read(d, "pin.txt")
+    rep.check("pin-set=OK" in pin and "slide-while-pinned=ERR" in pin and "scale-while-pinned=ERR" in pin and "is pinned" in pin,
+              "固定（pin）之后，移动和缩放浏览器被拒绝", " ".join(pin.split())[:200])
+    after_pin = parse_layout_lines(read(d, "pin-list.txt"))
+    rep.check("browser" in after_pin and after_pin["browser"].pinned and all(
+        abs(x - y) < 2e-6 for x, y in zip(after_pin["browser"].pos + (after_pin["browser"].width,), moved["wins"]["browser"].pos + (moved["wins"]["browser"].width,))),
+        "固定之后浏览器的位姿和宽度没有变，布局里记着 pinned", fmt_win(after_pin["browser"]) if "browser" in after_pin else "")
+
+    # —— 4. 重启会话：布局恢复
+    before_file = parse_layout_lines(read(d, "layout-before-restart"))
+    after_file = parse_layout_lines(read(d, "layout-after-restart"))
+    rep.check(len(before_file) == 3 and read(d, "layout-before-restart") == read(d, "layout-after-restart"),
+              "重启会话前后，布局文件逐字相同", "%d 个窗口" % len(before_file))
+    rst = read(d, "restart.txt")
+    rep.check("stopped=1" in rst and "apps-gone=1" in rst, "重启会话时旧的合成器、psl-spaced 和三个应用都退出了", " ".join(rst.split())[:200])
+    st = read(d, "restored-status.txt")
+    rep.check("layout_source=file" in st, "重启后 psl-spaced 从布局文件恢复", (st.splitlines() or ["没有 status"])[0][:160])
+    shot = load_shot(rep, d, "restored")
+    if shot is None:
+        return
+    c = shot["wins"]
+    rep.check(len(c) == 3 and all(w in c and same_window(c[w], after_pin[w]) for w in after_pin),
+              "[restored] 重启后三个窗口的位姿、宽度、像素尺寸、固定状态都和重启前一致", "；".join("%s %s" % (w, fmt_win(c[w])) for w in c))
+    pids = parse_meta(read(d, "restart.txt"))
+    rep.check(pids.get("pids_before", "") != pids.get("pids_after", "") and len(pids.get("pids_after", "").split(",")) == 3,
+              "[restored] 三个应用是重启后新起的进程", "之前 %s，之后 %s" % (pids.get("pids_before"), pids.get("pids_after")))
+    check_apps_present(rep, shot)
+    check_projection(rep, shot, views, label="重启后三个窗口在两眼画面里的位置和恢复出来的布局一致")
+    restored = shot
+
+    # —— 5. 反向用例：关掉文件管理器，“三个窗口都在”的检查必须判失败
+    gone = load_shot(rep, d, "missing")
+    if gone is not None:
+        missing = check_apps_present(rep, gone, quiet=True)
+        rep.check(missing == ["files"], "反向用例：文件管理器被关掉之后，“三个应用的窗口都在”这项检查判失败，缺的正是它", "检查器报告缺 %s" % missing)
+        # 用关掉之前的参考截图去对这张截屏：文件管理器那一块对不上
+        gw = [gone["wins"][w] for w in ("browser", "terminal", "files") if w in gone["wins"]]
+        t_after = float(gone["meta"]["mono_after"])
+        win = frame_window(gone["marks"], gone["mark"], t_after) if gone["mark"] is not None else None
+        t_lo, t_hi = (win[0] - 1.0, win[1] + 1.0) if win else (float(gone["meta"]["mono_before"]) - float(gone["meta"].get("lag", "40")), t_after + 0.5)
+        ok, lines, why = verdict(fit(gone["img"], restored["refs"], gw, views, t_lo, t_hi)[1], gw)
+        rep.check(not ok and any(x.startswith("files ") for x in why) and not any(x.startswith(("browser ", "terminal ")) for x in why),
+                  "反向用例：用关掉之前的参考截图对这张截屏，文件管理器的位置对不上，另外两个窗口仍然对得上", "；".join(why) or "全部符合")
+        finish_shot(d, "missing", gone["img"])
+    finish_shot(d, "restored", restored["img"])
+
+    # —— 6. 反向用例：布局文件损坏时走默认布局
+    st = read(d, "corrupt-status.txt")
+    rep.check("layout_source=default" in st and "layout file malformed" in st, "反向用例：布局文件损坏时 psl-spaced 用默认布局并说明原因",
+              " / ".join(st.splitlines()[:2])[:200])
+    cl = parse_layout_lines(read(d, "corrupt-list.txt"))
+    rep.check(len(default) == 3 and all(w in cl and all(abs(x - y) < 2e-6 for x, y in zip(cl[w].pos + (cl[w].width,), default[w].pos + (default[w].width,))) for w in default),
+              "布局文件损坏之后三个窗口回到默认布局的位置", "；".join("%s %s" % (w, fmt_win(cl[w])) for w in cl))
+
+    # —— 路径
+    env = read(d, "monado-env.txt")
+    want = {"desktop-window": "PSL_XR_PATH_RESOLVED=window", "desktop-lease": "PSL_XR_PATH_RESOLVED=lease"}.get(sc)
+    if want:
+        rep.check(want in env, "上屏方式是 %s" % want.split("=")[1], " ".join(l for l in env.splitlines() if "RESOLVED" in l or "FORCE" in l))
+        rep.check("PICO_SWAN_DISPLAY_MODE=bypass" in env, "链路模式是 bypass", "")
+        mon = read(d, "monado.log")
+        rep.check("pico_swan" in mon, "Monado 用的头显驱动是 pico_swan", "")
+        if sc == "desktop-lease":
+            rep.check("Lease granted" in read(d, "journal.txt") or "ease granted" in mon, "合成器把头显连接器租给了 Monado", "")
+    failed = read(d, "failed-user-units.txt").strip()
+    rep.check(failed == "", "结束时没有失败的用户单元", failed[:200])
+
+# ---------- 自测 ----------
+def synth_ref(w, h, colors, text=True):
+    """合成的窗口内容：四个色块 + 一些细条纹（模拟文字）。"""
+    b = bytearray(w * h * 3)
+    for y in range(h):
+        for x in range(w):
+            c = colors[(2 if y >= h // 2 else 0) + (1 if x >= w // 2 else 0)]
+            if text and (y // 4) % 9 == 3 and (x // 3) % 2 == 0 and x < w // 3:
+                c = (240, 240, 240)
+            b[(y * w + x) * 3:(y * w + x) * 3 + 3] = bytes(c)
+    return Image(w=w, h=h, data=b)
+
+def synth_frame(wins, refs, views, head):
+    """正向渲染：对每个像素求视线和各窗口平面的交点（近的盖住远的），取参考图的颜色。"""
+    W = sum(v.rect[2] for v in views); H = views[0].rect[3]
+    b = bytearray(W * H * 3)
+    hp, hq = head
+    for v in views:
+        x0, y0, w, h = v.rect
+        eye_pos = v_add(hp, q_rot(hq, v.pos)); eye_q = q_mul(hq, v.ori)
+        planes = []
+        for win in wins:
+            wm, hm = win.size_m()
+            n = q_rot(win.ori, (0, 0, 1)); ax = q_rot(win.ori, (1, 0, 0)); ay = q_rot(win.ori, (0, 1, 0))
+            planes.append((win, wm, hm, n, ax, ay))
+        for py in range(h):
+            yt = v.tu - (py + 0.5) / h * (v.tu - v.td)
+            for px in range(w):
+                xt = v.tl + (px + 0.5) / w * (v.tr - v.tl)
+                dr = q_rot(eye_q, (xt, yt, -1.0))
+                best = None
+                for win, wm, hm, n, ax, ay in planes:
+                    den = dr[0]*n[0] + dr[1]*n[1] + dr[2]*n[2]
+                    if den >= -1e-9:      # 只有正面可见
+                        continue
+                    rel = v_sub(win.pos, eye_pos)
+                    s = (rel[0]*n[0] + rel[1]*n[1] + rel[2]*n[2]) / den
+                    if s <= 0 or (best and s >= best[0]):
+                        continue
+                    hit = v_sub(v_add(eye_pos, (dr[0]*s, dr[1]*s, dr[2]*s)), win.pos)
+                    u = (hit[0]*ax[0] + hit[1]*ax[1] + hit[2]*ax[2]) / wm + 0.5
+                    vv = 0.5 - (hit[0]*ay[0] + hit[1]*ay[1] + hit[2]*ay[2]) / hm
+                    if 0 <= u < 1 and 0 <= vv < 1:
+                        best = (s, win.id, u, vv)
+                if best:
+                    im = refs[best[1]].img
+                    c = im.at(min(im.w - 1, int(best[2] * im.w)), min(im.h - 1, int(best[3] * im.h)))
+                    i = ((y0 + py) * W + x0 + px) * 3
+                    b[i:i + 3] = bytes(c)
+    return Image(w=W, h=H, data=b)
+
+def selftest():
+    rep = Report()
+    ew, eh = 444, 960
+    views = default_views(ew, eh)
+    def W(wid, pos, yaw_deg, width, px):
+        return Window(wid, "room", pos, (0, math.sin(math.radians(yaw_deg) / 2), 0, math.cos(math.radians(yaw_deg) / 2)), width, px, False, "OUT-" + wid)
+    wins = {"browser": W("browser", (0, 1.80, -1.6), 0, 0.9, (320, 200)),
+            "terminal": W("terminal", (-0.42, 1.20, -1.5), 15.6, 0.7, (256, 192)),
+            "files": W("files", (0.42, 1.20, -1.5), -15.6, 0.7, (256, 192))}
+    refs = {"browser": Ref(synth_ref(320, 200, [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)])),
+            "terminal": Ref(synth_ref(256, 192, [(36, 36, 36), (36, 36, 36), (40, 60, 40), (36, 36, 36)])),
+            "files": Ref(synth_ref(256, 192, [(250, 250, 250), (200, 220, 250), (250, 250, 250), (230, 230, 230)]))}
+    t_true = 104.72       # 偏航正经过 0，转得最快的时刻
+    frame = synth_frame(list(wins.values()), refs, views, trajectory(t_true))
+    shot = {"name": "selftest", "tag": "[自测] ", "img": frame, "wins": wins, "refs": refs,
+            "meta": {"mono_before": "%.2f" % (t_true + 1.0), "mono_after": "%.2f" % (t_true + 1.2), "lag": "6"}}
+    ok, t = check_projection(rep, shot, views, label="正确的画面：投影检查通过")
+    rep.check(ok and t is not None and abs(t - t_true) < 0.08, "找到的时刻就是渲染用的时刻", "t*=%.3f，实际 %.3f" % (t or 0, t_true))
+    def variant(label, **changes):
+        w2 = dict(wins)
+        for wid, ch in changes.items():
+            w = w2[wid]
+            w2[wid] = Window(w.id, ch.get("anchor", w.anchor), ch.get("pos", w.pos), ch.get("ori", w.ori), ch.get("width", w.width), w.px, False, w.output)
+        check_projection(rep, shot, views, wins=w2, expect=False, label=label)
+    variant("布局里把一个窗口右移 8 厘米：判失败", browser={"pos": (0.08, 1.80, -1.6)})
+    variant("布局里把一个窗口上移 8 厘米：判失败", terminal={"pos": (-0.42, 1.28, -1.5)})
+    variant("布局里把一个窗口推远 30 厘米：判失败", browser={"pos": (0, 1.80, -1.9)})
+    variant("布局里把一个窗口放大到 1.2 倍：判失败", files={"width": 0.84})
+    variant("布局里把一个窗口缩小到 0.8 倍：判失败", files={"width": 0.56})
+    variant("布局里把一个窗口多转 15°：判失败", terminal={"ori": (0, math.sin(math.radians(30.6) / 2), 0, math.cos(math.radians(30.6) / 2))})
+    variant("布局里把两个窗口的位置对调：判失败", terminal={"pos": wins["files"].pos, "ori": wins["files"].ori}, files={"pos": wins["terminal"].pos, "ori": wins["terminal"].ori})
+    # 画面上少一个窗口
+    frame2 = synth_frame([wins["browser"], wins["terminal"]], refs, views, trajectory(t_true))
+    check_projection(rep, dict(shot, img=frame2), views, expect=False, label="画面上少了一个窗口：判失败")
+    # 左右眼对调
+    b = bytearray(frame.w * frame.h * 3)
+    for y in range(frame.h):
+        row = bytes(frame.px[y * frame.w * 3:(y + 1) * frame.w * 3])
+        b[y * frame.w * 3:(y + 1) * frame.w * 3] = row[ew * 3:] + row[:ew * 3]
+    check_projection(rep, dict(shot, img=Image(w=frame.w, h=frame.h, data=b)), views, expect=False, label="左右眼的画面对调：判失败")
+    # 全黑
+    check_projection(rep, dict(shot, img=Image(w=frame.w, h=frame.h, data=bytes(frame.w * frame.h * 3))), views, expect=False, label="全黑的画面：判失败")
+    # 截屏的时间窗口不包含渲染时刻、且窗口里也没有等价的位姿：判失败
+    shot3 = dict(shot, meta={"mono_before": "%.2f" % (t_true + 4.0), "mono_after": "%.2f" % (t_true + 4.2), "lag": "1.5"})   # 这段时间里偏航在 16° 到 23° 之间
+    check_projection(rep, shot3, views, expect=False, label="头部位姿不在截屏前的时间窗口里：判失败")
+    # 布局解析
+    txt = "window id=a anchor=room pinned=1 pos=0.100000,1.500000,-1.000000 ori=0.000000,0.000000,0.000000,1.000000 width=0.500000 pixels=640x480 output=HEADLESS-2 captured=600x400 captures=3 uploads=2\n"
+    w = parse_layout_lines(txt).get("a")
+    rep.check(w is not None and w.pinned and w.px == (600, 400) and w.want_px == (640, 480) and w.output == "HEADLESS-2", "psl-spacectl list 的一行解析正确", "")
+    return rep
+
+if __name__ == "__main__":
+    if len(sys.argv) == 2 and sys.argv[1] == "--selftest":
+        rep = selftest(); sc = "selftest"
+    elif len(sys.argv) == 3:
+        sc, d = sys.argv[1], sys.argv[2]
+        rep = Report()
+        scenario(rep, d, sc)
+    else:
+        print(__doc__); sys.exit(2)
+    print("RESULT %s %s pass=%d fail=%d" % (sc, "PASS" if rep.failed == 0 and rep.passed > 0 else "FAIL", rep.passed, rep.failed))
+    sys.exit(0 if rep.failed == 0 and rep.passed > 0 else 1)

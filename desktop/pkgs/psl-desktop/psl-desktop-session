@@ -1,0 +1,88 @@
+#!/bin/bash
+# psl-desktop-session start|stop —— psl-desktop-apps.service 的入口。
+#   start  对 apps.conf 里的每个应用：建一个虚拟输出（已有就接着用）、设成布局要的像素尺寸、让这个应用的窗口
+#          落到这个输出上、交给 psl-spaced 显示、启动应用，并等它的窗口出现
+#   stop   停止显示、拔掉虚拟输出（应用进程由 systemd 按控制组结束）
+# 状态：$XDG_RUNTIME_DIR/psl-desktop/outputs（每行 "窗口标识 输出名"）
+set -uo pipefail
+RT=${XDG_RUNTIME_DIR:?没有 XDG_RUNTIME_DIR}
+DIR=$RT/psl-desktop; STATE=$DIR/outputs
+CONF=${PSL_DESKTOP_APPS:-/etc/psl/desktop/apps.conf}
+SPACED_WAIT_S=${PSL_DESKTOP_SPACED_WAIT_S:-300}     # 等 psl-spaced 的控制接口（软件渲染下它起得慢）
+APP_WAIT_S=${PSL_DESKTOP_APP_WAIT_S:-300}           # 等一个应用的窗口出现
+export SWAYSOCK=${SWAYSOCK:-$RT/sway-ipc.sock}
+mkdir -p "$DIR"
+say() { echo "psl-desktop-session: $*"; }
+ctl() { psl-spacectl "$@"; }
+outputs() { swaymsg -p -t get_outputs | sed -n 's/^Output \([^ ]*\) .*/\1/p'; }
+has_output() { outputs | grep -qx -- "$1"; }
+state_get() { [ -f "$STATE" ] && awk -v i="$1" '$1 == i {print $2}' "$STATE" | tail -n1; }
+has_window() { swaymsg -t get_tree -r | grep -q "\"app_id\": *\"$1\""; }
+apps() { grep -v '^[[:space:]]*#' "$CONF" | grep '|'; }
+
+start() {
+  local t=0
+  cd "${HOME:-/}" || true        # 应用从主目录启动（文件管理器不带参数时打开当前目录）
+  until ctl status >/dev/null 2>&1; do
+    t=$((t+1)); [ "$t" -ge "$SPACED_WAIT_S" ] && { say "等了 ${SPACED_WAIT_S} 秒，psl-spaced 的控制接口还没有起来"; exit 1; }
+    sleep 1
+  done
+  : > "$STATE.new"
+  local n=0 first="" failed=0 id appid px cmd out before w h
+  while IFS='|' read -r id appid px cmd; do
+    n=$((n+1))
+    case "$id" in *[!A-Za-z0-9_-]*|"") say "apps.conf 第 ${n} 行的窗口标识不合法，跳过"; continue;; esac
+    # 像素尺寸：布局里有就用布局的，没有就用 apps.conf 的默认值
+    if got=$(ctl get "$id" pixels 2>/dev/null); then set -- $got; w=$2; h=$3; else w=${px%x*}; h=${px#*x}; fi
+    case "$w$h" in *[!0-9]*|"") say "窗口 ${id} 的像素尺寸不合法（${px}），跳过"; continue;; esac
+    out=$(state_get "$id")
+    if [ -z "$out" ] || ! has_output "$out"; then
+      before=$(outputs)
+      swaymsg create_output >/dev/null || { say "建不了虚拟输出"; exit 1; }
+      out=$(outputs | grep -vxF -- "$before" | head -n1)
+      [ -n "$out" ] || { say "建了虚拟输出但找不到它"; exit 1; }
+    fi
+    # 虚拟输出排在头显输出和虚拟桌面的右边，互不重叠
+    swaymsg -- output "$out" mode "${w}x${h}" position $((32768 + n * 8192)) 0 scale 1 >/dev/null \
+      || say "输出 ${out} 设不上 ${w}x${h}"
+    swaymsg "workspace desk-$id output $out" >/dev/null
+    swaymsg "for_window [app_id=\"$appid\"] move container to workspace desk-$id" >/dev/null
+    swaymsg "focus output $out; workspace desk-$id" >/dev/null
+    ctl attach "$id" "$out" || { say "psl-spaced 不接受窗口 ${id}"; exit 1; }
+    echo "$id $out" >> "$STATE.new"
+    [ -n "$first" ] || first=$out
+    if has_window "$appid"; then
+      say "窗口 ${id}：应用已经在运行（app_id ${appid}），输出 ${out}"
+    else
+      say "窗口 ${id}：输出 ${out} ${w}x${h}，启动 ${cmd}"
+      # shellcheck disable=SC2086
+      GDK_BACKEND=wayland NO_AT_BRIDGE=1 setsid -f sh -c "exec $cmd" >"$DIR/app-$id.log" 2>&1 </dev/null
+      t=0
+      until has_window "$appid"; do
+        t=$((t+1))
+        if [ "$t" -ge "$APP_WAIT_S" ]; then say "等了 ${APP_WAIT_S} 秒，窗口 ${id}（app_id ${appid}）没有出现"; failed=$((failed+1)); break; fi
+        sleep 1
+      done
+      [ "$t" -lt "$APP_WAIT_S" ] && say "窗口 ${id}：出现了（${t} 秒）"
+    fi
+  done < <(apps)
+  mv "$STATE.new" "$STATE"
+  [ -z "$first" ] || swaymsg "focus output $first" >/dev/null
+  say "就绪：${n} 个应用，${failed} 个没有出现窗口"
+  [ "$failed" = 0 ]
+}
+
+stop() {
+  [ -f "$STATE" ] || exit 0
+  while read -r id out; do
+    ctl detach "$id" >/dev/null 2>&1 || true
+    swaymsg -- output "$out" unplug >/dev/null 2>&1 || true
+  done < "$STATE"
+  rm -f "$STATE"
+}
+
+case "${1:-}" in
+  start) start ;;
+  stop) stop ;;
+  *) echo "用法：psl-desktop-session start|stop" >&2; exit 2 ;;
+esac

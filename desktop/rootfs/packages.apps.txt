@@ -1,0 +1,13 @@
+# 空间桌面的三个应用（要进测试 rootfs 的部分；依赖闭包和精确版本在 packages.lock）。
+# 解析时以 stageA 的锁定数据库为准，compositor 的测试 rootfs 里已有的包不重复列出。
+# 选型理由见 docs/01-design.md §4。
+
+# 浏览器：NetSurf（GTK3，原生 Wayland，自带排版引擎，不需要 GPU）
+netsurf
+# 文件管理器：Thunar（GTK3，原生 Wayland）
+thunar
+# 终端：foot 已经在 stageA rootfs 里
+
+# —— 刻意不装 ——
+# xorg-xwayland：三个应用都是原生 Wayland
+# gvfs、thunar-volman、tumbler：回收站、自动挂载、缩略图不在这一轮的范围里
