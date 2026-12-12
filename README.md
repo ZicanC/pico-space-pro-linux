@@ -62,7 +62,7 @@ compositor/    合成器会话与显示链路：sway、Monado 显示输出、QEM
 tests/         测试与验证记录
 ```
 
-本地 work 目录与仓库目录的对应关系、哪些内容不入库，见 [docs/workspace.md](docs/workspace.md)。
+只在主仓库编辑源码。从仓库根运行 `tools/workspace.py psl doctor` 检查环境。目录分工、构建入口和迁移说明见 [工作区指南](docs/workspace.md)。
 CI 工作流做什么、怎么本地复现，见 [docs/ci.md](docs/ci.md)。
 
 ## 工具
