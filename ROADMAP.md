@@ -69,7 +69,7 @@ M2 完成后，**M3、M4、M5 并行推进**。先约定帧号、时间戳和空
 
 ## 当前重点
 
-**2026-12-12：M1、M2 已在模拟环境通过，M3、M4、M5 进行中。** 结论等级都是合成测试。M1：独立的 `psl displaytest` 在窗口和 DRM 租约路径上完成了 Bypass 验证，两种分眼布局仍是假设。M2：合成器照 AP 侧记录写的 DFS 编码，和 Stage B 照 Vivian 侧记录写的独立解码器对接成功，两条路径各 8 个用例通过，每眼重建为 3552×3840，按中心、分区边界、外围三类区域检查误差，并检出错眼、旧帧、错分区和四种损坏的元数据。限制：最大误差正好等于上限 2，没有余量；像素载体两侧同源，不算独立验证；格式是实验格式，原厂兼容性待独立样本或真机确认。两份格式记录的对照见 [B15 比对](stages/stageB/docs/b15-comparison.md)。M3、M4、M5 的共同约定见 [模拟器的共同约定](docs/simulator/conventions.md)，进展分别记在 [B18 计划](stages/stageB/docs/b18-mr-plan.md)、[simulator/](simulator/README.md) 和 [desktop/](desktop/README.md)。
+**2026-12-12：M1、M2、M4 已在模拟环境通过，M5 的验收项已通过并在补后续项，M3 的端到端收尾暂时搁置。** 结论等级都是合成测试。M3：合成器和模型两侧都已完成，端到端 9 个用例里 8 个在两条上屏路径上通过；相机断流的用例失败后模型已修正，但修正后的重跑没有完成，详见 [B18 计划的现状一节](stages/stageB/docs/b18-mr-plan.md)。M4：同一段录制在 copro-sim 和 QEMU 里的 Vivian 模型两个后端上 8 条流逐条相同，并在 QEMU 客体里经合成器跑通；可复现的结论只对按帧推进成立，详见 [simulator/](simulator/README.md)。M5：浏览器、终端、文件管理器同时运行，在空间中操作窗口，重启后恢复布局，窗口和 DRM 租约两条路径都通过，详见 [desktop/](desktop/README.md)。M1：独立的 `psl displaytest` 在窗口和 DRM 租约路径上完成了 Bypass 验证，两种分眼布局仍是假设。M2：合成器照 AP 侧记录写的 DFS 编码，和 Stage B 照 Vivian 侧记录写的独立解码器对接成功，两条路径各 8 个用例通过，每眼重建为 3552×3840，按中心、分区边界、外围三类区域检查误差，并检出错眼、旧帧、错分区和四种损坏的元数据。限制：最大误差正好等于上限 2，没有余量；像素载体两侧同源，不算独立验证；格式是实验格式，原厂兼容性待独立样本或真机确认。两份格式记录的对照见 [B15 比对](stages/stageB/docs/b15-comparison.md)。M3、M4、M5 的共同约定见 [模拟器的共同约定](docs/simulator/conventions.md)，进展分别记在 [B18 计划](stages/stageB/docs/b18-mr-plan.md)、[simulator/](simulator/README.md) 和 [desktop/](desktop/README.md)。
 
 ### 启动到显示的回归基线
 
