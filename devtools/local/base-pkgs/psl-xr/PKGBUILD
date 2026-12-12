@@ -1,0 +1,18 @@
+# psl-xr：PSL 的 XR 运行时元包（base/DESIGN.md §3）：pico-copro（协处理器库和 copro-cli）+ monado-pico（OpenXR 运行时）。
+#
+# ！！它依赖的两个包打包的是逆向分析得来的代码（见 local/pkgs/README.md）。只能在本地使用：绝不能发布、上传，
+# ！！或放进公开仓库 / 公开的软件源。
+#
+# 包本身没有文件。从仓库构建镜像时与 psl-base 一起装。
+# 构建：psl repo build psl-xr（先构建 pico-copro、monado-pico：base/repo.conf 的顺序已经排好）
+pkgname=psl-xr
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='PICO Space Linux XR runtime (metapackage: pico-copro, monado-pico; local build, never publish)'
+arch=('any')
+license=('LicenseRef-PSL-local-research')
+depends=('pico-copro' 'monado-pico')
+
+package() {
+  :
+}

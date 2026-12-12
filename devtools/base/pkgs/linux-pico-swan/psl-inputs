@@ -1,0 +1,4 @@
+# 构建时的 WORK 输入（base/DESIGN.md §4.5）：kernel/build-kernel.sh psl 的输出。
+# ? + require=：内核还没有编出来（目录不在，或只有 config-diff.txt）时这个包跳过并写明，不算失败。
+# SHA256SUMS 是 build.sh 最后写的文件：有它才算产物完整。
+?kernel/out/psl only=Image,config,System.map,kernelrelease,build-info.txt,SHA256SUMS,modules require=Image,config,System.map,kernelrelease,SHA256SUMS,modules

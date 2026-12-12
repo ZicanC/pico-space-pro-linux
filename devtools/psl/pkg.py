@@ -95,7 +95,15 @@ STANDARD_DIRS = ("pkgs/psl-devkit", "local/pkgs/pico-copro", "local/pkgs/psl-cop
                  "local/pkgs/monado-pico", "pkgs/psl-emu-guest", "local/pkgs/psl-emu-copro")
 
 # local/ 下的 PKGBUILD 从 WORK 的这些子目录复制源码：只把它们（只读）挂进容器
-WORK_SOURCES = ("pico-copro", "monado-pico")
+WORK_SOURCES = ("pico-copro", "monado-pico", "stageb-qemu/out/export/emu")
+
+# 输入来自别的会话的导出的包：导出目录（相对 WORK）在时才算标准包（排在标准包之后）
+OPTIONAL_DIRS = (("local/pkgs/psl-emu-vivian", "stageb-qemu/out/export/emu"),)
+
+
+def standard_rel_dirs() -> List[str]:
+    """标准包的目录（相对 devtools，按依赖顺序）：STANDARD_DIRS，加上输入已经到位的 OPTIONAL_DIRS。"""
+    return list(STANDARD_DIRS) + [d for d, need in OPTIONAL_DIRS if (C.WORK / need).is_dir()]
 
 IN_PKGBUILD = "/psl/pkgbuild"
 IN_WORK = "/psl/work"
@@ -1200,7 +1208,7 @@ def standard_dirs() -> List[str]:
     """--all 的目录：没有 local/ 的检出（公开仓库）只构建原创包。"""
     have_local = (C.DEVTOOLS / "local").is_dir()
     out = []
-    for d in STANDARD_DIRS:
+    for d in standard_rel_dirs():
         if d.startswith("local/") and not have_local:
             continue
         out.append(str(C.DEVTOOLS / d))

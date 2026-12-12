@@ -30,7 +30,7 @@ def required_packages() -> List[str]:
     """psl pkg build --all 会构建的包（只算这份检出里真的有配方的：没有 local/ 的公开检出只要求公开包）。"""
     try:
         from psl import pkg
-        dirs = list(pkg.STANDARD_DIRS)
+        dirs = pkg.standard_rel_dirs()
     except Exception:                       # pkg 模块坏了也要能报告清楚
         dirs = list(FALLBACK_PACKAGE_DIRS)
     return [Path(d).name for d in dirs if (C.DEVTOOLS / d / "PKGBUILD").is_file()]

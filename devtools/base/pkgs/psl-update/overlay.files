@@ -1,0 +1,12 @@
+# psl-update 的文件清单：stageA/rootfs/overlay 里归这个包的路径（相对 overlay），一行一个。
+#   以 / 结尾 = 目录：overlay 里的空目录必须写出来（规范化的输入副本不带空目录）；也用来给目录定权限
+#   mode=NNNN  权限。默认：文件按 overlay 里的可执行位 0755 / 0644，目录 0755；软链接照原样
+#   divert     这个路径已经属于别的包（pacman 不许两个包拥有同一个文件）：装到
+#              /usr/share/psl-update/divert/<路径>，由安装脚本换到位（见 psl-update.install）
+# tests/unit/test_base_manifest.py 核对：三个包的清单之并 = overlay 的全部文件和空目录，两两不相交。
+
+usr/bin/psl-update
+usr/lib/psl/mkupdate
+usr/lib/psl/mkverity
+usr/lib/psl/update-keep.conf
+usr/lib/systemd/system/psl-boot-success.service

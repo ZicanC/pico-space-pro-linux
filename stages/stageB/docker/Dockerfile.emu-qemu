@@ -1,0 +1,33 @@
+# psl-emu-vivian-qemu: runtime image for the devtools emulator backend `vivian-qemu`.
+# Debian trixie + bash + socat (psl drives HMP through it) + the QEMU install prefix that
+# docker/build-emu-qemu.sh built from the same upstream tarball and the same vivian overlay
+# as the frozen P3 model - but configured with slirp (-netdev user), virtfs/9p and VNC, so
+# this binary's sha256 differs from the frozen P3 binary ON PURPOSE (see the labels).
+# Only public software and own GPL-2.0-or-later sources; no vendor files.
+FROM debian:trixie
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+      bash socat ca-certificates \
+      libglib2.0-0 libpixman-1-0 libfdt1 zlib1g libslirp0 libcap-ng0 libattr1 \
+      libzstd1 liburing2 libjpeg62-turbo libpng16-16 \
+ && rm -rf /var/lib/apt/lists/*
+COPY prefix/ /opt/vivian-qemu/
+ARG BUILD_ID=unknown
+ARG BINARY_SHA256=unknown
+ARG OVERLAY_SHA256=unknown
+ARG FROZEN_BINARY_SHA256=unknown
+ARG QEMU_RELEASE=unknown
+LABEL org.psl.model="vivian-ep" \
+      org.psl.model-build-id="$BUILD_ID" \
+      org.psl.qemu-release="$QEMU_RELEASE" \
+      org.psl.overlay-tree-sha256="$OVERLAY_SHA256" \
+      org.psl.qemu-binary-sha256="$BINARY_SHA256" \
+      org.psl.frozen-p3-binary-sha256="$FROZEN_BINARY_SHA256" \
+      org.psl.note="devtools build: slirp + virtfs/9p + VNC enabled; binary sha256 differs from the frozen P3 binary on purpose - not a P3 reference binary"
+RUN /opt/vivian-qemu/bin/qemu-system-aarch64 --version \
+ && printf '%s\n' "model=vivian-ep" "build_id=$BUILD_ID" "qemu_release=$QEMU_RELEASE" \
+      "overlay_tree_sha256=$OVERLAY_SHA256" "qemu_binary_sha256=$BINARY_SHA256" \
+      "frozen_p3_binary_sha256=$FROZEN_BINARY_SHA256" \
+      "note=slirp + virtfs/9p + VNC enabled; binary hash differs from the frozen P3 binary on purpose" \
+      > /opt/vivian-qemu/MODEL_BUILD
+ENV PATH=/opt/vivian-qemu/bin:$PATH

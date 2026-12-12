@@ -1,0 +1,50 @@
+# psl-filesystem 的文件清单：stageA/rootfs/overlay 里归这个包的路径（相对 overlay），一行一个。
+#   以 / 结尾 = 目录：overlay 里的空目录必须写出来（规范化的输入副本不带空目录）；也用来给目录定权限
+#   mode=NNNN  权限。默认：文件按 overlay 里的可执行位 0755 / 0644，目录 0755；软链接照原样
+#   divert     这个路径已经属于别的包（pacman 不许两个包拥有同一个文件）：装到
+#              /usr/share/psl-filesystem/divert/<路径>，由安装脚本换到位（见 psl-filesystem.install）
+# tests/unit/test_base_manifest.py 核对：三个包的清单之并 = overlay 的全部文件和空目录，两两不相交。
+
+etc/fstab divert
+etc/hostname
+etc/locale.conf
+etc/locale.gen divert
+etc/mdev.conf
+etc/psl/
+etc/ssh/authorized_keys.d/
+etc/ssh/sshd_config.d/10-psl.conf
+# sudo 要求 0440；目录的权限与 sudo 包相同（不同的话 pacman 每次都警告）
+etc/sudoers.d/ mode=0750
+etc/sudoers.d/10-wheel mode=0440
+etc/sysctl.d/40-psl-stock-gki.conf
+etc/sysctl.d/50-coredump.conf
+etc/systemd/journald.conf.d/10-psl.conf
+etc/systemd/logind.conf.d/10-psl-power.conf
+etc/systemd/network/10-psl-usb.network
+etc/systemd/network/20-wired.network
+etc/systemd/network/25-wireless.network
+etc/systemd/network/80-psl-keep-wlan-name.link
+etc/systemd/resolved.conf.d/10-psl-mdns.conf
+etc/systemd/system.conf.d/10-psl.conf
+etc/systemd/system/archlinux-keyring-wkd-sync.timer
+etc/systemd/system/default.target
+etc/systemd/system/hibernate.target
+etc/systemd/system/hybrid-sleep.target
+etc/systemd/system/proc-sys-fs-binfmt_misc.automount
+etc/systemd/system/serial-getty@.service.d/10-psl-autologin.conf
+etc/systemd/system/serial-getty@.service.d/20-psl-no-device-unit.conf
+etc/systemd/system/serial-getty@ttyGS0.service.d/10-psl.conf
+etc/systemd/system/serial-getty@ttynull.service
+etc/systemd/system/sleep.target
+etc/systemd/system/suspend-then-hibernate.target
+etc/systemd/system/suspend.target
+etc/systemd/system/sysinit.target.wants/proc-sys-fs-binfmt_misc.mount
+etc/systemd/system/systemd-backlight@.service
+etc/systemd/system/systemd-coredump-register.service
+etc/systemd/system/systemd-coredump.socket
+etc/systemd/system/systemd-coredumpd.service
+etc/systemd/system/wpa_supplicant-nl80211@.service.d/10-psl.conf
+etc/wpa_supplicant/wpa_supplicant-nl80211-wlan0.conf.example
+usr/lib/systemd/system-preset/10-psl.preset
+usr/lib/tmpfiles.d/psl-cores.conf
+usr/lib/tmpfiles.d/psl-cpufreq.conf

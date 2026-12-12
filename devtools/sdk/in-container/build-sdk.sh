@@ -58,13 +58,14 @@ check_base() {
   [ "$h" = "$ROOTFS_PACKAGES" ] || die "rootfs 包集合哈希 $h 与宿主算的 $ROOTFS_PACKAGES 不同"
   # 2. rootfs 确实是按这份锁定快照构建的：每个已装的包都在锁定的同步数据库里（没有外来包），而且版本相同
   #    （pacman -Sl 对版本不同的已装包标 "[installed: 旧版本]"）
-  pacman -Qmq > /tmp/foreign 2>/dev/null || true
+  #    stageA 预装的本地包（rootfs/local-packages.txt，名字由宿主经 ROOTFS_LOCAL_PACKAGES 给）本来就不在数据库里
+  pacman -Qmq 2>/dev/null | { grep -vxF -f <(printf '%s\n' ${ROOTFS_LOCAL_PACKAGES:-} "") || true; } > /tmp/foreign
   [ ! -s /tmp/foreign ] || die "rootfs 里有锁定数据库中没有的包：$(xargs < /tmp/foreign)"
   pacman -Sl > /tmp/sync.list || die "pacman -Sl 失败"
   if grep -F '[installed: ' /tmp/sync.list >&2; then
     die "rootfs 的包版本与锁定的同步数据库不同（见上）：stageA rootfs 不是按 stageA/rootfs/packages.lock 构建的"
   fi
-  log "底座 = stageA rootfs 的包集合：$(wc -l < /tmp/base.set) 个包（哈希 ${h:0:12}），全部来自锁定数据库且版本一致"
+  log "底座 = stageA rootfs 的包集合：$(wc -l < /tmp/base.set) 个包（哈希 ${h:0:12}），${ROOTFS_LOCAL_PACKAGES:+除 stageA 预装的本地包（$ROOTFS_LOCAL_PACKAGES）外}全部来自锁定数据库且版本一致"
 }
 
 write_pacman_conf() {

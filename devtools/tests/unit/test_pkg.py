@@ -1090,8 +1090,9 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(pkg.work_mounts(C.DEVTOOLS / "pkgs" / "psl-emu-guest"), [])
         for host, inside, mode in pkg.work_mounts(C.DEVTOOLS / "local" / "pkgs" / "pico-copro"):
             self.assertEqual(mode, "ro")
-            self.assertIn(host.name, pkg.WORK_SOURCES)
-            self.assertEqual(inside, "/psl/work/" + host.name)
+            rel = host.relative_to(C.WORK).as_posix()
+            self.assertIn(rel, pkg.WORK_SOURCES)
+            self.assertEqual(inside, "/psl/work/" + rel)
             self.assertNotEqual(host.resolve(), C.WORK.resolve(), "绝不能把整个 WORK 挂进容器")
 
 

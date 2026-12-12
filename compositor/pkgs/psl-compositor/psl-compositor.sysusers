@@ -1,0 +1,3 @@
+# psl 用户进 video 组：DRM 租约要求合成器能以自己的身份重新打开 /dev/dri/card*（给租约客户端的 fd）。
+# 有 devtmpfs 的系统上 logind 用 ACL（uaccess）放行；原厂内核的 /dev 是不支持 ACL 的 tmpfs，只能靠组权限。
+m psl video

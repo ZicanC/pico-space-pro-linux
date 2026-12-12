@@ -1,0 +1,82 @@
+PASS  客体脚本跑到了结尾
+PASS  客体里没有步骤超时
+PASS  没有内核 panic
+PASS  开机后未经干预：logind 是 active
+PASS  开机后未经干预：user 是 active
+PASS  开机后未经干预：compositor 是 active
+PASS  开机后未经干预：session 是 active
+PASS  开机后未经干预：monado_socket 是 active
+PASS  开机后未经干预：会话里有 WAYLAND_DISPLAY
+PASS  测试内核和原厂 GKI 一样没有 devtmpfs、没有 VT  [devtmpfs=0 vt=0]
+PASS  没有单元是靠超时后 SIGKILL 停下来的
+PASS  开机后未经干预：psl 用户在 seat0 上有 logind 会话  [psl:user:611]
+PASS  合成器进程的环境：pixman（CPU）渲染器、libseat 的 logind 后端  [XDG_SEAT=seat0 XDG_SESSION_TYPE=wayland WLR_RENDERER=pixman LIBSEAT_BACKEND=logind]
+PASS  Vulkan 设备是 lavapipe（软件）
+PASS  psl-bddisplay：没有 /dev/bd_display0 时退出码 3（不发 ioctl）  [psl-bddisplay: /dev/bd_display0: No such file or directory (display driver not loaded?) | rc=3]
+PASS  [boot] 头显连接器是 non-desktop，合成器没有把它当输出用  [non_desktop=True active=None]
+PASS  [boot] 输出 HEADLESS-1 存在并启用  [输出：HEADLESS-1,Virtual-1]
+PASS  [boot] HEADLESS-1 的模式 = 1920x1080  [实际 1920x1080]
+PASS  [boot] HEADLESS-1 不缩放、不旋转  [scale=1.0 transform=normal]
+PASS  [boot] 会话状态：头显 = Virtual-1，不是输出，建了虚拟桌面
+PASS  截屏 wl-headless 存在
+PASS  截屏 wl-headless 的尺寸 = 1920x1080  [实际 1920x1080]
+PASS  [wl-headless] Wayland 客户端在虚拟桌面上全屏（合成器截图） 左上象限 = red  [1600/1600 个采样点符合，最多的颜色 red]
+PASS  [wl-headless] Wayland 客户端在虚拟桌面上全屏（合成器截图） 右上象限 = green  [1600/1600 个采样点符合，最多的颜色 green]
+PASS  [wl-headless] Wayland 客户端在虚拟桌面上全屏（合成器截图） 左下象限 = blue  [1600/1600 个采样点符合，最多的颜色 blue]
+PASS  [wl-headless] Wayland 客户端在虚拟桌面上全屏（合成器截图） 右下象限 = white  [1600/1600 个采样点符合，最多的颜色 white]
+PASS  [xr-lease-bypass] OpenXR 客户端连上的运行时是 Monado
+PASS  [xr-lease-bypass] 系统名含 PICO Space Pro（pico_swan 的头显）  [Monado: PICO Space Pro (sim)]
+PASS  [xr-lease-bypass] 每眼推荐尺寸 = 1776x3840  [system "Monado: PICO Space Pro (sim)", views 1776x3840 + 1776x3840]
+PASS  [xr-lease-bypass] 客户端提交了 ≥4 帧  [245 帧]
+PASS  [xr-lease-bypass] 头部位姿逐帧在变（sim 数据源在出数据）  [245 种位姿]
+PASS  [xr-lease-bypass] 位姿的位置和朝向都有效且在追踪  [flags 0xf]
+PASS  [xr-lease-bypass] 客户端收到 SIGTERM 后正常结束会话
+PASS  [xr-lease-bypass] Monado 选中 pico_swan，数据源是 sim
+PASS  [xr-lease-bypass] pico_swan 的链路模式 = bypass
+PASS  [xr-lease-bypass] 上屏方式 = lease
+PASS  [xr-lease-bypass] 租约下的扫描输出方式 = dumb（按 Vulkan 实例有没有 VK_KHR_display 定）  [PSL_LEASE_SCANOUT_RESOLVED=dumb]
+PASS  [xr-lease-bypass] Monado 用 DRM 租约目标（direct_wayland_dumb）
+PASS  [xr-lease-bypass] 合成器把头显连接器租给了 Monado（Lease granted）
+PASS  [xr-lease-bypass] Monado 在租来的连接器上翻出了第一帧（KMS dumb buffer）
+PASS  [xr-lease-bypass] 租约下 Monado 选的模式 = 3552x3840@72  [Choosing KMS direct mode 1: 3552x3840@72.00 (matches]
+PASS  [xr-lease-bypass] copro-sim 收到了追踪 START
+PASS  截屏 xr-lease-bypass 存在
+PASS  截屏 xr-lease-bypass 的尺寸 = 3552x3840  [实际 3552x3840]
+PASS  [xr-lease-bypass] 左眼视口 左上象限 = red  [1600/1600 个采样点符合，最多的颜色 red]
+PASS  [xr-lease-bypass] 左眼视口 右上象限 = green  [1600/1600 个采样点符合，最多的颜色 green]
+PASS  [xr-lease-bypass] 左眼视口 左下象限 = blue  [1600/1600 个采样点符合，最多的颜色 blue]
+PASS  [xr-lease-bypass] 左眼视口 右下象限 = yellow  [1600/1600 个采样点符合，最多的颜色 yellow]
+PASS  [xr-lease-bypass] 右眼视口 左上象限 = cyan  [1600/1600 个采样点符合，最多的颜色 cyan]
+PASS  [xr-lease-bypass] 右眼视口 右上象限 = magenta  [1600/1600 个采样点符合，最多的颜色 magenta]
+PASS  [xr-lease-bypass] 右眼视口 左下象限 = white  [1600/1600 个采样点符合，最多的颜色 white]
+PASS  [xr-lease-bypass] 右眼视口 右下象限 = orange  [1600/1600 个采样点符合，最多的颜色 orange]
+PASS  [xr-lease-dpu] OpenXR 客户端连上的运行时是 Monado
+PASS  [xr-lease-dpu] 系统名含 PICO Space Pro（pico_swan 的头显）  [Monado: PICO Space Pro (sim)]
+PASS  [xr-lease-dpu] 每眼推荐尺寸 = 2176x2080  [system "Monado: PICO Space Pro (sim)", views 2176x2080 + 2176x2080]
+PASS  [xr-lease-dpu] 客户端提交了 ≥4 帧  [251 帧]
+PASS  [xr-lease-dpu] 头部位姿逐帧在变（sim 数据源在出数据）  [251 种位姿]
+PASS  [xr-lease-dpu] 位姿的位置和朝向都有效且在追踪  [flags 0xf]
+PASS  [xr-lease-dpu] 客户端收到 SIGTERM 后正常结束会话
+PASS  [xr-lease-dpu] Monado 选中 pico_swan，数据源是 sim
+PASS  [xr-lease-dpu] pico_swan 的链路模式 = dpu
+PASS  [xr-lease-dpu] 上屏方式 = lease
+PASS  [xr-lease-dpu] 租约下的扫描输出方式 = dumb（按 Vulkan 实例有没有 VK_KHR_display 定）  [PSL_LEASE_SCANOUT_RESOLVED=dumb]
+PASS  [xr-lease-dpu] Monado 用 DRM 租约目标（direct_wayland_dumb）
+PASS  [xr-lease-dpu] 合成器把头显连接器租给了 Monado（Lease granted）
+PASS  [xr-lease-dpu] Monado 在租来的连接器上翻出了第一帧（KMS dumb buffer）
+PASS  [xr-lease-dpu] 租约下 Monado 选的模式 = 4160x2176@90  [Choosing KMS direct mode 3: 4160x2176@90.00 (matches]
+PASS  [xr-lease-dpu] copro-sim 收到了追踪 START
+PASS  截屏 xr-lease-dpu 存在
+PASS  截屏 xr-lease-dpu 的尺寸 = 4160x2176  [实际 4160x2176]
+PASS  [xr-lease-dpu] 左眼视口 左上象限 = blue  [1600/1600 个采样点符合，最多的颜色 blue]
+PASS  [xr-lease-dpu] 左眼视口 右上象限 = red  [1600/1600 个采样点符合，最多的颜色 red]
+PASS  [xr-lease-dpu] 左眼视口 左下象限 = yellow  [1600/1600 个采样点符合，最多的颜色 yellow]
+PASS  [xr-lease-dpu] 左眼视口 右下象限 = green  [1600/1600 个采样点符合，最多的颜色 green]
+PASS  [xr-lease-dpu] 右眼视口 左上象限 = white  [1600/1600 个采样点符合，最多的颜色 white]
+PASS  [xr-lease-dpu] 右眼视口 右上象限 = cyan  [1600/1600 个采样点符合，最多的颜色 cyan]
+PASS  [xr-lease-dpu] 右眼视口 左下象限 = orange  [1600/1600 个采样点符合，最多的颜色 orange]
+PASS  [xr-lease-dpu] 右眼视口 右下象限 = magenta  [1600/1600 个采样点符合，最多的颜色 magenta]
+PASS  [xr-lease-dpu] 租约期间头显仍然不是合成器的输出
+PASS  合成器能重新打开 DRM 设备（租约需要）
+PASS  合成器没有崩溃过
+RESULT lease PASS pass=81 fail=0

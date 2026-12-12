@@ -124,35 +124,16 @@ cp v.erofs h2.erofs; printf 'PSLVERITY1\ndata_blocks=1\ndata_block_size=4096\nha
 ! $PT verityinfo h2.erofs > out 2>&1 && grep -q "data_blocks 与 erofs 大小不符" out && ok "verity 头的 data_blocks 与 erofs 大小不符 → 拒绝" || { bad "verity 头 data_blocks"; cat out; }
 head -c $((D + 8192)) v.erofs > h3.erofs
 ! $PT verityinfo h3.erofs > out 2>&1 && ok "镜像被截断（哈希树不全）→ 拒绝" || { bad "截断的镜像"; cat out; }
+# 设备级的 veritymap 测试（6 项）在 verity-dev-tests.sh 里：这里的内核有 dm-verity 就当场跑；没有（Docker Desktop 的内核
+# 没有 DM_VERITY）就跳过，同一份脚本由 QEMU 场景 T27-verity-device 在测试内核上跑
+printf 'VROOT=%s\nD=%s\nHELLO=hello-verity\nBLOB_SHA=%s\n' "$VROOT" "$D" "$(sha256sum < vt/usr/lib/blob | cut -d' ' -f1)" > v.env
 export DM_DISABLE_UDEV=1
-if [ -e /dev/mapper/control ] && dmsetup targets 2>/dev/null | grep -q '^verity' && L=$(losetup -f --show v.erofs 2>/dev/null); then
-  if $PT veritymap "$L" pt-verity > out 2> err && [ -b /dev/mapper/pt-verity ] && [ "$(blockdev --getro /dev/mapper/pt-verity)" = 1 ]; then
-    ok "veritymap：建出只读的 dm-verity 设备"
-  else bad "veritymap"; cat out err; fi
-  # 和 veritysetup 自己建的表逐字段比较（除了设备号写法，应该完全一样）
-  veritysetup open "$L" vs-verity "$L" "$VROOT" --hash-offset=$((D + 4096)) > err 2>&1
-  t1=$(dmsetup table pt-verity | cut -d' ' -f1-3,6-); t2=$(dmsetup table vs-verity | cut -d' ' -f1-3,6-)
-  [ -n "$t1" ] && [ "$t1" = "$t2" ] && ok "dm 表与 veritysetup open 建的一致（$(echo "$t1" | cut -d' ' -f1-8) …）" || { bad "dm 表与 veritysetup 不一致"; echo "psl-tool:    $t1"; echo "veritysetup: $t2"; cat err; }
-  veritysetup close vs-verity >/dev/null 2>&1
-  mkdir -p m; mount -t erofs -o ro /dev/mapper/pt-verity m 2>/dev/null && [ "$(cat m/hello)" = hello-verity ] && same m/usr/lib/blob vt/usr/lib/blob \
-    && dd if=/dev/mapper/pt-verity of=/dev/null bs=1M status=none && [ "$(dmsetup status pt-verity | cut -d' ' -f4)" = V ] \
-    && ok "经 dm-verity 挂载 erofs，通读全部数据块，状态 V（没有损坏）" || bad "verity 挂载/通读：$(dmsetup status pt-verity)"
-  umount m 2>/dev/null; $PT dmremove pt-verity >/dev/null 2>&1; losetup -d "$L"
-  # 数据块被改（第 300 块里的一个字节）：读到那一块返回 I/O 错误，状态变成 C
-  cp v.erofs c.erofs; flip c.erofs $((300 * 4096 + 77)); L=$(losetup -f --show c.erofs)
-  $PT veritymap "$L" pt-verity > out 2> err
-  dd if=/dev/mapper/pt-verity of=/dev/null bs=4096 count=200 status=none 2>/dev/null; r1=$?
-  dd if=/dev/mapper/pt-verity of=/dev/null bs=4096 skip=300 count=1 iflag=direct status=none 2>/dev/null; r2=$?
-  [ $r1 = 0 ] && [ $r2 != 0 ] && [ "$(dmsetup status pt-verity | cut -d' ' -f4)" = C ] && ok "数据块被改：没坏的块照常读，坏块返回 I/O 错误，状态 C" || bad "损坏检测：r1=$r1 r2=$r2 $(dmsetup status pt-verity)"
-  $PT dmremove pt-verity >/dev/null 2>&1; losetup -d "$L"
-  # 头里的 root hash 被换成别的值：表能建，但第一次读就失败（挂不上）
-  cp v.erofs r.erofs; dd if=r.erofs bs=4096 skip=$((D / 4096)) count=1 status=none | tr -d '\0' | sed "s/^root_hash=..../root_hash=0000/" | dd of=r.erofs bs=4096 seek=$((D / 4096)) count=1 conv=notrunc,sync status=none
-  L=$(losetup -f --show r.erofs); $PT veritymap "$L" pt-verity > out 2> err
-  ! mount -t erofs -o ro /dev/mapper/pt-verity m 2>/dev/null && ok "root hash 不对：dm-verity 设备上什么都读不出来，挂载失败" || { bad "错误的 root hash 竟然能挂载"; umount m; }
-  $PT dmremove pt-verity >/dev/null 2>&1; losetup -d "$L"
-  ! $PT veritymap v.erofs pt-verity > out 2>&1 && ok "veritymap 拒绝普通文件（需要块设备）" || bad "veritymap 普通文件"
+if [ -e /dev/mapper/control ] && dmsetup targets 2>/dev/null | grep -q '^verity'; then
+  /src/in-container/verity-dev-tests.sh $PT $T > vdt.out 2>&1; cat vdt.out
+  pass=$((pass + $(grep -c '^PASS: ' vdt.out))); fail=$((fail + $(grep -c '^FAIL: ' vdt.out)))
+  grep -q '^== veritymap 设备测试: PASS=6 FAIL=0$' vdt.out || bad "veritymap 设备测试没有跑完 6 项"
 else
-  echo "SKIP: 容器内核没有 dm-verity（或没有 device-mapper）：veritymap 由 QEMU 场景覆盖"
+  echo "SKIP: 容器内核没有 dm-verity（或没有 device-mapper）：veritymap 的 6 项设备测试由 QEMU 场景 T27-verity-device 跑"
 fi
 echo "== psl-tool 测试: PASS=$pass FAIL=$fail"
 [ $fail = 0 ]

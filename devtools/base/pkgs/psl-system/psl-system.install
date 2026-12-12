@@ -1,0 +1,26 @@
+# psl-system 的安装脚本（pacman 在目标根里运行，当前目录是根）。
+# 原厂内核没有 devtmpfs：serial-getty@.service 和 wpa_supplicant-nl80211@.service 要用去掉设备依赖的覆盖版本
+# （/usr/lib/psl/gen-unit-overrides 生成到 /etc/systemd/system）。这两个单元所在的包以后安装/升级/卸载时由
+# 20-psl-unit-overrides.hook 重新生成；这里管 psl-system 自己安装和升级的那一次（那两个包可能早就装好了）。
+# _root：只给配方的 check() 用（桩根目录）；pacman 运行时是空的。
+_psl_gen_overrides() {
+  [ -x "${_root:-}/usr/lib/psl/gen-unit-overrides" ] || return 0
+  "${_root:-}/usr/lib/psl/gen-unit-overrides" "${_root:-}" || echo "psl-system: gen-unit-overrides 失败，单元覆盖版本没有更新" >&2
+}
+
+post_install() {
+  _psl_gen_overrides
+}
+
+post_upgrade() {
+  _psl_gen_overrides
+}
+
+pre_remove() {
+  local f
+  for f in "${_root:-}"/etc/systemd/system/serial-getty@.service "${_root:-}"/etc/systemd/system/wpa_supplicant-nl80211@.service; do
+    if [ -f "$f" ] && grep -q '^# psl-gen-unit-overrides' "$f"; then
+      rm -f "$f"
+    fi
+  done
+}

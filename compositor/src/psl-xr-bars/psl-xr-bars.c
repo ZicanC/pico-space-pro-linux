@@ -1,0 +1,525 @@
+// SPDX-License-Identifier: BSL-1.0
+/*
+ * psl-xr-bars - OpenXR client (Vulkan, XR_KHR_vulkan_enable2) that submits a known test
+ * pattern to each eye, so that a screenshot of the runtime's output can be checked.
+ *
+ * Each eye image is split into four quadrants with fixed colours (top-left, top-right,
+ * bottom-left, bottom-right, as the application sees its own image):
+ *
+ *   left eye :  red     green        right eye :  cyan     magenta
+ *               blue    yellow                    white    orange
+ *
+ * The projection layer is submitted in VIEW space (head locked), so the runtime does not
+ * reproject it and the picture on the display does not depend on the head pose. The head
+ * pose (VIEW located in LOCAL) is still queried and printed every frame: with a tracking
+ * driver behind the runtime the numbers change from frame to frame.
+ *
+ * Usage: psl-xr-bars [--frames N] [--announce-every K]
+ *   --frames N   stop after N submitted frames (default 0 = run until SIGTERM/SIGINT)
+ * Output (stdout, line buffered):
+ *   psl-xr-bars: runtime <name> <version>
+ *   psl-xr-bars: system "<name>", views <w>x<h> + <w>x<h>, format <vk format>
+ *   psl-xr-bars: frame <n> submitted, head pos (x y z) ori (x y z w) flags 0x..
+ *   psl-xr-bars: done, <n> frames submitted, <m> distinct head poses
+ */
+#define _GNU_SOURCE
+#include <math.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include <vulkan/vulkan.h>
+#define XR_USE_GRAPHICS_API_VULKAN
+#include <openxr/openxr.h>
+#include <openxr/openxr_platform.h>
+
+#define NVIEWS 2
+#define MAX_IMAGES 16
+
+static volatile sig_atomic_t g_stop;
+
+static void
+on_signal(int sig)
+{
+	(void)sig;
+	g_stop = 1;
+}
+
+#define DIE(...)                                                                                                       \
+	do {                                                                                                           \
+		fprintf(stderr, "psl-xr-bars: error: " __VA_ARGS__);                                                   \
+		fprintf(stderr, "\n");                                                                                 \
+		exit(1);                                                                                               \
+	} while (0)
+
+static XrInstance g_instance;
+
+static void
+xr_check(XrResult r, const char *what)
+{
+	if (XR_SUCCEEDED(r)) {
+		return;
+	}
+	char buf[XR_MAX_RESULT_STRING_SIZE] = "?";
+	if (g_instance != XR_NULL_HANDLE) {
+		xrResultToString(g_instance, r, buf);
+	}
+	DIE("%s failed: %s (%d)", what, buf, (int)r);
+}
+
+static void
+vk_check(VkResult r, const char *what)
+{
+	if (r != VK_SUCCESS) {
+		DIE("%s failed: VkResult %d", what, (int)r);
+	}
+}
+
+// Quadrant colours, RGBA. [eye][quadrant: TL, TR, BL, BR]
+static const uint8_t k_colors[NVIEWS][4][4] = {
+    {{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}, {255, 255, 0, 255}},
+    {{0, 255, 255, 255}, {255, 0, 255, 255}, {255, 255, 255, 255}, {255, 128, 0, 255}},
+};
+
+struct eye
+{
+	uint32_t w, h;
+	XrSwapchain swapchain;
+	uint32_t image_count;
+	VkImage images[MAX_IMAGES];
+	VkBuffer staging;
+	VkDeviceMemory staging_mem;
+};
+
+struct vk
+{
+	VkInstance instance;
+	VkPhysicalDevice phys;
+	VkDevice device;
+	uint32_t queue_family;
+	VkQueue queue;
+	VkCommandPool pool;
+	VkCommandBuffer cmd;
+};
+
+static uint32_t
+find_memory_type(VkPhysicalDevice phys, uint32_t bits, VkMemoryPropertyFlags want)
+{
+	VkPhysicalDeviceMemoryProperties mp;
+	vkGetPhysicalDeviceMemoryProperties(phys, &mp);
+	for (uint32_t i = 0; i < mp.memoryTypeCount; i++) {
+		if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) {
+			return i;
+		}
+	}
+	DIE("no host visible Vulkan memory type");
+}
+
+static void
+make_staging(struct vk *vk, struct eye *e, int eye_index, bool bgra)
+{
+	VkDeviceSize size = (VkDeviceSize)e->w * e->h * 4;
+	VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+	                         .size = size,
+	                         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+	                         .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
+	vk_check(vkCreateBuffer(vk->device, &bi, NULL, &e->staging), "vkCreateBuffer");
+	VkMemoryRequirements req;
+	vkGetBufferMemoryRequirements(vk->device, e->staging, &req);
+	VkMemoryAllocateInfo ai = {
+	    .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+	    .allocationSize = req.size,
+	    .memoryTypeIndex = find_memory_type(vk->phys, req.memoryTypeBits,
+	                                        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+	                                            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)};
+	vk_check(vkAllocateMemory(vk->device, &ai, NULL, &e->staging_mem), "vkAllocateMemory");
+	vk_check(vkBindBufferMemory(vk->device, e->staging, e->staging_mem, 0), "vkBindBufferMemory");
+	void *map = NULL;
+	vk_check(vkMapMemory(vk->device, e->staging_mem, 0, size, 0, &map), "vkMapMemory");
+	uint8_t *px = map;
+	for (uint32_t y = 0; y < e->h; y++) {
+		for (uint32_t x = 0; x < e->w; x++) {
+			const uint8_t *c = k_colors[eye_index][(y >= e->h / 2 ? 2 : 0) + (x >= e->w / 2 ? 1 : 0)];
+			uint8_t *p = px + ((size_t)y * e->w + x) * 4;
+			p[0] = bgra ? c[2] : c[0];
+			p[1] = c[1];
+			p[2] = bgra ? c[0] : c[2];
+			p[3] = 255;
+		}
+	}
+	vkUnmapMemory(vk->device, e->staging_mem);
+}
+
+static void
+barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayout to)
+{
+	VkImageMemoryBarrier b = {
+	    .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+	    .srcAccessMask = from == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL ? VK_ACCESS_TRANSFER_WRITE_BIT : 0,
+	    .dstAccessMask = to == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL ? VK_ACCESS_TRANSFER_WRITE_BIT
+	                                                                : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+	    .oldLayout = from,
+	    .newLayout = to,
+	    .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+	    .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+	    .image = image,
+	    .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
+	};
+	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0,
+	                     NULL, 1, &b);
+}
+
+// Copy the pattern into the acquired swapchain image. XR_KHR_vulkan_enable2: the image is in
+// COLOR_ATTACHMENT_OPTIMAL when acquired and must be back in it when released.
+static void
+fill_image(struct vk *vk, struct eye *e, VkImage image)
+{
+	vk_check(vkResetCommandBuffer(vk->cmd, 0), "vkResetCommandBuffer");
+	VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+	                               .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+	vk_check(vkBeginCommandBuffer(vk->cmd, &bi), "vkBeginCommandBuffer");
+	barrier(vk->cmd, image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	VkBufferImageCopy region = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+	                            .imageExtent = {e->w, e->h, 1}};
+	vkCmdCopyBufferToImage(vk->cmd, e->staging, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+	barrier(vk->cmd, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+	vk_check(vkEndCommandBuffer(vk->cmd), "vkEndCommandBuffer");
+	VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &vk->cmd};
+	vk_check(vkQueueSubmit(vk->queue, 1, &si, VK_NULL_HANDLE), "vkQueueSubmit");
+	vk_check(vkQueueWaitIdle(vk->queue), "vkQueueWaitIdle");
+}
+
+int
+main(int argc, char **argv)
+{
+	long max_frames = 0;
+	for (int i = 1; i < argc; i++) {
+		if (!strcmp(argv[i], "--frames") && i + 1 < argc) {
+			max_frames = atol(argv[++i]);
+		} else {
+			fprintf(stderr, "usage: psl-xr-bars [--frames N]\n");
+			return 2;
+		}
+	}
+	setvbuf(stdout, NULL, _IOLBF, 0);
+	// SA_RESTART: a signal must not interrupt the runtime's IPC calls (the loop polls g_stop).
+	struct sigaction sa = {.sa_handler = on_signal, .sa_flags = SA_RESTART};
+	sigaction(SIGINT, &sa, NULL);
+	sigaction(SIGTERM, &sa, NULL);
+
+	// --- instance ---
+	const char *exts[] = {XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME};
+	XrInstanceCreateInfo ici = {.type = XR_TYPE_INSTANCE_CREATE_INFO,
+	                            .applicationInfo = {.applicationName = "psl-xr-bars",
+	                                                .applicationVersion = 1,
+	                                                .apiVersion = XR_MAKE_VERSION(1, 0, 0)},
+	                            .enabledExtensionCount = 1,
+	                            .enabledExtensionNames = exts};
+	XrResult r = xrCreateInstance(&ici, &g_instance);
+	if (XR_FAILED(r)) {
+		DIE("xrCreateInstance failed (%d). Is the OpenXR runtime's service running and does it support %s?",
+		    (int)r, XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME);
+	}
+	XrInstanceProperties ip = {.type = XR_TYPE_INSTANCE_PROPERTIES};
+	xr_check(xrGetInstanceProperties(g_instance, &ip), "xrGetInstanceProperties");
+	printf("psl-xr-bars: runtime %s %u.%u.%u\n", ip.runtimeName, XR_VERSION_MAJOR(ip.runtimeVersion),
+	       XR_VERSION_MINOR(ip.runtimeVersion), XR_VERSION_PATCH(ip.runtimeVersion));
+
+	XrSystemGetInfo sgi = {.type = XR_TYPE_SYSTEM_GET_INFO, .formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY};
+	XrSystemId system;
+	xr_check(xrGetSystem(g_instance, &sgi, &system), "xrGetSystem");
+	XrSystemProperties sp = {.type = XR_TYPE_SYSTEM_PROPERTIES};
+	xr_check(xrGetSystemProperties(g_instance, system, &sp), "xrGetSystemProperties");
+
+	XrViewConfigurationView vcv[NVIEWS] = {{.type = XR_TYPE_VIEW_CONFIGURATION_VIEW},
+	                                       {.type = XR_TYPE_VIEW_CONFIGURATION_VIEW}};
+	uint32_t n = 0;
+	xr_check(xrEnumerateViewConfigurationViews(g_instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, NVIEWS,
+	                                           &n, vcv),
+	         "xrEnumerateViewConfigurationViews");
+	if (n != NVIEWS) {
+		DIE("expected 2 views, got %u", n);
+	}
+
+	// --- Vulkan through the runtime (XR_KHR_vulkan_enable2) ---
+	XrGraphicsRequirementsVulkan2KHR greq = {.type = XR_TYPE_GRAPHICS_REQUIREMENTS_VULKAN2_KHR};
+	PFN_xrGetVulkanGraphicsRequirements2KHR get_req = NULL;
+	PFN_xrCreateVulkanInstanceKHR create_vk_instance = NULL;
+	PFN_xrGetVulkanGraphicsDevice2KHR get_vk_device = NULL;
+	PFN_xrCreateVulkanDeviceKHR create_vk_device = NULL;
+	xr_check(xrGetInstanceProcAddr(g_instance, "xrGetVulkanGraphicsRequirements2KHR", (PFN_xrVoidFunction *)&get_req),
+	         "xrGetInstanceProcAddr");
+	xr_check(xrGetInstanceProcAddr(g_instance, "xrCreateVulkanInstanceKHR", (PFN_xrVoidFunction *)&create_vk_instance),
+	         "xrGetInstanceProcAddr");
+	xr_check(xrGetInstanceProcAddr(g_instance, "xrGetVulkanGraphicsDevice2KHR", (PFN_xrVoidFunction *)&get_vk_device),
+	         "xrGetInstanceProcAddr");
+	xr_check(xrGetInstanceProcAddr(g_instance, "xrCreateVulkanDeviceKHR", (PFN_xrVoidFunction *)&create_vk_device),
+	         "xrGetInstanceProcAddr");
+	xr_check(get_req(g_instance, system, &greq), "xrGetVulkanGraphicsRequirements2KHR");
+
+	struct vk vk = {0};
+	VkResult vr = VK_SUCCESS;
+	VkApplicationInfo app_info = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+	                              .pApplicationName = "psl-xr-bars",
+	                              .apiVersion = VK_API_VERSION_1_1};
+	VkInstanceCreateInfo vici = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app_info};
+	XrVulkanInstanceCreateInfoKHR xvici = {.type = XR_TYPE_VULKAN_INSTANCE_CREATE_INFO_KHR,
+	                                       .systemId = system,
+	                                       .pfnGetInstanceProcAddr = vkGetInstanceProcAddr,
+	                                       .vulkanCreateInfo = &vici};
+	xr_check(create_vk_instance(g_instance, &xvici, &vk.instance, &vr), "xrCreateVulkanInstanceKHR");
+	vk_check(vr, "vkCreateInstance (through the runtime)");
+
+	XrVulkanGraphicsDeviceGetInfoKHR gdi = {.type = XR_TYPE_VULKAN_GRAPHICS_DEVICE_GET_INFO_KHR,
+	                                        .systemId = system,
+	                                        .vulkanInstance = vk.instance};
+	xr_check(get_vk_device(g_instance, &gdi, &vk.phys), "xrGetVulkanGraphicsDevice2KHR");
+	VkPhysicalDeviceProperties pdp;
+	vkGetPhysicalDeviceProperties(vk.phys, &pdp);
+
+	uint32_t qn = 0;
+	vkGetPhysicalDeviceQueueFamilyProperties(vk.phys, &qn, NULL);
+	VkQueueFamilyProperties qf[32];
+	if (qn > 32) {
+		qn = 32;
+	}
+	vkGetPhysicalDeviceQueueFamilyProperties(vk.phys, &qn, qf);
+	vk.queue_family = UINT32_MAX;
+	for (uint32_t i = 0; i < qn; i++) {
+		if (qf[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) {
+			vk.queue_family = i;
+			break;
+		}
+	}
+	if (vk.queue_family == UINT32_MAX) {
+		DIE("no graphics queue family");
+	}
+	float prio = 1.0f;
+	VkDeviceQueueCreateInfo qci = {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+	                               .queueFamilyIndex = vk.queue_family,
+	                               .queueCount = 1,
+	                               .pQueuePriorities = &prio};
+	VkDeviceCreateInfo dci = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+	                          .queueCreateInfoCount = 1,
+	                          .pQueueCreateInfos = &qci};
+	XrVulkanDeviceCreateInfoKHR xdci = {.type = XR_TYPE_VULKAN_DEVICE_CREATE_INFO_KHR,
+	                                    .systemId = system,
+	                                    .pfnGetInstanceProcAddr = vkGetInstanceProcAddr,
+	                                    .vulkanPhysicalDevice = vk.phys,
+	                                    .vulkanCreateInfo = &dci};
+	xr_check(create_vk_device(g_instance, &xdci, &vk.device, &vr), "xrCreateVulkanDeviceKHR");
+	vk_check(vr, "vkCreateDevice (through the runtime)");
+	vkGetDeviceQueue(vk.device, vk.queue_family, 0, &vk.queue);
+	VkCommandPoolCreateInfo cpi = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+	                               .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
+	                               .queueFamilyIndex = vk.queue_family};
+	vk_check(vkCreateCommandPool(vk.device, &cpi, NULL, &vk.pool), "vkCreateCommandPool");
+	VkCommandBufferAllocateInfo cai = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+	                                   .commandPool = vk.pool,
+	                                   .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+	                                   .commandBufferCount = 1};
+	vk_check(vkAllocateCommandBuffers(vk.device, &cai, &vk.cmd), "vkAllocateCommandBuffers");
+
+	// --- session ---
+	XrGraphicsBindingVulkan2KHR binding = {.type = XR_TYPE_GRAPHICS_BINDING_VULKAN2_KHR,
+	                                       .instance = vk.instance,
+	                                       .physicalDevice = vk.phys,
+	                                       .device = vk.device,
+	                                       .queueFamilyIndex = vk.queue_family,
+	                                       .queueIndex = 0};
+	XrSessionCreateInfo sci = {.type = XR_TYPE_SESSION_CREATE_INFO, .next = &binding, .systemId = system};
+	XrSession session;
+	xr_check(xrCreateSession(g_instance, &sci, &session), "xrCreateSession");
+
+	int64_t formats[64];
+	uint32_t fn = 0;
+	xr_check(xrEnumerateSwapchainFormats(session, 64, &fn, formats), "xrEnumerateSwapchainFormats");
+	// Prefer sRGB formats: the runtime linearises the pattern bytes when sampling and encodes
+	// them again for an sRGB target, so they reach the display unchanged. (With a UNORM format
+	// the bytes would be taken as linear light; 0 and 255 survive that, 128 does not.)
+	static const int64_t wanted[] = {VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_R8G8B8A8_UNORM,
+	                                 VK_FORMAT_B8G8R8A8_UNORM};
+	int64_t format = 0;
+	for (size_t w = 0; w < sizeof(wanted) / sizeof(wanted[0]) && format == 0; w++) {
+		for (uint32_t i = 0; i < fn; i++) {
+			if (formats[i] == wanted[w]) {
+				format = wanted[w];
+				break;
+			}
+		}
+	}
+	if (format == 0) {
+		DIE("runtime offers no 8 bit RGBA/BGRA swapchain format");
+	}
+	bool bgra = format == VK_FORMAT_B8G8R8A8_SRGB || format == VK_FORMAT_B8G8R8A8_UNORM;
+
+	struct eye eyes[NVIEWS] = {0};
+	for (int i = 0; i < NVIEWS; i++) {
+		struct eye *e = &eyes[i];
+		e->w = vcv[i].recommendedImageRectWidth;
+		e->h = vcv[i].recommendedImageRectHeight;
+		XrSwapchainCreateInfo sw = {.type = XR_TYPE_SWAPCHAIN_CREATE_INFO,
+		                            .usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT |
+		                                          XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT |
+		                                          XR_SWAPCHAIN_USAGE_SAMPLED_BIT,
+		                            .format = format,
+		                            .sampleCount = 1,
+		                            .width = e->w,
+		                            .height = e->h,
+		                            .faceCount = 1,
+		                            .arraySize = 1,
+		                            .mipCount = 1};
+		xr_check(xrCreateSwapchain(session, &sw, &e->swapchain), "xrCreateSwapchain");
+		XrSwapchainImageVulkan2KHR imgs[MAX_IMAGES];
+		for (int k = 0; k < MAX_IMAGES; k++) {
+			imgs[k] = (XrSwapchainImageVulkan2KHR){.type = XR_TYPE_SWAPCHAIN_IMAGE_VULKAN2_KHR};
+		}
+		xr_check(xrEnumerateSwapchainImages(e->swapchain, MAX_IMAGES, &e->image_count,
+		                                    (XrSwapchainImageBaseHeader *)imgs),
+		         "xrEnumerateSwapchainImages");
+		for (uint32_t k = 0; k < e->image_count; k++) {
+			e->images[k] = imgs[k].image;
+		}
+		make_staging(&vk, e, i, bgra);
+	}
+	printf("psl-xr-bars: system \"%s\", views %ux%u + %ux%u, format %lld, vulkan device \"%s\"\n", sp.systemName,
+	       eyes[0].w, eyes[0].h, eyes[1].w, eyes[1].h, (long long)format, pdp.deviceName);
+
+	XrReferenceSpaceCreateInfo rsci = {.type = XR_TYPE_REFERENCE_SPACE_CREATE_INFO,
+	                                   .referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW,
+	                                   .poseInReferenceSpace = {.orientation = {0, 0, 0, 1}}};
+	XrSpace view_space, local_space;
+	xr_check(xrCreateReferenceSpace(session, &rsci, &view_space), "xrCreateReferenceSpace(VIEW)");
+	rsci.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
+	xr_check(xrCreateReferenceSpace(session, &rsci, &local_space), "xrCreateReferenceSpace(LOCAL)");
+
+	// --- frame loop ---
+	bool running = false, exit_loop = false;
+	long frames = 0, distinct = 0;
+	XrPosef last_pose = {0};
+	while (!exit_loop) {
+		XrEventDataBuffer ev = {.type = XR_TYPE_EVENT_DATA_BUFFER};
+		while (xrPollEvent(g_instance, &ev) == XR_SUCCESS) {
+			if (ev.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
+				XrEventDataSessionStateChanged *sc = (XrEventDataSessionStateChanged *)&ev;
+				printf("psl-xr-bars: session state %d\n", (int)sc->state);
+				if (sc->state == XR_SESSION_STATE_READY) {
+					XrSessionBeginInfo sbi = {.type = XR_TYPE_SESSION_BEGIN_INFO,
+					                          .primaryViewConfigurationType =
+					                              XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO};
+					xr_check(xrBeginSession(session, &sbi), "xrBeginSession");
+					running = true;
+				} else if (sc->state == XR_SESSION_STATE_STOPPING) {
+					xr_check(xrEndSession(session), "xrEndSession");
+					running = false;
+				} else if (sc->state == XR_SESSION_STATE_EXITING ||
+				           sc->state == XR_SESSION_STATE_LOSS_PENDING) {
+					exit_loop = true;
+				}
+			} else if (ev.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) {
+				exit_loop = true;
+			}
+			ev = (XrEventDataBuffer){.type = XR_TYPE_EVENT_DATA_BUFFER};
+		}
+		if (exit_loop) {
+			break;
+		}
+		if (!running) {
+			struct timespec ts = {0, 20 * 1000 * 1000};
+			nanosleep(&ts, NULL);
+			if (g_stop) {
+				break;
+			}
+			continue;
+		}
+		if (g_stop || (max_frames > 0 && frames >= max_frames)) {
+			// Ask the runtime to wind the session down; the loop ends on EXITING.
+			static bool requested;
+			if (!requested) {
+				requested = true;
+				xr_check(xrRequestExitSession(session), "xrRequestExitSession");
+			}
+		}
+
+		XrFrameState fs = {.type = XR_TYPE_FRAME_STATE};
+		xr_check(xrWaitFrame(session, NULL, &fs), "xrWaitFrame");
+		xr_check(xrBeginFrame(session, NULL), "xrBeginFrame");
+
+		XrCompositionLayerProjectionView pv[NVIEWS];
+		XrCompositionLayerProjection layer = {.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION,
+		                                      .space = view_space,
+		                                      .viewCount = NVIEWS,
+		                                      .views = pv};
+		const XrCompositionLayerBaseHeader *layers[1] = {(const XrCompositionLayerBaseHeader *)&layer};
+		uint32_t layer_count = 0;
+
+		if (fs.shouldRender) {
+			XrView views[NVIEWS] = {{.type = XR_TYPE_VIEW}, {.type = XR_TYPE_VIEW}};
+			XrViewState vs = {.type = XR_TYPE_VIEW_STATE};
+			XrViewLocateInfo vli = {.type = XR_TYPE_VIEW_LOCATE_INFO,
+			                        .viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+			                        .displayTime = fs.predictedDisplayTime,
+			                        .space = view_space};
+			uint32_t vn = 0;
+			xr_check(xrLocateViews(session, &vli, &vs, NVIEWS, &vn, views), "xrLocateViews");
+			for (int i = 0; i < NVIEWS; i++) {
+				struct eye *e = &eyes[i];
+				uint32_t idx = 0;
+				xr_check(xrAcquireSwapchainImage(e->swapchain, NULL, &idx), "xrAcquireSwapchainImage");
+				XrSwapchainImageWaitInfo wi = {.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO,
+				                               .timeout = XR_INFINITE_DURATION};
+				xr_check(xrWaitSwapchainImage(e->swapchain, &wi), "xrWaitSwapchainImage");
+				fill_image(&vk, e, e->images[idx]);
+				xr_check(xrReleaseSwapchainImage(e->swapchain, NULL), "xrReleaseSwapchainImage");
+				pv[i] = (XrCompositionLayerProjectionView){
+				    .type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW,
+				    .pose = views[i].pose,
+				    .fov = views[i].fov,
+				    .subImage = {.swapchain = e->swapchain,
+				                 .imageRect = {{0, 0}, {(int32_t)e->w, (int32_t)e->h}}}};
+			}
+			layer_count = 1;
+		}
+
+		XrFrameEndInfo fei = {.type = XR_TYPE_FRAME_END_INFO,
+		                      .displayTime = fs.predictedDisplayTime,
+		                      .environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
+		                      .layerCount = layer_count,
+		                      .layers = layers};
+		xr_check(xrEndFrame(session, &fei), "xrEndFrame");
+
+		if (layer_count == 1) {
+			frames++;
+			XrSpaceLocation loc = {.type = XR_TYPE_SPACE_LOCATION};
+			xr_check(xrLocateSpace(view_space, local_space, fs.predictedDisplayTime, &loc), "xrLocateSpace");
+			if (frames == 1 || memcmp(&loc.pose, &last_pose, sizeof(last_pose)) != 0) {
+				distinct++;
+			}
+			last_pose = loc.pose;
+			printf("psl-xr-bars: frame %ld submitted, head pos (%.4f %.4f %.4f) ori (%.4f %.4f %.4f %.4f) "
+			       "flags 0x%x\n",
+			       frames, loc.pose.position.x, loc.pose.position.y, loc.pose.position.z,
+			       loc.pose.orientation.x, loc.pose.orientation.y, loc.pose.orientation.z,
+			       loc.pose.orientation.w, (unsigned)loc.locationFlags);
+		}
+	}
+
+	printf("psl-xr-bars: done, %ld frames submitted, %ld distinct head poses\n", frames, distinct);
+	for (int i = 0; i < NVIEWS; i++) {
+		xrDestroySwapchain(eyes[i].swapchain);
+		vkDestroyBuffer(vk.device, eyes[i].staging, NULL);
+		vkFreeMemory(vk.device, eyes[i].staging_mem, NULL);
+	}
+	xrDestroySpace(view_space);
+	xrDestroySpace(local_space);
+	xrDestroySession(session);
+	vkDestroyCommandPool(vk.device, vk.pool, NULL);
+	vkDestroyDevice(vk.device, NULL);
+	vkDestroyInstance(vk.instance, NULL);
+	xrDestroyInstance(g_instance);
+	return 0;
+}

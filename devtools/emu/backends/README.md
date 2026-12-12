@@ -15,6 +15,8 @@ Python 代码不需要为新后端改动；字段缺省值见 `psl/emu.py` 的 `
 | `guest_marker` | 字符串（后端名） | 写进客体 `/etc/psl/emulator` 的内容；只能用字母、数字、`_ . -` |
 | `qemu_image` | 字符串或 null | 带设备模型的 QEMU 容器镜像；null = `psl-emu-qemu:1`。镜像里要有 bash、socat 和 `qemu_binary`；psl 把 `emu/in-container` 只读挂到 `/opt/psl-emu` 作为入口 |
 | `qemu_binary` | 字符串或 null | 镜像里的 QEMU 可执行文件；null = `qemu-system-aarch64` |
+| `qemu_machine` | 字符串或 null | `-M` 的值；null = `virt`。只能是 `virt[,键=值…]`，例如 `virt,gic-version=3` |
+| `qemu_accel` | 字符串或 null | `-accel` 的值；null = `tcg,thread=multi`。只能是 `tcg[,键=值…]` |
 | `qemu_args` | 字符串列表 | 追加在 psl 拼好的 QEMU 参数之后；占位符 `{state}`（容器内实例目录 `/emu`）、`{name}`（实例名） |
 | `kernel` | 字符串或 null | 换内核：Image 的路径（绝对路径，或相对 work/ 目录）；null = stageA 测试内核。同目录有 SHA256SUMS 时与现算的 sha256 核对 |
 | `kernel_modules` | 字符串或 null | 与 `kernel` 配套的模块树（`lib/modules/<版本>`，含 modules.dep），生成伪 vendor_boot ramdisk 用；`kernel` 非空而这里为 null 时不生成，模块要由 `initrd_extra` 提供 |
@@ -35,5 +37,6 @@ Python 代码不需要为新后端改动；字段缺省值见 `psl/emu.py` 的 `
 | `mean_y_range` | `[下限, 上限]` | STAGE 空间里位姿的平均高度（米）要在范围内 |
 | `logs` | `[{"args": [...], "regex": "..."}]` | `psl logs <args>` 的输出要匹配 regex |
 | `copro_probe` | `{"args": [...], "regex": "..."}` | `psl copro <args>` 的输出要匹配 regex |
+| `display` | `{"client": [命令…], "size": [宽, 高], "viewports": [{"rect": [x, y, w, h], "colors": [左上, 右上, 左下, 右下]}…], "test_package": 路径或 null}` | 出图判据（后端要给了显卡）：在客体里运行 `client`（提交固定测试画面的 OpenXR 客户端），`psl emu screenshot` 的截图尺寸要等于 `size`，每个视口的四个象限要是给定的颜色（rrggbb）。`test_package`：提供 `client` 的包文件（相对 work/；可以是内容为包文件名的 `.current` 文件），自测时装进客体 |
 
 依赖逆向得来的知识（服务名、轨迹参数等）的判据只能写在 `local/emu/backends/` 里的描述中。

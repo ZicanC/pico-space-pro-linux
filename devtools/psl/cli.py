@@ -4,6 +4,7 @@
   doctor   psl doctor
   sdk      psl sdk build|shell|run|info
   pkg      psl pkg build|list|remove|install
+  baserepo psl repo build|verify|list|sign|key（可复现的基础层仓库 psl，base/DESIGN.md）
   project  psl new / psl build
   emu      psl emu start|stop|status|console|reset
   target   psl target … / psl shell
@@ -11,6 +12,8 @@
   deploy   psl deploy / run / logs / gdb / strace / trace
   copro    psl copro …
   image    psl image build|verify|info|flash / psl device …（刷写类硬禁用）
+  simdev   psl simdev create|info|boot|set|reconnect|digest|log（模拟设备 + 假的 fastboot，只有假数据）
+  provision psl install / psl restore（默认只演练；只在模拟设备上验证过，真机闸门关着）
   selftest psl selftest
 """
 from __future__ import annotations
@@ -23,15 +26,16 @@ import traceback
 from psl import __version__
 from psl import common as C
 
-MODULES = ["doctor", "sdk", "pkg", "project", "emu", "target", "devkit", "deploy", "copro",
-           "image", "selftest"]
+MODULES = ["doctor", "sdk", "pkg", "baserepo", "project", "emu", "target", "devkit", "deploy", "copro",
+           "image", "simdev", "provision", "selftest"]
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="psl",
         description="PICO Space Linux 开发工具：SDK、虚拟设备、部署、调试、镜像。"
-                    "今天全部在 Docker/QEMU 里运行；同样的命令将来用于真机（psl 永远不刷写设备）。",
+                    "今天全部在 Docker/QEMU 和模拟设备里运行；psl image flash / psl device … 硬禁用，"
+                    "psl install / restore 只对模拟设备执行（真机闸门关着，见 provision/DESIGN.md）。",
     )
     parser.add_argument("--version", action="version", version="psl " + __version__)
     sub = parser.add_subparsers(dest="command", metavar="<命令>")

@@ -1,0 +1,25 @@
+# 图形会话需要的包（要进设备 rootfs 的那部分；依赖闭包和精确版本在 packages.lock）。
+# 解析时以 stageA 的锁定数据库为准，已经在 stageA rootfs 里的包不重复列出。
+
+# 合成器：sway（wlroots）。带进来 wlroots、wayland、libinput、libxkbcommon、xkeyboard-config、pixman、
+# libdrm、libglvnd、mesa（opengl-driver 的提供者：llvmpipe 软件渲染 + 以后的 GPU 驱动）、seatd、pango/cairo 等
+sway
+# Wayland 基础（sway 的依赖里已经有，显式列出：libhybris 和 Monado 也要）
+wayland
+libglvnd
+mesa
+# Vulkan：loader + 软件实现 lavapipe（真机 GPU 驱动确认前 Monado 用它；QEMU 里只有它）
+vulkan-icd-loader
+vulkan-swrast
+# OpenXR loader（应用用）
+openxr
+# 终端和截图
+foot
+grim
+
+# —— 刻意不装 ——
+# xorg-xwayland：基础层没有 X11 程序（sway.conf 里 xwayland disable）；以后的桌面层按需装
+# swaybg / swaylock / swayidle：背景用纯色（output * bg），头显不需要锁屏
+# greetd / 显示管理器：会话由 systemd 用户单元 + linger 启动，不需要登录
+# xdg-desktop-portal*、pipewire：等 2D 窗口变 XR 图层那一步（overlay 应用抓屏）再定
+# gamescope：XR 出口只有 OpenVR，对接不了 Monado（docs/01 §2）

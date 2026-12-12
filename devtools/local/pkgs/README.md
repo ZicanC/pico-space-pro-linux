@@ -5,7 +5,7 @@
 
 | 目录 | 包 | 源码（构建时从 WORK 复制，原目录不改） | check() |
 |---|---|---|---|
-| `pico-copro/` | `pico-copro` | `work/pico-copro`：`libpicocopro.{a,so.0}`、头文件 `/usr/include/pico-copro/`、`pico-copro.pc`、`/usr/bin/copro-cli` | `make check`（90 项主机单元测试） |
+| `pico-copro/` | `pico-copro` | `work/pico-copro`：`libpicocopro.{a,so.0}`、头文件 `/usr/include/pico-copro/`、`pico-copro.pc`、`/usr/bin/copro-cli` | `make check`（232 项主机单元测试） |
 | `psl-copro-sim/` | `psl-copro-sim` | `work/monado-pico/sim/{sim.c,shim.c,mini.h,proto.h}`：`/usr/bin/copro-sim`、`/usr/lib/psl-copro-sim/shim.so`、`/usr/bin/psl-copro-env`、`psl-copro-sim.service` | 冒烟测试：模拟器 + 垫片、记录写 stdout、记录文件轮转、psl-copro-env 找不到程序时报错（每步有超时，EXIT trap 收拾 copro-sim） |
 | `monado-pico/` | `monado-pico` | `work/monado-pico/monado`（Monado v25.1.0 + pico_swan 工作树）+ `work/pico-copro`（PICO_COPRO_DIR） | `tests_pico_swan` 两组（`ctest --no-tests=error`）+ 用 psl-copro-sim 跑隐藏用例 `[sim]`（各 120 秒上限） |
 | `psl-emu-copro/` | `psl-emu-copro`（any） | 只有配置：各后端的 Monado 环境文件、psl-copro-sim.service 的 drop-in、安装脚本；依赖 psl-emu-guest、psl-copro-sim、monado-pico、pico-copro | 环境文件格式、安装脚本的逻辑（桩函数） |

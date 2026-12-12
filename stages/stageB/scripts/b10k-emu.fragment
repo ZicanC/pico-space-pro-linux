@@ -1,0 +1,220 @@
+# Stage B kernel variant "emu" (B10-K, docs/b10-emu-kernel.md): the mainline 6.12.58-stageb
+# kernel made able to host the devtools emulator guest (Arch Linux ARM + systemd + udev, SSH
+# over user-net, 9p host share, zram swap, virtio-blk root) while keeping the whole Vivian
+# co-processor stack, and able to show an image on a virtio-gpu for a Wayland compositor.
+#
+# Merge order: arm64 defconfig -> gki-like.fragment -> stageb.fragment -> THIS FILE.
+# Every line here is asserted after olddefconfig; this file is passed to check_config LAST,
+# so it overrides both stageb.fragment and config.expect. It is merged only for VARIANT=emu:
+# the base and debug variants (and therefore every frozen P3 / B6 / B8 result) are untouched.
+#
+# Why configuration (a) (stock GKI + stock modules) cannot host the guest: docs/b9-devtools-
+# backend.md section 3.1 (no 9P_FS / NET_9P_VIRTIO -> no /mnt/host, no VIRTIO_NET -> no SSH,
+# and devtools forbids stock files in the emulator).
+
+CONFIG_LOCALVERSION="-stageb-emu"
+
+# ---------------------------------------------------------------------------------------------
+# 1. SSH: psl emu always runs "-netdev user,id=net0,hostfwd=tcp::<port>-:22" plus
+#    "-device virtio-net-pci,netdev=net0" (devtools/psl/emu.py). stageb.fragment trims the whole
+#    NETDEVICES subsystem, so the guest would have no interface at all and psl's entire
+#    development loop (ssh, scp, psl shell) would be dead.
+# ---------------------------------------------------------------------------------------------
+CONFIG_NETDEVICES=y
+CONFIG_VIRTIO_NET=y
+
+# ---------------------------------------------------------------------------------------------
+# 2. Host share: psl emu passes "-virtfs local,mount_tag=pslshare"; the guest mounts it on
+#    /mnt/host. stageb.fragment trims NET_9P and NETWORK_FILESYSTEMS. Same values as the
+#    stage A test kernel (all =y, no 9p module needed).
+# ---------------------------------------------------------------------------------------------
+CONFIG_NETWORK_FILESYSTEMS=y
+CONFIG_NET_9P=y
+CONFIG_NET_9P_VIRTIO=y
+CONFIG_9P_FS=y
+
+# ---------------------------------------------------------------------------------------------
+# 3. virtio transport built in: the root disk and the NIC are PCI devices (virtio-blk-pci,
+#    virtio-net-pci), while the pseudo vendor_boot ramdisk only carries virtio_blk, zram and
+#    zsmalloc (devtools/psl/emu.py VENDOR_MODULES) - there is nothing in it that could load a
+#    transport module first. VIRTIO_PCI is =m in base; here it must be =y.
+#    VIRTIO_BLK stays =m on purpose: that is the module psl puts into the ramdisk.
+# ---------------------------------------------------------------------------------------------
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_PCI_LIB=y
+CONFIG_VIRTIO_PCI_LIB_LEGACY=y
+CONFIG_VIRTIO_BLK=m
+
+# ---------------------------------------------------------------------------------------------
+# 4. zram swap: psl-zram.service in the stage A rootfs, and psl emu requires zram + zsmalloc to
+#    exist in the module tree. base builds neither (prune_modules switches off every =m outside
+#    kernel/modules.keep); the emu variant uses modules.keep + modules.keep.emu.
+#    Backend and default algorithm as in the stage A test kernel (lz4; zram-swap writes "lz4"
+#    into comp_algorithm and falls back to the kernel default if it is unavailable).
+# ---------------------------------------------------------------------------------------------
+CONFIG_ZRAM=m
+CONFIG_ZSMALLOC=m
+CONFIG_ZRAM_BACKEND_LZ4=y
+CONFIG_ZRAM_DEF_COMP_LZ4=y
+
+# ---------------------------------------------------------------------------------------------
+# 5. /dev from the kernel. The stage A test kernel has no DEVTMPFS (it imitates the stock GKI)
+#    and the guest works around it with busybox "mdev -d -s" (psl-devnodes.service); that is
+#    the only proven reference, so devtmpfs is NOT required. It is switched on here anyway
+#    because this is our own kernel and it buys two things stage A measured / stage B paid for:
+#    systemd device units become active (stage A: 5 -> 53 active .device units) and the 44-72 ms
+#    window in which /dev/literpc_ctrl0 exists in sysfs but not yet in /dev (stage B O-1,
+#    docs/p3-fixes.md section 6) disappears. The PSL initramfs mounts devtmpfs when the kernel
+#    has it (stageA/initramfs/src/hooks/psl_devfs) and falls back to tmpfs+mdev otherwise, so
+#    both the initramfs and the rootfs work either way.
+# ---------------------------------------------------------------------------------------------
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+
+# ---------------------------------------------------------------------------------------------
+# 6. Display, so the chain can end in a picture on screen: virtio-gpu for a Wayland
+#    compositor. The whole DRM subsystem is trimmed in base. The DRM / virtio-gpu / virtio-input
+#    options are taken from the compositor session's test kernel (compositor/kernel/
+#    compositor.fragment, read-only reference - the only kernel on which the compositor has
+#    been brought up). DRM selects I2C (DDC/EDID helpers), which stageb.fragment switches off,
+#    so I2C comes back with it; VIRTIO_DMA_SHARED_BUFFER is selected by DRM_VIRTIO_GPU and only
+#    asserted here. VIRTIO_INPUT gives the compositor a seat with real input devices once the
+#    backend adds "-device virtio-keyboard-pci" / "virtio-tablet-pci" (psl emu adds none today).
+#
+#    FBDEV emulation + framebuffer console + VT: this is the ONE place where the emu variant
+#    deliberately differs from the compositor session's kernel, which asserts both off (the
+#    stock GKI has neither, and they wanted to prove the compositor takes DRM master without
+#    them). With them off the virtio-gpu scanout stays dark until a compositor exists, so an
+#    HMP "screendump" of a booting emulator is an empty frame and there is no way to answer
+#    "is anything on the screen at all" before the compositor is installed. DRM_FBDEV_EMULATION
+#    alone would only light a cleared framebuffer; the kernel log becomes visible only with a
+#    framebuffer console, which needs VT. A Wayland compositor is unaffected: the DRM fbdev
+#    client hands the device over when a real DRM master appears (every desktop distribution
+#    ships this combination). Costs: /dev/tty* exist, so systemd in the guest will also start
+#    getty@tty1 on the virtio-gpu - a login prompt on the screen, no unit that stage A's
+#    overrides care about. Switch it off again with "fbcon=map:9" / "nomodeset" on the kernel
+#    command line (cmdline_extra) if a test needs the stock-like shape.
+# ---------------------------------------------------------------------------------------------
+CONFIG_DRM=y
+CONFIG_DRM_VIRTIO_GPU=y
+CONFIG_DRM_VIRTIO_GPU_KMS=y
+CONFIG_VIRTIO_DMA_SHARED_BUFFER=y
+CONFIG_DRM_FBDEV_EMULATION=y
+CONFIG_FB=y
+CONFIG_FB_DEVICE=y
+CONFIG_VT=y
+CONFIG_VT_CONSOLE=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+CONFIG_VIRTIO_INPUT=y
+CONFIG_INPUT_EVDEV=y
+CONFIG_I2C=y
+
+# ---------------------------------------------------------------------------------------------
+# 7. Fallout of turning DRM back on: "make defconfig" enables the whole arm64 DRM driver list,
+#    and those lines are still in the .config when a later fragment sets DRM=y again, so they
+#    become visible and their "select"s fire. prune_modules switches every =m off afterwards,
+#    but a bool that a select had already forced to y stays y (CONFIG_FW_CACHE via nouveau,
+#    CONFIG_PM_DEVFREQ via lima/panfrost/panthor), which would silently change two options
+#    stageb.fragment asserts to be off. Switching the four selectors off keeps the emu config
+#    equal to base everywhere outside this file.
+# ---------------------------------------------------------------------------------------------
+# CONFIG_DRM_NOUVEAU is not set
+# CONFIG_DRM_LIMA is not set
+# CONFIG_DRM_PANFROST is not set
+# CONFIG_DRM_PANTHOR is not set
+# ... and DRM_NWL_MIPI_DSI, which selects MULTIPLEXER the same way.
+# CONFIG_DRM_NWL_MIPI_DSI is not set
+
+# ---------------------------------------------------------------------------------------------
+# 8. Same effect, bigger: "make defconfig" fills the .config with the arm64 driver lists of
+#    NETDEVICES, NETWORK_FILESYSTEMS and I2C, mostly =y. Those lines survive in the file while
+#    the subsystem is off (they are simply invisible), so switching the subsystem back on in
+#    this fragment makes ~200 unrelated drivers appear (every NET_VENDOR_*, e1000/igb/hns3/
+#    sky2/macb/smsc911x, the whole PHY and MDIO stack, NFS v3/v4 + SUNRPC + ROOT_NFS, and the
+#    I2C PMIC/GPIO-expander/RTC/clock-generator zoo). prune_modules only switches off =m, so
+#    all of that would be built into the Image - none of it exists on QEMU virt. The top-level
+#    gates below keep the emu Image equal to base plus what sections 1-7 actually ask for;
+#    every line here is asserted, so the next rebuild cannot quietly grow them back.
+# ---------------------------------------------------------------------------------------------
+# NETDEVICES=y is only wanted for virtio-net. No physical NIC, PHY or MDIO bus exists here.
+# CONFIG_ETHERNET is not set
+# CONFIG_TUN is not set
+# PHYLIB and the MDIO bus only exist for physical NICs; without them every *_PHY driver,
+# MDIO_* and FIXED_PHY/SWPHY disappear as well.
+# CONFIG_PHYLIB is not set
+# CONFIG_MDIO_DEVICE is not set
+# CONFIG_MDIO_BUS is not set
+# NETWORK_FILESYSTEMS=y is only wanted for 9P_FS.
+# CONFIG_NFS_FS is not set
+# I2C=y comes in as a DRM dependency; there is no I2C controller and no I2C device.
+# CONFIG_I2C_DESIGNWARE_PLATFORM is not set
+# CONFIG_I2C_RK3X is not set
+# CONFIG_I2C_MUX is not set
+# CONFIG_I2C_SLAVE is not set
+# CONFIG_MULTIPLEXER is not set
+# left behind by selects of drivers switched off above
+# CONFIG_I2C_DESIGNWARE_CORE is not set
+# CONFIG_MFD_ROHM_BD718XX is not set
+# REGULATOR itself stays =y as in base (REGULATOR_FIXED_VOLTAGE / _GPIO come from defconfig);
+# only the I2C PMIC drivers that I2C=y would drag in are switched off.
+# CONFIG_REGULATOR_AXP20X is not set
+# CONFIG_REGULATOR_BD718XX is not set
+# CONFIG_REGULATOR_BD9571MWV is not set
+# CONFIG_REGULATOR_FAN53555 is not set
+# CONFIG_REGULATOR_MAX77620 is not set
+# CONFIG_REGULATOR_MAX8973 is not set
+# CONFIG_REGULATOR_MP8859 is not set
+# CONFIG_REGULATOR_MT6360 is not set
+# CONFIG_REGULATOR_PCA9450 is not set
+# CONFIG_REGULATOR_PF8X00 is not set
+# CONFIG_REGULATOR_PFUZE100 is not set
+# CONFIG_REGULATOR_RAA215300 is not set
+# CONFIG_REGULATOR_RK808 is not set
+# CONFIG_REGULATOR_ROHM is not set
+# CONFIG_REGULATOR_S2MPS11 is not set
+# CONFIG_REGULATOR_TPS65219 is not set
+# CONFIG_GPIO_PCA953X is not set
+# CONFIG_GPIO_MAX732X is not set
+# CONFIG_GPIO_MAX77620 is not set
+# CONFIG_GPIO_TPS65219 is not set
+# CONFIG_MFD_AXP20X_I2C is not set
+# CONFIG_MFD_BD9571MWV is not set
+# CONFIG_MFD_MAX77620 is not set
+# CONFIG_MFD_MT6360 is not set
+# CONFIG_MFD_RK8XX_I2C is not set
+# CONFIG_MFD_SEC_CORE is not set
+# CONFIG_MFD_TPS65219 is not set
+# CONFIG_PINCTRL_MAX77620 is not set
+# CONFIG_COMMON_CLK_CS2000_CP is not set
+# CONFIG_COMMON_CLK_RK808 is not set
+# CONFIG_COMMON_CLK_RS9_PCIE is not set
+# CONFIG_COMMON_CLK_S2MPS11 is not set
+# CONFIG_COMMON_CLK_VC3 is not set
+# CONFIG_COMMON_CLK_VC5 is not set
+# CONFIG_RTC_DRV_DS3232 is not set
+# CONFIG_RTC_DRV_MAX77686 is not set
+# CONFIG_RTC_DRV_S5M is not set
+# FB=y resurrects two more defconfig entries: the EFI framebuffer (inert on a "-kernel" boot,
+# there is no EFI GOP) and the deprecated fbdev mode helpers.
+# CONFIG_FB_EFI is not set
+# CONFIG_FB_MODE_HELPERS is not set
+# (FONT_8x8 and FONT_8x16 both become y - "default y if !FONTS" once FRAMEBUFFER_CONSOLE is on -
+#  and replace base's FONT_AUTOSELECT. fbcon picks 8x16 for this resolution; left as it is.)
+
+# ---------------------------------------------------------------------------------------------
+# 9. One more option the guest's own userspace touches: the stage A rootfs (the proven one) runs
+#    OpenSSH and systemd on a kernel with IPv6. Without AF_INET6 sshd only logs "Bind to port 22
+#    on :: failed" and keeps the IPv4 listener, so it is not strictly fatal - but SSH is the one
+#    function this whole backend exists for, so the emu variant matches the proven guest kernel
+#    here instead of saving 300 KB.
+#    Deliberately NOT added, although stage A's kernel has them (none is reachable in psl emu):
+#      MD / BLK_DEV_DM / DM_VERITY / EROFS / OVERLAY_FS - the read-only-root path. psl emu pins
+#        "psl.root=label:pslroot" on an ext4 rw qcow2 root, so hooks/psl_root takes the rw branch
+#        and hooks/etc_overlay is never reached. (Consequence: the emu variant cannot run the
+#        dm-verity read-only-root scenarios; that stays a stage A / device concern.)
+#      NETFILTER / BRIDGE / TUN - user-mode networking does the NAT on the host side.
+#      VIRTIO_MMIO, HW_RANDOM_VIRTIO - psl emu only creates PCI virtio devices and no virtio-rng.
+#      FUSE_FS, NLS_UTF8, VFAT - nothing in the guest mounts fuse or a FAT/ISO filesystem.
+#      FB, FRAMEBUFFER_CONSOLE, VT - see section 6.
+# ---------------------------------------------------------------------------------------------
+CONFIG_IPV6=y

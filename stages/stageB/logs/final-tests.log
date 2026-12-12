@@ -1,7 +1,7 @@
-# run-all.sh step tests 2026-12-11T21:17:31Z force=1
-# run-all.sh final-qtest  2026-12-11T21:17:38Z  volume psl-stageb-qemu
-# qemu binary sha256 831d5d9dd9da233354f3a146fcaff704e8c4a1beaf2c8442cad42b40e7f34ee5 built 2026-12-11T19:23:54Z
-# overlay tree sha256 9b980a506f951939cff38c8bef4f1d03212792acf6416c76adaf402daadcbb83
+# run-all.sh step tests 2026-12-11T22:02:21Z force=1
+# run-all.sh final-qtest  2026-12-11T22:02:27Z  volume psl-stageb-qemu
+# qemu binary sha256 3a0b83accf6f9fc0d5d97fb3811e65b1d170945f83a0a0885cfdef19129e375f built 2026-12-11T21:57:30Z
+# overlay tree sha256 38e06538825e0a1df503e1fd30e39739debc137bae4890361ee8ec3129cd016a
 skel           PASS  rc=0  QTEST-SKEL: 121/121 checks passed QTEST-SKEL: PASS 
 iatu           PASS  rc=0  QTEST-VIVIAN-IATU: 103/103 checks passed QTEST-VIVIAN-IATU: PASS 
 mbox           PASS  rc=0  QTEST-VIVIAN-MBOX: 129/129 checks passed QTEST-VIVIAN-MBOX: PASS 
@@ -15,22 +15,23 @@ selfdma        PASS  rc=0  qtest-vivian-selfdma: 17/17 checks passed qtest-vivia
 sensor         PASS  rc=0  qtest-vivian-sensor: 112/112 checks passed qtest-vivian-sensor: PASS 
 tsync          PASS  rc=0  qtest-vivian-tsync: 74/74 checks passed qtest-vivian-tsync: PASS 
 hdma           PASS  rc=0  qtest-vivian-hdma: 173/173 checks passed qtest-vivian-hdma: PASS 
-svcunit        PASS  rc=0  svc-unit: 355/355 checks passed svc-unit: PASS 
+pose           PASS  rc=0  qtest-vivian-pose: 11/11 checks passed qtest-vivian-pose: PASS 
+svcunit        PASS  rc=0  svc-unit: 357/357 checks passed svc-unit: PASS 
 tools-selftest PASS  rc=0  # 141 checks, 0 failed, 67 cases 
 overall: PASS
-detail: qemu/test/run-all.sh: 15/15 PASS (2134 checks) -> logs/final-qtest-summary.log
-[21:18:00] PASS exit 0: synthetic: ref vs same (stdout equal, strace equal after pid/fd/ptr/seqno normalisation, transcripts semantically equal)
-[21:18:01] PASS exit 1: synthetic: ref vs changed (stdout line, extra ioctl, rpmsg payload byte)
-[21:18:01] PASS exit 0: synthetic: --strict is accepted, --out writes the report
-[21:18:02] PASS exit 0: synthetic: ref vs batch (one rx-refill vq0 kick + kick word 0x1 more: coalescing, O-2): PASS, delta listed as info
-[21:18:02] PASS exit 1: synthetic: ref vs batch with --exact-counts (tdiff without --batch-tolerance): FAIL
-[21:18:02] PASS exit 1: synthetic: ref vs kick0 (the only vq0 kick + kick word missing): never tolerated, FAIL
-[21:18:03] PASS exit 1: synthetic: ref vs msgkick (one vq1 kick + kick word 0x2 missing: per message, exact): FAIL
-[21:18:03] PASS exit 2: missing run directory
-[21:18:03] PASS exit 2: no transcript and no userspace output: INCOMPLETE
-[21:18:03] SKIP real: m0 scenario vs its rerun (mainline kernel, no modules)
-[21:18:03] PASS exit 1: real: stock-kernel scenario (a) vs mainline without modules (m0)
-[21:18:04] PASS exit 1: real: ABI tests stock stack vs no modules
-[21:18:04] PASS exit 0: real: bring-up serial logs (PAYLOAD section + transcript from the [bringup] line), P1-0 baseline vs rerun
+detail: qemu/test/run-all.sh: 16/16 PASS (2147 checks) -> logs/final-qtest-summary.log
+[22:02:58] PASS exit 0: synthetic: ref vs same (stdout equal, strace equal after pid/fd/ptr/seqno normalisation, transcripts semantically equal)
+[22:02:59] PASS exit 1: synthetic: ref vs changed (stdout line, extra ioctl, rpmsg payload byte)
+[22:02:59] PASS exit 0: synthetic: --strict is accepted, --out writes the report
+[22:03:00] PASS exit 0: synthetic: ref vs batch (one rx-refill vq0 kick + kick word 0x1 more: coalescing, O-2): PASS, delta listed as info
+[22:03:01] PASS exit 1: synthetic: ref vs batch with --exact-counts (tdiff without --batch-tolerance): FAIL
+[22:03:01] PASS exit 1: synthetic: ref vs kick0 (the only vq0 kick + kick word missing): never tolerated, FAIL
+[22:03:02] PASS exit 1: synthetic: ref vs msgkick (one vq1 kick + kick word 0x2 missing: per message, exact): FAIL
+[22:03:02] PASS exit 2: missing run directory
+[22:03:03] PASS exit 2: no transcript and no userspace output: INCOMPLETE
+[22:03:03] SKIP real: m0 scenario vs its rerun (mainline kernel, no modules)
+[22:03:04] PASS exit 1: real: stock-kernel scenario (a) vs mainline without modules (m0)
+[22:03:04] PASS exit 1: real: ABI tests stock stack vs no modules
+[22:03:05] PASS exit 0: real: bring-up serial logs (PAYLOAD section + transcript from the [bringup] line), P1-0 baseline vs rerun
 # verdict: PASS
 detail: compare.sh tests (run-compare.sh): 12 cases PASS, 0 FAIL, 1 SKIP, verdict: PASS

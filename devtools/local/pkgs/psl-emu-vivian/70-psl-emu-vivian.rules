@@ -1,0 +1,4 @@
+# psl-emu-vivian（只用于模拟器）：协处理器设备节点给 psl 用户读写，Monado 以 psl 用户运行。
+KERNEL=="lq", SUBSYSTEM=="misc", GROUP="psl", MODE="0660"
+KERNEL=="literpc*", GROUP="psl", MODE="0660"
+KERNEL=="copro_*", GROUP="psl", MODE="0660"

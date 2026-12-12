@@ -215,6 +215,8 @@ stock/bringup/run-stock.sh --icount --sensor …       # 只要模块：默认 1
 
 ## 7. 模型版本
 
+> B10 注（2026-12-11）：位姿生产者又加了两个属性 `pose-confidence`（UINT8，默认 3）与 `pose-basis`（`raw` 默认 / `app`），都给"保持现状"的默认值，模型因此重新冻结为 `build_id=b10-…`；行为、证据与给 devtools 的用法见 `docs/b10-devtools-qemu.md` §2，规格见 `docs/device-spec.md` §13.5。本节下文记的是 B8 当时的冻结。
+
 `qemu/MODEL_VERSION` 由 `MODEL_BUILD_TAG=b8 qemu/test/p3/model-version.sh --write` 重写：overlay 38 个文件；哈希见该文件（`overlay_tree_sha256`、`qemu_binary_sha256`）。上一版（P3 冻结）：overlay `ea10d38f…`、二进制 `dbf349d4…`。`out/p3/a/*/qemu.txt` 与 `model.txt` 记的仍是旧二进制——P3 的运行目录没有重跑（只做了 §6 的对比后恢复原状）。
 
 ---

@@ -159,7 +159,7 @@ ok: abi-list rc=0
   out| 1..39
   out| # info: abi-tests kernel=6.12.76-linuxkit stack=none traps=off disruptive=0 exhaustive=0
   out| # info: stall_ctl=- lq_state_ctl=-
-  out| # info: prerequisites after 1024 ms: literpc=MISSING litequeue=MISSING sim_ctl=MISSING TestQueue=MISSING
+  out| # info: prerequisites after 1021 ms: literpc=MISSING litequeue=MISSING sim_ctl=MISSING TestQueue=MISSING
   out| # info:   literpc: /sys/class/literpc/literpc_ctrl*/device/name not present after 1 s (no rpmsg_chrdev:A55 channel bound)
   out| # info:   litequeue: /dev/lq not present after 1 s
   out| # info:   sim_ctl: no LiteRPC
@@ -217,7 +217,7 @@ ok: sensor-abi-list rc=0
   out| ok 4 - s02 single-type: 50 events of type 1 byte for byte [4.4#2 4.3] # SKIP prereq: sensor device nodes missing (n01)
   out| ok 5 - s03 three-nodes: types 1,2,3,10 / 6 / 7 routed to their rings in order [4.4#3 2.9] # SKIP prereq: sensor device nodes missing (n01)
   out| ok 6 - s04 als: ring parameters ioctl, 4992-byte events, counters continue across opens [4.4#4 2.8] # SKIP prereq: /dev/copro_als missing (n02)
-  err| sensor-abi: prerequisites after 1020 ms: nodes=0 als=0 literpc=0 sim_ctl=0 (0x0) hooks=0: no LiteRPC control device
+  err| sensor-abi: prerequisites after 1036 ms: nodes=0 als=0 literpc=0 sim_ctl=0 (0x0) hooks=0: no LiteRPC control device
 ok: sensor-abi-nodev rc=1
 ok: sensor-abi-nodev: exactly n01 and n02 fail, the rest skip
 --- sensor-abi-usage: rc=2 (expected 2): /stageb/out/userspace/bin/sensor-abi --bogus

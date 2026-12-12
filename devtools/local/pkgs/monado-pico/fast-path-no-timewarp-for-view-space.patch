@@ -1,0 +1,18 @@
+--- a/src/xrt/compositor/util/comp_render_gfx.c	2026-12-11 15:50:21
++++ b/src/xrt/compositor/util/comp_render_gfx.c	2026-12-11 15:50:21
+@@ -659,10 +659,14 @@
+ 		    clamp_to_border_black, // src_sampler
+ 		    src_image_view);       // src_image_view
+ 	}
++
++	// A projection layer in view space is head locked: it must not be reprojected with the
++	// head pose (the layer-squashing route already treats view space layers this way).
++	const bool do_timewarp = d->do_timewarp && !is_layer_view_space(data);
+ 
+ 	crg_distortion_common( //
+ 	    render,            //
+-	    d->do_timewarp,    //
++	    do_timewarp,       //
+ 	    &md,               //
+ 	    d);                //
+ }

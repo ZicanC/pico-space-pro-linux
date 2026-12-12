@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""假的 fastboot：只操作模拟设备目录（环境变量 PSL_SIMDEV），永远不和真机通信。
+
+命令行是真 fastboot 的一个子集（devices / getvar / flash / fetch / reboot /
+create- / delete- / resize-logical-partition），输出格式和失败信息尽量与真的 fastboot + ABL + fastbootd
+一致；其它命令（erase、format、flashing、oem、set_active、-w …）一律拒绝并记进 command.log。
+实现在 psl/simdev.py 的 fastboot_main()；用 `psl simdev create` 建模拟设备。标准库，Python 3.9+。
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+
+from psl import simdev  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(simdev.fastboot_main())

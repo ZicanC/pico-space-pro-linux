@@ -1,6 +1,7 @@
 """psl copro …：在目标上运行 copro-cli（pico-copro 的命令行工具；local：依赖逆向得来的协议）。
 
-- 模拟器（/etc/psl/emulator 存在且装了 psl-copro-sim）：经 psl-copro-env 接到 copro-sim（LD_PRELOAD 垫片）。
+- 模拟器的 copro-sim 后端（/etc/psl/emulator 的内容是 copro-sim，装了 psl-copro-sim）：经 psl-copro-env 接到
+  copro-sim（LD_PRELOAD 垫片）。带设备模型的后端有真正的设备节点，与真机一样直接跑。
 - 其它目标：sudo copro-cli（设备节点需要 root）。只有已知只读的子命令（domains、lookup、lq-info、help、
   pose --no-start）可以直接跑；其余一律视为会向协处理器下发命令（imu、pose、track-cmd 以及将来新增的命令），
   在非模拟器目标上要求 --allow-write（默认拒绝），与 pico-copro README 的“真机测试顺序”一致。
@@ -54,7 +55,8 @@ def misplaced_options(cli_args) -> Tuple[List[str], List[str]]:
 def remote_cmd(cli_args) -> str:
     # 不用 exec、最后 exit $?：copro-cli 被信号结束时退出码是 128+信号（否则 ssh 只能报 255，像连接失败）
     a = " ".join(shlex.quote(x) for x in cli_args)
-    return ("if [ -e /etc/psl/emulator ] && command -v psl-copro-env >/dev/null 2>&1; then "
+    # 只有后端标记是 copro-sim 的模拟器走垫片；其它（真机，或模拟器里带设备模型的后端）有真正的设备节点
+    return ("if grep -qx copro-sim /etc/psl/emulator 2>/dev/null && command -v psl-copro-env >/dev/null 2>&1; then "
             "psl-copro-env copro-cli %s; "
             "elif command -v copro-cli >/dev/null 2>&1; then sudo copro-cli %s; "
             "else echo '目标上没有 copro-cli：psl pkg install pico-copro' >&2; exit 127; fi; exit $?" % (a, a))

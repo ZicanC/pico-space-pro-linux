@@ -1,39 +1,42 @@
-[15:40:27] 在 debian:bookworm 容器里校验 GPG 签名和 md5
+[23:57:29] 在 debian:bookworm 容器里校验 GPG 签名和 md5
 debconf: delaying package configuration, since apt-utils is not installed
-[15:40:54] tarball sha256 = 42a4eeaa038994ffd31fa173256ef2f0ef511358eeb41b9ea1f8626391b9b319
-[15:40:54] 宿主镜像: psl-alarm-host:42a4eeaa0389
-[mkrootfs 15:40:54] 初始化宿主 pacman 密钥环
-[mkrootfs 15:40:55] 校验锁定的同步数据库
-[mkrootfs 15:40:55] 校验缓存中的包（缺失的按精确文件名从镜像站补下载）
-[mkrootfs 15:40:55] 安装 177 个锁定的包到 /build/root
-[mkrootfs 15:41:04] 核对已安装集合与锁文件一致
-[mkrootfs 15:41:04] SOURCE_DATE_EPOCH=1796926872 (2026-12-10)
-[mkrootfs 15:41:04] 应用 overlay 与系统配置
-[mkrootfs 15:41:06] 清理与规范化（为了可复现）
-[mkrootfs 15:41:06] 生成清单
+[23:57:39] tarball sha256 = 42a4eeaa038994ffd31fa173256ef2f0ef511358eeb41b9ea1f8626391b9b319
+[23:57:39] 宿主镜像: psl-alarm-host:42a4eeaa0389
+[mkrootfs 23:57:40] 初始化宿主 pacman 密钥环
+[mkrootfs 23:57:40] 校验锁定的同步数据库
+[mkrootfs 23:57:40] 校验缓存中的包（缺失的按精确文件名从镜像站补下载）
+[mkrootfs 23:57:41] 安装 253 个锁定的包到 /build/root
+[mkrootfs 23:58:03] 安装 5 个本地包（android-headers libhybris psl-hybris monado-pico psl-compositor）
+[mkrootfs 23:58:03] 核对已安装集合与锁文件一致
+[mkrootfs 23:58:03] SOURCE_DATE_EPOCH=1796927701 (2026-12-10)
+[mkrootfs 23:58:03] 应用 overlay 与系统配置
+[mkrootfs 23:58:05] 清理与规范化（为了可复现）
+[mkrootfs 23:58:06] 生成清单
 warning: database file for 'core' does not exist (use '-Sy' to download)
 warning: database file for 'extra' does not exist (use '-Sy' to download)
 warning: database file for 'alarm' does not exist (use '-Sy' to download)
 warning: database file for 'core' does not exist (use '-Sy' to download)
 warning: database file for 'extra' does not exist (use '-Sy' to download)
 warning: database file for 'alarm' does not exist (use '-Sy' to download)
-[mkrootfs 15:41:07] mkfs.ext4 -d（固定 UUID / hash_seed / 时间）
-[mkrootfs 15:41:13] mkfs.erofs + dm-verity 哈希树（只读根 / A/B 槽镜像；用新 rootfs 自己的 erofs-utils 和 veritysetup，在 chroot 里运行）
+[mkrootfs 23:58:08] mkfs.ext4 -d（固定 UUID / hash_seed / 时间）
+[mkrootfs 23:59:10] mkfs.erofs + dm-verity 哈希树（只读根 / A/B 槽镜像；用新 rootfs 自己的 erofs-utils 和 veritysetup，在 chroot 里运行）
 warning: database file for 'core' does not exist (use '-Sy' to download)
 warning: database file for 'extra' does not exist (use '-Sy' to download)
 warning: database file for 'alarm' does not exist (use '-Sy' to download)
-[mkrootfs 15:41:18] 发布到 /out（原子替换；内容没变的文件不动）
-[mkrootfs 15:41:22] 完成
-fcb04589831ff9cf2309deb537b3e86a86c6953886f5369afd3c71230ad84712  psl-rootfs-aarch64.ext4
-e03785bbbc92012f9e04dcb7b06a071a36e33b2390b9b9034c2ebf0b3cbc0e90  psl-rootfs-aarch64.erofs
-73a77ad82fc3bda3fe8ae97c6fbcf1eb9359605526397b185529268f216419e7  packages.manifest
-built_at=2026-12-11T15:41:18Z
-source_date_epoch=1796926872
+[mkrootfs 23:59:30] 发布到 /out（原子替换；内容没变的文件不动）
+[mkrootfs 23:59:38] 完成
+78a4cca7b9fea4f38cd2c59ac45fa6ea4f2a02b81e95693c0bdf47770b8bddcd  psl-rootfs-aarch64.ext4
+d0a307f4efb730f63b6ed852e8f2f7b7765581a0cf00b6c3aee9f4cd3c9ea9e4  psl-rootfs-aarch64.erofs
+46e806b2db0a286e498421fa889a6865fb7093b0c4fc8d939b8794ade7270ab3  packages.manifest
+built_at=2026-12-11T23:59:30Z
+source_date_epoch=1796927701
 image_version=0.4.0-20261210 compat=pico-swan-arch-aarch64
-packages=177
-apparent_size=772M
+image_seq=1
+min_initramfs_api=1
+packages=258
+apparent_size=1.2G
 image_size=4G label=pslroot uuid=5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e301
-erofs_size=394649600 erofs_data_size=391553024 label=pslroot-ro uuid=5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e302
-verity_root_hash=14ece7f37139485d137b990d5fa7a0392beae730edf1ca4ee0c8cabfd504d901
+erofs_size=614547456 erofs_data_size=609730560 label=pslroot-ro uuid=5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e302
+verity_root_hash=c5095514870f451d454e231bcd7934c46fffd9b1f5619d78332aa4f87101aeb0
 stock_modules=0 dev_autologin=1
 e2fsprogs=1.47.4-1 (host)

@@ -8,6 +8,7 @@ source "$(dirname "$0")/../env.sh"
 KEY=; [ "${1:-}" = --key ] && { KEY=$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2"); shift 2; }
 OUT="$OUT_DIR/rootfs"
 VER=$(sed -n 's/^image_version=\([^ ]*\).*/\1/p' "$OUT/build-info.txt"); COMPAT=$(sed -n 's/^image_version=.* compat=//p' "$OUT/build-info.txt")
+SEQ=$(sed -n 's/^image_seq=//p' "$OUT/build-info.txt"); API=$(sed -n 's/^min_initramfs_api=//p' "$OUT/build-info.txt")
 [ -n "$VER" ] || die "out/rootfs/build-info.txt 里没有 image_version：先运行 rootfs/build-rootfs.sh"
 DST=${1:-$OUT/psl-update-$VER.tar}; DSTDIR=$(cd "$(dirname "$DST")" && pwd -P)
 HOST_IMG=$("$STAGEA_DIR/rootfs/fetch-bootstrap.sh" 2>/dev/null | tail -1)
@@ -17,7 +18,7 @@ HOST_IMG=$("$STAGEA_DIR/rootfs/fetch-bootstrap.sh" 2>/dev/null | tail -1)
     P=/psl; mkdir -p $P; mount -o loop /tmp/tools.ext4 $P
     for d in rootfs dst; do mkdir -p $P/h/$d; mount --bind /h/$d $P/h/$d; done
     [ -f /h/key.pem ] && { cp /h/key.pem $P/tmp/key.pem; K="--key /tmp/key.pem"; } || K=
-    chroot $P /usr/lib/psl/mkupdate /h/rootfs/psl-rootfs-aarch64.erofs /h/dst/.bundle.new --version "'"$VER"'" --compat "'"$COMPAT"'" $K
+    chroot $P /usr/lib/psl/mkupdate /h/rootfs/psl-rootfs-aarch64.erofs /h/dst/.bundle.new --version "'"$VER"'" --compat "'"$COMPAT"'" --seq "'"${SEQ:-0}"'" --min-initramfs "'"${API:-0}"'" $K
     mv -f /h/dst/.bundle.new "/h/dst/'"$(basename "$DST")"'"
   '
 log "更新包：$DST"

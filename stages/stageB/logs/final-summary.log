@@ -1,17 +1,17 @@
-# run-all.sh step summary 2026-12-11T21:20:43Z force=1
-# stage B run-all summary 2026-12-11T21:20:43Z
-# model: build_id=b6-int-2026-12-11T19:23:54Z qemu_binary_sha256=831d5d9dd9da233354f3a146fcaff704e8c4a1beaf2c8442cad42b40e7f34ee5 
+# run-all.sh step summary 2026-12-11T22:05:44Z force=1
+# stage B run-all summary 2026-12-11T22:05:44Z
+# model: build_id=b10-2026-12-11T21:57:30Z qemu_binary_sha256=3a0b83accf6f9fc0d5d97fb3811e65b1d170945f83a0a0885cfdef19129e375f 
 STEP       RESULT        TIME  LOG                                DETAIL
 image      UP-TO-DATE      0s  logs/final-image.log               psl-stageb-base:1 present (400852c5db80, 2026-12-10T20:48:27)
-inputs     PASS            0s  logs/final-inputs.log              stock extraction + tarballs present: yes; free 36 GiB
-qemu       PASS            2s  logs/final-qemu.log                QEMU 11.1.4, binary 831d5d9dd9da2333 = qemu/MODEL_VERSION (b6-int-2026-12-11T19:23:54Z)
+inputs     PASS            0s  logs/final-inputs.log              stock extraction + tarballs present: yes; free 30 GiB
+qemu       PASS            3s  logs/final-qemu.log                QEMU 11.1.4, binary 3a0b83accf6f9fc0 = qemu/MODEL_VERSION (b10-2026-12-11T21:57:30Z)
 dtb        PASS            1s  logs/final-dtb.log                 virt-copro.dtb regenerated: byte-identical (b6f29fcc53189281);virt-copro-smp1.dtb regenerated: byte-identical (bbe3515bd10e3185);virt-copro-topo2-smp1.dtb regenerated: byte-identical (eba4c5ceb0141d70)
-userspace  PASS           35s  logs/final-userspace.log           userspace + bionic root rebuilt; 5/9 rebuilt binaries byte-identical to the frozen payload (different: bin/copro-cli bin/test_host bin/driver-native-static lib/libpicocopro.so)
-payload    PASS            1s  logs/final-payload.log             snapshot verified (150 manifest lines), payload.sha256 fe18213e549af404
-tests      PASS           33s  logs/final-tests.log               qemu/test/run-all.sh: 15/15 PASS (2134 checks) -> logs/final-qtest-summary.log;compare.sh tests (run-compare.sh): 12 cases PASS, 0 FAIL, 1 SKIP, verdict: PASS
-p0         PASS            9s  logs/final-p0.log                  psl-init: done: modules ok=13 failed=0 payload_rc=0; 5/5 expects OK; verdict=PASS -> logs/final-p0-stock.log
-run-a      PASS          126s  logs/final-run-a.log               9 names x 2 runs: all verdict=PASS; 9/9 deterministic -> logs/final-a-determinism.log;reproduction: 164/164 files identical to the previous run, 0 different, 0 only before, 0 only now -> logs/final-a-reproduction.log
-a-sensor   PASS           24s  logs/final-a-sensor.log            sensor-smoke: [0-9]+ checks, 0 failed; psl-init: done: modules ok=16 failed=0 payload_rc=0; two runs: transcript identical -> logs/final-a-sensor-1.log
+userspace  PASS           21s  logs/final-userspace.log           userspace + bionic root rebuilt; 5/9 rebuilt binaries byte-identical to the frozen payload (different: bin/copro-cli bin/test_host bin/driver-native-static lib/libpicocopro.so)
+payload    PASS            0s  logs/final-payload.log             snapshot verified (150 manifest lines), payload.sha256 fe18213e549af404
+tests      PASS           44s  logs/final-tests.log               qemu/test/run-all.sh: 16/16 PASS (2147 checks) -> logs/final-qtest-summary.log;compare.sh tests (run-compare.sh): 12 cases PASS, 0 FAIL, 1 SKIP, verdict: PASS
+p0         PASS           14s  logs/final-p0.log                  psl-init: done: modules ok=13 failed=0 payload_rc=0; 5/5 expects OK; verdict=PASS -> logs/final-p0-stock.log
+run-a      PASS          129s  logs/final-run-a.log               9 names x 2 runs: all verdict=PASS; 9/9 deterministic -> logs/final-a-determinism.log;reproduction: 146/164 files identical to the previous run, 18 different, 0 only before, 0 only now -> logs/final-a-reproduction.log
+a-sensor   PASS           16s  logs/final-a-sensor.log            sensor-smoke: [0-9]+ checks, 0 failed; psl-init: done: modules ok=16 failed=0 payload_rc=0; two runs: transcript identical -> logs/final-a-sensor-1.log
 
 # P3 matrix (run-all.sh compare) 2026-12-11T20:40:20Z
 # MODEL_VERSION matches (tree 9b980a506f951939cff38c8bef4f1d03212792acf6416c76adaf402daadcbb83, binary 831d5d9dd9da233354f3a146fcaff704e8c4a1beaf2c8442cad42b40e7f34ee5 on psl-stageb-qemu)
@@ -100,8 +100,8 @@ align a (stock, informational): 10 wrong result(s) with small / unaligned kmallo
 overall: PASS (user output 12/12 as expected, semantic 10/12 IDENTICAL, strict 3/12 PASS)
 findings (real differences stock vs mainline): docs/b6-integration.md section 4
 
-config a reproduction: 164/164 files identical to the previous run, 0 different, 0 only before, 0 only now; reproduction verdict: BYTE-IDENTICAL
+config a reproduction: 146/164 files identical to the previous run, 18 different, 0 only before, 0 only now; reproduction verdict: DIFFERS
 
-run time (this invocation): 3 min 51 s
-disk: stageb-qemu 537M (out 241M, logs 149M, cache 135M); host free 43Gi
-docker (stage B): volumes psl-stageb-qemu 363.3MB; image psl-stageb-base:1 1.77GB 
+run time (this invocation): 3 min 48 s
+disk: stageb-qemu 536M (out 244M, logs 145M, cache 135M); host free 30Gi
+docker (stage B): volumes psl-stageb-qemu 363.2MB; psl-stageb-kbuild 1.48GB; image psl-stageb-base:1 1.77GB 

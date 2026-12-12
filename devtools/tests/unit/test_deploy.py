@@ -450,6 +450,9 @@ class TraceTest(_Case):
         tracing = self.dir / "tracing"
         tracing.mkdir()
         self.stub("sudo", "exit 1\n")                               # mount 不了
+        # PATH 只留测试自己的目录：宿主装了 trace-cmd（CI 的 runner 上有）也不影响结果
+        os.symlink(shutil.which("bash") or "/bin/bash", str(self.bin / "bash"))
+        self.path = str(self.bin)
         t = self.target()
         self.assertEqual(t.ssh(deploy.trace_probe_script(str(tracing)), check=False).returncode, deploy.TRACE_NO_TRACEFS)
         (tracing / "events").mkdir()

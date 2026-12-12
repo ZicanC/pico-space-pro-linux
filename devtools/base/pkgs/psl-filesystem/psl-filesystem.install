@@ -1,0 +1,55 @@
+# psl-filesystem 的安装脚本（pacman 在目标根里运行，当前目录是根）。
+# /etc/fstab（filesystem 包）和 /etc/locale.gen（glibc 包）已经有主，这个包不能再拥有它们：PSL 的版本装在
+# /usr/share/psl-filesystem/divert/ 下，由这里换到位。
+#   首次安装：直接覆盖（那两个包的默认内容没有信息量）。
+#   升级：升级前与旧的默认内容相同（= 没改过）就换成新的；改过就保留并提示；文件不在就补上。
+# 只管这两个文件。用户、locale-gen、preset 等是镜像构建步骤的事（base/DESIGN.md §3.1）。
+_div=usr/share/psl-filesystem/divert
+_mark=usr/share/psl-filesystem/.unmodified
+
+# 两个文件内容相同吗（0 相同，1 不同，其它 = 比较本身失败）。目标根里没有 diffutils（cmp 不在 psl-base 的依赖
+# 闭包里），所以用 busybox 的 cmp —— busybox 是这个包的依赖。比较失败时当作“改过”（保留现有内容）并说明原因，
+# 不让“找不到命令”悄悄变成“文件被改过”。
+_same() {
+  local rc
+  if command -v cmp >/dev/null 2>&1; then cmp -s "$1" "$2"; rc=$?
+  else busybox cmp -s "$1" "$2"; rc=$?
+  fi
+  [ "$rc" -le 1 ] || echo "psl-filesystem: 比较 /$2 与默认内容失败（退出码 $rc），按改过处理" >&2
+  return "$rc"
+}
+
+_diverted() {
+  [ -d "$_div" ] || return 0
+  (cd "$_div" && find . -type f | LC_ALL=C sort | sed 's|^\./||')
+}
+
+post_install() {
+  local f
+  for f in $(_diverted); do
+    install -D -m 0644 "$_div/$f" "$f"
+  done
+}
+
+pre_upgrade() {
+  local f
+  rm -rf "$_mark"
+  for f in $(_diverted); do
+    if [ -f "$f" ] && _same "$_div/$f" "$f"; then
+      mkdir -p "$_mark/${f%/*}"
+      : > "$_mark/$f"
+    fi
+  done
+}
+
+post_upgrade() {
+  local f
+  for f in $(_diverted); do
+    if [ ! -e "$f" ] || [ -e "$_mark/$f" ]; then
+      install -D -m 0644 "$_div/$f" "$f"
+    elif ! _same "$_div/$f" "$f"; then
+      echo "psl-filesystem: /$f 被改过，保留现有内容；新的默认内容在 /$_div/$f"
+    fi
+  done
+  rm -rf "$_mark"
+}

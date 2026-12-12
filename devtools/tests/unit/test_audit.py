@@ -36,7 +36,7 @@ PRIVKEY = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----")
 AUTHOR = re.compile(r"^\s*author\s*[:=]|MODULE_AUTHOR\s*\(", re.I | re.M)
 # 家目录：/Users/<名字>（macOS）和 /home/<名字>；客体用户 psl、测试里的假用户 other 和文档里的 <占位> 不算
 HOME_PATH = re.compile(r"/Users/(?!<)[A-Za-z0-9._-]+|/home/(?!psl\b|other\b|<)[A-Za-z0-9._-]+")
-LOCAL_PACKAGES = ("pico-copro", "psl-copro-sim", "monado-pico", "psl-emu-copro")
+LOCAL_PACKAGES = ("pico-copro", "psl-copro-sim", "monado-pico", "psl-emu-copro", "psl-emu-vivian")
 DEP_ARRAY = re.compile(r"^\s*((?:make|check)?depends(?:_[A-Za-z0-9_]+)?)\+?=\(([^)]*)\)", re.M | re.S)
 
 

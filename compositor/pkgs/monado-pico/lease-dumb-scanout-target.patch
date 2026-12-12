@@ -1,0 +1,65 @@
+diff -ruN a/src/xrt/compositor/CMakeLists.txt b/src/xrt/compositor/CMakeLists.txt
+--- a/src/xrt/compositor/CMakeLists.txt	2026-12-11 17:00:15
++++ b/src/xrt/compositor/CMakeLists.txt	2026-12-11 17:00:15
+@@ -263,7 +263,10 @@
+ 				${WL_PROTOS_PKG_DIR}/staging/drm-lease/drm-lease-v1.xml
+ 				)
+ 
+-			target_sources(comp_main PRIVATE main/comp_window_direct_wayland.c)
++			target_sources(
++				comp_main PRIVATE main/comp_window_direct_wayland.c
++						  main/comp_window_direct_wayland_dumb.c
++				)
+ 
+ 			target_link_libraries(comp_main PRIVATE PkgConfig::LIBDRM)
+ 		endif()
+diff -ruN a/src/xrt/compositor/main/comp_compositor.c b/src/xrt/compositor/main/comp_compositor.c
+--- a/src/xrt/compositor/main/comp_compositor.c	2026-12-11 17:00:15
++++ b/src/xrt/compositor/main/comp_compositor.c	2026-12-11 17:00:15
+@@ -755,6 +755,7 @@
+ const struct comp_target_factory *ctfs[] = {
+ #if defined VK_USE_PLATFORM_WAYLAND_KHR && defined XRT_HAVE_WAYLAND_DIRECT
+     &comp_target_factory_direct_wayland,
++    &comp_target_factory_direct_wayland_dumb,
+ #endif
+ #ifdef VK_USE_PLATFORM_WAYLAND_KHR
+     &comp_target_factory_wayland,
+diff -ruN a/src/xrt/compositor/main/comp_settings.c b/src/xrt/compositor/main/comp_settings.c
+--- a/src/xrt/compositor/main/comp_settings.c	2026-12-11 17:00:15
++++ b/src/xrt/compositor/main/comp_settings.c	2026-12-11 17:00:15
+@@ -21,6 +21,7 @@
+ DEBUG_GET_ONCE_BOOL_OPTION(print_modes, "XRT_COMPOSITOR_PRINT_MODES", false)
+ DEBUG_GET_ONCE_BOOL_OPTION(force_randr, "XRT_COMPOSITOR_FORCE_RANDR", false)
+ DEBUG_GET_ONCE_BOOL_OPTION(force_wayland_direct, "XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT", false)
++DEBUG_GET_ONCE_BOOL_OPTION(force_wayland_direct_dumb, "XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT_DUMB", false)
+ DEBUG_GET_ONCE_BOOL_OPTION(force_nvidia, "XRT_COMPOSITOR_FORCE_NVIDIA", false)
+ DEBUG_GET_ONCE_OPTION(nvidia_display, "XRT_COMPOSITOR_FORCE_NVIDIA_DISPLAY", NULL)
+ DEBUG_GET_ONCE_NUM_OPTION(vk_display, "XRT_COMPOSITOR_FORCE_VK_DISPLAY", -1)
+@@ -151,6 +152,10 @@
+ 
+ 	if (debug_get_bool_option_force_wayland_direct()) {
+ 		s->target_identifier = "direct_wayland";
++	}
++
++	if (debug_get_bool_option_force_wayland_direct_dumb()) {
++		s->target_identifier = "direct_wayland_dumb";
+ 	}
+ 
+ 	if (debug_get_bool_option_force_xcb()) {
+diff -ruN a/src/xrt/compositor/main/comp_window.h b/src/xrt/compositor/main/comp_window.h
+--- a/src/xrt/compositor/main/comp_window.h	2026-12-11 17:00:15
++++ b/src/xrt/compositor/main/comp_window.h	2026-12-11 17:00:15
+@@ -72,6 +72,13 @@
+ 
+ extern const struct comp_target_factory comp_target_factory_direct_wayland;
+ 
++/*!
++ * Wayland DRM lease scanned out through KMS dumb buffers, for Vulkan drivers without VK_KHR_display.
++ *
++ * @ingroup comp
++ */
++extern const struct comp_target_factory comp_target_factory_direct_wayland_dumb;
++
+ #endif // VK_USE_PLATFORM_WAYLAND_KHR
+ 
+ #ifdef VK_USE_PLATFORM_XLIB_XRANDR_EXT

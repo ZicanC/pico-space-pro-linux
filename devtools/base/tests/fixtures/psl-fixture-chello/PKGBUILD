@@ -1,0 +1,26 @@
+# psl-fixture-chello：测试夹具（编译的 aarch64 C 程序）。只用来验证 psl repo 的引擎，不进基础镜像。
+#   - depends 里有本仓库的 psl-fixture-hello：arch 不是 any，所以引擎在构建前把它装进容器；
+#     编译时 #include 它装的头文件，check() 运行它装的脚本
+#   - 带时间、路径的宏都不用；并行度、构建时间不影响结果
+pkgname=psl-fixture-chello
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='PSL repository engine test fixture: compiled package'
+arch=('aarch64')
+license=('MIT')
+depends=('glibc' 'psl-fixture-hello')
+source=('chello.c' 'util.c' 'Makefile')
+sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+build() {
+  make
+}
+
+check() {
+  [ "$(./psl-fixture-chello)" = "hello from psl-fixture (C) 42" ]
+  [ "$(psl-fixture-hello)" = "hello from psl-fixture" ]
+}
+
+package() {
+  install -Dm755 psl-fixture-chello "$pkgdir/usr/bin/psl-fixture-chello"
+}

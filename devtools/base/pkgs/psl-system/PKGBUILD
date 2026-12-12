@@ -1,0 +1,64 @@
+# psl-system：PSL 基础层的系统脚本和它们的单元（base/DESIGN.md §3）。
+#   - /usr/lib/psl/*：zram-swap、mdev-daemon、usb-gadget、wlan-watch、remoteproc-start、thermal-guard(.conf)、
+#     dump-info、create-homedir、gen-unit-overrides、bootstate、README
+#   - /usr/bin/psl-next-boot、psl-factory-reset、psl-calib-backup
+#   - /usr/lib/systemd/system/psl-*.service、psl-hardware.target、pacman-init.service
+#   - /usr/share/libalpm/hooks/20-psl-unit-overrides.hook
+# 内容：构建时从 $PSL_WORK/stageA/rootfs/overlay（只读输入的规范化副本）按 overlay.files 复制；这里不存副本。
+# 安装脚本：生成去掉设备依赖的单元覆盖版本（gen-unit-overrides；以后软件包改动那两个单元时由 hook 重新生成），
+#   卸载时删掉生成的文件。
+# check()：清单与 overlay 相符；脚本语法；清单里的文件引用的 /usr/lib/psl/*、/usr/bin/psl-* 都在这个包里
+#   （或在 _refs_ok 里写明来自哪里）——拆包之后不能留下指向别的包的悬空引用。
+# 构建：psl repo build psl-system
+pkgname=psl-system
+pkgver=0.4.0
+pkgrel=1
+pkgdesc='PICO Space Linux base system scripts and units: zram, mdev, USB gadget, WLAN, remoteproc, thermal guard, boot state'
+arch=('any')
+license=('GPL-2.0-only')
+depends=('psl-filesystem' 'bash' 'busybox' 'kmod' 'wpa_supplicant' 'e2fsprogs' 'util-linux' 'pacman' 'systemd')
+install=psl-system.install
+
+# 清单外允许引用的路径：image-info 由镜像构建步骤生成；pacman 的本地库目录
+_refs_ok=(usr/lib/psl/image-info usr/lib/psl/pacman)
+
+_psl_overlay() {
+  if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/stageA/rootfs/overlay" ]; then
+    echo "需要 PSL_WORK/stageA/rootfs/overlay：用 psl repo build 构建" >&2
+    return 1
+  fi
+  # shellcheck disable=SC1091
+  source "$startdir/overlay-install.sh"
+  _ov=$PSL_WORK/stageA/rootfs/overlay
+}
+
+check() {
+  _psl_overlay
+  psl_overlay_check "$startdir/overlay.files" "$_ov"
+  psl_overlay_check_scripts "$startdir/overlay.files" "$_ov" "${_refs_ok[@]}"
+  bash -n "$startdir/psl-system.install"
+  # 安装脚本在桩根目录里：生成覆盖版本，卸载时只删带标记的
+  (
+    t=$(mktemp -d)
+    trap 'rm -rf "$t"' EXIT
+    mkdir -p "$t/usr/lib/psl" "$t/usr/lib/systemd/system" "$t/etc/systemd/system"
+    install -m 0755 "$_ov/usr/lib/psl/gen-unit-overrides" "$t/usr/lib/psl/gen-unit-overrides"
+    printf '[Unit]\nDescription=x\nBindsTo=dev-%%i.device\nAfter=dev-%%i.device systemd-user-sessions.service\n[Service]\nExecStart=/bin/true\n' \
+      > "$t/usr/lib/systemd/system/serial-getty@.service"
+    printf '[Unit]\nDescription=user file\n' > "$t/etc/systemd/system/wpa_supplicant-nl80211@.service"
+    cd "$t"
+    # shellcheck disable=SC1091
+    source "$startdir/psl-system.install"
+    _root=$t post_install
+    grep -q '^# psl-gen-unit-overrides' etc/systemd/system/serial-getty@.service
+    if grep -q '\.device' etc/systemd/system/serial-getty@.service; then exit 1; fi
+    _root=$t pre_remove
+    [ ! -e etc/systemd/system/serial-getty@.service ]
+    [ -e etc/systemd/system/wpa_supplicant-nl80211@.service ]     # 不带标记的（用户自己的）不动
+  )
+}
+
+package() {
+  _psl_overlay
+  psl_overlay_install "$startdir/overlay.files" "$_ov" "$pkgdir" usr/share/psl-system/divert
+}

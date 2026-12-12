@@ -1,13 +1,13 @@
-# 由 psl sdk build --relock 于 2026-12-10T23:52:04Z 生成。不要手改。
+# 由 psl sdk build --relock 于 2026-12-11T23:59:30Z 生成。不要手改。
 # 镜像站: http://mirror.archlinuxarm.org/$arch/$repo
 #db core 9588d13806f89ed2d1a4b987161c300cf3250fa9c877b711dcbe5ff37298ab4c
 #db extra 27fc50c3afd6c38f45acb3837eb69d611611af345e4c47940baad3e47b8c8779
 #db alarm 3f5d22d32b99b1077c4197c4e8f0106668e2df511c7bf6f8d78a1f81eed9c14a
-#rootfs-packages 64d7a9ba28634303e69539b5a76c6063198d32cb0cd559896cde762aba582149
+#rootfs-packages 3b08e528ed12f32225760bedda1d2da9fac33ffb6505aa4fab5c63c8e454767a
 #toplevel c16b9bd9704b4d9933937bfc7ab3c3104f5ca438a8530d3de5bb8e214a4e9eea base-devel cmake ninja meson git python gdb openxr vulkan-headers vulkan-icd-loader glslang eigen pkgconf
 # #rootfs-packages = stageA rootfs 包集合的哈希：packages.manifest 的 "名字 版本" 行按字节序排序、每行以换行结尾后的 sha256
 #   （= grep -v '^#' packages.manifest | awk 'NF {print $1" "$2}' | LC_ALL=C sort | sha256sum）。包集合不变时 stageA 重建 rootfs 不影响本锁。
-# 顶层包（sdk/packages.txt）的依赖闭包减去 rootfs 已有的 177 个包（stageA/out/rootfs/packages.manifest）
+# 顶层包（sdk/packages.txt）的依赖闭包减去 rootfs 已有的 258 个包（stageA/out/rootfs/packages.manifest）
 # repo name version filename sha256
 core autoconf 2.73-1 autoconf-2.73-1-any.pkg.tar.xz c8acb38a598cff1d5c9c835d3cbdf15c899e9c3491d6bb5b82848142f12775f4
 core automake 1.20-1 automake-1.20-1-any.pkg.tar.xz a0cdfb48a5dab95d75af658423d2fc365c04321204455c3c149443cc74f36d15
@@ -19,7 +19,6 @@ extra cpio 2.15-3 cpio-2.15-3-aarch64.pkg.tar.xz 596b6371550dce4a855b5c14396d291
 extra cppdap 1.58.0-3 cppdap-1.58.0-3-aarch64.pkg.tar.xz daf4c7990af45016ffa92b9af8f995dd816ef9755e181dc634a6aab15452cdab
 core db5.3 5.3.28-7 db5.3-5.3.28-7-aarch64.pkg.tar.xz 0a787f952c0f7dd1493db437ab0dc3ffda6053cb6affa4ebf91caff185e586b4
 core debugedit 5.4-1 debugedit-5.4-1-aarch64.pkg.tar.xz fb12458915bd3e7601603342c64cd247bdab5a1404d5afba4028d9f175cef2b0
-extra default-cursors 3-1 default-cursors-3-1-any.pkg.tar.xz 19a87290af8829271e9670576096b08b9262d8fac1e3deb4167d7cd3d3ae1830
 core diffutils 3.12-2 diffutils-3.12-2-aarch64.pkg.tar.xz 9ad7b66fac2b6094f14d924476fa4efadf81536efde06b29ef5a3e5737e22924
 extra eigen 5.0.1-2 eigen-5.0.1-2-aarch64.pkg.tar.xz 35132be74f4f4ed3b20f3de0be995e327dfffc70fabf0b78e0ccd2cd34f45d18
 core elfutils 0.197-1 elfutils-0.197-1-aarch64.pkg.tar.xz dd2b30b9047f37aa3059c5c314681d00888cc3b31320a4f530b1f13bc7a4f24d
@@ -34,33 +33,16 @@ extra glslang 1:1.4.363.0-1 glslang-1:1.4.363.0-1-aarch64.pkg.tar.xz fac61677cf9
 core groff 1.24.2-1 groff-1.24.2-1-aarch64.pkg.tar.xz a68225c6b46bb72f80e2bf7349588042785fabf32b1c9f60e8e59919085a762c
 core guile 3.0.12-1 guile-3.0.12-1-aarch64.pkg.tar.xz 7230d6a893b7222098a919dc2f5ef1b36c1f9a476e68049cb2f3f33ca0118a0a
 extra hicolor-icon-theme 0.18-1 hicolor-icon-theme-0.18-1-any.pkg.tar.xz cdba2a3dba1dc73a10a1e2a4ac0da06deafa92ac243d81e127a1fcdafbe4a588
-extra jsoncpp 1.9.8-1 jsoncpp-1.9.8-1-aarch64.pkg.tar.xz d013ab87d21e0cbcf284772523f08c373d14c0a50ad708bdd28e5f727a684395
-extra libdrm 2.4.134-1 libdrm-2.4.134-1-aarch64.pkg.tar.xz d4173d7adc60d32d389e44e976447962c31bc23ff9a2153539bd8ad766e307b8
-extra libglvnd 1.7.0-3 libglvnd-1.7.0-3-aarch64.pkg.tar.xz 5a163e41583346b55f25de580e10c2edb31f5c8662667531d0e476b7b1336338
 core libisl 0.28-1 libisl-0.28-1-aarch64.pkg.tar.xz 09fbdc36a162be970ca6a2bdf95e778b998eeaacfc1655a8d73ae262ad1f9298
 core libmpc 1.4.1-1 libmpc-1.4.1-1-aarch64.pkg.tar.xz 91c23ad752247d9784bbd2c3da96f379efd6360a5a88c2316d458bb2ecda093c
-extra libpciaccess 0.19-1 libpciaccess-0.19-1-aarch64.pkg.tar.xz d490a86384c25a9258e7eec84f5eaceca072e6ca45c37972e12f6e8a3da3766d
 core libtool 2.6.0+r23+gb08cb0a0-1 libtool-2.6.0+r23+gb08cb0a0-1-aarch64.pkg.tar.xz 064e9d5e1dcd6840943e87964ea233694e9911d281e1747b6c7f885199dcaa86
 extra libuv 1.53.0-1 libuv-1.53.0-1-aarch64.pkg.tar.xz 66febf7c732337930f624bb69b1975b46041353c74d8a23820163a3209689180
-extra libx11 1.8.14-1 libx11-1.8.14-1-aarch64.pkg.tar.xz 0cdaa6fafbcfddc005d6e30ae1f0a00d1692879f05cc12eb4f002d86a15f6e29
-extra libxau 1.0.12-1 libxau-1.0.12-1-aarch64.pkg.tar.xz f9abaead8ca4f0d4f9a6e181c3fcad8f96ddb9cf1d75d1d82a81c0ca8ad08a50
-extra libxcb 1.17.0-1 libxcb-1.17.0-1-aarch64.pkg.tar.xz 329a41249a09b4bb7f9b5f9694c1848c971188243cc1c0a479df4227800214c0
-extra libxdmcp 1.1.5-2 libxdmcp-1.1.5-2-aarch64.pkg.tar.xz aaf3575b4139a0ee675cbc15c03324d09892ded2188ac7cc326a8b36ef308496
-extra libxext 1.3.7-1 libxext-1.3.7-1-aarch64.pkg.tar.xz bff987768ac6bb9ed809d49f3c171c93ccf0c7264c59ec7b0940e844ba4e53ac
-extra libxrandr 1.5.5-1 libxrandr-1.5.5-1-aarch64.pkg.tar.xz 50ced1a5945e325ef28fd4a5f9ee3e45e49f538841271f49326916576213a5f3
-extra libxrender 0.9.13-1 libxrender-0.9.13-1-aarch64.pkg.tar.xz 33d2d130a4a304ecdaae5be07b2500f7d8cc531b82fa97e4e351e1700e794ceb
-extra libxshmfence 1.3.3-1 libxshmfence-1.3.3-1-aarch64.pkg.tar.xz d137d6cc13a75284267cd56beabfde6094fb1a4f8fb373af555c2e47c0e6b636
-extra libxxf86vm 1.1.7-1 libxxf86vm-1.1.7-1-aarch64.pkg.tar.xz 9c07efd6fe6040a7e2d19af307c74d5f2235b6313e74710a29ecedb56f9a6ded
-extra llvm-libs 23.1.5-1.2 llvm-libs-23.1.5-1.2-aarch64.pkg.tar.xz 73e5798472f43ca7e0871403e0b0ff07dd53f2a97061e5e9f1902dbde40c11e3
-extra lm_sensors 1:3.6.2-1 lm_sensors-1:3.6.2-1-aarch64.pkg.tar.xz dc855daccb5fe4a7f89702db47bd3c53b3047dee8de92df2de975fe130985eb5
 core m4 1.4.21-2 m4-1.4.21-2-aarch64.pkg.tar.xz 9bb3f7d0c943311c4e0423e4b723a7f4d62b1bd1b955e4b2b95c83fb01434028
 core make 4.4.1-3 make-4.4.1-3-aarch64.pkg.tar.xz c5c8b56bfbacd875d72823f10c910747714730c4180994d94a176c89ecea1e06
-extra mesa 1:26.3.1-3 mesa-1:26.3.1-3-aarch64.pkg.tar.xz 1aac151ff03544a0515a1d6d82a2c4bbab9c0371336ed26496ed46612d1d0c8c
 extra meson 1.12.1-2 meson-1.12.1-2-any.pkg.tar.xz 8b5f5b2168be053485f512debbb935f189c4b19f9a79d0e201fc91ccb5d15492
 core mpdecimal 4.0.1-3 mpdecimal-4.0.1-3-aarch64.pkg.tar.xz 388611eba7f9b0dddcc03adb4f28bcb8fd2c42fbd8c930ca6b9b0f9e4ece0f1e
 extra ninja 1.13.2-3 ninja-1.13.2-3-aarch64.pkg.tar.xz 4455a6c92fb38e8d5d0172176bb19d9ee6e9f2c6acae9aced5d65752fdd47290
 core openssl-3 3.5.10-1 openssl-3-3.5.10-1-aarch64.pkg.tar.xz 9bf4cda0e87134f81ad7370661a9b7e2cb6131fb4cc6c9395da7d18e352ff51d
-extra openxr 1.1.60-2 openxr-1.1.60-2-aarch64.pkg.tar.xz f24f011af149b6cacfb0cb7d798b01fafbade92156830766d01eb54ed2867846
 core patch 2.8.1-1 patch-2.8.1-1-aarch64.pkg.tar.xz 7f4463475dec756cab93cdfc678eb612177ea1ffa734d74585aa5b6cc4f4dde9
 core perl 5.44.0-1 perl-5.44.0-1-aarch64.pkg.tar.xz 9b2156550793a373a7a288edc9143d20918bfc0503c78060ef6677926f04f4e2
 extra perl-error 0.17031-1 perl-error-0.17031-1-any.pkg.tar.xz 1856ee056768c3c7b1e7761cbd597b3478bde75f4bd2229990d48404eeb64237
@@ -71,11 +53,6 @@ core python 3.14.10-1 python-3.14.10-1-aarch64.pkg.tar.xz 4bb8ee4728ff1a4fb1e40e
 extra python-tqdm 4.70.1-1 python-tqdm-4.70.1-1-any.pkg.tar.xz f6750e3196441ba6df0f5610bda66b59cf53110c8c28e3347149e71e473b6f27
 extra rhash 1.4.6-1 rhash-1.4.6-1-aarch64.pkg.tar.xz ceaaa210a8a222d724971709e928b9a0c1cbb3d7838c94ec8719b14a37280260
 extra source-highlight 3.1.9-19 source-highlight-3.1.9-19-aarch64.pkg.tar.xz a57c75341cead24523eb282a4ba8e739e0a560fdd49325fe5025504f28b42b4d
-extra spirv-tools 1:1.4.363.0-1 spirv-tools-1:1.4.363.0-1-aarch64.pkg.tar.xz d282448db01407a880b50ba5cc03b86bb1e36bf7d5b90ef7d0ab54644aecacfb
 core texinfo 7.3-3 texinfo-7.3-3-aarch64.pkg.tar.xz 765e7608fd3a15f60f1ed76063bf14b71301073a68c094312f849790fa635791
 extra vulkan-headers 1:1.4.363.0-1 vulkan-headers-1:1.4.363.0-1-any.pkg.tar.xz ed90fb67e0e2c49f9871f5f2d7d62f9e41b58e058481400bf8da580225cde88f
-extra vulkan-icd-loader 1.4.363.0-1 vulkan-icd-loader-1.4.363.0-1-aarch64.pkg.tar.xz aac2d10b977d9a0e7f7e45a4dd0799aa0256f6df2a32baf8231cd027b342e993
-extra wayland 1.26.0-1 wayland-1.26.0-1-aarch64.pkg.tar.xz 9382b38f97ee3841597f89aa6ca1fceea3d968ae759151eaab9c4b5373d1ce72
-extra xcb-proto 1.17.0-4 xcb-proto-1.17.0-4-any.pkg.tar.xz c494c60bbb63fe42cd68a37710d389818611775fd74dcb228d901003958aa8ee
-extra xorgproto 2026.1-1 xorgproto-2026.1-1-any.pkg.tar.xz 8869e139c5f9fd2df006a01f45ec4d2173ef2f7f8e03d54bfcda9ab38370ae81
 extra zlib-ng 2.3.3-1 zlib-ng-2.3.3-1-aarch64.pkg.tar.xz 1ee3a19d58b27a1f63d455177be5301ca474ed20d3699ffc7f0a4f987852e930

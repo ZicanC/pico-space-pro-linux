@@ -55,7 +55,7 @@
   "qemu_binary": "/opt/vivian-qemu/bin/qemu-system-aarch64",
   "qemu_args": [
     "-device",
-    "vivian-ep,pose-producer=on,slam-rate-hz=100,sensor-run=timer,pose-confidence=1,transcript={state}/vivian.transcript"
+    "vivian-ep,pose-producer=on,slam-rate-hz=100,sensor-run=timer,pose-confidence=1,pose-basis=app,transcript={state}/vivian.transcript"
   ],
 
   "kernel": "stageb-qemu/out/kernel/emu/Image",
@@ -70,7 +70,6 @@
 
   "monado_env": {
     "PICO_SWAN_SOURCE": "device",
-    "PICO_SWAN_BASIS": "raw",
     "XRT_COMPOSITOR_NULL": "1",
     "XRT_NO_STDIN": "1"
   },
@@ -94,9 +93,9 @@
 |---|---|---|
 | `available` | 先留 `false`，§7 的 1–6 项做完再翻 `true`（现在是 `false`，`devtools/local/emu/backends/vivian-qemu.json:3`） | 【确认】 |
 | `guest_marker` | 必须恰好是 `vivian-qemu`：客体包按 `/etc/psl/emulator` 的内容选环境文件，而 `vivian-qemu.env` 已经存在（`devtools/local/pkgs/psl-emu-copro/vivian-qemu.env:1-5`、`PKGBUILD:31`） | 【确认】 |
-| `qemu_image` | **新镜像，还不存在**。psl 对非默认镜像只检查存在性，不会替你构建（`devtools/psl/emu.py:1107-1108`："应由提供这个后端的会话构建"）。镜像里必须有 bash、socat 和 `qemu_binary`（`devtools/emu/backends/README.md:16`；socat 用于 HMP，`devtools/psl/emu.py:1125-1128`）。`qemu-img` 和 `lz4` 不必有：它们总在默认镜像里跑（`devtools/psl/emu.py:1116`、`:938`、`:1359`） | 【待定】 |
+| `qemu_image` | **B10 已建**：`psl-emu-vivian-qemu:1`（`docs/b10-devtools-qemu.md`）；此前。psl 对非默认镜像只检查存在性，不会替你构建（`devtools/psl/emu.py:1107-1108`："应由提供这个后端的会话构建"）。镜像里必须有 bash、socat 和 `qemu_binary`（`devtools/emu/backends/README.md:16`；socat 用于 HMP，`devtools/psl/emu.py:1125-1128`）。`qemu-img` 和 `lz4` 不必有：它们总在默认镜像里跑（`devtools/psl/emu.py:1116`、`:938`、`:1359`） | 【待定】 |
 | `qemu_binary` | 镜像里 QEMU 的绝对路径（`qemu_binary` 为 null 时是 `qemu-system-aarch64`，`devtools/psl/emu.py:100`） | 【待定，随镜像】 |
-| `qemu_args` | 追加在 psl 拼好的参数之后，支持 `{state}`（容器内 `/emu`）与 `{name}` 占位符（`devtools/psl/emu.py:1058-1059`）。`-device vivian-ep` 不写 `bus=`/`addr=`：详见 §2.3 的撞槽问题。`pose-confidence=1` 是**建议阶段 B 新增的属性**（§5.3），不新增就不能写 | 部分【待定】 |
+| `qemu_args` | 追加在 psl 拼好的参数之后，支持 `{state}`（容器内 `/emu`）与 `{name}` 占位符（`devtools/psl/emu.py:1058-1059`）。`-device vivian-ep` 不写 `bus=`/`addr=`：详见 §2.3 的撞槽问题。`pose-confidence=1` 与 `pose-basis=app` 是阶段 B10 新增的属性（§5.3、§5.4），现在可以写 | 部分【待定】 |
 | `kernel` | 绝对路径或相对 `WORK`（`devtools/emu/backends/README.md:19`，解析见 `devtools/psl/emu.py:415-417`）。必须是新变体 `emu`：`base` 跑不起 devtools 客体（§3） | 【待定：变体尚未存在】 |
 | `kernel_modules` | 必须是含 `modules.dep` 的 `lib/modules/<版本>`（`devtools/psl/emu.py:921`）；而且**必须包含 `virtio_blk`、`zram`、`zsmalloc`**，否则 psl 直接报错退出（常量 `devtools/psl/emu.py:101`，闭包求解 `:922-923`，缺模块时 `C.die` 在 `:842`）。模块不能是压缩的（`:844`），平铺后文件名不能重名（`:866`） | 【待定】 |
 | `vendor_modules` | 留空：协处理器栈由客体包加载，不塞进伪 vendor_boot ramdisk（理由见 §1.4） | 【推断：选择】 |
@@ -105,7 +104,7 @@
 | `guest_packages` | `psl-emu-guest`（公开：lavapipe、`mnt-host.mount` 9p 挂载、linger、按标记选 Monado 环境；`devtools/pkgs/psl-emu-guest/PKGBUILD:3-4`、`:108`）+ `psl-emu-copro`（local 元包，带 `vivian-qemu.env` 和 `copro-cli`；`devtools/local/pkgs/psl-emu-copro/PKGBUILD:20`）+ **新的 local 包 `psl-emu-vivian`**（模块树 + 加载单元，§1.4） | 2 个【确认】、1 个【待定】 |
 | `guest_units` | 新包的加载单元。**不要**写 `psl-copro-sim.service`：它有 `ExecCondition=… --is copro-sim` 的 drop-in，只在 copro-sim 后端跑（`devtools/local/pkgs/psl-emu-copro/PKGBUILD:50`、`:95`） | 【待定：单元名由 devtools 定】 |
 | `guest_user_units` | `monado.socket`（与 copro-sim 相同，`devtools/local/emu/backends/copro-sim.json:17`）。注意 `psl-emu-copro` 的安装脚本是**无条件**全局启用 `monado.socket` 的（同 `PKGBUILD:74`），所以装上就有 | 【确认】 |
-| `monado_env` | 只作文档，实际值在 `vivian-qemu.env`（`devtools/emu/backends/README.md:27`）。现成的三行是 `PICO_SWAN_SOURCE=device`、`XRT_COMPOSITOR_NULL=1`、`XRT_NO_STDIN=1`（`devtools/local/pkgs/psl-emu-copro/vivian-qemu.env:3-5`）。**`PICO_SWAN_BASIS=raw` 是本文新提的**，原因见 §5.4；不需要 `PICO_SWAN_ENABLE=1`（有真 `/dev/lq` 时 builder 自动参与选择，同文件 `:2`） | 部分【推断】 |
+| `monado_env` | 只作文档，实际值在 `vivian-qemu.env`（`devtools/emu/backends/README.md:27`）。现成的三行是 `PICO_SWAN_SOURCE=device`、`XRT_COMPOSITOR_NULL=1`、`XRT_NO_STDIN=1`（`devtools/local/pkgs/psl-emu-copro/vivian-qemu.env:3-5`）。本文正文曾提 `PICO_SWAN_BASIS=raw`，**B10 之后不需要了**：模型侧取了 §5.4 的第 3 案（`pose-basis=app`），客体保持默认的 `PICO_SWAN_BASIS=app`；不需要 `PICO_SWAN_ENABLE=1`（有真 `/dev/lq` 时 builder 自动参与选择，同文件 `:2`） | 部分【推断】 |
 | `selftest` | 见 §4.6；`mean_y_range` 的值**今天是错的**（§5.4） | 部分【待定】 |
 
 ### 1.4 协处理器模块怎么进客体：两条路，推荐第二条
@@ -312,6 +311,7 @@ devtools 客体 = stageA 的 Arch Linux ARM rootfs + systemd + udev，启动链�
 - `pico_swan` 按原厂规则**只认 `confidence == 1`** 为"位置有效"，`status40` 和 `confidence` 都只按 `== 1` 判断；位置 VALID+TRACKED 的唯一条件是 `confidence == 1`【确认】`monado-pico/README.md:23`、`:107`、`:110`。
 - 后果：Monado 会把位置标成无效，`openxr-hello --check` 的 `VALID+TRACKED ≥ 80%` 判据必然失败（`devtools/psl/selftest.py:151`），`mean_y_range` 的样本集会是空的。**也就是说：不动模型，这个后端连 selftest 的位姿步骤都过不去。**
 - 建议修法（阶段 B）：新增属性 `pose-confidence`（UINT8，**默认 3**），`-device vivian-ep,pose-confidence=1` 时写 1。默认值不变 → P3 / B6 / B8 的冻结结果逐字节不变（唯一用到位姿生产者的运行名是 `cli`，`pose-producer=on`、50 个位姿，`stageb-qemu/README.md:183`）。工时：模型 + qtest 约 1–2 小时【推断】。
+- **【已实现，B10】**：属性 `pose-confidence`（UINT8，默认 3）已加进 `vivian-ep`，`-device vivian-ep,pose-confidence=1` 时位姿的两处 six_dof（`pose` 与 `pose2`）的 `confidence` 字节都写 1；默认值 3 时产物逐字节不变（证据见 `docs/b10-devtools-qemu.md` §2）。
 - 另一个选择是把生产者的 `confidence` 直接改成 1（更"真实"：原厂语义里 1 才是正常值，参照 `monado-pico/README.md:169` 的合成源），但那会改变 `cli` 运行的用户可见输出与 transcript，要重新冻结参考——不建议。
 
 ### 5.4 客体会看到什么数据：合成、确定但**坐标基不对**
@@ -323,6 +323,11 @@ devtools 客体 = stageA 的 Arch Linux ARM rootfs + systemd + udev，启动链�
   1. **`monado_env` / `vivian-qemu.env` 加 `PICO_SWAN_BASIS=raw`**（不换轴，`monado-pico/README.md:185`）→ app 的 y 就是 1.6，`mean_y_range` 可以沿用 `[1.3, 1.9]`（草案 JSON 取这条）。代价：这个后端下的坐标基与真机不同，`PICO_SWAN_BASIS` 本身还是"推测，待真机核对"（`monado-pico/README.md:21`）。
   2. 保持 `basis=app`，把 `mean_y_range` 定成 `[-0.2, 0.2]`——但这与"STAGE 空间里的平均高度"的本意（人头高度）冲突，而且 `moved > 0.01 m` 仍能过（轨迹直径 0.2 m）。
   3. 阶段 B 给生产者加一个 `pose-basis=raw|app` 属性（默认 `raw` = 现状），`app` 时按逆变换写 1.6 m 的站立高度。最干净，但多一项模型工作。
+- **决定与实现【已实现，B10】：取第 3 案**——`vivian-ep` 新增属性 `pose-basis=raw|app`（默认 `raw` = 今天的轨迹，冻结结果不动）。`app` 时位置、四元数矢量部、线速度、线加速度、角速度按换轴的逆变换 `(x,y,z)→(y,−x,z)` 写入（写出的位置是 `(1.6, −0.1·sin t, 0.1·cos t)`），于是应用侧看到站立高度 1.6 m 与直径 0.2 m 的圆。
+  - 为什么不取第 1 案（`PICO_SWAN_BASIS=raw`）：那条路要求客体用一个与真机不同的坐标基，而 `PICO_SWAN_BASIS` 本身还是"推测、待真机核对"；取第 3 案后**客体侧的基与真机相同**，`vivian-qemu.env` 不必写这个推测性的开关，默认的 `PICO_SWAN_BASIS=app` 就对，selftest 的 `mean_y_range [1.3, 1.9]` 直接成立。
+  - 第 3 案**包含**第 1 案：devtools 若仍想走环境变量那条路，只要不写 `pose-basis=app`（默认 `raw`）再设 `PICO_SWAN_BASIS=raw` 即可，模型侧两条路都在。
+  - 第 2 案（把 `mean_y_range` 改成 `[-0.2, 0.2]`）被放弃：它与"STAGE 空间平均头高"的本意冲突。
+  - 实现保持确定性与解析性：没有新的随机数、不读宿主时间，只依赖 `seq` 与周期 T（`docs/device-spec.md` §13.5、`docs/b10-devtools-qemu.md` §2）。
 - 确定性：没有 `-icount` 时 transcript 的时间戳每次不同，但访问序列相同（`stageb-qemu/docs/p1-qemu-build.md:12`）。生产者按 `QEMU_CLOCK_VIRTUAL` 走，TCG + mttcg 下客体读到的元素条数**每次都会不同**【推断】——selftest 只检查帧数下界、时间戳单调、平均高度区间，这些对条数不敏感，所以可以接受。
 - 时间戳单调性：头 `+0x08` = V 时钟，`pose.timestamp = v_ns − 2 ms`，`v_ns = QEMU_CLOCK_VIRTUAL + vclock-offset`（默认 1e12 ns）【确认】`stageb-qemu/docs/device-spec.md` §13.5 → 严格递增，满足 selftest 的要求。
 
@@ -347,11 +352,11 @@ devtools 客体 = stageA 的 Arch Linux ARM rootfs + systemd + udev，启动链�
 
 | # | 工作 | 工时【推断】 | 归属 |
 |---|---|---|---|
-| 1 | **给 devtools 用的 QEMU 镜像**：同一 overlay / 同一上游 11.1.4 重新 configure（加 slirp + virtfs，必要时 UI），Dockerfile 基于 trixie，装 bash + socat，`COPY` install 前缀；打标签带 `MODEL_VERSION` 的 `build_id`；明确声明"二进制哈希 ≠ P3 冻结二进制" | 0.5–1 天（含验证 `-netdev user` / `-virtfs` 真的可用） | 阶段 B |
+| 1 | ~~**给 devtools 用的 QEMU 镜像**：同一 overlay / 同一上游 11.1.4 重新 configure（加 slirp + virtfs，必要时 UI），Dockerfile 基于 trixie，装 bash + socat，`COPY` install 前缀；打标签带 `MODEL_VERSION` 的 `build_id`；明确声明"二进制哈希 ≠ P3 冻结二进制" （已做，B10：镜像 `psl-emu-vivian-qemu:1`，构建与验证见 `docs/b10-devtools-qemu.md`）~~ | — | 阶段 B |
 | 2 | **`emu` 内核变体**：`kernel/emu.fragment`（§3.3 的 10 个 CONFIG）+ `build-kernel.sh` 第三个变体 + `modules.keep` 加 `ZRAM`/`ZSMALLOC`；`CONFIG_LOCALVERSION="-stageb-emu"` | 0.5 天（构建 4–9 分钟 ×n 轮） | 阶段 B |
 | 3 | **depmod 模块树**：把 `emu` 变体的内核模块 + 洁净室 `.ko` 装成 `lib/modules/6.12.58-stageb-emu/`（`extra/` 放 `psl_*`），跑 `depmod`，确保 `virtio_blk`/`zram`/`zsmalloc` 在内、全部未压缩、文件名不重复；放在一个**稳定、不会被 `clean.sh outputs` 删掉**的路径（建议 `out/export/`，并在 `scripts/clean.sh` 的保留清单里加一行） | 0.5 天 | 阶段 B |
-| 4 | **`pose-confidence` 属性**（§5.3）+ qtest + 确认 P3 的 `cli` 运行逐字节不变 | 1–2 小时 | 阶段 B |
-| 5 | **坐标基决策**（§5.4 的三选一）；若选第 3 案，再加 `pose-basis` 属性 | 1 小时（决策）／+2 小时（实现） | 阶段 B 提方案，devtools 决定 selftest 的值 |
+| 4 | ~~**`pose-confidence` 属性**（§5.3）+ qtest + 确认 P3 的 `cli` 运行逐字节不变~~ **已做（B10）**：默认 3，`docs/b10-devtools-qemu.md` §2 | — | 阶段 B |
+| 5 | ~~**坐标基决策**（§5.4 的三选一）；若选第 3 案，再加 `pose-basis` 属性~~ **已做（B10）**：取第 3 案，属性 `pose-basis=raw\|app`（默认 `raw`），`app` 下应用侧 1.6 m；selftest 的 `mean_y_range [1.3, 1.9]` 可沿用，`monado_env` 不必加 `PICO_SWAN_BASIS=raw` | — | 阶段 B |
 | 6 | **客体包 `psl-emu-vivian`**：模块树 + `psl-copro-vivian.service`（§4.5 的等节点规则）+ 卸载时撤销；`vivian-qemu.env` 若要加 `PICO_SWAN_BASIS` 则一并改（注意 `PKGBUILD` 的 `check()` 会断言环境文件的内容与 sha256） | 0.5–1 天 | **devtools** |
 | 7 | **后端 JSON 定稿**：填 `qemu_image` / `qemu_binary` / `kernel` / `kernel_modules` / `selftest`，`available: true` | 1–2 小时 | **devtools** |
 | 8 | **跑一次 `psl selftest`**，按实测修 `logs` 正则和 `mean_y_range`；记录启动到 SSH 的时间（TCG 下 copro-sim 后端是 20–80 s，`devtools/README.md:274`，加上协处理器握手的 2–6 s） | 0.5 天 | **devtools** |
@@ -369,7 +374,7 @@ devtools 客体 = stageA 的 Arch Linux ARM rootfs + systemd + udev，启动链�
 |---|---|---|
 | 设备模型版本 | `model=vivian-ep`、`build_id=b6-int-2026-12-11T19:23:54Z`、`qemu_release=11.1.4`、`overlay_tree_sha256=9b980a50…`、`qemu_binary_sha256=831d5d9d…`；**模型 overlay 冻结**，改动必须重新冻结并通告 | `stageb-qemu/qemu/MODEL_VERSION` |
 | QOM 名字与设备身份 | 类型名 `vivian-ep`；`1e93:100b`；BAR0 64 KiB / BAR2 16 KiB / BAR4 128 MiB（64 位内存 BAR）；PM@0x40、MSI@0x50（32 向量、64 位、每向量屏蔽）、PCIe@0x70 | `stageb-qemu/qemu/overlay/hw/misc/vivian/vivian-ep.h:28-42`、`vivian-ep.c:821-825`、`stageb-qemu/docs/p1-qemu-build.md:205` |
-| 属性名 | `transcript`、`pose-producer`、`slam-rate-hz`、`sensor-run`、`svc-addr-tracking`、`svc-addr-sensor`、`tsync`、`hdma-ap-chans`…（现有名字不改；新增属性一律给"保持现状"的默认值） | `stageb-qemu/qemu/overlay/hw/misc/vivian/vivian-ep.c:952-1002` |
+| 属性名 | `transcript`、`pose-producer`、`slam-rate-hz`、`pose-confidence`（B10，默认 3）、`pose-basis`（B10，默认 `raw`）、`sensor-run`、`svc-addr-tracking`、`svc-addr-sensor`、`tsync`、`hdma-ap-chans`…（现有名字不改；新增属性一律给"保持现状"的默认值） | `stageb-qemu/qemu/overlay/hw/misc/vivian/vivian-ep.c:952-1002` |
 | 服务名 | `brpc_tracking_svr`（0x406）、`sim_ctl_svr`、`sensor_vivian_svr`（0x412） | `vivian-svc-tracking.c:8`、`stageb-qemu/docs/b8-model.md` §2.1 |
 | 模块名 | `psl_vivian_pci`、`psl_vivian_mbox`、`psl_liteipc`、`psl_vivian_virtio`、`psl_virtio_rpmsg_bus`、`psl_literpc`、`psl_litequeue`、`psl_copro_sensor`、`psl_copro_als`、`psl_time_sync`、`psl_dw_edma`、`psl_vivian_hdma`（+ 测试模块 `psl_vivian_testctl`、`psl_hdma_test`） | `out/drivers/mainline/base/modules*.list` |
 | 加载顺序 | 见 §4.2；顺序由 `modules.list` / `modules-b8.list` / `modules-hdma.list` 给出，**以这些文件为准**，不要在客体包里硬编码 | 同上 |

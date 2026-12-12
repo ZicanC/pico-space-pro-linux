@@ -88,6 +88,69 @@ class DisabledTest(unittest.TestCase):
 
 
 @unittest.skipUnless((C.DEVTOOLS / "sdk" / "packages.lock").exists(), "没有 sdk/packages.lock")
+class FromRepoTest(unittest.TestCase):
+    """psl image build --from-repo：base/image/build-image.sh 的包装（base/DESIGN.md §6）。"""
+
+    def ns(self, **kw):
+        d = dict(from_repo=True, ext4=False, base_only=False, meta_order=False, out=None, dry_run=True,
+                 relock=False, rootfs=False, initramfs=False, kernel=False, assets=False)
+        d.update(kw)
+        return argparse.Namespace(**d)
+
+    def test_argv(self):
+        self.assertEqual(image.from_repo_argv(self.ns()), ["bash", str(image.FROM_REPO_SCRIPT)])
+        argv = image.from_repo_argv(self.ns(ext4=True, base_only=True, meta_order=True, out="/tmp/psl-img-x"))
+        self.assertEqual(argv[2:5], ["--ext4", "--base-only", "--meta-order"])
+        self.assertEqual(argv[5], "--out")
+        self.assertTrue(argv[6].endswith("psl-img-x"))
+
+    def test_script_exists_and_default_is_erofs_only(self):
+        self.assertTrue(image.FROM_REPO_SCRIPT.is_file())
+        self.assertTrue((image.FROM_REPO_SCRIPT.parent / "in-container" / "mkimage.sh").is_file())
+        self.assertNotIn("--ext4", image.from_repo_argv(self.ns()))
+
+    def test_dry_run_starts_nothing(self):
+        out = io.StringIO()
+        with mock.patch.object(C, "run", side_effect=AssertionError("不应启动子进程")), contextlib.redirect_stdout(out):
+            self.assertEqual(image.cmd_build(self.ns(ext4=True)), 0)
+        self.assertIn("build-image.sh --ext4", out.getvalue())
+
+    def test_rejects_mixing_with_stagea_parts(self):
+        with self.assertRaises(C.PslError) as cm:
+            image.cmd_build(self.ns(rootfs=True))
+        self.assertEqual(cm.exception.code, 2)
+        with self.assertRaises(C.PslError) as cm:
+            image.cmd_build(self.ns(from_repo=False, ext4=True))
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_runs_the_script_with_work_dirs(self):
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append((cmd, kw))
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with mock.patch.object(C, "run", side_effect=fake_run), mock.patch.object(C, "docker_config_dir"), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(image.cmd_build(self.ns(dry_run=False)), 0)
+        self.assertEqual(len(calls), 1)
+        cmd, kw = calls[0]
+        self.assertEqual(cmd, ["bash", str(image.FROM_REPO_SCRIPT)])
+        self.assertEqual(kw["env"], {"PSL_WORK": str(C.WORK), "PSL_STAGEA": str(C.STAGEA)})
+
+    def test_failure_is_reported(self):
+        with mock.patch.object(C, "run", return_value=subprocess.CompletedProcess([], 1)), \
+                mock.patch.object(C, "docker_config_dir"), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(C.PslError):
+                image.cmd_build(self.ns(dry_run=False))
+
+    def test_image_scripts_never_touch_devices(self):
+        for f in (image.FROM_REPO_SCRIPT, image.FROM_REPO_SCRIPT.parent / "in-container" / "mkimage.sh"):
+            text = f.read_text()
+            for tool in ("fastboot", "adb ", "edl "):
+                self.assertNotIn(tool, text, "%s 里出现了 %s" % (f.name, tool.strip()))
+
+
 class ImageInfoTest(unittest.TestCase):
     """sdk_lock_matches_rootfs：SDK 锁绑定的是 rootfs 的包集合（#rootfs-packages），不是 ext4 的字节；
     stageA 正在重建（清单与 SHA256SUMS 不一致）时立刻给 False，不等（time.sleep 换成报错）。"""

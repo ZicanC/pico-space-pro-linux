@@ -1,4 +1,4 @@
-# run-all.sh step userspace 2026-12-11T21:16:55Z force=1
+# run-all.sh step userspace 2026-12-11T22:02:00Z force=1
 note: origin has moved on since the copy (baseline stays pinned): Makefile
 note: origin has moved on since the copy (baseline stays pinned): README.md
 note: origin has moved on since the copy (baseline stays pinned): include/pico_copro.h
@@ -8,7 +8,7 @@ note: origin has moved on since the copy (baseline stays pinned): src/tracking.c
 note: origin has moved on since the copy (baseline stays pinned): tests/test_host.c
 note: origin has moved on since the copy (baseline stays pinned): tools/copro-cli.c
 pico-copro copy: 19 files match SOURCE.txt (pinned baseline; 8 origin files have moved on)
-[21:16:55] building userspace (PICO_PATCHES=0, selftest=1) -> out/userspace, log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-userspace-build.log
+[22:02:00] building userspace (PICO_PATCHES=0, selftest=1) -> out/userspace, log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-userspace-build.log
 === payloads
 ok: payload definition sensor-abi: sh -n
 ok: payload definition cli-imu: sh -n
@@ -34,8 +34,8 @@ patch=0006-cli-deterministic-sensor-timesync.patch 9921a1cfaf794930f867dfe9ab92b
 
 === result
 BUILD OK (0 failures)
-[21:17:07] userspace build OK
-[21:17:07] building the bionic root -> out/bionic (self-test 1), log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-bionic-build.log
+[22:02:12] userspace build OK
+[22:02:13] building the bionic root -> out/bionic (self-test 1), log /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-bionic-build.log
 OK   programs built (our sources with -Wall -Wextra -Werror)
 OK   root assembled: 21 files
 OK   every DT_NEEDED and PT_INTERP resolves inside the root
@@ -57,5 +57,5 @@ OK   props off: bionic's own function, empty value, smoke passes
 OK   control: without ld.config.txt the linker warns (so the config is in use)
 OK   mounts undone
 bionic root build: PASS
-[21:17:30] bionic root OK
+[22:02:21] bionic root OK
 detail: userspace + bionic root rebuilt; 5/9 rebuilt binaries byte-identical to the frozen payload (different: bin/copro-cli bin/test_host bin/driver-native-static lib/libpicocopro.so)

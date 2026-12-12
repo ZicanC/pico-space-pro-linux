@@ -1,0 +1,76 @@
+PASS  客体脚本跑到了结尾
+PASS  客体里没有步骤超时
+PASS  没有内核 panic
+PASS  开机后未经干预：logind 是 active
+PASS  开机后未经干预：user 是 active
+PASS  开机后未经干预：compositor 是 active
+PASS  开机后未经干预：session 是 active
+PASS  开机后未经干预：monado_socket 是 active
+PASS  开机后未经干预：会话里有 WAYLAND_DISPLAY
+PASS  测试内核和原厂 GKI 一样没有 devtmpfs、没有 VT  [devtmpfs=0 vt=0]
+PASS  没有单元是靠超时后 SIGKILL 停下来的
+PASS  开机后未经干预：psl 用户在 seat0 上有 logind 会话  [psl:user:617]
+PASS  合成器进程的环境：pixman（CPU）渲染器、libseat 的 logind 后端  [XDG_SEAT=seat0 XDG_SESSION_TYPE=wayland WLR_RENDERER=pixman LIBSEAT_BACKEND=logind]
+PASS  Vulkan 设备是 lavapipe（软件）
+PASS  psl-bddisplay：没有 /dev/bd_display0 时退出码 3（不发 ioctl）  [psl-bddisplay: /dev/bd_display0: No such file or directory (display driver not loaded?) | rc=3]
+PASS  内核命令行没有头显补丁的参数  [console=ttyAMA0 panic=-1 psl.root=label:pslroot psl.comptest=nopatch]
+PASS  [boot] 输出 Virtual-1 存在并启用  [输出：Virtual-1]
+PASS  [boot] Virtual-1 的模式 = 3552x3840  [实际 3552x3840]
+PASS  [boot] Virtual-1 不缩放、不旋转  [scale=1.0 transform=normal]
+PASS  [boot] 模式表里有 QEMU 给的 3552x3840，没有 4160x2176
+PASS  [boot] 链路模式是从模式表里选的（PSL_HMD_MODE_SET=1）
+PASS  截屏 wl-nopatch 存在
+PASS  截屏 wl-nopatch 的尺寸 = 3552x3840  [实际 3552x3840]
+PASS  [wl-nopatch] Wayland 客户端全屏 左上象限 = red  [1600/1600 个采样点符合，最多的颜色 red]
+PASS  [wl-nopatch] Wayland 客户端全屏 右上象限 = green  [1600/1600 个采样点符合，最多的颜色 green]
+PASS  [wl-nopatch] Wayland 客户端全屏 左下象限 = blue  [1600/1600 个采样点符合，最多的颜色 blue]
+PASS  [wl-nopatch] Wayland 客户端全屏 右下象限 = white  [1600/1600 个采样点符合，最多的颜色 white]
+PASS  [xr-nopatch-bypass] OpenXR 客户端连上的运行时是 Monado
+PASS  [xr-nopatch-bypass] 系统名含 PICO Space Pro（pico_swan 的头显）  [Monado: PICO Space Pro (sim)]
+PASS  [xr-nopatch-bypass] 每眼推荐尺寸 = 1776x3840  [system "Monado: PICO Space Pro (sim)", views 1776x3840 + 1776x3840]
+PASS  [xr-nopatch-bypass] 客户端提交了 ≥4 帧  [308 帧]
+PASS  [xr-nopatch-bypass] 头部位姿逐帧在变（sim 数据源在出数据）  [308 种位姿]
+PASS  [xr-nopatch-bypass] 位姿的位置和朝向都有效且在追踪  [flags 0xf]
+PASS  [xr-nopatch-bypass] 客户端收到 SIGTERM 后正常结束会话
+PASS  [xr-nopatch-bypass] Monado 选中 pico_swan，数据源是 sim
+PASS  [xr-nopatch-bypass] pico_swan 的链路模式 = bypass
+PASS  [xr-nopatch-bypass] 上屏方式 = window
+PASS  [xr-nopatch-bypass] Monado 用 Wayland 窗口目标
+PASS  [xr-nopatch-bypass] copro-sim 收到了追踪 START
+PASS  截屏 xr-nopatch-bypass 存在
+PASS  截屏 xr-nopatch-bypass 的尺寸 = 3552x3840  [实际 3552x3840]
+PASS  [xr-nopatch-bypass] 左眼视口 左上象限 = red  [1600/1600 个采样点符合，最多的颜色 red]
+PASS  [xr-nopatch-bypass] 左眼视口 右上象限 = green  [1600/1600 个采样点符合，最多的颜色 green]
+PASS  [xr-nopatch-bypass] 左眼视口 左下象限 = blue  [1600/1600 个采样点符合，最多的颜色 blue]
+PASS  [xr-nopatch-bypass] 左眼视口 右下象限 = yellow  [1600/1600 个采样点符合，最多的颜色 yellow]
+PASS  [xr-nopatch-bypass] 右眼视口 左上象限 = cyan  [1600/1600 个采样点符合，最多的颜色 cyan]
+PASS  [xr-nopatch-bypass] 右眼视口 右上象限 = magenta  [1600/1600 个采样点符合，最多的颜色 magenta]
+PASS  [xr-nopatch-bypass] 右眼视口 左下象限 = white  [1600/1600 个采样点符合，最多的颜色 white]
+PASS  [xr-nopatch-bypass] 右眼视口 右下象限 = orange  [1600/1600 个采样点符合，最多的颜色 orange]
+PASS  [dpu] 模式表里没有 4160x2176 时会话照样起来（走了自定义模式回退）  [PSL_HMD_MODE_SET=custom]
+PASS  [dpu] swaymsg 没有把 --custom 当成自己的选项（日志里没有 unrecognized option）
+PASS  [dpu] 自定义模式设上了：Virtual-1 = 4160x2176  [实际 4160x2176]
+PASS  [xr-nopatch-dpu] OpenXR 客户端连上的运行时是 Monado
+PASS  [xr-nopatch-dpu] 系统名含 PICO Space Pro（pico_swan 的头显）  [Monado: PICO Space Pro (sim)]
+PASS  [xr-nopatch-dpu] 每眼推荐尺寸 = 2176x2080  [system "Monado: PICO Space Pro (sim)", views 2176x2080 + 2176x2080]
+PASS  [xr-nopatch-dpu] 客户端提交了 ≥4 帧  [278 帧]
+PASS  [xr-nopatch-dpu] 头部位姿逐帧在变（sim 数据源在出数据）  [278 种位姿]
+PASS  [xr-nopatch-dpu] 位姿的位置和朝向都有效且在追踪  [flags 0xf]
+PASS  [xr-nopatch-dpu] 客户端收到 SIGTERM 后正常结束会话
+PASS  [xr-nopatch-dpu] Monado 选中 pico_swan，数据源是 sim
+PASS  [xr-nopatch-dpu] pico_swan 的链路模式 = dpu
+PASS  [xr-nopatch-dpu] 上屏方式 = window
+PASS  [xr-nopatch-dpu] Monado 用 Wayland 窗口目标
+PASS  [xr-nopatch-dpu] copro-sim 收到了追踪 START
+PASS  截屏 xr-nopatch-dpu 存在
+PASS  截屏 xr-nopatch-dpu 的尺寸 = 4160x2176  [实际 4160x2176]
+PASS  [xr-nopatch-dpu] 左眼视口 左上象限 = blue  [1600/1600 个采样点符合，最多的颜色 blue]
+PASS  [xr-nopatch-dpu] 左眼视口 右上象限 = red  [1600/1600 个采样点符合，最多的颜色 red]
+PASS  [xr-nopatch-dpu] 左眼视口 左下象限 = yellow  [1600/1600 个采样点符合，最多的颜色 yellow]
+PASS  [xr-nopatch-dpu] 左眼视口 右下象限 = green  [1600/1600 个采样点符合，最多的颜色 green]
+PASS  [xr-nopatch-dpu] 右眼视口 左上象限 = white  [1600/1600 个采样点符合，最多的颜色 white]
+PASS  [xr-nopatch-dpu] 右眼视口 右上象限 = cyan  [1600/1600 个采样点符合，最多的颜色 cyan]
+PASS  [xr-nopatch-dpu] 右眼视口 左下象限 = orange  [1600/1600 个采样点符合，最多的颜色 orange]
+PASS  [xr-nopatch-dpu] 右眼视口 右下象限 = magenta  [1600/1600 个采样点符合，最多的颜色 magenta]
+PASS  合成器没有崩溃过
+RESULT nopatch PASS pass=75 fail=0

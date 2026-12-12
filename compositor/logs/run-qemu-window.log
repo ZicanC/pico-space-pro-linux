@@ -1,0 +1,123 @@
+[orchestrate] cmdline: console=ttyAMA0 panic=-1 psl.root=label:pslroot psl.comptest=window virtio_gpu.psl_hmd=1
+[orchestrate   38s] start scenario=window
+[orchestrate   38s] begin window kernel=6.12.58
+[orchestrate   39s] reached boot-session (0s)
+[orchestrate   42s] reached wl-presented-wl-bypass (1s)
+[orchestrate   45s] shot wl-bypass
+[orchestrate] screendump wl-bypass: ok 40919057 bytes
+[orchestrate   46s] reached ack-wl-bypass (1s)
+[orchestrate   46s] reached wl-exit-wl-bypass (0s)
+[orchestrate   47s] copro-sim active
+[orchestrate   54s] reached xr-frames-xr-window-bypass (7s)
+[orchestrate   55s] shotwait xr-window-bypass 420
+[orchestrate] shotwait xr-window-bypass: 截了 5 次，画面非黑
+[orchestrate] screendump xr-window-bypass: ok 40919057 bytes
+[orchestrate   87s] reached ack-xr-window-bypass (23s)
+[orchestrate   88s] reached xr-exit-xr-window-bypass (1s)
+[orchestrate   90s] reached monado-stopped-xr-window-bypass (0s)
+[orchestrate   94s] reached session-dpu (3s)
+[orchestrate   99s] reached xr-frames-xr-window-dpu (4s)
+[orchestrate  100s] shotwait xr-window-dpu 420
+[orchestrate] shotwait xr-window-dpu: 截了 3 次，画面非黑
+[orchestrate] screendump xr-window-dpu: ok 27156497 bytes
+[orchestrate  116s] reached ack-xr-window-dpu (14s)
+[orchestrate  118s] reached xr-exit-xr-window-dpu (1s)
+[orchestrate  121s] reached monado-stopped-xr-window-dpu (0s)
+[orchestrate  129s] reached session-plain (4s)
+[orchestrate  131s] reached wl-presented-wl-plain (1s)
+[orchestrate  134s] shot wl-plain
+[orchestrate] screendump wl-plain: ok 2764816 bytes
+[orchestrate  136s] reached ack-wl-plain (1s)
+[orchestrate  136s] reached wl-exit-wl-plain (0s)
+[orchestrate  139s] end window
+[orchestrate  139s] exit rc=0
+[orchestrate] QEMU 退出码 0，用时 179s，结果 正常
+PASS  客体脚本跑到了结尾
+PASS  客体里没有步骤超时
+PASS  没有内核 panic
+PASS  开机后未经干预：logind 是 active
+PASS  开机后未经干预：user 是 active
+PASS  开机后未经干预：compositor 是 active
+PASS  开机后未经干预：session 是 active
+PASS  开机后未经干预：monado_socket 是 active
+PASS  开机后未经干预：会话里有 WAYLAND_DISPLAY
+PASS  测试内核和原厂 GKI 一样没有 devtmpfs、没有 VT  [devtmpfs=0 vt=0]
+PASS  没有单元是靠超时后 SIGKILL 停下来的
+PASS  开机后未经干预：psl 用户在 seat0 上有 logind 会话  [psl:user:626]
+PASS  合成器进程的环境：pixman（CPU）渲染器、libseat 的 logind 后端  [XDG_SEAT=seat0 XDG_SESSION_TYPE=wayland WLR_RENDERER=pixman LIBSEAT_BACKEND=logind]
+PASS  Vulkan 设备是 lavapipe（软件）
+PASS  psl-bddisplay：没有 /dev/bd_display0 时退出码 3（不发 ioctl）  [psl-bddisplay: /dev/bd_display0: No such file or directory (display driver not loaded?) | rc=3]
+PASS  [boot] 合成器只有头显这一个输出（没有 non-desktop，按普通输出用）  [Virtual-1]
+PASS  合成器没有崩溃过
+PASS  [boot] 输出 Virtual-1 存在并启用  [输出：Virtual-1]
+PASS  [boot] Virtual-1 的模式 = 3552x3840  [实际 3552x3840]
+PASS  [boot] Virtual-1 的刷新率 = 72 Hz  [实际 72.000 Hz]
+PASS  [boot] Virtual-1 不缩放、不旋转  [scale=1.0 transform=normal]
+PASS  截屏 wl-bypass 存在
+PASS  截屏 wl-bypass 的尺寸 = 3552x3840  [实际 3552x3840]
+PASS  [wl-bypass] Wayland 客户端全屏 左上象限 = red  [1600/1600 个采样点符合，最多的颜色 red]
+PASS  [wl-bypass] Wayland 客户端全屏 右上象限 = green  [1600/1600 个采样点符合，最多的颜色 green]
+PASS  [wl-bypass] Wayland 客户端全屏 左下象限 = blue  [1600/1600 个采样点符合，最多的颜色 blue]
+PASS  [wl-bypass] Wayland 客户端全屏 右下象限 = white  [1600/1600 个采样点符合，最多的颜色 white]
+PASS  [xr-window-bypass] OpenXR 客户端连上的运行时是 Monado
+PASS  [xr-window-bypass] 系统名含 PICO Space Pro（pico_swan 的头显）  [Monado: PICO Space Pro (sim)]
+PASS  [xr-window-bypass] 每眼推荐尺寸 = 1776x3840  [system "Monado: PICO Space Pro (sim)", views 1776x3840 + 1776x3840]
+PASS  [xr-window-bypass] 客户端提交了 ≥4 帧  [280 帧]
+PASS  [xr-window-bypass] 头部位姿逐帧在变（sim 数据源在出数据）  [280 种位姿]
+PASS  [xr-window-bypass] 位姿的位置和朝向都有效且在追踪  [flags 0xf]
+PASS  [xr-window-bypass] 客户端收到 SIGTERM 后正常结束会话
+PASS  [xr-window-bypass] Monado 选中 pico_swan，数据源是 sim
+PASS  [xr-window-bypass] pico_swan 的链路模式 = bypass
+PASS  [xr-window-bypass] 上屏方式 = window
+PASS  [xr-window-bypass] Monado 用 Wayland 窗口目标
+PASS  [xr-window-bypass] copro-sim 收到了追踪 START
+PASS  截屏 xr-window-bypass 存在
+PASS  截屏 xr-window-bypass 的尺寸 = 3552x3840  [实际 3552x3840]
+PASS  [xr-window-bypass] 左眼视口 左上象限 = red  [1600/1600 个采样点符合，最多的颜色 red]
+PASS  [xr-window-bypass] 左眼视口 右上象限 = green  [1600/1600 个采样点符合，最多的颜色 green]
+PASS  [xr-window-bypass] 左眼视口 左下象限 = blue  [1600/1600 个采样点符合，最多的颜色 blue]
+PASS  [xr-window-bypass] 左眼视口 右下象限 = yellow  [1600/1600 个采样点符合，最多的颜色 yellow]
+PASS  [xr-window-bypass] 右眼视口 左上象限 = cyan  [1600/1600 个采样点符合，最多的颜色 cyan]
+PASS  [xr-window-bypass] 右眼视口 右上象限 = magenta  [1600/1600 个采样点符合，最多的颜色 magenta]
+PASS  [xr-window-bypass] 右眼视口 左下象限 = white  [1600/1600 个采样点符合，最多的颜色 white]
+PASS  [xr-window-bypass] 右眼视口 右下象限 = orange  [1600/1600 个采样点符合，最多的颜色 orange]
+PASS  [xr-window-bypass] 输出 Virtual-1 存在并启用  [输出：Virtual-1]
+PASS  [xr-window-bypass] Virtual-1 的模式 = 3552x3840  [实际 3552x3840]
+PASS  [xr-window-bypass] Virtual-1 的刷新率 = 72 Hz  [实际 72.000 Hz]
+PASS  [xr-window-bypass] Virtual-1 不缩放、不旋转  [scale=1.0 transform=normal]
+PASS  [dpu] 输出 Virtual-1 存在并启用  [输出：Virtual-1]
+PASS  [dpu] Virtual-1 的模式 = 4160x2176  [实际 4160x2176]
+PASS  [dpu] Virtual-1 的刷新率 = 90 Hz  [实际 90.000 Hz]
+PASS  [dpu] Virtual-1 不缩放、不旋转  [scale=1.0 transform=normal]
+PASS  [xr-window-dpu] OpenXR 客户端连上的运行时是 Monado
+PASS  [xr-window-dpu] 系统名含 PICO Space Pro（pico_swan 的头显）  [Monado: PICO Space Pro (sim)]
+PASS  [xr-window-dpu] 每眼推荐尺寸 = 2176x2080  [system "Monado: PICO Space Pro (sim)", views 2176x2080 + 2176x2080]
+PASS  [xr-window-dpu] 客户端提交了 ≥4 帧  [247 帧]
+PASS  [xr-window-dpu] 头部位姿逐帧在变（sim 数据源在出数据）  [247 种位姿]
+PASS  [xr-window-dpu] 位姿的位置和朝向都有效且在追踪  [flags 0xf]
+PASS  [xr-window-dpu] 客户端收到 SIGTERM 后正常结束会话
+PASS  [xr-window-dpu] Monado 选中 pico_swan，数据源是 sim
+PASS  [xr-window-dpu] pico_swan 的链路模式 = dpu
+PASS  [xr-window-dpu] 上屏方式 = window
+PASS  [xr-window-dpu] Monado 用 Wayland 窗口目标
+PASS  [xr-window-dpu] copro-sim 收到了追踪 START
+PASS  截屏 xr-window-dpu 存在
+PASS  截屏 xr-window-dpu 的尺寸 = 4160x2176  [实际 4160x2176]
+PASS  [xr-window-dpu] 左眼视口 左上象限 = blue  [1600/1600 个采样点符合，最多的颜色 blue]
+PASS  [xr-window-dpu] 左眼视口 右上象限 = red  [1600/1600 个采样点符合，最多的颜色 red]
+PASS  [xr-window-dpu] 左眼视口 左下象限 = yellow  [1600/1600 个采样点符合，最多的颜色 yellow]
+PASS  [xr-window-dpu] 左眼视口 右下象限 = green  [1600/1600 个采样点符合，最多的颜色 green]
+PASS  [xr-window-dpu] 右眼视口 左上象限 = white  [1600/1600 个采样点符合，最多的颜色 white]
+PASS  [xr-window-dpu] 右眼视口 右上象限 = cyan  [1600/1600 个采样点符合，最多的颜色 cyan]
+PASS  [xr-window-dpu] 右眼视口 左下象限 = orange  [1600/1600 个采样点符合，最多的颜色 orange]
+PASS  [xr-window-dpu] 右眼视口 右下象限 = magenta  [1600/1600 个采样点符合，最多的颜色 magenta]
+PASS  [plain] 输出 Virtual-1 存在并启用  [输出：Virtual-1]
+PASS  [plain] Virtual-1 的模式 = 1280x720  [实际 1280x720]
+PASS  [plain] Virtual-1 不缩放、不旋转  [scale=1.0 transform=normal]
+PASS  截屏 wl-plain 存在
+PASS  截屏 wl-plain 的尺寸 = 1280x720  [实际 1280x720]
+PASS  [wl-plain] Wayland 客户端全屏（普通显示器） 左上象限 = cyan  [1600/1600 个采样点符合，最多的颜色 cyan]
+PASS  [wl-plain] Wayland 客户端全屏（普通显示器） 右上象限 = magenta  [1600/1600 个采样点符合，最多的颜色 magenta]
+PASS  [wl-plain] Wayland 客户端全屏（普通显示器） 左下象限 = yellow  [1600/1600 个采样点符合，最多的颜色 yellow]
+PASS  [wl-plain] Wayland 客户端全屏（普通显示器） 右下象限 = grey  [1600/1600 个采样点符合，最多的颜色 grey]
+RESULT window PASS pass=88 fail=0

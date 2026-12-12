@@ -1,0 +1,26 @@
+[orchestrate] cmdline: console=ttyAMA0 panic=-1 psl.root=label:pslroot psl.comptest=lease virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1
+[orchestrate   29s] start scenario=lease
+[orchestrate   30s] begin lease kernel=6.12.58
+[orchestrate   31s] reached boot-session (1s)
+[orchestrate   33s] reached wl-presented-wl-headless (1s)
+[orchestrate   37s] grim wl-headless rc=0
+[orchestrate   38s] reached wl-exit-wl-headless (0s)
+[orchestrate   39s] copro-sim active
+[orchestrate   54s] reached xr-frames-xr-lease-bypass (13s)
+[orchestrate   55s] shotwait xr-lease-bypass 420
+[orchestrate] shotwait xr-lease-bypass: 截了 7 次，画面非黑
+[orchestrate] screendump xr-lease-bypass: ok 40919057 bytes
+[orchestrate   98s] reached ack-xr-lease-bypass (31s)
+[orchestrate  100s] reached xr-exit-xr-lease-bypass (1s)
+[orchestrate  102s] reached monado-stopped-xr-lease-bypass (0s)
+[orchestrate  107s] reached session-dpu (3s)
+[orchestrate  112s] reached xr-frames-xr-lease-dpu (5s)
+[orchestrate  113s] shotwait xr-lease-dpu 420
+[orchestrate] shotwait xr-lease-dpu: 截了 3 次，画面非黑
+[orchestrate] screendump xr-lease-dpu: ok 27156497 bytes
+[orchestrate  130s] reached ack-xr-lease-dpu (14s)
+[orchestrate  131s] reached xr-exit-xr-lease-dpu (1s)
+[orchestrate  136s] reached monado-stopped-xr-lease-dpu (0s)
+[orchestrate  138s] end lease
+[orchestrate  138s] exit rc=0
+[orchestrate] QEMU 退出码 0，用时 179s，结果 正常

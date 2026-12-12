@@ -251,6 +251,19 @@ class ArgvTest(unittest.TestCase):
     def opt(self, argv, flag):
         return [argv[i + 1] for i, a in enumerate(argv) if a == flag]
 
+    def test_machine_and_accel_from_backend(self):
+        a = emu.qemu_argv(self.CFG)
+        self.assertEqual(self.opt(a, "-M"), ["virt"])
+        self.assertEqual(self.opt(a, "-accel"), ["tcg,thread=multi"])
+        a = emu.qemu_argv(dict(self.CFG, machine="virt,gic-version=3", accel="tcg,thread=single"))
+        self.assertEqual(self.opt(a, "-M"), ["virt,gic-version=3"])
+        self.assertEqual(self.opt(a, "-accel"), ["tcg,thread=single"])
+        self.assertTrue(emu._QEMU_OPT_RE["qemu_machine"].match("virt,gic-version=3"))
+        for bad in ("pc", "virt -device x", "virt,", "virt,a=b c"):
+            self.assertFalse(emu._QEMU_OPT_RE["qemu_machine"].match(bad), bad)
+        for bad in ("kvm", "hvf", "tcg,thread"):
+            self.assertFalse(emu._QEMU_OPT_RE["qemu_accel"].match(bad), bad)
+
     def test_qemu_argv(self):
         a = emu.qemu_argv(self.CFG)
         self.assertEqual(a[0], "qemu-system-aarch64")
@@ -476,6 +489,29 @@ class SharedFilesTest(unittest.TestCase):
         art = self.make_stagea(newer_image=True)
         with self.assertRaises(C.PslError):
             emu.ensure_base_snapshot(art)
+        base = self.root / "_base"
+        self.assertEqual(list(base.iterdir()) if base.exists() else [], [])
+
+    def test_base_snapshot_without_clone_still_checks_sha(self):
+        # 不支持零拷贝克隆的文件系统（Linux ext4 等）：退回直接用 stageA 的镜像，但 sha256 照样核对
+        with mock.patch.object(emu, "clone_file", return_value=False):
+            art = self.make_stagea(sha="0" * 64)
+            with self.assertRaises(C.PslError):
+                emu.ensure_base_snapshot(art)
+            art = self.make_stagea(newer_image=True)
+            with self.assertRaises(C.PslError):
+                emu.ensure_base_snapshot(art)
+            art = self.make_stagea()
+            b = emu.ensure_base_snapshot(art)
+            self.assertFalse(b["snapshot"])
+            self.assertEqual(b["path"], art["rootfs"]["path"])
+            self.assertEqual(b["sha256"], art["rootfs"]["sha256"])
+            # 记录没变但文件内容变了（重建到一半）：拒绝
+            Path(art["rootfs"]["path"]).write_bytes(b"half written")
+            t = time.time() - 100
+            os.utime(art["rootfs"]["path"], (t, t))
+            with self.assertRaises(C.PslError):
+                emu.ensure_base_snapshot(art)
         base = self.root / "_base"
         self.assertEqual(list(base.iterdir()) if base.exists() else [], [])
 

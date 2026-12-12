@@ -1,11 +1,11 @@
-== 镜像: fcb04589831ff9cf2309deb537b3e86a86c6953886f5369afd3c71230ad84712  /out/psl-rootfs-aarch64.ext4
+== 镜像: 78a4cca7b9fea4f38cd2c59ac45fa6ea4f2a02b81e95693c0bdf47770b8bddcd  /out/psl-rootfs-aarch64.ext4
 PASS: SHA256SUMS 校验
 PASS: e2fsck -fn 无错误
 == chroot 基本检查
 PASS: uname/bash/coreutils 可执行
 PASS: 包数量与清单一致
 PASS: pacman -Dk（数据库一致性）
-PASS: pacman -Qkk（所有包文件完整性，37668 行输出）
+PASS: pacman -Qkk（所有包文件完整性，46300 行输出）
 PASS: glibc 动态链接正常（sshd、sudo、systemctl）
 PASS: systemd 版本
 PASS: 关键 unit 存在
@@ -61,13 +61,22 @@ PASS: 发布的镜像是只读文件（0444；宿主一侧由 build-rootfs.sh �
 PASS: zram-swap 可以重复执行：已在用时不动；半途失败的设备 reset 后复用、失败时自己收拾；节点自己建
 == A6：槽镜像（erofs + dm-verity）与更新工具
 PASS: 槽镜像：veritysetup verify 通过（root hash 来自 build-info.txt），头里的 root hash 相同
-PASS: 镜像身份 /usr/lib/psl/image-info（版本、COMPAT），与 build-info.txt 一致
+PASS: 镜像身份 /usr/lib/psl/image-info（版本、COMPAT、发布序号），与 build-info.txt 一致
 PASS: 更新工具就位（psl-update、mkverity、mkupdate、bootstate setm、keep 白名单），psl-boot-success 调用 psl-update boot-ok
-PASS: psl-update 全流程（容器里用 loop 设备当另一个槽）：签名/篡改/兼容性/大小检查，流式安装，回读校验，var 与 /etc 白名单，boot-ok，ETC_KEEP=all
+PASS: psl-update 全流程（容器里用 loop 设备当另一个槽）：签名/篡改/兼容性/大小检查，流式安装，回读校验，var 与 /etc 白名单，boot-ok，防降级，ETC_KEEP=all
+== A3 / 图形会话：仓库包和预装的本地包
+PASS: 图形会话的仓库包都在（sway、wayland、libglvnd、mesa、vulkan-icd-loader、vulkan-swrast、openxr、foot、grim）
+PASS: 本地包已安装，版本与 local-packages.txt 里的文件一致（android-headers、libhybris、psl-hybris、monado-pico、psl-compositor）
+PASS: 本地包的文件都在（pacman -Qk），全部包的依赖都满足（pacman -Dk）
+PASS: libhybris 和垫片能被动态链接器解析（EGL 封装依赖 wayland、libglvnd）
+PASS: seatd 只是依赖，没有启用；合成器单元随 multi-user 启动；psl 用户 linger；OpenXR 运行时指向 Monado
+PASS: 默认用户 psl 是 UID 1000，在 wheel 和 video 组里（video：没有 ACL 的 /dev 上合成器靠组权限打开 DRM 设备）
+PASS: 合成器的两个单元（psl-compositor 包自带）都有“有 DRM 设备才启动”的条件，排在 psl-devnodes 之后；stageA 没有再叠 drop-in
+PASS: Android 容器和挂载单元装了但没有启用（没有原厂分区时不该自启动）
 == 只读根变体（erofs）
 PASS: erofs SHA256SUMS 校验
 PASS: fsck.erofs（rootfs 自带的 erofs-utils）
-PASS: erofs 与 ext4 内容逐文件一致（29713 个文件）
+PASS: erofs 与 ext4 内容逐文件一致（39002 个文件）
 == pacman 联网工作（在可写副本里初始化密钥环、同步数据库）
 PASS: pacman-key --init/--populate
 PASS: pacman -Sy
@@ -104,14 +113,14 @@ nspawn exit=0
 [  OK  ] Reached target Login Prompts.
 [  OK  ] Reached target SSH Access Available.
 [  OK  ] Reached target Multi-User System.
-[  153.538589] sh[196]: PSL-BOOTTEST state=running
-[  153.540236] sh[196]: PSL-BOOTTEST target=active
-[  153.544984] sh[196]: PSL-BOOTTEST Startup finished in 2.088s (userspace)
+[ 9852.276180] sh[209]: PSL-BOOTTEST state=running
+[ 9852.277868] sh[209]: PSL-BOOTTEST target=active
+[ 9852.286913] sh[209]: PSL-BOOTTEST Startup finished in 2.147s (userspace)
 [  OK  ] Reached target Unmount All Filesystems.
 [  OK  ] Reached target System Shutdown.
 [  OK  ] Reached target Late Shutdown Services.
 [  OK  ] Reached target System Power Off.
 PASS: nspawn: multi-user.target active，state=running（没有失败的单元）
 PASS: nspawn：没有单元文件诊断（未知键、解析失败等）和排序环
-== 结果: PASS=72 FAIL=0
+== 结果: PASS=80 FAIL=0
 EXIT=0

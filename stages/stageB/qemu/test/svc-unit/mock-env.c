@@ -726,6 +726,7 @@ void svcu_init(const char *log_path, void (*cfg_fn)(VivianConfig *c))
     s->cfg.svc_addr_tracking = VIVIAN_RPMSG_ADDR_TRACKING;
     s->cfg.svc_addr_simctl = VIVIAN_RPMSG_ADDR_SIMCTL;
     s->cfg.slam_rate_hz = 100;
+    s->cfg.pose_confidence = 3;         /* QOM default of pose-confidence */
     s->cfg.svc_addr_sensor = VIVIAN_RPMSG_ADDR_SENSOR;
     s->cfg.vclock_offset_ns = 1000000000000ULL;
     s->cfg.hdma_ap_chans = 3;

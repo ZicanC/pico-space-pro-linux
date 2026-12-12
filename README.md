@@ -38,6 +38,8 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 - [x] Arch Linux ARM rootfs 与 initramfs，可复现构建，QEMU 中 17 个启动场景通过（待真机）：[stages/stageA/](stages/stageA/README.md)
 - [x] Monado `pico_swan` 驱动，头部追踪按原厂算法实现，模拟数据上通过：[monado/pico-swan/](monado/pico-swan/README.md)
 - [ ] 在 QEMU 中模拟 Vivian、自写 copro 驱动（进行中；模拟 Vivian 在 [stages/stageB/](stages/stageB/)，自写驱动归档在分支 `later/stage-b-c`）
+- [x] Wayland 合成器会话（sway + Monado 显示输出），QEMU 中窗口上屏和 DRM 租约上屏都有像素断言（待真机）：[compositor/](compositor/README.md)
+- [x] 模拟环境里从启动到显示的全链路一次跑通：`psl` 虚拟设备 → 模拟 Vivian → copro 驱动 → Monado → 合成器 → 截屏像素断言。用的是主线 6.12.58 的 `emu` 内核变体加自写驱动（源码在分支 `later/stage-b-c`），不是原厂内核加原厂模块；只测了 bypass 链路模式和窗口上屏：[devtools/](devtools/README.md)
 
 完整路线见 [ROADMAP.md](ROADMAP.md)，工作记录见 [docs/research-log/](docs/research-log/)。
 
@@ -56,7 +58,7 @@ kernel/        内核配置与补丁（阶段 A 起）
 drivers/       驱动（阶段 B 起）
 rootfs/        Arch Linux ARM RootFS 构建（阶段 A 起）
 monado/        OpenXR Runtime 集成：pico-swan 驱动
-compositor/    空间桌面 / 合成器（阶段 A5 起）
+compositor/    合成器会话与显示链路：sway、Monado 显示输出、QEMU 出图测试
 tests/         测试与验证记录
 ```
 

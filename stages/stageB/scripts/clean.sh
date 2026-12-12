@@ -15,20 +15,36 @@
 #                                            (10-20 min), out/drivers, out/userspace, out/bionic,
 #                                            out/run-all. Kept: the frozen payload out/p3/a/payload,
 #                                            the reference / comparison run dirs out/p3/{a,b,c}, the
-#                                            reports out/p*-reports, P0/P1 evidence dirs, cache/
+#                                            reports out/p*-reports, P0/P1 evidence dirs, cache/,
+#                                            and out/export (KEEP, see below)
 #   scripts/clean.sh docker [--yes]          list the stage B docker volumes and images; with --yes drop
 #                                            private QEMU clones psl-stageb-qemu-<name> (never the frozen
 #                                            psl-stageb-qemu, psl-stageb-kbuild, psl-stageb-ack); the
 #                                            commands to remove everything are printed, not run
+#
+# KEEP list - never listed and never deleted by any subcommand:
+#   out/export   the export the devtools "vivian-qemu" backend references by path (B10-K,
+#                docs/b10-emu-kernel.md): out/export/emu/{Image,kernelrelease,modules*.list,
+#                SHA256SUMS,lib/modules/<rel>/} plus out/export/src (read-only git restore of
+#                the archived kernel/ + drivers/, commit 56c4bbf).  Regenerate with
+#                scripts/b10k-build.sh, which is the only thing that writes there.
 set -uo pipefail
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 O=$S/out
+KEEP=("$O/export")        # see the KEEP list in the header: never listed, never removed
 WHAT=${1:-}; YES=0; [ "${2:-}" = --yes ] && YES=1
+
+kept() {   # path -> 0 if it is inside (or is) a KEEP entry
+  local p=$1 k
+  for k in "${KEEP[@]}"; do case "$p" in "$k"|"$k"/*) return 0 ;; esac; done
+  return 1
+}
 
 list_or_rm() {   # paths...
   local p tot=0 k
   for p in "$@"; do
     [ -e "$p" ] || continue
+    kept "$p" && { printf '%8s --  %s (KEEP)\n' '' "${p#"$S"/}"; continue; }
     k=$(du -sk "$p" | cut -f1); tot=$((tot + k))
     printf '%8s KB  %s\n' "$k" "${p#"$S"/}"
     [ "$YES" = 1 ] && rm -rf "$p"
@@ -40,7 +56,7 @@ case "$WHAT" in
   intermediates)
     paths=()
     while IFS= read -r p; do paths+=("$p"); done < <(
-      find "$O" -type f \( -name '*.cpio.gz' -o -path "$O/stock-boot/*.img" \) 2>/dev/null
+      find "$O" -path "$O/export" -prune -o -type f \( -name '*.cpio.gz' -o -path "$O/stock-boot/*.img" \) -print 2>/dev/null
       find "$O/p3/b" "$O/p3/c" -type d -name .work 2>/dev/null
       for d in "$O/p3/a/work" "$O/userspace/work" "$O/bionic/work" "$O/p3/ab/selftest" "$O/p3/fix/mut" \
                "$O/run-all/cmp" "$O/run-all/keep" "$O/run-all/dts-check" "$O/run-all/payload-modlist" \

@@ -111,8 +111,8 @@ S=$2
 cd "$DT" || exit 1
 export DOCKER_CONFIG=$(mktemp -d) && echo '{}' > "$DOCKER_CONFIG/config.json"
 FAIL=0
-TMPF=$(mktemp /private/tmp/claude-501/s/202885153847/scratchpad/app-fix/unit.XXXXXX)
-TMPV=$(mktemp /private/tmp/claude-501/s/202885153847/scratchpad/app-fix/vc.XXXXXX)
+TMPF=$(mktemp <scratch>/app-fix/unit.XXXXXX)
+TMPV=$(mktemp <scratch>/app-fix/vc.XXXXXX)
 for py in /usr/bin/python3 python3; do
   echo; echo "== $($py --version 2>&1): ast.parse(feature_version=(3,9)) + compile with -W error"
   $py -W error - <<'EOF' || FAIL=1

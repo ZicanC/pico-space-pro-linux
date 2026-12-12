@@ -1,0 +1,66 @@
+monado-pico 打包补丁：monado-service 收到 SIGINT/SIGTERM 时走正常的关闭流程（销毁设备，pico_swan 发 STOP）。
+上游 v25.1.0 的 monado-service 没有任何信号处理，SIGINT/SIGTERM 直接杀掉进程（实测退出码 130/143，copro-sim 收不到 STOP）。
+只改构建时的副本，work/monado-pico/monado 不动。
+
+--- a/src/xrt/ipc/server/ipc_server_process.c
++++ b/src/xrt/ipc/server/ipc_server_process.c
+@@ -48,6 +48,39 @@
+ 
+ #if defined(XRT_OS_WINDOWS)
+ #include <timeapi.h>
++#endif
++
++#if defined(XRT_OS_LINUX)
++#include <signal.h>
++
++/*
++ * PSL packaging patch (monado-pico): SIGINT/SIGTERM -> graceful shutdown.
++ *
++ * Upstream monado-service installs no signal handlers, so SIGINT (Ctrl-C) and SIGTERM
++ * (`systemctl --user stop monado.service`) kill it on the spot: devices are never destroyed and
++ * a driver cannot clean up (pico_swan never sends STOP to the tracking service). The handler only
++ * sets a flag; main_loop() checks it every iteration and takes the normal shutdown path
++ * (ipc_server_handle_shutdown_signal -> teardown_all -> devices destroyed).
++ */
++static volatile sig_atomic_t psl_shutdown_signal;
++
++static void
++psl_on_shutdown_signal(int sig)
++{
++	psl_shutdown_signal = sig;
++}
++
++static void
++psl_install_shutdown_signals(void)
++{
++	struct sigaction sa;
++	memset(&sa, 0, sizeof(sa));
++	sa.sa_handler = psl_on_shutdown_signal;
++	sigemptyset(&sa.sa_mask);
++	sa.sa_flags = SA_RESTART;
++	sigaction(SIGINT, &sa, NULL);
++	sigaction(SIGTERM, &sa, NULL);
++}
+ #endif
+ 
+ 
+@@ -539,8 +572,19 @@
+ static int
+ main_loop(struct ipc_server *s)
+ {
++#if defined(XRT_OS_LINUX)
++	psl_install_shutdown_signals();
++#endif
+ 	while (s->running) {
+ 		os_nanosleep(U_TIME_1S_IN_NS / 20);
++
++#if defined(XRT_OS_LINUX)
++		if (psl_shutdown_signal != 0) {
++			U_LOG_I("Got signal %d, shutting down.", (int)psl_shutdown_signal);
++			ipc_server_handle_shutdown_signal(s);
++			break;
++		}
++#endif
+ 
+ 		// Check polling.
+ 		ipc_server_mainloop_poll(s, &s->ml);

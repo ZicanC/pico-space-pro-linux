@@ -1,0 +1,110 @@
+# psl-filesystem：PSL 基础层的系统配置（base/DESIGN.md §3）。
+#   - /etc 下的默认配置：hostname、locale、mdev.conf、sysctl、networkd、journald、logind、resolved、sshd、sudoers、
+#     getty 的 drop-in、屏蔽单元和默认 target 的软链接、wpa_supplicant 的示例配置
+#   - /usr/lib/tmpfiles.d/psl-*.conf、/usr/lib/systemd/system-preset/10-psl.preset
+#   - 空目录 /etc/psl、/etc/ssh/authorized_keys.d
+# 内容：构建时从 $PSL_WORK/stageA/rootfs/overlay（只读输入的规范化副本）按 overlay.files 复制；这里不存副本。
+# 已经属于别的包的两个文件（/etc/fstab 属于 filesystem，/etc/locale.gen 属于 glibc）装到
+#   /usr/share/psl-filesystem/divert/，由安装脚本换到位（psl-filesystem.install）。
+# 不在这个包里、由镜像构建步骤做的事（用户、locale-gen、preset、镜像身份、开发/正式镜像的差别）见 base/DESIGN.md §3.1。
+# check()：清单与 overlay 相符；backup=() 与清单相符；sudoers 片段语法；安装脚本的三种情形（桩根目录）。
+# 构建：psl repo build psl-filesystem
+pkgname=psl-filesystem
+pkgver=0.4.0
+pkgrel=1
+pkgdesc='PICO Space Linux base system configuration: /etc defaults, tmpfiles and the systemd preset'
+arch=('any')
+license=('GPL-2.0-only')
+depends=('filesystem' 'glibc' 'systemd' 'sudo' 'openssh' 'busybox')
+makedepends=('sudo')
+install=psl-filesystem.install
+# 用户会改的 /etc 配置：升级时不覆盖改过的文件（check() 核对它与 overlay.files 一致；*.example 不算配置）
+backup=('etc/hostname'
+        'etc/locale.conf'
+        'etc/mdev.conf'
+        'etc/ssh/sshd_config.d/10-psl.conf'
+        'etc/sudoers.d/10-wheel'
+        'etc/sysctl.d/40-psl-stock-gki.conf'
+        'etc/sysctl.d/50-coredump.conf'
+        'etc/systemd/journald.conf.d/10-psl.conf'
+        'etc/systemd/logind.conf.d/10-psl-power.conf'
+        'etc/systemd/network/10-psl-usb.network'
+        'etc/systemd/network/20-wired.network'
+        'etc/systemd/network/25-wireless.network'
+        'etc/systemd/network/80-psl-keep-wlan-name.link'
+        'etc/systemd/resolved.conf.d/10-psl-mdns.conf'
+        'etc/systemd/system.conf.d/10-psl.conf'
+        'etc/systemd/system/serial-getty@.service.d/10-psl-autologin.conf'
+        'etc/systemd/system/serial-getty@.service.d/20-psl-no-device-unit.conf'
+        'etc/systemd/system/serial-getty@ttyGS0.service.d/10-psl.conf'
+        'etc/systemd/system/wpa_supplicant-nl80211@.service.d/10-psl.conf')
+
+_divert=usr/share/psl-filesystem/divert
+
+_psl_overlay() {
+  if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/stageA/rootfs/overlay" ]; then
+    echo "需要 PSL_WORK/stageA/rootfs/overlay：用 psl repo build 构建" >&2
+    return 1
+  fi
+  # shellcheck disable=SC1091
+  source "$startdir/overlay-install.sh"
+  _ov=$PSL_WORK/stageA/rootfs/overlay
+}
+
+check() {
+  _psl_overlay
+  psl_overlay_check "$startdir/overlay.files" "$_ov"
+
+  # backup=() = 清单里 /etc 下的普通文件（不含 divert 的、软链接和 *.example）
+  local want have
+  want=$(psl_overlay_etc_files "$startdir/overlay.files" "$_ov" | grep -v '\.example$' | LC_ALL=C sort)
+  have=$(printf '%s\n' "${backup[@]}" | LC_ALL=C sort)
+  if [ "$want" != "$have" ]; then
+    echo "backup=() 与 overlay.files 不一致：" >&2
+    diff <(echo "$have") <(echo "$want") >&2 || true
+    return 1
+  fi
+
+  # sudoers 片段（装成 0440）
+  install -m 0440 "$_ov/etc/sudoers.d/10-wheel" "$srcdir/10-wheel.check"
+  visudo -c -q -f "$srcdir/10-wheel.check"
+  rm -f "$srcdir/10-wheel.check"
+
+  # 安装脚本：首次安装覆盖；升级时没改过的换新、改过的保留并提示、被删掉的补上
+  bash -n "$startdir/psl-filesystem.install"
+  (
+    t=$(mktemp -d)
+    trap 'rm -rf "$t"' EXIT
+    cd "$t"
+    # shellcheck disable=SC1091
+    source "$startdir/psl-filesystem.install"
+    mkdir -p etc "$_div/etc"
+    printf 'other-package\n' > etc/fstab
+    printf 'psl-1\n' > "$_div/etc/fstab"
+    post_install > /dev/null
+    [ "$(cat etc/fstab)" = psl-1 ]
+    [ "$(stat -c %a etc/fstab)" = 644 ]
+    pre_upgrade
+    printf 'psl-2\n' > "$_div/etc/fstab"
+    post_upgrade > out
+    [ "$(cat etc/fstab)" = psl-2 ]
+    [ ! -s out ]
+    [ ! -e "$_mark" ]
+    printf 'edited\n' > etc/fstab
+    pre_upgrade
+    printf 'psl-3\n' > "$_div/etc/fstab"
+    post_upgrade > out
+    [ "$(cat etc/fstab)" = edited ]
+    grep -q 'etc/fstab' out
+    [ ! -e "$_mark" ]
+    rm etc/fstab
+    pre_upgrade
+    post_upgrade > /dev/null
+    [ "$(cat etc/fstab)" = psl-3 ]
+  )
+}
+
+package() {
+  _psl_overlay
+  psl_overlay_install "$startdir/overlay.files" "$_ov" "$pkgdir" "$_divert"
+}

@@ -1,0 +1,5 @@
+#%PAM-1.0
+# psl-compositor.service 的 PAM 会话：不做认证（单元里指定了用户），只要账户检查和 logind 会话。
+account   required  pam_unix.so
+session   required  pam_unix.so
+session   required  pam_systemd.so

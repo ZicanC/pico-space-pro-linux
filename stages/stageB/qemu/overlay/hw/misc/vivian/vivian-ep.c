@@ -784,6 +784,14 @@ static bool vivian_ep_check_config(VivianEPState *s, Error **errp)
         error_setg(errp, "vivian-ep: slam-rate-hz must be 1..1000");
         return false;
     }
+    if (!c->pose_basis || !strcmp(c->pose_basis, "raw")) {
+        c->pose_basis_app = false;
+    } else if (!strcmp(c->pose_basis, "app")) {
+        c->pose_basis_app = true;
+    } else {
+        error_setg(errp, "vivian-ep: pose-basis must be 'raw' or 'app'");
+        return false;
+    }
     return true;
 }
 
@@ -979,6 +987,8 @@ static const Property vivian_ep_properties[] = {
     DEFINE_PROP_STRING("ns-extra", VivianEPState, cfg.ns_extra),
     DEFINE_PROP_BOOL("pose-producer", VivianEPState, cfg.pose_producer, false),
     DEFINE_PROP_UINT32("slam-rate-hz", VivianEPState, cfg.slam_rate_hz, 100),
+    DEFINE_PROP_UINT8("pose-confidence", VivianEPState, cfg.pose_confidence, 3),
+    DEFINE_PROP_STRING("pose-basis", VivianEPState, cfg.pose_basis),
     DEFINE_PROP_UINT64("vclock-offset", VivianEPState, cfg.vclock_offset_ns,
                        1000000000000ULL),
     DEFINE_PROP_UINT32("pm-ack-delay", VivianEPState, cfg.pm_ack_delay_ms,

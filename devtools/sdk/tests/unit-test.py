@@ -301,7 +301,8 @@ class UidMap(unittest.TestCase):
 
     def test_docker_args(self):
         new = {"org.psl.sdk.entry": sdk.ENTRY_IN}
-        a = self.args(new)                                         # macOS 默认：不变
+        with mock.patch.object(sys, "platform", "darwin"):         # macOS 默认：不变（不看宿主的 uid）
+            a = self.args(new)
         self.assertIn("psl", a[a.index("-u") + 1])
         self.assertNotIn("--entrypoint", a)
         a = self.args(new, PSL_SDK_FORCE_UID="1001")

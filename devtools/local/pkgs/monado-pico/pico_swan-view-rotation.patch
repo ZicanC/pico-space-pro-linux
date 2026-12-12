@@ -1,0 +1,84 @@
+--- a/src/xrt/drivers/pico_swan/pico_swan_hmd.c	2026-12-11 14:19:19
++++ b/src/xrt/drivers/pico_swan/pico_swan_hmd.c	2026-12-11 14:29:02
+@@ -721,7 +721,73 @@
+ 	h->cant[1] = (struct xrt_quat){0.0f, (float)-sin(half), 0.0f, (float)cos(half)}; // right: -yaw
+ }
+ 
++/*
++ * Per-eye rotation of the eye image inside its viewport of the link frame.
++ *
++ * The vendor's foveation block counts (pampas.yaml) put the horizontal axis of the eye buffer
++ * (95 degrees) on the 2176/3840 pixel side of the per-eye image, i.e. the eye images travel
++ * rotated by 90 degrees [inferred, display-optics-notes section 5.1]. Which way, and whether
++ * both eyes turn the same way, is not known.
++ *
++ * PICO_SWAN_VIEW_ROT = none (default) | left | right | 180, or two comma separated values for
++ * the left and the right eye ("right,left"). With left/right the viewport in the link frame
++ * stays the same and the size the client sees (and renders at) has width and height swapped.
++ */
++static bool
++parse_view_rot(const char *s, size_t len, struct xrt_matrix_2x2 *out, bool *out_swap)
++{
++	*out_swap = false;
++	if (len == 4 && strncmp(s, "none", len) == 0) {
++		*out = u_device_rotation_ident;
++	} else if (len == 4 && strncmp(s, "left", len) == 0) {
++		*out = u_device_rotation_left;
++		*out_swap = true;
++	} else if (len == 5 && strncmp(s, "right", len) == 0) {
++		*out = u_device_rotation_right;
++		*out_swap = true;
++	} else if (len == 3 && strncmp(s, "180", len) == 0) {
++		*out = u_device_rotation_180;
++	} else {
++		return false;
++	}
++	return true;
++}
++
+ static void
++setup_view_rotation(struct pico_swan_hmd *h)
++{
++	char buf[64];
++	const char *opt = debug_get_option(buf, sizeof(buf), "PICO_SWAN_VIEW_ROT", "none");
++	const char *comma = strchr(opt, ',');
++	const char *part[2] = {opt, comma != NULL ? comma + 1 : opt};
++	size_t part_len[2] = {comma != NULL ? (size_t)(comma - opt) : strlen(opt), strlen(part[1])};
++
++	for (int i = 0; i < 2; i++) {
++		struct xrt_view *v = &h->base.hmd->views[i];
++		struct xrt_matrix_2x2 rot;
++		bool swap = false;
++		if (!parse_view_rot(part[i], part_len[i], &rot, &swap)) {
++			PSWAN_WARN(h, "PICO_SWAN_VIEW_ROT=%s not understood (none|left|right|180[,...]): no rotation",
++			           opt);
++			return;
++		}
++		v->rot = rot;
++		if (swap) {
++			v->display.w_pixels = v->viewport.h_pixels;
++			v->display.h_pixels = v->viewport.w_pixels;
++		}
++	}
++	PSWAN_INFO(h, "view layout (PICO_SWAN_VIEW_ROT=%s): left viewport %ux%u+%u+%u shown to clients as %ux%u, "
++	              "right viewport %ux%u+%u+%u shown as %ux%u",
++	           opt, h->base.hmd->views[0].viewport.w_pixels, h->base.hmd->views[0].viewport.h_pixels,
++	           h->base.hmd->views[0].viewport.x_pixels, h->base.hmd->views[0].viewport.y_pixels,
++	           h->base.hmd->views[0].display.w_pixels, h->base.hmd->views[0].display.h_pixels,
++	           h->base.hmd->views[1].viewport.w_pixels, h->base.hmd->views[1].viewport.h_pixels,
++	           h->base.hmd->views[1].viewport.x_pixels, h->base.hmd->views[1].viewport.y_pixels,
++	           h->base.hmd->views[1].display.w_pixels, h->base.hmd->views[1].display.h_pixels);
++}
++
++static void
+ setup_distortion(struct pico_swan_hmd *h)
+ {
+ 	char dir[512], buf[64];
+@@ -888,6 +954,7 @@
+ 		return NULL;
+ 	}
+ 	h->base.hmd->screens[0].nominal_frame_interval_ns = (uint64_t)(1e9 / h->display_mode.refresh_hz);
++	setup_view_rotation(h);
+ 	setup_fov_and_cant(h);
+ 	setup_distortion(h);
+ 

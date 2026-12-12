@@ -1,0 +1,13 @@
+# 预装的本地包：不在 Arch Linux ARM 的仓库里，由 work/ 下别的目录构建（都是开源代码编出来的，不含原厂文件）。
+# 每行：包名  sha256  文件路径（相对 PSL_WORK，即 work/）。构建时按路径取文件、核对 sha256，再 pacman -U 装进镜像；
+# 文件不存在或哈希不符就停下来。这些包换了版本，要同时改这里的文件名和哈希（它们的构建是可复现的，哈希稳定）。
+# 依赖必须已经在 packages.txt 的闭包里（pacman -U 不联网）。
+#
+# libhybris 方案（work/hybris/README.md §10）：Android 头文件、libhybris、PSL 的垫片 / 挂载 / 容器脚本
+android-headers c132f7d17eb3d09ac4220abd90ae38b35f348b00325d194a6b041d3ec4207fa2 hybris/out/pkg/android-headers-16.0.0.r1-1-any.pkg.tar.zst
+libhybris 2ebd158a7342fae9ad924327a1857218effea6296ac8fc20d1b9a3f6fba1fb2d hybris/out/pkg/libhybris-0.1.0+r2026.06.24.g7079712-1-aarch64.pkg.tar.zst
+psl-hybris 7d3a60e8b20d3893cc719968dfb7631285ff86154c18e50f4d314ebdf10e5dc3 hybris/out/pkg/psl-hybris-0.1.0-1-aarch64.pkg.tar.zst
+# 图形会话（work/compositor/README.md §5.1）：带显示输出的 Monado、会话单元和配置。当前版本以
+# work/compositor/out/repo/<包名>.current 为准
+monado-pico 970742890aaa67855fa0654446b20dff07f87e7a2045e81ffa750ae60a01fb0c compositor/out/repo/monado-pico-25.1.0-4-aarch64.pkg.tar.zst
+psl-compositor 33cbb2a53dd2a07571d2a716d05ff9701458c8d7698f1d471cdcd3c6393c3bbf compositor/out/repo/psl-compositor-0.1.0-4-aarch64.pkg.tar.zst

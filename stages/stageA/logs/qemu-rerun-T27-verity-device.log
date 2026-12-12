@@ -1,0 +1,75 @@
+debconf: delaying package configuration, since apt-utils is not installed
+qemu: QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)
+=== T27-verity-device: console=ttyAMA0 panic=-1 psl.root=label:pslroot psltest=veritytool
+PASS: T27-verity-device（148s，qemu rc=0）
+   | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=无，使用mdev[    2.474252] psl-init: 配置: boot=auto root=label:pslroot root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: 配置: boot=auto root=label:pslroot root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.92s
+   | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | psl-init: Virtual A/B 状态（misc）：没有 misc 分区[    6.120954] psl-init: 没有 psl_meta（lpx:psl_meta），不记录启动状态
+   | psl-init: 没有 psl_meta（lpx:psl_meta），不记录启动状态
+   | psl-init: 槽位：slot_suffix=''（未给出时按 _a）
+   | psl-init: 没有 super 分区（part:super），不从 super 读模块
+   | psl-init: 根文件系统：label:pslroot → /dev/vda（rw,noatime）
+   | psl-init: rootfs 里没有 /new_root/usr/lib/modules/6.12.58/android，跳过模块阶段 2/3
+   | psl-init: 没有找到 var 分区（lpx:psl_var0），/var 留在根文件系统里
+   | psl-init: 没有找到 home 分区（lpx:psl_home），/home 留在根文件系统里
+   | psl-init: blockdev_ro：锁定 0 个分区、1 个整盘（mtdblock0）；保持可写： （无）
+   | psl-init: switch_root → label:pslroot（/dev/vda），init=/usr/lib/systemd/systemd
+   | [   87.810449] PSL-BOOTTEST state=running
+   | [   87.571074] boottest[707]: PSL-BOOTTEST state=running
+   | [   88.127191] PSL-BOOTTEST target=active
+   | [   87.869425] boottest[707]: PSL-BOOTTEST target=active
+   | [   88.018286] boottest[707]: PSL-BOOTTEST pid1=systemd kernel=6.12.58[   88.282842] PSL-BOOTTEST pid1=systemd kernel=6.12.58
+   | [   88.690666] PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda 
+   | [   88.437060] boottest[707]: PSL-BOOTTEST dev=tmpfs devnodes=active vda=/dev/vda
+   | [   88.908622] PSL-BOOTTEST modules=dummy_hcd lz4_compress nls_utf8 virtio_blk zram zsmalloc 
+   | [   88.677079] boottest[707]: PSL-BOOTTEST modules=dummy_hcd lz4_compress nls_utf8 virtio_blk zram zsmalloc
+   | ]3008;start=3ee51b1e-0314-4d75-a1b2-5a60fe809fea;type=shell;machineid=d3d262fe9b1f4c26900622cb11de081e;user=root;hostname=pico-swan;bootid=efd9977d-cec8-437f-9730-b52e239a083b;pid=789;cwd=/root\[?2004h[root@pico-swan ~]# [   89.607894] PSL-BOOTTEST mounts=/ /dev/vda ext4 rw;
+   | [   89.353848] boottest[707]: PSL-BOOTTEST mounts=/ /dev/vda ext4 rw;
+   | [   89.668989] PSL-BOOTTEST fwpath=
+   | [   89.413496] boottest[707]: PSL-BOOTTEST fwpath=
+   | [   89.845627] PSL-BOOTTEST ro: vda=0 
+   | [   89.590127] boottest[707]: PSL-BOOTTEST ro: vda=0
+   | [   90.098901] PSL-BOOTTEST etc= var= home=
+   | [   89.849225] boottest[707]: PSL-BOOTTEST etc= var= home=
+   | [   90.165955] PSL-BOOTTEST etc-write=ok upper=
+   | [   89.910937] boottest[707]: PSL-BOOTTEST etc-write=ok upper=
+   | [   90.605946] PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
+   | [   90.353613] boottest[707]: PSL-BOOTTEST swap=/dev/zram0  pstore=enabled journal-dirs=1 wpa=yes
+   | [   94.432689] PSL-BOOTTEST zram-rerun: rc=0,0,0 devices=1->1 swaps=1 unit=active
+   | [   94.195507] boottest[707]: PSL-BOOTTEST zram-rerun: rc=0,0,0 devices=1->1 swaps=1 unit=active
+   | [   95.011461] PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+   | [   94.766237] boottest[707]: PSL-BOOTTEST var-old-marker=absent seeded=no pacmandb=178 pacman-q=177
+   | [   95.127574] PSL-BOOTTEST home-dir=psl:700
+   | [   94.874743] boottest[707]: PSL-BOOTTEST home-dir=psl:700
+   | [   95.289863] PSL-BOOTTEST rootdev-ro=0
+   | [   95.043517] boottest[707]: PSL-BOOTTEST rootdev-ro=0
+   | [   95.693475] PSL-BOOTTEST fw: path= test= modem= mac= ini=
+   | [   95.455695] boottest[707]: PSL-BOOTTEST fw: path= test= modem= mac= ini=
+   | [   95.792477] boottest[707]: PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=yes[   96.066196] PSL-BOOTTEST android-ro: persist= firmware_mnt= persist-write=yes
+   | [   97.612280] PSL-BOOTTEST units: devices=4 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active
+   | [   97.373834] boottest[707]: PSL-BOOTTEST units: devices=4 ttyAMA0-device=inactive getty=active default=multi-user.target thermal=active hw=active dump=active[   98.234924] PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=136 tagged=39
+   | [   97.976628] boottest[707]: PSL-BOOTTEST udev: active=active ttyAMA0-tags=1 initialized=0 dbfiles=136 tagged=39
+   | [   98.372895] PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   98.123578] boottest[707]: PSL-BOOTTEST udevd: Starting Rule-based Manager for Device Events and Files...
+   | [   98.393333] PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   98.143042] boottest[707]: PSL-BOOTTEST udevd: Using default interface naming scheme 'v261'.
+   | [   98.412149] PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [   98.154353] boottest[707]: PSL-BOOTTEST udevd: Started Rule-based Manager for Device Events and Files.
+   | [   98.435909] PSL-BOOTTEST udevd: zram0: Failed to process device, ignoring: Device or resource busy
+   | [   98.188787] boottest[707]: PSL-BOOTTEST udevd: zram0: Failed to process device, ignoring: Device or resource busy
+   | [   98.805323] PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   98.559159] boottest[707]: PSL-BOOTTEST net: usb0=no-carrier (configured) addr=172.16.42.1/24
+   | [   99.217953] PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=
+   | [   98.965356] boottest[707]: PSL-BOOTTEST jobs: timeouts=0 depfail=0 userspace=
+   | [   99.707880] PSL-BOOTTEST slot: SLOTTED=0 SLOT=0 ACTIVE=0 ROOT_MODE=rw VERITY_NAME= OTHER_ROOT_DEV= OTHER_VAR_DEV= 
+   | [   99.460577] boottest[707]: PSL-BOOTTEST slot: SLOTTED=0 SLOT=0 ACTIVE=0 ROOT_MODE=rw VERITY_NAME= OTHER_ROOT_DEV= OTHER_VAR_DEV=
+   | [  100.008456] PSL-BOOTTEST image=0.4.0-20261210 verity= bootok=inactive mid=d3d262fe9b1f4c26900622cb11de081e
+   | [   99.764521] boottest[707]: PSL-BOOTTEST image=0.4.0-20261210 verity= bootok=inactive mid=d3d262fe9b1f4c26900622cb11de081e
+   | [   99.885262] boottest[707]: PSL-BOOTTEST carry: keep= drop=absent var=[  100.149761] PSL-BOOTTEST carry: keep= drop=absent var=
+   | [  100.909390] PSL-BOOTTEST vt: PASS: veritymap：建出只读的 dm-verity 设备
+   | [  100.651518] boottest[707]: PSL-BOOTTEST vt: PASS: veritymap：建出只读的 dm-verity 设备
+   | [  101.285378] boottest[707]: PSL-BOOTTEST vt: PASS: dm 表与 veritysetup open 建的一致（0 3912 verity 7:0 4096 4096 489 491 …）[  101.549635] PSL-BOOTTEST vt: PASS: dm 表与 veritysetup open 建的一致（0 3912 verity 7:0 4096 4096 489 491 …）
+== QEMU 结果: PASS=1 FAIL=0

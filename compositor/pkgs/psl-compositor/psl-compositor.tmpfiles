@@ -1,0 +1,3 @@
+# psl 用户的会话开机即启动（linger），图形会话不依赖有人登录
+d /var/lib/systemd/linger 0755 root root -
+f /var/lib/systemd/linger/psl 0644 root root -

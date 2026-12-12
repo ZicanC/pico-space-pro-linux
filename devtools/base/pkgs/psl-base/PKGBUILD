@@ -1,0 +1,95 @@
+# psl-base：PSL 基础镜像的元包（base/DESIGN.md §3）。装上它 = 基础系统的全部软件包。
+#   depends = PSL 自己的系统包（psl-filesystem、psl-system、psl-update、psl-initramfs）
+#           + stageA/rootfs/packages.txt 里的 ALARM 包（写死在这里，check() 和 tests/unit/test_base_manifest.py
+#             核对两者是同一个集合——packages.txt 改了就照着改这里）
+#   顺序：与 packages.txt 相同，只有 iptables-legacy 提到最前面。pacman 按 depends 的顺序解析依赖：iproute2 要
+#   libxtables.so，iptables（nft 版）和 iptables-legacy 都提供它；iptables-legacy 排在 iproute2 后面时 pacman 先选中
+#   iptables，之后因为冲突把它去掉，却留下它带进来的 nftables（原厂内核没有 NF_TABLES，stageA 的镜像里也没有这个包）。
+#   base/tests/install-check.sh 核对 psl-base 的依赖闭包 = stageA/rootfs/packages.lock。
+#   不在里面的：linux-pico-swan（内核产物还没有时这个包不存在；阶段 A 用原厂内核）、psl-keyring（取决于本机密钥）、
+#   XR 运行时（元包 psl-xr，只在本地）。镜像构建在它们存在时另外装。
+# 包本身没有文件。镜像构建步骤（用户、locale、preset、镜像身份…）不在包里，见 base/DESIGN.md §3.1。
+# 构建：psl repo build psl-base
+pkgname=psl-base
+pkgver=0.4.0
+pkgrel=1
+pkgdesc='PICO Space Linux base system (metapackage)'
+arch=('any')
+license=('MIT')
+depends=('iptables-legacy'
+         'psl-filesystem'
+         'psl-system'
+         'psl-update'
+         'psl-initramfs'
+         'base'
+         'archlinuxarm-keyring'
+         'systemd-sysvcompat'
+         'sudo'
+         'less'
+         'which'
+         'bash-completion'
+         'vim'
+         'nano'
+         'iproute2'
+         'iputils'
+         'wpa_supplicant'
+         'wireless-regdb'
+         'openssh'
+         'ca-certificates'
+         'curl'
+         'ethtool'
+         'e2fsprogs'
+         'f2fs-tools'
+         'dosfstools'
+         'erofs-utils'
+         'busybox'
+         'kmod'
+         'usbutils'
+         'pciutils'
+         'lsof'
+         'strace'
+         'htop'
+         'evtest'
+         'android-tools'
+         'tmux'
+         'tcpdump'
+         'rsync'
+         'trace-cmd'
+         'sway'
+         'wayland'
+         'libglvnd'
+         'mesa'
+         'vulkan-icd-loader'
+         'vulkan-swrast'
+         'openxr'
+         'foot'
+         'grim'
+         'libdrm'
+         'libusb')
+
+_psl_own=(psl-filesystem psl-system psl-update psl-initramfs)
+
+check() {
+  local list=${PSL_WORK:-}/stageA/rootfs/packages.txt
+  if [ ! -f "$list" ]; then
+    echo "需要 PSL_WORK/stageA/rootfs/packages.txt：用 psl repo build 构建" >&2
+    return 1
+  fi
+  local want have
+  # 与 stageA/rootfs/in-container/mkrootfs.sh 读 packages.txt 的方式相同
+  want=$(sed -e 's/#.*//' "$list" | xargs -n 1 | LC_ALL=C sort)
+  have=$(printf '%s\n' "${depends[@]}" | grep -vxF "$(printf '%s\n' "${_psl_own[@]}")" | LC_ALL=C sort)
+  if [ "$(uniq -d <<<"$have")" != "" ]; then
+    echo "depends 里有重复：$(uniq -d <<<"$have" | xargs)" >&2
+    return 1
+  fi
+  if [ "$want" != "$have" ]; then
+    echo "depends 里的 ALARM 包与 stageA/rootfs/packages.txt 不一致（< 配方，> packages.txt）：" >&2
+    diff <(echo "$have") <(echo "$want") >&2 || true
+    return 1
+  fi
+}
+
+package() {
+  :
+}

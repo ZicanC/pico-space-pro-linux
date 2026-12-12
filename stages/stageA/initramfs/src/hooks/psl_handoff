@@ -4,7 +4,7 @@
 run_cleanuphook() {
 	local p
 	{
-		echo "PSL_VERSION=$PSL_VERSION"; echo "ROOT_CAND=$ROOT_CAND"; echo "ROOT_DEV=$ROOT_DEV"
+		echo "PSL_VERSION=$PSL_VERSION"; echo "INITRAMFS_API=$PSL_INITRAMFS_API"; echo "ROOT_CAND=$ROOT_CAND"; echo "ROOT_DEV=$ROOT_DEV"
 		echo "ROOT_MODE=$ROOT_MODE"; echo "VAR_DEV=${VAR_DEV:-}"; echo "SLOT_SUFFIX=$SLOT_SUFFIX"
 		echo "MODULES_OK=$MOD_OK"; echo "MODULES_FAIL=$MOD_FAIL"; echo "MODULES_BLOCKED=$MOD_SKIP"; echo "MODULES_DEFERRED=$MOD_DEFER"
 		echo "ANDROID_MODE=$ANDROID_MODE"; echo "FIRMWARE_PATH=$(cat /sys/module/firmware_class/parameters/path 2>/dev/null)"

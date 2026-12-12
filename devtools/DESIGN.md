@@ -50,8 +50,10 @@
 | `psl trace record` | trace-cmd 录制并取回（原厂 GKI 有 ftrace；测试内核没有 tracefs，模拟器里明确报告，退出码 3；目标上没有 trace-cmd 退出码 2；SSH 连不上 255） | 钩子（模拟器内不可用） |
 | `psl copro [--allow-write] [--timeout 秒] …` | 目标上的 `copro-cli`；默认只放行只读命令，其它命令在非模拟器目标上要 `--allow-write`；psl 的选项写在 copro-cli 参数后面时报错（退出码 2） | MVP（需要 local 包） |
 | `psl image build/verify/info` | 调用 stageA 的 rootfs/initramfs 构建与校验 | MVP |
+| `psl repo build/verify/list/sign/key`、`psl image build --from-repo` | 基础层软件包仓库 `psl`（可复现、带签名）和从它构建的系统镜像；设计在 `base/DESIGN.md`，说明和验证记录在 `base/README.md` | 只在容器和 QEMU 里验证 |
 | `psl image flash`、`psl device unlock/recovery/backup` | **硬禁用**：打印阶段 0 检查清单后以退出码 3 结束 | 禁用到阶段 0 确认 |
-| `psl selftest [--quick] [--keep] [--keep-going] [--only/--skip/--from 步骤]` | 端到端自测，18 步，在自己的模拟器实例 `selftest` 上跑（§7） | MVP |
+| `psl install` / `psl restore` / `psl simdev …` | 把 PSL 装进 super、还原成原厂状态；模拟设备和假的 fastboot。默认只打印计划，`--execute` 只对模拟设备（`sim:<名字>`）有效；设计在 `provision/DESIGN.md`，说明和验证记录在 `provision/README.md` | 只在模拟设备上验证；真机拒绝（退出码 3），到阶段 0 确认 |
+| `psl selftest [--quick] [--keep] [--keep-going] [--only/--skip/--from 步骤]` | 端到端自测，20 步，在自己的模拟器实例 `selftest` 上跑（§7） | MVP |
 | `psl pair`（mDNS + 设备上确认的配对服务） | 真机配对，参照 steamos-devkit-service | 后续 |
 | perf / RenderDoc / Tracy 集成 | 需要 GPU 栈和更重的依赖 | 后续 |
 
@@ -141,6 +143,12 @@ Monado 运行方式：`psl` 用户 linger + 用户单元 `monado.socket`（套�
 
 `psl pkg build` 的版本语义：每个包记录“输入哈希”（配方目录、复制进来的源码、SDK 的 `manifest.txt` 和 `makepkg.conf`、依赖的本地包版本），记在 `out/repo/psl-local.inputs.json`。输入没变：跳过（`--rebuild` 强制重新构建并跑 `check()`，但保留登记的包；登记的包是 `--no-check` 构建的时会自动补跑一次 `check()`）。输入变了而版本没涨：`pkgrel` 自动加 1。静态 `pkgver` 降低 = 回退，要 `--allow-older`，并且自动避开发布过的版本号（同名同版本、内容不同的包文件会让装过它的目标永远看不到变化）。版本历史（`max_version`、`published`）在发布时连同被顶替的那个版本一起记下，状态文件丢了或是旧格式也不会重复使用版本号。repo-add 拒绝也算失败。`psl pkg remove <包…>` 在一次性容器里 repo-remove 并删掉包文件，版本历史保留（重新构建同名包时 pkgrel 继续往上加）；它和 `pkg build` 用同一把 psl-local 锁，被 Ctrl-C 打断留下的 repo-add 锁文件会自动清掉。构建在一次性 SDK 容器里进行，结果先写容器内的目录，发布时原子地复制进 `psl-local`；只读挂载缓存，WORK 只挂 local 配方需要的 `pico-copro`、`monado-pico`；Ctrl-C 时 `docker kill` 构建容器。
 
+**基础层仓库 `psl`（`base/`）。** 上面说的是开发仓库 `psl-local`。另有一个可复现、带签名的基础层仓库 `psl`
+（`psl repo build/verify/list/sign/key`，`psl/baserepo.py`）：stageA 的 overlay、initramfs、自编内核和上表的包按
+`base/versions.lock` 在一次性 SDK 容器里构建，同样的输入得到逐字节相同的包和数据库；`psl image build --from-repo`
+（`base/image/`）从它加锁定的 ALARM 快照装出系统镜像。它不替换 `psl-local`。设计（包清单、输入哈希和锁、数据库格式、
+签名、镜像构建、selftest 的 `repo` 步骤）在 `base/DESIGN.md`，说明和验证记录在 `base/README.md`。
+
 ## 6. 项目模板与样例
 
 `psl.json`（项目清单，JSON 便于 Python 3.9 标准库解析）：
@@ -168,6 +176,7 @@ Monado 运行方式：`psl` 用户 linger + 用户单元 `monado.socket`（套�
 | sdk | `psl sdk build` 成功且 stdout 恰好一行 `psl-sdk:<12 位十六进制>`，`psl sdk info` 退出码 0（与锁、配方一致），SDK 里 `cc` 编出的是 ELF64 AArch64 |
 | cross | `sdk/tests/cross-test.sh`：clang `--target` + 最小 sysroot，CMake / env.sh / Meson 三条路径都只用 sysroot 里的头文件和库，产物是 AArch64 且能运行 |
 | pkgs | 这份检出里有配方的标准包（有 `local/` 时 6 个，否则 `psl-devkit`、`psl-emu-guest`）都在 `psl-local` 里，`psl pkg list` 退出码 0（每个包文件的 sha256 与数据库一致） |
+| repo | 基础层仓库（`base/DESIGN.md` §7）。每次都跑：`tests/unit/test_base_manifest.py`（overlay 文件的分配、`psl-base` 的依赖 = `packages.txt`）；`psl repo verify --strict` 退出码 0（不一致时先按锁 `psl repo build` 一次，输入漂移就是失败；包在而输入不在、没法核对的包写进结果）；一次性 SDK 容器里 pacman 按引擎生成的数据库 `-Sy`、`-Sl`、`-Si`、`-Fl`，包数和版本与锁相同；在仓库的副本上用临时密钥 `key init` → `sign` → `verify --sigs`，改 `.sig` 的一个字节后验签必须失败；仓库签过名时再对真正的仓库 `verify --sigs`。不带 `--quick` 时另外 `psl repo verify --rebuild` 重建两个纯脚本包和一个编译的小包（逐字节相同）。没有 `base/repo.conf` 时 SKIP |
 | build | `psl new openxr-app` 生成的新项目和 `samples/openxr-hello` 都能 `psl build`；两次的 stdout 都恰好是安装目录这一行 |
 | emu | `psl emu start --fresh --name selftest --ssh-port 2252` 后 SSH 可用，`/etc/psl/emulator` 与这个实例的后端一致，`systemctl is-system-running --wait` 为 running/degraded，且没有失败的 `psl-*` 单元 |
 | devkit | `psl devkit install` 成功（后端要求的单元缺失或没起来时它本身就会失败）；`psl devkit status` 里后端的 `guest_units`、`guest_user_units` 都是 active |
@@ -179,6 +188,7 @@ Monado 运行方式：`psl` 用户 linger + 用户单元 `monado.socket`（套�
 | service | `psl new systemd-service psl-selftest-svc` → `psl deploy --pkg`：单元 active，记下 MainPID；再 `psl deploy --pkg` 一次：MainPID 变了（确实重启了）。最后（失败时也一样）在目标上停用并卸载这个包，宿主上 `psl pkg remove` 把它从 psl-local 删掉。没有 `templates/systemd-service` 时 SKIP |
 | trace | 只接受两种结果：退出码 3 且输出明确说内核没有 ftrace/tracefs（测试内核就是这样），或退出码 0 且真的取回了录制文件；2（没有 trace-cmd）和 255（SSH 失败）都是 FAIL |
 | safety | `psl image flash`、`psl device unlock/recovery` 退出码 3（硬禁用，不启动子进程） |
+| provision | 小号模拟设备（`psl simdev create --small`，临时目录，测试镜像；不用 docker、QEMU、stageA 产物，公开检出也能跑）：`psl install` 演练后设备摘要不变、没有写命令；注入“第 6 条写命令失败”后 `psl install --execute` 退出码 1 且摘要 = 安装前、启动判定 android；正常 `--execute` 后启动判定 psl；`psl restore --execute` 不带 `--yes-delete-psl-data` 退出码 1 且不改设备，带上后摘要 = 安装前、启动判定 android。完整的验证（交叉验证、QEMU 启动）是 `provision/tests/run-all.sh` |
 | image | `psl image info` + `psl image verify`（rootfs ext4/erofs、initramfs、内核的 sha256 与记录一致） |
 | stop | `psl emu stop --name selftest` + `psl emu reset --name selftest --force`（不留下约 0.7 GiB 的覆盖层） |
 
@@ -210,9 +220,12 @@ devtools/
 ├── samples/openxr-hello    样例（原创）
 ├── local/                  **只在本地**：pkgs/{pico-copro,psl-copro-sim,monado-pico,psl-emu-copro}、emu/backends/{copro-sim,vivian-qemu}.json、
 │                           templates/copro-client、sdk-tests/
+├── base/                   基础层软件包仓库 psl（原创）：DESIGN.md、README.md、repo.conf、versions.lock、pkgs/（包配方）、
+│                           image/（从仓库构建镜像）、tests/（run-all.sh 等）；local/base-pkgs/ 是只在本地的两个配方
+├── provision/              安装/还原（原创）：DESIGN.md、README.md、fake-fastboot、layouts/swan.json（只有结构）、tests/（交叉验证、QEMU 端到端、run-all.sh）
 ├── tests/unit/             单元测试（含公开/本地分界审计 test_audit.py）
 ├── logs/                   验证日志（本地，不入库）
-├── out/                    产物（不入库）：repo/psl-local、emu/{<实例>/,_base/,_cache/,_lock/}、keys/、tmp/
+├── out/                    产物（不入库）：repo/psl-local、repo/psl（基础层仓库）、image/（从仓库构建的镜像）、emu/{<实例>/,_base/,_cache/,_lock/}、keys/、tmp/
 └── cache/                  包缓存（不入库）
 ```
 

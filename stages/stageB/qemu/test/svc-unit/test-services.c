@@ -915,6 +915,50 @@ static void t_pose_prop(void)
     svcu_fini();
 }
 
+static void cfg_pose_app(VivianConfig *c)
+{
+    c->pose_producer = true;
+    c->pose_basis_app = true;   /* derived from pose-basis=app at realize */
+    c->pose_confidence = 1;
+}
+
+static void t_pose_basis(void)
+{
+    g_autofree char *p = logpath("pose-basis");
+    uint8_t b[0x100];
+    const uint8_t *el, *a;
+    bool ok = true;
+    int k;
+
+    printf("== pose-basis=app, pose-confidence=1 (B10)\n");
+    svcu_init(p, cfg_pose_app);
+    svcu_set_link(VIVIAN_LINK_UP);
+    rpc(0x421, 0x406, 1, b, cdc_req(b, "SlamDataQueue", 0x9002, 0x1000));
+    rpc(0x421, 0x406, 2, b, trk_req(b, 0x0a, 0x18, 0x18, 0x200002));
+    svcu_clock_step(35 * MS);
+    CHECK(vwr(BUF + 0x1000) == 6, "3 elements at 100 Hz");
+    for (k = 0; k < 3; k++) {
+        double t = k * 0.01;
+
+        el = svcu_vram(BUF + 0x1000 + 0x40 + (3 + k) * 0x190, 0x190);
+        a = el + 0x20;
+        /* the inverse of the consumer-side swap (x,y,z) -> (-y,x,z) */
+        ok &= f64(a + 0x08) == 1.6;
+        ok &= fabs(f64(a + 0x10) + 0.1 * sin(t)) < 1e-15;
+        ok &= fabs(f64(a + 0x18) - 0.1 * cos(t)) < 1e-15;
+        ok &= fabs(f64(a + 0x28) - sin(0.25 * t)) < 1e-15;
+        ok &= f64(a + 0x30) == 0.0 && f64(a + 0x38) == 0.0;
+        ok &= a[0x40] == 1 && a[0x41] == 1;
+        ok &= f64(a + 0xe0) == 0.0;
+        ok &= fabs(f64(a + 0xe8) + 0.1 * cos(t)) < 1e-15;
+        ok &= fabs(f64(a + 0xf0) + 0.1 * sin(t)) < 1e-15;
+        ok &= f64(a + 0x110) == 0.5 && f64(a + 0x118) == 0.0;
+    }
+    CHECK(ok, "app basis: position (1.6, -0.1 sin t, 0.1 cos t), quaternion, "
+          "velocity and angular velocity inverse-swapped, confidence 1");
+    svcu_fini();
+}
+
 /* ======================================================= determinism */
 
 static char *scenario(const char *name)
@@ -970,6 +1014,7 @@ int main(int argc, char **argv)
     t_lq_novram();
     t_pose();
     t_pose_prop();
+    t_pose_basis();
     t_determinism();
     svcu_sensor_tests(g_logdir, &g_count, &g_fail);
     svcu_hdma_tests(g_logdir, &g_count, &g_fail);

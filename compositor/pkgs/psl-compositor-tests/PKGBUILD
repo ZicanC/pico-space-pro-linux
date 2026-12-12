@@ -1,0 +1,40 @@
+# psl-compositor-tests：QEMU 验证用的客户端和入口（不属于设备镜像）。
+#   /usr/bin/psl-wl-fill   Wayland 客户端（wl_shm + xdg-shell），四象限色块
+#   /usr/bin/psl-xr-bars   OpenXR 客户端（Vulkan），每眼四象限色块，head-locked
+#   psl-comptest.service   内核命令行带 psl.comptest 时运行宿主共享目录里的 guest/run.sh
+#   monado.service 的 drop-in：可选读取 sim 数据源的环境文件
+# 构建：compositor/pkgs/build-pkgs.sh
+pkgname=psl-compositor-tests
+pkgver=0.1.0
+pkgrel=2
+pkgdesc='PICO Space Linux compositor verification: Wayland and OpenXR test-pattern clients, QEMU test entry point'
+arch=('aarch64')
+license=('BSL-1.0')
+depends=('wayland' 'openxr' 'vulkan-icd-loader' 'bash' 'systemd' 'psl-compositor')
+makedepends=('wayland-protocols' 'vulkan-headers')
+source=()
+
+_src() { printf '%s' "$startdir/../../src"; }
+
+build() {
+  mkdir -p "$srcdir/build"; cd "$srcdir/build"
+  local xml=/usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
+  wayland-scanner client-header "$xml" xdg-shell-client-protocol.h
+  wayland-scanner private-code "$xml" xdg-shell-protocol.c
+  # shellcheck disable=SC2086
+  cc $CFLAGS -std=c11 -Wall -Wextra -Werror -I. $LDFLAGS -o psl-wl-fill \
+     "$(_src)/psl-wl-fill/psl-wl-fill.c" xdg-shell-protocol.c $(pkg-config --cflags --libs wayland-client)
+  # shellcheck disable=SC2086
+  cc $CFLAGS -std=c11 -Wall -Wextra -Werror $LDFLAGS -o psl-xr-bars \
+     "$(_src)/psl-xr-bars/psl-xr-bars.c" $(pkg-config --cflags --libs openxr vulkan) -lm
+}
+
+package() {
+  install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/build/psl-wl-fill" "$srcdir/build/psl-xr-bars"
+  cd "$startdir"
+  install -Dm755 comptest-boot "$pkgdir/usr/lib/psl-compositor-tests/comptest-boot"
+  install -Dm644 psl-comptest.service "$pkgdir/usr/lib/systemd/system/psl-comptest.service"
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../psl-comptest.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/psl-comptest.service"
+  install -Dm644 monado-sim.conf "$pkgdir/usr/lib/systemd/user/monado.service.d/20-psl-sim.conf"
+}

@@ -2,7 +2,7 @@ svc-unit: sources /stageb/qemu/overlay/hw/misc/vivian
 63ab48546268939d1a7278bd71eee1358d8a18a0d56f36c93890bb09086715c4  qemu/overlay/hw/misc/vivian/vivian-literpc.c
 e9427bb7ff245ece3413097cfe566aa2d2b648565b8e7a08717cb17d90e2352f  qemu/overlay/hw/misc/vivian/vivian-svc-tracking.c
 f8a4eb7abef2178fe98ef2b25ed9f7d666b3ddafe028b57ca07072a59809bf1f  qemu/overlay/hw/misc/vivian/vivian-svc-simctl.c
-6b5e1cf963cf83b2be32a45186d2107cb8274fc91f601a5ac2306a34ccf98912  qemu/overlay/hw/misc/vivian/vivian-lq.c
+c7af8a4b7e399ded590ee7a621d102838631c262952c9236e870d6dd9fa05795  qemu/overlay/hw/misc/vivian/vivian-lq.c
 4ed567e498f34af2e486ac5a4e207f64ceb08992338ee4074bc55deb85ca686f  qemu/overlay/hw/misc/vivian/vivian-svc-sensor.c
 a8e819b33ce17afcb9a96b83267f684dae79e9d95acd7484f1d4ae1b7184b27c  qemu/overlay/hw/misc/vivian/vivian-hdma.c
 57bf1102e158e5e8de3b11485ef173c3048299e9e124da9a648fd8eecc1b5e79  qemu/overlay/hw/misc/vivian/vivian-log.c
@@ -184,6 +184,9 @@ svc-unit: built with gcc 14 -fsanitize=address,undefined
 == pose-producer=on, 1 kHz
   PASS  no START: idle
   PASS  START: 5 elements in 5 ms
+== pose-basis=app, pose-confidence=1 (B10)
+  PASS  3 elements at 100 Hz
+  PASS  app basis: position (1.6, -0.1 sin t, 0.1 cos t), quaternion, velocity and angular velocity inverse-swapped, confidence 1
 == determinism
   PASS  two runs give identical transcripts (2916 bytes)
 == sns-passive
@@ -407,6 +410,6 @@ type 15 en=1 rate=0xfa000 n=5 ts=1000005000000
   PASS  ch_stat and int_stat are read-only
   PASS  a 64-bit write covers ch_en and doorbell (doorbell: ch_en = 1)
   PASS  that doorbell started a transfer (transfer_size 0 -> elem-zero)
-svc-unit: 355/355 checks passed
+svc-unit: 357/357 checks passed
 svc-unit: PASS
 rc=0

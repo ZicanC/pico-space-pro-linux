@@ -7,7 +7,7 @@
 #   /psl/work 下），原目录不改。
 # 版本：0.1.0.r<复制来的源码和本目录里配方文件最新的修改时间（UTC）>。点文件、编辑器备份、构建产物不复制，
 #   也就不影响版本；psl pkg build 另按内容判断：内容没变版本不变，内容变了但时间没变新时自动提高 pkgrel。
-# check()：make check（90 项主机单元测试，不需要设备）。
+# check()：make check（232 项主机单元测试，不需要设备）。
 # 构建：psl pkg build local/pkgs/pico-copro
 pkgname=pico-copro
 pkgver=0.1.0
@@ -53,6 +53,8 @@ prepare() {
 }
 
 pkgver() {
+  # 基础仓库（psl repo build）：版本由 base/versions.lock 决定；psl pkg build 不设这个变量，下面的逻辑不变
+  if [ -n "${PSL_FIXED_PKGVER:-}" ]; then printf '%s' "$PSL_FIXED_PKGVER"; return; fi
   printf '0.1.0.r%s' "$(_psl_newest "$srcdir/$_src" "$startdir/PKGBUILD" "$startdir/pico-copro.pc.in")"
 }
 

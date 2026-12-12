@@ -5,6 +5,9 @@
 # 注意：busybox sh 的变量默认是全局的，函数里要用 local，递归函数尤其如此。
 
 PSL_VERSION="@PSL_VERSION@"
+# initramfs 与 rootfs 之间的接口版本（槽镜像格式、psl_meta 的键、/run/psl/state 的内容）。接口有不兼容的改动时加 1。
+# 更新包的 manifest 可以写 MIN_INITRAMFS_API：比这里大的包 psl-update 不装（要先更新 init_boot 里的 initramfs，README §11.13）
+PSL_INITRAMFS_API=1
 NEWROOT=/new_root
 R=/run/psl
 LOG=$R/initramfs.log

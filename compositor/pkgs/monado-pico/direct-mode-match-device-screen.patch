@@ -1,0 +1,40 @@
+--- a/src/xrt/compositor/main/comp_window_direct.c	2026-12-11 14:23:05
++++ b/src/xrt/compositor/main/comp_window_direct.c	2026-12-11 14:23:05
+@@ -23,8 +23,35 @@
+ static int
+ choose_best_vk_mode_auto(struct comp_target *ct, VkDisplayModePropertiesKHR *mode_properties, int mode_count)
+ {
+-	if (mode_count == 1)
+-		return 0;
++	/*
++	 * A device whose driver states the exact size of its screen wants that mode, not the
++	 * one with the most pixels: take the mode of that size whose refresh rate is closest
++	 * to the nominal one. (An HMD link can have several timings of different sizes.)
++	 */
++	int exact_index = -1;
++	double exact_diff = 0.0;
++	const double nominal_mhz = ct->c->settings.nominal_frame_interval_ns > 0
++	                               ? 1e12 / (double)ct->c->settings.nominal_frame_interval_ns
++	                               : 0.0;
++	for (int i = 0; i < mode_count; i++) {
++		const VkDisplayModeParametersKHR *m = &mode_properties[i].parameters;
++		if (m->visibleRegion.width != ct->c->settings.preferred.width ||
++		    m->visibleRegion.height != ct->c->settings.preferred.height) {
++			continue;
++		}
++		double diff = (double)m->refreshRate - nominal_mhz;
++		diff = diff < 0 ? -diff : diff;
++		if (exact_index < 0 || diff < exact_diff) {
++			exact_index = i;
++			exact_diff = diff;
++		}
++	}
++	if (exact_index >= 0) {
++		const VkDisplayModeParametersKHR *m = &mode_properties[exact_index].parameters;
++		COMP_INFO(ct->c, "Choosing Vk direct mode %d: %dx%d@%.2f (matches the device's screen)", exact_index,
++		          m->visibleRegion.width, m->visibleRegion.height, (float)m->refreshRate / 1000.f);
++		return exact_index;
++	}
+ 
+ 	int best_index = 0;
+ 

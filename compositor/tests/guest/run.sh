@@ -1,0 +1,180 @@
+#!/bin/bash
+# 客体里由 psl-comptest.service 运行（root）。参数：场景名（内核命令行 psl.comptest=<场景>）。
+# 这里只负责"把东西跑起来、在该截屏的时候发信号、把日志收齐"；通过与否由宿主侧的 checks.py 根据
+# 截屏像素、日志和合成器的输出信息判定。向宿主发信号 = 往控制台打一行 "PSL-COMPTEST ..."。
+set -u
+SC=${1:-}
+SHARE=/run/psl-comptest; RES=$SHARE/results; RT=/run/user/1000; CONF=/etc/psl/compositor.conf
+mkdir -p "$RES"
+say() { echo "PSL-COMPTEST $*"; }
+# setpriv 而不是 runuser：不经过 PAM（每次 runuser 都会建一个 logind 会话，TCG 下要好几秒）
+uenv() { setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/home/psl USER=psl XDG_RUNTIME_DIR=$RT DBUS_SESSION_BUS_ADDRESS=unix:path=$RT/bus "$@"; }
+uctl() { uenv systemctl --user "$@"; }
+wd() { uctl show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p'; }
+as_psl() { uenv env SWAYSOCK=$RT/sway-ipc.sock WAYLAND_DISPLAY="$(wd)" "$@"; }
+# wait_until <秒> <说明> <命令…>：轮询到命令成功；超时打一行 timeout（宿主侧会判失败）
+wait_until() {
+  local t=$1 what=$2 i=0; shift 2
+  while ! "$@" >/dev/null 2>&1; do
+    i=$((i+1)); [ $i -ge "$t" ] && { say "timeout $what (${t}s)"; return 1; }
+    sleep 1
+  done
+  say "reached $what (${i}s)"
+}
+# shot <名字>：请宿主对 QEMU 的显示输出截屏（QMP screendump），等它确认
+shot() {
+  rm -f "$RES/ack-$1"; say "shot $1"
+  wait_until 180 "ack-$1" test -e "$RES/ack-$1"
+}
+# shotwait <名字> <秒>：同上，但宿主会等到画面不再全黑（最多这么多秒）再截
+shotwait() {
+  rm -f "$RES/ack-$1"; say "shotwait $1 $2"
+  wait_until $(($2 + 120)) "ack-$1" test -e "$RES/ack-$1"
+}
+set_conf() { sed -i "s|^$1=.*|$1=$2|" $CONF; grep -q "^$1=$2\$" $CONF || say "timeout set_conf $1"; }
+monado_stopped() { [ "$(uctl is-active monado.service)" != active ]; }
+no_proc() { ! pgrep -x "$1"; }
+session_ready() { [ "$(uctl is-active psl-session.target)" = active ] && grep -q '^PSL_HMD_IS_OUTPUT=' $RT/psl-compositor/state.env; }
+restart_session() {   # 改了 compositor.conf 之后
+  uctl stop monado.service 2>/dev/null
+  rm -f $RT/psl-compositor/state.env
+  systemctl restart psl-compositor.service
+  wait_until 180 "session-$1" session_ready
+  snapshot "$1"
+}
+snapshot() {          # 记录合成器眼里的输出和生成的配置
+  as_psl swaymsg -t get_outputs -r > "$RES/outputs-$1.json" 2>"$RES/outputs-$1.err"
+  as_psl swaymsg -t get_tree -r > "$RES/tree-$1.json" 2>/dev/null
+  cp $RT/psl-compositor/state.env "$RES/state-$1.env" 2>/dev/null
+  cp $RT/psl-compositor/sway-generated.conf "$RES/sway-generated-$1.conf" 2>/dev/null
+}
+# wl_client <名字> <qemu|grim:输出名> <颜色>：四象限色块全屏 → 截屏
+wl_client() {
+  local name=$1 how=$2 colors=$3 log; log="$RES/wl-$name.log"
+  as_psl psl-wl-fill --fullscreen --colors "$colors" > "$log" 2>&1 &
+  wait_until 300 "wl-presented-$name" grep -q 'presented' "$log"
+  sleep 3   # 合成器把这一帧翻到屏上
+  snapshot "wl-$name"
+  case "$how" in
+    qemu) shot "$name" ;;
+    grim:*)   # 合成器截图。psl 用户写不了 9p 共享目录（宿主文件属于别的 uid），先写到 /tmp 再由 root 拷过去
+      as_psl grim -o "${how#grim:}" -t ppm "/tmp/$name.ppm" 2>"$RES/grim-$name.err"; say "grim $name rc=$?"
+      cp "/tmp/$name.ppm" "$RES/$name.ppm" 2>>"$RES/grim-$name.err"; rm -f "/tmp/$name.ppm" ;;
+  esac
+  pkill -TERM -x psl-wl-fill; wait_until 30 "wl-exit-$name" no_proc psl-wl-fill
+}
+# xr_client <名字>：copro-sim + Monado（socket 激活）+ psl-xr-bars → 提交几帧后截屏
+xr_client() {
+  local name=$1 log since; log="$RES/xr-$name.log"
+  since=$(date '+%Y-%m-%d %H:%M:%S')
+  as_psl psl-xr-bars > "$log" 2>&1 &
+  if wait_until 900 "xr-frames-$name" grep -q 'frame 4 submitted' "$log"; then
+    snapshot "xr-$name"
+    shotwait "$name" 420
+  fi
+  pkill -TERM -x psl-xr-bars; wait_until 240 "xr-exit-$name" no_proc psl-xr-bars
+  cp $RT/psl-compositor/monado.env "$RES/monado-env-$name.txt" 2>/dev/null
+  uctl stop monado.service; wait_until 120 "monado-stopped-$name" monado_stopped
+  journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" > "$RES/monado-$name.log" 2>&1
+  journalctl --no-pager -o cat -u psl-copro-sim --since "$since" | tail -n 400 > "$RES/copro-sim-$name.log" 2>&1
+}
+sim_on() {
+  systemctl start psl-copro-sim.service; say "copro-sim $(systemctl is-active psl-copro-sim.service)"
+  mkdir -p /run/psl-comptest-env
+  cat > /run/psl-comptest-env/monado-sim.env <<'E'
+LD_PRELOAD=/usr/lib/psl-copro-sim/shim.so
+COPRO_SIM_DIR=/run/copro-sim
+PICO_COPRO_SYSFS=/run/copro-sim/sysfs/
+PICO_SWAN_SOURCE=sim
+PICO_SWAN_ENABLE=1
+E
+}
+collect() {
+  journalctl --no-pager -b -o short-monotonic > "$RES/journal.txt" 2>&1
+  journalctl --no-pager -b -o cat -u psl-compositor.service > "$RES/sway.log" 2>&1
+  systemctl --failed --no-legend > "$RES/failed-units.txt" 2>&1
+  uctl --failed --no-legend > "$RES/failed-user-units.txt" 2>&1
+  cat /proc/cmdline > "$RES/cmdline.txt"; uname -r > "$RES/kernel.txt"
+  { for f in /sys/class/drm/card*-*; do echo "$f status=$(cat $f/status) modes=$(tr '\n' ' ' < $f/modes)"; done; } > "$RES/drm-sysfs.txt" 2>&1
+  { echo "devtmpfs=$(grep -c devtmpfs /proc/filesystems) vt=$([ -e /sys/class/tty/tty0 ] && echo 1 || echo 0)"; ls -l /dev/dri; id psl; echo "sway_env=$(tr '\0' ' ' < /proc/$(pgrep -x sway | head -1)/environ | tr ' ' '\n' | grep -E '^(WLR_RENDERER|LIBSEAT_BACKEND|XDG_SEAT|XDG_SESSION_TYPE)=' | xargs)"; } > "$RES/env.txt" 2>&1
+  as_psl vulkaninfo --summary > "$RES/vulkaninfo.txt" 2>&1
+  psl-bddisplay boot-display-on > "$RES/bddisplay.txt" 2>&1; echo "rc=$?" >> "$RES/bddisplay.txt"
+}
+
+say "begin $SC kernel=$(uname -r)"
+boot_done() { case "$(systemctl is-system-running)" in running|degraded) return 0;; *) return 1;; esac; }
+if [ "$SC" = nodisplay ]; then
+  # —— 没有显示设备（QEMU 不带显卡）：合成器单元应该被启动条件跳过，系统状态是 running 而不是 degraded
+  wait_until 240 "boot-finished" boot_done
+  sleep 20      # 如果单元在反复重启（RestartSec=2），这段时间里会留下痕迹
+  systemctl is-system-running > "$RES/system-state.txt" 2>&1
+  systemctl --failed --no-legend > "$RES/failed-units.txt" 2>&1
+  systemctl list-jobs --no-legend > "$RES/jobs.txt" 2>&1
+  for u in psl-compositor.service psl-compositor-vt.service; do
+    echo "== $u"; systemctl show "$u" -p LoadState -p ActiveState -p SubState -p ConditionResult -p NRestarts -p Result -p ExecMainStartTimestampMonotonic
+    systemctl cat "$u" 2>/dev/null | grep -E '^(# /|Condition)'
+  done > "$RES/compositor-unit.txt" 2>&1
+  # 只看包里的单元本身（基础镜像里 stageA 还留着一个同样作用的 drop-in，drop-in 按单元名生效）：
+  # 把单元文件原样复制成另一个名字再启动，它也必须被自己的条件跳过，而且系统状态不变
+  cp /usr/lib/systemd/system/psl-compositor.service /run/systemd/system/psl-comptest-copy.service
+  systemctl daemon-reload; systemctl start psl-comptest-copy.service; echo "start_rc=$?" > "$RES/compositor-unit-copy.txt"
+  sleep 8
+  { systemctl show psl-comptest-copy.service -p ActiveState -p ConditionResult -p NRestarts -p ExecMainStartTimestampMonotonic
+    systemctl cat psl-comptest-copy.service | grep -E '^(# /|Condition)'; echo "state_after=$(systemctl is-system-running)"; } >> "$RES/compositor-unit-copy.txt" 2>&1
+  { echo "sys_cards=$(ls -d /sys/class/drm/card[0-9]* 2>/dev/null | wc -l)"; echo "dev_cards=$(ls /dev/dri/card* 2>/dev/null | wc -l)"
+    echo "sway_procs=$(pgrep -cx sway)"; echo "logind=$(systemctl is-active systemd-logind.service)"; echo "user=$(systemctl is-active user@1000.service)"
+    echo "monado_socket=$(uctl is-active monado.socket)"; echo "devtmpfs=$(grep -c devtmpfs /proc/filesystems) vt=$([ -e /sys/class/tty/tty0 ] && echo 1 || echo 0)"; } > "$RES/nodisplay.txt" 2>&1
+  # 没有显示设备时 Monado 仍然要能起来（null 合成器，不上屏）：OpenXR 客户端照样拿到追踪数据
+  sim_on
+  uenv timeout 600 psl-xr-bars --frames 8 > "$RES/xr-null.log" 2>&1; say "xr-null rc=$?"
+  cp $RT/psl-compositor/monado.env "$RES/monado-env-null.txt" 2>/dev/null
+  uctl stop monado.service; wait_until 120 "monado-stopped-null" monado_stopped
+  journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service > "$RES/monado-null.log" 2>&1
+  { echo "system=$(systemctl is-system-running)"; echo "failed_system=$(systemctl --failed --no-legend | wc -l)"; echo "failed_user=$(uctl --failed --no-legend | wc -l)"; } > "$RES/after-xr-null.txt" 2>&1
+  journalctl --no-pager -b -o short-monotonic > "$RES/journal.txt" 2>&1
+  cat /proc/cmdline > "$RES/cmdline.txt"; uname -r > "$RES/kernel.txt"
+  say "end $SC"; exit 0
+fi
+# —— 开机后不做任何干预：会话应该已经自己起来了（psl-compositor.service → logind 会话 → sway → psl-session.target）
+wait_until 150 "boot-session" session_ready || { systemctl status psl-compositor.service --no-pager -l 2>&1 | tail -n 40; loginctl list-sessions; collect; say "end-early $SC"; exit 1; }
+{ echo "logind=$(systemctl is-active systemd-logind.service)"; echo "user=$(systemctl is-active user@1000.service)"
+  echo "compositor=$(systemctl is-active psl-compositor.service)"; echo "session=$(uctl is-active psl-session.target)"
+  echo "monado_socket=$(uctl is-active monado.socket)"; echo "monado_service=$(uctl is-active monado.service)"
+  echo "system_state=$(systemctl is-system-running)"
+  echo "wayland_display=$(wd)"; echo "seat0_sessions=$(loginctl list-sessions --no-legend | awk '$4=="seat0"{print $3":"$6":"$5}' | xargs)"
+  loginctl seat-status seat0 2>&1 | head -30; } > "$RES/boot-units.txt"
+snapshot boot
+
+case "$SC" in
+  window)
+    # 头显连接器是普通输出（开发 / 首次点屏的路径）。默认配置：PROFILE=hmd-bypass
+    wl_client wl-bypass qemu ff0000,00ff00,0000ff,ffffff
+    sim_on
+    xr_client xr-window-bypass
+    set_conf PROFILE hmd-dpu; restart_session dpu
+    xr_client xr-window-dpu
+    # 普通显示器（不是头显）：合成器用连接器自己的首选模式
+    set_conf HMD_CONNECTOR none; set_conf DESKTOP_OUTPUT hmd; restart_session plain
+    wl_client wl-plain qemu 00ffff,ff00ff,ffff00,808080
+    ;;
+  lease)
+    # 头显连接器带 non-desktop（成品的路径）：合成器不把它当桌面，2D 在 HEADLESS-1，Monado 经 DRM 租约直出
+    wl_client wl-headless grim:HEADLESS-1 ff0000,00ff00,0000ff,ffffff
+    sim_on
+    xr_client xr-lease-bypass
+    set_conf PROFILE hmd-dpu; restart_session dpu
+    xr_client xr-lease-dpu
+    ;;
+  nopatch)
+    # 内核命令行不带头显补丁的参数（等于没打补丁）：模式表里只有 QEMU 给的分辨率，这里 QEMU 给的是 3552x3840
+    wl_client wl-nopatch qemu ff0000,00ff00,0000ff,ffffff
+    sim_on
+    xr_client xr-nopatch-bypass
+    # 换成 DPU：模式表里没有 4160x2176 → 走自定义模式的回退（swaymsg -- output … mode --custom …）
+    set_conf PROFILE hmd-dpu; restart_session dpu
+    xr_client xr-nopatch-dpu
+    ;;
+  *) say "timeout unknown-scenario-$SC" ;;
+esac
+collect
+say "end $SC"

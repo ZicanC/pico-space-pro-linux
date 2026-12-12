@@ -2,7 +2,7 @@
 # psl-update —— PSL 的 A/B 系统更新（设计见 work/stageA/README.md §11）。
 #
 #   psl-update status                         当前槽、默认槽、每个槽的状态、dm-verity 状态
-#   psl-update install [--no-activate] [--allow-unsigned] <更新包|->
+#   psl-update install [--no-activate] [--allow-unsigned] [--allow-downgrade] <更新包|->
 #                                             写入非活动槽 → 回读校验 → 准备它的 var → 切换默认槽（重启后生效）
 #   psl-update activate [n] | rollback        把默认槽改成 n（缺省：另一个槽）
 #   psl-update boot-ok | confirm              登记本次启动成功（psl-boot-success.service 调用）
@@ -27,6 +27,10 @@ st()   { sed -n "s/^$1=//p" "$STATE" 2>/dev/null | tail -1; }
 bget() { "$BST" get "$1" 2>/dev/null; }
 mf()   { sed -n "s/^$1=//p" "$W/manifest" 2>/dev/null | head -1; }
 isnum() { case "$1" in ""|*[!0-9]*) return 1;; esac; return 0; }
+num()   { if isnum "$1"; then echo "$1"; else echo 0; fi; }
+image_seq() { num "$(sed -n 's/^IMAGE_SEQ=//p' /usr/lib/psl/image-info 2>/dev/null)"; }
+# 防降级的下限：这台设备上启动成功过的最高发布序号（psl_meta 的 MIN_SEQ，boot-ok 时抬高），不低于正在运行的镜像
+seq_floor() { local a b; a=$(num "$(bget MIN_SEQ)"); b=$(image_seq); [ "$a" -ge "$b" ] && echo "$a" || echo "$b"; }
 slot_state() {   # 与 initramfs 的 slot_state 相同的缺省规则
 	local s; s=$(bget "SLOT$1_STATE")
 	case "$s" in good|new|bad|empty) echo "$s";; *) [ "$1" = "$(active)" ] && echo good || echo empty;; esac
@@ -48,26 +52,30 @@ cmd_status() {
 	echo "dm-verity：$(case "$(verity_status)" in V) echo "已启用，没有发现损坏";; C) echo "已启用，发现过损坏的块";; -) echo "没有启用";; *) echo "状态未知";; esac)$( [ -n "$(st VERITY_ROOT_HASH)" ] && echo "，root hash $(st VERITY_ROOT_HASH)")"
 	if ! grep -q " /run/psl/meta " /proc/mounts; then echo "psl_meta 没有挂载：没有槽的记录"; return 0; fi
 	echo "默认槽：$a$([ "$(st SLOTTED)" = 1 ] || echo "（这次启动没有分槽：psl.root 写死了分区）")"
+	echo "initramfs：$(st PSL_VERSION)，接口版本 $(num "$(st INITRAMFS_API)")"
+	echo "发布序号：运行中的镜像 $(image_seq)，防降级下限 $(seq_floor)（序号更小的更新包会被拒绝）"
 	for n in 0 1; do
-		echo "槽 $n：$(slot_state $n)，未成功的启动 $(bget SLOT${n}_ATTEMPTS | grep . || echo 0) 次，版本 $(bget SLOT${n}_VERSION | grep . || echo "（没有记录）")$(r=$(bget SLOT${n}_REASON); [ -n "$r" ] && echo "，上次被跳过的原因 $r")"
+		echo "槽 $n：$(slot_state $n)，未成功的启动 $(bget SLOT${n}_ATTEMPTS | grep . || echo 0) 次，版本 $(bget SLOT${n}_VERSION | grep . || echo "（没有记录）")$(q=$(bget SLOT${n}_SEQ); [ -n "$q" ] && echo "（序号 $q）")$(r=$(bget SLOT${n}_REASON); [ -n "$r" ] && echo "，上次被跳过的原因 $r")"
 	done
 	[ -n "$(st OTHER_ROOT_DEV)" ] || echo "另一个槽没有映射（没有 psl_root$(st OTHER_SLOT) 分区？）：不能安装更新"
 }
 
 cmd_boot_ok() {
-	local n vs a
+	local n vs a seq minseq=
 	need_root; need_meta
 	n=$(booted); a=$(active)
+	# 这个镜像启动成功了：以后不再接受比它旧的更新包
+	seq=$(image_seq); [ "$seq" -gt "$(num "$(bget MIN_SEQ)")" ] && minseq="MIN_SEQ=$seq"
 	vs=$(verity_status)
 	if [ "$vs" = C ]; then
 		echo "psl-update: dm-verity 在槽 $n 上发现了损坏的块：不登记启动成功（计数保留，到上限后 initramfs 会换槽）" >&2
 		exit 1
 	fi
 	if [ "$n" != "$a" ]; then
-		"$BST" setm "SLOT${n}_ATTEMPTS=0" "SLOT${n}_STATE=good" "SLOT${n}_REASON=" "ACTIVE=$n" || exit 1
+		"$BST" setm "SLOT${n}_ATTEMPTS=0" "SLOT${n}_STATE=good" "SLOT${n}_REASON=" "ACTIVE=$n" $minseq || exit 1
 		say "槽 $n 启动成功。默认槽原来是 $a（$(slot_state "$a")），这次是回退过来的：默认槽改成 $n"
 	else
-		"$BST" setm "SLOT${n}_ATTEMPTS=0" "SLOT${n}_STATE=good" "SLOT${n}_REASON=" || exit 1
+		"$BST" setm "SLOT${n}_ATTEMPTS=0" "SLOT${n}_STATE=good" "SLOT${n}_REASON=" $minseq || exit 1
 		say "槽 $n 启动成功，计数已清零"
 	fi
 }
@@ -95,7 +103,7 @@ cmd_verify() {
 # ---------- install ----------
 # 校验 manifest（和签名）。在写任何东西之前调用
 check_manifest() {
-	local k ok=0 nkeys=0 size devsize
+	local k ok=0 nkeys=0 size devsize seq floor api have
 	[ -s "$W/manifest" ] || { echo "更新包里没有 manifest（或者它不在 rootfs.img 前面）"; return 1; }
 	for k in "$KEYS"/*.pem; do [ -f "$k" ] && nkeys=$((nkeys + 1)); done
 	if [ -s "$W/manifest.sig" ] && [ $nkeys -gt 0 ]; then
@@ -112,6 +120,17 @@ check_manifest() {
 	[ "$(mf FORMAT)" = psl-update-1 ] || { echo "不认识的更新包格式：$(mf FORMAT)"; return 1; }
 	k=$(sed -n 's/^COMPAT=//p' /usr/lib/psl/image-info 2>/dev/null)
 	[ -n "$k" ] && [ "$(mf COMPAT)" = "$k" ] || { echo "更新包是给 $(mf COMPAT) 的，这台设备是 ${k:-（未知）}"; return 1; }
+	# 新镜像要求的 initramfs 接口版本：initramfs 在 init_boot 里，不随槽更新（README §11.13），太旧就不能装
+	api=$(mf MIN_INITRAMFS_API); [ -z "$api" ] || isnum "$api" || { echo "manifest 里的 MIN_INITRAMFS_API 不是整数"; return 1; }
+	have=$(num "$(st INITRAMFS_API)")
+	[ "$(num "$api")" -le "$have" ] || { echo "这个更新包要求 initramfs 接口版本 $api，这台设备的 initramfs 是 $have：先更新 init_boot 里的 PSL initramfs"; return 1; }
+	# 防降级：SEQ 在签了名的 manifest 里。没有 SEQ 的包按 0 算
+	seq=$(mf SEQ); [ -z "$seq" ] || isnum "$seq" || { echo "manifest 里的 SEQ 不是整数"; return 1; }
+	seq=$(num "$seq"); floor=$(seq_floor)
+	if [ "$seq" -lt "$floor" ]; then
+		[ "${PSL_UPDATE_ALLOW_DOWNGRADE:-0}" = 1 ] || { echo "拒绝降级：更新包的发布序号是 $seq，这台设备已经确认过 $floor（--allow-downgrade 可以强制）"; return 1; }
+		echo "警告：更新包的发布序号（$seq）比设备已确认过的（$floor）旧，按 --allow-downgrade 继续" >> "$W/sig-note"
+	fi
 	size=$(mf IMAGE_SIZE); isnum "$size" && [ "$size" -gt 0 ] && [ $((size % 4096)) = 0 ] || { echo "manifest 里的 IMAGE_SIZE 不对"; return 1; }
 	case "$(mf IMAGE_SHA256)$(mf VERITY_ROOT_HASH)" in *[!0-9a-f]*) echo "manifest 里的哈希不是十六进制"; return 1;; esac
 	[ "$(mf IMAGE_SHA256 | wc -c)" = 65 ] && [ "$(mf VERITY_ROOT_HASH | wc -c)" = 65 ] || { echo "manifest 里缺少 IMAGE_SHA256 或 VERITY_ROOT_HASH"; return 1; }
@@ -169,14 +188,15 @@ prepare_var() {   # $1=新槽的 var 设备 $2=新槽的根设备 $3=槽号
 	return $rc
 }
 cmd_install() {
-	local activate=1 src= o dev var b size sha root D hroot rc tarsrc
+	local activate=1 src= o o2 dev var b size sha root D hroot rc tarsrc
 	while [ $# -gt 0 ]; do case "$1" in
 		--no-activate) activate=0; shift;;
 		--allow-unsigned) export PSL_UPDATE_ALLOW_UNSIGNED=1; shift;;
+		--allow-downgrade) export PSL_UPDATE_ALLOW_DOWNGRADE=1; shift;;
 		-*) [ "$1" = - ] && { src=-; shift; } || die "未知参数 $1";;
 		*) src=$1; shift;;
 	esac; done
-	[ -n "$src" ] || die "用法: psl-update install [--no-activate] [--allow-unsigned] <更新包|->"
+	[ -n "$src" ] || die "用法: psl-update install [--no-activate] [--allow-unsigned] [--allow-downgrade] <更新包|->"
 	need_root; need_meta
 	[ "$(st SLOTTED)" = 1 ] || die "这次启动没有分槽（psl.root 写死了分区），不能做 A/B 更新"
 	[ "$(st ROOT_MODE)" = ro ] || die "当前是可写的开发根（ext4），不是 A/B 槽镜像：直接用 pacman，或者重装成 erofs 槽镜像"
@@ -191,8 +211,8 @@ cmd_install() {
 
 	# 从这一刻起目标槽不可启动；默认槽若正指着它（回退后还没登记成功），先改回当前槽
 	say "目标：槽 $o（$dev）。先把它标成 empty"
-	if [ "$(active)" = "$o" ]; then "$BST" setm "ACTIVE=$b" "SLOT${o}_STATE=empty" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=" "SLOT${o}_ROOTHASH=" "SLOT${o}_REASON=" || exit 1
-	else "$BST" setm "SLOT${o}_STATE=empty" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=" "SLOT${o}_ROOTHASH=" "SLOT${o}_REASON=" || exit 1; fi
+	if [ "$(active)" = "$o" ]; then "$BST" setm "ACTIVE=$b" "SLOT${o}_STATE=empty" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=" "SLOT${o}_SEQ=" "SLOT${o}_ROOTHASH=" "SLOT${o}_REASON=" || exit 1
+	else "$BST" setm "SLOT${o}_STATE=empty" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=" "SLOT${o}_SEQ=" "SLOT${o}_ROOTHASH=" "SLOT${o}_REASON=" || exit 1; fi
 
 	say "读更新包并写入槽 $o …"
 	tarsrc=$src
@@ -200,7 +220,7 @@ cmd_install() {
 	[ -s "$W/error" ] && die "$(cat "$W/error")（槽 $o 保持 empty，默认槽没有变）"
 	[ -e "$W/written" ] || die "更新包里没有 rootfs.img（tar 返回 $rc：$(head -c 300 "$W/tar.err")）；槽 $o 保持 empty"
 	[ $rc = 0 ] || die "读更新包出错（tar 返回 $rc：$(head -c 300 "$W/tar.err")）；槽 $o 保持 empty"
-	[ -s "$W/sig-note" ] && say "$(cat "$W/sig-note")"
+	[ -s "$W/sig-note" ] && while IFS= read -r o2; do say "$o2"; done < "$W/sig-note"
 	size=$(mf IMAGE_SIZE); sha=$(mf IMAGE_SHA256); root=$(mf VERITY_ROOT_HASH)
 
 	say "回读校验（$size 字节）…"
@@ -218,10 +238,10 @@ cmd_install() {
 	fi
 
 	if [ $activate = 1 ]; then
-		"$BST" setm "SLOT${o}_STATE=new" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=$(mf VERSION)" "SLOT${o}_ROOTHASH=$root" "SLOT${o}_REASON=" "ACTIVE=$o" || exit 1
+		"$BST" setm "SLOT${o}_STATE=new" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=$(mf VERSION)" "SLOT${o}_SEQ=$(num "$(mf SEQ)")" "SLOT${o}_ROOTHASH=$root" "SLOT${o}_REASON=" "ACTIVE=$o" || exit 1
 		say "完成：槽 $o 装好了 $(mf VERSION)，已设为默认槽。重启后生效；启动不成功会自动回到槽 $b"
 	else
-		"$BST" setm "SLOT${o}_STATE=new" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=$(mf VERSION)" "SLOT${o}_ROOTHASH=$root" "SLOT${o}_REASON=" || exit 1
+		"$BST" setm "SLOT${o}_STATE=new" "SLOT${o}_ATTEMPTS=0" "SLOT${o}_VERSION=$(mf VERSION)" "SLOT${o}_SEQ=$(num "$(mf SEQ)")" "SLOT${o}_ROOTHASH=$root" "SLOT${o}_REASON=" || exit 1
 		say "完成：槽 $o 装好了 $(mf VERSION)，默认槽没有变（--no-activate）。用 psl-update activate $o 切换"
 	fi
 }

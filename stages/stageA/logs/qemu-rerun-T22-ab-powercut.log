@@ -1,0 +1,256 @@
+debconf: delaying package configuration, since apt-utils is not installed
+qemu: QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)
+=== T22-ab-powercut
+   --- b1: console=ttyAMA0 panic=-1 psltest=installcut-vdb bootconfig
+   b1：出现「PSL-BOOTTEST install-stalled」后 2s 断电（kill -9 QEMU）
+   | b1 | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+   | b1 | psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | b1 | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | b1 | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.86s
+   | b1 | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | b1 | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | b1 | psl-init: psl_meta：第 1 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0；进入 multi-user 后由 psl-boot-success.service 清零）
+   | b1 | psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
+   | b1 | psl-init: WARN: 映射逻辑分区 system_dlkm 失败
+   | b1 | psl-init: WARN: 映射逻辑分区 vendor_dlkm 失败
+   | b1 | psl-init: WARN: 映射逻辑分区 vendor 失败
+   | b1 | psl-init: dm-verity：/dev/mapper/psl_root0 → /dev/mapper/psl_root0-verity（root hash 714d08eb260f86cd4105f4101b1f0cb885c337645111af4890fef50d15928637，损坏时 eio）
+   | b1 | psl-init: 根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0-verity（ro,noatime），dm-verity
+   | b1 | psl-init: 另一个槽（1）：根 /dev/mapper/psl_root1，var /dev/mapper/psl_var1（可写映射，给 psl-update 用）
+   | b1 | psl-init: rootfs 里没有 /new_root/usr/lib/modules/6.12.58/android，跳过模块阶段 2/3
+   | b1 | psl-init: /var 已用只读根里的初始内容填充
+   | b1 | psl-init: /var：lpx:psl_var0 → /dev/mapper/psl_var0
+   | b1 | psl-init: /etc overlay：upper 在 /var/lib/overlays/etc
+   | b1 | psl-init: /home：lpx:psl_home → /dev/mapper/psl_home
+   | b1 | psl-init: blockdev_ro：锁定 1 个分区、3 个整盘（mtdblock0 vda vdb）；保持可写： （无）
+   | b1 | psl-init: switch_root → lpx:psl_root0（/dev/mapper/psl_root0-verity），init=/usr/lib/systemd/systemd
+   | b1 | [   41.912071] PSL-BOOTTEST state=running
+   | b1 | [   41.636749] boottest[814]: PSL-BOOTTEST state=running
+   | b1 | [   50.552557] PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=ro VERITY_NAME=psl_root0-verity OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1 
+   | b1 | [   50.280013] boottest[814]: PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=ro VERITY_NAME=psl_root0-verity OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1
+   | b1 | [   50.860465] PSL-BOOTTEST image=0.4.0-20261210 verity=V bootok=active mid=e57ed61bd3434018973d71a225bb632d
+   | b1 | [   50.578107] boottest[814]: PSL-BOOTTEST image=0.4.0-20261210 verity=V bootok=active mid=e57ed61bd3434018973d71a225bb632d
+   | b1 | [   50.985651] PSL-BOOTTEST carry: keep= drop=absent var=
+   | b1 | [   50.703649] boottest[814]: PSL-BOOTTEST carry: keep= drop=absent var=
+   | b1 | [   51.683435] PSL-BOOTTEST update: psl-update: 目标：槽 1（/dev/mapper/psl_root1）。先把它标成 empty
+   | b1 | [   51.413613] boottest[814]: PSL-BOOTTEST update: psl-update: 目标：槽 1（/dev/mapper/psl_root1）。先把它标成 empty[   52.142081] PSL-BOOTTEST update: psl-update: 读更新包并写入槽 1 …
+   | b1 | [   51.864458] boottest[814]: PSL-BOOTTEST update: psl-update: 读更新包并写入槽 1 …
+   | b1 | [   58.162002] PSL-BOOTTEST install-stalled
+   | b1 | [   57.901781] boottest[814]: PSL-BOOTTEST install-stalled
+   --- b2: console=ttyAMA0 panic=-1 psltest=status,install-vdb bootconfig
+   b2：出现「PSL-BOOTTEST update: psl-update: 准备槽 1 的 var」后 0.5s 断电（kill -9 QEMU）
+   | b2 | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev[    2.610040] psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | b2 | psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | b2 | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | b2 | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.94s
+   | b2 | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | b2 | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | b2 | psl-init: psl_meta：第 2 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0；进入 multi-user 后由 psl-boot-success.service 清零）
+   | b2 | psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
+   | b2 | psl-init: WARN: 映射逻辑分区 system_dlkm 失败
+   | b2 | psl-init: WARN: 映射逻辑分区 vendor_dlkm 失败
+   | b2 | psl-init: WARN: 映射逻辑分区 vendor 失败
+   | b2 | psl-init: dm-verity：/dev/mapper/psl_root0 → /dev/mapper/psl_root0-verity（root hash 714d08eb260f86cd4105f4101b1f0cb885c337645111af4890fef50d15928637，损坏时 eio）
+   | b2 | psl-init: 根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0-verity（ro,noatime），dm-verity
+   | b2 | psl-init: 另一个槽（1）：根 /dev/mapper/psl_root1，var /dev/mapper/psl_var1（可写映射，给 psl-update 用）
+   | b2 | psl-init: rootfs 里没有 /new_root/usr/lib/modules/6.12.58/android，跳过模块阶段 2/3
+   | b2 | psl-init: /var：lpx:psl_var0 → /dev/mapper/psl_var0
+   | b2 | psl-init: /etc overlay：upper 在 /var/lib/overlays/etc
+   | b2 | psl-init: /home：lpx:psl_home → /dev/mapper/psl_home
+   | b2 | psl-init: blockdev_ro：锁定 1 个分区、3 个整盘（mtdblock0 vda vdb）；保持可写： （无）
+   | b2 | psl-init: switch_root → lpx:psl_root0（/dev/mapper/psl_root0-verity），init=/usr/lib/systemd/systemd
+   | b2 | [   39.732620] PSL-BOOTTEST state=running
+   | b2 | [   39.406824] boottest[765]: PSL-BOOTTEST state=running
+   | b2 | [   48.400569] PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=ro VERITY_NAME=psl_root0-verity OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1 
+   | b2 | [   48.066486] boottest[765]: PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=ro VERITY_NAME=psl_root0-verity OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1
+   | b2 | [   48.693729] PSL-BOOTTEST image=0.4.0-20261210 verity=V bootok=active mid=e57ed61bd3434018973d71a225bb632d
+   | b2 | [   48.364496] boottest[765]: PSL-BOOTTEST image=0.4.0-20261210 verity=V bootok=active mid=e57ed61bd3434018973d71a225bb632d
+   | b2 | [   48.804537] PSL-BOOTTEST carry: keep= drop=absent var=
+   | b2 | [   48.470414] boottest[765]: PSL-BOOTTEST carry: keep= drop=absent var=
+   | b2 | [   49.396885] PSL-BOOTTEST status: 运行中：槽 0，镜像 0.4.0-20261210，根 /dev/mapper/psl_root0-verity（ro）
+   | b2 | [   49.076860] boottest[765]: PSL-BOOTTEST status: 运行中：槽 0，镜像 0.4.0-20261210，根 /dev/mapper/psl_root0-verity（ro）
+   | b2 | [   49.842370] PSL-BOOTTEST status: dm-verity：已启用，没有发现损坏，root hash 714d08eb260f86cd4105f4101b1f0cb885c337645111af4890fef50d15928637
+   | b2 | [   49.523219] boottest[765]: PSL-BOOTTEST status: dm-verity：已启用，没有发现损坏，root hash 714d08eb260f86cd4105f4101b1f0cb885c337645111af4890fef50d15928637
+   | b2 | [   49.994846] PSL-BOOTTEST status: 默认槽：0
+   | b2 | [   49.665352] boottest[765]: PSL-BOOTTEST status: 默认槽：0
+   | b2 | [   49.876292] boottest[765]: PSL-BOOTTEST status: initramfs：0.3.0-stageA，接口版本 1[   50.217095] PSL-BOOTTEST status: initramfs：0.3.0-stageA，接口版本 1
+   | b2 | [   50.680670] PSL-BOOTTEST status: 发布序号：运行中的镜像 1，防降级下限 1（序号更小的更新包会被拒绝）
+   | b2 | [   50.367121] boottest[765]: PSL-BOOTTEST status: 发布序号：运行中的镜像 1，防降级下限 1（序号更小的更新包会被拒绝）
+   | b2 | [   51.732605] PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次，版本 （没有记录）
+   | b2 | [   51.411205] boottest[765]: PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次，版本 （没有记录）
+   | b2 | [   52.793109] PSL-BOOTTEST status: 槽 1：empty，未成功的启动 0 次，版本 （没有记录）
+   | b2 | [   52.474960] boottest[765]: PSL-BOOTTEST status: 槽 1：empty，未成功的启动 0 次，版本 （没有记录）
+   | b2 | [   53.533616] PSL-BOOTTEST update: psl-update: 目标：槽 1（/dev/mapper/psl_root1）。先把它标成 empty
+   | b2 | [   53.204675] boottest[765]: PSL-BOOTTEST update: psl-update: 目标：槽 1（/dev/mapper/psl_root1）。先把它标成 empty
+   | b2 | [   53.991962] PSL-BOOTTEST update: psl-update: 读更新包并写入槽 1 …
+   | b2 | [   53.669619] boottest[765]: PSL-BOOTTEST update: psl-update: 读更新包并写入槽 1 …
+   | b2 | [   73.450231] PSL-BOOTTEST update: psl-update: 签名有效（/etc/psl/update-keys/test.pem）
+   | b2 | [   73.128930] boottest[765]: PSL-BOOTTEST update: psl-update: 签名有效（/etc/psl/update-keys/test.pem）
+   | b2 | [   73.698553] PSL-BOOTTEST update: psl-update: 回读校验（397357056 字节）…
+   | b2 | [   73.364444] boottest[765]: PSL-BOOTTEST update: psl-update: 回读校验（397357056 字节）…
+   | b2 | [   85.406677] PSL-BOOTTEST update: psl-update: 准备槽 1 的 var（/dev/mapper/psl_var1）：新镜像的初始内容 + 当前 /var；/etc 的改动按 白名单保留
+   | b2 | [   85.108016] boottest[765]: PSL-BOOTTEST update: psl-update: 准备槽 1 的 var（/dev/mapper/psl_var1）：新镜像的初始内容 + 当前 /var；/etc 的改动按 白名单保留[   85.781139] EXT4-fs (dm-4): mounted filesystem cb2afb4a-54aa-4ae8-b9a1-6413ae5d1724 r/w with ordered data mode. Quota mode: none.
+   --- b3: console=ttyAMA0 panic=-1 psltest=mark,status,install-vdb,status bootconfig
+   | b3 | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev
+   | b3 | psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | b3 | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | b3 | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 0.94s
+   | b3 | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | b3 | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | b3 | psl-init: psl_meta：第 3 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0；进入 multi-user 后由 psl-boot-success.service 清零）
+   | b3 | psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
+   | b3 | psl-init: WARN: 映射逻辑分区 system_dlkm 失败
+   | b3 | psl-init: WARN: 映射逻辑分区 vendor_dlkm 失败
+   | b3 | psl-init: WARN: 映射逻辑分区 vendor 失败
+   | b3 | psl-init: dm-verity：/dev/mapper/psl_root0 → /dev/mapper/psl_root0-verity（root hash 714d08eb260f86cd4105f4101b1f0cb885c337645111af4890fef50d15928637，损坏时 eio）
+   | b3 | psl-init: 根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0-verity（ro,noatime），dm-verity
+   | b3 | psl-init: 另一个槽（1）：根 /dev/mapper/psl_root1，var /dev/mapper/psl_var1（可写映射，给 psl-update 用）
+   | b3 | psl-init: rootfs 里没有 /new_root/usr/lib/modules/6.12.58/android，跳过模块阶段 2/3
+   | b3 | psl-init: /var：lpx:psl_var0 → /dev/mapper/psl_var0
+   | b3 | psl-init: /etc overlay：upper 在 /var/lib/overlays/etc
+   | b3 | psl-init: /home：lpx:psl_home → /dev/mapper/psl_home
+   | b3 | psl-init: blockdev_ro：锁定 1 个分区、3 个整盘（mtdblock0 vda vdb）；保持可写： （无）
+   | b3 | psl-init: switch_root → lpx:psl_root0（/dev/mapper/psl_root0-verity），init=/usr/lib/systemd/systemd
+   | b3 | ]3008;start=728f0755dd6b430584f3e92b4a4295b7;user=root;hostname=pico-swan;machineid=e57ed61bd3434018973d71a225bb632d;bootid=596443236f0f426293f54bd428479298;pid=742;pidfdid=1042;comm=login;targetuser=root;sessionid=1;type=session\[   35.855945] PSL-BOOTTEST state=running
+   | b3 | [   35.555038] boottest[765]: PSL-BOOTTEST state=running
+   | b3 | [   44.159002] PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=ro VERITY_NAME=psl_root0-verity OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1 
+   | b3 | [   43.854403] boottest[765]: PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=ro VERITY_NAME=psl_root0-verity OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1
+   | b3 | [   44.456558] PSL-BOOTTEST image=0.4.0-20261210 verity=V bootok=active mid=e57ed61bd3434018973d71a225bb632d
+   | b3 | [   44.151209] boottest[765]: PSL-BOOTTEST image=0.4.0-20261210 verity=V bootok=active mid=e57ed61bd3434018973d71a225bb632d
+   | b3 | [   44.590179] PSL-BOOTTEST carry: keep= drop=absent var=
+   | b3 | [   44.278955] boottest[765]: PSL-BOOTTEST carry: keep= drop=absent var=
+   | b3 | [   45.209508] PSL-BOOTTEST status: 运行中：槽 0，镜像 0.4.0-20261210，根 /dev/mapper/psl_root0-verity（ro）
+   | b3 | [   44.909659] boottest[765]: PSL-BOOTTEST status: 运行中：槽 0，镜像 0.4.0-20261210，根 /dev/mapper/psl_root0-verity（ro）
+   | b3 | [   45.495668] PSL-BOOTTEST status: dm-verity：已启用，没有发现损坏，root hash 714d08eb260f86cd4105f4101b1f0cb885c337645111af4890fef50d15928637
+   | b3 | [   45.190689] boottest[765]: PSL-BOOTTEST status: dm-verity：已启用，没有发现损坏，root hash 714d08eb260f86cd4105f4101b1f0cb885c337645111af4890fef50d15928637
+   | b3 | [   45.613859] PSL-BOOTTEST status: 默认槽：0
+   | b3 | [   45.302644] boottest[765]: PSL-BOOTTEST status: 默认槽：0
+   | b3 | [   45.752195] PSL-BOOTTEST status: initramfs：0.3.0-stageA，接口版本 1
+   | b3 | [   45.441073] boottest[765]: PSL-BOOTTEST status: initramfs：0.3.0-stageA，接口版本 1
+   | b3 | [   46.661128] PSL-BOOTTEST status: 发布序号：运行中的镜像 1，防降级下限 1（序号更小的更新包会被拒绝）
+   | b3 | [   46.382753] boottest[765]: PSL-BOOTTEST status: 发布序号：运行中的镜像 1，防降级下限 1（序号更小的更新包会被拒绝）
+   | b3 | [   49.894261] PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次，版本 （没有记录）
+   | b3 | [   49.635205] boottest[765]: PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次，版本 （没有记录）
+   | b3 | [   52.862535] PSL-BOOTTEST status: 槽 1：empty，未成功的启动 0 次，版本 （没有记录）
+   | b3 | [   52.684456] boottest[765]: PSL-BOOTTEST status: 槽 1：empty，未成功的启动 0 次，版本 （没有记录）
+   | b3 | [   55.738064] PSL-BOOTTEST update: psl-update: 目标：槽 1（/dev/mapper/psl_root1）。先把它标成 empty
+   | b3 | [   55.566232] boottest[765]: PSL-BOOTTEST update: psl-update: 目标：槽 1（/dev/mapper/psl_root1）。先把它标成 empty
+   | b3 | [   57.481126] PSL-BOOTTEST update: psl-update: 读更新包并写入槽 1 …
+   | b3 | [   57.268695] boottest[765]: PSL-BOOTTEST update: psl-update: 读更新包并写入槽 1 …
+   | b3 | [  103.997888] PSL-BOOTTEST update: psl-update: 签名有效（/etc/psl/update-keys/test.pem）
+   | b3 | [  103.725105] boottest[765]: PSL-BOOTTEST update: psl-update: 签名有效（/etc/psl/update-keys/test.pem）
+   | b3 | [  104.251384] PSL-BOOTTEST update: psl-update: 回读校验（397357056 字节）…
+   | b3 | [  103.947365] boottest[765]: PSL-BOOTTEST update: psl-update: 回读校验（397357056 字节）…
+   | b3 | [  113.743616] PSL-BOOTTEST update: psl-update: 准备槽 1 的 var（/dev/mapper/psl_var1）：新镜像的初始内容 + 当前 /var；/etc 的改动按 白名单保留
+   | b3 | [  113.958114] boottest[765]: PSL-BOOTTEST update: psl-update: 准备槽 1 的 var（/dev/mapper/psl_var1）：新镜像的初始内容 + 当前 /var；/etc 的改动按 白名单保留[  114.584349] EXT4-fs (dm-4): mounted filesystem 8898925a-3f19-4b78-9e8c-3bf2cbd08002 r/w with ordered data mode. Quota mode: none.
+   | b3 | [  120.021159] PSL-BOOTTEST update: psl-update: 完成：槽 1 装好了 0.4.0-20261210+v2，已设为默认槽。重启后生效；启动不成功会自动回到槽 0
+   | b3 | [  119.723384] boottest[765]: PSL-BOOTTEST update: psl-update: 完成：槽 1 装好了 0.4.0-20261210+v2，已设为默认槽。重启后生效；启动不成功会自动回到槽 0
+   | b3 | [  120.134754] PSL-BOOTTEST install-vdb rc=0
+   | b3 | [  119.823625] boottest[765]: PSL-BOOTTEST install-vdb rc=0
+   | b3 | [  120.356955] boottest[765]: PSL-BOOTTEST status: 运行中：槽 0，镜像 0.4.0-20261210，根 /dev/mapper/psl_root0-verity（ro）
+   | b3 | [  120.674391] PSL-BOOTTEST status: 运行中：槽 0，镜像 0.4.0-20261210，根 /dev/mapper/psl_root0-verity（ro）
+   | b3 | [  120.965281] PSL-BOOTTEST status: dm-verity：已启用，没有发现损坏，root hash 714d08eb260f86cd4105f4101b1f0cb885c337645111af4890fef50d15928637
+   | b3 | [  120.660919] boottest[765]: PSL-BOOTTEST status: dm-verity：已启用，没有发现损坏，root hash 714d08eb260f86cd4105f4101b1f0cb885c337645111af4890fef50d15928637
+   | b3 | [  121.085741] PSL-BOOTTEST status: 默认槽：1
+   | b3 | [  120.784765] boottest[765]: PSL-BOOTTEST status: 默认槽：1
+   | b3 | [  121.231258] PSL-BOOTTEST status: initramfs：0.3.0-stageA，接口版本 1
+   | b3 | [  120.924844] boottest[765]: PSL-BOOTTEST status: initramfs：0.3.0-stageA，接口版本 1
+   | b3 | [  121.583190] PSL-BOOTTEST status: 发布序号：运行中的镜像 1，防降级下限 1（序号更小的更新包会被拒绝）
+   | b3 | [  121.277716] boottest[765]: PSL-BOOTTEST status: 发布序号：运行中的镜像 1，防降级下限 1（序号更小的更新包会被拒绝）
+   | b3 | [  122.514342] PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次，版本 （没有记录）
+   | b3 | [  122.213487] boottest[765]: PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次，版本 （没有记录）
+   | b3 | [  123.435466] PSL-BOOTTEST status: 槽 1：new，未成功的启动 0 次，版本 0.4.0-20261210+v2（序号 2）
+   | b3 | [  123.124188] boottest[765]: PSL-BOOTTEST status: 槽 1：new，未成功的启动 0 次，版本 0.4.0-20261210+v2（序号 2）
+   | b3 | [  123.627544] PSL-BOOTTEST meta=MIN_SEQ=1 BOOT_COUNT=3 SLOT0_ATTEMPTS=0 SLOT0_STATE=good SLOT1_STATE=new SLOT1_ATTEMPTS=0 SLOT1_VERSION=0.4.0-20261210+v2 SLOT1_SEQ=2 SLOT1_ROOTHASH=2976c6cfdb6d73714062d6bddac08a7991a74288b88077744e5073e18219ecb1 ACTIVE=1  logs=boot-1.log boot-2.log boot-3.log 
+   | b3 | [  123.334796] boottest[765]: PSL-BOOTTEST meta=MIN_SEQ=1 BOOT_COUNT=3 SLOT0_ATTEMPTS=0 SLOT0_STATE=good SLOT1_STATE=new SLOT1_ATTEMPTS=0 SLOT1_VERSION=0.4.0-20261210+v2 SLOT1_SEQ=2 SLOT1_ROOTHASH=2976c6cfdb6d73714062d6bddac08a7991a74288b88077744e5073e18219ecb1 ACTIVE=1  logs=boot-1.log boot-2.log boot-3.log
+   | b3 | [  123.981734] PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | b3 | [  123.670445] boottest[765]: PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | b3 | [  123.990997] PSL-BOOTTEST state: INITRAMFS_API=1
+   | b3 | [  123.679747] boottest[765]: PSL-BOOTTEST state: INITRAMFS_API=1
+   | b3 | [  123.999954] PSL-BOOTTEST state: ROOT_CAND=lpx:psl_root0
+   | b3 | [  123.688710] boottest[765]: PSL-BOOTTEST state: ROOT_CAND=lpx:psl_root0
+   | b3 | [  124.009366] PSL-BOOTTEST state: ROOT_DEV=/dev/mapper/psl_root0-verity
+   | b3 | [  123.701776] boottest[765]: PSL-BOOTTEST state: ROOT_DEV=/dev/mapper/psl_root0-verity
+   --- b4: console=ttyAMA0 panic=-1 psltest=status bootconfig
+   | b4 | psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix='_a'，devtmpfs=无，使用mdev[   11.728966] psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | b4 | psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/10s blockdev_ro=1 defer=copro_reset copro_boot
+   | b4 | psl-init: initrd_shell：失败时倒计时 10s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+   | b4 | psl-init: 模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1，暂缓 0，耗时 2.37s
+   | b4 | psl-init: 温度看门狗：没有 thermal zone，不启动
+   | b4 | psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+   | b4 | psl-init: psl_meta：第 4 次启动，Linux 尝试 1/3（槽 1，new；默认槽 1；进入 multi-user 后由 psl-boot-success.service 清零）[   22.600117] psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
+   | b4 | psl-init: 槽位：slot_suffix='_a'（未给出时按 _a）
+   | b4 | psl-init: WARN: 映射逻辑分区 system_dlkm 失败
+   | b4 | psl-init: WARN: 映射逻辑分区 vendor_dlkm 失败
+   | b4 | psl-init: WARN: 映射逻辑分区 vendor 失败
+   | b4 | psl-init: dm-verity：/dev/mapper/psl_root1 → /dev/mapper/psl_root1-verity（root hash 2976c6cfdb6d73714062d6bddac08a7991a74288b88077744e5073e18219ecb1，与 psl_meta 的记录一致，损坏时 eio）
+   | b4 | psl-init: 根文件系统：lpx:psl_root1 → /dev/mapper/psl_root1-verity（ro,noatime），dm-verity
+   | b4 | psl-init: 另一个槽（0）：根 /dev/mapper/psl_root0，var /dev/mapper/psl_var0（可写映射，给 psl-update 用）
+   | b4 | psl-init: rootfs 里没有 /new_root/usr/lib/modules/6.12.58/android，跳过模块阶段 2/3
+   | b4 | psl-init: /var：lpx:psl_var1 → /dev/mapper/psl_var1
+   | b4 | psl-init: /etc overlay：upper 在 /var/lib/overlays/etc
+   | b4 | psl-init: /home：lpx:psl_home → /dev/mapper/psl_home
+   | b4 | psl-init: blockdev_ro：锁定 1 个分区、2 个整盘（mtdblock0 vda）；保持可写： （无）
+   | b4 | psl-init: switch_root → lpx:psl_root1（/dev/mapper/psl_root1-verity），init=/usr/lib/systemd/systemd
+   | b4 | ]3008;start=b2571c8bf7ea4a83b11670ec533ab12a;user=root;hostname=pico-swan;machineid=e57ed61bd3434018973d71a225bb632d;bootid=f317febe867b41368340f15fad18df6f;pid=746;pidfdid=1046;comm=login;targetuser=root;sessionid=1;type=session\[   71.803476] PSL-BOOTTEST state=running
+   | b4 | [   66.430325] boottest[768]: PSL-BOOTTEST state=running
+   | b4 | [   79.638661] PSL-BOOTTEST slot: SLOTTED=1 SLOT=1 ACTIVE=1 ROOT_MODE=ro VERITY_NAME=psl_root1-verity OTHER_ROOT_DEV=/dev/mapper/psl_root0 OTHER_VAR_DEV=/dev/mapper/psl_var0 
+   | b4 | [   74.252979] boottest[768]: PSL-BOOTTEST slot: SLOTTED=1 SLOT=1 ACTIVE=1 ROOT_MODE=ro VERITY_NAME=psl_root1-verity OTHER_ROOT_DEV=/dev/mapper/psl_root0 OTHER_VAR_DEV=/dev/mapper/psl_var0
+   | b4 | [   79.923495] PSL-BOOTTEST image=0.4.0-20261210+v2 verity=V bootok=active mid=e57ed61bd3434018973d71a225bb632d
+   | b4 | [   74.535685] boottest[768]: PSL-BOOTTEST image=0.4.0-20261210+v2 verity=V bootok=active mid=e57ed61bd3434018973d71a225bb632d
+   | b4 | [   80.026449] PSL-BOOTTEST carry: keep=kept drop=absent var=marker
+   | b4 | [   74.634184] boottest[768]: PSL-BOOTTEST carry: keep=kept drop=absent var=marker
+   | b4 | [   80.612820] PSL-BOOTTEST status: 运行中：槽 1，镜像 0.4.0-20261210+v2，根 /dev/mapper/psl_root1-verity（ro）
+   | b4 | [   75.232090] boottest[768]: PSL-BOOTTEST status: 运行中：槽 1，镜像 0.4.0-20261210+v2，根 /dev/mapper/psl_root1-verity（ro）
+   | b4 | [   80.884674] PSL-BOOTTEST status: dm-verity：已启用，没有发现损坏，root hash 2976c6cfdb6d73714062d6bddac08a7991a74288b88077744e5073e18219ecb1
+   | b4 | [   75.498104] boottest[768]: PSL-BOOTTEST status: dm-verity：已启用，没有发现损坏，root hash 2976c6cfdb6d73714062d6bddac08a7991a74288b88077744e5073e18219ecb1
+   | b4 | [   80.992925] PSL-BOOTTEST status: 默认槽：1
+   | b4 | [   75.600685] boottest[768]: PSL-BOOTTEST status: 默认槽：1
+   | b4 | [   81.122264] PSL-BOOTTEST status: initramfs：0.3.0-stageA，接口版本 1
+   | b4 | [   75.730040] boottest[768]: PSL-BOOTTEST status: initramfs：0.3.0-stageA，接口版本 1
+   | b4 | [   81.429035] PSL-BOOTTEST status: 发布序号：运行中的镜像 2，防降级下限 2（序号更小的更新包会被拒绝）
+   | b4 | [   76.036703] boottest[768]: PSL-BOOTTEST status: 发布序号：运行中的镜像 2，防降级下限 2（序号更小的更新包会被拒绝）
+   | b4 | [   82.270440] PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次，版本 （没有记录）
+   | b4 | [   76.889874] boottest[768]: PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次，版本 （没有记录）[   82.317821] audit: type=1101 audit(1797023096.960:106): pid=750 uid=0 auid=4294967295 ses=4294967295 subj=kernel msg='op=PAM:accounting grantors=pam_access,pam_unix,pam_permit,pam_time acct="root" exe="/usr/bin/login" hostname=pico-swan addr=? terminal=/dev/ttyGS0 res=success'
+   | b4 | [   83.510252] PSL-BOOTTEST status: 槽 1：good，未成功的启动 0 次，版本 0.4.0-20261210+v2（序号 2）
+   | b4 | [   78.130849] boottest[768]: PSL-BOOTTEST status: 槽 1：good，未成功的启动 0 次，版本 0.4.0-20261210+v2（序号 2）
+   | b4 | [   83.688790] PSL-BOOTTEST meta=SLOT0_ATTEMPTS=0 SLOT0_STATE=good SLOT1_VERSION=0.4.0-20261210+v2 SLOT1_SEQ=2 SLOT1_ROOTHASH=2976c6cfdb6d73714062d6bddac08a7991a74288b88077744e5073e18219ecb1 ACTIVE=1 BOOT_COUNT=4 SLOT1_ATTEMPTS=0 SLOT1_STATE=good MIN_SEQ=2  logs=boot-1.log boot-2.log boot-3.log boot-4.log 
+   | b4 | [   78.296492] boottest[768]: PSL-BOOTTEST meta=SLOT0_ATTEMPTS=0 SLOT0_STATE=good SLOT1_VERSION=0.4.0-20261210+v2 SLOT1_SEQ=2 SLOT1_ROOTHASH=2976c6cfdb6d73714062d6bddac08a7991a74288b88077744e5073e18219ecb1 ACTIVE=1 BOOT_COUNT=4 SLOT1_ATTEMPTS=0 SLOT1_STATE=good MIN_SEQ=2  logs=boot-1.log boot-2.log boot-3.log boot-4.log
+   | b4 | [   84.014115] PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | b4 | [   78.624284] boottest[768]: PSL-BOOTTEST state: PSL_VERSION=0.3.0-stageA
+   | b4 | [   84.021811] PSL-BOOTTEST state: INITRAMFS_API=1
+   | b4 | [   78.629643] boottest[768]: PSL-BOOTTEST state: INITRAMFS_API=1
+   | b4 | [   78.636985] boottest[768]: PSL-BOOTTEST state: ROOT_CAND=lpx:psl_root1
+   | b4 | [   84.029592] PSL-BOOTTEST state: ROOT_CAND=lpx:psl_root1
+   | b4 | [   84.036773] PSL-BOOTTEST state: ROOT_DEV=/dev/mapper/psl_root1-verity
+   | b4 | [   78.644575] boottest[768]: PSL-BOOTTEST state: ROOT_DEV=/dev/mapper/psl_root1-verity
+   | b4 | [   84.044108] PSL-BOOTTEST state: ROOT_MODE=ro
+   | b4 | [   78.651870] boottest[768]: PSL-BOOTTEST state: ROOT_MODE=ro
+   | b4 | [   78.659117] boottest[768]: PSL-BOOTTEST state: VAR_DEV=/dev/mapper/psl_var1[   84.051754] PSL-BOOTTEST state: VAR_DEV=/dev/mapper/psl_var1
+   | b4 | [   84.058618] PSL-BOOTTEST state: SLOT_SUFFIX=_a
+   | b4 | [   78.668525] boottest[768]: PSL-BOOTTEST state: SLOT_SUFFIX=_a
+   | b4 | [   84.064990] PSL-BOOTTEST state: MODULES_OK=6
+   | b4 | [   78.672771] boottest[768]: PSL-BOOTTEST state: MODULES_OK=6
+   | b4 | [   84.070407] PSL-BOOTTEST state: MODULES_FAIL=1
+   | b4 | [   78.678089] boottest[768]: PSL-BOOTTEST state: MODULES_FAIL=1
+   | b4 | [   84.075922] PSL-BOOTTEST state: MODULES_BLOCKED=1
+   | b4 | [   78.683699] boottest[768]: PSL-BOOTTEST state: MODULES_BLOCKED=1
+   | b4 | [   84.081959] PSL-BOOTTEST state: MODULES_DEFERRED=0
+   | b4 | [   78.689650] boottest[768]: PSL-BOOTTEST state: MODULES_DEFERRED=0
+   | b4 | [   84.087915] PSL-BOOTTEST state: ANDROID_MODE=
+   | b4 | [   78.695684] boottest[768]: PSL-BOOTTEST state: ANDROID_MODE=
+   | b4 | [   84.093560] PSL-BOOTTEST state: FIRMWARE_PATH=
+   | b4 | [   78.701157] boottest[768]: PSL-BOOTTEST state: FIRMWARE_PATH=
+   | b4 | [   84.099410] PSL-BOOTTEST state: NO_DEVTMPFS=1
+   | b4 | [   78.707172] boottest[768]: PSL-BOOTTEST state: NO_DEVTMPFS=1
+   | b4 | [   84.105645] PSL-BOOTTEST state: DLKM_DONE=0
+   | b4 | [   78.713369] boottest[768]: PSL-BOOTTEST state: DLKM_DONE=0
+   | b4 | [   84.111199] PSL-BOOTTEST state: BLOCKDEV_LOCKED=1+2
+   | b4 | [   78.718994] boottest[768]: PSL-BOOTTEST state: BLOCKDEV_LOCKED=1+2
+   | b4 | [   84.118860] PSL-BOOTTEST state: META=mounted
+   | b4 | [   78.726594] boottest[768]: PSL-BOOTTEST state: META=mounted
+   | b4 | [   84.124150] PSL-BOOTTEST state: SLOTTED=1
+   | b4 | [   78.733684] boottest[768]: PSL-BOOTTEST state: SLOTTED=1
+   | b4 | [   84.129718] PSL-BOOTTEST state: SLOT=1
+PASS: T22-ab-powercut（469s，4 次启动）
+== QEMU 结果: PASS=1 FAIL=0

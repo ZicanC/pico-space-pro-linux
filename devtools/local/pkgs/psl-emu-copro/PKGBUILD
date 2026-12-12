@@ -25,7 +25,7 @@ source=('copro-sim.env'
         'copro-sim-service.conf')
 sha256sums=('f901e35f5ee9b4e33025dbefd8ac0481b987cd5495703ab29fec58512bf5748d'
             'e5cc009442fbf4dd1ecb05e25783e92a366739307dcf9a3a2db75797eeaa5b00'
-            'c21ee08086541e0a13d2b34a1846fe5664eb9714b5a11d658841d854447fa7e6'
+            'd70dd1731091030ea81bf7dede4203772dcafd93bd12ab91319b9c3aac81f72d'
             'bb4d412534be1e4d10bacf2d4787328135b031a9735d14d54a926b197e68dec9')
 
 _backends=(copro-sim none vivian-qemu)
@@ -33,13 +33,17 @@ _backends=(copro-sim none vivian-qemu)
 check() {
   bash -n "$startdir/psl-emu-copro.install"
   local b
-  # 环境文件：systemd EnvironmentFile 和 shell 都能读的 KEY=值（没有空格、引号），每个都有 null 合成器和 XRT_NO_STDIN=1
+  # 环境文件：systemd EnvironmentFile 和 shell 都能读的 KEY=值（没有空格、引号），每个都有 XRT_NO_STDIN=1；没有显卡的后端用 null 合成器
   for b in "${_backends[@]}"; do
     if grep -vE '^(#.*|[A-Z_][A-Z0-9_]*=[^[:space:]"'"'"']*|)$' "$b.env"; then
       echo "$b.env 里有不是 KEY=值 的行" >&2
       return 1
     fi
-    grep -qx 'XRT_COMPOSITOR_NULL=1' "$b.env"
+    if [ "$b" = vivian-qemu ]; then
+      if grep -q XRT_COMPOSITOR_NULL "$b.env"; then return 1; fi      # 有显卡的后端：用主合成器
+    else
+      grep -qx 'XRT_COMPOSITOR_NULL=1' "$b.env"
+    fi
     grep -qx 'XRT_NO_STDIN=1' "$b.env"
   done
   grep -qx 'PICO_SWAN_SOURCE=sim' copro-sim.env

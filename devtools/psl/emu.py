@@ -195,6 +195,8 @@ BACKEND_DEFAULTS = {
     "guest_marker": None,       # /etc/psl/emulator 的内容；缺省 = 后端名
     "qemu_image": None,         # None = common.EMU_IMAGE
     "qemu_binary": None,        # None = qemu-system-aarch64
+    "qemu_machine": None,       # None = virt；可带选项，例如 virt,gic-version=3（必须是 virt 机型）
+    "qemu_accel": None,         # None = tcg,thread=multi；只能是 tcg 的变体（确定性配方用 tcg,thread=single）
     "qemu_args": [],            # 追加的 QEMU 参数（占位符 {state} {name}）
     "kernel": None,             # None = stageA 测试内核
     "kernel_modules": None,     # 与 kernel 配套的模块树（生成伪 vendor_boot ramdisk 用）
@@ -209,7 +211,11 @@ BACKEND_DEFAULTS = {
 }
 _STR_LISTS = ("qemu_args", "vendor_modules", "initrd_extra", "cmdline_extra", "guest_packages",
               "guest_units", "guest_user_units")
-_OPT_STRS = ("qemu_image", "qemu_binary", "kernel", "kernel_modules")
+_OPT_STRS = ("qemu_image", "qemu_binary", "qemu_machine", "qemu_accel", "kernel", "kernel_modules")
+QEMU_MACHINE = "virt"
+QEMU_ACCEL = "tcg,thread=multi"
+_QEMU_OPT_RE = {"qemu_machine": re.compile(r"^virt(,[A-Za-z0-9_-]+=[A-Za-z0-9_.-]+)*$"),
+                "qemu_accel": re.compile(r"^tcg(,[A-Za-z0-9_-]+=[A-Za-z0-9_.-]+)*$")}
 
 
 class BootFailure(Exception):
@@ -305,6 +311,22 @@ def _selftest_problems(sel) -> List[str]:
                 spec_ok("selftest.logs[%d]" % i, spec)
     if "copro_probe" in sel:
         spec_ok("selftest.copro_probe", sel["copro_probe"])
+    if "display" in sel:
+        d = sel["display"]
+        ok = isinstance(d, dict) and isinstance(d.get("client"), list) and d["client"] \
+            and all(isinstance(x, str) for x in d["client"]) \
+            and isinstance(d.get("size"), list) and len(d["size"]) == 2 and all(isinstance(x, int) for x in d["size"]) \
+            and isinstance(d.get("viewports"), list) and d["viewports"] \
+            and (d.get("test_package") is None or isinstance(d["test_package"], str))
+        if ok:
+            for v in d["viewports"]:
+                ok = ok and isinstance(v, dict) and isinstance(v.get("rect"), list) and len(v["rect"]) == 4 \
+                    and all(isinstance(x, int) for x in v["rect"]) and isinstance(v.get("colors"), list) \
+                    and len(v["colors"]) == 4 and all(isinstance(x, str) and re.match(r"^[0-9a-fA-F]{6}$", x)
+                                                      for x in v["colors"])
+        if not ok:
+            out.append("selftest.display 必须是 {\"client\": [命令…], \"size\": [宽, 高], \"viewports\": "
+                       "[{\"rect\": [x, y, w, h], \"colors\": [4 个 rrggbb]}…], \"test_package\": 路径或 null}")
     return out
 
 
@@ -342,6 +364,9 @@ def load_backend(name: str) -> dict:
     for k in _OPT_STRS:
         if d[k] is not None and not isinstance(d[k], str):
             problems.append("%s 必须是字符串或 null" % k)
+    for k, rx in _QEMU_OPT_RE.items():
+        if isinstance(d[k], str) and not rx.match(d[k]):
+            problems.append("%s 的形式不对：%r（%s[,键=值…]）" % (k, d[k], "virt" if k == "qemu_machine" else "tcg"))
     if not isinstance(d["monado_env"], dict):
         problems.append("monado_env 必须是对象")
     for k in ("available", "local_only"):
@@ -695,7 +720,7 @@ def legacy_getty_wanted(getty_override: Optional[bool]) -> bool:
 def ensure_base_snapshot(art: dict) -> dict:
     """（持有 shared 锁时调用）stageA ext4 的零拷贝快照 out/emu/_base/rootfs-<sha16>.ext4，核对 sha256 后返回
     {path, dir, file, sha256, snapshot}。同一个 sha 已有快照时直接复用。不能克隆时退回直接用 stageA 的 ext4
-    （snapshot=False，并警告）——绝不整份复制 4 GiB。"""
+    （snapshot=False，并警告；同样先核对 sha256）——绝不整份复制 4 GiB。"""
     rootfs = Path(art["rootfs"]["path"])
     sums = Path(art["rootfs"]["sums"])
     want = art["rootfs"]["sha256"]
@@ -716,7 +741,13 @@ def ensure_base_snapshot(art: dict) -> dict:
     if not clone_file(rootfs, tmp):
         C.warn("这个文件系统不支持零拷贝克隆（APFS clonefile / reflink）：直接用 stageA 的 %s 作后备。"
                "stageA 在实例存在期间重建 rootfs 时，这个实例就不能再用（psl emu reset）" % rootfs)
-        return {"path": str(rootfs), "dir": str(rootfs.parent), "file": rootfs.name, "sha256": want, "snapshot": False}
+        # 没有快照也要现算一遍：不核对的话，重建到一半或与记录不符的镜像会被直接拿去启动
+        sha = C.sha256_file(rootfs)
+        now = C.recorded_sha256(sums, rootfs.name)
+        if sha != now or sha != want:
+            C.die("stageA 的 rootfs 和它的 SHA256SUMS 不一致（现算 %s，记录 %s）：可能正在重建，等构建结束再启动"
+                  % (sha[:12], (now or "无")[:12]))
+        return {"path": str(rootfs), "dir": str(rootfs.parent), "file": rootfs.name, "sha256": sha, "snapshot": False}
     try:
         C.info("已克隆 rootfs（%.2f 秒，零拷贝），核对快照的 sha256（%s）……"
                % (time.time() - t0, _size(tmp.stat().st_size)))
@@ -1028,15 +1059,15 @@ def virtfs_security_model() -> str:
 
 
 def qemu_argv(cfg: dict) -> List[str]:
-    """容器里的 QEMU 参数。cfg：name container qemu_binary cpu smp memory cmdline port qemu_args virtfs_model。"""
+    """容器里的 QEMU 参数。cfg：name container qemu_binary machine accel cpu smp memory cmdline port qemu_args virtfs_model。"""
     port = int(cfg["port"])
     model = cfg.get("virtfs_model") or "none"
     virtfs = "local,path=%s,mount_tag=%s,security_model=%s,id=share" % (CT_SHARE, SHARE_TAG, model)
     if model.startswith("mapped"):
         virtfs += ",fmode=0644,dmode=0755"
     argv = [cfg.get("qemu_binary") or QEMU_BINARY, "-name", cfg["container"],
-            "-M", "virt", "-cpu", cfg.get("cpu") or QEMU_CPU, "-smp", str(cfg["smp"]), "-m", str(cfg["memory"]),
-            "-accel", "tcg,thread=multi", "-display", "none", "-no-reboot",
+            "-M", cfg.get("machine") or QEMU_MACHINE, "-cpu", cfg.get("cpu") or QEMU_CPU, "-smp", str(cfg["smp"]), "-m", str(cfg["memory"]),
+            "-accel", cfg.get("accel") or QEMU_ACCEL, "-display", "none", "-no-reboot",
             "-kernel", CT_STATE + "/kernel", "-initrd", CT_STATE + "/initrd.img", "-append", cfg["cmdline"],
             # discard/detect-zeroes：客体 fstrim 和删文件能让覆盖层缩回去（virtio-blk 支持 discard）
             "-drive", "file=%s/root.qcow2,if=none,id=root,format=qcow2,discard=unmap,detect-zeroes=unmap" % CT_STATE,
@@ -1123,6 +1154,43 @@ def monitor_command(name: str, command: str, timeout: float = 20) -> str:
     except C.PslError as e:
         return str(e)
     return (cp.stdout or "") + (cp.stderr or "")
+
+
+def screendump(name: str, dest: Path, timeout: float = 30) -> Path:
+    """把客体显卡当前的扫描输出存成 PPM（QEMU 监视器的 screendump；实例要在运行，后端要给了显卡）。"""
+    name = check_name(name)
+    if not is_running(name):
+        C.die("模拟器 %s 没有运行：psl emu start%s" % (name, _opt(name)))
+    tmp = instance_dir(name) / (".screendump-%d.ppm" % os.getpid())
+    try:
+        tmp.unlink()
+    except OSError:
+        pass
+    out = monitor_command(name, "screendump %s/%s" % (CT_STATE, tmp.name), timeout=timeout)
+    deadline = time.time() + timeout
+    size = -1
+    while time.time() < deadline:                 # 文件由 QEMU 写：等大小不再变
+        try:
+            now = tmp.stat().st_size
+        except OSError:
+            now = -1
+        if now > 0 and now == size:
+            break
+        size = now
+        time.sleep(0.5)
+    if size <= 0:
+        C.die("screendump 没有写出文件（这个后端没有显卡？）：%s" % ANSI_RE.sub("", out).strip()[-300:])
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(str(tmp), str(dest))
+    return dest
+
+
+def cmd_screenshot(args) -> int:
+    dest = screendump(args.name, Path(args.output))
+    C.info("截图已保存：%s（%d 字节）" % (dest, dest.stat().st_size))
+    print(dest)
+    return 0
 
 
 # ---------------------------------------------------------------- 共用文件的清理
@@ -1399,7 +1467,7 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
                 backing = create_overlay(d, base)
                 rootfs_rec = dict(art["rootfs"], sha256=base["sha256"], snapshot=base["snapshot"],
                                   getty_override=image_has_getty_override(Path(art["rootfs_dir"])),
-                                  sha256_from=("快照现算，与 %s 一致" if base["snapshot"] else "%s 的记录（没有快照，未现算）")
+                                  sha256_from=("快照现算，与 %s 一致" if base["snapshot"] else "现算，与 %s 一致（没有快照）")
                                   % C.rel(Path(art["rootfs"]["sums"])))
                 rootfs_rec.pop("sums", None)
                 st = {"version": 2, "name": name, "created": _now(),
@@ -1438,7 +1506,8 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
     backing_host = Path(ov["backing_host"])
     model = virtfs_security_model()
     cfg = {"name": name, "container": cname, "image": image, "backend": be["name"], "cpu": QEMU_CPU,
-           "qemu_binary": be.get("qemu_binary") or QEMU_BINARY, "qemu_args": be.get("qemu_args") or [],
+           "qemu_binary": be.get("qemu_binary") or QEMU_BINARY,
+           "machine": be.get("qemu_machine") or QEMU_MACHINE, "accel": be.get("qemu_accel") or QEMU_ACCEL, "qemu_args": be.get("qemu_args") or [],
            "smp": smp, "memory": memory, "port": port, "cmdline": cmdline, "virtfs_model": model,
            "base_dir": str(backing_host.parent), "base_mount": str(PurePosixPath(ov["backing"]).parent),
            "state_dir": str(d), "share": str(share_dir)}
@@ -1837,6 +1906,11 @@ def register(sub) -> None:
     add_name(q)
     q.add_argument("--force", action="store_true", help="不等客体关机")
     q.set_defaults(func=cmd_reset)
+
+    q = sp.add_parser("screenshot", help="把客体显卡的扫描输出存成 PPM（后端要给了显卡，例如 vivian-qemu）")
+    add_name(q)
+    q.add_argument("-o", "--output", required=True, metavar="文件", help="输出的 PPM 文件")
+    q.set_defaults(func=cmd_screenshot)
 
     q = sp.add_parser("list", help="列出模拟器实例和后端")
     q.set_defaults(func=cmd_list)

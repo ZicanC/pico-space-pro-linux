@@ -1,0 +1,17 @@
+# QEMU 验证用：内核命令行带 psl.comptest 时，挂上宿主共享目录并运行其中的 guest/run.sh，结束后关机。
+# 测试逻辑全部在宿主的 compositor/tests/guest/ 里（9p 共享），改测试不需要重建 rootfs。
+[Unit]
+Description=PSL compositor QEMU 验证
+ConditionKernelCommandLine=psl.comptest
+After=multi-user.target systemd-user-sessions.service
+Wants=systemd-user-sessions.service
+
+[Service]
+# Type=exec 而不是 oneshot：启动任务立刻完成，系统能走到 running / degraded（测试脚本要读这个状态），脚本自己在后台跑完后关机
+Type=exec
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/usr/lib/psl-compositor-tests/comptest-boot
+
+[Install]
+WantedBy=multi-user.target

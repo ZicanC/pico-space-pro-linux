@@ -87,6 +87,8 @@ typedef struct VivianConfig {
     char *ns_extra;              /* [11.1] "name:addr,..." extra V-side names */
     bool pose_producer;          /* [13.5] default off */
     uint32_t slam_rate_hz;       /* [13.5] 100 */
+    uint8_t pose_confidence;     /* [13.5] six_dof confidence byte, 3 */
+    char *pose_basis;            /* [13.5] "raw" (default) or "app" (B10) */
     uint64_t vclock_offset_ns;   /* [13.5] 1e12 */
     uint32_t pm_ack_delay_ms;    /* [15.1] CPUSS +0x238 ack delay, 20 */
     /* stage B8 (docs/b8-model.md) */
@@ -105,6 +107,7 @@ typedef struct VivianConfig {
     /* derived at realize */
     bool a55_gate_hs;            /* a55_gate == "hs" */
     bool rsc_chans_dt;           /* rsc_chans == "dt" */
+    bool pose_basis_app;         /* pose_basis == "app" */
 } VivianConfig;
 
 /* Notifier payloads (Notifier.notify(n, data) receives a pointer to these). */

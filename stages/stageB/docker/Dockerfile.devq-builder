@@ -1,0 +1,8 @@
+# psl-stageb-devq-builder: psl-stageb-base plus the libraries the devtools QEMU build needs
+# (user-mode networking, 9p/virtfs, VNC). Only public packages, no vendor files.
+# Used by docker/build-emu-qemu.sh as BASE_IMAGE; the frozen build keeps using psl-stageb-base:1.
+FROM psl-stageb-base:1
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+      libslirp-dev libcap-ng-dev libattr1-dev \
+ && rm -rf /var/lib/apt/lists/*

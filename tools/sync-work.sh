@@ -68,4 +68,6 @@ sync hybris       stages/hybris \
   --exclude='/logs/*.out' --exclude='/logs/getprop.txt' --exclude='/logs/init-kmsg.txt' --exclude='/logs/dmesg-*' \
   --exclude='/logs/logcat-tail.txt' --exclude='/logs/build-try.log' --exclude='/logs/build-packages-repro.log' \
   --exclude='/logs/repro.diff' --exclude='/logs/stock-images.log'
+# A5：合成器与显示链路（sway 会话、Monado 显示输出补丁、QEMU 出图测试）
+sync compositor   compositor
 # 自编内核摸底（阶段 C）不在 main 上：归档在分支 later/stage-b-c 的 stages/kernel/

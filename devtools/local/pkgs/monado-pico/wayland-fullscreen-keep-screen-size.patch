@@ -1,0 +1,18 @@
+--- a/src/xrt/compositor/main/comp_settings.c	2026-12-11 15:20:17
++++ b/src/xrt/compositor/main/comp_settings.c	2026-12-11 15:20:17
+@@ -163,8 +163,12 @@
+ 	if (debug_get_bool_option_force_wayland()) {
+ 		s->target_identifier = "wayland";
+ 
+-		// HMD screen tends to be much larger then monitors.
+-		s->preferred.width /= 2;
+-		s->preferred.height /= 2;
++		// HMD screen tends to be much larger then monitors. Not when asked to go
++		// fullscreen: the output then is the HMD link and the window must have exactly
++		// the size of the screen (the Wayland window does not follow configure sizes).
++		if (!s->fullscreen) {
++			s->preferred.width /= 2;
++			s->preferred.height /= 2;
++		}
+ 	}
+ }

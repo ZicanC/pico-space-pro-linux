@@ -355,6 +355,8 @@ scripts/clean.sh docker               # 列出本阶段的 docker volume / 镜�
 | `b6-hdma-spec.md` | B6 规格（分析侧）：HDMA 引擎的寄存器 / 链表 / 中断契约、原厂 `copro_hdma` 的 AP 侧 ABI 与时序、主线 `dw-edma` 适配分析、场景 H1–H13、未知 U1–U11 |
 | `b6-model.md` | B6 设备模型 `vivian-hdma`：引擎行为、属性、`x-hdma-*` 钩子、transcript 记录、配置 a 上的 H1 与传输实验 |
 | `b6-driver.md` | B6 AP 侧驱动：主线 `dw-edma` 逐字节副本 `psl_dw_edma` + glue `psl_vivian_hdma`（281 行）+ 客户端 `psl_hdma_test`；"主线能否直接用"的裁定、多 MSI 修正、顺带读出的两处主线缺陷 |
+| `b9-devtools-backend.md` | B9 案头研究：把本目录的 QEMU + `vivian-ep` 接成 devtools `psl emu` 后端 `vivian-qemu` 的产物清单、命令行冲突、内核选择、最小场景、接口约定（含实测补正） |
+| `b10-devtools-qemu.md` | B10：位姿生产者的两个新属性 `pose-confidence` / `pose-basis`（默认保持冻结行为）、模型重新冻结、给 devtools 的单独 QEMU 构建与镜像 `psl-emu-vivian-qemu:1`（slirp + 9p + VNC）、验证输出、`qemu_args` 速查 |
 | `b6-integration.md` | B6 集成（H12）：两个客户端的对齐、比较规则 N20、**原厂 vs 主线真实差异 F1–F7**、变异自测、`b8-c` 偶发不确定性的根因与修复、规格勘误、开放项 U12–U16 |
 
 组件说明：`stock/bringup/README.md`（运行器）、`userspace/README.md`、`userspace/bionic/README.md`、`difftest/native/README.md`、`drivers/*/README.md`；阶段报告（JSON）：`out/p0-reports/`、`out/p1-reports/`、`out/p3-reports/`。

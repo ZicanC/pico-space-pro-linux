@@ -1,0 +1,59 @@
+#!/bin/bash
+# psl-emu-vivian：按导出清单的顺序加载协处理器驱动模块，等设备节点可用（local）。
+# 清单 /usr/lib/psl-emu-vivian/modules.list 来自模块树的导出目录（一行一个模块名，# 开头是注释）：
+# 加载顺序以它为准，这里不写任何模块名。
+# 等节点的规则：节点存在、是字符设备、st_rdev 等于 sysfs 里的 dev（sysfs 里有了不代表 mdev 已经建好节点）。
+# 环境（测试用）：PSL_VIVIAN_LIST、PSL_VIVIAN_NODES、PSL_VIVIAN_SYSFS、PSL_VIVIAN_DEV、PSL_VIVIAN_TIMEOUT（秒）
+set -u
+LIST=${PSL_VIVIAN_LIST:-/usr/lib/psl-emu-vivian/modules.list}
+NODES=${PSL_VIVIAN_NODES:-/usr/lib/psl-emu-vivian/wait-nodes}
+SYSFS=${PSL_VIVIAN_SYSFS:-/sys}
+DEV=${PSL_VIVIAN_DEV:-/dev}
+TIMEOUT=${PSL_VIVIAN_TIMEOUT:-30}
+say() { printf 'psl-copro-vivian: %s\n' "$*"; }
+fail() {
+  say "失败：$*" >&2
+  dmesg 2>/dev/null | tail -n 40 >&2 || true
+  exit 1
+}
+[ -r "$LIST" ] || fail "没有模块清单 $LIST"
+n=0
+while read -r mod _; do
+  case "$mod" in ''|'#'*) continue ;; esac
+  case "$mod" in *[!A-Za-z0-9_-]*) fail "模块清单里有不合法的名字：$mod" ;; esac
+  modprobe "$mod" || fail "modprobe $mod"
+  n=$((n + 1))
+done < "$LIST"
+[ "$n" -gt 0 ] || fail "模块清单 $LIST 是空的"
+
+# 节点 <名字> 的 sysfs dev：在 class 下按名字找（主次设备号是动态的）
+sys_dev() {
+  local f
+  for f in "$SYSFS"/class/*/"$1"/dev; do
+    if [ -r "$f" ]; then cat "$f"; return 0; fi
+  done
+  return 1
+}
+node_ready() {
+  local want have
+  want=$(sys_dev "$1") || return 1
+  [ -c "$DEV/$1" ] || return 1
+  have=$(stat -L -c '%t:%T' "$DEV/$1") || return 1
+  [ "$((16#${have%%:*})):$((16#${have##*:}))" = "$want" ]
+}
+if [ -r "$NODES" ]; then
+  deadline=$((SECONDS + TIMEOUT))
+  while read -r node _; do
+    case "$node" in ''|'#'*) continue ;; esac
+    until node_ready "$node"; do
+      [ "$SECONDS" -lt "$deadline" ] || fail "等了 ${TIMEOUT} 秒，$DEV/$node 还不可用"
+      sleep 0.01
+    done
+  done < "$NODES"
+fi
+# 节点的属主和权限由 udev 规则设置：等它处理完，后面的服务（Monado）才打得开
+if command -v udevadm >/dev/null 2>&1; then
+  udevadm trigger --action=change --subsystem-match=misc --subsystem-match=literpc --subsystem-match=rpmsg >/dev/null 2>&1 || true
+  udevadm settle --timeout=5 >/dev/null 2>&1 || true
+fi
+say "modules loaded（$n 个）"

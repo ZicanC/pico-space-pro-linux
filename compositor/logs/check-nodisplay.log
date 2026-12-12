@@ -1,0 +1,21 @@
+PASS  客体脚本跑到了结尾
+PASS  客体里没有步骤超时
+PASS  没有内核 panic
+PASS  客体里没有 DRM 设备（/sys/class/drm/card*、/dev/dri/card* 都没有）  [sys_cards=0 dev_cards=0]
+PASS  测试内核和原厂 GKI 一样没有 devtmpfs、没有 VT
+PASS  开机完成后系统状态 = running（不是 degraded）  [running]
+PASS  没有失败的单元
+PASS  psl-compositor.service 被启动条件跳过（inactive，ConditionResult=no）  [LoadState=loaded ActiveState=inactive SubState=dead ConditionResult=no]
+PASS  psl-compositor.service 带着“有 DRM 设备才启动”的条件（ConditionPathExistsGlob=/sys/class/drm/card[0-9]*）  [ConditionResult=no ConditionPathExists=!/sys/class/tty/tty0 ConditionPathExistsGlob=/sys/class/drm/card[0-9]*]
+PASS  包里的单元文件单独拿出来（不带 stageA 的 drop-in）手动启动：同样被条件跳过，系统仍是 running  [start_rc=0 ActiveState=inactive NRestarts=0 ExecMainStartTimestampMonotonic=0 state_after=running]
+PASS  psl-compositor.service 一次都没有被执行、没有重启过  [NRestarts=0 ExecMainStartTimestampMonotonic=0]
+PASS  psl-compositor-vt.service 同样没有启动
+PASS  日志里没有 psl-compositor.service 的重启或失败记录
+PASS  没有 sway 进程
+PASS  其余部分照常：logind、psl 的用户会话、monado.socket 都是 active  [logind=active user=active monado_socket=active]
+PASS  [xr-null] 没有显示设备时 psl-xr-env 给 Monado 选了 null 合成器（不上屏）
+PASS  [xr-null] OpenXR 客户端连上了 Monado，头显是 pico_swan  [Monado: PICO Space Pro (sim)]
+PASS  [xr-null] 客户端提交完 ≥8 帧后正常退出（退出码 0）  [done, 9 frames submitted]
+PASS  [xr-null] 头部位姿逐帧在变且有效（sim 数据源）  [9 种位姿]
+PASS  [xr-null] 之后系统仍是 running，系统和用户单元都没有失败的  [system=running failed_system=0 failed_user=0]
+RESULT nodisplay PASS pass=20 fail=0

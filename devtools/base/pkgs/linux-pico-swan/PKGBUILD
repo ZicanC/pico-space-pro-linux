@@ -1,0 +1,86 @@
+# linux-pico-swan：给 PICO Space Pro（swan）自己编的内核和模块（base/DESIGN.md §3）。
+#   - /usr/lib/psl/boot/Image
+#   - /usr/lib/modules/<release>/：模块（kernel/ 下的 *.ko，构建时已 strip）、modules.order、modules.builtin*，
+#     depmod 生成的索引，config、System.map、pkgbase
+#   - /usr/share/doc/linux-pico-swan/build-info.txt（有的话）
+# 内容：work/kernel 的构建产物（kernel/build-kernel.sh psl → kernel/out/psl：Image、config、System.map、
+#   kernelrelease、modules/lib/modules/<release>/、SHA256SUMS），从 $PSL_WORK/kernel/out/psl（只读输入的规范化副本）
+#   原样复制，不重新编译、不 strip。这个包不把内核写进任何启动分区。
+# 产物还不在时（psl-inputs 的 require=）：psl repo build 跳过这个包并写明；所以 psl-base 不依赖它，镜像构建在
+#   仓库里有这个包时才装。
+# 版本：pkgver 必须是 kernelrelease 开头的数字版本（check() 核对；内核升了版本就改这里）。
+# check()：SHA256SUMS 相符而且覆盖 Image、config、System.map 和每一个 *.ko；kernelrelease 与 pkgver、模块目录相符；
+#   Image 有 arm64 的魔数；depmod 试跑通过。
+# 构建：psl repo build linux-pico-swan；用假输入试配方：base/tests/linux-fixture-check.sh
+pkgname=linux-pico-swan
+pkgver=6.12.58
+pkgrel=1
+pkgdesc='Linux kernel image and modules for PICO Space Pro (swan), built from the Android common kernel'
+arch=('aarch64')
+url='https://android.googlesource.com/kernel/common/'
+license=('GPL-2.0-only')
+depends=('kmod')
+options=('!strip' '!debug')
+
+_psl_in() {
+  _in=${PSL_WORK:-}/kernel/out/psl
+  if [ -z "${PSL_WORK:-}" ] || [ ! -f "$_in/Image" ] || [ ! -f "$_in/kernelrelease" ]; then
+    echo "需要 PSL_WORK/kernel/out/psl（Image、kernelrelease…）：用 psl repo build 构建" >&2
+    return 1
+  fi
+  _rel=$(tr -d '\n' < "$_in/kernelrelease")
+  case "$_rel" in
+    */*|.*|'') echo "kernelrelease 不对：$_rel" >&2; return 1 ;;
+  esac
+  _mod=$_in/modules/lib/modules/$_rel
+}
+
+# 把模块目录复制到 <目标>/usr/lib/modules/<release>（不带指向构建机目录的 build / source 链接），再跑 depmod
+_psl_modules() {
+  local dest=$1/usr/lib/modules/$_rel
+  install -d -m 0755 "$dest"
+  cp -r --no-preserve=ownership "$_mod/." "$dest/"
+  rm -f "$dest/build" "$dest/source"
+  depmod -b "$1/usr" -F "$_in/System.map" -e "$_rel"
+}
+
+check() {
+  _psl_in
+  if [ "${_rel%%-*}" != "$pkgver" ]; then
+    echo "kernelrelease 是 $_rel，配方的 pkgver 是 $pkgver：改配方的 pkgver" >&2
+    return 1
+  fi
+  [ -d "$_mod" ] || { echo "没有 modules/lib/modules/$_rel" >&2; return 1; }
+  # SHA256SUMS：只核对包里用到的文件（Module.symvers 不进包，也不在输入里）
+  grep -v '  Module\.symvers$' "$_in/SHA256SUMS" > "$srcdir/SHA256SUMS.pkg"
+  (cd "$_in" && sha256sum -c --quiet "$srcdir/SHA256SUMS.pkg")
+  local f missing=0
+  for f in Image config System.map; do
+    grep -q "  $f\$" "$srcdir/SHA256SUMS.pkg" || { echo "SHA256SUMS 里没有 $f" >&2; missing=1; }
+  done
+  while IFS= read -r f; do
+    grep -qF "  $f" "$srcdir/SHA256SUMS.pkg" || { echo "SHA256SUMS 里没有 $f" >&2; missing=1; }
+  done < <(cd "$_in" && find modules -name '*.ko' | LC_ALL=C sort)
+  [ "$missing" = 0 ]
+  [ "$(cd "$_in" && find modules -name '*.ko' | wc -l)" -gt 0 ] || { echo "一个模块都没有" >&2; return 1; }
+  # arm64 Image 头：偏移 56 处是 "ARM\x64"
+  [ "$(od -An -tx1 -j 56 -N 4 "$_in/Image" | tr -d ' \n')" = 41524d64 ] || { echo "Image 不是 arm64 内核镜像" >&2; return 1; }
+  # depmod 试跑（-e：有解析不了的符号时报出来；不当作失败——原厂 KMI 的符号由 System.map 提供）
+  rm -rf "$srcdir/depmod-check"
+  _psl_modules "$srcdir/depmod-check"
+  [ -s "$srcdir/depmod-check/usr/lib/modules/$_rel/modules.dep" ]
+  rm -rf "$srcdir/depmod-check"
+}
+
+package() {
+  _psl_in
+  install -Dm644 "$_in/Image" "$pkgdir/usr/lib/psl/boot/Image"
+  _psl_modules "$pkgdir"
+  install -Dm644 "$_in/config" "$pkgdir/usr/lib/modules/$_rel/config"
+  install -Dm644 "$_in/System.map" "$pkgdir/usr/lib/modules/$_rel/System.map"
+  echo "$pkgname" > "$pkgdir/usr/lib/modules/$_rel/pkgbase"
+  chmod 0644 "$pkgdir/usr/lib/modules/$_rel/pkgbase"
+  if [ -f "$_in/build-info.txt" ]; then
+    install -Dm644 "$_in/build-info.txt" "$pkgdir/usr/share/doc/$pkgname/build-info.txt"
+  fi
+}

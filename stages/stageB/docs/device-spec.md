@@ -574,6 +574,8 @@ AP 在 (2,2) 发 5 字 `{0x22231308, dma_lo, dma_hi, size>>14, ctrl}`，原厂 c
 - V 时钟：`v_ns = QEMU_CLOCK_VIRTUAL + vclock-offset`（默认 1 000 000 000 000 ns）；pose.timestamp = v_ns − 2 ms，头 +0x08 = v_ns。
 - **默认关**（评审后修订）：属性 `pose-producer=off|on`（默认 off），或钩子 `pose on|off`。原因：difftest 第 2 步建 `SlamDataQueue`、第 3 步发 START、第 7 步读 avail 并 `produce SlamDataQueue 3`，若 START 自动起 100 Hz 生产者，读到的元素数取决于客体速度，两种内核之间（即使在 icount 下）都对不上，copro-sim 也从不生产位姿【确认】`pico-copro/difftest/driver.c:126-176`、`difftest/out/vendor.out`（`step7 read=3 [seq=0..2]`）。
 - 速率：属性 `slam-rate-hz`（默认 100；TCG 下 1000 Hz 会显著拖慢客体）。开启时只在 START 有效、队列存在、`link = up` 时运行；生产者自己的 seq 从 0 起，与 `produce` 钩子的 seq 无关。
+- `confidence` 字节：属性 `pose-confidence`（UINT8，默认 3 = 上文的值）。消费端（`pico_swan`）只把 `confidence == 1` 当作"位置有效"，所以给应用用的仿真要写 `pose-confidence=1`（阶段 B10，`docs/b10-devtools-qemu.md`）。
+- 坐标基：属性 `pose-basis=raw|app`（默认 `raw` = 上文的写法，原始队列基）。`app` 时位置、四元数矢量部、线速度、线加速度、角速度一律按消费端换轴 `(x,y,z)→(−y,x,z)` 的**逆变换** `(x,y,z)→(y,−x,z)` 写入，于是消费端换轴之后应用看到的恰好是上文的轨迹（站立高度 y = 1.6 m、直径 0.2 m 的圆）：`app` 下写入的位置是 `(1.6, −0.1·sin t, 0.1·cos t)`、四元数 `(cos(t/4), sin(t/4), 0, 0)`。头部偏移为 0，不受影响；仍然只依赖 `seq` 与 T，无随机数、无宿主时间（阶段 B10）。
 - 生产者事件在 transcript 里属背景类（`B`），比较时默认排除（§14.3）。
 
 ---

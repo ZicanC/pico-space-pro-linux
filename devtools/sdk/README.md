@@ -126,8 +126,8 @@ clean(dry_run=False) -> (删除的, 跳过的)
 seccomp 沙箱的问题，`file -S`（makepkg 本来就这么用）或 `readelf -h` 正常。
 
 `cmd` 是 list 时 exec 形式运行，是 str 时 `bash -lc`。总是 `--rm --init --platform linux/arm64`、
-`-e MAKEFLAGS=-j<JOBS> -e CMAKE_BUILD_PARALLEL_LEVEL=<JOBS>`、两个包缓存挂载；`keys=True` 把 `out/keys` 只读挂到
-`/psl/keys`；`network=True` 加入 `psl-net`。详细语义见 `../psl/sdk.py` 的模块文档。Docker Desktop（virtiofs）下，
+`-e MAKEFLAGS=-j<JOBS> -e CMAKE_BUILD_PARALLEL_LEVEL=<JOBS>`、两个包缓存挂载；`keys=True` 把开发 SSH 密钥的两个文件
+（`out/keys/psl_ed25519`、`psl_ed25519.pub`）只读挂到 `/psl/keys` 下（`out/keys` 的其它内容不挂）；`network=True` 加入 `psl-net`。详细语义见 `../psl/sdk.py` 的模块文档。Docker Desktop（virtiofs）下，
 容器里以 psl 写进挂载目录的文件在宿主上属于当前 macOS 用户；Linux 宿主见上面的 uid 映射。
 
 ## 自测（`tests/`）

@@ -81,8 +81,11 @@ psl logs -f                                      # 跟随目标 journal
 | `psl gdb [--batch] [-b 位置] [--sysroot target:]` / `psl strace [--summary]` / `psl trace record` | 调试器 / 系统调用跟踪 / ftrace（内核没有 tracefs 时退出码 3，目标上没有 trace-cmd 时 2，SSH 连不上 255） |
 | `psl copro [--allow-write] [--timeout 秒] <copro-cli 参数>` | 目标上的 copro-cli（需要 local 的 pico-copro 包；模拟器里自动接 copro-sim；真机上写操作需 `--allow-write`；psl 自己的选项要写在 copro-cli 参数前面） |
 | `psl image info/verify/build` | 包装 stageA 的镜像构建与校验 |
+| `psl repo build/verify/list/sign/key` | 可复现的基础层软件包仓库 `psl`（`out/repo/psl`，按 `base/versions.lock` 构建，分离签名）；见 `base/README.md` |
+| `psl image build --from-repo [--ext4]` | 从仓库 `psl` + 锁定的 ALARM 快照把系统镜像装出来（`out/image/`，erofs + verity；可复现）；见 `base/README.md` |
 | `psl image flash`、`psl device unlock/lock/recovery/backup/reboot-bootloader` | **硬禁用**：打印阶段 0 检查清单，退出码 3，不启动任何子进程 |
-| `psl selftest [--quick] [--keep] [--keep-going] [--only/--skip/--from 步骤]` | 端到端自测，18 步（§5、DESIGN.md §7） |
+| `psl install --device sim:<名字> [--execute]` / `psl restore --device sim:<名字> [--execute --yes-delete-psl-data]` / `psl simdev create/info/boot/set/reconnect/digest/log` | 把 PSL 装进 super（建 `psl_*` 逻辑分区、写镜像、换 `init_boot`）/ 还原成原厂状态 / 模拟设备和假的 fastboot。默认只打印计划；**只在模拟设备上执行**，真机一律拒绝（退出码 3）。见 `provision/README.md` |
+| `psl selftest [--quick] [--keep] [--keep-going] [--only/--skip/--from 步骤]` | 端到端自测，20 步（§5、DESIGN.md §7） |
 
 ## 3. 架构
 
@@ -117,6 +120,10 @@ psl logs -f                                      # 跟随目标 journal
 | `pkgs/` | `psl-devkit`、`psl-emu-guest` | 原创 |
 | `templates/`、`samples/` | `openxr-app`、`systemd-service` 模板；`samples/openxr-hello` | 原创 |
 | `tests/unit/` | 单元测试（含约束审计：无二进制/私钥/邮箱，公开文件里无逆向协议标识符） | 原创 |
+| `base/` | 基础层软件包仓库 `psl`：设计（`DESIGN.md`）、说明和验证记录（`README.md`）、`repo.conf`、`versions.lock`、原创的包配方（`pkgs/`）、从仓库构建镜像的脚本（`image/`）、测试（`tests/`） | 原创 |
+| `local/base-pkgs/` | `psl-keyring`（内容取决于本机密钥）、`psl-xr`（依赖 local 包的元包） | **local** |
+| `provision/` | 安装/还原：设计（`DESIGN.md`）、说明（`README.md`）、假的 fastboot、设备布局档案（只有结构）、交叉验证和 QEMU 端到端测试 | 原创 |
+| `local/provision/` | 真机的 journal、备份清单和解锁文件（现在不存在；真机路径被代码常量关着） | **local** |
 | `local/pkgs/` | `pico-copro`、`psl-copro-sim`、`monado-pico`、`psl-emu-copro` | **local**（依赖逆向代码） |
 | `local/emu/backends/` | `copro-sim`（默认后端）、`vivian-qemu`（占位） | **local** |
 | `local/templates/` | `copro-client` | **local** |
@@ -127,6 +134,12 @@ psl logs -f                                      # 跟随目标 journal
 将来并入公开仓库时，除 `local/`、`logs/`、`out/`、`cache/` 外都可以入库；`tests/unit/test_audit.py` 会检查公开部分
 没有混进逆向得来的协议标识符、没有依赖 local 包。没有 `local/` 的检出仍然可用：默认后端退回 `none`（纯 Linux 虚拟机，
 没有 XR 运行时），自测里与协处理器有关的步骤记为 SKIP。
+
+**基础层软件包仓库（`base/`）。** 除了开发仓库 `psl-local`，还有一个可复现、带签名的仓库 `psl`（`psl repo …`）：它把 stageA 的
+overlay、initramfs、自编内核和 XR 运行时做成 pacman 包，按 `base/versions.lock` 构建，同样的输入得到逐字节相同的包和
+数据库；`psl image build --from-repo` 从它加锁定的 ALARM 快照装出系统镜像（`out/image/`）。两者互不替代：`psl-local`
+给日常开发（版本按时间递增），`psl` 给“这个系统由哪些包组成”。用法、验证结果和没做的事在 `base/README.md`，设计在
+`base/DESIGN.md`；全部测试是 `base/tests/run-all.sh`。只在容器和 QEMU 里验证过。
 
 ## 5. 验证记录
 
@@ -158,6 +171,16 @@ psl logs -f                                      # 跟随目标 journal
 | stop | PASS | 5.6 s | 自测实例关机并删除（覆盖层、日志、目标 `emu:selftest`） |
 
 上一轮（2026-12-10 22:10，217 秒，`logs/selftest-20261210-221037.log`）同样 18/18；那时 Monado 的设备名还带旧标注。
+
+上面两次运行都早于后来加的三步：`provision`（安装/还原在模拟设备上的演练）、`repo`（基础层仓库）和
+`e2e`（端到端出图）；现在一共 21 步。最近一次完整运行（2026-12-11 19:04，按 stageA 冻结的输入，`logs/selftest-20261211-190405.log`）：
+**21 步全部 PASS，用时 510 秒**。
+
+`e2e` 步骤另起一个实例，用带设备模型和显卡的后端 `vivian-qemu`（local；QEMU 镜像、内核、模块树来自 `stageb-qemu`，
+测试画面客户端来自 `compositor`，缺任何一样时这一步跳过并写明缺什么）：虚拟设备启动 → 协处理器驱动加载、`copro-cli` 经驱动
+问到设备模型 → 图形会话就绪 → OpenXR 样例的位姿检查（系统名 `PICO Space Pro (device)`、STAGE 空间平均高度）→ 测试画面客户端
+提交固定色块 → `psl emu screenshot`（QEMU screendump）→ 截图 3552x3840 的两个视口、八个象限的颜色逐一核对（`psl/ppmcheck.py`）。
+截图留在 `out/selftest/e2e-ok.ppm`。安装/还原自己的测试和结果见 `provision/README.md`。
 
 **从干净检出再跑两遍**（`devtools` 复制到 `out/fresh-checkout/<名字>/devtools`，不带 `out/`、`cache/`、`logs/`、`build-psl/`；
 `PSL_WORK=<WORK> bin/psl selftest`；跑完删除）：
@@ -211,7 +234,10 @@ $ psl devkit status
 - 开发闭环：`psl deploy/run/shell/logs/gdb/strace`，只依赖 SSH；读到模拟协处理器经 Monado 给出的位姿；`psl copro`（只读命令默认放行）。
 - 服务打包部署：`psl new systemd-service` → `psl deploy --pkg`（装包、启用、重启并确认在运行），重新部署确实换了进程。
 - 镜像工具 `psl image info/verify`（包装 stageA）；刷写/解锁/恢复类命令硬禁用。
-- 自测 `psl selftest`：18 步，判据来自后端描述（公开代码里没有协议细节），在自己的模拟器实例上跑、结束时删除。
+- 安装/还原 `psl install` / `psl restore` / `psl simdev`：**只在模拟设备和 QEMU 里验证**，真机路径被闸门关着（`provision/README.md`）。
+- 基础层软件包仓库 `psl repo` 和从仓库构建镜像 `psl image build --from-repo`：包和镜像都逐字节可复现，镜像在模拟器里
+  启动到 systemd running；只在容器和 QEMU 里验证（`base/README.md`）。
+- 自测 `psl selftest`：20 步，判据来自后端描述（公开代码里没有协议细节），在自己的模拟器实例上跑、结束时删除。
 
 实现了、但只有单元测试或人工验证（没有进 selftest）的部分：`psl image build`（调用 stageA 的构建脚本，耗时长）、
 `psl sdk shell` / `psl emu console` / 交互式 `psl gdb`（需要终端）、`ssh` 类目标（`psl target add` 等；没有真机）、
@@ -277,6 +303,7 @@ $ psl devkit status
 | `psl-emu-qemu:1` | 0.36 GB | 其中 0.20 GB 与已有的 `debian:bookworm` 共用，新增 0.16 GB |
 | `devtools/cache/pkg` | 0.26 GB | 包缓存（`stageA/cache/pkg` 只读复用，不重复存） |
 | `devtools/out/` | 1.4 MB | psl-local（6 个包）、开发密钥、状态文件 |
+| `devtools/out/repo/psl`、`out/image`（用了 `psl repo` / `psl image build --from-repo` 才有） | 18 MB、419 MB | 基础层仓库（14 个包 + 签名）；从仓库构建的 erofs 镜像和清单（`base/README.md` §11；上面的合计不含这两项） |
 | `devtools/logs/`、源码 | 约 3 MB | |
 | **合计（持久）** | **约 3.0 GB** | Docker 约 2.77 GB + devtools 约 0.27 GB |
 

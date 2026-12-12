@@ -1,3 +1,270 @@
-# compositor
+# compositor：Wayland 合成器与头显显示链路（软件部分）
 
-空间桌面 / 合成器（KDE / Wayland、Stardust XR 或自研）。阶段 5 开始使用。
+> 2026-12-11。全部工作只在 arm64 容器和 QEMU（TCG）里做，没有真机。§3 是验证结果（每项对应日志里的一行），§7 是没有验证的部分，
+> §5 是需要别的目录配合的改动；给 devtools 的对接说明单独在 `docs/devtools-handoff.md`。
+
+目标链路：阶段 A 的启动流程和 rootfs → 图形会话（sway）→ Monado（`pico_swan`）→ QEMU 的虚拟屏幕出图，窗口和 VR 帧都用像素断言。
+
+## 1. 结论摘要
+
+| 问题 | 结论 |
+|---|---|
+| 2D 窗口和 XR 画面各走哪条路 | sway（wlroots）当会话和 DRM 的主人。XR：Monado 经 DRM 租约独占头显连接器（成品），或者在 sway 里开全屏窗口（开发 / 首次点屏）。租约下由 Vulkan 驱动扫描输出；驱动没有 `VK_KHR_display` 时（lavapipe，也就是 QEMU 里）由 Monado 自己用 KMS dumb buffer 扫描输出。2D 窗口放在 sway 的虚拟输出上，以后由 overlay 应用变成 XR 图层。详见 `docs/01-architecture.md` |
+| 会话怎么起 | 系统单元 `psl-compositor.service`（`User=psl` + PAM 会话 → logind 的 seat0 会话 → sway）。只在有 DRM 设备时启动（`ConditionPathExistsGlob=/sys/class/drm/card[0-9]*`），没有显示设备时被跳过、系统不会 degraded。**seatd 在没有 VT 的内核上不能用**（实测：它把 seat0 固定当作绑定 VT 的座位，打不开 tty0 就拒绝客户端），所以用 logind |
+| 原厂内核配置够不够 | 够。测试内核按原厂 GKI 裁剪（无 devtmpfs、无 VT、无 fbdev 仿真），只多一块 virtio 显卡和输入；会话、合成器、Monado 都不需要 KMI 以外的东西。多开的选项和"能否做成原厂内核上的模块"见 §4 |
+| GPU | QEMU 里全部是软件渲染（sway 用 pixman，Monado 用 lavapipe）。真机两条路线对合成器的要求不对等，见 `docs/04-gpu-interfaces.md`（只有静态分析） |
+| 头显输出的设备相关配置 | 做成了配置文件和驱动参数（链路模式、连接器、每眼视口和旋转、上屏方式），见 `docs/05-hmd-output.md` |
+
+## 2. 目录和复现
+
+```
+compositor/
+├── README.md、docs/{01-architecture,04-gpu-interfaces,05-hmd-output}.md、docs/devtools-handoff.md（给 devtools 的对接说明）
+├── run-all.sh                 一条命令重建并重跑全部验证；汇总 logs/run-all.summary
+├── env.sh                     公共环境（docker 配置、并行度、负载等待）
+├── docker/Dockerfile          psl-compositor-tools:1（编内核 + QEMU 10 + 检查脚本用的 python）
+├── kernel/                    QEMU 测试内核：compositor.fragment、patches/、build-kernel.sh、tools/
+├── pkgs/                      PKGBUILD：monado-pico（带显示输出）、psl-compositor、psl-compositor-tests；build-pkgs.sh
+├── rootfs/                    packages.{session,test,build}.txt、packages.lock、relock.sh、build-rootfs.sh（在 stageA rootfs 上派生）
+├── src/                       psl-wl-fill（Wayland 测试客户端）、psl-xr-bars（OpenXR 测试客户端）、psl-bddisplay、psl-vk-instance-ext
+├── tests/                     run-qemu.sh、guest/run.sh（客体里的场景脚本）、in-container/{orchestrate,checks}.py
+├── logs/                      日志
+└── out/、cache/               产物和下载缓存（kernel/、repo/、rootfs/、results/<场景>/）
+```
+
+```bash
+cd ~/Documents/GitHub/pico-space-linux-work.nosync/compositor
+export DOCKER_CONFIG=<只含 {} 的 config.json 所在目录>     # 不设时用 cache/dockercfg
+./run-all.sh              # 全部：静态检查 → 检查器自测 → 内核 → 包 → rootfs → QEMU window → lease → nodisplay
+./run-all.sh --force      # 同上，构建步骤不跳过（内核、包、rootfs 全部重做）
+tests/run-qemu.sh window  # 只跑一个场景：window | lease | nodisplay；判定在 logs/check-<场景>.log
+```
+
+前提（只读引用）：stageA 已构建（`out/rootfs`、`out/initramfs`、`cache/kernel` 里的内核源码包、`psl-alarm-host` 镜像），
+devtools 的 `psl-sdk:latest` 和 `out/repo/psl/psl-copro-sim-*.pkg.tar.zst`，`monado-pico/monado` 工作树，`pico-copro`。
+
+## 3. 验证结果
+
+2026-12-11，`./run-all.sh` 一次跑完，汇总在 `logs/run-all.summary`（基础镜像是 stageA 冻结的那一份，`78a4cca7…`。window / lease / nodisplay 三个场景此前还用 `--force` 从头重建跑通过一次；
+之后按 devtools 在 Stage B 的 emu 内核上的反馈改了 `psl-compositor`、加了 nopatch 场景，这是改完并对齐冻结镜像后的结果）：
+
+| 场景 | 判定日志 | 结果 |
+|---|---|---|
+| window：头显连接器是普通输出，Monado 全屏窗口 | `logs/check-window.log` | PASS，88 项通过、0 项失败 |
+| lease：头显连接器带 `non-desktop`，Monado 经 DRM 租约 | `logs/check-lease.log` | PASS，81 项通过、0 项失败 |
+| nodisplay：QEMU 不带显卡 | `logs/check-nodisplay.log` | PASS，20 项通过、0 项失败 |
+| nopatch：内核不带头显补丁的参数，QEMU 的显卡直接给 3552×3840 | `logs/check-nopatch.log` | PASS，75 项通过、0 项失败 |
+| 检查器自测 | `logs/checker-selftest.log` | PASS，8 项 |
+
+出图的判据都是像素：QEMU 的 `screendump`（virtio-gpu 的 KMS 扫描输出）或客体里的合成器截图（`grim`），不依赖宿主显示后端（`-display none`）。
+每个象限取中间 60% 区域里 40×40 个采样点，每通道容差 8，要求全部符合。截屏的 1/8 缩略图留在 `out/results/<场景>/*.thumb.png`。
+下面每一项后面是判定日志里对应的那一行（去掉了行首的 `PASS`）。
+
+### 3.1 会话（window 和 lease 的日志里都有这几行）
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 开机后不做任何干预，会话自己起来 | `开机后未经干预：logind 是 active`、`…user 是 active`、`…compositor 是 active`、`…session 是 active`、`…monado_socket 是 active`、`…会话里有 WAYLAND_DISPLAY`、`…psl 用户在 seat0 上有 logind 会话` |
+| 内核和原厂 GKI 一样没有 devtmpfs、没有 VT | `测试内核和原厂 GKI 一样没有 devtmpfs、没有 VT  [devtmpfs=0 vt=0]` |
+| 全程软件渲染 | `合成器进程的环境：pixman（CPU）渲染器、libseat 的 logind 后端`、`Vulkan 设备是 lavapipe（软件）` |
+| 单元能正常停（改配置后重启会话、停 Monado 都没有等到超时） | `没有单元是靠超时后 SIGKILL 停下来的`、`客体里没有步骤超时`、`合成器没有崩溃过` |
+| `psl-bddisplay` 在没有设备节点时不发 ioctl | `psl-bddisplay：没有 /dev/bd_display0 时退出码 3（不发 ioctl）` |
+
+### 3.2 window 场景（`logs/check-window.log`）
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 没有 `non-desktop` 时 sway 把头显当普通输出，并设成链路模式 | `[boot] 合成器只有头显这一个输出（没有 non-desktop，按普通输出用）`、`[boot] Virtual-1 的模式 = 3552x3840`、`[boot] Virtual-1 的刷新率 = 72 Hz`、`[boot] Virtual-1 不缩放、不旋转` |
+| Wayland 客户端在头显输出上全屏，像素正确（KMS 扫描输出） | `截屏 wl-bypass 的尺寸 = 3552x3840`、`[wl-bypass] Wayland 客户端全屏 左上象限 = red` 等 4 行 |
+| Monado 选中 `pico_swan`，经 copro-sim 拿到追踪数据 | `[xr-window-bypass] Monado 选中 pico_swan，数据源是 sim`、`…copro-sim 收到了追踪 START`、`…头部位姿逐帧在变（sim 数据源在出数据）`、`…位姿的位置和朝向都有效且在追踪` |
+| OpenXR 客户端看到的头显参数 | `[xr-window-bypass] 系统名含 PICO Space Pro（pico_swan 的头显）`、`…每眼推荐尺寸 = 1776x3840`；DPU：`[xr-window-dpu] 每眼推荐尺寸 = 2176x2080` |
+| 上屏方式是全屏窗口 | `[xr-window-bypass] 上屏方式 = window`、`…Monado 用 Wayland 窗口目标` |
+| **XR 画面的像素**，bypass 模式（3552×3840，左右各 1776×3840，不旋转） | `截屏 xr-window-bypass 的尺寸 = 3552x3840`、`[xr-window-bypass] 左眼视口 左上象限 = red` … `右眼视口 右下象限 = orange` 共 8 行 |
+| 换链路模式（改 `PROFILE=hmd-dpu`、重启会话） | `[dpu] Virtual-1 的模式 = 4160x2176`、`[dpu] Virtual-1 的刷新率 = 90 Hz` |
+| **XR 画面的像素**，DPU 模式（4160×2176，左右各 2080×2176，眼图顺时针转 90°） | `截屏 xr-window-dpu 的尺寸 = 4160x2176`、`[xr-window-dpu] 左眼视口 左上象限 = blue` … `右眼视口 右下象限 = magenta` 共 8 行 |
+| 普通显示器（`HMD_CONNECTOR=none`、`DESKTOP_OUTPUT=hmd`）：用连接器自己的首选模式 | `[plain] Virtual-1 的模式 = 1280x720`、`[wl-plain] Wayland 客户端全屏（普通显示器） 左上象限 = cyan` 等 4 行 |
+
+### 3.3 lease 场景（`logs/check-lease.log`）
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| `non-desktop` 的连接器 sway 不当输出用，2D 桌面在虚拟输出上 | `[boot] 头显连接器是 non-desktop，合成器没有把它当输出用`、`[boot] HEADLESS-1 的模式 = 1920x1080`、`[boot] 会话状态：头显 = Virtual-1，不是输出，建了虚拟桌面` |
+| Wayland 客户端在虚拟桌面上出图（合成器截图 `grim`） | `截屏 wl-headless 的尺寸 = 1920x1080`、`[wl-headless] Wayland 客户端在虚拟桌面上全屏（合成器截图） 左上象限 = red` 等 4 行 |
+| sway 把头显连接器租给了 Monado | `[xr-lease-bypass] 上屏方式 = lease`、`…合成器把头显连接器租给了 Monado（Lease granted）`、`合成器能重新打开 DRM 设备（租约需要）`、`[xr-lease-dpu] 租约期间头显仍然不是合成器的输出` |
+| 租约下的扫描输出方式按 Vulkan 驱动的能力选（lavapipe 没有 `VK_KHR_display` → dumb） | `[xr-lease-bypass] 租约下的扫描输出方式 = dumb（按 Vulkan 实例有没有 VK_KHR_display 定）`、`…Monado 用 DRM 租约目标（direct_wayland_dumb）` |
+| Monado 在租来的连接器上自己选了链路模式并翻出画面 | `[xr-lease-bypass] 租约下 Monado 选的模式 = 3552x3840@72`、`…Monado 在租来的连接器上翻出了第一帧（KMS dumb buffer）`；DPU：`[xr-lease-dpu] 租约下 Monado 选的模式 = 4160x2176@90` |
+| **XR 画面的像素**（KMS 扫描输出），bypass | `截屏 xr-lease-bypass 的尺寸 = 3552x3840`、`[xr-lease-bypass] 左眼视口 左上象限 = red` … `右眼视口 右下象限 = orange` 共 8 行 |
+| **XR 画面的像素**（KMS 扫描输出），DPU | `截屏 xr-lease-dpu 的尺寸 = 4160x2176`、`[xr-lease-dpu] 左眼视口 左上象限 = blue` … `右眼视口 右下象限 = magenta` 共 8 行 |
+| 追踪数据、头显参数 | 和 window 场景同样的几行，前缀是 `[xr-lease-bypass]` / `[xr-lease-dpu]` |
+
+lease 场景相对最初的检查改了两处，都不是放宽：
+
+1. 原来断言"Monado 用 `direct_wayland`（`XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT=1`）"和日志里的 `Choosing Vk direct mode`。这个目标要
+   `VK_KHR_display` + `VK_EXT_acquire_drm_display`，而 QEMU 里唯一的 Vulkan 驱动 lavapipe 没有（实测：前一轮运行里租约已经拿到，
+   随后 Monado 报 `Missing required instance extensions: VK_KHR_display, VK_EXT_direct_mode_display, VK_EXT_acquire_drm_display` 退出；
+   那一轮的判定留在 `logs/previous-session/`，`vulkaninfo` 的扩展列表在 `out/results/lease/vulkaninfo.txt`）。
+   所以给 Monado 加了 `direct_wayland_dumb` 目标，检查改成：期望的扫描输出方式由客体里 `vulkaninfo` 的扩展列表决定
+   （有 → 仍然要求 `direct_wayland`，没有 → 要求 `direct_wayland_dumb`），模式选择那一行两种目标都认（`Choosing Vk|KMS direct mode`），
+   另外新增"Lease granted""翻出第一帧"两条断言。像素断言没有动。
+2. 合成器截图原来由 psl 用户直接写进 9p 共享目录，权限不够（`grim rc=1`）；改成先写 `/tmp` 再由 root 拷过去。这是测试脚本的错，不是检查。
+
+### 3.4 nodisplay 场景（`logs/check-nodisplay.log`）
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 客体里确实没有显示设备 | `客体里没有 DRM 设备（/sys/class/drm/card*、/dev/dri/card* 都没有）  [sys_cards=0 dev_cards=0]` |
+| 系统不是 degraded | `开机完成后系统状态 = running（不是 degraded）  [running]`、`没有失败的单元` |
+| 合成器单元被启动条件跳过，一次都没执行 | `psl-compositor.service 被启动条件跳过（inactive，ConditionResult=no）`、`psl-compositor.service 一次都没有被执行、没有重启过  [NRestarts=0 ExecMainStartTimestampMonotonic=0]`、`psl-compositor-vt.service 同样没有启动`、`日志里没有 psl-compositor.service 的重启或失败记录`、`没有 sway 进程` |
+| 起作用的是包里的条件，不是 stageA 留在基础镜像里的 drop-in | `psl-compositor.service 带着“有 DRM 设备才启动”的条件（ConditionPathExistsGlob=/sys/class/drm/card[0-9]*）`、`包里的单元文件单独拿出来（不带 stageA 的 drop-in）手动启动：同样被条件跳过，系统仍是 running` |
+| 其余部分照常 | `其余部分照常：logind、psl 的用户会话、monado.socket 都是 active` |
+| 没有显示设备时 Monado 照样能用（null 合成器，不上屏），OpenXR 客户端拿到追踪数据 | `[xr-null] 没有显示设备时 psl-xr-env 给 Monado 选了 null 合成器（不上屏）`、`[xr-null] OpenXR 客户端连上了 Monado，头显是 pico_swan`、`[xr-null] 客户端提交完 ≥8 帧后正常退出（退出码 0）`、`[xr-null] 头部位姿逐帧在变且有效（sim 数据源）`、`[xr-null] 之后系统仍是 running，系统和用户单元都没有失败的` |
+
+### 3.5 nopatch 场景（`logs/check-nopatch.log`）
+
+devtools 的模拟器就是这种配置：内核没有（或没启用）virtio-gpu 的头显补丁，`-device virtio-gpu-pci,xres=3552,yres=3840`。
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 没有补丁给的时序 | `内核命令行没有头显补丁的参数`、`[boot] 模式表里有 QEMU 给的 3552x3840，没有 4160x2176` |
+| bypass：模式从模式表里选，Wayland 客户端和 XR 画面的像素正确 | `[boot] 链路模式是从模式表里选的（PSL_HMD_MODE_SET=1）`、`[wl-nopatch] Wayland 客户端全屏 左上象限 = red` 等 4 行、`[xr-nopatch-bypass] 左眼视口 左上象限 = red` … 共 8 行 |
+| DPU：模式表里没有 → 自定义模式回退（`swaymsg -- output … mode --custom …`） | `[dpu] 模式表里没有 4160x2176 时会话照样起来（走了自定义模式回退）  [PSL_HMD_MODE_SET=custom]`、`[dpu] swaymsg 没有把 --custom 当成自己的选项（日志里没有 unrecognized option）`、`[dpu] 自定义模式设上了：Virtual-1 = 4160x2176` |
+| DPU 在自定义模式下的 **XR 画面像素** | `截屏 xr-nopatch-dpu 的尺寸 = 4160x2176`、`[xr-nopatch-dpu] 左眼视口 左上象限 = blue` … 共 8 行 |
+
+这条回退路径在 `psl-compositor` 0.1.0-3 及以前是坏的（`--custom` 被 swaymsg 当成自己的选项，脚本失败、会话起不来；devtools 在 emu 上发现），0.1.0-4 修了。
+
+### 3.6 构建和静态检查（`logs/run-all.summary` 里各一行）
+
+`静态检查`（`logs/static-checks.log`：脚本语法、`packages.*.txt` 的每个包都在本目录或 stageA 的锁里、stageA 钉住的本目录包文件存在且哈希相符、
+源码目录里没有二进制文件）、`检查器自测（像素检查能判错）`（全黑、左右眼对调、转错方向、偏移、偏色都判失败）、`测试内核`、`软件包`
+（`psl-compositor` 的 `check()` 里有配置生成器、`psl-xr-env` 的四种上屏组合和"没有会话"的两种情况、`psl-vk-instance-ext` 的单元测试）、`rootfs`。
+
+## 4. 测试内核：相对 stageA 测试内核多了什么，能不能做成原厂内核上的模块
+
+测试内核 = 主线 6.12.58 + stageA 的 `gki-like.fragment`（按原厂 GKI 裁剪）+ `kernel/compositor.fragment` + 一个测试专用补丁。
+完整差异在 `out/kernel/config-diff-vs-stageA.txt`。没有打开任何会改变内核结构体布局的选项。
+
+| 多开的选项 | 用途 | 原厂 GKI | 能否做成原厂内核上可加载的模块 |
+|---|---|---|---|
+| `DRM=y`、`DRM_KMS_HELPER=y`、`DRM_GEM_SHMEM_HELPER=y` | DRM 核心 | 原厂就是 `=y`（stageA 的测试内核为了编译快把 DRM 关了） | 不需要：原厂已内建 |
+| `DRM_VIRTIO_GPU`、`VIRTIO_DMA_SHARED_BUFFER` | QEMU 的显卡 | 没开；`VIRTIO=y`、`VIRTIO_PCI=m` 原厂有 | **能**：驱动要导入的 216 个符号里，原厂内核导出表缺的只有 `virtio_dma_buf` 自己的 2 个（一起编成模块即可），没有用到"未签名模块不能导入"的受保护符号 |
+| `VIRTIO_INPUT` | QEMU 的键盘（输入设备枚举） | 没开 | **能**：25 个符号原厂全部导出 |
+| `NET_9P_VIRTIO`、`9P_FS` | 只是测试用的传输（把结果目录挂进客体） | `NET_9P=m`；另两个没开 | `NET_9P_VIRTIO` 能；**`9P_FS` 不能**（缺 `netfs_clear_inode_writeback` 等 5 个内核符号）。它不属于被验证的链路，换成别的传输（virtio-blk 上的结果盘、串口）即可 |
+| `VIRTIO_BLK`、`ZRAM`、`VLAN_8021Q`、`DUMMY`、`NLS_*`、`USB_DUMMY_HCD` 从 `m` 改成 `y` | 不带模块树启动 | 原厂是 `m` 或没有 | 不涉及：只是省掉 stageA 的伪 vendor ramdisk |
+| `patches/0001-virtio-gpu-psl-test-hmd-output.patch` | 让一个 virtio-gpu 输出带上头显的两种时序和 `non-desktop` 属性 | — | 测试专用，改的是 virtio-gpu 驱动自己，随模块走 |
+
+`--force` 重建内核是在已有的构建树（docker 卷 `psl-compositor-kbuild`）上增量重做的；Image 不是逐位可复现的（每次强制重建哈希都会变，
+当前的在 `out/kernel/SHA256SUMS`），软件包则是可复现的（强制重建前后 sha256 相同）。
+
+符号核对的做法和原始输出：`kernel/tools/module-symbol-check.sh`、`logs/module-symbol-check.log`（对照的是 stageb-qemu 从原厂 Image 恢复的导出表）。
+这只说明符号层面可行；真的要在原厂内核上加载，还要像 stageb-qemu 那样用 ACK 源码 + 原厂导出表的 CRC 来编（本目录没有做）。
+
+## 5. 需要其他目录配合的改动（本目录没有改它们）
+
+### 5.1 stageA（rootfs / initramfs）
+
+现状（2026-12-11 读到的 `stageA/rootfs/`）：图形会话的 9 个 Arch 包（`sway wayland libglvnd mesa vulkan-icd-loader vulkan-swrast openxr foot grim`）
+已经在 stageA 的 `packages.txt` 和 `packages.lock` 里；`local-packages.txt` 预装了本目录的 `monado-pico-25.1.0-4` 和 `psl-compositor-0.1.0-4`
+（overlay 里那两个"没有 DRM 设备不启动"的 drop-in 已经删了，条件在包自己的单元里）。
+本目录的 rootfs 是在 stageA 的 `out/rootfs/psl-rootfs-aarch64.ext4` 上派生的：只再装 2 个诊断包（`vulkan-tools`、`wayland-utils`，
+`rootfs/packages.lock`）、测试包和 `psl-copro-sim`，并把 `monado-pico`、`psl-compositor` 换成本目录的当前构建。锁文件记着它对的是哪一份
+stageA（锁定数据库的 sha256 + 已装包集合的哈希），`rootfs/build-rootfs.sh` 发现不符会自动重新解析。
+
+**请 stageA 做的**：
+
+1. **把 `local-packages.txt` 里 `psl-compositor` 那一行换成 `psl-compositor-0.1.0-4`**（文件名在 `compositor/out/repo/psl-compositor.current`，
+   sha256 在 `compositor/out/repo/SHA256SUMS`）。相对现在钉着的 0.1.0-3：VT 单元启动前切到 tty7、自定义模式回退的修复、没有显示设备时
+   Monado 用 null 合成器。`monado-pico-25.1.0-4` 不用动。stageA 钉着的 0.1.0-3 文件本目录先留着，换完后下一次重建 `psl-compositor` 时不再保留。
+2. 单元自带的启动条件：`ConditionPathExistsGlob=/sys/class/drm/card[0-9]*` + `After=psl-devnodes.service`（按 `psl-hardware.target` 里写的约定只看 sysfs；
+   设备节点由 `psl-compositor-run` 等，最多 15 秒）。没有显示设备时系统是 `running`：§3.4。
+3. `psl-compositor` 新增依赖 `vulkan-icd-loader`、`kbd`（都已经在 stageA 的包集合里）。
+4. （可选）`psl-boot-success` 可以把"图形会话起来了"算进启动成功的条件：`systemctl is-active psl-compositor.service`——但只在有显示设备时。
+5. erofs 只读根：`/etc/psl/compositor.conf` 是要改的配置（选链路模式），需要落在 `/etc` 的 overlay 上（stageA 已有 `/etc` overlay）。
+6. `psl` 用户 linger（`/var/lib/systemd/linger/psl`）包里带了，另有 tmpfiles.d 兜底。只读根 + 独立 `/var` 时要确认首次填充 `/var` 会带上它。
+
+**与冻结的 stageA 对齐（已完成）**：stageA 于 2026-12-11 声明冻结，基础镜像 `psl-rootfs-aarch64.ext4` 的 sha256 是 `78a4cca7…bddcd`，
+initramfs `162d9075…1c22`；它预装的就是本目录的 `monado-pico-25.1.0-4` 和 `psl-compositor-0.1.0-4`（按文件名 + sha256 固定）。
+冻结后本目录重跑了 `./run-all.sh`：`logs/rootfs-build.log` 里 `base_sha256=78a4cca7…`，派生镜像只比基础镜像多 4 个包
+（`out/rootfs/packages.added`：测试包、`psl-copro-sim`、两个诊断包），四个场景全过——§3 就是这一轮的结果。
+
+**约束**：`out/repo/` 里这两个包文件不能动。要换版本（任何会改变文件名或 sha256 的重建）先告诉 stageA；`pkgs/build-pkgs.sh` 不带 `--force`
+时输入没变就不会重建，带 `--force` 重建出来的哈希也相同（构建可复现），但改了源码或配方就必须升 `pkgrel` 并通知。
+之前请 stageA 做的事（换到当前构建、删掉它 overlay 里那两个 drop-in）都已完成，下面第 1、2 条现在只是记录。
+
+**initramfs**：不需要改。本目录的 QEMU 验证用的就是 stageA 的 `psl-initramfs.cpio.lz4`（不带伪 vendor ramdisk，`psl.root=label:pslroot`）。
+真机上显示驱动 `msm_drm` 现在被 stageA 暂缓加载（连同 `copro_reset` / `copro_boot`）：要点屏必须先解决这一步（属于 A4）。在那之前没有 DRM 设备，
+合成器单元被启动条件跳过；加载显示驱动的那一方要在加载后 `systemctl start psl-compositor.service`。
+
+### 5.2 devtools
+
+完整的对接说明在 **`docs/devtools-handoff.md`**（包和依赖、启动方式、可断言的出图途径、QEMU 显示设备和内核配置）。要改的地方：
+
+1. `local/pkgs/monado-pico`：换成（或并入）`compositor/pkgs/monado-pico/` 的配方：打开 `XRT_HAVE_WAYLAND`、`XRT_HAVE_WAYLAND_DIRECT`；
+   `depends` 加 `wayland`、`libdrm`，`makedepends` 加 `wayland-protocols`（SDK 镜像里也要加）；带上 6 个补丁和 `comp_window_direct_wayland_dumb.c`。
+2. `psl-emu-copro` 的三个环境文件和 `local/emu/backends/*.json` 里写死了 `XRT_COMPOSITOR_NULL=1`：有图形会话时要去掉（上屏方式由 `psl-xr-env` 决定）。
+3. 模拟器（`psl emu`）：加 `-device virtio-gpu-pci`（`-display none` 即可，截图走 QMP `screendump`）；内核带 `DRM_VIRTIO_GPU`（+ `VIRTIO_INPUT`）。
+   要验证租约模式还要 `kernel/patches/0001-virtio-gpu-psl-test-hmd-output.patch` 和内核命令行 `virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1`。
+4. `psl pkg` / 基础仓库接入 `psl-compositor`；`psl-xr` 元包依赖它。
+
+### 5.3 内核（现在以原厂内核为准；自编内核在阶段 C）
+
+1. 用原厂 `msm_drm.ko` 时头显连接器**没有 `non-desktop` 属性** → 只能用窗口模式（`XR_PATH=window`，默认的 `auto` 会自动落到它）。
+   要用租约模式，需要给合成器打补丁按连接器名字出租，或者等阶段 C 的面板驱动设 `non_desktop`。
+2. 模拟器用的内核需要 `DRM_VIRTIO_GPU`（+ `VIRTIO_INPUT`）：可以是内建，也可以是模块（§4）。
+
+### 5.4 monado-pico
+
+1. 合入 `PICO_SWAN_VIEW_ROT`（`pkgs/monado-pico/pico_swan-view-rotation.patch`）。
+2. 合入 `direct_wayland_dumb` 目标（`pkgs/monado-pico/lease-dumb-scanout-target.patch` + `comp_window_direct_wayland_dumb.c`）：现在是本目录的包在构建时加进去的。
+3. bypass 帧的双眼布局、眼图旋转方向：上机确认后改 profile 里的默认值。
+4. DPU 模式的 DFS 网格和帧内元数据（`docs/05` §4）。
+5. `monado-graceful-signals.patch`：早先有一轮里 `systemctl --user stop monado.service` 等到 90 秒超时才被 SIGKILL（当时 Monado 的窗口不可见、呈现阻塞）。
+   窗口问题修掉之后没有再出现：两个场景里 `没有单元是靠超时后 SIGKILL 停下来的` 都通过（Monado 各停了两次）。
+
+## 6. Monado 换数据源：从 copro-sim 换成经 copro 驱动的模拟 Vivian（Stage B）
+
+`pico_swan` 的 `sim` 源就是真机源的代码路径，区别只在"设备节点在哪"。现在 QEMU 里的做法（`tests/guest/run.sh` 的 `sim_on`）：
+
+```
+psl-copro-sim.service（用户态模拟器） ← LD_PRELOAD=/usr/lib/psl-copro-sim/shim.so 把 /dev/literpc*、/dev/lq 转给它
+monado.service 的环境（/run/psl-comptest-env/monado-sim.env，由 20-psl-sim.conf 读取）：
+  LD_PRELOAD=…/shim.so  COPRO_SIM_DIR=/run/copro-sim  PICO_COPRO_SYSFS=/run/copro-sim/sysfs/
+  PICO_SWAN_SOURCE=sim  PICO_SWAN_ENABLE=1
+```
+
+换成 Stage B 的设备模型（QEMU 的 `vivian-ep` + 自写的 copro 驱动，客体里出现真的 `/dev/literpc*`、`/dev/lq`）时，Monado 这一侧要改的只有环境：
+
+| 项 | 现在（copro-sim） | 换成 copro 驱动 |
+|---|---|---|
+| `LD_PRELOAD`、`COPRO_SIM_DIR`、`PICO_COPRO_SYSFS` | 设 | **去掉**（用真的设备节点和 sysfs） |
+| `PICO_SWAN_SOURCE` | `sim` | `device`（或不设：默认值） |
+| `PICO_SWAN_ENABLE` | `1`（垫片不拦截 `access("/dev/lq")`） | 可以去掉：`/dev/lq` 存在时 builder 自动参与 |
+| `psl-copro-sim.service` | 启动 | 不启动 |
+| 设备节点权限 | — | `psl` 用户要能读写 `/dev/literpc*`、`/dev/lq`（udev 规则或 mdev 配置；没有 devtmpfs 时节点由 mdev 建） |
+| 时钟 | sim / 合成源默认用 CLOCK_MONOTONIC | 真机源默认按 QTimer 对时（`PICO_SWAN_HOST_CLOCK`）；设备模型里 Vivian 时间戳的时基要和它一致，否则预测时刻会被判为偏离 |
+| 显示相关（`PICO_SWAN_DISPLAY_MODE`、`PICO_SWAN_VIEW_ROT`、上屏方式） | 由 `psl-xr-env` 生成 | 不变 |
+
+也就是：本目录的测试脚本里把 `sim_on` 换成"加载 copro 驱动模块 + 等 `/dev/lq` 出现"，不写 `monado-sim.env`；其余（会话、合成器、像素断言）不用动。
+QEMU 命令行要多一个 `-device vivian-ep,…`，内核要带 Stage B 的驱动（或作为模块放进 initramfs / rootfs）——这两样在 `tests/run-qemu.sh` 和
+`tests/in-container/orchestrate.py` 里各加一个参数即可。检查项里"copro-sim 收到了追踪 START"要换成设备模型 transcript 里对应的那一行。
+
+## 7. 没有验证的 / 真机前还缺的
+
+没有验证（QEMU 里验证不了，或者这一轮没有做）：
+
+| 项 | 为什么没验证 |
+|---|---|
+| 租约 + Vulkan 驱动扫描输出（上游的 `direct_wayland`，`LEASE_SCANOUT=vulkan`） | 需要 `VK_KHR_display` + `VK_EXT_acquire_drm_display`，lavapipe 没有。QEMU 里验证的是 `dumb` 那条；租约本身（协议、sway 出租、连接器、模式选择、KMS 上屏）是验证过的，没验证的只是"由 Vulkan 驱动把图像送进帧缓冲"这一段 |
+| `LEASE_SCANOUT=auto` 选到 `vulkan` 的那个分支 | 同上。`psl-xr-env` 的选择逻辑只在包的 `check()` 里用假的探测程序测过 |
+| 有 VT 的内核上的 `psl-compositor-vt.service` | 本目录的测试内核没有 VT。devtools 在 Stage B 的 emu 内核（有 VT 和 fbcon）上跑过：不先切到 tty7 会话就不活跃、sway 超时退出；0.1.0-4 的单元加了 `ExecStartPre=+/usr/bin/chvt 7`（和 devtools 临时用的 drop-in 相同），**这个版本的单元本身还没有在有 VT 的内核上跑过** |
+| 显示驱动在开机之后才加载的情况 | 启动条件只在启动时判断一次；约定由加载驱动的一方 `systemctl start`，没有实测 |
+| 驱动拒绝自定义模式时的行为 | `nopatch` 场景里 virtio-gpu 接受了自定义模式（§3.5）。拒绝时脚本只告警、输出保持原模式、会话照样起来——这个分支没有被触发过 |
+| 一个输入设备都没有 | 本目录一直带着 `virtio-keyboard-pci`。devtools 在 emu 上实测：没有输入设备时 sway 的 libinput 后端启动失败。本目录没有为它加场景，也没有改合成器去容忍这种情况 |
+| `direct_wayland_dumb` 在真实 KMS 驱动上 | 只在 virtio-gpu 上跑过；`msm_drm` 是否支持租约下的 modeset 和 dumb buffer 不知道（`docs/04` §4） |
+| 帧节奏、延迟、性能 | TCG + 软件渲染下一帧要几秒，只验证了画面正确，没有任何时序结论 |
+| 镜片畸变（DDC 表） | 表不进仓库，QEMU 里 `PICO_SWAN_DDC_DIR` 没设，色块边界是直的 |
+| GPU 路线（Turnip / libhybris） | 只有静态分析（`docs/04`） |
+| 数据源换成经 copro 驱动的模拟 Vivian（Stage B） | 本目录用的是 copro-sim；怎么换见 §6，没有实测 |
+| `psl-bddisplay` 的两个 ioctl | 请求号来自静态分析，默认只演练（不带 `--commit` 不发） |
+
+真机前还缺的：`non-desktop` 在真机内核上的来源（§5.3）、bypass 帧的双眼布局和旋转方向、DPU 模式的 DFS 与帧内元数据、2D 窗口变成 XR 图层
+（overlay 应用）、背光和刷新率切换（经协处理器，`docs/05`）。

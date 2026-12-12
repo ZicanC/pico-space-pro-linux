@@ -55,527 +55,527 @@
 [    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
 [    0.000000] arch_timer: cp15 timer(s) running at 62.50MHz (virt).
 [    0.000000] clocksource: arch_sys_counter: mask: 0x1ffffffffffffff max_cycles: 0x1cd42e208c, max_idle_ns: 881590405314 ns
-[    0.000037] sched_clock: 57 bits at 63MHz, resolution 16ns, wraps every 4398046511096ns
-[    0.009211] Calibrating delay loop (skipped), value calculated using timer frequency.. 125.00 BogoMIPS (lpj=250000)
-[    0.010690] pid_max: default: 32768 minimum: 301
-[    0.012118] LSM: initializing lsm=capability,selinux
-[    0.012771] SELinux:  Initializing.
-[    0.017705] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
-[    0.017814] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
-[    0.036796] cacheinfo: Unable to detect cache hierarchy for CPU 0
-[    0.047886] rcu: Hierarchical SRCU implementation.
-[    0.047928] rcu: 	Max phase no-delay instances is 1000.
-[    0.049331] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
-[    0.051298] EFI services will not be available.
-[    0.053387] smp: Bringing up secondary CPUs ...
-[    0.058000] Detected PIPT I-cache on CPU1
-[    0.059960] CPU1: Booted secondary processor 0x0000000001 [0x000f0510]
-[    0.062360] smp: Brought up 1 node, 2 CPUs
-[    0.062400] SMP: Total of 2 processors activated.
-[    0.062438] CPU: All CPU(s) started at EL1
-[    0.062690] CPU features: detected: Branch Target Identification
-[    0.062726] CPU features: detected: 32-bit EL0 Support
-[    0.062745] CPU features: detected: 32-bit EL1 Support
-[    0.062763] CPU features: detected: ARMv8.4 Translation Table Level
-[    0.062789] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
-[    0.062826] CPU features: detected: Common not Private translations
-[    0.062844] CPU features: detected: CRC32 instructions
-[    0.062862] CPU features: detected: Data independent timing control (DIT)
-[    0.062883] CPU features: detected: E0PD
-[    0.062943] CPU features: detected: Generic authentication (architected QARMA5 algorithm)
-[    0.063001] CPU features: detected: RCpc load-acquire (LDAPR)
-[    0.063036] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
-[    0.063055] CPU features: detected: LSE atomic instructions
-[    0.063075] CPU features: detected: Privileged Access Never
-[    0.063094] CPU features: detected: RAS Extension Support
-[    0.063112] CPU features: detected: Random Number Generator
-[    0.063130] CPU features: detected: Speculation barrier (SB)
-[    0.063148] CPU features: detected: Stage-2 Force Write-Back
-[    0.063170] CPU features: detected: TLB range maintenance instructions
-[    0.063207] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
-[    0.063225] CPU features: detected: Scalable Vector Extension
-[    0.067343] alternatives: applying system-wide alternatives
-[    0.076544] CPU features: detected: Hardware dirty bit management on CPU0-1
-[    0.077083] SVE: maximum available vector length 256 bytes per vector
-[    0.077183] SVE: default vector length 64 bytes per vector
-[    0.085929] Memory: 1975148K/2097152K available (14912K kernel code, 1324K rwdata, 5496K rodata, 3328K init, 700K bss, 85604K reserved, 32768K cma-reserved)
-[    0.125998] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
-[    0.126294] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
-[    0.127789] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
-[    0.127847] 0 pages in range for non-PLT usage
-[    0.127878] 517792 pages in range for PLT usage
-[    0.131944] pinctrl core: initialized pinctrl subsystem
-[    0.138043] DMI not present or invalid.
-[    0.151780] NET: Registered PF_NETLINK/PF_ROUTE protocol family
-[    0.161606] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
-[    0.163084] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
-[    0.165612] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
-[    0.165920] audit: initializing netlink subsys (disabled)
-[    0.167778] audit: type=2000 audit(0.120:1): state=initialized audit_enabled=0 res=1
-[    0.172505] thermal_sys: Registered thermal governor 'step_wise'
-[    0.172549] thermal_sys: Registered thermal governor 'power_allocator'
-[    0.173013] cpuidle: using governor menu
-[    0.174079] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
-[    0.174655] ASID allocator initialised with 65536 entries
-[    0.176023] Serial: AMBA PL011 UART driver
-[    0.224524] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
-[    0.225315] printk: legacy console [ttyAMA0] enabled
-[    0.415915] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
-[    0.417458] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
-[    0.418850] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
-[    0.420329] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
-[    0.426552] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
-[    0.428058] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
-[    0.429674] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
-[    0.431236] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
-[    0.449111] ACPI: Interpreter disabled.
-[    0.456015] iommu: Default domain type: Translated
-[    0.457209] iommu: DMA domain TLB invalidation policy: strict mode
-[    0.460387] SCSI subsystem initialized
-[    0.464190] usbcore: registered new interface driver usbfs
-[    0.465761] usbcore: registered new interface driver hub
-[    0.467168] usbcore: registered new device driver usb
-[    0.470320] pps_core: LinuxPPS API ver. 1 registered
-[    0.471476] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
-[    0.473473] PTP clock support registered
-[    0.474405] EDAC MC: Ver: 3.0.0
-[    0.486147] scmi_core: SCMI protocol bus registered
-[    0.494705] FPGA manager framework
-[    0.504214] vgaarb: loaded
-[    0.510724] clocksource: Switched to clocksource arch_sys_counter
-[    0.513352] VFS: Disk quotas dquot_6.6.0
-[    0.514351] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
-[    0.525476] pnp: PnP ACPI: disabled
-[    0.543695] NET: Registered PF_INET protocol family
-[    0.546954] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
-[    0.552076] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
-[    0.555011] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
-[    0.557146] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
-[    0.559060] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
-[    0.561190] TCP: Hash tables configured (established 16384 bind 16384)
-[    0.563106] UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
-[    0.564891] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
-[    0.567126] NET: Registered PF_UNIX/PF_LOCAL protocol family
-[    0.573148] RPC: Registered named UNIX socket transport module.
-[    0.574884] RPC: Registered udp transport module.
-[    0.575905] RPC: Registered tcp transport module.
-[    0.577144] RPC: Registered tcp-with-tls transport module.
-[    0.578332] RPC: Registered tcp NFSv4.1 backchannel transport module.
-[    0.579720] PCI: CLS 0 bytes, default 64
-[    0.586736] kvm [1]: HYP mode not available
-[    0.587750] Unpacking initramfs...
-[    0.592505] Initialise system trusted keyrings
-[    0.601873] workingset: timestamp_bits=42 max_order=19 bucket_order=0
-[    0.608533] NFS: Registering the id_resolver key type
-[    0.612978] Key type id_resolver registered
-[    0.618685] Key type id_legacy registered
-[    0.623416] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
-[    0.625026] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
-[    0.631894] 9p: Installing v9fs 9p2000 file system support
-[    0.898542] Key type asymmetric registered
-[    0.899633] Asymmetric key parser 'x509' registered
-[    0.901144] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 246)
-[    0.906356] io scheduler mq-deadline registered
-[    0.930144] io scheduler kyber registered
-[    0.939627] io scheduler bfq registered
-[    0.960281] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
-[    0.969685] ledtrig-cpu: registered to indicate activity on CPUs
-[    0.973644] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
-[    0.989899] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
-[    0.996659] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
-[    0.999071] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
-[    1.011875] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
-[    1.020866] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
-[    1.027882] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
-[    1.034198] pci_bus 0000:00: root bus resource [bus 00-ff]
-[    1.040714] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
-[    1.059541] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
-[    1.061025] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
-[    1.065325] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
-[    1.089685] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
-[    1.090984] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
-[    1.092354] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
-[    1.146950] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
-[    1.209158] loop: module loaded
-[    1.217685] megasas: 07.727.03.00-rc1
-[    1.233881] physmap-flash 0.flash: physmap platform flash device: [mem 0x00000000-0x03ffffff]
-[    1.240355] 0.flash: Found 2 x16 devices at 0x0 in 32-bit bank. Manufacturer ID 0x000000 Chip ID 0x000000
-[    1.251031] Intel/Sharp Extended Query Table at 0x0031
-[    1.263033] Using buffer write method
-[    1.268761] physmap-flash 0.flash: physmap platform flash device: [mem 0x04000000-0x07ffffff]
-[    1.274843] 0.flash: Found 2 x16 devices at 0x0 in 32-bit bank. Manufacturer ID 0x000000 Chip ID 0x000000
-[    1.288930] Intel/Sharp Extended Query Table at 0x0031
-[    1.294107] Using buffer write method
-[    1.301632] Concatenating MTD devices:
-[    1.306430] (0): "0.flash"
-[    1.318020] (1): "0.flash"
-[    1.327994] into device "0.flash"
-[    1.362169] Freeing initrd memory: 15320K
-[    1.380008] tun: Universal TUN/TAP device driver, 1.6
-[    1.391340] thunder_xcv, ver 1.0
-[    1.392446] thunder_bgx, ver 1.0
-[    1.393719] nicpf, ver 1.0
-[    1.396607] hns3: Hisilicon Ethernet Network Driver for Hip08 Family - version
-[    1.398171] hns3: Copyright (c) 2017 Huawei Corporation.
-[    1.399626] hclge is initializing
-[    1.400673] e1000: Intel(R) PRO/1000 Network Driver
-[    1.401758] e1000: Copyright (c) 1999-2006 Intel Corporation.
-[    1.403345] e1000e: Intel(R) PRO/1000 Network Driver
-[    1.404368] e1000e: Copyright(c) 1999 - 2015 Intel Corporation.
-[    1.406144] igb: Intel(R) Gigabit Ethernet Network Driver
-[    1.407267] igb: Copyright (c) 2007-2014 Intel Corporation.
-[    1.408996] igbvf: Intel(R) Gigabit Virtual Function Network Driver
-[    1.410308] igbvf: Copyright (c) 2009 - 2012 Intel Corporation.
-[    1.412344] sky2: driver version 1.30
-[    1.416646] VFIO - User Level meta-driver version: 0.3
-[    1.427697] usbcore: registered new interface driver usb-storage
-[    1.447756] rtc-pl031 9010000.pl031: registered as rtc0
-[    1.449781] rtc-pl031 9010000.pl031: setting system clock to 2026-12-11T16:04:30 UTC (1797005070)
-[    1.458427] device-mapper: uevent: version 1.0.3
-[    1.460607] device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
-[    1.468594] sdhci: Secure Digital Host Controller Interface driver
-[    1.470780] sdhci: Copyright(c) Pierre Ossman
-[    1.474053] Synopsys Designware Multimedia Card Interface Driver
-[    1.477840] sdhci-pltfm: SDHCI platform and OF driver helper
-[    1.491450] usbcore: registered new interface driver usbhid
-[    1.492960] usbhid: USB HID core driver
-[    1.505291] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
-[    1.516442] NET: Registered PF_PACKET protocol family
-[    1.518707] 9pnet: Installing 9P2000 support
-[    1.522584] Key type dns_resolver registered
-[    1.630691] registered taskstats version 1
-[    1.632670] Loading compiled-in X.509 certificates
-[    1.715205] Demotion targets for Node 0: null
-[    1.729245] input: gpio-keys as /devices/platform/gpio-keys/input/input0
-[    1.737135] clk: Disabling unused clocks
-[    1.738218] PM: genpd: Disabling unused power domains
-[    1.789097] Freeing unused kernel memory: 3328K
-[    1.790889] Run /init as init process
-[    2.510243] psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=无，使用mdev
+[    0.000038] sched_clock: 57 bits at 63MHz, resolution 16ns, wraps every 4398046511096ns
+[    0.009319] Calibrating delay loop (skipped), value calculated using timer frequency.. 125.00 BogoMIPS (lpj=250000)
+[    0.010500] pid_max: default: 32768 minimum: 301
+[    0.012143] LSM: initializing lsm=capability,selinux
+[    0.012834] SELinux:  Initializing.
+[    0.018170] Mount-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.018293] Mountpoint-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.037004] cacheinfo: Unable to detect cache hierarchy for CPU 0
+[    0.047789] rcu: Hierarchical SRCU implementation.
+[    0.047829] rcu: 	Max phase no-delay instances is 1000.
+[    0.049608] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.051541] EFI services will not be available.
+[    0.052685] smp: Bringing up secondary CPUs ...
+[    0.057601] Detected PIPT I-cache on CPU1
+[    0.059550] CPU1: Booted secondary processor 0x0000000001 [0x000f0510]
+[    0.063065] smp: Brought up 1 node, 2 CPUs
+[    0.063109] SMP: Total of 2 processors activated.
+[    0.063138] CPU: All CPU(s) started at EL1
+[    0.063287] CPU features: detected: Branch Target Identification
+[    0.063327] CPU features: detected: 32-bit EL0 Support
+[    0.063347] CPU features: detected: 32-bit EL1 Support
+[    0.063366] CPU features: detected: ARMv8.4 Translation Table Level
+[    0.063393] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.063431] CPU features: detected: Common not Private translations
+[    0.063450] CPU features: detected: CRC32 instructions
+[    0.063468] CPU features: detected: Data independent timing control (DIT)
+[    0.063486] CPU features: detected: E0PD
+[    0.063547] CPU features: detected: Generic authentication (architected QARMA5 algorithm)
+[    0.063601] CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.063636] CPU features: detected: 52-bit Virtual Addressing for KVM (LPA2)
+[    0.063654] CPU features: detected: LSE atomic instructions
+[    0.063675] CPU features: detected: Privileged Access Never
+[    0.063693] CPU features: detected: RAS Extension Support
+[    0.063711] CPU features: detected: Random Number Generator
+[    0.063732] CPU features: detected: Speculation barrier (SB)
+[    0.063750] CPU features: detected: Stage-2 Force Write-Back
+[    0.063772] CPU features: detected: TLB range maintenance instructions
+[    0.063807] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.063826] CPU features: detected: Scalable Vector Extension
+[    0.068104] alternatives: applying system-wide alternatives
+[    0.076860] CPU features: detected: Hardware dirty bit management on CPU0-1
+[    0.077454] SVE: maximum available vector length 256 bytes per vector
+[    0.077566] SVE: default vector length 64 bytes per vector
+[    0.087134] Memory: 1975148K/2097152K available (14912K kernel code, 1324K rwdata, 5496K rodata, 3328K init, 700K bss, 85604K reserved, 32768K cma-reserved)
+[    0.127231] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.127530] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+[    0.129073] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
+[    0.129137] 0 pages in range for non-PLT usage
+[    0.129172] 517792 pages in range for PLT usage
+[    0.133361] pinctrl core: initialized pinctrl subsystem
+[    0.139904] DMI not present or invalid.
+[    0.153660] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.163190] DMA: preallocated 256 KiB GFP_KERNEL pool for atomic allocations
+[    0.164526] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.166598] DMA: preallocated 256 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.166877] audit: initializing netlink subsys (disabled)
+[    0.168496] audit: type=2000 audit(0.120:1): state=initialized audit_enabled=0 res=1
+[    0.172933] thermal_sys: Registered thermal governor 'step_wise'
+[    0.172973] thermal_sys: Registered thermal governor 'power_allocator'
+[    0.173421] cpuidle: using governor menu
+[    0.174494] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.175114] ASID allocator initialised with 65536 entries
+[    0.176297] Serial: AMBA PL011 UART driver
+[    0.223801] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+[    0.224626] printk: legacy console [ttyAMA0] enabled
+[    0.415976] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.417605] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+[    0.419053] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+[    0.421368] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+[    0.422664] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.424004] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.425748] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+[    0.427294] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+[    0.460668] ACPI: Interpreter disabled.
+[    0.472393] iommu: Default domain type: Translated
+[    0.474061] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.478954] SCSI subsystem initialized
+[    0.485668] usbcore: registered new interface driver usbfs
+[    0.487644] usbcore: registered new interface driver hub
+[    0.489408] usbcore: registered new device driver usb
+[    0.493588] pps_core: LinuxPPS API ver. 1 registered
+[    0.494853] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.497625] PTP clock support registered
+[    0.499154] EDAC MC: Ver: 3.0.0
+[    0.508134] scmi_core: SCMI protocol bus registered
+[    0.513996] FPGA manager framework
+[    0.528344] vgaarb: loaded
+[    0.534730] clocksource: Switched to clocksource arch_sys_counter
+[    0.538232] VFS: Disk quotas dquot_6.6.0
+[    0.539364] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.546931] pnp: PnP ACPI: disabled
+[    0.554301] NET: Registered PF_INET protocol family
+[    0.557962] IP idents hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.565062] tcp_listen_portaddr_hash hash table entries: 1024 (order: 2, 16384 bytes, linear)
+[    0.567399] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.569992] TCP established hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.572687] TCP bind hash table entries: 16384 (order: 7, 524288 bytes, linear)
+[    0.575135] TCP: Hash tables configured (established 16384 bind 16384)
+[    0.578347] UDP hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.580238] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes, linear)
+[    0.583861] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.589599] RPC: Registered named UNIX socket transport module.
+[    0.591191] RPC: Registered udp transport module.
+[    0.592291] RPC: Registered tcp transport module.
+[    0.594078] RPC: Registered tcp-with-tls transport module.
+[    0.595586] RPC: Registered tcp NFSv4.1 backchannel transport module.
+[    0.597466] PCI: CLS 0 bytes, default 64
+[    0.604126] Unpacking initramfs...
+[    0.607131] kvm [1]: HYP mode not available
+[    0.617335] Initialise system trusted keyrings
+[    0.626320] workingset: timestamp_bits=42 max_order=19 bucket_order=0
+[    0.639209] NFS: Registering the id_resolver key type
+[    0.660964] Key type id_resolver registered
+[    0.665603] Key type id_legacy registered
+[    0.670729] nfs4filelayout_init: NFSv4 File Layout Driver Registering...
+[    0.675898] nfs4flexfilelayout_init: NFSv4 Flexfile Layout Driver Registering...
+[    0.678015] 9p: Installing v9fs 9p2000 file system support
+[    1.034978] Key type asymmetric registered
+[    1.045497] Asymmetric key parser 'x509' registered
+[    1.056783] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 246)
+[    1.062202] io scheduler mq-deadline registered
+[    1.069241] io scheduler kyber registered
+[    1.093910] io scheduler bfq registered
+[    1.106571] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    1.120586] ledtrig-cpu: registered to indicate activity on CPUs
+[    1.132250] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    1.152356] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    1.157383] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    1.168596] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    1.172771] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    1.179519] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    1.189730] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    1.203606] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    1.207085] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    1.224766] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    1.231268] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    1.236662] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    1.251112] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    1.258763] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    1.264354] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    1.322637] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    1.394198] loop: module loaded
+[    1.402164] megasas: 07.727.03.00-rc1
+[    1.412396] physmap-flash 0.flash: physmap platform flash device: [mem 0x00000000-0x03ffffff]
+[    1.436502] 0.flash: Found 2 x16 devices at 0x0 in 32-bit bank. Manufacturer ID 0x000000 Chip ID 0x000000
+[    1.458764] Intel/Sharp Extended Query Table at 0x0031
+[    1.462388] Using buffer write method
+[    1.466955] physmap-flash 0.flash: physmap platform flash device: [mem 0x04000000-0x07ffffff]
+[    1.469545] 0.flash: Found 2 x16 devices at 0x0 in 32-bit bank. Manufacturer ID 0x000000 Chip ID 0x000000
+[    1.473999] Freeing initrd memory: 15320K
+[    1.479710] Intel/Sharp Extended Query Table at 0x0031
+[    1.486146] Using buffer write method
+[    1.487123] Concatenating MTD devices:
+[    1.487922] (0): "0.flash"
+[    1.488504] (1): "0.flash"
+[    1.489721] into device "0.flash"
+[    1.520323] tun: Universal TUN/TAP device driver, 1.6
+[    1.525377] thunder_xcv, ver 1.0
+[    1.526527] thunder_bgx, ver 1.0
+[    1.527520] nicpf, ver 1.0
+[    1.530692] hns3: Hisilicon Ethernet Network Driver for Hip08 Family - version
+[    1.532338] hns3: Copyright (c) 2017 Huawei Corporation.
+[    1.534854] hclge is initializing
+[    1.535692] e1000: Intel(R) PRO/1000 Network Driver
+[    1.537197] e1000: Copyright (c) 1999-2006 Intel Corporation.
+[    1.538640] e1000e: Intel(R) PRO/1000 Network Driver
+[    1.539642] e1000e: Copyright(c) 1999 - 2015 Intel Corporation.
+[    1.541352] igb: Intel(R) Gigabit Ethernet Network Driver
+[    1.542375] igb: Copyright (c) 2007-2014 Intel Corporation.
+[    1.543935] igbvf: Intel(R) Gigabit Virtual Function Network Driver
+[    1.545091] igbvf: Copyright (c) 2009 - 2012 Intel Corporation.
+[    1.547034] sky2: driver version 1.30
+[    1.553923] VFIO - User Level meta-driver version: 0.3
+[    1.565250] usbcore: registered new interface driver usb-storage
+[    1.581595] rtc-pl031 9010000.pl031: registered as rtc0
+[    1.583174] rtc-pl031 9010000.pl031: setting system clock to 2026-12-12T00:51:26 UTC (1797036686)
+[    1.592044] device-mapper: uevent: version 1.0.3
+[    1.593849] device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+[    1.603490] sdhci: Secure Digital Host Controller Interface driver
+[    1.604754] sdhci: Copyright(c) Pierre Ossman
+[    1.610529] Synopsys Designware Multimedia Card Interface Driver
+[    1.614168] sdhci-pltfm: SDHCI platform and OF driver helper
+[    1.628070] usbcore: registered new interface driver usbhid
+[    1.629806] usbhid: USB HID core driver
+[    1.640741] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    1.648580] NET: Registered PF_PACKET protocol family
+[    1.651119] 9pnet: Installing 9P2000 support
+[    1.652980] Key type dns_resolver registered
+[    1.750653] registered taskstats version 1
+[    1.752684] Loading compiled-in X.509 certificates
+[    1.844807] Demotion targets for Node 0: null
+[    1.855393] input: gpio-keys as /devices/platform/gpio-keys/input/input0
+[    1.868025] clk: Disabling unused clocks
+[    1.869495] PM: genpd: Disabling unused power domains
+[    1.919918] Freeing unused kernel memory: 3328K
+[    1.921782] Run /init as init process
+[    2.642938] psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=无，使用mdev
 psl-init: PSL initramfs 0.3.0-stageA，内核 6.12.58，slot_suffix=''，devtmpfs=无，使用mdev
-[    2.540004] psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/0s blockdev_ro=1 defer=copro_reset copro_boot
+[    2.668725] psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/0s blockdev_ro=1 defer=copro_reset copro_boot
 psl-init: 配置: boot=auto root=lpx:psl_root%s,part:linux root_mode=auto verity=auto/eio modules=all dlkm=auto fallback=auto/0s blockdev_ro=1 defer=copro_reset copro_boot
-[    2.600871] psl-init: initrd_shell：失败时倒计时 0s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
+[    2.720404] psl-init: initrd_shell：失败时倒计时 0s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
 psl-init: initrd_shell：失败时倒计时 0s 后按 psl.fallback=auto 处理；控制台 ttyAMA0
-[   15.298725] module gh_arm_drv: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.304845] module gh_arm_drv: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.393952] module qti_regmap_debugfs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.398705] module qti_regmap_debugfs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.505650] module icc_clk: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.512295] module icc_clk: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.627453] module qcom_hwspinlock: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.633717] module qcom_hwspinlock: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.687910] module smem: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.692592] module smem: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.783598] module deferred_free_helper: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.789622] module deferred_free_helper: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.854295] module msm_dma_iommu_mapping: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.861379] module msm_dma_iommu_mapping: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.991386] module qcom_scm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   15.998999] module qcom_scm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.061052] module secure_buffer: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.067852] module secure_buffer: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.140884] module gh_msgq: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.146165] module gh_msgq: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.217571] module gh_dbl: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.222304] module gh_dbl: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.281988] module gh_rm_drv: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.288063] module gh_rm_drv: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.352362] module gh_mem_notifier: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.356815] module gh_mem_notifier: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.432601] module mem_prot: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.437160] module mem_prot: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.502790] module gh_rm_heap_manager: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.508170] module gh_rm_heap_manager: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.573301] module mem_buf_dev: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.578885] module mem_buf_dev: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.647288] module qcom_dma_heaps: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.653248] module qcom_dma_heaps: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.755872] module debug_symbol: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.761654] module debug_symbol: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.835464] module minidump: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.842451] module minidump: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.908954] module qcom_ipc_logging: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.913756] module qcom_ipc_logging: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.985111] module crm_v2: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   16.990255] module crm_v2: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.094225] module debug_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.100829] module debug_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.173438] module proxy_consumer: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.180460] module proxy_consumer: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.248730] module gdsc_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.255356] module gdsc_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.327047] module clk_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.337246] module clk_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.424247] module cambistmclkcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.432292] module cambistmclkcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.538807] module camcc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.548189] module camcc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.651217] module camcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.658253] module camcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.770481] module clk_dummy: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.775883] module clk_dummy: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.927436] module cmd_db: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.932326] module cmd_db: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.992276] module qcom_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   17.998679] module qcom_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.069946] module clk_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.078667] module clk_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.193523] module debugcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.198558] module debugcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.289651] module dispcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.296106] module dispcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.399005] module dispcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.405936] module dispcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.507046] module evacc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.513216] module evacc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.598935] module gcc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.605069] module gcc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.690451] module gcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.699224] module gcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.807683] module gcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.814714] module gcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.932087] module gpucc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   18.936161] module gpucc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.028850] module tcsrcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.034182] module tcsrcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.137927] module tcsrcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.142403] module tcsrcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.244546] module videocc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.249119] module videocc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.349067] module videocc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.353873] module videocc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.478454] module clk_scmi: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.494206] module clk_scmi: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.669566] module qcom_cpufreq_hw: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.686707] module qcom_cpufreq_hw: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.863202] module msm_gpi: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   19.885888] module msm_gpi: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.074138] module kryo_arm64_edac: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.079789] module kryo_arm64_edac: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.171401] module qcom_cpucp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.177082] module qcom_cpucp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.247330] module qcom_scmi_vendor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.253345] module qcom_scmi_vendor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.374688] module qseecom_proxy: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.381777] module qseecom_proxy: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.440298] module si_core_module: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.448188] module si_core_module: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.582950] module i2c_msm_geni: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.590030] module i2c_msm_geni: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.698212] module icc_bcm_voter: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.704036] module icc_bcm_voter: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.787068] module icc_debug: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.792462] module icc_debug: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.906893] module socinfo: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.914235] module socinfo: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.979635] module icc_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   20.987165] module icc_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.100170] module qnoc_qos: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.108605] module qnoc_qos: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.173104] module qnoc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.184582] module qnoc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.285253] module qnoc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.291901] module qnoc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.372140] module qnoc_ravelin: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.378847] module qnoc_ravelin: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.496048] module qnoc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.511429] module qnoc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.617958] module iommu_logger: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.622832] module iommu_logger: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.696902] module qcom_iommu_util: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.703085] module qcom_iommu_util: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.763902] module arm_smmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.771165] module arm_smmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.958883] module qcom_iommu_debug: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   21.980202] module qcom_iommu_debug: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.106385] module qcom_pdc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.111936] module qcom_pdc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.218300] module qcom_aoss: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.223738] module qcom_aoss: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.295102] module msm_qmp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.300251] module msm_qmp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.395044] module qcom_ipcc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.401134] module qcom_ipcc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.489704] module qcom_spmi_pmic: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.494811] module qcom_spmi_pmic: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.604989] module cqhci: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.610019] module cqhci: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.729002] module qcom_ice: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.737955] module qcom_ice: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.824172] module pinctrl_msm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.831989] module pinctrl_msm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.890880] module sdhci_msm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.897381] module sdhci_msm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.987628] module nvmem_qcom_spmi_sdam: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   22.994403] module nvmem_qcom_spmi_sdam: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.090492] module cpu_phys_log_map: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.096354] module cpu_phys_log_map: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.157960] module qcom_llcc_pmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.166417] module qcom_llcc_pmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.278715] module arm_smmu_pmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.285463] module arm_smmu_pmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.369764] module phy_qcom_ufs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.376727] module phy_qcom_ufs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.454526] module phy_qcom_ufs_qmp_v4_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.462106] module phy_qcom_ufs_qmp_v4_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.550811] module phy_qcom_ufs_qrbtc_sdm845: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.557571] module phy_qcom_ufs_qrbtc_sdm845: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.638195] module phy_qcom_ufs_qmp_v4_crow: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.645210] module phy_qcom_ufs_qmp_v4_crow: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.738898] module pinctrl_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.745684] module pinctrl_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.856434] module pinctrl_ravelin: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.863660] module pinctrl_ravelin: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.951631] module pinctrl_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   23.958927] module pinctrl_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.063313] module pinctrl_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.070737] module pinctrl_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.167703] module qcom_dload_mode: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.173063] module qcom_dload_mode: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.267027] module qcom_reboot_reason: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.272923] module qcom_reboot_reason: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.392304] module rpmh_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.398459] module rpmh_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.497217] module stub_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.503040] module stub_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.592267] module rtc_pm8xxx: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.597498] module rtc_pm8xxx: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.686076] module sg: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.691384] module sg: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.779054] module dcvs_fp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.785284] module dcvs_fp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.871009] module qcom_dcvs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   24.877313] module qcom_dcvs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.002898] module qcom_scmi_client: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.008387] module qcom_scmi_client: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.077582] module qcom_pmu_lib: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.084059] module qcom_pmu_lib: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.224788] module mem_buf_msgq: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.230860] module mem_buf_msgq: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.289125] module mem_buf: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.295117] module mem_buf: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.472553] module gic_intr_routing: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.478002] module gic_intr_routing: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.557120] module llcc_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.572130] module llcc_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.659630] module mdt_loader: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.665256] module mdt_loader: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.761821] module memory_dump_v2: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.767332] module memory_dump_v2: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.860402] module qcom_sdei: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.866098] module qcom_sdei: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.961532] module pmic_pon_log: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   25.966609] module pmic_pon_log: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.143677] module sched_walt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.161556] module sched_walt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.225562] module cpucp_fast: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.230498] module cpucp_fast: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.319122] module qcom_cpu_vendor_hooks: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.325072] module qcom_cpu_vendor_hooks: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.425427] module qcom_logbuf_boot_log: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.431020] module qcom_logbuf_boot_log: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.512453] module qcom_logbuf_vendor_hooks: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.517233] module qcom_logbuf_vendor_hooks: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.643345] module qcom_wdt_core: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.653788] module qcom_wdt_core: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.716914] module qcom_soc_wdt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.722190] module qcom_soc_wdt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.859575] module spmi_pmic_arb: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.868571] module spmi_pmic_arb: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.952801] module bcl_soc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   26.957696] module bcl_soc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.050476] module qcom_tsens: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.057155] module qcom_tsens: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.166048] module ufshcd_crypto_qti: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.170920] module ufshcd_crypto_qti: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.266600] module ufs_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.275163] module ufs_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.459017] module gh_vcpu_mgr: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.464302] module gh_vcpu_mgr: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.569833] module byted_gki: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.575184] module byted_gki: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.661542] module qrtr: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.669419] module qrtr: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.790579] module byted_sopt_oemdata: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.796850] module byted_sopt_oemdata: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.890294] module fsio_ctl: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.895099] module fsio_ctl: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.943729] module iopriority: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   27.948725] module iopriority: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.005652] module byted_sched_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.011727] module byted_sched_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.066231] module f2fs_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.071520] module f2fs_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.122391] module kda: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.129561] module kda: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.249673] module ufs_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.256262] module ufs_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.358955] module kp_funcs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.366428] module kp_funcs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.461711] module smcinvoke_dlkm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.469108] module smcinvoke_dlkm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.547211] module byte_ls_controller: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.553631] module byte_ls_controller: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.814587] psl-init: 模块阶段 stage1：成功 0，失败 130，blocklist 跳过 0，暂缓 0，耗时 26.13s
-psl-init: 模块阶段 stage1：成功 0，失败 130，blocklist 跳过 0，暂缓 0，耗时 26.13s
-[   28.867788] module qcom_dynamic_ramoops: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.873601] module qcom_dynamic_ramoops: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.914486] psl-init: 提前加载 qcom_dynamic_ramoops
+[   15.927486] module gh_arm_drv: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   15.933493] module gh_arm_drv: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.022956] module qti_regmap_debugfs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.028370] module qti_regmap_debugfs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.151543] module icc_clk: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.155938] module icc_clk: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.300459] module qcom_hwspinlock: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.305302] module qcom_hwspinlock: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.370677] module smem: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.375057] module smem: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.463327] module deferred_free_helper: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.469949] module deferred_free_helper: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.536833] module msm_dma_iommu_mapping: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.544350] module msm_dma_iommu_mapping: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.706993] module qcom_scm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.713779] module qcom_scm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.784602] module secure_buffer: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.788989] module secure_buffer: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.868583] module gh_msgq: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.873485] module gh_msgq: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.940021] module gh_dbl: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   16.944230] module gh_dbl: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.011561] module gh_rm_drv: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.017573] module gh_rm_drv: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.098417] module gh_mem_notifier: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.103233] module gh_mem_notifier: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.200660] module mem_prot: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.204933] module mem_prot: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.267485] module gh_rm_heap_manager: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.275935] module gh_rm_heap_manager: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.338343] module mem_buf_dev: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.344487] module mem_buf_dev: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.444881] module qcom_dma_heaps: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.450323] module qcom_dma_heaps: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.526966] module debug_symbol: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.531098] module debug_symbol: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.589793] module minidump: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.595786] module minidump: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.659261] module qcom_ipc_logging: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.664330] module qcom_ipc_logging: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.737051] module crm_v2: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.742090] module crm_v2: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.822086] module debug_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.826840] module debug_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.903917] module proxy_consumer: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.909038] module proxy_consumer: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.971910] module gdsc_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   17.977940] module gdsc_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.047120] module clk_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.055801] module clk_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.122926] module cambistmclkcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.128394] module cambistmclkcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.225399] module camcc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.231153] module camcc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.315737] module camcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.321524] module camcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.418501] module clk_dummy: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.423041] module clk_dummy: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.566434] module cmd_db: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.570902] module cmd_db: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.628470] module qcom_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.636450] module qcom_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.702977] module clk_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.711458] module clk_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.835366] module debugcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.840679] module debugcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.949988] module dispcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   18.958826] module dispcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.055917] module dispcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.061487] module dispcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.162560] module evacc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.168793] module evacc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.269544] module gcc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.277256] module gcc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.371414] module gcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.377138] module gcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.466441] module gcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.472143] module gcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.585960] module gpucc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.593650] module gpucc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.698606] module tcsrcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.703256] module tcsrcc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.800111] module tcsrcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.804865] module tcsrcc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.899555] module videocc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.906135] module videocc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   19.998720] module videocc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.004084] module videocc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.098015] module clk_scmi: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.102881] module clk_scmi: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.184991] module qcom_cpufreq_hw: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.189714] module qcom_cpufreq_hw: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.278565] module msm_gpi: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.285175] module msm_gpi: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.398978] module kryo_arm64_edac: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.404522] module kryo_arm64_edac: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.520864] module qcom_cpucp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.524525] module qcom_cpucp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.604453] module qcom_scmi_vendor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.611123] module qcom_scmi_vendor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.726199] module qseecom_proxy: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.731220] module qseecom_proxy: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.795345] module si_core_module: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.801538] module si_core_module: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.944254] module i2c_msm_geni: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   20.950435] module i2c_msm_geni: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.069655] module icc_bcm_voter: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.074139] module icc_bcm_voter: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.163216] module icc_debug: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.167566] module icc_debug: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.273879] module socinfo: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.280285] module socinfo: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.345804] module icc_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.349919] module icc_rpmh: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.468950] module qnoc_qos: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.472598] module qnoc_qos: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.538641] module qnoc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.550385] module qnoc_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.646929] module qnoc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.655688] module qnoc_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.748813] module qnoc_ravelin: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.754836] module qnoc_ravelin: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.877331] module qnoc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   21.887445] module qnoc_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.009005] module iommu_logger: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.013662] module iommu_logger: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.104334] module qcom_iommu_util: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.113323] module qcom_iommu_util: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.181776] module arm_smmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.187755] module arm_smmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.331014] module qcom_iommu_debug: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.338344] module qcom_iommu_debug: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.444055] module qcom_pdc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.449212] module qcom_pdc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.558373] module qcom_aoss: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.563578] module qcom_aoss: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.628950] module msm_qmp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.634076] module msm_qmp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.722929] module qcom_ipcc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.727531] module qcom_ipcc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.826449] module qcom_spmi_pmic: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.831709] module qcom_spmi_pmic: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.942798] module cqhci: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   22.947015] module cqhci: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.073648] module qcom_ice: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.078456] module qcom_ice: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.173540] module pinctrl_msm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.178486] module pinctrl_msm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.243759] module sdhci_msm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.249906] module sdhci_msm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.334743] module nvmem_qcom_spmi_sdam: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.340193] module nvmem_qcom_spmi_sdam: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.444975] module cpu_phys_log_map: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.449062] module cpu_phys_log_map: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.505678] module qcom_llcc_pmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.510063] module qcom_llcc_pmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.598555] module arm_smmu_pmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.603174] module arm_smmu_pmu: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.704635] module phy_qcom_ufs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.709381] module phy_qcom_ufs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.798606] module phy_qcom_ufs_qmp_v4_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.803662] module phy_qcom_ufs_qmp_v4_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.906010] module phy_qcom_ufs_qrbtc_sdm845: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   23.910331] module phy_qcom_ufs_qrbtc_sdm845: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.017702] module phy_qcom_ufs_qmp_v4_crow: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.022340] module phy_qcom_ufs_qmp_v4_crow: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.129661] module pinctrl_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.135334] module pinctrl_canoe: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.275680] module pinctrl_ravelin: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.281683] module pinctrl_ravelin: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.381457] module pinctrl_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.387297] module pinctrl_alor: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.474762] module pinctrl_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.479912] module pinctrl_chora: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.577516] module qcom_dload_mode: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.581904] module qcom_dload_mode: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.685711] module qcom_reboot_reason: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.690215] module qcom_reboot_reason: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.815735] module rpmh_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.820394] module rpmh_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.910780] module stub_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   24.915295] module stub_regulator: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.000403] module rtc_pm8xxx: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.006739] module rtc_pm8xxx: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.094893] module sg: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.100488] module sg: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.195201] module dcvs_fp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.200253] module dcvs_fp: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.313299] module qcom_dcvs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.318324] module qcom_dcvs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.437572] module qcom_scmi_client: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.442498] module qcom_scmi_client: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.520999] module qcom_pmu_lib: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.526460] module qcom_pmu_lib: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.663769] module mem_buf_msgq: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.673422] module mem_buf_msgq: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.737246] module mem_buf: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.741976] module mem_buf: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.935620] module gic_intr_routing: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   25.941130] module gic_intr_routing: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.034345] module llcc_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.039268] module llcc_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.125744] module mdt_loader: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.129532] module mdt_loader: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.218002] module memory_dump_v2: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.223375] module memory_dump_v2: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.354719] module qcom_sdei: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.360475] module qcom_sdei: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.459939] module pmic_pon_log: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.465143] module pmic_pon_log: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.635550] module sched_walt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.650556] module sched_walt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.724100] module cpucp_fast: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.729145] module cpucp_fast: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.813211] module qcom_cpu_vendor_hooks: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.817685] module qcom_cpu_vendor_hooks: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.934363] module qcom_logbuf_boot_log: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   26.938784] module qcom_logbuf_boot_log: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.024090] module qcom_logbuf_vendor_hooks: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.029320] module qcom_logbuf_vendor_hooks: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.157646] module qcom_wdt_core: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.162354] module qcom_wdt_core: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.227649] module qcom_soc_wdt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.233034] module qcom_soc_wdt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.401355] module spmi_pmic_arb: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.406242] module spmi_pmic_arb: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.504142] module bcl_soc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.508504] module bcl_soc: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.602730] module qcom_tsens: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.608558] module qcom_tsens: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.719121] module ufshcd_crypto_qti: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.725086] module ufshcd_crypto_qti: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.830571] module ufs_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   27.838631] module ufs_qcom: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.023117] module gh_vcpu_mgr: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.030229] module gh_vcpu_mgr: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.143968] module byted_gki: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.148371] module byted_gki: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.247345] module qrtr: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.258158] module qrtr: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.401950] module byted_sopt_oemdata: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.406420] module byted_sopt_oemdata: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.520219] module fsio_ctl: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.525204] module fsio_ctl: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.586706] module iopriority: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.591647] module iopriority: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.655728] module byted_sched_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.661742] module byted_sched_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.729247] module f2fs_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.733854] module f2fs_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.789464] module kda: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.795568] module kda: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.931815] module ufs_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   28.938141] module ufs_opt: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.038901] module kp_funcs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.043674] module kp_funcs: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.156038] module smcinvoke_dlkm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.164839] module smcinvoke_dlkm: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.245779] module byte_ls_controller: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.250558] module byte_ls_controller: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.531566] psl-init: 模块阶段 stage1：成功 0，失败 130，blocklist 跳过 0，暂缓 0，耗时 26.72s
+psl-init: 模块阶段 stage1：成功 0，失败 130，blocklist 跳过 0，暂缓 0，耗时 26.72s
+[   29.595459] module qcom_dynamic_ramoops: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.601089] module qcom_dynamic_ramoops: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.647299] psl-init: 提前加载 qcom_dynamic_ramoops
 psl-init: 提前加载 qcom_dynamic_ramoops
-[   28.977040] module reboot_mode: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   28.982463] module reboot_mode: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   29.031459] module qcom_pon: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   29.036556] module qcom_pon: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   29.072990] psl-init: 提前加载 qcom_pon
+[   29.723129] module reboot_mode: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.728503] module reboot_mode: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.782164] module qcom_pon: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.786948] module qcom_pon: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.834493] psl-init: 提前加载 qcom_pon
 psl-init: 提前加载 qcom_pon
-[   29.121654] module pm8941_pwrkey: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   29.126835] module pm8941_pwrkey: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   29.168778] psl-init: 提前加载 pm8941_pwrkey
+[   29.887703] module pm8941_pwrkey: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.892620] module pm8941_pwrkey: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   29.950601] psl-init: 提前加载 pm8941_pwrkey
 psl-init: 提前加载 pm8941_pwrkey
-[   29.193267] psl-init: 提前加载 reboot_mode
+[   29.986780] psl-init: 提前加载 reboot_mode
 psl-init: 提前加载 reboot_mode
-[   29.429033] psl-init: 温度看门狗：没有 thermal zone，不启动
+[   30.255333] psl-init: 温度看门狗：没有 thermal zone，不启动
 psl-init: 温度看门狗：没有 thermal zone，不启动
-[   32.685500] psl-init: Virtual A/B 状态（misc）：没有 misc 分区
+[   33.575516] psl-init: Virtual A/B 状态（misc）：没有 misc 分区
 psl-init: Virtual A/B 状态（misc）：没有 misc 分区
-[   33.353449] psl-init: 早期检查：根文件系统候选（lpx:psl_root%s,part:linux）一个都不存在
+[   34.321880] psl-init: 早期检查：根文件系统候选（lpx:psl_root%s,part:linux）一个都不存在
 psl-init: 早期检查：根文件系统候选（lpx:psl_root%s,part:linux）一个都不存在
-[   33.374923] psl-init: WARN: 失败：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
+[   34.343151] psl-init: WARN: 失败：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
 psl-init: WARN: 失败：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
-[   33.399530] psl-init: 回到 Android：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
+[   34.365899] psl-init: 回到 Android：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
 psl-init: 回到 Android：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
-[   34.121999] init: [STARTUP.Init.FirstStage] FirstStage Start!
-[   34.123900] init: init first stage started!
-[   34.130298] init: [STARTUP.Init.FirstStage] FirstStage Modprobe !
-[   34.325688] init: softdep lines in modules.softdep must have at least 4 entries
-[   34.327562] init: softdep lines in modules.softdep must have at least 4 entries
-[   34.340091] init: Loading module /lib/modules/gh_arm_drv.ko with args ''
-[   34.341822] module gh_arm_drv: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
-[   34.344484] init: Failed to insmod '/lib/modules/gh_arm_drv.ko' with args '': Exec format error
-[   34.347145] init: LoadWithAliases was unable to load gh_arm_drv, tried: gh_arm_drv
-[   34.373316] init: Copied ramdisk prop to /second_stage_resources/system/etc/ramdisk/build.prop
-[   34.376947] init: [libfstab] Using Android DT directory /proc/device-tree/firmware/android/
-[   34.383273] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00007f00
-[   34.385129] CPU: 0 UID: 0 PID: 1 Comm: init Not tainted 6.12.58 #3
-[   34.386459] Hardware name: linux,dummy-virt (DT)
-[   34.387451] Call trace:
-[   34.387963]  dump_backtrace+0x94/0xec
-[   34.389033]  show_stack+0x18/0x24
-[   34.389874]  dump_stack_lvl+0x38/0x90
-[   34.390715]  dump_stack+0x18/0x24
-[   34.391464]  panic+0x388/0x3e8
-[   34.392107]  do_exit+0x810/0x8d8
-[   34.392753]  do_group_exit+0x34/0x90
-[   34.393475]  pid_child_should_wake+0x0/0x60
-[   34.394296]  invoke_syscall+0x48/0x110
-[   34.395058]  el0_svc_common.constprop.0+0x40/0xe0
-[   34.395950]  do_el0_svc+0x1c/0x28
-[   34.396694]  el0_svc+0xbc/0xfc
-[   34.397298]  el0t_64_sync_handler+0x100/0x12c
-[   34.398168]  el0t_64_sync+0x190/0x194
-[   34.399019] SMP: stopping secondary CPUs
-[   34.400082] Kernel Offset: 0x12b46c600000 from 0xffff800080000000
-[   34.401398] PHYS_OFFSET: 0x40000000
-[   34.402117] CPU features: 0x00,0000000f,0026793c,160676bf
-[   34.403312] Memory Limit: none
+[   35.197555] init: [STARTUP.Init.FirstStage] FirstStage Start!
+[   35.200037] init: init first stage started!
+[   35.204593] init: [STARTUP.Init.FirstStage] FirstStage Modprobe !
+[   35.423151] init: softdep lines in modules.softdep must have at least 4 entries
+[   35.425648] init: softdep lines in modules.softdep must have at least 4 entries
+[   35.439593] init: Loading module /lib/modules/gh_arm_drv.ko with args ''
+[   35.441808] module gh_arm_drv: .gnu.linkonce.this_module section size must match the kernel's built struct module size at run time
+[   35.445066] init: Failed to insmod '/lib/modules/gh_arm_drv.ko' with args '': Exec format error
+[   35.447081] init: LoadWithAliases was unable to load gh_arm_drv, tried: gh_arm_drv
+[   35.471664] init: Copied ramdisk prop to /second_stage_resources/system/etc/ramdisk/build.prop
+[   35.480937] init: [libfstab] Using Android DT directory /proc/device-tree/firmware/android/
+[   35.487692] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00007f00
+[   35.489962] CPU: 0 UID: 0 PID: 1 Comm: init Not tainted 6.12.58 #3
+[   35.491281] Hardware name: linux,dummy-virt (DT)
+[   35.492307] Call trace:
+[   35.492829]  dump_backtrace+0x94/0xec
+[   35.493924]  show_stack+0x18/0x24
+[   35.494620]  dump_stack_lvl+0x38/0x90
+[   35.495385]  dump_stack+0x18/0x24
+[   35.496061]  panic+0x388/0x3e8
+[   35.496699]  do_exit+0x810/0x8d8
+[   35.497343]  do_group_exit+0x34/0x90
+[   35.498054]  pid_child_should_wake+0x0/0x60
+[   35.498917]  invoke_syscall+0x48/0x110
+[   35.499724]  el0_svc_common.constprop.0+0x40/0xe0
+[   35.500665]  do_el0_svc+0x1c/0x28
+[   35.501339]  el0_svc+0xbc/0xfc
+[   35.501967]  el0t_64_sync_handler+0x100/0x12c
+[   35.502786]  el0t_64_sync+0x190/0x194
+[   35.503620] SMP: stopping secondary CPUs
+[   35.505557] Kernel Offset: 0x2ed5ba400000 from 0xffff800080000000
+[   35.506748] PHYS_OFFSET: 0x40000000
+[   35.507414] CPU features: 0x00,0000000f,0026793c,160676bf
+[   35.508628] Memory Limit: none

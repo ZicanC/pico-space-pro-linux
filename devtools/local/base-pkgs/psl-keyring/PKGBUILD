@@ -1,0 +1,59 @@
+# psl-keyring：[psl] 仓库签名公钥的 pacman 密钥环（base/DESIGN.md §3、§5）。
+#   - /usr/share/pacman/keyrings/psl.gpg（公钥）、psl-trusted（指纹:4:）、psl-revoked（空）
+#   - pacman-init.service 的 drop-in：首次启动时 pacman-key --populate psl
+#   - 安装脚本：密钥环已经初始化时立即 populate
+# 内容取决于本机的密钥（out/keys/repo，psl repo key init 生成），所以这个配方只在 local/ 下，包也只在本机有意义。
+# 输入只有公开的 pubkey.asc 和 fingerprint（$PSL_WORK/repo-pubkey/）；私钥不进构建容器。没有密钥时这个包跳过。
+# 版本：固定；换了密钥 = 输入变了，psl repo build --update-lock 时 pkgrel 加 1。
+# check()：pubkey.asc 是公钥块、里面没有私钥；它的指纹就是 fingerprint 文件里的那个，而且只有这一把主密钥。
+# 构建：psl repo build psl-keyring
+pkgname=psl-keyring
+pkgver=1
+pkgrel=1
+pkgdesc='PICO Space Linux package repository signing key (pacman keyring)'
+arch=('any')
+license=('MIT')
+depends=('pacman')
+makedepends=('gnupg')
+install=psl-keyring.install
+
+_psl_in() {
+  _in=${PSL_WORK:-}/repo-pubkey
+  if [ -z "${PSL_WORK:-}" ] || [ ! -f "$_in/pubkey.asc" ] || [ ! -f "$_in/fingerprint" ]; then
+    echo "需要 PSL_WORK/repo-pubkey（psl repo key init 之后用 psl repo build 构建）" >&2
+    return 1
+  fi
+  _fpr=$(tr -d ' \n' < "$_in/fingerprint")
+  if ! [[ $_fpr =~ ^[0-9A-F]{40}$ ]]; then
+    echo "fingerprint 文件的内容不是 40 位十六进制指纹" >&2
+    return 1
+  fi
+}
+
+check() {
+  _psl_in
+  grep -q 'BEGIN PGP PUBLIC KEY BLOCK' "$_in/pubkey.asc"
+  if grep -q 'PRIVATE KEY' "$_in/pubkey.asc"; then
+    echo "pubkey.asc 里有私钥" >&2
+    return 1
+  fi
+  local home fprs
+  home=$(mktemp -d)
+  fprs=$(gpg --homedir "$home" --batch --show-keys --with-colons "$_in/pubkey.asc" \
+         | awk -F: '$1 == "pub" { want = 1 } $1 == "fpr" && want { print $10; want = 0 }')
+  rm -rf "$home"
+  if [ "$fprs" != "$_fpr" ]; then
+    echo "pubkey.asc 里的主密钥（$fprs）不是 fingerprint 文件里的那一把（$_fpr）" >&2
+    return 1
+  fi
+  bash -n "$startdir/psl-keyring.install"
+}
+
+package() {
+  _psl_in
+  install -Dm644 "$_in/pubkey.asc" "$pkgdir/usr/share/pacman/keyrings/psl.gpg"
+  printf '%s:4:\n' "$_fpr" > "$pkgdir/usr/share/pacman/keyrings/psl-trusted"
+  : > "$pkgdir/usr/share/pacman/keyrings/psl-revoked"
+  chmod 0644 "$pkgdir/usr/share/pacman/keyrings/psl-trusted" "$pkgdir/usr/share/pacman/keyrings/psl-revoked"
+  install -Dm644 "$startdir/psl-pacman-init.conf" "$pkgdir/usr/lib/systemd/system/pacman-init.service.d/psl-keyring.conf"
+}

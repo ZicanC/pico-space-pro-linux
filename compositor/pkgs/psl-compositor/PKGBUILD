@@ -1,0 +1,142 @@
+# psl-compositor：PSL 的图形会话——sway（wlroots）当会话和 DRM 的主人，Monado 向它要头显（DRM 租约或全屏窗口）。
+# 设计见 compositor/docs/01-architecture.md，设备相关配置见 docs/05-hmd-output.md。
+#
+# 装了什么：
+#   /etc/psl/compositor.conf                         设备相关配置（链路模式、头显连接器、上屏方式、桌面放在哪）
+#   /etc/psl/compositor/sway.conf、sway.d/           合成器配置（通用部分）
+#   /usr/share/psl/compositor/profiles/*.env         链路模式：hmd-dpu（4160x2176@90）、hmd-bypass（3552x3840@72）
+#   /usr/lib/psl-compositor/psl-compositor-setup     按配置生成合成器的设备相关部分（ExecStartPre）
+#   /usr/lib/psl-compositor/psl-compositor-outputs   合成器起来后按需创建虚拟桌面输出
+#   /usr/lib/psl-compositor/psl-xr-env               生成 Monado 的环境（monado.service 的 ExecStartPre）
+#   /usr/lib/psl-compositor/psl-vk-instance-ext      Vulkan 实例有没有某几个扩展（psl-xr-env 用它决定租约下怎么扫描输出）
+#   /usr/bin/psl-bddisplay                           /dev/bd_display0 的两个 ioctl（默认只演练，见源码头部）
+#   系统单元 psl-compositor.service（没有 VT 的内核）/ psl-compositor-vt.service（有 VT 的内核），以 psl 用户运行，
+#   PAM 会话 /etc/pam.d/psl-compositor（logind 的 seat0 会话）；用户单元 psl-session.target、monado.service 的 drop-in，
+#   monado.socket 默认启用；psl 用户 linger。启用关系都是包里的软链接。
+# 没有安装脚本：启用关系都是包里的软链接，装到镜像里（pacman --root）和装到运行中的系统结果一样。
+# 构建：compositor/pkgs/build-pkgs.sh
+pkgname=psl-compositor
+pkgver=0.1.0
+pkgrel=4
+pkgdesc='PICO Space Linux graphical session: sway as session/DRM owner, Monado on the HMD connector (DRM lease or window)'
+arch=('aarch64')
+license=('BSL-1.0')
+depends=('sway' 'bash' 'systemd' 'pambase' 'monado' 'vulkan-icd-loader' 'kbd')
+makedepends=('vulkan-headers')
+optdepends=('foot: 终端'
+            'grim: 截图（wlr-screencopy）'
+            'vulkan-swrast: 没有 GPU 驱动时的软件 Vulkan（QEMU）')
+backup=('etc/psl/compositor.conf' 'etc/psl/compositor/sway.conf' 'etc/pam.d/psl-compositor')
+source=()
+
+_src() { printf '%s' "$startdir/../../src"; }
+
+build() {
+  mkdir -p "$srcdir/build"
+  # shellcheck disable=SC2086
+  cc $CFLAGS -std=c11 -Wall -Wextra -Werror $LDFLAGS -o "$srcdir/build/psl-bddisplay" "$(_src)/psl-bddisplay/psl-bddisplay.c"
+  # shellcheck disable=SC2086
+  cc $CFLAGS -std=c11 -Wall -Wextra -Werror $LDFLAGS -o "$srcdir/build/psl-vk-instance-ext" \
+     "$(_src)/psl-vk-instance-ext/psl-vk-instance-ext.c" $(pkg-config --cflags --libs vulkan)
+}
+
+check() {
+  # 请求号必须等于 libbddisplay 里读到的两个值；设备节点不存在时退出码 3，不带 --commit 时不发 ioctl
+  local out rc
+  out=$("$srcdir/build/psl-bddisplay" --print-requests)
+  [ "$out" = "$(printf 'check-power 0x40084406\nboot-display-on 0x00004407')" ] || { echo "请求号不对：$out" >&2; return 1; }
+  rc=0; "$srcdir/build/psl-bddisplay" --device "$srcdir/build/no-such-node" boot-display-on 2>/dev/null || rc=$?
+  [ "$rc" = 3 ] || { echo "设备节点不存在时退出码应为 3，实际 $rc" >&2; return 1; }
+  : > "$srcdir/build/fake-node"
+  "$srcdir/build/psl-bddisplay" --device "$srcdir/build/fake-node" check-power 0 0 | grep -q 'dry run' || return 1
+  # 配置生成器：对假的 sysfs 跑一遍两种链路模式
+  local fake="$srcdir/build/fake-drm" rt="$srcdir/build/rt"
+  rm -rf "$fake" "$rt"; mkdir -p "$fake/card0-DSI-1" "$fake/card0-DP-1" "$fake/card0-Writeback-1" "$rt"
+  echo unknown > "$fake/card0-DSI-1/status"        # 还没有人探测过的连接器
+  echo disconnected > "$fake/card0-DP-1/status"; echo unknown > "$fake/card0-Writeback-1/status"
+  local conf="$srcdir/build/compositor.conf"
+  sed 's/^PROFILE=.*/PROFILE=hmd-dpu/' "$startdir/compositor.conf" > "$conf"
+  out=$(XDG_RUNTIME_DIR="$rt" PSL_COMPOSITOR_CONF="$conf" PSL_COMPOSITOR_PROFILES="$startdir/profiles" PSL_DRM_SYSFS="$fake" \
+        bash "$startdir/psl-compositor-setup" --print)
+  echo "$out" | grep -qx 'output DSI-1 position 0 0 scale 1 transform normal' || { echo "$out" >&2; return 1; }
+  echo "$out" | grep -qx 'PSL_HMD_CONNECTOR=DSI-1' || return 1
+  echo "$out" | grep -qx 'PSL_HMD_MODE_W=4160' && echo "$out" | grep -qx 'PSL_HMD_MODE_H=2176' && echo "$out" | grep -qx 'PSL_HMD_MODE_HZ=90' || return 1
+  out=$(XDG_RUNTIME_DIR="$rt" PSL_COMPOSITOR_CONF="$startdir/compositor.conf" PSL_COMPOSITOR_PROFILES="$startdir/profiles" PSL_DRM_SYSFS="$fake" \
+        bash "$startdir/psl-compositor-setup" --print)
+  echo "$out" | grep -qx 'PSL_HMD_MODE_W=3552' && echo "$out" | grep -qx 'PSL_HMD_MODE_HZ=72' || { echo "$out" >&2; return 1; }
+  # 没有任何连接器（显示驱动没加载）：HMD=none，只有虚拟桌面
+  out=$(XDG_RUNTIME_DIR="$rt" PSL_COMPOSITOR_CONF="$conf" PSL_COMPOSITOR_PROFILES="$startdir/profiles" PSL_DRM_SYSFS="$srcdir/build/nothing" \
+        bash "$startdir/psl-compositor-setup" --print)
+  echo "$out" | grep -qx 'PSL_HMD_CONNECTOR=none' && echo "$out" | grep -qx 'workspace 1 output HEADLESS-1' || { echo "$out" >&2; return 1; }
+  # psl-compositor-outputs 的 JSON 取字段：用假的 swaymsg 喂一段 sway 的输出
+  mkdir -p "$srcdir/build/bin"
+  cat > "$srcdir/build/bin/swaymsg" <<'S'
+#!/bin/sh
+cat <<'J'
+[ { "primary": false, "make": "X", "modes": [ { "width": 4160, "height": 2176, "refresh": 90000 } ], "non_desktop": true, "name": "DSI-1", "rect": { "x": 0, "active": true } },
+  { "id": 3, "type": "output", "name": "HEADLESS-1", "active": true, "non_desktop": false, "current_mode": { "width": 1920, "height": 1080, "refresh": 60000 }, "scale": 1.0 } ]
+J
+S
+  chmod +x "$srcdir/build/bin/swaymsg"
+  out=$(PATH="$srcdir/build/bin:$PATH" bash -c "$(sed -n '/^output_field() {/,/^}/p' "$startdir/psl-compositor-outputs"); echo \"\$(output_field DSI-1 non_desktop)/\$(output_field DSI-1 active)/\$(output_field HEADLESS-1 active)/\$(output_field HEADLESS-1 scale)/\$(output_field NOPE active)\"")
+  [ "$out" = "true//true/1.0/" ] || { echo "output_field 解析不对：$out" >&2; return 1; }
+  # psl-vk-instance-ext：不带参数退出码 2；不存在的扩展退出码 1 并点名
+  rc=0; "$srcdir/build/psl-vk-instance-ext" >/dev/null 2>&1 || rc=$?
+  [ "$rc" = 2 ] || { echo "psl-vk-instance-ext 不带参数时退出码应为 2，实际 $rc" >&2; return 1; }
+  rc=0; out=$("$srcdir/build/psl-vk-instance-ext" VK_PSL_no_such_extension 2>/dev/null) || rc=$?
+  [ "$rc" = 1 ] && [ "$out" = "missing VK_PSL_no_such_extension" ] || { echo "psl-vk-instance-ext 对不存在的扩展：rc=$rc out=$out" >&2; return 1; }
+  # psl-xr-env：租约下的扫描输出方式（用假的探测程序代替 psl-vk-instance-ext）
+  printf '#!/bin/sh\nexit 0\n' > "$srcdir/build/vk-yes"; printf '#!/bin/sh\nexit 1\n' > "$srcdir/build/vk-no"
+  chmod +x "$srcdir/build/vk-yes" "$srcdir/build/vk-no"
+  _xr_env() {   # _xr_env <XR_PATH> <LEASE_SCANOUT> <HMD_IS_OUTPUT> <探测程序>
+    mkdir -p "$rt/psl-compositor"
+    printf 'PSL_PROFILE=hmd-dpu\nPSL_PROFILE_FILE=%s\nPSL_HMD_CONNECTOR=DSI-1\nPSL_XR_PATH=%s\nPSL_LEASE_SCANOUT=%s\nPSL_HMD_IS_OUTPUT=%s\n' \
+      "$startdir/profiles/hmd-dpu.env" "$1" "$2" "$3" > "$rt/psl-compositor/state.env"
+    XDG_RUNTIME_DIR="$rt" PSL_VK_INSTANCE_EXT="$srcdir/build/$4" bash "$startdir/psl-xr-env" && cat "$rt/psl-compositor/monado.env"
+  }
+  out=$(_xr_env auto auto 0 vk-no)
+  echo "$out" | grep -qx 'XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT_DUMB=1' && echo "$out" | grep -qx 'PSL_LEASE_SCANOUT_RESOLVED=dumb' \
+    && echo "$out" | grep -qx 'XRT_COMPOSITOR_WAYLAND_CONNECTOR=DSI-1' && ! echo "$out" | grep -q 'FORCE_WAYLAND_DIRECT=1' || { echo "$out" >&2; return 1; }
+  out=$(_xr_env auto auto 0 vk-yes)
+  echo "$out" | grep -qx 'XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT=1' && echo "$out" | grep -qx 'PSL_LEASE_SCANOUT_RESOLVED=vulkan' || { echo "$out" >&2; return 1; }
+  out=$(_xr_env lease vulkan 1 vk-no)
+  echo "$out" | grep -qx 'XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT=1' && echo "$out" | grep -qx 'PSL_XR_PATH_RESOLVED=lease' || { echo "$out" >&2; return 1; }
+  out=$(_xr_env auto auto 1 vk-no)
+  echo "$out" | grep -qx 'XRT_COMPOSITOR_FORCE_WAYLAND=1' && echo "$out" | grep -qx 'PSL_XR_PATH_RESOLVED=window' && ! echo "$out" | grep -q 'LEASE_SCANOUT' || { echo "$out" >&2; return 1; }
+  # 没有图形会话：没有显示设备 → null 合成器；有显示设备 → 报错
+  rm -rf "$rt/psl-compositor"
+  XDG_RUNTIME_DIR="$rt" PSL_DRM_SYSFS="$srcdir/build/nothing" bash "$startdir/psl-xr-env"
+  grep -qx 'XRT_COMPOSITOR_NULL=1' "$rt/psl-compositor/monado.env" && grep -qx 'PSL_XR_PATH_RESOLVED=none' "$rt/psl-compositor/monado.env" || return 1
+  rm -rf "$rt/psl-compositor"; mkdir -p "$srcdir/build/fake-drm2/card0"
+  if XDG_RUNTIME_DIR="$rt" PSL_DRM_SYSFS="$srcdir/build/fake-drm2" bash "$startdir/psl-xr-env" 2>/dev/null; then echo "有显示设备而没有会话时 psl-xr-env 没有报错" >&2; return 1; fi
+  # psl-compositor-outputs 调 swaymsg 时选项前必须有 "--"（否则 --custom 被 swaymsg 当成自己的选项）
+  ! grep -nE 'swaymsg +(output|create_output)' "$startdir/psl-compositor-outputs" || { echo "swaymsg 命令前缺 --" >&2; return 1; }
+  # 未知 profile 必须报错
+  sed 's/^PROFILE=.*/PROFILE=nope/' "$startdir/compositor.conf" > "$conf"
+  if XDG_RUNTIME_DIR="$rt" PSL_COMPOSITOR_CONF="$conf" PSL_COMPOSITOR_PROFILES="$startdir/profiles" PSL_DRM_SYSFS="$fake" \
+       bash "$startdir/psl-compositor-setup" --print >/dev/null 2>&1; then echo "未知 profile 没有报错" >&2; return 1; fi
+}
+
+package() {
+  cd "$startdir"
+  install -Dm755 "$srcdir/build/psl-bddisplay" "$pkgdir/usr/bin/psl-bddisplay"
+  install -Dm644 compositor.conf "$pkgdir/etc/psl/compositor.conf"
+  install -Dm644 sway.conf "$pkgdir/etc/psl/compositor/sway.conf"
+  install -d "$pkgdir/etc/psl/compositor/sway.d"
+  install -Dm644 -t "$pkgdir/usr/share/psl/compositor/profiles" profiles/*.env
+  install -Dm755 -t "$pkgdir/usr/lib/psl-compositor" psl-compositor-setup psl-compositor-outputs psl-xr-env psl-compositor-run
+  install -Dm755 "$srcdir/build/psl-vk-instance-ext" "$pkgdir/usr/lib/psl-compositor/psl-vk-instance-ext"
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" psl-compositor.service psl-compositor-vt.service
+  install -Dm644 psl-session.target "$pkgdir/usr/lib/systemd/user/psl-session.target"
+  install -Dm644 psl-compositor.pam "$pkgdir/etc/pam.d/psl-compositor"
+  install -Dm644 monado-display.conf "$pkgdir/usr/lib/systemd/user/monado.service.d/10-psl-display.conf"
+  install -Dm644 psl-compositor.sysusers "$pkgdir/usr/lib/sysusers.d/psl-compositor.conf"
+  install -Dm644 psl-compositor.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/psl-compositor.conf"
+  # 启用关系（软链接）
+  install -d "$pkgdir/usr/lib/systemd/user/sockets.target.wants" "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../monado.socket "$pkgdir/usr/lib/systemd/user/sockets.target.wants/monado.socket"
+  ln -s ../psl-compositor.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/psl-compositor.service"
+  ln -s ../psl-compositor-vt.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/psl-compositor-vt.service"
+  install -Dm644 /dev/null "$pkgdir/var/lib/systemd/linger/psl"
+  install -Dm644 "$startdir/../../docs/05-hmd-output.md" "$pkgdir/usr/share/doc/psl-compositor/README"
+}

@@ -1,0 +1,118 @@
+--- a/drivers/gpu/drm/virtio/virtgpu_display.c
++++ b/drivers/gpu/drm/virtio/virtgpu_display.c
+@@ -157,6 +157,75 @@
+ {
+ }
+ 
++#include <linux/moduleparam.h>
++/*
++ * PSL test only: make one virtio-gpu output stand in for the PICO Space Pro
++ * head-mounted display link, so that compositor / OpenXR runtime configuration
++ * can be exercised in QEMU.
++ *   virtio_gpu.psl_hmd=N          output N-1 gets the two link timings of the
++ *                                 device ("dpu" 4160x2176@90, "bypass" 3552x3840@72)
++ *   virtio_gpu.psl_non_desktop=1  ...and is flagged non-desktop, which is what
++ *                                 the real panel driver is expected to do, so
++ *                                 Wayland compositors offer it for DRM leasing
++ *                                 instead of using it as a desktop output.
++ * Never meant for a device kernel.
++ */
++static int virtio_gpu_psl_hmd;
++module_param_named(psl_hmd, virtio_gpu_psl_hmd, int, 0400);
++static int virtio_gpu_psl_non_desktop;
++module_param_named(psl_non_desktop, virtio_gpu_psl_non_desktop, int, 0400);
++
++static const struct drm_display_mode virtio_gpu_psl_hmd_modes[] = {
++	/* DT timing@1: h fp/pw/bp 301/4/12, v fp/pw/bp 28/1/4, 90 Hz */
++	{ DRM_MODE("4160x2176", DRM_MODE_TYPE_DRIVER, 890072,
++		   4160, 4461, 4465, 4477, 0, 2176, 2204, 2205, 2209, 0, 0) },
++	/* DT timing@0: h fp/pw/bp 16/4/12, v fp/pw/bp 30/1/18, 72 Hz */
++	{ DRM_MODE("3552x3840", DRM_MODE_TYPE_DRIVER, 1003549,
++		   3552, 3568, 3572, 3584, 0, 3840, 3870, 3871, 3889, 0, 0) },
++};
++
++static bool virtio_gpu_output_is_psl_hmd(struct virtio_gpu_output *output)
++{
++	return virtio_gpu_psl_hmd > 0 && output->index == virtio_gpu_psl_hmd - 1;
++}
++
++void virtio_gpu_psl_hmd_apply(struct drm_connector *connector)
++{
++	struct virtio_gpu_output *output =
++		drm_connector_to_virtio_gpu_output(connector);
++
++	if (!virtio_gpu_output_is_psl_hmd(output) || !virtio_gpu_psl_non_desktop)
++		return;
++	/*
++	 * The EDID update resets this, so it is re-applied on every probe and
++	 * after every EDID update (virtgpu_vq.c).
++	 */
++	connector->display_info.non_desktop = true;
++	drm_object_property_set_value(&connector->base,
++				      connector->dev->mode_config.non_desktop_property,
++				      1);
++}
++
++static int virtio_gpu_psl_hmd_add_modes(struct drm_connector *connector)
++{
++	struct virtio_gpu_output *output =
++		drm_connector_to_virtio_gpu_output(connector);
++	struct drm_display_mode *mode;
++	int i, count = 0;
++
++	if (!virtio_gpu_output_is_psl_hmd(output))
++		return 0;
++	for (i = 0; i < ARRAY_SIZE(virtio_gpu_psl_hmd_modes); i++) {
++		mode = drm_mode_duplicate(connector->dev,
++					  &virtio_gpu_psl_hmd_modes[i]);
++		if (!mode)
++			continue;
++		drm_mode_probed_add(connector, mode);
++		count++;
++	}
++	return count;
++}
++
+ static int virtio_gpu_conn_get_modes(struct drm_connector *connector)
+ {
+ 	struct virtio_gpu_output *output =
+@@ -164,9 +233,10 @@
+ 	struct drm_display_mode *mode = NULL;
+ 	int count, width, height;
+ 
++	virtio_gpu_psl_hmd_apply(connector);
+ 	count = drm_edid_connector_add_modes(connector);
+ 	if (count)
+-		return count;
++		return count + virtio_gpu_psl_hmd_add_modes(connector);
+ 
+ 	width  = le32_to_cpu(output->info.r.width);
+ 	height = le32_to_cpu(output->info.r.height);
+@@ -286,6 +356,7 @@
+ 	encoder->possible_crtcs = 1 << index;
+ 
+ 	drm_connector_attach_encoder(connector, encoder);
++	virtio_gpu_psl_hmd_apply(connector);
+ 	drm_connector_register(connector);
+ 	return 0;
+ }
+--- a/drivers/gpu/drm/virtio/virtgpu_drv.h
++++ b/drivers/gpu/drm/virtio/virtgpu_drv.h
+@@ -435,6 +435,7 @@
+ /* virtgpu_display.c */
+ int virtio_gpu_modeset_init(struct virtio_gpu_device *vgdev);
+ void virtio_gpu_modeset_fini(struct virtio_gpu_device *vgdev);
++void virtio_gpu_psl_hmd_apply(struct drm_connector *connector);
+ 
+ /* virtgpu_plane.c */
+ uint32_t virtio_gpu_translate_format(uint32_t drm_fourcc);
+--- a/drivers/gpu/drm/virtio/virtgpu_vq.c
++++ b/drivers/gpu/drm/virtio/virtgpu_vq.c
+@@ -749,6 +749,7 @@
+ 
+ 	new_edid = drm_edid_read_custom(&output->conn, virtio_get_edid_block, resp);
+ 	drm_edid_connector_update(&output->conn, new_edid);
++	virtio_gpu_psl_hmd_apply(&output->conn);
+ 
+ 	spin_lock(&vgdev->display_info_lock);
+ 	old_edid = output->drm_edid;

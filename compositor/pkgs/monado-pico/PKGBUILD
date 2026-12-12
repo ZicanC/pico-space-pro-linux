@@ -1,0 +1,130 @@
+# monado-pico（带显示输出的构建）：Monado OpenXR 运行时 v25.1.0 + pico_swan 驱动，打开 Vulkan 主合成器的
+# Wayland 窗口目标和 DRM 租约直出目标（direct_wayland）。
+#
+# ！！本包含逆向分析得来的代码：pico_swan 驱动（work/monado-pico/monado 工作树里未提交的修改）和静态链接进去的
+# ！！pico-copro（work/pico-copro）。只能在本地使用：绝不能发布、上传，或放进公开仓库 / 公开的软件源。
+# Monado 本身是 BSL-1.0（许可证文件装在 /usr/share/licenses/monado-pico/）。
+#
+# 与 devtools/local/pkgs/monado-pico 的区别（那个包是无显示的构建，合成器只能用 null）：
+#   - XRT_HAVE_WAYLAND / XRT_HAVE_WAYLAND_DIRECT 打开；依赖加 wayland、libdrm、libxkbcommon 不需要（Monado 窗口不处理输入）；
+#     构建依赖加 wayland-protocols。X11 / GL / SDL2 等仍然显式关掉。
+#   - pico_swan-view-rotation.patch：PICO_SWAN_VIEW_ROT（每眼图像在链路帧里的 90° 旋转，见 compositor/docs/05）。
+#   - direct-mode-match-device-screen.patch：直出时优先选与设备屏幕尺寸相同、刷新率最接近的模式
+#     （上游按"像素最多"选，头显链路的 bypass 时序 3552x3840 会压过正常的 4160x2176）。
+#   - wayland-fullscreen-keep-screen-size.patch：强制用 Wayland 窗口并要求全屏时，窗口尺寸 = 设备屏幕尺寸
+#     （上游一律减半；Monado 的 Wayland 窗口不跟随合成器给的尺寸，减半后全屏就不是像素一一对应了）。
+#   - fast-path-no-timewarp-for-view-space.patch：只有一个投影图层时走的快速路径不再对 VIEW 空间（头部锁定）
+#     的图层做重投影（上游的图层合并路径本来就不做；快速路径漏了这个判断）。
+#   - lease-dumb-scanout-target.patch + comp_window_direct_wayland_dumb.c：新的上屏目标 direct_wayland_dumb
+#     （XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT_DUMB=1）。同样向合成器要 DRM 租约，但不把租来的 fd 交给 Vulkan 驱动，而是
+#     自己在上面选模式、建 dumb buffer、每帧把渲染结果读回来拷进去再翻页。给没有 VK_KHR_display 的 Vulkan 驱动用：
+#     Mesa 的 lavapipe（QEMU 里唯一的 Vulkan 设备）没有这组扩展，上游的 direct_wayland 目标在它上面起不来。
+#     每帧多一次整帧的 CPU 拷贝，只适合软件渲染和首次点屏。
+#   - monado-graceful-signals.patch：与 devtools 的同名补丁相同（SIGINT / SIGTERM 走正常关闭流程）。
+#   - 不编 Monado 的测试（BUILD_TESTING=OFF）：pico_swan 的单元测试和 [sim] 用例由 devtools 的包和
+#     monado-pico/docker 负责；本包的验证是 compositor/tests 的 QEMU 场景。
+# 源码：构建时从 $PSL_WORK/monado-pico/monado 和 $PSL_WORK/pico-copro 复制（只读挂载），原目录不改。
+# 构建：compositor/pkgs/build-pkgs.sh
+pkgname=monado-pico
+pkgver=25.1.0
+pkgrel=4
+pkgdesc='Monado OpenXR runtime v25.1.0 with the pico_swan driver, Wayland window and DRM lease output (local build, never publish)'
+arch=('aarch64')
+url='https://monado.freedesktop.org/'
+license=('LicenseRef-PSL-local-research')
+depends=('dbus' 'glibc' 'libgcc' 'libstdc++' 'libusb' 'systemd-libs' 'vulkan-icd-loader' 'zlib' 'wayland' 'libdrm')
+makedepends=('cmake' 'ninja' 'python' 'eigen' 'vulkan-headers' 'glslang' 'wayland-protocols')
+optdepends=('vulkan-driver: Vulkan 设备（QEMU 里是 vulkan-swrast）'
+            'openxr: OpenXR loader（应用用）')
+provides=('monado=25.1.0')
+conflicts=('monado')
+source=('monado-graceful-signals.patch'
+        'pico_swan-view-rotation.patch'
+        'direct-mode-match-device-screen.patch'
+        'wayland-fullscreen-keep-screen-size.patch'
+        'fast-path-no-timewarp-for-view-space.patch'
+        'lease-dumb-scanout-target.patch'
+        'comp_window_direct_wayland_dumb.c')
+sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
+            'ba353ca5d1808ef2c80827d80e2c4eafdf54e528fa40917868560495f9d001f1'
+            'fdd588bc5519e077183dc6c13bb7c1574aab9d848e564954fffc2b7c8ed81b5f'
+            '014876f074b3de3e1bff6dabebd6a9769909f34c8e236a58f3d7454b53dccb3a'
+            '7a42e0175f3fc869734cc93e16c5a6474aca8995b92261d9b405fca92c692074'
+            'd5af90efbc989717cfaa1ac3b4069d5d64e84cd54d87acb79f07a6986f24db4f'
+            'ffe354bb6618d8f4443f1c0b104fb2a31457bdd78a07d0b499e82dae81df8b3e')
+
+_psl_work() {
+  if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/monado-pico/monado" ] || [ ! -d "$PSL_WORK/pico-copro" ]; then
+    echo "需要 PSL_WORK（work 目录，含 monado-pico/monado 和 pico-copro）：用 compositor/pkgs/build-pkgs.sh 构建" >&2
+    return 1
+  fi
+}
+
+# 复制源码树：不带点文件/点目录、编辑器备份、构建目录和 CMake 在源码树里留下的产物（同 devtools 的做法）
+_psl_copy() {   # _psl_copy <源目录> <目标目录> <路径…>
+  local from=$1 to=$2
+  shift 2
+  (cd "$from" && find "$@" -mindepth 1 \( -name '.*' -o -name '*~' -o -name '#*#' -o -name '*.sw[po]' \
+      -o -name '*.orig' -o -name '*.rej' -o -name '*.bak' -o -name '*.tmp' -o -name '*.o' -o -name '*.a' \
+      -o -name CMakeCache.txt -o -name CMakeFiles -o -name __pycache__ \
+      -o \( -type d \( -path './build*' -o -path ./out -o -path ./_build -o -path './cmake-build-*' \) \) \) -prune \
+      -o \( -type f -o -type l \) -print0 \
+    | tar --null --no-recursion -T - -cf -) | tar -xf - -C "$to"
+}
+
+prepare() {
+  _psl_work
+  rm -rf monado pico-copro
+  mkdir monado pico-copro
+  _psl_copy "$PSL_WORK/monado-pico/monado" monado .
+  [ -f monado/src/xrt/drivers/pico_swan/pico_swan_builder.c ] || { echo "Monado 工作树里没有 pico_swan 驱动" >&2; return 1; }
+  _psl_copy "$PSL_WORK/pico-copro" pico-copro ./include ./src
+  local p
+  for p in monado-graceful-signals.patch pico_swan-view-rotation.patch direct-mode-match-device-screen.patch \
+           wayland-fullscreen-keep-screen-size.patch fast-path-no-timewarp-for-view-space.patch \
+           lease-dumb-scanout-target.patch; do
+    patch -d monado -Np1 -i "$srcdir/$p" || { echo "补丁 $p 打不上：Monado 工作树改过了，要更新补丁" >&2; return 1; }
+  done
+  install -m644 "$srcdir/comp_window_direct_wayland_dumb.c" monado/src/xrt/compositor/main/
+}
+
+build() {
+  local off=() f
+  # 目标上没有、也不需要的窗口系统和可选依赖：显式关掉（SDK 里有 X11/GL 库，自动探测会链接上）
+  for f in OPENGL OPENGL_GLX OPENGLES EGL XCB XLIB XRANDR SDL2 LIBBSD HIDAPI OPENCV GST \
+           PERCETTO ONNXRUNTIME REALSENSE OPENVR LIBUVC JPEG BLUETOOTH SYSTEM_CJSON; do
+    off+=("-DXRT_HAVE_$f=OFF")
+  done
+  CFLAGS+=" -ffile-prefix-map=$srcdir=/usr/src/debug/$pkgname"
+  CXXFLAGS+=" -ffile-prefix-map=$srcdir=/usr/src/debug/$pkgname"
+  cmake -S monado -B build -G Ninja -Wno-dev \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBDIR=lib \
+    -DGIT_DESC="v25.1.0-psl-display-$pkgrel" \
+    -DBUILD_TESTING=OFF \
+    -DXRT_BUILD_DRIVER_PICO_SWAN=ON \
+    -DPICO_COPRO_DIR="$srcdir/pico-copro" \
+    -DXRT_HAVE_WAYLAND=ON \
+    -DXRT_HAVE_WAYLAND_DIRECT=ON \
+    -DXRT_FEATURE_SERVICE=ON \
+    -DXRT_FEATURE_SERVICE_SYSTEMD=ON \
+    -DXRT_INSTALL_SYSTEMD_UNIT_FILES=ON \
+    -DXRT_INSTALL_ABSOLUTE_SYSTEMD_UNIT_FILES=ON \
+    -DXRT_OPENXR_INSTALL_ABSOLUTE_RUNTIME_PATH=ON \
+    -DXRT_FEATURE_STEAMVR_PLUGIN=OFF \
+    -DXRT_BUILD_SAMPLES=OFF \
+    "${off[@]}"
+  # 选项被依赖检查悄悄关掉时在这里失败，而不是装出一个没有显示输出的包
+  grep -q '^XRT_HAVE_WAYLAND:BOOL=ON' build/CMakeCache.txt || { echo "XRT_HAVE_WAYLAND 没有生效" >&2; return 1; }
+  grep -q '^XRT_HAVE_WAYLAND_DIRECT:BOOL=ON' build/CMakeCache.txt || { echo "XRT_HAVE_WAYLAND_DIRECT 没有生效" >&2; return 1; }
+  cmake --build build -j"${PSL_JOBS:-3}"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -d "$pkgdir/etc/xdg/openxr/1"
+  ln -s /usr/share/openxr/1/openxr_monado.json "$pkgdir/etc/xdg/openxr/1/active_runtime.json"
+  install -Dm644 monado/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/LICENSES" monado/LICENSES/*.txt
+}

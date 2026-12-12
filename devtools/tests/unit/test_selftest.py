@@ -527,6 +527,109 @@ class StepCallsTest(_TmpTest):
         self.assertEqual([Path(x).name for x in c.calls[0][2:]], ["psl-devkit", "psl-emu-guest"])
 
 
+class FakeSim:
+    """s_provision 用到的 psl simdev / install / restore 的假实现：只有“装了没有”和故障两个状态。"""
+    PRISTINE, INSTALLED = "a" * 64, "b" * 64
+
+    def __init__(self, rollback_ok=True, restore_ok=True, dry_run_writes=False, rollback_guard=True,
+                 needs_digest=True):
+        self.rollback_guard, self.needs_digest = rollback_guard, needs_digest
+        self.installed = False
+        self.fault = False
+        self.dirty = False                       # 回滚没做干净
+        self.writes = []
+        self.rollback_ok, self.restore_ok, self.dry_run_writes = rollback_ok, restore_ok, dry_run_writes
+
+    def __call__(self, a):
+        if a[:2] == ["simdev", "digest"]:
+            return 0, (self.INSTALLED if self.installed or self.dirty else self.PRISTINE) + "\n", ""
+        if a[:2] == ["simdev", "boot"]:
+            return 0, '{"mode": "%s"}\n' % ("psl" if self.installed else "android"), ""
+        if a[:2] == ["simdev", "log"]:
+            if "--clear" in a:
+                self.writes = []
+                return 0, "", ""
+            return 0, "".join(w + "\n" for w in self.writes), ""
+        if a[:2] == ["simdev", "set"]:
+            self.fault = "--fault" in a
+            return 0, "", ""
+        if a[:2] == ["simdev", "info"]:
+            return 0, '{"fetch": "user-build", "kit-vbmeta-digest": "%s"}\n' % ("c" * 64), ""
+        if a[0] == "simdev":
+            return 0, "", ""
+        if a[0] == "install" and "--rollback" in a:
+            if "--execute" not in a:
+                return 0, "PSL 回滚计划（演练）\n执行要同时加 --execute 和 --yes-delete-psl-data\n", ""
+            if "--yes-delete-psl-data" not in a and self.rollback_guard:
+                return 1, "", "确认要加 --yes-delete-psl-data\n"
+            self.installed = False
+            self.writes.append("delete-logical-partition psl_home")
+            return (1 if "--yes-delete-psl-data" not in a else 0), "", ""
+        if a[0] == "install":
+            if self.needs_digest and "--vbmeta-digest" not in a:
+                return 1, "[FAIL] 7\n", ""
+            if "--execute" not in a:
+                if self.dry_run_writes:
+                    self.writes.append("flash init_boot_a")
+                return 0, "I1 写 journal\n   撤销：删 journal\n加 --execute 才会执行\n", ""
+            if self.fault:
+                self.writes += ["w%d" % i for i in range(6)]
+                self.dirty = not self.rollback_ok
+                return 1, "", "已回滚\n"
+            self.writes += ["w%d" % i for i in range(11)]
+            self.installed = True
+            return 0, "", ""
+        if a[0] == "restore":
+            if "--yes-delete-psl-data" not in a:
+                return 1, "", "需要 --yes-delete-psl-data\n"
+            self.installed = not self.restore_ok
+            return 0, "", ""
+        raise AssertionError("没有预料到的命令：%s" % a)
+
+
+class ProvisionStepTest(_TmpTest):
+    """provision 步骤：只用模拟设备（sim:<临时目录>），判据是摘要、启动判定和写命令记录。"""
+
+    def test_pass_and_cleanup(self):
+        sim = FakeSim()
+        c = FakeCtx(self.tmp, sim)
+        detail = S.s_provision(c)
+        self.assertIn("11 条写命令", detail)
+        self.assertIn("摘要 = 安装前", detail)
+        devices = set(a[a.index("--device") + 1] for a in c.calls if "--device" in a)
+        self.assertEqual(devices, {"sim:%s" % (self.tmp / "provision-sim")})      # 永远是模拟设备
+        self.assertFalse(any("--real-device" in a or "real" in a for a in c.calls))
+        installs = [a for a in c.calls if a[0] == "install"]
+        self.assertNotIn("--vbmeta-digest", installs[0])                             # 第一次不给 digest：必须被拒绝
+        first_install = installs[1]
+        self.assertEqual(first_install[first_install.index("--vbmeta-digest") + 1], "c" * 64)
+        self.assertNotIn("--execute", first_install)                                 # 先演练
+        rollbacks = [a for a in installs if "--rollback" in a]
+        self.assertEqual(["--execute" in a for a in rollbacks], [False, True])       # 回滚：先演练，再试没有确认的执行
+        self.assertFalse(any("--yes-delete-psl-data" in a for a in rollbacks))
+        for opt in ("--rootfs", "--var-image", "--home-image", "--meta-image"):      # 自带测试镜像：不用 docker、stageA
+            self.assertIn(opt, first_install)
+        self.assertIn(["restore", "--device", "sim:%s" % (self.tmp / "provision-sim"), "--execute",
+                       "--yes-delete-psl-data"], c.calls)
+        self.assertFalse((self.tmp / "provision-sim").exists())
+        self.assertFalse((self.tmp / "provision-img").exists())                      # 测试镜像也删掉
+
+    def test_failures_are_detected(self):
+        for kw, msg in ((dict(rollback_ok=False), "没有回滚"), (dict(restore_ok=False), "还原之后"),
+                        (dict(dry_run_writes=True), "演练"), (dict(rollback_guard=False), "--rollback")):
+            with self.assertRaises(S.StepFail) as cm:
+                S.s_provision(FakeCtx(self.subdir(), FakeSim(**kw)))
+            self.assertIn(msg, str(cm.exception))
+
+    def test_command_failure_still_cleans_up(self):
+        def respond(a):
+            return (1, "", "boom") if a[:2] == ["simdev", "create"] else (0, "", "")
+        c = FakeCtx(self.tmp, respond)
+        with self.assertRaises(S.StepFail):
+            S.s_provision(c)
+        self.assertFalse((self.tmp / "provision-img").exists())
+
+
 class CleanupTest(_TmpTest):
     """某步失败、没走到 stop 时，cmd_selftest 结束前删除自测实例（--keep 时保留并写备注）。"""
     RESET = ["emu", "reset", "--name", "selftest", "--force"]
@@ -585,22 +688,162 @@ class CleanupTest(_TmpTest):
         self.assertEqual(calls, [])
 
 
+class ScrubTest(unittest.TestCase):
+    def test_emails_are_scrubbed_but_units_are_kept(self):
+        at = "@"
+        self.assertEqual(S.scrub_emails("key of builder+x" + at + "example.org is unknown"), "key of <email> is unknown")
+        keep = "serial-getty" + at + "ttyAMA0.service user" + at + "1000.service"
+        self.assertEqual(S.scrub_emails(keep), keep)
+
+
+class E2ETest(unittest.TestCase):
+    BE = {"name": "x", "available": True, "kernel": "k/Image", "kernel_modules": "k/mods", "qemu_image": "img:1",
+          "selftest": {"display": {"client": ["c"], "size": [4, 4], "viewports": [], "test_package": "p/t.current"}}}
+
+    def test_prereqs(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            w = Path(d)
+            pkg, missing = S.e2e_prereqs(self.BE, w, lambda r: False)
+            self.assertIsNone(pkg)
+            self.assertEqual(len(missing), 4)                 # 内核、模块树、镜像、测试包
+            (w / "k" / "mods").mkdir(parents=True)
+            (w / "k" / "Image").write_text("x")
+            (w / "p").mkdir()
+            (w / "p" / "t.current").write_text("t-1.pkg.tar.zst\n")
+            pkg, missing = S.e2e_prereqs(self.BE, w, lambda r: True)
+            self.assertEqual(len(missing), 1)                 # .current 指向的文件还不在
+            (w / "p" / "t-1.pkg.tar.zst").write_text("x")
+            pkg, missing = S.e2e_prereqs(self.BE, w, lambda r: True)
+            self.assertEqual((pkg, missing), (w / "p" / "t-1.pkg.tar.zst", []))
+            _, missing = S.e2e_prereqs(dict(self.BE, available=False, selftest={}), w, lambda r: True)
+            self.assertEqual(len(missing), 2)
+
+    def test_analyze_bars(self):
+        ok = 'x: system "Monado: HMD (device)", views\nx: done, 100 frames submitted, 100 distinct head poses\n'
+        self.assertIn("100 帧", S.analyze_bars(ok, {"system_name_regex": r"\(device\)"}))
+        with self.assertRaises(S.StepFail):
+            S.analyze_bars(ok, {"system_name_regex": r"\(sim\)"})
+        with self.assertRaises(S.StepFail):                    # 位姿不变
+            S.analyze_bars(ok.replace("100 distinct", "1 distinct"), {})
+        with self.assertRaises(S.StepFail):
+            S.analyze_bars('x: system "a"\n', {})
+
+
 class StepTableTest(unittest.TestCase):
     def test_names_unique_and_complete(self):
         names = [s[0] for s in S.STEPS]
         self.assertEqual(len(names), len(set(names)))
         for must in ("sdk", "build", "emu", "devkit", "run", "logs", "gdb", "service", "safety", "stop"):
             self.assertIn(must, names)
-        self.assertEqual(len(names), 18)
+        self.assertEqual(len(names), 21)
+        self.assertEqual(names[-1], "e2e")                                       # 另起一个实例：排在 stop 后面
+        self.assertEqual(names.index("repo"), names.index("pkgs") + 1)          # 基础层仓库排在目标包后面，不用模拟器
+        self.assertEqual(names.index("provision"), names.index("safety") + 1)   # 不用模拟器，排在刷写硬禁用后面
         self.assertEqual(names.index("service"), names.index("strace") + 1)
         self.assertEqual(names.index("trace"), names.index("service") + 1)
-        self.assertEqual(names[-1], "stop")
+        self.assertEqual(names[-2], "stop")
 
     def test_own_instance(self):
         self.assertEqual(S.EMU_INSTANCE, "selftest")
         self.assertEqual(S.SELFTEST_TARGET, "emu:selftest")
         self.assertNotEqual(S.EMU_SSH_PORT, 2242)                    # default 实例的默认端口
 
+
+
+class RepoStepTest(unittest.TestCase):
+    """repo 步骤的纯函数（base/DESIGN.md §7）。"""
+
+    ROWS = [
+        {"name": "psl-filesystem", "dir": "base/pkgs/psl-filesystem", "arch": "any", "state": "ok"},
+        {"name": "psl-initramfs", "dir": "base/pkgs/psl-initramfs", "arch": "aarch64", "state": "ok"},
+        {"name": "linux-pico-swan", "dir": "base/pkgs/linux-pico-swan", "arch": "aarch64", "state": "skipped"},
+        {"name": "psl-base", "dir": "base/pkgs/psl-base", "arch": "any", "state": "ok"},
+        {"name": "psl-devkit", "dir": "pkgs/psl-devkit", "arch": "any", "state": "ok"},
+    ]
+
+    def test_rebuild_candidates_prefer_script_packages(self):
+        self.assertEqual(S.repo_rebuild_candidates(self.ROWS), ["psl-filesystem", "psl-base"])
+        self.assertEqual(S.repo_rebuild_candidates(self.ROWS, limit=5), ["psl-filesystem", "psl-base", "psl-devkit"])
+
+    def test_rebuild_candidates_only_ok_any(self):
+        rows = [dict(r) for r in self.ROWS]
+        rows[0]["state"] = "skipped"                # 公开检出：base/pkgs 的输入不在
+        rows[3]["state"] = "skipped"
+        self.assertEqual(S.repo_rebuild_candidates(rows), ["psl-devkit"])
+        self.assertEqual(S.repo_rebuild_candidates([r for r in self.ROWS if r["arch"] != "any"]), [])
+        rows = [{"name": "zz-other", "arch": "any", "state": "ok"}, {"name": "psl-devkit", "arch": "any", "state": "ok"}]
+        self.assertEqual(S.repo_rebuild_candidates(rows), ["psl-devkit", "zz-other"])
+
+    def test_rebuild_includes_one_compiled_package(self):
+        """R8：慢的部分不只重建脚本包。"""
+        rows = self.ROWS + [{"name": "monado-pico", "arch": "aarch64", "state": "ok"},
+                            {"name": "psl-copro-sim", "arch": "aarch64", "state": "ok"},
+                            {"name": "pico-copro", "arch": "aarch64", "state": "ok"}]
+        self.assertEqual(S.repo_rebuild_compiled(rows), ["pico-copro"])
+        rows[-1]["state"] = "drift"
+        self.assertEqual(S.repo_rebuild_compiled(rows), ["psl-copro-sim"])
+        self.assertEqual(S.repo_rebuild_compiled(self.ROWS), [])         # 公开检出：没有编译的小包，不硬凑
+
+    def test_unittest_counts_include_skipped(self):
+        """TEST-1：跳过的测试不算跑过。"""
+        self.assertEqual(S.parse_unittest_counts("....\n-----\nRan 21 tests in 0.1s\n\nOK\n"), (21, 0))
+        self.assertEqual(S.parse_unittest_counts("Ran 21 tests in 0.1s\n\nOK (skipped=7)\n"), (21, 7))
+        self.assertEqual(S.parse_unittest_counts("Ran 1 test in 0.1s\n\nOK (skipped=1)\n"), (1, 1))
+        self.assertEqual(S.parse_unittest_counts("Ran 3 tests in 0.1s\n\nOK (expected failures=1, skipped=2)\n"), (3, 2))
+        self.assertEqual(S.parse_unittest_counts("boom"), (-1, 0))
+
+    def test_only_unchecked_problems_are_tolerated(self):
+        probs = ["linux-pico-swan：输入不存在：kernel/out/psl（还缺 SHA256SUMS）：包文件与锁相符，但没有核对它是否仍与输入相符"]
+        self.assertTrue(S.repo_unchecked_only(probs, ["linux-pico-swan"]))
+        self.assertFalse(S.repo_unchecked_only(probs, []))
+        self.assertFalse(S.repo_unchecked_only(probs + ["psl-base-0.4.0-1-any.pkg.tar.zst：元数据缓存与包文件不符"],
+                                               ["linux-pico-swan"]))
+        self.assertFalse(S.repo_unchecked_only([], ["linux-pico-swan"]))
+
+    def test_reused_rows_allow_optional_skips(self):
+        self.assertTrue(S.repo_all_reused("a\t1-1\tskip\ta.pkg\nlinux-pico-swan\t-\tskipped\t\n"))
+        self.assertFalse(S.repo_all_reused("a\t1-1\tskip\ta.pkg\nb\t1-1\tbuilt\tb.pkg\n"))
+        self.assertIn("unchecked", S.REPO_GOOD_STATES)
+        self.assertNotIn("missing", S.REPO_GOOD_STATES)
+
+    def test_parse_db_listing(self):
+        out = "REPO-PKG psl-base 0.4.0-1\nnoise\nREPO-PKG psl-devkit 0.1.0-1\nREPO-FILES 447\n"
+        self.assertEqual(S.parse_repo_db_listing(out), ({"psl-base": "0.4.0-1", "psl-devkit": "0.1.0-1"}, 447))
+        self.assertEqual(S.parse_repo_db_listing(""), ({}, -1))
+
+    def test_db_script_uses_the_repo_name_and_no_network(self):
+        sh = S.REPO_DB_SH.replace("@NAME@", "psl")
+        self.assertNotIn("@NAME@", sh)
+        self.assertIn("[psl]", sh)
+        self.assertIn("Server = file://", sh)
+        self.assertNotIn("http", sh)
+
+    def test_sign_subset_drops_packages_that_depend_on_the_key(self):
+        conf = "name = psl\npkg = base/pkgs/psl-base\npkg = local/base-pkgs/psl-keyring   # 密钥\npkg = pkgs/psl-devkit\n"
+        lock = {"psl-base": {"version": "1-1"}, "psl-keyring": {"version": "1-1"}, "psl-devkit": {"version": "1-1"},
+                "linux-pico-swan": {"version": "6-1"}}
+        rows = [{"name": "psl-base", "dir": "base/pkgs/psl-base", "state": "ok"},
+                {"name": "psl-keyring", "dir": "local/base-pkgs/psl-keyring", "state": "ok"},
+                {"name": "linux-pico-swan", "dir": "base/pkgs/linux-pico-swan", "state": "skipped"},
+                {"name": "psl-devkit", "dir": "pkgs/psl-devkit", "state": "ok"}]
+        has_keyring = (S.C.DEVTOOLS / "local" / "base-pkgs" / "psl-keyring" / "psl-inputs").is_file()
+        text, sub, keyed = S.repo_sign_subset(conf, lock, rows)
+        self.assertNotIn("linux-pico-swan", sub)             # 这份检出里没有的包不进临时锁
+        self.assertIn("pkg = base/pkgs/psl-base", text)
+        self.assertIn("pkg = pkgs/psl-devkit", text)
+        if has_keyring:
+            self.assertEqual(keyed, ["psl-keyring"])
+            self.assertNotIn("psl-keyring", text)
+            self.assertEqual(sorted(sub), ["psl-base", "psl-devkit"])
+        else:                                                # 公开检出：没有 local/，清单原样
+            self.assertEqual(keyed, [])
+            self.assertIn("psl-keyring", text)
+
+    def test_repo_step_skips_without_base(self):
+        with mock.patch.object(S.C, "DEVTOOLS", Path("/nonexistent-devtools")):
+            with self.assertRaises(S.Skip):
+                S.s_repo(None)
 
 
 class StraceDeployTest(_TmpTest):

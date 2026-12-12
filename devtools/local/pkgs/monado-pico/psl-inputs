@@ -1,0 +1,4 @@
+# psl repo build（基础仓库）的 WORK 输入（base/DESIGN.md §4.5）；psl pkg build 不读这个文件。
+# 与 prepare() 复制的范围相同：Monado 工作树（不带 CMake 留在源码树里的产物），pico-copro 的 include/ 和 src/。
+monado-pico only=monado exclude=CMakeCache.txt,CMakeFiles,__pycache__,*.o,*.a,*.orig,*.rej
+pico-copro only=include,src exclude=*.o,*.a

@@ -1,0 +1,58 @@
+# psl-initramfs：PSL 的 initramfs 镜像和 psl-tool（base/DESIGN.md §3）。
+#   - /usr/lib/psl/boot/psl-initramfs.cpio.lz4：stageA 构建的 initramfs（静态 busybox、psl-tool、钩子脚本；不含原厂 ramdisk）
+#   - /usr/bin/psl-tool：静态的 aarch64 小工具（super 逻辑分区映射、Virtual A/B 状态、verity 头）
+#   - /usr/lib/psl/boot/psl-initramfs.build-info、psl-initramfs.SHA256SUMS：stageA 的构建信息和校验和
+# 内容：stageA 的构建产物，从 $PSL_WORK/stageA/out/initramfs（只读输入的规范化副本）原样复制，不重新编译、
+#   不 strip（包里的文件与 stageA 的 SHA256SUMS 相符）。这个包不把 initramfs 写进任何启动分区。
+# 版本：pkgver 必须等于 stageA build-info.txt 里 version= 的数字部分（check() 核对；stageA 升了版本就改这里）。
+# check()：SHA256SUMS 相符；版本相符；psl-tool 是静态的 aarch64 ELF；initramfs 是 lz4。
+# 构建：psl repo build psl-initramfs
+pkgname=psl-initramfs
+pkgver=0.3.0
+pkgrel=1
+pkgdesc='PICO Space Linux initramfs image and psl-tool (logical partitions, A/B state, verity header)'
+arch=('aarch64')
+license=('GPL-2.0-only')
+options=('!strip' '!debug')
+
+_psl_in() {
+  _in=${PSL_WORK:-}/stageA/out/initramfs
+  if [ -z "${PSL_WORK:-}" ] || [ ! -f "$_in/psl-initramfs.cpio.lz4" ]; then
+    echo "需要 PSL_WORK/stageA/out/initramfs：用 psl repo build 构建" >&2
+    return 1
+  fi
+}
+
+_hex() {   # _hex <文件> <偏移> <字节数>
+  od -An -tx1 -j "$2" -N "$3" "$1" | tr -d ' \n'
+}
+
+check() {
+  _psl_in
+  (cd "$_in" && sha256sum -c --quiet SHA256SUMS)
+  # SHA256SUMS 必须覆盖这两个文件
+  grep -q '  psl-initramfs.cpio.lz4$' "$_in/SHA256SUMS"
+  grep -q '  psl-tool$' "$_in/SHA256SUMS"
+  local v
+  v=$(sed -n 's/^version=//p' "$_in/build-info.txt")
+  if [ "${v%%-*}" != "$pkgver" ]; then
+    echo "stageA 的 initramfs 版本是 $v，配方的 pkgver 是 $pkgver：改配方的 pkgver" >&2
+    return 1
+  fi
+  # psl-tool：ELF64、小端、aarch64（e_machine = 0xb7）、可执行（ET_EXEC：静态、非 PIE）
+  [ "$(_hex "$_in/psl-tool" 0 6)" = 7f454c460201 ]
+  [ "$(_hex "$_in/psl-tool" 16 4)" = 0200b700 ]
+  # initramfs：lz4（内核用的旧格式 02214c18，或帧格式 04224d18）
+  case "$(_hex "$_in/psl-initramfs.cpio.lz4" 0 4)" in
+    02214c18|04224d18) ;;
+    *) echo "psl-initramfs.cpio.lz4 不是 lz4" >&2; return 1 ;;
+  esac
+}
+
+package() {
+  _psl_in
+  install -Dm644 "$_in/psl-initramfs.cpio.lz4" "$pkgdir/usr/lib/psl/boot/psl-initramfs.cpio.lz4"
+  install -Dm755 "$_in/psl-tool" "$pkgdir/usr/bin/psl-tool"
+  install -Dm644 "$_in/build-info.txt" "$pkgdir/usr/lib/psl/boot/psl-initramfs.build-info"
+  install -Dm644 "$_in/SHA256SUMS" "$pkgdir/usr/lib/psl/boot/psl-initramfs.SHA256SUMS"
+}

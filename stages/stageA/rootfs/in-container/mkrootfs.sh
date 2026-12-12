@@ -5,7 +5,7 @@
 #   /out   : 输出目录
 #   /stock : （可选）原厂 fs 目录，仅 PSL_WITH_STOCK_MODULES=1 时挂载
 set -euo pipefail
-MODE=${1:?relock|build}
+MODE=${1:?relock|relock-keep|build}
 source /src/rootfs.conf
 log() { printf '[mkrootfs %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 
@@ -30,20 +30,25 @@ CONF=/tmp/pacman.conf
   for r in $ALARM_REPOS; do echo "[$r]"; echo "Server = $ALARM_MIRROR"; done
 } > $CONF
 
-if [ "$MODE" = relock ]; then
-  log "刷新同步数据库（$ALARM_MIRROR）"
-  rm -rf /tmp/rdb; mkdir -p /tmp/rdb /tmp/emptyroot
-  pacman --config $CONF --dbpath /tmp/rdb --root /tmp/emptyroot -Sy >/dev/null
+if [ "$MODE" = relock ] || [ "$MODE" = relock-keep ]; then
+  rm -rf /tmp/rdb; mkdir -p /tmp/rdb/sync /tmp/emptyroot
+  if [ "$MODE" = relock-keep ]; then
+    # 加包：不刷新数据库，用已锁定的那一份解析，已有的包版本不变（镜像站上必须还有这些版本的文件）
+    log "用已锁定的同步数据库重新解析（不刷新）"
+    for r in $ALARM_REPOS; do [ -f $LOCKDB/$r.db ] || { log "没有锁定的数据库 $r.db：先 --relock"; exit 1; }; cp $LOCKDB/$r.db /tmp/rdb/sync/; done
+  else
+    log "刷新同步数据库（$ALARM_MIRROR）"
+    pacman --config $CONF --dbpath /tmp/rdb --root /tmp/emptyroot -Sy >/dev/null
+  fi
   log "解析依赖闭包"
   pacman --config $CONF --dbpath /tmp/rdb --root /tmp/emptyroot -Sp --noconfirm \
       --print-format '%r %n %v %f' $PKGS | sort -k2 > /tmp/resolved
   log "下载 $(wc -l < /tmp/resolved) 个包到缓存"
   pacman --config $CONF --dbpath /tmp/rdb --root /tmp/emptyroot --cachedir $PKGCACHE \
       -Sw --noconfirm $PKGS >/dev/null
-  rm -f $LOCKDB/*.db
-  for r in $ALARM_REPOS; do cp /tmp/rdb/sync/$r.db $LOCKDB/; done
+  if [ "$MODE" = relock ]; then rm -f $LOCKDB/*.db; for r in $ALARM_REPOS; do cp /tmp/rdb/sync/$r.db $LOCKDB/; done; fi
   {
-    echo "# 由 build-rootfs.sh --relock 于 $(date -u +%Y-%m-%dT%H:%M:%SZ) 生成。不要手改。"
+    echo "# 由 build-rootfs.sh --$MODE 于 $(date -u +%Y-%m-%dT%H:%M:%SZ) 生成。不要手改。"
     echo "# 镜像站: $ALARM_MIRROR"
     for r in $ALARM_REPOS; do echo "#db $r $(sha256sum $LOCKDB/$r.db | cut -d' ' -f1)"; done
     echo "# repo name version filename sha256"
@@ -87,9 +92,29 @@ pacman --config $CONF --root $R --dbpath $DBP --cachedir $PKGCACHE -S --noconfir
   || { tail -50 /build/pacman-install.log; exit 1; }
 [ $missing = 0 ] || log "（已从镜像站补齐缓存中缺失的包）"
 
+# 默认用户要在装本地包之前建好：psl-compositor 的 sysusers.d 有一行 "m psl video"，用户不存在时 systemd-sysusers
+# 会自己建一个系统用户 psl（UID 不是 1000）
+chroot $R useradd -m -u $DEFAULT_USER_UID -G wheel -s /bin/bash $DEFAULT_USER
+# 本地包（/src/local-packages.txt）：文件由 build-rootfs.sh 按路径取来放在 /cache/localpkg，这里再核对一遍 sha256。
+# 它们没有签名（不是仓库里的包），完整性靠这份清单里的哈希
+: > /build/local-locked; LP=()
+while read -r name sum path; do
+  case "$name" in ""|"#"*) continue;; esac
+  f=/cache/localpkg/${path##*/}
+  echo "$sum  $f" | sha256sum -c --quiet - || { log "本地包 $name 的 sha256 不符"; exit 1; }
+  [ "$(pacman -Qp "$f" 2>/dev/null | cut -d' ' -f1)" = "$name" ] || { log "$f 不是包 $name"; exit 1; }
+  pacman -Qp "$f" >> /build/local-locked; LP+=("$f")
+done < /src/local-packages.txt
+if [ ${#LP[@]} -gt 0 ]; then
+  log "安装 ${#LP[@]} 个本地包（$(cut -d' ' -f1 /build/local-locked | xargs)）"
+  sed 's/^LocalFileSigLevel = .*/LocalFileSigLevel = Optional/' $CONF > /tmp/pacman-local.conf
+  pacman --config /tmp/pacman-local.conf --root $R --dbpath $DBP --cachedir $PKGCACHE -U --noconfirm "${LP[@]}" > /build/pacman-local.log 2>&1 \
+    || { tail -50 /build/pacman-local.log; exit 1; }
+fi
+
 log "核对已安装集合与锁文件一致"
 pacman --config $CONF --root $R --dbpath $DBP -Q | sort > /build/installed
-awk '!/^#/ {print $2" "$3}' $LOCK | sort > /build/locked
+{ awk '!/^#/ {print $2" "$3}' $LOCK; cat /build/local-locked; } | sort > /build/locked
 diff -u /build/locked /build/installed || { log "已安装集合与锁文件不同"; exit 1; }
 
 # 可复现的时间戳：锁定包里最新的构建时间
@@ -110,11 +135,11 @@ awk -v keep=" $ALARM_REPOS " '/^\[/ { s = $0; gsub(/[][]/, "", s); drop = (s != 
 [ "$(sed -n 's/^\[\(.*\)\]$/\1/p' $R/etc/pacman.conf | grep -vx options | xargs)" = "$ALARM_REPOS" ] || { log "pacman.conf 的仓库列表与 ALARM_REPOS 不一致"; exit 1; }
 # 镜像的身份（更新工具用它判断兼容性和版本；写在只读根里，随槽走）
 IMAGE_VERSION="$ROOTFS_VERSION-$(date -u -d @$EPOCH +%Y%m%d)"
-printf 'IMAGE_VERSION=%s\nCOMPAT=%s\nSOURCE_DATE_EPOCH=%s\n' "$IMAGE_VERSION" "$ROOTFS_COMPAT" "$EPOCH" > $R/usr/lib/psl/image-info
+case "${ROOTFS_SEQ:-}" in ""|*[!0-9]*) log "rootfs.conf 的 ROOTFS_SEQ 必须是非负整数"; exit 1;; esac
+printf 'IMAGE_VERSION=%s\nCOMPAT=%s\nSOURCE_DATE_EPOCH=%s\nIMAGE_SEQ=%s\nMIN_INITRAMFS_API=%s\n' "$IMAGE_VERSION" "$ROOTFS_COMPAT" "$EPOCH" "$ROOTFS_SEQ" "${ROOTFS_MIN_INITRAMFS_API:-0}" > $R/usr/lib/psl/image-info
 chmod 0440 $R/etc/sudoers.d/10-wheel
 ln -sf /usr/share/zoneinfo/UTC $R/etc/localtime
 chroot $R locale-gen >/dev/null
-chroot $R useradd -m -u $DEFAULT_USER_UID -G wheel -s /bin/bash $DEFAULT_USER
 chroot $R passwd -l root >/dev/null; chroot $R passwd -l $DEFAULT_USER >/dev/null
 if [ -s /src/authorized_keys.local ]; then
   # 放在 /etc 而不是 ~/.ssh：换新的或重置过的 psl_home 之后照样能登录（sshd_config.d/10-psl.conf）
@@ -151,6 +176,8 @@ log "清理与规范化（为了可复现）"
 rm -rf $DBP/sync/* $R/var/lib/pacman/sync $R/var/cache/pacman/pkg/* $R/var/log/pacman.log $R/etc/pacman.d/gnupg \
        $R/var/lib/systemd/random-seed $R/etc/ssh/ssh_host_* $R/var/log/journal/* $R/root/.bash_history \
        $R/etc/*- $R/etc/.pwd.lock $R/var/cache/ldconfig/aux-cache $R/etc/ca-certificates/extracted/java-cacerts.jks $R/var/lib/dbus/machine-id $R/tmp/* $R/run/*
+# fontconfig 的缓存里有生成时刻的目录时间戳，每次构建都不一样；删掉，第一次用到字体时自己重建（在 /var 里）
+rm -rf $R/var/cache/fontconfig/*
 : > $R/etc/machine-id                              # 首次启动生成
 for f in $DBP/local/*/desc; do awk -v e=$EPOCH 'p{print e;p=0;next} /^%INSTALLDATE%/{p=1} {print}' $f > $f.n && mv $f.n $f; done
 DAYS=$((EPOCH/86400)); sed -i -E "s/^([^:]*:[^:]*:)[0-9]+:/\1$DAYS:/" $R/etc/shadow
@@ -193,6 +220,8 @@ VROOT=$(sed -n 's/^root_hash=//p' $S/verity.info)
   echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "source_date_epoch=$EPOCH"
   echo "image_version=$IMAGE_VERSION compat=$ROOTFS_COMPAT"
+  echo "image_seq=$ROOTFS_SEQ"
+  echo "min_initramfs_api=${ROOTFS_MIN_INITRAMFS_API:-0}"
   echo "packages=$(pacman --config $CONF --root $R --dbpath $DBP -Q | wc -l)"
   echo "apparent_size=$(cat $S/rootfs.du)"
   echo "image_size=$ROOTFS_SIZE label=$ROOTFS_LABEL uuid=$ROOTFS_UUID"

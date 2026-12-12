@@ -1,20 +1,20 @@
 debconf: delaying package configuration, since apt-utils is not installed
 == L1-psl-boot-android
-[    2.926392] psl-init: 回到 Android：psl.boot=android
+[    2.233121] psl-init: 回到 Android：psl.boot=android
 psl-init: 回到 Android：psl.boot=android
-[    3.653246] init: init first stage started!
-[    3.884572] init: Failed to insmod '/lib/modules/gh_arm_drv.ko' with args '': Exec format error
-[    3.925611] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00007f00
+[    2.788033] init: init first stage started!
+[    2.999455] init: Failed to insmod '/lib/modules/gh_arm_drv.ko' with args '': Exec format error
+[    3.040484] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00007f00
 == L2-no-root-fallback
-[   28.814587] psl-init: 模块阶段 stage1：成功 0，失败 130，blocklist 跳过 0，暂缓 0，耗时 26.13s
-psl-init: 模块阶段 stage1：成功 0，失败 130，blocklist 跳过 0，暂缓 0，耗时 26.13s
-[   33.374923] psl-init: WARN: 失败：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
+[   29.531566] psl-init: 模块阶段 stage1：成功 0，失败 130，blocklist 跳过 0，暂缓 0，耗时 26.72s
+psl-init: 模块阶段 stage1：成功 0，失败 130，blocklist 跳过 0，暂缓 0，耗时 26.72s
+[   34.343151] psl-init: WARN: 失败：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
 psl-init: WARN: 失败：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
-[   33.399530] psl-init: 回到 Android：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
+[   34.365899] psl-init: 回到 Android：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
 psl-init: 回到 Android：没有任何根文件系统候选（lpx:psl_root%s,part:linux，早期检查）
-[   34.123900] init: init first stage started!
-[   34.344484] init: Failed to insmod '/lib/modules/gh_arm_drv.ko' with args '': Exec format error
-[   34.383273] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00007f00
+[   35.200037] init: init first stage started!
+[   35.445066] init: Failed to insmod '/lib/modules/gh_arm_drv.ko' with args '': Exec format error
+[   35.487692] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00007f00
 PASS: L1 原厂第一阶段 init 已接手（psl.boot=android）
 PASS: L2 找不到 Linux 根时回退到原厂 init
 EXIT=0

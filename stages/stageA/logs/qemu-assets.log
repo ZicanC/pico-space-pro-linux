@@ -1,20 +1,22 @@
-[assets 15:42:50] 伪 vendor_boot ramdisk（第一阶段模块，路径 /lib/modules）
-[assets 15:42:51] 伪 system_dlkm（erofs，路径 /system/lib/modules）/ vendor_dlkm（ext4，路径 /vendor/lib/modules）/ vendor（erofs）
-[assets 15:42:51] 测试用 rootfs 副本（注入 psl-boottest.service）
-[assets 15:42:57] 只读根（erofs，参照 SteamOS 的只读 rootfs；原厂 GKI 没有 btrfs，但有 EROFS）+ var/home 镜像
-[assets 15:43:44] A/B：槽镜像 v1（上面的 erofs + dm-verity）和 v2（只改了 image-info 里的版本号）
-[assets 15:44:02] super.img（AOSP lpmake，真实的 liblp 格式）
-12-11 15:44:02.817   446   446 I lpmake  : builder.cpp:1079 [liblp] Partition system_dlkm_a will resize from 0 bytes to 1048576 bytes
-12-11 15:44:02.817   446   446 I lpmake  : builder.cpp:1079 [liblp] Partition vendor_dlkm_a will resize from 0 bytes to 16777216 bytes
-12-11 15:44:02.817   446   446 I lpmake  : builder.cpp:1079 [liblp] Partition vendor_a will resize from 0 bytes to 1048576 bytes
-12-11 15:44:02.817   446   446 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root0 will resize from 0 bytes to 4294967296 bytes
-12-11 15:44:02.817   446   446 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root1 will resize from 0 bytes to 392167424 bytes
-12-11 15:44:02.817   446   446 I lpmake  : builder.cpp:1079 [liblp] Partition psl_var1 will resize from 0 bytes to 201326592 bytes
-12-11 15:44:02.817   446   446 I lpmake  : builder.cpp:1079 [liblp] Partition psl_home will resize from 0 bytes to 33554432 bytes
-12-11 15:44:02.817   446   446 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta will resize from 0 bytes to 16777216 bytes
-12-11 15:44:02.817   446   446 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_next will resize from 0 bytes to 16777216 bytes
-12-11 15:44:02.817   446   446 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_tries will resize from 0 bytes to 16777216 bytes
-12-11 15:44:02.817   446   446 I lpmake  : builder.cpp:1079 [liblp] Partition system_a-cow will resize from 0 bytes to 1048576 bytes
+[assets 00:01:42] 伪 vendor_boot ramdisk（第一阶段模块，路径 /lib/modules）
+[assets 00:01:43] 伪 system_dlkm（erofs，路径 /system/lib/modules）/ vendor_dlkm（ext4，路径 /vendor/lib/modules）/ vendor（erofs）
+[assets 00:01:44] 测试用 rootfs 副本（注入 psl-boottest.service）
+[assets 00:01:52] 只读根（erofs，参照 SteamOS 的只读 rootfs；原厂 GKI 没有 btrfs，但有 EROFS）+ var/home 镜像
+[assets 00:02:16] A/B：槽镜像 v1（上面的 erofs + dm-verity）和 v2（只改了 image-info 里的版本号和发布序号）
+[assets 00:03:02] super.img（AOSP lpmake，真实的 liblp 格式）
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition system_dlkm_a will resize from 0 bytes to 1048576 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition vendor_dlkm_a will resize from 0 bytes to 16777216 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition vendor_a will resize from 0 bytes to 1048576 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition system_a will resize from 0 bytes to 1048576 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition odm_a will resize from 0 bytes to 1048576 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root0 will resize from 0 bytes to 4294967296 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root1 will resize from 0 bytes to 613416960 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition psl_var1 will resize from 0 bytes to 201326592 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition psl_home will resize from 0 bytes to 33554432 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta will resize from 0 bytes to 16777216 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_next will resize from 0 bytes to 16777216 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_tries will resize from 0 bytes to 16777216 bytes
+12-12 00:03:02.883   507   507 I lpmake  : builder.cpp:1079 [liblp] Partition system_a-cow will resize from 0 bytes to 1048576 bytes
 Invalid sparse file format at header magic
 Invalid sparse file format at header magic
 Invalid sparse file format at header magic
@@ -25,15 +27,19 @@ Invalid sparse file format at header magic
 Invalid sparse file format at header magic
 Invalid sparse file format at header magic
 Invalid sparse file format at header magic
-12-11 15:44:19.102   452   452 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root0 will resize from 0 bytes to 412090368 bytes
-12-11 15:44:19.102   452   452 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root1 will resize from 0 bytes to 412090368 bytes
-12-11 15:44:19.102   452   452 I lpmake  : builder.cpp:1079 [liblp] Partition psl_var0 will resize from 0 bytes to 100663296 bytes
-12-11 15:44:19.102   452   452 I lpmake  : builder.cpp:1079 [liblp] Partition psl_var1 will resize from 0 bytes to 100663296 bytes
-12-11 15:44:19.102   452   452 I lpmake  : builder.cpp:1079 [liblp] Partition psl_home will resize from 0 bytes to 33554432 bytes
-12-11 15:44:19.102   452   452 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta will resize from 0 bytes to 16777216 bytes
-12-11 15:44:19.102   452   452 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_new1 will resize from 0 bytes to 16777216 bytes
-12-11 15:44:19.102   452   452 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_ab2 will resize from 0 bytes to 16777216 bytes
-12-11 15:44:19.102   452   452 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_badhash will resize from 0 bytes to 16777216 bytes
+Invalid sparse file format at header magic
+Invalid sparse file format at header magic
+12-12 00:03:32.433   513   513 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root0 will resize from 0 bytes to 634388480 bytes
+12-12 00:03:32.433   513   513 I lpmake  : builder.cpp:1079 [liblp] Partition psl_root1 will resize from 0 bytes to 634388480 bytes
+12-12 00:03:32.433   513   513 I lpmake  : builder.cpp:1079 [liblp] Partition psl_var0 will resize from 0 bytes to 100663296 bytes
+12-12 00:03:32.433   513   513 I lpmake  : builder.cpp:1079 [liblp] Partition psl_var1 will resize from 0 bytes to 100663296 bytes
+12-12 00:03:32.433   513   513 I lpmake  : builder.cpp:1079 [liblp] Partition psl_home will resize from 0 bytes to 33554432 bytes
+12-12 00:03:32.433   513   513 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta will resize from 0 bytes to 16777216 bytes
+12-12 00:03:32.433   513   513 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_new1 will resize from 0 bytes to 16777216 bytes
+12-12 00:03:32.433   513   513 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_ab2 will resize from 0 bytes to 16777216 bytes
+12-12 00:03:32.433   513   513 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_badhash will resize from 0 bytes to 16777216 bytes
+12-12 00:03:32.433   513   513 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta_minseq will resize from 0 bytes to 16777216 bytes
+Invalid sparse file format at header magic
 Invalid sparse file format at header magic
 Invalid sparse file format at header magic
 Invalid sparse file format at header magic
@@ -43,44 +49,47 @@ Invalid sparse file format at header magic
 Invalid sparse file format at header magic
 Invalid sparse file format at header magic
 ROOT0_OFF=2097152
-ROOT1_OFF=414187520
-V1_SIZE=394653696
-V1_ROOT_HASH=a6d75db632853e0feb2523b1aaff60ec524d729e9b72e8f323b4904e8a38471f
-V2_ROOT_HASH=965cc9d2030775d5a4fd6e779afbdd173f7df9b619669cff5901a5bfa2f05e9d
+ROOT1_OFF=636485632
+V1_SIZE=617259008
+V1_ROOT_HASH=f6cd801c6eb38d61bea15f0d17eadee554ead83d82c14971b8785637c11daa75
+V2_ROOT_HASH=aa1c2320237d379fc2a1d25483072101dece92e1a7c0f3671368e2aed7aad731
 V1_VERSION=0.4.0-20261210
-12-11 15:44:22.558   460   460 I lpmake  : builder.cpp:1079 [liblp] Partition system_dlkm_a will resize from 0 bytes to 1048576 bytes
-12-11 15:44:22.558   460   460 I lpmake  : builder.cpp:1079 [liblp] Partition system_a-cow will resize from 0 bytes to 1048576 bytes
+V1_SEQ=1
+V1_DATA_SIZE=612417536
+CANARY_OFF=409923584
+12-12 00:03:35.894   522   522 I lpmake  : builder.cpp:1079 [liblp] Partition system_dlkm_a will resize from 0 bytes to 1048576 bytes
+12-12 00:03:35.894   522   522 I lpmake  : builder.cpp:1079 [liblp] Partition system_a-cow will resize from 0 bytes to 1048576 bytes
 Invalid sparse file format at header magic
-[assets 15:44:22] 测试磁盘
-[assets 15:45:17] 4K 扇区盘
-12-11 15:45:17.328   529   529 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta will resize from 0 bytes to 16777216 bytes
+[assets 00:03:35] 测试磁盘
+[assets 00:05:34] 4K 扇区盘
+12-12 00:05:34.081   591   591 I lpmake  : builder.cpp:1079 [liblp] Partition psl_meta will resize from 0 bytes to 16777216 bytes
 Invalid sparse file format at header magic
-[assets 15:45:17] 回退测试用的伪 /init.android
-total 10007956
-drwxr-xr-x 26 root root        832 Dec 11  2026 .
-drwxr-xr-x 26 root root       4096 Dec 11 15:42 ..
--rw-r--r--  1 root root        220 Dec 11 15:43 ab-v1.info
--rw-r--r--  1 root root        220 Dec 11 15:44 ab-v2.info
--rw-r--r--  1 root root        238 Dec 11 15:44 ab.env
--rw-r--r--  1 root root      10240 Dec 11 15:44 bundle-tampered.tar
--rw-r--r--  1 root root      10240 Dec 11 15:44 bundle-unsigned.tar
--rw-r--r--  1 root root        257 Dec 11 15:44 bundle-v2.manifest
--rw-r--r--  1 root root  394659840 Dec 11 15:44 bundle-v2.tar
--rw-r--r--  1 root root   67108864 Dec 11  2026 disk-4k.img
--rw-r--r--  1 root root 1147142144 Dec 11 15:44 disk-ab.img
--rw-r--r--  1 root root   41943040 Dec 11 15:45 disk-fw-vab.img
--rw-r--r--  1 root root   41943040 Dec 11 15:45 disk-fw.img
--rw-r--r--  1 root root   37748736 Dec 11 15:45 disk-norootfs.img
--rw-r--r--  1 root root   14680064 Dec 11 15:44 disk-super-cow.img
--rw-r--r--  1 root root 5012193280 Dec 11 15:44 disk-super.img
--r--r--r--  1 root root 4294967296 Dec 11 15:45 disk-usb.img
--rw-r--r--  1 root root 4433379328 Dec 11 15:45 disk-userdata.img
--rw-r--r--  1 root root       1032 Dec 11  2026 fake-android.cpio.lz4
--rw-r--r--  1 root root  391557120 Dec 11 15:43 rootfs-test.erofs
--r--r--r--  1 root root 4294967296 Dec 11 15:44 rootfs-test.ext4
--rw-r--r--  1 root root       2164 Dec 11 15:44 super-ab.lpdump.txt
--rw-r--r--  1 root root 5007998976 Dec 11 15:44 super.img
--rw-r--r--  1 root root       3013 Dec 11 15:44 super.lpdump.txt
-drwxr-xr-x 24 root root        768 Dec 11  2026 tree
--rw-r--r--  1 root root     204363 Dec 11 15:42 vendor_ramdisk.cpio.lz4
-[assets 15:45:18] 完成
+[assets 00:05:34] 回退测试用的伪 /init.android
+total 12883960
+drwxr-xr-x 26 root root        832 Dec 12 00:05 .
+drwxr-xr-x 27 root root       4096 Dec 12 00:01 ..
+-rw-r--r--  1 root root        222 Dec 12 00:02 ab-v1.info
+-rw-r--r--  1 root root        222 Dec 12 00:02 ab-v2.info
+-rw-r--r--  1 root root        291 Dec 12 00:03 ab.env
+-rw-r--r--  1 root root      10240 Dec 12 00:03 bundle-tampered.tar
+-rw-r--r--  1 root root      10240 Dec 12 00:03 bundle-unsigned.tar
+-rw-r--r--  1 root root        283 Dec 12 00:03 bundle-v2.manifest
+-rw-r--r--  1 root root  617267200 Dec 12 00:03 bundle-v2.tar
+-rw-r--r--  1 root root   67108864 Dec 12 00:05 disk-4k.img
+-rw-r--r--  1 root root 1608515584 Dec 12 00:03 disk-ab.img
+-rw-r--r--  1 root root   41943040 Dec 12 00:05 disk-fw-vab.img
+-rw-r--r--  1 root root   41943040 Dec 12 00:05 disk-fw.img
+-rw-r--r--  1 root root   37748736 Dec 12 00:05 disk-norootfs.img
+-rw-r--r--  1 root root   14680064 Dec 12 00:03 disk-super-cow.img
+-rw-r--r--  1 root root 5235539968 Dec 12 00:03 disk-super.img
+-r--r--r--  1 root root 4294967296 Dec 12 00:05 disk-usb.img
+-rw-r--r--  1 root root 4433379328 Dec 12 00:05 disk-userdata.img
+-rw-r--r--  1 root root       1033 Dec 12 00:05 fake-android.cpio.lz4
+-rw-r--r--  1 root root  612417536 Dec 12 00:02 rootfs-test.erofs
+-r--r--r--  1 root root 4294967296 Dec 12 00:02 rootfs-test.ext4
+-rw-r--r--  1 root root       2362 Dec 12 00:03 super-ab.lpdump.txt
+-rw-r--r--  1 root root 5231345664 Dec 12 00:03 super.img
+-rw-r--r--  1 root root       3401 Dec 12 00:03 super.lpdump.txt
+drwxr-xr-x 29 root root        928 Dec 12 00:05 tree
+-rw-r--r--  1 root root     204368 Dec 12 00:01 vendor_ramdisk.cpio.lz4
+[assets 00:05:35] 完成

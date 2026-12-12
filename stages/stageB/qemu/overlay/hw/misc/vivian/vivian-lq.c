@@ -855,24 +855,45 @@ static void lq_st_f64(uint8_t *p, double d)
 }
 
 /*
- * Deterministic trajectory (spec 13.5): t = seq * T; yaw 0.5 rad/s about +Y;
- * position (0.1 sin t, 1.6, 0.1 cos t) m.
+ * Vector of the trajectory, in the basis the queue is written in (spec 13.5,
+ * property pose-basis).
+ *
+ * "raw" (default, unchanged behaviour): the components go out as given.
+ * "app": the inverse of the consumer-side axis swap (x,y,z) -> (-y,x,z) is
+ * applied here, so that after the consumer swaps, the application sees exactly
+ * the trajectory the "raw" basis writes. The inverse of that swap is
+ * (x,y,z) -> (y,-x,z) (docs/b9-devtools-backend.md 5.4).
  */
-static void lq_six_dof(uint8_t *p, double t, int64_t ts)
+static void lq_st_vec3(uint8_t *p, double x, double y, double z, bool app)
+{
+    lq_st_f64(p + 0x00, app ? y : x);
+    lq_st_f64(p + 0x08, app ? -x : y);
+    lq_st_f64(p + 0x10, z);
+}
+
+/* Quaternion (w,x,y,z); the vector part follows the same swap as a vector. */
+static void lq_st_quat(uint8_t *p, double w, double x, double y, double z,
+                       bool app)
+{
+    lq_st_f64(p + 0x00, w);
+    lq_st_vec3(p + 0x08, x, y, z, app);
+}
+
+/*
+ * Deterministic trajectory (spec 13.5): t = seq * T; yaw 0.5 rad/s about +Y;
+ * position (0.1 sin t, 1.6, 0.1 cos t) m in the application basis.
+ */
+static void lq_six_dof(uint8_t *p, double t, int64_t ts, bool app,
+                       uint8_t confidence)
 {
     double half = 0.25 * t;     /* half of the yaw angle 0.5 t */
 
     memset(p, 0, POSE_SIX_DOF);
     stq_le_p(p + 0x00, ts);
-    lq_st_f64(p + 0x08, 0.1 * sin(t));
-    lq_st_f64(p + 0x10, 1.6);
-    lq_st_f64(p + 0x18, 0.1 * cos(t));
-    lq_st_f64(p + 0x20, cos(half));         /* w */
-    lq_st_f64(p + 0x28, 0.0);               /* x */
-    lq_st_f64(p + 0x30, sin(half));         /* y */
-    lq_st_f64(p + 0x38, 0.0);               /* z */
+    lq_st_vec3(p + 0x08, 0.1 * sin(t), 1.6, 0.1 * cos(t), app);
+    lq_st_quat(p + 0x20, cos(half), 0.0, sin(half), 0.0, app);
     p[0x40] = 1;                            /* status40 */
-    p[0x41] = 3;                            /* confidence */
+    p[0x41] = confidence;                   /* confidence */
     /* error_type, plane_height, plane_status, relocation, head_offset: 0 */
 }
 
@@ -900,6 +921,8 @@ static void lq_pose_write(VivianLQ *lq, LqQueue *q, uint8_t *buf)
     g_autofree uint8_t *el = g_malloc0(q->e_sz);
     uint8_t *algo = el + POSE_HDR;
     uint32_t wr = ldl_le_p(buf) % q->e_cnt;
+    bool app = lq->s->cfg.pose_basis_app;
+    uint8_t conf = lq->s->cfg.pose_confidence;
     uint64_t tsv;
 
     /* time-sync peer on: one V clock for sync messages and pose stamps */
@@ -909,21 +932,15 @@ static void lq_pose_write(VivianLQ *lq, LqQueue *q, uint8_t *buf)
     ts = vns - POSE_TS_LAG_NS;
     stl_le_p(el + 0x00, seq);
     stq_le_p(el + 0x08, vns);
-    lq_six_dof(algo, t, ts);
+    lq_six_dof(algo, t, ts, app, conf);
     if (lq->have_last) {
         memcpy(algo + POSE_SIX_DOF, lq->last_pose, POSE_SIX_DOF);
     } else {
-        lq_six_dof(algo + POSE_SIX_DOF, t - T, ts - period);
+        lq_six_dof(algo + POSE_SIX_DOF, t - T, ts - period, app, conf);
     }
-    lq_st_f64(algo + POSE_ALGO_V + 0x00, 0.1 * cos(t));
-    lq_st_f64(algo + POSE_ALGO_V + 0x08, 0.0);
-    lq_st_f64(algo + POSE_ALGO_V + 0x10, -0.1 * sin(t));
-    lq_st_f64(algo + POSE_ALGO_A + 0x00, -0.1 * sin(t));
-    lq_st_f64(algo + POSE_ALGO_A + 0x08, 0.0);
-    lq_st_f64(algo + POSE_ALGO_A + 0x10, -0.1 * cos(t));
-    lq_st_f64(algo + POSE_ALGO_W + 0x00, 0.0);
-    lq_st_f64(algo + POSE_ALGO_W + 0x08, 0.5);
-    lq_st_f64(algo + POSE_ALGO_W + 0x10, 0.0);
+    lq_st_vec3(algo + POSE_ALGO_V, 0.1 * cos(t), 0.0, -0.1 * sin(t), app);
+    lq_st_vec3(algo + POSE_ALGO_A, -0.1 * sin(t), 0.0, -0.1 * cos(t), app);
+    lq_st_vec3(algo + POSE_ALGO_W, 0.0, 0.5, 0.0, app);
     /* angular acceleration (+0x128) stays 0 */
     memcpy(lq->last_pose, algo, POSE_SIX_DOF);
     lq->have_last = true;

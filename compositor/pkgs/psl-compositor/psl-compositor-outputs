@@ -1,0 +1,87 @@
+#!/bin/bash
+# psl-compositor-outputs：合成器起来之后运行一次（sway 配置里的 exec）。
+#   1. 头显是合成器的普通输出（活动的、不是 non-desktop）时给它设链路模式；
+#   2. 需要虚拟桌面时创建 HEADLESS-1：DESKTOP_OUTPUT=headless；或者 auto 且头显没有成为普通输出
+#      （non-desktop，留给 DRM 租约；或者根本没有显示驱动）；或者 hmd 但一个活动的真实输出都没有。合成器一个输出都没有时客户端一建窗口它就会崩，
+#      所以必须先有输出，再放客户端进来；
+#   3. 把 WAYLAND_DISPLAY / SWAYSOCK 交给用户会话并启动 psl-session.target（依赖图形会话的单元从这里开始）。
+# 结果写进 state.env 供 psl-xr-env 和测试读取。
+set -euo pipefail
+OUT=${XDG_RUNTIME_DIR:?}/psl-compositor
+. "$OUT/state.env"
+
+# output_field <输出名> <字段>：从 swaymsg -t get_outputs -r 的 JSON 里取某个输出的顶层标量字段（true/false/数字/字符串）
+output_field() {
+  swaymsg -t get_outputs -r | tr -d '\n' | awk -v want="$1" -v field="$2" '
+    { depth = 0; instr = 0; obj = ""
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == "\"" && substr($0, i - 1, 1) != "\\") instr = !instr
+        if (!instr && (c == "{" || c == "[")) depth++
+        if (depth >= 2) obj = obj c
+        if (!instr && (c == "}" || c == "]")) {
+          depth--
+          if (depth == 1) {            # 一个输出对象结束：去掉嵌套的对象和数组，只留顶层字段
+            flat = ""; d = 0; s = 0
+            for (j = 1; j <= length(obj); j++) {
+              ch = substr(obj, j, 1)
+              if (ch == "\"" && substr(obj, j - 1, 1) != "\\") s = !s
+              if (!s && (ch == "{" || ch == "[")) d++
+              if (d <= 1) flat = flat ch
+              if (!s && (ch == "}" || ch == "]")) d--
+            }
+            if (flat ~ ("\"name\": *\"" want "\"")) {
+              if (match(flat, "\"" field "\": *[^,}]*")) {
+                v = substr(flat, RSTART, RLENGTH); sub("^\"" field "\": *", "", v); gsub("\"", "", v); gsub("[ \t]+$", "", v); print v
+              }
+            }
+            obj = ""
+          }
+        }
+      }
+    }'
+}
+
+hmd_is_output=0
+hmd_mode_set=0          # 0 没设 / 没设上；1 用了模式表里的模式；custom 用了自定义模式
+if [ "$PSL_HMD_CONNECTOR" != none ] && [ "$(output_field "$PSL_HMD_CONNECTOR" active)" = true ] \
+   && [ "$(output_field "$PSL_HMD_CONNECTOR" non_desktop)" != true ]; then
+  hmd_is_output=1
+fi
+if [ "$hmd_is_output" = 1 ]; then
+  # 链路模式：连接器的模式表里有这个分辨率（面板驱动给的时序）就用它，没有就让合成器按 CVT 算一个
+  # 设不上（驱动拒绝这个模式，比如 virtio-gpu 只认它自己的分辨率）不是致命的：会话照样要起来，输出留在原来的模式，
+  # 结果记在 state.env 的 PSL_HMD_MODE_SET 里。"swaymsg --"：不加的话 --custom 会被 swaymsg 自己的选项解析吃掉
+  want="${PSL_HMD_MODE_W}x${PSL_HMD_MODE_H}@${PSL_HMD_MODE_HZ}Hz"
+  if swaymsg -t get_outputs -r | tr -d ' \n' | grep -q "\"width\":$PSL_HMD_MODE_W,\"height\":$PSL_HMD_MODE_H,"; then
+    if swaymsg -- output "$PSL_HMD_CONNECTOR" mode "$want" >/dev/null; then hmd_mode_set=1
+    else echo "psl-compositor-outputs: $PSL_HMD_CONNECTOR 设不上模式 $want，保持原来的模式" >&2; fi
+  else
+    if swaymsg -- output "$PSL_HMD_CONNECTOR" mode --custom "$want" >/dev/null; then hmd_mode_set=custom
+    else echo "psl-compositor-outputs: $PSL_HMD_CONNECTOR 的模式表里没有 ${PSL_HMD_MODE_W}x${PSL_HMD_MODE_H}，自定义模式 $want 也设不上，保持原来的模式" >&2; fi
+  fi
+fi
+want_headless=0
+case "$PSL_DESKTOP_OUTPUT" in
+  headless) want_headless=1 ;;
+  auto) [ "$hmd_is_output" = 1 ] || want_headless=1 ;;
+  hmd)  # 桌面直接画在真实输出上。头显不是输出时（HMD_CONNECTOR=none 接着普通显示器，或者头显留给了租约）
+        # 用别的真实输出；一个活动的输出都没有时才建虚拟桌面（合成器不能一个输出都没有）
+        if [ "$hmd_is_output" != 1 ]; then
+          active=$(swaymsg -t get_outputs -r | grep -c '"active": true' || true)
+          [ "${active:-0}" -gt 0 ] || want_headless=1
+        fi ;;
+esac
+if [ "$want_headless" = 1 ] && [ "$(output_field HEADLESS-1 active)" != true ]; then
+  swaymsg -- create_output >/dev/null
+fi
+swaymsg workspace 1 >/dev/null 2>&1 || true
+{
+  grep -v '^PSL_HMD_IS_OUTPUT=\|^PSL_HEADLESS=\|^PSL_HMD_MODE_SET=' "$OUT/state.env"
+  echo "PSL_HMD_MODE_SET=$hmd_mode_set"
+  echo "PSL_HMD_IS_OUTPUT=$hmd_is_output"
+  echo "PSL_HEADLESS=$want_headless"
+} > "$OUT/state.env.new"
+mv "$OUT/state.env.new" "$OUT/state.env"
+systemctl --user import-environment WAYLAND_DISPLAY SWAYSOCK
+systemctl --user start psl-session.target

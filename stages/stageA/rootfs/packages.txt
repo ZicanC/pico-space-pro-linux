@@ -65,3 +65,19 @@ trace-cmd
 # zram-generator：它生成的 swap 单元绑定 dev-zram0.device，原厂没有 devtmpfs 时 systemd 的设备单元起不来
 #   （见 README §8.8），改用 PSL 自己的 psl-zram.service（直接写 sysfs + mkswap + swapon；zramctl 会等 udev，见 §5.3）
 # scx-scheds：sched_ext 调度器（+312 MiB），等 A5 再评估
+
+# ---- 图形会话（work/compositor/README.md §5.1 的清单；闭包和精确版本在 packages.lock）----
+# sway（wlroots）带进 wayland、libinput、libxkbcommon、pixman、libdrm、mesa、seatd 等。seatd 只是依赖，不启用
+# （没有 VT 的内核上不能用）。mesa + vulkan-swrast 是软件渲染（llvmpipe / lavapipe）：真机的 GPU 驱动确定后可以去掉后者
+sway
+wayland
+libglvnd
+mesa
+vulkan-icd-loader
+vulkan-swrast
+openxr
+foot
+grim
+# 本地包（local-packages.txt）的依赖里上面没有带进来的
+libdrm
+libusb

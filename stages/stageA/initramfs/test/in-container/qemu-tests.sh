@@ -82,7 +82,8 @@ UNITERR='Found ordering cycle|\.(service|socket|target|mount|timer|path|swap|con
 #     而 dm 映射出来的根照常可写；dummy_hcd 提供虚拟 UDC，rootfs 里的 USB 调试 gadget 应自动起来
 run_test T1-super-lp 600 "$BASE" 'androidboot.slot_suffix = "_a"
 psl.rootwait = 30' - disk-super.img disk-fw.img -- \
-  'PSL-BOOTTEST home-dir=psl:700' \
+  'PSL-BOOTTEST home-dir=psl:700' 'PSL-BOOTTEST session: dri=0 compositor=inactive restarts=0 linger=yes user-manager=active seatd=inactive' 'Android 分区只读映射（不挂载）： system odm；super 里没有： system_ext product' \
+  'PSL-BOOTTEST android-map: system_a=ro1,erofs odm_a=ro1,erofs system_ext_a=none product_a=none' \
   'devtmpfs=无，使用mdev' "slot_suffix='_a'" '模块阶段 stage1：成功 6，失败 1，blocklist 跳过 1' \
   'Virtual A/B 状态（misc）：none version=2 source_slot=0' '注意：super 里有 \*-cow 分区（system_a-cow）' 'psl_meta：第 1 次启动，Linux 尝试 1/3' \
   '模块阶段 system_dlkm：成功 5，失败 0，blocklist 跳过 1' '模块阶段 vendor_dlkm：成功 1，失败 0' \
@@ -95,14 +96,14 @@ psl.rootwait = 30' - disk-super.img disk-fw.img -- \
   'PSL-BOOTTEST fw: path=/run/psl/firmware test=psl test firmware modem=psl modem image mac=Intf0MacAddress=00A0C6123456 ini=gEnableTest=1' \
   'PSL-BOOTTEST android-ro: persist=ext4 ro firmware_mnt=vfat ro persist-write=no' \
   'PSL-BOOTTEST units: devices=[0-9]* ttyAMA0-device=[a-z]* getty=active default=multi-user.target thermal=active hw=active dump=active' "$HEALTHY" \
-  'PSL-BOOTTEST state: BLOCKDEV_LOCKED=6\+[0-9]+' 'PSL-BOOTTEST state: META=mounted' 'PSL-BOOTTEST state: FIRMWARE_PATH=/run/psl/firmware' \
+  'PSL-BOOTTEST state: BLOCKDEV_LOCKED=6\+[0-9]+' 'PSL-BOOTTEST state: META=mounted' 'PSL-BOOTTEST state: INITRAMFS_API=1$' 'PSL-BOOTTEST state: FIRMWARE_PATH=/run/psl/firmware' \
   'PSL-BOOTTEST meta=.*ATTEMPTS=0' 'PSL-BOOTTEST meta=.*BOOT_COUNT=1' 'logs=boot-1.log' \
   'PSL-BOOTTEST zram-rerun: rc=0,0,0 devices=1->1 swaps=1 unit=active' 'PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=rw VERITY_NAME= OTHER_ROOT_DEV=/dev/mapper/psl_root1 OTHER_VAR_DEV=/dev/mapper/psl_var1' \
   'PSL-BOOTTEST image=0\.[0-9.]+-[0-9]+ verity= bootok=active' 'PSL-BOOTTEST meta=.*SLOT0_STATE=good' \
   'PSL-BOOTTEST swap=/dev/zram0' 'pstore=enabled' 'journal-dirs=1' 'pacmandb=[1-9][0-9]+ pacman-q=[1-9][0-9]+' \
   'PSL-BOOTTEST gadget=active udc=dummy_udc.0 usb0=usb0 ttyGS0=active' 'PSL-BOOTTEST net: usb0=.*configured.* addr=172.16.42.1/24' 'PSL-BOOTTEST done' -- \
   'PSL-BOOTTEST modules=.*\bdummy\b ' 'PSL-BOOTTEST modules=.*\bact_gact\b' "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "can't create /proc/sys/kernel/hotplug" \
-  'Timed out waiting for device' 'Dependency failed for' "$SHELLERR" "$UNITERR"
+  'Timed out waiting for device' 'Dependency failed for' "$SHELLERR" "$UNITERR" 'psl-compositor.service: (Main process exited|Failed with result)'
 
 # T2：U 盘式磁盘（卷标 pslroot，无分区表），没有 super；cmdline 覆盖候选。根所在的整盘不能被锁
 # 参数值带双引号（内核允许 psl.root="..."）：/proc/cmdline 保留引号，initramfs 必须去掉
@@ -220,11 +221,29 @@ seq_boot() {
   [ "$extra" != - ] && cat /a/$extra >> $W/rd
   if [ "$bcfg" != - ]; then mkbootconfig $W/rd "$bcfg" $W/rd.bc; mv $W/rd.bc $W/rd; cmd="$cmd bootconfig"; fi
   echo "   --- $tag: $cmd"
-  timeout $to "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < /dev/null > /logs/$SEQ.$tag.log 2>&1; rc=$?
+  if [ -n "${SEQ_KILL_RE:-}" ]; then
+    # 断电：串口日志里出现 SEQ_KILL_RE 之后 SEQ_KILL_DELAY 秒，kill -9 QEMU。客户机里还没交给虚拟盘的数据全部丢掉，
+    # 已经交出去的留在盘文件里（工作盘是 cache=unsafe，宿主机没有崩溃）
+    # （QEMU 直接放后台、自己计超时：容器里没有 pkill，隔着 timeout 杀不到 QEMU）
+    local qpid killed=0 t1=$(( $(date +%s) + to ))
+    "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < /dev/null > /logs/$SEQ.$tag.log 2>&1 &
+    qpid=$!
+    while kill -0 $qpid 2>/dev/null; do
+      if grep -qaE -- "$SEQ_KILL_RE" /logs/$SEQ.$tag.log; then sleep "${SEQ_KILL_DELAY:-1}"; kill -0 $qpid 2>/dev/null && kill -KILL $qpid && killed=1; break; fi
+      [ "$(date +%s)" -ge $t1 ] && { kill -KILL $qpid; break; }
+      sleep 0.3
+    done
+    wait $qpid 2>/dev/null; rc=$?
+    if [ $killed = 1 ]; then echo "   $tag：出现「$SEQ_KILL_RE」后 ${SEQ_KILL_DELAY:-1}s 断电（kill -9 QEMU）"; rc=0
+    else echo "   $tag：没等到断电点「$SEQ_KILL_RE」（qemu rc=$rc）"; SEQ_OK=0; fi
+    SEQ_KILL_RE=; SEQ_KILL_DELAY=
+  else
+    timeout $to "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < /dev/null > /logs/$SEQ.$tag.log 2>&1; rc=$?
+  fi
   tr -d '\r' < /logs/$SEQ.$tag.log > $W/l; mv $W/l /logs/$SEQ.$tag.log
   SEQ_N=$((SEQ_N + 1))
   [ $rc = 124 ] && { echo "   $tag：超时（${to}s）"; SEQ_OK=0; }
-  grep -E "^psl-init:|PSL-BOOTTEST (state|slot|image|carry|status|update|install|meta|failed)|FAKE-ANDROID|verity:.*corrupt|Kernel panic" /logs/$SEQ.$tag.log | awk '!seen[$0]++' | sed "s/^/   | $tag | /" | head -80
+  grep -E "^psl-init:|PSL-BOOTTEST (state|slot|image|carry|status|update|install|verify|bootok|activate|rollback|canary|meta|failed)|reboot: Restarting|FAKE-ANDROID|verity:.*corrupt|Kernel panic" /logs/$SEQ.$tag.log | awk '!seen[$0]++' | sed "s/^/   | $tag | /" | head -80
 }
 seq_expect() { local tag=$1 re; shift; for re in "$@"; do grep -qE -- "$re" /logs/$SEQ.$tag.log || { echo "   $tag 缺少: $re"; SEQ_OK=0; }; done; }
 seq_reject() { local tag=$1 re; shift; for re in "$@"; do grep -qE -- "$re" /logs/$SEQ.$tag.log && { echo "   $tag 不应出现: $re"; SEQ_OK=0; }; done; return 0; }
@@ -257,7 +276,8 @@ if seq_begin T18-ab-update; then
     'PSL-BOOTTEST update: psl-update: 签名有效' 'PSL-BOOTTEST update: psl-update: 回读校验' \
     "PSL-BOOTTEST update: psl-update: 完成：槽 1 装好了 $V1_VERSION\+v2，已设为默认槽" 'PSL-BOOTTEST install-vdb rc=0' \
     "PSL-BOOTTEST status: 槽 1：new，未成功的启动 0 次，版本 $V1_VERSION\+v2" 'PSL-BOOTTEST status: 默认槽：1' \
-    "PSL-BOOTTEST meta=.*SLOT0_STATE=good.*SLOT1_STATE=new.*SLOT1_ROOTHASH=$V2_ROOT_HASH.*ACTIVE=1" 'PSL-BOOTTEST done'
+    "PSL-BOOTTEST meta=.*SLOT0_STATE=good.*SLOT1_STATE=new.*SLOT1_ROOTHASH=$V2_ROOT_HASH.*ACTIVE=1" \
+    "PSL-BOOTTEST status: 发布序号：运行中的镜像 $V1_SEQ，防降级下限 $V1_SEQ" 'PSL-BOOTTEST status: initramfs：.*，接口版本 1$' "PSL-BOOTTEST meta=.*MIN_SEQ=$V1_SEQ( |\$)" "PSL-BOOTTEST status: 槽 1：new.*（序号 $((V1_SEQ + 1))）" 'PSL-BOOTTEST done'
   seq_reject b1 "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "$SHELLERR" "$UNITERR" 'verity:.*corrupt'
   seq_boot b2 900 "$BASE psltest=status" "$AB_BC" - rw:ab.img
   seq_expect b2 'psl_meta：第 2 次启动，Linux 尝试 1/3（槽 1，new；默认槽 1' \
@@ -268,7 +288,8 @@ if seq_begin T18-ab-update; then
     "PSL-BOOTTEST image=$V1_VERSION\+v2 verity=V bootok=active" 'PSL-BOOTTEST carry: keep=kept drop=absent var=marker' \
     'PSL-BOOTTEST var-old-marker=present seeded=yes' 'PSL-BOOTTEST etc=overlay var=/dev/mapper/psl_var1,ext4' "$RUNNING" "$HEALTHY" \
     "PSL-BOOTTEST status: 槽 1：good，未成功的启动 0 次，版本 $V1_VERSION\+v2" 'PSL-BOOTTEST status: 槽 0：good' \
-    'PSL-BOOTTEST meta=.*SLOT1_STATE=good' 'PSL-BOOTTEST meta=.*SLOT1_ATTEMPTS=0' 'PSL-BOOTTEST meta=.*ACTIVE=1' 'PSL-BOOTTEST done'
+    'PSL-BOOTTEST meta=.*SLOT1_STATE=good' 'PSL-BOOTTEST meta=.*SLOT1_ATTEMPTS=0' 'PSL-BOOTTEST meta=.*ACTIVE=1' \
+    "PSL-BOOTTEST status: 发布序号：运行中的镜像 $((V1_SEQ + 1))，防降级下限 $((V1_SEQ + 1))" "PSL-BOOTTEST meta=.*MIN_SEQ=$((V1_SEQ + 1))( |\$)" 'PSL-BOOTTEST done'
   seq_reject b2 "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "$SHELLERR" "$UNITERR" 'verity:.*corrupt' '回退：'
   # machine-id 在白名单里：更新前后必须是同一个
   m1=$(sed -n 's/.*PSL-BOOTTEST image=.* mid=\([0-9a-f]\{32\}\)$/\1/p' /logs/$SEQ.b1.log | head -1); m2=$(sed -n 's/.*PSL-BOOTTEST image=.* mid=\([0-9a-f]\{32\}\)$/\1/p' /logs/$SEQ.b2.log | head -1)
@@ -285,8 +306,8 @@ if seq_begin T19-ab-rollback; then
   seq_expect b1 'psl_meta：第 1 次启动，Linux 尝试 1/2（槽 1，new；默认槽 1' '根文件系统：lpx:psl_root1 → /dev/mapper/psl_root1-verity' 'switch_root → lpx:psl_root1' 'Kernel panic'
   seq_boot b2 300 "$C psl.init=/usr/bin/false" "$AB_BC" - rw:ab.img
   seq_expect b2 'psl_meta：第 2 次启动，Linux 尝试 2/2（槽 1，new；默认槽 1' 'switch_root → lpx:psl_root1' 'Kernel panic'
-  seq_boot b3 900 "$C psltest=status" "$AB_BC" - rw:ab.img
-  seq_expect b3 '槽 1（新装的）已连续 2 次没有启动成功（上限 2）：标记为 bad' '回退：默认槽 1 不可启动（bad），这次用槽 0' \
+  seq_boot b3 900 "$C psltest=status,activate-1" "$AB_BC" - rw:ab.img
+  seq_expect b3 'PSL-BOOTTEST activate: .*槽 1 的状态是 bad，不能设为默认槽' 'PSL-BOOTTEST activate-1 rc=1' '槽 1（新装的）已连续 2 次没有启动成功（上限 2）：标记为 bad' '回退：默认槽 1 不可启动（bad），这次用槽 0' \
     'psl_meta：第 3 次启动，Linux 尝试 1/2（槽 0，good；默认槽 1' '根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0-verity' '/var：lpx:psl_var0 → /dev/mapper/psl_var0' \
     'PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=1 ROOT_MODE=ro VERITY_NAME=psl_root0-verity' "$RUNNING" \
     'PSL-BOOTTEST status: 默认槽：0' 'PSL-BOOTTEST status: 槽 1：bad.*上次被跳过的原因 attempts' 'PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次' \
@@ -318,6 +339,124 @@ run_test T21-ab-none-android 300 "$BASE psl.meta=lpx:psl_meta_badhash psl.rootwa
   '槽 0 的 root hash 与 psl_meta 记录的不符（镜像头 [0-9a-f]{64}，记录 0{64}）' '槽 0 的根不可用（root-unusable）' \
   '回到 Android：所有根文件系统候选都不可用' "$CLEAN_HANDOFF" 'FAKE-ANDROID-INIT pid=1 self=/init argv=\[\]$' 'FAKE-ANDROID-INIT newroot_mounted=0 dm=0' -- \
   'Kernel panic' "$SHELLERR" 'blockdev_ro：' 'switch_root →' '改用槽 1'
+
+# T22：更新中途断电（README §11.12）。同一块盘连着四次启动：
+#   b1 写槽 1 写到一半（更新包只喂了前 64 MiB）时断电；b2 再装，这次在准备槽 1 的 var 时断电；
+#   每次断电后都必须：照常从槽 0 启动（psl_var0、psl_meta 的 ext4 日志由 initramfs 的 fsck 回放）、槽 1 是 empty、默认槽没变；
+#   b3 完整地再装一次；b4 从槽 1 启动新系统
+if seq_begin T22-ab-powercut; then
+  ab_disk
+  SEQ_KILL_RE='PSL-BOOTTEST install-stalled'; SEQ_KILL_DELAY=2
+  seq_boot b1 1500 "$BASE psltest=installcut-vdb" "$AB_BC" - rw:ab.img bundle-v2.tar
+  seq_expect b1 'psl_meta：第 1 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0' 'PSL-BOOTTEST update: psl-update: 目标：槽 1' 'PSL-BOOTTEST update: psl-update: 读更新包并写入槽 1'
+  seq_reject b1 '回读校验' 'PSL-BOOTTEST done'
+  SEQ_KILL_RE='PSL-BOOTTEST update: psl-update: 准备槽 1 的 var'; SEQ_KILL_DELAY=0.5
+  seq_boot b2 1500 "$BASE psltest=status,install-vdb" "$AB_BC" - rw:ab.img bundle-v2.tar
+  seq_expect b2 'psl_meta：第 2 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0' '根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0-verity（ro,noatime），dm-verity' \
+    '/var：lpx:psl_var0 → /dev/mapper/psl_var0' "PSL-BOOTTEST image=$V1_VERSION verity=V bootok=active" "$RUNNING" "$HEALTHY" \
+    'PSL-BOOTTEST status: 默认槽：0' 'PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次' 'PSL-BOOTTEST status: 槽 1：empty' 'PSL-BOOTTEST update: psl-update: 回读校验'
+  seq_reject b2 '完成：槽 1' 'PSL-BOOTTEST done' "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "$SHELLERR" "$UNITERR" 'verity:.*corrupt'
+  seq_boot b3 1500 "$BASE psltest=mark,status,install-vdb,status" "$AB_BC" - rw:ab.img bundle-v2.tar
+  seq_expect b3 'psl_meta：第 3 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0' "PSL-BOOTTEST image=$V1_VERSION verity=V bootok=active" "$RUNNING" "$HEALTHY" \
+    'PSL-BOOTTEST status: 槽 1：empty' "PSL-BOOTTEST update: psl-update: 完成：槽 1 装好了 $V1_VERSION\+v2，已设为默认槽" 'PSL-BOOTTEST install-vdb rc=0' \
+    'PSL-BOOTTEST status: 槽 1：new' 'PSL-BOOTTEST status: 默认槽：1' 'PSL-BOOTTEST done'
+  seq_reject b3 "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "$SHELLERR" "$UNITERR" 'verity:.*corrupt'
+  seq_boot b4 900 "$BASE psltest=status" "$AB_BC" - rw:ab.img
+  seq_expect b4 'psl_meta：第 4 次启动，Linux 尝试 1/3（槽 1，new；默认槽 1' '根文件系统：lpx:psl_root1 → /dev/mapper/psl_root1-verity（ro,noatime），dm-verity' \
+    "PSL-BOOTTEST image=$V1_VERSION\+v2 verity=V bootok=active" 'PSL-BOOTTEST carry: keep=kept drop=absent var=marker' "$RUNNING" "$HEALTHY" \
+    'PSL-BOOTTEST status: 槽 1：good' 'PSL-BOOTTEST status: 槽 0：good' 'PSL-BOOTTEST done'
+  seq_reject b4 "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "$SHELLERR" "$UNITERR" 'verity:.*corrupt' '回退：'
+  seq_end
+fi
+
+# T23：防降级。psl_meta 里记的下限（MIN_SEQ=99）比更新包的序号高：拒绝，槽 1 保持 empty、默认槽不变；
+#      同一个包加 --allow-downgrade 可以装。（boot-ok 把 MIN_SEQ 抬到正在运行的镜像的序号，见 T18 的两次启动）
+if seq_begin T23-ab-downgrade; then
+  ab_disk
+  seq_boot b1 1500 "$BASE psl.meta=lpx:psl_meta_minseq psltest=status,install-vdb,status,installdg-vdb,status" "$AB_BC" - rw:ab.img bundle-v2.tar
+  seq_expect b1 "PSL-BOOTTEST status: 发布序号：运行中的镜像 $V1_SEQ，防降级下限 99" "$RUNNING" \
+    "PSL-BOOTTEST update: .*拒绝降级：更新包的发布序号是 $((V1_SEQ + 1))，这台设备已经确认过 99.*槽 1 保持 empty，默认槽没有变" 'PSL-BOOTTEST install-vdb rc=1' \
+    'PSL-BOOTTEST status: 槽 1：empty' \
+    "PSL-BOOTTEST update: psl-update: 警告：更新包的发布序号（$((V1_SEQ + 1))）比设备已确认过的（99）旧，按 --allow-downgrade 继续" \
+    "PSL-BOOTTEST update: psl-update: 完成：槽 1 装好了 $V1_VERSION\+v2" 'PSL-BOOTTEST installdg-vdb rc=0' \
+    "PSL-BOOTTEST status: 槽 1：new.*（序号 $((V1_SEQ + 1))）" 'PSL-BOOTTEST meta=.*MIN_SEQ=99( |$)' 'PSL-BOOTTEST done'
+  seq_reject b1 "$NOFAIL" 'Kernel panic' "$SHELLERR" "$UNITERR"
+  seq_end
+fi
+
+# 两个槽装同一个镜像，然后把槽 0 里 canary 文件中间的一个字节改掉：启动过程不读这个文件，
+# 坏块要等测试点名去读（psltest=canary）或通读（verify）时才被 dm-verity 发现
+ab_canary() { ab_disk; ab_dup_slot; printf '\377' | dd of=$W/ab.img bs=1 seek=$((ROOT0_OFF + CANARY_OFF)) conv=notrunc status=none; }
+
+# T24：运行中才发现损坏时，psl.verity_mode 的三种处理。
+#   b1 eio（默认）：读坏块返回 I/O 错误，状态 V→C；psl-update verify 报告损坏；boot-ok 拒绝登记启动成功
+#   b2 restart：内核立刻重启      b3 panic：内核 panic
+if seq_begin T24-ab-verity-modes; then
+  ab_canary
+  C="$BASE psl.meta=lpx:psl_meta_ab2"
+  seq_boot b1 900 "$C psltest=status,canary,verify,bootok,status" "$AB_BC" - rw:ab.img
+  seq_expect b1 "dm-verity：/dev/mapper/psl_root0 → /dev/mapper/psl_root0-verity（root hash $V1_ROOT_HASH，损坏时 eio）" "$RUNNING" \
+    'PSL-BOOTTEST image=.* verity=V bootok=active' 'PSL-BOOTTEST status: dm-verity：已启用，没有发现损坏' \
+    'PSL-BOOTTEST canary: reading \(verity=V\)' 'verity: .*data block [0-9]+ is corrupted' 'PSL-BOOTTEST canary rc=1 content=differs verity=C' \
+    'PSL-BOOTTEST verify: .*发现损坏的块' 'PSL-BOOTTEST verify rc=1 verity=C' \
+    'PSL-BOOTTEST bootok: .*dm-verity 在槽 0 上发现了损坏的块：不登记启动成功' 'PSL-BOOTTEST bootok rc=1' \
+    'PSL-BOOTTEST status: dm-verity：已启用，发现过损坏的块' 'PSL-BOOTTEST done'
+  seq_reject b1 'Kernel panic' 'reboot: Restarting' "$SHELLERR" "$UNITERR"
+  seq_boot b2 900 "$C psl.verity_mode=restart psltest=canary" "$AB_BC" - rw:ab.img
+  seq_expect b2 '损坏时 restart）' "$RUNNING" 'PSL-BOOTTEST canary: reading \(verity=V\)' 'verity: .*data block [0-9]+ is corrupted' 'reboot: Restarting system'
+  seq_reject b2 'PSL-BOOTTEST canary rc=' 'PSL-BOOTTEST done' 'Kernel panic'
+  seq_boot b3 900 "$C psl.verity_mode=panic psltest=canary" "$AB_BC" - rw:ab.img
+  seq_expect b3 '损坏时 panic）' "$RUNNING" 'PSL-BOOTTEST canary: reading \(verity=V\)' 'verity: .*data block [0-9]+ is corrupted' 'Kernel panic - not syncing: dm-verity device corrupted'
+  seq_reject b3 'PSL-BOOTTEST canary rc=' 'PSL-BOOTTEST done'
+  seq_end
+fi
+
+# T25：psl.verity 的三个取值。
+#   b1 off：镜像带哈希树也不建 dm-verity，根直接挂在分区上；canary 被改了也读得出来（内容不对，没人发现）
+#   b2 auto（默认）+ 镜像不带 verity 头（头那一块被清零）+ psl_meta 没记 root hash：不校验，照常启动
+#   b3 require + 同一个不带头的镜像：槽 0 不可用，同一次启动里改用槽 1（带头，经 dm-verity）
+if seq_begin T25-ab-verity-switch; then
+  ab_canary
+  seq_boot b1 900 "$BASE psl.meta=lpx:psl_meta_ab2 psl.verity=off psltest=status,canary" "$AB_BC" - rw:ab.img
+  seq_expect b1 '根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0（ro,noatime）$' 'PSL-BOOTTEST slot: SLOTTED=1 SLOT=0 ACTIVE=0 ROOT_MODE=ro VERITY_NAME= OTHER_ROOT_DEV=/dev/mapper/psl_root1' \
+    'PSL-BOOTTEST mounts=/ /dev/mapper/psl_root0 erofs ro' 'PSL-BOOTTEST status: dm-verity：没有启用' 'PSL-BOOTTEST canary rc=0 content=differs verity=$' "$RUNNING" 'PSL-BOOTTEST done'
+  seq_reject b1 'psl-init: dm-verity：' 'verity:.*corrupt' "$NOFAIL" 'Kernel panic' "$SHELLERR" "$UNITERR"
+  dd if=/dev/zero of=$W/ab.img bs=1 count=4096 seek=$((ROOT0_OFF + V1_DATA_SIZE)) conv=notrunc status=none
+  seq_boot b2 900 "$BASE psltest=status" "$AB_BC" - rw:ab.img
+  seq_expect b2 '根（/dev/mapper/psl_root0）不带 dm-verity 哈希树：不做完整性校验' '根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0（ro,noatime）$' \
+    'PSL-BOOTTEST status: dm-verity：没有启用' "$RUNNING" 'PSL-BOOTTEST done'
+  seq_reject b2 "$NOFAIL" 'Kernel panic' "$SHELLERR" "$UNITERR"
+  seq_boot b3 900 "$BASE psl.meta=lpx:psl_meta_ab2 psl.verity=require psl.rootwait=2 psltest=status" "$AB_BC" - rw:ab.img
+  seq_expect b3 '根（/dev/mapper/psl_root0）不带可用的 dm-verity 哈希树，但这里要求校验（psl.verity=require）' '槽 0 的根不可用（root-unusable）' '改用槽 1' \
+    '根文件系统：lpx:psl_root1 → /dev/mapper/psl_root1-verity（ro,noatime），dm-verity' 'PSL-BOOTTEST image=.* verity=V bootok=active' "$RUNNING" \
+    'PSL-BOOTTEST status: 默认槽：1' 'PSL-BOOTTEST done'
+  seq_reject b3 "$NOFAIL" 'Kernel panic' "$SHELLERR" "$UNITERR"
+  seq_end
+fi
+
+# T26：psl-update activate / rollback。两个槽都是好的：b1 在槽 0 上 rollback（= activate 另一个槽）→ b2 从槽 1 启动，
+#      再 activate 0 改回来。槽号不对的被拒绝；状态是 bad 的槽不能设为默认槽（T19 的第三次启动）
+if seq_begin T26-ab-activate; then
+  ab_disk; ab_dup_slot
+  C="$BASE psl.meta=lpx:psl_meta_ab2"
+  seq_boot b1 900 "$C psltest=status,activate-9,rollback,status" "$AB_BC" - rw:ab.img
+  seq_expect b1 'psl_meta：第 1 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0' "$RUNNING" 'PSL-BOOTTEST activate: .*槽号只能是 0 或 1' 'PSL-BOOTTEST activate-9 rc=1' \
+    'PSL-BOOTTEST rollback: psl-update: 默认槽：1（good）。重启后生效' 'PSL-BOOTTEST rollback rc=0' 'PSL-BOOTTEST status: 默认槽：1' 'PSL-BOOTTEST meta=.*ACTIVE=1' 'PSL-BOOTTEST done'
+  seq_reject b1 "$NOFAIL" 'Kernel panic' "$SHELLERR" "$UNITERR"
+  seq_boot b2 900 "$C psltest=status,activate-0,status" "$AB_BC" - rw:ab.img
+  seq_expect b2 'psl_meta：第 2 次启动，Linux 尝试 1/3（槽 1，good；默认槽 1' '根文件系统：lpx:psl_root1 → /dev/mapper/psl_root1-verity（ro,noatime），dm-verity' "$RUNNING" \
+    'PSL-BOOTTEST activate: psl-update: 默认槽：0（good）。重启后生效' 'PSL-BOOTTEST activate-0 rc=0' 'PSL-BOOTTEST meta=.*ACTIVE=0' 'PSL-BOOTTEST done'
+  seq_reject b2 "$NOFAIL" 'Kernel panic' "$SHELLERR" "$UNITERR" '回退：'
+  seq_end
+fi
+
+# T27：psl-tool veritymap 的设备级测试（建表、与 veritysetup 的表逐字段比较、通读、坏块 → 状态 C、root hash 不对、拒绝普通文件）。
+#      Docker 的内核没有 DM_VERITY，容器里的 psl-tool 测试跳过了这 6 项；这里在测试内核上、在启动好的系统里跑同一份脚本
+run_test T27-verity-device 900 "$BASE psl.root=label:pslroot psltest=veritytool" - - disk-usb.img -- \
+  'PSL-BOOTTEST vt: PASS: veritymap：建出只读的 dm-verity 设备' 'PSL-BOOTTEST vt: PASS: dm 表与 veritysetup open 建的一致' \
+  'PSL-BOOTTEST vt: PASS: 经 dm-verity 挂载 erofs，通读全部数据块，状态 V' 'PSL-BOOTTEST vt: PASS: 数据块被改：没坏的块照常读，坏块返回 I/O 错误，状态 C' \
+  'PSL-BOOTTEST vt: PASS: root hash 不对' 'PSL-BOOTTEST vt: PASS: veritymap 拒绝普通文件' \
+  'PSL-BOOTTEST vt: == veritymap 设备测试: PASS=6 FAIL=0' "$RUNNING" 'PSL-BOOTTEST done' -- 'PSL-BOOTTEST vt: FAIL' 'Kernel panic' "$SHELLERR"
 
 # D1（诊断，只在点名时运行）：同一个 rootfs 在不同内核变体上看 systemd 的 .device 单元是否正常
 #   KDIR=out/test-kernel-{base,fhandle,devtmpfs} run-tests.sh D1-device-units

@@ -1,0 +1,28 @@
+[orchestrate] cmdline: console=ttyAMA0 panic=-1 psl.root=label:pslroot psl.comptest=nopatch
+[orchestrate   32s] start scenario=nopatch
+[orchestrate   32s] begin nopatch kernel=6.12.58
+[orchestrate   32s] reached boot-session (0s)
+[orchestrate   34s] reached wl-presented-wl-nopatch (1s)
+[orchestrate   38s] shot wl-nopatch
+[orchestrate] screendump wl-nopatch: ok 40919057 bytes
+[orchestrate   39s] reached ack-wl-nopatch (1s)
+[orchestrate   39s] reached wl-exit-wl-nopatch (0s)
+[orchestrate   40s] copro-sim active
+[orchestrate   49s] reached xr-frames-xr-nopatch-bypass (8s)
+[orchestrate   50s] shotwait xr-nopatch-bypass 420
+[orchestrate] shotwait xr-nopatch-bypass: 截了 6 次，画面非黑
+[orchestrate] screendump xr-nopatch-bypass: ok 40919057 bytes
+[orchestrate   83s] reached ack-xr-nopatch-bypass (27s)
+[orchestrate   85s] reached xr-exit-xr-nopatch-bypass (1s)
+[orchestrate   87s] reached monado-stopped-xr-nopatch-bypass (0s)
+[orchestrate   95s] reached session-dpu (5s)
+[orchestrate  100s] reached xr-frames-xr-nopatch-dpu (4s)
+[orchestrate  101s] shotwait xr-nopatch-dpu 420
+[orchestrate] shotwait xr-nopatch-dpu: 截了 4 次，画面非黑
+[orchestrate] screendump xr-nopatch-dpu: ok 27156497 bytes
+[orchestrate  121s] reached ack-xr-nopatch-dpu (18s)
+[orchestrate  122s] reached xr-exit-xr-nopatch-dpu (1s)
+[orchestrate  127s] reached monado-stopped-xr-nopatch-dpu (0s)
+[orchestrate  129s] end nopatch
+[orchestrate  129s] exit rc=0
+[orchestrate] QEMU 退出码 0，用时 167s，结果 正常

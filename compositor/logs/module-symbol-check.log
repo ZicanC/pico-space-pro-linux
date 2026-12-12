@@ -1,0 +1,15 @@
+DRM_VIRTIO_GPU (virtio-gpu)  需要导入 216 个符号，原厂导出表里没有的 2 个：virtio_dma_buf_attach virtio_dma_buf_export 
+VIRTIO_INPUT                 需要导入  25 个符号，原厂导出表里没有的 0 个
+VIRTIO_DMA_SHARED_BUFFER     需要导入   1 个符号，原厂导出表里没有的 0 个
+NET_9P_VIRTIO                需要导入  46 个符号，原厂导出表里没有的 1 个：p9_release_pages 
+9P_FS                        需要导入 162 个符号，原厂导出表里没有的 43 个：always_delete_dentry filemap_fdatawrite_wbc netfs_clear_inode_writeback p9_client_attach p9_client_begin_disconnect p9_client_clunk p9_client_create p9_client_create_dotl p9_client_destroy p9_client_disconnect p9_client_fcreate p9_client_fsync p9_client_getattr_dotl p9_client_getlock_dotl p9_client_link p9_client_lock_dotl p9_client_mkdir_dotl p9_client_mknod_dotl p9_client_open p9_client_read p9_client_readdir p9_client_readlink p9_client_remove p9_client_rename p9_client_renameat p9_client_setattr p9_client_stat p9_client_statfs p9_client_symlink p9_client_unlinkat p9_client_walk p9_client_write p9_client_wstat p9_client_xattrcreate p9_client_xattrwalk p9_is_proto_dotl p9_is_proto_dotu p9_show_client_options p9dirent_read p9stat_free p9stat_read simple_nosetlease xattr_full_name 
+USB_DUMMY_HCD                需要导入  60 个符号，原厂导出表里没有的 0 个
+受保护（未签名模块不能导入）的导出符号：107 个
+drivers/gpu/drm/virtio/*.o: 用到受保护符号 0 个 
+drivers/virtio/virtio_input.o: 用到受保护符号 0 个 
+drivers/virtio/virtio_dma_buf.o: 用到受保护符号 0 个 
+net/9p/trans_virtio.o: 用到受保护符号 0 个 
+#name	crc	gpl_only	namespace	owner	unsigned_may_import	owner_signed	unsigned_may_export	found_in
+__SCK__tp_func_adreno_drawctxt_sleep	0xcd11e499	0		msm_kgsl	1	0	1	vendor_dlkm
+__SCK__tp_func_android_vh_generic_check_preempt_wakeup_fair	0xcd11e499	1		byted_gki	1	0	1	vendor_boot
+4

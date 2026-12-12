@@ -1,0 +1,13 @@
+#!/bin/bash
+# psl-comptest.service 的入口：挂 9p 共享（mount_tag=pslshare），运行宿主提供的 guest/run.sh，然后关机。
+set -u
+mkdir -p /run/psl-comptest
+if ! mount -t 9p -o trans=virtio,version=9p2000.L,msize=262144 pslshare /run/psl-comptest; then
+  echo "PSL-COMPTEST fatal: cannot mount the 9p share"; systemctl poweroff --no-block; exit 1
+fi
+scenario=$(sed -n 's/.*\bpsl\.comptest=\([^ ]*\).*/\1/p' /proc/cmdline)
+echo "PSL-COMPTEST start scenario=$scenario"
+bash /run/psl-comptest/guest/run.sh "$scenario"
+echo "PSL-COMPTEST exit rc=$?"
+sync
+systemctl poweroff --no-block

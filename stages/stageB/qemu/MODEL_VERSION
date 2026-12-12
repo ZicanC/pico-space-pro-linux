@@ -1,12 +1,12 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=b6-int-2026-12-11T19:23:54Z
+build_id=b10-2026-12-11T21:57:30Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=9b980a506f951939cff38c8bef4f1d03212792acf6416c76adaf402daadcbb83
+overlay_tree_sha256=38e06538825e0a1df503e1fd30e39739debc137bae4890361ee8ec3129cd016a
 overlay_files=40
 patches_tree_sha256=7648281989555d6e3456d186675d98fe49a089b185a28f92a687cb887bac0d9c
-qemu_binary_sha256=831d5d9dd9da233354f3a146fcaff704e8c4a1beaf2c8442cad42b40e7f34ee5
-qemu_binary_built=2026-12-11T19:23:54Z
+qemu_binary_sha256=3a0b83accf6f9fc0d5d97fb3811e65b1d170945f83a0a0885cfdef19129e375f
+qemu_binary_built=2026-12-11T21:57:30Z
 qemu_volume=psl-stageb-qemu
 reference=docs/p3-reference.md, out/p3/a/
-previous=overlay 9b980a50 / binary d8e9f103 (b6); changes: none in the overlay (the device model is unchanged). qemu/patches/0003-icount-no-warp-while-a-vcpu-slice-is-unaccounted.patch: the virtual clock is no longer warped while a vCPU execution slice is unaccounted - the only host-timing-dependent input to QEMU_CLOCK_VIRTUAL under '-icount shift=0,sleep=off' (docs/b6-integration.md section 6)
+previous=overlay 9b980a50 / binary 831d5d9d (b6-int); changes: vivian-lq.c / vivian-ep.{c,h} - two new pose producer properties, pose-confidence (uint8, default 3) and pose-basis (raw default | app); both defaults keep the frozen behaviour byte-identical (docs/b10-devtools-qemu.md)

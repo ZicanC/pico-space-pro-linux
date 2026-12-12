@@ -1,0 +1,3 @@
+# 构建时的 WORK 输入（base/DESIGN.md §4.5）：stageA 构建好的 initramfs。
+# ? + require=：产物不在或不全（公开检出、stageA 还没构建）时这个包跳过。
+?stageA/out/initramfs only=SHA256SUMS,build-info.txt,psl-initramfs.cpio.lz4,psl-tool require=SHA256SUMS,build-info.txt,psl-initramfs.cpio.lz4,psl-tool

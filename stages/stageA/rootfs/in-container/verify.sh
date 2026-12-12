@@ -156,7 +156,7 @@ VROOT=$(sed -n 's/^verity_root_hash=//p' /out/build-info.txt); ED=$(sed -n 's/.*
 mkdir -p $M/run/e; mount --bind /out $M/run/e
 chk "槽镜像：veritysetup verify 通过（root hash 来自 build-info.txt），头里的 root hash 相同" C /bin/bash -c "veritysetup verify --hash-offset=$((ED + 4096)) /run/e/psl-rootfs-aarch64.erofs /run/e/psl-rootfs-aarch64.erofs $VROOT && [ \"\$(dd if=/run/e/psl-rootfs-aarch64.erofs bs=4096 skip=$((ED / 4096)) count=1 status=none | tr -d '\\0' | sed -n 's/^root_hash=//p')\" = $VROOT ] && [ ${#VROOT} = 64 ]"
 umount $M/run/e
-chk "镜像身份 /usr/lib/psl/image-info（版本、COMPAT），与 build-info.txt 一致" C /bin/bash -c ". /usr/lib/psl/image-info && [ \"\$COMPAT\" = '$ROOTFS_COMPAT' ] && grep -q \"^image_version=\$IMAGE_VERSION compat=\$COMPAT\$\" /dev/stdin" < /out/build-info.txt
+chk "镜像身份 /usr/lib/psl/image-info（版本、COMPAT、发布序号），与 build-info.txt 一致" C /bin/bash -c ". /usr/lib/psl/image-info && [ \"\$COMPAT\" = '$ROOTFS_COMPAT' ] && [ \"\$IMAGE_SEQ\" = '$ROOTFS_SEQ' ] && grep -q \"^image_version=\$IMAGE_VERSION compat=\$COMPAT\$\" /dev/stdin" < /out/build-info.txt
 chk "更新工具就位（psl-update、mkverity、mkupdate、bootstate setm、keep 白名单），psl-boot-success 调用 psl-update boot-ok" C /bin/bash -c 'test -x /usr/bin/psl-update -a -x /usr/lib/psl/mkverity -a -x /usr/lib/psl/mkupdate -a -s /usr/lib/psl/update-keep.conf && grep -q setm /usr/lib/psl/bootstate && /tmp/ucat psl-boot-success.service | grep -q "^ExecStart=/usr/bin/psl-update boot-ok" && command -v veritysetup openssl rsync dmsetup >/dev/null'
 # psl-update install 的全流程，在容器里跑：两个 loop 设备当作另一个槽的 psl_root1 / psl_var1，tmpfs 当作 psl_meta
 cat > $M/tmp/updtest <<'Z'
@@ -167,11 +167,15 @@ cp /usr/lib/psl/image-info tree/usr/lib/psl/; echo "from new image" > tree/var/l
 mkfs.erofs --quiet -T0 new.img tree && /usr/lib/psl/mkverity new.img --salt 0a0b > new.info || fail mkverity
 openssl genpkey -algorithm ed25519 -out key.pem 2>/dev/null && openssl pkey -in key.pem -pubout -out pub.pem || fail genpkey
 openssl genpkey -algorithm ed25519 -out other.pem 2>/dev/null
-COMPAT=$(sed -n 's/^COMPAT=//p' /usr/lib/psl/image-info)
-/usr/lib/psl/mkupdate new.img signed.tar --version 9.9.9-test --compat "$COMPAT" --key key.pem > /dev/null || fail mkupdate
-/usr/lib/psl/mkupdate new.img unsigned.tar --version 9.9.9-test --compat "$COMPAT" > /dev/null
-/usr/lib/psl/mkupdate new.img wrongkey.tar --version 9.9.9-test --compat "$COMPAT" --key other.pem > /dev/null
-/usr/lib/psl/mkupdate new.img compat.tar --version 9.9.9-test --compat some-other-device --key key.pem > /dev/null
+COMPAT=$(sed -n 's/^COMPAT=//p' /usr/lib/psl/image-info); SEQ=$(sed -n 's/^IMAGE_SEQ=//p' /usr/lib/psl/image-info)
+[ "$SEQ" -ge 1 ] || fail "image-info 里没有 IMAGE_SEQ（或小于 1）"
+/usr/lib/psl/mkupdate new.img signed.tar --version 9.9.9-test --seq $SEQ --compat "$COMPAT" --key key.pem > /dev/null || fail mkupdate
+/usr/lib/psl/mkupdate new.img unsigned.tar --version 9.9.9-test --seq $SEQ --compat "$COMPAT" > /dev/null
+/usr/lib/psl/mkupdate new.img wrongkey.tar --version 9.9.9-test --seq $SEQ --compat "$COMPAT" --key other.pem > /dev/null
+/usr/lib/psl/mkupdate new.img older.tar --version 9.9.8-old --seq $((SEQ - 1)) --compat "$COMPAT" --key key.pem > /dev/null
+/usr/lib/psl/mkupdate new.img newer.tar --version 9.9.10-new --seq $((SEQ + 5)) --compat "$COMPAT" --key key.pem > /dev/null
+/usr/lib/psl/mkupdate new.img needapi.tar --version 9.9.9-test --seq $SEQ --min-initramfs 7 --compat "$COMPAT" --key key.pem > /dev/null
+/usr/lib/psl/mkupdate new.img compat.tar --version 9.9.9-test --seq $SEQ --compat some-other-device --key key.pem > /dev/null
 [ "$(tar -tf signed.tar | tr '\n' ' ')" = "manifest manifest.sig rootfs.img " ] || fail "成员顺序：$(tar -tf signed.tar | tr '\n' ' ')"
 # 篡改：签名之后改 manifest（版本号）；以及镜像被改（manifest 没变，回读的 SHA-256 对不上）
 mkdir x; tar -C x -xf signed.tar; sed -i 's/^VERSION=.*/VERSION=6.6.6-evil/' x/manifest; tar -C x -cf tampered.tar manifest manifest.sig rootfs.img
@@ -180,7 +184,7 @@ truncate -s 32M root1.img var1.img
 LR=$(losetup -f --show root1.img) && LV=$(losetup -f --show var1.img) || fail losetup
 trap 'umount /run/psl/meta 2>/dev/null; losetup -d $LR $LV 2>/dev/null' EXIT
 mkdir -p /run/psl/meta; mount -t tmpfs t /run/psl/meta; : > /run/psl/meta/bootstate
-printf 'SLOTTED=1\nSLOT=0\nACTIVE=0\nROOT_MODE=ro\nROOT_DEV=/dev/mapper/psl_root0-verity\nVERITY_NAME=\nOTHER_SLOT=1\nOTHER_ROOT_DEV=%s\nOTHER_VAR_DEV=%s\n' $LR $LV > /run/psl/state
+printf 'SLOTTED=1\nSLOT=0\nACTIVE=0\nROOT_MODE=ro\nROOT_DEV=/dev/mapper/psl_root0-verity\nVERITY_NAME=\nOTHER_SLOT=1\nOTHER_ROOT_DEV=%s\nOTHER_VAR_DEV=%s\nINITRAMFS_API=1\n' $LR $LV > /run/psl/state
 B=/usr/lib/psl/bootstate
 # /etc 的 overlay 上层和 /var 里的内容（容器里没有真的 overlay，直接放文件）
 U=/var/lib/overlays/etc/upper; mkdir -p $U/ssh $U/psl/update-keys /var/lib/mydata /var/cache/junk
@@ -204,6 +208,7 @@ exp_fail "未签名" "没有签名，而这台设备装了更新公钥" unsigned
 exp_fail "别人的密钥签的" "签名校验失败" wrongkey.tar
 exp_fail "签名后改过 manifest" "签名校验失败" tampered.tar
 exp_fail "别的设备的包" "更新包是给 some-other-device 的" compat.tar
+exp_fail "要求更新的 initramfs" "要求 initramfs 接口版本 7，这台设备的 initramfs 是 1" needapi.tar
 exp_fail "镜像被改" "回读的 SHA-256 与 manifest 不符" badimg.tar
 exp_fail "不是更新包" "没有 rootfs.img" /usr/lib/psl/image-info
 losetup -d $LR; rm -f root1.img; truncate -s 8192 root1.img; LR2=$(losetup -f --show root1.img); sed -i "s#^OTHER_ROOT_DEV=.*#OTHER_ROOT_DEV=$LR2#" /run/psl/state
@@ -222,6 +227,18 @@ NU=m/lib/overlays/etc/upper
 umount m
 # —— boot-ok：回退过来的启动（默认槽是 1，这次跑的是 0）→ 默认槽改回 0
 out=$(psl-update boot-ok 2>&1) && [ "$($B get ACTIVE)" = 0 ] && [ "$($B get SLOT0_STATE)" = good ] && [ "$($B get SLOT0_ATTEMPTS)" = 0 ] || fail "boot-ok：$out $(tr '\n' ' ' < /run/psl/meta/bootstate)"
+# —— 防降级：序号比正在运行的镜像小的包被拒绝；--allow-downgrade 可以强制；SEQ 被改成非数字的（没签名的环境里）也拒绝
+exp_fail "旧包（序号 $((SEQ - 1))）" "拒绝降级：更新包的发布序号是 $((SEQ - 1))，这台设备已经确认过 $SEQ" older.tar
+out=$(psl-update install --no-activate --allow-downgrade older.tar 2>&1) || fail "--allow-downgrade：$out"
+echo "$out" | grep -q "按 --allow-downgrade 继续" && [ "$($B get SLOT1_SEQ)" = $((SEQ - 1)) ] && [ "$($B get SLOT1_VERSION)" = 9.9.8-old ] || fail "--allow-downgrade 之后：$out"
+# boot-ok 把下限抬到正在运行的镜像的序号；psl_meta 里记的下限更高时（装过更新的版本又回退了）以它为准
+[ "$($B get MIN_SEQ)" = "$SEQ" ] || fail "boot-ok 没有记下 MIN_SEQ：$(tr '\n' ' ' < /run/psl/meta/bootstate)"
+$B setm MIN_SEQ=$((SEQ + 3))
+exp_fail "序号等于运行中的镜像、但低于 psl_meta 的下限" "这台设备已经确认过 $((SEQ + 3))" signed.tar
+out=$(psl-update install --no-activate newer.tar 2>&1) && [ "$($B get SLOT1_SEQ)" = $((SEQ + 5)) ] || fail "序号更高的包：$out"
+psl-update boot-ok > /dev/null 2>&1; [ "$($B get MIN_SEQ)" = $((SEQ + 3)) ] || fail "boot-ok 不应降低 MIN_SEQ：$($B get MIN_SEQ)"
+psl-update status 2>&1 | grep -q "发布序号：运行中的镜像 $SEQ，防降级下限 $((SEQ + 3))" || fail "status 没有显示防降级下限"
+$B setm MIN_SEQ=
 # —— ETC_KEEP=all：/etc 的改动全部带过去
 echo "ETC_KEEP=all" > /etc/psl/update.conf
 psl-update install signed.tar > /dev/null 2>&1 || fail "ETC_KEEP=all 安装"
@@ -235,8 +252,17 @@ rm -rf /etc/psl/update-keys/test.pem /etc/psl/update.conf $U /var/lib/mydata /va
 echo "updtest: 全部通过"
 Z
 chmod 755 $M/tmp/updtest
-chk "psl-update 全流程（容器里用 loop 设备当另一个槽）：签名/篡改/兼容性/大小检查，流式安装，回读校验，var 与 /etc 白名单，boot-ok，ETC_KEEP=all" C /tmp/updtest
+chk "psl-update 全流程（容器里用 loop 设备当另一个槽）：签名/篡改/兼容性/大小检查，流式安装，回读校验，var 与 /etc 白名单，boot-ok，防降级，ETC_KEEP=all" C /tmp/updtest
 
+echo "== A3 / 图形会话：仓库包和预装的本地包"
+chk "图形会话的仓库包都在（sway、wayland、libglvnd、mesa、vulkan-icd-loader、vulkan-swrast、openxr、foot、grim）" C pacman -Q sway wayland libglvnd mesa vulkan-icd-loader vulkan-swrast openxr foot grim
+chk "本地包已安装，版本与 local-packages.txt 里的文件一致（android-headers、libhybris、psl-hybris、monado-pico、psl-compositor）" C /bin/bash -c 'while read -r n s p; do case "$n" in ""|"#"*) continue;; esac; f=${p##*/}; v=$(pacman -Q "$n" | cut -d" " -f2) || exit 1; case "$f" in "$n-$v-"*) ;; *) echo "$n: 装的是 $v，清单是 $f"; exit 1;; esac; done < /dev/stdin' < /src/local-packages.txt
+chk "本地包的文件都在（pacman -Qk），全部包的依赖都满足（pacman -Dk）" C /bin/bash -c 'pacman -Qk android-headers libhybris psl-hybris monado-pico psl-compositor >/dev/null && pacman -Dk'
+chk "libhybris 和垫片能被动态链接器解析（EGL 封装依赖 wayland、libglvnd）" C /bin/bash -c 'for f in /usr/lib/libhybris-common.so.1 /usr/lib/libpsl-bionic-compat.so /usr/bin/monado-service /usr/bin/sway; do ldd $f | grep -q "not found" && { echo "$f:"; ldd $f | grep "not found"; exit 1; }; done; test -x /usr/bin/hybris-run -a -x /usr/bin/psl-android-mount -a -x /usr/bin/psl-android-container'
+chk "seatd 只是依赖，没有启用；合成器单元随 multi-user 启动；psl 用户 linger；OpenXR 运行时指向 Monado" C /bin/bash -c '! systemctl is-enabled seatd.service 2>/dev/null | grep -qx enabled && test -L /usr/lib/systemd/system/multi-user.target.wants/psl-compositor.service -a -e /var/lib/systemd/linger/psl -a -e /usr/lib/tmpfiles.d/psl-compositor.conf && grep -q monado /etc/xdg/openxr/1/active_runtime.json'
+chk "默认用户 psl 是 UID 1000，在 wheel 和 video 组里（video：没有 ACL 的 /dev 上合成器靠组权限打开 DRM 设备）" C /bin/bash -c '[ "$(id -u psl)" = 1000 ] && id -nG psl | tr " " "\n" | grep -qx wheel && id -nG psl | tr " " "\n" | grep -qx video && [ -d /home/psl ]'
+chk "合成器的两个单元（psl-compositor 包自带）都有“有 DRM 设备才启动”的条件，排在 psl-devnodes 之后；stageA 没有再叠 drop-in" C /bin/bash -c 'for u in psl-compositor psl-compositor-vt; do f=/usr/lib/systemd/system/$u.service; grep -q "^ConditionPathExistsGlob=/sys/class/drm/card" $f && grep -q "^After=.*psl-devnodes.service" $f && [ ! -e $f.d ] || exit 1; done'
+chk "Android 容器和挂载单元装了但没有启用（没有原厂分区时不该自启动）" C /bin/bash -c 'for u in psl-android-mount psl-android-container; do systemctl cat $u.service >/dev/null || exit 1; [ "$(systemctl is-enabled $u.service 2>/dev/null)" != enabled ] || exit 1; done'
 echo "== 只读根变体（erofs）"
 E=/out/psl-rootfs-aarch64.erofs
 (cd /out && grep psl-rootfs-aarch64.erofs SHA256SUMS | sha256sum -c --quiet -) && ok "erofs SHA256SUMS 校验" || bad "erofs SHA256SUMS 校验"

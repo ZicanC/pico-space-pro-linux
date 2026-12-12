@@ -1,0 +1,17 @@
+PASS                                        0s  logs/static-checks.log
+PASS  检查器自测（像素检查能判错）    1s  logs/checker-selftest.log
+PASS  测试内核（virtio-gpu）          0s  logs/kernel-build.log
+PASS  软件包（monado-pico 等 3 个）    0s  logs/pkg-build.log
+PASS  rootfs（stageA + 图形会话）    56s  logs/rootfs-build.log
+PASS  QEMU：window（窗口模式）     205s  logs/run-qemu-window.log
+PASS  QEMU：lease（DRM 租约）        182s  logs/run-qemu-lease.log
+PASS  QEMU：nodisplay（没有显示设备）  144s  logs/run-qemu-nodisplay.log
+PASS  QEMU：nopatch（内核不带头显补丁）  169s  logs/run-qemu-nopatch.log
+---
+RESULT window PASS pass=88 fail=0
+RESULT lease PASS pass=81 fail=0
+RESULT nodisplay PASS pass=20 fail=0
+RESULT nopatch PASS pass=75 fail=0
+RESULT checker-selftest PASS pass=8 fail=0
+用时 757 秒；磁盘：1.3G（compositor/）
+总结：PASS（全部 9 步通过）

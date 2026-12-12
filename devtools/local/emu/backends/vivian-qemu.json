@@ -1,27 +1,121 @@
 {
   "name": "vivian-qemu",
-  "available": false,
+  "available": true,
   "local_only": true,
-  "description": "占位（只在本地），留给 stageb-qemu 会话：QEMU 里的 Vivian PCIe 设备模型 + 客体内核驱动（copro_literpc / copro_litequeue），出现真正的 /dev/literpc*、/dev/lq（与真机相同，不用 LD_PRELOAD 垫片）。现在 available=false，psl emu start 会拒绝使用。",
+  "description": "（只在本地）QEMU 里的 Vivian PCIe 设备模型 + 客体内核驱动：客体里出现真正的 /dev/literpc*、/dev/lq、/dev/copro_*（与真机相同，不用 LD_PRELOAD 垫片），Monado 走 device 数据源。QEMU 镜像、内核和模块树由 stageb-qemu 导出（docs/b10-*.md）。",
   "guest_marker": "vivian-qemu",
-  "qemu_image": null,
-  "qemu_binary": null,
-  "qemu_args": [],
-  "kernel": null,
-  "kernel_modules": null,
+  "qemu_image": "psl-emu-vivian-qemu:1",
+  "qemu_binary": "/opt/vivian-qemu/bin/qemu-system-aarch64",
+  "qemu_machine": null,
+  "qemu_accel": null,
+  "qemu_args": [
+    "-device",
+    "vivian-ep,pose-producer=on,slam-rate-hz=100,sensor-run=timer,pose-confidence=1,pose-basis=app,transcript={state}/vivian.transcript",
+    "-device",
+    "virtio-gpu-pci,xres=3552,yres=3840",
+    "-device",
+    "virtio-keyboard-pci"
+  ],
+  "kernel": "stageb-qemu/out/export/emu/Image",
+  "kernel_modules": "stageb-qemu/out/export/emu/lib/modules/6.12.58-stageb-emu",
   "vendor_modules": [],
   "initrd_extra": [],
-  "cmdline_extra": [],
-  "guest_packages": ["psl-emu-guest", "psl-emu-copro"],
-  "guest_units": [],
-  "guest_user_units": [],
+  "cmdline_extra": [
+    "cma=64M"
+  ],
+  "guest_packages": [
+    "psl-emu-guest",
+    "psl-emu-copro",
+    "psl-emu-vivian"
+  ],
+  "guest_units": [
+    "psl-copro-vivian.service"
+  ],
+  "guest_user_units": [
+    "monado.socket"
+  ],
   "monado_env": {
     "PICO_SWAN_SOURCE": "device",
-    "XRT_COMPOSITOR_NULL": "1"
+    "XRT_NO_STDIN": "1"
   },
-  "selftest": {},
+  "selftest": {
+    "system_name_regex": "\\((?:[^(),]+, )?device\\)",
+    "logs": [
+      {
+        "args": [
+          "--user-unit",
+          "monado.service"
+        ],
+        "regex": "Using builder pico_swan"
+      },
+      {
+        "args": [
+          "-u",
+          "psl-copro-vivian.service"
+        ],
+        "regex": "modules loaded"
+      }
+    ],
+    "copro_probe": {
+      "args": [
+        "lookup",
+        "brpc_tracking_svr"
+      ],
+      "regex": "0x[0-9a-fA-F]+"
+    },
+    "mean_y_range": [
+      1.3,
+      1.9
+    ],
+    "display": {
+      "client": [
+        "psl-xr-bars"
+      ],
+      "test_package": "compositor/out/repo/psl-compositor-tests.current",
+      "size": [
+        3552,
+        3840
+      ],
+      "viewports": [
+        {
+          "rect": [
+            0,
+            0,
+            1776,
+            3840
+          ],
+          "colors": [
+            "ff0000",
+            "00ff00",
+            "0000ff",
+            "ffff00"
+          ]
+        },
+        {
+          "rect": [
+            1776,
+            0,
+            1776,
+            3840
+          ],
+          "colors": [
+            "00ffff",
+            "ff00ff",
+            "ffffff",
+            "ff8000"
+          ]
+        }
+      ]
+    }
+  },
   "notes": [
-    "接入时：qemu_image 换成带 Vivian 设备模型的 QEMU 镜像（需要 bash、socat 和 qemu_binary），qemu_args 加 -device <vivian 设备模型>；驱动模块放进 initrd_extra 的 ramdisk 或 vendor_modules；改 available 为 true。",
+    "qemu_image 不是 psl 构建的：stageb-qemu/docker/build-emu-qemu.sh。它的 QEMU 比阶段 B 冻结的参考构建多开了 slirp、virtfs、vnc，二进制哈希不同。",
+    "qemu_args：-device vivian-ep 不写 bus/addr，让 QEMU 选空槽。pose-confidence=1：驱动只把 1 当作位置有效。pose-basis=app：模型按应用侧的坐标基给位姿（站立高度约 1.6 m）。",
+    "cmdline_extra 的 cma=64M 是必需的（LiteQueue 的 AP 实例要 16 MiB 的 CMA）。",
+    "-device virtio-gpu-pci,xres=3552,yres=3840：给客体一块显卡，首选模式是头显 bypass 链路的分辨率（/dev/dri/card0），图形会话（psl-compositor）和 Monado 的主合成器才起得来；画面用 psl emu 的 HMP screendump 取。",
+    "-device virtio-keyboard-pci：合成器的输入后端在一个输入设备都没有时启动失败，给它一个键盘。",
+    "qemu_machine / qemu_accel：null = virt / tcg,thread=multi。要 GICv3 时写 virt,gic-version=3。",
+    "客体包 psl-emu-vivian（local/pkgs/psl-emu-vivian）：模块树 + psl-copro-vivian.service；加载顺序读导出的 modules.list。",
     "字段说明见 emu/backends/README.md。"
   ]
 }

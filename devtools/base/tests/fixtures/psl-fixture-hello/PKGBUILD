@@ -1,0 +1,30 @@
+# psl-fixture-hello：测试夹具（arch=any 的脚本包）。只用来验证 psl repo 的引擎，不进基础镜像。
+#   - 声明了一个 WORK 输入（psl-inputs：stageA/rootfs/packages.txt），打进包里：输入变了输入哈希就变
+#   - 有 pkgver()：演示配方怎样遵守 PSL_FIXED_PKGVER（基础仓库里版本由 versions.lock 决定）
+#   - 装一个头文件，给 psl-fixture-chello 在构建时使用（证明构建容器能从本仓库装依赖）
+pkgname=psl-fixture-hello
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='PSL repository engine test fixture: script package'
+arch=('any')
+license=('MIT')
+depends=('bash')
+source=('psl-fixture-hello' 'psl-fixture.h')
+sha256sums=('SKIP' 'SKIP')
+
+pkgver() {
+  if [ -n "${PSL_FIXED_PKGVER:-}" ]; then printf '%s' "$PSL_FIXED_PKGVER"; return; fi
+  printf '1.0.0.r%s' "$(date -u +%Y%m%d.%H%M%S)"
+}
+
+check() {
+  bash -n psl-fixture-hello
+  [ "$(bash psl-fixture-hello)" = "hello from psl-fixture" ]
+  [ -f "$PSL_WORK/stageA/rootfs/packages.txt" ]
+}
+
+package() {
+  install -Dm755 psl-fixture-hello "$pkgdir/usr/bin/psl-fixture-hello"
+  install -Dm644 psl-fixture.h "$pkgdir/usr/include/psl-fixture.h"
+  install -Dm644 "$PSL_WORK/stageA/rootfs/packages.txt" "$pkgdir/usr/share/psl-fixture/packages.txt"
+}

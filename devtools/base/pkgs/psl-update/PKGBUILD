@@ -1,0 +1,40 @@
+# psl-update：PSL 的 A/B 系统更新（base/DESIGN.md §3）。
+#   - /usr/bin/psl-update（status / install / activate / rollback / verify / boot-ok）
+#   - /usr/lib/psl/mkverity、mkupdate（生成槽镜像和更新包）、update-keep.conf（更新时保留的 /etc 路径）
+#   - psl-boot-success.service（启动成功后登记）
+# 内容：构建时从 $PSL_WORK/stageA/rootfs/overlay（只读输入的规范化副本）按 overlay.files 复制；这里不存副本。
+# 槽状态的读写（/usr/lib/psl/bootstate）在 psl-system 里：psl-next-boot 也用它。
+# check()：清单与 overlay 相符；脚本语法；引用的 PSL 路径都在这个包里或在 _refs_ok 里（来自 psl-system / 镜像构建）。
+# 构建：psl repo build psl-update
+pkgname=psl-update
+pkgver=0.4.0
+pkgrel=1
+pkgdesc='PICO Space Linux A/B system update: psl-update, mkverity, mkupdate and the boot-success unit'
+arch=('any')
+license=('GPL-2.0-only')
+depends=('psl-system' 'bash' 'erofs-utils' 'cryptsetup' 'device-mapper' 'openssl' 'rsync' 'tar' 'e2fsprogs' 'util-linux')
+
+# 清单外允许引用的路径：bootstate 和 README 在 psl-system（depends）里；image-info 由镜像构建步骤生成；
+# update.conf 是可选的本机配置
+_refs_ok=(usr/lib/psl/bootstate usr/lib/psl/README usr/lib/psl/image-info usr/lib/psl/update.conf)
+
+_psl_overlay() {
+  if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/stageA/rootfs/overlay" ]; then
+    echo "需要 PSL_WORK/stageA/rootfs/overlay：用 psl repo build 构建" >&2
+    return 1
+  fi
+  # shellcheck disable=SC1091
+  source "$startdir/overlay-install.sh"
+  _ov=$PSL_WORK/stageA/rootfs/overlay
+}
+
+check() {
+  _psl_overlay
+  psl_overlay_check "$startdir/overlay.files" "$_ov"
+  psl_overlay_check_scripts "$startdir/overlay.files" "$_ov" "${_refs_ok[@]}"
+}
+
+package() {
+  _psl_overlay
+  psl_overlay_install "$startdir/overlay.files" "$_ov" "$pkgdir" usr/share/psl-update/divert
+}

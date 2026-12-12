@@ -1,0 +1,6 @@
+# Additional tristate options that may stay =m in the emu variant (kernel/modules.keep applies
+# as well). Everything else that is =m is switched off by prune_modules, which is why the base
+# variant has no zram at all. One Kconfig symbol per line, without the CONFIG_ prefix.
+ZRAM
+ZSMALLOC
+LZ4_COMPRESS

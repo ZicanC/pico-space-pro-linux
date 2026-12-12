@@ -1,0 +1,21 @@
+  PASS  pose-producer=on at 100 Hz: 4 elements in 45 ms (wr 3 -> 7)
+== default instance: pose-basis=raw, pose-confidence=3 (spec 13.5)
+  PASS  trajectory (0.1 sin t, 1.6, 0.1 cos t), yaw about +Y, status40=1, confidence=3, analytic v / a / angular velocity
+== pose-confidence=1 (pico_swan: position VALID+TRACKED)
+  PASS  every element differs from the default run in exactly the two confidence bytes (pose and pose2), value 1
+== pose-basis=app: the inverse of the consumer-side axis swap
+  PASS  position (1.6, -0.1 sin t, 0.1 cos t), quaternion / v / a / angular velocity inverse-swapped; consumer swap gives the raw basis back
+  PASS  application-side height: mean 1.6 m (selftest mean_y_range [1.3,1.9])
+  PASS  application-side circle: radius 0.1 m (0.2 m diameter) about x=z=0
+  PASS  pose2 of element k = pose of element k-1 (previous frame)
+  PASS  pose-basis=app + pose-confidence=1 are independent (app elements with confidence 1 in both six_dof)
+######## transcript sha256 ff353cdffdce9e8c5e9f8cbd29dea0514e6e158f79cc2a2b6ae7e84e79695e87 / ff353cdffdce9e8c5e9f8cbd29dea0514e6e158f79cc2a2b6ae7e84e79695e87
+  PASS  two identical runs give byte-identical transcripts
+== bad property values are refused at realize
+qemu-system-aarch64: -device vivian-ep,id=vivian,addr=0x2,pose-basis=application: vivian-ep: pose-basis must be 'raw' or 'app'
+  PASS  {'pose-basis': 'application'} -> device not created
+qemu-system-aarch64: -device vivian-ep,id=vivian,addr=0x2,pose-basis=: vivian-ep: pose-basis must be 'raw' or 'app'
+  PASS  {'pose-basis': ''} -> device not created
+qtest-vivian-pose: 11/11 checks passed
+qtest-vivian-pose: PASS
+rc=0

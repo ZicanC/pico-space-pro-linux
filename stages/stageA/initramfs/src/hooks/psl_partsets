@@ -7,6 +7,7 @@
 # firmware_class.path → 加载模块阶段 2、3（这样模块 probe 时就能找到固件）。
 run_hook() {
 	log "槽位：slot_suffix='${SLOT_SUFFIX:-}'（未给出时按 _a）"
+	map_android_parts
 	[ "${PSL_MODULES:-all}" = all ] || return 0
 	case "${PSL_DLKM:-auto}" in auto|super) ;; *) return 0;; esac
 	mount_dlkm_from_super || return 0
@@ -15,6 +16,18 @@ run_hook() {
 	psl_firmware_farm
 	load_dlkm "$R/mnt"
 	return 0
+}
+# Android 的 system / system_ext / product / odm：只映射成只读的 dm 设备（/dev/mapper/<名字><槽后缀>），不挂载。
+# rootfs 里的 psl-android-mount 按 /etc/psl/android-mounts.conf 去挂（work/hybris/README.md §5）。必须在这里映射：
+# blockdev_ro 之后 Linux 里没有 psl-tool。映射记在 dm-maps 里，回 Android 前照常拆掉。分区不存在不算错。
+map_android_parts() {
+	local p ok= miss=
+	[ -n "${PSL_ANDROID_MAP:-}" ] || return 0
+	find_super || return 0
+	for p in $PSL_ANDROID_MAP; do
+		if lp_map "$p" >/dev/null; then ok="$ok $p"; else miss="$miss $p"; fi
+	done
+	log "Android 分区只读映射（不挂载）：${ok:- （无）}${miss:+；super 里没有：$miss}"
 }
 mount_dlkm_from_super() {
 	local parts p dev

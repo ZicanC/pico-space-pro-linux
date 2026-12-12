@@ -1,0 +1,13 @@
+# psl-fixture-nondet：故意不可复现的测试夹具（每次构建往包里写随机内容）。只给 repro-check.sh 的反例用。
+pkgname=psl-fixture-nondet
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='PSL repository engine test fixture: deliberately unreproducible'
+arch=('any')
+license=('MIT')
+
+package() {
+  install -dm755 "$pkgdir/usr/share/psl-fixture-nondet"
+  echo "stable content" > "$pkgdir/usr/share/psl-fixture-nondet/stable"
+  head -c 16 /dev/urandom | od -An -tx1 > "$pkgdir/usr/share/psl-fixture-nondet/stamp"
+}

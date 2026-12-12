@@ -304,8 +304,10 @@ def remote_pacman(t, pacman_args: Sequence[str], *, online: bool = True, check: 
         lines = [
             "set -e",
             "umask 022",
-            # 首次启动时 pacman-init.service 才初始化密钥环；还没好就等它
-            "if [ ! -s /etc/pacman.d/gnupg/trustdb.gpg ]; then sudo systemctl start pacman-init.service; fi",
+            # 首次启动时 pacman-init.service 才初始化密钥环（先 --init 再 --populate）：等它整个做完。只看
+            # trustdb.gpg 在不在是不够的——--init 一结束它就在了，而密钥要到 --populate 之后才有。
+            # start 一个正在运行的 oneshot 会等它结束；已经做完（或条件不满足）时立即返回
+            "sudo systemctl start pacman-init.service 2>/dev/null || true",
             "cat > /tmp/psl-pacman.conf <<'PSL_EOF'",
             conf.rstrip("\n"),
             "PSL_EOF",

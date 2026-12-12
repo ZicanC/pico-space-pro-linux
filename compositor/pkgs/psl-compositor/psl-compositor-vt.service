@@ -1,0 +1,42 @@
+# PSL 图形会话的合成器（系统单元，以 psl 用户运行，带 PAM 会话）——有 VT 的内核（A1 自编内核）用这个：会话绑定在 tty7 上。
+# 设备和输入经 systemd-logind 拿（libseat 的 logind 后端）：pam_systemd 按 XDG_SEAT 建一个 seat0 上的 wayland 会话，
+# 与 psl-compositor.service 只差 VT 绑定（TTYPath / XDG_VTNR）。本目录的测试内核没有 VT，本单元没有在这里验证过；devtools 在 Stage B 的 emu 内核（有 VT 和 fbcon）上跑过，启动前切到 tty7 是那次发现的。
+# seatd 在没有 VT 的内核上不能用（它把 seat0 固定当作绑定 VT 的座位），所以不用它。
+[Unit]
+Description=PSL 图形会话：Wayland 合成器（sway）
+Documentation=file:///usr/share/doc/psl-compositor/README
+After=systemd-user-sessions.service systemd-logind.service dbus.socket psl-devnodes.service
+Wants=dbus.socket
+ConditionPathExists=/sys/class/tty/tty0
+# 没有显示设备（DRM 驱动没加载：真机上 msm_drm 在 A4 之前被暂缓加载；或者 QEMU 没给显卡）时不启动：sway 找不到
+# DRM 设备会直接退出，Restart=on-failure 就会每两秒重来一次，系统状态变成 degraded。条件不满足时单元是"跳过"，不算失败。
+# 条件看 sysfs（原厂内核没有 devtmpfs，/dev/dri/card* 由 psl-devnodes 的 mdev 异步创建，开机时可能还没出现；
+# psl-compositor-run 会等节点）。显示驱动是开机之后才加载的话，加载它的一方要自己 systemctl start 本单元。
+ConditionPathExistsGlob=/sys/class/drm/card[0-9]*
+Conflicts=getty@tty7.service
+After=getty@tty7.service
+
+[Service]
+Type=simple
+User=psl
+PAMName=psl-compositor
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+UtmpIdentifier=tty7
+UtmpMode=user
+Environment=XDG_VTNR=7 XDG_SEAT=seat0 XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=sway XDG_CURRENT_DESKTOP=sway
+Environment=LIBSEAT_BACKEND=logind
+EnvironmentFile=-/etc/psl/compositor.conf
+# 会话绑在 tty7 上，但开机后前台终端是 tty1：不切过去 logind 的会话一直不活跃，sway 等到超时
+# （"Timeout waiting session to become active"）就退出。"+" = 以 root 执行（单元本身是 User=psl）。
+ExecStartPre=+/usr/bin/chvt 7
+ExecStart=/usr/lib/psl-compositor/psl-compositor-run start
+ExecStopPost=-/usr/lib/psl-compositor/psl-compositor-run stopped
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

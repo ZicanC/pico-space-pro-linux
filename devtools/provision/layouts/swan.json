@@ -1,0 +1,270 @@
+{
+  "schema": 1,
+  "name": "swan",
+  "description": "设备布局档案：只有结构（分区名、大小、组），没有任何原厂内容。confirmed=false 的字段没有在真机上确认过，上真机前要用 fastboot getvar all 和 lpdump 的结果核对。",
+  "product": {
+    "value": "swan",
+    "confirmed": false,
+    "note": "fastboot getvar product 的返回值；真机上读到后再改"
+  },
+  "slots": [
+    "a",
+    "b"
+  ],
+  "gpt": {
+    "note": "不是完整的 GPT：只列出安装/还原会读到或者需要确认“没有被碰过”的分区。分槽分区在设备上是 <名字>_a / <名字>_b。",
+    "partitions": [
+      {
+        "name": "boot",
+        "size_mib": 96,
+        "slotted": true,
+        "confirmed": false
+      },
+      {
+        "name": "init_boot",
+        "size_mib": 8,
+        "slotted": true,
+        "confirmed": false
+      },
+      {
+        "name": "vendor_boot",
+        "size_mib": 96,
+        "slotted": true,
+        "confirmed": false
+      },
+      {
+        "name": "dtbo",
+        "size_mib": 35,
+        "slotted": true,
+        "confirmed": true,
+        "note": "大小来自公开镜像清单（镜像文件的大小），不是在设备上读到的分区大小"
+      },
+      {
+        "name": "vbmeta",
+        "size_kib": 64,
+        "slotted": true,
+        "confirmed": false
+      },
+      {
+        "name": "vbmeta_system",
+        "size_kib": 64,
+        "slotted": true,
+        "confirmed": false
+      },
+      {
+        "name": "vbmeta_vendor",
+        "size_kib": 64,
+        "slotted": true,
+        "confirmed": false
+      },
+      {
+        "name": "vbmeta_odm",
+        "size_kib": 64,
+        "slotted": true,
+        "confirmed": false
+      },
+      {
+        "name": "recovery",
+        "size_mib": 100,
+        "slotted": true,
+        "confirmed": false
+      },
+      {
+        "name": "misc",
+        "size_mib": 1,
+        "slotted": false,
+        "confirmed": false
+      },
+      {
+        "name": "metadata",
+        "size_mib": 16,
+        "slotted": false,
+        "confirmed": false
+      },
+      {
+        "name": "persist",
+        "size_mib": 32,
+        "slotted": false,
+        "confirmed": false
+      },
+      {
+        "name": "super",
+        "size_mib": 20480,
+        "slotted": false,
+        "confirmed": false,
+        "note": "没有在设备上确认：以真机上 lpdump / getvar partition-size:super 的结果为准"
+      },
+      {
+        "name": "userdata",
+        "size_mib": 64,
+        "slotted": false,
+        "confirmed": false,
+        "note": "模拟设备里的占位（真机上是剩余的全部空间）；安装和还原永远不碰它"
+      }
+    ]
+  },
+  "super": {
+    "partition": "super",
+    "metadata_max_size": 65536,
+    "metadata_slots": 3,
+    "logical_block_size": 4096,
+    "alignment_bytes": 1048576,
+    "virtual_ab": true,
+    "confirmed": false,
+    "note": "元数据参数是 lpmake 的常见取值（Virtual A/B，头 v10.2），真机上以 lpdump 为准",
+    "groups": [
+      {
+        "name": "qti_dynamic_partitions",
+        "slotted": true,
+        "max_size": {
+          "super_minus_mib": 4
+        },
+        "confirmed": false,
+        "note": "组名和组上限都没有在设备上确认（高通平台的常见取值：super 大小减 4 MiB）"
+      }
+    ],
+    "partitions": [
+      {
+        "name": "system",
+        "group": "qti_dynamic_partitions",
+        "slotted": true,
+        "size_mib": {
+          "a": 9541,
+          "b": 0
+        },
+        "attributes": [
+          "readonly"
+        ],
+        "confirmed": false,
+        "note": "a 槽的大小是公开镜像清单里镜像大小向上取整到 1 MiB；b 槽为 0（Virtual A/B 合并之后的样子）"
+      },
+      {
+        "name": "system_ext",
+        "group": "qti_dynamic_partitions",
+        "slotted": true,
+        "size_mib": {
+          "a": 1270,
+          "b": 0
+        },
+        "attributes": [
+          "readonly"
+        ],
+        "confirmed": false,
+        "note": "a 槽的大小是公开镜像清单里镜像大小向上取整到 1 MiB；b 槽为 0（Virtual A/B 合并之后的样子）"
+      },
+      {
+        "name": "product",
+        "group": "qti_dynamic_partitions",
+        "slotted": true,
+        "size_mib": {
+          "a": 2297,
+          "b": 0
+        },
+        "attributes": [
+          "readonly"
+        ],
+        "confirmed": false,
+        "note": "a 槽的大小是公开镜像清单里镜像大小向上取整到 1 MiB；b 槽为 0（Virtual A/B 合并之后的样子）"
+      },
+      {
+        "name": "vendor",
+        "group": "qti_dynamic_partitions",
+        "slotted": true,
+        "size_mib": {
+          "a": 631,
+          "b": 0
+        },
+        "attributes": [
+          "readonly"
+        ],
+        "confirmed": false,
+        "note": "a 槽的大小是公开镜像清单里镜像大小向上取整到 1 MiB；b 槽为 0（Virtual A/B 合并之后的样子）"
+      },
+      {
+        "name": "odm",
+        "group": "qti_dynamic_partitions",
+        "slotted": true,
+        "size_mib": {
+          "a": 277,
+          "b": 0
+        },
+        "attributes": [
+          "readonly"
+        ],
+        "confirmed": false,
+        "note": "a 槽的大小是公开镜像清单里镜像大小向上取整到 1 MiB；b 槽为 0（Virtual A/B 合并之后的样子）"
+      },
+      {
+        "name": "system_dlkm",
+        "group": "qti_dynamic_partitions",
+        "slotted": true,
+        "size_mib": {
+          "a": 51,
+          "b": 0
+        },
+        "attributes": [
+          "readonly"
+        ],
+        "confirmed": false,
+        "note": "a 槽的大小是公开镜像清单里镜像大小向上取整到 1 MiB；b 槽为 0（Virtual A/B 合并之后的样子）"
+      },
+      {
+        "name": "vendor_dlkm",
+        "group": "qti_dynamic_partitions",
+        "slotted": true,
+        "size_mib": {
+          "a": 47,
+          "b": 0
+        },
+        "attributes": [
+          "readonly"
+        ],
+        "confirmed": false,
+        "note": "a 槽的大小是公开镜像清单里镜像大小向上取整到 1 MiB；b 槽为 0（Virtual A/B 合并之后的样子）"
+      }
+    ]
+  },
+  "psl": {
+    "note": "PSL 的逻辑分区：default 组，名字不带槽后缀（依据 stageA README 4.1、6.5）。按下面的顺序创建，按相反的顺序删除。",
+    "group": "default",
+    "default_root": "lpx:psl_root0",
+    "reserve_mib": 0,
+    "partitions": [
+      {
+        "name": "psl_meta",
+        "size_mib": 16
+      },
+      {
+        "name": "psl_home",
+        "size_mib": 256
+      },
+      {
+        "name": "psl_var0",
+        "size_mib": 256
+      },
+      {
+        "name": "psl_var1",
+        "size_mib": 256
+      },
+      {
+        "name": "psl_root0",
+        "size_mib": 4096,
+        "size_from": "rootfs-image",
+        "note": "计划时取 rootfs 镜像大小向上取整到 1 MiB；没有镜像时用 size_mib"
+      },
+      {
+        "name": "psl_root1",
+        "size_mib": 512,
+        "size_from": "erofs-image",
+        "note": "计划时取 erofs 镜像大小向上取整到 1 MiB；没有镜像时用 size_mib"
+      }
+    ]
+  },
+  "scale": {
+    "note": "只给模拟设备用：缩小 Android 逻辑分区和 super，让测试又快又容易造出“空间很紧”的情形。GPT 分区和 PSL 分区大小不变。",
+    "small": {
+      "logical_divisor": 64,
+      "super_size_mib": 6144
+    }
+  }
+}

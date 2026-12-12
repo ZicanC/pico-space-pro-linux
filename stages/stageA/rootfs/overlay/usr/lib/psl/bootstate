@@ -4,7 +4,8 @@
 #   set / setm 的值为空 = 删除这个键。setm 一次改多个键：整个文件原子替换，要么全改要么不改。
 F=/run/psl/meta/bootstate
 grep -q " /run/psl/meta " /proc/mounts || { echo "psl_meta 没有挂载（super 里没有 psl_meta 分区？）" >&2; exit 1; }
-commit() {   # 新内容在 $F.new
+commit() {   # 新内容在 $F.new。先把它刷到盘上再改名：任何时刻断电，bootstate 要么是旧的要么是新的，不会是半个
+	sync "$F.new" 2>/dev/null
 	if mv -f "$F.new" "$F"; then sync; return 0; fi
 	rm -f "$F.new"; echo "写 $F 失败（只读或空间不足？），没有改动" >&2; exit 1
 }

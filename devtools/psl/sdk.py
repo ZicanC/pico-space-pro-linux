@@ -55,8 +55,9 @@ rootfs 包集合哈希（锁头 #rootfs-packages、标签 org.psl.rootfs.package
       network=True 加入 common.NETWORK（psl-net，能按名字连模拟器容器）；False 时 --network none。
       interactive=True 加 -i；tty=None 时 interactive 且 stdin、stdout 都是终端（且不 capture）才加 -t，
       tty=True/False 强制。
-      keys=True 把 devtools/out/keys 只读挂到 /psl/keys（target.KEY_IN_CONTAINER = /psl/keys/psl_ed25519），
-      密钥不存在时先 common.ensure_dev_key()。
+      keys=True 把开发 SSH 密钥的两个文件（out/keys/psl_ed25519、psl_ed25519.pub）只读挂到 /psl/keys 下
+      （target.KEY_IN_CONTAINER = /psl/keys/psl_ed25519），密钥不存在时先 common.ensure_dev_key()。
+      out/keys 的其它内容（仓库签名密钥 out/keys/repo）不挂。
       check=True 时非零退出码抛 PslError；capture=True 时 stdout/stderr 以文本返回。
   status() -> dict
       不起容器的快速状态 {"image", "exists", "up_to_date", "reason", "id"}（doctor/selftest 用），
@@ -252,12 +253,27 @@ def check_lock_dbs() -> Dict[str, str]:
     return {r: want[r] for r in repos}
 
 
+def stagea_local_packages() -> List[str]:
+    """stageA 预装的本地包的名字（stageA/rootfs/local-packages.txt：包名 sha256 路径）。它们不在 Arch Linux ARM
+    的仓库里，也就不在锁定数据库里；rootfs 里有它们不算“没有按锁构建”。文件不存在 = 没有本地包。"""
+    f = C.STAGEA / "rootfs" / "local-packages.txt"
+    if not f.is_file():
+        return []
+    out = []
+    for line in f.read_text().splitlines():
+        parts = line.split()
+        if parts and not parts[0].startswith("#"):
+            out.append(parts[0])
+    return out
+
+
 def rootfs_db_problems(pkgs: Dict[str, str]) -> List[str]:
-    """stageA rootfs 的包（packages.manifest）必须正好是 stageA/rootfs/packages.lock 锁定的包、版本相同 ——
+    """stageA rootfs 的包（packages.manifest；预装的本地包除外）必须正好是 stageA/rootfs/packages.lock 锁定的包、版本相同 ——
     也就是 rootfs 确实是按那份锁定数据库构建的（否则 SDK 会在新数据库上解析、装到旧 rootfs 上）。
     这不是 --relock 能修的：要在 stageA 里重建 rootfs。容器里 build-sdk.sh 还会对照真正的数据库再查一次。"""
     locked = _stagea_lock()[1]
-    diff = sorted(n for n in set(pkgs) | set(locked) if pkgs.get(n) != locked.get(n))
+    local = stagea_local_packages()
+    diff = sorted(n for n in set(pkgs) | set(locked) if pkgs.get(n) != locked.get(n) and n not in local)
     if not diff:
         return []
     shown = ", ".join("%s rootfs=%s 锁=%s" % (n, pkgs.get(n, "-"), locked.get(n, "-")) for n in diff[:8])
@@ -559,7 +575,8 @@ def _inputs(env: Dict[str, object], with_lock: bool) -> bytes:
 def _common_env(dbshas: Dict[str, str], pkgset: str) -> Dict[str, object]:
     mc = mirror_conf()
     return {"MIRROR": mc["mirror"], "REPOS": " ".join(mc["repos"]),
-            "DB_SHAS": " ".join("%s:%s" % (r, dbshas[r]) for r in mc["repos"]), "ROOTFS_PACKAGES": pkgset}
+            "DB_SHAS": " ".join("%s:%s" % (r, dbshas[r]) for r in mc["repos"]), "ROOTFS_PACKAGES": pkgset,
+            "ROOTFS_LOCAL_PACKAGES": " ".join(stagea_local_packages())}
 
 
 # ================================================================ 底座镜像
@@ -1159,8 +1176,10 @@ def _run_args(cmd, *, image: str, labels: Dict[str, str], workdir=None, mounts=(
         args += ["-v", "%s:%s:ro" % (stagea_pkg, STAGEA_CACHE_IN)]
     if keys:
         try:
-            C.ensure_dev_key()
-            args += ["-v", "%s:%s:ro" % (C.KEYS, KEYS_IN)]
+            # 只挂开发 SSH 密钥的两个文件，不挂整个 out/keys：那里面还有仓库签名密钥（out/keys/repo），
+            # 它只该出现在 psl repo sign 自己的一次性容器里（base/DESIGN.md §5）
+            for f in C.ensure_dev_key():
+                args += ["-v", "%s:%s/%s:ro" % (f, KEYS_IN, f.name)]
         except C.PslError as e:
             C.warn("开发密钥不可用，SDK 容器里没有 %s：%s" % (T.KEY_IN_CONTAINER, e))
     args += ["--network", C.ensure_network() if network else "none"]

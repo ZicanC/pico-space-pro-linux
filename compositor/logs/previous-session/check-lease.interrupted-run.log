@@ -1,0 +1,60 @@
+FAIL  客体脚本跑到了结尾
+FAIL  客体里没有步骤超时  [xr-frames-xr-lease-bypass (900s); xr-frames-xr-lease-dpu (900s); xr-frames-xr-lease-bypass (900s)]
+PASS  没有内核 panic
+PASS  开机后未经干预：logind 是 active
+PASS  开机后未经干预：user 是 active
+PASS  开机后未经干预：compositor 是 active
+PASS  开机后未经干预：session 是 active
+PASS  开机后未经干预：monado_socket 是 active
+PASS  开机后未经干预：会话里有 WAYLAND_DISPLAY
+FAIL  测试内核和原厂 GKI 一样没有 devtmpfs、没有 VT
+PASS  没有单元是靠超时后 SIGKILL 停下来的
+PASS  开机后未经干预：psl 用户在 seat0 上有 logind 会话  [psl:user:4688]
+FAIL  合成器进程的环境：pixman（CPU）渲染器、libseat 的 logind 后端
+FAIL  Vulkan 设备是 lavapipe（软件）
+FAIL  psl-bddisplay：没有 /dev/bd_display0 时退出码 3（不发 ioctl）
+PASS  [boot] 头显连接器是 non-desktop，合成器没有把它当输出用  [non_desktop=True active=None]
+PASS  [boot] 输出 HEADLESS-1 存在并启用  [输出：HEADLESS-1,Virtual-1]
+PASS  [boot] HEADLESS-1 的模式 = 1920x1080  [实际 1920x1080]
+PASS  [boot] HEADLESS-1 不缩放、不旋转  [scale=1.0 transform=normal]
+PASS  [boot] 会话状态：头显 = Virtual-1，不是输出，建了虚拟桌面
+FAIL  截屏 wl-headless 存在
+FAIL  [xr-lease-bypass] OpenXR 客户端连上的运行时是 Monado
+FAIL  [xr-lease-bypass] 系统名含 PICO Space Pro（pico_swan 的头显）  [没有 system 行]
+FAIL  [xr-lease-bypass] 每眼推荐尺寸 = 1776x3840
+FAIL  [xr-lease-bypass] 客户端提交了 ≥4 帧  [0 帧]
+FAIL  [xr-lease-bypass] 头部位姿逐帧在变（sim 数据源在出数据）  [0 种位姿]
+FAIL  [xr-lease-bypass] 位姿的位置和朝向都有效且在追踪  [flags ]
+FAIL  [xr-lease-bypass] 客户端收到 SIGTERM 后正常结束会话
+PASS  [xr-lease-bypass] Monado 选中 pico_swan，数据源是 sim
+FAIL  [xr-lease-bypass] pico_swan 的链路模式 = bypass
+PASS  [xr-lease-bypass] 上屏方式 = lease
+FAIL  [xr-lease-bypass] 租约下的扫描输出方式 = dumb（按 Vulkan 实例有没有 VK_KHR_display 定）  [环境里没有 PSL_LEASE_SCANOUT_RESOLVED]
+FAIL  [xr-lease-bypass] Monado 用 DRM 租约目标（direct_wayland_dumb）
+PASS  [xr-lease-bypass] 合成器把头显连接器租给了 Monado（Lease granted）
+FAIL  [xr-lease-bypass] Monado 在租来的连接器上翻出了第一帧（KMS dumb buffer）
+FAIL  [xr-lease-bypass] 租约下 Monado 选的模式 = 3552x3840@72  [日志里没有选模式的行]
+PASS  [xr-lease-bypass] copro-sim 收到了追踪 START
+FAIL  截屏 xr-lease-bypass 存在
+FAIL  [xr-lease-dpu] OpenXR 客户端连上的运行时是 Monado
+FAIL  [xr-lease-dpu] 系统名含 PICO Space Pro（pico_swan 的头显）  [没有 system 行]
+FAIL  [xr-lease-dpu] 每眼推荐尺寸 = 2176x2080
+FAIL  [xr-lease-dpu] 客户端提交了 ≥4 帧  [0 帧]
+FAIL  [xr-lease-dpu] 头部位姿逐帧在变（sim 数据源在出数据）  [0 种位姿]
+FAIL  [xr-lease-dpu] 位姿的位置和朝向都有效且在追踪  [flags ]
+FAIL  [xr-lease-dpu] 客户端收到 SIGTERM 后正常结束会话
+PASS  [xr-lease-dpu] Monado 选中 pico_swan，数据源是 sim
+PASS  [xr-lease-dpu] pico_swan 的链路模式 = dpu
+PASS  [xr-lease-dpu] 上屏方式 = lease
+FAIL  [xr-lease-dpu] 租约下的扫描输出方式 = dumb（按 Vulkan 实例有没有 VK_KHR_display 定）  [环境里没有 PSL_LEASE_SCANOUT_RESOLVED]
+FAIL  [xr-lease-dpu] Monado 用 DRM 租约目标（direct_wayland_dumb）
+PASS  [xr-lease-dpu] 合成器把头显连接器租给了 Monado（Lease granted）
+FAIL  [xr-lease-dpu] Monado 在租来的连接器上翻出了第一帧（KMS dumb buffer）
+FAIL  [xr-lease-dpu] 租约下 Monado 选的模式 = 4160x2176@90  [日志里没有选模式的行]
+PASS  [xr-lease-dpu] copro-sim 收到了追踪 START
+FAIL  截屏 xr-lease-dpu 存在
+FAIL  合成器的输出列表 outputs-xr-xr-lease-dpu.json 可解析
+PASS  [xr-lease-dpu] 租约期间头显仍然不是合成器的输出
+PASS  合成器能重新打开 DRM 设备（租约需要）
+PASS  合成器没有崩溃过
+RESULT lease FAIL pass=26 fail=33

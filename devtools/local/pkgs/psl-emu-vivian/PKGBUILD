@@ -1,0 +1,87 @@
+# psl-emu-vivian：模拟器后端 vivian-qemu 的客体一侧（local）：与后端内核配套的模块树（含协处理器驱动）和加载单元。
+#
+# ！！模块树里的协处理器驱动依据逆向分析得来的协议知识编写。只能在本地使用：
+# ！！绝不能发布、上传，或放进公开仓库 / 公开的软件源。
+#
+# 输入（构建时从 $PSL_WORK 读，只读）：阶段 B 的导出目录 $PSL_WORK/stageb-qemu/out/export/emu，约定的内容：
+#   kernelrelease            一行，内核版本（= lib/modules 下的目录名）
+#   lib/modules/<版本>/      完整的模块树（未压缩的 .ko，已 depmod；协处理器驱动在 extra/ 下）
+#   modules.list             协处理器驱动的加载顺序，一行一个模块名（# 开头是注释）
+#   SHA256SUMS               上面这些文件的 sha256（相对导出目录的路径）
+# 导出目录不存在时构建失败并说明（这个包在导出到位之前不进标准包清单和 base/repo.conf）。
+# 装了什么：/usr/lib/modules/<版本>/、/usr/lib/psl-emu-vivian/{modules.list,wait-nodes,kernelrelease,psl-copro-vivian-load}、
+#           psl-copro-vivian.service（只在 /etc/psl/emulator = vivian-qemu 时运行）、udev 规则（节点给 psl 用户）、
+#           modprobe.d（不自动加载主线的 virtio_rpmsg_bus）
+# 加载顺序只读 modules.list，这里和脚本里都不写模块名。
+pkgname=psl-emu-vivian
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='PSL emulator: vivian-qemu backend guest side, driver module tree and loader (local research build, never publish)'
+arch=('aarch64')
+license=('LicenseRef-PSL-local-research')
+depends=('psl-emu-guest' 'psl-emu-copro' 'kmod' 'bash' 'coreutils')
+options=('!strip')
+install=psl-emu-vivian.install
+source=('psl-copro-vivian-load'
+        'psl-copro-vivian.service'
+        'wait-nodes'
+        'blacklist.conf'
+        '70-psl-emu-vivian.rules'
+        'loader-test.sh')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+_export() { printf '%s' "${PSL_VIVIAN_EXPORT:-${PSL_WORK:-}/stageb-qemu/out/export/emu}"; }
+
+prepare() {
+  local e
+  e=$(_export)
+  if [ ! -r "$e/kernelrelease" ] || [ ! -r "$e/modules.list" ] || [ ! -r "$e/SHA256SUMS" ]; then
+    echo "没有阶段 B 的导出目录 $e（需要 kernelrelease、modules.list、lib/modules/<版本>/、SHA256SUMS）" >&2
+    return 1
+  fi
+  (cd "$e" && sha256sum -c --quiet SHA256SUMS)
+  local rel
+  rel=$(cat "$e/kernelrelease")
+  case "$rel" in ''|*[!A-Za-z0-9._+-]*) echo "kernelrelease 不对：$rel" >&2; return 1 ;; esac
+  # 复制进 $srcdir（psl pkg build 按 $srcdir 的内容判断输入有没有变）；原目录不改
+  rm -rf "$srcdir/export"
+  mkdir -p "$srcdir/export/lib/modules"
+  cp -r --no-preserve=ownership,mode "$e/lib/modules/$rel" "$srcdir/export/lib/modules/$rel"
+  cp "$e/modules.list" "$e/kernelrelease" "$srcdir/export/"
+  rm -f "$srcdir/export/lib/modules/$rel"/{build,source}
+  [ -f "$srcdir/export/lib/modules/$rel/modules.dep" ] || { echo "模块树里没有 modules.dep" >&2; return 1; }
+  if find "$srcdir/export/lib/modules/$rel" -name '*.ko.*' | grep -q .; then echo "模块树里有压缩的模块" >&2; return 1; fi
+  # 清单里的每个模块都要在模块树里（文件，或内建）
+  local m u
+  while read -r m _; do
+    case "$m" in ''|'#'*) continue ;; esac
+    u=${m//-/_}
+    find "$srcdir/export/lib/modules/$rel" -name "$u.ko" -o -name "${m//_/-}.ko" | grep -q . \
+      || grep -qE "/(${u}|${m//_/-})\.ko\$" "$srcdir/export/lib/modules/$rel/modules.builtin" 2>/dev/null \
+      || { echo "modules.list 里的 $m 不在模块树里" >&2; return 1; }
+  done < "$srcdir/export/modules.list"
+}
+
+check() {
+  bash -n psl-copro-vivian-load
+  bash -n "$startdir/psl-emu-vivian.install"
+  bash loader-test.sh "$PWD/psl-copro-vivian-load"
+  grep -qx 'ExecCondition=/usr/lib/psl-emu-guest/psl-emu-backend --is vivian-qemu' psl-copro-vivian.service
+}
+
+package() {
+  local e=$srcdir/export rel
+  rel=$(cat "$e/kernelrelease")
+  install -d "$pkgdir/usr/lib/modules"
+  cp -r "$e/lib/modules/$rel" "$pkgdir/usr/lib/modules/$rel"
+  find "$pkgdir/usr/lib/modules/$rel" -type d -exec chmod 755 {} +
+  find "$pkgdir/usr/lib/modules/$rel" -type f -exec chmod 644 {} +
+  install -Dm644 "$e/modules.list" "$pkgdir/usr/lib/psl-emu-vivian/modules.list"
+  install -Dm644 "$e/kernelrelease" "$pkgdir/usr/lib/psl-emu-vivian/kernelrelease"
+  install -Dm644 wait-nodes "$pkgdir/usr/lib/psl-emu-vivian/wait-nodes"
+  install -Dm755 psl-copro-vivian-load "$pkgdir/usr/lib/psl-emu-vivian/psl-copro-vivian-load"
+  install -Dm644 psl-copro-vivian.service "$pkgdir/usr/lib/systemd/system/psl-copro-vivian.service"
+  # 主线的 virtio_rpmsg_bus 会和驱动栈自己的 rpmsg 总线抢自动加载
+  install -Dm644 70-psl-emu-vivian.rules "$pkgdir/usr/lib/udev/rules.d/70-psl-emu-vivian.rules"
+  install -Dm644 blacklist.conf "$pkgdir/usr/lib/modprobe.d/psl-emu-vivian.conf"
+}

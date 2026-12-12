@@ -59,6 +59,8 @@ prepare() {
 }
 
 pkgver() {
+  # 基础仓库（psl repo build）：版本由 base/versions.lock 决定；psl pkg build 不设这个变量，下面的逻辑不变
+  if [ -n "${PSL_FIXED_PKGVER:-}" ]; then printf '%s' "$PSL_FIXED_PKGVER"; return; fi
   local recipe=()
   local f
   for f in PKGBUILD "${source[@]}"; do recipe+=("$startdir/$f"); done

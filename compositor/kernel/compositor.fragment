@@ -1,0 +1,25 @@
+# 合成器验证用测试内核：在 stageA 的 gki-like.fragment（按原厂 GKI 裁剪：无 devtmpfs / VT / FHANDLE …）之上
+# 只加"QEMU 里要有一块显卡和输入设备"所需的选项。差异说明见 README。
+# --- 显示：原厂 GKI 是 CONFIG_DRM=y（驱动是 vendor 模块 msm_drm）；QEMU 里用 virtio-gpu 代替 ---
+CONFIG_DRM=y
+CONFIG_DRM_VIRTIO_GPU=y
+CONFIG_DRM_VIRTIO_GPU_KMS=y
+# 原厂没有 fbdev 仿真和帧缓冲控制台；这里也不要（合成器必须能在没有它们时拿到 DRM master）
+# CONFIG_DRM_FBDEV_EMULATION is not set
+# CONFIG_FRAMEBUFFER_CONSOLE is not set
+# --- 输入：QEMU 的 virtio 键盘 / 平板（原厂 GKI 有 INPUT_EVDEV，gki-like 已开）---
+CONFIG_VIRTIO_INPUT=y
+# --- stageA 把下面这些做成模块，是为了测试 initramfs 的模块加载；这里不带模块树，全部内建 ---
+CONFIG_VIRTIO_BLK=y
+CONFIG_SCSI_VIRTIO=y
+CONFIG_ZRAM=y
+CONFIG_ZSMALLOC=y
+CONFIG_VLAN_8021Q=y
+CONFIG_DUMMY=y
+CONFIG_NLS_UTF8=y
+CONFIG_NLS_CP437=y
+CONFIG_USB_DUMMY_HCD=y
+# 9p：把宿主的结果目录挂进客体，取回截图和日志
+CONFIG_NET_9P=y
+CONFIG_NET_9P_VIRTIO=y
+CONFIG_9P_FS=y

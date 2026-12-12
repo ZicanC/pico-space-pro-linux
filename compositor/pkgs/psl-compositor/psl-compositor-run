@@ -1,0 +1,22 @@
+#!/bin/bash
+# psl-compositor(.service|-vt.service) 的入口。start：生成设备相关配置后 exec sway；stopped：合成器退出后清理用户会话。
+set -euo pipefail
+: "${XDG_RUNTIME_DIR:?没有 XDG_RUNTIME_DIR（PAM 会话没有建起来？）}"
+export SWAYSOCK="$XDG_RUNTIME_DIR/sway-ipc.sock"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+case "${1:-start}" in
+  start)
+    # 单元的启动条件看的是 sysfs；没有 devtmpfs 的内核上设备节点由 mdev 异步创建，这里等它出现（最多 15 秒）
+    for _ in $(seq 150); do
+      for n in /dev/dri/card[0-9]*; do [ -e "$n" ] && break 2; done
+      sleep 0.1
+    done
+    /usr/lib/psl-compositor/psl-compositor-setup
+    exec /usr/bin/sway --config /etc/psl/compositor/sway.conf
+    ;;
+  stopped)
+    systemctl --user stop psl-session.target monado.service 2>/dev/null || true
+    systemctl --user unset-environment WAYLAND_DISPLAY SWAYSOCK 2>/dev/null || true
+    rm -f "$XDG_RUNTIME_DIR/psl-compositor/state.env"
+    ;;
+esac

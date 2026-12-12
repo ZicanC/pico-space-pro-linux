@@ -1,0 +1,14 @@
+# psl-emu-vivian：只在 vivian-qemu 后端的模拟器里加载协处理器驱动（/etc/psl/emulator = vivian-qemu）。
+[Unit]
+Description=PSL emulator: load coprocessor drivers (vivian-qemu backend)
+After=psl-devnodes.service systemd-modules-load.service
+ConditionPathExists=/etc/psl/emulator
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=/usr/lib/psl-emu-guest/psl-emu-backend --is vivian-qemu
+ExecStart=/usr/lib/psl-emu-vivian/psl-copro-vivian-load
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,5 @@
+# 合成器起来并把 WAYLAND_DISPLAY 交给用户会话之后到达（sway 配置的最后一条 exec 启动它；合成器退出时由
+# psl-compositor-run stopped 停掉）。需要图形会话的用户单元：After=psl-session.target，PartOf=psl-session.target。
+[Unit]
+Description=PSL 图形会话已就绪
+StopWhenUnneeded=no

@@ -1,9 +1,11 @@
 """psl selftest：端到端自测（DESIGN.md §7）。每一步都调用真实的 `bin/psl …` 子进程，判据写在步骤里。
 
-完整流程（18 步）：单元测试 → doctor → SDK → 交叉工具链 → 目标包 → 新建并编译项目 → 启动模拟器 → 装开发层
+完整流程（20 步）：单元测试 → doctor → SDK → 交叉工具链 → 目标包 → 基础层仓库（psl repo：清单、锁、数据库、
+签名，再重建几个纯脚本包核对可复现；base/DESIGN.md §7）→ 新建并编译项目 → 启动模拟器 → 装开发层
 → 部署并运行 OpenXR 样例（读到模拟协处理器经 Monado 给出的位姿）→ 日志 → gdb → copro-cli → strace
 → 服务打包部署（psl new systemd-service → psl deploy --pkg，再部署一次确认服务重启）→ trace（模拟器内预期不可用）
-→ 刷写硬禁用 → 镜像信息/校验 → 关闭并删除模拟器。全部输出写进 logs/selftest-<时间>.log（每条命令的 stdout、
+→ 刷写硬禁用 → 安装/还原在模拟设备上的演练（psl simdev / install / restore，不用 docker）
+→ 镜像信息/校验 → 关闭并删除模拟器。全部输出写进 logs/selftest-<时间>.log（每条命令的 stdout、
 stderr 分开记录：stdout 的约定，例如 psl sdk build 只输出镜像名、psl build 只输出安装目录，也是判据）。
 
 自测用自己的模拟器实例 selftest（SSH 端口 2252，目标 emu:selftest），不碰用户的 emu:default：每个子进程的环境里
@@ -18,9 +20,11 @@ stderr 分开记录：stdout 的约定，例如 psl sdk build 只输出镜像名
 """
 from __future__ import annotations
 
+import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -59,6 +63,14 @@ RUN_FRAMES = 150
 PKG_LOG_BUILT = "已加入 psl-local："               # 每个这次构建并发布的包一行
 PKG_LOG_VERIFIED = "重新构建并通过了 check()"      # 输入没变、补跑了 check() 的 PKGBUILD
 PKG_LOG_KEPT = "输入没变（"                        # 输入没变、沿用 psl-local 里的包的 PKGBUILD
+
+
+# 命令输出里偶尔带别人的邮箱（例如 pacman 报出的打包者签名）：日志里不留。单元名里的 x@y.service 不算
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:org|com|net|io|de|cn|uk|edu|dev)\b")
+
+
+def scrub_emails(text: str) -> str:
+    return _EMAIL_RE.sub("<email>", text)
 
 
 class StepFail(Exception):
@@ -118,7 +130,7 @@ def package_dirs() -> List[str]:
     """标准包的目录（相对 devtools，按依赖顺序），只留这份检出里有 PKGBUILD 的：没有 local/ 的检出只有公开包。"""
     try:
         from psl import pkg
-        dirs = list(pkg.STANDARD_DIRS)
+        dirs = pkg.standard_rel_dirs()
     except Exception:                       # pkg 模块坏了也要能报告清楚
         dirs = list(FALLBACK_PACKAGE_DIRS)
     return [d for d in dirs if (C.DEVTOOLS / d / "PKGBUILD").is_file()]
@@ -234,7 +246,10 @@ class Ctx:
 
     def write(self, text: str) -> None:
         with open(self.log, "a") as f:
-            f.write(text.replace(self._home, "~"))
+            dc = os.environ.get("DOCKER_CONFIG")
+            if dc:                                   # 宿主上的临时路径不进日志
+                text = text.replace(dc, "<DOCKER_CONFIG>")
+            f.write(scrub_emails(text.replace(self._home, "~")))
 
     def psl(self, *args, timeout: float = 3600, check_rc: Optional[int] = 0, stderr: bool = False):
         """运行 `bin/psl …`（环境里 PSL_TARGET=emu:selftest）。stdout、stderr 分开收集，日志里先 stdout 后 stderr、
@@ -336,6 +351,217 @@ def s_pkgs(c: Ctx) -> str:
     need("MISMATCH" not in text and "MISSING" not in text, "psl-local 里有校验不符的包：" + _tail(text))
     return "%d 个包在 psl-local 里、sha256 一致（这次构建并跑过 check() 的 %d 个，补跑 check() 的 %d 个，" \
            "输入没变沿用的 %d 个）：%s%s" % (len(names), built, verified, kept, " ".join(names), scope)
+
+
+# ---------------------------------------------------------------- repo 步骤（base/DESIGN.md §7）
+REPO_MANIFEST_TEST = "test_base_manifest.py"       # 清单一致性：overlay 文件的分配、psl-base 的依赖 = packages.txt
+REPO_REBUILD_PREFER = ("psl-filesystem", "psl-base", "psl-devkit", "psl-emu-guest")   # 纯脚本包，构建快
+REPO_REBUILD_MAX = 2
+REPO_REBUILD_COMPILED = ("pico-copro", "psl-copro-sim")    # 真正编译 C 的小包（几秒）：慢的部分再重建其中一个
+REPO_GOOD_STATES = ("ok", "skipped", "unchecked")
+# 一次性 SDK 容器里（仓库目录挂在工作目录）：pacman 按引擎生成的数据库同步，列出包，逐个 -Si
+REPO_DB_SH = r"""set -e
+W=$(mktemp -d)
+mkdir -p $W/db $W/cache $W/gpg
+printf '[options]\nDBPath = %s/db/\nCacheDir = %s/cache/\nGPGDir = %s/gpg/\nLogFile = %s/log\nArchitecture = aarch64\nDisableSandboxFilesystem\nSigLevel = Never\n[@NAME@]\nServer = file://%s\n' $W $W $W $W "$PWD" > $W/pacman.conf
+pacman --config $W/pacman.conf -Sy --noprogressbar >/dev/null
+pacman --config $W/pacman.conf -Sl @NAME@ | while read -r repo name ver rest; do
+  pacman --config $W/pacman.conf -Si "$repo/$name" >/dev/null
+  echo "REPO-PKG $name $ver"
+done
+pacman --config $W/pacman.conf -Fy --noprogressbar >/dev/null
+echo "REPO-FILES $(pacman --config $W/pacman.conf -Fl | wc -l)"
+"""
+
+
+def repo_rebuild_candidates(rows: List[Dict], limit: int = REPO_REBUILD_MAX) -> List[str]:
+    """慢的部分重建哪些包：仓库里状态 ok、arch=any 的包，先按 REPO_REBUILD_PREFER 的顺序，不够再按清单顺序补。"""
+    ok = [str(r["name"]) for r in rows if r.get("state") == "ok" and r.get("arch") == "any"]
+    picked = [n for n in REPO_REBUILD_PREFER if n in ok]
+    picked += [n for n in ok if n not in picked]
+    return picked[:limit]
+
+
+def repo_rebuild_compiled(rows: List[Dict]) -> List[str]:
+    """慢的部分另外重建的一个编译包（arch 不是 any）：REPO_REBUILD_COMPILED 里仓库有的第一个；没有（公开检出）就不建。"""
+    ok = [str(r["name"]) for r in rows if r.get("state") == "ok" and r.get("arch") not in (None, "any")]
+    return [n for n in REPO_REBUILD_COMPILED if n in ok][:1]
+
+
+def parse_unittest_counts(out: str) -> Tuple[int, int]:
+    """unittest 的输出 → (跑了几个, 其中跳过几个)；看不懂时 (-1, 0)。"""
+    m = re.search(r"^Ran (\d+) tests?", out, re.M)
+    s = re.search(r"^OK \((?:[a-z ]+=\d+, )*skipped=(\d+)", out, re.M)
+    return (int(m.group(1)) if m else -1), (int(s.group(1)) if s else 0)
+
+
+def repo_all_reused(out: str) -> bool:
+    """`psl repo build` 的输出里每个包都是沿用（skip）或可选输入不在而跳过（skipped），没有重建的。"""
+    return all(l.split("\t")[2:3] in (["skip"], ["skipped"]) for l in out.splitlines() if l.strip())
+
+
+def repo_unchecked_only(problems: List[str], unchecked: List[str]) -> bool:
+    """verify --strict 的问题是不是全都属于“输入不在、没法核对”的包（这种自测只报告，不算失败）。"""
+    return bool(problems) and all(any(p.startswith(n + "：") for n in unchecked) for p in problems)
+
+
+def repo_sign_subset(conf_text: str, lock: Dict, rows: List[Dict]) -> Tuple[str, Dict, List[str]]:
+    """临时密钥签名用的清单和锁：去掉输入里有 @repo-pubkey 的包（它们的内容取决于密钥，换一把密钥就与锁不符）
+    和这份检出里没有的包。返回（repo.conf 的文本，锁，去掉的包名）。"""
+    keyed = []
+    absent = []
+    for r in rows:
+        d = C.DEVTOOLS / str(r.get("dir") or "")
+        try:
+            if "@repo-pubkey" in (d / "psl-inputs").read_text():
+                keyed.append(str(r["name"]))
+        except OSError:
+            pass
+        if r.get("state") != "ok" and str(r["name"]) not in keyed:
+            absent.append(str(r["name"]))
+    gone_dirs = {str(r.get("dir")) for r in rows if str(r["name"]) in keyed}
+    lines = []
+    for line in conf_text.splitlines():
+        m = re.match(r"^\s*pkg\s*=\s*([^#\s]+)", line)
+        if m and m.group(1) in gone_dirs:
+            continue
+        lines.append(line)
+    sub = {k: v for k, v in (lock or {}).items() if k not in keyed and k not in absent}
+    return "\n".join(lines) + "\n", sub, keyed
+
+
+def parse_repo_db_listing(out: str) -> Tuple[Dict[str, str], int]:
+    """REPO_DB_SH 的输出 → ({包名: 版本}, files 数据库里的文件行数)。"""
+    pkgs = {}
+    nfiles = -1
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[0] == "REPO-PKG":
+            pkgs[parts[1]] = parts[2]
+        elif len(parts) == 2 and parts[0] == "REPO-FILES" and parts[1].isdigit():
+            nfiles = int(parts[1])
+    return pkgs, nfiles
+
+
+def s_repo(c: Ctx) -> str:
+    """基础层仓库 psl。快速部分（每次都跑）：清单一致性；versions.lock ↔ out/repo/psl（--strict）；pacman 能读引擎
+    生成的数据库；临时密钥签名、验签、改一个字节后验签失败。慢的部分（--quick 跳过）：重建两个纯脚本包和一个编译包，
+    逐字节相同。
+    全部包的重建和从仓库构建镜像在 base/tests/run-all.sh 里，不进自测。"""
+    if not (C.DEVTOOLS / "base" / "repo.conf").is_file():
+        raise Skip("这份检出里没有 base/repo.conf")
+    # 1. 清单一致性
+    cmd = [sys.executable, "-m", "unittest", "discover", "-s", str(C.DEVTOOLS / "tests" / "unit"), "-p", REPO_MANIFEST_TEST]
+    c.write("\n$ %s\n" % C.quote(cmd))
+    cp = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(C.DEVTOOLS), env=psl_env(),
+                        encoding="utf-8", errors="replace")
+    c.write(cp.stdout)
+    need(cp.returncode == 0, "基础层的清单一致性测试失败：" + _tail(cp.stdout))
+    ntests, nskip = parse_unittest_counts(cp.stdout)
+    need(ntests > 0, "看不懂清单一致性测试的输出：" + _tail(cp.stdout))
+    # 2. 锁 ↔ 仓库（--strict：输入不在的包、元数据缓存也核对）。不一致时按锁构建一次（不加 --update-lock：输入变了
+    #    就是失败，要人来决定升不升版本），再核对；第一次核对报的问题写进结果，不让“修好了”盖住它
+    rc, out, err = c.psl("repo", "verify", "--strict", check_rc=None, stderr=True, timeout=900)
+    built = False
+    first: List[str] = []
+    if rc != 0:
+        first = [l.strip() for l in out.splitlines() if l.strip()]
+        c.psl("repo", "build", timeout=7200)
+        rc, out, err = c.psl("repo", "verify", "--strict", check_rc=None, stderr=True, timeout=900)
+        built = True
+    strict_problems = [l.strip() for l in out.splitlines() if l.strip()] if rc != 0 else []
+    _, js = c.psl("repo", "list", "--json", check_rc=None)
+    try:
+        data = json.loads(js)
+        rows = list(data["packages"])
+        name = str(data["name"])
+        repo_dir = Path(data["repo"])
+    except (ValueError, KeyError, TypeError):
+        raise StepFail("psl repo list --json 的输出看不懂：" + _tail(js))
+    ok = [r for r in rows if r.get("state") == "ok"]
+    skipped = [str(r["name"]) for r in rows if r.get("state") == "skipped"]
+    unchecked = [str(r["name"]) for r in rows if r.get("state") == "unchecked"]
+    need(bool(ok), "仓库 %s 里没有任何包" % name)
+    need(all(r.get("state") in REPO_GOOD_STATES for r in rows), "仓库里有状态不对的包：%s%s"
+         % (["%s=%s" % (r["name"], r["state"]) for r in rows if r.get("state") not in REPO_GOOD_STATES],
+            "；按锁构建之前的问题：" + "；".join(first[:8]) if first else ""))
+    # --strict 还报问题：只有“包在、输入不在（没法核对输入）”可以放过，并且写进结果；别的都是失败
+    need(not strict_problems or repo_unchecked_only(strict_problems, unchecked),
+         "psl repo verify --strict 没有通过：" + "；".join(strict_problems[:8]))
+    nfiles = sum(len(r.get("files") or {}) for r in ok)
+    # 3. pacman 读数据库
+    _, out, err = c.psl("sdk", "run", "--root", "-n", "-w", str(repo_dir), "-c", REPO_DB_SH.replace("@NAME@", name),
+                        stderr=True, timeout=900)
+    listed, db_files = parse_repo_db_listing(out)
+    need(len(listed) == nfiles, "pacman -Sl %s 列出 %d 个包，锁里有 %d 个包文件：%s" % (name, len(listed), nfiles, _tail(_both(out, err))))
+    wrong = [str(r["name"]) for r in ok if len(r.get("files") or {}) == 1 and listed.get(str(r["name"])) != r.get("version")]
+    need(not wrong, "pacman 从数据库读到的版本与锁不同：%s" % wrong)
+    need(db_files > 0, "pacman -Fl 没有读到 %s.files 的内容" % name)
+    # 4. 临时密钥：签名 → 验签 → 改一个字节 → 验签失败。在仓库的副本上做，不碰真正的 .sig 和 out/keys/repo 的密钥。
+    #    内容取决于密钥的包（psl-keyring：输入是 @repo-pubkey）换了密钥就与锁不符，所以副本用去掉它们的清单和锁
+    key_root = C.KEYS / "repo"
+    had_key_root = key_root.exists()
+    key_dir = key_root / (".test-selftest-%d" % os.getpid())
+    work = c.tmp / "repo-sign"
+    copy = work / name
+    try:
+        from psl import baserepo
+        conf_text, lock, keyed = repo_sign_subset((C.DEVTOOLS / "base" / "repo.conf").read_text(),
+                                                  baserepo.read_locks(baserepo.load_config()), rows)
+        drop = {fn for r in ok if str(r["name"]) in keyed for fn in (r.get("files") or {})}
+        copy.mkdir(parents=True, exist_ok=True)
+        C.write_text(work / "repo.conf", conf_text)
+        # 副本的锁：入库的那份在 work/versions.lock，本机的那份在 work/<仓库名>.local/（与真正的布局相同）
+        baserepo.write_locks(baserepo.load_config(conf=work / "repo.conf", repo_dir=copy), lock)
+        for r in ok:
+            for fn in (r.get("files") or {}):
+                if fn not in drop:
+                    shutil.copy2(str(repo_dir / fn), str(copy / fn))
+        state = repo_dir.parent / (name + ".state")
+        if (state / "meta").is_dir():
+            shutil.copytree(str(state / "meta"), str(work / (name + ".state") / "meta"))
+        nsub = nfiles - len(drop)
+        opts = ["--conf", str(work / "repo.conf"), "--repo-dir", str(copy), "--key-dir", str(key_dir)]
+        _, bout = c.psl("repo", "build", *opts, timeout=900)          # 包都在：只生成数据库，不起构建容器
+        need(repo_all_reused(bout),
+             "副本里的包本该全部沿用，却有重建的：" + _tail(bout))
+        c.psl("repo", "key", "init", *opts, timeout=600)
+        _, sout = c.psl("repo", "sign", *opts, timeout=600)
+        nsig = len([l for l in sout.splitlines() if l.strip().endswith(".sig")])
+        need(nsig == nsub + 2, "psl repo sign 签了 %d 个文件，应为 %d 个包 + 2 个数据库" % (nsig, nsub))
+        c.psl("repo", "verify", "--sigs", *opts, timeout=600)
+        sig = copy / (name + ".db.sig")
+        raw = bytearray(sig.read_bytes())
+        raw[-1] ^= 0x01
+        sig.write_bytes(bytes(raw))
+        rc, out, err = c.psl("repo", "verify", "--sigs", *opts, check_rc=None, stderr=True, timeout=600)
+        need(rc != 0 and (name + ".db") in _both(out, err), "改了 %s.db.sig 的一个字节，验签却没有失败：%s" % (name, _tail(_both(out, err))))
+    finally:
+        shutil.rmtree(str(key_dir), ignore_errors=True)
+        shutil.rmtree(str(work), ignore_errors=True)
+        if not had_key_root:
+            try:
+                key_root.rmdir()
+            except OSError:
+                pass
+    signed = all(r.get("signed") for r in ok) and (repo_dir / (name + ".db.sig")).is_file()
+    if signed:
+        c.psl("repo", "verify", "--sigs", timeout=600)
+    detail = "清单测试 %d 个%s；%s 与 versions.lock 一致（--strict；%d 个包%s%s%s）；pacman 读到 %d 个包；临时密钥签名、验签、篡改后被拒绝；%s" % (
+        ntests, "（其中 %d 个因为这份检出里没有 stageA / local 的输入而跳过）" % nskip if nskip else "",
+        C.rel(repo_dir), len(ok), "，跳过 %s" % "、".join(skipped) if skipped else "",
+        "，包在但输入不在、没有核对输入的：%s" % "、".join(unchecked) if unchecked else "",
+        "，这次按锁构建过（构建前的问题：%s）" % "；".join(first[:6]) if built else "", len(listed),
+        "仓库的签名有效" if signed else "仓库没有签名（psl repo key init + psl repo sign）")
+    # 5. 慢的部分：两个纯脚本包 + 一个真正编译的包（有的话）
+    if c.quick:
+        return detail + "；--quick 跳过重建"
+    names = repo_rebuild_candidates(rows)
+    need(bool(names), "仓库里没有可以重建的纯脚本包")
+    compiled = repo_rebuild_compiled(rows)
+    c.psl("repo", "verify", "--rebuild", *(names + compiled), timeout=3600)
+    return detail + "；重建 %s：逐字节相同%s" % (" ".join(names + compiled),
+                                         "" if compiled else "（仓库里没有可以重建的编译包：只重建了脚本包）")
 
 
 def s_new_build(c: Ctx) -> str:
@@ -561,6 +787,83 @@ def s_safety(c: Ctx) -> str:
     return "image flash / device unlock / device recovery 均硬禁用（退出码 3，不启动任何子进程）"
 
 
+def s_provision(c: Ctx) -> str:
+    """psl install / psl restore 在小号模拟设备上的快速演练（provision/README.md）。不用 docker、QEMU 和 stageA 产物：
+    镜像是 simdev.make_test_image 的测试镜像，所以公开检出里也能跑。完整的验证见 provision/tests/run-all.sh。"""
+    from psl import simdev
+    sim = c.tmp / "provision-sim"
+    img = c.tmp / "provision-img"
+    dev = ["--dir", str(sim)]
+    target = ["--device", "sim:%s" % sim]
+
+    def digest() -> str:
+        return c.psl("simdev", "digest", *dev)[1].strip()
+
+    def verdict() -> str:
+        import json
+        return str(json.loads(c.psl("simdev", "boot", "--dry-run", "--json", *dev)[1]).get("mode"))
+
+    def writes() -> List[str]:
+        return [l for l in c.psl("simdev", "log", "--writes", *dev)[1].splitlines() if l.strip()]
+
+    try:
+        images = {k: str(simdev.make_test_image(img / (k + ".ext4"), size, label))
+                  for k, label, size in (("rootfs", "psl-root", 1 << 20), ("var-image", "psl-var", 256 << 10),
+                                         ("home-image", "psl-home", 256 << 10), ("meta-image", "psl-meta", 256 << 10))}
+        c.psl("simdev", "create", "--small", "--unlocked", *dev)
+        # 默认的模拟设备和量产真机一样读不回分区（fetch=user-build）：走证据 (b)，digest 取自模拟设备的信息
+        import json
+        info = json.loads(c.psl("simdev", "info", "--json", *dev)[1])
+        need(info.get("fetch") == "user-build", "新建的模拟设备 fetch 不是 user-build：%r" % info.get("fetch"))
+        vbd = str(info.get("kit-vbmeta-digest") or "")
+        need(re.match(r"^[0-9a-f]{64}$", vbd) is not None, "psl simdev info 里没有恢复包的 vbmeta digest")
+        iargs = target + [x for k, v in sorted(images.items()) for x in ("--" + k, v)] + ["--vbmeta-digest", vbd]
+        c.psl("install", *(iargs[:-2]), check_rc=1)                   # 不给 digest：没有证据，拒绝
+        need(not writes(), "没有 --vbmeta-digest 的演练发出了写命令")
+        pristine = digest()
+        need(re.match(r"^[0-9a-f]{64}$", pristine) is not None, "psl simdev digest 的 stdout 不是摘要：%r" % pristine)
+        # 1. 演练：不写任何东西
+        _, plan = c.psl("install", *iargs)
+        need("--execute" in plan and "撤销" in plan, "演练的输出里没有计划（撤销动作）或没有提示要加 --execute")
+        need(digest() == pristine and not writes(), "演练（不带 --execute）之后模拟设备变了，或者发出了写命令")
+        # 2. 第 6 条写命令失败：必须回滚到安装前
+        c.psl("simdev", "set", "--fault", "nth-write=6", *dev)
+        c.psl("install", *iargs, "--execute", check_rc=1)
+        nfault = len(writes())
+        need(nfault >= 6, "故障注入没有生效（只记录了 %d 条写命令）" % nfault)
+        need(digest() == pristine, "安装中途失败后没有回滚到安装前的状态（摘要不同）")
+        need(verdict() == "android", "回滚之后模拟设备的启动判定不是 android")
+        c.psl("simdev", "set", "--clear-faults", "--reset-counters", *dev)
+        c.psl("simdev", "reconnect", "--mode", "bootloader", *dev)
+        c.psl("simdev", "log", "--clear", *dev)
+        # 3. 安装：启动判定变成 psl
+        c.psl("install", *iargs, "--execute")
+        ninstall = len(writes())
+        need(verdict() == "psl", "安装之后模拟设备的启动判定不是 psl")
+        installed = digest()
+        need(installed != pristine, "安装之后摘要没有变")
+        # 3b. --rollback 不带 --execute 只是演练；对已完成的安装，执行还要 --yes-delete-psl-data
+        c.psl("simdev", "reconnect", "--mode", "bootloader", *dev)
+        _, rb = c.psl("install", *target, "--rollback")
+        need("演练" in rb and "--yes-delete-psl-data" in rb, "install --rollback 的演练输出不对")
+        c.psl("install", *target, "--rollback", "--execute", check_rc=1)
+        need(digest() == installed and len(writes()) == ninstall,
+             "install --rollback 在没有 --execute / --yes-delete-psl-data 的情况下改动了设备")
+        # 4. 还原：逐字节回到安装前
+        c.psl("simdev", "reconnect", "--mode", "bootloader", *dev)
+        c.psl("restore", *target, "--execute", check_rc=1)            # 没有确认删除数据：拒绝
+        need(verdict() == "psl", "没有 --yes-delete-psl-data 的 restore --execute 改动了设备")
+        c.psl("restore", *target, "--execute", "--yes-delete-psl-data")
+        need(digest() == pristine, "还原之后模拟设备与安装前不同（摘要不同）")
+        need(verdict() == "android", "还原之后模拟设备的启动判定不是 android")
+    finally:
+        shutil.rmtree(sim, ignore_errors=True)
+        shutil.rmtree(img, ignore_errors=True)
+    return ("模拟设备（读不回分区，走 --vbmeta-digest）：演练零写入；第 6 条写命令失败 → 回滚（摘要 = 安装前）；"
+            "安装（%d 条写命令）→ 启动判定 psl；--rollback 不带确认不动设备；还原 → 摘要 = 安装前、启动判定 android"
+            % ninstall)
+
+
 def s_image(c: Ctx) -> str:
     c.psl("image", "info")
     if c.quick:
@@ -585,12 +888,150 @@ def s_emu_stop(c: Ctx) -> str:
     return "psl emu stop 关机；psl emu reset 删除了自测实例 %s（覆盖层、日志、目标 %s）" % (EMU_INSTANCE, SELFTEST_TARGET)
 
 
+E2E_BACKEND = "vivian-qemu"                # 带设备模型和显卡的后端（local）：端到端步骤用它
+E2E_INSTANCE = "selftest-e2e"
+E2E_TARGET = "emu:" + E2E_INSTANCE
+E2E_SHOT_TIMEOUT = 240                     # 从测试画面客户端启动到截图符合的最长等待（软件渲染，TCG）
+BARS_DONE_RE = re.compile(r"done, (\d+) frames submitted, (\d+) distinct head poses")
+
+
+def e2e_prereqs(be: Dict, work: Path, image_exists: Callable[[str], bool]) -> Tuple[Optional[Path], List[str]]:
+    """端到端步骤的前提。返回 (测试画面客户端的包文件, 缺的东西)；缺的东西非空时步骤跳过并写明。"""
+    missing: List[str] = []
+    disp = (be.get("selftest") or {}).get("display")
+    if not be.get("available"):
+        missing.append("后端 %s 标着 available=false" % be.get("name"))
+    if not disp:
+        missing.append("后端 %s 没有出图判据（selftest.display）" % be.get("name"))
+    for key in ("kernel", "kernel_modules"):
+        v = be.get(key)
+        if v and not (Path(v) if os.path.isabs(v) else work / v).exists():
+            missing.append("%s 不存在：%s" % (key, v))
+    img = be.get("qemu_image")
+    if img and not image_exists(img):
+        missing.append("没有 QEMU 镜像 %s（由提供这个后端的一方构建）" % img)
+    pkg_file: Optional[Path] = None
+    ref = (disp or {}).get("test_package")
+    if ref:
+        p = Path(ref) if os.path.isabs(ref) else work / ref
+        if p.suffix == ".current" and p.is_file():          # 内容是当前构建的包文件名
+            p = p.parent / p.read_text().strip()
+        if p.is_file():
+            pkg_file = p
+        else:
+            missing.append("测试画面客户端的包不存在：%s" % ref)
+    return pkg_file, missing
+
+
+def analyze_bars(journal: str, expect: Dict) -> str:
+    """测试画面客户端（提交固定色块、逐帧打印位姿）的输出：系统名符合后端的判据，位姿在变。"""
+    m = re.search(r'system "([^"]*)"', journal)
+    need(m is not None, "测试画面客户端没有打印系统名：" + _tail(journal))
+    rx = expect.get("system_name_regex")
+    if rx:
+        need(re.search(rx, m.group(1)) is not None, "系统名 %r 不符合 /%s/" % (m.group(1), rx))
+    d = BARS_DONE_RE.search(journal)
+    need(d is not None, "测试画面客户端没有正常结束：" + _tail(journal))
+    frames, distinct = int(d.group(1)), int(d.group(2))
+    need(frames >= 10 and distinct >= max(2, frames // 2),
+         "位姿没有在变：%d 帧里只有 %d 个不同的头部位姿" % (frames, distinct))
+    return "%s，%d 帧、%d 个不同的头部位姿" % (m.group(1), frames, distinct)
+
+
+def s_e2e(c: Ctx) -> str:
+    """整条链路：psl 起虚拟设备（设备模型后端）→ 模拟的协处理器经内核驱动给位姿 → Monado → 合成器 → 截图断言。"""
+    from psl import emu, ppmcheck
+    if E2E_BACKEND not in emu.list_backends():
+        raise Skip("这份检出里没有后端 %s（local）" % E2E_BACKEND)
+    be = emu.load_backend(E2E_BACKEND)
+    pkg_file, missing = e2e_prereqs(be, C.WORK, C.image_exists)
+    if missing:
+        raise Skip("后端 %s 的前提不全：%s" % (E2E_BACKEND, "；".join(missing)))
+    if emu.is_running(EMU_INSTANCE):
+        raise Skip("自测实例 %s 还在运行（--keep，或 stop 步骤没有完成）：同一时间只跑一个模拟器" % EMU_INSTANCE)
+    exp = dict(be.get("selftest") or {})
+    disp = exp["display"]
+    t = ["-t", E2E_TARGET]
+    parts: List[str] = []
+    try:
+        c.psl("emu", "start", "--fresh", "--name", E2E_INSTANCE, "--backend", E2E_BACKEND,
+              "--ssh-port", str(EMU_SSH_PORT), timeout=1800)
+        restore_user_default(c)
+        c.psl("devkit", "install", *t, timeout=3600)
+        _, out = c.psl("devkit", "status", *t)
+        st = unit_states(out)
+        want = ["unit " + u for u in be.get("guest_units") or []] + ["user-unit " + u for u in be.get("guest_user_units") or []]
+        bad = ["%s=%s" % (w, st.get(w, "?")) for w in want if st.get(w) != "active"]
+        need(not bad, "后端要求的单元没有运行：%s%s" % (", ".join(bad), _tail(out)))
+        # 1 协处理器：copro-cli 经内核驱动问设备模型
+        probe = exp.get("copro_probe")
+        if probe:
+            _, out, err = c.psl("copro", *t, *probe["args"], timeout=300, stderr=True)
+            need(re.search(probe["regex"], out) is not None,
+                 "copro-cli 输出不符合 /%s/：%s" % (probe["regex"], _tail(_both(out, err))))
+            parts.append("copro-cli 经驱动回答了 %s" % probe["args"][0])
+        # 2 图形会话就绪
+        _, out, err = c.psl("shell", *t, "--",
+                            "for i in $(seq 90); do systemctl --user is-active -q psl-session.target && break; sleep 1; done; "
+                            "systemctl --user is-active psl-session.target", check_rc=None, stderr=True, timeout=300)
+        need(out.strip().splitlines()[-1:] == ["active"], "图形会话没有就绪（psl-session.target）：" + _tail(_both(out, err)))
+        # 3 位姿：OpenXR 样例（STAGE 空间的高度、VALID+TRACKED 比例、时间戳）
+        rc, out, err = c.psl("run", *t, str(SAMPLE), "--no-build", "--", "--frames", str(RUN_FRAMES), "--check",
+                             "--space", "stage", check_rc=None, timeout=900, stderr=True)
+        try:
+            parts.append(analyze_run(out, rc, exp, min_frames=int(RUN_FRAMES * 2 / 3)))
+        except StepFail as e:
+            raise StepFail("%s%s" % (e, _err_tail(err)))
+        for spec in exp.get("logs") or []:
+            _, o, e = c.psl("logs", *t, *spec["args"], "-n", "3000", stderr=True)
+            need(re.search(spec["regex"], o) is not None,
+                 "psl logs %s 里没有 /%s/：%s" % (" ".join(spec["args"]), spec["regex"], _tail(_both(o, e))))
+        # 4 出图：测试画面客户端 + 截图
+        if pkg_file is not None:
+            share = emu.instance_dir(E2E_INSTANCE) / "share"
+            shutil.copy2(str(pkg_file), str(share / pkg_file.name))
+            c.psl("shell", *t, "--", "sudo pacman -U --noconfirm --noprogressbar /mnt/host/%s" % shlex.quote(pkg_file.name),
+                  timeout=600)
+        client = " ".join(shlex.quote(x) for x in disp["client"])
+        c.psl("shell", *t, "--", "systemd-run --user --quiet --collect --unit=psl-selftest-e2e %s" % client, timeout=120)
+        shot = c.tmp / "e2e-shot.ppm"
+        problems = ["还没有截图"]
+        deadline = time.time() + E2E_SHOT_TIMEOUT
+        nshots = 0
+        while time.time() < deadline:
+            time.sleep(8)
+            c.psl("emu", "screenshot", "--name", E2E_INSTANCE, "-o", str(shot), timeout=120)
+            nshots += 1
+            problems = ppmcheck.check_quadrants(shot.read_bytes(), disp["size"], disp["viewports"])
+            c.write("截图 %d：%s\n" % (nshots, "符合" if not problems else "；".join(problems[:3])))
+            if not problems:
+                break
+        keep = C.OUT / "selftest" / ("e2e-%s.ppm" % ("ok" if not problems else "bad"))   # 二进制：放 out/，不进 logs/
+        keep.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(shot), str(keep))
+        need(not problems, "截图不符合测试画面（%s）：%s" % (C.rel(keep), "；".join(problems[:4])))
+        c.psl("shell", *t, "--", "systemctl --user stop psl-selftest-e2e.service", check_rc=None, timeout=120)
+        _, jout = c.psl("shell", *t, "--", "journalctl --user -u psl-selftest-e2e.service --no-pager -o cat | "
+                        "grep -E 'system \"|done,|rror' | tail -n 20", check_rc=None, timeout=120)
+        parts.append(analyze_bars(jout, exp))
+        parts.append("截图 %dx%d，%d 个视口的象限颜色全部符合（第 %d 张，%s）"
+                     % (disp["size"][0], disp["size"][1], len(disp["viewports"]), nshots, C.rel(keep)))
+    finally:
+        try:
+            c.psl("emu", "stop", "--name", E2E_INSTANCE, timeout=600, check_rc=None)
+            c.psl("emu", "reset", "--name", E2E_INSTANCE, "--force", timeout=600, check_rc=None)
+        finally:
+            restore_user_default(c)
+    return "后端 %s：%s" % (E2E_BACKEND, "；".join(parts))
+
+
 STEPS: List[Tuple[str, str, Callable[[Ctx], str]]] = [
     ("unit", "单元测试", s_unit),
     ("doctor", "宿主检查", s_doctor),
     ("sdk", "SDK 镜像", s_sdk),
     ("cross", "交叉工具链模式", s_cross),
     ("pkgs", "目标包", s_pkgs),
+    ("repo", "基础层仓库", s_repo),
     ("build", "新建并编译项目", s_new_build),
     ("emu", "启动模拟器", s_emu_start),
     ("devkit", "安装开发层", s_devkit),
@@ -602,8 +1043,10 @@ STEPS: List[Tuple[str, str, Callable[[Ctx], str]]] = [
     ("service", "服务打包部署", s_service),
     ("trace", "trace-cmd", s_trace),
     ("safety", "刷写硬禁用", s_safety),
+    ("provision", "安装/还原演练（模拟设备）", s_provision),
     ("image", "镜像信息/校验", s_image),
     ("stop", "关闭并删除模拟器", s_emu_stop),
+    ("e2e", "端到端出图（设备模型后端）", s_e2e),
 ]
 
 
@@ -700,7 +1143,7 @@ def register(sub) -> None:
                                    "日志写进 logs/selftest-<时间>.log。"
                                    % (len(STEPS), " ".join(s[0] for s in STEPS), EMU_INSTANCE, EMU_SSH_PORT,
                                       SELFTEST_TARGET))
-    p.add_argument("--quick", action="store_true", help="复用已有的包、跳过镜像 sha256 全量校验")
+    p.add_argument("--quick", action="store_true", help="复用已有的包、跳过基础层仓库的重建检查和镜像 sha256 全量校验")
     p.add_argument("--keep", action="store_true",
                    help="结束后（某步失败时也一样）让自测实例 %s 继续运行，不删除" % EMU_INSTANCE)
     p.add_argument("--keep-going", action="store_true", help="某步失败后继续后面的步骤")

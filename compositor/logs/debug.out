@@ -1,0 +1,14 @@
+[orchestrate] cmdline: console=ttyAMA0 panic=-1 psl.root=label:pslroot psl.comptest=debug virtio_gpu.psl_hmd=1
+[orchestrate   24s] start scenario=debug
+[orchestrate   24s] begin debug kernel=6.12.58
+[orchestrate   24s] reached boot-session (0s)
+[orchestrate   25s] copro-sim active
+[orchestrate   32s] reached xr-frames (6s)
+[orchestrate   37s] shot xr-debug
+[orchestrate] screendump xr-debug: ok 40919057 bytes
+[orchestrate   38s] reached ack-xr-debug (1s)
+[orchestrate   48s] end debug
+[orchestrate   48s] exit rc=0
+[orchestrate] QEMU 退出码 0，用时 87s，结果 正常
+PASS  debug 场景不做判定
+RESULT debug PASS pass=1 fail=0

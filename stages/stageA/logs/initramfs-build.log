@@ -1,8 +1,8 @@
 debconf: delaying package configuration, since apt-utils is not installed
-[initramfs 15:42:22] 构建依赖: busybox-static 1:1.35.0-4+deb12u1+b1 cpio 2.13+dfsg-7.1 e2fsck-static 1.47.0-2+b2 gcc 4:12.2.0-3 libc6-dev 2.36-9+deb12u14 linux-libc-dev 6.1.176-1 lz4 1.9.4-1 wireless-regdb 2026.05.30-1~deb12u1 
-[initramfs 15:42:22] 编译 psl-tool（静态）
+[initramfs 00:00:56] 构建依赖: busybox-static 1:1.35.0-4+deb12u1+b1 cpio 2.13+dfsg-7.1 e2fsck-static 1.47.0-2+b2 gcc 4:12.2.0-3 libc6-dev 2.36-9+deb12u14 linux-libc-dev 6.1.176-1 lz4 1.9.4-1 wireless-regdb 2026.05.30-1~deb12u1 
+[initramfs 00:00:56] 编译 psl-tool（静态）
 sha256 selftest ok
-[initramfs 15:42:22] busybox ash 单元测试（只用 busybox 的 applet）
+[initramfs 00:00:56] busybox ash 单元测试（只用 busybox 的 applet）
 PASS: 抽出 14 个函数
 PASS: busybox sh -n：init、init_functions、hooks、telnet/android 脚本
 PASS: num_or：[15][0][007][D][D][D][D][D][D]
@@ -35,18 +35,18 @@ PASS: 日志轮换：按时间留最新 5 份
 PASS: psl-telnet-login：横幅（原因、日志尾）+ 正常结束写 telnet-done
 PASS: psl-telnet-login：断线（SIGHUP）后也写 telnet-done
 == ash 单元测试: PASS=31 FAIL=0
-[initramfs 15:42:23] 组装 PSL ramdisk
+[initramfs 00:00:58] 组装 PSL ramdisk
 # 由 build-initramfs.sh 生成
 PSL_HOOKS="psl_devfs initrd_shell psl_select psl_modules psl_thermal psl_key psl_vab_guard psl_preflight psl_bootstate psl_partsets psl_root etc_overlay blockdev_ro psl_handoff"
 EARLYHOOKS="psl_devfs initrd_shell psl_select"
 HOOKS="psl_modules psl_thermal psl_key psl_vab_guard psl_preflight psl_bootstate psl_partsets psl_root"
 LATEHOOKS="etc_overlay"
 CLEANUPHOOKS="psl_thermal blockdev_ro psl_handoff"
-[initramfs 15:42:24] PSL ramdisk: 2454436 字节
-[initramfs 15:42:24] 合并原厂 init_boot ramdisk（原 /init → /init.android）——产物仅限本地
-[initramfs 15:42:24] init_boot 余量：2949507 字节（合并后 ramdisk 5369469 字节）
-[initramfs 15:42:24] 完成
-7f722801fd36996c34ecb6178982483124de550ef9e4ee63b579dfd9e388e799  psl-initramfs.cpio.lz4
+[initramfs 00:00:59] PSL ramdisk: 2454990 字节
+[initramfs 00:00:59] 合并原厂 init_boot ramdisk（原 /init → /init.android）——产物仅限本地
+[initramfs 00:01:02] init_boot 余量：2948873 字节（合并后 ramdisk 5370103 字节）
+[initramfs 00:01:02] 完成
+162d9075075c49821e2e81c3b54566af295e1e450278555b13f70df5eb891c22  psl-initramfs.cpio.lz4
 545d53cbb49a06293ae08a29012acd9fc7615b2a039dd40905f6b1ee471a5374  psl-tool
-108646a098a48ace874122e6a1e3546795677f96661febd5ce4cdd4ff147d06a  init_boot.psl.img
-2eecd1067a8d6b1e46605ca0d4d34a0147d5fbc82f3aafa9d756a9df4c95613d  init_boot-ramdisk.psl+stock.cpio.lz4
+f655157e860ff622e406331950eb4780469a9f59441d87db1d05bb272158375e  init_boot.psl.img
+340ed8bc2510ded9d034b4fa1c7a300d82a0323d44c890b4b3cfcf1c0c17afcf  init_boot-ramdisk.psl+stock.cpio.lz4

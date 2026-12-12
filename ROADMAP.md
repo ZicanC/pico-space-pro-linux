@@ -39,6 +39,12 @@
 
 在模拟环境里跑通**从启动到显示的全链路**：原厂内核配置下启动 → Arch 用户空间 → 模拟的 Vivian 经 copro 驱动给出追踪数据 → Monado → 合成器 → 虚拟屏幕出图。不在这条链路上的工作（自编内核等）放到阶段 C，代码归档在分支 `later/stage-b-c`，不留在 main 上。
 
+**2026-12-11：这条链路在模拟环境里一次跑通。** `psl` 的完整自测（21 步）里的端到端步骤：虚拟设备启动 Arch 用户空间 → 模拟的 Vivian 经 copro 驱动给出位姿（150/150 帧有效且在追踪）→ Monado（`pico_swan`）→ 合成器全屏窗口 → QEMU 截屏 3552×3840，两个视口的象限颜色逐区域符合。输入是阶段 A 冻结的 rootfs 和 initramfs。
+
+和上面写的链路有一处不同：端到端用的是主线 6.12.58 的 `emu` 内核变体加自写的洁净室驱动，不是原厂内核配置加原厂 copro 模块。原厂 GKI 配置没有 virtio 网络和 9p，起不了 `psl` 的虚拟设备。`emu` 内核和驱动由 `stages/stageB/scripts/b10k-build.sh` 从分支 `later/stage-b-c` 的源码构建；原厂内核加原厂模块在模拟 Vivian 上的运行（配置 a）仍在，但没有接到 Monado 和合成器。
+
+还没覆盖的：端到端只测了 bypass 链路模式和窗口上屏（DPU 模式和 DRM 租约上屏只在合成器自己的测试里通过）；libhybris 和 Android 容器没有在这条链路里运行。
+
 模拟器里验证不了的部分（原厂显示和 GPU 驱动、真实的 Vivian）留到真机。
 
 ## 已完成：只读固件分析
@@ -94,7 +100,7 @@
 ### A5. 显示与 XR
 
 - [ ] 头显显示链路：经 Vivian / DPU / SerDes 的输出路径，以及 `libbddisplay` 的作用
-- [ ] 跑通 Wayland 合成器（GPU 走 libhybris 或 Freedreno）
+- [ ] 跑通 Wayland 合成器（GPU 走 libhybris 或 Freedreno）（进行中：sway 会话加 Monado 显示输出，QEMU 里软件渲染，窗口上屏和 DRM 租约上屏都有像素断言；GPU 待真机）：[compositor/](compositor/README.md)
 - [ ] 接入 Monado：位姿来自 LiteQueue，手柄、手势、眼动按服务逐个接入（进行中：头部追踪的 `pico_swan` 驱动已按原厂算法实现，模拟数据上通过：[monado/pico-swan/](monado/pico-swan/README.md)）
 - [ ] 透视画面（VstService）放到后续
 
@@ -163,5 +169,6 @@ Alpha 只在实际验收通过后发布。
 
 - 已完成：固件盘点、copro 架构；LiteRPC、virtio、PCIe / IPC、启动流程、LiteQueue 的协议还原（本地笔记，未发布）
 - 已完成（模拟环境，待真机）：阶段 A 的 rootfs 和 initramfs、`pico-copro`、Monado `pico_swan` 驱动、阶段 B 的 B1–B5、开发工具 `psl`
+- 已完成（模拟环境，待真机）：合成器会话与显示输出；从启动到显示的端到端自测
 - 进行中：传感器服务
 - 待确认：可用的内核源码和 bootloader 解锁方式

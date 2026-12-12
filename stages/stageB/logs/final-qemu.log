@@ -1,20 +1,20 @@
-# run-all.sh step qemu 2026-12-11T21:16:52Z force=1
-[21:16:52] SHA-256 OK: 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
-[21:16:52] GPG 验签已做过（/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/cache/qemu/qemu-11.1.4.verified）
-[21:16:52] SHA-256 OK: 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
-[21:16:52] GPG 验签已做过（/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/cache/qemu/qemu-11.1.4.verified）
-[21:16:52] 构建 qemu-11.1.4 (volume psl-stageb-qemu, overlay /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/overlay, JOBS=4, 日志 /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-qemu-build.log)
-[21:16:53] JOBS=4 volume=psl-stageb-qemu overlay=/stageb/qemu/overlay
-[21:16:53] patches: 3 applied (6 upstream files changed)
-[21:16:53] TIMING overlay+patches 0.1 s
-[21:16:53] ninja -j4: pc-bios/dtb/bamboo.dtb pc-bios/dtb/canyonlands.dtb pc-bios/dtb/pegasos1.dtb pc-bios/dtb/pegasos2.dtb pc-bios/dtb/petalogix-ml605.dtb pc-bios/dtb/petalogix-s3adsp1800.dtb qemu-system-aarch64 trace/trace-events-all 
-[21:16:53] TIMING build 0.7 s
-[21:16:53] TIMING install 0.1 s
+# run-all.sh step qemu 2026-12-11T22:01:56Z force=1
+[22:01:57] SHA-256 OK: 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
+[22:01:57] GPG 验签已做过（/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/cache/qemu/qemu-11.1.4.verified）
+[22:01:57] SHA-256 OK: 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
+[22:01:57] GPG 验签已做过（/Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/cache/qemu/qemu-11.1.4.verified）
+[22:01:57] 构建 qemu-11.1.4 (volume psl-stageb-qemu, overlay /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/qemu/overlay, JOBS=4, 日志 /Users/shuyichen/Documents/GitHub/pico-space-linux-work.nosync/stageb-qemu/logs/final-qemu-build.log)
+[22:01:57] JOBS=4 volume=psl-stageb-qemu overlay=/stageb/qemu/overlay
+[22:01:57] patches: 3 applied (6 upstream files changed)
+[22:01:57] TIMING overlay+patches 0.1 s
+[22:01:58] ninja -j4: pc-bios/dtb/bamboo.dtb pc-bios/dtb/canyonlands.dtb pc-bios/dtb/pegasos1.dtb pc-bios/dtb/pegasos2.dtb pc-bios/dtb/petalogix-ml605.dtb pc-bios/dtb/petalogix-s3adsp1800.dtb qemu-system-aarch64 trace/trace-events-all 
+[22:01:58] TIMING build 0.8 s
+[22:01:58] TIMING install 0.1 s
 QEMU emulator version 11.1.4
 name "vivian-ep", bus PCI, desc "Vivian co-processor PCIe endpoint (stage B model)"
-[21:16:54] OVERLAY /stageb/qemu/overlay (40 files)
-[21:16:54] SIZE src=180M build=160M install=49M state=1M binary=36M
-[21:16:54] TIMING total 1.0 s
-[21:16:54] 完成：psl-stageb-qemu:/qemu-build/install/bin/qemu-system-aarch64（用 QEMU_VOLUME=psl-stageb-qemu qemu/run-qemu.sh 运行）
-MODEL_VERSION matches (tree 9b980a506f951939cff38c8bef4f1d03212792acf6416c76adaf402daadcbb83, binary 831d5d9dd9da233354f3a146fcaff704e8c4a1beaf2c8442cad42b40e7f34ee5 on psl-stageb-qemu)
-detail: QEMU 11.1.4, binary 831d5d9dd9da2333 = qemu/MODEL_VERSION (b6-int-2026-12-11T19:23:54Z)
+[22:01:58] OVERLAY /stageb/qemu/overlay (40 files)
+[22:01:58] SIZE src=180M build=160M install=49M state=1M binary=36M
+[22:01:58] TIMING total 1.1 s
+[22:01:58] 完成：psl-stageb-qemu:/qemu-build/install/bin/qemu-system-aarch64（用 QEMU_VOLUME=psl-stageb-qemu qemu/run-qemu.sh 运行）
+MODEL_VERSION matches (tree 38e06538825e0a1df503e1fd30e39739debc137bae4890361ee8ec3129cd016a, binary 3a0b83accf6f9fc0d5d97fb3811e65b1d170945f83a0a0885cfdef19129e375f on psl-stageb-qemu)
+detail: QEMU 11.1.4, binary 3a0b83accf6f9fc0 = qemu/MODEL_VERSION (b10-2026-12-11T21:57:30Z)

@@ -1,0 +1,14 @@
+# psl-keyring 的安装脚本（pacman 在目标根里运行）：同 archlinuxarm-keyring 的做法——pacman 的密钥环已经初始化时
+# 把 psl 的公钥加进去并标记为可信；还没初始化（构建镜像时）就什么都不做，首次启动时由 pacman-init.service
+# （drop-in psl-keyring.conf）完成。
+post_upgrade() {
+  if usr/bin/pacman-key -l >/dev/null 2>&1; then
+    usr/bin/pacman-key --populate psl
+  fi
+}
+
+post_install() {
+  if [ -x usr/bin/pacman-key ]; then
+    post_upgrade
+  fi
+}

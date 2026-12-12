@@ -1,0 +1,64 @@
+#!/bin/bash
+# psl-xr-env：monado.service 的 ExecStartPre。按图形会话的状态写 Monado 的环境文件
+#   $XDG_RUNTIME_DIR/psl-compositor/monado.env
+# 决定两件事：链路模式（pico_swan 的显示参数）和上屏方式（DRM 租约 / 全屏窗口）。
+set -euo pipefail
+OUT=${XDG_RUNTIME_DIR:?}/psl-compositor
+if [ ! -r "$OUT/state.env" ]; then
+  # 没有图形会话。根本没有显示设备时（合成器单元被启动条件跳过）Monado 仍然要能起来给应用提供追踪数据：
+  # 用 null 合成器，不上屏。有显示设备而会话没起来是故障，照旧报错。
+  for d in "${PSL_DRM_SYSFS:-/sys/class/drm}"/card[0-9]*; do
+    [ -e "$d" ] && { echo "psl-xr-env: 图形会话还没有起来（没有 $OUT/state.env）" >&2; exit 1; }
+  done
+  mkdir -p "$OUT"
+  { echo "# 由 psl-xr-env 生成（没有显示设备：null 合成器，不上屏）"
+    echo "XRT_COMPOSITOR_NULL=1"
+    echo "PSL_XR_PATH_RESOLVED=none"; } > "$OUT/monado.env.new"
+  mv "$OUT/monado.env.new" "$OUT/monado.env"
+  exit 0
+fi
+. "$OUT/state.env"
+# 等 psl-compositor-outputs 写完（它在合成器起来之后才运行）
+for _ in $(seq 100); do grep -q '^PSL_HMD_IS_OUTPUT=' "$OUT/state.env" && break; sleep 0.1; done
+. "$OUT/state.env"
+path=$PSL_XR_PATH
+if [ "$path" = auto ]; then
+  if [ "${PSL_HMD_IS_OUTPUT:-0}" = 1 ]; then path=window; else path=lease; fi
+fi
+# 租约下的扫描输出方式：auto 时看 Vulkan 实例有没有直出需要的扩展（没有可用的 Vulkan 时探测失败，同样落到 dumb）
+scanout=
+if [ "$path" = lease ]; then
+  scanout=${PSL_LEASE_SCANOUT:-auto}
+  if [ "$scanout" = auto ]; then
+    if "${PSL_VK_INSTANCE_EXT:-/usr/lib/psl-compositor/psl-vk-instance-ext}" VK_KHR_display VK_EXT_direct_mode_display VK_EXT_acquire_drm_display >/dev/null 2>&1; then
+      scanout=vulkan
+    else
+      scanout=dumb
+    fi
+  fi
+fi
+{
+  echo "# 由 psl-xr-env 生成（PROFILE=$PSL_PROFILE，上屏方式 $path${scanout:+，扫描输出 $scanout}）"
+  sed -n 's/^\(PICO_SWAN_[A-Z_]*=.*\)$/\1/p' "$PSL_PROFILE_FILE"
+  # 眼缓冲的推荐尺寸 = 视口尺寸（上游默认再放大 140%）
+  echo "XRT_COMPOSITOR_SCALE_PERCENTAGE=100"
+  # 用图形管线（畸变网格）而不是计算着色器的合成路径：每眼视口的旋转（xrt_view.rot）只有网格路径处理；
+  # 计算路径还会选 10 位带 alpha 的输出格式，软件渲染 + wl_shm 下实测整屏是黑的
+  echo "XRT_COMPOSITOR_COMPUTE=0"
+  case "$path" in
+    window)
+      echo "XRT_COMPOSITOR_FORCE_WAYLAND=1"
+      echo "XRT_COMPOSITOR_XCB_FULLSCREEN=1"     # 名字里有 XCB，但 Wayland 窗口目标读的也是它
+      ;;
+    lease)
+      case "$scanout" in
+        vulkan) echo "XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT=1" ;;
+        dumb)   echo "XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT_DUMB=1" ;;
+      esac
+      [ "$PSL_HMD_CONNECTOR" = none ] || echo "XRT_COMPOSITOR_WAYLAND_CONNECTOR=$PSL_HMD_CONNECTOR"
+      ;;
+  esac
+  echo "PSL_XR_PATH_RESOLVED=$path"
+  [ -z "$scanout" ] || echo "PSL_LEASE_SCANOUT_RESOLVED=$scanout"
+} > "$OUT/monado.env.new"
+mv "$OUT/monado.env.new" "$OUT/monado.env"

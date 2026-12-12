@@ -1,0 +1,87 @@
+#!/bin/bash
+# psl-compositor-setup：按 /etc/psl/compositor.conf 和链路模式 profile 生成合成器的设备相关配置。
+# psl-compositor.service 的 ExecStartPre 调用；也可以手动运行看结果：psl-compositor-setup --print
+#   输出：$XDG_RUNTIME_DIR/psl-compositor/sway-generated.conf、state.env（给 psl-xr-env 用）
+#   退出码：0 成功；1 配置有错（未知 profile、数值不合法）
+set -euo pipefail
+
+CONF=${PSL_COMPOSITOR_CONF:-/etc/psl/compositor.conf}
+PROFILE_DIR=${PSL_COMPOSITOR_PROFILES:-/usr/share/psl/compositor/profiles}
+DRM_SYSFS=${PSL_DRM_SYSFS:-/sys/class/drm}
+OUT=${XDG_RUNTIME_DIR:?需要 XDG_RUNTIME_DIR}/psl-compositor
+PRINT=0; [ "${1:-}" = --print ] && PRINT=1
+
+err() { echo "psl-compositor-setup: $*" >&2; exit 1; }
+# 只接受 KEY=值 行（不 source 配置文件：值里不能有命令）
+conf_get() {  # conf_get <文件> <键> <默认值>
+  local v
+  v=$(sed -n "s/^[[:space:]]*$2=\(.*\)$/\1/p" "$1" 2>/dev/null | tail -n1 | sed 's/[[:space:]]*$//')
+  printf '%s' "${v:-$3}"
+}
+
+PROFILE=$(conf_get "$CONF" PROFILE hmd-bypass)
+HMD=$(conf_get "$CONF" HMD_CONNECTOR auto)
+XR_PATH=$(conf_get "$CONF" XR_PATH auto)
+LEASE_SCANOUT=$(conf_get "$CONF" LEASE_SCANOUT auto)
+DESKTOP=$(conf_get "$CONF" DESKTOP_OUTPUT auto)
+DESKTOP_MODE=$(conf_get "$CONF" DESKTOP_MODE 1920x1080)
+case "$PROFILE" in *[!a-z0-9-]*|"") err "PROFILE 的名字不合法：$PROFILE";; esac
+PF="$PROFILE_DIR/$PROFILE.env"
+[ -f "$PF" ] || err "没有这个链路模式：$PF"
+W=$(conf_get "$PF" PSL_HMD_MODE_W ""); H=$(conf_get "$PF" PSL_HMD_MODE_H ""); HZ=$(conf_get "$PF" PSL_HMD_MODE_HZ "")
+for n in "$W" "$H" "$HZ"; do case "$n" in ""|*[!0-9]*) err "$PF 里的 PSL_HMD_MODE_* 必须是正整数";; esac; done
+case "$XR_PATH" in auto|lease|window) ;; *) err "XR_PATH 只能是 auto / lease / window";; esac
+case "$LEASE_SCANOUT" in auto|vulkan|dumb) ;; *) err "LEASE_SCANOUT 只能是 auto / vulkan / dumb";; esac
+case "$DESKTOP" in auto|headless|hmd) ;; *) err "DESKTOP_OUTPUT 只能是 auto / headless / hmd";; esac
+case "$DESKTOP_MODE" in [1-9]*x[1-9]*) ;; *) err "DESKTOP_MODE 要写成 宽x高";; esac
+case "$DESKTOP_MODE" in *[!0-9x]*) err "DESKTOP_MODE 要写成 宽x高";; esac
+
+# 头显连接器：sysfs 里 card<N>-<名字>/status。没有 fbdev 仿真的内核（原厂 GKI）上，在第一个用户态程序探测之前
+# status 是 unknown、modes 是空的，所以这里只排除明确 disconnected 的；模式等合成器探测之后再定（psl-compositor-outputs）
+if [ "$HMD" = auto ]; then
+  HMD=""; all=()
+  for d in "$DRM_SYSFS"/card*-*; do
+    [ -r "$d/status" ] || continue
+    [ "$(cat "$d/status")" != disconnected ] || continue
+    name=${d##*/}; name=${name#card*-}
+    case "$name" in Writeback-*) continue;; esac
+    all+=("$name")
+    case "$name" in DSI-*) [ -n "$HMD" ] || HMD=$name;; esac
+  done
+  if [ -z "$HMD" ] && [ "${#all[@]}" = 1 ]; then HMD=${all[0]}; fi
+  [ -n "$HMD" ] || HMD=none      # 还没有显示驱动：合成器照样起来，只有虚拟桌面
+fi
+case "$HMD" in *[!A-Za-z0-9-]*) err "HMD_CONNECTOR 的名字不合法：$HMD";; esac
+
+gen() {
+  echo "# 由 psl-compositor-setup 生成（PROFILE=$PROFILE HMD=$HMD XR_PATH=$XR_PATH DESKTOP_OUTPUT=$DESKTOP）。不要手改。"
+  if [ "$HMD" != none ]; then
+    # 头显是普通输出时（没有 non-desktop 属性）：固定链路模式，不缩放、不旋转。
+    # 连接器是 non-desktop 时合成器里没有这个输出，这几行不起作用，连接器留给 DRM 租约。
+    # 模式由 psl-compositor-outputs 在合成器探测完连接器之后设置（模式表里有就用，没有就 --custom）。
+    echo "output $HMD position 0 0 scale 1 transform normal"
+    echo "workspace xr output $HMD"
+    echo "assign [app_id=\"openxr\"] workspace xr"
+  fi
+  case "$DESKTOP" in
+    headless) echo "workspace 1 output HEADLESS-1" ;;
+    hmd)      if [ "$HMD" = none ]; then echo "workspace 1 output HEADLESS-1"; else echo "workspace 1 output $HMD HEADLESS-1"; fi ;;
+    auto)     if [ "$HMD" = none ]; then echo "workspace 1 output HEADLESS-1"; else echo "workspace 1 output $HMD HEADLESS-1"; fi ;;
+  esac
+  echo "output HEADLESS-1 mode $DESKTOP_MODE position 16384 0 scale 1"
+  # 虚拟桌面输出由 psl-compositor-outputs 在合成器起来之后按需创建（要先看头显是不是普通输出）
+  echo "exec /usr/lib/psl-compositor/psl-compositor-outputs"
+}
+state() {
+  echo "PSL_PROFILE=$PROFILE"
+  echo "PSL_PROFILE_FILE=$PF"
+  echo "PSL_HMD_CONNECTOR=$HMD"
+  echo "PSL_HMD_MODE_W=$W"; echo "PSL_HMD_MODE_H=$H"; echo "PSL_HMD_MODE_HZ=$HZ"
+  echo "PSL_XR_PATH=$XR_PATH"
+  echo "PSL_LEASE_SCANOUT=$LEASE_SCANOUT"
+  echo "PSL_DESKTOP_OUTPUT=$DESKTOP"
+}
+if [ "$PRINT" = 1 ]; then gen; echo "--- state.env ---"; state; exit 0; fi
+mkdir -p "$OUT"
+gen > "$OUT/sway-generated.conf.new"; mv "$OUT/sway-generated.conf.new" "$OUT/sway-generated.conf"
+state > "$OUT/state.env.new"; mv "$OUT/state.env.new" "$OUT/state.env"

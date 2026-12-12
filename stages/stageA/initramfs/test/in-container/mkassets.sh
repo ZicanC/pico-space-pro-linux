@@ -63,6 +63,9 @@ ln -s /mnt/vendor/persist/test/wlan_mac.bin $T/vendor/firmware/wlan/qca_cld/test
 ln -s /vendor/etc/wifi/test/WCNSS_qcom_cfg.ini $T/vendor/firmware/wlan/qca_cld/test/WCNSS_qcom_cfg.ini
 mkfs.erofs --quiet -T0 $O/system_dlkm.img $T/system_dlkm
 mkfs.erofs --quiet -T0 $O/vendor.img $T/vendor
+# Android 的 system、odm（内容无所谓，只看 initramfs 把它们映射成只读设备；system_ext、product 故意不放）
+mkdir -p $T/sysroot/system/etc $T/odmroot/etc; echo "ro.build.version.sdk=36" > $T/sysroot/system/build.prop; echo psl-test-odm > $T/odmroot/etc/marker
+mkfs.erofs --quiet -T0 $O/system.img $T/sysroot; mkfs.erofs --quiet -T0 $O/odm.img $T/odmroot
 mkfs.ext4 -q -F -b 4096 -L vendor_dlkm -d $T/vendor_dlkm $O/vendor_dlkm.img 16M
 
 log "测试用 rootfs 副本（注入 psl-boottest.service）"
@@ -102,6 +105,8 @@ if grep -q zram /proc/swaps; then
   echo "PSL-BOOTTEST zram-rerun: rc=$r1,$r2,$r3 devices=$z0->$(ls -d /sys/block/zram* | wc -l) swaps=$(grep -c zram /proc/swaps) unit=$(systemctl is-active psl-zram.service)"
 fi
 echo "PSL-BOOTTEST var-old-marker=$([ -e /var/old-marker ] && echo present || echo absent) seeded=$([ -e /var/.psl-seeded ] && echo yes || echo no) pacmandb=$(ls /usr/lib/psl/pacman/local 2>/dev/null | wc -l) pacman-q=$(pacman -Q 2>/dev/null | wc -l)"
+echo "PSL-BOOTTEST session: dri=$(ls /dev/dri/card* 2>/dev/null | wc -l) compositor=$(systemctl is-active psl-compositor.service) restarts=$(systemctl show -p NRestarts --value psl-compositor.service) linger=$([ -e /var/lib/systemd/linger/psl ] && echo yes || echo no) user-manager=$(systemctl is-active user@1000.service) seatd=$(systemctl is-active seatd.service)"
+echo "PSL-BOOTTEST android-map: $(for d in system_a odm_a system_ext_a product_a; do b=/dev/mapper/$d; if [ -b $b ]; then printf '%s=ro%s,%s ' $d "$(blockdev --getro $b)" "$(blkid -o value -s TYPE $b)"; else printf '%s=none ' $d; fi; done)"
 echo "PSL-BOOTTEST home-dir=$(stat -c %U:%a /home/psl 2>/dev/null)"
 echo "PSL-BOOTTEST rootdev-ro=$(cat /sys/dev/block/$(findmnt -rn -o MAJ:MIN -M /)/ro 2>/dev/null)"
 F=/run/psl/firmware
@@ -116,12 +121,26 @@ echo "PSL-BOOTTEST jobs: timeouts=$(journalctl -b -o cat 2>/dev/null | grep -c '
 echo "PSL-BOOTTEST slot: $(for k in SLOTTED SLOT ACTIVE ROOT_MODE VERITY_NAME OTHER_ROOT_DEV OTHER_VAR_DEV; do printf '%s ' "$(grep "^$k=" /run/psl/state)"; done)"
 echo "PSL-BOOTTEST image=$(sed -n 's/^IMAGE_VERSION=//p' /usr/lib/psl/image-info) verity=$(n=$(sed -n 's/^VERITY_NAME=//p' /run/psl/state); [ -n "$n" ] && DM_DISABLE_UDEV=1 dmsetup status "$n" 2>/dev/null | cut -d' ' -f4) bootok=$(systemctl is-active psl-boot-success.service) mid=$(cat /etc/machine-id)"
 echo "PSL-BOOTTEST carry: keep=$(cat /etc/psl/keepme 2>/dev/null) drop=$([ -e /etc/dropme.conf ] && echo present || echo absent) var=$(cat /var/lib/psl-ab-marker 2>/dev/null)"
-# 测试计划：cmdline 的 psltest=步骤,步骤…（mark | status | install-<块设备名>）
+# 测试计划：cmdline 的 psltest=步骤,步骤…
+#   mark | status | install-<块设备名> | installdg-<块设备名>（--allow-downgrade）| installcut-<块设备名>（只喂前 64 MiB 就停住，等外面断电）
+#   verify | bootok | activate-<n> | rollback | canary（读一个平时没人读的文件：dm-verity 场景里它所在的块被改过）| veritytool
+vs() { n=$(sed -n 's/^VERITY_NAME=//p' /run/psl/state); [ -n "$n" ] && DM_DISABLE_UDEV=1 dmsetup status "$n" 2>/dev/null | cut -d' ' -f4; }
+TD=/usr/lib/psl/test
 for step in $(tr ' ' '\n' < /proc/cmdline | sed -n 's/^psltest=//p' | tr ',' ' '); do
   case "$step" in
   mark) mkdir -p /etc/psl; echo kept > /etc/psl/keepme; echo dropped > /etc/dropme.conf; echo marker > /var/lib/psl-ab-marker;;
-  status) psl-update status 2>&1 | sed 's/^/PSL-BOOTTEST status: /';;
-  install-*) psl-update install "/dev/${step#install-}" 2>&1 | sed 's/^/PSL-BOOTTEST update: /'; echo "PSL-BOOTTEST $step rc=${PIPESTATUS[0]}";;
+  status) psl-update status 2>&1 | sed -u 's/^/PSL-BOOTTEST status: /';;
+  install-*) psl-update install "/dev/${step#install-}" 2>&1 | sed -u 's/^/PSL-BOOTTEST update: /'; echo "PSL-BOOTTEST $step rc=${PIPESTATUS[0]}";;
+  installdg-*) psl-update install --allow-downgrade "/dev/${step#installdg-}" 2>&1 | sed -u 's/^/PSL-BOOTTEST update: /'; echo "PSL-BOOTTEST $step rc=${PIPESTATUS[0]}";;
+  installcut-*) { head -c 67108864 "/dev/${step#installcut-}"; sleep 2; echo "PSL-BOOTTEST install-stalled" >&2; sleep 3600; } | psl-update install - 2>&1 | sed -u 's/^/PSL-BOOTTEST update: /';;
+  verify) psl-update verify 2>&1 | sed -u 's/^/PSL-BOOTTEST verify: /'; echo "PSL-BOOTTEST verify rc=${PIPESTATUS[0]} verity=$(vs)";;
+  bootok) psl-update boot-ok 2>&1 | sed -u 's/^/PSL-BOOTTEST bootok: /'; echo "PSL-BOOTTEST bootok rc=${PIPESTATUS[0]}";;
+  activate-*) psl-update activate "${step#activate-}" 2>&1 | sed -u 's/^/PSL-BOOTTEST activate: /'; echo "PSL-BOOTTEST $step rc=${PIPESTATUS[0]}";;
+  rollback) psl-update rollback 2>&1 | sed -u 's/^/PSL-BOOTTEST rollback: /'; echo "PSL-BOOTTEST rollback rc=${PIPESTATUS[0]}";;
+  canary) echo "PSL-BOOTTEST canary: reading (verity=$(vs))"; sleep 1
+    if s=$(sha256sum 2>/dev/null < $TD/canary); then rc=0; else rc=1; fi
+    echo "PSL-BOOTTEST canary rc=$rc content=$([ "${s%% *}" = "$(cat $TD/canary.sha256)" ] && echo intact || echo differs) verity=$(vs)";;
+  veritytool) $TD/verity-dev-tests.sh $TD/psl-tool $TD 2>&1 | sed -u 's/^/PSL-BOOTTEST vt: /';;
   esac
 done
 echo "PSL-BOOTTEST meta=$(tr '\n' ' ' < /run/psl/meta/bootstate 2>/dev/null) logs=$(ls /run/psl/meta/logs 2>/dev/null | tr '\n' ' ')"
@@ -133,20 +152,37 @@ systemctl poweroff
 U
 chmod 755 /mnt/r/usr/lib/psl/boottest
 ln -sf /etc/systemd/system/psl-boottest.service /mnt/r/etc/systemd/system/multi-user.target.wants/psl-boottest.service
+# 只有测试镜像里有的东西（/usr/lib/psl/test）：
+#   canary        不可压缩的一行文本（base64 的随机数），启动过程中没人读它。dm-verity 场景改它中间的一个字节：
+#                 坏块只在测试点名去读的时候才被发现（T24、T25）
+#   psl-tool、verity-dev-tests.sh、v.erofs、v.env   veritymap 的设备级测试（T27；Docker 的内核没有 DM_VERITY，跑不了）
+TD=/mnt/r/usr/lib/psl/test; mkdir -p $TD $T/vt/usr/lib
+head -c 196608 /dev/urandom | base64 -w0 > $TD/canary; sha256sum < $TD/canary | cut -d' ' -f1 > $TD/canary.sha256
+head -c 2000000 /dev/urandom > $T/vt/usr/lib/blob; echo hello-verity > $T/vt/hello
+mkfs.erofs --quiet -T0 -U 5f3c0b6e-7a1d-4c2e-9b8a-0c51d0a7e3aa $TD/v.erofs $T/vt
+VT_D=$(stat -c %s $TD/v.erofs); /usr/lib/psl/mkverity $TD/v.erofs --salt 00112233aabb > $T/vt.info
+printf 'VROOT=%s\nD=%s\nHELLO=hello-verity\nBLOB_SHA=%s\n' "$(sed -n 's/^root_hash=//p' $T/vt.info)" "$VT_D" "$(sha256sum < $T/vt/usr/lib/blob | cut -d' ' -f1)" > $TD/v.env
+install -m755 /initramfs/psl-tool $TD/psl-tool; install -m755 /src/in-container/verity-dev-tests.sh $TD/verity-dev-tests.sh
 log "只读根（erofs，参照 SteamOS 的只读 rootfs；原厂 GKI 没有 btrfs，但有 EROFS）+ var/home 镜像"
 mkfs.erofs --quiet -zlz4hc -T0 $O/rootfs-test.erofs /mnt/r
-log "A/B：槽镜像 v1（上面的 erofs + dm-verity）和 v2（只改了 image-info 里的版本号）"
+log "A/B：槽镜像 v1（上面的 erofs + dm-verity）和 v2（只改了 image-info 里的版本号和发布序号）"
 cp --sparse=always $O/rootfs-test.erofs $O/ab-v1.img
 /usr/lib/psl/mkverity $O/ab-v1.img --salt 5a5a01 > $O/ab-v1.info
+V1SEQ=$(sed -n 's/^IMAGE_SEQ=//p' /mnt/r/usr/lib/psl/image-info)
+# canary 中间的一段在 v1 镜像里的字节偏移：不可压缩的内容 erofs 原样存放，所以能直接搜到。它所在的整个 4K 块必须都是 canary
+CANARY_OFF=$(grep -obUaF -- "$(cut -c131073-131136 $TD/canary)" $O/ab-v1.img | head -1 | cut -d: -f1)
+[ -n "$CANARY_OFF" ] && [ "$(dd if=$O/ab-v1.img bs=4096 skip=$((CANARY_OFF / 4096)) count=1 status=none | tr -d 'A-Za-z0-9+/' | wc -c)" = 0 ] \
+  && grep -qF -f <(dd if=$O/ab-v1.img bs=4096 skip=$((CANARY_OFF / 4096)) count=1 status=none) $TD/canary \
+  || { log "在 v1 镜像里找不到 canary（或它所在的块不全是 canary）：dm-verity 场景没法做"; exit 1; }
 V1VER=$(sed -n 's/^IMAGE_VERSION=//p' /mnt/r/usr/lib/psl/image-info); COMPAT=$(sed -n 's/^COMPAT=//p' /mnt/r/usr/lib/psl/image-info)
-sed -i "s/^IMAGE_VERSION=.*/IMAGE_VERSION=$V1VER+v2/" /mnt/r/usr/lib/psl/image-info
+sed -i -e "s/^IMAGE_VERSION=.*/IMAGE_VERSION=$V1VER+v2/" -e "s/^IMAGE_SEQ=.*/IMAGE_SEQ=$((V1SEQ + 1))/" /mnt/r/usr/lib/psl/image-info
 mkfs.erofs --quiet -zlz4hc -T0 $O/ab-v2.img /mnt/r
-sed -i "s/^IMAGE_VERSION=.*/IMAGE_VERSION=$V1VER/" /mnt/r/usr/lib/psl/image-info      # ext4 测试镜像保持原来的版本号
+sed -i -e "s/^IMAGE_VERSION=.*/IMAGE_VERSION=$V1VER/" -e "s/^IMAGE_SEQ=.*/IMAGE_SEQ=$V1SEQ/" /mnt/r/usr/lib/psl/image-info      # ext4 测试镜像保持原来的版本号
 /usr/lib/psl/mkverity $O/ab-v2.img --salt 5a5a02 > $O/ab-v2.info
 umount /mnt/r
 # 更新包：测试用的 Ed25519 密钥对当场生成，只存在于这次素材里（私钥用完就删，不入库）
 openssl genpkey -algorithm ed25519 -out $T/update-key.pem 2>/dev/null; openssl pkey -in $T/update-key.pem -pubout -out $T/update-pub.pem
-/usr/lib/psl/mkupdate $O/ab-v2.img $O/bundle-v2.tar --version "$V1VER+v2" --compat "$COMPAT" --key $T/update-key.pem > $O/bundle-v2.manifest
+/usr/lib/psl/mkupdate $O/ab-v2.img $O/bundle-v2.tar --version "$V1VER+v2" --seq $((V1SEQ + 1)) --min-initramfs 1 --compat "$COMPAT" --key $T/update-key.pem > $O/bundle-v2.manifest
 rm -f $T/update-key.pem
 # 两个应该被拒绝的小包（rootfs.img 是 4 KiB 的零：校验在写之前就失败）：签名之后改过 manifest；没有签名
 mkdir -p $T/bx; tar -C $T/bx -xf $O/bundle-v2.tar manifest manifest.sig; head -c 4096 /dev/zero > $T/bx/rootfs.img
@@ -166,6 +202,8 @@ for m in meta0 meta-next meta-tries; do mkfs.ext4 -q -F -b 4096 -L pslmeta -d $T
 #   var-ab：槽 0 的 var，/etc 上层里预先放了更新公钥（装了公钥的设备只接受签名的更新包）
 #   meta-new1：默认槽 1 是新装的（new），槽 0 是好的   meta-ab2：两个槽都是好的
 #   meta-badhash：槽 0 记录的 root hash 是错的，槽 1 是 bad
+#   meta-minseq：防降级的下限（MIN_SEQ）比手头所有的包都高（装过更新的版本、又回退到旧槽的设备）
+mkdir -p $T/meta-minseq; printf 'ACTIVE=0\nSLOT0_STATE=good\nMIN_SEQ=99\n' > $T/meta-minseq/bootstate
 mkdir -p $T/var-ab/lib/overlays/etc/upper/psl/update-keys $T/var-ab/lib/overlays/etc/work $T/meta-new1 $T/meta-ab2 $T/meta-badhash
 cp $T/update-pub.pem $T/var-ab/lib/overlays/etc/upper/psl/update-keys/test.pem; echo "written before first boot" > $T/var-ab/old-marker
 mkfs.ext4 -q -F -b 4096 -L pslvar0 -d $T/var-ab $O/var-ab.img 96M
@@ -173,13 +211,13 @@ mkfs.ext4 -q -F -b 4096 -L pslvar1 $O/var-ab1.img 96M
 printf 'ACTIVE=1\nSLOT1_STATE=new\nSLOT0_STATE=good\n' > $T/meta-new1/bootstate
 printf 'ACTIVE=0\nSLOT0_STATE=good\nSLOT1_STATE=good\n' > $T/meta-ab2/bootstate
 printf 'ACTIVE=0\nSLOT0_STATE=good\nSLOT0_ROOTHASH=%064d\nSLOT1_STATE=bad\n' 0 > $T/meta-badhash/bootstate
-for m in meta-new1 meta-ab2 meta-badhash; do mkfs.ext4 -q -F -b 4096 -L pslmeta -d $T/$m $O/$m.img 16M; done
+for m in meta-new1 meta-ab2 meta-badhash meta-minseq; do mkfs.ext4 -q -F -b 4096 -L pslmeta -d $T/$m $O/$m.img 16M; done
 
 log "super.img（AOSP lpmake，真实的 liblp 格式）"
 A=1048576; al() { echo $(( ( $(stat -c %s $1) + A - 1 ) / A * A )); }
-S_SD=$(al $O/system_dlkm.img); S_VD=$(al $O/vendor_dlkm.img); S_V=$(al $O/vendor.img); S_L=$(al $O/rootfs-test.ext4)
+S_SYS=$(al $O/system.img); S_ODM=$(al $O/odm.img); S_SD=$(al $O/system_dlkm.img); S_VD=$(al $O/vendor_dlkm.img); S_V=$(al $O/vendor.img); S_L=$(al $O/rootfs-test.ext4)
 S_RO=$(al $O/rootfs-test.erofs); S_VAR=$(al $O/var.img); S_H=$(al $O/home.img); S_M=$(al $O/meta0.img)
-SUM=$((S_SD+S_VD+S_V+S_L+S_RO+S_VAR+S_H+3*S_M)); DEV=$((SUM + 16*A))
+SUM=$((S_SYS+S_ODM+S_SD+S_VD+S_V+S_L+S_RO+S_VAR+S_H+3*S_M)); DEV=$((SUM + 16*A))
 # --virtual-ab：和原厂一样是 Virtual A/B 设备的 v10.2 元数据（256 字节扩展头）。
 # system_a-cow：上次 OTA（目标槽 _a）合并完成后 libsnapshot 留在 LP 元数据里的 COW 分区，不应挡住 Linux
 lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device super:$DEV --virtual-ab \
@@ -187,6 +225,8 @@ lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device supe
   --partition system_dlkm_a:readonly:$S_SD:psl_dynamic_partitions_a --image system_dlkm_a=$O/system_dlkm.img \
   --partition vendor_dlkm_a:readonly:$S_VD:psl_dynamic_partitions_a --image vendor_dlkm_a=$O/vendor_dlkm.img \
   --partition vendor_a:readonly:$S_V:psl_dynamic_partitions_a --image vendor_a=$O/vendor.img \
+  --partition system_a:readonly:$S_SYS:psl_dynamic_partitions_a --image system_a=$O/system.img \
+  --partition odm_a:none:$S_ODM:psl_dynamic_partitions_a --image odm_a=$O/odm.img \
   --partition psl_root0:none:$S_L --image psl_root0=$O/rootfs-test.ext4 \
   --partition psl_root1:readonly:$S_RO --image psl_root1=$O/rootfs-test.erofs \
   --partition psl_var1:none:$S_VAR --image psl_var1=$O/var.img \
@@ -199,9 +239,9 @@ lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device supe
   --output $O/super.img >/dev/null
 lpdump $O/super.img > $O/super.lpdump.txt
 # A/B 测试盘的 super：两个根槽（psl_root0 装 v1，psl_root1 空着、且故意标成 readonly——非活动槽由 initramfs 强制可写映射）、
-# 两个 var、home、psl_meta（空的 bootstate）和三个预置状态的 psl_meta_*。根槽比镜像大 16 MiB
+# 两个 var、home、psl_meta（空的 bootstate）和四个预置状态的 psl_meta_*。根槽比镜像大 16 MiB
 S_AB=$(( $(al $O/ab-v1.img) + 16*A )); S_VAB=$(al $O/var-ab.img)
-lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device super:$((2*S_AB + 2*S_VAB + S_H + 4*S_M + 16*A)) --virtual-ab \
+lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device super:$((2*S_AB + 2*S_VAB + S_H + 5*S_M + 16*A)) --virtual-ab \
   --partition psl_root0:none:$S_AB --image psl_root0=$O/ab-v1.img \
   --partition psl_root1:readonly:$S_AB \
   --partition psl_var0:none:$S_VAB --image psl_var0=$O/var-ab.img \
@@ -211,13 +251,15 @@ lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device supe
   --partition psl_meta_new1:none:$S_M --image psl_meta_new1=$O/meta-new1.img \
   --partition psl_meta_ab2:none:$S_M --image psl_meta_ab2=$O/meta-ab2.img \
   --partition psl_meta_badhash:none:$S_M --image psl_meta_badhash=$O/meta-badhash.img \
+  --partition psl_meta_minseq:none:$S_M --image psl_meta_minseq=$O/meta-minseq.img \
   --output $O/super-ab.img >/dev/null
 lpdump $O/super-ab.img > $O/super-ab.lpdump.txt
 lp_start() { awk -v n="Name: $1" '$0 ~ n"$" {f = 1} f && / linear / {print $NF; exit}' $O/super-ab.lpdump.txt; }
 # 各分区在测试盘里的字节偏移（GPT 分区从 1 MiB 开始）：QEMU 测试在盘的副本上直接改字节、复制槽
 { echo "ROOT0_OFF=$(( A + $(lp_start psl_root0) * 512 ))"; echo "ROOT1_OFF=$(( A + $(lp_start psl_root1) * 512 ))"
   echo "V1_SIZE=$(stat -c %s $O/ab-v1.img)"; echo "V1_ROOT_HASH=$(sed -n 's/^root_hash=//p' $O/ab-v1.info)"
-  echo "V2_ROOT_HASH=$(sed -n 's/^root_hash=//p' $O/ab-v2.info)"; echo "V1_VERSION=$V1VER"; } > $O/ab.env
+  echo "V2_ROOT_HASH=$(sed -n 's/^root_hash=//p' $O/ab-v2.info)"; echo "V1_VERSION=$V1VER"
+  echo "V1_SEQ=$V1SEQ"; echo "V1_DATA_SIZE=$(( $(sed -n 's/^data_blocks=//p' $O/ab-v1.info) * 4096 ))"; echo "CANARY_OFF=$CANARY_OFF"; } > $O/ab.env
 cat $O/ab.env >&2
 # 另一个小 super：只有 *-cow 分区、没有 PSL 根分区：*-cow 只记日志，回 Android 的原因应是找不到根
 lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device super:$((S_SD + S_SD + 8*A)) \
@@ -290,6 +332,6 @@ U
 chmod 755 $T/fake-android/init.android
 (cd $T/fake-android && echo init.android | bsdtar --format=newc --uid 0 --gid 0 -cf - -T -) | lz4 -l -9 -f -q - $O/fake-android.cpio.lz4
 rm -f $O/ab-v1.img $O/ab-v2.img $O/var-ab.img $O/var-ab1.img $O/super-ab.img
-rm -f $O/*.fs $O/modem.fs $O/system_dlkm.img $O/vendor_dlkm.img $O/vendor.img $O/var.img $O/home.img $O/meta*.img $O/super-cow.img $O/super4k.img
+rm -f $O/*.fs $O/modem.fs $O/system_dlkm.img $O/vendor_dlkm.img $O/vendor.img $O/system.img $O/odm.img $O/var.img $O/home.img $O/meta*.img $O/super-cow.img $O/super4k.img
 ls -la $O
 log "完成"
