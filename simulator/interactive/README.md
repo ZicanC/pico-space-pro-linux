@@ -129,4 +129,4 @@ Mac：launch.py ── macOS 版阶段 B QEMU（HVF，GICv3 + ITS，Cocoa）
 - 手柄只有右手；手势、眼动的独立输入没有做（注视固定朝正前方）。
 - 完整模式下 HVF 用 QEMU 自己的 GICv3 + ITS（`kernel-irqchip=off`）：Vivian 驱动要一块 32 个 MSI 向量，HVF 内核中断控制器下只有 GICv2m，分不出来（见 [macOS 版 Vivian QEMU](../../stages/stageB/docs/m56-macos-qemu.md)）。
 - MR 的相机是模拟器渲染的一段录制（约 6 秒），放完以后模型按断流处理（重投影最后一帧）。
-- 完整模式的回放（`replay --mode full`）和快速模式同一套机制，没有单独跑过验收。
+- 完整模式的回放（`replay --mode full`）和快速模式同一套机制。跑过一次：录的是完整模式自测的会话（只有一个鼠标位移事件），重放后事件、三个窗口的位置、头的位置和朝向都一致；更长的完整模式操作没有回放过。
