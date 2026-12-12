@@ -1,0 +1,32 @@
+#!/bin/sh
+# PID 1 of the small initramfs of the Vivian back-end scenario (tests/qemu/run-vivian.sh).
+# Loads virtio_blk and the co-processor modules of the Stage B emu-hmd kernel in the given
+# order, mounts the test root file system and the host share, and runs the guest script in a
+# chroot of that root file system (no systemd: this scenario is about the back end).
+export PATH=/bin
+mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs dev /dev
+say() { echo "psl-sim-init: $*"; }
+say "start $(uname -r)"
+ok=0; bad=0
+while read -r m; do
+  case "$m" in ''|'#'*) continue ;; esac
+  if insmod "/modules/$m.ko"; then ok=$((ok+1)); else bad=$((bad+1)); say "insmod $m FAILED"; fi
+done < /modules/list
+say "modules ok=$ok failed=$bad"
+# /dev/literpc_ctrl0 appears only after the model announced its services over rpmsg
+i=0; while [ $i -lt 240 ] && ! { [ -b /dev/vda ] && [ -e /dev/lq ] && [ -e /dev/literpc_ctrl0 ]; }; do sleep 1; i=$((i+1)); done
+say "devices after ${i}s: $(ls /dev | grep -E '^(vda|lq|literpc|rpmsg|copro)' | tr '\n' ' ')"
+mkdir -p /root
+if mount -t ext4 /dev/vda /root; then
+  mount -t tmpfs tmpfs /root/run; mount -t tmpfs tmpfs /root/tmp
+  mount --bind /dev /root/dev; mkdir -p /root/dev/shm; mount -t tmpfs tmpfs /root/dev/shm
+  mount -t proc proc /root/proc; mount -t sysfs sysfs /root/sys
+  mkdir -p /root/run/share
+  if mount -t 9p -o trans=virtio,version=9p2000.L,msize=262144 pslshare /root/run/share; then
+    chroot /root /bin/bash /run/share/guest/vivian.sh
+    say "guest script rc=$?"
+  else say "cannot mount the share"; fi
+else say "cannot mount the root file system"; fi
+sync
+say "done"
+poweroff -f

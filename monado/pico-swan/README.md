@@ -244,7 +244,8 @@ HMD 相关的变量在每次创建设备时读取（不缓存）；数据源相�
 ```
 读线程（头显设备持有数据源）每 1 ms：
   ConDataQueue  最新一条 → 左右各一个 algo_result_t → 时间戳换到 CLOCK_MONOTONIC → 手柄设备
-  SimCtrlInput  逐条     → 按键 / 摇杆 → 手柄设备（只有模拟器和合成源有这个队列）
+  SimCtrlInput  逐条     → 按键 / 摇杆 → 手柄设备（只有模拟器和合成源有这个队列；`device` 源只在设了
+                           `PICO_SWAN_SIM_CLOCK` 时才打开它，即后端是回放录制的 Vivian 模型时，真机上不打开）
   HandDataQueue 逐条     → 取采样时刻的头部位姿，把 26 个关节合成到追踪空间 → 手势设备
   EyeDataQueue  最新一条 → 头显坐标系下的注视位姿 → 眼动设备（查询时再乘当时的头部位姿）
 ```

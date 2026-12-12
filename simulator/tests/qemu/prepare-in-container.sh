@@ -8,6 +8,7 @@ set -eu
 SIMSRC=/src/simulator; OUT=/out; BIN=$OUT/share/sim/bin
 PSL="python3 -B $SIMSRC/tools/psl-sim"
 EYE_SIZE="${EYE_SIZE:-222x480}"
+SCENARIO="${SCENARIO:-quick-grab}"      # simulator/scenarios/<名字>.json
 rm -rf "$OUT/share/sim" "$OUT/ref-run"; mkdir -p "$BIN"
 gcc -O2 -Wall -Wextra -Werror -DCOPRO_SIM_REPLAY -I"$SIMSRC/backend" -o "$BIN/copro-sim" /src/monado-pico/sim/sim.c -lm
 clang -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -o "$BIN/shim.so" /src/monado-pico/sim/shim.c -ldl
@@ -15,9 +16,9 @@ gcc -O2 -Wall -Wextra -Werror -DPSL_ROOM_APP_VULKAN -I/build/monado/src/external
     -o "$BIN/psl-room-app" "$SIMSRC/app/psl-room-app.c" -lm -ldl -lvulkan
 
 $PSL room "$OUT/share/sim/room.json"
-$PSL record "$OUT/share/sim/room.json" "$SIMSRC/scenarios/quick-grab.json" "$OUT/share/sim/rec"
+$PSL record "$OUT/share/sim/room.json" "$SIMSRC/scenarios/$SCENARIO.json" "$OUT/share/sim/rec"
 # The changed trajectory: the grab takes 0.1 s longer.
-python3 - "$SIMSRC/scenarios/quick-grab.json" /tmp/changed.json <<'PY'
+python3 - "$SIMSRC/scenarios/$SCENARIO.json" /tmp/changed.json <<'PY'
 import json, sys
 s = json.load(open(sys.argv[1]))
 g = next(st for st in s["steps"] if st.get("do") == "grab")

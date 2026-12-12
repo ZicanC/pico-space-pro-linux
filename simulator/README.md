@@ -4,7 +4,7 @@
 
 > **全部是合成测试。** 这里的结果只说明模拟链路自洽，不说明真机行为。Vivian 队列的轴向、单位、关节顺序来自静态分析，仍是假设（见 [monado/pico-swan/README.md](../monado/pico-swan/README.md)）。目录里没有原厂固件、二进制、数据表、标定数据或设备标识。
 
-## 状态（2026-12-12，五个阶段都已完成）
+## 状态（2026-12-12，六个阶段都已完成）
 
 | 项目 | 状态 |
 |---|---|
@@ -27,7 +27,7 @@
 | 降频 | ✅ 模拟成追踪队列每 N 帧更新一次，应用看到重复的位姿。**不是**原厂的降频机制 |
 | 动态 IPD | ✅ 后端随 STEP 应答报告硬件瞳距，驱动换眼位，应用报 `ipd_change`；超出 50–80 mm 的值被驱动夹住 |
 | 手柄震动 | ✅ 应用在手柄抓起物体时发震动并记 `haptic` 事件；请求经驱动到后端，驱动日志和后端日志都有 |
-| QEMU 里的 Vivian 模型回放同一段录制 | ❌ 接口已定（[docs/backend-replay.md](docs/backend-replay.md)），模型侧要 Stage B 实现 |
+| QEMU 里的 Vivian 模型回放同一段录制 | ⚠️ Stage B 的模型能回放；同一个房间应用在模型后端上跑通（`tests/qemu/run-vivian.sh`）。和 copro-sim 比：头、视图、手、手柄、驱动事件 5 条流逐条相同；注视读不到（模型没有眼动服务名）、IMU 被读到的帧不同、事件少注视的 4 条。见 [docs/qemu-vivian.md](docs/qemu-vivian.md) |
 | 帧时钟和合成器 | ✅ 推进跟应用的帧走（约定文档现在的写法）；在真正的合成器下实测：合成器重复上屏时模拟时间不动 |
 | 虚拟房间的相机渲染（M3 用） | ✅ `psl-sim camera`：按录制的头部运动渲染两路相机帧，写成 Stage B 的相机目录。逐字节可重复，有手算的像素断言。没有接进 Stage B 的模型实跑 |
 | SLAM 特征 / 点云、深度图 | ❌ 没做。头部位姿直接来自录制，不经过任何 SLAM 模拟 |
@@ -62,7 +62,7 @@
 | `tests/qemu/` | QEMU 客体里经合成器回放的测试：宿主脚本、客体脚本、判定 |
 | `docs/` | 各种格式和接口的说明 |
 
-文档：[房间文件](docs/room-format.md)、[录制目录](docs/recording-format.md)、[轨迹脚本](docs/scenario-format.md)、[后端回放接口](docs/backend-replay.md)、[房间应用和交互规则](docs/room-app.md)、[键鼠驱动](docs/drive.md)、[相机帧](docs/camera.md)、[QEMU 客体里回放](docs/qemu.md)、[给 devtools 的对接说明](docs/devtools-handoff.md)。
+文档：[房间文件](docs/room-format.md)、[录制目录](docs/recording-format.md)、[轨迹脚本](docs/scenario-format.md)、[后端回放接口](docs/backend-replay.md)、[房间应用和交互规则](docs/room-app.md)、[键鼠驱动](docs/drive.md)、[相机帧](docs/camera.md)、[QEMU 客体里回放](docs/qemu.md)、[Vivian 模型作后端](docs/qemu-vivian.md)、[给 devtools 的对接说明](docs/devtools-handoff.md)。
 
 ## 数据怎么流
 
@@ -142,6 +142,14 @@ tools/workspace.py run simulator/tests/qemu/run-qemu.sh sim-lease
 ```
 
 末行 `M4 qemu <场景>: ALL OK`。需要 compositor 和 stageA 已经构建好的内核、rootfs、initramfs。
+
+后端换成 Vivian 模型（三次启动 QEMU，约 8 分钟；需要 Stage B 导出的 `emu-hmd` 内核和模块、镜像 `psl-emu-vivian-qemu:1`）：
+
+```bash
+tools/workspace.py run simulator/tests/qemu/run-vivian.sh
+```
+
+末行以 `M4 qemu vivian: CHECKS OK` 开头，后面列出两个后端之间不同的流。
 
 ## 已知限制
 

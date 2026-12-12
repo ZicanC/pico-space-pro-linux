@@ -30,7 +30,7 @@ ROOTFS="$COMP_DIR/out/rootfs/psl-compositor-rootfs-aarch64.ext4"
 for f in "$KERNEL" "$INITRD" "$ROOTFS"; do [ -f "$f" ] || { echo "缺少 ${f}（compositor / stageA 的产物）" >&2; exit 1; }; done
 : "${DOCKER_CONFIG:=$SIM_DIR/out/dockercfg}"; mkdir -p "$DOCKER_CONFIG"; [ -f "$DOCKER_CONFIG/config.json" ] || echo '{}' > "$DOCKER_CONFIG/config.json"
 export DOCKER_CONFIG
-TOOLS_IMAGE=psl-sim-tools:1
+TOOLS_IMAGE=psl-sim-tools:2
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 PSL="python3 -B $SIM_DIR/tools/psl-sim"
 

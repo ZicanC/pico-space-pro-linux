@@ -1,0 +1,31 @@
+{
+ "name": "backend-tour",
+ "rate_hz": 72,
+ "start": {"pos": [0.2, -0.45], "yaw_deg": -10, "pitch_deg": -25, "height": 1.62},
+ "tail": 0.1,
+ "steps": [
+  {"do": "wait", "dur": 0.05},
+  {"do": "look", "object": "cup", "dur": 0.15},
+  {"do": "thermal", "value": 41.5},
+  {"do": "grab", "effector": "hand_right", "object": "cup", "dur": 0.35},
+  {"do": "ipd", "value": 66.0},
+  {"do": "parallel", "steps": [
+   [{"do": "carry", "effector": "hand_right", "to": [0.5, 0.92, -1.0], "dur": 0.25}],
+   [{"do": "turn", "yaw_deg": -18, "dur": 0.25}],
+   [{"do": "trigger", "effector": "ctrl_right", "value": 0.8, "dur": 0.15},
+    {"do": "trigger", "effector": "ctrl_right", "value": 0.0, "dur": 0.1}]
+  ]},
+  {"do": "release", "effector": "hand_right", "dur": 0.2},
+  {"do": "parallel", "steps": [
+   [{"do": "lose", "effector": "head", "dur": 0.15}],
+   [{"do": "blink", "dur": 0.1}]
+  ]},
+  {"do": "grab", "effector": "ctrl_left", "object": "book", "dur": 0.4},
+  {"do": "parallel", "steps": [
+   [{"do": "press", "effector": "ctrl_left", "button": "primary", "dur": 0.15}],
+   [{"do": "stick", "effector": "ctrl_right", "x": 0.5, "y": -0.6, "dur": 0.15}]
+  ]},
+  {"do": "disconnect", "effector": "ctrl_right", "dur": 0.15},
+  {"do": "release", "effector": "ctrl_left", "dur": 0.25}
+ ]
+}

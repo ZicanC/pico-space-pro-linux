@@ -4353,10 +4353,10 @@ index 000000000..9ae135e74
 +#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_source.c b/src/xrt/drivers/pico_swan/pico_swan_source.c
 new file mode 100644
-index 000000000..47a08d34d
+index 000000000..33002b46d
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_source.c
-@@ -0,0 +1,1419 @@
+@@ -0,0 +1,1424 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -5756,7 +5756,12 @@ index 000000000..47a08d34d
 +	cfg.controllers = debug_get_bool_option_pswan_controllers();
 +	cfg.hands = debug_get_bool_option_pswan_hands();
 +	cfg.eyes = debug_get_bool_option_pswan_eyes();
-+	cfg.sim_input = is_sim; // the input queue only exists in copro-sim
++	// The controller input queue (SimCtrlInput) only exists in simulated back ends: copro-sim,
++	// and a device back end that plays a recording (the Vivian model in QEMU), which is the
++	// case when the simulation clock is asked for. Never opened on the real device.
++	char sim_clock[32];
++	debug_get_option(sim_clock, sizeof(sim_clock), "PICO_SWAN_SIM_CLOCK", "off");
++	cfg.sim_input = is_sim || strcmp(sim_clock, "frame") == 0 || strcmp(sim_clock, "realtime") == 0;
 +	cfg.eye_mode = (uint32_t)debug_get_num_option_pswan_eye_mode();
 +	cfg.eye_timeout_ms = (uint32_t)debug_get_num_option_pswan_eye_timeout();
 +	const char *off = debug_get_option_pswan_time_offset();

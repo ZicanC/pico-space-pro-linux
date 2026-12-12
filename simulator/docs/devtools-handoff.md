@@ -162,4 +162,4 @@ psl-sim camera /tmp/rec /tmp/camera --renderer /usr/bin/psl-camrender
 2. **已实测**：经真正的合成器上屏时，应用交的投影层和合成器上屏用的是同一组视图位姿，重投影是恒等变换；截屏里物体的位置与眼图相差不到 0.35 个眼图像素，注视和抓起的变化能从截屏判定。只测了 bypass 档位、三帧。
 3. **已实测**：帧时钟跟应用的帧走。应用停住时合成器继续重复上屏，模拟时间不动；合成器比应用慢、漏掉应用的帧时，观察流和事件流也不受影响。帧号带里的数字是 Monado 合成器的帧计数，不是应用帧号；截屏对应哪个应用帧要靠 `--hold-frames`（见 2.4），不停住时从截屏本身查不到。
 4. 逐条相同只在同一个 `monado-service` 构建之间成立：构建容器里编的 Monado 和包里的 Monado 在注视方向、视图位姿上有 1e-7 量级的末位差异（远小于 `check` 的容差）。比较两次运行前先确认是同一个包。
-5. QEMU 里的 Vivian 模型还不能回放录制（接口见 [backend-replay.md](backend-replay.md) 第 6 节）；现在能回放的后端只有 copro-sim。
+5. QEMU 里的 Vivian 模型能回放录制了，房间应用在它上面跑通，但和 copro-sim 不是逐条相同（注视读不到、IMU 被读到的帧不同），见 [qemu-vivian.md](qemu-vivian.md)。接口见 [backend-replay.md](backend-replay.md) 第 6 节。
