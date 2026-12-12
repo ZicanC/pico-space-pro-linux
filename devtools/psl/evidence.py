@@ -458,10 +458,77 @@ def render(rec: Dict) -> str:
                 out.append("            %s" % s.get("detail", ""))
     if rec["skipped"]:
         out += ["", "没有执行的（不算通过）"] + ["  " + x for x in rec["skipped"]]
+    out += _render_display(rec.get("display") or {})
     out += ["", "复现（从仓库根）"] + ["  " + x for x in rec["repro"]]
     if rec.get("log"):
         out.append("日志      devtools/%s" % rec["log"])
     return "\n".join(out) + "\n"
+
+
+def _render_display(disp: Dict) -> List[str]:
+    """psl displaytest 的记录里 display 一节：各用例在哪里失败、DPU 模式（DFS 实验格式）的元数据、分区、各类区域的
+    误差、各层的证据分量、M2 验收项的对应、与原厂的差异。"""
+    if not disp:
+        return []
+    out: List[str] = []
+    cases = disp.get("cases") or []
+    if cases:
+        out += ["", "用例（反向用例：第一处失败要正好是预期的检查点）"]
+        for c in cases:
+            out.append("  %-7s %s 预期失败于 %s，第一处失败 %s" % (c.get("status"), C.pad(c.get("name") or "", 18),
+                                                         c.get("expect_fail_at") or "—（不许失败）",
+                                                         c.get("first_failure") or "—"))
+    dfs = disp.get("dfs")
+    if dfs:
+        out += ["", "DFS（%s；结论等级：%s）" % (dfs.get("format"), dfs.get("level"))]
+        if "zones_equal_boot_preset" in dfs:
+            out.append("  注视点 %s；帧内元数据里的分区%s模型的开机预设" % (
+                dfs.get("gaze") or "—", "等于" if dfs["zones_equal_boot_preset"] else "不等于"))
+        out += ["  元数据 CRC %s；%s；%s" % (dfs.get("meta_crc"),
+                                        "与运行时日志里记的相同" if dfs.get("meta_equals_runtime_log") else "没有和运行时日志对上",
+                                        "每帧每眼相同" if dfs.get("meta_same_in_all_frames") else "各帧或两眼不全相同")]
+        for axis in ("x", "y"):
+            z = (dfs.get("zones") or {}).get(axis)
+            if z:
+                out.append("  %s 方向：面板边界 %s，链路边界 %s，缩放比（Q12）%s" % (axis, z.get("panel"), z.get("link"),
+                                                                    z.get("scale_q12")))
+        if dfs.get("meta_values"):
+            out.append("  172 个值：%s" % " ".join(str(v) for v in dfs["meta_values"]))
+        lim = dfs.get("error_limit") or {}
+        out.append("  误差上限（跑之前写定）：%s" % lim.get("rule"))
+        for side, name in (("left", "左眼"), ("right", "右眼")):
+            for cls, title in (("centre", "中心区（1:1）"), ("boundary", "分区边界"), ("periphery", "外围（2:1、4:1）")):
+                e = ((dfs.get("errors") or {}).get(side) or {}).get(cls)
+                if e:
+                    out.append("  %s %s 最大误差 %s，平均 %s，超过上限 %s 个像素（%s 帧，每帧 %s 个像素%s）"
+                               % (name, C.pad(title, 16), e.get("max_abs"), e.get("mean_abs"), e.get("over_limit"),
+                                  e.get("frames"), e.get("pixels"), "；没有算完" if e.get("truncated") else ""))
+        if dfs.get("errors_headroom") is not None:
+            out.append("  量化余量 %s − 最大误差 %s = %s%s" % (lim.get("q_lsb"), dfs.get("errors_max_abs"),
+                                                      dfs.get("errors_headroom"),
+                                                      "（正好压线，没有余量）" if dfs.get("errors_headroom") == 0 else ""))
+        rd = dfs.get("reference_decoder") or {}
+        if rd.get("ran"):
+            for eye, e in sorted((rd.get("eyes") or {}).items()):
+                eq = next((v for k, v in e.items() if k.startswith("equals_model")), None)
+                out.append("  宿主侧参考解码器 %s 眼：%s，与模型的输出%s" % (
+                    eye, "×".join(str(x) for x in e.get("size") or []) or e.get("problem"),
+                    "逐像素相同（顶部标记行除外）" if eq else "不同" if eq is False else "没有比较"))
+        elif rd:
+            out.append("  宿主侧参考解码器没有跑：%s" % rd.get("why"))
+        if dfs.get("layers"):
+            out.append("  各层的证据分量")
+            for x in dfs["layers"]:
+                out.append("    %s %s：%s" % ("独立验证" if x.get("independent") else "同源/自定", x.get("layer"), x.get("meaning")))
+        if dfs.get("m2_acceptance"):
+            out.append("  M2 验收项 → 检查点")
+            for a in dfs["m2_acceptance"]:
+                out.append("    %-16s %s → %s" % (a.get("status"), a.get("item"), "、".join(a.get("checkpoints") or []) or "—"))
+    if disp.get("notes"):
+        out += ["", "说明"] + ["  " + x for x in disp["notes"]]
+    if disp.get("differences_from_vendor"):
+        out += ["", "与原厂的差异"] + ["  - " + x for x in disp["differences_from_vendor"]]
+    return out
 
 
 # ---------------------------------------------------------------- 命令

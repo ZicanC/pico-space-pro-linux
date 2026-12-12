@@ -49,6 +49,7 @@ bin/psl pkg build --all
 - `monado-pico/frame-mark-band.patch` + `psl_frame_mark.h`（2026-12-12 从 `work/compositor/pkgs/monado-pico/` 合并，内容相同）：测试模式下在最终上屏的
   图像左上角画帧号标记带，只认 `monado-service` 的环境变量 `PSL_FRAME_MARK=1`，默认关闭；`psl displaytest` 用它。基础仓库里带这个补丁的
   版本是 `25.1.0-7`（`25.1.0-5`、`-6` 是不带它的旧内容；合成器那边同名的包 `25.1.0-5` 内容不同，不要混）。
+- `monado-pico/dfs-encode.patch` + `psl_dfs.h` + `psl_dfs_meta.h`（2026-12-12 从 `work/compositor/pkgs/monado-pico/` 合并，与那边 `25.1.0-8` 的三个文件逐字节相同）：DPU 模式的 DFS 编码和帧内元数据行，**实验格式**（只照 AP 侧一份格式记录实现，没有原厂帧或真机验证）。默认关闭，`PICO_SWAN_DFS=1` 且链路模式是 dpu 时生效；`psl displaytest --link dpu` 用它。进基础仓库时的版本是 `25.1.0-20`：这边的 pkgrel 从 20 起编，和合成器那边顺序编的号错开。**截至 2026-12-12 基础仓库还没有重建**：锁（`base/versions.lock`）和仓库里仍是不带它的 `25.1.0-7`，`psl repo verify` 因此报“monado-pico：输入与锁不同”（`psl selftest` 的 `repo` 步骤跟着失败）。重建要 `psl repo build --update-lock`，而 `lib/pico-copro`、`monado/pico-swan` 那时正被别的会话改着（`psl-copro-sim` 的输入也与锁不同），所以先没有做，等那边的输入定下来再一起重建。`psl displaytest --link dpu` 不依赖基础仓库里的这个包：它装的是 `psl pkg build local/pkgs/monado-pico` 建在 `psl-local` 里的 `25.1.0.r<时间>-1`。合成器那边后来又往 `psl_dfs.h`、`psl_dfs_meta.h` 里加了 MR 透视（它的 `25.1.0-9`、`-10`），这边没有跟。
 - monado-pico 的版本串（`GIT_DESC`）是 `v25.1.0-psl-r<时间>-<pkgrel>`，不含驱动名：日志里的“starting up”行不会让
   “选中了 pico_swan”这类检查误判。
 

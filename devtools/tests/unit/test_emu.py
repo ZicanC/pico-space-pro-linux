@@ -394,6 +394,25 @@ def qcow2_header(backing, vsize=4 << 30):
     return hdr + b"\0" * (104 - len(hdr)) + b
 
 
+class ImagePinTest(unittest.TestCase):
+    """PSL_EMU_QEMU_IMAGE：把带设备模型的后端固定在指定的镜像上（同一个标签被别的构建反复改指时用）。"""
+
+    def test_pin_applies_only_to_model_backends(self):
+        from unittest import mock
+        model = {"name": "m", "qemu_image": "psl-emu-vivian-qemu:1"}
+        plain = {"name": "p", "qemu_image": None}
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(emu.IMAGE_PIN_ENV, None)
+            self.assertEqual(emu.backend_image(model), "psl-emu-vivian-qemu:1")
+            self.assertEqual(emu.backend_image(plain), C.EMU_IMAGE)
+            os.environ[emu.IMAGE_PIN_ENV] = " sha256:abc "
+            self.assertEqual(emu.backend_image(model), "sha256:abc")
+            self.assertEqual(emu.backend_image(plain), C.EMU_IMAGE)      # 不带设备模型的后端不受影响
+            os.environ[emu.IMAGE_PIN_ENV] = "  "
+            self.assertEqual(emu.backend_image(model), "psl-emu-vivian-qemu:1")
+        self.assertEqual(emu.IMAGE_PIN_ENV, "PSL_EMU_QEMU_IMAGE")
+
+
 class SharedFilesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

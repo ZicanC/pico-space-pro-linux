@@ -41,6 +41,14 @@ capture（JSON）：
 
 每次运行（现场或回放）在 out/evidence/ 留一条 kind=display 的证据记录（psl evidence）；现场运行留下的截屏、
 落盘图（gzip）、capture 和文字记录在同一个目录里。
+
+DPU 链路模式（--link dpu，里程碑 M2；DFS 实验格式，不是原厂兼容）是另一组独立的用例，上面 bypass 的用例、检查点
+和判据不跟着变。链路帧 4160×2176，模型解帧内元数据、每眼展开成 3552×3840（mode.panel_size）。检查点多四个：
+dfs-meta（模型收到的每一帧两只眼的元数据都有效、两眼相同、与运行时日志相同、模型按它展开）和 error-centre /
+error-boundary / error-periphery（面板输出对一张由图案定义直接算出的参考图，按三类区域查误差，上限在 psl/dfs.py
+文件头写定）。用例八个（DPU_CASES）：正常链路、错帧号、错眼、四种损坏的元数据、错分区；后五个从模型输入处注入。
+capture 里 model 的帧多 meta（开发工具解出的两只眼的元数据）、model_dfs（模型自己的结论）、replay（注入的帧），
+left / right 的帧多 err（三类区域的误差统计）。设计见 DESIGN.md §7.3。
 """
 from __future__ import annotations
 
@@ -52,6 +60,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from psl import common as C
+from psl import dfs as D
 from psl import evidence as E
 
 CAPTURE_SCHEMA = "psl-display-capture/1"
@@ -69,6 +78,23 @@ CASES: List[Tuple[str, str, Optional[str], Optional[str]]] = [
     ("eyes-swapped", "交换眼序：必须检出", "swap", "panel-left"),
 ]
 CASE_NAMES = [c[0] for c in CASES]
+
+# DPU 链路模式（--link dpu，DFS 实验格式）的用例。损坏的元数据从模型输入处注入（AP 侧发不出损坏的元数据）。
+DPU_CASES: List[Tuple[str, str, Optional[str], Optional[str]]] = [
+    ("chain", "正常链路：模型收到 4160×2176 的链路帧，解出元数据，每眼展开成 3552×3840，各区域误差在上限内", None, None),
+    ("stale-replay", "错帧号：面板重放旧帧，必须检出", "replay", "panel-fresh"),
+    ("eyes-swapped", "错眼：左右面板的内容对调，必须检出", "swap", "panel-left"),
+    ("meta-bad-crc", "损坏的元数据：CRC 不对，必须检出", "inject:crc", "dfs-meta"),
+    ("meta-no-end-mark", "损坏的元数据：缺尾标记（CRC 是对的），必须检出", "inject:end-mark", "dfs-meta"),
+    ("meta-bounds", "损坏的元数据：边界不单调（CRC 是对的），必须检出", "inject:bounds", "dfs-meta"),
+    ("meta-last-size", "损坏的元数据：边界末项不等于尺寸（CRC 是对的），必须检出", "inject:last-size", "dfs-meta"),
+    ("zones-wrong", "错分区：元数据有效但和画面的排布不符，必须由像素误差检出", "inject:zones", "error-centre"),
+]
+LINKS = ("bypass", "dpu")
+
+
+def cases_for(link: str) -> List[Tuple[str, str, Optional[str], Optional[str]]]:
+    return DPU_CASES if link == "dpu" else CASES
 
 
 class LiveAdapter:
@@ -103,8 +129,27 @@ PENDING_REASON = "这份检出没有接现场取帧（接口文档 %s）" % FRAM
 
 
 # ---------------------------------------------------------------- 检查点
-def model_stages(status: str = "NOT_RUN", actual: str = "") -> List[Dict]:
-    """模型一侧的检查点（按数据流向）。psl selftest 的证据记录也列出它们，标成 SKIP（那一段归 psl displaytest）。"""
+def model_stages(status: str = "NOT_RUN", actual: str = "", link: str = "bypass") -> List[Dict]:
+    """模型一侧的检查点（按数据流向）。psl selftest 的证据记录也列出它们，标成 SKIP（那一段归 psl displaytest）。
+    link=dpu 时多四个：模型收到的元数据（dfs-meta），面板输出对参考图的误差（三类区域）。"""
+    S = E.stage
+    base = _bypass_stages(status, actual)
+    if link != "dpu":
+        return base
+    lim = "超过上限的像素 0 个；上限 = %d 个灰阶 + 参考图在该像素所在块里的取值范围（跑之前写定，见 psl/dfs.py 文件头）" % D.Q_LSB
+    at = [s["id"] for s in base].index("model-continuity") + 1
+    base.insert(at, S("dfs-meta", "transport", "模型收到的元数据（实验格式）",
+                      "模型收到的每一帧，两只眼的元数据（开发工具从输入帧的像素里独立解出）都通过检查：首尾标记、CRC、"
+                      "fs_mode、边界单调、末项等于尺寸、缩放比、分区自洽、声明的尺寸；两眼相同；与运行时日志里记的结构相同；"
+                      "模型自己也是按帧内元数据展开、没有报问题", status, actual))
+    return base + [
+        S("error-centre", "image", "中心区（1:1）的误差", "左右面板的每一帧对参考图：" + lim, status, actual),
+        S("error-boundary", "image", "分区边界的误差", "左右面板的每一帧对参考图：" + lim, status, actual),
+        S("error-periphery", "image", "外围（2:1、4:1）的误差", "左右面板的每一帧对参考图：" + lim, status, actual),
+    ]
+
+
+def _bypass_stages(status: str, actual: str) -> List[Dict]:
     S = E.stage
     return [
         S("ap-frames", "compositor", "AP 提交到链路的帧",
@@ -130,6 +175,7 @@ def model_stages(status: str = "NOT_RUN", actual: str = "") -> List[Dict]:
 
 
 MODEL_STAGE_IDS = [s["id"] for s in model_stages()]
+DPU_STAGE_IDS = [s["id"] for s in model_stages(link="dpu")]
 
 
 def _seqs(frames: Sequence[Dict]) -> List[int]:
@@ -169,6 +215,7 @@ def judge(cap: Dict, min_frames: int = MIN_FRAMES) -> List[Dict]:
     """把一次采集判成检查点。一个检查点失败以后，后面的照常判（各自独立取证），由 evidence.first_failure
     找第一处；但依赖前一处数据的检查点在数据缺失时写明"没有可比的帧"并判失败，不会因为空集合而通过。"""
     mode = cap.get("mode") or {}
+    dpu = mode.get("link") == "dpu"
     link, panel = mode.get("size"), mode.get("panel_size")
     split = mode.get("eye_split") or "lr"
     # 分眼假设 → (左面板, 右面板) 画面内容里应有的眼标记、像素应在的区域
@@ -176,7 +223,7 @@ def judge(cap: Dict, min_frames: int = MIN_FRAMES) -> List[Dict]:
     want_region = {"lr": ("L", "R"), "same": ("full", "full")}.get(split, ("L", "R"))
     ap, model = cap.get("ap") or [], cap.get("model") or []
     left, right, rpc = cap.get("left") or [], cap.get("right") or [], cap.get("rpc") or []
-    st = {s["id"]: s for s in model_stages()}
+    st = {s["id"]: s for s in model_stages(link="dpu" if dpu else "bypass")}
 
     def put(sid: str, problems: List[str], ok: str) -> None:
         st[sid]["status"] = "FAIL" if problems else "PASS"
@@ -223,7 +270,10 @@ def judge(cap: Dict, min_frames: int = MIN_FRAMES) -> List[Dict]:
         p.append("模型取帧点一帧都没有收到")
     else:
         p += _frame_problems(model, link)
-        alien = sorted(set(ms) - set(aps))
+        # DPU 模式里从模型输入处注入的帧（replay）本来就不是 AP 提交的：不拿它和 AP 对。bypass 的判据不变：
+        # 模型收到的每个帧号都要是 AP 提交过的
+        alien = sorted(set(f["seq"] for f in model if isinstance(f.get("seq"), int) and not (dpu and f.get("replay")))
+                       - set(aps))
         if alien:
             p.append("模型收到了 AP 没有提交过的帧号：%s" % _fmt(alien))
         apd = {f["seq"]: f["digest"] for f in ap if isinstance(f.get("seq"), int) and f.get("digest")}
@@ -248,6 +298,9 @@ def judge(cap: Dict, min_frames: int = MIN_FRAMES) -> List[Dict]:
         if missing:
             p.append("模型缺了 AP 提交过的帧号：%s" % _fmt(missing))
     put("model-continuity", p, "帧号 %d–%d 之间一个不缺" % (min(ms or [0]), max(ms or [0])))
+
+    if dpu:
+        _judge_dfs_meta(cap, model, put)
 
     # 左右眼输出：逐帧
     for i, (sid, frames, own) in enumerate((("panel-left", left, "L"), ("panel-right", right, "R"))):
@@ -302,7 +355,81 @@ def judge(cap: Dict, min_frames: int = MIN_FRAMES) -> List[Dict]:
         p.append("左右眼的帧号集合不同：只在左眼 %s；只在右眼 %s" % (_fmt(sorted(ls - rs)) or "无",
                                                        _fmt(sorted(rs - ls)) or "无"))
     put("panel-pairing", p, "%d 个帧号左右眼都有" % len(ls & rs))
-    return [st[i] for i in MODEL_STAGE_IDS]
+    if dpu:
+        _judge_dfs_error(left, right, put)
+    return [st[i] for i in (DPU_STAGE_IDS if dpu else MODEL_STAGE_IDS)]
+
+
+def _judge_dfs_meta(cap: Dict, model: Sequence[Dict], put) -> None:
+    """dfs-meta：模型收到的每一帧的元数据。三路各自独立：开发工具从像素里解的、运行时日志里记的、模型自己报的。"""
+    p: List[str] = []
+    logged = (cap.get("source") or {}).get("runtime_meta_values")
+    crcs = set()
+    n = 0
+    for f in model:
+        meta = f.get("meta")
+        who = "帧号 %s" % f.get("seq")
+        if not meta:
+            p.append("%s没有元数据的解码结果" % who)
+            continue
+        n += 1
+        verdict_ = f.get("model_dfs")
+        for eye, name in (("L", "左眼"), ("R", "右眼")):
+            m = meta.get(eye) or {"valid": False, "issues": [{"id": "missing", "text": "没有这只眼的元数据"}]}
+            mv = (verdict_ or {}).get(eye)
+            accepted = mv is not None and mv.get("zones") == "frame" and str(mv.get("issues")) == "0"
+            if not m.get("valid"):
+                p.append("%s%s的元数据无效：%s%s" % (who, name, "；".join("%s（%s）" % (i["text"], i["id"]) for i in m["issues"][:2]),
+                                               "；模型却按它展开了" if accepted else
+                                               "；模型的结论 zones=%s issues=%s" % (mv.get("zones"), mv.get("issues")) if mv else ""))
+                continue
+            crcs.add(m.get("crc_read"))
+            if verdict_ is not None and not accepted:
+                p.append("%s%s：开发工具解出的元数据有效，模型%s" % (
+                    who, name, "没有报这只眼的结论" if mv is None else
+                    "却没有按它展开（zones=%s，issues=%s）" % (mv.get("zones"), mv.get("issues"))))
+        lv, rv = (meta.get("L") or {}).get("values"), (meta.get("R") or {}).get("values")
+        if lv is not None and rv is not None and lv != rv:
+            p.append("%s两只眼的元数据不同" % who)
+        if logged and lv is not None and not f.get("replay") and lv != logged:
+            p.append("%s像素里的元数据与运行时日志里记的不同" % who)
+    if not model:
+        p.append("没有可查的帧（模型一帧都没有收到）")
+    more = len(p) - 4
+    put("dfs-meta", p[:4] + (["……另有 %d 条" % more] if more > 0 else []),
+        "%d 帧 × 2 只眼的元数据全部有效（CRC %s），两眼相同%s%s" % (
+            n, "、".join(sorted(c for c in crcs if c)) or "?",
+            "，与运行时日志里记的相同" if logged else "",
+            "，模型按帧内元数据展开" if any(f.get("model_dfs") for f in model) else ""))
+
+
+def _judge_dfs_error(left: Sequence[Dict], right: Sequence[Dict], put) -> None:
+    """error-*：面板输出对参考图的误差，分三类区域。统计在采集时逐帧算好（psl/dfs.py analyse），这里只判。"""
+    for cls in D.CLASSES:
+        p: List[str] = []
+        worst_max, worst_mean, pixels, frames = 0, 0.0, 0, 0
+        for name, fs in (("左眼", left), ("右眼", right)):
+            if not fs:
+                p.append("%s没有可比的帧" % name)
+            for f in fs:
+                err = f.get("err")
+                if not err:
+                    p.append("帧号 %s %s没有误差统计：%s" % (f.get("seq"), name, f.get("err_note") or "没有采集"))
+                    continue
+                e = err[cls]
+                frames += 1
+                pixels = e["pixels"]
+                worst_max, worst_mean = max(worst_max, e["max_abs"]), max(worst_mean, e["mean_abs"])
+                if e["over_limit"] or e["truncated"]:
+                    fb = e.get("first_bad") or {}
+                    p.append("帧号 %s %s：%d 个像素超过上限%s，最大误差 %d%s" % (
+                        f.get("seq"), name, e["over_limit"], "（没有算完）" if e["truncated"] else "", e["max_abs"],
+                        "；第一个 (%d,%d) 实际 %s 期望 %s 上限 %d" % (fb["x"], fb["y"], fb["got"], fb["want"], fb["limit"])
+                        if fb else ""))
+        more = len(p) - 3
+        put("error-" + cls, p[:3] + (["……另有 %d 条" % more] if more > 0 else []),
+            "%d 帧次（左右眼合计），每帧次 %d 个像素：最大误差 %d，平均误差最大 %.4f，超过上限的像素 0 个"
+            % (frames, pixels, worst_max, worst_mean))
 
 
 def verdict(stages: Sequence[Dict], expect_fail_at: Optional[str]) -> Tuple[str, str]:
@@ -386,23 +513,90 @@ def synthetic_capture(fault: Optional[str] = None, frames: int = 12, first: int 
             "rpc": [{"t_ns": 10 ** 9 - 5000, "name": "display_on", "args": {"mode": "bypass", "fps": "72", "res": "0"}}]}
 
 
+def synthetic_dpu_capture(fault: Optional[str] = None, frames: int = 10, first: int = 40) -> Dict:
+    """造一份 DPU 模式的采集结果（不经过任何模型，只检验判定）。fault：None | replay | swap | inject:<改法>
+    （psl/dfs.py MUTATIONS；inject:zones 是元数据有效但面板的中心区误差超限）。"""
+    link, panel = [4160, 2176], [3552, 3840]
+    good = D.default_meta()
+
+    def meta(values: List[int]) -> Dict:
+        m = D.check_meta(values, [2080, 2176], panel)
+        m["values"] = list(values)
+        return m
+
+    def err(bad: Optional[str] = None) -> Dict:
+        out = {c: {"pixels": 1000, "differing": 0, "max_abs": 0, "mean_abs": 0.0, "over_limit": 0, "first_bad": None,
+                   "truncated": False, "limit": "2 + 参考图在所在块里的取值范围"} for c in D.CLASSES}
+        if bad:
+            out[bad].update(differing=500, max_abs=255, mean_abs=120.0, over_limit=500,
+                            first_bad={"x": 1300, "y": 2000, "got": [0, 0, 255], "want": [255, 255, 255], "limit": 2})
+        return out
+
+    step = 11111111
+    ap = [{"seq": first + i, "aux_seq": first + i, "eye": None, "size": link, "t_ns": 10 ** 9 + i * step,
+           "digest": "%064x" % (first + i)} for i in range(frames)]
+    model = [{"seq": f["seq"], "reported_seq": f["seq"], "eye": None, "size": link, "t_ns": f["t_ns"] + 1000,
+              "digest": f["digest"], "meta": {"L": meta(good), "R": meta(good)},
+              "model_dfs": {e: {"zones": "frame", "issues": "0", "redundancy": "0", "crc": "x/x"} for e in "LR"}} for f in ap]
+
+    def out(f: Dict, eye: str, band: str, bad: Optional[str] = None) -> Dict:
+        return {"seq": f["seq"], "reported_seq": f["seq"], "eye": eye, "eye_band": band, "size": panel,
+                "t_ns": f["t_ns"] + 2000, "err": err(bad)}
+
+    left = [out(f, "L", "L") for f in model]
+    right = [out(f, "R", "R") for f in model]
+    k = frames // 2
+    if fault == "replay":
+        for side in (left, right):
+            side[k] = dict(side[k - 1], t_ns=side[k]["t_ns"])
+            side[k + 1] = dict(side[k - 1], t_ns=side[k + 1]["t_ns"])
+    elif fault == "swap":
+        for i in range(k, k + 3):
+            left[i].update(eye="R")
+            right[i].update(eye="L")
+    elif fault and fault.startswith("inject:"):
+        kind = fault.split(":", 1)[1]
+        vals = D.mutate_meta(good, kind)
+        valid = D.check_meta(vals, [2080, 2176], panel)["valid"]
+        n = 900000
+        inj = {"seq": n, "reported_seq": n, "eye": None, "size": link, "t_ns": ap[-1]["t_ns"] + 5 * step, "replay": True,
+               "digest": "%064x" % n, "meta": {"L": meta(vals), "R": meta(vals)},
+               "model_dfs": {e: {"zones": "frame" if valid else "preset", "issues": "0" if valid else "1",
+                                 "redundancy": "0", "crc": "x/y"} for e in "LR"}}
+        model.append(inj)
+        for side, eye in ((left, "L"), (right, "R")):
+            o = out(inj, eye, eye, "centre" if valid else None)
+            if not valid:
+                o["err"], o["err_note"] = None, "没有可用的分区（输入帧的元数据无效）"
+            side.append(o)
+    elif fault is not None:
+        raise ValueError("未知的故障：%r" % fault)
+    return {"schema": CAPTURE_SCHEMA,
+            "mode": {"link": "dpu", "size": link, "panel_size": panel, "refresh_hz_nominal": 90, "path": "window",
+                     "eye_split": "lr", "format": "实验格式"},
+            "ap": ap, "model": model, "left": left, "right": right,
+            "source": {"runtime_meta_values": list(good)},
+            "rpc": [{"t_ns": 10 ** 9 - 5000, "name": "display_on", "args": {"mode": "dpu", "fps": "90", "res": "0"}}]}
+
+
 # ---------------------------------------------------------------- 运行
-def run_case(name: str, live: Optional[LiveAdapter], replay: Optional[Dict] = None) -> Dict:
+def run_case(name: str, live: Optional[LiveAdapter], replay: Optional[Dict] = None, link: str = "bypass") -> Dict:
     """跑一个用例，返回 {name, title, status, seconds, detail, stages, capture}。没有适配器、也没有回放数据 →
     PENDING；缺本地依赖 → SKIP；采集本身没做成 → FAIL（检查点都没走到）。"""
-    _, title, fault, expect = next(c for c in CASES if c[0] == name)
+    _, title, fault, expect = next(c for c in cases_for(link) if c[0] == name)
     t0 = time.time()
     base = {"name": name, "title": title, "seconds": 0.0, "capture": None, "expect_fail_at": expect}
     if replay is None and live is None:
-        return dict(base, status="PENDING", detail=PENDING_REASON, stages=model_stages("PENDING"))
+        return dict(base, status="PENDING", detail=PENDING_REASON, stages=model_stages("PENDING", link=link))
     if replay is None:
         missing = live.prereqs()
         if missing:
-            return dict(base, status="SKIP", detail="缺本地依赖：" + "；".join(missing), stages=model_stages("SKIP"))
+            return dict(base, status="SKIP", detail="缺本地依赖：" + "；".join(missing), stages=model_stages("SKIP", link=link))
         try:
             cap = live.capture(name, fault)
         except C.PslError as e:
-            return dict(base, status="FAIL", seconds=time.time() - t0, detail=str(e), stages=model_stages("NOT_RUN"))
+            return dict(base, status="FAIL", seconds=time.time() - t0, detail=str(e),
+                        stages=model_stages("NOT_RUN", link=link))
     else:
         cap = replay
     bad = validate_capture(cap)
@@ -437,6 +631,133 @@ DIFFERENCES = [
     "模拟内核的测试补丁",
     "AP 侧的帧来自宿主对虚拟显卡扫描输出的截屏（采样）；模型侧的帧来自模型在刷新事件上的取帧点（每次刷新）",
 ]
+
+
+# DPU 链路模式（DFS 实验格式）下虚拟链路与原厂链路的差异
+DIFFERENCES_DPU = [
+    "格式是实验格式：编码器（合成器）只照 AP 侧一份格式记录写，解码器（模型和参考解码器）只照 Vivian 侧一份写；"
+    "两份记录都是静态分析得来的，没有原厂帧或真机验证，不能叫原厂兼容",
+    "载体层（元数据怎样放进像素）只有 AP 侧一份证据，编码器、模型、参考解码器和开发工具在这一层同源：对上不算独立验证",
+    "元数据行在首行还是末行、哪一半是左眼、眼图旋转的方向、是否镜像、没有眼动数据时的分区（这里是居中）、"
+    "结构里 12 个常量（这里是占位的 0）都是假设",
+    "压缩区怎样取样没有证据：编码器用盒式平均，模型的展开用最近邻，都是各自定的实验规则。记录里原厂默认的滤波器是 "
+    "Lanczos3，模型不是它的画质模型，这里的误差数字只说明几何对得上",
+    "元数据无效时硬件怎样处理没有证据：模型按假设用开机预设出图并记下问题。损坏的元数据是从模型输入处注入的"
+    "（拿正向用例的一帧改掉元数据再交给模型），不经过合成器、虚拟显卡和上屏路径",
+    "帧号是测试标记：合成器在链路帧左下角画 64 格黑白标记带（元数据行占了首行），模型在面板输出的左上角再画一条；"
+    "原厂链路上没有这些。结构里没有帧号、时间和眼别",
+    "没有 DSC 压缩与解压（元数据行经过 DSC 之后还读不读得出没有验证）、没有 DSI 电气时序、没有 Alpha 合成和色彩校正、"
+    "没有镜片畸变表（畸变函数是恒等的）",
+    "显示状态服务（开屏、关屏）的请求和回复布局、全部返回码、就绪延时都是脚手架自己定的；开屏请求由用户态的测试程序"
+    "直接发给模型",
+    "标称 90 Hz 只是模式里的数：软件渲染下合成器几秒才出一帧，不验证刷新时序。虚拟显卡是 virtio-gpu（2D），内核是"
+    "主线模拟内核，没有原厂显示驱动",
+    "AP 侧的帧来自宿主对虚拟显卡扫描输出的截屏（采样）；模型侧的帧来自模型在刷新事件上的取帧点（每次刷新）",
+]
+
+# 各层的证据分量（stages/stageB/docs/b15-comparison.md“对 B16 和 B17 的影响”）
+DFS_LAYERS = [
+    {"layer": "载体层：像素 → 172 个值", "independent": False,
+     "basis": "只有 AP 侧一份记录；编码器、模型、参考解码器、开发工具都照它实现",
+     "meaning": "对上只说明几方都照同一份材料实现对了，不算独立验证"},
+    {"layer": "结构层：172 个值 → 字段、首尾标记、CRC", "independent": True,
+     "basis": "编码器照 AP 侧记录，解码器照 Vivian 侧记录，两侧独立",
+     "meaning": "有意义的交叉验证：检查点 dfs-meta（模型按帧内元数据展开、没有报问题）"},
+    {"layer": "展开层：分区几何（每眼 2080×2176 → 3552×3840）", "independent": True,
+     "basis": "编码器的分区照 AP 侧记录，解码器的展开照 Vivian 侧记录；面板输出再对由图案定义直接算出的参考图",
+     "meaning": "有意义的交叉验证：检查点 error-centre、error-boundary、error-periphery"},
+    {"layer": "取样和滤波", "independent": False,
+     "basis": "两侧都没有原厂依据：编码器的盒式预滤波、解码器的最近邻是各自定的实验规则",
+     "meaning": "误差在上限内只说明这两个自定规则互相配得上，不说明与原厂画质一致"},
+]
+
+
+def _dfs_section(results: Sequence[Dict], extra: Dict) -> Optional[Dict]:
+    """证据记录里 DPU 模式要记的东西：元数据的 172 个值、分区边界、各类区域的误差、各层的证据分量、M2 验收项的对应。"""
+    main = next((r for r in results if r["name"] == "chain" and r.get("capture")), None)
+    if main is None:
+        return None
+    cap = main["capture"]
+    model = [f for f in cap["model"] if f.get("meta")]
+    first = (model[0]["meta"].get("L") or {}) if model else {}
+    values = first.get("values")
+    zones = first.get("zones") or {}
+    errors: Dict = {}
+    for side, name in (("left", "左眼"), ("right", "右眼")):
+        errors[side] = D.worst([f.get("err") for f in cap[side] if f.get("err")])
+    st = {s["id"]: s["status"] for s in main["stages"]}
+    # 最大误差离量化余量还有多远：0 = 正好压线（仍然算通过，但要让读记录的人看得见）
+    maxes = [e["max_abs"] for side in errors.values() for e in side.values()]
+    worst_max = max(maxes) if maxes else None
+    neg = [{"case": r["name"], "status": r["status"], "expect_fail_at": r.get("expect_fail_at"),
+            "first_failure": (E.first_failure(r["stages"]) or {}).get("id")} for r in results if r.get("expect_fail_at")]
+    path = (cap.get("mode") or {}).get("path")
+    # “检出错误元数据”要七个反向用例都跑过、都按预期检出才算通过；只跑了一部分时记 INCOMPLETE，不记 PASS
+    not_run = [c[0] for c in DPU_CASES if c[3] and c[0] not in [n["case"] for n in neg]]
+    if any(n["status"] != "PASS" for n in neg):
+        neg_status = "FAIL"
+    elif not neg:
+        neg_status = "NOT_RUN"
+    else:
+        neg_status = "INCOMPLETE" if not_run else "PASS"
+    acceptance = [
+        {"item": "Monado 输出 4160×2176 链路帧",
+         "checkpoints": ["ap-frames", "model-frames"],
+         "status": "PASS" if all(st.get(k) == "PASS" for k in ("ap-frames", "model-frames")) else "FAIL",
+         "note": "ap-frames 查截屏的尺寸等于链路帧；model-frames 查模型收到的像素与 AP 输出摘要相同"},
+        {"item": "独立解码器重建每眼 3552×3840 图像",
+         "checkpoints": ["dfs-meta", "panel-left", "panel-right"],
+         "status": "PASS" if all(st.get(k) == "PASS" for k in ("dfs-meta", "panel-left", "panel-right")) else "FAIL",
+         "note": "模型里的解码器（照 Vivian 侧记录的第二份实现）逐帧出图；另见 reference_decoder：宿主侧参考解码器"
+                 "对同一帧的输出与模型的逐像素比较"},
+        {"item": "按区域检查误差（这条上屏路径：%s）" % path,
+         "checkpoints": ["error-centre", "error-boundary", "error-periphery"],
+         "status": "PASS" if all(st.get("error-" + c) == "PASS" for c in D.CLASSES) else "FAIL",
+         "note": "参考图由图案定义直接算出，不经过编码器和解码器；上限在跑之前写定"},
+        {"item": "检出错误元数据（这条上屏路径：%s）" % path,
+         "checkpoints": sorted(set(n["expect_fail_at"] for n in neg)),
+         "status": neg_status,
+         "cases": neg, "cases_not_run": not_run,
+         "note": "错眼（eyes-swapped）、错帧号（stale-replay）由模型眼后端的故障注入产生：结构里没有眼别和帧号，这两样靠"
+                 "画面内容和帧号标记带检出；损坏的元数据（CRC 错、缺尾标记、边界不单调、末项不等于尺寸）和错分区从模型"
+                 "输入处注入。超出 16 位的值在 u16 载体里检不出来，没有拿它做反向用例"},
+        {"item": "两条上屏路径均通过",
+         "checkpoints": [], "status": "SEE_OTHER_RECORD",
+         "note": "一条证据记录只覆盖一条上屏路径（这一条是 %s）；另一条路径看它自己的记录" % path},
+    ]
+    # 帧内元数据里的分区是不是正好等于模型的开机预设（居中的分区就是）：相等时单看面板的像素分不出模型用的是
+    # 帧内的还是预设的，要靠模型自己的记录（dfs-meta）和错分区用例（zones-wrong）
+    preset = D.default_meta()
+    zone_idx = [i for a in (D.I_TCXO, D.I_TCYO, D.I_TCXI, D.I_TCYI, D.I_SFX, D.I_SFY) for i in range(a, a + D.ZONES)]
+    equals_preset = bool(values) and all(values[i] == preset[i] for i in zone_idx)
+    return {"format": "实验格式", "level": "合成测试",
+            "gaze": (cap.get("mode") or {}).get("dfs_gaze") or "0,0（默认：分区居中）",
+            "zones_equal_boot_preset": equals_preset,
+            "zones_equal_boot_preset_note": "帧内元数据里的分区等于模型的开机预设时，面板的像素分不出模型用的是帧内的还是预设的："
+                                            "这一点由 dfs-meta（模型自己记的 zones=frame）和 zones-wrong 用例覆盖；"
+                                            "分区不居中的变体用 --gaze 跑",
+            "meta_values": values, "meta_values_note": "正向用例第一帧左眼的 172 个值（u16），开发工具从模型落盘的输入帧像素里解出",
+            "meta_crc": first.get("crc_read"),
+            "meta_equals_runtime_log": bool(values and (cap.get("source") or {}).get("runtime_meta_values") == values),
+            "meta_same_in_all_frames": bool(values) and all((f["meta"].get(e) or {}).get("values") == values
+                                                           for f in model for e in "LR"),
+            "zones": {a: {"panel": zones[a]["out"], "link": zones[a]["in"], "scale_q12": zones[a]["sf"]}
+                      for a in ("x", "y") if a in zones},
+            "error_limit": {"q_lsb": D.Q_LSB, "boundary_band_px": D.BOUNDARY_PX,
+                            "rule": "上限(像素) = %d + 参考图在该像素所在 kx×ky 块里的取值范围；坐标网格图案的边都在 4 的倍数上，"
+                                    "所以三类区域的上限都是 %d" % (D.Q_LSB, D.Q_LSB),
+                            "fixed_before_run": True},
+            "errors": errors,
+            "errors_max_abs": worst_max,
+            "errors_headroom": None if worst_max is None else D.Q_LSB - worst_max,
+            "errors_headroom_note": "量化余量 %d 减去各类区域里最大的绝对误差；0 = 正好压线，负数 = 有像素超过了量化余量"
+                                    "（那时是否超限还要看块内取值范围）。坐标网格图案的块内取值范围是 0" % D.Q_LSB,
+            "errors_note": "正向用例各帧里最坏的：max_abs 最大绝对误差（灰阶），mean_abs 平均绝对误差，over_limit 超过上限的像素数",
+            "reference": "面板空间的参考图由测试图案的定义和文档写明的旋转（right = 顺时针 90°）直接算出",
+            "excluded": "模型写在面板顶部 16 行的标记带和可见标记；元数据行落到的那几行；帧号标记带展开后的那一块（只在左眼）",
+            "layers": DFS_LAYERS,
+            "reference_decoder": extra.get("reference_decoder"),
+            "m2_acceptance": acceptance}
 
 
 def _hypothesis(split: str, cap: Optional[Dict], files: Sequence[str]) -> Dict:
@@ -499,17 +820,52 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
     versions = E.collect_versions(be)
     if extra.get("guest_packages"):
         versions["guest_packages"] = extra["guest_packages"]
+    # 模型镜像号以这次运行的容器实际用的为准：写记录时再按标签查，查到的可能已经是运行期间重新构建的另一个镜像
+    actual = extra.get("model_image_id")
+    if actual and isinstance(versions.get("model"), dict):
+        at_record = versions["model"].get("qemu_image_id")
+        versions["model"]["qemu_image_id"] = actual
+        versions["model"]["qemu_image_id_source"] = "这次运行的容器（docker container inspect）"
+        pin = extra.get("model_image_pin")
+        if pin:
+            versions["model"]["qemu_image_pinned_by_env"] = pin
+        if at_record != actual:
+            versions["model"]["qemu_image_id_at_record_time"] = at_record
+            versions["model"]["note"] = (
+                "这次运行用环境变量 PSL_EMU_QEMU_IMAGE 把模型镜像固定在 %s（镜像号 %s）；后端描述里的标签现在指向 %s"
+                % (pin, actual, at_record) if pin else
+                "运行期间镜像的标签被改指到了另一个镜像（别的构建）：这次运行实际用的是 %s，写记录时标签指向 %s"
+                % (actual, at_record))
+    # 内核同理：导出目录在运行期间可能被别的构建换掉，以这个实例启动时用的内核文件为准
+    ksha = extra.get("kernel_image_sha256")
+    if ksha and isinstance(versions.get("kernel"), dict):
+        at_record = versions["kernel"].get("image_sha256")
+        versions["kernel"]["image_sha256"] = ksha
+        versions["kernel"]["image_sha256_source"] = "这个实例启动时用的内核文件"
+        if at_record != ksha:
+            versions["kernel"]["image_sha256_at_record_time"] = at_record
+            versions["kernel"]["note"] = ("运行期间内核的导出目录被别的构建换过：这次运行启动的内核是 %s，写记录时导出目录里的是 %s"
+                                          "（built_utc、config_sha256 等其余字段取自写记录时的导出目录，说的可能不是启动的那一个）"
+                                          % (ksha, at_record))
     inputs = E.collect_inputs(be)
+    # 这次送进客体的运行时包、测试画面客户端的包和开屏用的程序（别的会话随时会重新构建它们）
+    for fname, sha in sorted((extra.get("guest_files") or {}).items()):
+        inputs["digests"]["guest:" + fname] = sha
+    frames_cfg = ((be or {}).get("selftest") or {}).get("frames") or {}
+    if inputs.get("pattern") is None and frames_cfg.get("client"):
+        inputs["pattern"] = {"client": frames_cfg["client"], "size": frames_cfg.get("size"),
+                             "definition": "compositor/src/psl-xr-bars/psl-xr-bars.c 文件头"}
     m = E.mode_of(be)
     caps = [r["capture"] for r in results if r.get("capture")]
     if caps:
-        m.update({k: caps[0]["mode"][k] for k in ("link", "size", "refresh_hz_nominal", "path", "panel_size", "eye_split")
-                  if k in caps[0]["mode"]})
+        m.update({k: caps[0]["mode"][k] for k in ("link", "size", "refresh_hz_nominal", "path", "panel_size", "eye_split",
+                                                   "format", "dfs_gaze") if k in caps[0]["mode"]})
+    dpu = (m.get("link") == "dpu") or extra.get("link") == "dpu" or (mode or {}).get("link") == "dpu"
     if replay_file is not None:
         inputs["digests"]["replay:" + replay_file.name] = C.sha256_file(replay_file)
         m["capture"] = "离线回放一份保存下来的采集结果（%s）" % replay_file.name
         if mode:
-            m.update({k: mode[k] for k in ("link", "size", "refresh_hz_nominal", "path") if k in mode})
+            m.update({k: mode[k] for k in ("link", "size", "refresh_hz_nominal", "path", "panel_size") if k in mode})
     elif live is not None:
         m["capture"] = ("AP 侧：虚拟显卡扫描输出的截屏（采样）；模型侧：取帧点的证据表和落盘图，帧号、眼别由开发工具"
                         "从像素里独立解码；RPC：模型的 transcript")
@@ -519,7 +875,7 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
     if main is not None:
         stages = main["stages"]
     else:
-        stages = model_stages("SKIP", "这次没有跑正向用例 chain")
+        stages = model_stages("SKIP", "这次没有跑正向用例 chain", link="dpu" if dpu else "bypass")
     steps = [{"name": r["name"], "title": r["title"], "status": r["status"], "seconds": round(r["seconds"], 1),
               "detail": r["detail"]} for r in results]
     skipped = ["%s：%s" % (r["name"], r["detail"]) for r in results if r["status"] in ("SKIP", "PENDING")]
@@ -528,9 +884,13 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
     rec = E.make_record(
         "display", run_id or E.new_run_id("display"), versions=versions, inputs=inputs, mode=m, stages=stages, steps=steps,
         skipped=skipped, repro=["tools/workspace.py psl " + C.quote(argv)], log=log, level="synthetic",
-        assumptions=["bypass 链路帧 3552×3840、左眼在左半右眼在右半、没有旋转——布局来自驱动现在的显示参数，要上机确认",
-                     "正向用例和反向用例按分眼假设 lr（左右各半，每眼 1776×3840）判定；same（两眼同图）另采一段单独记录",
-                     "虚拟链路上帧号、眼标记画在像素里；与原厂帧内编码不同"])
+        assumptions=["DPU 链路帧 4160×2176、左眼在左半右眼在右半、每眼展开成 3552×3840；DFS 编码和帧内元数据是实验格式",
+                     "元数据行在首行、眼图顺时针转 90°、不镜像、分区居中（没有眼动数据）——都是假设，要等原厂样本或真机",
+                     "元数据无效时模型用开机预设出图（假设）；压缩区的取样规则两侧都是自定的",
+                     "虚拟链路上帧号画在像素里（链路帧左下角）；与原厂帧内编码不同"] if dpu else
+        ["bypass 链路帧 3552×3840、左眼在左半右眼在右半、没有旋转——布局来自驱动现在的显示参数，要上机确认",
+         "正向用例和反向用例按分眼假设 lr（左右各半，每眼 1776×3840）判定；same（两眼同图）另采一段单独记录",
+         "虚拟链路上帧号、眼标记画在像素里；与原厂帧内编码不同"])
     disp: Dict = {
         "path": m.get("path"), "backend": extra.get("backend"),
         "cases": [{"name": r["name"], "status": r["status"], "detail": r["detail"],
@@ -540,13 +900,16 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
                    "hook": ((r.get("capture") or {}).get("source") or {}).get("hook"),
                    "stages": [{"id": st["id"], "status": st["status"], "actual": st["actual"]} for st in r["stages"]]}
                   for r in results],
-        "differences_from_vendor": list(DIFFERENCES),
+        "differences_from_vendor": list(DIFFERENCES_DPU if dpu else DIFFERENCES),
     }
+    if dpu:
+        disp["link"] = "dpu"
+        disp["dfs"] = _dfs_section(results, extra)
     if live is not None and replay_file is None:
         kept = extra.get("kept") or []
         chain_cap = main.get("capture") if main else None
         disp["milestone"] = _milestone(chain_cap, kept)
-        disp["hypotheses"] = [
+        disp["hypotheses"] = [] if dpu else [
             _hypothesis("lr", chain_cap, [k for k in kept if k.startswith("chain-")]),
             _hypothesis("same", extra.get("same_capture"), [k for k in kept if k.startswith("same-")])]
         disp["files"] = sorted(kept)
@@ -569,43 +932,66 @@ def _save_captures(rec: Dict, results: Sequence[Dict], live: Optional[LiveAdapte
 
 
 def cmd_displaytest(args) -> int:
+    link = getattr(args, "link", None) or "bypass"
+    table = cases_for(link)
+    case_names = [c[0] for c in table]
     if args.list:
-        for name, title, fault, expect in CASES:
+        for name, title, fault, expect in table:
             print("%s %s  %s" % (C.pad(name, 20), C.pad("故障：%s" % (fault or "无"), 18),
                                  title + ("（预期在 %s 失败）" % expect if expect else "")))
         return 0
-    names = args.case or CASE_NAMES
-    bad = [n for n in names if n not in CASE_NAMES]
+    names = args.case or case_names
+    bad = [n for n in names if n not in case_names]
     if bad:
-        C.die("未知用例：%s（可选：%s）" % (" ".join(bad), " ".join(CASE_NAMES)), 2)
+        C.die("未知用例：%s（--link %s 可选：%s）" % (" ".join(bad), link, " ".join(case_names)), 2)
     replay, replay_file = None, None
     if args.replay:
         replay_file = Path(args.replay).resolve()
         if len(names) != 1:
-            C.die("--replay 一次判一个用例：用 --case 指明这份采集结果是哪个用例的（%s）" % " ".join(CASE_NAMES), 2)
+            C.die("--replay 一次判一个用例：用 --case 指明这份采集结果是哪个用例的（%s）" % " ".join(case_names), 2)
         replay = C.load_json(replay_file)
         if replay is None:
             C.die("读不了采集结果：%s" % replay_file)
+        if ((replay.get("mode") or {}).get("link") or "bypass") != link:
+            C.die("这份采集结果的链路模式是 %s：要加 --link %s" % ((replay.get("mode") or {}).get("link"),
+                                                       (replay.get("mode") or {}).get("link")), 2)
+    gaze = getattr(args, "gaze", None)
+    if gaze is not None:
+        # 分区不居中的变体只跑不改元数据的用例：注入用例的几种改法是照居中的分区写的
+        if link != "dpu" or replay is not None:
+            C.die("--gaze 只用于 --link dpu 的现场运行", 2)
+        noinj = [n for n in names if (next(c for c in table if c[0] == n)[2] or "").startswith("inject:")]
+        if noinj and args.case:
+            C.die("--gaze 下不跑从模型输入处注入的用例：%s" % " ".join(noinj), 2)
+        names = [n for n in names if n not in noinj]
     run_id = E.new_run_id("display")
     art = E.ROOT / run_id
     live, log = None, None
     if replay is None and LIVE is not None:
         logp = C.LOGS / time.strftime("displaytest-%Y%m%d-%H%M%S.log")
-        live = LIVE(args.path, log=logp, art=art, keep=args.keep, hypotheses=not args.no_hypotheses)
+        kw = {"link": link} if link != "bypass" else {}
+        if gaze is not None:
+            kw["gaze"] = gaze
+        live = LIVE(args.path, log=logp, art=art, keep=args.keep, hypotheses=not args.no_hypotheses, **kw)
         live.prepare(names)
         log = C.rel(logp)
     results = []
     for n in names:
         C.info("displaytest：%s……" % n)
-        r = run_case(n, live, replay)
+        r = run_case(n, live, replay, link)
         results.append(r)
         print("%-7s %s %6.1fs  %s" % (r["status"], C.pad(n, 20), r["seconds"], r["detail"]), flush=True)
-    argv = ["displaytest"] + (["--path", args.path] if args.path != "window" else []) \
+    argv = ["displaytest"] + (["--link", link] if link != "bypass" else []) \
+        + (["--gaze", gaze] if gaze is not None else []) \
+        + (["--path", args.path] if args.path != "window" else []) \
         + [x for n in (args.case or []) for x in ("--case", n)]
     if replay_file is not None:
         argv += ["--replay", os.path.relpath(str(replay_file), str(C.DEVTOOLS.parent))]
     rec = build_record(results, replay_file, argv, (replay or {}).get("mode"), live, run_id,
                        log if (log and (C.DEVTOOLS / log).is_file()) else None)
+    pin = (getattr(live, "extra", None) or {}).get("model_image_pin")
+    if pin:                                   # 复现命令要带上固定模型镜像的那个环境变量
+        rec["repro"] = ["PSL_EMU_QEMU_IMAGE=%s %s" % (pin, r) for r in rec["repro"]]
     if live is not None:
         _save_captures(rec, results, live, art)
     path = E.save(rec)
@@ -625,6 +1011,32 @@ def cmd_displaytest(args) -> int:
             if ms["reached"] else "没有达到"))
     for h in d.get("hypotheses") or []:
         print("分眼假设 %s：%s（%s）" % (h["eye_split"], h["statement"], h.get("conclusion", "没有采集")))
+    dfs = d.get("dfs")
+    if dfs:
+        print("DFS（%s）：元数据 CRC %s，%s" % (dfs["format"], dfs.get("meta_crc"),
+                                         "与运行时日志里记的相同" if dfs.get("meta_equals_runtime_log") else "没有和运行时日志对上"))
+        for side, name in (("left", "左眼"), ("right", "右眼")):
+            for c in D.CLASSES:
+                e = (dfs["errors"].get(side) or {}).get(c)
+                if e:
+                    print("  %s %s：最大误差 %d，平均 %.4f，超过上限 %d 个像素（%d 帧，每帧 %d 个像素；上限 %d）"
+                          % (name, D.CLASS_TITLES[c], e["max_abs"], e["mean_abs"], e["over_limit"], e["frames"], e["pixels"],
+                             D.Q_LSB))
+        if dfs.get("errors_headroom") is not None and dfs["errors_headroom"] <= 0:
+            print("  注意：最大误差 %d，量化余量 %d：%s" % (dfs["errors_max_abs"], D.Q_LSB,
+                                                 "正好压线，没有余量" if dfs["errors_headroom"] == 0 else "超过了量化余量"))
+        rd = dfs.get("reference_decoder") or {}
+        if rd.get("ran"):
+            for eye in "LR":
+                e = (rd.get("eyes") or {}).get(eye) or {}
+                eq = next((v for k, v in e.items() if k.startswith("equals_model")), None)
+                print("  参考解码器 %s眼：%s，与模型的输出%s" % (
+                    {"L": "左", "R": "右"}[eye], "×".join(str(x) for x in e.get("size") or []) or e.get("problem"),
+                    "逐像素相同（顶部标记行除外）" if eq else "不同" if eq is False else "没有比较"))
+        elif rd:
+            print("  参考解码器没有跑：%s" % rd.get("why"))
+        for a in dfs.get("m2_acceptance") or []:
+            print("  M2 验收项「%s」→ %s：%s" % (a["item"], "、".join(a["checkpoints"]) or "—", a["status"]))
     if n["pending"] or n["skip"]:
         print("跳过和没有跑的不算通过（退出码 %d）。" % EXIT_PENDING)
     if log:
@@ -634,7 +1046,12 @@ def cmd_displaytest(args) -> int:
 
 
 def cmd_sample(args) -> int:
-    json.dump(synthetic_capture(args.fault), sys.stdout, ensure_ascii=False, indent=1)
+    link = getattr(args, "link", None) or "bypass"
+    try:
+        cap = synthetic_dpu_capture(args.fault) if link == "dpu" else synthetic_capture(args.fault)
+    except ValueError:
+        C.die("--link %s 没有这种合成的故障：%s" % (link, args.fault), 2)
+    json.dump(cap, sys.stdout, ensure_ascii=False, indent=1)
     sys.stdout.write("\n")
     return 0
 
@@ -642,19 +1059,27 @@ def cmd_sample(args) -> int:
 def register(sub) -> None:
     p = sub.add_parser("displaytest", help="显示链路用例：帧有没有经过设备模型（现场取帧或离线回放）",
                        description="显示链路用例（%s）。现场运行起带取帧点的虚拟设备（两次启动，约 15 分钟）；--replay 对"
-                                   "一份保存下来的采集结果做离线判定。每次运行留一条证据记录（psl evidence）。退出码："
+                                   "一份保存下来的采集结果做离线判定。--link dpu 是另一组用例（DPU 链路模式，DFS 实验格式，"
+                                   "一次启动）。每次运行留一条证据记录（psl evidence）。退出码："
                                    "0 全部通过；1 有失败；%d 没有失败但有跳过或没有跑的用例。"
                                    % (" ".join(CASE_NAMES), EXIT_PENDING))
     p.add_argument("--list", action="store_true", help="列出用例")
     p.add_argument("--case", action="append", metavar="用例", help="只跑指定用例（可多次）")
+    p.add_argument("--link", choices=list(LINKS), default="bypass",
+                   help="链路模式：bypass（默认，3552×3840）或 dpu（4160×2176，DFS 实验格式；用例是 %s）"
+                        % " ".join(c[0] for c in DPU_CASES))
+    p.add_argument("--gaze", metavar="GX,GY",
+                   help="（只用于 --link dpu）编码器的固定注视点，各在 -1..1：分区不居中的变体，这时帧内元数据里的分区"
+                        "和模型的开机预设不同。只跑 chain、stale-replay、eyes-swapped")
     p.add_argument("--path", choices=["window", "lease"], default="window",
                    help="上屏方式：window（默认，运行时在合成器里开全屏窗口）或 lease（DRM 租约直出，换内核变体）")
     p.add_argument("--no-hypotheses", action="store_true", help="不另采“两眼同图”假设的那一段")
     p.add_argument("--keep", action="store_true", help="结束后不删虚拟设备（排查用）")
     p.add_argument("--replay", metavar="capture.json", help="离线判定一份采集结果（要同时给一个 --case）")
     p.add_argument("--sample", dest="fault", nargs="?", const="none", default=None,
-                   choices=["none", "disconnect", "replay", "drop", "swap"],
-                   help="把一份合成的采集结果打印到 stdout（可选注入一种故障），用来试 --replay")
+                   choices=["none", "disconnect", "replay", "drop", "swap"] + ["inject:" + k for k in D.MUTATIONS],
+                   help="把一份合成的采集结果打印到 stdout（可选注入一种故障），用来试 --replay；--link dpu 时是 DPU 模式的"
+                        "（故障：replay、swap、inject:<元数据的改法>）")
     p.set_defaults(func=lambda a: cmd_sample(_fault(a)) if a.fault else cmd_displaytest(a))
 
 

@@ -7,12 +7,15 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from psl import common as C  # noqa: E402
+from psl import dfs as DFS  # noqa: E402
 from psl import displaylive as L  # noqa: E402
 from psl import displaytest as D  # noqa: E402
 from psl import evidence as E  # noqa: E402
 from psl import framemark as F  # noqa: E402
+import test_dfs as TD  # noqa: E402  缩小的 DFS 几何和测试自己的“编码”“展开”
 
 EW, EH = 240, 480
 # 与后端描述文件同形的配置；正则是这个测试自己的假格式（真的在 local/emu/backends/ 里）
@@ -200,6 +203,10 @@ class FakeSession:
         self.samples, self.kept, self.guest_packages, self.dir = [], [], {"monado-pico": "1"}, Path("/nonexistent")
         self.next = 10
         self.xr_path = "window"
+        self.runtime_meta = None                  # 真会话都有这个属性（DPU 模式才会填）
+        self.model_image_id = "sha256:" + "ab" * 32
+        self.guest_files = {"monado-pico-x.pkg.tar.zst": "11" * 32}
+        self.kernel_sha256 = "cd" * 32
         FakeSession.log.append(("new", backend))
 
     def start(self):
@@ -303,6 +310,609 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual(set(L.PATHS), {"window", "lease"})
         self.assertEqual(set(L.SEGMENTS) | {L.NOTAP_CASE}, set(D.CASE_NAMES))
         self.assertGreaterEqual(L.SEGMENT_FRAMES, D.MIN_FRAMES)
+
+
+# ---------------------------------------------------------------- DPU 链路模式（DFS 实验格式）
+LW, LH = 2 * TD.SMALL_EYE[0], TD.SMALL_EYE[1]            # 缩小几何的链路帧 2752×64
+PW, PH = TD.SMALL_PANEL                                   # 每眼面板 1696×144
+DFC = {"path": "window", "link": "dpu", "size": [LW, LH], "eye_size": list(TD.SMALL_EYE), "panel_size": [PW, PH],
+       "refresh_hz_nominal": 90, "pattern": "dfsgrid", "mark": {"cell": 2, "origin": "bl", "panel_origin": "tl"},
+       "frame_dir": "frames", "transcript": "t.txt", "rpc_events": FC["rpc_events"], "frame_in_regex": FC["frame_in_regex"],
+       "hooks": {"status": "frame status", "eyes_status": "eyes status", "fault_none": "fault none", "replay": "fault stale",
+                 "swap": "fault swap", "dfs_status": "eyes dfs", "replay_frame": "frame replay {path}"},
+       "dfs": {"format": "实验格式", "view_rot": "right", "meta_row": "top", "eye_x": [0, TD.SMALL_EYE[0]],
+               "exclude_top_rows": 2, "runtime_meta_regex": r"DFS meta: words (?P<words>[0-9a-f]{688})",
+               "model_dfs_regex": r" frame dfs eye=(?P<eye>[LR]) zones=(?P<zones>\w+) issues=(?P<issues>\d+) "
+                                  r"redundancy=(?P<redundancy>\d+) crc=(?P<crc>\S+)",
+               "model_refuse_regex": r" frame dfs why=invalid eye=(?P<eye>[LR]) issues=(?P<issues>\d+) action=(?P<action>\w+)"}}
+_HALVES = {}
+
+
+def dpu_half(eye):
+    """一只眼的链路图（缩小几何）：参考图盒式平均。算一次就留着。"""
+    if eye not in _HALVES:
+        zx, zy = TD.small_zones()
+        img = DFS.Reference(eye, PW, PH, "right").image()
+        _HALVES[eye] = bytes(TD.box_encode(img, PW, zx, zy)[0])
+    return _HALVES[eye]
+
+
+def dpu_link(n, meta=None, eyes=(0, 1)):
+    """一帧 DPU 链路帧：两眼并排，首行是两份元数据，左下角是帧号标记带。"""
+    ew = TD.SMALL_EYE[0]
+    px = bytearray(LW * LH * 3)
+    for i, eye in enumerate(eyes):
+        half = dpu_half(eye)
+        for y in range(LH):
+            px[(y * LW + i * ew) * 3:(y * LW + (i + 1) * ew) * 3] = half[y * ew * 3:(y + 1) * ew * 3]
+    meta = meta or TD.small_meta()
+    for x0 in (0, ew):
+        DFS.write_carrier(px, LW, x0, 0, meta)
+    F.draw_band(px, LW, LH, n, "in", 2, "bl")
+    return px
+
+
+def dpu_panel(link, side, n, kind, meta=None):
+    """模型的一只眼输出：链路帧的那一半按元数据里的分区最近邻展开，左上角画模型自己的标记带。"""
+    ew = TD.SMALL_EYE[0]
+    half = bytearray(ew * LH * 3)
+    for y in range(LH):
+        half[y * ew * 3:(y + 1) * ew * 3] = link[(y * LW + side * ew) * 3:(y * LW + (side + 1) * ew) * 3]
+    m = meta or TD.small_meta()
+    zx = DFS.axis_zones(m[DFS.I_TCXO:DFS.I_TCXO + 5], m[DFS.I_TCXI:DFS.I_TCXI + 5])
+    zy = DFS.axis_zones(m[DFS.I_TCYO:DFS.I_TCYO + 5], m[DFS.I_TCYI:DFS.I_TCYI + 5])
+    px = TD.nearest_unfold(half, ew, zx, zy)
+    F.draw_band(px, PW, PH, n, kind, 2, "tl")
+    return px
+
+
+def background_eye(px, w, h):
+    """缩小的图案里没有眼编号的黄块（图太小），测试里改看底色：蓝 = 左，红 = 右。"""
+    p = ((h // 2 + 9) * w + w // 2 + 9) * 3
+    return {(0, 0, 255): "L", (255, 0, 0): "R"}.get(tuple(px[p:p + 3]))
+
+
+class DpuFrameDir:
+    """假的 frame-dir，DPU 模式：输入帧和它的两只眼输出共用一个采集序号；眼输出那两行没有帧号（模型按 bl 回读
+    自己画在 tl 的带，读不出来），和真的证据表一样。"""
+
+    def __init__(self, root):
+        self.root = Path(root)
+        for k in ("in", "eyeL", "eyeR"):
+            (self.root / k).mkdir(parents=True)
+        self.lines, self.seq = [], 0
+
+    def _row(self, kind, n, px, w, h, source, note):
+        name = "%s/%06d-f%s.ppm" % (kind, self.seq, ("%06d" % n) if kind == "in" else "none")
+        (self.root / name).write_bytes(ppm(w, h, px))
+        self.lines.append("%d,%s,%d,%s,-1,%d,%d,%d,RGB8,-,0,0,%d,%d,1,%d,0,dpu,%s,%s,%s,%s,ok,%s\n"
+                          % (self.seq, kind, n if kind == "in" else -1, "pixel" if kind == "in" else "none", w, h, w * 3,
+                             w, h, 1000 * (len(self.lines) + 1), "pixel" if kind == "in" else "none", source,
+                             F.payload_sha256(bytes(px)), name, note))
+        (self.root / "frames.csv").write_text(HEADER + "".join(self.lines))
+
+    def frame(self, n, meta=None, source="console", panel_meta=None, eyes=(0, 1), panel_n=None):
+        """panel_meta：模型展开时用的分区（无效元数据时模型用开机预设）。eyes：链路帧两半各是哪只眼。"""
+        link = dpu_link(n, meta, eyes)
+        self._row("in", n, link, LW, LH, source, "-")
+        pn = n if panel_n is None else panel_n
+        self._row("eyeL", n, dpu_panel(link, 0, pn, "eyeL", panel_meta or meta), PW, PH, "backend", "magic")
+        self._row("eyeR", n, dpu_panel(link, 1, pn, "eyeR", panel_meta or meta), PW, PH, "backend", "level")
+        self.seq += 1
+        return link
+
+
+def dpu_transcript(frames):
+    """模型 transcript 的假格式：开屏、每帧一行输入、每只眼一行结论。frames = [(采集序号, 帧号, zones, issues)…]"""
+    out = ["5 S x svc op=ON mode=dpu fps=90 res=0\n"]
+    order = 10
+    for seq, n, zones, issues in frames:
+        out.append("%d S frame in seq=0x%x frame=%d src=pixel kind=in\n" % (order, seq, n))
+        for i, eye in enumerate("LR"):
+            out.append("%d S frame dfs eye=%s zones=%s issues=%d redundancy=0 crc=aa/aa\n" % (order + 1 + i, eye, zones, issues))
+            out.append("%d S frame out seq=0x%x kind=eye%s\n" % (order + 3 + i, seq, eye))
+        order += 10
+    return "".join(out)
+
+
+class DpuDecodeTest(unittest.TestCase):
+    def rows(self, fd, lo, hi):
+        rows = L.table_window(L.read_table(fd.root / "frames.csv"), lo, hi)
+
+        def src(n):
+            hit = [r for r in rows if r["kind"] == "in" and r["frame_no"] == str(n)]
+            return F.read_ppm(fd.root / hit[0]["file"]) if hit else None
+
+        return rows, [L.decode_row(r, fd.root, DFC, src) for r in rows]
+
+    def test_input_frame_gives_both_metadata_and_eye_rows_give_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            fd = DpuFrameDir(d)
+            fd.frame(7)
+            _, (fin, fl, fr) = self.rows(fd, 7, 7)
+            self.assertEqual((fin["seq"], fin["reported_seq"], fin["content"], fin["size"]), (7, 7, "LR", [LW, LH]))
+            self.assertEqual(fin["digest"], fin["reported_digest"])
+            for eye in "LR":
+                m = fin["meta"][eye]
+                self.assertTrue(m["valid"], m["issues"])
+                self.assertEqual(m["values"], TD.small_meta())
+                self.assertEqual(m["carrier"], {"pixels": 1376, "redundancy_err": 0})
+                self.assertEqual(m["zones"]["x"]["out"], TD.SMALL_X[0])
+            self.assertNotIn("replay", fin)
+            for f, own in ((fl, "L"), (fr, "R")):
+                self.assertEqual((f["seq"], f["eye_band"], f["size"]), (7, own, [PW, PH]))   # 帧号读的是面板左上角模型画的带
+                self.assertNotIn("reported_seq", f)                    # 表里没有记帧号：没有可对照的值
+                self.assertEqual(f["reported_seq_missing"], "magic" if own == "L" else "level")
+                self.assertIsNone(f["eye"])                             # 缩小的图案没有眼编号（真尺寸的在 test_dfs 里测）
+                self.assertEqual(sorted(f["err"]), ["boundary", "centre", "periphery"])
+                for c in DFS.CLASSES:
+                    self.assertEqual((f["err"][c]["over_limit"], f["err"][c]["max_abs"], f["err"][c]["truncated"]),
+                                     (0, 0, False), (own, c))
+            # 左眼多去掉帧号标记带展开后的那一块，所以比较的像素比右眼少
+            self.assertLess(sum(fl["err"][c]["pixels"] for c in DFS.CLASSES), sum(fr["err"][c]["pixels"] for c in DFS.CLASSES))
+
+    def test_injected_frame_is_flagged_by_the_table_source(self):
+        with tempfile.TemporaryDirectory() as d:
+            fd = DpuFrameDir(d)
+            fd.frame(900000, source="replay")
+            rows, got = self.rows(fd, 900000, 900000)
+            self.assertEqual(rows[0]["kind"], "in")                    # 标记带里画的是 in：不能只看 kind
+            self.assertTrue(got[0]["replay"])
+            self.assertNotIn("replay", got[1])
+
+    def test_invalid_metadata_leaves_no_zones_to_compare_with(self):
+        with tempfile.TemporaryDirectory() as d:
+            fd = DpuFrameDir(d)
+            good = TD.small_meta()
+            fd.frame(900001, meta=DFS.mutate_meta(good, "end-mark"), source="replay", panel_meta=good)
+            _, (fin, fl, fr) = self.rows(fd, 900001, 900001)
+            self.assertFalse(fin["meta"]["L"]["valid"])
+            self.assertEqual([i["id"] for i in fin["meta"]["R"]["issues"]], ["end-mark"])
+            self.assertEqual((fl["err"], fr["err"]), (None, None))
+            self.assertIn("输入帧的元数据无效", fl["err_note"])
+            self.assertEqual(fl["seq"], 900001)
+
+    def test_wrong_zones_are_caught_by_the_pixels(self):
+        with tempfile.TemporaryDirectory() as d:
+            fd = DpuFrameDir(d)
+            bad = TD.small_meta()                                       # 分区左移 16 个链路像素，元数据仍然自洽
+            bad[DFS.I_TCXO:DFS.I_TCXO + 4] = [64, 192, 1376, 1504]
+            bad[DFS.I_TCXI:DFS.I_TCXI + 4] = [16, 80, 1264, 1328]
+            DFS.set_crc(bad)
+            self.assertTrue(DFS.check_meta(bad, TD.SMALL_EYE, TD.SMALL_PANEL)["valid"])
+            link = dpu_link(900004)                                     # 画面是按原来的分区编码的
+            for x0 in (0, TD.SMALL_EYE[0]):
+                DFS.write_carrier(link, LW, x0, 0, bad)
+            fd._row("in", 900004, link, LW, LH, "replay", "-")
+            fd._row("eyeL", 900004, dpu_panel(link, 0, 900004, "eyeL", bad), PW, PH, "backend", "magic")
+            fd._row("eyeR", 900004, dpu_panel(link, 1, 900004, "eyeR", bad), PW, PH, "backend", "level")
+            _, (fin, fl, fr) = self.rows(fd, 900004, 900004)
+            self.assertTrue(fin["meta"]["L"]["valid"])
+            for f in (fl, fr):
+                self.assertGreater(f["err"]["centre"]["over_limit"], 0)
+                self.assertEqual(f["err"]["centre"]["max_abs"], 255)
+
+    def test_missing_input_frame(self):
+        with tempfile.TemporaryDirectory() as d:
+            fd = DpuFrameDir(d)
+            fd.frame(3)
+            rows = L.read_table(fd.root / "frames.csv")
+            f = L.decode_row(rows[1], fd.root, DFC, lambda n: None)
+            self.assertIsNone(f["err"])
+            self.assertIn("找不到这一帧的输入帧", f["err_note"])
+
+    def test_link_metas_row_and_range(self):
+        px = dpu_link(1)
+        m = L.link_metas(bytes(px), LW, LH, DFC)
+        self.assertEqual((m["L"]["valid"], m["R"]["valid"]), (True, True))
+        bottom = dict(DFC, dfs=dict(DFC["dfs"], meta_row="bottom"))
+        m = L.link_metas(bytes(px), LW, LH, bottom)                     # 配成末行：那里是帧号标记带和画面，解不出结构
+        self.assertEqual((m["L"]["valid"], m["R"]["valid"]), (False, False))
+        wide = dict(DFC, dfs=dict(DFC["dfs"], eye_x=[0, LW - 100]))
+        m = L.link_metas(bytes(px), LW, LH, wide)
+        self.assertEqual([i["id"] for i in m["R"]["issues"]], ["carrier"])
+        self.assertEqual(L.content_of(bytes(px), LW, LH, DFC), "LR")
+        self.assertEqual(L.content_of(bytes(dpu_link(1, eyes=(1, 0))), LW, LH, DFC), "RL")
+
+
+class DpuAssembleTest(unittest.TestCase):
+    def capture(self, d, extra=None, lo=1, hi=8, runtime_meta=True):
+        fd = DpuFrameDir(d)
+        tr = []
+        for n in range(lo, hi + 1):
+            tr.append((fd.seq, n, "frame", 0))
+            fd.frame(n)
+        injected = extra(fd, tr) if extra else None
+        rpc, order = L.parse_transcript(dpu_transcript(tr), DFC)
+        table = L.read_table(fd.root / "frames.csv")
+        rows = L.table_window(table, lo, hi) + (L.table_window(table, injected, injected) if injected else [])
+
+        def src(n):
+            hit = [r for r in rows if r["kind"] == "in" and r["frame_no"] == str(n)]
+            return F.read_ppm(fd.root / hit[0]["file"]) if hit else None
+
+        with mock.patch.object(DFS, "panel_eye", background_eye):
+            decoded = [L.decode_row(r, fd.root, DFC, src) for r in rows]
+        samples = [{"seq": n, "size": [LW, LH], "t_ns": n * 10, "digest": F.payload_sha256(bytes(dpu_link(n))), "eyes": "LR"}
+                   for n in range(lo, hi + 1)]
+        cap = L.assemble(DFC, "lr", lo, hi, samples, {n: n for n in range(lo, hi + 1)}, decoded, rpc, order, "be-dpu")
+        if runtime_meta:
+            cap["source"]["runtime_meta_values"] = TD.small_meta()
+        return cap
+
+    def first_failure(self, cap):
+        ff = E.first_failure(D.judge(cap))
+        return ff["id"] if ff else None
+
+    def test_clean_chain_passes_all_thirteen(self):
+        with tempfile.TemporaryDirectory() as d:
+            cap = self.capture(d)
+            self.assertEqual(D.validate_capture(cap), [])
+            self.assertEqual((cap["mode"]["link"], cap["mode"]["size"], cap["mode"]["panel_size"], cap["mode"]["eye_split"],
+                              cap["mode"]["format"], cap["mode"]["refresh_hz_nominal"]),
+                             ("dpu", [LW, LH], [PW, PH], "lr", "实验格式", 90))
+            st = D.judge(cap)
+            self.assertEqual([s["id"] for s in st], D.DPU_STAGE_IDS)
+            self.assertEqual({s["status"] for s in st}, {"PASS"}, [(s["id"], s["actual"]) for s in st if s["status"] != "PASS"])
+            # 模型对每只眼的结论跟着它的输入帧；判定用的 RPC 里没有这些行
+            self.assertEqual(cap["model"][0]["model_dfs"],
+                             {e: {"zones": "frame", "issues": "0", "redundancy": "0", "crc": "aa/aa"} for e in "LR"})
+            self.assertEqual([e["name"] for e in cap["rpc"]], ["display_on"])
+            self.assertFalse([e for e in cap["source"]["rpc_all"] if e["name"].startswith("dfs_")])
+            self.assertEqual(cap["model"][0]["order"], 10)
+
+    def test_model_verdict_is_required(self):
+        with tempfile.TemporaryDirectory() as d:
+            def drop_lines(fd, tr):
+                tr.pop(3)                                               # transcript 里少了一帧的行
+            self.assertEqual(self.first_failure(self.capture(d, drop_lines)), "dfs-meta")
+
+    def test_injected_cases_fail_where_expected(self):
+        good = TD.small_meta()
+        for kind, expect in (("crc", "dfs-meta"), ("end-mark", "dfs-meta"), ("bounds", "dfs-meta"),
+                             ("last-size", "dfs-meta")):
+            with tempfile.TemporaryDirectory() as d:
+                def inject(fd, tr, kind=kind):
+                    tr.append((fd.seq, 900000, "preset", 1))            # 模型：元数据无效，用开机预设出图
+                    fd.frame(900000, meta=DFS.mutate_meta(good, kind), source="replay", panel_meta=good)
+                    return 900000
+                cap = self.capture(d, inject)
+                self.assertTrue(cap["model"][-1]["replay"])
+                self.assertEqual(cap["model"][-1]["model_dfs"]["L"]["zones"], "preset")
+                self.assertEqual(self.first_failure(cap), expect, kind)
+        with tempfile.TemporaryDirectory() as d:                        # 错分区：元数据有效，模型照它展开，画面对不上
+            bad = TD.small_meta()
+            bad[DFS.I_TCXO:DFS.I_TCXO + 4] = [64, 192, 1376, 1504]
+            bad[DFS.I_TCXI:DFS.I_TCXI + 4] = [16, 80, 1264, 1328]
+            DFS.set_crc(bad)
+
+            def inject(fd, tr):
+                tr.append((fd.seq, 900004, "frame", 0))
+                link = dpu_link(900004)
+                for x0 in (0, TD.SMALL_EYE[0]):
+                    DFS.write_carrier(link, LW, x0, 0, bad)
+                fd._row("in", 900004, link, LW, LH, "replay", "-")
+                fd._row("eyeL", 900004, dpu_panel(link, 0, 900004, "eyeL", bad), PW, PH, "backend", "magic")
+                fd._row("eyeR", 900004, dpu_panel(link, 1, 900004, "eyeR", bad), PW, PH, "backend", "level")
+                fd.seq += 1
+                return 900004
+            self.assertEqual(self.first_failure(self.capture(d, inject)), "error-centre")
+
+    def test_runtime_log_is_an_independent_channel(self):
+        with tempfile.TemporaryDirectory() as d:
+            cap = self.capture(d)
+            cap["source"]["runtime_meta_values"] = [1] * 172
+            self.assertEqual(self.first_failure(cap), "dfs-meta")
+
+    def test_swapped_halves_fail_at_the_left_panel(self):
+        with tempfile.TemporaryDirectory() as d:
+            def swap(fd, tr):
+                # 最后一帧换成两半对调的：左面板上是右眼的画面
+                fd.lines = fd.lines[:-3]
+                fd.seq -= 1
+                fd.frame(8, eyes=(1, 0))
+            cap = self.capture(d, swap)
+            self.assertEqual(cap["left"][-1]["eye"], "R")
+            # AP 截屏的摘要在这个测试里是按没对调的帧算的，所以先在 model-frames 就对不上；只看面板这一段
+            st = {s["id"]: s for s in D.judge(cap)}
+            self.assertEqual((st["panel-left"]["status"], st["panel-right"]["status"]), ("FAIL", "FAIL"))
+            self.assertIn("眼标记不是 L", st["panel-left"]["actual"])
+
+
+FAKE_QMP = r"""
+import json, sys, time
+delay, drop = float(sys.argv[1]), sys.argv[2] == "drop"
+print(json.dumps({"QMP": {"version": {}}}), flush=True)
+for line in sys.stdin:
+    cmd = json.loads(line)
+    name = cmd["execute"]
+    if name == "qom-set":
+        time.sleep(delay)                                  # hook 在模型里同步执行
+        print(json.dumps({"event": "SOMETHING"}), flush=True)
+        if cmd["arguments"]["value"] == "bad":
+            print(json.dumps({"error": {"class": "GenericError", "desc": "nope"}}), flush=True)
+            continue
+    if name == "qom-get" and drop:
+        continue
+    print(json.dumps({"return": "ok seq=7 frame=900003" if name == "qom-get" else {}}), flush=True)
+"""
+
+
+class HookTransportTest(unittest.TestCase):
+    """hook 的回复要等到为止：模型忙的时候一条 hook 要好几秒，按固定时间等会把回复丢掉。"""
+
+    MSGS = [{"execute": "qmp_capabilities"},
+            {"execute": "qom-set", "arguments": {"path": "/m", "property": "hook", "value": "frame replay /x.ppm"}},
+            {"execute": "qom-get", "arguments": {"path": "/m", "property": "hook"}}]
+
+    def argv(self, delay, mode="reply"):
+        return [sys.executable, "-c", FAKE_QMP, str(delay), mode]
+
+    def test_slow_hook_still_gets_its_reply(self):
+        import time as _time
+        t0 = _time.time()
+        replies, complete = L.qmp_exchange(self.argv(1.5), self.MSGS, timeout=30)
+        self.assertTrue(complete)
+        self.assertGreaterEqual(_time.time() - t0, 1.5)                  # 等的是回复：比原来固定的半秒长
+        self.assertEqual([r.get("return") for r in replies], [{}, {}, "ok seq=7 frame=900003"])   # 问候和事件不算
+
+    def test_missing_reply_times_out_and_is_reported(self):
+        replies, complete = L.qmp_exchange(self.argv(0, "drop"), self.MSGS, timeout=1.5)
+        self.assertFalse(complete)
+        self.assertEqual(len(replies), 2)
+
+    def test_error_reply(self):
+        msgs = [self.MSGS[0], dict(self.MSGS[1], arguments=dict(self.MSGS[1]["arguments"], value="bad")), self.MSGS[2]]
+        replies, complete = L.qmp_exchange(self.argv(0), msgs, timeout=30)
+        self.assertTrue(complete)
+        self.assertEqual(replies[1]["error"]["desc"], "nope")
+
+    def test_peer_that_exits_does_not_hang(self):
+        replies, complete = L.qmp_exchange([sys.executable, "-c", "pass"], self.MSGS, timeout=30)
+        self.assertEqual((replies, complete), ([], False))
+
+    def test_session_hook_uses_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = object.__new__(L.Session)
+            s.fc = dict(DFC, qmp_socket="/run/q.sock", model_path="/machine/peripheral/vivian")
+            s.backend, s.log = "be-dpu", Path(d) / "log"
+            s._home = "/nonexistent-home"
+            s.emu = mock.Mock()
+            s.emu.container_name.return_value = "psl-emu-displaytest"
+            calls = []
+
+            def fake(argv, msgs, timeout=None):
+                calls.append((argv, msgs))
+                return fake.result
+
+            with mock.patch.object(L, "qmp_exchange", fake), mock.patch.object(C, "docker_config_dir"):
+                fake.result = ([{"return": {}}, {"return": {}}, {"return": "ok seq=1 frame=5"}], True)
+                self.assertEqual(s.hook("replay_frame", path="/emu/x.ppm"), "ok seq=1 frame=5")
+                argv, msgs = calls[0]
+                self.assertEqual(argv, ["docker", "exec", "-i", "psl-emu-displaytest", "socat", "-",
+                                        "UNIX-CONNECT:/run/q.sock"])
+                self.assertEqual(msgs[1]["arguments"], {"path": "/machine/peripheral/vivian", "property": "hook",
+                                                        "value": "frame replay /emu/x.ppm"})
+                fake.result = ([{"return": {}}, {"return": {}}], False)              # 回复没有等齐：不当成功
+                with self.assertRaises(L.CaptureError) as cm:
+                    s.hook("status")
+                self.assertIn("没有回复", str(cm.exception))
+                fake.result = ([{"return": {}}, {"error": {"desc": "no such property"}}, {"return": "ok"}], True)
+                with self.assertRaises(L.CaptureError) as cm:
+                    s.hook("status")
+                self.assertIn("no such property", str(cm.exception))
+                fake.result = ([{"return": {}}, {"return": {}}, {"return": "err unknown"}], True)
+                with self.assertRaises(L.CaptureError):
+                    s.hook("status")
+                with self.assertRaises(L.CaptureError):
+                    s.hook("no-such-hook")
+            self.assertIn("hook frame status", (Path(d) / "log").read_text())
+
+
+class DpuSessionTest(unittest.TestCase):
+    """Session 里不需要虚拟机的两个动作：造注入帧、参考解码器不在时的说明。"""
+
+    def session(self, d):
+        s = object.__new__(L.Session)
+        s.dir, s.art, s.fc, s.backend, s.be = Path(d), Path(d) / "art", DFC, "be-dpu", {"qemu_image": "x:1"}
+        s.emu = mock.Mock(CT_STATE="/emu")
+        s.sent = []
+
+        def hook(key, **fmt):
+            path = Path(d) / Path(fmt["path"]).name
+            s.sent.append((key, fmt["path"], F.read_ppm(path)))
+            return "ok seq=9 frame=%d" % F.decode_band(s.sent[-1][2][2], LW, LH, 2, "bl")["frame_no"]
+
+        s.hook, s.say, s.write = hook, lambda text: None, lambda text: None
+        return s
+
+    def test_inject_rewrites_only_the_metadata_and_the_band(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(d)
+            base = dpu_link(17)
+            (Path(d) / "inject-base.ppm").write_bytes(ppm(LW, LH, base))
+            no, reply = s.inject("meta-bounds", "bounds", 900002)
+            self.assertEqual((no, reply), (900002, "ok seq=9 frame=900002"))
+            key, path, (w, h, px) = s.sent[0]
+            self.assertEqual((key, path, w, h), ("replay_frame", "/emu/inject-meta-bounds.ppm", LW, LH))
+            self.assertFalse((Path(d) / "inject-meta-bounds.ppm").exists())          # 交给模型之后就删
+            want = DFS.mutate_meta(TD.small_meta(), "bounds")
+            metas = L.link_metas(px, w, h, DFC)
+            self.assertEqual((metas["L"]["values"], metas["R"]["values"]), (want, want))
+            self.assertIn("monotonic", [i["id"] for i in metas["L"]["issues"]])
+            self.assertEqual(F.decode_band(px, w, h, 2, "bl"), dict(F.decode_band(px, w, h, 2, "bl"), frame_no=900002, kind="in"))
+            # 别的像素没有动：首行（元数据）和左下角 128×2 的标记带之外逐字节相同
+            for y in range(1, LH - 2):
+                self.assertEqual(px[y * LW * 3:(y + 1) * LW * 3], bytes(base[y * LW * 3:(y + 1) * LW * 3]), y)
+            for y in (LH - 2, LH - 1):
+                self.assertEqual(px[(y * LW + 128) * 3:(y + 1) * LW * 3], bytes(base[(y * LW + 128) * 3:(y + 1) * LW * 3]))
+
+    def test_inject_needs_a_valid_base(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(d)
+            with self.assertRaises(L.CaptureError) as cm:
+                s.inject("meta-bad-crc", "crc", 900000)
+            self.assertIn("没有可注入的底图", str(cm.exception))
+            bad = dpu_link(17, meta=DFS.mutate_meta(TD.small_meta(), "crc"))
+            (Path(d) / "inject-base.ppm").write_bytes(ppm(LW, LH, bad))
+            with self.assertRaises(L.CaptureError) as cm:
+                s.inject("meta-bad-crc", "crc", 900000)
+            self.assertIn("本来就无效", str(cm.exception))
+            self.assertEqual(s.sent, [])
+
+    def test_container_image_is_the_one_actually_running(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(d)
+            s.emu.container_name.return_value = "psl-emu-displaytest"
+            s.emu.load_state.return_value = {"image_id": "sha256:from-state"}
+            ok = mock.Mock(returncode=0, stdout="sha256:from-container\n")
+            with mock.patch.object(C, "docker", return_value=ok) as dk:
+                self.assertEqual(s._container_image(), "sha256:from-container")
+                self.assertEqual(dk.call_args[0][:4], ("container", "inspect", "--format", "{{.Image}}"))
+            with mock.patch.object(C, "docker", return_value=mock.Mock(returncode=1, stdout="")):
+                self.assertEqual(s._container_image(), "sha256:from-state")       # 查不到容器：退回启动时记下的
+            s.emu.load_state.return_value = {}
+            with mock.patch.object(C, "docker", side_effect=C.PslError("docker 不在")):
+                self.assertIsNone(s._container_image())
+
+    def test_reference_decoder_absent_is_reported_not_passed(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(C, "WORK", Path(d)):
+            s = self.session(d)
+            got = s.reference_decode({"source": {"kept_frame": 5}})
+            self.assertEqual(got["ran"], False)
+            self.assertIn("没有参考解码器", got["why"])
+            fc = dict(DFC, dfs=dict(DFC["dfs"], reference_decoder={"binary": "bin/dec", "params": "p/x.params"}))
+            s.fc = fc
+            for rel in ("bin/dec", "p/x.params"):
+                (Path(d) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(d) / rel).write_text("x")
+            got = s.reference_decode({"source": {"kept_frame": None}})
+            self.assertEqual((got["ran"], got["why"]), (False, "正向用例没有留下输入帧"))
+
+
+class FakeDpuSession(FakeSession):
+    def __init__(self, backend, log, art, keep=False):
+        super().__init__(backend, log, art, keep)
+        self.fc = dict(DFC)
+        self.runtime_meta = TD.small_meta()
+
+    def hook(self, key, **fmt):
+        FakeSession.log.append(("hook", key))
+        return "ok"
+
+    def segment(self, name, hook, keep_frame=False):
+        lo, hi = self.next, self.next + L.SEGMENT_FRAMES - 1
+        self.next = hi + 1
+        FakeSession.log.append(("segment", name, hook, lo, hi))
+        return lo, hi, (lo + 2 if keep_frame else None)
+
+    def model_rows(self, lo, hi, name, keep_no):
+        FakeSession.log.append(("rows", name, keep_no))
+        return [{"kind": "in", "seq": lo, "table_seq": lo, "size": [LW, LH], "t_ns": 1, "replay": lo >= L.INJECT_BASE}]
+
+    def inject(self, case, kind, frame_no):
+        FakeSession.log.append(("inject", case, kind, frame_no))
+        return frame_no, "ok seq=1 frame=%d" % frame_no
+
+    def wait_rows(self, frame_no, timeout=60.0):
+        FakeSession.log.append(("wait", frame_no))
+
+    def reference_decode(self, cap):
+        FakeSession.log.append(("refdec", cap["source"]["kept_frame"]))
+        return {"ran": True, "exit": 0}
+
+
+class DpuAdapterTest(unittest.TestCase):
+    def adapter(self, d, cases, path="window"):
+        FakeSession.log = []
+        a = L.EmuAdapter(path, log=Path(d) / "log", art=Path(d) / "art", link="dpu")
+        a.prepare(cases)
+        return a
+
+    def test_backends(self):
+        self.assertEqual(L.BACKENDS, {("bypass", "window"): "vivian-qemu-frames", ("bypass", "lease"): "vivian-qemu-frames-lease",
+                                      ("dpu", "window"): "vivian-qemu-frames-dpu",
+                                      ("dpu", "lease"): "vivian-qemu-frames-dpu-lease"})
+        self.assertEqual(L.EmuAdapter("lease", link="dpu").backend, "vivian-qemu-frames-dpu-lease")
+        self.assertEqual(L.EmuAdapter("lease").backend, L.PATHS["lease"])            # 不带 link：bypass 的后端不变
+        self.assertEqual(L.EmuAdapter("window").backend, L.PATHS["window"])
+        self.assertFalse(L.EmuAdapter("window", link="dpu").hypotheses)
+        self.assertTrue(L.EmuAdapter("window").hypotheses)
+        with self.assertRaises(C.PslError):
+            L.EmuAdapter("window", link="hdmi")
+
+    def test_one_boot_segments_then_injections(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(L.EmuAdapter, "_session", lambda self, b: FakeDpuSession(b, None, None)):
+            names = [c[0] for c in D.DPU_CASES]
+            a = self.adapter(d, names, path="lease")
+            cap = a.capture("chain", None)
+            self.assertEqual((cap["source"]["window"], cap["source"]["kept_frame"], cap["mode"]["link"]), ([10, 17], 12, "dpu"))
+            self.assertEqual(cap["source"]["runtime_meta_values"], TD.small_meta())
+            steps = [x for x in FakeSession.log if x[0] in ("new", "hook", "segment", "inject", "wait", "finish", "refdec", "close")]
+            self.assertEqual(steps, [
+                ("new", "vivian-qemu-frames-dpu-lease"),                             # 没有 split_lr 这个 hook：不发
+                ("segment", "chain", None, 10, 17),
+                ("segment", "replay", "replay", 18, 25), ("hook", "fault_none"),
+                ("segment", "swap", "swap", 26, 33), ("hook", "fault_none"),
+                ("inject", "meta-bad-crc", "crc", 900000), ("wait", 900000),
+                ("inject", "meta-no-end-mark", "end-mark", 900001), ("wait", 900001),
+                ("inject", "meta-bounds", "bounds", 900002), ("wait", 900002),
+                ("inject", "meta-last-size", "last-size", 900003), ("wait", 900003),
+                ("inject", "zones-wrong", "zones", 900004), ("wait", 900004),
+                ("finish",), ("refdec", 12), ("close", "vivian-qemu-frames-dpu-lease")])   # 不另采“两眼同图”那一段
+            self.assertEqual(a.extra["reference_decoder"], {"ran": True, "exit": 0})
+            self.assertNotIn("same_capture", a.extra)
+            self.assertEqual((a.extra["link"], a.extra["backend"]), ("dpu", "vivian-qemu-frames-dpu-lease"))
+            self.assertEqual(a.extra["model_image_id"], "sha256:" + "ab" * 32)        # 实际跑的镜像号交给证据记录
+            self.assertEqual(a.extra["guest_files"], {"monado-pico-x.pkg.tar.zst": "11" * 32})
+            self.assertEqual(a.extra["kernel_image_sha256"], "cd" * 32)
+            inj = a.capture("zones-wrong", "inject:zones")
+            # 注入用例的采集 = 正向用例那一段 + 注入的一帧
+            self.assertEqual(inj["source"]["window"], [10, 17])
+            self.assertEqual((inj["source"]["injected_frame"], inj["source"]["fault"]), (900004, "inject:zones"))
+            self.assertEqual([f["seq"] for f in inj["model"]], [10, 900004])
+            self.assertIn("frame replay <文件>", inj["source"]["hook"])
+            self.assertEqual(a.capture("stale-replay", "replay")["source"]["window"], [18, 25])
+            self.assertEqual(sum(1 for x in FakeSession.log if x[0] == "new"), 1)       # 一次启动
+
+    def test_gaze_variant_changes_only_the_runtime_environment(self):
+        self.assertEqual(L.parse_gaze("0.4,-0.25"), (0.4, -0.25))
+        for bad in ("", "0.4", "1.5,0", "a,b", "0,0,0", None):
+            self.assertIsNone(L.parse_gaze(bad), bad)
+        with self.assertRaises(C.PslError):
+            L.EmuAdapter("window", gaze="0.1,0.1")                                 # bypass 没有分区
+        with self.assertRaises(C.PslError):
+            L.EmuAdapter("window", link="dpu", gaze="2,0")
+        made = []
+
+        def session(self, b):
+            made.append(FakeDpuSession(b, None, None))
+            made[-1].fc["runtime_env"] = {"PICO_SWAN_DFS": "1"}
+            return made[-1]
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(L.EmuAdapter, "_session", session):
+            FakeSession.log = []
+            a = L.EmuAdapter("window", log=Path(d) / "log", art=Path(d) / "art", link="dpu", gaze="0.4,-0.25")
+            a.prepare(["chain"])
+            cap = a.capture("chain", None)
+            self.assertEqual(made[0].fc["runtime_env"], {"PICO_SWAN_DFS": "1", "PICO_SWAN_DFS_GAZE": "0.4,-0.25"})
+            self.assertEqual(cap["mode"]["dfs_gaze"], "0.4,-0.25")
+            self.assertNotIn("PICO_SWAN_DFS_GAZE", DFC.get("runtime_env") or {})     # 不改共用的配置
+            FakeSession.log = []
+            a = L.EmuAdapter("window", log=Path(d) / "log", art=Path(d) / "art", link="dpu")
+            a.prepare(["chain"])
+            self.assertNotIn("dfs_gaze", a.capture("chain", None)["mode"])           # 不给：居中，记录里没有这一项
+            self.assertEqual(made[1].fc["runtime_env"], {"PICO_SWAN_DFS": "1"})
+
+    def test_injection_alone_still_runs_the_chain_segment_first(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(L.EmuAdapter, "_session", lambda self, b: FakeDpuSession(b, None, None)):
+            a = self.adapter(d, ["meta-bounds"])
+            cap = a.capture("meta-bounds", "inject:bounds")
+            self.assertEqual(cap["source"]["window"], [10, 17])
+            self.assertEqual([x for x in FakeSession.log if x[0] in ("segment", "inject")],
+                             [("segment", "chain", None, 10, 17), ("inject", "meta-bounds", "bounds", 900000)])
 
 
 if __name__ == "__main__":

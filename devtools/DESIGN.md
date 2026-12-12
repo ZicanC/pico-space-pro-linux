@@ -210,7 +210,7 @@ Monado 运行方式：`psl` 用户 linger + 用户单元 `monado.socket`（套�
 
 状态有五种，不许混：`PASS`、`FAIL`、`SKIP`（缺本地依赖，或者这次运行不负责这一段，没有执行）、`PENDING`（待接入：判据写好了，它要的接口还不存在）、`NOT_RUN`（前面失败了，没走到）。后三种都不算通过：`result` 只由真正执行了的项目决定，有跳过或待接入时 `complete` 是 `false`，`psl evidence check --complete` 的退出码是 4。
 
-段回答“坏在哪里”：`platform`（虚拟设备本身）、`transport`（通信：AP 内核驱动 ↔ 设备模型）、`compositor`（合成器：应用 → Monado → 合成器 → AP 侧扫描输出）、`image`（图像处理：模型收到帧以后的解释和左右眼输出）。自测的 e2e 步骤走过六个检查点（`boot`、`copro`、`session`、`pose`、`ap-scanout`、`client`），失败时记录里写明停在哪一个；模型一侧的九个检查点在自测的记录里一律是 `SKIP`（归 `psl displaytest`，§7.2）——自测只看 AP 侧的扫描输出，记录里要看得出这一点。`psl displaytest` 的记录另有一节 `display`：各用例的第一处失败、里程碑帧、两种分眼假设的结果、与原厂的差异。
+段回答“坏在哪里”：`platform`（虚拟设备本身）、`transport`（通信：AP 内核驱动 ↔ 设备模型）、`compositor`（合成器：应用 → Monado → 合成器 → AP 侧扫描输出）、`image`（图像处理：模型收到帧以后的解释和左右眼输出）。自测的 e2e 步骤走过六个检查点（`boot`、`copro`、`session`、`pose`、`ap-scanout`、`client`），失败时记录里写明停在哪一个；模型一侧的九个检查点在自测的记录里一律是 `SKIP`（归 `psl displaytest`，§7.2）——自测只看 AP 侧的扫描输出，记录里要看得出这一点。`psl displaytest` 的记录另有一节 `display`：各用例的第一处失败、里程碑帧、两种分眼假设的结果、与原厂的差异。DPU 链路模式下这一节里多一个 `dfs`（§7.3）。`psl evidence show` 把各用例预期和实际的第一处失败、`dfs` 的内容（172 个值、分区、各类区域的误差和上限、各层的证据分量、M2 验收项的对应）和与原厂的差异都打印出来。
 
 `psl evidence list` 每条一行，`psl evidence show [run_id]` 打印报告，`psl evidence check` 给脚本用。
 
@@ -263,6 +263,77 @@ e2e 步骤把模型从显示链路上断开也照样通过。`psl displaytest` �
 | `guest_modules` | 内核变体与客体包里的模块树不配套时，测试时送进客体的模块树 |
 
 现场用例不进 `psl selftest` 的 21 步（那 21 步的判据不变）；自测的证据记录里模型一侧的九个检查点记成 `SKIP`，注明归 `psl displaytest`。离线回放 `psl displaytest --case <用例> --replay capture.json` 对一份保存下来的采集结果做同样的判定（每次现场运行的 capture 都存在证据目录里；`--sample [故障]` 打印一份合成的）。
+
+### 7.3 DPU 链路模式（`psl displaytest --link dpu`，DFS 实验格式）
+
+里程碑 M2 的验收（`ROADMAP.md`）：Monado 输出 4160×2176 链路帧，独立解码器重建每眼 3552×3840 图像；两条上屏路径均按区域检查误差并检出错误元数据。`--link dpu` 是独立的命令：不带它时用例、检查点、判据和 §7.2 完全一样（bypass 的 5 个用例、9 个检查点），它也不进 `psl selftest` 的 21 步。
+
+格式一律称**实验格式**，结论等级固定是“合成测试”：编码器（合成器，`compositor/docs/07-dfs-encode.md`）只照 AP 侧一份格式记录写，解码器（Stage B 的模型和宿主侧参考解码器，`stages/stageB/docs/b16-dfs-decoder.md`）只照 Vivian 侧一份写，两份记录都是静态分析得来的，没有原厂帧或真机验证。不写“原厂兼容”。
+
+**各层的证据分量**（`stages/stageB/docs/b15-comparison.md`“对 B16 和 B17 的影响”），记录里分开写（`display.dfs.layers`）：
+
+| 层 | 是否独立验证 | 说明 |
+|---|---|---|
+| 载体层：像素 → 172 个 u16 | **否，同源** | 只有 AP 侧一份记录，编码器、模型、参考解码器、开发工具都照它实现。对上只说明几方都把同一份材料实现对了 |
+| 结构层：172 个值 → 字段、首尾标记、CRC | 是 | 编码器照 AP 侧，解码器照 Vivian 侧。检查点 `dfs-meta` |
+| 展开层：分区几何，每眼 2080×2176 → 3552×3840 | 是 | 编码器的分区照 AP 侧，解码器的展开照 Vivian 侧；面板输出再对一张不经过两者的参考图。检查点 `error-*` |
+| 取样和滤波 | **否** | 两侧都没有原厂依据：编码器的盒式预滤波、解码器的最近邻是各自定的实验规则。误差在上限内只说明两个自定规则配得上 |
+
+**用例**（8 个，`psl displaytest --link dpu --list`）：
+
+| 用例 | 注入的故障 | 必须在哪里失败 |
+|---|---|---|
+| `chain` | 无 | 不许失败（13 个检查点） |
+| `stale-replay` | 错帧号：面板重放旧帧（模型眼后端的 hook） | `panel-fresh` |
+| `eyes-swapped` | 错眼：左右面板的内容对调（模型眼后端的 hook） | `panel-left` |
+| `meta-bad-crc` | 损坏的元数据：CRC 字段翻一位 | `dfs-meta` |
+| `meta-no-end-mark` | 损坏的元数据：尾标记清零（CRC 不覆盖它，照样对） | `dfs-meta` |
+| `meta-bounds` | 损坏的元数据：x 方向链路边界两项对调后重算 CRC（CRC 对，边界不单调） | `dfs-meta` |
+| `meta-last-size` | 损坏的元数据：x 方向面板边界末项减 32 后重算 CRC（CRC 对，末项不等于尺寸） | `dfs-meta` |
+| `zones-wrong` | 错分区：x 方向分区整体左移 32 个链路像素后重算 CRC（元数据完全有效，但与画面的排布不符） | `error-centre` |
+
+结构里没有帧号、时间和眼别，所以“错帧号”“错眼”不是改元数据能造出来的，它们靠帧号标记带和画面内容检出（与 bypass 相同的两个检查点）。超出 16 位的值在 u16 载体里放不下、也就检不出（`b16-dfs-decoder.md` §4 的 `oob_wide_value`），**不拿它做反向用例**。损坏的元数据和错分区从**模型输入处**注入：AP 侧发不出损坏的元数据，所以拿正向用例留下的一帧输入、把两只眼的元数据换掉（`psl/dfs.py mutate_meta`）、帧号标记带重画成 900000 起的号，经模型的 hook `frame replay <文件>` 交给模型。这几帧不经过合成器、虚拟显卡和上屏路径（证据表里 `source=replay`，判定时不拿它们和 AP 提交的帧对）。给模型发 hook 时等的是回复，不是固定的时间（`qmp_exchange`，最多 120 秒）：hook 在模型里同步执行，注入一帧要读图、展开两只眼、落盘，机器忙时一条要好几秒，原来固定等半秒的做法在高负载下丢过回复，把一帧已经交给模型的注入记成了“没做成”。
+
+**分区不居中的变体**（`--gaze GX,GY`，可选）：默认的注视点是 (0, 0)，这时编码器算出的分区正好等于模型的开机预设，单看面板的像素分不出模型用的是帧内元数据还是预设（这一点由 `dfs-meta` 里模型自己记的 `zones=frame` 和 `zones-wrong` 用例覆盖，记录里有一项 `zones_equal_boot_preset` 把它写明）。`--gaze` 经运行时的环境变量 `PICO_SWAN_DFS_GAZE` 给编码器一个固定的注视点，分区变得不对称、和预设不同，其余完全一样；只跑 `chain`、`stale-replay`、`eyes-swapped`（注入用例的几种改法是照居中的分区写的）。它是补充，不是 M2 验收的一部分。
+
+**检查点**在 bypass 的 9 个之外多 4 个：`model-continuity` 之后是 `dfs-meta`（通信段），最后是 `error-centre`、`error-boundary`、`error-periphery`（图像处理段）。
+
+- `dfs-meta`：模型收到的每一帧、两只眼，元数据由开发工具从模型落盘的输入帧像素里独立解出（`psl/dfs.py`：`decode_carrier` + `check_meta`），逐项检查元素个数、首尾标记、CRC、`fs_mode`、边界单调、末项等于尺寸、缩放比范围、分区自洽、声明的尺寸；两眼要相同；要与运行时日志里记的结构（`PSL DFS meta: words …`，像素之外的独立通道）相同；模型自己也要按帧内元数据展开且没有报问题（transcript 的 `frame dfs eye= zones=frame issues=0`）。CRC 对了也可能该拒绝，所以每一项都单独查。
+- `error-*`：左右面板的每一帧减参考图，按三类区域统计，超过上限的像素必须是 0 个。
+
+**参考图是独立得到的**（`psl/dfs.py Reference`）：面板像素 (px, py) 应有的颜色由测试图案的定义（`psl-xr-bars --pattern dfsgrid` 文件头的文字：64 像素间距、4 像素宽的白线，四角 1–4 个绿块，眼编号的黄块，左眼蓝底、右眼红底）和文档写明的眼图旋转（`compositor/docs/devtools-handoff.md` §3.3：`right` = 顺时针 90°）直接算出，不经过编码器，也不经过任何解码器。`psl/dfs.py` 不引用合成器和 Stage B 的代码。
+
+**三类区域**（按这一帧元数据里的分区划）：中心区 = 两个方向都在 1:1 分区内部；分区边界 = 离任何一条分区之间的边界不到 4 个面板像素（一个最大的块）；外围 = 其余（2:1、4:1 分区内部）。面板输出里不是画面的部分不比较：模型写在顶部 16 行的标记带和可见标记、元数据行落到的那几行（y 分区 0 里的 4 行、x 到第 1376 个链路像素对应的面板列）、帧号标记带展开后的那一块（合成器只画在链路帧左下角，所以只在左眼）。
+
+**误差上限在跑之前按算法写定，不随结果调整**（`psl/dfs.py` 文件头，常量 `Q_LSB`、`BOUNDARY_PX`）：编码器在倍数 k 的分区里把 kx×ky 个面板像素盒式平均成一个链路像素，模型的展开是最近邻（把这个值复制回 kx×ky 个面板像素），所以一个面板像素的误差不超过参考图在它所在的 kx×ky 块里的取值范围，再加量化余量：
+
+```
+上限(像素) = Q_LSB + 参考图在该像素所在 kx×ky 块里的取值范围（各通道最大值 − 最小值里最大的）      Q_LSB = 2 个灰阶
+```
+
+`Q_LSB` 的两个灰阶 = 渲染目标 8 位取整一次 + sRGB 与线性光来回转换取整一次。中心区是 1:1，块就是像素自己，上限 = 2。坐标网格图案的每条边都落在 4 的倍数上，2×2、4×4 的块里颜色不变，所以这张图案在分区边界和外围的上限也是 2；换成边不对齐的图案时上限按上式逐像素算。每类区域报告比较的像素数、有差异的像素数、最大绝对误差、平均绝对误差、超过上限的像素数；判据只有“超过上限的像素 0 个”（没有算完的也不算通过：整帧都不对时每类区域最多逐个算 150 万个像素，其余只记最大误差并标成没有算完）。上限有问题就在记录里写出来，不改数。
+
+**宿主侧参考解码器的对照**（`display.dfs.reference_decoder`，不是检查点）：正向用例留下的那一帧输入再交给 Stage B 的宿主侧参考解码器（`stageb-qemu/out/b16/psl-dfs-decode`，和模型里那份不共用代码），记它的退出码、元数据结论、两眼的尺寸，它的输出与模型的眼输出逐像素比较（顶部 16 行模型自己的标记除外），并同样对参考图算三类区域的误差。
+
+**证据记录**沿用 §7.1 的格式，`display` 一节在 DPU 模式下多一个 `dfs`：`format`（实验格式）、`level`（合成测试）、`meta_values`（172 个 u16）、`meta_crc`、是否与运行时日志相同、是否每帧每眼相同、`zones`（两个方向的面板边界、链路边界、Q12 缩放比）、`error_limit`（`Q_LSB`、边界带半宽、规则、`fixed_before_run`）、`errors`（左右眼 × 三类区域：帧数、像素数、最大误差、平均误差、超限像素数）、`errors_max_abs` 和 `errors_headroom`（量化余量减去最大误差；0 = 正好压线，照样算通过，但记录和命令的输出里都写出来）、`layers`（上面那张表）、`reference_decoder`、`m2_acceptance`（M2 的验收项逐条对应到检查点和状态；一条记录只覆盖一条上屏路径，“两条路径均通过”要看两条记录）。`display.differences_from_vendor` 换成 DPU 模式的清单。分眼假设那一节在 DPU 模式下是空的（链路帧左右各半是格式记录里的布局，哪一半是左眼仍是假设，写在 `conclusion.assumptions` 里）。
+
+**输入以实际用的为准。** 送进客体的运行时包、测试画面客户端的包和开屏用的程序，在拷进共享目录时算 sha256，记进 `inputs.digests`（键以 `guest:` 开头）；测试画面的命令记在 `inputs.pattern`。这些包由别的会话构建，随时会变。
+
+**模型镜像号以实际跑的为准。** 这台机器由几个会话共用，模型镜像的标签（`psl-emu-vivian-qemu:1`）在一次运行期间被别的构建改指到新镜像的事真的发生过。所以会话启动后立刻向 docker 问这个实例的容器实际用的镜像号，证据记录的 `versions.model.qemu_image_id` 写这一个（`qemu_image_id_source`）；写记录时标签已经指向别的镜像的话，另记 `qemu_image_id_at_record_time` 和一句说明。bypass 的记录同样处理。内核同理：`versions.kernel.image_sha256` 取这个实例启动时用的内核文件（`out/emu/<实例>/kernel`），导出目录在运行期间被换过时另记 `image_sha256_at_record_time`。要把一组运行（比如两条上屏路径）固定在同一个模型上，用环境变量 `PSL_EMU_QEMU_IMAGE=<标签或镜像号>`（`psl emu start` 认它，只对描述里写了 `qemu_image` 的后端生效）；记录里写 `qemu_image_pinned_by_env`。
+
+**离线回放和样例。** `psl displaytest --link dpu --case <用例> --replay capture.json` 对一份保存下来的 DPU 采集结果做同样的判定（链路模式对不上时拒绝）；`--link dpu --sample [replay|swap|inject:<改法>]` 打印一份合成的。逐像素的误差统计是采集时算好存在 capture 里的（一帧 40 MB 的落盘图不留），回放只重判，不重算。
+
+**后端**：`vivian-qemu-frames-dpu`（窗口）、`vivian-qemu-frames-dpu-lease`（租约，`emu-hmd` 内核变体）。模型属性 `frame-mode=dpu,frame-eye-link=dpu,frame-eye-unfold=dfs,frame-eye-dfs-row=top,frame-eye-dfs-invalid=preset,frame-mark-origin=bl`；运行时 `PICO_SWAN_DFS=1`、`PSL_FRAME_MARK_ORIGIN=bl`（元数据行占了链路帧首行，帧号标记带挪到左下角）；会话配置 `PROFILE=hmd-dpu`（测试时改 `/etc/psl/compositor.conf` 并重启合成器）。带 DFS 编码补丁的运行时包是 `local/pkgs/monado-pico`：现场用例装的是 `psl pkg build` 建在 `psl-local` 里的那一个（`runtime_package_glob`）；进基础仓库时的版本号定为 `25.1.0-20`，基础仓库和锁要等 `lib/pico-copro`、`monado/pico-swan` 的输入定下来以后再重建（`local/pkgs/README.md`）。`selftest.frames` 在 §7.2 的字段之外：
+
+| 字段 | 含义 |
+|---|---|
+| `panel_size`、`pattern` | 每眼展开后的面板尺寸；测试图案的名字（决定用哪张参考图） |
+| `mark.panel_origin` | 模型写在面板输出上的标记带的位置（输入帧的在 `mark.origin`，两者可以不同） |
+| `session_conf` | 测试时要换的会话配置：文件、要改的键、要重启的单元 |
+| `hooks.replay_frame`、`hooks.dfs_status` | 从模型输入处注入一帧的 hook、模型的 DFS 计数 |
+| `dfs.format`、`dfs.view_rot`、`dfs.meta_row`、`dfs.eye_x` | 格式的称呼、眼图旋转、元数据行在首行还是末行、两眼元数据的起始列（都是假设或单侧证据，与编码器和模型的配置一致） |
+| `dfs.runtime_meta_regex`、`dfs.model_dfs_regex`、`dfs.model_refuse_regex` | 运行时日志里的结构、模型 transcript 里每只眼的结论和拒帧的行 |
+| `dfs.reference_decoder`、`dfs.exclude_top_rows` | 宿主侧参考解码器和它的参数文件；面板顶部模型自己写的行数 |
 
 ## 8. 真机到来后会变的地方
 

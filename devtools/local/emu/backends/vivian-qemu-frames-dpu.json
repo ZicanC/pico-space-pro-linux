@@ -1,0 +1,167 @@
+{
+  "name": "vivian-qemu-frames-dpu",
+  "available": true,
+  "local_only": true,
+  "description": "（只在本地）vivian-qemu + 模型取帧，DPU 链路模式：运行时出 4160×2176 的 DFS 链路帧（实验格式），模型解元数据、每眼展开成 3552×3840。psl displaytest --link dpu 的窗口路径用。",
+  "guest_marker": "vivian-qemu",
+  "qemu_image": "psl-emu-vivian-qemu:1",
+  "qemu_binary": "/opt/vivian-qemu/bin/qemu-system-aarch64",
+  "qemu_machine": null,
+  "qemu_accel": null,
+  "qemu_args": [
+    "-device",
+    "vivian-ep,id=vivian,pose-producer=on,slam-rate-hz=100,sensor-run=timer,pose-confidence=1,pose-basis=app,transcript={state}/vivian.transcript,frame-tap=console,frame-mode=dpu,frame-dir={state}/frames,frame-mark=require,frame-mark-cell=8,frame-mark-origin=bl,frame-eyes=on,frame-eye-link=dpu,frame-eye-unfold=dfs,frame-eye-dfs-row=top,frame-eye-dfs-invalid=preset,frame-eye-tag=corner,display=on,frame-gate=display,display-size-dpu=4160x2176",
+    "-device",
+    "virtio-gpu-pci,xres=4160,yres=2176",
+    "-device",
+    "virtio-keyboard-pci",
+    "-qmp",
+    "unix:/run/psl-emu/qmp.sock,server=on,wait=off"
+  ],
+  "kernel": "stageb-qemu/out/export/emu/Image",
+  "kernel_modules": "stageb-qemu/out/export/emu/lib/modules/6.12.58-stageb-emu",
+  "vendor_modules": [],
+  "initrd_extra": [],
+  "cmdline_extra": [
+    "cma=64M"
+  ],
+  "guest_packages": [
+    "psl-emu-guest",
+    "psl-emu-copro",
+    "psl-emu-vivian"
+  ],
+  "guest_units": [
+    "psl-copro-vivian.service"
+  ],
+  "guest_user_units": [
+    "monado.socket"
+  ],
+  "monado_env": {
+    "PICO_SWAN_SOURCE": "device",
+    "XRT_NO_STDIN": "1"
+  },
+  "selftest": {
+    "frames": {
+      "path": "window",
+      "link": "dpu",
+      "size": [
+        4160,
+        2176
+      ],
+      "eye_size": [
+        2080,
+        2176
+      ],
+      "refresh_hz_nominal": 90,
+      "mark": {
+        "cell": 8,
+        "origin": "bl",
+        "panel_origin": "tl"
+      },
+      "qmp_socket": "/run/psl-emu/qmp.sock",
+      "model_path": "/machine/peripheral/vivian",
+      "frame_dir": "frames",
+      "transcript": "vivian.transcript",
+      "notap_backend": null,
+      "client": [
+        "psl-xr-bars",
+        "--pattern",
+        "dfsgrid"
+      ],
+      "test_package": "compositor/out/repo/psl-compositor-tests.current",
+      "runtime_package_glob": "devtools/out/repo/psl-local/monado-pico-*.pkg.tar.zst",
+      "runtime_unit": "monado.service",
+      "runtime_env": {
+        "PSL_FRAME_MARK": "1",
+        "PSL_FRAME_MARK_CELL": "8",
+        "PSL_FRAME_MARK_ORIGIN": "bl",
+        "PICO_SWAN_DFS": "1"
+      },
+      "runtime_mark_on_regex": "PSL frame mark: on, cell (?P<cell>\\d+), origin (?P<origin>\\w+)",
+      "runtime_mark_regex": "PSL frame mark: frame (?P<frame>\\d+) bytes (?P<bytes>[0-9a-f]{16}) target (?P<w>\\d+)x(?P<h>\\d+)",
+      "display_tool": "stageb-qemu/out/b12/bin/psl-vst-ap",
+      "display_on": [
+        "on",
+        "90"
+      ],
+      "display_query": [
+        "query"
+      ],
+      "rpc_events": [
+        {
+          "name": "display_on",
+          "regex": " vst op=0x5003 arg0=(?P<arg0>\\S+) arg1=(?P<arg1>\\S+) mode=(?P<mode>\\S+) fps=(?P<fps>\\d+) vendor=(?P<vendor>\\d+) res=(?P<res>-?\\d+) state=(?P<state>\\S+)"
+        },
+        {
+          "name": "display_off",
+          "regex": " vst op=0x5002 .*res=(?P<res>-?\\d+) state=(?P<state>\\S+)"
+        },
+        {
+          "name": "display_state",
+          "regex": " vst state from=(?P<from>\\S+) to=(?P<to>\\S+) why=(?P<why>\\S+)"
+        },
+        {
+          "name": "display_report",
+          "regex": " vst report svc=(?P<svc>\\S+) msg=(?P<msg>\\S+) status=(?P<status>-?\\d+)"
+        },
+        {
+          "name": "frame_check",
+          "regex": " vst frame-check mode=(?P<mode>\\S+) fps=(?P<fps>\\d+) want=(?P<want>\\S+) got=(?P<got>\\S+) match=(?P<match>\\S+)"
+        }
+      ],
+      "frame_in_regex": " frame in seq=0x(?P<seq>[0-9a-f]+) frame=(?P<frame>\\d+) ",
+      "hooks": {
+        "status": "frame status",
+        "eyes_status": "eyes status",
+        "fault_none": "eyes fault none",
+        "drop": "eyes fault drop 1",
+        "replay": "eyes fault stale 2",
+        "swap": "eyes fault swap 3",
+        "dfs_status": "eyes dfs",
+        "replay_frame": "frame replay {path}"
+      },
+      "transcript_keep_regex": " (vst|frame) (?!frame-gate)",
+      "panel_size": [
+        3552,
+        3840
+      ],
+      "pattern": "dfsgrid",
+      "session_conf": {
+        "file": "/etc/psl/compositor.conf",
+        "set": {
+          "PROFILE": "hmd-dpu"
+        },
+        "units": [
+          "psl-compositor.service",
+          "psl-compositor-vt.service"
+        ]
+      },
+      "dfs": {
+        "format": "实验格式",
+        "view_rot": "right",
+        "meta_row": "top",
+        "eye_x": [
+          0,
+          2080
+        ],
+        "runtime_meta_regex": "PSL DFS meta: words (?P<words>[0-9a-f]{688})",
+        "model_dfs_regex": " frame dfs eye=(?P<eye>[LR]) zones=(?P<zones>\\w+) issues=(?P<issues>\\d+) redundancy=(?P<redundancy>\\d+) crc=(?P<crc>\\S+)",
+        "model_refuse_regex": " frame dfs why=invalid eye=(?P<eye>[LR]) issues=(?P<issues>\\d+) action=(?P<action>\\w+)",
+        "reference_decoder": {
+          "binary": "stageb-qemu/out/b16/psl-dfs-decode",
+          "params": "stageb-qemu/userspace/dfs/params/vivian-side.params"
+        },
+        "exclude_top_rows": 16
+      }
+    }
+  },
+  "notes": [
+    "psl displaytest 专用，psl selftest 不用它；字段 selftest.frames 的说明见 DESIGN.md §7.2。",
+    "与 vivian-qemu 的区别只在 qemu_args：设备模型多了取帧（frame-*）、眼后端（frame-eye*）、显示状态（display*）的属性，多一个 QMP 套接字（给模型发 hook：HMP 会吃掉引号）。guest_marker 仍是 vivian-qemu，客体包和环境文件不变。",
+    "frame-gate=display：屏没开时模型不收外来帧，所以用例要先经 display_tool 发开屏请求。display_tool 是阶段 B 构建的静态程序，测试时经共享目录拷进客体，不进包。",
+    "DPU 链路模式（psl displaytest --link dpu）。格式是实验格式：编码照 AP 侧一份格式记录、解码照 Vivian 侧一份，没有原厂帧或真机验证。",
+    "运行时：PICO_SWAN_DFS=1（monado-pico 25.1.0-20 起带这个补丁）+ 会话配置 PROFILE=hmd-dpu（测试时改 /etc/psl/compositor.conf 并重启合成器）。元数据行在链路帧首行，所以帧号标记带放左下角（运行时 PSL_FRAME_MARK_ORIGIN=bl，模型 frame-mark-origin=bl）；模型写在面板输出上的标记带仍在左上角。",
+    "模型：frame-eye-link=dpu、frame-eye-unfold=dfs、frame-eye-dfs-row=top；元数据无效时 frame-eye-dfs-invalid=preset（用开机预设出图并记下问题，这个行为是假设）。",
+    "反向用例里损坏的元数据经模型的 hook `frame replay <文件>` 从模型输入处注入（selftest.frames.hooks.replay_frame）：AP 侧没有办法发出损坏的元数据。"
+  ]
+}

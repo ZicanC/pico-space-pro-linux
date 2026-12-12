@@ -1116,6 +1116,18 @@ def docker_run_cause(stderr: str, port: int, container: str) -> str:
     return "原因见下面 docker 的输出"
 
 
+IMAGE_PIN_ENV = "PSL_EMU_QEMU_IMAGE"
+
+
+def backend_image(be: dict) -> str:
+    """这个后端用的 QEMU 镜像。带设备模型的后端（描述里写了 qemu_image）可以用环境变量 PSL_EMU_QEMU_IMAGE 换成指定的
+    镜像（标签或镜像号）：同一个标签被别的构建反复改指时，用它把一组运行固定在同一个模型上。不带设备模型的后端不受影响。"""
+    pin = (os.environ.get(IMAGE_PIN_ENV) or "").strip()
+    if pin and be.get("qemu_image"):
+        return pin
+    return be.get("qemu_image") or C.EMU_IMAGE
+
+
 def _image_arch(image: str) -> Optional[str]:
     cp = C.docker("image", "inspect", "--format", "{{.Architecture}}", image, check=False, capture=True)
     return (cp.stdout or "").strip() or None if cp.returncode == 0 else None
@@ -1417,7 +1429,9 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
     if C.disk_free_gib(C.DEVTOOLS) < 2:
         C.warn("磁盘只剩 %.1f GiB：覆盖层会随客体写入增长" % C.disk_free_gib(C.DEVTOOLS))
 
-    image = be.get("qemu_image") or C.EMU_IMAGE
+    image = backend_image(be)
+    if image != (be.get("qemu_image") or C.EMU_IMAGE):
+        C.info("模型镜像用环境变量 %s 指定的 %s（后端描述里是 %s）" % (IMAGE_PIN_ENV, image, be.get("qemu_image")))
     ensure_image(C.EMU_IMAGE)          # qemu-img、lz4 总在这个镜像里跑
     ensure_image(image)
     C.ensure_network()
