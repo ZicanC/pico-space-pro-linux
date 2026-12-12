@@ -8,10 +8,12 @@
 # stageA 的 initramfs、锁定的同步数据库和 psl-alarm-host 镜像，devtools 的 psl-sdk:latest 镜像和 psl-copro-sim 包，
 # simulator 的 psl-sim 和 backend 头文件，monado-pico/sim 的源码（回放版 copro-sim 从它编译）。
 # 资源：同一时间只起一个重的容器 / 一个 QEMU；每个重步骤前负载高于 MAX_LOAD（默认 14）就等。
+# 步骤：前十步是第一、二阶段的（静态检查到 QEMU 回放）；container-mr、qemu-replay-lease、qemu-mr、qemu-mr-lease 是第三阶段加的。
+# 两个 MR 的 QEMU 场景和租约上的回放很慢（软件渲染下一帧几十秒到一分多钟），整轮要两个小时左右。
 source "$(dirname "$0")/env.sh"
 FORCE=; LIST=0
 for a in "$@"; do case "$a" in --force) FORCE=--force;; --list) LIST=1;; *) die "未知参数 $a";; esac; done
-ALL="static selftest pkgs rootfs recordings container container-replay qemu-window qemu-lease qemu-replay"
+ALL="static selftest pkgs rootfs recordings container container-replay container-mr qemu-window qemu-lease qemu-replay qemu-replay-lease qemu-mr qemu-mr-lease"
 title() {
   case "$1" in
     static) echo "静态检查" ;;
@@ -20,6 +22,10 @@ title() {
     recordings) echo "录制（psl-sim 生成 desk-drag 和改动过的）" ;;
     container-replay) echo "容器回放（录制驱动头、注视、手、手柄）" ;;
     qemu-replay) echo "QEMU：desktop-replay（回放，窗口上屏）" ;;
+    qemu-replay-lease) echo "QEMU：desktop-replay-lease（回放，DRM 租约）" ;;
+    container-mr) echo "容器 MR 桌面（双倍宽链路帧，Alpha 混合）" ;;
+    qemu-mr) echo "QEMU：desktop-mr（MR 桌面，窗口上屏）" ;;
+    qemu-mr-lease) echo "QEMU：desktop-mr-lease（MR 桌面，DRM 租约）" ;;
     rootfs) echo "rootfs（图形会话的测试 rootfs + 三个应用）" ;;
     container) echo "容器回归（headless 会话，原生速度）" ;;
     qemu-window) echo "QEMU：desktop-window（窗口上屏）" ;;
@@ -27,7 +33,7 @@ title() {
     *) die "未知步骤 $1" ;;
   esac
 }
-if [ "$LIST" = 1 ]; then for s in $ALL; do printf '%-17s %s\n' "$s" "$(title "$s")"; done; exit 0; fi
+if [ "$LIST" = 1 ]; then for s in $ALL; do printf '%-18s %s\n' "$s" "$(title "$s")"; done; exit 0; fi
 # 只跑其中几步时汇总写到另一个文件，不覆盖完整一轮的汇总
 if [ -n "${STEPS:-}" ]; then SUM="$LOG_DIR/run-all.partial.summary"; else SUM="$LOG_DIR/run-all.summary"; fi
 : > "$SUM"
@@ -51,7 +57,9 @@ static_checks() {   # 不需要容器的检查：脚本语法、锁文件覆盖�
   local f rc=0 n=0
   for f in "$DESK_DIR"/run-all.sh "$DESK_DIR"/env.sh "$DESK_DIR"/*/*.sh "$DESK_DIR"/*/in-container/*.sh "$DESK_DIR"/tests/guest/*.sh \
            "$DESK_DIR"/pkgs/psl-desktop/psl-desktopctl "$DESK_DIR"/pkgs/psl-desktop/psl-desktop-session "$DESK_DIR"/pkgs/psl-desktop/psl-launcher-menu \
-           "$DESK_DIR"/pkgs/psl-desktop/check-layout.sh "$DESK_DIR"/pkgs/psl-desktop/PKGBUILD "$DESK_DIR"/pkgs/psl-desktop-tests/PKGBUILD; do
+           "$DESK_DIR"/pkgs/psl-desktop/psl-settings-menu "$DESK_DIR"/pkgs/psl-desktop/psl-notify-hook "$DESK_DIR"/pkgs/psl-desktop/settings.sh \
+           "$DESK_DIR"/pkgs/psl-desktop/check-layout.sh "$DESK_DIR"/pkgs/psl-desktop/check-settings.sh \
+           "$DESK_DIR"/pkgs/psl-desktop/PKGBUILD "$DESK_DIR"/pkgs/psl-desktop-tests/PKGBUILD; do
     bash -n "$f" || { echo "语法错误：$f"; rc=1; }; n=$((n+1))
   done
   echo "bash -n：${n} 个脚本"
@@ -84,6 +92,10 @@ run() {
     container) step "$(title "$1")" run-container.log "$DESK_DIR/tests/run-container.sh" ;;
     container-replay) step "$(title "$1")" run-container-replay.log "$DESK_DIR/tests/run-container.sh" replay ;;
     qemu-replay) step "$(title "$1")" run-qemu-desktop-replay.log "$DESK_DIR/tests/run-qemu.sh" desktop-replay ;;
+    qemu-replay-lease) step "$(title "$1")" run-qemu-desktop-replay-lease.log "$DESK_DIR/tests/run-qemu.sh" desktop-replay-lease ;;
+    container-mr) step "$(title "$1")" run-container-mr.log "$DESK_DIR/tests/run-container.sh" mr ;;
+    qemu-mr) step "$(title "$1")" run-qemu-desktop-mr.log "$DESK_DIR/tests/run-qemu.sh" desktop-mr ;;
+    qemu-mr-lease) step "$(title "$1")" run-qemu-desktop-mr-lease.log "$DESK_DIR/tests/run-qemu.sh" desktop-mr-lease ;;
     qemu-window) step "$(title "$1")" run-qemu-desktop-window.log "$DESK_DIR/tests/run-qemu.sh" desktop-window ;;
     qemu-lease) step "$(title "$1")" run-qemu-desktop-lease.log "$DESK_DIR/tests/run-qemu.sh" desktop-lease ;;
   esac
@@ -91,7 +103,9 @@ run() {
 for s in ${STEPS:-$ALL}; do title "$s" >/dev/null; run "$s"; done
 {
   echo "---"
-  for sc in container container-replay desktop-window desktop-lease desktop-replay; do tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"; done
+  for sc in container container-replay container-mr desktop-window desktop-lease desktop-replay desktop-replay-lease desktop-mr desktop-mr-lease; do
+    tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"
+  done
   tail -n1 "$LOG_DIR/checker-selftest.log" 2>/dev/null
   echo "用时 $(( $(date +%s) - T0 )) 秒；磁盘：$(du -sh "$DESK_DIR" | cut -f1)（desktop/）"
   if [ $FAILS = 0 ]; then echo "总结：PASS（全部 $(grep -c '^PASS' "$SUM") 步通过）"; else echo "总结：FAIL（${FAILS} 步失败）"; fi

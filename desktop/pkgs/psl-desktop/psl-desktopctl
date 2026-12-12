@@ -10,11 +10,20 @@
 #   psl-desktopctl launcher                          打开启动器：一个列出应用的小窗口，按数字键启动
 #   psl-desktopctl close <窗口|focused>              关掉一个窗口：结束它的显示器上的应用，拔掉显示器（布局里仍记着它的位置）
 #   psl-desktopctl vkbd show|hide|toggle|key <键>    虚拟键盘（psl-spaced 自己画的面板，按下的键打进有键盘焦点的窗口）
+#   psl-desktopctl settings [list]                   列出设置（键=值）和启动器现在用的是哪一份列表
+#   psl-desktopctl settings get <键> | set <键> <值> | reset <键|all>
+#                                                    读、改、恢复默认。改了立即写盘（~/.config/psl-desktop/settings），重启后还在。
+#                                                    键见 /usr/lib/psl-desktop/settings.sh：launch.distance、launch.width
+#   psl-desktopctl settings launcher list | add <名字> <宽x高> <宽度米> <命令…> | remove <名字> | reset
+#                                                    改用户自己的启动器列表（~/.config/psl-desktop/launcher.conf）；reset 回到系统的
+#   psl-desktopctl settings menu                     打开设置的菜单：一个小窗口，按数字键换档位
 # focused = 键盘焦点所在的虚拟输出上的那个窗口。
 set -euo pipefail
 RT=${XDG_RUNTIME_DIR:?没有 XDG_RUNTIME_DIR}
 DIR=$RT/psl-desktop; STATE=$DIR/outputs
-LCONF=${PSL_DESKTOP_LAUNCHER:-/etc/psl/desktop/launcher.conf}
+# shellcheck source=settings.sh
+. "${PSL_DESKTOP_LIB:-/usr/lib/psl-desktop}/settings.sh"
+LCONF=$(launcher_conf)
 APP_WAIT_S=${PSL_DESKTOP_APP_WAIT_S:-300}
 export SWAYSOCK=${SWAYSOCK:-$RT/sway-ipc.sock}
 ctl() { psl-spacectl "$@"; }
@@ -60,8 +69,16 @@ start_app() {
     sleep 0.2
   done
 }
-# 窗口表：每行 "标识 输出名"（只列已经对应到输出的）
-windows() { ctl list | sed -n 's/^window id=\([^ ]*\) .* output=\([^ ]*\) .*/\1 \2/p' | awk '$2 != "-"'; }
+# 窗口表：每行 "标识 输出名"（只列已经对应到输出的应用窗口；通知的面板不算，键盘焦点不往它上面切）
+windows() { ctl list | grep -v ' panel' | sed -n 's/^window id=\([^ ]*\) .* output=\([^ ]*\) .*/\1 \2/p' | awk '$2 != "-"'; }
+# menu_window <窗口标识> <app_id> <脚本>：开一个跑着菜单脚本的小终端窗口（启动器、设置）。已经开着就把键盘焦点给它
+menu_window() {
+  if out=$(output_of "$1") && [ -n "$out" ]; then swaymsg focus output "$out" >/dev/null; return 0; fi
+  new_display "$1" 640 400
+  if [ "$known" = 0 ]; then ctl width "$1" 0.45 >/dev/null; ctl summon "$1" 0.9 >/dev/null || true; fi
+  start_app "$1" "$out" "foot --app-id $2 -e $3"
+  echo "OK $1 $out"
+}
 focused_output() { swaymsg -p -t get_outputs | sed -n 's/^Output \([^ ]*\) .*(focused).*/\1/p' | head -n1; }
 resolve() {   # 窗口标识或 focused → 窗口标识
   if [ "$1" != focused ]; then echo "$1"; return; fi
@@ -90,18 +107,86 @@ case "$cmd" in
       n=2; while windows | awk '{print $1}' | grep -qx -- "$name-$n"; do n=$((n+1)); done
       id=$name-$n
       new_display "$id" "${px%x*}" "${px#*x}"
-      if [ "$known" = 0 ]; then ctl width "$id" "$width" >/dev/null; ctl summon "$id" >/dev/null || true; fi
+      # 第一次出现的窗口：宽度和离头多远按设置来（launch.width 是 auto 时用列表里这个应用自己的宽度）
+      if [ "$known" = 0 ]; then
+        sw=$(settings_get launch.width); [ "$sw" = auto ] || width=$sw
+        ctl width "$id" "$width" >/dev/null; ctl summon "$id" "$(settings_get launch.distance)" >/dev/null || true
+      fi
     fi
     start_app "$id" "$out" "${cmdline//%APPID%/psl-$id-$$}"
     echo "OK $id $out"
     ;;
   launcher)
     [ $# = 0 ] || die "用法：psl-desktopctl launcher"
-    if out=$(output_of launcher) && [ -n "$out" ]; then swaymsg focus output "$out" >/dev/null; exit 0; fi
-    new_display launcher 640 400
-    if [ "$known" = 0 ]; then ctl width launcher 0.45 >/dev/null; ctl summon launcher 0.9 >/dev/null || true; fi
-    start_app launcher "$out" "foot --app-id psl-launcher -e /usr/lib/psl-desktop/psl-launcher-menu"
-    echo "OK launcher $out"
+    menu_window launcher psl-launcher /usr/lib/psl-desktop/psl-launcher-menu
+    ;;
+  settings)
+    sub=${1:-list}; [ $# -gt 0 ] && shift
+    case "$sub" in
+      list)
+        [ $# = 0 ] || die "用法：psl-desktopctl settings list"
+        for k in $(settings_keys); do echo "$k=$(settings_get "$k")"; done
+        echo "launcher=$(launcher_conf)"
+        ;;
+      get)
+        [ $# = 1 ] || die "用法：psl-desktopctl settings get <键>"
+        settings_get "$1" || die "没有这个设置：$1（有：$(settings_keys | xargs)）"
+        ;;
+      set)
+        [ $# = 2 ] || die "用法：psl-desktopctl settings set <键> <值>"
+        settings_default "$1" >/dev/null || die "没有这个设置：$1（有：$(settings_keys | xargs)）"
+        v=$(settings_check "$1" "$2") || die "$1 不能设成 $2（launch.distance：0.3 到 5 米；launch.width：0.1 到 5 米，或 auto）"
+        settings_write "$1" "$v" || die "写不了 ${PSL_SETTINGS_FILE}"
+        echo "OK $1=$v"
+        ;;
+      reset)
+        [ $# = 1 ] || die "用法：psl-desktopctl settings reset <键|all>"
+        if [ "$1" = all ]; then rm -f "$PSL_SETTINGS_FILE"
+        else settings_default "$1" >/dev/null || die "没有这个设置：$1"; settings_write "$1" "" || die "写不了 ${PSL_SETTINGS_FILE}"; fi
+        echo "OK reset $1"
+        ;;
+      menu)
+        [ $# = 0 ] || die "用法：psl-desktopctl settings menu"
+        menu_window settings psl-settings /usr/lib/psl-desktop/psl-settings-menu
+        ;;
+      launcher)
+        lsub=${1:-list}; [ $# -gt 0 ] && shift
+        case "$lsub" in
+          list) launcher_entries || true ;;
+          add)
+            [ $# -ge 4 ] || die "用法：psl-desktopctl settings launcher add <名字> <宽x高> <宽度米> <命令…>"
+            name=$1; px=$2; width=$3; shift 3; cmdline=$*
+            case "$name" in *[!a-z0-9]*|"") die "名字只能用小写字母和数字：$name";; esac
+            [ ${#name} -le 24 ] || die "名字太长（最多 24 个字符）"
+            case "$px" in *[!0-9x]*|x*|*x|*x*x*) die "像素尺寸写成 宽x高：$px";; *x*) ;; *) die "像素尺寸写成 宽x高：$px";; esac
+            pw=${px%x*}; ph=${px#*x}
+            { [ "$pw" -ge 64 ] && [ "$pw" -le 8192 ] && [ "$ph" -ge 64 ] && [ "$ph" -le 8192 ]; } || die "像素尺寸要在 64 到 8192 之间：$px"
+            width=$(settings_check launch.width "$width") && [ "$width" != auto ] || die "宽度要在 0.1 到 5 米之间"
+            case "$cmdline" in *$'\n'*|"") die "命令不能为空，也不能有换行";; esac
+            launcher_entries | awk -F'|' -v n="$name" '$1 == n { found = 1 } END { exit !found }' && die "列表里已经有 ${name}"
+            mkdir -p "$PSL_SETTINGS_DIR"
+            # 用户还没有自己的列表：先把现在用的那份抄过来，再在后面加
+            { if [ -f "$PSL_LAUNCHER_USER" ]; then cat "$PSL_LAUNCHER_USER"
+              else echo "# 用户的启动器列表（psl-desktopctl settings launcher）。格式同 ${PSL_LAUNCHER_SYSTEM}"; launcher_entries || true; fi
+              printf '%s|%s|%s|%s\n' "$name" "$px" "$width" "$cmdline"; } > "$PSL_LAUNCHER_USER.tmp"
+            sync "$PSL_LAUNCHER_USER.tmp"; mv "$PSL_LAUNCHER_USER.tmp" "$PSL_LAUNCHER_USER"
+            echo "OK added $name"
+            ;;
+          remove)
+            [ $# = 1 ] || die "用法：psl-desktopctl settings launcher remove <名字>"
+            launcher_entries | awk -F'|' -v n="$1" '$1 == n { found = 1 } END { exit !found }' || die "列表里没有 $1"
+            mkdir -p "$PSL_SETTINGS_DIR"
+            { echo "# 用户的启动器列表（psl-desktopctl settings launcher）。格式同 ${PSL_LAUNCHER_SYSTEM}"
+              launcher_entries | awk -F'|' -v n="$1" '$1 != n'; } > "$PSL_LAUNCHER_USER.tmp"
+            sync "$PSL_LAUNCHER_USER.tmp"; mv "$PSL_LAUNCHER_USER.tmp" "$PSL_LAUNCHER_USER"
+            echo "OK removed $1"
+            ;;
+          reset) rm -f "$PSL_LAUNCHER_USER"; echo "OK launcher list is $(launcher_conf)" ;;
+          *) die "用法：psl-desktopctl settings launcher list|add|remove|reset" ;;
+        esac
+        ;;
+      *) die "用法：psl-desktopctl settings [list] | get <键> | set <键> <值> | reset <键|all> | menu | launcher …" ;;
+    esac
     ;;
   close)
     [ $# = 1 ] || die "用法：psl-desktopctl close <窗口|focused>"

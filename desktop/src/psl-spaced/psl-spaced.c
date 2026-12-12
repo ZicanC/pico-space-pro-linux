@@ -19,6 +19,11 @@
  * OpenXR quad layer pose. anchor=room poses are relative to the room frame (OpenXR STAGE),
  * anchor=head poses are relative to the headset frame (OpenXR VIEW).
  *
+ * Environment blend mode: by default the first mode the runtime reports (its preference) out of
+ * ALPHA_BLEND and OPAQUE. A runtime that composes over a camera picture (Monado with
+ * PICO_SWAN_MR=1) prefers ALPHA_BLEND: the windows are then opaque rectangles on a transparent
+ * background. PSL_SPACED_BLEND=opaque|alpha|auto overrides the choice.
+ *
  * Control: one text command per connection on a unix socket, see handle_command().
  * Layout file: text, one "window key=value ..." line per window, see layout_save().
  *
@@ -66,10 +71,19 @@
 #define MAX_WIDTH_M 5.00
 // Every window gets a swapchain of at least this size as soon as the session exists, and shows
 // its content in a sub-rectangle of it. Changing the pixel size of a window then needs no new
-// swapchain: creating one while the runtime is busy with a slow frame can time out in the
-// runtime (seen with Monado's software-rendered DRM lease path, see desktop/README.md).
+// swapchain. Creating one while the runtime is busy with a slow frame can time out in the
+// runtime (Monado waits 10 s unless PSL_VK_CMD_WAIT_ATTEMPTS says otherwise; a software-rendered
+// frame on the DRM lease path takes longer), and a failed creation is fatal here: the service
+// manager restarts this program. Windows that are not in the layout when the session starts
+// (launcher, keyboard panel, notifications) still get their swapchain while frames are made.
 #define SC_MIN_W 2048
 #define SC_MIN_H 1536
+// The window with this id is the notification panel: the session shows the virtual display of
+// the notification daemon as this window while there is a notification. It is drawn on top of
+// the application windows, follows the head unless it is moved elsewhere, and rays do not hit it.
+#define NOTE_ID "notifications"
+#define NOTE_W 480
+#define NOTE_H 160
 
 enum anchor
 {
@@ -181,6 +195,8 @@ static struct
 	bool xr_ready, session_running, exit_requested;
 	int64_t format;
 	bool format_bgra;
+	XrEnvironmentBlendMode blend_mode; // what xrEndFrame is called with
+	char blend_modes[64];              // what the runtime offers, in its order of preference
 	struct vk vk;
 	unsigned long frames;
 	struct timespec xr_retry_at;
@@ -343,6 +359,12 @@ window_auto_place(struct window *w)
 	w->want_h = 800;
 }
 
+static bool
+window_is_note(const struct window *w)
+{
+	return !strcmp(w->id, NOTE_ID);
+}
+
 static struct window *
 window_create(const char *id)
 {
@@ -353,6 +375,17 @@ window_create(const char *id)
 			w->used = true;
 			snprintf(w->id, sizeof(w->id), "%s", id);
 			window_auto_place(w);
+			if (window_is_note(w)) { // up and to the right in the field of view, one metre away
+				w->anchor = ANCHOR_HEAD;
+				w->pos[0] = 0.38;
+				w->pos[1] = 0.33;
+				w->pos[2] = -1.00;
+				w->ori[0] = w->ori[1] = w->ori[2] = 0;
+				w->ori[3] = 1;
+				w->width_m = 0.36;
+				w->want_w = NOTE_W;
+				w->want_h = NOTE_H;
+			}
 			return w;
 		}
 	}
@@ -1210,6 +1243,47 @@ xr_init(void)
 		g.view_h[i] = vcv[i].recommendedImageRectHeight;
 	}
 
+	// Environment blend mode: the runtime's first choice among the two this program can do, unless
+	// PSL_SPACED_BLEND names one. Nothing but the mode differs: the windows are opaque either way
+	// (their layers do not carry XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT), and where
+	// no window is, nothing is submitted.
+	XrEnvironmentBlendMode modes[8];
+	uint32_t mode_count = 0;
+	XR_MUST(xrEnumerateEnvironmentBlendModes(g.instance, g.system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 8, &mode_count,
+	                                         modes),
+	        "xrEnumerateEnvironmentBlendModes");
+	const char *want_blend = getenv("PSL_SPACED_BLEND");
+	bool has_alpha = false, has_opaque = false;
+	g.blend_mode = 0;
+	g.blend_modes[0] = 0;
+	for (uint32_t i = 0; i < mode_count; i++) {
+		const char *name = modes[i] == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND ? "alpha"
+		                   : modes[i] == XR_ENVIRONMENT_BLEND_MODE_OPAQUE    ? "opaque"
+		                   : modes[i] == XR_ENVIRONMENT_BLEND_MODE_ADDITIVE  ? "additive"
+		                                                                     : "other";
+		size_t len = strlen(g.blend_modes);
+		snprintf(g.blend_modes + len, sizeof(g.blend_modes) - len, "%s%s", i ? "," : "", name);
+		has_alpha = has_alpha || modes[i] == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND;
+		has_opaque = has_opaque || modes[i] == XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+		if (g.blend_mode == 0 &&
+		    (modes[i] == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND || modes[i] == XR_ENVIRONMENT_BLEND_MODE_OPAQUE)) {
+			g.blend_mode = modes[i];
+		}
+	}
+	if (want_blend && !strcmp(want_blend, "opaque") && has_opaque) {
+		g.blend_mode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+	} else if (want_blend && !strcmp(want_blend, "alpha") && has_alpha) {
+		g.blend_mode = XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND;
+	} else if (want_blend && want_blend[0] && strcmp(want_blend, "auto")) {
+		logmsg("PSL_SPACED_BLEND=%s: not offered by the runtime (%s) or not a mode this program knows; using the runtime's choice",
+		       want_blend, g.blend_modes);
+	}
+	if (g.blend_mode == 0) {
+		DIE("the runtime offers neither the opaque nor the alpha blend environment blend mode (%s)", g.blend_modes);
+	}
+	logmsg("environment blend modes of the runtime: %s; using %s", g.blend_modes,
+	       g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND ? "alpha" : "opaque");
+
 	XrGraphicsRequirementsVulkan2KHR greq = {.type = XR_TYPE_GRAPHICS_REQUIREMENTS_VULKAN2_KHR};
 	PFN_xrGetVulkanGraphicsRequirements2KHR get_req = NULL;
 	PFN_xrCreateVulkanInstanceKHR create_vk_instance = NULL;
@@ -1381,8 +1455,9 @@ frame_log_write(XrTime display_time, int64_t locate_ns, const XrCompositionLayer
 	}
 	FILE *f = g.frame_log;
 	// mono_ns: CLOCK_MONOTONIC when the head pose was queried; end_ns: after xrEndFrame returned.
-	fprintf(f, "{\"frame\":%lu,\"mono_ns\":%lld,\"end_ns\":%lld,\"display_time\":%lld,\"room_space\":\"%s\"", g.frames,
-	        (long long)locate_ns, (long long)ts_ns(now_mono()), (long long)display_time, g.room_space_name);
+	fprintf(f, "{\"frame\":%lu,\"mono_ns\":%lld,\"end_ns\":%lld,\"display_time\":%lld,\"room_space\":\"%s\",\"blend\":\"%s\"",
+	        g.frames, (long long)locate_ns, (long long)ts_ns(now_mono()), (long long)display_time, g.room_space_name,
+	        g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND ? "alpha" : "opaque");
 	sp_frame_log(f);
 	fprintf(f, ",\"head\":{\"valid\":%s,\"pos\":[%.6f,%.6f,%.6f],\"ori\":[%.6f,%.6f,%.6f,%.6f]}",
 	        g.head_valid ? "true" : "false", g.head.position.x, g.head.position.y, g.head.position.z,
@@ -1454,13 +1529,15 @@ xr_frame(void)
 			}
 		}
 		sp_frame_input(fs.predictedDisplayTime); // may move windows
-		// Application windows first, panels drawn by this program on top of them.
+		// Application windows first, on top of them the panels: the one drawn by this program (the
+		// keyboard) and the notifications.
 		for (int pass = 0; pass < 2; pass++) {
 			for (int i = 0; i < MAX_WINDOWS; i++) {
 				struct window *w = &g.windows[i];
 				XrPosef pose;
 				bool view_space = false;
-				if (!w->used || w->hidden || w->builtin != (pass == 1) || !w->has_image || (!w->builtin && !w->output_name[0]) ||
+				if (!w->used || w->hidden || (w->builtin || window_is_note(w)) != (pass == 1) || !w->has_image ||
+				    (!w->builtin && !w->output_name[0]) ||
 				    !sp_layer_pose(w, &pose, &view_space)) {
 					continue;
 				}
@@ -1482,7 +1559,7 @@ xr_frame(void)
 
 	XrFrameEndInfo fei = {.type = XR_TYPE_FRAME_END_INFO,
 	                      .displayTime = fs.predictedDisplayTime,
-	                      .environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
+	                      .environmentBlendMode = g.blend_mode,
 	                      .layerCount = count,
 	                      .layers = layers};
 	XR_MUST(xrEndFrame(g.session, &fei), "xrEndFrame");
@@ -1617,6 +1694,8 @@ handle_command(char *line, struct reply *r)
 		        sp.have_hands ? "hands," : "", sp.have_ctrl ? "controllers" : "", sp.focused, sp.nplanes, sp.events ? sp.events_path : "-");
 		if (g.xr_ready) {
 			rprintf(r, "runtime %s\nsystem %s\n", g.runtime_name, g.system_name);
+			rprintf(r, "display blend=%s offered=%s\n",
+			        g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND ? "alpha" : "opaque", g.blend_modes);
 		}
 		if (g.head_valid) {
 			rprintf(r, "head pos=%.4f,%.4f,%.4f ori=%.4f,%.4f,%.4f,%.4f\n", g.head.position.x, g.head.position.y,
@@ -1634,9 +1713,9 @@ handle_command(char *line, struct reply *r)
 			}
 			char line2[512];
 			window_format(w, line2, sizeof(line2));
-			rprintf(r, "%s output=%s captured=%ux%u captures=%lu uploads=%lu%s%s\n", line2,
+			rprintf(r, "%s output=%s captured=%ux%u captures=%lu uploads=%lu%s%s%s\n", line2,
 			        w->output_name[0] ? w->output_name : "-", w->pix_w, w->pix_h, w->captures, w->uploads,
-			        w->builtin ? " builtin" : "", w->hidden ? " hidden" : "");
+			        w->builtin ? " builtin" : "", window_is_note(w) ? " panel" : "", w->hidden ? " hidden" : "");
 		}
 		return;
 	}
@@ -1707,6 +1786,7 @@ handle_command(char *line, struct reply *r)
 	if (!strcmp(cmd, "detach") && argc == 2) {
 		sp_window_gone(w);
 		window_detach(w);
+		w->has_image = false; // shown again only with a fresh picture, not with the one from before
 		attach_state_save();
 		rprintf(r, "OK detached %s\n", id);
 		return;

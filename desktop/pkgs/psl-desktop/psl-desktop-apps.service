@@ -1,9 +1,12 @@
 # 空间桌面的应用部分：给 apps.conf 里的每个应用建一个虚拟输出、启动应用、交给 psl-spaced 显示。
 # 应用进程留在本单元的控制组里，停单元时一起结束，虚拟输出随之拔掉。
+# 对 psl-desktop.service 是 Wants 而不是 Requires：psl-spaced 出错退出、被 systemd 重新拉起时（比如运行时那边创建交换链超时），
+# 应用不应该跟着重启。Requires 会让本单元随它一起重启，三个应用全部重来（第三阶段在 QEMU 的租约路径上看到过）。
+# psl-spaced 重新起来后按运行时目录里的记录接回这些窗口。两个单元一起启停由 psl-desktop.target 和 psl-session.target 的 PartOf 负责。
 [Unit]
 Description=PSL 空间桌面：应用和它们的虚拟输出
 After=psl-desktop.service
-Requires=psl-desktop.service
+Wants=psl-desktop.service
 PartOf=psl-session.target psl-desktop.target
 
 [Service]

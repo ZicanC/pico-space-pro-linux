@@ -1,10 +1,58 @@
 # desktop：Linux 空间桌面（M5）
 
-> 2026-12-12（第一阶段和第二阶段）。全部工作只在 arm64 容器和 QEMU（TCG，软件渲染）里做，没有真机。结论等级都是合成测试。
-> §3 是第一阶段的验证结果，§3A 是第二阶段的，每项对应日志里的一行。§5 是没有验证和没有做的部分。§6 是需要别的目录配合的事。
+> 2026-12-12（第一、第二、第三阶段）。全部工作只在 arm64 容器和 QEMU（TCG，软件渲染）里做，没有真机。结论等级都是合成测试。
+> 开头是 M5 的验收对照表。§3、§3A、§3B 是三个阶段的验证结果，每项对应日志里的一行。§4 是已知限制，§5 是没有验证和没有做的部分，
+> §6 是需要别的目录配合的事。
 
 对应 [路线图](../ROADMAP.md) 的 M5：同时运行浏览器、终端和文件管理器，能在空间中操作多个窗口，重启会话后恢复布局。
 坐标系、时间和帧号照 [模拟器的共同约定](../docs/simulator/conventions.md)。
+
+## M5 验收对照表
+
+路线图里 M5 的验收标准是三个分句。下面分别列出每个分句在哪条上屏路径、哪种输入方式下验证到了什么程度。
+
+先说“验证到”是什么意思，三张表共用：
+
+- **都是 QEMU（TCG，软件渲染）里的合成测试。** 显示是 virtio-gpu 的虚拟连接器，键盘是 QEMU 的虚拟键盘，头、眼、手、手柄的数据来自
+  `simulator/` 按解析式生成的录制。没有真机，没有真实的 GPU，没有真人的输入，没有任何时序方面的结论。
+- **判据是画面。** QEMU 的扫描输出截屏里，每个窗口在两只眼里的位置、大小和内容，和按布局、头部位姿、视场算出的投影逐点比对
+  （[docs/02-verification.md](docs/02-verification.md)）。画面的检查都配了反向用例：换一个错的布局或错的头部位姿，同一张截屏必须判失败。
+- 容器里的结果只用来开发和回归，不算在表里。
+- 表里的“通过”都出自 2026-12-12 的 `desktop/run-all.sh`（14 步，§3B），括号里是判定日志（构建副本的 `desktop/logs/`）。前 13 步是同一轮跑的，最后一步（MR 桌面的 DRM 租约路径）是单独重跑的，原因见 §3B 开头。
+
+### 表一：三个分句 × 上屏路径
+
+| 验收标准 | 窗口上屏，Bypass 链路帧 3552×3840 | DRM 租约，Bypass 链路帧 | DPU 链路帧 4160×2176（眼图转 90°） | MR：Alpha 混合，双倍宽链路帧 7104×3840 |
+|---|---|---|---|---|
+| **同时运行浏览器、终端和文件管理器** | **通过。** 三个应用各在自己的虚拟显示器上（按 app_id），内容能区分是哪个应用，三个窗口同时在两眼画面里按布局算出的位置上（`check-desktop-window.log` 的 `[initial]`；`check-desktop-replay.log` 的 `[r1-before]`） | **通过。** 同样的检查（`check-desktop-lease.log` 的 `[initial]`；`check-desktop-replay-lease.log` 的 `[r1-before]`） | **通过，只有静止的一张画面。** 窗口上屏和租约各一次（两份回放日志的 `[dpu]`）。用的是 `hmd-dpu` 配置，输出的是普通图像，不带 DFS | **通过。** 窗口上屏和租约各一次：三个窗口加键盘面板在左半按布局算出的位置上，右半窗口处 Alpha 255，窗口之外左右两半都是 0（`check-desktop-mr.log`、`check-desktop-mr-lease.log` 的 `[mr]`）。和相机画面的混合不在这里验证 |
+| **能在空间中操作多个窗口** | **通过。** 键盘：移动、缩放、固定、切换焦点、往终端里打字（`check-desktop-window.log` 的 `[moved]`）。注视加捏合、手柄射线加扳机：抓起、拖动、放下；虚拟键盘；启动器；设置；通知；拖动中途的两帧（`check-desktop-replay.log`）。输入方式见表二 | **通过。** 同左，两个场景都在租约上跑了一遍（`check-desktop-lease.log`、`check-desktop-replay-lease.log`） | **没有验证。** DPU 下没有做任何操作 | **部分。** 只用命令把一个窗口右移、把另一个缩小，Alpha 图跟着窗口走（两份 MR 日志的 `[mr-moved]`）。键盘、注视、手、手柄在 MR 下都没有试 |
+| **重启会话后恢复布局** | **通过。** 重启合成器的系统单元（sway、Monado、`psl-spaced`、三个应用全部重来）：布局文件逐字不变，每个窗口的位姿、宽度、像素尺寸、固定状态、锚点（含贴墙的）和重启前一致，截屏里窗口在恢复出来的位置上（`check-desktop-window.log` 的 `[restored]`；`check-desktop-replay.log` 的 `[restored]`，后者还包括设置） | **通过。** 同左（`check-desktop-lease.log`、`check-desktop-replay-lease.log` 的 `[restored]`） | **没有验证** | **没有验证** |
+
+### 表二：“操作多个窗口”× 输入方式
+
+| 输入方式 | 测试里它从哪来 | 做了哪些操作 | 验证到什么程度 | 在哪条路径上 |
+|---|---|---|---|---|
+| 键盘（sway 的按键绑定） | 宿主经 QMP 按在 QEMU 的虚拟键盘上，经内核、libinput、sway | Super+方向键移动两个窗口，Super+等号 / 减号缩放，Super+P 固定，Super+Tab 切焦点，往有焦点的终端里打一行字 | 布局的变化和按键一一对应；截屏里窗口在新位置上；另一个窗口没有动；固定之后移动被拒绝 | 窗口上屏、租约 |
+| 键盘开菜单 | 同上 | Super+空格开启动器、按数字键启动应用；Super+逗号开设置、按数字键换档位 | 新窗口进了布局并出现在头的正前方；设置的值变了并写了盘 | 窗口上屏、租约 |
+| 注视加捏合（手） | 录制回放：注视方向和手的关节由模拟器生成，经协处理器模拟器、`pico_swan` 驱动、OpenXR | 注视选中终端，右手捏合抓起，平移 (+0.12, +0.08, −0.08) 米，松开放下；对着固定住的浏览器捏合 | 事件流和按规则算出的预期逐条相同（103 条）；放下后的位姿等于预期；回放前、后和拖动中途（第 95 帧）的截屏；固定的窗口抓不动 | 窗口上屏、租约 |
+| 手柄射线加扳机 | 录制回放 | 右手柄的射线选中文件管理器，扣扳机抓起，窗口跟着手柄平移和转动（同时头在转），松开放下 | 同上；拖动中途、头转到一半（第 221 帧）的截屏 | 窗口上屏、租约 |
+| 虚拟键盘面板 | 录制回放（左手柄的射线点键），以及命令 | 往有键盘焦点的窗口里打字 | 终端里的 `cat` 收到的正是点的那几个键 | 窗口上屏、租约 |
+| 命令（`psl-desktopctl`） | 测试脚本 | 改像素尺寸、贴墙、启动应用、多个窗口共用一个显示器、移动、缩放、设置 | 各有检查项。它不是用户的输入方式，是键盘绑定和菜单背后的入口 | 窗口上屏、租约；MR 下只有移动和缩放 |
+| 鼠标 | 没有（测试里没有鼠标设备） | 没有 | **没有验证**。绑定写了（Super+滚轮缩放） | — |
+| 真人的头、眼、手、真的手柄 | 没有 | 没有 | **没有验证** | — |
+
+### 表三：限制和没做的（细节在 §4、§5）
+
+| | 内容 |
+|---|---|
+| 限制：环境 | 全部是模拟。软件渲染下 Monado 一帧要十几秒到一分多钟，所以只有“画面对不对”的结论，没有延迟、帧率、重投影的结论 |
+| 限制：操作 | 注视和射线只能抓窗口、按虚拟键盘，不能点窗口里的东西（没有转成指针事件）。手拖窗口只平移不转。没有双手缩放。虚拟键盘只有 40 个键 |
+| 限制：窗口 | 每个窗口是一个虚拟显示器，应用自己再开的窗口和主窗口平铺在一起。没有窗口装饰。MR 下窗口是不透明的矩形 |
+| 限制：恢复 | 恢复的是布局（位姿、宽度、像素尺寸、锚点、固定状态）和设置。应用是重新启动的，打开的页面、目录、终端里的内容不恢复。启动器开的窗口重启后不自动重开 |
+| 限制：浏览器 | 是 NetSurf。它不能代表现代网页的兼容性。Firefox、Chromium 没有试 |
+| 限制：输入的来源 | 规则（比如手的拖动是 1:1 平移）是这里定的，没有和原厂行为比过。输入没有噪声、没有丢帧 |
+| 没有验证 | DPU 链路帧下的操作和重启；MR 下的回放、键盘、重启；DPU 加 MR；鼠标；真实 GPU 和真机；完整列表在 §5 |
+| 没有做 | 蓝牙外设（模拟环境里没有硬件）；Android 应用（Android 容器没有图形栈）；窗口里的指针；双手缩放；和别的 OpenXR 应用共存；原因在 §5 |
 
 ## 1. 结论摘要
 
@@ -30,19 +78,32 @@
 | 多个窗口共用一个显示器 | `psl-desktopctl launch <名字> --on <窗口>`：应用启动到已有窗口的虚拟显示器上，由 sway 平铺 |
 | DPU 链路模式 | 能用。`psl-spaced` 不需要改，链路帧的布局和眼图的旋转都在 Monado 的驱动里 |
 
+第三阶段（做法见 [docs/04-mr-hold-notify-settings.md](docs/04-mr-hold-notify-settings.md)）：
+
+| 问题 | 结论 |
+|---|---|
+| 回放场景走 DRM 租约 | 通了。同一个客体脚本、同样的检查项，租约路径上全部通过。要给 `monado-service` 设 `PSL_VK_CMD_WAIT_ATTEMPTS`（测试里是 1800） |
+| “预先建交换链”保留还是去掉 | 保留。运行中创建现在是通的（一次回放里有 7 条是出帧之后建的），但 Monado 默认只等 10 秒，慢的渲染路径上不一定够（不放宽等待时观察到过超时），而创建失败时 `psl-spaced` 要退出重启。布局里已有的窗口预先建好就不会碰到。代价是内存。依据和没验证的部分见 docs/04 第 1 节 |
+| `psl-spaced` 出错退出之后 | systemd 把它重新拉起，窗口接回原来的虚拟显示器，应用和 Monado 不受影响。第三阶段发现应用原来会跟着重启，改了单元的依赖，并加了检查 |
+| 桌面叠在透视画面上 | `psl-spaced` 用运行时首选的环境混合模式。MR 打开时（`PROFILE=hmd-bypass-mr`）它是 Alpha 混合：窗口是不透明的矩形，背景全透明。合成器输出的双倍宽链路帧里，窗口处右半 Alpha 255，窗口之外左右两半都是 0。和相机画面的混合不在这里做 |
+| 回放进行中的画面 | `psl-spacectl simclock hold <帧号>` 让回放停在指定帧，截屏后放行。检查了两帧：手拖着窗口的中途、手柄拖着窗口而头在转的中途 |
+| 通知 | 用现成的 mako。通知画在一个专门的虚拟显示器上，有通知时它作为一个跟着头走的面板出现在视野右上方，没有通知时不显示 |
+| 设置 | `psl-desktopctl settings`（命令）和 Super+逗号（菜单）。三项：新窗口离头多远、新窗口多宽、启动器的列表。存在 `~/.config/psl-desktop/` 里 |
+
 ## 2. 目录和复现
 
 ```
 desktop/
-├── README.md、docs/01-design.md（方案和结构）、docs/02-verification.md（判定方法）、docs/03-interaction.md（回放、输入、事件流、贴墙、键盘、启动器）
+├── README.md、docs/01-design.md（方案和结构）、docs/02-verification.md（判定方法）、docs/03-interaction.md（回放、输入、事件流、贴墙、键盘、启动器）、
+│   docs/04-mr-hold-notify-settings.md（第三阶段：交换链、MR、停在指定帧、通知、设置）
 ├── run-all.sh                 一条命令重建并重跑全部验证；汇总 logs/run-all.summary
 ├── env.sh                     公共环境（docker 配置、容器名前缀 psl-desktop-、负载等待）
 ├── docker/Dockerfile          psl-desktop-tools:1（QEMU 10 + 检查脚本用的 python）
 ├── src/                       psl-spaced（守护进程；space.h 是第二阶段的部分）、psl-spacectl（命令行客户端）、protocols/（虚拟键盘协议的接口描述）、build-dev.sh
-├── pkgs/                      PKGBUILD：psl-desktop（程序、会话脚本、单元、默认配置）、psl-desktop-tests（验证用：能回放录制的 copro-sim）；build-pkgs.sh
-├── rootfs/                    packages.apps.txt、packages.lock、relock.sh、build-rootfs.sh（在 compositor 的测试 rootfs 上再叠一层）
-├── tests/                     run-qemu.sh、run-container.sh、guest/{run,replay}.sh（客体里的场景脚本）、in-container/{orchestrate,checks,spacerules}.py、
-│                              make-recordings.sh、scenarios/desk-drag.json（回放场景的轨迹脚本）
+├── pkgs/                      PKGBUILD：psl-desktop（程序、会话脚本、单元、默认配置、设置和通知的脚本）、psl-desktop-tests（验证用：能回放录制的 copro-sim）；build-pkgs.sh
+├── rootfs/                    packages.apps.txt（三个应用和 mako）、packages.lock、relock.sh、build-rootfs.sh（在 compositor 的测试 rootfs 上再叠一层）
+├── tests/                     run-qemu.sh、run-container.sh、guest/{run,replay}.sh（客体里的场景脚本；replay.sh 也管租约上的回放和 MR 桌面）、
+│                              in-container/{orchestrate,checks,spacerules}.py、make-recordings.sh、scenarios/desk-drag.json（回放场景的轨迹脚本）
 └── logs/、out/、cache/        只在构建副本里：日志、产物（repo/、rootfs/、results/<场景>/）、下载缓存
 ```
 
@@ -64,9 +125,13 @@ STEPS="container" tools/workspace.py run desktop/run-all.sh
 tools/workspace.py run desktop/tests/run-qemu.sh desktop-window
 ```
 
-- `run-all.sh` 的步骤：静态检查、检查器自测、软件包、rootfs、录制、容器回归、容器回放、QEMU 窗口上屏、QEMU DRM 租约、QEMU 回放。`--force` 让构建步骤不跳过。
+- `run-all.sh` 的步骤（14 步）：静态检查、检查器自测、软件包、rootfs、录制、容器回归、容器回放、容器 MR 桌面、QEMU 窗口上屏、QEMU DRM 租约、
+  QEMU 回放、QEMU 回放（DRM 租约）、QEMU MR 桌面、QEMU MR 桌面（DRM 租约）。前十步里除了“容器 MR 桌面”都是第一、二阶段就有的。
+  `--force` 让构建步骤不跳过。最后三步很慢（软件渲染下一帧几十秒到一分多钟）。
 - 回放场景单独跑：`tools/workspace.py run desktop/tests/make-recordings.sh`，然后 `tools/workspace.py run desktop/tests/run-container.sh replay`
-  或 `tools/workspace.py run desktop/tests/run-qemu.sh desktop-replay`。
+  或 `tools/workspace.py run desktop/tests/run-qemu.sh desktop-replay`（租约：`desktop-replay-lease`）。
+- MR 桌面单独跑：`tools/workspace.py run desktop/tests/run-container.sh mr`，或 `tools/workspace.py run desktop/tests/run-qemu.sh desktop-mr`
+  （租约：`desktop-mr-lease`）。QEMU 的这两个场景给客体 6 GB 内存、显卡 2 GB 宿主内存，Docker 的虚拟机要有这么多可用。
 - `KEEP_PPM=1` 保留截屏原图（每张 40 MB）。默认只留 1/8 的缩略图 `out/results/<场景>/*.thumb.png`。
 - 改了 `rootfs/packages.apps.txt`，或者阶段 A 换了锁定的同步数据库，要先 `tools/workspace.py run desktop/rootfs/relock.sh`（要联网），
   再把 `out/lock/packages.lock` 拷回主仓库的 `desktop/rootfs/packages.lock`。
@@ -74,7 +139,8 @@ tools/workspace.py run desktop/tests/run-qemu.sh desktop-window
   只在锁定的包和基础镜像里已装的版本冲突时停下。每次构建用的是哪一份基础镜像记在 `out/rootfs/build-info.txt` 里。
 - `READY_WAIT_S=<秒>` 改客体里等三个窗口就绪的上限（默认 2400）。查问题时用短的。
 
-前提（只读引用）：`compositor/` 已跑通（`out/kernel/Image`、`out/rootfs` 的测试 rootfs、`out/repo` 里的 `monado-pico`），
+前提（只读引用）：`compositor/` 已跑通（`out/kernel/Image`、`out/rootfs` 的测试 rootfs、`out/repo` 里的 `monado-pico`；第三阶段要 `monado-pico 25.1.0-12`
+以上、`psl-compositor 0.1.0-5` 以上、带 7104×3840 模式的测试内核），
 阶段 A 的 initramfs、锁定的同步数据库和 `psl-alarm-host` 镜像，devtools 的 `psl-sdk:latest` 镜像，
 Stage B 的 `stageb-qemu/userspace/tools/frame-mark.py`（读帧号标记带，没有它时检查器退回到按时间范围找）。
 回放场景另外只读使用：`simulator/` 的 `tools/psl-sim` 和 `backend/` 的两个头文件，`monado-pico/sim/sim.c`，
@@ -274,6 +340,133 @@ QEMU 里 `psl-spaced` 一轮提交约 1.2 万帧，Monado 只合成了 40 多帧
 | 合成器重启后，上一次会话里启动器开的窗口又出现在布局里 | QEMU 里第二次回放后的布局文件多了两个窗口（容器里停会话的顺序不同，没有出现） | `psl-spaced` 重启时只接回布局里有的窗口；会话启动时先摘掉输出已经不在的窗口 |
 | `top` 让截屏等不到稳定 | 容器里启动器那一步要 80 秒 | 测试改用画面不变的 `calendar` |
 
+## 3B. 第三阶段的验证结果
+
+2026-12-12，`tools/workspace.py run desktop/run-all.sh` 的 14 步里前 13 步在同一轮里通过，各步用时合计 3698 秒。那一轮在最后一步 `qemu-mr-lease` 运行中被中断，没有写出总结行，`desktop/logs/run-all.summary` 里只有前 13 步。
+最后一步随后用 `STEPS="qemu-mr-lease"` 单独重跑通过，用时 291 秒，汇总在 `desktop/logs/run-all.partial.summary`。所以 14 步都有通过的记录，但不是同一轮。被测的是 `psl-desktop 0.1.0-3`（sha256 `07d3086f…`）和 `psl-desktop-tests 0.1.0-1`（`05987513…`）。
+基础镜像是 `compositor/` 当时的测试 rootfs（`dcf86e81…`，里面是 `monado-pico 25.1.0-12`、`psl-compositor 0.1.0-5`、`psl-copro-sim 0.1.0-3`），
+叠上去之后 320 个包，比基础镜像多 58 个（比第二阶段多一个 `mako 1.11.0-1`）。
+
+| 步骤 | 判定日志（构建副本的 `desktop/logs/`） | 结果 |
+|---|---|---|
+| 静态检查 | `static-checks.log` | PASS。27 个脚本语法，其余同前 |
+| 检查器自测 | `checker-selftest.log` | PASS，24 项（原来的 14 项加 MR 的 10 项） |
+| 软件包 | `pkg-build.log` | PASS。`check()` 里布局文件的规则 14 项，设置的读写规则 39 项 |
+| rootfs | `rootfs-build.log` | PASS |
+| 录制 | `make-recordings.log` | PASS |
+| 容器回归（第一阶段的） | `check-container.log` | PASS，76 项通过、0 项失败 |
+| 容器回放 | `check-container-replay.log` | PASS，163 项通过、0 项失败。不是验收用的结果 |
+| 容器 MR 桌面 | `check-container-mr.log` | PASS，42 项通过、0 项失败。不是验收用的结果 |
+| QEMU：desktop-window（第一阶段的） | `check-desktop-window.log` | PASS，80 项通过、0 项失败 |
+| QEMU：desktop-lease（第一阶段的） | `check-desktop-lease.log` | PASS，81 项通过、0 项失败 |
+| QEMU：desktop-replay（回放，窗口上屏） | `check-desktop-replay.log` | PASS，165 项通过、0 项失败 |
+| **QEMU：desktop-replay-lease**（回放，DRM 租约） | `check-desktop-replay-lease.log` | **PASS，167 项通过、0 项失败** |
+| **QEMU：desktop-mr**（MR 桌面，窗口上屏） | `check-desktop-mr.log` | **PASS，39 项通过、0 项失败** |
+| **QEMU：desktop-mr-lease**（MR 桌面，DRM 租约） | `check-desktop-mr-lease.log` | **PASS，40 项通过、0 项失败** |
+
+原有的十步都在：第一阶段的三个场景（容器回归、desktop-window、desktop-lease）检查项和以前相同，项数没有变（76、80、81）。
+容器回放和 desktop-replay 的原有检查项一条没有删、判据没有改，后面加了第三阶段的检查项（从 101、102 项变成 163、165 项）。
+和第二阶段相比，这一轮里所有会话都多了一个 mako 进程和一个画通知的虚拟显示器（没有通知时它不进窗口表），
+应用单元对 `psl-desktop.service` 的依赖从 `Requires=` 改成了 `Wants=`（§3B.8）。
+
+下面每一项后面是判定日志里对应的那一行，去掉了行首的 `PASS`。
+
+### 3B.1 回放场景走 DRM 租约（`check-desktop-replay-lease.log`）
+
+步骤和检查项与 `desktop-replay` 完全相同（同一个客体脚本 `tests/guest/replay.sh`），只是内核命令行让头显连接器带 `non-desktop`，
+并且给 `monado-service` 设了 `PSL_VK_CMD_WAIT_ATTEMPTS=1800`。§3A 里列的每一行在这份日志里都有。和路径有关的几行：
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 走的是租约 | `上屏方式是 lease（DRM 租约），回放时的链路模式是 bypass`、`合成器把头显连接器租给了 Monado` |
+| 放宽了等待 | `测试环境给 monado-service 放宽了交换链创建里的等待（软件渲染下一帧比默认的 10 秒长）  [PSL_VK_CMD_WAIT_ATTEMPTS=1800]` |
+| **运行中创建交换链在租约上是通的** | `运行中（已经在出帧之后）新建的交换链都成功了：虚拟键盘、启动器开的窗口、设置的菜单、通知的面板；psl-spaced 没有重启  [出帧之后新建 7 条：keyboard terminal-2 launcher calendar-2 note-2 settings notifications]`、`这个会话里 Monado 没有报交换链创建超时` |
+| 事件流和窗口上屏时一样 | `psl-spaced 写的窗口事件 = 预期事件…  [103 条…]`、`同一段录制回放两次，窗口事件逐行相同` |
+| 启动器和虚拟键盘（第二阶段在租约上没有试的） | `启动器：psl-desktopctl launch terminal 开出新窗口 terminal-2…`、`虚拟键盘：回放里左手柄的射线依次点了 p、s、l、回车…` 等，和 §3A.4 相同 |
+| DPU 链路帧在租约上 | `[dpu] DPU 模式：三个窗口在链路帧里的位置 = 按布局投影到眼图、再顺时针转 90° 放进视口算出的位置` |
+
+
+### 3B.2 MR 桌面（`check-desktop-mr.log`、`check-desktop-mr-lease.log`）
+
+`PROFILE=hmd-bypass-mr`。两个场景的检查项相同，下面引的是 `desktop-mr` 的。头停在录制的第 1 帧。
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| `psl-spaced` 用的是 Alpha 混合模式 | `运行时报告的环境混合模式里 Alpha 混合排第一，psl-spaced 没有指定就用了它  [display blend=alpha offered=alpha,opaque]`、`psl-spaced 每一帧都是用 Alpha 混合模式提交的` |
+| 链路帧是双倍宽 | `[mr] 截屏的尺寸 = 双倍宽的链路帧（左半是画面，右半是 Alpha 图）  [7104x3840，左半每眼 1776x3840]` |
+| 三个应用都在 | `[mr] 输出 … 上的窗口是 browser（app_id netsurf-gtk3）` 等，和 §3.1 相同的 12 行 |
+| **窗口所在位置左半是窗口画面，位置和投影一致** | `[mr] 左半：四个窗口的位置 = 按布局和录制第 1 帧的头部位姿算出的投影，窗口里是窗口的画面，窗口外圈是黑的  […4 个窗口；全部符合]` |
+| **窗口处右半 Alpha 255；窗口之外左半 0、右半 0** | `[mr] 右半：窗口所在的位置 Alpha 是 255；窗口之外 Alpha 是 0，左半也是 0  [窗口里 4010 / 4010 个点的 Alpha 是 255；窗口之外 48650 / 48650 个点的 Alpha 是 0，48650 / 48650 个点的左半是 0（网格 16 像素，离窗口边 6 像素以内不比）]` |
+| 这项检查能判错 | `[mr] 反向用例：布局里把浏览器右移 10 厘米（画面没动），Alpha 图的检查判失败`、`…布局里去掉文件管理器（画面里它还在），Alpha 图的检查判失败`、`…把截屏的两个半边对调，Alpha 图的检查判失败`、`…把截屏的两个半边对调，左半的投影检查判失败` |
+| 移动和缩放之后 Alpha 图跟着走 | `[mr-moved] 终端沿自己的方向右移了 20 厘米，文件管理器缩到 0.8 倍`、`[mr-moved] 左半：窗口在新布局的位置上`、`[mr-moved] 右半：Alpha 图跟着窗口走（新位置上是 255，窗口之外是 0）`、`[mr-moved] 反向用例：用移动之前的布局去对移动之后的截屏，Alpha 图的检查判失败（窗口原来的地方现在是透明的）` |
+| 路径 | `上屏方式是 window`；租约的那份里是 `上屏方式是 lease（DRM 租约）`、`合成器把头显连接器租给了 Monado` |
+
+容器里（`check-container-mr.log`）另外真的跑了一次不透明模式作反向用例，QEMU 里没有跑这一步：
+`[mr-opaque] 反向用例：psl-spaced 用不透明模式提交时，窗口之外的 Alpha 不是 0，Alpha 图的检查判失败`、
+`[mr-opaque] 这时整幅的 Alpha 都是 255（窗口之外的左半仍然是 0）：背景不透明`。
+
+这里验证的是合成器输出的链路帧。和相机画面混合之后是什么样，不在这里。
+
+### 3B.3 回放进行中的画面（`check-desktop-replay.log`，租约的那份里有同样的行）
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 停住不打乱回放 | `回放开始前告诉 psl-spaced 在第 95 帧和第 221 帧停住，两次都放行了`、`停住不打乱回放：录制的每一帧仍然只处理一次、不跳帧；停住期间帧号不动，psl-spaced 照常提交画面`，以及原有的 `同一段录制回放两次，窗口事件逐行相同`（带停住的这次和不停住的第一次比） |
+| 第 95 帧：手拖着终端的中途 | `[r2-hold-95] 截屏的时候回放停在第 95 帧`、`…按规则算到第 95 帧：右手正拖着窗口 terminal，窗口在拖动的中途  [拿着它的是 ('terminal', 'hand_right')；离拖动前 0.079 米，离拖动结束时 0.086 米]`、`…psl-spaced 的窗口表里每个窗口的位姿 = 按轨迹算到第 95 帧的位姿` |
+| **第 95 帧的画面** | `[r2-hold-95] 回放停在第 95 帧：窗口在两眼画面里的位置 = 用录制第 95 帧的头部位姿和按轨迹算到这一帧的窗口位姿算出的投影  [头部 0.000,1.620,0.600 偏航 0.0°，4 个窗口；全部符合]` |
+| 第 221 帧：手柄拖着文件管理器、头转到一半 | `[r2-hold-221] 按规则算到第 221 帧：右手柄正拖着窗口 files，窗口在拖动的中途  […离拖动前 0.163 米，离拖动结束时 0.176 米]`、`[r2-hold-221] 这一帧头正转到一半  [偏航：第 1 帧 0.0°，第 221 帧 -2.9°，最后一帧 -6.0°]` |
+| **第 221 帧的画面** | `[r2-hold-221] 回放停在第 221 帧：窗口在两眼画面里的位置 = 用录制第 221 帧的头部位姿和按轨迹算到这一帧的窗口位姿算出的投影  [头部 0.000,1.620,0.600 偏航 -2.9°，4 个窗口；全部符合]` |
+| 这项检查能判错 | 两帧各有 `反向用例：把 … 当成还在拖动之前的位置，投影检查判失败`、`反向用例：把 … 当成已经在拖动结束时的位置，投影检查判失败`；第 221 帧另有 `反向用例：换成录制第 1 帧的头部位姿（头还没转），投影检查判失败`、`反向用例：换成录制最后一帧的头部位姿（头已经转完），投影检查判失败` |
+
+### 3B.4 设置（`check-desktop-replay.log`）
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 能改、能拒绝 | `设置：psl-desktopctl settings 把新窗口的距离改成 0.9 米、宽度改成 0.4 米，往启动器的列表里加了一项 note`、`反向用例：距离设成 99 米、设一个没有的键，都被拒绝` |
+| **改了之后起作用** | `设置：加进列表的 note 能启动，新窗口 note-2 进了布局`、`设置起作用：新窗口出现在头的正前方 0.9 米（不是默认的 1.2 米），宽 0.4 米（不是列表里写的 0.5 米）  [pos=0.094,1.520,-0.295 宽 0.400 m 640x400，预期位置 0.094,1.520,-0.295]`、`反向用例：它不在默认距离 1.2 米的位置上` |
+| 菜单 | `设置的菜单：psl-desktopctl settings menu 打开了菜单窗口（app_id psl-settings）`、`设置的菜单：按数字键 1，距离换到下一档（0.90 → 1.20），另一项没有动`、`[extras] 设置的菜单按 q 之后关掉了`。QEMU 里菜单是用虚拟键盘的 Super+逗号打开的，数字键和 q 也是从那里按的 |
+| **持久化** | `设置写在用户的配置目录里：settings 里是这两个键，launcher.conf 里有加的那一项`、`重启会话后设置还在：列出来的和重启前逐字相同` |
+
+### 3B.5 通知（`check-desktop-replay.log`）
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| 平时没有面板 | `通知：没有通知的时候，空间里没有通知的面板` |
+| 通知到了守护进程 | `通知：notify-send 发的一条通知到了通知守护进程（mako 报告现在有 1 条，标题和正文相同）` |
+| **面板出现在空间里** | `[extras] 通知的面板在显示：窗口 notifications 对应画通知的那个虚拟显示器，跟着头走（anchor=head）  [输出 HEADLESS-…，pos=0.380,0.330,-1.000 宽 0.360 m 480x160]`、`[extras] 画通知的显示器上是 mako 画的一条通知：配置里的底色上有白色的字` |
+| **画面** | `[extras] 通知的面板、设置里加的应用的窗口和原有的窗口，都在两眼画面里按布局算出的位置上  [头部 0.000,1.620,0.600 偏航 -6.0°，7 个窗口；全部符合]` |
+| 这项检查能判错 | `[extras] 反向用例：把通知的面板当成偏左 10 厘米，投影检查判失败`、`[extras] 反向用例：把面板的位姿当成房间系里的（不是相对头的），投影检查判失败` |
+| 通知没了面板收起 | `通知：关掉这条通知（makoctl dismiss）之后，面板不再显示`、`通知的面板的位置记在布局文件里` |
+
+### 3B.6 `psl-spaced` 出错退出之后（`check-desktop-replay.log`，租约的那份里有同样的行）
+
+在 DPU 的那个会话里杀掉 `psl-spaced`（`SIGKILL`）。
+
+| 验证了什么 | 日志里的行 |
+|---|---|
+| systemd 把它重新拉起，一次 | `psl-spaced 被杀掉（SIGKILL）之后又起来了，是一个新的进程`、`它是 systemd 按 Restart=on-failure 重新拉起的，只拉了一次  [psl-desktop.service 的重启次数 0 → 1]` |
+| 应用和 Monado 不受影响 | `三个应用没有跟着重启（进程号不变）`、`Monado 没有重启` |
+| **窗口接回来了** | `[dpu-recovered] 重新起来的 psl-spaced 把三个窗口接回了原来的虚拟显示器，位姿和之前一样`、`[dpu-recovered] psl-spaced 重新起来之后，三个窗口又在链路帧里按布局算出的位置上`、`[dpu-recovered] 反向用例：布局里把终端右移 10 厘米，投影检查判失败` |
+
+### 3B.7 速度（只是记录，不是结论）
+
+各 QEMU 场景整步的用时（含启动和按条件等待）：desktop-window 565 秒，desktop-lease 456 秒，desktop-replay 1125 秒，desktop-replay-lease 1044 秒，desktop-mr 251 秒，desktop-mr-lease 291 秒。前五个是同一轮里的数字，当时机器上别的会话也在跑 QEMU；最后一个是机器空闲时单独跑的。每帧的耗时这一阶段没有单独量。
+
+### 3B.8 过程中修掉的问题
+
+新加的四个 QEMU 场景和容器场景第一次跑就通过了，没有为了通过改过判据。过程中改掉的问题只有一个是测试报出来的：
+
+| 问题 | 怎么发现的 | 怎么改的 |
+|---|---|---|
+| `psl-spaced` 出错重启时三个应用也跟着重启 | 租约场景最后的观察步骤（§3B.1）：不放宽等待时新开窗口，`psl-spaced` 退出重启，三个应用的进程号全变了。应用单元对 `psl-desktop.service` 写的是 `Requires=`，systemd 重启后者时把前者也重启了。这和单元文件里写的本意（窗口接着用）相反，第一、二阶段没有测到 | `psl-desktop-apps.service` 改成 `Wants=`，并加了 §3B.6 的检查（杀掉 `psl-spaced`，应用的进程号不变）。那一次观察的判定日志另存为 `check-desktop-replay-lease.requires-run.log` |
+
+另外两处是写代码时看出来改的，没有等测试报，也没有专门的检查项：
+
+| 改动 | 原因 |
+|---|---|
+| `detach` 之后窗口要等抓到新的一帧才再显示 | 通知的面板每次都是 `attach`、`detach`。不改的话第二条通知刚出现的一瞬间显示的是上一条的画面 |
+| 通知的钩子不把“`attach` 等不到回答”当成失败 | 第一次显示通知时 `psl-spaced` 要建交换链，运行时正忙时回答会晚。钩子要是这时退出，面板就没有人收起了 |
+
 ## 4. 已知限制
 
 | 限制 | 说明 |
@@ -281,18 +474,21 @@ QEMU 里 `psl-spaced` 一轮提交约 1.2 万帧，Monado 只合成了 40 多帧
 | 一个虚拟输出上的窗口由 sway 平铺 | 应用自己再开的顶层窗口（对话框、第二个窗口）和主窗口挤在同一个输出上。第二阶段的“共用显示器”用的就是这个行为，没有做浮动窗口和窗口装饰 |
 | 注视和射线只能抓窗口、按虚拟键盘 | 落点没有画出来，也没有转成窗口里的指针事件。点网页上的链接、选文件还得用鼠标 |
 | 手拖动窗口是平移，不转 | 手的朝向没有用。手柄拖动时窗口跟着手柄转 |
-| 回放进行中的画面没有检查 | Monado 的合成器不是帧时钟的拥有者，它出一帧时录制走到哪里不确定。截屏只在头不动的时候做（docs/02 §7.2） |
-| 启动器和虚拟键盘在 DRM 租约路径上没有试 | 新窗口和第一次显示的键盘面板要在运行中创建交换链。第一阶段在 QEMU 的租约路径上看到过这时 Monado 崩溃（§6.1）。回放场景只走窗口上屏 |
+| 回放进行中的画面只查了两帧 | Monado 的合成器不是帧时钟的拥有者，它出一帧时录制走到哪里不确定。要查中途的一帧，得让回放停在那一帧上（docs/04 第 3 节）。停住期间合成器重复画同一帧，所以这仍然不是运动中的画面 |
+| MR 桌面里的窗口只有不透明一种 | 背景全透明，窗口是不透明的矩形。没有半透明的窗口、圆角、阴影。没有在 DPU 加 MR（带 DFS）的配置下跑过 |
+| 通知的面板 | 整个 480×160 的虚拟显示器都显示出来，通知的框下面空着的部分是黑的。通知上的按钮点不了。面板最多晚 1 秒收起。办法绑在 mako 上（docs/04 第 4 节） |
+| 设置只有三项 | 新窗口的距离、宽度、启动器的列表。菜单只能在几个固定的档位之间换（docs/04 第 5 节） |
 | 启动器开的窗口重启后不自动重开 | 布局里留着位置，再启动同名的窗口时回到原位 |
 | 虚拟键盘只有 40 个键 | 小写字母、数字、减号、空格、退格、回车。没有大写、符号、修饰键、输入法 |
 | DPU 模式下输出的是普通图像 | 用的是 `compositor/` 的 `hmd-dpu` 配置。Vivian 要的 DFS 布局和帧内元数据是 `hmd-dpu-dfs`（实验格式），桌面没有在那个配置下跑过 |
 | `psl-spaced` 占着 Monado 的主会话 | 它运行时别的 OpenXR 应用进不来。要共存得改用 `XR_EXTX_overlay` |
 | 指针不认识空间 | 鼠标在 sway 的输出布局里移动，和窗口在空间里的位置无关 |
 | 窗口内容多一次 CPU 拷贝 | 抓屏用共享内存。有 GPU 之后应当换成 dmabuf |
-| 交换链的上限尺寸 | 每个窗口的交换链在会话开始时按 2048×1536 建好，窗口内容显示在它的一个子矩形里。像素尺寸超过这个上限，或者运行中新加一个布局里没有的窗口，才会在运行中新建交换链。在 QEMU 的 DRM 租约路径上，运行中新建交换链会让 Monado 崩溃（§6.1） |
+| 交换链预先按上限尺寸建好 | 每个窗口的交换链在会话开始时按 2048×1536 建好（比窗口实际的像素尺寸大，多占内存），窗口内容显示在它的一个子矩形里。像素尺寸超过这个上限，或者运行中新加一个布局里没有的窗口，才会在运行中新建交换链 |
+| 慢的渲染路径上运行中开新窗口可能失败 | 运行中新建交换链在 Monado 默认的 10 秒等待里完不成时（软件渲染的租约路径、MR），`psl-spaced` 会退出，由 systemd 重新拉起，要开的那个窗口开不成。测试环境给 `monado-service` 设了 `PSL_VK_CMD_WAIT_ATTEMPTS` 避开。`psl-spaced` 没有做“失败后在进程里重试”（docs/04 第 1 节） |
 | 恢复的只是布局 | 会话重启后应用是重新启动的。打开的页面、目录、终端里的内容不恢复 |
 | 浏览器是 NetSurf | 它是独立的浏览器，但排版引擎不是主流的那几个，JavaScript 支持有限。它不能代表现代网页的兼容性 |
-| 软件渲染的速度 | QEMU 里 Monado 合成一帧要十几秒（窗口上屏）到几十秒（DRM 租约）。这里只验证了画面正确，没有任何时序结论 |
+| 软件渲染的速度 | QEMU 里 Monado 合成一帧要十几秒（窗口上屏）到几十秒（DRM 租约），MR 的双倍宽帧要一分钟以上。这里只验证了画面正确，没有任何时序结论 |
 
 ## 5. 没有验证的和没有做的
 
@@ -309,8 +505,17 @@ QEMU 里 `psl-spaced` 一轮提交约 1.2 万帧，Monado 只合成了 40 多帧
 | Super+K（虚拟键盘）、`psl-desktopctl close` 单独使用 | 绑定写了。`close` 只经启动器菜单关自己那一次间接跑到 |
 | Super+PageUp / PageDown、Super+方括号、Super+F、Super+Shift+Tab | 绑定写了，测试只按了方向键左右和上、等号、减号、P、Tab、空格 |
 | 鼠标滚轮缩放（Super+滚轮）、鼠标指针在窗口之间移动、点击 | 绑定写了。测试里没有鼠标设备 |
-| `psl-spaced` 在 Monado 中途退出后自己重连 | 单元写了 `Restart=on-failure`。没有专门的检查项 |
-| 回放场景走 DRM 租约 | 没有跑。`desktop-replay` 只走窗口上屏；租约路径由第一阶段的 `desktop-lease` 覆盖 |
+| Monado 中途退出之后 | `psl-spaced` 会跟着退出，由 systemd 重新拉起，再连上新的 Monado。`psl-spaced` 自己出错退出的情形第三阶段有了检查项（§3B.6）；Monado 退出的情形没有测 |
+| 默认的 10 秒等待下运行中创建交换链 | 只有观察，没有检查项：它成不成取决于时机（§3B.1）。失败之后“`psl-spaced` 退出、被重新拉起、接回窗口”这一段有检查项（§3B.6，用杀进程代替失败）。真的失败一次之后再接着开窗口、连续失败时 systemd 的重启次数限制，都没有测 |
+| `psl-spaced` 在别的时刻出错退出 | 只在窗口静止、回放没有开始的时候杀过一次。正拖着窗口、回放进行中、通知显示着的时候没有试 |
+| MR 桌面里的回放、启动器、通知、设置 | 没有跑。MR 的两个场景只有默认的三个窗口加键盘面板，头停在录制的第 1 帧，操作只有用命令移动和缩放 |
+| MR 桌面里窗口盖着窗口的地方 | 默认布局里窗口互不遮挡。检查器把“在任何一个窗口里”都算成 Alpha 255，没有专门摆一个互相遮挡的布局 |
+| DPU 加 MR（`hmd-dpu-mr`） | 没有跑。那个配置带 DFS 压缩，检查器没有按分区换算窗口的位置 |
+| 通知：多条同时来、通知过期（不是手动关掉）、守护进程中途退出 | 钩子里有处理，测试只发了一条、用 `makoctl dismiss` 关掉 |
+| 通知的面板在头转动过程中的画面、把面板改成固定在房间里 | 只在一个头部位姿下看过画面。`anchor notifications room` 能用（和别的窗口同一条命令），没有测 |
+| 设置：重新开机之后还在 | 只验证到重启图形会话。QEMU 的测试盘是只读快照 |
+| 设置的菜单里的第 2 项（宽度）、`settings reset`、`settings launcher remove` 在会话里使用 | 读写规则在包的 `check()` 里测了（39 项）。会话里只用了 `set`、`launcher add` 和菜单的第 1 项 |
+| `simclock hold` 在别的帧上、连续停很多次 | 测试停了两帧（95、221） |
 | 按实时推进的录制 | 没有做。`psl-spaced` 只接按帧推进的帧时钟，后端不是按帧推进就拒绝 |
 | 真实 GPU、真机 | 没有 |
 
@@ -320,8 +525,9 @@ QEMU 里 `psl-spaced` 一轮提交约 1.2 万帧，Monado 只合成了 40 多帧
 |---|---|
 | 蓝牙外设（键盘、鼠标、手柄配对） | 没有硬件。QEMU 里没有蓝牙控制器的模型，真机的蓝牙芯片也还没有驱动。做一个假的配对界面没有意义 |
 | Android 兼容层里的应用 | 阶段 A3 的 Android 容器没有图形栈：里面的应用出不了画面，没有东西可以放进空间。要等容器那边有了图形输出（比如把 SurfaceFlinger 的输出接到一个 Wayland 窗口）才能接 |
-| 设置 | 没有做界面。现在能改的东西都在文本文件里：`/etc/psl/desktop/apps.conf`、`launcher.conf`、`default-layout`、`~/.local/state/psl-desktop/layout` |
-| 通知 | 没有做。没有装通知守护进程，应用发的桌面通知没有地方显示 |
+| 设置里的其它项 | 第三阶段只做了三项（新窗口的距离和宽度、启动器的列表）。默认布局、开机启动哪些应用、虚拟键盘、通知的位置和停留时间不在设置里，还是改文本文件：`/etc/psl/desktop/apps.conf`、`default-layout`、`~/.local/state/psl-desktop/layout` |
+| 通知的交互、通知历史、勿扰 | 第三阶段只做到“通知出现在空间里、没了收起”。点通知上的按钮要先有窗口里的指针（下一行） |
+| 半透明的窗口、窗口装饰 | MR 桌面里窗口是不透明的矩形 |
 | 窗口里的指针 | 注视或射线的落点没有转成指针事件（§4） |
 | 双手缩放 | 没有做。缩放用键盘或命令 |
 | 和别的 OpenXR 应用共存 | `psl-spaced` 占着 Monado 的主会话。要共存得改用 `XR_EXTX_overlay` |
@@ -330,6 +536,22 @@ QEMU 里 `psl-spaced` 一轮提交约 1.2 万帧，Monado 只合成了 40 多帧
 ## 6. 需要其他目录配合的事（本目录没有改它们）
 
 ### 6.1 compositor（`monado-pico`）
+
+**第三阶段的状态：下面这个问题 `compositor/` 已经查清并修了**（`compositor/README.md` §3.10，`monado-pico 25.1.0-11` 起）：超时之后 Monado 不再崩溃，
+另有 `PSL_VK_CMD_WAIT_ATTEMPTS=<秒>` 放宽等待。这里用 `25.1.0-12` 在租约路径上把回放场景跑通了（§3B）。原来的记录留在下面备查。
+
+还需要 `compositor/` 知道或者决定的事：
+
+1. **默认的 10 秒在慢的渲染路径上仍然不够。** 测试环境靠设 `PSL_VK_CMD_WAIT_ATTEMPTS` 过去。设备的默认配置里要不要带这个变量、带多大，
+   是 `compositor/` 的单元和配置的事。有 GPU 之后一帧只要几毫秒，大概不需要；软件渲染的虚拟设备（SDK 里的）需要。这里没有改任何别的目录的配置。
+2. **MR 的载体是实验格式。** 桌面这边只依赖三件事：运行时把 `ALPHA_BLEND` 报在第一位；不带 `BLEND_TEXTURE_SOURCE_ALPHA` 的四边形图层
+   Alpha 当 1；没有图层的地方 Alpha 是 0。第一、三条写在 `compositor/docs/08-mr-alpha.md` 里。第二条那份文档只对投影图层写明了，
+   对四边形图层是从 Monado 的源码里看到的（不带这个标志时合并图层用不含 Alpha 的图像视图），并由这里的 MR 场景实测到。
+   载体怎么摆（双倍宽还是别的）换了也不影响 `psl-spaced`，只影响这里的检查器（它按“右半是 Alpha 图”读截屏）。
+3. **`hmd-dpu-mr` 下桌面没有跑。** 要查窗口位置，检查器得知道 DFS 的分区。`compositor/tests/in-container/dfs_checks.py` 里有这套换算，
+   这里没有拿来用。
+
+下面是第一阶段的原始记录。
 
 **DRM 租约路径上，运行中创建交换链会让 Monado 段错误。** 现象（`tests/run-qemu.sh desktop-lease`，`psl-desktop` 改成预先建交换链之前，
 跑了 4 次，4 次都在启动后 66 到 105 秒崩溃；下面是其中一次的日志）：
@@ -350,7 +572,8 @@ Monado 的 `do_post_create_vulkan_setup` 等 10 秒就超时，之后在出错�
 1. 交换链创建失败之后的崩溃。这是出错路径的问题，和快慢无关。没有拿到调用栈（客体里没有调试器和 core 文件）。
 2. 10 秒的等待在这条路径上不够。窗口上屏路径没有遇到。
 
-本目录的规避办法是 `psl-spaced` 在会话一开始、还没有图层的时候把所有窗口的交换链建好，之后不再新建（§4）。这只是避开了触发条件。
+本目录当时的规避办法是 `psl-spaced` 在会话一开始、还没有图层的时候把所有窗口的交换链建好，之后不再新建（§4）。这只是避开了触发条件。
+这个做法第三阶段保留了，理由见 docs/04 第 1 节。
 
 ### 6.2 simulator（M4）
 
@@ -364,11 +587,14 @@ Monado 的 `do_post_create_vulkan_setup` 等 10 秒就超时，之后在出错�
    如果录制要跨机器比对摘要，要知道这件事。
 3. **合成器不是帧时钟的拥有者。** 约定里写“合成器每出一帧，模拟时间前进一个帧间隔”，`backend-replay.md` 第 7 节已经指出了这个问题。
    现在是应用（`psl-spaced`）发 `step`。后果是回放进行中合成器画面里的头部位姿和应用用的那一帧可以不同，所以桌面的截屏检查只在头不动时做。
+   第三阶段照房间应用 `--hold-frames` 的办法，在 `psl-spaced` 里做了等价的停住（`simclock hold`），查了中途的两帧。
+   两边现在各有一份“停在指定帧”的实现，接口不同（一个是命令行参数加放行文件，一个是控制命令）。要不要统一成帧时钟自己的功能
+   （比如帧时钟端口上加一条“到第 N 帧不再接受 step”）由 `simulator/` 决定，这里没有提需求。
 4. **驱动的瞄准位姿等于握持位姿。** 手柄射线的方向因此就是握持位姿的 −Z。真机上两者有固定的偏移，到时候射线的落点会变。
 
 ### 6.3 stageA / devtools
 
-暂时不需要。等空间桌面要进设备镜像时，要把 `rootfs/packages.lock` 里的 55 个包和 `psl-desktop` 包并进阶段 A 的包集合，
+暂时不需要。等空间桌面要进设备镜像时，要把 `rootfs/packages.lock` 里的 56 个包（第三阶段多了 mako）和 `psl-desktop` 包并进阶段 A 的包集合，
 并在 SDK 的虚拟设备里带上。这一步会改冻结的输入，现在没有提。`psl-desktop-tests` 只是验证用的，不进设备镜像。
 
 ## 7. 对共同约定的问题

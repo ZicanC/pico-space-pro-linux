@@ -5,6 +5,8 @@
 # run-container.sh replay：回放场景（container-replay.sh）：头部位姿、注视、手、手柄来自一段录制，按帧推进；
 #   还有启动器、虚拟键盘、多个窗口共用一个显示器。产物 out/results/container-replay/，日志 logs/container-replay.log、
 #   logs/check-container-replay.log。先跑 tests/make-recordings.sh。
+# run-container.sh mr：MR 桌面（container-replay.sh 的 SCENARIO=mr）：链路帧是双倍宽的 7104x3840，psl-spaced 用 Alpha 混合模式，
+#   背景透明。产物 out/results/container-mr/，日志 logs/container-mr.log、logs/check-container-mr.log。
 source "$(dirname "$0")/../env.sh"
 MODE=${1:-session}
 docker image inspect psl-sdk:latest >/dev/null 2>&1 || die "没有 psl-sdk:latest"
@@ -18,7 +20,13 @@ case "$MODE" in
     [ -f "$OUT_DIR/repo/psl-desktop-tests.current" ] || die "先构建包：pkgs/build-pkgs.sh"
     ls "$PSL_WORK"/devtools/out/repo/psl/psl-copro-sim-*.pkg.tar.zst >/dev/null 2>&1 || die "缺少 devtools 的 psl-copro-sim 包"
     EXTRA=(-e SESSION=container-replay.sh -v "$PSL_WORK/devtools/out/repo/psl:/repo-sim:ro" -v "$OUT_DIR/recordings:/rec:ro") ;;
-  *) die "用法: run-container.sh [session|replay]" ;;
+  mr)
+    NAME=container-mr
+    [ -f "$OUT_DIR/recordings/desk-drag/replay.bin" ] || die "先生成录制：tests/make-recordings.sh"
+    [ -f "$OUT_DIR/repo/psl-desktop-tests.current" ] || die "先构建包：pkgs/build-pkgs.sh"
+    ls "$PSL_WORK"/devtools/out/repo/psl/psl-copro-sim-*.pkg.tar.zst >/dev/null 2>&1 || die "缺少 devtools 的 psl-copro-sim 包"
+    EXTRA=(-e SESSION=container-replay.sh -e SCENARIO=mr -v "$PSL_WORK/devtools/out/repo/psl:/repo-sim:ro" -v "$OUT_DIR/recordings:/rec:ro") ;;
+  *) die "用法: run-container.sh [session|replay|mr]" ;;
 esac
 RES="$OUT_DIR/results/$NAME"; rm -rf "$RES"; mkdir -p "$RES"
 wait_load

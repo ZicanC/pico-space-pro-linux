@@ -157,14 +157,15 @@ class Recording:
 def event_pose(win):
     return {"anchor": win.anchor, "p": list(win.pos), "q": list(win.ori), "width": win.width}
 
-def simulate(rec, wins, stats=None):
+def simulate(rec, wins, stats=None, stop=None):
     """在录制 rec（Recording）上跑交互规则。wins 是回放开始前的窗口表（按 psl-spaced 的窗口表顺序），会被改成回放结束时的样子。
-    返回预期事件的列表，字段和 psl-spaced 写的 events 流相同。"""
+    返回预期事件的列表，字段和 psl-spaced 写的 events 流相同。
+    stop：只算到第 stop 帧（含）为止，wins 是那一帧处理完之后的样子（回放停在那一帧时用）。"""
     planes = rec.planes
     eff = {e: {"closed": False, "held": None} for e in EFFECTORS}
     hover = None
     events = []
-    for frame in range(1, rec.frames + 1):
+    for frame in range(1, (stop if stop is not None else rec.frames) + 1):
         i = frame - 1
         t = i * rec.interval
         def emit(kind, obj, **more):

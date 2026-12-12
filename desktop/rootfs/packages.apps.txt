@@ -1,4 +1,4 @@
-# 空间桌面的三个应用（要进测试 rootfs 的部分；依赖闭包和精确版本在 packages.lock）。
+# 空间桌面的三个应用和通知守护进程（要进测试 rootfs 的部分；依赖闭包和精确版本在 packages.lock）。
 # 解析时以 stageA 的锁定数据库为准，compositor 的测试 rootfs 里已有的包不重复列出。
 # 选型理由见 docs/01-design.md §4。
 
@@ -7,6 +7,10 @@ netsurf
 # 文件管理器：Thunar（GTK3，原生 Wayland）
 thunar
 # 终端：foot 已经在 stageA rootfs 里
+# 通知守护进程：mako（原生 Wayland，用 layer-shell 把通知画在指定的输出上；依赖都已经在上面两个应用的闭包里）
+mako
+# notify-send（应用发通知用的命令行；库本身已经是 Thunar 的依赖，这里列出来是为了它不随 Thunar 的依赖变化而消失）
+libnotify
 
 # —— 刻意不装 ——
 # xorg-xwayland：三个应用都是原生 Wayland

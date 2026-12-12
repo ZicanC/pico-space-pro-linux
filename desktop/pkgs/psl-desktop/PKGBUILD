@@ -3,11 +3,13 @@
 #   /usr/bin/psl-spacectl      给 psl-spaced 发一条命令
 #   /usr/bin/psl-desktopctl    面向用户的入口：认识“当前窗口”，改像素尺寸时同时改虚拟输出；启动器；虚拟键盘
 #   /etc/psl/desktop/launcher.conf   启动器列出的应用
+#   /usr/lib/psl-desktop/settings.sh、psl-settings-menu   设置（用户配置目录里的 psl-desktop/settings）
+#   /usr/lib/psl-desktop/psl-notify-hook   有通知时把画通知的虚拟显示器交给 psl-spaced 显示（通知守护进程是 mako，可选依赖）
 #   psl-desktop.target         图形会话里的空间桌面（psl-spaced + 三个应用）；默认不启用
 # 构建：desktop/pkgs/build-pkgs.sh
 pkgname=psl-desktop
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc='PICO Space Linux spatial desktop: Wayland windows as OpenXR quad layers'
 arch=('aarch64')
 license=('BSL-1.0')
@@ -15,7 +17,9 @@ depends=('psl-compositor' 'sway' 'wayland' 'openxr' 'vulkan-icd-loader' 'bash' '
 makedepends=('wayland-protocols' 'vulkan-headers')
 optdepends=('foot: 默认的终端'
             'netsurf: 默认的浏览器'
-            'thunar: 默认的文件管理器')
+            'thunar: 默认的文件管理器'
+            'mako: 通知显示在空间里'
+            'libnotify: notify-send')
 backup=('etc/psl/desktop/apps.conf' 'etc/psl/desktop/launcher.conf' 'etc/psl/desktop/default-layout')
 source=()
 
@@ -27,6 +31,7 @@ build() {
 
 check() {
   bash "$startdir/check-layout.sh" "$srcdir/build" "$startdir/default-layout"
+  bash "$startdir/check-settings.sh" "$startdir"
 }
 
 package() {
@@ -35,6 +40,9 @@ package() {
   install -Dm755 psl-desktopctl "$pkgdir/usr/bin/psl-desktopctl"
   install -Dm755 psl-desktop-session "$pkgdir/usr/lib/psl-desktop/psl-desktop-session"
   install -Dm755 psl-launcher-menu "$pkgdir/usr/lib/psl-desktop/psl-launcher-menu"
+  install -Dm755 psl-settings-menu "$pkgdir/usr/lib/psl-desktop/psl-settings-menu"
+  install -Dm755 psl-notify-hook "$pkgdir/usr/lib/psl-desktop/psl-notify-hook"
+  install -Dm644 settings.sh "$pkgdir/usr/lib/psl-desktop/settings.sh"
   install -Dm644 launcher.conf "$pkgdir/etc/psl/desktop/launcher.conf"
   install -Dm644 apps.conf "$pkgdir/etc/psl/desktop/apps.conf"
   install -Dm644 default-layout "$pkgdir/etc/psl/desktop/default-layout"

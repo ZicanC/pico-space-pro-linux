@@ -16,7 +16,7 @@ done < /lock
 P=(pacman --config /tmp/p.conf --dbpath /usr/lib/psl/pacman --noconfirm)
 "${P[@]}" -U --needed "${files[@]}" > /res/pacman.log 2>&1 || { tail -n 30 /res/pacman.log; exit 1; }
 "${P[@]}" -U "/repo-comp/$(cat /repo-comp/monado-pico.current)" "/repo/$(cat /repo/psl-desktop.current)" >> /res/pacman.log 2>&1 || { tail -n 30 /res/pacman.log; exit 1; }
-"${P[@]}" -Q monado-pico psl-desktop netsurf thunar foot sway > /res/versions.txt
+"${P[@]}" -Q monado-pico psl-desktop netsurf thunar foot sway mako libnotify > /res/versions.txt
 if [ -d /repo-sim ]; then   # 回放场景：copro-sim 的垫片（devtools 的包，只读）和能回放录制的 copro-sim
   "${P[@]}" -U "$(ls /repo-sim/psl-copro-sim-*.pkg.tar.zst | sort | tail -n1)" "/repo/$(cat /repo/psl-desktop-tests.current)" >> /res/pacman.log 2>&1 || { tail -n 30 /res/pacman.log; exit 1; }
   "${P[@]}" -Q psl-copro-sim psl-desktop-tests >> /res/versions.txt

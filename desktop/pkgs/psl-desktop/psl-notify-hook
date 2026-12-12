@@ -1,0 +1,27 @@
+#!/bin/bash
+# 通知守护进程（mako）每收到一条通知运行一次（配置里的 on-notify）。
+# 通知画在一个专门的虚拟显示器上（psl-desktop-session 建的）。这里把那个显示器作为窗口 notifications 交给 psl-spaced
+# 显示，然后守着：通知都没了（过期或者被关掉）就收起来。同一时间只有一个在守，后来的通知由它一并管。
+RT=${XDG_RUNTIME_DIR:?没有 XDG_RUNTIME_DIR}
+DIR=$RT/psl-desktop
+out=$(cat "$DIR/notify-output" 2>/dev/null) || exit 0
+[ -n "$out" ] || exit 0
+exec 9>"$DIR/notify.lock"
+flock -n 9 || exit 0
+# 现在还显示着几条通知。问不到（守护进程不在了）时输出为空
+count() {
+  busctl --user call org.freedesktop.Notifications /fr/emersion/Mako fr.emersion.Mako ListNotifications 2>/dev/null | awk '{print $2}'
+}
+while :; do
+  # 第一次显示时 psl-spaced 要给它建交换链，运行时正忙的话回答会很慢：命令等不到回答不算失败，psl-spaced 不在了才退出
+  psl-spacectl attach notifications "$out" >/dev/null 2>&1 || psl-spacectl status >/dev/null 2>&1 || exit 0
+  while :; do
+    sleep 1
+    n=$(count)
+    case "$n" in ""|0) break ;; esac
+  done
+  psl-spacectl detach notifications >/dev/null 2>&1
+  # 收起来的那一刻又来了一条：它的钩子没有拿到锁已经退出了，由这里接着管
+  n=$(count)
+  case "$n" in ""|0) exit 0 ;; esac
+done

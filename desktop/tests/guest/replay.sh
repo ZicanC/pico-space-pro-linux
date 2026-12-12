@@ -1,13 +1,15 @@
 #!/bin/bash
-# 客体里（root，由 run.sh 转过来）：回放场景 desktop-replay。
+# 客体里（root，由 run.sh 转过来）：回放场景 desktop-replay（窗口上屏）和 desktop-replay-lease（DRM 租约，步骤相同）；
+# MR 桌面 desktop-mr、desktop-mr-lease（见 mr_steps）。
 # 头部位姿、注视、手、手柄来自一段录制（宿主用 simulator 的 psl-sim 生成，经 9p 共享目录的 rec/ 进来）：
 # 能回放录制的 copro-sim（psl-desktop-tests 包）代替 psl-copro-sim.service，pico_swan 驱动按帧推进，
 # psl-spaced 每出一帧发一次 step。步骤和 tests/in-container/container-replay.sh 相同，结果文件的名字也相同：
 #   r1   回放 desk-drag，前后各截一次屏；启动器（菜单用 QEMU 的虚拟键盘按键）；多个窗口共用一个显示器；
-#        虚拟键盘用命令按键
-#   r1b  重启会话，看布局恢复
-#   r2   同一段录制再回放一次          rc  回放改动过的轨迹
-#   dpu  链路模式换成 DPU（compositor.conf 的 PROFILE=hmd-dpu），同一份布局
+#        虚拟键盘用命令按键；设置（菜单用 QEMU 的虚拟键盘按键）；通知
+#   r1b  重启会话，看布局和设置恢复
+#   r2   同一段录制再回放一次，中途停在第 95 帧和第 221 帧各截一次屏          rc  回放改动过的轨迹
+#   dpu  链路模式换成 DPU（compositor.conf 的 PROFILE=hmd-dpu），同一份布局；然后杀掉 psl-spaced，看它被重新拉起之后
+#        窗口是不是接回来了、三个应用是不是没有跟着重启
 # 判定在宿主侧：checks.py 的 desktop-replay 场景。
 set -u
 SC=${1:-}
@@ -16,6 +18,10 @@ LAYOUT=/home/psl/.local/state/psl-desktop/layout; FRAMES=/tmp/psl-desktop-frames
 EVENTS=$RT/psl-desktop/events.jsonl; REC=/tmp/rec
 TIMEOUTS=0; KEYSEQ=0
 READY_WAIT_S=$(sed -n 's/.*\bpsl\.deskwait=\([0-9]*\).*/\1/p' /proc/cmdline); READY_WAIT_S=${READY_WAIT_S:-2400}
+# 慢的路径：DRM 租约（每帧多一次整帧读回）和 MR（链路帧双倍宽）。软件渲染下 Monado 一帧要几十秒到一分多钟，
+# 运行中创建交换链时 Monado 默认只等 10 秒：给 monado-service 放宽（compositor/README.md §3.10）。等合成器出帧的上限也放长
+SLOW=0; MARK_WAIT=900
+case "$SC" in *-lease|desktop-mr*) SLOW=1; MARK_WAIT=2400 ;; esac
 mkdir -p "$RES"
 say() { echo "PSL-COMPTEST $*"; }
 uenv() { setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/home/psl USER=psl XDG_RUNTIME_DIR=$RT DBUS_SESSION_BUS_ADDRESS=unix:path=$RT/bus "$@"; }
@@ -53,6 +59,7 @@ PICO_SWAN_LOG=info
 PSL_FRAME_MARK=1
 PSL_FRAME_MARK_ORIGIN=bl
 E
+  [ "$SLOW" = 0 ] || echo "PSL_VK_CMD_WAIT_ATTEMPTS=1800" >> /run/psl-comptest-env/monado-sim.env
 }
 MONADO_SINCE=$(date '+%Y-%m-%d %H:%M:%S')
 last_mark() { journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$MONADO_SINCE" | sed -n 's/.*PSL frame mark: frame \([0-9]*\) .*/\1/p' | tail -n1; }
@@ -94,7 +101,7 @@ shot() {
     cp "/tmp/ref-$id.ppm" "$RES/$name-ref-$id.ppm" 2>>"$RES/grim.err"; rm -f "/tmp/ref-$id.ppm"
   done
   f0=$(frames); wait_until 600 "frames-$name" frames_advanced $(( ${f0:-0} + 2 ))
-  m0=$(last_mark); wait_until 900 "marks-$name" mark_reached $(( ${m0:-0} + 3 ))
+  m0=$(last_mark); wait_until "$MARK_WAIT" "marks-$name" mark_reached $(( ${m0:-0} + 3 ))
   rm -f "$RES/ack-$name"
   mb=$(mono); say "shot $name"; wait_until 300 "ack-$name" test -e "$RES/ack-$name"; ma=$(mono)
   printf 'mono_before=%s\nmono_after=%s\nhow=qemu\n' "$mb" "$ma" > "$RES/$name.meta"
@@ -104,6 +111,8 @@ key() { KEYSEQ=$((KEYSEQ+1)); rm -f "$RES/ack-key-$KEYSEQ"; say "key $KEYSEQ $*"
 no_proc() { ! pgrep -x "$1"; }
 apps_started() { [ "$(uctl is-active psl-desktop-apps.service)" = active ]; }
 replay_ended() { ctl simclock status | grep -q ' ended=1 '; }
+held_at() { ctl simclock status | grep -q " held=$1 "; }
+setting_is() { [ "$(dctl settings get "$1")" = "$2" ]; }
 keys_done() { ctl simclock status | grep -q ' keys_waiting=0 '; }
 typed_lines() { [ "$(wc -l < /tmp/typed.txt)" = "$1" ]; }
 # start_session <录制名> <标签>：（重新）起回放用的 copro-sim 和图形会话，等三个窗口就绪
@@ -123,16 +132,23 @@ start_session() {
   cat $RT/psl-compositor/monado.env /run/psl-comptest-env/monado-sim.env > "$RES/monado-env-$2.txt" 2>/dev/null
 }
 old_gone() { local p; for p in $OLD_PIDS; do kill -0 "$p" 2>/dev/null && return 1; done; return 0; }
-# replay <录制名> <标签> <截屏 1/0>：会话已经就绪（默认布局）。摆好回放前的布局，回放，把结果收齐
+# replay <录制名> <标签> <截屏 1/0> [<要停住的帧…>]：会话已经就绪（默认布局）。摆好回放前的布局，回放，把结果收齐。
+# 给了要停住的帧时：回放走到那一帧就停下（psl-spaced 不再推进录制、不再读输入，画面照常提交），截一次屏，再放行
 replay() {
-  local tag=$2 shots=$3
+  local tag=$2 shots=$3 holds=${4:-} h
   { dctl snap browser wall.front 0 0.5; dctl pin browser 1; dctl vkbd show; dctl focus terminal; } > "$RES/$tag-pre.txt" 2>&1
   wait_until 300 "keyboard-shown-$tag" kbd_shown
   ctl status > "$RES/$tag-status.txt"
   ctl planes > "$RES/$tag-planes.txt"
   [ "$shots" = 1 ] && shot "$tag-before"
   ctl list > "$RES/$tag-before-list.txt"
+  [ -z "$holds" ] || ctl simclock hold "${holds// /,}" > "$RES/$tag-hold.txt" 2>&1
   ctl simclock start > "$RES/$tag-start.txt" 2>&1
+  for h in $holds; do
+    wait_until 1800 "held-$tag-$h" held_at "$h"
+    shot "$tag-hold-$h"
+    ctl simclock release >> "$RES/$tag-hold.txt" 2>&1
+  done
   wait_until 1800 "replay-ended-$tag" replay_ended
   wait_until 120 "keys-typed-$tag" keys_done
   wait_until 60 "typed-file-$tag" test -s /tmp/typed.txt
@@ -153,7 +169,7 @@ collect() {
   uctl --failed --no-legend > "$RES/failed-user-units.txt" 2>&1
   systemctl --failed --no-legend > "$RES/failed-units.txt" 2>&1
   cat /proc/cmdline > "$RES/cmdline.txt"; uname -r > "$RES/kernel.txt"
-  pacman --dbpath /usr/lib/psl/pacman -Q monado-pico psl-compositor psl-desktop psl-desktop-tests psl-copro-sim netsurf thunar foot sway > "$RES/versions.txt" 2>&1
+  pacman --dbpath /usr/lib/psl/pacman -Q monado-pico psl-compositor psl-desktop psl-desktop-tests psl-copro-sim netsurf thunar foot sway mako libnotify > "$RES/versions.txt" 2>&1
   { echo "input=qmp-keyboard"; echo "timeouts=$TIMEOUTS"; } > "$RES/steps.txt"
 }
 
@@ -170,9 +186,35 @@ browser|netsurf-gtk3|1280x800|netsurf-gtk3 file:///usr/share/psl/desktop/start/i
 terminal|psl-terminal|1024x768|foot --app-id psl-terminal -e sh -c 'echo psl-desktop test: typed lines go to /tmp/typed.txt; exec cat > /tmp/typed.txt'
 files|thunar|1024x768|thunar
 C
-uctl set-environment PSL_SPACED_FRAME_LOG=$FRAMES PSL_DESKTOP_APP_WAIT_S=900 PSL_DESKTOP_SPACED_WAIT_S=900 PSL_DESKTOP_APPS=/tmp/apps-replay.conf \
+uctl set-environment PSL_SPACED_FRAME_LOG=$FRAMES PSL_DESKTOP_APP_WAIT_S=900 PSL_DESKTOP_SPACED_WAIT_S=900 \
   PSL_SPACED_SIM_CLOCK=1 PSL_SPACED_INPUT=gaze,hands,controllers PSL_SPACED_ROOM=$REC/desk-drag/room.json PSL_SPACED_EVENTS=$EVENTS
 uctl enable psl-desktop.target; say "enable rc=$?"
+
+# MR 桌面：PROFILE=hmd-bypass-mr（链路帧 7104x3840，左半是乘过 Alpha 的画面，右半是 Alpha 图）。psl-spaced 不指定混合模式：
+# 运行时首选 Alpha 混合它就用 Alpha 混合。头停在录制的第 1 帧（不开始回放）。应用是默认的三个。
+#   mr         三个窗口加虚拟键盘的面板，默认布局
+#   mr-moved   用命令把终端右移 20 厘米、文件管理器缩到 0.8 倍之后
+mr_steps() {
+  set_conf PROFILE hmd-bypass-mr
+  say "step 1 mr desktop"
+  start_session desk-drag mr
+  dctl vkbd show > "$RES/mr-pre.txt" 2>&1
+  wait_until 900 "keyboard-shown-mr" kbd_shown
+  ctl status > "$RES/mr-status.txt"
+  shot mr
+  say "step 2 move and scale"
+  { dctl slide terminal 0.20 0 0; dctl scale files 0.8; } > "$RES/mr-ops.txt" 2>&1
+  shot mr-moved
+  cp $FRAMES "$RES/mr-frames.jsonl"
+  journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=psl-desktop.service --since "$MONADO_SINCE" > "$RES/spaced-mr.log" 2>&1
+  as_psl swaymsg -t get_outputs -r > "$RES/outputs-mr.json" 2>/dev/null
+  cp "$RES/monado-env-mr.txt" "$RES/monado-env.txt" 2>/dev/null
+  collect
+  say "end $SC"
+}
+case "$SC" in desktop-mr*) mr_steps; exit 0 ;; esac
+
+uctl set-environment PSL_DESKTOP_APPS=/tmp/apps-replay.conf
 
 say "step 1 replay desk-drag (r1)"
 start_session desk-drag r1
@@ -208,7 +250,48 @@ wait_until 60 "typed-file-cmd" typed_lines 2
 cp /tmp/typed.txt "$RES/typed-cmd.txt" 2>/dev/null
 dctl vkbd hide >> "$RES/vkbd.txt" 2>&1
 ctl list > "$RES/vkbd-hidden-list.txt"
+
+say "step 4b settings"
+{ echo "default=$(dctl settings get launch.distance) $(dctl settings get launch.width)"
+  echo "set-distance=$(dctl settings set launch.distance 0.9 2>&1)"
+  echo "set-width=$(dctl settings set launch.width 0.4 2>&1)"
+  echo "set-bad=$(dctl settings set launch.distance 99 2>&1)"
+  echo "set-unknown=$(dctl settings set window.colour red 2>&1)"
+  echo "add=$(dctl settings launcher add note 640x400 0.5 "foot --app-id %APPID% -e sh -c 'echo psl settings test; exec sleep infinity'" 2>&1)"
+} > "$RES/settings.txt"
+dctl settings list > "$RES/settings-list.txt" 2>&1
+dctl launch note > "$RES/settings-launch.txt" 2>&1
+wait_until 900 "note-2" win_shown note-2
+wait_until 900 "note-2-app" app_shown psl-note-2-
+ctl list > "$RES/settings-launch-list.txt"
+{ dctl move note-2 0.45 0.95 -0.45; dctl face note-2; } >> "$RES/settings-launch.txt" 2>&1
+key meta_l+comma                     # Super+逗号：sway 的绑定 → psl-desktopctl settings menu
+wait_until 900 "settings-shown" win_shown settings
+wait_until 900 "settings-app" app_shown psl-settings
+ctl list > "$RES/settings-menu-list.txt"
+as_psl swaymsg -t get_tree -r > "$RES/settings-menu-tree.json" 2>/dev/null
+echo "OK settings menu (Super+comma)" > "$RES/settings-menu.txt"
+sleep 5; key 1                       # 菜单的第 1 项换到下一档：0.90 → 1.20。键盘焦点在设置的窗口上
+wait_until 300 "settings-menu-changed" setting_is launch.distance 1.20
+key q
+wait_until 300 "settings-closed" win_gone settings
+dctl settings list > "$RES/settings-list-after-menu.txt" 2>&1
+cp /home/psl/.config/psl-desktop/settings "$RES/settings-file" 2>/dev/null
+cp /home/psl/.config/psl-desktop/launcher.conf "$RES/settings-launcher-file" 2>/dev/null
+
+say "step 4c notification"
+ctl list > "$RES/notify-before-list.txt"
+{ as_psl notify-send -a psl-test -t 600000 "PSL desktop" "notification check"; echo "rc=$?"; } > "$RES/notify-send.txt" 2>&1
+wait_until 900 "notification-shown" win_shown notifications
+as_psl busctl --user call org.freedesktop.Notifications /fr/emersion/Mako fr.emersion.Mako ListNotifications > "$RES/notify-daemon.txt" 2>&1
+shot extras
+as_psl makoctl dismiss -a > "$RES/notify-dismiss.txt" 2>&1
+wait_until 300 "notification-gone" win_gone notifications
+ctl list > "$RES/notify-after-list.txt"
+cp $LAYOUT "$RES/extras-layout"
 cp $FRAMES "$RES/r1-frames.jsonl"
+journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=psl-desktop.service --since "$MONADO_SINCE" > "$RES/spaced-r1.log" 2>&1
+journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$MONADO_SINCE" > "$RES/monado-r1.log" 2>&1
 
 say "step 5 restart"
 cp $LAYOUT "$RES/layout-before-restart"
@@ -216,13 +299,15 @@ start_session desk-drag r1b
 ctl status > "$RES/restored-status.txt"
 ctl list > "$RES/restored-list.txt"
 cp $LAYOUT "$RES/layout-after-restart"
+dctl settings list > "$RES/settings-list-restored.txt" 2>&1
 shot restored
 
 say "step 6 replay again (r2)"
 uctl stop psl-desktop.target; wait_until 300 "desktop-stopped-r2" no_proc psl-spaced
 rm -f $LAYOUT
 start_session desk-drag r2
-replay desk-drag r2 0
+replay desk-drag r2 0 "95 221"
+cp $FRAMES "$RES/r2-frames.jsonl"
 
 say "step 7 replay the changed trajectory (rc)"
 uctl stop psl-desktop.target; wait_until 300 "desktop-stopped-rc" no_proc psl-spaced
@@ -235,8 +320,62 @@ set_conf PROFILE hmd-dpu
 start_session desk-drag dpu
 ctl status > "$RES/dpu-status.txt"
 shot dpu
-cp $FRAMES "$RES/dpu-frames.jsonl"
 as_psl swaymsg -t get_outputs -r > "$RES/outputs-dpu.json" 2>/dev/null
+
+say "step 8b psl-spaced killed and restarted"
+# psl-spaced 出错退出（这里用 SIGKILL 代替：比如运行时那边创建交换链超时，它就是这样不做清理地退出的）之后，
+# systemd 按 Restart=on-failure 把它重新拉起。它要按运行时目录里的记录把窗口接回来；三个应用和 Monado 不应该跟着重启
+app_pids() { for n in netsurf-gtk3 foot thunar; do pgrep -x "$n" | head -n1; done | paste -sd, -; }
+restarts() { uctl show -p NRestarts --value psl-desktop.service; }
+sp0=$(pgrep -x psl-spaced | head -n1); mo0=$(pgrep -x monado-service | head -n1); ap0=$(app_pids); nr0=$(restarts)
+spaced_changed() { local p; p=$(pgrep -x psl-spaced | head -n1); [ -n "$p" ] && [ "$p" != "$sp0" ]; }
+ctl list > "$RES/recover-before-list.txt"
+kill -KILL "$sp0"
+wait_until 300 "spaced-restarted" spaced_changed
+wait_until 900 "spaced-control-recovered" ctl status
+wait_until "$READY_WAIT_S" "windows-ready-recovered" windows_ready
+ctl status > "$RES/recover-status.txt"
+{ echo "spaced_pid_before=$sp0"; echo "spaced_pid_after=$(pgrep -x psl-spaced | head -n1)"
+  echo "monado_pid_before=$mo0"; echo "monado_pid_after=$(pgrep -x monado-service | head -n1)"
+  echo "apps_before=$ap0"; echo "apps_after=$(app_pids)"
+  echo "restarts_before=$nr0"; echo "restarts_after=$(restarts)"; } > "$RES/recover.txt"
+shot dpu-recovered
+cp $FRAMES "$RES/dpu-frames.jsonl"
+
+# 只在租约场景里，而且只是观察（不计入超时、不进通过与否）：Monado 的等待不放宽（默认 10 秒）时，运行中新开一个窗口会怎样。
+# 记下：启动命令的结果、psl-spaced 和 Monado 的进程号前后、psl-desktop.service 重启了几次、三个应用的进程号前后、之后的窗口表
+if [ "$SC" = desktop-replay-lease ]; then
+  say "step 9 default wait (observation only)"
+  obs_wait() { local t=$1 what=$2 i=0; shift 2; while ! "$@" >/dev/null 2>&1; do i=$((i+1)); [ $i -ge "$t" ] && { say "observe $what not-reached (${t}s)"; return 1; }; sleep 1; done; say "observe $what reached (${i}s)"; }
+  set_conf PROFILE hmd-bypass
+  SLOW=0; T0=$TIMEOUTS
+  start_session desk-drag dw
+  sp0=$(pgrep -x psl-spaced | head -n1); mo0=$(pgrep -x monado-service | head -n1); ap0=$(app_pids); nr0=$(restarts)
+  DW_SINCE=$(date '+%Y-%m-%d %H:%M:%S')
+  { as_psl psl-desktopctl launch terminal; echo "rc=$?"; } > "$RES/dw-launch.txt" 2>&1
+  # 创建有没有超时取决于它正好撞上合成器一帧的哪一段：成功了就没有后面的事；失败了 psl-spaced 会退出，等它回来
+  three_shown() { [ "$(ctl list | grep -c '^window .* output=HEADLESS-[0-9]* .* uploads=[1-9]')" -ge 3 ]; }
+  if grep -q '^rc=0' "$RES/dw-launch.txt"; then
+    say "observe dw-launch succeeded within the default wait"
+  else
+    obs_wait 600 "dw-spaced-restarted" spaced_changed
+    obs_wait 600 "dw-control-back" ctl status
+    obs_wait 600 "dw-windows-back" three_shown
+  fi
+  sleep 30
+  as_psl swaymsg -t get_tree -r > "$RES/dw-tree.json" 2>/dev/null
+  ctl list > "$RES/dw-list.txt" 2>&1
+  { echo "session_timeouts=$((TIMEOUTS - T0))"
+    echo "spaced_pid_before=$sp0"; echo "spaced_pid_after=$(pgrep -x psl-spaced | head -n1)"
+    echo "monado_pid_before=$mo0"; echo "monado_pid_after=$(pgrep -x monado-service | head -n1)"
+    echo "apps_before=$ap0"; echo "apps_after=$(app_pids)"
+    echo "restarts_before=$nr0"; echo "restarts_after=$(restarts)"
+    echo "monado_timeouts=$(journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$DW_SINCE" | grep -c 'VK_TIMEOUT')"
+    echo "spaced_create_failed=$(journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=psl-desktop.service --since "$DW_SINCE" | grep -c 'xrCreateSwapchain failed')"
+    echo "env_has_wait=$(grep -c PSL_VK_CMD_WAIT_ATTEMPTS /run/psl-comptest-env/monado-sim.env)"
+  } > "$RES/dw.txt" 2>&1
+  TIMEOUTS=$T0
+fi
 
 cp "$RES/monado-env-r1.txt" "$RES/monado-env.txt" 2>/dev/null
 collect

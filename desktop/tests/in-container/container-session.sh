@@ -54,7 +54,7 @@ start_spaced() {
 }
 stop_all() {
   /usr/lib/psl-desktop/psl-desktop-session stop >> $RES/session.log 2>&1
-  pkill -x netsurf-gtk3; pkill -x foot; pkill -x thunar; pkill -x Thunar
+  pkill -x netsurf-gtk3; pkill -x foot; pkill -x thunar; pkill -x Thunar; pkill -x mako
   pkill -x psl-spaced; wait_until 20 "spaced-exit" sh -c '! pgrep -x psl-spaced'
   pkill -x monado-service; pkill -f 'sleep 1000000'; pkill -x sway; pkill -x dbus-daemon; pkill -x xfconfd
   wait_until 20 "sway-exit" sh -c '! pgrep -x sway && ! pgrep -x monado-service && ! pgrep -x dbus-daemon'

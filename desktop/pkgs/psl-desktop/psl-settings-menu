@@ -1,0 +1,39 @@
+#!/bin/bash
+# 设置的菜单：在 psl-desktopctl settings menu 开的终端窗口里运行。按数字键把那一项换成下一个档位，改了立即写盘；
+# q 或 Esc 关闭。启动器的列表不在这里改（用 psl-desktopctl settings launcher add / remove）。
+# 界面用英文：默认的终端字体没有中文字形。
+. /usr/lib/psl-desktop/settings.sh
+DIST="0.90 1.20 1.50 2.00"
+WIDTH="auto 0.50 0.70 0.90"
+# next <现在的值> <档位…>：下一个档位；现在的值不在档位里时回到第一个
+next() {
+  local cur=$1 first=$2 take=0 v; shift
+  for v in "$@"; do
+    [ "$take" = 1 ] && { echo "$v"; return; }
+    [ "$v" = "$cur" ] && take=1
+  done
+  echo "$first"
+}
+draw() {
+  local w; w=$(settings_get launch.width)
+  [ "$w" = auto ] && w="app default" || w="$w m"
+  printf '\033[2J\033[H\n  Settings\n\n'
+  printf '   1   new window distance   %s m\n' "$(settings_get launch.distance)"
+  printf '   2   new window width      %s\n' "$w"
+  printf '\n   launcher list: %s (%s entries)\n' "$(launcher_conf)" "$(launcher_entries | grep -c .)"
+  printf '\n   q   close\n'
+}
+draw
+while IFS= read -rsn1 k; do
+  case "$k" in
+    q|$'\e') break ;;
+    # shellcheck disable=SC2086
+    1) settings_write launch.distance "$(next "$(settings_get launch.distance)" $DIST)" ;;
+    # shellcheck disable=SC2086
+    2) settings_write launch.width "$(next "$(settings_get launch.width)" $WIDTH)" ;;
+    *) continue ;;
+  esac
+  draw
+done
+setsid -f psl-desktopctl close settings >/dev/null 2>&1 </dev/null
+sleep 5

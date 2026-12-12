@@ -80,6 +80,12 @@ static struct
 	// simulation clock
 	int clock_fd;
 	bool clock_on, clock_started, clock_first, clock_ended;
+	// Frames of the recording to stop at ("simclock hold"): the frame is processed and submitted,
+	// then the clock is not stepped and no input is read until "simclock release". What is on the
+	// display meanwhile is that frame: the head pose of the driver stays where the clock is.
+	unsigned long long hold_at[16], clock_held;
+	int nhold;
+	unsigned long holds_done;
 	bool live; // this frame reads the inputs (and, in a replay, is a frame of the recording)
 	unsigned long long clock_frame, clock_total;
 	long long clock_time;
@@ -242,8 +248,8 @@ static double
 sp_ray_window(const double o[3], const double d[3], const struct window *w, double *u, double *v)
 {
 	struct sp_pose room;
-	if (!sp_window_shown(w) || !sp_window_room_pose(w, &room)) {
-		return -1;
+	if (!sp_window_shown(w) || window_is_note(w) || !sp_window_room_pose(w, &room)) {
+		return -1; // not shown; or the notification panel, which is only looked at
 	}
 	const double z[3] = {0, 0, 1};
 	double n[3];
@@ -1256,7 +1262,8 @@ static void
 sp_frame_log(FILE *f)
 {
 	if (sp.clock_on) {
-		fprintf(f, ",\"sim_frame\":%llu,\"sim_time_ns\":%lld", sp.clock_frame, sp.clock_time);
+		fprintf(f, ",\"sim_frame\":%llu,\"sim_time_ns\":%lld,\"live\":%s", sp.clock_frame, sp.clock_time,
+		        sp.live ? "true" : "false");
 	}
 }
 
@@ -1290,13 +1297,23 @@ sp_frame_begin(bool should_render)
 	if (!sp.clock_on) {
 		return;
 	}
-	if (!sp.clock_started) {
+	if (!sp.clock_started || sp.clock_held) {
 		sp.live = false;
 	} else if (sp.live && !sp.clock_ended) {
 		if (sp.clock_first) {
 			sp.clock_first = false; // frame 1 was stepped to when the clock was opened
 		} else {
 			sp_clock_step();
+		}
+		// A frame to stop at: this frame is still live (its inputs are read and acted on), the
+		// following ones are not, until the release.
+		for (int i = 0; i < sp.nhold && !sp.clock_ended; i++) {
+			if (sp.hold_at[i] == sp.clock_frame) {
+				sp.clock_held = sp.clock_frame;
+				sp.hold_at[i] = sp.hold_at[--sp.nhold];
+				logmsg("simulation clock: holding frame %llu", sp.clock_held);
+				break;
+			}
 		}
 	}
 }
@@ -1319,6 +1336,8 @@ sp_tick(void)
 
 // Commands of this part. Returns false if cmd is not one of them.
 //   simclock start | status      start replaying the recording; where it is
+//   simclock hold F[,F...]       stop at these frames of the recording (give it before they are reached)
+//   simclock release             go on after a hold
 //   vkbd show | hide | toggle    the on-screen keyboard panel
 //   vkbd key K | tap U V         press a key by its label / by a point of the panel
 //   planes                       the planes of the room file
@@ -1329,9 +1348,42 @@ static bool
 sp_command(int argc, char **argv, struct reply *r)
 {
 	const char *cmd = argv[0];
+	if (!strcmp(cmd, "simclock") && argc == 3 && !strcmp(argv[1], "hold")) {
+		// Frames between the present one and the last one; the list is taken whole or not at all.
+		unsigned long long fr[16];
+		int n = 0;
+		bool bad = !sp.clock_on;
+		for (char *tok = strtok(argv[2], ","); tok && !bad; tok = strtok(NULL, ",")) {
+			char *end = NULL;
+			unsigned long long f = strtoull(tok, &end, 10);
+			bad = end == tok || *end || f <= sp.clock_frame || f > sp.clock_total || n + sp.nhold >= 16;
+			if (!bad) {
+				fr[n++] = f;
+			}
+		}
+		if (bad || n == 0) {
+			rprintf(r, "ERR simclock hold takes frames after frame %llu and up to %llu, at most 16 (and needs the simulation clock)\n",
+			        sp.clock_frame, sp.clock_total);
+		} else {
+			for (int i = 0; i < n; i++) {
+				sp.hold_at[sp.nhold++] = fr[i];
+			}
+			rprintf(r, "OK %d frames to hold\n", sp.nhold);
+		}
+		return true;
+	}
 	if (!strcmp(cmd, "simclock") && argc == 2) {
 		if (!sp.clock_on) {
 			rprintf(r, "ERR no simulation clock (PSL_SPACED_SIM_CLOCK is not set, or the runtime is not ready)\n");
+		} else if (!strcmp(argv[1], "release")) {
+			if (!sp.clock_held) {
+				rprintf(r, "ERR no frame is held\n");
+			} else {
+				rprintf(r, "OK released frame %llu\n", sp.clock_held);
+				logmsg("simulation clock: released frame %llu", sp.clock_held);
+				sp.clock_held = 0;
+				sp.holds_done++;
+			}
 		} else if (!strcmp(argv[1], "start")) {
 			if (!sp.clock_started) {
 				sp.clock_first = sp.clock_frame == 1;
@@ -1340,11 +1392,11 @@ sp_command(int argc, char **argv, struct reply *r)
 			rprintf(r, "OK started at frame %llu of %llu\n", sp.clock_frame, sp.clock_total);
 			logmsg("simulation clock: started at frame %llu", sp.clock_frame);
 		} else if (!strcmp(argv[1], "status")) {
-			rprintf(r, "OK frame=%llu frames=%llu sim_time_ns=%lld started=%d ended=%d events=%lu keys_waiting=%d keys_typed=%lu keys_failed=%lu\n",
+			rprintf(r, "OK frame=%llu frames=%llu sim_time_ns=%lld started=%d ended=%d events=%lu keys_waiting=%d keys_typed=%lu keys_failed=%lu held=%llu holds_done=%lu \n",
 			        sp.clock_frame, sp.clock_total, sp.clock_time, sp.clock_started, sp.clock_ended, sp.nevents,
-			        sp.nkeys, sp.keys_typed, sp.keys_failed);
+			        sp.nkeys, sp.keys_typed, sp.keys_failed, sp.clock_held, sp.holds_done);
 		} else {
-			rprintf(r, "ERR simclock takes start or status\n");
+			rprintf(r, "ERR simclock takes start, status, hold FRAMES or release\n");
 		}
 		return true;
 	}

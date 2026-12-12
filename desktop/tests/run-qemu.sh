@@ -4,21 +4,28 @@
 #   desktop-lease   头显连接器带 non-desktop：Monado 经 DRM 租约直出，同样的步骤
 #   desktop-replay  回放一段录制（tests/make-recordings.sh 生成）：头部位姿、注视、手、手柄来自录制，按帧推进；
 #                   注视加捏合、手柄射线加扳机拖窗口；事件流；贴墙的窗口；启动器；虚拟键盘；共用显示器；DPU 链路模式。
-#                   窗口上屏。步骤见 tests/guest/replay.sh
+#                   还有设置、通知，以及回放进行中（停在指定帧）的画面。窗口上屏。步骤见 tests/guest/replay.sh
+#   desktop-replay-lease  同 desktop-replay，走 DRM 租约。给 monado-service 设 PSL_VK_CMD_WAIT_ATTEMPTS=1800（运行中创建交换链）
+#   desktop-mr / desktop-mr-lease  MR 桌面（PROFILE=hmd-bypass-mr，链路帧 7104x3840）：psl-spaced 用 Alpha 混合模式，背景透明，
+#                   窗口上屏 / DRM 租约。QEMU 的显卡要更多的宿主内存（一个 7104x3840 的缓冲 109 MB），客体内存也加大
 # 步骤：启动空间桌面（布局文件不存在）→ 三个应用上屏 → 键盘移动和缩放两个窗口、往终端里打字 → 固定 → 重启会话 →
 #       关掉一个应用 → 布局文件损坏。判定见 tests/in-container/checks.py。
 # 内核和 initramfs 用 compositor 和 stageA 的（只读）；rootfs 是本目录在 compositor 的测试 rootfs 上叠出来的。
 # 产物：out/results/<场景>/，日志 logs/qemu-<场景>.log、logs/check-<场景>.log
 source "$(dirname "$0")/../env.sh"
-SC=${1:?用法: run-qemu.sh desktop-window|desktop-lease|desktop-replay}
+SC=${1:?用法: run-qemu.sh desktop-window|desktop-lease|desktop-replay|desktop-replay-lease|desktop-mr|desktop-mr-lease}
+GPU="xres=1280,yres=720"; MEM=4096
 REC="$OUT_DIR/recordings"; mkdir -p "$REC"
 case "$SC" in
   desktop-window) APPEND="virtio_gpu.psl_hmd=1" ;;
   desktop-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
-  desktop-replay) APPEND="virtio_gpu.psl_hmd=1"
-                  [ -f "$REC/desk-drag/replay.bin" ] || die "先生成录制：tests/make-recordings.sh" ;;
+  desktop-replay) APPEND="virtio_gpu.psl_hmd=1" ;;
+  desktop-replay-lease) APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
+  desktop-mr) APPEND="virtio_gpu.psl_hmd=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144 ;;
+  desktop-mr-lease) APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144 ;;
   *) die "未知场景 $SC" ;;
 esac
+case "$SC" in desktop-replay*|desktop-mr*) [ -f "$REC/desk-drag/replay.bin" ] || die "先生成录制：tests/make-recordings.sh" ;; esac
 [ -z "${READY_WAIT_S:-}" ] || APPEND="$APPEND psl.deskwait=$READY_WAIT_S"     # 等三个窗口就绪的上限（秒），默认 2400
 tools_image
 KERNEL="$COMP_DIR/out/kernel/Image"; INITRD="$STAGEA_DIR/out/initramfs/psl-initramfs.cpio.lz4"; ROOTFS="$OUT_DIR/rootfs/psl-desktop-rootfs-aarch64.ext4"
@@ -30,7 +37,7 @@ docker run --rm --name "$NAME_PREFIX-qemu-$SC" --platform "$DOCKER_PLATFORM" \
   -v "$COMP_DIR/out/kernel:/k:ro" -v "$STAGEA_DIR/out/initramfs:/i:ro" -v "$OUT_DIR/rootfs:/r:ro" \
   -v "$DESK_DIR/tests/guest:/share/guest:ro" -v "$RES:/share/results" -v "$REC:/share/rec:ro" -v "$DESK_DIR/tests/in-container:/t:ro" \
   "$TOOLS_IMAGE" python3 -B /t/orchestrate.py --scenario "$SC" --kernel /k/Image --initrd /i/psl-initramfs.cpio.lz4 \
-     --rootfs /r/psl-desktop-rootfs-aarch64.ext4 --append "$APPEND" --timeout "${QEMU_TIMEOUT:-7200}" 2>&1 | tee "$LOG_DIR/qemu-$SC.log"
+     --rootfs /r/psl-desktop-rootfs-aarch64.ext4 --append "$APPEND" --gpu "$GPU" --mem "$MEM" --timeout "${QEMU_TIMEOUT:-7200}" 2>&1 | tee "$LOG_DIR/qemu-$SC.log"
 qrc=${PIPESTATUS[0]}
 # 帧号标记带的解码器：Stage B 的参考实现（只读）。没有它时检查器退回到按时间范围找
 FM_DIR="${FRAME_MARK_DIR:-$PSL_WORK/stageb-qemu/userspace/tools}"; mkdir -p "$CACHE_DIR/empty"; [ -f "$FM_DIR/frame-mark.py" ] || FM_DIR="$CACHE_DIR/empty"

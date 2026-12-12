@@ -2,8 +2,11 @@
 # psl-desktop-session start|stop —— psl-desktop-apps.service 的入口。
 #   start  对 apps.conf 里的每个应用：建一个虚拟输出（已有就接着用）、设成布局要的像素尺寸、让这个应用的窗口
 #          落到这个输出上、交给 psl-spaced 显示、启动应用，并等它的窗口出现
+#          最后，装了通知守护进程（mako）的话：再建一个虚拟输出专门画通知，启动 mako。有通知时由
+#          psl-notify-hook 把这个输出作为窗口 notifications 交给 psl-spaced 显示，没有通知时不显示。
+#          PSL_DESKTOP_NOTIFY=0 关掉这一部分
 #   stop   停止显示、拔掉虚拟输出（应用进程由 systemd 按控制组结束）
-# 状态：$XDG_RUNTIME_DIR/psl-desktop/outputs（每行 "窗口标识 输出名"）
+# 状态：$XDG_RUNTIME_DIR/psl-desktop/outputs（每行 "窗口标识 输出名"）、notify-output（画通知的输出名）
 set -uo pipefail
 RT=${XDG_RUNTIME_DIR:?没有 XDG_RUNTIME_DIR}
 DIR=$RT/psl-desktop; STATE=$DIR/outputs
@@ -19,6 +22,62 @@ has_output() { outputs | grep -qx -- "$1"; }
 state_get() { [ -f "$STATE" ] && awk -v i="$1" '$1 == i {print $2}' "$STATE" | tail -n1; }
 has_window() { swaymsg -t get_tree -r | grep -q "\"app_id\": *\"$1\""; }
 apps() { grep -v '^[[:space:]]*#' "$CONF" | grep '|'; }
+NOTE_W=480; NOTE_H=160      # 画通知的虚拟输出的像素尺寸（psl-spaced 里窗口 notifications 的默认尺寸与它相同）
+
+# 结束上一次由这里启动的 mako（进程号记在 mako.pid 里；进程名对不上就不动它）
+mako_kill() {
+  local pid; pid=$(cat "$DIR/mako.pid" 2>/dev/null) || return 0
+  [ -n "$pid" ] && [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = mako ] && kill "$pid" 2>/dev/null
+  return 0
+}
+# 通知：一个专门的虚拟输出，mako 只往它上面画。出不了通知不算会话启动失败
+notify_start() {
+  local out before
+  [ "${PSL_DESKTOP_NOTIFY:-1}" != 0 ] || { say "通知：PSL_DESKTOP_NOTIFY=0，不启动"; return 0; }
+  command -v mako >/dev/null 2>&1 || { say "通知：没有装 mako，不显示通知"; return 0; }
+  mako_kill
+  out=$(cat "$DIR/notify-output" 2>/dev/null)
+  if [ -z "$out" ] || ! has_output "$out"; then
+    before=$(outputs)
+    swaymsg create_output >/dev/null || { say "通知：建不了虚拟输出"; return 0; }
+    out=$(outputs | grep -vxF -- "$before" | head -n1)
+    [ -n "$out" ] || { say "通知：建了虚拟输出但找不到它"; return 0; }
+  fi
+  # 排在应用的输出（32768 + n × 8192，n 最大 14）和启动器开的输出（n 从 17 起）之间
+  swaymsg -- output "$out" mode "${NOTE_W}x${NOTE_H}" position $((32768 + 15 * 8192)) 0 scale 1 >/dev/null || say "通知：输出 ${out} 设不上 ${NOTE_W}x${NOTE_H}"
+  swaymsg "workspace desk-notifications output $out" >/dev/null
+  echo "$out" > "$DIR/notify-output"
+  # 一次显示一条，占满这个输出的宽度；默认 10 秒后消失（应用可以自己指定时间）
+  cat > "$DIR/mako.conf" <<C
+output=$out
+layer=overlay
+anchor=top-left
+margin=0
+width=$NOTE_W
+height=$NOTE_H
+max-visible=1
+padding=14
+border-size=2
+border-radius=0
+font=sans-serif 15
+background-color=#1f3a5fff
+text-color=#ffffffff
+border-color=#7fb0e0ff
+icons=0
+default-timeout=10000
+on-notify=exec /usr/lib/psl-desktop/psl-notify-hook
+C
+  setsid -f sh -c 'echo $$ > "$1/mako.pid"; exec mako -c "$1/mako.conf"' sh "$DIR" >"$DIR/mako.log" 2>&1 </dev/null
+  say "通知：mako 画在输出 ${out} 上（${NOTE_W}x${NOTE_H}）"
+}
+notify_stop() {
+  local out
+  out=$(cat "$DIR/notify-output" 2>/dev/null) || return 0
+  ctl detach notifications >/dev/null 2>&1 || true
+  mako_kill
+  [ -z "$out" ] || swaymsg -- output "$out" unplug >/dev/null 2>&1 || true
+  rm -f "$DIR/notify-output" "$DIR/mako.pid"
+}
 
 start() {
   local t=0
@@ -74,12 +133,14 @@ start() {
     fi
   done < <(apps)
   mv "$STATE.new" "$STATE"
+  notify_start
   [ -z "$first" ] || swaymsg "focus output $first" >/dev/null
   say "就绪：${n} 个应用，${failed} 个没有出现窗口"
   [ "$failed" = 0 ]
 }
 
 stop() {
+  notify_stop
   [ -f "$STATE" ] || exit 0
   while read -r id out; do
     ctl detach "$id" >/dev/null 2>&1 || true

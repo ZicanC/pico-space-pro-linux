@@ -58,10 +58,12 @@ systemd 用户会话（psl）
  ├─ psl-desktop.service：psl-spaced
  │     · Wayland 客户端：对每个虚拟输出开一个 ext-image-copy-capture 会话，画面有变化时拿到一帧（wl_shm）
  │     · OpenXR 客户端：每个窗口一条交换链（会话开始时按 2048×1536 建好，内容显示在它的一个子矩形里），
- │       画面变了才上传；每帧提交每个窗口一个 XrCompositionLayerQuad
+ │       画面变了才上传；每帧提交每个窗口一个 XrCompositionLayerQuad。环境混合模式用运行时首选的
+ │       （MR 打开时是 Alpha 混合，背景透明；否则不透明）
  │     · 布局：每个窗口的位姿、宽度、锚点、是否固定、像素尺寸；每次改动都写回布局文件
  │     · 控制接口：unix 套接字上的文本命令（psl-spacectl）
  ├─ psl-desktop-apps.service：psl-desktop-session（建虚拟输出、启动应用、把输出交给 psl-spaced）
+ │     └─ mako（通知守护进程，可选）：通知画在一个专门的虚拟输出上，有通知时这个输出作为窗口 notifications 显示
  └─ monado.service（monado.socket 按需启动，pico_swan 驱动）
 ```
 
@@ -73,6 +75,8 @@ systemd 用户会话（psl）
 | `/usr/lib/psl-desktop/psl-desktop-session` | 启动和停止应用及其虚拟输出 |
 | `/etc/psl/desktop/apps.conf` | 启动哪些应用：窗口标识、app_id、默认像素尺寸、命令 |
 | `/etc/psl/desktop/launcher.conf`、`/usr/lib/psl-desktop/psl-launcher-menu` | 第二阶段：启动器列出的应用，和启动器的菜单 |
+| `/usr/lib/psl-desktop/settings.sh`、`psl-settings-menu`、`~/.config/psl-desktop/settings`、`~/.config/psl-desktop/launcher.conf` | 第三阶段：设置的读写规则、设置的菜单、用户的设置和用户自己的启动器列表 |
+| `/usr/lib/psl-desktop/psl-notify-hook` | 第三阶段：有通知时把画通知的虚拟输出交给 `psl-spaced` 显示，通知没了收起 |
 | `/etc/psl/desktop/default-layout` | 默认布局 |
 | `/etc/psl/compositor/sway.d/50-psl-desktop.conf` | 键盘和鼠标滚轮的绑定 |
 | `~/.local/state/psl-desktop/layout` | 保存的布局 |
@@ -83,7 +87,10 @@ systemd 用户会话（psl）
 
 两种上屏路径（窗口、DRM 租约）对 `psl-spaced` 没有区别。它只和 Monado 说 OpenXR，上屏方式由 `compositor/` 的 `psl-xr-env` 决定。
 
-交换链预先建好而不是按需建，是因为在 QEMU 的 DRM 租约路径上，运行中创建交换链会让 Monado 等待超时后崩溃（README §6.1）。
+交换链预先建好而不是按需建，最初是因为在 QEMU 的 DRM 租约路径上，运行中创建交换链会让 Monado 等待超时后崩溃。那个崩溃
+`compositor/` 已经修了（`monado-pico 25.1.0-11` 起），运行中创建现在是通的 [QEMU]。预先建好的做法第三阶段决定保留，理由换了：
+Monado 默认只等 10 秒，慢的渲染路径上不够，而创建失败对 `psl-spaced` 是致命的（退出后由 systemd 重新拉起）。
+详见 [04-mr-hold-notify-settings.md](04-mr-hold-notify-settings.md) 第 1 节。
 预先建好之后，改窗口的像素尺寸只是换一个子矩形，不碰交换链。子矩形的右边和下边各多上传一列、一行重复的像素，
 这样边缘处的纹理过滤不会采到矩形外面的内容。
 
@@ -173,5 +180,8 @@ DPU 链路模式对 `psl-spaced` 是透明的：链路帧的尺寸和眼图的�
 要注意的是 `hmd-dpu` 这个配置输出的是普通图像。Vivian 在 DPU 模式下要的是 DFS 布局加帧内元数据，那是 `hmd-dpu-dfs`（实验格式），
 桌面没有在那个配置下跑过。
 
-仍然没有做：蓝牙外设、Android 兼容层里的应用、设置、通知、窗口里的指针（注视或射线落点转成指针事件）、双手缩放、和别的 XR 应用共存。
+第三阶段做了（[04-mr-hold-notify-settings.md](04-mr-hold-notify-settings.md)）：回放场景走 DRM 租约、桌面叠在透视画面上（MR，Alpha 混合模式）、
+回放停在指定帧时的画面、通知（mako）、设置的最小入口。
+
+仍然没有做：蓝牙外设、Android 兼容层里的应用、窗口里的指针（注视或射线落点转成指针事件）、双手缩放、和别的 XR 应用共存。
 原因写在 README 第 5 节。

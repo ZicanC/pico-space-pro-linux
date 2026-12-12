@@ -61,7 +61,9 @@ pacman --root $R --dbpath $DBP -Q | sort > /tmp/after
   | awk '!seen[$1]++' | sort > /tmp/expected
 diff -u /tmp/expected /tmp/after || { log "已安装集合与预期不同"; exit 1; }
 for f in usr/bin/psl-spaced usr/bin/netsurf-gtk3 usr/bin/thunar usr/bin/foot usr/lib/systemd/user/psl-desktop.target \
-         etc/psl/compositor/sway.d/50-psl-desktop.conf usr/lib/psl-desktop-tests/copro-sim-replay usr/lib/psl-copro-sim/shim.so; do
+         etc/psl/compositor/sway.d/50-psl-desktop.conf usr/lib/psl-desktop-tests/copro-sim-replay usr/lib/psl-copro-sim/shim.so \
+         usr/bin/mako usr/bin/makoctl usr/bin/notify-send usr/bin/busctl usr/bin/flock usr/lib/psl-desktop/psl-notify-hook \
+         usr/lib/psl-desktop/settings.sh usr/lib/psl-desktop/psl-settings-menu; do
   [ -e "$R/$f" ] || { log "镜像里没有 /$f"; exit 1; }
 done
 # 空间桌面默认不启用：基础镜像的启动行为不变
