@@ -1970,10 +1970,10 @@ index 000000000..c6e4ce43b
 +#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_hmd.c b/src/xrt/drivers/pico_swan/pico_swan_hmd.c
 new file mode 100644
-index 000000000..0ac42e607
+index 000000000..010e5388a
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_hmd.c
-@@ -0,0 +1,1163 @@
+@@ -0,0 +1,1226 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -2059,6 +2059,19 @@ index 000000000..0ac42e607
 +	struct pswan_sim_step sim_last;
 +	uint64_t sim_steps;
 +	struct pswan_simclock *simclock; //!< socket server (frame and realtime mode), may be NULL
++	/*
++	 * Frame-stepped clock with the IMU on: a step returns only after the IMU samples of the
++	 * frame were read, so that which frame an event is read in does not depend on how the
++	 * back end delivers them (copro-sim fills the ring before it answers the step, a device
++	 * back end hands them to the kernel sensor driver, which is not synchronous with the
++	 * answer). The sensors were configured at a known rate, so the frame is complete once
++	 * the newest accelerometer and gyroscope events are less than one sample period older
++	 * than the frame's timestamp. 0 = do not wait.
++	 */
++	int64_t sim_imu_period_ns;
++	int64_t sim_imu_wait_ns;    //!< give up after this long (wall clock) and log imu_incomplete
++	int64_t sim_imu_last_ts[2]; //!< newest timestamp read: [0] accelerometer, [1] gyroscope
++	bool sim_imu_seen[2];
 +	/*!
 +	 * Observation log of a frame-stepped replay (PICO_SWAN_SIM_LOG_DIR): what the driver read
 +	 * from the sensor ring (drv_imu.jsonl) and what happened in the driver (drv_events.jsonl),
@@ -2194,6 +2207,11 @@ index 000000000..0ac42e607
 +handle_imu(struct pico_swan_hmd *h, const struct pc_sensor_event *ev, int64_t now)
 +{
 +	h->imu_events++;
++	if (ev->type == PC_SENSOR_ACC || ev->type == PC_SENSOR_GYRO) {
++		const int k = ev->type == PC_SENSOR_GYRO ? 1 : 0;
++		h->sim_imu_last_ts[k] = (int64_t)ev->timestamp_vivian;
++		h->sim_imu_seen[k] = true;
++	}
 +	if (h->log_imu != NULL && (ev->type == PC_SENSOR_ACC || ev->type == PC_SENSOR_GYRO)) {
 +		fprintf(h->log_imu,
 +		        "{\"t\":%" PRId64 ",\"frame\":%" PRIu64 ",\"kind\":\"%s\",\"v\":[%.9g,%.9g,%.9g],\"temp\":%.9g,"
@@ -2530,6 +2548,18 @@ index 000000000..0ac42e607
 +	return e;
 +}
 +
++//! Have both sensors delivered their last sample at or before the frame's timestamp?
++static bool
++sim_imu_frame_complete(const struct pico_swan_hmd *h, int64_t frame_ts)
++{
++	for (int k = 0; k < 2; k++) {
++		if (!h->sim_imu_seen[k] || h->sim_imu_last_ts[k] <= frame_ts - h->sim_imu_period_ns) {
++			return false;
++		}
++	}
++	return true;
++}
++
 +int
 +pico_swan_hmd_sim_step(struct xrt_device *hmd, uint32_t frames, struct pswan_sim_step *out)
 +{
@@ -2552,8 +2582,31 @@ index 000000000..0ac42e607
 +		poll_ipd(h);
 +		struct pc_sensor_event ev;
 +		int n;
-+		for (int i = 0; i < 4096 && (n = pswan_source_read_imu(h->src, &ev)) > 0; i++) {
-+			handle_imu(h, &ev, now);
++		const int64_t wait_from = (int64_t)os_monotonic_get_ns();
++		for (;;) {
++			for (int i = 0; i < 4096 && (n = pswan_source_read_imu(h->src, &ev)) > 0; i++) {
++				handle_imu(h, &ev, now);
++			}
++			if (h->sim_imu_period_ns <= 0 || sim_imu_frame_complete(h, out->vivian_ns)) {
++				break;
++			}
++			if ((int64_t)os_monotonic_get_ns() - wait_from >= h->sim_imu_wait_ns) {
++				// Not silent: the observation log says which frame is short of samples.
++				const bool none = !h->sim_imu_seen[0] && !h->sim_imu_seen[1];
++				sim_log_event(h, "imu_incomplete",
++				              ",\"newest_acc\":%" PRId64 ",\"newest_gyro\":%" PRId64 ",\"waiting\":%s",
++				              h->sim_imu_seen[0] ? sim_time_of(h->sim_imu_last_ts[0]) : (int64_t)-1,
++				              h->sim_imu_seen[1] ? sim_time_of(h->sim_imu_last_ts[1]) : (int64_t)-1,
++				              none ? "false" : "true");
++				PSWAN_WARN(h, "frame %" PRIu64 ": the IMU samples of this frame did not arrive within %.1f s%s",
++				           out->frame, (double)h->sim_imu_wait_ns * 1e-9,
++				           none ? "; no IMU event at all so far, not waiting for them any more" : "");
++				if (none) {
++					h->sim_imu_period_ns = 0; // a recording without an IMU stream
++				}
++				break;
++			}
++			os_nanosleep(200 * 1000);
 +		}
 +		struct pswan_sample sample;
 +		n = pswan_source_read_sample(h->src, &sample);
@@ -3091,6 +3144,16 @@ index 000000000..0ac42e607
 +		}
 +		h->frame_step = sim_frame;
 +		h->sim_realtime = sim_realtime;
++		// Frame-stepped with the IMU on: wait for the samples of each frame (see sim_imu_period_ns).
++		// PICO_SWAN_SIM_IMU_WAIT_MS: how long at most (wall clock, default 5000; 0 = do not wait).
++		char ob[32];
++		const bool imu_on = opt_bool_str(opt_str(ob, sizeof(ob), "PICO_SWAN_IMU", ""), false);
++		const long imu_rate = strtol(opt_str(ob, sizeof(ob), "PICO_SWAN_IMU_RATE", "1000"), NULL, 0);
++		const long imu_wait_ms = strtol(opt_str(ob, sizeof(ob), "PICO_SWAN_SIM_IMU_WAIT_MS", "5000"), NULL, 0);
++		if (sim_frame && imu_on && h->src->read_imu != NULL && imu_rate > 0 && imu_wait_ms > 0) {
++			h->sim_imu_period_ns = U_TIME_1S_IN_NS / imu_rate;
++			h->sim_imu_wait_ns = (int64_t)imu_wait_ms * U_TIME_1MS_IN_NS;
++		}
 +		char dir[400];
 +		opt_str(dir, sizeof(dir), "PICO_SWAN_SIM_LOG_DIR", "");
 +		if (sim_frame && dir[0] != '\0') {

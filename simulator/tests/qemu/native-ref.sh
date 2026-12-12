@@ -8,12 +8,14 @@ mkdir -p /mnt/ro /mnt/up /mnt/root /out/native
 mount -o loop,ro,noload "/r/$1" /mnt/ro
 mount -t tmpfs tmpfs /mnt/up; mkdir /mnt/up/u /mnt/up/w
 mount -t overlay overlay -o lowerdir=/mnt/ro,upperdir=/mnt/up/u,workdir=/mnt/up/w /mnt/root
+# 可选：把一份新构建的 monado-pico 包叠上去（/pkg/root，run-vivian.sh 给）；写进的是 tmpfs 那一层
+[ ! -d /pkg/root ] || { cp -a /pkg/root/. /mnt/root/; echo "native-ref: monado-pico overlaid from /pkg ($(cat /pkg/pkg.txt 2>/dev/null))"; }
 mkdir -p /mnt/root/sim /mnt/root/out; mount --bind /out/share/sim /mnt/root/sim; mount --bind /out/native /mnt/root/out
 mount -t proc proc /mnt/root/proc; mount -t tmpfs tmpfs /mnt/root/tmp; mount --bind /dev /mnt/root/dev
 cat > /mnt/root/tmp/go.sh <<'E'
 set -u
 . /sim/plan.env
-{ readelf -p .comment /usr/bin/monado-service | grep GCC; /usr/lib/libc.so.6 | head -1; } > /out/userland.txt 2>&1
+{ readelf -p .comment /usr/bin/monado-service | grep GCC; /usr/lib/libc.so.6 | head -1; sha256sum /usr/bin/monado-service | cut -c1-16; } > /out/userland.txt 2>&1
 D=/tmp/ref; RUN=/out/run; rm -rf $RUN; mkdir -p $D/sim $D/xdg $RUN; chmod 700 $D/xdg
 COPRO_SIM_REPLAY=/sim/rec/replay.bin /sim/bin/copro-sim $D/sim $D/transcript & SIMPID=$!
 for _ in $(seq 100); do [ -e $D/sim/ready ] && break; sleep 0.05; done

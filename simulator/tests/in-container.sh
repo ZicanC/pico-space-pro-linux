@@ -186,6 +186,19 @@ echo "=== realtime: observed values against the trajectory, within tolerances ==
 $PSL check-realtime "$OUT/rec-realtime" "$OUT/run-realtime" || fail "the realtime run is outside the tolerances"
 echo "=== images: what the rendering run drew against the reference renderer ==="
 $PSL check-render "$OUT/rec" "$OUT/run-render" || fail "the rendered eye images do not match the reference"
+echo "=== IMU samples of a frame: none missing in the normal runs; flagged when they do not arrive ==="
+# The driver waits after each step until the IMU samples of the frame were read, and writes an
+# imu_incomplete event when they do not come. Normal runs must not have one. Negative case: the
+# driver is told the sensors run at 2 kHz, the recording has 1 kHz, so most frames stay short.
+for r in run1 run2 run-events1; do
+    grep -q imu_incomplete "$OUT/$r/drv_events.jsonl" && fail "$r: the driver reported missing IMU samples"
+done
+OLD_SVC_ENV="$SVC_ENV"; OLD_FRAMES="${FRAMES:-}"
+SVC_ENV="$SVC_ENV PICO_SWAN_IMU_RATE=2000 PICO_SWAN_SIM_IMU_WAIT_MS=20"; FRAMES=40
+replay "$OUT/rec" "$OUT/run-imu-short"
+SVC_ENV="$OLD_SVC_ENV"; FRAMES="$OLD_FRAMES"
+N=$(grep -c imu_incomplete "$OUT/run-imu-short/drv_events.jsonl")
+if [ "$N" -ge 1 ]; then echo "expected failure: ok ($N of 40 frames flagged imu_incomplete)"; else fail "missing IMU samples were not flagged"; fi
 echo "=== negative: changed trajectory against the original (must FAIL) ==="
 # A negative case passes only when the tool ran and reported a mismatch (exit status 1).
 expect_mismatch() {

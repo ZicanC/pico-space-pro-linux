@@ -6,7 +6,29 @@
 tools/workspace.py run simulator/tests/qemu/run-vivian.sh
 ```
 
-产物在构建副本的 `simulator/out/qemu/vivian/`，汇总 `summary.log`。`PASS` / `FAIL` 是必须成立的检查；`DIFF` 是两个后端之间实测到的差异，逐条写明哪条流、第一处不同在哪。末行以 `M4 qemu vivian: CHECKS OK` 开头表示必须成立的检查都过了，后面跟着每种配置下逐条相同的流数和不同的流。**它不表示两个后端逐条相同。**
+产物在构建副本的 `simulator/out/qemu/vivian/`，汇总 `summary.log`。`PASS` / `FAIL` 是必须成立的检查；`DIFF` 是两个后端之间实测到的差异，逐条写明哪条流、第一处不同在哪。末行以 `M4 qemu vivian: CHECKS OK` 开头表示必须成立的检查都过了，后面跟着两项比较（`backends` 两个后端之间、`repeat` 模型上重复回放）各自逐条相同的流数和不同的流；两个后端逐条相同要看到 `backends:8/8:-`。
+
+## 现在的结果（第七阶段，2026-12-12）
+
+新驱动装进客体、纯 `PICO_SWAN_SOURCE=device` 配置。Stage B 的镜像先后用了两版：
+
+| 模型（`psl-emu-vivian-qemu:1` 当时指向的构建） | 两个后端（copro-sim 对 Vivian 模型） | 模型上重复回放（两次启动 QEMU） |
+|---|---|---|
+| `build_id` m4repl-2026-12-12T10:31:11Z（没有眼动服务名） | 6 / 8 逐条相同；不同的是 `obs_gaze`（模型上 0 / 159 帧有效，第一处在第 1 帧）和 `events`（18 条里少注视的 4 条，第一处在第 14 帧的 `gaze_enter`） | 8 / 8 |
+| `build_id` m4repl-2026-12-12T11:20:00Z（加了 `brpc_eye_tracking_svr`） | **8 / 8 逐条相同**：`obs_head`、`obs_views`、`obs_hands`、`obs_controllers`、`obs_gaze` 各 159 条，`events` 18 条，`drv_events` 8 条，`drv_imu` 4390 条 | **8 / 8** |
+
+新镜像这一版只跑了一遍（两次启动 QEMU）。这一遍里 Vivian 后端的运行对录制真值全部在容差内、18 个事件一致，驱动没有记 `imu_incomplete`。monado-pico 是自己构建的 25.1.0-12（包和 `monado-service` 的 sha256 记在 `base.txt`），rootfs 是 compositor 当时的那一版（摘要 dcf86e81…）。
+
+- `drv_imu` 现在连“驱动在第几帧读到”也相同，最后一帧的样本没有丢；三个运行里驱动都没有记 `imu_incomplete`（0 帧等不到）。
+- 旧镜像上剩下的两条流都是眼动服务名这一个原因（下面“差异 1”），Stage B 加了服务名之后消失。`run-vivian.sh` 用环境变量 `QEMU_IMAGE` 换镜像标签。
+
+和第六阶段相比改了三样：
+
+1. **驱动等这一帧的 IMU 样本**（`pico_swan_hmd.c`）。按帧推进并且开了 IMU 时，`step` 之后驱动一直读传感器环，直到加速度计和陀螺仪最新一条事件的时间戳都落在“这一帧的时间戳减一个采样周期”之后才返回——传感器是驱动自己按 `PICO_SWAN_IMU_RATE`（默认 1000 Hz）配置的，所以这就是“这一帧应有的样本都到了”。这样不管后端在应答 `STEP` 之前还是之后把样本送到，读到的帧都一样。等不到（默认 5 秒墙钟时间，`PICO_SWAN_SIM_IMU_WAIT_MS`，0 = 不等）就在 `drv_events` 里记一条 `imu_incomplete`（帧号、两种传感器最新的时间）并打警告，不静默；从开始到现在一条 IMU 事件都没有（录制里没有 IMU 流）时只记这一次，之后不再等。只在按帧推进时生效，实时推进和真机通路（不设 `PICO_SWAN_SIM_CLOCK`）不受影响。录制的 IMU 固定是 1 kHz；驱动的速率设成别的值时条件对不上，会逐帧报 `imu_incomplete`（容器整链里的反向用例就是这样触发的：设成 2000，40 帧里 19 帧被标出）。
+2. **新驱动装进了客体**。`tests/qemu/build-monado-pkg.sh` 用 `compositor/pkgs/monado-pico` 的配方（只读）在自己的容器里构建一份包，放 `simulator/out/pkg/`；`run-vivian.sh` 把它解开叠在 rootfs 快照上，copro-sim 一侧的对照叠的是同一份（客体和对照里 `monado-service` 的 sha256 相同，记在日志里）。
+3. **纯 `device` 配置**。第六阶段用来代替的 `sim` 运行不再需要。
+
+下面“实测结果（第六阶段）”和“三处差异”是第六阶段的记录，留作对照：差异 2（IMU）和差异 3（手柄输入）由驱动的改动消除，差异 1 由模型的新镜像消除。
 
 ## 用的是什么
 
@@ -21,7 +43,7 @@ tools/workspace.py run simulator/tests/qemu/run-vivian.sh
 | 录制 | `scenarios/backend-tour.json`：159 帧（2.19 s），注视杯子、手抓起并搬动、手柄扳机 / 按键 / 摇杆、手柄抓书（带震动）、头部丢失、眨眼、手柄断开、温度、瞳距；预期 18 个事件 |
 | copro-sim 一侧的对照 | 同一个 rootfs 用户态里原生回放（`native-ref.sh`，第五阶段证明过它和 QEMU 客体里的 copro-sim 运行逐条相同）。所以两边的 `monado-service`、房间应用是同一个二进制文件，差别只在后端和它下面的通路 |
 
-一个 QEMU 进程只放它启动时加载的那一段录制、只能放一遍，所以每个运行启动一次 QEMU。三个运行：
+一个 QEMU 进程只放它启动时加载的那一段录制、只能放一遍，所以每个运行启动一次 QEMU。第六阶段的三个运行（现在是 `device`、`device2` 两个，都用新驱动）：
 
 | 运行 | 驱动的配置 |
 |---|---|
@@ -29,7 +51,7 @@ tools/workspace.py run simulator/tests/qemu/run-vivian.sh
 | `sim` | `PICO_SWAN_SOURCE=sim` 但没有垫片，并设 `PICO_SWAN_HOST_CLOCK=qtimer`、`PICO_SWAN_TIMESYNC=on`。这样驱动的配置和 `device` 只差一项：多读手柄输入的队列 `SimCtrlInput`。它代替“打了当前补丁的驱动的 `device` 源”（见下面“驱动里补的一处”） |
 | `sim2` | 同 `sim`，再启动一次，看重复性 |
 
-## 实测结果（2026-12-12）
+## 实测结果（第六阶段，2026-12-12；包里的旧驱动）
 
 整套跑了两遍（各三次启动 QEMU），两遍的结论相同；下面是第二遍的数字。三个运行里 13 个模块都加载成功，房间应用都跑完 159 帧、退出码 0，内核日志没有 oops / panic，必须成立的检查全部通过（`CHECKS OK`）。
 
@@ -72,7 +94,7 @@ tools/workspace.py run simulator/tests/qemu/run-vivian.sh
 真正缺的是上面第 3 条。改动（`patches/0001-pico_swan-driver.patch` 里的 `pico_swan_source.c`，6 行）：`device` 源在设了 `PICO_SWAN_SIM_CLOCK`（`frame` 或 `realtime`）时也打开 `SimCtrlInput`；不设时和原来一样，真机上不会去开这个队列。验证到的程度：
 
 - 构建容器里重编，`tests_pico_swan` 2423 个断言通过，`ctest -R pico_swan` 通过；compositor 和 devtools 各自的 8 个补丁在新树上都能打上。
-- **新驱动没有装进客体跑过**（客体里是包好的 25.1.0-10，要 compositor 重建包）。客体里用 `sim` 运行代替：它和新驱动的 `device` 源在驱动配置上相同（数据源代码相同，主机时钟、时间同步、输入队列三项都一致），只有日志里的源名字不同。
+- 第六阶段时新驱动没有装进客体（第七阶段已经装进去实跑，见最上面一节）。当时客体里用 `sim` 运行代替：它和新驱动的 `device` 源在驱动配置上相同（数据源代码相同，主机时钟、时间同步、输入队列三项都一致），只有日志里的源名字不同。
 
 ## 每帧耗时
 
@@ -92,4 +114,3 @@ TCG、null 合成器、每只眼 222×480：159 帧用 110–158 秒（两遍六
 - 模型后端上没有经过合成器上屏，没有 systemd 单元（这个内核没有测试用的头显输出；第五阶段在 copro-sim 后端上测过）。
 - 降频（`throttle`）、睡眠 / 唤醒没有放进这段录制。
 - 按实时推进没有跑（模型用 QEMU 的虚拟时钟，Stage B 已说明不可能逐条相同）。
-- 新驱动没有在客体里跑（见上）。

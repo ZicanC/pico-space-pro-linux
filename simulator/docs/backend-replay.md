@@ -133,6 +133,7 @@ OUTPUT 用来把 AP 侧发给“硬件”的东西告诉后端，让回放能留
 `pico_swan` 驱动用环境变量 `PICO_SWAN_SIM_CLOCK` 选择模式，默认关闭（真机上不设置）：
 
 - `frame`：驱动不起读取线程。每次收到“推进一帧”的请求，它向后端发 STEP，然后把传感器环形缓冲和所有队列读一遍。之后头显、手柄、手势、眼动设备返回的都是这一帧的数据：不做预测，不按墙上时钟判断过期，跟踪状态机用元素时间戳当时钟。后端不是按帧推进时驱动拒绝创建。再设 `PICO_SWAN_SIM_LOG_DIR=<目录>`，驱动把读到的 IMU 事件和自己这边发生的事写成 `drv_imu.jsonl` 和 `drv_events.jsonl`（格式见 recording-format.md）；要读 IMU 还得设 `PICO_SWAN_IMU=1`。
+  开了 IMU 时驱动在这一步里等这一帧的 IMU 样本读齐才返回：加速度计和陀螺仪最新事件的时间戳都要晚于“这一帧的时间戳减一个采样周期”（周期按驱动配置传感器的速率 `PICO_SWAN_IMU_RATE` 算，默认 1 kHz，录制的 IMU 也是 1 kHz）。所以后端可以在应答 STEP 之前或之后把这一帧的样本送到 AP，驱动读到的帧都一样；但必须送到，否则驱动等到超时（`PICO_SWAN_SIM_IMU_WAIT_MS`，默认 5 秒）后在 `drv_events` 里记 `imu_incomplete`。后端不能把晚于这一帧时间戳的样本提前送出。
 - `realtime`：驱动照常工作（读取线程、预测、按墙上时钟判过期）。端口上的第一个 `step` 转给后端当“开始”，`info` 里的 `epoch_ns` 是模拟时间 0 在 `CLOCK_MONOTONIC` 上的位置。
 
 端口是一个 unix 流式套接字，路径是 `PICO_SWAN_SIM_CLOCK_SOCKET`，默认 `$XDG_RUNTIME_DIR/pico_swan_simclock`。一行一个请求：

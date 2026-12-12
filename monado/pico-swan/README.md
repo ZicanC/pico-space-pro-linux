@@ -205,6 +205,7 @@ HMD 相关的变量在每次创建设备时读取（不缓存）；数据源相�
 | `PICO_SWAN_SIM_CLOCK` | `off` | 模拟时钟：`frame` 按帧推进，`realtime` 只开端口回答 INFO。后端没有对应的时钟时驱动拒绝创建。见“模拟时钟”一节 |
 | `PICO_SWAN_SIM_CLOCK_SOCKET` | `$XDG_RUNTIME_DIR/pico_swan_simclock` | 帧时钟端口的 unix 套接字路径 |
 | `PICO_SWAN_SIM_LOG_DIR` | — | 按帧推进时把 `drv_imu.jsonl` 和 `drv_events.jsonl` 写到这个目录 |
+| `PICO_SWAN_SIM_IMU_WAIT_MS` | `5000` | 按帧推进并开了 IMU 时，每次推进后最多等这么久（墙钟时间）读齐这一帧的 IMU 样本；等不到在 `drv_events.jsonl` 里记 `imu_incomplete`。`0` = 不等 |
 | `PICO_SWAN_SYNTH_FRAMES` / `PICO_SWAN_SYNTH_FRAME_NS` | 0 / 13888889 | 合成源在 `PICO_SWAN_SIM_CLOCK=frame` 时的帧数（0 = 不限）和帧间隔 |
 | `PICO_SWAN_SYNTH_RATE` | 500 | 合成源生成频率（Hz） |
 | `PICO_SWAN_SYNTH_NO_OFFSET` | 0 | 合成源不登记时钟偏移 |

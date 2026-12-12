@@ -2,6 +2,7 @@
 # 在 Vivian 后端的客体里运行（root，compositor 测试 rootfs 的 chroot，没有 systemd；由 tests/qemu/vivian/init 调用）。
 # 后端是 QEMU 里的 Vivian 模型（-device vivian-ep,sim-replay=…），Monado 的 pico_swan 驱动经真正的内核驱动
 # （/dev/literpc*、/dev/lq、/dev/copro_sensor）读它，没有垫片，没有 copro-sim。null 合成器。
+# monado-service 是共享目录里 pkgroot/ 那一份（带当前驱动补丁的包），叠在 rootfs 快照上。
 # 内核命令行 psl.sim=<运行名>:<PICO_SWAN_SOURCE>。一个 QEMU 进程只放一遍录制，所以每次启动只跑一次。
 set -u
 SHARE=/run/share; SIM=$SHARE/sim; RES=$SHARE/results; mkdir -p "$RES"
@@ -12,12 +13,11 @@ say "start $NAME source=$SRC kernel=$(uname -r)"
 D=/tmp/v; RUN=/tmp/run; mkdir -p $D/xdg $RUN /opt/psl-sim; chmod 700 $D/xdg
 cp "$SIM/bin/psl-room-app" /opt/psl-sim/; chmod 755 /opt/psl-sim/psl-room-app
 ls -l /dev/lq /dev/literpc_ctrl0 /dev/copro_sensor 2>&1 | sed 's/^/PSL-SIM dev: /'
-# source=sim without the shim is the same real-device path. With the host clock and the time sync
-# set as in the device source, the only difference left to "device" is that the driver also reads the
-# controller input queue (SimCtrlInput) - which a driver built from the current patch does by itself
-# in the device source when the simulation clock is on. The packaged driver in this root file system
-# is older, so this run stands in for it.
-EXTRA=""; [ "$SRC" != sim ] || EXTRA="PICO_SWAN_HOST_CLOCK=qtimer PICO_SWAN_TIMESYNC=on"
+# The monado-pico package built from the current driver patch (tests/qemu/build-monado-pkg.sh),
+# laid over the root file system snapshot.
+if [ -d "$SHARE/pkgroot" ]; then cp -a "$SHARE/pkgroot/." /; ldconfig 2>/dev/null; fi
+say "monado-service $(sha256sum /usr/bin/monado-service | cut -c1-16)"
+EXTRA=""
 mkfifo $D/stdin
 (env XDG_RUNTIME_DIR=$D/xdg XRT_COMPOSITOR_NULL=1 PICO_SWAN_SOURCE="$SRC" PICO_SWAN_ENABLE=1 PICO_SWAN_SIM_CLOCK=frame \
    PICO_SWAN_IMU=1 PICO_SWAN_SIM_LOG_DIR=$RUN $EXTRA /usr/bin/monado-service < $D/stdin > "$RES/service-$NAME.log" 2>&1) &

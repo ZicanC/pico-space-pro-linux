@@ -101,6 +101,7 @@ EnvironmentFile=-/run/psl-simulator/copro-sim.env
 | `PICO_SWAN_SIM_CLOCK` | `frame` | 按帧推进。后端没有加载按帧推进的录制时，**驱动拒绝创建**，Monado 起不来；所以只在回放期间设 |
 | `PICO_SWAN_IMU` | `1` | 读 IMU（要 `drv_imu` 流时） |
 | `PICO_SWAN_SIM_LOG_DIR` | 运行目录 | 驱动把 `drv_imu.jsonl`、`drv_events.jsonl` 写到这里。目录要已存在，`psl` 用户可写 |
+| `PICO_SWAN_SIM_IMU_WAIT_MS` | 可不设 | 每帧最多等多久读齐 IMU 样本，默认 5000；等不到时 `drv_events.jsonl` 里有 `imu_incomplete` |
 | `PICO_SWAN_SIM_CLOCK_SOCKET` | 可不设 | 帧时钟套接字，默认 `$XDG_RUNTIME_DIR/pico_swan_simclock`（`/run/user/1000/pico_swan_simclock`） |
 
 用 drop-in 加 `EnvironmentFile=` 的办法**实测可用**：测试里用的是 rootfs 中 compositor 测试包已有的 `monado.service.d/20-psl-sim.conf`（`EnvironmentFile=-/run/psl-comptest-env/monado-sim.env`），往那个文件写上面这些变量和数据源的变量。devtools 自己的包可以叠一个同样写法的 drop-in（比如 `30-psl-replay.conf` 读 `/run/psl-simulator/monado.env`；这个文件名的没有测，写法相同）。回放前写文件、回放后删掉，并在两头各 `systemctl --user stop monado.service`（下一个客户端连上时按新环境启动；实测停得下来、再连能起来）。去掉 `PICO_SWAN_SIM_CLOCK` 那一行时，应用报“连不上帧时钟”并以 1 退出（实测）。
