@@ -10,7 +10,7 @@
   "qemu_accel": null,
   "qemu_args": [
     "-device",
-    "vivian-ep,id=vivian,pose-producer=on,slam-rate-hz=100,sensor-run=timer,pose-confidence=1,pose-basis=app,transcript={state}/vivian.transcript,frame-tap=console,frame-mode=bypass,frame-dir={state}/frames,frame-mark=require,frame-mark-cell=8,frame-mark-origin=tl,frame-eyes=on,frame-eye-split=lr,frame-eye-tag=corner,display=on,frame-gate=display,display-size-bypass=7104x3840,frame-alpha=split,frame-mr-camera=dir:{state}/mr-camera,frame-mr-reproject=homography,frame-mr-stall=6",
+    "vivian-ep,id=vivian,pose-producer=on,slam-rate-hz=100,sensor-run=timer,pose-confidence=1,pose-basis=app,transcript={state}/vivian.transcript,frame-tap=console,frame-mode=bypass,frame-dir={state}/frames,frame-mark=require,frame-mark-cell=8,frame-mark-origin=tl,frame-eyes=on,frame-eye-split=lr,frame-eye-tag=corner,display=on,frame-gate=display,display-size-bypass=7104x3840,frame-alpha=split,frame-mr-camera=dir:{state}/mr-camera,frame-mr-reproject=homography,frame-mr-stall=3",
     "-device",
     "virtio-gpu-pci,xres=1280,yres=720,max_hostmem=2147483648",
     "-device",
@@ -153,12 +153,14 @@
         "pattern": "mr",
         "camera_src": "simulator/out/camera",
         "camera_dir": "mr-camera",
-        "camera_t0_ns": 1388888900,
+        "camera_t0_ns": 1385888900,
         "camera_drop_ns": [
-          166666668
+          169666668,
+          225222224,
+          280777780
         ],
         "camera_span_ns": 6000000000,
-        "stall": 6,
+        "stall": 3,
         "hz": 72,
         "min_frames": 4,
         "cam_regex": " frame cam eye=(?P<eye>[LR]) cam=(?P<cam>\\d+) camframe=(?P<camframe>-?\\d+) expose=(?P<expose>-?\\d+) display=(?P<display>-?\\d+) reproj=(?P<reproj>\\w+) oob=(?P<oob>\\d+)",
@@ -180,7 +182,7 @@
     "MR 透视全部是实验格式：Alpha 载体（双倍宽链路帧，右半是 Alpha 图）、混合公式、相机目录和标定、平面单应重投影、屏端处理、断流判定，都是本项目自己的约定，没有原厂证据。",
     "Bypass 7104×3840。内核用 emu-hmd 变体（带 7104×3840 这个模式；窗口路径只给 virtio_gpu.psl_hmd=1，租约路径再加 psl_non_desktop=1）。显卡 max_hostmem=2G、客体内存 4096 MiB（合成器自己的测试用 6 GB；这里实测客体只用到 1.2 GB，Docker 的内存要留给别的会话）（一个 7104×3840 的缓冲 109 MB）。",
     "运行时包、合成器包、测试画面包都取自 compositor/out/repo/*.current（合成器会话构建的：带 mr-alpha.patch 的 monado-pico、带 hmd-bypass-mr 配置的 psl-compositor）。",
-    "相机目录由开发工具从 simulator/out/camera 派生（时间整体前移到头部开始运动之后、去掉一次曝光来造断流），启动前放进实例目录的 mr-camera/。frame-mr-stall=6：样例每 4 个显示帧曝光一次（默认的 3 会一直判成断流）；切到 90 Hz 以后曝光周期正好是 5 个显示帧差 1 纳秒，显示时刻会落在曝光前 1 纳秒，门限 5 会误判，所以用 6。",
-    "带 replay 的变体（-inject-*、-gamma）不接合成器：模型换成带故障注入或屏端处理表的一次启动，喂给它的是正向运行里采到的链路帧（hook frame replay），所以 frame-gate=off。"
+    "相机目录由开发工具从 simulator/out/camera 派生：时间整体前移到头部开始运动之后，并让每次曝光落在显示帧时刻之后 3 ms（不让曝光时刻和显示时刻正好重合）；去掉连着的三次曝光来造断流。启动前放进实例目录的 mr-camera/。frame-mr-stall=3（模型的默认值）：门限的单位是相机自己的曝光周期，离手里那张相机帧的曝光满 3 个周期算断流。",
+    "带 replay 的变体（-inject-*、-chroma、-uniformity、-gamma、-tonemap、-lut3d）不接合成器：模型换成带故障注入或屏端处理表的一次启动，喂给它的是正向运行里采到的链路帧（hook frame replay），所以 frame-gate=off。"
   ]
 }
