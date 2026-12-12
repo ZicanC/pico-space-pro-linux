@@ -290,7 +290,7 @@ qom-set <dev> hook "frame replay /stageb/out/b11/x.ppm"
 
 **合成器**：按第 3 节实现画带；帧号 1 起递增；带不被缩放/裁切；把 `cell` 与 `origin` 的取值告诉开发工具；不要和 `console=tty0` 同时跑。
 
-**开发工具**：镜像 `psl-emu-vivian-qemu:1` 已经在 B12 之后重打过（2026-12-12，`868a30f85baf`，模型 `b12-2026-12-12T04:46:47Z`，容器内二进制 sha256 `33ed0bc6…`；上一版 `1324d822cf18` 留了 tag `psl-emu-vivian-qemu:pre-b11`）。不加任何 `frame-*` / `display-*` 属性时行为与上一版一致，证据和复跑办法见 `docker/compare-emu-qemu.sh`。
+**开发工具**：镜像 `psl-emu-vivian-qemu:1` 最后一次重打是 B14 之后（2026-12-12，`e8e1df8b3f84`，模型 `b14-2026-12-12T06:14:40Z`，容器内二进制 sha256 `1f910ba4…`）。历史版本都留了 tag：`pre-b14` = `868a30f85baf`（B12 那版，开发工具的 21 步自测在它上面过过）、`pre-b11` = `1324d822cf18`。每次重打都用 `docker/compare-emu-qemu.sh --old <上一版>` 核对过：属性只增不减、不加 `frame-*` / `display-*` 属性时两边的 `verify-emu-qemu.sh` 逐项相同（14 PASS / 0 FAIL）、带客体启动时设备 transcript 逐字节相同、新镜像能真的取到帧。B14 那次新增的属性只有 `frame-inject` 一个。
 
 现场取帧要加的东西，全在一处列齐（容器内路径）：
 

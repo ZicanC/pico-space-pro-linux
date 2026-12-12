@@ -121,6 +121,10 @@ typedef struct VivianConfig {
     char *frame_eye_panel;       /* "" = the region's size, or "<w>x<h>" */
     char *frame_eye_fit;         /* "crop" (default) or "nearest" */
     char *frame_eye_tag;         /* "off" (default) or "corner" */
+    char *frame_eye_link;        /* "bypass" (default) or "dpu" (B16) */
+    char *frame_eye_unfold;
+    char *frame_eye_dfs_row;        /* top | bottom (B16) */
+    char *frame_eye_dfs_invalid;    /* preset | refuse | hold (B16) */      /* "passthrough" (default); "dfs" = B16 */
     char *frame_gate;            /* "off" (default) or "display" (B12) */
     char *frame_inject;          /* "off" (default), "drop:<N>" or "replay:<N>" (B14) */
     /* stage B12 (docs/b12-display-rpc.md) */

@@ -58,8 +58,8 @@ PSL frame mark: frame <十进制帧号> bytes <16 个十六进制字符> target 
 
 - 只接在图形管线的合成路径上。`XRT_COMPOSITOR_COMPUTE=1`（计算着色器路径）没有接；`psl-xr-env` 固定写
   `XRT_COMPOSITOR_COMPUTE=0`，所以正常配置下用不到那条路径。
-- DPU 模式下标记带同样画在链路帧的左上角、不经过眼图的旋转；但接口文档说明 DPU 下带会被 DFS 变换，那是 B15–B17
-  的事，这里没有验证 DPU。
+- DPU 模式下标记带同样画在链路帧上、不经过眼图的旋转，也不经过 DFS。打开 DFS 编码（`PICO_SWAN_DFS=1`）时元数据行
+  默认占首行，标记带要挪到左下角（`PSL_FRAME_MARK_ORIGIN=bl`）；约定和验证见 [07-dfs-encode.md](07-dfs-encode.md) §5、§7。
 - 窗口路径下最终上屏的是 sway。sway 只在有新内容时重画，并且一个刷新周期里只取最新的一次提交：Monado 出帧比显示
   刷新还快时，屏上会跳号。软件渲染下每帧要几秒，验证里没有出现；有 GPU 之后这一点要重新看。
 - 不要同时开 `console=tty0`（见接口文档 3.4 第 4 条）。本目录的测试内核没有 VT，不存在这个问题。

@@ -9,9 +9,9 @@
 
 | 包 | 配方 | 已构建的包（`compositor/out/repo/`，当前构建的文件名在 `<包名>.current`，哈希在 `SHA256SUMS`） | 进设备镜像 |
 |---|---|---|---|
-| `monado-pico` 25.1.0-5 | `pkgs/monado-pico/`（PKGBUILD + 7 个补丁 + 2 个新源文件） | `monado-pico-25.1.0-5-aarch64.pkg.tar.zst`（stageA 冻结的是 -4，文件也还在） | 是（替换 devtools 现在那个无显示的 25.1.0-1） |
+| `monado-pico` 25.1.0-8 | `pkgs/monado-pico/`（PKGBUILD + 8 个补丁 + 4 个新源文件） | `monado-pico-25.1.0-8-aarch64.pkg.tar.zst`（stageA 冻结的是 -4，文件也还在。本目录没有 -6、-7：这两个号 devtools 用过，跳过了） | 是（替换 devtools 现在那个无显示的 25.1.0-1） |
 | `psl-compositor` 0.1.0-4 | `pkgs/psl-compositor/` + `src/psl-bddisplay/`、`src/psl-vk-instance-ext/` | `psl-compositor-0.1.0-4-aarch64.pkg.tar.zst` | 是 |
-| `psl-compositor-tests` 0.1.0-3 | `pkgs/psl-compositor-tests/` + `src/psl-wl-fill/`、`src/psl-xr-bars/` | `psl-compositor-tests-0.1.0-3-aarch64.pkg.tar.zst` | 否（测试画面客户端 + 本目录的 QEMU 入口） |
+| `psl-compositor-tests` 0.1.0-4 | `pkgs/psl-compositor-tests/` + `src/psl-wl-fill/`、`src/psl-xr-bars/` | `psl-compositor-tests-0.1.0-4-aarch64.pkg.tar.zst` | 否（测试画面客户端 + 本目录的 QEMU 入口） |
 
 目录里可能还留着旧版本的包文件（现在是 `psl-compositor-0.1.0-3`）：那是 stageA 的 `local-packages.txt`
 按文件名和 sha256 钉住的，stageA 换到新版本后会被清掉。**以 `<包名>.current` 为准。** `psl-compositor` 0.1.0-2 / 0.1.0-3 有 §4.1 末尾说的
@@ -40,6 +40,13 @@
 `frame-mark-band.patch`（最后一个打，改 `src/xrt/compositor/util/comp_render_gfx.c`，依赖前面的 `fast-path-no-timewarp-for-view-space.patch`）
 和 `psl_frame_mark.h`（装到 `src/xrt/compositor/util/`）。sha256 在 `pkgs/monado-pico/PKGBUILD`。默认关闭，
 用法、取值（`cell`=8、`origin`=tl）和眼标记图案见 [06-frame-mark.md](06-frame-mark.md)。
+
+**2026-12-12 再追加（DPU 模式的 DFS 编码和帧内元数据行，B17，实验格式）**：`pkgrel=8` 在上面之后再多一个补丁和两个头文件——
+`dfs-encode.patch`（最后一个打，在 `frame-mark-band.patch` 之后；改 `pico_swan_hmd.c`、`mesh.frag`、`mesh.vert`、`render_interface.h`、
+`comp_render_gfx.c`，其中 `pico_swan_hmd.c` 的改动依赖 `pico_swan-view-rotation.patch`）、`psl_dfs.h`（装到 `src/xrt/auxiliary/util/`）
+和 `psl_dfs_meta.h`（装到 `src/xrt/compositor/util/`）。sha256 在 `pkgs/monado-pico/PKGBUILD`。默认关闭。
+参数的出处、哪些是假设、怎样配置、和帧号标记带怎样共存见 [07-dfs-encode.md](07-dfs-encode.md)。
+`psl-compositor-tests` 0.1.0-4 的 `psl-xr-bars` 多了 `--pattern dfsgrid`（坐标网格）。
 
 **补丁清单已定稿**：window 和 lease 两个场景都通过了像素断言（`../README.md` §3），本目录不再改 Monado 的补丁。
 devtools 把两份配方合并成它那边的一份时，以下面这张表为准；之后如果因为真机结果要改，会先在这里更新版本号再通知。
@@ -187,6 +194,11 @@ PSL_LEASE_SCANOUT_RESOLVED=vulkan|dumb   （只在 lease 时有）
 帧测试（`psl displaytest`）用的另一套画面——帧号标记带 `PSL_FRAME_MARK=1` 和 `psl-xr-bars --pattern eyemark`——单独写在
 [06-frame-mark.md](06-frame-mark.md)：模型那边要配 `frame-mark-cell=8`、`frame-mark-origin=tl`；帧号计的是合成器的帧，
 `monado-service` 重启后从 1 重新开始。
+
+DPU 模式的 DFS 帧（实验格式，[07-dfs-encode.md](07-dfs-encode.md)）：给 `monado-service` 加 `PICO_SWAN_DFS=1`，会话的配置用
+`PROFILE=hmd-dpu`。元数据行默认在首行，所以帧号标记带要挪到左下角：`PSL_FRAME_MARK_ORIGIN=bl`，模型那边配
+`frame-mark-origin=bl`、`frame-mark-cell=8`。画面用 `psl-xr-bars --pattern dfsgrid`。元数据里常量区 0x020–0x037 是占位的 0，
+解码端如果检查这 12 个数，用 `PICO_SWAN_DFS_META_CONST` 给。
 
 两个客户端在 `psl-compositor-tests` 包里（源码 `src/psl-xr-bars/`、`src/psl-wl-fill/`）。
 

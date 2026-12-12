@@ -1,21 +1,29 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=b14-2026-12-12T06:14:40Z
+build_id=b16-2026-12-12T07:22:53Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=9b5e7190f16d1fa519e8af7a4b776ae197cf31222502b01bebea8365729050ad
-overlay_files=46
+overlay_tree_sha256=64dc6acb50cdcf1ebcc8f746166e167f2ac32e719697595262a89824211ee8e7
+overlay_files=47
 patches_tree_sha256=7648281989555d6e3456d186675d98fe49a089b185a28f92a687cb887bac0d9c
-qemu_binary_sha256=3f2ca7458017baad624e8a4d1c75b3c6872a7753ef56a6866439eaa5eaf097c6
-qemu_binary_built=2026-12-12T06:14:40Z
+qemu_binary_sha256=868609726be19939993397efbc0f6f2b04b03b35a3814f8d4d9b9a2668121be5
+qemu_binary_built=2026-12-12T07:22:53Z
 qemu_volume=psl-stageb-qemu
 reference=docs/p3-reference.md, out/p3/a/
-previous=b12-2026-12-12T04:46:47Z (overlay 9687712b…, binary a21c2cce…)
-change=B14 follow-ups: in vivian-frame.c the property frame-inject, input-side fault
-  injection (drop:<N> swallows every Nth frame that arrives from outside, replay:<N> offers
-  the previous frame's pixels again under their old number), so that a continuity check has
-  a live negative case. The display gate check moved ahead of the marker decode: no change
-  in behaviour (a display-off drop never carried a frame number) but the injector then
-  counts only frames the gate let through. No other overlay file changed; the overlay still
-  holds 46 files. frame-inject defaults to off, so with the P0-P3 / B6 / B8 / B10 / B11 /
-  B12 / B13 command lines the device behaves exactly as before. See
-  docs/b11-frame-interface.md section 4.1.
+previous=b16prep-2026-12-12T06:32:28Z (overlay f5ff7d5a…, binary 0439b34c…)
+change=B16, the DFS unfold stage: one new overlay file, vivian-eyes-dfs.c (47 files now),
+  which implements frame-eye-unfold=dfs - the carrier row (pixels -> 172 elements), the
+  structure checks (count, markers, CRC-32 over elements 4..167, fs_mode, monotonic bounds,
+  last == size, scale range, zone consistency) and the 5x5 zone unfold with nearest-
+  neighbour sampling. It is a SECOND implementation of the algorithm the independent
+  reference decoder in userspace/dfs/ implements (host code, not part of the model); the two
+  share no code, so the qtest comparison between them is a real check. The model's stage does
+  only the geometry: the record's own default filter is Lanczos3 and the model does not model
+  the DPU's picture quality. Two new properties in vivian-ep.c/.h and vivian-eyes.c:
+  frame-eye-dfs-row (top|bottom, the metadata row's position - an ASSUMPTION, neither record
+  has evidence) and frame-eye-dfs-invalid (preset|refuse|hold, what to do without valid
+  metadata - also an assumption, section 5.7 of the record has no evidence). Vivian's own
+  startup preset (record section 4.3, confirmed) is compiled in as the preset fallback. One
+  "S frame dfs" evidence line per decoded eye plus a new "eyes dfs" hook command with the
+  counters. frame-eye-unfold=dfs is no longer refused at realize. All four properties default
+  to the old behaviour, so with the P0-P3 / B6 / B8 / B10 / B11 / B12 / B13 / B14 command
+  lines the device behaves exactly as before. See docs/b16-dfs-decoder.md.

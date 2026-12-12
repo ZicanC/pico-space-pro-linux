@@ -30,9 +30,15 @@ kernel() {
   fi
   "$COMP_DIR/kernel/build-kernel.sh" && echo "$stamp" > "$OUT_DIR/kernel/inputs"
 }
+AP_FILE="${AP_DFS_SAMPLES:-$PSL_WORK/re/b15/ap_dfs_samples.py}"   # AP 侧的样本生成器（只读，只挂这一个文件）
 selftest() {
   tools_image
-  docker run --rm --platform "$DOCKER_PLATFORM" -v "$COMP_DIR/tests/in-container:/t:ro" "$TOOLS_IMAGE" python3 /t/checks.py --selftest
+  docker run --rm --platform "$DOCKER_PLATFORM" -v "$COMP_DIR/tests/in-container:/t:ro" -v "$AP_FILE:/ap/ap_dfs_samples.py:ro" "$TOOLS_IMAGE" python3 /t/checks.py --selftest
+}
+dfs_encoder() {   # psl_dfs.h 单独编译，和 AP 侧样本生成器逐字比较（不需要 QEMU）
+  tools_image
+  docker run --rm --platform "$DOCKER_PLATFORM" -v "$COMP_DIR/tests/in-container:/t:ro" -v "$COMP_DIR/pkgs/monado-pico:/h:ro" -v "$AP_FILE:/ap/ap_dfs_samples.py:ro" \
+    "$TOOLS_IMAGE" python3 -B /t/dfs_encoder_test.py /h /ap
 }
 static_checks() {   # 不需要容器的检查：脚本语法、锁文件与清单一致、源码目录里没有原厂二进制
   local f rc=0 from_a=""
@@ -69,6 +75,7 @@ static_checks() {   # 不需要容器的检查：脚本语法、锁文件与清�
 [ "$RELOCK" = 1 ] && step "软件包闭包（relock）" relock.log "$COMP_DIR/rootfs/relock.sh"
 step "静态检查" static-checks.log static_checks
 step "检查器自测（像素检查能判错）" checker-selftest.log selftest
+step "DFS 编码器对 AP 侧样本" dfs-encoder.log dfs_encoder
 step "测试内核（virtio-gpu）" kernel-build.log kernel
 step "软件包（monado-pico 等 3 个）" pkg-build.log "$COMP_DIR/pkgs/build-pkgs.sh" $FORCE
 step "rootfs（stageA + 图形会话）" rootfs-build.log "$COMP_DIR/rootfs/build-rootfs.sh" $FORCE
@@ -78,11 +85,14 @@ step "QEMU：nodisplay（没有显示设备）" run-qemu-nodisplay.log "$COMP_DI
 step "QEMU：nopatch（内核不带头显补丁）" run-qemu-nopatch.log "$COMP_DIR/tests/run-qemu.sh" nopatch
 step "QEMU：mark-window（帧号标记带，窗口）" run-qemu-mark-window.log "$COMP_DIR/tests/run-qemu.sh" mark-window
 step "QEMU：mark-lease（帧号标记带，租约）" run-qemu-mark-lease.log "$COMP_DIR/tests/run-qemu.sh" mark-lease
+step "QEMU：dfs-window（DFS 实验格式，窗口）" run-qemu-dfs-window.log "$COMP_DIR/tests/run-qemu.sh" dfs-window
+step "QEMU：dfs-lease（DFS 实验格式，租约）" run-qemu-dfs-lease.log "$COMP_DIR/tests/run-qemu.sh" dfs-lease
 
 {
   echo "---"
-  for sc in window lease nodisplay nopatch mark-window mark-lease; do tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"; done
+  for sc in window lease nodisplay nopatch mark-window mark-lease dfs-window dfs-lease; do tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"; done
   tail -n1 "$LOG_DIR/checker-selftest.log" 2>/dev/null
+  tail -n1 "$LOG_DIR/dfs-encoder.log" 2>/dev/null
   echo "用时 $(( $(date +%s) - T0 )) 秒；磁盘：$(du -sh "$COMP_DIR" | cut -f1)（compositor/）"
   if [ $FAILS = 0 ]; then echo "总结：PASS（全部 $(grep -c '^PASS' "$SUM") 步通过）"; else echo "总结：FAIL（$FAILS 步失败）"; fi
 } | tee -a "$SUM"

@@ -23,6 +23,11 @@
 #   - frame-mark-band.patch + psl_frame_mark.h：测试模式下在最终上屏的图像左上角画帧号标记带
 #     （stages/stageB/docs/b11-frame-interface.md 第 3 节；PSL_FRAME_MARK=1 打开，默认关闭，关闭时不发任何 Vulkan 命令）。
 #     画在最终目标的 render pass 里、畸变网格之后，窗口目标和两种租约目标共用这一处。
+#   - dfs-encode.patch + psl_dfs.h + psl_dfs_meta.h：DPU 链路模式的 DFS 编码和帧内元数据行（实验格式，没有经过原厂帧或真机
+#     验证，不是原厂兼容；照 research/reverse-engineering/b15-dfs-ap-side.md 这一份记录写的，见 compositor/docs/07-dfs-encode.md）。
+#     PICO_SWAN_DFS=1 打开，默认关闭；只在 PICO_SWAN_DISPLAY_MODE=dpu 时生效。关闭时畸变网格、着色器走的分支、
+#     发出的 Vulkan 命令都和没有这个补丁时一样。DFS 并进畸变网格（pico_swan 驱动里生成，顶点落在 32 像素的块边界上），
+#     压缩区在 mesh.frag 里做盒式预滤波，元数据行在最终目标的 render pass 里画（在帧号标记带之后）。
 #   - monado-graceful-signals.patch：与 devtools 的同名补丁相同（SIGINT / SIGTERM 走正常关闭流程）。
 #   - 不编 Monado 的测试（BUILD_TESTING=OFF）：pico_swan 的单元测试和 [sim] 用例由 devtools 的包和
 #     monado-pico/docker 负责；本包的验证是 compositor/tests 的 QEMU 场景。
@@ -30,7 +35,7 @@
 # 构建：compositor/pkgs/build-pkgs.sh
 pkgname=monado-pico
 pkgver=25.1.0
-pkgrel=5
+pkgrel=8
 pkgdesc='Monado OpenXR runtime v25.1.0 with the pico_swan driver, Wayland window and DRM lease output (local build, never publish)'
 arch=('aarch64')
 url='https://monado.freedesktop.org/'
@@ -49,7 +54,10 @@ source=('monado-graceful-signals.patch'
         'lease-dumb-scanout-target.patch'
         'comp_window_direct_wayland_dumb.c'
         'frame-mark-band.patch'
-        'psl_frame_mark.h')
+        'psl_frame_mark.h'
+        'dfs-encode.patch'
+        'psl_dfs.h'
+        'psl_dfs_meta.h')
 sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
             'ba353ca5d1808ef2c80827d80e2c4eafdf54e528fa40917868560495f9d001f1'
             'fdd588bc5519e077183dc6c13bb7c1574aab9d848e564954fffc2b7c8ed81b5f'
@@ -58,7 +66,10 @@ sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
             'd5af90efbc989717cfaa1ac3b4069d5d64e84cd54d87acb79f07a6986f24db4f'
             'ffe354bb6618d8f4443f1c0b104fb2a31457bdd78a07d0b499e82dae81df8b3e'
             'ab21dfd2c1f2f31ca24341f9b11ea602d0881173cb68f968d066d3b634b9f234'
-            'e3ae1d882321f851be3e9900ff6eab826ba0377e7205b617e4be5832f7eac5c1')
+            'e3ae1d882321f851be3e9900ff6eab826ba0377e7205b617e4be5832f7eac5c1'
+            '64da2fcbaf396677799579bc057f9523a4af3735967ad6631c506ad1916ac84f'
+            '69f15144c7f1b226bc27552f2f2b40b7f76f770b476483f034733fad103c2e51'
+            'ac79e0c4cd37c5cd970cf23c50b2a6737de400d9b1dcb8f5ed107c9f7a0dad3b')
 
 _psl_work() {
   if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/monado-pico/monado" ] || [ ! -d "$PSL_WORK/pico-copro" ]; then
@@ -89,11 +100,12 @@ prepare() {
   local p
   for p in monado-graceful-signals.patch pico_swan-view-rotation.patch direct-mode-match-device-screen.patch \
            wayland-fullscreen-keep-screen-size.patch fast-path-no-timewarp-for-view-space.patch \
-           lease-dumb-scanout-target.patch frame-mark-band.patch; do
+           lease-dumb-scanout-target.patch frame-mark-band.patch dfs-encode.patch; do
     patch -d monado -Np1 -i "$srcdir/$p" || { echo "补丁 $p 打不上：Monado 工作树改过了，要更新补丁" >&2; return 1; }
   done
   install -m644 "$srcdir/comp_window_direct_wayland_dumb.c" monado/src/xrt/compositor/main/
-  install -m644 "$srcdir/psl_frame_mark.h" monado/src/xrt/compositor/util/
+  install -m644 "$srcdir/psl_frame_mark.h" "$srcdir/psl_dfs_meta.h" monado/src/xrt/compositor/util/
+  install -m644 "$srcdir/psl_dfs.h" monado/src/xrt/auxiliary/util/
 }
 
 build() {

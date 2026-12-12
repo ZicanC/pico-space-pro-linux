@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: MIT
+#
+# The parameter set of the reference decoder, filled from the Vivian-side
+# format record: research/reverse-engineering/b15-dfs-vivian-side.md.
+# Section numbers below are that record's sections.
+# See docs/b16-dfs-decoder.md section 3.
+#
+# Rules this file lives by:
+#   * a value needs "<key>.source = <section>" or "<key>.assumed = 1";
+#     the loader refuses the whole file otherwise.
+#   * nothing from the AP-side record (b15-dfs-ap-side.md,
+#     b15/ap_dfs_samples.py) and nothing from the compositor's encoder notes.
+#     The ONE exception is the carrier block, which the Vivian side has no
+#     evidence for at all (section 5.6): it comes from docs/b15-comparison.md
+#     "载体层", AP-side material, and every one of those keys says so in its
+#     own .source line. Agreement with the encoder there is NOT independent
+#     verification.
+#   * "实验格式" in a .note means this project invented the rule because the
+#     record states it has no evidence.
+
+record = research/reverse-engineering/b15-dfs-vivian-side.md (SpaceOS 6.3.1 b19307, static analysis)
+
+# ---------------------------------------------------------- frame geometry
+in.w = 4160
+in.w.source = 3 (DSI json DsiRx.width) [确认]
+in.h = 2176
+in.h.source = 3 (DSI json DsiRx.height) [确认]
+eye.w = 2080
+eye.w.source = 3 (pkg.gp_in_wid, IMG_INST_GP_IN) [确认]
+eye.h = 2176
+eye.h.source = 3 (pkg.gp_in_hgt) [确认]
+panel.w = 3552
+panel.w.source = 3 (pkg.gpdfs_out_wid, IMG_INST_DFS_OUT) [确认]
+panel.h = 3840
+panel.h.source = 3 (pkg.gpdfs_out_hgt) [确认]
+
+# Which half is the right eye: section 3 says 哪一半对应左眼 [无证据].
+# 0 means the left eye is the first half of the frame.
+eye.right_first = 0
+eye.right_first.assumed = 1
+eye.right_first.note = 实验格式. Flipping this swaps the two output panels and
+  nothing else.
+
+# Section 6: the DPU graphics path has no rotation or flip configuration at all
+# [确认 没有配置项]; whether the AP's frame is already rotated is [无证据].
+rotation = 0
+rotation.source = 6 (no rotation/flip key in VstService, the library, libdsi,
+  any json or the device tree; dpu_meta_data has no such field) [确认]
+rotation.note = 90 and 270 are implemented but refused for a non-square panel
+  rather than silently cropping.
+
+# -------------------------------------------------------------- carrier
+# AP-SIDE EVIDENCE ONLY - section 5.6: 元数据在帧里的位置 [无证据], 每个值怎样
+# 由像素解出 [无证据]. These keys cite docs/b15-comparison.md "载体层".
+carrier.pixels = 1376
+carrier.pixels.source = docs/b15-comparison.md 载体层 (AP side: 1376 pixels per
+  eye); with section 5.2's 172 elements that is 8 pixels per element
+carrier.bits_per_px = 2
+carrier.bits_per_px.source = docs/b15-comparison.md 载体层 (AP side: pixel n
+  carries bits 2*(n mod 8) and the next one, low bit first)
+carrier.x_left = 0
+carrier.x_left.source = docs/b15-comparison.md 载体层 (AP side)
+carrier.x_right = 2080
+carrier.x_right.source = docs/b15-comparison.md 载体层 (AP side)
+carrier.row = top
+carrier.row.assumed = 1
+carrier.row.note = 实验格式. Neither record says whether the metadata row is
+  the frame's first or last row. `bottom` is supported and tested.
+carrier.hi = 128
+carrier.hi.assumed = 1
+carrier.hi.note = 实验格式. A channel >= this is a 1. Half the 0..255 range, so
+  a nominal 0/255 cell has 128 levels of margin each way; the noise test in
+  docs/b16-dfs-decoder.md section 6 is what this is judged by.
+carrier.lo = 127
+carrier.lo.assumed = 1
+carrier.lo.note = 实验格式. A channel <= this is a 0; anything between lo and hi
+  is counted as ambiguous and reported.
+carrier.b_redundancy = 1
+carrier.b_redundancy.source = docs/b15-comparison.md 载体层 (AP side: B is 1
+  only when both bits are 1 and is a redundancy bit; whether the stock decoder
+  uses it 没有证据)
+
+# ------------------------------------------------------- structure checks
+# Section 5.4 is explicit that the Vivian-side SOFTWARE checks neither the CRC
+# nor the markers, and 5.7 that the hardware's behaviour is 无证据. The decoder
+# prints each issue with its own [确认]/[实验] basis.
+check.markers = 1
+check.markers.assumed = 1
+check.crc = 1
+check.crc.source = 5.4 (standard CRC-32 over elements 4..167 serialised as u16
+  LE; the 4 stock presets recompute and match) [确认 algorithm, 推测 hw checks]
+check.count = 1
+check.count.source = 5.2 (GpMdDec::initProps and GpDfs::initProps both require
+  exactly 172 elements, else Invalid metadata length) [确认]
+check.monotonic = 1
+check.monotonic.assumed = 1
+check.last_equals_size = 1
+check.last_equals_size.assumed = 1
+check.sf_range = 1
+check.sf_range.assumed = 1
+check.zone_consistency = 1
+check.zone_consistency.assumed = 1
+check.16bit = 1
+check.16bit.assumed = 1
+check.fs_mode = 1
+check.fs_mode.source = 4.4 (the library masks fs_mode to its low 2 bits) [确认]
+
+# --------------------------------------------------------- interpolation
+# Section 4.5: the default filter is Lanczos3 [确认], but 采样位置取整、区边界
+# 和画面边缘的处理 are [无证据]. The sampling rule and the error bounds are fixed
+# in advance in psl-dfs-unfold.c and docs/b16-dfs-decoder.md section 5.
+interp = nearest
+interp.assumed = 1
+interp.note = 实验格式. nearest is the hand-computable baseline, so every
+  control point in the tests can be checked by hand. bilinear and lanczos3 are
+  implemented; lanczos3 is the record's own default filter but is NOT
+  bit-comparable with the hardware, whose 32-phase weight table is a vendor
+  file this project does not read.
+interp.zone_edge = truncate
+interp.zone_edge.assumed = 1
+interp.zone_edge.note = 实验格式. truncate keeps every tap inside its own zone;
+  cross lets the kernel reach into the neighbouring zone. Clamped taps are
+  counted and reported either way.
+
+# ------------------------------------------- behaviour on invalid metadata
+meta.invalid.action = preset
+meta.invalid.action.assumed = 1
+meta.invalid.action.note = 实验格式. Section 5.7: 硬件怎样判定无效、判定后做什么
+  [无证据]; section 4.6 推测 the startup preset stays in force until a valid
+  frame is taken, so `preset` is the default here. `refuse` and `hold` are
+  implemented and tested. All three record the issues, so nothing is swallowed.
+
+# --------------------------------- the startup preset, section 4.3 [确认]
+# default_l.json and default_r.json carry the same bist.meta_enc.meta_data:
+# output zone widths 512/704/1120/704/512, heights 640/704/1152/704/640,
+# centre zone 1120x1152 at 1:1.
+preset.tcxo = 512 1216 2336 3040 3552
+preset.tcxo.source = 4.3 (default_l.json / default_r.json
+  bist.meta_enc.meta_data) [确认]
+preset.tcxi = 128 480 1600 1952 2080
+preset.tcxi.source = 4.3 [确认]
+preset.tcyo = 640 1344 2496 3200 3840
+preset.tcyo.source = 4.3 [确认]
+preset.tcyi = 160 512 1664 2016 2176
+preset.tcyi.source = 4.3 [确认]
+preset.sfx = 1024 2048 4096 2048 1024
+preset.sfx.source = 4.3 [确认]
+preset.sfy = 1024 2048 4096 2048 1024
+preset.sfy.source = 4.3 [确认]
+
+# ------------------------------------------------- this project's own band
+frame.mark_origin = bl
+frame.mark_origin.assumed = 1
+frame.mark_origin.note = Not a format parameter: the frame-number band is this
+  project's own (docs/b11-frame-interface.md section 3). The band and the
+  metadata row must not share a row, so this pairs with carrier.row: bl with
+  row=top, tl with row=bottom. bl + top is what the compositor's DPU encoder
+  window currently emits (its INTERIM result, 2026-12-12, cell size 8; its
+  full regression was still running), so it is the default here - still an
+  assumption, not evidence about the real link.

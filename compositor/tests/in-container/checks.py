@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """对一次 QEMU 场景的结果目录做判定：截屏像素、合成器报告的输出、各进程的日志。
-场景：window | lease | nodisplay | nopatch | mark-window | mark-lease（后两个：帧号标记带 + 眼标记图案）
+场景：window | lease | nodisplay | nopatch | mark-window | mark-lease（帧号标记带 + 眼标记图案）
+      | dfs-window | dfs-lease（DPU 模式的 DFS 编码和帧内元数据行，实验格式；像素检查在 dfs_checks.py）
 用法：checks.py <场景> <结果目录>      打印每条检查的 PASS / FAIL，末尾一行 "RESULT <场景> PASS|FAIL pass=N fail=M"
       checks.py --selftest            检查器自测：对合成的正确 / 错误图像，像素检查必须分别通过 / 失败
       checks.py --shot <PPM> <图案>   只判一张截图：xr-bypass | xr-dpu | wl:<c0>,<c1>,<c2>,<c3>（见 check_shot）
 截屏是 QEMU 的 screendump（KMS 扫描输出）或合成器截图（grim），PPM（P6）。检查完生成 1/8 的 PNG 缩略图留证，
 默认删掉 PPM（一张 40 MB）；KEEP_PPM=1 保留。"""
 import glob, json, os, re, struct, subprocess, sys, zlib
+sys.dont_write_bytecode = True
+import dfs_checks
 
 RED, GREEN, BLUE, YELLOW = (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)
 CYAN, MAGENTA, WHITE, ORANGE, GREY = (0, 255, 255), (255, 0, 255), (255, 255, 255), (255, 128, 0), (128, 128, 128)
@@ -150,7 +153,7 @@ FRAME_MARK_TOOL = os.environ.get("FRAME_MARK_TOOL", "/fm/frame-mark.py")
 
 def mark_decode(path, cell=8, origin="tl"):
     """→ (帧号, kind, flags) 或 (None, 原因, None)。"""
-    r = subprocess.run([sys.executable, FRAME_MARK_TOOL, "decode", path, "--cell", str(cell), "--origin", origin], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-B", FRAME_MARK_TOOL, "decode", path, "--cell", str(cell), "--origin", origin], capture_output=True, text=True)
     m = re.match(r"frame_no=(\d+) kind=(\S+) flags=(\d+)", r.stdout)
     if r.returncode == 0 and m:
         return int(m.group(1)), m.group(2), int(m.group(3))
@@ -483,6 +486,55 @@ def scenario_mark(rep, d, sc):
         if os.environ.get("KEEP_PPM") != "1" and sp not in (strips[:1] + strips[-3:]):
             os.remove(sp)             # 留第一张和最后三张作证，其余删掉
 
+def scenario_dfs(rep, d, sc):
+    """DPU 模式 + DFS 编码 + 帧内元数据行（实验格式）+ 帧号标记带。sc = dfs-window | dfs-lease。
+    每次运行的配置要和 tests/guest/run.sh 里 xr_dfs 的调用一致。"""
+    path = sc.split("-")[1]
+    common(rep, d, sc)
+    ok = rep.check(os.path.exists(dfs_checks.AP_TOOL), "AP 侧样本生成器 ap_dfs_samples.py 在（只读挂载）", dfs_checks.AP_TOOL)
+    ok &= rep.check(os.path.exists(FRAME_MARK_TOOL), "Stage B 的参考解码器 frame-mark.py 在（只读挂载）", FRAME_MARK_TOOL)
+    if not ok:
+        return
+    outs = outputs(rep, d, "dpu")
+    if path == "window":
+        check_output(rep, outs, "dpu", "Virtual-1", 4160, 2176, 90)
+    runs = [("xr-" + sc, dict(mirror="none", gaze=(0.0, 0.0), meta_row="top", band="bl"))]
+    if sc == "dfs-window":   # 变体：没有证据的几项换成另一种取值，确认它们真的可配置
+        runs.append(("xr-" + sc + "-var", dict(mirror="x", gaze=(0.4, -0.25), meta_row="bottom", band="tl")))
+    for name, cfg in runs:
+        log = read(d, "xr-%s.log" % name) or ""
+        rep.check("pattern dfsgrid" in log, "[%s] 客户端画的是坐标网格图案" % name)
+        m = re.search(r'views (\d+)x(\d+) \+ (\d+)x(\d+)', log)
+        rep.check(bool(m) and tuple(map(int, m.groups())) == (3840, 3552, 3840, 3552), "[%s] 每眼推荐尺寸 = 3840x3552（面板尺寸，眼图转 90°）" % name, m.group(0) if m else "没有 system 行")
+        rep.check(len(re.findall(r"frame (\d+) submitted", log)) >= 4, "[%s] 客户端提交了 ≥4 帧" % name)
+        rep.check(re.search(r"done, \d+ frames submitted", log) is not None, "[%s] 客户端收到 SIGTERM 后正常结束会话" % name)
+        env = read(d, "monado-env-%s.txt" % name) or ""
+        rep.check("PSL_XR_PATH_RESOLVED=%s" % path in env and "PICO_SWAN_DISPLAY_MODE=dpu" in env and "PICO_SWAN_VIEW_ROT=right" in env,
+                  "[%s] 上屏方式 = %s，链路模式 dpu，眼图旋转 right" % (name, path))
+        mlog = read(d, "monado-%s.log" % name) or ""
+        if path == "lease":
+            rep.check("Lease granted" in mlog, "[%s] 合成器把头显连接器租给了 Monado（Lease granted）" % name)
+        gz = "gaze (%g, %g)" % cfg["gaze"]
+        rep.check("EXPERIMENTAL DFS encoding" in mlog and gz in mlog and ("mirror %s." % cfg["mirror"]) in mlog,
+                  "[%s] pico_swan 打开了 DFS 编码并标明是实验格式（%s，镜像 %s）" % (name, gz, cfg["mirror"]),
+                  (re.search(r"EXPERIMENTAL DFS encoding.*", mlog) or [""])[0][:200])
+        rep.check(("PSL DFS meta: on (experimental format), row %s" % cfg["meta_row"]) in mlog and "placeholder zeros" in mlog,
+                  "[%s] Monado 打开了元数据行（%s，常量区是占位值）" % (name, {"top": "首行", "bottom": "末行"}[cfg["meta_row"]]))
+        hx = re.search(r"PSL DFS meta: words ([0-9a-f]{688})", mlog)
+        rep.check(bool(hx), "[%s] Monado 日志里记了元数据的 344 个字节" % name)
+        rep.check(("PSL frame mark: on, cell 8, origin %s" % cfg["band"]) in mlog and "same edge" not in mlog,
+                  "[%s] 帧号标记带在另一头（%s），没有和元数据行抢同一条边" % (name, {"bl": "左下角", "tl": "左上角"}[cfg["band"]]))
+        nums = [int(a) for a in re.findall(r"PSL frame mark: frame (\d+) bytes", mlog)]
+        full = os.path.join(d, name + ".ppm")
+        if os.path.exists(full):
+            no, kind, flags = mark_decode(full, origin=cfg["band"])
+            rep.check(no is not None and kind == "in" and no in nums, "[%s] 整帧截屏的%s读出帧号（参考解码器，--origin %s），且在 Monado 日志里" % (name, {"bl": "左下角", "tl": "左上角"}[cfg["band"]], cfg["band"]),
+                      "frame_no=%s %s" % (no, kind))
+        img = load_shot(rep, d, name, (4160, 2176))
+        if img is not None:
+            dfs_checks.check_frame(rep, img, "[%s]" % name, rot="right", logged_hex=hx.group(1) if hx else None, **cfg)
+    rep.check("code=killed, status=11/SEGV" not in (read(d, "sway.log") or ""), "合成器没有崩溃过")
+
 def selftest():
     """像素检查必须能判错：正确的图通过；左右眼对调、转错方向、整屏一色、偏移半个象限都必须失败。"""
     rep = Report()
@@ -530,6 +582,7 @@ def selftest():
     rep.check(not run_em(em(0, 1), "180"), "自测：眼标记期望转了 180° → 失败")
     whole = Image.synth(2 * EW, EH, lambda x, y: eyemark_px(2 * EW, EH, 0, x, y))
     rep.check(not run_em(whole), "自测：整帧只有一幅图（不分左右半）→ 失败")
+    dfs_checks.selftest(rep, Quiet)
     return rep
 
 # 单张截图的判定（给别的目录用，不依赖本目录的结果目录结构）：期望的画面由 psl-xr-bars / psl-wl-fill 的固定图案决定
@@ -570,6 +623,7 @@ if __name__ == "__main__":
         sc, d = sys.argv[1], sys.argv[2]
         rep = Report()
         {"window": scenario_window, "lease": scenario_lease, "nodisplay": scenario_nodisplay, "nopatch": scenario_nopatch,
-         "mark-window": lambda r, x: scenario_mark(r, x, "mark-window"), "mark-lease": lambda r, x: scenario_mark(r, x, "mark-lease"), "debug": lambda r, x: r.check(True, "debug 场景不做判定")}[sc](rep, d)
+         "mark-window": lambda r, x: scenario_mark(r, x, "mark-window"), "mark-lease": lambda r, x: scenario_mark(r, x, "mark-lease"),
+         "dfs-window": lambda r, x: scenario_dfs(r, x, "dfs-window"), "dfs-lease": lambda r, x: scenario_dfs(r, x, "dfs-lease"), "debug": lambda r, x: r.check(True, "debug 场景不做判定")}[sc](rep, d)
     print("RESULT %s %s pass=%d fail=%d" % (sc, "PASS" if rep.failed == 0 and rep.passed > 0 else "FAIL", rep.passed, rep.failed))
     sys.exit(0 if rep.failed == 0 and rep.passed > 0 else 1)

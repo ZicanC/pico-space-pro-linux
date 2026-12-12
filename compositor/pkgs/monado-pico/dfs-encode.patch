@@ -1,0 +1,294 @@
+--- a/src/xrt/compositor/render/render_interface.h	2026-12-12 01:32:42
++++ b/src/xrt/compositor/render/render_interface.h	2026-12-12 01:35:44
+@@ -939,6 +939,9 @@
+ 	// Only used for timewarp.
+ 	struct xrt_normalized_rect pre_transform;
+ 	struct xrt_matrix_4x4 transform;
++
++	//! PSL: [0] > 0.5 = the fragment shader box filters (DFS compression), see mesh.frag.
++	float psl_dfs[4];
+ };
+ 
+ /*!
+--- a/src/xrt/compositor/shaders/mesh.frag	2026-12-12 01:32:42
++++ b/src/xrt/compositor/shaders/mesh.frag	2026-12-12 01:35:44
+@@ -12,14 +12,67 @@
+ 
+ layout (binding = 0) uniform sampler2D tex_sampler;
+ 
++// PSL: same block as in mesh.vert; only psl_dfs is used here.
++layout (binding = 1, std140) uniform Config
++{
++	vec4 vertex_rot;
++	vec4 post_transform;
++	vec4 pre_transform;
++	mat4 transform;
++	vec4 psl_dfs;
++} ubo;
++
+ layout (location = 0)  in vec2 in_ruv;
+ layout (location = 1)  in vec2 in_guv;
+ layout (location = 2)  in vec2 in_buv;
+ layout (location = 0) out vec4 out_color;
+ 
+ 
++/*
++ * PSL, DFS compression (psl_dfs.h): in the 2:1 and 4:1 zones one output pixel stands for
++ * 2x2 or 4x4 panel pixels. Average the source over the footprint of the output pixel with
++ * up to 4x4 taps on a regular grid (a box filter; exact when the footprint is a whole
++ * number of source texels). One tap when the footprint is about one texel.
++ */
++vec4 psl_box(vec2 uv)
++{
++	vec2 size = vec2(textureSize(tex_sampler, 0));
++	vec2 dx = dFdx(uv);
++	vec2 dy = dFdy(uv);
++	int nx = clamp(int(ceil(length(dx * size) - 0.01)), 1, 4);
++	int ny = clamp(int(ceil(length(dy * size) - 0.01)), 1, 4);
++	if (nx == 1 && ny == 1) {
++		return textureLod(tex_sampler, uv, 0.0);
++	}
++
++	vec4 acc = vec4(0.0);
++	for (int j = 0; j < ny; j++) {
++		for (int i = 0; i < nx; i++) {
++			vec2 o = ((float(i) + 0.5) / float(nx) - 0.5) * dx + ((float(j) + 0.5) / float(ny) - 0.5) * dy;
++			acc += textureLod(tex_sampler, uv + o, 0.0);
++		}
++	}
++	return acc / float(nx * ny);
++}
++
+ void main()
+ {
++	if (ubo.psl_dfs.x > 0.5) {
++		float r, g, b;
++		if (in_ruv == in_guv && in_guv == in_buv) {
++			vec3 c = psl_box(in_guv).xyz;
++			r = c.x;
++			g = c.y;
++			b = c.z;
++		} else {
++			r = psl_box(in_ruv).x;
++			g = psl_box(in_guv).y;
++			b = psl_box(in_buv).z;
++		}
++		out_color = vec4(r, g, b, 1.0);
++		return;
++	}
++
+ 	float r = texture(tex_sampler, in_ruv).x;
+ 	float g = texture(tex_sampler, in_guv).y;
+ 	float b = texture(tex_sampler, in_buv).z;
+--- a/src/xrt/compositor/shaders/mesh.vert	2026-12-12 01:32:42
++++ b/src/xrt/compositor/shaders/mesh.vert	2026-12-12 01:35:44
+@@ -17,6 +17,9 @@
+ 	// Only used for timewarp.
+ 	vec4 pre_transform;
+ 	mat4 transform;
++
++	// PSL: x > 0.5 = the fragment shader box filters (DFS compression).
++	vec4 psl_dfs;
+ } ubo;
+ 
+ layout (location = 0)  in vec4 in_pos_ruv;
+--- a/src/xrt/compositor/util/comp_render_gfx.c	2026-12-12 01:32:43
++++ b/src/xrt/compositor/util/comp_render_gfx.c	2026-12-12 01:35:44
+@@ -24,6 +24,7 @@
+ #include "util/comp_render.h"
+ #include "util/comp_render_helpers.h"
+ #include "util/psl_frame_mark.h"
++#include "util/psl_dfs_meta.h"
+ 
+ 
+ /*
+@@ -497,6 +498,9 @@
+ 	// PSL: frame-number marker band (off unless PSL_FRAME_MARK=1).
+ 	psl_frame_mark_draw(render->r->vk, render->r->cmd, d->target.gfx.rtr->extent);
+ 
++	// PSL: DFS metadata row (off unless PICO_SWAN_DFS=1 in the dpu link mode).
++	psl_dfs_meta_draw(render->r->vk, render->r->cmd, d->target.gfx.rtr->extent);
++
+ 	render_gfx_end_target(render);
+ }
+ 
+@@ -531,6 +535,9 @@
+ 		    .post_transform = md->views[i].src_norm_rect,
+ 		};
+ 
++		// PSL: box filter the compressed zones when the mesh is a DFS mesh.
++		data.psl_dfs[0] = psl_dfs_meta_active(vk, d->target.gfx.rtr->extent) ? 1.0f : 0.0f;
++
+ 		// Extra arguments for timewarp.
+ 		if (do_timewarp) {
+ 			data.pre_transform = d->views[i].pre_transform;
+@@ -583,6 +590,9 @@
+ 
+ 	// PSL: frame-number marker band on top of the finished frame (off unless PSL_FRAME_MARK=1).
+ 	psl_frame_mark_draw(vk, render->r->cmd, d->target.gfx.rtr->extent);
++
++	// PSL: DFS metadata row, drawn last so nothing covers it (off unless PICO_SWAN_DFS=1 in the dpu link mode).
++	psl_dfs_meta_draw(vk, render->r->cmd, d->target.gfx.rtr->extent);
+ 
+ 	render_gfx_end_target(render);
+ 
+--- a/src/xrt/drivers/pico_swan/pico_swan_hmd.c	2026-12-12 01:32:43
++++ b/src/xrt/drivers/pico_swan/pico_swan_hmd.c	2026-12-12 01:35:44
+@@ -17,6 +17,7 @@
+ 
+ #include "util/u_debug.h"
+ #include "util/u_device.h"
++#include "util/psl_dfs.h"
+ #include "util/u_distortion_mesh.h"
+ #include "util/u_logging.h"
+ #include "util/u_misc.h"
+@@ -841,7 +842,141 @@
+ 
+ 
+ /*
++ * DPU link mode: DFS compression folded into the distortion mesh (EXPERIMENTAL FORMAT, see
++ * util/psl_dfs.h; "AP n" = section n of research/reverse-engineering/b15-dfs-ap-side.md).
+  *
++ * The vendor does the same: lens correction and DFS are one mesh (AP 4). Here the mesh has a
++ * vertex on every 32 pixel block corner of the compressed eye image (65 x 68 blocks, AP 3.2),
++ * so the zone borders, which are block aligned (AP 3.5), fall on mesh edges and the piecewise
++ * linear map is exact. Each vertex looks up the panel position it stands for
++ * (psl_dfs_axis_expand) and asks the normal distortion function for the eye buffer UV there.
++ * The fragment shader box filters the 2:1 and 4:1 zones (mesh.frag).
++ *
++ * Clients are told the panel size (3552x3840 per eye, AP 2) as the eye buffer size, so the
++ * 1:1 zone is one eye buffer pixel per link pixel.
++ */
++static void
++setup_dfs(struct pico_swan_hmd *h)
++{
++	struct psl_dfs_config cfg;
++	char warn[256];
++	psl_dfs_config_from_env(&cfg, warn, sizeof(warn));
++	if (!cfg.on) {
++		return;
++	}
++	if (warn[0] != '\0') {
++		PSWAN_WARN(h, "DFS: %s", warn);
++	}
++
++	struct xrt_hmd_parts *hmd = h->base.hmd;
++	const uint32_t cw = (uint32_t)(cfg.hor.v * cfg.hor.tile), ch = (uint32_t)(cfg.ver.v * cfg.ver.tile);
++	const uint32_t ew = (uint32_t)(cfg.hor.u * cfg.hor.tile), eh = (uint32_t)(cfg.ver.u * cfg.ver.tile);
++	for (uint32_t view = 0; view < hmd->view_count; view++) {
++		if (hmd->views[view].viewport.w_pixels != cw || hmd->views[view].viewport.h_pixels != ch) {
++			PSWAN_ERROR(h,
++			            "PICO_SWAN_DFS=1 needs the dpu link mode (%ux%u per eye), but the eye viewport is "
++			            "%ux%u: DFS stays off",
++			            cw, ch, hmd->views[view].viewport.w_pixels, hmd->views[view].viewport.h_pixels);
++			return;
++		}
++	}
++	if (h->base.compute_distortion == NULL) {
++		PSWAN_ERROR(h, "PICO_SWAN_DFS=1: no distortion function, DFS stays off");
++		return;
++	}
++
++	const uint32_t cols = (uint32_t)cfg.hor.v, rows = (uint32_t)cfg.ver.v;
++	const uint32_t vert_cols = cols + 1, vert_rows = rows + 1;
++	const uint32_t stride_in_floats = 2 + 3 * 2;
++	const uint32_t vertex_count_per_view = vert_cols * vert_rows;
++	const uint32_t index_count_per_view = rows * (vert_cols * 2 + 2);
++	float *verts = U_TYPED_ARRAY_CALLOC(float, vertex_count_per_view * hmd->view_count * stride_in_floats);
++	int *indices = U_TYPED_ARRAY_CALLOC(int, index_count_per_view * hmd->view_count);
++
++	uint32_t vi = 0, ii = 0;
++	for (uint32_t view = 0; view < hmd->view_count; view++) {
++		// pos = rot * in_pos in the vertex shader; rot is a rotation by a multiple of 90
++		// degrees, so its inverse is its transpose.
++		const float *m = hmd->views[view].rot.v;
++		const uint32_t off = vi / stride_in_floats;
++		for (uint32_t r = 0; r < vert_rows; r++) {
++			for (uint32_t c = 0; c < vert_cols; c++) {
++				// Vertex in the link frame (compressed eye image), -1..1.
++				const double lx = (double)(c * cfg.hor.tile) / cw * 2.0 - 1.0;
++				const double ly = (double)(r * cfg.ver.tile) / ch * 2.0 - 1.0;
++				// The panel position it stands for, -1..1.
++				double px = psl_dfs_axis_expand(&cfg.hor, c * cfg.hor.tile) / ew * 2.0 - 1.0;
++				double py = psl_dfs_axis_expand(&cfg.ver, r * cfg.ver.tile) / eh * 2.0 - 1.0;
++				if (cfg.mirror_x) {
++					px = -px;
++				}
++				if (cfg.mirror_y) {
++					py = -py;
++				}
++				verts[vi + 0] = (float)(m[0] * lx + m[1] * ly);
++				verts[vi + 1] = (float)(m[2] * lx + m[3] * ly);
++				const float u = (float)((m[0] * px + m[1] * py + 1.0) / 2.0);
++				const float v = (float)((m[2] * px + m[3] * py + 1.0) / 2.0);
++				if (h->base.compute_distortion(&h->base, view, u, v,
++				                               (struct xrt_uv_triplet *)&verts[vi + 2]) != XRT_SUCCESS) {
++					PSWAN_ERROR(h, "PICO_SWAN_DFS=1: distortion function failed, DFS stays off");
++					free(verts);
++					free(indices);
++					return;
++				}
++				vi += stride_in_floats;
++			}
++		}
++		// Same triangle strip layout as u_distortion_mesh.c.
++		hmd->distortion.mesh.index_offsets[view] = ii;
++		hmd->distortion.mesh.index_counts[view] = index_count_per_view;
++		for (uint32_t r = 0; r < rows; r++) {
++			indices[ii++] = (int)(r * vert_cols + off);
++			for (uint32_t c = 0; c < vert_cols; c++) {
++				indices[ii++] = (int)(r * vert_cols + c + off);
++				indices[ii++] = (int)((r + 1) * vert_cols + c + off);
++			}
++			indices[ii++] = (int)((r + 1) * vert_cols + vert_cols - 1 + off);
++		}
++	}
++
++	free(hmd->distortion.mesh.vertices);
++	free(hmd->distortion.mesh.indices);
++	hmd->distortion.mesh.vertices = verts;
++	hmd->distortion.mesh.indices = indices;
++	hmd->distortion.mesh.stride = stride_in_floats * sizeof(float);
++	hmd->distortion.mesh.vertex_count = vertex_count_per_view * hmd->view_count;
++	hmd->distortion.mesh.uv_channels_count = 3;
++	hmd->distortion.mesh.index_count_total = index_count_per_view * hmd->view_count;
++	hmd->distortion.models |= XRT_DISTORTION_MODEL_MESHUV;
++	hmd->distortion.preferred = XRT_DISTORTION_MODEL_MESHUV;
++
++	// Eye buffer size shown to clients = panel size (swapped when the view is turned by 90 degrees).
++	for (uint32_t view = 0; view < hmd->view_count; view++) {
++		const bool swap = hmd->views[view].rot.v[0] == 0.0f;
++		hmd->views[view].display.w_pixels = swap ? eh : ew;
++		hmd->views[view].display.h_pixels = swap ? ew : eh;
++	}
++
++	int hc[5], he[5], vc[5], ve[5];
++	psl_dfs_axis_compressed_px(&cfg.hor, hc);
++	psl_dfs_axis_expanded_px(&cfg.hor, he);
++	psl_dfs_axis_compressed_px(&cfg.ver, vc);
++	psl_dfs_axis_expanded_px(&cfg.ver, ve);
++	PSWAN_WARN(h,
++	           "EXPERIMENTAL DFS encoding (not vendor verified): per eye %ux%u -> %ux%u, mesh %ux%u blocks of %d px, "
++	           "gaze (%g, %g) [assumed, no eye tracking], mirror %s%s%s. "
++	           "horizontal zones end at link %d,%d,%d,%d,%d = panel %d,%d,%d,%d,%d; "
++	           "vertical zones end at link %d,%d,%d,%d,%d = panel %d,%d,%d,%d,%d. Eye buffer shown to clients %ux%u.",
++	           ew, eh, cw, ch, cols, rows, cfg.hor.tile, cfg.gaze_x, cfg.gaze_y, cfg.mirror_x ? "x" : "",
++	           cfg.mirror_y ? "y" : "", (!cfg.mirror_x && !cfg.mirror_y) ? "none" : "", hc[0], hc[1], hc[2], hc[3],
++	           hc[4], he[0], he[1], he[2], he[3], he[4], vc[0], vc[1], vc[2], vc[3], vc[4], ve[0], ve[1], ve[2],
++	           ve[3], ve[4], hmd->views[0].display.w_pixels, hmd->views[0].display.h_pixels);
++}
++
++
++/*
++ *
+  * Creation.
+  *
+  */
+@@ -957,6 +1092,7 @@
+ 	setup_view_rotation(h);
+ 	setup_fov_and_cant(h);
+ 	setup_distortion(h);
++	setup_dfs(h);
+ 
+ 	// Debug UI.
+ 	u_var_add_root(h, "PICO Space Pro (pico_swan)", true);

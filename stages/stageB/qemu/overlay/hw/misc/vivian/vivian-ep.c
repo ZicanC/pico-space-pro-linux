@@ -1045,6 +1045,13 @@ static const Property vivian_ep_properties[] = {
     DEFINE_PROP_STRING("frame-eye-panel", VivianEPState, cfg.frame_eye_panel),
     DEFINE_PROP_STRING("frame-eye-fit", VivianEPState, cfg.frame_eye_fit),
     DEFINE_PROP_STRING("frame-eye-tag", VivianEPState, cfg.frame_eye_tag),
+    DEFINE_PROP_STRING("frame-eye-link", VivianEPState, cfg.frame_eye_link),
+    DEFINE_PROP_STRING("frame-eye-unfold", VivianEPState,
+                       cfg.frame_eye_unfold),
+    DEFINE_PROP_STRING("frame-eye-dfs-row", VivianEPState,
+                       cfg.frame_eye_dfs_row),
+    DEFINE_PROP_STRING("frame-eye-dfs-invalid", VivianEPState,
+                       cfg.frame_eye_dfs_invalid),
     DEFINE_PROP_STRING("frame-gate", VivianEPState, cfg.frame_gate),
     DEFINE_PROP_STRING("frame-inject", VivianEPState, cfg.frame_inject),
     /* stage B12: display control service (docs/b12-display-rpc.md) */

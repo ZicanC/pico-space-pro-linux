@@ -35,6 +35,7 @@ vivian_ss.add(files(
   # DISPLAY
   'vivian-frame.c',
   'vivian-eyes.c',
+  'vivian-eyes-dfs.c',
   'vivian-svc-display.c',
 ))
 

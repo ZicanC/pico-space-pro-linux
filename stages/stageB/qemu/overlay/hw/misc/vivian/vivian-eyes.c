@@ -32,7 +32,12 @@ struct VivianEyes {
     bool enabled;
 
     VivianEyeSplit split;
+    VivianEyeLink link;
+    const VivianEyeUnfoldOps *unfold;
+    VivianEyeDfs *dfs;              /* non-NULL only with unfold=dfs */
+    VivianEyeUnfoldOps dfs_ops;
     unsigned panel_w, panel_h;      /* 0 = the region's own size */
+    uint64_t n_geom;                /* inputs whose size was not the DPU one */
     bool nearest;                   /* frame-eye-fit=nearest */
     bool tag;
 
@@ -94,6 +99,51 @@ static uint8_t *ey_buf(VivianEyes *e, size_t need)
     return e->out;
 }
 
+static const char *ey_link_name(VivianEyeLink v)
+{
+    return v == VIVIAN_EYE_LINK_DPU ? "dpu" : "bypass";
+}
+
+/* ---------------------------------------------------------- unfold stage */
+
+/*
+ * The DPU link's nominal geometry, from docs/display-plan.md row B16. These
+ * are frame sizes, not DFS format values: no partition, scale, block size or
+ * metadata layout is implied by them.
+ */
+#define EY_DPU_IN_W   4160u
+#define EY_DPU_IN_H   2176u
+#define EY_DPU_PANEL_W 3552u
+#define EY_DPU_PANEL_H 3840u
+
+static void ey_copy_crop(const uint8_t *src, unsigned sw,
+                         unsigned rx, unsigned ry, unsigned rw, unsigned rh,
+                         uint8_t *dst, unsigned pw, unsigned ph);
+
+/*
+ * passthrough: the region lands in the panel's top left corner, cropped when
+ * it is larger and padded with black when it is smaller. It performs NO
+ * transform - it exists so that the DPU entry, the plumbing and the tests can
+ * run before the format is known. A picture it produces is not a decoded eye
+ * image and must not be reported as one.
+ */
+static bool ey_unfold_passthrough(void *opaque, bool right,
+                                  const uint8_t *src, unsigned sw, unsigned sh,
+                                  unsigned rx, unsigned ry,
+                                  unsigned rw, unsigned rh,
+                                  uint8_t *dst, unsigned pw, unsigned ph)
+{
+    (void)opaque; (void)right; (void)sh;
+    ey_copy_crop(src, sw, rx, ry, rw, rh, dst, pw, ph);
+    return true;
+}
+
+static const VivianEyeUnfoldOps ey_unfold_passthrough_ops = {
+    .name = "passthrough",
+    .run = ey_unfold_passthrough,
+    .opaque = NULL,
+};
+
 /* --------------------------------------------------------------- regions */
 
 /*
@@ -128,6 +178,21 @@ static bool ey_region(VivianEyes *e, bool right, unsigned w, unsigned h,
  * every output pixel is either an input pixel or black. "nearest": nearest
  * neighbour, with the sample point at the centre of the output pixel.
  */
+/* Top-left aligned copy: crop what does not fit, pad the rest with black. */
+static void ey_copy_crop(const uint8_t *src, unsigned sw,
+                         unsigned rx, unsigned ry, unsigned rw, unsigned rh,
+                         uint8_t *dst, unsigned pw, unsigned ph)
+{
+    unsigned y;
+
+    memset(dst, 0, (size_t)pw * ph * 3);
+    for (y = 0; y < ph && y < rh; y++) {
+        const uint8_t *s = src + ((size_t)(ry + y) * sw + rx) * 3;
+
+        memcpy(dst + (size_t)y * pw * 3, s, (size_t)MIN(pw, rw) * 3);
+    }
+}
+
 static void ey_fit(VivianEyes *e, const uint8_t *src, unsigned sw,
                    unsigned rx, unsigned ry, unsigned rw, unsigned rh,
                    uint8_t *dst, unsigned pw, unsigned ph)
@@ -135,11 +200,7 @@ static void ey_fit(VivianEyes *e, const uint8_t *src, unsigned sw,
     unsigned y, x;
 
     if (!e->nearest) {
-        memset(dst, 0, (size_t)pw * ph * 3);
-        for (y = 0; y < ph && y < rh; y++) {
-            const uint8_t *s = src + ((size_t)(ry + y) * sw + rx) * 3;
-            memcpy(dst + (size_t)y * pw * 3, s, (size_t)MIN(pw, rw) * 3);
-        }
+        ey_copy_crop(src, sw, rx, ry, rw, rh, dst, pw, ph);
         return;
     }
     for (y = 0; y < ph; y++) {
@@ -209,15 +270,35 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
         ey_skip(e, "region");
         return false;
     }
-    pw = e->panel_w ? e->panel_w : rw;
-    ph = e->panel_h ? e->panel_h : rh;
+    if (e->panel_w) {
+        pw = e->panel_w;
+        ph = e->panel_h;
+    } else if (e->link == VIVIAN_EYE_LINK_DPU) {
+        pw = EY_DPU_PANEL_W;
+        ph = EY_DPU_PANEL_H;
+    } else {
+        pw = rw;
+        ph = rh;
+    }
     if (pw < 1 || ph < 1 || pw > VIVIAN_FRAME_MAX_DIM ||
         ph > VIVIAN_FRAME_MAX_DIM) {
         ey_skip(e, "panel");
         return false;
     }
     dst = ey_buf(e, (size_t)pw * ph * 3);
-    ey_fit(e, src, sw, rx, ry, rw, rh, dst, pw, ph);
+    if (e->link == VIVIAN_EYE_LINK_DPU) {
+        /*
+         * The DPU path always goes through the unfold stage, even when that
+         * stage does nothing yet: the plumbing is what is being tested here.
+         */
+        if (!e->unfold->run(e->unfold->opaque, content_right, src, sw, sh,
+                            rx, ry, rw, rh, dst, pw, ph)) {
+            ey_skip(e, "unfold");
+            return false;
+        }
+    } else {
+        ey_fit(e, src, sw, rx, ry, rw, rh, dst, pw, ph);
+    }
 
     /*
      * The frame number and the eye go into the pixels, with the same marker
@@ -256,6 +337,20 @@ static int ey_sink(void *opaque, const VivianFrameInfo *in, const uint8_t *rgb)
         return 0;
     }
     e->n_in++;
+    /*
+     * In dpu mode the plan's nominal input is EY_DPU_IN_W x EY_DPU_IN_H. A
+     * different size is a fact worth recording, not a reason to refuse the
+     * frame: the eye regions are still halves of whatever arrived.
+     */
+    if (e->link == VIVIAN_EYE_LINK_DPU &&
+        (sw != EY_DPU_IN_W || sh != EY_DPU_IN_H)) {
+        e->n_geom++;
+        if (vivian_log_once(e->s->log, "eyes:geom")) {
+            VLOG_X(e->s->log, VIVIAN_STREAM_FRAME, "eyes-geom",
+                   "why=unexpected got=%ux%u want=%ux%u n=%" PRIu64,
+                   sw, sh, EY_DPU_IN_W, EY_DPU_IN_H, e->n_geom);
+        }
+    }
 
     if (e->fault_left) {
         switch (e->fault) {
@@ -356,12 +451,23 @@ static void ey_hook(void *opaque, VivianHookCtx *ctx, const char *args)
             snprintf(panel, sizeof(panel), "auto");
         }
         vivian_hook_reply(ctx, "ok on=%d split=%s panel=%s fit=%s tag=%d "
-                          "in=%" PRIu64 " out=%" PRIu64 " skipped=%" PRIu64
+                          "link=%s unfold=%s in=%" PRIu64 " out=%" PRIu64
+                          " skipped=%" PRIu64 " geom=%" PRIu64
                           " fault=%s:%u",
                           e->enabled, ey_split_name(e->split), panel,
                           e->nearest ? "nearest" : "crop", e->tag,
-                          e->n_in, e->n_out, e->n_skip,
+                          ey_link_name(e->link), e->unfold->name,
+                          e->n_in, e->n_out, e->n_skip, e->n_geom,
                           ey_fault_name(e->fault), e->fault_left);
+    } else if (g_str_equal(dup, "dfs")) {
+        char buf[256];
+
+        if (!e->dfs) {
+            vivian_hook_reply(ctx, "ok dfs=off");
+        } else {
+            vivian_eye_dfs_status(e->dfs, buf, sizeof(buf));
+            vivian_hook_reply(ctx, "ok %s", buf);
+        }
     } else if (g_str_equal(dup, "on") || g_str_equal(dup, "off")) {
         e->enabled = g_str_equal(dup, "on");
         vivian_hook_reply(ctx, "ok");
@@ -475,6 +581,37 @@ bool vivian_eyes_realize(VivianEyes *e, Error **errp)
                    "vivian-ep: frame-eye-fit must be 'crop' or 'nearest'");
         return false;
     }
+    if (!c->frame_eye_link || !c->frame_eye_link[0] ||
+        g_str_equal(c->frame_eye_link, "bypass")) {
+        e->link = VIVIAN_EYE_LINK_BYPASS;
+    } else if (g_str_equal(c->frame_eye_link, "dpu")) {
+        e->link = VIVIAN_EYE_LINK_DPU;
+    } else {
+        error_setg(errp, "vivian-ep: frame-eye-link must be 'bypass' or 'dpu'");
+        return false;
+    }
+    /*
+     * The unfold stage. Only "passthrough" exists; "dfs" is reserved for B16
+     * and is refused with a message that says so, rather than silently doing
+     * nothing, so a command line written for the finished decoder cannot pass
+     * unnoticed.
+     */
+    if (!c->frame_eye_unfold || !c->frame_eye_unfold[0] ||
+        g_str_equal(c->frame_eye_unfold, "passthrough")) {
+        e->unfold = &ey_unfold_passthrough_ops;
+    } else if (g_str_equal(c->frame_eye_unfold, "dfs")) {
+        e->dfs = vivian_eye_dfs_new(e->s, c->frame_eye_dfs_row,
+                                    c->frame_eye_dfs_invalid, errp);
+        if (!e->dfs) {
+            return false;
+        }
+        vivian_eye_dfs_ops(e->dfs, &e->dfs_ops);
+        e->unfold = &e->dfs_ops;
+    } else {
+        error_setg(errp, "vivian-ep: frame-eye-unfold must be 'passthrough' "
+                   "or 'dfs'");
+        return false;
+    }
     if (!c->frame_eye_tag || g_str_equal(c->frame_eye_tag, "off")) {
         e->tag = false;
     } else if (g_str_equal(c->frame_eye_tag, "corner")) {
@@ -503,8 +640,10 @@ bool vivian_eyes_realize(VivianEyes *e, Error **errp)
             snprintf(panel, sizeof(panel), "auto");
         }
         VLOG_S(e->s->log, VIVIAN_STREAM_FRAME, "eyes-attach",
-               "split=%s panel=%s fit=%s tag=%d", ey_split_name(e->split),
-               panel, e->nearest ? "nearest" : "crop", e->tag);
+               "split=%s panel=%s fit=%s tag=%d link=%s unfold=%s",
+               ey_split_name(e->split), panel,
+               e->nearest ? "nearest" : "crop", e->tag,
+               ey_link_name(e->link), e->unfold->name);
     }
     e->realized = true;
     return true;
@@ -530,6 +669,7 @@ void vivian_eyes_free(VivianEyes *e)
     if (!e) {
         return;
     }
+    vivian_eye_dfs_free(e->dfs);
     g_free(e->prev);
     g_free(e->out);
     g_free(e);

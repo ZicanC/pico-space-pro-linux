@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: MIT
+#
+# ############################################################################
+# #  REDUCED TEST GEOMETRY. INVENTED NUMBERS. NOT A FORMAT DESCRIPTION.      #
+# ############################################################################
+#
+# Same decoder, same carrier layout and the same 172-element structure as
+# params/vivian-side.params, but on a frame small enough that every control
+# point can be computed by hand and the self-test runs in a second:
+#
+#   link frame 2752x64, per eye 1376x64 (exactly the 1376 carrier pixels),
+#   panel 2064x96.
+#
+#   x zones: output 256 304 944 304 256  (sum 2064)
+#            input   64 152 944 152  64  (sum 1376)
+#            scale 1024 2048 4096 2048 1024  (1/4, 1/2, 1:1, 1/2, 1/4)
+#   y zones: output   8  20  40  20   8  (sum 96)
+#            input    2  10  40  10   2  (sum 64)
+#
+# The zone widths satisfy the record's own relation (output * sf == input *
+# 4096, section 4.2) but the numbers are this project's, chosen so that the
+# centre zone is 1:1 and the sides are halved and quartered like the stock
+# preset. They are NOT the stock preset and must never be copied into
+# params/vivian-side.params.
+#
+# Every value here is marked assumed, which is literally true: this file
+# describes a test fixture, not the device.
+
+record = none (reduced test geometry invented for userspace/dfs/selftest.py)
+
+in.w = 2752
+in.w.assumed = 1
+in.h = 64
+in.h.assumed = 1
+eye.w = 1376
+eye.w.assumed = 1
+eye.h = 64
+eye.h.assumed = 1
+panel.w = 2064
+panel.w.assumed = 1
+panel.h = 96
+panel.h.assumed = 1
+eye.right_first = 0
+eye.right_first.assumed = 1
+rotation = 0
+rotation.assumed = 1
+
+carrier.pixels = 1376
+carrier.pixels.assumed = 1
+carrier.bits_per_px = 2
+carrier.bits_per_px.assumed = 1
+carrier.x_left = 0
+carrier.x_left.assumed = 1
+carrier.x_right = 1376
+carrier.x_right.assumed = 1
+carrier.row = top
+carrier.row.assumed = 1
+carrier.hi = 128
+carrier.hi.assumed = 1
+carrier.lo = 127
+carrier.lo.assumed = 1
+carrier.b_redundancy = 1
+carrier.b_redundancy.assumed = 1
+
+check.markers = 1
+check.markers.assumed = 1
+check.crc = 1
+check.crc.assumed = 1
+check.count = 1
+check.count.assumed = 1
+check.monotonic = 1
+check.monotonic.assumed = 1
+check.last_equals_size = 1
+check.last_equals_size.assumed = 1
+check.sf_range = 1
+check.sf_range.assumed = 1
+check.zone_consistency = 1
+check.zone_consistency.assumed = 1
+check.16bit = 1
+check.16bit.assumed = 1
+check.fs_mode = 1
+check.fs_mode.assumed = 1
+
+interp = nearest
+interp.assumed = 1
+interp.zone_edge = truncate
+interp.zone_edge.assumed = 1
+meta.invalid.action = preset
+meta.invalid.action.assumed = 1
+
+# The fallback preset of this fixture is the same zone layout as above, so a
+# test can tell "fell back to the preset" from "used the frame" by the issues
+# and the zone_src, not by the pixels.
+preset.tcxo = 256 560 1504 1808 2064
+preset.tcxo.assumed = 1
+preset.tcxi = 64 216 1160 1312 1376
+preset.tcxi.assumed = 1
+preset.tcyo = 8 28 68 88 96
+preset.tcyo.assumed = 1
+preset.tcyi = 2 12 52 62 64
+preset.tcyi.assumed = 1
+preset.sfx = 1024 2048 4096 2048 1024
+preset.sfx.assumed = 1
+preset.sfy = 1024 2048 4096 2048 1024
+preset.sfy.assumed = 1
+
+frame.mark_origin = bl
+frame.mark_origin.assumed = 1

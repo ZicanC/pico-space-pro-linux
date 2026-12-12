@@ -5,15 +5,17 @@
 #   nopatch    内核不带头显补丁的参数、QEMU 的显卡直接给 3552x3840：窗口模式两种链路模式都出图（模式表里没有的那种走自定义模式回退）
 #   mark-window / mark-lease  打开帧号标记带（PSL_FRAME_MARK=1）+ 眼标记图案，窗口 / 租约各一次（bypass）；连续截屏，
 #              用 Stage B 的参考解码器 stageb-qemu/userspace/tools/frame-mark.py（只读）读回帧号
+#   dfs-window / dfs-lease  DPU 模式下打开 DFS 编码和帧内元数据行（PICO_SWAN_DFS=1，实验格式）+ 坐标网格图案，窗口 / 租约；
+#              元数据用 AP 侧的样本生成器 re/b15/ap_dfs_samples.py（只读）解码和检查
 #   nodisplay  QEMU 不带显卡：合成器单元被启动条件跳过，系统状态 running（不是 degraded）
 # 产物：out/results/<场景>/（串口、各进程日志、合成器的输出信息、截屏缩略图），日志 logs/qemu-<场景>.log、logs/check-<场景>.log
 source "$(dirname "$0")/../env.sh"
-SC=${1:?用法: run-qemu.sh window|lease|nodisplay|nopatch|mark-window|mark-lease}
+SC=${1:?用法: run-qemu.sh window|lease|nodisplay|nopatch|mark-window|mark-lease|dfs-window|dfs-lease}
 case "$SC" in
   window) APPEND="virtio_gpu.psl_hmd=1" ;;
   lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
-  debug|mark-window)  APPEND="virtio_gpu.psl_hmd=1" ;;
-  mark-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
+  debug|mark-window|dfs-window)  APPEND="virtio_gpu.psl_hmd=1" ;;
+  mark-lease|dfs-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
   nodisplay) APPEND=""; GPU=none ;;
   nopatch) APPEND=""; GPU="xres=3552,yres=3840" ;;
   *) die "未知场景 $SC" ;;
@@ -33,7 +35,10 @@ docker run --rm --platform "$DOCKER_PLATFORM" \
      --timeout "${QEMU_TIMEOUT:-3000}" 2>&1 | tee "$LOG_DIR/qemu-$SC.log"
 qrc=${PIPESTATUS[0]}
 FM_DIR="${FRAME_MARK_DIR:-$PSL_WORK/stageb-qemu/userspace/tools}"; mkdir -p "$CACHE_DIR/empty"; [ -f "$FM_DIR/frame-mark.py" ] || FM_DIR="$CACHE_DIR/empty"
-docker run --rm --platform "$DOCKER_PLATFORM" -e KEEP_PPM="${KEEP_PPM:-0}" -v "$RES:/res" -v "$COMP_DIR/tests/in-container:/t:ro" -v "$FM_DIR:/fm:ro" \
+# AP 侧的样本生成器：只挂这一个文件（同目录下 Vivian 侧的那份不给检查器看）
+AP_FILE="${AP_DFS_SAMPLES:-$PSL_WORK/re/b15/ap_dfs_samples.py}"; AP_MOUNT=()
+[ -f "$AP_FILE" ] && AP_MOUNT=(-v "$AP_FILE:/ap/ap_dfs_samples.py:ro")
+docker run --rm --platform "$DOCKER_PLATFORM" -e KEEP_PPM="${KEEP_PPM:-0}" -v "$RES:/res" -v "$COMP_DIR/tests/in-container:/t:ro" -v "$FM_DIR:/fm:ro" ${AP_MOUNT[@]+"${AP_MOUNT[@]}"} \
   "$TOOLS_IMAGE" python3 /t/checks.py "$SC" /res 2>&1 | tee "$LOG_DIR/check-$SC.log"
 crc=${PIPESTATUS[0]}
 set -e

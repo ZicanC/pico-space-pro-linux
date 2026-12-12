@@ -81,7 +81,7 @@ B6=$OUT_DIR/b6/final
 # steps were: kernel, ack, drivers, run-b, run-c, compare, b8-*, b6-*, b-debug, faults (their step
 # functions are further down and no longer reachable; the inputs they need are on the branch).
 DEFAULT_STEPS=(image inputs qemu dtb userspace payload tests p0 run-a a-sensor b11-frame b13-eyes
-               b12-display summary)
+               b12-display b16-dfs summary)
 OPTIONAL_STEPS=()     # none left: the optional debug / fault steps are on the branch later/stage-b-c
 : "${PSL_APEX_DIR:=/Volumes/psl-casefs/$PSL_FW_VERSION/apex/com.android.runtime}"
 
@@ -99,6 +99,7 @@ desc() {
     a-sensor)  echo "config a + stock copro_common/sensor/als: sensor-smoke on vivian-ep x 2 + determinism (b8-sensor-demo.sh)" ;;
     b11-frame) echo "B11 frame tap: emu kernel + virtio-gpu, the guest draws 3 marker bands, the model records them (b11-run-frame.sh)" ;;
     b13-eyes)  echo "B13 eye backend: the same guest run judged three ways - chain, backend disconnected, panels frozen (b13-run-eyes.sh)" ;;
+    b16-dfs)   echo "B16 DFS reference decoder: build psl-dfs-decode, the test patterns and the decoder self-test (the record's 13 metadata samples, the full 4160x2176 -> 3552x3840 path, noise, robustness); every value of params/vivian-side.params must name its record section or be marked as an assumption (userspace/dfs/build.sh)" ;;
     b12-display) echo "B12 display path: the AP stand-in node, psl-bddisplay, the LiteRPC display service and the frame gate in one guest run (b12-run-display.sh)" ;;
     summary)   echo "summary table, time, disk" ;;
   esac
@@ -1003,6 +1004,17 @@ step_b12_display() {
   rm -f "$OUT_DIR/b12/run/work/initramfs.cpio.gz"
   [ $rc = 0 ] || return 1
   stamp_set b12-display "$st"
+}
+
+step_b16_dfs() {
+  local st rc=0 out
+  st=$(stamp_of userspace/dfs userspace/tools/dfs-patterns.py)
+  if stamp_ok b16-dfs "$st"; then detail "unchanged since last PASS: $(prev_detail b16-dfs)"; return 10; fi
+  out=$(bash userspace/dfs/build.sh all 2>&1) || rc=1
+  printf '%s\n' "$out"
+  detail "$(grep -acE '^ok ' "$LOG_DIR/b16-dfs-test.log" 2>/dev/null || echo 0) checks ok, $(grep -acE '^not ok' "$LOG_DIR/b16-dfs-test.log" 2>/dev/null || echo 0) failed; $(printf '%s\n' "$out" | grep -a 'still unset' | tail -1 | sed 's/.*psl-dfs-decode: //') -> logs/b16-dfs-test.log"
+  [ $rc = 0 ] || return 1
+  stamp_set b16-dfs "$st"
 }
 
 step_summary() {   # the step log logs/final-summary.log is the table

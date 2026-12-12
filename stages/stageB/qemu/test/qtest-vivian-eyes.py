@@ -31,6 +31,7 @@ Usage (host): [QEMU_VOLUME=psl-stageb-qemu] python3 qemu/test/qtest-vivian-eyes.
 
 import importlib.util
 import os
+import struct
 import subprocess
 import sys
 
@@ -478,6 +479,413 @@ for i in (1, 2):
     with open(t) as fp:
         sums.append([l for l in fp if not l.startswith("#")])
 check(sums[0] == sums[1], "two identical runs: byte-identical transcripts")
+
+# ------------------------------------- the DPU link entry (B16 preparation)
+# frame-eye-link=dpu plus the pluggable unfold stage. No DFS value is involved:
+# only that the entry exists, that the region is still half the frame, that the
+# panel defaults to the plan's DPU size, that the unfold runs, and that nothing
+# of this happens in the default (bypass) configuration.
+print("== 10. the DPU link entry and the unfold stage")
+d = fresh("dpu-default")
+with ql.VivianQTest(transcript=f"{OUT}/eyes-link-default.transcript",
+                    props={"frame-dir": d, "frame-eyes": "on"}) as q:
+    st = kv(q.hook("eyes status"))
+    check(st["link"] == "bypass" and st["unfold"] == "passthrough" and
+          st["geom"] == "0",
+          "the default link is bypass with the passthrough unfold: %s" % st)
+    check(q.hook(f"frame replay {IN1}") == "ok seq=0 frame=7", "replay f7")
+    w, h, _ = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    check((w, h) == (W // 2, H),
+          "bypass still produces a %dx%d panel (got %dx%d)" % (W // 2, H, w, h))
+
+# a small stand-in for a DPU frame: the sizes of the real link are 4160x2176
+# and 3552x3840, which a qtest cannot paint in reasonable time, so the panel is
+# set explicitly here and the nominal-size check is exercised on purpose.
+d = fresh("dpu-small")
+with ql.VivianQTest(transcript=f"{OUT}/eyes-link-dpu.transcript",
+                    props={"frame-dir": d, "frame-eyes": "on",
+                           "frame-eye-link": "dpu",
+                           "frame-eye-panel": "600x80"}) as q:
+    st = kv(q.hook("eyes status"))
+    check(st["link"] == "dpu" and st["unfold"] == "passthrough",
+          "link=dpu, unfold=passthrough: %s" % st)
+    check(q.hook(f"frame replay {IN1}") == "ok seq=0 frame=7", "replay f7")
+    st = kv(q.hook("eyes status"))
+    check(st["out"] == "2" and st["skipped"] == "0",
+          "both eyes come out of the dpu path: %s" % st)
+    check(st["geom"] == "1",
+          "the input was not the nominal 4160x2176, and that is counted: %s"
+          % st)
+    w, h, px = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    check((w, h) == (600, 80), "the panel is the requested 600x80")
+    check(fmtool.read_band(px, w, h) == (7, 1, 0),
+          "the left panel still carries frame 7, kind eyeL")
+    wr, hr, pxr = read_dump(d, "eyeR/" + dumps(d, "eyeR")[0])
+    check(fmtool.read_band(pxr, wr, hr) == (7, 2, 0),
+          "the right panel carries frame 7, kind eyeR")
+    # passthrough = crop / pad: the region's first row must appear unchanged
+    # (below the marker band, which both writes over)
+    row = H // 2
+    src_row = [SRC[(row * W + x) * 3] for x in range(0, W // 2)]
+    got_row = [px[(row * w + x) * 3] for x in range(0, min(w, W // 2))]
+    check(src_row[:len(got_row)] == got_row,
+          "the unfold passed the pixels through unchanged (row %d)" % row)
+    check(all(px[(row * w + x) * 3] == 0 for x in range(W // 2, w)),
+          "and padded the rest of the row with black")
+    q.flush()
+    ev = [ql.parse_line(x) for x in q.transcript_lines()]
+    att = [x for x in ev if x and x["event"] == "eyes-attach"]
+    check(len(att) == 1 and att[0]["kv"]["link"] == "dpu" and
+          att[0]["kv"]["unfold"] == "passthrough",
+          "the attach line records link and unfold: %s" % att)
+    geom = [x for x in ev if x and x["event"] == "eyes-geom"]
+    check(len(geom) == 1 and geom[0]["kv"]["want"] == "4160x2176" and
+          geom[0]["kv"]["got"] == "1024x64",
+          "one X frame eyes-geom line with both sizes: %s" % geom)
+
+# the panel defaults to the plan's DPU size when nothing else is asked for
+d = fresh("dpu-auto")
+with ql.VivianQTest(transcript="none",
+                    props={"frame-dir": d, "frame-eyes": "on",
+                           "frame-eye-link": "dpu", "frame-max": "1"}) as q:
+    check(q.hook(f"frame replay {IN1}") == "ok seq=0 frame=7", "replay f7")
+    w, h, _ = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    check((w, h) == (3552, 3840),
+          "with no frame-eye-panel the dpu path uses 3552x3840 (got %dx%d)"
+          % (w, h))
+
+# property validation
+def realize_error(props):
+    saved = os.dup(2)
+    path = f"{WORK}/stderr-link.txt"
+    with open(path, "w+") as fp:
+        os.dup2(fp.fileno(), 2)
+        try:
+            with ql.VivianQTest(props=props, transcript="none") as q:
+                q.hook("eyes status")
+            raised = False
+        except Exception:                 # noqa: BLE001 - expected
+            raised = True
+        finally:
+            os.dup2(saved, 2)
+            os.close(saved)
+    with open(path) as fp:
+        return raised, fp.read()
+
+
+for prop, val, want in [
+        ("frame-eye-link", "dsi", "frame-eye-link must be"),
+        ("frame-eye-unfold", "magic", "frame-eye-unfold must be")]:
+    raised, err = realize_error({prop: val})
+    check(raised and want in err,
+          "%s=%s is refused at realize (%s)" % (prop, val, want))
+
+raised, err = realize_error({"frame-eye-unfold": "dfs"})
+check(not raised, "frame-eye-unfold=dfs now realizes (stage B16): %s" % err)
+
+# ------------------------------- the DFS unfold stage (stage B16)
+# The model's unfold (vivian-eyes-dfs.c) is a SECOND implementation of the
+# algorithm the reference decoder in userspace/dfs/ implements. Here the model
+# decodes a frame whose metadata row this test writes itself, and the result is
+# compared against hand-computed positions; the reference decoder is compared
+# against the same frame by userspace/dfs/selftest.py. Only the geometry is
+# compared: the model does nearest neighbour only.
+print("== 11. the DFS unfold stage")
+
+DFS_N = 172
+DFS_MARK, DFS_SF_ONE = 240, 4096
+DFS_I = dict(start=0, crc_lo=2, crc_hi=3, fs_mode=6, info=8, ho=28, vo=29,
+             tcxo=30, tcyo=35, tcxi=40, tcyi=72, sfx=104, sfy=136, end=168)
+
+# A reduced geometry so a qtest can paint it: per eye 1376x64 (the carrier row
+# is exactly 1376 px), panel 2064x96. Same zone widths as
+# userspace/dfs/params/selftest.params.
+DW, DH = 1376, 64
+DPW, DPH = 2064, 96
+DZX = (256, 304, 944, 304, 256)
+DZY = (8, 20, 40, 20, 8)
+DZSF = (1024, 2048, 4096, 2048, 1024)
+
+
+def cum(ws):
+    out, acc = [], 0
+    for w in ws:
+        acc += w
+        out.append(acc)
+    return out
+
+
+DTCXO, DTCYO = cum(DZX), cum(DZY)
+DTCXI = cum([w * s // DFS_SF_ONE for w, s in zip(DZX, DZSF)])
+DTCYI = cum([w * s // DFS_SF_ONE for w, s in zip(DZY, DZSF)])
+
+
+def dfs_crc(elems):
+    import zlib
+    data = b"".join(struct.pack("<H", v & 0xFFFF) for v in elems[4:168])
+    return zlib.crc32(data) & 0xFFFFFFFF
+
+
+def dfs_meta(start=DFS_MARK, end=DFS_MARK, fs_mode=2, crc=None,
+             tcxo=None, in_wh=(DW, DH)):
+    e = [0] * DFS_N
+    e[DFS_I["start"]] = start
+    e[4] = e[5] = 1
+    e[DFS_I["fs_mode"]] = fs_mode
+    e[DFS_I["info"] + 4], e[DFS_I["info"] + 5] = in_wh
+    e[DFS_I["info"] + 6], e[DFS_I["info"] + 7] = DPW, DPH
+    e[DFS_I["ho"]], e[DFS_I["vo"]] = DPW // 32, DPH // 32
+    e[DFS_I["tcxo"]:DFS_I["tcxo"] + 5] = list(tcxo or DTCXO)
+    e[DFS_I["tcyo"]:DFS_I["tcyo"] + 5] = DTCYO
+    e[DFS_I["tcxi"]:DFS_I["tcxi"] + 5] = DTCXI
+    e[DFS_I["tcyi"]:DFS_I["tcyi"] + 5] = DTCYI
+    e[DFS_I["sfx"]:DFS_I["sfx"] + 5] = list(DZSF)
+    e[DFS_I["sfy"]:DFS_I["sfy"] + 5] = list(DZSF)
+    e[DFS_I["end"]] = end
+    c = dfs_crc(e) if crc is None else crc
+    e[DFS_I["crc_lo"]] = c & 0xFFFF
+    e[DFS_I["crc_hi"]] = (c >> 16) & 0xFFFF
+    return e
+
+
+def dfs_frame(elems, row_pos="top", pattern=None):
+    """A 2752x64 frame: a coordinate pattern plus the metadata row of
+    docs/b15-comparison.md "载体层" in both eyes."""
+    w, h = 2 * DW, DH
+    px = bytearray(w * h * 3)
+    for y in range(h):
+        for x in range(w):
+            o = (y * w + x) * 3
+            if pattern == "pulse":
+                v = 255 if (x, y) == (DTCXI[1] + 5, DTCYI[1] + 3) else 0
+                px[o] = px[o + 1] = px[o + 2] = v
+            else:
+                px[o] = (x // 8) & 0xFF
+                px[o + 1] = (y // 8) & 0xFF
+                px[o + 2] = 0xC0
+    row = 0 if row_pos == "top" else h - 1
+    for eye in (0, 1):
+        for n in range(DFS_N * 8):
+            v = elems[n // 8]
+            b0 = (v >> (2 * (n % 8))) & 1
+            b1 = (v >> (2 * (n % 8) + 1)) & 1
+            o = ((row * w) + eye * DW + n) * 3
+            px[o] = 255 if b0 else 0
+            px[o + 1] = 255 if b1 else 0
+            px[o + 2] = 255 if (b0 and b1) else 0
+    return w, h, px
+
+
+def write_raw(path, w, h, px):
+    with open(path, "wb") as fp:
+        fp.write(b"P6\n%d %d\n255\n" % (w, h))
+        fp.write(bytes(px))
+    return path
+
+
+def dumps_maybe(d, kind):
+    """dumps() for a case where the panel may never have been written."""
+    try:
+        return dumps(d, kind)
+    except FileNotFoundError:
+        return []
+
+
+# frame-mark=optional for most of these frames: they carry a metadata row
+# instead of a marker band. The two together are checked at the end of this
+# section.
+DPROPS = {"frame-eyes": "on", "frame-eye-link": "dpu",
+          "frame-eye-unfold": "dfs", "frame-mark": "optional",
+          "frame-eye-panel": "%dx%d" % (DPW, DPH)}
+
+d = fresh("dfs-good")
+w, h, px = dfs_frame(dfs_meta())
+f_good = write_raw("%s/dfs-good.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript=f"{OUT}/eyes-dfs.transcript",
+                    props=dict(DPROPS, **{"frame-dir": d})) as q:
+    st = kv(q.hook("eyes dfs"))
+    check(st["dfsrow"] == "top" and st["dfsinvalid"] == "preset",
+          "the dfs stage defaults to row=top, invalid=preset: %s" % st)
+    check(q.hook(f"frame replay {f_good}").startswith("ok seq=0"),
+          "replay the dfs frame (it carries no marker band)")
+    st = kv(q.hook("eyes dfs"))
+    check(st["dfsframe"] == "2" and st["dfspreset"] == "0" and
+          st["dfsrefuse"] == "0",
+          "both eyes took their zones from the frame's own metadata: %s" % st)
+    check(st["dfsredundancy"] == "0",
+          "the B redundancy bit agreed on every carrier pixel")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    check((pw, ph) == (DPW, DPH), "the panel is %dx%d" % (DPW, DPH))
+
+    # hand-computed control points, the same rule the reference decoder uses
+    def at(x, y):
+        o = (y * pw + x) * 3
+        return out[o], out[o + 1], out[o + 2]
+
+    def src(x, y):
+        o = (y * w + x) * 3
+        return px[o], px[o + 1], px[o + 2]
+
+    y_out = DTCYO[1] + 1
+    y_in = DTCYI[1] + 1
+    check(all(at(DTCXO[1] + u, y_out) == src(DTCXI[1] + u, y_in)
+              for u in range(DZX[2])),
+          "the 1:1 centre zone is copied pixel for pixel (%d px)" % DZX[2])
+    check(at(0, y_out) == src(0, y_in) and at(3, y_out) == src(0, y_in) and
+          at(4, y_out) == src(1, y_in),
+          "x zone 0 (1/4): panel 0..3 read input 0, panel 4 reads input 1")
+    pwr, phr, outr = read_dump(d, "eyeR/" + dumps(d, "eyeR")[0])
+
+    def atr(x, y):
+        o = (y * pwr + x) * 3
+        return outr[o], outr[o + 1], outr[o + 2]
+
+    check(atr(DTCXO[1], y_out) == src(DW + DTCXI[1], y_in),
+          "the right panel reads the second half of the frame")
+    q.flush()
+    ev = [ql.parse_line(x) for x in q.transcript_lines()]
+    dfs = [x for x in ev if x and x["event"] == "dfs"]
+    check(len(dfs) == 2 and all(x["kv"]["zones"] == "frame" for x in dfs) and
+          {x["kv"]["eye"] for x in dfs} == {"L", "R"},
+          "two 'S frame dfs' lines, one per eye, both zones=frame: %s"
+          % [x["kv"] for x in dfs])
+    check(all(x["kv"]["issues"] == "0" for x in dfs),
+          "and neither reports an issue")
+
+# a single-pixel pulse inside the 1:1 zone lands on exactly one panel pixel
+d = fresh("dfs-pulse")
+w, h, px = dfs_frame(dfs_meta(), pattern="pulse")
+f_pulse = write_raw("%s/dfs-pulse.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript="none",
+                    props=dict(DPROPS, **{"frame-dir": d})) as q:
+    q.hook(f"frame replay {f_pulse}")
+    pw, ph, out = read_dump(d, "eyeL/" + dumps(d, "eyeL")[0])
+    lit = [(x, y) for y in range(DTCYO[0], ph) for x in range(pw)
+           if out[(y * pw + x) * 3:(y * pw + x) * 3 + 3] != b"\x00\x00\x00"]
+    check(lit == [(DTCXO[1] + 5, DTCYO[1] + 3)],
+          "a pulse at input (%d,%d) lands exactly at panel (%d,%d): %s"
+          % (DTCXI[1] + 5, DTCYI[1] + 3, DTCXO[1] + 5, DTCYO[1] + 3, lit[:3]))
+
+# broken metadata: each of the three actions
+for name, meta, action, want_zones, want_dump in (
+        ("end marker cleared", dfs_meta(end=0), "preset", "preset", True),
+        ("one CRC bit flipped", dfs_meta(crc=dfs_crc(dfs_meta()) ^ 1),
+         "preset", "preset", True),
+        ("fs_mode 7", dfs_meta(fs_mode=7), "preset", "preset", True),
+        ("a bound past the panel",
+         dfs_meta(tcxo=DTCXO[:4] + [DPW + 16]), "preset", "preset", True),
+        ("end marker cleared", dfs_meta(end=0), "refuse", None, False),
+        ("end marker cleared", dfs_meta(end=0), "hold", None, False)):
+    d = fresh("dfs-bad-%s-%d" % (action, checks))
+    w, h, px = dfs_frame(meta)
+    f = write_raw("%s/dfs-bad.ppm" % WORK, w, h, px)
+    with ql.VivianQTest(transcript=f"{OUT}/eyes-dfs-{action}.transcript",
+                        props=dict(DPROPS, **{"frame-dir": d,
+                                              "frame-eye-dfs-invalid": action})
+                        ) as q:
+        q.hook(f"frame replay {f}")
+        st = kv(q.hook("eyes dfs"))
+        q.flush()
+        ev = [ql.parse_line(x) for x in q.transcript_lines()]
+        if want_zones:
+            check(st["dfspreset"] == "2" and st["dfsframe"] == "0",
+                  "%s with action=%s: both eyes fall back to the preset"
+                  % (name, action))
+            lines = [x for x in ev if x and x["event"] == "dfs"]
+            check(len(lines) == 2 and
+                  all(x["kv"]["zones"] == want_zones and
+                      int(x["kv"]["issues"]) > 0 for x in lines),
+                  "...and the record says zones=%s with issues>0" % want_zones)
+            check(want_dump == bool(dumps_maybe(d, "eyeL")),
+                  "...and a panel is still produced")
+        else:
+            check(st["dfsrefuse"] == "2" and st["dfsframe"] == "0",
+                  "%s with action=%s: both eyes are refused" % (name, action))
+            check(not dumps_maybe(d, "eyeL") and not dumps_maybe(d, "eyeR"),
+                  "...and no panel is written at all")
+            xs = [x for x in ev if x and x["event"] == "dfs"]
+            check(len(xs) == 2 and all(x["kv"]["why"] == "invalid"
+                                       for x in xs),
+                  "...and two 'X frame dfs why=invalid' lines: %s"
+                  % [x["kv"] for x in xs])
+
+# invalid=hold keeps the previous frame's zones
+d = fresh("dfs-hold")
+w, h, px = dfs_frame(dfs_meta())
+f_ok = write_raw("%s/dfs-h-ok.ppm" % WORK, w, h, px)
+w, h, px = dfs_frame(dfs_meta(end=0))
+f_bad = write_raw("%s/dfs-h-bad.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript="none",
+                    props=dict(DPROPS, **{"frame-dir": d,
+                                          "frame-eye-dfs-invalid": "hold"})
+                    ) as q:
+    q.hook(f"frame replay {f_ok}")
+    q.hook(f"frame replay {f_bad}")
+    st = kv(q.hook("eyes dfs"))
+    check(st["dfsframe"] == "2" and st["dfshold"] == "2" and
+          st["dfsrefuse"] == "0",
+          "action=hold: the good frame is taken, the broken one holds its "
+          "zones: %s" % st)
+    check(len(dumps(d, "eyeL")) == 2,
+          "and both frames produce a panel")
+
+# the metadata row at the bottom
+d = fresh("dfs-bottom")
+w, h, px = dfs_frame(dfs_meta(), row_pos="bottom")
+f_bot = write_raw("%s/dfs-bot.ppm" % WORK, w, h, px)
+with ql.VivianQTest(transcript="none",
+                    props=dict(DPROPS, **{"frame-dir": d,
+                                          "frame-eye-dfs-row": "bottom"})) as q:
+    q.hook(f"frame replay {f_bot}")
+    st = kv(q.hook("eyes dfs"))
+    check(st["dfsrow"] == "bottom" and st["dfsframe"] == "2",
+          "frame-eye-dfs-row=bottom reads the last row: %s" % st)
+d = fresh("dfs-bottom-wrong")
+with ql.VivianQTest(transcript="none",
+                    props=dict(DPROPS, **{"frame-dir": d,
+                                          "frame-eye-dfs-invalid": "refuse"})
+                    ) as q:
+    q.hook(f"frame replay {f_bot}")
+    st = kv(q.hook("eyes dfs"))
+    check(st["dfsrefuse"] == "2",
+          "...and reading that frame with row=top does not silently work")
+
+# the stage is off unless asked for, and the property values are validated
+d = fresh("dfs-off")
+with ql.VivianQTest(transcript="none",
+                    props={"frame-dir": d, "frame-eyes": "on"}) as q:
+    check(q.hook("eyes dfs") == "ok dfs=off",
+          "without frame-eye-unfold=dfs the stage does not exist")
+    st = kv(q.hook("eyes status"))
+    check(st["unfold"] == "passthrough" and st["link"] == "bypass",
+          "and the defaults are unchanged: %s" % st)
+# The marker band and the metadata row in one frame. The band is 64 cells of
+# 8 px, so with frame-mark-origin=bl it sits in the last 8 rows and the
+# metadata row stays at the top: the two do not overlap. Which position the
+# real link uses is NOT established - this only shows both are supported.
+d = fresh("dfs-band")
+w, h, px_band = dfs_frame(dfs_meta())
+fmtool.draw_band(px_band, w, h, 4242, kind=0, cell=8, bottom=True)
+f_band = write_raw("%s/dfs-band.ppm" % WORK, w, h, px_band)
+with ql.VivianQTest(transcript="none",
+                    props=dict(DPROPS, **{"frame-dir": d,
+                                          "frame-mark": "require",
+                                          "frame-mark-origin": "bl"})) as q:
+    r = q.hook(f"frame replay {f_band}")
+    check(r == "ok seq=0 frame=4242",
+          "a frame with the band at bl and the metadata row at the top is "
+          "accepted and its frame number read: %s" % r)
+    st = kv(q.hook("eyes dfs"))
+    check(st["dfsframe"] == "2" and st["dfsrefuse"] == "0",
+          "...and the metadata still decodes from the top row: %s" % st)
+
+for prop, val, want in (("frame-eye-dfs-row", "middle", "must be 'top'"),
+                        ("frame-eye-dfs-invalid", "ignore",
+                         "must be 'preset'"),
+                        ("frame-eye-unfold", "magic", "must be 'passthrough'")):
+    raised, err = realize_error(dict(DPROPS, **{prop: val}))
+    check(raised and want in err,
+          "%s=%s is refused at realize (%s)" % (prop, val, want))
 
 print("\n# %d checks, %d failed" % (checks, len(failures)))
 for f in failures:

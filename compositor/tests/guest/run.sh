@@ -99,6 +99,28 @@ xr_mark() {
   journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" > "$RES/monado-$name.log" 2>&1
   journalctl --no-pager -o cat -u psl-copro-sim --since "$since" | tail -n 400 > "$RES/copro-sim-$name.log" 2>&1
 }
+# xr_dfs <名字> <环境变量…>：DPU 模式下打开 DFS 编码和元数据行（实验格式）+ 帧号标记带，psl-xr-bars 画坐标网格；
+# 等客户端的画面上屏之后截一张整帧。环境变量是这一次运行额外给 Monado 的（元数据行在哪头、镜像、注视点、标记带在哪头）
+xr_dfs() {
+  local name=$1 log since n0; shift; log="$RES/xr-$name.log"
+  sim_on
+  printf '%s\n' PICO_SWAN_DFS=1 PSL_FRAME_MARK=1 "$@" >> /run/psl-comptest-env/monado-sim.env
+  since=$(date '+%Y-%m-%d %H:%M:%S')
+  as_psl psl-xr-bars --pattern dfsgrid > "$log" 2>&1 &
+  last_mark() { journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" | sed -n 's/.*PSL frame mark: frame \([0-9]*\) .*/\1/p' | tail -n1; }
+  mark_reached() { [ "$(last_mark)" -ge "$1" ] 2>/dev/null; }
+  if wait_until 1800 "xr-frames-$name" grep -q 'frame 6 submitted' "$log"; then
+    # 客户端提交得比合成器出帧快：再等合成器画两帧，屏上一定是客户端的画面了
+    n0=$(last_mark); wait_until 1500 "dfs-frames-$name" mark_reached $(( ${n0:-0} + 2 ))
+    snapshot "xr-$name"
+    shotwait "$name" 420
+  fi
+  pkill -TERM -x psl-xr-bars; wait_until 300 "xr-exit-$name" no_proc psl-xr-bars
+  cp $RT/psl-compositor/monado.env "$RES/monado-env-$name.txt" 2>/dev/null
+  uctl stop monado.service; wait_until 120 "monado-stopped-$name" monado_stopped
+  journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" > "$RES/monado-$name.log" 2>&1
+  journalctl --no-pager -o cat -u psl-copro-sim --since "$since" | tail -n 400 > "$RES/copro-sim-$name.log" 2>&1
+}
 sim_on() {
   systemctl start psl-copro-sim.service; say "copro-sim $(systemctl is-active psl-copro-sim.service)"
   mkdir -p /run/psl-comptest-env
@@ -200,6 +222,13 @@ case "$SC" in
     # mark-lease：头显带 non-desktop，Monado 经 DRM 租约直出。两者只差内核命令行
     sim_on
     xr_mark "xr-$SC"
+    ;;
+  dfs-window|dfs-lease)
+    # DPU 模式的 DFS 编码 + 帧内元数据行（实验格式）。默认取值：元数据在首行、不镜像、分区居中，标记带挪到左下角。
+    # dfs-window 多跑一次变体：元数据在末行、左右镜像、注视点 (0.4, -0.25)，标记带回到左上角
+    set_conf PROFILE hmd-dpu; restart_session dpu
+    xr_dfs "xr-$SC" PSL_FRAME_MARK_ORIGIN=bl
+    [ "$SC" != dfs-window ] || xr_dfs "xr-$SC-var" PICO_SWAN_DFS_META_ROW=bottom PICO_SWAN_DFS_MIRROR=x PICO_SWAN_DFS_GAZE=0.4,-0.25
     ;;
   *) say "timeout unknown-scenario-$SC" ;;
 esac

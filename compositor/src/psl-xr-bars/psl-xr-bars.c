@@ -24,12 +24,23 @@
  *                   top-left 1 square, top-right 2, bottom-left 3, bottom-right 4
  *   eye number      green 2S x 2S squares, 4S apart, centred: left eye 1, right eye 2
  *
+ * With --pattern dfsgrid each eye image is a coordinate grid, to check where the zones of the
+ * DFS compression of the DPU link mode end and how much each zone is compressed
+ * (compositor/docs/07-dfs-encode.md). Every edge is a multiple of 4 pixels, so a 2x2 or 4x4
+ * box average of it is exact. In the application's own image coordinates:
+ *
+ *   background      left eye blue (0,0,255), right eye red (255,0,0)
+ *   grid            white lines 4 pixels wide every 64 pixels in x and in y (x % 64 < 4 or y % 64 < 4)
+ *   corner marks    green (0,255,0) 128 x 128 squares, 256 apart, in rows that start 128 in from
+ *                   the corner: top-left 1 square, top-right 2, bottom-left 3, bottom-right 4
+ *   eye number      yellow (255,255,0) 256 x 256 squares, 512 apart, centred: left eye 1, right eye 2
+ *
  * How the eye images end up in the link frame (side by side, rotation) is decided by the
  * runtime's device driver and is an assumption until checked against the real device.
  *
- * Usage: psl-xr-bars [--frames N] [--pattern bars|eyemark]
+ * Usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid]
  *   --frames N   stop after N submitted frames (default 0 = run until SIGTERM/SIGINT)
- *   --pattern P  bars (default, the quadrants above) or eyemark
+ *   --pattern P  bars (default, the quadrants above), eyemark or dfsgrid
  * Output (stdout, line buffered):
  *   psl-xr-bars: runtime <name> <version>
  *   psl-xr-bars: system "<name>", views <w>x<h> + <w>x<h>, format <vk format>
@@ -172,8 +183,52 @@ eyemark_color(uint32_t w, uint32_t h, int eye_index, uint32_t x, uint32_t y)
 	return background[eye_index];
 }
 
+// --pattern dfsgrid: colour of pixel (x, y) of the w x h image of one eye. See the top of the file.
+static const uint8_t *
+dfsgrid_color(uint32_t w, uint32_t h, int eye_index, uint32_t x, uint32_t y)
+{
+	static const uint8_t white[4] = {255, 255, 255, 255}, green[4] = {0, 255, 0, 255}, yellow[4] = {255, 255, 0, 255};
+	static const uint8_t background[NVIEWS][4] = {{0, 0, 255, 255}, {255, 0, 0, 255}};
+	if (w >= 1536 && h >= 1024) {
+		for (int corner = 0; corner < 4; corner++) {
+			const bool right = corner & 1, bottom = corner & 2;
+			const uint32_t n = (uint32_t)corner + 1;
+			const uint32_t y0 = bottom ? h - 256 : 128;
+			if (y < y0 || y >= y0 + 128) {
+				continue;
+			}
+			for (uint32_t k = 0; k < n; k++) {
+				const uint32_t x0 = right ? w - 256 - 256 * k : 128 + 256 * k;
+				if (x >= x0 && x < x0 + 128) {
+					return green;
+				}
+			}
+		}
+		const uint32_t n = (uint32_t)eye_index + 1;
+		const uint32_t bx = (w - (n * 256 + (n - 1) * 256)) / 2, by = (h - 256) / 2;
+		if (y >= by && y < by + 256) {
+			for (uint32_t k = 0; k < n; k++) {
+				if (x >= bx + 512 * k && x < bx + 512 * k + 256) {
+					return yellow;
+				}
+			}
+		}
+	}
+	if (x % 64 < 4 || y % 64 < 4) {
+		return white;
+	}
+	return background[eye_index];
+}
+
+enum pattern
+{
+	PATTERN_BARS,
+	PATTERN_EYEMARK,
+	PATTERN_DFSGRID,
+};
+
 static void
-make_staging(struct vk *vk, struct eye *e, int eye_index, bool bgra, bool eyemark)
+make_staging(struct vk *vk, struct eye *e, int eye_index, bool bgra, enum pattern pattern)
 {
 	VkDeviceSize size = (VkDeviceSize)e->w * e->h * 4;
 	VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
@@ -196,8 +251,10 @@ make_staging(struct vk *vk, struct eye *e, int eye_index, bool bgra, bool eyemar
 	uint8_t *px = map;
 	for (uint32_t y = 0; y < e->h; y++) {
 		for (uint32_t x = 0; x < e->w; x++) {
-			const uint8_t *c = eyemark ? eyemark_color(e->w, e->h, eye_index, x, y)
-			                           : k_colors[eye_index][(y >= e->h / 2 ? 2 : 0) + (x >= e->w / 2 ? 1 : 0)];
+			const uint8_t *c =
+			    pattern == PATTERN_EYEMARK   ? eyemark_color(e->w, e->h, eye_index, x, y)
+			    : pattern == PATTERN_DFSGRID ? dfsgrid_color(e->w, e->h, eye_index, x, y)
+			                                 : k_colors[eye_index][(y >= e->h / 2 ? 2 : 0) + (x >= e->w / 2 ? 1 : 0)];
 			uint8_t *p = px + ((size_t)y * e->w + x) * 4;
 			p[0] = bgra ? c[2] : c[0];
 			p[1] = c[1];
@@ -251,15 +308,20 @@ int
 main(int argc, char **argv)
 {
 	long max_frames = 0;
-	bool eyemark = false;
+	enum pattern pattern = PATTERN_BARS;
+	static const char *const pattern_names[] = {"bars", "eyemark", "dfsgrid"};
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--frames") && i + 1 < argc) {
 			max_frames = atol(argv[++i]);
 		} else if (!strcmp(argv[i], "--pattern") && i + 1 < argc &&
-		           (!strcmp(argv[i + 1], "bars") || !strcmp(argv[i + 1], "eyemark"))) {
-			eyemark = !strcmp(argv[++i], "eyemark");
+		           (!strcmp(argv[i + 1], "bars") || !strcmp(argv[i + 1], "eyemark") ||
+		            !strcmp(argv[i + 1], "dfsgrid"))) {
+			i++;
+			pattern = !strcmp(argv[i], "eyemark")   ? PATTERN_EYEMARK
+			          : !strcmp(argv[i], "dfsgrid") ? PATTERN_DFSGRID
+			                                        : PATTERN_BARS;
 		} else {
-			fprintf(stderr, "usage: psl-xr-bars [--frames N] [--pattern bars|eyemark]\n");
+			fprintf(stderr, "usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid]\n");
 			return 2;
 		}
 	}
@@ -442,7 +504,7 @@ main(int argc, char **argv)
 		for (uint32_t k = 0; k < e->image_count; k++) {
 			e->images[k] = imgs[k].image;
 		}
-		make_staging(&vk, e, i, bgra, eyemark);
+		make_staging(&vk, e, i, bgra, pattern);
 	}
 	printf("psl-xr-bars: system \"%s\", views %ux%u + %ux%u, format %lld, vulkan device \"%s\"\n", sp.systemName,
 	       eyes[0].w, eyes[0].h, eyes[1].w, eyes[1].h, (long long)format, pdp.deviceName);
@@ -455,7 +517,7 @@ main(int argc, char **argv)
 	rsci.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
 	xr_check(xrCreateReferenceSpace(session, &rsci, &local_space), "xrCreateReferenceSpace(LOCAL)");
 
-	printf("psl-xr-bars: pattern %s\n", eyemark ? "eyemark" : "bars");
+	printf("psl-xr-bars: pattern %s\n", pattern_names[pattern]);
 
 	// --- frame loop ---
 	bool running = false, exit_loop = false;

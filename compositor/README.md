@@ -56,10 +56,13 @@ devtools 的 `psl-sdk:latest` 和 `out/repo/psl/psl-copro-sim-*.pkg.tar.zst`，`
 | nopatch：内核不带头显补丁的参数，QEMU 的显卡直接给 3552×3840 | `logs/check-nopatch.log` | PASS，77 项通过、0 项失败 |
 | mark-window：帧号标记带 + 眼标记图案，窗口（§3.7） | `logs/check-mark-window.log` | PASS，36 项通过、0 项失败 |
 | mark-lease：帧号标记带 + 眼标记图案，DRM 租约（§3.7） | `logs/check-mark-lease.log` | PASS，37 项通过、0 项失败 |
-| 检查器自测 | `logs/checker-selftest.log` | PASS，14 项 |
+| dfs-window：DPU 模式的 DFS 编码 + 帧内元数据行（实验格式），窗口（§3.8） | `logs/check-dfs-window.log` | PASS，74 项通过、0 项失败 |
+| dfs-lease：同上，DRM 租约（§3.8） | `logs/check-dfs-lease.log` | PASS，45 项通过、0 项失败 |
+| 检查器自测 | `logs/checker-selftest.log` | PASS，31 项（其中 DFS 17 项） |
+| DFS 编码器对 AP 侧样本（不需要 QEMU） | `logs/dfs-encoder.log` | PASS，16 项 |
 
-上表是 2026-12-12 加了帧号标记带之后重跑的结果（`monado-pico 25.1.0-5`、`psl-compositor-tests 0.1.0-3`，`psl-compositor` 仍是 0.1.0-4；
-11 步全部 PASS，用时 870 秒）。原有四个场景在标记带关闭的状态下跑，原来的检查项一条没动、全部通过；window、lease、nopatch 各多了 2 条
+上表是 2026-12-12 加了 DFS 编码之后重跑的结果（`monado-pico 25.1.0-8`、`psl-compositor-tests 0.1.0-4`，`psl-compositor` 仍是 0.1.0-4；
+14 步全部 PASS，用时 1208 秒）。前六个场景在 DFS 关闭的状态下跑，项数和加 DFS 之前相同。加帧号标记带那一轮（`25.1.0-5`）是 11 步、870 秒。原有四个场景在标记带关闭的状态下跑，原来的检查项一条没动、全部通过；window、lease、nopatch 各多了 2 条
 "标记带关闭"的检查（每个 XR 截屏一条，见 §3.7），所以项数比 2026-12-11 的 88 / 81 / 75 各多 2。下面 §3.1–§3.5 引用的日志行没有变。
 
 出图的判据都是像素：QEMU 的 `screendump`（virtio-gpu 的 KMS 扫描输出）或客体里的合成器截图（`grim`），不依赖宿主显示后端（`-display none`）。
@@ -161,6 +164,15 @@ Stage B 帧接口（`stages/stageB/docs/b11-frame-interface.md` §3）的合成�
 拍不到不能说明它们没上屏，也不能说明上了。"关闭时逐像素一致"的依据是代码路径（关闭时不发任何 Vulkan 命令）加上表最后一行，
 没有做整帧的逐像素对比。
 
+### 3.8 DPU 模式的 DFS 编码和帧内元数据行（`logs/check-dfs-window.log`、`logs/check-dfs-lease.log`、`logs/dfs-encoder.log`）
+
+`stages/stageB/docs/display-plan.md` 的 B17 里合成器这一半。**实验格式**：只照 AP 侧的格式记录实现，没有原厂帧或真机验证，
+不是原厂兼容。默认关闭，默认的链路模式仍是 `hmd-bypass`。参数的出处、哪些是假设、怎样配置、和帧号标记带怎样共存、
+逐条的验证结果都在 [docs/07-dfs-encode.md](docs/07-dfs-encode.md)。
+
+这里的检查全部是自洽性检查（期望值和编码器出自同一份 AP 侧记录），结论等级是模型内部验证。和 Stage B 照 Vivian 侧记录写的
+解码器（B16）对接是独立对照，本目录没有做。
+
 ### 3.6 构建和静态检查（`logs/run-all.summary` 里各一行）
 
 `静态检查`（`logs/static-checks.log`：脚本语法、`packages.*.txt` 的每个包都在本目录或 stageA 的锁里、stageA 钉住的本目录包文件存在且哈希相符、
@@ -191,11 +203,15 @@ Stage B 帧接口（`stages/stageB/docs/b11-frame-interface.md` §3）的合成�
 
 ### 5.1 stageA（rootfs / initramfs）
 
-**2026-12-12 待办：`monado-pico` 要重新冻结。** 帧号标记带（§3.7）让 `monado-pico` 升到了 `25.1.0-5`
-（sha256 `caa56ad044f74d071a06158c088d9a0d0807f78eda4eec808565914382ad9b89`，文件 `out/repo/monado-pico-25.1.0-5-aarch64.pkg.tar.zst`）。
-stageA 冻结的 `25.1.0-4` 文件原样留着，stageA 的文件本目录没有动；本目录的测试 rootfs 在派生时把它换成 -5。
-`psl-compositor` 没有变（仍是冻结的 0.1.0-4）。标记带默认关闭，-5 在关闭时的行为和 -4 相同，所以不急：要让 Stage A 镜像
-直接支持帧测试时再换。
+**2026-12-12 待办：`monado-pico` 要重新冻结。** 帧号标记带（§3.7）和 DFS 编码（§3.8）让 `monado-pico` 升到了 `25.1.0-8`
+（sha256 `9874e4ca06d8c40d1d97b51b8c5f7ae6a55c855225baa1b73ffde0fcc2f1d843`，文件 `out/repo/monado-pico-25.1.0-8-aarch64.pkg.tar.zst`；
+-5 的文件已被它替换，-6、-7 是 devtools 用过的号，本目录跳过了）。
+stageA 冻结的 `25.1.0-4` 文件原样留着，stageA 的文件本目录没有动；本目录的测试 rootfs 在派生时把它换成 -8。
+`psl-compositor` 没有变（仍是冻结的 0.1.0-4）。两项功能都默认关闭，关闭时的行为和 -4 相同，所以不急：要让 Stage A 镜像
+直接支持帧测试或 DPU 测试时再换。
+
+`docs/05-hmd-output.md` §4 还写着 DFS"未做"，`profiles/hmd-dpu.env` 的注释也是。这两个文件是 `psl-compositor` 包的输入，
+改它们会让冻结的 0.1.0-4 重新构建出不同的文件，所以这次没有动；下次 `psl-compositor` 升版本时一起改，现状以 `docs/07-dfs-encode.md` 为准。
 
 现状（2026-12-11 读到的 `stageA/rootfs/`）：图形会话的 9 个 Arch 包（`sway wayland libglvnd mesa vulkan-icd-loader vulkan-swrast openxr foot grim`）
 已经在 stageA 的 `packages.txt` 和 `packages.lock` 里；`local-packages.txt` 预装了本目录的 `monado-pico-25.1.0-4` 和 `psl-compositor-0.1.0-4`

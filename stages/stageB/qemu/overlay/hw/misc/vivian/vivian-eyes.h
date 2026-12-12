@@ -27,6 +27,23 @@
  *   frame-eye-panel  "" (default) = the region's own size | "<w>x<h>"
  *   frame-eye-fit    crop (default) = crop / pad with black | nearest
  *   frame-eye-tag    off (default) | corner        visible asymmetric tag
+ *   frame-eye-link   bypass (default) | dpu          which link the input is
+ *   frame-eye-unfold passthrough (default)           the unfold stage (B16)
+ *
+ * The DPU link (stage B16 preparation, docs/b16-dfs-decoder.md section 2):
+ * frame-eye-link=dpu says the input frame is a DPU-link frame, so each eye's
+ * region is half of it (4160x2176 -> 2080x2176 each, the geometry of
+ * docs/display-plan.md row B16) and the region is then handed to an UNFOLD
+ * stage which produces one panel (3552x3840). The unfold stage is a plug:
+ *   passthrough   the only implementation today - crop / pad, exactly what
+ *                 the bypass path does, so the DPU entry can be exercised
+ *                 end to end before any DFS format is known
+ *   dfs           NOT IMPLEMENTED YET: B16, once the Vivian-side format
+ *                 record exists. No DFS partition, scale, block, metadata or
+ *                 rotation value appears anywhere in this file.
+ * The two sizes above are the ones the plan states; they are defaults in dpu
+ * mode, not assertions. An input of another size is recorded (X frame
+ * eyes-geom) and still processed, like the B12 frame check does.
  *
  * Fault injection (for the reverse test cases of the display test; each is
  * armed for a count of frames and then disarms itself):
@@ -75,6 +92,46 @@ typedef enum VivianEyeSplit {
     VIVIAN_EYE_SPLIT_TB,        /* top half -> left eye, bottom half -> right */
 } VivianEyeSplit;
 
+/* Which link the input frame came over. bypass = the B13/B14 path. */
+typedef enum VivianEyeLink {
+    VIVIAN_EYE_LINK_BYPASS = 0,
+    VIVIAN_EYE_LINK_DPU,
+} VivianEyeLink;
+
+/*
+ * The unfold stage: region of the DPU frame in, one panel out. Plain C, no
+ * QEMU types in the signature, so the same implementation can later be shared
+ * with the standalone reference decoder (userspace/dfs/). Returns false when
+ * it cannot produce the panel; the caller then records a skip.
+ */
+/*
+ * The DFS unfold stage (stage B16, docs/b16-dfs-decoder.md section 7). This is
+ * a SECOND implementation of the documented algorithm - the independent
+ * reference decoder in userspace/dfs/ is the first - and it does only the
+ * nearest-neighbour geometry, not the record's lanczos3 picture quality.
+ */
+typedef enum {
+    VIVIAN_EYE_DFS_ROW_TOP,
+    VIVIAN_EYE_DFS_ROW_BOTTOM,
+} VivianEyeDfsRow;
+
+typedef enum {
+    VIVIAN_EYE_DFS_INVALID_PRESET,  /* fall back to the startup preset */
+    VIVIAN_EYE_DFS_INVALID_REFUSE,  /* no panel at all */
+    VIVIAN_EYE_DFS_INVALID_HOLD,    /* keep the last valid frame's zones */
+} VivianEyeDfsInvalid;
+
+typedef struct VivianEyeDfs VivianEyeDfs;
+
+typedef struct VivianEyeUnfoldOps {
+    const char *name;
+    bool (*run)(void *opaque, bool right,
+                const uint8_t *src, unsigned sw, unsigned sh,
+                unsigned rx, unsigned ry, unsigned rw, unsigned rh,
+                uint8_t *dst, unsigned pw, unsigned ph);
+    void *opaque;
+} VivianEyeUnfoldOps;
+
 typedef enum VivianEyeFault {
     VIVIAN_EYE_FAULT_NONE = 0,
     VIVIAN_EYE_FAULT_DROP,
@@ -86,5 +143,13 @@ VivianEyes *vivian_eyes_new(VivianEPState *s);
 bool vivian_eyes_realize(VivianEyes *e, Error **errp);
 void vivian_eyes_reset(VivianEyes *e);
 void vivian_eyes_free(VivianEyes *e);
+
+VivianEyeDfs *vivian_eye_dfs_new(VivianEPState *s, const char *row,
+                                 const char *invalid, Error **errp);
+void vivian_eye_dfs_free(VivianEyeDfs *d);
+void vivian_eye_dfs_ops(VivianEyeDfs *d, VivianEyeUnfoldOps *ops);
+int vivian_eye_dfs_status(VivianEyeDfs *d, char *buf, size_t len);
+const char *vivian_eye_dfs_row_name(VivianEyeDfsRow v);
+const char *vivian_eye_dfs_invalid_name(VivianEyeDfsInvalid v);
 
 #endif /* HW_MISC_VIVIAN_EYES_H */
