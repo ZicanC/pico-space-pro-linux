@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""psl-drive: walk through the virtual room with keyboard and mouse and record it.
+
+  psl-drive <room.json> <out-dir> [--rate 72|90] [--start X,Z]
+
+A window shows the room from above. Your key presses and mouse drags are written to
+<out-dir>/input.jsonl; when you finish, the log is turned into a scenario and a recording in
+<out-dir> exactly as `psl-sim drive <room.json> <out-dir>/input.jsonl <out-dir>` would do it.
+To edit a session afterwards, edit the log (or the scenario) and run that command again.
+
+Needs a display and tkinter. Without them write an input log by hand or by script
+(simulator/docs/drive.md) and use `psl-sim drive`.
+"""
+import argparse
+import json
+import math
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from psl_sim import drive, pack, room as room_mod, world  # noqa: E402
+
+CANVAS = 640
+KEY_RELEASE_DEBOUNCE_MS = 40    # X11 key repeat sends release + press pairs: wait before believing a release
+
+
+class App:
+    def __init__(self, tk, room, out_dir, rate, start):
+        self.tk = tk
+        self.room = room
+        self.out_dir = out_dir
+        self.rate = rate
+        self.start = start
+        self.session = drive.DriveSession(room, start)
+        self.log = []
+        self.t0 = time.monotonic()
+        self.down = set()
+        self.pending_release = {}
+        self.last_mouse = None
+        self.done = False
+
+        lo, hi = room["bounds"]["min"], room["bounds"]["max"]
+        self.scale = (CANVAS - 40) / max(hi[0] - lo[0], hi[2] - lo[2])
+        self.origin = (20 - lo[0] * self.scale, 20 - lo[2] * self.scale)
+
+        self.root = tk.Tk()
+        self.root.title("psl-drive")
+        self.canvas = tk.Canvas(self.root, width=CANVAS, height=CANVAS, background="#f4f1ea")
+        self.canvas.pack()
+        self.status = tk.Label(self.root, text=drive.HELP, justify="left", font=("TkFixedFont", 10))
+        self.status.pack(anchor="w")
+        self.root.bind("<KeyPress>", self.on_press)
+        self.root.bind("<KeyRelease>", self.on_release)
+        self.canvas.bind("<ButtonPress-1>", self.on_button)
+        self.canvas.bind("<B1-Motion>", self.on_drag)
+        self.canvas.bind("<ButtonRelease-1>", lambda e: setattr(self, "last_mouse", None))
+        self.root.protocol("WM_DELETE_WINDOW", self.finish)
+        self.root.after(20, self.tick)
+
+    # -- input
+
+    def now_ms(self):
+        return int((time.monotonic() - self.t0) * 1000.0)
+
+    def record(self, ev):
+        self.log.append(ev)
+        self.session.feed(ev)
+
+    def on_press(self, e):
+        if e.keysym in ("Return", "Escape"):
+            self.finish()
+            return
+        key = e.keysym if e.keysym in drive.KEYS else e.keysym.lower()
+        if key not in drive.KEYS:
+            return
+        if key in self.pending_release:             # key repeat: the release was not real
+            self.root.after_cancel(self.pending_release.pop(key))
+            return
+        if key not in self.down:
+            self.down.add(key)
+            self.record({"t": self.now_ms(), "key": key, "down": True})
+
+    def on_release(self, e):
+        key = e.keysym if e.keysym in drive.KEYS else e.keysym.lower()
+        if key in self.down and key not in self.pending_release:
+            self.pending_release[key] = self.root.after(KEY_RELEASE_DEBOUNCE_MS, lambda: self.released(key))
+
+    def released(self, key):
+        self.pending_release.pop(key, None)
+        self.down.discard(key)
+        self.record({"t": self.now_ms(), "key": key, "down": False})
+
+    def on_button(self, e):
+        self.last_mouse = (e.x, e.y)
+
+    def on_drag(self, e):
+        if self.last_mouse is not None:
+            dx, dy = e.x - self.last_mouse[0], e.y - self.last_mouse[1]
+            if dx or dy:
+                self.record({"t": self.now_ms(), "mouse": [dx, dy]})
+        self.last_mouse = (e.x, e.y)
+
+    # -- drawing
+
+    def xy(self, x, z):
+        return self.origin[0] + x * self.scale, self.origin[1] + z * self.scale
+
+    def box(self, center, size, yaw, **kw):
+        c, s = math.cos(yaw), math.sin(yaw)
+        pts = []
+        for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            lx, lz = sx * size[0] / 2.0, sz * size[2] / 2.0
+            pts.extend(self.xy(center[0] + c * lx + s * lz, center[2] - s * lx + c * lz))
+        self.canvas.create_polygon(*pts, **kw)
+
+    def draw(self):
+        cv, room, m = self.canvas, self.room, self.session.model
+        cv.delete("all")
+        lo, hi = room["bounds"]["min"], room["bounds"]["max"]
+        cv.create_rectangle(*self.xy(lo[0], lo[2]), *self.xy(hi[0], hi[2]), outline="#333", width=2)
+        for f in room["furniture"]:
+            self.box(f["center"], f["size"], f["yaw"], fill="#d9cdb4", outline="#8a7a55")
+            cv.create_text(*self.xy(f["center"][0], f["center"][2]), text=f["id"], fill="#6b5d3c")
+        held = set(m.holding.values())
+        for oid, p in m.objects.items():
+            x, y = self.xy(p[0], p[2])
+            cv.create_rectangle(x - 4, y - 4, x + 4, y + 4, fill="#c0392b" if oid in held else "#2e86c1", outline="")
+            cv.create_text(x, y - 11, text=oid, fill="#1b2631")
+        x, y = self.xy(m.x, m.z)
+        f = m.forward()
+        cv.create_oval(x - 9, y - 9, x + 9, y + 9, fill="#27ae60", outline="#145a32")
+        cv.create_line(x, y, x + f[0] * 45, y + f[2] * 45, fill="#145a32", width=3, arrow="last")
+        self.status.config(text=f"{drive.HELP}\n\n{self.session.ticks * drive.TICK_S:6.1f} s   "
+                                f"pos ({m.x:+.2f}, {m.z:+.2f})   yaw {math.degrees(m.yaw):+.0f}   "
+                                f"pitch {math.degrees(m.pitch):+.0f}   holding {m.holding or '-'}"
+                                + ("\n" + self.session.notes[-1] if self.session.notes else ""))
+
+    def tick(self):
+        if self.done:
+            return
+        self.session.advance(time.monotonic() - self.t0)
+        self.draw()
+        self.root.after(20, self.tick)
+
+    # -- finish
+
+    def finish(self):
+        if self.done:
+            return
+        self.done = True
+        for key in sorted(self.down):           # keys still held end with the session
+            self.log.append({"t": self.now_ms(), "key": key, "down": False})
+        self.log.append({"t": self.now_ms(), "end": True})
+        self.root.destroy()
+
+
+def main(argv):
+    p = argparse.ArgumentParser(prog="psl-drive", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("room")
+    p.add_argument("out")
+    p.add_argument("--rate", type=int, default=72)
+    p.add_argument("--start", help="start position X,Z in metres (default 0,0.6)")
+    a = p.parse_args(argv)
+    try:
+        import tkinter as tk
+    except ImportError:
+        print("psl-drive: tkinter is not available; write an input log and use `psl-sim drive`", file=sys.stderr)
+        return 2
+    room = room_mod.load(a.room)
+    start = None
+    if a.start:
+        x, z = (float(v) for v in a.start.split(","))
+        start = {"pos": [x, z]}
+    os.makedirs(a.out, exist_ok=True)
+    try:
+        app = App(tk, room, a.out, a.rate, start)
+    except tk.TclError as e:
+        print(f"psl-drive: cannot open a window ({e}); write an input log and use `psl-sim drive`", file=sys.stderr)
+        return 2
+    app.root.mainloop()
+
+    log_path = os.path.join(a.out, "input.jsonl")
+    with open(log_path, "w", encoding="utf-8") as f:
+        for ev in app.log:
+            f.write(json.dumps(ev) + "\n")
+    # The recording is made from the saved log, the same way `psl-sim drive` does it.
+    scenario, notes = drive.to_scenario(room, drive.load_log(log_path), name="drive", rate_hz=a.rate, start=start)
+    m = world.generate(a.room, scenario, a.out, rate_hz=a.rate)
+    with open(os.path.join(a.out, "replay.bin"), "wb") as f:
+        f.write(pack.build(a.out))
+    with open(os.path.join(a.out, "scenario.json"), "w", encoding="utf-8") as f:
+        json.dump(scenario, f, indent=1)
+        f.write("\n")
+    for n in notes:
+        print("note: " + n)
+    print(f"{a.out}: {len(app.log)} input events, {m['frames']} frames, {m['duration_ns'] / 1e9:.1f} s, "
+          f"{m['streams']['expect_events']['count']} expected events")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

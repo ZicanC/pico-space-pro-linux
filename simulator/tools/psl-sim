@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""PICO Space Simulator command line: rooms, recordings, replay packs, run comparison.
+
+  psl-sim room <room.json>                         write the generated room file
+  psl-sim record <room.json> <scenario.json> <dir> [--rate 72|90] [--advance frame|realtime]
+  psl-sim drive <room.json> <input.jsonl> <dir>    recording from a keyboard / mouse input log
+  psl-sim validate <dir>...                        check recordings or runs
+  psl-sim pack <dir> [<out>]                       write <dir>/replay.bin for a back end
+  psl-sim info <dir>
+  psl-sim seal <run-dir> <recording-dir> [--backend NAME]   finish a run written by the room app
+  psl-sim compare <run-a> <run-b>                  frame-stepped rule: every record identical
+  psl-sim check <recording-dir> <run-dir> [--pos-tol M] [--ang-tol RAD]
+  psl-sim check-realtime <recording-dir> <run-dir> tolerance check of a realtime replay
+  psl-sim expect <recording-dir>                   print the expected events
+"""
+import argparse
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from psl_sim import compare, drive, pack, recording, room, world  # noqa: E402
+
+
+def cmd_room(a):
+    room.write(room.build_room(), a.out)
+    print(f"{a.out}: sha256 {room.digest(a.out)}")
+    return 0
+
+
+def cmd_record(a):
+    with open(a.scenario, encoding="utf-8") as f:
+        scenario = json.load(f)
+    m = world.generate(a.room, scenario, a.dir, rate_hz=a.rate, advance=a.advance)
+    with open(os.path.join(a.dir, "replay.bin"), "wb") as f:
+        f.write(pack.build(a.dir))
+    print(f"{a.dir}: {m['frames']} frames, {m['duration_ns'] / 1e9:.3f} s, inputs {m['inputs_sha256'][:12]}, "
+          f"{m['streams']['expect_events']['count']} expected events")
+    return 0
+
+
+def cmd_drive(a):
+    """Input log -> scenario -> recording. The scenario is kept next to the recording."""
+    start = {"pos": [float(v) for v in a.start.split(",")]} if a.start else None
+    scenario, notes = drive.to_scenario(room.load(a.room), drive.load_log(a.log),
+                                        name=os.path.splitext(os.path.basename(a.log))[0], rate_hz=a.rate or 72,
+                                        start=start)
+    m = world.generate(a.room, scenario, a.dir, rate_hz=a.rate)
+    with open(os.path.join(a.dir, "replay.bin"), "wb") as f:
+        f.write(pack.build(a.dir))
+    with open(os.path.join(a.dir, "scenario.json"), "w", encoding="utf-8") as f:
+        json.dump(scenario, f, indent=1)
+        f.write("\n")
+    for n in notes:
+        print("note: " + n)
+    print(f"{a.dir}: {m['frames']} frames, {m['duration_ns'] / 1e9:.3f} s, inputs {m['inputs_sha256'][:12]}, "
+          f"{len(scenario['timeline'])} actions, {m['streams']['expect_events']['count']} expected events")
+    return 0
+
+
+def cmd_validate(a):
+    rc = 0
+    for d in a.dirs:
+        problems = recording.validate(d)
+        if problems:
+            rc = 1
+            print(f"{d}: {len(problems)} problem(s)")
+            for p in problems[:20]:
+                print("  " + p)
+        else:
+            m = recording.Recording(d).manifest
+            print(f"{d}: ok ({m['kind']}, {len(m['streams'])} streams)")
+    return rc
+
+
+def cmd_pack(a):
+    out = a.out or os.path.join(a.dir, "replay.bin")
+    data = pack.build(a.dir)
+    with open(out, "wb") as f:
+        f.write(data)
+    print(f"{out}: {len(data)} bytes")
+    return 0
+
+
+def cmd_info(a):
+    m = recording.Recording(a.dir).manifest
+    print(f"kind {m['kind']}  name {m.get('name', '')!r}  advance {m['advance']}  "
+          f"interval {m['frame_interval_ns']} ns  frames {m['frames']}  duration {m['duration_ns'] / 1e9:.3f} s")
+    print(f"room {m['room']['sha256'][:12]}  inputs {(m.get('inputs_sha256') or m['replayed']['inputs_sha256'])[:12]}")
+    for name, e in sorted(m["streams"].items()):
+        print(f"  {name:16s} {e['role']:7s} {e['count']:7d}  {e['sha256'][:12]}")
+    return 0
+
+
+def cmd_seal(a):
+    """The room application writes the stream files and run.json; this adds the manifest."""
+    rec = recording.Recording(a.recording)
+    with open(os.path.join(a.run, "run.json"), encoding="utf-8") as f:
+        info = json.load(f)
+    if info.get("inputs_sha256") and info["inputs_sha256"] != rec.manifest["inputs_sha256"]:
+        print(f"{a.run}: the back end replayed {info['inputs_sha256'][:12]}, "
+              f"not this recording ({rec.manifest['inputs_sha256'][:12]})")
+        return 1
+    streams = {}
+    for fname in sorted(os.listdir(a.run)):
+        if fname.endswith(".jsonl"):
+            name = fname[:-6]
+            path = os.path.join(a.run, fname)
+            streams[name] = {"file": fname, "role": recording.stream_role(name),
+                             "count": sum(1 for _ in open(path, "rb")), "sha256": recording.sha256_file(path)}
+    room_dst = os.path.join(a.run, "room.json")
+    if not os.path.exists(room_dst):
+        import shutil
+        shutil.copyfile(rec.room_path(), room_dst)
+    manifest = {
+        "format": recording.RECORDING_FORMAT, "version": 1, "kind": "run", "name": rec.manifest.get("name", ""),
+        "room": {"file": "room.json", "sha256": room.digest(room_dst)},
+        "advance": info.get("advance", rec.manifest["advance"]),
+        "frame_interval_ns": info.get("frame_interval_ns", rec.manifest["frame_interval_ns"]),
+        "frames": info.get("frames", 0), "duration_ns": info.get("duration_ns", 0),
+        "replayed": {"inputs_sha256": rec.manifest["inputs_sha256"], "name": rec.manifest.get("name", "")},
+        "backend": a.backend or info.get("backend", ""),
+        "streams": streams,
+    }
+    recording.write_manifest(a.run, manifest)
+    problems = recording.validate(a.run)
+    for p in problems[:20]:
+        print("  " + p)
+    print(f"{a.run}: sealed, {len(streams)} streams" + (", INVALID" if problems else ""))
+    return 1 if problems else 0
+
+
+def _print(rep, title):
+    print(title)
+    for line in rep.lines:
+        print("  " + line)
+    print("  => " + ("PASS" if rep.passed else f"FAIL ({rep.failures})"))
+    return 0 if rep.passed else 1
+
+
+def cmd_compare(a):
+    return _print(compare.compare_runs(a.a, a.b), f"compare {a.a} {a.b}")
+
+
+def cmd_check(a):
+    return _print(compare.check_against_recording(a.recording, a.run, pos_tol=a.pos_tol, ang_tol=a.ang_tol),
+                  f"check {a.run} against {a.recording}")
+
+
+def cmd_check_realtime(a):
+    return _print(compare.check_realtime(a.recording, a.run), f"realtime check {a.run} against {a.recording}")
+
+
+def cmd_expect(a):
+    for e in recording.Recording(a.dir).stream("expect_events"):
+        print(recording.dump_line(e))
+    return 0
+
+
+def main(argv):
+    p = argparse.ArgumentParser(prog="psl-sim", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("room"); s.add_argument("out"); s.set_defaults(fn=cmd_room)
+    s = sub.add_parser("record"); s.add_argument("room"); s.add_argument("scenario"); s.add_argument("dir")
+    s.add_argument("--rate", type=int); s.add_argument("--advance", default="frame", choices=("frame", "realtime"))
+    s.set_defaults(fn=cmd_record)
+    s = sub.add_parser("drive"); s.add_argument("room"); s.add_argument("log"); s.add_argument("dir")
+    s.add_argument("--rate", type=int); s.add_argument("--start", help="start position X,Z (metres)")
+    s.set_defaults(fn=cmd_drive)
+    s = sub.add_parser("validate"); s.add_argument("dirs", nargs="+"); s.set_defaults(fn=cmd_validate)
+    s = sub.add_parser("pack"); s.add_argument("dir"); s.add_argument("out", nargs="?"); s.set_defaults(fn=cmd_pack)
+    s = sub.add_parser("info"); s.add_argument("dir"); s.set_defaults(fn=cmd_info)
+    s = sub.add_parser("seal"); s.add_argument("run"); s.add_argument("recording"); s.add_argument("--backend")
+    s.set_defaults(fn=cmd_seal)
+    s = sub.add_parser("compare"); s.add_argument("a"); s.add_argument("b"); s.set_defaults(fn=cmd_compare)
+    s = sub.add_parser("check"); s.add_argument("recording"); s.add_argument("run")
+    s.add_argument("--pos-tol", type=float, default=1e-4); s.add_argument("--ang-tol", type=float, default=1e-4)
+    s.set_defaults(fn=cmd_check)
+    s = sub.add_parser("check-realtime"); s.add_argument("recording"); s.add_argument("run")
+    s.set_defaults(fn=cmd_check_realtime)
+    s = sub.add_parser("expect"); s.add_argument("dir"); s.set_defaults(fn=cmd_expect)
+    a = p.parse_args(argv)
+    try:
+        return a.fn(a)
+    except (recording.RecordingError, room.RoomError, world.ScenarioError, drive.DriveError, OSError, KeyError) as e:
+        print(f"psl-sim: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

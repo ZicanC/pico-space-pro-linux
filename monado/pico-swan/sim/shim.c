@@ -4,7 +4,7 @@
  * the SpaceOS chroot) and for glibc (pico-copro). No system headers are used so
  * both builds behave identically.
  *
- *   open("/dev/literpc_ctrlN" | "/dev/literpcN" | "/dev/lq")
+ *   open("/dev/literpc_ctrlN" | "/dev/literpcN" | "/dev/lq" | "/dev/copro_sensor")
  *       -> control socket (ioctl / mmap / close requests) + data socket (returned fd;
  *          read/write/poll go straight to the simulator, message boundaries kept)
  */
@@ -55,6 +55,10 @@ static int classify(const char *path, int *kind, int *id)
         b += 7;
     } else if (strcmp(b, "lq") == 0) {
         *kind = SIM_DEV_LQ;
+        *id = 0;
+        return 0;
+    } else if (strcmp(b, "copro_sensor") == 0) {
+        *kind = SIM_DEV_SENSOR;
         *id = 0;
         return 0;
     } else {
@@ -249,11 +253,14 @@ int close(int fd)
     return real_close(fd);
 }
 
-/* Argument size per command: _IOC size field, or 48 for the LiteQueue commands. */
+/* Argument size per command: _IOC size field, or 48 for the LiteQueue commands. The sensor
+ * configuration command encodes a size of 1 but takes a 32-byte structure. */
 static uint32_t ioctl_size(unsigned long cmd)
 {
     if ((cmd & 0xff00) == 0x6c00 && (cmd >> 16) == 0)
         return 48;
+    if (cmd == 0x40016d08)
+        return 32;
     uint32_t dir = (uint32_t)(cmd >> 30) & 3, sz = (uint32_t)(cmd >> 16) & 0x3fff;
     return dir ? sz : 0;
 }

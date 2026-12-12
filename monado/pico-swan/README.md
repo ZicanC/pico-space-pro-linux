@@ -6,16 +6,17 @@
 > **未经真机验证。** 协议和参数全部来自静态分析（`../re/tracking-*.md`、`../re/display-*.md`，以及本轮对原厂库的反汇编核对，见“原厂行为核对”一节）。
 > 本目录仅供本地使用。不提交、不推送、不公开。源码和补丁里**没有**固件、原厂代码或原厂表数据（DDC 表只在运行时从用户自己的设备读取）。
 
-## 状态（2026-12-11）
+## 状态（2026-12-12）
 
 | 项目 | 状态 |
 |---|---|
 | 驱动在 arm64 Debian 容器内编译 | ✅ gcc 12.2，pico_swan 和 pico-copro 无警告 |
 | ctest | ✅ 23/23（`tests_pico_swan` 默认配置 + `tests_pico_swan_monado_dpu`：Monado 自带预测 + dpu 显示模式） |
-| 单元测试断言数 | ✅ 默认 1993 个 / monado+dpu 1975 个（28 个用例） |
+| 单元测试断言数 | ✅ 默认 2423 个 / monado+dpu 2405 个（34 个用例） |
 | ASan + UBSan（Debug） | ✅ 两种配置、`[ddc-real]` 和 `[sim]` 全部通过，无报告（copro-sim 本身也带 ASan/UBSan 编译） |
 | copro-sim `[sim]` 隐藏测试 | ✅ 2 个用例 413 个断言（头显；手柄位姿和输入、手势关节、眼动注视方向都与模拟器的真值一致） |
 | `monado-service` 冒烟 | ✅ 合成源、sim 源、合成源 + 真实 DDC 表三种都选中 `pico_swan`，列出 6 个设备（头显、左右手柄、左右手势、眼动），运行 6 s，SIGINT 正常退出 |
+| 模拟时钟（回放录制） | ✅ `PICO_SWAN_SIM_CLOCK=frame`：按帧推进，头显 / 手柄 / 手势 / 眼动返回当前帧的数据，不预测、不按墙上时钟判过期。整链测试在 `../simulator`（同一录制回放 4 次逐条相同）。只用于模拟后端，默认关闭 |
 | 真机数据源 | 已实现，未在真机运行 |
 | 头部位姿预测 | 原厂 `getAlgoPredictResult` 的等价实现（插值/外推/45 ms 上限/机体系角速度）；`PICO_SWAN_PREDICT=monado` 可换回 Monado 自带估计 |
 | 坐标换轴 | 位置、四元数、速度、加速度、角速度、角加速度全部换轴；`PICO_SWAN_BASIS=raw` 可关闭（推测，待真机核对） |
@@ -34,7 +35,7 @@
 
 - 仓库：`https://gitlab.freedesktop.org/monado/monado.git`
 - 标签 **v25.1.0**，提交 **`3b450e37b624f5edea366492ee2d267d673a35aa`**（2025-12-09）
-- 本地克隆在 `monado/`（已检出该提交，修改未提交）；全部修改另存为 `patches/0001-pico_swan-driver.patch`（22 个文件，已用 `git apply --check -R` 校验）。
+- 本地克隆在 `monado/`（已检出该提交，修改未提交）；全部修改另存为 `patches/0001-pico_swan-driver.patch`（26 个文件，已用 `git apply --check -R` 校验）。
 
 ## 目录
 
@@ -201,12 +202,39 @@ HMD 相关的变量在每次创建设备时读取（不缓存）；数据源相�
 | `PICO_SWAN_EYE_Z_FORWARD` | 1 | 眼动 “wcs” 的 z 轴是否朝前（推测） |
 | `PICO_SWAN_EYE_POS_SCALE` | 0.001 | 眼位置到米的换算（推测单位是毫米） |
 | `PICO_SWAN_EYE_MODE` / `PICO_SWAN_EYE_TIMEOUT_MS` | 0 / 0 | 眼动 START 的两个参数（原厂取值未知） |
+| `PICO_SWAN_SIM_CLOCK` | `off` | 模拟时钟：`frame` 按帧推进，`realtime` 只开端口回答 INFO。后端没有对应的时钟时驱动拒绝创建。见“模拟时钟”一节 |
+| `PICO_SWAN_SIM_CLOCK_SOCKET` | `$XDG_RUNTIME_DIR/pico_swan_simclock` | 帧时钟端口的 unix 套接字路径 |
+| `PICO_SWAN_SIM_LOG_DIR` | — | 按帧推进时把 `drv_imu.jsonl` 和 `drv_events.jsonl` 写到这个目录 |
+| `PICO_SWAN_SYNTH_FRAMES` / `PICO_SWAN_SYNTH_FRAME_NS` | 0 / 13888889 | 合成源在 `PICO_SWAN_SIM_CLOCK=frame` 时的帧数（0 = 不限）和帧间隔 |
 | `PICO_SWAN_SYNTH_RATE` | 500 | 合成源生成频率（Hz） |
 | `PICO_SWAN_SYNTH_NO_OFFSET` | 0 | 合成源不登记时钟偏移 |
 | `PICO_SWAN_LOG` | info | 驱动日志级别 |
 | `PICO_COPRO_DEV` / `PICO_COPRO_SYSFS` / `PICO_COPRO_DEBUG` | — | pico-copro 自身的设备路径覆盖和调试日志 |
 
 已删除：`PICO_SWAN_MIN_CONFIDENCE`（改为原厂的布尔规则）、`PICO_SWAN_DEVICE_MOTION`（设备速度现在是默认的原厂预测）。
+
+### 模拟时钟（只用于模拟后端）
+
+回放一段录制时，模拟后端（copro-sim 加 `COPRO_SIM_REPLAY`，以后是 QEMU 里的 Vivian 模型）自己不走时间，等 AP 侧说“下一帧”。接口和约定写在 [`../../simulator/docs/backend-replay.md`](../../simulator/docs/backend-replay.md)，这里只说驱动一侧。真机上不设置 `PICO_SWAN_SIM_CLOCK`，下面这些都不存在。
+
+- **命令**：借用原厂 RPC 头发给 `brpc_tracking_svr`，算法 id `0x7f505301`（原厂不用），INFO / STEP / OUTPUT 三条。不是原厂接口。客户端在驱动自己的 `pico_swan_simproto.c`（`pswan_sim_*`），经 pico-copro 的通用服务调用发出，pico-copro 本身没有为它改动。
+- **`PICO_SWAN_SIM_CLOCK=frame`**：不起读取线程。`pico_swan_hmd_sim_step()` 向后端发 STEP，然后在同一个调用里把 `SlamDataQueue`、手柄、按键、手势、眼动队列各读一遍。之后所有设备返回这一帧的数据：
+  - 头部和手柄不做预测（等价于预测时刻为 0），不走 Monado 预测模式；
+  - 手柄、手势、眼动不按墙上时钟判过期（平时是 500 ms）；手柄未追踪（全 0 结果）立即报未追踪；
+  - 元素时间戳直接当时钟用：跟踪状态机的低置信度计时也用它，所以重启发生在哪一帧是确定的；
+  - IPD 在每次推进时读一次。
+- **帧时钟端口**（`pico_swan_simclock.c`）：unix 流式套接字，一行一个请求，`info` 和 `step [n]`。谁拥有帧谁发 `step`，现在是 `psl-room-app`。
+- **`PICO_SWAN_SIM_CLOCK=realtime`**：后端跟着时钟放录制，驱动和真机上一样工作。端口上的第一个 `step` 让后端开始计时；`info` 给出模拟时间 0 在 `CLOCK_MONOTONIC` 上的位置。
+- **震动**：`set_output` 收到 PICO 4 的震动输出时用 OUTPUT 告诉后端（幅度、时长、频率），后端记进日志。真机上照旧丢弃。
+- **IMU**：`PICO_SWAN_IMU=1` 时每次推进把传感器环形缓冲里新的事件全读出来。copro-sim 现在有 `/dev/copro_sensor`（垫片也认这个节点；它的配置 ioctl `0x40016d08` 编码的参数长度是 1，实际是 32 字节的结构，垫片按 32 字节传）。
+- **观察日志**：再设 `PICO_SWAN_SIM_LOG_DIR=<目录>`，驱动写 `drv_imu.jsonl`（读到的加速度计 / 陀螺仪事件）和 `drv_events.jsonl`（手柄找到 / 丢失、置信度变低 / 恢复、追踪重启、瞳距变化、震动），每行带模拟时间和帧号。
+- **瞳距**：模拟后端随 STEP 的应答报告硬件瞳距（微米），驱动照硬件瞳距处理（夹在 50–80 mm）。真机的硬件瞳距来自头显 MCU，那条路仍然没有。
+- **手柄断连**：模拟器的 `SimCtrlInput` 元素多了一个标志（+0x24 位 0）。置位时这个手柄的输入全部变成不活动。
+- **合成源**也能按帧推进（`PICO_SWAN_SOURCE=synthetic PICO_SWAN_SIM_CLOCK=frame`），每步写出固定轨迹在该帧时刻的值，单元测试用它。
+
+单元测试 “frame-stepped simulation clock” 检查：推进前什么都不追踪；推进一帧后等 700 ms、换不同的查询时刻，返回值逐个相同；两个驱动实例以不同节奏推进得到相同数据；录制结束后不再变化；套接字协议；震动请求到达后端。
+
+本轮顺带修了一个旧问题：手势和眼动设备没有实现 `begin_feature` / `end_feature`，OpenXR 应用一用手势追踪或眼动，`monado-service` 就会因空指针崩溃（之前的冒烟测试没有真正的 OpenXR 客户端，所以没碰到）。现在三种设备都接受这两个调用。
 
 ### 手柄、手势、眼动（services-notes）
 
@@ -282,7 +310,9 @@ docker/run.sh sh /src/monado-pico/docker/run-service.sh 6
 
 注意：`monado-service` 会对 stdin 做 epoll，后台运行时 stdin 不能是 `/dev/null`（脚本里接了一个管道）。
 
-### 本轮日志（`logs/`）
+### 日志（`logs/`）
+
+下表是 2026-12-11 入库的日志，数字是当时的（单测 1993 / 1975 个断言）。2026-12-12 加了模拟时钟和观察日志之后重跑的结果见本文件开头的状态表；pico-copro 没有改动，仍是 232 项。新日志在构建副本里（`monado-pico/logs/2026-12-12/` 和 `simulator/out/`），没有入库。
 
 | 文件 | 内容 |
 |---|---|

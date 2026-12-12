@@ -28,10 +28,10 @@ index 41e822af0..db7951803 100644
  message(STATUS "#    DRIVER_SIMULATED:            ${XRT_BUILD_DRIVER_SIMULATED}")
  message(STATUS "#    DRIVER_SIMULAVR:             ${XRT_BUILD_DRIVER_SIMULAVR}")
 diff --git a/src/xrt/drivers/CMakeLists.txt b/src/xrt/drivers/CMakeLists.txt
-index bd31b3374..65fbe3fbf 100644
+index bd31b3374..08b3fdf0e 100644
 --- a/src/xrt/drivers/CMakeLists.txt
 +++ b/src/xrt/drivers/CMakeLists.txt
-@@ -234,6 +234,47 @@ if(XRT_BUILD_DRIVER_REMOTE)
+@@ -234,6 +234,51 @@ if(XRT_BUILD_DRIVER_REMOTE)
  	list(APPEND ENABLED_HEADSET_DRIVERS remote)
  endif()
  
@@ -63,6 +63,10 @@ index bd31b3374..65fbe3fbf 100644
 +		pico_swan/pico_swan_interface.h
 +		pico_swan/pico_swan_services.c
 +		pico_swan/pico_swan_services.h
++		pico_swan/pico_swan_simclock.c
++		pico_swan/pico_swan_simclock.h
++		pico_swan/pico_swan_simproto.c
++		pico_swan/pico_swan_simproto.h
 +		pico_swan/pico_swan_source.c
 +		pico_swan/pico_swan_source.h
 +		pico_swan/pico_swan_vendor.c
@@ -1123,10 +1127,10 @@ index 000000000..70b1ce8a6
 +#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_devices.c b/src/xrt/drivers/pico_swan/pico_swan_devices.c
 new file mode 100644
-index 000000000..c4c9bee6b
+index 000000000..1473a690f
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_devices.c
-@@ -0,0 +1,591 @@
+@@ -0,0 +1,634 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -1153,6 +1157,7 @@ index 000000000..c4c9bee6b
 +#include "pico_swan_convert.h"
 +#include "pico_swan_devices.h"
 +#include "pico_swan_interface.h"
++#include "pico_swan_simproto.h"
 +
 +#include <math.h>
 +#include <stdio.h>
@@ -1168,7 +1173,16 @@ index 000000000..c4c9bee6b
 +	struct xrt_device *hmd; //!< NULL once the HMD is gone
 +	struct os_mutex lock;   //!< protects the data pushed by the reader thread
 +	enum u_logging_level log_level;
++	//! Frame-stepped simulation clock: data never goes stale by the wall clock, no prediction.
++	bool frame_step;
 +};
++
++//! "Now" for staleness checks: the wall clock, or the data's own time when frame-stepped.
++static inline int64_t
++aux_now(const struct pswan_aux *a, int64_t data_ts)
++{
++	return a->frame_step ? data_ts : (int64_t)os_monotonic_get_ns();
++}
 +
 +static inline struct pswan_aux *
 +pswan_aux(struct xrt_device *xdev)
@@ -1187,6 +1201,7 @@ index 000000000..c4c9bee6b
 +{
 +	a->kind = kind;
 +	a->hmd = hmd;
++	a->frame_step = pico_swan_hmd_frame_step(hmd);
 +	a->log_level = debug_get_log_option_pswan_aux_log();
 +	os_mutex_init(&a->lock);
 +	// Same tracking space as the head pose (own origin object: the HMD may be destroyed first).
@@ -1207,6 +1222,19 @@ index 000000000..c4c9bee6b
 +}
 +
 +static const struct xrt_space_relation relation_none = {.relation_flags = XRT_SPACE_RELATION_BITMASK_NONE};
++
++/*!
++ * xrt_device::begin_feature / end_feature. The runtime calls them when an application
++ * starts or stops using hand tracking or eye gaze; the services run for as long as the HMD
++ * exists, so there is nothing to switch.
++ */
++static xrt_result_t
++aux_feature_noop(struct xrt_device *xdev, enum xrt_device_feature_type type)
++{
++	(void)xdev;
++	(void)type;
++	return XRT_SUCCESS;
++}
 +
 +
 +/*
@@ -1274,12 +1302,21 @@ index 000000000..c4c9bee6b
 +}
 +
 +void
++pswan_controller_push_lost(struct xrt_device *xdev)
++{
++	struct pswan_controller *c = pswan_controller(xdev);
++	os_mutex_lock(&c->aux.lock);
++	c->have_raw = false;
++	os_mutex_unlock(&c->aux.lock);
++}
++
++void
 +pswan_controller_push_input(struct xrt_device *xdev, const struct pswan_ctrl_input *in)
 +{
 +	struct pswan_controller *c = pswan_controller(xdev);
 +	os_mutex_lock(&c->aux.lock);
 +	c->in = *in;
-+	c->have_input = true;
++	c->have_input = !in->disconnected; // a controller that is off has no inputs at all
 +	c->input_records++;
 +	os_mutex_unlock(&c->aux.lock);
 +}
@@ -1300,10 +1337,10 @@ index 000000000..c4c9bee6b
 +pswan_controller_update_inputs(struct xrt_device *xdev)
 +{
 +	struct pswan_controller *c = pswan_controller(xdev);
-+	const int64_t now = (int64_t)os_monotonic_get_ns();
 +
 +	os_mutex_lock(&c->aux.lock);
 +	struct pswan_ctrl_input in = c->in;
++	const int64_t now = aux_now(&c->aux, in.ts);
 +	// No input source (real device, see pico_swan_services.h) or a stale one: inputs inactive.
 +	const bool have = c->have_input && now - in.ts < PSWAN_AUX_STALE_NS;
 +	os_mutex_unlock(&c->aux.lock);
@@ -1359,18 +1396,18 @@ index 000000000..c4c9bee6b
 +	}
 +	*out_relation = relation_none;
 +
-+	const int64_t now = (int64_t)os_monotonic_get_ns();
 +	os_mutex_lock(&c->aux.lock);
 +	const struct pswan_raw raw = c->raw;
 +	const bool have = c->have_raw;
 +	os_mutex_unlock(&c->aux.lock);
++	const int64_t now = aux_now(&c->aux, raw.ts);
 +	if (!have || now - raw.ts > PSWAN_AUX_STALE_NS || !pswan_raw_sane(&raw)) {
 +		return XRT_SUCCESS;
 +	}
 +
 +	// Same time rule and predictor as the head, without the head offset. [inferred] the
 +	// confidence byte means the same as for the head: position valid only when it is 1.
-+	const int64_t t = pswan_normalize_predict_time(at_timestamp_ns, now);
++	const int64_t t = c->aux.frame_step ? 0 : pswan_normalize_predict_time(at_timestamp_ns, now);
 +	struct pswan_predicted p;
 +	pswan_ctrl_predict(&raw, t, c->basis, &p);
 +	struct pswan_track_flags f;
@@ -1385,11 +1422,15 @@ index 000000000..c4c9bee6b
 +static xrt_result_t
 +pswan_controller_set_output(struct xrt_device *xdev, enum xrt_output_name name, const struct xrt_output_value *value)
 +{
-+	// Haptics go through the vendor controller stack, which is not available: accepted and dropped.
++	// Haptics go through the vendor controller stack, which is not available: accepted and
++	// dropped on hardware. A simulated back end is told, so a replay can record the request.
 +	struct pswan_controller *c = pswan_controller(xdev);
-+	(void)name;
-+	(void)value;
 +	c->haptic_requests++;
++	if (name == XRT_OUTPUT_NAME_PICO4_HAPTIC && c->aux.hmd != NULL) {
++		const double v[4] = {(double)value->vibration.amplitude, (double)value->vibration.duration_ns * 1e-9,
++		                     (double)value->vibration.frequency, 0.0};
++		(void)pico_swan_hmd_sim_output(c->aux.hmd, PSWAN_SIM_OUT_HAPTIC, (uint32_t)c->hand, v);
++	}
 +	return XRT_SUCCESS;
 +}
 +
@@ -1476,6 +1517,8 @@ index 000000000..c4c9bee6b
 +	x->supported.position_tracking = true;
 +	x->supported.battery_status = true;
 +	x->update_inputs = pswan_controller_update_inputs;
++	x->begin_feature = aux_feature_noop;
++	x->end_feature = aux_feature_noop;
 +	x->get_tracked_pose = pswan_controller_get_tracked_pose;
 +	x->set_output = pswan_controller_set_output;
 +	x->get_battery_status = pswan_controller_get_battery_status;
@@ -1558,8 +1601,8 @@ index 000000000..c4c9bee6b
 +	}
 +	(void)desired_timestamp_ns; // the latest sample is returned as it is (no prediction)
 +
-+	const int64_t now = (int64_t)os_monotonic_get_ns();
 +	os_mutex_lock(&h->aux.lock);
++	const int64_t now = aux_now(&h->aux, h->ts);
 +	*out_value = h->set;
 +	*out_timestamp_ns = h->have ? h->ts : now;
 +	const bool fresh = h->have && now - h->ts <= PSWAN_AUX_STALE_NS;
@@ -1596,6 +1639,8 @@ index 000000000..c4c9bee6b
 +	snprintf(x->serial, XRT_DEVICE_NAME_LEN, "pico-swan-hand-%d", hand);
 +	x->supported.hand_tracking = true;
 +	x->update_inputs = u_device_noop_update_inputs;
++	x->begin_feature = aux_feature_noop;
++	x->end_feature = aux_feature_noop;
 +	x->get_hand_tracking = pswan_hand_get_hand_tracking;
 +	x->destroy = pswan_hand_destroy;
 +	x->inputs[0].name = hand == 0 ? XRT_INPUT_HT_UNOBSTRUCTED_LEFT : XRT_INPUT_HT_UNOBSTRUCTED_RIGHT;
@@ -1655,8 +1700,8 @@ index 000000000..c4c9bee6b
 +	}
 +	*out_relation = relation_none;
 +
-+	const int64_t now = (int64_t)os_monotonic_get_ns();
 +	os_mutex_lock(&e->aux.lock);
++	const int64_t now = aux_now(&e->aux, e->ts);
 +	const struct xrt_pose local = e->local;
 +	const bool usable = e->have && e->valid && now - e->ts <= PSWAN_AUX_STALE_NS;
 +	os_mutex_unlock(&e->aux.lock);
@@ -1707,6 +1752,8 @@ index 000000000..c4c9bee6b
 +	snprintf(x->serial, XRT_DEVICE_NAME_LEN, "pico-swan-eye-0");
 +	x->supported.eye_gaze = true;
 +	x->update_inputs = u_device_noop_update_inputs;
++	x->begin_feature = aux_feature_noop;
++	x->end_feature = aux_feature_noop;
 +	x->get_tracked_pose = pswan_eye_get_tracked_pose;
 +	x->destroy = pswan_eye_destroy;
 +	x->inputs[0].name = XRT_INPUT_GENERIC_EYE_GAZE_POSE;
@@ -1720,10 +1767,10 @@ index 000000000..c4c9bee6b
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_devices.h b/src/xrt/drivers/pico_swan/pico_swan_devices.h
 new file mode 100644
-index 000000000..09cabb212
+index 000000000..a5f143fca
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_devices.h
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,71 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -1764,6 +1811,12 @@ index 000000000..09cabb212
 +pico_swan_hmd_detach(struct xrt_device *hmd, struct xrt_device *aux);
 +enum pc_basis
 +pico_swan_hmd_basis(struct xrt_device *hmd);
++//! True when the HMD runs on the frame-stepped simulation clock (see pico_swan_simclock.h).
++bool
++pico_swan_hmd_frame_step(struct xrt_device *hmd);
++//! Report an output to the simulated hardware (PSWAN_SIM_OUT_*); negative errno when there is none.
++int
++pico_swan_hmd_sim_output(struct xrt_device *hmd, uint32_t kind, uint32_t target, const double value[4]);
 +
 +/*
 + * Device side, called by the HMD's reader thread. Timestamps are CLOCK_MONOTONIC.
@@ -1771,6 +1824,9 @@ index 000000000..09cabb212
 +//! @p raw: ts / ts2 already rebased.
 +void
 +pswan_controller_push_pose(struct xrt_device *xdev, const struct pswan_raw *raw);
++//! The controller is not tracked in the current frame (frame-stepped clock only).
++void
++pswan_controller_push_lost(struct xrt_device *xdev);
 +//! @p in: ts already rebased.
 +void
 +pswan_controller_push_input(struct xrt_device *xdev, const struct pswan_ctrl_input *in);
@@ -1914,10 +1970,10 @@ index 000000000..c6e4ce43b
 +#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_hmd.c b/src/xrt/drivers/pico_swan/pico_swan_hmd.c
 new file mode 100644
-index 000000000..23e13357a
+index 000000000..0ac42e607
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_hmd.c
-@@ -0,0 +1,941 @@
+@@ -0,0 +1,1163 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -1947,10 +2003,12 @@ index 000000000..23e13357a
 +#include "pico_swan_devices.h"
 +#include "pico_swan_display_params.h"
 +#include "pico_swan_interface.h"
++#include "pico_swan_simclock.h"
 +#include "pico_swan_source.h"
 +#include "pico_swan_vendor.h"
 +
 +#include <inttypes.h>
++#include <stdarg.h>
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
@@ -1988,6 +2046,27 @@ index 000000000..23e13357a
 +
 +	struct os_thread_helper oth;
 +	bool thread_started;
++
++	/*!
++	 * Frame-stepped simulation clock (PICO_SWAN_SIM_CLOCK=frame): no reader thread; the
++	 * queues are read inside pico_swan_hmd_sim_step(), every getter returns the data of the
++	 * current frame as it is (no prediction, no staleness by wall clock) and timestamps are
++	 * the element timestamps. step_lock serialises steps and simulator outputs.
++	 */
++	bool frame_step;
++	bool sim_realtime; //!< PICO_SWAN_SIM_CLOCK=realtime: a step only starts the back end's clock
++	struct os_mutex step_lock;
++	struct pswan_sim_step sim_last;
++	uint64_t sim_steps;
++	struct pswan_simclock *simclock; //!< socket server (frame and realtime mode), may be NULL
++	/*!
++	 * Observation log of a frame-stepped replay (PICO_SWAN_SIM_LOG_DIR): what the driver read
++	 * from the sensor ring (drv_imu.jsonl) and what happened in the driver (drv_events.jsonl),
++	 * one JSON object per line with simulation time and frame. Written under step_lock.
++	 */
++	FILE *log_imu;
++	FILE *log_events;
++	bool aux_ctrl_tracked[2];
 +
 +	//! Protects ring*, ipd_m (reader thread writes, compositor threads read).
 +	struct os_mutex lock;
@@ -2085,15 +2164,49 @@ index 000000000..23e13357a
 + *
 + */
 +
++//! Simulation time of an element timestamp of a frame-stepped back end.
++static inline int64_t
++sim_time_of(int64_t ts_vivian)
++{
++	return ts_vivian - PSWAN_SIM_VIVIAN_BASE_NS;
++}
++
++//! One line of drv_events.jsonl: {"t":..,"frame":..,"type":"<type>"<extra>}. Call with step_lock held.
++static void
++sim_log_event(struct pico_swan_hmd *h, const char *type, const char *extra_fmt, ...) XRT_PRINTF_FORMAT(3, 4);
++
++static void
++sim_log_event(struct pico_swan_hmd *h, const char *type, const char *extra_fmt, ...)
++{
++	if (h->log_events == NULL) {
++		return;
++	}
++	fprintf(h->log_events, "{\"t\":%" PRId64 ",\"frame\":%" PRIu64 ",\"type\":\"%s\"", h->sim_last.sim_time_ns,
++	        h->sim_last.frame, type);
++	va_list args;
++	va_start(args, extra_fmt);
++	vfprintf(h->log_events, extra_fmt, args);
++	va_end(args);
++	fputs("}\n", h->log_events);
++}
++
 +static void
 +handle_imu(struct pico_swan_hmd *h, const struct pc_sensor_event *ev, int64_t now)
 +{
 +	h->imu_events++;
++	if (h->log_imu != NULL && (ev->type == PC_SENSOR_ACC || ev->type == PC_SENSOR_GYRO)) {
++		fprintf(h->log_imu,
++		        "{\"t\":%" PRId64 ",\"frame\":%" PRIu64 ",\"kind\":\"%s\",\"v\":[%.9g,%.9g,%.9g],\"temp\":%.9g,"
++		        "\"index\":%" PRIu64 "}\n",
++		        sim_time_of(ev->timestamp_vivian), h->sim_last.frame, ev->type == PC_SENSOR_ACC ? "acc" : "gyro",
++		        (double)ev->xyz[0], (double)ev->xyz[1], (double)ev->xyz[2], (double)ev->temperature, ev->index);
++	}
 +	if (ev->type != PC_SENSOR_GYRO) {
 +		return; // accelerometer unused for now
 +	}
 +	const int64_t ts_host = pc_time_has_offset() ? pc_time_vivian_to_host(ev->timestamp_vivian) : 0;
-+	h->gyro_host_ns = pswan_clock_to_host(&h->clock, ev->timestamp_vivian, ts_host, now);
++	h->gyro_host_ns =
++	    h->frame_step ? ev->timestamp_vivian : pswan_clock_to_host(&h->clock, ev->timestamp_vivian, ts_host, now);
 +	h->gyro.x = ev->xyz[0];
 +	h->gyro.y = ev->xyz[1];
 +	h->gyro.z = ev->xyz[2];
@@ -2110,15 +2223,18 @@ index 000000000..23e13357a
 +		PSWAN_INFO(h, "first confident pose after tracking start");
 +	}
 +	if (ev & PSWAN_TRACK_EV_LOW) {
++		sim_log_event(h, "confidence_low", ",\"error_type\":%u", (unsigned)r->error_type);
 +		PSWAN_WARN(h, "confidence is low (error type 0x%x); restart in %.1f s unless it recovers", r->error_type,
 +		           (double)h->sm.cfg.restart_after_ns * 1e-9);
 +	}
 +	if (ev & PSWAN_TRACK_EV_CANCELLED) {
++		sim_log_event(h, "confidence_recovered", "%s", "");
 +		PSWAN_INFO(h, "confidence recovered, restart cancelled");
 +	}
 +	if (ev & PSWAN_TRACK_EV_RESTART) {
 +		PSWAN_WARN(h, "restart tracking (confidence low for more than %.1f s)",
 +		           (double)h->sm.cfg.restart_after_ns * 1e-9);
++		sim_log_event(h, "tracking_restart", "%s", "");
 +		int e = pswan_source_restart(h->src);
 +		if (e == 0) {
 +			h->restarts++;
@@ -2145,7 +2261,9 @@ index 000000000..23e13357a
 +	}
 +
 +	// updateShareMemory rules (the vendor runs them in pvrtrackingservice; here the driver does).
-+	unsigned ev = pswan_track_sm_update(&h->sm, r.status, r.confidence, r.error_type, pswan_boottime_ns());
++	// Frame-stepped: the element timestamp is the clock, so a restart happens at the same frame every run.
++	unsigned ev = pswan_track_sm_update(&h->sm, r.status, r.confidence, r.error_type,
++	                                    h->frame_step ? r.ts : pswan_boottime_ns());
 +	if (ev != 0) {
 +		handle_track_events(h, ev, &r);
 +	}
@@ -2153,6 +2271,8 @@ index 000000000..23e13357a
 +	pswan_track_flags_compute(r.confidence, r.error_type, true, &f);
 +	if ((int32_t)f.tracking_state != h->tracking_state) {
 +		PSWAN_INFO(h, "tracking state %u (warning flags 0x%x)", f.tracking_state, f.warning_flags);
++		sim_log_event(h, "tracking_state", ",\"value\":%u,\"confidence\":%u,\"position_valid\":%s",
++		              (unsigned)f.tracking_state, (unsigned)r.confidence, f.position_valid ? "true" : "false");
 +	}
 +	h->tracking_state = f.tracking_state;
 +	h->warning_flags = f.warning_flags;
@@ -2161,7 +2281,7 @@ index 000000000..23e13357a
 +	}
 +
 +	// Rebase both timestamps to host CLOCK_MONOTONIC (same offset).
-+	const int64_t ts = pswan_clock_to_host(&h->clock, r.ts, s->timestamp_host, now);
++	const int64_t ts = h->frame_step ? r.ts : pswan_clock_to_host(&h->clock, r.ts, s->timestamp_host, now);
 +	if (ts <= h->last_ts_host) {
 +		return; // duplicate / out of order
 +	}
@@ -2221,6 +2341,9 @@ index 000000000..23e13357a
 +static int64_t
 +aux_ts(struct pico_swan_hmd *h, int64_t ts_vivian, int64_t now)
 +{
++	if (h->frame_step) {
++		return ts_vivian;
++	}
 +	const int64_t ts_host = pc_time_has_offset() ? pc_time_vivian_to_host(ts_vivian) : 0;
 +	return pswan_clock_to_host(&h->clock, ts_vivian, ts_host, now);
 +}
@@ -2239,7 +2362,22 @@ index 000000000..23e13357a
 +		for (int i = 0; i < 2; i++) {
 +			struct pswan_raw r = cf.raw[i];
 +			if (r.ts <= 0 || !pswan_raw_sane(&r)) {
-+				continue; // controller not tracked (all-zero result) or garbage
++				// Controller not tracked (all-zero result) or garbage. By the wall clock the
++				// last pose goes stale; frame-stepped there is no such clock, so say it now.
++				os_mutex_lock(&h->aux_lock);
++				if (h->frame_step && h->aux_ctrl[i] != NULL) {
++					pswan_controller_push_lost(h->aux_ctrl[i]);
++				}
++				os_mutex_unlock(&h->aux_lock);
++				if (h->frame_step && h->aux_ctrl_tracked[i]) {
++					h->aux_ctrl_tracked[i] = false;
++					sim_log_event(h, "controller_lost", ",\"hand\":%d", i);
++				}
++				continue;
++			}
++			if (h->frame_step && !h->aux_ctrl_tracked[i]) {
++				h->aux_ctrl_tracked[i] = true;
++				sim_log_event(h, "controller_found", ",\"hand\":%d", i);
 +			}
 +			const int64_t ts = aux_ts(h, r.ts, now);
 +			if (ts <= h->aux_ctrl_last_ts[i]) {
@@ -2358,6 +2496,86 @@ index 000000000..23e13357a
 +}
 +
 +static void
++poll_ipd(struct pico_swan_hmd *h);
++
++bool
++pico_swan_hmd_frame_step(struct xrt_device *hmd)
++{
++	return pico_swan_hmd(hmd)->frame_step;
++}
++
++int
++pico_swan_hmd_sim_info(struct xrt_device *hmd, struct pswan_sim_info *out)
++{
++	struct pico_swan_hmd *h = pico_swan_hmd(hmd);
++	os_mutex_lock(&h->step_lock);
++	int e = pswan_source_sim_info(h->src, out);
++	os_mutex_unlock(&h->step_lock);
++	return e;
++}
++
++int
++pico_swan_hmd_sim_output(struct xrt_device *hmd, uint32_t kind, uint32_t target, const double value[4])
++{
++	struct pico_swan_hmd *h = pico_swan_hmd(hmd);
++	os_mutex_lock(&h->step_lock);
++	int e = pswan_source_sim_output(h->src, kind, target, value);
++	// A pulse with amplitude 0 is the runtime switching the motor off; when it does that
++	// depends on the wall clock, so it stays out of the frame-stepped log.
++	if (kind == PSWAN_SIM_OUT_HAPTIC && value[0] > 0.0) {
++		sim_log_event(h, "haptic", ",\"hand\":%u,\"amplitude\":%.9g,\"duration\":%.9g,\"frequency\":%.9g", target,
++		              value[0], value[1], value[2]);
++	}
++	os_mutex_unlock(&h->step_lock);
++	return e;
++}
++
++int
++pico_swan_hmd_sim_step(struct xrt_device *hmd, uint32_t frames, struct pswan_sim_step *out)
++{
++	struct pico_swan_hmd *h = pico_swan_hmd(hmd);
++	if (!h->frame_step && !h->sim_realtime) {
++		return -22; // EINVAL: no simulation clock
++	}
++	os_mutex_lock(&h->step_lock);
++	int e = pswan_source_sim_step(h->src, frames, out);
++	if (!h->frame_step) {
++		// Realtime: the first step starts the back end's clock; the reader thread does the rest.
++		os_mutex_unlock(&h->step_lock);
++		return e;
++	}
++	// A step of several frames that runs into the end of the recording still moved the frame.
++	if (e == 0 && out->frame != h->sim_last.frame) {
++		// What the reader thread does by the wall clock, once, for the frame now current.
++		const int64_t now = out->vivian_ns;
++		h->sim_last = *out; // the log lines written below belong to this frame
++		poll_ipd(h);
++		struct pc_sensor_event ev;
++		int n;
++		for (int i = 0; i < 4096 && (n = pswan_source_read_imu(h->src, &ev)) > 0; i++) {
++			handle_imu(h, &ev, now);
++		}
++		struct pswan_sample sample;
++		n = pswan_source_read_sample(h->src, &sample);
++		if (n > 0) {
++			handle_sample(h, &sample, now);
++		} else if (n < 0) {
++			PSWAN_WARN(h, "read_sample error %d", n);
++		}
++		poll_aux(h, now);
++		h->sim_steps++;
++		if (h->log_imu != NULL) {
++			fflush(h->log_imu);
++		}
++		if (h->log_events != NULL) {
++			fflush(h->log_events);
++		}
++	}
++	os_mutex_unlock(&h->step_lock);
++	return e;
++}
++
++static void
 +poll_ipd(struct pico_swan_hmd *h)
 +{
 +	float hw = 0.0f;
@@ -2372,6 +2590,10 @@ index 000000000..23e13357a
 +	os_mutex_unlock(&h->lock);
 +
 +	h->ipd_mm = ipd * 1000.0f;
++	if (changed && h->frame_step) {
++		sim_log_event(h, "ipd", ",\"value_mm\":%.9g,\"source\":\"%s\"", (double)(ipd * 1000.0f),
++		              from_hw ? "hardware" : "soft");
++	}
 +	if (changed) {
 +		PSWAN_INFO(h, "IPD %.1f mm (%s%s)", ipd * 1000.0f, from_hw ? "hardware" : "soft",
 +		           from_hw && ipd != hw ? ", clamped to 50-80 mm" : "");
@@ -2440,10 +2662,18 @@ index 000000000..23e13357a
 +{
 +	struct pico_swan_hmd *h = pico_swan_hmd(xdev);
 +
++	pswan_simclock_stop(&h->simclock);
++	if (h->log_imu != NULL) {
++		fclose(h->log_imu);
++	}
++	if (h->log_events != NULL) {
++		fclose(h->log_events);
++	}
 +	if (h->thread_started) {
 +		os_thread_helper_stop_and_wait(&h->oth);
 +	}
 +	os_thread_helper_destroy(&h->oth);
++	os_mutex_destroy(&h->step_lock);
 +
 +	// Devices that outlive the HMD keep working as "not tracked".
 +	for (int i = 0; i < 2; i++) {
@@ -2527,13 +2757,14 @@ index 000000000..23e13357a
 +	}
 +
 +	// normalizePredictTime: more than +/-0.5 s away from now -> latest frame, no prediction.
++	// Frame-stepped: always the element of the current frame as it is.
 +	const int64_t now = (int64_t)os_monotonic_get_ns();
-+	const int64_t t = pswan_normalize_predict_time(at_timestamp_ns, now);
++	const int64_t t = h->frame_step ? 0 : pswan_normalize_predict_time(at_timestamp_ns, now);
 +
 +	struct xrt_space_relation rel = XRT_SPACE_RELATION_ZERO;
 +	rel.relation_flags = XRT_SPACE_RELATION_BITMASK_NONE;
 +
-+	if (h->predict_mode == PSWAN_PREDICT_MODE_MONADO) {
++	if (h->predict_mode == PSWAN_PREDICT_MODE_MONADO && !h->frame_step) {
 +		int64_t latest_ts = 0;
 +		if (t == 0) {
 +			if (!m_relation_history_get_latest(h->history, &latest_ts, &rel)) {
@@ -2720,6 +2951,7 @@ index 000000000..23e13357a
 +	h->last_pose = (struct xrt_pose)XRT_POSE_IDENTITY;
 +	os_mutex_init(&h->lock);
 +	os_mutex_init(&h->aux_lock);
++	os_mutex_init(&h->step_lock);
 +	m_relation_history_create(&h->history);
 +	os_thread_helper_init(&h->oth);
 +
@@ -2841,12 +3073,58 @@ index 000000000..23e13357a
 +	poll_ipd(h);
 +	h->ipd_next_poll_ns = (int64_t)os_monotonic_get_ns() + U_TIME_1S_IN_NS;
 +
-+	if (os_thread_helper_start(&h->oth, reader_thread, h) != 0) {
-+		PSWAN_ERROR(h, "failed to start reader thread");
-+		pico_swan_hmd_destroy(&h->base);
-+		return NULL;
++	// Simulation clock (simulated back ends that play a recording, see pico_swan_simclock.h).
++	opt_str(buf, sizeof(buf), "PICO_SWAN_SIM_CLOCK", "off");
++	const bool sim_frame = strcmp(buf, "frame") == 0, sim_realtime = strcmp(buf, "realtime") == 0;
++	if (!sim_frame && !sim_realtime && strcmp(buf, "off") != 0) {
++		PSWAN_WARN(h, "unknown PICO_SWAN_SIM_CLOCK '%s' (off, frame, realtime), using off", buf);
 +	}
-+	h->thread_started = true;
++	if (sim_frame || sim_realtime) {
++		struct pswan_sim_info si;
++		e = pswan_source_sim_info(h->src, &si);
++		if (e < 0 || si.status != PSWAN_SIM_OK || (si.advance == 0) != sim_frame) {
++			PSWAN_ERROR(h, "PICO_SWAN_SIM_CLOCK=%s but the %s source has no such clock (error %d, status %u, %s)",
++			            buf, h->src->name, e, e < 0 ? 0 : si.status,
++			            e < 0 || si.status != PSWAN_SIM_OK ? "no recording" : si.advance == 0 ? "frame-stepped" : "realtime");
++			pico_swan_hmd_destroy(&h->base);
++			return NULL;
++		}
++		h->frame_step = sim_frame;
++		h->sim_realtime = sim_realtime;
++		char dir[400];
++		opt_str(dir, sizeof(dir), "PICO_SWAN_SIM_LOG_DIR", "");
++		if (sim_frame && dir[0] != '\0') {
++			char path[512];
++			snprintf(path, sizeof(path), "%s/drv_imu.jsonl", dir);
++			h->log_imu = fopen(path, "w");
++			snprintf(path, sizeof(path), "%s/drv_events.jsonl", dir);
++			h->log_events = fopen(path, "w");
++			if (h->log_imu == NULL || h->log_events == NULL) {
++				PSWAN_ERROR(h, "cannot write the observation log in %s", dir);
++				pico_swan_hmd_destroy(&h->base);
++				return NULL;
++			}
++		}
++		opt_str(buf, sizeof(buf), "PICO_SWAN_SIM_CLOCK_SOCKET", "");
++		h->simclock = pswan_simclock_start(&h->base, buf[0] != '\0' ? buf : NULL);
++		if (h->simclock == NULL) {
++			PSWAN_ERROR(h, "cannot open the simulation clock socket");
++			pico_swan_hmd_destroy(&h->base);
++			return NULL;
++		}
++		PSWAN_INFO(h, "simulation clock: %s, %" PRIu64 " frames of %" PRIu64 " ns, socket %s",
++		           sim_frame ? "frame-stepped" : "realtime", si.frames, si.frame_interval_ns,
++		           pswan_simclock_path(h->simclock));
++	}
++
++	if (!h->frame_step) {
++		if (os_thread_helper_start(&h->oth, reader_thread, h) != 0) {
++			PSWAN_ERROR(h, "failed to start reader thread");
++			pico_swan_hmd_destroy(&h->base);
++			return NULL;
++		}
++		h->thread_started = true;
++	}
 +
 +	PSWAN_INFO(h,
 +	           "created with %s source: display %s %ux%u@%.0fHz, FOV %.1fx%.1f deg, cant %.1f deg, IPD %.1f mm (%s), "
@@ -2861,10 +3139,10 @@ index 000000000..23e13357a
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_interface.h b/src/xrt/drivers/pico_swan/pico_swan_interface.h
 new file mode 100644
-index 000000000..df9cf079f
+index 000000000..15a6fa81f
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_interface.h
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,100 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -2877,6 +3155,7 @@ index 000000000..df9cf079f
 +
 +#include "xrt/xrt_compiler.h"
 +#include <stdbool.h>
++#include <stdint.h>
 +
 +#ifdef __cplusplus
 +extern "C" {
@@ -2893,6 +3172,8 @@ index 000000000..df9cf079f
 +struct xrt_device;
 +struct xrt_builder;
 +struct pswan_source;
++struct pswan_sim_info;
++struct pswan_sim_step;
 +
 +/*!
 + * Create the HMD device. Takes ownership of @p src (destroyed on failure too).
@@ -2910,6 +3191,20 @@ index 000000000..df9cf079f
 + */
 +unsigned
 +pico_swan_hmd_get_caps(struct xrt_device *hmd);
++
++/*!
++ * Simulation clock of a simulated back end that plays a recording (pico_swan_simclock.h).
++ * sim_step: only with PICO_SWAN_SIM_CLOCK=frame; makes the next @p frames display frames
++ * current and reads every queue once, so all devices of this HMD then return that frame's
++ * data. Both return 0 when the back end answered (see the status field), negative errno
++ * otherwise.
++ *
++ * @ingroup drv_pico_swan
++ */
++int
++pico_swan_hmd_sim_info(struct xrt_device *hmd, struct pswan_sim_info *out);
++int
++pico_swan_hmd_sim_step(struct xrt_device *hmd, uint32_t frames, struct pswan_sim_step *out);
 +
 +/*!
 + * Controller (0 = left, 1 = right), PICO 4 controller profile. Pose from ConDataQueue;
@@ -2950,10 +3245,10 @@ index 000000000..df9cf079f
 +#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_services.c b/src/xrt/drivers/pico_swan/pico_swan_services.c
 new file mode 100644
-index 000000000..2d9a32ee8
+index 000000000..ec2d06e4f
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_services.c
-@@ -0,0 +1,369 @@
+@@ -0,0 +1,371 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -3083,6 +3378,7 @@ index 000000000..2d9a32ee8
 +	out->thumbstick[0] = get_f32(e + 0x18);
 +	out->thumbstick[1] = get_f32(e + 0x1c);
 +	out->battery_percent = get_le32(e + 0x20);
++	out->disconnected = (get_le32(e + 0x24) & 1u) != 0;
 +	return out->hand < 2 ? 0 : -EINVAL;
 +}
 +
@@ -3098,6 +3394,7 @@ index 000000000..2d9a32ee8
 +	put_f32(elem + 0x18, in->thumbstick[0]);
 +	put_f32(elem + 0x1c, in->thumbstick[1]);
 +	put_le32(elem + 0x20, in->battery_percent);
++	put_le32(elem + 0x24, in->disconnected ? 1u : 0u);
 +}
 +
 +
@@ -3325,10 +3622,10 @@ index 000000000..2d9a32ee8
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_services.h b/src/xrt/drivers/pico_swan/pico_swan_services.h
 new file mode 100644
-index 000000000..e1bc49b68
+index 000000000..d2f5e7060
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_services.h
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,176 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -3417,6 +3714,7 @@ index 000000000..e1bc49b68
 +	float squeeze;    //!< 0..1
 +	float thumbstick[2]; //!< -1..1, +y away from the user
 +	uint32_t battery_percent;
++	bool disconnected; //!< the controller is off: nothing above is meaningful, inputs go inactive
 +};
 +
 +//! Element of the simulator-only "SimCtrlInput" queue (not a vendor format).
@@ -3504,12 +3802,561 @@ index 000000000..e1bc49b68
 +#ifdef __cplusplus
 +}
 +#endif
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_simclock.c b/src/xrt/drivers/pico_swan/pico_swan_simclock.c
+new file mode 100644
+index 000000000..90abfc769
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_simclock.c
+@@ -0,0 +1,254 @@
++// Copyright 2026, monado-pico contributors
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Simulation clock endpoint of the pico_swan driver (see pico_swan_simclock.h).
++ * @ingroup drv_pico_swan
++ */
++
++#include "os/os_threading.h"
++
++#include "util/u_logging.h"
++#include "util/u_misc.h"
++
++#include "pico_swan_simproto.h"
++#include "pico_swan_interface.h"
++#include "pico_swan_simclock.h"
++
++#include <errno.h>
++#include <inttypes.h>
++#include <poll.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/un.h>
++#include <unistd.h>
++
++#define SIMCLOCK_CLIENTS 8
++#define SIMCLOCK_LINE 512
++
++struct simclock_client
++{
++	int fd;
++	size_t len;
++	char buf[SIMCLOCK_LINE];
++};
++
++struct pswan_simclock
++{
++	struct xrt_device *hmd;
++	int listen_fd;
++	char path[108];
++	struct simclock_client clients[SIMCLOCK_CLIENTS];
++	struct os_thread_helper oth;
++	bool thread_started;
++};
++
++const char *
++pswan_simclock_default_path(char *buf, size_t len)
++{
++	const char *dir = getenv("XDG_RUNTIME_DIR");
++	snprintf(buf, len, "%s/pico_swan_simclock", dir != NULL && dir[0] != '\0' ? dir : "/tmp");
++	return buf;
++}
++
++const char *
++pswan_simclock_path(const struct pswan_simclock *sc)
++{
++	return sc->path;
++}
++
++void
++pswan_simclock_handle(struct xrt_device *hmd, const char *line, char *out, size_t out_len)
++{
++	unsigned n = 1;
++	char tail = 0;
++	if (strcmp(line, "info") == 0) {
++		struct pswan_sim_info si;
++		int e = pico_swan_hmd_sim_info(hmd, &si);
++		if (e < 0) {
++			snprintf(out, out_len, "error info failed: %d", e);
++			return;
++		}
++		char hex[65];
++		for (int i = 0; i < 32; i++) {
++			snprintf(hex + 2 * i, 3, "%02x", si.inputs_sha256[i]);
++		}
++		snprintf(out, out_len,
++		         "info status=%u advance=%s interval_ns=%" PRIu64 " frames=%" PRIu64 " duration_ns=%" PRIu64
++		         " frame=%" PRIu64 " sim_time_ns=%" PRId64 " epoch_ns=%" PRId64 " inputs=%s",
++		         si.status, si.advance == 0 ? "frame" : "realtime", si.frame_interval_ns, si.frames,
++		         si.duration_ns, si.frame, si.sim_time_ns, si.epoch_host_ns, hex);
++		return;
++	}
++	if (strcmp(line, "step") == 0 || (sscanf(line, "step %u%c", &n, &tail) == 1 && n >= 1 && n <= 100000)) {
++		struct pswan_sim_step st;
++		int e = pico_swan_hmd_sim_step(hmd, n, &st);
++		if (e < 0) {
++			snprintf(out, out_len, "error step failed: %d", e);
++			return;
++		}
++		snprintf(out, out_len, "step status=%u frame=%" PRIu64 " sim_time_ns=%" PRId64, st.status, st.frame,
++		         st.sim_time_ns);
++		return;
++	}
++	snprintf(out, out_len, "error unknown request");
++}
++
++static void
++client_close(struct simclock_client *c)
++{
++	close(c->fd);
++	c->fd = -1;
++	c->len = 0;
++}
++
++static void
++client_read(struct pswan_simclock *sc, struct simclock_client *c)
++{
++	ssize_t r = recv(c->fd, c->buf + c->len, sizeof(c->buf) - 1 - c->len, 0);
++	if (r <= 0) {
++		client_close(c);
++		return;
++	}
++	c->len += (size_t)r;
++	c->buf[c->len] = '\0';
++	char *nl;
++	while (c->fd >= 0 && (nl = memchr(c->buf, '\n', c->len)) != NULL) {
++		*nl = '\0';
++		char out[SIMCLOCK_LINE];
++		pswan_simclock_handle(sc->hmd, c->buf, out, sizeof(out) - 1);
++		size_t n = strlen(out);
++		out[n++] = '\n';
++		if (send(c->fd, out, n, MSG_NOSIGNAL) != (ssize_t)n) {
++			client_close(c);
++			return;
++		}
++		const size_t used = (size_t)(nl - c->buf) + 1;
++		memmove(c->buf, c->buf + used, c->len - used + 1);
++		c->len -= used;
++	}
++	if (c->fd >= 0 && c->len >= sizeof(c->buf) - 1) {
++		client_close(c); // a line that long is not a request
++	}
++}
++
++static void *
++simclock_thread(void *ptr)
++{
++	struct pswan_simclock *sc = (struct pswan_simclock *)ptr;
++	os_thread_helper_name(&sc->oth, "pico_swan simclock");
++
++	os_thread_helper_lock(&sc->oth);
++	while (os_thread_helper_is_running_locked(&sc->oth)) {
++		os_thread_helper_unlock(&sc->oth);
++
++		struct pollfd pf[SIMCLOCK_CLIENTS + 1];
++		int map[SIMCLOCK_CLIENTS + 1];
++		nfds_t n = 0;
++		pf[n] = (struct pollfd){.fd = sc->listen_fd, .events = POLLIN};
++		map[n++] = -1;
++		for (int i = 0; i < SIMCLOCK_CLIENTS; i++) {
++			if (sc->clients[i].fd >= 0) {
++				pf[n] = (struct pollfd){.fd = sc->clients[i].fd, .events = POLLIN};
++				map[n++] = i;
++			}
++		}
++		if (poll(pf, n, 100) > 0) {
++			for (nfds_t k = 0; k < n; k++) {
++				if (pf[k].revents == 0) {
++					continue;
++				}
++				if (map[k] >= 0) {
++					client_read(sc, &sc->clients[map[k]]);
++					continue;
++				}
++				int fd = accept(sc->listen_fd, NULL, NULL);
++				if (fd < 0) {
++					continue;
++				}
++				int slot = -1;
++				for (int i = 0; i < SIMCLOCK_CLIENTS && slot < 0; i++) {
++					slot = sc->clients[i].fd < 0 ? i : -1;
++				}
++				if (slot < 0) {
++					close(fd);
++				} else {
++					sc->clients[slot].fd = fd;
++					sc->clients[slot].len = 0;
++				}
++			}
++		}
++
++		os_thread_helper_lock(&sc->oth);
++	}
++	os_thread_helper_unlock(&sc->oth);
++	return NULL;
++}
++
++struct pswan_simclock *
++pswan_simclock_start(struct xrt_device *hmd, const char *path)
++{
++	struct pswan_simclock *sc = U_TYPED_CALLOC(struct pswan_simclock);
++	sc->hmd = hmd;
++	sc->listen_fd = -1;
++	for (int i = 0; i < SIMCLOCK_CLIENTS; i++) {
++		sc->clients[i].fd = -1;
++	}
++	char dflt[256];
++	if (path == NULL) {
++		path = pswan_simclock_default_path(dflt, sizeof(dflt));
++	}
++	struct sockaddr_un addr = {.sun_family = AF_UNIX};
++	if (strlen(path) >= sizeof(addr.sun_path)) {
++		U_LOG_E("pico_swan: simulation clock socket path too long: %s", path);
++		free(sc);
++		return NULL;
++	}
++	snprintf(sc->path, sizeof(sc->path), "%s", path);
++	snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", path);
++	unlink(path);
++	sc->listen_fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
++	if (sc->listen_fd < 0 || bind(sc->listen_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 ||
++	    listen(sc->listen_fd, 4) != 0 || os_thread_helper_init(&sc->oth) != 0) {
++		U_LOG_E("pico_swan: simulation clock socket %s: %s", path, strerror(errno));
++		if (sc->listen_fd >= 0) {
++			close(sc->listen_fd);
++		}
++		free(sc);
++		return NULL;
++	}
++	if (os_thread_helper_start(&sc->oth, simclock_thread, sc) != 0) {
++		close(sc->listen_fd);
++		unlink(sc->path);
++		os_thread_helper_destroy(&sc->oth);
++		free(sc);
++		return NULL;
++	}
++	sc->thread_started = true;
++	return sc;
++}
++
++void
++pswan_simclock_stop(struct pswan_simclock **sc_ptr)
++{
++	struct pswan_simclock *sc = *sc_ptr;
++	if (sc == NULL) {
++		return;
++	}
++	*sc_ptr = NULL;
++	if (sc->thread_started) {
++		os_thread_helper_stop_and_wait(&sc->oth);
++	}
++	os_thread_helper_destroy(&sc->oth);
++	for (int i = 0; i < SIMCLOCK_CLIENTS; i++) {
++		if (sc->clients[i].fd >= 0) {
++			close(sc->clients[i].fd);
++		}
++	}
++	close(sc->listen_fd);
++	unlink(sc->path);
++	free(sc);
++}
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_simclock.h b/src/xrt/drivers/pico_swan/pico_swan_simclock.h
+new file mode 100644
+index 000000000..36aec3e6a
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_simclock.h
+@@ -0,0 +1,68 @@
++// Copyright 2026, monado-pico contributors
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Simulation clock endpoint of the pico_swan driver.
++ *
++ * Only for simulated coprocessor back ends that play a recording (copro-sim, the Vivian
++ * model in QEMU); see simulator/docs/backend-replay.md in the project repository. Nothing
++ * here exists on the real device: with PICO_SWAN_SIM_CLOCK unset no socket is opened.
++ *
++ * PICO_SWAN_SIM_CLOCK=frame     The back end is frame-stepped. Whoever owns the frames (the
++ *                               test application today, the compositor once it is wired up)
++ *                               sends "step" before it asks for the poses of a frame. The
++ *                               driver forwards the step to the back end, reads every queue
++ *                               once and from then on returns exactly that data.
++ * PICO_SWAN_SIM_CLOCK=realtime  The back end follows the clock; the driver works as on
++ *                               hardware. The first "step" starts the back end's clock
++ *                               (simulation time 0 is now); "info" then says where that is on
++ *                               CLOCK_MONOTONIC.
++ *
++ * Socket: unix stream socket, path PICO_SWAN_SIM_CLOCK_SOCKET or
++ * $XDG_RUNTIME_DIR/pico_swan_simclock (or /tmp/pico_swan_simclock). One request per line:
++ *
++ *   info        -> info status=<n> advance=<frame|realtime> interval_ns=<n> frames=<n>
++ *                       duration_ns=<n> frame=<n> sim_time_ns=<n> epoch_ns=<n> inputs=<sha256 hex>
++ *   step [<n>]  -> step status=<n> frame=<n> sim_time_ns=<n>
++ *   anything else, or a failure -> error <text>
++ *
++ * status: PSWAN_SIM_OK 0, PSWAN_SIM_END 1 (no frame left, nothing changed), 2 / 3 see pico_copro.h.
++ * frame is the display frame now current (1-based), sim_time_ns = (frame - 1) * interval_ns.
++ *
++ * @ingroup drv_pico_swan
++ */
++
++#pragma once
++
++#include "xrt/xrt_device.h"
++
++#include <stddef.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++struct pswan_simclock;
++
++//! Default socket path. Returns @p buf.
++const char *
++pswan_simclock_default_path(char *buf, size_t len);
++
++//! Start serving for @p hmd (a pico_swan HMD). @p path NULL: the default path. NULL on failure.
++struct pswan_simclock *
++pswan_simclock_start(struct xrt_device *hmd, const char *path);
++
++const char *
++pswan_simclock_path(const struct pswan_simclock *sc);
++
++//! Answer one request line (without the newline) into @p out. Used by the server and the tests.
++void
++pswan_simclock_handle(struct xrt_device *hmd, const char *line, char *out, size_t out_len);
++
++//! Stop the server thread, close and remove the socket. Safe with *sc_ptr == NULL.
++void
++pswan_simclock_stop(struct pswan_simclock **sc_ptr);
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_simproto.c b/src/xrt/drivers/pico_swan/pico_swan_simproto.c
+new file mode 100644
+index 000000000..05e719829
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_simproto.c
+@@ -0,0 +1,118 @@
++// Copyright 2026, monado-pico contributors
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Simulation clock commands of a simulated coprocessor back end (see the header).
++ * @ingroup drv_pico_swan
++ */
++
++#include "pico_swan_simproto.h"
++
++#include <errno.h>
++#include <string.h>
++
++static uint32_t
++le32(const uint8_t *p)
++{
++	return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
++}
++
++static uint64_t
++le64(const uint8_t *p)
++{
++	return (uint64_t)le32(p) | (uint64_t)le32(p + 4) << 32;
++}
++
++int
++pswan_sim_parse_info(const uint8_t *body, size_t len, struct pswan_sim_info *out)
++{
++	if (body == NULL || out == NULL || len != PSWAN_SIM_INFO_SIZE) {
++		return -EINVAL;
++	}
++	out->status = le32(body);
++	out->advance = le32(body + 4);
++	out->frame_interval_ns = le64(body + 8);
++	out->frames = le64(body + 16);
++	out->duration_ns = le64(body + 24);
++	out->frame = le64(body + 32);
++	out->sim_time_ns = (int64_t)le64(body + 40);
++	out->epoch_host_ns = (int64_t)le64(body + 48);
++	memcpy(out->inputs_sha256, body + 56, 32);
++	return 0;
++}
++
++int
++pswan_sim_parse_step(const uint8_t *body, size_t len, struct pswan_sim_step *out)
++{
++	if (body == NULL || out == NULL || len != PSWAN_SIM_STEP_SIZE) {
++		return -EINVAL;
++	}
++	out->status = le32(body);
++	out->ipd_um = le32(body + 4);
++	out->frame = le64(body + 8);
++	out->sim_time_ns = (int64_t)le64(body + 16);
++	out->vivian_ns = (int64_t)le64(body + 24);
++	return 0;
++}
++
++int
++pswan_sim_open(struct pc_tracking *t, int timeout_ms)
++{
++	return pc_service_open(t, "brpc_tracking_svr", PSWAN_SIM_ALGO_ID, timeout_ms);
++}
++
++//! Fixed-size reply after the 24-byte head; any other length means "command not known".
++static int
++sim_call(struct pc_tracking *t, uint32_t cmd, uint32_t arg0, uint8_t *body, size_t size)
++{
++	uint8_t rsp[24 + 96] = {0};
++	size_t got = 0;
++	int r = pc_service_call(t, cmd, arg0, 0, NULL, 0, rsp, sizeof(rsp), &got);
++	if (r < 0) {
++		return r;
++	}
++	if (got != 24 + size) {
++		return -ENOTSUP;
++	}
++	memcpy(body, rsp + 24, size);
++	return 0;
++}
++
++int
++pswan_sim_info(struct pc_tracking *t, struct pswan_sim_info *out)
++{
++	uint8_t b[PSWAN_SIM_INFO_SIZE];
++	if (out == NULL) {
++		return -EINVAL;
++	}
++	int r = sim_call(t, PSWAN_SIM_CMD_INFO, 0, b, sizeof(b));
++	return r < 0 ? r : pswan_sim_parse_info(b, sizeof(b), out);
++}
++
++int
++pswan_sim_step(struct pc_tracking *t, uint32_t frames, struct pswan_sim_step *out)
++{
++	uint8_t b[PSWAN_SIM_STEP_SIZE];
++	if (out == NULL || frames == 0) {
++		return -EINVAL;
++	}
++	int r = sim_call(t, PSWAN_SIM_CMD_STEP, frames, b, sizeof(b));
++	return r < 0 ? r : pswan_sim_parse_step(b, sizeof(b), out);
++}
++
++int
++pswan_sim_output(struct pc_tracking *t, uint32_t kind, uint32_t target, const double value[4])
++{
++	uint8_t payload[32];
++	if (value == NULL) {
++		return -EINVAL;
++	}
++	for (int i = 0; i < 4; i++) {
++		uint64_t u;
++		memcpy(&u, &value[i], 8);
++		for (int k = 0; k < 8; k++) {
++			payload[8 * i + k] = (uint8_t)(u >> (8 * k));
++		}
++	}
++	return pc_service_call(t, PSWAN_SIM_CMD_OUTPUT, kind, target, payload, sizeof(payload), NULL, 0, NULL);
++}
+diff --git a/src/xrt/drivers/pico_swan/pico_swan_simproto.h b/src/xrt/drivers/pico_swan/pico_swan_simproto.h
+new file mode 100644
+index 000000000..9ae135e74
+--- /dev/null
++++ b/src/xrt/drivers/pico_swan/pico_swan_simproto.h
+@@ -0,0 +1,85 @@
++// Copyright 2026, monado-pico contributors
++// SPDX-License-Identifier: BSL-1.0
++/*!
++ * @file
++ * @brief  Simulation clock commands of a simulated coprocessor back end.
++ *
++ * NOT a vendor interface. A back end that plays a recording (copro-sim, the Vivian model in
++ * QEMU) answers these on "brpc_tracking_svr" under an algorithm id no vendor service uses;
++ * layouts as in simulator/backend/psl_simclock.h of the project repository. They travel
++ * through pico-copro's generic service call, so pico-copro itself knows nothing about them.
++ * The driver only sends them when PICO_SWAN_SIM_CLOCK is set.
++ *
++ * @ingroup drv_pico_swan
++ */
++
++#pragma once
++
++#include "pico_copro.h"
++
++#include <stddef.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define PSWAN_SIM_ALGO_ID 0x7f505301u
++#define PSWAN_SIM_CMD_INFO 0x5301u
++#define PSWAN_SIM_CMD_STEP 0x5302u
++#define PSWAN_SIM_CMD_OUTPUT 0x5303u
++
++enum pswan_sim_status
++{
++	PSWAN_SIM_OK = 0,
++	PSWAN_SIM_END = 1,          //!< no frame left in the recording
++	PSWAN_SIM_NO_RECORDING = 2, //!< nothing is being played
++	PSWAN_SIM_NOT_FRAME = 3,    //!< the back end follows the clock and is already running
++};
++
++struct pswan_sim_info
++{
++	uint32_t status;
++	uint32_t advance; //!< 0 frame-stepped, 1 realtime
++	uint64_t frame_interval_ns;
++	uint64_t frames;
++	uint64_t duration_ns;
++	uint64_t frame;            //!< display frame current (1-based), 0 = none yet
++	int64_t sim_time_ns;
++	int64_t epoch_host_ns;     //!< realtime: host monotonic time of simulation time 0
++	uint8_t inputs_sha256[32]; //!< which recording is being played
++};
++
++struct pswan_sim_step
++{
++	uint32_t status;
++	uint32_t ipd_um; //!< simulated hardware IPD in micrometres, 0 = none
++	uint64_t frame;
++	int64_t sim_time_ns; //!< (frame - 1) * frame interval
++	int64_t vivian_ns;   //!< timestamp of the queue elements of this frame
++};
++
++#define PSWAN_SIM_INFO_SIZE 88u
++#define PSWAN_SIM_STEP_SIZE 32u
++#define PSWAN_SIM_OUT_HAPTIC 1u //!< target 0 left / 1 right; amplitude, duration s, frequency Hz
++
++//! Decode the reply bodies (the bytes after the 24-byte reply head). 0 or -EINVAL.
++int
++pswan_sim_parse_info(const uint8_t *body, size_t len, struct pswan_sim_info *out);
++int
++pswan_sim_parse_step(const uint8_t *body, size_t len, struct pswan_sim_step *out);
++
++//! Connect to the tracking service under the simulator's algorithm id.
++int
++pswan_sim_open(struct pc_tracking *t, int timeout_ms);
++//! 0 when the back end answered (see out->status), -ENOTSUP when it does not know the command.
++int
++pswan_sim_info(struct pc_tracking *t, struct pswan_sim_info *out);
++int
++pswan_sim_step(struct pc_tracking *t, uint32_t frames, struct pswan_sim_step *out);
++int
++pswan_sim_output(struct pc_tracking *t, uint32_t kind, uint32_t target, const double value[4]);
++
++#ifdef __cplusplus
++}
++#endif
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_source.c b/src/xrt/drivers/pico_swan/pico_swan_source.c
 new file mode 100644
-index 000000000..56f687a84
+index 000000000..47a08d34d
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_source.c
-@@ -0,0 +1,1250 @@
+@@ -0,0 +1,1419 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -3629,6 +4476,11 @@ index 000000000..56f687a84
 +	bool ctrl_open, hand_open, eye_open;
 +	bool ctrl_started, hand_started, eye_started;
 +	struct pswan_aux_readers aux;
++
++	// Simulation clock connection (simulated back ends only), opened on first use.
++	struct pc_tracking sim;
++	bool sim_open;
++	uint32_t sim_ipd_um; //!< hardware IPD the simulated back end reported with its last step
 +
 +	bool timesync_running;
 +};
@@ -3785,6 +4637,10 @@ index 000000000..56f687a84
 +	struct pswan_device_source *d = (struct pswan_device_source *)src;
 +
 +	dev_stop_services(d);
++	if (d->sim_open) {
++		pc_tracking_close(&d->sim);
++		d->sim_open = false;
++	}
 +
 +	if (d->imu != NULL) {
 +		pc_sensor_config(d->imu, PC_SENSOR_GYRO, 0);
@@ -3940,9 +4796,13 @@ index 000000000..56f687a84
 +{
 +	// TODO: the hardware IPD comes from the HMD MCU (GD32) via the vendor HMDService
 +	// ("hard ipd", getIPDPosition); that low-speed path is not reverse engineered yet.
-+	(void)src;
-+	(void)out_ipd_m;
-+	return 0;
++	// A simulated back end that plays a recording reports one with each step.
++	struct pswan_device_source *d = (struct pswan_device_source *)src;
++	if (d->sim_ipd_um == 0) {
++		return 0;
++	}
++	*out_ipd_m = (float)d->sim_ipd_um * 1e-6f;
++	return 1;
 +}
 +
 +static int
@@ -3967,6 +4827,51 @@ index 000000000..56f687a84
 +dev_read_eye(struct pswan_source *src, struct pc_eye_result *out)
 +{
 +	return aux_read_eye(&((struct pswan_device_source *)src)->aux, out);
++}
++
++static int
++dev_sim_open(struct pswan_device_source *d)
++{
++	if (d->sim_open) {
++		return 0;
++	}
++	int e = pswan_sim_open(&d->sim, d->cfg.timeout_ms);
++	if (e < 0) {
++		return e;
++	}
++	d->sim_open = true;
++	return 0;
++}
++
++static int
++dev_sim_info(struct pswan_source *src, struct pswan_sim_info *out)
++{
++	struct pswan_device_source *d = (struct pswan_device_source *)src;
++	int e = dev_sim_open(d);
++	return e < 0 ? e : pswan_sim_info(&d->sim, out);
++}
++
++static int
++dev_sim_step(struct pswan_source *src, uint32_t frames, struct pswan_sim_step *out)
++{
++	struct pswan_device_source *d = (struct pswan_device_source *)src;
++	int e = dev_sim_open(d);
++	if (e < 0) {
++		return e;
++	}
++	e = pswan_sim_step(&d->sim, frames, out);
++	if (e == 0) {
++		d->sim_ipd_um = out->ipd_um;
++	}
++	return e;
++}
++
++static int
++dev_sim_output(struct pswan_source *src, uint32_t kind, uint32_t target, const double value[4])
++{
++	struct pswan_device_source *d = (struct pswan_device_source *)src;
++	int e = dev_sim_open(d);
++	return e < 0 ? e : pswan_sim_output(&d->sim, kind, target, value);
 +}
 +
 +static void
@@ -3994,6 +4899,9 @@ index 000000000..56f687a84
 +	d->base.read_ctrl_input = dev_read_ctrl_input;
 +	d->base.read_hand = dev_read_hand;
 +	d->base.read_eye = dev_read_eye;
++	d->base.sim_info = dev_sim_info;
++	d->base.sim_step = dev_sim_step;
++	d->base.sim_output = dev_sim_output;
 +	d->base.destroy = dev_destroy;
 +	return &d->base;
 +}
@@ -4027,6 +4935,10 @@ index 000000000..56f687a84
 +	struct pswan_synth_sample prev;
 +	bool have_prev;
 +	uint64_t restarts;
++
++	// Frame-stepped simulation clock (cfg.frame_step).
++	uint64_t sim_frame;
++	uint64_t sim_outputs;
 +
 +	struct os_thread_helper oth;
 +	bool thread_started;
@@ -4479,7 +5391,7 @@ index 000000000..56f687a84
 +		ss->base.caps |= ss->aux.eye_open ? PSWAN_CAP_EYES : 0u;
 +	}
 +
-+	if (ss->cfg.rate_hz > 0) {
++	if (ss->cfg.rate_hz > 0 && !ss->cfg.frame_step) {
 +		if (os_thread_helper_start(&ss->oth, synth_thread, ss) != 0) {
 +			synth_stop(src);
 +			return -EIO;
@@ -4543,6 +5455,97 @@ index 000000000..56f687a84
 +synth_read_eye(struct pswan_source *src, struct pc_eye_result *out)
 +{
 +	return aux_read_eye(&((struct pswan_synth_source *)src)->aux, out);
++}
++
++static int
++synth_sim_info(struct pswan_source *src, struct pswan_sim_info *out)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	memset(out, 0, sizeof(*out));
++	if (!ss->cfg.frame_step) {
++		out->status = PSWAN_SIM_NO_RECORDING;
++		return 0;
++	}
++	out->status = PSWAN_SIM_OK;
++	out->advance = 0;
++	out->frame_interval_ns = ss->cfg.frame_interval_ns;
++	out->frames = ss->cfg.frames;
++	out->duration_ns = ss->cfg.frames > 0 ? (ss->cfg.frames - 1) * ss->cfg.frame_interval_ns : 0;
++	out->frame = ss->sim_frame;
++	out->sim_time_ns = ss->sim_frame > 0 ? (int64_t)((ss->sim_frame - 1) * ss->cfg.frame_interval_ns) : 0;
++	memset(out->inputs_sha256, 0x5a, sizeof(out->inputs_sha256)); // "the synthetic trajectories"
++	return 0;
++}
++
++static int
++synth_sim_step(struct pswan_source *src, uint32_t frames, struct pswan_sim_step *out)
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	memset(out, 0, sizeof(*out));
++	if (!ss->cfg.frame_step) {
++		out->status = PSWAN_SIM_NO_RECORDING;
++		return 0;
++	}
++	if (!ss->started) {
++		return -22; // EINVAL
++	}
++	for (uint32_t k = 0; k < frames; k++) {
++		if (ss->cfg.frames > 0 && ss->sim_frame >= ss->cfg.frames) {
++			out->status = PSWAN_SIM_END;
++			break;
++		}
++		ss->sim_frame++;
++		// Vivian clock = the "host" time of the generators (offset 0).
++		const int64_t t = PSWAN_SIM_VIVIAN_BASE_NS + (int64_t)((ss->sim_frame - 1) * ss->cfg.frame_interval_ns);
++		struct pswan_synth_sample s;
++		pswan_synth_trajectory(t, 0, &s);
++		pswan_synth_write(src, &s);
++		if (ss->cfg.controllers) {
++			struct pswan_synth_sample c[2];
++			struct pswan_ctrl_input in;
++			for (int i = 0; i < 2; i++) {
++				pswan_synth_ctrl_trajectory(t, 0, i, &c[i]);
++			}
++			pswan_synth_write_controllers(src, c);
++			for (int i = 0; i < 2; i++) {
++				pswan_synth_ctrl_input(t, 0, i, &in);
++				pswan_synth_write_ctrl_input(src, &in);
++			}
++		}
++		if (ss->cfg.hands) {
++			struct pc_hand_state hs;
++			for (int i = 0; i < 2; i++) {
++				pswan_synth_hand(t, 0, i, &hs);
++				pswan_synth_write_hand(src, &hs);
++			}
++		}
++		if (ss->cfg.eyes) {
++			struct pc_eye_result er;
++			pswan_synth_eye(t, 0, &er);
++			pswan_synth_write_eye(src, &er);
++		}
++	}
++	out->frame = ss->sim_frame;
++	out->sim_time_ns = ss->sim_frame > 0 ? (int64_t)((ss->sim_frame - 1) * ss->cfg.frame_interval_ns) : 0;
++	out->vivian_ns = PSWAN_SIM_VIVIAN_BASE_NS + out->sim_time_ns;
++	return 0;
++}
++
++static int
++synth_sim_output(struct pswan_source *src, uint32_t kind, uint32_t target, const double value[4])
++{
++	struct pswan_synth_source *ss = (struct pswan_synth_source *)src;
++	(void)kind;
++	(void)target;
++	(void)value;
++	ss->sim_outputs++;
++	return 0;
++}
++
++uint64_t
++pswan_synth_sim_output_count(struct pswan_source *src)
++{
++	return ((struct pswan_synth_source *)src)->sim_outputs;
 +}
 +
 +static void
@@ -4639,6 +5642,9 @@ index 000000000..56f687a84
 +	ss->base.read_ctrl_input = synth_read_ctrl_input;
 +	ss->base.read_hand = synth_read_hand;
 +	ss->base.read_eye = synth_read_eye;
++	ss->base.sim_info = synth_sim_info;
++	ss->base.sim_step = synth_sim_step;
++	ss->base.sim_output = synth_sim_output;
 +	ss->base.destroy = synth_destroy;
 +	return &ss->base;
 +}
@@ -4667,6 +5673,8 @@ index 000000000..56f687a84
 +DEBUG_GET_ONCE_OPTION(pswan_time_offset, "PICO_SWAN_TIME_OFFSET_NS", NULL)
 +DEBUG_GET_ONCE_NUM_OPTION(pswan_synth_rate, "PICO_SWAN_SYNTH_RATE", 500)
 +DEBUG_GET_ONCE_BOOL_OPTION(pswan_synth_no_offset, "PICO_SWAN_SYNTH_NO_OFFSET", false)
++DEBUG_GET_ONCE_NUM_OPTION(pswan_synth_frames, "PICO_SWAN_SYNTH_FRAMES", 0)
++DEBUG_GET_ONCE_NUM_OPTION(pswan_synth_frame_ns, "PICO_SWAN_SYNTH_FRAME_NS", 13888889)
 +
 +static bool
 +parse_basis(enum pc_basis *out)
@@ -4702,6 +5710,14 @@ index 000000000..56f687a84
 +		cfg.controllers = debug_get_bool_option_pswan_controllers();
 +		cfg.hands = debug_get_bool_option_pswan_hands();
 +		cfg.eyes = debug_get_bool_option_pswan_eyes();
++		// Frame-stepped simulation clock: the generator thread is replaced by sim_step().
++		char sc[32];
++		if (strcmp(debug_get_option(sc, sizeof(sc), "PICO_SWAN_SIM_CLOCK", "off"), "frame") == 0) {
++			cfg.frame_step = true;
++			cfg.rate_hz = 0;
++			cfg.frames = (uint64_t)debug_get_num_option_pswan_synth_frames();
++			cfg.frame_interval_ns = (uint64_t)debug_get_num_option_pswan_synth_frame_ns();
++		}
 +		return pswan_source_synthetic_create(&cfg);
 +	}
 +
@@ -4762,10 +5778,10 @@ index 000000000..56f687a84
 +}
 diff --git a/src/xrt/drivers/pico_swan/pico_swan_source.h b/src/xrt/drivers/pico_swan/pico_swan_source.h
 new file mode 100644
-index 000000000..db26b7518
+index 000000000..1a8e497b4
 --- /dev/null
 +++ b/src/xrt/drivers/pico_swan/pico_swan_source.h
-@@ -0,0 +1,328 @@
+@@ -0,0 +1,372 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -4790,6 +5806,7 @@ index 000000000..db26b7518
 +
 +#include "pico_copro.h"
 +#include "pico_swan_services.h"
++#include "pico_swan_simproto.h"
 +#include "pico_swan_vendor.h"
 +
 +#ifdef __cplusplus
@@ -4848,6 +5865,16 @@ index 000000000..db26b7518
 +	int (*read_hand)(struct pswan_source *src, struct pc_hand_state *out);
 +	//! Latest eye element (may be NULL): 1 / 0 / < 0.
 +	int (*read_eye)(struct pswan_source *src, struct pc_eye_result *out);
++	/*!
++	 * Simulation clock of a simulated coprocessor that plays a recording (may be NULL; not
++	 * a vendor interface, see pico_swan_simproto.h). 0 when the back end answered, negative errno
++	 * otherwise (-ENOTSUP: the back end has no such clock, as on the real device).
++	 */
++	int (*sim_info)(struct pswan_source *src, struct pswan_sim_info *out);
++	//! Make the next @p frames display frames current; the queues then hold their data.
++	int (*sim_step)(struct pswan_source *src, uint32_t frames, struct pswan_sim_step *out);
++	//! Tell the simulated hardware about an output (PSWAN_SIM_OUT_*).
++	int (*sim_output)(struct pswan_source *src, uint32_t kind, uint32_t target, const double value[4]);
 +	//! Free everything (calls stop first if needed).
 +	void (*destroy)(struct pswan_source *src);
 +};
@@ -4910,6 +5937,24 @@ index 000000000..db26b7518
 +pswan_source_read_eye(struct pswan_source *src, struct pc_eye_result *out)
 +{
 +	return src->read_eye != NULL ? src->read_eye(src, out) : 0;
++}
++
++static inline int
++pswan_source_sim_info(struct pswan_source *src, struct pswan_sim_info *out)
++{
++	return src->sim_info != NULL ? src->sim_info(src, out) : -95 /* EOPNOTSUPP */;
++}
++
++static inline int
++pswan_source_sim_step(struct pswan_source *src, uint32_t frames, struct pswan_sim_step *out)
++{
++	return src->sim_step != NULL ? src->sim_step(src, frames, out) : -95 /* EOPNOTSUPP */;
++}
++
++static inline int
++pswan_source_sim_output(struct pswan_source *src, uint32_t kind, uint32_t target, const double value[4])
++{
++	return src->sim_output != NULL ? src->sim_output(src, kind, target, value) : -95 /* EOPNOTSUPP */;
 +}
 +
 +static inline void
@@ -4999,7 +6044,18 @@ index 000000000..db26b7518
 +	bool controllers;
 +	bool hands;
 +	bool eyes;
++	/*!
++	 * Frame-stepped simulation clock: no generator thread; each sim_step() writes the
++	 * deterministic trajectories for simulation time (frame - 1) * frame_interval_ns,
++	 * stamped PSWAN_SIM_VIVIAN_BASE_NS + simulation time. frames: 0 = no end.
++	 */
++	bool frame_step;
++	uint64_t frame_interval_ns;
++	uint64_t frames;
 +};
++
++//! Vivian-clock timestamp of simulation time 0 in frame-stepped back ends.
++#define PSWAN_SIM_VIVIAN_BASE_NS 1000000000LL
 +
 +//! Fill in sensible defaults.
 +void
@@ -5071,6 +6127,10 @@ index 000000000..db26b7518
 +pswan_synth_write_hand(struct pswan_source *src, const struct pc_hand_state *st);
 +int
 +pswan_synth_write_eye(struct pswan_source *src, const struct pc_eye_result *r);
++
++//! Number of sim_output() calls a synthetic source received (tests).
++uint64_t
++pswan_synth_sim_output_count(struct pswan_source *src);
 +
 +//! Number of restart requests a synthetic source received (tests).
 +uint64_t
@@ -5906,10 +6966,10 @@ index 18995f3bd..9bdc755c3 100644
 +endif()
 diff --git a/tests/tests_pico_swan.cpp b/tests/tests_pico_swan.cpp
 new file mode 100644
-index 000000000..01d545747
+index 000000000..86aeaddef
 --- /dev/null
 +++ b/tests/tests_pico_swan.cpp
-@@ -0,0 +1,2554 @@
+@@ -0,0 +1,2983 @@
 +// Copyright 2026, monado-pico contributors
 +// SPDX-License-Identifier: BSL-1.0
 +/*!
@@ -5930,6 +6990,8 @@ index 000000000..01d545747
 +#include "pico_swan/pico_swan_display_params.h"
 +#include "pico_swan/pico_swan_interface.h"
 +#include "pico_swan/pico_swan_services.h"
++#include "pico_swan/pico_swan_simclock.h"
++#include "pico_swan/pico_swan_simproto.h"
 +#include "pico_swan/pico_swan_source.h"
 +#include "pico_swan/pico_swan_vendor.h"
 +
@@ -5941,6 +7003,8 @@ index 000000000..01d545747
 +#include <string>
 +#include <vector>
 +
++#include <sys/socket.h>
++#include <sys/un.h>
 +#include <unistd.h>
 +
 +using Catch::Approx;
@@ -8391,8 +9455,433 @@ index 000000000..01d545747
 +	REQUIRE(d.eye != nullptr);
 +	os_nanosleep(100 * U_TIME_1MS_IN_NS);
 +
-+	check_aux_against_truth(d, cfg.time_offset_ns, predict_mode_monado() ? 0.01 : 0.003, true);
++	// Generator thread against the wall clock: on a loaded machine the thread can lag by tens
++	// of milliseconds, so this is a loose check (the exact ones use manual pushes and the
++	// frame-stepped clock).
++	check_aux_against_truth(d, cfg.time_offset_ns, predict_mode_monado() ? 0.01 : 0.008, true);
 +	d.destroy(true); // HMD first: the devices must cope
++}
++
++
++/*
++ *
++ * Frame-stepped simulation clock (PICO_SWAN_SIM_CLOCK=frame).
++ *
++ */
++
++//! Everything an application can read from the devices, as plain numbers.
++static std::vector<float>
++snapshot(AuxDevices &d, int64_t at_ns)
++{
++	std::vector<float> v;
++	auto push_rel = [&](const xrt_space_relation &r) {
++		v.push_back((float)r.relation_flags);
++		const float *p = &r.pose.orientation.x;
++		v.insert(v.end(), p, p + 7);
++	};
++	xrt_space_relation rel;
++	REQUIRE(xrt_device_get_tracked_pose(d.hmd, XRT_INPUT_GENERIC_HEAD_POSE, at_ns, &rel) == XRT_SUCCESS);
++	push_rel(rel);
++	for (int i = 0; i < 2; i++) {
++		REQUIRE(xrt_device_get_tracked_pose(d.ctrl[i], XRT_INPUT_PICO4_GRIP_POSE, at_ns, &rel) == XRT_SUCCESS);
++		push_rel(rel);
++		REQUIRE(xrt_device_update_inputs(d.ctrl[i]) == XRT_SUCCESS);
++		xrt_input *trigger = find_input(d.ctrl[i], XRT_INPUT_PICO4_TRIGGER_VALUE);
++		xrt_input *stick = find_input(d.ctrl[i], XRT_INPUT_PICO4_THUMBSTICK);
++		REQUIRE(trigger != nullptr);
++		REQUIRE(stick != nullptr);
++		v.push_back(trigger->active ? 1.0f : 0.0f);
++		v.push_back(trigger->value.vec1.x);
++		v.push_back(stick->value.vec2.x);
++		v.push_back(stick->value.vec2.y);
++
++		xrt_hand_joint_set set;
++		int64_t ts = 0;
++		REQUIRE(xrt_device_get_hand_tracking(d.hand[i], i == 0 ? XRT_INPUT_HT_UNOBSTRUCTED_LEFT
++		                                                       : XRT_INPUT_HT_UNOBSTRUCTED_RIGHT,
++		                                     at_ns, &set, &ts) == XRT_SUCCESS);
++		v.push_back(set.is_active ? 1.0f : 0.0f);
++		if (set.is_active) {
++			push_rel(set.hand_pose);
++			for (int j = 0; j < XRT_HAND_JOINT_COUNT; j++) {
++				push_rel(set.values.hand_joint_set_default[j].relation);
++			}
++		}
++	}
++	REQUIRE(xrt_device_get_tracked_pose(d.eye, XRT_INPUT_GENERIC_EYE_GAZE_POSE, at_ns, &rel) == XRT_SUCCESS);
++	push_rel(rel);
++	return v;
++}
++
++static pswan_source *
++stepped_source(uint64_t frames)
++{
++	pswan_synth_config cfg;
++	pswan_synth_config_defaults(&cfg);
++	cfg.frame_step = true;
++	cfg.frame_interval_ns = 13888889;
++	cfg.frames = frames;
++	return pswan_source_synthetic_create(&cfg);
++}
++
++static std::string
++socket_request(const std::string &path, const std::string &req)
++{
++	int fd = socket(AF_UNIX, SOCK_STREAM, 0);
++	REQUIRE(fd >= 0);
++	sockaddr_un addr = {};
++	addr.sun_family = AF_UNIX;
++	snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", path.c_str());
++	REQUIRE(connect(fd, (sockaddr *)&addr, sizeof(addr)) == 0);
++	const std::string line = req + "\n";
++	REQUIRE(send(fd, line.data(), line.size(), 0) == (ssize_t)line.size());
++	std::string out;
++	char c;
++	while (recv(fd, &c, 1, 0) == 1 && c != '\n') {
++		out.push_back(c);
++	}
++	close(fd);
++	return out;
++}
++
++TEST_CASE("pico_swan: frame-stepped simulation clock")
++{
++	const std::string sock = "/tmp/pswan-simclock-test-" + std::to_string(getpid());
++	EnvGuard g1("PICO_SWAN_SIM_CLOCK", "frame");
++	EnvGuard g2("PICO_SWAN_SIM_CLOCK_SOCKET", sock.c_str());
++
++	pswan_source *src = stepped_source(5);
++	AuxDevices d(src);
++	REQUIRE(d.ctrl[1] != nullptr);
++	REQUIRE(d.hand[1] != nullptr);
++	REQUIRE(d.eye != nullptr);
++
++	SECTION("nothing is tracked before the first step")
++	{
++		os_nanosleep(20 * U_TIME_1MS_IN_NS); // a reader thread would have had time to run
++		xrt_space_relation rel;
++		REQUIRE(xrt_device_get_tracked_pose(d.hmd, XRT_INPUT_GENERIC_HEAD_POSE, 0, &rel) == XRT_SUCCESS);
++		CHECK(rel.relation_flags == XRT_SPACE_RELATION_BITMASK_NONE);
++		REQUIRE(xrt_device_get_tracked_pose(d.ctrl[0], XRT_INPUT_PICO4_GRIP_POSE, 0, &rel) == XRT_SUCCESS);
++		CHECK(rel.relation_flags == XRT_SPACE_RELATION_BITMASK_NONE);
++		struct pswan_sim_info info;
++		REQUIRE(pico_swan_hmd_sim_info(d.hmd, &info) == 0);
++		CHECK(info.status == PSWAN_SIM_OK);
++		CHECK(info.advance == 0);
++		CHECK(info.frame == 0);
++		CHECK(info.frames == 5);
++		CHECK(info.frame_interval_ns == 13888889);
++	}
++
++	SECTION("a step makes exactly one frame current, whatever the wall clock says")
++	{
++		struct pswan_sim_step st;
++		REQUIRE(pico_swan_hmd_sim_step(d.hmd, 1, &st) == 0);
++		CHECK(st.status == PSWAN_SIM_OK);
++		CHECK(st.frame == 1);
++		CHECK(st.sim_time_ns == 0);
++		CHECK(st.vivian_ns == PSWAN_SIM_VIVIAN_BASE_NS);
++
++		const int64_t now = (int64_t)os_monotonic_get_ns();
++		const std::vector<float> a = snapshot(d, now);
++		// Head, both controllers, both hands and the gaze are all there.
++		CHECK((((int)a[0]) & XRT_SPACE_RELATION_POSITION_VALID_BIT) != 0);
++		CHECK(a.size() == 8 + 2 * (8 + 4 + 1 + 8 + 8 * XRT_HAND_JOINT_COUNT) + 8);
++
++		// The head pose is the generator's pose for simulation time 0, not a prediction.
++		pswan_synth_sample truth;
++		pswan_synth_trajectory(PSWAN_SIM_VIVIAN_BASE_NS, 0, &truth);
++		CHECK(a[5] == Approx(truth.position[0]).margin(1e-6));
++		CHECK(a[6] == Approx(truth.position[1]).margin(1e-6));
++		CHECK(a[7] == Approx(truth.position[2]).margin(1e-6));
++
++		// Longer than the 0.5 s staleness / prediction window: still the same frame.
++		os_nanosleep(700 * U_TIME_1MS_IN_NS);
++		const int64_t later = (int64_t)os_monotonic_get_ns();
++		CHECK(snapshot(d, later) == a);
++		CHECK(snapshot(d, later + 3 * (int64_t)U_TIME_1S_IN_NS) == a);
++		CHECK(snapshot(d, 0) == a);
++		CHECK(snapshot(d, now - 40 * U_TIME_1MS_IN_NS) == a);
++
++		// The next frame is a different one.
++		REQUIRE(pico_swan_hmd_sim_step(d.hmd, 1, &st) == 0);
++		CHECK(st.frame == 2);
++		CHECK(st.sim_time_ns == 13888889);
++		const std::vector<float> b = snapshot(d, later);
++		CHECK(b != a);
++		pswan_synth_trajectory(PSWAN_SIM_VIVIAN_BASE_NS + 13888889, 0, &truth);
++		CHECK(b[5] == Approx(truth.position[0]).margin(1e-6));
++	}
++
++	SECTION("two drivers stepped the same way return identical data")
++	{
++		AuxDevices e(stepped_source(5));
++		struct pswan_sim_step st;
++		for (int k = 0; k < 3; k++) {
++			REQUIRE(pico_swan_hmd_sim_step(d.hmd, 1, &st) == 0);
++			os_nanosleep((k + 1) * 3 * U_TIME_1MS_IN_NS); // the two runs do not share a rhythm
++			REQUIRE(pico_swan_hmd_sim_step(e.hmd, 1, &st) == 0);
++			CHECK(snapshot(d, (int64_t)os_monotonic_get_ns()) == snapshot(e, 12345));
++		}
++		// Several frames in one step end at the same frame as single steps.
++		REQUIRE(pico_swan_hmd_sim_step(d.hmd, 2, &st) == 0);
++		CHECK(st.frame == 5);
++		REQUIRE(pico_swan_hmd_sim_step(e.hmd, 1, &st) == 0);
++		REQUIRE(pico_swan_hmd_sim_step(e.hmd, 1, &st) == 0);
++		CHECK(st.frame == 5);
++		CHECK(snapshot(d, 1) == snapshot(e, 2));
++		e.destroy(false);
++	}
++
++	SECTION("the end of the recording changes nothing")
++	{
++		struct pswan_sim_step st;
++		REQUIRE(pico_swan_hmd_sim_step(d.hmd, 5, &st) == 0);
++		CHECK(st.status == PSWAN_SIM_OK);
++		CHECK(st.frame == 5);
++		const std::vector<float> last = snapshot(d, 0);
++		REQUIRE(pico_swan_hmd_sim_step(d.hmd, 1, &st) == 0);
++		CHECK(st.status == PSWAN_SIM_END);
++		CHECK(st.frame == 5);
++		CHECK(st.sim_time_ns == 4 * 13888889);
++		CHECK(snapshot(d, 0) == last);
++	}
++
++	SECTION("socket protocol")
++	{
++		const std::string info = socket_request(sock, "info");
++		CHECK(info.rfind("info status=0 advance=frame interval_ns=13888889 frames=5 duration_ns=55555556 frame=0 "
++		                 "sim_time_ns=0 epoch_ns=0 inputs=5a5a",
++		                 0) == 0);
++		CHECK(socket_request(sock, "step") == "step status=0 frame=1 sim_time_ns=0");
++		CHECK(socket_request(sock, "step 2") == "step status=0 frame=3 sim_time_ns=27777778");
++		CHECK(socket_request(sock, "step 9") == "step status=1 frame=5 sim_time_ns=55555556");
++		CHECK(socket_request(sock, "step 0").rfind("error", 0) == 0);
++		CHECK(socket_request(sock, "step 2x").rfind("error", 0) == 0);
++		CHECK(socket_request(sock, "rewind").rfind("error", 0) == 0);
++		// The step that came through the socket is what the devices now return.
++		xrt_space_relation rel;
++		REQUIRE(xrt_device_get_tracked_pose(d.hmd, XRT_INPUT_GENERIC_HEAD_POSE, 0, &rel) == XRT_SUCCESS);
++		pswan_synth_sample truth;
++		pswan_synth_trajectory(PSWAN_SIM_VIVIAN_BASE_NS + 4 * 13888889, 0, &truth);
++		CHECK(rel.pose.position.x == Approx(truth.position[0]).margin(1e-6));
++
++		char out[128];
++		pswan_simclock_handle(d.hmd, "info", out, 16); // a short buffer truncates, it does not overflow
++		CHECK(strlen(out) == 15);
++	}
++
++	SECTION("haptic requests reach the simulated hardware")
++	{
++		xrt_output_value v = {};
++		v.vibration.amplitude = 0.5f;
++		v.vibration.duration_ns = 20 * U_TIME_1MS_IN_NS;
++		v.vibration.frequency = 160.0f;
++		CHECK(pswan_synth_sim_output_count(src) == 0);
++		REQUIRE(xrt_device_set_output(d.ctrl[0], XRT_OUTPUT_NAME_PICO4_HAPTIC, &v) == XRT_SUCCESS);
++		REQUIRE(xrt_device_set_output(d.ctrl[1], XRT_OUTPUT_NAME_PICO4_HAPTIC, &v) == XRT_SUCCESS);
++		CHECK(pswan_synth_sim_output_count(src) == 2);
++	}
++
++	d.destroy(false);
++	CHECK(access(sock.c_str(), F_OK) != 0); // the socket is removed with the HMD
++}
++
++TEST_CASE("pico_swan: frame-stepped observation log")
++{
++	const std::string sock = "/tmp/pswan-simclock-test-log-" + std::to_string(getpid());
++	char dir_template[] = "/tmp/pswan-simlog-XXXXXX";
++	const char *dir = mkdtemp(dir_template);
++	REQUIRE(dir != nullptr);
++	EnvGuard g1("PICO_SWAN_SIM_CLOCK", "frame");
++	EnvGuard g2("PICO_SWAN_SIM_CLOCK_SOCKET", sock.c_str());
++	EnvGuard g3("PICO_SWAN_SIM_LOG_DIR", dir);
++
++	AuxDevices d(stepped_source(4));
++	struct pswan_sim_step st;
++	REQUIRE(pico_swan_hmd_sim_step(d.hmd, 1, &st) == 0);
++	REQUIRE(pico_swan_hmd_sim_step(d.hmd, 1, &st) == 0);
++	xrt_output_value v = {};
++	v.vibration.amplitude = 0.25f;
++	v.vibration.duration_ns = 30 * U_TIME_1MS_IN_NS;
++	v.vibration.frequency = 200.0f;
++	REQUIRE(xrt_device_set_output(d.ctrl[1], XRT_OUTPUT_NAME_PICO4_HAPTIC, &v) == XRT_SUCCESS);
++	v.vibration.amplitude = 0.0f; // the runtime's "off": forwarded, but not logged
++	REQUIRE(xrt_device_set_output(d.ctrl[1], XRT_OUTPUT_NAME_PICO4_HAPTIC, &v) == XRT_SUCCESS);
++	d.destroy(false); // closes the log
++
++	auto read_lines = [](const std::string &path) {
++		std::vector<std::string> lines;
++		FILE *f = fopen(path.c_str(), "r");
++		REQUIRE(f != nullptr);
++		char buf[512];
++		while (fgets(buf, sizeof(buf), f) != nullptr) {
++			lines.emplace_back(buf);
++		}
++		fclose(f);
++		return lines;
++	};
++	const std::vector<std::string> events = read_lines(std::string(dir) + "/drv_events.jsonl");
++	REQUIRE(events.size() == 3);
++	CHECK(events[0] == "{\"t\":0,\"frame\":1,\"type\":\"controller_found\",\"hand\":0}\n");
++	CHECK(events[1] == "{\"t\":0,\"frame\":1,\"type\":\"controller_found\",\"hand\":1}\n");
++	CHECK(events[2] == "{\"t\":13888889,\"frame\":2,\"type\":\"haptic\",\"hand\":1,\"amplitude\":0.25,"
++	                   "\"duration\":0.03,\"frequency\":200}\n");
++	// The synthetic source has no sensor ring: the IMU log exists and is empty.
++	CHECK(read_lines(std::string(dir) + "/drv_imu.jsonl").empty());
++
++	unlink((std::string(dir) + "/drv_events.jsonl").c_str());
++	unlink((std::string(dir) + "/drv_imu.jsonl").c_str());
++	rmdir(dir);
++}
++
++TEST_CASE("pico_swan: a disconnected controller has no inputs")
++{
++	// Element coding of the simulator's input queue.
++	pswan_ctrl_input in = {};
++	in.ts = 123456789;
++	in.hand = 1;
++	in.buttons = PSWAN_BTN_PRIMARY;
++	in.trigger = 0.5f;
++	in.disconnected = true;
++	uint8_t elem[PSWAN_SIM_INPUT_ELEM_SIZE];
++	pswan_sim_input_encode(&in, elem);
++	pswan_ctrl_input back = {};
++	REQUIRE(pswan_sim_input_decode(elem, sizeof(elem), &back) == 0);
++	CHECK(back.disconnected);
++	CHECK(back.hand == 1);
++	in.disconnected = false;
++	pswan_sim_input_encode(&in, elem);
++	REQUIRE(pswan_sim_input_decode(elem, sizeof(elem), &back) == 0);
++	CHECK_FALSE(back.disconnected);
++
++	// Device: inputs are active after a normal record and inactive after a "disconnected" one.
++	pswan_source *src = manual_source();
++	AuxDevices d(src);
++	REQUIRE(d.ctrl[1] != nullptr);
++	in.ts = (int64_t)os_monotonic_get_ns() - 7000000000LL; // Vivian clock of the synthetic source
++	REQUIRE(pswan_synth_write_ctrl_input(src, &in) == 0);
++	os_nanosleep(20 * U_TIME_1MS_IN_NS);
++	REQUIRE(xrt_device_update_inputs(d.ctrl[1]) == XRT_SUCCESS);
++	xrt_input *trigger = find_input(d.ctrl[1], XRT_INPUT_PICO4_TRIGGER_VALUE);
++	REQUIRE(trigger != nullptr);
++	CHECK(trigger->active);
++	CHECK(trigger->value.vec1.x == Approx(0.5f));
++
++	in.disconnected = true;
++	in.ts += 1000000;
++	REQUIRE(pswan_synth_write_ctrl_input(src, &in) == 0);
++	os_nanosleep(20 * U_TIME_1MS_IN_NS);
++	REQUIRE(xrt_device_update_inputs(d.ctrl[1]) == XRT_SUCCESS);
++	CHECK_FALSE(trigger->active);
++	CHECK(trigger->value.vec1.x == 0.0f);
++	d.destroy(false);
++}
++
++TEST_CASE("pico_swan: simulation clock reply decoding")
++{
++	uint8_t b[PSWAN_SIM_INFO_SIZE] = {};
++	b[4] = 0xd0; // ipd 65744 um
++	b[6] = 0x01;
++	b[8] = 5;                // frame
++	b[16] = 0x10;            // sim time 10000
++	b[17] = 0x27;
++	b[24] = 0x01;            // vivian ts, negative
++	b[31] = 0x80;
++	struct pswan_sim_step st = {};
++	REQUIRE(pswan_sim_parse_step(b, PSWAN_SIM_STEP_SIZE, &st) == 0);
++	CHECK(st.status == PSWAN_SIM_OK);
++	CHECK(st.ipd_um == 65744);
++	CHECK(st.frame == 5);
++	CHECK(st.sim_time_ns == 10000);
++	CHECK(st.vivian_ns == (int64_t)0x8000000000000001ull);
++	CHECK(pswan_sim_parse_step(b, PSWAN_SIM_STEP_SIZE - 1, &st) < 0); // a bare reply head is "not known"
++	CHECK(pswan_sim_parse_step(b, PSWAN_SIM_STEP_SIZE, nullptr) < 0);
++
++	memset(b, 0, sizeof(b));
++	b[4] = 1;    // realtime
++	b[8] = 0x79; // 13888889
++	b[9] = 0xed;
++	b[10] = 0xd3;
++	b[16] = 0xff; // 1023 frames
++	b[17] = 0x03;
++	b[32] = 7;
++	b[40] = 9;
++	b[48] = 11;
++	for (int i = 0; i < 32; i++) {
++		b[56 + i] = (uint8_t)(0xa0 + i);
++	}
++	struct pswan_sim_info info = {};
++	REQUIRE(pswan_sim_parse_info(b, sizeof(b), &info) == 0);
++	CHECK(info.status == 0);
++	CHECK(info.advance == 1);
++	CHECK(info.frame_interval_ns == 13888889);
++	CHECK(info.frames == 1023);
++	CHECK(info.frame == 7);
++	CHECK(info.sim_time_ns == 9);
++	CHECK(info.epoch_host_ns == 11);
++	CHECK(info.inputs_sha256[0] == 0xa0);
++	CHECK(info.inputs_sha256[31] == 0xbf);
++	CHECK(pswan_sim_parse_info(b, sizeof(b) + 1, &info) < 0);
++
++	// Without a connection the calls fail cleanly.
++	struct pc_tracking t = {};
++	CHECK(pswan_sim_step(&t, 1, &st) < 0);
++	CHECK(pswan_sim_step(&t, 0, &st) < 0);
++	CHECK(pswan_sim_info(&t, nullptr) < 0);
++	const double v[4] = {0.5, 0.02, 160.0, 0.0};
++	CHECK(pswan_sim_output(&t, PSWAN_SIM_OUT_HAPTIC, 0, v) < 0);
++	CHECK(pswan_sim_output(&t, PSWAN_SIM_OUT_HAPTIC, 0, nullptr) < 0);
++}
++
++TEST_CASE("pico_swan: simulation clock is off unless asked for")
++{
++	EnvGuard g1("PICO_SWAN_SIM_CLOCK", nullptr);
++	const std::string sock = "/tmp/pswan-simclock-test-off-" + std::to_string(getpid());
++	EnvGuard g2("PICO_SWAN_SIM_CLOCK_SOCKET", sock.c_str());
++
++	SECTION("no socket and no stepping by default")
++	{
++		xrt_device *hmd = pico_swan_hmd_create(manual_source());
++		REQUIRE(hmd != nullptr);
++		CHECK(access(sock.c_str(), F_OK) != 0);
++		struct pswan_sim_step st;
++		CHECK(pico_swan_hmd_sim_step(hmd, 1, &st) < 0);
++		xrt_device_destroy(&hmd);
++	}
++
++	SECTION("asking for a clock the source does not have fails loudly")
++	{
++		EnvGuard g3("PICO_SWAN_SIM_CLOCK", "frame");
++		CHECK(pico_swan_hmd_create(manual_source()) == nullptr); // generator source: not stepped
++		EnvGuard g4("PICO_SWAN_SIM_CLOCK", "realtime");
++		CHECK(pico_swan_hmd_create(stepped_source(3)) == nullptr); // stepped source: not realtime
++	}
++
++	SECTION("an unknown value is ignored")
++	{
++		EnvGuard g3("PICO_SWAN_SIM_CLOCK", "sideways");
++		xrt_device *hmd = pico_swan_hmd_create(manual_source());
++		REQUIRE(hmd != nullptr);
++		CHECK(access(sock.c_str(), F_OK) != 0);
++		xrt_device_destroy(&hmd);
++	}
++}
++
++TEST_CASE("pico_swan: hand and eye devices accept the runtime's feature calls")
++{
++	// An OpenXR application that uses hand tracking or eye gaze makes the runtime call these.
++	AuxDevices d(manual_source());
++	REQUIRE(d.hand[0] != nullptr);
++	REQUIRE(d.eye != nullptr);
++	CHECK(xrt_device_begin_feature(d.hand[0], XRT_DEVICE_FEATURE_HAND_TRACKING_LEFT) == XRT_SUCCESS);
++	CHECK(xrt_device_begin_feature(d.hand[1], XRT_DEVICE_FEATURE_HAND_TRACKING_RIGHT) == XRT_SUCCESS);
++	CHECK(xrt_device_begin_feature(d.eye, XRT_DEVICE_FEATURE_EYE_TRACKING) == XRT_SUCCESS);
++	CHECK(xrt_device_end_feature(d.eye, XRT_DEVICE_FEATURE_EYE_TRACKING) == XRT_SUCCESS);
++	CHECK(xrt_device_end_feature(d.hand[1], XRT_DEVICE_FEATURE_HAND_TRACKING_RIGHT) == XRT_SUCCESS);
++	CHECK(xrt_device_end_feature(d.hand[0], XRT_DEVICE_FEATURE_HAND_TRACKING_LEFT) == XRT_SUCCESS);
++	CHECK(d.ctrl[0]->begin_feature != nullptr);
++	d.destroy(false);
 +}
 +
 +

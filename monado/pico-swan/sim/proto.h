@@ -5,7 +5,7 @@
 #define SIM_CTL_SOCK  "ctl.sock"
 #define SIM_DATA_SOCK "data.sock"
 
-enum { SIM_DEV_CTRL = 1, SIM_DEV_EPT = 2, SIM_DEV_LQ = 3 };
+enum { SIM_DEV_CTRL = 1, SIM_DEV_EPT = 2, SIM_DEV_LQ = 3, SIM_DEV_SENSOR = 4 };
 enum { SIM_OPEN = 1, SIM_IOCTL = 2, SIM_MMAP = 3, SIM_CLOSE = 4, SIM_LOG = 5 };
 
 struct sim_msg {

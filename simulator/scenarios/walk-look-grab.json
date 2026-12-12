@@ -1,0 +1,40 @@
+{
+ "name": "walk-look-grab",
+ "rate_hz": 72,
+ "start": {"pos": [0.0, 0.6], "yaw_deg": 0, "height": 1.62},
+ "steps": [
+  {"do": "wait", "dur": 0.3},
+  {"do": "parallel", "steps": [
+   [{"do": "walk", "to": [0.2, -0.45], "dur": 2.0}],
+   [{"do": "wait", "dur": 0.6}, {"do": "face", "object": "cup", "dur": 1.2}]
+  ]},
+  {"do": "look", "object": "cup", "dur": 0.5},
+  {"do": "grab", "effector": "hand_right", "object": "cup", "dur": 1.2},
+  {"do": "parallel", "steps": [
+   [{"do": "carry", "effector": "hand_right", "to": [0.75, 0.95, -1.0], "dur": 1.0}],
+   [{"do": "look", "object": "book", "dur": 0.6}]
+  ]},
+  {"do": "carry", "effector": "hand_right", "to": [0.62, 0.77, -1.32], "dur": 1.0},
+  {"do": "release", "effector": "hand_right", "dur": 0.8},
+  {"do": "look", "dur": 0.4},
+  {"do": "parallel", "steps": [
+   [{"do": "walk", "to": [-1.1, -0.55], "dur": 2.2}],
+   [{"do": "wait", "dur": 0.4}, {"do": "face", "object": "box", "dur": 1.5}]
+  ]},
+  {"do": "look", "object": "box", "dur": 0.5},
+  {"do": "grab", "effector": "ctrl_left", "object": "box", "dur": 1.2},
+  {"do": "parallel", "steps": [
+   [{"do": "carry", "effector": "ctrl_left", "to": [-1.75, 1.05, -0.45], "dur": 1.0}],
+   [{"do": "press", "effector": "ctrl_left", "button": "primary", "dur": 0.3}],
+   [{"do": "trigger", "effector": "ctrl_right", "value": 0.8, "dur": 0.5},
+    {"do": "trigger", "effector": "ctrl_right", "value": 0.0, "dur": 0.4}],
+   [{"do": "stick", "effector": "ctrl_right", "x": 0.5, "y": -0.6, "dur": 0.5}]
+  ]},
+  {"do": "release", "effector": "ctrl_left", "dur": 0.8},
+  {"do": "parallel", "steps": [
+   [{"do": "look", "dur": 0.4}],
+   [{"do": "turn", "yaw_deg": 0, "pitch_deg": 0, "dur": 1.0}],
+   [{"do": "stick", "effector": "ctrl_right", "x": 0, "y": 0, "dur": 0.3}]
+  ]}
+ ]
+}

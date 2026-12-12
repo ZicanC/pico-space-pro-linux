@@ -11,6 +11,11 @@
  *
  * Services answered: brpc_tracking_svr (head, controller, hand, tracker, keyboard algo ids)
  * and brpc_eye_tracking_svr; data generators further down.
+ *
+ * Built with -DCOPRO_SIM_REPLAY (needs simulator/backend/psl_replay.h and psl_simclock.h on the
+ * include path) the simulator can also play a recording instead of its fixed trajectories:
+ *   COPRO_SIM_REPLAY=<replay.bin>   see "recording replay" below and simulator/docs/backend-replay.md
+ * Without the define this file builds on its own as before.
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -137,7 +142,8 @@ static struct pending g_pend[MAX_CONN];
 
 static const char *kind_name(int k)
 {
-    return k == SIM_DEV_CTRL ? "ctrl" : k == SIM_DEV_EPT ? "ept" : k == SIM_DEV_LQ ? "lq" : "?";
+    return k == SIM_DEV_CTRL ? "ctrl" : k == SIM_DEV_EPT ? "ept" : k == SIM_DEV_LQ ? "lq" :
+           k == SIM_DEV_SENSOR ? "sensor" : "?";
 }
 
 static void mkdirs(const char *p)
@@ -216,6 +222,75 @@ static void q_produce(struct queue *q, uint32_t n)
     put32(q->mem, wr);
 }
 
+/* ---------------- copro_sensor ring (monado-pico addition) ----------------
+ * /dev/copro_sensor as the stock AP driver exposes it (layout: pico-copro src/sensor.c):
+ * a header page with element count, write count and the kernel's write / base pointers,
+ * then 400 slots of 152 bytes. ioctl 0x40016d08 sets the rate of one sensor type; events
+ * of a type are only written while its rate is not 0. Events come from a recording
+ * (COPRO_SIM_REPLAY, see "recording replay"); without one the ring stays empty.
+ * Event slot, types 1 (accelerometer) and 2 (gyroscope): +0x08 type, +0x10 Vivian ts,
+ * +0x18 x y z (float), +0x24 temperature (float), +0x30 sequence (u64). */
+#define SENSOR_CNT   400u
+#define SENSOR_ESZ   152u
+#define SENSOR_SLOTS 0xc0u
+#define SENSOR_KVA   0xffffff8012340000ull    /* stands in for the kernel address of the ring */
+#define SENSOR_TYPES 16
+
+static uint8_t *g_sensor;
+static size_t g_sensor_size;
+static char g_sensor_path[480];
+static uint64_t g_sensor_rate[SENSOR_TYPES];    /* Q10 Hz as configured, 0 = off */
+static uint64_t g_sensor_seq[SENSOR_TYPES];
+static uint64_t g_sensor_events;
+
+static void put64(uint8_t *p, uint64_t v);
+static void putf32(uint8_t *p, float f);
+
+static void sensor_init(void)
+{
+    g_sensor_size = ((size_t)SENSOR_CNT * SENSOR_ESZ + SENSOR_SLOTS + 0xfff) & ~(size_t)0xfff;
+    snprintf(g_sensor_path, sizeof g_sensor_path, "%s/shm/sensor", g_dir);
+    int fd = open(g_sensor_path, O_RDWR | O_CREAT | O_TRUNC, 0666);
+    if (fd < 0 || ftruncate(fd, (off_t)g_sensor_size) != 0) {
+        perror("sensor ring");
+        exit(1);
+    }
+    g_sensor = mmap(NULL, g_sensor_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    put32(g_sensor + 0x10, SENSOR_CNT);
+    put32(g_sensor + 0x14, 0);
+    put64(g_sensor + 0x18, SENSOR_KVA + SENSOR_SLOTS);
+    put64(g_sensor + 0x20, SENSOR_KVA + SENSOR_SLOTS);
+    put64(g_sensor + 0x28, g_sensor_size);
+    put32(g_sensor + 0x40, SENSOR_ESZ);
+}
+
+/* One accelerometer / gyroscope event, written the way the kernel does: count first, then
+ * the slot, then the write pointer. Returns 0 when the type is not switched on. */
+static int sensor_write(uint32_t type, int64_t viv, const float xyz[3], float temperature)
+    __attribute__((unused));        /* only a replay writes events */
+static int sensor_write(uint32_t type, int64_t viv, const float xyz[3], float temperature)
+{
+    if (type >= SENSOR_TYPES || !g_sensor_rate[type])
+        return 0;
+    const uint32_t c = le32(g_sensor + 0x14) + 1;
+    put32(g_sensor + 0x14, c);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    uint8_t *slot = g_sensor + SENSOR_SLOTS + (size_t)((c - 1) % SENSOR_CNT) * SENSOR_ESZ;
+    memset(slot, 0, SENSOR_ESZ);
+    put32(slot + 0x08, type);
+    put64(slot + 0x10, (uint64_t)viv);
+    for (int i = 0; i < 3; i++)
+        putf32(slot + 0x18 + 4 * i, xyz[i]);
+    putf32(slot + 0x24, temperature);
+    put64(slot + 0x30, g_sensor_seq[type]++);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    put64(g_sensor + 0x18, SENSOR_KVA + SENSOR_SLOTS + (uint64_t)(c % SENSOR_CNT) * SENSOR_ESZ);
+    if (g_sensor_events++ == 0)
+        tlog("SIM sensor first-event type=%u", type);
+    return 1;
+}
+
 /* ---------------- pose generator (monado-pico addition) ----------------
  * Writes realistic SlamDataQueue elements (0x20 header + algo_result_t, six_dof at +0x20,
  * quaternion on the wire as w x y z, pose2 = previous element at +0x70, velocity +0xe0,
@@ -227,6 +302,7 @@ static void q_produce(struct queue *q, uint32_t n)
  *   COPRO_SIM_POSE_OFFSET_NS  host - vivian offset (default 7 s)
  * simctl: "pose <queue> <n>" writes n poses immediately (2 ms apart, ending now). */
 static uint32_t g_pose_hz;
+static int g_replay_loaded;             /* a recording is being played: the generators are off */
 static int64_t g_pose_offset = 7000000000LL;
 static int g_tracking;
 static int64_t g_pose_next;
@@ -320,7 +396,7 @@ static int q_write_pose(struct queue *q, int64_t t_host)
 
 static void pose_tick(void)
 {
-    if (!g_pose_hz || !g_tracking)
+    if (!g_pose_hz || !g_tracking || g_replay_loaded)
         return;
     struct queue *q = q_find("SlamDataQueue");
     if (!q)
@@ -344,7 +420,8 @@ static void pose_tick(void)
  * Vivian on the real device (the vendor reads them from its controller stack), so the
  * simulator invents a queue to feed the driver's input path:
  *   +0x00 u64 vivian ts, +0x08 u32 hand (0 left, 1 right), +0x0c u32 buttons,
- *   +0x10 f32 trigger, +0x14 f32 squeeze, +0x18 f32 stick x, +0x1c f32 stick y, +0x20 u32 battery %. */
+ *   +0x10 f32 trigger, +0x14 f32 squeeze, +0x18 f32 stick x, +0x1c f32 stick y, +0x20 u32 battery %,
+ *   +0x24 u32 flags (bit 0: the controller is disconnected, the other fields mean nothing). */
 #define ALGO_HEAD  0x00200002u
 #define ALGO_CTRL  0x00200003u
 #define ALGO_HAND  0x00200004u
@@ -566,7 +643,7 @@ static void svc_write(const char *qname, uint32_t algo, uint32_t min, int64_t no
 
 static void svc_tick(void)
 {
-    if (!g_pose_hz)
+    if (!g_pose_hz || g_replay_loaded)
         return;
     int64_t now = mono_ns(), period = 1000000000LL / g_pose_hz;
     if (now < g_svc_next)
@@ -610,6 +687,382 @@ static uint32_t queue_elem_size(const char *name)
             return tab[i].e_sz;
     return 0x100;
 }
+
+/* ---------------- recording replay (simulator/docs/backend-replay.md) ----------------
+ * COPRO_SIM_REPLAY=<replay.bin> loads the input streams of a recording. The fixed generators
+ * above are then off and the head, controller, hand and eye queues carry the recording:
+ *   frame-stepped pack: nothing is written until the AP side sends PSL_SIM_CMD_STEP; each step
+ *     makes the next display frame current (simulation time (frame - 1) * interval) and writes
+ *     every record up to that time that a STARTed service has not written yet.
+ *   realtime pack: simulation time 0 is the moment the first PSL_SIM_CMD_STEP arrives (the
+ *     AP side says "go"); from then on records are written when the host clock reaches them.
+ * Truth -> queue (the arithmetic is shared with other back ends, see psl_replay.h): room
+ * frame -> RAW basis; angular velocity and acceleration from the room frame to the body
+ * frame; hand poses relative to the head pose of the same simulation time; gaze into the
+ * +z-forward frame the driver assumes.
+ * IMU samples go to the copro_sensor ring (above) for the sensor types that are switched on. */
+#ifdef COPRO_SIM_REPLAY
+#define PSL_REPLAY_IMPLEMENTATION
+#include "psl_replay.h"
+#include "psl_simclock.h"
+
+static struct psl_replay g_rp;
+static int g_rp_on;
+static uint64_t g_rp_frame;                 /* display frame current (0 = none yet) */
+static int64_t g_rp_epoch;                  /* realtime: host time of simulation time 0 */
+static uint64_t g_rp_done[PSL_REPLAY_STREAM_MAX]; /* records already written, per stream */
+static uint64_t g_rp_steps, g_rp_outputs;
+/* Scheduled events (scenario stream), applied when their time is reached. */
+static float g_rp_temperature = 30.0f;      /* reported in IMU events, degrees C */
+static uint64_t g_rp_throttle = 1;          /* refresh the tracking queues every N-th frame */
+static uint32_t g_rp_ipd_um;                /* hardware IPD, 0 = none reported */
+static int g_rp_asleep;
+static uint64_t g_rp_pub_frame;             /* frame of the last tracking queue refresh */
+static int64_t g_rp_pub_time = -1;          /* realtime packs: time of the last refresh */
+
+static int rp_frame_mode(void) { return g_rp_on && g_rp.advance == PSL_REPLAY_ADVANCE_FRAME; }
+
+static int64_t rp_viv(int64_t t)
+{
+    return rp_frame_mode() ? t + PSL_SIM_VIVIAN_BASE_NS : g_rp_epoch + t - g_pose_offset;
+}
+
+/* six_dof pose at p: timestamp, position, quaternion (w x y z), all RAW basis. */
+static void rp_six_dof(uint8_t *p, int64_t viv, const struct psl_replay_raw *r)
+{
+    put64(p, (uint64_t)viv);
+    for (int i = 0; i < 3; i++)
+        putf64(p + 0x08 + 8 * i, r->pos[i]);
+    for (int i = 0; i < 4; i++)
+        putf64(p + 0x20 + 8 * i, r->quat_wxyz[i]);
+}
+
+static void rp_algo_result(uint8_t *p, const struct psl_replay_raw *cur, int64_t viv,
+                           const struct psl_replay_raw *prev, int64_t viv_prev)
+{
+    rp_six_dof(p, viv, cur);
+    p[0x40] = 1;
+    p[0x41] = 1;
+    rp_six_dof(p + 0x70, viv_prev, prev);
+    for (int i = 0; i < 3; i++) {
+        putf64(p + 0xe0 + 8 * i, cur->lin_vel[i]);
+        putf64(p + 0xf8 + 8 * i, cur->lin_acc[i]);
+        putf64(p + 0x110 + 8 * i, cur->ang_vel[i]);
+        putf64(p + 0x128 + 8 * i, cur->ang_acc[i]);
+    }
+}
+
+static void rp_first(const char *qname, int stream, int64_t t)
+{
+    if (g_rp_done[stream] == 0)
+        tlog("SIM replay first-data %s sim_t=%lld", qname, (long long)t);
+}
+
+/* Newest head record at or before t, NULL when there is none. */
+static const struct psl_replay_head *rp_head_at(int64_t t, uint64_t *n_out)
+{
+    const uint64_t n = psl_replay_upto(&g_rp, PSL_REPLAY_HEAD, t);
+    if (n_out)
+        *n_out = n;
+    return n ? psl_replay_record(&g_rp, PSL_REPLAY_HEAD, n - 1) : NULL;
+}
+
+static void rp_write_head(int64_t t)
+{
+    uint64_t n;
+    const struct psl_replay_head *c = rp_head_at(t, &n);
+    struct queue *q = q_find("SlamDataQueue");
+    if (!c || n == g_rp_done[PSL_REPLAY_HEAD] || !g_tracking || !q || q->e_sz < 0x190)
+        return;
+    const struct psl_replay_head *pv = n >= 2 ? psl_replay_record(&g_rp, PSL_REPLAY_HEAD, n - 2) : c;
+    struct psl_replay_raw cur, prev;
+    psl_replay_to_raw(c->p, c->q, c->v, c->w, c->a, c->dw, &cur);
+    psl_replay_to_raw(pv->p, pv->q, pv->v, pv->w, pv->a, pv->dw, &prev);
+    uint8_t *el = q_slot(q);
+    put64(el + 0x08, (uint64_t)rp_viv(c->t));
+    rp_algo_result(el + 0x20, &cur, rp_viv(c->t), &prev, rp_viv(pv->t));
+    el[0x20 + 0x41] = c->tracked ? 1 : 0;   /* confidence: 0 while head tracking is lost */
+    q_commit(q);
+    rp_first(q->name, PSL_REPLAY_HEAD, c->t);
+    g_rp_done[PSL_REPLAY_HEAD] = n;
+    g_pose_count++;
+}
+
+static void rp_write_controllers(int64_t t)
+{
+    const uint64_t n = psl_replay_upto(&g_rp, PSL_REPLAY_CONTROLLERS, t);
+    struct queue *q = q_find("ConDataQueue"), *qi = q_find("SimCtrlInput");
+    if (!n || n == g_rp_done[PSL_REPLAY_CONTROLLERS] || !g_svc_on[ALGO_CTRL & 15] || !q || q->e_sz < 0x300)
+        return;
+    const struct psl_replay_controllers *c = psl_replay_record(&g_rp, PSL_REPLAY_CONTROLLERS, n - 1);
+    const struct psl_replay_controllers *pv = n >= 2 ? psl_replay_record(&g_rp, PSL_REPLAY_CONTROLLERS, n - 2) : c;
+    const int64_t viv = rp_viv(c->t);
+    uint8_t *el = q_slot(q);
+    put64(el, (uint64_t)viv);
+    put64(el + 8, (uint64_t)viv);
+    for (int i = 0; i < 2; i++) {
+        if (!(c->ctrl[i].flags & PSL_REPLAY_CTRL_TRACKED))
+            continue;                       /* all-zero result: this controller is not tracked */
+        const int prev_tracked = (pv->ctrl[i].flags & PSL_REPLAY_CTRL_TRACKED) != 0;
+        const struct psl_replay_controller *pc = prev_tracked ? &pv->ctrl[i] : &c->ctrl[i];
+        struct psl_replay_raw cur, prev;
+        psl_replay_to_raw(c->ctrl[i].p, c->ctrl[i].q, c->ctrl[i].v, c->ctrl[i].w, NULL, NULL, &cur);
+        psl_replay_to_raw(pc->p, pc->q, pc->v, pc->w, NULL, NULL, &prev);
+        rp_algo_result(el + (i ? 0x190 : 0x20), &cur, viv, &prev, prev_tracked ? rp_viv(pv->t) : viv);
+    }
+    q_commit(q);
+    for (int i = 0; qi && i < 2; i++) {
+        el = q_slot(qi);
+        put64(el, (uint64_t)viv);
+        put32(el + 0x08, (uint32_t)i);
+        put32(el + 0x0c, c->ctrl[i].buttons & 0x1ffu);
+        putf32(el + 0x10, (float)c->ctrl[i].trigger);
+        putf32(el + 0x14, (float)c->ctrl[i].squeeze);
+        putf32(el + 0x18, (float)c->ctrl[i].stick[0]);
+        putf32(el + 0x1c, (float)c->ctrl[i].stick[1]);
+        put32(el + 0x20, 100);
+        put32(el + 0x24, (c->ctrl[i].flags & PSL_REPLAY_CTRL_CONNECTED) ? 0u : 1u);   /* bit 0: disconnected */
+        q_commit(qi);
+    }
+    rp_first(q->name, PSL_REPLAY_CONTROLLERS, c->t);
+    g_rp_done[PSL_REPLAY_CONTROLLERS] = n;
+    g_svc_count[ALGO_CTRL & 15]++;
+}
+
+static void rp_rel_posef(uint8_t *out, const struct psl_replay_head *h, const double pose[7])
+{
+    float q[4], pos[3];
+    psl_replay_rel_posef(h, pose, q, pos);
+    put_posef(out, q, pos);
+}
+
+static void rp_write_hands(int64_t t)
+{
+    const uint64_t n = psl_replay_upto(&g_rp, PSL_REPLAY_HANDS, t);
+    struct queue *q = q_find("HandDataQueue");
+    if (!n || n == g_rp_done[PSL_REPLAY_HANDS] || !g_svc_on[ALGO_HAND & 15] || !g_hand_dofae || !q ||
+        q->e_sz < 0x1348)
+        return;
+    const struct psl_replay_hands *c = psl_replay_record(&g_rp, PSL_REPLAY_HANDS, n - 1);
+    const struct psl_replay_head *head = rp_head_at(c->t, NULL);
+    if (!head)
+        return;
+    const int64_t viv = rp_viv(c->t);
+    for (int i = 0; i < 2; i++) {
+        const struct psl_replay_hand *hd = &c->hand[i];
+        uint8_t *el = q_slot(q), *h = el + 0x20;
+        put64(el, (uint64_t)viv);
+        put64(el + 8, (uint64_t)viv);
+        put64(h + 0x4a0, (uint64_t)viv);
+        put64(h + 0x4a8, (uint64_t)viv);
+        put32(h + 0x4b4, (uint32_t)i);              /* type */
+        if (hd->tracked) {
+            uint16_t flags = 1;                     /* tracked */
+            if (hd->pinch > 0.9)
+                flags |= 2;                         /* clicked */
+            h[0] = (uint8_t)flags;
+            h[1] = (uint8_t)(flags >> 8);
+            rp_rel_posef(h + 0x10, head, hd->wrist);
+            for (int j = 0; j < PSL_REPLAY_HAND_JOINTS; j++)
+                rp_rel_posef(h + 0x38 + 0x28 * j, head, hd->joints[j]);
+            putf32(h + 0x458, (float)hd->pinch);    /* clickStrength */
+            rp_rel_posef(h + 0x45c, head, hd->joints[0]);   /* pointer: palm pose (simplification) */
+            putf32(h + 0x478, 1.0f);
+            put32(h + 0x47c, 1);                    /* HandConfidence */
+            rp_rel_posef(h + 0xb30, head, hd->joints[0]);
+            rp_rel_posef(h + 0xb84, head, hd->joints[0]);
+        }
+        q_commit(q);
+    }
+    rp_first(q->name, PSL_REPLAY_HANDS, c->t);
+    g_rp_done[PSL_REPLAY_HANDS] = n;
+    g_svc_count[ALGO_HAND & 15]++;
+}
+
+static void rp_write_gaze(int64_t t)
+{
+    const uint64_t n = psl_replay_upto(&g_rp, PSL_REPLAY_GAZE, t);
+    struct queue *q = q_find("EyeDataQueue");
+    if (!n || n == g_rp_done[PSL_REPLAY_GAZE] || !g_svc_on[ALGO_EYE & 15] || !q || q->e_sz < 0x480)
+        return;
+    const struct psl_replay_gaze *c = psl_replay_record(&g_rp, PSL_REPLAY_GAZE, n - 1);
+    const int64_t viv = rp_viv(c->t);
+    uint8_t *el = q_slot(q), *r = el + 0x20;
+    put64(el, (uint64_t)viv);
+    put64(el + 8, (uint64_t)viv);
+    put64(r, (uint64_t)viv);
+    r[0x20d] = 1;                                   /* eye position valid, (0, 0, 0) */
+    if (c->valid) {
+        r[0x21c] = 1;
+        float wire[3];
+        psl_replay_gaze_wire(c, wire);              /* +z forward on the wire */
+        for (int i = 0; i < 3; i++)
+            putf32(r + 0x220 + 4 * i, wire[i]);
+    }
+    r[0x370] = 1;
+    putf32(r + 0x374, 63.0f);
+    q_commit(q);
+    rp_first(q->name, PSL_REPLAY_GAZE, c->t);
+    g_rp_done[PSL_REPLAY_GAZE] = n;
+    g_svc_count[ALGO_EYE & 15]++;
+}
+
+/* Every IMU record up to t that has not been written yet: one accelerometer and one
+ * gyroscope event each (in that order), values as recorded (headset frame, m/s^2 and rad/s:
+ * the axes and units of the real sensor events are not known). */
+static void rp_write_imu(int64_t t)
+{
+    const uint64_t n = psl_replay_upto(&g_rp, PSL_REPLAY_IMU, t);
+    for (uint64_t i = g_rp_done[PSL_REPLAY_IMU]; i < n; i++) {
+        const struct psl_replay_imu *m = psl_replay_record(&g_rp, PSL_REPLAY_IMU, i);
+        const float acc[3] = { (float)m->acc[0], (float)m->acc[1], (float)m->acc[2] };
+        const float gyro[3] = { (float)m->gyro[0], (float)m->gyro[1], (float)m->gyro[2] };
+        sensor_write(1, rp_viv(m->t), acc, g_rp_temperature);
+        sensor_write(2, rp_viv(m->t), gyro, g_rp_temperature);
+    }
+    g_rp_done[PSL_REPLAY_IMU] = n;
+}
+
+/* Scheduled events whose time has come. */
+static void rp_scenario(int64_t t)
+{
+    const uint64_t n = psl_replay_upto(&g_rp, PSL_REPLAY_SCENARIO, t);
+    for (uint64_t i = g_rp_done[PSL_REPLAY_SCENARIO]; i < n; i++) {
+        const struct psl_replay_scenario *e = psl_replay_record(&g_rp, PSL_REPLAY_SCENARIO, i);
+        switch (e->code) {
+        case PSL_REPLAY_EV_THERMAL: g_rp_temperature = (float)e->value[0]; break;
+        case PSL_REPLAY_EV_THROTTLE: g_rp_throttle = e->value[0] >= 1.0 ? (uint64_t)e->value[0] : 1; break;
+        case PSL_REPLAY_EV_IPD: g_rp_ipd_um = (uint32_t)(e->value[0] * 1000.0 + 0.5); break;
+        case PSL_REPLAY_EV_SLEEP: g_rp_asleep = 1; break;
+        case PSL_REPLAY_EV_WAKE: g_rp_asleep = 0; break;
+        default: break;
+        }
+        tlog("SIM replay scenario t=%lld code=%u value=%.9g frame=%llu", (long long)e->t, e->code, e->value[0],
+             (unsigned long long)g_rp_frame);
+    }
+    g_rp_done[PSL_REPLAY_SCENARIO] = n;
+}
+
+/* Everything that exists at simulation time t. Scheduled events first, then the sensor ring,
+ * then the tracking queues - unless a throttle says this frame brings no new tracking data. */
+static void rp_publish(int64_t t)
+{
+    rp_scenario(t);
+    rp_write_imu(t);
+    if (rp_frame_mode()) {
+        if (g_rp_pub_frame && g_rp_frame - g_rp_pub_frame < g_rp_throttle)
+            return;
+        g_rp_pub_frame = g_rp_frame;
+    } else {
+        if (g_rp_pub_time >= 0 && t - g_rp_pub_time < (int64_t)(g_rp_throttle * g_rp.frame_interval_ns))
+            return;
+        g_rp_pub_time = t;
+    }
+    rp_write_head(t);                   /* head first: hand poses are relative to it */
+    rp_write_controllers(t);
+    rp_write_hands(t);
+    rp_write_gaze(t);
+}
+
+/* Realtime packs: called from the main loop. */
+static void rp_tick(void)
+{
+    if (!g_rp_on || rp_frame_mode() || !g_tracking)
+        return;
+    const int64_t now = mono_ns();
+    if (!g_rp_epoch)
+        return;                         /* not started yet */
+    if (now - g_rp_epoch <= (int64_t)g_rp.duration_ns)
+        rp_publish(now - g_rp_epoch);
+}
+
+/* PSL_SIM_CMD_*: fills the reply payload, returns its length. */
+static size_t rp_command(uint32_t cmd, uint32_t arg0, uint32_t arg1, const uint8_t *payload, size_t n,
+                         uint8_t *out)
+{
+    if (cmd == PSL_SIM_CMD_INFO) {
+        struct psl_sim_info info = { .status = g_rp_on ? PSL_SIM_OK : PSL_SIM_NO_RECORDING };
+        if (g_rp_on) {
+            info.advance = g_rp.advance;
+            info.frame_interval_ns = g_rp.frame_interval_ns;
+            info.frames = g_rp.frames;
+            info.duration_ns = g_rp.duration_ns;
+            info.frame = g_rp_frame;
+            info.sim_time_ns = g_rp_frame ? psl_replay_frame_time(&g_rp, g_rp_frame) : 0;
+            info.epoch_host_ns = g_rp_epoch;
+            memcpy(info.inputs_sha256, g_rp.inputs_sha256, 32);
+        }
+        memcpy(out, &info, sizeof info);
+        tlog("SIM replay info status=%u frame=%llu", info.status, (unsigned long long)info.frame);
+        return sizeof info;
+    }
+    if (cmd == PSL_SIM_CMD_STEP) {
+        struct psl_sim_step st = { .status = PSL_SIM_OK };
+        if (!g_rp_on) {
+            st.status = PSL_SIM_NO_RECORDING;
+        } else if (!rp_frame_mode()) {
+            /* Realtime: the first step starts the clock, later ones are refused. */
+            if (g_rp_epoch) {
+                st.status = PSL_SIM_NOT_FRAME;
+            } else {
+                g_rp_epoch = mono_ns();
+                st.vivian_ns = rp_viv(0);
+                tlog("SIM replay started (realtime)");
+            }
+        } else {
+            for (uint32_t k = 0; k < (arg0 ? arg0 : 1); k++) {
+                if (g_rp_frame >= g_rp.frames) {
+                    st.status = PSL_SIM_END;
+                    break;
+                }
+                g_rp_frame++;
+                g_rp_steps++;
+                rp_publish(psl_replay_frame_time(&g_rp, g_rp_frame));
+            }
+            st.frame = g_rp_frame;
+            st.sim_time_ns = g_rp_frame ? psl_replay_frame_time(&g_rp, g_rp_frame) : 0;
+            st.vivian_ns = rp_viv(st.sim_time_ns);
+            st.ipd_um = g_rp_ipd_um;
+        }
+        memcpy(out, &st, sizeof st);
+        if (st.status != PSL_SIM_OK || g_rp_frame <= 3 || g_rp_frame == g_rp.frames)
+            tlog("SIM replay step n=%u -> status=%u frame=%llu sim_t=%lld", arg0, st.status,
+                 (unsigned long long)st.frame, (long long)st.sim_time_ns);
+        return sizeof st;
+    }
+    if (cmd == PSL_SIM_CMD_OUTPUT && n >= sizeof(struct psl_sim_output)) {
+        struct psl_sim_output o;
+        memcpy(&o, payload, sizeof o);
+        g_rp_outputs++;
+        tlog("SIM replay output kind=%u target=%u frame=%llu values=%.9g %.9g %.9g %.9g", arg0, arg1,
+             (unsigned long long)g_rp_frame, o.value[0], o.value[1], o.value[2], o.value[3]);
+        return 0;
+    }
+    tlog("SIM replay unknown-command 0x%x", cmd);
+    return 0;
+}
+
+static void rp_load(const char *path)
+{
+    int e = psl_replay_open(&g_rp, path);
+    if (e < 0) {
+        fprintf(stderr, "copro-sim: cannot load replay pack %s: %s\n", path, strerror(-e));
+        exit(1);
+    }
+    g_rp_on = 1;
+    char h[65];
+    hex(h, sizeof h, g_rp.inputs_sha256, 32);
+    tlog("SIM replay loaded inputs=%s advance=%s interval=%llu frames=%llu head=%llu ctrl=%llu hands=%llu gaze=%llu",
+         h, rp_frame_mode() ? "frame" : "realtime", (unsigned long long)g_rp.frame_interval_ns,
+         (unsigned long long)g_rp.frames, (unsigned long long)psl_replay_count(&g_rp, PSL_REPLAY_HEAD),
+         (unsigned long long)psl_replay_count(&g_rp, PSL_REPLAY_CONTROLLERS),
+         (unsigned long long)psl_replay_count(&g_rp, PSL_REPLAY_HANDS),
+         (unsigned long long)psl_replay_count(&g_rp, PSL_REPLAY_GAZE));
+}
+#define RP_ON() g_rp_on
+#else
+#define RP_ON() 0
+#endif /* COPRO_SIM_REPLAY */
 
 /* ---------------- endpoints ---------------- */
 
@@ -699,7 +1152,7 @@ static void svc_tracking(uint32_t svc, int from, const uint8_t *wire, size_t wle
 {
     const uint8_t *p = wire + 8;
     size_t n = wlen - 8;
-    uint8_t rsp[24 + 0x5e] = {0};
+    uint8_t rsp[24 + 0x80] = {0};
     size_t rsp_len = 24;
     if (n < 16 || le32(p) != 0x1234abcd) {
         tlog("TRK bad-request len=%zu", n);
@@ -740,6 +1193,11 @@ static void svc_tracking(uint32_t svc, int from, const uint8_t *wire, size_t wle
         rsp_len = 24 + 0x5e;
         tlog("TRK eye lens-info");
     }
+#ifdef COPRO_SIM_REPLAY
+    if (id == PSL_SIM_ALGO_ID)
+        rsp_len = 24 + rp_command(cmd, n >= 0x18 ? le32(p + 0x10) : 0, n >= 0x18 ? le32(p + 0x14) : 0,
+                                  p + 0x18, n >= 0x18 ? n - 0x18 : 0, rsp + 24);
+#endif
     put32(rsp, 0x1234abcd);
     put32(rsp + 4, (uint32_t)rsp_len);
     put32(rsp + 8, id);
@@ -867,7 +1325,7 @@ static void ctl_request(struct conn *c, struct sim_msg *m)
             ok = m->b == 0;
         else if (m->a == SIM_DEV_EPT)
             ok = m->b >= 0 && m->b < g_next_ept && g_ept[m->b].used && !g_ept[m->b].destroyed;
-        else if (m->a == SIM_DEV_LQ)
+        else if (m->a == SIM_DEV_LQ || m->a == SIM_DEV_SENSOR)
             ok = 1;
         tlog("OPEN %s#%d -> %s", kind_name(m->a), m->b, ok ? "ok" : "ENOENT");
         c->kind = m->a;
@@ -901,7 +1359,14 @@ static void ctl_request(struct conn *c, struct sim_msg *m)
     if (m->type == SIM_MMAP) {
         long off = (long)m->u2;
         m->a = -EINVAL;
-        if (c->kind == SIM_DEV_LQ && off == LQ_STATE_OFF) {
+        if (c->kind == SIM_DEV_SENSOR) {
+            if (off == 0 && m->u1 <= g_sensor_size) {
+                snprintf((char *)m->data, sizeof m->data, "%s", g_sensor_path);
+                m->u2 = 0;
+                m->a = 0;
+            }
+            tlog("MMAP sensor len=0x%llx -> %s", m->u1, m->a == 0 ? "ok" : "EINVAL");
+        } else if (c->kind == SIM_DEV_LQ && off == LQ_STATE_OFF) {
             snprintf((char *)m->data, sizeof m->data, "%s", g_state_path);
             m->u2 = 0;
             m->a = 0;
@@ -950,6 +1415,15 @@ static void ctl_request(struct conn *c, struct sim_msg *m)
         if (g_ept[c->id].data_fd >= 0)
             shutdown(g_ept[c->id].data_fd, SHUT_RDWR);
         m->a = 0;
+    } else if (c->kind == SIM_DEV_SENSOR && m->cmd == 0x40016d08 && m->len == 32) {
+        const uint32_t type = le32(m->data);
+        const uint64_t rate = le32(m->data + 8) | (uint64_t)le32(m->data + 12) << 32;
+        if (type < SENSOR_TYPES)
+            g_sensor_rate[type] = rate;
+        tlog("IOCTL sensor CONFIG type=%u rate=%llu (%llu Hz) -> %s", type, (unsigned long long)rate,
+             (unsigned long long)(rate >> 10), type < SENSOR_TYPES ? "ok" : "EINVAL");
+        m->a = type < SENSOR_TYPES ? 0 : -1;
+        m->b = type < SENSOR_TYPES ? 0 : EINVAL;
     } else if (c->kind == SIM_DEV_LQ && (m->cmd == 0x6c02 || m->cmd == 0x6c04 || m->cmd == 0x6c05)) {
         char name[33] = {0};
         memcpy(name, m->data, 32);
@@ -1042,6 +1516,13 @@ int main(int argc, char **argv)
     if (getenv("COPRO_SIM_POSE_OFFSET_NS"))
         g_pose_offset = strtoll(getenv("COPRO_SIM_POSE_OFFSET_NS"), NULL, 0);
     q_create("TestQueue", 0x40, 8);
+    sensor_init();
+#ifdef COPRO_SIM_REPLAY
+    if (getenv("COPRO_SIM_REPLAY") && *getenv("COPRO_SIM_REPLAY")) {
+        rp_load(getenv("COPRO_SIM_REPLAY"));
+        g_replay_loaded = 1;
+    }
+#endif
 
     int lctl = listen_on(SIM_CTL_SOCK), ldata = listen_on(SIM_DATA_SOCK);
     snprintf(p, sizeof p, "%s/ready", g_dir);
@@ -1057,9 +1538,12 @@ int main(int argc, char **argv)
                 pf[n] = (struct pollfd){ g_conn[i].fd, POLLIN, 0 };
                 map[n++] = i;
             }
-        int pr = poll(pf, (nfds_t)n, g_pose_hz && (g_tracking || svc_any_on()) ? 1 : 200);
+        int pr = poll(pf, (nfds_t)n, (g_pose_hz || RP_ON()) && (g_tracking || svc_any_on()) ? 1 : 200);
         pose_tick();
         svc_tick();
+#ifdef COPRO_SIM_REPLAY
+        rp_tick();
+#endif
         if (pr <= 0)
             continue;
         for (int k = 0; k < n; k++) {
@@ -1114,6 +1598,13 @@ int main(int argc, char **argv)
             }
         }
     }
+#ifdef COPRO_SIM_REPLAY
+    if (g_rp_on)
+        tlog("SIM replay stop (steps %llu, frame %llu of %llu, outputs %llu)", (unsigned long long)g_rp_steps,
+             (unsigned long long)g_rp_frame, (unsigned long long)g_rp.frames, (unsigned long long)g_rp_outputs);
+#endif
+    if (g_sensor_events)
+        tlog("SIM sensor stop (events %llu)", (unsigned long long)g_sensor_events);
     tlog("SIM stop (poses written %llu)", (unsigned long long)g_pose_count);
     fclose(g_log);
     return 0;

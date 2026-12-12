@@ -4,8 +4,8 @@
 set -eu
 rm -rf /build/monado /build/pico-copro
 mkdir -p /build/monado /build/pico-copro
-# Monado（含 pico_swan 修改）；不复制 .git 以外的构建产物
-(cd /src/monado-pico/monado && tar --exclude=./.git -cf - .) | tar -xf - -C /build/monado
+# Monado（含 pico_swan 修改）；不复制 .git 以外的构建产物。MONADO_SRC 可指向另一份打过补丁的源码树。
+(cd "${MONADO_SRC:-/src/monado-pico/monado}" && tar --exclude=./.git -cf - .) | tar -xf - -C /build/monado
 # pico-copro 只复制源码（不改原目录）
 (cd /src/pico-copro && tar -cf - Makefile include src tests) | tar -xf - -C /build/pico-copro
 find /build/pico-copro -name '*.o' -delete

@@ -1,0 +1,35 @@
+{
+ "name": "events-tour",
+ "rate_hz": 72,
+ "start": {"pos": [0.2, -0.45], "yaw_deg": -10, "pitch_deg": -25, "height": 1.62},
+ "steps": [
+  {"do": "wait", "dur": 0.3},
+  {"do": "look", "object": "cup", "dur": 0.4},
+  {"do": "thermal", "value": 41.5},
+  {"do": "ipd", "value": 66.0},
+  {"do": "wait", "dur": 0.3},
+  {"do": "parallel", "steps": [
+   [{"do": "lose", "effector": "head", "dur": 0.6}],
+   [{"do": "wait", "dur": 0.2}, {"do": "lose", "effector": "ctrl_left", "dur": 0.3}]
+  ]},
+  {"do": "wait", "dur": 0.3},
+  {"do": "parallel", "steps": [
+   [{"do": "lose", "effector": "hand_left", "dur": 0.4}],
+   [{"do": "blink", "dur": 0.15}]
+  ]},
+  {"do": "throttle", "value": 3},
+  {"do": "grab", "effector": "hand_right", "object": "cup", "dur": 1.2},
+  {"do": "carry", "effector": "hand_right", "to": [0.55, 0.95, -1.05], "dur": 0.8},
+  {"do": "throttle", "value": 1},
+  {"do": "disconnect", "effector": "ctrl_right", "dur": 0.5},
+  {"do": "ipd", "value": 58.5},
+  {"do": "wait", "dur": 0.2},
+  {"do": "sleep", "dur": 0.8, "reloc": 0.4},
+  {"do": "thermal", "value": 36.0},
+  {"do": "wait", "dur": 0.3},
+  {"do": "release", "effector": "hand_right", "dur": 0.6},
+  {"do": "ipd", "value": 95.0},
+  {"do": "grab", "effector": "ctrl_left", "object": "book", "dur": 1.0},
+  {"do": "release", "effector": "ctrl_left", "dur": 0.6}
+ ]
+}
