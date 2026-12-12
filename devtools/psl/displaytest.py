@@ -91,24 +91,34 @@ DPU_CASES: List[Tuple[str, str, Optional[str], Optional[str]]] = [
     ("meta-last-size", "损坏的元数据：边界末项不等于尺寸（CRC 是对的），必须检出", "inject:last-size", "dfs-meta"),
     ("zones-wrong", "错分区：元数据有效但和画面的排布不符，必须由像素误差检出", "inject:zones", "error-centre"),
 ]
-# MR 透视（--link mr，里程碑 M3，全部是实验格式）的用例。前五个在一次正向运行里顺序做；后四个换成带故障注入或
+# MR 透视（--link mr，里程碑 M3，全部是实验格式）的用例。前六个在一次正向运行里顺序做；后八个换成带故障注入或
 # 屏端处理表的模型变体，不接合成器，重放正向运行留下的一帧链路帧。
 MR_CASES: List[Tuple[str, str, Optional[str], Optional[str]]] = [
     ("chain", "相机画面和虚拟窗口同屏：全透明处是相机画面、半透明处按公式混合、全不透明处是图形，左右眼都对", None, None),
-    ("camera-stall", "相机断流和恢复：断流期间保持最后一帧并上报相机异常，新帧到来后解除，之后检查点重新通过", "stall", None),
+    ("camera-stall", "相机断流和恢复：断流期间保持最后一个相机帧（照常按当前位姿重投影）并上报相机异常，新帧到来后解除，"
+     "之后检查点重新通过", "stall", None),
     ("hz-switch", "刷新率切换 72 → 90 Hz：切换后帧间隔是 11111111 ns，检查点重新通过", "hz", None),
     ("svc-reset", "模型显示服务复位：之后屏是开的、混合继续", "svc-reset", None),
     ("compositor-restart", "合成器（运行时服务）重启：帧号从 1 重新开始，之后屏是开的、混合继续", "restart", None),
+    ("multi-layer", "多图层应用：透明背景的投影图层加两个四边形图层，窗口处是图形、其余是相机画面", "layers", None),
+    ("screen-chroma", "屏端处理：色差校正一级打开非直通表（红通道以面板中心放大 2 倍）", "chroma", None),
+    ("screen-uniformity", "屏端处理：亮度均匀性补偿一级打开非直通表（2×2 网格的增益）", "uniformity", None),
     ("screen-gamma", "屏端处理：Gamma 一级打开非直通表，面板输出 = 表（混合结果）", "gamma", None),
+    ("screen-tonemap", "屏端处理：色调映射一级打开非直通表（亮度减半）", "tonemap", None),
+    ("screen-lut3d", "屏端处理：3D LUT 一级打开非直通表（红蓝对调）", "lut3d", None),
     ("alpha-inverted", "Alpha 反相：必须检出", "inject:alpha-invert", "mr-transparent"),
     ("camera-stale", "相机帧被换成旧帧：必须检出", "inject:cam-stale", "mr-camera"),
     ("no-recover", "断流后恢复没有发生：必须检出", "inject:no-recover", "mr-recovery"),
 ]
-LINKS = ("bypass", "dpu", "mr")
+# DPU 链路模式的 MR 帧（--link mr-dpu，8320×2176，DFS 压缩 + Alpha 半边）：只做正向的同屏用例
+MR_DPU_CASES: List[Tuple[str, str, Optional[str], Optional[str]]] = [
+    ("chain", "DPU 的 MR 帧：相机画面和虚拟窗口同屏，每眼展开成 3552×3840，三类区域都对", None, None),
+]
+LINKS = ("bypass", "dpu", "mr", "mr-dpu")
 
 
 def cases_for(link: str) -> List[Tuple[str, str, Optional[str], Optional[str]]]:
-    return DPU_CASES if link == "dpu" else MR_CASES if link == "mr" else CASES
+    return {"dpu": DPU_CASES, "mr": MR_CASES, "mr-dpu": MR_DPU_CASES}.get(link, CASES)
 
 
 class LiveAdapter:
@@ -148,7 +158,7 @@ def model_stages(status: str = "NOT_RUN", actual: str = "", link: str = "bypass"
     link=dpu 时多四个：模型收到的元数据（dfs-meta），面板输出对参考图的误差（三类区域）。"""
     S = E.stage
     base = _bypass_stages(status, actual)
-    if link == "mr":
+    if link in ("mr", "mr-dpu"):
         lim = ("超过上限的抽样点 0 个；期望值 = 混合(图案定义, 重投影后的相机帧)，上限 %d 个灰阶（半透明区 %d），相机取样位置容差 "
                "%d 个像素（跑之前写定，见 psl/mr.py 文件头）" % (M.Q_LSB, M.HALF_LIMIT, M.CAM_NEIGHBOUR))
         at = [s["id"] for s in base].index("model-continuity") + 1
@@ -163,7 +173,7 @@ def model_stages(status: str = "NOT_RUN", actual: str = "", link: str = "bypass"
             S("mr-opaque", "image", "全不透明区：图形", "左右面板的每一帧：" + lim + "；这一区的图形分左右眼（左眼青色窗口、"
               "1 个黑块，右眼黄色、2 个），所以它同时确认眼别", status, actual),
             S("mr-disturbance", "image", "扰动确实发生了", "扰动的证据齐全（相机断流：两只眼都判了断流、上报了相机异常、断流期间"
-              "面板上是保持的那一帧；刷新率切换、服务复位：模型记下了事件；合成器重启：帧号重新开始）", status, actual),
+              "面板上是最后一个相机帧按当前位姿重投影的结果；刷新率切换、服务复位：模型记下了事件；合成器重启：帧号重新开始）", status, actual),
             S("mr-recovery", "image", "扰动之后恢复了", "恢复后的一段稳态里上面的检查点全部重新通过，屏是开的；相机断流另要两只眼"
               "都有恢复记录，刷新率切换另要帧间隔等于新的间隔", status, actual),
         ]
@@ -262,6 +272,9 @@ def judge(cap: Dict, min_frames: int = MIN_FRAMES) -> List[Dict]:
     ap, model = cap.get("ap") or [], cap.get("model") or []
     left, right, rpc = cap.get("left") or [], cap.get("right") or [], cap.get("rpc") or []
     st = {s["id"]: s for s in model_stages(link="dpu" if dpu else "mr" if mr else "bypass")}
+    if mr and (cap.get("mr") or {}).get("pattern") == "mrquads":
+        for region, limit in M.limits_for("mrquads").items():
+            st["mr-" + region]["expected"] = "多图层：上限 %d 个灰阶，离边界 %d 像素以内不比，超限 0 个" % (limit, M.LAYER_MARGIN)
 
     def put(sid: str, problems: List[str], ok: str) -> None:
         st[sid]["status"] = "FAIL" if problems else "PASS"
@@ -442,6 +455,8 @@ def _mr_region_problems(left: Sequence[Dict], right: Sequence[Dict], region: str
                 continue
             frames += 1
             samples, worst, nb = r["samples"], max(worst, r["max_abs"]), max(nb, r.get("neighbour", 0))
+            if not samples:
+                p.append("帧号 %s %s没有抽样点" % (f.get("seq"), name))
             if r["bad"]:
                 fb = r.get("first_bad") or {}
                 p.append("帧号 %s %s：%d 个抽样点超过上限（共 %d 个），最大误差 %d%s" % (
@@ -455,6 +470,15 @@ def _judge_mr(cap: Dict, model: Sequence[Dict], left: Sequence[Dict], right: Seq
     """MR 的五个检查点：载体、相机帧的选取、三类区域。期望值在采集时逐帧算好（psl/mr.py），这里只判。"""
     p: List[str] = []
     n = worst = 0
+    cfg = cap.get("mr") or {}
+    stage = (cfg.get("screen") or {}).get("stage")
+    if stage:
+        reply = ((cfg.get("replay") or {}).get("model_status") or {}).get("screen", "")
+        flags = dict(kv.split("=", 1) for kv in reply.split() if "=" in kv)
+        if stage not in M.SCREEN_STAGES or any(
+                flags.get(k) != ("on" if k == stage else "off") or
+                flags.get("n_" + k) != str(2 * len(model) if k == stage else 0) for k in M.SCREEN_STAGES):
+            p.append("屏端处理开关或双眼处理次数不符：%s" % reply)
     for f in model:
         c = f.get("mr_carrier")
         who = "帧号 %s" % f.get("seq")
@@ -463,6 +487,8 @@ def _judge_mr(cap: Dict, model: Sequence[Dict], left: Sequence[Dict], right: Seq
             continue
         n += 1
         for r in M.REGIONS:
+            if not c[r]["samples"]:
+                p.append("%s%s没有抽样点" % (who, M.REGION_TITLES[r]))
             worst = max(worst, c[r]["max_abs"])
             if c[r]["bad"]:
                 fb = c[r].get("first_bad") or {}
@@ -498,28 +524,71 @@ def _judge_mr_disturbance(cap: Dict, dist: Dict, put) -> None:
             p.append("模型没有给两只眼都记断流（记了 %s）" % (eyes or "无"))
         if not dist.get("abnormal"):
             p.append("模型没有上报相机异常")
-        held = [f for f in dist.get("during") or [] if f.get("kind") in ("eyeL", "eyeR") and f.get("mr")
-                and not f["mr"]["expect"].get("new")]
+        during = dist.get("during") or []
+        inputs = [f for f in during if f.get("kind") in ("in", "test") and f.get("mr")]
+        stalled = [f for f in inputs if any(v["stalled"] for v in f["mr"]["expect"].values())]
+        p.extend(_mr_camera_problems(stalled))
+        held = []
+        for eye in "LR":
+            predicted = [(f["seq"], f["mr"]["expect"][eye]) for f in stalled if f["mr"]["expect"][eye]["stalled"]]
+            panels = [f for f in during if f.get("kind") == "eye" + eye and f.get("mr") and f["mr"]["expect"]["stalled"]]
+            held.extend(panels)
+            ids = [int(e["held"]) for e in dist.get("stalled") or [] if e.get("eye") == eye]
+            if len(ids) != 1 or {v["cam_frame"] for _, v in predicted} != set(ids):
+                p.append("%s 眼断流保持的相机帧号不符" % eye)
+            if len({v["head_time"] for _, v in predicted}) < 2:
+                p.append("%s 眼断流期间不足两个头部样本" % eye)
+            if [(f["seq"], f["mr"]["expect"]) for f in panels] != predicted:
+                p.append("%s 眼断流期间输入和面板不配对" % eye)
+            if any(not f["mr"]["regions"][r]["samples"] for f in panels for r in M.REGIONS):
+                p.append("%s 眼断流期间没有抽样点" % eye)
         if not held:
             p.append("断流期间没有采到面板输出")
         bad = [f for f in held if any(f["mr"]["regions"][r]["bad"] for r in M.REGIONS)]
         if bad:
-            alt = bad[0]["mr"].get("if_reprojected_bad")
             fb = next((bad[0]["mr"]["regions"][r] for r in M.REGIONS if bad[0]["mr"]["regions"][r]["bad"]), {})
-            p.append("断流期间 %d 帧次的面板不是保持的那一帧（例如帧号 %s：%d 个抽样点不符%s）" % (
-                len(bad), bad[0].get("seq"), fb.get("bad", 0),
-                "；按“不保持、按当前位姿重投影旧的相机帧”算则是 %d 个不符" % sum(alt.values()) if alt else ""))
+            p.append("断流期间 %d 帧次的面板不是“最后那个相机帧按当前位姿重投影”的结果（例如帧号 %s：%d 个抽样点不符）"
+                     % (len(bad), bad[0].get("seq"), fb.get("bad", 0)))
         if dist.get("display_before") is not None and "state=abnormal" not in str(dist.get("display_before")):
             p.append("相机异常上报之后显示服务的状态不是 abnormal：%s" % dist.get("display_before"))
-        ok = ("两只眼都判了断流（保持相机帧 %s），上报了相机异常 %d 次，断流期间 %d 帧次的面板都是保持的那一帧%s" % (
+        note = ""
+        if not dist.get("model_status") or not dist.get("camera_period_ns") or dist.get("predicted_display_ns") is None:
+            p.append("缺少断流时刻、相机曝光周期或模型状态")
+        if dist.get("model_status") is not None:      # 模型自己报的曝光周期和“冻住面板”的次数（hook eyes mr）
+            said = dict(kv.split("=", 1) for kv in str(dist["model_status"]).split() if "=" in kv)
+            if dist.get("camera_period_ns") and said.get("camperiod") != str(dist["camera_period_ns"]):
+                p.append("模型报的相机曝光周期是 %s ns，按相机目录算是 %s ns" % (said.get("camperiod"), dist["camera_period_ns"]))
+            was = dict(kv.split("=", 1) for kv in str(dist.get("model_status_before") or "").split() if "=" in kv)
+            after = dict(kv.split("=", 1) for kv in str(dist.get("model_status_after") or "").split() if "=" in kv)
+            if said.get("stall") != str(cap["mr"].get("stall_threshold", 3)):
+                p.append("模型断流门限不符")
+            if after and after.get("hold") != said.get("hold"):
+                p.append("恢复前模型冻住过面板")
+            if said.get("hold") != was.get("hold", "0"):
+                p.append("断流期间模型冻住过面板（hold 从 %s 变成 %s），应该一直按当前位姿重投影" % (was.get("hold", "0"), said.get("hold")))
+            note = "；模型报的曝光周期 %s ns 和按相机目录算的一致，断流期间没有冻住过面板（hold 没有变）" % said.get("camperiod")
+        if dist.get("predicted_display_ns") is not None:
+            at = sorted({int(e["display"]) for e in dist.get("stalled") or [] if str(e.get("display", "")).lstrip("-").isdigit()})
+            if at != [int(dist["predicted_display_ns"])]:
+                p.append("模型判断流的显示时刻是 %s ns，按相机目录和门限推出来的是 %s ns" % (at, dist["predicted_display_ns"]))
+        ok = ("两只眼都判了断流（保持相机帧 %s），上报了相机异常 %d 次，断流期间 %d 帧次的面板都是最后那个相机帧按当前位姿重投影的结果%s" % (
             _fmt(sorted({int(e["held"]) for e in dist.get("stalled") or []})), len(dist.get("abnormal") or []), len(held),
             "；显示服务进了 abnormal（整次运行里屏不亮时一共拦下 %d 帧，含开屏之前的）" % dist.get("gated", 0)
-            if dist.get("display_before") is not None else ""))
+            if dist.get("display_before") is not None else "")) + note
     elif kind == "hz-switch":
         evs = [e for e in dist.get("events") or [] if str(e.get("hz")) == "90" and str(e.get("interval")) == str(M.INTERVAL_NS[90])]
         if not evs:
             p.append("模型没有记下切到 90 Hz（间隔 %d ns）的时钟事件" % M.INTERVAL_NS[90])
-        ok = "模型记下了时钟事件：hz=90，间隔 %d ns" % M.INTERVAL_NS[90]
+        o = dist.get("output") or {}
+        if o.get("problem"):
+            p.append(o["why"])
+        if o.get("output") and not M.matches_mode((o.get("steady") or {}).get("current"), *cap["mode"]["size"],
+                                                    90 if o.get("switched") else 72):
+            p.append("恢复段结束时合成器的输出模式不符")
+        if o.get("set") and not o.get("switched") and not o.get("unavailable"):
+            p.append("合成器的输出没有换到 90 Hz 的模式：%s" % (o["set"].get("reply") or o["set"].get("after")))
+        ok = "模型记下了时钟事件：hz=90，间隔 %d ns；合成器一侧的输出模式%s" % (
+            M.INTERVAL_NS[90], "也换到了 90 Hz" if o.get("switched") else "没有换（%s）" % (o.get("why") or "没有记录"))
     elif kind == "svc-reset":
         if not dist.get("events"):
             p.append("模型没有记下显示服务复位")
@@ -547,6 +616,13 @@ def _judge_mr_disturbance(cap: Dict, dist: Dict, put) -> None:
             eyes = sorted({e.get("eye") for e in dist.get("recovered") or []})
             if eyes != ["L", "R"]:
                 p.append("模型没有给两只眼都记恢复（记了 %s）" % (eyes or "无"))
+            recovered = [f for f in inputs if any(v["recovered"] for v in f["mr"]["expect"].values())]
+            p.extend(_mr_camera_problems(recovered))
+            expected = sorted((eye, str(v["cam_frame"]), str(f["mr"]["t"])) for f in recovered
+                              for eye, v in f["mr"]["expect"].items() if v["recovered"])
+            actual = sorted((e["eye"], str(e["camframe"]), str(e.get("display"))) for e in dist.get("recovered") or [])
+            if not expected or expected != actual:
+                p.append("恢复事件与新相机帧不符：%s，应为 %s" % (actual, expected))
         if kind == "hz-switch":
             fr = [f for f in post.get("model") or [] if f.get("mr") and isinstance(f.get("seq"), int)]
             wrong = [(a["seq"], b["seq"]) for a, b in zip(fr, fr[1:])
@@ -785,7 +861,8 @@ def synthetic_mr_capture(fault: Optional[str] = None, frames: int = 4, first: in
     """造一份 MR 的采集结果（不经过任何模型，只检验判定）。fault：None | gamma | stall | hz | svc-reset | restart |
     inject:alpha-invert | inject:cam-stale | inject:no-recover（MR_CASES 的第三列）。"""
     link, panel = [7104, 3840], [1776, 3840]
-    known = [c[2] for c in MR_CASES]
+    known = {c[2]: c[0] for c in MR_CASES}
+    screens = [c[2] for c in MR_CASES if c[0].startswith("screen-")]
     if fault not in known:
         raise ValueError("未知的故障：%r" % fault)
 
@@ -804,12 +881,12 @@ def synthetic_mr_capture(fault: Optional[str] = None, frames: int = 4, first: in
                         "eye_split": "lr", "format": "实验格式", "min_frames": 4},
                "ap": [], "model": [], "left": [], "right": [],
                "rpc": [{"t_ns": 10 ** 9 - 5000, "name": "display_on", "args": {"mode": "bypass", "fps": "72", "res": "0"}}],
-               "mr": {"format": "实验格式", "case": "chain", "disturbance": None, "post": None}}
+               "mr": {"format": "实验格式", "case": known[fault], "disturbance": None, "post": None}}
         for i in range(n):
             seq, t = lo + i, t0 + i * iv
             wall = 10 ** 9 + seq * 20 * 10 ** 9
             exp = {e: {"camera": k, "cam_frame": 2 * seq + 1 + k, "expose": t, "image": "cam%d-%06d.ppm" % (k, 2 * seq + 1 + k),
-                       "new": True, "no_new": 0, "stalled": False, "recovered": False, "hold_t": None, "head_time": t}
+                       "new": True, "no_new": 0, "stalled": False, "recovered": False, "head_time": t}
                    for k, e in enumerate("LR")}
             said = {} if silent else {e: {"mr_cam": {"camframe": str(exp[e]["cam_frame"] - (2 if stale else 0)),
                                                      "expose": str(t - (iv if stale else 0)), "display": str(t)},
@@ -827,29 +904,46 @@ def synthetic_mr_capture(fault: Optional[str] = None, frames: int = 4, first: in
                                   "mr": {"t": t, "hz": hz, "expect": exp[e], "regions": regions(bad)}})
         return cap
 
-    if fault in (None, "gamma", "inject:alpha-invert", "inject:cam-stale"):
+    if fault in [None, "layers", "inject:alpha-invert", "inject:cam-stale"] + screens:
         cap = seg(first, frames, bad=("transparent", "opaque") if fault == "inject:alpha-invert" else (),
-                  stale=fault == "inject:cam-stale", replay=fault is not None)
-        if fault == "gamma":
-            cap["mr"]["screen"] = {"stage": "gamma"}
+                  stale=fault == "inject:cam-stale", replay=fault not in (None, "layers"))
+        if fault in screens:
+            cap["mr"]["screen"] = {"stage": fault}
+            flags = ["%s=%s n_%s=%d" % (k, "on" if fault == k else "off", k, 2 * frames if fault == k else 0)
+                     for k in M.SCREEN_STAGES]
+            cap["mr"]["replay"] = {"model_status": {"screen": "ok " + " ".join(flags)}}
+        if fault == "layers":
+            cap["mr"].update(case="multi-layer", pattern="mrquads", limits=M.limits_for("mrquads"))
         return cap
     cap = seg(first, frames)
     cap["mode"]["min_frames"] = 2
     last_t = cap["model"][-1]["mr"]["t"]
     if fault in ("stall", "inject:no-recover"):
-        held = {"camera": 0, "cam_frame": 55, "expose": 0, "image": "cam0-000055.ppm", "new": False, "no_new": 5,
-                "stalled": True, "recovered": False, "hold_t": last_t, "head_time": last_t}
+        gap = seg(first + frames, 5)
+        during = []
+        for i, f in enumerate(gap["model"]):
+            t = f["mr"]["t"]
+            for k, eye in enumerate("LR"):
+                n = (55 if i < 4 else 63) + k
+                expose = last_t - 12 * M.INTERVAL_NS[72] + 3000000 if i < 4 else t - 10000000
+                f["mr"]["expect"][eye].update(cam_frame=n, expose=expose, new=i == 4, stalled=i < 4, recovered=i == 4)
+                f["mr_model"][eye]["mr_cam"].update(camframe=str(n), expose=str(expose))
+                during.append(dict(gap[("left", "right")[k]][i], kind="eye" + eye))
+            during.append(dict(f, kind="in"))
+        start = gap["model"][0]["mr"]["t"]
         cap["mr"]["disturbance"] = {
             "kind": "camera-stall", "predicted_frame": first + frames,
-            "stalled": [{"eye": e, "held": str(55 + k), "frames": "5"} for k, e in enumerate("LR")],
+            "stalled": [{"eye": e, "held": str(55 + k), "frames": "12", "display": str(start)} for k, e in enumerate("LR")],
             "abnormal": [{"svc": "XrDisplay"}], "gated": 1,
-            "recovered": [] if fault == "inject:no-recover" else [{"eye": e, "camframe": "61"} for e in "LR"],
+            "model_status": "dir=/x recs=120 stall=3 camperiod=55555556 stalled=on hold=0 stallev=2 recovered=0",
+            "camera_period_ns": 55555556, "predicted_display_ns": start,
+            "recovered": [] if fault == "inject:no-recover" else [{"eye": e, "camframe": str(63 + k), "display": str(t)} for k, e in enumerate("LR")],
             "display_before": "ok on=1 state=abnormal", "display_after": "ok on=1 state=on",
-            "during": [{"kind": k, "seq": first + frames, "mr": {"t": last_t, "hz": 72, "expect": held, "regions": regions()}}
-                       for k in ("eyeL", "eyeR")]}
-        cap["mr"]["post"] = seg(first + frames + 4, frames, silent=fault == "inject:no-recover")
+            "during": during}
+        cap["mr"]["post"] = seg(first + frames + 5, frames, silent=fault == "inject:no-recover")
     elif fault == "hz":
         cap["mr"]["disturbance"] = {"kind": "hz-switch", "display_after": "ok on=1 state=on",
+                                    "output": {"switched": False, "why": "模式表里 7104x3840 只有 [72000] mHz，没有 90 Hz 的"},
                                     "events": [{"hz": "90", "interval": str(M.INTERVAL_NS[90]), "t": str(last_t)}]}
         cap["mr"]["post"] = seg(first + frames, frames, hz=90, t_first=last_t + M.INTERVAL_NS[90])
     elif fault == "svc-reset":
@@ -943,17 +1037,17 @@ DIFFERENCES_MR = [
     "Alpha 的载体是实验格式：链路帧加宽一倍，右半是 Alpha 图。两份格式记录都没有 Alpha 怎样随链路帧传到 Vivian 的证据，"
     "这个摆法只借用了 AP 侧一个“宽度是链路帧两倍”的属性的数字；只有模拟的 Vivian 认识它",
     "混合是实验格式：输出 = 图形 + (1 − Alpha) × 相机，图形在编码值上预乘。原厂是否预乘、在哪个域里混合都没有证据",
-    "相机画面是模拟器渲染的虚拟房间（320×240，每 4 个显示帧曝光一次），标定是编出来的整数；原厂的相机标定格式没有分析过。"
+    "相机画面是模拟器渲染的虚拟房间（320×240，曝光周期 55555556 ns），标定是编出来的整数；原厂的相机标定格式没有分析过。"
     "重投影只做一个 2 米处的平面的单应，没有深度、没有畸变模型、没有时间插值：只有 2 米附近的东西位置是对的",
     "屏端处理（色差、亮度均匀性、Gamma、色调映射、3D LUT）的顺序、算法和表都是模型自己定的；表由公式生成，不是标定数据。"
-    "这里只把 Gamma 一级打开跑了端到端，其余四级只在模型的单元级测试里验证",
-    "时序用虚拟时钟：模拟时间按帧间隔推进，不读宿主的真实耗时。刷新率切换只改模型的帧间隔，合成器的输出模式没有换，"
+    "五级可各自打开一张非直通表；多级同时打开和各级的先后顺序只在模型的单元级测试里验证",
+    "时序用虚拟时钟：模拟时间按帧间隔推进，不读宿主的真实耗时。窗口路径另查合成器模式，租约只切模型，"
     "没有模拟真机换模式时的黑屏和重同步。吞吐和延迟单列，和模拟时间无关",
-    "相机断流的判定（连续 6 个显示帧没有新的相机帧）、保持最后一帧、上报相机异常、显示服务进 abnormal 后由 AP 清除并重新开屏，"
+    "相机断流的判定（连着 3 个相机曝光周期没有新帧）、断流期间继续按当前位姿重投影最后那个相机帧、上报相机异常、显示服务进 abnormal 后由 AP 清除并重新开屏，"
     "都是实验约定；断流期间屏不亮时模型不收帧也是脚手架的行为。这里由开发工具顶替 AP 驱动做恢复",
     "模型显示服务复位（eyes svc-reset）模拟的是模型一侧忘掉时钟和断流状态；真机 Vivian 侧服务复位的后果未知",
-    "帧号是测试标记（左上角的标记带，Alpha 半边同样的位置写 255）；没有 DSC、没有 DSI 电气时序。链路帧是 Bypass 的"
-    " 7104×3840；DPU 的 8320×2176 没有做端到端",
+    "帧号是测试标记（Bypass 左上角、DPU 左下角的标记带，Alpha 半边同样的位置写 255）；没有 DSC、没有 DSI 电气时序。链路帧是 Bypass 的"
+    " 7104×3840；DPU 的 8320×2176 只做了正向的同屏用例（--link mr-dpu）",
     "故障注入和屏端处理的用例不接合成器：模型换成带那个属性的一次启动，重放正向运行留下的一帧链路帧",
     "AP 侧的帧来自宿主对虚拟显卡扫描输出的截屏（采样）；模型侧的帧来自模型在刷新事件上的取帧点",
 ]
@@ -974,6 +1068,9 @@ def _mr_section(results: Sequence[Dict], extra: Dict) -> Optional[Dict]:
                 "NOT_RUN" if all(x == "NOT_RUN" for x in sts) else "INCOMPLETE", "note": note}
 
     path = extra.get("path")
+    hz_cap = (by.get("hz-switch") or {}).get("capture") or {}
+    out_mode = (((hz_cap.get("mr") or {}).get("disturbance") or {}).get("output")
+                or ((extra.get("mr_marks") or {}).get("hz-switch") or {}).get("output") or {})
     out: Dict = {"format": "实验格式", "level": "合成测试", "experimental": list(MR_EXPERIMENTAL),
                  "camera": extra.get("mr_camera"),
                  "limits": {"q_lsb": M.Q_LSB, "half_limit": M.HALF_LIMIT, "camera_neighbour_px": M.CAM_NEIGHBOUR,
@@ -983,24 +1080,40 @@ def _mr_section(results: Sequence[Dict], extra: Dict) -> Optional[Dict]:
                                     % (M.Q_LSB, M.HALF_LIMIT, M.CAM_NEIGHBOUR)},
                  "throughput": extra.get("throughput") or [],
                  "throughput_note": "宿主的实际耗时（AP 输出上相邻两个帧号的间隔），软件渲染，受当时机器负载影响；和模拟时间无关",
-                 "screen_stages": {"gamma": status("screen-gamma"),
-                                   "others": "色差、亮度均匀性、色调映射、3D LUT 只在模型的单元级测试里验证，没有做端到端"},
+                 "screen_stages": dict({st: status("screen-" + st) for st in M.SCREEN_STAGES},
+                                       note="每一级单独打开一张非直通表做端到端（不接合成器的模型变体）；多级同时打开、"
+                                            "各级的先后顺序只在模型的单元级测试里验证"),
+                 "multi_layer": {"status": status("multi-layer"), "pattern": "mrquads",
+                                 "limits": M.limits_for("mrquads"), "margin_px": M.LAYER_MARGIN,
+                                 "note": "投影图层加两个四边形图层；期望值按 compositor/docs/08-mr-alpha.md §6 的图层定义和显示参数"
+                                         "由开发工具自己算；离区域边界 %d 个像素以内的抽样点不比" % M.LAYER_MARGIN},
+                 "output_mode": {"hz_switch": out_mode or None, "probe": (extra.get("mr_marks") or {}).get("output_mode_probe")},
                  "m3_acceptance": [
                      item("透明背景的 OpenXR 应用能同时显示相机画面和虚拟窗口（这条上屏路径：%s）" % path, ["chain"],
                           ["mr-carrier", "mr-camera", "mr-transparent", "mr-half", "mr-opaque"],
                           "同一帧的左右眼输出里，背景处是虚拟房间的相机画面，窗口处是图形，半透明处按公式混合"),
-                     item("相机断流后能恢复", ["camera-stall"], MR_DISTURBANCE_IDS, "相机目录里去掉一次曝光；模型报相机异常后由开发工具"
-                          "顶替 AP 驱动清异常、重新开屏"),
-                     item("刷新率切换后能恢复", ["hz-switch"], MR_DISTURBANCE_IDS, "只切模型的虚拟时钟（72 → 90 Hz）"),
+                     item("相机断流后能恢复", ["camera-stall"], MR_DISTURBANCE_IDS, "相机目录里去掉连着的三次曝光；模型报相机异常后"
+                          "由开发工具顶替 AP 驱动清异常、重新开屏"),
+                     item("刷新率切换后能恢复", ["hz-switch"], MR_DISTURBANCE_IDS,
+                          "切模型的虚拟时钟（72 → 90 Hz）；合成器一侧的输出模式：%s" % (
+                              "也换到了 90 Hz" if out_mode.get("switched") else "没有换（%s）" % (out_mode.get("why") or "这次没有记录"))),
                      item("服务重启后能恢复", ["compositor-restart", "svc-reset"], MR_DISTURBANCE_IDS,
                           "两种：合成器（运行时服务）重启，模型显示服务复位"),
                      item("反向用例在预期的检查点检出", ["alpha-inverted", "camera-stale", "no-recover"],
                           ["mr-transparent", "mr-camera", "mr-recovery"], "模型一侧的故障注入；不接合成器，重放正向运行留下的一帧"),
                      {"item": "两条上屏路径均通过", "cases": {}, "checkpoints": [], "status": "SEE_OTHER_RECORD",
                       "note": "一条证据记录只覆盖一条上屏路径（这一条是 %s）" % path}]}
+    ml = by.get("multi-layer")
+    if ml and ml.get("capture"):
+        mc = ml["capture"]
+        lim = M.limits_for("mrquads")
+        out["multi_layer"]["errors"] = {side: M.worst([(f.get("mr") or {}).get("regions") for f in mc[side]], lim)
+                                        for side in ("left", "right")}
+        out["multi_layer"]["carrier"] = M.worst([{r: f["mr_carrier"][r] for r in M.REGIONS} for f in mc["model"]
+                                                 if f.get("mr_carrier")], {r: M.Q_LSB + M.LAYER_EXTRA for r in M.REGIONS})
     if main is None or not main.get("capture"):
         return out
-    cap = main["capture"]
+    cap = (main or {}).get("capture") or {}
     kept = (cap.get("source") or {}).get("kept_frame")
     fr = next((f for f in cap["model"] if f.get("seq") == kept and f.get("mr")), None) or \
         next((f for f in cap["model"] if f.get("mr")), None)
@@ -1187,6 +1300,8 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
     if actual and isinstance(versions.get("model"), dict):
         at_record = versions["model"].get("qemu_image_id")
         versions["model"]["qemu_image_id"] = actual
+        if extra.get("replay_model_image_ids"):
+            versions["model"]["replay_image_ids"] = extra["replay_model_image_ids"]
         versions["model"]["qemu_image_id_source"] = "这次运行的容器（docker container inspect）"
         pin = extra.get("model_image_pin")
         if pin:
@@ -1224,6 +1339,7 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
                                                    "format", "dfs_gaze", "min_frames") if k in caps[0]["mode"]})
     dpu = (m.get("link") == "dpu") or extra.get("link") == "dpu" or (mode or {}).get("link") == "dpu"
     mrl = (m.get("link") == "mr") or extra.get("link") == "mr" or (mode or {}).get("link") == "mr"
+    mr_dpu = mrl and list(m.get("size") or []) == [8320, 2176]
     if replay_file is not None:
         inputs["digests"]["replay:" + replay_file.name] = C.sha256_file(replay_file)
         m["capture"] = "离线回放一份保存下来的采集结果（%s）" % replay_file.name
@@ -1251,10 +1367,11 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
                      "元数据行在首行、眼图顺时针转 90°、不镜像、分区居中（没有眼动数据）——都是假设，要等原厂样本或真机",
                      "元数据无效时模型用开机预设出图（假设）；压缩区的取样规则两侧都是自定的",
                      "虚拟链路上帧号画在像素里（链路帧左下角）；与原厂帧内编码不同"] if dpu else
-        ["MR 透视全部是实验格式：Alpha 载体（双倍宽链路帧 7104×3840，右半是 Alpha 图）、混合公式、相机标定和平面单应重投影、"
-         "屏端处理、断流判定，都是本项目的约定，没有原厂证据",
+        ["MR 透视全部是实验格式：Alpha 载体（双倍宽链路帧 %s，右半是 Alpha 图）、混合公式、相机标定和平面单应重投影、"
+         "屏端处理、断流判定，都是本项目的约定，没有原厂证据" % ("8320×2176，每眼 DFS 压缩" if mr_dpu else "7104×3840"),
          "相机画面来自模拟器渲染的虚拟房间；时序用虚拟时钟，吞吐和延迟单列",
-         "左眼在左半右眼在右半、没有旋转；帧号画在像素里"] if mrl else
+         "左眼在左半右眼在右半；眼图顺时针转 90°、DFS 编码和帧内元数据是实验格式（同 DPU 模式）；相机画面按面板自己的坐标重投影，"
+         "不跟着眼图转；帧号画在像素里（左下角）" if mr_dpu else "左眼在左半右眼在右半、没有旋转；帧号画在像素里"] if mrl else
         ["bypass 链路帧 3552×3840、左眼在左半右眼在右半、没有旋转——布局来自驱动现在的显示参数，要上机确认",
          "正向用例和反向用例按分眼假设 lr（左右各半，每眼 1776×3840）判定；same（两眼同图）另采一段单独记录",
          "虚拟链路上帧号、眼标记画在像素里；与原厂帧内编码不同"])
@@ -1275,6 +1392,17 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
     if mrl:
         disp["link"] = "mr"
         disp["mr"] = _mr_section(results, extra)
+        if mr_dpu and disp["mr"] is not None:        # DPU 的 MR 帧：只有正向用例；记下这一帧的帧内元数据和分区
+            fr = next((f for r in results if r["name"] == "chain" and r.get("capture") for f in r["capture"]["model"]
+                       if f.get("meta")), None)
+            meta = ((fr or {}).get("meta") or {}).get("L") or {}
+            disp["mr"]["dpu"] = {"link_size": [8320, 2176], "panel_size": [3552, 3840], "view_rot": "right",
+                                 "meta_valid": {e: ((fr or {}).get("meta") or {}).get(e, {}).get("valid") for e in "LR"},
+                                 "meta_values": meta.get("values"), "zones": meta.get("zones"),
+                                 "note": "只做了正向的同屏用例；扰动、反向用例、屏端处理、多图层都只在 Bypass 的 MR 帧上做"}
+            for a in disp["mr"]["m3_acceptance"]:
+                if a["status"] == "NOT_RUN":
+                    a["note"] += "（DPU 的 MR 帧上没有这一项，见 --link mr 的记录）"
     if live is not None and replay_file is None:
         kept = extra.get("kept") or []
         chain_cap = main.get("capture") if main else None
@@ -1322,9 +1450,14 @@ def cmd_displaytest(args) -> int:
         replay = C.load_json(replay_file)
         if replay is None:
             C.die("读不了采集结果：%s" % replay_file)
-        if ((replay.get("mode") or {}).get("link") or "bypass") != link:
-            C.die("这份采集结果的链路模式是 %s：要加 --link %s" % ((replay.get("mode") or {}).get("link"),
-                                                       (replay.get("mode") or {}).get("link")), 2)
+        mode = replay.get("mode") or {}
+        actual = mode.get("link") or "bypass"
+        if actual == "mr" and mode.get("size") == [8320, 2176]:
+            actual = "mr-dpu"
+        if actual != link:
+            C.die("这份采集结果的链路模式是 %s：要加 --link %s" % (actual, actual), 2)
+        if link in ("mr", "mr-dpu") and (replay.get("mr") or {}).get("case") != names[0]:
+            C.die("这份 MR 采集结果不属于用例 %s" % names[0], 2)
     gaze = getattr(args, "gaze", None)
     if gaze is not None:
         # 分区不居中的变体只跑不改元数据的用例：注入用例的几种改法是照居中的分区写的
@@ -1424,6 +1557,19 @@ def cmd_displaytest(args) -> int:
             print("  耗时 %s（%s）：每帧中位数 %.1f 秒（%.1f–%.1f），宿主负载 %.1f" % (
                 t["segment"], t["mode"], t["seconds_per_frame"]["median"], t["seconds_per_frame"]["min"],
                 t["seconds_per_frame"]["max"], t["host_loadavg_1min"]))
+        ml = mrs.get("multi_layer") or {}
+        for side, name in (("left", "左眼"), ("right", "右眼")):
+            for c in M.REGIONS:
+                e = ((ml.get("errors") or {}).get(side) or {}).get(c)
+                if e:
+                    print("  多图层 %s %s：最大偏差 %d，超过上限 %d 个（%d 帧，每帧 %d 个抽样点；上限 %d）"
+                          % (name, M.REGION_TITLES[c], e["max_abs"], e["bad"], e["frames"], e["samples"], e["limit"]))
+        om = (mrs.get("output_mode") or {})
+        if om.get("hz_switch"):
+            print("  刷新率切换时合成器的输出模式：%s" % ("换到了 90 Hz" if om["hz_switch"].get("switched")
+                                                 else "没有换（%s）" % om["hz_switch"].get("why")))
+        if om.get("probe"):
+            print("  自定义 90 Hz 模式的试探（不参与判定）：%s" % {k: om["probe"].get(k) for k in ("accepted", "frames_after", "problem", "why")})
         for a in mrs.get("m3_acceptance") or []:
             print("  M3 验收项「%s」→ %s：%s" % (a["item"], "、".join(a["checkpoints"]) or "—", a["status"]))
     if n["pending"] or n["skip"]:
@@ -1436,6 +1582,8 @@ def cmd_displaytest(args) -> int:
 
 def cmd_sample(args) -> int:
     link = getattr(args, "link", None) or "bypass"
+    if link == "mr-dpu":
+        C.die("--link mr-dpu 只有现场 chain 和它的 --replay，没有合成样例", 2)
     try:
         cap = synthetic_dpu_capture(args.fault) if link == "dpu" else synthetic_mr_capture(args.fault) if link == "mr" \
             else synthetic_capture(args.fault)
@@ -1456,8 +1604,8 @@ def register(sub) -> None:
     p.add_argument("--list", action="store_true", help="列出用例")
     p.add_argument("--case", action="append", metavar="用例", help="只跑指定用例（可多次）")
     p.add_argument("--link", choices=list(LINKS), default="bypass",
-                   help="链路模式：bypass（默认，3552×3840）、dpu（4160×2176，DFS 实验格式；用例是 %s）或 mr（MR 透视，"
-                        "7104×3840 的双倍宽链路帧，实验格式；用例是 %s）"
+                   help="链路模式：bypass（默认，3552×3840）、dpu（4160×2176，DFS 实验格式；用例是 %s）、mr（MR 透视，"
+                        "7104×3840 的双倍宽链路帧，实验格式；用例是 %s）或 mr-dpu（DPU 的 MR 帧 8320×2176，只有 chain）"
                         % (" ".join(c[0] for c in DPU_CASES), " ".join(c[0] for c in MR_CASES)))
     p.add_argument("--gaze", metavar="GX,GY",
                    help="（只用于 --link dpu）编码器的固定注视点，各在 -1..1：分区不居中的变体，这时帧内元数据里的分区"

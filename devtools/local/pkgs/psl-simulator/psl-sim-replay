@@ -1,0 +1,162 @@
+#!/bin/bash
+# psl-sim-replay：在虚拟设备的客体里回放一段录制、运行房间应用（simulator/docs/devtools-handoff.md 第 2 节）。
+#
+#   sudo psl-sim-replay [选项] <录制目录> <运行目录>
+#
+# 录制目录：psl-sim record 生成的那种（manifest.json、room.json、replay.bin、各条流），psl 用户要能读。
+# 运行目录：不存在或是空目录；房间应用把 6 条观察 / 事件流、run.json、shots/ 写在里面，驱动的两条流也在里面。
+#
+# 做的事（每一步失败都恢复原状）：
+#   1. 后端是 copro-sim 时：把 COPRO_SIM_REPLAY=<录制>/replay.bin 写进 /run/psl-simulator/copro-sim.env，
+#      重启 psl-copro-sim.service（一个后端进程只放它启动时加载的那一段）。
+#      后端是设备（QEMU 里的 Vivian 模型，录制由 QEMU 的 sim-replay= 给）时没有这一步。
+#   2. 把帧时钟的环境写进 /run/psl-simulator/monado.env（PICO_SWAN_SIM_CLOCK=frame、PICO_SWAN_IMU=1、
+#      PICO_SWAN_SIM_LOG_DIR=<运行目录>），停掉 monado.service：房间应用连上 monado.socket 时按新环境启动。
+#   3. 以 psl 用户运行 psl-room-app；应用自己推进帧时钟，录制放完自己退出。
+#   4. 停掉 monado.service（驱动的两条流这时才写完），psl-sim seal 给运行目录补上清单。
+#   5. 删掉两个环境文件；copro-sim 后端再重启一次 psl-copro-sim.service，回到固定轨迹。
+#
+# 选项：
+#   --render             带渲染（null 合成器上也能跑）；--eye-size WxH、--shot-every N、--shot-frames A,B,.. 要它
+#   --no-clock           不给 Monado 开帧时钟（反向用例：应用应当报“连不上帧时钟”并以 1 退出）
+#   --backend 名字       copro-sim | device；默认按 /etc/psl/emulator 判断
+#   --timeout 秒         房间应用的上限（默认 3600；到时 SIGTERM，10 秒后 SIGKILL，退出码 124）
+#   --no-seal            不运行 psl-sim seal
+# 退出码：0 = 应用正常结束并已 seal；应用的退出码（1 = 应用报错，124 = 超时）；2 = 用法；
+#         3 = 环境不对（单元没起来、目录不可用）；4 = seal 失败。
+# 标准输出：应用的输出原样，另有以 "psl-sim-replay: " 开头的行；Monado 这次运行的日志留在 <运行目录>.monado.log。
+set -u
+ME=psl-sim-replay
+ENVD=/run/psl-simulator
+RUN_USER=${PSL_SIM_USER:-psl}
+say() { echo "$ME: $*"; }
+die() { echo "$ME: $*" >&2; exit "${2:-3}"; }
+usage() { sed -n '2,/^set -u$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
+
+RENDER=0; EYE=; SHOT_EVERY=; SHOT_FRAMES=; CLOCK=frame; BACKEND=; TIMEOUT=3600; SEAL=1
+POS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --render) RENDER=1 ;;
+    --eye-size) [ $# -ge 2 ] || die "--eye-size 要一个值" 2; EYE=$2; shift ;;
+    --shot-every) [ $# -ge 2 ] || die "--shot-every 要一个值" 2; SHOT_EVERY=$2; shift ;;
+    --shot-frames) [ $# -ge 2 ] || die "--shot-frames 要一个值" 2; SHOT_FRAMES=$2; shift ;;
+    --no-clock) CLOCK= ;;
+    --backend) [ $# -ge 2 ] || die "--backend 要一个值" 2; BACKEND=$2; shift ;;
+    --timeout) [ $# -ge 2 ] || die "--timeout 要一个值" 2; TIMEOUT=$2; shift ;;
+    --no-seal) SEAL=0 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) die "不认识的选项 $1（--help 看用法）" 2 ;;
+    *) POS+=("$1") ;;
+  esac
+  shift
+done
+[ ${#POS[@]} -eq 2 ] || { usage >&2; exit 2; }
+REC=$(realpath -m -- "${POS[0]}"); RUN=$(realpath -m -- "${POS[1]}")
+[ "$(id -u)" = 0 ] || die "要以 root 运行（sudo $ME …）：要重启系统单元" 2
+case "$TIMEOUT" in ''|*[!0-9]*) die "--timeout 要整数秒" 2 ;; esac
+if [ "$RENDER" = 0 ] && [ -n "$EYE$SHOT_EVERY$SHOT_FRAMES" ]; then die "--eye-size、--shot-every、--shot-frames 要和 --render 一起用" 2; fi
+
+if [ -z "$BACKEND" ]; then
+  case "$(cat /etc/psl/emulator 2>/dev/null)" in
+    vivian*) BACKEND=device ;;
+    *) BACKEND=copro-sim ;;
+  esac
+fi
+case "$BACKEND" in copro-sim|device) ;; *) die "--backend 只能是 copro-sim 或 device" 2 ;; esac
+
+uid=$(id -u "$RUN_USER" 2>/dev/null) || die "没有用户 $RUN_USER"
+gid=$(id -g "$RUN_USER")
+home=$(getent passwd "$RUN_USER" | cut -d: -f6)
+RT=/run/user/$uid
+[ -d "$RT" ] || die "$RT 不存在：$RUN_USER 的用户管理器没有运行（要 linger）"
+as_user() {
+  setpriv --reuid="$uid" --regid="$gid" --init-groups \
+    env HOME="$home" USER="$RUN_USER" LOGNAME="$RUN_USER" XDG_RUNTIME_DIR="$RT" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$RT/bus" "$@"
+}
+uctl() { as_user systemctl --user "$@"; }
+monado_stopped() { [ "$(uctl is-active monado.service 2>/dev/null)" != active ]; }
+stop_monado() {
+  local i=0
+  uctl stop monado.service >/dev/null 2>&1
+  while ! monado_stopped; do
+    i=$((i + 1)); [ "$i" -ge 300 ] && return 1
+    sleep 1
+  done
+}
+
+for f in manifest.json room.json replay.bin; do
+  [ -f "$REC/$f" ] || die "录制目录 $REC 里没有 $f"
+  as_user test -r "$REC/$f" || die "$RUN_USER 读不了 $REC/$f"
+done
+if [ -e "$RUN" ] && [ -n "$(ls -A "$RUN" 2>/dev/null)" ]; then die "运行目录 $RUN 不是空的"; fi
+mkdir -p "$RUN" || die "建不了运行目录 $RUN"
+chown "$uid:$gid" "$RUN"
+as_user test -w "$RUN" || die "$RUN_USER 写不了 ${RUN}（上级目录的权限？）"
+[ "$BACKEND" = device ] || [ -n "$(systemctl cat psl-copro-sim.service 2>/dev/null)" ] || die "没有 psl-copro-sim.service（psl-copro-sim 包）"
+command -v psl-room-app >/dev/null || die "没有 psl-room-app"
+
+mkdir -p "$ENVD"; chmod 755 "$ENVD"
+restored=0
+restore() {
+  [ "$restored" = 0 ] || return 0
+  restored=1
+  rm -f "$ENVD/monado.env"
+  stop_monado || say "警告：monado.service 没有停下来"
+  if [ "$BACKEND" = copro-sim ]; then
+    rm -f "$ENVD/copro-sim.env"
+    # 回到固定轨迹；单元本来就没在运行（别的后端、被停用）时不去启动它
+    systemctl try-restart psl-copro-sim.service >/dev/null 2>&1 || say "警告：psl-copro-sim.service 没有重新起来"
+  fi
+}
+trap restore EXIT
+trap 'exit 130' INT TERM
+
+# drop-in 是包里的文件：刚装完包、还没有 daemon-reload 的时候让两个管理器都重新读一遍
+systemctl daemon-reload
+uctl daemon-reload
+
+if [ "$BACKEND" = copro-sim ]; then
+  printf 'COPRO_SIM_REPLAY=%s\n' "$REC/replay.bin" > "$ENVD/copro-sim.env"
+  systemctl restart psl-copro-sim.service || die "psl-copro-sim.service 带着录制起不来：$(systemctl status psl-copro-sim.service 2>&1 | tail -n 5 | tr '\n' ' ')"
+  [ "$(systemctl is-active psl-copro-sim.service)" = active ] || die "psl-copro-sim.service 没有在运行（这个虚拟设备的后端不是 copro-sim？）"
+  say "copro-sim 已加载 $REC/replay.bin"
+fi
+
+{
+  [ -z "$CLOCK" ] || echo "PICO_SWAN_SIM_CLOCK=$CLOCK"
+  echo "PICO_SWAN_IMU=1"
+  echo "PICO_SWAN_SIM_LOG_DIR=$RUN"
+  # 设备后端的环境文件不带合成器的选择（有图形会话时由 psl-compositor 的 psl-xr-env 定）。既没有图形会话的包、
+  # 也没有显示设备时用 null 合成器，否则 Monado 起不来；copro-sim 后端的环境文件本来就写了这一项
+  if [ "$BACKEND" = device ] && [ ! -e /usr/lib/psl-compositor/psl-xr-env ] && ! compgen -G '/sys/class/drm/card[0-9]*' >/dev/null; then
+    echo "XRT_COMPOSITOR_NULL=1"
+  fi
+} > "$ENVD/monado.env"
+stop_monado || die "monado.service 停不下来"
+since=$(date '+%Y-%m-%d %H:%M:%S')
+
+args=(--room "$REC/room.json" --out "$RUN")
+if [ "$RENDER" = 1 ]; then
+  args+=(--render)
+  [ -z "$EYE" ] || args+=(--eye-size "$EYE")
+  [ -z "$SHOT_EVERY" ] || args+=(--shot-every "$SHOT_EVERY")
+  [ -z "$SHOT_FRAMES" ] || args+=(--shot-frames "$SHOT_FRAMES")
+fi
+say "backend=$BACKEND clock=${CLOCK:-off} render=$RENDER"
+as_user timeout -k 10 "$TIMEOUT" psl-room-app "${args[@]}"
+rc=$?
+say "app rc=$rc"
+
+# 驱动的两条流在 Monado 停掉之后才写完
+stop_monado || say "警告：monado.service 没有停下来"
+journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" > "$RUN.monado.log" 2>&1
+restore
+
+[ "$rc" = 0 ] || exit "$rc"
+if [ "$SEAL" = 1 ]; then
+  seal_backend=$BACKEND; [ "$BACKEND" = device ] && seal_backend=vivian-qemu
+  as_user psl-sim seal "$RUN" "$REC" --backend "$seal_backend" || exit 4
+fi
+exit 0

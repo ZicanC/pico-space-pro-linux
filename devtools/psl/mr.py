@@ -1,5 +1,5 @@
 """MR 透视（里程碑 M3，实验格式）：开发工具自己的那一份——测试图案的定义、相机帧的选取和重投影、混合公式、
-虚拟时钟和断流的预期、屏端 Gamma 表。psl displaytest --link mr 用它算**期望值**。
+虚拟时钟和断流的预期、五级屏端处理表。psl displaytest --link mr 用它算**期望值**。
 
 这里不引用合成器、模拟器和 Stage B 的代码，只照文档的文字再写一遍：
 
@@ -14,9 +14,10 @@
             mr-camgen.py 的做法定的，所以取样位置这一层只独立于模型的 C 代码，不独立于 Stage B 的约定。
   时钟      b18-mr-model.md §4：第一帧（或显示服务复位后的第一帧）在 (帧号 − 1) × 间隔；连续编号的帧每帧加
             (帧号差) × 间隔；刷新率切换后的下一帧、帧号重启后的那一帧都只加一个间隔。72 Hz 13888889 ns，90 Hz 11111111 ns。
-  断流      同上：一只眼连续 N 个显示帧没有新的相机帧（没有可用记录，或选到的还是上一条）算断流，新帧到来解除。断流期间
-            “保持最后一帧相机画面”：判定断流的那一帧仍按当时的显示位姿重投影，之后各帧保持的是那一帧的相机画面
-            （不再跟着位姿变）。后半句文档没有写到这么细，是对着模型的输出定下来的，写在这里并报给 Stage B。
+  断流      同上（2026-12-12 语义写明之后的版本）：门限的单位是相机自己的曝光周期（一台相机相邻两次曝光的最小间隔）。
+            一只眼这一帧没有新的相机帧，而且显示时刻 − 它手里那张相机帧的曝光时刻 ≥ N 个周期，算断流；新帧到来解除。
+            断流期间保持的是最后一个相机帧的内容，照常按当前显示位姿重投影（b18-mr-plan.md“状态和恢复”）——所以
+            期望值的算法和平时完全一样，只是相机帧不再更新。
 
 容差（跑之前写定，见 DESIGN.md §7.4，不随结果调整）：
   * 取样位置：相机像素允许差 1（CAM_NEIGHBOUR）——两份实现在取整边界上可能落到相邻的像素。
@@ -44,6 +45,20 @@ OFFSET = 4
 REGIONS = ("transparent", "half", "opaque")
 REGION_TITLES = {"transparent": "全透明（相机画面）", "half": "半透明（按公式混合）", "opaque": "全不透明（图形）"}
 LIMITS = {"transparent": Q_LSB, "half": HALF_LIMIT, "opaque": Q_LSB}
+# 多图层（--pattern mrquads）：图层先在一张 8 位的中间图像上合并，每个通道比单图层多一次量化，上限各加 2
+LAYER_EXTRA = 2
+LAYER_MARGIN = 4          # 离任何区域边界这么多个面板像素以内的抽样点不比（四边形的边不在像素上，纹理是双线性放大的）
+PATTERNS = ("mr", "mrquads")
+
+
+def matches_mode(mode, w: int, h: int, hz: int) -> bool:
+    """Sway 的刷新率单位是 mHz。"""
+    return bool(mode and len(mode) == 3 and list(mode[:2]) == [w, h] and mode[2] is not None
+                and abs(mode[2] - hz * 1000) <= 500)
+
+
+def limits_for(name: str) -> Dict[str, int]:
+    return {r: v + LAYER_EXTRA for r, v in LIMITS.items()} if name == "mrquads" else dict(LIMITS)
 
 
 class MrError(ValueError):
@@ -84,6 +99,98 @@ def pattern(w: int, h: int, eye: int, x: int, y: int) -> Tuple[int, int, int, in
     return (0, 0, 0, 0)
 
 
+# ---- 多图层：--pattern mrquads = 上面的投影图层 + 两个四边形图层（compositor/docs/08-mr-alpha.md §6）
+# 显示参数（compositor/docs/05-hmd-output.md）：每眼视锥 ±47.5° × ±43°，瞳距 63 mm，每眼向外倾 5°
+FOV_H_DEG, FOV_V_DEG, IPD_M, CANT_DEG = 47.5, 43.0, 0.063, 5.0
+# (中心 x, y, z；宽, 高)，米，头显系，正对观察者；纹理 256×256，Alpha 不预乘
+QUADS = (((-0.25, 0.20, -1.0), (0.6, 0.5)), ((0.10, 0.0, -0.8), (0.6, 0.6)))
+
+
+def quad_texel(index: int, u: float, v: float) -> Tuple[int, int, int, int]:
+    """四边形 index 的纹理在 (u, v)（0..1，v 向下）处的 (R, G, B, Alpha)。"""
+    x, y = u * 256, v * 256
+    if index == 0:                                  # 左上四分之一白，其余品红，都不透明
+        return (255, 255, 255, 255) if x < 128 and y < 128 else (255, 0, 255, 255)
+    if y < 64:                                      # 最上面四分之一全透明
+        return (0, 0, 0, 0)
+    return (255, 255, 255, 128) if x < 128 else (0, 0, 255, 255)      # 左半白 Alpha 128，右半蓝不透明
+
+
+def layer_stack(w: int, h: int, eye: int, x: float, y: float) -> Tuple:
+    """眼图像素 (x, y) 上从下到上的图层：(投影图层的 RGBA, 四边形 0 的 RGBA 或 None, 四边形 1 的 RGBA 或 None)。"""
+    th, tv = math.tan(math.radians(FOV_H_DEG)), math.tan(math.radians(FOV_V_DEG))
+    tx, ty = -th + 2 * th * (x + 0.5) / w, tv - 2 * tv * (y + 0.5) / h
+    cant = math.radians(CANT_DEG if eye == 0 else -CANT_DEG)          # 左眼绕 +Y 转 +5°（朝外）
+    dx, dy, dz = tx * math.cos(cant) - math.sin(cant), ty, -tx * math.sin(cant) - math.cos(cant)
+    ox = -IPD_M / 2 if eye == 0 else IPD_M / 2
+    out = [pattern(w, h, eye, int(x), int(y))]
+    for i, ((cx, cy, cz), (sw, sh)) in enumerate(QUADS):
+        t = cz / dz
+        u, v = (ox + dx * t - cx) / sw + 0.5, 0.5 - (dy * t - cy) / sh
+        out.append(quad_texel(i, u, v) if t > 0 and 0 <= u < 1 and 0 <= v < 1 else None)
+    return tuple(out)
+
+
+def _srgb_dec(v: float) -> float:
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def _srgb_enc(v: float) -> float:
+    return v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+
+
+def composite(stack: Sequence) -> Tuple[Tuple[int, int, int], int]:
+    """图层按顺序在线性光里合并（后面的盖在前面的上面，Alpha = 源 + 目标 × (1 − 源)），再按载体的规则取值：
+    (合成色的编码值 × 合成的 Alpha, 合成的 Alpha)，都是 8 位。"""
+    P, A = [0.0, 0.0, 0.0], 0.0
+    for layer in stack:
+        if layer is None:
+            continue
+        a = layer[3] / 255.0
+        P = [_srgb_dec(c / 255.0) * a + p * (1 - a) for c, p in zip(layer[:3], P)]
+        A = a + A * (1 - a)
+    if A <= 0:
+        return (0, 0, 0), 0
+    return tuple(int(round(255 * _srgb_enc(min(1.0, p / A)) * A)) for p in P), int(round(255 * A))
+
+
+def link_value(name: str, w: int, h: int, eye: int, x: int, y: int) -> Optional[Tuple[Tuple[int, int, int], int]]:
+    """图案 name 在眼图像素 (x, y) 处，链路帧上应有的值：(左半的 RGB, 右半的 Alpha)。None = 这个点不比
+    （多图层：离区域边界不到 LAYER_MARGIN 个像素）。"""
+    if name == "mr":
+        rgba = pattern(w, h, eye, x, y)
+        return premultiplied(rgba), rgba[3]
+    if name != "mrquads":
+        raise MrError("没有这个 MR 测试图案：%r" % name)
+    st = layer_stack(w, h, eye, x, y)
+    m = LAYER_MARGIN
+    if any(layer_stack(w, h, eye, min(max(x + ox, 0), w - 1), min(max(y + oy, 0), h - 1)) != st
+           for ox in (-m, m) for oy in (-m, m)):
+        return None
+    return composite(st)
+
+
+_QUAD_PROBE: Dict[Tuple[int, int, int], Tuple[int, int]] = {}
+
+
+def quad_probe(w: int, h: int, eye: int) -> Tuple[int, int]:
+    """眼图里一个确定落在四边形 1 的蓝色区里的点（四周 ±32 个像素也都是）：用来认出“这一帧是多图层的图案”。"""
+    key = (w, h, eye)
+    if key not in _QUAD_PROBE:
+        blue = (0, 0, 255, 255)
+        for y in range(h // 2, h, 32):
+            for x in range(w // 2, w, 32):
+                if all(layer_stack(w, h, eye, x + ox, y + oy)[2] == blue for ox in (-32, 0, 32) for oy in (-32, 0, 32)
+                       if 0 <= x + ox < w and 0 <= y + oy < h):
+                    _QUAD_PROBE[key] = (x, y)
+                    break
+            if key in _QUAD_PROBE:
+                break
+        else:
+            raise MrError("%dx%d 的眼图里找不到四边形 1 的蓝色区" % (w, h))
+    return _QUAD_PROBE[key]
+
+
 def region_of(alpha: int) -> str:
     return "transparent" if alpha == 0 else ("opaque" if alpha == 255 else "half")
 
@@ -98,23 +205,44 @@ def blend(g: int, a: int, c: int) -> int:
     return min(255, g + ((255 - a) * c + 127) // 255)
 
 
-def link_content(px: bytes, w: int, h: int, eye_w: int) -> Optional[str]:
+def link_content(px: bytes, w: int, h: int, eye_w: int, dpu: bool = False, name: str = "mr") -> Optional[str]:
     """双倍宽链路帧左半里两只眼各是什么画面：看虚拟窗口里的颜色（左眼青、右眼黄）。"LR" = 正常，"RL" = 对调了，
-    None = 不是这张图案（例如还没有应用在画的清屏帧）。"""
+    None = 不是这张图案（例如还没有应用在画的清屏帧）。dpu：每眼是 DFS 压缩过、转了 90° 的图，看每眼正中的一小块
+    （面板中心在窗口里）。"""
     half = w // 2
     out = ""
     for i in range(half // eye_w):
+        if dpu:
+            n = {"L": 0, "R": 0}
+            for dy in (-40, 0, 40):
+                for dx in (-40, 0, 40):
+                    x, y = i * eye_w + eye_w // 2 + dx, h // 2 + dy
+                    r, g, b = px[(y * w + x) * 3:(y * w + x) * 3 + 3]
+                    if r < 40 and g > 215 and b > 215:
+                        n["L"] += 1
+                    elif r > 215 and g > 215 and b < 40:
+                        n["R"] += 1
+            if max(n.values()) < 7:
+                return None
+            out += "L" if n["L"] >= 7 else "R"
+            continue
         X0, X1 = _snap(eye_w * 2 // 16), _snap(eye_w * 10 // 16)
         Y0, Y1 = _snap(h * 3 // 16), _snap(h * 9 // 16)
         n = {"L": 0, "R": 0}
+        # 多图层：两个四边形盖住了窗口的中间和右边，看窗口最左边那一条（两只眼里都没有被盖住）
         for fy in (0.55, 0.7, 0.85):
-            for fx in (0.2, 0.5, 0.8):
+            for fx in ((0.02, 0.05, 0.08) if name == "mrquads" else (0.2, 0.5, 0.8)):
                 x, y = i * eye_w + int(X0 + (X1 - X0) * fx), int(Y0 + (Y1 - Y0) * fy)
                 r, g, b = px[(y * w + x) * 3:(y * w + x) * 3 + 3]
                 if r < 40 and g > 215 and b > 215:
                     n["L"] += 1
                 elif r > 215 and g > 215 and b < 40:
                     n["R"] += 1
+        if name == "mrquads":                         # 还要看得到四边形 1 的蓝色：只有投影图层的画面不算
+            qx, qy = quad_probe(eye_w, h, i)
+            r, g, b = px[(qy * w + i * eye_w + qx) * 3:(qy * w + i * eye_w + qx) * 3 + 3]
+            if not (r < 40 and g < 40 and b > 215):
+                return None
         if n["L"] >= 7:
             out += "L"
         elif n["R"] >= 7:
@@ -204,6 +332,12 @@ class Camera:
             best = r
         return best
 
+    def period(self, cid: int) -> int:
+        """这台相机的曝光周期：相邻两次曝光的最小间隔（丢帧只会让间隔变大）；不到两条记录 → 0。"""
+        ts = [r["sim_time_ns"] for r in self.records.get(cid, [])]
+        gaps = [b - a for a, b in zip(ts, ts[1:]) if b > a]
+        return min(gaps) if gaps else 0
+
     def head_at(self, t: int) -> Dict:
         """t 时刻或之前最新的头部样本（不插值）；之前一条都没有 → 原点。"""
         out = {"sim_time_ns": None, "p": [0.0, 0.0, 0.0], "q": [0.0, 0.0, 0.0, 1.0]}
@@ -280,6 +414,7 @@ def derive_camera_dir(src: Path, dst: Path, t0_ns: int, drop_ns: Sequence[int], 
     (dst / "camera.jsonl").write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in kept))
     (dst / "head.jsonl").write_text("".join(json.dumps(s, separators=(",", ":")) + "\n" for s in heads))
     info = {"source": str(src.name), "source_calib_sha256": hashlib.sha256((src / "calib.json").read_bytes()).hexdigest(),
+            "source_head_jsonl_sha256": hashlib.sha256((src / "head.jsonl").read_bytes()).hexdigest(),
             "source_camera_jsonl_sha256": hashlib.sha256((src / "camera.jsonl").read_bytes()).hexdigest(),
             "images_sha256": digest.hexdigest(), "t0_ns": t0_ns, "span_ns": span_ns, "dropped_exposures_ns": sorted(set(drop_ns)),
             "dropped_cam_frames": [r["cam_frame"] for r in dropped], "records": len(kept), "head": len(heads),
@@ -289,12 +424,13 @@ def derive_camera_dir(src: Path, dst: Path, t0_ns: int, drop_ns: Sequence[int], 
 
 
 # ---------------------------------------------------------------- 时钟、选帧和断流的预期
-def timeline(events: Sequence[Dict], cam: Camera, hz: int = 72, stall: int = 5) -> List[Dict]:
+def timeline(events: Sequence[Dict], cam: Camera, hz: int = 72, stall: int = 3) -> List[Dict]:
     """按模型收到帧和 hook 的先后（events：{"kind": "frame", "seq", "frame_no"} | {"kind": "hz", "hz"} |
-    {"kind": "svc-reset"}）推出每个显示帧的预期：显示时刻、每只眼该用的相机帧、连续没有新帧的帧数、是否断流。"""
+    {"kind": "svc-reset"}）推出每个显示帧的预期：显示时刻、每只眼该用的相机帧、是否断流。stall = 门限（曝光周期数，
+    0 = 永不断流）。"""
     out: List[Dict] = []
     t, last, rebase = -1, -1, False
-    fresh = lambda: {e: {"cam_frame": None, "no_new": 0, "stalled": False, "hold_t": None} for e in "LR"}     # noqa: E731
+    fresh = lambda: {e: {"cam_frame": None, "cur_t": None, "no_new": 0, "stalled": False} for e in "LR"}     # noqa: E731
     state = fresh()
     for ev in events:
         if ev["kind"] == "hz":
@@ -322,25 +458,86 @@ def timeline(events: Sequence[Dict], cam: Camera, hz: int = 72, stall: int = 5) 
             recovered = False
             if new:
                 recovered = st["stalled"]
-                st.update(cam_frame=rec["cam_frame"], no_new=0, stalled=False, hold_t=None)
+                st.update(cam_frame=rec["cam_frame"], cur_t=rec["sim_time_ns"], no_new=0, stalled=False)
             else:
                 st["no_new"] += 1
-                if stall > 0 and st["no_new"] >= stall and not st["stalled"]:
-                    st.update(stalled=True, hold_t=t)       # 判定断流的这一帧还按当前位姿重投影；之后保持的是这一帧的相机画面
+                period = cam.period(cid)
+                if stall <= 0:
+                    pass
+                elif period and st["cur_t"] is not None:
+                    if t - st["cur_t"] >= stall * period:
+                        st["stalled"] = True
+                elif st["no_new"] >= stall:       # 算不出周期（只有一条记录），或者手里还没有相机帧：退回数显示帧
+                    st["stalled"] = True
             frame["eyes"][e] = {"camera": cid, "cam_frame": rec["cam_frame"] if rec else None,
                                 "expose": rec["sim_time_ns"] if rec else None, "image": rec["image"] if rec else None,
                                 "new": new, "no_new": st["no_new"], "stalled": st["stalled"], "recovered": recovered,
-                                "hold_t": st["hold_t"],
                                 "head_time": cam.head_at(t)["sim_time_ns"]}
         out.append(frame)
     return out
 
 
 # ---------------------------------------------------------------- 屏端处理：Gamma
+SCREEN_STAGES = ("chroma", "uniformity", "gamma", "tonemap", "lut3d")
+_NOTE = "由公式生成的测试表（psl displaytest），不是原厂或个体标定数据"
+
+
+def screen_table(stage: str) -> Dict:
+    """每一级一张能手算的非直通表（b18-mr-model.md §3 的测试表，按那里写的公式再生成一遍）。"""
+    if stage == "chroma":            # 红通道以面板中心放大 2 倍，绿蓝不动
+        return {"kind": "chroma", "note": _NOTE, "scale": [2.0, 1.0, 1.0], "centre": [0.5, 0.5]}
+    if stage == "uniformity":        # 2×2 网格：左上不变、右上减半、左下加倍（会夹到 255）、右下不变
+        return {"kind": "uniformity", "note": _NOTE, "cols": 2, "rows": 2, "gain_q8": [256, 128, 512, 256]}
+    if stage == "gamma":             # 红 255 − v，绿 v，蓝 v / 2
+        return {"kind": "gamma", "note": _NOTE, "size": 256,
+                "table": [[255 - v for v in range(256)], list(range(256)), [v // 2 for v in range(256)]]}
+    if stage == "tonemap":           # 亮度减半：curve[y] = y / 2
+        return {"kind": "tonemap", "note": _NOTE, "size": 256, "table": [v // 2 for v in range(256)]}
+    if stage == "lut3d":             # (r, g, b) → (b, g, r)，16³，r 变化最快；步长正好 17，插值对每个输入都精确
+        n = 16
+        return {"kind": "lut3d", "note": _NOTE, "size": n,
+                "table": [[b * 17, g * 17, r * 17] for b in range(n) for g in range(n) for r in range(n)]}
+    raise MrError("没有屏端处理这一级：%r" % stage)
+
+
 def gamma_table() -> Dict:
-    """一张能手算的非直通 Gamma 表（b18-mr-model.md §3 的测试表）：红 255 − v，绿 v，蓝 v / 2。由公式生成，不是标定数据。"""
-    return {"kind": "gamma", "note": "由公式生成的测试表（psl displaytest），不是原厂或个体标定数据", "size": 256,
-            "table": [[255 - v for v in range(256)], list(range(256)), [v // 2 for v in range(256)]]}
+    return screen_table("gamma")
+
+
+def _clamp(v: int) -> int:
+    return 0 if v < 0 else 255 if v > 255 else v
+
+
+def screen_point(stage: str, tab: Dict, rgb: Sequence[int], x: int, y: int, w: int, h: int) -> List[int]:
+    """逐点的四级（uniformity / gamma / tonemap / lut3d）在面板像素 (x, y) 上的结果。chroma 是几何级，不在这里。"""
+    r, g, b = rgb
+    if stage == "uniformity":
+        gain = tab["gain_q8"][min(y * tab["rows"] // h, tab["rows"] - 1) * tab["cols"] + min(x * tab["cols"] // w, tab["cols"] - 1)]
+        return [_clamp((v * gain + 128) // 256) for v in rgb]
+    if stage == "gamma":
+        return [tab["table"][i][rgb[i]] for i in range(3)]
+    if stage == "tonemap":
+        yv = min(255, (77 * r + 150 * g + 29 * b) // 256)
+        t = tab["table"][yv]
+        return [t, t, t] if yv == 0 else [_clamp((v * t + yv // 2) // yv) for v in rgb]
+    if stage == "lut3d":
+        n = tab["size"]
+        idx, frac = [], []
+        for v in rgb:                             # 位置 v × (n − 1) / 255：整数部分和 255 分之几
+            idx.append(min(v * (n - 1) // 255, n - 2))
+            frac.append(v * (n - 1) - idx[-1] * 255)
+        out = [0, 0, 0]
+        for db in (0, 1):
+            for dg in (0, 1):
+                for dr in (0, 1):
+                    wgt = ((frac[0] if dr else 255 - frac[0]) * (frac[1] if dg else 255 - frac[1])
+                           * (frac[2] if db else 255 - frac[2]))
+                    ent = tab["table"][(idx[0] + dr) + (idx[1] + dg) * n + (idx[2] + db) * n * n]
+                    for i in range(3):
+                        out[i] += wgt * ent[i]
+        den = 255 ** 3
+        return [_clamp((v + den // 2) // den) for v in out]
+    raise MrError("不是逐点的屏端处理：%r" % stage)
 
 
 # ---------------------------------------------------------------- 比较
@@ -348,20 +545,67 @@ def _stats() -> Dict:
     return {"samples": 0, "bad": 0, "max_abs": 0, "neighbour": 0, "first_bad": None}
 
 
-def check_carrier(px: bytes, w: int, h: int, eye_w: int) -> Dict:
+def check_carrier(px: bytes, w: int, h: int, eye_w: int, name: str = "mr") -> Dict:
     """链路帧（双倍宽）对图案定义：左半是乘过 Alpha 的颜色，右半三个通道都是 Alpha。按三类区域统计；
     另查帧号标记带的位置右半是 255。返回 {区域: {samples, bad, max_abs, first_bad}, "band_alpha_bad": n}。"""
     if w % 2 or (w // 2) % eye_w:
         raise MrError("链路帧宽 %d 不是双倍宽的 %d 的整数倍" % (w, eye_w))
     half = w // 2
     out = {r: _stats() for r in REGIONS}
+    limit = Q_LSB + (LAYER_EXTRA if name == "mrquads" else 0)
     for eye in range(half // eye_w):
         for y in range(OFFSET, h, STEP):
             row = y * w * 3
             for x in range(OFFSET, eye_w, STEP):
                 if eye == 0 and y < 8 and x < 512:          # 帧号标记带
                     continue
-                rgba = pattern(eye_w, h, eye, x, y)
+                val = link_value(name, eye_w, h, eye, x, y)
+                if val is None:
+                    continue
+                want, alpha = val
+                st = out[region_of(alpha)]
+                st["samples"] += 1
+                p = row + (eye * eye_w + x) * 3
+                q = p + half * 3
+                d = max(abs(px[p] - want[0]), abs(px[p + 1] - want[1]), abs(px[p + 2] - want[2]),
+                        abs(px[q] - alpha), abs(px[q + 1] - alpha), abs(px[q + 2] - alpha))
+                if d > st["max_abs"]:
+                    st["max_abs"] = d
+                if d > limit:
+                    st["bad"] += 1
+                    if st["first_bad"] is None:
+                        st["first_bad"] = {"eye": "LR"[eye], "x": x, "y": y, "rgb": list(px[p:p + 3]),
+                                           "alpha": list(px[q:q + 3]), "want_rgb": list(want), "want_alpha": alpha,
+                                           "limit": limit}
+    band = sum(1 for y in (1, 4, 6) for x in range(4, 512, 16)
+               if min(px[(y * w + half + x) * 3:(y * w + half + x) * 3 + 3]) != 255)
+    out["band_alpha_bad"] = band
+    return out
+
+
+def _panel_point(zones, link: int) -> int:
+    for o0, o1, i0, i1, _k in zones:
+        if i0 <= link < i1:
+            return o0 + (link - i0) * (o1 - o0) // (i1 - i0)
+    return zones[-1][1]
+
+
+def check_carrier_dpu(px: bytes, w: int, h: int, zx, zy) -> Dict:
+    """DPU 的 MR 链路帧（8320×2176）对图案定义：每眼是按分区 zx、zy（[(面板起, 面板止, 链路起, 链路止, 倍数)…]）压缩过、
+    顺时针转了 90° 的图；图案的边都在 32 的倍数上，压缩的块里颜色不变，所以链路像素的期望值就是它那一块的图案值。
+    右半是按同一组分区压缩的 Alpha。元数据行（首行每眼前 1376 列）和帧号标记带（左下角 512×8）的位置右半要是 255。"""
+    half, eye_w = w // 2, w // 4
+    pw, ph = zx[-1][1], zy[-1][1]
+    out = {r: _stats() for r in REGIONS}
+    for eye in (0, 1):
+        for y in range(OFFSET, h, STEP):
+            row = y * w * 3
+            Y = _panel_point(zy, y)
+            for x in range(OFFSET, eye_w, STEP):
+                if eye == 0 and y >= h - 8 and x < 512:
+                    continue
+                X = _panel_point(zx, x)
+                rgba = pattern(ph, pw, eye, Y, pw - 1 - X)
                 st = out[region_of(rgba[3])]
                 st["samples"] += 1
                 p = row + (eye * eye_w + x) * 3
@@ -376,79 +620,102 @@ def check_carrier(px: bytes, w: int, h: int, eye_w: int) -> Dict:
                     if st["first_bad"] is None:
                         st["first_bad"] = {"eye": "LR"[eye], "x": x, "y": y, "rgb": list(px[p:p + 3]),
                                            "alpha": list(px[q:q + 3]), "want_rgb": list(want), "want_alpha": rgba[3]}
-    band = sum(1 for y in (1, 4, 6) for x in range(4, 512, 16)
-               if min(px[(y * w + half + x) * 3:(y * w + half + x) * 3 + 3]) != 255)
-    out["band_alpha_bad"] = band
+    spots = [(half + x, y) for y in (h - 7, h - 4, h - 2) for x in range(4, 512, 16)] \
+        + [(half + e * eye_w + x, 0) for e in (0, 1) for x in range(4, 1376, 24)]
+    out["band_alpha_bad"] = sum(1 for x, y in spots if min(px[(y * w + x) * 3:(y * w + x) * 3 + 3]) != 255)
     return out
 
 
 def check_panel(px: bytes, w: int, h: int, eye: int, cam: Camera, expect: Dict, t_display: int, top_rows: int = 16,
-                gamma: Optional[Sequence[Sequence[int]]] = None) -> Dict:
-    """一块面板的输出对期望值：期望 = 混合(图案定义里的图形和 Alpha, 重投影后的相机帧)，再过 Gamma 表（给了的话）。
-    expect 是 timeline() 里这只眼的那一项（用哪一条相机记录）。按三类区域统计抽样点：
+                screen: Optional[Tuple[str, Dict]] = None, rot: str = "none", skip_bottom: int = 0,
+                name: str = "mr") -> Dict:
+    """一块面板的输出对期望值：期望 = 混合(图案定义里的图形和 Alpha, 重投影后的相机帧)，再过一级屏端处理（给了的话）。
+    expect 是 timeline() 里这只眼的那一项（用哪一条相机记录）。rot = 眼图在面板上的旋转（Bypass 是 none，DPU 是
+    right：图像的左上角到面板的右上角）。按三类区域统计抽样点：
     {区域: {samples, bad, max_abs, neighbour（靠相邻相机像素才对上的点数）, first_bad}}。"""
     out = {r: _stats() for r in REGIONS}
     img = None
     if expect.get("image"):
         rec = next(r for r in cam.records[expect["camera"]] if r["cam_frame"] == expect["cam_frame"])
-        # 断流期间保持的是判定断流那一帧的相机画面：按那一帧的显示时刻重投影，不跟着后面的位姿变
-        t_map = expect["hold_t"] if expect.get("hold_t") is not None else t_display
-        minv, e, c = cam.inverse_map(eye, expect["camera"], rec, t_map)
+        minv, e, c = cam.inverse_map(eye, expect["camera"], rec, t_display)
         cw, ch, img = cam.image(expect["image"])
         sx, sy = e["w"] / w, e["h"] / h
+    aw, ah = (h, w) if rot == "right" else (w, h)
+    stage, tab = screen if screen else (None, None)
+    if stage == "chroma":
+        ccx, ccy = tab["centre"][0] * w, tab["centre"][1] * h
+
+    limits = limits_for(name)
+
+    def pre(x: int, y: int, dx: int, dy: int) -> Optional[Tuple[List[int], int, bool]]:
+        """屏端处理之前 (x, y) 应有的颜色；相机取样位置偏 (dx, dy) 个相机像素。返回 (颜色, Alpha, 用没用到相机)；
+        None = 这个点不比。"""
+        val = link_value(name, aw, ah, eye, y, ah - 1 - x) if rot == "right" else link_value(name, aw, ah, eye, x, y)
+        if val is None:
+            return None
+        g, a = val
+        if a == 255 or img is None:
+            return list(g), a, False
+        vx, vy = ((x + 0.5) * sx - e["cx"]) / e["fx"], ((y + 0.5) * sy - e["cy"]) / e["fy"]
+        u0, u1, u2 = (minv[k][0] * vx + minv[k][1] * vy + minv[k][2] for k in range(3))
+        col = (0, 0, 0)
+        if u2 > 1e-9:
+            ux = math.floor(c["fx"] * (u0 / u2) + c["cx"]) + dx
+            uy = math.floor(c["fy"] * (u1 / u2) + c["cy"]) + dy
+            if 0 <= ux < cw and 0 <= uy < ch:
+                col = img[(uy * cw + ux) * 3:(uy * cw + ux) * 3 + 3]
+        return [blend(g[i], a, col[i]) for i in range(3)], a, True
+
     nb = [(0, 0)] + [(dx, dy) for dy in range(-CAM_NEIGHBOUR, CAM_NEIGHBOUR + 1)
                      for dx in range(-CAM_NEIGHBOUR, CAM_NEIGHBOUR + 1) if (dx, dy) != (0, 0)]
-    for y in range(OFFSET, h, STEP):
+    for y in range(OFFSET, h - skip_bottom, STEP):
         if y < top_rows:
             continue
         row = y * w * 3
-        if img is not None:
-            vy = ((y + 0.5) * sy - e["cy"]) / e["fy"]
-            b0, b1, b2 = (minv[k][1] * vy + minv[k][2] for k in range(3))
         for x in range(OFFSET, w, STEP):
-            rgba = pattern(w, h, eye, x, y)
-            a = rgba[3]
-            region = region_of(a)
-            st = out[region]
-            st["samples"] += 1
-            g = premultiplied(rgba)
             got = px[row + x * 3:row + x * 3 + 3]
-            cu = cv = None
-            if a != 255 and img is not None:
-                vx = ((x + 0.5) * sx - e["cx"]) / e["fx"]
-                u0, u1, u2 = minv[0][0] * vx + b0, minv[1][0] * vx + b1, minv[2][0] * vx + b2
-                if u2 > 1e-9:
-                    cu = math.floor(c["fx"] * (u0 / u2) + c["cx"])
-                    cv = math.floor(c["fy"] * (u1 / u2) + c["cy"])
             best = None
             for k, (dx, dy) in enumerate(nb):
-                if cu is None or a == 255:
-                    col = (0, 0, 0)
-                else:
-                    ux, uy = cu + dx, cv + dy
-                    col = img[(uy * cw + ux) * 3:(uy * cw + ux) * 3 + 3] if 0 <= ux < cw and 0 <= uy < ch else (0, 0, 0)
-                want = [blend(g[i], a, col[i]) for i in range(3)]
-                if gamma is not None:
-                    want = [gamma[i][want[i]] for i in range(3)]
+                val = pre(x, y, dx, dy)
+                if val is None:
+                    break
+                want, a, used = val
+                if stage == "chroma":             # 几何级：每个通道从自己的位置取样，落在面板外的是 0
+                    want = []
+                    for i in range(3):
+                        ix = math.floor(ccx + (x + 0.5 - ccx) / tab["scale"][i])
+                        iy = math.floor(ccy + (y + 0.5 - ccy) / tab["scale"][i])
+                        if 0 <= ix < w and 0 <= iy < h:
+                            v, _, u = pre(ix, iy, dx, dy) or ([0, 0, 0], 0, False)
+                            used = used or u
+                            want.append(v[i])
+                        else:
+                            want.append(0)
+                elif stage:
+                    want = screen_point(stage, tab, want, x, y, w, h)
+                region = region_of(a)
                 d = max(abs(got[0] - want[0]), abs(got[1] - want[1]), abs(got[2] - want[2]))
                 if best is None or d < best[0]:
                     best = (d, k, want)
-                if d <= LIMITS[region] or cu is None or a == 255:
+                if d <= limits[region] or not used:
                     break
+            if best is None:
+                continue
             d, k, want = best
+            st = out[region]
+            st["samples"] += 1
             if d > st["max_abs"]:
                 st["max_abs"] = d
-            if d > LIMITS[region]:
+            if d > limits[region]:
                 st["bad"] += 1
                 if st["first_bad"] is None:
-                    st["first_bad"] = {"x": x, "y": y, "got": list(got), "want": list(want), "limit": LIMITS[region],
-                                       "camera_pixel": [cu, cv] if cu is not None else None}
+                    st["first_bad"] = {"x": x, "y": y, "got": list(got), "want": list(want), "limit": limits[region]}
             elif k:
                 st["neighbour"] += 1
     return out
 
 
-def worst(per_frame: Sequence[Dict]) -> Dict:
+def worst(per_frame: Sequence[Dict], limits: Optional[Dict[str, int]] = None) -> Dict:
     """多帧的统计合成一份：各区域取最坏的。"""
     out: Dict = {}
     for r in REGIONS:
@@ -456,5 +723,5 @@ def worst(per_frame: Sequence[Dict]) -> Dict:
         if rows:
             out[r] = {"frames": len(rows), "samples": rows[0]["samples"], "bad": sum(x["bad"] for x in rows),
                       "max_abs": max(x["max_abs"] for x in rows), "neighbour": max(x.get("neighbour", 0) for x in rows),
-                      "limit": LIMITS[r], "first_bad": next((x["first_bad"] for x in rows if x["first_bad"]), None)}
+                      "limit": (limits or LIMITS)[r], "first_bad": next((x["first_bad"] for x in rows if x["first_bad"]), None)}
     return out

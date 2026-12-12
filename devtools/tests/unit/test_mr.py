@@ -49,6 +49,18 @@ def frames(nums, start_seq=0):
     return [{"kind": "frame", "seq": start_seq + i, "frame_no": n} for i, n in enumerate(nums)]
 
 
+def stageb_screen():
+    """Stage B 的参考脚本（屏端各级的表和逐级的参考实现）；不在这棵树里就跳过。"""
+    import importlib.util
+    path = Path(__file__).resolve().parents[3] / "stages" / "stageB" / "userspace" / "tools" / "screen-tables.py"
+    if not path.is_file():
+        raise unittest.SkipTest("没有 %s" % path)
+    spec = importlib.util.spec_from_file_location("stageb_screen_tables", str(path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def build_panel(cam, eye, expect, t, invert=False, gamma=None):
     """面板应有的样子，逐像素：混合(图案, 重投影后的相机像素)。测试自己的慢实现（只借用 mr 的图案、公式和矩阵）。"""
     rec = next(r for r in cam.records[expect["camera"]] if r["cam_frame"] == expect["cam_frame"])
@@ -130,6 +142,80 @@ class PatternTest(unittest.TestCase):
         self.assertIsNone(M.link_content(bytes(w * h * 3), w, h, EW))               # 清屏帧：不是这张图案
 
 
+class LayersTest(unittest.TestCase):
+    """多图层（--pattern mrquads）：投影图层上面叠两个四边形图层。"""
+    W, H = 1776, 3840
+
+    def test_hand_computed_stacks(self):
+        C = M.composite
+        white_half, blue, magenta = (255, 255, 255, 128), (0, 0, 255, 255), (255, 0, 255, 255)
+        self.assertEqual(C([(0, 0, 0, 0), None, None]), ((0, 0, 0), 0))                       # 透明背景
+        self.assertEqual(C([(0, 0, 0, 0), None, white_half]), ((128, 128, 128), 128))         # 半透明白单独在透明背景上
+        self.assertEqual(C([(0, 0, 0, 0), magenta, white_half]), ((255, 188, 255), 255))      # 线性光里 0.502 白 + 0.498 品红
+        self.assertEqual(C([(255, 255, 255, 128), None, white_half]), ((192, 192, 192), 192)) # Alpha = 0.502 + 0.498 × 0.502
+        self.assertEqual(C([(0, 255, 255, 255), None, white_half]), ((188, 255, 255), 255))   # 盖在左眼的青色窗口上
+        self.assertEqual(C([(0, 255, 255, 255), magenta, blue]), ((0, 0, 255), 255))          # 不透明的图层盖住下面的一切
+        self.assertEqual(C([(0, 255, 255, 255), magenta, (0, 0, 0, 0)]), ((255, 0, 255), 255))  # 上层全透明处露出下层
+        self.assertEqual(C([(0, 255, 0, 128), None, None]), ((0, 128, 0), 128))               # 只有投影图层：和单图层一样
+
+    def test_quad_textures_and_geometry(self):
+        self.assertEqual([M.quad_texel(0, u, v) for u, v in ((0.1, 0.1), (0.6, 0.1), (0.1, 0.6))],
+                         [(255, 255, 255, 255), (255, 0, 255, 255), (255, 0, 255, 255)])
+        self.assertEqual([M.quad_texel(1, u, v) for u, v in ((0.3, 0.1), (0.3, 0.5), (0.7, 0.5))],
+                         [(0, 0, 0, 0), (255, 255, 255, 128), (0, 0, 255, 255)])
+        # 正前方 0.8 米处的四边形 1 的中心 (0.10, 0, −0.8)：左眼在 x = −31.5 mm、向左转 5°，
+        # 所以它在左眼里的方向是 atan(0.1315 / 0.8) + 5° = 14.33°，像素 x = (tan + tan47.5°) / (2 tan47.5°) × 宽
+        th = math.tan(math.radians(47.5))
+        for eye, sign in ((0, 1), (1, -1)):
+            ang = math.atan((0.10 + sign * 0.0315) / 0.8) + sign * math.radians(5.0)
+            x = (math.tan(ang) + th) / (2 * th) * self.W
+            st_l = M.layer_stack(self.W, self.H, eye, int(x) - 3, self.H // 2)
+            st_r = M.layer_stack(self.W, self.H, eye, int(x) + 3, self.H // 2)
+            self.assertEqual((st_l[2], st_r[2]), ((255, 255, 255, 128), (0, 0, 255, 255)), eye)   # 中线左边白、右边蓝
+        # 两只眼里四边形的位置不同（视差）
+        self.assertNotEqual(M.quad_probe(self.W, self.H, 0), M.quad_probe(self.W, self.H, 1))
+
+    def test_every_stack_is_sampled_in_both_eyes(self):
+        want = {((0, 0, 0), 0), ((128, 128, 128), 128), ((255, 188, 255), 255), ((192, 192, 192), 192),
+                ((0, 0, 255), 255), ((255, 0, 255), 255), ((255, 255, 255), 255)}
+        for eye in (0, 1):
+            seen, skipped = set(), 0
+            for y in range(4, self.H, 32):
+                for x in range(4, self.W, 8):
+                    v = M.link_value("mrquads", self.W, self.H, eye, x, y)
+                    if v is None:
+                        skipped += 1
+                    else:
+                        seen.add(v)
+            self.assertTrue(want <= seen, (eye, want - seen))
+            self.assertIn(((188, 255, 255), 255) if eye == 0 else ((255, 255, 188), 255), seen)
+            self.assertGreater(skipped, 0)                                           # 边界附近的点不比
+        self.assertEqual(M.link_value("mr", self.W, self.H, 0, 300, 2000), ((0, 255, 255), 255))
+        with self.assertRaises(M.MrError):
+            M.link_value("bars", self.W, self.H, 0, 0, 0)
+        self.assertEqual(M.limits_for("mr"), {"transparent": 2, "half": 4, "opaque": 2})
+        self.assertEqual(M.limits_for("mrquads"), {"transparent": 4, "half": 6, "opaque": 4})   # 写定的数
+
+    def test_link_content_tells_the_two_patterns_apart(self):
+        w, h, ew = 2 * 2 * self.W, self.H, self.W
+
+        def frame(name):
+            px = bytearray(w * h * 3)
+            for eye in (0, 1):
+                qx, qy = M.quad_probe(ew, h, eye)
+                pts = [(int(192 + 896 * fx), int(704 + 1408 * fy)) for fy in (0.55, 0.7, 0.85)
+                       for fx in (0.02, 0.05, 0.08, 0.2, 0.5, 0.8)] + [(qx, qy)]
+                for x, y in pts:
+                    v = M.link_value(name, ew, h, eye, x, y)
+                    px[(y * w + eye * ew + x) * 3:(y * w + eye * ew + x) * 3 + 3] = bytes(v[0] if v else (1, 2, 3))
+            return bytes(px)
+
+        self.assertEqual(M.link_content(frame("mrquads"), w, h, ew, name="mrquads"), "LR")
+        self.assertIsNone(M.link_content(frame("mr"), w, h, ew, name="mrquads"))     # 只有投影图层的画面不算多图层
+        self.assertEqual(M.link_content(frame("mr"), w, h, ew), "LR")
+        self.assertIsNone(M.link_content(frame("mrquads"), w, h, ew))                # 窗口中间被四边形盖住了
+
+
 class CameraTest(unittest.TestCase):
     def test_pick_head_and_identity_mapping(self):
         with tempfile.TemporaryDirectory() as d:
@@ -205,26 +291,44 @@ class TimelineTest(unittest.TestCase):
         self.assertEqual(t(evs), [0, IV72, 6 * IV90])                               # 复位后的第一帧在 (帧号 − 1) × 当时的间隔
 
     def test_selection_reuse_and_stall(self):
-        tl = M.timeline(frames(list(range(1, 11))), self.cam, stall=5)
+        self.assertEqual((self.cam.period(0), self.cam.period(1)), (4 * IV72, 4 * IV72))    # 相邻两次曝光的最小间隔
+        tl = M.timeline(frames(list(range(1, 11))), self.cam, stall=3)
         L = [f["eyes"]["L"] for f in tl]
         self.assertEqual([e["cam_frame"] for e in L], [1, 1, 1, 1, 3, 3, 3, 3, 5, 5])   # 每 4 个显示帧一条新的
         self.assertEqual([e["no_new"] for e in L], [0, 1, 2, 3, 0, 1, 2, 3, 0, 1])
-        self.assertFalse(any(e["stalled"] for e in L))                              # 门限 5：正常的复用不算断流
+        self.assertFalse(any(e["stalled"] for e in L))                              # 正常的节奏（一个周期里复用 3 帧）不算断流
+        self.assertFalse(any(e["stalled"] for f in M.timeline(frames(list(range(1, 11))), self.cam, stall=1)
+                             for e in f["eyes"].values()))                          # 门限 1 个周期也不算：新帧正好在整周期到
         self.assertEqual([f["eyes"]["R"]["cam_frame"] for f in tl][:5], [2, 2, 2, 2, 4])  # 右眼走 1 号相机
-        self.assertTrue(any(e["stalled"] for e in [f["eyes"]["L"] for f in M.timeline(frames(list(range(1, 11))), self.cam, stall=3)]))
-        # 去掉第 5 帧时刻的那次曝光：第 6 帧起断流（连续 5 帧没有新的），第 9 帧恢复
+        # 去掉第 5、9、13 帧时刻的三次曝光：周期还是 4 帧（最小间隔）；第 13 帧起断流（离手里那张的曝光满 3 个周期），
+        # 第 17 帧恢复
         gap = Path(self.tmp.name) / "gap"
-        M.derive_camera_dir(Path(self.tmp.name), gap, 0, [4 * IV72], 40 * IV72)
-        tl = M.timeline(frames(list(range(1, 12))), M.Camera(gap), stall=5)
+        M.derive_camera_dir(Path(self.tmp.name), gap, 0, [4 * IV72, 8 * IV72, 12 * IV72], 40 * IV72)
+        cam = M.Camera(gap)
+        self.assertEqual(cam.period(0), 4 * IV72)
+        tl = M.timeline(frames(list(range(1, 20))), cam, stall=3)
         L = [f["eyes"]["L"] for f in tl]
-        self.assertEqual([e["stalled"] for e in L], [False] * 5 + [True] * 3 + [False] * 3)
-        self.assertEqual([e["recovered"] for e in L].index(True), 8)
-        self.assertEqual([e["hold_t"] for e in L][5:8], [5 * IV72] * 3)             # 保持的是判定断流那一帧的相机画面
-        self.assertIsNone(L[8]["hold_t"])
-        self.assertEqual(M.timeline(frames([1]), M.Camera(gap), stall=0)[0]["eyes"]["L"]["stalled"], False)
+        self.assertEqual([e["stalled"] for e in L], [False] * 12 + [True] * 4 + [False] * 3)
+        self.assertEqual([e["recovered"] for e in L].index(True), 16)
+        self.assertEqual({e["cam_frame"] for e in L[:16]}, {1})                     # 断流期间还是最后那一张相机帧
+        self.assertNotIn("hold_t", L[13])                                           # 没有“冻住的那一帧”：照常按当前位姿重投影
+        self.assertEqual([e["stalled"] for e in [f["eyes"]["L"] for f in M.timeline(frames(list(range(1, 20))), cam, stall=2)]],
+                         [False] * 8 + [True] * 8 + [False] * 3)                    # 门限 2 个周期：第 9 帧起
+        self.assertFalse(any(f["eyes"]["L"]["stalled"] for f in M.timeline(frames(list(range(1, 20))), cam, stall=0)))
+        # 72 → 90 Hz：帧间隔变短，同一个周期里复用的显示帧变多，按周期数的门限不误判（按显示帧数会）
+        evs = frames([1, 2]) + [{"kind": "hz", "hz": 90}] + frames(list(range(3, 24)), 2)
+        self.assertFalse(any(e["stalled"] for f in M.timeline(evs, self.cam, stall=1) for e in f["eyes"].values()))
         # 显示服务复位：断流状态忘掉
-        evs = frames(list(range(1, 8))) + [{"kind": "svc-reset"}] + frames([8], 7)
-        self.assertFalse(M.timeline(evs, M.Camera(gap), stall=5)[-1]["eyes"]["L"]["stalled"])
+        evs = frames(list(range(1, 15))) + [{"kind": "svc-reset"}] + frames([15], 14)
+        tl = M.timeline(evs, cam, stall=3)
+        self.assertTrue(tl[-2]["eyes"]["L"]["stalled"])
+        self.assertFalse(tl[-1]["eyes"]["L"]["stalled"])
+        # 只有一条记录的相机算不出周期：退回数显示帧
+        one = Path(self.tmp.name) / "one"
+        make_camera(one, exposures=1)
+        self.assertEqual(M.Camera(one).period(0), 0)
+        self.assertEqual([f["eyes"]["L"]["stalled"] for f in M.timeline(frames([1, 2, 3, 4, 5]), M.Camera(one), stall=3)],
+                         [False, False, False, True, True])
 
 
 class CompareTest(unittest.TestCase):
@@ -285,18 +389,51 @@ class CompareTest(unittest.TestCase):
         r = self.check(bytes(px))
         self.assertEqual((r["transparent"]["bad"], r["transparent"]["neighbour"]), (0, 1))
 
-    def test_gamma_and_hold(self):
+    def test_stall_keeps_the_camera_frame_not_the_panel(self):
+        # 断流期间：旧的相机帧按现在的显示位姿重投影；按更早那一帧的位姿投出来的面板（冻住的面板）对不上
+        self.assertNotEqual(self.tl[4]["t"], self.f["t"])
+        old = build_panel(self.cam, 0, self.exp, self.tl[4]["t"])
+        self.assertGreater(self.check(old, exp=dict(self.exp, stalled=True, new=False))["transparent"]["bad"], 0)
+        self.assertEqual(self.check(self.panel, exp=dict(self.exp, stalled=True, new=False))["transparent"]["bad"], 0)
+
+    def test_screen_tables_are_the_documented_test_tables(self):
+        ref = stageb_screen()
+        for stage in M.SCREEN_STAGES:
+            mine, theirs = M.screen_table(stage), ref.table(stage, "test")
+            self.assertEqual({k: v for k, v in mine.items() if k != "note"}, {k: v for k, v in theirs.items() if k != "note"}, stage)
         g = M.gamma_table()
         self.assertEqual((g["kind"], g["size"], [t[10] for t in g["table"]], [t[255] for t in g["table"]]),
                          ("gamma", 256, [245, 10, 5], [0, 255, 127]))
-        self.assertEqual(self.check(build_panel(self.cam, 0, self.exp, self.f["t"], gamma=g["table"]), gamma=g["table"])
-                         ["transparent"]["bad"], 0)
-        self.assertGreater(self.check(self.panel, gamma=g["table"])["opaque"]["bad"], 0)   # 没过表的面板对不上
-        # 保持的帧：按判定断流那一帧的显示时刻重投影，不跟着现在的位姿
-        held = dict(self.exp, hold_t=self.tl[4]["t"], stalled=True, new=False)
-        old = build_panel(self.cam, 0, self.exp, self.tl[4]["t"])
-        self.assertEqual(self.check(old, exp=held)["transparent"]["bad"], 0)
-        self.assertGreater(self.check(old)["transparent"]["bad"], 0)
+        with self.assertRaises(M.MrError):
+            M.screen_table("sharpen")
+
+    def test_screen_points_by_hand(self):
+        t = M.screen_table
+        self.assertEqual(M.screen_point("gamma", t("gamma"), (10, 20, 30), 0, 0, 8, 8), [245, 20, 15])
+        self.assertEqual(M.screen_point("tonemap", t("tonemap"), (100, 100, 100), 0, 0, 8, 8), [50, 50, 50])
+        self.assertEqual(M.screen_point("tonemap", t("tonemap"), (0, 0, 0), 0, 0, 8, 8), [0, 0, 0])
+        for trip in ((10, 20, 30), (0, 0, 0), (255, 255, 255), (7, 200, 99)):
+            self.assertEqual(M.screen_point("lut3d", t("lut3d"), trip, 0, 0, 8, 8), [trip[2], trip[1], trip[0]])
+        self.assertEqual([M.screen_point("uniformity", t("uniformity"), (64, 64, 200), x, y, 4, 4)
+                          for x, y in ((0, 0), (3, 0), (0, 3), (3, 3))],
+                         [[64, 64, 200], [32, 32, 100], [128, 128, 255], [64, 64, 200]])
+
+    def test_each_screen_stage_against_the_reference_implementation(self):
+        ref = stageb_screen()
+        for stage in M.SCREEN_STAGES:
+            tab = M.screen_table(stage)
+            px = bytearray(self.panel)
+            ref.apply(stage, ref.table(stage, "test"), px, EW, EH)             # Stage B 的参考实现，整幅地做
+            self.assertNotEqual(bytes(px), self.panel, stage)
+            r = self.check(bytes(px), screen=(stage, tab))
+            self.assertEqual({k: (r[k]["bad"], r[k]["max_abs"]) for k in M.REGIONS}, {k: (0, 0) for k in M.REGIONS}, stage)
+            self.assertTrue(all(r[k]["samples"] > 100 for k in M.REGIONS), stage)
+            r = self.check(self.panel, screen=(stage, tab))                     # 没过这一级的面板对不上
+            self.assertGreater(sum(r[k]["bad"] for k in M.REGIONS), 0, stage)
+            for other in M.SCREEN_STAGES:                                       # 过的是另一级也对不上
+                if other != stage:
+                    r = self.check(bytes(px), screen=(other, M.screen_table(other)))
+                    self.assertGreater(sum(r[k]["bad"] for k in M.REGIONS), 0, (stage, other))
 
     def test_carrier(self):
         w = 2 * 2 * EW
@@ -327,11 +464,93 @@ class CompareTest(unittest.TestCase):
         with self.assertRaises(M.MrError):
             M.check_carrier(bytes(3 * 7 * 2), 7, 2, EW)
 
+    def test_carrier_and_panel_of_the_layered_pattern(self):
+        W, H = 1776, 1024                                   # 窄一条：够放下四边形的上半部分
+        w = 2 * 2 * W
+        px = bytearray(w * H * 3)
+        for eye in (0, 1):
+            for y in range(4, H, 8):
+                for x in range(4, W, 8):
+                    v = M.link_value("mrquads", W, H, eye, x, y) or ((9, 9, 9), 77)     # 不比的点：随便填
+                    px[(y * w + eye * W + x) * 3:(y * w + eye * W + x) * 3 + 3] = bytes(v[0])
+                    px[(y * w + 2 * W + eye * W + x) * 3:(y * w + 2 * W + eye * W + x) * 3 + 3] = bytes([v[1]] * 3)
+        for y in range(8):
+            px[(y * w + 2 * W) * 3:(y * w + 2 * W + 512) * 3] = b"\xff" * (512 * 3)
+        c = M.check_carrier(bytes(px), w, H, W, "mrquads")
+        self.assertEqual(([c[k]["bad"] for k in M.REGIONS], c["band_alpha_bad"]), ([0, 0, 0], 0))
+        self.assertTrue(all(c[k]["samples"] > 50 for k in M.REGIONS), c)
+        self.assertGreater(sum(M.check_carrier(bytes(px), w, H, W)[k]["bad"] for k in M.REGIONS), 0)   # 按单图层比对不上
+        bad = bytearray(px)
+        x, y = next((x, y) for y in range(100, H, 8) for x in range(4, W, 8)
+                    if M.link_value("mrquads", W, H, 0, x, y) == ((255, 0, 255), 255))
+        p = (y * w + x) * 3
+        bad[p + 1] = 4                                      # 差 4：多图层的上限正好是 4
+        self.assertEqual(sum(M.check_carrier(bytes(bad), w, H, W, "mrquads")[k]["bad"] for k in M.REGIONS), 0)
+        bad[p + 1] = 5
+        c = M.check_carrier(bytes(bad), w, H, W, "mrquads")
+        self.assertEqual((c["opaque"]["bad"], c["opaque"]["first_bad"]["limit"]), (1, 4))
+        # 面板：没有相机（期望里没有相机帧）时，面板就是图形
+        panel = bytearray(W * H * 3)
+        for y in range(4, H, 8):
+            for x in range(4, W, 8):
+                v = M.link_value("mrquads", W, H, 0, x, y) or ((9, 9, 9), 77)
+                panel[(y * W + x) * 3:(y * W + x) * 3 + 3] = bytes(v[0])
+        exp = {"camera": 0, "cam_frame": None, "image": None}
+        r = M.check_panel(bytes(panel), W, H, 0, self.cam, exp, 0, name="mrquads")
+        self.assertEqual([r[k]["bad"] for k in M.REGIONS], [0, 0, 0])
+        self.assertGreater(sum(M.check_panel(bytes(panel), W, H, 0, self.cam, exp, 0)[k]["bad"] for k in M.REGIONS), 0)
+
+    def test_dpu_carrier(self):
+        # 小号的 DPU：面板 512×1024（眼图是 1024×512，顺时针转 90°），两个方向都是 4:1、2:1、1:1、2:1、4:1
+        pw, ph = 512, 1024
+        zx = [(0, 64, 0, 16, 4), (64, 128, 16, 48, 2), (128, 384, 48, 304, 1), (384, 448, 304, 336, 2), (448, 512, 336, 352, 4)]
+        zy = [(0, 128, 0, 32, 4), (128, 256, 32, 96, 2), (256, 768, 96, 608, 1), (768, 896, 608, 672, 2), (896, 1024, 672, 704, 4)]
+        ew, h = 352, 704
+        w = 4 * ew
+
+        def build(alpha_zones=True):
+            px = bytearray(w * h * 3)
+            for eye in (0, 1):
+                for y in range(h):
+                    Y = M._panel_point(zy, y)
+                    for x in range(ew):
+                        X = M._panel_point(zx, x)
+                        rgba = M.pattern(ph, pw, eye, Y, pw - 1 - X)
+                        p = (y * w + eye * ew + x) * 3
+                        px[p:p + 3] = bytes(M.premultiplied(rgba))
+                        a = rgba[3] if alpha_zones else M.pattern(ph, pw, eye, min(y, ph - 1), pw - 1 - min(x, pw - 1))[3]
+                        q = p + 2 * ew * 3
+                        px[q:q + 3] = bytes([a] * 3)
+            for y in range(h - 8, h):                       # 标记带的位置（左下角）：右半写 255
+                px[(y * w + 2 * ew) * 3:(y * w + 2 * ew + ew) * 3] = b"\xff" * (ew * 3)     # 小图里带只到左眼的右边
+            for e in (0, 1):                                # 元数据行的位置：右半写 255
+                n = min(1376, ew)
+                px[(2 * ew + e * ew) * 3:(2 * ew + e * ew + n) * 3] = b"\xff" * (n * 3)
+            return bytes(px)
+
+        good = build()
+        c = M.check_carrier_dpu(good, w, h, zx, zy)
+        self.assertEqual([c[k]["bad"] for k in M.REGIONS], [0, 0, 0])
+        self.assertTrue(all(c[k]["samples"] > 20 for k in M.REGIONS), c)
+        self.assertGreater(sum(M.check_carrier_dpu(build(alpha_zones=False), w, h, zx, zy)[k]["bad"] for k in M.REGIONS), 0)
+        # 认画面：真实尺寸（8320×2176，每眼 2080×2176），每眼正中的一小块在面板中心，面板中心在窗口里
+        W, Hh, EWd = 8320, 2176, 2080
+        real = bytearray(W * Hh * 3)
+        for eye in (0, 1):
+            self.assertEqual(M.pattern(3840, 3552, eye, 1920, 3552 - 1 - 1776), (255, 255, 0, 255) if eye else (0, 255, 255, 255))
+            for dy in (-40, 0, 40):
+                for dx in (-40, 0, 40):
+                    q = ((Hh // 2 + dy) * W + eye * EWd + EWd // 2 + dx) * 3
+                    real[q:q + 3] = bytes((255, 255, 0) if eye else (0, 255, 255))
+        self.assertEqual(M.link_content(bytes(real), W, Hh, EWd, dpu=True), "LR")
+        self.assertIsNone(M.link_content(bytes(W * Hh * 3), W, Hh, EWd, dpu=True))
+
     def test_worst(self):
         a = self.check(self.panel)
         w = M.worst([a, None, a])
         self.assertEqual((w["half"]["frames"], w["half"]["bad"], w["half"]["limit"]), (2, 0, 4))
         self.assertEqual(M.worst([]), {})
+        self.assertEqual(M.worst([a], M.limits_for("mrquads"))["half"]["limit"], 6)
 
 
 if __name__ == "__main__":

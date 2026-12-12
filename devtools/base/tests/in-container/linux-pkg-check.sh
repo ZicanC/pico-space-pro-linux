@@ -36,7 +36,7 @@ info=$(bsdtar -xOqf "$pkg" .PKGINFO)
 grep -qx 'depend = kmod' <<<"$info" && grep -qx 'arch = aarch64' <<<"$info" && grep -q '^pkgver = 6\.12\.58-' <<<"$info" \
   && pass ".PKGINFO：$(grep '^pkgver' <<<"$info")，depend = kmod，arch = aarch64" || bad ".PKGINFO 不对"
 # 用包里的索引解析依赖：modprobe --show-depends 应该先列 B 再列 A
-if out=$(modprobe -d "$X/usr" -S "$REL" --show-depends psl_fixture_a 2>&1) && [ "$(echo "$out" | wc -l)" = 2 ] && echo "$out" | head -1 | grep -q psl_fixture_b; then
+if out=$(modprobe -d "$X/usr" -S "$REL" --show-depends psl_fixture_a 2>&1) && [ "$(echo "$out" | wc -l)" = 2 ] && [[ $(head -n 1 <<<"$out") == *psl_fixture_b* ]]; then
   pass "modprobe --show-depends psl_fixture_a：先 B 后 A"
 else
   bad "modprobe --show-depends 的结果不对：$out"

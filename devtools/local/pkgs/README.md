@@ -9,6 +9,11 @@
 | `psl-copro-sim/` | `psl-copro-sim` | `work/monado-pico/sim/{sim.c,shim.c,mini.h,proto.h}`：`/usr/bin/copro-sim`、`/usr/lib/psl-copro-sim/shim.so`、`/usr/bin/psl-copro-env`、`psl-copro-sim.service` | 冒烟测试：模拟器 + 垫片、记录写 stdout、记录文件轮转、psl-copro-env 找不到程序时报错（每步有超时，EXIT trap 收拾 copro-sim） |
 | `monado-pico/` | `monado-pico` | `work/monado-pico/monado`（Monado v25.1.0 + pico_swan 工作树）+ `work/pico-copro`（PICO_COPRO_DIR） | `tests_pico_swan` 两组（`ctest --no-tests=error`）+ 用 psl-copro-sim 跑隐藏用例 `[sim]`（各 120 秒上限） |
 | `psl-emu-copro/` | `psl-emu-copro`（any） | 只有配置：各后端的 Monado 环境文件、psl-copro-sim.service 的 drop-in、安装脚本；依赖 psl-emu-guest、psl-copro-sim、monado-pico、pico-copro | 环境文件格式、安装脚本的逻辑（桩函数） |
+| `psl-simulator/` | `psl-simulator` | `work/simulator`：`app/`（房间应用）、`render/`（相机渲染器）、`tools/psl-sim`、`psl_sim/`、`scenarios/`；另带本目录的回放助手 `psl-sim-replay` 和两个 drop-in | 用包里的 `psl-sim` 生成房间和一段录制并 validate、同一场景录两次 `replay.bin` 逐字节相同、`psl-camrender` 渲染相机帧、`psl-room-app` 不给参数时报用法 |
+
+`psl-copro-sim` 另外从 `work/simulator/backend` 取两个头文件（`psl_replay.h`、`psl_simclock.h`）：copro-sim 用 `-DCOPRO_SIM_REPLAY` 编译，
+环境里有 `COPRO_SIM_REPLAY=<replay.bin>` 时回放录制（check() 的第 5 步：读不了录制时拒绝启动）。`psl-simulator` 是可选的标准包
+（`pkg.OPTIONAL_DIRS`）：`work/simulator/app` 在时 `psl pkg build --all` 才构建它；它不依赖别的本地包。
 
 构建（`--all` 按依赖顺序构建全部标准包，`pkgs/` 的两个原创包也在内）：
 
@@ -17,7 +22,8 @@ bin/psl pkg build --all
 # = pkgs/psl-devkit local/pkgs/pico-copro local/pkgs/psl-copro-sim local/pkgs/monado-pico pkgs/psl-emu-guest local/pkgs/psl-emu-copro
 ```
 
-`psl pkg build` 只给 `local/` 下的 PKGBUILD 挂 WORK，而且只挂 `work/pico-copro` 和 `work/monado-pico`（只读，
+`psl pkg build` 只给 `local/` 下的 PKGBUILD 挂 WORK，而且只挂 `work/pico-copro`、`work/monado-pico`、`work/simulator`
+和 Stage B 的导出目录（`pkg.WORK_SOURCES`；只读，
 `PSL_WORK=/psl/work`）；WORK 的其它内容（固件、OTA、stageA、`devtools/out/keys`）不进容器。复制源码时不带点文件/点目录
 （`.git`、`.DS_Store`、`.*.swp`）、编辑器备份、构建目录和构建产物：它们不进包，也不影响版本。
 
@@ -50,6 +56,13 @@ bin/psl pkg build --all
   图像左上角画帧号标记带，只认 `monado-service` 的环境变量 `PSL_FRAME_MARK=1`，默认关闭；`psl displaytest` 用它。基础仓库里带这个补丁的
   版本是 `25.1.0-7`（`25.1.0-5`、`-6` 是不带它的旧内容；合成器那边同名的包 `25.1.0-5` 内容不同，不要混）。
 - `monado-pico/dfs-encode.patch` + `psl_dfs.h` + `psl_dfs_meta.h`（2026-12-12 从 `work/compositor/pkgs/monado-pico/` 合并，与那边 `25.1.0-8` 的三个文件逐字节相同）：DPU 模式的 DFS 编码和帧内元数据行，**实验格式**（只照 AP 侧一份格式记录实现，没有原厂帧或真机验证）。默认关闭，`PICO_SWAN_DFS=1` 且链路模式是 dpu 时生效；`psl displaytest --link dpu` 用它。进基础仓库时的版本是 `25.1.0-20`：这边的 pkgrel 从 20 起编，和合成器那边顺序编的号错开。**截至 2026-12-12 基础仓库还没有重建**：锁（`base/versions.lock`）和仓库里仍是不带它的 `25.1.0-7`，`psl repo verify` 因此报“monado-pico：输入与锁不同”（`psl selftest` 的 `repo` 步骤跟着失败）。重建要 `psl repo build --update-lock`，而 `lib/pico-copro`、`monado/pico-swan` 那时正被别的会话改着（`psl-copro-sim` 的输入也与锁不同），所以先没有做，等那边的输入定下来再一起重建。`psl displaytest --link dpu` 不依赖基础仓库里的这个包：它装的是 `psl pkg build local/pkgs/monado-pico` 建在 `psl-local` 里的 `25.1.0.r<时间>-1`。合成器那边后来又往 `psl_dfs.h`、`psl_dfs_meta.h` 里加了 MR 透视（它的 `25.1.0-9`、`-10`），这边没有跟。
+- `monado-pico/mr-alpha.patch` + `psl_mr.h`、`mr-layer-alpha.patch`、`vk-cmd-timeout-cleanup.patch`（2026-12-12 从 `work/compositor/pkgs/monado-pico/` 的 `25.1.0-12` 合并，
+  `psl_dfs.h`、`psl_dfs_meta.h` 也换成了那边的版本）：MR 透视的 Alpha 载体（**实验格式**，`PICO_SWAN_MR=1` 打开，默认关闭）、多图层时保留 Alpha、
+  上游“提交并等待”超时那条出错路径的修补（另加 `PSL_VK_CMD_WAIT_ATTEMPTS`）。现在这边的 11 个补丁、5 个新源文件和打的顺序与合成器的配方
+  完全相同，由 `tests/unit/test_local_recipes.py` 核对（只改一边测试就失败）；两边的包仍然不同（这边编 Monado 的测试、有 check()、版本串不同），
+  所以版本号仍然错开：合成器顺序编号（到 `-12`），基础仓库里这边从 `25.1.0-20` 起。合并后 `psl pkg build` 的 check() 通过
+  （`ctest -R pico_swan` 2 组、`[sim]` 用例 413 个断言；构建副本的 `logs/closeout/pkg-build-monado-20261212-101711.log`）。
+  上面 DFS 那一条里“基础仓库还没有重建”的状态已经过去：基础仓库的锁在同一天更新到了 `25.1.0-20`（`base/versions.history` 里有说明）。
 - monado-pico 的版本串（`GIT_DESC`）是 `v25.1.0-psl-r<时间>-<pkgrel>`，不含驱动名：日志里的“starting up”行不会让
   “选中了 pico_swan”这类检查误判。
 

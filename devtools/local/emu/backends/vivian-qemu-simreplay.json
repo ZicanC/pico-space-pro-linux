@@ -1,0 +1,42 @@
+{
+  "name": "vivian-qemu-simreplay",
+  "available": true,
+  "local_only": true,
+  "description": "（只在本地）QEMU 里的 Vivian 设备模型回放一段录制（-device vivian-ep,sim-replay=…），给 psl simtest --backend vivian-qemu 用。照 stages/stageB/docs/m4-replay.md 第 5 节：客体里是真正的 /dev/literpc*、/dev/lq、/dev/copro_sensor，Monado 走 device 数据源，没有垫片也没有 copro-sim；录制由 QEMU 在启动时读一次，一个 QEMU 进程只放一遍。没有显卡：Monado 用 null 合成器。",
+  "guest_marker": "vivian-qemu",
+  "qemu_image": "psl-emu-vivian-qemu:1",
+  "qemu_binary": "/opt/vivian-qemu/bin/qemu-system-aarch64",
+  "qemu_machine": null,
+  "qemu_accel": null,
+  "qemu_args": [
+    "-device", "vivian-ep,sim-replay=/share/replay.bin,transcript={state}/vivian.transcript"
+  ],
+  "kernel": "stageb-qemu/out/export/emu/Image",
+  "kernel_modules": "stageb-qemu/out/export/emu/lib/modules/6.12.58-stageb-emu",
+  "vendor_modules": [],
+  "initrd_extra": [],
+  "cmdline_extra": ["cma=64M"],
+  "guest_packages": ["psl-emu-guest", "psl-emu-copro", "psl-emu-vivian"],
+  "guest_units": ["psl-copro-vivian.service"],
+  "guest_user_units": ["monado.socket"],
+  "monado_env": {
+    "PICO_SWAN_SOURCE": "device",
+    "XRT_NO_STDIN": "1"
+  },
+  "selftest": {},
+  "simtest": {
+    "replay_file": "replay.bin",
+    "extra_modules": ["psl_copro_sensor", "psl_copro_als", "psl_time_sync"],
+    "wait_nodes": ["/dev/literpc_ctrl0", "/dev/lq", "/dev/copro_sensor"],
+    "transcript": "vivian.transcript",
+    "transcript_reject_regex": "imu-not-taken"
+  },
+  "notes": [
+    "sim-replay=/share/replay.bin：/share 是 psl emu 给 QEMU 容器挂的共享目录（宿主上由 psl simtest 用 --share 指到 out/simtest/<run_id>/vshare）。模型在 realize 时把整个 pack 读进内存，读不了时 QEMU 起不来并说明原因。换录制、重放都要重启 QEMU：psl simtest 每次回放前把要放的那一段拷成 vshare/replay.bin，再 psl emu stop / start。",
+    "内核和模块树用 emu 变体（和 vivian-qemu 后端相同，客体包 psl-emu-vivian 里的模块树就是它的）。对接清单 5.2 建议的 emu-hmd 只在要 MR 链路模式时才需要，这里没有显卡。",
+    "simtest.extra_modules：psl-emu-vivian 的 psl-copro-vivian.service 只加载默认的 9 个模块；IMU 要 psl_copro_sensor（对接清单的 modules-b8.list 多出的三个），psl simtest 在每次启动后 modprobe 它们并等 wait_nodes 出现。",
+    "simtest.transcript_reject_regex：模型拒收 IMU 记录时在自己的记录里打 why=imu-not-taken；simulator/tests/qemu/judge-vivian.sh 把“没有这一行”当作必须成立的检查，这里照它做。",
+    "qemu_image 的标签 :1 会被 Stage B 重新指向；要固定在某一个模型上用环境变量 PSL_EMU_QEMU_IMAGE（标签或镜像号）。运行记录里写的是容器实际用的镜像号。",
+    "cmdline_extra 的 cma=64M 是必需的（LiteQueue 的 AP 实例要 16 MiB 的 CMA）。"
+  ]
+}

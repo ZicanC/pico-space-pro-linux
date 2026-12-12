@@ -50,7 +50,7 @@ run() {
   note=$(grep -E '^Ran [0-9]+ tests?|^(OK|FAILED)( \(.*\))?$|PASS=[0-9]+ FAIL=[0-9]+|项检查，|^== 结果：|^环境不满足|^错误[:：]' "$out" | tail -n 3 | tr '\n' ' ' | sed 's/  */ /g; s/ $//')
   rm -f "$out"
   if [ "$rc" = 0 ]; then record "$name" PASS "$(( $(date +%s) - t0 ))" "$note"
-  else record "$name" FAIL "$(( $(date +%s) - t0 ))" "退出码 $rc：$note"; fi
+  else record "$name" FAIL "$(( $(date +%s) - t0 ))" "退出码 ${rc}：$note"; fi
 }
 skip() { printf '\n==================== %s ====================\nSKIP: %s\n' "$1" "$2"; record "$1" SKIP 0 "$2"; }
 

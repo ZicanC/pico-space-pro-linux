@@ -34,7 +34,7 @@ sed -n '/----- Config -----/,$p' $B/configure.log | grep -E '#    (VULKAN|OPENGL
   | sed 's/^/  /'
 grep -E 'CMake (Warning|Error)' -A3 $B/configure.log | head -20 || true
 
-log "编译（ninja -j$J）"
+log "编译（ninja -j${J}）"
 T0=$(date +%s)
 ninja -C $B/out -j$J > $B/build.log 2>&1 || { grep -E 'error|FAILED' -A5 $B/build.log | head -80; exit 1; }
 log "编译完成：$(( $(date +%s) - T0 )) 秒，$(grep -c '^\[' $B/build.log) 步，警告 $(grep -c 'warning:' $B/build.log) 条"

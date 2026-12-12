@@ -1206,6 +1206,24 @@ class ReviewFixTest(Base):
         res = self.build("alpha", update_lock=True)
         self.assertEqual((res[0]["action"], res[0]["version"]), ("new", "1.0.0-2"))
 
+    def test_history_notes_are_kept_and_not_versions(self):
+        """versions.history 里键以 # 开头的条目是给人看的说明（改了什么版本、为什么）：不当作包的版本下限，
+        写锁时原样留着。"""
+        self.build(update_lock=True)
+        hist = self.tmp / "versions.history"
+        data = json.loads(hist.read_text())
+        note = {"#2026-12-12 beta": "2.0-3 → 2.0-4：说明写在这里"}
+        hist.write_text(json.dumps(dict(data, **note)))
+        cfg = self.cfg()
+        self.assertEqual(B.version_floors(cfg), {k: v for k, v in data.items()})
+        self.assertNotIn("#2026-12-12 beta", B.version_floors(cfg))
+        (self.dev / "pkgs" / "beta" / "PKGBUILD").write_text(BETA + "# v2\n")
+        self.build(update_lock=True)                             # 写锁、更新历史：说明还在
+        after = json.loads(hist.read_text())
+        self.assertEqual(after["#2026-12-12 beta"], note["#2026-12-12 beta"])
+        self.assertEqual(after["beta"], self.lock()["beta"]["version"])
+        self.assertEqual(B.verify(self.cfg()), [])
+
     # ---- R3：哈希覆盖容器里装上的全部本仓库包
     def chain(self):
         (self.dev / "pkgs" / "beta" / "PKGBUILD").write_text(BETA.replace("makedepends=('cmake')",

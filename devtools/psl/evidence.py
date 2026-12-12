@@ -550,7 +550,35 @@ def _render_display(disp: Dict) -> List[str]:
                                                                     sp.get("median"), sp.get("min"), sp.get("max"),
                                                                     t.get("host_loadavg_1min")))
         ss = mr.get("screen_stages") or {}
-        out.append("  屏端处理：Gamma %s；%s" % (ss.get("gamma"), ss.get("others")))
+        if "others" in ss:                            # 旧记录：只有 Gamma 一级做了端到端
+            out.append("  屏端处理：Gamma %s；%s" % (ss.get("gamma"), ss.get("others")))
+        else:
+            out.append("  屏端处理（每次只开一级）：%s；%s" % (
+                "、".join("%s %s" % (k, ss[k]) for k in ("chroma", "uniformity", "gamma", "tonemap", "lut3d") if k in ss),
+                ss.get("note")))
+        ml = mr.get("multi_layer") or {}
+        if ml:
+            out.append("  多图层（%s）：%s；上限 %s，离边界 %s 个像素以内不比" % (ml.get("pattern"), ml.get("status"), ml.get("limits"),
+                                                                 ml.get("margin_px")))
+            for side, title in (("left", "左眼"), ("right", "右眼")):
+                for r, e in sorted(((ml.get("errors") or {}).get(side) or {}).items()):
+                    out.append("    %s %s：最大偏差 %s，超限 %s 个（%s 帧，每帧 %s 个抽样点；上限 %s）" % (
+                        title, r, e.get("max_abs"), e.get("bad"), e.get("frames"), e.get("samples"), e.get("limit")))
+        om = mr.get("output_mode") or {}
+        if om.get("hz_switch"):
+            hs = om["hz_switch"]
+            out.append("  刷新率切换时合成器的输出模式：%s" % ("换到了 90 Hz" if hs.get("switched") else "没有换（%s）" % hs.get("why")))
+        if om.get("probe"):
+            pr = om["probe"]
+            out.append("  自定义 90 Hz 模式的试探（不参与判定）：%s" % (
+                "没有做（%s）" % pr.get("why") if not pr.get("tried") else
+                "请求 %s → %s，之后又来了 %s 帧%s" % ((pr.get("set") or {}).get("request"),
+                                              "设上了" if pr.get("accepted") else "没有设上（%s）" % ((pr.get("set") or {}).get("reply") or "—"),
+                                              pr.get("frames_after"), "；%s" % pr["problem"] if pr.get("problem") else "")))
+        dp = mr.get("dpu")
+        if dp:
+            out.append("  DPU 的 MR 帧：链路帧 %s，面板 %s，眼图旋转 %s，帧内元数据有效 %s；%s" % (
+                dp.get("link_size"), dp.get("panel_size"), dp.get("view_rot"), dp.get("meta_valid"), dp.get("note")))
         if mr.get("m3_acceptance"):
             out.append("  M3 验收项 → 用例和检查点")
             for a in mr["m3_acceptance"]:

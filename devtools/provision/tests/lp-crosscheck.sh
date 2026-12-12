@@ -15,7 +15,7 @@ if [ -z "${DOCKER_CONFIG:-}" ]; then      # 只含 {} 的配置，避免 macOS �
   mkdir -p "$DOCKER_CONFIG"
   [ -f "$DOCKER_CONFIG/config.json" ] || echo '{}' > "$DOCKER_CONFIG/config.json"
 fi
-docker image inspect "$PSL_LP_IMAGE" >/dev/null 2>&1 || { echo "错误: 没有镜像 $PSL_LP_IMAGE（先 psl sdk build，或用 PSL_LP_IMAGE 指定）" >&2; exit 2; }
+docker image inspect "$PSL_LP_IMAGE" >/dev/null 2>&1 || { echo "错误: 没有镜像 ${PSL_LP_IMAGE}（先 psl sdk build，或用 PSL_LP_IMAGE 指定）" >&2; exit 2; }
 LOG_DIR="$DEVTOOLS/logs/provision"; mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/lp-crosscheck.log"
 MOUNTS=(-v "$DEVTOOLS:/devtools:ro")

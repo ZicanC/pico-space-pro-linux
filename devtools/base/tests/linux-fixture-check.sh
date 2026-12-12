@@ -50,7 +50,7 @@ sums() { (cd "$1" && shasum -a 256 -- * | LC_ALL=C sort -k2); }
 K=$T/work/kernel/out/psl
 PKG=linux-pico-swan-6.12.58-1-aarch64.pkg.tar.zst
 
-echo "linux-pico-swan 配方测试 $STAMP（UTC），SDK 镜像 $IMAGE，PSL_JOBS=$PSL_JOBS"
+echo "linux-pico-swan 配方测试 ${STAMP}（UTC），SDK 镜像 ${IMAGE}，PSL_JOBS=$PSL_JOBS"
 mkdir -p "$K"
 docker run --rm --init --pull never --platform linux/arm64 --network none \
   -v "$ROOT/base/tests/in-container:/t/tests:ro" -v "$ROOT/$FIX:/t/src:ro" -v "$ROOT/$K:/t/out" "$IMAGE" \
@@ -82,29 +82,29 @@ out=$(repo "$T/lock3" "$T/r3" "$T/w-partial" build --update-lock 2>&1); rc=$?
 echo "$out"
 if [ $rc = 0 ] && grep -q 'linux-pico-swan 跳过' <<<"$out" && grep -q '还缺 Image' <<<"$out" && [ -z "$(ls "$T/r3"/*.pkg.tar.zst 2>/dev/null)" ]; then
   ok "只有 config-diff.txt：build 退出码 0，跳过并说明缺什么，没有出包"
-else ko "产物不全时的行为不对（退出码 $rc）"; fi
+else ko "产物不全时的行为不对（退出码 ${rc}）"; fi
 cp -R "$T/work" "$T/w-nosums"
 rm "$T/w-nosums/kernel/out/psl/SHA256SUMS"
 out=$(repo "$T/lock3" "$T/r3" "$T/w-nosums" list 2>&1); rc=$?
 echo "$out"
-if [ $rc = 0 ] && grep -q 'skipped' <<<"$out" && grep -q '还缺 SHA256SUMS' <<<"$out"; then ok "没有 SHA256SUMS（构建还没收尾）：list 显示 skipped，退出码 0"; else ko "没有 SHA256SUMS 时的行为不对（退出码 $rc）"; fi
+if [ $rc = 0 ] && grep -q 'skipped' <<<"$out" && grep -q '还缺 SHA256SUMS' <<<"$out"; then ok "没有 SHA256SUMS（构建还没收尾）：list 显示 skipped，退出码 0"; else ko "没有 SHA256SUMS 时的行为不对（退出码 ${rc}）"; fi
 out=$(repo "$T/lock3" "$T/r3" "$T/w-none" verify 2>&1); rc=$?
 echo "$out"
-if [ $rc = 0 ] && grep -q '跳过：linux-pico-swan' <<<"$out"; then ok "目录不存在：verify 通过并注明跳过"; else ko "目录不存在时 verify 的行为不对（退出码 $rc）"; fi
+if [ $rc = 0 ] && grep -q '跳过：linux-pico-swan' <<<"$out"; then ok "目录不存在：verify 通过并注明跳过"; else ko "目录不存在时 verify 的行为不对（退出码 ${rc}）"; fi
 
 step "产物坏了：check() 失败，不出包"
 cp -R "$T/work" "$T/w-bad"
 printf 'x' >> "$T/w-bad/kernel/out/psl/Image"
 out=$(repo "$T/lock4" "$T/r4" "$T/w-bad" build --update-lock 2>&1); rc=$?
 if [ $rc != 0 ] && grep -q 'Image: FAILED' <<<"$out" && [ -z "$(ls "$T/r4"/*.pkg.tar.zst 2>/dev/null)" ] && [ ! -s "$T/lock4" ] && [ ! -s "$T/r4.local/versions.lock" ]; then
-  ok "Image 与 SHA256SUMS 不符：构建失败（退出码 $rc），没有出包，锁没有写"
-else ko "Image 被改后的行为不对（退出码 $rc）"; echo "$out" | tail -15; fi
+  ok "Image 与 SHA256SUMS 不符：构建失败（退出码 ${rc}），没有出包，锁没有写"
+else ko "Image 被改后的行为不对（退出码 ${rc}）"; echo "$out" | tail -15; fi
 cp -R "$T/work" "$T/w-rel"
 echo "6.13.0-psl-fixture" > "$T/w-rel/kernel/out/psl/kernelrelease"
 out=$(repo "$T/lock5" "$T/r5" "$T/w-rel" build --update-lock 2>&1); rc=$?
 if [ $rc != 0 ] && grep -q 'kernelrelease 是 6.13.0-psl-fixture，配方的 pkgver 是 6.12.58' <<<"$out" && [ -z "$(ls "$T/r5"/*.pkg.tar.zst 2>/dev/null)" ]; then
   ok "kernelrelease 与 pkgver 不符：构建失败并说明"
-else ko "kernelrelease 不符时的行为不对（退出码 $rc）"; echo "$out" | tail -15; fi
+else ko "kernelrelease 不符时的行为不对（退出码 ${rc}）"; echo "$out" | tail -15; fi
 
 step "真实的 WORK 现在的状态（只报告）"
 $PSL repo list 2>&1 | grep -E '^linux-pico-swan' || true

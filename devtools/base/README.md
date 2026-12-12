@@ -470,3 +470,55 @@ stageA 镜像里的路径在仓库镜像里一个都不少；两边共有的 408
 - 上面各节里“默认镜像”的数字（多出的包 11 个、`linux-pico-swan` 196 个文件等）是装内核包时记的；现在的默认镜像
   少这一个包，最近一次 `run-all.sh --all`（`logs/base/run-all-20261211-204742.log`）是在不装内核包的情况下全部通过的。
 - 自测的 `repo` 步骤原来把“可选输入不在而跳过”的包当成“被重建”，已修正（`repo_all_reused`，有单元测试）。
+
+## 14. 锁跟上各模块已提交的输入（2026-12-12）
+
+§2 的包表是 2026-12-11 的版本，留作历史。现在的仓库是 **15 个配方、14 个包**（`linux-pico-swan` 的输入不在，跳过）：
+
+| 包 | 版本 | 相对上一把锁 |
+|---|---|---|
+| `psl-filesystem` / `psl-system` / `psl-update` | 0.4.0-5 / 0.4.0-4 / 0.4.0-4 | 各加 1：三个包共用的 `overlay-install.sh` 改了（`# shellcheck shell=bash`、`${变量}` 的写法），overlay 没有变 |
+| `psl-copro-sim` | 0.1.0-4 | 加 1：copro-sim 带录制回放（`-DCOPRO_SIM_REPLAY`，输入多了 `simulator/backend`），`monado/pico-swan/sim` 的源码变了 |
+| `monado-pico` | 25.1.0-20 | 从 -7 跳到 -20：驱动补丁变了，配方合并了合成器的全部 11 个补丁；合成器那边同名的包顺序编到 -12，基础仓库从 -20 起错开 |
+| `psl-simulator` | 0.1.0-1 | 新包（`local/pkgs/psl-simulator`，输入 `simulator` 的 `app`、`render`、`tools`、`psl_sim`、`scenarios`） |
+| `psl-base`、`psl-xr`、`psl-devkit`、`psl-emu-guest`、`psl-emu-copro`、`pico-copro` | 不变 | 输入哈希没变 |
+| `psl-initramfs`、`psl-keyring`（本机的锁） | 0.3.0-4、1-3 | 不变 |
+
+每个版本为什么变，写在 `base/versions.history` 里键以 `#` 开头的条目中（引擎不把它们当版本下限，写锁时原样保留；
+`tests/unit/test_baserepo.py` 的 `test_history_notes_are_kept_and_not_versions`）。配方能声明的 WORK 输入多了 `simulator`。
+
+实际跑过的（日志都在构建副本的 `devtools/logs/closeout/`）：
+
+- `psl repo build --update-lock`：退出码 0，重建 6 个包、沿用 8 个（`repo-update-lock-20261212-103351.log`）。
+- `psl repo sign`，然后 `psl repo verify --strict --sigs`：“与 base/versions.lock 一致，签名有效”。
+- `psl repo verify --rebuild`（全部包，全新目录）：14 个包和 `psl.db`、`psl.files` **逐字节相同**，16 行“重建相同”
+  （`repo-verify-rebuild-20261212-103604.log`）。仍然只是这一台机器上的重复构建。
+
+要知道的两件事：
+
+- **更新锁会删掉仓库目录里被顶替的包文件**（引擎的 `cleanup_stale`：仓库目录里只留锁登记的文件，`psl repo verify` 也把多余的包文件
+  算作问题）。compositor 的 rootfs 构建和 desktop 的容器测试按 `psl-copro-sim-*.pkg.tar.zst` 通配取这个目录里的包，所以它们下一次拿到的
+  是 0.1.0-4。更新前仓库目录的完整副本和两份旧锁在 `out/repo/psl.retired/20261212-before-lock-update/`（不入库，可以删）。
+- **锁文件写在哪里**。`psl repo build --update-lock` 写的是它运行的那份 `devtools/base/`，也就是构建副本；而构建副本是从主仓库生成的，
+  别的会话的 `tools/workspace.py` 一看到“构建副本有独立修改”就停。这次的做法：更新期间把构建副本的 `versions.lock`、`versions.history`
+  随时拷回主仓库（内容相同就不算独立修改），结束后在主仓库里补说明条目再 `prepare`。更稳妥的做法是直接让引擎写主仓库的那一份
+  （`psl repo build --update-lock --lock <主仓库>/devtools/base/versions.lock`），这次没有这样做，没有验证过。
+
+### 14.1 `base/tests/run-all.sh` 在更新后的仓库上（2026-12-12）
+
+| 阶段 | 结果 | 说明 |
+|---|---|---|
+| unit、repro、verify、install、linux | PASS | `logs/base/run-all-20261212-153816.log`：117 个单元测试、引擎测试 62 条、仓库与锁一致且签名有效、安装测试 22 条、内核包配方 20 条 |
+| rebuild | 没有经这个脚本跑 | 单独跑的 `psl repo verify --rebuild` 就是这个阶段做的事（上面，逐字节相同） |
+| image | **FAIL（5 项）** | `logs/base/run-all-20261212-154551.log`、`image-check-20261212-154554.log`。可复现的部分通过（两次构建的 erofs 逐字节相同，sha256 `833d17cb7449…`，614760448 字节）；失败的 5 项全部是“与 stageA 的镜像比较”，见下 |
+| boot | PASS | `logs/base/run-all-20261212-160106.log`、`image-boot-20261212-160106.log`：仓库镜像（临时的 ext4，带 `monado-pico 25.1.0-20`）在模拟器里启动到 `running`，没有失败的单元，客体里 `pacman -Q` = `packages.manifest`（262 个包），`[psl]` 的 9 个包 `-Qk` 没有缺失的文件，9 条 PASS。第一次尝试被跳过（显示测试的实例在运行），等它停了才跑的 |
+
+image 阶段上一次跑是 2026-12-11 15:52，那之后 stageA 冻结的镜像变了两处，这个阶段从那时起就过不了，只是没有人再跑它：
+
+1. **stageA 的包集合里有了字体和图形会话**，装包时 fontconfig 的 hook 生成的缓存文件带时间戳，两次构建不同
+   （第一次重跑，`image-check-20261212-154011.log`：只差 `/var/cache/fontconfig/` 下两个文件）。stageA 的 `mkrootfs.sh` 在同一时间
+   加了“删掉这些缓存”，`base/image/in-container/mkimage.sh` 没有跟。**这次补上了**（同样的一行），可复现恢复。
+2. **stageA 的镜像预装了 5 个本地包**（`rootfs/local-packages.txt`：`android-headers`、`libhybris`、`psl-hybris`、`psl-compositor`，以及合成器
+   构建的 `monado-pico 25.1.0-4`），基础仓库里没有前四个，`monado-pico` 是这边自己的版本（现在 `25.1.0-20`）。`compare-tree.py` 把它们列为
+   “没有解释”：默认镜像 452 处、`--base-only` 476 处。**这一条没有处理**：要么把这几个包也纳入基础仓库，要么让比较工具认识 stageA 的
+   本地包清单，两种都要先定方向。和这次的锁更新无关（更新前 `monado-pico` 是 `25.1.0-7`，同样与 stageA 的 `-4` 不同）。

@@ -87,7 +87,8 @@ psl logs -f                                      # 跟随目标 journal
 | `psl install --device sim:<名字> [--execute]` / `psl restore --device sim:<名字> [--execute --yes-delete-psl-data]` / `psl simdev create/info/boot/set/reconnect/digest/log` | 把 PSL 装进 super（建 `psl_*` 逻辑分区、写镜像、换 `init_boot`）/ 还原成原厂状态 / 模拟设备和假的 fastboot。默认只打印计划；**只在模拟设备上执行**，真机一律拒绝（退出码 3）。见 `provision/README.md` |
 | `psl selftest [--quick] [--keep] [--keep-going] [--only/--skip/--from 步骤]` | 端到端自测，21 步（§5、DESIGN.md §7）；每次运行留一条证据记录 |
 | `psl evidence list/show/check [run_id]` | 验证运行的证据记录（`out/evidence/`）：版本、输入摘要、模式、预期与实际、失败落在哪一段、复现命令（DESIGN.md §7.1） |
-| `psl displaytest [--list] [--link bypass\|dpu\|mr] [--path window\|lease] [--case 用例] [--replay capture.json]` | 显示链路用例：帧有没有经过设备模型。现场运行起带取帧点的虚拟设备（两次启动，约 15 分钟），五个用例里四个是注入故障后必须失败的反向用例；离线回放一份保存下来的采集结果。不在 `psl selftest` 的 21 步里（DESIGN.md §7.2）。`--link dpu` 是另一组独立的用例（里程碑 M2）：DPU 链路模式的 4160×2176 链路帧（DFS **实验格式**），模型解帧内元数据、每眼展开成 3552×3840，面板输出对一张独立算出的参考图按中心区、分区边界、外围三类区域查误差，八个用例里七个是反向用例（错眼、错帧号、错分区、四种损坏的元数据）；一次启动（DESIGN.md §7.3）。`--link mr` 是第三组（里程碑 M3，全部是**实验格式**）：MR 透视的 7104×3840 双倍宽链路帧（右半是 Alpha 图），模型拆出 Alpha、与虚拟房间的相机画面混合；九个用例：相机画面和虚拟窗口同屏、相机断流、刷新率切换、模型显示服务复位、合成器重启、Gamma 一级的屏端处理，和三个反向用例（Alpha 反相、相机帧换成旧帧、恢复没有发生）；一次正向运行加四次不接合成器的模型变体（DESIGN.md §7.4） |
+| `psl displaytest [--list] [--link bypass\|dpu\|mr\|mr-dpu] [--path window\|lease] [--case 用例] [--replay capture.json]` | 显示链路用例：帧有没有经过设备模型。现场运行起带取帧点的虚拟设备（两次启动，约 15 分钟），五个用例里四个是注入故障后必须失败的反向用例；离线回放一份保存下来的采集结果。不在 `psl selftest` 的 21 步里（DESIGN.md §7.2）。`--link dpu` 是另一组独立的用例（里程碑 M2）：DPU 链路模式的 4160×2176 链路帧（DFS **实验格式**），模型解帧内元数据、每眼展开成 3552×3840，面板输出对一张独立算出的参考图按中心区、分区边界、外围三类区域查误差，八个用例里七个是反向用例（错眼、错帧号、错分区、四种损坏的元数据）；一次启动（DESIGN.md §7.3）。`--link mr` 是第三组（里程碑 M3，全部是**实验格式**）：MR 透视的 7104×3840 双倍宽链路帧（右半是 Alpha 图），模型拆出 Alpha、与虚拟房间的相机画面混合；14 个用例，包括同屏、断流、刷新率、两种重启、多图层、五级屏端处理和三个反向用例。前六项现场采集，其余八项由模型重放同一路径的一帧。`--link mr-dpu` 只做 8320×2176 的同屏用例（DESIGN.md §7.4） |
+| `psl simtest [--list] [--backend copro-sim\|vivian-qemu] [--scenario 名字\|文件] [--no-render] [--eye-size WxH] [--keep]` | 录制回放用例（里程碑 M4）：在自己的虚拟设备实例 `simtest`（SSH 端口 2272）里用 `psl-simulator` 包回放一段录制、运行房间应用；同一段回放两次、改动过的一次、不开帧时钟一次，运行目录取回宿主后用 `work/simulator/tools/psl-sim` 判定（两次回放逐条相同、观察值对录制、眼图对参考渲染）。12 项检查里 4 项是必须被检出的反向用例。`--backend vivian-qemu` 把后端换成 QEMU 里的 Vivian 模型（每次回放重启一次虚拟设备）。结果在 `out/simtest/<run_id>/record.json`；不在 `psl selftest` 的 21 步里（DESIGN.md §7.5） |
 
 ## 3. 架构
 
@@ -127,6 +128,7 @@ psl logs -f                                      # 跟随目标 journal
 | `provision/` | 安装/还原：设计（`DESIGN.md`）、说明（`README.md`）、假的 fastboot、设备布局档案（只有结构）、交叉验证和 QEMU 端到端测试 | 原创 |
 | `local/provision/` | 真机的 journal、备份清单和解锁文件（现在不存在；真机路径被代码常量关着） | **local** |
 | `local/pkgs/` | `pico-copro`、`psl-copro-sim`、`monado-pico`、`psl-emu-copro` | **local**（依赖逆向代码） |
+| `local/pkgs/psl-simulator/`、`psl/simtest*.py`、`local/emu/backends/vivian-qemu-simreplay.json` | M4 的模拟器在客体里用的部分（房间应用、`psl-sim`、回放助手 `psl-sim-replay`）和 `psl simtest`；源码取自 `work/simulator`（只读） | **local**（配方要挂 WORK；drop-in 配的是 local 包的单元） |
 | `local/emu/backends/` | `copro-sim`（默认后端）、`vivian-qemu`（占位） | **local** |
 | `local/templates/` | `copro-client` | **local** |
 | `local/sdk-tests/` | 在 SDK 里构建 Monado + pico_swan 的测试 | **local** |
@@ -247,53 +249,38 @@ AP 侧一份格式记录，解码器（Stage B 的模型和宿主侧参考解码
   `psl repo verify` 现在报两处输入与锁不同（见上面“基础仓库”那一条），这一步在核对不过时会按锁 `psl repo build`，在别的会话还在改这些输入的时候不该由这边去构建。
   所以这一步既不算通过，也不算回归。
 
-MR 透视（里程碑 M3，2026-12-12；`tools/workspace.py psl displaytest --link mr [--path lease]`，DESIGN.md §7.4）。**全部是实验格式**：
-Alpha 载体（双倍宽链路帧，Bypass 7104×3840，右半是 Alpha 图）、混合公式、相机目录和合成标定、平面单应重投影、屏端处理、虚拟时钟、
-断流的判定，都是本项目的约定，没有原厂证据；结论等级是**合成测试**。只做了 Bypass，DPU 的 8320×2176 没有做端到端。
+**MR 透视（M3，2026-12-12，合成测试）**。Alpha 载体、编码域预乘和混合、相机标定、平面单应重投影、屏端处理、虚拟时钟及断流判定都是实验约定，均无原厂证据。
+测试方法、误差上限和条件等待见 [DESIGN.md §7.4](DESIGN.md#74-mr-透视psl-displaytest---link-mr全部是实验格式)。证据目录在构建副本的 `work/devtools/out/evidence/` 下。
 
-- **用的版本**。模型镜像固定在 `psl-emu-vivian-qemu:m4repl-2026-12-12T10-31-11Z-5f99a02ea46d`（`73c8e89237f2`）；内核 `emu-hmd`
-  （窗口路径也用它，只是不给 `psl_non_desktop`）；相机目录固定成 `simulator/out/camera` 的一份拷贝（`PSL_DISPLAYTEST_CAMERA_DIR`；模拟器会话当天原地重渲过一次，重渲前后逐字节相同）；
-  客体里的包取自合成器会话的 `compositor/out/repo`，并用 `PSL_DISPLAYTEST_PACKAGE_DIR` 固定成同一组：`monado-pico 25.1.0-12`（sha256 `6626cdb06005…`）、`psl-compositor 0.1.0-5`
-  （`4d7111594443…`）、`psl-compositor-tests 0.1.0-7`（`677dfc490cb5…`）。合成器提交 `b262338` 时是 `25.1.0-11` 和 `0.1.0-6`，
-  第一次完整运行用的就是那两个（`04101767…`、`79a53abc…`）；之后它的工作区又往前走了，旧文件已经不在 `out/repo` 里。
-- **现场结果**（窗口路径和 DRM 租约路径各一遍，都是全尺寸 7104×3840）：9 个用例里 **8 个 PASS、`camera-stall` FAIL，两条路径相同**
-  （窗口 `logs/displaytest-20261212-083423.log`、`out/evidence/20261212-133423-display/`；租约 `logs/displaytest-20261212-072154.log`、
-  `out/evidence/20261212-122154-display/`）。
+本轮使用 `emu-hmd`，模型镜像包含 `9011253` 的断流修正。指定镜像号和固定输入后从主仓库运行，两个命令分别加 `--path lease` 可跑租约路径。
 
-  | 用例 | 窗口 | 租约 | 说明 |
-  |---|---|---|---|
-  | `chain`：相机画面和虚拟窗口同屏 | PASS | PASS | 14 个检查点；全透明处是相机画面、半透明处按公式、全不透明处是图形，左右眼都对 |
-  | `camera-stall`：相机断流和恢复 | **FAIL** | **FAIL** | 第一处失败 `mr-disturbance`，见下一条；`mr-recovery` 通过 |
-  | `hz-switch`：72 → 90 Hz | PASS | PASS | 切换后帧间隔 11111111 ns，检查点重新通过 |
-  | `svc-reset`：模型显示服务复位 | PASS | PASS | 之后屏是开的、混合继续 |
-  | `compositor-restart`：运行时服务重启 | PASS | PASS | 帧号从 1 重新开始，之后屏是开的、混合继续 |
-  | `screen-gamma`：Gamma 一级 | PASS | PASS | 不接合成器的模型变体 |
-  | `alpha-inverted` | PASS | PASS | 按预期在 `mr-transparent` 检出 |
-  | `camera-stale` | PASS | PASS | 按预期在 `mr-camera` 检出 |
-  | `no-recover` | PASS | PASS | 按预期在 `mr-recovery` 检出 |
+```sh
+export PSL_EMU_QEMU_IMAGE=sha256:dd4ba2732604b05ba21080e24a3ae9240a4894a7ff6040717fcec2a110525bd5
+out="$(cd ../pico-space-linux-build.nosync/work/devtools/out && pwd -P)"
+export PSL_DISPLAYTEST_PACKAGE_DIR="$out/mr-pin"
+export PSL_DISPLAYTEST_CAMERA_DIR="$out/mr-pin-camera"
+tools/workspace.py psl displaytest --link mr
+tools/workspace.py psl displaytest --link mr-dpu
+```
 
-- **`camera-stall` 没有通过，原因在模型和它的文档对不上**，判据没有改：相机断流本身被判出来了（两只眼各一条断流记录，上报了
-  `VST_CAMERA_ABNORMAL`，显示服务进了 abnormal），开发工具顶替 AP 驱动清异常、重新开屏之后相机也恢复了，恢复后的 4 帧全部通过。
-  失败的是“断流期间保持最后一帧”：`b18-mr-model.md` §4 写的是每只眼存一份面板大小的相机平面、断流期间面板的相机部分和上一帧逐像素
-  相同；实际上不带故障注入的模型在断流的第 2 帧（帧号 16）没有保持，而是把旧的相机帧按当前的显示位姿重新投影了一遍——按“保持”算有
-  2101 个抽样点不符，按“重投影旧帧”算是 0 个。带 `no-recover` 注入的模型倒是保持的。两种做法哪一种对，要 Stage B 定（改模型或改文档），
-  定了以后这里的期望值跟着走。
-- 在这两次之前的运行，留着没有删：`out/evidence/20261212-110151-display/`（窗口；`camera-stall` 的失败是开发工具自己把断流期间的
-  落盘图提前删掉了，已修）；一次在 90 Hz 下误判了第二次断流，中断了，没有记录（原因和处理见 DESIGN.md §7.4 的“相机目录”：断流门限
-  从 5 改成了 6）；`out/evidence/20261212-115524-display/`（窗口，结果和上表相同，那时记录里还没有“按重投影算”的对照数字）；
-  还有一次刚起就失败（模拟器会话正在原地重渲相机目录），没有写出记录。
-- **期望值是开发工具自己算的**（`psl/mr.py`）：图案定义 + 相机帧（按虚拟时钟选帧、平面单应重投影）+ 混合公式，不经过模型的混合代码。
-  两条路径上、所有通过的帧里，面板的抽样点（每眼约 10.6 万个）与期望值的最大偏差是 **0**，上限是 2（半透明区 4），没有压线；
-  载体（链路帧两个半边对图案定义）的最大偏差也是 0。相机取样位置的 1 个像素容差在部分帧里用到了，每帧最多 20 个点（约万分之二）。
-- **吞吐单列**（宿主的实际耗时，软件渲染，和模拟时间无关，不参与判定）：有应用画面时，窗口路径各段每帧的中位数是 26.0–42.9 秒（宿主 1 分钟负载 12.6–15.1），租约路径 17.6–35.2 秒（负载 12.3–20.3）；
-  合成器会话在更重的负载下量到过 70–85 秒。72 Hz 实时要 13.9 毫秒一帧，差三个数量级，所以时序只在模型的虚拟时钟上验证。
-  每一段的数字在证据记录的 `display.mr.throughput` 里。
-- **没有验证的**：原厂的 Alpha 载体、混合、相机标定和重投影、屏端处理的顺序和表——全都没有证据；DPU 的 MR 帧；深度（只有 2 米处一个平面）；
-  屏端处理的另外四级（只在模型的单元级测试里验证）；真机换刷新率时的黑屏和重同步（这里只切了模型的虚拟时钟）；多图层应用的 Alpha
-  （合成器那边现在全是 1）；故障注入和 Gamma 的四个用例不接合成器（重放正向运行留下的一帧）；相机帧被换成旧帧主要靠模型自己记的帧号对
-  开发工具推出的帧号检出，像素只是第二道。
+这两个本地目录来自合成器构建和模拟器渲染。与 `20261212-133423-display` 核对过三个包的 SHA-256 和按旧参数派生的相机输入。
+`monado-pico 25.1.0-12`（`6626cdb06005…`）、`psl-compositor 0.1.0-5`（`4d7111594443…`）、`psl-compositor-tests 0.1.0-7`（`677dfc490cb5…`）
+的完整摘要见 `inputs.digests`。相机目录见 `display.mr.camera`。新输入的 210 张图摘要为 `a66344e4984c…`，与旧输入的差别见 §7.4。
+旧记录未单列 `head.jsonl` 的摘要，本轮核对了与模拟器输出相同（`73b16dc4a2cd…`）。
 
-新模型镜像上的回归（2026-12-12，镜像 `73c8e89237f2`，就是上面 MR 用的那一个；Stage B 在这一版里把眼输出上的帧号标记带改成跟
+- **MR-DPU 同屏**。窗口 `20261212-153445-display`（复核第 6–9 帧，另解压第 7 帧重算），租约 `20261212-160423-display`（第 11–14 帧），
+  `chain` 各 14 个检查点通过。每眼 3552×3840，三类区域抽样最大偏差 0，未用相邻相机像素。宿主每帧中位数分别为 64.7、53.1 秒。未测这个尺寸下的其他用例。
+
+**保留的失败记录**
+
+- 旧镜像 `73c8e89237f2` 的窗口 `20261212-133423-display`、租约 `20261212-122154-display` 均为 8/9。两边的 `camera-stall` 首错均在
+  `mr-disturbance`，恢复段通过。当时预期冻结面板，正常模型重投影，`no-recover` 却冻结。计划随后明确保持相机帧，两个模式均按当前位姿重投影。
+- 新镜像的窗口 `20261212-150026-display` 为 0/14。首帧显示在 0 ns，首曝光在 3 ms，模型跳过第一对眼图。输入和眼输出的独立计数相差 1，旧采集器按同一序号配对，
+  `camera-stall` 把输入 18–21 配给眼图 19–22，首错 `panel-left`。其他五个现场用例都少了段首眼图，首错 `panel-continuity`。
+  保存的输入帧 5 和两张眼图 6 均为采集序号 4。左眼透明区按帧 5 的位姿重算有 5556 个点超限，按帧 6 重算为 0。
+  余下八个模型变体因 `simtest` 在运行，启动前就采集失败。`20261212-154425-display` 中断，缺完整记录，不计通过。
+
+早期回归（2026-12-12，镜像 `73c8e89237f2`；Stage B 在这一版里把眼输出上的帧号标记带改成跟
 `frame-mark-origin`、`frame-mark-cell` 走，DPU 模式下从左上角挪到了左下角，所以两个 DPU 后端的 `mark.panel_origin` 改成了 `bl`，
 误差比较多去掉面板左下角那 512×8 的一块）：
 
@@ -304,6 +291,60 @@ Alpha 载体（双倍宽链路帧，Bypass 7104×3840，右半是 Alpha 图）�
 - Bypass 的 5 个用例（窗口路径）：**5/5 PASS**（`logs/displaytest-20261212-080733.log`，`out/evidence/20261212-130733-display/`）。
 - 21 步自测里的 20 步（`--quick --keep-going --skip repo`）：**20 步 PASS，496 秒**（`logs/selftest-20261212-082425.log`，
   `out/evidence/20261212-133241-selftest/`）；`repo` 步骤和上次一样没有跑（基础仓库的锁还没有更新）。
+
+开发工具收尾（2026-12-12，日志和结果都在构建副本的 `devtools/` 下，不入库；结论等级只算合成测试）。
+
+- **模拟器进了包**（DESIGN.md §7.5，`local/pkgs/README.md`）。新包 `psl-simulator`；`psl-copro-sim` 带录制回放；`monado-pico` 的配方合并了
+  合成器的全部 11 个补丁（与 `compositor/pkgs/monado-pico` 逐字节相同）。`psl pkg build` 三个包的 check() 都通过
+  （`logs/closeout/pkg-build-copro-sim-20261212-101643.log`、`pkg-build-simulator-20261212-101656.log`、
+  `pkg-build-monado-20261212-101711.log`：`ctest -R pico_swan` 2 组、`[sim]` 用例 413 个断言）。
+- **`psl simtest`，copro-sim 后端**（`tools/workspace.py psl simtest`）：**12 项检查全部 PASS，460 秒**
+  （`logs/simtest-20261212-102534.log`，`out/simtest/20261212-152534-simtest/record.json`）。录制 `quick-grab` 80 帧，改动版 87 帧；
+  每只眼 222×480，null 合成器，三次回放在客体里用了 51、71、107 秒。两次回放逐条相同（`psl-sim compare`），观察值对录制、眼图对参考渲染
+  都通过；四个反向用例都被检出：改动过的轨迹对原来的运行（`compare` 退出码 1）、对原来的录制（`check` 退出码 1）、按另一段录制 seal
+  （退出码 1）、不开帧时钟（应用以 1 退出，`cannot connect to the simulation clock`）。经 OpenXR loader、套接字激活的 Monado、
+  包里的程序和单元——这些是 `simulator` 的交接说明里标成“没验证”的部分。
+- **`psl simtest --backend vivian-qemu`**：**12 项检查全部 PASS，686 秒**（`logs/simtest-20261212-103441.log`，
+  `out/simtest/20261212-153441-simtest/record.json`）。模型镜像 `psl-emu-vivian-qemu:1` = `dd4ba2732604`，内核 `6.12.58-stageb-emu`，
+  虚拟设备启动 5 次（装包一次，每次回放前各一次）；Monado 的日志里是 `created with device source`、`simulation clock: frame-stepped`；
+  三次回放里模型的记录都没有 `imu-not-taken`。
+- **两个后端之间**（不是 `psl simtest` 的检查项，手工跑的一条命令）：`psl-sim compare` 比上面两次运行各自的 `run1`（同一段录制、
+  同一个 `monado-pico` 包）：8 条流逐条相同，退出码 0（`logs/closeout/simtest-cross-backend-compare.txt`；`drv_imu` 2196 条）。
+- 在这两次之前有一次**失败的运行**，留着没有删：`out/simtest/20261212-152024-simtest/`（`logs/simtest-20261212-102024.log`），
+  三次回放都以“连不上帧时钟”失败。原因不在回放：客体里的 `monado-pico` 是 stageA 的镜像预装的 `25.1.0-4`（版本串
+  `v25.1.0-psl-display-4`），`psl devkit install` 没有把它换成 `psl-local` 里新建的包。`simtest` 现在装完以后核对并点名重装
+  （DESIGN.md §7.5“客体里的包必须是 `psl-local` 的那一版”），判据没有动。**同样的事也发生在 `psl selftest` 上**：最近几次自测日志里
+  `RUNTIME` 一行的版本串都是 `v25.1.0-psl-display-4`，也就是说 copro-sim 后端上的 `run`、`logs`、`gdb` 这些步骤跑的是 stageA 冻结的
+  那个运行时，不是 `psl-local` 里的；自测的行为和判据这次没有改。
+- **基础仓库的锁**跟上了各模块已提交的输入：`monado-pico 25.1.0-20`、`psl-copro-sim 0.1.0-4`、`psl-filesystem 0.4.0-5`、
+  `psl-system 0.4.0-4`、`psl-update 0.4.0-4`、新包 `psl-simulator 0.1.0-1`，原因在 `base/versions.history`；
+  `psl repo verify --strict --sigs` 一致，`psl repo verify --rebuild` 14 个包和两个数据库逐字节相同（`base/README.md` §14）。
+- **完整的 21 步自测**（不跳过 `repo`；`tools/workspace.py psl selftest`，不带 `--quick`）：**21 步全部 PASS，645 秒**
+  （`logs/selftest-20261212-104956.log`，`out/evidence/20261212-160041-selftest/record.json`）。模型镜像 `psl-emu-vivian-qemu:1` =
+  `dd4ba2732604`，内核 `6.12.58-stageb-emu`。`unit` 859 个单元测试；`pkgs` 8 个包（多了 `psl-emu-vivian`、`psl-simulator`）；`repo`：
+  清单测试 23 个，`--strict` 下 14 个包与锁一致，签名有效，重建 `psl-filesystem`、`psl-base`、`pico-copro` 逐字节相同。当时显示测试的
+  实例 `displaytest` 也在运行。之前因为锁没跟上而跳过 `repo` 的两次记录（上文“20 步”）保持原样。证据记录的 `complete` 仍是 `false`：
+  模型一侧的检查点按设计记成跳过（归 `psl displaytest`）。这次自测里 copro-sim 后端和 e2e 的运行时仍然是 stageA 预装的
+  `monado-pico 25.1.0-4`（见上面“失败的运行”那一条）。
+- **脚本检查**。CI 的 shellcheck（`.github/scripts/hygiene.py shellcheck`，0.12.0）：`devtools/` 下超出基线的问题从 39 条清到 0
+  （全仓库 105 → 66，剩下的在 compositor、desktop、simulator、stages）。变量后面紧跟中文（`$VAR中文`）在 macOS 自带的 bash 3.2 下会把
+  后面的字节读进变量名：`devtools/` 下 20 个脚本 89 处改成了 `${VAR}`，新加的单元测试 `tests/unit/test_shell_hygiene.py` 看着；
+  只在 Linux 容器或客体里运行、而且是 SDK 镜像或软件包输入的 8 个脚本没有改（清单和理由在那个测试里）。改过的脚本实际跑过的：
+  `provision/tests/run-all.sh --no-qemu`（6 项 PASS，`logs/provision/run-all-20261212T152934Z.log`）、
+  `base/tests/run-all.sh` 的 unit、repro、verify、install、linux 五个阶段（PASS，`logs/base/run-all-20261212-153816.log`）。
+
+- **收尾时没有通过或没有验证的**（都不在 `psl selftest` 的 21 步里）：
+  - `base/tests/run-all.sh` 的 image 阶段 FAIL（5 项，都是“与 stageA 的镜像比较”：stageA 的镜像预装了 5 个本地包，基础仓库的镜像
+    没有跟；可复现的部分通过）。boot 阶段 PASS。详见 `base/README.md` §14.1。
+  - `local/pkgs/tests/run-runtime-check.py`：70 条 PASS、**5 条 FAIL**（`logs/closeout/runtime-check.out`）。失败的都和 SDK 底座
+    （= stageA 的 rootfs）里现在预装了 `psl-compositor`、`monado-pico 25.1.0-4` 有关：linger 文件属于 `psl-compositor`、`monado-pico`
+    不是作为依赖装上的、`pacman -Qkk` 报 `monado-pico` 的文件被改过。这个检查上一次跑是 2026-12-11 早上，在 stageA 冻结之前；
+    检查脚本的判据没有动，哪几条该跟着 stageA 改没有处理。
+  - `provision/tests/qemu-e2e.sh`：**没有跑成**（退出码 2，“环境不满足：缺少 stageA 的 `out/qemu-assets/vendor_ramdisk.cpio.lz4`”），
+    所以这个脚本和 `in-container/e2e-qemu.sh` 里改过的写法只过了语法检查和 shellcheck。
+  - `local/sdk-tests/monado-build-test.sh`（改了一行日志）没有重跑。
+  - 最终状态的全量单元测试：859 个，Python 3.14.3（`-W error::DeprecationWarning`）和 3.9.6 都通过
+    （`logs/closeout/unit-final-py314.log`、`unit-final-py39.log`；开始时的基线是 832 个）。
 
 `e2e` 步骤另起一个实例，用带设备模型和显卡的后端 `vivian-qemu`（local；QEMU 镜像、内核、模块树来自 `stageb-qemu`，
 测试画面客户端来自 `compositor`，缺任何一样时这一步跳过并写明缺什么）：虚拟设备启动 → 协处理器驱动加载、`copro-cli` 经驱动

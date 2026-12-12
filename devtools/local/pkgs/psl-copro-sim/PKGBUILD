@@ -9,6 +9,10 @@
 # 编译：copro-sim 用 gcc + makepkg 的 CFLAGS/LDFLAGS（-lm）；垫片用与 monado-pico/docker/run-sim.sh 相同的参数
 #   （-DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared … -ldl），原来用 clang，
 #   gcc 同样能编（垫片不用任何系统头文件，只用 mini.h），所以不需要 clang。
+# 录制回放（M4）：copro-sim 用 -DCOPRO_SIM_REPLAY 编译，头文件 psl_replay.h、psl_simclock.h 取自
+#   $PSL_WORK/simulator/backend（work/simulator/docs/devtools-handoff.md 1.2）。启动时环境里有
+#   COPRO_SIM_REPLAY=<replay.bin> 就回放那段录制，没有时和以前一样生成固定轨迹。垫片 shim.c、proto.h 多了
+#   /dev/copro_sensor（IMU 的环形缓冲），随包重建。
 # 版本：0.1.0.r<源码和本目录里最新的修改时间（UTC）>。
 # 构建：psl pkg build local/pkgs/psl-copro-sim
 pkgname=psl-copro-sim
@@ -27,13 +31,14 @@ sha256sums=('4e881e9c6ff08f0759b578d352b141166054e328298ab1651caae027055bffb9'
             'c5821fbbbed9ef04fbc879f187a070aeb89a707afe31e856ab3cccc3b41b976a'
             '60ae52095c1a90b889d3642ea09c0d5f73bec80c6da5aae01153649965f7558e'
             '3fcd4cc9bc0061eeb7ef3e887baeb2b1c7656c789c52add1f43ae9e803eb9fd7'
-            'd348efcb2cadb787a3118c9a8c12bbbeb7686d152bde53691a587629c14e57af')
+            '2ba7fa2a5b54218e369e783a81e8f0935f602fd0bb367c63c9225257cb7ac119')
 
 _sim_files=(sim.c shim.c mini.h proto.h)
+_replay_files=(psl_replay.h psl_simclock.h)     # work/simulator/backend
 
 _psl_work() {
-  if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/monado-pico/sim" ]; then
-    echo "需要 PSL_WORK（work 目录，含 monado-pico/sim/）：用 psl pkg build 构建" >&2
+  if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/monado-pico/sim" ] || [ ! -d "$PSL_WORK/simulator/backend" ]; then
+    echo "需要 PSL_WORK（work 目录，含 monado-pico/sim/ 和 simulator/backend/）：用 psl pkg build 构建" >&2
     return 1
   fi
 }
@@ -51,6 +56,10 @@ prepare() {
   for f in "${_sim_files[@]}"; do
     cp -p "$PSL_WORK/monado-pico/sim/$f" sim/
   done
+  mkdir sim/replay
+  for f in "${_replay_files[@]}"; do
+    cp -p "$PSL_WORK/simulator/backend/$f" sim/replay/
+  done
   cd sim
   if ! patch -Np1 -i "$srcdir/copro-sim-transcript.patch"; then
     echo "补丁 copro-sim-transcript.patch 打不上：work/monado-pico/sim/sim.c 改过了，要更新补丁" >&2
@@ -65,13 +74,14 @@ pkgver() {
   local f
   for f in PKGBUILD "${source[@]}"; do recipe+=("$startdir/$f"); done
   # 版本按上游源码（打补丁之前的时间戳：cp -p 保留）和本目录里的文件
-  printf '0.1.0.r%s' "$(_psl_newest "${_sim_files[@]/#/$PSL_WORK/monado-pico/sim/}" "${recipe[@]}")"
+  printf '0.1.0.r%s' "$(_psl_newest "${_sim_files[@]/#/$PSL_WORK/monado-pico/sim/}" \
+                                    "${_replay_files[@]/#/$PSL_WORK/simulator/backend/}" "${recipe[@]}")"
 }
 
 build() {
   cd sim
   # shellcheck disable=SC2086
-  gcc $CPPFLAGS $CFLAGS -Wall -Wextra -o copro-sim sim.c $LDFLAGS -lm
+  gcc $CPPFLAGS $CFLAGS -Wall -Wextra -DCOPRO_SIM_REPLAY -I replay -o copro-sim sim.c $LDFLAGS -lm
   # 垫片：不用系统头文件（mini.h），所以不加 makepkg 的 CFLAGS（_FORTIFY_SOURCE、栈保护都依赖头文件/运行库）
   # shellcheck disable=SC2086
   gcc -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -Wall \
@@ -153,6 +163,14 @@ check() {
     [ "$rc" -eq 127 ]
     grep -q 'copro-cli 在 pico-copro 包里' "$t/env.err"
     [ "$(COPRO_SIM_DIR="$t/a" bash "$srcdir/psl-copro-env" sh -c 'printf %s "$LD_PRELOAD"' 2>/dev/null)" = /usr/lib/psl-copro-sim/shim.so ]
+    # 5. 录制回放编进来了：读不了录制时拒绝启动并说明原因。没编进来的 copro-sim 不认这个变量，会照常启动
+    #    （那样这里等到超时，退出码 124）
+    mkdir -p "$t/r"
+    rc=0
+    COPRO_SIM_REPLAY="$t/no-such-replay.bin" timeout -k 2 10 ./copro-sim "$t/r" "$t/r.transcript" > "$t/r.out" 2>&1 || rc=$?
+    [ "$rc" -eq 1 ]
+    grep -q 'cannot load replay pack' "$t/r.out"
+    [ ! -e "$t/r/ready" ]
     echo "copro-sim 冒烟测试通过：$(wc -l < "$t/a.transcript") 行记录；轮转后 $(stat -c %s "$t/c.transcript") + $(stat -c %s "$t/c.transcript.1") 字节"
   )
 }

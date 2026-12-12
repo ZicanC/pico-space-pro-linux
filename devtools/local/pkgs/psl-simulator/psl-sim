@@ -1,0 +1,7 @@
+#!/bin/sh
+# psl-simulator：psl-sim 的入口。脚本本身在 /usr/lib/psl-simulator/tools/psl-sim，它从自己所在目录的上一级找
+# psl_sim 包（不解析软链接，所以这里是包装脚本，不是软链接）。-B：不往 /usr/lib 里写 __pycache__。
+# 相机渲染器已经装在 /usr/bin/psl-camrender：psl-sim camera 不用现编。
+: "${PSL_CAMRENDER:=/usr/bin/psl-camrender}"
+export PSL_CAMRENDER
+exec python3 -B /usr/lib/psl-simulator/tools/psl-sim "$@"

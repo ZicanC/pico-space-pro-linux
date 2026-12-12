@@ -51,7 +51,7 @@ for f in "${pkgs[@]}"; do
   names+=("$n")
   si=$("${P[@]}" -Si "$n" 2>&1)
   if grep -q "^Version *: $v\$" <<<"$si" && grep -q "^Repository *: $NAME\$" <<<"$si"; then
-    pass "pacman -Si $n：版本 $v，仓库 $NAME"
+    pass "pacman -Si ${n}：版本 ${v}，仓库 $NAME"
   else
     bad "pacman -Si $n 的结果不对"; echo "$si"
   fi
@@ -66,7 +66,7 @@ for f in "${pkgs[@]}"; do
   "${P[@]}" -Flq "$n" | LC_ALL=C sort -u > "$W/fl.txt"
   bsdtar --exclude='^.*' -tf "$f" | LC_ALL=C sort -u > "$W/tf.txt"
   if [ -s "$W/fl.txt" ] && cmp -s "$W/fl.txt" "$W/tf.txt"; then
-    pass "pacman -Fl $n：$(wc -l < "$W/fl.txt") 个条目，与包文件一致"
+    pass "pacman -Fl ${n}：$(wc -l < "$W/fl.txt") 个条目，与包文件一致"
   else
     bad "pacman -Fl $n 与包文件不一致"; diff "$W/fl.txt" "$W/tf.txt" | head -20
   fi
@@ -104,7 +104,7 @@ for kind in db files; do
     fi
   done < "$W/ra.list"
   if [ $same = 1 ]; then
-    pass "$NAME.$kind：$(wc -l < "$W/ra.list") 个成员、$nf 个字段与 repo-add 的结果逐字段（且逐字节）相同"
+    pass "$NAME.${kind}：$(wc -l < "$W/ra.list") 个成员、$nf 个字段与 repo-add 的结果逐字段（且逐字节）相同"
   else
     bad "$NAME.$kind 的内容与 repo-add 的不同"
   fi

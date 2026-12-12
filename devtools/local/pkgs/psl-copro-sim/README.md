@@ -26,6 +26,12 @@ copro-sim <模拟器目录> <记录>
   - 位姿本身不写记录（只有第一帧写一行 `SIM first-pose`），所以 500 Hz 下记录不随时间增长；增长只来自客户端的操作
     （每次连接几十到一两百行）。客户端把状态页设成“挂起”时每次读队列都会发 WAKEUP，那时才会每毫秒一行——上限和 journald 兜底。
 - 环境：`COPRO_SIM_POSE_HZ`（收到 START 后写位姿的频率，0 = 关）、`COPRO_SIM_POSE_OFFSET_NS`（Vivian 时钟 = CLOCK_MONOTONIC − 偏移，默认 7 s）。
+- 环境 `COPRO_SIM_REPLAY=<replay.bin 的路径>`（本包用 `-DCOPRO_SIM_REPLAY` 编译，头文件取自 `work/simulator/backend`）：
+  启动时加载一段录制（`psl-sim record` / `psl-sim pack` 生成），之后不再生成固定轨迹，头部、手柄、手、注视四个队列和
+  `/dev/copro_sensor` 的 IMU 环形缓冲放的是录制里的数据；按帧推进的录制由 AP 侧（Monado 的帧时钟）发 `step` 推进。
+  一个进程只放它启动时加载的那一段，放完再 `step` 只回答“结束”：换录制、重放都要重启。读不了录制时不启动
+  （`cannot load replay pack`，退出码 1）。不设这个变量时和以前一样。格式和规则见 `work/simulator/docs/backend-replay.md`；
+  虚拟设备里由 `psl-simulator` 包的 `psl-sim-replay` 经 drop-in 的环境文件设置它（`psl simtest`）。
 - SIGTERM / SIGINT：写 `SIM stop (poses written N)` 后退出。
 
 ## 控制接口 simctl

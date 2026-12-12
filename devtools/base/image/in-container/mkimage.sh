@@ -86,7 +86,7 @@ cp "/repo/$NAME.db" $DBP/sync/
 mount -t proc proc $R/proc; mount -t sysfs sys $R/sys; mount --rbind /dev $R/dev; mount -t tmpfs tmp $R/run
 cleanup() { umount -R $R/dev $R/proc $R/sys $R/run 2>/dev/null || true; }
 trap cleanup EXIT
-PM=(pacman --config $CONF --root $R --dbpath $DBP)
+PM=(pacman --config "$CONF" --root "$R" --dbpath "$DBP")
 
 # 安装顺序：psl-base 依赖 packages.txt 的全部包，只写 `pacman -S psl-base` 装出来的包集合完全相同（install-check.sh
 # 核对过），但事务里包的先后不同——动态分配的系统用户（tss、uuidd、alpm、pcscd）的 UID/GID 取决于谁先创建，
@@ -136,7 +136,7 @@ grep -q '^DBPath *= */usr/lib/psl/pacman/' $PC || die "pacman.conf 里没能设�
 # 这一段从 "# >>> psl" 到 "# <<< psl" 加后面一个空行，是这个文件与 stageA 的镜像唯一的差别（compare-tree.py 按这个核对），
 # 也是镜像里“构建时仓库签没签名”的记录。
 if [ $SIGNED = 1 ]; then
-  PSL_SIGLEVEL="Required DatabaseOptional"; PSL_SIGNOTE="构建这个镜像时 [$NAME] 已签名，包按 SigLevel = Required 验过签（密钥指纹 $FPR）"
+  PSL_SIGLEVEL="Required DatabaseOptional"; PSL_SIGNOTE="构建这个镜像时 [$NAME] 已签名，包按 SigLevel = Required 验过签（密钥指纹 ${FPR}）"
 else
   PSL_SIGLEVEL="Never"; PSL_SIGNOTE="构建这个镜像时 [$NAME] 没有签名：它的包没有验签（repo_signed=0）"
 fi
@@ -234,8 +234,11 @@ cleanup; trap - EXIT
 log "清理与规范化（为了可复现）"
 rm -rf $DBP/sync/* $R/var/lib/pacman/sync $R/var/cache/pacman/pkg/* $R/var/log/pacman.log $R/etc/pacman.d/gnupg \
        $R/var/lib/systemd/random-seed $R/etc/ssh/ssh_host_* $R/var/log/journal/* $R/root/.bash_history \
-       $R/etc/*- $R/etc/.pwd.lock $R/var/cache/ldconfig/aux-cache $R/etc/ca-certificates/extracted/java-cacerts.jks $R/var/lib/dbus/machine-id $R/tmp/* $R/run/*
+       $R/etc/*- $R/etc/.pwd.lock $R/var/cache/ldconfig/aux-cache $R/etc/ca-certificates/extracted/java-cacerts.jks $R/var/lib/dbus/machine-id "${R:?}"/tmp/* "${R:?}"/run/*
 : > $R/etc/machine-id                              # 首次启动生成
+# fontconfig 的缓存里有生成时刻的目录时间戳，每次构建都不一样（包集合里有了字体和图形会话之后才有这些文件）：
+# 和 stageA 的 mkrootfs.sh 一样删掉，第一次用到字体时自己重建
+rm -rf "${R:?}"/var/cache/fontconfig/*
 for f in $DBP/local/*/desc; do awk -v e="$EPOCH" 'p{print e;p=0;next} /^%INSTALLDATE%/{p=1} {print}' "$f" > "$f.n" && mv "$f.n" "$f"; done
 # 每个 desc 在“显式安装”（没有 %REASON%）和“作为依赖安装”（%REASON% = 1）两种情况下的 sha256：compare-tree.py 用它
 # 确认与 stageA 的镜像不同的 desc 只差安装原因（--meta-order 时）。pacman 把 %REASON% 写在开头那几个固定字段
@@ -252,6 +255,7 @@ done > $B/packages.desc-alt
 # 自检：每个 desc 现在的内容必须正好是两种之一（否则上面对 %REASON% 位置的假设不成立，比较就不可信）
 while read -r d ex dep; do
   now=$(sha256sum "$DBP/local/$d/desc" | cut -d' ' -f1)
+  # shellcheck disable=SC1111  # 消息里的中文引号是有意的
   [ "$now" = "$ex" ] || [ "$now" = "$dep" ] || die "packages.desc-alt：$d 的 desc 不是“显式 / 依赖”两种形式之一"
 done < $B/packages.desc-alt
 DAYS=$((EPOCH/86400)); sed -i -E "s/^([^:]*:[^:]*:)[0-9]+:/\1$DAYS:/" $R/etc/shadow

@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
 done
 if [ -n "$only" ]; then
   for s in $only; do
-    case " $ALL_STAGES " in *" $s "*) ;; *) echo "未知阶段：${s}（可选：$ALL_STAGES）" >&2; exit 2 ;; esac
+    case " $ALL_STAGES " in *" $s "*) ;; *) echo "未知阶段：${s}（可选：${ALL_STAGES}）" >&2; exit 2 ;; esac
   done
   stages=$only
 fi
@@ -61,7 +61,7 @@ finish() {
   scrub < "$RAW" > "$LOG"
   scrub < "$SUMMARY" > logs/base/run-all.summary
   rm -f "$RAW" "$SUMMARY"
-  echo "日志：$LOG；汇总：logs/base/run-all.summary"
+  echo "日志：${LOG}；汇总：logs/base/run-all.summary"
 }
 trap finish EXIT
 
@@ -71,7 +71,7 @@ s_unit() {
     [ -x "$py" ] || continue
     case " $seen " in *" $py "*) continue ;; esac
     seen="$seen $py"
-    echo "--- $py（$("$py" -c 'import platform; print(platform.python_version())')）"
+    echo "--- ${py}（$("$py" -c 'import platform; print(platform.python_version())')）"
     "$py" -W error::DeprecationWarning -m unittest tests.unit.test_baserepo tests.unit.test_base_manifest tests.unit.test_base_image 2>&1 || rc=1
   done
   return $rc

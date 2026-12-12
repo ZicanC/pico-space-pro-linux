@@ -21,8 +21,14 @@
 # DPU 模式的 DFS 编码和帧内元数据行（dfs-encode.patch + psl_dfs.h + psl_dfs_meta.h，最后一个打）：实验格式，只照 AP 侧
 #   那一份格式记录实现，没有经过原厂帧或真机验证，不是原厂兼容。只认 monado-service 的环境变量 PICO_SWAN_DFS=1
 #   （且链路模式是 dpu），默认关闭；psl displaytest --link dpu 用它。说明见 work/compositor/docs/07-dfs-encode.md。
-#   三个文件与合成器那边 25.1.0-8 的逐字节相同。版本：基础仓库里从这一版起是 25.1.0-20——这边的 pkgrel 从 20 起编，
-#   和合成器那边顺序编的号（已用到 -8）错开，两个内容不同的包不再撞号。
+#   版本：基础仓库里这边的 pkgrel 从 20 起编，和合成器那边顺序编的号（已用到 -12）错开，两个内容不同的包不撞号。
+# MR 透视的 Alpha 载体（mr-alpha.patch + psl_mr.h）、多图层时保留 Alpha（mr-layer-alpha.patch）、上游提交等待超时那条
+#   出错路径的修补（vk-cmd-timeout-cleanup.patch，另加 PSL_VK_CMD_WAIT_ATTEMPTS）：2026-12-12 从合成器的 25.1.0-12 合并。
+#   MR 是实验格式（本项目自己的约定，不是原厂的传法），PICO_SWAN_MR=1 打开，默认关闭；说明见
+#   work/compositor/docs/08-mr-alpha.md。打的顺序和合成器的配方相同：dfs-encode → mr-alpha → vk-cmd-timeout-cleanup →
+#   mr-layer-alpha。补丁和头文件（含 psl_dfs.h、psl_dfs_meta.h）与 work/compositor/pkgs/monado-pico 的逐字节相同
+#   （tests/unit/test_local_recipes.py 核对）；两边的包仍然不同：这边有 check()、编 Monado 的测试、版本串不同。
+#   基础仓库里第一个带 DFS 和 MR 的版本是 25.1.0-20（-8 到 -19 这边没有用过）。
 # 打包补丁 monado-graceful-signals.patch：上游 monado-service 没有信号处理，SIGINT / SIGTERM（systemctl --user
 #   stop）直接杀掉进程，设备不销毁、pico_swan 发不出 STOP；补丁让它们走正常的关闭流程。只改副本。
 # check()：pico_swan 的两组单元测试（ctest --no-tests=error：用例改名或没编进来时失败），再用 copro-sim
@@ -56,7 +62,11 @@ source=('monado-graceful-signals.patch'
         'psl_frame_mark.h'
         'dfs-encode.patch'
         'psl_dfs.h'
-        'psl_dfs_meta.h')
+        'psl_dfs_meta.h'
+        'mr-alpha.patch'
+        'psl_mr.h'
+        'vk-cmd-timeout-cleanup.patch'
+        'mr-layer-alpha.patch')
 sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
             'ba353ca5d1808ef2c80827d80e2c4eafdf54e528fa40917868560495f9d001f1'
             'fdd588bc5519e077183dc6c13bb7c1574aab9d848e564954fffc2b7c8ed81b5f'
@@ -67,13 +77,18 @@ sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
             'ab21dfd2c1f2f31ca24341f9b11ea602d0881173cb68f968d066d3b634b9f234'
             'e3ae1d882321f851be3e9900ff6eab826ba0377e7205b617e4be5832f7eac5c1'
             '64da2fcbaf396677799579bc057f9523a4af3735967ad6631c506ad1916ac84f'
-            '69f15144c7f1b226bc27552f2f2b40b7f76f770b476483f034733fad103c2e51'
-            'ac79e0c4cd37c5cd970cf23c50b2a6737de400d9b1dcb8f5ed107c9f7a0dad3b')
+            'c4ff53ec6411de6378cbb3a736294dc39604d1a2cb054ff731b6a0584d012775'
+            '0056edf69bfc68d8d94b9f46524a0cbf286dd60257f5a4f9fd11e95337a01849'
+            '9b80d411bce9fed5fff0c614339d782473306b92edae86122213cf362c257748'
+            '9cd0eb21e450deef551e72f947ed1830877c37a2a8b2ee8a2c2e7a131e32547d'
+            'e8e7f04a114921c6dfdb6bd4d3048d9e66e8b613b9097b047716b6009775dccd'
+            '0bd23612f1e22b76b3f318ff7df6f46d41d1b0f2e42915afd5292b08acbced04')
 
 # 打包补丁，按这个顺序打（清单和哈希与 work/compositor/docs/devtools-handoff.md §1 的表相同）
 _patches=(monado-graceful-signals.patch pico_swan-view-rotation.patch direct-mode-match-device-screen.patch
           wayland-fullscreen-keep-screen-size.patch fast-path-no-timewarp-for-view-space.patch
-          lease-dumb-scanout-target.patch frame-mark-band.patch dfs-encode.patch)
+          lease-dumb-scanout-target.patch frame-mark-band.patch dfs-encode.patch mr-alpha.patch
+          vk-cmd-timeout-cleanup.patch mr-layer-alpha.patch)
 
 _psl_work() {
   if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/monado-pico/monado" ] || [ ! -d "$PSL_WORK/pico-copro" ]; then
@@ -122,6 +137,8 @@ prepare() {
   # DPU 模式的 DFS 编码和帧内元数据行（dfs-encode.patch 用它们）：新头文件，不是补丁
   install -m644 "$srcdir/psl_dfs_meta.h" monado/src/xrt/compositor/util/
   install -m644 "$srcdir/psl_dfs.h" monado/src/xrt/auxiliary/util/
+  # MR 透视的 Alpha 载体（mr-alpha.patch 用它）：新头文件，不是补丁
+  install -m644 "$srcdir/psl_mr.h" monado/src/xrt/compositor/util/
 }
 
 pkgver() {
@@ -130,7 +147,7 @@ pkgver() {
   local t r
   t=$(<"$srcdir/.psl-src-mtime")
   r=$(_psl_mtime "$startdir/PKGBUILD" "${_patches[@]/#/$startdir/}" "$startdir/comp_window_direct_wayland_dumb.c" \
-               "$startdir/psl_frame_mark.h" "$startdir/psl_dfs.h" "$startdir/psl_dfs_meta.h")
+               "$startdir/psl_frame_mark.h" "$startdir/psl_dfs.h" "$startdir/psl_dfs_meta.h" "$startdir/psl_mr.h")
   [ "$r" -gt "$t" ] && t=$r
   printf '25.1.0.r%s' "$(date -u -d "@$t" +%Y%m%d.%H%M%S)"
 }

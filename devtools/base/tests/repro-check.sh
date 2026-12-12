@@ -64,7 +64,7 @@ incontainer() {   # incontainer <脚本> <参数…> -- <docker -v 参数…>
     -v "$ROOT/base/tests/in-container:/t/tests:ro" "${vols[@]}" "$IMAGE" bash "/t/tests/$script" "${args[@]}"
 }
 
-echo "psl repo 引擎测试 $STAMP（UTC），SDK 镜像 $IMAGE，PSL_JOBS=$PSL_JOBS"
+echo "psl repo 引擎测试 ${STAMP}（UTC），SDK 镜像 ${IMAGE}，PSL_JOBS=$PSL_JOBS"
 df -k "$ROOT" | awk 'NR == 2 { printf "开始时磁盘可用：%.1f GiB\n", $4 / 1048576 }'
 mkdir -p "$T/work/stageA/rootfs"
 printf 'base\nsudo\n' > "$T/work/stageA/rootfs/packages.txt"
@@ -101,7 +101,7 @@ printf 'base\nsudo\nless\n' > "$T/work/stageA/rootfs/packages.txt"
 repo "$T/lock1" "$T/r1" build > "$T/out" 2>&1
 rc=$?
 quiet < "$T/out"
-if [ $rc -ne 0 ] && grep -q 'psl-fixture-hello 的输入变了' "$T/out" && grep -q 'stageA/rootfs/packages.txt' "$T/out"; then ok "被拒绝（退出码 $rc），并指出 psl-fixture-hello 的 stageA/rootfs/packages.txt 变了"; else ko "输入变了却没有被正确拒绝（退出码 $rc）"; fi
+if [ $rc -ne 0 ] && grep -q 'psl-fixture-hello 的输入变了' "$T/out" && grep -q 'stageA/rootfs/packages.txt' "$T/out"; then ok "被拒绝（退出码 ${rc}），并指出 psl-fixture-hello 的 stageA/rootfs/packages.txt 变了"; else ko "输入变了却没有被正确拒绝（退出码 ${rc}）"; fi
 if cmp -s "$T/lock1" "$T/lock1.before" && sums "$T/r1" | cmp -s - "$T/s1"; then ok "锁和仓库都没有被改动"; else ko "被拒绝的构建改了锁或仓库"; fi
 if repo "$T/lock1" "$T/r1" verify > "$T/out" 2>&1; then ko "verify 没有发现输入变了"; else ok "verify 报告：$(head -1 "$T/out")"; fi
 if repo "$T/lock1" "$T/r1" build --update-lock 2>&1 | quiet; then ok "--update-lock 接受"; else ko "--update-lock 失败"; fi
@@ -130,8 +130,8 @@ $PSL repo verify $ND --rebuild > "$T/out" 2>&1
 rc=$?
 quiet < "$T/out"
 if [ $rc -ne 0 ] && grep -q '不可复现' "$T/out" && grep -q 'usr/share/psl-fixture-nondet/stamp' "$T/out"; then
-  ok "verify --rebuild 失败（退出码 $rc），并指出不同的成员 usr/share/psl-fixture-nondet/stamp"
-else ko "没有发现不可复现的包（退出码 $rc）"; fi
+  ok "verify --rebuild 失败（退出码 ${rc}），并指出不同的成员 usr/share/psl-fixture-nondet/stamp"
+else ko "没有发现不可复现的包（退出码 ${rc}）"; fi
 if grep -q 'usr/share/psl-fixture-nondet/stable：' "$T/out"; then ko "把相同的成员也列成了不同"; else ok "相同的成员（stable）没有被列出"; fi
 
 step "pacman 接受引擎生成的数据库；与 repo-add 逐字段比较"
@@ -141,7 +141,7 @@ step "签名：临时密钥"
 ka=$(repo "$T/lock1" "$T/r1" "key init" --key-dir "$KA" 2>"$T/err") || { ko "key init 失败"; cat "$T/err"; }
 echo "密钥 A 的指纹：$ka"
 if repo "$T/lock1" "$T/r1" "key init" --key-dir "$KA" > "$T/out" 2>&1; then ko "已有密钥时 key init 没有拒绝"; else ok "已有密钥时 key init 拒绝：$(tail -1 "$T/out")"; fi
-if repo "$T/lock1" "$T/r1" "key export" --key-dir "$KA" | grep -q 'BEGIN PGP PUBLIC KEY BLOCK'; then ok "key export 输出公钥"; else ko "key export"; fi
+if grep -q 'BEGIN PGP PUBLIC KEY BLOCK' < <(repo "$T/lock1" "$T/r1" "key export" --key-dir "$KA"); then ok "key export 输出公钥"; else ko "key export"; fi
 if $PSL repo key init --key-dir "$T/elsewhere" > "$T/out" 2>&1; then ko "接受了 out/keys/repo 之外的密钥目录"; else ok "out/keys/repo 之外的密钥目录被拒绝"; fi
 if repo "$T/lock1" "$T/r1" sign --key-dir "$T/nokey" > "$T/out" 2>&1; then ko "没有密钥却签了名"; else ok "没有密钥时 sign 拒绝"; fi
 if repo "$T/lock1" "$T/r1" sign --key-dir "$KA"; then ok "sign（密钥 A）"; else ko "sign 失败"; fi
@@ -167,7 +167,7 @@ if repo "$T/lock1" "$T/rb" verify --sigs --key-dir "$KA" > "$T/out" 2>&1; then k
 mkdir "$T/pub"
 cp "$KA/pubkey.asc" "$KA/fingerprint" "$T/pub/"
 if incontainer sig-check.sh pslfix -- "$ROOT/$T/r1:/t/repo:ro" "$ROOT/$T/pub:/t/pub:ro" "$ROOT/$T/rb:/t/other:ro"; then ok "sig-check.sh"; else ko "sig-check.sh 失败"; fi
-if find "$T" base logs -type f \( -name '*.key' -o -name 'private-keys-v1.d' \) 2>/dev/null | grep -q .; then ko "密钥目录之外出现了私钥文件"; else ok "私钥只在 out/keys/repo 下（测试结束时删除临时密钥）"; fi
+if [ -n "$(find "$T" base logs -type f \( -name '*.key' -o -name 'private-keys-v1.d' \) 2>/dev/null)" ]; then ko "密钥目录之外出现了私钥文件"; else ok "私钥只在 out/keys/repo 下（测试结束时删除临时密钥）"; fi
 
 echo
 echo "临时目录占用：$(du -sh "$T" | cut -f1)"

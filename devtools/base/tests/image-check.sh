@@ -94,6 +94,7 @@ if [ -f "$STAGEA/out/rootfs/tree.list" ]; then
   if ./bin/psl image build --from-repo --base-only --meta-order --out "$T/meta" 2>&1 | brief && [ -f "$T/meta/tree.list" ]; then
     compare "$T/meta" 4 > "$T/meta.txt"; rc=$?
     cat "$T/meta.txt"
+    # shellcheck disable=SC1111  # 消息里的中文引号是有意的（这个 if / elif 里的两条）
     if [ $rc = 0 ] && grep -q '^\[未解决\] 动态分配的系统用户' "$T/meta.txt"; then ok "--meta-order：没有“没有解释”的不同；UID 的差别列为未解决"
     elif [ $rc = 0 ]; then ok "--meta-order：没有“没有解释”的不同，UID 也相同"
     else ko "--meta-order：有没有解释的不同"; fi
@@ -113,7 +114,7 @@ if [ -f out/repo/psl/psl.db.sig ] && [ -f out/keys/repo/pubkey.asc ]; then
   ./bin/psl image build --from-repo --base-only --out "$T/unsigned" > "$T/unsigned.log" 2>&1; rc=$?
   if [ $rc != 0 ] && grep -q -- '--allow-unsigned' "$T/unsigned.log" && [ ! -e "$T/unsigned/SHA256SUMS" ]; then
     ok "有签名密钥、仓库没有签名、不加 --allow-unsigned：构建失败并说明原因"
-  else ko "有签名密钥而仓库没有签名时，构建没有失败（退出码 $rc）"; tail -5 "$T/unsigned.log"; fi
+  else ko "有签名密钥而仓库没有签名时，构建没有失败（退出码 ${rc}）"; tail -5 "$T/unsigned.log"; fi
   if ./bin/psl image build --from-repo --base-only --allow-unsigned --out "$T/unsigned" 2>&1 | brief && [ -f "$T/unsigned/SHA256SUMS" ]; then
     grep -q '^repo_signed=0' "$T/unsigned/build-info.txt" && ok "--allow-unsigned：构建成功，build-info.txt 写明 repo_signed=0" || ko "build-info.txt 里没有 repo_signed=0"
     if grep -q '^#SigLevel = Never$' "$T/unsigned/etc-pacman.conf" && grep -q '没有签名' "$T/unsigned/etc-pacman.conf" \

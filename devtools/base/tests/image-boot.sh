@@ -120,9 +120,9 @@ else ko "systemctl is-system-running：${state:-没有输出}；失败的单元�
 info=$(guest 'cat /usr/lib/psl/image-info; echo root=$(findmnt -no SOURCE,FSTYPE,OPTIONS / | cut -c1-60); echo kernel=$(uname -r); echo marker=$(cat /etc/psl/emulator)' 2>/dev/null | tr -d '\r')
 echo "$info" | sed 's/^/  | /'
 want_ver=$(sed -n 's/^image_version=\([^ ]*\).*/\1/p' "$IMG/build-info.txt")
-echo "$info" | grep -qx "IMAGE_VERSION=$want_ver" && ok "/usr/lib/psl/image-info 的 IMAGE_VERSION = build-info.txt 的 $want_ver" || ko "image-info 的版本不是 $want_ver"
-echo "$info" | grep -q '^root=.*ext4' && ok "根是 ext4（卷标 pslroot 的开发根）" || ko "根不是 ext4"
-echo "$info" | grep -qx 'marker=none' && ok "连到的是刚启动的实例（/etc/psl/emulator = none）" || ko "/etc/psl/emulator 不是 none"
+grep -qx "IMAGE_VERSION=$want_ver" <<<"$info" && ok "/usr/lib/psl/image-info 的 IMAGE_VERSION = build-info.txt 的 $want_ver" || ko "image-info 的版本不是 $want_ver"
+grep -q '^root=.*ext4' <<<"$info" && ok "根是 ext4（卷标 pslroot 的开发根）" || ko "根不是 ext4"
+grep -qx 'marker=none' <<<"$info" && ok "连到的是刚启动的实例（/etc/psl/emulator = none）" || ko "/etc/psl/emulator 不是 none"
 
 # 包：客体里 pacman -Q 的结果 = packages.manifest
 guest 'pacman -Q 2>/dev/null' | tr -d '\r' | LC_ALL=C sort > "$FAKE/guest-pkgs"
@@ -134,14 +134,14 @@ repo_pkgs=$(sed -n 's/^repo_packages=//p' "$IMG/build-info.txt" | sed -E 's/-[^ 
 # shellcheck disable=SC2086
 qk=$(guest "pacman -Qk $repo_pkgs 2>&1 | grep -v \"^warning: database file for\"" | tr -d '\r')
 echo "$qk" | sed 's/^/  | /'
-if echo "$qk" | grep -qE 'No such file|[1-9][0-9]* missing files'; then ko "[psl] 的包有文件缺失"; else ok "pacman -Qk（[psl] 的包：$(echo $repo_pkgs)）：没有缺失的文件"; fi
+if grep -qE 'No such file|[1-9][0-9]* missing files' <<<"$qk"; then ko "[psl] 的包有文件缺失"; else ok "pacman -Qk（[psl] 的包：$(echo $repo_pkgs)）：没有缺失的文件"; fi
 
 units=$(guest 'for u in sshd systemd-networkd systemd-resolved psl-devnodes psl-zram psl-boot-success psl-create-homedir pacman-init; do printf "%s=%s " $u $(systemctl is-active $u.service); done' 2>/dev/null | tr -d '\r')
 echo "  | $units"
 case "$units" in *"sshd=active"*"systemd-networkd=active"*) ok "sshd、systemd-networkd 在运行" ;; *) ko "sshd 或 systemd-networkd 不在运行" ;; esac
 if grep -q '^repo_signed=1' "$IMG/build-info.txt"; then
   fpr=$(sed -n 's/^repo_signed=1 fingerprint=//p' "$IMG/build-info.txt")
-  if guest "sudo pacman-key --list-keys $fpr >/dev/null 2>&1 && echo have-key" 2>/dev/null | grep -q have-key; then
+  if grep -q have-key < <(guest "sudo pacman-key --list-keys $fpr >/dev/null 2>&1 && echo have-key" 2>/dev/null); then
     ok "首次启动的 pacman-init 把 [psl] 的公钥加进了密钥环（psl-keyring 的 drop-in）"
   else
     ko "客体的 pacman 密钥环里没有 [psl] 的公钥"; guest 'systemctl status pacman-init.service --no-pager | tail -15' 2>/dev/null

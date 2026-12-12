@@ -7,7 +7,7 @@ set -euo pipefail
 REL=$1
 O=/t/out
 M=$O/modules/lib/modules/$REL
-rm -rf "$O"/*
+rm -rf "${O:?}"/*
 mkdir -p "$M/kernel/drivers/misc" "$M/kernel/lib"
 # arm64 Image 头：64 字节，偏移 56 处是魔数 "ARM\x64"；后面补到 8 KiB
 python3 - "$O/Image" <<'PY'
@@ -35,4 +35,4 @@ ln -s /kb/out "$M/build"
 # 同 kernel/in-container/build.sh 的最后一步
 (cd "$O" && { sha256sum Image config System.map Module.symvers; find modules -name '*.ko' | LC_ALL=C sort | xargs sha256sum; } > SHA256SUMS)
 chmod -R a+rX "$O"
-echo "假内核产物：$REL，$(find "$O" -type f | wc -l) 个文件"
+echo "假内核产物：${REL}，$(find "$O" -type f | wc -l) 个文件"

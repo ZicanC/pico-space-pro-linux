@@ -1,0 +1,73 @@
+--- v/src/xrt/compositor/render/render_gfx.c	2026-12-12 04:36:18
++++ w/src/xrt/compositor/render/render_gfx.c	2026-12-12 06:20:58
+@@ -10,6 +10,7 @@
+ 
+ #include "vk/vk_mini_helpers.h"
+ 
++#include "util/psl_dfs.h"
+ #include "render/render_interface.h"
+ 
+ #include <stdio.h>
+@@ -404,7 +405,7 @@
+ 	 * to make sure that there is a valid value there, makes
+ 	 * the debug UI work when inspecting the scratch images.
+ 	 */
+-	const VkPipelineColorBlendAttachmentState blend_attachment_state = {
++	VkPipelineColorBlendAttachmentState blend_attachment_state = {
+ 	    .blendEnable = VK_TRUE,
+ 	    .colorWriteMask = all_components,
+ 	    .srcColorBlendFactor = src_blend_factor,
+@@ -414,6 +415,18 @@
+ 	    .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+ 	    .alphaBlendOp = VK_BLEND_OP_ADD,
+ 	};
++
++	/*
++	 * PSL, change to upstream behaviour, only with PICO_SWAN_MR=1 (psl_mr.h): the squashed image
++	 * must end up with the alpha of the layers composed in order ("over"), so that it can be
++	 * sent on as the alpha image: alpha = src alpha + dst alpha * (1 - src alpha). Together with
++	 * a clear to alpha 0 the image is then premultiplied RGBA. Upstream only keeps "a valid
++	 * value" in alpha (above), which is all it needs for an opaque display.
++	 */
++	if (psl_mr_env_on()) {
++		blend_attachment_state.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
++		blend_attachment_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
++	}
+ 
+ 	const VkPipelineColorBlendStateCreateInfo color_blend_state = {
+ 	    .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+--- v/src/xrt/compositor/util/comp_render_gfx.c	2026-12-12 04:36:18
++++ w/src/xrt/compositor/util/comp_render_gfx.c	2026-12-12 06:20:58
+@@ -705,15 +705,10 @@
+ 		    src_image_view);       //
+ 	}
+ 
+-	// PSL, MR: the squashed image has no usable alpha channel yet, the frame goes out opaque.
+-	if (psl_mr_on()) {
+-		static bool warned = false;
+-		if (!warned) {
+-			warned = true;
+-			U_LOG_W("PSL MR: more than one layer (or not a single projection layer): the layer squasher "
+-			        "does not keep alpha, this frame is sent with alpha 1 everywhere");
+-		}
+-	}
++	// PSL, MR: the squashed image is premultiplied RGBA (see create_layer_pipeline and the clear in
++	// comp_render_gfx_layers).
++	md.psl_src_alpha = true;
++	md.psl_src_alpha_straight = false;
+ 
+ 	// We are passing in the same old and new poses.
+ 	crg_distortion_common( //
+@@ -917,6 +912,12 @@
+ 	 */
+ 
+ 	const VkClearColorValue *color = layer_count == 0 ? &background_color_idle : &background_color_active;
++
++	// PSL, change to upstream behaviour, only with PICO_SWAN_MR=1: where no layer draws, alpha is 0.
++	static const VkClearColorValue psl_mr_background = {.float32 = {0.0f, 0.0f, 0.0f, 0.0f}};
++	if (psl_mr_on()) {
++		color = &psl_mr_background;
++	}
+ 
+ 	for (uint32_t view = 0; view < d->squash_view_count; view++) {
+ 

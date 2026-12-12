@@ -537,7 +537,7 @@ class DpuJudgeTest(unittest.TestCase):
 
 
 class MrJudgeTest(unittest.TestCase):
-    """MR 透视（--link mr，实验格式）：多出来的检查点、九个用例、扰动用例的“扰动前 / 扰动 / 恢复后”。"""
+    """MR 透视（--link mr，实验格式）：多出来的检查点、十四个用例、扰动用例的“扰动前 / 扰动 / 恢复后”。"""
 
     def stage(self, st, sid):
         return next(s for s in st if s["id"] == sid)
@@ -545,8 +545,11 @@ class MrJudgeTest(unittest.TestCase):
     def test_tables(self):
         self.assertEqual(D.cases_for("mr"), D.MR_CASES)
         self.assertEqual([c[0] for c in D.MR_CASES],
-                         ["chain", "camera-stall", "hz-switch", "svc-reset", "compositor-restart", "screen-gamma",
+                         ["chain", "camera-stall", "hz-switch", "svc-reset", "compositor-restart", "multi-layer",
+                          "screen-chroma", "screen-uniformity", "screen-gamma", "screen-tonemap", "screen-lut3d",
                           "alpha-inverted", "camera-stale", "no-recover"])
+        self.assertEqual((D.cases_for("mr-dpu"), [c[0] for c in D.MR_DPU_CASES]), (D.MR_DPU_CASES, ["chain"]))
+        self.assertEqual(D.LINKS, ("bypass", "dpu", "mr", "mr-dpu"))
         self.assertEqual(D.MR_STAGE_IDS, ["ap-frames", "rpc-display-on", "model-frames", "model-continuity", "mr-carrier",
                                           "panel-left", "panel-right", "panel-fresh", "panel-continuity", "panel-pairing",
                                           "mr-camera", "mr-transparent", "mr-half", "mr-opaque", "mr-disturbance", "mr-recovery"])
@@ -625,15 +628,45 @@ class MrJudgeTest(unittest.TestCase):
         st = judged("stall", lambda c: c["mr"]["disturbance"].update(stalled=c["mr"]["disturbance"]["stalled"][:1]))
         self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
         st = judged("stall", lambda c: c["mr"]["disturbance"]["during"][0]["mr"]["regions"]["transparent"].update(bad=9))
-        self.assertIn("不是保持的那一帧", self.stage(st, "mr-disturbance")["actual"])
-
-        def not_held(c):                                    # 模型没有保持，而是按当前位姿重投影了旧帧：对照的那一份写进说明
-            m = c["mr"]["disturbance"]["during"][0]["mr"]
-            m["regions"]["transparent"].update(bad=2101)
-            m["if_reprojected_bad"] = {"transparent": 0, "half": 0, "opaque": 0}
-        st = judged("stall", not_held)
+        self.assertIn("不是“最后那个相机帧按当前位姿重投影”的结果（例如帧号 22：9 个抽样点不符）",
+                      self.stage(st, "mr-disturbance")["actual"])
+        for mutate in (lambda d: d["during"].pop(1),
+                       lambda d: d["stalled"][0].update(held="99"),
+                       lambda d: d["during"][2]["mr_model"]["L"]["mr_cam"].update(camframe="99"),
+                       lambda d: d.update(model_status_after="ok hold=1")):
+            st = judged("stall", lambda c: mutate(c["mr"]["disturbance"]))
+            self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
+        st = judged("stall", lambda c: c["mr"]["disturbance"]["recovered"][0].update(camframe="55"))
+        self.assertEqual(E.first_failure(st)["id"], "mr-recovery")
+        st = judged("hz", lambda c: c["mr"]["disturbance"].update(output={
+            "switched": True, "output": "Virtual-1", "steady": {"current": [7104, 3840, 72000]}}))
         self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
-        self.assertIn("2101 个抽样点不符；按“不保持、按当前位姿重投影旧的相机帧”算则是 0 个不符", self.stage(st, "mr-disturbance")["actual"])
+        st = judged("gamma", lambda c: c["mr"]["replay"]["model_status"].update(screen="ok screen=off"))
+        self.assertEqual(E.first_failure(st)["id"], "mr-carrier")
+        ok = D.judge(D.synthetic_mr_capture("stall"))
+        self.assertIn("模型报的曝光周期 55555556 ns 和按相机目录算的一致，断流期间没有冻住过面板",
+                      self.stage(ok, "mr-disturbance")["actual"])
+        # 模型自己报的曝光周期和按相机目录算的不一样；断流期间冻住过面板；判断流的时刻和推出来的不一样
+        st = judged("stall", lambda c: c["mr"]["disturbance"].update(camera_period_ns=13888889))
+        self.assertIn("模型报的相机曝光周期是 55555556 ns，按相机目录算是 13888889 ns", self.stage(st, "mr-disturbance")["actual"])
+        st = judged("stall", lambda c: c["mr"]["disturbance"].update(
+            model_status=c["mr"]["disturbance"]["model_status"].replace("hold=0", "hold=8")))
+        self.assertIn("冻住过面板（hold 从 0 变成 8）", self.stage(st, "mr-disturbance")["actual"])
+        st = judged("stall", lambda c: c["mr"]["disturbance"].update(      # 断流之前就有的不算
+            model_status=c["mr"]["disturbance"]["model_status"].replace("hold=0", "hold=2"),
+            model_status_before="recs=120 hold=2"))
+        self.assertIsNone(E.first_failure(st))
+        st = judged("stall", lambda c: c["mr"]["disturbance"].update(predicted_display_ns=1))
+        self.assertIn("模型判断流的显示时刻是", self.stage(st, "mr-disturbance")["actual"])
+        # 刷新率切换：合成器一侧的输出模式换没换都写进说明；模式表里有 90 Hz 的模式却没换上才算失败
+        ok = D.judge(D.synthetic_mr_capture("hz"))
+        self.assertIn("合成器一侧的输出模式没有换（模式表里 7104x3840 只有 [72000] mHz，没有 90 Hz 的）",
+                      self.stage(ok, "mr-disturbance")["actual"])
+        st = judged("hz", lambda c: c["mr"]["disturbance"].update(output={"switched": True, "set": {"reply": ""}}))
+        self.assertIn("也换到了 90 Hz", self.stage(st, "mr-disturbance")["actual"])
+        st = judged("hz", lambda c: c["mr"]["disturbance"].update(output={"switched": False, "set": {"reply": "Error: refused"}}))
+        self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
+        self.assertIn("没有换到 90 Hz 的模式：Error: refused", self.stage(st, "mr-disturbance")["actual"])
         st = judged("stall", lambda c: c["mr"]["disturbance"].update(display_before="ok on=1 state=on"))
         self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
         st = judged("stall", lambda c: c["mr"]["disturbance"].update(display_after="ok on=0 state=off"))
@@ -685,6 +718,20 @@ class MrCommandTest(CommandTest):
             cap["source"] = {"window": [18, 21], "kept_frame": 19, "hook": fault, "rpc_all": cap["rpc"]}
             return cap
 
+    def test_mr_replay_requires_the_requested_case_and_geometry(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "cap.json"
+            f.write_text(json.dumps(D.synthetic_mr_capture()))
+            for link, name in (("mr-dpu", "chain"), ("mr", "camera-stall"), ("mr", "multi-layer"), ("mr", "screen-gamma")):
+                with self.assertRaises(C.PslError):
+                    self.run_cmd(d, link=link, case=[name], replay=str(f))
+            f.write_text(json.dumps(D.synthetic_mr_capture("layers")))
+            rc, _, rec = self.run_cmd(d, link="mr", case=["multi-layer"], replay=str(f))
+            self.assertEqual(rc, 0)
+            self.assertEqual(rec["display"]["mr"]["multi_layer"]["errors"]["left"]["half"]["limit"], 6)
+            with self.assertRaises(C.PslError), redirect_stderr(io.StringIO()):
+                D.cmd_sample(SimpleNamespace(link="mr-dpu", fault=None))
+
     def test_list_sample_and_record(self):
         out = io.StringIO()
         with redirect_stdout(out):
@@ -706,7 +753,7 @@ class MrCommandTest(CommandTest):
             self.assertEqual((disp["link"], disp["hypotheses"], disp["differences_from_vendor"]), ("mr", [], D.DIFFERENCES_MR))
             self.assertNotIn("dfs", disp)
             self.assertEqual([c["first_failure"] for c in disp["cases"]],
-                             [None] * 6 + ["mr-transparent", "mr-camera", "mr-recovery"])
+                             [None] * 11 + ["mr-transparent", "mr-camera", "mr-recovery"])
             mr = disp["mr"]
             self.assertEqual((mr["format"], mr["level"], len(mr["experimental"])), ("实验格式", "合成测试", 8))
             self.assertEqual(mr["frame"], dict(mr["frame"], display_frame=19, sim_time_ns=18 * 13888889, hz=72,
@@ -714,17 +761,38 @@ class MrCommandTest(CommandTest):
             self.assertEqual((mr["limits"]["q_lsb"], mr["limits"]["half_limit"], mr["limits"]["fixed_before_run"]), (2, 4, True))
             self.assertEqual(mr["errors"]["left"]["transparent"], dict(mr["errors"]["left"]["transparent"], frames=4, bad=0, limit=2))
             self.assertEqual(mr["throughput"][0]["seconds_per_frame"]["median"], 20.2)
-            self.assertEqual(mr["screen_stages"]["gamma"], "PASS")
+            self.assertEqual({k: v for k, v in mr["screen_stages"].items() if k != "note"},
+                             {st: "PASS" for st in ("chroma", "uniformity", "gamma", "tonemap", "lut3d")})
+            self.assertEqual((mr["multi_layer"]["status"], mr["multi_layer"]["limits"], mr["multi_layer"]["errors"]["left"]["half"]["limit"]),
+                             ("PASS", {"transparent": 4, "half": 6, "opaque": 4}, 6))
+            self.assertFalse(mr["output_mode"]["hz_switch"]["switched"])
             acc = mr["m3_acceptance"]
             self.assertEqual([a["status"] for a in acc], ["PASS"] * 5 + ["SEE_OTHER_RECORD"])
             self.assertEqual(acc[3]["cases"], {"compositor-restart": "PASS", "svc-reset": "PASS"})
             self.assertIn("lease", acc[0]["item"])
             text = E.render(rec)
             for want in ("MR 透视（实验格式；结论等级：合成测试）", "显示帧 19：模拟时间 250000002 ns", "相机帧 左 39 / 右 40",
-                         "M3 验收项 → 用例和检查点", "每帧中位数 20.2 秒", "屏端处理：Gamma PASS"):
+                         "M3 验收项 → 用例和检查点", "每帧中位数 20.2 秒",
+                         "屏端处理（每次只开一级）：chroma PASS、uniformity PASS、gamma PASS、tonemap PASS、lut3d PASS",
+                         "多图层（mrquads）：PASS"):
                 self.assertIn(want, text)
             self.assertIn("M3 验收项", out)
             self.assertIn("每帧中位数 20.2 秒", out)
+            old = json.loads(json.dumps(rec))                     # 旧记录（只有 Gamma 一级）照样渲染得出来
+            old["display"]["mr"]["screen_stages"] = {"gamma": "PASS", "others": "其余四级只在单元级测试里"}
+            for k in ("multi_layer", "output_mode"):
+                old["display"]["mr"].pop(k)
+            self.assertIn("屏端处理：Gamma PASS；其余四级只在单元级测试里", E.render(old))
+            dpu = json.loads(json.dumps(rec))
+            dpu["display"]["mr"]["dpu"] = {"link_size": [8320, 2176], "panel_size": [3552, 3840], "view_rot": "right",
+                                           "meta_valid": {"L": True, "R": True}, "note": "只做了正向的同屏用例"}
+            dpu["display"]["mr"]["output_mode"] = {
+                "hz_switch": {"switched": False, "why": "模式表里没有 90 Hz 的"},
+                "probe": {"tried": True, "accepted": False, "frames_after": 2, "set": {"request": "--custom 7104x3840@90Hz", "reply": "x"}}}
+            text = E.render(dpu)
+            for want in ("DPU 的 MR 帧：链路帧 [8320, 2176]", "刷新率切换时合成器的输出模式：没有换（模式表里没有 90 Hz 的）",
+                         "请求 --custom 7104x3840@90Hz → 没有设上（x），之后又来了 2 帧"):
+                self.assertIn(want, text)
             rc, out, rec = self.run_cmd(d, link="mr", case=["chain", "hz-switch"])
             acc = rec["display"]["mr"]["m3_acceptance"]
             self.assertEqual([a["status"] for a in acc[:5]], ["PASS", "NOT_RUN", "PASS", "NOT_RUN", "NOT_RUN"])

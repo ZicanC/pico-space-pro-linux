@@ -39,7 +39,7 @@ fi
 
 for tool in avb/avbtool.py mkbootimg/mkbootimg.py mkbootimg/unpack_bootimg.py; do
     if [ ! -f "$WORK/tools/$tool" ]; then
-        echo "找不到 AOSP 工具 tools/$tool（在 PSL_WORK 下）：这个交叉验证需要它" >&2
+        echo "找不到 AOSP 工具 tools/${tool}（在 PSL_WORK 下）：这个交叉验证需要它" >&2
         exit 2
     fi
 done

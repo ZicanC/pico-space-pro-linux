@@ -1,0 +1,43 @@
+--- m/src/xrt/auxiliary/vk/vk_cmd.c	2026-12-12 02:38:12
++++ v/src/xrt/auxiliary/vk/vk_cmd.c	2026-12-12 04:36:18
+@@ -8,6 +8,7 @@
+  * @ingroup aux_vk
+  */
+ 
++#include <stdlib.h>
+ #include "vk/vk_cmd.h"
+ 
+ 
+@@ -105,6 +106,13 @@
+ 	int wait_attempts = 0;
+ 	int max_wait_attempts = 10;
+ 
++	// PSL: with a software renderer the queue can be busy with one compositor frame for far
++	// longer than 10 s. PSL_VK_CMD_WAIT_ATTEMPTS=<seconds> raises the limit; default unchanged.
++	const char *psl_attempts = getenv("PSL_VK_CMD_WAIT_ATTEMPTS");
++	if (psl_attempts != NULL && atoi(psl_attempts) > 0) {
++		max_wait_attempts = atoi(psl_attempts);
++	}
++
+ 	// Finish the command buffer first, the command buffer pool lock needs to be held.
+ 	ret = vk->vkEndCommandBuffer(cmd_buffer);
+ 	if (ret != VK_SUCCESS) {
+@@ -151,6 +159,18 @@
+ 
+ 	if (ret != VK_SUCCESS) {
+ 		VK_ERROR(vk, "vkWaitForFences: %s", vk_result_string(ret));
++		if (ret == VK_TIMEOUT) {
++			/*
++			 * PSL: the command buffer is still queued or executing. Destroying the fence, freeing
++			 * the command buffer and (in the callers' error paths) destroying the objects it
++			 * refers to while it is pending is a use after free in the driver. Let the device
++			 * finish first; the call still fails with VK_TIMEOUT.
++			 */
++			VK_WARN(vk, "PSL: waiting for the device to go idle before cleaning up after the timeout");
++			vk_queue_lock(queue);
++			vk->vkDeviceWaitIdle(vk->device);
++			vk_queue_unlock(queue);
++		}
+ 		goto out_fence;
+ 	}
+ 

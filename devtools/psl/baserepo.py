@@ -32,7 +32,7 @@ psl repo key export [-o F]  输出公钥（ASCII）
   psl-inputs（每行一个 WORK 输入，# 注释）：
       [?]<输入> [only=<名字>,<名字>…] [exclude=<通配>,<通配>…] [require=<名字>,<名字>…]
     <输入> 只能是 ALLOWED_INPUTS 里的：stageA/rootfs/overlay、stageA/rootfs/packages.txt、stageA/out/initramfs、
-    kernel/out/psl、pico-copro、monado-pico（相对 WORK），以及 @repo-pubkey（out/keys/repo 的公钥和指纹，
+    kernel/out/psl、pico-copro、monado-pico、simulator（相对 WORK），以及 @repo-pubkey（out/keys/repo 的公钥和指纹，
     在容器里是 $PSL_WORK/repo-pubkey/{pubkey.asc,fingerprint}）。
     前面加 ? = 可选：输入不存在时这个包跳过（不算失败）；不加 ? 时输入不存在是错误。
     only= 只取输入目录顶层的这些名字；exclude= 按文件/目录名（不是路径）排除，任何层级。
@@ -121,7 +121,7 @@ INPUTS_FILE = "psl-inputs"
 PUBKEY_INPUT = "@repo-pubkey"
 # 配方可以声明的 WORK 输入（相对 WORK）。WORK 的其它内容（固件、OTA、密钥…）一律不挂进容器
 ALLOWED_INPUTS = ("stageA/rootfs/overlay", "stageA/rootfs/packages.txt", "stageA/out/initramfs",
-                  "kernel/out/psl", "pico-copro", "monado-pico", PUBKEY_INPUT)
+                  "kernel/out/psl", "pico-copro", "monado-pico", "simulator", PUBKEY_INPUT)
 # 配方的输入里有这些 = “本机的包”：内容取决于本机的密钥或别的流水线的构建产物，它的锁条目不进入库的锁（§4.2）
 LOCAL_ONLY_INPUTS = (PUBKEY_INPUT, "stageA/out/initramfs", "kernel/out/psl")
 # 改了影响包字节的构建逻辑（BUILD_SH、规范化规则）就改这里。tests/unit/test_baserepo.py 的 EnginePinTest 把这个值和
@@ -695,8 +695,13 @@ def save_lock(path: Path, lock: Dict[str, Dict[str, object]]) -> None:
     C.save_json(Path(path), lock)
 
 
+HISTORY_NOTE_PREFIX = "#"      # versions.history 里以它开头的键是给人看的说明（改了什么版本、为什么），不是包名
+
+
 def load_history(path: Path) -> Dict[str, str]:
-    """{包: 写进过锁的最高版本}。文件不存在 = 空。"""
+    """{包: 写进过锁的最高版本}。文件不存在 = 空。
+    键以 # 开头的条目是说明（例如 "#2026-12-12 monado-pico": "25.1.0-7 → 25.1.0-20：…"）：包名不可能以 # 开头，
+    version_floors 不看它们，write_locks 原样留着。"""
     data = C.load_json(Path(path), {}) if Path(path).exists() else {}
     if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
         C.die("%s 的格式不对" % path)
@@ -716,6 +721,8 @@ def version_floors(cfg: Config) -> Dict[str, str]:
     pairs = list(load_history(cfg.history).items()) + list(load_history(cfg.local_history).items())
     pairs += [(k, str(e["version"])) for k, e in read_locks(cfg).items()]
     for k, v in pairs:
+        if k.startswith(HISTORY_NOTE_PREFIX):
+            continue
         if k not in out or P.vercmp(v, out[k]) > 0:
             out[k] = v
     return out

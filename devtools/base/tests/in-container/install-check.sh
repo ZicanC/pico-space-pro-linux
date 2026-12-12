@@ -1,4 +1,6 @@
 #!/bin/bash
+# 消息里的中文引号（“…”）是有意的：
+# shellcheck disable=SC1111
 # 容器里（SDK 镜像，root，没有网络）：从 [psl] + 锁定的 ALARM 快照把 psl-base（+ psl-xr、psl-keyring）装进空根，
 # 核对 overlay 的文件都到位、权限正确。用法：install-check.sh <仓库名> <要装的包…>
 # 挂载（都只读）：
@@ -123,20 +125,20 @@ for p in psl-filesystem psl-system psl-update; do
     t=$R/$path
     if [ "$kind" = d ]; then
       [ "$mode" != - ] || mode=0755
-      if [ -d "$t" ] && [ "$(stat -c '%a %u %g' "$t")" = "${mode#0} 0 0" ]; then ndir=$((ndir + 1)); else bad "目录 /$path：$(stat -c '%a %u:%g' "$t" 2>&1)，应为 ${mode#0} 0:0"; fi
+      if [ -d "$t" ] && [ "$(stat -c '%a %u %g' "$t")" = "${mode#0} 0 0" ]; then ndir=$((ndir + 1)); else bad "目录 /${path}：$(stat -c '%a %u:%g' "$t" 2>&1)，应为 ${mode#0} 0:0"; fi
       owner=$("${PQ[@]}" -Qoq "$R/$path" 2>/dev/null | xargs)
-      case " $owner " in *" $p "*) ;; *) bad "目录 /$path 不属于 $p（pacman -Qo：${owner:-没有主}）" ;; esac
+      case " $owner " in *" $p "*) ;; *) bad "目录 /$path 不属于 ${p}（pacman -Qo：${owner:-没有主}）" ;; esac
       continue
     fi
     if [ -L "$OV/$path" ]; then
-      if [ -L "$t" ] && [ "$(readlink "$t")" = "$(readlink "$OV/$path")" ]; then nlink=$((nlink + 1)); else bad "软链接 /$path：$(readlink "$t" 2>&1)，应指向 $(readlink "$OV/$path")"; fi
+      if [ -L "$t" ] && [ "$(readlink "$t")" = "$(readlink "$OV/$path")" ]; then nlink=$((nlink + 1)); else bad "软链接 /${path}：$(readlink "$t" 2>&1)，应指向 $(readlink "$OV/$path")"; fi
     else
       # 可执行位用 stat 看（宿主目录挂进来时 root 的 test -x 不可靠）
       if [ "$mode" = - ]; then mode=0644; [ $(( 0$(stat -c %a "$OV/$path") & 0111 )) = 0 ] || mode=0755; fi
       if [ -f "$t" ] && [ ! -L "$t" ] && cmp -s "$t" "$OV/$path" && [ "$(stat -c '%a %u %g' "$t")" = "${mode#0} 0 0" ]; then
         nfile=$((nfile + 1))
       else
-        bad "文件 /$path：内容或权限不对（$(stat -c '%a %u:%g' "$t" 2>&1)，应为 ${mode#0} 0:0）"
+        bad "文件 /${path}：内容或权限不对（$(stat -c '%a %u:%g' "$t" 2>&1)，应为 ${mode#0} 0:0）"
       fi
     fi
     owner=$("${PQ[@]}" -Qoq "$R/$path" 2>/dev/null | xargs)
@@ -144,7 +146,7 @@ for p in psl-filesystem psl-system psl-update; do
       ndiv=$((ndiv + 1))
       [ "$owner" != "$p" ] && [ -n "$owner" ] || bad "/$path 是 divert 的，却属于 ${owner:-没有主}"
       cmp -s "$R/usr/share/$p/divert/$path" "$OV/$path" || bad "divert 的副本 /usr/share/$p/divert/$path 不对"
-      echo "  /$path：属于 $owner，内容已由 $p 的安装脚本换成 overlay 的版本"
+      echo "  /${path}：属于 ${owner}，内容已由 $p 的安装脚本换成 overlay 的版本"
     else
       [ "$owner" = "$p" ] || bad "/$path 属于 ${owner:-没有主}，应属于 $p"
     fi
@@ -161,7 +163,7 @@ if [ -f /t/tree.list ]; then
     want=$(awk -v p="./$rel" '$6 == p { print $1, $2, $3, $8 }' /t/tree.list)
     [ -n "$want" ] || { bad "stageA 的 tree.list 里没有 $rel"; continue; }
     got=$(cd "$R" && find "./$rel" -maxdepth 0 -printf '%M %U %G %l\n')
-    [ "$(echo $want)" = "$(echo $got)" ] && n=$((n + 1)) || bad "/$rel：这里是 [$got]，stageA 镜像里是 [$want]"
+    [ "$(echo $want)" = "$(echo $got)" ] && n=$((n + 1)) || bad "/${rel}：这里是 [$got]，stageA 镜像里是 [$want]"
   done < <(cd "$OV" && find . -mindepth 1 | sed 's|^\./||' | LC_ALL=C sort)
   pass "与 stageA 镜像的 tree.list 比较：overlay 的 $n 个路径（含目录）类型、权限、属主、链接目标都相同"
 else
@@ -180,7 +182,7 @@ fi
 for u in serial-getty@.service wpa_supplicant-nl80211@.service; do
   f=$R/etc/systemd/system/$u
   if [ -f "$f" ] && grep -q '^# psl-gen-unit-overrides' "$f" && ! grep -Eq '^(BindsTo|Requires|After)=.*\.device' "$f"; then
-    pass "gen-unit-overrides 生成了 /etc/systemd/system/$u（没有设备依赖）"
+    pass "gen-unit-overrides 生成了 /etc/systemd/system/${u}（没有设备依赖）"
   else
     bad "/etc/systemd/system/$u 没有生成"
   fi
@@ -252,8 +254,8 @@ gone=$(sed -n 's/^warning: psl-filesystem: \(.*\) (No such file or directory)$/\
 echo "  preset-all 删掉的包文件：${gone:-（没有）}"
 if [ -n "$gone" ]; then
   pkgfile=$(ls /t/repo/psl-filesystem-*.pkg.tar.zst)
-  # shellcheck disable=SC2086
-  bsdtar -xpf "$pkgfile" -C "$R" $(echo "$gone" | sed 's|^/||')
+  mapfile -t gone_rel < <(sed 's|^/||' <<<"$gone")
+  bsdtar -xpf "$pkgfile" -C "$R" "${gone_rel[@]}"
 fi
 if "${PQ[@]}" -Qk psl-filesystem psl-system psl-update > "$W/qk.log" 2>&1 && ! grep -q warning "$W/qk.log"; then
   pass "从包文件里恢复之后 pacman -Qk 干净（镜像步骤要做这一步，或在 preset-all 之后重装 psl-filesystem）"

@@ -1,0 +1,4 @@
+# psl repo build（基础仓库）的 WORK 输入（base/DESIGN.md §4.5）；psl pkg build 不读这个文件。
+# 与 prepare() 复制的范围相同：房间应用、相机渲染器、psl-sim 和它的 Python 包、场景文件。
+# 文档不装（改一个字就要给包升版本）；tools/psl-drive 是宿主上用的（要 tkinter 和显示器），不装进客体，也不算输入。
+simulator only=app,render,tools,psl_sim,scenarios exclude=__pycache__,*.pyc,psl-drive

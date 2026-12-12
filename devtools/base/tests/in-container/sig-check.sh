@@ -30,9 +30,9 @@ pm() { local tag=$1; shift; pacman --config "$W/$tag/pacman.conf" --root "$W/$ta
 flip() { python3 -c 'import sys; p=sys.argv[1]; b=bytearray(open(p,"rb").read()); i=len(b)//2; b[i]^=0x01; open(p,"wb").write(b)' "$1"; }
 expect_fail() {   # expect_fail <说明> <日志里应该出现的正则> 命令…
   local what=$1 pat=$2; shift 2
-  if "$@" >"$W/out.log" 2>&1; then bad "$what：本应失败，却成功了"; tail -5 "$W/out.log"
-  elif grep -Eqi "$pat" "$W/out.log"; then pass "$what：被拒绝（$(grep -Ei "$pat" "$W/out.log" | head -1 | sed 's/^ *//')）"
-  else bad "$what：失败了，但不是因为签名"; tail -5 "$W/out.log"; fi
+  if "$@" >"$W/out.log" 2>&1; then bad "${what}：本应失败，却成功了"; tail -5 "$W/out.log"
+  elif grep -Eqi "$pat" "$W/out.log"; then pass "${what}：被拒绝（$(grep -Ei "$pat" "$W/out.log" | head -1 | sed 's/^ *//')）"
+  else bad "${what}：失败了，但不是因为签名"; tail -5 "$W/out.log"; fi
 }
 shopt -s nullglob
 pkgs=(/t/repo/*.pkg.tar.zst)
@@ -54,7 +54,7 @@ for f in "${pkgs[@]}" "/t/repo/$NAME.db" "/t/repo/$NAME.files"; do
 done
 conf local /t/repo     # 仓库是好的：下面用它做 pacman -U，失败的原因只能是那个包文件自己的签名
 pm local -Sy >/dev/null 2>&1
-if pm local -Udd "/t/repo/$one" >"$W/out.log" 2>&1; then pass "pacman -U $one（LocalFileSigLevel = Required）：通过（对照）"; else bad "pacman -U 对照失败"; tail -5 "$W/out.log"; fi
+if pm local -Udd "/t/repo/$one" >"$W/out.log" 2>&1; then pass "pacman -U ${one}（LocalFileSigLevel = Required）：通过（对照）"; else bad "pacman -U 对照失败"; tail -5 "$W/out.log"; fi
 
 # 2. 数据库改一个字节
 cp -R /t/repo "$W/bad-db"

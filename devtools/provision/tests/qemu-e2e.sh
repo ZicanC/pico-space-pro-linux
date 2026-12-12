@@ -103,7 +103,7 @@ have_image() {   # 别的会话正在重建镜像时标签会短暂消失（见�
   return 1
 }
 for img in "$PSL_E2E_SDK_IMAGE" "$PSL_E2E_QEMU_IMAGE"; do
-  have_image "$img" || env_fail "没有镜像 $img（psl sdk build / psl emu 会生成；或用环境变量指定）"
+  have_image "$img" || env_fail "没有镜像 ${img}（psl sdk build / psl emu 会生成；或用环境变量指定）"
 done
 
 # ---------------------------------------------------------------- 1. stageA 产物
@@ -127,7 +127,7 @@ stagea_ready() {
   want=$(sum_of "$STAGEA/out/rootfs/SHA256SUMS" psl-rootfs-aarch64.ext4)
   [ -n "$want" ] || { STAGEA_WHY="out/rootfs/SHA256SUMS 里没有 psl-rootfs-aarch64.ext4"; return 1; }
   ROOTFS_SHA=$(sha "$ROOTFS")
-  [ "$ROOTFS_SHA" = "$want" ] || { STAGEA_WHY="rootfs 的 SHA-256（$ROOTFS_SHA）与 SHA256SUMS（$want）不符：可能正在重建"; return 1; }
+  [ "$ROOTFS_SHA" = "$want" ] || { STAGEA_WHY="rootfs 的 SHA-256（${ROOTFS_SHA}）与 SHA256SUMS（${want}）不符：可能正在重建"; return 1; }
   if [ -f "$STAGEA/out/initramfs/SHA256SUMS" ]; then
     want=$(sum_of "$STAGEA/out/initramfs/SHA256SUMS" psl-initramfs.cpio.lz4)
     [ -z "$want" ] || [ "$(sha "$A_INITRAMFS")" = "$want" ] || { STAGEA_WHY="initramfs 的 SHA-256 与 SHA256SUMS 不符：可能正在重建"; return 1; }
@@ -141,11 +141,11 @@ stagea_ready() {
 n=0
 until stagea_ready; do
   n=$((n+1))
-  [ "$n" -gt "$PSL_E2E_RETRIES" ] && env_fail "stageA 产物不可用：$STAGEA_WHY（重试了 $PSL_E2E_RETRIES 次）"
-  say "stageA 产物还不可用：$STAGEA_WHY；${PSL_E2E_RETRY_SLEEP}s 后重试（$n/$PSL_E2E_RETRIES）"
+  [ "$n" -gt "$PSL_E2E_RETRIES" ] && env_fail "stageA 产物不可用：${STAGEA_WHY}（重试了 $PSL_E2E_RETRIES 次）"
+  say "stageA 产物还不可用：${STAGEA_WHY}；${PSL_E2E_RETRY_SLEEP}s 后重试（$n/${PSL_E2E_RETRIES}）"
   sleep "$PSL_E2E_RETRY_SLEEP"
 done
-ok "rootfs 与 stageA out/rootfs/SHA256SUMS 相符（$ROOTFS_SHA，$(( $(stat -f %z "$ROOTFS" 2>/dev/null || stat -c %s "$ROOTFS") / 1048576 )) MiB）"
+ok "rootfs 与 stageA out/rootfs/SHA256SUMS 相符（${ROOTFS_SHA}，$(( $(stat -f %z "$ROOTFS" 2>/dev/null || stat -c %s "$ROOTFS") / 1048576 )) MiB）"
 # 小文件复制进工作目录：之后 stageA 再重建也不影响这一次运行
 mkdir -p "$WORK/boot" "$WORK/img" "$WORK/tools"
 cp "$A_KERNEL" "$WORK/boot/Image"
@@ -334,24 +334,24 @@ fi
 run_qemu() {
   local name=$1 cmd=$2 bcfg=$3 extra=$4 input=${5:-} t0 rc
   SERIAL="$LOG_DIR/qemu-e2e-$TS-$name.serial.log"
-  py "$WORK/tools/e2e.py" gpt-wrap "$SUPER" "$WORK/boot/disk.img" || { bad "$name：生成 GPT 盘"; return 1; }
+  py "$WORK/tools/e2e.py" gpt-wrap "$SUPER" "$WORK/boot/disk.img" || { bad "${name}：生成 GPT 盘"; return 1; }
   say "磁盘占用：GPT 盘副本 $(usage_mb "$WORK/boot/disk.img") MB，工作目录合计 $(usage_mb "$WORK") MB"
   # 和真机一样：vendor_boot ramdisk 在前，init_boot（PSL）ramdisk 在后，直接拼接
   cat "$WORK/boot/vendor_ramdisk.cpio.lz4" "$WORK/boot/psl-initramfs.cpio.lz4" > "$WORK/boot/rd"
   [ "$extra" != - ] && cat "$WORK/boot/$extra" >> "$WORK/boot/rd"
   if [ "$bcfg" != - ]; then py "$WORK/tools/e2e.py" bootconfig "$WORK/boot/rd" "$bcfg" "$WORK/boot/rd.bc" && mv "$WORK/boot/rd.bc" "$WORK/boot/rd"; cmd="$cmd bootconfig"; fi
   rm -f "$WORK/boot/input"; [ -n "$input" ] && cp "$input" "$WORK/boot/input"
-  say "QEMU（$name）：cmdline: $cmd${bcfg:+ ；bootconfig: $bcfg}"
+  say "QEMU（${name}）：cmdline: $cmd${bcfg:+ ；bootconfig: $bcfg}"
   t0=$(date +%s)
   docker run --rm --platform "$DOCKER_PLATFORM" --entrypoint /bin/bash \
     -v "$DEVTOOLS/provision/tests/in-container:/src:ro" -v "$WORK/boot:/w:ro" -v "$LOG_DIR:/logs" "$PSL_E2E_QEMU_IMAGE" \
     /src/e2e-qemu.sh "qemu-e2e-$TS-$name.serial.log" "$PSL_E2E_BOOT_TIMEOUT" "$cmd" '(\[root@[^]]*\]|root@[A-Za-z0-9_.-]+:[^ ]*)# '
   rc=$?
   rm -f "$WORK/boot/disk.img"
-  py "$WORK/tools/e2e.py" scrub-log "$SERIAL" || bad "$name：清理串口日志"
-  say "QEMU（$name）结束：$(( $(date +%s) - t0 ))s，qemu 退出码 $rc，串口日志 logs/provision/qemu-e2e-$TS-$name.serial.log（$(wc -l < "$SERIAL" | tr -d ' ') 行）"
+  py "$WORK/tools/e2e.py" scrub-log "$SERIAL" || bad "${name}：清理串口日志"
+  say "QEMU（${name}）结束：$(( $(date +%s) - t0 ))s，qemu 退出码 ${rc}，串口日志 logs/provision/qemu-e2e-$TS-$name.serial.log（$(wc -l < "$SERIAL" | tr -d ' ') 行）"
   grep -E "^psl-init:|PSL-E2E|FAKE-ANDROID" "$SERIAL" | awk '!seen[$0]++' | sed 's/^/   | /' | head -80
-  if [ "$rc" = 124 ]; then bad "$name：QEMU 超时（${PSL_E2E_BOOT_TIMEOUT}s）"; else ok "$name：QEMU 在超时之内自己退出（退出码 $rc）"; fi
+  if [ "$rc" = 124 ]; then bad "${name}：QEMU 超时（${PSL_E2E_BOOT_TIMEOUT}s）"; else ok "${name}：QEMU 在超时之内自己退出（退出码 ${rc}）"; fi
 }
 
 step "6. QEMU 启动安装后的 super（stageA 测试内核 + 伪 vendor ramdisk + PSL initramfs，默认配置）"
@@ -407,7 +407,7 @@ say "还原后的分区表：$SUM2"
 chk "psl.lp：super 里没有任何 psl_*" test "$(jget "$SUM2" 'len(d["psl"])')" = 0
 chk "psl.lp：还原后的分区表摘要与安装前完全相同" test "$SUM2" = "$SUM0"
 DIGEST2=$(psl simdev digest --dir "$SIM")
-chk "整机摘要 = 安装前（$DIGEST0）" test "$DIGEST2" = "$DIGEST0"
+chk "整机摘要 = 安装前（${DIGEST0}）" test "$DIGEST2" = "$DIGEST0"
 VERDICT=$(psl simdev boot --dir "$SIM" --dry-run --json 2>/dev/null)
 chk "启动判定 = android" bash -c 'echo "$1" | grep -qE "\"(verdict|mode|result)\": *\"android\""' _ "$VERDICT"
 

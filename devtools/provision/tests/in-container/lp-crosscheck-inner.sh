@@ -65,9 +65,9 @@ mk() {   # $1=输出 其余=lpmake 额外参数
     --partition data_x:none:$((3 * MIB + 4096)) --image data_x=s.img "$@" --output "$out" > lpmake.log 2>&1 \
     || { cat lpmake.log; return 1; }
 }
-mk m10.img && lpdump m10.img | grep -q "^Metadata version: 10.0$" && same_dump m10.img 3 \
+mk m10.img && grep -q "^Metadata version: 10.0$" < <(lpdump m10.img) && same_dump m10.img 3 \
   && ok "v10.0（128 字节头）：3 个槽的 lpdump 与 lp.py 输出相同" || bad "v10.0 读取"
-mk m12.img --virtual-ab && lpdump m12.img | grep -q "^Metadata version: 10.2$" && same_dump m12.img 3 \
+mk m12.img --virtual-ab && grep -q "^Metadata version: 10.2$" < <(lpdump m12.img) && same_dump m12.img 3 \
   && ok "v10.2（--virtual-ab，256 字节头，flags=virtual_ab_device）：3 个槽相同" || bad "v10.2 读取"
 lpmake --metadata-size 8192 --super-name mysuper --metadata-slots 2 --device-size $((32 * MIB)) --block-size 4096 \
   --alignment 65536 --group grp:$((8 * MIB)) --partition p1:none:12288:grp --partition p2:readonly:$((5 * MIB + 4096)):grp \
@@ -205,8 +205,8 @@ lp.write_image("f11.img", md, {"upd_a": "f11.upd_a.src", "plain": "f11.plain.src
 PY
 for f in f10 f12; do
   v=$([ $f = f10 ] && echo 10.0 || echo 10.2)
-  same_dump $f.img 3 && grep -q "^Metadata version: $v$" ld.0.txt && ok "$f：lpdump 接受全部 3 个槽（v$v），输出与 lp.py 相同" || bad "$f：lpdump"
-  grep -A8 "Name: psl_root0" ld.0.txt | grep -c " linear super " | grep -qx 2 && ok "$f：lpdump 看到 psl_root0 的两段 extent" || bad "$f：extent 数"
+  same_dump $f.img 3 && grep -q "^Metadata version: $v$" ld.0.txt && ok "${f}：lpdump 接受全部 3 个槽（v${v}），输出与 lp.py 相同" || bad "${f}：lpdump"
+  [ "$(grep -A8 "Name: psl_root0" ld.0.txt | grep -c " linear super ")" = 2 ] && ok "${f}：lpdump 看到 psl_root0 的两段 extent" || bad "${f}：extent 数"
   rm -rf un.$f; mkdir un.$f
   if lpunpack $f.img un.$f > lpunpack.log 2>&1; then
     rc=0
@@ -218,14 +218,14 @@ for f in f10 f12; do
       # 镜像比分区小的部分应为零
       [ "$(tail -c +$(( $(stat -c %s $src) + 1 )) un.$f/$name.img | tr -d '\0' | wc -c)" = 0 ] || { echo "$name: 尾部非零"; rc=1; }
     done
-    [ $rc = 0 ] && ok "$f：lpunpack 解出的每个分区（$(ls un.$f | tr '\n' ' ')）与写入的内容相同" || bad "$f：lpunpack 内容"
+    [ $rc = 0 ] && ok "${f}：lpunpack 解出的每个分区（$(ls un.$f | tr '\n' ' ')）与写入的内容相同" || bad "${f}：lpunpack 内容"
   else
-    bad "$f：lpunpack 失败"; cat lpunpack.log
+    bad "${f}：lpunpack 失败"; cat lpunpack.log
   fi
   if [ $HAVE_PT = 1 ]; then
-    ptlist_same $f.img _a 0 && ptlist_same $f.img _b 1 && ok "$f：psl-tool lplist（槽 a、b）与 lp.py 的分区表相同" || bad "$f：psl-tool lplist"
+    ptlist_same $f.img _a 0 && ptlist_same $f.img _b 1 && ok "${f}：psl-tool lplist（槽 a、b）与 lp.py 的分区表相同" || bad "${f}：psl-tool lplist"
   else
-    skp "$f：psl-tool lplist"
+    skp "${f}：psl-tool lplist"
   fi
 done
 same_dump f11.img 3 && grep -q "^Metadata version: 10.1$" ld.0.txt && grep -q "Attributes: readonly,updated" ld.0.txt \
@@ -417,7 +417,7 @@ else
 fi
 cp --sparse=always f12.img g.img; flip g.img $((4096 + 44))
 pydump g.img > g.txt 2> g.err && grep -q "主几何区校验失败" g.err && lpdump g.img > g.ld 2>/dev/null; rc=$?
-[ $rc = 0 ] && diff -u g.ld g.txt && ok "主几何区损坏：lp.py 与 lpdump 都用备份几何区，输出相同" || bad "几何区回退（lpdump rc=$rc）"
+[ $rc = 0 ] && diff -u g.ld g.txt && ok "主几何区损坏：lp.py 与 lpdump 都用备份几何区，输出相同" || bad "几何区回退（lpdump rc=${rc}）"
 
 echo
 echo "== 结果: PASS=$pass FAIL=$fail SKIP=$skip"

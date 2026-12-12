@@ -33,7 +33,7 @@ cleanup() {
 trap cleanup EXIT
 exec > >(tee "$RAW") 2>&1
 
-echo "psl 仓库安装测试 $STAMP（UTC），SDK 镜像 $IMAGE"
+echo "psl 仓库安装测试 ${STAMP}（UTC），SDK 镜像 $IMAGE"
 for need in "$WORK/stageA/cache/rootfs-lock-db/core.db" "$WORK/stageA/cache/pkg" "$WORK/stageA/rootfs/overlay" \
             "$WORK/stageA/rootfs/packages.lock" out/repo/psl/psl.db; do
   [ -e "$need" ] || { echo "缺少 ${need#"$WORK"/}：先构建 stageA 的 rootfs（锁定的快照）和 psl repo build"; echo "RESULT: SKIP"; exit 77; }
@@ -42,7 +42,7 @@ if ! ./bin/psl repo verify; then echo "仓库与锁不一致：先 psl repo buil
 ./bin/psl repo list
 
 targets=(psl-base)
-[ ! -f out/repo/psl/psl-xr-*.pkg.tar.zst ] 2>/dev/null || targets+=(psl-xr)
+if compgen -G 'out/repo/psl/psl-xr-*.pkg.tar.zst' >/dev/null; then targets+=(psl-xr); fi
 vols=(-v "$ROOT/base/tests/in-container:/t/tests:ro" -v "$ROOT/out/repo/psl:/t/repo:ro"
       -v "$WORK/stageA/cache/rootfs-lock-db:/t/lockdb:ro" -v "$WORK/stageA/cache/pkg:/t/cache-a:ro"
       -v "$ROOT/cache/pkg:/t/cache-b:ro" -v "$WORK/stageA/rootfs:/t/rootfs:ro" -v "$ROOT/base/pkgs:/t/pkgs:ro")
@@ -53,7 +53,7 @@ if [ -f out/keys/repo/pubkey.asc ] && [ -f out/repo/psl/psl.db.sig ]; then
   cp out/keys/repo/pubkey.asc out/keys/repo/fingerprint "$PUB/"
   chmod 755 "$PUB"; chmod 644 "$PUB"/*
   vols+=(-v "$ROOT/$PUB:/t/pub:ro")
-  [ ! -f out/repo/psl/psl-keyring-*.pkg.tar.zst ] 2>/dev/null || targets+=(psl-keyring)
+  if compgen -G 'out/repo/psl/psl-keyring-*.pkg.tar.zst' >/dev/null; then targets+=(psl-keyring); fi
 else
   echo "仓库没有签名（没有 out/keys/repo 或没有 psl.db.sig）：不验签，不装 psl-keyring"
 fi

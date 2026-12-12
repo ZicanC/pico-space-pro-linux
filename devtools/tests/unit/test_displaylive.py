@@ -3,6 +3,7 @@
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 from unittest import mock
 
@@ -903,11 +904,30 @@ class DpuAdapterTest(unittest.TestCase):
         self.assertEqual(L.BACKENDS, {("bypass", "window"): "vivian-qemu-frames", ("bypass", "lease"): "vivian-qemu-frames-lease",
                                       ("dpu", "window"): "vivian-qemu-frames-dpu",
                                       ("dpu", "lease"): "vivian-qemu-frames-dpu-lease",
-                                      ("mr", "window"): "vivian-qemu-frames-mr", ("mr", "lease"): "vivian-qemu-frames-mr-lease"})
+                                      ("mr", "window"): "vivian-qemu-frames-mr", ("mr", "lease"): "vivian-qemu-frames-mr-lease",
+                                      ("mr-dpu", "window"): "vivian-qemu-frames-mr-dpu",
+                                      ("mr-dpu", "lease"): "vivian-qemu-frames-mr-dpu-lease"})
         self.assertEqual(set(L.MR_LIVE) | set(L.MR_REPLAY), {c[0] for c in D.MR_CASES})
         self.assertEqual({v[0] for v in L.MR_REPLAY.values()},
                          {"vivian-qemu-frames-mr-inject-alpha", "vivian-qemu-frames-mr-inject-stale",
-                          "vivian-qemu-frames-mr-inject-norecover", "vivian-qemu-frames-mr-gamma"})
+                          "vivian-qemu-frames-mr-inject-norecover"} | {"vivian-qemu-frames-mr-" + st for st in L.MR.SCREEN_STAGES})
+        a = L.EmuAdapter("lease", link="mr-dpu")                                     # DPU 的 MR 帧：流程按 MR 走，后端不同
+        self.assertEqual((a.link, a.backend), ("mr", "vivian-qemu-frames-mr-dpu-lease"))
+        from psl import emu
+        for name in sorted({v[0] for v in L.MR_REPLAY.values()} | {v for k, v in L.BACKENDS.items() if k[0].startswith("mr")}):
+            be = emu.load_backend(name)
+            fc = L.frames_config(be)
+            mr = fc["mr"]
+            self.assertEqual((fc["link"], mr["stall"], mr["camera_t0_ns"], mr["camera_drop_ns"]),
+                             ("mr", 3, 1385888900, [169666668, 225222224, 280777780]), name)
+            self.assertIn("frame-mr-stall=3", be["qemu_args"][1], name)
+            if mr.get("replay") in L.MR.SCREEN_STAGES:
+                self.assertIn("frame-screen-%s={state}/mr-%s.json" % (mr["replay"], mr["replay"]), be["qemu_args"][1])
+            if mr.get("dpu"):
+                self.assertEqual((fc["size"], fc["eye_size"], fc["panel_size"], mr["hz"], fc["session_conf"]["set"]),
+                                 ([8320, 2176], [2080, 2176], [3552, 3840], 90, {"PROFILE": "hmd-dpu-mr"}))
+                self.assertIn("frame-mode=dpu", be["qemu_args"][1])
+                self.assertIn("frame-mr-hz=90", be["qemu_args"][1])
         self.assertEqual(L.EmuAdapter("lease", link="dpu").backend, "vivian-qemu-frames-dpu-lease")
         self.assertEqual(L.EmuAdapter("lease").backend, L.PATHS["lease"])            # 不带 link：bypass 的后端不变
         self.assertEqual(L.EmuAdapter("window").backend, L.PATHS["window"])
@@ -915,6 +935,69 @@ class DpuAdapterTest(unittest.TestCase):
         self.assertTrue(L.EmuAdapter("window").hypotheses)
         with self.assertRaises(C.PslError):
             L.EmuAdapter("window", link="hdmi")
+
+    def test_eye_rows_hang_on_the_input_before_them(self):
+        # 第 1 帧没有出图（还没有相机记录可投）：眼输出自己的计数比输入帧的采集序号小 1
+        rows = [{"seq": "0", "kind": "in", "frame_no": "1"},
+                {"seq": "1", "kind": "in", "frame_no": "2"}, {"seq": "0", "kind": "eyeL", "frame_no": "2", "file": "eyeL/000000-f000002.ppm"},
+                {"seq": "0", "kind": "eyeR", "frame_no": "2"},
+                {"seq": "2", "kind": "in", "frame_no": "3"}, {"seq": "1", "kind": "eyeL", "frame_no": "3"},
+                {"seq": "1", "kind": "eyeR", "frame_no": "3"}]
+        got = L.mr_table(rows)
+        self.assertEqual([(r["seq"], r["kind"], r.get("out_seq")) for r in got],
+                         [("0", "in", None), ("1", "in", None), ("1", "eyeL", "0"), ("1", "eyeR", "0"),
+                          ("2", "in", None), ("2", "eyeL", "1"), ("2", "eyeR", "1")])
+        self.assertEqual(got[2]["file"], "eyeL/000000-f000002.ppm")                  # 文件名不动
+        self.assertEqual(rows[2]["seq"], "0")                                        # 原来的行不改
+        self.assertEqual(L.mr_table([{"seq": "5", "kind": "eyeL"}])[0]["seq"], "5")   # 前面没有输入帧：原样
+
+    def test_output_mode_switch_and_pattern_change(self):
+        """刷新率切换时合成器一侧：模式表里没有同尺寸 90 Hz 时尝试自定义；多图层用例换的是客户端的图案。"""
+        class S:
+            def __init__(self, fc, outs):
+                self.fc, self.outs, self.calls = fc, outs, []
+
+            def outputs(self):
+                return self.outs
+
+            output_mode = L.Session.output_mode
+
+            def set_output_mode(self, name, w, h, hz, custom):
+                self.calls.append((name, w, h, hz, custom))
+                self.outs[name]["current"] = [w, h, hz * 1000]
+                return {"request": "x", "rc": 0, "reply": "", "after": self.outs[name]}
+
+        a = L.EmuAdapter("window", link="mr")
+        fc = {"size": [7104, 3840], "path": "window"}
+        only72 = {"Virtual-1": {"current": [7104, 3840, 72000], "modes": [(3552, 3840, 72000), (7104, 3840, 72000), (8320, 2176, 90000)]}}
+        s = S(fc, only72)
+        r = a._mr_output_switch(s)
+        self.assertEqual((r["switched"], s.calls), (True, [("Virtual-1", 7104, 3840, 90, True)]))
+        only72["Virtual-1"]["current"] = [7104, 3840, 72000]
+        s.set_output_mode = lambda *a, **kw: {"rc": 0, "reply": "ok", "after": only72["Virtual-1"]}
+        r = a._mr_output_switch(s)
+        self.assertTrue(r["unavailable"])
+        self.assertFalse(r["switched"])
+        both = {"Virtual-1": {"current": [7104, 3840, 72000], "modes": [(7104, 3840, 72000), (7104, 3840, 90001)]}}
+        s = S(fc, both)
+        r = a._mr_output_switch(s)
+        self.assertEqual((r["switched"], s.calls), (True, [("Virtual-1", 7104, 3840, 90, False)]))
+        s = S(fc, {"HEADLESS-1": {"current": [1920, 1080, 60000], "modes": []}})
+        self.assertIn("没有现在是 7104x3840 的", a._mr_output_switch(s)["why"])
+        s = S(fc, {"problem": "swaymsg 没有给出输出列表（退出码 1）：Unable to connect"})      # 问不到：原因照实写
+        self.assertIn("Unable to connect", a._mr_output_switch(s)["why"])
+        self.assertTrue(a._mr_output_switch(s)["problem"])
+        s = S(dict(fc, path="lease"), only72)
+        r = a._mr_output_switch(s)
+        self.assertEqual((r["switched"], s.calls), (False, []))
+        self.assertIn("租约路径", r["why"])
+        # 换图案：客户端的命令行和之后比画面用的图案一起换
+        obj = SimpleNamespace(fc={"client": ["psl-xr-bars", "--pattern", "mr"], "mr": {"pattern": "mr", "stall": 3}})
+        L.Session.set_pattern(obj, "mrquads")
+        self.assertEqual((obj.fc["client"], obj.fc["mr"]), (["psl-xr-bars", "--pattern", "mrquads"], {"pattern": "mrquads", "stall": 3}))
+        obj = SimpleNamespace(fc={"client": ["psl-xr-bars", "--pattern", "mr"], "mr": {"stall": 3}})
+        L.Session.set_pattern(obj, "mrquads")
+        self.assertEqual(obj.fc["client"], ["psl-xr-bars", "--pattern", "mrquads"])
 
     def test_one_boot_segments_then_injections(self):
         with tempfile.TemporaryDirectory() as d, \

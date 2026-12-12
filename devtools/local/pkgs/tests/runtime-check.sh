@@ -75,7 +75,7 @@ echo copro-sim | sudo tee /etc/psl/emulator > /dev/null
 if pac -S "${NAMED[@]}" > /tmp/pacman-2.log 2>&1; then pass "pacman -S ${NAMED[*]}"; else fail "pacman -S ${NAMED[*]}"; fi
 grep -E '^(Packages|Total Installed)|psl-emu-guest:|psl-emu-copro:|psl-emu-backend:|monado-env.hook|^warning|^error' /tmp/pacman-2.log | sed 's/^/  /'
 for p in "${ALL[@]}" vulkan-swrast; do
-  expect "装上了 $p（$(pacman -Q "$p" 2>/dev/null | cut -d' ' -f2)）" pacman -Q "$p"
+  expect "装上了 ${p}（$(pacman -Q "$p" 2>/dev/null | cut -d' ' -f2)）" pacman -Q "$p"
 done
 expect "pico-copro、psl-copro-sim、monado-pico 是作为依赖装上的" \
   bash -c 'for p in pico-copro psl-copro-sim monado-pico; do pacman -Qdq "$p" > /dev/null || exit 1; done'
@@ -120,7 +120,7 @@ for u in monado.socket monado.service; do
   out=$(systemd-analyze --user verify "/usr/lib/systemd/user/$u" 2>&1)
   rc=$?
   [ -z "$out" ] || echo "$out" | sed 's/^/  /'
-  expect "verify --user $u（含 psl-emu-guest 的 drop-in）" test "$rc" = 0 -a -z "$out"
+  expect "verify --user ${u}（含 psl-emu-guest 的 drop-in）" test "$rc" = 0 -a -z "$out"
 done
 sudo systemctl cat psl-copro-sim.service 2>/dev/null | grep -E '^# /|^(User|ExecStart|ExecCondition|Environment)=' | sed 's/^/  /'
 systemctl --user cat monado.service 2>/dev/null | grep -E '^# /|^(ExecStart|EnvironmentFile|Environment)=' | sed 's/^/  /'
@@ -140,7 +140,7 @@ for p in pico-copro psl-copro-sim monado-pico; do
       owner=$(pacman -Qoq "/usr/lib/$lib" 2>/dev/null | head -n1)
       case "$deps" in
         *" ${owner:-?} "*) ;;
-        *) echo "  $p: $f 需要 $lib（属于 ${owner:-?}），不在 depends 里"; bad=1 ;;
+        *) echo "  $p: $f 需要 ${lib}（属于 ${owner:-?}），不在 depends 里"; bad=1 ;;
       esac
     done
     readelf -lW "$f" | grep -q GNU_RELRO || { echo "  $p: $f 没有 GNU_RELRO"; hard=1; }
@@ -190,11 +190,11 @@ psl-copro-env copro-cli domains 2>&1 | sed 's/^/  /'
 err=$(psl-copro-env no-such-program-psl 2>&1)
 rc=$?
 echo "  $err"
-expect "程序找不到：退出码 127（实际 $rc）并说明原因" test "$rc" = 127 -a -n "$(grep "找不到要运行的程序 'no-such-program-psl'" <<< "$err")"
+expect "程序找不到：退出码 127（实际 ${rc}）并说明原因" test "$rc" = 127 -a -n "$(grep "找不到要运行的程序 'no-such-program-psl'" <<< "$err")"
 err=$(PATH=/nonexistent /usr/bin/psl-copro-env copro-cli 2>&1)
 rc=$?
 echo "  $err"
-expect "copro-cli 找不到时提示它在 pico-copro 包里（退出码 $rc）" test "$rc" = 127 -a -n "$(grep 'copro-cli 在 pico-copro 包里' <<< "$err")"
+expect "copro-cli 找不到时提示它在 pico-copro 包里（退出码 ${rc}）" test "$rc" = 127 -a -n "$(grep 'copro-cli 在 pico-copro 包里' <<< "$err")"
 
 # ------------------------------------------------------------------ 4
 step "4. monado-service：只用 monado.service 的 Environment= 和选好的环境文件（XRT_NO_STDIN=1 来自环境文件）"
@@ -217,7 +217,7 @@ start_monado() {
   ) >> "$MONADO_LOG" 2>&1 &
   MPID=$!
   for _ in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/monado_comp_ipc" ] && break; sleep 0.2; done
-  expect "monado-service（pid $MPID，stdin = /dev/null）在 $XDG_RUNTIME_DIR/monado_comp_ipc 监听" test -S "$XDG_RUNTIME_DIR/monado_comp_ipc"
+  expect "monado-service（pid ${MPID}，stdin = /dev/null）在 $XDG_RUNTIME_DIR/monado_comp_ipc 监听" test -S "$XDG_RUNTIME_DIR/monado_comp_ipc"
   sleep 1
 }
 stop_monado() {   # stop_monado <信号>：monado-service 应正常退出，并让 pico_swan 发 STOP
@@ -233,9 +233,9 @@ stop_monado() {   # stop_monado <信号>：monado-service 应正常退出，并�
   rc=$?
   sleep 0.3
   after=$(grep -c 'TRK tracking stopped' "$JOURNAL")
-  expect "SIG$sig：monado-service 正常退出（退出码 $rc）" test "$rc" = 0
-  expect "SIG$sig：copro-sim 收到 STOP（tracking stopped $before → $after）" test "$after" -gt "$before"
-  expect "SIG$sig：IPC 套接字已删除（正常关闭）" test ! -e "$XDG_RUNTIME_DIR/monado_comp_ipc"
+  expect "SIG${sig}：monado-service 正常退出（退出码 ${rc}）" test "$rc" = 0
+  expect "SIG${sig}：copro-sim 收到 STOP（tracking stopped $before → ${after}）" test "$after" -gt "$before"
+  expect "SIG${sig}：IPC 套接字已删除（正常关闭）" test ! -e "$XDG_RUNTIME_DIR/monado_comp_ipc"
 }
 : > "$MONADO_LOG"
 start_monado

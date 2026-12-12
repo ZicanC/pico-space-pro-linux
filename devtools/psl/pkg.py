@@ -9,7 +9,7 @@ psl pkg build <PKGBUILD 目录>... [--no-check] [--rebuild] [--allow-older]
        /psl/repo      out/repo/psl-local（只读）：给 pacman 当本地仓库和缓存目录，依赖里的本地包从这里装
        /psl/result    本次构建的临时目录（读写，0777：容器里的 uid 不必等于宿主用户）
        /psl/lib/psl   devtools/psl（只读）：版本决定这一步就是本模块的 container_stamp()
-       /psl/work/pico-copro、/psl/work/monado-pico
+       /psl/work/pico-copro、/psl/work/monado-pico、/psl/work/simulator（WORK_SOURCES 里存在的那些）
                       只给 local/ 下的 PKGBUILD，只读，PSL_WORK=/psl/work。WORK 的其它内容（固件、OTA、
                       stageA、devtools/out/keys…）一律不挂进容器
      步骤：makepkg --nobuild --syncdeps（装依赖、解包、prepare()、pkgver()）→ 计算“输入”的哈希、决定版本
@@ -95,10 +95,13 @@ STANDARD_DIRS = ("pkgs/psl-devkit", "local/pkgs/pico-copro", "local/pkgs/psl-cop
                  "local/pkgs/monado-pico", "pkgs/psl-emu-guest", "local/pkgs/psl-emu-copro")
 
 # local/ 下的 PKGBUILD 从 WORK 的这些子目录复制源码：只把它们（只读）挂进容器
-WORK_SOURCES = ("pico-copro", "monado-pico", "stageb-qemu/out/export/emu")
+# simulator：psl-copro-sim 的录制回放要它的 backend/ 里两个头文件，psl-simulator 打包它的房间应用和 psl-sim
+WORK_SOURCES = ("pico-copro", "monado-pico", "stageb-qemu/out/export/emu", "simulator")
 
 # 输入来自别的会话的导出的包：导出目录（相对 WORK）在时才算标准包（排在标准包之后）
-OPTIONAL_DIRS = (("local/pkgs/psl-emu-vivian", "stageb-qemu/out/export/emu"),)
+# psl-simulator（M4 的模拟器在客体里用的部分）：源码在 WORK/simulator，在时才算标准包
+OPTIONAL_DIRS = (("local/pkgs/psl-emu-vivian", "stageb-qemu/out/export/emu"),
+                 ("local/pkgs/psl-simulator", "simulator/app"))
 
 
 def standard_rel_dirs() -> List[str]:

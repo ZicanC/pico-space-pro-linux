@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # 由 PKGBUILD source：按 overlay.files 从 stageA/rootfs/overlay 的只读副本（$PSL_WORK）安装文件。
 # psl-filesystem、psl-system、psl-update 三个配方里各有一份，内容必须相同（tests/unit/test_base_manifest.py 核对）。
 # 清单格式见 overlay.files 的头部。
@@ -50,7 +51,7 @@ psl_overlay_check() {
     elif [ -L "$ov/$path" ]; then
       if [ "$mode" != - ] || [ "$divert" = 1 ]; then echo "$path 是软链接，不能带 mode= / divert" >&2; rc=1; fi
     elif [ ! -f "$ov/$path" ]; then
-      echo "overlay 里没有 $path（stageA 删了或改名了：更新 overlay.files）" >&2
+      echo "overlay 里没有 ${path}（stageA 删了或改名了：更新 overlay.files）" >&2
       rc=1
     fi
   done <<<"$entries"
@@ -108,13 +109,13 @@ psl_overlay_check_scripts() {
     case "$(head -n 1 "$f" | head -c 64)" in
       '#!/bin/bash'*|'#!/usr/bin/bash'*) bash -n "$f" || rc=1 ;;
       '#!/bin/sh'*|'#!/usr/bin/sh'*) sh -n "$f" || rc=1 ;;
-      '#!'*) echo "$path：没见过的解释器 $(head -n 1 "$f")" >&2; rc=1 ;;
+      '#!'*) echo "${path}：没见过的解释器 $(head -n 1 "$f")" >&2; rc=1 ;;
     esac
     while read -r ref; do
       [ -n "$ref" ] || continue
       ref=${ref#/}
       if ! grep -qxF "$ref" <<<"$own" && ! grep -qxF "$ref" <<<"$ok"; then
-        echo "$path 引用了 /$ref，但它不在这个包的清单里（也不在允许的清单外路径里）" >&2
+        echo "$path 引用了 /${ref}，但它不在这个包的清单里（也不在允许的清单外路径里）" >&2
         rc=1
       fi
     done < <(grep -v '^[[:space:]]*#' "$f" | grep -oE '/usr/(lib/psl/[A-Za-z0-9._-]+|bin/psl-[A-Za-z0-9._-]+)' | LC_ALL=C sort -u)

@@ -10,9 +10,9 @@ set -uo pipefail
 NAME=$1; TO=$2; CMD=$3; WAIT_RE=${4:-}
 LOG=/logs/$NAME; W=/tmp/q; mkdir -p $W
 echo "qemu: $(qemu-system-aarch64 --version | head -1)" >&2
-QEMU=(qemu-system-aarch64 -M virt -cpu max -smp 4 -m 2048 -accel tcg,thread=multi -display none -serial stdio
+QEMU=(qemu-system-aarch64 -M virt -cpu max -smp 4 -m 2048 -accel "tcg,thread=multi" -display none -serial stdio
       -monitor none -nic none -no-reboot -kernel /w/Image -initrd /w/rd -append "$CMD"
-      -drive file=/w/disk.img,format=raw,if=none,snapshot=on,id=d0 -device virtio-blk-pci,drive=d0,romfile=)
+      -drive "file=/w/disk.img,format=raw,if=none,snapshot=on,id=d0" -device "virtio-blk-pci,drive=d0,romfile=")
 : > "$LOG"
 if [ -f /w/input ]; then
   rm -f $W/fifo; mkfifo $W/fifo

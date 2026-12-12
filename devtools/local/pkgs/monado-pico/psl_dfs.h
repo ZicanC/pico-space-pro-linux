@@ -41,6 +41,12 @@
  *                                   meaning is unknown (AP 5). PLACEHOLDER default: all 0.
  *                                   The values the vendor sends are deliberately not in
  *                                   this file.
+ *
+ * MR (see psl_mr.h; the carrier is this project's own experimental convention,
+ * stages/stageB/docs/b18-mr-plan.md, not something read from the vendor):
+ *   PICO_SWAN_MR=1                  the link frame is twice as wide: left half premultiplied RGB,
+ *                                   right half the alpha image. The metadata row is only written
+ *                                   into the left half; the right half is 255 where it is.
  */
 
 #pragma once
@@ -295,6 +301,13 @@ psl_dfs_env_true(const char *s)
 {
 	return s != NULL && (strcmp(s, "1") == 0 || strcmp(s, "true") == 0 || strcmp(s, "yes") == 0 ||
 	                     strcmp(s, "on") == 0);
+}
+
+//! PICO_SWAN_MR=1: double-wide link frame with an alpha half (psl_mr.h).
+static inline bool
+psl_mr_env_on(void)
+{
+	return psl_dfs_env_true(getenv("PICO_SWAN_MR"));
 }
 
 /*!

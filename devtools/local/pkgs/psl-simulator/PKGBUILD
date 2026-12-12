@@ -1,0 +1,134 @@
+# psl-simulator：M4 的模拟器在客体里用的部分——房间应用 psl-room-app、相机渲染器 psl-camrender、psl-sim 和它的
+# Python 包、场景文件，以及在虚拟设备里回放一段录制用的助手 psl-sim-replay 和两个 drop-in。
+# 进模拟器镜像，不进设备镜像。内容和装法照 work/simulator/docs/devtools-handoff.md 第 1.1 节。
+#
+# ！！配方放在 local/ 下：psl pkg build 只给 local/ 的配方挂 WORK，源码要从 work/simulator 复制；回放用的两个
+# ！！drop-in 配的是 psl-copro-sim 和 monado-pico（逆向代码的包）的单元。只在本地使用，不要发布。
+#
+# 源码：构建时从 $PSL_WORK/simulator 复制 app/、render/、tools/psl-sim、psl_sim/、scenarios/，原目录不改。
+# 编译：
+#   psl-room-app   cc -std=c11 -Wall -Wextra -Werror -DPSL_ROOM_APP_VULKAN（带渲染）。头文件要 openxr、vulkan-headers；
+#                  只链接 libvulkan、libm、libdl——OpenXR loader 是运行时 dlopen("libopenxr_loader.so.1") 找的，
+#                  所以 openxr 是运行依赖。这个文件自己关掉了浮点乘加融合，不需要额外的选项。
+#   psl-camrender  cc，没有依赖。
+# 安装布局：
+#   /usr/bin/psl-room-app、/usr/bin/psl-camrender
+#   /usr/bin/psl-sim                         包装脚本 → /usr/lib/psl-simulator/tools/psl-sim（它从自己所在目录的
+#                                            上一级找 psl_sim，不解析软链接，所以不能是软链接）
+#   /usr/lib/psl-simulator/psl_sim/*.py
+#   /usr/share/psl-simulator/scenarios/*
+#   /usr/bin/psl-sim-replay                  客体里回放一段录制（用法在脚本开头）；psl simtest 调它
+#   /usr/lib/systemd/system/psl-copro-sim.service.d/psl-simulator.conf   EnvironmentFile=-/run/psl-simulator/copro-sim.env
+#   /usr/lib/systemd/user/monado.service.d/psl-simulator.conf            EnvironmentFile=-/run/psl-simulator/monado.env
+#   /usr/lib/tmpfiles.d/psl-simulator.conf   /run/psl-simulator
+#   两个 drop-in 读的文件平时不存在（不起作用）；它们配的单元在 psl-copro-sim、monado-pico 里，没装那两个包时
+#   drop-in 只是放着。psl-simulator 不依赖那两个包：后端是设备模型的虚拟设备里没有 copro-sim。
+# 不装的：tools/psl-drive（宿主上的键鼠窗口工具，要 tkinter 和显示器）、文档。
+# check()：用装进包的那一份 psl-sim 生成房间和一段录制（quick-grab）并 validate；同一个场景再录一次，replay.bin
+#   逐字节相同；psl-camrender 渲染这段录制的相机帧；psl-room-app 不给参数时报用法并以非零退出；脚本语法。
+#   整条回放链（copro-sim → Monado → 房间应用）不在这里：那是 work/simulator/tests/run.sh 和 psl simtest 的事。
+# 版本：0.1.0.r<复制来的源码和本目录里配方文件最新的修改时间（UTC）>；psl pkg build 另按内容判断。
+# 构建：psl pkg build local/pkgs/psl-simulator
+pkgname=psl-simulator
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='PICO Space Simulator guest tools: room application, camera renderer, psl-sim, scenarios and the replay helper (local build)'
+arch=('aarch64')
+license=('LicenseRef-PSL-local-research')
+depends=('glibc' 'bash' 'python' 'openxr' 'vulkan-icd-loader' 'systemd' 'util-linux' 'coreutils')
+makedepends=('openxr' 'vulkan-headers')
+optdepends=('vulkan-driver: 带渲染运行房间应用要一个 Vulkan 设备（模拟器里是 vulkan-swrast）'
+            'psl-copro-sim: copro-sim 后端的回放'
+            'monado-pico: OpenXR 运行时')
+source=('psl-sim'
+        'psl-sim-replay'
+        'copro-sim-replay.conf'
+        'monado-replay.conf'
+        'psl-simulator.tmpfiles')
+sha256sums=('SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP')
+
+_sim_dirs=(app render tools psl_sim scenarios)
+
+_psl_work() {
+  if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/simulator/app" ] || [ ! -d "$PSL_WORK/simulator/psl_sim" ]; then
+    echo "需要 PSL_WORK（work 目录，含 simulator/）：用 psl pkg build 构建" >&2
+    return 1
+  fi
+}
+
+_psl_mtime() {
+  find "$@" -type f -printf '%T@\n' | sort -n | tail -n1 | cut -d. -f1
+}
+
+prepare() {
+  _psl_work
+  rm -rf sim
+  mkdir sim
+  # tar 保留修改时间；不带 __pycache__、点文件、编辑器备份，也不带宿主上才用的 psl-drive
+  (cd "$PSL_WORK/simulator" && find "${_sim_dirs[@]}" \( -name '.*' -o -name '*~' -o -name '*.sw[po]' \
+      -o -name '*.orig' -o -name '*.rej' -o -name '*.bak' -o -name '*.pyc' -o -name __pycache__ \
+      -o -name psl-drive \) -prune -o \( -type f -o -type l \) -print0 \
+    | tar --null --no-recursion -T - -cf -) | tar -xf - -C sim
+  [ -f sim/app/psl-room-app.c ] && [ -f sim/tools/psl-sim ] || { echo "work/simulator 里没有房间应用或 psl-sim" >&2; return 1; }
+  _psl_mtime sim > .psl-src-mtime
+}
+
+pkgver() {
+  # 基础仓库（psl repo build）：版本由 base/versions.lock 决定；psl pkg build 不设这个变量，下面的逻辑不变
+  if [ -n "${PSL_FIXED_PKGVER:-}" ]; then printf '%s' "$PSL_FIXED_PKGVER"; return; fi
+  local t r f recipe=()
+  for f in PKGBUILD "${source[@]}"; do recipe+=("$startdir/$f"); done
+  t=$(<"$srcdir/.psl-src-mtime")
+  r=$(_psl_mtime "${recipe[@]}")
+  [ "$r" -gt "$t" ] && t=$r
+  printf '0.1.0.r%s' "$(date -u -d "@$t" +%Y%m%d.%H%M%S)"
+}
+
+build() {
+  cd sim
+  # shellcheck disable=SC2086,SC2046
+  cc $CPPFLAGS $CFLAGS -std=c11 -Wall -Wextra -Werror -DPSL_ROOM_APP_VULKAN -I app \
+    -o psl-room-app app/psl-room-app.c $LDFLAGS $(pkg-config --cflags --libs vulkan) -lm -ldl
+  # shellcheck disable=SC2086
+  cc $CPPFLAGS $CFLAGS -o psl-camrender render/psl-camrender.c $LDFLAGS -lm
+}
+
+check() {
+  bash -n "$srcdir/psl-sim-replay"
+  sh -n "$srcdir/psl-sim"
+  cd sim
+  (
+    t=$(mktemp -d /tmp/psl-simulator-check.XXXXXX)
+    trap 'rm -rf "$t"' EXIT
+    sim() { python3 -B tools/psl-sim "$@"; }
+    sim room "$t/room.json"
+    sim record "$t/room.json" scenarios/quick-grab.json "$t/rec"
+    sim record "$t/room.json" scenarios/quick-grab.json "$t/rec2"
+    sim validate "$t/rec" "$t/rec2"
+    cmp "$t/rec/replay.bin" "$t/rec2/replay.bin"                       # 同一个场景录两次：逐字节相同
+    [ -n "$(sim expect "$t/rec")" ]                                    # 这段录制有预期事件
+    sim camera "$t/rec" "$t/camera" --every 20 --renderer "$PWD/psl-camrender"
+    [ -s "$t/camera/camera.jsonl" ]
+    rc=0
+    ./psl-room-app > "$t/usage.out" 2>&1 || rc=$?                      # 不给参数：报用法，非零退出
+    [ "$rc" -ne 0 ] && grep -q -- '--room' "$t/usage.out"
+    echo "psl-simulator 检查通过：录制 $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["frames"])' "$t/rec/manifest.json") 帧，$(wc -l < "$t/camera/camera.jsonl") 张相机帧"
+  )
+}
+
+package() {
+  install -Dm755 sim/psl-room-app "$pkgdir/usr/bin/psl-room-app"
+  install -Dm755 sim/psl-camrender "$pkgdir/usr/bin/psl-camrender"
+  install -Dm755 psl-sim "$pkgdir/usr/bin/psl-sim"
+  install -Dm755 psl-sim-replay "$pkgdir/usr/bin/psl-sim-replay"
+  install -Dm755 sim/tools/psl-sim "$pkgdir/usr/lib/psl-simulator/tools/psl-sim"
+  install -Dm644 -t "$pkgdir/usr/lib/psl-simulator/psl_sim" sim/psl_sim/*.py
+  install -Dm644 -t "$pkgdir/usr/share/psl-simulator/scenarios" sim/scenarios/*
+  install -Dm644 copro-sim-replay.conf "$pkgdir/usr/lib/systemd/system/psl-copro-sim.service.d/psl-simulator.conf"
+  install -Dm644 monado-replay.conf "$pkgdir/usr/lib/systemd/user/monado.service.d/psl-simulator.conf"
+  install -Dm644 psl-simulator.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/psl-simulator.conf"
+}

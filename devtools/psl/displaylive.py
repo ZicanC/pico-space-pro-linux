@@ -60,16 +60,23 @@ PATHS = {"window": "vivian-qemu-frames", "lease": "vivian-qemu-frames-lease"}
 # (链路模式, 上屏方式) → 后端
 BACKENDS = {("bypass", "window"): "vivian-qemu-frames", ("bypass", "lease"): "vivian-qemu-frames-lease",
             ("dpu", "window"): "vivian-qemu-frames-dpu", ("dpu", "lease"): "vivian-qemu-frames-dpu-lease",
-            ("mr", "window"): "vivian-qemu-frames-mr", ("mr", "lease"): "vivian-qemu-frames-mr-lease"}
+            ("mr", "window"): "vivian-qemu-frames-mr", ("mr", "lease"): "vivian-qemu-frames-mr-lease",
+            ("mr-dpu", "window"): "vivian-qemu-frames-mr-dpu", ("mr-dpu", "lease"): "vivian-qemu-frames-mr-dpu-lease"}
 # MR：不接合成器的模型变体（故障注入、屏端处理），用例 → (后端, 重放哪些帧号)。帧号按相机目录里去掉的那次曝光排：
-# 第 13 帧的曝光没有，第 15 帧起断流（门限 6），第 17 帧恢复。
+# 相机每 4 个显示帧曝光一次（落在第 1、5、9… 帧时刻之后 3 ms）；第 13、17、21 帧之后的三次曝光没有：第 22 帧起断流
+# （离手里那张相机帧的曝光满 3 个曝光周期），第 26 帧恢复。
 MR_REPLAY: Dict[str, Tuple[str, List[int]]] = {
-    "alpha-inverted": ("vivian-qemu-frames-mr-inject-alpha", [18, 19, 20, 21]),
-    "camera-stale": ("vivian-qemu-frames-mr-inject-stale", [18, 19, 20, 21]),
-    "screen-gamma": ("vivian-qemu-frames-mr-gamma", [18, 19, 20, 21]),
-    "no-recover": ("vivian-qemu-frames-mr-inject-norecover", list(range(9, 22))),
+    "alpha-inverted": ("vivian-qemu-frames-mr-inject-alpha", [27, 28, 29, 30]),
+    "camera-stale": ("vivian-qemu-frames-mr-inject-stale", [27, 28, 29, 30]),
+    "screen-chroma": ("vivian-qemu-frames-mr-chroma", [27, 28, 29, 30]),
+    "screen-uniformity": ("vivian-qemu-frames-mr-uniformity", [27, 28, 29, 30]),
+    "screen-gamma": ("vivian-qemu-frames-mr-gamma", [27, 28, 29, 30]),
+    "screen-tonemap": ("vivian-qemu-frames-mr-tonemap", [27, 28, 29, 30]),
+    "screen-lut3d": ("vivian-qemu-frames-mr-lut3d", [27, 28, 29, 30]),
+    "no-recover": ("vivian-qemu-frames-mr-inject-norecover", list(range(18, 31))),
 }
-MR_LIVE = ("chain", "camera-stall", "hz-switch", "svc-reset", "compositor-restart")
+MR_LIVE = ("chain", "camera-stall", "hz-switch", "svc-reset", "compositor-restart", "multi-layer")
+EMU_BUSY_TIMEOUT = 3600        # 别的模拟器实例在运行时最多等这么久（秒）
 CAMERA_PIN_ENV = "PSL_DISPLAYTEST_CAMERA_DIR"        # 环境变量：一个相机目录，顶替后端描述里 mr.camera_src 的位置
 PACKAGE_PIN_ENV = "PSL_DISPLAYTEST_PACKAGE_DIR"      # 环境变量：一个目录，里面的包文件顶替后端描述里同名的包
 INJECT_BASE = 900000           # 从模型输入处注入的帧用的帧号：远离运行时自己数的帧号
@@ -192,6 +199,22 @@ def read_table(path: Path) -> List[Dict]:
             return [dict(zip(names, r)) for r in csv.reader(fh) if r and len(r) >= len(names)]
     except FileNotFoundError:
         return []
+
+
+def mr_table(rows: Sequence[Dict]) -> List[Dict]:
+    """证据表里眼输出行的 seq 是眼输出自己的计数（b13-eye-backend.md 的 frame out seq），和输入帧的采集序号不一定相等：
+    没有出图的输入帧不占号（例如还没有任何相机记录可投的第 1 帧）。按位置把每条眼输出行挂到它前面最近的那条输入帧
+    上：返回的行里 seq 换成那条输入帧的采集序号，原来的记在 out_seq 里。"""
+    out: List[Dict] = []
+    last = None
+    for r in rows:
+        r = dict(r)
+        if r.get("kind") in ("in", "test"):
+            last = r.get("seq")
+        elif r.get("kind") in ("eyeL", "eyeR") and last is not None:
+            r["out_seq"], r["seq"] = r.get("seq"), last
+        out.append(r)
+    return out
 
 
 def table_window(rows: Sequence[Dict], lo: int, hi: int) -> List[Dict]:
@@ -393,7 +416,8 @@ def content_of(px: bytes, w: int, h: int, fc: Dict) -> Optional[str]:
     if fc.get("pattern") == "dfsgrid":
         return D.link_content(px, w, h)
     if fc.get("pattern") == "mr":
-        return MR.link_content(px, w, h, int(fc["eye_size"][0]))
+        m = fc.get("mr") or {}
+        return MR.link_content(px, w, h, int(fc["eye_size"][0]), bool(m.get("dpu")), m.get("pattern", "mr"))
     return F.decode_eyes(px, w, h, fc["eye_size"])["eyes"] if w % int(fc["eye_size"][0]) == 0 else None
 
 
@@ -413,7 +437,7 @@ def mr_timeline(rows: Sequence[Dict], text: str, fc: Dict, camera: MR.Camera) ->
         elif e["name"] == "mr_svc_reset":
             items.append((e["order"], {"kind": "svc-reset"}))
     items.sort(key=lambda it: it[0])
-    tl = MR.timeline([it[1] for it in items], camera, int(mr.get("hz", 72)), int(mr.get("stall", 6)))
+    tl = MR.timeline([it[1] for it in items], camera, int(mr.get("hz", 72)), int(mr.get("stall", 3)))
     reports: Dict[int, Dict] = {}
     for e in events:
         if e["name"] in ("mr_cam", "mr_blend", "mr_stalled", "mr_recovered") and e.get("table_seq") is not None:
@@ -427,10 +451,25 @@ def _decode_row_mr(f: Dict, kind: str, px: bytes, w: int, h: int, fc: Dict, mr: 
     1 个黑块，右眼黄色、2 个），所以归到 mr-opaque 那个检查点（eye_check）。"""
     mr = mr or {}
     cfg = fc.get("mr") or {}
+    dpu = bool(cfg.get("dpu"))
+    name = cfg.get("pattern", "mr")
+    f["pattern"] = name
     if kind in ("in", "test"):
-        f["content"] = MR.link_content(px, w, h, int(fc["eye_size"][0]))
+        f["content"] = MR.link_content(px, w, h, int(fc["eye_size"][0]), dpu, name)
         try:
-            f["mr_carrier"] = MR.check_carrier(px, w, h, int(fc["eye_size"][0])) if f["content"] else None
+            if not f["content"]:
+                f["mr_carrier"] = None
+            elif dpu:                             # 分区取自这一帧左半的帧内元数据（开发工具自己解）
+                f["meta"] = link_metas(px, w, h, fc)
+                m = f["meta"].get("L") or {}
+                if not (m.get("valid") and (f["meta"].get("R") or {}).get("valid")):
+                    raise MR.MrError("帧内元数据无效：%s" % [i["id"] for e in "LR" for i in (f["meta"].get(e) or {}).get("issues", [])])
+                if m["values"] != f["meta"]["R"]["values"]:
+                    raise MR.MrError("左右眼帧内元数据不同")
+                f["mr_carrier"] = MR.check_carrier_dpu(px, w, h, D.axis_zones(m["zones"]["x"]["out"], m["zones"]["x"]["in"]),
+                                                       D.axis_zones(m["zones"]["y"]["out"], m["zones"]["y"]["in"]))
+            else:
+                f["mr_carrier"] = MR.check_carrier(px, w, h, int(fc["eye_size"][0]), name)
         except MR.MrError as e:
             f["mr_carrier"], f["problem"] = None, str(e)
         f["mr_model"] = (mr.get("reports") or {}).get(f["table_seq"], {})
@@ -447,15 +486,10 @@ def _decode_row_mr(f: Dict, kind: str, px: bytes, w: int, h: int, fc: Dict, mr: 
         return f
     exp = t["eyes"][own]
     try:
+        # DPU：眼图转了 90°；面板底部 32 行里有输入帧的标记带展开后的那一块和模型自己画的带，不比
         regions = MR.check_panel(px, w, h, 0 if own == "L" else 1, cam, exp, t["t"], int(cfg.get("exclude_top_rows", 16)),
-                                 mr.get("gamma"))
+                                 mr.get("screen"), "right" if dpu else "none", 32 if dpu else 0, name)
         f["mr"] = {"t": t["t"], "hz": t["hz"], "expect": exp, "regions": regions}
-        if exp.get("hold_t") is not None and exp["hold_t"] != t["t"]:
-            # 断流期间的帧另算一遍“不保持、按当前位姿重投影旧帧”的结果，只作对照（判定用的是上面那一份）：对不上时
-            # 能看出模型是保持了别的画面，还是根本没有保持
-            alt = MR.check_panel(px, w, h, 0 if own == "L" else 1, cam, dict(exp, hold_t=None), t["t"],
-                                 int(cfg.get("exclude_top_rows", 16)), mr.get("gamma"))
-            f["mr"]["if_reprojected_bad"] = {r: alt[r]["bad"] for r in MR.REGIONS}
     except (MR.MrError, OSError, StopIteration) as e:
         f["mr"], f["mr_note"] = None, "期望值算不出来：%s" % e
     return f
@@ -470,6 +504,8 @@ def decode_row(row: Dict, frame_dir: Path, fc: Dict, source: Optional[Callable[[
                "t_ns": int(row["vtime_ns"]), "table_seq": int(row["seq"]), "file": row.get("file"),
                "reported_seq": int(row["frame_no"]) if row.get("frame_no_src") == "pixel" and int(row["frame_no"]) >= 0 else None,
                "reported_digest": row["sha"] if row.get("sha") not in (None, "", "-") else None}
+    if "out_seq" in row:
+        f["out_seq"] = int(row["out_seq"])
     path = frame_dir / row["file"]
     try:
         w, h, px = F.read_ppm(path)
@@ -596,10 +632,17 @@ class Session:
     def start(self) -> None:
         emu = self.emu
         d = emu.STATE_ROOT
-        others = [p.name for p in d.iterdir() if p.is_dir() and not p.name.startswith("_") and emu.is_running(p.name)] \
-            if d.is_dir() else []
+        running = lambda: sorted(p.name for p in d.iterdir() if p.is_dir() and not p.name.startswith("_")      # noqa: E731
+                                 and emu.is_running(p.name)) if d.is_dir() else []
+        others = running()
+        if others:                                # 别的会话的实例（不是这里起的，不去停它）：等它停下，等的是条件
+            self.say("已有模拟器实例在运行（%s）：同一时间只跑一个，等它停下（最长 %d 秒）" % (", ".join(others), EMU_BUSY_TIMEOUT))
+            deadline = time.monotonic() + EMU_BUSY_TIMEOUT
+            while others and time.monotonic() < deadline:
+                time.sleep(5.0)
+                others = running()
         if others:
-            raise CaptureError("已有模拟器实例在运行（%s）：同一时间只跑一个，先停掉它" % ", ".join(sorted(others)))
+            raise CaptureError("已有模拟器实例在运行（%s）：同一时间只跑一个，先停掉它" % ", ".join(others))
         self.say("启动虚拟设备（后端 %s）" % self.backend)
         self.started = True
         staged = self._stage()                # 模型在启动时就要读的文件（MR 的相机目录、屏端处理的表）
@@ -607,6 +650,8 @@ class Session:
                  "--ssh-port", str(ssh_port()), *(["--memory", str(self.fc["memory"])] if self.fc.get("memory") else []))
         self.model_image_id = self._container_image()
         self.model_image_pin = (os.environ.get(self.emu.IMAGE_PIN_ENV) or "").strip() or None
+        if self.model_image_pin and self.model_image_pin.startswith("sha256:") and self.model_image_pin != self.model_image_id:
+            raise CaptureError("容器镜像号与固定值不符：%s" % self.model_image_id)
         try:                                      # 内核的导出目录也会在运行期间被别的构建换掉：记这个实例启动时用的那一个
             self.kernel_sha256 = C.sha256_file(self.dir / "kernel")
         except OSError:
@@ -635,7 +680,7 @@ class Session:
         tool = C.WORK / self.fc["display_tool"]
         for p in files + [tool]:
             shutil.copy2(str(p), str(share / p.name))
-            self.guest_files[p.name] = C.sha256_file(p)      # 别的会话随时会重新构建这些包：记下这次实际用的
+            self.guest_files[p.name] = C.sha256_file(share / p.name)      # 别的会话随时会重新构建这些包：记下这次实际用的
         env = "".join("Environment=%s=%s\\n" % kv for kv in sorted((self.fc.get("runtime_env") or {}).items()))
         unit = self.fc.get("runtime_unit", "monado.service")
         self.sh("sudo pacman -U --noconfirm --noprogressbar %s && "
@@ -691,8 +736,9 @@ class Session:
             self.camera = MR.Camera(self.dir / mr["camera_dir"])
         except (MR.MrError, OSError) as e:
             raise CaptureError("相机目录准备不了（%s）：%s" % (mr["camera_src"], str(e).replace(str(src), "<相机目录>")))
-        if mr.get("replay") == "gamma":
-            C.save_json(self.dir / "mr-gamma.json", MR.gamma_table())
+        if mr.get("replay") in MR.SCREEN_STAGES:      # 屏端处理的变体：这一级的非直通表
+            self.screen = (mr["replay"], MR.screen_table(mr["replay"]))
+            C.save_json(self.dir / ("mr-%s.json" % mr["replay"]), self.screen[1])
         self.write("相机目录：%s\n" % json.dumps(self.camera_info, ensure_ascii=False))
         return True
 
@@ -860,14 +906,14 @@ class Session:
     # ---- MR（psl displaytest --link mr）
     def mr_state(self) -> Tuple[List[Dict], Dict]:
         """证据表的行，以及这一刻的 MR 上下文：时间线（开发工具的预期）、transcript 事件、模型对每帧每眼的记录。"""
-        table = read_table(self.dir / self.fc["frame_dir"] / "frames.csv")
+        table = mr_table(read_table(self.dir / self.fc["frame_dir"] / "frames.csv"))
         try:
             text = (self.dir / self.fc["transcript"]).read_text(errors="replace")
         except OSError:
             text = ""
         tl, events, reports = mr_timeline(table, text, self.fc, self.camera)
         return table, {"timeline": tl, "events": events, "reports": reports, "camera": self.camera,
-                       "gamma": getattr(self, "gamma", None)}
+                       "screen": getattr(self, "screen", None)}
 
     def mr_predict_stall(self, ahead: int = 64) -> Optional[int]:
         """按现在的时钟往后推，哪个帧号会第一次被判成断流（开发工具自己的预期，用来安排等多久）；推不到 → None。"""
@@ -879,10 +925,47 @@ class Session:
         base, last = frames[-1]["seq"], frames[-1]["frame_no"]
         evs += [{"kind": "frame", "seq": base + k, "frame_no": last + k} for k in range(1, ahead + 1)]
         mr = self.fc["mr"]
-        for f in MR.timeline(evs, self.camera, frames[0]["hz"], int(mr.get("stall", 6))):
+        for f in MR.timeline(evs, self.camera, frames[0]["hz"], int(mr.get("stall", 3))):
             if f["seq"] > base and any(e["stalled"] for e in f["eyes"].values()):
+                self.stall_display_ns = f["t"]
                 return f["frame_no"]
         return None
+
+    def set_pattern(self, name: str) -> None:
+        """换测试画面的图案（多图层用例）：之后的截屏和落盘图都按这张图案比。"""
+        self.fc = dict(self.fc, mr=dict(self.fc.get("mr") or {}, pattern=name),
+                       client=[name if a == (self.fc.get("mr") or {}).get("pattern", "mr") and i and self.fc["client"][i - 1] == "--pattern"
+                               else a for i, a in enumerate(self.fc["client"])])
+
+    def outputs(self) -> Dict:
+        """图形会话里合成器的输出（swaymsg -t get_outputs）：每个输出现在的模式和它的模式表。问不到 → {"problem": …}。"""
+        rc, out = self.sh("SWAYSOCK=/run/user/$(id -u)/sway-ipc.sock swaymsg -t get_outputs -r 2>&1",
+                          check=False, timeout=120)
+        try:
+            data = json.loads(out[out.index("["):])
+        except ValueError:
+            return {"problem": "swaymsg 没有给出输出列表（退出码 %d）：%s" % (rc, out.strip()[-200:])}
+        res = {}
+        for o in data:
+            cm = o.get("current_mode") or {}
+            res[o.get("name")] = {"active": o.get("active"), "non_desktop": o.get("non_desktop"),
+                                  "current": [cm.get("width"), cm.get("height"), cm.get("refresh")],
+                                  "modes": sorted({(m.get("width"), m.get("height"), m.get("refresh")) for m in o.get("modes") or []})}
+        return res
+
+    def output_mode(self, w: int, h: int) -> Tuple[Optional[str], Dict]:
+        """承载链路帧的那个输出（现在的模式是 w×h）：(名字, 它的状态)；没有 → (None, 全部输出)。"""
+        outs = self.outputs()
+        for name, o in outs.items():
+            if isinstance(o, dict) and list(o.get("current", [None])[:2]) == [w, h]:
+                return name, o
+        return None, outs
+
+    def set_output_mode(self, name: str, w: int, h: int, hz: int, custom: bool) -> Dict:
+        rc, out = self.sh("SWAYSOCK=/run/user/$(id -u)/sway-ipc.sock swaymsg -- output %s mode %s%dx%d@%dHz 2>&1"
+                          % (shlex.quote(name), "--custom " if custom else "", w, h, hz), check=False, timeout=300)
+        return {"request": "%s%dx%d@%dHz" % ("--custom " if custom else "", w, h, hz), "rc": rc, "reply": out.strip()[-300:],
+                "after": self.outputs().get(name)}
 
     def mr_events(self, name: str) -> List[Dict]:
         return [e for e in self.mr_state()[1]["events"] if e["name"] == name]
@@ -893,15 +976,19 @@ class Session:
             self.wait_new()
         self.write("%s：AP 输出到了帧号 %d\n" % (what, self.last_seq))
 
-    def mr_settle(self, frame_no: int, after_seq: int = -1) -> None:
-        """等模型把这个帧号的输入帧写进证据表（采集序号大于 after_seq 的那一条），再留几秒给眼输出。"""
-        deadline = time.time() + SETTLE_TIMEOUT
-        while time.time() < deadline:
-            rows = read_table(self.dir / self.fc["frame_dir"] / "frames.csv")
-            if any(r.get("kind") == "in" and r.get("frame_no") == str(frame_no) and int(r["seq"]) > after_seq for r in rows):
-                time.sleep(3.0)
-                return
+    def mr_settle(self, frame_no: int, after_seq: int = -1, timeout: float = SETTLE_TIMEOUT) -> None:
+        """等段末帧及其两只眼都落盘。超时后照已有的行解码，缺眼由判定器报告。"""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            rows = mr_table(read_table(self.dir / self.fc["frame_dir"] / "frames.csv"))
+            inputs = {r["seq"] for r in rows if r["kind"] in ("in", "test") and r["status"] == "ok"
+                      and r["frame_no"] == str(frame_no) and int(r["seq"]) > after_seq}
+            for q in inputs:
+                kinds = {r["kind"] for r in rows if r["seq"] == q and r["status"] == "ok"}
+                if {"eyeL", "eyeR"} <= kinds:
+                    return
             time.sleep(1.0)
+        self.say("等待帧号 %d 的输入和双眼落盘超时" % frame_no)
 
     def mr_decode(self, seqs: Sequence[int], cache: Dict[int, List[Dict]], keep: Optional[Tuple[str, int]] = None,
                   raw_dir: Optional[Path] = None) -> None:
@@ -939,16 +1026,19 @@ class Session:
                         pass
 
     def mr_prune(self, upto_seq: int, cache: Dict[int, List[Dict]]) -> None:
-        """删掉采集序号不超过 upto_seq、又没有被解过的帧的落盘图（一帧 120 MB，两段之间的帧不留）。"""
+        """删掉采集序号不超过 upto_seq、又没有被解过的帧的落盘图（一帧 120 MB，两段之间的帧不留）。眼输出的文件名里是
+        眼输出自己的计数，所以按证据表里的行找文件，不按文件名里的数字。"""
         fdir = self.dir / self.fc["frame_dir"]
-        for sub in ("in", "eyeL", "eyeR", "test"):
-            for p in (fdir / sub).glob("*") if (fdir / sub).is_dir() else []:
-                head = p.name.split("-", 1)[0]
-                if head.isdigit() and int(head) <= upto_seq and int(head) not in cache:
-                    try:
-                        p.unlink()
-                    except OSError:
-                        pass
+        for r in mr_table(read_table(fdir / "frames.csv")):
+            try:
+                q = int(r["seq"])
+            except (KeyError, ValueError):
+                continue
+            if q <= upto_seq and q not in cache and r.get("file") and r["file"] != "-":
+                try:
+                    (fdir / r["file"]).unlink()
+                except OSError:
+                    pass
 
     def wait_rows(self, frame_no: int, timeout: float = 60.0) -> None:
         """等证据表里出现这个帧号的输入帧，再留几秒给它的眼输出。"""
@@ -1132,9 +1222,10 @@ class EmuAdapter:
             raise C.PslError("未知的链路模式 / 上屏方式：%r / %r" % (link, path))
         if gaze is not None and (link != "dpu" or parse_gaze(gaze) is None):
             raise C.PslError("注视点要写成 <gx>,<gy>（各在 -1..1），而且只在 --link dpu 下有意义：%r" % gaze)
-        self.path, self.keep, self.link, self.gaze = path, keep, link, gaze
-        self.hypotheses = hypotheses and link == "bypass"      # 两种分眼假设只在 bypass 下有意义
+        self.path, self.keep, self.gaze = path, keep, gaze
         self.backend = BACKENDS[(link, path)]
+        self.link = "mr" if link == "mr-dpu" else link        # DPU 的 MR 帧：流程和 MR 相同，只是后端不同
+        self.hypotheses = hypotheses and link == "bypass"      # 两种分眼假设只在 bypass 下有意义
         self.log = log or (C.LOGS / time.strftime("displaytest-%Y%m%d-%H%M%S.log"))
         self.art = art or (C.OUT / "tmp" / "displaytest-art")
         self.cases: List[str] = []
@@ -1163,6 +1254,8 @@ class EmuAdapter:
                 if v and not (Path(v) if os.path.isabs(v) else C.WORK / v).exists():
                     missing.append("%s 的 %s 不存在：%s" % (n, key, v))
             img = b.get("qemu_image")
+            if img:
+                img = (os.environ.get(emu.IMAGE_PIN_ENV) or "").strip() or img
             if img and not _image_present(img):
                 missing.append("没有 QEMU 镜像 %s（由提供这个后端的一方构建）" % img)
         if not (C.WORK / fc.get("display_tool", "?")).is_file():
@@ -1391,6 +1484,7 @@ class EmuAdapter:
                         raise CaptureError("按相机目录推不出哪一帧断流")
                     n_ab, n_rec = len(s.mr_events("mr_abnormal")), len(s.mr_events("mr_recovered"))
                     i0 = len(s.samples)
+                    status_before = s.hook("mr_status")
                     if not wait_for(lambda: len(s.mr_events("mr_abnormal")) > n_ab, stall_at - s.last_seq + 3,
                                     "模型上报相机异常（预期在帧号 %d）" % stall_at):
                         raise CaptureError("帧号过了 %d，模型没有上报相机异常" % stall_at)
@@ -1399,14 +1493,21 @@ class EmuAdapter:
                     _, out = s.sh("sudo /tmp/%s %s" % (Path(s.fc["display_tool"]).name,
                                                        " ".join(shlex.quote(a) for a in s.fc["display_on"])), check=False)
                     marks["stall"].update(display_reopen=(out.strip().splitlines() or [""])[-1],
-                                          display_after=s.hook("vst_status"), seq_at_recover=seq_max())
+                                          display_after=s.hook("vst_status"), seq_at_recover=seq_max(),
+                                          mr_status=s.hook("mr_status"), mr_status_before=status_before,
+                                          predicted_display_ns=getattr(s, "stall_display_ns", None))
                     s.say("相机异常：%s → 清异常并重新开屏 → %s" % (marks["stall"]["display_before"],
                                                          marks["stall"]["display_after"]))
                     pre_lo = max(f0 + 1, stall_at - need)
                     decode("stall-pre", pre_lo, stall_at - 1, -1, 0)
                     rec = wait_for(lambda: len(s.mr_events("mr_recovered")) >= n_rec + 2, 8, "相机恢复（两只眼各一条 recovered）")
                     marks["stall"]["recovered_seen"] = rec
+                    marks["stall"]["mr_status_after"] = s.hook("mr_status")
+                    marks["stall"]["display_final"] = s.hook("vst_status")
                     # 断流期间到恢复那一帧为止，模型处理过的输入帧：先解出来（下一段解完会清掉没解过的落盘图）
+                    if rec:
+                        recovered_q = s.mr_events("mr_recovered")[-1]["table_seq"]
+                        s.mr_settle(s.mr_state()[1]["timeline"][recovered_q]["frame_no"], recovered_q - 1)
                     table = read_table(fdir / "frames.csv")
                     pre_max = max(win["stall-pre"]["seqs"] or [-1])
                     dur = [int(r["seq"]) for r in table if r.get("kind") == "in" and r.get("status") == "ok"
@@ -1422,18 +1523,31 @@ class EmuAdapter:
                     if case in want:
                         marks[case] = {"pre": last, "seq_before": seq_max(), "reply": s.hook(hook),
                                        "clock_after": s.hook("clock")}
+                        if case == "hz-switch":
+                            marks[case]["output"] = self._mr_output_switch(s)
                         take(name, need, skip=1)
+                        if case == "hz-switch" and marks[case]["output"].get("output"):
+                            mode = marks[case]["output"]
+                            mode["steady"] = s.outputs().get(mode["output"])
                         marks[case]["display"] = s.hook("vst_status")
                         last = name
                 if "compositor-restart" in want:
                     marks["compositor-restart"] = {"pre": last, "seq_before": seq_max(), "i0": len(s.samples)}
-                    s.sh("systemctl --user stop psl-displaytest.service; systemctl --user stop %s; sleep 2; "
+                    s.sh("systemctl --user stop psl-displaytest.service && systemctl --user stop %s && "
                          "systemctl --user is-active monado.socket" % s.fc.get("runtime_unit", "monado.service"),
-                         check=False, timeout=600)
+                         timeout=600)
                     s.last_seq = 0
                     s.start_client()                              # 套接字激活：客户端一连上，运行时重新起来，帧号从 1 重新开始
                     take("restart-post", need)
                     marks["compositor-restart"]["display"] = s.hook("vst_status")
+                if "multi-layer" in want:
+                    # 换成多图层的测试画面：只重启客户端，运行时不动（帧号接着数）
+                    marks["multi-layer"] = {"seq_before": seq_max()}
+                    s.sh("systemctl --user stop psl-displaytest.service", timeout=600)
+                    s.set_pattern("mrquads")
+                    s.start_client()
+                    take("layers", need, keep=True)
+                    marks["multi-layer"]["client"] = s.fc["client"]
             except C.PslError as e:
                 self.errors["main"] = "采集没有做成：%s" % e
                 s.say(self.errors["main"])
@@ -1459,6 +1573,29 @@ class EmuAdapter:
             self.extra["timing"]["main_seconds"] = round(time.time() - t0, 1)
             s.close()
 
+    def _mr_output_switch(self, s) -> Dict:
+        """窗口路径在切换虚拟时钟时请求同尺寸 90 Hz，记录实际模式，租约路径只读。"""
+        w, h = s.fc["size"]
+        if s.fc.get("path") != "window":
+            return {"switched": False, "why": "租约路径：连接器租给了 Monado，模式由它在启动时选，运行中没有换模式的接口",
+                    "outputs": s.outputs()}
+        name, o = s.output_mode(w, h)
+        if name is None:
+            return {"switched": False, "problem": True, "outputs": o,
+                    "why": o.get("problem") or "合成器的输出里没有现在是 %dx%d 的" % (w, h)}
+        if not MR.matches_mode(o["current"], w, h, 72):
+            return {"switched": False, "problem": True, "before": o, "why": "切换前不是 72 Hz"}
+        custom = not any(MR.matches_mode(m, w, h, 90) for m in o["modes"])
+        r = s.set_output_mode(name, w, h, 90, custom=custom)
+        cur = (r.get("after") or {}).get("current")
+        switched = r["rc"] == 0 and MR.matches_mode(cur, w, h, 90)
+        result = {"switched": switched, "output": name, "before": o, "custom": custom, "set": r}
+        if not switched:
+            result["unavailable"] = custom and MR.matches_mode(cur, w, h, 72)
+            result["why"] = "%s %dx%d 请求%s90 Hz，退出码 %d，读回 %s，回复 %s" % (
+                name, w, h, "自定义 " if custom else "", r["rc"], cur, r["reply"])
+        return result
+
     def _mr_cap(self, s, w: Dict, cache: Dict[int, List[Dict]], rpc, order, aux, fault=None, hook=None) -> Dict:
         rows = [f for q in w["seqs"] for f in cache.get(q, [])]
         cap = assemble(s.fc, "lr", w["lo"], w["hi"], s.samples[w["i0"]:w["i1"]], aux, rows, rpc, order, s.backend,
@@ -1473,7 +1610,7 @@ class EmuAdapter:
         mrc = s.fc.get("mr") or {}
         ev = lambda name: [dict(e["args"], order=e["order"], table_seq=e.get("table_seq"))      # noqa: E731
                            for e in ctx["events"] if e["name"] == name]
-        base = {"format": mrc.get("format", "实验格式"), "camera": s.camera_info, "stall_threshold": int(mrc.get("stall", 6)),
+        base = {"format": mrc.get("format", "实验格式"), "camera": s.camera_info, "stall_threshold": int(mrc.get("stall", 3)),
                 "min_frames": int(mrc.get("min_frames", 4))}
 
         def put(case: str, pre: str, post: Optional[str], disturbance: Optional[Dict], hook: Optional[str] = None) -> None:
@@ -1494,21 +1631,30 @@ class EmuAdapter:
                 "kind": "camera-stall", "predicted_frame": marks["stall_predicted"]["frame"],
                 "stalled": ev("mr_stalled"), "abnormal": ev("mr_abnormal"), "recovered": ev("mr_recovered"),
                 "gated": len(ev("mr_gate")), "display_before": marks["stall"]["display_before"],
-                "display_reopen": marks["stall"]["display_reopen"], "display_after": marks["stall"]["display_after"],
+                "display_reopen": marks["stall"]["display_reopen"], "display_after": marks["stall"]["display_final"], "display_reopened": marks["stall"]["display_after"],
                 "during": [{k: f.get(k) for k in ("kind", "seq", "table_seq", "mr", "mr_model", "mr_note")} for f in during],
+                "model_status_after": marks["stall"].get("mr_status_after"),
+                "model_status": marks["stall"].get("mr_status"), "model_status_before": marks["stall"].get("mr_status_before"),
+                "camera_period_ns": s.camera.period(s.camera.camera_for(0)),
+                "predicted_display_ns": marks["stall"].get("predicted_display_ns"),
                 "recovery_by": "开发工具顶替 AP 驱动：hook vst recover + 重新发开屏请求"},
-                hook="（相机目录里去掉了一次曝光）")
+                hook="（相机目录里去掉了连着的三次曝光）")
         for case, post, kind in (("hz-switch", "hz-post", "mr_clock"), ("svc-reset", "reset-post", "mr_svc_reset")):
             if case in marks and post in win:
                 put(case, marks[case]["pre"], post, {
                     "kind": case, "events": [e for e in ev(kind) if e["order"] is not None],
                     "hook_reply": marks[case]["reply"], "clock_after": marks[case]["clock_after"],
+                    "output": marks[case].get("output"),
                     "display_after": marks[case]["display"]}, hook=(s.fc.get("hooks") or {}).get(
                         "hz90" if case == "hz-switch" else "svc_reset"))
         if "compositor-restart" in marks and "restart-post" in win:
             put("compositor-restart", marks["compositor-restart"]["pre"], "restart-post", {
                 "kind": "compositor-restart", "how": "停测试画面客户端和 %s，再起客户端（套接字激活）" % s.fc.get("runtime_unit"),
                 "display_after": marks["compositor-restart"]["display"]}, hook="systemctl --user stop/start")
+        if "layers" in win:
+            put("multi-layer", "layers", None, None)
+            self.captures["multi-layer"]["mr"]["pattern"] = "mrquads"
+            self.captures["multi-layer"]["mr"]["limits"] = MR.limits_for("mrquads")
 
     def _run_mr_replay(self, case: str) -> None:
         """不接合成器的模型变体（故障注入、屏端处理）：起一次带那个属性的模型，把正向运行留下的一帧链路帧重画帧号
@@ -1524,8 +1670,8 @@ class EmuAdapter:
         mrc = s.fc.get("mr") or {}
         try:
             s.start()
-            if mrc.get("replay") == "gamma":
-                s.gamma = MR.gamma_table()["table"]
+            if case.startswith("screen-") and case != "screen-" + str(mrc.get("replay")):
+                raise CaptureError("屏端处理后端与用例不符")
             with gzip.open(str(self.art / kept), "rb") as g:
                 w, h, px = parse_ppm(g.read())
             cache: Dict[int, List[Dict]] = {}
@@ -1538,9 +1684,11 @@ class EmuAdapter:
                     fh.write(b"P6\n%d %d\n255\n" % (w, h))
                     fh.write(bytes(buf))
                 s.hook("replay_frame", path="%s/mr-replay.ppm" % s.emu.CT_STATE)
-                s.wait_rows(n, timeout=120.0)
-                q = max(int(r["seq"]) for r in read_table(s.dir / s.fc["frame_dir"] / "frames.csv")
-                        if r.get("kind") in ("in", "test") and r.get("frame_no") == str(n))
+                s.mr_settle(n, timeout=120.0)
+                q = max((int(r["seq"]) for r in read_table(s.dir / s.fc["frame_dir"] / "frames.csv")
+                         if r.get("kind") in ("in", "test") and r.get("frame_no") == str(n)), default=None)
+                if q is None:
+                    raise CaptureError("重放帧 %d 没有输入行" % n)
                 s.mr_decode([q], cache, keep=(case, q) if n == frames[-1] else None)
                 seqs.append(q)
             (s.dir / "mr-replay.ppm").unlink()
@@ -1555,7 +1703,7 @@ class EmuAdapter:
             _, order = parse_transcript(text, s.fc)
             ev = lambda name: [dict(e["args"], order=e["order"], table_seq=e.get("table_seq"))     # noqa: E731
                                for e in ctx["events"] if e["name"] == name]
-            base = {"format": mrc.get("format", "实验格式"), "camera": s.camera_info, "stall_threshold": int(mrc.get("stall", 6)),
+            base = {"format": mrc.get("format", "实验格式"), "camera": s.camera_info, "stall_threshold": int(mrc.get("stall", 3)),
                     "min_frames": int(mrc.get("min_frames", 4)), "case": case, "disturbance": None, "post": None,
                     "replay": {"backend": backend, "frames": frames, "source_frame": kept, "model_status": status,
                                "note": "不接合成器：模型换成带这个属性的一次启动，喂给它的是这条上屏路径上正向运行留下的"
@@ -1585,6 +1733,8 @@ class EmuAdapter:
                 cap["mr"] = dict(base, disturbance={
                     "kind": "camera-stall", "predicted_frame": st["frame_no"], "stalled": ev("mr_stalled"),
                     "abnormal": ev("mr_abnormal"), "recovered": ev("mr_recovered"), "gated": 0,
+                    "model_status": status["mr_status"], "camera_period_ns": s.camera.period(s.camera.camera_for(0)),
+                    "predicted_display_ns": st["t"],
                     "during": [{k: f.get(k) for k in ("kind", "seq", "table_seq", "mr", "mr_model", "mr_note")}
                                for f in rows_of(dur)],
                     "recovery_by": "不需要：这个变体不拦帧（frame-gate=off）"})
@@ -1593,9 +1743,8 @@ class EmuAdapter:
             else:
                 cap = sub(seqs, frames)
                 cap["mr"] = dict(base)
-                if mrc.get("replay") == "gamma":
-                    cap["mr"]["screen"] = {"stage": "gamma", "table": "红 255 − v，绿 v，蓝 v / 2（公式生成的测试表）",
-                                           "other_stages": "只在模型的单元级测试里验证（b18-mr-model.md §3）"}
+                if mrc.get("replay") in MR.SCREEN_STAGES:
+                    cap["mr"]["screen"] = {"stage": mrc["replay"], "table": "公式生成的非直通测试表（psl/mr.py screen_table）"}
             self.captures[case] = cap
         except (C.PslError, MR.MrError, OSError, ValueError) as e:
             self.errors[case] = "采集没有做成：%s" % e
