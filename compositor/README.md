@@ -60,12 +60,15 @@ devtools 的 `psl-sdk:latest` 和 `out/repo/psl/psl-copro-sim-*.pkg.tar.zst`，`
 | dfs-lease：同上，DRM 租约（§3.8） | `logs/check-dfs-lease.log` | PASS，45 项通过、0 项失败 |
 | mr-window：MR 透视的 Alpha 载体（实验格式），窗口，Bypass 和 DPU 各一次（§3.9） | `logs/check-mr-window.log` | PASS，89 项通过、0 项失败 |
 | mr-lease：同上，DRM 租约（§3.9） | `logs/check-mr-lease.log` | PASS，83 项通过、0 项失败 |
+| mrq-window：MR 打开时多图层的 Alpha（投影图层 + 两个四边形图层），窗口，Bypass 和 DPU 各一次（§3.9） | `logs/check-mrq-window.log` | PASS，152 项通过、0 项失败 |
+| mrq-lease：同上，DRM 租约（§3.9） | `logs/check-mrq-lease.log` | PASS，146 项通过、0 项失败 |
 | swapchain-lease：租约路径上运行中创建交换链（§3.10） | `logs/check-swapchain-lease.log` | PASS，28 项通过、0 项失败 |
-| 检查器自测 | `logs/checker-selftest.log` | PASS，47 项（其中 DFS 17 项、MR 16 项） |
+| 检查器自测 | `logs/checker-selftest.log` | PASS，54 项（其中 DFS 17 项、MR 23 项） |
 | DFS 编码器对 AP 侧样本（不需要 QEMU） | `logs/dfs-encoder.log` | PASS，16 项 |
 
-上表是 2026-12-12 加了 MR 的 Alpha 载体和交换链出错路径的修补之后重跑的结果（`monado-pico 25.1.0-11`、`psl-compositor 0.1.0-5`、
-`psl-compositor-tests 0.1.0-6`；17 步全部 PASS，用时 3196 秒，机器上同时有别的会话在跑 QEMU）。前八个场景在 MR 关闭的状态下跑，项数和加 MR 之前相同。
+上表是 2026-12-12 加了多图层的 Alpha 之后重跑的结果（`monado-pico 25.1.0-12`、`psl-compositor 0.1.0-5`、
+`psl-compositor-tests 0.1.0-7`；19 步全部 PASS，用时 4343 秒，机器上同时有别的会话在跑 QEMU）。前八个场景在 MR 关闭的状态下跑，
+原有 11 个场景的项数和上一轮相同。上一轮（`25.1.0-11`，MR 的 Alpha 载体和交换链出错路径的修补）是 17 步、3196 秒。
 加 DFS 那一轮（`25.1.0-8`）是 14 步、1208 秒。加帧号标记带那一轮（`25.1.0-5`）是 11 步、870 秒。原有四个场景在标记带关闭的状态下跑，原来的检查项一条没动、全部通过；window、lease、nopatch 各多了 2 条
 "标记带关闭"的检查（每个 XR 截屏一条，见 §3.7），所以项数比 2026-12-11 的 88 / 81 / 75 各多 2。下面 §3.1–§3.5 引用的日志行没有变。
 
@@ -186,6 +189,10 @@ Stage B 帧接口（`stages/stageB/docs/b11-frame-interface.md` §3）的合成�
 
 这里的检查是自洽性检查（截屏和图案定义比）。混合的结果由模型一侧验证。
 
+多图层（`mrq-window`、`mrq-lease`）：MR 打开时，Monado 合并图层那一步保留 Alpha（`mr-layer-alpha.patch`，对上游合并图层代码的改动，
+MR 关闭时不生效）。测试图案 `psl-xr-bars --pattern mrquads` 是透明背景的投影图层加一个不透明、一个带半透明区域的四边形图层。
+见 [docs/08-mr-alpha.md](docs/08-mr-alpha.md) §6。
+
 ### 3.10 运行中创建交换链（`logs/check-swapchain-lease.log`）
 
 空间桌面（`desktop/README.md` §6.1）报的问题：DRM 租约路径上，客户端在运行中调 `xrCreateSwapchain`，`monado-service` 段错误。
@@ -241,8 +248,8 @@ Stage B 帧接口（`stages/stageB/docs/b11-frame-interface.md` §3）的合成�
 
 **2026-12-12 待办：`monado-pico` 和 `psl-compositor` 要重新冻结**（已约定等 M2、M3 的包稳定后统一做一次）。
 
-- `monado-pico` 现在是 `25.1.0-11`：帧号标记带（§3.7）、DFS 编码（§3.8）、MR 的 Alpha 载体（§3.9）、交换链出错路径的修补（§3.10）。
-  -5、-8、-9、-10 是中间版本，文件已被替换；-6、-7 是 devtools 用过的号，本目录跳过了。
+- `monado-pico` 现在是 `25.1.0-12`：帧号标记带（§3.7）、DFS 编码（§3.8）、MR 的 Alpha 载体和多图层的 Alpha（§3.9）、交换链出错路径的修补（§3.10）。
+  -5、-8、-9、-10、-11 是中间版本，文件已被替换；-6、-7 是 devtools 用过的号，本目录跳过了。
 - `psl-compositor` 现在是 `0.1.0-5`：多三个配置文件（`hmd-dpu-dfs`、`hmd-bypass-mr`、`hmd-dpu-mr`），`docs/05-hmd-output.md` §4 和
   `profiles/hmd-dpu.env` 的注释改对了，`compositor.conf` 的注释列出了新配置。脚本和单元没有变。
 - sha256 在 `out/repo/SHA256SUMS`。stageA 冻结的 `monado-pico-25.1.0-4` 和 `psl-compositor-0.1.0-4` 两个文件原样留着，stageA 的文件本目录没有动；

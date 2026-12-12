@@ -260,6 +260,13 @@ case "$SC" in
     set_conf PROFILE hmd-dpu-mr; restart_session mr-dpu
     xr_pattern "xr-$SC-dpu" mr PSL_FRAME_MARK_ORIGIN=bl
     ;;
+  mrq-window|mrq-lease)
+    # 同上，但客户端提交三个图层（投影图层 + 两个四边形图层）：Monado 走合并图层的路径，合并后的 Alpha 要保留
+    set_conf PROFILE hmd-bypass-mr; restart_session mr-bypass
+    xr_pattern "xr-$SC-bypass" mrquads
+    set_conf PROFILE hmd-dpu-mr; restart_session mr-dpu
+    xr_pattern "xr-$SC-dpu" mrquads PSL_FRAME_MARK_ORIGIN=bl
+    ;;
   swapchain-lease)
     # 租约路径上运行中创建交换链（Monado 的出错路径）。用 MR 的双倍宽帧是因为它慢：合成器一帧几十秒，
     # 交换链创建里那次 10 秒的等待一定超时。第一次用默认的等待，第二次用 PSL_VK_CMD_WAIT_ATTEMPTS 放宽

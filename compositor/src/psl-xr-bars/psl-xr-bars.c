@@ -53,15 +53,25 @@
  *   corner marks    opaque white 64 x 64 squares, 128 apart, in rows that start 64 in from the
  *                   corner: top-left 1 square, top-right 2, bottom-left 3, bottom-right 4
  *
+ * With --pattern mrquads the application submits three layers, in this order: the projection
+ * layer of --pattern mr and two quad layers in VIEW space (head locked, both eyes), each
+ * with a static 256 x 256 texture with straight alpha, (R, G, B, alpha), texture y down:
+ *
+ *   quad 0, opaque     centre (-0.25, 0.20, -1.0) m, 0.6 x 0.5 m, facing the viewer:
+ *                      top-left quarter of the texture white, the rest magenta (255,0,255), alpha 255
+ *   quad 1, on top     centre (0.10, 0.0, -0.8) m, 0.6 x 0.6 m, facing the viewer:
+ *                      the top quarter (rows 0..63) fully transparent (0,0,0,0); below it the
+ *                      left half white with alpha 128, the right half blue (0,0,255) with alpha 255
+ *
  * How the eye images end up in the link frame (side by side, rotation) is decided by the
  * runtime's device driver and is an assumption until checked against the real device.
  *
- * Usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid|mr] [--late-swapchain N]
+ * Usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid|mr|mrquads] [--late-swapchain N]
  *   --frames N   stop after N submitted frames (default 0 = run until SIGTERM/SIGINT)
  *   --late-swapchain N   after N submitted frames create one more (unused) 1024x768 swapchain,
  *                print "late swapchain: <result>" and carry on whatever the result: creating a
  *                swapchain while the compositor is busy is an error path of the runtime
- *   --pattern P  bars (default, the quadrants above), eyemark, dfsgrid or mr
+ *   --pattern P  bars (default, the quadrants above), eyemark, dfsgrid, mr or mrquads
  * Output (stdout, line buffered):
  *   psl-xr-bars: runtime <name> <version>
  *   psl-xr-bars: system "<name>", views <w>x<h> + <w>x<h>, format <vk format>
@@ -286,12 +296,29 @@ mr_color(uint32_t w, uint32_t h, int eye_index, uint32_t x, uint32_t y)
 	return clear;
 }
 
+// --pattern mrquads: colour and alpha of texel (x, y) of the 256 x 256 texture of quad `index`. See the top of the file.
+static const uint8_t *
+quad_color(int index, uint32_t x, uint32_t y)
+{
+	static const uint8_t white[4] = {255, 255, 255, 255}, magenta[4] = {255, 0, 255, 255};
+	static const uint8_t clear[4] = {0, 0, 0, 0}, half_white[4] = {255, 255, 255, 128}, blue[4] = {0, 0, 255, 255};
+	if (index == 0) {
+		return x < 128 && y < 128 ? white : magenta;
+	}
+	if (y < 64) {
+		return clear;
+	}
+	return x < 128 ? half_white : blue;
+}
+
 enum pattern
 {
 	PATTERN_BARS,
 	PATTERN_EYEMARK,
 	PATTERN_DFSGRID,
 	PATTERN_MR,
+	PATTERN_MRQUADS,
+	PATTERN_QUAD_TEXTURE, // internal: the texture of a quad layer, eye_index = quad index
 };
 
 static void
@@ -321,7 +348,8 @@ make_staging(struct vk *vk, struct eye *e, int eye_index, bool bgra, enum patter
 			const uint8_t *c =
 			    pattern == PATTERN_EYEMARK   ? eyemark_color(e->w, e->h, eye_index, x, y)
 			    : pattern == PATTERN_DFSGRID ? dfsgrid_color(e->w, e->h, eye_index, x, y)
-			    : pattern == PATTERN_MR      ? mr_color(e->w, e->h, eye_index, x, y)
+			    : pattern == PATTERN_MR || pattern == PATTERN_MRQUADS ? mr_color(e->w, e->h, eye_index, x, y)
+			    : pattern == PATTERN_QUAD_TEXTURE ? quad_color(eye_index, x, y)
 			                                 : k_colors[eye_index][(y >= e->h / 2 ? 2 : 0) + (x >= e->w / 2 ? 1 : 0)];
 			uint8_t *p = px + ((size_t)y * e->w + x) * 4;
 			p[0] = bgra ? c[2] : c[0];
@@ -377,7 +405,7 @@ main(int argc, char **argv)
 {
 	long max_frames = 0, late_swapchain = 0;
 	enum pattern pattern = PATTERN_BARS;
-	static const char *const pattern_names[] = {"bars", "eyemark", "dfsgrid", "mr"};
+	static const char *const pattern_names[] = {"bars", "eyemark", "dfsgrid", "mr", "mrquads"};
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--frames") && i + 1 < argc) {
 			max_frames = atol(argv[++i]);
@@ -385,14 +413,16 @@ main(int argc, char **argv)
 			late_swapchain = atol(argv[++i]);
 		} else if (!strcmp(argv[i], "--pattern") && i + 1 < argc &&
 		           (!strcmp(argv[i + 1], "bars") || !strcmp(argv[i + 1], "eyemark") ||
-		            !strcmp(argv[i + 1], "dfsgrid") || !strcmp(argv[i + 1], "mr"))) {
+		            !strcmp(argv[i + 1], "dfsgrid") || !strcmp(argv[i + 1], "mr") ||
+		            !strcmp(argv[i + 1], "mrquads"))) {
 			i++;
 			pattern = !strcmp(argv[i], "eyemark")   ? PATTERN_EYEMARK
 			          : !strcmp(argv[i], "dfsgrid") ? PATTERN_DFSGRID
 			          : !strcmp(argv[i], "mr")      ? PATTERN_MR
+			          : !strcmp(argv[i], "mrquads") ? PATTERN_MRQUADS
 			                                        : PATTERN_BARS;
 		} else {
-			fprintf(stderr, "usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid|mr] [--late-swapchain N]\n");
+			fprintf(stderr, "usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid|mr|mrquads] [--late-swapchain N]\n");
 			return 2;
 		}
 	}
@@ -580,6 +610,42 @@ main(int argc, char **argv)
 	printf("psl-xr-bars: system \"%s\", views %ux%u + %ux%u, format %lld, vulkan device \"%s\"\n", sp.systemName,
 	       eyes[0].w, eyes[0].h, eyes[1].w, eyes[1].h, (long long)format, pdp.deviceName);
 
+	// --pattern mrquads: the two quad layers' textures, written once (static swapchains).
+	struct eye quads[2] = {0};
+	if (pattern == PATTERN_MRQUADS) {
+		for (int q = 0; q < 2; q++) {
+			struct eye *e = &quads[q];
+			e->w = e->h = 256;
+			XrSwapchainCreateInfo sw = {.type = XR_TYPE_SWAPCHAIN_CREATE_INFO,
+			                            .createFlags = XR_SWAPCHAIN_CREATE_STATIC_IMAGE_BIT,
+			                            .usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT |
+			                                          XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT |
+			                                          XR_SWAPCHAIN_USAGE_SAMPLED_BIT,
+			                            .format = format,
+			                            .sampleCount = 1,
+			                            .width = e->w,
+			                            .height = e->h,
+			                            .faceCount = 1,
+			                            .arraySize = 1,
+			                            .mipCount = 1};
+			xr_check(xrCreateSwapchain(session, &sw, &e->swapchain), "xrCreateSwapchain(quad)");
+			XrSwapchainImageVulkanKHR imgs[MAX_IMAGES];
+			for (int k = 0; k < MAX_IMAGES; k++) {
+				imgs[k] = (XrSwapchainImageVulkanKHR){.type = XR_TYPE_SWAPCHAIN_IMAGE_VULKAN_KHR};
+			}
+			xr_check(xrEnumerateSwapchainImages(e->swapchain, MAX_IMAGES, &e->image_count,
+			                                    (XrSwapchainImageBaseHeader *)imgs),
+			         "xrEnumerateSwapchainImages(quad)");
+			make_staging(&vk, e, q, bgra, PATTERN_QUAD_TEXTURE);
+			uint32_t idx = 0;
+			xr_check(xrAcquireSwapchainImage(e->swapchain, NULL, &idx), "xrAcquireSwapchainImage(quad)");
+			XrSwapchainImageWaitInfo wi = {.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO, .timeout = XR_INFINITE_DURATION};
+			xr_check(xrWaitSwapchainImage(e->swapchain, &wi), "xrWaitSwapchainImage(quad)");
+			fill_image(&vk, e, imgs[idx].image);
+			xr_check(xrReleaseSwapchainImage(e->swapchain, NULL), "xrReleaseSwapchainImage(quad)");
+		}
+	}
+
 	XrReferenceSpaceCreateInfo rsci = {.type = XR_TYPE_REFERENCE_SPACE_CREATE_INFO,
 	                                   .referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW,
 	                                   .poseInReferenceSpace = {.orientation = {0, 0, 0, 1}}};
@@ -602,7 +668,7 @@ main(int argc, char **argv)
 			alpha_blend |= modes[i] == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND;
 		}
 		printf("\n");
-		if (pattern == PATTERN_MR && !alpha_blend) {
+		if ((pattern == PATTERN_MR || pattern == PATTERN_MRQUADS) && !alpha_blend) {
 			DIE("--pattern mr needs the ALPHA_BLEND environment blend mode, the runtime does not offer it");
 		}
 	}
@@ -661,14 +727,29 @@ main(int argc, char **argv)
 
 		XrCompositionLayerProjectionView pv[NVIEWS];
 		XrCompositionLayerProjection layer = {.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION,
-		                                      .layerFlags = pattern == PATTERN_MR
+		                                      .layerFlags = pattern == PATTERN_MR || pattern == PATTERN_MRQUADS
 		                                                        ? XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT |
 		                                                              XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT
 		                                                        : 0,
 		                                      .space = view_space,
 		                                      .viewCount = NVIEWS,
 		                                      .views = pv};
-		const XrCompositionLayerBaseHeader *layers[1] = {(const XrCompositionLayerBaseHeader *)&layer};
+		XrCompositionLayerQuad ql[2];
+		for (int q = 0; q < 2; q++) {
+			ql[q] = (XrCompositionLayerQuad){
+			    .type = XR_TYPE_COMPOSITION_LAYER_QUAD,
+			    .layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT |
+			                  XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT,
+			    .space = view_space,
+			    .eyeVisibility = XR_EYE_VISIBILITY_BOTH,
+			    .subImage = {.swapchain = quads[q].swapchain, .imageRect = {{0, 0}, {256, 256}}},
+			    .pose = {.orientation = {0, 0, 0, 1},
+			             .position = q == 0 ? (XrVector3f){-0.25f, 0.20f, -1.0f} : (XrVector3f){0.10f, 0.0f, -0.8f}},
+			    .size = q == 0 ? (XrExtent2Df){0.6f, 0.5f} : (XrExtent2Df){0.6f, 0.6f}};
+		}
+		const XrCompositionLayerBaseHeader *layers[3] = {(const XrCompositionLayerBaseHeader *)&layer,
+		                                                 (const XrCompositionLayerBaseHeader *)&ql[0],
+		                                                 (const XrCompositionLayerBaseHeader *)&ql[1]};
 		uint32_t layer_count = 0;
 
 		if (fs.shouldRender) {
@@ -696,18 +777,19 @@ main(int argc, char **argv)
 				    .subImage = {.swapchain = e->swapchain,
 				                 .imageRect = {{0, 0}, {(int32_t)e->w, (int32_t)e->h}}}};
 			}
-			layer_count = 1;
+			layer_count = pattern == PATTERN_MRQUADS ? 3 : 1;
 		}
 
 		XrFrameEndInfo fei = {.type = XR_TYPE_FRAME_END_INFO,
 		                      .displayTime = fs.predictedDisplayTime,
-		                      .environmentBlendMode = pattern == PATTERN_MR ? XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND
+		                      .environmentBlendMode = pattern == PATTERN_MR || pattern == PATTERN_MRQUADS
+		                                                  ? XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND
 		                                                                    : XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
 		                      .layerCount = layer_count,
 		                      .layers = layers};
 		xr_check(xrEndFrame(session, &fei), "xrEndFrame");
 
-		if (layer_count == 1) {
+		if (layer_count >= 1) {
 			frames++;
 			if (late_swapchain > 0 && frames == late_swapchain) {
 				XrSwapchainCreateInfo sw = {.type = XR_TYPE_SWAPCHAIN_CREATE_INFO,

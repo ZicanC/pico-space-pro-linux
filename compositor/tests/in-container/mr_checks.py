@@ -8,7 +8,7 @@
 这里的检查是自洽性检查：截屏和 psl-xr-bars --pattern mr 的图案定义（本文件里另写了一遍）逐区域、逐像素比较。
 混合的结果（相机画面 + 图形）由模型一侧验证，不在这里。
 """
-import os, sys
+import math, os, sys
 
 sys.dont_write_bytecode = True
 import dfs_checks as D
@@ -87,6 +87,14 @@ class Model:
             return min(self.pw - 1, X * self.pw // self.ew), 1, min(self.ph - 1, Y * self.ph // self.eh), 1
         x0, kx = D.Model.span(self.geo.hc, self.geo.he, X); y0, ky = D.Model.span(self.geo.vc, self.geo.ve, Y)
         return x0, kx, y0, ky
+    def pixel(self, eye, px, py):
+        """一个面板像素 → (编码值 × Alpha 的三个分量 0..1, Alpha 0..1, 区域名)。"""
+        (r, g, b, a), name = self.panel(eye, px, py)
+        f = 1.0 if self.straight else a / 255.0
+        return (r / 255.0 * f, g / 255.0 * f, b / 255.0 * f), a / 255.0, name
+    def hand(self, name, eye):
+        """区域名 → 手算的 (RGB, Alpha)；没有手算值的返回 None。"""
+        return HAND_WINDOW[eye] if name == "窗口" else HAND.get(name)
     def at(self, eye, X, Y):
         """眼内链路像素 (X, Y) → (RGB 半边的期望值, Alpha 半边的期望值, 区域名或 None)。"""
         key = (eye, X, Y)
@@ -96,11 +104,10 @@ class Model:
             acc = [0.0, 0.0, 0.0]; aa = 0.0; names = set()
             for j in range(ky):
                 for i in range(kx):
-                    (r, g, b, a), name = self.panel(eye, x0 + i, y0 + j)
+                    e, a, name = self.pixel(eye, x0 + i, y0 + j)
                     names.add(name)
-                    f = 1.0 if self.straight else a / 255.0
-                    acc[0] += dec(r / 255.0 * f); acc[1] += dec(g / 255.0 * f); acc[2] += dec(b / 255.0 * f)
-                    aa += a / 255.0
+                    acc[0] += dec(e[0]); acc[1] += dec(e[1]); acc[2] += dec(e[2])
+                    aa += a
             n = kx * ky
             return tuple(int(round(255 * D.srgb(v / n))) for v in acc), aa / n, names
         rgb, a, names = avg(True)
@@ -112,6 +119,102 @@ class Model:
         return out
     def meta_words(self):
         return self.geo.meta_words([0] * 12)
+
+# —— 多图层（psl-xr-bars --pattern mrquads）：mr 图案的投影图层上面依次叠两个四边形图层。几何定义见 psl-xr-bars.c 开头。
+# 视锥、外倾角、瞳距是 pico_swan 驱动的显示参数（compositor/docs/05）。
+TAN_H, TAN_V = 0.055435751 / 0.0508, 0.047369664 / 0.0508
+IPD, CANT = 0.063, math.radians(5.0)
+QUADS = [((-0.25, 0.20, -1.0), (0.6, 0.5)), ((0.10, 0.0, -0.8), (0.6, 0.6))]      # (中心, 尺寸)，米，头显系
+
+def quad_px(index, u, v):
+    """四边形图层 index 的纹理在 (u, v)（0..1，v 向下）处 → ((R, G, B, Alpha), 名字)。"""
+    x, y = u * 256, v * 256
+    if index == 0:
+        return ((255, 255, 255, 255), "白") if x < 128 and y < 128 else ((255, 0, 255, 255), "品红")
+    if y < 64: return (0, 0, 0, 0), "透明条"
+    return ((255, 255, 255, 128), "半白") if x < 128 else ((0, 0, 255, 255), "蓝")
+
+# 手算的值（图层在线性光里按顺序合成，最后 RGB = 合成色的编码值 × 合成的 Alpha）。键 = (投影图层的区域, 四边形 0, 四边形 1)，None = 任意 / 没有
+HAND_QUADS = [
+    (("透明背景", "", ""), ((0, 0, 0), 0)),
+    ((None, "品红", ""), ((255, 0, 255), 255)),                 # 不透明的四边形盖住下面的一切
+    ((None, "白", ""), ((255, 255, 255), 255)),
+    ((None, None, "蓝"), ((0, 0, 255), 255)),
+    (("透明背景", "", "半白"), ((128, 128, 128), 128)),         # 半透明白单独在透明背景上
+    ((None, "品红", "半白"), ((255, 188, 255), 255)),           # 0.502 白 + 0.498 品红（线性光）→ G = sRGB(0.502) = 188
+    ((None, "白", "半白"), ((255, 255, 255), 255)),
+    ((None, "品红", "透明条"), ((255, 0, 255), 255)),           # 上层全透明的地方露出下层
+    ((None, "白", "透明条"), ((255, 255, 255), 255)),
+    (("透明背景", "", "透明条"), ((0, 0, 0), 0)),
+    (("半透明白", "", "半白"), ((192, 192, 192), 192)),         # Alpha = 0.502 + 0.498 × 0.502 = 0.752
+    (("窗口L", "", "半白"), ((188, 255, 255), 255)),            # 0.502 白盖在左眼的青色窗口上
+    (("窗口R", "", "半白"), ((255, 255, 188), 255)),
+]
+
+class QuadModel(Model):
+    """mrquads 的期望帧。reverse = 两个四边形的顺序颠倒；quad_opaque = 四边形的 Alpha 被当成 1；
+    flat = 合成后 Alpha 全是 1（都是自测里的反例）。"""
+    MARGIN = 4      # 面板像素：离任何边界这么近的像素不比（四边形的边不在像素上，纹理是双线性放大的）
+    def __init__(self, link, reverse=False, quad_opaque=False, flat=False, **kw):
+        Model.__init__(self, link, **kw)
+        self.reverse, self.quad_opaque, self.flat = reverse, quad_opaque, flat
+    def stack(self, eye, px, py):
+        """面板像素（可以是小数）→ (投影图层的 (颜色, 名字), [每个四边形的 (颜色, 名字) 或 None])。"""
+        w, h = self.aw, self.ah
+        x, y = {"none": (px, py), "right": (py, h - 1 - px), "left": (w - 1 - py, px), "180": (w - 1 - px, h - 1 - py)}[self.rot]
+        e = 1 - eye if self.swap_eyes else eye
+        base = mr_px(w, h, e, int(x), int(y))
+        tx = -TAN_H + 2 * TAN_H * (x + 0.5) / w; ty = TAN_V - 2 * TAN_V * (y + 0.5) / h
+        th = CANT if e == 0 else -CANT
+        dx, dy, dz = tx * math.cos(th) - math.sin(th), ty, -tx * math.sin(th) - math.cos(th)     # 绕 +Y 转 th 后的 (tx, ty, -1)
+        ox = -IPD / 2 if e == 0 else IPD / 2
+        hits = []
+        for qi, ((cx, cy, cz), (sw, sh)) in enumerate(QUADS):
+            t = cz / dz
+            u = (ox + dx * t - cx) / sw + 0.5; v = 0.5 - (dy * t - cy) / sh
+            hits.append(quad_px(qi, u, v) if 0 <= u < 1 and 0 <= v < 1 else None)
+        return base, hits
+    def key(self, eye, px, py):
+        base, hits = self.stack(eye, px, py)
+        bname = base[1] if base[1] != "窗口" else "窗口" + "LR"[1 - eye if self.swap_eyes else eye]
+        return (bname,) + tuple(h[1] if h else "" for h in hits)
+    def pixel(self, eye, px, py):
+        m = self.MARGIN
+        k = self.key(eye, px, py)
+        if any(self.key(eye, px + ox, py + oy) != k for ox in (-m, m) for oy in (-m, m)):
+            k = None                                           # 边界附近：不比
+        base, hits = self.stack(eye, px, py)
+        layers = [base[0]] + [h[0] for h in (hits[::-1] if self.reverse else hits) if h]
+        P = [0.0, 0.0, 0.0]; A = 0.0
+        for li, (r, g, b, a) in enumerate(layers):
+            a = 1.0 if (self.quad_opaque and li > 0) else a / 255.0
+            P = [dec(c / 255.0) * a + p * (1 - a) for c, p in zip((r, g, b), P)]
+            A = a + A * (1 - a)
+        e = tuple(D.srgb(min(1.0, p / A)) * A for p in P) if A > 0 else (0.0, 0.0, 0.0)
+        if self.flat:
+            e = tuple(D.srgb(min(1.0, p)) for p in P); A = 1.0
+        return e, A, k
+    def block(self, X, Y, dfs=True):
+        return Model.block(self, X, Y, dfs)
+    def at(self, eye, X, Y):
+        key = (eye, X, Y)
+        if key in self._cache: return self._cache[key]
+        rgb, a, name = Model.at(self, eye, X, Y)
+        if name is not None and self.geo is not None:
+            # 压缩区：整个面板像素块再往外 MARGIN 都要在同一个区域里
+            x0, kx, y0, ky = self.block(X, Y)
+            if any(self.key(eye, x0 + ox, y0 + oy) != name for ox in (-self.MARGIN, kx - 1 + self.MARGIN) for oy in (-self.MARGIN, ky - 1 + self.MARGIN)):
+                name = None
+        self._cache[key] = (rgb, a, name)
+        return self._cache[key]
+    def hand(self, name, eye):
+        for pat, val in HAND_QUADS:
+            if all(p is None or p == n for p, n in zip(pat, name)):
+                return val
+        return None
+    def name_str(self, name):
+        return "投影:%s 四边形0:%s 四边形1:%s" % (name[0], name[1] or "—", name[2] or "—")
+    REQUIRED = [("透明背景", "", ""), (None, "品红", ""), ("透明背景", "", "半白"), (None, "品红", "半白"), (None, None, "蓝"), (None, "品红", "透明条")]
 
 class ModelImage:
     """自测用：按一个（可能故意弄错的）模型即时算出像素的“截屏”。"""
@@ -161,8 +264,11 @@ def lines(model):
     cols |= {0, ew - 1}
     return sorted(r for r in rows if 0 <= r < eh), sorted(c for c in cols if 0 <= c < ew)
 
-def check_frame(rep, img, label, link, meta_row="top", band="tl", logged_hex=None):
-    """一张双倍宽链路帧的全部像素检查。band = 帧号标记带在左半的哪个角（None = 没开）。"""
+def check_frame(rep, img, label, link, meta_row="top", band="tl", logged_hex=None, pattern="mr"):
+    """一张双倍宽链路帧的全部像素检查。band = 帧号标记带在左半的哪个角（None = 没开）。
+    pattern = "mr"（一个投影图层）| "mrquads"（投影图层 + 两个四边形图层）。"""
+    if pattern == "mrquads":
+        return check_quads(rep, img, label, link, meta_row, band, logged_hex)
     model = Model(link)
     lw, ew, eh = model.lw, model.ew, model.eh
     ok = rep.check((img.w, img.h) == (2 * lw, eh), "%s 帧的尺寸 = %dx%d（左半 %d 列是 RGB，右半是 Alpha 图）" % (label, 2 * lw, eh, lw), "实际 %dx%d" % (img.w, img.h))
@@ -235,6 +341,62 @@ def check_frame(rep, img, label, link, meta_row="top", band="tl", logged_hex=Non
                         "该是 255 的 %d 个不符，其余 %d 个不符" % (miss, out))
     return ok
 
+def check_quads(rep, img, label, link, meta_row="top", band="tl", logged_hex=None):
+    """多图层的帧：逐区域（每种图层叠法）比手算的值和模型，离边界 MARGIN 以内的像素不比。"""
+    model = QuadModel(link)
+    lw, ew, eh = model.lw, model.ew, model.eh
+    ok = rep.check((img.w, img.h) == (2 * lw, eh), "%s 帧的尺寸 = %dx%d（左半 %d 列是 RGB，右半是 Alpha 图）" % (label, 2 * lw, eh, lw), "实际 %dx%d" % (img.w, img.h))
+    if not ok:
+        return False
+    meta_y = None if model.geo is None else (0 if meta_row == "top" else eh - 1)
+    def in_band(x, y):
+        return band is not None and x < 512 and ((band == "tl" and y < 8) or (band == "bl" and y >= eh - 8))
+    stats = {}; skipped = 0; total = 0
+    step = 8 if model.geo is None else 6
+    for eye in (0, 1):
+        for Y in range(2, eh, step):
+            if Y == meta_y: continue
+            for X in range(2, ew, step):
+                x = eye * ew + X
+                if in_band(x, Y): continue
+                total += 1
+                rgb, a, name = model.at(eye, X, Y)
+                if name is None: skipped += 1; continue
+                hand = model.hand(name, eye)
+                st = stats.setdefault((eye, name), [0, 0, 0, None, hand, False])
+                st[0] += 1
+                if hand is not None and (not near(rgb, hand[0]) or abs(a - hand[1]) > 2): st[5] = True      # 模型和手算对不上（检查器自己的错）
+                want_rgb, want_a = hand if hand is not None else (rgb, a)
+                c = img.at(x, Y)
+                if not near(c, want_rgb): st[1] += 1; st[3] = st[3] or ("RGB (%d,%d) = %s" % (x, Y, c))
+                c = img.at(lw + x, Y)
+                if not near(c, (want_a,) * 3): st[2] += 1; st[3] = st[3] or ("Alpha (%d,%d) = %s" % (lw + x, Y, c))
+    for eye in (0, 1):
+        seen = [n for (e, n) in stats if e == eye]
+        missing = [model.name_str(tuple(p if p is not None else "任意" for p in pat)) for pat in QuadModel.REQUIRED
+                   if not any(all(p is None or p == q for p, q in zip(pat, n)) for n in seen)]
+        ok &= rep.check(not missing, "%s %s眼里采到了要求的 6 种图层叠法（只有透明背景、不透明四边形、半透明盖在透明背景上、半透明盖在不透明四边形上、上层不透明、上层全透明处露出下层）" % (label, "左右"[eye]),
+                        "采到 %d 种；缺 %s" % (len(seen), "；".join(missing) or "无"))
+    for (eye, name), st in sorted(stats.items()):
+        if st[0] < 20: continue                                  # 太小的碎块不单列
+        want = st[4]
+        ok &= rep.check(st[1] == 0 and st[2] == 0 and not st[5], "%s %s眼 %s：%s" % (label, "左右"[eye], model.name_str(name),
+                        ("RGB 半边 = %s，Alpha 半边 = %d（手算）" % want) if want else "两个半边都符合按顺序合成的结果"),
+                        "%d 个采样点，RGB 不符 %d，Alpha 不符 %d%s%s" % (st[0], st[1], st[2], ("；第一个：" + st[3]) if st[3] else "", "；模型和手算的值对不上" if st[5] else ""))
+    small = sum(st[1] + st[2] for (e, n), st in stats.items() if st[0] < 20)
+    ok &= rep.check(small == 0 and skipped < total // 4, "%s 其余的小块也都符合；离区域边界 %d 个面板像素以内的采样点不比" % (label, QuadModel.MARGIN),
+                    "共 %d 个采样点，边界附近跳过 %d 个，小块里不符 %d 个" % (total, skipped, small))
+    if band is not None:
+        y0 = 0 if band == "tl" else eh - 8
+        miss = sum(1 for Y in range(y0, y0 + 8) for X in range(512) if not near(img.at(lw + X, Y), (255,) * 3))
+        ok &= rep.check(miss == 0, "%s 右半在帧号标记带占的 512x8 上全是 255" % label, "%d 个不是 255" % miss)
+    if model.geo is not None:
+        ok &= D.check_meta(rep, LeftHalf(img, lw), label, model.geo, meta_row, logged_hex)
+        npx = D.ap().PIXELS
+        miss = sum(1 for e in (0, 1) for X in range(npx) if not in_band(e * ew + X, meta_y) and not near(img.at(lw + e * ew + X, meta_y), (255,) * 3))
+        ok &= rep.check(miss == 0, "%s 右半（Alpha 图）在元数据占的位置（每眼前 %d 列）是 255" % (label, npx), "%d 个不符" % miss)
+    return ok
+
 def selftest(rep, Quiet):
     """检查必须能判错。"""
     if not rep.check(os.path.exists(D.AP_TOOL), "自测（MR）：AP 侧样本生成器在（只读挂载）", D.AP_TOOL):
@@ -253,3 +415,12 @@ def selftest(rep, Quiet):
     rep.check(not run(ModelImage(Model("dpu"), meta_alpha=0), "dpu", band=None), "自测（MR，DPU）：右半在元数据的位置写了 0（旧约定）→ 失败")
     rep.check(not run(ModelImage(Model("dpu"), meta_row="bottom"), "dpu", band=None), "自测（MR，DPU）：元数据行放错了行 → 失败")
     rep.check(not run(ModelImage(Model("dpu", rot="left")), "dpu", band=None), "自测（MR，DPU）：眼图转反了方向 → 失败")
+    # 多图层
+    kw = dict(band=None, pattern="mrquads")
+    rep.check(run(ModelImage(QuadModel("bypass")), "bypass", **kw), "自测（MR 多图层，Bypass）：正确的帧 → 通过")
+    rep.check(run(ModelImage(QuadModel("dpu")), "dpu", **kw), "自测（MR 多图层，DPU）：正确的帧 → 通过")
+    rep.check(not run(ModelImage(QuadModel("bypass", reverse=True)), "bypass", **kw), "自测（MR 多图层）：两个四边形图层的顺序颠倒 → 失败")
+    rep.check(not run(ModelImage(QuadModel("bypass", quad_opaque=True)), "bypass", **kw), "自测（MR 多图层）：四边形图层的 Alpha 被当成 1 → 失败")
+    rep.check(not run(ModelImage(QuadModel("bypass", flat=True)), "bypass", **kw), "自测（MR 多图层）：合成后 Alpha 全是 1（改动之前的行为）→ 失败")
+    rep.check(not run(ModelImage(Model("bypass")), "bypass", **kw), "自测（MR 多图层）：只有投影图层，四边形没画出来 → 失败")
+    rep.check(not run(ModelImage(QuadModel("bypass", swap_eyes=True)), "bypass", **kw), "自测（MR 多图层）：左右眼对调 → 失败")

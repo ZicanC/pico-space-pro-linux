@@ -9,18 +9,19 @@
 #              元数据用 AP 侧的样本生成器 re/b15/ap_dfs_samples.py（只读）解码和检查
 #   mr-window / mr-lease  MR 透视的 Alpha 载体（PICO_SWAN_MR=1，实验格式）：双倍宽链路帧，Bypass 7104x3840 和 DPU 8320x2176
 #              各一次，窗口 / 租约。QEMU 的显卡要更多的宿主内存（一个 7104x3840 的缓冲 109 MB），客体内存也加大
+#   mrq-window / mrq-lease  同 mr-*，但应用提交三个图层（投影 + 两个四边形）：合并图层后的 Alpha
 #   swapchain-lease  租约路径上运行中创建交换链：超时之后 Monado 不能崩；放宽等待后创建成功
 #   nodisplay  QEMU 不带显卡：合成器单元被启动条件跳过，系统状态 running（不是 degraded）
 # 产物：out/results/<场景>/（串口、各进程日志、合成器的输出信息、截屏缩略图），日志 logs/qemu-<场景>.log、logs/check-<场景>.log
 source "$(dirname "$0")/../env.sh"
-SC=${1:?用法: run-qemu.sh window|lease|nodisplay|nopatch|mark-window|mark-lease|dfs-window|dfs-lease|mr-window|mr-lease|swapchain-lease}
+SC=${1:?用法: run-qemu.sh window|lease|nodisplay|nopatch|mark-window|mark-lease|dfs-window|dfs-lease|mr-window|mr-lease|swapchain-lease|mrq-window|mrq-lease}
 case "$SC" in
   window) APPEND="virtio_gpu.psl_hmd=1" ;;
   lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
   debug|mark-window|dfs-window)  APPEND="virtio_gpu.psl_hmd=1" ;;
   mark-lease|dfs-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
-  mr-window)  APPEND="virtio_gpu.psl_hmd=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144 ;;
-  mr-lease|swapchain-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144 ;;
+  mr-window|mrq-window)  APPEND="virtio_gpu.psl_hmd=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144 ;;
+  mr-lease|swapchain-lease|mrq-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144 ;;
   nodisplay) APPEND=""; GPU=none ;;
   nopatch) APPEND=""; GPU="xres=3552,yres=3840" ;;
   *) die "未知场景 $SC" ;;

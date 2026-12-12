@@ -3,6 +3,7 @@
 场景：window | lease | nodisplay | nopatch | mark-window | mark-lease（帧号标记带 + 眼标记图案）
       | dfs-window | dfs-lease（DPU 模式的 DFS 编码和帧内元数据行，实验格式；像素检查在 dfs_checks.py）
       | mr-window | mr-lease（MR 透视的 Alpha 载体：双倍宽链路帧，Bypass 和 DPU 各一次，实验格式；像素检查在 mr_checks.py）
+      | mrq-window | mrq-lease（同上，但应用提交三个图层：投影图层 + 两个四边形图层，验证合并图层后的 Alpha）
 用法：checks.py <场景> <结果目录>      打印每条检查的 PASS / FAIL，末尾一行 "RESULT <场景> PASS|FAIL pass=N fail=M"
       checks.py --selftest            检查器自测：对合成的正确 / 错误图像，像素检查必须分别通过 / 失败
       checks.py --shot <PPM> <图案>   只判一张截图：xr-bypass | xr-dpu | wl:<c0>,<c1>,<c2>,<c3>（见 check_shot）
@@ -537,9 +538,10 @@ def scenario_dfs(rep, d, sc):
     rep.check("code=killed, status=11/SEGV" not in (read(d, "sway.log") or ""), "合成器没有崩溃过")
 
 def scenario_mr(rep, d, sc):
-    """MR 透视的 Alpha 载体（PICO_SWAN_MR=1，实验格式）+ 帧号标记带。sc = mr-window | mr-lease。
-    一次启动里先 Bypass（PROFILE=hmd-bypass-mr，7104x3840）再 DPU（PROFILE=hmd-dpu-mr，8320x2176，带 DFS 和元数据行）。"""
-    path = sc.split("-")[1]
+    """MR 透视的 Alpha 载体（PICO_SWAN_MR=1，实验格式）+ 帧号标记带。sc = mr-window | mr-lease | mrq-window | mrq-lease。
+    一次启动里先 Bypass（PROFILE=hmd-bypass-mr，7104x3840）再 DPU（PROFILE=hmd-dpu-mr，8320x2176，带 DFS 和元数据行）。
+    mrq-*：客户端提交三个图层（psl-xr-bars --pattern mrquads），走 Monado 合并图层的路径。"""
+    path = sc.split("-")[1]; pattern = "mrquads" if sc.startswith("mrq-") else "mr"
     common(rep, d, sc)
     ok = rep.check(os.path.exists(dfs_checks.AP_TOOL), "AP 侧样本生成器 ap_dfs_samples.py 在（只读挂载）", dfs_checks.AP_TOOL)
     ok &= rep.check(os.path.exists(FRAME_MARK_TOOL), "Stage B 的参考解码器 frame-mark.py 在（只读挂载）", FRAME_MARK_TOOL)
@@ -554,7 +556,7 @@ def scenario_mr(rep, d, sc):
             check_output(rep, outputs(rep, d, "mr-%s" % tag), "mr-%s" % tag, "Virtual-1", size[0], size[1], hz)
             rep.check("PSL_HMD_MODE_SET=1" in st.split(), "[%s] 双倍宽的模式是从连接器的模式表里选的（测试内核提供）" % name)
         log = read(d, "xr-%s.log" % name) or ""
-        rep.check("pattern mr" in log, "[%s] 客户端画的是 MR 测试图案" % name)
+        rep.check(("pattern %s\n" % pattern) in log, "[%s] 客户端画的是 MR 测试图案（%s）" % (name, "投影图层 + 两个四边形图层" if pattern == "mrquads" else "一个投影图层"))
         bm = re.search(r"environment blend modes((?: \d+)+)", log)
         rep.check(bool(bm) and bm.group(1).split()[:1] == ["3"] and "1" in bm.group(1).split(),
                   "[%s] 运行时报告的环境混合模式：ALPHA_BLEND（首选）和 OPAQUE" % name, bm.group(0) if bm else "没有这一行")
@@ -571,7 +573,7 @@ def scenario_mr(rep, d, sc):
             mm = re.search(r"Choosing (?:Vk|KMS) direct mode \d+: (\d+)x(\d+)@", mlog)
             rep.check(bool(mm) and (int(mm.group(1)), int(mm.group(2))) == size, "[%s] 租约下 Monado 选的模式 = %dx%d" % ((name,) + size), mm.group(0) if mm else "日志里没有选模式的行")
         rep.check("EXPERIMENTAL MR alpha carrier" in mlog and ("screen %dx%d" % size) in mlog, "[%s] pico_swan 打开了 MR 载体并标明是实验格式（屏 %dx%d）" % ((name,) + size))
-        rep.check("does not keep alpha" not in mlog, "[%s] 走的是单图层快速路径（没有“图层合并不保留 Alpha”的告警）" % name)
+        rep.check("does not keep alpha" not in mlog, "[%s] 没有“图层合并不保留 Alpha”的告警" % name)
         hx = None
         if link == "dpu":
             rep.check("EXPERIMENTAL DFS encoding" in mlog, "[%s] DFS 编码打开" % name)
@@ -586,7 +588,7 @@ def scenario_mr(rep, d, sc):
                       "frame_no=%s %s" % (no, kind))
         img = load_shot(rep, d, name, size)
         if img is not None:
-            mr_checks.check_frame(rep, img, "[%s]" % name, link, band=band, logged_hex=hx.group(1) if hx else None)
+            mr_checks.check_frame(rep, img, "[%s]" % name, link, band=band, logged_hex=hx.group(1) if hx else None, pattern=pattern)
     rep.check("code=killed, status=11/SEGV" not in (read(d, "sway.log") or ""), "合成器没有崩溃过")
 
 def scenario_swapchain(rep, d):
@@ -710,6 +712,7 @@ if __name__ == "__main__":
         {"window": scenario_window, "lease": scenario_lease, "nodisplay": scenario_nodisplay, "nopatch": scenario_nopatch,
          "mark-window": lambda r, x: scenario_mark(r, x, "mark-window"), "mark-lease": lambda r, x: scenario_mark(r, x, "mark-lease"),
          "dfs-window": lambda r, x: scenario_dfs(r, x, "dfs-window"), "dfs-lease": lambda r, x: scenario_dfs(r, x, "dfs-lease"),
-         "mr-window": lambda r, x: scenario_mr(r, x, "mr-window"), "mr-lease": lambda r, x: scenario_mr(r, x, "mr-lease"), "swapchain-lease": scenario_swapchain, "debug": lambda r, x: r.check(True, "debug 场景不做判定")}[sc](rep, d)
+         "mr-window": lambda r, x: scenario_mr(r, x, "mr-window"), "mr-lease": lambda r, x: scenario_mr(r, x, "mr-lease"), "swapchain-lease": scenario_swapchain,
+         "mrq-window": lambda r, x: scenario_mr(r, x, "mrq-window"), "mrq-lease": lambda r, x: scenario_mr(r, x, "mrq-lease"), "debug": lambda r, x: r.check(True, "debug 场景不做判定")}[sc](rep, d)
     print("RESULT %s %s pass=%d fail=%d" % (sc, "PASS" if rep.failed == 0 and rep.passed > 0 else "FAIL", rep.passed, rep.failed))
     sys.exit(0 if rep.failed == 0 and rep.passed > 0 else 1)

@@ -27,11 +27,13 @@
  * zones that are compressed the box filter averages these values in linear light, like it
  * does for an opaque picture.
  *
- * Where alpha comes from: the single projection layer of the fast path (its alpha channel
- * when the layer has BLEND_TEXTURE_SOURCE_ALPHA, straight or premultiplied according to
- * UNPREMULTIPLIED_ALPHA). Alpha is 1 everywhere when the application selected the OPAQUE
- * environment blend mode, and when more than one layer is composed (the layer squasher does
- * not keep a usable alpha channel yet; a warning is logged once).
+ * Where alpha comes from:
+ *   - one projection layer (Monado's fast path): the layer's alpha channel when the layer has
+ *     BLEND_TEXTURE_SOURCE_ALPHA, straight or premultiplied according to UNPREMULTIPLIED_ALPHA;
+ *   - several layers, or a single layer that is not a projection layer: the layers are composed
+ *     in order in linear light (upstream), and with MR the composed image keeps the composed
+ *     alpha (mr-layer-alpha.patch): 0 where no layer draws;
+ *   - 1 everywhere when the application selected the OPAQUE environment blend mode.
  *
  * Off by default; when off the mesh pass, the shader branch taken and the target size are the
  * same as without this file.
