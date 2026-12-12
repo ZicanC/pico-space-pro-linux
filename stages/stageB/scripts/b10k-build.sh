@@ -66,6 +66,8 @@ cmd_restore() {
   [ -d "$REPO/.git" ] || die "archive repo not found: $REPO"
   mkdir -p "$SRC"
   rm -rf "$SRC/kernel" "$SRC/drivers"
+  local full
+  full=$(git -C "$REPO" rev-parse "$COMMIT^{commit}") || die "cannot resolve $COMMIT"
   git -C "$REPO" archive "$COMMIT" stages/stageB/kernel stages/stageB/drivers |
     tar -x -C "$SRC" --strip-components=2 || die "git archive failed"
   cat > "$SRC/README-restore.txt" <<EOF
@@ -74,6 +76,9 @@ Read-only restore of the repo $(basename "$REPO"), commit $COMMIT, path stages/s
 Unpacked with "git archive | tar"; no git state was touched and nothing here is edited.
 scripts/b10k-build.sh prepare copies these trees to out/b10k/{kdir,ddir} and patches the copies.
 EOF
+  # machine-readable: what the exported module trees were actually built from, for the
+  # driver_commit= line of out/export/*/EXPORT-INFO.txt (devtools reads that line).
+  printf '%s\n' "$full" > "$SRC/SRC-COMMIT.txt"
   log "restore: $SRC/{kernel,drivers} from $COMMIT ($(du -sk "$SRC" | cut -f1) KB)"
 }
 
@@ -222,6 +227,7 @@ cmd_modtree() {
 
   { echo "kernelrelease=$rel"
     echo "variant=$VARIANT"
+    echo "driver_commit=$(cat "$SRC/SRC-COMMIT.txt" 2>/dev/null || echo unknown)"
     echo "built_utc=$(sed -n 's/^build_started_utc=//p' "$OUT_DIR/kernel/$VARIANT/build-info.txt")"
     echo "image_sha256=$(sed -n 's/^image_sha256=//p' "$OUT_DIR/kernel/$VARIANT/build-info.txt")"
     echo "modules_kernel=$(ls "$kdir/kernel" | wc -l | tr -d ' ')"

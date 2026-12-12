@@ -50,11 +50,17 @@ devtools 的 `psl-sdk:latest` 和 `out/repo/psl/psl-copro-sim-*.pkg.tar.zst`，`
 
 | 场景 | 判定日志 | 结果 |
 |---|---|---|
-| window：头显连接器是普通输出，Monado 全屏窗口 | `logs/check-window.log` | PASS，88 项通过、0 项失败 |
-| lease：头显连接器带 `non-desktop`，Monado 经 DRM 租约 | `logs/check-lease.log` | PASS，81 项通过、0 项失败 |
+| window：头显连接器是普通输出，Monado 全屏窗口 | `logs/check-window.log` | PASS，90 项通过、0 项失败 |
+| lease：头显连接器带 `non-desktop`，Monado 经 DRM 租约 | `logs/check-lease.log` | PASS，83 项通过、0 项失败 |
 | nodisplay：QEMU 不带显卡 | `logs/check-nodisplay.log` | PASS，20 项通过、0 项失败 |
-| nopatch：内核不带头显补丁的参数，QEMU 的显卡直接给 3552×3840 | `logs/check-nopatch.log` | PASS，75 项通过、0 项失败 |
-| 检查器自测 | `logs/checker-selftest.log` | PASS，8 项 |
+| nopatch：内核不带头显补丁的参数，QEMU 的显卡直接给 3552×3840 | `logs/check-nopatch.log` | PASS，77 项通过、0 项失败 |
+| mark-window：帧号标记带 + 眼标记图案，窗口（§3.7） | `logs/check-mark-window.log` | PASS，36 项通过、0 项失败 |
+| mark-lease：帧号标记带 + 眼标记图案，DRM 租约（§3.7） | `logs/check-mark-lease.log` | PASS，37 项通过、0 项失败 |
+| 检查器自测 | `logs/checker-selftest.log` | PASS，14 项 |
+
+上表是 2026-12-12 加了帧号标记带之后重跑的结果（`monado-pico 25.1.0-5`、`psl-compositor-tests 0.1.0-3`，`psl-compositor` 仍是 0.1.0-4；
+11 步全部 PASS，用时 870 秒）。原有四个场景在标记带关闭的状态下跑，原来的检查项一条没动、全部通过；window、lease、nopatch 各多了 2 条
+"标记带关闭"的检查（每个 XR 截屏一条，见 §3.7），所以项数比 2026-12-11 的 88 / 81 / 75 各多 2。下面 §3.1–§3.5 引用的日志行没有变。
 
 出图的判据都是像素：QEMU 的 `screendump`（virtio-gpu 的 KMS 扫描输出）或客体里的合成器截图（`grim`），不依赖宿主显示后端（`-display none`）。
 每个象限取中间 60% 区域里 40×40 个采样点，每通道容差 8，要求全部符合。截屏的 1/8 缩略图留在 `out/results/<场景>/*.thumb.png`。
@@ -132,6 +138,29 @@ devtools 的模拟器就是这种配置：内核没有（或没启用）virtio-g
 
 这条回退路径在 `psl-compositor` 0.1.0-3 及以前是坏的（`--custom` 被 swaymsg 当成自己的选项，脚本失败、会话起不来；devtools 在 emu 上发现），0.1.0-4 修了。
 
+### 3.7 帧号标记带和眼标记图案（`logs/check-mark-window.log`、`logs/check-mark-lease.log`）
+
+Stage B 帧接口（`stages/stageB/docs/b11-frame-interface.md` §3）的合成器一侧，说明见 [docs/06-frame-mark.md](docs/06-frame-mark.md)。
+两个场景都是 bypass 3552×3840，`PSL_FRAME_MARK=1`，客户端 `psl-xr-bars --pattern eyemark`。帧号由 Stage B 的参考解码器
+`frame-mark.py`（只读）从 QEMU 的截屏里读回。
+
+| 结论 | 日志行（两个日志里各有一行，下面引的是 mark-window 的；mark-lease 不同处写在括号里） |
+|---|---|
+| 编码和参考实现一致 | `[xr-mark-window] Monado 算出的 8 个字节 = 参考实现 encode 的结果（第一、中间、最后一帧）` |
+| 帧号从 1 起逐帧 +1 | `[xr-mark-window] Monado 日志里的帧号从 1 起逐帧 +1、不重复  [19 帧…]`、`屏上的第一个帧号是 1` |
+| 屏上每一张都读得出 | `[xr-mark-window] 第一帧之后每一张都读得出标记（kind=in，flags=0）`（连拍 201 次、18 张不同的；租约 149 次、15 张） |
+| 帧号不乱序 | `[xr-mark-window] 屏上的帧号只增不减  [1 2 3 4 … 17]`（租约：`[1 5 7 8 … 17]`） |
+| 停留够久的帧一个不缺 | `[xr-mark-window] 停留 ≥2 秒的帧号每一个都在屏上读到（没有丢帧、没有跳号）  [这样的帧 13 个：4 … 16；没读到 无]`（租约 9 个：8 … 16） |
+| 像素和独立通道一致 | `[xr-mark-window] 屏上读出的每个帧号都在 Monado 的日志里（像素和独立通道一致）` |
+| 眼标记图案 | `[xr-mark-window] 左半 1776x3840 = 左眼的眼标记图案（四角 1/2/3/4 个白块、中间 1 个绿块、blue底，共 18 处）`、`右半 … 右眼 … 2 个绿块、red底` |
+| 租约路径确实走了租约 | `[xr-mark-lease] 上屏方式 = lease`、`[xr-mark-lease] 合成器把头显连接器租给了 Monado（Lease granted）` |
+| 关闭时没有标记带 | window / lease / nopatch 的日志：`[xr-window-bypass] 帧号标记带关闭：左上角 512x8 全是 red，Monado 日志里没有标记带  [64/64 个采样点符合…]`（DPU 的是 blue），共 6 条 |
+
+没有被采样证明的：停留不到 2 秒的帧（Monado 启动后、第一帧应用内容合成出来之前的清屏帧，窗口第 1–3 帧，租约第 1–7 帧，
+相隔 0.07–0.25 秒）在不在屏上。这一轮窗口的 3 帧都读到了，租约 7 帧里读到 3 帧（日志里的 `NOTE` 行）；连拍约 0.8 秒一次，
+拍不到不能说明它们没上屏，也不能说明上了。"关闭时逐像素一致"的依据是代码路径（关闭时不发任何 Vulkan 命令）加上表最后一行，
+没有做整帧的逐像素对比。
+
 ### 3.6 构建和静态检查（`logs/run-all.summary` 里各一行）
 
 `静态检查`（`logs/static-checks.log`：脚本语法、`packages.*.txt` 的每个包都在本目录或 stageA 的锁里、stageA 钉住的本目录包文件存在且哈希相符、
@@ -161,6 +190,12 @@ devtools 的模拟器就是这种配置：内核没有（或没启用）virtio-g
 ## 5. 需要其他目录配合的改动（本目录没有改它们）
 
 ### 5.1 stageA（rootfs / initramfs）
+
+**2026-12-12 待办：`monado-pico` 要重新冻结。** 帧号标记带（§3.7）让 `monado-pico` 升到了 `25.1.0-5`
+（sha256 `caa56ad044f74d071a06158c088d9a0d0807f78eda4eec808565914382ad9b89`，文件 `out/repo/monado-pico-25.1.0-5-aarch64.pkg.tar.zst`）。
+stageA 冻结的 `25.1.0-4` 文件原样留着，stageA 的文件本目录没有动；本目录的测试 rootfs 在派生时把它换成 -5。
+`psl-compositor` 没有变（仍是冻结的 0.1.0-4）。标记带默认关闭，-5 在关闭时的行为和 -4 相同，所以不急：要让 Stage A 镜像
+直接支持帧测试时再换。
 
 现状（2026-12-11 读到的 `stageA/rootfs/`）：图形会话的 9 个 Arch 包（`sway wayland libglvnd mesa vulkan-icd-loader vulkan-swrast openxr foot grim`）
 已经在 stageA 的 `packages.txt` 和 `packages.lock` 里；`local-packages.txt` 预装了本目录的 `monado-pico-25.1.0-4` 和 `psl-compositor-0.1.0-4`

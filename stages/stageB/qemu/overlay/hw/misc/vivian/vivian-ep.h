@@ -104,6 +104,36 @@ typedef struct VivianConfig {
     /* stage B6 (docs/b6-model.md) */
     uint32_t hdma_ap_chans;      /* channels per direction owned by the AP, 3 */
     uint32_t hdma_delay_us;      /* doorbell -> completion, 0 = synchronous */
+    /* stage B11 (docs/b11-frame-interface.md) */
+    char *frame_tap;             /* "off" (default) or "console" */
+    char *frame_console;         /* "" = first graphic console */
+    char *frame_dir;             /* "" = transcript lines only */
+    char *frame_mark;            /* "require" (default) | "optional" | "off" */
+    uint32_t frame_mark_cell;    /* marker cell size in pixels, 8 */
+    char *frame_mark_origin;     /* "tl" (default) or "bl" */
+    char *frame_mode;            /* "unknown" (default) | "bypass" | "dpu" */
+    uint32_t frame_max;          /* 0 = unlimited */
+    bool frame_dup;              /* record a repeated frame number too */
+    bool frame_csv_drops;        /* a table row per dropped update as well */
+    /* stage B13 (docs/b13-eye-backend.md) */
+    char *frame_eyes;            /* "off" (default) or "on" */
+    char *frame_eye_split;       /* "lr" (default) | "same" | "tb" (ASSUMED) */
+    char *frame_eye_panel;       /* "" = the region's size, or "<w>x<h>" */
+    char *frame_eye_fit;         /* "crop" (default) or "nearest" */
+    char *frame_eye_tag;         /* "off" (default) or "corner" */
+    char *frame_gate;            /* "off" (default) or "display" (B12) */
+    char *frame_inject;          /* "off" (default), "drop:<N>" or "replay:<N>" (B14) */
+    /* stage B12 (docs/b12-display-rpc.md) */
+    uint32_t svc_addr_display;   /* vivian_vst, 0x414 */
+    char *display;               /* "off" (default) or "on" */
+    char *display_gate;          /* "none" (default) or "boot" */
+    char *display_size_dpu;      /* "" or "<w>x<h>" (no default: ASSUMED) */
+    char *display_size_bypass;   /* "" or "<w>x<h>" */
+    uint32_t display_ready_ms;
+    uint32_t display_boot_timeout_ms;
+    uint32_t display_fps_max;
+    uint32_t display_vendor_max;
+    bool display_report;         /* report to the AP service XrDisplay */
     /* derived at realize */
     bool a55_gate_hs;            /* a55_gate == "hs" */
     bool rsc_chans_dt;           /* rsc_chans == "dt" */
@@ -159,6 +189,9 @@ struct VivianEPState {
     VivianSensor *sns;
     VivianTsync *tsync;
     VivianHdma *hdma;
+    VivianFrame *frame;
+    VivianEyes *eyes;
+    VivianDisplay *display;
 
     /* --- private to vivian-ep.c: use the accessors below --- */
     VivianLinkState link;

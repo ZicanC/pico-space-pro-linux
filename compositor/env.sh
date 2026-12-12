@@ -27,8 +27,8 @@ wait_load() {
   while :; do
     l=$(uptime | sed -E 's/.*load averages?: *([0-9.]+).*/\1/')
     awk -v l="$l" -v m="$max" 'BEGIN{exit !(l<m)}' && return 0
-    [ "$t" -ge "${WAIT_LOAD_S:-1800}" ] && { log "负载 $l 仍高于 $max，继续执行"; return 0; }
-    [ $((t % 120)) = 0 ] && log "负载 $l > $max，等待…"
+    [ "$t" -ge "${WAIT_LOAD_S:-1800}" ] && { log "负载 $l 仍高于 ${max}，继续执行"; return 0; }
+    [ $((t % 120)) = 0 ] && log "负载 $l > ${max}，等待…"
     sleep 20; t=$((t+20))
   done
 }

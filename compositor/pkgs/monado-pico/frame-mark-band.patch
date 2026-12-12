@@ -1,0 +1,30 @@
+--- a/src/xrt/compositor/util/comp_render_gfx.c
++++ b/src/xrt/compositor/util/comp_render_gfx.c
+@@ -23,6 +23,7 @@
+ 
+ #include "util/comp_render.h"
+ #include "util/comp_render_helpers.h"
++#include "util/psl_frame_mark.h"
+ 
+ 
+ /*
+@@ -492,6 +493,9 @@
+ 	    render,                  //
+ 	    d->target.gfx.rtr,       //
+ 	    &background_color_idle); //
++
++	// PSL: frame-number marker band (off unless PSL_FRAME_MARK=1).
++	psl_frame_mark_draw(render->r->vk, render->r->cmd, d->target.gfx.rtr->extent);
+ 
+ 	render_gfx_end_target(render);
+ }
+@@ -577,6 +581,9 @@
+ 		render_gfx_end_view(render);
+ 	}
+ 
++	// PSL: frame-number marker band on top of the finished frame (off unless PSL_FRAME_MARK=1).
++	psl_frame_mark_draw(vk, render->r->cmd, d->target.gfx.rtr->extent);
++
+ 	render_gfx_end_target(render);
+ 
+ 	return;

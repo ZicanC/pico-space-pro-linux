@@ -20,6 +20,9 @@
 #     自己在上面选模式、建 dumb buffer、每帧把渲染结果读回来拷进去再翻页。给没有 VK_KHR_display 的 Vulkan 驱动用：
 #     Mesa 的 lavapipe（QEMU 里唯一的 Vulkan 设备）没有这组扩展，上游的 direct_wayland 目标在它上面起不来。
 #     每帧多一次整帧的 CPU 拷贝，只适合软件渲染和首次点屏。
+#   - frame-mark-band.patch + psl_frame_mark.h：测试模式下在最终上屏的图像左上角画帧号标记带
+#     （stages/stageB/docs/b11-frame-interface.md 第 3 节；PSL_FRAME_MARK=1 打开，默认关闭，关闭时不发任何 Vulkan 命令）。
+#     画在最终目标的 render pass 里、畸变网格之后，窗口目标和两种租约目标共用这一处。
 #   - monado-graceful-signals.patch：与 devtools 的同名补丁相同（SIGINT / SIGTERM 走正常关闭流程）。
 #   - 不编 Monado 的测试（BUILD_TESTING=OFF）：pico_swan 的单元测试和 [sim] 用例由 devtools 的包和
 #     monado-pico/docker 负责；本包的验证是 compositor/tests 的 QEMU 场景。
@@ -27,7 +30,7 @@
 # 构建：compositor/pkgs/build-pkgs.sh
 pkgname=monado-pico
 pkgver=25.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc='Monado OpenXR runtime v25.1.0 with the pico_swan driver, Wayland window and DRM lease output (local build, never publish)'
 arch=('aarch64')
 url='https://monado.freedesktop.org/'
@@ -44,14 +47,18 @@ source=('monado-graceful-signals.patch'
         'wayland-fullscreen-keep-screen-size.patch'
         'fast-path-no-timewarp-for-view-space.patch'
         'lease-dumb-scanout-target.patch'
-        'comp_window_direct_wayland_dumb.c')
+        'comp_window_direct_wayland_dumb.c'
+        'frame-mark-band.patch'
+        'psl_frame_mark.h')
 sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
             'ba353ca5d1808ef2c80827d80e2c4eafdf54e528fa40917868560495f9d001f1'
             'fdd588bc5519e077183dc6c13bb7c1574aab9d848e564954fffc2b7c8ed81b5f'
             '014876f074b3de3e1bff6dabebd6a9769909f34c8e236a58f3d7454b53dccb3a'
             '7a42e0175f3fc869734cc93e16c5a6474aca8995b92261d9b405fca92c692074'
             'd5af90efbc989717cfaa1ac3b4069d5d64e84cd54d87acb79f07a6986f24db4f'
-            'ffe354bb6618d8f4443f1c0b104fb2a31457bdd78a07d0b499e82dae81df8b3e')
+            'ffe354bb6618d8f4443f1c0b104fb2a31457bdd78a07d0b499e82dae81df8b3e'
+            'ab21dfd2c1f2f31ca24341f9b11ea602d0881173cb68f968d066d3b634b9f234'
+            'e3ae1d882321f851be3e9900ff6eab826ba0377e7205b617e4be5832f7eac5c1')
 
 _psl_work() {
   if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/monado-pico/monado" ] || [ ! -d "$PSL_WORK/pico-copro" ]; then
@@ -82,10 +89,11 @@ prepare() {
   local p
   for p in monado-graceful-signals.patch pico_swan-view-rotation.patch direct-mode-match-device-screen.patch \
            wayland-fullscreen-keep-screen-size.patch fast-path-no-timewarp-for-view-space.patch \
-           lease-dumb-scanout-target.patch; do
+           lease-dumb-scanout-target.patch frame-mark-band.patch; do
     patch -d monado -Np1 -i "$srcdir/$p" || { echo "补丁 $p 打不上：Monado 工作树改过了，要更新补丁" >&2; return 1; }
   done
   install -m644 "$srcdir/comp_window_direct_wayland_dumb.c" monado/src/xrt/compositor/main/
+  install -m644 "$srcdir/psl_frame_mark.h" monado/src/xrt/compositor/util/
 }
 
 build() {

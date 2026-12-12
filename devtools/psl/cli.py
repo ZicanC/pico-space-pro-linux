@@ -15,6 +15,8 @@
   simdev   psl simdev create|info|boot|set|reconnect|digest|log（模拟设备 + 假的 fastboot，只有假数据）
   provision psl install / psl restore（默认只演练；只在模拟设备上验证过，真机闸门关着）
   selftest psl selftest
+  evidence psl evidence list|show|check（每次验证运行留下的证据记录）
+  displaytest psl displaytest（显示链路用例：帧有没有经过设备模型；现场取帧或离线回放）
 """
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ from psl import __version__
 from psl import common as C
 
 MODULES = ["doctor", "sdk", "pkg", "baserepo", "project", "emu", "target", "devkit", "deploy", "copro",
-           "image", "simdev", "provision", "selftest"]
+           "image", "simdev", "provision", "selftest", "evidence", "displaytest"]
 
 
 def build_parser() -> argparse.ArgumentParser:

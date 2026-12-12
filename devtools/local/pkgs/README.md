@@ -46,6 +46,9 @@ bin/psl pkg build --all
 - `monado-pico/monado-graceful-signals.patch`：上游 v25.1.0 的 monado-service 没有任何信号处理（`ipc_server_process.c` 里没有
   `sigaction`/`signal` 调用），SIGINT / SIGTERM 按默认动作直接结束进程，设备不销毁，pico_swan 发不出 STOP（真机上 Vivian 会一直跟踪）。
   补丁让 SIGINT / SIGTERM 走正常的关闭流程；`systemctl --user stop monado.service` 同样受益。建议并进 `work/monado-pico` 的补丁。
+- `monado-pico/frame-mark-band.patch` + `psl_frame_mark.h`（2026-12-12 从 `work/compositor/pkgs/monado-pico/` 合并，内容相同）：测试模式下在最终上屏的
+  图像左上角画帧号标记带，只认 `monado-service` 的环境变量 `PSL_FRAME_MARK=1`，默认关闭；`psl displaytest` 用它。基础仓库里带这个补丁的
+  版本是 `25.1.0-7`（`25.1.0-5`、`-6` 是不带它的旧内容；合成器那边同名的包 `25.1.0-5` 内容不同，不要混）。
 - monado-pico 的版本串（`GIT_DESC`）是 `v25.1.0-psl-r<时间>-<pkgrel>`，不含驱动名：日志里的“starting up”行不会让
   “选中了 pico_swan”这类检查误判。
 

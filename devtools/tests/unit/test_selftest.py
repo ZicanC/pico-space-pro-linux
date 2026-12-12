@@ -19,6 +19,19 @@ from psl import common as C  # noqa: E402
 from psl import selftest as S  # noqa: E402
 
 
+_REAL_WRITE_EVIDENCE = S.write_evidence
+
+
+def setUpModule():
+    """这里的测试会跑 cmd_selftest（用假的 psl）：不写证据记录（它要问 docker 镜像号，还会写进 out/evidence）。
+    证据记录本身在 EvidenceTest 里测。"""
+    S.write_evidence = lambda c, results, args: None
+
+
+def tearDownModule():
+    S.write_evidence = _REAL_WRITE_EVIDENCE
+
+
 def fake_run(n=150, y=1.6, flags="f", moved=0.1025, system="Monado: Headset (test)", step_ns=13888889):
     lines = ["RUNTIME version=25.1.0 name=Monado", "SYSTEM id=1 vendor=0x2a orientation_tracking=1 "
              "position_tracking=1 name=%s" % system]
@@ -728,6 +741,94 @@ class E2ETest(unittest.TestCase):
             S.analyze_bars(ok.replace("100 distinct", "1 distinct"), {})
         with self.assertRaises(S.StepFail):
             S.analyze_bars('x: system "a"\n', {})
+
+
+class EvidenceTest(_TmpTest):
+    """自测结束时写的证据记录：e2e 走到哪个检查点、坏在哪一段；跳过和待接入的不算通过。"""
+
+    BE = {"name": "vivian-qemu", "qemu_image": "img:1", "qemu_args": ["-device", "dev"],
+          "selftest": {"display": {"client": ["c"], "size": [4, 4], "viewports": []}}}
+
+    def ctx(self):
+        return S.Ctx(self.tmp / "selftest-x.log", quick=False, keep=False)
+
+    def walk(self, c, upto=None):
+        c.e2e["ran"] = True
+        c.at("boot")
+        for nxt in ("copro", "session", "pose", "ap-scanout", "client", None):
+            if c.e2e["current"] == upto:
+                return
+            c.at(nxt, "ok")
+
+    def build(self, c, results):
+        from psl import evidence as E
+        rec = S.build_evidence(c, results, ["selftest"], self.BE, docker=False)
+        self.assertEqual(E.validate(rec), [])
+        return rec
+
+    def test_stage_table(self):
+        st = S.e2e_stages()
+        self.assertEqual([x["id"] for x in st], ["boot", "copro", "session", "pose", "ap-scanout", "client"])
+        self.assertEqual([x["segment"] for x in st],
+                         ["platform", "transport", "compositor", "transport", "compositor", "compositor"])
+
+    def test_full_pass_is_still_incomplete(self):
+        from psl import displaytest as D
+        c = self.ctx()
+        self.walk(c)
+        c.e2e["guest_packages"] = {"monado-pico": "25.1.0-4", "kernel": "6.12"}
+        rec = self.build(c, [("unit", "单元测试", "PASS", 1.0, "ok"), ("e2e", "端到端", "PASS", 9.0, "ok")])
+        self.assertEqual((rec["result"], rec["complete"], rec["failed_stage"]), ("PASS", False, None))
+        self.assertEqual(rec["counts"], {"pass": 8, "fail": 0, "skip": len(D.MODEL_STAGE_IDS), "pending": 0})
+        by = {x["id"]: x["status"] for x in rec["stages"]}
+        self.assertEqual(by["ap-scanout"], "PASS")
+        self.assertEqual({by[i] for i in D.MODEL_STAGE_IDS}, {"SKIP"})        # 模型一侧：归 psl displaytest，不是通过
+        self.assertEqual(rec["versions"]["guest_packages"]["monado-pico"], "25.1.0-4")
+        self.assertEqual(rec["log"], "logs/selftest-x.log")
+        self.assertEqual(rec["repro"], ["tools/workspace.py psl selftest"])
+        self.assertTrue(any("psl displaytest" in x for x in rec["skipped"]))
+
+    def test_failure_is_located(self):
+        for upto, seg in (("boot", "platform"), ("copro", "transport"), ("session", "compositor"),
+                          ("pose", "transport"), ("ap-scanout", "compositor"), ("client", "compositor")):
+            c = self.ctx()
+            self.walk(c, upto)
+            rec = self.build(c, [("e2e", "端到端", "FAIL", 9.0, "坏了：" + upto)])
+            self.assertEqual((rec["result"], rec["failed_stage"], rec["failed_segment"]), ("FAIL", upto, seg))
+            st = {x["id"]: x for x in rec["stages"]}
+            self.assertEqual(st[upto]["actual"], "坏了：" + upto)
+            after = [x["status"] for x in rec["stages"][:6]][[x["id"] for x in rec["stages"]].index(upto) + 1:]
+            self.assertEqual(set(after) - {"NOT_RUN"}, set())
+
+    def test_e2e_skipped_or_not_selected(self):
+        c = self.ctx()
+        rec = self.build(c, [("unit", "单元测试", "PASS", 1.0, "ok"), ("e2e", "端到端", "SKIP", 0.0, "没有 QEMU 镜像")])
+        self.assertEqual({x["status"] for x in rec["stages"][:6]}, {"SKIP"})
+        self.assertEqual((rec["result"], rec["complete"], rec["counts"]["skip"]),
+                         ("PASS", False, 1 + len(S.e2e_stages()) + 9))        # e2e 步骤 + 它的 6 个检查点 + 模型一侧 9 个
+        self.assertTrue(any("没有 QEMU 镜像" in x for x in rec["skipped"]))
+        rec = self.build(c, [("unit", "单元测试", "PASS", 1.0, "ok")])
+        self.assertEqual({x["status"] for x in rec["stages"][:6]}, {"SKIP"})
+        rec = self.build(c, [("e2e", "端到端", "SKIP", 0.0, "缺")])
+        self.assertEqual(rec["result"], "NONE")                    # 什么都没执行：不是 PASS
+
+    def test_argv(self):
+        a = SimpleNamespace(quick=True, keep=False, keep_going=True, only=["e2e"], skip=["unit"], start="sdk")
+        self.assertEqual(S.selftest_argv(a), ["selftest", "--quick", "--keep-going", "--only", "e2e", "--skip", "unit",
+                                              "--from", "sdk"])
+
+    def test_guest_packages(self):
+        out = "monado-pico 25.1.0-4\npsl-compositor 0.1.0-4\nother 1\n6.12.58-stageb-emu\n"
+        self.assertEqual(S.parse_guest_packages(out), {"monado-pico": "25.1.0-4", "psl-compositor": "0.1.0-4",
+                                                       "kernel": "6.12.58-stageb-emu"})
+        self.assertEqual(S.parse_guest_packages(""), {})
+
+    def test_write_failure_is_only_a_note(self):
+        c = self.ctx()
+        with mock.patch.object(S, "build_evidence", side_effect=RuntimeError("boom")):
+            self.assertIsNone(_REAL_WRITE_EVIDENCE(c, [], SimpleNamespace(quick=False, keep=False, keep_going=False,
+                                                                         only=None, skip=None, start=None)))
+        self.assertTrue(any("boom" in n for n in c.notes))
 
 
 class StepTableTest(unittest.TestCase):

@@ -14,8 +14,22 @@
  * pose (VIEW located in LOCAL) is still queried and printed every frame: with a tracking
  * driver behind the runtime the numbers change from frame to frame.
  *
- * Usage: psl-xr-bars [--frames N] [--announce-every K]
+ * With --pattern eyemark each eye image instead carries an eye number and four asymmetric
+ * corner marks, to tell apart "both panels show the whole link frame" from "each panel shows
+ * one half" further down the display chain (stages/stageB/docs/display-plan.md, B14).
+ * With S = min(w, h) / 24 and everything in the application's own image coordinates:
+ *
+ *   background      left eye blue (0,0,255), right eye red (255,0,0)
+ *   corner marks    white S x S squares, 2S apart, in rows that start one S in from the corner:
+ *                   top-left 1 square, top-right 2, bottom-left 3, bottom-right 4
+ *   eye number      green 2S x 2S squares, 4S apart, centred: left eye 1, right eye 2
+ *
+ * How the eye images end up in the link frame (side by side, rotation) is decided by the
+ * runtime's device driver and is an assumption until checked against the real device.
+ *
+ * Usage: psl-xr-bars [--frames N] [--pattern bars|eyemark]
  *   --frames N   stop after N submitted frames (default 0 = run until SIGTERM/SIGINT)
+ *   --pattern P  bars (default, the quadrants above) or eyemark
  * Output (stdout, line buffered):
  *   psl-xr-bars: runtime <name> <version>
  *   psl-xr-bars: system "<name>", views <w>x<h> + <w>x<h>, format <vk format>
@@ -119,8 +133,47 @@ find_memory_type(VkPhysicalDevice phys, uint32_t bits, VkMemoryPropertyFlags wan
 	DIE("no host visible Vulkan memory type");
 }
 
+// --pattern eyemark: colour of pixel (x, y) of the w x h image of one eye. See the top of the file.
+static const uint8_t *
+eyemark_color(uint32_t w, uint32_t h, int eye_index, uint32_t x, uint32_t y)
+{
+	static const uint8_t white[4] = {255, 255, 255, 255}, green[4] = {0, 255, 0, 255};
+	static const uint8_t background[NVIEWS][4] = {{0, 0, 255, 255}, {255, 0, 0, 255}};
+	const uint32_t s = (w < h ? w : h) / 24;
+	if (s == 0) {
+		return background[eye_index];
+	}
+	// Corner marks: rows of n squares, counted from the corner towards the middle.
+	for (int corner = 0; corner < 4; corner++) {
+		const bool right = corner & 1, bottom = corner & 2;
+		const uint32_t n = (uint32_t)corner + 1;
+		const uint32_t y0 = bottom ? h - 2 * s : s;
+		if (y < y0 || y >= y0 + s) {
+			continue;
+		}
+		for (uint32_t k = 0; k < n; k++) {
+			const uint32_t x0 = right ? w - 2 * s - 2 * s * k : s + 2 * s * k;
+			if (x >= x0 && x < x0 + s) {
+				return white;
+			}
+		}
+	}
+	// Eye number: eye_index + 1 squares in the middle.
+	const uint32_t n = (uint32_t)eye_index + 1;
+	const uint32_t total = n * 2 * s + (n - 1) * 2 * s;
+	const uint32_t bx = (w - total) / 2, by = (h - 2 * s) / 2;
+	if (y >= by && y < by + 2 * s) {
+		for (uint32_t k = 0; k < n; k++) {
+			if (x >= bx + 4 * s * k && x < bx + 4 * s * k + 2 * s) {
+				return green;
+			}
+		}
+	}
+	return background[eye_index];
+}
+
 static void
-make_staging(struct vk *vk, struct eye *e, int eye_index, bool bgra)
+make_staging(struct vk *vk, struct eye *e, int eye_index, bool bgra, bool eyemark)
 {
 	VkDeviceSize size = (VkDeviceSize)e->w * e->h * 4;
 	VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
@@ -143,7 +196,8 @@ make_staging(struct vk *vk, struct eye *e, int eye_index, bool bgra)
 	uint8_t *px = map;
 	for (uint32_t y = 0; y < e->h; y++) {
 		for (uint32_t x = 0; x < e->w; x++) {
-			const uint8_t *c = k_colors[eye_index][(y >= e->h / 2 ? 2 : 0) + (x >= e->w / 2 ? 1 : 0)];
+			const uint8_t *c = eyemark ? eyemark_color(e->w, e->h, eye_index, x, y)
+			                           : k_colors[eye_index][(y >= e->h / 2 ? 2 : 0) + (x >= e->w / 2 ? 1 : 0)];
 			uint8_t *p = px + ((size_t)y * e->w + x) * 4;
 			p[0] = bgra ? c[2] : c[0];
 			p[1] = c[1];
@@ -197,11 +251,15 @@ int
 main(int argc, char **argv)
 {
 	long max_frames = 0;
+	bool eyemark = false;
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--frames") && i + 1 < argc) {
 			max_frames = atol(argv[++i]);
+		} else if (!strcmp(argv[i], "--pattern") && i + 1 < argc &&
+		           (!strcmp(argv[i + 1], "bars") || !strcmp(argv[i + 1], "eyemark"))) {
+			eyemark = !strcmp(argv[++i], "eyemark");
 		} else {
-			fprintf(stderr, "usage: psl-xr-bars [--frames N]\n");
+			fprintf(stderr, "usage: psl-xr-bars [--frames N] [--pattern bars|eyemark]\n");
 			return 2;
 		}
 	}
@@ -384,7 +442,7 @@ main(int argc, char **argv)
 		for (uint32_t k = 0; k < e->image_count; k++) {
 			e->images[k] = imgs[k].image;
 		}
-		make_staging(&vk, e, i, bgra);
+		make_staging(&vk, e, i, bgra, eyemark);
 	}
 	printf("psl-xr-bars: system \"%s\", views %ux%u + %ux%u, format %lld, vulkan device \"%s\"\n", sp.systemName,
 	       eyes[0].w, eyes[0].h, eyes[1].w, eyes[1].h, (long long)format, pdp.deviceName);
@@ -396,6 +454,8 @@ main(int argc, char **argv)
 	xr_check(xrCreateReferenceSpace(session, &rsci, &view_space), "xrCreateReferenceSpace(VIEW)");
 	rsci.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
 	xr_check(xrCreateReferenceSpace(session, &rsci, &local_space), "xrCreateReferenceSpace(LOCAL)");
+
+	printf("psl-xr-bars: pattern %s\n", eyemark ? "eyemark" : "bars");
 
 	// --- frame loop ---
 	bool running = false, exit_loop = false;

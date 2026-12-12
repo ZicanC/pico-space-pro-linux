@@ -1,12 +1,21 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=b10-2026-12-11T21:57:30Z
+build_id=b14-2026-12-12T06:14:40Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=38e06538825e0a1df503e1fd30e39739debc137bae4890361ee8ec3129cd016a
-overlay_files=40
+overlay_tree_sha256=9b5e7190f16d1fa519e8af7a4b776ae197cf31222502b01bebea8365729050ad
+overlay_files=46
 patches_tree_sha256=7648281989555d6e3456d186675d98fe49a089b185a28f92a687cb887bac0d9c
-qemu_binary_sha256=3a0b83accf6f9fc0d5d97fb3811e65b1d170945f83a0a0885cfdef19129e375f
-qemu_binary_built=2026-12-11T21:57:30Z
+qemu_binary_sha256=3f2ca7458017baad624e8a4d1c75b3c6872a7753ef56a6866439eaa5eaf097c6
+qemu_binary_built=2026-12-12T06:14:40Z
 qemu_volume=psl-stageb-qemu
 reference=docs/p3-reference.md, out/p3/a/
-previous=overlay 9b980a50 / binary 831d5d9d (b6-int); changes: vivian-lq.c / vivian-ep.{c,h} - two new pose producer properties, pose-confidence (uint8, default 3) and pose-basis (raw default | app); both defaults keep the frozen behaviour byte-identical (docs/b10-devtools-qemu.md)
+previous=b12-2026-12-12T04:46:47Z (overlay 9687712b…, binary a21c2cce…)
+change=B14 follow-ups: in vivian-frame.c the property frame-inject, input-side fault
+  injection (drop:<N> swallows every Nth frame that arrives from outside, replay:<N> offers
+  the previous frame's pixels again under their old number), so that a continuity check has
+  a live negative case. The display gate check moved ahead of the marker decode: no change
+  in behaviour (a display-off drop never carried a frame number) but the injector then
+  counts only frames the gate let through. No other overlay file changed; the overlay still
+  holds 46 files. frame-inject defaults to off, so with the P0-P3 / B6 / B8 / B10 / B11 /
+  B12 / B13 command lines the device behaves exactly as before. See
+  docs/b11-frame-interface.md section 4.1.

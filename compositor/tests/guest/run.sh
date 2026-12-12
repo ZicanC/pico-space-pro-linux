@@ -78,6 +78,27 @@ xr_client() {
   journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" > "$RES/monado-$name.log" 2>&1
   journalctl --no-pager -o cat -u psl-copro-sim --since "$since" | tail -n 400 > "$RES/copro-sim-$name.log" 2>&1
 }
+# xr_mark <名字>：打开帧号标记带（PSL_FRAME_MARK=1），psl-xr-bars 画眼标记图案；从 Monado 启动之前到 Monado 画出
+# 第 18 帧之间请宿主连续截屏（只留标记带所在的最上面几行），然后截一张整帧
+xr_mark() {
+  local name=$1 log since; log="$RES/xr-$name.log"
+  echo "PSL_FRAME_MARK=1" >> /run/psl-comptest-env/monado-sim.env
+  since=$(date '+%Y-%m-%d %H:%M:%S')
+  say "burst-start $name"
+  as_psl psl-xr-bars --pattern eyemark > "$log" 2>&1 &
+  # 等的是 Monado 画出的帧（标记带的帧号），不是客户端提交的帧：软件渲染下合成器几秒才出一帧，客户端提交得快得多
+  wait_until 1200 "xr-frames-$name" grep -q 'frame 12 submitted' "$log"
+  mark_frames() { journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" | grep -q "PSL frame mark: frame $1 "; }
+  wait_until 1500 "mark-frames-$name" mark_frames 18
+  say "burst-stop $name"; wait_until 180 "ack-$name-burst" test -e "$RES/ack-$name-burst"
+  snapshot "xr-$name"
+  shotwait "$name" 420
+  pkill -TERM -x psl-xr-bars; wait_until 240 "xr-exit-$name" no_proc psl-xr-bars
+  cp $RT/psl-compositor/monado.env "$RES/monado-env-$name.txt" 2>/dev/null
+  uctl stop monado.service; wait_until 120 "monado-stopped-$name" monado_stopped
+  journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" > "$RES/monado-$name.log" 2>&1
+  journalctl --no-pager -o cat -u psl-copro-sim --since "$since" | tail -n 400 > "$RES/copro-sim-$name.log" 2>&1
+}
 sim_on() {
   systemctl start psl-copro-sim.service; say "copro-sim $(systemctl is-active psl-copro-sim.service)"
   mkdir -p /run/psl-comptest-env
@@ -173,6 +194,12 @@ case "$SC" in
     # 换成 DPU：模式表里没有 4160x2176 → 走自定义模式的回退（swaymsg -- output … mode --custom …）
     set_conf PROFILE hmd-dpu; restart_session dpu
     xr_client xr-nopatch-dpu
+    ;;
+  mark-window|mark-lease)
+    # 帧号标记带 + 眼标记图案（Stage B 的帧接口，bypass）。mark-window：头显是普通输出，Monado 开全屏窗口；
+    # mark-lease：头显带 non-desktop，Monado 经 DRM 租约直出。两者只差内核命令行
+    sim_on
+    xr_mark "xr-$SC"
     ;;
   *) say "timeout unknown-scenario-$SC" ;;
 esac

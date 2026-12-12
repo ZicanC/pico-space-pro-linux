@@ -9,9 +9,9 @@
 
 | 包 | 配方 | 已构建的包（`compositor/out/repo/`，当前构建的文件名在 `<包名>.current`，哈希在 `SHA256SUMS`） | 进设备镜像 |
 |---|---|---|---|
-| `monado-pico` 25.1.0-4 | `pkgs/monado-pico/`（PKGBUILD + 6 个补丁 + 1 个新源文件） | `monado-pico-25.1.0-4-aarch64.pkg.tar.zst` | 是（替换 devtools 现在那个无显示的 25.1.0-1） |
+| `monado-pico` 25.1.0-5 | `pkgs/monado-pico/`（PKGBUILD + 7 个补丁 + 2 个新源文件） | `monado-pico-25.1.0-5-aarch64.pkg.tar.zst`（stageA 冻结的是 -4，文件也还在） | 是（替换 devtools 现在那个无显示的 25.1.0-1） |
 | `psl-compositor` 0.1.0-4 | `pkgs/psl-compositor/` + `src/psl-bddisplay/`、`src/psl-vk-instance-ext/` | `psl-compositor-0.1.0-4-aarch64.pkg.tar.zst` | 是 |
-| `psl-compositor-tests` 0.1.0-2 | `pkgs/psl-compositor-tests/` + `src/psl-wl-fill/`、`src/psl-xr-bars/` | `psl-compositor-tests-0.1.0-2-aarch64.pkg.tar.zst` | 否（测试画面客户端 + 本目录的 QEMU 入口） |
+| `psl-compositor-tests` 0.1.0-3 | `pkgs/psl-compositor-tests/` + `src/psl-wl-fill/`、`src/psl-xr-bars/` | `psl-compositor-tests-0.1.0-3-aarch64.pkg.tar.zst` | 否（测试画面客户端 + 本目录的 QEMU 入口） |
 
 目录里可能还留着旧版本的包文件（现在是 `psl-compositor-0.1.0-3`）：那是 stageA 的 `local-packages.txt`
 按文件名和 sha256 钉住的，stageA 换到新版本后会被清掉。**以 `<包名>.current` 为准。** `psl-compositor` 0.1.0-2 / 0.1.0-3 有 §4.1 末尾说的
@@ -35,6 +35,11 @@
 - 测试 / 诊断用（不进设备镜像，本目录的锁 `rootfs/packages.lock` 里）：`vulkan-tools`、`wayland-utils`。
 
 ### `monado-pico`：补丁清单、构建选项、版本号（**已定稿**，2026-12-11）
+
+**2026-12-12 追加（帧号标记带，Stage B 帧接口）**：`pkgrel=5` 在下表之后多一个补丁和一个头文件，其余不变——
+`frame-mark-band.patch`（最后一个打，改 `src/xrt/compositor/util/comp_render_gfx.c`，依赖前面的 `fast-path-no-timewarp-for-view-space.patch`）
+和 `psl_frame_mark.h`（装到 `src/xrt/compositor/util/`）。sha256 在 `pkgs/monado-pico/PKGBUILD`。默认关闭，
+用法、取值（`cell`=8、`origin`=tl）和眼标记图案见 [06-frame-mark.md](06-frame-mark.md)。
 
 **补丁清单已定稿**：window 和 lease 两个场景都通过了像素断言（`../README.md` §3），本目录不再改 Monado 的补丁。
 devtools 把两份配方合并成它那边的一份时，以下面这张表为准；之后如果因为真机结果要改，会先在这里更新版本号再通知。
@@ -178,6 +183,10 @@ PSL_LEASE_SCANOUT_RESOLVED=vulkan|dumb   （只在 lease 时有）
 ## 3. 可断言的出图途径
 
 ### 3.1 固定测试画面
+
+帧测试（`psl displaytest`）用的另一套画面——帧号标记带 `PSL_FRAME_MARK=1` 和 `psl-xr-bars --pattern eyemark`——单独写在
+[06-frame-mark.md](06-frame-mark.md)：模型那边要配 `frame-mark-cell=8`、`frame-mark-origin=tl`；帧号计的是合成器的帧，
+`monado-service` 重启后从 1 重新开始。
 
 两个客户端在 `psl-compositor-tests` 包里（源码 `src/psl-xr-bars/`、`src/psl-wl-fill/`）。
 

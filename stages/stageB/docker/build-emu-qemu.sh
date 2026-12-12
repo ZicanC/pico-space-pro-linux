@@ -51,7 +51,7 @@ if ! docker image inspect "$BUILDER" >/dev/null 2>&1; then
     -f "$STAGEB_DIR/docker/Dockerfile.devq-builder" "$STAGEB_DIR/docker"
 fi
 
-log "2/5 在临时 volume $VOL 里构建 QEMU（configure 追加: $CONFIGURE_EXTRA）"
+log "2/5 在临时 volume $VOL 里构建 QEMU（configure 追加: ${CONFIGURE_EXTRA}）"
 BASE_IMAGE="$BUILDER" QEMU_VOLUME="$VOL" QEMU_CONFIGURE_EXTRA="$CONFIGURE_EXTRA" \
   QEMU_BUILD_LOG="$LOG_DIR/b10-devq-qemu-build.log" bash "$STAGEB_DIR/qemu/build-qemu.sh"
 
@@ -66,7 +66,7 @@ BUILD_ID=$(sed -n 's/^build_id=//p' "$STAGEB_DIR/qemu/MODEL_VERSION")
 FROZEN=$(sed -n 's/^qemu_binary_sha256=//p' "$STAGEB_DIR/qemu/MODEL_VERSION")
 [ "$BIN_SHA" != "$FROZEN" ] || log "注意：二进制与冻结的 P3 二进制相同（预期不同）"
 
-log "4/5 打包镜像 $IMAGE（binary $BIN_SHA）"
+log "4/5 打包镜像 ${IMAGE}（binary ${BIN_SHA}）"
 docker build --platform "$DOCKER_PLATFORM" -t "$IMAGE" \
   -f "$STAGEB_DIR/docker/Dockerfile.emu-qemu" \
   --build-arg "BUILD_ID=$BUILD_ID" --build-arg "BINARY_SHA256=$BIN_SHA" \
@@ -77,9 +77,9 @@ log "5/5 清理"
 rm -rf "$CTX"; CTX=
 if [ "$KEEP" = 0 ]; then
   docker volume rm "$VOL" >/dev/null
-  log "已删除临时 volume $VOL（冻结的 psl-stageb-qemu 未动）"
+  log "已删除临时 volume ${VOL}（冻结的 psl-stageb-qemu 未动）"
 else
-  log "保留临时 volume $VOL（增量重建用；删除: docker volume rm $VOL）"
+  log "保留临时 volume ${VOL}（增量重建用；删除: docker volume rm ${VOL}）"
 fi
-log "完成：$IMAGE，二进制 /opt/vivian-qemu/bin/qemu-system-aarch64（$BIN_SHA）"
+log "完成：${IMAGE}，二进制 /opt/vivian-qemu/bin/qemu-system-aarch64（${BIN_SHA}）"
 log "验证：docker/verify-emu-qemu.sh"

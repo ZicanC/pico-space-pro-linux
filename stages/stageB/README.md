@@ -7,7 +7,7 @@
 
 范围：在没有真机的前提下，把 PICO Space Pro（"swanbox"：高通 SoC、Android 16、GKI 6.12.58-android16-6）上 AP 与字节跳动协处理器 "Vivian"（PCIe 端点）之间的整条软件栈搬进 QEMU。做了四件事：P0 证明原厂 GKI Image 与 13 个原厂 copro 模块能在 QEMU `virt` 上启动、加载、probe；P1 写出 Vivian 端点的设备模型 `vivian-ep`（寄存器、邮箱 IPC、资源表 / virtio、LiteRPC 名字服务、追踪服务、LiteQueue）；P2 写出替代原厂模块的洁净室主线风格驱动 B1–B5；P3 用同一个设备模型、同一组用户态场景做差分测试——(a) 原厂内核 + 原厂模块（参考）、(b) 主线 6.12.58-stageb + 我们的驱动、(c) 原厂内核 + 我们的驱动（ACK 路线构建）——比较用户态可见结果与规范化后的设备级 transcript，直到相同或每条差异都有依据。全部验证靠静态分析、Docker 与 QEMU（TCG）；从未接触真机，从未刷机。
 
-标记：【确认】= 有运行日志（路径在同一行）；【推断】= 判断。路径相对本目录（`S` = `WORK/stageb-qemu`）。本文是 finalize 阶段（2026-12-11）的总结，已按其后的 O-1 跟进（`docs/p3-fixes.md` §6）与 O-2 关闭（§7，key: o2-close）更新到当前状态；各阶段的细节在 `docs/`（§10 文档地图）。其后的阶段 B8（传感器通路与时间同步，2026-12-11）单列在 §11；§1 的状态表与 §2 的步骤表已加上它的行，§3–§8 仍是 P0–P3 的内容。
+标记：【确认】= 有运行日志（路径在同一行）；【推断】= 判断。路径相对本目录（`S` = `WORK/stageb-qemu`）。本文是 finalize 阶段（2026-12-11）的总结，已按其后的 O-1 跟进（`docs/p3-fixes.md` §6）与 O-2 关闭（§7，key: o2-close）更新到当前状态；各阶段的细节在 `docs/`（§10 文档地图）。其后的阶段 B8（传感器通路与时间同步，2026-12-11）单列在 §11；§1 的状态表与 §2 的步骤表已加上它的行，§3–§8 仍是 P0–P3 的内容。再其后的显示 / XR 链路（**B11 取帧接口、B13 左右眼后端、B12 显示状态 RPC**，2026-12-12）单列在 **§13**。
 
 ---
 
@@ -48,6 +48,11 @@
 | — B8 洁净室驱动 `psl_copro_sensor` / `psl_copro_als` / `psl_time_sync` | PASS：三个目标都编过（共 33 个 .ko），可选模块、不进默认模块表；与原厂的差分见上；b、c 另有链路周期 / 模块重载测试（`sensor-cycle` 21/21、`tsync-abi` own + rebind 32/32） | `docs/b8-driver.md`、`docs/b8-timesync-driver.md`；`logs/b8-ts-peer-compare.log` |
 | **B6** HDMA 引擎 + "主线 `dw-edma` 能否直接用"（§12） | **PASS**：原厂 `copro_hdma.ko` 在模型上加载并 probe（H1，无桩、无 DT）；**主线 `dw-edma` 0 行改动** + 281 行 glue 即可驱动同一个引擎（唯一的平台不符是 multi-MSI 的 12 行 `msi_msgdata` 修正）；H12 差分 4 个公共运行名 × a / b / c × 2 次全 PASS 且逐字节确定，`xfer` / `conc` 的用户输出三配置逐字节相同、语义 transcript 在 `xfer` / `conc` / `errors` 上 9/9 IDENTICAL，`errors` 的 a↔主线差异等于记录在案的期望差异；**未新增允许清单项**；变异自测 18/18；真实差异 7 条（F1–F7，含原厂把中止 / 丢中断报成成功、小非对齐缓冲搬错地址）；顺带读出主线两处缺陷（待上游核实） | `logs/b6-final-matrix.log`、`logs/b6-final-run-{a,b,c}.log`、`logs/b6-final-{a,b,c}-determinism.log`、`logs/b6-final-mutations.log`、`logs/b6-a-h1-probe.log`；`docs/b6-integration.md` |
 | — B6 设备模型（`vivian-hdma`）与 AP 侧驱动 | PASS：模型 overlay 40 个文件（B6 冻结，本阶段**未改**）、qtest 173 + svc-unit 56 项；`psl_dw_edma`（主线逐字节副本 3061 行）+ `psl_vivian_hdma`（glue）+ `psl_hdma_test`（通用 dmaengine 客户端），三个目标都编过，可选模块、不进默认模块表 | `docs/b6-model.md`、`docs/b6-driver.md` |
+| **B11 / B13 / B12** 显示链（§13） | **PASS**：一次客体启动把"合成器画帧 → 模型取帧 → 左右眼后端 → 显示状态 RPC"串起来；三步各自的客体运行都 verdict=PASS，qtest 从 16 个增到 19 个（2423 项检查），`run-all.sh` 默认步骤 13 → **14**，全部通过。B14 跟进（§13.5）：输入侧故障注入 `frame-inject`、`emu-hmd` 的替身模块、§3.2 的 CRC 笔误 | `logs/b11-*`、`logs/b13-*`、`logs/b12-*`；`docs/b11-frame-interface.md`、`docs/b13-eye-backend.md`、`docs/b12-display-rpc.md` |
+| — B11 取帧接口（`vivian-frame`） | PASS：挂在虚拟显示适配器的刷新事件上（不是 `screendump`，原有截图测试不受影响）；帧号画在像素里（8 字节标记带 + CRC-8），证据表 `frames.csv`；离线回放一帧可独立复核；qtest frame 组（100 项）+ `userspace/tools/frame-mark.py decode` 两条独立解码路径；**输入侧故障注入 `frame-inject=drop:N\|replay:N`**（默认关闭，§13.5） | `docs/b11-frame-interface.md`（§8 是 devtools 对接清单）；`scripts/b11-run-frame.sh` |
+| — B13 左右眼后端（`vivian-eyes`） | PASS：独立 CPU 后端模拟解压后的 DSI RX 与屏输出，产出左右眼两路；输入与左右输出及帧号都保存；插入可见测试标记后只有输出变化；**拆掉后端或重放旧帧时新测试失败，原有截图测试仍通过**（`nobackend:DETECTED stale:DETECTED`）；分眼方式、旋转、alpha 全部标为假设 | `docs/b13-eye-backend.md`；`scripts/b13-run-eyes.sh`、`scripts/b13-judge.py` |
+| — B12 显示状态 RPC（`vivian-svc-display` + `psl_bddisplay` 替身） | PASS：VstService / XrDisplay LiteRPC 仿真（服务地址 0x414）+ AP 侧 `/dev/bd_display0` 替身与 `psl-vst-ap`；开屏 / 关屏 / 重复请求 / 开机闸门超时 / 恢复都重放过；记录 `0x5003` 参数与实际帧尺寸（`frame-check … match=1`）；**关屏后不误报新帧**（`frame-gate=display`，实测 `recorded=[1,3]`，关屏期间 1319 次刷新全部 `drop:display-off`）；6 个返回码**全部标明是模型自定、未证实**；compositor 的 `psl-bddisplay` 原样编译，有节点走通两个 ioctl、无节点仍按原样退出 3 | `docs/b12-display-rpc.md`；`scripts/b12-build-ap.sh`、`scripts/b12-run-display.sh` |
+| — 开发工具镜像 `psl-emu-vivian-qemu:1` | **已随 B12 重编**（2026-12-12，`868a30f85baf`，模型 `b12-2026-12-12T04:46:47Z`）：属性只增不减（+26 个 `frame-*` / `display-*`），不带这些属性时与上一版（`1324d822cf18`，留了 tag `pre-b11`）逐项一致——两边 `verify-emu-qemu.sh` 各 14 PASS / 0 FAIL，带客体启动时设备 transcript 逐字节相同；新镜像能真的取到帧（QMP 回放一帧，`in=1`，PPM + JSON 落盘）。**用它跑一次现场取帧（devtools 的 `LiveAdapter`）还没做** | `docker/compare-emu-qemu.sh`（可复跑）；`logs/b12-devq-compare/` |
 | — B6 `b8-c` 偶发不确定性 | **已修**：`-icount … sleep=off` 下虚拟时钟 warp 在 vCPU 片段未计入指令计数时多跳一段宿主相关的量 → 客体 `CLOCK_MONOTONIC` 播种的 LiteRPC 随机 seqno 变化（其余一切不变，人为注入偏移可完全同形复现）。`qemu/patches/0003-*.patch` 15 行关掉该窗口；确定性判定未放宽 | `docs/b6-integration.md` §6、`logs/b6-int-flake-evidence.txt` |
 | P3 故障 / 生命周期测试 | PASS：开机 IPC stall 8/8 恢复、ipcstall 29/29、apmap 19/19、devorder 4/4 ×3、lr16obs（a 的 2 个 FAIL 是原厂行为） | `logs/p3-fix-tests-summary.log`、`docs/p3-fixes.md` §3.3；o2-close 的 faults 步骤 19 个运行复跑结果相同 `logs/final-faults-summary.log` |
 
@@ -113,6 +118,9 @@
 | b6-a / b6-b / b6-c | `scripts/b6-run.sh <配置> <运行名> 1\|2`（a 5 个、b / c 4 个运行名 × 2 次，同时最多 4 个 QEMU）+ 两次运行逐字节比较 | `out/b6/final/{a,b,c}/<运行名>/`、`logs/b6-final-{a,b,c}-<运行名>[-rep2].log`、`logs/b6-final-{a,b,c}-determinism.log` |
 | b6-compare | `difftest/b6-matrix.sh`（用户输出 + 语义 transcript，规则 N20；`--strict` 信息）、`difftest/selftest-b6-mutations.py` | `logs/b6-final-cmp-<对>-<运行名>[-strict].log`、`logs/b6-final-matrix.log`、`logs/b6-final-mutations.log` |
 | b6-debug（可选） | `scripts/b6-run.sh bd <运行名>`（4 个运行名 × 1 次，调试内核） | `out/b6/final/bd/<运行名>/`、`logs/b6-final-bd-<运行名>.log` |
+| b11-frame | `scripts/b11-hmd-build.sh`（`emu-hmd` 内核变体导出，`emu` 原样不动）、`scripts/b11-run-frame.sh`（客体画标记带，主机核对证据表） | `out/b11/`、`logs/b11-*.log` |
+| b13-eyes | `scripts/b13-run-eyes.sh`（链路 / 拆后端 / 重放旧帧三种判定）、`scripts/b13-judge.py` | `out/b13/`、`logs/b13-*.log` |
+| b12-display | `scripts/b12-build-ap.sh all`（`psl_bddisplay.ko`：`emu` 与 `emu-hmd` 各一份 + `psl-vst-ap` + 原样编译 compositor 的 `psl-bddisplay`）、`scripts/b12-run-display.sh [--variant emu-hmd]` | `out/b12/`、`logs/b12-*.log` |
 
 4 个公共 B6 运行名：`xfer`、`conc`、`errors`、`align`（+ 配置 a 独有的 `stock-pm`；内容见 §12.2）。
 5 个 B8 运行名：`sensor-abi`、`sensor-timer`、`cli-imu`、`cli-timesync`、`tsync-abi`（内容见 §11.2）。
@@ -533,3 +541,56 @@ difftest/b6-matrix.sh
 - 规格 §7 的 U1（cycle / CB 位的真实语义）、U5（寄存器复位值）、U6（真实硬件的错误行为）、U7 仍未知；**U9、U10 已关闭**（原厂模块能在模型上 probe；未签名的主线 `dw_edma.ko` 能在原厂内核上跑）。
 - **需要真机的最小清单**：6 个通道 `msi_msgdata` 的实际内容（U12）；一次非页对齐小缓冲的传输在真机上是否也搬错（U13——若也错，那是原厂栈的一个真实缺陷）；完成 MSI 的真实延迟与是否合并（U15）；整块 HDMA 寄存器的复位值（规格 U5）。
 - 建议上游核实的两处主线缺陷见 §12.1（`docs/b6-driver.md` §3.2）。
+
+---
+
+## 13. 显示 / XR 链路：B11 取帧接口、B13 左右眼后端、B12 显示状态 RPC（2026-12-12）
+
+计划在 `docs/display-plan.md`。三件事合起来回答一个问题：**在没有真机、没有真屏的情况下，怎么证明"合成器真的画出了这一帧，而且这一帧真的到了屏上"**，并且让这个证明在拆掉任何一环时失败。
+
+### 13.1 做了什么
+
+| | 模型侧 | AP / 客体侧 | 文档 |
+|---|---|---|---|
+| **B11** 取帧接口 | `vivian-frame.{c,h}`：`qemu_console_register_listener()` 挂在虚拟显示适配器的刷新事件上（**故意不实现 `dpy_refresh`**，保持确定性）；帧号从像素里的标记带解出来；证据表 `frames.csv` + 每帧 PPM/JSON | 合成器按规范画 8 字节标记带（64 格、CRC-8）；`userspace/tools/frame-mark.py`（独立解码）、`frame-capture.py`（转 `psl-display-capture/1`） | `docs/b11-frame-interface.md` |
+| **B13** 左右眼后端 | `vivian-eyes.{c,h}`：独立的 CPU 后端，模拟解压后的 DSI RX 与两块屏的输出，产出 `eyeL` / `eyeR` 两路并各自写标记带 | 无（纯模型侧） | `docs/b13-eye-backend.md` |
+| **B12** 显示状态 RPC | `vivian-svc-display.{c,h}`：VstService / XrDisplay LiteRPC 仿真（rpmsg 地址 0x414）、状态机 `OFF/STARTING/ON/FAULT`、开机闸门、取帧闸门 | `kmod/bd-display/`（`/dev/bd_display0` 替身）、`userspace/vst/psl-vst-ap.c`（裸系统调用的 LiteRPC 客户端） | `docs/b12-display-rpc.md` |
+
+**这三步都是脚手架，不是协议实现。** 只有服务名（`vivian_vst` / `XrDisplay`）、请求码（`0x5003` / `0x5002` / `0x5014` / `0x501a` / `0x5000`）、节点名与两个 ioctl 号来自计划、仓库根的 `docs/protocol/copro.md` 与 compositor 的源码注释；**线上字节布局、全部返回码、全部时序、`arg0` 的位含义、面板尺寸、分眼方式、旋转、alpha 都是脚手架自己定的，文档里逐条标成假设**。真格式等 B15 之后拿到样本再推导，届时只需改模型的解包与 `psl-vst-ap` 的打包。
+
+### 13.2 怎么跑
+
+```
+./run-all.sh --only b11-frame,b13-eyes,b12-display      # 三步（各自会按需跳过）
+qemu/test/run-all.sh b13check                           # 19 个 qtest，2400 项检查
+docker/compare-emu-qemu.sh                              # devtools 镜像新旧对照
+```
+
+默认步骤从 13 个增加到 **14 个**（新增 `b12-display`；`b11-frame`、`b13-eyes` 也在默认列表里）。新增的模型属性**默认全部关闭**，所以 P3 的参考 transcript 与原有截图测试都不受影响（`qemu/MODEL_VERSION` 的 `change=` 行写明了这一点）。
+
+### 13.3 结果【确认】
+
+- **qtest**：frame / eyes / vst 三组分别 **100 / 98 / 78** 项；`qemu/test/run-all.sh` 从 16 个测试增到 **19 个、2423 项检查，0 失败**；`qtest-skel` 仍 121/121。
+- **B11**：客体画的帧号在主机侧由两条独立路径解出同一个值（模型自己的解码 + `frame-mark.py`）；离线回放一张合成图能走完整条记录路径。
+- **B13**：`chain:PASS nobackend:DETECTED stale:DETECTED`——拆掉后端和重放旧帧都让新测试失败，而原有的 `screendump` 截图测试照样通过。devtools 的只读判定器 `devtools/psl/displaytest.py` 对同一份抓取给出 `model=3 left=3 right=3`，`model-continuity` / `panel-left` / `panel-right` / `panel-pairing` 全 PASS（`ap-frames`、`rpc-display-on`、`model-frames` 需要 devtools 自己的 AP 侧帧与 RPC 记录，仍 FAIL）。
+- **B12**：`[b12] display verdict=PASS`，细节见 §1 状态表那一行。
+- **一键复现**：`./run-all.sh --from qemu --force` 14 步全过。配置 a 的复现判为 DIFFERS，164 个文件里 18 个不同——B13 那次逐一核对过，**全部是 QEMU 二进制身份的 `qemu.txt`**，非 `qemu.txt` 差异 0 个；B12 那次没有再逐一核对。
+
+### 13.4 洁净室声明（B11 / B13 / B12）
+
+- 分析侧只产出 `docs/` 下的规范（接口文档、协议猜测与假设清单），不含反汇编、不抄原厂二进制里的字节。
+- 实现侧只读 `docs/`、本仓库源码与日志、公开的 QEMU 11.1.4 与 Linux 6.12.58 源码；compositor 的 `psl-bddisplay.c` 以**只读副本**参与编译（`out/b12/psl-bddisplay.readonly.c`，0444），一个字没改。
+- 没有任何设备标识、标定数据、密钥或原厂二进制进入本目录。
+
+### 13.5 B14 的三项跟进（2026-12-12，开发工具会话提出）
+
+1. **文档笔误已改**：`docs/b11-frame-interface.md` §3.2 示例表里帧号 0 的 CRC 原先写成 `f1`，正确是 `5b`。四行示例现在都填了完整的 8 字节，并由本节的 `crc8()`、`frame-mark.py encode` 与模型 hook `frame mark` 三方算过一致（qtest 第 1 节本来就在核对这些向量，笔误只在文档里）。
+2. **替身模块多了 `emu-hmd` 一份**：同一份 `kmod/bd-display/` 源码对着 `emu-hmd` 内核再编一次（`scripts/b12-build-ap.sh kmod-hmd` → `out/b12/kmod-emu-hmd/`，`all` 两个一起出，没有那个内核就 SKIP）。`scripts/b12-run-display.sh --variant emu-hmd` 在那个变体上把整条"替身节点 → `serve` → `0x5003`"跑通了：`verdict=PASS`、`recorded=[1, 3]`、两行 `frame-check match=1`（`logs/b12-display-emu-hmd.log`）。
+3. **输入侧故障注入加了**：新属性 `frame-inject=drop:<N>|replay:<N>`（默认 `off`），`docs/b11-frame-interface.md` §4.1。`drop` 让证据表的帧号出现空洞，`replay` 把上一帧的像素按旧帧号再记一次——这就是 `model-continuity` 一直缺的现场反向用例。qtest frame 组从 77 项增到 **100 项**。模型重新冻结为 `build_id=b14-2026-12-12T06:14:40Z`（overlay 仍 46 个文件，`9b5e7190…`，二进制 `3f2ca745…`）。
+
+### 13.6 开放项
+
+- **格式全未证实**：返回码、`arg0` 位、时序、面板尺寸、分眼与旋转（`docs/b12-display-rpc.md` §5、`docs/b13-eye-backend.md` §7 逐条列出）。
+- **真机上的 `VstService` 行为完全未知**：背光与屏温除了"被记录"以外有什么效果、关屏后面板真实残留、异常上报的真实语义。
+- `psl_bddisplay` 替身的 `overrun` 分支没有专门测过；AP 侧没有真的 `XrDisplay` 服务，状态上报在客体里按既有规则超时（不影响屏状态）。
+- **没有用 devtools 镜像实际取过一次帧**：等 B14 的 `LiveAdapter` 接上（devtools 会话在做）。

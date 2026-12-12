@@ -194,6 +194,76 @@ Monado 运行方式：`psl` 用户 linger + 用户单元 `monado.socket`（套�
 
 每次运行的输出写进 `logs/selftest-*.log`（本地，不入库；家目录写成 `~`），README 的“验证记录”节摘录结果。
 
+### 7.1 证据记录（`psl evidence`）
+
+日志是给人翻的流水。显示验证计划（`stages/stageB/docs/display-plan.md` 的“如何判断完成”）还要求每次运行留下能比对的结构化结果，所以 `psl selftest` 和 `psl displaytest` 每次运行都写一条 `out/evidence/<run_id>/record.json`（本地，不入库；格式的完整说明在 `psl/evidence.py` 开头）：
+
+| 字段 | 内容 |
+|---|---|
+| `versions` | 内核（版本、变体、Image 的 sha256）、模型（QEMU 镜像及其镜像号、设备参数）、驱动（提交、模块树摘要）、镜像（rootfs、initramfs、SDK）、开发工具（版本、源码提交）、客体里装的包。取不到的写 `null`，不编 |
+| `inputs` | 输入摘要：stageA 的包清单和锁、基础层仓库的锁、测试画面客户端的包（sha256），测试画面的描述 |
+| `mode` | 后端、链路（bypass / dpu）、尺寸、标称刷新率、上屏方式（窗口 / 租约）、从哪里取的帧 |
+| `stages[]` | 链路上按数据流向排的检查点，每个有预期、实际、状态和所属的段 |
+| `failed_stage` / `failed_segment` | 第一个失败的检查点，以及它落在哪一段 |
+| `steps[]`、`skipped[]`、`repro[]`、`log` | 各步骤的结果、没有执行的项目及原因、复现命令、日志 |
+| `conclusion` | 这次通过能得出什么结论：合成测试 / 独立原厂样本对照 / 真机（计划里那张表），以及依赖的假设 |
+
+状态有五种，不许混：`PASS`、`FAIL`、`SKIP`（缺本地依赖，或者这次运行不负责这一段，没有执行）、`PENDING`（待接入：判据写好了，它要的接口还不存在）、`NOT_RUN`（前面失败了，没走到）。后三种都不算通过：`result` 只由真正执行了的项目决定，有跳过或待接入时 `complete` 是 `false`，`psl evidence check --complete` 的退出码是 4。
+
+段回答“坏在哪里”：`platform`（虚拟设备本身）、`transport`（通信：AP 内核驱动 ↔ 设备模型）、`compositor`（合成器：应用 → Monado → 合成器 → AP 侧扫描输出）、`image`（图像处理：模型收到帧以后的解释和左右眼输出）。自测的 e2e 步骤走过六个检查点（`boot`、`copro`、`session`、`pose`、`ap-scanout`、`client`），失败时记录里写明停在哪一个；模型一侧的九个检查点在自测的记录里一律是 `SKIP`（归 `psl displaytest`，§7.2）——自测只看 AP 侧的扫描输出，记录里要看得出这一点。`psl displaytest` 的记录另有一节 `display`：各用例的第一处失败、里程碑帧、两种分眼假设的结果、与原厂的差异。
+
+`psl evidence list` 每条一行，`psl evidence show [run_id]` 打印报告，`psl evidence check` 给脚本用。
+
+### 7.2 显示链路用例（`psl displaytest`）
+
+e2e 步骤把模型从显示链路上断开也照样通过。`psl displaytest` 补的是这一块：一次采集（AP 提交的帧、模型取帧点收到的帧、左右眼输出、RPC 序列）经 `judge()` 判成九个检查点，其中四个用例是注入故障后**必须失败**的反向用例：
+
+| 用例 | 注入的故障 | 必须在哪里失败 | 段 |
+|---|---|---|---|
+| `chain` | 无 | 不许失败 | — |
+| `model-disconnected` | 旁路模型：另起一次不接取帧点的后端 | `model-frames`（而 `ap-frames`、`rpc-display-on` 照样通过） | 通信 |
+| `stale-replay` | 面板重放旧帧（模型的 hook） | `panel-fresh` | 图像处理 |
+| `frame-dropped` | 面板丢一帧（模型的 hook） | `panel-continuity` | 图像处理 |
+| `eyes-swapped` | 左右面板的内容对调（模型的 hook） | `panel-left` | 图像处理 |
+
+检查点按数据流向：`ap-frames`（合成器）→ `rpc-display-on`、`model-frames`、`model-continuity`（通信）→ `panel-left`、`panel-right`、`panel-fresh`、`panel-continuity`、`panel-pairing`（图像处理）。反向用例只有在“第一处失败正好是预期的检查点”时才算通过；故障没被检出，或者坏在别处，都是失败。没有帧可比的检查点也判失败，不会因为集合是空的而通过。采集本身没做成（虚拟设备没起来、等不到帧）是 `FAIL`，缺本地依赖是 `SKIP`，都不是通过。
+
+**三路独立的观测**（`psl/displaylive.py`）：
+
+- AP 侧：宿主对虚拟显卡的扫描输出截屏（QEMU `screendump`），帧号由 `psl/framemark.py` 从截屏的像素里读。运行时日志里的帧号只作辅助（`aux_seq`）：与像素不一致算失败，截屏没拍到的帧记成“像素里没有读到帧号”，不拿日志顶替。
+- 模型侧：设备模型的证据表（`frames.csv`）和落盘的输入帧、左右眼输出（`stages/stageB/docs/b11-frame-interface.md`、`b13-eye-backend.md`）。帧号、眼别、摘要都不取表里的列，由 `psl/framemark.py` 从落盘图重新算一遍，再与表里的值对照（`reported_seq`、`reported_digest`）。同一个帧号的 AP 截屏和模型输入帧摘要要相等；眼输出要逐字节等于输入帧里分眼假设指定的区域（顶部 16 行是模型自己写的标记，不比）。
+- RPC：模型 transcript 里显示状态服务的行；先后次序用 transcript 的行号（开屏请求要早于模型收到的第一帧）。
+
+`psl/framemark.py` 是照接口文档的文字独立写的解码（帧号标记带、眼标记图案），不引用合成器、测试画面客户端或模型的代码：三方读出同一个值，才说明接口文档被读对了。眼别看的是**画面内容**（测试画面的眼标记图案：底色、眼编号方块、不对称的四角标记），不是模型写在面板标记带里的自述，所以眼序对调、镜像都看得出来。
+
+**一次启动里的几段。** 软件渲染下合成器约 8 秒出一帧，每段连续 8 个帧号。主会话一次启动顺序跑 `chain`、三个面板故障各一段，最后把模型的分眼方式换成“两眼同图”再采一段；`model-disconnected` 另起一次（取帧点是设备属性，运行时摘不掉）。落盘图一帧 40 MB，判完就删；每段留一帧的 gzip 副本。
+
+**第一个里程碑**（计划）：一次启动里得到同一帧的 AP 输入、左眼输出、右眼输出和 RPC 序列。证据记录的 `display.milestone` 记这一帧的帧号、四幅图的摘要和留下的文件、AP 截屏与模型输入帧是否逐字节相同、RPC 序列。
+
+**分眼方式是假设。** 模型能按“左右各半”（`lr`）或“两眼同图”（`same`）出两块面板，哪种符合真机现在没有证据。正向用例和反向用例按 `lr` 判；`display.hypotheses` 里两种假设各有一条：这个假设下每块面板的内容和区域、留下的两眼输出、链路是否自洽，结论一栏固定写“不作结论”。`same` 下两块面板内容相同，眼序对调本来就检不出来——这是这个假设自身的性质。
+
+**与原厂的差异**每条记录都带着（`display.differences_from_vendor`）：帧号和眼别是测试标记；没有 DSC、DSI 时序、DFS 重排；显示状态服务的布局和返回码是脚手架自己定的；开屏请求由测试程序直接发；标称 72 Hz 只是模式里的数，不验证时序。结论等级固定是“合成测试”。
+
+**上屏方式。** `--path window`（默认，后端 `vivian-qemu-frames`）：运行时在合成器里开全屏窗口。`--path lease`（后端 `vivian-qemu-frames-lease`）：换 `emu-hmd` 内核变体、头显连接器标成 non-desktop，运行时经 DRM 租约直出；客体包里的模块树是 `emu` 变体的，测试时把 `emu-hmd` 的模块树经共享目录送进客体。
+
+后端描述文件里 `selftest.frames` 的字段（都在 `local/emu/backends/`，因为设备属性、hook 的字样和 transcript 的正则是协议知识）：
+
+| 字段 | 含义 |
+|---|---|
+| `path`、`link`、`size`、`eye_size`、`refresh_hz_nominal` | 上屏方式、链路模式、链路帧尺寸、一只眼的图像尺寸、标称刷新率 |
+| `mark` | 标记带的 `cell` 和 `origin`（合成器、模型、这里三处要一致） |
+| `qmp_socket`、`model_path`、`hooks` | 给模型发 hook 的 QMP 套接字、设备的 QOM 路径、各个动作对应的 hook 字样 |
+| `frame_dir`、`transcript` | 模型的落盘目录和 transcript（相对实例目录） |
+| `tap` | `false` = 这个后端不接取帧点（`model-disconnected` 用）；`notap_backend` 指向它 |
+| `client`、`test_package` | 测试画面客户端的命令和提供它的包 |
+| `runtime_package_glob`、`runtime_unit`、`runtime_env` | 带标记带补丁的运行时包、它的用户单元、测试时用 drop-in 加的环境变量 |
+| `runtime_mark_on_regex`、`runtime_mark_regex` | 运行时日志里标记带的行（辅助帧号） |
+| `display_tool`、`display_on` | 发开屏请求的程序（阶段 B 构建，测试时拷进客体）和参数 |
+| `rpc_events`、`frame_in_regex`、`transcript_keep_regex` | transcript 里 RPC 事件、输入帧、要留存的行的正则 |
+| `guest_modules` | 内核变体与客体包里的模块树不配套时，测试时送进客体的模块树 |
+
+现场用例不进 `psl selftest` 的 21 步（那 21 步的判据不变）；自测的证据记录里模型一侧的九个检查点记成 `SKIP`，注明归 `psl displaytest`。离线回放 `psl displaytest --case <用例> --replay capture.json` 对一份保存下来的采集结果做同样的判定（每次现场运行的 capture 都存在证据目录里；`--sample [故障]` 打印一份合成的）。
+
 ## 8. 真机到来后会变的地方
 
 - 目标：`psl target add dev --host 172.16.42.1`（USB NCM，stageA 的 `psl-usb-gadget`）或 `pico-swan.local`（mDNS）。部署、运行、日志、gdb、strace 的命令不变。
@@ -212,13 +282,14 @@ Monado 运行方式：`psl` 用户 linger + 用户单元 `monado.socket`（套�
 devtools/
 ├── bin/psl                 入口（python3）
 ├── psl/                    CLI（标准库）：cli、common（docker/ssh/路径）、sdk、emu、target、repo（HTTP 仓库 + 隧道）、
-│                           devkit、deploy（deploy/run/logs/gdb/strace/trace）、project（new/build）、pkg、image、doctor、copro、selftest
+│                           devkit、deploy（deploy/run/logs/gdb/strace/trace）、project（new/build）、pkg、image、doctor、copro、selftest、
+│                           evidence（证据记录）、displaytest + displaylive + framemark（显示链路用例）
 ├── sdk/                    packages.txt、packages.lock、in-container/、toolchain/、tests/
 ├── emu/                    Dockerfile（QEMU 镜像）、backends/（none.json + 字段说明）、in-container/
 ├── pkgs/                   psl-devkit、psl-emu-guest（原创）、tests/
 ├── templates/              openxr-app、systemd-service（原创）
 ├── samples/openxr-hello    样例（原创）
-├── local/                  **只在本地**：pkgs/{pico-copro,psl-copro-sim,monado-pico,psl-emu-copro}、emu/backends/{copro-sim,vivian-qemu}.json、
+├── local/                  **只在本地**：pkgs/{pico-copro,psl-copro-sim,monado-pico,psl-emu-copro}、emu/backends/{copro-sim,vivian-qemu,vivian-qemu-frames*}.json、
 │                           templates/copro-client、sdk-tests/
 ├── base/                   基础层软件包仓库 psl（原创）：DESIGN.md、README.md、repo.conf、versions.lock、pkgs/（包配方）、
 │                           image/（从仓库构建镜像）、tests/（run-all.sh 等）；local/base-pkgs/ 是只在本地的两个配方

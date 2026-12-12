@@ -32,6 +32,10 @@ vivian_ss.add(files(
   'vivian-svc-sensor.c',
   'vivian-tsync.c',
   'vivian-lq.c',
+  # DISPLAY
+  'vivian-frame.c',
+  'vivian-eyes.c',
+  'vivian-svc-display.c',
 ))
 
 system_ss.add_all(when: 'CONFIG_VIVIAN_EP', if_true: vivian_ss)

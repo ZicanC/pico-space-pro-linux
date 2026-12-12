@@ -3,7 +3,7 @@
 > 给 PICO Space Linux（PSL，PICO Space Pro 上的“Holo Core 式”开源基础系统）写应用、服务和系统组件用的工具链：
 > SDK 容器、虚拟设备（QEMU + 模拟协处理器 + Monado）、部署/运行/日志/调试、镜像工具、项目模板、自检。
 > **今天没有真机，全部在 Docker + QEMU 里运行；同一套命令将来对真机照样适用。psl 永远不刷写设备。**
-> 本目录只在本地：不提交、不推送、不上传。设计见 [DESIGN.md](DESIGN.md)。
+> 从主仓库运行 `tools/workspace.py psl doctor`。下文的 `bin/psl` 命令以构建副本为例，详见 [工作区指南](../docs/workspace.md)。设计见 [DESIGN.md](DESIGN.md)。
 
 ## 0. 快速开始
 
@@ -85,7 +85,9 @@ psl logs -f                                      # 跟随目标 journal
 | `psl image build --from-repo [--ext4]` | 从仓库 `psl` + 锁定的 ALARM 快照把系统镜像装出来（`out/image/`，erofs + verity；可复现）；见 `base/README.md` |
 | `psl image flash`、`psl device unlock/lock/recovery/backup/reboot-bootloader` | **硬禁用**：打印阶段 0 检查清单，退出码 3，不启动任何子进程 |
 | `psl install --device sim:<名字> [--execute]` / `psl restore --device sim:<名字> [--execute --yes-delete-psl-data]` / `psl simdev create/info/boot/set/reconnect/digest/log` | 把 PSL 装进 super（建 `psl_*` 逻辑分区、写镜像、换 `init_boot`）/ 还原成原厂状态 / 模拟设备和假的 fastboot。默认只打印计划；**只在模拟设备上执行**，真机一律拒绝（退出码 3）。见 `provision/README.md` |
-| `psl selftest [--quick] [--keep] [--keep-going] [--only/--skip/--from 步骤]` | 端到端自测，20 步（§5、DESIGN.md §7） |
+| `psl selftest [--quick] [--keep] [--keep-going] [--only/--skip/--from 步骤]` | 端到端自测，21 步（§5、DESIGN.md §7）；每次运行留一条证据记录 |
+| `psl evidence list/show/check [run_id]` | 验证运行的证据记录（`out/evidence/`）：版本、输入摘要、模式、预期与实际、失败落在哪一段、复现命令（DESIGN.md §7.1） |
+| `psl displaytest [--list] [--path window\|lease] [--case 用例] [--replay capture.json]` | 显示链路用例：帧有没有经过设备模型。现场运行起带取帧点的虚拟设备（两次启动，约 15 分钟），五个用例里四个是注入故障后必须失败的反向用例；离线回放一份保存下来的采集结果。不在 `psl selftest` 的 21 步里（DESIGN.md §7.2） |
 
 ## 3. 架构
 
@@ -175,6 +177,23 @@ overlay、initramfs、自编内核和 XR 运行时做成 pacman 包，按 `base/
 上面两次运行都早于后来加的三步：`provision`（安装/还原在模拟设备上的演练）、`repo`（基础层仓库）和
 `e2e`（端到端出图）；现在一共 21 步。最近一次完整运行（2026-12-11 19:04，按 stageA 冻结的输入，`logs/selftest-20261211-190405.log`）：
 **21 步全部 PASS，用时 510 秒**。
+
+目录调整（只在主仓库编辑，构建副本自动生成）之后的基线（2026-12-11 22:50，同一组冻结的输入，`tools/workspace.py psl selftest`，
+`logs/selftest-20261211-225038.log`）：**21 步全部 PASS，用时 350 秒**。这次起每次运行另留一条证据记录
+（`out/evidence/20261212-035629-selftest/record.json`，`psl evidence show`）：内核 `6.12.58-stageb-emu`、模型镜像
+`psl-emu-vivian-qemu:1`、驱动取自归档提交 `56c4bbf`、bypass 3552×3840 窗口路径。记录里 e2e 的六个检查点通过，模型一侧的七个检查点
+当时是**待接入**（不算通过）：自测只核对 AP 侧虚拟显卡的扫描输出，看不出帧有没有经过设备模型——那是 `psl displaytest` 的事
+（DESIGN.md §7.2；现场取帧在 2026-12-12 接上，见下一段）。
+
+显示链路用例（2026-12-12，模型镜像 `868a30f85baf`，客体里的运行时是带帧号标记带的 `monado-pico`；`tools/workspace.py psl displaytest [--path lease]`）：
+窗口路径和 DRM 租约路径各 **5 个用例全部 PASS**（`logs/displaytest-20261212-003018.log`、`logs/displaytest-20261212-004047.log`，
+证据记录 `out/evidence/20261212-053018-display/`、`out/evidence/20261212-054047-display/`）。正向用例 9 个检查点通过；旁路模型在
+`model-frames`、面板重放旧帧在 `panel-fresh`、面板丢帧在 `panel-continuity`、眼序对调在 `panel-left` 被检出。两条路径都达到计划的
+第一个里程碑：一次启动里同一帧（窗口路径帧号 7，租约路径帧号 10）的 AP 截屏、模型输入帧、左右眼输出和 RPC 序列都留了下来，AP 截屏与
+模型输入帧逐字节相同。模型取帧点从第 1 帧起一帧不缺（含启动时间隔很短的清屏帧）。“左右各半”和“两眼同图”两种分眼假设各采了一段、
+各自自洽，**哪种符合真机不下结论**。这些都只是合成测试的结论：帧号和眼别是测试标记，没有 DSC，显示状态服务的布局和返回码是脚手架
+自己定的（差异清单在每条记录的 `display.differences_from_vendor`）。同一天 `psl selftest` 的 21 步在新模型镜像上原样复跑全部 PASS
+（337 秒，`logs/selftest-20261212-000947.log`）；自测记录里模型一侧的检查点现在记成跳过（归 `psl displaytest`）。
 
 `e2e` 步骤另起一个实例，用带设备模型和显卡的后端 `vivian-qemu`（local；QEMU 镜像、内核、模块树来自 `stageb-qemu`，
 测试画面客户端来自 `compositor`，缺任何一样时这一步跳过并写明缺什么）：虚拟设备启动 → 协处理器驱动加载、`copro-cli` 经驱动

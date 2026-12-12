@@ -129,6 +129,10 @@ B1–B5 已在 QEMU 里完成：自建 Vivian endpoint 模型，自写驱动在�
 - [ ] B8 服务驱动：传感器、温控、时间同步、vtty、remotefs、nv 按需实现
 - [ ] 每一层都保持可以切回原厂模块
 
+### Vivian 显示与 XR 验证（规划中）
+
+按 [B11–B19 计划](stages/stageB/docs/display-plan.md)推进。先让 Bypass 测试能检查模型处理后的左右眼输出，再接入 DFS 编解码、MR 和时序测试。真机采证可并行开展，模拟结果单独记录。
+
 ## 阶段 C：迁移到主线内核
 
 - [ ] 自己编译同版本内核，开启 Linux 需要的配置（如 VT、DRM_FBDEV、namespaces、cgroups v2）。从阶段 A 移到这里：阶段 A 只用原厂内核。摸底已做（QEMU）：能编、两次构建一致、能启动阶段 A 的用户空间；原厂内核比公开源码多 553 个导出符号，自编内核带不动原厂的显示、GPU、USB、存储和 copro 驱动。归档在分支 `later/stage-b-c` 的 `stages/kernel/`

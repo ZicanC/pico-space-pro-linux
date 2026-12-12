@@ -80,7 +80,8 @@ B6=$OUT_DIR/b6/final
 # this tree; only the Vivian device model and reference configuration a are kept here. The removed
 # steps were: kernel, ack, drivers, run-b, run-c, compare, b8-*, b6-*, b-debug, faults (their step
 # functions are further down and no longer reachable; the inputs they need are on the branch).
-DEFAULT_STEPS=(image inputs qemu dtb userspace payload tests p0 run-a a-sensor summary)
+DEFAULT_STEPS=(image inputs qemu dtb userspace payload tests p0 run-a a-sensor b11-frame b13-eyes
+               b12-display summary)
 OPTIONAL_STEPS=()     # none left: the optional debug / fault steps are on the branch later/stage-b-c
 : "${PSL_APEX_DIR:=/Volumes/psl-casefs/$PSL_FW_VERSION/apex/com.android.runtime}"
 
@@ -96,6 +97,9 @@ desc() {
     p0)        echo "P0: stock GKI + 13 stock modules load and probe on vivian-ep (run-stock.sh)" ;;
     run-a)     echo "config a: stock GKI + stock modules, 9 run names x 2 + determinism (ref-a-run.sh)" ;;
     a-sensor)  echo "config a + stock copro_common/sensor/als: sensor-smoke on vivian-ep x 2 + determinism (b8-sensor-demo.sh)" ;;
+    b11-frame) echo "B11 frame tap: emu kernel + virtio-gpu, the guest draws 3 marker bands, the model records them (b11-run-frame.sh)" ;;
+    b13-eyes)  echo "B13 eye backend: the same guest run judged three ways - chain, backend disconnected, panels frozen (b13-run-eyes.sh)" ;;
+    b12-display) echo "B12 display path: the AP stand-in node, psl-bddisplay, the LiteRPC display service and the frame gate in one guest run (b12-run-display.sh)" ;;
     summary)   echo "summary table, time, disk" ;;
   esac
 }
@@ -934,6 +938,71 @@ step_a_sensor() {   # configuration a with the stock sensor modules (no own driv
   detail "$(grep -a 'sensor-smoke: ' "$LOG_DIR/final-a-sensor-1.log" | tail -1 | sed 's/^.*sensor-smoke: /sensor-smoke: /'); $(grep -a '^\[bringup\] init:' "$LOG_DIR/final-a-sensor-1.log" | sed 's/^\[bringup\] init: //'); two runs: transcript $det -> logs/final-a-sensor-1.log"
   [ $rc = 0 ] || return 1
   stamp_set a-sensor "$st"
+}
+
+# B11: the frame tap with a guest that draws (docs/b11-frame-interface.md section 9). Needs
+# out/export/emu, which scripts/b10k-build.sh produces; without it the step reports SKIP.
+step_b11_frame() {
+  local st w=$OUT_DIR/b11/run-emu rc=0
+  if [ ! -f out/export/emu/Image ] || [ ! -f out/export/emu/kernelrelease ]; then
+    detail "SKIP: no out/export/emu (scripts/b10k-build.sh all builds it; docs/b10-emu-kernel.md)"
+    return 10
+  fi
+  st=$(echo "$(qemu_sha) $(stamp_of out/export/emu/Image scripts/b11-run-frame.sh \
+        userspace/tools/frame-mark.py stock/bringup initramfs)" | shasum -a 256 | cut -c1-64)
+  if stamp_ok b11-frame "$st"; then detail "unchanged since last PASS: $(prev_detail b11-frame)"; return 10; fi
+  # the script's own stdout carries the [b11] evidence-table lines; capture them here instead of
+  # grepping the step log, which is still open for writing while this function runs
+  local out
+  out=$(bash scripts/b11-run-frame.sh --log final-b11-frame-run 2>&1) || rc=1
+  printf '%s\n' "$out"
+  detail "$(printf '%s\n' "$out" | grep -a '^\[bringup\] verdict=' | tail -1); $(printf '%s\n' "$out" | grep -a '^\[b11\] rows=' | tail -1); $(printf '%s\n' "$out" | grep -a '^\[b11\] frame-table' | tail -1) -> logs/final-b11-frame-run.log"
+  rm -f "$w/work/initramfs.cpio.gz"
+  [ $rc = 0 ] || return 1
+  stamp_set b11-frame "$st"
+}
+
+# B13: the eye backend, judged on the straight case and on two reverse cases
+# (docs/b13-eye-backend.md section 6). Three guest boots; needs out/export/emu like b11-frame.
+step_b13_eyes() {
+  local st rc=0 out
+  if [ ! -f out/export/emu/Image ]; then
+    detail "SKIP: no out/export/emu (scripts/b10k-build.sh all builds it)"
+    return 10
+  fi
+  st=$(echo "$(qemu_sha) $(stamp_of out/export/emu/Image scripts/b13-run-eyes.sh \
+        scripts/b13-judge.py scripts/b11-run-frame.sh userspace/tools/frame-mark.py \
+        stock/bringup initramfs)" | shasum -a 256 | cut -c1-64)
+  if stamp_ok b13-eyes "$st"; then detail "unchanged since last PASS: $(prev_detail b13-eyes)"; return 10; fi
+  out=$(bash scripts/b13-run-eyes.sh 2>&1) || rc=1
+  printf '%s\n' "$out"
+  detail "$(printf '%s\n' "$out" | grep -a '^\[b13\] cases:' | tail -1); $(printf '%s\n' "$out" | grep -a '^\[b13\] eyes verdict=' | tail -1) -> logs/b13-eyes-chain.log"
+  rm -f "$OUT_DIR/b11/run-emu/work/initramfs.cpio.gz"
+  [ $rc = 0 ] || return 1
+  stamp_set b13-eyes "$st"
+}
+
+step_b12_display() {
+  local st rc=0 out
+  if [ ! -f out/export/emu/Image ]; then
+    detail "SKIP: no out/export/emu (scripts/b10k-build.sh all builds it)"
+    return 10
+  fi
+  if [ ! -x out/b10k/kdir/build-ext-module.sh ]; then
+    detail "SKIP: no out/b10k/kdir (scripts/b10k-build.sh prepare builds it)"
+    return 10
+  fi
+  st=$(echo "$(qemu_sha) $(stamp_of out/export/emu/Image scripts/b12-run-display.sh \
+        scripts/b12-build-ap.sh kmod/bd-display userspace/vst userspace/tools/frame-mark.py \
+        stock/bringup initramfs)" | shasum -a 256 | cut -c1-64)
+  if stamp_ok b12-display "$st"; then detail "unchanged since last PASS: $(prev_detail b12-display)"; return 10; fi
+  bash scripts/b12-build-ap.sh all || { detail "FAIL: the AP side did not build"; return 1; }
+  out=$(bash scripts/b12-run-display.sh 2>&1) || rc=1
+  printf '%s\n' "$out"
+  detail "$(printf '%s\n' "$out" | grep -a '^\[b12\] recorded=' | tail -1); $(printf '%s\n' "$out" | grep -a '^\[b12\] display verdict=' | tail -1) -> logs/b12-display.log"
+  rm -f "$OUT_DIR/b12/run/work/initramfs.cpio.gz"
+  [ $rc = 0 ] || return 1
+  stamp_set b12-display "$st"
 }
 
 step_summary() {   # the step log logs/final-summary.log is the table

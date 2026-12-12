@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """对一次 QEMU 场景的结果目录做判定：截屏像素、合成器报告的输出、各进程的日志。
+场景：window | lease | nodisplay | nopatch | mark-window | mark-lease（后两个：帧号标记带 + 眼标记图案）
 用法：checks.py <场景> <结果目录>      打印每条检查的 PASS / FAIL，末尾一行 "RESULT <场景> PASS|FAIL pass=N fail=M"
       checks.py --selftest            检查器自测：对合成的正确 / 错误图像，像素检查必须分别通过 / 失败
       checks.py --shot <PPM> <图案>   只判一张截图：xr-bypass | xr-dpu | wl:<c0>,<c1>,<c2>,<c3>（见 check_shot）
 截屏是 QEMU 的 screendump（KMS 扫描输出）或合成器截图（grim），PPM（P6）。检查完生成 1/8 的 PNG 缩略图留证，
 默认删掉 PPM（一张 40 MB）；KEEP_PPM=1 保留。"""
-import json, os, re, struct, sys, zlib
+import glob, json, os, re, struct, subprocess, sys, zlib
 
 RED, GREEN, BLUE, YELLOW = (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)
 CYAN, MAGENTA, WHITE, ORANGE, GREY = (0, 255, 255), (255, 0, 255), (255, 255, 255), (255, 128, 0), (128, 128, 128)
@@ -89,6 +90,75 @@ def quadrants(rep, img, label, rect, colors, inner=0.6):
         ok_all &= rep.check(good == total, "%s %s象限 = %s" % (label, name, NAMES.get(colors[qi], colors[qi])),
                             "%d/%d 个采样点符合，最多的颜色 %s" % (good, total, NAMES.get(top, top)))
     return ok_all
+
+# —— 眼标记图案（psl-xr-bars --pattern eyemark；几何定义见 src/psl-xr-bars/psl-xr-bars.c 开头）
+EYE_BG = [BLUE, RED]
+
+def eyemark_boxes(w, h, eye):
+    """应用自己的图像坐标里应该出现的方块：[(x0, y0, 边长, 颜色, 说明)]。除了该有的方块，还列出“不该有”的位置
+    （每个角多出来的下一格、另一只眼的编号方块的位置），那里必须是背景色：这样多一块、少一块、左右眼对调都判得出。"""
+    s = min(w, h) // 24
+    bg = EYE_BG[eye]; out = []
+    for corner, cname in enumerate(["左上", "右上", "左下", "右下"]):
+        right, bottom = corner & 1, corner & 2
+        n = corner + 1
+        y0 = h - 2 * s if bottom else s
+        for k in range(n + 1):
+            x0 = w - 2 * s - 2 * s * k if right else s + 2 * s * k
+            out.append((x0, y0, s, WHITE if k < n else bg, "%s角第 %d 格%s" % (cname, k + 1, "" if k < n else "（应为空）")))
+    by = (h - 2 * s) // 2
+    for n in (1, 2):                      # n = 这只眼的编号方块数；另一只眼的位置应为空
+        bx = (w - (n * 2 * s + (n - 1) * 2 * s)) // 2
+        for k in range(n):
+            out.append((bx + 4 * s * k, by, 2 * s, GREEN if n == eye + 1 else bg,
+                        "眼编号 %d 的第 %d 块%s" % (n, k + 1, "" if n == eye + 1 else "（另一只眼的，应为空）")))
+    out.append((w // 4, h // 4, s, bg, "背景"))
+    return out
+
+def eyemark_px(w, h, eye, x, y):
+    """自测用：按同一份几何定义生成图案的一个像素（独立于 C 实现的另一种写法：逐个方块判断）。"""
+    s = min(w, h) // 24
+    for x0, y0, size, col, _ in eyemark_boxes(w, h, eye):
+        if col != EYE_BG[eye] and x0 <= x < x0 + size and y0 <= y < y0 + size:
+            return col
+    return EYE_BG[eye]
+
+def eyemark(rep, img, label, rect, eye, rot="none"):
+    """rect=(x, y, w, h) 的视口里是 eye（0 左 1 右）的眼标记图案；rot = 图像在视口里的旋转（同 rotate()）。"""
+    vx, vy, vw, vh = rect
+    w, h = (vw, vh) if rot in ("none", "180") else (vh, vw)        # 应用看到的图像尺寸
+    def to_view(x, y):
+        return {"none": (x, y), "right": (h - 1 - y, x), "left": (y, w - 1 - x), "180": (w - 1 - x, h - 1 - y)}[rot]
+    bad = []
+    for x0, y0, size, col, what in eyemark_boxes(w, h, eye):
+        good = total = 0; seen = {}
+        for j in range(5):
+            for i in range(5):
+                px, py = to_view(x0 + size // 4 + (size // 2) * i // 4, y0 + size // 4 + (size // 2) * j // 4)
+                c = img.at(vx + px, vy + py); total += 1; seen[c] = seen.get(c, 0) + 1
+                if all(abs(c[k] - col[k]) <= TOL for k in range(3)):
+                    good += 1
+        if good != total:
+            top = max(seen.items(), key=lambda kv: kv[1])[0]
+            bad.append("%s 应为 %s，实际多为 %s" % (what, NAMES.get(col, col), NAMES.get(top, top)))
+    n = len(eyemark_boxes(w, h, eye))
+    return rep.check(not bad, "%s = %s眼的眼标记图案（四角 1/2/3/4 个白块、中间 %d 个绿块、%s底，共 %d 处）"
+                     % (label, "左右"[eye], eye + 1, NAMES[EYE_BG[eye]], n), "; ".join(bad[:4]))
+
+# —— 帧号标记带：用 Stage B 的参考解码器读（只读挂载在 /fm；本目录的编码在 monado-pico 的 psl_frame_mark.h，是另一份实现）
+FRAME_MARK_TOOL = os.environ.get("FRAME_MARK_TOOL", "/fm/frame-mark.py")
+
+def mark_decode(path, cell=8, origin="tl"):
+    """→ (帧号, kind, flags) 或 (None, 原因, None)。"""
+    r = subprocess.run([sys.executable, FRAME_MARK_TOOL, "decode", path, "--cell", str(cell), "--origin", origin], capture_output=True, text=True)
+    m = re.match(r"frame_no=(\d+) kind=(\S+) flags=(\d+)", r.stdout)
+    if r.returncode == 0 and m:
+        return int(m.group(1)), m.group(2), int(m.group(3))
+    return None, (r.stderr.strip() or r.stdout.strip() or "rc=%d" % r.returncode), None
+
+def mark_encode(no):
+    r = subprocess.run([sys.executable, FRAME_MARK_TOOL, "encode", str(no), "--kind", "in"], capture_output=True, text=True)
+    return r.stdout.strip()
 
 def read(d, name):
     try:
@@ -178,6 +248,11 @@ def check_xr(rep, d, name, path, eye_wh, mode, shot_size, viewports, rot):
     if img is not None:
         quadrants(rep, img, "[%s] 左眼视口" % name, viewports[0], rotate(XR_LEFT, rot))
         quadrants(rep, img, "[%s] 右眼视口" % name, viewports[1], rotate(XR_RIGHT, rot))
+        # 帧号标记带默认关闭：它会占的左上角 512x8 必须全是左眼视口左上象限的颜色，Monado 也没有打过标记带的日志
+        want = rotate(XR_LEFT, rot)[0]
+        good, total, top = img.region_stats(0, 0, 512, 8, want, n=8)
+        rep.check(good == total and "PSL frame mark" not in mlog, "[%s] 帧号标记带关闭：左上角 512x8 全是 %s，Monado 日志里没有标记带" % (name, NAMES.get(want, want)),
+                  "%d/%d 个采样点符合，最多的颜色 %s" % (good, total, NAMES.get(top, top)))
 
 def mode_res(mode):
     return {"dpu": "4160x2176@90", "bypass": "3552x3840@72"}[mode]
@@ -335,6 +410,79 @@ def scenario_nopatch(rep, d):
                   "[dpu] 驱动拒绝了自定义模式：有告警，输出保持 3552x3840", "实际 %sx%s" % (cur.get("width"), cur.get("height")))
     rep.check("code=killed, status=11/SEGV" not in (read(d, "sway.log") or ""), "合成器没有崩溃过")
 
+def scenario_mark(rep, d, sc):
+    """帧号标记带（PSL_FRAME_MARK=1）+ 眼标记图案，bypass。sc = mark-window | mark-lease。"""
+    path = sc.split("-")[1]; name = "xr-" + sc
+    common(rep, d, sc)
+    if not rep.check(os.path.exists(FRAME_MARK_TOOL), "Stage B 的参考解码器 frame-mark.py 在（只读挂载）", FRAME_MARK_TOOL):
+        return
+    log = read(d, "xr-%s.log" % name) or ""
+    rep.check("pattern eyemark" in log, "[%s] 客户端画的是眼标记图案" % name)
+    frames = [int(x) for x in re.findall(r"frame (\d+) submitted", log)]
+    rep.check(len(frames) >= 12, "[%s] 客户端提交了 ≥12 帧" % name, "%d 帧" % len(frames))
+    env = read(d, "monado-env-%s.txt" % name) or ""
+    rep.check("PSL_XR_PATH_RESOLVED=%s" % path in env, "[%s] 上屏方式 = %s" % (name, path))
+    mlog = read(d, "monado-%s.log" % name) or ""
+    if path == "lease":
+        rep.check("Lease granted" in mlog, "[%s] 合成器把头显连接器租给了 Monado（Lease granted）" % name)
+    rep.check("display bypass" in mlog or "bypass" in mlog, "[%s] pico_swan 的链路模式 = bypass" % name)
+    rep.check("PSL frame mark: on, cell 8, origin tl" in mlog, "[%s] Monado 打开了标记带（cell 8，左上角）" % name)
+    # 独立通道：Monado 日志里每帧一行帧号
+    logged = [(int(a), b) for a, b in re.findall(r"PSL frame mark: frame (\d+) bytes ([0-9a-f]{16})", mlog)]
+    nums = [a for a, _ in logged]
+    rep.check(len(nums) >= 8 and nums == list(range(1, len(nums) + 1)), "[%s] Monado 日志里的帧号从 1 起逐帧 +1、不重复" % name,
+              "%d 帧，%s…%s" % (len(nums), nums[:1], nums[-1:]))
+    if logged:
+        ok = all(mark_encode(a) == b for a, b in (logged[0], logged[len(logged) // 2], logged[-1]))
+        rep.check(ok, "[%s] Monado 算出的 8 个字节 = 参考实现 encode 的结果（第一、中间、最后一帧）" % name, "%d → %s" % logged[-1])
+    # 连拍：每一张不同的标记带都由参考解码器读
+    strips = sorted(glob.glob(os.path.join(d, "%s-b[0-9]*.ppm" % name)))
+    seq = []; bad_after = []; before = 0
+    for sp in strips:
+        no, kind, flags = mark_decode(sp)
+        if no is None:
+            if seq: bad_after.append("%s: %s" % (os.path.basename(sp), kind))
+            else: before += 1
+            continue
+        seq.append(no)
+        if kind != "in" or flags != 0:
+            bad_after.append("%s: kind=%s flags=%s" % (os.path.basename(sp), kind, flags))
+    ack = (read(d, "ack-%s-burst" % name) or "0 0").split()
+    rep.check(len(seq) >= 8, "[%s] 连拍里读出 ≥8 张带标记的画面" % name, "截屏 %s 次，不同的 %d 张，其中第一帧之前没有标记的 %d 张" % (ack[0], len(strips), before))
+    rep.check(not bad_after, "[%s] 第一帧之后每一张都读得出标记（kind=in，flags=0）" % name, "; ".join(bad_after[:4]))
+    rep.check(seq == sorted(seq), "[%s] 屏上的帧号只增不减" % name, " ".join(map(str, seq[:40])))
+    distinct = sorted(set(seq))
+    # 连拍是采样（实际约 0.8 秒一次），停留时间比它短的帧拍不到：Monado 刚启动、客户端的第一帧还没到时的几帧清屏帧
+    # 相隔只有 0.1–0.3 秒。所以按 Monado 日志的时间戳分两类：停留 ≥ DWELL 秒的帧号必须每一个都在屏上读到；
+    # 停留更短的只要求不出现乱序（上面那条），读不到的列出来。另外要求读到的最后 8 个帧号连续。
+    DWELL = 2.0
+    ts = dict((int(n), float(t)) for t, n in re.findall(r"^\[\s*([0-9.]+)\].*PSL frame mark: frame (\d+) bytes", read(d, "journal.txt") or "", re.M))
+    last = distinct[-1] if distinct else 0
+    must = [n for n in range(1, last) if n in ts and n + 1 in ts and ts[n + 1] - ts[n] >= DWELL]
+    short = [n for n in range(1, last) if n in ts and n + 1 in ts and ts[n + 1] - ts[n] < DWELL]
+    missing = [n for n in must if n not in distinct]
+    rep.check(len(must) >= 6 and not missing, "[%s] 停留 ≥%g 秒的帧号每一个都在屏上读到（没有丢帧、没有跳号）" % (name, DWELL),
+              "这样的帧 %d 个：%s；没读到 %s" % (len(must), " ".join(map(str, must)), missing or "无"))
+    tail = distinct[-8:]
+    rep.check(len(tail) == 8 and tail == list(range(tail[0], tail[0] + 8)), "[%s] 屏上读到的最后 8 个帧号连续" % name, " ".join(map(str, tail)))
+    print("NOTE  [%s] 停留不足 %g 秒、连拍拍不到也不算失败的帧号：%s（其中读到了 %s）" % (name, DWELL, " ".join(map(str, short)) or "无", " ".join(str(n) for n in short if n in distinct) or "无"))
+    rep.check(bool(distinct) and distinct[0] == 1, "[%s] 屏上的第一个帧号是 1" % name, "实际 %s" % distinct[:1])
+    rep.check(bool(distinct) and set(distinct) <= set(nums), "[%s] 屏上读出的每个帧号都在 Monado 的日志里（像素和独立通道一致）" % name)
+    # 整帧：标记带 + 两眼的眼标记图案
+    full = os.path.join(d, name + ".ppm")
+    if os.path.exists(full):
+        no, kind, flags = mark_decode(full)
+        rep.check(no is not None and kind == "in" and bool(distinct) and no >= distinct[-1] and no in nums,
+                  "[%s] 整帧截屏左上角读出帧号（不小于连拍里的最后一个，且在日志里）" % name, "frame_no=%s %s" % (no, kind))
+    img = load_shot(rep, d, name, (3552, 3840))
+    if img is not None:
+        eyemark(rep, img, "[%s] 左半 1776x3840" % name, (0, 0, 1776, 3840), 0)
+        eyemark(rep, img, "[%s] 右半 1776x3840" % name, (1776, 0, 1776, 3840), 1)
+    rep.check("code=killed, status=11/SEGV" not in (read(d, "sway.log") or ""), "合成器没有崩溃过")
+    for sp in strips:
+        if os.environ.get("KEEP_PPM") != "1" and sp not in (strips[:1] + strips[-3:]):
+            os.remove(sp)             # 留第一张和最后三张作证，其余删掉
+
 def selftest():
     """像素检查必须能判错：正确的图通过；左右眼对调、转错方向、整屏一色、偏移半个象限都必须失败。"""
     rep = Report()
@@ -365,6 +513,23 @@ def selftest():
     rep.check(not run(off, XR_LEFT, XR_RIGHT), "自测：颜色偏 20 级 → 失败")
     near = Image.synth(W, H, lambda x, y: tuple(max(0, c - 5) for c in two_eyes(XR_LEFT, XR_RIGHT)(x, y)))
     rep.check(run(near, XR_LEFT, XR_RIGHT), "自测：颜色偏 5 级（容差内）→ 通过")
+    # 眼标记图案：两眼各 240x480，并排
+    EW, EH = 240, 480
+    def em(left_eye, right_eye, flip=False):
+        def fn(x, y):
+            e = left_eye if x < EW else right_eye
+            lx = x % EW
+            return eyemark_px(EW, EH, e, EW - 1 - lx if flip else lx, y)
+        return Image.synth(2 * EW, EH, fn)
+    def run_em(img, rot="none"):
+        q = Quiet(); eyemark(q, img, "L", (0, 0, EW, EH), 0, rot); eyemark(q, img, "R", (EW, 0, EW, EH), 1, rot); return q.failed == 0
+    rep.check(run_em(em(0, 1)), "自测：眼标记图案正确 → 通过")
+    rep.check(not run_em(em(1, 0)), "自测：眼标记左右眼对调 → 失败")
+    rep.check(not run_em(em(0, 0)), "自测：眼标记两眼同图 → 失败")
+    rep.check(not run_em(em(0, 1, flip=True)), "自测：眼标记左右镜像 → 失败")
+    rep.check(not run_em(em(0, 1), "180"), "自测：眼标记期望转了 180° → 失败")
+    whole = Image.synth(2 * EW, EH, lambda x, y: eyemark_px(2 * EW, EH, 0, x, y))
+    rep.check(not run_em(whole), "自测：整帧只有一幅图（不分左右半）→ 失败")
     return rep
 
 # 单张截图的判定（给别的目录用，不依赖本目录的结果目录结构）：期望的画面由 psl-xr-bars / psl-wl-fill 的固定图案决定
@@ -404,6 +569,7 @@ if __name__ == "__main__":
     else:
         sc, d = sys.argv[1], sys.argv[2]
         rep = Report()
-        {"window": scenario_window, "lease": scenario_lease, "nodisplay": scenario_nodisplay, "nopatch": scenario_nopatch, "debug": lambda r, x: r.check(True, "debug 场景不做判定")}[sc](rep, d)
+        {"window": scenario_window, "lease": scenario_lease, "nodisplay": scenario_nodisplay, "nopatch": scenario_nopatch,
+         "mark-window": lambda r, x: scenario_mark(r, x, "mark-window"), "mark-lease": lambda r, x: scenario_mark(r, x, "mark-lease"), "debug": lambda r, x: r.check(True, "debug 场景不做判定")}[sc](rep, d)
     print("RESULT %s %s pass=%d fail=%d" % (sc, "PASS" if rep.failed == 0 and rep.passed > 0 else "FAIL", rep.passed, rep.failed))
     sys.exit(0 if rep.failed == 0 and rep.passed > 0 else 1)

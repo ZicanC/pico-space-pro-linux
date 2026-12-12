@@ -55,7 +55,7 @@ static_checks() {   # 不需要容器的检查：脚本语法、锁文件与清�
   while read -r name sum path; do
     case "$path" in compositor/out/repo/*) ;; *) continue;; esac
     if [ -f "$PSL_WORK/$path" ] && [ "$(shasum -a 256 "$PSL_WORK/$path" | cut -d' ' -f1)" = "$sum" ]; then
-      echo "stageA 钉住的 $name：$(basename "$path") 在，sha256 相符$([ "$(cat "$OUT_DIR/repo/$name.current" 2>/dev/null)" = "$(basename "$path")" ] || echo "（不是当前构建：等 stageA 换到 $(cat "$OUT_DIR/repo/$name.current" 2>/dev/null)）")"
+      echo "stageA 钉住的 ${name}：$(basename "$path") 在，sha256 相符$([ "$(cat "$OUT_DIR/repo/$name.current" 2>/dev/null)" = "$(basename "$path")" ] || echo "（不是当前构建：等 stageA 换到 $(cat "$OUT_DIR/repo/$name.current" 2>/dev/null)）")"
     else echo "stageA 的 local-packages.txt 引用的 $path 不在或 sha256 不符"; rc=1; fi
   done < <(sed -e 's/#.*//' "$STAGEA_DIR/rootfs/local-packages.txt")
   echo "锁文件：$(grep -c '^session ' "$COMP_DIR/rootfs/packages.lock") 个 session 包，$(grep -c '^test ' "$COMP_DIR/rootfs/packages.lock") 个 test 包"
@@ -76,10 +76,12 @@ step "QEMU：window（窗口模式）" run-qemu-window.log "$COMP_DIR/tests/run-
 step "QEMU：lease（DRM 租约）" run-qemu-lease.log "$COMP_DIR/tests/run-qemu.sh" lease
 step "QEMU：nodisplay（没有显示设备）" run-qemu-nodisplay.log "$COMP_DIR/tests/run-qemu.sh" nodisplay
 step "QEMU：nopatch（内核不带头显补丁）" run-qemu-nopatch.log "$COMP_DIR/tests/run-qemu.sh" nopatch
+step "QEMU：mark-window（帧号标记带，窗口）" run-qemu-mark-window.log "$COMP_DIR/tests/run-qemu.sh" mark-window
+step "QEMU：mark-lease（帧号标记带，租约）" run-qemu-mark-lease.log "$COMP_DIR/tests/run-qemu.sh" mark-lease
 
 {
   echo "---"
-  for sc in window lease nodisplay nopatch; do tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"; done
+  for sc in window lease nodisplay nopatch mark-window mark-lease; do tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"; done
   tail -n1 "$LOG_DIR/checker-selftest.log" 2>/dev/null
   echo "用时 $(( $(date +%s) - T0 )) 秒；磁盘：$(du -sh "$COMP_DIR" | cut -f1)（compositor/）"
   if [ $FAILS = 0 ]; then echo "总结：PASS（全部 $(grep -c '^PASS' "$SUM") 步通过）"; else echo "总结：FAIL（$FAILS 步失败）"; fi

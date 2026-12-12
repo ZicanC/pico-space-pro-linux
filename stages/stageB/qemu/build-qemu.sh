@@ -43,7 +43,7 @@ esac
 if [ "${1:-}" = clone ]; then
   NEW="${2:-}"
   case "$NEW" in "$DEFAULT_VOLUME"-?*) ;; *) die "用法: build-qemu.sh clone $DEFAULT_VOLUME-<name>（得到: '${NEW}'）" ;; esac
-  docker volume inspect "$DEFAULT_VOLUME" >/dev/null 2>&1 || die "没有 $DEFAULT_VOLUME：先运行 build-qemu.sh"
+  docker volume inspect "$DEFAULT_VOLUME" >/dev/null 2>&1 || die "没有 ${DEFAULT_VOLUME}：先运行 build-qemu.sh"
   if docker volume inspect "$NEW" >/dev/null 2>&1; then
     die "volume $NEW 已存在（build-qemu.sh drop $NEW 后再 clone，或直接 QEMU_VOLUME=$NEW 增量构建）"
   fi

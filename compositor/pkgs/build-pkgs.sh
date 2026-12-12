@@ -22,7 +22,7 @@ todo=()
 for p in ${PKGS:-monado-pico psl-compositor psl-compositor-tests}; do
   h=$(inputs "$p")
   if [ "$FORCE" = 0 ] && [ "$(cat "$REPO/$p.inputs" 2>/dev/null)" = "$h" ] && [ -f "$REPO/$(cat "$REPO/$p.current" 2>/dev/null)" ]; then
-    log "$p：输入没变，跳过"
+    log "${p}：输入没变，跳过"
   else
     todo+=("$p"); echo "$h" > "$REPO/$p.inputs.new"
   fi

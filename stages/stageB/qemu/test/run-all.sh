@@ -4,7 +4,8 @@
 # run-all.sh - run every device-model test against one QEMU build volume (P3, owner ref-a):
 #   the 8 qtests (qtest-skel, qtest-vivian-{iatu,mbox,ipc,hooks,literpc,lq}, qtest-vivian-virtio
 #   in both kick modes, qtest-vivian-selfdma (P3 fix A1), qtest-vivian-sensor and qtest-vivian-tsync
-#   (stage B8), qtest-vivian-hdma (stage B6), qtest-vivian-pose (stage B10 pose properties)),
+#   (stage B8), qtest-vivian-hdma (stage B6), qtest-vivian-pose (stage B10 pose properties),
+#   qtest-vivian-frame (stage B11 frame tap)),
 #   the host unit tests svc-unit/run.sh and tools-selftest/selftest.py.
 #
 #   QEMU_VOLUME=psl-stageb-qemu qemu/test/run-all.sh LOG_PREFIX [JOBS]
@@ -29,7 +30,7 @@ tests=(skel:qtest-skel.py iatu:qtest-vivian-iatu.py mbox:qtest-vivian-mbox.py
        lq:qtest-vivian-lq.py "virtio-ring:qtest-vivian-virtio.py --kick=ring"
        "virtio-hook:qtest-vivian-virtio.py --kick=hook" selfdma:qtest-vivian-selfdma.py
        sensor:qtest-vivian-sensor.py tsync:qtest-vivian-tsync.py hdma:qtest-vivian-hdma.py
-       pose:qtest-vivian-pose.py)
+       pose:qtest-vivian-pose.py frame:qtest-vivian-frame.py eyes:qtest-vivian-eyes.py vst:qtest-vivian-display.py)
 
 {
   echo "# run-all.sh $PFX  $(date -u +%FT%TZ)  volume $VOL"

@@ -39,6 +39,9 @@
 #include "vivian-svc-simctl.h"
 #include "vivian-svc-sensor.h"
 #include "vivian-tsync.h"
+#include "vivian-eyes.h"
+#include "vivian-svc-display.h"
+#include "vivian-frame.h"
 #include "vivian-hdma.h"
 
 /* virt machine MSI doorbells, for msi-cfg symbolization only */
@@ -725,6 +728,9 @@ static void vivian_ep_reset_hold(Object *obj, ResetType type)
     vivian_simctl_reset(s->simctl);
     vivian_sns_reset(s->sns);
     vivian_tsync_reset(s->tsync);
+    vivian_frame_reset(s->frame);
+    vivian_eyes_reset(s->eyes);
+    vivian_display_reset(s->display);
     vivian_hooks_reset(s->hooks);
 }
 
@@ -748,6 +754,8 @@ static void vivian_ep_exit(PCIDevice *pdev)
     vivian_sns_stop_timers(s->sns);
     vivian_tsync_stop_timers(s->tsync);
     vivian_hdma_stop_timers(s->hdma);
+    vivian_frame_unrealize(s->frame);
+    vivian_display_stop_timers(s->display);
     vivian_hooks_stop_timers(s->hooks);
     if (s->migration_blocker) {
         migrate_del_blocker(&s->migration_blocker);
@@ -896,6 +904,9 @@ static void vivian_ep_realize(PCIDevice *pdev, Error **errp)
         !vivian_sns_realize(s->sns, errp) ||
         !vivian_tsync_realize(s->tsync, errp) ||
         !vivian_hdma_realize(s->hdma, errp) ||
+        !vivian_frame_realize(s->frame, errp) ||
+        !vivian_display_realize(s->display, errp) ||
+        !vivian_eyes_realize(s->eyes, errp) ||
         !vivian_hooks_realize(s->hooks, errp)) {
         goto fail;
     }
@@ -929,6 +940,9 @@ static void vivian_ep_instance_init(Object *obj)
     s->sns = vivian_sns_new(s);
     s->tsync = vivian_tsync_new(s);
     s->hdma = vivian_hdma_new(s);
+    s->frame = vivian_frame_new(s);
+    s->eyes = vivian_eyes_new(s);
+    s->display = vivian_display_new(s);
 }
 
 static void vivian_ep_instance_finalize(Object *obj)
@@ -936,6 +950,9 @@ static void vivian_ep_instance_finalize(Object *obj)
     VivianEPState *s = VIVIAN_EP(obj);
 
     /* reverse creation order; every _free handles a never-realized module */
+    vivian_display_free(s->display);
+    vivian_eyes_free(s->eyes);
+    vivian_frame_free(s->frame);
     vivian_hdma_free(s->hdma);
     vivian_tsync_free(s->tsync);
     vivian_sns_free(s->sns);
@@ -1010,6 +1027,47 @@ static const Property vivian_ep_properties[] = {
     /* stage B6: HDMA engine (docs/b6-model.md) */
     DEFINE_PROP_UINT32("hdma-ap-chans", VivianEPState, cfg.hdma_ap_chans, 3),
     DEFINE_PROP_UINT32("hdma-delay-us", VivianEPState, cfg.hdma_delay_us, 0),
+    /* stage B11 (docs/b11-frame-interface.md) */
+    DEFINE_PROP_STRING("frame-tap", VivianEPState, cfg.frame_tap),
+    DEFINE_PROP_STRING("frame-console", VivianEPState, cfg.frame_console),
+    DEFINE_PROP_STRING("frame-dir", VivianEPState, cfg.frame_dir),
+    DEFINE_PROP_STRING("frame-mark", VivianEPState, cfg.frame_mark),
+    DEFINE_PROP_UINT32("frame-mark-cell", VivianEPState, cfg.frame_mark_cell,
+                       VIVIAN_FRAME_MARK_CELL_DEF),
+    DEFINE_PROP_STRING("frame-mark-origin", VivianEPState,
+                       cfg.frame_mark_origin),
+    DEFINE_PROP_STRING("frame-mode", VivianEPState, cfg.frame_mode),
+    DEFINE_PROP_UINT32("frame-max", VivianEPState, cfg.frame_max, 0),
+    DEFINE_PROP_BOOL("frame-dup", VivianEPState, cfg.frame_dup, false),
+    /* stage B13 (docs/b13-eye-backend.md) */
+    DEFINE_PROP_STRING("frame-eyes", VivianEPState, cfg.frame_eyes),
+    DEFINE_PROP_STRING("frame-eye-split", VivianEPState, cfg.frame_eye_split),
+    DEFINE_PROP_STRING("frame-eye-panel", VivianEPState, cfg.frame_eye_panel),
+    DEFINE_PROP_STRING("frame-eye-fit", VivianEPState, cfg.frame_eye_fit),
+    DEFINE_PROP_STRING("frame-eye-tag", VivianEPState, cfg.frame_eye_tag),
+    DEFINE_PROP_STRING("frame-gate", VivianEPState, cfg.frame_gate),
+    DEFINE_PROP_STRING("frame-inject", VivianEPState, cfg.frame_inject),
+    /* stage B12: display control service (docs/b12-display-rpc.md) */
+    DEFINE_PROP_UINT32("svc-addr-display", VivianEPState, cfg.svc_addr_display,
+                       VIVIAN_RPMSG_ADDR_DISPLAY),
+    DEFINE_PROP_STRING("display", VivianEPState, cfg.display),
+    DEFINE_PROP_STRING("display-gate", VivianEPState, cfg.display_gate),
+    DEFINE_PROP_STRING("display-size-dpu", VivianEPState,
+                       cfg.display_size_dpu),
+    DEFINE_PROP_STRING("display-size-bypass", VivianEPState,
+                       cfg.display_size_bypass),
+    DEFINE_PROP_UINT32("display-ready", VivianEPState, cfg.display_ready_ms,
+                       20),
+    DEFINE_PROP_UINT32("display-boot-timeout", VivianEPState,
+                       cfg.display_boot_timeout_ms, 1250),
+    DEFINE_PROP_UINT32("display-fps-max", VivianEPState, cfg.display_fps_max,
+                       240),
+    DEFINE_PROP_UINT32("display-vendor-max", VivianEPState,
+                       cfg.display_vendor_max, 2),
+    DEFINE_PROP_BOOL("display-report", VivianEPState, cfg.display_report,
+                     true),
+    DEFINE_PROP_BOOL("frame-csv-drops", VivianEPState, cfg.frame_csv_drops,
+                     false),
 };
 
 static void vivian_ep_class_init(ObjectClass *klass, const void *data)

@@ -27,7 +27,7 @@ esac
 : "${QEMU_BIN:=qemu-system-aarch64}"
 : "${QEMU_CONTAINER_NAME:=psl-stageb-qemu-run-$$-$RANDOM}"
 
-docker volume inspect "$VOLUME" >/dev/null 2>&1 || die "没有 docker volume $VOLUME：先运行 qemu/build-qemu.sh（私有 volume: build-qemu.sh clone $VOLUME）"
+docker volume inspect "$VOLUME" >/dev/null 2>&1 || die "没有 docker volume ${VOLUME}：先运行 qemu/build-qemu.sh（私有 volume: build-qemu.sh clone ${VOLUME}）"
 
 args=(--name "$QEMU_CONTAINER_NAME" --init -i -v "$VOLUME:/qemu-build:ro")
 if [ -t 0 ] && [ -t 1 ]; then args+=(-t); fi

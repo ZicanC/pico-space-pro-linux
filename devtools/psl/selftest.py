@@ -238,6 +238,8 @@ class Ctx:
         self._home = str(Path.home())
         self.emu_started = False            # 这次运行启动过（或试过启动）自测实例
         self.emu_removed = False            # stop 步骤已经关机并删除了它
+        # e2e 步骤走到了哪个检查点（证据记录用）：reached = 依次通过了的，current = 正在做的
+        self.e2e: Dict = {"ran": False, "reached": [], "current": None, "detail": {}, "guest_packages": None}
         try:                                # 运行前登记里的默认目标：自测结束后保持原样
             from psl import target as T
             self.orig_default = T.registry_default()
@@ -270,6 +272,14 @@ class Ctx:
         if check_rc is not None and rc != check_rc:
             raise StepFail("psl %s 退出码 %d（期望 %d）：%s" % (" ".join(sargs), rc, check_rc, _tail(_both(out, err))))
         return (rc, out, err) if stderr else (rc, out)
+
+    def at(self, stage: Optional[str], detail: str = "") -> None:
+        """e2e 步骤进入下一个检查点：上一个算通过（detail 是它的实际结果）。stage=None 表示最后一个也通过了。"""
+        cur = self.e2e["current"]
+        if cur is not None:
+            self.e2e["reached"].append(cur)
+            self.e2e["detail"][cur] = detail or "符合"
+        self.e2e["current"] = stage
 
     @property
     def backend(self) -> Dict:
@@ -892,7 +902,32 @@ E2E_BACKEND = "vivian-qemu"                # 带设备模型和显卡的后端�
 E2E_INSTANCE = "selftest-e2e"
 E2E_TARGET = "emu:" + E2E_INSTANCE
 E2E_SHOT_TIMEOUT = 240                     # 从测试画面客户端启动到截图符合的最长等待（软件渲染，TCG）
+E2E_GUEST_PACKAGES = ("monado-pico", "psl-compositor", "psl-compositor-tests", "pico-copro", "psl-emu-vivian",
+                      "psl-emu-guest", "psl-emu-copro")
 BARS_DONE_RE = re.compile(r"done, (\d+) frames submitted, (\d+) distinct head poses")
+
+
+def parse_guest_packages(out: str) -> Dict[str, str]:
+    """`pacman -Q 包…; uname -r` 的输出 → {包名: 版本, "kernel": 内核版本}。没装的包不出现。"""
+    lines = [ln.split() for ln in out.strip().splitlines() if ln.strip()]
+    got = {ln[0]: ln[1] for ln in lines[:-1] if len(ln) == 2 and ln[0] in E2E_GUEST_PACKAGES}
+    if lines and len(lines[-1]) == 1:
+        got["kernel"] = lines[-1][0]
+    return got
+
+
+def e2e_stages() -> List[Dict]:
+    """e2e 步骤的检查点（按执行顺序，也是数据流向）：证据记录里用它们回答"坏在哪一段"。"""
+    from psl import evidence as E
+    S = E.stage
+    return [
+        S("boot", "platform", "虚拟设备", "设备模型后端的虚拟设备启动，开发层装好，后端要求的单元都在运行"),
+        S("copro", "transport", "协处理器服务查询", "copro-cli 经内核驱动向设备模型查到服务地址"),
+        S("session", "compositor", "图形会话", "psl-session.target 在 90 秒内变成 active"),
+        S("pose", "transport", "位姿", "OpenXR 样例经 Monado 读到设备模型给的位姿：有效且在跟踪，高度在后端给的范围内"),
+        S("ap-scanout", "compositor", "AP 侧扫描输出", "虚拟显卡的截屏尺寸等于链路帧，每个视口四个象限的颜色符合测试画面"),
+        S("client", "compositor", "测试画面客户端", "客户端正常结束，系统名符合后端，逐帧的头部位姿在变"),
+    ]
 
 
 def e2e_prereqs(be: Dict, work: Path, image_exists: Callable[[str], bool]) -> Tuple[Optional[Path], List[str]]:
@@ -953,6 +988,8 @@ def s_e2e(c: Ctx) -> str:
     disp = exp["display"]
     t = ["-t", E2E_TARGET]
     parts: List[str] = []
+    c.e2e["ran"] = True
+    c.at("boot")
     try:
         c.psl("emu", "start", "--fresh", "--name", E2E_INSTANCE, "--backend", E2E_BACKEND,
               "--ssh-port", str(EMU_SSH_PORT), timeout=1800)
@@ -963,6 +1000,10 @@ def s_e2e(c: Ctx) -> str:
         want = ["unit " + u for u in be.get("guest_units") or []] + ["user-unit " + u for u in be.get("guest_user_units") or []]
         bad = ["%s=%s" % (w, st.get(w, "?")) for w in want if st.get(w) != "active"]
         need(not bad, "后端要求的单元没有运行：%s%s" % (", ".join(bad), _tail(out)))
+        _, out = c.psl("shell", *t, "--", "pacman -Q %s 2>/dev/null; uname -r" % " ".join(E2E_GUEST_PACKAGES),
+                       check_rc=None, timeout=120)
+        c.e2e["guest_packages"] = parse_guest_packages(out)
+        c.at("copro", "虚拟设备启动，开发层装好，单元在运行：%s" % (", ".join(want) or "（后端没有要求）"))
         # 1 协处理器：copro-cli 经内核驱动问设备模型
         probe = exp.get("copro_probe")
         if probe:
@@ -970,11 +1011,13 @@ def s_e2e(c: Ctx) -> str:
             need(re.search(probe["regex"], out) is not None,
                  "copro-cli 输出不符合 /%s/：%s" % (probe["regex"], _tail(_both(out, err))))
             parts.append("copro-cli 经驱动回答了 %s" % probe["args"][0])
+        c.at("session", parts[-1] if parts else "后端没有给 copro_probe")
         # 2 图形会话就绪
         _, out, err = c.psl("shell", *t, "--",
                             "for i in $(seq 90); do systemctl --user is-active -q psl-session.target && break; sleep 1; done; "
                             "systemctl --user is-active psl-session.target", check_rc=None, stderr=True, timeout=300)
         need(out.strip().splitlines()[-1:] == ["active"], "图形会话没有就绪（psl-session.target）：" + _tail(_both(out, err)))
+        c.at("pose", "psl-session.target 是 active")
         # 3 位姿：OpenXR 样例（STAGE 空间的高度、VALID+TRACKED 比例、时间戳）
         rc, out, err = c.psl("run", *t, str(SAMPLE), "--no-build", "--", "--frames", str(RUN_FRAMES), "--check",
                              "--space", "stage", check_rc=None, timeout=900, stderr=True)
@@ -986,6 +1029,7 @@ def s_e2e(c: Ctx) -> str:
             _, o, e = c.psl("logs", *t, *spec["args"], "-n", "3000", stderr=True)
             need(re.search(spec["regex"], o) is not None,
                  "psl logs %s 里没有 /%s/：%s" % (" ".join(spec["args"]), spec["regex"], _tail(_both(o, e))))
+        c.at("ap-scanout", parts[-1])
         # 4 出图：测试画面客户端 + 截图
         if pkg_file is not None:
             share = emu.instance_dir(E2E_INSTANCE) / "share"
@@ -1010,10 +1054,13 @@ def s_e2e(c: Ctx) -> str:
         keep.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(str(shot), str(keep))
         need(not problems, "截图不符合测试画面（%s）：%s" % (C.rel(keep), "；".join(problems[:4])))
+        c.at("client", "截图 %dx%d，%d 个视口的象限颜色全部符合（第 %d 张）"
+             % (disp["size"][0], disp["size"][1], len(disp["viewports"]), nshots))
         c.psl("shell", *t, "--", "systemctl --user stop psl-selftest-e2e.service", check_rc=None, timeout=120)
         _, jout = c.psl("shell", *t, "--", "journalctl --user -u psl-selftest-e2e.service --no-pager -o cat | "
                         "grep -E 'system \"|done,|rror' | tail -n 20", check_rc=None, timeout=120)
         parts.append(analyze_bars(jout, exp))
+        c.at(None, parts[-1])
         parts.append("截图 %dx%d，%d 个视口的象限颜色全部符合（第 %d 张，%s）"
                      % (disp["size"][0], disp["size"][1], len(disp["viewports"]), nshots, C.rel(keep)))
     finally:
@@ -1080,6 +1127,70 @@ def cleanup_emu(c: Ctx) -> None:
                        % (EMU_INSTANCE, rc, EMU_INSTANCE))
 
 
+def selftest_argv(args) -> List[str]:
+    """这次运行的命令行（证据记录的复现命令）。"""
+    argv = ["selftest"]
+    for flag, on in (("--quick", args.quick), ("--keep", args.keep), ("--keep-going", args.keep_going)):
+        if on:
+            argv.append(flag)
+    for n in args.only or []:
+        argv += ["--only", n]
+    for n in args.skip or []:
+        argv += ["--skip", n]
+    if args.start:
+        argv += ["--from", args.start]
+    return argv
+
+
+def build_evidence(c: Ctx, results: List[Tuple[str, str, str, float, str]], argv: List[str],
+                   backend: Optional[Dict], docker: bool = True) -> Dict:
+    """这次自测的证据记录（psl evidence；格式见 psl/evidence.py）。检查点 = e2e 步骤走过的几处 + 模型一侧
+    的几处（SKIP：归 psl displaytest）：自测只看 AP 侧的扫描输出，记录里要看得出这一点。"""
+    from psl import displaytest as D
+    from psl import evidence as E
+    stages = e2e_stages()
+    e2e = next((r for r in results if r[0] == "e2e"), None)
+    skipped = ["步骤 %s：%s" % (r[0], r[4]) for r in results if r[2] == "SKIP"]
+    if e2e is None:
+        for st in stages:
+            st["status"], st["actual"] = "SKIP", "这次运行没有选 e2e 步骤"
+        skipped.append("e2e 的检查点：这次运行没有选 e2e 步骤")
+    elif e2e[2] == "SKIP" or not c.e2e["ran"]:
+        for st in stages:
+            st["status"], st["actual"] = "SKIP", e2e[4]
+    else:
+        E.settle(stages, c.e2e["reached"], c.e2e["current"] if e2e[2] == "FAIL" else None, c.e2e["detail"], e2e[4])
+    why = "psl selftest 不跑这一段（只看 AP 侧的扫描输出）：模型一侧由 psl displaytest 验证，结果在它自己的证据记录里"
+    stages += D.model_stages("SKIP", why)
+    skipped.append("模型一侧的检查点（%s）：%s" % (" ".join(D.MODEL_STAGE_IDS), why))
+    versions = E.collect_versions(backend, docker=docker)
+    versions["base_kernel"] = E.collect_versions({"name": "stageA"}, docker=False)["kernel"]   # 前 20 步用的内核
+    versions["guest_packages"] = c.e2e["guest_packages"]
+    steps = [{"name": n, "title": t, "status": st, "seconds": round(dt, 1), "detail": d}
+             for n, t, st, dt, d in results]
+    return E.make_record(
+        "selftest", E.new_run_id("selftest"), versions=versions, inputs=E.collect_inputs(backend),
+        mode=E.mode_of(backend), stages=stages, steps=steps, skipped=skipped,
+        repro=["tools/workspace.py psl " + C.quote(argv)], log="logs/" + c.log.name, level="synthetic",
+        assumptions=["出图只核对 AP 侧虚拟显卡的扫描输出，没有经过设备模型的显示部分",
+                     "bypass 链路帧左右对半分（每眼 1776×3840），没有旋转——布局是推测，要上机确认"])
+
+
+def write_evidence(c: Ctx, results, args) -> Optional[str]:
+    """写证据记录；出错只记一条备注，不影响自测的结果。返回 run_id。"""
+    try:
+        from psl import emu
+        from psl import evidence as E
+        be = emu.load_backend(E2E_BACKEND) if E2E_BACKEND in emu.list_backends() else None
+        rec = build_evidence(c, results, selftest_argv(args), be)
+        path = E.save(rec)
+        c.write("\n证据记录：%s\n%s" % (C.rel(path), E.render(rec)))
+        return rec["run_id"]
+    except Exception as e:                      # 证据记录是附带产物
+        c.notes.append("没能写证据记录：%s: %s" % (type(e).__name__, e))
+        return None
+
+
 def cmd_selftest(args) -> int:
     C.LOGS.mkdir(parents=True, exist_ok=True)
     log = C.LOGS / ("selftest-%s.log" % time.strftime("%Y%m%d-%H%M%S"))
@@ -1129,6 +1240,9 @@ def cmd_selftest(args) -> int:
     summary = "\n结果：%d 步，PASS %d，FAIL %d，SKIP %d，用时 %.0fs\n日志：%s" % (
         len(results), sum(1 for r in results if r[2] == "PASS"), nf, sum(1 for r in results if r[2] == "SKIP"),
         time.time() - t_all, C.rel(log))
+    rid = write_evidence(c, results, args)
+    if rid:
+        summary += "\n证据记录：out/evidence/%s/record.json（psl evidence show %s）" % (rid, rid)
     for n in c.notes:
         summary += "\n备注：" + n
     print(summary)

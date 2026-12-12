@@ -49,7 +49,7 @@ if [ "${QEMU_SKIP_GPG:-0}" = 1 ]; then
 fi
 if [ "${QEMU_FORCE_VERIFY:-0}" != 1 ] && [ -f "$STAMP" ] && grep -q "^sha256=$QEMU_SHA256\$" "$STAMP" \
    && grep -q "^fpr=$QEMU_SIGNING_FPR\$" "$STAMP"; then
-  log "GPG 验签已做过（$STAMP）"
+  log "GPG 验签已做过（${STAMP}）"
   exit 0
 fi
 

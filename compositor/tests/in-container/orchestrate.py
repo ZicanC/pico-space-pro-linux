@@ -2,6 +2,8 @@
 """在 psl-compositor-tools 容器里运行：拉起 QEMU（TCG），跟着客体打在串口上的 "PSL-COMPTEST ..." 行做事：
   shot <名字> / shotwait <名字> <秒>  → 用 QMP screendump 把 QEMU 的显示输出（virtio-gpu 的扫描输出）存成 /share/results/<名字>.ppm，
                  再建 ack-<名字> 让客体继续
+  burst-start <名字> / burst-stop <名字>  → 两者之间连续截屏（约每 0.5 秒一次），每次只留下最上面 16 行
+                 （帧号标记带所在的位置），内容和上一张相同的不留：/share/results/<名字>-b<序号>.ppm
   exit ...     → 等 QEMU 自己关机退出
 结束后串口全文在 /share/results/serial.log。退出码：0 = QEMU 正常走完；1 = 超时或 QEMU 异常退出。
 通过与否不在这里判定（见 checks.py）。"""
@@ -71,6 +73,30 @@ def all_black(path):
     except Exception:
         return True
 
+BURST_ROWS = 16
+burst = None       # {"name", "n"（截屏次数）, "kept"（留下的张数）, "last"（上一张留下的内容）, "t"}
+
+def burst_dump():
+    """连拍中的一次截屏：只保留最上面 BURST_ROWS 行，和上一张不同才写盘。"""
+    tmp = os.path.join(res, ".burst.ppm")
+    rr = qmp_cmd("screendump", filename=tmp)
+    burst["n"] += 1; burst["t"] = time.time()
+    try:
+        with open(tmp, "rb") as f:
+            head = f.read(64)
+            m = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", head)
+            w, h = int(m.group(1)), int(m.group(2))
+            f.seek(m.end()); rows = f.read(w * 3 * min(BURST_ROWS, h))
+        os.remove(tmp)
+    except Exception as e:
+        print("[orchestrate] burst %s: 第 %d 次截屏失败 %s %s" % (burst["name"], burst["n"], rr.get("error", ""), e), flush=True); return
+    strip = b"P6\n%d %d\n255\n" % (w, min(BURST_ROWS, h)) + rows
+    if strip != burst["last"]:
+        burst["last"] = strip
+        with open(os.path.join(res, "%s-b%04d.ppm" % (burst["name"], burst["kept"])), "wb") as f:
+            f.write(strip)
+        burst["kept"] += 1
+
 serial = open(os.path.join(res, "serial.log"), "wb")
 buf = b""; state = "run"; rc = 1; exit_seen = None
 pat = re.compile(rb"PSL-COMPTEST (\S+) ?(.*)$")
@@ -80,7 +106,9 @@ while True:
         print("[orchestrate] 超时（%ds），杀掉 QEMU" % a.timeout, flush=True); p.kill(); break
     if exit_seen and time.time() - exit_seen > 180:
         print("[orchestrate] 客体结束后 180 秒 QEMU 没有退出，杀掉", flush=True); p.kill(); rc = 0; break
-    r, _, _ = select.select([p.stdout], [], [], min(left, 5))
+    if burst and time.time() - burst["t"] >= 0.5:
+        burst_dump()
+    r, _, _ = select.select([p.stdout], [], [], min(left, 0.25 if burst else 5))
     if not r:
         if p.poll() is not None: break
         continue
@@ -113,6 +141,13 @@ while True:
             ok = "return" in rr and os.path.exists(out)
             print("[orchestrate] screendump %s: %s" % (name, "ok %d bytes" % os.path.getsize(out) if ok else rr), flush=True)
             open(os.path.join(res, "ack-" + name), "w").write("ok\n" if ok else "failed\n")
+        elif verb == "burst-start":
+            burst = {"name": re.sub(r"[^A-Za-z0-9_.-]", "_", rest.split()[0]), "n": 0, "kept": 0, "last": None, "t": 0}
+        elif verb == "burst-stop" and burst:
+            burst_dump()
+            print("[orchestrate] burst %s: 截了 %d 次，留下 %d 张不同的" % (burst["name"], burst["n"], burst["kept"]), flush=True)
+            open(os.path.join(res, "ack-%s-burst" % burst["name"]), "w").write("%d %d\n" % (burst["n"], burst["kept"]))
+            burst = None
         elif verb == "exit":
             exit_seen = time.time()
 p.wait()

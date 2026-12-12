@@ -3,14 +3,17 @@
 #   window  头显连接器是普通输出：开机 → 会话 → Wayland 客户端出图 → Monado（窗口）+ OpenXR 客户端，bypass 和 dpu 两种链路模式
 #   lease   头显连接器带 non-desktop：2D 在虚拟桌面，Monado 经 DRM 租约直出，bypass 和 dpu
 #   nopatch    内核不带头显补丁的参数、QEMU 的显卡直接给 3552x3840：窗口模式两种链路模式都出图（模式表里没有的那种走自定义模式回退）
+#   mark-window / mark-lease  打开帧号标记带（PSL_FRAME_MARK=1）+ 眼标记图案，窗口 / 租约各一次（bypass）；连续截屏，
+#              用 Stage B 的参考解码器 stageb-qemu/userspace/tools/frame-mark.py（只读）读回帧号
 #   nodisplay  QEMU 不带显卡：合成器单元被启动条件跳过，系统状态 running（不是 degraded）
 # 产物：out/results/<场景>/（串口、各进程日志、合成器的输出信息、截屏缩略图），日志 logs/qemu-<场景>.log、logs/check-<场景>.log
 source "$(dirname "$0")/../env.sh"
-SC=${1:?用法: run-qemu.sh window|lease|nodisplay|nopatch}
+SC=${1:?用法: run-qemu.sh window|lease|nodisplay|nopatch|mark-window|mark-lease}
 case "$SC" in
   window) APPEND="virtio_gpu.psl_hmd=1" ;;
   lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
-  debug)  APPEND="virtio_gpu.psl_hmd=1" ;;
+  debug|mark-window)  APPEND="virtio_gpu.psl_hmd=1" ;;
+  mark-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
   nodisplay) APPEND=""; GPU=none ;;
   nopatch) APPEND=""; GPU="xres=3552,yres=3840" ;;
   *) die "未知场景 $SC" ;;
@@ -29,9 +32,10 @@ docker run --rm --platform "$DOCKER_PLATFORM" \
      --rootfs /r/psl-compositor-rootfs-aarch64.ext4 --gpu "${GPU:-xres=1280,yres=720}" --append "$APPEND" \
      --timeout "${QEMU_TIMEOUT:-3000}" 2>&1 | tee "$LOG_DIR/qemu-$SC.log"
 qrc=${PIPESTATUS[0]}
-docker run --rm --platform "$DOCKER_PLATFORM" -e KEEP_PPM="${KEEP_PPM:-0}" -v "$RES:/res" -v "$COMP_DIR/tests/in-container:/t:ro" \
+FM_DIR="${FRAME_MARK_DIR:-$PSL_WORK/stageb-qemu/userspace/tools}"; mkdir -p "$CACHE_DIR/empty"; [ -f "$FM_DIR/frame-mark.py" ] || FM_DIR="$CACHE_DIR/empty"
+docker run --rm --platform "$DOCKER_PLATFORM" -e KEEP_PPM="${KEEP_PPM:-0}" -v "$RES:/res" -v "$COMP_DIR/tests/in-container:/t:ro" -v "$FM_DIR:/fm:ro" \
   "$TOOLS_IMAGE" python3 /t/checks.py "$SC" /res 2>&1 | tee "$LOG_DIR/check-$SC.log"
 crc=${PIPESTATUS[0]}
 set -e
-[ "$qrc" = 0 ] || log "QEMU 没有正常走完（退出码 $qrc）"
+[ "$qrc" = 0 ] || log "QEMU 没有正常走完（退出码 ${qrc}）"
 [ "$qrc" = 0 ] && [ "$crc" = 0 ]

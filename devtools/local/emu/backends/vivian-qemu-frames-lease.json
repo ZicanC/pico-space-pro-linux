@@ -1,0 +1,137 @@
+{
+  "name": "vivian-qemu-frames-lease",
+  "available": true,
+  "local_only": true,
+  "description": "（只在本地）同 vivian-qemu-frames，换 emu-hmd 内核变体并把头显连接器标成 non-desktop：运行时经 DRM 租约直出。psl displaytest 的租约路径用。",
+  "guest_marker": "vivian-qemu",
+  "qemu_image": "psl-emu-vivian-qemu:1",
+  "qemu_binary": "/opt/vivian-qemu/bin/qemu-system-aarch64",
+  "qemu_machine": null,
+  "qemu_accel": null,
+  "qemu_args": [
+    "-device",
+    "vivian-ep,id=vivian,pose-producer=on,slam-rate-hz=100,sensor-run=timer,pose-confidence=1,pose-basis=app,transcript={state}/vivian.transcript,frame-tap=console,frame-mode=bypass,frame-dir={state}/frames,frame-mark=require,frame-mark-cell=8,frame-mark-origin=tl,frame-eyes=on,frame-eye-split=lr,frame-eye-tag=corner,display=on,frame-gate=display,display-size-bypass=3552x3840",
+    "-device",
+    "virtio-gpu-pci,xres=3552,yres=3840",
+    "-device",
+    "virtio-keyboard-pci",
+    "-qmp",
+    "unix:/run/psl-emu/qmp.sock,server=on,wait=off"
+  ],
+  "kernel": "stageb-qemu/out/export/emu-hmd/Image",
+  "kernel_modules": "stageb-qemu/out/export/emu-hmd/lib/modules/6.12.58-stageb-emu-hmd",
+  "vendor_modules": [],
+  "initrd_extra": [],
+  "cmdline_extra": [
+    "cma=64M",
+    "virtio_gpu.psl_hmd=1",
+    "virtio_gpu.psl_non_desktop=1"
+  ],
+  "guest_packages": [
+    "psl-emu-guest",
+    "psl-emu-copro",
+    "psl-emu-vivian"
+  ],
+  "guest_units": [],
+  "guest_user_units": [
+    "monado.socket"
+  ],
+  "monado_env": {
+    "PICO_SWAN_SOURCE": "device",
+    "XRT_NO_STDIN": "1"
+  },
+  "selftest": {
+    "frames": {
+      "path": "lease",
+      "link": "bypass",
+      "size": [
+        3552,
+        3840
+      ],
+      "eye_size": [
+        1776,
+        3840
+      ],
+      "refresh_hz_nominal": 72,
+      "mark": {
+        "cell": 8,
+        "origin": "tl"
+      },
+      "qmp_socket": "/run/psl-emu/qmp.sock",
+      "model_path": "/machine/peripheral/vivian",
+      "frame_dir": "frames",
+      "transcript": "vivian.transcript",
+      "notap_backend": "vivian-qemu-frames-lease-notap",
+      "client": [
+        "psl-xr-bars",
+        "--pattern",
+        "eyemark"
+      ],
+      "test_package": "compositor/out/repo/psl-compositor-tests.current",
+      "runtime_package_glob": "devtools/out/repo/psl-local/monado-pico-*.pkg.tar.zst",
+      "runtime_unit": "monado.service",
+      "runtime_env": {
+        "PSL_FRAME_MARK": "1",
+        "PSL_FRAME_MARK_CELL": "8",
+        "PSL_FRAME_MARK_ORIGIN": "tl"
+      },
+      "runtime_mark_on_regex": "PSL frame mark: on, cell (?P<cell>\\d+), origin (?P<origin>\\w+)",
+      "runtime_mark_regex": "PSL frame mark: frame (?P<frame>\\d+) bytes (?P<bytes>[0-9a-f]{16}) target (?P<w>\\d+)x(?P<h>\\d+)",
+      "display_tool": "stageb-qemu/out/b12/bin/psl-vst-ap",
+      "display_on": [
+        "on",
+        "72",
+        "--bypass"
+      ],
+      "display_query": [
+        "query"
+      ],
+      "rpc_events": [
+        {
+          "name": "display_on",
+          "regex": " vst op=0x5003 arg0=(?P<arg0>\\S+) arg1=(?P<arg1>\\S+) mode=(?P<mode>\\S+) fps=(?P<fps>\\d+) vendor=(?P<vendor>\\d+) res=(?P<res>-?\\d+) state=(?P<state>\\S+)"
+        },
+        {
+          "name": "display_off",
+          "regex": " vst op=0x5002 .*res=(?P<res>-?\\d+) state=(?P<state>\\S+)"
+        },
+        {
+          "name": "display_state",
+          "regex": " vst state from=(?P<from>\\S+) to=(?P<to>\\S+) why=(?P<why>\\S+)"
+        },
+        {
+          "name": "display_report",
+          "regex": " vst report svc=(?P<svc>\\S+) msg=(?P<msg>\\S+) status=(?P<status>-?\\d+)"
+        },
+        {
+          "name": "frame_check",
+          "regex": " vst frame-check mode=(?P<mode>\\S+) fps=(?P<fps>\\d+) want=(?P<want>\\S+) got=(?P<got>\\S+) match=(?P<match>\\S+)"
+        }
+      ],
+      "frame_in_regex": " frame in seq=0x(?P<seq>[0-9a-f]+) frame=(?P<frame>\\d+) ",
+      "hooks": {
+        "status": "frame status",
+        "eyes_status": "eyes status",
+        "split_lr": "eyes split lr",
+        "split_same": "eyes split same",
+        "fault_none": "eyes fault none",
+        "drop": "eyes fault drop 1",
+        "replay": "eyes fault stale 2",
+        "swap": "eyes fault swap 3"
+      },
+      "guest_modules": {
+        "dir": "stageb-qemu/out/export/emu-hmd/lib/modules/6.12.58-stageb-emu-hmd",
+        "release": "6.12.58-stageb-emu-hmd",
+        "unit": "psl-copro-vivian.service"
+      },
+      "transcript_keep_regex": " (vst|frame) (?!frame-gate)"
+    }
+  },
+  "notes": [
+    "psl displaytest 专用，psl selftest 不用它；字段 selftest.frames 的说明见 DESIGN.md §7.2。",
+    "与 vivian-qemu 的区别只在 qemu_args：设备模型多了取帧（frame-*）、眼后端（frame-eye*）、显示状态（display*）的属性，多一个 QMP 套接字（给模型发 hook：HMP 会吃掉引号）。guest_marker 仍是 vivian-qemu，客体包和环境文件不变。",
+    "frame-gate=display：屏没开时模型不收外来帧，所以用例要先经 display_tool 发开屏请求。display_tool 是阶段 B 构建的静态程序，测试时经共享目录拷进客体，不进包。",
+    "帧号标记带由运行时在环境变量 PSL_FRAME_MARK=1 下画（monado-pico 25.1.0-7 起带这个补丁），测试时用用户单元的 drop-in 打开。",
+    "内核是 stageb-qemu/out/export/emu-hmd（6.12.58-stageb-emu-hmd）。客体包 psl-emu-vivian 里的模块树是 emu 变体的，版本对不上：测试时把 emu-hmd 的模块树经共享目录拷进客体再启动加载单元（selftest.frames.guest_modules），所以这里 guest_units 是空的。"
+  ]
+}

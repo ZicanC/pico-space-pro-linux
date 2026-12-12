@@ -26,6 +26,9 @@
  *   vivian-lq        COPRO LiteQueue table, AP instance, producer   SERVICES
  *   vivian-svc-sensor    sensor_vivian_svr (stage B8)                SERVICES
  *   vivian-tsync     time-sync peer, synthetic V clock (stage B8)   SERVICES
+ *   vivian-frame     display frame tap, marker codec (stage B11)     DISPLAY
+ *   vivian-eyes      independent CPU eye backend (stage B13)          DISPLAY
+ *   vivian-svc-display  display control service, vivian_vst (B12)     SERVICES
  *
  * Context rule for the whole model: every function of every module runs with
  * the BQL held, from a vCPU MMIO / config-space callback, a reset handler, a
@@ -59,6 +62,9 @@ typedef struct VivianLQ VivianLQ;
 typedef struct VivianSensor VivianSensor;
 typedef struct VivianTsync VivianTsync;
 typedef struct VivianHdma VivianHdma;
+typedef struct VivianFrame VivianFrame;
+typedef struct VivianEyes VivianEyes;
+typedef struct VivianDisplay VivianDisplay;
 
 /* ------------------------------------------------------- link (spec 1.1) */
 typedef enum VivianLinkState {
@@ -114,6 +120,7 @@ enum {
 #define VIVIAN_RPMSG_ADDR_SIMCTL    0x410   /* default, property svc-addr-simctl */
 #define VIVIAN_RPMSG_ADDR_REVCALL   0x411   /* V-side reverse-call client */
 #define VIVIAN_RPMSG_ADDR_SENSOR    0x412   /* default, property svc-addr-sensor */
+#define VIVIAN_RPMSG_ADDR_DISPLAY   0x414   /* default, property svc-addr-display */
 #define VIVIAN_RPMSG_ADDR_AP_NS     0x000   /* AP-side name service (AP address 0) */
 
 /* ----------------------------------------------- LiteRPC (spec 11) */
