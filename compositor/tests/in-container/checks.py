@@ -586,10 +586,108 @@ def scenario_mr(rep, d, sc):
             no, kind, flags = mark_decode(full, origin=band)
             rep.check(no is not None and kind == "in" and no in nums, "[%s] 整帧截屏左半的%s读出帧号（参考解码器），且在 Monado 日志里" % (name, {"bl": "左下角", "tl": "左上角"}[band]),
                       "frame_no=%s %s" % (no, kind))
+        first = None
+        if os.path.exists(full):
+            first = no
         img = load_shot(rep, d, name, size)
         if img is not None:
+            c0 = rep.failed
             mr_checks.check_frame(rep, img, "[%s]" % name, link, band=band, logged_hex=hx.group(1) if hx else None, pattern=pattern)
+            # 连续多帧：之后合成器每画一帧又截了一张，每一张都做同样的检查
+            results = [(first, rep.failed - c0, "见上面的 FAIL 行")] + mr_more_frames(rep, d, name, size, link, band, hx.group(1) if hx else None, pattern)
+            mr_checks.sequence_verdict(rep, "[%s]" % name, results)
+        mr_view_poses(rep, name, log)
+    if pattern == "mrquads":
+        mr_negative_yaw(rep, d, "xr-%s-yaw" % sc)
+        if path == "window":
+            mr_sequence(rep, d, "xr-%s-seq" % sc)
     rep.check("code=killed, status=11/SEGV" not in (read(d, "sway.log") or ""), "合成器没有崩溃过")
+
+def mr_more_frames(rep, d, name, size, link, band, logged_hex, pattern, proj_yaw=0.0):
+    """<名字>-f2 … 的整帧截屏：读帧号，做和第一张一样的检查（不逐条打印）。→ [(帧号, 失败条数, 第一条失败)]"""
+    out = []
+    for k in range(2, 40):
+        fk = "%s-f%d" % (name, k); p = os.path.join(d, fk + ".ppm")
+        if not os.path.exists(p):
+            break
+        no, kind, _ = mark_decode(p, origin=band)
+        img = load_shot(rep, d, fk, size)
+        if img is None:
+            out.append((None, 1, "截屏不可用")); continue
+        c = mr_checks.Collect()
+        mr_checks.check_frame(c, img, "[%s]" % fk, link, band=band, logged_hex=logged_hex, pattern=pattern, proj_yaw=proj_yaw)
+        out.append((no if kind == "in" else None, c.failed, c.fails[0] if c.fails else ""))
+    return out
+
+def mr_view_poses(rep, name, log):
+    """头在动（copro-sim 的轨迹），但 VIEW 空间里定位出来的视图位姿就是眼的位姿，不能跟着变：变了的话，
+    头锁定的投影图层在 Monado 合并图层的路径上会被重投影（M3 端到端用例里隔帧不符的原因）。"""
+    m = re.search(r"done, (\d+) frames submitted, (\d+) distinct head poses", log)
+    v = re.search(r"view poses in VIEW space: (\d+) distinct, max deviation ([0-9.]+) deg", log)
+    rep.check(bool(m) and int(m.group(2)) >= 4, "[%s] 头在动：客户端每帧定位到的头部位姿在变" % name, m.group(0) if m else "没有这一行")
+    rep.check(bool(v) and int(v.group(1)) == 1 and float(v.group(2)) == 0.0, "[%s] VIEW 空间里的视图位姿每一帧都相同（头的运动没有漏进去）" % name,
+              v.group(0) if v else "没有这一行")
+
+def mr_negative_yaw(rep, d, name):
+    """反向用例（真实的链路）：客户端把投影图层的位姿转 0.3° 再提交。Monado 合并图层时按位姿重投影它，
+    所以每一帧都必须被逐帧检查判为不符，并且符合“投影图层转了 0.3°、四边形不动”的模型。"""
+    size = (7104, 3840)
+    log = read(d, "xr-%s.log" % name) or ""
+    rep.check("NEGATIVE TEST: projection view poses turned by 0.3000 degrees" in log, "[%s] 反向用例：客户端把投影图层的位姿转了 0.3°" % name)
+    full = os.path.join(d, name + ".ppm")
+    no = mark_decode(full, origin="tl")[0] if os.path.exists(full) else None
+    img = load_shot(rep, d, name, size)
+    if img is None:
+        return
+    def both(im):
+        a = mr_checks.Collect(); mr_checks.check_frame(a, im, "T", "bypass", band="tl", pattern="mrquads")
+        b = [mr_checks.Collect(), mr_checks.Collect()]
+        for c, yaw in zip(b, (0.3, -0.3)):
+            mr_checks.check_frame(c, im, "T", "bypass", band="tl", pattern="mrquads", proj_yaw=yaw)
+        return a, b
+    a, b = both(img)
+    frames = [(no, a, b)]
+    for k in range(2, 40):
+        fk = "%s-f%d" % (name, k); p = os.path.join(d, fk + ".ppm")
+        if not os.path.exists(p): break
+        nk = mark_decode(p, origin="tl")[0]
+        im = load_shot(rep, d, fk, size)
+        if im is not None:
+            frames.append((nk,) + both(im))
+    rep.check(len(frames) >= 2 and all(f[1].failed > 0 for f in frames), "[%s] 反向用例：%d 帧都被逐帧检查判为不符" % (name, len(frames)),
+              "；".join("第 %s 帧 %d 条不符" % (f[0], f[1].failed) for f in frames))
+    q = mr_checks.Collect()
+    rep.check(not mr_checks.sequence_verdict(q, "T", [(f[0], f[1].failed, "") for f in frames], min_distinct=1), "[%s] 反向用例：连续多帧的结论是失败" % name)
+    rep.check(all(min(c.failed for c in f[2]) == 0 for f in frames), "[%s] 反向用例：每一帧都符合“投影图层转了 0.3°、四边形图层不动”的模型" % name,
+              "；".join("第 %s 帧 +0.3°: %d 条不符, −0.3°: %d 条不符" % (f[0], f[2][0].failed, f[2][1].failed) for f in frames))
+
+def mr_sequence(rep, d, name):
+    """M3 端到端用例里出过隔帧不符的那个顺序（窗口路径，Bypass MR）：头显输出换成 90 Hz 的自定义模式 → monado.service
+    重启 → 单图层的 mr 图案连续多帧 → 运行时不重启、只把客户端换成 mrquads，连续多帧。"""
+    size = (7104, 3840)
+    check_output(rep, outputs(rep, d, "seq-90hz-%s" % name), "seq-90hz", "Virtual-1", size[0], size[1], 90)
+    pids = []
+    for pat in ("mr", "mrquads"):
+        t = read(d, "seq-monado-%s-%s.txt" % (name, pat)) or ""
+        m = re.search(r"MainPID=(\d+)", t)
+        rep.check("monado_active=active" in t and bool(m) and m.group(1) != "0", "[%s] %s 客户端退出后 monado.service 还在运行" % (name, pat), t.replace("\n", " ")[:120])
+        pids.append(m.group(1) if m else None)
+    rep.check(pids[0] is not None and pids[0] == pids[1], "[%s] 两个客户端之间运行时没有重启（同一个进程）" % name, "MainPID %s → %s" % tuple(pids))
+    mlog = read(d, "monado-%s.log" % name) or ""
+    rep.check(len(re.findall(r"EXPERIMENTAL MR alpha carrier", mlog)) >= 2, "[%s] monado.service 在 90 Hz 之后重启过一次（日志里有两次启动）" % name)
+    for pat in ("mr", "mrquads"):
+        nm = "%s-%s" % (name, pat)
+        log = read(d, "xr-%s.log" % nm) or ""
+        rep.check(("pattern %s\n" % pat) in log, "[%s] 客户端画的是 %s 图案" % (nm, pat))
+        full = os.path.join(d, nm + ".ppm")
+        no = mark_decode(full, origin="tl")[0] if os.path.exists(full) else None
+        img = load_shot(rep, d, nm, size)
+        if img is not None:
+            c = mr_checks.Collect()
+            mr_checks.check_frame(c, img, "[%s]" % nm, "bypass", band="tl", pattern=pat)
+            results = [(no, c.failed, c.fails[0] if c.fails else "")] + mr_more_frames(rep, d, nm, size, "bypass", "tl", None, pat)
+            mr_checks.sequence_verdict(rep, "[%s]" % nm, results)
+        mr_view_poses(rep, nm, log)
 
 def scenario_swapchain(rep, d):
     """租约路径上运行中创建交换链。合成器正在画一帧（软件渲染几十秒）时，Monado 里创建交换链的那次提交要排在它后面，

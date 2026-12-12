@@ -1,0 +1,25 @@
+--- a/src/xrt/state_trackers/oxr/oxr_session.c	2026-12-12 06:20:58
++++ b/src/xrt/state_trackers/oxr/oxr_session.c	2026-12-12 12:06:27
+@@ -782,6 +782,22 @@
+ 	m_relation_chain_push_relation(&xrc, &T_xdev_head);
+ 	m_relation_chain_push_relation(&xrc, &T_base_xdev);
+ 	m_relation_chain_resolve(&xrc, &T_base_head);
++
++	/*
++	 * PSL (change to upstream Monado): the VIEW reference space is the head itself, so the head
++	 * in it is exactly the inverse of the space's offset pose. T_base_head above is put together
++	 * from two separate head pose queries (xrt_device_get_view_poses and oxr_space_locate_device,
++	 * two IPC round trips). A tracker answers each query from the newest sample it has, so
++	 * while the head moves the two answers differ and the difference ends up in the view poses.
++	 * An application that submits those poses with a head locked projection layer then gets the
++	 * layer reprojected by that difference whenever the compositor squashes layers. Keep the
++	 * flags of the query (tracking state), take the pose from the definition of the space.
++	 */
++	if (baseSpc->space_type == OXR_SPACE_TYPE_REFERENCE_VIEW) {
++		math_pose_invert(&baseSpc->pose, &T_base_head.pose);
++		T_base_head.linear_velocity = (struct xrt_vec3)XRT_VEC3_ZERO;
++		T_base_head.angular_velocity = (struct xrt_vec3)XRT_VEC3_ZERO;
++	}
+ 
+ 	if (print) {
+ 		for (uint32_t i = 0; i < view_count; i++) {

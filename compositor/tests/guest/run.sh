@@ -102,26 +102,72 @@ xr_mark() {
 # xr_dfs <名字> <环境变量…>：DPU 模式下打开 DFS 编码和元数据行（实验格式）+ 帧号标记带，psl-xr-bars 画坐标网格；
 # 等客户端的画面上屏之后截一张整帧。环境变量是这一次运行额外给 Monado 的（元数据行在哪头、镜像、注视点、标记带在哪头）
 xr_dfs() { local name=$1; shift; xr_pattern "$name" dfsgrid PICO_SWAN_DFS=1 "$@"; }
-# xr_pattern <名字> <图案> <环境变量…>：打开帧号标记带，psl-xr-bars 画指定的图案，等客户端的画面上屏之后截一张整帧
+# xr_pattern <名字> <图案> <环境变量…>：打开帧号标记带，psl-xr-bars 画指定的图案，等客户端的画面上屏之后截一张整帧。
+# XR_SHOTS=<n>：之后合成器每再画一帧就再截一张（<名字>-f2 … -f<n>），连续多帧逐帧检查用；XR_ARGS：给客户端的额外参数
+MARK_SINCE=
+last_mark() { journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$MARK_SINCE" | sed -n 's/.*PSL frame mark: frame \([0-9]*\) .*/\1/p' | tail -n1; }
+mark_reached() { [ "$(last_mark)" -ge "$1" ] 2>/dev/null; }
+# more_shots <名字> <n>：已经截过 <名字>；合成器每再画一帧截一张，直到一共 n 张。日志里出现"画第 N 帧"到这一帧上屏
+# 之间还有一段，所以两张截屏有可能是同一帧，也可能跳过一帧：帧号由检查器从标记带里读，重复的不算
+more_shots() {
+  local name=$1 n=$2 k m
+  for k in $(seq 2 "$n"); do
+    m=$(last_mark); wait_until 900 "next-frame-$name-f$k" mark_reached $(( ${m:-0} + 1 )) || return 1
+    sleep 2; shot "$name-f$k"
+  done
+}
 xr_pattern() {
   local name=$1 pattern=$2 log since n0; shift 2; log="$RES/xr-$name.log"
   sim_on
   printf '%s\n' PSL_FRAME_MARK=1 "$@" >> /run/psl-comptest-env/monado-sim.env
-  since=$(date '+%Y-%m-%d %H:%M:%S')
-  as_psl psl-xr-bars --pattern "$pattern" > "$log" 2>&1 &
-  last_mark() { journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" | sed -n 's/.*PSL frame mark: frame \([0-9]*\) .*/\1/p' | tail -n1; }
-  mark_reached() { [ "$(last_mark)" -ge "$1" ] 2>/dev/null; }
+  since=$(date '+%Y-%m-%d %H:%M:%S'); MARK_SINCE=$since
+  as_psl psl-xr-bars --pattern "$pattern" ${XR_ARGS:-} > "$log" 2>&1 &
   if wait_until 1800 "xr-frames-$name" grep -q 'frame 6 submitted' "$log"; then
     # 客户端提交得比合成器出帧快：再等合成器画两帧，屏上一定是客户端的画面了
     n0=$(last_mark); wait_until 1500 "dfs-frames-$name" mark_reached $(( ${n0:-0} + 2 ))
     snapshot "xr-$name"
     shotwait "$name" 420
+    more_shots "$name" "${XR_SHOTS:-1}"
   fi
   pkill -TERM -x psl-xr-bars; wait_until 300 "xr-exit-$name" no_proc psl-xr-bars
   cp $RT/psl-compositor/monado.env "$RES/monado-env-$name.txt" 2>/dev/null
   uctl stop monado.service; wait_until 120 "monado-stopped-$name" monado_stopped
   journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" > "$RES/monado-$name.log" 2>&1
   journalctl --no-pager -o cat -u psl-copro-sim --since "$since" | tail -n 400 > "$RES/copro-sim-$name.log" 2>&1
+}
+# xr_seq <名字>：M3 端到端用例里出过隔帧不符的那个顺序（窗口路径，Bypass MR）。头显输出换成 90 Hz 的自定义模式，
+# monado.service 重启，先跑单图层的 mr 图案（连续截 XR_SHOTS 帧，<名字>-mr），然后运行时不重启、只把客户端换成
+# mrquads（连续截 XR_SHOTS 帧，<名字>-mrquads）
+xr_seq() {
+  local name=$1 since n0 pat log out
+  sim_on
+  printf '%s\n' PSL_FRAME_MARK=1 >> /run/psl-comptest-env/monado-sim.env
+  since=$(date '+%Y-%m-%d %H:%M:%S'); MARK_SINCE=$since
+  out=$(sed -n 's/^PSL_HMD_CONNECTOR=//p' $RT/psl-compositor/state.env)
+  as_psl swaymsg -- output "${out:-Virtual-1}" mode --custom 7104x3840@90Hz > "$RES/seq-mode-$name.txt" 2>&1; echo "rc=$?" >> "$RES/seq-mode-$name.txt"
+  sleep 5; snapshot "seq-90hz-$name"
+  # 运行时先起来一次（带一个客户端），再整个重启
+  as_psl psl-xr-bars --pattern mr > "$RES/xr-$name-pre.log" 2>&1 &
+  wait_until 1800 "xr-frames-$name-pre" grep -q 'frame 6 submitted' "$RES/xr-$name-pre.log"
+  uctl restart monado.service; say "seq monado restarted rc=$?"
+  pkill -TERM -x psl-xr-bars; wait_until 300 "xr-exit-$name-pre" no_proc psl-xr-bars
+  MARK_SINCE=$(date '+%Y-%m-%d %H:%M:%S')
+  for pat in mr mrquads; do
+    log="$RES/xr-$name-$pat.log"
+    as_psl psl-xr-bars --pattern "$pat" > "$log" 2>&1 &
+    if wait_until 1800 "xr-frames-$name-$pat" grep -q 'frame 6 submitted' "$log"; then
+      n0=$(last_mark); wait_until 1500 "seq-frames-$name-$pat" mark_reached $(( ${n0:-0} + 2 ))
+      snapshot "xr-$name-$pat"
+      shotwait "$name-$pat" 420
+      more_shots "$name-$pat" "${XR_SHOTS:-1}"
+    fi
+    # 只换客户端：monado.service 留着
+    pkill -TERM -x psl-xr-bars; wait_until 300 "xr-exit-$name-$pat" no_proc psl-xr-bars
+    { echo "monado_active=$(uctl is-active monado.service)"; uctl show monado.service -p MainPID -p NRestarts -p ExecMainStartTimestampMonotonic; } > "$RES/seq-monado-$name-$pat.txt" 2>&1
+  done
+  cp $RT/psl-compositor/monado.env "$RES/monado-env-$name.txt" 2>/dev/null
+  uctl stop monado.service; wait_until 120 "monado-stopped-$name" monado_stopped
+  journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" > "$RES/monado-$name.log" 2>&1
 }
 # xr_late <名字> <环境变量…>：客户端提交 3 帧之后再建一个交换链（合成器正忙着画一帧的时候）。记录创建的结果，
 # 以及之后 Monado 和客户端是不是都还活着、客户端有没有继续出帧
@@ -255,6 +301,8 @@ case "$SC" in
   mr-window|mr-lease)
     # MR 透视的 Alpha 载体（实验格式）：链路帧加宽一倍，右半是 Alpha 图。MR 和 DFS 都由配置文件打开（不是 drop-in），
     # 所以这里也验证了 hmd-bypass-mr / hmd-dpu-mr 两个配置。DPU 下元数据行在首行，标记带挪到左下角
+    # 连续截 7 张（至少 6 个不同的帧），逐帧检查（单图层走 Monado 的快速路径）
+    XR_SHOTS=7
     set_conf PROFILE hmd-bypass-mr; restart_session mr-bypass
     xr_pattern "xr-$SC-bypass" mr
     set_conf PROFILE hmd-dpu-mr; restart_session mr-dpu
@@ -262,10 +310,18 @@ case "$SC" in
     ;;
   mrq-window|mrq-lease)
     # 同上，但客户端提交三个图层（投影图层 + 两个四边形图层）：Monado 走合并图层的路径，合并后的 Alpha 要保留
+    # 连续截 7 张（至少 6 个不同的帧），逐帧检查：头在动的时候，头锁定的投影图层不能被重投影（M3 端到端用例里隔帧出现过）
+    XR_SHOTS=7
     set_conf PROFILE hmd-bypass-mr; restart_session mr-bypass
     xr_pattern "xr-$SC-bypass" mrquads
+    # 反向用例：客户端故意把投影图层的位姿转 0.3°（等于头的运动漏进了位姿）→ 画面被重投影，逐帧检查必须判失败
+    XR_SHOTS=2 XR_ARGS="--view-yaw 0.3" xr_pattern "xr-$SC-yaw" mrquads
+    if [ "$SC" = mrq-window ]; then
+      XR_SHOTS=7 xr_seq "xr-$SC-seq"
+      restart_session mr-bypass2
+    fi
     set_conf PROFILE hmd-dpu-mr; restart_session mr-dpu
-    xr_pattern "xr-$SC-dpu" mrquads PSL_FRAME_MARK_ORIGIN=bl
+    XR_SHOTS=7 xr_pattern "xr-$SC-dpu" mrquads PSL_FRAME_MARK_ORIGIN=bl
     ;;
   swapchain-lease)
     # 租约路径上运行中创建交换链（Monado 的出错路径）。用 MR 的双倍宽帧是因为它慢：合成器一帧几十秒，

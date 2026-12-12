@@ -153,18 +153,27 @@ HAND_QUADS = [
 
 class QuadModel(Model):
     """mrquads 的期望帧。reverse = 两个四边形的顺序颠倒；quad_opaque = 四边形的 Alpha 被当成 1；
-    flat = 合成后 Alpha 全是 1（都是自测里的反例）。"""
+    flat = 合成后 Alpha 全是 1（都是自测里的反例）。
+    proj_yaw = 投影图层被重投影了：它的位姿绕 +Y 转了这么多度（头的运动漏进了头锁定图层的位姿时就是这样；
+    四边形图层不受影响）。重投影后落在投影图层的图像之外、或离图像的边不到 MARGIN 的像素不比。"""
     MARGIN = 4      # 面板像素：离任何边界这么近的像素不比（四边形的边不在像素上，纹理是双线性放大的）
-    def __init__(self, link, reverse=False, quad_opaque=False, flat=False, **kw):
+    def __init__(self, link, reverse=False, quad_opaque=False, flat=False, proj_yaw=0.0, **kw):
         Model.__init__(self, link, **kw)
-        self.reverse, self.quad_opaque, self.flat = reverse, quad_opaque, flat
+        self.reverse, self.quad_opaque, self.flat, self.proj_yaw = reverse, quad_opaque, flat, proj_yaw
     def stack(self, eye, px, py):
         """面板像素（可以是小数）→ (投影图层的 (颜色, 名字), [每个四边形的 (颜色, 名字) 或 None])。"""
         w, h = self.aw, self.ah
         x, y = {"none": (px, py), "right": (py, h - 1 - px), "left": (w - 1 - py, px), "180": (w - 1 - px, h - 1 - py)}[self.rot]
         e = 1 - eye if self.swap_eyes else eye
-        base = mr_px(w, h, e, int(x), int(y))
         tx = -TAN_H + 2 * TAN_H * (x + 0.5) / w; ty = TAN_V - 2 * TAN_V * (y + 0.5) / h
+        if self.proj_yaw:
+            # 屏上这个方向落在转过的投影图层的哪个像素上
+            t2 = math.tan(math.atan(tx) + math.radians(self.proj_yaw)); u2 = ty * math.sqrt((1 + t2 * t2) / (1 + tx * tx))
+            sx = (t2 + TAN_H) / (2 * TAN_H) * w - 0.5; sy = (TAN_V - u2) / (2 * TAN_V) * h - 0.5
+            m = self.MARGIN + 1
+            base = mr_px(w, h, e, int(sx), int(sy)) if (m <= sx < w - m and m <= sy < h - m) else (CLEAR, "图像之外")
+        else:
+            base = mr_px(w, h, e, int(x), int(y))
         th = CANT if e == 0 else -CANT
         dx, dy, dz = tx * math.cos(th) - math.sin(th), ty, -tx * math.sin(th) - math.cos(th)     # 绕 +Y 转 th 后的 (tx, ty, -1)
         ox = -IPD / 2 if e == 0 else IPD / 2
@@ -181,7 +190,7 @@ class QuadModel(Model):
     def pixel(self, eye, px, py):
         m = self.MARGIN
         k = self.key(eye, px, py)
-        if any(self.key(eye, px + ox, py + oy) != k for ox in (-m, m) for oy in (-m, m)):
+        if k[0] == "图像之外" or any(self.key(eye, px + ox, py + oy) != k for ox in (-m, m) for oy in (-m, m)):
             k = None                                           # 边界附近：不比
         base, hits = self.stack(eye, px, py)
         layers = [base[0]] + [h[0] for h in (hits[::-1] if self.reverse else hits) if h]
@@ -264,11 +273,41 @@ def lines(model):
     cols |= {0, ew - 1}
     return sorted(r for r in rows if 0 <= r < eh), sorted(c for c in cols if 0 <= c < ew)
 
-def check_frame(rep, img, label, link, meta_row="top", band="tl", logged_hex=None, pattern="mr"):
+class Collect:
+    """不打印的报告：只记通过、失败的条数和失败的那几条（逐帧检查用）。"""
+    def __init__(self): self.passed = 0; self.failed = 0; self.fails = []
+    def check(self, ok, what, detail=""):
+        if ok: self.passed += 1
+        else: self.failed += 1; self.fails.append("%s%s" % (what, ("  [" + detail + "]") if detail else ""))
+        return ok
+
+def sequence_verdict(rep, label, results, min_distinct=6):
+    """连续多帧逐帧检查的结论。results = [(帧号或 None, 这一帧失败的条数, 第一条失败的说明)]，按截屏的先后。
+    同一个帧号截到两次只算一帧。每一帧都必须符合；不符合时写明是哪几帧、是不是隔帧出现。"""
+    seen = {}
+    for no, failed, first in results:
+        if no is None:
+            seen[("?", len(seen))] = (failed, first)
+        elif no not in seen or failed > seen[no][0]:
+            seen[no] = (failed, first)
+    nums = sorted(k for k in seen if not isinstance(k, tuple))
+    ok = rep.check(len(nums) >= min_distinct and len(nums) == len(seen), "%s 连续截到了 ≥%d 个不同的帧（帧号从标记带里读）" % (label, min_distinct),
+                   "截了 %d 张，帧号 %s%s" % (len(results), " ".join(map(str, nums)), "" if len(nums) == len(seen) else "，另有读不出帧号的"))
+    for no in nums:
+        failed, first = seen[no]
+        ok &= rep.check(failed == 0, "%s 第 %d 帧符合图案定义" % (label, no), "" if failed == 0 else "%d 条不符；第一条：%s" % (failed, first))
+    bad = [no for no in nums if seen[no][0]]
+    good = [no for no in nums if not seen[no][0]]
+    alt = len(bad) >= 2 and len(good) >= 2 and all((a % 2) == (bad[0] % 2) for a in bad) and all((a % 2) != (bad[0] % 2) for a in good)
+    ok &= rep.check(not bad, "%s 逐帧检查：%d 帧全部符合" % (label, len(nums)),
+                    "" if not bad else "不符的帧 %s，符合的帧 %s%s" % (" ".join(map(str, bad)), " ".join(map(str, good)) or "无", "（隔帧交替）" if alt else ""))
+    return ok
+
+def check_frame(rep, img, label, link, meta_row="top", band="tl", logged_hex=None, pattern="mr", proj_yaw=0.0):
     """一张双倍宽链路帧的全部像素检查。band = 帧号标记带在左半的哪个角（None = 没开）。
     pattern = "mr"（一个投影图层）| "mrquads"（投影图层 + 两个四边形图层）。"""
     if pattern == "mrquads":
-        return check_quads(rep, img, label, link, meta_row, band, logged_hex)
+        return check_quads(rep, img, label, link, meta_row, band, logged_hex, proj_yaw)
     model = Model(link)
     lw, ew, eh = model.lw, model.ew, model.eh
     ok = rep.check((img.w, img.h) == (2 * lw, eh), "%s 帧的尺寸 = %dx%d（左半 %d 列是 RGB，右半是 Alpha 图）" % (label, 2 * lw, eh, lw), "实际 %dx%d" % (img.w, img.h))
@@ -341,9 +380,10 @@ def check_frame(rep, img, label, link, meta_row="top", band="tl", logged_hex=Non
                         "该是 255 的 %d 个不符，其余 %d 个不符" % (miss, out))
     return ok
 
-def check_quads(rep, img, label, link, meta_row="top", band="tl", logged_hex=None):
-    """多图层的帧：逐区域（每种图层叠法）比手算的值和模型，离边界 MARGIN 以内的像素不比。"""
-    model = QuadModel(link)
+def check_quads(rep, img, label, link, meta_row="top", band="tl", logged_hex=None, proj_yaw=0.0):
+    """多图层的帧：逐区域（每种图层叠法）比手算的值和模型，离边界 MARGIN 以内的像素不比。
+    proj_yaw：期望的帧是"投影图层被转了这么多度"的（反向用例用）。"""
+    model = QuadModel(link, proj_yaw=proj_yaw)
     lw, ew, eh = model.lw, model.ew, model.eh
     ok = rep.check((img.w, img.h) == (2 * lw, eh), "%s 帧的尺寸 = %dx%d（左半 %d 列是 RGB，右半是 Alpha 图）" % (label, 2 * lw, eh, lw), "实际 %dx%d" % (img.w, img.h))
     if not ok:
@@ -353,10 +393,13 @@ def check_quads(rep, img, label, link, meta_row="top", band="tl", logged_hex=Non
         return band is not None and x < 512 and ((band == "tl" and y < 8) or (band == "bl" and y >= eh - 8))
     stats = {}; skipped = 0; total = 0
     step = 8 if model.geo is None else 6
+    # 采样点不在规则的格子上：每一行的起点、每一列的行号都错开，所以横竖两个方向上所有的余数都采得到。
+    # 规则格子（间隔 8）遇上都落在 64 的倍数上的图案边界，会看不出几个像素的平移（M3 端到端用例里出过）
     for eye in (0, 1):
-        for Y in range(2, eh, step):
-            if Y == meta_y: continue
-            for X in range(2, ew, step):
+        for Yi in range(eh // step):
+            for Xi in range(ew // step):
+                X = Xi * step + (Yi * 5) % step; Y = Yi * step + (Xi * 7) % step
+                if Y == meta_y: continue
                 x = eye * ew + X
                 if in_band(x, Y): continue
                 total += 1
@@ -424,3 +467,17 @@ def selftest(rep, Quiet):
     rep.check(not run(ModelImage(QuadModel("bypass", flat=True)), "bypass", **kw), "自测（MR 多图层）：合成后 Alpha 全是 1（改动之前的行为）→ 失败")
     rep.check(not run(ModelImage(Model("bypass")), "bypass", **kw), "自测（MR 多图层）：只有投影图层，四边形没画出来 → 失败")
     rep.check(not run(ModelImage(QuadModel("bypass", swap_eyes=True)), "bypass", **kw), "自测（MR 多图层）：左右眼对调 → 失败")
+    # 连续多帧：投影图层在其中几帧被重投影（转了 0.3°，M3 端到端用例里隔帧出现的那种不符）
+    def one(img, **k2):
+        c = Collect(); check_frame(c, img, "T", "bypass", **dict(kw, **k2)); return c.failed, (c.fails[0] if c.fails else "")
+    yawed = ModelImage(QuadModel("bypass", proj_yaw=0.3))
+    g = one(ModelImage(QuadModel("bypass"))); b = one(yawed)
+    rep.check(g[0] == 0 and b[0] > 0, "自测（MR 多图层）：投影图层被重投影 0.3° 的帧 → 失败", "正确的帧 %d 条不符，转过的帧 %d 条不符：%s" % (g[0], b[0], b[1][:120]))
+    rep.check(one(yawed, proj_yaw=0.3)[0] == 0 and one(yawed, proj_yaw=-0.3)[0] > 0, "自测（MR 多图层）：转过的帧符合“投影图层转了 +0.3°”的模型，不符合 −0.3° 的")
+    def verdict(results, **k2):
+        q = Quiet(); sequence_verdict(q, "T", results, **k2); return q.failed == 0
+    rep.check(verdict([(n,) + g for n in range(15, 21)]), "自测（连续多帧）：6 帧都正确 → 通过")
+    rep.check(not verdict([(n,) + (b if n % 2 == 0 else g) for n in range(15, 21)]), "自测（连续多帧）：隔帧不符（第 16、18、20 帧被重投影）→ 失败")
+    rep.check(not verdict([(n,) + (b if n == 19 else g) for n in range(15, 21)]), "自测（连续多帧）：只有一帧不符 → 失败")
+    rep.check(not verdict([(n,) + g for n in (15, 15, 16, 16, 17, 17)]), "自测（连续多帧）：截了 6 张但只有 3 个不同的帧 → 失败")
+    rep.check(not verdict([(None,) + g] + [(n,) + g for n in range(15, 21)]), "自测（连续多帧）：有一张读不出帧号 → 失败")

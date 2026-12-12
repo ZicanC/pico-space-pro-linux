@@ -34,6 +34,11 @@
 #   - mr-layer-alpha.patch：多个图层时也保留 Alpha（对上游合并图层那一步的改动，只在 PICO_SWAN_MR=1 时生效）：图层管线的
 #     Alpha 混合因子换成 src ONE / dst ONE_MINUS_SRC_ALPHA，中间图像清成 Alpha 0。这样中间图像是预乘的 RGBA，
 #     没有图层覆盖的地方 Alpha 为 0。MR 关闭时混合因子和清屏颜色都是上游原来的。
+#   - locate-views-view-space.patch：修上游 Monado 的 xrLocateViews（对上游 OpenXR 状态跟踪器 oxr_session.c 的改动，和 MR
+#     开不开无关）。基准空间是 VIEW 时，上游用两次独立的头部位姿查询（xrt_device_get_view_poses 和
+#     oxr_space_locate_device，两次 IPC）拼出"头在 VIEW 空间里的位姿"；头在动时两次查询落在不同的样本上，差值就漏进了
+#     视图位姿。应用把这样的位姿随头锁定的投影图层提交，合成器合并图层时就按这个差值重投影它（单图层的快速路径不受影响）。
+#     补丁让 VIEW 空间下直接用空间的定义（空间偏移位姿的逆），查询得到的标志位不变。
 #   - vk-cmd-timeout-cleanup.patch：修上游 Monado 的一条出错路径（不是本项目的补丁引入的）。vk_cmd.c 里"提交并等待"的辅助函数
 #     等 10 秒超时后直接销毁 fence、释放还在队列里的 command buffer，调用者（创建交换链）接着销毁它引用的图像：软件渲染下
 #     合成器一帧几十秒时，运行中创建交换链就会走到这里，随后 monado-service 段错误。补丁让它超时后先等设备空闲再清理
@@ -45,7 +50,7 @@
 # 构建：compositor/pkgs/build-pkgs.sh
 pkgname=monado-pico
 pkgver=25.1.0
-pkgrel=12
+pkgrel=21
 pkgdesc='Monado OpenXR runtime v25.1.0 with the pico_swan driver, Wayland window and DRM lease output (local build, never publish)'
 arch=('aarch64')
 url='https://monado.freedesktop.org/'
@@ -71,7 +76,8 @@ source=('monado-graceful-signals.patch'
         'mr-alpha.patch'
         'psl_mr.h'
         'vk-cmd-timeout-cleanup.patch'
-        'mr-layer-alpha.patch')
+        'mr-layer-alpha.patch'
+        'locate-views-view-space.patch')
 sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
             'ba353ca5d1808ef2c80827d80e2c4eafdf54e528fa40917868560495f9d001f1'
             'fdd588bc5519e077183dc6c13bb7c1574aab9d848e564954fffc2b7c8ed81b5f'
@@ -87,7 +93,8 @@ sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
             '9b80d411bce9fed5fff0c614339d782473306b92edae86122213cf362c257748'
             '9cd0eb21e450deef551e72f947ed1830877c37a2a8b2ee8a2c2e7a131e32547d'
             'e8e7f04a114921c6dfdb6bd4d3048d9e66e8b613b9097b047716b6009775dccd'
-            '0bd23612f1e22b76b3f318ff7df6f46d41d1b0f2e42915afd5292b08acbced04')
+            '0bd23612f1e22b76b3f318ff7df6f46d41d1b0f2e42915afd5292b08acbced04'
+            '2457bc1c8a561c98f20aba756d757163b5f3d764c556bb0c0950f96d0cf2d064')
 
 _psl_work() {
   if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/monado-pico/monado" ] || [ ! -d "$PSL_WORK/pico-copro" ]; then
@@ -118,7 +125,8 @@ prepare() {
   local p
   for p in monado-graceful-signals.patch pico_swan-view-rotation.patch direct-mode-match-device-screen.patch \
            wayland-fullscreen-keep-screen-size.patch fast-path-no-timewarp-for-view-space.patch \
-           lease-dumb-scanout-target.patch frame-mark-band.patch dfs-encode.patch mr-alpha.patch vk-cmd-timeout-cleanup.patch mr-layer-alpha.patch; do
+           lease-dumb-scanout-target.patch frame-mark-band.patch dfs-encode.patch mr-alpha.patch vk-cmd-timeout-cleanup.patch mr-layer-alpha.patch \
+           locate-views-view-space.patch; do
     patch -d monado -Np1 -i "$srcdir/$p" || { echo "补丁 $p 打不上：Monado 工作树改过了，要更新补丁" >&2; return 1; }
   done
   install -m644 "$srcdir/comp_window_direct_wayland_dumb.c" monado/src/xrt/compositor/main/

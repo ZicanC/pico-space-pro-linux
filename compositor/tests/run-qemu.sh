@@ -20,8 +20,8 @@ case "$SC" in
   lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
   debug|mark-window|dfs-window)  APPEND="virtio_gpu.psl_hmd=1" ;;
   mark-lease|dfs-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
-  mr-window|mrq-window)  APPEND="virtio_gpu.psl_hmd=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144 ;;
-  mr-lease|swapchain-lease|mrq-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144 ;;
+  mr-window|mrq-window)  APPEND="virtio_gpu.psl_hmd=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144; : "${QEMU_TIMEOUT:=7200}" ;;
+  mr-lease|swapchain-lease|mrq-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144; : "${QEMU_TIMEOUT:=7200}" ;;
   nodisplay) APPEND=""; GPU=none ;;
   nopatch) APPEND=""; GPU="xres=3552,yres=3840" ;;
   *) die "未知场景 $SC" ;;

@@ -66,7 +66,16 @@
  * How the eye images end up in the link frame (side by side, rotation) is decided by the
  * runtime's device driver and is an assumption until checked against the real device.
  *
+ * The view poses located in VIEW space are the eye poses: they must not change while the head
+ * moves. Every frame line ends with how far each eye's located orientation is from the first
+ * frame's (degrees), and the last line counts the distinct poses. A runtime that lets head motion
+ * leak into these poses makes its compositor reproject the (head locked) projection layer.
+ *
  * Usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid|mr|mrquads] [--late-swapchain N]
+ *                    [--view-yaw DEG]
+ *   --view-yaw DEG  negative test: turn the pose of each submitted projection view by DEG degrees
+ *                about +Y, as if head motion had leaked into it (the runtime must then reproject
+ *                the layer, so the picture no longer matches the pattern)
  *   --frames N   stop after N submitted frames (default 0 = run until SIGTERM/SIGINT)
  *   --late-swapchain N   after N submitted frames create one more (unused) 1024x768 swapchain,
  *                print "late swapchain: <result>" and carry on whatever the result: creating a
@@ -94,6 +103,7 @@
 #include <openxr/openxr_platform.h>
 
 #define NVIEWS 2
+#define PSL_PI 3.14159265358979323846
 #define MAX_IMAGES 16
 
 static volatile sig_atomic_t g_stop;
@@ -404,6 +414,7 @@ int
 main(int argc, char **argv)
 {
 	long max_frames = 0, late_swapchain = 0;
+	double view_yaw_deg = 0.0;
 	enum pattern pattern = PATTERN_BARS;
 	static const char *const pattern_names[] = {"bars", "eyemark", "dfsgrid", "mr", "mrquads"};
 	for (int i = 1; i < argc; i++) {
@@ -411,6 +422,8 @@ main(int argc, char **argv)
 			max_frames = atol(argv[++i]);
 		} else if (!strcmp(argv[i], "--late-swapchain") && i + 1 < argc) {
 			late_swapchain = atol(argv[++i]);
+		} else if (!strcmp(argv[i], "--view-yaw") && i + 1 < argc) {
+			view_yaw_deg = atof(argv[++i]);
 		} else if (!strcmp(argv[i], "--pattern") && i + 1 < argc &&
 		           (!strcmp(argv[i + 1], "bars") || !strcmp(argv[i + 1], "eyemark") ||
 		            !strcmp(argv[i + 1], "dfsgrid") || !strcmp(argv[i + 1], "mr") ||
@@ -422,7 +435,7 @@ main(int argc, char **argv)
 			          : !strcmp(argv[i], "mrquads") ? PATTERN_MRQUADS
 			                                        : PATTERN_BARS;
 		} else {
-			fprintf(stderr, "usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid|mr|mrquads] [--late-swapchain N]\n");
+			fprintf(stderr, "usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid|mr|mrquads] [--late-swapchain N] [--view-yaw DEG]\n");
 			return 2;
 		}
 	}
@@ -655,6 +668,9 @@ main(int argc, char **argv)
 	xr_check(xrCreateReferenceSpace(session, &rsci, &local_space), "xrCreateReferenceSpace(LOCAL)");
 
 	printf("psl-xr-bars: pattern %s\n", pattern_names[pattern]);
+	if (view_yaw_deg != 0.0) {
+		printf("psl-xr-bars: NEGATIVE TEST: projection view poses turned by %.4f degrees\n", view_yaw_deg);
+	}
 	{
 		XrEnvironmentBlendMode modes[8];
 		uint32_t mn = 0;
@@ -677,6 +693,11 @@ main(int argc, char **argv)
 	bool running = false, exit_loop = false;
 	long frames = 0, distinct = 0;
 	XrPosef last_pose = {0};
+	// The view poses in VIEW space (see the top of the file).
+	XrPosef view0[NVIEWS] = {0}, view_last[NVIEWS] = {0};
+	bool have_view0 = false;
+	long view_distinct = 0;
+	double view_dev[NVIEWS] = {0}, view_dev_max = 0.0;
 	while (!exit_loop) {
 		XrEventDataBuffer ev = {.type = XR_TYPE_EVENT_DATA_BUFFER};
 		while (xrPollEvent(g_instance, &ev) == XR_SUCCESS) {
@@ -761,6 +782,26 @@ main(int argc, char **argv)
 			                        .space = view_space};
 			uint32_t vn = 0;
 			xr_check(xrLocateViews(session, &vli, &vs, NVIEWS, &vn, views), "xrLocateViews");
+			bool changed = !have_view0;
+			for (int i = 0; i < NVIEWS; i++) {
+				if (!have_view0) {
+					view0[i] = views[i].pose;
+				}
+				const XrQuaternionf a = views[i].pose.orientation, b = view0[i].orientation;
+				double d = fabs((double)a.x * b.x + (double)a.y * b.y + (double)a.z * b.z + (double)a.w * b.w);
+				view_dev[i] = 2.0 * acos(d > 1.0 ? 1.0 : d) * 180.0 / PSL_PI;
+				if (view_dev[i] > view_dev_max) {
+					view_dev_max = view_dev[i];
+				}
+				if (have_view0 && memcmp(&views[i].pose, &view_last[i], sizeof(XrPosef)) != 0) {
+					changed = true;
+				}
+				view_last[i] = views[i].pose;
+			}
+			have_view0 = true;
+			if (changed) {
+				view_distinct++;
+			}
 			for (int i = 0; i < NVIEWS; i++) {
 				struct eye *e = &eyes[i];
 				uint32_t idx = 0;
@@ -776,6 +817,19 @@ main(int argc, char **argv)
 				    .fov = views[i].fov,
 				    .subImage = {.swapchain = e->swapchain,
 				                 .imageRect = {{0, 0}, {(int32_t)e->w, (int32_t)e->h}}}};
+			}
+			if (view_yaw_deg != 0.0) {
+				const float h = (float)(view_yaw_deg * PSL_PI / 360.0);
+				const XrQuaternionf y = {0.0f, sinf(h), 0.0f, cosf(h)};
+				for (int i = 0; i < NVIEWS; i++) {
+					const XrQuaternionf q = pv[i].pose.orientation;
+					pv[i].pose.orientation = (XrQuaternionf){
+					    q.w * y.x + q.x * y.w + q.y * y.z - q.z * y.y,
+					    q.w * y.y - q.x * y.z + q.y * y.w + q.z * y.x,
+					    q.w * y.z + q.x * y.y - q.y * y.x + q.z * y.w,
+					    q.w * y.w - q.x * y.x - q.y * y.y - q.z * y.z,
+					};
+				}
 			}
 			layer_count = pattern == PATTERN_MRQUADS ? 3 : 1;
 		}
@@ -819,14 +873,16 @@ main(int argc, char **argv)
 			}
 			last_pose = loc.pose;
 			printf("psl-xr-bars: frame %ld submitted, head pos (%.4f %.4f %.4f) ori (%.4f %.4f %.4f %.4f) "
-			       "flags 0x%x\n",
+			       "flags 0x%x, view dev (%.5f %.5f) deg\n",
 			       frames, loc.pose.position.x, loc.pose.position.y, loc.pose.position.z,
 			       loc.pose.orientation.x, loc.pose.orientation.y, loc.pose.orientation.z,
-			       loc.pose.orientation.w, (unsigned)loc.locationFlags);
+			       loc.pose.orientation.w, (unsigned)loc.locationFlags, view_dev[0], view_dev[1]);
 		}
 	}
 
 	printf("psl-xr-bars: done, %ld frames submitted, %ld distinct head poses\n", frames, distinct);
+	printf("psl-xr-bars: view poses in VIEW space: %ld distinct, max deviation %.5f deg\n", view_distinct,
+	       view_dev_max);
 	for (int i = 0; i < NVIEWS; i++) {
 		xrDestroySwapchain(eyes[i].swapchain);
 		vkDestroyBuffer(vk.device, eyes[i].staging, NULL);
