@@ -386,12 +386,23 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
      * room; a panel narrower than that gets none, and the evidence table then
      * records the output with frame_no_src=none.
      */
-    if (frame_no >= 0 && pw >= VIVIAN_FRAME_MARK_CELLS *
-                               VIVIAN_FRAME_MARK_CELL_DEF &&
-        ph >= VIVIAN_FRAME_MARK_CELL_DEF) {
-        vivian_frame_mark_draw(dst, pw, ph, VIVIAN_FRAME_MARK_CELL_DEF, false,
-                               right ? VIVIAN_FRAME_EYE_R : VIVIAN_FRAME_EYE_L,
-                               (uint32_t)frame_no, 0);
+    if (frame_no >= 0) {
+        unsigned cell;
+        bool bottom;
+
+        /*
+         * The SAME geometry the evidence table decodes with: drawing at a
+         * fixed top-left cell 8 while frame-mark-origin=bl had the model
+         * read the input band that the copied region carries at the bottom
+         * and report it as the eye output's own frame number.
+         */
+        vivian_frame_mark_geom(e->s->frame, &cell, &bottom);
+        if (pw >= VIVIAN_FRAME_MARK_CELLS * cell && ph >= cell) {
+            vivian_frame_mark_draw(dst, pw, ph, cell, bottom,
+                                   right ? VIVIAN_FRAME_EYE_R
+                                         : VIVIAN_FRAME_EYE_L,
+                                   (uint32_t)frame_no, 0);
+        }
     }
     if (e->tag) {
         ey_tag(dst, pw, ph, content_right);

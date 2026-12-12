@@ -1996,6 +1996,65 @@ for props, want, what in (
     check(raised and want in err, "refused at realize: %s (%s)"
           % (what, err.strip().splitlines()[-1:]))
 
+# ---------------------------------- 13. the band follows frame-mark's geometry
+# What this is about: the model DRAWS the band into its own eye output and then
+# DECODES it again for the evidence table. Those two have to agree about where
+# the band is and how big a cell is. They did not: the draw was pinned to the
+# top-left with cell 8 while the decode honours frame-mark-origin and
+# frame-mark-cell. With origin=bl (what the B18g MR work runs with) the eyeR
+# row came out frame_no_src=none note=level, and - worse - the eyeL row
+# reported "pixel" by reading the INPUT's band, which the copied region
+# carries along at the bottom. So the frame number in that row was not the
+# eye output's own at all.
+print("== 13. the eye band follows frame-mark-origin / frame-mark-cell")
+
+
+def pixel(rgb, w, x, y):            # px is rebound by section 10 above
+    p = (y * w + x) * 3
+    return tuple(rgb[p:p + 3])
+
+
+for origin, cell, panel, what in (
+        ("bl", 8, None, "origin bl, default cell"),
+        ("tl", 4, None, "origin tl, cell 4"),
+        ("bl", 16, "1024x72", "origin bl, cell 16 (panel widened to fit)")):
+    d = fresh("geom-%s-%d" % (origin, cell))
+    src = bytearray(body(W, H))
+    fmtool.draw_band(src, W, H, 7, kind=0, cell=cell, bottom=origin == "bl")
+    inp = write_ppm(os.path.join(WORK, "in-%s-%d.ppm" % (origin, cell)),
+                    W, H, src)
+    props = {"frame-dir": d, "frame-eyes": "on",
+             "frame-mark-origin": origin, "frame-mark-cell": str(cell)}
+    if panel:
+        props["frame-eye-panel"] = panel
+    with ql.VivianQTest(props=props) as q:
+        check(q.hook("frame replay %s" % inp) == "ok seq=0 frame=7",
+              "%s: the input itself replays (its band is where the "
+              "properties say)" % what)
+        er = [r for r in rows_of(d) if r["kind"] in ("eyeL", "eyeR")]
+        check(len(er) == 2 and all(r["frame_no"] == "7" and
+                                   r["frame_no_src"] == "pixel" for r in er),
+              "%s: BOTH eye rows name frame 7 from their own pixels: %s"
+              % (what, [(r["kind"], r["frame_no"], r["frame_no_src"],
+                         r["note"]) for r in er]))
+        for side, kno in (("eyeL", 1), ("eyeR", 2)):
+            w2, h2, rgb2 = read_dump(d, side + "/" + dumps(d, side)[0])
+            try:
+                got = fmtool.read_band(rgb2, w2, h2, cell=cell,
+                                       bottom=origin == "bl")
+            except Exception as exc:                        # noqa: BLE001
+                got = "raised %s" % exc
+            check(got == (7, kno, 0),
+                  "%s: the %s panel's own band decodes at the configured "
+                  "edge, and names that eye: %s" % (what, side, got))
+        # the kind in each band above (1=eyeL, 2=eyeR) is what proves the
+        # band is the model's OWN: the input's band always says kind=in, so
+        # the leak that produced eyeL=(7, 0, 0) before cannot pass those.
+        w2, h2, rgb2 = read_dump(d, "eyeR/" + dumps(d, "eyeR")[0])
+        y_far = 0 if origin == "bl" else h2 - 1
+        check(pixel(rgb2, w2, 0, y_far) == pixel(SRC, W, 512, y_far),
+              "%s: the edge away from the band is still the picture" % what)
+
 print("\n# %d checks, %d failed" % (checks, len(failures)))
 for f in failures:
     print("# FAIL %s" % f)

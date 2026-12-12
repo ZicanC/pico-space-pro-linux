@@ -122,6 +122,13 @@ static uint8_t fr_crc8(const uint8_t *p, size_t len)
     return crc;
 }
 
+void vivian_frame_mark_geom(const VivianFrame *f, unsigned *cell,
+                            bool *bottom)
+{
+    *cell = f->cell;
+    *bottom = f->bottom;
+}
+
 void vivian_frame_mark_encode(uint8_t *out, VivianFrameKind kind,
                               uint32_t frame_no, uint8_t flags)
 {

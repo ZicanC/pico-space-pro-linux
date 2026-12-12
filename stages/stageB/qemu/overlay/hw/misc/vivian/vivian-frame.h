@@ -141,6 +141,14 @@ bool vivian_frame_emit(VivianFrame *f, VivianFrameKind kind,
  * frame number big-endian, the flags byte and CRC-8 (poly 0x07, init 0).
  * Cell i of the band carries bit i, MSB first within each byte.
  */
+/*
+ * The band geometry the evidence table DECODES with (frame-mark-cell and
+ * frame-mark-origin). Whoever draws a band the model will read back again
+ * has to use these, or the model cannot name the frame in its own output.
+ */
+void vivian_frame_mark_geom(const VivianFrame *f, unsigned *cell,
+                            bool *bottom);
+
 void vivian_frame_mark_encode(uint8_t *out, VivianFrameKind kind,
                               uint32_t frame_no, uint8_t flags);
 /*

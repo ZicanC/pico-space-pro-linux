@@ -1,19 +1,24 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=m4repl-2026-12-12T09:55:25Z
+build_id=m4repl-2026-12-12T10:31:11Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=f3b3b91db0d25c814303aecc863327b3d7ce5f4ceb836c83380509ab6adfd6ca
+overlay_tree_sha256=8edf92a90263822d15dd929dee99a952eca71f8405d921e7893df8938201b063
 overlay_files=55
 patches_tree_sha256=7648281989555d6e3456d186675d98fe49a089b185a28f92a687cb887bac0d9c
-qemu_binary_sha256=6a297bef2b73d8b608d8f673557b6bc57083d2915fd5ea65ef3cc6bccb248e94
-qemu_binary_built=2026-12-12T09:55:25Z
+qemu_binary_sha256=263f34b7f6f30fd85883124460e32069ceaffb3fef84b7144d74185f4c5c841b
+qemu_binary_built=2026-12-12T10:31:11Z
 qemu_volume=psl-stageb-qemu
 reference=docs/p3-reference.md, out/p3/a/
-previous=b18f-2026-12-12T08:52:53Z (overlay 089f4018…, binary 1bc6ff80…); the
-  b19-2026-12-12T09:44:50Z freeze of this same work was renamed to m4repl (the display
-  plan already uses B19 for the real-device evidence item) - only comments and doc paths
-  differ between the two, the behaviour is identical
-change=M4 replay, replaying the simulator's recording in the model, plus the camera
+change=The eye output's marker band now uses the geometry the evidence table
+  decodes with (vivian_frame_mark_geom): the draw was pinned to top-left cell 8
+  while the decode honours frame-mark-origin / frame-mark-cell. Under
+  frame-mark-origin=bl the eyeR row then had no frame number (none/level) and the
+  eyeL row reported "pixel" by reading the INPUT frame's band (kind=in), which the
+  copied region carries along at the bottom - a frame number that was not the eye
+  output's own. Reported from the B18g MR work. qtest-vivian-eyes.py section 13
+  covers bl/tl x cell 8/4/16 and checks the kind inside the band, which the leak
+  cannot pass; qtest-vivian-camsim.py now also decodes the panel's own band.
+  Before that, in the same batch: M4 replay, replaying the simulator's recording in the model, plus the camera
   on a rendered room. Five new overlay files (50 -> 55): vivian-replay.c/.h and
   read-only copies of the simulator session's psl_replay.h / psl_simclock.h under
   vendor/ with vendor/SOURCE.txt recording their owner and sha256

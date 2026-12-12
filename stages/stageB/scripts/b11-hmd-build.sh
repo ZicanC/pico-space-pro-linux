@@ -240,8 +240,21 @@ cmd_modtree() {
       grep -v '^#' "$OUT_DIR/drivers/mainline/$VARIANT/$src.list" | sed 's|.*/||; s|\.ko$||'
     } > "$dst"
   done
+  # A build identity the user of this tree can quote (B18g asked for it: the
+  # export is rebuilt in place, so "which export did I run against" had no
+  # answer). export_id is over every file of the tree EXCEPT EXPORT-INFO.txt
+  # and SHA256SUMS, so it does not depend on itself and cmd_verify can
+  # re-derive it.
+  local export_id
+  export_id=$(cd "$root" && find . -type f ! -name SHA256SUMS \
+                ! -name EXPORT-INFO.txt | LC_ALL=C sort \
+              | xargs shasum -a 256 | shasum -a 256 | cut -c1-64)
   { echo "kernelrelease=$rel"
     echo "variant=$VARIANT"
+    echo "export_id=$export_id"
+    echo "model_build_id=$(sed -n 's/^build_id=//p' \
+                           "$STAGEB_DIR/qemu/MODEL_VERSION" 2>/dev/null \
+                           || echo unknown)"
     echo "driver_commit=$(cat "$SRCDIR/SRC-COMMIT.txt" 2>/dev/null || echo unknown)"
     echo "base_variant=emu (scripts/b10k-emu.fragment) + scripts/b11-hmd-build.sh hmd.fragment"
     echo "source_patches=$(cd "$KDIR/patches" && ls ./*.patch | tr '\n' ' ')"
@@ -288,6 +301,16 @@ cmd_verify() {
       echo
     done
     echo; echo "== export"; ls -l "$root"; cat "$root/EXPORT-INFO.txt"
+    echo; echo "== export_id re-derived (must match EXPORT-INFO.txt)"
+    want=$(sed -n 's/^export_id=//p' "$root/EXPORT-INFO.txt")
+    got=$(cd "$root" && find . -type f ! -name SHA256SUMS \
+            ! -name EXPORT-INFO.txt | LC_ALL=C sort \
+          | xargs shasum -a 256 | shasum -a 256 | cut -c1-64)
+    if [ -n "$want" ] && [ "$want" = "$got" ]; then
+      echo "OK $got"
+    else
+      echo "non-OK export_id: EXPORT-INFO says ${want:-<missing>}, tree is $got"
+    fi
   } > "$LOGP-verify.log" 2>&1 || rc=$?
   grep -E '^(==|\(none|non-OK)' "$LOGP-verify.log" >&2
   log "verify: $LOGP-verify.log (rc=$rc)"

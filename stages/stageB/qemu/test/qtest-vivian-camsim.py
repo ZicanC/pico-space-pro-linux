@@ -206,11 +206,21 @@ with ql.VivianQTest(transcript="%s/camsim.transcript" % OUT,
               "rendered room at the pixel the oracle's homography points at "
               "(%d of the sampled points differ)" % (eye, len(bad)))
         lw, lh, link = ppm_read("%s/link-7.ppm" % WORK)
-        bad = [(x, y) for y in range(0, BAND, 3) for x in range(0, pw, 5)
+        # Rows 0..CELL-1 are the model's OWN band, drawn over the blend with
+        # frame-mark-cell / frame-mark-origin (so with CELL=4 it is 4 rows
+        # tall, not 8); compare the link graphics below it.
+        bad = [(x, y) for y in range(CELL, BAND, 3) for x in range(0, pw, 5)
                if px_at(out, pw, x, y) != px_at(link, lw, x, y)]
         check(not bad, "eye %s: where alpha is 255 the panel carries the "
-              "graphics alone (the frame-number band), the rendered room "
-              "does not show through (%d differ)" % (eye, len(bad)))
+              "graphics alone, the rendered room does not show through "
+              "(%d differ)" % (eye, len(bad)))
+        try:
+            got = fmtool.read_band(out, pw, ph, cell=CELL)
+        except Exception as exc:                            # noqa: BLE001
+            got = "raised %s" % exc
+        check(got == (7, 1 if eye == "L" else 2, 0),
+              "eye %s: the panel's own band is on top and names frame 7 and "
+              "that eye: %s" % (eye, got))
 
 print("== 3. the evidence line")
 with open("%s/camsim.transcript" % OUT) as fp:

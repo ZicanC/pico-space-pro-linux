@@ -11,6 +11,11 @@
 #
 #   docker/build-emu-qemu.sh [--keep-volume]
 #
+# Tags: psl-emu-vivian-qemu:1 always moves to the newest build. Each build ALSO gets an
+# immutable tag psl-emu-vivian-qemu:<model build_id, ':' -> '-'>-<binary sha256 prefix>; pin that one
+# (or the image id both are printed with) in a test run, so a rebuild by someone else
+# cannot change the model under you.
+#
 # What it does (idempotent, reproducible):
 #   1. builder image psl-stageb-devq-builder:1 (psl-stageb-base:1 + libslirp/libcap-ng/libattr dev)
 #   2. QEMU build in the TEMPORARY docker volume psl-stageb-qemu-devq (never the frozen
@@ -73,6 +78,23 @@ docker build --platform "$DOCKER_PLATFORM" -t "$IMAGE" \
   --build-arg "OVERLAY_SHA256=$OVL_SHA" --build-arg "FROZEN_BINARY_SHA256=$FROZEN" \
   --build-arg "QEMU_RELEASE=$QEMU_VERSION" "$CTX"
 
+# An immutable tag beside the moving :1 - B18g hit the image being rebuilt
+# under it mid-run (the id changed three times), so a test run can now pin
+# one. build_id alone is not enough: two rebuilds of one freeze differ if the
+# binary does, hence the binary's sha256 prefix as well.
+# A docker tag may only hold [A-Za-z0-9_.-], and build_id carries an ISO
+# timestamp with colons, so the id is spelled with those replaced by '-'.
+TAG_ID=$(printf '%s' "$BUILD_ID" | tr -c 'A-Za-z0-9_.-' '-')
+PINNED="${IMAGE%%:*}:${TAG_ID}-${BIN_SHA:0:12}"
+PREV=$(docker image inspect -f '{{.Id}}' "$PINNED" 2>/dev/null || true)
+IMG_ID=$(docker image inspect -f '{{.Id}}' "$IMAGE")
+if [ -n "$PREV" ] && [ "$PREV" != "$IMG_ID" ]; then
+  log "注意：${PINNED} 本来指向 ${PREV}，和这次构建的 ${IMG_ID} 不同（同一 build_id 和同一二进制，但镜像内容变了，比如基础镜像更新）；标签已指向新的"
+fi
+docker tag "$IMAGE" "$PINNED"
+log "不可变标签：$PINNED"
+log "镜像号：${IMG_ID}（:1 指向最新，汇报时请引用不可变标签或镜像号）"
+
 log "5/5 清理"
 rm -rf "$CTX"; CTX=
 if [ "$KEEP" = 0 ]; then
@@ -81,5 +103,5 @@ if [ "$KEEP" = 0 ]; then
 else
   log "保留临时 volume ${VOL}（增量重建用；删除: docker volume rm ${VOL}）"
 fi
-log "完成：${IMAGE}，二进制 /opt/vivian-qemu/bin/qemu-system-aarch64（${BIN_SHA}）"
+log "完成：${IMAGE}（也是 ${PINNED}，镜像号 ${IMG_ID}），二进制 /opt/vivian-qemu/bin/qemu-system-aarch64（${BIN_SHA}）"
 log "验证：docker/verify-emu-qemu.sh"

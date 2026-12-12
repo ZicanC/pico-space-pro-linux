@@ -67,7 +67,14 @@
 
 一帧眼输出 = 区域像素 + 模型自己写的两样东西：
 
-1. **标记带**（必有，只要帧号已知且面板宽 ≥ 64×8 = 512 像素）：顶部 8 行，内容按 [b11-frame-interface.md](b11-frame-interface.md) §3，`kind` 为 `eyeL`(1) / `eyeR`(2)，帧号与输入帧相同。面板装不下 64 格时不画带，证据表里该行 `frame_no_src=none`、`note=size`——有行、有图，只是没有帧号，不会静悄悄地丢掉【确认】。
+1. **标记带**（必有，只要帧号已知且面板宽 ≥ 64×`frame-mark-cell` 像素）：画在 **`frame-mark-origin` 指定的那一边**（`tl` 顶部、`bl` 底部），格子大小是 `frame-mark-cell`，内容按 [b11-frame-interface.md](b11-frame-interface.md) §3，`kind` 为 `eyeL`(1) / `eyeR`(2)，帧号与输入帧相同。面板装不下 64 格时不画带，证据表里该行 `frame_no_src=none`、`note=size`——有行、有图，只是没有帧号，不会静悄悄地丢掉【确认】。
+
+   **2026-12-12 修的一个错，值得记下来**：这里原来固定画在**左上、格子固定 8**，而证据表解码时是按 `frame-mark-origin` / `frame-mark-cell` 读的。两边不一致的后果比"读不到"更糟：
+   - `frame-mark-origin=bl` 时（B18g 的 MR 用例就是这么跑的），右眼那行是 `frame_no_src=none note=level`（底部那一行在右半区没有带）；
+   - 左眼那行却报 `frame_no_src=pixel`——读到的其实是**输入帧自己的带**，它随着被拷贝的区域一起留在面板底部。解码出来的 `kind` 是 `in` 而不是 `eyeL`，也就是说那个帧号**不是眼输出自己的**。`stale` 注入下输入带和眼输出的帧号本来就不同，这一行会稳定地给出错的帧号。
+   - `frame-mark-cell` 不是 8 时两眼都是 `note=magic`。
+
+   现在画带用的就是证据表解码用的那套几何（`vivian_frame_mark_geom()`），`qemu/test/qtest-vivian-eyes.py` 第 13 节覆盖 `bl`/`tl` × 格子 8/4/16，并且**查解码出来的 `kind` 必须是 `eyeL`/`eyeR`**——输入带的 `kind` 永远是 `in`，所以上面那种串台过不了这一关。
 2. **可见标记**（`frame-eye-tag=corner`）：标记带下面一行方块，左眼 1 个、右眼 2 个，每个 8×8 像素。不对称是故意的：交换、镜像、旋转都会在图里看出来。
 
 计划要求"插入可见测试标记后仅输出变化"：实测把 `frame-eye-tag` 打开以后，**输入帧的落盘图逐字节不变**，只有眼输出变了【确认】。
