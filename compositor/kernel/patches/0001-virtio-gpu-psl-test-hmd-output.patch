@@ -1,6 +1,6 @@
 --- a/drivers/gpu/drm/virtio/virtgpu_display.c
 +++ b/drivers/gpu/drm/virtio/virtgpu_display.c
-@@ -157,6 +157,75 @@
+@@ -157,6 +157,88 @@
  {
  }
  
@@ -11,6 +11,7 @@
 + * can be exercised in QEMU.
 + *   virtio_gpu.psl_hmd=N          output N-1 gets the two link timings of the
 + *                                 device ("dpu" 4160x2176@90, "bypass" 3552x3840@72)
++ *                                 and the two double-wide MR test frames
 + *   virtio_gpu.psl_non_desktop=1  ...and is flagged non-desktop, which is what
 + *                                 the real panel driver is expected to do, so
 + *                                 Wayland compositors offer it for DRM leasing
@@ -29,7 +30,19 @@
 +	/* DT timing@0: h fp/pw/bp 16/4/12, v fp/pw/bp 30/1/18, 72 Hz */
 +	{ DRM_MODE("3552x3840", DRM_MODE_TYPE_DRIVER, 1003549,
 +		   3552, 3568, 3572, 3584, 0, 3840, 3870, 3871, 3889, 0, 0) },
++	/*
++	 * MR test carrier (project convention, not a device timing): the two
++	 * link frames twice as wide, same blanking and refresh rate.
++	 */
++	{ DRM_MODE("8320x2176", DRM_MODE_TYPE_DRIVER, 1717122,
++		   8320, 8621, 8625, 8637, 0, 2176, 2204, 2205, 2209, 0, 0) },
++	{ DRM_MODE("7104x3840", DRM_MODE_TYPE_DRIVER, 1998131,
++		   7104, 7120, 7124, 7136, 0, 3840, 3870, 3871, 3889, 0, 0) },
 +};
++
++/* The MR test frames are wider than the driver's limit of 8192. */
++#undef XRES_MAX
++#define XRES_MAX 16384
 +
 +static bool virtio_gpu_output_is_psl_hmd(struct virtio_gpu_output *output)
 +{
@@ -76,7 +89,7 @@
  static int virtio_gpu_conn_get_modes(struct drm_connector *connector)
  {
  	struct virtio_gpu_output *output =
-@@ -164,9 +233,10 @@
+@@ -164,9 +246,10 @@
  	struct drm_display_mode *mode = NULL;
  	int count, width, height;
  
@@ -88,7 +101,7 @@
  
  	width  = le32_to_cpu(output->info.r.width);
  	height = le32_to_cpu(output->info.r.height);
-@@ -286,6 +356,7 @@
+@@ -286,6 +369,7 @@
  	encoder->possible_crtcs = 1 << index;
  
  	drm_connector_attach_encoder(connector, encoder);

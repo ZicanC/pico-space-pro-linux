@@ -87,10 +87,13 @@ step "QEMU：mark-window（帧号标记带，窗口）" run-qemu-mark-window.log
 step "QEMU：mark-lease（帧号标记带，租约）" run-qemu-mark-lease.log "$COMP_DIR/tests/run-qemu.sh" mark-lease
 step "QEMU：dfs-window（DFS 实验格式，窗口）" run-qemu-dfs-window.log "$COMP_DIR/tests/run-qemu.sh" dfs-window
 step "QEMU：dfs-lease（DFS 实验格式，租约）" run-qemu-dfs-lease.log "$COMP_DIR/tests/run-qemu.sh" dfs-lease
+step "QEMU：mr-window（MR Alpha 载体，窗口）" run-qemu-mr-window.log "$COMP_DIR/tests/run-qemu.sh" mr-window
+step "QEMU：mr-lease（MR Alpha 载体，租约）" run-qemu-mr-lease.log "$COMP_DIR/tests/run-qemu.sh" mr-lease
+step "QEMU：swapchain-lease（运行中建交换链）" run-qemu-swapchain-lease.log "$COMP_DIR/tests/run-qemu.sh" swapchain-lease
 
 {
   echo "---"
-  for sc in window lease nodisplay nopatch mark-window mark-lease dfs-window dfs-lease; do tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"; done
+  for sc in window lease nodisplay nopatch mark-window mark-lease dfs-window dfs-lease mr-window mr-lease swapchain-lease; do tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"; done
   tail -n1 "$LOG_DIR/checker-selftest.log" 2>/dev/null
   tail -n1 "$LOG_DIR/dfs-encoder.log" 2>/dev/null
   echo "用时 $(( $(date +%s) - T0 )) 秒；磁盘：$(du -sh "$COMP_DIR" | cut -f1)（compositor/）"

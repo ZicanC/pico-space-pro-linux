@@ -101,12 +101,14 @@ xr_mark() {
 }
 # xr_dfs <名字> <环境变量…>：DPU 模式下打开 DFS 编码和元数据行（实验格式）+ 帧号标记带，psl-xr-bars 画坐标网格；
 # 等客户端的画面上屏之后截一张整帧。环境变量是这一次运行额外给 Monado 的（元数据行在哪头、镜像、注视点、标记带在哪头）
-xr_dfs() {
-  local name=$1 log since n0; shift; log="$RES/xr-$name.log"
+xr_dfs() { local name=$1; shift; xr_pattern "$name" dfsgrid PICO_SWAN_DFS=1 "$@"; }
+# xr_pattern <名字> <图案> <环境变量…>：打开帧号标记带，psl-xr-bars 画指定的图案，等客户端的画面上屏之后截一张整帧
+xr_pattern() {
+  local name=$1 pattern=$2 log since n0; shift 2; log="$RES/xr-$name.log"
   sim_on
-  printf '%s\n' PICO_SWAN_DFS=1 PSL_FRAME_MARK=1 "$@" >> /run/psl-comptest-env/monado-sim.env
+  printf '%s\n' PSL_FRAME_MARK=1 "$@" >> /run/psl-comptest-env/monado-sim.env
   since=$(date '+%Y-%m-%d %H:%M:%S')
-  as_psl psl-xr-bars --pattern dfsgrid > "$log" 2>&1 &
+  as_psl psl-xr-bars --pattern "$pattern" > "$log" 2>&1 &
   last_mark() { journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" | sed -n 's/.*PSL frame mark: frame \([0-9]*\) .*/\1/p' | tail -n1; }
   mark_reached() { [ "$(last_mark)" -ge "$1" ] 2>/dev/null; }
   if wait_until 1800 "xr-frames-$name" grep -q 'frame 6 submitted' "$log"; then
@@ -120,6 +122,26 @@ xr_dfs() {
   uctl stop monado.service; wait_until 120 "monado-stopped-$name" monado_stopped
   journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" > "$RES/monado-$name.log" 2>&1
   journalctl --no-pager -o cat -u psl-copro-sim --since "$since" | tail -n 400 > "$RES/copro-sim-$name.log" 2>&1
+}
+# xr_late <名字> <环境变量…>：客户端提交 3 帧之后再建一个交换链（合成器正忙着画一帧的时候）。记录创建的结果，
+# 以及之后 Monado 和客户端是不是都还活着、客户端有没有继续出帧
+xr_late() {
+  local name=$1 log since n; shift; log="$RES/xr-$name.log"
+  sim_on
+  [ $# = 0 ] || printf '%s\n' "$@" >> /run/psl-comptest-env/monado-sim.env
+  since=$(date '+%Y-%m-%d %H:%M:%S')
+  as_psl psl-xr-bars --pattern mr --late-swapchain 3 > "$log" 2>&1 &
+  late_done() { grep -q 'late swapchain: XR_' "$log" || ! pgrep -x psl-xr-bars; }
+  wait_until 2400 "late-swapchain-$name" late_done
+  n=$(grep -c 'submitted' "$log")
+  more_frames() { [ "$(grep -c 'submitted' "$log")" -ge $((n + 2)) ] || ! pgrep -x psl-xr-bars; }
+  wait_until 600 "late-more-$name" more_frames
+  { echo "monado=$(uctl is-active monado.service)"; echo "client_procs=$(pgrep -cx psl-xr-bars)"
+    echo "frames_at_result=$n"; echo "frames_after=$(grep -c 'submitted' "$log")"; } > "$RES/late-$name.txt"
+  pkill -TERM -x psl-xr-bars; wait_until 300 "xr-exit-$name" no_proc psl-xr-bars
+  uctl stop monado.service; wait_until 120 "monado-stopped-$name" monado_stopped
+  journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" > "$RES/monado-$name.log" 2>&1
+  journalctl --no-pager -o short-monotonic --since "$since" | grep -E 'monado.service: (Main process exited|Failed)' > "$RES/monado-exit-$name.txt" 2>&1
 }
 sim_on() {
   systemctl start psl-copro-sim.service; say "copro-sim $(systemctl is-active psl-copro-sim.service)"
@@ -229,6 +251,21 @@ case "$SC" in
     set_conf PROFILE hmd-dpu; restart_session dpu
     xr_dfs "xr-$SC" PSL_FRAME_MARK_ORIGIN=bl
     [ "$SC" != dfs-window ] || xr_dfs "xr-$SC-var" PICO_SWAN_DFS_META_ROW=bottom PICO_SWAN_DFS_MIRROR=x PICO_SWAN_DFS_GAZE=0.4,-0.25
+    ;;
+  mr-window|mr-lease)
+    # MR 透视的 Alpha 载体（实验格式）：链路帧加宽一倍，右半是 Alpha 图。MR 和 DFS 都由配置文件打开（不是 drop-in），
+    # 所以这里也验证了 hmd-bypass-mr / hmd-dpu-mr 两个配置。DPU 下元数据行在首行，标记带挪到左下角
+    set_conf PROFILE hmd-bypass-mr; restart_session mr-bypass
+    xr_pattern "xr-$SC-bypass" mr
+    set_conf PROFILE hmd-dpu-mr; restart_session mr-dpu
+    xr_pattern "xr-$SC-dpu" mr PSL_FRAME_MARK_ORIGIN=bl
+    ;;
+  swapchain-lease)
+    # 租约路径上运行中创建交换链（Monado 的出错路径）。用 MR 的双倍宽帧是因为它慢：合成器一帧几十秒，
+    # 交换链创建里那次 10 秒的等待一定超时。第一次用默认的等待，第二次用 PSL_VK_CMD_WAIT_ATTEMPTS 放宽
+    set_conf PROFILE hmd-bypass-mr; restart_session mr-bypass
+    xr_late "xr-$SC-default"
+    xr_late "xr-$SC-wait" PSL_VK_CMD_WAIT_ATTEMPTS=1800
     ;;
   *) say "timeout unknown-scenario-$SC" ;;
 esac

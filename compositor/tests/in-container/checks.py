@@ -2,6 +2,7 @@
 """对一次 QEMU 场景的结果目录做判定：截屏像素、合成器报告的输出、各进程的日志。
 场景：window | lease | nodisplay | nopatch | mark-window | mark-lease（帧号标记带 + 眼标记图案）
       | dfs-window | dfs-lease（DPU 模式的 DFS 编码和帧内元数据行，实验格式；像素检查在 dfs_checks.py）
+      | mr-window | mr-lease（MR 透视的 Alpha 载体：双倍宽链路帧，Bypass 和 DPU 各一次，实验格式；像素检查在 mr_checks.py）
 用法：checks.py <场景> <结果目录>      打印每条检查的 PASS / FAIL，末尾一行 "RESULT <场景> PASS|FAIL pass=N fail=M"
       checks.py --selftest            检查器自测：对合成的正确 / 错误图像，像素检查必须分别通过 / 失败
       checks.py --shot <PPM> <图案>   只判一张截图：xr-bypass | xr-dpu | wl:<c0>,<c1>,<c2>,<c3>（见 check_shot）
@@ -9,7 +10,7 @@
 默认删掉 PPM（一张 40 MB）；KEEP_PPM=1 保留。"""
 import glob, json, os, re, struct, subprocess, sys, zlib
 sys.dont_write_bytecode = True
-import dfs_checks
+import dfs_checks, mr_checks
 
 RED, GREEN, BLUE, YELLOW = (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)
 CYAN, MAGENTA, WHITE, ORANGE, GREY = (0, 255, 255), (255, 0, 255), (255, 255, 255), (255, 128, 0), (128, 128, 128)
@@ -535,6 +536,89 @@ def scenario_dfs(rep, d, sc):
             dfs_checks.check_frame(rep, img, "[%s]" % name, rot="right", logged_hex=hx.group(1) if hx else None, **cfg)
     rep.check("code=killed, status=11/SEGV" not in (read(d, "sway.log") or ""), "合成器没有崩溃过")
 
+def scenario_mr(rep, d, sc):
+    """MR 透视的 Alpha 载体（PICO_SWAN_MR=1，实验格式）+ 帧号标记带。sc = mr-window | mr-lease。
+    一次启动里先 Bypass（PROFILE=hmd-bypass-mr，7104x3840）再 DPU（PROFILE=hmd-dpu-mr，8320x2176，带 DFS 和元数据行）。"""
+    path = sc.split("-")[1]
+    common(rep, d, sc)
+    ok = rep.check(os.path.exists(dfs_checks.AP_TOOL), "AP 侧样本生成器 ap_dfs_samples.py 在（只读挂载）", dfs_checks.AP_TOOL)
+    ok &= rep.check(os.path.exists(FRAME_MARK_TOOL), "Stage B 的参考解码器 frame-mark.py 在（只读挂载）", FRAME_MARK_TOOL)
+    if not ok:
+        return
+    for link, tag, size, eye_wh, hz, band, profile in (("bypass", "bypass", (7104, 3840), (1776, 3840), 72, "tl", "hmd-bypass-mr"),
+                                                       ("dpu", "dpu", (8320, 2176), (3840, 3552), 90, "bl", "hmd-dpu-mr")):
+        name = "xr-%s-%s" % (sc, tag)
+        st = read(d, "state-mr-%s.env" % tag) or ""
+        rep.check("PSL_PROFILE=%s" % profile in st.split(), "[%s] 会话用的是配置 %s" % (name, profile))
+        if path == "window":
+            check_output(rep, outputs(rep, d, "mr-%s" % tag), "mr-%s" % tag, "Virtual-1", size[0], size[1], hz)
+            rep.check("PSL_HMD_MODE_SET=1" in st.split(), "[%s] 双倍宽的模式是从连接器的模式表里选的（测试内核提供）" % name)
+        log = read(d, "xr-%s.log" % name) or ""
+        rep.check("pattern mr" in log, "[%s] 客户端画的是 MR 测试图案" % name)
+        bm = re.search(r"environment blend modes((?: \d+)+)", log)
+        rep.check(bool(bm) and bm.group(1).split()[:1] == ["3"] and "1" in bm.group(1).split(),
+                  "[%s] 运行时报告的环境混合模式：ALPHA_BLEND（首选）和 OPAQUE" % name, bm.group(0) if bm else "没有这一行")
+        m = re.search(r'views (\d+)x(\d+) \+ (\d+)x(\d+)', log)
+        rep.check(bool(m) and tuple(map(int, m.groups())) == eye_wh + eye_wh, "[%s] 每眼推荐尺寸 = %dx%d（不随链路帧加宽而变）" % ((name,) + eye_wh), m.group(0) if m else "")
+        rep.check(len(re.findall(r"frame (\d+) submitted", log)) >= 4, "[%s] 客户端提交了 ≥4 帧" % name)
+        rep.check(re.search(r"done, \d+ frames submitted", log) is not None, "[%s] 客户端收到 SIGTERM 后正常结束会话" % name)
+        env = read(d, "monado-env-%s.txt" % name) or ""
+        rep.check("PSL_XR_PATH_RESOLVED=%s" % path in env and "PICO_SWAN_MR=1" in env and ("PICO_SWAN_DISPLAY_MODE=%s" % link) in env,
+                  "[%s] 上屏方式 = %s，链路模式 %s，MR 打开（由配置文件给出）" % (name, path, link))
+        mlog = read(d, "monado-%s.log" % name) or ""
+        if path == "lease":
+            rep.check("Lease granted" in mlog, "[%s] 合成器把头显连接器租给了 Monado（Lease granted）" % name)
+            mm = re.search(r"Choosing (?:Vk|KMS) direct mode \d+: (\d+)x(\d+)@", mlog)
+            rep.check(bool(mm) and (int(mm.group(1)), int(mm.group(2))) == size, "[%s] 租约下 Monado 选的模式 = %dx%d" % ((name,) + size), mm.group(0) if mm else "日志里没有选模式的行")
+        rep.check("EXPERIMENTAL MR alpha carrier" in mlog and ("screen %dx%d" % size) in mlog, "[%s] pico_swan 打开了 MR 载体并标明是实验格式（屏 %dx%d）" % ((name,) + size))
+        rep.check("does not keep alpha" not in mlog, "[%s] 走的是单图层快速路径（没有“图层合并不保留 Alpha”的告警）" % name)
+        hx = None
+        if link == "dpu":
+            rep.check("EXPERIMENTAL DFS encoding" in mlog, "[%s] DFS 编码打开" % name)
+            hx = re.search(r"PSL DFS meta: words ([0-9a-f]{688})", mlog)
+            rep.check(bool(hx) and "x=0 and x=2080" in mlog, "[%s] 元数据行在左半：两眼的起点是第 0 列和第 2080 列" % name)
+        rep.check(("PSL frame mark: on, cell 8, origin %s" % band) in mlog, "[%s] 帧号标记带打开（%s）" % (name, band))
+        nums = [int(a) for a in re.findall(r"PSL frame mark: frame (\d+) bytes", mlog)]
+        full = os.path.join(d, name + ".ppm")
+        if os.path.exists(full):
+            no, kind, flags = mark_decode(full, origin=band)
+            rep.check(no is not None and kind == "in" and no in nums, "[%s] 整帧截屏左半的%s读出帧号（参考解码器），且在 Monado 日志里" % (name, {"bl": "左下角", "tl": "左上角"}[band]),
+                      "frame_no=%s %s" % (no, kind))
+        img = load_shot(rep, d, name, size)
+        if img is not None:
+            mr_checks.check_frame(rep, img, "[%s]" % name, link, band=band, logged_hex=hx.group(1) if hx else None)
+    rep.check("code=killed, status=11/SEGV" not in (read(d, "sway.log") or ""), "合成器没有崩溃过")
+
+def scenario_swapchain(rep, d):
+    """租约路径上运行中创建交换链。合成器正在画一帧（软件渲染几十秒）时，Monado 里创建交换链的那次提交要排在它后面，
+    默认只等 10 秒。超时是允许的（客户端拿到错误），但 Monado 不能因此崩溃；用 PSL_VK_CMD_WAIT_ATTEMPTS 放宽后必须成功。"""
+    sc = "swapchain-lease"
+    common(rep, d, sc)
+    for tag, relaxed in (("default", False), ("wait", True)):
+        name = "xr-%s-%s" % (sc, tag)
+        log = read(d, "xr-%s.log" % name) or ""
+        mlog = read(d, "monado-%s.log" % name) or ""
+        late = read(d, "late-%s.txt" % name) or ""
+        res = re.search(r"late swapchain: (XR_\w+)", log)
+        timed_out = "vkWaitForFences: VK_TIMEOUT" in mlog
+        rep.check("Lease granted" in mlog, "[%s] 走的是 DRM 租约路径" % name)
+        rep.check(bool(res), "[%s] 客户端在运行中创建了交换链并拿到了结果" % name, res.group(1) if res else "没有结果行（客户端或 Monado 中途没了）")
+        if relaxed:
+            rep.check(bool(res) and res.group(1) == "XR_SUCCESS" and not timed_out, "[%s] 放宽等待（PSL_VK_CMD_WAIT_ATTEMPTS=1800）后创建成功，没有超时" % name,
+                      "%s，超时 %s" % (res.group(1) if res else "?", timed_out))
+        else:
+            rep.check(bool(res) and ((res.group(1) == "XR_ERROR_RUNTIME_FAILURE") == timed_out), "[%s] 默认的等待：超时则客户端拿到 XR_ERROR_RUNTIME_FAILURE，没超时则成功" % name,
+                      "%s，超时 %s" % (res.group(1) if res else "?", timed_out))
+            print("NOTE  [%s] 这一次默认的 10 秒等待%s" % (name, "超时了（出错路径被走到）" if timed_out else "没有超时（出错路径没有被走到，这一轮对崩溃没有检验力）"))
+            if timed_out:
+                rep.check("waiting for the device to go idle before cleaning up" in mlog, "[%s] 超时之后先等设备空闲再清理" % name)
+        ex = (read(d, "monado-exit-%s.txt" % name) or "").strip()
+        rep.check("monado=active" in late and "SEGV" not in ex and "status=11" not in ex, "[%s] 之后 Monado 还在运行，没有段错误" % name,
+                  (late.strip().replace("\n", " ") + " " + ex)[:300])
+        fa = re.search(r"frames_at_result=(\d+)\s+frames_after=(\d+)", late)
+        rep.check("client_procs=1" in late and bool(fa) and int(fa.group(2)) >= int(fa.group(1)) + 2, "[%s] 客户端还在，之后又提交了 ≥2 帧" % name, late.strip().replace("\n", " "))
+        rep.check(re.search(r"done, \d+ frames submitted", log) is not None, "[%s] 客户端收到 SIGTERM 后正常结束会话" % name)
+
 def selftest():
     """像素检查必须能判错：正确的图通过；左右眼对调、转错方向、整屏一色、偏移半个象限都必须失败。"""
     rep = Report()
@@ -583,6 +667,7 @@ def selftest():
     whole = Image.synth(2 * EW, EH, lambda x, y: eyemark_px(2 * EW, EH, 0, x, y))
     rep.check(not run_em(whole), "自测：整帧只有一幅图（不分左右半）→ 失败")
     dfs_checks.selftest(rep, Quiet)
+    mr_checks.selftest(rep, Quiet)
     return rep
 
 # 单张截图的判定（给别的目录用，不依赖本目录的结果目录结构）：期望的画面由 psl-xr-bars / psl-wl-fill 的固定图案决定
@@ -624,6 +709,7 @@ if __name__ == "__main__":
         rep = Report()
         {"window": scenario_window, "lease": scenario_lease, "nodisplay": scenario_nodisplay, "nopatch": scenario_nopatch,
          "mark-window": lambda r, x: scenario_mark(r, x, "mark-window"), "mark-lease": lambda r, x: scenario_mark(r, x, "mark-lease"),
-         "dfs-window": lambda r, x: scenario_dfs(r, x, "dfs-window"), "dfs-lease": lambda r, x: scenario_dfs(r, x, "dfs-lease"), "debug": lambda r, x: r.check(True, "debug 场景不做判定")}[sc](rep, d)
+         "dfs-window": lambda r, x: scenario_dfs(r, x, "dfs-window"), "dfs-lease": lambda r, x: scenario_dfs(r, x, "dfs-lease"),
+         "mr-window": lambda r, x: scenario_mr(r, x, "mr-window"), "mr-lease": lambda r, x: scenario_mr(r, x, "mr-lease"), "swapchain-lease": scenario_swapchain, "debug": lambda r, x: r.check(True, "debug 场景不做判定")}[sc](rep, d)
     print("RESULT %s %s pass=%d fail=%d" % (sc, "PASS" if rep.failed == 0 and rep.passed > 0 else "FAIL", rep.passed, rep.failed))
     sys.exit(0 if rep.failed == 0 and rep.passed > 0 else 1)

@@ -18,6 +18,11 @@
  * where the vendor compositor draws it too (AP 6: a separate pass after the distortion pass).
  * Shared by the Wayland window target and the DRM lease targets.
  *
+ * With PICO_SWAN_MR=1 the target is twice as wide (psl_mr.h): the row is written into the left
+ * (RGB) half exactly as above, and the right (alpha) half gets 255 at the positions the row
+ * occupies (those pixels of the left half are a carrier, not picture: they must not be blended
+ * with the camera image).
+ *
  * Off unless PICO_SWAN_DFS=1 and the target is the dpu link frame; when off no Vulkan command
  * is issued.
  */
@@ -36,6 +41,7 @@ static struct
 	uint16_t words[PSL_DFS_WORDS];
 	bool warned_size;
 	bool logged;
+	bool mr;
 	PFN_vkCmdClearAttachments clear_attachments;
 } psl_dfs_meta_state;
 
@@ -62,6 +68,7 @@ psl_dfs_meta_enabled(struct vk_bundle *vk)
 		return false;
 	}
 	psl_dfs_build_words(&psl_dfs_meta_state.cfg, psl_dfs_meta_state.words);
+	psl_dfs_meta_state.mr = psl_mr_env_on();
 	psl_dfs_meta_state.state = 2;
 	return true;
 }
@@ -74,7 +81,7 @@ psl_dfs_meta_active(struct vk_bundle *vk, VkExtent2D extent)
 		return false;
 	}
 	const struct psl_dfs_config *cfg = &psl_dfs_meta_state.cfg;
-	return extent.width == (uint32_t)(2 * cfg->hor.v * cfg->hor.tile) &&
+	return extent.width == (uint32_t)((psl_dfs_meta_state.mr ? 4 : 2) * cfg->hor.v * cfg->hor.tile) &&
 	       extent.height == (uint32_t)(cfg->ver.v * cfg->ver.tile);
 }
 
@@ -95,13 +102,15 @@ psl_dfs_meta_draw(struct vk_bundle *vk, VkCommandBuffer cmd, VkExtent2D extent)
 			U_LOG_IFL_W(U_LOGGING_INFO,
 			            "PSL DFS meta: target %ux%u is not the dpu link frame %dx%d, no metadata row "
 			            "(PICO_SWAN_DFS only works with PICO_SWAN_DISPLAY_MODE=dpu)",
-			            extent.width, extent.height, 2 * cfg->hor.v * cfg->hor.tile,
+			            extent.width, extent.height, (psl_dfs_meta_state.mr ? 4 : 2) * cfg->hor.v * cfg->hor.tile,
 			            cfg->ver.v * cfg->ver.tile);
 		}
 		return;
 	}
 
 	const uint16_t *w = psl_dfs_meta_state.words;
+	// Width of the link frame proper (the left half of the target with MR).
+	const uint32_t link_w = psl_dfs_meta_state.mr ? extent.width / 2 : extent.width;
 	const int32_t y = cfg->meta_bottom ? (int32_t)extent.height - 1 : 0;
 
 	// One clear call per pixel value (AP 5.2), one rectangle per run of equal pixels, both eyes.
@@ -115,7 +124,7 @@ psl_dfs_meta_draw(struct vk_bundle *vk, VkCommandBuffer cmd, VkExtent2D extent)
 	for (int val = 0; val < 4; val++) {
 		uint32_t count = 0;
 		for (int eye = 0; eye < 2; eye++) {
-			const int32_t x0 = eye == 0 ? 0 : (int32_t)(extent.width / 2); // AP 6
+			const int32_t x0 = eye == 0 ? 0 : (int32_t)(link_w / 2); // AP 6
 			for (int n = 0; n < PSL_DFS_PIXELS;) {
 				if (psl_dfs_pixel_bits(w, n) != val) {
 					n++;
@@ -144,6 +153,22 @@ psl_dfs_meta_draw(struct vk_bundle *vk, VkCommandBuffer cmd, VkExtent2D extent)
 		psl_dfs_meta_state.clear_attachments(cmd, 1, &att, count, rects);
 	}
 
+	if (psl_dfs_meta_state.mr) {
+		// MR: the alpha half is 255 where the row is (b18-mr-plan.md).
+		const VkClearAttachment opaque = {
+		    .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+		    .colorAttachment = 0,
+		    .clearValue = {.color = {.float32 = {1.0f, 1.0f, 1.0f, 1.0f}}},
+		};
+		const VkClearRect spans[2] = {
+		    {.rect = {.offset = {(int32_t)link_w, y}, .extent = {PSL_DFS_PIXELS, 1}}, .baseArrayLayer = 0, .layerCount = 1},
+		    {.rect = {.offset = {(int32_t)(link_w + link_w / 2), y}, .extent = {PSL_DFS_PIXELS, 1}},
+		     .baseArrayLayer = 0,
+		     .layerCount = 1},
+		};
+		psl_dfs_meta_state.clear_attachments(cmd, 1, &opaque, 2, spans);
+	}
+
 	if (!psl_dfs_meta_state.logged) {
 		psl_dfs_meta_state.logged = true;
 		char hex[PSL_DFS_WORDS * 4 + 1];
@@ -163,7 +188,7 @@ psl_dfs_meta_draw(struct vk_bundle *vk, VkCommandBuffer cmd, VkExtent2D extent)
 		U_LOG_IFL_I(U_LOGGING_INFO,
 		            "PSL DFS meta: on (experimental format), row %s (y=%d), %d pixels per eye at x=0 and x=%u, "
 		            "constants 0x020-0x037 %s, crc %04x%04x",
-		            cfg->meta_bottom ? "bottom" : "top", y, PSL_DFS_PIXELS, extent.width / 2,
+		            cfg->meta_bottom ? "bottom" : "top", y, PSL_DFS_PIXELS, link_w / 2,
 		            cfg->consts_set ? "from PICO_SWAN_DFS_META_CONST" : "placeholder zeros", w[3], w[2]);
 		U_LOG_IFL_I(U_LOGGING_INFO, "PSL DFS meta: words %s", hex);
 	}

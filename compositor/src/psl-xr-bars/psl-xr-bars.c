@@ -35,12 +35,33 @@
  *                   the corner: top-left 1 square, top-right 2, bottom-left 3, bottom-right 4
  *   eye number      yellow (255,255,0) 256 x 256 squares, 512 apart, centred: left eye 1, right eye 2
  *
+ * With --pattern mr the application is an MR passthrough application: it selects the
+ * ALPHA_BLEND environment blend mode (and fails if the runtime does not offer it), and its
+ * layer carries straight (not premultiplied) alpha. Each eye image has fully transparent,
+ * half transparent and fully opaque areas (compositor/docs/08-mr-alpha.md). With
+ * X(n) = w * n / 16 and Y(n) = h * n / 16, both rounded down to a multiple of 64, in the
+ * application's own image coordinates and as (R, G, B, alpha):
+ *
+ *   background      (0, 0, 0, 0): fully transparent
+ *   virtual window  x in [X(2), X(10)), y in [Y(3), Y(9)), opaque (alpha 255):
+ *                   the top 64 rows white (title bar), the rest cyan (0,255,255) in the left
+ *                   eye and yellow (255,255,0) in the right eye; inside, 128 x 128 opaque
+ *                   black squares (0,0,0,255) starting 128 below and 128 right of the window's
+ *                   top-left corner, 256 apart: left eye 1, right eye 2
+ *   half transparent  x in [X(6), X(14)), y in [Y(11), Y(14)), alpha 128:
+ *                   left half of the area white, right half green (0,255,0)
+ *   corner marks    opaque white 64 x 64 squares, 128 apart, in rows that start 64 in from the
+ *                   corner: top-left 1 square, top-right 2, bottom-left 3, bottom-right 4
+ *
  * How the eye images end up in the link frame (side by side, rotation) is decided by the
  * runtime's device driver and is an assumption until checked against the real device.
  *
- * Usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid]
+ * Usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid|mr] [--late-swapchain N]
  *   --frames N   stop after N submitted frames (default 0 = run until SIGTERM/SIGINT)
- *   --pattern P  bars (default, the quadrants above), eyemark or dfsgrid
+ *   --late-swapchain N   after N submitted frames create one more (unused) 1024x768 swapchain,
+ *                print "late swapchain: <result>" and carry on whatever the result: creating a
+ *                swapchain while the compositor is busy is an error path of the runtime
+ *   --pattern P  bars (default, the quadrants above), eyemark, dfsgrid or mr
  * Output (stdout, line buffered):
  *   psl-xr-bars: runtime <name> <version>
  *   psl-xr-bars: system "<name>", views <w>x<h> + <w>x<h>, format <vk format>
@@ -220,11 +241,57 @@ dfsgrid_color(uint32_t w, uint32_t h, int eye_index, uint32_t x, uint32_t y)
 	return background[eye_index];
 }
 
+// --pattern mr: colour and alpha of pixel (x, y) of the w x h image of one eye. See the top of the file.
+static const uint8_t *
+mr_color(uint32_t w, uint32_t h, int eye_index, uint32_t x, uint32_t y)
+{
+	static const uint8_t clear[4] = {0, 0, 0, 0}, white[4] = {255, 255, 255, 255}, black[4] = {0, 0, 0, 255};
+	static const uint8_t window[NVIEWS][4] = {{0, 255, 255, 255}, {255, 255, 0, 255}};
+	static const uint8_t half_white[4] = {255, 255, 255, 128}, half_green[4] = {0, 255, 0, 128};
+#define MR_X(n) ((w * (n) / 16) / 64 * 64)
+#define MR_Y(n) ((h * (n) / 16) / 64 * 64)
+	for (int corner = 0; corner < 4; corner++) {
+		const bool right = corner & 1, bottom = corner & 2;
+		const uint32_t y0 = bottom ? h - 128 : 64;
+		if (y < y0 || y >= y0 + 64) {
+			continue;
+		}
+		for (uint32_t k = 0; k <= (uint32_t)corner; k++) {
+			const uint32_t x0 = right ? w - 128 - 128 * k : 64 + 128 * k;
+			if (x >= x0 && x < x0 + 64) {
+				return white;
+			}
+		}
+	}
+	const uint32_t wx0 = MR_X(2), wx1 = MR_X(10), wy0 = MR_Y(3), wy1 = MR_Y(9);
+	if (x >= wx0 && x < wx1 && y >= wy0 && y < wy1) {
+		if (y < wy0 + 64) {
+			return white;
+		}
+		if (y >= wy0 + 128 && y < wy0 + 256) {
+			for (uint32_t k = 0; k <= (uint32_t)eye_index; k++) {
+				if (x >= wx0 + 128 + 256 * k && x < wx0 + 256 + 256 * k) {
+					return black;
+				}
+			}
+		}
+		return window[eye_index];
+	}
+	const uint32_t hx0 = MR_X(6), hx1 = MR_X(14), hy0 = MR_Y(11), hy1 = MR_Y(14);
+	if (x >= hx0 && x < hx1 && y >= hy0 && y < hy1) {
+		return x < (hx0 + hx1) / 2 ? half_white : half_green;
+	}
+#undef MR_X
+#undef MR_Y
+	return clear;
+}
+
 enum pattern
 {
 	PATTERN_BARS,
 	PATTERN_EYEMARK,
 	PATTERN_DFSGRID,
+	PATTERN_MR,
 };
 
 static void
@@ -254,12 +321,13 @@ make_staging(struct vk *vk, struct eye *e, int eye_index, bool bgra, enum patter
 			const uint8_t *c =
 			    pattern == PATTERN_EYEMARK   ? eyemark_color(e->w, e->h, eye_index, x, y)
 			    : pattern == PATTERN_DFSGRID ? dfsgrid_color(e->w, e->h, eye_index, x, y)
+			    : pattern == PATTERN_MR      ? mr_color(e->w, e->h, eye_index, x, y)
 			                                 : k_colors[eye_index][(y >= e->h / 2 ? 2 : 0) + (x >= e->w / 2 ? 1 : 0)];
 			uint8_t *p = px + ((size_t)y * e->w + x) * 4;
 			p[0] = bgra ? c[2] : c[0];
 			p[1] = c[1];
 			p[2] = bgra ? c[0] : c[2];
-			p[3] = 255;
+			p[3] = c[3];
 		}
 	}
 	vkUnmapMemory(vk->device, e->staging_mem);
@@ -307,21 +375,24 @@ fill_image(struct vk *vk, struct eye *e, VkImage image)
 int
 main(int argc, char **argv)
 {
-	long max_frames = 0;
+	long max_frames = 0, late_swapchain = 0;
 	enum pattern pattern = PATTERN_BARS;
-	static const char *const pattern_names[] = {"bars", "eyemark", "dfsgrid"};
+	static const char *const pattern_names[] = {"bars", "eyemark", "dfsgrid", "mr"};
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--frames") && i + 1 < argc) {
 			max_frames = atol(argv[++i]);
+		} else if (!strcmp(argv[i], "--late-swapchain") && i + 1 < argc) {
+			late_swapchain = atol(argv[++i]);
 		} else if (!strcmp(argv[i], "--pattern") && i + 1 < argc &&
 		           (!strcmp(argv[i + 1], "bars") || !strcmp(argv[i + 1], "eyemark") ||
-		            !strcmp(argv[i + 1], "dfsgrid"))) {
+		            !strcmp(argv[i + 1], "dfsgrid") || !strcmp(argv[i + 1], "mr"))) {
 			i++;
 			pattern = !strcmp(argv[i], "eyemark")   ? PATTERN_EYEMARK
 			          : !strcmp(argv[i], "dfsgrid") ? PATTERN_DFSGRID
+			          : !strcmp(argv[i], "mr")      ? PATTERN_MR
 			                                        : PATTERN_BARS;
 		} else {
-			fprintf(stderr, "usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid]\n");
+			fprintf(stderr, "usage: psl-xr-bars [--frames N] [--pattern bars|eyemark|dfsgrid|mr] [--late-swapchain N]\n");
 			return 2;
 		}
 	}
@@ -518,6 +589,23 @@ main(int argc, char **argv)
 	xr_check(xrCreateReferenceSpace(session, &rsci, &local_space), "xrCreateReferenceSpace(LOCAL)");
 
 	printf("psl-xr-bars: pattern %s\n", pattern_names[pattern]);
+	{
+		XrEnvironmentBlendMode modes[8];
+		uint32_t mn = 0;
+		xr_check(xrEnumerateEnvironmentBlendModes(g_instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 8,
+		                                          &mn, modes),
+		         "xrEnumerateEnvironmentBlendModes");
+		bool alpha_blend = false;
+		printf("psl-xr-bars: environment blend modes");
+		for (uint32_t i = 0; i < mn; i++) {
+			printf(" %d", (int)modes[i]);
+			alpha_blend |= modes[i] == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND;
+		}
+		printf("\n");
+		if (pattern == PATTERN_MR && !alpha_blend) {
+			DIE("--pattern mr needs the ALPHA_BLEND environment blend mode, the runtime does not offer it");
+		}
+	}
 
 	// --- frame loop ---
 	bool running = false, exit_loop = false;
@@ -573,6 +661,10 @@ main(int argc, char **argv)
 
 		XrCompositionLayerProjectionView pv[NVIEWS];
 		XrCompositionLayerProjection layer = {.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION,
+		                                      .layerFlags = pattern == PATTERN_MR
+		                                                        ? XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT |
+		                                                              XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT
+		                                                        : 0,
 		                                      .space = view_space,
 		                                      .viewCount = NVIEWS,
 		                                      .views = pv};
@@ -609,13 +701,35 @@ main(int argc, char **argv)
 
 		XrFrameEndInfo fei = {.type = XR_TYPE_FRAME_END_INFO,
 		                      .displayTime = fs.predictedDisplayTime,
-		                      .environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
+		                      .environmentBlendMode = pattern == PATTERN_MR ? XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND
+		                                                                    : XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
 		                      .layerCount = layer_count,
 		                      .layers = layers};
 		xr_check(xrEndFrame(session, &fei), "xrEndFrame");
 
 		if (layer_count == 1) {
 			frames++;
+			if (late_swapchain > 0 && frames == late_swapchain) {
+				XrSwapchainCreateInfo sw = {.type = XR_TYPE_SWAPCHAIN_CREATE_INFO,
+				                            .usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT |
+				                                          XR_SWAPCHAIN_USAGE_SAMPLED_BIT,
+				                            .format = format,
+				                            .sampleCount = 1,
+				                            .width = 1024,
+				                            .height = 768,
+				                            .faceCount = 1,
+				                            .arraySize = 1,
+				                            .mipCount = 1};
+				XrSwapchain extra = XR_NULL_HANDLE;
+				printf("psl-xr-bars: late swapchain: creating\n");
+				XrResult r = xrCreateSwapchain(session, &sw, &extra);
+				char buf[XR_MAX_RESULT_STRING_SIZE] = "?";
+				xrResultToString(g_instance, r, buf);
+				printf("psl-xr-bars: late swapchain: %s\n", buf);
+				if (XR_SUCCEEDED(r)) {
+					xrDestroySwapchain(extra);
+				}
+			}
 			XrSpaceLocation loc = {.type = XR_TYPE_SPACE_LOCATION};
 			xr_check(xrLocateSpace(view_space, local_space, fs.predictedDisplayTime, &loc), "xrLocateSpace");
 			if (frames == 1 || memcmp(&loc.pose, &last_pose, sizeof(last_pose)) != 0) {

@@ -7,15 +7,20 @@
 #              用 Stage B 的参考解码器 stageb-qemu/userspace/tools/frame-mark.py（只读）读回帧号
 #   dfs-window / dfs-lease  DPU 模式下打开 DFS 编码和帧内元数据行（PICO_SWAN_DFS=1，实验格式）+ 坐标网格图案，窗口 / 租约；
 #              元数据用 AP 侧的样本生成器 re/b15/ap_dfs_samples.py（只读）解码和检查
+#   mr-window / mr-lease  MR 透视的 Alpha 载体（PICO_SWAN_MR=1，实验格式）：双倍宽链路帧，Bypass 7104x3840 和 DPU 8320x2176
+#              各一次，窗口 / 租约。QEMU 的显卡要更多的宿主内存（一个 7104x3840 的缓冲 109 MB），客体内存也加大
+#   swapchain-lease  租约路径上运行中创建交换链：超时之后 Monado 不能崩；放宽等待后创建成功
 #   nodisplay  QEMU 不带显卡：合成器单元被启动条件跳过，系统状态 running（不是 degraded）
 # 产物：out/results/<场景>/（串口、各进程日志、合成器的输出信息、截屏缩略图），日志 logs/qemu-<场景>.log、logs/check-<场景>.log
 source "$(dirname "$0")/../env.sh"
-SC=${1:?用法: run-qemu.sh window|lease|nodisplay|nopatch|mark-window|mark-lease|dfs-window|dfs-lease}
+SC=${1:?用法: run-qemu.sh window|lease|nodisplay|nopatch|mark-window|mark-lease|dfs-window|dfs-lease|mr-window|mr-lease|swapchain-lease}
 case "$SC" in
   window) APPEND="virtio_gpu.psl_hmd=1" ;;
   lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
   debug|mark-window|dfs-window)  APPEND="virtio_gpu.psl_hmd=1" ;;
   mark-lease|dfs-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
+  mr-window)  APPEND="virtio_gpu.psl_hmd=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144 ;;
+  mr-lease|swapchain-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1"; GPU="xres=1280,yres=720,max_hostmem=2147483648"; MEM=6144 ;;
   nodisplay) APPEND=""; GPU=none ;;
   nopatch) APPEND=""; GPU="xres=3552,yres=3840" ;;
   *) die "未知场景 $SC" ;;
@@ -32,7 +37,7 @@ docker run --rm --platform "$DOCKER_PLATFORM" \
   -v "$COMP_DIR/tests/guest:/share/guest:ro" -v "$RES:/share/results" -v "$COMP_DIR/tests/in-container:/t:ro" \
   "$TOOLS_IMAGE" python3 /t/orchestrate.py --scenario "$SC" --kernel /k/Image --initrd /i/psl-initramfs.cpio.lz4 \
      --rootfs /r/psl-compositor-rootfs-aarch64.ext4 --gpu "${GPU:-xres=1280,yres=720}" --append "$APPEND" \
-     --timeout "${QEMU_TIMEOUT:-3000}" 2>&1 | tee "$LOG_DIR/qemu-$SC.log"
+     --mem "${MEM:-3072}" --timeout "${QEMU_TIMEOUT:-3000}" 2>&1 | tee "$LOG_DIR/qemu-$SC.log"
 qrc=${PIPESTATUS[0]}
 FM_DIR="${FRAME_MARK_DIR:-$PSL_WORK/stageb-qemu/userspace/tools}"; mkdir -p "$CACHE_DIR/empty"; [ -f "$FM_DIR/frame-mark.py" ] || FM_DIR="$CACHE_DIR/empty"
 # AP 侧的样本生成器：只挂这一个文件（同目录下 Vivian 侧的那份不给检查器看）

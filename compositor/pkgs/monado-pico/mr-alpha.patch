@@ -1,0 +1,386 @@
+--- b/src/xrt/compositor/main/comp_renderer.c	2026-12-12 01:32:43
++++ m/src/xrt/compositor/main/comp_renderer.c	2026-12-12 02:38:12
+@@ -23,6 +23,7 @@
+ #include "math/m_matrix_2x2.h"
+ #include "math/m_space.h"
+ 
++#include "util/psl_mr.h"
+ #include "util/u_misc.h"
+ #include "util/u_trace_marker.h"
+ #include "util/u_distortion_mesh.h"
+@@ -1086,6 +1087,9 @@
+ 
+ 	bool fast_path = c->base.frame_params.one_projection_layer_fast_path;
+ 	bool do_timewarp = !c->debug.atw_off;
++
++	// PSL, MR (util/psl_mr.h): an application that chose the opaque blend mode gets alpha 1.
++	psl_mr_env_blend_opaque = c->base.layer_accum.data.env_blend_mode == XRT_BLEND_MODE_OPAQUE;
+ 
+ 	// Consistency check.
+ 	assert(!fast_path || c->base.layer_accum.layer_count >= 1);
+--- b/src/xrt/compositor/render/render_interface.h	2026-12-12 01:35:44
++++ m/src/xrt/compositor/render/render_interface.h	2026-12-12 02:38:12
+@@ -940,7 +940,11 @@
+ 	struct xrt_normalized_rect pre_transform;
+ 	struct xrt_matrix_4x4 transform;
+ 
+-	//! PSL: [0] > 0.5 = the fragment shader box filters (DFS compression), see mesh.frag.
++	/*!
++	 * PSL, see mesh.frag: [0] > 0.5 = box filter (DFS compression); [1] MR output, 0 = off,
++	 * 1 = colour multiplied by alpha, 2 = alpha; [2] MR flags, 1 = source alpha is straight,
++	 * 2 = target is sRGB encoded, 4 = alpha is 1 everywhere.
++	 */
+ 	float psl_dfs[4];
+ };
+ 
+--- b/src/xrt/compositor/render/render_resources.c	2026-12-12 01:32:43
++++ m/src/xrt/compositor/render/render_resources.c	2026-12-12 02:38:12
+@@ -698,7 +698,8 @@
+ 		const uint32_t layer_shader_count = RENDER_MAX_LAYER_RUNS_COUNT(r) * RENDER_MAX_LAYERS;
+ 
+ 		// Two mesh distortion runs.
+-		const uint32_t mesh_shader_count = RENDER_MAX_LAYER_RUNS_COUNT(r);
++		// PSL: twice as many, the MR alpha half draws every view a second time.
++		const uint32_t mesh_shader_count = RENDER_MAX_LAYER_RUNS_COUNT(r) * 2;
+ 
+ 		struct vk_descriptor_pool_info mesh_pool_info = {
+ 		    .uniform_per_descriptor_count = 1,
+@@ -729,7 +730,7 @@
+ 		buffer_count += layer_shader_count;
+ 
+ 		// One UBO per mesh shader.
+-		buffer_count += RENDER_MAX_LAYER_RUNS_COUNT(r);
++		buffer_count += mesh_shader_count;
+ 
+ 		// We currently use the aligmnent as max UBO size.
+ 		static_assert(sizeof(struct render_gfx_mesh_ubo_data) <= RENDER_ALWAYS_SAFE_UBO_ALIGNMENT, "MAX");
+--- b/src/xrt/compositor/shaders/mesh.frag	2026-12-12 01:35:44
++++ m/src/xrt/compositor/shaders/mesh.frag	2026-12-12 02:38:12
+@@ -29,27 +29,73 @@
+ 
+ 
+ /*
+- * PSL, DFS compression (psl_dfs.h): in the 2:1 and 4:1 zones one output pixel stands for
+- * 2x2 or 4x4 panel pixels. Average the source over the footprint of the output pixel with
+- * up to 4x4 taps on a regular grid (a box filter; exact when the footprint is a whole
+- * number of source texels). One tap when the footprint is about one texel.
++ * PSL. ubo.psl_dfs: x > 0.5 = box filter (DFS compression, psl_dfs.h); y = MR output
++ * (psl_mr.h): 0 off, 1 colour multiplied by alpha, 2 alpha; z = MR flags: 1 source alpha is
++ * straight, 2 target is sRGB encoded, 4 alpha is 1 everywhere.
+  */
++
++vec3 psl_srgb_encode(vec3 c)
++{
++	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
++}
++
++vec3 psl_srgb_decode(vec3 e)
++{
++	return mix(e / 12.92, pow((e + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), e));
++}
++
++/*
++ * One tap. Without MR: the texel. With MR: rgb = the value whose encoding on the target is
++ * (encoded colour) x alpha, a = alpha.
++ */
++vec4 psl_tap(vec2 uv)
++{
++	vec4 s = textureLod(tex_sampler, uv, 0.0);
++	if (ubo.psl_dfs.y < 0.5) {
++		return s;
++	}
++
++	int flags = int(ubo.psl_dfs.z + 0.5);
++	float a = (flags & 4) != 0 ? 1.0 : clamp(s.a, 0.0, 1.0);
++	vec3 c = clamp(s.rgb, 0.0, 1.0);
++	if ((flags & 1) == 0) {
++		// Premultiplied source: back to the straight colour.
++		c = a > 0.0 ? min(c / a, vec3(1.0)) : vec3(0.0);
++	}
++	if ((flags & 2) != 0) {
++		c = psl_srgb_decode(psl_srgb_encode(c) * a);
++	} else {
++		c = c * a;
++	}
++	return vec4(c, a);
++}
++
++/*
++ * DFS compression: in the 2:1 and 4:1 zones one output pixel stands for 2x2 or 4x4 panel
++ * pixels. Average the source over the footprint of the output pixel with up to 4x4 taps on a
++ * regular grid (a box filter; exact when the footprint is a whole number of source texels).
++ * One tap when the footprint is about one texel, and always one tap without DFS.
++ */
+ vec4 psl_box(vec2 uv)
+ {
++	if (ubo.psl_dfs.x < 0.5) {
++		return psl_tap(uv);
++	}
++
+ 	vec2 size = vec2(textureSize(tex_sampler, 0));
+ 	vec2 dx = dFdx(uv);
+ 	vec2 dy = dFdy(uv);
+ 	int nx = clamp(int(ceil(length(dx * size) - 0.01)), 1, 4);
+ 	int ny = clamp(int(ceil(length(dy * size) - 0.01)), 1, 4);
+ 	if (nx == 1 && ny == 1) {
+-		return textureLod(tex_sampler, uv, 0.0);
++		return psl_tap(uv);
+ 	}
+ 
+ 	vec4 acc = vec4(0.0);
+ 	for (int j = 0; j < ny; j++) {
+ 		for (int i = 0; i < nx; i++) {
+ 			vec2 o = ((float(i) + 0.5) / float(nx) - 0.5) * dx + ((float(j) + 0.5) / float(ny) - 0.5) * dy;
+-			acc += textureLod(tex_sampler, uv + o, 0.0);
++			acc += psl_tap(uv + o);
+ 		}
+ 	}
+ 	return acc / float(nx * ny);
+@@ -57,19 +103,24 @@
+ 
+ void main()
+ {
+-	if (ubo.psl_dfs.x > 0.5) {
+-		float r, g, b;
++	if (ubo.psl_dfs.x > 0.5 || ubo.psl_dfs.y > 0.5) {
++		vec4 c;
+ 		if (in_ruv == in_guv && in_guv == in_buv) {
+-			vec3 c = psl_box(in_guv).xyz;
+-			r = c.x;
+-			g = c.y;
+-			b = c.z;
++			c = psl_box(in_guv);
+ 		} else {
+-			r = psl_box(in_ruv).x;
+-			g = psl_box(in_guv).y;
+-			b = psl_box(in_buv).z;
++			vec4 g = psl_box(in_guv);
++			c = vec4(psl_box(in_ruv).x, g.y, psl_box(in_buv).z, g.a);
+ 		}
+-		out_color = vec4(r, g, b, 1.0);
++		if (ubo.psl_dfs.y > 1.5) {
++			// Alpha image: the 8 bit value on the target is alpha x 255.
++			vec3 v = vec3(c.a);
++			if ((int(ubo.psl_dfs.z + 0.5) & 2) != 0) {
++				v = psl_srgb_decode(v);
++			}
++			out_color = vec4(v, 1.0);
++		} else {
++			out_color = vec4(c.rgb, 1.0);
++		}
+ 		return;
+ 	}
+ 
+--- b/src/xrt/compositor/shaders/mesh.vert	2026-12-12 01:35:44
++++ m/src/xrt/compositor/shaders/mesh.vert	2026-12-12 02:38:12
+@@ -18,7 +18,7 @@
+ 	vec4 pre_transform;
+ 	mat4 transform;
+ 
+-	// PSL: x > 0.5 = the fragment shader box filters (DFS compression).
++	// PSL: see mesh.frag.
+ 	vec4 psl_dfs;
+ } ubo;
+ 
+--- b/src/xrt/compositor/util/comp_render_gfx.c	2026-12-12 01:35:44
++++ m/src/xrt/compositor/util/comp_render_gfx.c	2026-12-12 03:10:59
+@@ -25,9 +25,43 @@
+ #include "util/comp_render_helpers.h"
+ #include "util/psl_frame_mark.h"
+ #include "util/psl_dfs_meta.h"
++#include "util/psl_mr.h"
+ 
++// PSL: see psl_mr.h.
++int psl_mr_env_blend_opaque = 0;
+ 
+ /*
++ * PSL, MR: the frame-number band is a carrier, not picture. The alpha half gets 255 where the
++ * band is in the colour half, so that the model does not blend it with the camera image.
++ * Call right after psl_frame_mark_draw().
++ */
++static void
++psl_mr_cover_frame_mark(struct vk_bundle *vk, VkCommandBuffer cmd, VkExtent2D extent)
++{
++	if (!psl_mr_on() || !psl_frame_mark_enabled(vk)) {
++		return;
++	}
++	const uint32_t cell = psl_frame_mark_state.cell;
++	const uint32_t link_w = extent.width / 2;
++	if (link_w < cell * PSL_FRAME_MARK_CELLS || extent.height < cell) {
++		return;
++	}
++	const VkClearAttachment opaque = {
++	    .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
++	    .colorAttachment = 0,
++	    .clearValue = {.color = {.float32 = {1.0f, 1.0f, 1.0f, 1.0f}}},
++	};
++	const VkClearRect band = {
++	    .rect = {.offset = {(int32_t)link_w, psl_frame_mark_state.bottom ? (int32_t)(extent.height - cell) : 0},
++	             .extent = {cell * PSL_FRAME_MARK_CELLS, cell}},
++	    .baseArrayLayer = 0,
++	    .layerCount = 1,
++	};
++	psl_frame_mark_state.clear_attachments(cmd, 1, &opaque, 1, &band);
++}
++
++
++/*
+  *
+  * Internal structs.
+  *
+@@ -84,6 +118,9 @@
+ struct gfx_mesh_state
+ {
+ 	VkDescriptorSet descriptor_sets[XRT_MAX_VIEWS];
++
++	//! PSL: for the MR alpha half.
++	VkDescriptorSet psl_alpha_descriptor_sets[XRT_MAX_VIEWS];
+ };
+ 
+ /*
+@@ -105,6 +142,11 @@
+ struct gfx_mesh_data
+ {
+ 	struct gfx_mesh_view_data views[XRT_MAX_VIEWS];
++
++	//! PSL, MR: the source has an alpha channel that means something (single layer of the fast path).
++	bool psl_src_alpha;
++	//! PSL, MR: that alpha is straight (not premultiplied).
++	bool psl_src_alpha_straight;
+ };
+ 
+ 
+@@ -497,6 +539,7 @@
+ 
+ 	// PSL: frame-number marker band (off unless PSL_FRAME_MARK=1).
+ 	psl_frame_mark_draw(render->r->vk, render->r->cmd, d->target.gfx.rtr->extent);
++	psl_mr_cover_frame_mark(render->r->vk, render->r->cmd, d->target.gfx.rtr->extent);
+ 
+ 	// PSL: DFS metadata row (off unless PICO_SWAN_DFS=1 in the dpu link mode).
+ 	psl_dfs_meta_draw(render->r->vk, render->r->cmd, d->target.gfx.rtr->extent);
+@@ -538,6 +581,15 @@
+ 		// PSL: box filter the compressed zones when the mesh is a DFS mesh.
+ 		data.psl_dfs[0] = psl_dfs_meta_active(vk, d->target.gfx.rtr->extent) ? 1.0f : 0.0f;
+ 
++		// PSL: MR, the colour half is multiplied by alpha (psl_mr.h).
++		if (psl_mr_on()) {
++			const VkFormat format = d->target.gfx.rtr->rgrp->format;
++			const bool srgb = format == VK_FORMAT_R8G8B8A8_SRGB || format == VK_FORMAT_B8G8R8A8_SRGB;
++			const bool opaque = !md->psl_src_alpha || psl_mr_env_blend_opaque != 0;
++			data.psl_dfs[1] = 1.0f;
++			data.psl_dfs[2] = (float)((md->psl_src_alpha_straight ? 1 : 0) | (srgb ? 2 : 0) | (opaque ? 4 : 0));
++		}
++
+ 		// Extra arguments for timewarp.
+ 		if (do_timewarp) {
+ 			data.pre_transform = d->views[i].pre_transform;
+@@ -558,6 +610,18 @@
+ 		VK_CHK_WITH_GOTO(ret, "render_gfx_mesh_alloc", err_no_memory);
+ 
+ 		VK_NAME_DESCRIPTOR_SET(vk, ms.descriptor_sets[i], "render_gfx mesh descriptor sets");
++
++		// PSL: MR, a second set with the same source for the alpha half.
++		if (psl_mr_on()) {
++			data.psl_dfs[1] = 2.0f;
++			ret = render_gfx_mesh_alloc_and_write( //
++			    render,                            //
++			    &data,                             //
++			    md->views[i].src_sampler,          //
++			    md->views[i].src_image_view,       //
++			    &ms.psl_alpha_descriptor_sets[i]); //
++			VK_CHK_WITH_GOTO(ret, "render_gfx_mesh_alloc", err_no_memory);
++		}
+ 	}
+ 
+ 
+@@ -588,8 +652,21 @@
+ 		render_gfx_end_view(render);
+ 	}
+ 
++	// PSL: MR, the alpha half: every view again, one link frame width to the right (psl_mr.h).
++	if (psl_mr_on()) {
++		for (uint32_t i = 0; i < d->target.view_count; i++) {
++			struct render_viewport_data viewport_data = d->views[i].target.viewport_data;
++			viewport_data.x += d->target.gfx.rtr->extent.width / 2;
++
++			render_gfx_begin_view(render, i, &viewport_data);
++			render_gfx_mesh_draw(render, i, ms.psl_alpha_descriptor_sets[i], do_timewarp);
++			render_gfx_end_view(render);
++		}
++	}
++
+ 	// PSL: frame-number marker band on top of the finished frame (off unless PSL_FRAME_MARK=1).
+ 	psl_frame_mark_draw(vk, render->r->cmd, d->target.gfx.rtr->extent);
++	psl_mr_cover_frame_mark(vk, render->r->cmd, d->target.gfx.rtr->extent);
+ 
+ 	// PSL: DFS metadata row, drawn last so nothing covers it (off unless PICO_SWAN_DFS=1 in the dpu link mode).
+ 	psl_dfs_meta_draw(vk, render->r->cmd, d->target.gfx.rtr->extent);
+@@ -628,6 +705,16 @@
+ 		    src_image_view);       //
+ 	}
+ 
++	// PSL, MR: the squashed image has no usable alpha channel yet, the frame goes out opaque.
++	if (psl_mr_on()) {
++		static bool warned = false;
++		if (!warned) {
++			warned = true;
++			U_LOG_W("PSL MR: more than one layer (or not a single projection layer): the layer squasher "
++			        "does not keep alpha, this frame is sent with alpha 1 everywhere");
++		}
++	}
++
+ 	// We are passing in the same old and new poses.
+ 	crg_distortion_common( //
+ 	    render,            //
+@@ -676,6 +763,11 @@
+ 		    clamp_to_border_black, // src_sampler
+ 		    src_image_view);       // src_image_view
+ 	}
++
++	// PSL, MR: alpha of the layer (the image view already has alpha forced to 1 when the layer
++	// does not ask for BLEND_TEXTURE_SOURCE_ALPHA).
++	md.psl_src_alpha = (data->flags & XRT_LAYER_COMPOSITION_BLEND_TEXTURE_SOURCE_ALPHA_BIT) != 0;
++	md.psl_src_alpha_straight = is_layer_unpremultiplied(data);
+ 
+ 	// A projection layer in view space is head locked: it must not be reprojected with the
+ 	// head pose (the layer-squashing route already treats view space layers this way).
+--- b/src/xrt/drivers/pico_swan/pico_swan_hmd.c	2026-12-12 01:35:44
++++ m/src/xrt/drivers/pico_swan/pico_swan_hmd.c	2026-12-12 02:38:12
+@@ -974,7 +974,29 @@
+ 	           ve[3], ve[4], hmd->views[0].display.w_pixels, hmd->views[0].display.h_pixels);
+ }
+ 
++/*
++ * MR passthrough: double-wide link frame with an alpha half (EXPERIMENTAL FORMAT, this
++ * project's own carrier, see compositor/util/psl_mr.h). The eye viewports stay where they are
++ * (the left half); the main compositor draws the alpha half next to them.
++ */
++static void
++setup_mr(struct pico_swan_hmd *h)
++{
++	if (!psl_mr_env_on()) {
++		return;
++	}
++	struct xrt_hmd_parts *hmd = h->base.hmd;
++	hmd->screens[0].w_pixels *= 2;
++	hmd->blend_modes[0] = XRT_BLEND_MODE_ALPHA_BLEND;
++	hmd->blend_modes[1] = XRT_BLEND_MODE_OPAQUE;
++	hmd->blend_mode_count = 2;
++	PSWAN_WARN(h,
++	           "EXPERIMENTAL MR alpha carrier (project convention, not vendor verified): screen %dx%d, left half "
++	           "RGB multiplied by alpha, right half alpha; environment blend modes ALPHA_BLEND, OPAQUE",
++	           hmd->screens[0].w_pixels, hmd->screens[0].h_pixels);
++}
+ 
++
+ /*
+  *
+  * Creation.
+@@ -1093,6 +1115,7 @@
+ 	setup_fov_and_cant(h);
+ 	setup_distortion(h);
+ 	setup_dfs(h);
++	setup_mr(h);
+ 
+ 	// Debug UI.
+ 	u_var_add_root(h, "PICO Space Pro (pico_swan)", true);

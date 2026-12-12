@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""MR 透视的 Alpha 载体（实验格式）：对一张双倍宽的截屏做判定。由 checks.py 调用。
+
+载体是本项目自己的约定（stages/stageB/docs/b18-mr-plan.md）：链路帧加宽一倍，左半是乘过 Alpha 的 RGB，右半是 Alpha 图
+（Alpha 写在 R、G、B 三个通道）。Bypass 7104x3840，DPU 8320x2176；DPU 下右半按同一组 DFS 分区压缩。元数据行和帧号标记带
+只画在左半，右半在它们所占的位置是 255（那里的左半是载体，不是画面，不能和相机画面混合）。
+
+这里的检查是自洽性检查：截屏和 psl-xr-bars --pattern mr 的图案定义（本文件里另写了一遍）逐区域、逐像素比较。
+混合的结果（相机画面 + 图形）由模型一侧验证，不在这里。
+"""
+import os, sys
+
+sys.dont_write_bytecode = True
+import dfs_checks as D
+
+TOL = 8
+CLEAR, WHITE, BLACK = (0, 0, 0, 0), (255, 255, 255, 255), (0, 0, 0, 255)
+WINDOW = [(0, 255, 255, 255), (255, 255, 0, 255)]
+HALF_WHITE, HALF_GREEN = (255, 255, 255, 128), (0, 255, 0, 128)
+
+def mr_px(w, h, eye, x, y):
+    """psl-xr-bars --pattern mr 的一个像素 → ((R, G, B, Alpha), 区域名)。应用自己的图像坐标，Alpha 不预乘。
+    几何定义见 psl-xr-bars.c 开头。"""
+    X = lambda n: (w * n // 16) // 64 * 64
+    Y = lambda n: (h * n // 16) // 64 * 64
+    for corner in range(4):
+        y0 = h - 128 if corner & 2 else 64
+        if y0 <= y < y0 + 64:
+            for k in range(corner + 1):
+                x0 = w - 128 - 128 * k if corner & 1 else 64 + 128 * k
+                if x0 <= x < x0 + 64:
+                    return WHITE, "角标"
+    wx0, wx1, wy0, wy1 = X(2), X(10), Y(3), Y(9)
+    if wx0 <= x < wx1 and wy0 <= y < wy1:
+        if y < wy0 + 64:
+            return WHITE, "窗口标题栏"
+        if wy0 + 128 <= y < wy0 + 256:
+            for k in range(eye + 1):
+                if wx0 + 128 + 256 * k <= x < wx0 + 256 + 256 * k:
+                    return BLACK, "窗口里的黑块"
+        return WINDOW[eye], "窗口"
+    hx0, hx1, hy0, hy1 = X(6), X(14), Y(11), Y(14)
+    if hx0 <= x < hx1 and hy0 <= y < hy1:
+        return (HALF_WHITE, "半透明白") if x < (hx0 + hx1) // 2 else (HALF_GREEN, "半透明绿")
+    return CLEAR, "透明背景"
+
+# 每个区域在屏上应该是什么（手算的值，不经过下面的模型）：RGB 半边 = 颜色 × Alpha，Alpha 半边 = Alpha
+HAND = {
+    "透明背景": ((0, 0, 0), 0),
+    "窗口标题栏": ((255, 255, 255), 255),
+    "窗口里的黑块": ((0, 0, 0), 255),
+    "角标": ((255, 255, 255), 255),
+    "半透明白": ((128, 128, 128), 128),       # 255 × 128/255
+    "半透明绿": ((0, 128, 0), 128),
+}
+HAND_WINDOW = [((0, 255, 255), 255), ((255, 255, 0), 255)]
+
+def dec(e):
+    return e / 12.92 if e <= 0.04045 else ((e + 0.055) / 1.055) ** 2.4
+
+class Model:
+    """期望的双倍宽链路帧。link = "bypass"（每眼 1776x3840，不压缩）| "dpu"（每眼 2080x2176，DFS，分区居中）。
+    几个参数是故意弄错时用的（自测里的反例）。"""
+    def __init__(self, link, rot=None, swap_eyes=False, invert_alpha=False, straight=False, dfs_alpha=True):
+        self.link = link
+        self.rot = rot if rot is not None else ("none" if link == "bypass" else "right")
+        self.swap_eyes, self.invert_alpha, self.straight, self.dfs_alpha = swap_eyes, invert_alpha, straight, dfs_alpha
+        if link == "bypass":
+            self.ew, self.eh = 1776, 3840
+            self.pw, self.ph = 1776, 3840
+            self.geo = None
+        else:
+            self.ew, self.eh = D.EYE_W, D.EYE_H
+            self.pw, self.ph = D.PANEL_W, D.PANEL_H
+            self.geo = D.Model(self.rot)                 # 只用它的分区边界
+        self.lw = 2 * self.ew                            # 链路帧（左半）的宽
+        self.aw, self.ah = (self.pw, self.ph) if self.rot in ("none", "180") else (self.ph, self.pw)
+        self._cache = {}
+    def panel(self, eye, px, py):
+        w, h = self.aw, self.ah
+        x, y = {"none": (px, py), "right": (py, h - 1 - px), "left": (w - 1 - py, px), "180": (w - 1 - px, h - 1 - py)}[self.rot]
+        return mr_px(w, h, 1 - eye if self.swap_eyes else eye, x, y)
+    def block(self, X, Y, dfs=True):
+        if self.geo is None:
+            return X, 1, Y, 1
+        if not dfs:      # 反例：Alpha 半边没有按分区压缩，整幅等比缩小
+            return min(self.pw - 1, X * self.pw // self.ew), 1, min(self.ph - 1, Y * self.ph // self.eh), 1
+        x0, kx = D.Model.span(self.geo.hc, self.geo.he, X); y0, ky = D.Model.span(self.geo.vc, self.geo.ve, Y)
+        return x0, kx, y0, ky
+    def at(self, eye, X, Y):
+        """眼内链路像素 (X, Y) → (RGB 半边的期望值, Alpha 半边的期望值, 区域名或 None)。"""
+        key = (eye, X, Y)
+        if key in self._cache: return self._cache[key]
+        def avg(dfs):
+            x0, kx, y0, ky = self.block(X, Y, dfs)
+            acc = [0.0, 0.0, 0.0]; aa = 0.0; names = set()
+            for j in range(ky):
+                for i in range(kx):
+                    (r, g, b, a), name = self.panel(eye, x0 + i, y0 + j)
+                    names.add(name)
+                    f = 1.0 if self.straight else a / 255.0
+                    acc[0] += dec(r / 255.0 * f); acc[1] += dec(g / 255.0 * f); acc[2] += dec(b / 255.0 * f)
+                    aa += a / 255.0
+            n = kx * ky
+            return tuple(int(round(255 * D.srgb(v / n))) for v in acc), aa / n, names
+        rgb, a, names = avg(True)
+        if not self.dfs_alpha:
+            _, a, _ = avg(False)
+        if self.invert_alpha: a = 1.0 - a
+        out = (rgb, int(round(255 * a)), names.pop() if len(names) == 1 else None)
+        self._cache[key] = out
+        return out
+    def meta_words(self):
+        return self.geo.meta_words([0] * 12)
+
+class ModelImage:
+    """自测用：按一个（可能故意弄错的）模型即时算出像素的“截屏”。"""
+    def __init__(self, model, swap_halves=False, meta_in_alpha=False, meta_row="top", meta_alpha=255):
+        self.m = model; self.w, self.h = 2 * model.lw, model.eh
+        self.swap_halves, self.meta_in_alpha, self.meta_alpha = swap_halves, meta_in_alpha, meta_alpha
+        self.meta_y = None if model.geo is None else (0 if meta_row == "top" else model.eh - 1)
+        self.meta_px = D.ap().encode_pixels(model.meta_words()) if model.geo is not None else b""
+    def at(self, x, y):
+        half, lx = divmod(x, self.m.lw)
+        if self.swap_halves: half = 1 - half
+        eye, X = divmod(lx, self.m.ew)
+        if y == self.meta_y:
+            if X < D.ap().PIXELS:
+                if half == 0 or self.meta_in_alpha: return tuple(self.meta_px[4 * X:4 * X + 3])
+                return (self.meta_alpha,) * 3
+        rgb, a, _ = self.m.at(eye, X, y)
+        return rgb if half == 0 else (a, a, a)
+
+class LeftHalf:
+    """截屏的左半（RGB 半边）当成一张普通的链路帧，给 dfs_checks 的元数据检查用。"""
+    def __init__(self, img, lw): self.img, self.w, self.h = img, lw, img.h
+    def at(self, x, y): return self.img.at(x, y)
+
+def near(c, want):
+    return all(abs(c[k] - want[k]) <= TOL for k in range(3))
+
+def lines(model):
+    """要逐像素比较的行和列（眼内坐标）：均匀取一批，加上图案里每条区域边界的两侧；DPU 再加每条分区边界的两侧。"""
+    ew, eh = model.ew, model.eh
+    rows = set(range(11, eh, 389)); cols = set(range(7, ew, 211))
+    for eye in (0, 1):
+        for fx in (0.2, 0.3, 0.45, 0.6, 0.8):          # 沿几条竖线找 Alpha 或颜色变化的位置
+            X = int(ew * fx); prev = None
+            for Y in range(eh):
+                v = model.at(eye, X, Y)[:2]
+                if prev is not None and v != prev: rows |= {Y - 1, Y}
+                prev = v
+        for fy in (0.1, 0.25, 0.4, 0.55, 0.75, 0.9):
+            Y = int(eh * fy); prev = None
+            for X in range(ew):
+                v = model.at(eye, X, Y)[:2]
+                if prev is not None and v != prev: cols |= {X - 1, X}
+                prev = v
+    if model.geo is not None:
+        r2, c2 = D.sample_lines(model.geo); rows |= set(r2); cols |= set(c2)
+    cols |= {0, ew - 1}
+    return sorted(r for r in rows if 0 <= r < eh), sorted(c for c in cols if 0 <= c < ew)
+
+def check_frame(rep, img, label, link, meta_row="top", band="tl", logged_hex=None):
+    """一张双倍宽链路帧的全部像素检查。band = 帧号标记带在左半的哪个角（None = 没开）。"""
+    model = Model(link)
+    lw, ew, eh = model.lw, model.ew, model.eh
+    ok = rep.check((img.w, img.h) == (2 * lw, eh), "%s 帧的尺寸 = %dx%d（左半 %d 列是 RGB，右半是 Alpha 图）" % (label, 2 * lw, eh, lw), "实际 %dx%d" % (img.w, img.h))
+    if not ok:
+        return False
+    meta_y = None if model.geo is None else (0 if meta_row == "top" else eh - 1)
+    def in_band(x, y):       # 标记带在左半的位置；右半同一位置是 255，也不是画面
+        return band is not None and x < 512 and ((band == "tl" and y < 8) or (band == "bl" and y >= eh - 8))
+    # 1. 逐区域：每个区域里的采样点，RGB 半边和 Alpha 半边都等于手算的值
+    stats = {}
+    for eye in (0, 1):
+        for Y in range(5, eh, 16):
+            if Y == meta_y: continue
+            for X in range(5, ew, 16):
+                _, _, name = model.at(eye, X, Y)
+                if name is None: continue                 # 压缩后跨了两个区域的像素，留给逐像素比较
+                x = eye * ew + X
+                want_rgb, want_a = HAND_WINDOW[eye] if name == "窗口" else HAND[name]
+                key = (name if name != "窗口" else "窗口（%s眼）" % "左右"[eye], want_rgb, want_a)
+                st = stats.setdefault(key, [0, 0, 0, None])
+                st[0] += 1
+                if not in_band(x, Y):
+                    c = img.at(x, Y)
+                    if not near(c, want_rgb): st[1] += 1; st[3] = st[3] or ("RGB (%d,%d) = %s" % (x, Y, c))
+                if not in_band(x, Y):
+                    c = img.at(lw + x, Y)
+                    if not near(c, (want_a,) * 3): st[2] += 1; st[3] = st[3] or ("Alpha (%d,%d) = %s" % (lw + x, Y, c))
+    want_regions = {"透明背景", "窗口标题栏", "窗口里的黑块", "角标", "半透明白", "半透明绿", "窗口（左眼）", "窗口（右眼）"}
+    ok &= rep.check(set(k[0] for k in stats) == want_regions, "%s 图案的 8 种区域在帧里都采到了" % label, "、".join(sorted(k[0] for k in stats)))
+    for (name, want_rgb, want_a), st in sorted(stats.items()):
+        ok &= rep.check(st[1] == 0 and st[2] == 0, "%s %s：RGB 半边 = %s，Alpha 半边 = %d" % (label, name, want_rgb, want_a),
+                        "%d 个采样点，RGB 不符 %d，Alpha 不符 %d%s" % (st[0], st[1], st[2], ("；第一个：" + st[3]) if st[3] else ""))
+    # 2. 逐像素：行和列，区域边界、两眼的最外侧、（DPU）分区边界都在里面
+    rows, cols = lines(model)
+    pts = [(e, X, Y) for e in (0, 1) for Y in rows for X in range(ew)] + [(e, X, Y) for e in (0, 1) for X in cols for Y in range(eh)]
+    bad_rgb = bad_a = n_rgb = n_a = 0; first = None
+    for e, X, Y in pts:
+        if Y == meta_y: continue
+        x = e * ew + X
+        rgb, a, _ = model.at(e, X, Y)
+        if not in_band(x, Y):
+            n_rgb += 1; c = img.at(x, Y)
+            if not near(c, rgb): bad_rgb += 1; first = first or "RGB %s眼 (%d,%d) 实际 %s 期望 %s" % ("左右"[e], X, Y, c, rgb)
+        if not in_band(x, Y):
+            n_a += 1; c = img.at(lw + x, Y)
+            if not near(c, (a, a, a)): bad_a += 1; first = first or "Alpha %s眼 (%d,%d) 实际 %s 期望 %d" % ("左右"[e], X, Y, c, a)
+    ok &= rep.check(bad_rgb == 0 and bad_a == 0, "%s 逐像素符合图案定义：%d 行 + %d 列（两眼、两个半边），区域边界%s都在里面（容差 %d）"
+                    % (label, len(rows), len(cols), "和 DFS 分区边界" if model.geo is not None else "", TOL),
+                    "RGB 半边 %d 个像素里 %d 个不符，Alpha 半边 %d 个里 %d 个不符%s" % (n_rgb, bad_rgb, n_a, bad_a, ("；第一个：" + first) if first else ""))
+    # 3. 标记带只画在左半；右半在它占的 512x8 上全是 255，紧挨着的外面一圈是画面的 Alpha
+    if band is not None:
+        y0 = 0 if band == "tl" else eh - 8
+        miss = sum(1 for Y in range(y0, y0 + 8) for X in range(512) if not near(img.at(lw + X, Y), (255,) * 3))
+        ring = [(X, Y) for Y in ((y0 + 8,) if band == "tl" else (y0 - 1,)) for X in range(0, 520)] + [(512 + i, Y) for i in range(4) for Y in range(y0, y0 + 8)]
+        out = sum(1 for X, Y in ring if Y != meta_y and not (Y == meta_y) and not near(img.at(lw + X, Y), (model.at(0, X, Y)[1],) * 3))
+        ok &= rep.check(miss == 0 and out == 0, "%s 帧号标记带只在左半：右半在它占的 512x8 上全是 255，外面一圈是画面的 Alpha" % label,
+                        "512x8 里 %d 个不是 255，外圈 %d 个不符" % (miss, out))
+    # 4. DPU：元数据行在左半、解得出；右半在元数据占的列上是 255，那一行其余的列是画面的 Alpha
+    if model.geo is not None:
+        ok &= D.check_meta(rep, LeftHalf(img, lw), label, model.geo, meta_row, logged_hex)
+        npx = D.ap().PIXELS; miss = out = 0
+        for e in (0, 1):
+            for X in range(ew):
+                x = e * ew + X
+                if in_band(x, meta_y): continue
+                c = img.at(lw + x, meta_y)
+                if X < npx: miss += not near(c, (255,) * 3)
+                else: out += not near(c, (model.at(e, X, meta_y)[1],) * 3)
+        ok &= rep.check(miss == 0 and out == 0, "%s 右半（Alpha 图）在元数据占的位置（每眼前 %d 列）是 255，那一行其余的列是画面的 Alpha" % (label, npx),
+                        "该是 255 的 %d 个不符，其余 %d 个不符" % (miss, out))
+    return ok
+
+def selftest(rep, Quiet):
+    """检查必须能判错。"""
+    if not rep.check(os.path.exists(D.AP_TOOL), "自测（MR）：AP 侧样本生成器在（只读挂载）", D.AP_TOOL):
+        return
+    def run(img, link, **kw):
+        q = Quiet(); check_frame(q, img, "T", link, **kw); return q.failed == 0
+    for link, name in (("bypass", "Bypass"), ("dpu", "DPU")):
+        kw = dict(band=None)
+        rep.check(run(ModelImage(Model(link)), link, **kw), "自测（MR，%s）：正确的帧 → 通过" % name)
+        rep.check(not run(ModelImage(Model(link, invert_alpha=True)), link, **kw), "自测（MR，%s）：Alpha 反相 → 失败" % name)
+        rep.check(not run(ModelImage(Model(link, straight=True)), link, **kw), "自测（MR，%s）：RGB 没有乘 Alpha → 失败" % name)
+        rep.check(not run(ModelImage(Model(link), swap_halves=True), link, **kw), "自测（MR，%s）：RGB 和 Alpha 两个半边对调 → 失败" % name)
+        rep.check(not run(ModelImage(Model(link, swap_eyes=True)), link, **kw), "自测（MR，%s）：左右眼对调 → 失败" % name)
+    rep.check(not run(ModelImage(Model("dpu", dfs_alpha=False)), "dpu", band=None), "自测（MR，DPU）：Alpha 半边没有按分区压缩 → 失败")
+    rep.check(not run(ModelImage(Model("dpu"), meta_in_alpha=True), "dpu", band=None), "自测（MR，DPU）：元数据行也画进了右半 → 失败")
+    rep.check(not run(ModelImage(Model("dpu"), meta_alpha=0), "dpu", band=None), "自测（MR，DPU）：右半在元数据的位置写了 0（旧约定）→ 失败")
+    rep.check(not run(ModelImage(Model("dpu"), meta_row="bottom"), "dpu", band=None), "自测（MR，DPU）：元数据行放错了行 → 失败")
+    rep.check(not run(ModelImage(Model("dpu", rot="left")), "dpu", band=None), "自测（MR，DPU）：眼图转反了方向 → 失败")

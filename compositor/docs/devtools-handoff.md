@@ -9,9 +9,9 @@
 
 | 包 | 配方 | 已构建的包（`compositor/out/repo/`，当前构建的文件名在 `<包名>.current`，哈希在 `SHA256SUMS`） | 进设备镜像 |
 |---|---|---|---|
-| `monado-pico` 25.1.0-8 | `pkgs/monado-pico/`（PKGBUILD + 8 个补丁 + 4 个新源文件） | `monado-pico-25.1.0-8-aarch64.pkg.tar.zst`（stageA 冻结的是 -4，文件也还在。本目录没有 -6、-7：这两个号 devtools 用过，跳过了） | 是（替换 devtools 现在那个无显示的 25.1.0-1） |
-| `psl-compositor` 0.1.0-4 | `pkgs/psl-compositor/` + `src/psl-bddisplay/`、`src/psl-vk-instance-ext/` | `psl-compositor-0.1.0-4-aarch64.pkg.tar.zst` | 是 |
-| `psl-compositor-tests` 0.1.0-4 | `pkgs/psl-compositor-tests/` + `src/psl-wl-fill/`、`src/psl-xr-bars/` | `psl-compositor-tests-0.1.0-4-aarch64.pkg.tar.zst` | 否（测试画面客户端 + 本目录的 QEMU 入口） |
+| `monado-pico` 25.1.0-11 | `pkgs/monado-pico/`（PKGBUILD + 10 个补丁 + 5 个新源文件） | `monado-pico-25.1.0-11-aarch64.pkg.tar.zst`（stageA 冻结的是 -4，文件也还在。本目录没有 -6、-7：这两个号 devtools 用过，跳过了；-9 是 MR 约定改动前的中间版本，-10 没有交换链出错路径的修补） | 是（替换 devtools 现在那个无显示的 25.1.0-1） |
+| `psl-compositor` 0.1.0-5 | `pkgs/psl-compositor/` + `src/psl-bddisplay/`、`src/psl-vk-instance-ext/` | `psl-compositor-0.1.0-5-aarch64.pkg.tar.zst`（stageA 冻结的是 0.1.0-4，文件也还在）。相对 -4：多三个配置文件 `hmd-dpu-dfs`、`hmd-bypass-mr`、`hmd-dpu-mr`，改了注释和 `docs/05`，脚本没有变 | 是 |
+| `psl-compositor-tests` 0.1.0-6 | `pkgs/psl-compositor-tests/` + `src/psl-wl-fill/`、`src/psl-xr-bars/` | `psl-compositor-tests-0.1.0-6-aarch64.pkg.tar.zst` | 否（测试画面客户端 + 本目录的 QEMU 入口） |
 
 目录里可能还留着旧版本的包文件（现在是 `psl-compositor-0.1.0-3`）：那是 stageA 的 `local-packages.txt`
 按文件名和 sha256 钉住的，stageA 换到新版本后会被清掉。**以 `<包名>.current` 为准。** `psl-compositor` 0.1.0-2 / 0.1.0-3 有 §4.1 末尾说的
@@ -47,6 +47,16 @@
 和 `psl_dfs_meta.h`（装到 `src/xrt/compositor/util/`）。sha256 在 `pkgs/monado-pico/PKGBUILD`。默认关闭。
 参数的出处、哪些是假设、怎样配置、和帧号标记带怎样共存见 [07-dfs-encode.md](07-dfs-encode.md)。
 `psl-compositor-tests` 0.1.0-4 的 `psl-xr-bars` 多了 `--pattern dfsgrid`（坐标网格）。
+
+**2026-12-12 第三次追加（MR 透视的 Alpha 载体，B18a / B18b，实验格式）**：`pkgrel=10` 再多一个补丁和一个头文件——
+`mr-alpha.patch`（最后一个打，在 `dfs-encode.patch` 之后；改 `pico_swan_hmd.c`、`mesh.frag`、`mesh.vert`、`render_interface.h`、
+`render_resources.c`、`comp_render_gfx.c`、`comp_renderer.c`）和 `psl_mr.h`（装到 `src/xrt/compositor/util/`）；`psl_dfs.h`、`psl_dfs_meta.h`
+也跟着改了。默认关闭。载体的摆法、取值、怎样打开、显示一侧要什么见 [08-mr-alpha.md](08-mr-alpha.md)。
+`psl-compositor-tests` 0.1.0-5 的 `psl-xr-bars` 多了 `--pattern mr`，0.1.0-6 多了 `--late-swapchain N`。
+
+**同日（上游出错路径的修补）**：`pkgrel=11` 多一个 `vk-cmd-timeout-cleanup.patch`（最后一个打，只改 `src/xrt/auxiliary/vk/vk_cmd.c`，
+不依赖别的补丁）。它修的是上游 Monado 的问题：提交等待超时后释放还在队列里的 command buffer，运行中创建交换链时 `monado-service`
+段错误。另加 `PSL_VK_CMD_WAIT_ATTEMPTS=<秒>`（默认仍是 10）。软件渲染的环境建议给 `monado-service` 设上它。见 `../README.md` §3.10。
 
 **补丁清单已定稿**：window 和 lease 两个场景都通过了像素断言（`../README.md` §3），本目录不再改 Monado 的补丁。
 devtools 把两份配方合并成它那边的一份时，以下面这张表为准；之后如果因为真机结果要改，会先在这里更新版本号再通知。
@@ -198,7 +208,11 @@ PSL_LEASE_SCANOUT_RESOLVED=vulkan|dumb   （只在 lease 时有）
 DPU 模式的 DFS 帧（实验格式，[07-dfs-encode.md](07-dfs-encode.md)）：给 `monado-service` 加 `PICO_SWAN_DFS=1`，会话的配置用
 `PROFILE=hmd-dpu`。元数据行默认在首行，所以帧号标记带要挪到左下角：`PSL_FRAME_MARK_ORIGIN=bl`，模型那边配
 `frame-mark-origin=bl`、`frame-mark-cell=8`。画面用 `psl-xr-bars --pattern dfsgrid`。元数据里常量区 0x020–0x037 是占位的 0，
-解码端如果检查这 12 个数，用 `PICO_SWAN_DFS_META_CONST` 给。
+解码端如果检查这 12 个数，用 `PICO_SWAN_DFS_META_CONST` 给。也可以直接用 `PROFILE=hmd-dpu-dfs`（`psl-compositor` 0.1.0-5 起）。
+
+MR 帧（实验格式，[08-mr-alpha.md](08-mr-alpha.md)）：`PROFILE=hmd-bypass-mr`（7104×3840）或 `hmd-dpu-mr`（8320×2176，带 DFS），画面用
+`psl-xr-bars --pattern mr`。显示一侧要有这两个模式：内核的 virtio-gpu 驱动最大宽度要从 8192 提上去，QEMU 的显卡要
+`max_hostmem`（本目录用 2 GB），客体内存本目录用 6 GB。DPU 下标记带仍然要 `PSL_FRAME_MARK_ORIGIN=bl`。
 
 两个客户端在 `psl-compositor-tests` 包里（源码 `src/psl-xr-bars/`、`src/psl-wl-fill/`）。
 
