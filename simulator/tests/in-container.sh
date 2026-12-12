@@ -110,6 +110,33 @@ replay() {
     $PSL seal "$RUN" "$REC" --backend copro-sim || fail "seal $RUN"
 }
 
+# REALTIME_LOOP=N: only the realtime replay, N times, each run kept in /out/realtime-loop/<i>
+# (to see how often the realtime check fails under the load the machine has right now).
+if [ -n "${REALTIME_LOOP:-}" ]; then
+    rm -rf "$OUT/realtime-loop"; mkdir -p "$OUT/realtime-loop"
+    CLOCK=realtime; SVC_ENV="PICO_SWAN_TIME_OFFSET_NS=7000000000"; NFAIL=0
+    for i in $(seq "$REALTIME_LOOP"); do
+        R="$OUT/realtime-loop/$i"
+        # STALL_PROC=<process name> STALL_MS=<ms>: stop that process for STALL_MS every STALL_EVERY s (default 0.7) during
+        # the run (SIGSTOP / SIGCONT), to see what a host stall of one process does to the result.
+        # HOGS=<n>: n busy loops next to the run, so that threads have to wait for a processor.
+        HOGPIDS=""
+        for _ in $(seq "${HOGS:-0}"); do ( while :; do :; done ) & HOGPIDS="$HOGPIDS $!"; done
+        STALLER=""
+        if [ -n "${STALL_PROC:-}" ]; then
+            ( while :; do sleep "${STALL_EVERY:-0.7}"; pkill -STOP -x "$STALL_PROC" 2> /dev/null && { sleep "$(awk "BEGIN{print ${STALL_MS:-80}/1000}")"; pkill -CONT -x "$STALL_PROC"; }; done ) &
+            STALLER=$!
+        fi
+        replay "$OUT/rec-realtime" "$R" --frame-sleep-us 4000 > "$R.replay.txt" 2>&1
+        [ -z "$STALLER" ] || { kill "$STALLER" 2> /dev/null; pkill -CONT -x "$STALL_PROC" 2> /dev/null; }
+        [ -z "$HOGPIDS" ] || kill $HOGPIDS 2> /dev/null
+        if $PSL check-realtime "$OUT/rec-realtime" "$R" > "$R.check.txt" 2>&1; then V=PASS; else V=FAIL; NFAIL=$((NFAIL+1)); fi
+        echo "realtime run $i: $V  load $(cut -d' ' -f1-3 /proc/loadavg)  $(grep -E 'FAIL|left out' "$R.check.txt" | tr -s ' ' | paste -sd';' - | cut -c1-260)"
+    done
+    echo "realtime loop: $NFAIL of $REALTIME_LOOP runs failed"
+    exit 0
+fi
+
 echo "=== replay 1 ==="
 replay "$OUT/rec" "$OUT/run1"
 echo "=== replay 2 (every frame 3 ms slower on the host) ==="
@@ -183,7 +210,11 @@ $PSL check "$OUT/rec-drive" "$OUT/run-drive" || fail "the input-log run does not
 $PSL check "$OUT/rec" "$OUT/run1" || fail "run 1 does not match its recording"
 $PSL check "$OUT/rec-changed" "$OUT/run-changed" || fail "the changed run does not match its own recording"
 echo "=== realtime: observed values against the trajectory, within tolerances ==="
-$PSL check-realtime "$OUT/rec-realtime" "$OUT/run-realtime" || fail "the realtime run is outside the tolerances"
+if ! $PSL check-realtime "$OUT/rec-realtime" "$OUT/run-realtime"; then
+    fail "the realtime run is outside the tolerances"
+    # keep the run: the next run overwrites run-realtime
+    K="$OUT/run-realtime-failed-$(date -u +%Y%m%dT%H%M%S)"; cp -r "$OUT/run-realtime" "$K"; echo "kept the failing realtime run in $K"
+fi
 echo "=== images: what the rendering run drew against the reference renderer ==="
 $PSL check-render "$OUT/rec" "$OUT/run-render" || fail "the rendered eye images do not match the reference"
 echo "=== IMU samples of a frame: none missing in the normal runs; flagged when they do not arrive ==="

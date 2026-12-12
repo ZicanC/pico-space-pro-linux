@@ -24,7 +24,8 @@ case "$SC" in
   sim-lease)  APPEND="virtio_gpu.psl_hmd=1 virtio_gpu.psl_non_desktop=1" ;;
   *) echo "用法: run-qemu.sh [sim-window|sim-lease]" >&2; exit 2 ;;
 esac
-OUT="$SIM_DIR/out/qemu/$SC"; RES="$OUT/share/results"
+SCENARIO="${SCENARIO:-quick-grab}"                 # simulator/scenarios/<名字>.json；默认的短录制之外可以给 walk-look-grab（1023 帧）
+OUT="$SIM_DIR/out/qemu/$SC"; [ "$SCENARIO" = quick-grab ] || OUT="$OUT-$SCENARIO"; RES="$OUT/share/results"
 KERNEL="$COMP_DIR/out/kernel/Image"; INITRD="$STAGEA_DIR/out/initramfs/psl-initramfs.cpio.lz4"
 ROOTFS="$COMP_DIR/out/rootfs/psl-compositor-rootfs-aarch64.ext4"
 for f in "$KERNEL" "$INITRD" "$ROOTFS"; do [ -f "$f" ] || { echo "缺少 ${f}（compositor / stageA 的产物）" >&2; exit 1; }; done
@@ -40,7 +41,7 @@ SUM="$OUT/summary.log"; : > "$SUM"
 
 log "1/3 客体用的程序、录制、容器里的对照运行"
 docker run --rm --name psl-sim-prepare --platform linux/arm64 -v "$PSL_WORK":/src:ro -v monado-pico-build:/build \
-  -v "$OUT":/out -e EYE_SIZE="${EYE_SIZE:-222x480}" monado-pico-build sh /src/simulator/tests/qemu/prepare-in-container.sh 2>&1 | tee "$OUT/prepare.log"
+  -v "$OUT":/out -e EYE_SIZE="${EYE_SIZE:-222x480}" -e SCENARIO="$SCENARIO" monado-pico-build sh /src/simulator/tests/qemu/prepare-in-container.sh 2>&1 | tee "$OUT/prepare.log"
 
 docker image inspect "$TOOLS_IMAGE" >/dev/null 2>&1 || docker build --platform linux/arm64 -t "$TOOLS_IMAGE" "$HERE" >&2
 docker run --rm --name "psl-sim-native-$SC" --privileged --platform linux/arm64 -v "$COMP_DIR/out/rootfs:/r:ro" -v "$OUT:/out" \

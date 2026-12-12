@@ -17,7 +17,7 @@ tools/workspace.py run simulator/tests/qemu/run-vivian.sh
 | `build_id` m4repl-2026-12-12T10:31:11Z（没有眼动服务名） | 6 / 8 逐条相同；不同的是 `obs_gaze`（模型上 0 / 159 帧有效，第一处在第 1 帧）和 `events`（18 条里少注视的 4 条，第一处在第 14 帧的 `gaze_enter`） | 8 / 8 |
 | `build_id` m4repl-2026-12-12T11:20:00Z（加了 `brpc_eye_tracking_svr`） | **8 / 8 逐条相同**：`obs_head`、`obs_views`、`obs_hands`、`obs_controllers`、`obs_gaze` 各 159 条，`events` 18 条，`drv_events` 8 条，`drv_imu` 4390 条 | **8 / 8** |
 
-新镜像这一版只跑了一遍（两次启动 QEMU）。这一遍里 Vivian 后端的运行对录制真值全部在容差内、18 个事件一致，驱动没有记 `imu_incomplete`。monado-pico 是自己构建的 25.1.0-12（包和 `monado-service` 的 sha256 记在 `base.txt`），rootfs 是 compositor 当时的那一版（摘要 dcf86e81…）。
+新镜像这一版一共跑了 6 遍（各两次启动 QEMU）：前两遍用标签，后四遍用 `tests/qemu/repeat-vivian.sh 4` 按镜像号（sha256:cadecde2…3555）连跑，每遍都是两个后端 8 / 8、重复回放 8 / 8，驱动没有记 `imu_incomplete`，模型的记录里没有 `imu-not-taken`（后四遍的一行一遍的表在 `out/qemu/vivian-repeat/table.txt`；这四遍跑的时候机器上同时在做实时检查的停顿注入和 CPU 争抢实验，负载 8–40，没有逐遍对应记录）。第二遍固定在不可变标签 `psl-emu-vivian-qemu:m4repl-2026-12-12T11-20-00Z-1087c1bc1c95`（镜像号 sha256:cadecde2…，记在 `base.txt`），六遍里 Vivian 后端的运行对录制真值全部在容差内、18 个事件一致，驱动没有记 `imu_incomplete`。第二遍还打开了模型的记录文件（`transcript=`）：里面没有 `imu-not-taken`，也就是模型一条 IMU 记录都没有拒收。模型的钩子 `replay counts`（`imu_sent=` / `imu_dropped=`）没有调：它是 qtest 一侧的钩子，我没有找到从客体里调它的办法；用记录文件里没有拒收日志、加上驱动读到的 4390 条与 copro-sim 逐条相同来代替。monado-pico 是自己构建的 25.1.0-12（包和 `monado-service` 的 sha256 记在 `base.txt`），rootfs 是 compositor 当时的那一版（摘要 dcf86e81…）。
 
 - `drv_imu` 现在连“驱动在第几帧读到”也相同，最后一帧的样本没有丢；三个运行里驱动都没有记 `imu_incomplete`（0 帧等不到）。
 - 旧镜像上剩下的两条流都是眼动服务名这一个原因（下面“差异 1”），Stage B 加了服务名之后消失。`run-vivian.sh` 用环境变量 `QEMU_IMAGE` 换镜像标签。
@@ -34,7 +34,7 @@ tools/workspace.py run simulator/tests/qemu/run-vivian.sh
 
 | 东西 | 来源 |
 |---|---|
-| QEMU | 镜像 `psl-emu-vivian-qemu:1` 里的 `/opt/vivian-qemu/bin/qemu-system-aarch64`（QEMU 11.1.4，模型 `build_id` 记在 `base.txt`）。对接清单 5.1 写的路径是 `/opt/qemu/bin/…`，镜像里实际是 `/opt/vivian-qemu/bin/…` |
+| QEMU | 镜像 `psl-emu-vivian-qemu:m4repl-2026-12-12T11-20-00Z-1087c1bc1c95`（不可变标签，`QEMU_IMAGE` 可换；第六阶段用的是 `:1`）里的 `/opt/vivian-qemu/bin/qemu-system-aarch64`（QEMU 11.1.4，模型 `build_id` 记在 `base.txt`）。对接清单 5.1 写的路径是 `/opt/qemu/bin/…`，镜像里实际是 `/opt/vivian-qemu/bin/…` |
 | 内核和模块 | `stageb-qemu/out/export/emu-hmd/`（只读）：`Image`（6.12.58-stageb-emu-hmd）和 `modules-b8.list` 的 12 个模块，另加 `virtio_blk`（这个内核里它是模块） |
 | initramfs | 自己做的（`tests/qemu/vivian/`，busybox-static）：按顺序 `insmod`，等 `/dev/vda`、`/dev/lq`、`/dev/literpc_ctrl0` 出现，挂 rootfs 和 9p 共享目录，chroot 进 rootfs 跑 `guest/vivian.sh` |
 | 根文件系统 | compositor 的测试 rootfs（只读，snapshot），只当用户态用：没有 systemd，直接起包里的 `monado-service`（`XRT_COMPOSITOR_NULL=1`，Stage B 的内核没有测试用的头显输出）和 `psl-room-app --render`。systemd 单元和合成器上屏是第五阶段测的 |

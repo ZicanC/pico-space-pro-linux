@@ -11,12 +11,16 @@ FAILS=0
 ok() { echo "PASS  $*"; }
 bad() { echo "FAIL  $*"; FAILS=$((FAILS+1)); }
 
-echo "== 基础：$(tr '\n' ' ' < "$OUT/base.txt" | cut -c1-200)"
+echo "== 基础：$(tr '\n' ' ' < "$OUT/base.txt" | cut -c1-420)"
 for r in device device2; do
   grep -qa "psl-sim-init: modules ok=13 failed=0" "$OUT/serial-$r.log" && ok "${r}：13 个模块（virtio_blk + 协处理器栈 12 个）加载成功" || bad "${r}：模块没有全部加载"
   if grep -qa "PSL-SIM app $r rc=0" "$OUT/serial-$r.log"; then ok "${r}：$(grep '^psl-room-app: [0-9]* frames' "$RES/app-$r.log" | tail -1)"; else bad "${r}：房间应用没有正常结束：$(grep 'psl-room-app:' "$RES/app-$r.log" 2>/dev/null | tail -1 | cut -c1-160)"; fi
   n=$(grep -ciE "oops|panic|BUG:" "$RES/dmesg-$r.txt" 2>/dev/null); [ "${n:-1}" = 0 ] && ok "${r}：内核没有 oops / panic" || bad "${r}：内核日志里有 oops / panic（${n} 行）"
   grep -h "simulation clock\|created with\|not available" "$RES/service-$r.log" 2>/dev/null | cut -c1-200 | sed 's/^/        /'
+  # 模型拒收 IMU 记录时在自己的记录里打一行 why=imu-not-taken（首次及每 1000 次）；没有这一行 = 一条都没丢
+  if [ -s "$OUT/transcript-$r.txt" ]; then
+    n=$(grep -c "imu-not-taken" "$OUT/transcript-$r.txt"); [ "$n" = 0 ] && ok "${r}：模型没有拒收 IMU 记录（它的记录里没有 imu-not-taken，共 $(wc -l < "$OUT/transcript-$r.txt" | tr -d ' ') 行）" || bad "${r}：模型拒收了 IMU 记录：$(grep "imu-not-taken" "$OUT/transcript-$r.txt" | tail -1 | cut -c1-160)"
+  else bad "${r}：没有模型的记录文件"; fi
   $PSL seal "$RUNS/$r" "$REC" --backend vivian-qemu > /dev/null 2>&1 && ok "seal ${r}" || bad "seal ${r}"
 done
 $PSL seal "$OUT/native/run" "$REC" --backend copro-sim > /dev/null 2>&1 && ok "seal copro-sim 对照（客体的用户态和 monado-service，原生，null 合成器）" || bad "seal copro-sim 对照"

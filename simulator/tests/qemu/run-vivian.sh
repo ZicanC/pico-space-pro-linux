@@ -9,7 +9,7 @@
 # 对照也用同一份。录制是 scenarios/backend-tour.json（注视、手抓、手柄扳机 / 按键 / 摇杆、手柄抓取、头部丢失、
 # 手柄断开、温度、瞳距）。一个 QEMU 进程只能放一遍录制，所以每个运行启动一次 QEMU，两次都是
 # PICO_SWAN_SOURCE=device（对接清单写的配置）：device、device2（重复性）。
-# QEMU_IMAGE 可以换成 Stage B 新出的镜像标签。
+# QEMU 镜像固定在 Stage B 给的不可变标签上（不用 :1，它会被重新指向）；QEMU_IMAGE 可以换。标签和镜像号记进 base.txt。
 # 产物 simulator/out/qemu/vivian/，汇总 summary.log，末行以 "M4 qemu vivian: CHECKS OK" 开头才算通过；
 # 后面跟着两个后端之间逐条相同的流数和不同的流（不同的流逐条列在 DIFF 行里，不算失败，原因见 docs/qemu-vivian.md）。
 set -euo pipefail
@@ -23,7 +23,7 @@ REL=$(cat "$EXPORT/kernelrelease")
 for f in "$ROOTFS" "$EXPORT/Image" "$EXPORT/modules-b8.list"; do [ -f "$f" ] || { echo "缺少 ${f}" >&2; exit 1; }; done
 : "${DOCKER_CONFIG:=$SIM_DIR/out/dockercfg}"; mkdir -p "$DOCKER_CONFIG"; [ -f "$DOCKER_CONFIG/config.json" ] || echo '{}' > "$DOCKER_CONFIG/config.json"
 export DOCKER_CONFIG
-TOOLS_IMAGE=psl-sim-tools:2; QEMU_IMAGE="${QEMU_IMAGE:-psl-emu-vivian-qemu:1}"; PKG="$SIM_DIR/out/pkg"
+TOOLS_IMAGE=psl-sim-tools:2; QEMU_IMAGE="${QEMU_IMAGE:-psl-emu-vivian-qemu:m4repl-2026-12-12T11-20-00Z-1087c1bc1c95}"; PKG="$SIM_DIR/out/pkg"
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 
 "$HERE/build-monado-pkg.sh"
@@ -39,7 +39,7 @@ docker run --rm --name psl-sim-native-vivian --privileged --platform linux/arm64
   -v "$PKG:/pkg:ro" -v "$HERE:/t:ro" "$TOOLS_IMAGE" sh /t/native-ref.sh psl-compositor-rootfs-aarch64.ext4 2>&1 | tee "$OUT/native.log"
 docker run --rm --name psl-sim-initramfs --platform linux/arm64 -v "$EXPORT/lib/modules/$REL:/mod:ro" -v "$EXPORT:/lists:ro" \
   -v "$HERE:/t:ro" -v "$OUT:/out" "$TOOLS_IMAGE" sh /t/vivian/mkinitramfs.sh 2>&1 | tee "$OUT/initramfs.log"
-{ echo "monado-pico $(cat "$OUT/pkg.txt")"; echo "kernel $REL $(shasum -a 256 "$EXPORT/Image" | cut -c1-16)"; echo "rootfs $(cut -c1-16 "$COMP_DIR/out/rootfs/SHA256SUMS" | head -1)"
+{ echo "monado-pico $(cat "$OUT/pkg.txt")"; echo "qemu-image $QEMU_IMAGE $(docker image inspect "$QEMU_IMAGE" --format '{{.Id}}')"; echo "kernel $REL $(shasum -a 256 "$EXPORT/Image" | cut -c1-16)"; echo "rootfs $(cut -c1-16 "$COMP_DIR/out/rootfs/SHA256SUMS" | head -1)"
   docker run --rm --name psl-sim-qver "$QEMU_IMAGE" sh -c 'cat /opt/vivian-qemu/MODEL_BUILD 2>/dev/null | head -5; /opt/vivian-qemu/bin/qemu-system-aarch64 --version | head -1'; } > "$OUT/base.txt" 2>&1
 
 log "2/3 QEMU（Vivian 模型）"
@@ -53,7 +53,7 @@ for run in ${RUNS:-device:device device2:device}; do
       -accel tcg,thread=multi -nodefaults -display none -serial stdio -no-reboot \
       -kernel /k/Image -initrd /out/initramfs.cpio.gz \
       -append "console=ttyAMA0 earlycon loglevel=4 cma=64M psl.sim=$run" \
-      -device "vivian-ep,bus=pcie.0,addr=0x2,sim-replay=/out/share/sim/rec/replay.bin" \
+      -device "vivian-ep,bus=pcie.0,addr=0x2,sim-replay=/out/share/sim/rec/replay.bin,transcript=/out/transcript-$name.txt" \
       -drive "file=/r/psl-compositor-rootfs-aarch64.ext4,format=raw,if=none,snapshot=on,id=d0" -device virtio-blk-pci,drive=d0 \
       -fsdev local,id=share,path=/out/share,security_model=none -device virtio-9p-pci,fsdev=share,mount_tag=pslshare \
       > "$OUT/serial-$name.log" 2>&1

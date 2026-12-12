@@ -405,6 +405,35 @@ def check_realtime(rec_dir, run_dir, *, head_pos=0.03, head_ang=0.06, ctrl_pos=0
         i = next((k for k, (x, y) in enumerate(zip(want, got)) if x != y), min(len(want), len(got)))
         rep.fail(f"events: differ from the expected ones at event {i}: expected "
                  f"{want[i] if i < len(want) else None}, got {got[i] if i < len(got) else None}")
+        # What the run looked like around that event, so that the cause can be told from the
+        # report: how far apart the application's frames were, and how old the gaze sample was
+        # that the application got (the delay at which the true gaze fits the observed one best).
+        # This does not change the verdict.
+        events = run.stream("events")
+        if startup + i < len(events):
+            f0 = events[startup + i]["frame"]
+            by_frame = {o["frame"]: o for o in heads}
+            gaze = {o["frame"]: o for o in run.stream("obs_gaze")}
+            near = [f for f in range(f0 - 4, f0 + 2) if f in by_frame and f + 1 in by_frame]
+            gaps = ", ".join(f"{(by_frame[f + 1]['t'] - by_frame[f]['t']) * 1e-6:.1f}" for f in near)
+            lags = []
+            for f in near:
+                o = gaze.get(f)
+                if not o or not o["valid"]:
+                    continue
+                best = None
+                for tau_ms in range(0, 121, 2):
+                    tt = max(0, o["t"] - tau_ms * 1000000)
+                    g = w.gaze(tt * 1e-9, truth(tt)[0])
+                    if g["valid"]:
+                        e = v_angle(o["dir"], g["dir"])
+                        if best is None or e < best[0]:
+                            best = (e, tau_ms)
+                if best:
+                    lags.append(f"{best[1]}")
+            rep.note(f"that event is in frame {f0} of the run (t = {events[startup + i]['t'] * 1e-9:.3f} s); frame intervals "
+                     f"around it: {gaps} ms; age of the gaze sample in those frames: {', '.join(lags) or 'n/a'} ms "
+                     f"(samples come every {rec.manifest['frame_interval_ns'] * 1e-6:.1f} ms)")
     return rep
 
 
