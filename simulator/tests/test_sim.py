@@ -13,7 +13,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from psl_sim import FRAME_INTERVAL_NS, compare, drive, expect, interact, pack, recording, room, world  # noqa: E402
+from psl_sim import (FRAME_INTERVAL_NS, camera, compare, drive, expect, interact, pack, recording, room,  # noqa: E402
+                     world)
 from psl_sim.mathx import q_angle, q_yaw_pitch, qmul, qconj, qrot, qrot_inv, vadd, vnorm, vscale, vsub  # noqa: E402
 
 SCENARIOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scenarios")
@@ -751,6 +752,134 @@ class RealtimeCheckTest(Base):
         rep = compare.check_realtime(self.rec, self.run_dir("rt-many", stall_every=20, stall_ms=150))
         self.assertFalse(rep.passed)
         self.assertTrue(any("more than 2%" in line for line in rep.lines))
+
+
+class CameraTest(Base):
+    """The room's camera frames: hand-computed pixels, determinism, the Stage B directory layout."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        import shutil
+        if not (shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")):
+            raise unittest.SkipTest("no C compiler for psl-camrender")
+        cls.renderer, cls.renderer_tmp = camera.find_renderer()
+
+    @classmethod
+    def tearDownClass(cls):
+        import shutil
+        if cls.renderer_tmp:
+            shutil.rmtree(cls.renderer_tmp, ignore_errors=True)
+        super().tearDownClass()
+
+    def render_one(self, p, q, w=320, h=240, f=320.0, moved=()):
+        """One image of the generated room from a camera at pose (p, q)."""
+        import subprocess
+        d = tempfile.mkdtemp(dir=self.tmp.name)
+        scene, _ = camera.scene_lines(room.build_room())
+        cam = {"w": w, "h": h, "fx": f, "fy": f, "cx": w / 2.0, "cy": h / 2.0}
+        with open(os.path.join(d, "job"), "w") as fh:
+            fh.write("\n".join(scene + [camera.frame_line("one.ppm", cam, (p, q), list(moved))]) + "\n")
+        subprocess.run([self.renderer, os.path.join(d, "job"), d], check=True, stdout=subprocess.DEVNULL)
+        return camera.read_ppm(os.path.join(d, "one.ppm"))
+
+    def test_object_corners_land_on_the_pixels_worked_out_by_hand(self):
+        # The cup is the box x 0.31..0.39, y 0.72..0.82, z -1.14..-1.06 (centre 0.35, 0.77, -1.1).
+        # Camera at (0, 0.82, -0.26) looking along -Z, 320x240, fx = fy = 320, principal point (160, 120).
+        # The cup's front face is 0.8 m ahead, so 1 m sideways is 320 / 0.8 = 400 px:
+        #   left edge   x = 0.31 -> u = 160 + 400 * 0.31 = 284      right edge x = 0.39 -> u = 316
+        #   top edge    y = 0.82 (camera height) -> v = 120         bottom edge y = 0.72 -> v = 120 + 400 * 0.10 = 160
+        # so the front face covers exactly the pixels 284..315 x 120..159.
+        img = self.render_one([0.0, 0.82, -0.26], [0.0, 0.0, 0.0, 1.0])
+        front = [(230 * 160) >> 8, (40 * 160) >> 8, (40 * 160) >> 8]      # the cup's colour, front-face shade
+        self.assertEqual(front, [143, 25, 25])
+        for x, y in ((284, 120), (315, 120), (284, 159), (315, 159), (300, 140)):
+            self.assertEqual(camera.pixel(img, x, y), front, (x, y))
+        for x, y in ((283, 120), (316, 120), (284, 119), (315, 160), (283, 159), (316, 159)):
+            self.assertNotEqual(camera.pixel(img, x, y), front, (x, y))
+        # Just below the cup is the table top it stands on (the table's colour, top-face shade).
+        self.assertEqual(camera.pixel(img, 300, 160), [150, 100, 60])
+        # Straight ahead, above everything, is the front wall 1.74 m away.
+        self.assertEqual(camera.pixel(img, 20, 10), [200, 210, 225])
+
+    def test_floor_checker_and_wall_stripes(self):
+        # Looking straight down from 1 m above the floor centre: -Z of the camera is -Y of the room,
+        # image right is +X, image up is -Z. 1 m on the floor is 320 px, a 0.5 m square 160 px.
+        s = math.sqrt(0.5)
+        img = self.render_one([0.0, 1.0, 0.0], [-s, 0.0, 0.0, s])
+        light, dark = [176, 140, 100], [(176 * 176) >> 8, (140 * 176) >> 8, (100 * 176) >> 8]
+        # The floor is 5 m x 4 m around the origin; squares are counted from its (-2.5, +2.0) corner:
+        # square (i, k) = (floor(2 * (x + 2.5)), floor(2 * (2 - z))), dark when i + k is odd.
+        # x in [0, 0.5) is i = 5, x in [-0.5, 0) is i = 4; z in (-0.5, 0] is k = 4, z in (0, 0.5] is k = 3.
+        self.assertEqual(camera.pixel(img, 240, 60), dark)       # x > 0, z < 0: 5 + 4
+        self.assertEqual(camera.pixel(img, 80, 60), light)       # x < 0, z < 0: 4 + 4
+        self.assertEqual(camera.pixel(img, 80, 180), dark)       # x < 0, z > 0: 4 + 3
+        self.assertEqual(camera.pixel(img, 240, 180), light)     # x > 0, z > 0: 5 + 3
+        self.assertEqual(camera.pixel(img, 159, 119), light)     # the four squares meet at the image centre
+        self.assertEqual(camera.pixel(img, 160, 119), dark)
+        self.assertEqual(camera.pixel(img, 159, 120), dark)
+        self.assertEqual(camera.pixel(img, 160, 120), light)
+
+    def test_a_moved_object_is_drawn_where_it_is(self):
+        _, index = camera.scene_lines(room.build_room())
+        img = self.render_one([0.0, 0.82, -0.26], [0.0, 0.0, 0.0, 1.0],
+                              moved=[(index["cup"], [-0.35, 0.77, -1.1], [0.0, 0.0, 0.0, 1.0])])
+        front = [143, 25, 25]
+        self.assertNotEqual(camera.pixel(img, 300, 140), front)          # no longer on the right ...
+        self.assertEqual(camera.pixel(img, 20, 140), front)              # ... but mirrored to the left: u = 160 - 140
+        self.assertEqual(camera.pixel(img, 4, 120), front)               # x = -0.39 -> u = 4
+        self.assertNotEqual(camera.pixel(img, 3, 120), front)
+
+    def test_camera_directory(self):
+        out = os.path.join(self.tmp.name, "cam")
+        info = camera.render(self.rec, out, calib=camera.default_calib(160, 120), every=8, renderer=self.renderer)
+        frames = self.manifest["frames"]
+        self.assertEqual(info["frames"], 2 * ((frames + 7) // 8))
+        with open(os.path.join(out, "calib.json")) as f:
+            calib = json.load(f)
+        self.assertEqual(sorted(calib), ["cameras", "eyes", "note", "plane_m"])
+        self.assertEqual([c["pose"]["p"][0] for c in calib["cameras"]], [-0.032, 0.032])
+        with open(os.path.join(out, "camera.jsonl")) as f:
+            cams = [json.loads(line) for line in f]
+        with open(os.path.join(out, "head.jsonl")) as f:
+            heads = [json.loads(line) for line in f]
+        self.assertEqual(len(heads), frames)
+        self.assertEqual(sorted(heads[0]), ["p", "q", "sim_time_ns"])
+        self.assertEqual([c["cam_frame"] for c in cams], list(range(1, len(cams) + 1)))
+        self.assertEqual([c["camera_id"] for c in cams[:4]], [0, 1, 0, 1])
+        self.assertTrue(all(a["sim_time_ns"] <= b["sim_time_ns"] for a, b in zip(cams, cams[1:])))
+        truth = {h["t"]: h for h in recording.Recording(self.rec).stream("head")}
+        for c in cams:
+            self.assertEqual(sorted(c), ["cam_frame", "camera_id", "image", "pose", "sim_time_ns"])
+            self.assertEqual(c["pose"], {"p": truth[c["sim_time_ns"]]["p"], "q": truth[c["sim_time_ns"]]["q"]})
+            self.assertEqual(camera.read_ppm(os.path.join(out, c["image"]))[:2], (160, 120))
+        self.assertEqual(cams[2]["sim_time_ns"], 8 * self.manifest["frame_interval_ns"])
+
+        # Rendering again gives the same bytes, file for file.
+        again = os.path.join(self.tmp.name, "cam-again")
+        camera.render(self.rec, again, calib=camera.default_calib(160, 120), every=8, renderer=self.renderer)
+        for name in sorted(os.listdir(out)):
+            with open(os.path.join(out, name), "rb") as a, open(os.path.join(again, name), "rb") as b:
+                self.assertEqual(a.read(), b.read(), name)
+
+        # The carried cup is seen where the interaction rules put it: after the release its
+        # centre projects (by hand: pinhole, camera 32 mm left of the head) onto a red pixel.
+        rel = next(e for e in recording.Recording(self.rec).stream("expect_events") if e["type"] == "release")
+        c = next(c for c in cams if c["camera_id"] == 0 and c["sim_time_ns"] >= rel["t"] + 500000000)
+        hp, hq = c["pose"]["p"], c["pose"]["q"]
+        cam_p = vadd(hp, qrot(hq, [-0.032, 0.0, 0.0]))
+        local = qrot_inv(hq, vsub(vadd(rel["p"], [0.0, 0.05, 0.0]), cam_p))      # centre of the cup's top face
+        self.assertLess(local[2], 0.0)
+        u, v = 80 + 160 * local[0] / -local[2], 60 - 160 * local[1] / -local[2]
+        if 2 <= u < 158 and 2 <= v < 118:
+            r, g, b = camera.pixel(camera.read_ppm(os.path.join(out, c["image"])), int(u), int(v))
+            self.assertTrue(r > 120 and g < 60 and b < 60, (r, g, b))
+        else:
+            self.fail("the released cup is outside this camera frame; pick another frame for the test")
+
+    def test_runs_are_refused(self):
+        with self.assertRaises(recording.RecordingError):
+            camera.render(PackTest._fake_run(self, "camrun"), os.path.join(self.tmp.name, "x"), renderer=self.renderer)
 
 
 class MathTest(unittest.TestCase):

@@ -18,14 +18,15 @@ fail() { echo "FAIL: $*"; RC=1; }
 
 rm -rf "$B"; mkdir -p "$B" "$OUT"
 rm -rf "$OUT/rec" "$OUT/rec-changed" "$OUT/rec-events" "$OUT/rec-drive" "$OUT/rec-realtime" "$OUT/run-drive" \
-       "$OUT/run-realtime" "$OUT/run1" "$OUT/run2" "$OUT/run-clang" "$OUT/run-san" \
+       "$OUT/run-realtime" "$OUT/run-render" "$OUT/run1" "$OUT/run2" "$OUT/run-clang" "$OUT/run-san" \
        "$OUT/run-changed" "$OUT/run-events1" "$OUT/run-events2"
 
 echo "=== build: copro-sim (replay), shim, psl-room-app ==="
 gcc -O2 -Wall -Wextra -Werror -DCOPRO_SIM_REPLAY -I"$SIMSRC/backend" -o "$B/copro-sim" /src/monado-pico/sim/sim.c -lm || exit 1
 clang -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -o "$B/shim.so" /src/monado-pico/sim/shim.c -ldl || exit 1
-gcc -O2 -Wall -Wextra -Werror -I/build/monado/src/external/openxr_includes -I"$SIMSRC/app" \
-    -o "$B/psl-room-app" "$SIMSRC/app/psl-room-app.c" -lm -ldl || exit 1
+# The normal build has the rendering path (Vulkan); the two variants below are headless only.
+gcc -O2 -Wall -Wextra -Werror -DPSL_ROOM_APP_VULKAN -I/build/monado/src/external/openxr_includes -I"$SIMSRC/app" \
+    -o "$B/psl-room-app" "$SIMSRC/app/psl-room-app.c" -lm -ldl -lvulkan || exit 1
 
 # The same two programs built differently, for more replays of the same recording:
 # by clang at -O1, and by gcc at -O1 with ASan + UBSan.
@@ -135,12 +136,33 @@ grep -q '"tracking_restart"' "$OUT/run-events1/drv_events.jsonl" || fail "the dr
 echo "=== replay of the recording made from an input log ==="
 replay "$OUT/rec-drive" "$OUT/run-drive"
 
+echo "=== replay with the room drawn through OpenXR (Vulkan session, null compositor) ==="
+replay "$OUT/rec" "$OUT/run-render" --render --shot-every 20
+ls "$OUT/run-render/shots" | wc -l | sed 's/^/eye images written: /'
+
 echo "=== realtime replay (takes as long as the recording) ==="
 # The driver works as on hardware here (reader thread, prediction). It is told the clock
 # offset copro-sim uses, as the time_sync driver would tell it on the device.
 CLOCK=realtime; SVC_ENV="PICO_SWAN_TIME_OFFSET_NS=7000000000"
 replay "$OUT/rec-realtime" "$OUT/run-realtime" --frame-sleep-us 4000
 CLOCK=frame; SVC_ENV=""
+
+echo "=== camera frames of the room (layout of the Stage B camera directory) ==="
+gcc -O2 -Wall -Wextra -Werror -o "$B/psl-camrender" "$SIMSRC/render/psl-camrender.c" || exit 1
+clang -O1 -Wall -Wextra -o "$B/psl-camrender-clang" "$SIMSRC/render/psl-camrender.c" || exit 1
+rm -rf "$OUT/camera"
+$PSL camera "$OUT/rec" "$OUT/camera" --every 4 --renderer "$B/psl-camrender" || fail "camera rendering"
+$PSL camera "$OUT/rec" "$B/camera-again" --every 4 --renderer "$B/psl-camrender" > /dev/null || fail "camera rendering (again)"
+$PSL camera "$OUT/rec" "$B/camera-clang" --every 4 --renderer "$B/psl-camrender-clang" > /dev/null || fail "camera rendering (clang)"
+diff -rq "$OUT/camera" "$B/camera-again" > /dev/null && echo "rendered twice: identical" || fail "two renderings differ"
+diff -rq "$OUT/camera" "$B/camera-clang" > /dev/null && echo "gcc -O2 and clang -O1 renderers: identical" || fail "gcc and clang renderings differ"
+echo "sha256 of all camera files: $(cat "$OUT/camera"/* | sha256sum | cut -c1-16)"
+# Stage B's own reader (read-only use of its tool) must accept the directory.
+if [ -f /src/stageb-qemu/userspace/tools/mr-camgen.py ]; then
+    python3 /src/stageb-qemu/userspace/tools/mr-camgen.py expect "$OUT/camera" --eye L --frame 101 --panel 320x240 --point 160,120 \
+        | grep -q '"camframe": 51' && echo "mr-camgen.py reads the directory: display frame 101 uses camera frame 51" \
+        || fail "mr-camgen.py does not read the camera directory as expected"
+fi
 
 echo "=== driver / back end summary (run 1) ==="
 grep -E "simulation clock|created with|devices \(|ERROR|WARN" "$OUT/run1/log/monado-service.log" | head -12
@@ -153,6 +175,7 @@ echo "=== compare: same recording twice (must be identical) ==="
 $PSL compare "$OUT/run1" "$OUT/run2" || fail "two replays of the same recording differ"
 $PSL compare "$OUT/run1" "$OUT/run-clang" || fail "the clang replay differs"
 $PSL compare "$OUT/run1" "$OUT/run-san" || fail "the sanitizer replay differs"
+$PSL compare "$OUT/run1" "$OUT/run-render" || fail "the rendering replay observed something else than the headless one"
 $PSL compare "$OUT/run-events1" "$OUT/run-events2" || fail "two replays of the scheduled-events recording differ"
 echo "=== check: observed values against the recording ==="
 $PSL check "$OUT/rec-events" "$OUT/run-events1" || fail "the scheduled-events run does not match its recording"
@@ -161,6 +184,8 @@ $PSL check "$OUT/rec" "$OUT/run1" || fail "run 1 does not match its recording"
 $PSL check "$OUT/rec-changed" "$OUT/run-changed" || fail "the changed run does not match its own recording"
 echo "=== realtime: observed values against the trajectory, within tolerances ==="
 $PSL check-realtime "$OUT/rec-realtime" "$OUT/run-realtime" || fail "the realtime run is outside the tolerances"
+echo "=== images: what the rendering run drew against the reference renderer ==="
+$PSL check-render "$OUT/rec" "$OUT/run-render" || fail "the rendered eye images do not match the reference"
 echo "=== negative: changed trajectory against the original (must FAIL) ==="
 # A negative case passes only when the tool ran and reported a mismatch (exit status 1).
 expect_mismatch() {
@@ -184,6 +209,11 @@ open(p, "w").write("\n".join(lines) + "\n")
 PY
 $PSL seal "$B/tampered" "$OUT/rec" --backend copro-sim > /dev/null
 expect_mismatch "one event moved by a frame" $PSL compare "$OUT/run1" "$B/tampered"
+
+# Images: a frame where the cup is held, replaced by the picture of a frame where it is not.
+rm -rf "$B/shots-swapped"; cp -r "$OUT/run-render" "$B/shots-swapped"
+cp "$OUT/run-render/shots/shot-000240-L.ppm" "$B/shots-swapped/shots/shot-000300-L.ppm"
+expect_mismatch "an eye image from another frame" $PSL check-render "$OUT/rec" "$B/shots-swapped"
 
 [ "$RC" = 0 ] && echo "M4 replay: ALL OK" || echo "M4 replay: FAILED"
 exit $RC

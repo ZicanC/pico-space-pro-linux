@@ -13,8 +13,22 @@ from .mathx import q_axis_angle, qrot, vadd, vcross, vdot, vnorm, vsub
 ROOM_FORMAT = "psl-room"
 
 
+# Colours (8-bit RGB) for renderers: every surface gets its own, so a person and a test can
+# both tell walls, floor, furniture and objects apart.
+COLORS = {
+    "floor": [176, 140, 100], "ceiling": [235, 235, 230],
+    "wall.front": [200, 210, 225], "wall.back": [225, 205, 200], "wall.left": [205, 225, 205],
+    "wall.right": [225, 225, 200],
+    "table": [150, 100, 60], "desk": [110, 90, 130], "shelf": [90, 120, 100], "sofa": [70, 90, 150],
+    "cup": [230, 40, 40], "book": [40, 160, 60], "ball": [240, 200, 30], "box": [40, 90, 230],
+}
+
+
 def _plane(pid, kind, center, normal, u, extent):
-    return {"id": pid, "kind": kind, "center": center, "normal": normal, "u": u, "extent": extent}
+    p = {"id": pid, "kind": kind, "center": center, "normal": normal, "u": u, "extent": extent}
+    if pid in COLORS:
+        p["color"] = COLORS[pid]
+    return p
 
 
 def _box_planes(fid, center, size, yaw, faces=("top",)):
@@ -64,7 +78,8 @@ def build_room(name="living-room", width=5.0, depth=4.0, height=2.6):
     for fid, kind, (cx, cz), size, yaw_deg, faces in furniture_spec:
         center = [cx, size[1] / 2.0, cz]
         yaw = math.radians(yaw_deg)
-        furniture.append({"id": fid, "kind": kind, "center": center, "size": list(size), "yaw": yaw,
+        furniture.append({"id": fid, "kind": kind, "color": COLORS[fid], "center": center, "size": list(size),
+                          "yaw": yaw,
                           "planes": _box_planes(fid, center, size, yaw, faces)})
         tops[fid] = (cx, size[1], cz)
 
@@ -81,7 +96,7 @@ def build_room(name="living-room", width=5.0, depth=4.0, height=2.6):
     ]
     objects = []
     for oid, kind, support, (dx, dz), size in object_spec:
-        objects.append({"id": oid, "kind": kind, "support": support, "grabbable": True,
+        objects.append({"id": oid, "kind": kind, "color": COLORS[oid], "support": support, "grabbable": True,
                         "pose": {"p": on(support, dx, dz, size), "q": [0.0, 0.0, 0.0, 1.0]},
                         "size": list(size)})
     return {
@@ -158,6 +173,12 @@ def validate(room):
             raise RoomError(f"{what}: id missing or not unique: {i!r}")
         ids.add(i)
 
+    for what, items in (("planes", room["planes"]), ("furniture", room["furniture"]), ("objects", room["objects"])):
+        for i, item in enumerate(items):
+            c = item.get("color")
+            if c is not None and not (isinstance(c, list) and len(c) == 3 and
+                                      all(isinstance(x, int) and 0 <= x <= 255 for x in c)):
+                raise RoomError(f"{what}[{i}]: color must be three integers 0..255")
     kinds = {p["kind"] for p in room["planes"]}
     if "floor" not in kinds or "wall" not in kinds:
         raise RoomError("room needs a floor and walls")

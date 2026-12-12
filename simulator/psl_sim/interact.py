@@ -153,8 +153,10 @@ class Interaction:
         return events
 
 
-def expected_events(room, observed, soft_ipd_m=None):
-    """observed: iterable of (state, head, gaze, hands, controllers) from expect.observations()."""
+def expected_events(room, observed, soft_ipd_m=None, tracks=None):
+    """observed: iterable of (state, head, gaze, hands, controllers) from expect.observations().
+    tracks: a list that receives, per frame, the scene after the frame:
+    {"poses": {object id: (position, orientation)}, "gaze": object id or None, "held": [object ids]}."""
     from .expect import gaze_ray, ipd_rounded_m
     it = Interaction(room)
     out = []
@@ -163,4 +165,7 @@ def expected_events(room, observed, soft_ipd_m=None):
                "ctrl_left": ctrl_effector(ctrls["left"]), "ctrl_right": ctrl_effector(ctrls["right"])}
         ipd = ipd_rounded_m(st.ipd_mm) if st.ipd_mm is not None else soft_ipd_m
         out.extend(it.step(st.t, st.frame, gaze_ray(head, gaze), eff, head.get("tracked", True), ipd))
+        if tracks is not None:
+            tracks.append({"poses": {o["id"]: (list(o["p"]), list(o["q"])) for o in it.objects},
+                           "gaze": it.gaze_object, "held": [o["id"] for o in it.objects if o["held_by"]]})
     return out

@@ -4,6 +4,8 @@
   psl-sim room <room.json>                         write the generated room file
   psl-sim record <room.json> <scenario.json> <dir> [--rate 72|90] [--advance frame|realtime]
   psl-sim drive <room.json> <input.jsonl> <dir>    recording from a keyboard / mouse input log
+  psl-sim camera <recording-dir> <out-dir> [--size WxH] [--every N] [--plane M] [--renderer PATH]
+                                                   render the room's camera frames (Stage B layout)
   psl-sim validate <dir>...                        check recordings or runs
   psl-sim pack <dir> [<out>]                       write <dir>/replay.bin for a back end
   psl-sim info <dir>
@@ -11,16 +13,18 @@
   psl-sim compare <run-a> <run-b>                  frame-stepped rule: every record identical
   psl-sim check <recording-dir> <run-dir> [--pos-tol M] [--ang-tol RAD]
   psl-sim check-realtime <recording-dir> <run-dir> tolerance check of a realtime replay
+  psl-sim check-render <recording-dir> <run-dir>   the eye images of a rendering run against the reference
   psl-sim expect <recording-dir>                   print the expected events
 """
 import argparse
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from psl_sim import compare, drive, pack, recording, room, world  # noqa: E402
+from psl_sim import camera, compare, drive, pack, recording, room, world  # noqa: E402
 
 
 def cmd_room(a):
@@ -56,6 +60,19 @@ def cmd_drive(a):
         print("note: " + n)
     print(f"{a.dir}: {m['frames']} frames, {m['duration_ns'] / 1e9:.3f} s, inputs {m['inputs_sha256'][:12]}, "
           f"{len(scenario['timeline'])} actions, {m['streams']['expect_events']['count']} expected events")
+    return 0
+
+
+def cmd_camera(a):
+    w, h = (int(x) for x in a.size.lower().split("x"))
+    info = camera.render(a.recording, a.out, calib=camera.default_calib(w, h, a.plane), every=a.every,
+                         renderer=a.renderer)
+    print(f"{a.out}: {info['frames']} camera frames ({info['cameras']} cameras x {info['exposures']} exposures, "
+          f"{w}x{h}) of recording {info['inputs_sha256'][:12]}")
+    for what, count in (("camera.jsonl", info["frames"]), ("head.jsonl", info["head_records"])):
+        if count > camera.STAGE_B_MAX_RECORDS:
+            print(f"warning: {what} has {count} records; the Stage B model reads only the first "
+                  f"{camera.STAGE_B_MAX_RECORDS}")
     return 0
 
 
@@ -152,6 +169,10 @@ def cmd_check_realtime(a):
     return _print(compare.check_realtime(a.recording, a.run), f"realtime check {a.run} against {a.recording}")
 
 
+def cmd_check_render(a):
+    return _print(compare.check_render(a.recording, a.run), f"image check {a.run} against {a.recording}")
+
+
 def cmd_expect(a):
     for e in recording.Recording(a.dir).stream("expect_events"):
         print(recording.dump_line(e))
@@ -168,6 +189,10 @@ def main(argv):
     s = sub.add_parser("drive"); s.add_argument("room"); s.add_argument("log"); s.add_argument("dir")
     s.add_argument("--rate", type=int); s.add_argument("--start", help="start position X,Z (metres)")
     s.set_defaults(fn=cmd_drive)
+    s = sub.add_parser("camera"); s.add_argument("recording"); s.add_argument("out")
+    s.add_argument("--size", default="320x240"); s.add_argument("--every", type=int, default=2)
+    s.add_argument("--plane", type=float, default=2.0); s.add_argument("--renderer")
+    s.set_defaults(fn=cmd_camera)
     s = sub.add_parser("validate"); s.add_argument("dirs", nargs="+"); s.set_defaults(fn=cmd_validate)
     s = sub.add_parser("pack"); s.add_argument("dir"); s.add_argument("out", nargs="?"); s.set_defaults(fn=cmd_pack)
     s = sub.add_parser("info"); s.add_argument("dir"); s.set_defaults(fn=cmd_info)
@@ -179,11 +204,14 @@ def main(argv):
     s.set_defaults(fn=cmd_check)
     s = sub.add_parser("check-realtime"); s.add_argument("recording"); s.add_argument("run")
     s.set_defaults(fn=cmd_check_realtime)
+    s = sub.add_parser("check-render"); s.add_argument("recording"); s.add_argument("run")
+    s.set_defaults(fn=cmd_check_render)
     s = sub.add_parser("expect"); s.add_argument("dir"); s.set_defaults(fn=cmd_expect)
     a = p.parse_args(argv)
     try:
         return a.fn(a)
-    except (recording.RecordingError, room.RoomError, world.ScenarioError, drive.DriveError, OSError, KeyError) as e:
+    except (recording.RecordingError, room.RoomError, world.ScenarioError, drive.DriveError, OSError, KeyError,
+            subprocess.CalledProcessError) as e:
         print(f"psl-sim: {e}", file=sys.stderr)
         return 2
 

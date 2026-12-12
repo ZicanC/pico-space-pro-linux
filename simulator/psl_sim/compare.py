@@ -406,3 +406,110 @@ def check_realtime(rec_dir, run_dir, *, head_pos=0.03, head_ang=0.06, ctrl_pos=0
         rep.fail(f"events: differ from the expected ones at event {i}: expected "
                  f"{want[i] if i < len(want) else None}, got {got[i] if i < len(got) else None}")
     return rep
+
+
+def check_render(rec_dir, run_dir, *, sample=8, min_match=0.99, report=None):
+    """The eye images a rendering run submitted against the reference renderer.
+
+    For every image the run saved (shots/shot-<frame>-L|R.ppm) the view is the one the
+    application recorded for that frame (obs_views: pose in the room, field of view), the
+    scene is the room with every object where the recording puts it in that frame, and the
+    gazed / held state the recording expects. Checked: a grid of sampled pixels equals the
+    reference (psl_sim.render_ref); every object whose centre is visible has the expected
+    colour there; a gazed object shows its white frame, other objects show none; a held
+    object is in its complementary colour.
+    """
+    import os
+    import re
+    from . import camera, render_ref
+    rep = report or Report()
+    rec, run = Recording(rec_dir), Recording(run_dir)
+    if run.manifest["replayed"]["inputs_sha256"] != rec.manifest["inputs_sha256"]:
+        rep.fail("the run did not replay this recording")
+        return rep
+    if run.manifest["advance"] != "frame":
+        rep.fail("the image check needs a frame-stepped run")
+        return rep
+    shots_dir = os.path.join(run_dir, "shots")
+    names = sorted(n for n in (os.listdir(shots_dir) if os.path.isdir(shots_dir) else [])
+                   if re.fullmatch(r"shot-\d{6}-[LR]\.ppm", n))
+    if not names:
+        rep.fail("the run saved no eye images (psl-room-app --render --shot-every N)")
+        return rep
+    tracks = camera.object_tracks(rec)
+    views = run.stream("obs_views")
+    room = rec.room()
+    scene = render_ref.Scene(room)
+    white = {(255, 255, 255), (199, 199, 199), (159, 159, 159), (111, 111, 111)}
+    sampled = matched = 0
+    seen = {"normal": 0, "gazed": 0, "held": 0}
+    worst = None
+    problems = []
+    for name in names:
+        frame, eye = int(name[5:11]), "left" if name[12] == "L" else "right"
+        if frame > len(views) or not views[frame - 1]["valid"]:
+            continue
+        v = views[frame - 1][eye]
+        img = camera.read_ppm(os.path.join(shots_dir, name))
+        w, h = img[0], img[1]
+        view = render_ref.View.from_fov(v["sp"], v["sq"], v["fov"], w, h)
+        tr = tracks[frame - 1]
+        scene.place(tr["poses"], tr["gaze"], tr["held"])
+        good = total = 0
+        for j in range(sample // 2, h, sample):
+            for i in range(sample // 2, w, sample):
+                total += 1
+                good += camera.pixel(img, i, j) == render_ref.pixel(scene, view, i, j)[0]
+        sampled += total
+        matched += good
+        if worst is None or good / total < worst[0]:
+            worst = (good / total, name)
+        for o in room["objects"]:
+            b = scene.objects[o["id"]]
+            xy = view.project(b["center"])
+            if xy is None or not (2 <= xy[0] < w - 2 and 2 <= xy[1] < h - 2):
+                continue
+            ci, cj = int(xy[0]), int(xy[1])
+            want, what = render_ref.pixel(scene, view, ci, cj)
+            if what != o["id"]:
+                continue                        # something is in front of its centre
+            state = ("normal", "gazed", "held")[b["state"]]
+            seen[state] += 1
+            got = camera.pixel(img, ci, cj)
+            if got != want:
+                problems.append(f"{name}: {o['id']} ({state}) centre pixel ({ci}, {cj}) is {got}, expected {want}")
+                continue
+            if b["state"] == render_ref.HELD:
+                plain = {tuple(render_ref.shade(b["color"], k)) for k in (256, 200, 160, 112)}
+                if tuple(got) in plain:
+                    problems.append(f"{name}: held {o['id']} is drawn in its ordinary colour")
+            # The white frame: pixels of this object that are a shade of pure white.
+            r = max(b["half"]) * 2.5
+            corners = [view.project([b["center"][0] + sx * r, b["center"][1] + sy * r, b["center"][2] + sz * r])
+                       for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+            if any(c is None for c in corners):
+                continue
+            x0, x1 = max(0, int(min(c[0] for c in corners))), min(w - 1, int(max(c[0] for c in corners)))
+            y0, y1 = max(0, int(min(c[1] for c in corners))), min(h - 1, int(max(c[1] for c in corners)))
+            frame_px = sum(1 for j in range(y0, y1 + 1) for i in range(x0, x1 + 1)
+                           if tuple(camera.pixel(img, i, j)) in white
+                           and render_ref.pixel(scene, view, i, j)[1] == o["id"])
+            if b["state"] == render_ref.GAZED and frame_px == 0:
+                problems.append(f"{name}: gazed {o['id']} shows no white frame")
+            if b["state"] != render_ref.GAZED and frame_px:
+                problems.append(f"{name}: {o['id']} ({state}) shows {frame_px} white frame pixels")
+    if sampled == 0:
+        rep.fail("no image could be checked")
+        return rep
+    ratio = matched / sampled
+    text = (f"{len(names)} eye images, {sampled} sampled pixels: {ratio:.2%} equal the reference "
+            f"(worst image {worst[1]} {worst[0]:.2%}, required {min_match:.0%})")
+    (rep.ok if ratio >= min_match and worst[0] >= min_match - 0.04 else rep.fail)(text)
+    for p in problems[:10]:
+        rep.fail(p)
+    if not problems:
+        rep.ok(f"objects seen at their projected place with the expected look: {seen['normal']} plain, "
+               f"{seen['gazed']} gazed (white frame), {seen['held']} held (complementary colour)")
+    if seen["gazed"] == 0 or seen["held"] == 0:
+        rep.fail("the saved images show no gazed or no held object, so that feedback was not checked")
+    return rep

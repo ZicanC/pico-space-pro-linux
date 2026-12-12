@@ -8,7 +8,12 @@
  *   events.jsonl  run.json
  *
  * `psl-sim seal` turns the directory into a run that `psl-sim compare` / `check` read.
- * The session is headless (XR_MND_headless): nothing is rendered yet.
+ * Without --render the session is headless (XR_MND_headless): nothing is drawn and there is
+ * no frame loop. With --render (needs a build with -DPSL_ROOM_APP_VULKAN) the application
+ * draws the room through OpenXR: a Vulkan session (XR_KHR_vulkan_enable2), one projection
+ * layer in STAGE space, each eye image ray-cast on the CPU by psl_roomrender.h and copied
+ * into the swapchain. The object the gaze rests on gets a white frame, an object that is
+ * held is drawn in its complementary colour. --shots writes the eye images it submitted.
  *
  * Simulation time comes from the pico_swan driver's simulation clock socket
  * (PICO_SWAN_SIM_CLOCK, see simulator/docs/backend-replay.md):
@@ -18,6 +23,10 @@
  *
  * usage: psl-room-app --room <room.json> --out <dir> [--frames N] [--socket <path>]
  *                     [--runtime <libopenxr_monado.so>] [--frame-sleep-us N]
+ *                     [--render [--eye-size WxH] [--shots <dir>] [--shot-every N]]
+ * --eye-size: size of each eye image (default: the runtime's recommended size divided by 8,
+ * 4, 2 or 1, the smallest that is still 320 pixels wide; the compositor scales the layer). --shot-every N: every N-th frame, both eyes, as
+ * <dir>/shot-<frame>-L.ppm and -R.ppm (default dir: <out>/shots).
  * --frame-sleep-us makes every frame take longer on the host (to show that a frame-stepped
  * replay does not depend on how fast the host is).
  * The OpenXR runtime is loaded with dlopen: --runtime / PSL_XR_RUNTIME names a runtime
@@ -46,6 +55,10 @@
 #include <unistd.h>
 
 #define XR_USE_TIMESPEC
+#ifdef PSL_ROOM_APP_VULKAN
+#define XR_USE_GRAPHICS_API_VULKAN
+#include <vulkan/vulkan.h>
+#endif
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 #include <openxr/openxr_loader_negotiation.h>
@@ -54,6 +67,8 @@
 #include "psl_json.h"
 #define PSL_INTERACT_IMPLEMENTATION
 #include "psl_interact.h"
+#define PSL_ROOMRENDER_IMPLEMENTATION
+#include "../render/psl_roomrender.h"
 
 static void die(const char *fmt, ...) __attribute__((format(printf, 1, 2), noreturn));
 static void die(const char *fmt, ...)
@@ -80,6 +95,14 @@ static void die(const char *fmt, ...)
     X(xrApplyHapticFeedback) X(xrResultToString)
 #define X(name) static PFN_##name name##_;
 XR_FUNCS(X)
+#undef X
+/* Only a rendering session needs these. */
+#define XR_GFX_FUNCS(X) \
+    X(xrEnumerateViewConfigurationViews) X(xrEnumerateSwapchainFormats) X(xrCreateSwapchain) \
+    X(xrDestroySwapchain) X(xrEnumerateSwapchainImages) X(xrAcquireSwapchainImage) X(xrWaitSwapchainImage) \
+    X(xrReleaseSwapchainImage) X(xrBeginFrame) X(xrEndFrame)
+#define X(name) static PFN_##name name##_;
+XR_GFX_FUNCS(X)
 #undef X
 static PFN_xrCreateHandTrackerEXT xrCreateHandTrackerEXT_;
 static PFN_xrLocateHandJointsEXT xrLocateHandJointsEXT_;
@@ -222,6 +245,20 @@ static int sc_step(struct simclock *sc, uint64_t *frame, int64_t *sim_t)
 
 /* ---------------- room ---------------- */
 
+/* The scene the application draws: boxes are the furniture, then the objects in the order
+ * of the interaction state (object i is box g_scene_first_object + i). */
+static struct psl_rr_scene g_scene;
+static int g_scene_first_object;
+
+static void json_color(const struct psl_json *item, uint8_t out[3])
+{
+    double c[3];
+    out[0] = out[1] = out[2] = 128;
+    if (!psl_json_numbers(psl_json_get(item, "color"), c, 3))
+        for (int i = 0; i < 3; i++)
+            out[i] = (uint8_t)c[i];
+}
+
 static void load_room(const char *path, struct psl_interaction *it)
 {
     struct psl_json *room = psl_json_load(path);
@@ -258,6 +295,33 @@ static void load_room(const char *path, struct psl_interaction *it)
         for (int i = 0; i < 3; i++)
             b->half[i] = size[i] / 2.0;
         b->q[0] = 0.0; b->q[1] = sin(yaw->number / 2.0); b->q[2] = 0.0; b->q[3] = cos(yaw->number / 2.0);
+        uint8_t color[3];
+        json_color(f, color);
+        psl_rr_add_box(&g_scene, b->center, size, b->q, color, 0);
+    }
+    g_scene_first_object = g_scene.n_boxes;
+    for (int i = 0; i < it->n_objects; i++) {
+        const struct psl_json *o = psl_json_at(objects, (size_t)i);
+        const double size[3] = { it->objects[i].half[0] * 2.0, it->objects[i].half[1] * 2.0,
+                                 it->objects[i].half[2] * 2.0 };
+        uint8_t color[3];
+        json_color(o, color);
+        if (psl_rr_add_box(&g_scene, it->objects[i].pose.p, size, it->objects[i].pose.q, color, 1) < 0)
+            die("too many boxes in the room");
+    }
+    const struct psl_json *planes = psl_json_get(room, "planes");
+    for (const struct psl_json *pl = planes ? planes->child : NULL; pl; pl = pl->next) {
+        const struct psl_json *kind = psl_json_get(pl, "kind");
+        double center[3], normal[3], u[3], extent[2];
+        uint8_t color[3];
+        if (!kind || kind->type != PSL_JSON_STRING || psl_json_numbers(psl_json_get(pl, "center"), center, 3) ||
+            psl_json_numbers(psl_json_get(pl, "normal"), normal, 3) || psl_json_numbers(psl_json_get(pl, "u"), u, 3) ||
+            psl_json_numbers(psl_json_get(pl, "extent"), extent, 2))
+            die("bad plane in %s", path);
+        json_color(pl, color);
+        psl_rr_add_plane(&g_scene, center, normal, u, extent, color,
+                         !strcmp(kind->string, "floor") ? PSL_RR_CHECKER : !strcmp(kind->string, "wall") ? PSL_RR_STRIPES
+                                                                                                    : PSL_RR_FLAT);
     }
     if (it->n_objects == 0)
         die("%s has no objects", path);
@@ -458,14 +522,27 @@ static void poll_events(struct app *a)
     }
 }
 
+#ifdef PSL_ROOM_APP_VULKAN
+#include "psl_xr_vk.h"
+static struct gfx g_gfx;
+#endif
+static int g_render;                    /* --render: a Vulkan session with a real frame loop */
+static int g_should_render;
+
 /* A headless session has no compositor and therefore no frame loop: Monado's xrWaitFrame
  * returns at once without a display time and xrBeginFrame is refused. The "frame" is then
  * just one pass of the loop, and poses are asked for the current time. (In frame-stepped
- * mode the driver ignores the time anyway.) */
+ * mode the driver ignores the time anyway.) A rendering session runs the usual
+ * xrWaitFrame / xrBeginFrame / xrEndFrame loop and uses the predicted display time. */
 static XrTime frame_begin(struct app *a)
 {
     XrFrameState fs = { .type = XR_TYPE_FRAME_STATE };
     CHECK_XR(xrWaitFrame_(a->session, NULL, &fs));
+    if (g_render) {
+        CHECK_XR(xrBeginFrame_(a->session, NULL));
+        g_should_render = fs.shouldRender != 0;
+        return fs.predictedDisplayTime;
+    }
     struct timespec ts;
     XrTime now;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -473,17 +550,36 @@ static XrTime frame_begin(struct app *a)
     return now;
 }
 
-static void frame_end(struct app *a, XrTime t)
+/* layer: the projection layer of this frame, or NULL to submit none. */
+static void frame_end(struct app *a, XrTime t, const XrCompositionLayerProjection *layer)
 {
-    (void)a;
-    (void)t;
+    if (!g_render)
+        return;
+    const XrCompositionLayerBaseHeader *layers[1] = { (const XrCompositionLayerBaseHeader *)layer };
+    XrFrameEndInfo ei = { .type = XR_TYPE_FRAME_END_INFO, .displayTime = t,
+                          .environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
+                          .layerCount = layer ? 1u : 0u, .layers = layers };
+    CHECK_XR(xrEndFrame_(a->session, &ei));
+}
+
+static void write_ppm(const char *dir, unsigned long long frame, int eye, const uint8_t *rgb, uint32_t w, uint32_t h)
+{
+    char path[1100];
+    snprintf(path, sizeof path, "%s/shot-%06llu-%c.ppm", dir, frame, eye ? 'R' : 'L');
+    FILE *f = fopen(path, "wb");
+    if (!f || fprintf(f, "P6\n%u %u\n255\n", w, h) < 0 || fwrite(rgb, 3, (size_t)w * h, f) != (size_t)w * h ||
+        fclose(f) != 0)
+        die("cannot write %s: %s", path, strerror(errno));
 }
 
 int main(int argc, char **argv)
 {
     const char *room_path = NULL, *out_dir = NULL, *socket_path = NULL, *runtime = getenv("PSL_XR_RUNTIME");
     long max_frames = 0;
-    long frame_sleep_us = 0;
+    long frame_sleep_us = 0, shot_every = 0;
+    unsigned eye_w = 0, eye_h = 0;
+    const char *shots_dir = NULL;
+    char shots_default[1040];
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--room") && i + 1 < argc) room_path = argv[++i];
         else if (!strcmp(argv[i], "--out") && i + 1 < argc) out_dir = argv[++i];
@@ -491,11 +587,22 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--runtime") && i + 1 < argc) runtime = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) max_frames = atol(argv[++i]);
         else if (!strcmp(argv[i], "--frame-sleep-us") && i + 1 < argc) frame_sleep_us = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--render")) g_render = 1;
+        else if (!strcmp(argv[i], "--eye-size") && i + 1 < argc && sscanf(argv[i + 1], "%ux%u", &eye_w, &eye_h) == 2) i++;
+        else if (!strcmp(argv[i], "--shots") && i + 1 < argc) shots_dir = argv[++i];
+        else if (!strcmp(argv[i], "--shot-every") && i + 1 < argc) shot_every = atol(argv[++i]);
         else die("usage: psl-room-app --room <room.json> --out <dir> [--frames N] [--socket <path>] "
-                 "[--runtime <lib>] [--frame-sleep-us N]");
+                 "[--runtime <lib>] [--frame-sleep-us N] [--render [--eye-size WxH] [--shots <dir>] "
+                 "[--shot-every N]]");
     }
     if (!room_path || !out_dir)
         die("--room and --out are required");
+#ifndef PSL_ROOM_APP_VULKAN
+    if (g_render)
+        die("this build has no rendering path (build with -DPSL_ROOM_APP_VULKAN and link libvulkan)");
+#endif
+    if (!g_render && (shot_every || shots_dir || eye_w))
+        die("--eye-size, --shots and --shot-every need --render");
 
     static struct psl_interaction it;
     load_room(room_path, &it);
@@ -515,10 +622,12 @@ int main(int argc, char **argv)
     for (uint32_t i = 0; i < n_ext; i++)
         props[i].type = XR_TYPE_EXTENSION_PROPERTIES;
     CHECK_XR(xrEnumerateInstanceExtensionProperties_(NULL, n_ext, &n_ext, props));
-    static const char *const wanted[] = { XR_MND_HEADLESS_EXTENSION_NAME, XR_EXT_HAND_TRACKING_EXTENSION_NAME,
+    static const char *wanted[] = { XR_MND_HEADLESS_EXTENSION_NAME, XR_EXT_HAND_TRACKING_EXTENSION_NAME,
                                           XR_EXT_EYE_GAZE_INTERACTION_EXTENSION_NAME,
                                           XR_BD_CONTROLLER_INTERACTION_EXTENSION_NAME,
                                           XR_KHR_CONVERT_TIMESPEC_TIME_EXTENSION_NAME };
+    if (g_render)
+        wanted[0] = "XR_KHR_vulkan_enable2";
     const char *enabled[5];
     int have[5] = { 0 };
     uint32_t n_enabled = 0;
@@ -531,7 +640,7 @@ int main(int argc, char **argv)
             }
     free(props);
     if (!have[0])
-        die("the runtime has no XR_MND_headless (rendering is not implemented in this application yet)");
+        die("the runtime has no %s", wanted[0]);
     XrInstanceCreateInfo ici = { .type = XR_TYPE_INSTANCE_CREATE_INFO, .enabledExtensionCount = n_enabled,
                                  .enabledExtensionNames = enabled };
     snprintf(ici.applicationInfo.applicationName, sizeof ici.applicationInfo.applicationName, "psl-room-app");
@@ -563,7 +672,50 @@ int main(int argc, char **argv)
     XrSystemId system;
     CHECK_XR(xrGetSystem_(g_inst, &sgi, &system));
     XrSessionCreateInfo sci = { .type = XR_TYPE_SESSION_CREATE_INFO, .systemId = system };
+#ifdef PSL_ROOM_APP_VULKAN
+    XrGraphicsBindingVulkan2KHR binding;
+    if (g_render) {
+#define X(name) resolve(g_inst, #name, &fn, 1); name##_ = (PFN_##name)fn;
+        XR_GFX_FUNCS(X)
+#undef X
+        gfx_init(&g_gfx, g_inst, system, &binding);
+        sci.next = &binding;
+    }
+#endif
     CHECK_XR(xrCreateSession_(g_inst, &sci, &a.session));
+#ifdef PSL_ROOM_APP_VULKAN
+    if (g_render) {
+        XrViewConfigurationView vcv[2] = { { .type = XR_TYPE_VIEW_CONFIGURATION_VIEW },
+                                           { .type = XR_TYPE_VIEW_CONFIGURATION_VIEW } };
+        uint32_t nv = 0;
+        CHECK_XR(xrEnumerateViewConfigurationViews_(g_inst, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 2, &nv,
+                                                    vcv));
+        if (nv != 2)
+            die("expected 2 views, got %u", nv);
+        if (!eye_w) {
+            /* The recommended size divided by 8, 4, 2 or 1: the smallest that is still 320 wide. */
+            uint32_t div = 8;
+            while (div > 1 && vcv[0].recommendedImageRectWidth / div < 320)
+                div /= 2;
+            eye_w = vcv[0].recommendedImageRectWidth / div;
+            eye_h = vcv[0].recommendedImageRectHeight / div;
+        }
+        if (eye_w < 16 || eye_h < 16 || eye_w > vcv[0].maxImageRectWidth || eye_h > vcv[0].maxImageRectHeight)
+            die("eye image size %ux%u is not usable (recommended %ux%u)", eye_w, eye_h,
+                vcv[0].recommendedImageRectWidth, vcv[0].recommendedImageRectHeight);
+        gfx_swapchains(&g_gfx, a.session, eye_w, eye_h);
+        if (shot_every > 0) {
+            if (!shots_dir) {
+                snprintf(shots_default, sizeof shots_default, "%s/shots", out_dir);
+                shots_dir = shots_default;
+            }
+            mkdir(shots_dir, 0777);
+        }
+        printf("psl-room-app: rendering %ux%u per eye (recommended %ux%u), format %lld, Vulkan device \"%s\"\n", eye_w,
+               eye_h, vcv[0].recommendedImageRectWidth, vcv[0].recommendedImageRectHeight, (long long)g_gfx.format,
+               g_gfx.device_name);
+    }
+#endif
     XrReferenceSpaceCreateInfo rci = { .type = XR_TYPE_REFERENCE_SPACE_CREATE_INFO,
                                        .referenceSpaceType = XR_REFERENCE_SPACE_TYPE_STAGE,
                                        .poseInReferenceSpace = { { 0, 0, 0, 1 }, { 0, 0, 0 } } };
@@ -581,7 +733,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < 2000 && g_state != XR_SESSION_STATE_FOCUSED && !g_exit; i++) {
         poll_events(&a);
         if (g_running)
-            frame_end(&a, frame_begin(&a));
+            frame_end(&a, frame_begin(&a), NULL);
         else
             usleep(5000);
     }
@@ -623,8 +775,10 @@ int main(int argc, char **argv)
             sim_t = (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec - sc.epoch_ns;
             if (sim_t < 0)
                 sim_t = 0;
-            if (sim_t > (int64_t)sc.duration_ns)
+            if (sim_t > (int64_t)sc.duration_ns) {
+                frame_end(&a, xt, NULL);
                 break;
+            }
         }
         XrActiveActionSet as = { a.set, XR_NULL_PATH };
         XrActionsSyncInfo syi = { .type = XR_TYPE_ACTIONS_SYNC_INFO, .countActiveActionSets = 1, .activeActionSets = &as };
@@ -662,15 +816,25 @@ int main(int argc, char **argv)
             ipd_raw = sqrt(dx * dx + dy * dy + dz * dz);
             ipd = floor(ipd_raw * 10000.0 + 0.5) / 10000.0;     /* rounded to 0.1 mm for the event */
         }
+        /* The same two views in the room (STAGE): what the picture is drawn from. */
+        XrView stage_views[2] = { { .type = XR_TYPE_VIEW }, { .type = XR_TYPE_VIEW } };
+        XrViewState svs = { .type = XR_TYPE_VIEW_STATE };
+        vli.space = a.stage;
+        CHECK_XR(xrLocateViews_(a.session, &vli, &svs, 2, &n_views, stage_views));
         fprintf(f_views, "{\"t\":%lld,\"frame\":%llu,\"valid\":%s,\"ipd\":%.9g", (long long)sim_t,
                 (unsigned long long)frame, views_ok ? "true" : "false", ipd_raw);
         for (int v = 0; views_ok && v < 2; v++) {
-            struct psl_pose p;
+            struct psl_pose p, sp;
             pose_from_xr(&views[v].pose, &p);
+            pose_from_xr(&stage_views[v].pose, &sp);
             fprintf(f_views, ",\"%s\":{", v ? "right" : "left");
             put_vec(f_views, "p", p.p, 3, 9);
             fputc(',', f_views);
             put_vec(f_views, "q", p.q, 4, 9);
+            fputc(',', f_views);
+            put_vec(f_views, "sp", sp.p, 3, 9);
+            fputc(',', f_views);
+            put_vec(f_views, "sq", sp.q, 4, 9);
             fprintf(f_views, ",\"fov\":[%.9g,%.9g,%.9g,%.9g]}", (double)views[v].fov.angleLeft,
                     (double)views[v].fov.angleRight, (double)views[v].fov.angleUp, (double)views[v].fov.angleDown);
         }
@@ -847,7 +1011,44 @@ int main(int argc, char **argv)
                 CHECK_XR(xrApplyHapticFeedback_(a.session, &hi, (const XrHapticBaseHeader *)&vib));
             }
         }
-        frame_end(&a, xt);
+        const XrCompositionLayerProjection *submit = NULL;
+#ifdef PSL_ROOM_APP_VULKAN
+        XrCompositionLayerProjectionView pv[2];
+        XrCompositionLayerProjection layer = { .type = XR_TYPE_COMPOSITION_LAYER_PROJECTION, .space = a.stage,
+                                               .viewCount = 2, .views = pv };
+        if (g_render && g_should_render) {
+            /* The scene as it is after this frame's interaction: objects where they are now,
+             * the gazed one framed, held ones in the complementary colour. */
+            for (int i = 0; i < it.n_objects; i++) {
+                struct psl_rr_box *b = &g_scene.boxes[g_scene_first_object + i];
+                memcpy(b->center, it.objects[i].pose.p, sizeof b->center);
+                memcpy(b->q, it.objects[i].pose.q, sizeof b->q);
+                b->state = it.objects[i].held_by >= 0 ? PSL_RR_HELD : it.gaze_object == i ? PSL_RR_GAZED : PSL_RR_NORMAL;
+            }
+            for (int v = 0; v < 2; v++) {
+                struct gfx_eye *e = &g_gfx.eye[v];
+                struct psl_pose sp;
+                struct psl_rr_view view = { .w = (int)e->w, .h = (int)e->h,
+                                            .tan_left = tan((double)stage_views[v].fov.angleLeft),
+                                            .tan_right = tan((double)stage_views[v].fov.angleRight),
+                                            .tan_up = tan((double)stage_views[v].fov.angleUp),
+                                            .tan_down = tan((double)stage_views[v].fov.angleDown) };
+                pose_from_xr(&stage_views[v].pose, &sp);
+                memcpy(view.p, sp.p, sizeof view.p);
+                memcpy(view.q, sp.q, sizeof view.q);
+                psl_rr_render(&g_scene, &view, e->rgb);
+                gfx_present_eye(&g_gfx, e);
+                if (shot_every > 0 && (frame % (uint64_t)shot_every) == 0)
+                    write_ppm(shots_dir, (unsigned long long)frame, v, e->rgb, e->w, e->h);
+                pv[v] = (XrCompositionLayerProjectionView){
+                    .type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW, .pose = stage_views[v].pose,
+                    .fov = stage_views[v].fov,
+                    .subImage = { .swapchain = e->swapchain, .imageRect = { { 0, 0 }, { (int32_t)e->w, (int32_t)e->h } } } };
+            }
+            submit = &layer;
+        }
+#endif
+        frame_end(&a, xt, submit);
         frames++;
         last_t = sim_t;
     }
@@ -856,9 +1057,9 @@ int main(int argc, char **argv)
 
     FILE *f_run = open_out(out_dir, "run.json");
     fprintf(f_run, "{\"application\":\"psl-room-app\",\"advance\":\"%s\",\"frame_interval_ns\":%llu,\"frames\":%llu,"
-                   "\"duration_ns\":%lld,\"inputs_sha256\":\"%s\",\"events\":%llu}\n",
+                   "\"duration_ns\":%lld,\"inputs_sha256\":\"%s\",\"events\":%llu,\"rendered\":%s,\"eye_size\":[%u,%u]}\n",
             sc.frame_mode ? "frame" : "realtime", (unsigned long long)sc.interval_ns, (unsigned long long)frames,
-            (long long)last_t, sc.inputs, (unsigned long long)n_events);
+            (long long)last_t, sc.inputs, (unsigned long long)n_events, g_render ? "true" : "false", eye_w, eye_h);
     fclose(f_run);
     /* Host cost is reported apart from simulation time (it never goes into a stream). */
     const double wall = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-9;
@@ -866,7 +1067,15 @@ int main(int argc, char **argv)
            (unsigned long long)frames, (unsigned long long)n_events, wall, wall > 0 ? (double)frames / wall : 0.0,
            sc.frame_mode ? "frame-stepped" : "realtime", sc.inputs);
 
+#ifdef PSL_ROOM_APP_VULKAN
+    if (g_render)
+        gfx_fini(&g_gfx);
+#endif
     xrDestroySession_(a.session);
+#ifdef PSL_ROOM_APP_VULKAN
+    if (g_render)
+        gfx_destroy_device(&g_gfx);
+#endif
     xrDestroyInstance_(g_inst);
     return frames > 0 ? 0 : 1;
 }

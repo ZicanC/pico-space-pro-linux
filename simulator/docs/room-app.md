@@ -7,10 +7,11 @@
 ```
 psl-room-app --room <room.json> --out <运行目录> [--frames N] [--socket <帧时钟套接字>]
              [--runtime <libopenxr_monado.so>] [--frame-sleep-us N]
+             [--render [--eye-size WxH] [--shots <目录>] [--shot-every N]]
 ```
 
 - 运行时用 `dlopen` 加载，没有链接期依赖。`--runtime`（或环境变量 `PSL_XR_RUNTIME`）直接指定运行时的库，应用自己和它协商接口；不指定就用系统的 OpenXR loader（`libopenxr_loader.so.1`）。
-- 需要的扩展：`XR_MND_headless`、`XR_KHR_convert_timespec_time`。有就用的扩展：`XR_EXT_hand_tracking`、`XR_EXT_eye_gaze_interaction`、`XR_BD_controller_interaction`（PICO 4 手柄的交互配置）。
+- 需要的扩展：无头时 `XR_MND_headless`，渲染时 `XR_KHR_vulkan_enable2`；两种都要 `XR_KHR_convert_timespec_time`。有就用的扩展：`XR_EXT_hand_tracking`、`XR_EXT_eye_gaze_interaction`、`XR_BD_controller_interaction`（PICO 4 手柄的交互配置）。
 - `--frame-sleep-us`：每帧在宿主上多睡一会儿，用来说明按帧推进的结果不依赖宿主快慢。
 - 输出：`obs_head.jsonl`、`obs_views.jsonl`、`obs_gaze.jsonl`、`obs_hands.jsonl`、`obs_controllers.jsonl`、`events.jsonl`、`run.json`，字段见 [recording-format.md](recording-format.md)。之后用 `psl-sim seal <运行目录> <录制目录>` 补上清单。
 - 结束时在标准输出打印帧数、事件数和宿主耗时。宿主耗时只打印，不进任何流。
@@ -28,7 +29,33 @@ psl-room-app --room <room.json> --out <运行目录> [--frames N] [--socket <帧
 
 会话聚焦之前的循环不发 `step`，不推进模拟时间。
 
-现在是无头会话：没有画面，也没有 `xrBeginFrame` / `xrEndFrame`（Monado 的无头会话不支持）。带渲染、跟合成器对帧的版本以后再做。
+不带 `--render` 是无头会话：没有画面，也没有 `xrBeginFrame` / `xrEndFrame`（Monado 的无头会话不支持）。带 `--render` 见下一节。两种方式写出的观察流和事件流相同：同一段录制各回放一次，逐条相同（测试里比过）。
+
+## 把房间画出来（`--render`）
+
+要用 `-DPSL_ROOM_APP_VULKAN` 编译并链接 libvulkan；没有这个宏的构建只有无头方式，给 `--render` 会报错退出。
+
+- 会话是 Vulkan 的（`XR_KHR_vulkan_enable2`，实例和设备经运行时创建），走正常的 `xrWaitFrame` / `xrBeginFrame` / `xrEndFrame` 循环，取位姿用运行时给的预计显示时间。
+- 每帧交一个投影层，空间是 STAGE，两只眼各一个交换链。位姿和视场角就是这一帧 `xrLocateViews`（相对 STAGE）给的。
+- 每只眼的图像在 CPU 上用 [`render/psl_roomrender.h`](../render/psl_roomrender.h) 逐像素投射光线画出来，再拷进交换链图像。画法和[相机帧](camera.md)一样（同一个渲染器），多两种状态：
+  - **被注视的物体**：每个面四周有一圈白框，宽度是该面较短边的 15%。
+  - **被抓着的物体**：整个画成补色（每个通道 255 减原值），并且跟着手移动。两种状态同时成立时按“被抓着”画。
+- 画面是这一帧交互处理完之后的样子：先更新抓取和注视，再画。
+- `--eye-size WxH`：每只眼图像的尺寸。默认取运行时推荐尺寸除以 8、4、2 或 1 里“宽度仍不小于 320 的最小一档”（头显是 1776×1920 时就是 444×480），合成器负责缩放。软件渲染下尺寸越大越慢。
+- `--shot-every N`：每 N 帧把交上去的两只眼的图像各存一张 `shot-<帧号六位>-L.ppm` / `-R.ppm`，默认放在 `<运行目录>/shots/`，`--shots` 可以换目录。存的是应用自己画出来、拷进交换链之前的那份像素，不是从合成器输出读回来的。
+- 交换链优先选 sRGB 的 8 位 RGBA / BGRA 格式，写进去的字节就是显示的字节。
+- `obs_views` 里每只眼多了 `sp`、`sq`：这只眼在 STAGE 里的位姿（无头时也有）。`run.json` 多了 `rendered` 和 `eye_size`。
+
+### 检查画出来的图
+
+`psl-sim check-render <录制> <运行>` 对运行存下的每张图：
+
+1. 视点取应用为那一帧记下的 `obs_views`（`sp`、`sq`、`fov`），场景取房间加上录制在那一帧应有的物体位置和注视 / 抓取状态。
+2. 每隔 8 个像素取一个点，和**参考渲染**比。参考渲染是 [`psl_sim/render_ref.py`](../psl_sim/render_ref.py)，按[相机帧文档](camera.md)里写的画法用 Python 另写的一遍，不是 C 渲染器的代码。要求至少 99% 的采样点颜色完全相同。
+3. 每个中心没被挡住的物体：中心投影到的那个像素必须是参考颜色；被抓着的不能是原色；被注视的必须有白框像素，其它物体不能有。
+4. 存下的图里一次被注视或一次被抓着的物体都没出现，判失败（等于没检查到反馈）。
+
+实测（`walk-look-grab`，320×240，每 20 帧存一次）：102 张图、122400 个采样点，100% 相同；看到 149 次普通物体、28 次被注视、28 次被抓着。反向用例：把“杯子被抓着”那一帧的图换成另一帧的，检查失败。
 
 ## 交互规则
 
