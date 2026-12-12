@@ -56,7 +56,7 @@
       "mark": {
         "cell": 8,
         "origin": "bl",
-        "panel_origin": "tl"
+        "panel_origin": "bl"
       },
       "qmp_socket": "/run/psl-emu/qmp.sock",
       "model_path": "/machine/peripheral/vivian",
@@ -166,7 +166,7 @@
     "frame-gate=display：屏没开时模型不收外来帧，所以用例要先经 display_tool 发开屏请求。display_tool 是阶段 B 构建的静态程序，测试时经共享目录拷进客体，不进包。",
     "内核是 stageb-qemu/out/export/emu-hmd（6.12.58-stageb-emu-hmd）。客体包 psl-emu-vivian 里的模块树是 emu 变体的，版本对不上：测试时把 emu-hmd 的模块树经共享目录拷进客体再启动加载单元（selftest.frames.guest_modules），所以这里 guest_units 是空的。",
     "DPU 链路模式（psl displaytest --link dpu）。格式是实验格式：编码照 AP 侧一份格式记录、解码照 Vivian 侧一份，没有原厂帧或真机验证。",
-    "运行时：PICO_SWAN_DFS=1（monado-pico 25.1.0-20 起带这个补丁）+ 会话配置 PROFILE=hmd-dpu（测试时改 /etc/psl/compositor.conf 并重启合成器）。元数据行在链路帧首行，所以帧号标记带放左下角（运行时 PSL_FRAME_MARK_ORIGIN=bl，模型 frame-mark-origin=bl）；模型写在面板输出上的标记带仍在左上角。",
+    "运行时：PICO_SWAN_DFS=1（monado-pico 25.1.0-20 起带这个补丁）+ 会话配置 PROFILE=hmd-dpu（测试时改 /etc/psl/compositor.conf 并重启合成器）。元数据行在链路帧首行，所以帧号标记带放左下角（运行时 PSL_FRAME_MARK_ORIGIN=bl，模型 frame-mark-origin=bl）；模型写在面板输出上的标记带跟同一组配置走，也在左下角（模型 m4repl-2026-12-12T10:31:11Z 起；更早的模型把它固定画在左上角，要配 mark.panel_origin=tl）。",
     "模型：frame-eye-link=dpu、frame-eye-unfold=dfs、frame-eye-dfs-row=top；元数据无效时 frame-eye-dfs-invalid=preset（用开机预设出图并记下问题，这个行为是假设）。",
     "反向用例里损坏的元数据经模型的 hook `frame replay <文件>` 从模型输入处注入（selftest.frames.hooks.replay_frame）：AP 侧没有办法发出损坏的元数据。"
   ]

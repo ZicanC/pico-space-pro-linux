@@ -524,6 +524,39 @@ def _render_display(disp: Dict) -> List[str]:
             out.append("  M2 验收项 → 检查点")
             for a in dfs["m2_acceptance"]:
                 out.append("    %-16s %s → %s" % (a.get("status"), a.get("item"), "、".join(a.get("checkpoints") or []) or "—"))
+    mr = disp.get("mr")
+    if mr:
+        out += ["", "MR 透视（%s；结论等级：%s）" % (mr.get("format"), mr.get("level")),
+                "  实验格式（没有原厂证据）：%s" % "、".join(mr.get("experimental") or [])]
+        fr = mr.get("frame")
+        if fr:
+            out.append("  显示帧 %s：模拟时间 %s ns（%s Hz），相机帧 左 %s / 右 %s，曝光时刻 %s ns，显示位姿取 %s ns 的头部样本"
+                       % (fr.get("display_frame"), fr.get("sim_time_ns"), fr.get("hz"), fr["camera_frame"].get("L"),
+                          fr["camera_frame"].get("R"), fr["camera_exposure_sim_time_ns"].get("L"),
+                          fr["head_pose_sim_time_ns"].get("L")))
+        out.append("  上限（跑之前写定）：%s" % (mr.get("limits") or {}).get("rule"))
+        for side, name in (("left", "左眼"), ("right", "右眼")):
+            for key, title in (("transparent", "全透明"), ("half", "半透明"), ("opaque", "全不透明")):
+                e = ((mr.get("errors") or {}).get(side) or {}).get(key)
+                if e:
+                    out.append("  %s %s 最大偏差 %s，超过上限 %s 个（%s 帧，每帧 %s 个抽样点，上限 %s）"
+                               % (name, C.pad(title, 8), e.get("max_abs"), e.get("bad"), e.get("frames"), e.get("samples"),
+                                  e.get("limit")))
+        if mr.get("throughput"):
+            out.append("  吞吐（%s）" % mr.get("throughput_note"))
+            for t in mr["throughput"]:
+                sp = t.get("seconds_per_frame") or {}
+                out.append("    %s %s：每帧中位数 %s 秒（%s–%s），宿主负载 %s" % (C.pad(t.get("segment") or "", 14), t.get("mode"),
+                                                                    sp.get("median"), sp.get("min"), sp.get("max"),
+                                                                    t.get("host_loadavg_1min")))
+        ss = mr.get("screen_stages") or {}
+        out.append("  屏端处理：Gamma %s；%s" % (ss.get("gamma"), ss.get("others")))
+        if mr.get("m3_acceptance"):
+            out.append("  M3 验收项 → 用例和检查点")
+            for a in mr["m3_acceptance"]:
+                out.append("    %-16s %s → %s（%s）" % (a.get("status"), a.get("item"),
+                                                     "、".join("%s=%s" % kv for kv in sorted((a.get("cases") or {}).items())) or "—",
+                                                     "、".join(a.get("checkpoints") or []) or "—"))
     if disp.get("notes"):
         out += ["", "说明"] + ["  " + x for x in disp["notes"]]
     if disp.get("differences_from_vendor"):

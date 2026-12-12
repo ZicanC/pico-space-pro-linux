@@ -297,6 +297,12 @@ class RegionTest(unittest.TestCase):
         # 帧号标记带：链路左下角 512×8 → 面板 1248×32，只在左眼
         self.assertEqual(D.exclusions(zx, zy, 0, fc), [(0, 3552, 0, 16), (0, 2112, 0, 4), (0, 1248, 3808, 3840)])
         self.assertEqual(D.exclusions(zx, zy, 1, fc), [(0, 3552, 0, 16), (0, 2112, 0, 4)])
+        # 模型把自己的标记带画在面板左下角时（跟 frame-mark-origin 走的模型）：那 512×8 一块两只眼都不比
+        fc3 = {"mark": {"cell": 8, "origin": "bl", "panel_origin": "bl"}, "dfs": {"meta_row": "top", "exclude_top_rows": 16}}
+        self.assertEqual(D.exclusions(zx, zy, 1, fc3), [(0, 3552, 0, 16), (0, 512, 3832, 3840), (0, 2112, 0, 4)])
+        self.assertEqual(D.exclusions(zx, zy, 0, fc3)[1], (0, 512, 3832, 3840))
+        fc4 = {"mark": {"cell": 8, "origin": "bl"}, "dfs": {}}                      # 不写 panel_origin：和输入帧的带同一个位置
+        self.assertIn((0, 512, 3832, 3840), D.exclusions(zx, zy, 1, fc4))
         fc2 = {"mark": {"cell": 8, "origin": "tl"}, "dfs": {"meta_row": "bottom"}}
         self.assertEqual(D.exclusions(zx, zy, 0, fc2), [(0, 3552, 0, 16), (0, 2112, 3836, 3840), (0, 1248, 0, 32)])
 

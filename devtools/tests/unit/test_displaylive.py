@@ -709,6 +709,56 @@ class HookTransportTest(unittest.TestCase):
             self.assertIn("hook frame status", (Path(d) / "log").read_text())
 
 
+class MrTranscriptTest(unittest.TestCase):
+    """MR：transcript 里模型对每帧每眼的记录、时钟和断流事件的解析，以及按先后排出的时间线。"""
+
+    MRFC = dict(FC, link="mr", size=[4 * EW, EH], panel_size=[EW, EH], mr={
+        "stall": 5, "hz": 72, "min_frames": 4,
+        "cam_regex": r" frame cam eye=(?P<eye>[LR]) cam=(?P<cam>\d+) camframe=(?P<camframe>-?\d+) expose=(?P<expose>-?\d+) display=(?P<display>-?\d+)",
+        "mr_regex": r" frame mr eye=(?P<eye>[LR]) cam=(?P<cam>\S+) inject=(?P<inject>\S+) clip=(?P<clip>\d+) alphadis=(?P<alphadis>\d+)",
+        "stalled_regex": r" frame cam why=stalled eye=(?P<eye>[LR]) cam=(?P<cam>\d+) held=(?P<held>-?\d+)",
+        "recovered_regex": r" frame cam recovered eye=(?P<eye>[LR]) cam=(?P<cam>\d+) camframe=(?P<camframe>-?\d+)",
+        "clock_regex": r" frame clock hz=(?P<hz>\d+) interval=(?P<interval>\d+) t=(?P<t>-?\d+)",
+        "svc_reset_regex": r" frame svc-reset n=(?P<n>\d+) hz=(?P<hz>\d+)",
+        "abnormal_regex": r" svc report msg=CAMERA_ABNORMAL"})
+    FC2 = dict(MRFC, rpc_events=FC["rpc_events"] + [{"name": "display_report", "regex": r" svc report msg=(?P<msg>\S+)"}])
+    TEXT = ("5 S x svc op=ON mode=bypass fps=72 res=0\n"
+            "10 S frame in seq=0x0 frame=3 src=pixel\n11 S frame cam eye=L cam=0 camframe=1 expose=0 display=27777778\n"
+            "12 S frame mr eye=L cam=dir inject=off clip=0 alphadis=0\n13 S frame cam eye=R cam=1 camframe=2 expose=0 display=27777778\n"
+            "20 S frame clock hz=90 interval=11111111 t=27777778\n"
+            "30 S frame in seq=0x1 frame=4 src=pixel\n31 X frame cam why=stalled eye=L cam=0 held=1 frames=5\n"
+            "32 S x svc report msg=CAMERA_ABNORMAL\n33 S frame cam recovered eye=R cam=1 camframe=4\n"
+            "40 S frame svc-reset n=1 hz=90\n50 S frame in seq=0x2 frame=5 src=pixel\n")
+
+    def test_events_and_timeline(self):
+        import test_mr
+        from psl import mr as MR
+        rpc, order = L.parse_transcript(self.TEXT, self.FC2)
+        names = [e["name"] for e in rpc]
+        self.assertEqual(names, ["display_on", "mr_cam", "mr_blend", "mr_cam", "mr_clock", "mr_stalled", "mr_abnormal",
+                                 "mr_recovered", "mr_svc_reset"])                 # 相机异常不被通用的“上报”正则抢走
+        self.assertEqual([e.get("table_seq") for e in rpc if e["name"].startswith("mr_")], [0, 0, 0, 0, 1, 1, 1, 1])
+        self.assertEqual(order, {0: 10, 1: 30, 2: 50})
+        rows = [{"kind": "in", "status": "ok", "seq": str(i), "frame_no": str(n), "frame_no_src": "pixel"}
+                for i, n in enumerate((3, 4, 5))]
+        with tempfile.TemporaryDirectory() as d:
+            cam = MR.Camera(test_mr.make_camera(d))
+            tl, events, reports = L.mr_timeline(rows, self.TEXT, self.FC2, cam)
+            iv72, iv90 = MR.INTERVAL_NS[72], MR.INTERVAL_NS[90]
+            # 帧 3 在 2 × 间隔；切到 90 Hz 后的帧 4 只加一个新间隔；复位后的帧 5 在 (5 − 1) × 新间隔
+            self.assertEqual([(tl[q]["frame_no"], tl[q]["t"], tl[q]["hz"]) for q in (0, 1, 2)],
+                             [(3, 2 * iv72, 72), (4, 2 * iv72 + iv90, 90), (5, 4 * iv90, 90)])
+            self.assertEqual(reports[0]["L"]["mr_cam"]["camframe"], "1")
+            self.assertEqual(sorted(reports[1]), ["L", "R"])
+            self.assertEqual(reports[1]["L"]["mr_stalled"]["held"], "1")
+            # 拼成采集结果：判定用的 RPC 里没有 MR 的记录，模式里写明格式和每段的帧数
+            cap = L.assemble(self.FC2, "lr", 3, 5, [], {}, [], rpc, order, "be-mr")
+            self.assertEqual((cap["mode"]["link"], cap["mode"]["format"], cap["mode"]["min_frames"], cap["mode"]["panel_size"]),
+                             ("mr", "实验格式", 4, [EW, EH]))
+            self.assertEqual([e["name"] for e in cap["rpc"]], ["display_on"])
+            self.assertFalse([e for e in cap["source"]["rpc_all"] if e["name"].startswith("mr_")])
+
+
 class DpuSessionTest(unittest.TestCase):
     """Session 里不需要虚拟机的两个动作：造注入帧、参考解码器不在时的说明。"""
 
@@ -775,6 +825,26 @@ class DpuSessionTest(unittest.TestCase):
             with mock.patch.object(C, "docker", side_effect=C.PslError("docker 不在")):
                 self.assertIsNone(s._container_image())
 
+    def test_package_pin_directory(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(C, "WORK", Path(d)):
+            s = self.session(d)
+            (Path(d) / "repo").mkdir()
+            for n in ("monado-pico-25.1.0-12-aarch64.pkg.tar.zst", "psl-compositor-0.1.0-5-aarch64.pkg.tar.zst",
+                      "psl-compositor-tests-0.1.0-7-aarch64.pkg.tar.zst"):
+                (Path(d) / "repo" / n).write_text("new")
+            (Path(d) / "repo" / "monado-pico.current").write_text("monado-pico-25.1.0-12-aarch64.pkg.tar.zst\n")
+            pin = Path(d) / "pin"
+            pin.mkdir()
+            (pin / "monado-pico-25.1.0-11-aarch64.pkg.tar.zst").write_text("pinned")
+            (pin / "psl-compositor-tests-0.1.0-6-aarch64.pkg.tar.zst").write_text("pinned")
+            with mock.patch.dict(L.os.environ, {L.PACKAGE_PIN_ENV: str(pin)}):
+                self.assertEqual(s._package("repo/monado-pico.current").name, "monado-pico-25.1.0-11-aarch64.pkg.tar.zst")
+                # psl-compositor 不会被 psl-compositor-tests 的固定包顶替
+                self.assertEqual(s._package("repo/psl-compositor-0.1.0-5-aarch64.pkg.tar.zst").parent.name, "repo")
+                self.assertEqual(s._package("repo/psl-compositor-tests-*.pkg.tar.zst").parent.name, "pin")
+            with mock.patch.dict(L.os.environ, {L.PACKAGE_PIN_ENV: ""}):
+                self.assertEqual(s._package("repo/monado-pico.current").name, "monado-pico-25.1.0-12-aarch64.pkg.tar.zst")
+
     def test_reference_decoder_absent_is_reported_not_passed(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(C, "WORK", Path(d)):
             s = self.session(d)
@@ -832,7 +902,12 @@ class DpuAdapterTest(unittest.TestCase):
     def test_backends(self):
         self.assertEqual(L.BACKENDS, {("bypass", "window"): "vivian-qemu-frames", ("bypass", "lease"): "vivian-qemu-frames-lease",
                                       ("dpu", "window"): "vivian-qemu-frames-dpu",
-                                      ("dpu", "lease"): "vivian-qemu-frames-dpu-lease"})
+                                      ("dpu", "lease"): "vivian-qemu-frames-dpu-lease",
+                                      ("mr", "window"): "vivian-qemu-frames-mr", ("mr", "lease"): "vivian-qemu-frames-mr-lease"})
+        self.assertEqual(set(L.MR_LIVE) | set(L.MR_REPLAY), {c[0] for c in D.MR_CASES})
+        self.assertEqual({v[0] for v in L.MR_REPLAY.values()},
+                         {"vivian-qemu-frames-mr-inject-alpha", "vivian-qemu-frames-mr-inject-stale",
+                          "vivian-qemu-frames-mr-inject-norecover", "vivian-qemu-frames-mr-gamma"})
         self.assertEqual(L.EmuAdapter("lease", link="dpu").backend, "vivian-qemu-frames-dpu-lease")
         self.assertEqual(L.EmuAdapter("lease").backend, L.PATHS["lease"])            # 不带 link：bypass 的后端不变
         self.assertEqual(L.EmuAdapter("window").backend, L.PATHS["window"])

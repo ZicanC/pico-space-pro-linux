@@ -194,6 +194,8 @@ class PendingTest(unittest.TestCase):
             self.assertEqual(r["status"], "FAIL", name)
             self.assertEqual({s["status"] for s in r["stages"]}, {"NOT_RUN"})
             self.assertIn("没起来", r["detail"])
+        live.capture.side_effect = C.PslError("读不了 %s/x/cam.ppm" % Path.home())       # 家目录不进证据记录
+        self.assertEqual(D.run_case("chain", live)["detail"], "读不了 ~/x/cam.ppm")
 
     def test_exit_codes(self):
         mk = lambda *st: [{"status": s} for s in st]  # noqa: E731
@@ -532,6 +534,205 @@ class DpuJudgeTest(unittest.TestCase):
         self.assertEqual([D.run_case(n, live, link="dpu")["status"] for n in names], ["PASS"] * 8)
         live.capture.side_effect = lambda case, fault: D.synthetic_dpu_capture(None)     # 故障没有真的注入
         self.assertEqual([D.run_case(n, live, link="dpu")["status"] for n in names], ["PASS"] + ["FAIL"] * 7)
+
+
+class MrJudgeTest(unittest.TestCase):
+    """MR 透视（--link mr，实验格式）：多出来的检查点、九个用例、扰动用例的“扰动前 / 扰动 / 恢复后”。"""
+
+    def stage(self, st, sid):
+        return next(s for s in st if s["id"] == sid)
+
+    def test_tables(self):
+        self.assertEqual(D.cases_for("mr"), D.MR_CASES)
+        self.assertEqual([c[0] for c in D.MR_CASES],
+                         ["chain", "camera-stall", "hz-switch", "svc-reset", "compositor-restart", "screen-gamma",
+                          "alpha-inverted", "camera-stale", "no-recover"])
+        self.assertEqual(D.MR_STAGE_IDS, ["ap-frames", "rpc-display-on", "model-frames", "model-continuity", "mr-carrier",
+                                          "panel-left", "panel-right", "panel-fresh", "panel-continuity", "panel-pairing",
+                                          "mr-camera", "mr-transparent", "mr-half", "mr-opaque", "mr-disturbance", "mr-recovery"])
+        self.assertEqual({c[0]: c[3] for c in D.MR_CASES if c[3]},
+                         {"alpha-inverted": "mr-transparent", "camera-stale": "mr-camera", "no-recover": "mr-recovery"})
+        seg = {s["id"]: s["segment"] for s in D.model_stages(link="mr")}
+        self.assertEqual((seg["mr-carrier"], seg["mr-camera"], seg["mr-recovery"]), ("compositor", "image", "image"))
+        # Bypass 和 DPU 的表不跟着变
+        self.assertEqual(len(D.MODEL_STAGE_IDS), 9)
+        self.assertEqual(len(D.DPU_STAGE_IDS), 13)
+
+    def test_every_case_is_judged_as_designed(self):
+        for name, _, fault, expect in D.MR_CASES:
+            cap = D.synthetic_mr_capture(fault)
+            self.assertEqual(D.validate_capture(cap), [], name)
+            st = D.judge(cap)
+            ff = E.first_failure(st)
+            self.assertEqual(ff["id"] if ff else None, expect, name)
+            self.assertEqual(D.verdict(st, expect)[0], "PASS", name)
+            disturbed = bool(cap["mr"]["disturbance"])
+            self.assertEqual([s["id"] for s in st],
+                             [i for i in D.MR_STAGE_IDS if disturbed or i not in D.MR_DISTURBANCE_IDS], name)
+        with self.assertRaises(ValueError):
+            D.synthetic_mr_capture("drop")
+
+    def test_region_and_camera_checkpoints(self):
+        cap = D.synthetic_mr_capture()
+        cap["right"][2]["mr"]["regions"]["half"].update(bad=3, max_abs=9,
+                                                        first_bad={"x": 700, "y": 2700, "got": [1, 2, 3], "want": [4, 5, 6], "limit": 4})
+        st = D.judge(cap)
+        self.assertEqual([s["id"] for s in st if s["status"] == "FAIL"], ["mr-half"])
+        self.assertIn("右眼：3 个抽样点超过上限", self.stage(st, "mr-half")["actual"])
+        cap = D.synthetic_mr_capture()
+        cap["left"][0]["mr"] = None                                           # 没有比较结果的帧不算通过
+        cap["left"][0]["mr_note"] = "这一帧不在时间线里"
+        st = D.judge(cap)
+        self.assertEqual({status(st)["mr-" + r] for r in ("transparent", "half", "opaque")}, {"FAIL"})
+        cap = D.synthetic_mr_capture()
+        cap["model"][1]["mr_model"]["R"]["mr_cam"]["display"] = "1"           # 模型记的显示时刻不对
+        self.assertEqual(E.first_failure(D.judge(cap))["id"], "mr-camera")
+        cap = D.synthetic_mr_capture()
+        cap["model"][1]["mr_model"].pop("L")                                  # 模型没有记这只眼用了哪个相机帧
+        self.assertIn("没有记它用了哪个相机帧", self.stage(D.judge(cap), "mr-camera")["actual"])
+        cap = D.synthetic_mr_capture()
+        cap["model"][0]["mr_carrier"]["opaque"].update(bad=5, first_bad={"eye": "L", "x": 4, "y": 4, "rgb": [0, 0, 0],
+                                                                         "alpha": [0, 0, 0], "want_rgb": [255] * 3, "want_alpha": 255})
+        self.assertEqual(E.first_failure(D.judge(cap))["id"], "mr-carrier")
+        cap = D.synthetic_mr_capture()
+        cap["model"][0]["mr_carrier"]["band_alpha_bad"] = 7                   # 标记带的位置右半不是 255（旧约定）
+        self.assertEqual(E.first_failure(D.judge(cap))["id"], "mr-carrier")
+        cap = D.synthetic_mr_capture()
+        cap["model"][0].update(mr_carrier=None, content=None)                 # 清屏帧不是测试图案
+        self.assertEqual(E.first_failure(D.judge(cap))["id"], "mr-carrier")
+        # 每段稳态的帧数：MR 是 4（写在后端描述里），少一帧就不够
+        cap = D.synthetic_mr_capture(frames=3)
+        self.assertEqual(E.first_failure(D.judge(cap))["id"], "ap-frames")
+        # 重放的帧只在 MR / DPU 模式下不和 AP 对
+        cap = D.synthetic_mr_capture("inject:cam-stale")
+        for side in ("model", "left", "right"):
+            for f in cap[side]:
+                f.update(seq=f["seq"] + 100, reported_seq=f["seq"] + 100)
+        self.assertEqual(status(D.judge(cap))["model-frames"], "PASS")
+        for f in cap["model"]:
+            f.pop("replay")
+        self.assertEqual(status(D.judge(cap))["model-frames"], "FAIL")
+
+    def test_disturbance_checkpoints(self):
+        def judged(fault, mutate):
+            cap = D.synthetic_mr_capture(fault)
+            mutate(cap)
+            return D.judge(cap)
+
+        st = judged("stall", lambda c: c["mr"]["disturbance"].update(abnormal=[]))
+        self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
+        self.assertIn("没有上报相机异常", self.stage(st, "mr-disturbance")["actual"])
+        st = judged("stall", lambda c: c["mr"]["disturbance"].update(stalled=c["mr"]["disturbance"]["stalled"][:1]))
+        self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
+        st = judged("stall", lambda c: c["mr"]["disturbance"]["during"][0]["mr"]["regions"]["transparent"].update(bad=9))
+        self.assertIn("不是保持的那一帧", self.stage(st, "mr-disturbance")["actual"])
+
+        def not_held(c):                                    # 模型没有保持，而是按当前位姿重投影了旧帧：对照的那一份写进说明
+            m = c["mr"]["disturbance"]["during"][0]["mr"]
+            m["regions"]["transparent"].update(bad=2101)
+            m["if_reprojected_bad"] = {"transparent": 0, "half": 0, "opaque": 0}
+        st = judged("stall", not_held)
+        self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
+        self.assertIn("2101 个抽样点不符；按“不保持、按当前位姿重投影旧的相机帧”算则是 0 个不符", self.stage(st, "mr-disturbance")["actual"])
+        st = judged("stall", lambda c: c["mr"]["disturbance"].update(display_before="ok on=1 state=on"))
+        self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
+        st = judged("stall", lambda c: c["mr"]["disturbance"].update(display_after="ok on=0 state=off"))
+        self.assertEqual(E.first_failure(st)["id"], "mr-recovery")
+        self.assertIn("屏不是开的", self.stage(st, "mr-recovery")["actual"])
+        st = judged("stall", lambda c: c["mr"]["post"]["left"][0]["mr"]["regions"]["opaque"].update(bad=1))
+        self.assertIn("mr-opaque 没有通过", self.stage(st, "mr-recovery")["actual"])
+        st = judged("stall", lambda c: c["mr"].update(post=None))
+        self.assertEqual(E.first_failure(st)["id"], "mr-recovery")
+        st = judged("hz", lambda c: c["mr"]["disturbance"].update(events=[{"hz": "72", "interval": "13888889"}]))
+        self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
+
+        def wrong_interval(c):                              # 切换后帧间隔还是 72 Hz 的
+            for i, f in enumerate(c["mr"]["post"]["model"]):
+                f["mr"]["t"] = 10 ** 9 + i * 13888889
+                for e in "LR":
+                    f["mr_model"][e]["mr_cam"]["display"] = str(f["mr"]["t"])
+                    f["mr"]["expect"][e]["expose"] = int(f["mr_model"][e]["mr_cam"]["expose"])
+        st = judged("hz", wrong_interval)
+        self.assertEqual(E.first_failure(st)["id"], "mr-recovery")
+        self.assertIn("帧间隔不是 11111111", self.stage(st, "mr-recovery")["actual"])
+        st = judged("restart", lambda c: [f.update(seq=f["seq"] + 100) for k in ("ap", "model", "left", "right")
+                                          for f in c["mr"]["post"][k]])
+        self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")       # 帧号没有重新开始
+        st = judged("svc-reset", lambda c: c["mr"]["disturbance"].update(events=[]))
+        self.assertEqual(E.first_failure(st)["id"], "mr-disturbance")
+
+
+class MrCommandTest(CommandTest):
+    class Fake:
+        def __init__(self, path, **kw):
+            self.kw, self.path = kw, path
+            self.extra = {"path": path, "link": kw.get("link"), "backend": "vivian-qemu-frames-mr", "guest_packages": {},
+                          "kept": ["chain-f000019-in.ppm.gz"], "timing": {"main_seconds": 1},
+                          "mr_camera": {"t0_ns": 1388888900, "dropped_cam_frames": [57, 58]},
+                          "throughput": [{"segment": "chain", "frames": [18, 21], "mode": "mr 7104x3840，window 路径",
+                                          "seconds_per_frame": {"median": 20.2, "min": 20.0, "max": 23.9, "intervals": 4},
+                                          "host_loadavg_1min": 21.7}]}
+
+        def prereqs(self):
+            return []
+
+        def prepare(self, cases):
+            self.cases = list(cases)
+
+        def capture(self, case, fault):
+            cap = D.synthetic_mr_capture(fault)
+            cap["mode"]["path"] = self.path
+            cap["source"] = {"window": [18, 21], "kept_frame": 19, "hook": fault, "rpc_all": cap["rpc"]}
+            return cap
+
+    def test_list_sample_and_record(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            D.cmd_displaytest(SimpleNamespace(list=True, link="mr"))
+        self.assertEqual([ln.split()[0] for ln in out.getvalue().splitlines()], [c[0] for c in D.MR_CASES])
+        out = io.StringIO()
+        with redirect_stdout(out):
+            D.cmd_sample(SimpleNamespace(fault="inject:no-recover", link="mr"))
+        self.assertEqual(E.first_failure(D.judge(json.loads(out.getvalue())))["id"], "mr-recovery")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(D, "LIVE", self.Fake):
+            rc, out, rec = self.run_cmd(d, link="mr", path="lease")
+            self.assertEqual(rc, 0)
+            self.assertEqual(E.validate(rec), [])
+            self.assertEqual((rec["result"], rec["conclusion"]["level"], rec["mode"]["link"], rec["mode"]["size"]),
+                             ("PASS", "synthetic", "mr", [7104, 3840]))
+            self.assertEqual(rec["repro"], ["tools/workspace.py psl displaytest --link mr --path lease"])
+            self.assertTrue(any("实验格式" in a for a in rec["conclusion"]["assumptions"]))
+            disp = rec["display"]
+            self.assertEqual((disp["link"], disp["hypotheses"], disp["differences_from_vendor"]), ("mr", [], D.DIFFERENCES_MR))
+            self.assertNotIn("dfs", disp)
+            self.assertEqual([c["first_failure"] for c in disp["cases"]],
+                             [None] * 6 + ["mr-transparent", "mr-camera", "mr-recovery"])
+            mr = disp["mr"]
+            self.assertEqual((mr["format"], mr["level"], len(mr["experimental"])), ("实验格式", "合成测试", 8))
+            self.assertEqual(mr["frame"], dict(mr["frame"], display_frame=19, sim_time_ns=18 * 13888889, hz=72,
+                                               camera_frame={"L": 39, "R": 40}))
+            self.assertEqual((mr["limits"]["q_lsb"], mr["limits"]["half_limit"], mr["limits"]["fixed_before_run"]), (2, 4, True))
+            self.assertEqual(mr["errors"]["left"]["transparent"], dict(mr["errors"]["left"]["transparent"], frames=4, bad=0, limit=2))
+            self.assertEqual(mr["throughput"][0]["seconds_per_frame"]["median"], 20.2)
+            self.assertEqual(mr["screen_stages"]["gamma"], "PASS")
+            acc = mr["m3_acceptance"]
+            self.assertEqual([a["status"] for a in acc], ["PASS"] * 5 + ["SEE_OTHER_RECORD"])
+            self.assertEqual(acc[3]["cases"], {"compositor-restart": "PASS", "svc-reset": "PASS"})
+            self.assertIn("lease", acc[0]["item"])
+            text = E.render(rec)
+            for want in ("MR 透视（实验格式；结论等级：合成测试）", "显示帧 19：模拟时间 250000002 ns", "相机帧 左 39 / 右 40",
+                         "M3 验收项 → 用例和检查点", "每帧中位数 20.2 秒", "屏端处理：Gamma PASS"):
+                self.assertIn(want, text)
+            self.assertIn("M3 验收项", out)
+            self.assertIn("每帧中位数 20.2 秒", out)
+            rc, out, rec = self.run_cmd(d, link="mr", case=["chain", "hz-switch"])
+            acc = rec["display"]["mr"]["m3_acceptance"]
+            self.assertEqual([a["status"] for a in acc[:5]], ["PASS", "NOT_RUN", "PASS", "NOT_RUN", "NOT_RUN"])
+            with mock.patch.object(self.Fake, "capture", lambda self, case, fault: D.synthetic_mr_capture(None)):
+                rc, out, rec = self.run_cmd(d, link="mr", case=["chain", "alpha-inverted", "svc-reset", "compositor-restart"])
+            self.assertEqual(rc, 1)                                       # 故障没有真的注入：反向用例失败
+            self.assertEqual([a["status"] for a in rec["display"]["mr"]["m3_acceptance"][:5]],
+                             ["PASS", "NOT_RUN", "NOT_RUN", "PASS", "FAIL"])
 
 
 class DpuCommandTest(CommandTest):

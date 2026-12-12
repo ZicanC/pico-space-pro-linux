@@ -1,0 +1,160 @@
+{
+  "name": "vivian-qemu-frames-mr-inject-alpha",
+  "available": true,
+  "local_only": true,
+  "description": "（只在本地）MR 透视的模型变体，故障注入：Alpha 反相。不接合成器：重放正向运行采到的链路帧。psl displaytest --link mr 用。",
+  "guest_marker": "vivian-qemu",
+  "qemu_image": "psl-emu-vivian-qemu:1",
+  "qemu_binary": "/opt/vivian-qemu/bin/qemu-system-aarch64",
+  "qemu_machine": null,
+  "qemu_accel": null,
+  "qemu_args": [
+    "-device",
+    "vivian-ep,id=vivian,pose-producer=on,slam-rate-hz=100,sensor-run=timer,pose-confidence=1,pose-basis=app,transcript={state}/vivian.transcript,frame-tap=console,frame-mode=bypass,frame-dir={state}/frames,frame-mark=require,frame-mark-cell=8,frame-mark-origin=tl,frame-eyes=on,frame-eye-split=lr,frame-eye-tag=corner,display=on,frame-gate=off,display-size-bypass=7104x3840,frame-alpha=split,frame-mr-camera=dir:{state}/mr-camera,frame-mr-reproject=homography,frame-mr-stall=6,frame-mr-inject=alpha-invert",
+    "-device",
+    "virtio-gpu-pci,xres=1280,yres=720,max_hostmem=2147483648",
+    "-device",
+    "virtio-keyboard-pci",
+    "-qmp",
+    "unix:/run/psl-emu/qmp.sock,server=on,wait=off"
+  ],
+  "kernel": "stageb-qemu/out/export/emu/Image",
+  "kernel_modules": "stageb-qemu/out/export/emu/lib/modules/6.12.58-stageb-emu",
+  "vendor_modules": [],
+  "initrd_extra": [],
+  "cmdline_extra": [
+    "cma=64M"
+  ],
+  "guest_packages": [],
+  "guest_units": [],
+  "guest_user_units": [],
+  "monado_env": {
+    "PICO_SWAN_SOURCE": "device",
+    "XRT_NO_STDIN": "1"
+  },
+  "selftest": {
+    "frames": {
+      "path": "replay",
+      "link": "mr",
+      "size": [
+        7104,
+        3840
+      ],
+      "eye_size": [
+        1776,
+        3840
+      ],
+      "refresh_hz_nominal": 72,
+      "mark": {
+        "cell": 8,
+        "origin": "tl"
+      },
+      "qmp_socket": "/run/psl-emu/qmp.sock",
+      "model_path": "/machine/peripheral/vivian",
+      "frame_dir": "frames",
+      "transcript": "vivian.transcript",
+      "notap_backend": null,
+      "client": [
+        "psl-xr-bars",
+        "--pattern",
+        "mr"
+      ],
+      "test_package": "compositor/out/repo/psl-compositor-tests.current",
+      "runtime_package_glob": "compositor/out/repo/monado-pico.current",
+      "runtime_unit": "monado.service",
+      "runtime_env": {
+        "PSL_FRAME_MARK": "1",
+        "PSL_FRAME_MARK_CELL": "8",
+        "PSL_FRAME_MARK_ORIGIN": "tl"
+      },
+      "runtime_mark_on_regex": "PSL frame mark: on, cell (?P<cell>\\d+), origin (?P<origin>\\w+)",
+      "runtime_mark_regex": "PSL frame mark: frame (?P<frame>\\d+) bytes (?P<bytes>[0-9a-f]{16}) target (?P<w>\\d+)x(?P<h>\\d+)",
+      "display_tool": "stageb-qemu/out/b12/bin/psl-vst-ap",
+      "display_on": [
+        "on",
+        "72",
+        "--bypass"
+      ],
+      "display_query": [
+        "query"
+      ],
+      "rpc_events": [
+        {
+          "name": "display_on",
+          "regex": " vst op=0x5003 arg0=(?P<arg0>\\S+) arg1=(?P<arg1>\\S+) mode=(?P<mode>\\S+) fps=(?P<fps>\\d+) vendor=(?P<vendor>\\d+) res=(?P<res>-?\\d+) state=(?P<state>\\S+)"
+        },
+        {
+          "name": "display_off",
+          "regex": " vst op=0x5002 .*res=(?P<res>-?\\d+) state=(?P<state>\\S+)"
+        },
+        {
+          "name": "display_state",
+          "regex": " vst state from=(?P<from>\\S+) to=(?P<to>\\S+) why=(?P<why>\\S+)"
+        },
+        {
+          "name": "display_report",
+          "regex": " vst report svc=(?P<svc>\\S+) msg=(?P<msg>\\S+) status=(?P<status>-?\\d+)"
+        },
+        {
+          "name": "frame_check",
+          "regex": " vst frame-check mode=(?P<mode>\\S+) fps=(?P<fps>\\d+) want=(?P<want>\\S+) got=(?P<got>\\S+) match=(?P<match>\\S+)"
+        }
+      ],
+      "frame_in_regex": " frame in seq=0x(?P<seq>[0-9a-f]+) frame=(?P<frame>\\d+) ",
+      "hooks": {
+        "status": "frame status",
+        "eyes_status": "eyes status",
+        "fault_none": "eyes fault none",
+        "replay_frame": "frame replay {path}",
+        "mr_status": "eyes mr",
+        "clock": "eyes clock",
+        "screen": "eyes screen",
+        "hz90": "eyes hz 90",
+        "hz72": "eyes hz 72",
+        "svc_reset": "eyes svc-reset",
+        "vst_status": "vst status",
+        "vst_recover": "vst recover"
+      },
+      "transcript_keep_regex": " (vst|frame|hook) (?!frame-gate)",
+      "panel_size": [
+        1776,
+        3840
+      ],
+      "pattern": "mr",
+      "memory": 2048,
+      "mr": {
+        "format": "实验格式",
+        "pattern": "mr",
+        "camera_src": "simulator/out/camera",
+        "camera_dir": "mr-camera",
+        "camera_t0_ns": 1388888900,
+        "camera_drop_ns": [
+          166666668
+        ],
+        "camera_span_ns": 6000000000,
+        "stall": 6,
+        "hz": 72,
+        "min_frames": 4,
+        "cam_regex": " frame cam eye=(?P<eye>[LR]) cam=(?P<cam>\\d+) camframe=(?P<camframe>-?\\d+) expose=(?P<expose>-?\\d+) display=(?P<display>-?\\d+) reproj=(?P<reproj>\\w+) oob=(?P<oob>\\d+)",
+        "mr_regex": " frame mr eye=(?P<eye>[LR]) cam=(?P<cam>\\S+) inject=(?P<inject>\\S+) clip=(?P<clip>\\d+) alphadis=(?P<alphadis>\\d+)",
+        "stalled_regex": " frame cam why=stalled eye=(?P<eye>[LR]) cam=(?P<cam>\\d+) held=(?P<held>-?\\d+) frames=(?P<frames>\\d+) display=(?P<display>-?\\d+)",
+        "recovered_regex": " frame cam recovered eye=(?P<eye>[LR]) cam=(?P<cam>\\d+) camframe=(?P<camframe>-?\\d+) stalled_frames=(?P<stalled_frames>\\d+) display=(?P<display>-?\\d+)",
+        "clock_regex": " frame clock hz=(?P<hz>\\d+) interval=(?P<interval>\\d+) t=(?P<t>-?\\d+)",
+        "svc_reset_regex": " frame svc-reset n=(?P<n>\\d+) hz=(?P<hz>\\d+)",
+        "abnormal_regex": " vst report svc=(?P<svc>\\S+) msg=VST_CAMERA_ABNORMAL",
+        "gate_regex": " vst frame-gate n=(?P<n>\\d+)",
+        "exclude_top_rows": 16,
+        "replay": "inject-alpha"
+      },
+      "tap": true
+    }
+  },
+  "notes": [
+    "psl displaytest --link mr 专用（里程碑 M3，计划里的 B18g）；字段 selftest.frames 的说明见 DESIGN.md §7.2–§7.4。",
+    "MR 透视全部是实验格式：Alpha 载体（双倍宽链路帧，右半是 Alpha 图）、混合公式、相机目录和标定、平面单应重投影、屏端处理、断流判定，都是本项目自己的约定，没有原厂证据。",
+    "Bypass 7104×3840。内核用 emu-hmd 变体（带 7104×3840 这个模式；窗口路径只给 virtio_gpu.psl_hmd=1，租约路径再加 psl_non_desktop=1）。显卡 max_hostmem=2G、客体内存 6144 MiB（一个 7104×3840 的缓冲 109 MB）。",
+    "运行时包、合成器包、测试画面包都取自 compositor/out/repo/*.current（合成器会话构建的：带 mr-alpha.patch 的 monado-pico、带 hmd-bypass-mr 配置的 psl-compositor）。",
+    "相机目录由开发工具从 simulator/out/camera 派生（时间整体前移到头部开始运动之后、去掉一次曝光来造断流），启动前放进实例目录的 mr-camera/。frame-mr-stall=6：样例每 4 个显示帧曝光一次（默认的 3 会一直判成断流）；切到 90 Hz 以后曝光周期正好是 5 个显示帧差 1 纳秒，显示时刻会落在曝光前 1 纳秒，门限 5 会误判，所以用 6。",
+    "带 replay 的变体（-inject-*、-gamma）不接合成器：模型换成带故障注入或屏端处理表的一次启动，喂给它的是正向运行里采到的链路帧（hook frame replay），所以 frame-gate=off。"
+  ]
+}

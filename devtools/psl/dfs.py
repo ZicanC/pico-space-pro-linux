@@ -338,6 +338,11 @@ def exclusions(zx, zy, eye: int, fc: Dict) -> List[Tuple[int, int, int, int]]:
     dfs = fc.get("dfs") or {}
     mark = fc.get("mark") or {}
     out = [(0, pw, 0, int(dfs.get("exclude_top_rows", 16)))]
+    # 模型画在面板输出上的帧号标记带：位置跟配置走（mark.panel_origin，不给就和输入帧的 mark.origin 相同）。在左上角时
+    # 已经含在顶部那几行里；在左下角时单独去掉（两只眼都有）
+    if mark.get("panel_origin", mark.get("origin", "tl")) == "bl":
+        pc = int(mark.get("cell", 8))
+        out.append((0, min(64 * pc, pw), ph - pc, ph))
     row = 0 if dfs.get("meta_row", "top") == "top" else link_h - 1
     out.append((0, panel_point(zx, CARRIER_PX), panel_point(zy, row), panel_point(zy, row + 1) if row + 1 < link_h else ph))
     if eye == 0:
