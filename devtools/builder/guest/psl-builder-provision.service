@@ -1,0 +1,16 @@
+# Builder VM first boot (psl builder init): install the toolchain, then power off. Removes itself.
+[Unit]
+Description=PSL Builder VM provisioning
+Wants=network-online.target
+After=network-online.target systemd-modules-load.service local-fs.target
+ConditionPathExists=!/etc/psl-builder-provisioned
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/psl-builder/provision.sh
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=3h
+
+[Install]
+WantedBy=multi-user.target

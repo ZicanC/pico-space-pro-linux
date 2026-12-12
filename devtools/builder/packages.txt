@@ -1,0 +1,15 @@
+# Builder VM：在基础镜像（base.json）之上安装的包。psl builder init 按 packages.lock 离线安装；
+# 改了这里要运行 psl builder lock（联网解析一次，重写 packages.lock）。
+# 工具链：GCC、LLVM/clang/lld；打包：pacman、makepkg（base-devel）；镜像：ext4（e2fsprogs）、EROFS（erofs-utils）。
+# python：baserepo 的构建脚本（container_prepare）要用；ccache：缓存盘上的编译缓存；git：makepkg 的 VCS 源。
+base-devel
+gcc
+llvm
+clang
+lld
+e2fsprogs
+erofs-utils
+python
+ccache
+git
+zstd

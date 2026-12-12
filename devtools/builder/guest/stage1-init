@@ -1,0 +1,49 @@
+#!/usr/bin/bash
+# Builder VM, first boot, stage 1: /init of the bootstrap initramfs (psl builder init).
+#
+# The initramfs is written by the host (devtools/psl/builder.py, bootstrap_cpio) straight from the
+# pinned Arch Linux ARM tarball: its programs and libraries, with owners and modes taken from the
+# tar headers, so no root and no case-sensitive filesystem are needed on the Mac. This script
+# unpacks the tarball itself, unchanged, onto the real root disk with bsdtar (device nodes, owners,
+# ACLs and xattrs such as the file capabilities of newuidmap/newgidmap survive), drops in the
+# provisioning service and switches to systemd on that disk. Stage 2 is provision.sh.
+#
+# Disks (labels set by the host with mke2fs): pslbroot = the empty root disk, pslbseed = seed disk
+# with the tarball and the files under psl/.
+set -u
+export PATH=/usr/bin LANG=C LC_ALL=C
+say() { echo "PSL-BUILDER $*" > /dev/console; }
+fail() { say "stage1 failed: $*"; sleep 2; echo o > /proc/sysrq-trigger; sleep 30; }
+
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+echo 1 > /proc/sys/kernel/sysrq
+T0=$(cut -d' ' -f1 /proc/uptime)
+say "stage1 start kernel=$(uname -r) uptime=${T0}s"
+
+mkdir -p /seed /new
+seed=$(blkid -L pslbseed) || fail "no seed disk"
+root=$(blkid -L pslbroot) || fail "no root disk"
+mount -o ro "$seed" /seed || fail "mount seed $seed"
+mount -o rw "$root" /new || fail "mount root $root"
+[ -z "$(ls -A /new | grep -v '^lost+found$')" ] || fail "root disk is not empty"
+
+say "unpack $(stat -c %s /seed/alarm.tar.gz) bytes onto $root"
+bsdtar -xpf /seed/alarm.tar.gz -C /new --numeric-owner || fail "bsdtar"
+say "unpacked at $(cut -d' ' -f1 /proc/uptime)s: $(du -sm /new | cut -f1) MiB"
+
+# Provisioning files: scripts, unit, configuration and the host's SSH public key
+install -d -m 0755 /new/usr/local/lib/psl-builder
+cp -a /seed/psl/. /new/usr/local/lib/psl-builder/ || fail "copy psl/"
+chown -R 0:0 /new/usr/local/lib/psl-builder
+install -m 0644 /seed/psl/psl-builder-provision.service /new/etc/systemd/system/psl-builder-provision.service
+ln -sf /etc/systemd/system/psl-builder-provision.service \
+  /new/etc/systemd/system/multi-user.target.wants/psl-builder-provision.service
+# 9p for the shares, loaded early (the mounts in fstab come after systemd-modules-load)
+printf '9pnet_virtio\n9p\n' > /new/etc/modules-load.d/psl-builder-9p.conf
+sync
+umount /seed
+say "stage1 done at $(cut -d' ' -f1 /proc/uptime)s, switching to systemd on $root"
+# switch_root moves /dev, /proc and /sys onto the new root and frees the initramfs
+exec switch_root /new /usr/lib/systemd/systemd
