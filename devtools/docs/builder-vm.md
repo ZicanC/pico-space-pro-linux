@@ -23,6 +23,7 @@ python3 tools/workspace.py psl builder init
 | `psl builder shell [命令…]` | SSH 进虚拟机（用户 `psl`，免密 sudo）；带命令时执行后返回 |
 | `psl builder rebuild [--refetch]` | 删掉根盘、缓存盘、内核和 SSH 密钥，从固定输入重新初始化；`--refetch` 连下载的基础镜像和包文件也删掉重下 |
 | `psl builder lock` | 联网解析 `packages.txt`，重写 `packages.lock`（会删掉并重建虚拟机） |
+| `psl builder job [--start] [--collect 目录] <脚本> [参数…]` | 在虚拟机里运行 WORK 里的一个脚本（M5.8 迁移构建的共同一步）：当前目录 `/psl/src`（WORK，只读），环境变量 `PSL_SRC`、`PSL_OUT=/psl/out/jobs/<名字>`（开始时为空）、`PSL_IN_BUILDER=1`；`--collect` 成功后把 `PSL_OUT` 的内容拷回 WORK 下的目录；`--start` 没运行时先启动、完了关机。选项写在脚本前面 |
 | `psl builder build <配方目录> [--ccache]` | 在虚拟机里按基础仓库的流程构建一个配方（例如 `local/pkgs/psl-copro-sim`），导出到 `export/` |
 | `psl builder verify <包或清单>` | 核对导出的包：sha256、大小、`.PKGINFO` 里的名字和版本与清单一致 |
 | `psl builder handoff <包或清单>` | 启动设备虚拟机（桌面测试镜像，`snapshot=on`），校验后 `pacman -U`，检查版本和每个文件 |

@@ -1310,6 +1310,54 @@ def cmd_shell(args) -> int:
     return 0
 
 
+def cmd_job(args) -> int:
+    """Run a script from WORK inside the VM (M5.8): the common step of every migrated build.
+
+    The script runs as user psl (passwordless sudo) with cwd /psl/src (WORK, read-only) and
+      PSL_SRC=/psl/src  PSL_OUT=/psl/out/jobs/<name>  PSL_IN_BUILDER=1  PSL_JOB=<name>
+    PSL_OUT starts empty. With --collect <WORK-relative dir> its contents are copied there on the
+    host afterwards (the VM cannot write WORK). Exit status: the script's."""
+    p = _paths()
+    rel = args.script
+    src = C.WORK / rel
+    if not src.is_file():
+        C.die("没有 %s（路径相对 WORK）" % rel)
+    name = args.name or re.sub(r"[^A-Za-z0-9_.-]", "-", Path(rel).stem)
+    started = False
+    if running_pid(p) is None:
+        if not args.start:
+            C.die("Builder VM 没有运行：psl builder start（或加 --start，用完关机）")
+        start(p, args.cpus, args.mem)
+        started = True
+    host_out = p.out / "jobs" / name
+    try:
+        shutil.rmtree(host_out, ignore_errors=True)
+        host_out.mkdir(parents=True)
+        env = "PSL_SRC=/psl/src PSL_OUT=/psl/out/jobs/%s PSL_IN_BUILDER=1 PSL_JOB=%s" % (name, name)
+        cmd = "cd /psl/src && env %s bash %s %s" % (env, shlex.quote(rel), " ".join(shlex.quote(a) for a in args.args))
+        t0 = time.time()
+        rc = ssh(p, cmd, check=False).returncode
+        C.info("作业 %s：退出码 %d，%.1fs" % (name, rc, time.time() - t0))
+        if rc == 0 and args.collect:
+            dst = C.WORK / args.collect
+            dst.mkdir(parents=True, exist_ok=True)
+            for item in host_out.iterdir():
+                target = dst / item.name
+                if target.is_dir() and not target.is_symlink():
+                    shutil.rmtree(target)
+                elif target.exists() or target.is_symlink():
+                    target.unlink()
+                if item.is_dir() and not item.is_symlink():
+                    shutil.copytree(item, target, symlinks=True)
+                else:
+                    shutil.copy2(item, target, follow_symlinks=False)
+            C.info("结果取回到 %s" % C.rel(dst))
+        return rc
+    finally:
+        if started:
+            stop(p)
+
+
 def cmd_build(args) -> int:
     p = _paths()
     with Flock(p.base / ".lock"):
@@ -1367,7 +1415,7 @@ def cmd_compare(args) -> int:
 
 def register(sub) -> None:
     p = sub.add_parser("builder", help="Builder VM（M5.7）：Mac 上原生 QEMU 运行的 Arch Linux ARM 构建虚拟机，不用 Docker",
-                       description="Builder VM：init / start / stop / status / rebuild / shell / lock / build / verify / handoff / "
+                       description="Builder VM：init / start / stop / status / rebuild / shell / job / lock / build / verify / handoff / "
                                    "compare。说明见 devtools/docs/builder-vm.md。")
     s = p.add_subparsers(dest="builder_cmd", metavar="<子命令>")
 
@@ -1399,6 +1447,15 @@ def register(sub) -> None:
     x = s.add_parser("shell", help="SSH 进虚拟机；带命令时执行后返回")
     x.add_argument("cmd", nargs=argparse.REMAINDER, metavar="命令")
     x.set_defaults(func=cmd_shell)
+    x = s.add_parser("job", help="在虚拟机里运行 WORK 里的一个脚本（M5.8）；选项写在脚本前面，脚本后面的都传给脚本")
+    x.add_argument("script", help="脚本，路径相对 WORK（虚拟机里 /psl/src，只读）")
+    x.add_argument("args", nargs=argparse.REMAINDER, metavar="参数")
+    x.add_argument("--name", help="作业名（默认脚本名）：结果目录 /psl/out/jobs/<名字>")
+    x.add_argument("--collect", metavar="目录", help="成功后把 PSL_OUT 的内容拷到 WORK 下的这个目录")
+    x.add_argument("--start", action="store_true", help="虚拟机没运行时先启动，作业完了关机")
+    x.add_argument("--cpus", type=int, default=None)
+    x.add_argument("--mem", type=int, default=None)
+    x.set_defaults(func=cmd_job)
     x = s.add_parser("build", help="在虚拟机里构建一个基础仓库的配方，导出到 export/")
     x.add_argument("recipe", help="配方目录（相对 devtools），例如 local/pkgs/psl-copro-sim")
     x.add_argument("--ccache", action="store_true", help="打开 ccache（缓存盘上的 /var/cache/psl/ccache）")

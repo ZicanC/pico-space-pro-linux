@@ -34,7 +34,7 @@ tools/workspace.py psl simulator start --mode full --link bypass
   - `stageA/out/initramfs/psl-initramfs.cpio.lz4`
   - 快速模式：合成器测试内核 `compositor/out/kernel/Image`
   - 完整模式：阶段 B 的内核和模块树 `stageb-qemu/out/export/emu[-hmd]/`、开屏工具 `stageb-qemu/out/b12/bin/psl-vst-ap`；MR 还要模拟器渲染的相机目录 `simulator/out/camera`
-- 客体程序（copro-sim、垫片、输入桥）源码改了之后在 Docker 的 `monado-pico-build` 镜像里编译（源码没变就用缓存）。去掉这一步在 M5.8。
+- 客体程序（copro-sim、垫片、输入桥）源码改了之后在 Builder VM 里编译（[`build-guest.sh`](build-guest.sh)，经 `psl builder job`，约 9 秒含虚拟机启动和关机；源码没变就用缓存）。要先 `psl builder init` 过一次。设 `PSL_GUEST_BUILD=docker` 时用原来的 `monado-pico-build` 容器。
 
 ### 窗口里的操作
 

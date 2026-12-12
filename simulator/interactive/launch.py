@@ -94,7 +94,21 @@ def prepare(work, out):
     if stamp.is_file() and stamp.read_text().strip() == want and all((bindir / n).is_file()
                                                                       for n in ("copro-sim", "shim.so", "psl-simdrive")):
         return bindir
-    log("编译客体程序（%s 容器）" % BUILD_IMAGE)
+    if os.environ.get("PSL_GUEST_BUILD", "builder") != "docker":
+        # M5.8: the Builder VM (Arch Linux ARM, like the desktop image), no Docker
+        log("编译客体程序（Builder VM：psl builder job simulator/interactive/build-guest.sh）")
+        shutil.rmtree(bindir, ignore_errors=True)
+        rel = bindir.relative_to(work)
+        psl = [sys.executable, str(work / "devtools" / "bin" / "psl")]
+        if not Path(psl[1]).is_file():
+            psl = [sys.executable, "-m", "psl"]
+        r = subprocess.run(psl + ["builder", "job", "--start", "--collect", str(rel), "simulator/interactive/build-guest.sh"],
+                           cwd=str(work / "devtools"), env=dict(os.environ, PSL_WORK=str(work)))
+        if r.returncode or not all((bindir / n).is_file() for n in ("copro-sim", "shim.so", "psl-simdrive")):
+            die("Builder VM 里编译客体程序失败（没有初始化时先 psl builder init；要用 Docker 设 PSL_GUEST_BUILD=docker）")
+        stamp.write_text(want + "\n")
+        return bindir
+    log("编译客体程序（%s 容器，PSL_GUEST_BUILD=docker）" % BUILD_IMAGE)
     if subprocess.run(["docker", "image", "inspect", BUILD_IMAGE], capture_output=True).returncode:
         die("没有 %s 镜像（monado/pico-swan 的构建镜像，见 monado/pico-swan/README.md）" % BUILD_IMAGE)
     shutil.rmtree(bindir, ignore_errors=True)
