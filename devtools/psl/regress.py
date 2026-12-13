@@ -38,9 +38,11 @@ def _exists(*rel: str) -> Optional[str]:
 
 # 步骤：名字、说明、命令（相对 WORK 运行）、前提检查（返回 None 表示满足，否则是跳过的原因）、超时（秒）。
 BUILD_STEPS: List[Dict] = [
+    # status 不管有没有初始化都退出 0：按 JSON 的 initialized 判断，没有就 init（干净检出里就是从固定输入初始化）
     {"name": "builder", "title": "Builder VM 就绪（没有就初始化）",
-     "cmd": ["bash", "-c", "%s builder status --json >/dev/null 2>&1 && %s builder status | head -n 20 || %s builder init"
-             % ((" ".join(PSL),) * 3)], "timeout": 1800},
+     "cmd": ["bash", "-c", "if %s builder status --json 2>/dev/null | %s -c 'import json,sys; "
+             "sys.exit(0 if json.load(sys.stdin).get(\"initialized\") else 1)'; then %s builder status | head -n 20; "
+             "else %s builder init; fi" % (" ".join(PSL), sys.executable, " ".join(PSL), " ".join(PSL))], "timeout": 1800},
     {"name": "vivian-qemu", "title": "macOS 版 Vivian QEMU", "cmd": [sys.executable, "stageb-qemu/qemu/build-qemu-macos.py"],
      "pre": lambda: None if sys.platform == "darwin" else "只在 macOS 上", "timeout": 3600},
     {"name": "stagea-kernel", "title": "阶段 A 测试内核", "cmd": ["bash", "stageA/kernel-test/build-test-kernel.sh"], "timeout": 7200},
