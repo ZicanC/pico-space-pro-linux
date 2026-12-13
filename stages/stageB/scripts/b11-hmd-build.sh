@@ -190,7 +190,7 @@ kbuild() {
   local mode=$1 rc
   local name=psl-stageb-hmdk-kbuild runlog=$LOGP-kernel-$mode.log
   ensure_base_image
-  if docker ps --format '{{.Names}}' | grep -qx "$name"; then die "container $name already running"; fi
+  if docker ps --format '{{.Names}}' | grep -x "$name" >/dev/null; then die "container $name already running"; fi
   docker rm "$name" >/dev/null 2>&1 || true
   mkdir -p "$OUT_DIR/kernel/$VARIANT"
   log "$VARIANT kernel: mode=$mode jobs=$JOBS -> $runlog"
@@ -224,7 +224,7 @@ cmd_modtree() {
   kdir=$root/lib/modules/$rel
   mods=$OUT_DIR/drivers/mainline-$VARIANT
   [ -d "$mods" ] || die "no clean-room modules for $VARIANT ($mods)"
-  rm -rf "$root/lib"
+  rm -rf "${root:?}/lib"
   mkdir -p "$kdir/kernel" "$kdir/extra"
   for k in "$OUT_DIR/kernel/$VARIANT/modules"/*.ko; do install -m 644 "$k" "$kdir/kernel/"; done
   for k in "$mods"/*/*.ko; do install -m 644 "$k" "$kdir/extra/"; done

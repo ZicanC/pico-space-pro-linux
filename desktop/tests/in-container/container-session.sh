@@ -4,7 +4,10 @@
 # 和 QEMU 场景的差别：没有输入设备（操作直接调 psl-desktopctl），截屏用合成器截图，单元由本脚本代替 systemd 启停。
 set -u
 RES=/res; TIMEOUTS=0
-export XDG_RUNTIME_DIR=/tmp/rt HOME=/tmp/home; mkdir -p -m700 $XDG_RUNTIME_DIR $HOME
+export XDG_RUNTIME_DIR=/tmp/rt HOME=/tmp/home
+# 父目录 /tmp 已经有了：-m 只作用于最深一层，正是这两个目录
+# shellcheck disable=SC2174
+mkdir -p -m700 $XDG_RUNTIME_DIR $HOME
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 SWAYSOCK=$XDG_RUNTIME_DIR/sway-ipc.sock
 export PSL_SPACED_FRAME_LOG=$RES/frames.jsonl PSL_DESKTOP_APP_WAIT_S=60 PSL_DESKTOP_SPACED_WAIT_S=60
 LAYOUT=$HOME/.local/state/psl-desktop/layout
@@ -34,7 +37,9 @@ include /etc/psl/compositor/sway.d/*.conf
 C
   sway -c /tmp/sway.conf >> $RES/sway.log 2>&1 &
   wait_until 20 "sway" test -S $SWAYSOCK
-  export WAYLAND_DISPLAY=$(ls $XDG_RUNTIME_DIR | grep -m1 '^wayland-[0-9]*$')
+  WAYLAND_DISPLAY=
+  for s in "$XDG_RUNTIME_DIR"/wayland-*; do [[ ${s##*/} =~ ^wayland-[0-9]*$ ]] && { WAYLAND_DISPLAY=${s##*/}; break; }; done
+  export WAYLAND_DISPLAY
   # Monado：环境和 psl-xr-env 给窗口上屏、bypass 链路模式生成的一样，数据源换成驱动自带的合成位姿源
   { echo PICO_SWAN_SOURCE=synthetic; echo PICO_SWAN_ENABLE=1; echo PICO_SWAN_DISPLAY_MODE=bypass; echo PICO_SWAN_VIEW_ROT=none
     echo XRT_COMPOSITOR_SCALE_PERCENTAGE=100; echo XRT_COMPOSITOR_COMPUTE=0; echo XRT_COMPOSITOR_FORCE_WAYLAND=1; echo XRT_COMPOSITOR_XCB_FULLSCREEN=1

@@ -207,7 +207,7 @@ collect() {
   uctl --failed --no-legend > "$RES/failed-user-units.txt" 2>&1
   cat /proc/cmdline > "$RES/cmdline.txt"; uname -r > "$RES/kernel.txt"
   { for f in /sys/class/drm/card*-*; do echo "$f status=$(cat $f/status) modes=$(tr '\n' ' ' < $f/modes)"; done; } > "$RES/drm-sysfs.txt" 2>&1
-  { echo "devtmpfs=$(grep -c devtmpfs /proc/filesystems) vt=$([ -e /sys/class/tty/tty0 ] && echo 1 || echo 0)"; ls -l /dev/dri; id psl; echo "sway_env=$(tr '\0' ' ' < /proc/$(pgrep -x sway | head -1)/environ | tr ' ' '\n' | grep -E '^(WLR_RENDERER|LIBSEAT_BACKEND|XDG_SEAT|XDG_SESSION_TYPE)=' | xargs)"; } > "$RES/env.txt" 2>&1
+  { echo "devtmpfs=$(grep -c devtmpfs /proc/filesystems) vt=$([ -e /sys/class/tty/tty0 ] && echo 1 || echo 0)"; ls -l /dev/dri; id psl; echo "sway_env=$(tr '\0' ' ' < "/proc/$(pgrep -x sway | head -1)/environ" | tr ' ' '\n' | grep -E '^(WLR_RENDERER|LIBSEAT_BACKEND|XDG_SEAT|XDG_SESSION_TYPE)=' | xargs)"; } > "$RES/env.txt" 2>&1
   as_psl vulkaninfo --summary > "$RES/vulkaninfo.txt" 2>&1
   psl-bddisplay boot-display-on > "$RES/bddisplay.txt" 2>&1; echo "rc=$?" >> "$RES/bddisplay.txt"
 }

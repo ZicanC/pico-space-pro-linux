@@ -21,9 +21,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/../env.sh"
 
 IMAGE=${EMU_QEMU_IMAGE:-psl-emu-vivian-qemu:1}
-QBIN=/opt/vivian-qemu/bin/qemu-system-aarch64
 OUTDIR=$LOG_DIR/b10-devq-verify
-KERNEL= INITRD= DTB= APPEND="console=ttyAMA0 earlycon" WAIT=12
+KERNEL='' INITRD='' DTB='' APPEND="console=ttyAMA0 earlycon" WAIT=12
 MACHINE=virt MEM=1024 SMP=2 VADDR=
 while [ $# -gt 0 ]; do
   case "$1" in

@@ -27,7 +27,7 @@ seed=$(blkid -L pslbseed) || fail "no seed disk"
 root=$(blkid -L pslbroot) || fail "no root disk"
 mount -o ro "$seed" /seed || fail "mount seed $seed"
 mount -o rw "$root" /new || fail "mount root $root"
-[ -z "$(ls -A /new | grep -v '^lost+found$')" ] || fail "root disk is not empty"
+[ -z "$(find /new -mindepth 1 -maxdepth 1 ! -name 'lost+found' -print -quit)" ] || fail "root disk is not empty"
 
 say "unpack $(stat -c %s /seed/alarm.tar.gz) bytes onto $root"
 bsdtar -xpf /seed/alarm.tar.gz -C /new --numeric-owner || fail "bsdtar"

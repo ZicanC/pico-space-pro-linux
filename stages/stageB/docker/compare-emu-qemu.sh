@@ -41,7 +41,7 @@ QBIN=/opt/vivian-qemu/bin/qemu-system-aarch64
 rc=0
 
 for tag in old new; do
-  eval "img=\$$( [ $tag = old ] && echo OLD || echo NEW )"
+  if [ $tag = old ]; then img=$OLD; else img=$NEW; fi
   docker image inspect "$img" >/dev/null 2>&1 || die "no such image: $img"
   log "$tag = $img"
   docker image inspect "$img" --format \
@@ -72,7 +72,7 @@ fi
 echo
 log "== verify-emu-qemu.sh on both images (no frame-* / display-* property)"
 for tag in old new; do
-  eval "img=\$$( [ $tag = old ] && echo OLD || echo NEW )"
+  if [ $tag = old ]; then img=$OLD; else img=$NEW; fi
   EMU_QEMU_IMAGE="$img" bash "$HERE/verify-emu-qemu.sh" --out "$OUTDIR/$tag-verify" \
     > "$OUTDIR/$tag-verify.log" 2>&1
   grep -a '^VERIFY ' "$OUTDIR/$tag-verify.log" | sed 's/(.*//' > "$OUTDIR/$tag-verify-lines.txt"

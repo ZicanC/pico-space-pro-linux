@@ -33,7 +33,6 @@ log() { printf '[sdkroot %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 die() { log "错误: $*"; exit 1; }
 [ "$(id -u)" = 0 ] || die "要以 root 运行（sudo）"
 MODE=${1:?build|run}; shift
-TAR_COPY=(--numeric-owner --xattrs --xattrs-include='*' --acls)
 
 if [ "$MODE" = build ]; then
   D=${1:?目录} IMG=${2:?ext4} SHA=${3:?sha256} INPUTS=${4:?输入 tar} LIST=${5:?包文件清单}
@@ -199,7 +198,7 @@ PY
   fi
   if [ "$mode" = rw ] && [ -n "$back" ]; then
     mkdir -p "$back"
-    cp -r --no-dereference --preserve=mode,timestamps --sparse=always "$S/rw$i/." "$back/" || { log "拷回 $inside 失败"; [ "$rc" != 0 ] || rc=1; }
+    cp -R --no-dereference --preserve=mode,timestamps --sparse=always "$S/rw$i/." "$back/" || { log "拷回 $inside 失败"; [ "$rc" != 0 ] || rc=1; }
   fi
   i=$((i + 1))
 done

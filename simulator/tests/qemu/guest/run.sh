@@ -34,7 +34,7 @@ monado_stopped() { [ "$(uctl is-active monado.service)" != active ]; }
 say "start $SC kernel=$(uname -r) eye=$EYE_SIZE hold=$HOLD_FRAMES"
 # 测试程序：能回放的 copro-sim、认 /dev/copro_sensor 的垫片、带渲染的房间应用（宿主的构建容器里编的）
 mkdir -p $OPT $WORK; cp "$SIM"/bin/* $OPT/; chmod 755 $OPT/*
-cp -r "$SIM/rec" "$SIM/rec-changed" $WORK/; chown -R 1000:1000 $WORK
+cp -R "$SIM/rec" "$SIM/rec-changed" $WORK/; chown -R 1000:1000 $WORK
 { ldd $OPT/psl-room-app; ldd $OPT/copro-sim; } > "$RES/ldd.txt" 2>&1
 ls /usr/lib/libopenxr_loader.so* /etc/xdg/openxr/1/active_runtime.json > "$RES/openxr-loader.txt" 2>&1
 
@@ -104,7 +104,7 @@ E
   journalctl --no-pager -o cat _SYSTEMD_USER_UNIT=monado.service --since "$since" > "$RES/monado-$name.log" 2>&1
   systemctl stop psl-copro-sim.service
   cp $WORK/copro-sim.transcript "$RES/copro-sim-$name.transcript" 2>/dev/null
-  rm -rf "$run/hold"; mkdir -p "$RES/runs"; cp -r "$run" "$RES/runs/$name"
+  rm -rf "$run/hold"; mkdir -p "$RES/runs"; cp -R "$run" "$RES/runs/$name"
   say "collected $name $(ls "$run" | wc -l) files"
 }
 

@@ -169,7 +169,7 @@ kbuild() {
   local runlog=$LOGP-kernel-$mode.log
   ensure_base_image
   docker volume inspect psl-stageb-kbuild >/dev/null 2>&1 || docker volume create psl-stageb-kbuild >/dev/null
-  if docker ps --format '{{.Names}}' | grep -qx "$name"; then die "container $name already running"; fi
+  if docker ps --format '{{.Names}}' | grep -x "$name" >/dev/null; then die "container $name already running"; fi
   docker rm "$name" >/dev/null 2>&1 || true
   mkdir -p "$OUT_DIR/kernel/$VARIANT"
   log "emu kernel: mode=$mode jobs=$JOBS -> $runlog"
@@ -212,7 +212,7 @@ cmd_modtree() {
   kdir=$root/lib/modules/$rel
   mods=$OUT_DIR/drivers/mainline-emu
   [ -d "$mods" ] || die "no clean-room modules for the emu variant ($mods)"
-  rm -rf "$root/lib"
+  rm -rf "${root:?}/lib"
   mkdir -p "$kdir/kernel" "$kdir/extra"
 
   local k

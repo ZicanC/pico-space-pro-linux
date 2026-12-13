@@ -22,7 +22,7 @@ CONF=/tmp/pacman.conf
 { echo "[options]"; echo "Architecture = aarch64"; echo "SigLevel = Required DatabaseOptional"; echo "ParallelDownloads = 4"; echo "DisableDownloadTimeout"
   echo "CacheDir = /cache/pkg"; for d in /cache-ro/*; do [ -d "$d" ] && echo "CacheDir = $d"; done
   for r in $REPOS; do echo "[$r]"; echo "Server = $MIRROR"; done; } > $CONF
-P=(pacman --config $CONF --dbpath /tmp/db --root /tmp/root --noconfirm)
+P=(pacman --config "$CONF" --dbpath /tmp/db --root /tmp/root --noconfirm)
 resolve() { [ $# -gt 0 ] || return 0; "${P[@]}" -Sp --needed --print-format '%r %n %v %f' "$@" | sort -k2; }
 
 A=$(list apps); B=$(list build)

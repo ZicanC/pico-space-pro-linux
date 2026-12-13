@@ -20,7 +20,6 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$(cd "$HERE/.." && pwd)"
 export OUT_DIR="$S/out/b10k"          # work dirs / transcripts stay in this task's own tree
-VARIANT=emu
 SET=default
 args=()
 while [ $# -gt 0 ]; do
@@ -100,9 +99,9 @@ br_parse "${args[@]+"${args[@]}"}"
 # B10K_NET=user / B10K_9P=1 once the devtools QEMU image (b9 section 7 item 1) is available.
 case "${B10K_NET:-hubport}" in
   user) BR_EXTRA_QEMU+=(-netdev "user,id=n0,hostfwd=tcp::${B10K_SSH_PORT:-22022}-:22") ;;
-  *)    BR_EXTRA_QEMU+=(-netdev hubport,id=n0,hubid=0) ;;
+  *)    BR_EXTRA_QEMU+=(-netdev "hubport,id=n0,hubid=0") ;;
 esac
-BR_EXTRA_QEMU+=(-device virtio-net-pci,netdev=n0,romfile=)
+BR_EXTRA_QEMU+=(-device "virtio-net-pci,netdev=n0,romfile=")
 [ "${B10K_9P:-0}" = 1 ] && BR_EXTRA_QEMU+=(
   -virtfs "local,path=$(br_c "$SHARE"),mount_tag=pslshare,security_model=none,id=share")
 BR_EXTRA_QEMU+=(-device virtio-gpu-pci -device virtio-keyboard-pci)

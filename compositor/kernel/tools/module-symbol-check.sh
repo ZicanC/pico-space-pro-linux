@@ -17,9 +17,11 @@ check() {  # check <名字> <目标文件…>
     "$([ -s /tmp/missing ] && echo "：$(tr '\n' ' ' < /tmp/missing)")"
 }
 objs() { find "$1" -maxdepth 1 -name '*.o' ! -name 'built-in.o' ! -name '*.mod.o'; }
-check "DRM_VIRTIO_GPU (virtio-gpu)" $(objs drivers/gpu/drm/virtio)
+mapfile -t o < <(objs drivers/gpu/drm/virtio)
+check "DRM_VIRTIO_GPU (virtio-gpu)" "${o[@]}"
 check "VIRTIO_INPUT"               drivers/virtio/virtio_input.o
 check "VIRTIO_DMA_SHARED_BUFFER"   drivers/virtio/virtio_dma_buf.o
 check "NET_9P_VIRTIO"              net/9p/trans_virtio.o
-check "9P_FS"                      $(objs fs/9p)
+mapfile -t o < <(objs fs/9p)
+check "9P_FS"                      "${o[@]}"
 check "USB_DUMMY_HCD"              drivers/usb/gadget/udc/dummy_hcd.o

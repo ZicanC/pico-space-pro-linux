@@ -12,7 +12,8 @@
 # 固定的输入：
 #   virglrenderer 上游主线提交 VIRGL_COMMIT（1.3.0 发布版没有 macOS 的 Venus 支持，见 docs/simulator/gpu-venus.md）
 #   QEMU：stages/stageB/qemu/VERSION 的压缩包（构建副本 stageb-qemu/cache/qemu/，sha256 校验）
-#         + patches/qemu-0001-virtio-gpu-venus-without-host-opengl.patch
+#         + patches/qemu-0001…0005（见各补丁头）
+#   virglrenderer 另加 patches/virglrenderer-*.patch（M5.10 第二轮：macOS 上跨进程共享的图像改成线性）
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
@@ -50,13 +51,21 @@ if [ "$(git -C "$V" rev-parse HEAD 2>/dev/null)" != "$VIRGL_COMMIT" ]; then
   git -C "$V" fetch -q --depth 1 origin "$VIRGL_COMMIT"
   git -C "$V" checkout -q "$VIRGL_COMMIT"
 fi
-if [ ! -e "$G/prefix/lib/libvirglrenderer.1.dylib" ] || [ "$(cat "$G/build/.virgl-commit" 2>/dev/null)" != "$VIRGL_COMMIT" ]; then
+VPATCHES=$(cd "$HERE/patches" && cat virglrenderer-*.patch 2>/dev/null | shasum -a 256 | cut -d' ' -f1)
+VSTAMP="$VIRGL_COMMIT+$VPATCHES"
+if [ "$(cat "$V/.psl-patches" 2>/dev/null)" != "$VPATCHES" ]; then
+  log "virglrenderer 打补丁"
+  git -C "$V" checkout -q -- . && git -C "$V" clean -qfd
+  for p in "$HERE"/patches/virglrenderer-*.patch; do [ -f "$p" ] && git -C "$V" apply "$p"; done
+  echo "$VPATCHES" > "$V/.psl-patches"
+fi
+if [ ! -e "$G/prefix/lib/libvirglrenderer.1.dylib" ] || [ "$(cat "$G/build/.virgl-commit" 2>/dev/null)" != "$VSTAMP" ]; then
   log "构建 virglrenderer（venus=true）"
   rm -rf "$G/build/virglrenderer"
   PATH=$G/venv/bin:$PATH meson setup "$G/build/virglrenderer" "$V" --prefix="$G/prefix" \
     -Dvenus=true -Dbuildtype=release -Dtests=false
   PATH=$G/venv/bin:$PATH ninja -C "$G/build/virglrenderer" -j"$JOBS" install
-  echo "$VIRGL_COMMIT" > "$G/build/.virgl-commit"
+  echo "$VSTAMP" > "$G/build/.virgl-commit"
 fi
 
 # ---- QEMU ----
@@ -98,7 +107,7 @@ clang -dynamiclib -fobjc-arc -O2 -Wall -Werror -framework Foundation -framework 
 {
   echo "date: $(date -u +%FT%TZ)"
   echo "host: $(sw_vers -productName) $(sw_vers -productVersion) $(uname -m) $(sysctl -n machdep.cpu.brand_string)"
-  echo "virglrenderer: $VIRGL_URL @ $VIRGL_COMMIT"
+  echo "virglrenderer: $VIRGL_URL @ $VIRGL_COMMIT + patches $VPATCHES"
   echo "libvirglrenderer sha256: $(shasum -a 256 "$G/prefix/lib/libvirglrenderer.1.dylib" | cut -d' ' -f1)"
   echo "virgl_render_server sha256: $(shasum -a 256 "$G/prefix/libexec/virgl_render_server" | cut -d' ' -f1)"
   echo "qemu: $QEMU_VERSION ($QEMU_SHA256) + patches $PATCHES"

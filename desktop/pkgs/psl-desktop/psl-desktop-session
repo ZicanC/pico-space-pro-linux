@@ -18,9 +18,9 @@ mkdir -p "$DIR"
 say() { echo "psl-desktop-session: $*"; }
 ctl() { psl-spacectl "$@"; }
 outputs() { swaymsg -p -t get_outputs | sed -n 's/^Output \([^ ]*\) .*/\1/p'; }
-has_output() { outputs | grep -qx -- "$1"; }
+has_output() { outputs | grep -x -- "$1" >/dev/null; }
 state_get() { [ -f "$STATE" ] && awk -v i="$1" '$1 == i {print $2}' "$STATE" | tail -n1; }
-has_window() { swaymsg -t get_tree -r | grep -q "\"app_id\": *\"$1\""; }
+has_window() { swaymsg -t get_tree -r | grep "\"app_id\": *\"$1\"" >/dev/null; }
 apps() { grep -v '^[[:space:]]*#' "$CONF" | grep '|'; }
 NOTE_W=480; NOTE_H=160      # 画通知的虚拟输出的像素尺寸（psl-spaced 里窗口 notifications 的默认尺寸与它相同）
 
@@ -90,7 +90,7 @@ start() {
   local cur wid wout
   cur=$(outputs)
   ctl list | sed -n 's/^window id=\([^ ]*\) .* output=\(HEADLESS-[0-9]*\) .*/\1 \2/p' | while read -r wid wout; do
-    echo "$cur" | grep -qx -- "$wout" || ctl detach "$wid" >/dev/null 2>&1 || true
+    echo "$cur" | grep -x -- "$wout" >/dev/null || ctl detach "$wid" >/dev/null 2>&1 || true
   done
   : > "$STATE.new"
   local n=0 first="" failed=0 id appid px cmd out before w h

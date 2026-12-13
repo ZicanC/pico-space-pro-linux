@@ -15,7 +15,8 @@ done < /modules/list
 say "modules ok=$ok failed=$bad"
 # /dev/literpc_ctrl0 appears only after the model announced its services over rpmsg
 i=0; while [ $i -lt 240 ] && ! { [ -b /dev/vda ] && [ -e /dev/lq ] && [ -e /dev/literpc_ctrl0 ]; }; do sleep 1; i=$((i+1)); done
-say "devices after ${i}s: $(ls /dev | grep -E '^(vda|lq|literpc|rpmsg|copro)' | tr '\n' ' ')"
+devs=; for d in /dev/copro* /dev/literpc* /dev/lq* /dev/rpmsg* /dev/vda*; do { [ -e "$d" ] || [ -L "$d" ]; } && devs="$devs${d#/dev/} "; done
+say "devices after ${i}s: $devs"
 mkdir -p /root
 if mount -t ext4 /dev/vda /root; then
   mount -t tmpfs tmpfs /root/run; mount -t tmpfs tmpfs /root/tmp

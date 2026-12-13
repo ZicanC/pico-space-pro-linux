@@ -6,7 +6,8 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd -P)"; SIM_DIR="$(cd "$HERE/../.." && pwd -P)"
 N=${1:-4}; V="$SIM_DIR/out/qemu/vivian"; REP="$SIM_DIR/out/qemu/vivian-repeat"
-mkdir -p "$REP"; first=$(( $(ls "$REP" | grep -c '^[0-9]*$') + 1 )); bad=0
+mkdir -p "$REP"; first=1; bad=0
+for d in "$REP"/*; do [[ ${d##*/} =~ ^[0-9]*$ ]] && first=$((first + 1)); done
 for i in $(seq "$first" $((first + N - 1))); do
   "$HERE/run-vivian.sh" > "$REP/$i.log" 2>&1; rc=$?
   mkdir -p "$REP/$i"; cp "$V/summary.log" "$V/base.txt" "$REP/$i/" 2>/dev/null
@@ -15,7 +16,7 @@ for i in $(seq "$first" $((first + N - 1))); do
   drop=$(cat "$V"/transcript-device*.txt 2>/dev/null | grep -c "imu-not-taken")
   line="run $i: rc=$rc $(echo "$last" | grep -o 'backends:[^ ]*') $(echo "$last" | grep -o 'repeat:[^ ]*') imu_incomplete_runs=$incbad/$inc model_imu_not_taken_lines=$drop image=$(grep qemu-image "$V/base.txt" | cut -d' ' -f3 | cut -c1-19)"
   echo "$line" | tee -a "$REP/table.txt"
-  if ! echo "$last" | grep -q "backends:8/8:- repeat:8/8:-"; then bad=$((bad+1)); grep -E "^(DIFF|FAIL)" "$V/summary.log" | cut -c1-300; fi
+  if ! echo "$last" | grep "backends:8/8:- repeat:8/8:-" >/dev/null; then bad=$((bad+1)); grep -E "^(DIFF|FAIL)" "$V/summary.log" | cut -c1-300; fi
 done
 echo "repeat-vivian: $bad of $N runs were not 8/8 + 8/8"
 [ $bad = 0 ]

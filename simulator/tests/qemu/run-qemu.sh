@@ -33,7 +33,6 @@ for f in "$KERNEL" "$INITRD" "$ROOTFS"; do [ -f "$f" ] || { echo "缺少 ${f}（
 export DOCKER_CONFIG
 TOOLS_IMAGE=psl-sim-tools:2
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
-PSL="python3 -B $SIM_DIR/tools/psl-sim"
 
 rm -rf "$OUT"; mkdir -p "$RES" "$OUT/share/guest"
 cp "$HERE/guest/run.sh" "$OUT/share/guest/run.sh"
@@ -61,4 +60,4 @@ set -e
 
 log "3/3 判定"
 "$HERE/judge.sh" "$OUT" "$SC" "$qrc" 2>&1 | tee "$SUM"
-tail -1 "$SUM" | grep -q "ALL OK"
+tail -1 "$SUM" | grep "ALL OK" >/dev/null

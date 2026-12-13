@@ -56,7 +56,8 @@ if [ -d "$SRC/out/modbuild" ]; then mkdir -p "$T/out/modbuild"; rsync -a --delet
 
 # LLVM 23 under the versioned names kbuild's LLVM=-23 expects
 mkdir -p "$SHIM"
-for t in clang clang++ ld.lld $(cd /usr/bin && ls llvm-* | grep -v -- '-[0-9]*$'); do
+for t in clang clang++ ld.lld /usr/bin/llvm-*; do
+  case $t in /usr/bin/llvm-\*) continue ;; /usr/bin/*) t=${t#/usr/bin/}; [[ $t =~ -[0-9]*$ ]] && continue ;; esac
   ln -sfn "/usr/bin/$t" "$SHIM/$t-23"
 done
 V=$(clang --version | sed -n 's/^clang version \([0-9]*\).*/\1/p' | head -n1)

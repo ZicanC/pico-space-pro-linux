@@ -76,7 +76,7 @@ echo "== 帧时钟：应用停住时合成器继续上屏，模拟时间不动"
 for f in ${HOLD_FRAMES//,/ }; do
   line=$(grep "released frame $f " "$RES/app-run1.log" 2>/dev/null)
   marks=$(grep "^frame=$f " "$RES/hold-run1.txt" 2>/dev/null | tr '\n' ' ')
-  if echo "$line" | grep -q "clock frame $f\$"; then ok "第 ${f} 帧：${line#psl-room-app: }；合成器帧号 ${marks}"; else bad "第 ${f} 帧停住期间帧时钟动了或没有记录：${line} ${marks}"; fi
+  if echo "$line" | grep "clock frame $f\$" >/dev/null; then ok "第 ${f} 帧：${line#psl-room-app: }；合成器帧号 ${marks}"; else bad "第 ${f} 帧停住期间帧时钟动了或没有记录：${line} ${marks}"; fi
 done
 
 echo "== 判定 4：反向用例"

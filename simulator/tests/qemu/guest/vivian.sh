@@ -30,6 +30,6 @@ say "app $NAME rc=$?"
 echo >&9; i=0; while [ $i -lt 120 ] && pgrep -x monado-service > /dev/null; do sleep 1; i=$((i+1)); done
 grep -E "^psl-room-app" "$RES/app-$NAME.log" | tail -3 | sed 's/^/PSL-SIM /'
 grep -E "pico_swan|ERROR" "$RES/service-$NAME.log" | head -12 | cut -c1-240 | sed 's/^/PSL-SIM svc: /'
-mkdir -p "$RES/runs"; rm -rf "$RES/runs/$NAME"; cp -r $RUN "$RES/runs/$NAME"
+mkdir -p "$RES/runs"; rm -rf "$RES/runs/$NAME"; cp -R $RUN "$RES/runs/$NAME"
 dmesg | grep -iE "oops|panic|BUG|literpc|litequeue|copro" | tail -20 > "$RES/dmesg-$NAME.txt"
 say "end $NAME"

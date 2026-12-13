@@ -104,7 +104,7 @@ case "$cmd" in
       id=$(resolve "$3"); out=$(output_of "$id"); [ -n "$out" ] || die "窗口 ${id} 没有对应的输出"
     else
       # 窗口标识：名字-2、名字-3……里第一个现在没有显示着的。布局里记着它的话，它回到上次的位置
-      n=2; while windows | awk '{print $1}' | grep -qx -- "$name-$n"; do n=$((n+1)); done
+      n=2; while windows | awk '{print $1}' | grep -x -- "$name-$n" >/dev/null; do n=$((n+1)); done
       id=$name-$n
       new_display "$id" "${px%x*}" "${px#*x}"
       # 第一次出现的窗口：宽度和离头多远按设置来（launch.width 是 auto 时用列表里这个应用自己的宽度）

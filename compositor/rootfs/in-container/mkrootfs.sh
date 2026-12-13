@@ -16,7 +16,7 @@ want=$(awk '$1=="#base-packages"{print $2}' $LOCK)
 got=$(grep -v '^#' /base/packages.manifest | awk 'NF {print $1" "$2}' | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
 [ "$want" = "$got" ] || { log "stageA rootfs 的包集合变了：重新 relock"; exit 1; }
 files=()
-while read -r set repo name ver file sum; do
+while read -r set _ _ _ file sum; do
   case "$set" in \#*|build) continue;; esac
   p=; for d in /cache/pkg /cache-stagea /cache-devtools; do [ -f "$d/$file" ] && p="$d/$file"; done
   [ -n "$p" ] || { log "缓存里没有 $file"; exit 1; }
@@ -55,7 +55,7 @@ pacman --root $R --dbpath $DBP -Q | sort > /tmp/after
 { for p in "${local_pkgs[@]}"; do pacman -Qp "$p"; done; awk '!/^#/ && $1!="build" {print $3" "$4}' $LOCK; cat /tmp/before; } \
   | awk '!seen[$1]++' | sort > /tmp/expected
 diff -u /tmp/expected /tmp/after || { log "已安装集合与预期不同"; exit 1; }
-chroot $R id -nG psl | tr ' ' '\n' | grep -qx video || { log "psl 不在 video 组里"; exit 1; }
+chroot $R id -nG psl | tr ' ' '\n' | grep -x video >/dev/null || { log "psl 不在 video 组里"; exit 1; }
 [ -L $R/usr/lib/systemd/system/multi-user.target.wants/psl-compositor.service ] || { log "psl-compositor.service 没有启用"; exit 1; }
 chroot $R systemd-analyze verify /usr/lib/systemd/system/psl-compositor.service /usr/lib/systemd/system/psl-compositor-vt.service 2>&1 \
   | grep -E 'psl-compositor' >&2 && { log "psl-compositor 的单元文件有诊断"; exit 1; } || true

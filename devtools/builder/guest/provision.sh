@@ -16,7 +16,7 @@ D=/usr/local/lib/psl-builder
 . "$D/config.env"            # MODE HOST_UID BUILDER_HOSTNAME
 say() { echo "PSL-BUILDER $*"; }   # stdout goes to the journal and the serial console
 up() { cut -d' ' -f1 /proc/uptime; }
-errline=?
+errline='?'
 trap 'errline=$LINENO' ERR
 finish() {
   local rc=$?
@@ -88,7 +88,7 @@ if [ "$MODE" = lock ]; then
   pacman --config "$L/pacman.conf" -Syu --noconfirm --needed --noprogressbar "${targets[@]}" > "$OUT/pacman.log" 2>&1
   rm -f /var/lib/pacman/sync/psl-lock.db
 else
-  for i in $(seq 60); do getent hosts mirror.archlinuxarm.org > /dev/null && break; sleep 1; done
+  for _ in $(seq 60); do getent hosts mirror.archlinuxarm.org > /dev/null && break; sleep 1; done
   pacman -Syu --noconfirm --needed --noprogressbar "${want[@]}" > "$OUT/pacman.log" 2>&1
 fi
 say "packages installed at $(up)s: $(pacman -Q | wc -l) packages"

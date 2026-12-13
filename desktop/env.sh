@@ -1,5 +1,7 @@
 # shellcheck shell=bash
 # desktop/ 下所有脚本的公共环境（被 source）。
+# 本文件里的变量给 source 它的脚本用，在这里看起来没用到
+# shellcheck disable=SC2034
 set -euo pipefail
 DESK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 : "${PSL_WORK:=$(cd "$DESK_DIR/.." && pwd -P)}"

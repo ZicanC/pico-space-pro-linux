@@ -18,9 +18,9 @@ export DOCKER_CONFIG
 h=$( { cd "$PSL_WORK" && find compositor/pkgs/monado-pico compositor/pkgs/in-container pico-copro/src pico-copro/include -type f -not -name '.*' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256
        cd "$TREE" && find src CMakeLists.txt cmake -type f -not -name '.*' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256; } | shasum -a 256 | cut -d' ' -f1)
 if [ "${1:-}" != --force ] && [ "$(cat "$OUT/inputs" 2>/dev/null)" = "$h" ] && ls "$OUT"/monado-pico-*.pkg.tar.zst >/dev/null 2>&1 && [ -x "$OUT/root/usr/bin/monado-service" ]; then
-  echo "[pkg] 输入没变，跳过：$(ls "$OUT"/monado-pico-*.pkg.tar.zst | xargs -n1 basename)" >&2
+  echo "[pkg] 输入没变，跳过：$(for p in "$OUT"/monado-pico-*.pkg.tar.zst; do basename "$p"; done)" >&2
 else
-  rm -rf "$OUT"/monado-pico-*.pkg.tar.zst "$OUT/root" "$OUT/inputs"
+  rm -rf "${OUT:?}"/monado-pico-*.pkg.tar.zst "${OUT:?}/root" "${OUT:?}/inputs"
   docker run --rm --name psl-sim-pkg --platform linux/arm64 -u root -e JOBS="${JOBS:-4}" \
     -v "$COMP_DIR:/work/compositor:ro" -v "$TREE:/work/monado-pico/monado:ro" -v "$PSL_WORK/pico-copro:/work/pico-copro:ro" \
     -v "$STAGEA_DIR/rootfs/packages.lock:/stagea-lock:ro" -v "$COMP_DIR/cache/pkg:/cache/pkg:ro" -v "$STAGEA_DIR/cache/pkg:/cache-stagea:ro" \
@@ -28,5 +28,5 @@ else
     psl-sdk:latest bash -c 'bash /work/compositor/pkgs/in-container/build.sh monado-pico && mkdir -p /out/root && bsdtar -xf /out/monado-pico-*.pkg.tar.zst -C /out/root && chmod -R a+rX /out/root' 2>&1 | tee "$OUT/build.log" | tail -5 >&2
   echo "$h" > "$OUT/inputs"
 fi
-{ ls "$OUT"/monado-pico-*.pkg.tar.zst | xargs -n1 basename; shasum -a 256 "$OUT"/monado-pico-*.pkg.tar.zst | cut -c1-16; shasum -a 256 "$OUT/root/usr/bin/monado-service" | cut -c1-16; } | paste -sd' ' - > "$OUT/pkg.txt"
+{ for p in "$OUT"/monado-pico-*.pkg.tar.zst; do basename "$p"; done; shasum -a 256 "$OUT"/monado-pico-*.pkg.tar.zst | cut -c1-16; shasum -a 256 "$OUT/root/usr/bin/monado-service" | cut -c1-16; } | paste -sd' ' - > "$OUT/pkg.txt"
 cat "$OUT/pkg.txt" >&2

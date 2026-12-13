@@ -213,7 +213,7 @@ echo "=== realtime: observed values against the trajectory, within tolerances ==
 if ! $PSL check-realtime "$OUT/rec-realtime" "$OUT/run-realtime"; then
     fail "the realtime run is outside the tolerances"
     # keep the run: the next run overwrites run-realtime
-    K="$OUT/run-realtime-failed-$(date -u +%Y%m%dT%H%M%S)"; cp -r "$OUT/run-realtime" "$K"; echo "kept the failing realtime run in $K"
+    K="$OUT/run-realtime-failed-$(date -u +%Y%m%dT%H%M%S)"; cp -R "$OUT/run-realtime" "$K"; echo "kept the failing realtime run in $K"
 fi
 echo "=== images: what the rendering run drew against the reference renderer ==="
 $PSL check-render "$OUT/rec" "$OUT/run-render" || fail "the rendered eye images do not match the reference"
@@ -241,7 +241,7 @@ expect_mismatch() {
 expect_mismatch "changed trajectory vs original run" $PSL compare "$OUT/run1" "$OUT/run-changed"
 expect_mismatch "changed run vs original recording" $PSL check "$OUT/rec" "$OUT/run-changed"
 # Same inputs, outputs tampered with: one event of run 2 moved by a frame.
-rm -rf "$B/tampered"; cp -r "$OUT/run2" "$B/tampered"
+rm -rf "$B/tampered"; cp -R "$OUT/run2" "$B/tampered"
 python3 - "$B/tampered" <<'PY'
 import json, sys
 p = sys.argv[1] + "/events.jsonl"
@@ -255,7 +255,7 @@ $PSL seal "$B/tampered" "$OUT/rec" --backend copro-sim > /dev/null
 expect_mismatch "one event moved by a frame" $PSL compare "$OUT/run1" "$B/tampered"
 
 # Images: a frame where the cup is held, replaced by the picture of a frame where it is not.
-rm -rf "$B/shots-swapped"; cp -r "$OUT/run-render" "$B/shots-swapped"
+rm -rf "$B/shots-swapped"; cp -R "$OUT/run-render" "$B/shots-swapped"
 cp "$OUT/run-render/shots/shot-000240-L.ppm" "$B/shots-swapped/shots/shot-000300-L.ppm"
 expect_mismatch "an eye image from another frame" $PSL check-render "$OUT/rec" "$B/shots-swapped"
 

@@ -176,7 +176,7 @@ collect() {
 say "begin $SC kernel=$(uname -r)"
 wait_until 240 "boot-session" session_ready || { collect; say "end-early $SC"; exit 1; }
 # 录制从共享目录拷到本地（psl 用户要读）
-if ! cp -r $SHARE/rec $REC || [ ! -f $REC/desk-drag/replay.bin ]; then say "timeout no-recording"; TIMEOUTS=$((TIMEOUTS+1)); collect; say "end-early $SC"; exit 1; fi
+if ! cp -R $SHARE/rec $REC || [ ! -f $REC/desk-drag/replay.bin ]; then say "timeout no-recording"; TIMEOUTS=$((TIMEOUTS+1)); collect; say "end-early $SC"; exit 1; fi
 chmod -R a+rX $REC
 cp $REC/desk-drag/manifest.json "$RES/recording-manifest.json"; cp $REC/desk-drag-changed/manifest.json "$RES/recording-changed-manifest.json"
 uenv mkdir -p /home/psl/Documents /home/psl/Downloads /home/psl/Pictures

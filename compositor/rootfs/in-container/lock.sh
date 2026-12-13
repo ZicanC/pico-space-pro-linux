@@ -19,7 +19,7 @@ CONF=/tmp/pacman.conf
 { echo "[options]"; echo "Architecture = aarch64"; echo "SigLevel = Required DatabaseOptional"; echo "ParallelDownloads = 4"; echo "DisableDownloadTimeout"
   echo "CacheDir = /cache/pkg"; echo "CacheDir = /cache-stagea"; echo "CacheDir = /cache-devtools"
   for r in $REPOS; do echo "[$r]"; echo "Server = $MIRROR"; done; } > $CONF
-P=(pacman --config $CONF --dbpath /tmp/db --root /tmp/root --noconfirm)
+P=(pacman --config "$CONF" --dbpath /tmp/db --root /tmp/root --noconfirm)
 resolve() { "${P[@]}" -Sp --needed --print-format '%r %n %v %f' "$@" | sort -k2; }
 
 S=$(list session); T=$(list test); B=$(list build)
@@ -37,7 +37,7 @@ find_pkg() { local d; for d in /cache/pkg /cache-stagea /cache-devtools; do [ -f
   echo "#toplevel session $S"; echo "#toplevel test $T"; echo "#toplevel build $B"
   echo "# set repo name version filename sha256"
   while read -r repo name ver file; do
-    if grep -q " $name $ver " /tmp/r.session; then set=session; else set=test; fi
+    if grep -q " $name $ver " /tmp/r.session; then set='session'; else set='test'; fi
     echo "$set $repo $name $ver $file $(sha256sum "$(find_pkg "$file")" | cut -d' ' -f1)"
   done < /tmp/r.all
   while read -r repo name ver file; do

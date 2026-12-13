@@ -6,7 +6,7 @@
 set -euo pipefail
 printf '[options]\nArchitecture = aarch64\nSigLevel = Never\n' > /tmp/p.conf
 files=()
-while read -r set repo name ver file sum; do
+while read -r set _ _ _ file sum; do
   [ "$set" = apps ] || continue
   p=; for d in /pkg /pkg-ro/*; do [ -f "$d/$file" ] && { p="$d/$file"; break; }; done
   [ -n "$p" ] || { echo "缓存里没有 $file"; exit 1; }

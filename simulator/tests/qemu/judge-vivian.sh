@@ -75,6 +75,8 @@ for name, d in (("copro-sim", ref_dir), ("device", a_dir), ("device2", b_dir)):
 print("SUMMARY %d backends:%d/8:%s repeat:%d/8:%s" % (fails, len(s1), ",".join(d1) or "-", len(s2), ",".join(d2) or "-"))
 PY
 grep -v "^SUMMARY" "$OUT/.j"
+# 有意按空格拆开 SUMMARY 行的各个字段
+# shellcheck disable=SC2046
 set -- $(grep "^SUMMARY" "$OUT/.j"); FAILS=$((FAILS + ${2:-1})); SUMMARY="${3:-} ${4:-}"
 
 echo "== 对录制的真值（psl-sim check，按容差）"

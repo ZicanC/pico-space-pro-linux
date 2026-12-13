@@ -53,7 +53,7 @@ if [ "$hmd_is_output" = 1 ]; then
   # 设不上（驱动拒绝这个模式，比如 virtio-gpu 只认它自己的分辨率）不是致命的：会话照样要起来，输出留在原来的模式，
   # 结果记在 state.env 的 PSL_HMD_MODE_SET 里。"swaymsg --"：不加的话 --custom 会被 swaymsg 自己的选项解析吃掉
   want="${PSL_HMD_MODE_W}x${PSL_HMD_MODE_H}@${PSL_HMD_MODE_HZ}Hz"
-  if swaymsg -t get_outputs -r | tr -d ' \n' | grep -q "\"width\":$PSL_HMD_MODE_W,\"height\":$PSL_HMD_MODE_H,"; then
+  if swaymsg -t get_outputs -r | tr -d ' \n' | grep "\"width\":$PSL_HMD_MODE_W,\"height\":$PSL_HMD_MODE_H," >/dev/null; then
     if swaymsg -- output "$PSL_HMD_CONNECTOR" mode "$want" >/dev/null; then hmd_mode_set=1
     else echo "psl-compositor-outputs: $PSL_HMD_CONNECTOR 设不上模式 $want，保持原来的模式" >&2; fi
   else

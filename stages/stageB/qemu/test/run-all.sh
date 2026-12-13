@@ -31,7 +31,8 @@ tests=(skel:qtest-skel.py iatu:qtest-vivian-iatu.py mbox:qtest-vivian-mbox.py
        "virtio-hook:qtest-vivian-virtio.py --kick=hook" selfdma:qtest-vivian-selfdma.py
        sensor:qtest-vivian-sensor.py tsync:qtest-vivian-tsync.py hdma:qtest-vivian-hdma.py
        pose:qtest-vivian-pose.py frame:qtest-vivian-frame.py eyes:qtest-vivian-eyes.py vst:qtest-vivian-display.py
-       replay:qtest-vivian-replay.py camsim:qtest-vivian-camsim.py live:qtest-vivian-live.py)
+       replay:qtest-vivian-replay.py camsim:qtest-vivian-camsim.py live:qtest-vivian-live.py
+       timing:qtest-vivian-timing.py)
 
 {
   echo "# run-all.sh $PFX  $(date -u +%FT%TZ)  volume $VOL"

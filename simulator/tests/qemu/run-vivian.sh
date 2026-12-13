@@ -64,4 +64,4 @@ done
 
 log "3/3 判定"
 "$HERE/judge-vivian.sh" "$OUT" 2>&1 | tee "$OUT/summary.log"
-tail -1 "$OUT/summary.log" | grep -q "CHECKS OK"
+tail -1 "$OUT/summary.log" | grep "CHECKS OK" >/dev/null

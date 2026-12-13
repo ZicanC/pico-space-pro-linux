@@ -10,7 +10,10 @@
 # 和 QEMU 场景的差别同 container-session.sh：没有输入设备，截屏用合成器截图，单元由本脚本代替 systemd 启停。
 set -u
 RES=/res; REC=/rec; TIMEOUTS=0
-export XDG_RUNTIME_DIR=/tmp/rt HOME=/tmp/home; mkdir -p -m700 $XDG_RUNTIME_DIR $HOME
+export XDG_RUNTIME_DIR=/tmp/rt HOME=/tmp/home
+# 父目录 /tmp 已经有了：-m 只作用于最深一层，正是这两个目录
+# shellcheck disable=SC2174
+mkdir -p -m700 $XDG_RUNTIME_DIR $HOME
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 SWAYSOCK=$XDG_RUNTIME_DIR/sway-ipc.sock
 export PSL_DESKTOP_APP_WAIT_S=60 PSL_DESKTOP_SPACED_WAIT_S=60
 LAYOUT=$HOME/.local/state/psl-desktop/layout
@@ -58,13 +61,17 @@ include /etc/psl/compositor/sway.d/*.conf
 C
   sway -c /tmp/sway.conf >> $RES/sway.log 2>&1 &
   wait_until 20 "sway" test -S $SWAYSOCK
-  export WAYLAND_DISPLAY=$(ls $XDG_RUNTIME_DIR | grep -m1 '^wayland-[0-9]*$')
+  WAYLAND_DISPLAY=
+  for s in "$XDG_RUNTIME_DIR"/wayland-*; do [[ ${s##*/} =~ ^wayland-[0-9]*$ ]] && { WAYLAND_DISPLAY=${s##*/}; break; }; done
+  export WAYLAND_DISPLAY
   # Monado：数据源是 copro-sim（经 LD_PRELOAD 垫片），驱动按帧推进（PICO_SWAN_SIM_CLOCK=frame）
   { echo PICO_SWAN_SOURCE=sim; echo PICO_SWAN_ENABLE=1; echo PICO_SWAN_SIM_CLOCK=frame
     echo COPRO_SIM_DIR=$SIM; echo PICO_COPRO_SYSFS=$SIM/sysfs/; echo LD_PRELOAD=/usr/lib/psl-copro-sim/shim.so
     echo PICO_SWAN_DISPLAY_MODE=$MODE; echo PICO_SWAN_VIEW_ROT=$VIEW_ROT; [ "$MR" = 1 ] && echo PICO_SWAN_MR=1
     echo XRT_COMPOSITOR_SCALE_PERCENTAGE=100; echo XRT_COMPOSITOR_COMPUTE=0; echo XRT_COMPOSITOR_FORCE_WAYLAND=1; echo XRT_COMPOSITOR_XCB_FULLSCREEN=1
     echo PSL_XR_PATH_RESOLVED=window; } > $RES/monado-env-$tag.txt
+  # 上面刚生成的环境文件，静态检查时还不存在
+  # shellcheck source=/dev/null
   ( set -a; . $RES/monado-env-$tag.txt; set +a; sleep 1000000 | XRT_COMPOSITOR_LOG=info PICO_SWAN_LOG=info monado-service >> $RES/monado-$tag.log 2>&1 ) &
   wait_until 20 "monado-socket" test -S $XDG_RUNTIME_DIR/monado_comp_ipc
   wait_until 20 "simclock-socket" test -S $XDG_RUNTIME_DIR/pico_swan_simclock

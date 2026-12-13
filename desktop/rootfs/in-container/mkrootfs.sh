@@ -21,7 +21,7 @@ want=$(awk '$1=="#base-packages"{print $2}' $LOCK)
 got=$(grep -v '^#' /base/packages.manifest | awk 'NF {print $1" "$2}' | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
 [ "$want" = "$got" ] || log "提示：基础 rootfs 的包集合和解析锁文件时不同（照常构建；版本有冲突时会停下）"
 files=()
-while read -r set repo name ver file sum; do
+while read -r set _ name ver file sum; do
   [ "$set" = apps ] || continue
   p=; for d in /cache/pkg /cache-ro/*; do [ -f "$d/$file" ] && { p="$d/$file"; break; }; done
   [ -n "$p" ] || { log "缓存里没有 $file"; exit 1; }
@@ -38,7 +38,7 @@ mount -t proc proc $R/proc; mount -t sysfs sys $R/sys; mount --rbind /dev $R/dev
 cleanup() { umount -R $R/dev $R/proc $R/sys $R/run $R/tmp 2>/dev/null || true; umount $R 2>/dev/null || true; }
 trap cleanup EXIT
 pacman --root $R --dbpath $DBP -Q | sort > /tmp/before
-while read -r set repo name ver file sum; do
+while read -r set _ name ver file sum; do
   [ "$set" = apps ] || continue
   have=$(awk -v n="$name" '$1 == n {print $2}' /tmp/before)
   [ -z "$have" ] || [ "$have" = "$ver" ] || { log "基础 rootfs 里的 $name 是 $have，锁文件里是 $ver：重新 relock"; exit 1; }

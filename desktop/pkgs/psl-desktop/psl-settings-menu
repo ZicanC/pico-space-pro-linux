@@ -25,11 +25,11 @@ draw() {
 }
 draw
 while IFS= read -rsn1 k; do
+  # $DIST / $WIDTH 有意按空格拆成档位
+  # shellcheck disable=SC2086
   case "$k" in
     q|$'\e') break ;;
-    # shellcheck disable=SC2086
     1) settings_write launch.distance "$(next "$(settings_get launch.distance)" $DIST)" ;;
-    # shellcheck disable=SC2086
     2) settings_write launch.width "$(next "$(settings_get launch.width)" $WIDTH)" ;;
     *) continue ;;
   esac
