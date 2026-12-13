@@ -51,6 +51,9 @@ CONFIGURE = [
     "--disable-debug-info",
     "--enable-werror",
     "--audio-drv-list=",
+    # configure otherwise probes for docker/podman (cross-compile test containers): never needed here,
+    # and a no-Docker build must not call it (M5.9)
+    "--disable-containers",
     # libfdt is looked up with find_library, not pkg-config: tell the compiler where Homebrew keeps it
     "--extra-cflags=-I/opt/homebrew/include",
     "--extra-ldflags=-L/opt/homebrew/lib",
