@@ -56,7 +56,8 @@ wl_client() {
   sleep 3   # 合成器把这一帧翻到屏上
   snapshot "wl-$name"
   case "$how" in
-    qemu) shot "$name" ;;
+    # 不用固定等待后的 shot：负载高时 3 秒内这一帧可能还没上屏，截到全黑（四个色块都不是黑色，等到非黑不放宽判据）
+    qemu) shotwait "$name" 120 ;;
     grim:*)   # 合成器截图。psl 用户写不了 9p 共享目录（宿主文件属于别的 uid），先写到 /tmp 再由 root 拷过去
       as_psl grim -o "${how#grim:}" -t ppm "/tmp/$name.ppm" 2>"$RES/grim-$name.err"; say "grim $name rc=$?"
       cp "/tmp/$name.ppm" "$RES/$name.ppm" 2>>"$RES/grim-$name.err"; rm -f "/tmp/$name.ppm" ;;
