@@ -216,7 +216,11 @@ class OverlayAssignmentTest(unittest.TestCase):
         listed = {p: mode for entries in self.lists.values() for p, kind, mode, _ in entries if kind == "d"}
         self.assertEqual(sorted(self.empty - set(listed)), [], "overlay 里的空目录没有写进 overlay.files")
         for p, mode in sorted(listed.items()):
-            self.assertIn(p, self.dirs, "overlay.files 里的目录 %s/ 在 overlay 里不存在" % p)
+            if p not in self.dirs:
+                # git 不存空目录：干净检出里没有它，由包按清单建出来（M5.9 在干净检出里发现：只在留着旧空目录的
+                # 构建副本里才“存在”）。只有不带 mode= 的空目录条目可以这样；要定权限的目录必须真的在 overlay 里
+                self.assertIsNone(mode, "overlay.files 里的目录 %s/（mode=%s）在 overlay 里不存在" % (p, mode))
+                continue
             if p not in self.empty:
                 self.assertIsNotNone(mode, "%s/ 不是空目录：只有要定权限（mode=）时才需要写出来" % p)
 
