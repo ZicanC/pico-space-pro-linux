@@ -396,3 +396,37 @@ class GuestScriptTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JobCollectTest(unittest.TestCase):
+    """psl builder job --collect：同一卷上把结果移走（只留一份），目标里同名的旧项先删掉。"""
+
+    def test_collect_moves_results(self):
+        with tempfile.TemporaryDirectory() as t:
+            work = Path(t) / "work"
+            (work / "s").mkdir(parents=True)
+            (work / "s" / "job.sh").write_text("true\n")
+            out = work / "builder" / "out"
+            p = SimpleNamespace(out=out)
+            dst = work / "res"
+            (dst / "old").mkdir(parents=True)
+            (dst / "old" / "stale").write_text("x")
+
+            def fake_ssh(_p, _cmd, check=True):
+                job = out / "jobs" / "job"
+                (job / "old").mkdir()
+                (job / "old" / "new").write_text("n")
+                with open(job / "disk.img", "wb") as f:
+                    f.truncate(1 << 20)
+                return SimpleNamespace(returncode=0)
+
+            args = SimpleNamespace(script="s/job.sh", name=None, start=False, cpus=None, mem=None,
+                                   collect="res", args=[])
+            with mock.patch.object(C, "WORK", work), mock.patch.object(BL, "_paths", return_value=p), \
+                    mock.patch.object(BL, "running_pid", return_value=1), mock.patch.object(BL, "ssh", fake_ssh), \
+                    mock.patch.object(BL, "trim"), mock.patch.object(C, "info"):
+                self.assertEqual(BL.cmd_job(args), 0)
+            self.assertEqual(sorted(x.name for x in dst.iterdir()), ["disk.img", "old"])
+            self.assertEqual(os.listdir(dst / "old"), ["new"])
+            self.assertEqual((dst / "disk.img").stat().st_size, 1 << 20)
+            self.assertEqual(os.listdir(out / "jobs" / "job"), [])   # 原件移走了，不再多占一份

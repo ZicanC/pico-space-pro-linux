@@ -1794,8 +1794,9 @@ def cmd_job(args) -> int:
 
     The script runs as user psl (passwordless sudo) with cwd /psl/src (WORK, read-only) and
       PSL_SRC=/psl/src  PSL_OUT=/psl/out/jobs/<name>  PSL_IN_BUILDER=1  PSL_JOB=<name>
-    PSL_OUT starts empty. With --collect <WORK-relative dir> its contents are copied there on the
-    host afterwards (the VM cannot write WORK). Exit status: the script's."""
+    PSL_OUT starts empty. With --collect <WORK-relative dir> its contents are moved there on the
+    host afterwards (the VM cannot write WORK; same volume: rename, so only one copy remains;
+    otherwise an APFS clone or copy). Exit status: the script's."""
     p = _paths()
     rel = args.script
     src = C.WORK / rel
@@ -1827,7 +1828,14 @@ def cmd_job(args) -> int:
                     shutil.rmtree(target)
                 elif target.exists() or target.is_symlink():
                     target.unlink()
-                # cp -c：APFS 克隆，不占新空间，稀疏文件保持稀疏（shutil.copy2 会把空洞写成零）；别处退回 cp -R
+                # 同一卷上直接移走（rename）：结果只留一份。以前是 APFS 克隆，out/jobs/ 里的原件一直占着空间，
+                # 删掉取回的目录也腾不出来（两个构建树的 QEMU 素材一共多占约 23 GB）。跨卷时退回 cp -c（APFS 克隆，
+                # 稀疏文件保持稀疏；shutil.copy2 会把空洞写成零），再不行 cp -R
+                try:
+                    os.rename(item, target)
+                    continue
+                except OSError:
+                    pass
                 if subprocess.run(["cp", "-cRp", str(item), str(target)], capture_output=True).returncode:
                     if item.is_dir() and not item.is_symlink():
                         shutil.copytree(item, target, symlinks=True)

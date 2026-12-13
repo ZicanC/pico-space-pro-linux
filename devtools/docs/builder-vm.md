@@ -301,6 +301,8 @@ Homebrew QEMU 跑（HVF，`PSL_QEMU_ACCEL=tcg` 可选）。细节、对照表和
   `detect-zeroes=unmap`（零块直接变空洞），`psl builder status` 报宿主剩余空间，或作业开始前检查剩余空间。
 - **`psl builder job --collect` 把稀疏文件写成实际大小**（Python `shutil.copy2` 在 macOS 上不保留空洞：1 MiB 数据的 2 GiB 文件
   拷出来占 2 GiB）。rootfs 和 QEMU 素材因此不用 `--collect`，由 `stageA/env.sh` 的 `vfetch` 从 `out/jobs/<作业>/` 用 APFS 克隆取回。
+  后来 `--collect` 也改用克隆；M5.9 又发现克隆让 `out/jobs/` 里一直留着原件，删掉取回的目录腾不出空间（两个构建树的 QEMU
+  素材一共多占约 23 GB）。现在两者在同一卷上都直接移走（rename），结果只留一份；跨卷时才退回克隆或复制。
 - **9p 共享上的文件不能做 loop 设备**（loop 挂载变成只读、veritysetup 读到的内容不对），9p 上的软链接也读不了 xattr（`mkfs.erofs`
   失败）。需要的地方都先复制到缓存盘上（`job.sh alarm --out-local / --copy`）。
 - **Builder VM 的内核（`linux-aarch64` 7.3.8）没有 EROFS**，也没有 `erofsfuse`：rootfs 验证里挂载 erofs 的两项改在设备虚拟机里跑（阶段 A 测试内核，Mac 上的原生 QEMU），见阶段 A README §14.2。

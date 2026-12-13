@@ -46,9 +46,13 @@ vfetch() {
   local src="${PSL_BUILDER_DIR:-$PSL_WORK/builder}/out/jobs/$1" dst=$2 item
   [ -d "$src" ] || { echo "没有作业输出 $src" >&2; return 1; }
   mkdir -p "$dst"
+  # 同一卷上直接移走：结果只留一份（以前克隆，out/jobs/ 里的原件一直占空间，删掉取回的目录也腾不出来）
+  local same=0
+  [ "$(stat -f %d "$src" 2>/dev/null || stat -c %d "$src")" = "$(stat -f %d "$dst" 2>/dev/null || stat -c %d "$dst")" ] && same=1
   for item in "$src"/* "$src"/.[!.]*; do
     [ -e "$item" ] || [ -L "$item" ] || continue
     rm -rf "${dst:?}/${item##*/}"
+    if [ "$same" = 1 ] && mv "$item" "$dst/"; then continue; fi
     cp -cRp "$item" "$dst/" 2>/dev/null || cp -Rp "$item" "$dst/"
   done
 }
