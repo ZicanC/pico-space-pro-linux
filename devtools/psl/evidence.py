@@ -177,9 +177,14 @@ def driver_source(work: Path) -> Dict:
     return {"commit": None, "from": None}
 
 
-def collect_versions(backend: Optional[Dict], work: Optional[Path] = None, docker: bool = True) -> Dict:
-    """这次运行用的东西各是哪一版。backend = 后端描述（psl emu）；None 时只记公共部分。"""
+def collect_versions(backend: Optional[Dict], work: Optional[Path] = None, docker: Optional[bool] = None) -> Dict:
+    """这次运行用的东西各是哪一版。backend = 后端描述（psl emu）；None 时只记公共部分。
+    docker：要不要向 Docker 查镜像号。缺省跟着模拟器的运行方式（psl emu 的 default_runner()）：原生运行时不问
+    Docker（M5.8/M5.9：没装 Docker 或 Docker 卡住时，写记录不能跟着失败或挂住），镜像号记 None。"""
     work = work or C.WORK
+    if docker is None:
+        from psl import emu as _emu
+        docker = _emu.default_runner() == "docker"
     sa = C.stagea_paths()
     v: Dict = {
         "devtools": dict(version=__version__, **source_commit()),
