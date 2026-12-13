@@ -1,10 +1,14 @@
 #!/bin/bash
 # 在 debian 容器里运行：校验源码签名，按 gki-like.fragment 配置并编译 Image + 模块。
+# Builder VM（M5.8）里由 ../builder/job.sh 在同样的挂载点（/src /cache /build /out）下运行，PSL_IN_BUILDER=1：
+# 用虚拟机自己的工具链（Arch Linux ARM 的 GCC），不装包。
 set -euo pipefail
 V=$1; VARIANT=${2:-}; SRC=/cache/kernel; W=/build; O=/out
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null
-apt-get install -y -qq build-essential bc bison flex libssl-dev libelf-dev xz-utils gnupg dirmngr ca-certificates cpio kmod python3 >/dev/null
+if [ "${PSL_IN_BUILDER:-0}" != 1 ]; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq >/dev/null
+  apt-get install -y -qq build-essential bc bison flex libssl-dev libelf-dev xz-utils gnupg dirmngr ca-certificates cpio kmod python3 >/dev/null
+fi
 export GNUPGHOME=$(mktemp -d)
 # Greg Kroah-Hartman（稳定版发布签名）
 FPR=647F28654894E3BD457199BE38DBBDC86092693E
@@ -47,4 +51,5 @@ rm -rf $O/mods; make -s ARCH=arm64 INSTALL_MOD_PATH=$O/mods modules_install
 cp arch/arm64/boot/Image $O/Image; cp .config $O/config
 make -s kernelrelease > $O/kernelrelease
 sha256sum $O/Image > $O/SHA256SUMS
+[ "${PSL_IN_BUILDER:-0}" != 1 ] || { gcc --version | head -n1; ld --version | head -n1; } > $O/toolchain.txt
 echo "完成: $(cat $O/kernelrelease)"

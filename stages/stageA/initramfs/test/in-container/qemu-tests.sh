@@ -1,13 +1,27 @@
 #!/bin/bash
-# 在 debian 容器里用 qemu-system-aarch64（virt，TCG）跑 initramfs 场景测试。由 test/run-tests.sh 调用。
-#   /a : out/qemu-assets   /k : out/test-kernel   /i : out/initramfs   /logs : logs/qemu
+# 用 qemu-system-aarch64（virt）跑 initramfs 场景测试。由 test/run-tests.sh 调用。两种运行方式：
+#   docker 后端：在 debian 容器里，TCG（-cpu max）。/a : out/qemu-assets   /k : out/test-kernel   /i : out/initramfs   /logs : logs/qemu
+#   原生（M5.8，PSL_QEMU_NATIVE=1）：直接在 Mac 上，用 Homebrew 的 qemu-system-aarch64；目录由 QA QK QI QLOGS 给出；
+#     PSL_QEMU_ACCEL=hvf（默认，-cpu host）或 tcg（-cpu max，和容器里一样，要确定性的时候用）
 # 用法：qemu-tests.sh [测试名]
 set -uo pipefail
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null; apt-get install -y -qq --no-install-recommends qemu-system-arm python3 >/dev/null
-echo "qemu: $(qemu-system-aarch64 --version | head -1)"
+A=${QA:-/a} K=${QK:-/k} I=${QI:-/i} LOGS=${QLOGS:-/logs}
+ACCEL=${PSL_QEMU_ACCEL:-tcg}
+if [ "${PSL_QEMU_NATIVE:-0}" = 1 ]; then
+  # macOS：GNU coreutils（timeout、dd 的 iflag=skip_bytes、cp --sparse）放在 PATH 最前面；C 区域设置（和容器一样：
+  # 判据里的中文正则按字节匹配）
+  for d in /opt/homebrew/opt/coreutils/libexec/gnubin /usr/local/opt/coreutils/libexec/gnubin; do [ -d $d ] && PATH=$d:$PATH; done
+  export PATH LC_ALL=C
+  command -v timeout >/dev/null && dd --version >/dev/null 2>&1 || { echo "需要 GNU coreutils（brew install coreutils）"; exit 2; }
+  W=$(mktemp -d "${TMPDIR:-/tmp}/psl-qemu.XXXXXX"); trap 'rm -rf "$W"' EXIT
+else
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq >/dev/null; apt-get install -y -qq --no-install-recommends qemu-system-arm python3 >/dev/null
+  W=/tmp/q
+fi
+echo "qemu: $(qemu-system-aarch64 --version | head -1)，加速 $ACCEL"
 ONLY=${1:-}
-PASS=0; FAIL=0; W=/tmp/q; mkdir -p $W /logs
+PASS=0; FAIL=0; mkdir -p $W $LOGS
 
 mkbootconfig() {  # $1=输入 initrd $2=bootconfig 文本 $3=输出（内核 Documentation/admin-guide/bootconfig.rst 的格式）
   python3 - "$1" "$2" "$3" <<'P'
@@ -21,13 +35,18 @@ drive_args=""
 # 磁盘名后缀 @4k：以 4096 字节逻辑扇区挂载
 # 磁盘名前缀 rw:：$W 下的可写工作盘，写入跨启动保留（多次启动的 A/B 场景）；其余是 /a 下的素材，snapshot=on（不改素材）
 add_drive() {
-  local n f=$1 opt= src="file=/a/$1,format=raw,if=none,snapshot=on"
-  case "$f" in *@4k) f=${f%@4k}; opt=",logical_block_size=4096,physical_block_size=4096"; src="file=/a/$f,format=raw,if=none,snapshot=on";; esac
+  local n f=$1 opt= src="file=$A/$1,format=raw,if=none,snapshot=on"
+  case "$f" in *@4k) f=${f%@4k}; opt=",logical_block_size=4096,physical_block_size=4096"; src="file=$A/$f,format=raw,if=none,snapshot=on";; esac
   case "$f" in rw:*) src="file=$W/${f#rw:},format=raw,if=none,cache=unsafe";; esac
   n=$(echo "$drive_args" | grep -o -- '-device' | wc -l)
   drive_args="$drive_args -drive $src,id=d$n -device virtio-blk-pci,drive=d$n,romfile=$opt"
 }
-QEMU=(qemu-system-aarch64 -M virt -cpu max -smp 4 -m 2048 -accel tcg,thread=multi -display none -serial stdio -monitor none -nic none -no-reboot -kernel /k/Image)
+case "$ACCEL" in
+  hvf) MACH=(-M virt,gic-version=3 -cpu host -accel hvf) ;;
+  tcg) MACH=(-M virt -cpu max -accel tcg,thread=multi) ;;
+  *) echo "PSL_QEMU_ACCEL 只能是 hvf 或 tcg"; exit 2 ;;
+esac
+QEMU=(qemu-system-aarch64 "${MACH[@]}" -smp 4 -m 2048 -display none -serial stdio -monitor none -nic none -no-reboot -kernel $K/Image)
 
 # run_test 名称 超时 "cmdline" "bootconfig|-" "额外 cpio|-" 磁盘... -- 必须出现的正则... -- 不能出现的正则...
 # 控制台输入：若存在 $W/input.<名称>，在 INPUT_DELAY 秒后经 FIFO 喂给串口（qemu 退出后立即结束喂数据的进程）
@@ -40,8 +59,8 @@ run_test() {
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do must+=("$1"); shift; done; [ $# -gt 0 ] && shift
   mustnot=("$@")
   # 和真机一样：vendor_boot ramdisk 在前，init_boot（PSL）ramdisk 在后，直接拼接
-  cat /a/vendor_ramdisk.cpio.lz4 /i/psl-initramfs.cpio.lz4 > $W/rd
-  [ "$extra" != - ] && cat /a/$extra >> $W/rd
+  cat $A/vendor_ramdisk.cpio.lz4 $I/psl-initramfs.cpio.lz4 > $W/rd
+  [ "$extra" != - ] && cat $A/$extra >> $W/rd
   if [ "$bcfg" != - ]; then mkbootconfig $W/rd "$bcfg" $W/rd.bc; mv $W/rd.bc $W/rd; cmd="$cmd bootconfig"; fi
   echo "=== $name: $cmd"
   t0=$(date +%s)
@@ -49,21 +68,21 @@ run_test() {
     rm -f $W/fifo; mkfifo $W/fifo
     ( sleep "${INPUT_DELAY:-25}"; cat $W/input.$name; exec sleep 3600 ) > $W/fifo &
     feeder=$!
-    timeout $to "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < $W/fifo > /logs/$name.log 2>&1
+    timeout $to "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < $W/fifo > $LOGS/$name.log 2>&1
     rc=$?
     pkill -P $feeder 2>/dev/null; kill $feeder 2>/dev/null; wait $feeder 2>/dev/null
   else
-    timeout $to "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < /dev/null > /logs/$name.log 2>&1
+    timeout $to "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < /dev/null > $LOGS/$name.log 2>&1
     rc=$?
   fi
   dt=$(( $(date +%s) - t0 ))
-  tr -d '\r' < /logs/$name.log > $W/l; mv $W/l /logs/$name.log
+  tr -d '\r' < $LOGS/$name.log > $W/l; mv $W/l $LOGS/$name.log
   ok=1
-  for re in "${must[@]}"; do grep -qE -- "$re" /logs/$name.log || { echo "   缺少: $re"; ok=0; }; done
-  for re in "${mustnot[@]}"; do grep -qE -- "$re" /logs/$name.log && { echo "   不应出现: $re"; ok=0; }; done
+  for re in ${must[@]+"${must[@]}"}; do grep -qE -- "$re" $LOGS/$name.log || { echo "   缺少: $re"; ok=0; }; done
+  for re in ${mustnot[@]+"${mustnot[@]}"}; do grep -qE -- "$re" $LOGS/$name.log && { echo "   不应出现: $re"; ok=0; }; done
   [ $rc = 124 ] && { echo "   超时（${to}s）"; ok=0; }
   if [ $ok = 1 ]; then echo "PASS: $name（${dt}s，qemu rc=$rc）"; PASS=$((PASS+1)); else echo "FAIL: $name（${dt}s，qemu rc=$rc），日志 logs/qemu/$name.log"; FAIL=$((FAIL+1)); fi
-  grep -E "^psl-init:|PSL-BOOTTEST|FAKE-ANDROID|SHELL-" /logs/$name.log | awk '!seen[$0]++' | sed 's/^/   | /' | head -70
+  grep -E "^psl-init:|PSL-BOOTTEST|FAKE-ANDROID|SHELL-" $LOGS/$name.log | awk '!seen[$0]++' | sed 's/^/   | /' | head -70
 }
 
 BASE="console=ttyAMA0 panic=-1"
@@ -207,7 +226,7 @@ run_test T17-4k-sectors 300 "$BASE psl.rootwait=2 psl.fallback-timeout=0" 'andro
 
 # ---------- A/B（README §11）：多次启动的场景，盘是 $W 下的可写副本，写入跨启动保留 ----------
 #   seq_begin 名称            （只跑点名的场景时返回 1）
-#   seq_boot 标签 超时 "cmdline" "bootconfig|-" "额外 cpio|-" 磁盘...      日志 /logs/<名称>.<标签>.log
+#   seq_boot 标签 超时 "cmdline" "bootconfig|-" "额外 cpio|-" 磁盘...      日志 $LOGS/<名称>.<标签>.log
 #   seq_expect 标签 正则...   / seq_reject 标签 正则...                    seq_end
 SEQ=; SEQ_OK=1; SEQ_T0=0; SEQ_N=0
 seq_begin() {
@@ -217,8 +236,8 @@ seq_begin() {
 seq_boot() {
   local tag=$1 to=$2 cmd=$3 bcfg=$4 extra=$5 rc; shift 5
   drive_args=""; for d in "$@"; do add_drive "$d"; done
-  cat /a/vendor_ramdisk.cpio.lz4 /i/psl-initramfs.cpio.lz4 > $W/rd
-  [ "$extra" != - ] && cat /a/$extra >> $W/rd
+  cat $A/vendor_ramdisk.cpio.lz4 $I/psl-initramfs.cpio.lz4 > $W/rd
+  [ "$extra" != - ] && cat $A/$extra >> $W/rd
   if [ "$bcfg" != - ]; then mkbootconfig $W/rd "$bcfg" $W/rd.bc; mv $W/rd.bc $W/rd; cmd="$cmd bootconfig"; fi
   echo "   --- $tag: $cmd"
   if [ -n "${SEQ_KILL_RE:-}" ]; then
@@ -226,10 +245,10 @@ seq_boot() {
     # 已经交出去的留在盘文件里（工作盘是 cache=unsafe，宿主机没有崩溃）
     # （QEMU 直接放后台、自己计超时：容器里没有 pkill，隔着 timeout 杀不到 QEMU）
     local qpid killed=0 t1=$(( $(date +%s) + to ))
-    "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < /dev/null > /logs/$SEQ.$tag.log 2>&1 &
+    "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < /dev/null > $LOGS/$SEQ.$tag.log 2>&1 &
     qpid=$!
     while kill -0 $qpid 2>/dev/null; do
-      if grep -qaE -- "$SEQ_KILL_RE" /logs/$SEQ.$tag.log; then sleep "${SEQ_KILL_DELAY:-1}"; kill -0 $qpid 2>/dev/null && kill -KILL $qpid && killed=1; break; fi
+      if grep -qaE -- "$SEQ_KILL_RE" $LOGS/$SEQ.$tag.log; then sleep "${SEQ_KILL_DELAY:-1}"; kill -0 $qpid 2>/dev/null && kill -KILL $qpid && killed=1; break; fi
       [ "$(date +%s)" -ge $t1 ] && { kill -KILL $qpid; break; }
       sleep 0.3
     done
@@ -238,23 +257,23 @@ seq_boot() {
     else echo "   $tag：没等到断电点「$SEQ_KILL_RE」（qemu rc=$rc）"; SEQ_OK=0; fi
     SEQ_KILL_RE=; SEQ_KILL_DELAY=
   else
-    timeout $to "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < /dev/null > /logs/$SEQ.$tag.log 2>&1; rc=$?
+    timeout $to "${QEMU[@]}" -initrd $W/rd -append "$cmd" $drive_args < /dev/null > $LOGS/$SEQ.$tag.log 2>&1; rc=$?
   fi
-  tr -d '\r' < /logs/$SEQ.$tag.log > $W/l; mv $W/l /logs/$SEQ.$tag.log
+  tr -d '\r' < $LOGS/$SEQ.$tag.log > $W/l; mv $W/l $LOGS/$SEQ.$tag.log
   SEQ_N=$((SEQ_N + 1))
   [ $rc = 124 ] && { echo "   $tag：超时（${to}s）"; SEQ_OK=0; }
-  grep -E "^psl-init:|PSL-BOOTTEST (state|slot|image|carry|status|update|install|verify|bootok|activate|rollback|canary|meta|failed)|reboot: Restarting|FAKE-ANDROID|verity:.*corrupt|Kernel panic" /logs/$SEQ.$tag.log | awk '!seen[$0]++' | sed "s/^/   | $tag | /" | head -80
+  grep -E "^psl-init:|PSL-BOOTTEST (state|slot|image|carry|status|update|install|verify|bootok|activate|rollback|canary|meta|failed)|reboot: Restarting|FAKE-ANDROID|verity:.*corrupt|Kernel panic" $LOGS/$SEQ.$tag.log | awk '!seen[$0]++' | sed "s/^/   | $tag | /" | head -80
 }
-seq_expect() { local tag=$1 re; shift; for re in "$@"; do grep -qE -- "$re" /logs/$SEQ.$tag.log || { echo "   $tag 缺少: $re"; SEQ_OK=0; }; done; }
-seq_reject() { local tag=$1 re; shift; for re in "$@"; do grep -qE -- "$re" /logs/$SEQ.$tag.log && { echo "   $tag 不应出现: $re"; SEQ_OK=0; }; done; return 0; }
+seq_expect() { local tag=$1 re; shift; for re in "$@"; do grep -qE -- "$re" $LOGS/$SEQ.$tag.log || { echo "   $tag 缺少: $re"; SEQ_OK=0; }; done; }
+seq_reject() { local tag=$1 re; shift; for re in "$@"; do grep -qE -- "$re" $LOGS/$SEQ.$tag.log && { echo "   $tag 不应出现: $re"; SEQ_OK=0; }; done; return 0; }
 seq_end() {
   local dt=$(( $(date +%s) - SEQ_T0 ))
   if [ $SEQ_OK = 1 ]; then echo "PASS: $SEQ（${dt}s，$SEQ_N 次启动）"; PASS=$((PASS+1)); else echo "FAIL: $SEQ（${dt}s，$SEQ_N 次启动），日志 logs/qemu/$SEQ.*.log"; FAIL=$((FAIL+1)); fi
   rm -f $W/ab.img
 }
-[ -f /a/ab.env ] && . /a/ab.env
+[ -f $A/ab.env ] && . $A/ab.env
 AB_BC='androidboot.slot_suffix = "_a"'
-ab_disk() { cp --sparse=always /a/disk-ab.img $W/ab.img; }
+ab_disk() { cp --sparse=always $A/disk-ab.img $W/ab.img; }
 # 把槽 0 的镜像原样复制到槽 1（相当于两个槽装了同一个版本）
 ab_dup_slot() { dd if=$W/ab.img of=$W/ab.img bs=1M iflag=skip_bytes,count_bytes oflag=seek_bytes skip=$ROOT0_OFF seek=$ROOT1_OFF count=$V1_SIZE conv=notrunc,sparse status=none; }
 
@@ -292,7 +311,7 @@ if seq_begin T18-ab-update; then
     "PSL-BOOTTEST status: 发布序号：运行中的镜像 $((V1_SEQ + 1))，防降级下限 $((V1_SEQ + 1))" "PSL-BOOTTEST meta=.*MIN_SEQ=$((V1_SEQ + 1))( |\$)" 'PSL-BOOTTEST done'
   seq_reject b2 "$NOFAIL" 'Kernel panic' "$NO_ANDROID_LEAK" "$SHELLERR" "$UNITERR" 'verity:.*corrupt' '回退：'
   # machine-id 在白名单里：更新前后必须是同一个
-  m1=$(sed -n 's/.*PSL-BOOTTEST image=.* mid=\([0-9a-f]\{32\}\)$/\1/p' /logs/$SEQ.b1.log | head -1); m2=$(sed -n 's/.*PSL-BOOTTEST image=.* mid=\([0-9a-f]\{32\}\)$/\1/p' /logs/$SEQ.b2.log | head -1)
+  m1=$(sed -n 's/.*PSL-BOOTTEST image=.* mid=\([0-9a-f]\{32\}\)$/\1/p' $LOGS/$SEQ.b1.log | head -1); m2=$(sed -n 's/.*PSL-BOOTTEST image=.* mid=\([0-9a-f]\{32\}\)$/\1/p' $LOGS/$SEQ.b2.log | head -1)
   [ -n "$m1" ] && [ "$m1" = "$m2" ] || { echo "   machine-id 更新前后不同：$m1 / $m2"; SEQ_OK=0; }
   seq_end
 fi

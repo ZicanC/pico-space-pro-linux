@@ -27,14 +27,22 @@
 # to the shared tree, so the frozen base / debug / emu builds cannot be affected by it.
 #
 # Environment: JOBS (default 3), FORCE=1, PSL_COMPOSITOR_DIR (default ../../compositor).
+# Backend (M5.8): PSL_BUILD_BACKEND=builder (default) runs the toolchain steps in the Builder VM
+# (scripts/builder-job.sh via "psl builder job"; clang/LLVM 23 of Arch Linux ARM, no Docker) and
+# the host-only steps (prepare) here; the results come back to out/builder/<variant>/ and are
+# installed where the docker path writes them (INSTALL=0 leaves them in out/builder/ for a
+# comparison; "install" copies them later). PSL_BUILD_BACKEND=docker: the docker path, unchanged.
+#
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$(cd "$HERE/.." && pwd)"
 : "${JOBS:=3}"
 export OUT_DIR="$S/out/b11"
-export PSL_ENV_SH="$S/env.sh"
+# Inside the Builder VM (builder-job.sh, PSL_IN_BUILDER=1) builder-env.sh replaces env.sh: same
+# variables, but drun runs commands directly instead of in the docker image.
+if [ "${PSL_IN_BUILDER:-0}" = 1 ]; then export PSL_ENV_SH="$HERE/builder-env.sh"; else export PSL_ENV_SH="$S/env.sh"; fi
 # shellcheck source=../env.sh
-source "$S/env.sh"
+source "$PSL_ENV_SH"
 
 B10=$S/out/b10k
 B11=$S/out/b11
@@ -335,6 +343,17 @@ cmd_verify() {
 }
 
 cmd_all() { cmd_prepare; cmd_src; cmd_kernel; cmd_drivers; cmd_modtree; cmd_verify; }
+
+# Builder VM backend: host-only steps here, the rest in the VM (see the header)
+if [ "${PSL_IN_BUILDER:-0}" != 1 ] && [ "${PSL_BUILD_BACKEND:-builder}" = builder ]; then
+  source "$HERE/builder-host.sh"
+  case "${1:-}" in
+    prepare) "cmd_$1"; exit $? ;;
+    src|config|kernel|drivers|modtree|verify) builder_job b11 "$1"; exit $? ;;
+    all) cmd_prepare; builder_job b11 src kernel drivers modtree verify; exit $? ;;
+    install) builder_install b11; exit $? ;;
+  esac
+fi
 
 case "${1:-}" in
   prepare|src|config|kernel|drivers|modtree|verify|all) "cmd_$1" ;;

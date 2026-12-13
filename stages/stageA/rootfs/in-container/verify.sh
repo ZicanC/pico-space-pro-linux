@@ -300,7 +300,9 @@ StandardOutput=journal+console
 ExecStart=/bin/sh -c 'st=$(systemctl is-system-running --wait); { echo "PSL-BOOTTEST state=$st"; echo "PSL-BOOTTEST target=$(systemctl is-active multi-user.target)"; systemctl --failed --no-legend --plain | sed "s/^/PSL-BOOTTEST failed: /"; systemd-analyze 2>/dev/null | head -1 | sed "s/^/PSL-BOOTTEST /"; } | tee /var/tmp/psl-boottest.out; sync; systemctl poweroff'
 U
 mount -t tmpfs tmpfs /run; tr -d - < /proc/sys/kernel/random/uuid > /etc/machine-id   # 宿主容器自己的 machine-id（nspawn 需要）
-timeout 180 systemd-nspawn -q --register=no --keep-unit --uuid=$(tr -d - < /proc/sys/kernel/random/uuid) -D $M \
+# PSL_NSPAWN_NET：Builder VM 里（builder/job.sh）容器和虚拟机共用网络命名空间（docker 的容器有自己的），设成 --private-network：
+# 否则被测系统的 sshd 抢不到 22 端口（虚拟机自己的 sshd 占着），它的 networkd 还会去管虚拟机的网卡
+timeout 180 systemd-nspawn -q --register=no --keep-unit ${PSL_NSPAWN_NET:-} --uuid=$(tr -d - < /proc/sys/kernel/random/uuid) -D $M \
   --bind-ro=/tmp/psl-boottest.service:/etc/systemd/system/psl-boottest.service \
   --bind-ro=/dev/null:/etc/systemd/system/console-getty.service \
   -b systemd.unit=multi-user.target systemd.wants=psl-boottest.service > /tmp/nspawn.log 2>&1

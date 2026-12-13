@@ -55,6 +55,7 @@ work/stageA/
 
 ## 3. 怎么跑
 
+（M5.8 起默认在 Builder VM 里构建、QEMU 场景用 Mac 上的原生 QEMU，不再需要 Docker，见 §14；`PSL_BUILD_BACKEND=docker` 走下面说的 Docker 路径。）
 都在 macOS 上通过 Docker Desktop（arm64）执行，宿主只需要 bash、curl、docker、python3。一条命令跑完全部验证（先要有测试内核）：`./run-all.sh`；分步：
 
 ```bash
@@ -777,3 +778,85 @@ devtools 模拟器里给 `psl-zram.service` 加的“失败自动重试”drop-i
 - libhybris、Android 容器在 stageA 的 QEMU 里没有运行过（没有原厂分区的素材；只验证了包装上了、单元没有自启动、Android 分区被映射出来）。
 - 合成器清单里的可选项“把图形会话起来了算进启动成功的条件”没有做：那样没有显示设备时每次启动都会被算成失败。
 - 镜像变大的影响没有处理：槽镜像从约 395 MiB 到约 614 MiB，`vulkan-swrast` 和 `llvm-libs` 是软件渲染用的，真机的 GPU 驱动确定之后可以去掉。
+
+## 14. M5.8：Builder VM 后端（不用 Docker，2026-12-12）
+
+构建脚本默认在 **Builder VM** 里运行（Mac 上原生 QEMU 里的 Arch Linux ARM 构建机，见
+[`devtools/docs/builder-vm.md`](../../devtools/docs/builder-vm.md)），QEMU 场景直接用 Mac 上的 Homebrew QEMU。
+`PSL_BUILD_BACKEND=docker` 仍走原来的 Docker 路径。两条路径用**同一份** in-container 脚本、同样的判据，产物放在同一个位置。
+
+### 14.1 用法
+
+命令和以前一样（经构建副本：`python3 tools/workspace.py run stageA/<脚本>`）。宿主要求：Homebrew 的 `qemu`、`gnupg`
+（`gpgv`）、`coreutils`（QEMU 场景要 GNU `timeout`、`dd`、`cp`），以及初始化好的 Builder VM（`psl builder init`）。
+`PSL_BUILDER_DIR` 选虚拟机实例（默认 `WORK/builder`）；虚拟机没开时作业自动开机、做完关机，已经开着就直接用。
+
+| 脚本 | Builder VM 里怎么跑 |
+|---|---|
+| `kernel-test/build-test-kernel.sh` | `builder/job.sh kernel`：虚拟机自己的工具链（GCC 16.1.1、binutils 2.46），挂载点和容器相同（`/src /cache /build /out`），构建树在虚拟机缓存盘 `/var/cache/psl/build/stagea-kbuild`（相当于 docker 卷 `psl-stagea-kbuild`） |
+| `rootfs/build-rootfs.sh` | `builder/job.sh rootfs`：宿主上用 `gpgv` 和 Builder VM 固定的同一把 Arch Linux ARM 构建密钥核对引导 tarball（不再 `docker import`）；虚拟机里把**同一个 tarball** 解成目录当作 `psl-alarm-host` 镜像，每次运行一层新的 overlay（和容器一样，改动不留下），原样运行 `mkrootfs.sh`。结果先取回暂存目录，再按 `publish.sh` 的规则发布到 `out/rootfs`（内容没变的文件不动） |
+| `rootfs/verify-rootfs.sh`、`initramfs/test/psl-tool-test.sh`、`initramfs/test/make-assets.sh` | `builder/job.sh alarm`：同一个 `psl-alarm-host` 替身、同样的挂载点、同一段脚本 |
+| `initramfs/build-initramfs.sh` | `builder/job.sh initramfs`：按 `initramfs.conf` 的 Debian 快照 `debootstrap` 出的 chroot（相当于 `debian:bookworm`），原样运行 `build.sh`。合并原厂 init_boot（仅本地）时，宿主先把原厂 init_boot 和 AOSP 工具复制到 WORK 下的暂存目录（虚拟机看不到 WORK 外面的链接目标），用完删掉 |
+| `initramfs/test/local-stock-handoff.sh`（仅本地） | 不进虚拟机：在 Mac 上直接用 Homebrew QEMU 运行 `in-container/local-stock-handoff.sh`（`PSL_QEMU_ACCEL` 同下）：L1、L2 **2/2 通过**（和 Docker 相同） |
+| `initramfs/test/run-tests.sh` | 不进虚拟机：在 Mac 上直接运行 `in-container/qemu-tests.sh`（Homebrew `qemu-system-aarch64`）。`PSL_QEMU_ACCEL=hvf`（默认，`-cpu host`）或 `tcg`（`-cpu max`，和容器里一样的确定性模拟） |
+
+`builder/vrun.sh` 是虚拟机里“`docker run`”的替身：每次一个新的挂载命名空间（`sudo unshare -m`），按 `-v` 绑定挂载；
+`--root 目录` 时以 overlayfs 把目录当容器镜像（上层是这次运行的临时目录），挂好 `/proc /sys /dev`，换上虚拟机的
+`/etc/resolv.conf`。阶段 B 和合成器的内核构建也用它。`builder/compare-trees.py` 比较两个产物目录（下面的对照都用它）。
+
+### 14.2 和 Docker 产物的对照
+
+参照物是迁移前 Docker 构建的产物（复制在构建副本的 `m58-ref/docker/` 下）。复现：两种后端各构建一次，然后
+`python3 stages/stageA/builder/compare-trees.py <Docker 产物目录> <Builder VM 产物目录> --config`。
+
+| 产物 | 结果 | 差异的原因 |
+|---|---|---|
+| rootfs（`out/rootfs`） | **ext4 和 erofs 镜像逐字节相同**（`78a4cca7…`、`d0a307f4…`，就是 §13.3 冻结的哈希），`packages.manifest`、`tree.sha256`、`verity.info`、`SHA256SUMS` 等 11 个文件相同；重建没有改动已发布的镜像（inode、mtime 不变） | `build-info.txt` 只差 `built_at`；`tree.list` 有 5 行不同：构建时那个文件系统上的**目录大小**（`/usr/include` 20480 对 16384 等，ext4 目录块的分配次序不同），镜像里的目录由 `mkfs.ext4 -d` / `mkfs.erofs` 自己重建，不受影响。多了 `builder-toolchain.txt`（虚拟机内核和包版本） |
+| 测试内核（`out/test-kernel`） | 同样的 539 个模块（文件清单相同）；`kernelrelease` 相同（`6.12.58`）；`modules.dep`、`modules.alias`、`modules.symbols`、`modules.softdep`、`modules.order`、`modules.builtin`、`modules.builtin.modinfo`、`modules.devname` 逐字节相同（模块之间的依赖、别名、导出符号都没变）；Image 和每个 `.ko` 不同 | 编译器不同：Docker 是 Debian bookworm 的 `gcc 12.2.0-14+deb12u1` / binutils 2.40，虚拟机是 Arch Linux ARM 的 `gcc 16.1.1 20260430` / binutils 2.46。配置只差 18 个由工具链探测出来的符号（`CC_VERSION_TEXT`、`GCC_VERSION`、`AS_VERSION`、`LD_VERSION`、`PAHOLE_VERSION`、`CC_HAS_ASM_GOTO_OUTPUT`、`GCC_ASM_GOTO_OUTPUT_BROKEN`、`GCC_PLUGINS` 等），GKI 对齐的断言全部照样成立；Image 小了 1.3 MiB（24 420 864 对 25 801 216 字节）。虚拟机的 depmod（kmod 34）多生成一个 `modules.weakdep` |
+| initramfs（`out/initramfs`） | **4 个文件全部逐字节相同**：`psl-initramfs.cpio.lz4`（`162d9075…`，§13.3 冻结的哈希）、`psl-tool`（`545d53cb…`）、`SHA256SUMS`、`build-info.txt`；`build-deps.txt`（快照里装上的 busybox-static、e2fsck-static、gcc、libc6-dev… 的版本）相同。仅本地的 `local-only/init_boot.psl.img`（`f655157e…`）和合并后的 ramdisk（`340ed8bc…`）与 12-11 那次 Docker 构建的哈希（`logs/initramfs-build.log`）相同 | 两边是同一个 Debian 快照（bookworm `20261201T000000Z`）装出来的同一套包，`build.sh` 原样运行 |
+| QEMU 素材（`out/qemu-assets`） | 由上面两项生成；A/B 场景用到的 root hash 每次构建都不同（素材里的镜像带随机内容的 canary），Docker 路径也一样，所以不比哈希，比 QEMU 场景的结果 | — |
+
+其它判据（Builder VM 后端，2026-12-12）：
+
+| 检查 | 结果 | 说明 |
+|---|---|---|
+| ash 单元测试（`build-initramfs.sh` 里） | 31/31 | 和 Docker 相同 |
+| psl-tool 单元测试 | 26/26，6 项 dm-verity 设备测试跳过 | 和 Docker 相同（跳过的由 QEMU T27 跑） |
+| rootfs 验证（`verify-rootfs.sh`） | 78 PASS、1 FAIL、1 SKIP（Docker 80/80） | 两项都因为 **Builder VM 的内核（Arch Linux ARM 的 `linux-aarch64` 7.3.8）没有 EROFS**（既不是模块也没编进去）：“erofs 与 ext4 逐文件一致”只能用 `fsck.erofs` 做（SKIP 挂载那一半）；“psl-update 全流程”准备新槽的 var 时要挂载新槽的 erofs，挂不上（FAIL）。同一条 psl-update 流程由 QEMU 的 A/B 场景（T18、T22、T23 等）在测试内核上验证，全部通过。另外两处为虚拟机调整过：`/out` 先复制到虚拟机缓存盘上再挂进去（9p 上的文件做 loop 设备读出来不对，veritysetup 会失败），`systemd-nspawn` 加 `--private-network`（`PSL_NSPAWN_NET`；容器和虚拟机共用网络命名空间，被测系统的 sshd 抢不到 22 端口） |
+
+### 14.3 QEMU 场景（Mac 原生 QEMU 11.1.4，HVF）
+
+用 Builder VM 构建的测试内核、rootfs 和素材，`run-tests.sh` **27/27 通过**，总共 14 分 42 秒（`logs/qemu/`）。
+普通场景 T1–T3、T8、T9、T16 各约 33 秒（Docker 里 TCG 要几分钟）；A/B 场景 T18 72 秒（Docker 243 秒）、T22 108 秒（403 秒）、
+T25 102 秒（289 秒）。`PSL_QEMU_ACCEL=tcg`（原生 QEMU 的 TCG，`-cpu max`，和容器里一样的模拟方式）也试过：T1 通过，66 秒。
+
+第一次在 HVF 下跑，T19、T20、T22、T23、T25 各有一次启动缺了最后的 `PSL-BOOTTEST done`：测试 rootfs 里的
+`boottest` 经一个异步的 `>(…)` 转写进程把每行同时写到 stdout 和 kmsg，打完 `done` 立刻 `systemctl poweroff`，
+关机抢在转写进程之前，最后几行到不了串口（TCG 慢，碰巧来得及）。修法在 `in-container/mkassets.sh`：打完 `done`
+先关掉管道、等转写进程结束（最多 10 秒）再关机。判据没改，重新生成素材后 27/27。
+
+### 14.4 实测耗时（2026-12-12，Apple M4，Builder VM 4 CPU / 4096 MB）
+
+| 步骤 | 耗时 | 说明 |
+|---|---|---|
+| `build-test-kernel.sh`（从零构建） | 作业 521 秒，整条命令 8 分 43 秒 | Image + 539 个模块，`-j4` |
+| `build-rootfs.sh` | 作业 226 秒，整条命令 4 分 49 秒 | 含第一次解开引导 tarball（约 1 分钟）；之后的重建不用再解 |
+| `build-initramfs.sh`（含原厂合并） | 作业 65 秒，整条命令 1 分 14 秒 | 含第一次 `debootstrap` 和快照里的 `apt-get`（约 60 秒）；Debian 的 chroot 留在缓存盘上，下次直接用 |
+| `psl-tool-test.sh` | 作业 104 秒 | |
+| `verify-rootfs.sh` | 作业 179 秒 | 含 `pacman -Sy` 联网和 nspawn 启动 |
+| `make-assets.sh` | 作业 373 秒 | 素材约 11 GiB（稀疏） |
+| `run-tests.sh`（HVF） | 14 分 42 秒 | 27 个场景 |
+
+### 14.5 限制和注意事项
+
+- **磁盘**：虚拟机的缓存盘是宿主上的稀疏文件，客体里删掉的块要 `fstrim` 才还给宿主。每个作业结束时 `job.sh` 会
+  `fstrim /var/cache/psl`；`mkassets.sh` 在 lpmake 写完整块的零之后马上 `fallocate -d` + `fstrim`。即便如此，
+  `make-assets.sh` 在虚拟机里还要十几 GiB 临时空间，宿主上至少留 20 GiB 再跑。
+- `psl builder job --collect` 在 macOS 上用 Python 的 `shutil.copy2`，**稀疏文件会写成实际大小**（4 GiB 的 rootfs
+  镜像、整盘镜像）。所以 rootfs 和 QEMU 素材不用 `--collect`，由 `env.sh` 的 `vfetch` 从作业输出目录用 APFS 克隆
+  （`cp -c`）取回。
+- 9p 共享上的文件 loop 挂载只能只读、软链接读不了 xattr（`mkfs.erofs` 失败），所以 QEMU 素材的 `/out` 先放在虚拟机的
+  缓存盘上，做完再逐项拷出来（拷一项删一项再 `fstrim`）。
+- `PSL_WITH_STOCK_MODULES=1`（把原厂模块放进 rootfs）只支持 Docker 后端：原厂 fs 目录不在 WORK 里。
+- `stock-dryrun.sh`、`probe-mkinitcpio.sh`（要原厂文件、只在本地用，不在 `run-all.sh` 里）还没迁，仍用 Docker。
+- `KERNEL_VARIANT=fhandle|devtmpfs|base` 的诊断内核走同一条路径，但这次没有在虚拟机里编过。

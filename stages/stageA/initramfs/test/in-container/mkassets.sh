@@ -85,6 +85,7 @@ cat > /mnt/r/usr/lib/psl/boottest <<'U'
 #!/bin/bash
 # 每一行同时以 notice 级别写进 kmsg：console=ttynull（T16）时只有 kmsg 能到串口
 exec > >(while IFS= read -r l; do echo "$l"; echo "<5>$l" > /dev/kmsg; done) 2>&1
+LOGGER=$!
 st=$(timeout 240 systemctl is-system-running --wait)
 echo "PSL-BOOTTEST state=$st"
 systemctl --failed --no-legend --plain | sed 's/^/PSL-BOOTTEST failed: /'
@@ -148,6 +149,10 @@ echo "PSL-BOOTTEST gadget=$(systemctl is-active psl-usb-gadget.service 2>/dev/nu
 sed 's/^/PSL-BOOTTEST state: /' /run/psl/state
 echo "PSL-BOOTTEST log-lines=$(wc -l < /run/psl/initramfs.log)"
 echo "PSL-BOOTTEST done"
+# 上面的转写进程是异步的：先关掉管道、等它把剩下的行写完再关机。否则关机抢在前面，最后几行（包括 done）到不了串口
+# （TCG 下慢，碰巧来得及；Mac 原生 QEMU 的 HVF 下 A/B 场景的最后一次启动经常丢掉这几行）
+exec >/dev/null 2>&1
+for i in $(seq 100); do kill -0 $LOGGER 2>/dev/null || break; sleep 0.1; done
 systemctl poweroff
 U
 chmod 755 /mnt/r/usr/lib/psl/boottest
@@ -214,6 +219,10 @@ printf 'ACTIVE=0\nSLOT0_STATE=good\nSLOT0_ROOTHASH=%064d\nSLOT1_STATE=bad\n' 0 >
 for m in meta-new1 meta-ab2 meta-badhash meta-minseq; do mkfs.ext4 -q -F -b 4096 -L pslmeta -d $T/$m $O/$m.img 16M; done
 
 log "super.img（AOSP lpmake，真实的 liblp 格式）"
+# lpmake 把分区里的零也实打实写出来（几个 GiB）。写完马上把全零的块变回空洞（fallocate -d，内容不变），能 fstrim 的话
+# 把空间还给下面的磁盘：Builder VM 里 /out 在缓存盘上，缓存盘是宿主上的稀疏文件，不还就一直占着宿主的空间。
+# Docker 里 /out 是宿主目录，fstrim 不支持，忽略
+holes() { fallocate -d "$@" 2>/dev/null || true; fstrim /out >/dev/null 2>&1 || true; }
 A=1048576; al() { echo $(( ( $(stat -c %s $1) + A - 1 ) / A * A )); }
 S_SYS=$(al $O/system.img); S_ODM=$(al $O/odm.img); S_SD=$(al $O/system_dlkm.img); S_VD=$(al $O/vendor_dlkm.img); S_V=$(al $O/vendor.img); S_L=$(al $O/rootfs-test.ext4)
 S_RO=$(al $O/rootfs-test.erofs); S_VAR=$(al $O/var.img); S_H=$(al $O/home.img); S_M=$(al $O/meta0.img)
@@ -237,6 +246,7 @@ lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device supe
   --partition system_dlkm_b:readonly:0:psl_dynamic_partitions_b --partition vendor_dlkm_b:readonly:0:psl_dynamic_partitions_b \
   --partition system_a-cow:none:$A \
   --output $O/super.img >/dev/null
+holes $O/super.img
 lpdump $O/super.img > $O/super.lpdump.txt
 # A/B 测试盘的 super：两个根槽（psl_root0 装 v1，psl_root1 空着、且故意标成 readonly——非活动槽由 initramfs 强制可写映射）、
 # 两个 var、home、psl_meta（空的 bootstate）和四个预置状态的 psl_meta_*。根槽比镜像大 16 MiB
@@ -253,6 +263,7 @@ lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device supe
   --partition psl_meta_badhash:none:$S_M --image psl_meta_badhash=$O/meta-badhash.img \
   --partition psl_meta_minseq:none:$S_M --image psl_meta_minseq=$O/meta-minseq.img \
   --output $O/super-ab.img >/dev/null
+holes $O/super-ab.img
 lpdump $O/super-ab.img > $O/super-ab.lpdump.txt
 lp_start() { awk -v n="Name: $1" '$0 ~ n"$" {f = 1} f && / linear / {print $NF; exit}' $O/super-ab.lpdump.txt; }
 # 各分区在测试盘里的字节偏移（GPT 分区从 1 MiB 开始）：QEMU 测试在盘的副本上直接改字节、复制槽
@@ -266,6 +277,7 @@ lpmake --metadata-size 65536 --super-name super --metadata-slots 3 --device supe
   --group psl_dynamic_partitions_a:$((2*S_SD)) \
   --partition system_dlkm_a:readonly:$S_SD:psl_dynamic_partitions_a --image system_dlkm_a=$O/system_dlkm.img \
   --partition system_a-cow:none:$S_SD --output $O/super-cow.img >/dev/null
+holes $O/super-cow.img
 
 # GPT 磁盘：$1=输出 $2=分区名 $3=分区内容镜像
 gpt_disk() {

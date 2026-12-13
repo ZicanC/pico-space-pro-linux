@@ -28,6 +28,33 @@ DOCKER=(docker)
 : "${DOCKER_PLATFORM:=linux/arm64}"
 
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
+# 构建后端（M5.8）：builder = Builder VM（Mac 上原生 QEMU 里的 Arch Linux ARM 构建机，默认），docker = 原来的 Docker 路径。
+# 两条路径用同一份 in-container 脚本、同样的判据，产物放在同一个位置。
+: "${PSL_BUILD_BACKEND:=builder}"
+case "$PSL_BUILD_BACKEND" in builder|docker) ;; *) echo "PSL_BUILD_BACKEND 只能是 builder 或 docker" >&2; exit 2;; esac
+# vjob [--collect WORK 下的目录] [--name 作业名] 参数…：在 Builder VM 里运行 builder/job.sh 参数…（psl builder job --start：
+# 虚拟机没运行就先启动、用完关机；已经在运行就直接用）。PSL_BUILDER_DIR 选虚拟机实例（默认 WORK/builder）
+vjob() {
+  local o=()
+  while [ $# -gt 0 ]; do case "$1" in --collect|--name) o+=("$1" "$2"); shift 2;; *) break;; esac; done
+  (cd "$PSL_WORK/devtools" && PSL_WORK="$PSL_WORK" python3 bin/psl builder job --start ${o[@]+"${o[@]}"} stageA/builder/job.sh "$@")
+}
+# vfetch 作业名 目标目录：把作业输出（psl builder job 的 $PSL_OUT，宿主上是 <PSL_BUILDER_DIR>/out/jobs/<作业名>/）拷到目标，
+# 和 --collect 一样按顶层项替换，但用 APFS 克隆（cp -c）：稀疏的磁盘镜像保持稀疏。--collect 用 Python 的 shutil.copy2，
+# 在 macOS 上会把稀疏文件写成实打实的大小（4 GiB 的 rootfs 镜像、QEMU 素材里的整盘镜像），所以大镜像的作业用这个
+vfetch() {
+  local src="${PSL_BUILDER_DIR:-$PSL_WORK/builder}/out/jobs/$1" dst=$2 item
+  [ -d "$src" ] || { echo "没有作业输出 $src" >&2; return 1; }
+  mkdir -p "$dst"
+  for item in "$src"/* "$src"/.[!.]*; do
+    [ -e "$item" ] || [ -L "$item" ] || continue
+    rm -rf "${dst:?}/${item##*/}"
+    cp -cRp "$item" "$dst/" 2>/dev/null || cp -Rp "$item" "$dst/"
+  done
+}
+# wrel 路径：WORK 下的路径 -> 相对 WORK 的路径（Builder VM 里在 /psl/src/ 下）
+wrel() { case "$1" in "$PSL_WORK"/*) echo "${1#"$PSL_WORK"/}";; *) echo "不在 WORK（$PSL_WORK）里：$1" >&2; return 1;; esac; }
+
 die() { log "错误: $*"; exit 1; }
 
 sha256_of() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }

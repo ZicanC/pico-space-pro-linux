@@ -264,3 +264,43 @@ desktop-replay 165、desktop-replay-lease 167、desktop-mr 39、desktop-mr-lease
   unit 失败是 `test_audit` 把别的会话的 `logs/displaytest-*.log` 里 `psl emu status` 打印的“用户名@host.docker.internal”这种地址当成邮箱。
   docker 替身还记到 3 次调用，都不在构建路径上：`psl doctor`（`doctor.py` 在有 `docker` 命令时就查守护进程）和自测结束写
   证据记录时的两次 `docker image inspect`（`selftest.py` 按 `C.have("docker")` 决定要不要查镜像）。
+
+
+### 内核与阶段 A 镜像（2026-12-12）
+
+阶段 A 的测试内核、rootfs、initramfs、QEMU 素材，阶段 B 带 Vivian 驱动的 `emu` / `emu-hmd` 内核，合成器测试内核，都默认在
+Builder VM 里构建（`PSL_BUILD_BACKEND=docker` 仍走原来的路径，判据和产物位置不变）；阶段 A 的 QEMU 场景在 Mac 上直接用
+Homebrew QEMU 跑（HVF，`PSL_QEMU_ACCEL=tcg` 可选）。细节、对照表和耗时在各模块的文档里：
+[阶段 A §14](../../stages/stageA/README.md)、[阶段 B m58-builder-kernels.md](../../stages/stageB/docs/m58-builder-kernels.md)、
+[合成器 kernel/README.md](../../compositor/kernel/README.md)。
+
+**做法**：都是 `psl builder job`。原来的 in-container 脚本不改或只加 `PSL_IN_BUILDER` 分支，由
+[`stages/stageA/builder/vrun.sh`](../../stages/stageA/builder/vrun.sh) 在虚拟机里摆出和 `docker run` 一样的挂载点：每次
+`sudo unshare -m` 一个新的挂载命名空间（同时跑的作业互不干扰），`--root 目录` 时以 overlayfs 把目录当容器镜像（改动不留下）。
+“镜像”有三种：虚拟机自己的系统（内核构建，用虚拟机的 GCC 16 / clang 23）、锁定的 Arch Linux ARM 引导 tarball 解开的目录
+（相当于 `psl-alarm-host`：rootfs、素材、验证）、按 `initramfs.conf` 的 Debian 快照 `debootstrap` 出的 chroot（initramfs）。
+构建树放在缓存盘 `/var/cache/psl/build/{stagea-kbuild,stageb,compositor-kbuild}`，相当于原来的 docker 卷。
+
+| 产物 | 和 Docker 产物比 | 原来的测试 |
+|---|---|---|
+| 阶段 A rootfs | ext4、erofs **逐字节相同**（冻结的 `78a4cca7…`、`d0a307f4…`） | verify 78/80：1 FAIL + 1 SKIP 都因为本机内核没有 EROFS（见下） |
+| 阶段 A initramfs（含仅本地的 init_boot） | **逐字节相同**（`162d9075…`；本地的 `f655157e…`、`340ed8bc…`） | ash 31/31、psl-tool 26/26 |
+| 阶段 A 测试内核 | 模块清单和 `modules.dep`/`.alias`/`.symbols` 相同；Image、`.ko` 因编译器不同（Debian GCC 12.2 → Arch GCC 16.1.1）而不同，配置只差 18 个工具链符号 | QEMU 27/27（HVF，14 分 42 秒） |
+| 阶段 B emu / emu-hmd | 18 个模块索引和加载清单相同；Image、`.ko` 因 clang 19 → 23 不同，配置只差 6 个工具链符号；401/9606 个 modversions CRC 不同（驱动跟着重编） | 完整模式 smoke（bypass 用 emu、mr 用 emu-hmd）都 PASS |
+| 合成器测试内核 | 配置只差 11 个工具链符号（Debian GCC 14.2 → GCC 16.1.1） | 快速模式 smoke PASS |
+
+实测（4 CPU / 4096 MB，从零）：阶段 A 内核 521 秒、rootfs 226 秒、initramfs 65 秒（含 debootstrap）、素材 373 秒；阶段 B
+`b10k-build.sh all` 289 秒、`b11-hmd-build.sh all` 330 秒；合成器内核 302 秒。
+
+**遇到的问题（给 Builder VM 本身的）**：
+
+- **缓存盘把宿主磁盘写满过**（17:40 和 17:55 前后两次，宿主一度只剩约 200 MB，同时在跑的别的会话可能因此失败）：缓存盘是稀疏文件，
+  客体里删掉的文件要 `fstrim` 才还给宿主，写下去的零块（lpmake 写超级分区镜像时有几个 GiB）也实打实占宿主空间。现在每个作业
+  结束时 `fstrim /var/cache/psl`，`mkassets.sh` 在 lpmake 之后马上 `fallocate -d` + `fstrim`。建议 `builder.py` 给缓存盘加
+  `detect-zeroes=unmap`（零块直接变空洞），`psl builder status` 报宿主剩余空间，或作业开始前检查剩余空间。
+- **`psl builder job --collect` 把稀疏文件写成实际大小**（Python `shutil.copy2` 在 macOS 上不保留空洞：1 MiB 数据的 2 GiB 文件
+  拷出来占 2 GiB）。rootfs 和 QEMU 素材因此不用 `--collect`，由 `stageA/env.sh` 的 `vfetch` 从 `out/jobs/<作业>/` 用 APFS 克隆取回。
+- **9p 共享上的文件不能做 loop 设备**（loop 挂载变成只读、veritysetup 读到的内容不对），9p 上的软链接也读不了 xattr（`mkfs.erofs`
+  失败）。需要的地方都先复制到缓存盘上（`job.sh alarm --out-local / --copy`）。
+- **Builder VM 的内核（`linux-aarch64` 7.3.8）没有 EROFS**，也没有 `erofsfuse`：rootfs 验证里挂载 erofs 的两项做不了。
+- 容器和虚拟机共用网络命名空间（Docker 的容器各有一个），`systemd-nspawn` 启动被测 rootfs 时要 `--private-network`。

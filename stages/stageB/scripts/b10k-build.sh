@@ -26,14 +26,22 @@
 # restored trees themselves are never modified).
 #
 # Environment: JOBS (default 3), FORCE=1 (rebuild the kernel anyway).
+# Backend (M5.8): PSL_BUILD_BACKEND=builder (default) runs the toolchain steps in the Builder VM
+# (scripts/builder-job.sh via "psl builder job"; clang/LLVM 23 of Arch Linux ARM, no Docker) and
+# the host-only steps (restore/prepare) here; the results come back to out/builder/<variant>/ and are
+# installed where the docker path writes them (INSTALL=0 leaves them in out/builder/ for a
+# comparison; "install" copies them later). PSL_BUILD_BACKEND=docker: the docker path, unchanged.
+#
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$(cd "$HERE/.." && pwd)"
 : "${JOBS:=3}"
 export OUT_DIR="$S/out/b10k"          # every artefact of this task stays here (or in out/export)
-export PSL_ENV_SH="$S/env.sh"         # the restored scripts live outside S/kernel: tell them where
+# Inside the Builder VM (builder-job.sh, PSL_IN_BUILDER=1) builder-env.sh replaces env.sh: same
+# variables, but drun runs commands directly instead of in the docker image.
+if [ "${PSL_IN_BUILDER:-0}" = 1 ]; then export PSL_ENV_SH="$HERE/builder-env.sh"; else export PSL_ENV_SH="$S/env.sh"; fi
 # shellcheck source=../env.sh
-source "$S/env.sh"
+source "$PSL_ENV_SH"
 
 B10=$S/out/b10k
 EXPORT=$S/out/export
@@ -124,6 +132,17 @@ PY
   for x in modules.builtin modules.builtin.modinfo modules.order; do cp "$KO/$x" "$OUT/$x"; done'
 
   f=$KDIR/build-ext-module.sh
+  # the LLVM version suffix comes from the environment, as in in-container-build.sh (default -19,
+  # the docker image's clang-19); the Builder VM passes LLVM_SUFFIX=-23 (M5.8, builder-job.sh)
+  subst "$f" 'ARCH=arm64 LLVM=-19 M="$B"' 'ARCH=arm64 LLVM="${LLVM_SUFFIX:--19}" M="$B"'
+  python3 - "$f" <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+if t.count("llvm-nm-19 ") != 2:
+    sys.exit("llvm-nm-19: %d occurrences (want 2)" % t.count("llvm-nm-19 "))
+open(p, "w").write(t.replace("llvm-nm-19 ", '"llvm-nm${LLVM_SUFFIX:--19}" '))
+PY
   subst "$f" 'info=/stageb/out/kernel/$VARIANT/build-info.txt' \
              'info=${OUT_ROOT:-/stageb/out}/kernel/$VARIANT/build-info.txt'
   subst "$f" 'case "${1:-}" in base|debug) VARIANT=$1; shift ;; esac' \
@@ -291,6 +310,17 @@ cmd_verify() {
 }
 
 cmd_all() { cmd_restore; cmd_prepare; cmd_kernel; cmd_drivers; cmd_modtree; cmd_verify; }
+
+# Builder VM backend: host-only steps here, the rest in the VM (see the header)
+if [ "${PSL_IN_BUILDER:-0}" != 1 ] && [ "${PSL_BUILD_BACKEND:-builder}" = builder ]; then
+  source "$HERE/builder-host.sh"
+  case "${1:-}" in
+    restore|prepare) "cmd_$1"; exit $? ;;
+    config|kernel|drivers|modtree|verify) builder_job b10k "$1"; exit $? ;;
+    all) cmd_restore; cmd_prepare; builder_job b10k kernel drivers modtree verify; exit $? ;;
+    install) builder_install b10k; exit $? ;;
+  esac
+fi
 
 case "${1:-}" in
   restore|prepare|config|kernel|drivers|modtree|verify|all) "cmd_$1" ;;
