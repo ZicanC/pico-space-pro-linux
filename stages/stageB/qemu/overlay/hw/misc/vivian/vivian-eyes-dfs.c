@@ -80,8 +80,40 @@ typedef struct DfsZones {
     unsigned sfx[DFS_ZONES], sfy[DFS_ZONES];
 } DfsZones;
 
+/*
+ * The unfold's index tables (M5.11). For one set of zones and one panel size
+ * the source column of every output column, and the source row of every
+ * output row, are fixed; computing them per pixel (a 64-bit division each)
+ * was most of the unfold. They are built once per (zones, panel size) and
+ * rebuilt whenever either changes - a new gaze point moves the zones, so a
+ * stale table can never be used. Runs of consecutive source columns (the 1:1
+ * zone) are copied as one block. The output is meant to be byte for byte
+ * what the per pixel loop produced: qtest-vivian-eyes.py compares whole panels
+ * against a port of that loop (frame zones, a zone change and back, the
+ * preset), on a reduced geometry; full-size frames were compared once, old
+ * binary against new, through the qtest transcripts' panel hashes.
+ */
+#define DFS_NONE UINT32_MAX
+
+typedef struct DfsSeg {
+    unsigned ox, n;                 /* output columns [ox, ox + n) */
+    uint32_t sx;                    /* first source column (copy) */
+    uint8_t kind;                   /* 0 black, 1 copy, 2 gather via col[] */
+} DfsSeg;
+
+typedef struct DfsMap {
+    bool ok;
+    DfsZones key;
+    unsigned pw, ph;
+    uint32_t *col, *row;            /* source index or DFS_NONE */
+    DfsSeg *seg;
+    unsigned n_seg;
+} DfsMap;
+
 struct VivianEyeDfs {
     VivianEPState *s;
+    DfsMap map[2];                  /* per eye */
+    uint64_t n_map_build;
     VivianEyeDfsRow row;
     VivianEyeDfsInvalid invalid;
     DfsZones prev[2];               /* per eye, for invalid=hold */
@@ -288,43 +320,145 @@ static unsigned dfs_nearest(unsigned in_start, unsigned u, unsigned sf,
     return (unsigned)idx;
 }
 
-static void dfs_unfold_zones(const DfsZones *z, const uint8_t *src,
-                             unsigned sw, unsigned rx, unsigned ry,
-                             uint8_t *dst, unsigned pw, unsigned ph)
+static bool dfs_zones_same(const DfsZones *a, const DfsZones *b)
 {
-    unsigned zx, zy;
+    return a->in_w == b->in_w && a->in_h == b->in_h &&
+           !memcmp(a->tcxo, b->tcxo, sizeof(a->tcxo)) &&
+           !memcmp(a->tcyo, b->tcyo, sizeof(a->tcyo)) &&
+           !memcmp(a->tcxi, b->tcxi, sizeof(a->tcxi)) &&
+           !memcmp(a->tcyi, b->tcyi, sizeof(a->tcyi)) &&
+           !memcmp(a->sfx, b->sfx, sizeof(a->sfx)) &&
+           !memcmp(a->sfy, b->sfy, sizeof(a->sfy));
+}
 
-    memset(dst, 0, (size_t)pw * ph * 3);
+/*
+ * The tables follow the per-pixel loop this replaced exactly: zones are
+ * visited in the same order with the same validity checks, and a later zone
+ * overwrites an earlier one where they would overlap, as the loop's writes
+ * did. Columns and rows no valid zone reaches stay black.
+ */
+static const DfsMap *dfs_map(VivianEyeDfs *d, bool right, const DfsZones *z,
+                             unsigned pw, unsigned ph)
+{
+    DfsMap *m = &d->map[right ? 1 : 0];
+    unsigned zx, zy, o;
+
+    if (m->ok && m->pw == pw && m->ph == ph && dfs_zones_same(&m->key, z)) {
+        return m;
+    }
+    if (!m->col || m->pw != pw) {
+        m->col = g_renew(uint32_t, m->col, pw);
+        m->seg = g_renew(DfsSeg, m->seg, pw);
+    }
+    if (!m->row || m->ph != ph) {
+        m->row = g_renew(uint32_t, m->row, ph);
+    }
+    m->pw = pw;
+    m->ph = ph;
+    m->key = *z;
+    for (o = 0; o < pw; o++) {
+        m->col[o] = DFS_NONE;
+    }
+    for (o = 0; o < ph; o++) {
+        m->row[o] = DFS_NONE;
+    }
     for (zy = 0; zy < DFS_ZONES; zy++) {
-        unsigned oy0 = zy ? z->tcyo[zy - 1] : 0;
-        unsigned oy1 = z->tcyo[zy];
-        unsigned iy0 = zy ? z->tcyi[zy - 1] : 0;
-        unsigned iy1 = z->tcyi[zy];
-        unsigned oy;
+        unsigned oy0 = zy ? z->tcyo[zy - 1] : 0, oy1 = z->tcyo[zy];
+        unsigned iy0 = zy ? z->tcyi[zy - 1] : 0, iy1 = z->tcyi[zy];
 
         if (oy1 <= oy0 || oy1 > ph || iy1 > z->in_h || iy1 == 0) {
             continue;
         }
-        for (oy = oy0; oy < oy1; oy++) {
-            unsigned sy = dfs_nearest(iy0, oy - oy0, z->sfy[zy],
-                                      iy0, iy1 - 1);
+        for (o = oy0; o < oy1; o++) {
+            m->row[o] = dfs_nearest(iy0, o - oy0, z->sfy[zy], iy0, iy1 - 1);
+        }
+    }
+    for (zx = 0; zx < DFS_ZONES; zx++) {
+        unsigned ox0 = zx ? z->tcxo[zx - 1] : 0, ox1 = z->tcxo[zx];
+        unsigned ix0 = zx ? z->tcxi[zx - 1] : 0, ix1 = z->tcxi[zx];
 
-            for (zx = 0; zx < DFS_ZONES; zx++) {
-                unsigned ox0 = zx ? z->tcxo[zx - 1] : 0;
-                unsigned ox1 = z->tcxo[zx];
-                unsigned ix0 = zx ? z->tcxi[zx - 1] : 0;
-                unsigned ix1 = z->tcxi[zx];
-                unsigned ox;
+        if (ox1 <= ox0 || ox1 > pw || ix1 > z->in_w || ix1 == 0) {
+            continue;
+        }
+        for (o = ox0; o < ox1; o++) {
+            m->col[o] = dfs_nearest(ix0, o - ox0, z->sfx[zx], ix0, ix1 - 1);
+        }
+    }
+    /* segments: black runs, copy runs (consecutive source columns), gathers */
+    m->n_seg = 0;
+    for (o = 0; o < pw;) {
+        DfsSeg *sg = &m->seg[m->n_seg++];
+        unsigned e = o + 1;
 
-                if (ox1 <= ox0 || ox1 > pw || ix1 > z->in_w || ix1 == 0) {
-                    continue;
+        sg->ox = o;
+        sg->sx = m->col[o];
+        if (m->col[o] == DFS_NONE) {
+            while (e < pw && m->col[e] == DFS_NONE) {
+                e++;
+            }
+            sg->kind = 0;
+        } else {
+            while (e < pw && m->col[e] != DFS_NONE && m->col[e] == m->col[e - 1] + 1) {
+                e++;
+            }
+            if (e - o >= 8) {
+                sg->kind = 1;
+            } else {
+                /* a gather run: up to the next copy run of 8 or a black column */
+                e = o + 1;
+                while (e < pw && m->col[e] != DFS_NONE) {
+                    unsigned r = e + 1;
+
+                    while (r < pw && m->col[r] != DFS_NONE && m->col[r] == m->col[r - 1] + 1 &&
+                           r - e < 8) {
+                        r++;
+                    }
+                    if (r - e >= 8) {
+                        break;
+                    }
+                    e++;
                 }
-                for (ox = ox0; ox < ox1; ox++) {
-                    unsigned sx = dfs_nearest(ix0, ox - ox0, z->sfx[zx],
-                                              ix0, ix1 - 1);
-                    const uint8_t *in = src +
-                        ((size_t)(ry + sy) * sw + rx + sx) * 3;
-                    uint8_t *out = dst + ((size_t)oy * pw + ox) * 3;
+                sg->kind = 2;
+            }
+        }
+        sg->n = e - o;
+        o = e;
+    }
+    m->ok = true;
+    d->n_map_build++;
+    return m;
+}
+
+static void dfs_unfold_zones(VivianEyeDfs *d, bool right, const DfsZones *z,
+                             const uint8_t *src, unsigned sw, unsigned rx,
+                             unsigned ry, uint8_t *dst, unsigned pw,
+                             unsigned ph)
+{
+    const DfsMap *m = dfs_map(d, right, z, pw, ph);
+    unsigned oy, i, k;
+
+    for (oy = 0; oy < ph; oy++) {
+        uint8_t *drow = dst + (size_t)oy * pw * 3;
+        const uint8_t *srow;
+
+        if (m->row[oy] == DFS_NONE) {
+            memset(drow, 0, (size_t)pw * 3);
+            continue;
+        }
+        srow = src + ((size_t)(ry + m->row[oy]) * sw + rx) * 3;
+        for (i = 0; i < m->n_seg; i++) {
+            const DfsSeg *sg = &m->seg[i];
+            uint8_t *out = drow + (size_t)sg->ox * 3;
+
+            if (sg->kind == 0) {
+                memset(out, 0, (size_t)sg->n * 3);
+            } else if (sg->kind == 1) {
+                memcpy(out, srow + (size_t)sg->sx * 3, (size_t)sg->n * 3);
+            } else {
+                const uint32_t *col = m->col + sg->ox;
+
+                for (k = 0; k < sg->n; k++, out += 3) {
+                    const uint8_t *in = srow + (size_t)col[k] * 3;
 
                     out[0] = in[0];
                     out[1] = in[1];
@@ -378,6 +512,21 @@ static bool dfs_run(void *opaque, bool right,
                        right ? "R" : "L", issues);
                 return false;
             }
+            /*
+             * The held zones were checked against the eye size of the frame
+             * they came from; reading this frame with them is only safe at
+             * that size (the unfold reads up to in_w x in_h of the eye).
+             */
+            if (d->prev[right ? 1 : 0].in_w != rw ||
+                d->prev[right ? 1 : 0].in_h != rh) {
+                d->n_refuse++;
+                VLOG_X(d->s->log, VIVIAN_STREAM_FRAME, "dfs",
+                       "why=invalid eye=%s issues=%u action=hold-geom "
+                       "held=%ux%u now=%ux%u", right ? "R" : "L", issues,
+                       d->prev[right ? 1 : 0].in_w, d->prev[right ? 1 : 0].in_h,
+                       rw, rh);
+                return false;
+            }
             z = d->prev[right ? 1 : 0];
             src_name = "hold";
             d->n_hold++;
@@ -397,7 +546,7 @@ static bool dfs_run(void *opaque, bool right,
            dfs_meta_crc(elem));
 
     d->used[right ? 1 : 0] = z;
-    dfs_unfold_zones(&z, src, sw, rx, ry, dst, pw, ph);
+    dfs_unfold_zones(d, right, &z, src, sw, rx, ry, dst, pw, ph);
     return true;
 }
 
@@ -417,7 +566,7 @@ bool vivian_eye_dfs_again(VivianEyeDfs *d, bool right, const uint8_t *src,
     if (!z->valid) {
         return false;
     }
-    dfs_unfold_zones(z, src, sw, rx, ry, dst, pw, ph);
+    dfs_unfold_zones(d, right, z, src, sw, rx, ry, dst, pw, ph);
     return true;
 }
 
@@ -461,6 +610,16 @@ VivianEyeDfs *vivian_eye_dfs_new(VivianEPState *s, const char *row,
 
 void vivian_eye_dfs_free(VivianEyeDfs *d)
 {
+    unsigned i;
+
+    if (!d) {
+        return;
+    }
+    for (i = 0; i < 2; i++) {
+        g_free(d->map[i].col);
+        g_free(d->map[i].row);
+        g_free(d->map[i].seg);
+    }
     g_free(d);
 }
 

@@ -138,6 +138,7 @@ typedef struct VivianConfig {
     CharFrontend sim_live;          /* M5.6: live head/controller records (struct sim_live) */
     char *frame_preview;            /* M5.6: on | off (default): the live preview console */
     bool frame_hash;                /* M5.6: sha256 of each frame (default on; off for interactive runs) */
+    char *frame_timing;             /* M5.11: on | off (default): host-side stage timing */
     char *frame_preview_size;       /* M5.6: WxH, default 1280x720 */
     char *frame_screen_chroma;      /* B18e: a table file, or off (default) */
     char *frame_screen_uniformity;
@@ -217,6 +218,7 @@ struct VivianEPState {
     VivianDisplay *display;
     VivianReplay *replay;
     VivianPreview *preview;
+    VivianTiming *timing;        /* NULL unless frame-timing=on (M5.11) */
 
     /* --- private to vivian-ep.c: use the accessors below --- */
     VivianLinkState link;

@@ -127,6 +127,17 @@ void vivian_frame_free(VivianFrame *f);
 void vivian_frame_set_sink(VivianFrame *f, VivianFrameSinkFn fn, void *opaque);
 
 /*
+ * For the sink (M5.11): when px is the tap's own conversion buffer - the
+ * frame came from the console, not a replay or an injected stale frame -
+ * exchange that buffer with *buf / *cap and return true, so the sink can keep
+ * the frame without copying it; the tap converts the next frame into the
+ * buffer it was handed (reallocating if it is too small). Returns false and
+ * changes nothing otherwise. px stays readable until the sink returns.
+ */
+bool vivian_frame_take_rgb(VivianFrame *f, const uint8_t *px, uint8_t **buf,
+                           size_t *cap);
+
+/*
  * Record an output frame produced by the sink: kind must be EYE_L or EYE_R,
  * rgb holds h rows of w * 3 bytes. Returns false (and logs an X line) when
  * the arguments are out of range.

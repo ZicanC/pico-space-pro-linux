@@ -629,7 +629,7 @@ def dfs_crc(elems):
 
 
 def dfs_meta(start=DFS_MARK, end=DFS_MARK, fs_mode=2, crc=None,
-             tcxo=None, in_wh=(DW, DH)):
+             tcxo=None, in_wh=(DW, DH), tcxi=None):
     e = [0] * DFS_N
     e[DFS_I["start"]] = start
     e[4] = e[5] = 1
@@ -639,7 +639,7 @@ def dfs_meta(start=DFS_MARK, end=DFS_MARK, fs_mode=2, crc=None,
     e[DFS_I["ho"]], e[DFS_I["vo"]] = DPW // 32, DPH // 32
     e[DFS_I["tcxo"]:DFS_I["tcxo"] + 5] = list(tcxo or DTCXO)
     e[DFS_I["tcyo"]:DFS_I["tcyo"] + 5] = DTCYO
-    e[DFS_I["tcxi"]:DFS_I["tcxi"] + 5] = DTCXI
+    e[DFS_I["tcxi"]:DFS_I["tcxi"] + 5] = list(tcxi or DTCXI)
     e[DFS_I["tcyi"]:DFS_I["tcyi"] + 5] = DTCYI
     e[DFS_I["sfx"]:DFS_I["sfx"] + 5] = list(DZSF)
     e[DFS_I["sfy"]:DFS_I["sfy"] + 5] = list(DZSF)
@@ -768,6 +768,80 @@ with ql.VivianQTest(transcript="none",
           "a pulse at input (%d,%d) lands exactly at panel (%d,%d): %s"
           % (DTCXI[1] + 5, DTCYI[1] + 3, DTCXO[1] + 5, DTCYO[1] + 3, lit[:3]))
 
+# The whole panel against a straight port of the per-pixel unfold that the
+# index tables replaced (M5.11): byte for byte, both eyes, for the frame's own
+# zones, then a second zone set in the same run (the tables must be rebuilt),
+# then the first again, then broken metadata on the preset (whose bounds lie
+# past this reduced panel, so most of it stays black).
+DFS_PRESET = dict(tcxo=(512, 1216, 2336, 3040, 3552),
+                  tcxi=(128, 480, 1600, 1952, 2080),
+                  tcyo=(640, 1344, 2496, 3200, 3840),
+                  tcyi=(160, 512, 1664, 2016, 2176),
+                  sfx=DZSF, sfy=DZSF, in_w=DW, in_h=DH)
+
+
+def ref_nearest(i0, u, sf, lo, hi):
+    pos2 = 2 * i0 * DFS_SF_ONE + (2 * u + 1) * sf
+    if pos2 < DFS_SF_ONE:
+        return lo
+    idx = pos2 // (2 * DFS_SF_ONE)          # (pos2 - SF_ONE + SF_ONE) / 2 SF_ONE
+    return min(max(idx, lo), hi)
+
+
+def ref_unfold(z, src, sw, rx, pw, ph):
+    out = bytearray(pw * ph * 3)
+    for zy in range(5):
+        oy0, oy1 = (z["tcyo"][zy - 1] if zy else 0), z["tcyo"][zy]
+        iy0, iy1 = (z["tcyi"][zy - 1] if zy else 0), z["tcyi"][zy]
+        if oy1 <= oy0 or oy1 > ph or iy1 > z["in_h"] or iy1 == 0:
+            continue
+        for oy in range(oy0, oy1):
+            sy = ref_nearest(iy0, oy - oy0, z["sfy"][zy], iy0, iy1 - 1)
+            for zx in range(5):
+                ox0, ox1 = (z["tcxo"][zx - 1] if zx else 0), z["tcxo"][zx]
+                ix0, ix1 = (z["tcxi"][zx - 1] if zx else 0), z["tcxi"][zx]
+                if ox1 <= ox0 or ox1 > pw or ix1 > z["in_w"] or ix1 == 0:
+                    continue
+                for ox in range(ox0, ox1):
+                    sx = ref_nearest(ix0, ox - ox0, z["sfx"][zx], ix0, ix1 - 1)
+                    i = (sy * sw + rx + sx) * 3
+                    o = (oy * pw + ox) * 3
+                    out[o:o + 3] = src[i:i + 3]
+    return bytes(out)
+
+
+DZX2 = (240, 328, 936, 304, 256)            # same totals, other zone widths
+Z1 = dict(tcxo=DTCXO, tcyo=DTCYO, tcxi=DTCXI, tcyi=DTCYI, sfx=DZSF,
+          sfy=DZSF, in_w=DW, in_h=DH)
+Z2 = dict(Z1, tcxo=cum(DZX2),
+          tcxi=cum([w * s // DFS_SF_ONE for w, s in zip(DZX2, DZSF)]))
+d = fresh("dfs-whole")
+seq = []
+for name, meta, z in (("zones 1", dfs_meta(), Z1),
+                      ("zones 2", dfs_meta(tcxo=Z2["tcxo"], tcxi=Z2["tcxi"]), Z2),
+                      ("zones 1 again", dfs_meta(), Z1),
+                      ("preset", dfs_meta(end=0), DFS_PRESET)):
+    w, h, px = dfs_frame(meta)
+    seq.append((name, write_raw("%s/dfs-whole-%d.ppm" % (WORK, len(seq)), w, h,
+                                px), z, bytes(px)))
+with ql.VivianQTest(transcript="none",
+                    props=dict(DPROPS, **{"frame-dir": d})) as q:
+    for _, f, _, _ in seq:
+        q.hook(f"frame replay {f}")
+    st = kv(q.hook("eyes dfs"))
+    check(st["dfsframe"] == "6" and st["dfspreset"] == "2",
+          "three frames decoded from their own metadata, one on the preset: %s"
+          % st)
+    for eye, rx in (("eyeL", 0), ("eyeR", DW)):
+        names = dumps(d, eye)
+        check(len(names) == len(seq), "%s: one panel per frame" % eye)
+        for (name, _, z, src), dump in zip(seq, names):
+            pw, ph, out = read_dump(d, "%s/%s" % (eye, dump))
+            want = ref_unfold(z, src, 2 * DW, rx, DPW, DPH)
+            check((pw, ph) == (DPW, DPH) and bytes(out) == want,
+                  "%s, %s: the whole panel equals the per-pixel unfold "
+                  "byte for byte" % (eye, name))
+
 # broken metadata: each of the three actions
 for name, meta, action, want_zones, want_dump in (
         ("end marker cleared", dfs_meta(end=0), "preset", "preset", True),
@@ -830,6 +904,34 @@ with ql.VivianQTest(transcript="none",
           "zones: %s" % st)
     check(len(dumps(d, "eyeL")) == 2,
           "and both frames produce a panel")
+
+# ...but not zones that were checked for another eye size: the unfold would
+# read past this smaller frame (M5.11 review)
+d = fresh("dfs-hold-geom")
+w, h, px = dfs_frame(dfs_meta(end=0))
+hh = DH // 2
+f_small = write_raw("%s/dfs-h-small.ppm" % WORK, w, hh, px[:w * hh * 3])
+with ql.VivianQTest(transcript=f"{OUT}/eyes-dfs-hold-geom.transcript",
+                    props=dict(DPROPS, **{"frame-dir": d,
+                                          "frame-eye-dfs-invalid": "hold"})
+                    ) as q:
+    q.hook(f"frame replay {f_ok}")
+    q.hook(f"frame replay {f_small}")
+    st = kv(q.hook("eyes dfs"))
+    check(st["dfsframe"] == "2" and st["dfshold"] == "0" and
+          st["dfsrefuse"] == "2",
+          "action=hold after the eye size changed: both eyes refused, the "
+          "held zones are not used: %s" % st)
+    q.flush()
+    ev = [ql.parse_line(x) for x in q.transcript_lines()]
+    xs = [x for x in ev if x and x["event"] == "dfs" and
+          x["kv"].get("action") == "hold-geom"]
+    check(len(xs) == 2 and all(x["kv"]["held"] == "%dx%d" % (DW, DH) and
+                               x["kv"]["now"] == "%dx%d" % (DW, hh)
+                               for x in xs),
+          "...with two 'action=hold-geom held=%dx%d' lines: %s"
+          % (DW, DH, [x["kv"] for x in xs]))
+    check(len(dumps(d, "eyeL")) == 1, "and only the first frame has a panel")
 
 # the metadata row at the bottom
 d = fresh("dfs-bottom")

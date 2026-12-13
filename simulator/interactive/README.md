@@ -20,6 +20,7 @@ tools/workspace.py psl simulator start --mode full --link bypass
 |---|---|
 | `start [--mode fast\|full] [--link bypass\|dpu\|mr] [--no-tap] [--display cocoa\|none] [--size 1280x720] [--smp 6] [--mem 6144] [--accel hvf\|tcg]` | 开窗口进入空间桌面。关窗口或在终端按 Ctrl+C 结束：客体关机，QEMU 退出，可以马上再启动 |
 | `smoke [--mode …] [--link …] [--no-tap] [--seconds 20]` | 无窗口自测：启动，经 QMP 注入鼠标键盘，量启动用时、帧率、延迟、丢帧。报告在构建副本的 `simulator/out/interactive/smoke*/report.json` |
+| `profile --link bypass\|dpu\|mr [--smp 4] [--mem 4096] [--seconds 60] [--min-pairs 120] [--inputs 10] [--env K=V] [--prop K=V] [--tag 名字]` | 完整模式的分段计时（M5.11）：无窗口启动，打开模型的 `frame-timing` 和 Monado 的指标文件，预热后在稳态窗口里量各段耗时、帧率、丢帧，再注入几次鼠标位移量输入到画面的延迟。每次一个目录 `simulator/out/interactive/profile/<时间>-<链路>[-名字]/`（不覆盖），里面有原始记录和 `report.md`；`segtiming.py <目录>` 可以从原始记录重算报告。方法和结果见 [M5.11 结果](../../docs/simulator/m511-results.md) |
 | `replay [目录] [--tolerance 0.05]` | 重新启动，按原来的时间把一次会话的输入经 QMP 再注入一遍，比较输入事件、窗口位置、头的位置和终端里打出的文字。默认用最近一次会话 |
 | `prepare` | 只编译客体程序 |
 
@@ -112,6 +113,19 @@ Mac：launch.py ── macOS 版阶段 B QEMU（HVF，GICv3 + ITS，Cocoa）
 - 帧号来自 Monado 画在每帧上的标记（`PSL_FRAME_MARK`），模型按标记认帧；“没送到面板的帧”是 Monado 合成了、模型没有收下的帧号。“输入到面板帧”：先截一张预览，注入鼠标位移，然后反复截预览、同时读模型报的当前帧号，第一张变了的截图对应的帧号就是那一帧；再从 Monado 的日志查这一帧的合成时间，和输入桥记下的应用时间相减（两者都是客体的 CLOCK_MONOTONIC）。
 - 速率低的原因：用 macOS 的 `sample` 看 QEMU，主循环约 70% 在空等，模型自己（取帧、DFS 展开、写记录）约占四分之一；瓶颈是客体里 Monado 按链路原始分辨率软件渲染（DPU 还多一遍 DFS）。所以帧率和延迟是“软件渲染下的完整链路”的数，不是设备上的数。模型给每帧算 sha256 原来要再占约 150 毫秒一帧（GLib 的软件实现约 550 MB/s），交互运行用 `frame-hash=off` 关掉，`--frame-hash` 可以打开。
 - 完整模式的启动比快速模式快（约 15 秒对 21 秒）：两边的镜像相同，差别在内核和设备；没有细查。
+
+完整模式，`profile`（M5.11，2026-12-13，HVF，**4 个 vCPU / 4 GB**，宿主有背景负载；每组 3 轮交替的中位数，详见 [M5.11 结果](../../docs/simulator/m511-results.md)）。和上表的 vCPU、内存不同，两表不能直接比：
+
+| 链路 | 模型 | Monado 合成 | 左右眼对/秒 | 输入到画面 P50 / P95（宿主） | 合成了没收下 | 每帧：Monado GPU / 模型合计 |
+|---|---|---:|---:|---|---:|---|
+| Bypass 3552×3840 | 优化前 | 8.18 帧/秒 | 8.18 | 200 / 259 ms | 0 | 104 / 11.7 ms |
+| | 优化后 | 8.26 帧/秒 | 8.26 | 191 / 265 ms | 0 | 102 / 10.7 ms |
+| DPU 4160×2176 | 优化前 | 6.59 帧/秒 | 6.59 | 279 / 345 ms | 0 | 119 / 25.2 ms |
+| | 优化后 | 6.91 帧/秒 | 6.91 | 248 / 306 ms | 0 | 119 / 17.4 ms |
+| MR 7104×3840 | 优化前 | 3.57 帧/秒 | 3.57 | 549 / 578 ms | 0 | 183 / 85.9 ms |
+| | 优化后 | 3.62 帧/秒 | 3.62 | 546 / 569 ms | 0 | 182 / 83.8 ms |
+
+模型侧的三项优化只在 DPU 上超出轮间波动；Bypass 和 MR 的差别在波动以内。瓶颈仍是客体里 Lavapipe 的合成，其中 DPU 的 DFS 编码约占每帧 51 ms。
 
 ## 对照验收步骤
 

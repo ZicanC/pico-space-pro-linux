@@ -44,6 +44,7 @@
 #include "vivian-eyes.h"
 #include "vivian-frame.h"
 #include "vivian-log.h"
+#include "vivian-timing.h"
 
 typedef enum {
     MR_CAM_OFF,                 /* no camera plane: the picture passes through */
@@ -179,10 +180,14 @@ bool vivian_eye_mr_blend(VivianEyeMr *m, bool right, int64_t display,
     size_t i;
     unsigned ch;
     uint64_t clip = 0, dis = 0;
+    int64_t t0 = vivian_timing_t0(m->s->timing);
 
     if (!vivian_eye_mr_plane(m, right, display, pw, ph, &cam)) {
+        vivian_timing_add(m->s->timing, VIVIAN_T_CAMERA, t0);
         return false;
     }
+    vivian_timing_add(m->s->timing, VIVIAN_T_CAMERA, t0);
+    t0 = vivian_timing_t0(m->s->timing);
     for (i = 0; i < n; i++) {
         const uint8_t *a = alpha + i * 3;
         const uint8_t *c = cam + i * 3;
@@ -205,6 +210,7 @@ bool vivian_eye_mr_blend(VivianEyeMr *m, bool right, int64_t display,
             d[ch] = (uint8_t)v;
         }
     }
+    vivian_timing_add(m->s->timing, VIVIAN_T_BLEND, t0);
     m->n_blend++;
     m->n_clip += clip;
     m->n_disagree += dis;

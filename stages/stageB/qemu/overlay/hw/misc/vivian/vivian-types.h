@@ -67,6 +67,7 @@ typedef struct VivianEyes VivianEyes;
 typedef struct VivianDisplay VivianDisplay;
 typedef struct VivianReplay VivianReplay;
 typedef struct VivianPreview VivianPreview;
+typedef struct VivianTiming VivianTiming;
 
 /* ------------------------------------------------------- link (spec 1.1) */
 typedef enum VivianLinkState {

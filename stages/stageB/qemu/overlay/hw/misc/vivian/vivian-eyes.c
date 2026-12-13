@@ -23,6 +23,7 @@
 #include "vivian-frame.h"
 #include "vivian-hooks.h"
 #include "vivian-log.h"
+#include "vivian-timing.h"
 
 #define MOD "vivian-eyes"
 
@@ -290,6 +291,8 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
     unsigned rx, ry, rw, rh, pw, ph;
     bool content_right = right;
     uint8_t *dst;
+    VivianTiming *tm = e->s->timing;
+    int64_t t0;
 
     if (e->fault == VIVIAN_EYE_FAULT_SWAP && e->fault_left) {
         content_right = !right;
@@ -319,6 +322,7 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
         return false;
     }
     dst = ey_buf(e, (size_t)pw * ph * 3);
+    t0 = vivian_timing_t0(tm);
     if (e->link == VIVIAN_EYE_LINK_DPU) {
         /*
          * The DPU path always goes through the unfold stage, even when that
@@ -326,12 +330,14 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
          */
         if (!e->unfold->run(e->unfold->opaque, content_right, src, sw, sh,
                             rx, ry, rw, rh, dst, pw, ph)) {
+            vivian_timing_add(tm, VIVIAN_T_UNFOLD, t0);   /* a refused frame too */
             ey_skip(e, "unfold");
             return false;
         }
     } else {
         ey_fit(e, src, sw, rx, ry, rw, rh, dst, pw, ph);
     }
+    vivian_timing_add(tm, VIVIAN_T_UNFOLD, t0);
 
     /*
      * The alpha half (stage B18d): the same region shifted by pic_w, through
@@ -347,6 +353,7 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
             e->abuf = g_realloc(e->abuf, need);
             e->abuf_len = need;
         }
+        t0 = vivian_timing_t0(tm);
         if (e->link == VIVIAN_EYE_LINK_DPU) {
             ok = e->dfs ?
                  vivian_eye_dfs_again(e->dfs, content_right, src, sw,
@@ -358,6 +365,7 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
             ey_fit(e, src, sw, rx + pic_w, ry, rw, rh, e->abuf, pw, ph);
             ok = true;
         }
+        vivian_timing_add(tm, VIVIAN_T_ALPHA_UNFOLD, t0);
         if (!ok) {
             ey_skip(e, "alpha-unfold");
             return false;
@@ -375,7 +383,9 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
      * keeping it out of these stages is what lets the other tests read it.
      */
     if (e->screen) {
+        t0 = vivian_timing_t0(tm);
         vivian_eye_screen_run(e->screen, dst, pw, ph);
+        vivian_timing_add(tm, VIVIAN_T_SCREEN, t0);
     }
 
     /*
@@ -386,6 +396,7 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
      * room; a panel narrower than that gets none, and the evidence table then
      * records the output with frame_no_src=none.
      */
+    t0 = vivian_timing_t0(tm);
     if (frame_no >= 0) {
         unsigned cell;
         bool bottom;
@@ -407,6 +418,7 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
     if (e->tag) {
         ey_tag(dst, pw, ph, content_right);
     }
+    vivian_timing_add(tm, VIVIAN_T_EYE_MARK, t0);
     return vivian_frame_emit(e->s->frame,
                              right ? VIVIAN_FRAME_EYE_R : VIVIAN_FRAME_EYE_L,
                              in, pw, ph, dst);
@@ -542,16 +554,25 @@ static int ey_sink(void *opaque, const VivianFrameInfo *in, const uint8_t *rgb)
     /* Stash this input for a later "stale" fault - the real frame, never a
      * replayed one, so arming the fault twice in a row cannot chain. */
     if (!stale) {
+        int64_t t0 = vivian_timing_t0(e->s->timing);
+
         need = (size_t)in->width * in->height * 3;
-        if (e->prev_len < need) {
-            e->prev = g_realloc(e->prev, need);
-            e->prev_len = need;
+        /*
+         * M5.11: a console frame is kept by swapping buffers with the tap
+         * (no copy of the whole frame); a replayed or injected one is copied.
+         */
+        if (!vivian_frame_take_rgb(e->s->frame, rgb, &e->prev, &e->prev_len)) {
+            if (e->prev_len < need) {
+                e->prev = g_realloc(e->prev, need);
+                e->prev_len = need;
+            }
+            memcpy(e->prev, rgb, need);
         }
-        memcpy(e->prev, rgb, need);
         e->prev_w = in->width;
         e->prev_h = in->height;
         e->prev_frame_no = in->frame_no;
         e->have_prev = true;
+        vivian_timing_add(e->s->timing, VIVIAN_T_STASH, t0);
     }
     return 0;
 }

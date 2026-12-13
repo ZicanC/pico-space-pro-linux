@@ -119,6 +119,18 @@ struct VivianEyeCam {
     unsigned img_w, img_h;
 
     uint8_t *plane[2];              /* the last plane per eye: "hold" uses it */
+    /*
+     * M5.11: what the last plane of each eye was computed from. The same
+     * camera image, the same reprojection matrix and the same panel size give
+     * the same plane byte for byte, so it is reused instead of recomputed
+     * (a still head during a camera stall, or reproject=off on a held image).
+     */
+    uint64_t img_gen;               /* bumped whenever c->img changes */
+    bool pc_ok[2], pc_off[2];
+    uint64_t pc_gen[2], pc_oob[2];
+    double pc_mi[2][9];
+    unsigned pc_w[2], pc_h[2];
+    uint64_t n_plane_cached;
     size_t plane_len[2];
     unsigned plane_w[2], plane_h[2];
 
@@ -727,6 +739,7 @@ static bool cam_image(VivianEyeCam *c, const char *name)
     c->img_w = w;
     c->img_h = h;
     c->img_name = g_strdup(name);
+    c->img_gen++;
     return true;
 }
 
@@ -803,7 +816,8 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
     double rh[9], th[3], rc[9], tc[3], re[9], te[3];
     double ra[9], ta[3], rb[9], tb[3], ri[9], ti[3], rr[9], tt[3];
     double f[9] = { 1, 0, 0, 0, -1, 0, 0, 0, -1 };
-    double m[9], mi[9], tmp[9], ropt[9], topt[3];
+    double m[9], mi[9] = { 0 }, tmp[9], ropt[9], topt[3];
+    bool off;
     size_t need = (size_t)pw * ph * 3;
     unsigned x, y;
     uint64_t oob = 0;
@@ -925,7 +939,13 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
     m[5] += topt[1] / c->plane_m;
     m[8] += topt[2] / c->plane_m;
 
-    if (c->reproject == VIVIAN_EYE_CAM_REPROJECT_OFF || !cam_inv3(m, mi)) {
+    off = c->reproject == VIVIAN_EYE_CAM_REPROJECT_OFF || !cam_inv3(m, mi);
+    if (c->pc_ok[eye] && c->pc_gen[eye] == c->img_gen && c->pc_off[eye] == off &&
+        c->pc_w[eye] == pw && c->pc_h[eye] == ph &&
+        (off || !memcmp(c->pc_mi[eye], mi, sizeof(mi)))) {
+        oob = c->pc_oob[eye];           /* the plane in the buffer is this one */
+        c->n_plane_cached++;
+    } else if (off) {
         /*
          * reproject=off (and the degenerate case): the camera image is simply
          * scaled to the panel with the eye backend's centre-aligned nearest
@@ -997,6 +1017,13 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
             }
         }
     }
+    c->pc_ok[eye] = true;
+    c->pc_off[eye] = off;
+    c->pc_gen[eye] = c->img_gen;
+    c->pc_oob[eye] = oob;
+    c->pc_w[eye] = pw;
+    c->pc_h[eye] = ph;
+    memcpy(c->pc_mi[eye], mi, sizeof(mi));
     c->n_plane++;
     c->n_oob += oob;
     VLOG_S(c->s->log, VIVIAN_STREAM_FRAME, "cam",

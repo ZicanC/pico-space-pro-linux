@@ -35,6 +35,7 @@
 #include "vivian-hooks.h"
 #include "vivian-svc-display.h"
 #include "vivian-tsync.h"
+#include "vivian-timing.h"
 
 #define MOD "vivian-frame"
 
@@ -97,6 +98,7 @@ struct VivianFrame {
     uint64_t n_updates;
     uint64_t n_in, n_out;
     uint64_t n_drop;
+    const char *last_drop;          /* reason of the latest drop (frame-timing) */
 
     /* files */
     char *dir;
@@ -302,6 +304,7 @@ static void fr_drop(VivianFrame *f, const char *why)
     g_autofree char *key = g_strdup_printf("frame:drop:%s", why);
 
     f->n_drop++;
+    f->last_drop = why;
     if (vivian_log_once(f->s->log, key)) {
         VLOG_X(f->s->log, VIVIAN_STREAM_FRAME, "drop", "why=%s first=1", why);
     }
@@ -547,6 +550,7 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
     g_autofree char *file = NULL;
     bool have_mark = false;
     uint64_t vts = 0;
+    int64_t tf0;
     int rc;
 
     /*
@@ -628,9 +632,14 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
         }
     }
     if (f->mark_mode != FR_MARK_OFF) {
+        int64_t t0 = vivian_timing_t0(f->s->timing);
+
         rc = vivian_frame_mark_decode(px, w, h, f->cell, f->bottom, &mkind,
                                       &mno, &mflags, &why);
         have_mark = rc == 0;
+        if (!is_eye) {
+            vivian_timing_add(f->s->timing, VIVIAN_T_TAP_MARK, t0);
+        }
     }
     /*
      * frame-mark governs frames that arrive from OUTSIDE the model (the
@@ -654,6 +663,7 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
         kind == VIVIAN_FRAME_IN && (int64_t)mno == f->last_frame_no) {
         fi.frame_no = (int64_t)mno;
         fi.frame_no_src = "pixel";
+        vivian_timing_frame_no(f->s->timing, fi.frame_no);
         return fr_offer_drop(f, "dup", &fi, NULL);
     }
 
@@ -668,8 +678,11 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
      * SHA-256); frames.csv and the transcript then carry "-" as for a dropped frame.
      */
     if (f->s->cfg.frame_hash) {
+        int64_t t0 = vivian_timing_t0(f->s->timing);
+
         hex = g_compute_checksum_for_data(G_CHECKSUM_SHA256, px, (size_t)w * h * 3);
         snprintf(fi.sha, sizeof(fi.sha), "%s", hex);
+        vivian_timing_add(f->s->timing, VIVIAN_T_HASH, t0);
     } else {
         snprintf(fi.sha, sizeof(fi.sha), "-");
     }
@@ -679,6 +692,7 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
     } else {
         stem = g_strdup_printf("%06u-fnone", fi.seq);
     }
+    tf0 = vivian_timing_t0(f->s->timing);
     if (f->dir && f->dir[0]) {
         g_autofree char *path = g_strdup_printf("%s/%s/%s.ppm", f->dir,
                                                 fr_kind_name(kind), stem);
@@ -690,10 +704,14 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
         fr_sidecar(f, &fi, stem);
     }
     fr_csv_row(f, &fi, file, note ? note : (have_mark ? NULL : why));
+    vivian_timing_add(f->s->timing, VIVIAN_T_FILES, tf0);
 
     if (is_eye) {
         f->n_out++;
+        tf0 = vivian_timing_t0(f->s->timing);
         vivian_preview_offer(f->s->preview, kind == VIVIAN_FRAME_EYE_L ? 1 : 2, fi.frame_no, w, h, px);
+        vivian_timing_add(f->s->timing, VIVIAN_T_PREVIEW, tf0);
+        vivian_timing_eye(f->s->timing);
         VLOG_S(f->s->log, VIVIAN_STREAM_FRAME, "out",
                "seq=0x%x frame=%" PRId64 " kind=%s w=0x%x h=0x%x sha=%.16s",
                fi.seq, fi.frame_no, fr_kind_name(kind), w, h, fi.sha);
@@ -704,10 +722,14 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
     if (have_mark) {
         f->last_frame_no = (int64_t)mno;
     }
+    tf0 = vivian_timing_t0(f->s->timing);
     vivian_preview_offer(f->s->preview, 0, fi.frame_no, w, h, px);
+    vivian_timing_add(f->s->timing, VIVIAN_T_PREVIEW, tf0);
+    vivian_timing_frame(f->s->timing, fi.frame_no, px, w, h);
     if (f->inject == FR_INJECT_REPLAY && !inject_replay) {
         size_t need = (size_t)w * h * 3;
 
+        tf0 = vivian_timing_t0(f->s->timing);
         if (f->prev_cap < need) {
             f->prev = g_realloc(f->prev, need);
             f->prev_cap = need;
@@ -715,6 +737,7 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
         memcpy(f->prev, px, need);
         f->prev_w = w;
         f->prev_h = h;
+        vivian_timing_add(f->s->timing, VIVIAN_T_INJECT_COPY, tf0);
     }
     VLOG_S(f->s->log, VIVIAN_STREAM_FRAME, "in",
            "seq=0x%x frame=%" PRId64 " src=%s kind=%s w=0x%x h=0x%x "
@@ -753,6 +776,24 @@ bool vivian_frame_emit(VivianFrame *f, VivianFrameKind kind,
     }
     return fr_offer(f, kind, rgb, w, h, in ? in->native_format : "-",
                     "backend", 0, 0, w, h);
+}
+
+bool vivian_frame_take_rgb(VivianFrame *f, const uint8_t *px, uint8_t **buf,
+                           size_t *cap)
+{
+    uint8_t *t;
+    size_t c;
+
+    if (!f || !f->rgb || px != f->rgb) {
+        return false;
+    }
+    t = f->rgb;
+    c = f->rgb_cap;
+    f->rgb = *buf;
+    f->rgb_cap = *buf ? *cap : 0;
+    *buf = t;
+    *cap = c;
+    return true;
 }
 
 void vivian_frame_set_sink(VivianFrame *f, VivianFrameSinkFn fn, void *opaque)
@@ -856,21 +897,32 @@ static void fr_dpy_gfx_update(DisplayChangeListener *dcl, int x, int y,
     unsigned fw = 0, fh = 0;
     const char *why = FR_OK;
     VivianStr b;
+    VivianTiming *tm = f->s->timing;
+    int64_t t0;
 
     f->n_updates++;
+    vivian_timing_begin(tm, vivian_timing_t0(tm));
     if (!ds || surface_is_placeholder(ds)) {
         fr_drop(f, "no-surface");
+        vivian_timing_end(tm, "no-surface");
         return;
     }
+    t0 = vivian_timing_t0(tm);
     rgb = fr_surface_rgb(f, ds, &fw, &fh, &why);
+    vivian_timing_add(tm, VIVIAN_T_TAP_COPY, t0);
     if (!rgb) {
         fr_drop(f, why);
+        vivian_timing_end(tm, why);
         return;
     }
-    fr_offer(f, VIVIAN_FRAME_IN, rgb, fw, fh,
-             fr_pixman_name(surface_format(ds), &b), "console",
-             (unsigned)MAX(x, 0), (unsigned)MAX(y, 0),
-             (unsigned)MAX(w, 0), (unsigned)MAX(h, 0));
+    if (fr_offer(f, VIVIAN_FRAME_IN, rgb, fw, fh,
+                 fr_pixman_name(surface_format(ds), &b), "console",
+                 (unsigned)MAX(x, 0), (unsigned)MAX(y, 0),
+                 (unsigned)MAX(w, 0), (unsigned)MAX(h, 0))) {
+        vivian_timing_end(tm, NULL);
+    } else {
+        vivian_timing_end(tm, f->last_drop ? f->last_drop : "drop");
+    }
 }
 
 static const DisplayChangeListenerOps fr_dcl_ops = {
@@ -1030,11 +1082,15 @@ static void fr_hook_frame(void *opaque, VivianHookCtx *ctx, const char *args)
                    "path=%s w=0x%x h=0x%x", esc, w, h);
         }
         seq = f->seq[VIVIAN_FRAME_IN];
+        vivian_timing_begin(f->s->timing, vivian_timing_t0(f->s->timing));
         if (fr_offer(f, VIVIAN_FRAME_IN, buf, w, h, "-", "replay",
                      0, 0, w, h)) {
+            vivian_timing_end(f->s->timing, NULL);
             vivian_hook_reply(ctx, "ok seq=%u frame=%" PRId64, seq,
                               f->last_frame_no);
         } else {
+            vivian_timing_end(f->s->timing,
+                              f->last_drop ? f->last_drop : "drop");
             vivian_hook_reply(ctx, "err dropped");
         }
         g_free(buf);

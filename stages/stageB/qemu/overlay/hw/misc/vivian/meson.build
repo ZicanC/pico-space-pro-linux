@@ -42,6 +42,7 @@ vivian_ss.add(files(
   'vivian-svc-display.c',
   'vivian-replay.c',
   'vivian-preview.c',
+  'vivian-timing.c',
 ))
 
 system_ss.add_all(when: 'CONFIG_VIVIAN_EP', if_true: vivian_ss)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the vivian-ep qtest suite against the native macOS QEMU build, without Docker (M5.6).
 
-    run-native.py [LOG_PREFIX] [--jobs N] [--only NAME,...]
+    run-native.py [LOG_PREFIX] [--jobs N] [--only NAME,...] [--qemu PATH]
 
 The qtests were written for the tool container: the stage B tree mounted at /stageb and the QEMU
 build volume at /qemu-build. macOS has no such root directories (and creating them needs a
@@ -50,8 +50,9 @@ def main():
     ap.add_argument("prefix", nargs="?", default="native-" + time.strftime("%Y%m%d-%H%M%S"))
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--only", default="", help="comma-separated test names")
+    ap.add_argument("--qemu", default="", help="another build of the model to test (default: out/macos)")
     args = ap.parse_args()
-    qemu = STAGEB / "out" / "macos" / "qemu-system-aarch64"
+    qemu = Path(args.qemu).resolve() if args.qemu else STAGEB / "out" / "macos" / "qemu-system-aarch64"
     if not qemu.is_file():
         sys.exit("没有 %s：先运行 qemu/build-qemu-macos.py" % qemu)
     scratch = Path(tempfile.mkdtemp(prefix="vivian-qtest-"))

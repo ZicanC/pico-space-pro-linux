@@ -3,6 +3,8 @@
 
     launch.py start [--mode fast] [--display cocoa|none] [--size 1280x720] [--smp N] [--mem MB]
     launch.py smoke [--seconds N]        headless self-test: boot, inject input over QMP, measure
+    launch.py profile --link L            full mode, headless: segment timing of the display chain (M5.11),
+                                          one report per run under simulator/out/interactive/profile/
     launch.py replay [DIR]                boot again, replay a saved session's input, compare the result
     launch.py prepare                     only build the guest programs
 
@@ -39,6 +41,7 @@ BUILD_IMAGE = "monado-pico-build"
 # settings). Read from devtools/local/emu/backends/ so the two never drift apart.
 LINKS = {"bypass": "vivian-qemu-frames", "dpu": "vivian-qemu-frames-dpu", "mr": "vivian-qemu-frames-mr"}
 NOTAP = "vivian-qemu-frames-notap"          # the same device without the frame tap: "model disconnected"
+METRICS_GUEST = "/run/user/1000/psl-monado-metrics.pb"   # profile: Monado's metrics file in the guest
 PREVIEW_VIEWS = {"a": "ap", "l": "left", "r": "right", "s": "sbs"}
 
 
@@ -236,12 +239,22 @@ class Session:
             if not p.exists():
                 die("缺少 %s（阶段 B 的导出目录：stageb-qemu/out/export/，见 stages/stageB/）" % p)
         self.qemu = w / "stageb-qemu/out/macos/qemu-system-aarch64"
+        if getattr(a, "qemu", ""):
+            # profile --qemu: another build of the model, for an A/B of one change (no rebuild check)
+            self.qemu = Path(a.qemu).resolve()
+            if not self.qemu.is_file():
+                die("没有 %s" % self.qemu)
+            return self._setup_full_rest()
         chk = subprocess.run([sys.executable, str(w / "stageb-qemu/qemu/build-qemu-macos.py"), "--check"],
                              capture_output=True, text=True)
         if chk.returncode != 0:
             log("macOS 版 Vivian QEMU 不是最新的，先构建（stages/stageB/qemu/build-qemu-macos.py）")
             if subprocess.run([sys.executable, str(w / "stageb-qemu/qemu/build-qemu-macos.py")]).returncode:
                 die("构建 macOS 版 Vivian QEMU 失败")
+        self._setup_full_rest()
+
+    def _setup_full_rest(self):
+        a, w = self.args, self.work
         self.state = self.out / "full"
         shutil.rmtree(self.state, ignore_errors=True)
         self.state.mkdir(parents=True)
@@ -278,6 +291,15 @@ class Session:
             env.update(self.fc.get("runtime_env") or {})
             env.setdefault("PICO_SWAN_LOG", "info")
             env["PICO_SWAN_HANDS"] = "0"          # the bridge drives head and controllers only
+            if self.args.cmd == "profile":
+                # Monado's own per-frame metrics (u_metrics.c): app begin/delivered, the app frame each
+                # compositor frame used, compositor GPU start/end. In the user's runtime directory (the
+                # share's results/ is root's); profile copies it out at the end
+                env["XRT_METRICS_FILE"] = METRICS_GUEST
+                env["XRT_METRICS_EARLY_FLUSH"] = "1"
+            for kv in getattr(self.args, "env", None) or []:
+                k, _, v = kv.partition("=")
+                env[k] = v                        # A/B switches, e.g. PICO_SWAN_DFS=0
             (f / "monado.env").write_text("".join("%s=%s\n" % kv for kv in sorted(env.items())))
             prof = ((self.fc.get("session_conf") or {}).get("set") or {}).get("PROFILE", "hmd-bypass")
             (f / "profile").write_text(prof + "\n")
@@ -312,6 +334,11 @@ class Session:
         # frame numbers, not the hashes, are what an interactive run correlates (--frame-hash keeps them)
         props += ["sim-live=live", "frame-preview=on", "frame-preview-size=%s" % a.size,
                   "frame-hash=%s" % ("on" if a.frame_hash else "off")]
+        if a.cmd == "profile":
+            props.append("frame-timing=on")       # the model's per-stage host timing (vivian-timing.h)
+        for kv in getattr(a, "prop", None) or []:
+            k = kv.split("=", 1)[0]
+            props = [p for p in props if p.split("=", 1)[0] != k] + [kv]
         if not a.no_tap:
             props.append("frame-console=gpu0")
         if a.frame_dump:
@@ -320,7 +347,7 @@ class Session:
         pg, pm = free_udp_port(), free_udp_port()
         cmdline = ["console=ttyAMA0", "panic=-1", "psl.root=label:pslroot", "systemd.mask=psl-remoteproc.service",
                    "psl.comptest=%s" % SCENARIO["full"]] + list(self.be.get("cmdline_extra") or [])
-        if a.cmd == "smoke":
+        if a.cmd in ("smoke", "profile"):
             cmdline.append("psl.simsmoke")
         mem = self.fc.get("memory") or self.be.get("memory") or a.mem
         accel = ["-cpu", "host", "-accel", "hvf"] if a.accel == "hvf" else \
@@ -841,6 +868,169 @@ def cmd_smoke_full(args):
             sys.exit(1)
 
 
+def mono():
+    """Host CLOCK_MONOTONIC in ns: the clock the model's frame-timing records use (QEMU_CLOCK_REALTIME)."""
+    return time.clock_gettime_ns(time.CLOCK_MONOTONIC)
+
+
+def host_facts(qemu):
+    out = {"loadavg": [round(x, 2) for x in os.getloadavg()]}
+    for k, cmd in (("model", ["sysctl", "-n", "hw.model"]), ("ncpu", ["sysctl", "-n", "hw.ncpu"]),
+                   ("memsize", ["sysctl", "-n", "hw.memsize"]), ("macos", ["sw_vers", "-productVersion"])):
+        try:
+            out[k] = subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            out[k] = None
+    try:
+        out["qemu_sha256"] = hashlib.sha256(Path(qemu).read_bytes()).hexdigest()
+    except OSError:
+        out["qemu_sha256"] = None
+    repo = os.environ.get("PSL_ARCHIVE_REPO")
+    if repo:
+        try:
+            rev = subprocess.run(["git", "-C", repo, "rev-parse", "--short=12", "HEAD"], capture_output=True,
+                                 text=True, timeout=10).stdout.strip()
+            dirty = subprocess.run(["git", "-C", repo, "status", "--porcelain", "--untracked-files=no"],
+                                   capture_output=True, text=True, timeout=10).stdout.strip()
+            out["commit"] = rev + ("+uncommitted" if dirty else "")
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return out
+
+
+def host_sample():
+    """One host-load sample for a profile run's evidence: the 1/5/15-minute load and the busiest
+    processes (ps's %CPU), stamped with the CLOCK_MONOTONIC the measurement window uses."""
+    try:
+        ps = subprocess.run(["ps", "-Ao", "pcpu,comm", "-r"], capture_output=True, text=True,
+                            timeout=5).stdout.splitlines()[1:9]
+    except (OSError, subprocess.SubprocessError):
+        ps = []
+    top = []
+    for line in ps:
+        pc, _, comm = line.strip().partition(" ")
+        try:
+            top.append([float(pc), comm.strip().rsplit("/", 1)[-1]])
+        except ValueError:
+            pass
+    return {"mono_ns": mono(), "load": [round(x, 2) for x in os.getloadavg()], "top": top}
+
+
+def cmd_profile(args):
+    """Full mode, headless: where a frame's time goes (M5.11). Boots like smoke --mode full with the
+    model's frame-timing and Monado's metrics file on, waits for a steady stretch, then injects a few
+    mouse motions; collects the records into one run directory and writes report.json / report.md
+    (segtiming.py, which can also rebuild the report from the directory)."""
+    import segtiming as P             # simulator/interactive/segtiming.py, next to this file
+    args.display, args.mode, args.no_tap = "none", "full", False
+    work = find_work()
+    s = Session(args, work)
+    if "frame-timing" not in subprocess.run([str(s.qemu), "-device", "vivian-ep,help"], capture_output=True,
+                                            text=True).stdout:
+        die("这个 Vivian QEMU 没有 frame-timing（M5.11）：先构建 stages/stageB/qemu/build-qemu-macos.py")
+    s.stage_share(prepare(work, s.out))
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    res = s.out / "profile" / ("%s-%s%s" % (stamp, args.link, "-" + args.tag if args.tag else ""))
+    res.mkdir(parents=True)
+    mem = int(s.fc.get("memory") or s.be.get("memory") or args.mem)
+    cfg = {"link": args.link, "accel": args.accel, "smp": args.smp, "mem_mb": max(mem, args.mem),
+           "link_size": s.fc.get("size"), "eye_size": s.fc.get("eye_size"),
+           "refresh_hz_nominal": s.fc.get("refresh_hz_nominal"), "env": args.env or [], "props": args.prop or [],
+           "seconds": args.seconds, "min_pairs": args.min_pairs, "inputs": args.inputs, "started": stamp,
+           "tag": args.tag, "qemu": str(s.qemu)}
+    cfg.update(host_facts(s.qemu))
+    inp = {"config": cfg, "injections": []}
+    log("分段计时：链路 %s，%s，%d vCPU，%d MB；结果目录 %s" % (args.link, args.accel, args.smp, cfg["mem_mb"], res))
+    s.start("none")
+    q = None
+    ok = False
+    try:
+        if not s.watch(until="ready", timeout=args.ready_timeout):
+            log("客体没有就绪")
+            return
+        cfg["boot_to_ready_s"] = round(time.time() - s.t_start, 1)
+        q = Qmp(s.tmp / "qmp-tools.sock")      # the main socket stays free for stop()
+        a = mono()
+        r = q.hook("timing now")
+        b = mono()
+        t = int(r.split()[1]) if r.startswith("ok ") else -1
+        inp["clock_check"] = {"before": a, "model": t, "after": b, "same_clock": a <= t <= b}
+        if not a <= t <= b:
+            log("警告：模型的计时时钟和本进程的 CLOCK_MONOTONIC 对不上（%s），输入延迟不可信" % inp["clock_check"])
+        # warm-up: frames flowing, then the configured time
+        end = time.time() + 120
+        while time.time() < end and int(hook_kv(q.hook("frame status")).get("out", 0) or 0) == 0:
+            time.sleep(1)
+        log("预热 %d 秒" % args.warmup)
+        time.sleep(args.warmup)
+        # the steady window: at least --seconds and --min-pairs eye pairs, at most --max-seconds
+        out0 = int(hook_kv(q.hook("frame status")).get("out", 0) or 0)
+        load = [host_sample()]                 # what else ran on the host: every ~10 s of the window
+        t0 = mono()
+        while True:
+            time.sleep(2)
+            if mono() - load[-1]["mono_ns"] >= 10e9:
+                load.append(host_sample())
+            pairs = (int(hook_kv(q.hook("frame status")).get("out", 0) or 0) - out0) // 2
+            el = (mono() - t0) / 1e9
+            if (el >= args.seconds and pairs >= args.min_pairs) or el >= args.max_seconds:
+                break
+        t1 = mono()
+        load.append(host_sample())
+        inp["window"] = [t0, t1]
+        inp["host_load"] = load
+        log("稳态窗口 %.0f 秒，%d 对眼帧" % ((t1 - t0) / 1e9, pairs))
+        # input to picture: alternate left / right so the head ends where it started
+        for k in range(args.inputs):
+            dx = args.input_dx if k % 2 == 0 else -args.input_dx
+            in0 = int(hook_kv(q.hook("frame status")).get("in", 0) or 0)
+            ta = mono()
+            q.rel(dx=dx)
+            tb = mono()
+            inp["injections"].append({"t0": ta, "t1": tb, "dx": dx})
+            end = time.time() + 30
+            while time.time() < end:          # three new frames and 1.5 s before the next motion
+                time.sleep(0.25)
+                if int(hook_kv(q.hook("frame status")).get("in", 0) or 0) - in0 >= 3 and mono() - ta > 1.5e9:
+                    break
+        r = q.hook("timing save %s" % (res / "model-timing.csv"))
+        log("模型计时：%s" % r)
+        inp["frame_status"] = q.hook("frame status")
+        inp["eyes_status"] = q.hook("eyes status")
+        inp["timing_status"] = q.hook("timing status")
+        # Monado's metrics file: copied out by the guest's debug hook (results/ is root's)
+        cmd = s.share / "cmd" / "profile-metrics.sh"
+        cmd.write_text("cp %s /run/psl-comptest/results/monado-metrics.pb && ls -l %s\n" % (METRICS_GUEST, METRICS_GUEST))
+        done = s.share / "results" / "cmd-profile-metrics.out"
+        end = time.time() + 30
+        while time.time() < end and not done.is_file():
+            time.sleep(0.5)
+        for name in ("monado-metrics.pb", "marks.txt", "record.txt", "frames-tail.jsonl", "cmd-profile-metrics.out"):
+            p = s.share / "results" / name
+            if p.is_file():
+                shutil.copy2(p, res / name)
+        cfg["loadavg_end"] = [round(x, 2) for x in os.getloadavg()]
+        ok = True
+    finally:
+        (res / "inputs.json").write_text(json.dumps(inp, ensure_ascii=False, indent=1))
+        if q is not None:
+            q.close()
+        s.stop()
+        shutil.copy2(s.serial, res / "serial.log") if s.serial.is_file() else None
+    if not ok:
+        sys.exit(1)
+    run, _ = P.load_run(res)
+    rep = P.analyse(run, tuple(inp["window"]))
+    rep["config"] = cfg
+    rep["host_load"] = P.host_load(inp.get("host_load", []), tuple(inp["window"]))
+    (res / "report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1))
+    (res / "report.md").write_text(P.render_md(rep))
+    rt = rep.get("rates", {})
+    log("合成 %s 帧/秒，模型收下 %s 帧/秒，左右眼 %s 对/秒；输入到画面中位数 %s ms；报告 %s"
+        % (rt.get("composed_fps"), rt.get("model_in_fps"), rt.get("eye_pairs_per_s"),
+           rep.get("latency", {}).get("host", {}).get("median_ms"), res / "report.md"))
+
+
 def cmd_smoke(args):
     """Headless: boot, then drive the head over QMP and check that the bridge and the picture follow."""
     if args.mode == "full":
@@ -1246,22 +1436,35 @@ def cmd_replay(args):
 def main():
     ap = argparse.ArgumentParser(prog="launch.py", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("start", "smoke", "replay"):
+    for name in ("start", "smoke", "replay", "profile"):
         p = sub.add_parser(name)
-        p.add_argument("--mode", choices=sorted(SCENARIO), default="fast")
+        p.add_argument("--mode", choices=sorted(SCENARIO), default="full" if name == "profile" else "fast")
         p.add_argument("--link", choices=sorted(LINKS), default="bypass", help="完整模式的链路")
         p.add_argument("--no-tap", action="store_true", help="完整模式：模型不接 AP 的输出（核对“面板无输出”的提示）")
         p.add_argument("--accel", choices=("hvf", "tcg"), default="hvf")
         p.add_argument("--frame-dump", type=int, default=0, help="完整模式：模型把前 N 帧的输入和左右眼落盘（PPM）")
         p.add_argument("--frame-hash", action="store_true", help="完整模式：模型照常给每帧算 sha256（慢，约一半的帧时间）")
         p.add_argument("--size", default="1280x720")
-        p.add_argument("--smp", type=int, default=6)
-        p.add_argument("--mem", type=int, default=6144)
+        # profile: a fixed, smaller default (4 vCPU / 4 GB, what a run may take next to other work); the
+        # numbers are only comparable between runs with the same values, which the report records
+        p.add_argument("--smp", type=int, default=4 if name == "profile" else 6)
+        p.add_argument("--mem", type=int, default=4096 if name == "profile" else 6144)
         p.add_argument("--ready-timeout", type=float, default=600)
         if name == "start":
             p.add_argument("--display", choices=("cocoa", "none"), default="cocoa")
         elif name == "smoke":
             p.add_argument("--seconds", type=float, default=20, help="测帧率的时长")
+        elif name == "profile":
+            p.add_argument("--seconds", type=float, default=60, help="稳态窗口至少这么长（秒）")
+            p.add_argument("--min-pairs", type=int, default=120, help="稳态窗口至少收集这么多对眼帧")
+            p.add_argument("--max-seconds", type=float, default=600, help="稳态窗口最长（秒）")
+            p.add_argument("--warmup", type=float, default=20, help="出帧以后先等这么久（秒）")
+            p.add_argument("--inputs", type=int, default=10, help="量输入延迟的注入次数")
+            p.add_argument("--input-dx", type=int, default=150, help="每次注入的鼠标位移（计数，0.12°/计数）")
+            p.add_argument("--env", action="append", metavar="K=V", help="Monado 的环境变量（对照用，可重复）")
+            p.add_argument("--prop", action="append", metavar="K=V", help="Vivian 模型的属性（对照用，可重复）")
+            p.add_argument("--tag", default="", help="结果目录名后缀")
+            p.add_argument("--qemu", default="", help="另一份 Vivian QEMU（对照一项改动；默认 stageb-qemu/out/macos）")
         else:
             p.add_argument("dir", nargs="?", help="操作记录目录（默认 recordings/latest）")
             p.add_argument("--display", choices=("cocoa", "none"), default="none")
@@ -1269,7 +1472,8 @@ def main():
             p.add_argument("--tolerance", type=float, default=0.05, help="窗口位置允许的差（米）")
     sub.add_parser("prepare")
     args = ap.parse_args()
-    {"start": cmd_start, "smoke": cmd_smoke, "replay": cmd_replay, "prepare": cmd_prepare}[args.cmd](args)
+    {"start": cmd_start, "smoke": cmd_smoke, "replay": cmd_replay, "prepare": cmd_prepare,
+     "profile": cmd_profile}[args.cmd](args)
 
 
 if __name__ == "__main__":

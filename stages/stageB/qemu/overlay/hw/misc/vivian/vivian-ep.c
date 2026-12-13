@@ -44,6 +44,7 @@
 #include "vivian-svc-display.h"
 #include "vivian-replay.h"
 #include "vivian-preview.h"
+#include "vivian-timing.h"
 #include "vivian-frame.h"
 #include "vivian-hdma.h"
 
@@ -908,6 +909,7 @@ static void vivian_ep_realize(PCIDevice *pdev, Error **errp)
         !vivian_sns_realize(s->sns, errp) ||
         !vivian_tsync_realize(s->tsync, errp) ||
         !vivian_hdma_realize(s->hdma, errp) ||
+        !vivian_timing_realize(s, errp) ||
         !vivian_frame_realize(s->frame, errp) ||
         !vivian_display_realize(s->display, errp) ||
         !vivian_eyes_realize(s->eyes, errp) ||
@@ -958,6 +960,7 @@ static void vivian_ep_instance_finalize(Object *obj)
     VivianEPState *s = VIVIAN_EP(obj);
 
     /* reverse creation order; every _free handles a never-realized module */
+    vivian_timing_free(s->timing);
     vivian_preview_free(s->preview);
     vivian_replay_free(s->replay);
     vivian_display_free(s->display);
@@ -1076,6 +1079,7 @@ static const Property vivian_ep_properties[] = {
     DEFINE_PROP_CHR("sim-live", VivianEPState, cfg.sim_live),
     DEFINE_PROP_STRING("frame-preview", VivianEPState, cfg.frame_preview),
     DEFINE_PROP_BOOL("frame-hash", VivianEPState, cfg.frame_hash, true),
+    DEFINE_PROP_STRING("frame-timing", VivianEPState, cfg.frame_timing),
     DEFINE_PROP_STRING("frame-preview-size", VivianEPState, cfg.frame_preview_size),
     DEFINE_PROP_STRING("frame-screen-chroma", VivianEPState,
                        cfg.frame_screen_chroma),
