@@ -54,10 +54,14 @@ BUILD_STEPS: List[Dict] = [
      "timeout": 7200},
     {"name": "compositor-kernel", "title": "合成器测试内核", "cmd": ["bash", "compositor/kernel/build-kernel.sh"], "timeout": 7200},
     {"name": "compositor-pkgs", "title": "合成器软件包", "cmd": ["bash", "compositor/pkgs/build-pkgs.sh"], "timeout": 7200},
+    # 基础仓库要在合成器 rootfs 之前（它装 psl-copro-sim）。本机锁（out/repo/psl.local）和签名密钥每台机器各有：
+    # 干净检出里先建密钥，--update-lock 只给本机锁添条目（入库的 base/versions.lock 按锁重建、sha256 相符），再签名
+    {"name": "repo", "title": "基础仓库（psl repo build，本机锁和签名）",
+     "cmd": ["bash", "-c", "set -e; [ -f devtools/out/keys/repo/fingerprint ] || %s repo key init; "
+             "%s repo build --update-lock; %s repo sign" % ((" ".join(PSL),) * 3)], "timeout": 7200},
     {"name": "compositor-rootfs", "title": "合成器 rootfs", "cmd": ["bash", "compositor/rootfs/build-rootfs.sh"], "timeout": 7200},
     {"name": "desktop-pkgs", "title": "桌面软件包", "cmd": ["bash", "desktop/pkgs/build-pkgs.sh"], "timeout": 7200},
     {"name": "desktop-rootfs", "title": "桌面 rootfs", "cmd": ["bash", "desktop/rootfs/build-rootfs.sh"], "timeout": 7200},
-    {"name": "repo", "title": "基础仓库（psl repo build）", "cmd": PSL + ["repo", "build"], "timeout": 7200},
     {"name": "simulator-guest", "title": "交互式模拟器的客体程序", "cmd": [sys.executable, "simulator/interactive/launch.py", "prepare"],
      "timeout": 1800},
 ]

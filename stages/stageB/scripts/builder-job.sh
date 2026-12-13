@@ -46,10 +46,13 @@ mkdir -p "$T/out/export" "$T/qemu" "$T/logs"
 rsync -a --delete "$SRC/scripts/" "$T/scripts/"
 cp "$SRC/env.sh" "$T/env.sh"
 [ ! -f "$SRC/qemu/MODEL_VERSION" ] || cp "$SRC/qemu/MODEL_VERSION" "$T/qemu/MODEL_VERSION"
-for d in out/export/src out/modbuild $DIRS; do
+for d in out/export/src $DIRS; do
   [ -d "$SRC/$d" ] || die "missing $SRC/$d (run the host-side steps first)"
   mkdir -p "$T/$d"; rsync -a --delete "$SRC/$d/" "$T/$d/"
 done
+# out/modbuild (the stock ABI dump) is only read by the drivers' "stock" target; the emu builds use
+# "mainline". Carry it along when it is there, never require it: a clean checkout has no stock inputs
+if [ -d "$SRC/out/modbuild" ]; then mkdir -p "$T/out/modbuild"; rsync -a --delete "$SRC/out/modbuild/" "$T/out/modbuild/"; fi
 
 # LLVM 23 under the versioned names kbuild's LLVM=-23 expects
 mkdir -p "$SHIM"
