@@ -42,11 +42,11 @@ add_drive() {
   drive_args="$drive_args -drive $src,id=d$n -device virtio-blk-pci,drive=d$n,romfile=$opt"
 }
 case "$ACCEL" in
-  hvf) MACH=(-M virt,gic-version=3 -cpu host -accel hvf) ;;
-  tcg) MACH=(-M virt -cpu max -accel tcg,thread=multi) ;;
+  hvf) MACH=(-M "virt,gic-version=3" -cpu host -accel hvf) ;;
+  tcg) MACH=(-M virt -cpu max -accel "tcg,thread=multi") ;;
   *) echo "PSL_QEMU_ACCEL 只能是 hvf 或 tcg"; exit 2 ;;
 esac
-QEMU=(qemu-system-aarch64 "${MACH[@]}" -smp 4 -m 2048 -display none -serial stdio -monitor none -nic none -no-reboot -kernel $K/Image)
+QEMU=(qemu-system-aarch64 "${MACH[@]}" -smp 4 -m 2048 -display none -serial stdio -monitor none -nic none -no-reboot -kernel "$K/Image")
 
 # run_test 名称 超时 "cmdline" "bootconfig|-" "额外 cpio|-" 磁盘... -- 必须出现的正则... -- 不能出现的正则...
 # 控制台输入：若存在 $W/input.<名称>，在 INPUT_DELAY 秒后经 FIFO 喂给串口（qemu 退出后立即结束喂数据的进程）

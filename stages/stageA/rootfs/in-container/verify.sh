@@ -269,6 +269,8 @@ chk "本地包的文件都在（pacman -Qk），全部包的依赖都满足（pa
 chk "libhybris 和垫片能被动态链接器解析（EGL 封装依赖 wayland、libglvnd）" C /bin/bash -c 'for f in /usr/lib/libhybris-common.so.1 /usr/lib/libpsl-bionic-compat.so /usr/bin/monado-service /usr/bin/sway; do ldd $f | grep -q "not found" && { echo "$f:"; ldd $f | grep "not found"; exit 1; }; done; test -x /usr/bin/hybris-run -a -x /usr/bin/psl-android-mount -a -x /usr/bin/psl-android-container'
 chk "seatd 只是依赖，没有启用；合成器单元随 multi-user 启动；psl 用户 linger；OpenXR 运行时指向 Monado" C /bin/bash -c '! systemctl is-enabled seatd.service 2>/dev/null | grep -qx enabled && test -L /usr/lib/systemd/system/multi-user.target.wants/psl-compositor.service -a -e /var/lib/systemd/linger/psl -a -e /usr/lib/tmpfiles.d/psl-compositor.conf && grep -q monado /etc/xdg/openxr/1/active_runtime.json'
 chk "默认用户 psl 是 UID 1000，在 wheel 和 video 组里（video：没有 ACL 的 /dev 上合成器靠组权限打开 DRM 设备）" C /bin/bash -c '[ "$(id -u psl)" = 1000 ] && id -nG psl | tr " " "\n" | grep -qx wheel && id -nG psl | tr " " "\n" | grep -qx video && [ -d /home/psl ]'
+# 说明文字里的“”是中文引号，不是写错的 shell 引号
+# shellcheck disable=SC1111
 chk "合成器的两个单元（psl-compositor 包自带）都有“有 DRM 设备才启动”的条件，排在 psl-devnodes 之后；stageA 没有再叠 drop-in" C /bin/bash -c 'for u in psl-compositor psl-compositor-vt; do f=/usr/lib/systemd/system/$u.service; grep -q "^ConditionPathExistsGlob=/sys/class/drm/card" $f && grep -q "^After=.*psl-devnodes.service" $f && [ ! -e $f.d ] || exit 1; done'
 chk "Android 容器和挂载单元装了但没有启用（没有原厂分区时不该自启动）" C /bin/bash -c 'for u in psl-android-mount psl-android-container; do systemctl cat $u.service >/dev/null || exit 1; [ "$(systemctl is-enabled $u.service 2>/dev/null)" != enabled ] || exit 1; done'
 echo "== 只读根变体（erofs）"

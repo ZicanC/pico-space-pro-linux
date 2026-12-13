@@ -1,5 +1,5 @@
+#!/bin/sh
 # 设备虚拟机里跑的 veritymap 设备测试（M5.8，Builder VM 后端）：psl-tool-test.sh 把它交给 rootfs/in-container/erofs-vm-pack.sh
-# shellcheck shell=sh
 # 作为 run.sh 放进 ctl 盘，busybox sh 执行。判据和说明文字就是 verity-dev-tests.sh 本身（和 Docker/QEMU T27 同一份），
 # 在被测 rootfs 的可写副本里 chroot 运行，psl-tool 和 v.erofs/v.env 是容器部分刚生成的那一份。
 #   vda = 被测的 ext4（QEMU snapshot=on：写入不落到镜像上）  vdb = 本盘（/c）

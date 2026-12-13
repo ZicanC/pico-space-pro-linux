@@ -1,3 +1,4 @@
+#!/bin/sh
 # 设备虚拟机里跑的两项（M5.8，Builder VM 后端）：由 erofs-vm-pack.sh 放进 ctl 盘（run.sh），busybox sh 执行。
 # 判据和 verify.sh 里的原样相同：同一个 updtest（在被测 rootfs 的可写副本里 chroot 运行），同一条 find | sort -z | xargs
 # sha256sum 再和构建时的 tree.sha256 比较；不同的只是 erofs 由阶段 A 测试内核里的 EROFS 驱动挂载（Docker 里是 Docker Desktop 的内核）。

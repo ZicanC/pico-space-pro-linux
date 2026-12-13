@@ -18,7 +18,7 @@ if [ "${1:-}" != --inner ]; then
   exec sudo -n unshare --mount --propagation private -- /bin/bash "$(readlink -f "$0")" --inner "$(id -u)" "$(id -g)" "$@"
 fi
 shift; RUID=$1 RGID=$2; shift 2
-ROOT=/ PRIV=0 WD= MOUNTS=() ENVS=()
+ROOT=/ PRIV=0 WD='' MOUNTS=() ENVS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --root) ROOT=$2; shift 2 ;;

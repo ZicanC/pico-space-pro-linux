@@ -62,7 +62,7 @@ devvm() {
   local log=$1 pk=$2 i=0 spec o d; shift 2
   local -a mach drv=()
   for d in /opt/homebrew/opt/coreutils/libexec/gnubin /usr/local/opt/coreutils/libexec/gnubin; do [ -d $d ] && PATH=$d:$PATH; done
-  case "${PSL_QEMU_ACCEL:-hvf}" in hvf) mach=(-M virt,gic-version=3 -cpu host -accel hvf) ;; *) mach=(-M virt -cpu max -accel tcg,thread=multi) ;; esac
+  case "${PSL_QEMU_ACCEL:-hvf}" in hvf) mach=(-M "virt,gic-version=3" -cpu host -accel hvf) ;; *) mach=(-M virt -cpu max -accel "tcg,thread=multi") ;; esac
   for spec in "$@" "$pk/ctl.img:ro"; do
     case "$spec" in *:snap) o=snapshot=on ;; *) o=readonly=on ;; esac
     drv+=(-drive "file=${spec%:*},format=raw,if=none,$o,id=d$i" -device "virtio-blk-pci,drive=d$i,romfile="); i=$((i + 1))

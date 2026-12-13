@@ -83,6 +83,8 @@ debian_root() {
     mirror=http://snapshot.debian.org/archive/debian/$snap/
     log "debootstrap $suite（$mirror，minbase，第一次，几分钟）"
     sudo -n rm -rf "$d" "$d.tmp"
+    # 日志写在 psl 自己可写的缓存目录（$B）里，重定向本来就不需要 sudo
+    # shellcheck disable=SC2024
     sudo -n debootstrap --variant=minbase --arch=arm64 --keyring=/usr/share/keyrings/debian-archive-keyring.gpg \
       "$suite" "$d.tmp" "$mirror" > "$B/debootstrap-$suite-$snap.log" 2>&1 || { tail -30 "$B/debootstrap-$suite-$snap.log" >&2; die "debootstrap 失败"; }
     sudo -n mv "$d.tmp" "$d"; echo "$mirror" | sudo -n tee "$d.ok" >/dev/null
@@ -107,7 +109,7 @@ cmd_initramfs() {
 }
 
 cmd_alarm() {
-  local args=() root lo= rc cp_src= cp_dst= cp_loc= f
+  local args=() root lo='' rc cp_src='' cp_dst='' cp_loc='' f
   while [ $# -gt 0 ] && [ "$1" != -- ]; do
     case "$1" in
       --out) args+=(-v "$PSL_OUT:$2"); shift 2 ;;

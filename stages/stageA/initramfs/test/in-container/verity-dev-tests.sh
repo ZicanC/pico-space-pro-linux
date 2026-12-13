@@ -47,7 +47,7 @@ dd if=/dev/mapper/pt-verity of=/dev/null bs=4096 skip=300 count=1 iflag=direct s
 [ $r1 = 0 ] && [ $r2 != 0 ] && [ "$(vstat pt-verity)" = C ] && ok "数据块被改：没坏的块照常读，坏块返回 I/O 错误，状态 C" || bad "损坏检测：r1=$r1 r2=$r2 $(dmsetup status pt-verity 2>&1)"
 "$PT" dmremove pt-verity >/dev/null 2>&1
 # 5. 头里的 root hash 被换成别的值：表能建，但第一次读就失败（挂不上）
-cp v.erofs r.erofs; dd if=r.erofs bs=4096 skip=$((D / 4096)) count=1 status=none | tr -d '\0' | sed "s/^root_hash=..../root_hash=0000/" | dd of=r.erofs bs=4096 seek=$((D / 4096)) count=1 conv=notrunc,sync status=none
+cp v.erofs r.erofs; dd if=r.erofs bs=4096 skip=$((D / 4096)) count=1 status=none | tr -d '\0' | sed "s/^root_hash=..../root_hash=0000/" | dd of=r.erofs bs=4096 seek=$((D / 4096)) count=1 iflag=fullblock conv=notrunc,sync status=none
 L=$(lo r.erofs); "$PT" veritymap "$L" pt-verity > out 2> err
 if ! mount -t erofs -o ro /dev/mapper/pt-verity m 2>/dev/null; then ok "root hash 不对：dm-verity 设备上什么都读不出来，挂载失败"; else bad "错误的 root hash 竟然能挂载"; umount m; fi
 "$PT" dmremove pt-verity >/dev/null 2>&1

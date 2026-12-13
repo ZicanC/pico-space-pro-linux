@@ -120,7 +120,8 @@ $PT verityinfo v.erofs > out 2> err && [ "$(sed -n 's/^root_hash=//p' out)" = "$
 ! $PT verityinfo a.img > out 2>&1 && grep -q "不是 erofs" out && ok "verityinfo：不是 erofs → 返回 1" || bad "verityinfo 非 erofs"
 cp v.erofs h1.erofs; printf 'X' | dd of=h1.erofs bs=1 seek=$D conv=notrunc status=none
 ! $PT verityinfo h1.erofs > out 2>&1 && ok "verity 头的魔数被改 → 拒绝" || bad "verity 头魔数"
-cp v.erofs h2.erofs; printf 'PSLVERITY1\ndata_blocks=1\ndata_block_size=4096\nhash_block_size=4096\nhash_start_block=3\nalgorithm=sha256\nsalt=00\nroot_hash=%s\nimage_bytes=%s\n' "$VROOT" "$(stat -c %s v.erofs)" | dd of=h2.erofs bs=4096 seek=$((D / 4096)) count=1 conv=notrunc,sync status=none
+# iflag=fullblock：从管道读时一次 read 可能只拿到前几行，conv=sync 会把其余补成 0（头被截断，误报“缺少字段”）
+cp v.erofs h2.erofs; printf 'PSLVERITY1\ndata_blocks=1\ndata_block_size=4096\nhash_block_size=4096\nhash_start_block=3\nalgorithm=sha256\nsalt=00\nroot_hash=%s\nimage_bytes=%s\n' "$VROOT" "$(stat -c %s v.erofs)" | dd of=h2.erofs bs=4096 seek=$((D / 4096)) count=1 iflag=fullblock conv=notrunc,sync status=none
 ! $PT verityinfo h2.erofs > out 2>&1 && grep -q "data_blocks 与 erofs 大小不符" out && ok "verity 头的 data_blocks 与 erofs 大小不符 → 拒绝" || { bad "verity 头 data_blocks"; cat out; }
 head -c $((D + 8192)) v.erofs > h3.erofs
 ! $PT verityinfo h3.erofs > out 2>&1 && ok "镜像被截断（哈希树不全）→ 拒绝" || { bad "截断的镜像"; cat out; }

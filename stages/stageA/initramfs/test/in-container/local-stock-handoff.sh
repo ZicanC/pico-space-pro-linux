@@ -15,8 +15,8 @@ else
   T=/tmp
 fi
 case "${PSL_QEMU_ACCEL:-tcg}" in
-  hvf) MACH=(-M virt,gic-version=3 -cpu host -accel hvf) ;;
-  *) MACH=(-M virt -cpu max -accel tcg,thread=multi) ;;
+  hvf) MACH=(-M "virt,gic-version=3" -cpu host -accel hvf) ;;
+  *) MACH=(-M virt -cpu max -accel "tcg,thread=multi") ;;
 esac
 cat $STOCK/vendor_ramdisk00 $LO/init_boot-ramdisk.psl+stock.cpio.lz4 > $T/rd
 run() {  # $1=名字 $2=cmdline
