@@ -89,7 +89,7 @@ cmd_kmod_hmd() {
 cmd_tools() {
   local comp=no
   mkdir -p "$B12/bin"
-  ensure_base_image
+  [ "${PSL_BUILD_BACKEND:-builder}" = builder ] || ensure_base_image
   if [ -f "$COMP_SRC" ]; then
     rm -f "$B12/psl-bddisplay.readonly.c"   # the copy is 0444: a rebuild must replace it
     cp "$COMP_SRC" "$B12/psl-bddisplay.readonly.c"
@@ -100,6 +100,17 @@ cmd_tools() {
     say "         local ioctl caller only, not with the compositor's own tool"
   fi
   say "building psl-vst-ap$([ $comp = yes ] && echo ' + psl-bddisplay')"
+  if [ "${PSL_BUILD_BACKEND:-builder}" = builder ]; then
+    # M5.9: in the Builder VM (scripts/b12-tools-job.sh), no Docker. The job writes the two
+    # programs to its output and "--collect" moves them into out/b12/bin/
+    local rel
+    case "$B12/bin" in "$PSL_WORK"/*) rel=${B12#"$PSL_WORK"/}/bin ;; *) die "$B12 is not below PSL_WORK=$PSL_WORK" ;; esac
+    (cd "$PSL_WORK/devtools" && PSL_WORK="$PSL_WORK" python3 bin/psl builder job --start \
+       --name stageb-b12-tools --collect "$rel" stageb-qemu/scripts/b12-tools-job.sh "$comp") > "$LOGP-tools.log" 2>&1 ||
+      { tail -20 "$LOGP-tools.log"; die "tool build failed, see $LOGP-tools.log"; }
+    grep -a '^sha256' "$LOGP-tools.log" | sed 's/^/[b12] /'
+    return 0
+  fi
   drun -e SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1700000000}" -e COMP="$comp" -- bash -c '
     set -euo pipefail
     cd /stageb
