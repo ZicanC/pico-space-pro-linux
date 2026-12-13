@@ -12,6 +12,8 @@
 #       关掉一个应用 → 布局文件损坏。判定见 tests/in-container/checks.py。
 # 内核和 initramfs 用 compositor 和 stageA 的（只读）；rootfs 是本目录在 compositor 的测试 rootfs 上叠出来的。
 # 产物：out/results/<场景>/，日志 logs/qemu-<场景>.log、logs/check-<场景>.log
+# 后端（M5.8）：默认在 Mac 上直接运行 Homebrew 的 qemu-system-aarch64（TCG）和检查器；PSL_BUILD_BACKEND=docker 时在
+# psl-desktop-tools 容器里。QEMU_ACCEL=hvf 换成 HVF（只用来比较速度，判据仍按 TCG 定）。
 source "$(dirname "$0")/../env.sh"
 SC=${1:?用法: run-qemu.sh desktop-window|desktop-lease|desktop-replay|desktop-replay-lease|desktop-mr|desktop-mr-lease}
 GPU="xres=1280,yres=720"; MEM=4096
@@ -27,11 +29,33 @@ case "$SC" in
 esac
 case "$SC" in desktop-replay*|desktop-mr*) [ -f "$REC/desk-drag/replay.bin" ] || die "先生成录制：tests/make-recordings.sh" ;; esac
 [ -z "${READY_WAIT_S:-}" ] || APPEND="$APPEND psl.deskwait=$READY_WAIT_S"     # 等三个窗口就绪的上限（秒），默认 2400
-tools_image
+[ "$PSL_BUILD_BACKEND" = docker ] && tools_image
 KERNEL="$COMP_DIR/out/kernel/Image"; INITRD="$STAGEA_DIR/out/initramfs/psl-initramfs.cpio.lz4"; ROOTFS="$OUT_DIR/rootfs/psl-desktop-rootfs-aarch64.ext4"
 for f in "$KERNEL" "$INITRD" "$ROOTFS"; do [ -f "$f" ] || die "缺少 $f"; done
 RES="$OUT_DIR/results/$SC"; rm -rf "$RES"; mkdir -p "$RES"
+# 帧号标记带的解码器：Stage B 的参考实现（只读）。没有它时检查器退回到按时间范围找
+FM_DIR="${FRAME_MARK_DIR:-$PSL_WORK/stageb-qemu/userspace/tools}"; mkdir -p "$CACHE_DIR/empty"; [ -f "$FM_DIR/frame-mark.py" ] || FM_DIR="$CACHE_DIR/empty"
 wait_load
+if [ "$PSL_BUILD_BACKEND" != docker ]; then
+  # Mac 上原生的 QEMU（Homebrew，默认 TCG：和容器里同一套判据；QEMU_ACCEL=hvf 只用来试速度）。容器里 /share 是
+  # guest/、rec/（只读）+ results/ 三个挂载，9p 只能共享一个目录：放 guest/ 和 rec/ 的副本，跑完把 results/ 移到 out/results/<场景>
+  SHARE="$OUT_DIR/qemu-share/$SC"; rm -rf "$SHARE"; mkdir -p "$SHARE"
+  cp -R "$DESK_DIR/tests/guest" "$SHARE/guest"; cp -R "$REC" "$SHARE/rec"; mkdir "$SHARE/results"
+  command -v "${PSL_QEMU:-qemu-system-aarch64}" >/dev/null || die "没有 qemu-system-aarch64（brew install qemu）"
+  set +e
+  "$HOST_PYTHON" -B "$DESK_DIR/tests/in-container/orchestrate.py" --scenario "$SC" --kernel "$KERNEL" --initrd "$INITRD" \
+     --rootfs "$ROOTFS" --share "$SHARE" --qmp "/tmp/psl-desk-$$.sock" --accel "${QEMU_ACCEL:-tcg}" \
+     --append "$APPEND" --gpu "$GPU" --mem "$MEM" --timeout "${QEMU_TIMEOUT:-7200}" 2>&1 | tee "$LOG_DIR/qemu-$SC.log"
+  qrc=${PIPESTATUS[0]}
+  rmdir "$RES"; mv "$SHARE/results" "$RES"; rm -rf "$SHARE"
+  KEEP_PPM="${KEEP_PPM:-0}" FRAME_MARK_TOOL="$FM_DIR/frame-mark.py" REC_DIR="$REC" \
+    "$HOST_PYTHON" -B "$DESK_DIR/tests/in-container/checks.py" "$SC" "$RES" 2>&1 | tee "$LOG_DIR/check-$SC.log"
+  crc=${PIPESTATUS[0]}
+  set -e
+  [ "$qrc" = 0 ] || log "QEMU 没有正常走完（退出码 ${qrc}）"
+  [ "$qrc" = 0 ] && [ "$crc" = 0 ]
+  exit
+fi
 set +e
 docker run --rm --name "$NAME_PREFIX-qemu-$SC" --platform "$DOCKER_PLATFORM" \
   -v "$COMP_DIR/out/kernel:/k:ro" -v "$STAGEA_DIR/out/initramfs:/i:ro" -v "$OUT_DIR/rootfs:/r:ro" \
@@ -39,8 +63,6 @@ docker run --rm --name "$NAME_PREFIX-qemu-$SC" --platform "$DOCKER_PLATFORM" \
   "$TOOLS_IMAGE" python3 -B /t/orchestrate.py --scenario "$SC" --kernel /k/Image --initrd /i/psl-initramfs.cpio.lz4 \
      --rootfs /r/psl-desktop-rootfs-aarch64.ext4 --append "$APPEND" --gpu "$GPU" --mem "$MEM" --timeout "${QEMU_TIMEOUT:-7200}" 2>&1 | tee "$LOG_DIR/qemu-$SC.log"
 qrc=${PIPESTATUS[0]}
-# 帧号标记带的解码器：Stage B 的参考实现（只读）。没有它时检查器退回到按时间范围找
-FM_DIR="${FRAME_MARK_DIR:-$PSL_WORK/stageb-qemu/userspace/tools}"; mkdir -p "$CACHE_DIR/empty"; [ -f "$FM_DIR/frame-mark.py" ] || FM_DIR="$CACHE_DIR/empty"
 docker run --rm --name "$NAME_PREFIX-check-$SC" --platform "$DOCKER_PLATFORM" -e KEEP_PPM="${KEEP_PPM:-0}" \
   -v "$RES:/res" -v "$DESK_DIR/tests/in-container:/t:ro" -v "$FM_DIR:/fm:ro" -v "$REC:/rec:ro" "$TOOLS_IMAGE" python3 -B /t/checks.py "$SC" /res 2>&1 | tee "$LOG_DIR/check-$SC.log"
 crc=${PIPESTATUS[0]}

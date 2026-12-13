@@ -914,6 +914,10 @@ def _kill_container(name: str) -> None:
 def _run_container(cmd, *, name: str, mounts, env: Dict[str, str], user: str, network: bool,
                    capture: bool = False):
     from psl import sdk
+    if sdk.active_backend() == "builder":
+        # M5.8：Builder VM 里 SDK 根上的一次性 chroot（同样的挂载、用户、网络设置）
+        from psl import builder as BV
+        return BV.sdk_run(cmd, mounts=mounts, env=env, user=user, network=network, name=name, capture=capture)
     try:
         return sdk.run_in_sdk(cmd, mounts=mounts, env=env, user=user, network=network, name=name,
                               keys=False, check=False, capture=capture)
@@ -1221,6 +1225,12 @@ def standard_dirs() -> List[str]:
 
 
 def cmd_build(args) -> int:
+    from psl import sdk
+    with sdk.use_backend(getattr(args, "backend", None)):
+        return _cmd_build(args)
+
+
+def _cmd_build(args) -> int:
     dirs: List[str] = list(args.dirs or [])
     if args.all:
         dirs = standard_dirs() + dirs
@@ -1234,6 +1244,12 @@ def cmd_build(args) -> int:
 
 
 def cmd_remove(args) -> int:
+    from psl import sdk
+    with sdk.use_backend(getattr(args, "backend", None)):
+        return _cmd_remove(args)
+
+
+def _cmd_remove(args) -> int:
     remove(args.names)
     return 0
 
@@ -1300,6 +1316,9 @@ def register(sub) -> None:
                    help="输入没变也重新构建并跑 check()（仍保留 psl-local 里原来的包）")
     q.add_argument("--allow-older", action="store_true",
                    help="PKGBUILD 的版本比 psl-local 里的旧时，仍然构建并替换（默认报错）")
+    q.add_argument("--backend", choices=("builder", "docker"), default=None,
+                   help="构建环境：builder = Builder VM 里 SDK 根上的一次性 chroot（默认，M5.8）；docker = SDK 容器。"
+                        "默认取环境变量 PSL_BUILD_BACKEND")
     q.set_defaults(func=cmd_build)
     q = sp.add_parser("list", help="列出 psl-local 里的包，并核对包文件的 sha256（MISSING/MISMATCH 时退出码 1）")
     q.add_argument("--json", action="store_true", help="JSON 输出")
@@ -1308,6 +1327,8 @@ def register(sub) -> None:
                                      "重复使用；不卸载目标上已装的包）")
     q.add_argument("names", nargs="+", metavar="包名",
                    help="psl-local 里的包名（psl pkg list 的第一列）；有一个不在 psl-local 里就什么都不删，退出码 1")
+    q.add_argument("--backend", choices=("builder", "docker"), default=None,
+                   help="同 psl pkg build --backend")
     q.set_defaults(func=cmd_remove)
     q = sp.add_parser("install", help="在目标上安装包（锁定快照里的官方包，或 psl-local 里的本地包）")
     try:

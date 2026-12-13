@@ -29,9 +29,9 @@ BAD_SUFFIXES = {".ko", ".so", ".a", ".o", ".bin", ".img", ".mbn", ".elf", ".apk"
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}")
 # 像邮箱、但不是邮箱的东西（只看匹配到的字符串本身，不看上下文）：systemd 实例单元名
 # （serial-getty@ttyAMA0.service、user@1000.service），RFC 2606/6761 保留域名（example.com、*.invalid、
-# *.localhost、*.test）。
+# *.localhost、*.test），以及 ICANN 留作私用的 .internal（Docker 的 host.docker.internal）。
 UNIT_SUFFIX = re.compile(r"@[\w.:-]*\.(service|socket|mount|automount|target|timer|path|slice|scope|device|swap)$")
-RESERVED_DOMAIN = re.compile(r"@([\w-]+\.)*(example\.(com|org|net)|invalid|localhost|test|localdomain)$")
+RESERVED_DOMAIN = re.compile(r"@([\w-]+\.)*(example\.(com|org|net)|invalid|localhost|test|localdomain|internal)$")
 PRIVKEY = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----")
 AUTHOR = re.compile(r"^\s*author\s*[:=]|MODULE_AUTHOR\s*\(", re.I | re.M)
 # 家目录：/Users/<名字>（macOS）和 /home/<名字>；客体用户 psl、测试里的假用户 other 和文档里的 <占位> 不算

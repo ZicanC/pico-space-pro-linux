@@ -286,6 +286,11 @@ def check_docker(r: Report) -> bool:
     Docker 可选（原生运行方式 + Builder VM 构建）时，查不通只记 WARN。"""
     if not C.have("docker"):
         return False
+    if not docker_required():
+        # 原生运行方式 + Builder VM 构建：不碰 Docker（M5.9：没装、没启动或卡住都不影响）。要检查就设
+        # PSL_EMU_RUNNER=docker 或 PSL_BUILD_BACKEND=docker
+        r.ok("docker", "可选，当前运行方式不用，不检查守护进程（PSL_EMU_RUNNER=docker 或 PSL_BUILD_BACKEND=docker 时才查）")
+        return False
     old, r.soft = r.soft, not docker_required()       # Docker 可选：这一段里的 FAIL 都降成 WARN
     try:
         return _check_docker(r)

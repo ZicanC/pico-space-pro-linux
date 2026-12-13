@@ -608,7 +608,12 @@ echo '##SHA'; cd / && find . -xdev \( -path ./proc -o -path ./sys -o -path ./dev
 """
     cp = C.docker("run", "--rm", "--pull", "never", "--platform", C.PLATFORM, "--network", "none",
                   ref, "bash", "-c", script, capture=True, text=False)
-    out = cp.stdout.decode("utf-8", "surrogateescape")
+    verify_tree_listing(cp.stdout.decode("utf-8", "surrogateescape"), caps_src, rootfs_pkgs, what="底座镜像")
+
+
+def verify_tree_listing(out: str, caps_src: List[str], rootfs_pkgs: Dict[str, str], what: str = "SDK 根的底座") -> None:
+    """底座核对的比较部分（Docker 底座镜像和 Builder VM 的 SDK 根共用）：out 是 ##Q（pacman -Q）、##CAP（getcap -r /usr）、
+    ##TREE（find -printf '%M %U %G %s %T@ %p -> %l'）、##SHA（sha256sum）四段。"""
     sec, cur = {"##Q": [], "##CAP": [], "##TREE": [], "##SHA": []}, None
     for line in out.splitlines():
         if line in sec:
@@ -617,7 +622,7 @@ echo '##SHA'; cd / && find . -xdev \( -path ./proc -o -path ./sys -o -path ./dev
             sec[cur].append(line)
     got = dict(l.split()[:2] for l in sec["##Q"] if l.strip())
     if got != rootfs_pkgs:
-        C.die("底座镜像的包集合与 stageA packages.manifest 不同")
+        C.die("%s的包集合与 stageA packages.manifest 不同" % what)
     if sorted(sec["##CAP"]) != sorted(caps_src):
         C.die("文件 capability 没有完整导入：源 %s，镜像 %s" % (caps_src, sec["##CAP"]))
     tree_list = C.stagea_paths()["rootfs_dir"] / "tree.list"
@@ -632,7 +637,7 @@ echo '##SHA'; cd / && find . -xdev \( -path ./proc -o -path ./sys -o -path ./dev
             continue
         a, b = want.get(path), have.get(path)
         if a is None or b is None:
-            bad.append("%s 只在%s里" % (path, "镜像" if a is None else "stageA tree.list"))
+            bad.append("%s 只在%s里" % (path, "副本" if a is None else "stageA tree.list"))
             continue
         for i, field in enumerate(("权限", "uid", "gid", "大小", "mtime", "软链接")):
             if a[i] == b[i]:
@@ -645,7 +650,7 @@ echo '##SHA'; cd / && find . -xdev \( -path ./proc -o -path ./sys -o -path ./dev
                 continue
             bad.append("%s %s: %s ≠ %s" % (path, field, a[i], b[i]))
     if bad:
-        C.die("底座镜像与 stageA tree.list 不一致（%d 处）：\n  %s" % (len(bad), "\n  ".join(bad[:20])))
+        C.die("%s与 stageA tree.list 不一致（%d 处）：\n  %s" % (what, len(bad), "\n  ".join(bad[:20])))
     # 内容：每个普通文件的 sha256 与 stageA 的 tree.sha256 相同（防止导出时 ext4 正被改写等情况）
     nsha = 0
     tree_sha = C.stagea_paths()["rootfs_dir"] / "tree.sha256"
@@ -662,11 +667,11 @@ echo '##SHA'; cd / && find . -xdev \( -path ./proc -o -path ./sys -o -path ./dev
         bad = ["%s 内容不同" % p for p in sorted(set(want_sha) | set(have_sha))
                if p not in _TREE_SKIP and want_sha.get(p) != have_sha.get(p)]
         if bad:
-            C.die("底座镜像的文件内容与 stageA tree.sha256 不一致（%d 处）：\n  %s" % (len(bad), "\n  ".join(bad[:20])))
+            C.die("%s的文件内容与 stageA tree.sha256 不一致（%d 处）：\n  %s" % (what, len(bad), "\n  ".join(bad[:20])))
         nsha = len(set(want_sha) - _TREE_SKIP)
     else:
         C.warn("没有 %s，跳过逐文件内容核对" % tree_sha)
-    C.info("底座核对通过：%d 个包；%d 个文件 capability；%d 个条目的元数据与 stageA tree.list 一致；"
+    C.info(what + "核对通过：%d 个包；%d 个文件 capability；%d 个条目的元数据与 stageA tree.list 一致；"
            "%d 个文件的 sha256 与 tree.sha256 一致" % (len(got), len(caps_src), len(set(want) - _TREE_SKIP), nsha))
 
 
@@ -1222,14 +1227,89 @@ def _check_mount_path(p: Path) -> None:
 
 
 # ================================================================ 命令
+BACKENDS = ("builder", "docker")
+
+
+def backend(arg: Optional[str] = None) -> str:
+    """构建后端（M5.8）：命令行 --backend，否则环境变量 PSL_BUILD_BACKEND，默认 builder（Builder VM）。
+    docker = 原来的 psl-sdk 镜像和一次性容器。"""
+    b = arg or os.environ.get("PSL_BUILD_BACKEND") or "builder"
+    if b not in BACKENDS:
+        C.die("未知的构建后端 %r（builder 或 docker；环境变量 PSL_BUILD_BACKEND）" % b)
+    return b
+
+
+_active = "docker"          # 库函数的默认后端（单元测试、别的模块直接调用）；命令行经 use_backend() 改
+
+
+def active_backend() -> str:
+    """当前生效的后端：pkg._run_container、baserepo._plain_container / check_sdk 按它选 docker 容器还是 Builder VM。"""
+    return _active
+
+
+class use_backend:
+    """命令行入口用：with use_backend(args.backend): …  选后端（见 backend()）；builder 时整个命令共用一次开机（lazy）。"""
+
+    def __init__(self, arg: Optional[str] = None):
+        self.b = backend(arg)
+
+    def __enter__(self) -> str:
+        global _active
+        self.vm = None
+        if self.b == "builder":
+            from psl import builder as BV
+            vm = BV.vm_session(lazy=True)
+            vm.__enter__()
+            self.vm = vm
+        self.prev, _active = _active, self.b
+        return self.b
+
+    def __exit__(self, *exc):
+        global _active
+        _active = self.prev
+        if self.vm is not None:
+            self.vm.__exit__(*exc)
+        return False
+
+
 def cmd_build(args) -> int:
+    if backend(getattr(args, "backend", None)) == "builder":
+        if args.relock:
+            C.die("--relock 要联网解析，只有 Docker 路径能做（PSL_BUILD_BACKEND=docker psl sdk build --relock）；"
+                  "Builder VM 按同一份 sdk/packages.lock 离线构建 SDK 根")
+        from psl import builder as BV
+        with BV.vm_session() as p:
+            info = BV.sdkroot_build(p, force=args.force)
+        print("builder-vm:sdkroot/%s" % info["id"])
+        return 0
     ref = build(relock_first=args.relock, force=args.force)
     print(ref)
     return 0
 
 
+def _builder_run(cmd, *, wd: Path, root: bool, env=None, tty: bool = False, stdin_null: bool = False) -> int:
+    """psl sdk run/shell 的 Builder VM 路径：同 run_in_sdk 的默认（当前目录 → /work，可写；开发密钥在 /psl/keys；联网；
+    两个包缓存；MAKEFLAGS）。/work 是 bind 挂载：虚拟机里在 9p 上叠 overlay，结束后改过、新建、删掉的东西改回宿主目录
+    （运行期间宿主看不到容器里的改动，反过来也一样）。"""
+    from psl import builder as BV
+    wd = wd.expanduser().resolve()
+    if not wd.is_dir():
+        C.die("工作目录不存在：%s" % wd)
+    try:
+        keys = BV.dev_key_mounts()
+    except C.PslError as e:
+        C.warn("开发密钥不可用，SDK 根里没有 %s：%s" % (T.KEY_IN_CONTAINER, e))
+        keys = []
+    with BV.vm_session():
+        cp = BV.sdk_run(cmd, mounts=[(wd, "/work", "bind")] + keys, env=env, user="root" if root else "psl",
+                        network=True, workdir="/work", name="sdk-run", tty=tty, stdin_null=stdin_null)
+    return cp.returncode
+
+
 def cmd_shell(args) -> int:
     wd = Path(args.workdir or os.getcwd())
+    if backend(getattr(args, "backend", None)) == "builder":
+        return _builder_run(["bash", "-l"], wd=wd, root=args.root, tty=sys.stdin.isatty() and sys.stdout.isatty())
     cp = run_in_sdk(["bash", "-l"], workdir=wd, user="root" if args.root else "psl", interactive=True,
                     check=False)
     return cp.returncode
@@ -1261,6 +1341,9 @@ def cmd_run(args) -> int:
         k, sep, v = item.partition("=")
         env[k] = v if sep else None
     wd = Path(args.workdir or os.getcwd())
+    if backend(getattr(args, "backend", None)) == "builder":
+        return _builder_run(cmd, wd=wd, root=args.root, env=env, stdin_null=args.no_stdin,
+                            tty=not args.no_stdin and sys.stdin.isatty() and sys.stdout.isatty())
     cp = run_in_sdk(cmd, workdir=wd, user="root" if args.root else "psl", env=env,
                     interactive=not args.no_stdin, check=False)
     return cp.returncode
@@ -1358,6 +1441,18 @@ def info_dict() -> Dict[str, object]:
 
 
 def cmd_info(args) -> int:
+    if backend(getattr(args, "backend", None)) == "builder":
+        from psl import builder as BV
+        with BV.vm_session() as p:
+            st = BV.sdkroot_status(p)
+        if args.json:
+            print(json.dumps(st, indent=2, ensure_ascii=False, sort_keys=True))
+            return 0 if st["up_to_date"] else 1
+        print("Builder VM 的 SDK 根  需要 %s：%s" % (st["want"], "已有" if st["up_to_date"] else "没有（psl sdk build）"))
+        print("虚拟机里现有          %s" % (" ".join(st["have"]) or "（无）"))   # type: ignore[arg-type]
+        if st["info"]:
+            print("                      " + json.dumps(st["info"], ensure_ascii=False, sort_keys=True))
+        return 0 if st["up_to_date"] else 1
     d = info_dict()
     if args.json:
         print(json.dumps(d, indent=2, ensure_ascii=False, sort_keys=True))
@@ -1396,6 +1491,11 @@ def cmd_info(args) -> int:
     return 0 if d["up_to_date"] else 1
 
 
+def backend_opt(q) -> None:
+    q.add_argument("--backend", choices=BACKENDS, default=None,
+                   help="builder = Builder VM 里的 SDK 根（默认，M5.8）；docker = psl-sdk 镜像。默认取环境变量 PSL_BUILD_BACKEND")
+
+
 def register(sub) -> None:
     p = sub.add_parser("sdk", help="SDK 镜像：以锁定 rootfs 为底的 arm64 开发容器",
                        description="SDK = stageA 的锁定 rootfs + 同一份锁定数据库解析出的开发包（sdk/packages.lock）。")
@@ -1408,11 +1508,13 @@ def register(sub) -> None:
                    help="先按 sdk/packages.txt 重新解析闭包并写 sdk/packages.lock（下载新包）")
     q.add_argument("--force", action="store_true",
                    help="镜像已存在也重建（底座镜像只在没有包集合相同的底座时才重建）")
+    backend_opt(q)
     q.set_defaults(func=cmd_build)
 
     q = sp.add_parser("shell", help="在 SDK 里开交互 bash（当前目录挂到 /work）")
     q.add_argument("--root", action="store_true", help="以 root 运行（默认 psl，uid 1000，免密 sudo）")
     q.add_argument("-w", "--workdir", metavar="目录", help="挂到 /work 的目录（默认当前目录）")
+    backend_opt(q)
     q.set_defaults(func=cmd_shell)
 
     q = sp.add_parser("run", help="在 SDK 里执行命令：psl sdk run [-n] -- 命令… 或 psl sdk run -c '命令行'",
@@ -1424,11 +1526,13 @@ def register(sub) -> None:
     q.add_argument("-e", "--env", action="append", metavar="名字=值", help="传给容器的环境变量（可重复）")
     q.add_argument("-c", dest="shell", metavar="命令行", help="用 bash -lc 执行这一整行（可以用管道、重定向、变量）")
     q.add_argument("-n", "--no-stdin", action="store_true", help="不把 stdin 接进容器（docker run 不加 -i）")
+    backend_opt(q)
     q.add_argument("cmd", nargs=argparse.REMAINDER, help="要执行的命令（写在 -- 之后）")
     q.set_defaults(func=cmd_run)
 
     q = sp.add_parser("info", help="SDK 镜像信息：id/标签/大小、锁哈希、包集合、关键版本、是否最新")
     q.add_argument("--json", action="store_true", help="输出 JSON")
+    backend_opt(q)
     q.set_defaults(func=cmd_info)
 
     q = sp.add_parser("clean", help="删掉被顶替的 SDK 镜像和不再被引用的底座镜像",

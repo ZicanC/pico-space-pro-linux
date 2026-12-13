@@ -35,13 +35,15 @@ class DockerRequiredTest(unittest.TestCase):
         self.assertTrue(r.failed)
 
     def test_optional_docker_never_fails_the_report(self):
+        # Docker 可选时根本不去问它（M5.9：没启动或卡住都不能让 doctor 挂住或失败）
         r = doctor.Report()
         with mock.patch.object(doctor, "docker_required", return_value=False), \
                 mock.patch.object(doctor.C, "have", return_value=True), \
-                mock.patch.object(doctor, "_docker", return_value=(None, "超时")):
+                mock.patch.object(doctor, "_docker", return_value=(None, "超时")) as dk:
             self.assertFalse(doctor.check_docker(r))
+        dk.assert_not_called()
         self.assertFalse(r.failed, r.items)
-        self.assertEqual([s for s, n, _ in r.items if n == "docker 守护进程"], ["WARN"])
+        self.assertEqual([s for s, n, _ in r.items if n == "docker"], ["PASS"])
         r = doctor.Report()
         with mock.patch.object(doctor, "docker_required", return_value=True), \
                 mock.patch.object(doctor.C, "have", return_value=True), \

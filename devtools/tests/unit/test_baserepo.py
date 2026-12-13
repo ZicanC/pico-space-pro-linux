@@ -23,6 +23,10 @@ from psl import cli                    # noqa: E402
 from psl import common as C            # noqa: E402
 from psl import pkg as P               # noqa: E402
 
+# 命令行的默认后端是 Builder VM（M5.8）；这里的命令行测试换掉的是 docker 容器层，所以固定用 docker 后端。
+# Builder VM 后端的分派在 BackendTest 里单独测。
+os.environ["PSL_BUILD_BACKEND"] = "docker"
+
 SDE = 1767225600
 REAL_EXTRACT = B._extract_meta
 REAL_CHECK_SDK = B.check_sdk

@@ -13,6 +13,8 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import functools
 import os
 import shlex
 import subprocess
@@ -25,6 +27,8 @@ from typing import Dict, List, Optional, Tuple
 from psl import common as C
 from psl import repo
 from psl import target as T
+
+DOCKER_HOST_ALIAS = "host.docker.internal"   # 原生模拟器实例登记的容器内地址（emu.DOCKER_HOST_ALIAS）
 
 DEFAULT_GDB_PORT = 2345
 TIMEOUT_KILL_AFTER = 5          # psl run --timeout：目标上到时先 SIGTERM，再过这么多秒还在就 SIGKILL
@@ -540,12 +544,46 @@ def cmd_gdb(args) -> int:
         cmds += ["kill", "quit"]
     else:
         cmds += list(args.ex or [])
+    if sdk.active_backend() == "builder":
+        return _gdb_in_builder(t, proj, _app_args(args), port, cmds, interactive, env, known_hosts)
     script = gdb_script(t, proj, _app_args(args), port, cmds, interactive, env, known_hosts=known_hosts)
     if t.kind == "ssh":
         C.warn("SDK 容器经 docker 默认网络连接 %s；连不上时检查容器能否访问该地址" % t.host)
     cp = sdk.run_in_sdk(script, workdir=Path(proj["root"]), network=True, keys=True,
                         interactive=interactive, check=False)
     return cp.returncode
+
+
+def builder_view(t: T.Target) -> T.Target:
+    """从 Builder VM 里（QEMU 用户网络）怎么连目标：原生模拟器（宿主回环口上的端口转发，容器里经 host.docker.internal）
+    → 10.0.2.2:<同一个端口>；ssh 目标照原地址（虚拟机能出网，127.0.0.1 也换成 10.0.2.2）；Docker 里的模拟器（只在
+    Docker 网络 psl-net 里可达）连不到。"""
+    from psl import builder as BV
+    if t.kind == "emu" and t.container_host not in (None, DOCKER_HOST_ALIAS):
+        C.die("目标 %s 是 Docker 里的模拟器（只在 Docker 网络里可达）：Builder VM 里的 gdb 连不到它；用原生实例（psl emu start），"
+              "或 PSL_BUILD_BACKEND=docker" % t.name)
+    return dataclasses.replace(t, container_host=BV.vm_host(t.host), container_port=t.port)
+
+
+def _gdb_in_builder(t: T.Target, proj: dict, app_args, port: int, cmds, interactive: bool, env, known_hosts: str) -> int:
+    """psl gdb 的 Builder VM 路径（M5.8）：同一个 gdb_script，在 SDK 根上的一次性 chroot 里跑；ssh 经 10.0.2.2 连原生实例
+    （宿主上的端口转发），-L 把目标上 gdbserver 的端口转到 chroot 的回环口。项目目录只读挂在 /work，开发密钥拷进 /psl/keys。"""
+    from psl import builder as BV
+    script = gdb_script(builder_view(t), proj, app_args, port, cmds, interactive, env, known_hosts=known_hosts)
+    with BV.vm_session():
+        cp = BV.sdk_run(script, mounts=[(Path(proj["root"]), "/work", "ro")] + BV.dev_key_mounts(), network=True,
+                        workdir="/work", name="gdb", tty=interactive and sys.stdin.isatty() and sys.stdout.isatty())
+    return cp.returncode
+
+
+def _with_backend(fn):
+    """run / gdb / strace / deploy：构建（--build）和 gdb 按 PSL_BUILD_BACKEND 选后端（默认 Builder VM，M5.8）。"""
+    @functools.wraps(fn)
+    def wrapped(args):
+        from psl import sdk
+        with sdk.use_backend(None):
+            return fn(args)
+    return wrapped
 
 
 # ---------------------------------------------------------------- strace / trace
@@ -631,14 +669,14 @@ def register(sub) -> None:
     p.add_argument("--release", action="store_true")
     p.add_argument("--no-deps", action="store_true", help="不检查/安装 psl.json 里的 target_deps")
     p.add_argument("--pkg", action="store_true", help="按项目的 PKGBUILD 打包进 psl-local，再在目标上 pacman 安装")
-    p.set_defaults(func=cmd_deploy)
+    p.set_defaults(func=_with_backend(cmd_deploy))
 
     p = sub.add_parser("run", help="（默认先 build + deploy）在目标上运行项目，退出码原样返回")
     _common_app_args(p)
     p.add_argument("--timeout", type=float, metavar="秒",
                    help="限时：到时在目标上结束应用（先 SIGTERM，%d 秒后 SIGKILL），退出码 124" % TIMEOUT_KILL_AFTER)
     p.add_argument("--tty", action="store_true", default=None, help="分配终端（默认：本地是终端时才分配）")
-    p.set_defaults(func=cmd_run)
+    p.set_defaults(func=_with_backend(cmd_run))
 
     p = sub.add_parser("logs", help="目标的 journal / 内核日志；模拟器另有 --serial")
     T.add_target_arg(p)
@@ -663,14 +701,14 @@ def register(sub) -> None:
     p.add_argument("--ex", action="append", metavar="命令", help="额外的 gdb 命令（可多次）")
     p.add_argument("--port", type=int, help="gdbserver 端口（默认 %d）" % DEFAULT_GDB_PORT)
     p.add_argument("--sysroot", default="/", help="gdb sysroot（默认 /：SDK 与目标同一份锁定 rootfs；target: 则从目标读）")
-    p.set_defaults(func=cmd_gdb)
+    p.set_defaults(func=_with_backend(cmd_gdb))
 
     p = sub.add_parser("strace", help="在目标上用 strace 运行项目并取回输出")
     _common_app_args(p)
     p.add_argument("--summary", action="store_true", help="strace -c 统计")
     p.add_argument("--filter", help="strace -e trace=…")
     p.add_argument("-o", "--output", help="本地输出文件（默认 build-psl/strace-时间.txt）")
-    p.set_defaults(func=cmd_strace)
+    p.set_defaults(func=_with_backend(cmd_strace))
 
     p = sub.add_parser("trace", help="trace-cmd 录制（需要内核 ftrace）")
     sp = p.add_subparsers(dest="trace_cmd", metavar="<子命令>")

@@ -797,11 +797,21 @@ def build_project(path=None, release=False, clean=False) -> dict:
         if sync_pkgs:
             C.info("sdk_deps 不在 %s 里，按锁定快照安装：%s" % (C.rel(local_repo_dir()), " ".join(sync_pkgs)))
         mounts = [(str(local_repo_dir()), REPO_IN, "ro")] if local_files else []
-        image = sdk.sdk_image()
-        C.info("在 SDK（%s）里构建 %s：%s，%s → %s" % (image, proj["name"], proj["build"], build_type, C.rel(bdir)))
         script = _container_script(proj, release, bool(clean), local_files, sync_pkgs)
         C.debug("容器脚本：\n" + script)
-        cp = sdk.run_in_sdk(script, workdir=root, mounts=mounts, network=True, keys=False, check=False)
+        if sdk.active_backend() == "builder":
+            # M5.8：Builder VM 里 SDK 根上的一次性 chroot，同样的脚本、同样的 /work 和 /psl/repo。项目目录是 bind 挂载
+            # （9p 上叠 overlay，结束后把变化改回来）；install.new / install.stage 宿主这边先删掉，和容器脚本开头一样
+            from psl import builder as BV
+            _rmtree(new_dir)
+            _rmtree(stage_dir)
+            C.info("在 Builder VM 的 SDK 根里构建 %s：%s，%s → %s" % (proj["name"], proj["build"], build_type, C.rel(bdir)))
+            cp = BV.sdk_run(script, mounts=[(root, WORK_IN, "bind")] + mounts, network=True, workdir=WORK_IN,
+                            name="build-" + proj["name"])
+        else:
+            image = sdk.sdk_image()
+            C.info("在 SDK（%s）里构建 %s：%s，%s → %s" % (image, proj["name"], proj["build"], build_type, C.rel(bdir)))
+            cp = sdk.run_in_sdk(script, workdir=root, mounts=mounts, network=True, keys=False, check=False)
         if cp.returncode != 0:
             _rmtree(new_dir)
             _rmtree(stage_dir)
@@ -864,7 +874,9 @@ def cmd_build(args) -> int:
         if args.release or args.clean:
             C.warn("--pkg 按 PKGBUILD 打包，忽略 --release/--clean")
         return build_package(args.dir)
-    proj = build_project(args.dir, release=args.release, clean=args.clean)
+    from psl import sdk
+    with sdk.use_backend(None):         # 后端：环境变量 PSL_BUILD_BACKEND，默认 Builder VM（M5.8）
+        proj = build_project(args.dir, release=args.release, clean=args.clean)
     print(proj["install_dir"])
     return 0
 

@@ -10,6 +10,10 @@ Mac 上用原生 QEMU（Homebrew，-accel hvf -cpu host）运行一台 Arch Linu
   psl builder verify <包或清单>             核对导出的包：sha256、.PKGINFO 里的名字和版本
   psl builder handoff <包或清单>            启动设备虚拟机（桌面测试镜像，snapshot=on），校验后 pacman -U 安装并检查文件
   psl builder compare <包A> <包B>           比较两个包：成员清单、各文件 sha256、.PKGINFO/.BUILDINFO
+  psl builder sdk-run [选项] -- 命令…       （M5.8）在 SDK 根上的一次性 chroot 里运行命令：run_in_sdk 的等价物
+  psl builder compare-image <A> <B>         （M5.8）比较两个 ext4 镜像的文件树（元数据、sha256、capability）
+SDK 根（M5.8）：psl-sdk 镜像在虚拟机里的等价物（psl sdk build 默认生成它，见 sdk/README.md）；psl repo build、psl pkg build
+和 compositor/、desktop/ 的构建经 sdk_run() 在它上面的一次性 chroot 里运行（PSL_BUILD_BACKEND=docker 换回容器）。
 
 固定输入（devtools/builder/，进仓库）：base.json（基础镜像的 URL、大小、sha256、签名文件的 sha256、签名密钥指纹）、
 archlinuxarm-build-key.asc（Arch Linux ARM 构建密钥的公钥）、packages.txt（要装的包）、packages.lock（实际装上的每个包的
@@ -1045,6 +1049,456 @@ def build(p: Paths, recipe_dir: str, ccache: bool = False) -> Dict[str, object]:
     return {"job": job, "packages": out, "seconds": round(seconds, 1)}
 
 
+# ================================================================ SDK 根和一次性 chroot（M5.8）
+# psl-sdk 镜像在 Builder VM 里的等价物：缓存盘上的 /var/cache/psl/sdk/<id>/root，由 stageA 的 rootfs ext4（和 Docker 底座
+# 同样的 tar 参数复制）+ sdk/packages.lock 的包（在 chroot 里原样运行 build-sdk.sh build）组成，所以包集合和 psl-sdk 镜像
+# 逐包相同。每次运行在它上面叠一层 overlay（上层用完删掉）：和一次性容器一样干净（devtools/sdk/in-builder/sdkroot.sh）。
+SDKROOT_GUEST = "/var/cache/psl/sdk"
+SCRATCH_GUEST = "/var/cache/psl/scratch"
+SDKROOT_FORMAT = "psl-builder-sdkroot/1"
+_session_depth = 0
+_session_started = False
+_job_seq = __import__("itertools").count(1)
+
+
+def sdkroot_script() -> Path:
+    return C.DEVTOOLS / "sdk" / "in-builder" / "sdkroot.sh"
+
+
+def guest_path(p: Paths, host: Path, job: str, idx: int) -> str:
+    """宿主路径在虚拟机里的位置：WORK 下的直接经 9p（/psl/src，只读）；别处的先复制到 jobs/<作业>/in<序号>（/psl/jobs）。"""
+    host = Path(host).resolve()
+    try:
+        return "/psl/src/" + host.relative_to(C.WORK.resolve()).as_posix()
+    except ValueError:
+        pass
+    dst = p.jobs / job / ("in%d" % idx)
+    if host.is_dir():
+        shutil.copytree(str(host), str(dst), symlinks=True)
+    else:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(host), str(dst))
+    return "/psl/jobs/%s/in%d" % (job, idx)
+
+
+def sdkroot_id(lock_sha: str, recipe_sha: str) -> str:
+    """SDK 根的身份：SDK 锁 + SDK 配方（与镜像标签相同的两项）+ sdkroot.sh。三者任一变了就是新的根。"""
+    return "%s-%s-%s" % (lock_sha[:12], recipe_sha[:12], C.sha256_file(sdkroot_script())[:8])
+
+
+def sdkroot_inputs() -> Dict[str, object]:
+    """核对 SDK 的输入（与 psl sdk build 相同的检查），返回构建 SDK 根要的全部值。"""
+    from psl import sdk as S
+    dbshas = S.check_lock_dbs()
+    rootfs_sha, pkgs = S.rootfs_snapshot()
+    pkgset = S.package_set_hash(pkgs)
+    probs = S.rootfs_db_problems(pkgs)
+    if probs:
+        C.die("\n  ".join(probs))
+    if not S.PACKAGES_LOCK.exists():
+        C.die("没有 %s：先运行 psl sdk build --relock（Docker）" % C.rel(S.PACKAGES_LOCK))
+    lock = S.parse_lock()
+    probs = S.lock_problems(lock, dbshas, pkgset)
+    if probs:
+        C.die("sdk/packages.lock 与当前输入不对应：\n  %s\n  运行 psl sdk build --relock" % "\n  ".join(probs))
+    lsha, recipe = S.lock_sha256(), S.recipe_sha256()
+    return {"dbshas": dbshas, "rootfs_sha": rootfs_sha, "pkgs": pkgs, "pkgset": pkgset, "lock": lock,
+            "lock_sha": lsha, "recipe": recipe, "id": sdkroot_id(lsha, recipe)}
+
+
+def _guest_json(p: Paths, path: str) -> Optional[Dict[str, object]]:
+    cp = ssh(p, "cat %s 2>/dev/null || true" % shlex.quote(path), capture=True, check=False)
+    try:
+        return json.loads(cp.stdout) if cp.stdout.strip() else None
+    except ValueError:
+        return None
+
+
+def sdkroot_status(p: Paths) -> Dict[str, object]:
+    """虚拟机里有哪些 SDK 根、当前输入要的是哪一个（虚拟机要在运行）。"""
+    want = sdkroot_inputs()["id"]
+    cp = ssh(p, "ls -1 %s 2>/dev/null || true" % SDKROOT_GUEST, capture=True, check=False)
+    have = sorted(l.strip() for l in cp.stdout.splitlines() if l.strip() and not l.strip().endswith(".new"))
+    info = _guest_json(p, "%s/%s/sdk-root.json" % (SDKROOT_GUEST, want)) if want in have else None
+    return {"want": want, "have": have, "up_to_date": info is not None, "info": info}
+
+
+def sdkroot_build(p: Paths, force: bool = False) -> Dict[str, object]:
+    """psl sdk build --backend builder：在虚拟机里生成（或确认已有）当前的 SDK 根。返回 sdk-root.json 的内容。"""
+    from psl import sdk as S
+    inp = sdkroot_inputs()
+    rid = str(inp["id"])
+    gdir = "%s/%s" % (SDKROOT_GUEST, rid)
+    if not force:
+        info = _guest_json(p, gdir + "/sdk-root.json")
+        if info:
+            C.info("SDK 根 %s 已是最新（锁 %s，配方 %s）；--force 可强制重建"
+                   % (rid, str(inp["lock_sha"])[:12], str(inp["recipe"])[:12]))
+            return info
+    lock = inp["lock"]
+    files, missing = S.lock_files(lock)                         # type: ignore[arg-type]
+    if missing:
+        C.die("包缓存里缺 %d 个锁定的包文件（%s…）：Builder VM 的 SDK 根离线构建，先用 Docker 的 psl sdk build 下载，"
+              "或把这些文件放进 %s" % (len(missing), " ".join(missing[:4]), C.rel(C.PKG_CACHE)))
+    t0 = time.time()
+    job = "%s-sdkroot" % time.strftime("%Y%m%d-%H%M%S")
+    jd = p.jobs / job
+    jd.mkdir(parents=True)
+    created = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    env = S._common_env(inp["dbshas"], str(inp["pkgset"]))     # type: ignore[arg-type]
+    env.update({"LOCK_SHA256": inp["lock_sha"], "RECIPE_SHA256": inp["recipe"],
+                "BASE_IMAGE": "builder-vm:stageA-rootfs-ext4", "BASE_IMAGE_ID": "",
+                "BASE_ROOTFS_SHA256": inp["rootfs_sha"], "BASE_RECIPE_SHA256": S.base_recipe_sha256(),
+                "IMAGE": "builder-vm:sdkroot/%s" % rid, "CREATED": created,
+                "N_ROOTFS": len(inp["pkgs"]), "N_LOCK": len(lock["entries"])})     # type: ignore[index,arg-type]
+    (jd / "inputs.tar").write_bytes(S._inputs(env, with_lock=True))
+    lines = [guest_path(p, path, job, 100 + i) for i, (_, path) in enumerate(files)]
+    (jd / "pkgs.txt").write_text("".join(l + "\n" for l in lines))
+    img = C.stagea_paths()["rootfs_dir"] / "psl-rootfs-aarch64.ext4"
+    script = guest_path(p, sdkroot_script(), job, 0)
+    C.info("构建 SDK 根 %s：stageA rootfs（ext4 %s…，%d 个包）+ SDK 锁的 %d 个包（离线，来自 %s 和 stageA/cache/pkg）"
+           % (rid, str(inp["rootfs_sha"])[:12], len(inp["pkgs"]), len(lock["entries"]), C.rel(C.PKG_CACHE)))  # type: ignore
+    cmd = "sudo bash %s build %s %s %s %s %s" % tuple(shlex.quote(x) for x in (
+        script, gdir, guest_path(p, img, job, 1), str(inp["rootfs_sha"]), "/psl/jobs/%s/inputs.tar" % job,
+        "/psl/jobs/%s/pkgs.txt" % job))
+    if ssh(p, cmd, check=False).returncode:
+        C.die("SDK 根构建失败，见上面的输出（半成品留在虚拟机的 %s.new）" % gdir)
+    # 底座核对：与 Docker 路径的底座镜像相同的检查（包集合、文件 capability、stageA tree.list / tree.sha256）
+    res = p.out / "jobs" / job
+    res.mkdir(parents=True, exist_ok=True)
+    ssh(p, "cp %s.new/base-check.txt %s.new/caps-src.txt /psl/out/jobs/%s/" % (gdir, gdir, job))
+    caps = [l for l in (res / "caps-src.txt").read_text(errors="surrogateescape").splitlines() if l.strip()]
+    S.verify_tree_listing((res / "base-check.txt").read_text(encoding="utf-8", errors="surrogateescape"),
+                          caps, inp["pkgs"])                     # type: ignore[arg-type]
+    seconds = round(time.time() - t0, 1)
+    info = {"format": SDKROOT_FORMAT, "id": rid, "lock_sha256": inp["lock_sha"], "recipe_sha256": inp["recipe"],
+            "rootfs_sha256": inp["rootfs_sha"], "rootfs_packages_sha256": inp["pkgset"],
+            "sdkroot_sh_sha256": C.sha256_file(sdkroot_script()), "created": created, "seconds": seconds,
+            "packages": {"rootfs": len(inp["pkgs"]), "sdk": len(lock["entries"])}}     # type: ignore[index,arg-type]
+    (res / "sdk-root.json").write_text(json.dumps(info, indent=1, sort_keys=True) + "\n")
+    # 发布：sdk-root.json 放进去再整体改名；旧的根（别的 id）删掉，和 docker 路径清理被顶替的镜像一样
+    ssh(p, "set -e; sudo install -m 0644 /psl/out/jobs/{j}/sdk-root.json {d}.new/sdk-root.json; sudo rm -f {d}.new/base-check.txt "
+           "{d}.new/caps-src.txt; sudo rm -rf {d}; sudo mv {d}.new {d}; for o in {s}/*; do [ \"$o\" = {d} ] || sudo rm -rf \"$o\"; done"
+        .format(j=job, d=gdir, s=SDKROOT_GUEST))
+    shutil.rmtree(str(jd), ignore_errors=True)
+    shutil.rmtree(str(res), ignore_errors=True)
+    C.info("SDK 根 %s 已生成（%.0f 秒）" % (rid, seconds))
+    return info
+
+
+class vm_session:
+    """虚拟机没运行时启动，最外层退出时关机；已经在运行的不动。嵌套使用只启动一次。
+    lazy=True（只用在最外层）：进来时不启动，里面第一次真正要用虚拟机（内层的 vm_session）时才启动，最外层退出时关机
+    ——psl repo build 这类命令一次命令只开一次机，不需要虚拟机的路径（例如全部跳过）根本不开机。"""
+
+    def __init__(self, p: Optional[Paths] = None, cpus: Optional[int] = None, mem: Optional[int] = None,
+                 lazy: bool = False):
+        self._p, self.cpus, self.mem, self.lazy = p, cpus, mem, lazy
+
+    @property
+    def p(self) -> Paths:
+        """Builder VM 的目录在真正要用时才定（lazy 的最外层不开机时根本用不到：源码检出里跑单元测试也不报错）。"""
+        if self._p is None:
+            self._p = Paths()
+        return self._p
+
+    def __enter__(self) -> Paths:
+        global _session_depth, _session_started
+        if _session_depth == 0:
+            _session_started = False
+        need = not (self.lazy and _session_depth == 0)
+        if need and running_pid(self.p) is None:
+            start(self.p, self.cpus, self.mem)
+            _session_started = True
+        _session_depth += 1
+        return self.p if need else self._p          # type: ignore[return-value]
+
+    def __exit__(self, *exc):
+        global _session_depth, _session_started
+        _session_depth -= 1
+        if _session_depth == 0 and _session_started:
+            _session_started = False
+            stop(self.p)
+        return False
+
+
+def _spec_line(name: str, value) -> str:
+    if isinstance(value, (list, tuple)):
+        return "%s=(%s)\n" % (name, " ".join(shlex.quote(str(v)) for v in value))
+    return "%s=%s\n" % (name, shlex.quote(str(value)))
+
+
+def _merge_back(src: Path, dst: Path) -> int:
+    """可写挂载的结果（虚拟机拷到 out/ 的目录）并回宿主原来的目录：同名的替换，不删多出来的（和 docker 绑定挂载里
+    只新增、覆盖文件的用法相同）。同一个卷上直接改名（大镜像不再复制一遍）。返回条目数。"""
+    n = 0
+    dst.mkdir(parents=True, exist_ok=True)
+    for item in sorted(src.iterdir()):
+        target = dst / item.name
+        if item.is_dir() and not item.is_symlink():
+            if target.is_dir() and not target.is_symlink():
+                n += _merge_back(item, target)
+                continue
+            if target.exists() or target.is_symlink():
+                target.unlink()
+        elif target.is_dir() and not target.is_symlink():
+            shutil.rmtree(str(target))
+        try:
+            os.replace(str(item), str(target))
+        except OSError:
+            if item.is_dir() and not item.is_symlink():
+                shutil.copytree(str(item), str(target), symlinks=True)
+            else:
+                shutil.copy2(str(item), str(target), follow_symlinks=False)
+        n += 1
+    return n
+
+
+CHANGES_FILE = ".psl-changes.json"
+
+
+def _safe_rel(rel: str) -> str:
+    parts = Path(rel).parts
+    if not rel or Path(rel).is_absolute() or ".." in parts or rel == ".":
+        C.die("变化清单里的路径不合规：%r" % rel)
+    return rel
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(str(path))
+    elif path.exists() or path.is_symlink():
+        path.unlink()
+
+
+def apply_changes(src: Path, dst: Path) -> None:
+    """可写挂载的结果并回宿主目录。src 里有 .psl-changes.json（bind：overlay 上层的变化）时先照它删掉删除了的路径、
+    清空整个换掉的目录，再把 src 的内容并过去；没有时（rw/out）只并过去（_merge_back）。"""
+    ch = src / CHANGES_FILE
+    if ch.is_file():
+        data = json.loads(ch.read_text())
+        ch.unlink()
+        for rel in data.get("deleted") or []:
+            _remove(dst / _safe_rel(rel))
+        for rel in data.get("opaque") or []:
+            d = dst / _safe_rel(rel)
+            if d.is_dir() and not d.is_symlink():
+                for child in list(d.iterdir()):
+                    _remove(child)
+            elif d.exists() or d.is_symlink():
+                _remove(d)
+    _merge_back(src, dst)
+
+
+def sdk_run(cmd, *, mounts: Sequence[Tuple] = (), env: Optional[Dict[str, Optional[str]]] = None, user: str = "psl",
+            network: bool = False, capture: bool = False, name: Optional[str] = None, workdir: str = "/work",
+            caches: bool = True, shm: str = "64m", check: bool = False, privileged: bool = False,
+            tty: bool = False, stdin_null: bool = False, p: Optional[Paths] = None) -> subprocess.CompletedProcess:
+    """sdk.run_in_sdk 在 Builder VM 里的等价物：在 SDK 根上的一次性 overlay chroot 里运行 cmd。
+
+    cmd：字符串 → bash -lc（同 run_in_sdk）；列表 → 原样执行。mounts：(宿主路径, 容器里的路径, 'ro'|'rw'|'out'|'in')，
+    'rw' 先把宿主目录的内容拷进去、结束后并回去；'out' 开始是空的、结束后并回去（只写的结果目录不必先拷一遍）；
+    'in' 只拷进去（属于运行的用户，不拷回）：宿主上 0600 的文件（开发密钥）经 9p 只有宿主 uid 能读，要这样给 psl。
+    'bind' 像 docker 的可写绑定挂载：不先拷，虚拟机里在 9p 上叠一层 overlay，结束后只把改过、新建、删掉的东西改回
+    宿主目录（用户 psl 时 overlay 里的 psl 映射成宿主 uid，才能写 9p 上的文件）。psl sdk run 的 /work、psl build 的项目目录用它。
+    tty=True：ssh -t（交互的 shell、gdb）；stdin_null=True：不接 stdin（psl sdk run -n）。
+    caches=True 时同 run_in_sdk 挂两个包缓存（这里只读：没有网络，本来也不下载）、设 MAKEFLAGS。
+    虚拟机没运行时自动启动、用完关机（vm_session）。SDK 根不是最新时先生成它。"""
+    with vm_session(p) as p:
+        st = sdkroot_status(p)
+        if not st["up_to_date"]:
+            C.info("Builder VM 里没有当前的 SDK 根（需要 %s）：先生成" % st["want"])
+            sdkroot_build(p)
+        rid = str(st["want"])
+        job = "%s-%s-%d-%d" % (time.strftime("%Y%m%d-%H%M%S"), re.sub(r"[^A-Za-z0-9_.-]", "-", name or "sdkrun"),
+                               os.getpid(), next(_job_seq))
+        jd = p.jobs / job
+        outd = p.out / "jobs" / job
+        try:
+            jd.mkdir(parents=True)
+            outd.mkdir(parents=True)
+            return _sdk_run_job(p, rid, job, jd, outd, cmd, mounts=mounts, env=env, user=user, network=network,
+                                capture=capture, workdir=workdir, caches=caches, shm=shm, check=check,
+                                privileged=privileged, tty=tty, stdin_null=stdin_null)
+        finally:
+            shutil.rmtree(str(jd), ignore_errors=True)
+            shutil.rmtree(str(outd), ignore_errors=True)
+
+
+def _sdk_run_job(p: Paths, rid: str, job: str, jd: Path, outd: Path, cmd, *, mounts, env, user, network, capture,
+                 workdir, caches, shm, check, privileged, tty=False, stdin_null=False) -> subprocess.CompletedProcess:
+    allm = list(mounts)
+    envs: Dict[str, Optional[str]] = {}
+    if caches:
+        from psl import sdk as S
+        C.PKG_CACHE.mkdir(parents=True, exist_ok=True)
+        allm.append((C.PKG_CACHE, S.CACHE_IN, "ro"))
+        stagea_pkg = C.stagea_paths()["pkg_cache"]
+        if stagea_pkg.is_dir():
+            allm.append((stagea_pkg, S.STAGEA_CACHE_IN, "ro"))
+        jobs = int(run_info(p).get("cpus") or DEFAULT_CPUS)
+        envs.update({"MAKEFLAGS": "-j%d" % jobs, "CMAKE_BUILD_PARALLEL_LEVEL": str(jobs)})
+    envs.update(env or {})
+    spec_mounts, backs = [], []
+    for i, m in enumerate(allm):
+        host, inside, mode = (tuple(m) + ("rw",))[:3]
+        hp = Path(host).expanduser().resolve()
+        if mode not in ("ro", "rw", "out", "in", "bind") or not str(inside).startswith("/") or "|" in str(inside):
+            C.die("sdk_run：挂载要写成 (宿主路径, 容器里的绝对路径, 'ro'|'rw'|'out'|'in'|'bind')：%r" % (m,))
+        if mode == "bind" and not hp.is_dir():
+            C.die("bind 挂载只能是目录：%s" % hp)
+        if mode != "out" and not hp.exists():
+            C.die("要挂载的宿主路径不存在：%s" % hp)
+        if mode == "ro":
+            spec_mounts.append("ro|%s|%s|" % (guest_path(p, hp, job, i), inside))
+        elif mode == "in":
+            spec_mounts.append("rw|%s|%s|" % (guest_path(p, hp, job, i), inside))
+        elif mode == "bind":
+            spec_mounts.append("bind|%s|%s|/psl/out/jobs/%s/rw%d" % (guest_path(p, hp, job, i), inside, job, i))
+            backs.append((outd / ("rw%d" % i), hp))
+        else:
+            src = guest_path(p, hp, job, i) if mode == "rw" else ""
+            spec_mounts.append("rw|%s|%s|/psl/out/jobs/%s/rw%d" % (src, inside, job, i))
+            backs.append((outd / ("rw%d" % i), hp))
+    argv = ["bash", "-lc", cmd] if isinstance(cmd, str) else [str(c) for c in cmd]
+    envl = [k if v is None else "%s=%s" % (k, v) for k, v in envs.items()]
+    envl = ["%s=%s" % (k, os.environ.get(k, "")) if "=" not in k else k for k in envl]
+    spec = "".join([
+        _spec_line("ROOT", "%s/%s/root" % (SDKROOT_GUEST, rid)), _spec_line("SCRATCH", "%s/%s" % (SCRATCH_GUEST, job)),
+        _spec_line("RUN_USER", user or "root"), _spec_line("NETWORK", "1" if network else "0"),
+        _spec_line("PRIVILEGED", "1" if privileged else "0"), _spec_line("SHM", shm),
+        _spec_line("HOSTNAME_", "psl-sdk"), _spec_line("WORKDIR", workdir), _spec_line("MAP_UID", os.getuid()),
+        _spec_line("ENVS", envl), _spec_line("MOUNTS", spec_mounts), _spec_line("CMD", argv)])
+    (jd / "spec.sh").write_text(spec)
+    script = guest_path(p, sdkroot_script(), job, 9999)
+    t0 = time.time()
+    cp = ssh(p, "sudo bash %s run /psl/jobs/%s/spec.sh" % (shlex.quote(script), job), capture=capture, check=False,
+             tty=tty, input="" if stdin_null else None)
+    for src, dst in backs:
+        if src.is_dir():
+            if dst.exists() and not dst.is_dir():
+                C.die("可写挂载的宿主路径不是目录：%s" % dst)
+            apply_changes(src, dst)
+    C.debug("sdk_run %s：退出码 %d，%.1fs" % (job, cp.returncode, time.time() - t0))
+    if check and cp.returncode:
+        C.die("SDK 根里的命令失败（退出码 %d）" % cp.returncode, cp.returncode)
+    return cp
+
+
+# ================================================================ 镜像对照（M5.8：RootFS 的文件树清单和 sha256）
+IMAGE_LIST_SH = r"""
+set -euo pipefail
+out=$1; shift
+unshare --mount bash -euo pipefail -c '
+  mount --make-rprivate /
+  out=$1; shift; i=0
+  for img in "$@"; do
+    m=/tmp/psl-ci-$i; mkdir -p "$m"
+    mount -o loop,ro,noload -t ext4 "$img" "$m"
+    ( cd "$m" && find . -xdev -path ./lost+found -prune -o -printf "%y\t%m\t%U\t%G\t%s\t%T@\t%l\t%p\n" ) > "$out/tree$i.txt"
+    ( cd "$m" && find . -xdev -path ./lost+found -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum ) > "$out/sha$i.txt"
+    ( cd "$m" && getcap -r . 2>/dev/null | LC_ALL=C sort ) > "$out/caps$i.txt" || true
+    umount "$m"; i=$((i + 1))
+  done
+' _ "$out" "$@"
+"""
+
+
+def parse_image_listing(tree: str, sha: str, caps: str = "") -> Dict[str, Dict[str, object]]:
+    """IMAGE_LIST_SH 的输出 → {路径: {type, mode, uid, gid, size, mtime, link, sha256, cap}}。"""
+    d: Dict[str, Dict[str, object]] = {}
+    for line in tree.splitlines():
+        parts = line.split("\t", 7)
+        if len(parts) != 8:
+            continue
+        y, mode, uid, gid, size, mtime, link, path = parts
+        d[path] = {"type": y, "mode": mode, "uid": uid, "gid": gid, "size": int(size) if y != "d" else 0,
+                   "mtime": mtime.split(".")[0], "link": link, "sha256": None, "cap": None}
+    for line in sha.splitlines():
+        h, sep, path = line.partition("  ")
+        if sep and path in d:
+            d[path]["sha256"] = h
+    for line in caps.splitlines():
+        path, sep, cap = line.partition(" ")
+        if sep and path in d:
+            d[path]["cap"] = cap.strip()
+    return d
+
+
+def compare_listings(a: Dict[str, Dict[str, object]], b: Dict[str, Dict[str, object]]) -> Dict[str, object]:
+    """两棵树逐条比较。content：类型、权限、属主、大小、软链接、sha256、capability 有不同；mtime 单独列（只有 mtime 不同）。"""
+    only_a = sorted(set(a) - set(b))
+    only_b = sorted(set(b) - set(a))
+    content, mtime_only, same = [], [], 0
+    for path in sorted(set(a) & set(b)):
+        x, y = a[path], b[path]
+        diff = [k for k in ("type", "mode", "uid", "gid", "size", "link", "sha256", "cap") if x[k] != y[k]]
+        if diff:
+            content.append({"path": path, "fields": diff, "a": {k: x[k] for k in diff}, "b": {k: y[k] for k in diff}})
+        elif x["mtime"] != y["mtime"] and x["type"] != "d":
+            mtime_only.append(path)
+        else:
+            same += 1
+    return {"entries_a": len(a), "entries_b": len(b), "same": same, "only_a": only_a, "only_b": only_b,
+            "content": content, "mtime_only": mtime_only}
+
+
+def compare_images(p: Paths, img_a: Path, img_b: Path) -> Dict[str, object]:
+    """两个 ext4 镜像（通常一个是 Docker 构建的、一个是 Builder VM 构建的）的文件树对照：在虚拟机里只读挂载，列出每个条目的
+    类型、权限、属主、大小、mtime、软链接、普通文件的 sha256、文件 capability。"""
+    with vm_session(p) as p:
+        job = "%s-compare-image-%d" % (time.strftime("%Y%m%d-%H%M%S"), os.getpid())
+        jd, outd = p.jobs / job, p.out / "jobs" / job
+        jd.mkdir(parents=True)
+        outd.mkdir(parents=True)
+        try:
+            (jd / "list.sh").write_text(IMAGE_LIST_SH)
+            ga, gb = guest_path(p, img_a, job, 0), guest_path(p, img_b, job, 1)
+            ssh(p, "sudo bash /psl/jobs/%s/list.sh /psl/out/jobs/%s %s %s" % (job, job, shlex.quote(ga), shlex.quote(gb)))
+            rd = lambda n: (outd / n).read_text(encoding="utf-8", errors="surrogateescape")   # noqa: E731
+            a = parse_image_listing(rd("tree0.txt"), rd("sha0.txt"), rd("caps0.txt"))
+            b = parse_image_listing(rd("tree1.txt"), rd("sha1.txt"), rd("caps1.txt"))
+        finally:
+            shutil.rmtree(str(jd), ignore_errors=True)
+            shutil.rmtree(str(outd), ignore_errors=True)
+    res = compare_listings(a, b)
+    res.update({"a": str(img_a), "b": str(img_b)})
+    return res
+
+
+def cmd_compare_image(args) -> int:
+    res = compare_images(_paths(), Path(args.a).resolve(), Path(args.b).resolve())
+    if args.json:
+        C.write_text(Path(args.json), json.dumps(res, indent=1, ensure_ascii=False) + "\n")
+    print("A %s：%d 个条目；B %s：%d 个条目" % (res["a"], res["entries_a"], res["b"], res["entries_b"]))
+    print("相同 %d；只有 mtime 不同 %d；内容或元数据不同 %d；只在 A %d；只在 B %d"
+          % (res["same"], len(res["mtime_only"]), len(res["content"]), len(res["only_a"]), len(res["only_b"])))  # type: ignore
+    for c in res["content"]:                                             # type: ignore[union-attr]
+        print("  不同  %s  %s" % (c["path"], " ".join("%s: %s → %s" % (k, c["a"][k], c["b"][k]) if k != "sha256"
+                                                    else "sha256" for k in c["fields"])))
+    for path in res["only_a"]:                                           # type: ignore[union-attr]
+        print("  只在 A  %s" % path)
+    for path in res["only_b"]:                                           # type: ignore[union-attr]
+        print("  只在 B  %s" % path)
+    for path in res["mtime_only"][:args.show_mtime]:                     # type: ignore[index]
+        print("  mtime  %s" % path)
+    return 0 if not (res["content"] or res["only_a"] or res["only_b"]) else 1
+
+
+def dev_key_mounts() -> List[Tuple[Path, str, str]]:
+    """开发 SSH 密钥的两个文件，和 run_in_sdk(keys=True) 一样放在 /psl/keys/ 下（'in'：拷进去、属于运行的用户）。"""
+    from psl import target as T
+    return [(f, "%s/%s" % (os.path.dirname(T.KEY_IN_CONTAINER), f.name), "in") for f in C.ensure_dev_key()]
+
+
+BUILDER_HOST_ALIAS = "10.0.2.2"     # Builder VM（QEMU 用户网络）里看宿主的回环口
+
+
+def vm_host(host: str) -> str:
+    """宿主上的地址在 Builder VM 里怎么连：127.0.0.1 / localhost（原生模拟器的端口转发）→ 10.0.2.2；别的原样。"""
+    return BUILDER_HOST_ALIAS if host in ("127.0.0.1", "localhost", "::1") else host
+
+
 def pkg_name_from_file(fn: str, version: str) -> str:
     m = re.match(r"^(.*)-%s-[^-]+\.pkg\.tar\.\w+$" % re.escape(version), fn)
     if not m:
@@ -1358,6 +1812,31 @@ def cmd_job(args) -> int:
             stop(p)
 
 
+def cmd_sdk_run(args) -> int:
+    """psl builder sdk-run：给 shell 脚本用的 sdk_run()（compositor/、desktop/ 的构建和容器回归经过它）。"""
+    mounts = []
+    for v in args.volume or []:
+        parts = v.rsplit(":", 1) if v.rsplit(":", 1)[-1] in ("ro", "rw", "out") else [v, "rw"]
+        host, _, inside = parts[0].partition(":")
+        if not host or not inside:
+            C.die("-v 要写成 宿主路径:容器里的路径[:ro|rw|out]：%s" % v)
+        mounts.append((Path(host), inside, parts[1]))
+    env: Dict[str, Optional[str]] = {}
+    for e in args.env or []:
+        k, eq, val = e.partition("=")
+        env[k] = val if eq else None
+    cmd = list(args.cmd)
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    if not cmd:
+        C.die("没有命令：psl builder sdk-run [选项] -- 命令…")
+    with vm_session(_paths(), args.cpus, args.mem):
+        cp = sdk_run(cmd, mounts=mounts, env=env, user="root" if args.root else "psl", network=args.net,
+                     name=args.name, workdir=args.workdir, caches=not args.no_caches, shm=args.shm,
+                     privileged=args.privileged)
+    return cp.returncode
+
+
 def cmd_build(args) -> int:
     p = _paths()
     with Flock(p.base / ".lock"):
@@ -1456,6 +1935,30 @@ def register(sub) -> None:
     x.add_argument("--cpus", type=int, default=None)
     x.add_argument("--mem", type=int, default=None)
     x.set_defaults(func=cmd_job)
+    x = s.add_parser("sdk-run", help="在 SDK 根上的一次性 chroot 里运行命令（M5.8：psl sdk run / 一次性 SDK 容器的等价物）",
+                     description="虚拟机没运行时先启动、用完关机；SDK 根不是最新时先生成（psl sdk build）。"
+                                 "-v 的模式：ro 只读；rw 先拷进去、结束后并回宿主目录；out 开始为空、结束后并回去。"
+                                 "默认用户 psl、没有网络、挂两个包缓存（只读），和一次性 SDK 容器一样。")
+    x.add_argument("-v", "--volume", action="append", metavar="宿主:容器[:ro|rw|out]")
+    x.add_argument("-e", "--env", action="append", metavar="名字[=值]")
+    x.add_argument("-w", "--workdir", default="/work", help="容器里的工作目录（默认 /work）")
+    x.add_argument("--root", action="store_true", help="以 root 运行（默认 psl）")
+    x.add_argument("--net", action="store_true", help="联网（默认没有网络）")
+    x.add_argument("--privileged", action="store_true", help="/sys 可写（相当于 docker --privileged；loop 设备总是可用）")
+    x.add_argument("--shm", default="64m", help="/dev/shm 的大小（默认 64m）")
+    x.add_argument("--no-caches", action="store_true", help="不挂包缓存、不设 MAKEFLAGS")
+    x.add_argument("--name", help="作业名（日志和临时目录用）")
+    vmopts_none = x
+    vmopts_none.add_argument("--cpus", type=int, default=None)
+    vmopts_none.add_argument("--mem", type=int, default=None)
+    x.add_argument("cmd", nargs=argparse.REMAINDER, metavar="-- 命令…")
+    x.set_defaults(func=cmd_sdk_run)
+    x = s.add_parser("compare-image", help="比较两个 ext4 镜像的文件树（M5.8：RootFS 对照）：每个条目的元数据、sha256、capability")
+    x.add_argument("a")
+    x.add_argument("b")
+    x.add_argument("--json", help="把完整结果写到这个文件")
+    x.add_argument("--show-mtime", type=int, default=20, help="最多列出多少个只有 mtime 不同的条目（默认 20）")
+    x.set_defaults(func=cmd_compare_image)
     x = s.add_parser("build", help="在虚拟机里构建一个基础仓库的配方，导出到 export/")
     x.add_argument("recipe", help="配方目录（相对 devtools），例如 local/pkgs/psl-copro-sim")
     x.add_argument("--ccache", action="store_true", help="打开 ccache（缓存盘上的 /var/cache/psl/ccache）")

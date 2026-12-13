@@ -185,3 +185,82 @@ Builder VM：
   `monado-pico/sim/sim.c`（`ccache gcc -O2 -c`）：重启前未命中 1 次，`stop` / `start` 之后同一条命令命中 1 次。
 - psl-copro-sim 本身用不上 ccache：PKGBUILD 用一条 `gcc … -o copro-sim sim.c` 同时编译和链接，ccache 把这种调用
   算作“Called for linking”，不缓存（`ccache -s -v` 里 4 次全是这一类）。M5.8 的大构建（内核、Monado）才有收益。
+
+## 迁移进度（M5.8）
+
+### 软件包、RootFS、SDK 和基础仓库（2026-12-12）
+
+不用 Docker 了：`psl sdk build`、`psl repo build|verify|list|sign|key`、`compositor/` 和 `desktop/` 的构建和回归都有
+Builder VM 后端，并且是默认的；`PSL_BUILD_BACKEND=docker`（`psl` 命令也可以 `--backend docker`）走原来的容器路径。
+
+- **SDK 根**（`psl sdk build`）：`psl-sdk` 镜像在虚拟机里的等价物，缓存盘上的 `/var/cache/psl/sdk/<id>/root`。stageA 的
+  rootfs ext4（与 Docker 底座相同的 tar 参数复制，按 `tree.list`/`tree.sha256` 逐条核对）+ 在没有网络的 chroot 里原样运行
+  `sdk/in-container/build-sdk.sh build`。包集合和 `psl-sdk:latest` 相同：305 个包，`/opt/psl-sdk/manifest.txt` 一字不差。
+  做法和细节见 [`../sdk/README.md`](../sdk/README.md) 的“Builder VM 后端”，客体脚本
+  [`../sdk/in-builder/sdkroot.sh`](../sdk/in-builder/sdkroot.sh)。
+- **一次性 chroot**（`psl builder sdk-run`，`builder.sdk_run()`）：SDK 根上叠一层 overlay，新的命名空间，默认没有网络，
+  挂载有 `ro`（9p 直接绑定）、`rw`（拷进去、结束后并回）、`out`（开始为空、结束后并回）三种。一次 0.7 秒；虚拟机没开时
+  自动开机、用完关机（开关机约 8 秒）。`psl repo build` 整条命令只开一次机。
+- **基础仓库**（`psl repo build --backend builder`）：`pkg._run_container`、`baserepo._plain_container`、`check_sdk` 按后端
+  分派，版本决定、暂存、取回、发布、数据库、锁全是同一份代码。`psl pkg build|remove` 也有 `--backend`（试过
+  `sdk/tests/makepkg-test`：`makepkg -s` 在 chroot 里装 makedepend，11 s）。M5.7 的 `psl builder build`（单个配方、不装本仓库的
+  依赖）不变；上面“已知限制”里“构建环境不是一次性的”说的是它，SDK 根上的一次性 chroot 解决的就是这一条。
+- **compositor / desktop**：构建在一次性 chroot 里跑原来的 in-container 脚本（同样的挂载点）；QEMU 场景、检查器直接在
+  Mac 上跑（Homebrew 的 QEMU，仍是 TCG）。见 [`compositor/docs/09-builder-vm-backend.md`](../../compositor/docs/09-builder-vm-backend.md)
+  和 [`desktop/README.md`](../../desktop/README.md) 第 8 节。
+- **镜像对照**：`psl builder compare-image A.ext4 B.ext4 [--json 文件]`（两个镜像在虚拟机里只读挂载，逐条比较类型、权限、属主、
+  大小、软链接、sha256、文件 capability，mtime 单列）。
+
+对照（Docker 产物 ↔ Builder VM 产物）：
+
+| 产物 | 结果 |
+|---|---|
+| 基础仓库 14 个包 + `psl.db`、`psl.files`（`psl repo verify --rebuild --backend builder`） | **逐字节相同**，sha256 都等于 `base/versions.lock`（`linux-pico-swan` 没有输入 `kernel/out/psl`，跳过） |
+| compositor 的 monado-pico、psl-compositor、psl-compositor-tests | **逐字节相同** |
+| desktop 的 psl-desktop | **逐字节相同** |
+| desktop 的 psl-desktop-tests | 和原来的 Docker 包不同：输入哈希变了（`monado-pico/sim` 在 Docker 构建之后改过），`copro-sim-replay` 大 8 字节；同一输入的 Docker 重建没做成（Docker Desktop 起不来） |
+| desktop 的录制 | 逐文件相同（在 Mac 上直接跑 psl-sim 则差最后一位：macOS 和 glibc 的 libm，所以放进虚拟机） |
+| compositor rootfs（同一输入各建一次） | 包集合相同；51178 个条目里 51163 个完全相同，6 个 pacman `desc` 只差 `%INSTALLDATE%`，9 个只差 mtime |
+| desktop rootfs（同一输入各建一次） | 包集合相同；59801 个条目里 59658 个完全相同，58 个 `desc`（安装时间）+ 2 个 fontconfig 缓存（头里的目录 mtime），83 个只差 mtime |
+
+rootfs 本来就不是逐位可复现的（在挂载的 ext4 上安装）：差的都是安装时刻写进去的东西。
+
+回归（判据不变，通过的项数和 Docker 相同）：compositor 的 window 90、lease 83、nodisplay 20、nopatch 77、检查器自测 61、
+DFS 编码器 16；desktop 的容器回归 76、容器回放 163、容器 MR 42、检查器自测 24、QEMU desktop-window 80、desktop-lease 81、
+desktop-replay 165、desktop-replay-lease 167、desktop-mr 39、desktop-mr-lease 40。交互式模拟器的快速模式自测用新的桌面 rootfs 14 项全过。
+
+实测耗时：
+
+| 步骤 | Builder VM | Docker |
+|---|---|---|
+| SDK 根，第一次 | 263 s（经 9p 读 4 GiB 的 stageA ext4、复制、再核对约 4 分钟；底座按 sha256 缓存，之后约 20 s） | — |
+| `psl repo verify --rebuild`（14 个包，含 monado-pico） | 101 s | — |
+| compositor 软件包（3 个） | 33 s | 22 s |
+| compositor rootfs | 109 s | 20 s |
+| desktop 软件包（2 个） | 13 s | — |
+| desktop rootfs | 72 s | 42 s |
+| desktop 录制 | 9 s | 1 s |
+| SDK 根，底座已缓存（`sdkroot.sh` 改了以后） | 19 s | — |
+| 一次 `psl builder sdk-run`（虚拟机已开） | 0.7 s | — |
+| QEMU 场景（TCG） | compositor window 146 s、lease 142 s；desktop-window 371 s、desktop-replay 810 s | 136 s、129 s；565 s、1125 s |
+
+磁盘：SDK 根 2.1 GiB、底座缓存 1.3 GiB，都在缓存盘上。缓存盘是宿主上的稀疏文件，删掉的 overlay 上层要 trim 才还给宿主，所以
+`sdkroot.sh` 每次运行和构建完都 `fstrim /var/cache/psl`（一次 rootfs 构建前后不 trim 会多占几 GiB）。
+
+已知限制：rootfs 构建慢在 9p 读稀疏的基础镜像（空洞也当零读）；QEMU 场景默认 TCG（`QEMU_ACCEL=hvf` 能用，compositor window
+83 s，没有拿来验收）；desktop 的 psl-desktop-tests 同一输入的 Docker 重建没做成（Docker Desktop 起不来）；`linux-pico-swan`
+等内核的输入还没有（另一项迁移）；`psl sdk build --relock` 只有 Docker 路径。
+
+### psl build / run / gdb、psl sdk run 和 psl selftest 不用 Docker（2026-12-12）
+
+- `psl build`、`psl run|deploy|strace --build`（`project.py`）在 SDK 根上的一次性 chroot 里配置、编译、安装项目；
+  `psl gdb`（`deploy.py`）的 gdb 也在那里跑，ssh 经 `10.0.2.2` 连原生模拟器实例在宿主上的端口转发。`psl sdk run|shell`
+  有了 Builder VM 路径（默认）。
+- `sdk_run` 新的挂载方式 `bind`：9p 上叠 overlay，不先拷，结束后把改过、新建、删掉的东西改回宿主目录（overlay 里的 psl 映射成
+  宿主 uid）；`in`：只拷进去（开发密钥）。原来的 `rw` 是整棵树拷进拷出，`psl sdk run` 不带 `-w` 时会把整个当前目录
+  （`devtools/` 有 1.2 GiB）拷一遍再写回去，所以 `/work` 改用 `bind`。
+- 验收：`PSL_BUILD_BACKEND=builder`，PATH 前面放一个立即失败的 `docker` 替身，`psl selftest --keep-going`：21 步里 20 步
+  PASS（sdk 0.9 s、cross 7.6 s、pkgs 75 s、repo 17 s、build 1.5 s、gdb 2.3 s、e2e 33 s，共 340 s；虚拟机这时已经开着）。
+  unit 失败是 `test_audit` 把别的会话的 `logs/displaytest-*.log` 里 `psl emu status` 打印的“用户名@host.docker.internal”这种地址当成邮箱。
+  docker 替身还记到 3 次调用，都不在构建路径上：`psl doctor`（`doctor.py` 在有 `docker` 命令时就查守护进程）和自测结束写
+  证据记录时的两次 `docker image inspect`（`selftest.py` 按 `C.have("docker")` 决定要不要查镜像）。

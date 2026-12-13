@@ -8,6 +8,8 @@
 # stageA 的 initramfs、锁定的同步数据库和 psl-alarm-host 镜像，devtools 的 psl-sdk:latest 镜像和 psl-copro-sim 包，
 # simulator 的 psl-sim 和 backend 头文件，monado-pico/sim 的源码（回放版 copro-sim 从它编译）。
 # 资源：同一时间只起一个重的容器 / 一个 QEMU；每个重步骤前负载高于 MAX_LOAD（默认 14）就等。
+# 后端（M5.8，PSL_BUILD_BACKEND）：builder（默认）= 包、rootfs 和容器回归在 Builder VM 的 SDK 根里（psl builder sdk-run），
+# QEMU 场景、检查器、录制生成直接在 Mac 上运行（Homebrew qemu-system-aarch64，TCG）；docker = 原来的容器路径。判据相同。
 # 步骤：前十步是第一、二阶段的（静态检查到 QEMU 回放）；container-mr、qemu-replay-lease、qemu-mr、qemu-mr-lease 是第三阶段加的。
 # 两个 MR 的 QEMU 场景和租约上的回放很慢（软件渲染下一帧几十秒到一分多钟），整轮要两个小时左右。
 source "$(dirname "$0")/env.sh"
@@ -50,6 +52,9 @@ step() {
   return 0
 }
 selftest() {
+  if [ "$PSL_BUILD_BACKEND" != docker ]; then   # 检查器只用 python 标准库：宿主上直接跑
+    "$HOST_PYTHON" -B "$DESK_DIR/tests/in-container/checks.py" --selftest; return
+  fi
   tools_image
   docker run --rm --name "$NAME_PREFIX-selftest" --platform "$DOCKER_PLATFORM" -v "$DESK_DIR/tests/in-container:/t:ro" "$TOOLS_IMAGE" python3 -B /t/checks.py --selftest
 }

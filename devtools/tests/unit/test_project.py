@@ -391,6 +391,7 @@ class ContainerFailureTest(_Quiet):
         C.save_json(root / "build-psl" / "last-build.json", state)
         fake_sdk = types.ModuleType("psl.sdk")
         fake_sdk.sdk_image = lambda: "psl-sdk:test"
+        fake_sdk.active_backend = lambda: "docker"
 
         def fake_run(script, **kw):
             # 容器写了一半就失败：install.new 和 install.stage 里留下半成品

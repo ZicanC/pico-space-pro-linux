@@ -13,6 +13,8 @@
 #   swapchain-lease  租约路径上运行中创建交换链：超时之后 Monado 不能崩；放宽等待后创建成功
 #   nodisplay  QEMU 不带显卡：合成器单元被启动条件跳过，系统状态 running（不是 degraded）
 # 产物：out/results/<场景>/（串口、各进程日志、合成器的输出信息、截屏缩略图），日志 logs/qemu-<场景>.log、logs/check-<场景>.log
+# 后端（M5.8）：默认在 Mac 上直接运行 Homebrew 的 qemu-system-aarch64（TCG）和检查器；PSL_BUILD_BACKEND=docker 时在
+# psl-compositor-tools 容器里。QEMU_ACCEL=hvf 换成 HVF（只用来比较速度，判据仍按 TCG 定）。
 source "$(dirname "$0")/../env.sh"
 SC=${1:?用法: run-qemu.sh window|lease|nodisplay|nopatch|mark-window|mark-lease|dfs-window|dfs-lease|mr-window|mr-lease|swapchain-lease|mrq-window|mrq-lease}
 case "$SC" in
@@ -26,12 +28,36 @@ case "$SC" in
   nopatch) APPEND=""; GPU="xres=3552,yres=3840" ;;
   *) die "未知场景 $SC" ;;
 esac
-tools_image
+[ "$PSL_BUILD_BACKEND" = docker ] && tools_image
 for f in "$OUT_DIR/kernel/Image" "$STAGEA_DIR/out/initramfs/psl-initramfs.cpio.lz4" "$OUT_DIR/rootfs/psl-compositor-rootfs-aarch64.ext4"; do
   [ -f "$f" ] || die "缺少 $f"
 done
 RES="$OUT_DIR/results/$SC"; rm -rf "$RES"; mkdir -p "$RES"
+FM_DIR="${FRAME_MARK_DIR:-$PSL_WORK/stageb-qemu/userspace/tools}"; mkdir -p "$CACHE_DIR/empty"; [ -f "$FM_DIR/frame-mark.py" ] || FM_DIR="$CACHE_DIR/empty"
+# AP 侧的样本生成器：只挂这一个文件（同目录下 Vivian 侧的那份不给检查器看）
+AP_FILE="${AP_DFS_SAMPLES:-$PSL_WORK/re/b15/ap_dfs_samples.py}"; AP_MOUNT=()
+[ -f "$AP_FILE" ] && AP_MOUNT=(-v "$AP_FILE:/ap/ap_dfs_samples.py:ro")
 wait_load
+if [ "$PSL_BUILD_BACKEND" != docker ]; then
+  # Mac 上原生的 QEMU（Homebrew，默认 TCG：和容器里同一套判据；QEMU_ACCEL=hvf 只用来试速度）。容器里 /share 是
+  # guest/（只读）+ results/ 两个挂载，这里 9p 只能共享一个目录：放一份 guest/ 的副本，跑完把 results/ 移到 out/results/<场景>
+  SHARE="$OUT_DIR/qemu-share/$SC"; rm -rf "$SHARE"; mkdir -p "$SHARE"; cp -R "$COMP_DIR/tests/guest" "$SHARE/guest"; mkdir "$SHARE/results"
+  command -v "${PSL_QEMU:-qemu-system-aarch64}" >/dev/null || die "没有 qemu-system-aarch64（brew install qemu）"
+  set +e
+  "$HOST_PYTHON" -B "$COMP_DIR/tests/in-container/orchestrate.py" --scenario "$SC" --kernel "$OUT_DIR/kernel/Image" \
+     --initrd "$STAGEA_DIR/out/initramfs/psl-initramfs.cpio.lz4" --rootfs "$OUT_DIR/rootfs/psl-compositor-rootfs-aarch64.ext4" \
+     --share "$SHARE" --qmp "/tmp/psl-comp-$$.sock" --accel "${QEMU_ACCEL:-tcg}" --gpu "${GPU:-xres=1280,yres=720}" --append "$APPEND" \
+     --mem "${MEM:-3072}" --timeout "${QEMU_TIMEOUT:-3000}" 2>&1 | tee "$LOG_DIR/qemu-$SC.log"
+  qrc=${PIPESTATUS[0]}
+  rmdir "$RES"; mv "$SHARE/results" "$RES"; rm -rf "$SHARE"
+  KEEP_PPM="${KEEP_PPM:-0}" FRAME_MARK_TOOL="$FM_DIR/frame-mark.py" AP_DFS_SAMPLES="$AP_FILE" \
+    "$HOST_PYTHON" -B "$COMP_DIR/tests/in-container/checks.py" "$SC" "$RES" 2>&1 | tee "$LOG_DIR/check-$SC.log"
+  crc=${PIPESTATUS[0]}
+  set -e
+  [ "$qrc" = 0 ] || log "QEMU 没有正常走完（退出码 ${qrc}）"
+  [ "$qrc" = 0 ] && [ "$crc" = 0 ]
+  exit
+fi
 set +e
 docker run --rm --platform "$DOCKER_PLATFORM" \
   -v "$OUT_DIR/kernel:/k:ro" -v "$STAGEA_DIR/out/initramfs:/i:ro" -v "$OUT_DIR/rootfs:/r:ro" \
@@ -40,10 +66,6 @@ docker run --rm --platform "$DOCKER_PLATFORM" \
      --rootfs /r/psl-compositor-rootfs-aarch64.ext4 --gpu "${GPU:-xres=1280,yres=720}" --append "$APPEND" \
      --mem "${MEM:-3072}" --timeout "${QEMU_TIMEOUT:-3000}" 2>&1 | tee "$LOG_DIR/qemu-$SC.log"
 qrc=${PIPESTATUS[0]}
-FM_DIR="${FRAME_MARK_DIR:-$PSL_WORK/stageb-qemu/userspace/tools}"; mkdir -p "$CACHE_DIR/empty"; [ -f "$FM_DIR/frame-mark.py" ] || FM_DIR="$CACHE_DIR/empty"
-# AP 侧的样本生成器：只挂这一个文件（同目录下 Vivian 侧的那份不给检查器看）
-AP_FILE="${AP_DFS_SAMPLES:-$PSL_WORK/re/b15/ap_dfs_samples.py}"; AP_MOUNT=()
-[ -f "$AP_FILE" ] && AP_MOUNT=(-v "$AP_FILE:/ap/ap_dfs_samples.py:ro")
 docker run --rm --platform "$DOCKER_PLATFORM" -e KEEP_PPM="${KEEP_PPM:-0}" -v "$RES:/res" -v "$COMP_DIR/tests/in-container:/t:ro" -v "$FM_DIR:/fm:ro" ${AP_MOUNT[@]+"${AP_MOUNT[@]}"} \
   "$TOOLS_IMAGE" python3 /t/checks.py "$SC" /res 2>&1 | tee "$LOG_DIR/check-$SC.log"
 crc=${PIPESTATUS[0]}

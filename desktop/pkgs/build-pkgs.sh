@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# 在 psl-sdk 容器里构建本目录的包 → out/repo/。输入（配方、源码）没变就跳过；--force 重建。
+# 在 Builder VM 的 SDK 根（一次性 chroot）里构建本目录的包 → out/repo/；PSL_BUILD_BACKEND=docker 时在 psl-sdk 容器里。
+# 两条路径跑的是同一个 in-container/build.sh、同样的挂载点。输入（配方、源码）没变就跳过；--force 重建。
 #   psl-desktop（psl-spaced、psl-spacectl、会话脚本、单元、默认配置）
 #   psl-desktop-tests（验证用：能回放录制的 copro-sim）
 # PKGS="名字…" 只构建其中几个。
 source "$(dirname "$0")/../env.sh"
 FORCE=0; [ "${1:-}" = --force ] && FORCE=1
-docker image inspect psl-sdk:latest >/dev/null 2>&1 || die "没有 psl-sdk:latest：先在 devtools 里 bin/psl sdk build"
+if [ "$PSL_BUILD_BACKEND" = docker ]; then
+  docker image inspect psl-sdk:latest >/dev/null 2>&1 || die "没有 psl-sdk:latest：先在 devtools 里 bin/psl sdk build --backend docker"
+fi
 REPO="$OUT_DIR/repo"; mkdir -p "$REPO"
 hash_tree() {  # 一组目录/文件的内容哈希（不含点文件、构建目录）
   (cd "$PSL_WORK" && find "$@" \( -name '.*' -o -name 'build*' -o -name out -o -name '*.o' \) -prune -o -type f -print0 \
@@ -31,10 +34,16 @@ if [ ${#todo[@]} -gt 0 ]; then
   wait_load
   mkdir -p "$OUT_DIR/repo-new"; rm -f "$OUT_DIR/repo-new"/*
   # monado-pico/sim 和 simulator/backend：回放版 copro-sim 的源码，只读
-  docker run --rm --name "$NAME_PREFIX-pkgbuild" --platform "$DOCKER_PLATFORM" -u root -e JOBS="$JOBS" \
-    -v "$DESK_DIR:/work/desktop:ro" -v "$PSL_WORK/monado-pico/sim:/work/monado-pico/sim:ro" -v "$PSL_WORK/simulator/backend:/work/simulator/backend:ro" \
-    -v "$OUT_DIR/repo-new:/out" \
-    psl-sdk:latest bash /work/desktop/pkgs/in-container/build.sh "${todo[@]}" 2>&1 | tee "$LOG_DIR/pkg-build.full.log"
+  vols=(-v "$DESK_DIR:/work/desktop:ro" -v "$PSL_WORK/monado-pico/sim:/work/monado-pico/sim:ro" -v "$PSL_WORK/simulator/backend:/work/simulator/backend:ro")
+  if [ "$PSL_BUILD_BACKEND" = docker ]; then
+    docker run --rm --name "$NAME_PREFIX-pkgbuild" --platform "$DOCKER_PLATFORM" -u root -e JOBS="$JOBS" "${vols[@]}" \
+      -v "$OUT_DIR/repo-new:/out" \
+      psl-sdk:latest bash /work/desktop/pkgs/in-container/build.sh "${todo[@]}" 2>&1 | tee "$LOG_DIR/pkg-build.full.log"
+  else
+    log "Builder VM：SDK 根上的一次性 chroot（psl builder sdk-run）"
+    builder_run --root --no-caches --name desktop-pkgs -e JOBS="$JOBS" "${vols[@]}" -v "$OUT_DIR/repo-new:/out:out" \
+      -- bash /work/desktop/pkgs/in-container/build.sh "${todo[@]}" 2>&1 | tee "$LOG_DIR/pkg-build.full.log"
+  fi
   for p in "${todo[@]}"; do
     new=$(cd "$OUT_DIR/repo-new" && ls "$p"-[0-9]*.pkg.tar.zst)
     rm -f "$REPO/$p"-[0-9]*.pkg.tar.zst

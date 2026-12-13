@@ -1022,8 +1022,13 @@ def _plain_container(cmd: Sequence[str], *, mounts: Sequence[Tuple[Path, str, st
                      env: Optional[Dict[str, str]] = None, capture: bool = False, kind: str = "tool"):
     """最小的一次性容器（SDK 镜像，root，没有网络）：只有给出的挂载，没有包缓存、没有开发密钥。"""
     from psl import sdk
-    image = sdk.sdk_image()
     name = _cname(kind)
+    if sdk.active_backend() == "builder":
+        # M5.8：Builder VM 里 SDK 根上的一次性 chroot（root，没有网络，不挂包缓存）
+        from psl import builder as BV
+        return BV.sdk_run([str(c) for c in cmd], mounts=mounts, env=env, user="root", network=False, name=name,
+                          capture=capture, caches=False)
+    image = sdk.sdk_image()
     args = ["run", "--rm", "--init", "--pull", "never", "--platform", C.PLATFORM, "--network", "none",
             "--name", name, "-u", "0:0", "-e", "TINI_KILL_PROCESS_GROUP=1"]
     for k, v in sorted((env or {}).items()):
@@ -1270,6 +1275,13 @@ def check_sdk(update_lock: bool = False) -> None:
     """可复现的前提：SDK 镜像是按当前的锁和配方构建的。PSL_BASE_ALLOW_STALE_SDK=1 把它降为警告——但不能同时改锁：
     输入哈希里 SDK 的身份是按文件算的，用别的镜像构建出来的包写进锁，就成了“哈希说 A、包是 B 建的”。"""
     from psl import sdk
+    if sdk.active_backend() == "builder":
+        # Builder VM 的 SDK 根由同一份锁和配方决定（sdkroot_id），没有“旧镜像”可言：不是最新就生成
+        from psl import builder as BV
+        with BV.vm_session() as p:
+            if not BV.sdkroot_status(p)["up_to_date"]:
+                BV.sdkroot_build(p)
+        return
     st = sdk.status()
     if st.get("up_to_date"):
         return
@@ -1971,6 +1983,12 @@ def _cfg(args) -> Config:
 
 
 def cmd_build(args) -> int:
+    from psl import sdk
+    with sdk.use_backend(getattr(args, "backend", None)):
+        return _cmd_build(args)
+
+
+def _cmd_build(args) -> int:
     cfg = _cfg(args)
     results = build(cfg, args.names, update_lock=args.update_lock)
     for r in results:
@@ -1980,6 +1998,12 @@ def cmd_build(args) -> int:
 
 
 def cmd_verify(args) -> int:
+    from psl import sdk
+    with sdk.use_backend(getattr(args, "backend", None)):
+        return _cmd_verify(args)
+
+
+def _cmd_verify(args) -> int:
     cfg = _cfg(args)
     problems = verify(cfg, strict=args.strict)
     if args.sigs and not problems:
@@ -2008,6 +2032,12 @@ def cmd_verify(args) -> int:
 
 
 def cmd_list(args) -> int:
+    from psl import sdk
+    with sdk.use_backend(getattr(args, "backend", None)):
+        return _cmd_list(args)
+
+
+def _cmd_list(args) -> int:
     cfg = _cfg(args)
     rows = status(cfg)
     if args.json:
@@ -2023,6 +2053,12 @@ def cmd_list(args) -> int:
 
 
 def cmd_sign(args) -> int:
+    from psl import sdk
+    with sdk.use_backend(getattr(args, "backend", None)):
+        return _cmd_sign(args)
+
+
+def _cmd_sign(args) -> int:
     cfg = _cfg(args)
     files = sign(cfg)
     for f in files:
@@ -2032,6 +2068,12 @@ def cmd_sign(args) -> int:
 
 
 def cmd_key(args) -> int:
+    from psl import sdk
+    with sdk.use_backend(getattr(args, "backend", None)):
+        return _cmd_key(args)
+
+
+def _cmd_key(args) -> int:
     cfg = _cfg(args)
     if args.key_command == "init":
         print(key_init(cfg))
@@ -2054,6 +2096,9 @@ def register(sub) -> None:
     common.add_argument("--repo-dir", metavar="目录", help="仓库目录（默认 out/repo/<仓库名>）")
     common.add_argument("--work", metavar="目录", help="WORK 目录（默认 devtools 的上一级；测试用）")
     common.add_argument("--key-dir", metavar="目录", help="签名密钥目录（默认 out/keys/repo；只能在它里面）")
+    common.add_argument("--backend", choices=("builder", "docker"), default=None,
+                        help="构建环境：builder = Builder VM 里 SDK 根上的一次性 chroot（默认，M5.8）；docker = 一次性 SDK 容器。"
+                             "默认取环境变量 PSL_BUILD_BACKEND")
     s = p.add_subparsers(dest="repo_command", metavar="<子命令>")
     p.set_defaults(func=lambda a: (p.print_help(), 2)[1])
 

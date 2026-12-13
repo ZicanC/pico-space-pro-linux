@@ -26,6 +26,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from psl import common as C  # noqa: E402
 from psl import pkg  # noqa: E402
 
+# 命令行的默认后端是 Builder VM（M5.8）；这里的命令行测试换掉的是 docker 容器层，所以固定用 docker 后端
+# （Builder VM 后端的分派在 test_builder_sdk.py 里测）。
+os.environ["PSL_BUILD_BACKEND"] = "docker"
+
 
 def _desc(name, version, filename, sha, base=None, depends=("bash", "systemd")):
     return ("%%FILENAME%%\n%s\n\n%%NAME%%\n%s\n\n%%BASE%%\n%s\n\n%%VERSION%%\n%s\n\n%%DESC%%\ntest package\n\n"

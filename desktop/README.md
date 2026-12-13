@@ -615,3 +615,70 @@ Monado 的 `do_post_create_vulkan_setup` 等 10 秒就超时，之后在出错�
 | 桌面的 `events` 和房间应用的 `events` 是不是同一条流 | 现在是两个文件、两套类型。字段名（`t`、`type`、`object`）一样，`grab`、`release`、`gaze_enter`、`gaze_leave` 的名字也一样，但 `object` 一边是窗口标识一边是房间里的物体 |
 | 事件里的位姿相对什么 | 这里的 `p`、`q` 是相对锚点的（和布局文件一致），不是房间系的。贴墙的窗口要结合房间文件才能得到房间系位姿 |
 | 平面系的 +Y | 这里取 法线 × `u`。房间文件格式写了“第二条边 = 法线 × u”，这里照它做的，但约定文档本身没有写 |
+
+## 8. Builder VM 后端（M5.8）：不用 Docker 构建和回归
+
+（2026-12-12。Apple M4，10 核，16 GB，macOS 26.5.1，QEMU 11.1.4；Builder VM 4 CPU、4096 MB。机器上同时有别的会话
+在跑虚拟机，耗时只作参考。）
+
+`env.sh` 里的 `PSL_BUILD_BACKEND` 选后端，默认 **builder**；`PSL_BUILD_BACKEND=docker` 走原来的容器路径。两条路径
+跑同一份 in-container 脚本、同样的挂载点，判据和产物位置不变。
+
+| 步骤 | builder（默认） | docker |
+|---|---|---|
+| 软件包 `pkgs/build-pkgs.sh` | Builder VM 里 SDK 根上的一次性 chroot（`psl builder sdk-run --root`），跑 `pkgs/in-container/build.sh` | `psl-sdk` 容器 |
+| rootfs `rootfs/build-rootfs.sh` | 同上，`--root --privileged`，跑 `rootfs/in-container/mkrootfs.sh`；`/out` 结束后并回。`ROOTFS_OUT=<目录>` 可换输出目录（新镜像先放别处比较） | `psl-alarm-host` 特权容器 |
+| 录制 `tests/make-recordings.sh` | Builder VM 的一次性 chroot（glibc 的 libm；在 Mac 上直接跑 psl-sim 会在三角函数上差最后一位，录制就不逐字节相同） | `psl-desktop-tools` 容器 |
+| 容器回归 `tests/run-container.sh [replay\|mr]` | Builder VM 的一次性 chroot 跑 `container-run.sh`（root，没有网络，`--shm 2g`，`/res` 结束后并回），检查器在 Mac 上跑 | `psl-sdk` 容器 + 工具容器 |
+| QEMU 场景 `tests/run-qemu.sh` | Mac 上直接运行 Homebrew 的 `qemu-system-aarch64`（仍是 **TCG**）、`orchestrate.py`、`checks.py`；9p 只能共享一个目录，`guest/`、`rec/` 复制进 `out/qemu-share/<场景>/`，跑完把 `results/` 移到 `out/results/<场景>/` | `psl-desktop-tools` 容器 |
+| 检查器自测 | 宿主的 python3 | 工具容器 |
+
+SDK 根和 `psl builder sdk-run` 见 `devtools/sdk/README.md` 的“Builder VM 后端”。
+
+### 对照结果
+
+- **psl-desktop-0.1.0-3**：和 Docker 构建的逐字节相同（`07d3086fdd59e4fc…`）。
+- **psl-desktop-tests-0.1.0-1**：和 `out/repo` 里原来那份（04:46 的 Docker 构建）不同，因为输入变了：`pkgs/build-pkgs.sh`
+  记的输入哈希从 `1b3971ba…` 变成 `a73ecde0…`（`monado-pico/sim` 在那之后改过）。`psl builder compare` 显示 7 个成员里
+  不同的是 `copro-sim-replay`（大 8 字节，和 compositor rootfs 里 `copro-sim` 0.1.0-4→0.1.0-5 的变化一样）和随它变的
+  `.PKGINFO`（size）、`.MTREE`。同一输入下的 Docker 重建没有做成（Docker Desktop 这时起不来，见下面“没做到的”）；同一
+  份 `monado-pico/sim` 编出的 `psl-copro-sim-0.1.0-5` 在基础仓库里两个后端逐字节相同。
+- **录制**：Builder VM 生成的 `out/recordings/` 和 Docker 的逐文件相同（`diff -r` 无差异）。
+- **rootfs**：同一份输入两个后端各构建一次（`ROOTFS_OUT` 分别放到两个目录），`packages.manifest` 相同（320 个包，新增 58 个）。
+  `psl builder compare-image`：59801 个条目，**59658 个完全相同**，没有只在一边的条目；内容不同的 60 个是本次安装的 58 个包的
+  pacman `desc`（只有 `%INSTALLDATE%` 不同）和 2 个 fontconfig 缓存（`var/cache/fontconfig/*.cache-12`：文件头里记着字体目录的
+  mtime，差 1 个字节）；83 个只有 mtime 不同：58 个 pacman `files` 数据库，`etc/{passwd,shadow,group,gshadow}`（sysusers 加用户），
+  `etc/ld.so.cache`、`machine-id`，GIO/GTK/图标/MIME/gsettings 的缓存，别的 fontconfig 缓存。和原来那份 Docker 镜像（09:23，
+  底座是当时的 compositor rootfs）不直接比较：底座不同。
+- **交互式模拟器的自测**：新的 rootfs 先放在单独的目录，用一棵只换了 `desktop/out/rootfs` 的目录树（`PSL_WORK` 指过去）跑
+  `simulator/interactive/launch.py smoke --smp 4 --mem 6144`：**PASS，14 项全过**（启动到就绪 21.9 秒，psl-spaced 提交 71.9 帧/秒，
+  Monado 合成 8.5 帧/秒——4 个 vCPU，README 里的 12 帧/秒是 6 个）。之后才替换 `out/rootfs`（原来的在构建副本的
+  `m58-compare/docker/desktop/rootfs/` 留着）。
+
+### 回归（判据不变）
+
+| 步骤 | 结果 | builder | Docker（上一次 run-all） |
+|---|---|---|---|
+| 静态检查 | PASS | 0 s | 0 s |
+| 检查器自测 | PASS 24/0 | 21 s（宿主 python 3.14） | 19 s |
+| 容器回归 | PASS 76/0 | 48 s | 41 s |
+| 容器回放 | PASS 163/0 | 110 s | 129 s |
+| 容器 MR 桌面 | PASS 42/0 | 33 s | 67 s |
+| QEMU desktop-window | PASS 80/0 | 371 s | 565 s |
+| QEMU desktop-lease | PASS 81/0 | 356 s | 456 s |
+| QEMU desktop-replay | PASS 165/0 | 810 s | 1125 s |
+| QEMU desktop-replay-lease | PASS 167/0 | 804 s | 1044 s |
+| QEMU desktop-mr | PASS 39/0 | 307 s | 251 s |
+| QEMU desktop-mr-lease | PASS 40/0 | 304 s | — |
+
+通过的检查项数和 Docker 的完全相同（Docker 那一列的 desktop-mr-lease 不在上一次 run-all 的汇总里，项数 40 和
+`logs/check-desktop-mr-lease.log` 的一样）。容器回放和容器 MR 桌面是用 Builder VM 生成的录制跑的。构建耗时：软件包 13 s（含虚拟机开关机约 8 s），rootfs 72 s（Docker 42 s；慢在经 9p 读
+4 GiB 的稀疏底座镜像），录制 9 s。
+
+### 没做到的
+
+- 同一份输入下 psl-desktop-tests 的 Docker 重建：这时 Docker Desktop 起不来（构建副本所在的磁盘一度满了，之后 `docker`
+  报 “Docker Desktop is unable to start”）。
+- 有了 Docker 之后的复现：`cp -c work/desktop/out/repo/psl-desktop-tests-0.1.0-1-aarch64.pkg.tar.zst /tmp/vm.pkg.tar.zst`，
+  `PSL_BUILD_BACKEND=docker PKGS=psl-desktop-tests tools/workspace.py run desktop/pkgs/build-pkgs.sh --force`，
+  再 `tools/workspace.py psl builder compare /tmp/vm.pkg.tar.zst work/desktop/out/repo/psl-desktop-tests-0.1.0-1-aarch64.pkg.tar.zst`。

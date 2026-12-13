@@ -6,6 +6,8 @@
 # 前提（只读引用，本脚本不改它们）：stageA 已构建（out/rootfs、out/initramfs、cache/kernel 的源码包、psl-alarm-host 镜像），
 # devtools 的 psl-sdk:latest 镜像和 out/repo/psl 里的 psl-copro-sim 包，monado-pico/monado 工作树，pico-copro。
 # 资源：并行度 JOBS（默认 3）；同一时间只起一个重的容器 / 一个 QEMU；每个重步骤前负载高于 MAX_LOAD（默认 14）就等。
+# 后端（M5.8，PSL_BUILD_BACKEND）：builder（默认）= 包和 rootfs 在 Builder VM 的 SDK 根里构建（psl builder sdk-run），
+# QEMU 场景和检查器直接在 Mac 上运行（Homebrew qemu-system-aarch64，TCG）；docker = 原来的容器路径。判据相同。
 source "$(dirname "$0")/env.sh"
 FORCE=; RELOCK=0
 for a in "$@"; do case "$a" in --force) FORCE=--force;; --relock) RELOCK=1;; *) die "未知参数 $a";; esac; done
@@ -32,10 +34,17 @@ kernel() {
 }
 AP_FILE="${AP_DFS_SAMPLES:-$PSL_WORK/re/b15/ap_dfs_samples.py}"   # AP 侧的样本生成器（只读，只挂这一个文件）
 selftest() {
+  if [ "$PSL_BUILD_BACKEND" != docker ]; then   # 检查器只用 python 标准库：宿主上直接跑
+    AP_DFS_SAMPLES="$AP_FILE" "$HOST_PYTHON" -B "$COMP_DIR/tests/in-container/checks.py" --selftest; return
+  fi
   tools_image
   docker run --rm --platform "$DOCKER_PLATFORM" -v "$COMP_DIR/tests/in-container:/t:ro" -v "$AP_FILE:/ap/ap_dfs_samples.py:ro" "$TOOLS_IMAGE" python3 /t/checks.py --selftest
 }
 dfs_encoder() {   # psl_dfs.h 单独编译，和 AP 侧样本生成器逐字比较（不需要 QEMU）
+  if [ "$PSL_BUILD_BACKEND" != docker ]; then   # 在 Builder VM 里编（和容器里一样是 aarch64 Linux 的 gcc）
+    builder_run --root --no-caches --name compositor-dfs-encoder -v "$COMP_DIR/tests/in-container:/t:ro" -v "$COMP_DIR/pkgs/monado-pico:/h:ro" \
+      -v "$AP_FILE:/ap/ap_dfs_samples.py:ro" -- python3 -B /t/dfs_encoder_test.py /h /ap; return
+  fi
   tools_image
   docker run --rm --platform "$DOCKER_PLATFORM" -v "$COMP_DIR/tests/in-container:/t:ro" -v "$COMP_DIR/pkgs/monado-pico:/h:ro" -v "$AP_FILE:/ap/ap_dfs_samples.py:ro" \
     "$TOOLS_IMAGE" python3 -B /t/dfs_encoder_test.py /h /ap

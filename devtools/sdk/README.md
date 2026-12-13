@@ -145,3 +145,44 @@ seccomp 沙箱的问题，`file -S`（makepkg 本来就这么用）或 `readelf 
 证明 SDK 的包选得够（依赖逆向代码，所以放在 `local/`）。
 
 结果见 `../logs/sdk-*.log`（本地运行记录，不发布）。
+
+## Builder VM 后端：SDK 根（M5.8）
+
+`psl sdk build`、`psl repo build|verify|list|sign|key` 加了 `--backend builder|docker`，默认取环境变量
+`PSL_BUILD_BACKEND`，再默认 **builder**：不用 Docker，在 Builder VM（`../docs/builder-vm.md`）里做同样的事。
+`PSL_BUILD_BACKEND=docker`（或 `--backend docker`）走原来的 `psl-sdk` 镜像和一次性容器。`psl sdk run|shell|info`、
+`psl pkg build|remove` 也有 `--backend`，默认同样是 builder；`psl build`、`psl run|deploy|strace --build` 和 `psl gdb`
+按 `PSL_BUILD_BACKEND` 选（默认 builder）。
+
+**SDK 根** = `psl-sdk` 镜像在虚拟机里的等价物，放在虚拟机缓存盘上的 `/var/cache/psl/sdk/<id>/root`，
+`<id>` = SDK 锁哈希前 12 位 + SDK 配方哈希前 12 位 + `in-builder/sdkroot.sh` 的哈希前 8 位（前两项和镜像标签
+`org.psl.sdk.lock` / `org.psl.sdk.recipe` 相同）。构建（[`in-builder/sdkroot.sh`](in-builder/sdkroot.sh) `build`，
+宿主 `psl/builder.py` 的 `sdkroot_build()`）和 Docker 路径一一对应：
+
+1. 底座：`stageA/out/rootfs/psl-rootfs-aarch64.ext4` 先核对 sha256，只读 loop 挂载，用 `export-rootfs.sh` 同样的
+   `tar` 参数（数字属主、xattr、ACL、不含 `lost+found`）复制；复制后再核对一次 sha256。按 ext4 的 sha256 缓存在
+   `/var/cache/psl/sdkbase/`。宿主按 `stageA` 的 `tree.list`、`tree.sha256` 逐条核对（`sdk.verify_tree_listing()`，
+   和 Docker 底座镜像共用）：包集合、文件 capability、每个条目的元数据、每个文件的 sha256。
+2. SDK 层：`sdk._inputs()` 的输入 tar 解到 `root/tmp/psl-sdk`，锁里的包文件（宿主核对过 sha256，连同 `.sig`）放进
+   `root/var/cache/pacman/pkg`，在没有网络的 chroot 里**原样**运行 `in-container/build-sdk.sh build`：安装、断言
+   “已安装集合 = rootfs ∪ 锁”、`pacman -Dk`、配置 makepkg/pacman、冒烟测试、清理。
+3. 发布：写 `sdk-root.json`，整体改名；别的 id 的根删掉（相当于清理被顶替的镜像）。`--relock` 只有 Docker 路径能做。
+
+**一次性 chroot**（`sdkroot.sh run`，宿主 `builder.sdk_run()`，命令行 `psl builder sdk-run`）：在只读的 SDK 根上叠
+一层 overlay（上层在缓存盘，用完删掉），新的 mount/pid/uts/ipc 命名空间，默认 `unshare --net`（只有 `lo`，等于
+`--network none`），挂 `proc`、`sys`、`/dev`、`/dev/shm`（`--shm`）、`/run`，主机名 `psl-sdk`，用户 psl（`setpriv
+--init-groups`）或 root，工作目录 `/work`，环境 `PATH HOME HOSTNAME LANG=C.UTF-8` 加给定的变量。挂载：
+`ro` 直接绑定 9p 共享（WORK 下的路径；别处的先复制进作业目录）；`rw` 先拷进虚拟机本地目录、结束后并回宿主目录；`out`
+开始为空、结束后并回；`in` 只拷进去（宿主上 0600 的开发密钥经 9p 只有宿主 uid 能读）；`bind` 像 docker 的可写绑定挂载：
+不先拷，在 9p 上叠一层 overlay，结束后只把改过、新建、删掉的东西（overlay 上层的文件、whiteout、opaque 目录）改回宿主目录；
+9p 上的文件属于宿主 uid，所以有 `bind` 时 overlay 里的 psl 改成宿主 uid（和 `entry.sh` 给 Linux 宿主做的一样）。
+`psl sdk run|shell` 的 `/work`、`psl build` 的项目目录用 `bind`；运行期间两边看不到对方的改动，结束时才合并。
+`caches=True`（默认）和 `run_in_sdk` 一样挂两个包缓存（这里只读）、设 `MAKEFLAGS`。`pkg._run_container`、
+`baserepo._plain_container` / `check_sdk` 按当前后端（`sdk.active_backend()`）分派，所以 `psl repo build` 的版本决定、
+暂存输入、取回、发布、数据库、锁都是同一份代码。
+
+`psl gdb`：同一份 gdb 脚本在 chroot 里跑（联网），ssh 经 `10.0.2.2`（QEMU 用户网络里的宿主回环口）连原生模拟器实例
+的端口转发，`-L` 把目标上 gdbserver 的端口转到 chroot 的回环口；项目目录只读挂在 `/work`。Docker 里的模拟器实例只在 Docker
+网络里可达，Builder VM 连不到（报错，提示用原生实例或 `PSL_BUILD_BACKEND=docker`）。
+
+对照结果和耗时见 [`../docs/builder-vm.md`](../docs/builder-vm.md) 末尾的“迁移进度”。

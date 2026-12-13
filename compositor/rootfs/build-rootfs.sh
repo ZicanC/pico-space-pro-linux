@@ -4,8 +4,12 @@
 # 注意：这个镜像不是逐位可复现的（在挂载的 ext4 上安装）；装了什么是确定的（packages.manifest 与预期集合逐项相同）。
 source "$(dirname "$0")/../env.sh"
 FORCE=0; [ "${1:-}" = --force ] && FORCE=1
-HOST_IMG=$(docker images psl-alarm-host --format '{{.Repository}}:{{.Tag}}' | head -1)
-[ -n "$HOST_IMG" ] || die "没有 psl-alarm-host 镜像：先构建 stageA"
+# 构建环境：Builder VM 的 SDK 根上的一次性 chroot（root；loop 设备经 /dev 可用，和特权容器一样）；
+# PSL_BUILD_BACKEND=docker 时是 stageA 的 psl-alarm-host 特权容器。两条路径跑同一个 in-container/mkrootfs.sh、同样的挂载点。
+if [ "$PSL_BUILD_BACKEND" = docker ]; then
+  HOST_IMG=$(docker images psl-alarm-host --format '{{.Repository}}:{{.Tag}}' | head -1)
+  [ -n "$HOST_IMG" ] || die "没有 psl-alarm-host 镜像：先构建 stageA"
+fi
 SIM_REPO="$PSL_WORK/devtools/out/repo/psl"
 ls "$SIM_REPO"/psl-copro-sim-[0-9]*.pkg.tar.zst >/dev/null 2>&1 || die "没有 psl-copro-sim 包：先在 devtools 里 bin/psl repo build（或 psl pkg build --all）"
 OUT="$OUT_DIR/rootfs"; mkdir -p "$OUT"
@@ -30,9 +34,16 @@ if [ "$FORCE" = 0 ] && [ "$(cat "$OUT/inputs" 2>/dev/null)" = "$stamp" ] && [ -f
   log "rootfs：输入没变，跳过"; cat "$OUT/build-info.txt"; exit 0
 fi
 wait_load
-docker run --rm --privileged --platform "$DOCKER_PLATFORM" \
-  -v "$COMP_DIR/rootfs:/src:ro" -v "$STAGEA_DIR/out/rootfs:/base:ro" -v "$STAGEA_DIR/cache/rootfs-lock-db:/lockdb:ro" \
-  -v "$OUT_DIR/repo:/repo:ro" -v "$SIM_REPO:/copro-sim:ro" \
-  -v "$CACHE_DIR:/cache:ro" -v "$STAGEA_DIR/cache/pkg:/cache-stagea:ro" -v "$PSL_WORK/devtools/cache/pkg:/cache-devtools:ro" \
-  -v "$OUT:/out" "$HOST_IMG" bash /src/in-container/mkrootfs.sh 2>&1 | tee "$LOG_DIR/rootfs-build.full.log"
+vols=(-v "$COMP_DIR/rootfs:/src:ro" -v "$STAGEA_DIR/out/rootfs:/base:ro" -v "$STAGEA_DIR/cache/rootfs-lock-db:/lockdb:ro"
+      -v "$OUT_DIR/repo:/repo:ro" -v "$SIM_REPO:/copro-sim:ro"
+      -v "$CACHE_DIR:/cache:ro" -v "$STAGEA_DIR/cache/pkg:/cache-stagea:ro" -v "$PSL_WORK/devtools/cache/pkg:/cache-devtools:ro")
+if [ "$PSL_BUILD_BACKEND" = docker ]; then
+  docker run --rm --privileged --platform "$DOCKER_PLATFORM" "${vols[@]}" \
+    -v "$OUT:/out" "$HOST_IMG" bash /src/in-container/mkrootfs.sh 2>&1 | tee "$LOG_DIR/rootfs-build.full.log"
+else
+  # /out 是“只写”挂载：开始为空，结束后结果并回 out/rootfs（同名文件逐个原子替换；镜像在同一个卷上直接改名）
+  log "Builder VM：SDK 根上的一次性 chroot（psl builder sdk-run --root --privileged）"
+  builder_run --root --privileged --no-caches --name compositor-rootfs "${vols[@]}" -v "$OUT:/out:out" \
+    -- bash /src/in-container/mkrootfs.sh 2>&1 | tee "$LOG_DIR/rootfs-build.full.log"
+fi
 echo "$stamp" > "$OUT/inputs"

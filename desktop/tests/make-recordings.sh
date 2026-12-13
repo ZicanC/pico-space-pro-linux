@@ -6,10 +6,9 @@
 # 日志 logs/recordings.log
 source "$(dirname "$0")/../env.sh"
 [ -f "$PSL_WORK/simulator/tools/psl-sim" ] || die "缺少 ${PSL_WORK}/simulator"
-tools_image
 REC="$OUT_DIR/recordings"; rm -rf "$REC"; mkdir -p "$REC"
-docker run --rm --name "$NAME_PREFIX-record" --platform "$DOCKER_PLATFORM" \
-  -v "$PSL_WORK/simulator:/sim:ro" -v "$DESK_DIR/tests/scenarios:/sc:ro" -v "$REC:/rec" "$TOOLS_IMAGE" bash -c '
+# 录制脚本（容器和 Builder VM 共用）：/sim（simulator，只读）、/sc（场景，只读）、/rec（输出）
+RECORD_SH='
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 P="python3 -B /sim/tools/psl-sim"
@@ -28,5 +27,16 @@ json.dump(s, open("/tmp/changed.json", "w"))
 PY
 $P record /rec/room.json /tmp/changed.json /rec/desk-drag-changed
 $P validate /rec/desk-drag /rec/desk-drag-changed
-' 2>&1 | tee "$LOG_DIR/recordings.log"
+'
+if [ "$PSL_BUILD_BACKEND" != docker ]; then
+  # M5.8：在 Builder VM 的一次性 chroot 里跑（glibc 的 libm）。直接在 Mac 上跑 psl-sim 也能用，但 macOS 的 libm 在三角函数上
+  # 和 glibc 差最后一位（实测最大 5.6e-17），录制就不逐字节相同了
+  builder_run --no-caches --name desktop-recordings -v "$PSL_WORK/simulator:/sim:ro" -v "$DESK_DIR/tests/scenarios:/sc:ro" \
+    -v "$REC:/rec:out" -- bash -c "$RECORD_SH" 2>&1 | tee "$LOG_DIR/recordings.log"
+  [ -f "$REC/desk-drag/replay.bin" ] && [ -f "$REC/desk-drag-changed/replay.bin" ]
+  exit
+fi
+tools_image
+docker run --rm --name "$NAME_PREFIX-record" --platform "$DOCKER_PLATFORM" \
+  -v "$PSL_WORK/simulator:/sim:ro" -v "$DESK_DIR/tests/scenarios:/sc:ro" -v "$REC:/rec" "$TOOLS_IMAGE" bash -c "$RECORD_SH" 2>&1 | tee "$LOG_DIR/recordings.log"
 [ -f "$REC/desk-drag/replay.bin" ] && [ -f "$REC/desk-drag-changed/replay.bin" ]

@@ -18,14 +18,21 @@ ap.add_argument("--gpu", default="xres=1280,yres=720")
 ap.add_argument("--append", default="")
 ap.add_argument("--timeout", type=int, default=5400)
 ap.add_argument("--smp", default="4"); ap.add_argument("--mem", default="4096")
+# M5.8：Mac 上原生运行时 QMP 套接字放在短路径（macOS 的 UNIX 套接字路径上限 104 字节）；QEMU 用 PSL_QEMU 或 PATH 里的。
+# 默认仍是 TCG（-cpu max）：截屏判据与容器里同一套；--accel hvf 只用来试速度（-cpu host）
+ap.add_argument("--qmp", default="/tmp/qmp.sock")
+ap.add_argument("--accel", default="tcg", choices=("tcg", "hvf"))
 a = ap.parse_args()
+QEMU = os.environ.get("PSL_QEMU") or "qemu-system-aarch64"
 
 res = os.path.join(a.share, "results")
 os.makedirs(res, exist_ok=True)
-qmp_path = "/tmp/qmp.sock"
+qmp_path = a.qmp
+if os.path.exists(qmp_path):
+    os.unlink(qmp_path)
 cmdline = ("console=ttyAMA0 panic=-1 psl.root=label:pslroot psl.comptest=%s %s" % (a.scenario, a.append)).strip()
-argv = ["qemu-system-aarch64", "-M", "virt", "-cpu", "max,pauth-impdef=on", "-smp", a.smp, "-m", a.mem,
-        "-accel", "tcg,thread=multi", "-display", "none", "-serial", "stdio", "-monitor", "none",
+cpu_accel = ["-cpu", "max,pauth-impdef=on", "-accel", "tcg,thread=multi"] if a.accel == "tcg" else ["-cpu", "host", "-accel", "hvf"]
+argv = [QEMU, "-M", "virt"] + cpu_accel[:2] + ["-smp", a.smp, "-m", a.mem] + cpu_accel[2:] + ["-display", "none", "-serial", "stdio", "-monitor", "none",
         "-qmp", "unix:%s,server=on,wait=off" % qmp_path, "-nic", "none", "-no-reboot",
         "-kernel", a.kernel, "-initrd", a.initrd, "-append", cmdline,
         "-drive", "file=%s,format=raw,if=none,snapshot=on,id=d0" % a.rootfs, "-device", "virtio-blk-pci,drive=d0,romfile=",
@@ -35,7 +42,7 @@ argv = ["qemu-system-aarch64", "-M", "virt", "-cpu", "max,pauth-impdef=on", "-sm
         "-device", "virtio-gpu-pci," + a.gpu]
 with open(os.path.join(res, "qemu-cmdline.txt"), "w") as f:
     f.write(" ".join(argv) + "\n")
-    f.write(subprocess.run(["qemu-system-aarch64", "--version"], capture_output=True, text=True).stdout.splitlines()[0] + "\n")
+    f.write(subprocess.run([QEMU, "--version"], capture_output=True, text=True).stdout.splitlines()[0] + "\n")
 print("[orchestrate] cmdline:", cmdline, flush=True)
 t0 = time.time()
 p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -122,4 +129,6 @@ serial.close()
 if exit_seen and p.returncode == 0:
     rc = 0
 print("[orchestrate] QEMU 退出码 %s，用时 %ds，结果 %s" % (p.returncode, time.time() - t0, "正常" if rc == 0 else "异常"), flush=True)
+if a.qmp != "/tmp/qmp.sock" and os.path.exists(qmp_path):
+    os.unlink(qmp_path)
 sys.exit(rc)

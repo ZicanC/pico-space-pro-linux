@@ -1234,7 +1234,9 @@ def write_evidence(c: Ctx, results, args) -> Optional[str]:
         from psl import emu
         from psl import evidence as E
         be = emu.load_backend(E2E_BACKEND) if E2E_BACKEND in emu.list_backends() else None
-        rec = build_evidence(c, results, selftest_argv(args), be, docker=C.have("docker"))
+        # 只在 Docker 是必需的运行方式下才向它查镜像号（原生 + Builder VM 时不碰 Docker，M5.9）
+        from psl import doctor
+        rec = build_evidence(c, results, selftest_argv(args), be, docker=C.have("docker") and doctor.docker_required())
         path = E.save(rec)
         c.write("\n证据记录：%s\n%s" % (C.rel(path), E.render(rec)))
         return rec["run_id"]
