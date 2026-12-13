@@ -16,8 +16,10 @@ Python 代码不需要为新后端改动；字段缺省值见 `psl/emu.py` 的 `
 | `qemu_image` | 字符串或 null | 带设备模型的 QEMU 容器镜像；null = `psl-emu-qemu:1`。镜像里要有 bash、socat 和 `qemu_binary`；psl 把 `emu/in-container` 只读挂到 `/opt/psl-emu` 作为入口 |
 | `qemu_binary` | 字符串或 null | 镜像里的 QEMU 可执行文件；null = `qemu-system-aarch64` |
 | `qemu_machine` | 字符串或 null | `-M` 的值；null = `virt`。只能是 `virt[,键=值…]`，例如 `virt,gic-version=3` |
-| `qemu_accel` | 字符串或 null | `-accel` 的值；null = `tcg,thread=multi`。只能是 `tcg[,键=值…]` |
-| `qemu_args` | 字符串列表 | 追加在 psl 拼好的 QEMU 参数之后；占位符 `{state}`（容器内实例目录 `/emu`）、`{name}`（实例名） |
+| `qemu_accel` | 字符串或 null | `-accel` 的值；null = `tcg,thread=multi`。只能是 `tcg[,键=值…]`。写了它的后端在原生运行方式下也固定用 TCG（确定性配方）；HVF 不写在描述里，由运行方式决定 |
+| `native_qemu_binary` | 字符串或 null | 原生运行方式（`psl emu start --runner native`，macOS 上的默认）用的 QEMU：WORK 下的相对路径或绝对路径。null = 写了 `qemu_image` 的后端用阶段 B 的 macOS 版 `stageb-qemu/out/macos/qemu-system-aarch64`，其他后端用 PATH 里的 `qemu-system-aarch64`（Homebrew；`PSL_EMU_NATIVE_QEMU` 可改）。见 [docs/native-emu.md](../../docs/native-emu.md) |
+| `native_qemu_machine` | 字符串或 null | 原生运行方式的 `-M`，只能是 `virt[,键=值…]`。null = `qemu_machine`；HVF 下写了 `qemu_image` 的后端再加 `kernel-irqchip=off,gic-version=3,msi=its`（Vivian 驱动要一块 32 个 MSI 向量，HVF 的内核 GIC 只有 GICv2m） |
+| `qemu_args` | 字符串列表 | 追加在 psl 拼好的 QEMU 参数之后；占位符 `{state}`（容器内实例目录 `/emu`）、`{name}`（实例名）。可以照旧写容器内路径 `/emu/…`、`/run/psl-emu/…`、`/share/…`、`/base/…`：原生运行方式下换成宿主上的实例目录、套接字目录（`/tmp/psl-emu-<uid>/<实例>`）、共享目录、快照目录（只换参数开头或 `=` `:` `,` 后面的整段前缀） |
 | `kernel` | 字符串或 null | 换内核：Image 的路径（绝对路径，或相对 work/ 目录）；null = stageA 测试内核。同目录有 SHA256SUMS 时与现算的 sha256 核对 |
 | `kernel_modules` | 字符串或 null | 与 `kernel` 配套的模块树（`lib/modules/<版本>`，含 modules.dep），生成伪 vendor_boot ramdisk 用；`kernel` 非空而这里为 null 时不生成，模块要由 `initrd_extra` 提供 |
 | `vendor_modules` | 字符串列表 | 伪 vendor_boot ramdisk 在 virtio_blk、zram、zsmalloc 之外追加的模块名（依赖自动带上） |

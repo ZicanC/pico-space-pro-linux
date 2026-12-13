@@ -102,6 +102,13 @@ class StdoutContractTest(unittest.TestCase):
             with self.assertRaises(S.StepFail, msg=repr(bad)):
                 S.parse_sdk_ref(bad)
 
+    def test_sdk_root_from_builder_vm(self):
+        """构建后端是 Builder VM 时，psl sdk build 的 stdout 是 SDK 根的标识。"""
+        self.assertEqual(S.parse_sdk_ref("builder-vm:sdkroot/0123abcd\n"), "builder-vm:sdkroot/0123abcd")
+        for bad in ("builder-vm:sdkroot/\n", "builder-vm:sdkroot/a b\n", "x\nbuilder-vm:sdkroot/a\n"):
+            with self.assertRaises(S.StepFail, msg=repr(bad)):
+                S.parse_sdk_ref(bad)
+
     def test_build_stdout(self):
         S.check_build_stdout("/a/b/build-psl/install\n", Path("/a/b/build-psl/install"))
         for bad in ("", "/a/b/build-psl/install", "-- Installing: x\n/a/b/build-psl/install\n",
@@ -731,6 +738,11 @@ class E2ETest(unittest.TestCase):
             self.assertEqual((pkg, missing), (w / "p" / "t-1.pkg.tar.zst", []))
             _, missing = S.e2e_prereqs(dict(self.BE, available=False, selftest={}), w, lambda r: True)
             self.assertEqual(len(missing), 2)
+            # 原生运行方式：查设备模型用 model_check（阶段 B 的 macOS 版 QEMU），不看镜像
+            _, missing = S.e2e_prereqs(self.BE, w, lambda r: False, lambda be: None)
+            self.assertEqual(missing, [])
+            _, missing = S.e2e_prereqs(self.BE, w, lambda r: True, lambda be: "macOS 版 QEMU 不是最新的")
+            self.assertEqual(missing, ["macOS 版 QEMU 不是最新的"])
 
     def test_analyze_bars(self):
         ok = 'x: system "Monado: HMD (device)", views\nx: done, 100 frames submitted, 100 distinct head poses\n'

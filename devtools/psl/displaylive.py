@@ -179,6 +179,16 @@ def parse_gaze(text: str) -> Optional[Tuple[float, float]]:
     return gx, gy
 
 
+def accel_args(emu) -> List[str]:
+    """原生运行方式下默认用 TCG（--accel tcg）。AP 侧的判据靠截屏采样读帧号：每段要采到 8 个不同的帧号，一张
+    3552×3840 的截屏要约 1 秒；TCG 下软件渲染一帧约 8 秒，采样跟得上。HVF 下客体每秒出 3–4 帧，一段 8 帧两三秒就过去了，
+    只能采到 1–2 个帧号，还会采到写了一半的画面（2026-12-12 实测：chain 段 6 帧读不出帧号、只有 2 个不同的帧号）。
+    判据不改，所以让客体按原来的节奏出帧。PSL_EMU_ACCEL 给了时照它（例如只看模型一侧时用 hvf）。docker 只有 TCG。"""
+    if emu.default_runner() != "native" or (os.environ.get(emu.ACCEL_ENV) or "").strip():
+        return []
+    return ["--accel", "tcg"]
+
+
 class CaptureError(C.PslError):
     """采集本身没做成（虚拟设备没起来、客体里的准备失败、等不到帧）：不是哪个检查点的判定结果。"""
 
@@ -569,6 +579,7 @@ class Session:
         self.runtime_meta: Optional[List[int]] = None       # 运行时日志里记的元数据（172 个值），独立通道
         self.model_image_id: Optional[str] = None           # 这个实例的容器实际用的 QEMU 镜像号
         self.model_image_pin: Optional[str] = None          # 用环境变量指定了模型镜像时，指定的是什么
+        self.native = False                                 # 这个实例是不是原生运行方式（psl emu 的 runner=native）
         self.kernel_sha256: Optional[str] = None            # 这个实例启动时用的内核文件的摘要
         self.camera: Optional[MR.Camera] = None             # MR：放进实例目录的相机目录
         self.camera_info: Optional[Dict] = None
@@ -615,9 +626,7 @@ class Session:
         msgs = [{"execute": "qmp_capabilities"},
                 {"execute": "qom-set", "arguments": {"path": path, "property": "hook", "value": cmd}},
                 {"execute": "qom-get", "arguments": {"path": path, "property": "hook"}}]
-        C.docker_config_dir()
-        argv = ["docker", "exec", "-i", self.emu.container_name(INSTANCE), "socat", "-",
-                "UNIX-CONNECT:%s" % self.fc["qmp_socket"]]
+        argv = self.emu.qmp_argv(INSTANCE, self.fc["qmp_socket"])     # docker exec socat，或原生实例直接连套接字
         t0 = time.time()
         replies, complete = qmp_exchange(argv, msgs, HOOK_TIMEOUT)      # 等到三条命令都有回复为止，不按固定时间等
         errors = [(r["error"] or {}).get("desc", "?") for r in replies if "error" in r]
@@ -647,9 +656,15 @@ class Session:
         self.started = True
         staged = self._stage()                # 模型在启动时就要读的文件（MR 的相机目录、屏端处理的表）
         self.psl("emu", "start", *([] if staged else ["--fresh"]), "--name", INSTANCE, "--backend", self.backend,
-                 "--ssh-port", str(ssh_port()), *(["--memory", str(self.fc["memory"])] if self.fc.get("memory") else []))
+                 "--ssh-port", str(ssh_port()), *(["--memory", str(self.fc["memory"])] if self.fc.get("memory") else []),
+                 *accel_args(self.emu))
         self.model_image_id = self._container_image()
-        self.model_image_pin = (os.environ.get(self.emu.IMAGE_PIN_ENV) or "").strip() or None
+        self.native = self.emu.instance_runner(INSTANCE) == "native"
+        self.model_image_pin = None if self.native else ((os.environ.get(self.emu.IMAGE_PIN_ENV) or "").strip() or None)
+        if self.native:
+            mi = self.emu.model_identity(INSTANCE)
+            self.say("原生 QEMU：%s（sha256 %s，%s，-M %s）" % (mi.get("qemu_binary"), (mi.get("qemu_binary_sha256") or "?")[:12],
+                                                          (mi.get("accel") or "?").upper(), mi.get("machine")))
         if self.model_image_pin and self.model_image_pin.startswith("sha256:") and self.model_image_pin != self.model_image_id:
             raise CaptureError("容器镜像号与固定值不符：%s" % self.model_image_id)
         try:                                      # 内核的导出目录也会在运行期间被别的构建换掉：记这个实例启动时用的那一个
@@ -744,7 +759,11 @@ class Session:
 
     def _container_image(self) -> Optional[str]:
         """这个实例的容器实际用的镜像号。镜像的标签在运行期间可能被别的构建改指到新镜像（多个会话共用一台机器时
-        真的发生过），证据记录里要写实际跑的那一个，不是写记录时标签指向的那一个。"""
+        真的发生过），证据记录里要写实际跑的那一个，不是写记录时标签指向的那一个。
+        原生运行方式没有容器：返回实际跑的 QEMU 二进制的 sha256（sha256:<十六进制>），同样是“这次用的模型”的标识。"""
+        if self.emu.instance_runner(INSTANCE) == "native":
+            sha = self.emu.model_identity(INSTANCE).get("qemu_binary_sha256")
+            return "sha256:" + sha if sha else None
         got = ""
         try:
             cp = C.docker("container", "inspect", "--format", "{{.Image}}", self.emu.container_name(INSTANCE),
@@ -1062,16 +1081,33 @@ class Session:
             return {"ran": False, "why": "没有参考解码器或它的参数文件（%s，%s）" % (rd.get("binary"), rd.get("params"))}
         if n is None or not base.is_file():
             return {"ran": False, "why": "正向用例没有留下输入帧"}
-        work = self.dir / "refdec"
+        native = self.emu.instance_runner(INSTANCE) == "native"
+        # 原生运行方式没有 Docker：解码器（只依赖 glibc 的 aarch64 Linux 程序）放进共享目录，在设备虚拟机里跑。
+        # 它仍然是模型之外的另一份实现：设备虚拟机里只用了它的 CPU 和 libc，不经过模型
+        work = (self.dir / "share" / "refdec") if native else (self.dir / "refdec")
         shutil.rmtree(str(work), ignore_errors=True)
         work.mkdir(parents=True)
         shutil.copy2(str(base), str(work / "in.ppm"))
-        cp = C.docker("run", "--rm", "--network", "none", "--entrypoint", "/b/" + binary.name,
-                      "-v", "%s:/b:ro" % binary.parent, "-v", "%s:/p:ro" % params.parent, "-v", "%s:/w" % work,
-                      self.be["qemu_image"], "--params", "/p/" + params.name, "--in", "/w/in.ppm", "--left", "/w/L.ppm",
-                      "--right", "/w/R.ppm", "--meta-json", "/w/meta.json", check=False, capture=True, timeout=600)
-        self.write("\n$ 参考解码器 %s\n%s%s[退出码 %d]\n" % (rd.get("binary"), cp.stdout or "", cp.stderr or "", cp.returncode))
-        out: Dict = {"ran": True, "exit": cp.returncode, "frame": n, "binary": rd.get("binary"),
+        if native:
+            for src in (binary, params):
+                shutil.copy2(str(src), str(work / src.name))
+            os.chmod(str(work), 0o777)
+            g = "/mnt/host/refdec"
+            rc, text = self.sh("chmod 755 %s/%s && %s/%s --params %s/%s --in %s/in.ppm --left %s/L.ppm --right %s/R.ppm "
+                               "--meta-json %s/meta.json" % (g, binary.name, g, binary.name, g, params.name, g, g, g, g),
+                               timeout=600, check=False)
+            where = "设备虚拟机里（原生运行方式，经共享目录）"
+            exit_code = rc
+            self.write("\n$ 参考解码器 %s（%s）\n[退出码 %d]\n" % (rd.get("binary"), where, rc))
+        else:
+            cp = C.docker("run", "--rm", "--network", "none", "--entrypoint", "/b/" + binary.name,
+                          "-v", "%s:/b:ro" % binary.parent, "-v", "%s:/p:ro" % params.parent, "-v", "%s:/w" % work,
+                          self.be["qemu_image"], "--params", "/p/" + params.name, "--in", "/w/in.ppm", "--left", "/w/L.ppm",
+                          "--right", "/w/R.ppm", "--meta-json", "/w/meta.json", check=False, capture=True, timeout=600)
+            where = "模型镜像 %s 的容器里" % self.be["qemu_image"]
+            exit_code = cp.returncode
+            self.write("\n$ 参考解码器 %s\n%s%s[退出码 %d]\n" % (rd.get("binary"), cp.stdout or "", cp.stderr or "", cp.returncode))
+        out: Dict = {"ran": True, "exit": exit_code, "frame": n, "binary": rd.get("binary"), "where": where,
                      "binary_sha256": C.sha256_file(binary), "params": rd.get("params"),
                      "params_sha256": C.sha256_file(params), "eyes": {}}
         try:
@@ -1149,7 +1185,7 @@ class Session:
         with open(str(self.dir / name), "wb") as fh:
             fh.write(b"P6\n%d %d\n255\n" % (w, h))
             fh.write(bytes(buf))
-        reply = self.hook("replay_frame", path="%s/%s" % (self.emu.CT_STATE, name))
+        reply = self.hook("replay_frame", path=self.emu.qemu_path(INSTANCE, "%s/%s" % (self.emu.CT_STATE, name)))
         self.say("注入 %s（元数据改法 %s）：帧号 %d，hook 回复 %s" % (case, kind, frame_no, reply))
         (self.dir / name).unlink()
         return frame_no, reply
@@ -1235,6 +1271,17 @@ class EmuAdapter:
                             "guest_packages": {}, "notes": [], "timing": {}}
         self._ran: set = set()
 
+    def _note_runner(self, s) -> None:
+        """原生运行方式：在记录的注释里写明 QEMU 是哪个二进制（记录里的 model_image_id 这时是二进制的 sha256，不是镜像号）。"""
+        if not getattr(s, "native", False) or self.extra.get("model_identity"):
+            return
+        mi = s.emu.model_identity(INSTANCE)
+        self.extra["model_identity"] = mi
+        self.extra["notes"].append(
+            "虚拟设备用 psl emu 的原生运行方式：QEMU 是 %s（sha256 %s，%s，-accel %s，-M %s），不是 Docker 容器；"
+            "model_image_id 记的是这个二进制的 sha256" % (
+                mi.get("qemu_binary"), mi.get("qemu_binary_sha256"), mi.get("qemu_version"), mi.get("accel"), mi.get("machine")))
+
     # ---- 前提
     def prereqs(self) -> List[str]:
         from psl import emu
@@ -1254,6 +1301,11 @@ class EmuAdapter:
                 if v and not (Path(v) if os.path.isabs(v) else C.WORK / v).exists():
                     missing.append("%s 的 %s 不存在：%s" % (n, key, v))
             img = b.get("qemu_image")
+            if img and emu.default_runner() == "native":        # 原生运行方式：要的是阶段 B 的 macOS 版 QEMU，不是镜像
+                problem = emu.check_model_qemu(emu.native_qemu_binary(b))
+                if problem:
+                    missing.append("%s：%s" % (n, problem))
+                img = None
             if img:
                 img = (os.environ.get(emu.IMAGE_PIN_ENV) or "").strip() or img
             if img and not _image_present(img):
@@ -1391,6 +1443,7 @@ class EmuAdapter:
             self.extra["model_image_id"] = s.model_image_id
             self.extra["model_image_pin"] = getattr(s, "model_image_pin", None)
             self.extra["kernel_image_sha256"] = getattr(s, "kernel_sha256", None)
+            self._note_runner(s)
             self.extra.setdefault("guest_files", {}).update(s.guest_files)
             self.extra["kept"] += s.kept
             self.extra["timing"]["main_seconds"] = round(time.time() - t0, 1)
@@ -1568,6 +1621,7 @@ class EmuAdapter:
             self.extra["model_image_id"] = s.model_image_id
             self.extra["model_image_pin"] = getattr(s, "model_image_pin", None)
             self.extra["kernel_image_sha256"] = getattr(s, "kernel_sha256", None)
+            self._note_runner(s)
             self.extra.setdefault("guest_files", {}).update(s.guest_files)
             self.extra["kept"] += s.kept
             self.extra["timing"]["main_seconds"] = round(time.time() - t0, 1)
@@ -1683,7 +1737,7 @@ class EmuAdapter:
                 with open(str(s.dir / "mr-replay.ppm"), "wb") as fh:
                     fh.write(b"P6\n%d %d\n255\n" % (w, h))
                     fh.write(bytes(buf))
-                s.hook("replay_frame", path="%s/mr-replay.ppm" % s.emu.CT_STATE)
+                s.hook("replay_frame", path=s.emu.qemu_path(INSTANCE, "%s/mr-replay.ppm" % s.emu.CT_STATE))
                 s.mr_settle(n, timeout=120.0)
                 q = max((int(r["seq"]) for r in read_table(s.dir / s.fc["frame_dir"] / "frames.csv")
                          if r.get("kind") in ("in", "test") and r.get("frame_no") == str(n)), default=None)

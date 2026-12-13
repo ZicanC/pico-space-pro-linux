@@ -58,6 +58,8 @@ POSE_RE = re.compile(r"^POSE frame=(\d+) t=(\d+) flags=0x([0-9a-fA-F]+) pos=%s,%
 CHECK_RE = re.compile(r"^CHECK PASS frames=(\d+)/(\d+) tracked=(\d+) \((\d+)%\) moved=([0-9.]+) m", re.M)
 SYSTEM_RE = re.compile(r"^SYSTEM .*?name=(.*)$", re.M)
 SDK_REF_RE = re.compile(r"^%s:[0-9a-f]{12}$" % re.escape(C.SDK_REPO))
+# M5.8：构建后端是 Builder VM 时（PSL_BUILD_BACKEND=builder），psl sdk build 的 stdout 是虚拟机里 SDK 根的标识
+SDK_ROOT_RE = re.compile(r"^builder-vm:sdkroot/[0-9A-Za-z._-]+$")
 RUN_FRAMES = 150
 # psl pkg build 写到 stderr 的日志行（pkg.build_one）：s_pkgs 按它们计数，单元测试核对 pkg.py 里还有这些字样
 PKG_LOG_BUILT = "已加入 psl-local："               # 每个这次构建并发布的包一行
@@ -189,10 +191,12 @@ def unit_states(status_out: str) -> Dict[str, str]:
 
 
 def parse_sdk_ref(stdout: str) -> str:
-    """psl sdk build 的 stdout 必须正好是一行镜像名 psl-sdk:<锁哈希前 12 位>（日志都在 stderr）。返回镜像名。"""
+    """psl sdk build 的 stdout 必须正好是一行：Docker 构建后端是镜像名 psl-sdk:<锁哈希前 12 位>，Builder VM 构建后端是
+    builder-vm:sdkroot/<标识>（日志都在 stderr）。返回这一行。"""
     lines = stdout.splitlines()
-    need(len(lines) == 1 and SDK_REF_RE.match(lines[0]) is not None,
-         "psl sdk build 的 stdout 应只有一行镜像名 %s:<12 位十六进制>，实际是 %r" % (C.SDK_REPO, stdout[-300:]))
+    need(len(lines) == 1 and (SDK_REF_RE.match(lines[0]) is not None or SDK_ROOT_RE.match(lines[0]) is not None),
+         "psl sdk build 的 stdout 应只有一行：镜像名 %s:<12 位十六进制> 或 builder-vm:sdkroot/<标识>，实际是 %r"
+         % (C.SDK_REPO, stdout[-300:]))
     return lines[0]
 
 
@@ -239,7 +243,8 @@ class Ctx:
         self.emu_started = False            # 这次运行启动过（或试过启动）自测实例
         self.emu_removed = False            # stop 步骤已经关机并删除了它
         # e2e 步骤走到了哪个检查点（证据记录用）：reached = 依次通过了的，current = 正在做的
-        self.e2e: Dict = {"ran": False, "reached": [], "current": None, "detail": {}, "guest_packages": None}
+        self.e2e: Dict = {"ran": False, "reached": [], "current": None, "detail": {}, "guest_packages": None,
+                          "model": None}
         try:                                # 运行前登记里的默认目标：自测结束后保持原样
             from psl import target as T
             self.orig_default = T.registry_default()
@@ -324,7 +329,7 @@ def s_sdk(c: Ctx) -> str:
                    "printf 'int main(void){return 0;}\\n' > /tmp/a.c && cc -g -o /tmp/a /tmp/a.c "
                    "&& readelf -h /tmp/a | grep -E 'Class|Machine'")
     need("AArch64" in out and "ELF64" in out, "SDK 里编出的不是 aarch64 ELF64：" + _tail(out))
-    return "%s（stdout 只有镜像名）与锁一致；cc → ELF64 AArch64" % image
+    return "%s（stdout 只有这一行）与锁一致；cc → ELF64 AArch64" % image
 
 
 def s_cross(c: Ctx) -> str:
@@ -614,7 +619,7 @@ def restore_user_default(c: Ctx) -> None:
 def s_emu_start(c: Ctx) -> str:
     others = _others_running()
     if others:
-        msg = "另有模拟器实例在运行（%s）：自测再起一个 2 GiB 的 TCG 模拟器，内存和 CPU 都会翻倍" % ", ".join(others)
+        msg = "另有模拟器实例在运行（%s）：自测再起一个 2 GiB 的模拟器，内存和 CPU 都会翻倍" % ", ".join(others)
         C.warn(msg)
         c.notes.append(msg)
     c.emu_started = True                     # 先记下：start 中途失败也要清理
@@ -641,9 +646,33 @@ def s_emu_start(c: Ctx) -> str:
              % (SELFTEST_TARGET, got, marker))
     if failed:
         c.notes.append("模拟器里失败的非 PSL 单元：%s" % " ".join(failed))
-    return "%s（SSH 端口 %d）可用，systemd %s，后端 %s%s" % (
-        SELFTEST_TARGET, EMU_SSH_PORT, state, be.get("name", "?"),
+    return "%s（SSH 端口 %d）可用，systemd %s，后端 %s，%s%s" % (
+        SELFTEST_TARGET, EMU_SSH_PORT, state, be.get("name", "?"), runner_summary(EMU_INSTANCE),
         ("（失败的非 PSL 单元 %d 个）" % len(failed)) if failed else "")
+
+
+def runner_summary(instance: str) -> str:
+    """实例的运行方式（psl emu 的 runner）一句话：原生 QEMU（HVF/TCG）或 Docker 容器（TCG）。"""
+    try:
+        from psl import emu
+        mi = emu.model_identity(instance)
+    except Exception:                        # 只是说明
+        return "运行方式未知"
+    if mi.get("runner") == "native":
+        return "原生 QEMU（%s，-M %s）" % ((mi.get("accel") or "?").upper(), mi.get("machine") or "virt")
+    return "Docker 容器（TCG）"
+
+
+def model_problem(be: Dict) -> Optional[str]:
+    """带设备模型的后端这次能不能起：按新启动的运行方式查——native 要阶段 B 的 macOS 版 QEMU（最新），docker 要镜像。
+    没问题返回 None。"""
+    from psl import emu
+    if not be.get("qemu_image"):
+        return None
+    if emu.default_runner() == "native":
+        return emu.check_model_qemu(emu.native_qemu_binary(be))
+    img = emu.backend_image(be)
+    return None if C.image_exists(img) else "没有 QEMU 镜像 %s（由提供这个后端的一方构建）" % img
 
 
 def s_devkit(c: Ctx) -> str:
@@ -930,8 +959,10 @@ def e2e_stages() -> List[Dict]:
     ]
 
 
-def e2e_prereqs(be: Dict, work: Path, image_exists: Callable[[str], bool]) -> Tuple[Optional[Path], List[str]]:
-    """端到端步骤的前提。返回 (测试画面客户端的包文件, 缺的东西)；缺的东西非空时步骤跳过并写明。"""
+def e2e_prereqs(be: Dict, work: Path, image_exists: Callable[[str], bool],
+                model_check: Optional[Callable[[Dict], Optional[str]]] = None) -> Tuple[Optional[Path], List[str]]:
+    """端到端步骤的前提。返回 (测试画面客户端的包文件, 缺的东西)；缺的东西非空时步骤跳过并写明。
+    model_check 给了时用它查设备模型（按运行方式：原生 QEMU 或镜像），不再用 image_exists。"""
     missing: List[str] = []
     disp = (be.get("selftest") or {}).get("display")
     if not be.get("available"):
@@ -943,7 +974,11 @@ def e2e_prereqs(be: Dict, work: Path, image_exists: Callable[[str], bool]) -> Tu
         if v and not (Path(v) if os.path.isabs(v) else work / v).exists():
             missing.append("%s 不存在：%s" % (key, v))
     img = be.get("qemu_image")
-    if img and not image_exists(img):
+    if model_check is not None:
+        problem = model_check(be)
+        if problem:
+            missing.append(problem)
+    elif img and not image_exists(img):
         missing.append("没有 QEMU 镜像 %s（由提供这个后端的一方构建）" % img)
     pkg_file: Optional[Path] = None
     ref = (disp or {}).get("test_package")
@@ -979,7 +1014,7 @@ def s_e2e(c: Ctx) -> str:
     if E2E_BACKEND not in emu.list_backends():
         raise Skip("这份检出里没有后端 %s（local）" % E2E_BACKEND)
     be = emu.load_backend(E2E_BACKEND)
-    pkg_file, missing = e2e_prereqs(be, C.WORK, C.image_exists)
+    pkg_file, missing = e2e_prereqs(be, C.WORK, C.image_exists, model_problem)
     if missing:
         raise Skip("后端 %s 的前提不全：%s" % (E2E_BACKEND, "；".join(missing)))
     if emu.is_running(EMU_INSTANCE):
@@ -994,6 +1029,8 @@ def s_e2e(c: Ctx) -> str:
         c.psl("emu", "start", "--fresh", "--name", E2E_INSTANCE, "--backend", E2E_BACKEND,
               "--ssh-port", str(EMU_SSH_PORT), timeout=1800)
         restore_user_default(c)
+        c.e2e["model"] = emu.model_identity(E2E_INSTANCE)       # reset 之前记下：实际跑的是哪个 QEMU
+        parts.append(runner_summary(E2E_INSTANCE))
         c.psl("devkit", "install", *t, timeout=3600)
         _, out = c.psl("devkit", "status", *t)
         st = unit_states(out)
@@ -1142,6 +1179,14 @@ def selftest_argv(args) -> List[str]:
     return argv
 
 
+def _default_runner() -> str:
+    try:
+        from psl import emu
+        return emu.default_runner()
+    except Exception:
+        return "?"
+
+
 def build_evidence(c: Ctx, results: List[Tuple[str, str, str, float, str]], argv: List[str],
                    backend: Optional[Dict], docker: bool = True) -> Dict:
     """这次自测的证据记录（psl evidence；格式见 psl/evidence.py）。检查点 = e2e 步骤走过的几处 + 模型一侧
@@ -1166,6 +1211,13 @@ def build_evidence(c: Ctx, results: List[Tuple[str, str, str, float, str]], argv
     versions = E.collect_versions(backend, docker=docker)
     versions["base_kernel"] = E.collect_versions({"name": "stageA"}, docker=False)["kernel"]   # 前 20 步用的内核
     versions["guest_packages"] = c.e2e["guest_packages"]
+    mi = c.e2e.get("model")
+    if mi and isinstance(versions.get("model"), dict):     # e2e 实际用的 QEMU（原生时是二进制和它的 sha256，不是镜像）
+        versions["model"]["runner"] = mi.get("runner")
+        if mi.get("runner") == "native":
+            versions["model"].update({"qemu_binary": mi.get("qemu_binary"), "qemu_binary_sha256": mi.get("qemu_binary_sha256"),
+                                      "qemu_version": mi.get("qemu_version"), "accel": mi.get("accel"),
+                                      "machine": mi.get("machine"), "qemu_image_id": None})
     steps = [{"name": n, "title": t, "status": st, "seconds": round(dt, 1), "detail": d}
              for n, t, st, dt, d in results]
     return E.make_record(
@@ -1182,7 +1234,7 @@ def write_evidence(c: Ctx, results, args) -> Optional[str]:
         from psl import emu
         from psl import evidence as E
         be = emu.load_backend(E2E_BACKEND) if E2E_BACKEND in emu.list_backends() else None
-        rec = build_evidence(c, results, selftest_argv(args), be)
+        rec = build_evidence(c, results, selftest_argv(args), be, docker=C.have("docker"))
         path = E.save(rec)
         c.write("\n证据记录：%s\n%s" % (C.rel(path), E.render(rec)))
         return rec["run_id"]
@@ -1205,6 +1257,9 @@ def cmd_selftest(args) -> int:
     c.write("psl selftest  %s  quick=%s keep=%s  Python %s  %s %s  实例 %s（%s，SSH 端口 %d）\n" % (
         time.strftime("%Y-%m-%d %H:%M:%S"), args.quick, args.keep, platform.python_version(),
         platform.system(), platform.machine(), EMU_INSTANCE, SELFTEST_TARGET, EMU_SSH_PORT))
+    c.write("设备虚拟机的运行方式 %s（PSL_EMU_RUNNER=%s，PSL_EMU_ACCEL=%s）；构建后端 PSL_BUILD_BACKEND=%s\n" % (
+        _default_runner(), os.environ.get("PSL_EMU_RUNNER") or "-", os.environ.get("PSL_EMU_ACCEL") or "-",
+        os.environ.get("PSL_BUILD_BACKEND") or "-（命令自己的默认）"))
     t_all = time.time()
     try:
         for name, title, fn in STEPS:

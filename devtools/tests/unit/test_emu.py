@@ -744,3 +744,204 @@ class LockTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NativeRunnerTest(unittest.TestCase):
+    """原生运行方式（runner=native）：参数拼装、路径换算、加速方式、状态判断、套接字管道。不启动 QEMU。"""
+    CFG = dict(ArgvTest.CFG, qemu_binary="/opt/homebrew/bin/qemu-system-aarch64", run_dir="/tmp/psl-emu-501/emu-dev",
+               machine="virt", accel="hvf", cpu="host",
+               qemu_args=["-device", "vivian-ep,transcript={state}/vivian.transcript,frame-dir={state}/frames",
+                          "-qmp", "unix:/run/psl-emu/qmp.sock,server=on,wait=off",
+                          "-device", "x,sim-replay=/share/replay.bin,cam=dir:/emu/mr-camera,b=/base/x,n={name}"])
+    MODEL = {"name": "vivian-qemu", "qemu_image": "psl-emu-vivian-qemu:1", "qemu_machine": None, "qemu_accel": None}
+    PLAIN = {"name": "none", "qemu_image": None, "qemu_machine": None, "qemu_accel": None}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / "emu"
+        self.root.mkdir()
+        self.stack = contextlib.ExitStack()
+        self.stack.enter_context(mock.patch.object(emu, "STATE_ROOT", self.root))
+        self.stack.enter_context(quiet())
+        env = {k: v for k, v in os.environ.items() if k not in (emu.RUNNER_ENV, emu.ACCEL_ENV, "PSL_EMU_RUN_DIR")}
+        self.stack.enter_context(mock.patch.dict(os.environ, env, clear=True))
+
+    def tearDown(self):
+        self.stack.close()
+        self.tmp.cleanup()
+
+    def opt(self, argv, flag):
+        return [argv[i + 1] for i, a in enumerate(argv) if a == flag]
+
+    def test_native_argv_uses_host_paths(self):
+        a = emu.native_qemu_argv(self.CFG)
+        self.assertEqual(a[0], "/opt/homebrew/bin/qemu-system-aarch64")
+        self.assertEqual(self.opt(a, "-name"), ["psl-emu-emu-dev"])
+        self.assertEqual(self.opt(a, "-accel"), ["hvf"])
+        self.assertEqual(self.opt(a, "-cpu"), ["host"])
+        self.assertEqual(self.opt(a, "-kernel"), ["/h/out/emu/emu-dev/kernel"])
+        self.assertEqual(self.opt(a, "-initrd"), ["/h/out/emu/emu-dev/initrd.img"])
+        self.assertIn("file=/h/out/emu/emu-dev/root.qcow2,", self.opt(a, "-drive")[0])
+        self.assertIn("hostfwd=tcp:127.0.0.1:2250-:22", self.opt(a, "-netdev")[0], "只转发到宿主的回环口")
+        self.assertIn("path=/h/out/emu/emu-dev/share,", self.opt(a, "-virtfs")[0])
+        self.assertIn("security_model=none", self.opt(a, "-virtfs")[0])
+        self.assertIn("path=/tmp/psl-emu-501/emu-dev/serial.sock", self.opt(a, "-chardev")[0])
+        self.assertIn("logfile=/h/out/emu/emu-dev/serial.log", self.opt(a, "-chardev")[0])
+        self.assertEqual(self.opt(a, "-monitor"), ["unix:/tmp/psl-emu-501/emu-dev/monitor.sock,server=on,wait=off"])
+        self.assertEqual(self.opt(a, "-qmp"), ["unix:/tmp/psl-emu-501/emu-dev/qmp.sock,server=on,wait=off"])
+        devs = self.opt(a, "-device")
+        self.assertIn("vivian-ep,transcript=/h/out/emu/emu-dev/vivian.transcript,frame-dir=/h/out/emu/emu-dev/frames", devs)
+        self.assertIn("x,sim-replay=/h/out/emu/emu-dev/share/replay.bin,cam=dir:/h/out/emu/emu-dev/mr-camera,"
+                      "b=/h/out/emu/_base/x,n=emu-dev", devs)
+        self.assertFalse([x for x in a if "/run/psl-emu" in x or x.startswith("/emu/")], "不留容器内路径")
+        # 和容器里的参数一一对应：除了路径，选项的集合相同
+        flags = lambda argv: [x for x in argv if x.startswith("-") and not x.startswith("-name")]   # noqa: E731
+        self.assertEqual(flags(a), flags(emu.qemu_argv(dict(self.CFG))))
+        with self.assertRaises(C.PslError):
+            emu.native_qemu_argv(dict(self.CFG, share="/h/a,b"))
+
+    def test_translate_only_whole_prefixes(self):
+        m = {emu.CT_RUN: "/R", emu.CT_STATE: "/S", emu.CT_SHARE: "/H", emu.CT_BASE: "/B"}
+        t = lambda a: emu.translate_arg(a, m, "n1", "/S")      # noqa: E731
+        self.assertEqual(t("/emu/x"), "/S/x")
+        self.assertEqual(t("unix:/run/psl-emu/q.sock,server=on"), "unix:/R/q.sock,server=on")
+        self.assertEqual(t("a=/share,b=/base/f"), "a=/H,b=/B/f")
+        self.assertEqual(t("a=/emulator/x,b=/sharedir,c=x/emu/y"), "a=/emulator/x,b=/sharedir,c=x/emu/y")
+        self.assertEqual(t("p={state}/t,n={name}"), "p=/S/t,n=n1")
+        # 宿主路径里本来就有 /emu 这一段：不能再换一次
+        self.assertEqual(emu.translate_arg("t={state}/v", m, "n", "/h/out/emu/n"), "t=/h/out/emu/n/v")
+        self.assertEqual(emu.translate_arg("t=/emu/v", {}, "n", "/S"), "t=/emu/v", "docker：不换路径")
+
+    def test_accel_and_machine(self):
+        self.assertEqual(emu.resolve_accel("native", self.PLAIN, None), "hvf")
+        self.assertEqual(emu.resolve_accel("native", self.PLAIN, "tcg"), "tcg")
+        self.assertEqual(emu.resolve_accel("docker", self.PLAIN, None), "tcg")
+        with self.assertRaises(C.PslError):
+            emu.resolve_accel("docker", self.PLAIN, "hvf")
+        with self.assertRaises(C.PslError):
+            emu.resolve_accel("native", self.PLAIN, "kvm")
+        det = dict(self.PLAIN, qemu_accel="tcg,thread=single")
+        self.assertEqual(emu.resolve_accel("native", det, "hvf"), "tcg", "确定性配方固定 TCG")
+        with mock.patch.dict(os.environ, {emu.ACCEL_ENV: "tcg"}):
+            self.assertEqual(emu.resolve_accel("native", self.PLAIN, None), "tcg")
+        self.assertEqual(emu.qemu_cpu_config("native", self.PLAIN, "hvf"), {"machine": "virt", "accel": "hvf", "cpu": "host"})
+        self.assertEqual(emu.qemu_cpu_config("native", self.MODEL, "hvf")["machine"],
+                         "virt,kernel-irqchip=off,gic-version=3,msi=its", "Vivian 要 32 个 MSI 向量：HVF 下用 GICv3 + ITS")
+        self.assertEqual(emu.qemu_cpu_config("native", self.MODEL, "tcg"),
+                         {"machine": "virt", "accel": "tcg,thread=multi", "cpu": emu.QEMU_CPU})
+        self.assertEqual(emu.qemu_cpu_config("docker", det, "tcg"),
+                         {"machine": "virt", "accel": "tcg,thread=single", "cpu": emu.QEMU_CPU})
+        self.assertEqual(emu.qemu_cpu_config("native", dict(self.MODEL, qemu_machine="virt,gic-version=2,x=1"), "hvf")["machine"],
+                         "virt,x=1,kernel-irqchip=off,gic-version=3,msi=its")
+        self.assertEqual(emu.qemu_cpu_config("native", dict(self.MODEL, native_qemu_machine="virt,y=2"), "hvf")["machine"],
+                         "virt,y=2")
+
+    def test_binaries(self):
+        with mock.patch.object(C, "WORK", Path("/w")):
+            self.assertEqual(emu.native_qemu_binary(self.MODEL), Path("/w") / emu.NATIVE_MODEL_QEMU)
+            self.assertEqual(emu.native_qemu_binary(dict(self.MODEL, native_qemu_binary="x/q")), Path("/w/x/q").resolve())
+        with mock.patch.dict(os.environ, {emu.NATIVE_QEMU_ENV: "/opt/q/qemu"}):
+            self.assertEqual(emu.native_qemu_binary(self.PLAIN), Path("/opt/q/qemu"))
+
+    def test_runner_defaults_and_records(self):
+        self.assertEqual(emu.default_runner(), "native" if sys.platform == "darwin" else "docker")
+        with mock.patch.dict(os.environ, {emu.RUNNER_ENV: "docker"}):
+            self.assertEqual(emu.default_runner(), "docker")
+        with mock.patch.dict(os.environ, {emu.RUNNER_ENV: "podman"}):
+            with self.assertRaises(C.PslError):
+                emu.default_runner()
+        self.assertEqual(emu.instance_runner("x", {"backend": "none"}), "docker", "这一版之前建的实例都是 docker")
+        self.assertEqual(emu.instance_runner("x", {"runner": "native"}), "native")
+        with mock.patch.dict(os.environ, {emu.RUNNER_ENV: "docker"}):
+            self.assertEqual(emu.instance_runner("x", {}), "docker")
+
+    def test_state_paths_follow_the_record(self):
+        d = self.root / "n1"
+        d.mkdir()
+        st = {"runner": "native", "run_dir": "/tmp/r/n1", "share": "/s/h",
+              "overlay": {"backing_host": "/b/_base/rootfs-x.ext4"}}
+        (d / "emu.json").write_text(json.dumps(st))
+        self.assertEqual(emu.native_run_dir("n1"), Path("/tmp/r/n1"))
+        self.assertEqual(emu.qemu_path("n1", "/run/psl-emu/qmp.sock"), "/tmp/r/n1/qmp.sock")
+        self.assertEqual(emu.qemu_path("n1", "/emu/mr-replay.ppm"), str(d / "mr-replay.ppm"))
+        argv = emu.qmp_argv("n1", "/run/psl-emu/qmp.sock")
+        self.assertEqual(argv[:3], [sys.executable, "-I", "-c"])
+        self.assertEqual(argv[-1], "/tmp/r/n1/qmp.sock")
+        self.assertEqual(emu.model_identity("n1")["runner"], "native")
+        (d / "emu.json").write_text(json.dumps({"backend": "none", "image": "i", "image_id": "sha256:1"}))
+        self.assertEqual(emu.qemu_path("n1", "/emu/x"), "/emu/x")
+        self.assertEqual(emu.qmp_argv("n1", "/run/psl-emu/qmp.sock")[:3], ["docker", "exec", "-i"])
+        self.assertEqual(emu.model_identity("n1"), {"runner": "docker", "image": "i", "image_id": "sha256:1",
+                                                    "qemu_version": None})
+
+    def test_runtime_state_checks_the_process(self):
+        d = self.root / "n2"
+        d.mkdir()
+        rd = Path(self.tmp.name) / "run" / "n2"
+        rd.mkdir(parents=True)
+        (d / "emu.json").write_text(json.dumps({"runner": "native", "run_dir": str(rd)}))
+        self.assertIsNone(emu.runtime_state("n2"))
+        (rd / "wrapper.pid").write_text("%d\n" % os.getpid())      # 进程在，但不是这个实例的包装脚本
+        (rd / "qemu.child").write_text("%d\n" % os.getpid())
+        self.assertEqual(emu.runtime_state("n2"), "exited", "核对命令行：进程号被别的进程用了不算运行")
+        fake = "/bin/bash %s/run-qemu.sh /d /r qemu -name psl-emu-n2 -M virt" % emu.NATIVE_SCRIPTS_DIR
+        with mock.patch.object(emu, "_proc_command", lambda pid: fake):
+            self.assertEqual(emu.runtime_state("n2"), "running")
+            self.assertEqual(emu._native_pids("n2")[0], os.getpid())
+        with mock.patch.object(emu, "_proc_command", lambda pid: fake.replace("psl-emu-n2", "psl-emu-n22")):
+            self.assertEqual(emu.runtime_state("n2"), "exited", "实例名要整段相同")
+
+    def test_run_dir_limits(self):
+        short = Path(self.tmp.name) / "r"
+        emu.prepare_run_dir("n3", short / "n3", ["-qmp", "unix:%s/qmp.sock,server=on" % (short / "n3")])
+        self.assertEqual(os.stat(str(short)).st_mode & 0o777, 0o700)
+        long_ = Path(self.tmp.name) / ("x" * 90)
+        with self.assertRaises(C.PslError):
+            emu.prepare_run_dir("n3", long_ / "n3", [])
+        self.assertEqual(emu._merge_machine("virt,a=1,b=2", (("b", "3"), ("c", "4"))), "virt,a=1,b=3,c=4")
+
+    def test_socket_relays(self):
+        import socket
+        import threading
+        path = str(Path(tempfile.mkdtemp(prefix="s", dir="/tmp")) / "q.sock")
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(path)
+        srv.listen(2)
+
+        def serve():
+            for _ in range(2):
+                c, _ = srv.accept()
+                with c:
+                    c.sendall(b'{"QMP": {}}\n')
+                    buf = b""
+                    while not buf.endswith(b"\n"):
+                        chunk = c.recv(100)
+                        if not chunk:
+                            break
+                        buf += chunk
+                    c.sendall(b"echo:" + buf)
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        try:
+            self.assertEqual(emu._unix_exchange(path, b"info status\n", linger=0.3, timeout=5),
+                             b'{"QMP": {}}\necho:info status\n')
+            cp = subprocess.run([sys.executable, "-I", "-c", emu._RELAY_PY, path], input=b"hello\n",
+                                stdout=subprocess.PIPE, timeout=10)
+            self.assertEqual(cp.stdout, b'{"QMP": {}}\necho:hello\n')
+        finally:
+            srv.close()
+            t.join(5)
+            os.unlink(path)
+            os.rmdir(os.path.dirname(path))
+
+    def test_descriptor_fields(self):
+        with tempfile.TemporaryDirectory() as td:
+            pub = Path(td) / "pub"
+            pub.mkdir()
+            (pub / "a.json").write_text(json.dumps({"native_qemu_machine": "virt,gic-version=3",
+                                                    "native_qemu_binary": "stageb-qemu/out/macos/q"}))
+            (pub / "b.json").write_text(json.dumps({"native_qemu_machine": "pc"}))
+            with mock.patch.object(emu, "BACKEND_DIRS", (pub,)), mock.patch.object(emu, "LOCAL_BACKENDS_DIR", Path(td) / "l"):
+                self.assertEqual(emu.load_backend("a")["native_qemu_machine"], "virt,gic-version=3")
+                with self.assertRaises(C.PslError):
+                    emu.load_backend("b")

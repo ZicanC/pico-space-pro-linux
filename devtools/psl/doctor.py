@@ -1,8 +1,14 @@
-"""psl doctor：宿主环境检查。只读，不构建、不启动任何东西（docker 只做查询：version、info、network/image inspect）。
+"""psl doctor：宿主环境检查。只读，不构建、不启动任何东西（docker 只做查询：version、info、network/image inspect；
+Builder VM 只看 psl builder status --json）。
 
 结果分三级：PASS / WARN（能用但有缺项，会给出补救命令）/ FAIL（缺了就跑不起来）。有 FAIL 时退出码 1。
 这里发的 docker 查询都有超时（DOCKER_TIMEOUT）：守护进程还在启动或卡住了时记 FAIL，跳过后面要用 docker 的检查，
 照样给出完整报告。
+
+Docker 是不是必需的，看这台宿主上新启动的设备虚拟机怎么跑（psl emu 的运行方式，PSL_EMU_RUNNER）和构建后端
+（PSL_BUILD_BACKEND）：两者都不是 docker 时（M5.8 起 macOS 上的默认），Docker 是可选项——没装或者没开都只记
+PASS/WARN，不算 FAIL；这时检查原生的一套：HVF、Homebrew 的 qemu、macOS 版 Vivian QEMU、Builder VM、e2fsprogs、
+gnupg、zstd、lz4。
 """
 from __future__ import annotations
 
@@ -87,6 +93,7 @@ def local_work_refs() -> Dict[str, List[str]]:
 class Report:
     def __init__(self):
         self.items: List[Tuple[str, str, str]] = []
+        self.soft = False          # True 时 fail() 记成 WARN（检查的是可选项，例如原生运行方式下的 Docker）
 
     def add(self, status: str, name: str, detail: str = "") -> None:
         self.items.append((status, name, detail))
@@ -98,7 +105,7 @@ class Report:
         self.add("WARN", name, detail)
 
     def fail(self, name, detail=""):
-        self.add("FAIL", name, detail)
+        self.add("WARN" if self.soft else "FAIL", name, detail)
 
     @property
     def failed(self) -> bool:
@@ -124,14 +131,43 @@ def _gib(n: float) -> str:
     return "%.2f GiB" % (n / (1 << 30))
 
 
+def emu_runner() -> str:
+    """新启动的设备虚拟机的运行方式（psl emu 的 default_runner；emu 模块坏了时按平台猜）。"""
+    try:
+        from psl import emu
+        return emu.default_runner()
+    except Exception:
+        return "native" if sys.platform == "darwin" else "docker"
+
+
+def build_backend() -> str:
+    """构建后端（PSL_BUILD_BACKEND；psl sdk 的 backend()，没有这个函数的旧版本当作 docker）。"""
+    try:
+        from psl import sdk
+        if hasattr(sdk, "backend"):
+            return sdk.backend(None)
+    except Exception:
+        pass
+    return (os.environ.get("PSL_BUILD_BACKEND") or "docker").strip() or "docker"
+
+
+def docker_required() -> bool:
+    return emu_runner() == "docker" or build_backend() == "docker"
+
+
 def check_host(r: Report) -> None:
     v = sys.version_info
     (r.ok if v >= (3, 9) else r.fail)("Python", "%d.%d.%d（%s）" % (v.major, v.minor, v.micro, sys.executable))
     r.ok("宿主系统", "%s %s %s" % (platform.system(), platform.release(), platform.machine()))
-    for cmd in ("docker", "ssh", "ssh-keygen"):
+    r.ok("运行方式", "设备虚拟机 %s（PSL_EMU_RUNNER），构建 %s（PSL_BUILD_BACKEND）；Docker %s"
+         % (emu_runner(), build_backend(), "必需" if docker_required() else "可选"))
+    for cmd in ("ssh", "ssh-keygen"):
         (r.ok if C.have(cmd) else r.fail)("命令 " + cmd, "" if C.have(cmd) else "没有找到，请安装")
-    if C.have("qemu-system-aarch64"):
-        r.ok("宿主 qemu（可选）", "已安装；psl emu 目前仍在容器里用 TCG 运行")
+    if docker_required():
+        (r.ok if C.have("docker") else r.fail)("命令 docker", "" if C.have("docker") else "没有找到，请安装")
+    else:
+        r.ok("命令 docker（可选）", "已安装" if C.have("docker") else
+             "没有（原生运行方式不用；PSL_EMU_RUNNER=docker 或 PSL_BUILD_BACKEND=docker 时才要）")
     free = C.disk_free_gib(C.DEVTOOLS)
     if free < 5:
         r.fail("磁盘余量", "%.1f GiB（至少需要 5 GiB；SDK 镜像约 2 GiB，模拟器覆盖层约 1 GiB）" % free)
@@ -141,10 +177,123 @@ def check_host(r: Report) -> None:
         r.ok("磁盘余量", "%.1f GiB" % free)
 
 
+def _sysctl(name: str) -> Optional[str]:
+    try:
+        cp = subprocess.run(["sysctl", "-n", name], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return cp.stdout.strip() if cp.returncode == 0 else None
+
+
+def _first_line(argv: List[str], timeout: float = 30) -> Tuple[Optional[int], str]:
+    try:
+        cp = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, str(e)
+    lines = [x for x in (cp.stdout or "").splitlines() if x.strip()]
+    return cp.returncode, lines[0].strip() if lines else ""
+
+
+def builder_status() -> Tuple[Optional[dict], str]:
+    """psl builder status --json（子进程：只读，不启动虚拟机）。返回 (状态, 出错说明)。"""
+    try:
+        cp = subprocess.run([sys.executable, str(C.DEVTOOLS / "bin" / "psl"), "builder", "status", "--json"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=90)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, str(e)
+    if cp.returncode != 0:
+        return None, ((cp.stderr or "").strip().splitlines() or ["退出码 %d" % cp.returncode])[-1]
+    try:
+        return json.loads(cp.stdout), ""
+    except ValueError:
+        return None, "输出不是 JSON：%s" % (cp.stdout or "")[:200]
+
+
+def check_native(r: Report) -> None:
+    """原生运行方式要的东西：HVF、Homebrew 的 qemu（HVF）、qemu-img、lz4，带设备模型的后端要的 macOS 版 Vivian QEMU，
+    Linux 编译用的 Builder VM 和它要的 e2fsprogs、gnupg、zstd。原生是默认运行方式时缺了记 FAIL/WARN，否则只记 WARN。"""
+    need = emu_runner() == "native"
+    bad = r.fail if need else r.warn
+    if sys.platform == "darwin":
+        hv = _sysctl("kern.hv_support")
+        (r.ok if hv == "1" else bad)("HVF", "kern.hv_support=%s" % hv if hv is not None else "读不到 kern.hv_support")
+    try:
+        from psl import emu
+    except Exception as e:                       # emu 模块坏了也要给出报告
+        bad("原生 QEMU", "读不了 psl.emu：%s" % e)
+        return
+    qemu = emu.native_qemu_binary({})
+    if qemu.is_file():
+        rc, ver = _first_line([str(qemu), "--version"])
+        accels = ""
+        try:
+            cp = subprocess.run([str(qemu), "-accel", "help"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                text=True, timeout=30)
+            accels = " ".join(x.strip() for x in (cp.stdout or "").splitlines()[1:] if x.strip())
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if sys.platform == "darwin" and "hvf" not in accels.split():
+            bad("原生 QEMU（普通后端）", "%s：%s，没有 HVF（加速器 %s）" % (qemu, ver, accels or "?"))
+        else:
+            r.ok("原生 QEMU（普通后端）", "%s：%s（加速器 %s）" % (qemu, ver, accels or "?"))
+    else:
+        bad("原生 QEMU（普通后端）", "没有 %s（brew install qemu）" % qemu)
+    for cmd, hint in (("qemu-img", "brew install qemu"), ("lz4", "brew install lz4")):
+        (r.ok if C.have(cmd) else bad)("命令 " + cmd, "" if C.have(cmd) else "没有（%s）" % hint)
+    model = next((n for n in ("vivian-qemu",) if n in emu.list_backends()), None)
+    if model:
+        try:
+            be = emu.load_backend(model)
+            binary = emu.native_qemu_binary(be)
+            problem = emu.check_model_qemu(binary)
+        except C.PslError as e:
+            problem, binary = str(e), None
+        if problem:
+            r.warn("macOS 版 Vivian QEMU", problem + "（带设备模型的后端 vivian-qemu* 要它）")
+        else:
+            r.ok("macOS 版 Vivian QEMU", "%s，最新（sha256 %s）" % (C.rel(binary), C.sha256_file(binary)[:12]))
+    run_root = emu.native_run_root()
+    longest = str(run_root / ("x" * 32) / "monitor.sock")
+    if len(os.fsencode(longest)) >= emu.SUN_PATH_MAX:
+        bad("套接字目录", "%s 太长：最长的实例名下套接字路径 %d 字节（上限 %d；PSL_EMU_RUN_DIR 换一个短目录）"
+            % (run_root, len(os.fsencode(longest)), emu.SUN_PATH_MAX - 1))
+    else:
+        r.ok("套接字目录", "%s（PSL_EMU_RUN_DIR 可改）" % run_root)
+    # Builder VM（Linux 编译）：它自己的依赖和状态
+    e2fs = Path(os.environ.get("PSL_E2FS_SBIN") or "/opt/homebrew/opt/e2fsprogs/sbin") / "mke2fs"
+    bneed = build_backend() == "builder"
+    bbad = r.fail if bneed else r.warn
+    (r.ok if e2fs.is_file() else bbad)("e2fsprogs", str(e2fs) if e2fs.is_file() else
+                                       "没有 %s（brew install e2fsprogs；Builder VM 造盘用）" % e2fs)
+    for cmd, hint in (("gpgv", "brew install gnupg"), ("zstd", "brew install zstd")):
+        (r.ok if C.have(cmd) else bbad)("命令 " + cmd, "" if C.have(cmd) else "没有（%s；Builder VM 用）" % hint)
+    st, err = builder_status()
+    if st is None:
+        r.warn("Builder VM", "psl builder status 失败：%s" % err)
+    elif not st.get("initialized"):
+        (r.fail if bneed else r.warn)("Builder VM", "没有初始化（psl builder init）：%s" % st.get("dir"))
+    else:
+        detail = "%s，初始化于 %s，%s 个包，%s" % (st.get("dir"), st.get("initialized"), st.get("packages"),
+                                            "运行中（SSH %s）" % st.get("ssh_port") if st.get("running") else "没有运行")
+        if st.get("lock_current") is False:
+            r.warn("Builder VM", detail + "；packages.lock 改过了（psl builder rebuild）")
+        else:
+            r.ok("Builder VM", detail)
+
+
 def check_docker(r: Report) -> bool:
-    """docker 能用时返回 True。任何一个查询超时都记 FAIL 并返回 False（后面要用 docker 的检查跳过，不再一个个等超时）。"""
+    """docker 能用时返回 True。任何一个查询超时都记 FAIL 并返回 False（后面要用 docker 的检查跳过，不再一个个等超时）。
+    Docker 可选（原生运行方式 + Builder VM 构建）时，查不通只记 WARN。"""
     if not C.have("docker"):
         return False
+    old, r.soft = r.soft, not docker_required()       # Docker 可选：这一段里的 FAIL 都降成 WARN
+    try:
+        return _check_docker(r)
+    finally:
+        r.soft = old
+
+
+def _check_docker(r: Report) -> bool:
     r.ok("DOCKER_CONFIG", docker_config_note(C.docker_config_dir()))
     cp, err = _docker("version", "--format", "{{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}")
     if cp is None:
@@ -311,7 +460,7 @@ def check_backends(r: Report) -> None:
         if not be.get("available", True):
             tags.append("占位")
         detail.append(n + ("（%s）" % "、".join(tags) if tags else ""))
-    r.ok("模拟器后端", "%s；默认 %s" % (", ".join(detail) or "（无）", default))
+    r.ok("模拟器后端", "%s；默认 %s；新启动的运行方式 %s" % (", ".join(detail) or "（无）", default, emu_runner()))
 
 
 def probe_target(t, timeout: float = 8) -> Tuple[bool, str]:
@@ -360,10 +509,15 @@ def check_usage(r: Report) -> None:
 def run_checks(probe_targets: bool = False) -> Report:
     r = Report()
     check_host(r)
+    check_native(r)
     docker_ok = check_docker(r)
     check_stagea(r, docker_ok)
     if docker_ok:
-        check_images(r)
+        old, r.soft = r.soft, not docker_required()
+        try:
+            check_images(r)
+        finally:
+            r.soft = old
     check_repo(r)
     check_local_sources(r)
     check_backends(r)
@@ -386,7 +540,7 @@ def cmd_doctor(args) -> int:
 
 
 def register(sub) -> None:
-    p = sub.add_parser("doctor", help="检查宿主环境（docker、磁盘、stageA 产物、SDK/模拟器镜像、本地仓库）")
+    p = sub.add_parser("doctor", help="检查宿主环境（原生 QEMU、Builder VM、docker、磁盘、stageA 产物、SDK/模拟器镜像、本地仓库）")
     p.add_argument("--targets", action="store_true", help="同时检查各目标的 SSH 可达性")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_doctor)

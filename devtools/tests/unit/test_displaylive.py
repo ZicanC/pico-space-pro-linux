@@ -1,5 +1,6 @@
 """displaylive：现场取帧适配器里不需要虚拟机的那一半——证据表、transcript、运行时日志的解析，落盘图的独立解码，
 三路观测拼成 capture，以及一次启动里各段的编排（用假的会话）。"""
+import os
 import sys
 import tempfile
 import unittest
@@ -679,7 +680,9 @@ class HookTransportTest(unittest.TestCase):
             s.backend, s.log = "be-dpu", Path(d) / "log"
             s._home = "/nonexistent-home"
             s.emu = mock.Mock()
-            s.emu.container_name.return_value = "psl-emu-displaytest"
+            # 管道由 psl.emu 给（docker exec socat，或原生实例的中继）：这里用 docker 实例的样子
+            s.emu.qmp_argv.side_effect = lambda name, sock: ["docker", "exec", "-i", "psl-emu-" + name, "socat", "-",
+                                                             "UNIX-CONNECT:" + sock]
             calls = []
 
             def fake(argv, msgs, timeout=None):
@@ -767,6 +770,8 @@ class DpuSessionTest(unittest.TestCase):
         s = object.__new__(L.Session)
         s.dir, s.art, s.fc, s.backend, s.be = Path(d), Path(d) / "art", DFC, "be-dpu", {"qemu_image": "x:1"}
         s.emu = mock.Mock(CT_STATE="/emu")
+        s.emu.qemu_path.side_effect = lambda name, path: path          # docker 实例：容器内路径原样
+        s.emu.instance_runner.return_value = "docker"
         s.sent = []
 
         def hook(key, **fmt):
@@ -1075,3 +1080,19 @@ class DpuAdapterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AccelTest(unittest.TestCase):
+    """原生运行方式下 displaytest 默认用 TCG：AP 侧的截屏采样要跟得上出帧。"""
+
+    def test_accel_args(self):
+        e = mock.Mock(ACCEL_ENV="PSL_EMU_ACCEL")
+        env = {k: v for k, v in os.environ.items() if k != "PSL_EMU_ACCEL"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            e.default_runner.return_value = "native"
+            self.assertEqual(L.accel_args(e), ["--accel", "tcg"])
+            e.default_runner.return_value = "docker"
+            self.assertEqual(L.accel_args(e), [])
+        with mock.patch.dict(os.environ, dict(env, PSL_EMU_ACCEL="hvf"), clear=True):
+            e.default_runner.return_value = "native"
+            self.assertEqual(L.accel_args(e), [])

@@ -377,6 +377,14 @@ class Run:
     def prepare_backend(self) -> None:
         """后端自己的前提（缺了抛 Missing）。"""
 
+    def note_emu(self) -> None:
+        """记下虚拟设备这次怎么跑的（psl emu 的运行方式：原生 QEMU 的二进制和加速方式，或 Docker 镜像）。"""
+        from psl import emu
+        try:
+            self.info["emu"] = emu.model_identity(INSTANCE)
+        except C.PslError as e:
+            self.info["emu"] = {"problem": str(e)}
+
     def start(self) -> None:
         raise NotImplementedError
 
@@ -523,6 +531,7 @@ class CoproSimRun(Run):
         self.started = True
         self.psl("emu", "start", "--fresh", "--name", INSTANCE, "--backend", self.EMU_BACKEND,
                  "--ssh-port", str(ssh_port()), timeout=1800)
+        self.note_emu()
         self.check_marker()
         self.install()
 

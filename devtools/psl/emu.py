@@ -1,5 +1,16 @@
 """虚拟设备 `psl emu`（DESIGN.md §4）。
 
+QEMU 有两种跑法（“运行方式”，runner；和协处理器“后端”是两回事），见 devtools/docs/native-emu.md：
+  native（macOS 上的默认）  宿主直接运行原生 QEMU：普通后端用 Homebrew 的 qemu-system-aarch64，带设备模型的后端
+                           （描述里写了 qemu_image 的，例如 vivian-qemu*）用阶段 B 的 macOS 版 QEMU
+                           （WORK/stageb-qemu/out/macos/qemu-system-aarch64）。CPU 默认 HVF（-accel hvf -cpu host），
+                           --accel tcg 或描述里固定了 qemu_accel（确定性配方）时用 TCG。HVF 下带设备模型的后端用
+                           -M virt,kernel-irqchip=off,gic-version=3,msi=its（Vivian 驱动要一块 32 个 MSI 向量，
+                           HVF 的内核 GIC 只有 GICv2m，见 stages/stageB/docs/m56-macos-qemu.md）。串口、监视器、QMP 套接字
+                           在宿主的短目录 /tmp/psl-emu-<uid>/<名字>/（UNIX 套接字路径上限 104 字节），直接连。
+  docker（PSL_EMU_RUNNER=docker 或 --runner docker）  原来的做法，下面这张图。
+运行方式按实例记在 emu.json 里：stop/status/console/screenshot 跟着实例走，不看环境变量。
+
   宿主 127.0.0.1:<端口> ──docker -p──> 容器 psl-emu-<名字>（镜像 common.EMU_IMAGE：Debian + qemu-system-aarch64，TCG；
                                        按 Docker 的本机平台构建和运行，不加 --platform，x86_64 宿主上也不会套一层 qemu-user）
     QEMU virt，-cpu max（PAuth 用 impdef 算法），默认 4 核 / 2 GiB：
@@ -28,15 +39,22 @@ out/emu/ 的布局（实例名必须以小写字母或数字开头，所以不�
 后端描述文件（§4.2）：先找 local/emu/backends/<名字>.json（依赖逆向代码的后端，只在本地），再找 emu/backends/。
 字段见 emu/backends/README.md。默认后端：有 copro-sim 的描述文件时是 copro-sim，否则 none。
 
-环境变量：PSL_EMU_CPU（QEMU -cpu，默认 max,pauth-impdef=on）、PSL_EMU_GETTY_UNIT（auto|1|0，旧镜像的串口 getty
-补丁，见 LEGACY_GETTY_*）、PSL_EMU_9P_MODEL（9p 的 security_model）、PSL_EMU_LOCK_TIMEOUT（等实例锁的秒数）。
+环境变量：PSL_EMU_CPU（TCG 下 QEMU 的 -cpu，默认 max,pauth-impdef=on）、PSL_EMU_GETTY_UNIT（auto|1|0，旧镜像的串口 getty
+补丁，见 LEGACY_GETTY_*）、PSL_EMU_9P_MODEL（9p 的 security_model）、PSL_EMU_LOCK_TIMEOUT（等实例锁的秒数）、
+PSL_EMU_RUNNER（native|docker，新启动的默认运行方式）、PSL_EMU_ACCEL（hvf|tcg，原生运行时的默认加速）、
+PSL_EMU_NATIVE_QEMU（普通后端用的原生 QEMU，默认 PATH 里的 qemu-system-aarch64）、PSL_EMU_RUN_DIR（原生运行时
+套接字的上级目录，默认 /tmp/psl-emu-<uid>）。
 
 给其它模块用的 Python API（签名固定）：
   instance_dir(name) -> Path                实例目录
   serial_log_path(name) -> Path             串口日志
   load_backend(name) -> dict                读后端描述文件（补齐缺省字段）
   current_backend(name="default") -> dict   实例最近一次启动时记录的后端描述（没启动过则 PslError）
-  is_running(name="default") -> bool        容器是否在运行
+  is_running(name="default") -> bool        QEMU（容器或原生进程）是否在运行
+  instance_runner(name) -> str              实例记录的运行方式（native|docker）
+  qmp_argv(name, socket) -> list            一条通到实例 QMP 套接字的管道（描述里写的容器内路径照样能用）
+  qemu_path(name, path) -> str              描述里的容器内路径（/emu/…、/run/psl-emu/…）在这个实例的 QEMU 看来是哪里
+  model_identity(name) -> dict              这个实例实际用的 QEMU：镜像号（docker）或二进制的 sha256（native）
 另有 start()/stop()/status()/reset() 供 selftest 直接调用（与命令行行为相同）。
 """
 from __future__ import annotations
@@ -50,8 +68,10 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -98,6 +118,20 @@ def lock_timeout() -> float:
 CMDLINE_MAX = 2048             # arm64 的 COMMAND_LINE_SIZE
 
 QEMU_BINARY = "qemu-system-aarch64"
+# ---- 运行方式（runner）：QEMU 在哪里跑
+RUNNERS = ("native", "docker")
+RUNNER_ENV = "PSL_EMU_RUNNER"
+ACCEL_ENV = "PSL_EMU_ACCEL"
+ACCELS = ("hvf", "tcg")
+NATIVE_SCRIPTS_DIR = EMU_SRC / "native"
+NATIVE_QEMU_ENV = "PSL_EMU_NATIVE_QEMU"
+NATIVE_MODEL_QEMU = "stageb-qemu/out/macos/qemu-system-aarch64"      # 带设备模型的后端（WORK 下；阶段 B 的 macOS 版）
+NATIVE_MODEL_QEMU_BUILD = "stageb-qemu/qemu/build-qemu-macos.py"     # --check：0 = 最新，3 = 过时
+NATIVE_QEMU_IMG = "qemu-img"
+# HVF 下带设备模型的后端：QEMU 自己的 GICv3 + ITS（Vivian 驱动要一块 32 个 MSI 向量；HVF 的内核 GIC 只配 GICv2m）
+HVF_MODEL_MACHINE_OPTS = (("kernel-irqchip", "off"), ("gic-version", "3"), ("msi", "its"))
+SUN_PATH_MAX = 104             # macOS 的 sockaddr_un.sun_path（含结尾的 0）
+DOCKER_HOST_ALIAS = "host.docker.internal"      # 原生实例：Docker 容器（SDK 容器里的 gdb）经它连宿主上的转发端口
 VENDOR_MODULES = ("virtio_blk", "zram", "zsmalloc")    # 伪 vendor_boot ramdisk 的模块（依赖自动带上）
 VR_BUILDER = 2                 # 生成规则变了就加一，让缓存失效
 VR_EPOCH = 1764547200          # cpio 里所有文件的 mtime（与 stageA initramfs 的固定时间戳相同），保证可复现
@@ -197,8 +231,10 @@ BACKEND_DEFAULTS = {
     "qemu_binary": None,        # None = qemu-system-aarch64
     "qemu_machine": None,       # None = virt；可带选项，例如 virt,gic-version=3（必须是 virt 机型）
     "qemu_accel": None,         # None = tcg,thread=multi；只能是 tcg 的变体（确定性配方用 tcg,thread=single）
-    "qemu_args": [],            # 追加的 QEMU 参数（占位符 {state} {name}）
-    "kernel": None,             # None = stageA 测试内核
+    "qemu_args": [],            # 追加的 QEMU 参数（占位符 {state} {name}；原生运行时容器内路径换成宿主路径）
+    "native_qemu_binary": None,     # 原生运行时的 QEMU（WORK 下的相对路径或绝对路径）；None = 见 native_qemu_binary()
+    "native_qemu_machine": None,    # 原生运行时的 -M（必须是 virt 机型）；None = qemu_machine，HVF 下设备模型后端加 GICv3+ITS
+    "kernel": None,            # None = stageA 测试内核
     "kernel_modules": None,     # 与 kernel 配套的模块树（生成伪 vendor_boot ramdisk 用）
     "vendor_modules": [],       # 伪 vendor_boot ramdisk 追加的模块
     "initrd_extra": [],         # 追加在 PSL initramfs 之后的 cpio
@@ -211,10 +247,13 @@ BACKEND_DEFAULTS = {
 }
 _STR_LISTS = ("qemu_args", "vendor_modules", "initrd_extra", "cmdline_extra", "guest_packages",
               "guest_units", "guest_user_units")
-_OPT_STRS = ("qemu_image", "qemu_binary", "qemu_machine", "qemu_accel", "kernel", "kernel_modules")
+_OPT_STRS = ("qemu_image", "qemu_binary", "qemu_machine", "qemu_accel", "kernel", "kernel_modules",
+             "native_qemu_binary", "native_qemu_machine")
 QEMU_MACHINE = "virt"
 QEMU_ACCEL = "tcg,thread=multi"
+# qemu_accel 只能写 TCG 的变体：描述里固定加速方式，只为确定性（tcg,thread=single）；HVF 由运行方式决定，不写进描述
 _QEMU_OPT_RE = {"qemu_machine": re.compile(r"^virt(,[A-Za-z0-9_-]+=[A-Za-z0-9_.-]+)*$"),
+                "native_qemu_machine": re.compile(r"^virt(,[A-Za-z0-9_-]+=[A-Za-z0-9_.-]+)*$"),
                 "qemu_accel": re.compile(r"^tcg(,[A-Za-z0-9_-]+=[A-Za-z0-9_.-]+)*$")}
 
 
@@ -366,7 +405,7 @@ def load_backend(name: str) -> dict:
             problems.append("%s 必须是字符串或 null" % k)
     for k, rx in _QEMU_OPT_RE.items():
         if isinstance(d[k], str) and not rx.match(d[k]):
-            problems.append("%s 的形式不对：%r（%s[,键=值…]）" % (k, d[k], "virt" if k == "qemu_machine" else "tcg"))
+            problems.append("%s 的形式不对：%r（%s[,键=值…]）" % (k, d[k], "tcg" if k == "qemu_accel" else "virt"))
     if not isinstance(d["monado_env"], dict):
         problems.append("monado_env 必须是对象")
     for k in ("available", "local_only"):
@@ -404,7 +443,7 @@ def current_backend(name: str = DEFAULT_NAME) -> dict:
 
 
 def is_running(name: str = DEFAULT_NAME) -> bool:
-    return C.container_state(container_name(name)) == "running"
+    return runtime_state(name) == "running"
 
 
 # ---------------------------------------------------------------- 小工具
@@ -935,9 +974,11 @@ def vendor_ramdisk_key(kernel_sha: str, names: Sequence[str], entries: Sequence[
     return key, C.sha256_text(json.dumps(key, sort_keys=True))[:16]
 
 
-def ensure_vendor_ramdisk(kernel_sha: str, art: dict, be: dict) -> Tuple[Optional[dict], bytes]:
+def ensure_vendor_ramdisk(kernel_sha: str, art: dict, be: dict, runner: str = "docker") -> Tuple[Optional[dict], bytes]:
     """（持有 shared 锁时调用）生成/复用 out/emu/_cache/vendor-ramdisk-<键>.cpio.lz4（lz4 legacy，同 stageA 的
-    vendor_ramdisk.cpio.lz4），返回（元数据，核对过的压缩字节）。后端换了内核又没给 kernel_modules 时返回 (None, b"")。"""
+    vendor_ramdisk.cpio.lz4），返回（元数据，核对过的压缩字节）。后端换了内核又没给 kernel_modules 时返回 (None, b"")。
+    压缩：docker 运行方式在 EMU_IMAGE 容器里跑 lz4，native 用宿主的 lz4（Homebrew）。键只管 cpio 本身（压缩器不同
+    时缓存照样复用：内核解出来的是同一份 cpio）。"""
     moddir = art.get("kernel_modules")
     if not moddir:
         C.info("后端 %s 换了内核且没有给 kernel_modules：不生成伪 vendor_boot ramdisk" % be["name"])
@@ -960,15 +1001,24 @@ def ensure_vendor_ramdisk(kernel_sha: str, art: dict, be: dict) -> Tuple[Optiona
     work = Path(tempfile.mkdtemp(prefix=".vr-", dir=str(CACHE_DIR)))
     try:
         (work / "vr.cpio").write_bytes(cpio)
-        C.docker("run", "--rm", "-v", "%s:/w" % work, C.EMU_IMAGE,
-                 "lz4", "-l", "-9", "-f", "-q", "/w/vr.cpio", "/w/vr.cpio.lz4", capture=True, timeout=300)
+        if runner == "native":
+            if not C.have("lz4"):
+                C.die("没有 lz4（brew install lz4）：原生运行方式在宿主上压缩伪 vendor_boot ramdisk")
+            C.run(["lz4", "-l", "-9", "-f", "-q", str(work / "vr.cpio"), str(work / "vr.cpio.lz4")], capture=True,
+                  timeout=300)
+            ver = C.run(["lz4", "-V"], check=False, capture=True, timeout=30)
+            compressor = "宿主 " + ((ver.stdout or ver.stderr or "lz4").strip().splitlines() or ["lz4"])[0].strip("* ")
+        else:
+            C.docker("run", "--rm", "-v", "%s:/w" % work, C.EMU_IMAGE,
+                     "lz4", "-l", "-9", "-f", "-q", "/w/vr.cpio", "/w/vr.cpio.lz4", capture=True, timeout=300)
+            compressor = "容器 %s 里的 lz4" % C.EMU_IMAGE
         data = (work / "vr.cpio.lz4").read_bytes()
         os.replace(str(work / "vr.cpio.lz4"), str(f))
     finally:
         shutil.rmtree(str(work), ignore_errors=True)
     meta = {"file": f.name, "key": key, "key_hash": kh, "sha256": _sha(data), "size": len(data),
             "modules": [r.rsplit("/", 1)[-1] for r, _ in closure], "kernel": art["kernel"]["path"],
-            "modules_dir": str(moddir_p), "built": _now()}
+            "modules_dir": str(moddir_p), "built": _now(), "compressor": compressor}
     C.save_json(mf, meta)
     C.info("伪 vendor_boot ramdisk：%s（%s，%d 字节）" % (C.rel(f), " ".join(meta["modules"]), meta["size"]))
     return meta, data
@@ -1044,7 +1094,7 @@ def _docker_query(key: str, argv: Sequence[str]) -> Optional[str]:
     return _DOCKER_INFO[key]
 
 
-def virtfs_security_model() -> str:
+def virtfs_security_model(runner: str = "docker") -> str:
     """9p 的 security_model。Docker Desktop（macOS，或 Linux 上的 Docker Desktop）：none——宿主文件经 VM 的文件
     共享呈现，客体看到的属主/权限就是共享层给的，setuid/设备节点到不了宿主。Linux 原生 dockerd：QEMU 在容器里是
     root，none 会让客体 root 在宿主共享目录里建 setuid-root 文件或设备节点 → mapped-xattr（客体的属主/权限/特殊
@@ -1052,7 +1102,8 @@ def virtfs_security_model() -> str:
     env = (os.environ.get("PSL_EMU_9P_MODEL") or "").strip()
     if env:
         return env
-    if sys.platform == "darwin":
+    if sys.platform == "darwin" or runner == "native":
+        # 原生 QEMU 以当前用户运行：none 下客体建的文件属当前用户，setuid/设备节点建不出来（没有 root 权限）
         return "none"
     osname = _docker_query("os", ("info", "--format", "{{.OperatingSystem}}")) or ""
     return "none" if "Docker Desktop" in osname else "mapped-xattr"
@@ -1147,8 +1198,14 @@ def ensure_image(image: str) -> None:
     C.docker("build", "-t", image, str(EMU_SRC), stdout=sys.stderr)
 
 
-def create_overlay(d: Path, base: dict) -> str:
-    """在 emu 容器里建 qcow2 覆盖层，后备文件 = 只读挂到 /base 的 rootfs 快照（记录的是容器内路径），返回该路径。"""
+def create_overlay(d: Path, base: dict, runner: str = "docker") -> str:
+    """建 qcow2 覆盖层，返回它记录的后备文件路径。docker：在 emu 容器里建，后备文件 = 只读挂到 /base 的 rootfs 快照
+    （记录的是容器内路径）；native：宿主的 qemu-img，记录宿主路径（docker 运行方式也能用，见 native_rebase）。"""
+    if runner == "native":
+        C.run([_qemu_img(), "create", "-q", "-f", "qcow2", "-F", "raw", "-b", base["path"], str(d / "root.qcow2")],
+              capture=True, timeout=300)
+        C.info("已创建覆盖层 %s → %s（只读后备）" % (C.rel(d / "root.qcow2"), C.rel(Path(base["path"]))))
+        return base["path"]
     backing = "%s/%s" % (CT_BASE, base["file"])
     C.docker("run", "--rm", "-v", "%s:%s:ro" % (base["dir"], CT_BASE), "-v", "%s:%s" % (d, CT_STATE), C.EMU_IMAGE,
              "qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", backing, CT_STATE + "/root.qcow2",
@@ -1158,7 +1215,14 @@ def create_overlay(d: Path, base: dict) -> str:
 
 
 def monitor_command(name: str, command: str, timeout: float = 20) -> str:
-    """经 QEMU 监视器（HMP）执行一条命令，返回输出。"""
+    """经 QEMU 监视器（HMP）执行一条命令，返回输出（发完命令后再读约 1 秒）。"""
+    if instance_runner(name) == "native":
+        try:
+            out = _unix_exchange(str(native_run_dir(name) / "monitor.sock"), (command + "\n").encode(),
+                                 linger=1.0, timeout=timeout)
+        except OSError as e:
+            return "连不上监视器套接字：%s" % e
+        return out.decode("utf-8", "replace")
     script = "(printf '%%s\\n' \"$1\"; sleep 1) | socat - UNIX-CONNECT:%s" % CT_MONITOR_SOCK
     try:
         cp = C.docker("exec", container_name(name), "sh", "-c", script, "sh", command,
@@ -1178,7 +1242,7 @@ def screendump(name: str, dest: Path, timeout: float = 30) -> Path:
         tmp.unlink()
     except OSError:
         pass
-    out = monitor_command(name, "screendump %s/%s" % (CT_STATE, tmp.name), timeout=timeout)
+    out = monitor_command(name, "screendump %s" % qemu_path(name, "%s/%s" % (CT_STATE, tmp.name)), timeout=timeout)
     deadline = time.time() + timeout
     size = -1
     while time.time() < deadline:                 # 文件由 QEMU 写：等大小不再变
@@ -1202,6 +1266,435 @@ def cmd_screenshot(args) -> int:
     dest = screendump(args.name, Path(args.output))
     C.info("截图已保存：%s（%d 字节）" % (dest, dest.stat().st_size))
     print(dest)
+    return 0
+
+
+# ---------------------------------------------------------------- 运行方式：native（宿主上的原生 QEMU）/ docker
+def default_runner() -> str:
+    """新启动用的运行方式：PSL_EMU_RUNNER，否则 macOS 上是 native，其他宿主是 docker（原生后端只在 macOS + HVF 上验证过）。"""
+    env = (os.environ.get(RUNNER_ENV) or "").strip().lower()
+    if env:
+        if env not in RUNNERS:
+            C.die("%s=%r 不对：只能是 %s" % (RUNNER_ENV, env, " 或 ".join(RUNNERS)))
+        return env
+    return "native" if sys.platform == "darwin" else "docker"
+
+
+def instance_runner(name: str, st: Optional[dict] = None) -> str:
+    """实例记录的运行方式。emu.json 里没有这一项的实例是这一版之前建的，都是 docker。没有实例时返回 default_runner()。"""
+    st = load_state(name) if st is None else st
+    if not st:
+        return default_runner()
+    return st.get("runner") or "docker"
+
+
+def native_run_root() -> Path:
+    raw = (os.environ.get("PSL_EMU_RUN_DIR") or "").strip()
+    return Path(os.path.expanduser(raw)) if raw else Path("/tmp") / ("psl-emu-%d" % os.getuid())
+
+
+def native_run_dir(name: str, st: Optional[dict] = None) -> Path:
+    """原生实例的套接字目录：启动时记在 emu.json 里（换了 PSL_EMU_RUN_DIR 也找得到正在运行的实例）。"""
+    st = load_state(name) if st is None else st
+    rd = (st or {}).get("run_dir")
+    return Path(rd) if rd else native_run_root() / check_name(name)
+
+
+def _proc_command(pid: int) -> str:
+    """进程的完整命令行（ps -ww）；进程不在时返回空串。"""
+    if pid <= 0:
+        return ""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return ""
+    except PermissionError:
+        pass
+    try:
+        cp = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="], stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return (cp.stdout or "").strip()
+
+
+def _read_pid(path: Path) -> int:
+    try:
+        return int(path.read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def _native_pids(name: str, st: Optional[dict] = None) -> Tuple[int, int]:
+    """(包装脚本的进程号, QEMU 的进程号)，各自只在进程确实是这个实例的时候才给（核对命令行，防止进程号被重用）。"""
+    rd = native_run_dir(name, st)
+    tag = "-name %s " % container_name(name)
+    wpid = _read_pid(rd / "wrapper.pid")
+    qpid = _read_pid(rd / "qemu.child")
+    wcmd = _proc_command(wpid)
+    qcmd = _proc_command(qpid)
+    w_ok = bool(wcmd) and str(NATIVE_SCRIPTS_DIR / "run-qemu.sh") in wcmd and tag in wcmd + " "
+    q_ok = bool(qcmd) and tag in qcmd + " "
+    return (wpid if w_ok else 0), (qpid if q_ok else 0)
+
+
+def runtime_state(name: str) -> Optional[str]:
+    """QEMU 的状态：running / exited（上次运行留下了容器或退出记录）/ None（没有）。
+    docker 实例看容器；native 实例看包装脚本和 QEMU 进程。"""
+    name = check_name(name)
+    st = load_state(name)
+    if instance_runner(name, st) == "native":
+        if not st:
+            return None
+        wpid, qpid = _native_pids(name, st)
+        if wpid or qpid:
+            return "running"
+        # 进程都不在了，但还没有收拾（psl emu stop 会删掉进程号文件）：QEMU 自己退出了（客体关机、崩溃）
+        return "exited" if (native_run_dir(name, st) / "wrapper.pid").exists() else None
+    if not st and not C.have("docker"):
+        return None
+    return C.container_state(container_name(name))
+
+
+def _has_device_model(be: dict) -> bool:
+    """后端带 QEMU 里的设备模型（描述里写了 qemu_image：Docker 下要那个镜像，原生运行时要阶段 B 的 macOS 版 QEMU）。"""
+    return bool(be.get("qemu_image"))
+
+
+def native_qemu_binary(be: dict) -> Path:
+    """原生运行时用的 QEMU：描述的 native_qemu_binary；带设备模型的后端默认阶段 B 的 macOS 版；
+    其他后端 PSL_EMU_NATIVE_QEMU 或 PATH 里的 qemu-system-aarch64（Homebrew）。"""
+    if be.get("native_qemu_binary"):
+        return _work_path(be["native_qemu_binary"])
+    if _has_device_model(be):
+        return C.WORK / NATIVE_MODEL_QEMU
+    env = (os.environ.get(NATIVE_QEMU_ENV) or "").strip()
+    if env:
+        return Path(os.path.expanduser(env))
+    found = shutil.which(QEMU_BINARY)
+    return Path(found) if found else Path("/opt/homebrew/bin") / QEMU_BINARY
+
+
+def check_model_qemu(binary: Path) -> Optional[str]:
+    """阶段 B 的 macOS 版 QEMU 是不是最新的（build-qemu-macos.py --check）。返回问题说明，没问题返回 None。"""
+    script = C.WORK / NATIVE_MODEL_QEMU_BUILD
+    if not binary.is_file():
+        return "没有 %s：先构建 tools/workspace.py run %s" % (binary, NATIVE_MODEL_QEMU_BUILD)
+    if binary.resolve() != (C.WORK / NATIVE_MODEL_QEMU).resolve() or not script.is_file():
+        return None
+    try:
+        cp = subprocess.run([sys.executable, str(script), "--check"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError) as e:
+        C.warn("没有检查成 macOS 版 Vivian QEMU 是否最新：%s" % e)
+        return None
+    if cp.returncode == 3:
+        return "%s 不是最新的（阶段 B 的 QEMU 源码、overlay 或补丁变了）：tools/workspace.py run %s" % (
+            C.rel(binary), NATIVE_MODEL_QEMU_BUILD)
+    if cp.returncode != 0:
+        C.warn("%s --check 退出码 %d：%s" % (NATIVE_MODEL_QEMU_BUILD, cp.returncode, (cp.stdout or "").strip()[-300:]))
+    return None
+
+
+def _merge_machine(base: str, extra: Sequence[Tuple[str, str]]) -> str:
+    """virt[,k=v…] 加上 extra 里的键值（同名键取 extra 的）。"""
+    parts = base.split(",")
+    opts = [kv.split("=", 1) for kv in parts[1:] if "=" in kv]
+    keys = {k for k, _ in extra}
+    return ",".join([parts[0]] + ["%s=%s" % (k, v) for k, v in opts if k not in keys] + ["%s=%s" % kv for kv in extra])
+
+
+def resolve_accel(runner: str, be: dict, requested: Optional[str]) -> str:
+    """这次启动的加速方式（hvf|tcg）。描述里固定了 qemu_accel（确定性配方）的后端一律 TCG；docker 只有 TCG。"""
+    req = (requested or os.environ.get(ACCEL_ENV) or "").strip().lower() or None
+    if req and req not in ACCELS:
+        C.die("加速方式只能是 %s：%r" % (" 或 ".join(ACCELS), req))
+    if runner == "docker":
+        if req == "hvf":
+            C.die("docker 运行方式只有 TCG（容器里没有 HVF）：去掉 --accel hvf，或用 --runner native")
+        return "tcg"
+    if be.get("qemu_accel"):
+        if req == "hvf":
+            C.warn("后端 %s 固定了 -accel %s（确定性配方）：不用 HVF" % (be["name"], be["qemu_accel"]))
+        return "tcg"
+    return req or "hvf"
+
+
+def qemu_cpu_config(runner: str, be: dict, accel: str) -> Dict[str, str]:
+    """{machine, accel, cpu}：QEMU 的 -M、-accel、-cpu。"""
+    machine = be.get("qemu_machine") or QEMU_MACHINE
+    if runner == "native" and be.get("native_qemu_machine"):
+        machine = be["native_qemu_machine"]
+    elif runner == "native" and accel == "hvf" and _has_device_model(be):
+        machine = _merge_machine(machine, HVF_MODEL_MACHINE_OPTS)
+    if accel == "hvf":
+        return {"machine": machine, "accel": "hvf", "cpu": "host"}
+    return {"machine": machine, "accel": be.get("qemu_accel") or QEMU_ACCEL, "cpu": QEMU_CPU}
+
+
+# 后端描述里的容器内路径（/emu 实例目录、/run/psl-emu 套接字、/share 共享目录、/base 快照目录）→ 原生运行时的宿主路径。
+# 只换出现在参数开头或 = : , 后面的整段前缀
+_CT_PREFIX_RE = re.compile(r"(?:^|(?<=[=:,]))(%s)(?=/|,|$)" % "|".join(
+    re.escape(p) for p in (CT_RUN, CT_STATE, CT_SHARE, CT_BASE)))
+
+
+def _ct_map(name: str, st: dict) -> Dict[str, str]:
+    ov = st.get("overlay") or {}
+    base_dir = str(Path(ov["backing_host"]).parent) if ov.get("backing_host") else str(BASE_DIR)
+    return {CT_RUN: str(native_run_dir(name, st)), CT_STATE: str(instance_dir(name)),
+            CT_SHARE: str(st.get("share") or instance_dir(name) / "share"), CT_BASE: base_dir}
+
+
+def translate_arg(arg: str, mapping: Dict[str, str], name: str, state_dir: str) -> str:
+    """一个 QEMU 参数：先换容器内路径的前缀（mapping 为空时不换），再换占位符 {state} {name}。"""
+    if mapping:
+        arg = _CT_PREFIX_RE.sub(lambda m: mapping[m.group(1)], arg)
+    return arg.replace("{state}", state_dir).replace("{name}", name)
+
+
+def qemu_path(name: str, path: str) -> str:
+    """描述或调用方写的容器内路径，在这个实例的 QEMU 看来是哪里（docker 实例原样返回）。"""
+    st = load_state(name)
+    if instance_runner(name, st) != "native":
+        return path
+    return translate_arg(path, _ct_map(name, st), name, str(instance_dir(name)))
+
+
+# 原生实例的 QMP / 串口管道：一个小的中继进程（标准输入输出 ↔ UNIX 套接字），代替 docker exec … socat
+_RELAY_PY = r"""
+import os, select, socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+fds = [0, s.fileno()]
+while True:
+    r = select.select(fds, [], [])[0]
+    if 0 in r:
+        d = os.read(0, 65536)
+        if d:
+            s.sendall(d)
+        else:
+            s.shutdown(socket.SHUT_WR)
+            fds.remove(0)
+    if s.fileno() in r:
+        d = s.recv(65536)
+        if not d:
+            break
+        os.write(1, d)
+"""
+
+
+def qmp_argv(name: str, socket_path: str) -> List[str]:
+    """一条通到实例里 QMP 套接字的管道的命令行（标准输入写命令，标准输出读回复）。socket_path 是后端描述里写的
+    路径（容器内路径）：docker 实例经 docker exec socat，原生实例直接连宿主上的套接字。"""
+    if instance_runner(name) == "native":
+        return [sys.executable, "-I", "-c", _RELAY_PY, qemu_path(name, socket_path)]
+    C.docker_config_dir()
+    return ["docker", "exec", "-i", container_name(name), "socat", "-", "UNIX-CONNECT:%s" % socket_path]
+
+
+def _unix_exchange(path: str, data: bytes, linger: float = 1.0, timeout: float = 20) -> bytes:
+    """连 UNIX 套接字、发 data，读到对端安静 linger 秒（或 timeout）为止。"""
+    out = b""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(timeout)
+        s.connect(path)
+        s.sendall(data)
+        deadline = time.time() + timeout
+        quiet_until = time.time() + linger
+        s.settimeout(0.2)
+        while time.time() < min(deadline, quiet_until):
+            try:
+                chunk = s.recv(65536)
+            except socket.timeout:
+                continue
+            if not chunk:
+                break
+            out += chunk
+            quiet_until = time.time() + linger
+    return out
+
+
+def _public_path(p: Optional[str]) -> Optional[str]:
+    """给证据记录用的路径：WORK 下的写成相对路径（stageb-qemu/out/macos/…），家目录下的写成 ~/…，不留宿主的家目录。"""
+    if not p:
+        return p
+    try:
+        return str(Path(p).resolve().relative_to(C.WORK))
+    except ValueError:
+        pass
+    home = str(Path.home())
+    return "~" + p[len(home):] if p.startswith(home + "/") else p
+
+
+def model_identity(name: str) -> dict:
+    """这个实例实际用的 QEMU（证据记录用）：docker 实例是镜像和镜像号，原生实例是二进制的路径和 sha256。"""
+    st = load_state(name)
+    if instance_runner(name, st) == "native":
+        return {"runner": "native", "qemu_binary": _public_path(st.get("qemu_binary")),
+                "qemu_binary_sha256": st.get("qemu_binary_sha256"), "qemu_version": st.get("qemu_version"),
+                "accel": st.get("accel"), "machine": st.get("machine")}
+    return {"runner": "docker", "image": st.get("image"), "image_id": st.get("image_id"),
+            "qemu_version": st.get("qemu_version")}
+
+
+def native_qemu_argv(cfg: dict) -> List[str]:
+    """宿主上原生 QEMU 的参数。cfg：name container qemu_binary machine accel cpu smp memory cmdline port qemu_args
+    virtfs_model state_dir run_dir share base_dir。与 qemu_argv（容器里）一一对应，只有路径和 SSH 转发的地址不同。"""
+    port = int(cfg["port"])
+    d, run, share = cfg["state_dir"], cfg["run_dir"], cfg["share"]
+    for what, p in (("实例目录", d), ("套接字目录", run), ("共享目录", share)):
+        if "," in p:
+            C.die("%s的路径里有逗号，QEMU 的选项解析会把它拆开：%s" % (what, p))
+    model = cfg.get("virtfs_model") or "none"
+    virtfs = "local,path=%s,mount_tag=%s,security_model=%s,id=share" % (share, SHARE_TAG, model)
+    if model.startswith("mapped"):
+        virtfs += ",fmode=0644,dmode=0755"
+    argv = [cfg["qemu_binary"], "-name", cfg["container"],
+            "-M", cfg.get("machine") or QEMU_MACHINE, "-cpu", cfg.get("cpu") or QEMU_CPU, "-smp", str(cfg["smp"]),
+            "-m", str(cfg["memory"]), "-accel", cfg.get("accel") or QEMU_ACCEL, "-display", "none", "-no-reboot",
+            "-kernel", d + "/kernel", "-initrd", d + "/initrd.img", "-append", cfg["cmdline"],
+            "-drive", "file=%s/root.qcow2,if=none,id=root,format=qcow2,discard=unmap,detect-zeroes=unmap" % d,
+            "-device", "virtio-blk-pci,drive=root",
+            # 只在回环口上转发（容器里是转发到容器的所有地址，再由 docker -p 限到宿主的 127.0.0.1）
+            "-netdev", "user,id=net0,hostfwd=tcp:127.0.0.1:%d-:22" % port,
+            "-device", "virtio-net-pci,netdev=net0,romfile=",
+            "-virtfs", virtfs,
+            "-chardev", "socket,id=serial0,path=%s/serial.sock,server=on,wait=off,logfile=%s/serial.log,logappend=off"
+            % (run, d),
+            "-serial", "chardev:serial0",
+            "-monitor", "unix:%s/monitor.sock,server=on,wait=off" % run]
+    mapping = {CT_RUN: run, CT_STATE: d, CT_SHARE: share, CT_BASE: cfg.get("base_dir") or str(BASE_DIR)}
+    for a in cfg.get("qemu_args") or []:
+        argv.append(translate_arg(a, mapping, cfg["name"], d))
+    return argv
+
+
+def _sock_paths(run_dir: Path, qemu_args: Sequence[str]) -> List[str]:
+    """这次启动要建的 UNIX 套接字（串口、监视器，加上参数里出现的 unix:/path=）。"""
+    out = [str(run_dir / "serial.sock"), str(run_dir / "monitor.sock")]
+    for a in qemu_args:
+        for m in re.finditer(r"(?:unix:|path=)(/[^,]+)", a):
+            if m.group(1).endswith(".sock"):
+                out.append(m.group(1))
+    return out
+
+
+def prepare_run_dir(name: str, run_dir: Path, qemu_args: Sequence[str]) -> None:
+    """建套接字目录（0700）并检查套接字路径的长度（macOS 上限 104 字节，含结尾的 0）。"""
+    long_ = [p for p in _sock_paths(run_dir, qemu_args) if len(os.fsencode(p)) >= SUN_PATH_MAX]
+    if long_:
+        C.die("UNIX 套接字路径超过 %d 字节：%s（PSL_EMU_RUN_DIR 换一个短目录）" % (SUN_PATH_MAX - 1, "、".join(long_)))
+    root = run_dir.parent
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    rs = root.stat()
+    if rs.st_uid != os.getuid():
+        C.die("套接字目录 %s 不属于当前用户：PSL_EMU_RUN_DIR 换一个目录" % root)
+    os.chmod(str(root), 0o700)
+    run_dir.mkdir(mode=0o700, exist_ok=True)
+    for p in run_dir.iterdir():                 # 上次留下的（实例锁保证这时没有运行中的 QEMU 用它们）
+        if p.name.endswith((".sock", ".pid", ".child")):
+            with contextlib.suppress(OSError):
+                p.unlink()
+
+
+def _native_run(name: str, d: Path, run_dir: Path, argv: Sequence[str]) -> int:
+    """后台启动包装脚本（新会话：psl 被 Ctrl-C 或退出都不影响 QEMU），返回包装脚本的进程号。"""
+    script = NATIVE_SCRIPTS_DIR / "run-qemu.sh"
+    log = open(str(d / "qemu.log"), "wb")
+    try:
+        proc = subprocess.Popen(["/bin/bash", str(script), str(d), str(run_dir)] + [str(a) for a in argv],
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, cwd=str(d),
+                                start_new_session=True, close_fds=True)
+    except OSError as e:
+        C.die("启动原生 QEMU 失败：%s" % e)
+    finally:
+        log.close()
+    (run_dir / "wrapper.pid").write_text("%d\n" % proc.pid)
+    deadline = time.time() + 10                 # 等包装脚本把 QEMU 的进程号写出来（或者提前退出）
+    while time.time() < deadline and not (run_dir / "qemu.child").exists() and proc.poll() is None:
+        time.sleep(0.05)
+    return proc.pid
+
+
+def _native_signal(name: str, sig: int) -> bool:
+    """给实例的 QEMU 发信号（QEMU 已经没了时发给包装脚本）。返回是否发出。"""
+    wpid, qpid = _native_pids(name)
+    for pid in (qpid, wpid):
+        if pid:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, sig)
+                return True
+    return False
+
+
+def _native_cleanup(name: str) -> None:
+    """QEMU 退出后：等包装脚本写完退出记录，删掉套接字和进程号文件。"""
+    C.wait_until(lambda: not any(_native_pids(name)), 10, interval=0.2)
+    rd = native_run_dir(name)
+    if rd.is_dir():
+        for p in rd.iterdir():
+            if p.name.endswith((".sock", ".pid", ".child")):
+                with contextlib.suppress(OSError):
+                    p.unlink()
+        with contextlib.suppress(OSError):
+            rd.rmdir()
+
+
+def native_rebase(d: Path, backing_host: str) -> None:
+    """把覆盖层记录的后备文件改成宿主路径（docker 建的覆盖层里记的是容器内路径 /base/…）。只改文件头（-u），
+    后备文件的内容不变（同一个快照）。之后 docker 运行方式也能用：它把快照目录按同样的路径挂进容器。"""
+    C.run([_qemu_img(), "rebase", "-u", "-F", "raw", "-b", backing_host, str(d / "root.qcow2")], capture=True, timeout=120)
+    C.info("覆盖层的后备文件改记为宿主路径 %s（只改文件头）" % C.rel(Path(backing_host)))
+
+
+def _qemu_img() -> str:
+    found = shutil.which(NATIVE_QEMU_IMG)
+    if not found:
+        C.die("没有 qemu-img（brew install qemu）")
+    return found
+
+
+def _console_relay(path: str, interactive: bool) -> int:
+    """原生实例的串口：标准输入输出 ↔ 串口套接字。交互时终端进 raw 模式，Ctrl-] 断开。"""
+    import select
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.connect(path)
+    except OSError as e:
+        C.die("连不上串口套接字 %s：%s" % (path, e))
+    fin, fout = sys.stdin.fileno(), sys.stdout.fileno()
+    saved = None
+    if interactive:
+        import termios
+        import tty
+        saved = termios.tcgetattr(fin)
+        tty.setraw(fin)
+    fds = [fin, s.fileno()]
+    try:
+        while True:
+            r = select.select(fds, [], [])[0]
+            if fin in r:
+                data = os.read(fin, 4096)
+                if interactive and b"\x1d" in data:
+                    data = data[:data.index(b"\x1d")]
+                    if data:
+                        s.sendall(data)
+                    break
+                if not data:
+                    s.shutdown(socket.SHUT_WR)
+                    fds.remove(fin)
+                else:
+                    s.sendall(data)
+            if s.fileno() in r:
+                data = s.recv(65536)
+                if not data:
+                    break
+                os.write(fout, data)
+    finally:
+        if saved is not None:
+            import termios
+            termios.tcsetattr(fin, termios.TCSADRAIN, saved)
+        s.close()
     return 0
 
 
@@ -1276,6 +1769,27 @@ def _remove_container(name: str) -> None:
     C.docker("rm", "-f", container_name(name), check=False, capture=True)
 
 
+def _remove_runtime(name: str, kill: bool = False) -> None:
+    """收拾实例上一次运行留下的东西：docker 删容器（会结束 QEMU）；native 时 kill=True 先结束 QEMU，再删套接字和
+    进程号文件（QEMU 的输出本来就直接写在 qemu.log 里）。"""
+    if instance_runner(name) == "native":
+        if kill and _native_signal(name, signal.SIGKILL):
+            C.wait_until(lambda: not any(_native_pids(name)), 10, interval=0.2)
+        _native_cleanup(name)
+    else:
+        _remove_container(name)
+
+
+def _register(name: str, port: int, runner: str, note: str) -> None:
+    """登记目标 emu:<名字>（幂等）。docker 实例：Docker 网络里的容器经 psl-emu-<名字> 连；原生实例：容器经
+    host.docker.internal 连宿主上的转发端口（Docker Desktop 把它转到宿主的回环口）。"""
+    if runner == "native":
+        T.put(T.Target(name="emu:" + name, kind="emu", host="127.0.0.1", port=int(port), user=GUEST_USER,
+                       container_host=DOCKER_HOST_ALIAS, container_port=int(port), emu=name, note=note))
+    else:
+        T.register_emu(name, port, note=note)
+
+
 def _docker_run(name: str, argv: Sequence[str], port: int) -> None:
     """docker run -d；失败时删掉建了一半的容器（例如端口被占时容器停在 created），报出原因。"""
     cname = container_name(name)
@@ -1298,7 +1812,7 @@ def _wait_for_ssh(name: str, tgt: T.Target, timeout: float, t0: float,
                   watch: Optional[Tuple[Path, Tuple[int, int, int]]] = None) -> float:
     """等 SSH（开发密钥登录执行 `true`）可用；串口日志出现致命信息、容器退出、或（没有快照时）stageA 重写了
     rootfs 时立即失败。返回用时（秒）。"""
-    cname = container_name(name)
+    native = instance_runner(name) == "native"
     log = serial_log_path(name)
     pos = 0
     window = b""
@@ -1324,8 +1838,15 @@ def _wait_for_ssh(name: str, tgt: T.Target, timeout: float, t0: float,
                 if x:
                     last_line = x[:160]
                     break
-        state = C.container_state(cname)
+        state = runtime_state(name)
         if state != "running":
+            if native:
+                code = ""
+                with contextlib.suppress(OSError, IndexError):
+                    code = (instance_dir(name) / "qemu.exit").read_text().split()[0]
+                raise BootFailure("QEMU 已退出（%s；QEMU 输出见 %s）%s" % (
+                    "退出码 " + code if code else "状态 %s" % state, C.rel(instance_dir(name) / "qemu.log"),
+                    "：" + _qemu_log_tail(name) if _qemu_log_tail(name) else ""))
             raise BootFailure("容器已退出（状态 %s；QEMU 输出见 %s）" % (state, C.rel(instance_dir(name) / "qemu.log")))
         if watch is not None:
             try:
@@ -1351,6 +1872,14 @@ def _wait_for_ssh(name: str, tgt: T.Target, timeout: float, t0: float,
         time.sleep(1.5)
 
 
+def _qemu_log_tail(name: str, n: int = 3) -> str:
+    try:
+        lines = [x.strip() for x in (instance_dir(name) / "qemu.log").read_text(errors="replace").splitlines() if x.strip()]
+    except OSError:
+        return ""
+    return " / ".join(lines[-n:])[-600:]
+
+
 def _mount_share(tgt: T.Target) -> bool:
     cmd = ("sudo mkdir -p {m} && {{ mountpoint -q {m} || sudo mount -t 9p -o trans=virtio,version=9p2000.L {tag} {m}; }}"
            .format(m=GUEST_SHARE, tag=SHARE_TAG))
@@ -1367,13 +1896,17 @@ def _mount_share(tgt: T.Target) -> bool:
 
 def start(name: str = DEFAULT_NAME, backend: Optional[str] = None, ssh_port: Optional[int] = None,
           memory: Optional[int] = None, smp: Optional[int] = None, share: Optional[str] = None,
-          timeout: int = DEFAULT_TIMEOUT, fresh: bool = False, allow_boot_update: bool = False) -> dict:
+          timeout: int = DEFAULT_TIMEOUT, fresh: bool = False, allow_boot_update: bool = False,
+          runner: Optional[str] = None, accel: Optional[str] = None) -> dict:
     """启动实例并等到 SSH 可用、登记目标 emu:<名字>。已在运行时只返回状态（没有 boot_seconds）。
-    返回 status(name) 的字典，另加 boot_seconds。同一实例的 start/stop/reset 互斥（实例锁）。"""
+    返回 status(name) 的字典，另加 boot_seconds。同一实例的 start/stop/reset 互斥（实例锁）。
+    runner：native|docker（缺省：PSL_EMU_RUNNER，再缺省沿用实例上次的，再缺省 default_runner()）；
+    accel：hvf|tcg，只对 native 有意义（缺省：PSL_EMU_ACCEL，再缺省沿用上次给过的，再缺省 hvf）。"""
     name = check_name(name)
     try:
         with _instance_lock(name, "start"):
-            return _start(name, backend, ssh_port, memory, smp, share, timeout, fresh, allow_boot_update)
+            return _start(name, backend, ssh_port, memory, smp, share, timeout, fresh, allow_boot_update,
+                          runner, accel)
     finally:
         # 放在最后（成功或失败都做）：--fresh 删掉的实例原来用的快照，如果 stageA 没变，新实例直接复用
         for r in gc_shared():
@@ -1381,19 +1914,25 @@ def start(name: str = DEFAULT_NAME, backend: Optional[str] = None, ssh_port: Opt
 
 
 def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: Optional[int], smp: Optional[int],
-           share: Optional[str], timeout: int, fresh: bool, allow_boot_update: bool) -> dict:
+           share: Optional[str], timeout: int, fresh: bool, allow_boot_update: bool,
+           runner: Optional[str] = None, accel: Optional[str] = None) -> dict:
     cname = container_name(name)
     d = instance_dir(name)
     if d.exists() and not d.is_dir():
         C.die("%s 不是目录：换一个实例名" % C.rel(d))
-    cstate = C.container_state(cname)
+    for what, v, allowed in (("--runner", runner, RUNNERS), ("--accel", accel, ACCELS)):
+        if v and v not in allowed:
+            C.die("%s 只能是 %s：%r" % (what, " 或 ".join(allowed), v))
+    cstate = runtime_state(name)
     if cstate == "running" and not fresh:
         st = load_state(name)
-        C.info("模拟器 %s 已在运行（容器 %s），不重复启动" % (name, cname))
-        if (backend and backend != st.get("backend")) or (ssh_port and ssh_port != _state_port(st)):
-            C.warn("这次给的 --backend/--ssh-port 没有生效：先 psl emu stop%s" % _opt(name))
+        was = instance_runner(name, st)
+        C.info("模拟器 %s 已在运行（%s），不重复启动" % (name, "容器 " + cname if was == "docker" else "原生 QEMU"))
+        if (backend and backend != st.get("backend")) or (ssh_port and ssh_port != _state_port(st)) \
+                or (runner and runner != was) or (accel and accel != st.get("accel")):
+            C.warn("这次给的 --backend/--ssh-port/--runner/--accel 没有生效：先 psl emu stop%s" % _opt(name))
         if _state_port(st):
-            T.register_emu(name, _state_port(st), note="QEMU 模拟器（后端 %s）" % st.get("backend"))   # 幂等
+            _register(name, _state_port(st), was, "QEMU 模拟器（后端 %s）" % st.get("backend"))   # 幂等
         return status(name)
     if fresh:
         if cstate is not None:
@@ -1401,13 +1940,28 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
         _delete_instance_dir(name)
         _unregister(name)
     elif cstate is not None:
-        C.info("清理上次留下的容器 %s（状态 %s）" % (cname, cstate))
-        _remove_container(name)
+        C.info("清理上次留下的%s（状态 %s）" % ("容器 " + cname if instance_runner(name) == "docker" else "原生 QEMU 进程记录",
+                                          cstate))
+        _remove_runtime(name, kill=True)
 
     st = load_state(name)
     be = load_backend(backend or st.get("backend") or default_backend())
     if not be["available"]:
         C.die("后端 %s 还不能用（available=false）：%s" % (be["name"], be.get("description", "")))
+    env_runner = (os.environ.get(RUNNER_ENV) or "").strip().lower() or None
+    runner = runner or env_runner or st.get("runner") or default_runner()
+    if runner not in RUNNERS:
+        C.die("运行方式只能是 %s：%r（%s）" % (" 或 ".join(RUNNERS), runner, RUNNER_ENV))
+    accel_requested = accel or st.get("accel_requested")       # 只记命令行给的：环境变量不沿用到下次
+    accel = resolve_accel(runner, be, accel or (os.environ.get(ACCEL_ENV) or "").strip().lower() or accel_requested)
+    cpu_cfg = qemu_cpu_config(runner, be, accel)
+    if runner == "native":
+        qemu_bin = native_qemu_binary(be)
+        problem = check_model_qemu(qemu_bin) if _has_device_model(be) else \
+            (None if qemu_bin.is_file() else "没有 %s（brew install qemu，或用 %s 指定）" % (qemu_bin, NATIVE_QEMU_ENV))
+        if problem:
+            C.die("原生运行方式用不了后端 %s：%s" % (be["name"], problem))
+        _qemu_img()
     port = int(ssh_port or _state_port(st) or DEFAULT_SSH_PORT)
     if not 1 <= port <= 65535:
         C.die("端口不对：%d" % port)
@@ -1417,7 +1971,7 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
     smp = int(smp or st.get("smp") or DEFAULT_SMP)
     if memory < 512 or smp < 1 or smp > 16:
         C.die("--memory 至少 512（MiB），--smp 在 1–16 之间")
-    if memory > DEFAULT_MEMORY:
+    if memory > DEFAULT_MEMORY and runner == "docker":
         C.warn("客体内存 %d MiB 超过默认的 %d MiB：注意 Docker VM 的内存上限（psl doctor 的“docker 资源”一行显示总量），"
                "QEMU 容器和同时运行的编译也要内存" % (memory, DEFAULT_MEMORY))
     if share:
@@ -1429,12 +1983,16 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
     if C.disk_free_gib(C.DEVTOOLS) < 2:
         C.warn("磁盘只剩 %.1f GiB：覆盖层会随客体写入增长" % C.disk_free_gib(C.DEVTOOLS))
 
-    image = backend_image(be)
-    if image != (be.get("qemu_image") or C.EMU_IMAGE):
-        C.info("模型镜像用环境变量 %s 指定的 %s（后端描述里是 %s）" % (IMAGE_PIN_ENV, image, be.get("qemu_image")))
-    ensure_image(C.EMU_IMAGE)          # qemu-img、lz4 总在这个镜像里跑
-    ensure_image(image)
-    C.ensure_network()
+    image = None
+    if runner == "docker":
+        image = backend_image(be)
+        if image != (be.get("qemu_image") or C.EMU_IMAGE):
+            C.info("模型镜像用环境变量 %s 指定的 %s（后端描述里是 %s）" % (IMAGE_PIN_ENV, image, be.get("qemu_image")))
+        ensure_image(C.EMU_IMAGE)          # qemu-img、lz4 总在这个镜像里跑
+        ensure_image(image)
+        C.ensure_network()
+    elif (os.environ.get(IMAGE_PIN_ENV) or "").strip() and _has_device_model(be):
+        C.warn("%s 只对 docker 运行方式有效；原生运行方式用 %s" % (IMAGE_PIN_ENV, C.rel(native_qemu_binary(be))))
     _priv, pub = C.ensure_dev_key()
     ov0 = st.get("overlay") or {}
     reuse_snapshot = bool((d / "root.qcow2").exists() and ov0.get("snapshot") and ov0.get("backing_host")
@@ -1471,6 +2029,10 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
             if got != want:
                 C.die("覆盖层的后备文件（%s）和 emu.json 的记录（%s）不一致：psl emu reset%s" % (got, want, _opt(name)))
             check_rootfs(name, st, art)
+            if runner == "native" and want != st["overlay"]["backing_host"]:
+                native_rebase(d, st["overlay"]["backing_host"])     # docker 建的覆盖层：后备文件记的是容器内路径
+                st["overlay"]["backing"] = st["overlay"]["backing_host"]
+                save_state(name, st)
             for k in check_base(name, st, cur, allow_boot_update):
                 st["base"][k] = cur[k]
             for k in ("kernel", "initramfs"):
@@ -1478,7 +2040,7 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
         else:
             with _shared_lock():
                 base = ensure_base_snapshot(art)
-                backing = create_overlay(d, base)
+                backing = create_overlay(d, base, runner)
                 rootfs_rec = dict(art["rootfs"], sha256=base["sha256"], snapshot=base["snapshot"],
                                   getty_override=image_has_getty_override(Path(art["rootfs_dir"])),
                                   sha256_from=("快照现算，与 %s 一致" if base["snapshot"] else "现算，与 %s 一致（没有快照）")
@@ -1499,7 +2061,7 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
                 d.rmdir()             # 第一次 start 在建覆盖层之前就失败了：不留下空的实例目录
 
     with _shared_lock():
-        vr, vr_bytes = ensure_vendor_ramdisk(cur["kernel"]["sha256"], art, be)
+        vr, vr_bytes = ensure_vendor_ramdisk(cur["kernel"]["sha256"], art, be, runner)
     initrd_sha = compose_initrd(d / "initrd.img", ([vr_bytes] if vr else []) + [ibytes] + extras)
     getty_override = st["base"]["rootfs"].get("getty_override")
     if "getty_override" not in st["base"]["rootfs"]:
@@ -1518,21 +2080,32 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
 
     ov = st["overlay"]
     backing_host = Path(ov["backing_host"])
-    model = virtfs_security_model()
-    cfg = {"name": name, "container": cname, "image": image, "backend": be["name"], "cpu": QEMU_CPU,
+    model = virtfs_security_model(runner)
+    cfg = {"name": name, "container": cname, "image": image, "backend": be["name"], "cpu": cpu_cfg["cpu"],
            "qemu_binary": be.get("qemu_binary") or QEMU_BINARY,
-           "machine": be.get("qemu_machine") or QEMU_MACHINE, "accel": be.get("qemu_accel") or QEMU_ACCEL, "qemu_args": be.get("qemu_args") or [],
+           "machine": cpu_cfg["machine"], "accel": cpu_cfg["accel"], "qemu_args": be.get("qemu_args") or [],
            "smp": smp, "memory": memory, "port": port, "cmdline": cmdline, "virtfs_model": model,
            "base_dir": str(backing_host.parent), "base_mount": str(PurePosixPath(ov["backing"]).parent),
            "state_dir": str(d), "share": str(share_dir)}
-    run_argv = docker_run_argv(cfg)
     new_st = dict(st)
-    new_st.update({"name": name, "container": cname, "image": image, "image_id": C.image_id(image),
+    for k in ("docker_run", "qemu_argv", "image", "image_id", "qemu_binary", "qemu_binary_sha256", "run_dir"):
+        new_st.pop(k, None)
+    if runner == "native":
+        run_dir = native_run_root() / name
+        cfg.update({"qemu_binary": str(qemu_bin), "run_dir": str(run_dir)})
+        run_argv = native_qemu_argv(cfg)
+        new_st.update({"qemu_argv": run_argv, "run_dir": str(run_dir), "qemu_binary": str(qemu_bin),
+                       "qemu_binary_sha256": C.sha256_file(qemu_bin)})
+    else:
+        run_argv = docker_run_argv(cfg)
+        new_st.update({"image": image, "image_id": C.image_id(image), "docker_run": run_argv})
+    new_st.update({"name": name, "container": cname, "runner": runner, "accel": accel, "accel_requested": accel_requested,
+                   "machine": cpu_cfg["machine"],
                    "backend": be["name"], "backend_descriptor": be, "ports": {"ssh": port}, "memory": memory,
-                   "smp": smp, "cpu": QEMU_CPU, "virtfs_model": model, "share": str(share_dir),
+                   "smp": smp, "cpu": cpu_cfg["cpu"], "virtfs_model": model, "share": str(share_dir),
                    "kernel_modules": art["kernel_modules"], "vendor_ramdisk": vr, "initrd_sha256": initrd_sha,
                    "initrd_parts": ([vr["file"]] if vr else []) + [art["initramfs"]["path"]] + art["initrd_extra"],
-                   "legacy_getty": legacy_getty, "cmdline": cmdline, "docker_run": run_argv,
+                   "legacy_getty": legacy_getty, "cmdline": cmdline,
                    "last_start": _now(), "share_mounted": False})
     watch = None
     if not ov.get("snapshot"):
@@ -1540,16 +2113,23 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
         watch = (backing_host, (s.st_ino, s.st_size, int(s.st_mtime)))
     _rotate_serial(d)
 
-    C.info("启动模拟器 %s（后端 %s，%d 核 / %d MiB，TCG；SSH 端口 %d）" % (name, be["name"], smp, memory, port))
+    C.info("启动模拟器 %s（后端 %s，%s，%d 核 / %d MiB，%s；SSH 端口 %d）" % (
+        name, be["name"], "原生 QEMU " + C.rel(Path(cfg["qemu_binary"])) if runner == "native" else "Docker 容器",
+        smp, memory, accel.upper() + ("，-M " + cpu_cfg["machine"] if cpu_cfg["machine"] != QEMU_MACHINE else ""), port))
     t0 = time.time()
-    _docker_run(name, run_argv, port)
-    save_state(name, new_st)           # 容器起来以后才记下这次的设置（下次不给参数时沿用）
+    if runner == "native":
+        prepare_run_dir(name, run_dir, be.get("qemu_args") or [])
+        save_state(name, new_st)       # 先记下运行方式和套接字目录：等 SSH 时按它查进程
+        _native_run(name, d, run_dir, run_argv)
+    else:
+        _docker_run(name, run_argv, port)
+        save_state(name, new_st)           # 容器起来以后才记下这次的设置（下次不给参数时沿用）
     tgt = _target(name, port)
     try:
         elapsed = _wait_for_ssh(name, tgt, timeout, t0, watch)
     except BootFailure as e:
         tail = serial_tail(name)
-        _remove_container(name)
+        _remove_runtime(name, kill=True)
         _unregister(name)
         C.die("模拟器 %s 启动失败：%s\n串口日志最后几行（全文 %s）：\n%s" % (name, e, C.rel(serial_log_path(name)), tail))
     except KeyboardInterrupt:
@@ -1557,14 +2137,14 @@ def _start(name: str, backend: Optional[str], ssh_port: Optional[int], memory: O
         raise
     C.info("SSH 可用：启动到 SSH 用了 %.1f 秒" % elapsed)
     mounted = _mount_share(tgt)
-    T.register_emu(name, port, note="QEMU 模拟器（后端 %s）" % be["name"])
+    _register(name, port, runner, "QEMU 模拟器（后端 %s%s）" % (be["name"], "，原生 " + accel.upper() if runner == "native" else ""))
     st = load_state(name)
     st["last_boot_seconds"] = round(elapsed, 1)
     st["share_mounted"] = mounted
     with contextlib.suppress(OSError, IndexError):
         st["qemu_version"] = (d / "qemu.started").read_text().split(None, 1)[1].strip()
     st["boots"] = (st.get("boots") or [])[-19:] + [{"started": st.get("last_start"), "ssh_seconds": round(elapsed, 1),
-                                                     "backend": be["name"]}]
+                                                     "backend": be["name"], "runner": runner, "accel": accel}]
     save_state(name, st)
     res = status(name, check_ssh=False)
     res["boot_seconds"] = round(elapsed, 1)
@@ -1578,15 +2158,20 @@ def _print_started(res: dict) -> None:
           % (name, res["backend"], "，local" if res.get("backend_local_only") else "", res["boot_seconds"]))
     print("  目标：emu:%s       psl shell -t emu:%s" % (name, name))
     print("  宿主：ssh -i %s -p %d %s@127.0.0.1" % (key, res["ssh_port"], GUEST_USER))
-    print("  容器（docker 网络 %s）：%s@%s:%d" % (C.NETWORK, GUEST_USER, res["container"], res["ssh_port"]))
+    if res.get("runner") == "native":
+        print("  QEMU：原生 %s，%s，-M %s（%s）" % (C.rel(Path(res.get("qemu_binary") or "?")), (res.get("accel") or "?").upper(),
+                                              res.get("machine") or QEMU_MACHINE, res.get("qemu_version") or "?"))
+        print("  Docker 容器里（例如 SDK 容器）：%s@%s:%d" % (GUEST_USER, DOCKER_HOST_ALIAS, res["ssh_port"]))
+    else:
+        print("  容器（docker 网络 %s）：%s@%s:%d" % (C.NETWORK, GUEST_USER, res["container"], res["ssh_port"]))
     print("  共享目录：%s → 客体 %s%s" % (res["share"], GUEST_SHARE, "" if res.get("share_mounted") else "（挂载失败）"))
     print("  串口：psl emu console%s（日志 %s）" % (_opt(name), C.rel(Path(res["serial_log"]))))
     print("  停止：psl emu stop%s" % _opt(name))
 
 
 # ---------------------------------------------------------------- 停止 / 状态 / 重置
-def _wait_exit(cname: str, seconds: float) -> bool:
-    return C.wait_until(lambda: C.container_state(cname) != "running", seconds, interval=1.0)
+def _wait_exit(name: str, seconds: float) -> bool:
+    return C.wait_until(lambda: runtime_state(name) != "running", seconds, interval=1.0)
 
 
 def stop(name: str = DEFAULT_NAME, force: bool = False) -> bool:
@@ -1599,15 +2184,19 @@ def stop(name: str = DEFAULT_NAME, force: bool = False) -> bool:
 
 def _stop(name: str, force: bool = False) -> bool:
     cname = container_name(name)
-    cstate = C.container_state(cname)
+    cstate = runtime_state(name)
     if cstate is None:
         C.info("模拟器 %s 没有在运行" % name)
         return False
     st = load_state(name)
+    native = instance_runner(name, st) == "native"
     t0 = time.time()
     if cstate == "running" and force:
         C.warn("--force：直接结束 QEMU（客体没有正常关机，ext4 下次启动时回放日志）")
-        C.docker("kill", cname, check=False, capture=True)
+        if native:
+            _native_signal(name, signal.SIGKILL)
+        else:
+            C.docker("kill", cname, check=False, capture=True)
     elif cstate == "running":
         port = _state_port(st)
         if port:
@@ -1616,20 +2205,26 @@ def _stop(name: str, force: bool = False) -> bool:
                 _target(name, port).ssh("sudo systemctl poweroff", check=False, capture=True, timeout=30)
             except C.PslError as e:
                 C.warn("ssh poweroff：%s" % e)
-        if not _wait_exit(cname, POWEROFF_WAIT if port else 1):
+        if not _wait_exit(name, POWEROFF_WAIT if port else 1):
             C.warn("QEMU 还在运行：经监视器发 system_powerdown")
             monitor_command(name, "system_powerdown")
-            if not _wait_exit(cname, POWERDOWN_WAIT):
-                C.warn("还在运行：docker stop")
-                C.docker("stop", "-t", "10", cname, check=False, capture=True)
-    _remove_container(name)
+            if not _wait_exit(name, POWERDOWN_WAIT):
+                if native:
+                    C.warn("还在运行：给 QEMU 发 SIGTERM")
+                    _native_signal(name, signal.SIGTERM)
+                    if not _wait_exit(name, 10):
+                        _native_signal(name, signal.SIGKILL)
+                else:
+                    C.warn("还在运行：docker stop")
+                    C.docker("stop", "-t", "10", cname, check=False, capture=True)
+    _remove_runtime(name)
     code = ""
     try:
         code = (instance_dir(name) / "qemu.exit").read_text().split()[0]
     except (OSError, IndexError):
         pass
-    C.info("模拟器 %s 已停止（用时 %s%s），容器已删除" % (name, _dur(time.time() - t0),
-                                                    "，QEMU 退出码 " + code if code else ""))
+    C.info("模拟器 %s 已停止（用时 %s%s）%s" % (name, _dur(time.time() - t0), "，QEMU 退出码 " + code if code else "",
+                                         "" if native else "，容器已删除"))
     if st and instance_dir(name).is_dir():
         st["last_stop"] = _now()
         save_state(name, st)
@@ -1662,13 +2257,17 @@ def status(name: str = DEFAULT_NAME, check_ssh: bool = True) -> dict:
     d = instance_dir(name)
     st = load_state(name)
     cname = container_name(name)
-    cstate = C.container_state(cname)
+    cstate = runtime_state(name)
+    runner = instance_runner(name, st) if st else None
     port = _state_port(st)
     bd = st.get("backend_descriptor") or {}
     res = {"name": name, "exists": (d / "emu.json").exists(), "container": cname, "container_state": cstate,
            "running": cstate == "running", "backend": st.get("backend"), "backend_local_only": bd.get("local_only"),
            "backend_source": bd.get("source"), "ssh_port": port,
-           "container_endpoint": "%s:%s" % (cname, port) if port else None,
+           "container_endpoint": ("%s:%s" % (DOCKER_HOST_ALIAS if runner == "native" else cname, port)) if port else None,
+           "runner": runner, "accel": st.get("accel") or ("tcg" if st else None), "machine": st.get("machine"),
+           "qemu_binary": st.get("qemu_binary"), "qemu_binary_sha256": st.get("qemu_binary_sha256"),
+           "run_dir": st.get("run_dir"), "pid": None,
            "memory": st.get("memory"), "smp": st.get("smp"), "cpu": st.get("cpu"), "image": st.get("image"),
            "image_id": st.get("image_id"), "qemu_version": st.get("qemu_version"),
            "virtfs_model": st.get("virtfs_model"), "legacy_getty": st.get("legacy_getty"),
@@ -1677,7 +2276,14 @@ def status(name: str = DEFAULT_NAME, check_ssh: bool = True) -> dict:
            "last_boot_seconds": st.get("last_boot_seconds"), "last_start": st.get("last_start"),
            "last_stop": st.get("last_stop"), "base": st.get("base"), "uptime_seconds": None,
            "ssh_reachable": None, "overlay": None, "last_exit": None}
-    if cstate == "running":
+    if cstate == "running" and runner == "native":
+        res["pid"] = _native_pids(name, st)[1] or None
+        try:
+            stamp = (d / "qemu.started").read_text().split()[0]
+            res["uptime_seconds"] = int(time.time() - calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")))
+        except (OSError, IndexError, ValueError):
+            pass
+    elif cstate == "running":
         cp = C.docker("container", "inspect", "--format", "{{.State.StartedAt}}", cname, check=False, capture=True)
         started = _parse_docker_time(cp.stdout or "") if cp.returncode == 0 else None
         if started:
@@ -1705,13 +2311,15 @@ def _print_status(res: dict) -> None:
     if not res["exists"] and not res["container_state"]:
         print("没有模拟器实例 %s（psl emu start%s 创建）" % (name, _opt(name)))
         return
-    state = {"running": "运行中", "exited": "已退出（容器还在）", "created": "已创建（未运行）"}.get(
-        res["container_state"] or "", res["container_state"] or "已停止")
+    native = res.get("runner") == "native"
+    state = {"running": "运行中", "exited": "已退出（%s）" % ("还没有收拾：psl emu stop" if native else "容器还在"),
+             "created": "已创建（未运行）"}.get(res["container_state"] or "", res["container_state"] or "已停止")
     up = "，已运行 %s" % _dur(res["uptime_seconds"]) if res.get("uptime_seconds") is not None else ""
-    print("模拟器 %s：%s（容器 %s%s）" % (name, state, res["container"], up))
+    where = ("原生 QEMU%s" % ("，进程 %d" % res["pid"] if res.get("pid") else "")) if native else "容器 " + res["container"]
+    print("模拟器 %s：%s（%s%s）" % (name, state, where, up))
     if res["running"]:
         ssh = {True: "可达", False: "不可达", None: "未检查"}[res["ssh_reachable"]]
-        print("  SSH：%s（127.0.0.1:%s；容器内 %s）  psl shell -t emu:%s"
+        print("  SSH：%s（127.0.0.1:%s；Docker 容器里 %s）  psl shell -t emu:%s"
               % (ssh, res["ssh_port"], res["container_endpoint"], name))
     elif res.get("last_exit"):
         print("  上次 QEMU 退出：退出码 %s" % res["last_exit"].replace(" ", "，"))
@@ -1720,8 +2328,14 @@ def _print_status(res: dict) -> None:
                                    res.get("backend_source") or "?"))
     else:
         print("  后端：—")
-    if res.get("smp"):
-        print("  QEMU：-cpu %s，%s 核 / %s MiB，TCG，镜像 %s%s；SSH 端口 %s"
+    if res.get("smp") and native:
+        print("  QEMU：原生 %s%s，-M %s -cpu %s -accel %s，%s 核 / %s MiB；SSH 端口 %s"
+              % (C.rel(Path(res.get("qemu_binary") or "?")), "（%s）" % res["qemu_version"] if res.get("qemu_version") else "",
+                 res.get("machine") or QEMU_MACHINE, res.get("cpu") or "?", (res.get("accel") or "?").upper(),
+                 res["smp"], res["memory"], res["ssh_port"]))
+        print("  套接字：%s（串口、监视器%s）" % (res.get("run_dir") or "?", "" if res["running"] else "；没有运行时不在"))
+    elif res.get("smp"):
+        print("  QEMU：Docker 容器，-cpu %s，%s 核 / %s MiB，TCG，镜像 %s%s；SSH 端口 %s"
               % (res.get("cpu") or "max", res["smp"], res["memory"], res["image"],
                  "（%s）" % res["qemu_version"] if res.get("qemu_version") else "", res["ssh_port"]))
     else:
@@ -1797,7 +2411,8 @@ def reset(name: str = DEFAULT_NAME, force: bool = False) -> None:
 # ---------------------------------------------------------------- 命令
 def cmd_start(args) -> int:
     res = start(args.name, backend=args.backend, ssh_port=args.ssh_port, memory=args.memory, smp=args.smp,
-                share=args.share, timeout=args.timeout, fresh=args.fresh, allow_boot_update=args.allow_boot_update)
+                share=args.share, timeout=args.timeout, fresh=args.fresh, allow_boot_update=args.allow_boot_update,
+                runner=getattr(args, "runner", None), accel=getattr(args, "accel", None))
     if "boot_seconds" in res:
         _print_started(res)
     else:
@@ -1823,7 +2438,12 @@ def cmd_console(args) -> int:
     name = check_name(args.name)
     if not is_running(name):
         C.die("模拟器 %s 没有在运行" % name)
-    if sys.stdin.isatty() and sys.stdout.isatty():
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if instance_runner(name) == "native":
+        if interactive:
+            C.info("串口控制台 %s（Ctrl-] 断开；按回车显示提示符；开发镜像的串口自动以 root 登录）" % name)
+        return _console_relay(str(native_run_dir(name) / "serial.sock"), interactive)
+    if interactive:
         C.info("串口控制台 %s（Ctrl-] 断开；按回车显示提示符；开发镜像的串口自动以 root 登录）" % name)
         argv = ["exec", "-it", container_name(name), "socat", "-,raw,echo=0,escape=0x1d", "UNIX-CONNECT:" + CT_SERIAL_SOCK]
     else:
@@ -1842,18 +2462,30 @@ def cmd_list(args) -> int:
         for p in STATE_ROOT.iterdir():
             if p.is_dir() and NAME_RE.match(p.name) and (p / "emu.json").exists():
                 names.add(p.name)
-    cp = C.docker("ps", "-a", "--filter", "label=psl.emu", "--format", '{{.Label "psl.emu"}}\t{{.State}}',
-                  check=False, capture=True)
     states = {}
-    for line in (cp.stdout or "").splitlines():
-        n, _, s = line.partition("\t")
-        if n:
-            states[n] = s
-            names.add(n)
+    runners = {n: instance_runner(n) for n in names}
+    for n in names:
+        if runners[n] == "native":
+            states[n] = runtime_state(n) or ""
+    # Docker 只在有 docker 实例（或默认用 docker）时才问：没装 Docker 的宿主上 psl emu list 照样能用
+    if C.have("docker") and ("docker" in runners.values() or default_runner() == "docker"):
+        try:
+            cp = C.docker("ps", "-a", "--filter", "label=psl.emu", "--format", '{{.Label "psl.emu"}}\t{{.State}}',
+                          check=False, capture=True, timeout=30)
+        except C.PslError as e:
+            C.warn("查不了 Docker 容器：%s" % e)
+            cp = None
+        for line in ((cp.stdout if cp is not None else "") or "").splitlines():
+            n, _, s = line.partition("\t")
+            if n and runners.get(n, "docker") == "docker":
+                states[n] = s
+                names.add(n)
+                runners.setdefault(n, "docker")
     if not names:
         print("（没有模拟器实例；psl emu start 创建 default）")
     else:
-        print(C.pad("名字", 16) + C.pad("状态", 10) + C.pad("端口", 7) + C.pad("后端", 20) + C.pad("覆盖层占用", 12) + "rootfs 后备")
+        print(C.pad("名字", 16) + C.pad("状态", 10) + C.pad("运行方式", 12) + C.pad("端口", 7) + C.pad("后端", 20)
+              + C.pad("覆盖层占用", 12) + "rootfs 后备")
         for n in sorted(names):
             st = load_state(n) if NAME_RE.match(n) else {}
             ov = STATE_ROOT / n / "root.qcow2"
@@ -1864,9 +2496,13 @@ def cmd_list(args) -> int:
             rec = st.get("overlay") or {}
             back = (C.rel(Path(rec["backing_host"])) + ("" if rec.get("snapshot") else "（无快照）")) \
                 if rec.get("backing_host") else "—"
-            print(C.pad(n, 16) + C.pad(state, 10) + C.pad(str(_state_port(st) or "—"), 7) + C.pad(be, 20)
+            rn = runners.get(n, "docker")
+            if rn == "native" and st.get("accel"):
+                rn += "/" + st["accel"]
+            print(C.pad(n, 16) + C.pad(state, 10) + C.pad(rn, 12) + C.pad(str(_state_port(st) or "—"), 7) + C.pad(be, 20)
                   + C.pad(size, 12) + back)
     print()
+    print("新启动的运行方式：%s（%s 或 psl emu start --runner 可改）" % (default_runner(), RUNNER_ENV))
     print("后端（%s 优先于 %s；默认 %s）：" % (C.rel(LOCAL_BACKENDS_DIR), C.rel(BACKENDS_DIR), default_backend()))
     for n, p in sorted(backend_index().items()):
         try:
@@ -1900,14 +2536,19 @@ def register(sub) -> None:
     q.add_argument("--fresh", action="store_true", help="先删掉这个实例（覆盖层、日志、默认共享目录）再启动")
     q.add_argument("--allow-boot-update", action="store_true",
                    help="stageA 的内核/initramfs 变了时保留覆盖层继续用（rootfs 有快照，不受 stageA 重建影响）")
+    q.add_argument("--runner", choices=RUNNERS,
+                   help="QEMU 怎么跑：native（宿主上的原生 QEMU）或 docker（容器里，TCG）；默认 %s 或上次的（%s）"
+                        % (default_runner(), RUNNER_ENV))
+    q.add_argument("--accel", choices=ACCELS,
+                   help="原生运行时的 CPU 加速：hvf（默认）或 tcg；描述里固定了 qemu_accel 的后端总是 TCG（%s）" % ACCEL_ENV)
     q.set_defaults(func=cmd_start)
 
-    q = sp.add_parser("stop", help="关机（ssh poweroff → 监视器 system_powerdown → docker stop）并删除容器")
+    q = sp.add_parser("stop", help="关机（ssh poweroff → 监视器 system_powerdown → docker stop / SIGTERM）并收拾容器或进程记录")
     add_name(q)
     q.add_argument("--force", action="store_true", help="不等客体关机，直接结束 QEMU")
     q.set_defaults(func=cmd_stop)
 
-    q = sp.add_parser("status", help="容器状态、SSH 是否可达、运行时间、后端、端口、覆盖层占用")
+    q = sp.add_parser("status", help="运行状态（容器或原生进程）、SSH 是否可达、运行时间、后端、端口、覆盖层占用")
     add_name(q)
     q.add_argument("--json", action="store_true", help="输出 JSON")
     q.set_defaults(func=cmd_status)

@@ -54,11 +54,19 @@ class VivianRun(S.Run):
             p = C.WORK / str(be.get(key))
             if not p.exists():
                 raise S.Missing("没有 %s（Stage B 的导出：stageb-qemu/out/export/emu）" % C.rel(p))
+        if emu.default_runner() == "native":          # 原生运行方式：阶段 B 的 macOS 版 QEMU，不要镜像
+            binary = emu.native_qemu_binary(be)
+            problem = emu.check_model_qemu(binary)
+            if problem:
+                raise S.Missing(problem)
+            self.info["model"] = {"runner": "native", "qemu_binary": emu._public_path(str(binary)),
+                                  "qemu_binary_sha256": C.sha256_file(binary)}
+            return
         image = emu.backend_image(be)
         cp = C.docker("image", "inspect", "--format", "{{.Id}}", image, check=False, capture=True)
         if cp.returncode != 0:
             raise S.Missing("没有 QEMU 镜像 %s（Stage B 构建：stageb-qemu/docker/build-emu-qemu.sh）" % image)
-        self.info["model"] = {"image": image, "image_id": (cp.stdout or "").strip()}
+        self.info["model"] = {"runner": "docker", "image": image, "image_id": (cp.stdout or "").strip()}
 
     # ------------------------------------------------------------ 启动、重启
     def load(self, rec: str) -> None:
@@ -76,6 +84,8 @@ class VivianRun(S.Run):
             argv += ["--fresh", "--backend", self.EMU_BACKEND, "--ssh-port", str(S.ssh_port()), "--share", str(self.share)]
         self.psl(*argv, timeout=1800)
         self.boots += 1
+        if fresh:
+            self.note_emu()
         self.check_marker()
 
     def start(self) -> None:
