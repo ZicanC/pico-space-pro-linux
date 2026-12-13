@@ -360,7 +360,7 @@ run_test T21-ab-none-android 300 "$BASE psl.meta=lpx:psl_meta_badhash psl.rootwa
   'Kernel panic' "$SHELLERR" 'blockdev_ro：' 'switch_root →' '改用槽 1'
 
 # T22：更新中途断电（README §11.12）。同一块盘连着四次启动：
-#   b1 写槽 1 写到一半（更新包只喂了前 64 MiB）时断电；b2 再装，这次在准备槽 1 的 var 时断电；
+#   b1 写槽 1 写到一半（更新包只喂了前 64 MiB）时断电；b2 再装，这次在准备槽 1 的 var 做到一半时断电；
 #   每次断电后都必须：照常从槽 0 启动（psl_var0、psl_meta 的 ext4 日志由 initramfs 的 fsck 回放）、槽 1 是 empty、默认槽没变；
 #   b3 完整地再装一次；b4 从槽 1 启动新系统
 if seq_begin T22-ab-powercut; then
@@ -369,8 +369,10 @@ if seq_begin T22-ab-powercut; then
   seq_boot b1 1500 "$BASE psltest=installcut-vdb" "$AB_BC" - rw:ab.img bundle-v2.tar
   seq_expect b1 'psl_meta：第 1 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0' 'PSL-BOOTTEST update: psl-update: 目标：槽 1' 'PSL-BOOTTEST update: psl-update: 读更新包并写入槽 1'
   seq_reject b1 '回读校验' 'PSL-BOOTTEST done'
-  SEQ_KILL_RE='PSL-BOOTTEST update: psl-update: 准备槽 1 的 var'; SEQ_KILL_DELAY=0.5
-  seq_boot b2 1500 "$BASE psltest=status,install-vdb" "$AB_BC" - rw:ab.img bundle-v2.tar
+  # 断电点是注入的停顿点（psltest=installvarcut：准备槽 1 的 var 做到一半、在第一个 rsync 处停住打标记），不看客户机快慢。
+  # 原来是“出现「准备槽 1 的 var」后 0.5s 断电”，按 Docker 时代的 TCG 定的；HVF 下 0.5s 内就装完了，槽 1 成了默认槽
+  SEQ_KILL_RE='PSL-BOOTTEST update: PSL-BOOTTEST var-stalled'; SEQ_KILL_DELAY=1
+  seq_boot b2 1500 "$BASE psltest=status,installvarcut-vdb" "$AB_BC" - rw:ab.img bundle-v2.tar
   seq_expect b2 'psl_meta：第 2 次启动，Linux 尝试 1/3（槽 0，good；默认槽 0' '根文件系统：lpx:psl_root0 → /dev/mapper/psl_root0-verity（ro,noatime），dm-verity' \
     '/var：lpx:psl_var0 → /dev/mapper/psl_var0' "PSL-BOOTTEST image=$V1_VERSION verity=V bootok=active" "$RUNNING" "$HEALTHY" \
     'PSL-BOOTTEST status: 默认槽：0' 'PSL-BOOTTEST status: 槽 0：good，未成功的启动 0 次' 'PSL-BOOTTEST status: 槽 1：empty' 'PSL-BOOTTEST update: psl-update: 回读校验'

@@ -15,17 +15,9 @@ if [ "$PSL_BUILD_BACKEND" = builder ]; then
   [ ! -f "$ST/nspawn-boot.log" ] || cp "$ST/nspawn-boot.log" "$OUT_DIR/rootfs/nspawn-boot.log"
   # 2) 设备虚拟机：阶段 A 的测试内核（EROFS、loop、ext4 都编进了内核），Mac 上的原生 QEMU。vda = 被测 ext4（snapshot=on），
   #    vdb = 被测 erofs（只读），vdc = ctl 盘；同一个 updtest、同一条逐文件比较（in-container/erofs-vm-check.sh）
-  for d in /opt/homebrew/opt/coreutils/libexec/gnubin /usr/local/opt/coreutils/libexec/gnubin; do [ -d $d ] && PATH=$d:$PATH; done
-  case "${PSL_QEMU_ACCEL:-hvf}" in hvf) MACH=(-M virt,gic-version=3 -cpu host -accel hvf) ;; *) MACH=(-M virt -cpu max -accel tcg,thread=multi) ;; esac
   E=$ST/erofsvm; mkdir -p "$LOG_DIR"
   if [ -s "$E/initrd.cpio" ] && [ -s "$E/ctl.img" ]; then
-    echo "== 设备虚拟机：$(head -1 "$OUT_DIR/test-kernel/kernelrelease") 测试内核，QEMU $(qemu-system-aarch64 --version | head -1 | awk '{print $4}')（${PSL_QEMU_ACCEL:-hvf}）"
-    timeout 900 qemu-system-aarch64 "${MACH[@]}" -smp 4 -m 2048 -display none -serial stdio -monitor none -nic none -no-reboot \
-      -kernel "$OUT_DIR/test-kernel/Image" -initrd "$E/initrd.cpio" -append "console=ttyAMA0 panic=-1" \
-      -drive "file=$OUT_DIR/rootfs/psl-rootfs-aarch64.ext4,format=raw,if=none,snapshot=on,id=d0" -device virtio-blk-pci,drive=d0,romfile= \
-      -drive "file=$OUT_DIR/rootfs/psl-rootfs-aarch64.erofs,format=raw,if=none,readonly=on,id=d1" -device virtio-blk-pci,drive=d1,romfile= \
-      -drive "file=$E/ctl.img,format=raw,if=none,readonly=on,id=d2" -device virtio-blk-pci,drive=d2,romfile= \
-      < /dev/null 2>&1 | tr -d '\r' > "$LOG_DIR/verify-rootfs-erofsvm.log" || true
+    devvm "$LOG_DIR/verify-rootfs-erofsvm.log" "$E" "$OUT_DIR/rootfs/psl-rootfs-aarch64.ext4:snap" "$OUT_DIR/rootfs/psl-rootfs-aarch64.erofs:ro"
     grep -aE "^(PASS|FAIL|    |== )" "$LOG_DIR/verify-rootfs-erofsvm.log" | tee "$T/v.log" || true
   else
     echo "FAIL: 没有设备虚拟机启动包（容器部分没跑完）" | tee "$T/v.log"

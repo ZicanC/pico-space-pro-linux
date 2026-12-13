@@ -54,6 +54,24 @@ vfetch() {
 }
 # wrel 路径：WORK 下的路径 -> 相对 WORK 的路径（Builder VM 里在 /psl/src/ 下）
 wrel() { case "$1" in "$PSL_WORK"/*) echo "${1#"$PSL_WORK"/}";; *) echo "不在 WORK（${PSL_WORK}）里：$1" >&2; return 1;; esac; }
+# devvm 日志 启动包目录 镜像[:ro|:snap]…：设备虚拟机（Builder VM 后端里要用 EROFS 的检查；Builder VM 的内核没有 EROFS）。
+# 阶段 A 的测试内核（out/test-kernel）+ rootfs/in-container/erofs-vm-pack.sh 打的 initrd.cpio，Mac 上的原生 QEMU
+# （PSL_QEMU_ACCEL，默认 hvf）。镜像按顺序成为 vda、vdb…（:ro 只读，:snap 是 QEMU snapshot=on：写入不落到镜像上），
+# 启动包里的 ctl.img 是最后一块盘。串口输出（去掉 \r）写进日志，结果由调用者从日志里读
+devvm() {
+  local log=$1 pk=$2 i=0 spec o d; shift 2
+  local -a mach drv=()
+  for d in /opt/homebrew/opt/coreutils/libexec/gnubin /usr/local/opt/coreutils/libexec/gnubin; do [ -d $d ] && PATH=$d:$PATH; done
+  case "${PSL_QEMU_ACCEL:-hvf}" in hvf) mach=(-M virt,gic-version=3 -cpu host -accel hvf) ;; *) mach=(-M virt -cpu max -accel tcg,thread=multi) ;; esac
+  for spec in "$@" "$pk/ctl.img:ro"; do
+    case "$spec" in *:snap) o=snapshot=on ;; *) o=readonly=on ;; esac
+    drv+=(-drive "file=${spec%:*},format=raw,if=none,$o,id=d$i" -device "virtio-blk-pci,drive=d$i,romfile="); i=$((i + 1))
+  done
+  echo "== 设备虚拟机：$(head -1 "$OUT_DIR/test-kernel/kernelrelease") 测试内核，QEMU $(qemu-system-aarch64 --version | head -1 | awk '{print $4}')（${PSL_QEMU_ACCEL:-hvf}）"
+  timeout 900 qemu-system-aarch64 "${mach[@]}" -smp 4 -m 2048 -display none -serial stdio -monitor none -nic none -no-reboot \
+    -kernel "$OUT_DIR/test-kernel/Image" -initrd "$pk/initrd.cpio" -append "console=ttyAMA0 panic=-1" "${drv[@]}" \
+    < /dev/null 2>&1 | tr -d '\r' > "$log" || true
+}
 
 die() { log "错误: $*"; exit 1; }
 

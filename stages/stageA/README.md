@@ -690,7 +690,7 @@ A/B 的 QEMU 场景（盘是可写副本，写入跨启动保留；每次启动�
 2. **`ACTIVE` 最后才改，而且和 `SLOT<n>_STATE=new` 在同一次原子替换里**。bootstate 的每次修改都是“写新文件 → 刷盘 → 改名覆盖 → sync”，任何时刻断电，文件要么是旧内容要么是新内容。initramfs 里的写法相同，只是没有单独的刷盘一步，靠 ext4 的 `auto_da_alloc`（改名覆盖时先把新文件的数据落盘）。
 3. **正在用的槽一个字节都不写**：根是只读的 erofs；它的 var 和 `psl_meta` 是 ext4，断电后由 initramfs 的 `fsck`（`e2fsck -p`）回放日志。
 
-T22 在 QEMU 里验证了两个断电点（写镜像途中、准备 var 途中），做法是在串口日志出现标记后 `kill -9` QEMU：客户机里还没交给虚拟盘的数据全部丢失，已经交出去的保留。这相当于没有易失写缓存的盘；**真实 UFS 的写缓存、掉电时写了一半的扇区没有模拟**，要在真机上用反复断电来测。
+T22 在 QEMU 里验证了两个断电点（写镜像途中、准备 var 途中），做法是客户机在注入的停顿点停住、打标记，宿主见到标记后 `kill -9` QEMU（§14.3）：客户机里还没交给虚拟盘的数据全部丢失，已经交出去的保留。这相当于没有易失写缓存的盘；**真实 UFS 的写缓存、掉电时写了一半的扇区没有模拟**，要在真机上用反复断电来测。
 
 断电发生在新槽第一次启动的过程中，和启动失败一样计数（§11.6）。
 
@@ -795,7 +795,7 @@ devtools 模拟器里给 `psl-zram.service` 加的“失败自动重试”drop-i
 |---|---|
 | `kernel-test/build-test-kernel.sh` | `builder/job.sh kernel`：虚拟机自己的工具链（GCC 16.1.1、binutils 2.46），挂载点和容器相同（`/src /cache /build /out`），构建树在虚拟机缓存盘 `/var/cache/psl/build/stagea-kbuild`（相当于 docker 卷 `psl-stagea-kbuild`） |
 | `rootfs/build-rootfs.sh` | `builder/job.sh rootfs`：宿主上用 `gpgv` 和 Builder VM 固定的同一把 Arch Linux ARM 构建密钥核对引导 tarball（不再 `docker import`）；虚拟机里把**同一个 tarball** 解成目录当作 `psl-alarm-host` 镜像，每次运行一层新的 overlay（和容器一样，改动不留下），原样运行 `mkrootfs.sh`。结果先取回暂存目录，再按 `publish.sh` 的规则发布到 `out/rootfs`（内容没变的文件不动） |
-| `rootfs/verify-rootfs.sh`、`initramfs/test/psl-tool-test.sh`、`initramfs/test/make-assets.sh` | `builder/job.sh alarm`：同一个 `psl-alarm-host` 替身、同样的挂载点、同一段脚本。`verify-rootfs.sh` 要挂 erofs 的两项在阶段 A 测试内核的设备虚拟机里跑（§14.2），所以它要先有测试内核 |
+| `rootfs/verify-rootfs.sh`、`initramfs/test/psl-tool-test.sh`、`initramfs/test/make-assets.sh` | `builder/job.sh alarm`：同一个 `psl-alarm-host` 替身、同样的挂载点、同一段脚本。`verify-rootfs.sh` 要挂 erofs 的两项、`psl-tool-test.sh` 的 6 项 veritymap 设备测试在阶段 A 测试内核的设备虚拟机里跑（§14.2），所以它们要先有测试内核 |
 | `initramfs/build-initramfs.sh` | `builder/job.sh initramfs`：按 `initramfs.conf` 的 Debian 快照 `debootstrap` 出的 chroot（相当于 `debian:bookworm`），原样运行 `build.sh`。合并原厂 init_boot（仅本地）时，宿主先把原厂 init_boot 和 AOSP 工具复制到 WORK 下的暂存目录（虚拟机看不到 WORK 外面的链接目标），用完删掉 |
 | `initramfs/test/local-stock-handoff.sh`（仅本地） | 不进虚拟机：在 Mac 上直接用 Homebrew QEMU 运行 `in-container/local-stock-handoff.sh`（`PSL_QEMU_ACCEL` 同下）：L1、L2 **2/2 通过**（和 Docker 相同） |
 | `initramfs/test/run-tests.sh` | 不进虚拟机：在 Mac 上直接运行 `in-container/qemu-tests.sh`（Homebrew `qemu-system-aarch64`）。`PSL_QEMU_ACCEL=hvf`（默认，`-cpu host`）或 `tcg`（`-cpu max`，和容器里一样的确定性模拟） |
@@ -821,7 +821,7 @@ devtools 模拟器里给 `psl-zram.service` 加的“失败自动重试”drop-i
 | 检查 | 结果 | 说明 |
 |---|---|---|
 | ash 单元测试（`build-initramfs.sh` 里） | 31/31 | 和 Docker 相同 |
-| psl-tool 单元测试 | 26/26，6 项 dm-verity 设备测试跳过 | 和 Docker 相同（跳过的由 QEMU T27 跑） |
+| psl-tool 单元测试 | **32/32** = 容器里 26/26 + 设备虚拟机里 veritymap 设备测试 6/6 | 容器部分和 Docker 相同（Docker 是 26/26，6 项设备测试因为 Docker Desktop 的内核没有 `DM_VERITY` 跳过，由 QEMU T27 跑）。Builder VM 的内核有 dm-verity 但没有 EROFS：直接在里面跑，第 3 项（经 dm-verity 挂载 erofs）失败，第 5 项（root hash 不对时挂不上）会因为根本挂不了 erofs 而“通过”，不算数。所以这 6 项整组推迟：容器里照常生成 `v.erofs`/`v.env`，连同 `psl-tool` 和 `verity-dev-tests.sh` 放进 ctl 盘，用 `rootfs/in-container/erofs-vm-pack.sh` 打的同一种启动包、阶段 A 测试内核（EROFS、dm-verity、loop 都在内核里）启动，在被测 rootfs 的可写副本（`snapshot=on`）里 chroot 运行同一份 `verity-dev-tests.sh`（判据和说明文字不变，和 T27 同一份）。第 5 项这次是真的：内核报 `metadata block … is corrupted`，erofs 读不出超级块。日志 `logs/psl-tool-test.log`（含设备虚拟机那段）、`logs/psl-tool-test-vdtvm.log`（串口全文） |
 | rootfs 验证（`verify-rootfs.sh`） | **80/80**（和 Docker 相同；容器里 78 项 + 设备虚拟机里 2 项） | Builder VM 的内核（Arch Linux ARM 的 `linux-aarch64` 7.3.8）**没有 EROFS**（既不是模块也没编进去），要挂 erofs 的两项不能在容器替身里跑：“psl-update 全流程”（`psl-update` 自己要 `mount -t erofs` 新槽来准备 var，这是产品代码，不能换成用户态解包）和“erofs 与 ext4 内容逐文件一致”（判据是用内核挂载 erofs、逐个文件算 sha256，再和构建时的 `tree.sha256` 比）。这两项改在**设备虚拟机**里跑：阶段 A 的测试内核（EROFS、loop、ext4 编进内核，配置对齐原厂 GKI）+ Mac 上的原生 QEMU，vda 是被测的 ext4（`snapshot=on`，相当于容器里的可写副本 `/tmp/w.ext4`），vdb 是被测的 erofs（只读），vdc 是 `verify.sh` 写出的 ctl 盘。跑的是**同一个** `updtest`（`chroot` 进被测 rootfs 运行）和**同一条** `find … \| sort -z \| xargs -0 sha256sum` + `diff -q`，用的是 rootfs 自己的工具；说明文字也是同一份。和 Docker 唯一的不同是 erofs 由测试内核的驱动挂载，而 Docker 用的是 Docker Desktop 的内核——测试内核更接近设备上的原厂 GKI，所以这样更贴近判据本意。不选 `fsck.erofs --extract`：它是用户态解压，测不到内核能不能挂载、读对，`psl-update` 那一项也根本绕不开内核挂载。逐文件比较是 39 002 个文件，和 Docker 那次相同。实现：`rootfs/in-container/erofs-vm-pack.sh`（打启动包：rootfs 自己的静态 busybox、测试内核的 `virtio_blk.ko`、`/init`；`/dev` 照 PSL initramfs 的 `psl_devfs` 补 devpts、`/dev/fd` 等）、`erofs-vm-check.sh`（虚拟机里跑的两项）、`verify.sh` 的 `PSL_VERIFY_EROFS_DIR`（不设时和以前完全一样），日志 `logs/verify-rootfs-erofsvm.log`。另外两处为虚拟机调整过：`/out` 先复制到虚拟机缓存盘上再挂进去（9p 上的文件做 loop 设备读出来不对，veritysetup 会失败），`systemd-nspawn` 加 `--private-network`（`PSL_NSPAWN_NET`；容器和虚拟机共用网络命名空间，被测系统的 sshd 抢不到 22 端口） |
 
 ### 14.3 QEMU 场景（Mac 原生 QEMU 11.1.4，HVF）
@@ -835,6 +835,15 @@ T25 102 秒（289 秒）。`PSL_QEMU_ACCEL=tcg`（原生 QEMU 的 TCG，`-cpu ma
 关机抢在转写进程之前，最后几行到不了串口（TCG 慢，碰巧来得及）。修法在 `in-container/mkassets.sh`：打完 `done`
 先关掉管道、等转写进程结束（最多 10 秒）再关机。判据没改，重新生成素材后 27/27。
 
+M5.9 的干净检出回归里 T22 失败过一次（26/27）：b2 原来是“串口出现「准备槽 1 的 var」后 0.5 秒 `kill -9`”，这个时长是按
+Docker 时代的 TCG 定的；HVF 下整个准备 var 的步骤在 0.5 秒内就做完了（`install-vdb rc=0`），槽 1 装好并成了默认槽，
+b3、b4 的期望全对不上（主树那次 27/27 是碰巧赶上）。现在断电点是确定的，和 b1 一样用注入的停顿点：测试 rootfs 的
+`boottest` 新增步骤 `installvarcut-<盘>`，在 PATH 最前面放一个只打标记（`PSL-BOOTTEST var-stalled`）、不返回的 `rsync`
+替身再调 `psl-update install`。psl-update 本身没改（它用调用者的 PATH），于是新槽的 var 已经 `mkfs`、挂上、拷进新镜像自带的
+`/var`，停在第一个 rsync（把当前 `/var` 盖上去）处；宿主见到标记 1 秒后断电。实测标记比「准备槽 1 的 var」晚 0.03 秒出现，
+可见原来的 0.5 秒在 HVF 下根本卡不住。判据没改（b2 之后照常从槽 0 启动、槽 1 是 `empty`、默认槽没变，b3、b4 同前），
+Docker/TCG 路径用的是同一份脚本。T22 在 HVF 下连跑三次都通过（111、109、107 秒），之后全部 27 个场景 27/27（14 分 51 秒）。
+
 ### 14.4 实测耗时（2026-12-12，Apple M4，Builder VM 4 CPU / 4096 MB）
 
 | 步骤 | 耗时 | 说明 |
@@ -842,10 +851,10 @@ T25 102 秒（289 秒）。`PSL_QEMU_ACCEL=tcg`（原生 QEMU 的 TCG，`-cpu ma
 | `build-test-kernel.sh`（从零构建） | 作业 521 秒，整条命令 8 分 43 秒 | Image + 539 个模块，`-j4` |
 | `build-rootfs.sh` | 作业 226 秒，整条命令 4 分 49 秒 | 含第一次解开引导 tarball（约 1 分钟）；之后的重建不用再解 |
 | `build-initramfs.sh`（含原厂合并） | 作业 65 秒，整条命令 1 分 14 秒 | 含第一次 `debootstrap` 和快照里的 `apt-get`（约 60 秒）；Debian 的 chroot 留在缓存盘上，下次直接用 |
-| `psl-tool-test.sh` | 作业 104 秒 | |
+| `psl-tool-test.sh` | 作业 104 秒；加上设备虚拟机后整条命令 50 秒 | 容器部分 26 项 + 设备虚拟机 6 项（约 10 秒）；后来那次虚拟机缓存盘上已经有解开的引导 tarball |
 | `verify-rootfs.sh` | 整条命令 2 分 54 秒 | 容器部分作业 160 秒（含 `pacman -Sy` 联网和 nspawn 启动），设备虚拟机约 10 秒 |
-| `make-assets.sh` | 作业 373 秒 | 素材约 11 GiB（稀疏） |
-| `run-tests.sh`（HVF） | 14 分 42 秒 | 27 个场景 |
+| `make-assets.sh` | 作业 373 秒（重跑 311 秒） | 素材约 11 GiB（稀疏）；平时用不到，可以删，要跑 QEMU 场景时重建 |
+| `run-tests.sh`（HVF） | 14 分 42 秒（T22 改成停顿点断电后 14 分 51 秒） | 27 个场景 |
 
 ### 14.5 限制和注意事项
 

@@ -285,8 +285,8 @@ Homebrew QEMU 跑（HVF，`PSL_QEMU_ACCEL=tcg` 可选）。细节、对照表和
 | 产物 | 和 Docker 产物比 | 原来的测试 |
 |---|---|---|
 | 阶段 A rootfs | ext4、erofs **逐字节相同**（冻结的 `78a4cca7…`、`d0a307f4…`） | verify 80/80：要挂 erofs 的 2 项（本机内核没有 EROFS）在阶段 A 测试内核的设备虚拟机里跑，同一份判据 |
-| 阶段 A initramfs（含仅本地的 init_boot） | **逐字节相同**（`162d9075…`；本地的 `f655157e…`、`340ed8bc…`） | ash 31/31、psl-tool 26/26 |
-| 阶段 A 测试内核 | 模块清单和 `modules.dep`/`.alias`/`.symbols` 相同；Image、`.ko` 因编译器不同（Debian GCC 12.2 → Arch GCC 16.1.1）而不同，配置只差 18 个工具链符号 | QEMU 27/27（HVF，14 分 42 秒） |
+| 阶段 A initramfs（含仅本地的 init_boot） | **逐字节相同**（`162d9075…`；本地的 `f655157e…`、`340ed8bc…`） | ash 31/31、psl-tool 32/32（容器 26 项同 Docker；6 项 veritymap 设备测试要挂 erofs，在阶段 A 测试内核的设备虚拟机里跑，Docker 那次是跳过） |
+| 阶段 A 测试内核 | 模块清单和 `modules.dep`/`.alias`/`.symbols` 相同；Image、`.ko` 因编译器不同（Debian GCC 12.2 → Arch GCC 16.1.1）而不同，配置只差 18 个工具链符号 | QEMU 27/27（HVF，14 分 42 秒；T22 的第二个断电点改成注入的停顿点后又跑一遍，27/27，14 分 51 秒，见阶段 A README §14.3） |
 | 阶段 B emu / emu-hmd | 18 个模块索引和加载清单相同；Image、`.ko` 因 clang 19 → 23 不同，配置只差 6 个工具链符号；401/9606 个 modversions CRC 不同（驱动跟着重编） | 完整模式 smoke（bypass 用 emu、mr 用 emu-hmd）都 PASS |
 | 合成器测试内核 | 配置只差 11 个工具链符号（Debian GCC 14.2 → GCC 16.1.1） | 快速模式 smoke PASS |
 

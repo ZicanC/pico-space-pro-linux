@@ -128,7 +128,12 @@ head -c $((D + 8192)) v.erofs > h3.erofs
 # 没有 DM_VERITY）就跳过，同一份脚本由 QEMU 场景 T27-verity-device 在测试内核上跑
 printf 'VROOT=%s\nD=%s\nHELLO=hello-verity\nBLOB_SHA=%s\n' "$VROOT" "$D" "$(sha256sum < vt/usr/lib/blob | cut -d' ' -f1)" > v.env
 export DM_DISABLE_UDEV=1
-if [ -e /dev/mapper/control ] && dmsetup targets 2>/dev/null | grep -q '^verity'; then
+if [ -n "${PSL_VDT_DIR:-}" ]; then
+  # Builder VM 后端（M5.8）：它的内核有 dm-verity 但没有 EROFS，第 3、5 项要挂 erofs（第 5 项在这里会因为挂不了 erofs 而
+  # “通过”，不算数），所以整组 6 项推迟到阶段 A 测试内核的设备虚拟机里跑：同一份脚本、同一个 psl-tool、同一个 v.erofs
+  mkdir -p "$PSL_VDT_DIR/ctl" && cp v.erofs v.env $PT /src/in-container/verity-dev-tests.sh "$PSL_VDT_DIR/ctl/" \
+    && echo "DEFER: veritymap 的 6 项设备测试推迟到阶段 A 测试内核的设备虚拟机（Builder VM 的内核没有 EROFS）" || bad "准备设备虚拟机的输入"
+elif [ -e /dev/mapper/control ] && dmsetup targets 2>/dev/null | grep -q '^verity'; then
   /src/in-container/verity-dev-tests.sh $PT $T > vdt.out 2>&1; cat vdt.out
   pass=$((pass + $(grep -c '^PASS: ' vdt.out))); fail=$((fail + $(grep -c '^FAIL: ' vdt.out)))
   grep -q '^== veritymap 设备测试: PASS=6 FAIL=0$' vdt.out || bad "veritymap 设备测试没有跑完 6 项"

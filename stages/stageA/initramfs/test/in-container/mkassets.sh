@@ -124,6 +124,8 @@ echo "PSL-BOOTTEST image=$(sed -n 's/^IMAGE_VERSION=//p' /usr/lib/psl/image-info
 echo "PSL-BOOTTEST carry: keep=$(cat /etc/psl/keepme 2>/dev/null) drop=$([ -e /etc/dropme.conf ] && echo present || echo absent) var=$(cat /var/lib/psl-ab-marker 2>/dev/null)"
 # 测试计划：cmdline 的 psltest=步骤,步骤…
 #   mark | status | install-<块设备名> | installdg-<块设备名>（--allow-downgrade）| installcut-<块设备名>（只喂前 64 MiB 就停住，等外面断电）
+#   installvarcut-<块设备名>（准备新槽的 var 时停住，等外面断电：新 var 已经 mkfs、挂上、拷进新镜像自带的 /var，
+#     第一个 rsync——把当前 /var 盖上去——换成只打标记、不返回的替身；psl-update 本身不改，它用调用者的 PATH）
 #   verify | bootok | activate-<n> | rollback | canary（读一个平时没人读的文件：dm-verity 场景里它所在的块被改过）| veritytool
 vs() { n=$(sed -n 's/^VERITY_NAME=//p' /run/psl/state); [ -n "$n" ] && DM_DISABLE_UDEV=1 dmsetup status "$n" 2>/dev/null | cut -d' ' -f4; }
 TD=/usr/lib/psl/test
@@ -134,6 +136,8 @@ for step in $(tr ' ' '\n' < /proc/cmdline | sed -n 's/^psltest=//p' | tr ',' ' '
   install-*) psl-update install "/dev/${step#install-}" 2>&1 | sed -u 's/^/PSL-BOOTTEST update: /'; echo "PSL-BOOTTEST $step rc=${PIPESTATUS[0]}";;
   installdg-*) psl-update install --allow-downgrade "/dev/${step#installdg-}" 2>&1 | sed -u 's/^/PSL-BOOTTEST update: /'; echo "PSL-BOOTTEST $step rc=${PIPESTATUS[0]}";;
   installcut-*) { head -c 67108864 "/dev/${step#installcut-}"; sleep 2; echo "PSL-BOOTTEST install-stalled" >&2; sleep 3600; } | psl-update install - 2>&1 | sed -u 's/^/PSL-BOOTTEST update: /';;
+  installvarcut-*) mkdir -p /run/psltest-cut; printf '#!/bin/sh\necho "PSL-BOOTTEST var-stalled"\nexec sleep 3600\n' > /run/psltest-cut/rsync; chmod 755 /run/psltest-cut/rsync
+    PATH=/run/psltest-cut:$PATH psl-update install "/dev/${step#installvarcut-}" 2>&1 | sed -u 's/^/PSL-BOOTTEST update: /';;
   verify) psl-update verify 2>&1 | sed -u 's/^/PSL-BOOTTEST verify: /'; echo "PSL-BOOTTEST verify rc=${PIPESTATUS[0]} verity=$(vs)";;
   bootok) psl-update boot-ok 2>&1 | sed -u 's/^/PSL-BOOTTEST bootok: /'; echo "PSL-BOOTTEST bootok rc=${PIPESTATUS[0]}";;
   activate-*) psl-update activate "${step#activate-}" 2>&1 | sed -u 's/^/PSL-BOOTTEST activate: /'; echo "PSL-BOOTTEST $step rc=${PIPESTATUS[0]}";;
