@@ -53,12 +53,12 @@
 | desktop | 通过 | 3542 | 第一轮 | 空间桌面回归 14 步，含窗口和 DRM 租约的录制回放、MR |
 | selftest | 通过 | 470 | 第一轮 | `psl selftest` 21 步 |
 | simtest | 通过 | 34 | 第一轮 | `psl simtest` 12 项（录制回放） |
-| displaytest | 通过 | 558 | 复跑 | Bypass 窗口，含故障注入，14 个用例 |
-| displaytest-lease | 通过 | 548 | 复跑 | Bypass DRM 租约，14 个用例 |
+| displaytest | 通过 | 558 | 复跑 | Bypass 窗口，含 4 种故障注入，5 个用例 |
+| displaytest-lease | 通过 | 548 | 复跑 | Bypass DRM 租约，5 个用例 |
 | displaytest-dpu | 通过 | 306 | 复跑 | DPU 窗口，8 个用例 |
 | displaytest-dpu-lease | 通过 | 316 | 复跑 | DPU DRM 租约，8 个用例 |
-| displaytest-mr | 通过 | 1239 | 复跑 | MR 窗口，5 个用例 |
-| displaytest-mr-lease | 通过 | 1218 | 复跑 | MR DRM 租约，5 个用例 |
+| displaytest-mr | 通过 | 1239 | 复跑 | MR 窗口，14 个用例 |
+| displaytest-mr-lease | 通过 | 1218 | 复跑 | MR DRM 租约，14 个用例 |
 | sim-fast | 通过 | 83 | 第一轮 | 交互式模拟器快速模式自测，14 项 |
 | sim-replay | 通过 | 76 | 第一轮 | 快速模式回放复核，4 项 |
 | sim-full-bypass | 通过 | 59 | 复跑 | 完整模式 Bypass |
@@ -66,7 +66,7 @@
 | sim-full-mr | 通过 | 60 | 复跑 | 完整模式 MR |
 | sim-full-notap | 通过 | 38 | 复跑 | 模型不接取帧时，启动器提示面板无输出 |
 
-**跳过项：没有。** displaytest 各路径都报告 `SKIP 0，待接入 0`。stagea-verify 容器侧标为 DEFER 的 2 项（psl-update 全流程、erofs 与 ext4 逐文件一致）随后在设备虚拟机里跑过并通过，没有遗漏。
+**跳过项：报告上没有，实际漏了一项。** displaytest 各路径都报告 `SKIP 0，待接入 0`，但 DPU 两条路径里参考解码器对照没有跑，当时不计入任何状态，见第 5 节。stagea-verify 容器侧标为 DEFER 的 2 项（psl-update 全流程、erofs 与 ext4 逐文件一致）随后在设备虚拟机里跑过并通过，没有遗漏。
 
 **启动、退出和重启。** 快速模式和完整模式的每一步都自己启动 QEMU，检查完后退出、释放资源。复跑里 4 个完整模式步骤接连启动了 4 次，第一轮里快速模式和回放各启动一次，每次都顺利进入空间桌面。会话内部的"退出后立即再启动"没有单独的检查项，靠这些连续启动来覆盖。
 
@@ -86,6 +86,7 @@
 
 ## 5. 还没覆盖的
 
+- **DPU 的参考解码器对照在两轮里都没有跑。** displaytest 的 DPU 路径会把同一帧交给阶段 B 的宿主侧参考解码器（另一份独立实现）再解一遍，和模型的输出逐像素比较。干净树里这个解码器根本没有构建：它只有经 Docker 的构建脚本，`psl build system` 里也没有这一步。所以 displaytest-dpu 和 displaytest-dpu-lease 的记录里只写了一行"参考解码器没有跑"，这一项既不算通过也不算跳过，回归照样报通过。这是这份报告第一版漏掉的。M5.11 在主构建树里复跑时又暴露出另一面：那里留着一份 Docker 时代的动态链接版本，在设备虚拟机里跑不起来，错误说明把宿主的绝对路径带进了证据记录，记录被拒收。修复（未提交，随最终提交一起验证）：解码器改在 Builder VM 里静态构建，加成系统构建的 `stageb-dfs-decoder` 一步（24 秒，图案自测 12/12、解码器自测 96/96）；错误说明只留文件名；displaytest 把参考解码器对照单列成 `refdec` 一项，没跑算跳过，对不上算失败。最终提交上的补跑要把 DPU 的两条 displaytest 也算进去。
 - **两轮的代码不完全相同。** 只在第一轮通过的 8 步（qtest、stagea-verify、compositor、desktop、selftest、simtest、sim-fast、sim-replay）用的是 `32147e1`。到 `874619e` 之间有 60 个文件改动，大多是 shellcheck 的写法调整，但也碰到了合成器和桌面包里的脚本、rootfs 构建脚本和测试脚本。要在最终提交上重建，再把这 8 步跑一次，M5.9 才算在单一提交上闭环。这一轮要等 M5.11 的性能测量结束再跑，免得两边互相拖慢。
 - **本机装着 Docker。** 只靠 PATH 替身禁用，没有在卸载了 Docker 的机器上验证。
 - **只跑了 CPU 软件渲染。** GPU（M5.10）成为默认后端之前，要按策略文档再跑一次含 GPU 的全量对照。

@@ -55,6 +55,8 @@ BUILD_STEPS: List[Dict] = [
     # 开屏工具 psl-vst-ap（displaytest 和完整模式要用；M5.9 干净检出里发现系统构建没有这一步）
     {"name": "stageb-display-tools", "title": "阶段 B 开屏工具（psl-vst-ap、psl-bddisplay）",
      "cmd": ["bash", "stageb-qemu/scripts/b12-build-ap.sh", "tools"], "timeout": 1800},
+    {"name": "stageb-dfs-decoder", "title": "阶段 B 的 DFS 参考解码器（displaytest DPU 的独立对照）及其自测",
+     "cmd": ["bash", "stageb-qemu/userspace/dfs/build.sh", "all"], "timeout": 1800},
     {"name": "compositor-kernel", "title": "合成器测试内核", "cmd": ["bash", "compositor/kernel/build-kernel.sh"], "timeout": 7200},
     {"name": "compositor-pkgs", "title": "合成器软件包", "cmd": ["bash", "compositor/pkgs/build-pkgs.sh"], "timeout": 7200},
     # 基础仓库要在合成器 rootfs 之前（它装 psl-copro-sim）。本机锁（out/repo/psl.local）和签名密钥每台机器各有：

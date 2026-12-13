@@ -6,9 +6,11 @@
 #
 #   userspace/dfs/build.sh [build|test|all]    default: all
 #
-# The decoder is plain C99 with no dependency beyond libc, built in the stage B
-# base image (so the result does not depend on the host's compiler) and run
-# there as well. Output: out/b16/psl-dfs-decode, logs/b16-dfs-*.log.
+# The decoder is plain C99 with no dependency beyond libc. With PSL_BUILD_BACKEND=builder
+# (the default, M5.9) it is built static in the Builder VM and its tests run there
+# (scripts/b16-dfs-job.sh); with PSL_BUILD_BACKEND=docker it is built and tested in the stage B
+# base image as before. Either way the result does not depend on the host's compiler.
+# Output: out/b16/psl-dfs-decode, logs/b16-dfs-*.log.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$(cd "$HERE/../.." && pwd)"
@@ -23,7 +25,21 @@ mkdir -p "$B16"
 
 say() { printf '[b16] %s\n' "$*"; }
 
+# M5.9: the Builder VM path. $1 = build|test|all; "--collect" moves the binary into out/b16/
+builder_job() {
+  local rel
+  case "$B16" in "$PSL_WORK"/*) rel=${B16#"$PSL_WORK"/} ;; *) die "$B16 is not below PSL_WORK=$PSL_WORK" ;; esac
+  (cd "$PSL_WORK/devtools" && PSL_WORK="$PSL_WORK" python3 bin/psl builder job --start \
+     --name "stageb-b16-dfs-$1" --collect "$rel" stageb-qemu/scripts/b16-dfs-job.sh "$1") > "$LOGP-$1.log" 2>&1
+}
+
 cmd_build() {
+  if [ "${PSL_BUILD_BACKEND:-builder}" = builder ]; then
+    say "building psl-dfs-decode in the Builder VM (C99, static, -Wall -Wextra -Werror)"
+    builder_job build || { tail -30 "$LOGP-build.log"; die "build failed, see $LOGP-build.log"; }
+    grep -a '^sha256' "$LOGP-build.log" | sed 's/^/[b16] /'
+    return 0
+  fi
   ensure_base_image
   say "building psl-dfs-decode (C99, -Wall -Wextra -Werror)"
   drun -e SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1700000000}" -- bash -c '
@@ -43,6 +59,16 @@ cmd_build() {
 
 cmd_test() {
   [ -x "$B16/psl-dfs-decode" ] || die "no out/b16/psl-dfs-decode: build first"
+  if [ "${PSL_BUILD_BACKEND:-builder}" = builder ]; then
+    say "pattern generator self-test + decoder self-test (Builder VM)"
+    rc=0
+    builder_job test || rc=$?   # env.sh turns on set -e: keep going to print the failing checks
+    grep -aE '^(ok|not ok|# |== |=== )' "$LOGP-test.log" | sed 's/^/  /' | tail -80
+    [ $rc -eq 0 ] || { say "FAIL: see $LOGP-test.log"; return 1; }
+    sed -n '/^=== parameter state/,$p' "$LOGP-test.log" | sed 's/^/  /'
+    say "dfs selftest PASS"
+    return 0
+  fi
   ensure_base_image
   say "pattern generator self-test + decoder self-test"
   drun -- bash -c '
