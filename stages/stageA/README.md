@@ -795,7 +795,7 @@ devtools 模拟器里给 `psl-zram.service` 加的“失败自动重试”drop-i
 |---|---|
 | `kernel-test/build-test-kernel.sh` | `builder/job.sh kernel`：虚拟机自己的工具链（GCC 16.1.1、binutils 2.46），挂载点和容器相同（`/src /cache /build /out`），构建树在虚拟机缓存盘 `/var/cache/psl/build/stagea-kbuild`（相当于 docker 卷 `psl-stagea-kbuild`） |
 | `rootfs/build-rootfs.sh` | `builder/job.sh rootfs`：宿主上用 `gpgv` 和 Builder VM 固定的同一把 Arch Linux ARM 构建密钥核对引导 tarball（不再 `docker import`）；虚拟机里把**同一个 tarball** 解成目录当作 `psl-alarm-host` 镜像，每次运行一层新的 overlay（和容器一样，改动不留下），原样运行 `mkrootfs.sh`。结果先取回暂存目录，再按 `publish.sh` 的规则发布到 `out/rootfs`（内容没变的文件不动） |
-| `rootfs/verify-rootfs.sh`、`initramfs/test/psl-tool-test.sh`、`initramfs/test/make-assets.sh` | `builder/job.sh alarm`：同一个 `psl-alarm-host` 替身、同样的挂载点、同一段脚本 |
+| `rootfs/verify-rootfs.sh`、`initramfs/test/psl-tool-test.sh`、`initramfs/test/make-assets.sh` | `builder/job.sh alarm`：同一个 `psl-alarm-host` 替身、同样的挂载点、同一段脚本。`verify-rootfs.sh` 要挂 erofs 的两项在阶段 A 测试内核的设备虚拟机里跑（§14.2），所以它要先有测试内核 |
 | `initramfs/build-initramfs.sh` | `builder/job.sh initramfs`：按 `initramfs.conf` 的 Debian 快照 `debootstrap` 出的 chroot（相当于 `debian:bookworm`），原样运行 `build.sh`。合并原厂 init_boot（仅本地）时，宿主先把原厂 init_boot 和 AOSP 工具复制到 WORK 下的暂存目录（虚拟机看不到 WORK 外面的链接目标），用完删掉 |
 | `initramfs/test/local-stock-handoff.sh`（仅本地） | 不进虚拟机：在 Mac 上直接用 Homebrew QEMU 运行 `in-container/local-stock-handoff.sh`（`PSL_QEMU_ACCEL` 同下）：L1、L2 **2/2 通过**（和 Docker 相同） |
 | `initramfs/test/run-tests.sh` | 不进虚拟机：在 Mac 上直接运行 `in-container/qemu-tests.sh`（Homebrew `qemu-system-aarch64`）。`PSL_QEMU_ACCEL=hvf`（默认，`-cpu host`）或 `tcg`（`-cpu max`，和容器里一样的确定性模拟） |
@@ -822,7 +822,7 @@ devtools 模拟器里给 `psl-zram.service` 加的“失败自动重试”drop-i
 |---|---|---|
 | ash 单元测试（`build-initramfs.sh` 里） | 31/31 | 和 Docker 相同 |
 | psl-tool 单元测试 | 26/26，6 项 dm-verity 设备测试跳过 | 和 Docker 相同（跳过的由 QEMU T27 跑） |
-| rootfs 验证（`verify-rootfs.sh`） | 78 PASS、1 FAIL、1 SKIP（Docker 80/80） | 两项都因为 **Builder VM 的内核（Arch Linux ARM 的 `linux-aarch64` 7.3.8）没有 EROFS**（既不是模块也没编进去）：“erofs 与 ext4 逐文件一致”只能用 `fsck.erofs` 做（SKIP 挂载那一半）；“psl-update 全流程”准备新槽的 var 时要挂载新槽的 erofs，挂不上（FAIL）。同一条 psl-update 流程由 QEMU 的 A/B 场景（T18、T22、T23 等）在测试内核上验证，全部通过。另外两处为虚拟机调整过：`/out` 先复制到虚拟机缓存盘上再挂进去（9p 上的文件做 loop 设备读出来不对，veritysetup 会失败），`systemd-nspawn` 加 `--private-network`（`PSL_NSPAWN_NET`；容器和虚拟机共用网络命名空间，被测系统的 sshd 抢不到 22 端口） |
+| rootfs 验证（`verify-rootfs.sh`） | **80/80**（和 Docker 相同；容器里 78 项 + 设备虚拟机里 2 项） | Builder VM 的内核（Arch Linux ARM 的 `linux-aarch64` 7.3.8）**没有 EROFS**（既不是模块也没编进去），要挂 erofs 的两项不能在容器替身里跑：“psl-update 全流程”（`psl-update` 自己要 `mount -t erofs` 新槽来准备 var，这是产品代码，不能换成用户态解包）和“erofs 与 ext4 内容逐文件一致”（判据是用内核挂载 erofs、逐个文件算 sha256，再和构建时的 `tree.sha256` 比）。这两项改在**设备虚拟机**里跑：阶段 A 的测试内核（EROFS、loop、ext4 编进内核，配置对齐原厂 GKI）+ Mac 上的原生 QEMU，vda 是被测的 ext4（`snapshot=on`，相当于容器里的可写副本 `/tmp/w.ext4`），vdb 是被测的 erofs（只读），vdc 是 `verify.sh` 写出的 ctl 盘。跑的是**同一个** `updtest`（`chroot` 进被测 rootfs 运行）和**同一条** `find … \| sort -z \| xargs -0 sha256sum` + `diff -q`，用的是 rootfs 自己的工具；说明文字也是同一份。和 Docker 唯一的不同是 erofs 由测试内核的驱动挂载，而 Docker 用的是 Docker Desktop 的内核——测试内核更接近设备上的原厂 GKI，所以这样更贴近判据本意。不选 `fsck.erofs --extract`：它是用户态解压，测不到内核能不能挂载、读对，`psl-update` 那一项也根本绕不开内核挂载。逐文件比较是 39 002 个文件，和 Docker 那次相同。实现：`rootfs/in-container/erofs-vm-pack.sh`（打启动包：rootfs 自己的静态 busybox、测试内核的 `virtio_blk.ko`、`/init`；`/dev` 照 PSL initramfs 的 `psl_devfs` 补 devpts、`/dev/fd` 等）、`erofs-vm-check.sh`（虚拟机里跑的两项）、`verify.sh` 的 `PSL_VERIFY_EROFS_DIR`（不设时和以前完全一样），日志 `logs/verify-rootfs-erofsvm.log`。另外两处为虚拟机调整过：`/out` 先复制到虚拟机缓存盘上再挂进去（9p 上的文件做 loop 设备读出来不对，veritysetup 会失败），`systemd-nspawn` 加 `--private-network`（`PSL_NSPAWN_NET`；容器和虚拟机共用网络命名空间，被测系统的 sshd 抢不到 22 端口） |
 
 ### 14.3 QEMU 场景（Mac 原生 QEMU 11.1.4，HVF）
 
@@ -843,7 +843,7 @@ T25 102 秒（289 秒）。`PSL_QEMU_ACCEL=tcg`（原生 QEMU 的 TCG，`-cpu ma
 | `build-rootfs.sh` | 作业 226 秒，整条命令 4 分 49 秒 | 含第一次解开引导 tarball（约 1 分钟）；之后的重建不用再解 |
 | `build-initramfs.sh`（含原厂合并） | 作业 65 秒，整条命令 1 分 14 秒 | 含第一次 `debootstrap` 和快照里的 `apt-get`（约 60 秒）；Debian 的 chroot 留在缓存盘上，下次直接用 |
 | `psl-tool-test.sh` | 作业 104 秒 | |
-| `verify-rootfs.sh` | 作业 179 秒 | 含 `pacman -Sy` 联网和 nspawn 启动 |
+| `verify-rootfs.sh` | 整条命令 2 分 54 秒 | 容器部分作业 160 秒（含 `pacman -Sy` 联网和 nspawn 启动），设备虚拟机约 10 秒 |
 | `make-assets.sh` | 作业 373 秒 | 素材约 11 GiB（稀疏） |
 | `run-tests.sh`（HVF） | 14 分 42 秒 | 27 个场景 |
 

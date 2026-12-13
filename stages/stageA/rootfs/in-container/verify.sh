@@ -6,6 +6,13 @@ PASS=0; FAIL=0
 ok()   { echo "PASS: $*"; PASS=$((PASS+1)); }
 bad()  { echo "FAIL: $*"; FAIL=$((FAIL+1)); }
 chk()  { local d="$1"; shift; if out=$("$@" 2>&1); then ok "$d"; else bad "$d"; echo "$out" | tail -5 | sed 's/^/    /'; fi; }
+# PSL_VERIFY_EROFS_DIR（Builder VM 后端，见 ../verify-rootfs.sh）：这里的内核不能挂载 erofs（Builder VM 的 linux-aarch64 没有
+# EROFS），要挂 erofs 的两项不在这里跑：同一个 updtest、同样的判据说明和 tree.sha256 写进这个目录，由 erofs-vm-pack.sh 打成
+# 设备虚拟机的启动包，宿主在阶段 A 的测试内核（EROFS 编进内核，配置对齐原厂 GKI）上用 erofs-vm-check.sh 跑这两项
+EVM=${PSL_VERIFY_EROFS_DIR:-}; DEFER=0
+D_UPD="psl-update 全流程（容器里用 loop 设备当另一个槽）：签名/篡改/兼容性/大小检查，流式安装，回读校验，var 与 /etc 白名单，boot-ok，防降级，ETC_KEEP=all"
+D_EROFS="erofs 与 ext4 内容逐文件一致（@N@ 个文件）"
+defer() { mkdir -p "$EVM/ctl"; echo "DEFER: $1（在设备虚拟机里跑）"; DEFER=$((DEFER+1)); }
 
 echo "== 镜像: $(sha256sum $IMG)"
 (cd /out && grep psl-rootfs SHA256SUMS | sha256sum -c --quiet -) && ok "SHA256SUMS 校验" || bad "SHA256SUMS 校验"
@@ -252,7 +259,8 @@ rm -rf /etc/psl/update-keys/test.pem /etc/psl/update.conf $U /var/lib/mydata /va
 echo "updtest: 全部通过"
 Z
 chmod 755 $M/tmp/updtest
-chk "psl-update 全流程（容器里用 loop 设备当另一个槽）：签名/篡改/兼容性/大小检查，流式安装，回读校验，var 与 /etc 白名单，boot-ok，防降级，ETC_KEEP=all" C /tmp/updtest
+if [ -n "$EVM" ]; then defer "$D_UPD"; cp $M/tmp/updtest "$EVM/ctl/updtest"; printf '%s\n' "$D_UPD" > "$EVM/ctl/desc-updtest"
+else chk "$D_UPD" C /tmp/updtest; fi
 
 echo "== A3 / 图形会话：仓库包和预装的本地包"
 chk "图形会话的仓库包都在（sway、wayland、libglvnd、mesa、vulkan-icd-loader、vulkan-swrast、openxr、foot、grim）" C pacman -Q sway wayland libglvnd mesa vulkan-icd-loader vulkan-swrast openxr foot grim
@@ -268,9 +276,11 @@ E=/out/psl-rootfs-aarch64.erofs
 (cd /out && grep psl-rootfs-aarch64.erofs SHA256SUMS | sha256sum -c --quiet -) && ok "erofs SHA256SUMS 校验" || bad "erofs SHA256SUMS 校验"
 mkdir -p $M/run/e && cp $E $M/run/e/r.erofs
 chk "fsck.erofs（rootfs 自带的 erofs-utils）"  C fsck.erofs /run/e/r.erofs
-if mkdir -p /mnt/e && mount -t erofs -o loop,ro $E /mnt/e 2>/dev/null; then
+if [ -n "$EVM" ]; then
+  defer "${D_EROFS/@N@/…}"; cp /out/tree.sha256 "$EVM/ctl/tree.sha256"; printf '%s\n' "$D_EROFS" > "$EVM/ctl/desc-erofs"
+elif mkdir -p /mnt/e && mount -t erofs -o loop,ro $E /mnt/e 2>/dev/null; then
   (cd /mnt/e && find . -xdev -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > /tmp/erofs.sha256
-  chk "erofs 与 ext4 内容逐文件一致（$(wc -l < /tmp/erofs.sha256) 个文件）" diff -q /tmp/erofs.sha256 /out/tree.sha256
+  chk "${D_EROFS/@N@/$(wc -l < /tmp/erofs.sha256)}" diff -q /tmp/erofs.sha256 /out/tree.sha256
   umount /mnt/e
 else
   echo "SKIP: 容器内核不能挂载 erofs，只做了 fsck.erofs"
@@ -313,6 +323,8 @@ cat $M/var/tmp/psl-boottest.out >> /tmp/nspawn.log 2>/dev/null; rm -f $M/var/tmp
 grep -q "PSL-BOOTTEST target=active" /tmp/nspawn.log && grep -q "PSL-BOOTTEST state=running" /tmp/nspawn.log && ok "nspawn: multi-user.target active，state=running（没有失败的单元）" || { bad "nspawn: multi-user.target / state=running"; tail -40 /tmp/nspawn.log; }
 chk "nspawn：没有单元文件诊断（未知键、解析失败等）和排序环" bash -c "! grep -E 'Found ordering cycle|\.(service|socket|target|mount|timer|path|swap|conf|network|link):[0-9]+: ' /tmp/nspawn.log"
 cp /tmp/nspawn.log /out/nspawn-boot.log
+# 设备虚拟机的启动包：要用 rootfs 自己的 busybox，所以在卸载 $M 之前打
+if [ -n "$EVM" ]; then bash /src/in-container/erofs-vm-pack.sh "$EVM" "$M" /kern || bad "设备虚拟机启动包（erofs-vm-pack.sh）"; fi
 umount $M
-echo "== 结果: PASS=$PASS FAIL=$FAIL"
+echo "== 结果: PASS=$PASS FAIL=$FAIL${EVM:+ DEFER=$DEFER}"
 [ $FAIL = 0 ]

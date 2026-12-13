@@ -284,7 +284,7 @@ Homebrew QEMU 跑（HVF，`PSL_QEMU_ACCEL=tcg` 可选）。细节、对照表和
 
 | 产物 | 和 Docker 产物比 | 原来的测试 |
 |---|---|---|
-| 阶段 A rootfs | ext4、erofs **逐字节相同**（冻结的 `78a4cca7…`、`d0a307f4…`） | verify 78/80：1 FAIL + 1 SKIP 都因为本机内核没有 EROFS（见下） |
+| 阶段 A rootfs | ext4、erofs **逐字节相同**（冻结的 `78a4cca7…`、`d0a307f4…`） | verify 80/80：要挂 erofs 的 2 项（本机内核没有 EROFS）在阶段 A 测试内核的设备虚拟机里跑，同一份判据 |
 | 阶段 A initramfs（含仅本地的 init_boot） | **逐字节相同**（`162d9075…`；本地的 `f655157e…`、`340ed8bc…`） | ash 31/31、psl-tool 26/26 |
 | 阶段 A 测试内核 | 模块清单和 `modules.dep`/`.alias`/`.symbols` 相同；Image、`.ko` 因编译器不同（Debian GCC 12.2 → Arch GCC 16.1.1）而不同，配置只差 18 个工具链符号 | QEMU 27/27（HVF，14 分 42 秒） |
 | 阶段 B emu / emu-hmd | 18 个模块索引和加载清单相同；Image、`.ko` 因 clang 19 → 23 不同，配置只差 6 个工具链符号；401/9606 个 modversions CRC 不同（驱动跟着重编） | 完整模式 smoke（bypass 用 emu、mr 用 emu-hmd）都 PASS |
@@ -303,5 +303,5 @@ Homebrew QEMU 跑（HVF，`PSL_QEMU_ACCEL=tcg` 可选）。细节、对照表和
   拷出来占 2 GiB）。rootfs 和 QEMU 素材因此不用 `--collect`，由 `stageA/env.sh` 的 `vfetch` 从 `out/jobs/<作业>/` 用 APFS 克隆取回。
 - **9p 共享上的文件不能做 loop 设备**（loop 挂载变成只读、veritysetup 读到的内容不对），9p 上的软链接也读不了 xattr（`mkfs.erofs`
   失败）。需要的地方都先复制到缓存盘上（`job.sh alarm --out-local / --copy`）。
-- **Builder VM 的内核（`linux-aarch64` 7.3.8）没有 EROFS**，也没有 `erofsfuse`：rootfs 验证里挂载 erofs 的两项做不了。
+- **Builder VM 的内核（`linux-aarch64` 7.3.8）没有 EROFS**，也没有 `erofsfuse`：rootfs 验证里挂载 erofs 的两项改在设备虚拟机里跑（阶段 A 测试内核，Mac 上的原生 QEMU），见阶段 A README §14.2。
 - 容器和虚拟机共用网络命名空间（Docker 的容器各有一个），`systemd-nspawn` 启动被测 rootfs 时要 `--private-network`。
