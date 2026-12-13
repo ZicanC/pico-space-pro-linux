@@ -29,7 +29,7 @@ toolsrun -v "$(dirname "$VBLK"):/kmod:ro" -- bash -euc '
   install -m755 /hybris/qemu/guest-init $d/init
   (cd $d && find . | LC_ALL=C sort | cpio -o -H newc --quiet | gzip -9n) > /hybris/out/qemu/initramfs.cpio.gz'
 LOGF=$LOG_DIR/qemu-guest.log
-log "启动 QEMU（测试: $TESTS，超时 ${TIMEOUT}s）→ $LOGF"
+log "启动 QEMU（测试: ${TESTS}，超时 ${TIMEOUT}s）→ $LOGF"
 drive() { printf '%s\n' -drive "if=none,file=$1,format=raw,readonly=on,id=$2" -device "virtio-blk-pci,drive=$2"; }
 set +e
 docker run --rm --platform "$DOCKER_PLATFORM" --name "psl-hybris-qemu-$$" \
@@ -51,5 +51,5 @@ set -e
 tr -d '\r' < "$LOGF" > "$LOGF.tmp" && mv "$LOGF.tmp" "$LOGF"
 cp "$OUT_DIR/qemu-results"/*.tsv "$OUT_DIR/qemu-results"/*.txt "$LOG_DIR/" 2>/dev/null || true
 grep -E '^(GUEST-|RESULT |SCAN-SUMMARY|STEP )' "$LOGF" || true
-[ $rc = 0 ] || log "QEMU 退出码 $rc（124 = 超时）"
+[ $rc = 0 ] || log "QEMU 退出码 ${rc}（124 = 超时）"
 grep -q '^GUEST-DONE' "$LOGF" || die "客体没有跑完，见 $LOGF"

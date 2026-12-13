@@ -63,7 +63,7 @@ fi
 # shellcheck disable=SC1091
 . "$REPO/stages/stageB/qemu/VERSION"
 TB=$WORK/stageb-qemu/cache/qemu/qemu-$QEMU_VERSION.tar.xz
-[ -f "$TB" ] || die "没有 $TB（先跑 stages/stageB/qemu/fetch-qemu.sh）"
+[ -f "$TB" ] || die "没有 ${TB}（先跑 stages/stageB/qemu/fetch-qemu.sh）"
 Q=$G/src/qemu-$QEMU_VERSION
 PATCHES=$(cd "$HERE/patches" && cat qemu-*.patch | shasum -a 256 | cut -d' ' -f1)
 if [ "$(cat "$Q/.psl-patches" 2>/dev/null)" != "$PATCHES" ]; then

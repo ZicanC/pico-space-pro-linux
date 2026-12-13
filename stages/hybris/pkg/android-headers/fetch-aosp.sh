@@ -40,7 +40,7 @@ done <<<"$PROJECTS"
 if [ -f "$LOCK" ]; then
   diff <(grep -v '^#' "$LOCK") <(printf '%s' "$newlock") >&2 || { echo "提交号与 aosp.lock 不一致" >&2; exit 1; }
 else
-  { echo "# $AOSP_TAG：项目 提交号"; printf '%s' "$newlock"; } > "$LOCK"
+  { echo "# ${AOSP_TAG}：项目 提交号"; printf '%s' "$newlock"; } > "$LOCK"
 fi
 tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
     --exclude=.git -cf "$OUT.tmp" -C "$CACHE" "aosp-$AOSP_TAG"

@@ -42,7 +42,7 @@ while [ $# -gt 0 ]; do
 done
 QEMU=$G/build/qemu/qemu-system-aarch64
 SAMPLE=$WORK/gpu/samples/bin/vkgpu-sample
-for f in "$QEMU" "$SAMPLE"; do [ -e "$f" ] || { echo "缺少 $f（先跑 build-host.sh / samples/build.sh）" >&2; exit 1; }; done
+for f in "$QEMU" "$SAMPLE"; do [ -e "$f" ] || { echo "缺少 ${f}（先跑 build-host.sh / samples/build.sh）" >&2; exit 1; }; done
 
 # 客体产物在别的会话可能被重建：拷一份（rootfs 用 APFS 克隆，不占空间）到 guest-artifacts，按内容哈希复用
 A=$G/guest-artifacts; mkdir -p "$A"
@@ -129,7 +129,7 @@ hostload() { { echo "== $1 $(date -u +%FT%TZ)"; top -l 1 -n 12 -o cpu -stats pid
 if [ "$trace" = 1 ]; then
   MT=$G/mtltrace/libpslmtltrace.dylib
   [ -e "$MT" ] || die_trace=1
-  [ -z "${die_trace:-}" ] || { echo "缺少 $MT（build-host.sh 会构建）" >&2; exit 1; }
+  [ -z "${die_trace:-}" ] || { echo "缺少 ${MT}（build-host.sh 会构建）" >&2; exit 1; }
   tenv=(PSL_MTLTRACE="$RUN/mtl" DYLD_INSERT_LIBRARIES="$MT")
   hostload start
 fi
@@ -159,7 +159,7 @@ while kill -0 "$qpid" 2>/dev/null; do
   sleep 2
 done
 rc=0; wait "$qpid" 2>/dev/null || rc=$?
-echo "QEMU 退出 rc=$rc，用时 $(( $(date +%s) - t0 )) 秒"
+echo "QEMU 退出 rc=${rc}，用时 $(( $(date +%s) - t0 )) 秒"
 ln -sfn share/results "$RUN/results"
 if [ "$trace" = 1 ]; then
   hostload end

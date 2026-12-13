@@ -28,4 +28,6 @@ else
 "${DOCKER[@]}" run --rm --platform "$DOCKER_PLATFORM" -v "$STAGEA_DIR/initramfs:/src:ro" -v "$PSL_TOOLS:/tools:ro" \
   -v "$OUT_DIR:/out" ${EXTRA[@]+"${EXTRA[@]}"} "$DEBIAN_IMAGE" /src/in-container/build.sh
 fi
-cat "$OUT_DIR/initramfs/SHA256SUMS"; [ -f "$OUT_DIR/local-only/SHA256SUMS" ] && cat "$OUT_DIR/local-only/SHA256SUMS"
+cat "$OUT_DIR/initramfs/SHA256SUMS"
+# 没有原厂输入时没有 local-only：不能让 [ -f ] 的结果成了脚本的退出码（M5.9 干净检出里发现）
+if [ -f "$OUT_DIR/local-only/SHA256SUMS" ]; then cat "$OUT_DIR/local-only/SHA256SUMS"; fi

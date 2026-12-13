@@ -25,7 +25,7 @@ if [ "$MODE" = build ]; then
   rm -rf "$CACHE_DIR/localpkg"; mkdir -p "$CACHE_DIR/localpkg"
   while read -r name sum path; do
     case "$name" in ""|"#"*) continue;; esac
-    [ -f "$PSL_WORK/$path" ] || die "本地包 $name 不存在：$PSL_WORK/$path（先在对应目录里构建）"
+    [ -f "$PSL_WORK/$path" ] || die "本地包 $name 不存在：$PSL_WORK/${path}（先在对应目录里构建）"
     [ "$(sha256_of "$PSL_WORK/$path")" = "$sum" ] || die "本地包 $name 的 sha256 与 rootfs/local-packages.txt 不符：$PSL_WORK/$path"
     cp "$PSL_WORK/$path" "$CACHE_DIR/localpkg/"
   done < "$STAGEA_DIR/rootfs/local-packages.txt"

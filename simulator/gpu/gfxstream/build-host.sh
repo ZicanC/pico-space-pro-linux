@@ -68,7 +68,7 @@ stage_fetch() {
     "gfxstream-${GFXSTREAM_COMMIT:0:8}.tar.gz" "$GFXSTREAM_SHA256" "gfxstream-$GFXSTREAM_COMMIT"
   fetch_one "https://github.com/magma-gpu/rutabaga_gfx/archive/$RUTABAGA_COMMIT.tar.gz" \
     "rutabaga-${RUTABAGA_COMMIT:0:8}.tar.gz" "$RUTABAGA_SHA256" "rutabaga_gfx-$RUTABAGA_COMMIT"
-  [[ -f "$QEMU_TARBALL" ]] || die "缺 QEMU 压缩包 $QEMU_TARBALL（先跑阶段 B 的 QEMU 取包/校验）"
+  [[ -f "$QEMU_TARBALL" ]] || die "缺 QEMU 压缩包 ${QEMU_TARBALL}（先跑阶段 B 的 QEMU 取包/校验）"
   local got; got="$(shasum -a 256 "$QEMU_TARBALL" | cut -d' ' -f1)"
   [[ "$got" == "$QEMU_SHA256" ]] || die "QEMU sha256 $got != $QEMU_SHA256"
   [[ -d "$src/qemu-$QEMU_VERSION" ]] || tar -xJf "$QEMU_TARBALL" -C "$src"

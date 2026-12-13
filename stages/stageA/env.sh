@@ -39,7 +39,7 @@ vjob() {
   while [ $# -gt 0 ]; do case "$1" in --collect|--name) o+=("$1" "$2"); shift 2;; *) break;; esac; done
   (cd "$PSL_WORK/devtools" && PSL_WORK="$PSL_WORK" python3 bin/psl builder job --start ${o[@]+"${o[@]}"} stageA/builder/job.sh "$@")
 }
-# vfetch 作业名 目标目录：把作业输出（psl builder job 的 $PSL_OUT，宿主上是 <PSL_BUILDER_DIR>/out/jobs/<作业名>/）拷到目标，
+# vfetch 作业名 目标目录：把作业输出（psl builder job 的 ${PSL_OUT}，宿主上是 <PSL_BUILDER_DIR>/out/jobs/<作业名>/）拷到目标，
 # 和 --collect 一样按顶层项替换，但用 APFS 克隆（cp -c）：稀疏的磁盘镜像保持稀疏。--collect 用 Python 的 shutil.copy2，
 # 在 macOS 上会把稀疏文件写成实打实的大小（4 GiB 的 rootfs 镜像、QEMU 素材里的整盘镜像），所以大镜像的作业用这个
 vfetch() {
@@ -53,7 +53,7 @@ vfetch() {
   done
 }
 # wrel 路径：WORK 下的路径 -> 相对 WORK 的路径（Builder VM 里在 /psl/src/ 下）
-wrel() { case "$1" in "$PSL_WORK"/*) echo "${1#"$PSL_WORK"/}";; *) echo "不在 WORK（$PSL_WORK）里：$1" >&2; return 1;; esac; }
+wrel() { case "$1" in "$PSL_WORK"/*) echo "${1#"$PSL_WORK"/}";; *) echo "不在 WORK（${PSL_WORK}）里：$1" >&2; return 1;; esac; }
 
 die() { log "错误: $*"; exit 1; }
 
