@@ -108,6 +108,14 @@ CONFIG_FRAMEBUFFER_CONSOLE=y
 CONFIG_VIRTIO_INPUT=y
 CONFIG_INPUT_EVDEV=y
 CONFIG_I2C=y
+# The virt machine's power button (QMP system_powerdown) is a PL061 GPIO line read by gpio-keys.
+# Without KEYBOARD_GPIO the guest never sees it, and the interactive launcher's clean shutdown times
+# out and kills QEMU (M5.9 final run). The stock GKI config has KEYBOARD_GPIO=y as well.
+CONFIG_INPUT_KEYBOARD=y
+CONFIG_KEYBOARD_GPIO=y
+# Opening INPUT_KEYBOARD makes defconfig's KEYBOARD_ATKBD visible, and it selects SERIO, which
+# stageb.fragment asserts to be off (the same kind of fallout as section 7 below).
+# CONFIG_KEYBOARD_ATKBD is not set
 
 # ---------------------------------------------------------------------------------------------
 # 7. Fallout of turning DRM back on: "make defconfig" enables the whole arm64 DRM driver list,
