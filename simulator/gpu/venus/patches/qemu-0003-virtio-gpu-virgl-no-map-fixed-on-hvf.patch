@@ -1,0 +1,30 @@
+M5.10 Venus probe: on macOS do not map host-visible blobs with virgl_renderer_resource_map_fixed().
+
+QEMU 11.1.4 maps blobs by mmap(MAP_FIXED)-ing them over the hostmem window that is already mapped
+into the guest. With KVM the MMU notifier follows the new host pages; with HVF the guest's stage-2
+keeps pointing at the old anonymous pages, so the guest never sees what the host writes (observed:
+Mesa Venus "stuck in ring seqno wait", ring alive status expires, vkCreateInstance aborts).
+The memory-subregion path (virgl_renderer_resource_map + memory_region_init_ram_ptr) makes HVF map
+the blob's own pages; HVF needs host-page-aligned offset and size, which
+qemu-0002 (VIRTIO_GPU_F_BLOB_ALIGNMENT) and the guest kernel backport provide.
+
+--- a/hw/display/virtio-gpu-virgl.c
++++ b/hw/display/virtio-gpu-virgl.c
+@@ -44,8 +44,16 @@
+      VIRGL_VERSION_MICRO >= (micro))
+ #endif
+ 
++/*
++ * Not on macOS: MAP_FIXED replaces the host pages behind the hostmem window,
++ * but HVF keeps the guest's stage-2 mapping of the old pages (no MMU notifier
++ * like KVM), so the guest never sees the blob. Use a RAM subregion instead,
++ * which makes HVF map the blob's own pages (needs host-page-aligned offset and
++ * size: VIRTIO_GPU_F_BLOB_ALIGNMENT).
++ */
+ #define VIRGL_HAS_MAP_FIXED \
+-    (VIRGL_CHECK_VERSION(1, 3, 0) && !IS_ENABLED(CONFIG_WIN32))
++    (VIRGL_CHECK_VERSION(1, 3, 0) && !IS_ENABLED(CONFIG_WIN32) && \
++     !IS_ENABLED(CONFIG_DARWIN))
+ 
+ struct virtio_gpu_virgl_resource {
+     struct virtio_gpu_simple_resource base;

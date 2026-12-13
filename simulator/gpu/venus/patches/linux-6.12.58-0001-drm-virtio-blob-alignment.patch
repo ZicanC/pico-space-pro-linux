@@ -1,0 +1,137 @@
+M5.10 Venus: backport VIRTIO_GPU_F_BLOB_ALIGNMENT to the 6.12.58 guest kernel (on top of compositor/kernel/patches).
+
+Upstream Linux commits (2026-05-20):
+  7b5121c3374e drm/virtio: support VIRTIO_GPU_F_BLOB_ALIGNMENT
+  6bd7e82e2653 drm/virtio: add VIRTGPU_PARAM_BLOB_ALIGNMENT to params
+  47248e0d8264 drm/virtio: honor blob_alignment requirements  (hand-applied: 6.12 has no blob_hints)
+Why: the guest uses 4 KiB pages and places host-visible blobs at 4 KiB granularity in the hostmem
+window; on an Apple silicon host (16 KiB pages) virglrenderer maps each blob with mmap(MAP_FIXED) at
+hostmem + offset, which fails with EINVAL for offsets that are not 16 KiB aligned. With the feature the
+device reports blob_alignment (host page size), Mesa (>= the version that queries
+VIRTGPU_PARAM_BLOB_ALIGNMENT, 26.3.1 does) rounds blob sizes up, and drm_mm places them aligned.
+
+--- a/drivers/gpu/drm/virtio/virtgpu_drv.c
++++ b/drivers/gpu/drm/virtio/virtgpu_drv.c
+@@ -149,6 +149,7 @@
+ 	VIRTIO_GPU_F_RESOURCE_UUID,
+ 	VIRTIO_GPU_F_RESOURCE_BLOB,
+ 	VIRTIO_GPU_F_CONTEXT_INIT,
++	VIRTIO_GPU_F_BLOB_ALIGNMENT,
+ };
+ static struct virtio_driver virtio_gpu_driver = {
+ 	.feature_table = features,
+--- a/drivers/gpu/drm/virtio/virtgpu_drv.h
++++ b/drivers/gpu/drm/virtio/virtgpu_drv.h
+@@ -256,6 +256,7 @@
+ 	bool has_resource_blob;
+ 	bool has_host_visible;
+ 	bool has_context_init;
++	bool has_blob_alignment;
+ 	struct virtio_shm_region host_visible_region;
+ 	struct drm_mm host_visible_mm;
+ 
+@@ -269,6 +270,7 @@
+ 	uint32_t num_capsets;
+ 	uint64_t capset_id_mask;
+ 	struct list_head cap_cache;
++	uint32_t blob_alignment;
+ 
+ 	/* protects uuid state when exporting */
+ 	spinlock_t resource_export_lock;
+--- a/drivers/gpu/drm/virtio/virtgpu_ioctl.c
++++ b/drivers/gpu/drm/virtio/virtgpu_ioctl.c
+@@ -117,6 +117,11 @@
+ 	case VIRTGPU_PARAM_EXPLICIT_DEBUG_NAME:
+ 		value = vgdev->has_context_init ? 1 : 0;
+ 		break;
++	case VIRTGPU_PARAM_BLOB_ALIGNMENT:
++		if (!vgdev->has_blob_alignment)
++			return -ENOENT;
++		value = vgdev->blob_alignment;
++		break;
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -489,6 +494,11 @@
+ 	params->size = rc_blob->size;
+ 	params->blob = true;
+ 	params->blob_flags = rc_blob->blob_flags;
++
++	if (vgdev->has_blob_alignment &&
++	    !IS_ALIGNED(params->size, vgdev->blob_alignment))
++		return -EINVAL;
++
+ 	return 0;
+ }
+ 
+--- a/drivers/gpu/drm/virtio/virtgpu_kms.c
++++ b/drivers/gpu/drm/virtio/virtgpu_kms.c
+@@ -123,7 +123,7 @@
+ 	struct virtio_gpu_device *vgdev;
+ 	/* this will expand later */
+ 	struct virtqueue *vqs[2];
+-	u32 num_scanouts, num_capsets;
++	u32 num_scanouts, num_capsets, blob_alignment;
+ 	int ret = 0;
+ 
+ 	if (!virtio_has_feature(vdev, VIRTIO_F_VERSION_1))
+@@ -197,14 +197,22 @@
+ 		vgdev->has_context_init = true;
+ 	}
+ 
++	if (virtio_has_feature(vgdev->vdev, VIRTIO_GPU_F_BLOB_ALIGNMENT)) {
++		vgdev->has_blob_alignment = true;
++		virtio_cread_le(vgdev->vdev, struct virtio_gpu_config,
++				blob_alignment, &blob_alignment);
++		vgdev->blob_alignment = blob_alignment;
++	}
++
+ 	DRM_INFO("features: %cvirgl %cedid %cresource_blob %chost_visible",
+ 		 vgdev->has_virgl_3d    ? '+' : '-',
+ 		 vgdev->has_edid        ? '+' : '-',
+ 		 vgdev->has_resource_blob ? '+' : '-',
+ 		 vgdev->has_host_visible ? '+' : '-');
+ 
+-	DRM_INFO("features: %ccontext_init\n",
+-		 vgdev->has_context_init ? '+' : '-');
++	DRM_INFO("features: %ccontext_init %cblob_alignment\n",
++		 vgdev->has_context_init ? '+' : '-',
++		 vgdev->has_blob_alignment ? '+' : '-');
+ 
+ 	ret = virtio_find_vqs(vgdev->vdev, 2, vqs, vqs_info, NULL);
+ 	if (ret) {
+--- a/include/uapi/drm/virtgpu_drm.h
++++ b/include/uapi/drm/virtgpu_drm.h
+@@ -98,6 +98,7 @@
+ #define VIRTGPU_PARAM_CONTEXT_INIT 6 /* DRM_VIRTGPU_CONTEXT_INIT */
+ #define VIRTGPU_PARAM_SUPPORTED_CAPSET_IDs 7 /* Bitmask of supported capability set ids */
+ #define VIRTGPU_PARAM_EXPLICIT_DEBUG_NAME 8 /* Ability to set debug name from userspace */
++#define VIRTGPU_PARAM_BLOB_ALIGNMENT 9 /* Device alignment requirements for blobs */
+ 
+ struct drm_virtgpu_getparam {
+ 	__u64 param;
+--- a/include/uapi/linux/virtio_gpu.h
++++ b/include/uapi/linux/virtio_gpu.h
+@@ -64,6 +64,14 @@
+  * context_init and multiple timelines
+  */
+ #define VIRTIO_GPU_F_CONTEXT_INIT        4
++/*
++ * The device provides a valid blob_alignment
++ * field in its configuration and both
++ * VIRTIO_GPU_CMD_RESOURCE_CREATE_BLOB and
++ * VIRTIO_GPU_CMD_RESOURCE_MAP_BLOB requests
++ * must be aligned to that value.
++ */
++#define VIRTIO_GPU_F_BLOB_ALIGNMENT      5
+ 
+ enum virtio_gpu_ctrl_type {
+ 	VIRTIO_GPU_UNDEFINED = 0,
+@@ -364,6 +372,7 @@
+ 	__le32 events_clear;
+ 	__le32 num_scanouts;
+ 	__le32 num_capsets;
++	__le32 blob_alignment;
+ };
+ 
+ /* simple formats for fbcon/X use */

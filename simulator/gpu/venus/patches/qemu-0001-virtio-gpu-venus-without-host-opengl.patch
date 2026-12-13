@@ -1,0 +1,105 @@
+M5.10 Venus probe: let virtio-gpu-gl run Venus-only without a host OpenGL display (macOS).
+
+QEMU 11.1.4 builds virtio-gpu-gl only when epoxy has EGL (epoxy/egl.h) and refuses to realize
+the device unless the display backend has OpenGL. On macOS Homebrew libepoxy has no EGL and the
+Cocoa display has no GL, so virtio-gpu-gl-pci does not exist at all. Venus does not need vrend:
+with venus=on and no GL display, initialize virglrenderer with VIRGL_RENDERER_NO_VIRGL.
+Consequence: no virgl (OpenGL) contexts and no 2D/3D resources through vrend; only Venus contexts
+and blob resources. Research patch for the separate build root (simulator/gpu/venus/build-host.sh),
+not for stages/stageB.
+
+--- a/hw/display/meson.build
++++ b/hw/display/meson.build
+@@ -77,9 +77,9 @@
+   virtio_gpu_ss.add(when: 'CONFIG_VHOST_USER_GPU', if_true: files('vhost-user-gpu.c'))
+   hw_display_modules += {'virtio-gpu': virtio_gpu_ss}
+ 
+-  if virgl.found() and opengl.found()
++  if virgl.found()
+     virtio_gpu_gl_ss = ss.source_set()
+-    virtio_gpu_gl_ss.add(when: ['CONFIG_VIRTIO_GPU', virgl, opengl],
++    virtio_gpu_gl_ss.add(when: ['CONFIG_VIRTIO_GPU', virgl],
+                          if_true: [files('virtio-gpu-gl.c', 'virtio-gpu-virgl.c'), pixman, virgl])
+     hw_display_modules += {'virtio-gpu-gl': virtio_gpu_gl_ss}
+   endif
+@@ -100,9 +100,9 @@
+                         if_true: files('vhost-user-gpu-pci.c'))
+   hw_display_modules += {'virtio-gpu-pci': virtio_gpu_pci_ss}
+ 
+-  if virgl.found() and opengl.found()
++  if virgl.found()
+     virtio_gpu_pci_gl_ss = ss.source_set()
+-    virtio_gpu_pci_gl_ss.add(when: ['CONFIG_VIRTIO_GPU', 'CONFIG_VIRTIO_PCI', virgl, opengl],
++    virtio_gpu_pci_gl_ss.add(when: ['CONFIG_VIRTIO_GPU', 'CONFIG_VIRTIO_PCI', virgl],
+                              if_true: [files('virtio-gpu-pci-gl.c'), pixman])
+     hw_display_modules += {'virtio-gpu-pci-gl': virtio_gpu_pci_gl_ss}
+   endif
+--- a/hw/display/virtio-gpu-gl.c
++++ b/hw/display/virtio-gpu-gl.c
+@@ -124,7 +124,7 @@
+         return;
+     }
+ 
+-    if (!display_opengl) {
++    if (!display_opengl && !virtio_gpu_venus_enabled(b->conf)) {
+         error_setg(errp,
+                    "The display backend does not have OpenGL support enabled");
+         error_append_hint(errp,
+--- a/hw/display/virtio-gpu-virgl.c
++++ b/hw/display/virtio-gpu-virgl.c
+@@ -19,8 +19,11 @@
+ #include "hw/virtio/virtio-gpu.h"
+ #include "hw/virtio/virtio-gpu-bswap.h"
+ #include "hw/virtio/virtio-gpu-pixman.h"
++#include "system/system.h"
+ 
++#ifdef CONFIG_OPENGL
+ #include "ui/egl-helpers.h"
++#endif
+ 
+ #include <virglrenderer.h>
+ 
+@@ -64,12 +67,14 @@
+ }
+ 
+ #if VIRGL_RENDERER_CALLBACKS_VERSION >= 4
++#ifdef CONFIG_OPENGL
+ static void *
+ virgl_get_egl_display(G_GNUC_UNUSED void *cookie)
+ {
+     return qemu_egl_display;
+ }
+ #endif
++#endif
+ 
+ #if VIRGL_VERSION_MAJOR >= 1
+ enum virtio_gpu_virgl_hostmem_region_mapping_state {
+@@ -1441,7 +1446,7 @@
+     uint32_t flags = 0;
+     VirtIOGPUGL *gl = VIRTIO_GPU_GL(g);
+ 
+-#if VIRGL_RENDERER_CALLBACKS_VERSION >= 4
++#if VIRGL_RENDERER_CALLBACKS_VERSION >= 4 && defined(CONFIG_OPENGL)
+     if (qemu_egl_display) {
+         virtio_gpu_3d_cbs.version = 4;
+         virtio_gpu_3d_cbs.get_egl_display = virgl_get_egl_display;
+@@ -1453,7 +1458,7 @@
+ #endif
+     }
+ #endif
+-#ifdef VIRGL_RENDERER_D3D11_SHARE_TEXTURE
++#if defined(VIRGL_RENDERER_D3D11_SHARE_TEXTURE) && defined(CONFIG_OPENGL)
+     if (qemu_egl_angle_d3d) {
+         flags |= VIRGL_RENDERER_D3D11_SHARE_TEXTURE;
+     }
+@@ -1461,6 +1466,10 @@
+ #if VIRGL_VERSION_MAJOR >= 1
+     if (virtio_gpu_venus_enabled(g->parent_obj.conf)) {
+         flags |= VIRGL_RENDERER_VENUS | VIRGL_RENDERER_RENDER_SERVER;
++        if (!display_opengl) {
++            /* Venus only: no host OpenGL display, so no vrend (virgl 3D). */
++            flags |= VIRGL_RENDERER_NO_VIRGL;
++        }
+     }
+     if (virtio_gpu_drm_enabled(g->parent_obj.conf)) {
+         flags |= VIRGL_RENDERER_DRM;

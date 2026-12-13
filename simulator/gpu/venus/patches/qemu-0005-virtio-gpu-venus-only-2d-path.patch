@@ -1,0 +1,127 @@
+M5.10 Venus probe (step 4): serve plain 2D commands with QEMU's own 2D code when virtio-gpu-gl runs
+Venus-only (no host OpenGL, VIRGL_RENDERER_NO_VIRGL, see qemu-0001).
+
+Without vrend, virglrenderer cannot create 2D resources, so the guest's KMS dumb buffers, cursor and
+scanouts fail and sway cannot show anything. RESOURCE_CREATE_2D / TRANSFER_TO_HOST_2D / RESOURCE_FLUSH /
+SET_SCANOUT, and UNREF / ATTACH_BACKING / DETACH_BACKING of such resources, go to
+virtio_gpu_simple_process_cmd(); 2D (pixman, res->image != NULL) resources are kept out of the virgl
+lookup and destroy paths. Venus contexts and blob resources are unchanged. Display is the plain 2D
+path (CPU copy into a pixman surface), as with virtio-gpu-pci today.
+
+--- a/hw/display/virtio-gpu-virgl.c
++++ b/hw/display/virtio-gpu-virgl.c
+@@ -70,6 +70,10 @@
+     if (!res) {
+         return NULL;
+     }
++    if (res->image) {
++        /* a 2D (pixman) resource of the venus-only 2D path, not a virgl one */
++        return NULL;
++    }
+ 
+     return container_of(res, struct virtio_gpu_virgl_resource, base);
+ }
+@@ -480,6 +484,10 @@
+     struct virtio_gpu_virgl_resource *res;
+     bool suspended = false;
+ 
++    if (base->image) {
++        virtio_gpu_simple_resource_destroy(g, base, errp);
++        return;
++    }
+     res = container_of(base, struct virtio_gpu_virgl_resource, base);
+ 
+     if (virtio_gpu_virgl_resource_unref(g, res, &suspended)) {
+@@ -1046,6 +1054,42 @@
+ }
+ #endif
+ 
++/*
++ * Venus only (no host OpenGL, no vrend): virglrenderer cannot create 2D
++ * resources, so the guest's KMS dumb buffers, cursor and scanouts would all
++ * fail. Serve the plain 2D commands with QEMU's own (pixman) 2D code instead.
++ */
++static bool virtio_gpu_venus_only_2d(VirtIOGPU *g,
++                                     struct virtio_gpu_ctrl_command *cmd)
++{
++    struct virtio_gpu_simple_resource *res;
++    uint32_t res_id;
++
++    if (display_opengl || !virtio_gpu_venus_enabled(g->parent_obj.conf)) {
++        return false;
++    }
++    switch (cmd->cmd_hdr.type) {
++    case VIRTIO_GPU_CMD_RESOURCE_CREATE_2D:
++    case VIRTIO_GPU_CMD_TRANSFER_TO_HOST_2D:
++    case VIRTIO_GPU_CMD_RESOURCE_FLUSH:
++    case VIRTIO_GPU_CMD_SET_SCANOUT:
++        return true;
++    case VIRTIO_GPU_CMD_RESOURCE_UNREF:
++    case VIRTIO_GPU_CMD_RESOURCE_ATTACH_BACKING:
++    case VIRTIO_GPU_CMD_RESOURCE_DETACH_BACKING:
++        /* all three start with the header followed by resource_id */
++        if (iov_to_buf(cmd->elem.out_sg, cmd->elem.out_num,
++                       sizeof(struct virtio_gpu_ctrl_hdr), &res_id,
++                       sizeof(res_id)) != sizeof(res_id)) {
++            return false;
++        }
++        res = virtio_gpu_find_resource(g, le32_to_cpu(res_id));
++        return res && res->image;
++    default:
++        return false;
++    }
++}
++
+ void virtio_gpu_virgl_process_cmd(VirtIOGPU *g,
+                                       struct virtio_gpu_ctrl_command *cmd)
+ {
+@@ -1053,6 +1097,11 @@
+     int ret;
+ 
+     VIRTIO_GPU_FILL_CMD(cmd->cmd_hdr);
++
++    if (virtio_gpu_venus_only_2d(g, cmd)) {
++        virtio_gpu_simple_process_cmd(g, cmd);
++        return;
++    }
+ 
+     virgl_renderer_force_ctx_0();
+     switch (cmd->cmd_hdr.type) {
+--- a/hw/display/virtio-gpu.c
++++ b/hw/display/virtio-gpu.c
+@@ -416,6 +416,9 @@
+     scanout->height = 0;
+ }
+ 
++void virtio_gpu_simple_resource_destroy(VirtIOGPU *g,
++                                        struct virtio_gpu_simple_resource *res,
++                                        Error **errp);
+ static void virtio_gpu_resource_destroy(VirtIOGPU *g,
+                                         struct virtio_gpu_simple_resource *res,
+                                         Error **errp)
+@@ -435,6 +438,13 @@
+     QTAILQ_REMOVE(&g->reslist, res, next);
+     g->hostmem -= res->hostmem;
+     g_free(res);
++}
++
++void virtio_gpu_simple_resource_destroy(VirtIOGPU *g,
++                                        struct virtio_gpu_simple_resource *res,
++                                        Error **errp)
++{
++    virtio_gpu_resource_destroy(g, res, errp);
+ }
+ 
+ static void virtio_gpu_resource_unref(VirtIOGPU *g,
+--- a/include/hw/virtio/virtio-gpu.h
++++ b/include/hw/virtio/virtio-gpu.h
+@@ -362,6 +362,9 @@
+ void virtio_gpu_device_realize(DeviceState *qdev, Error **errp);
+ void virtio_gpu_reset(VirtIODevice *vdev);
+ void virtio_gpu_simple_process_cmd(VirtIOGPU *g, struct virtio_gpu_ctrl_command *cmd);
++void virtio_gpu_simple_resource_destroy(VirtIOGPU *g,
++                                        struct virtio_gpu_simple_resource *res,
++                                        Error **errp);
+ void virtio_gpu_update_cursor_data(VirtIOGPU *g,
+                                    struct virtio_gpu_scanout *s,
+                                    uint32_t resource_id);

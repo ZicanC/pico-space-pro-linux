@@ -1,0 +1,36 @@
+M5.10 Venus probe: advertise VIRTIO_GPU_F_BLOB_ALIGNMENT = host page size when blob=on and the host
+page is larger than 4 KiB (Apple silicon, 16 KiB).
+
+virglrenderer maps each host-visible blob with mmap(MAP_FIXED) at hostmem + guest offset; macOS
+rejects offsets/sizes that are not 16 KiB aligned (EINVAL), and a 4 KiB-page guest packs blobs at
+4 KiB granularity. The virtio spec (and Linux >= 2026-05, see
+linux-6.12.58-0001-drm-virtio-blob-alignment.patch for the guest backport) has blob_alignment in the
+device config; QEMU 11.1.4 and master only carry the header. Guests without the feature are unaffected.
+
+--- a/hw/display/virtio-gpu-base.c
++++ b/hw/display/virtio-gpu-base.c
+@@ -233,6 +233,14 @@
+     }
+ 
+     g->virtio_config.num_scanouts = cpu_to_le32(g->conf.max_outputs);
++    if (virtio_gpu_blob_enabled(g->conf) && qemu_real_host_page_size() > 4096) {
++        /*
++         * Hosts with pages larger than 4 KiB (Apple silicon: 16 KiB) can only
++         * map blobs into the hostmem window at host-page-aligned offsets and
++         * sizes (mmap MAP_FIXED, HVF). Tell the guest (VIRTIO_GPU_F_BLOB_ALIGNMENT).
++         */
++        g->virtio_config.blob_alignment = cpu_to_le32(qemu_real_host_page_size());
++    }
+     virtio_init(VIRTIO_DEVICE(g), VIRTIO_ID_GPU,
+                 sizeof(struct virtio_gpu_config));
+ 
+@@ -276,6 +284,9 @@
+     if (virtio_gpu_resource_uuid_enabled(g->conf)) {
+         features |= (1 << VIRTIO_GPU_F_RESOURCE_UUID);
+     }
++    if (g->virtio_config.blob_alignment) {
++        features |= (1 << VIRTIO_GPU_F_BLOB_ALIGNMENT);
++    }
+ 
+     return features;
+ }
