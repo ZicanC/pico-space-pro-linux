@@ -1,0 +1,23 @@
+# psl-gpu-venus：M5.10 的客体 Venus 驱动（Mesa 26.3.1 只编 Venus + patches/mesa-26.3.1-0001，跨进程共享用 opaque fd）。
+# 只在显式选用时生效：库在 /usr/lib/psl-venus/，ICD 文件在 /usr/share/psl-venus/（不在 icd.d 里，加载器默认不会找到），
+# 用 VK_DRIVER_FILES=/usr/share/psl-venus/psl_venus_icd.json 选它。日常 rootfs 不装这个包。
+# /usr/lib/psl-venus/psl-venus-device（guest/vkdevice.c）列出选中的 ICD 实际给出的设备，psl displaytest --gpu venus 用它核对。
+# 由 simulator/gpu/venus/mesa-job.sh 在 Builder VM 里打包（输入：同一作业编出的 libvulkan_virtio.so，环境变量传入）。
+pkgname=psl-gpu-venus
+pkgver=26.3.1
+pkgrel=1
+pkgdesc='Mesa Venus Vulkan driver with opaque-fd sharing on shm-backed hosts (M5.10, explicit opt-in via VK_DRIVER_FILES)'
+arch=('aarch64')
+url='https://mesa3d.org/'
+license=('MIT')
+depends=('expat' 'glibc' 'libdrm' 'systemd-libs' 'vulkan-icd-loader' 'wayland' 'zlib' 'zstd')
+options=('!strip' '!debug')
+
+package() {
+  : "${PSL_VENUS_LIB:?}" "${PSL_VENUS_DEVICE:?}" "${PSL_VENUS_LICENSE:?}" "${PSL_VENUS_INFO:?}"
+  install -Dm755 "$PSL_VENUS_LIB" "$pkgdir/usr/lib/psl-venus/libvulkan_virtio.so"
+  install -Dm755 "$PSL_VENUS_DEVICE" "$pkgdir/usr/lib/psl-venus/psl-venus-device"
+  install -Dm644 "$startdir/psl_venus_icd.json" "$pkgdir/usr/share/psl-venus/psl_venus_icd.json"
+  install -Dm644 "$PSL_VENUS_INFO" "$pkgdir/usr/share/psl-venus/build-info.txt"
+  install -Dm644 "$PSL_VENUS_LICENSE" "$pkgdir/usr/share/licenses/$pkgname/license.rst"
+}

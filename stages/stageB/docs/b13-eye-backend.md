@@ -54,6 +54,7 @@
 | `eyes fault drop [n]` | 接下来 n 帧不产出任何输出 |
 | `eyes fault stale [n]` | 接下来 n 帧冻结在"面板上一次真正显示的那一帧"：输出它的像素和它的帧号 |
 | `eyes fault swap [n]` | 接下来 n 帧把右眼区域放到左面板、左眼区域放到右面板 |
+| `eyes fault <种类> [n] at=<帧号>` | 同上，但等到输入帧的帧号到了 `at`（或更大）才开始；`at` 已经过去时从下一帧开始。`eyes status` 的 `fault_at=` 给出等待的帧号（不在等时 -1），开始时 transcript 记一行 `fault-start kind=… at=… frame=…`。M5.10：psl displaytest 在 GPU 速度下按模型帧号定段，用它把故障放在段内第二帧，hook 晚到几帧也不影响 |
 
 两处语义要记清：
 

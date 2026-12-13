@@ -1,0 +1,276 @@
+vkr: emulated opaque-fd external memory for images on macOS
+
+virglrenderer already advertises VK_KHR_external_memory_fd to the guest on
+macOS and backs exportable memory with POSIX shm imported as host memory
+(vkr_fix_export_info).  That works for buffers, but not for the images that
+OpenXR runtimes share between processes: MoltenVK keeps the texels of an
+optimal-tiling image in its own MTLTexture, apart from the bound memory, so an
+importer that binds the same shm sees nothing.  A linear image is a texture
+view of the memory (buffer-backed MTLTexture), so the texels do live in shm.
+
+- create images that carry VkExternalMemoryImageCreateInfo as linear and drop
+  the handle types MoltenVK does not know (vkCreateImage and the
+  vkGetDeviceImage* queries that take a VkImageCreateInfo);
+- answer external image/buffer property queries for OPAQUE_FD ourselves
+  (image: the linear-tiling limits of the driver, exportable + importable);
+- strip the emulated VK_KHR_external_memory_fd from vkCreateDevice;
+- shm import: pick a memory type that accepts host pointer import, as the
+  export path already does (MoltenVK rejects device-local-only types).
+
+- vkCreateImage refuses an external image that does not fit the linear limits
+  (vkGetPhysicalDeviceImageFormatProperties with LINEAR tiling, its usage and
+  flags) with VK_ERROR_UNKNOWN, before MoltenVK would answer with a code
+  vkCreateImage may not return.
+
+Limits: linear images have one mip level, one array layer, one sample, no
+depth/stencil; the external image format query reports exactly that, so OpenXR
+stereo array swapchains (arraySize 2) and depth swapchains are not shareable on
+this path.
+Guest side needs Mesa venus to use OPAQUE_FD as the renderer handle type when
+the renderer has VK_KHR_external_memory_fd but no dma-buf
+(mesa-26.3.1-0001-venus-opaque-fd-renderer-handle.patch).
+
+diff --git a/src/venus/vkr_device.c b/src/venus/vkr_device.c
+index 7dac42a..18bb1d8 100644
+--- a/src/venus/vkr_device.c
++++ b/src/venus/vkr_device.c
+@@ -148,6 +148,10 @@ vkr_dispatch_vkCreateDevice(struct vn_dispatch_context *dispatch,
+          const char *name = args->pCreateInfo->ppEnabledExtensionNames[i];
+          if (!strcmp(name, VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME))
+             has_external_memory_host = true;
++         /* emulated on top of VK_EXT_external_memory_host, unknown to the driver */
++         if (physical_dev->emulate_external_memory_fd &&
++             !strcmp(name, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME))
++            continue;
+          exts[ext_count++] = name;
+       }
+ 
+diff --git a/src/venus/vkr_device_memory.c b/src/venus/vkr_device_memory.c
+index 7345b25..f55c534 100644
+--- a/src/venus/vkr_device_memory.c
++++ b/src/venus/vkr_device_memory.c
+@@ -447,6 +447,7 @@ vkr_fix_alloc_info_with_host_ptr_import(struct vkr_device *dev,
+ 
+ static bool
+ vkr_fix_import_info(struct vkr_context *ctx,
++                    struct vkr_device *dev,
+                     const struct vkr_physical_device *physical_dev,
+                     VkMemoryAllocateInfo *alloc_info,
+                     void *prev_of_res_info,
+@@ -502,6 +503,20 @@ vkr_fix_import_info(struct vkr_context *ctx,
+       };
+       vkr_pnext_set_next(prev_of_res_info, &local_info->host_ptr);
+       alloc_info->allocationSize = shm->size;
++
++      /* host pointer import needs a memory type that accepts it, as on export */
++      VkMemoryHostPointerPropertiesEXT host_props = {
++         .sType = VK_STRUCTURE_TYPE_MEMORY_HOST_POINTER_PROPERTIES_EXT,
++      };
++      if (dev->GetMemoryHostPointerPropertiesEXT(
++             dev->base.handle.device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT,
++             shm->ptr, &host_props) == VK_SUCCESS) {
++         vkr_physical_device_mem_type_spoof(physical_dev, &host_props.memoryTypeBits);
++         alloc_info->memoryTypeIndex = vkr_select_mem_type_index(
++            physical_dev, host_props.memoryTypeBits, alloc_info->memoryTypeIndex,
++            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);
++      }
++      vkr_sanitize_forced_import_info(alloc_info);
+       return true;
+    }
+    default:
+@@ -648,7 +663,7 @@ vkr_dispatch_vkAllocateMemory(struct vn_dispatch_context *dispatch,
+       alloc_info, VK_STRUCTURE_TYPE_IMPORT_MEMORY_RESOURCE_INFO_MESA);
+    if (prev_of_res_info) {
+       /* translate VkImportMemoryResourceInfoMESA into import info in place */
+-      if (!vkr_fix_import_info(ctx, physical_dev, alloc_info, prev_of_res_info,
++      if (!vkr_fix_import_info(ctx, dev, physical_dev, alloc_info, prev_of_res_info,
+                                &blob_info)) {
+          args->ret = VK_ERROR_INVALID_EXTERNAL_HANDLE;
+          return;
+diff --git a/src/venus/vkr_image.c b/src/venus/vkr_image.c
+index e1dee8e..b9b9166 100644
+--- a/src/venus/vkr_image.c
++++ b/src/venus/vkr_image.c
+@@ -8,10 +8,74 @@
+ #include "vkr_image_gen.h"
+ #include "vkr_physical_device.h"
+ 
++/* With emulated external memory (macOS), exported and imported memory is POSIX shm
++ * imported as host memory.  MoltenVK keeps the texels of an optimal-tiling image in
++ * a texture of its own, apart from the bound memory, while a linear image is a
++ * texture view of the memory.  Create external images linear so that every context
++ * importing the shm sees the same texels, and drop the handle types the driver
++ * does not know.
++ */
++static bool
++vkr_image_fix_external_create_info(const struct vkr_device *dev, const VkImageCreateInfo *info)
++{
++   if (!dev->physical_device->emulate_external_memory_fd)
++      return false;
++
++   void *prev = vkr_find_prev_struct(info, VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO);
++   if (!prev)
++      return false;
++
++   const VkExternalMemoryImageCreateInfo *ext = vkr_pnext_get_next(prev);
++   const bool external = ext->handleTypes != 0;
++   vkr_pnext_set_next(prev, ext->pNext);
++   if (external && info->tiling == VK_IMAGE_TILING_OPTIMAL)
++      ((VkImageCreateInfo *)info)->tiling = VK_IMAGE_TILING_LINEAR;
++   return external;
++}
++
++/* A linear image has narrow limits on MoltenVK (one mip level, one array layer,
++ * one sample, no depth/stencil).  The guest saw them: external image format
++ * queries are answered for LINEAR tiling.  An external image beyond them is
++ * invalid input; refuse it here instead of letting MoltenVK answer with a code
++ * vkCreateImage may not return.  This rules out OpenXR stereo array swapchains
++ * (arraySize 2) on this path.
++ */
++static bool
++vkr_image_fits_linear(const struct vkr_device *dev, const VkImageCreateInfo *info)
++{
++   struct vkr_physical_device *physical_dev = dev->physical_device;
++   struct vn_physical_device_proc_table *vk = &physical_dev->proc_table;
++   VkImageFormatProperties props;
++
++   if (vk->GetPhysicalDeviceImageFormatProperties(
++          physical_dev->base.handle.physical_device, info->format, info->imageType,
++          VK_IMAGE_TILING_LINEAR, info->usage, info->flags, &props) != VK_SUCCESS)
++      return false;
++
++   return info->extent.width <= props.maxExtent.width &&
++          info->extent.height <= props.maxExtent.height &&
++          info->extent.depth <= props.maxExtent.depth &&
++          info->mipLevels <= props.maxMipLevels &&
++          info->arrayLayers <= props.maxArrayLayers && (props.sampleCounts & info->samples);
++}
++
+ static void
+ vkr_dispatch_vkCreateImage(struct vn_dispatch_context *dispatch,
+                            struct vn_command_vkCreateImage *args)
+ {
++   struct vkr_device *dev = vkr_device_from_handle(args->device);
++
++   if (vkr_image_fix_external_create_info(dev, args->pCreateInfo) &&
++       !vkr_image_fits_linear(dev, args->pCreateInfo)) {
++      const VkImageCreateInfo *info = args->pCreateInfo;
++      vkr_log("external image %ux%ux%u, %u mips, %u layers, %u samples, format %d does "
++              "not fit a linear image: refused",
++              info->extent.width, info->extent.height, info->extent.depth, info->mipLevels,
++              info->arrayLayers, info->samples, info->format);
++      args->ret = VK_ERROR_UNKNOWN;
++      return;
++   }
++
+    /* XXX If VkExternalMemoryImageCreateInfo is chained by the app, all is
+     * good.  If it is not chained, we might still bind an external memory to
+     * the image, because vkr_dispatch_vkAllocateMemory makes any HOST_VISIBLE
+@@ -155,6 +219,7 @@ vkr_dispatch_vkGetDeviceImageSubresourceLayout(
+    struct vkr_device *dev = vkr_device_from_handle(args->device);
+    struct vn_device_proc_table *vk = &dev->proc_table;
+ 
++   vkr_image_fix_external_create_info(dev, args->pInfo->pCreateInfo);
+    vn_replace_vkGetDeviceImageSubresourceLayout_args_handle(args);
+    vk->GetDeviceImageSubresourceLayout(args->device, args->pInfo, args->pLayout);
+ }
+@@ -224,6 +289,7 @@ vkr_dispatch_vkGetDeviceImageMemoryRequirements(
+    struct vkr_device *dev = vkr_device_from_handle(args->device);
+    struct vn_device_proc_table *vk = &dev->proc_table;
+ 
++   vkr_image_fix_external_create_info(dev, args->pInfo->pCreateInfo);
+    vn_replace_vkGetDeviceImageMemoryRequirements_args_handle(args);
+    vk->GetDeviceImageMemoryRequirements(args->device, args->pInfo,
+                                         args->pMemoryRequirements);
+diff --git a/src/venus/vkr_physical_device.c b/src/venus/vkr_physical_device.c
+index 3ecfb75..f731b85 100644
+--- a/src/venus/vkr_physical_device.c
++++ b/src/venus/vkr_physical_device.c
+@@ -389,6 +389,9 @@ vkr_physical_device_init_extensions(struct vkr_physical_device *physical_dev)
+                 VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME);
+          new_exts[advertised_count].specVersion = 0;
+          advertised_count++;
++#ifdef __APPLE__
++         physical_dev->emulate_external_memory_fd = true;
++#endif
+       } else {
+          vkr_log("failed to inject VK_KHR_external_memory_fd");
+       }
+@@ -806,8 +809,42 @@ vkr_dispatch_vkGetPhysicalDeviceImageFormatProperties2(
+    struct vn_physical_device_proc_table *vk = &physical_dev->proc_table;
+ 
+    vn_replace_vkGetPhysicalDeviceImageFormatProperties2_args_handle(args);
++
++   VkExternalMemoryHandleTypeFlagBits emulated_type = 0;
++   if (physical_dev->emulate_external_memory_fd) {
++      void *prev = vkr_find_prev_struct(
++         args->pImageFormatInfo, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO);
++      if (prev) {
++         const VkPhysicalDeviceExternalImageFormatInfo *ext = vkr_pnext_get_next(prev);
++         emulated_type = ext->handleType;
++         vkr_pnext_set_next(prev, ext->pNext);
++      }
++      if (emulated_type && emulated_type != VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT) {
++         args->ret = VK_ERROR_FORMAT_NOT_SUPPORTED;
++         return;
++      }
++      /* external images are created linear, see vkr_image_fix_external_create_info */
++      VkPhysicalDeviceImageFormatInfo2 *info =
++         (VkPhysicalDeviceImageFormatInfo2 *)args->pImageFormatInfo;
++      if (emulated_type && info->tiling == VK_IMAGE_TILING_OPTIMAL)
++         info->tiling = VK_IMAGE_TILING_LINEAR;
++   }
++
+    args->ret = vk->GetPhysicalDeviceImageFormatProperties2(
+       args->physicalDevice, args->pImageFormatInfo, args->pImageFormatProperties);
++
++   if (emulated_type && args->ret == VK_SUCCESS) {
++      VkExternalImageFormatProperties *props = vkr_find_struct(
++         args->pImageFormatProperties->pNext, VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES);
++      if (props) {
++         props->externalMemoryProperties = (VkExternalMemoryProperties){
++            .externalMemoryFeatures = VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT |
++                                      VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT,
++            .exportFromImportedHandleTypes = emulated_type,
++            .compatibleHandleTypes = emulated_type,
++         };
++      }
++   }
+ }
+ 
+ static void
+@@ -834,6 +871,19 @@ vkr_dispatch_vkGetPhysicalDeviceExternalBufferProperties(
+    struct vn_physical_device_proc_table *vk = &physical_dev->proc_table;
+ 
+    vn_replace_vkGetPhysicalDeviceExternalBufferProperties_args_handle(args);
++
++   const VkExternalMemoryHandleTypeFlagBits type = args->pExternalBufferInfo->handleType;
++   if (physical_dev->emulate_external_memory_fd &&
++       type == VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT) {
++      args->pExternalBufferProperties->externalMemoryProperties = (VkExternalMemoryProperties){
++         .externalMemoryFeatures = VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT |
++                                   VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT,
++         .exportFromImportedHandleTypes = type,
++         .compatibleHandleTypes = type,
++      };
++      return;
++   }
++
+    vk->GetPhysicalDeviceExternalBufferProperties(
+       args->physicalDevice, args->pExternalBufferInfo, args->pExternalBufferProperties);
+ }
+diff --git a/src/venus/vkr_physical_device.h b/src/venus/vkr_physical_device.h
+index ddd0fdf..122c9c5 100644
+--- a/src/venus/vkr_physical_device.h
++++ b/src/venus/vkr_physical_device.h
+@@ -29,6 +29,10 @@ struct vkr_physical_device {
+    bool KHR_external_semaphore_fd;
+ 
+    bool EXT_external_memory_host;
++   /* macOS: VK_KHR_external_memory_fd is advertised to the guest and backed by
++    * POSIX shm imported as host memory (see vkr_physical_device_init_extensions)
++    */
++   bool emulate_external_memory_fd;
+ 
+    VkPhysicalDeviceMemoryProperties memory_properties;
+    bool mem_type_spoof;

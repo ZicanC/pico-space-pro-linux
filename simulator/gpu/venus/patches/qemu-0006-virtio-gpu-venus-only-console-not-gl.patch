@@ -1,0 +1,34 @@
+M5.10 Venus, second round: a Venus-only virtio-gpu-gl console (no host OpenGL) is not a GL console.
+
+With qemu-0001 (VIRGL_RENDERER_NO_VIRGL when there is no OpenGL display) and qemu-0005 (2D commands on
+QEMU's own pixman path), every scanout of such a device is a plain 2D surface. The console still
+reported GRAPHIC_FLAGS_GL, so registering any non-GL DisplayChangeListener failed with "The console
+requires a GL context." -- the Vivian device model's frame tap (vivian-ep frame-tap=console,
+psl displaytest) and launch.py's frame-console both register one. Report GL only when virgl runs with
+an OpenGL display or without Venus (unchanged upstream behaviour there).
+
+--- a/hw/display/virtio-gpu-base.c
++++ b/hw/display/virtio-gpu-base.c
+@@ -20,6 +20,7 @@
+ #include "hw/display/edid.h"
+ #include "trace.h"
+ #include "qapi/qapi-types-virtio.h"
++#include "system/system.h"
+ 
+ void
+ virtio_gpu_base_reset(VirtIOGPUBase *g)
+@@ -158,7 +159,13 @@
+     VirtIOGPUBase *g = opaque;
+     int flags = GRAPHIC_FLAGS_NONE;
+ 
+-    if (virtio_gpu_virgl_enabled(g->conf)) {
++    if (virtio_gpu_virgl_enabled(g->conf) &&
++        (display_opengl || !virtio_gpu_venus_enabled(g->conf))) {
++        /*
++         * Venus only without host OpenGL (qemu-0001): scanouts take the plain
++         * 2D path (qemu-0005, pixman surfaces), so the console needs no GL
++         * context and non-GL listeners (the Vivian frame tap) may attach.
++         */
+         flags |= GRAPHIC_FLAGS_GL;
+     }
+ 

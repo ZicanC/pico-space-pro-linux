@@ -199,6 +199,7 @@ class AssembleTest(unittest.TestCase):
 class FakeSession:
     """假会话：记下适配器对它做了什么，按顺序给出各段的帧号。"""
     log = []
+    gpu = "none"
 
     def __init__(self, backend, log, art, keep=False):
         self.backend, self.fc = backend, dict(FC, tap="notap" not in backend)
@@ -228,6 +229,11 @@ class FakeSession:
         if name == "replay":
             raise L.CaptureError("等不到帧")
         return lo, hi, (lo + 2 if keep_frame else None)
+
+    def segment_model(self, name, hook, keep_frame=False):
+        lo, hi, kept = self.segment(name, hook, keep_frame)
+        return lo, hi, kept, {"by": "model", "lo": lo, "hi": hi, "ap_sampled": list(range(lo, hi + 1)),
+                              "fault_at": lo + 1 if hook else None}
 
     def model_rows(self, lo, hi, name, keep_no):
         FakeSession.log.append(("rows", name, keep_no))
@@ -780,6 +786,8 @@ class DpuSessionTest(unittest.TestCase):
             return "ok seq=9 frame=%d" % F.decode_band(s.sent[-1][2][2], LW, LH, 2, "bl")["frame_no"]
 
         s.hook, s.say, s.write = hook, lambda text: None, lambda text: None
+        s.dumps = []
+        s.set_dump = s.dumps.append                                    # 注入的那一帧前后开、关落盘
         return s
 
     def test_inject_rewrites_only_the_metadata_and_the_band(self):
@@ -789,6 +797,7 @@ class DpuSessionTest(unittest.TestCase):
             (Path(d) / "inject-base.ppm").write_bytes(ppm(LW, LH, base))
             no, reply = s.inject("meta-bounds", "bounds", 900002)
             self.assertEqual((no, reply), (900002, "ok seq=9 frame=900002"))
+            self.assertEqual(s.dumps, [True, False])
             key, path, (w, h, px) = s.sent[0]
             self.assertEqual((key, path, w, h), ("replay_frame", "/emu/inject-meta-bounds.ppm", LW, LH))
             self.assertFalse((Path(d) / "inject-meta-bounds.ppm").exists())          # 交给模型之后就删
@@ -850,6 +859,24 @@ class DpuSessionTest(unittest.TestCase):
                 self.assertEqual(s._package("repo/psl-compositor-tests-*.pkg.tar.zst").parent.name, "pin")
             with mock.patch.dict(L.os.environ, {L.PACKAGE_PIN_ENV: ""}):
                 self.assertEqual(s._package("repo/monado-pico.current").name, "monado-pico-25.1.0-12-aarch64.pkg.tar.zst")
+            # psl-gpu-venus 是 .pkg.tar.xz：固定目录同样认（.sig 不算）
+            (Path(d) / "repo" / "psl-gpu-venus-26.3.1-1-aarch64.pkg.tar.xz").write_text("new")
+            (pin / "psl-gpu-venus-26.3.1-1-aarch64.pkg.tar.xz").write_text("pinned")
+            (pin / "psl-gpu-venus-26.3.1-1-aarch64.pkg.tar.xz.sig").write_text("sig")
+            with mock.patch.dict(L.os.environ, {L.PACKAGE_PIN_ENV: str(pin)}):
+                self.assertEqual(s._package("repo/psl-gpu-venus-*.pkg.tar.xz"), pin / "psl-gpu-venus-26.3.1-1-aarch64.pkg.tar.xz")
+
+    def test_error_text_has_no_host_paths(self):
+        # 证据记录不收家目录路径（evidence.validate）：参考解码器读不到输出时的说明只留文件名
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "share" / "refdec" / "L.ppm"
+            try:
+                p.open("rb")
+            except OSError as ex:
+                got = L._no_paths(ex, "L.ppm")
+            self.assertNotIn(d, got)
+            self.assertTrue(got.startswith("L.ppm："), got)
+            self.assertEqual(L._no_paths(ValueError("坏的 PPM 头"), "R.ppm"), "R.ppm：坏的 PPM 头")
 
     def test_reference_decoder_absent_is_reported_not_passed(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(C, "WORK", Path(d)):
@@ -881,6 +908,11 @@ class FakeDpuSession(FakeSession):
         self.next = hi + 1
         FakeSession.log.append(("segment", name, hook, lo, hi))
         return lo, hi, (lo + 2 if keep_frame else None)
+
+    def segment_model(self, name, hook, keep_frame=False):
+        lo, hi, kept = self.segment(name, hook, keep_frame)
+        return lo, hi, kept, {"by": "model", "lo": lo, "hi": hi, "ap_sampled": list(range(lo, hi + 1)),
+                              "fault_at": lo + 1 if hook else None}
 
     def model_rows(self, lo, hi, name, keep_no):
         FakeSession.log.append(("rows", name, keep_no))
@@ -1096,3 +1128,360 @@ class AccelTest(unittest.TestCase):
         with mock.patch.dict(os.environ, dict(env, PSL_EMU_ACCEL="hvf"), clear=True):
             e.default_runner.return_value = "native"
             self.assertEqual(L.accel_args(e), [])
+
+
+# ---------------------------------------------------------------- --gpu（M5.10）
+GPU_FC = {"name": "venus", "icd": "/usr/share/psl-venus/psl_venus_icd.json",
+          "driver_lib": "/usr/lib/psl-venus/libvulkan_virtio.so", "device_tool": "/usr/lib/psl-venus/psl-venus-device",
+          "device_regex": r"^Virtio-GPU Venus \(Apple ", "forbid_libs": ["libvulkan_lvp.so"], "host_files": []}
+GOOD_GPU_OUT = ("monado /usr/lib/libvulkan.so.1.4.363\nmonado /usr/lib/psl-venus/libvulkan_virtio.so\n"
+                "client /usr/lib/libvulkan.so.1.4.363\nclient /usr/lib/psl-venus/libvulkan_virtio.so\nlibsha " + "ef" * 32 + "\n"
+                'device index=0 name="Virtio-GPU Venus (Apple M4)" driverID=22 driver="venus" info="Mesa 26.3.1" type=1\n')
+
+
+def gpu_session(out, gpu="venus", fc=None):
+    s = object.__new__(L.Session)
+    s.backend, s.gpu, s.gpu_check = "vivian-qemu-frames-venus", gpu, None
+    s.fc = dict(FC, gpu=dict(GPU_FC)) if fc is None else fc
+    s.sh = mock.Mock(return_value=(0, out))
+    s.write = mock.Mock()
+    s.say = mock.Mock()
+    return s
+
+
+class GpuTest(unittest.TestCase):
+    def test_default_is_the_old_backend(self):
+        self.assertEqual(L.EmuAdapter("window").backend, "vivian-qemu-frames")
+        self.assertEqual(L.EmuAdapter("lease").extra["gpu"], "none")
+
+    def test_venus_maps_to_the_suffixed_backend_and_never_falls_back(self):
+        with self.assertRaises(C.PslError):
+            L.EmuAdapter("window", gpu="opengl")
+        with mock.patch("psl.emu.list_backends", lambda: ["vivian-qemu-frames"]):
+            with self.assertRaises(C.PslError) as cm:
+                L.EmuAdapter("window", gpu="venus")
+            self.assertIn("vivian-qemu-frames-venus", str(cm.exception))
+            self.assertIn("不回退", str(cm.exception))
+        with mock.patch("psl.emu.list_backends", lambda: ["vivian-qemu-frames-lease-venus"]), \
+                mock.patch("psl.emu.load_backend", lambda n: {"selftest": {"frames": {"gpu": {"name": "venus"}}}}):
+            a = L.EmuAdapter("lease", gpu="venus")
+            self.assertEqual((a.backend, a.gpu, a.extra["gpu"]), ("vivian-qemu-frames-lease-venus", "venus", "venus"))
+        with mock.patch("psl.emu.list_backends", lambda: ["vivian-qemu-frames-venus"]), \
+                mock.patch("psl.emu.load_backend", lambda n: {"selftest": {"frames": {}}}):
+            with self.assertRaises(C.PslError):                    # 后端没声明自己是 venus 的：不认
+                L.EmuAdapter("window", gpu="venus")
+
+    def test_device_check_passes_only_for_the_selected_gpu(self):
+        s = gpu_session(GOOD_GPU_OUT)
+        r = s.check_gpu()
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["driver_lib_sha256"], "ef" * 32)
+        self.assertEqual(s.gpu_check, r)
+        cmd = s.sh.call_args[0][0]
+        self.assertIn("VK_DRIVER_FILES=/usr/share/psl-venus/psl_venus_icd.json /usr/lib/psl-venus/psl-venus-device", cmd)
+        self.assertIn("monado-service", cmd)
+        self.assertIn("psl-displaytest.service", cmd)
+
+    def test_cpu_fallback_is_a_failure(self):
+        llvmpipe = GOOD_GPU_OUT.replace("Virtio-GPU Venus (Apple M4)", "llvmpipe (LLVM 23.1.5, 128 bits)")
+        for out, why in [(llvmpipe, "llvmpipe"),
+                         (GOOD_GPU_OUT + "monado /usr/lib/libvulkan_lvp.so\n", "libvulkan_lvp.so"),
+                         (GOOD_GPU_OUT.replace("client /usr/lib/psl-venus/libvulkan_virtio.so\n",
+                                               "client /usr/lib/libvulkan_lvp.so\n"), "client"),
+                         (GOOD_GPU_OUT.split("device")[0], "（没有）")]:
+            s = gpu_session(out)
+            with self.assertRaises(L.CaptureError) as cm:
+                s.check_gpu()
+            self.assertIn(why, str(cm.exception))
+            self.assertFalse(s.gpu_check["ok"])                    # 失败也留下核对结果，进证据记录
+        with self.assertRaises(L.CaptureError):
+            gpu_session(GOOD_GPU_OUT, fc=dict(FC)).check_gpu()     # 后端没写 selftest.frames.gpu
+
+    def test_client_env_and_check_after_the_first_frame(self):
+        for gpu in ("venus", "none"):
+            s = gpu_session("", gpu=gpu, fc=dict(FC, client=["psl-xr-bars", "--pattern", "eyemark"],
+                                                 client_env={"VK_DRIVER_FILES": GPU_FC["icd"]}, gpu=dict(GPU_FC)))
+            s.samples = []
+            s.sample = mock.Mock(return_value={"seq": 5, "eyes": "LR"})
+            s.check_gpu = mock.Mock()
+            s.start_client()
+            self.assertIn("--setenv=VK_DRIVER_FILES=/usr/share/psl-venus/psl_venus_icd.json psl-xr-bars",
+                          s.sh.call_args_list[0][0][0])
+            self.assertEqual(s.check_gpu.call_count, 1 if gpu == "venus" else 0)
+
+    def test_gpu_check_goes_into_the_record(self):
+        class GpuFake(FakeSession):
+            def __init__(self, backend, log, art, keep=False):
+                super().__init__(backend, log, art, keep)
+                self.gpu_check = {"gpu": "venus", "ok": True}
+
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch("psl.emu.list_backends", lambda: ["vivian-qemu-frames-venus"]), \
+                mock.patch("psl.emu.load_backend", lambda n: {"selftest": {"frames": {"gpu": {"name": "venus"}}}}), \
+                mock.patch.object(L.EmuAdapter, "_session", lambda self, b: GpuFake(b, None, None)):
+            FakeSession.log = []
+            a = L.EmuAdapter("window", log=Path(d) / "log", art=Path(d) / "art", hypotheses=False, gpu="venus")
+            a.prepare(["chain"])
+            a.capture("chain", None)
+            self.assertEqual(a.extra["gpu_check"], {"gpu": "venus", "ok": True})
+            self.assertEqual(FakeSession.log[0], ("new", "vivian-qemu-frames-venus"))
+
+    def test_local_venus_descriptors_differ_only_in_the_gpu_path(self):
+        from psl import emu
+        names = [n + "-venus" for n in ("vivian-qemu-frames", "vivian-qemu-frames-lease",
+                                        "vivian-qemu-frames-dpu", "vivian-qemu-frames-dpu-lease")]
+        if not all(n in emu.list_backends() for n in names):
+            self.skipTest("这份检出没有 local 的 Venus 后端描述")
+        allowed = {"name", "description", "notes", "native_qemu_binary", "qemu_args", "kernel", "source"}
+        for n in names:
+            v, base = emu.load_backend(n), emu.load_backend(n[:-len("-venus")])
+            self.assertEqual({k for k in set(v) | set(base) if v.get(k) != base.get(k)} - allowed, {"selftest"}, n)
+            fv, fb = L.frames_config(v), L.frames_config(base)
+            self.assertEqual(fv["gpu"]["name"], "venus")
+            self.assertEqual(fv.get("notap_backend"), fb["notap_backend"] + "-venus" if fb.get("notap_backend") else None)
+            self.assertEqual(fv["runtime_env"], dict(fb.get("runtime_env") or {}, VK_DRIVER_FILES=fv["gpu"]["icd"]))
+            self.assertEqual(fv["client_env"]["VK_DRIVER_FILES"], fv["gpu"]["icd"])
+            self.assertEqual({k for k in set(fv) | set(fb) if fv.get(k) != fb.get(k)},
+                             {"gpu", "runtime_env", "client_env", "extra_packages"}
+                             | ({"notap_backend"} if fb.get("notap_backend") else set())
+                             | ({"session_conf"} if "lease" in n else set()), n)
+            if "lease" in n:                               # Venus 下租约的扫描输出固定 dumb（见描述文件的 notes）
+                self.assertEqual(fv["session_conf"]["set"],
+                                 dict((fb.get("session_conf") or {}).get("set") or {}, LEASE_SCANOUT="dumb"))
+            variant = "emu-hmd" if "lease" in n else "emu"
+            self.assertEqual(fv["gpu"]["host_checks"][-1], ["simulator/gpu/venus/kernel-export.py", variant, "--check"])
+            self.assertEqual(v["kernel"], "gpu/venus/kernel-%s/Image" % variant)
+            self.assertTrue(any(a.startswith("virtio-gpu-gl-pci,venus=on,") for a in v["qemu_args"]))
+            self.assertFalse(any(a.startswith("virtio-gpu-pci,") for a in v["qemu_args"]))
+            if fv.get("notap_backend"):
+                notap = emu.load_backend(fv["notap_backend"])
+                self.assertEqual(L.frames_config(notap)["gpu"]["name"], "venus")
+
+
+class ModelSegmentTest(unittest.TestCase):
+    """段按模型证据表的帧号定（segment_model）：故障 hook 带 at=<段内第二帧>；AP 截屏跟不上时段延长到截够 3 帧。"""
+
+    def run_segment(self, fps, sample_s, hook="replay", start_frame=10, gpu="none"):
+        clock = {"t": 0.0}
+        s = object.__new__(L.Session)
+        s.fc, s.samples, s.backend, s.gpu = {"frame_dir": "frames", "transcript": "t"}, [], "b", gpu
+        sent = []
+
+        def frame():
+            return start_frame + int(clock["t"] * fps)
+
+        def sample(keep_as=None):
+            n = frame()
+            clock["t"] += sample_s                       # 截一张屏要这么久
+            smp = {"seq": n}
+            s.samples.append(smp)
+            return smp
+
+        def hookf(key, suffix="", **fmt):
+            sent.append((key, suffix))
+            return "ok"
+
+        s.model_frame, s.sample, s.hook = frame, sample, hookf
+        s.dumps, s.pruned = [], []
+        s.set_dump = s.dumps.append
+        s.prune = lambda n: s.pruned.append(n) or 0
+        s.fault_starts = lambda: [{"kind": "stale", "at": int(sent[-1][1].split("=")[1]),
+                                   "frame": int(sent[-1][1].split("=")[1])}] if sent else []
+        s.say = s.write = lambda *a: None
+        fake_time = SimpleNamespace(time=lambda: clock["t"], sleep=lambda d: clock.__setitem__("t", clock["t"] + d))
+        with mock.patch.object(L, "time", fake_time):
+            lo, hi, kept, info = s.segment_model("x", hook)
+        self.assertEqual(s.dumps, [False, True, False])          # 段首之前不落盘，段内落盘，段尾以后又关掉
+        self.assertTrue(s.pruned and max(s.pruned) == lo)          # 段首之前的落盘图随即删掉，段内的不删
+        return lo, hi, info, sent
+
+    def test_software_rendering_speed_keeps_eight_frames_all_sampled(self):
+        lo, hi, info, sent = self.run_segment(fps=0.125, sample_s=1.0)        # 8 秒一帧
+        self.assertEqual(hi - lo + 1, L.SEGMENT_FRAMES)
+        self.assertEqual(sent, [("replay", " at=%d" % (lo + 1))])
+        self.assertEqual(info["ap_sampled"], list(range(lo, hi + 1)))     # 每一帧都截到了
+        self.assertEqual((info["by"], info["fault_at"], info["fault_started_at"]), ("model", lo + 1, lo + 1))
+        self.assertGreaterEqual(info["lead_frames"], 2)
+
+    def test_gpu_speed_extends_the_segment_until_three_samples(self):
+        lo, hi, info, sent = self.run_segment(fps=4.7, sample_s=1.7)           # Venus 在 TCG 里
+        self.assertGreaterEqual(len(info["ap_sampled"]), L.AP_MIN_SAMPLES)
+        self.assertGreater(hi - lo + 1, L.SEGMENT_FRAMES)
+        self.assertLessEqual(hi - lo + 1, L.SEGMENT_MAX)
+        self.assertTrue(18 <= info["lead_frames"] <= 30, info["lead_frames"])  # 约 5 秒的帧
+        self.assertTrue(all(lo <= n <= hi for n in info["ap_sampled"]))
+
+    def test_only_the_default_route_declares_every_frame_sampled(self):
+        _, _, info, _ = self.run_segment(fps=0.125, sample_s=1.0)
+        self.assertIs(info["ap_every_frame"], True)               # --gpu none：判据和原来一样严
+        _, _, info, _ = self.run_segment(fps=5.0, sample_s=1.7, gpu="venus")
+        self.assertIs(info["ap_every_frame"], False)              # GPU 路线：AP 侧只是采样
+
+    def test_no_hook_no_fault_fields(self):
+        lo, hi, info, sent = self.run_segment(fps=1.0, sample_s=0.5, hook=None)
+        self.assertEqual(sent, [])
+        self.assertIsNone(info["fault_at"])
+
+    def test_fault_starts_are_read_from_the_transcript(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = object.__new__(L.Session)
+            s.dir, s.fc = Path(d), {"transcript": "vivian.transcript"}
+            (Path(d) / "vivian.transcript").write_text(
+                "X 12.0 frame fault kind=stale n=2 at=41\nX 13.0 frame fault-start kind=stale at=41 frame=41\n")
+            self.assertEqual(s.fault_starts(), [{"kind": "stale", "at": 41, "frame": 41}])
+
+    def test_incomplete_screendump_is_retried_then_skipped(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = object.__new__(L.Session)
+            s.dir, s.fc, s.samples, s.last_seq, s.t0 = Path(d), {"mark": {}}, [], 0, 0.0
+            s.write = lambda *a: None
+            good = b"P6\n4 2\n255\n" + bytes(24)
+            bad = b"P6\n4 2\n255\n" + bytes(10)
+            outputs = [bad, good]
+            s.emu = mock.Mock()
+            s.emu.screendump.side_effect = lambda name, dest, timeout=60: Path(dest).write_bytes(outputs.pop(0))
+            smp = s.sample()
+            self.assertEqual(s.emu.screendump.call_count, 2)
+            self.assertEqual(smp["size"], [4, 2])                    # 第二次截全了（标记带读不出，那是另一回事）
+            outputs[:] = [bad, bad]
+            n = len(s.samples)
+            self.assertEqual(s.sample(), {"seq": None, "problem": "截屏不完整"})
+            self.assertEqual(len(s.samples), n)                      # 两次都不全：这一次不算采样
+
+    def test_kept_frame_falls_back_to_the_next_frame_the_model_got(self):
+        with tempfile.TemporaryDirectory() as d:
+            fdir = Path(d) / "frames"
+            (fdir / "in").mkdir(parents=True)
+            head = "#seq,kind,frame_no,file\n"
+            body = "".join("%d,in,%d,in/%d.ppm\n" % (i, n, n) for i, n in enumerate((10, 12, 13)))
+            (fdir / "frames.csv").write_text(head + body)
+            for n in (10, 12, 13):
+                (fdir / "in" / ("%d.ppm" % n)).write_bytes(b"frame %d" % n)
+            s = object.__new__(L.Session)
+            s.dir, s.art, s.kept = Path(d), Path(d) / "art", []
+            s.fc = {"frame_dir": "frames", "link": "dpu"}
+            s.write = lambda *a: None
+            with mock.patch.object(L, "decode_row", lambda r, fdir, fc, source: {"seq": int(r["frame_no"])}), \
+                    mock.patch.object(L, "table_window", lambda rows, lo, hi: rows):
+                out = s.model_rows(10, 13, "chain", 11)              # 11 被合成器盖掉了，模型没收到
+            self.assertEqual((Path(d) / "inject-base.ppm").read_bytes(), b"frame 12")
+            self.assertEqual(s.kept, ["chain-f000012-in.ppm.gz"])
+            self.assertEqual(s.kept_no, 12)                          # 调用方按它改 source.kept_frame（refdec 找的文件名）
+            self.assertEqual([f["seq"] for f in out], [10, 12, 13])
+
+    def test_hook_suffix_is_appended(self):
+        s = object.__new__(L.Session)
+        s.fc, s.backend = {"hooks": {"replay": "eyes fault stale 2"}, "model_path": "/m", "qmp_socket": "q"}, "b"
+        s.emu = mock.Mock()
+        s.write = lambda *a: None
+        seen = []
+
+        def exchange(argv, msgs, timeout):
+            seen.append(msgs[1]["arguments"]["value"])
+            return [{"return": {}}, {"return": {}}, {"return": "ok"}], True
+        with mock.patch.object(L, "qmp_exchange", exchange):
+            self.assertEqual(s.hook("replay", suffix=" at=7"), "ok")
+        self.assertEqual(seen, ["eyes fault stale 2 at=7"])
+
+
+class GpuHostTest(unittest.TestCase):
+    """--gpu 的宿主一侧：补丁版 QEMU / 内核变体过时就不启动；记录里是真正的 QEMU 二进制；设备必须是 Apple GPU。"""
+
+    def test_host_checks_block_a_stale_build(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(C, "WORK", Path(d)):
+            sd = Path(d) / "simulator/gpu/venus"
+            sd.mkdir(parents=True)
+            (sd / "build-vivian-qemu.py").write_text("import sys\nprint('changed: overlay: x')\nprint('rebuild needed')\nsys.exit(1)\n")
+            (sd / "kernel-export.py").write_text("import sys\nprint('kernel-emu: 一致', sys.argv[1:])\n")
+            fc = {"gpu": {"qemu_binary": "gpu/venus/prefix/bin/qemu-system-aarch64-vivian",
+                          "host_checks": [["simulator/gpu/venus/build-vivian-qemu.py", "--check"],
+                                          ["simulator/gpu/venus/kernel-export.py", "emu", "--check"],
+                                          ["simulator/gpu/venus/missing.py"]]}}
+            out = L.host_check_problems("vivian-qemu-frames-venus", fc)
+            self.assertEqual(len(out), 3, out)
+            self.assertIn("没有补丁版 QEMU", out[0])
+            self.assertIn("rebuild needed", out[1])
+            self.assertIn("python3 simulator/gpu/venus/build-vivian-qemu.py --jobs 4", out[1])
+            self.assertIn("missing.py", out[2])
+            q = Path(d) / "gpu/venus/prefix/bin"
+            q.mkdir(parents=True)
+            (q / "qemu-system-aarch64-vivian").write_text("bin")
+            (sd / "build-vivian-qemu.py").write_text("print('up to date')\n")
+            fc["gpu"]["host_checks"] = fc["gpu"]["host_checks"][:2]
+            self.assertEqual(L.host_check_problems("vivian-qemu-frames-venus", fc), [])
+            self.assertEqual(L.host_check_problems("vivian-qemu-frames", {}), [])        # --gpu none：没有宿主检查
+
+    def real_qemu_session(self, d, wrapper_text):
+        s = object.__new__(L.Session)
+        s.fc = {"gpu": {"qemu_binary": "gpu/venus/prefix/bin/qemu-system-aarch64-vivian"}}
+        s.be = {}
+        w = Path(d) / "wrapper.sh"
+        w.write_text(wrapper_text)
+        s.emu = mock.Mock()
+        s.emu.native_qemu_binary.return_value = w
+        s.emu.model_identity.return_value = {"qemu_binary": "simulator/gpu/venus/qemu-vivian-venus.sh",
+                                             "qemu_binary_sha256": "11" * 32}
+        return s
+
+    def test_record_names_the_real_qemu_binary(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(C, "WORK", Path(d).resolve()):
+            q = Path(d) / "gpu/venus/prefix/bin"
+            q.mkdir(parents=True)
+            (q / "qemu-system-aarch64-vivian").write_bytes(b"real qemu")
+            s = self.real_qemu_session(d, 'exec "$WORK/gpu/venus/prefix/bin/qemu-system-aarch64-vivian" "$@"\n')
+            r = s._real_qemu()
+            self.assertEqual(r["sha256"], C.sha256_file(q / "qemu-system-aarch64-vivian"))
+            # 证据记录里不留宿主路径：WORK 下的二进制写成相对路径（记录里有家目录会被 evidence.validate 拒）
+            self.assertEqual(r["binary"], "gpu/venus/prefix/bin/qemu-system-aarch64-vivian")
+            self.assertEqual((r["wrapper"], r["wrapper_sha256"]), ("simulator/gpu/venus/qemu-vivian-venus.sh", "11" * 32))
+            s2 = self.real_qemu_session(d, 'exec /usr/bin/other-qemu "$@"\n')
+            with self.assertRaises(L.CaptureError):                  # 包装脚本跑的不是记下的那个二进制
+                s2._real_qemu()
+            s3 = self.real_qemu_session(d, "")
+            s3.fc = {"gpu": {}}
+            self.assertIsNone(s3._real_qemu())                       # --gpu none：model_image_id 照旧
+
+            a = object.__new__(L.EmuAdapter)
+            a.extra = {"notes": []}
+            sess = mock.Mock(native=True, model_qemu=r)
+            sess.emu.model_identity.return_value = {"runner": "native", "qemu_binary": "simulator/gpu/venus/qemu-vivian-venus.sh",
+                                                    "qemu_binary_sha256": "11" * 32}
+            a._note_runner(sess)
+            mi = a.extra["model_identity"]
+            self.assertEqual((mi["qemu_binary_sha256"], mi["qemu_wrapper_sha256"]), (r["sha256"], "11" * 32))
+
+    def test_host_device_must_be_the_apple_gpu(self):
+        other = GOOD_GPU_OUT.replace("Virtio-GPU Venus (Apple M4)", "Virtio-GPU Venus (llvmpipe (LLVM 21.1.0, 128 bits))")
+        s = gpu_session(other)
+        with self.assertRaises(L.CaptureError) as cm:
+            s.check_gpu()
+        self.assertIn("llvmpipe", str(cm.exception))
+
+    def test_host_vulkan_versions_are_recorded(self):
+        with tempfile.TemporaryDirectory() as d:
+            cellar = Path(d) / "Cellar/molten-vk/1.4.2"
+            cellar.mkdir(parents=True)
+            (Path(d) / "opt").mkdir()
+            (Path(d) / "opt/molten-vk").symlink_to(cellar)
+            s = gpu_session(GOOD_GPU_OUT, fc=dict(FC, gpu=dict(GPU_FC, host_versions={
+                "molten-vk": str(Path(d) / "opt/molten-vk"), "vulkan-loader": str(Path(d) / "opt/vulkan-loader")})))
+            r = s.check_gpu()
+            self.assertEqual(r["host_versions"], {"molten-vk": "1.4.2", "vulkan-loader": None})
+
+    def test_local_venus_descriptors_check_the_host(self):
+        from psl import emu
+        names = [n for n in ("vivian-qemu-frames-venus", "vivian-qemu-frames-notap-venus",
+                             "vivian-qemu-frames-lease-venus", "vivian-qemu-frames-lease-notap-venus")]
+        if not all(n in emu.list_backends() for n in names):
+            self.skipTest("这份检出没有 local 的 Venus 后端描述")
+        for n in names:
+            be = emu.load_backend(n)
+            g = L.frames_config(be)["gpu"]
+            variant = "emu-hmd" if "lease" in n else "emu"
+            self.assertEqual(be["kernel"], "gpu/venus/kernel-%s/Image" % variant, n)
+            self.assertIn(["simulator/gpu/venus/kernel-export.py", variant, "--check"], g["host_checks"], n)
+            self.assertIn(["simulator/gpu/venus/build-vivian-qemu.py", "--check"], g["host_checks"], n)
+            self.assertTrue(g["device_regex"].endswith("(Apple "), n)
+            self.assertIn(g["qemu_binary"], g["host_files"])
+            self.assertTrue(any("MoltenVK" in f for f in g["host_files"]), n)
+            self.assertTrue(g["differences_from_vendor"], n)

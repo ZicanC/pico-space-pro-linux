@@ -23,6 +23,8 @@ What this covers without a guest (the frame tap itself is qtest-vivian-frame.py)
                                     number and the previous pixels
       - eyes fault swap          -> the left panel carries the right region
     each asserted on the evidence table and the dumped pixels;
+  * a fault armed for a frame number (at=<frame>) waits for that frame, and
+    one armed for a frame already past applies from the next input;
   * property validation at realize time and the hook's argument errors;
   * determinism: two identical runs produce byte-identical transcripts.
 
@@ -408,6 +410,60 @@ with ql.VivianQTest(props={"frame-dir": d, "frame-eyes": "on"},
     why = [x["kv"]["why"] for x in ev if x and x["event"] == "skip"]
     check(why == ["stale-none"],
           "and the pass-through is recorded as why=stale-none: %s" % why)
+
+# ------------------------------------------- 6b. fault at a frame number
+# "eyes fault <kind> <n> at=<frame>": the fault waits for an input with that
+# frame number (or a later one). psl displaytest uses it at GPU speed, where
+# the hook can arrive several frames after the harness chose the run of frames.
+print("== 6b. fault at a frame number")
+d = fresh("fault-at")
+with ql.VivianQTest(transcript=f"{OUT}/eyes-fault-at.transcript",
+                    props={"frame-dir": d, "frame-eyes": "on"}) as q:
+    check(q.hook("eyes fault drop 1 at=9") == "ok", "arm drop for frame 9")
+    st = kv(q.hook("eyes status"))
+    check(st["fault"] == "drop:1" and st["fault_at"] == "9",
+          "status shows the pending fault and its frame: %s" % st)
+    check(q.hook(f"frame replay {IN1}") == "ok seq=0 frame=7", "replay f7")
+    check(q.hook(f"frame replay {IN2}") == "ok seq=1 frame=8", "replay f8")
+    check(dumps(d, "eyeL") == ["000000-f000007.ppm", "000001-f000008.ppm"],
+          "frames 7 and 8 come before at=9 and pass: %s" % dumps(d, "eyeL"))
+    check(kv(q.hook("eyes status"))["fault"] == "drop:1",
+          "the fault is still armed after frames before at=")
+    check(q.hook(f"frame replay {IN3}") == "ok seq=2 frame=9", "replay f9")
+    check(dumps(d, "eyeL") == ["000000-f000007.ppm", "000001-f000008.ppm"],
+          "frame 9 is dropped: %s" % dumps(d, "eyeL"))
+    st = kv(q.hook("eyes status"))
+    check(st["fault"] == "drop:0" and st["fault_at"] == "-1",
+          "and the fault disarmed itself: %s" % st)
+
+    # stale at=8: frame 7 passes, frame 8 repeats frame 7
+    check(q.hook("eyes fault stale 1 at=8") == "ok", "arm stale for frame 8")
+    check(q.hook(f"frame replay {IN1}") == "ok seq=3 frame=7", "replay f7")
+    check(q.hook(f"frame replay {IN2}") == "ok seq=4 frame=8", "replay f8")
+    L = dumps(d, "eyeL")
+    check(L[-2:] == ["000002-f000007.ppm", "000003-f000007.ppm"],
+          "frame 7 passes, frame 8 shows frame 7 again: %s" % L)
+
+    # a hook that arrives late (at= already passed) applies from the next input
+    check(q.hook("eyes fault drop 1 at=5") == "ok", "arm drop for frame 5 (past)")
+    check(q.hook(f"frame replay {IN3}") == "ok seq=5 frame=9", "replay f9")
+    check(len(dumps(d, "eyeL")) == 4, "the next input (9) is dropped: %s" % dumps(d, "eyeL"))
+
+    check(q.hook("eyes fault drop 1 at=") == "err arg", "at= without a number -> err arg")
+    check(q.hook("eyes fault drop 1 at=x") == "err arg", "at=x -> err arg")
+    check(q.hook("eyes fault drop 1 at=-3") == "err arg", "negative at= -> err arg")
+    check(q.hook("eyes fault drop 1 bogus") == "err arg", "unknown word -> err arg")
+    check(kv(q.hook("eyes status"))["fault"] == "drop:0",
+          "a rejected hook does not arm anything")
+
+    q.flush()
+    ev = [ql.parse_line(x) for x in q.transcript_lines()]
+    starts = [(x["kv"]["kind"], x["kv"]["at"], x["kv"]["frame"]) for x in ev
+              if x and x["event"] == "fault-start"]
+    check(starts == [("drop", "9", "9"), ("stale", "8", "8"), ("drop", "5", "9")],
+          "each fault records the frame it started on: %s" % starts)
+    armed = [x["kv"].get("at") for x in ev if x and x["event"] == "fault"]
+    check(armed == ["9", "8", "5"], "and the X line carries at=: %s" % armed)
 
 # ------------------------------------------- 7. runtime disconnect
 print("== 7. runtime disconnect")

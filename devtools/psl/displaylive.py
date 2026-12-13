@@ -1,6 +1,9 @@
 """psl displaytest 的现场取帧：起虚拟设备、注入故障、从 AP 输出和设备模型各取一段，转成 capture。
 
-一次启动（一个"会话"）里顺序跑几段，每段连续 SEGMENT_FRAMES 个帧号，段与段只差对模型发的一条 hook：
+一次启动（一个"会话"）里顺序跑几段，段与段只差对模型发的一条 hook。段按模型证据表里的帧号定（segment_model，
+M5.10 改）：段首放在模型当前帧号之后约 HOOK_LEAD_S 秒，故障 hook 带 at=<段内第二帧>，由模型到了那一帧自己施加；
+段至少 SEGMENT_FRAMES 帧，延长到 AP 截屏在段内至少采到 AP_MIN_SAMPLES 个帧号。软件渲染下几秒一帧，每一帧都截得到；
+GPU 下一秒几帧，截屏只采到其中几帧，判据见 displaytest.judge 的采样模式。段外的帧模型不落盘（frame dump off）。
 
   chain          不注入                           正向用例；里程碑帧（同一帧的 AP 输入、左右眼输出、RPC 序列）取自这一段
   frame-dropped  hooks.drop                        面板丢一帧
@@ -9,7 +12,7 @@
   same           hooks.split_same                  换一种分眼假设（两眼同图）再跑一段正向判定；结果单独保存，只注明假设
 
 model-disconnected 不能在同一次启动里做（取帧点是设备属性，运行时摘不掉），另起一次不接取帧点的后端
-（selftest.frames.notap_backend）：AP 侧照常出图，模型一帧都收不到。
+（selftest.frames.notap_backend）：AP 侧照常出图，模型一帧都收不到，这一段只能按 AP 截屏定（segment）。
 
 三路独立的观测：
   AP 侧    宿主对虚拟显卡的扫描输出截屏（QEMU screendump），帧号由这里的解码器从截屏的像素里读；运行时日志里的
@@ -32,6 +35,7 @@ import csv
 import glob
 import gzip
 import json
+import math
 import os
 import re
 import select
@@ -56,6 +60,12 @@ FRAME_TIMEOUT = 90             # 等下一个帧号出现在 AP 输出上的最�
 START_TIMEOUT = 240            # 从测试画面客户端启动到第一帧带内容的画面
 SETTLE_TIMEOUT = 40            # 一段的最后一帧出现在 AP 输出之后，等模型把它写进证据表
 HOOK_TIMEOUT = 120             # 等模型回复一条 hook 的最长秒数（等的是回复，不是固定的时间）
+# 段按模型证据表里的帧号定（segment_model）：段首放在模型当前帧号之后约 HOOK_LEAD_S 秒，故障 hook 带 at=<段首>，
+# 由模型到了那一帧自己施加；AP 侧的截屏只是采样，段一直延长到段内至少采到 AP_MIN_SAMPLES 个不同的帧号（最长
+# SEGMENT_MAX 帧）。软件渲染下几秒一帧，段就是 SEGMENT_FRAMES 帧、每帧都截到；GPU 下一秒几帧，截到的是其中一部分。
+AP_MIN_SAMPLES = 3
+SEGMENT_MAX = 64
+HOOK_LEAD_S = 5.0
 PATHS = {"window": "vivian-qemu-frames", "lease": "vivian-qemu-frames-lease"}
 # (链路模式, 上屏方式) → 后端
 BACKENDS = {("bypass", "window"): "vivian-qemu-frames", ("bypass", "lease"): "vivian-qemu-frames-lease",
@@ -77,6 +87,9 @@ MR_REPLAY: Dict[str, Tuple[str, List[int]]] = {
 }
 MR_LIVE = ("chain", "camera-stall", "hz-switch", "svc-reset", "compositor-restart", "multi-layer")
 EMU_BUSY_TIMEOUT = 3600        # 别的模拟器实例在运行时最多等这么久（秒）
+# --gpu（M5.10）：客体的 GPU 路线。none = 原来的后端（默认，行为不变）；其他 = 同名后端加后缀（venus → -venus）。
+# 找不到加了后缀的后端描述就报错，不回退到 CPU 的那个。加后缀的后端在 selftest.frames.gpu 里写怎样在客体里核对设备。
+GPU_SUFFIX = {"none": "", "venus": "-venus"}
 CAMERA_PIN_ENV = "PSL_DISPLAYTEST_CAMERA_DIR"        # 环境变量：一个相机目录，顶替后端描述里 mr.camera_src 的位置
 PACKAGE_PIN_ENV = "PSL_DISPLAYTEST_PACKAGE_DIR"      # 环境变量：一个目录，里面的包文件顶替后端描述里同名的包
 INJECT_BASE = 900000           # 从模型输入处注入的帧用的帧号：远离运行时自己数的帧号
@@ -189,6 +202,14 @@ def accel_args(emu) -> List[str]:
     return ["--accel", "tcg"]
 
 
+def _no_paths(ex: Exception, name: str) -> str:
+    """异常的说明里不带宿主路径（OSError 的文本里有完整路径，证据记录不收家目录路径）：只留文件名和原因。"""
+    why = getattr(ex, "strerror", None) or str(ex)
+    for p in {getattr(ex, "filename", None), getattr(ex, "filename2", None)} - {None}:
+        why = why.replace(str(p), Path(str(p)).name)
+    return "%s：%s" % (name, why)
+
+
 class CaptureError(C.PslError):
     """采集本身没做成（虚拟设备没起来、客体里的准备失败、等不到帧）：不是哪个检查点的判定结果。"""
 
@@ -196,6 +217,36 @@ class CaptureError(C.PslError):
 # ---------------------------------------------------------------- 纯函数：解析与组装（单元测试覆盖）
 def frames_config(be: Dict) -> Dict:
     return dict(((be or {}).get("selftest") or {}).get("frames") or {})
+
+
+def host_check_problems(backend: str, fc: Dict) -> List[str]:
+    """--gpu：selftest.frames.gpu.host_checks 里的宿主检查（WORK 下的脚本加参数，例如 build-vivian-qemu.py --check：
+    补丁版 QEMU 还是不是当前阶段 B overlay 和补丁编的；kernel-export.py emu --check：内核变体和阶段 B 的模块树配不配套）。
+    退出码非 0 就是缺的前提，带上脚本的输出和重编的命令；不自动重编，也不回退。"""
+    out: List[str] = []
+    g = fc.get("gpu") or {}
+    if g.get("qemu_binary"):
+        q = Path(g["qemu_binary"]) if os.path.isabs(g["qemu_binary"]) else C.WORK / g["qemu_binary"]
+        if not q.is_file():
+            out.append("%s：没有补丁版 QEMU %s（先跑 python3 simulator/gpu/venus/build-vivian-qemu.py --jobs 4）"
+                       % (backend, g["qemu_binary"]))
+    for argv in g.get("host_checks") or []:
+        script = C.WORK / argv[0]
+        if not script.is_file():
+            out.append("%s：没有宿主检查脚本 %s" % (backend, argv[0]))
+            continue
+        try:
+            cp = subprocess.run([sys.executable, str(script)] + list(argv[1:]), capture_output=True, text=True, timeout=600)
+            rc, text = cp.returncode, (cp.stdout + cp.stderr).strip()
+        except (OSError, subprocess.SubprocessError) as e:
+            rc, text = -1, str(e)
+        if rc != 0:
+            fix = " ".join(a for a in argv if a != "--check")
+            if argv[0].endswith("build-vivian-qemu.py"):
+                fix += " --jobs 4"
+            out.append("%s：%s 没通过（退出码 %s）：%s；先跑 python3 %s"
+                       % (backend, " ".join(argv), rc, " / ".join(text.splitlines()[-6:]) or "无输出", fix))
+    return out
 
 
 def read_table(path: Path) -> List[Dict]:
@@ -324,8 +375,10 @@ def ap_frames(samples: Sequence[Dict], aux: Dict[int, Optional[int]], lo: int, h
 
 def assemble(fc: Dict, eye_split: str, lo: int, hi: int, samples: Sequence[Dict], aux: Dict[int, Optional[int]],
              model_rows: Sequence[Dict], rpc: Sequence[Dict], frame_order: Dict[int, int], backend: str,
-             fault: Optional[str] = None, hook: Optional[str] = None) -> Dict:
-    """把一段的三路观测拼成 capture。model_rows = decode_row() 的结果（已经带上从像素里解出的值）。"""
+             fault: Optional[str] = None, hook: Optional[str] = None, segment: Optional[Dict] = None) -> Dict:
+    """把一段的三路观测拼成 capture。model_rows = decode_row() 的结果（已经带上从像素里解出的值）。
+    segment：段的来历（segment_model / segment 的 info）。给了它而 ap_every_frame 不为真，判定按"AP 侧只是采样"的
+    判据（displaytest.judge）；ap_every_frame 为真（--gpu none）时判据和原来一样严。"""
     size = list(fc["size"])
     dpu = fc.get("link") == "dpu"
     panel = list(fc["panel_size"]) if (dpu or fc.get("link") == "mr") else (list(fc["eye_size"]) if eye_split == "lr" else size)
@@ -347,6 +400,8 @@ def assemble(fc: Dict, eye_split: str, lo: int, hi: int, samples: Sequence[Dict]
                  "source": {"producer": "psl displaytest", "backend": backend, "window": [lo, hi], "fault": fault,
                             "hook": hook, "ap": "screendump 采样", "model": "frames.csv + 落盘图独立解码",
                             "rpc_all": [dict(e) for e in rpc]}}
+    if segment:
+        cap["source"]["segment"] = dict(segment)
     if dpu:
         cap["mode"]["eye_split"] = "lr"
         cap["mode"]["format"] = (fc.get("dfs") or {}).get("format", "实验格式")
@@ -560,9 +615,11 @@ def decode_row(row: Dict, frame_dir: Path, fc: Dict, source: Optional[Callable[[
 class Session:
     """一次启动。log 是给人看的运行日志（logs/displaytest-*.log）；art 是这次运行留下的文件（out/evidence/<id>/）。"""
 
-    def __init__(self, backend: str, log: Path, art: Path, keep: bool = False):
+    def __init__(self, backend: str, log: Path, art: Path, keep: bool = False, gpu: str = "none"):
         from psl import emu
         self.emu = emu
+        self.gpu = gpu
+        self.gpu_check: Optional[Dict] = None               # --gpu：客体里核对设备的结果（check_gpu）
         self.backend = backend
         self.be = emu.load_backend(backend)
         self.fc = frames_config(self.be)
@@ -615,13 +672,15 @@ class Session:
     def sh(self, script: str, timeout: float = 300, check: bool = True) -> Tuple[int, str]:
         return self.psl("shell", *self.target, "--", script, timeout=timeout, check=check)
 
-    def hook(self, key: str, **fmt) -> str:
-        """给设备模型发一条 hook（经 QMP：qom-set 写、qom-get 读回复），返回回复。"""
-        cmd = (self.fc.get("hooks") or {}).get(key)
+    def hook(self, key: str, suffix: str = "", raw: Optional[str] = None, **fmt) -> str:
+        """给设备模型发一条 hook（经 QMP：qom-set 写、qom-get 读回复），返回回复。suffix 原样接在命令后面（at=<帧号>）；
+        raw 给了就直接发这条命令（不经后端描述的 hooks 表）。"""
+        cmd = raw or (self.fc.get("hooks") or {}).get(key)
         if not cmd:
             raise CaptureError("后端 %s 的 selftest.frames.hooks 里没有 %s" % (self.backend, key))
         if fmt:
             cmd = cmd.format(**fmt)
+        cmd += suffix
         path = self.fc["model_path"]
         msgs = [{"execute": "qmp_capabilities"},
                 {"execute": "qom-set", "arguments": {"path": path, "property": "hook", "value": cmd}},
@@ -660,6 +719,9 @@ class Session:
                  *accel_args(self.emu))
         self.model_image_id = self._container_image()
         self.native = self.emu.instance_runner(INSTANCE) == "native"
+        self.model_qemu = self._real_qemu() if self.native else None
+        if self.model_qemu:                       # --gpu：native_qemu_binary 是包装脚本，记真正跑的二进制
+            self.model_image_id = "sha256:" + self.model_qemu["sha256"]
         self.model_image_pin = None if self.native else ((os.environ.get(self.emu.IMAGE_PIN_ENV) or "").strip() or None)
         if self.native:
             mi = self.emu.model_identity(INSTANCE)
@@ -773,12 +835,35 @@ class Session:
             got = ""
         return got or (self.emu.load_state(INSTANCE).get("image_id") or None)
 
+    def _real_qemu(self) -> Optional[Dict]:
+        """selftest.frames.gpu.qemu_binary：原生运行方式的 native_qemu_binary 是包装脚本（设好库路径、固定宿主 ICD 后
+        exec 真正的二进制）时，模型的标识要是真正的二进制。包装脚本里必须写着这个二进制，不然不知道跑的是哪个。"""
+        ref = (self.fc.get("gpu") or {}).get("qemu_binary")
+        if not ref:
+            return None
+        real = Path(ref) if os.path.isabs(ref) else C.WORK / ref
+        mi = self.emu.model_identity(INSTANCE)
+        wrapper = Path(self.emu.native_qemu_binary(self.be))
+        try:
+            text = wrapper.read_text(errors="replace")
+        except OSError as e:
+            raise CaptureError("读不了 QEMU 包装脚本 %s：%s" % (wrapper, e))
+        if wrapper.resolve() != real.resolve() and str(ref) not in text:
+            raise CaptureError("QEMU 包装脚本 %s 里没有 selftest.frames.gpu.qemu_binary（%s）" % (wrapper, ref))
+        if not real.is_file():
+            raise CaptureError("没有 %s" % real)
+        from psl import emu
+        # 证据记录里的写法：WORK 下的写成相对路径，不留宿主的家目录（evidence.validate 会拒）
+        return {"binary": emu._public_path(str(real)), "sha256": C.sha256_file(real),
+                "wrapper": mi.get("qemu_binary"), "wrapper_sha256": mi.get("qemu_binary_sha256")}
+
     def _package(self, ref: Optional[str]) -> Path:
         p = self._package_ref(ref)
         pin = (os.environ.get(PACKAGE_PIN_ENV) or "").strip()
         m = re.match(r"(.+?)-\d", p.name)
         if pin and m:                             # 固定一组包：目录里有同名包（恰好一个）就用它，别的会话重新构建不影响这一组运行
-            found = sorted(Path(pin).glob(m.group(1) + "-[0-9]*.pkg.tar.zst"))
+            found = sorted(f for f in Path(pin).glob(m.group(1) + "-[0-9]*.pkg.tar.*")      # .zst、.xz（psl-gpu-venus）都认
+                           if f.name.endswith((".pkg.tar.zst", ".pkg.tar.xz", ".pkg.tar.gz")))
             if len(found) == 1:
                 self.write("包 %s 用 %s 里固定的 %s\n" % (m.group(1), PACKAGE_PIN_ENV, found[0].name))
                 return found[0]
@@ -800,8 +885,9 @@ class Session:
         return p
 
     def start_client(self) -> None:
-        self.sh("systemd-run --user --quiet --collect --unit=psl-displaytest %s"
-                % " ".join(shlex.quote(x) for x in self.fc["client"]))
+        setenv = "".join(" --setenv=%s" % shlex.quote("%s=%s" % kv) for kv in sorted((self.fc.get("client_env") or {}).items()))
+        self.sh("systemd-run --user --quiet --collect --unit=psl-displaytest%s %s"
+                % (setenv, " ".join(shlex.quote(x) for x in self.fc["client"])))
         self.say("测试画面客户端已启动，等带内容的第一帧")
         limit = float(self.fc.get("start_timeout") or START_TIMEOUT)      # 双倍宽的 MR 帧在软件渲染下慢得多：后端可以放宽
         deadline = time.time() + limit
@@ -809,17 +895,77 @@ class Session:
             s = self.sample()
             if isinstance(s.get("seq"), int) and s.get("eyes"):
                 self.say("第一帧带内容的画面：帧号 %d，内容 %s" % (s["seq"], s["eyes"]))
+                if self.gpu != "none":
+                    self.check_gpu()
                 return
             time.sleep(1.0)
         raise CaptureError("等了 %d 秒，AP 输出上没有出现带帧号和眼标记图案的画面（最后一次：%s）"
                            % (limit, (self.samples[-1].get("problem") if self.samples else "没有截屏")))
 
+    def check_gpu(self) -> Dict:
+        """--gpu：在客体里核对实际用上的 Vulkan 设备，运行时（monado-service）和测试画面客户端都要是选中的驱动，
+        选中的 ICD 给出的设备名要对得上 selftest.frames.gpu.device_regex。对不上抛 CaptureError（用例判失败），
+        绝不把回退到 CPU（llvmpipe）的结果算作 GPU 的。"""
+        g = self.fc.get("gpu") or {}
+        lib, icd, tool = g.get("driver_lib"), g.get("icd"), g.get("device_tool")
+        if not (lib and icd and tool and g.get("device_regex")):
+            raise CaptureError("后端 %s 的 selftest.frames.gpu 不完整（要 driver_lib、icd、device_tool、device_regex）" % self.backend)
+        _, out = self.sh("pid=$(pgrep -u $(id -u) -x monado-service | head -n1); "
+                         "cpid=$(systemctl --user show -p MainPID --value psl-displaytest.service); "
+                         "for p in monado:$pid client:$cpid; do n=${p%%:*}; q=${p#*:}; "
+                         "[ -n \"$q\" ] && [ \"$q\" != 0 ] && grep -oE '/[^ ]*libvulkan[^ ]*[.]so[^ ]*' /proc/$q/maps "
+                         "| sort -u | sed \"s|^|$n |\"; done; echo \"libsha $(sha256sum %s | cut -d' ' -f1)\"; VK_DRIVER_FILES=%s %s"
+                         % (shlex.quote(lib), shlex.quote(icd), shlex.quote(tool)), check=False, timeout=120)
+        libs: Dict[str, List[str]] = {"monado": [], "client": []}
+        devices, libsha = [], None
+        for ln in out.splitlines():
+            k, _, v = ln.strip().partition(" ")
+            if k in libs:
+                libs[k].append(v.strip())
+            elif k == "device":
+                devices.append(v.strip())
+            elif k == "libsha":
+                libsha = v.strip() or None
+        problems = []
+        for who, loaded in sorted(libs.items()):
+            if lib not in loaded:
+                problems.append("%s 没有加载 %s（加载的是 %s）" % (who, lib, "、".join(loaded) or "无"))
+            bad = [x for x in loaded if any(x.endswith("/" + f) for f in g.get("forbid_libs") or [])]
+            if bad:
+                problems.append("%s 还加载了 %s" % (who, "、".join(bad)))
+        names = [m.group(1) for m in (re.search(r'name="([^"]*)"', d) for d in devices) if m]
+        if not names or not all(re.search(g["device_regex"], n) for n in names):
+            problems.append("%s 给出的设备是 %s，要的是 /%s/" % (icd, "、".join(names) or "（没有）", g["device_regex"]))
+        host = {}
+        for ref in g.get("host_files") or []:
+            f = Path(ref) if os.path.isabs(ref) else C.WORK / ref
+            host[ref] = C.sha256_file(f) if f.is_file() else None
+        versions = {}                             # 宿主 Vulkan 的版本：Homebrew 的 opt/<名字> 链到 Cellar/<名字>/<版本>
+        for name, ref in sorted((g.get("host_versions") or {}).items()):
+            real = os.path.realpath(ref)
+            versions[name] = os.path.basename(real) if os.path.exists(real) and real != os.path.abspath(ref) else None
+        self.gpu_check = {"gpu": self.gpu, "backend": self.backend, "icd": icd, "driver_lib": lib, "driver_lib_sha256": libsha,
+                          "loaded": libs, "devices": devices, "host_files": host, "host_versions": versions,
+                          "ok": not problems, "problems": problems}
+        self.write("GPU 核对：%s\n" % json.dumps(self.gpu_check, ensure_ascii=False))
+        if problems:
+            raise CaptureError("--gpu %s：客体里实际用的不是选中的 GPU：%s" % (self.gpu, "；".join(problems)))
+        self.say("GPU 核对通过：%s；运行时和客户端都只加载了 %s" % (names[0], lib))
+        return self.gpu_check
+
     # ---- 采样
     def sample(self, keep_as: Optional[str] = None) -> Dict:
         """截一次 AP 输出，从像素里读帧号。keep_as 给了段名就把这张截屏留下（gzip，文件名带它自己的帧号）。"""
         tmp = self.dir / "ap-sample.ppm"
-        self.emu.screendump(INSTANCE, tmp, timeout=60)
-        w, h, px = F.read_ppm(tmp)
+        for attempt in (1, 2):
+            self.emu.screendump(INSTANCE, tmp, timeout=60)
+            try:
+                w, h, px = F.read_ppm(tmp)
+                break
+            except F.PpmError as e:                       # QEMU 还没写完（负载高时写到一半停顿过半秒）：再截一次
+                self.write("AP 截屏不完整（%s）%s\n" % (e, "，再截一次" if attempt == 1 else "，这次不算"))
+        else:
+            return {"seq": None, "problem": "截屏不完整"}
         s: Dict = {"seq": None, "size": [w, h], "t_ns": int((time.time() - self.t0) * 1e9), "digest": F.payload_sha256(px)}
         mark = self.fc.get("mark") or {}
         try:
@@ -858,11 +1004,17 @@ class Session:
         reply = self.hook(hook) if hook else ""
         self.say("段 %s：帧号 %d–%d%s" % (name, lo, hi, "，hook 回复 %s" % reply if hook else ""))
         kept: Optional[int] = None
-        while self.last_seq < hi:
+        got = {lo}
+        # 至少 SEGMENT_FRAMES 个帧号、截到至少 AP_MIN_SAMPLES 个不同的帧号（GPU 下截屏跟不上，段跟着延长）
+        while self.last_seq < hi or len(got) < AP_MIN_SAMPLES:
             s = self.wait_new()
+            got.add(s["seq"])
             if keep_frame and kept is None and lo + 2 <= s["seq"] < hi:
                 k = self.sample(keep_as=name)            # 同一帧再截一张留下；刚好换帧了就留新的那一帧
                 kept = k["seq"] if k.get("kept") and lo <= (k["seq"] or -1) <= hi else None
+        if self.last_seq > hi:
+            hi = self.last_seq
+            self.say("段 %s：AP 截屏采样跟不上，段延长到帧号 %d" % (name, hi))
         if self.fc.get("tap", True):                     # 等模型把最后一帧写进证据表，再留几秒给它的眼输出
             deadline = time.time() + SETTLE_TIMEOUT
             while time.time() < deadline:
@@ -873,12 +1025,141 @@ class Session:
                 time.sleep(1.0)
         return lo, hi, kept
 
+    def model_frame(self) -> int:
+        """模型证据表里最新一条输入帧的帧号（还没有带帧号的输入帧时 -1）。"""
+        for r in reversed(read_table(self.dir / self.fc["frame_dir"] / "frames.csv")):
+            if r.get("kind") == "in":
+                try:
+                    n = int(r.get("frame_no", ""))
+                except ValueError:
+                    continue
+                if n >= 0:
+                    return n
+        return -1
+
+    def set_dump(self, on: bool) -> None:
+        """模型落不落盘（frame dump on|off；证据表照样每帧一行）。段外的帧不用读，关掉落盘，GPU 下一秒几帧、一帧
+        约 80 MB 的落盘图就不会占满磁盘。"""
+        self.hook("dump", raw="frame dump %s" % ("on" if on else "off"))
+
+    def prune(self, keep_from: int) -> int:
+        """删掉证据表里帧号 keep_from 之前的输入帧（连同跟在它后面的眼输出）的落盘图，返回删了几个文件。模型每帧都
+        落盘（bypass 一帧约 80 MB）；软件渲染下几秒一帧，段外的帧没几个，GPU 下一秒几帧，段外的帧几十秒就能占满
+        磁盘。段内的帧不在这里删，model_rows 解完再删。"""
+        fdir = self.dir / self.fc["frame_dir"]
+        rows = read_table(fdir / "frames.csv")
+        i = getattr(self, "_pruned", 0)
+        n = 0
+        while i < len(rows):
+            if rows[i].get("kind") == "in":
+                try:
+                    g = int(rows[i].get("frame_no", ""))
+                except ValueError:
+                    g = -1
+                if g >= keep_from:
+                    break
+            for suffix in (".ppm", ".json"):
+                try:
+                    (fdir / rows[i]["file"]).with_suffix(suffix).unlink()
+                    n += 1
+                except (OSError, KeyError):
+                    pass
+            i += 1
+        self._pruned = i
+        return n
+
+    def fault_starts(self) -> List[Dict]:
+        """模型 transcript 里的 fault-start 行（eyes fault … at=<帧号> 实际在哪一帧开始的）。"""
+        try:
+            text = (self.dir / self.fc["transcript"]).read_text(errors="replace")
+        except (OSError, KeyError):
+            return []
+        return [{"kind": m.group(1), "at": int(m.group(2)), "frame": int(m.group(3))}
+                for m in re.finditer(r"fault-start kind=(\w+) at=(\d+) frame=(-?\d+)", text)]
+
+    def segment_model(self, name: str, hook: Optional[str], keep_frame: bool = False) -> Tuple[int, int, Optional[int], Dict]:
+        """采一段，段按模型证据表里的帧号定，不按 AP 截屏的时机：先看模型的帧率，段首放在当前帧号之后约
+        HOOK_LEAD_S 秒；故障 hook 带 at=<段内第二帧> 发出（和原来"段首出现以后才发"一样落在第二帧：重放旧帧时面板上
+        重复的是段首，仍是模型收到过的帧号），模型到了那一帧自己施加，hook 晚到也落在段内。段至少
+        SEGMENT_FRAMES 帧；期间一直截 AP 的屏，段延长到段内至少截到 AP_MIN_SAMPLES 个不同的帧号（最长 SEGMENT_MAX 帧）。
+        返回 (段首, 段尾, 留了 AP 截屏的帧号或 None, 段的来历)。"""
+        limit = float(self.fc.get("frame_timeout") or FRAME_TIMEOUT)
+        self.set_dump(False)                              # 段首之前的帧不用读：先不落盘
+        t0, cur0 = time.time(), self.model_frame()
+        deadline = t0 + limit
+        while True:                                       # 模型的帧号前进一次，估出帧率
+            self.sample()
+            cur = self.model_frame()
+            self.prune(cur)
+            if cur > cur0 >= 0:
+                break
+            if cur0 < 0 and cur >= 0:
+                t0, cur0, deadline = time.time(), cur, time.time() + limit
+            if time.time() > deadline:
+                raise CaptureError("等了 %d 秒，模型证据表里的帧号停在 %d 不动" % (limit, cur))
+            time.sleep(0.5)
+        rate = (cur - cur0) / max(time.time() - t0, 1e-3)
+        lead = max(2, int(math.ceil(rate * HOOK_LEAD_S)))
+        lo = cur + lead
+        hi = lo + SEGMENT_FRAMES - 1
+        at = lo + 1
+        reply = self.hook(hook, suffix=" at=%d" % at) if hook else ""
+        self.set_dump(True)                               # 段首之前约 HOOK_LEAD_S 秒开始落盘，段首之前的随即删掉
+        self.say("段 %s：按模型帧号定，帧号 %d 起（模型约 %.2f 帧/秒，段首在当前帧号 %d 之后 %d 帧）%s"
+                 % (name, lo, rate, cur, lead, "，hook 回复 %s" % reply if hook else ""))
+        kept: Optional[int] = None
+        kept_file: Optional[str] = None
+        last, t_last = cur, time.time()
+        while True:
+            smp = self.sample()
+            n = smp.get("seq")
+            if keep_frame and kept is None and isinstance(n, int) and lo + 2 <= n < lo + SEGMENT_MAX - 1:
+                k = self.sample(keep_as=name)            # 同一帧再截一张留下；刚好换帧了就留新的那一帧
+                kept = k["seq"] if k.get("kept") and lo <= (k["seq"] or -1) < lo + SEGMENT_MAX else None
+                kept_file = k.get("kept")
+            cur = self.model_frame()
+            self.prune(lo)                                # 段首之前的帧用不着了
+            if cur != last:
+                last, t_last = cur, time.time()
+            elif time.time() - t_last > limit:
+                raise CaptureError("等了 %d 秒，模型证据表里的帧号停在 %d 不动（段 %s，帧号 %d–%d）" % (limit, cur, name, lo, hi))
+            if cur >= hi:
+                self.sample()                             # 模型到了段尾：再截一张，段尾那一帧也截到
+                got = sorted(set(x["seq"] for x in self.samples if isinstance(x.get("seq"), int) and lo <= x["seq"] <= hi))
+                if len(got) >= AP_MIN_SAMPLES or hi - lo + 1 >= SEGMENT_MAX:
+                    self.set_dump(False)
+                    break
+                hi = min(lo + SEGMENT_MAX - 1, cur + SEGMENT_FRAMES)       # 截到的还不够：段往后延
+            time.sleep(0.2)
+        time.sleep(3.0)                                   # 模型写完最后一帧的眼输出
+        if kept is not None and kept > hi:                # 留的那张截屏在段尾之后（段后来没延长到那里）：不算
+            try:
+                (self.art / kept_file).unlink()
+                self.kept.remove(kept_file)
+            except (OSError, ValueError):
+                pass
+            kept = None
+        got = sorted(set(x["seq"] for x in self.samples if isinstance(x.get("seq"), int) and lo <= x["seq"] <= hi))
+        starts = [f for f in self.fault_starts() if f["at"] == at] if hook else []
+        info = {"by": "model", "lo": lo, "hi": hi, "model_fps": round(rate, 2), "lead_frames": lead,
+                "ap_sampled": got, "ap_every_frame": self.gpu == "none", "fault_at": at if hook else None,
+                "fault_started_at": starts[-1]["frame"] if starts else None}
+        self.write("段 %s：帧号 %d–%d，截屏采到 %d 个帧号 %s%s\n" % (
+            name, lo, hi, len(got), got, "，故障从帧号 %s 开始" % info["fault_started_at"] if hook else ""))
+        if hook and starts and not lo <= starts[-1]["frame"] <= hi:
+            raise CaptureError("故障（at=%d）在帧号 %d 才开始，不在段 %d–%d 里" % (at, starts[-1]["frame"], lo, hi))
+        return lo, hi, kept, info
+
     # ---- 取回
     def model_rows(self, lo: int, hi: int, name: str, keep_no: Optional[int]) -> List[Dict]:
         """证据表里这一段的行，逐行独立解码；落盘图用完就删（一帧 40 MB），keep_no 那个帧号的留一份 gzip。"""
         fdir = self.dir / self.fc["frame_dir"]
         rows = table_window(read_table(fdir / "frames.csv"), lo, hi)
         cache: Dict[int, Tuple[int, int, bytes]] = {}
+        ins = sorted(int(r["frame_no"]) for r in rows if r["kind"] == "in" and r.get("frame_no", "").isdigit())
+        if keep_no is not None and keep_no not in ins:    # 那一帧模型没收到（GPU 下合成器可能盖掉了）：留段里它之后的第一帧
+            keep_no = next((n for n in ins if n >= keep_no), keep_no)
+        self.kept_no = keep_no                            # 实际留了文件的帧号（调用方据此改 source.kept_frame）
 
         def source(n: int) -> Optional[Tuple[int, int, bytes]]:
             if n not in cache:
@@ -1093,12 +1374,16 @@ class Session:
                 shutil.copy2(str(src), str(work / src.name))
             os.chmod(str(work), 0o777)
             g = "/mnt/host/refdec"
-            rc, text = self.sh("chmod 755 %s/%s && %s/%s --params %s/%s --in %s/in.ppm --left %s/L.ppm --right %s/R.ppm "
-                               "--meta-json %s/meta.json" % (g, binary.name, g, binary.name, g, params.name, g, g, g, g),
+            # 共享目录是 9p，客体里不能 chmod（Operation not permitted）：先拷到客体的 /tmp 再加执行位
+            exe = "/tmp/psl-refdec-" + binary.name
+            rc, text = self.sh("cp %s/%s %s && chmod 755 %s && %s --params %s/%s --in %s/in.ppm --left %s/L.ppm "
+                               "--right %s/R.ppm --meta-json %s/meta.json; r=$?; rm -f %s; exit $r"
+                               % (g, binary.name, exe, exe, exe, g, params.name, g, g, g, g, exe),
                                timeout=600, check=False)
             where = "设备虚拟机里（原生运行方式，经共享目录）"
             exit_code = rc
-            self.write("\n$ 参考解码器 %s（%s）\n[退出码 %d]\n" % (rd.get("binary"), where, rc))
+            self.write("\n$ 参考解码器 %s（%s）\n%s[退出码 %d]\n" % (rd.get("binary"), where,
+                                                               "".join(ln + "\n" for ln in (text or "").splitlines()[-20:]), rc))
         else:
             cp = C.docker("run", "--rm", "--network", "none", "--entrypoint", "/b/" + binary.name,
                           "-v", "%s:/b:ro" % binary.parent, "-v", "%s:/p:ro" % params.parent, "-v", "%s:/w" % work,
@@ -1122,7 +1407,7 @@ class Session:
             try:
                 w, h, px = F.read_ppm(work / name)
             except (OSError, F.PpmError) as ex:
-                out["eyes"][eye] = {"problem": "参考解码器没有给出这只眼：%s" % ex}
+                out["eyes"][eye] = {"problem": "参考解码器没有给出这只眼：%s" % _no_paths(ex, name)}
                 continue
             e["size"] = [w, h]
             e["digest"] = F.payload_sha256(px)
@@ -1158,7 +1443,7 @@ class Session:
                     e["first_difference"] = {"x": x, "y": y, "reference": list(px[(y * w + x) * 3:(y * w + x) * 3 + 3]),
                                              "model": list(mpx[(y * w + x) * 3:(y * w + x) * 3 + 3])}
             except (OSError, F.PpmError) as ex2:
-                e["model_problem"] = "模型留下的这只眼读不了：%s" % ex2
+                e["model_problem"] = "模型留下的这只眼读不了：%s" % _no_paths(ex2, kept.name)
             out["eyes"][eye] = e
         shutil.rmtree(str(work), ignore_errors=True)
         return out
@@ -1185,7 +1470,11 @@ class Session:
         with open(str(self.dir / name), "wb") as fh:
             fh.write(b"P6\n%d %d\n255\n" % (w, h))
             fh.write(bytes(buf))
-        reply = self.hook("replay_frame", path=self.emu.qemu_path(INSTANCE, "%s/%s" % (self.emu.CT_STATE, name)))
+        self.set_dump(True)                               # 注入的这一帧要落盘（hook 里同步处理完）
+        try:
+            reply = self.hook("replay_frame", path=self.emu.qemu_path(INSTANCE, "%s/%s" % (self.emu.CT_STATE, name)))
+        finally:
+            self.set_dump(False)
         self.say("注入 %s（元数据改法 %s）：帧号 %d，hook 回复 %s" % (case, kind, frame_no, reply))
         (self.dir / name).unlink()
         return frame_no, reply
@@ -1253,13 +1542,23 @@ class EmuAdapter:
     把需要的会话跑完（主会话一次，model-disconnected 另一次），以后直接给结果。"""
 
     def __init__(self, path: str = "window", log: Optional[Path] = None, art: Optional[Path] = None, keep: bool = False,
-                 hypotheses: bool = True, link: str = "bypass", gaze: Optional[str] = None):
+                 hypotheses: bool = True, link: str = "bypass", gaze: Optional[str] = None, gpu: str = "none"):
         if (link, path) not in BACKENDS:
             raise C.PslError("未知的链路模式 / 上屏方式：%r / %r" % (link, path))
+        if gpu not in GPU_SUFFIX:
+            raise C.PslError("未知的 --gpu：%r（可选 %s）" % (gpu, "、".join(GPU_SUFFIX)))
         if gaze is not None and (link != "dpu" or parse_gaze(gaze) is None):
             raise C.PslError("注视点要写成 <gx>,<gy>（各在 -1..1），而且只在 --link dpu 下有意义：%r" % gaze)
         self.path, self.keep, self.gaze = path, keep, gaze
-        self.backend = BACKENDS[(link, path)]
+        self.backend = BACKENDS[(link, path)] + GPU_SUFFIX[gpu]
+        self.gpu = gpu
+        if gpu != "none":
+            from psl import emu
+            if self.backend not in emu.list_backends():
+                raise C.PslError("--gpu %s 要后端 %s，这份检出里没有（不回退到 %s）" % (gpu, self.backend, BACKENDS[(link, path)]))
+            gcfg = frames_config(emu.load_backend(self.backend)).get("gpu") or {}
+            if gcfg.get("name") != gpu:
+                raise C.PslError("后端 %s 的 selftest.frames.gpu.name 不是 %s" % (self.backend, gpu))
         self.link = "mr" if link == "mr-dpu" else link        # DPU 的 MR 帧：流程和 MR 相同，只是后端不同
         self.hypotheses = hypotheses and link == "bypass"      # 两种分眼假设只在 bypass 下有意义
         self.log = log or (C.LOGS / time.strftime("displaytest-%Y%m%d-%H%M%S.log"))
@@ -1267,8 +1566,10 @@ class EmuAdapter:
         self.cases: List[str] = []
         self.captures: Dict[str, Dict] = {}
         self.errors: Dict[str, str] = {}
-        self.extra: Dict = {"path": path, "link": link, "backend": self.backend, "milestone": None, "hypotheses": [], "kept": [],
+        self.extra: Dict = {"path": path, "link": link, "backend": self.backend, "gpu": gpu, "milestone": None, "hypotheses": [], "kept": [],
                             "guest_packages": {}, "notes": [], "timing": {}}
+        if gpu != "none":                                      # 证据记录里“与原厂的差别”换掉 2D 显卡、软件渲染那两条
+            self.extra["gpu_differences"] = list(gcfg.get("differences_from_vendor") or [])
         self._ran: set = set()
 
     def _note_runner(self, s) -> None:
@@ -1276,6 +1577,10 @@ class EmuAdapter:
         if not getattr(s, "native", False) or self.extra.get("model_identity"):
             return
         mi = s.emu.model_identity(INSTANCE)
+        real = getattr(s, "model_qemu", None)
+        if real:                                  # --gpu：包装脚本后面真正跑的二进制（model_image_id 记的是它）
+            mi = dict(mi, qemu_binary=real["binary"], qemu_binary_sha256=real["sha256"],
+                      qemu_wrapper=real["wrapper"], qemu_wrapper_sha256=real["wrapper_sha256"])
         self.extra["model_identity"] = mi
         self.extra["notes"].append(
             "虚拟设备用 psl emu 的原生运行方式：QEMU 是 %s（sha256 %s，%s，-accel %s，-M %s），不是 Docker 容器；"
@@ -1310,6 +1615,7 @@ class EmuAdapter:
                 img = (os.environ.get(emu.IMAGE_PIN_ENV) or "").strip() or img
             if img and not _image_present(img):
                 missing.append("没有 QEMU 镜像 %s（由提供这个后端的一方构建）" % img)
+            missing += host_check_problems(n, frames_config(b))
         if not (C.WORK / fc.get("display_tool", "?")).is_file():
             missing.append("没有开屏用的程序 %s（阶段 B 构建）" % fc.get("display_tool"))
         gm = fc.get("guest_modules")
@@ -1349,7 +1655,7 @@ class EmuAdapter:
 
     def _session(self, backend: str) -> Session:
         self.log.parent.mkdir(parents=True, exist_ok=True)
-        return Session(backend, self.log, self.art, self.keep)
+        return Session(backend, self.log, self.art, self.keep, gpu=self.gpu)
 
     def _apply_gaze(self, s) -> None:
         """固定的注视点（DPU 模式的变体）：让编码器的分区不居中，这时帧内元数据里的分区和模型的开机预设不同。"""
@@ -1370,6 +1676,7 @@ class EmuAdapter:
             want.insert(0, "chain")
         injected: List[Tuple[str, str, int, str, List[Dict]]] = []
         done: List[Tuple[str, Optional[str], str, int, int, Optional[int], List[Dict]]] = []
+        seginfo: Dict[str, Dict] = {}
         client = False
         try:
             try:
@@ -1380,19 +1687,26 @@ class EmuAdapter:
                 client = True
                 for case in want:
                     seg, hook = SEGMENTS[case]
-                    lo, hi, kept = s.segment(seg, hook, keep_frame=(case == "chain"))
+                    lo, hi, kept, seginfo[case] = s.segment_model(seg, hook, keep_frame=(case == "chain"))
                     if hook:
                         s.hook("fault_none")
-                    done.append((case, hook, "lr", lo, hi, kept, s.model_rows(lo, hi, seg, kept if case == "chain" else lo + 1)))
+                    keep_no = (kept if kept is not None else lo + 2) if case == "chain" else lo + 1
+                    rows = s.model_rows(lo, hi, seg, keep_no)
+                    if kept is not None:                  # 留的那一帧模型没收到时 model_rows 改留了后一帧：按实际的记
+                        kept = getattr(s, "kept_no", kept)
+                    done.append((case, hook, "lr", lo, hi, kept, rows))
                 for i, case in enumerate(inject):
                     no, reply = s.inject(case, INJECTIONS[case], INJECT_BASE + i)
                     s.wait_rows(no)
                     injected.append((case, INJECTIONS[case], no, reply, s.model_rows(no, no, case, no if i == 0 else None)))
                 if self.hypotheses and "chain" in want:
                     s.hook("split_same")
-                    lo, hi, kept = s.segment("same", None, keep_frame=True)
+                    lo, hi, kept, seginfo["same"] = s.segment_model("same", None, keep_frame=True)
                     s.hook("split_lr")
-                    done.append(("same", None, "same", lo, hi, kept, s.model_rows(lo, hi, "same", kept)))
+                    rows = s.model_rows(lo, hi, "same", kept)
+                    if kept is not None:
+                        kept = getattr(s, "kept_no", kept)
+                    done.append(("same", None, "same", lo, hi, kept, rows))
             except C.PslError as e:
                 self.errors["main"] = "采集没有做成：%s" % e
                 s.say(self.errors["main"])
@@ -1403,7 +1717,8 @@ class EmuAdapter:
                 for case, hook, split, lo, hi, kept, rows in done:
                     cap = assemble(s.fc, split, lo, hi, s.samples, aux, rows, rpc, order, s.backend,
                                    fault=SEGMENTS.get(case, (None, None))[1],
-                                   hook=(s.fc.get("hooks") or {}).get(hook) if hook else None)
+                                   hook=(s.fc.get("hooks") or {}).get(hook) if hook else None,
+                                   segment=seginfo.get(case))
                     cap["source"]["kept_frame"] = kept
                     miss = sorted(set(str(f.get("reported_seq_missing")) for f in cap["left"] + cap["right"]
                                       if f.get("reported_seq_missing")))
@@ -1421,7 +1736,8 @@ class EmuAdapter:
                 for case, kind, no, reply, rows in injected:      # 正向用例那一段 + 注入的一帧
                     cap = assemble(s.fc, "lr", chain[3], chain[4], s.samples, aux, list(chain[6]) + rows, rpc, order,
                                    s.backend, fault="inject:" + kind,
-                                   hook="%s → %s" % ((s.fc.get("hooks") or {}).get("replay_frame", "").format(path="<文件>"), reply))
+                                   hook="%s → %s" % ((s.fc.get("hooks") or {}).get("replay_frame", "").format(path="<文件>"), reply),
+                                   segment=seginfo.get("chain"))
                     cap["source"].update({"kept_frame": None, "injected_frame": no,
                                           "injection": "正向用例留下的输入帧，两只眼的元数据按 %s 改过，帧号标记带重画" % kind})
                     self.captures[case] = cap
@@ -1432,7 +1748,7 @@ class EmuAdapter:
                     try:
                         self.extra["reference_decoder"] = s.reference_decode(self.captures["chain"])
                     except C.PslError as e:
-                        self.extra["reference_decoder"] = {"ran": False, "why": str(e)}
+                        self.extra["reference_decoder"] = {"ran": False, "why": str(e).replace(str(Path.home()), "~")}
                 self.extra["rpc"] = [e for e in rpc if not e["name"].startswith("dfs_")]
                 self.extra["mark"] = on
                 self.extra["xr_path_resolved"] = s.xr_path
@@ -1440,6 +1756,8 @@ class EmuAdapter:
             self.errors.setdefault("main", "采集没有做成：%s" % e)
         finally:
             self.extra["guest_packages"] = s.guest_packages
+            if getattr(s, "gpu_check", None) is not None:
+                self.extra["gpu_check"] = s.gpu_check
             self.extra["model_image_id"] = s.model_image_id
             self.extra["model_image_pin"] = getattr(s, "model_image_pin", None)
             self.extra["kernel_image_sha256"] = getattr(s, "kernel_sha256", None)
@@ -1618,6 +1936,8 @@ class EmuAdapter:
             self.errors.setdefault("main", "采集没有做成：%s" % e)
         finally:
             self.extra["guest_packages"] = s.guest_packages
+            if getattr(s, "gpu_check", None) is not None:
+                self.extra["gpu_check"] = s.gpu_check
             self.extra["model_image_id"] = s.model_image_id
             self.extra["model_image_pin"] = getattr(s, "model_image_pin", None)
             self.extra["kernel_image_sha256"] = getattr(s, "kernel_sha256", None)
@@ -1820,16 +2140,21 @@ class EmuAdapter:
         try:
             s.start()
             s.start_client()
-            lo, hi, _ = s.segment("notap", None)
+            lo, hi, _ = s.segment("notap", None)          # 模型一帧都收不到：这一段只能按 AP 截屏定
             rows = s.model_rows(lo, hi, "notap", None) if (s.dir / s.fc["frame_dir"] / "frames.csv").is_file() else []
             rpc, order, _, aux = s.finish()
+            got = sorted(set(x["seq"] for x in s.samples if isinstance(x.get("seq"), int) and lo <= x["seq"] <= hi))
             self.captures[NOTAP_CASE] = assemble(s.fc, "lr", lo, hi, s.samples, aux, rows, rpc, order, s.backend,
-                                                 fault="disconnect", hook="（不接取帧点的后端 %s）" % name)
+                                                 fault="disconnect", hook="（不接取帧点的后端 %s）" % name,
+                                                 segment={"by": "ap", "lo": lo, "hi": hi, "ap_sampled": got,
+                                                          "ap_every_frame": s.gpu == "none"})
         except C.PslError as e:
             self.errors["notap"] = "采集没有做成：%s" % e
             s.say(self.errors["notap"])
         finally:
             self.extra["notap_model_image_id"] = s.model_image_id
+            if getattr(s, "gpu_check", None) is not None:
+                self.extra["notap_gpu_check"] = s.gpu_check
             self.extra.setdefault("guest_files", {}).update(s.guest_files)
             self.extra["kept"] += s.kept
             self.extra["timing"]["notap_seconds"] = round(time.time() - t0, 1)

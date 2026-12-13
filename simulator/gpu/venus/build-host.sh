@@ -12,7 +12,7 @@
 # 固定的输入：
 #   virglrenderer 上游主线提交 VIRGL_COMMIT（1.3.0 发布版没有 macOS 的 Venus 支持，见 docs/simulator/gpu-venus.md）
 #   QEMU：stages/stageB/qemu/VERSION 的压缩包（构建副本 stageb-qemu/cache/qemu/，sha256 校验）
-#         + patches/qemu-0001…0005（见各补丁头）
+#         + patches/qemu-0001…0006（见各补丁头）
 #   virglrenderer 另加 patches/virglrenderer-*.patch（M5.10 第二轮：macOS 上跨进程共享的图像改成线性）
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)

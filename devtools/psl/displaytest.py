@@ -223,6 +223,12 @@ MR_STAGE_IDS = [s["id"] for s in model_stages(link="mr")]
 MR_DISTURBANCE_IDS = ["mr-disturbance", "mr-recovery"]
 
 
+AP_MIN_SAMPLES = 3            # 采样模式下 AP 侧至少要截到的不同帧号个数（displaylive.AP_MIN_SAMPLES）
+SEGMENT_SOURCE_NOTE = ("段内完整性的独立证据只有截屏采到的帧（扫描输出上确实有，模型必须都收到）；模型证据表的帧号和运行时日志"
+                       "（AP 自报，同源）之间的差只列出、不判失败：GPU 速度下合成器会用后一帧盖掉还没上屏的帧，运行时日志里有、"
+                       "扫描输出上从来没有，这和链路上丢帧分不开")
+
+
 def _seqs(frames: Sequence[Dict]) -> List[int]:
     return [f["seq"] for f in frames if isinstance(f.get("seq"), int)]
 
@@ -280,14 +286,57 @@ def judge(cap: Dict, min_frames: int = MIN_FRAMES) -> List[Dict]:
         st[sid]["status"] = "FAIL" if problems else "PASS"
         st[sid]["actual"] = "；".join(problems) if problems else ok
 
+    # 段的来历（displaylive.segment_model）：段按模型的帧号定。来历里 ap_every_frame 为真（默认路径，软件渲染下
+    # 每一帧都截得到）时判据和原来一样：段内每一帧都要从截屏像素里解出来，AP 提交过的帧模型一个不能缺。否则
+    # （GPU 下一秒几帧，截屏跟不上）AP 侧只是采样，判据拆成两半：AP 侧采到的帧（独立观察）在 ap-frames 判；
+    # 段内完整性在 model-continuity 判，只把截屏采到的帧当独立证据，记录里写明来源。没有来历的采集（MR、合成
+    # 样例、旧的采集）照原来的判据。
+    seg_info = (cap.get("source") or {}).get("segment") or None
+    seg = seg_info if seg_info and not seg_info.get("ap_every_frame") else None
+    win = (cap.get("source") or {}).get("window") or [None, None]
+    real_model = [f for f in model if not ((dpu or mr) and f.get("replay"))]
+    model_dig = {f["seq"]: f["digest"] for f in real_model if isinstance(f.get("seq"), int) and f.get("digest")}
+    sampled = [f for f in ap if isinstance(f.get("seq"), int)]
+    logged = set(f["aux_seq"] for f in ap if f.get("seq") is None and isinstance(f.get("aux_seq"), int)
+                 and f["aux_seq"] >= 0)
+    if seg:
+        st["ap-frames"]["title"] = "AP 侧采样到的帧（独立观察）"
+        st["ap-frames"]["expected"] = ("段内截屏采到至少 %d 个不同的帧号，帧号从像素里解出、严格递增、在段内，尺寸等于链路帧；"
+                                       "模型也收到了的帧，截屏的像素摘要与模型收到的相同（AP 侧是采样，不要求每帧都截到）"
+                                       % AP_MIN_SAMPLES)
+        st["model-frames"]["expected"] = ("至少 %d 个不同的帧号，每个都是 AP 提交过的（截屏采到的，或运行时日志里有的），帧号在前进"
+                                          % min_frames)
+        st["model-continuity"]["title"] = "段内完整"
+        st["model-continuity"]["expected"] = ("截屏采到的帧号（扫描输出上确实有的）模型一个不缺；模型的帧号和运行时日志之间的差"
+                                              "列出来（同源，不判失败）")
+
     # AP 提交的帧
     aps = _seqs(ap)
-    p = _frame_problems(ap, link)
-    if len(set(aps)) < min_frames:
-        p.append("只有 %d 个不同的帧号（至少要 %d 个）" % (len(set(aps)), min_frames))
-    if any(b <= a for a, b in zip(aps, aps[1:])):
-        p.append("帧号没有严格递增：%s" % _fmt(aps))
-    put("ap-frames", p, "%d 帧，帧号 %d–%d" % (len(ap), min(aps or [0]), max(aps or [0])))
+    if seg:
+        sps = _seqs(sampled)
+        p = _frame_problems(sampled, link)
+        if len(set(sps)) < AP_MIN_SAMPLES:
+            p.append("截屏只采到 %d 个不同的帧号（至少要 %d 个）" % (len(set(sps)), AP_MIN_SAMPLES))
+        if any(b <= a for a, b in zip(sps, sps[1:])):
+            p.append("帧号没有严格递增：%s" % _fmt(sps))
+        if isinstance(win[0], int):
+            out = [n for n in sps if not win[0] <= n <= win[1]]
+            if out:
+                p.append("截屏的帧号不在段 %d–%d 里：%s" % (win[0], win[1], _fmt(out)))
+        comp = [f for f in sampled if f["seq"] in model_dig and f.get("digest")]
+        diff = [f["seq"] for f in comp if f["digest"] != model_dig[f["seq"]]]
+        if diff:
+            p.append("截屏的像素与模型收到的不同（摘要不等）：帧号 %s" % _fmt(diff))
+        n_seg = (win[1] - win[0] + 1) if isinstance(win[0], int) else len(ap)
+        put("ap-frames", p, "截屏采到 %d 帧 / 段内 %d 帧（帧号 %s–%s），像素里的帧号严格递增；%d 帧模型也收到了，像素摘要都相同"
+            % (len(set(sps)), n_seg, win[0], win[1], len(comp)))
+    else:
+        p = _frame_problems(ap, link)
+        if len(set(aps)) < min_frames:
+            p.append("只有 %d 个不同的帧号（至少要 %d 个）" % (len(set(aps)), min_frames))
+        if any(b <= a for a, b in zip(aps, aps[1:])):
+            p.append("帧号没有严格递增：%s" % _fmt(aps))
+        put("ap-frames", p, "%d 帧，帧号 %d–%d" % (len(ap), min(aps or [0]), max(aps or [0])))
 
     # 开屏 RPC
     p = []
@@ -323,14 +372,16 @@ def judge(cap: Dict, min_frames: int = MIN_FRAMES) -> List[Dict]:
         p += _frame_problems(model, link)
         # DPU 模式里从模型输入处注入的帧（replay）本来就不是 AP 提交的：不拿它和 AP 对。bypass 的判据不变：
         # 模型收到的每个帧号都要是 AP 提交过的
+        submitted = set(aps) | (logged if seg else set())       # 采样模式：截屏采到的 + 运行时日志里的
         alien = sorted(set(f["seq"] for f in model if isinstance(f.get("seq"), int)
-                           and not ((dpu or mr) and f.get("replay"))) - set(aps))
+                           and not ((dpu or mr) and f.get("replay"))) - submitted)
         if alien:
-            p.append("模型收到了 AP 没有提交过的帧号：%s" % _fmt(alien))
-        apd = {f["seq"]: f["digest"] for f in ap if isinstance(f.get("seq"), int) and f.get("digest")}
-        diff = sorted(f["seq"] for f in model if f.get("digest") and apd.get(f.get("seq"), f["digest"]) != f["digest"])
-        if diff:
-            p.append("模型收到的像素与 AP 输出的不同（摘要不等）：帧号 %s" % _fmt(diff))
+            p.append("模型收到了 AP 没有提交过的帧号%s：%s" % ("（截屏没采到、运行时日志里也没有）" if seg else "", _fmt(alien)))
+        if not seg:                                   # 采样模式下这一项在 ap-frames 里判（截屏采到的帧对模型收到的）
+            apd = {f["seq"]: f["digest"] for f in ap if isinstance(f.get("seq"), int) and f.get("digest")}
+            diff = sorted(f["seq"] for f in model if f.get("digest") and apd.get(f.get("seq"), f["digest"]) != f["digest"])
+            if diff:
+                p.append("模型收到的像素与 AP 输出的不同（摘要不等）：帧号 %s" % _fmt(diff))
         if len(set(ms)) < min_frames:
             p.append("只有 %d 个不同的帧号（至少要 %d 个）：%s" % (len(set(ms)), min_frames,
                                                          "同一帧在重放" if len(set(ms)) <= 1 else _fmt(sorted(set(ms)))))
@@ -343,12 +394,25 @@ def judge(cap: Dict, min_frames: int = MIN_FRAMES) -> List[Dict]:
     p = []
     if not ms:
         p.append("没有可比的帧（模型一帧都没有带帧号）")
+    elif seg:
+        got = set(_seqs(real_model))
+        lo, hi = (win[0], win[1]) if isinstance(win[0], int) else (min(ms), max(ms))
+        missing = sorted(n for n in set(_seqs(sampled)) if lo <= n <= hi and n not in got)
+        if missing:
+            p.append("截屏采到的帧号模型没收到（扫描输出上确实有）：%s" % _fmt(missing))
+        gaps = [n for n in range(lo, hi + 1) if n not in got]
+        unseen = [n for n in gaps if n in logged]
     else:
         lo, hi = min(ms), max(ms)
         missing = sorted(s for s in set(aps) if lo < s < hi and s not in set(ms))
         if missing:
             p.append("模型缺了 AP 提交过的帧号：%s" % _fmt(missing))
-    put("model-continuity", p, "帧号 %d–%d 之间一个不缺" % (min(ms or [0]), max(ms or [0])))
+    if seg and ms:
+        put("model-continuity", p, "段 %s–%s：截屏采到的 %d 帧模型都收到了；模型收到 %d 个帧号，运行时日志里有、模型没收到 %d 个%s；%s"
+            % (win[0], win[1], len(set(_seqs(sampled))), len(got & set(range(lo, hi + 1))), len(unseen),
+               "（%s，扫描输出上也没截到）" % _fmt(unseen) if unseen else "", SEGMENT_SOURCE_NOTE))
+    else:
+        put("model-continuity", p, "帧号 %d–%d 之间一个不缺" % (min(ms or [0]), max(ms or [0])))
 
     if dpu:
         _judge_dfs_meta(cap, model, put)
@@ -986,6 +1050,31 @@ def run_case(name: str, live: Optional[LiveAdapter], replay: Optional[Dict] = No
     return dict(base, status=status, seconds=time.time() - t0, detail=detail, stages=stages, capture=cap)
 
 
+REFDEC_TITLE = "宿主侧参考解码器对照（另一份独立实现解同一帧）"
+
+
+def refdec_result(rd: Optional[Dict]) -> Dict:
+    """DPU 现场运行的参考解码器对照（M5.9）：以前只在报告里写一行，没跑或对不上都不影响结果，干净检出里参考解码器
+    没有构建时这项对照悄悄缺席。现在单列成一项：没跑 → SKIP（计入跳过项），退出码不是 0、缺一只眼或与模型的
+    输出不同 → FAIL，两只眼都逐像素相同 → PASS。"""
+    base = {"name": "refdec", "title": REFDEC_TITLE, "seconds": 0.0, "capture": None, "expect_fail_at": None, "stages": []}
+    if not rd or not rd.get("ran"):
+        return dict(base, status="SKIP", detail="参考解码器没有跑：%s" % ((rd or {}).get("why") or "没有结果"))
+    if rd.get("exit") != 0:
+        return dict(base, status="FAIL", detail="参考解码器的退出码是 %s" % rd.get("exit"))
+    bad = []
+    for eye in "LR":
+        e = (rd.get("eyes") or {}).get(eye) or {}
+        eq = next((v for k, v in e.items() if k.startswith("equals_model")), None)
+        why = e.get("problem") or e.get("model_problem")
+        if why or eq is not True:
+            bad.append("%s眼%s" % ({"L": "左", "R": "右"}[eye], "：" + why if why
+                                   else "与模型的输出不同" if eq is False else "没有比较"))
+    if bad:
+        return dict(base, status="FAIL", detail="；".join(bad))
+    return dict(base, status="PASS", detail="第 %s 帧，左右眼都与模型的输出逐像素相同（顶部标记行除外）" % rd.get("frame"))
+
+
 def exit_code(results: Sequence[Dict]) -> int:
     if any(r["status"] == "FAIL" for r in results):
         return 1
@@ -1013,6 +1102,25 @@ DIFFERENCES = [
 
 
 # DPU 链路模式（DFS 实验格式）下虚拟链路与原厂链路的差异
+# --gpu（M5.10）：DIFFERENCES 里说软件渲染和 2D 显卡的两条只对 --gpu none 成立。换成 GPU 路线的说法，
+# 显卡和驱动的具体差别取自后端描述的 selftest.frames.gpu.differences_from_vendor（EmuAdapter 放进 extra["gpu_differences"]）。
+GPU_REPLACED = ("标称 72 Hz 只是模式里的数：软件渲染下", "虚拟显卡是 virtio-gpu（2D）")
+GPU_COMMON = [
+    "标称 72 Hz 只是模式里的数：这里不验证刷新时序、丢帧时序和模式切换；GPU 路线的合成帧率另行测量，不在 displaytest 里判",
+    "内核是主线模拟内核（加 virtio-gpu blob 对齐和部分映射的回移），没有原厂显示驱动。租约路径用的头显时序和 non-desktop "
+    "属性来自模拟内核的测试补丁",
+]
+
+
+def gpu_differences(diffs: List[str], extra: Dict) -> List[str]:
+    gpu = extra.get("gpu") or "none"
+    if gpu == "none":
+        return diffs
+    kept = [d for d in diffs if not d.startswith(GPU_REPLACED)]
+    own = list(extra.get("gpu_differences") or []) or ["客体 GPU 路线是 %s（后端描述没有写明与原厂的差别）" % gpu]
+    return kept + GPU_COMMON + own
+
+
 DIFFERENCES_DPU = [
     "格式是实验格式：编码器（合成器）只照 AP 侧一份格式记录写，解码器（模型和参考解码器）只照 Vivian 侧一份写；"
     "两份记录都是静态分析得来的，没有原厂帧或真机验证，不能叫原厂兼容",
@@ -1086,6 +1194,7 @@ def _mr_section(results: Sequence[Dict], extra: Dict) -> Optional[Dict]:
                                        note="每一级单独打开一张非直通表做端到端（不接合成器的模型变体）；多级同时打开、"
                                             "各级的先后顺序只在模型的单元级测试里验证"),
                  "multi_layer": {"status": status("multi-layer"), "pattern": "mrquads",
+                                 "sampling": "每眼原网格加每个 8×8 块内的错位点 (块行 mod 8, 块列 mod 8)，去重",
                                  "limits": M.limits_for("mrquads"), "margin_px": M.LAYER_MARGIN,
                                  "note": "投影图层加两个四边形图层；期望值按 compositor/docs/08-mr-alpha.md §6 的图层定义和显示参数"
                                          "由开发工具自己算；离区域边界 %d 个像素以内的抽样点不比" % M.LAYER_MARGIN},
@@ -1378,7 +1487,7 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
          "正向用例和反向用例按分眼假设 lr（左右各半，每眼 1776×3840）判定；same（两眼同图）另采一段单独记录",
          "虚拟链路上帧号、眼标记画在像素里；与原厂帧内编码不同"])
     disp: Dict = {
-        "path": m.get("path"), "backend": extra.get("backend"),
+        "path": m.get("path"), "backend": extra.get("backend"), "gpu": extra.get("gpu") or "none",
         "cases": [{"name": r["name"], "status": r["status"], "detail": r["detail"],
                    "expect_fail_at": r.get("expect_fail_at"),
                    "first_failure": (E.first_failure(r["stages"]) or {}).get("id"),
@@ -1386,8 +1495,33 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
                    "hook": ((r.get("capture") or {}).get("source") or {}).get("hook"),
                    "stages": [{"id": st["id"], "status": st["status"], "actual": st["actual"]} for st in r["stages"]]}
                   for r in results],
-        "differences_from_vendor": list(DIFFERENCES_DPU if dpu else DIFFERENCES_MR if mrl else DIFFERENCES),
+        "differences_from_vendor": gpu_differences(list(DIFFERENCES_DPU if dpu else DIFFERENCES_MR if mrl else DIFFERENCES),
+                                                   extra),
     }
+    for key in ("gpu_check", "notap_gpu_check"):      # --gpu：客体里核对到的设备、加载的驱动、补丁版 QEMU / 内核 / 驱动的 sha256
+        if extra.get(key):
+            disp[key] = extra[key]
+    segs = {r["name"]: ((r.get("capture") or {}).get("source") or {}).get("segment") for r in results}
+    segs = {k: v for k, v in segs.items() if v}
+    sampled_segs = any(not v.get("ap_every_frame") for v in segs.values())
+    if segs and not sampled_segs:                     # 默认路径：段按模型帧号定，但每一帧都截得到，判据和原来一样
+        disp["segments"] = {
+            "rule": "段按模型证据表里的帧号定（模型不收帧的用例按 AP 截屏定）；故障 hook 带 at=<段内第二帧>，由模型在那一帧施加；"
+                    "段内每一帧都要从截屏像素里解出来",
+            "ap_frames": "段内每一帧：像素可解、严格递增，至少 %d 个不同的帧号" % MIN_FRAMES,
+            "completeness": "AP 提交过的帧模型一个不能缺（和不按模型帧号定段时的判据相同）",
+            "cases": segs}
+    elif segs:                                        # 段按模型帧号定、AP 侧只是截屏采样：记下每段的来历和判据的来源
+        disp["segments"] = {
+            "rule": "段按模型证据表里的帧号定（模型不收帧的用例按 AP 截屏定）；故障 hook 带 at=<段内第二帧>，由模型在那一帧施加；"
+                    "AP 侧是截屏采样，段延长到段内至少截到 %d 个不同的帧号" % AP_MIN_SAMPLES,
+            "ap_frames": "截屏采到的帧：像素可解、严格递增、在段内；模型也收到了的帧摘要相同（独立观察）",
+            "completeness": SEGMENT_SOURCE_NOTE,
+            "cases": segs}
+        note = ("AP 侧只截屏采样（见 display.segments）：段内完整性（model-continuity）的独立证据只有截屏采到的帧；"
+                "运行时日志（AP 自报，同源）里有、模型没收到的帧号只列出，不判失败")
+        if note not in disp["differences_from_vendor"]:
+            disp["differences_from_vendor"].append(note)
     if dpu:
         disp["link"] = "dpu"
         disp["dfs"] = _dfs_section(results, extra)
@@ -1460,6 +1594,10 @@ def cmd_displaytest(args) -> int:
             C.die("这份采集结果的链路模式是 %s：要加 --link %s" % (actual, actual), 2)
         if link in ("mr", "mr-dpu") and (replay.get("mr") or {}).get("case") != names[0]:
             C.die("这份 MR 采集结果不属于用例 %s" % names[0], 2)
+    gpu = getattr(args, "gpu", None) or "none"
+    if gpu != "none" and (replay is not None or LIVE is None):
+        # 设备核对只能在现场做：离线判定的采集结果里没有客体实际用的设备，不能当成 GPU 的结果
+        C.die("--gpu %s 只用于现场运行（要在客体里核对实际用上的 Vulkan 设备）" % gpu, 2)
     gaze = getattr(args, "gaze", None)
     if gaze is not None:
         # 分区不居中的变体只跑不改元数据的用例：注入用例的几种改法是照居中的分区写的
@@ -1477,6 +1615,8 @@ def cmd_displaytest(args) -> int:
         kw = {"link": link} if link != "bypass" else {}
         if gaze is not None:
             kw["gaze"] = gaze
+        if gpu != "none":
+            kw["gpu"] = gpu
         live = LIVE(args.path, log=logp, art=art, keep=args.keep, hypotheses=not args.no_hypotheses, **kw)
         live.prepare(names)
         log = C.rel(logp)
@@ -1486,9 +1626,14 @@ def cmd_displaytest(args) -> int:
         r = run_case(n, live, replay, link)
         results.append(r)
         print("%-7s %s %6.1fs  %s" % (r["status"], C.pad(n, 20), r["seconds"], r["detail"]), flush=True)
+    if link == "dpu" and live is not None and "chain" in names:
+        r = refdec_result((getattr(live, "extra", None) or {}).get("reference_decoder"))
+        results.append(r)
+        print("%-7s %s %6.1fs  %s" % (r["status"], C.pad(r["name"], 20), r["seconds"], r["detail"]), flush=True)
     argv = ["displaytest"] + (["--link", link] if link != "bypass" else []) \
         + (["--gaze", gaze] if gaze is not None else []) \
         + (["--path", args.path] if args.path != "window" else []) \
+        + (["--gpu", gpu] if gpu != "none" else []) \
         + [x for n in (args.case or []) for x in ("--case", n)]
     if replay_file is not None:
         argv += ["--replay", os.path.relpath(str(replay_file), str(C.DEVTOOLS.parent))]
@@ -1614,6 +1759,9 @@ def register(sub) -> None:
                         "和模型的开机预设不同。只跑 chain、stale-replay、eyes-swapped")
     p.add_argument("--path", choices=["window", "lease"], default="window",
                    help="上屏方式：window（默认，运行时在合成器里开全屏窗口）或 lease（DRM 租约直出，换内核变体）")
+    p.add_argument("--gpu", choices=["none", "venus"], default="none",
+                   help="客体的 GPU 路线：none（默认，软件渲染，后端不变）或 venus（M5.10：同名后端加 -venus 后缀，"
+                        "没有这个后端描述就报错；客体里核对运行时和客户端实际用的是 Venus 设备，对不上判失败）")
     p.add_argument("--no-hypotheses", action="store_true", help="不另采“两眼同图”假设的那一段")
     p.add_argument("--keep", action="store_true", help="结束后不删虚拟设备（排查用）")
     p.add_argument("--replay", metavar="capture.json", help="离线判定一份采集结果（要同时给一个 --case）")

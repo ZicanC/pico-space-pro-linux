@@ -81,6 +81,13 @@ struct VivianFrame {
     bool mid_registered;
     DisplayChangeListener dcl;
     bool dcl_registered;
+    /*
+     * "frame dump off": keep recording every frame in frames.csv and the
+     * transcript, but write no PPM / sidecar for it (the file column is "-").
+     * A bypass frame and its two eyes are ~80 MB; psl displaytest at GPU
+     * speed turns dumping on only around the frames it reads. Default on.
+     */
+    bool dump_off;
     QemuConsole *con;
     char *con_label;
     DisplaySurface *surface;        /* current, not owned */
@@ -693,7 +700,7 @@ static bool fr_offer(VivianFrame *f, VivianFrameKind kind, const uint8_t *rgb,
         stem = g_strdup_printf("%06u-fnone", fi.seq);
     }
     tf0 = vivian_timing_t0(f->s->timing);
-    if (f->dir && f->dir[0]) {
+    if (f->dir && f->dir[0] && !f->dump_off) {
         g_autofree char *path = g_strdup_printf("%s/%s/%s.ppm", f->dir,
                                                 fr_kind_name(kind), stem);
         if (!fr_ppm_write(path, w, h, px)) {
@@ -1043,7 +1050,7 @@ static void fr_hook_frame(void *opaque, VivianHookCtx *ctx, const char *args)
                           "ok tap=%s con=%s w=%d h=%d fmt=%s updates=%"
                           PRIu64 " in=%" PRIu64 " out=%" PRIu64 " drops=%"
                           PRIu64 " mark=%d cell=%u inject=%s injected=%"
-                          PRIu64 " dir=%s",
+                          PRIu64 " dir=%s dump=%s",
                           f->enabled ? (f->dcl_registered ? "console" : "failed")
                                      : "off",
                           f->con_label ? f->con_label : "-",
@@ -1058,7 +1065,8 @@ static void fr_hook_frame(void *opaque, VivianHookCtx *ctx, const char *args)
                               : (f->inject == FR_INJECT_DROP ? "drop"
                                                              : "replay"),
                           f->n_inject,
-                          f->dir && f->dir[0] ? f->dir : "-");
+                          f->dir && f->dir[0] ? f->dir : "-",
+                          f->dump_off ? "off" : "on");
     } else if (g_str_equal(dup, "replay")) {
         unsigned w = 0, h = 0;
         const char *why = FR_OK;
@@ -1118,6 +1126,14 @@ static void fr_hook_frame(void *opaque, VivianHookCtx *ctx, const char *args)
             snprintf(hex + 2 * i, 3, "%02x", b[i]);
         }
         vivian_hook_reply(ctx, "ok %s", hex);
+    } else if (g_str_equal(dup, "dump")) {
+        if (g_str_equal(rest, "on") || g_str_equal(rest, "off")) {
+            f->dump_off = g_str_equal(rest, "off");
+            VLOG_X(f->s->log, VIVIAN_STREAM_FRAME, "dump", "on=%d", !f->dump_off);
+            vivian_hook_reply(ctx, "ok");
+        } else {
+            vivian_hook_reply(ctx, "err arg");
+        }
     } else if (g_str_equal(dup, "reset")) {
         int k;
         for (k = 0; k < 4; k++) {

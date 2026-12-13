@@ -20,3 +20,38 @@
 - **要过 M5.10.4 需要改上游。** Venus：Mesa（宿主没有 dma-buf 时也开放外部内存，或给 Monado 另一条共享路径）、virglrenderer、MoltenVK。gfxstream：gfxstream 宿主的跨设备 ColorBuffer、Mesa 客体驱动的 OPAQUE_FD、MoltenVK 参数缓冲。另一条路是让 Monado 在单进程里合成（不跨进程共享交换链），要改 monado-pico。
 
 下一步建议：把 M5.11（DFS 和 MR 的图像处理）按原计划独立推进，它不依赖客体 GPU；Venus 的维护代价较低（一个上游、补丁约 120 行，失败报错明确），如果继续 GPU 方向，优先在 Venus 上做 Mesa 侧的外部内存，并先用 gfxstream 会话写的跨设备共享探针 `vkext-probe` 验证。
+
+## 第二轮（2026-12-13）：空间桌面整条走 Venus
+
+目标改成打通 Linux 空间桌面的完整 GPU 渲染链路：psl-desktop → Monado → 双眼输出由 Apple GPU 渲染，Vivian 取帧点拿到正确画面。只做 Venus 路线。详细记录见 [gpu-venus.md 第 8 节](gpu-venus.md#8-第二轮空间桌面整条走-venus2026-12-13)。
+
+**结论：渲染链路通了，画面在每一段都对；吞吐是 Lavapipe 的 4.6–4.8 倍，输入到画面的延迟约降到三分之一。displaytest 第一次按原来的采集判 FAIL（现场采集按“几秒一帧”设计，GPU 速度下 AP 侧截屏跟不上、故障注入落在段外）；改成按模型帧号定段、由模型在指定帧上施加故障以后，`--gpu venus` 的 window、lease、dpu 全部 PASS。限制：GPU 速度下 AP 侧只截到段内 3–4 帧，其余帧没有独立观察。日常运行和回归继续用 Lavapipe。**
+
+| 验收项（按顺序） | 结果 | 证据 |
+|---|---|---|
+| 跨进程共享图像（Monado 的前提） | Mesa（+17/−1）和 virglrenderer（+140/−1）各一个补丁后，Venus 下两个进程共享 optimal 外部图像 4 种尺寸 × 8 帧全对；换回原包驱动明确报不支持 | `runs/20261213-060540-share-r2`、`-060702-share-stock-r2` |
+| 单图层静态 / 窗口模式（desktop/ 自带的场景和判定器） | desktop-window PASS 80/0；Lavapipe 对照 80/0 | `desk/20261213-060941-desktop-window-venus` |
+| DRM 租约 | desktop-lease PASS 81/0；Venus 的图像不能在租来的 fd 上直接扫描输出，固定走 dumb（每帧读回一次）；Lavapipe 对照 81/0 | `desk/20261213-061256-desktop-lease-venus` |
+| 多图层 | 只在 desktop-window 的 3 个 quad 图层上看过画面；MR（Alpha 混合）没测：要 `desk-drag` 录制，displaytest 的 MR 用例还没有 Venus 描述 | — |
+| Vivian 取帧点（`psl displaytest --gpu venus`） | GPU 核对 3 次都通过（Monado 和测试画面客户端只加载补丁版 Venus 驱动，设备 `Virtio-GPU Venus (Apple M4)`）；第一次（原来的采集）chain 的模型侧检查点全 PASS、整体 FAIL，见下；改采集以后 3 条全部 PASS，反向用例都检出 | 第一次：`20261213-113548-display`（window）、`-113905-display`（lease）、`-114224-display`（dpu）；改采集以后：`20261213-145009-display`（window）、`-145431-display`（lease）、`-132959-display`（dpu） |
+
+**displaytest 为什么判 FAIL.** AP 侧是 3552×3840 的 screendump，约 1.7 秒一张；判据要求段内 8 个连续帧号每个都从截屏像素里解出来。Venus 下 Monado 在 TCG 里约 4.7 帧/秒，只截得到约八分之一。故障 hook 按截屏看到段首的时机发，这时模型已经过了几帧，所以 stale-replay、frame-dropped 有的没检出（eyes-swapped、model-disconnected 都检出了）。只放宽 AP 判据会让反向用例假通过，所以判据不变、如实记 FAIL（父会话 12-13 定）。以 `20261213-113548-display` 为准，GPU 速度下**有效**的：GPU 核对、rpc-display-on、model-continuity、正向的 panel-left / right / fresh / continuity / pairing、model-disconnected（整次运行不接取帧点）、refdec（判据有效，这次因 chain 没留帧没跑成）；**无效**的：ap-frames（要求每帧都被截到）、model-frames（拿近乎空的 AP 采样列表比）、stale-replay、frame-dropped 和 eyes-swapped（故障只打几帧，按截屏时机发，可能落在段外；eyes-swapped 这次 3 次都检出是碰巧）。
+
+**之后改了采集（12-13，见 gpu-venus.md 8.5a）**：模型的 `eyes fault` 接受 `at=<帧号>`，到了那一帧自己施加；新增 `frame dump on|off`，段外的帧不落盘（GPU 速度下每帧都落盘几分钟就写满磁盘）。harness 按模型证据表的帧号定段，段延长到截屏至少采到 3 帧。ap-frames 只判截屏采到的帧（独立观察：像素可解、递增、在段内、摘要和模型收到的相同）；段内完整性只把截屏采到的帧当独立证据，模型帧号和运行时日志（AP 自报）之间的差只列出。原因是 Venus 下合成器会用后一帧盖掉还没上屏的帧，模型帧号本来就不连续，和链路丢帧分不开。改完以后 `--gpu venus` 的 window、lease、dpu 全部 PASS，反向用例都在该失败的检查点检出（记录号见 gpu-venus.md 8.5a）；默认路径的 6 个 displaytest 也重跑了（同上）。这套采样判据只用于 GPU 路线：`--gpu none` 时段的来历写 `ap_every_frame`，判据和原来一样严（段内每帧都要截到并解出帧号，AP 提交过的帧模型一个不能缺）。
+
+**性能**（M5.11 的 `launch.py profile`，由 `simulator/gpu/venus/profile-gpu.py` 换 GPU 路线；同一 QEMU 二进制和内核，HVF 4 vCPU / 4 GB，3 轮交替；每次核对客体实际用的驱动，12 次都对）：
+
+| 链路 | GPU | 左右眼 对/秒 | 输入到画面 P50 | QEMU 进程树 CPU | 宿主 GPU 时间 |
+|---|---|---:|---:|---:|---:|
+| bypass | Venus | 38.5（36.4–45.1） | 56 ms | 95% | 141 ms/秒 |
+| bypass | Lavapipe | 8.31（8.28–8.35） | 208 ms | 359% | 0 |
+| dpu | Venus | 33.6（31.9–34.1） | 67 ms | 99% | 145 ms/秒 |
+| dpu | Lavapipe | 7.07（6.90–7.12） | 201 ms | 349% | 0 |
+
+Monado 合成帧率和眼对吞吐的中位数相同（每个合成的帧模型都收下了；dpu Lavapipe 的合成帧率最小值是 6.89）。背景负载（QEMU 以外）119–229%。Venus 下每帧 GPU 执行只有 2–3.6 ms，时间花在 Venus 的同步往返和 virtio-gpu 2D 扫描输出的整帧 CPU 拷贝（约 55 MB 一帧）上。
+
+**Metal 执行证据**：注入 mtltrace 的一次运行里，Apple M4 上每秒完成 256 个 Metal 命令缓冲（Monado 那一路 189 个/秒、GPU 忙 121.5 ms/秒），全部 completed；Lavapipe 臂的宿主 GPU 时间为 0。Xcode 仍没装，没有 Metal System Trace。
+
+**这一轮新加的东西**：QEMU 第 6 个补丁（Venus-only 的 virtio-gpu-gl 控制台不报 GL 标志，否则取帧点挂不上）；客体包 `psl-gpu-venus`（Builder VM 编，两次构建逐字节相同，只装 `/usr/lib/psl-venus/` 和独立 ICD，日常 rootfs 不装）；`psl displaytest --gpu none|venus`（默认 none 不变，找不到 `-venus` 描述就报错，不回退，客体里核对设备、对不上判失败）和 6 个 `-venus` 后端描述；`build-vivian-qemu.py`（带 vivian-ep 的 Venus 版 QEMU，`--check` 对 overlay 和补丁）、`kernel-export.py`（内核变体的证据字段）、`profile-gpu.py`。
+
+**没做的**：GPU 速度下 AP 侧每帧的独立观察（要比 screendump 快得多的扫描输出钩子）；租约 dumb 读回的计时；MR 多图层；Metal System Trace。

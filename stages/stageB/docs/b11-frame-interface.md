@@ -136,10 +136,11 @@ Hook（`qom-set <dev> hook "..."`、`sim_ctl_svr` 或 scenario 文件，三个�
 
 | 命令 | 回复 |
 |---|---|
-| `frame status` | `ok tap=off\|console\|failed con=… w=… h=… fmt=… updates=… in=… out=… drops=… mark=… cell=… inject=off\|drop\|replay injected=… dir=…` |
+| `frame status` | `ok tap=off\|console\|failed con=… w=… h=… fmt=… updates=… in=… out=… drops=… mark=… cell=… inject=off\|drop\|replay injected=… dir=… dump=on\|off` |
 | `frame replay <宿主 PPM 路径>` | `ok seq=<n> frame=<n>` 或 `err <原因>` |
 | `frame mark <帧号> [kind]` | `ok <16 个十六进制字符>` |
 | `frame reset` | `ok`（清零计数器与序号，不动已落盘的文件） |
+| `frame dump on\|off` | `ok`（默认 on。off 时证据表和 transcript 照样每帧记一行，只是不写 PPM 和旁注 JSON，`file` 列是 `-`；transcript 记一行 `dump on=…`。M5.10：bypass 一帧连两只眼约 80 MB，GPU 速度下一秒几帧，psl displaytest 只在要读的帧附近打开） |
 
 ### 4.1 输入侧故障注入 `frame-inject`（B14 追加）
 

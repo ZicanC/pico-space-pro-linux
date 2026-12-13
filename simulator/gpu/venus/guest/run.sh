@@ -33,6 +33,11 @@ if [ -n "$pkg" ]; then
   fi
 fi
 pacman -Q vulkan-virtio >> "$RES/guest-versions.txt" 2>&1
+# 第二轮：打过补丁的 Venus 驱动（mesa-job.sh 的产物，同一 Mesa 版本）盖在包里的同名文件上
+if [ -f "$SHARE/pkgs/libvulkan_virtio.so" ]; then
+  cp "$SHARE/pkgs/libvulkan_virtio.so" /usr/lib/libvulkan_virtio.so && say "patched libvulkan_virtio.so installed"
+fi
+sha256sum /usr/lib/libvulkan_virtio.so >> "$RES/guest-versions.txt" 2>&1
 VN_ICD=$(ls /usr/share/vulkan/icd.d/virtio_icd*.json 2>/dev/null | head -n1)
 { echo "icd.d:"; ls -l /usr/share/vulkan/icd.d/; echo "LVP_ICD=$LVP_ICD VN_ICD=$VN_ICD"; } >> "$RES/guest-versions.txt" 2>&1
 
@@ -61,6 +66,25 @@ if [ "$(cmdarg psl.gpudebug)" = 1 ]; then
   MESA_LOG_LEVEL=debug VN_DEBUG=all VK_DRIVER_FILES=$VN_ICD run debug-venus-info 120 "$BIN" info
   ls -l /dev/dri /usr/lib/libvulkan_virtio.so > "$RES/debug-files.txt" 2>&1
   ldd /usr/lib/libvulkan_virtio.so >> "$RES/debug-files.txt" 2>&1
+fi
+
+# psl.gpushare=1（第二轮）：只测客体里跨进程共享图像（guest/vkshare-probe.c：两个进程、各自的 VkInstance，
+# opaque fd 经 SCM_RIGHTS 传过去；子进程写、父进程读回逐像素比较。退出码 0 对、2 像素错、3 驱动不对、4 不支持）。
+if [ "$(cmdarg psl.gpushare)" = 1 ]; then
+  export MESA_SHADER_CACHE_DISABLE=true
+  P=$SHARE/bin/vkshare-probe
+  VK_DRIVER_FILES=$VN_ICD run share-vulkaninfo 120 vulkaninfo
+  for a in "copy 256" "copy 1024" "clear 1024" "copy 2048"; do
+    set -- $a
+    VK_DRIVER_FILES=$VN_ICD run venus-share-$1-$2 180 "$P" --mode "$1" --size "$2" --frames 8 --expect venus
+    VK_DRIVER_FILES=$LVP_ICD run lvp-share-$1-$2 300 "$P" --mode "$1" --size "$2" --frames 8 --expect lavapipe
+  done
+  if [ -x "$SHARE/bin/vkext-probe" ]; then   # 同一进程两个 VkDevice（gfxstream 会话的探针）
+    VK_DRIVER_FILES=$VN_ICD run venus-share-sameproc 120 "$SHARE/bin/vkext-probe" opaque
+  fi
+  # 补丁驱动不许把原来的离屏样例弄坏
+  VK_DRIVER_FILES=$VN_ICD run venus-all 600 "$BIN" all --expect venus
+  dmesg > "$RES/dmesg.txt"; sync; say "end"; exit 0
 fi
 
 if [ -x "$BIN" ]; then

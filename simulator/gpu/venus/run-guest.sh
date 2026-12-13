@@ -7,6 +7,8 @@
 # --desktop venus|lvp [--seconds 60]：第 4 步。快速模式的空间桌面（simulator/interactive/guest/run.sh 原样运行，
 #                 外面包一层 guest/desktop.sh 选 Monado 的 ICD），客体报就绪后保持这么多秒，截一张 QMP 屏，再关机。
 #                 --cmd 脚本：就绪后放进共享目录 cmd/，客体（root）执行一次，输出在 results/cmd-<名字>.out。
+# --share：第二轮，只测客体里跨进程共享图像（guest/vkshare-probe.c，Venus 和 Lavapipe 各跑一遍）。
+# --stock-mesa：不带 mesa-job.sh 编的补丁版 libvulkan_virtio.so（用 ALARM 原包，复现第一轮的阻塞）。
 # --cmp：离屏样例之后再按 rutabaga/gfxstream 路线的参数跑一遍 compute / render（两条路线同一张比较表）。
 # --trace：把 mtltrace 注入宿主进程（每个 Metal 命令缓冲一行，带 GPU 起止时间，文件 mtl.<pid>），
 #          同时用 gpu-sampler.py 采系统 GPU 利用率（gpu-util.tsv），开始和结束各记一次宿主负载（host-load.txt）。
@@ -19,7 +21,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
 WORK=${PSL_WORK:-$(cd "$REPO/../pico-space-linux-build.nosync/work" && pwd)}
 G=$WORK/gpu/venus
-name=run; phases=; gpuargs=; lvp=0; trace=0; kernel=compositor; debug=0; desktop=; seconds=60; cmdfile=; cmp=0; smp=4; mem=4096; hostmem=2G; tmo=1200
+name=run; phases=; gpuargs=; lvp=0; trace=0; kernel=compositor; debug=0; desktop=; seconds=60; cmdfile=; cmp=0; share=0; stockmesa=0; smp=4; mem=4096; hostmem=2G; tmo=1200
 while [ $# -gt 0 ]; do
   case $1 in
     --name) name=$2; shift 2 ;;
@@ -33,6 +35,8 @@ while [ $# -gt 0 ]; do
     --seconds) seconds=$2; shift 2 ;;
     --cmd) cmdfile=$2; shift 2 ;;
     --cmp) cmp=1; shift ;;
+    --share) share=1; shift ;;
+    --stock-mesa) stockmesa=1; shift ;;
     --smp) smp=$2; shift 2 ;;
     --mem) mem=$2; shift 2 ;;
     --hostmem) hostmem=$2; shift 2 ;;
@@ -80,6 +84,9 @@ else
   [ -x "$WORK/gpu/gfxstream/bin/vkext-probe" ] && cp "$WORK/gpu/gfxstream/bin/vkext-probe" "$SH/bin/"
 fi
 cp "$G"/guest-pkgs/vulkan-virtio-*.pkg.tar.xz "$SH/pkgs/"
+# 第二轮：mesa-job.sh 编的补丁版 Venus 驱动和跨进程探针（--stock-mesa 时不带，复现第一轮的阻塞）
+[ "$stockmesa" = 0 ] && [ -f "$G/mesa/libvulkan_virtio.so" ] && cp "$G/mesa/libvulkan_virtio.so" "$SH/pkgs/"
+[ -f "$G/mesa/vkshare-probe" ] && cp "$G/mesa/vkshare-probe" "$SH/bin/"     # 探针两种情况都带：原包下应报“不支持”
 chmod -R a+rwX "$SH"
 
 if [ -n "$desktop" ]; then
@@ -96,6 +103,7 @@ fi
 [ "$lvp" = 1 ] && append+=" psl.gpulvp=1"
 [ "$debug" = 1 ] && append+=" psl.gpudebug=1"
 [ "$cmp" = 1 ] && append+=" psl.gpucmp=1"
+[ "$share" = 1 ] && append+=" psl.gpushare=1"
 
 argv=("$QEMU" -name "psl-venus-$name" -M virt -cpu host -accel hvf -smp "$smp" -m "$mem"
   -kernel "$A/$kname" -initrd "$A/initramfs.cpio.lz4" -append "$append"

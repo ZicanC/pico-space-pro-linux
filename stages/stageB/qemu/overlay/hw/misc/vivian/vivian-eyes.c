@@ -63,6 +63,14 @@ struct VivianEyes {
 
     VivianEyeFault fault;
     unsigned fault_left;
+    /*
+     * "eyes fault <kind> <n> at=<frame>": the armed fault waits until an
+     * input carries that frame number (or a later one), so a test can put
+     * it inside a chosen run of frames however late the hook arrives
+     * (psl displaytest at GPU speed). -1 = apply from the next input.
+     */
+    int64_t fault_at;
+    bool fault_wait;                /* this input is before fault_at */
 
     /* the previous input frame, for the "stale" fault */
     uint8_t *prev;
@@ -294,7 +302,7 @@ static bool ey_one(VivianEyes *e, const VivianFrameInfo *in, bool right,
     VivianTiming *tm = e->s->timing;
     int64_t t0;
 
-    if (e->fault == VIVIAN_EYE_FAULT_SWAP && e->fault_left) {
+    if (e->fault == VIVIAN_EYE_FAULT_SWAP && e->fault_left && !e->fault_wait) {
         content_right = !right;
     }
     /*
@@ -482,7 +490,14 @@ static int ey_sink(void *opaque, const VivianFrameInfo *in, const uint8_t *rgb)
         }
     }
 
-    if (e->fault_left) {
+    e->fault_wait = e->fault_left && e->fault_at >= 0 && frame_no < e->fault_at;
+    if (e->fault_left && e->fault_at >= 0 && !e->fault_wait) {
+        VLOG_X(e->s->log, VIVIAN_STREAM_FRAME, "fault-start",
+               "kind=%s at=%" PRId64 " frame=%" PRId64,
+               ey_fault_name(e->fault), e->fault_at, frame_no);
+        e->fault_at = -1;
+    }
+    if (e->fault_left && !e->fault_wait) {
         switch (e->fault) {
         case VIVIAN_EYE_FAULT_DROP:
             e->fault_left--;
@@ -547,7 +562,7 @@ static int ey_sink(void *opaque, const VivianFrameInfo *in, const uint8_t *rgb)
     if (ey_one(e, in, true, src, sw, sh, pic_w, frame_no)) {
         e->n_out++;
     }
-    if (e->fault_left) {
+    if (e->fault_left && !e->fault_wait) {
         e->fault_left--;
     }
 
@@ -615,12 +630,13 @@ static void ey_hook(void *opaque, VivianHookCtx *ctx, const char *args)
         vivian_hook_reply(ctx, "ok on=%d split=%s panel=%s fit=%s tag=%d "
                           "link=%s unfold=%s in=%" PRIu64 " out=%" PRIu64
                           " skipped=%" PRIu64 " geom=%" PRIu64
-                          " fault=%s:%u",
+                          " fault=%s:%u fault_at=%" PRId64,
                           e->enabled, ey_split_name(e->split), panel,
                           e->nearest ? "nearest" : "crop", e->tag,
                           ey_link_name(e->link), e->unfold->name,
                           e->n_in, e->n_out, e->n_skip, e->n_geom,
-                          ey_fault_name(e->fault), e->fault_left);
+                          ey_fault_name(e->fault), e->fault_left,
+                          e->fault_left ? e->fault_at : (int64_t)-1);
     } else if (g_str_equal(dup, "dfs")) {
         char buf[256];
 
@@ -713,11 +729,36 @@ static void ey_hook(void *opaque, VivianHookCtx *ctx, const char *args)
         g_autofree char *kind = g_strdup(rest);
         char *sp2 = strchr(kind, ' ');
         unsigned long n = 1;
+        int64_t at = -1;
         VivianEyeFault f;
 
         if (sp2) {
+            /* "<n>" and/or "at=<frame number>" after the kind */
+            g_auto(GStrv) tok = NULL;
+            char *end;
+
             *sp2 = '\0';
-            n = strtoul(sp2 + 1, NULL, 10);
+            tok = g_strsplit(sp2 + 1, " ", -1);
+            for (int i = 0; tok[i]; i++) {
+                if (!tok[i][0]) {
+                    continue;
+                }
+                if (g_str_has_prefix(tok[i], "at=")) {
+                    long long v = strtoll(tok[i] + 3, &end, 10);
+
+                    if (end == tok[i] + 3 || *end || v < 0) {
+                        vivian_hook_reply(ctx, "err arg");
+                        return;
+                    }
+                    at = v;
+                } else {
+                    n = strtoul(tok[i], &end, 10);
+                    if (end == tok[i]) {
+                        vivian_hook_reply(ctx, "err arg");
+                        return;
+                    }
+                }
+            }
         }
         if (g_str_equal(kind, "none")) {
             f = VIVIAN_EYE_FAULT_NONE;
@@ -738,8 +779,16 @@ static void ey_hook(void *opaque, VivianHookCtx *ctx, const char *args)
         }
         e->fault = f;
         e->fault_left = (unsigned)n;
-        VLOG_X(e->s->log, VIVIAN_STREAM_FRAME, "fault", "kind=%s n=%u",
-               ey_fault_name(f), e->fault_left);
+        e->fault_at = f == VIVIAN_EYE_FAULT_NONE ? -1 : at;
+        e->fault_wait = false;
+        if (e->fault_at >= 0) {
+            VLOG_X(e->s->log, VIVIAN_STREAM_FRAME, "fault",
+                   "kind=%s n=%u at=%" PRId64,
+                   ey_fault_name(f), e->fault_left, e->fault_at);
+        } else {
+            VLOG_X(e->s->log, VIVIAN_STREAM_FRAME, "fault", "kind=%s n=%u",
+                   ey_fault_name(f), e->fault_left);
+        }
         vivian_hook_reply(ctx, "ok");
     } else {
         vivian_hook_reply(ctx, "unknown");
@@ -756,6 +805,7 @@ VivianEyes *vivian_eyes_new(VivianEPState *s)
     e->prev_frame_no = -1;
     e->clk_ns = -1;
     e->clk_frame = -1;
+    e->fault_at = -1;
     return e;
 }
 
@@ -945,6 +995,8 @@ void vivian_eyes_reset(VivianEyes *e)
      */
     e->fault = VIVIAN_EYE_FAULT_NONE;
     e->fault_left = 0;
+    e->fault_at = -1;
+    e->fault_wait = false;
     e->have_prev = false;
     e->prev_frame_no = -1;
     e->clk_ns = -1;

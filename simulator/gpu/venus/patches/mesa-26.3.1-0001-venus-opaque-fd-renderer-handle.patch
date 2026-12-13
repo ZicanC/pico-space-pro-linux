@@ -1,0 +1,47 @@
+venus: opaque fds as the renderer handle type when the renderer has no dma-buf
+
+Mesa venus only enables external memory when the renderer advertises
+VK_EXT_external_memory_dma_buf.  virglrenderer on macOS has no dma-buf but
+advertises VK_KHR_external_memory_fd, backed by POSIX shm (see
+virglrenderer-0001-vkr-emulated-external-memory-images-macos.patch).  With
+this patch venus uses OPAQUE_FD as the renderer handle type there, so apps can
+share images between processes with opaque fds (Monado swapchains).  dma-buf
+stays unexposed: such blobs are not usable outside venus, and WSI keeps the
+software path.  Note: with DMA_BUF as the renderer type, venus also rejects
+external images without DRM format modifiers, which MoltenVK does not have.
+
+--- a/src/virtio/vulkan/vn_physical_device.c	2026-12-13 00:09:16
++++ b/src/virtio/vulkan/vn_physical_device.c	2026-12-13 00:09:16
+@@ -1099,7 +1099,21 @@
+          VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT |
+          VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+ #endif
++   }
++#ifndef VK_USE_PLATFORM_ANDROID_KHR
++   else if (physical_dev->renderer_extensions.KHR_external_memory_fd) {
++      /* A renderer without dma-buf that still advertises opaque fds (e.g.
++       * virglrenderer on macOS, backed by shm): share memory between guest
++       * processes as opaque fds only.  Blobs still travel as dma-bufs in the
++       * guest, but nothing outside venus can use them, so do not expose
++       * dma-buf (that also keeps WSI on the software path).
++       */
++      physical_dev->external_memory.renderer_handle_type =
++         VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
++      physical_dev->external_memory.supported_handle_types =
++         VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+    }
++#endif
+ }
+ 
+ static void
+@@ -1180,7 +1194,9 @@
+    if (physical_dev->external_memory.renderer_handle_type) {
+ #if !DETECT_OS_WINDOWS
+       exts->KHR_external_memory_fd = true;
+-      exts->EXT_external_memory_dma_buf = true;
++      exts->EXT_external_memory_dma_buf =
++         physical_dev->external_memory.renderer_handle_type ==
++         VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
+ #endif /* !DETECT_OS_WINDOWS */
+    }
+ #endif /* VK_USE_PLATFORM_ANDROID_KHR */

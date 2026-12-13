@@ -1,0 +1,199 @@
+{
+  "name": "vivian-qemu-frames-lease-notap-venus",
+  "available": true,
+  "local_only": true,
+  "description": "（只在本地）vivian-qemu-frames-lease-notap 的 Venus 版（M5.10，psl displaytest --gpu venus）：客体 Vulkan 经 virtio-gpu Venus 交给宿主 Apple GPU",
+  "guest_marker": "vivian-qemu",
+  "qemu_image": "psl-emu-vivian-qemu:1",
+  "qemu_binary": "/opt/vivian-qemu/bin/qemu-system-aarch64",
+  "qemu_machine": null,
+  "qemu_accel": null,
+  "qemu_args": [
+    "-device",
+    "vivian-ep,id=vivian,pose-producer=on,slam-rate-hz=100,sensor-run=timer,pose-confidence=1,pose-basis=app,transcript={state}/vivian.transcript,display=on,display-size-bypass=3552x3840",
+    "-device",
+    "virtio-gpu-gl-pci,venus=on,blob=on,hostmem=2G,xres=3552,yres=3840",
+    "-device",
+    "virtio-keyboard-pci",
+    "-qmp",
+    "unix:/run/psl-emu/qmp.sock,server=on,wait=off"
+  ],
+  "kernel": "gpu/venus/kernel-emu-hmd/Image",
+  "kernel_modules": "stageb-qemu/out/export/emu-hmd/lib/modules/6.12.58-stageb-emu-hmd",
+  "vendor_modules": [],
+  "initrd_extra": [],
+  "cmdline_extra": [
+    "cma=64M",
+    "virtio_gpu.psl_hmd=1",
+    "virtio_gpu.psl_non_desktop=1"
+  ],
+  "guest_packages": [
+    "psl-emu-guest",
+    "psl-emu-copro",
+    "psl-emu-vivian"
+  ],
+  "guest_units": [],
+  "guest_user_units": [
+    "monado.socket"
+  ],
+  "monado_env": {
+    "PICO_SWAN_SOURCE": "device",
+    "XRT_NO_STDIN": "1"
+  },
+  "selftest": {
+    "frames": {
+      "path": "lease",
+      "link": "bypass",
+      "size": [
+        3552,
+        3840
+      ],
+      "eye_size": [
+        1776,
+        3840
+      ],
+      "refresh_hz_nominal": 72,
+      "mark": {
+        "cell": 8,
+        "origin": "tl"
+      },
+      "qmp_socket": "/run/psl-emu/qmp.sock",
+      "model_path": "/machine/peripheral/vivian",
+      "frame_dir": "frames",
+      "transcript": "vivian.transcript",
+      "notap_backend": null,
+      "client": [
+        "psl-xr-bars",
+        "--pattern",
+        "eyemark"
+      ],
+      "test_package": "compositor/out/repo/psl-compositor-tests.current",
+      "runtime_package_glob": "devtools/out/repo/psl-local/monado-pico-*.pkg.tar.zst",
+      "runtime_unit": "monado.service",
+      "runtime_env": {
+        "PSL_FRAME_MARK": "1",
+        "PSL_FRAME_MARK_CELL": "8",
+        "PSL_FRAME_MARK_ORIGIN": "tl",
+        "VK_DRIVER_FILES": "/usr/share/psl-venus/psl_venus_icd.json"
+      },
+      "runtime_mark_on_regex": "PSL frame mark: on, cell (?P<cell>\\d+), origin (?P<origin>\\w+)",
+      "runtime_mark_regex": "PSL frame mark: frame (?P<frame>\\d+) bytes (?P<bytes>[0-9a-f]{16}) target (?P<w>\\d+)x(?P<h>\\d+)",
+      "display_tool": "stageb-qemu/out/b12/bin/psl-vst-ap",
+      "display_on": [
+        "on",
+        "72",
+        "--bypass"
+      ],
+      "display_query": [
+        "query"
+      ],
+      "rpc_events": [
+        {
+          "name": "display_on",
+          "regex": " vst op=0x5003 arg0=(?P<arg0>\\S+) arg1=(?P<arg1>\\S+) mode=(?P<mode>\\S+) fps=(?P<fps>\\d+) vendor=(?P<vendor>\\d+) res=(?P<res>-?\\d+) state=(?P<state>\\S+)"
+        },
+        {
+          "name": "display_off",
+          "regex": " vst op=0x5002 .*res=(?P<res>-?\\d+) state=(?P<state>\\S+)"
+        },
+        {
+          "name": "display_state",
+          "regex": " vst state from=(?P<from>\\S+) to=(?P<to>\\S+) why=(?P<why>\\S+)"
+        },
+        {
+          "name": "display_report",
+          "regex": " vst report svc=(?P<svc>\\S+) msg=(?P<msg>\\S+) status=(?P<status>-?\\d+)"
+        },
+        {
+          "name": "frame_check",
+          "regex": " vst frame-check mode=(?P<mode>\\S+) fps=(?P<fps>\\d+) want=(?P<want>\\S+) got=(?P<got>\\S+) match=(?P<match>\\S+)"
+        }
+      ],
+      "frame_in_regex": " frame in seq=0x(?P<seq>[0-9a-f]+) frame=(?P<frame>\\d+) ",
+      "hooks": {
+        "status": "frame status",
+        "eyes_status": "eyes status",
+        "split_lr": "eyes split lr",
+        "split_same": "eyes split same",
+        "fault_none": "eyes fault none",
+        "drop": "eyes fault drop 1",
+        "replay": "eyes fault stale 2",
+        "swap": "eyes fault swap 3"
+      },
+      "guest_modules": {
+        "dir": "stageb-qemu/out/export/emu-hmd/lib/modules/6.12.58-stageb-emu-hmd",
+        "release": "6.12.58-stageb-emu-hmd",
+        "unit": "psl-copro-vivian.service"
+      },
+      "tap": false,
+      "transcript_keep_regex": " (vst|frame) (?!frame-gate)",
+      "client_env": {
+        "VK_DRIVER_FILES": "/usr/share/psl-venus/psl_venus_icd.json"
+      },
+      "extra_packages": [
+        "gpu/venus/mesa/psl-gpu-venus-*.pkg.tar.xz"
+      ],
+      "gpu": {
+        "name": "venus",
+        "icd": "/usr/share/psl-venus/psl_venus_icd.json",
+        "driver_lib": "/usr/lib/psl-venus/libvulkan_virtio.so",
+        "device_tool": "/usr/lib/psl-venus/psl-venus-device",
+        "device_regex": "^Virtio-GPU Venus \\(Apple ",
+        "forbid_libs": [
+          "libvulkan_lvp.so"
+        ],
+        "host_files": [
+          "gpu/venus/prefix/bin/qemu-system-aarch64-vivian",
+          "simulator/gpu/venus/qemu-vivian-venus.sh",
+          "gpu/venus/VIVIAN-QEMU-INFO.txt",
+          "gpu/venus/prefix/lib/libvirglrenderer.1.dylib",
+          "gpu/venus/prefix/libexec/virgl_render_server",
+          "gpu/venus/mesa/libvulkan_virtio.so",
+          "gpu/venus/kernel-emu-hmd/Image",
+          "gpu/venus/kernel-emu-hmd/SHA256SUMS",
+          "/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json",
+          "/opt/homebrew/lib/libMoltenVK.dylib",
+          "/opt/homebrew/lib/libvulkan.1.dylib"
+        ],
+        "qemu_binary": "gpu/venus/prefix/bin/qemu-system-aarch64-vivian",
+        "host_checks": [
+          [
+            "simulator/gpu/venus/build-vivian-qemu.py",
+            "--check"
+          ],
+          [
+            "simulator/gpu/venus/kernel-export.py",
+            "emu-hmd",
+            "--check"
+          ]
+        ],
+        "host_versions": {
+          "molten-vk": "/opt/homebrew/opt/molten-vk",
+          "vulkan-loader": "/opt/homebrew/opt/vulkan-loader"
+        },
+        "differences_from_vendor": [
+          "客体 GPU 走 virtio-gpu Venus（Mesa 26.3.1 + 补丁，psl-gpu-venus）：Monado 合成和测试画面客户端的 Vulkan 由宿主 Apple GPU（MoltenVK）执行，不是设备上的 Adreno",
+          "virtio-gpu 是 virtio-gpu-gl-pci,venus=on,blob=on（宿主 virglrenderer 主线 + 补丁），跨进程共享的交换链图像在宿主上是线性图像",
+          "DRM 租约上屏走 dumb 扫描输出：每帧从 GPU 读回一次再拷进 KMS dumb buffer（Venus 的图像不能直接扫描输出）"
+        ]
+      },
+      "session_conf": {
+        "file": "/etc/psl/compositor.conf",
+        "set": {
+          "LEASE_SCANOUT": "dumb"
+        },
+        "units": [
+          "psl-compositor.service",
+          "psl-compositor-vt.service"
+        ]
+      }
+    }
+  },
+  "notes": [
+    "psl displaytest 专用，psl selftest 不用它；字段 selftest.frames 的说明见 DESIGN.md §7.2。",
+    "模型不在显示链路上：没有 frame-tap。其余同 vivian-qemu-frames-lease。",
+    "Venus 版（M5.10 第二轮，docs/simulator/gpu-venus.md）：与 vivian-qemu-frames-lease-notap 的区别只有 GPU 路线——QEMU 是 simulator/gpu/venus/qemu-vivian-venus.sh（包 build-vivian-qemu.py 编的 vivian-ep + Venus 补丁），显卡 virtio-gpu-gl-pci,venus=on,blob=on,hostmem=2G，内核是同一变体加 blob 对齐/部分映射回移（kernel-emu-job.sh，模块树沿用阶段 B 的，Module.symvers 逐行相同），客体装 psl-gpu-venus，运行时和测试画面客户端的VK_DRIVER_FILES 指向它的 ICD；psl displaytest 在客体里核对设备（selftest.frames.gpu），对不上判失败。",
+    "租约下的扫描输出固定 dumb（selftest.frames.session_conf）：Venus 经 Mesa 的公共 WSI 报告 VK_KHR_display / VK_EXT_acquire_drm_display，LEASE_SCANOUT=auto 会选 vulkan，但在 virtio-gpu 上 vkCreateSwapchainKHR 报 VK_ERROR_FEATURE_NOT_PRESENT（宿主没有 dma-buf，租来的 fd 上没法扫描输出 Venus 的图像）。渲染仍在 GPU 上，上屏是 Monado 的 direct_wayland_dumb：每帧读回一次再拷进 dumb buffer。"
+  ],
+  "native_qemu_binary": "simulator/gpu/venus/qemu-vivian-venus.sh"
+}

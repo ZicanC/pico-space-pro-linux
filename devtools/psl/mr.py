@@ -23,7 +23,7 @@
   * 取样位置：相机像素允许差 1（CAM_NEIGHBOUR）——两份实现在取整边界上可能落到相邻的像素。
   * 灰阶：全透明区和全不透明区 Q_LSB = 2（同 M2 的量化余量）；半透明区 HALF_LIMIT = 4（图形的余量 2 + Alpha 的余量 2
     乘上最多 255/255 的相机值）。
-  * 判据只有“超过上限的抽样点 0 个”。抽样：每眼按步长 STEP = 8、偏移 4 取点（区域的边界都在 64 的倍数上，取不到边界上）。
+  * 判据只有“超过上限的抽样点 0 个”。抽样：每眼按步长 STEP = 8、偏移 4 取点，多图层另加横竖错开的点。
 
 格式称“实验格式”：Alpha 载体、混合、标定、重投影、屏端处理、断流判定都没有原厂证据。
 """
@@ -34,7 +34,7 @@ import json
 import math
 import shutil
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 INTERVAL_NS = {72: 13888889, 90: 11111111}
 Q_LSB = 2
@@ -545,6 +545,19 @@ def _stats() -> Dict:
     return {"samples": 0, "bad": 0, "max_abs": 0, "neighbour": 0, "first_bad": None}
 
 
+def sample_rows(name: str, w: int, h: int) -> Iterator[Tuple[int, range]]:
+    """先查原网格。多图层每个 8×8 块再取一点，横坐标偏移由块行决定，纵坐标偏移由块列决定。"""
+    for y in range(OFFSET, h, STEP):
+        yield y, range(OFFSET, w, STEP)
+    if name == "mrquads":
+        for y in range(h):
+            dx = (y // STEP) % STEP
+            dy = y % STEP
+            if dx == dy == OFFSET:  # 已在原网格
+                continue
+            yield y, range(dy * STEP + dx, w, STEP * STEP)
+
+
 def check_carrier(px: bytes, w: int, h: int, eye_w: int, name: str = "mr") -> Dict:
     """链路帧（双倍宽）对图案定义：左半是乘过 Alpha 的颜色，右半三个通道都是 Alpha。按三类区域统计；
     另查帧号标记带的位置右半是 255。返回 {区域: {samples, bad, max_abs, first_bad}, "band_alpha_bad": n}。"""
@@ -554,9 +567,9 @@ def check_carrier(px: bytes, w: int, h: int, eye_w: int, name: str = "mr") -> Di
     out = {r: _stats() for r in REGIONS}
     limit = Q_LSB + (LAYER_EXTRA if name == "mrquads" else 0)
     for eye in range(half // eye_w):
-        for y in range(OFFSET, h, STEP):
+        for y, xs in sample_rows(name, eye_w, h):
             row = y * w * 3
-            for x in range(OFFSET, eye_w, STEP):
+            for x in xs:
                 if eye == 0 and y < 8 and x < 512:          # 帧号标记带
                     continue
                 val = link_value(name, eye_w, h, eye, x, y)
@@ -668,11 +681,11 @@ def check_panel(px: bytes, w: int, h: int, eye: int, cam: Camera, expect: Dict, 
 
     nb = [(0, 0)] + [(dx, dy) for dy in range(-CAM_NEIGHBOUR, CAM_NEIGHBOUR + 1)
                      for dx in range(-CAM_NEIGHBOUR, CAM_NEIGHBOUR + 1) if (dx, dy) != (0, 0)]
-    for y in range(OFFSET, h - skip_bottom, STEP):
+    for y, xs in sample_rows(name, w, h - skip_bottom):
         if y < top_rows:
             continue
         row = y * w * 3
-        for x in range(OFFSET, w, STEP):
+        for x in xs:
             got = px[row + x * 3:row + x * 3 + 3]
             best = None
             for k, (dx, dy) in enumerate(nb):

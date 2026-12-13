@@ -469,8 +469,8 @@ class CompareTest(unittest.TestCase):
         w = 2 * 2 * W
         px = bytearray(w * H * 3)
         for eye in (0, 1):
-            for y in range(4, H, 8):
-                for x in range(4, W, 8):
+            for y, xs in M.sample_rows("mrquads", W, H):
+                for x in xs:
                     v = M.link_value("mrquads", W, H, eye, x, y) or ((9, 9, 9), 77)     # 不比的点：随便填
                     px[(y * w + eye * W + x) * 3:(y * w + eye * W + x) * 3 + 3] = bytes(v[0])
                     px[(y * w + 2 * W + eye * W + x) * 3:(y * w + 2 * W + eye * W + x) * 3 + 3] = bytes([v[1]] * 3)
@@ -480,6 +480,11 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(([c[k]["bad"] for k in M.REGIONS], c["band_alpha_bad"]), ([0, 0, 0], 0))
         self.assertTrue(all(c[k]["samples"] > 50 for k in M.REGIONS), c)
         self.assertGreater(sum(M.check_carrier(bytes(px), w, H, W)[k]["bad"] for k in M.REGIONS), 0)   # 按单图层比对不上
+        # 白块左边界在 64。原网格的 60 落在排除带，52 太远，新增的 59 能发现向左延伸 5 像素。
+        edge = (95 * w + 59) * 3
+        bad = bytearray(px)
+        bad[edge:edge + 3] = bytes([255]) * 3
+        self.assertEqual(M.check_carrier(bytes(bad), w, H, W, "mrquads")["transparent"]["bad"], 1)
         bad = bytearray(px)
         x, y = next((x, y) for y in range(100, H, 8) for x in range(4, W, 8)
                     if M.link_value("mrquads", W, H, 0, x, y) == ((255, 0, 255), 255))
@@ -491,14 +496,23 @@ class CompareTest(unittest.TestCase):
         self.assertEqual((c["opaque"]["bad"], c["opaque"]["first_bad"]["limit"]), (1, 4))
         # 面板：没有相机（期望里没有相机帧）时，面板就是图形
         panel = bytearray(W * H * 3)
-        for y in range(4, H, 8):
-            for x in range(4, W, 8):
+        for y, xs in M.sample_rows("mrquads", W, H):
+            for x in xs:
                 v = M.link_value("mrquads", W, H, 0, x, y) or ((9, 9, 9), 77)
                 panel[(y * W + x) * 3:(y * W + x) * 3 + 3] = bytes(v[0])
         exp = {"camera": 0, "cam_frame": None, "image": None}
         r = M.check_panel(bytes(panel), W, H, 0, self.cam, exp, 0, name="mrquads")
         self.assertEqual([r[k]["bad"] for k in M.REGIONS], [0, 0, 0])
         self.assertGreater(sum(M.check_panel(bytes(panel), W, H, 0, self.cam, exp, 0)[k]["bad"] for k in M.REGIONS), 0)
+
+    def test_layered_sampling(self):
+        grid = {(x, y) for y in range(4, 64, 8) for x in range(4, 64, 8)}
+        self.assertEqual({(x, y) for y, xs in M.sample_rows("mr", 64, 64) for x in xs}, grid)
+        pts = [(x, y) for y, xs in M.sample_rows("mrquads", 64, 64) for x in xs]
+        self.assertTrue(grid <= set(pts))
+        self.assertEqual(len(pts), 127)
+        self.assertEqual(len(set(pts)), len(pts))
+        self.assertEqual(len({(x % 8, y % 8) for x, y in pts}), 64)
 
     def test_dpu_carrier(self):
         # 小号的 DPU：面板 512×1024（眼图是 1024×512，顺时针转 90°），两个方向都是 4:1、2:1、1:1、2:1、4:1

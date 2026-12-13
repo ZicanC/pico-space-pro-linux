@@ -17,7 +17,7 @@ rutabaga/gfxstream 路线见 [gpu-gfxstream.md](gpu-gfxstream.md)（另一个会
 | 1 宿主后端构建探针 | **通过，要打补丁**：virglrenderer 发布版不行，用上游主线；QEMU 11.1.4 加 5 个补丁；客体内核回移 4 个上游提交 | `BUILD-INFO.txt`、`build-host-final.log` |
 | 2 客体最小样例 | **通过**：`Virtio-GPU Venus (Apple M4)`，compute / 256² / 1024² / 3552×3840 渲染读回全对，Lavapipe 对照全对 | `runs/*-final1`、`runs/*-final3` |
 | 3 证明工作落在 Apple GPU | **通过**（用自写的 Metal 命令缓冲记录器代替 Metal System Trace）：宿主 Metal 命令缓冲和 GPU 时间只在计算/渲染时段出现，每次客体提交 3 / 2 个，空闲时段为 0；同一次启动的 Lavapipe 时段为 0；客体提交和宿主命令缓冲的时间序列相关 0.99 | `runs/*-trace3`（`trace-summary.md`） |
-| 4 接入 Monado | **不通过，阻塞**：Monado 选中 Venus 设备后建设备失败，客体 Venus 不提供 `VK_KHR_external_memory_fd`（宿主没有 dma-buf，Mesa 不对应用开放外部内存），服务和客户端之间无法共享交换链。单进程的交换链 + Wayland 窗口呈现能用（vkcube） | `runs/*-desk-venus1`、`runs/*-share-probe`、`runs/*-desk-lvp3` |
+| 4 接入 Monado | **不通过，阻塞**：Monado 选中 Venus 设备后建设备失败，客体 Venus 不提供 `VK_KHR_external_memory_fd`（宿主没有 dma-buf，Mesa 不对应用开放外部内存），服务和客户端之间无法共享交换链。单进程的交换链 + Wayland 窗口呈现能用（vkcube）。**第二轮（第 8 节）打通了**：virglrenderer + Mesa 两处补丁之后，跨进程共享图像全对，desktop/ 的窗口和租约场景在 Venus 上全部通过 | `runs/*-desk-venus1`、`runs/*-share-probe`、`runs/*-desk-lvp3`；第二轮 `runs/*-share1`、`desk/` |
 | 5 结论 | 离屏负载上 Venus 比 Lavapipe 快 10–100 倍、宿主 CPU 降一个数量级，数值正确；但 Monado 必需的跨进程内存共享在 macOS 宿主上不存在，路线停在第 4 步。日常桌面继续用 Lavapipe | 第 5 节 |
 
 **自动回退不计入通过**：所有 Venus 验收都带 `--expect venus`（驱动身份 `VK_DRIVER_ID_MESA_VENUS` 不符就退出码 3，不做测试），Lavapipe 对照带 `--expect lavapipe`。第 3 步另外要求宿主有对应的 Metal 命令。
@@ -165,10 +165,13 @@ tools/workspace.py psl builder job --start --collect gpu/samples/bin simulator/g
 # 客体驱动：vulkan-virtio-1:26.3.1-3-aarch64.pkg.tar.xz 和 .sig（ALARM extra）放进 work/gpu/venus/guest-pkgs/，
 #   gpgv --keyring <(gpg --dearmor < work/devtools/builder/archlinuxarm-build-key.asc) …sig …pkg.tar.xz
 # 3. 第 2 步：离屏样例（Venus + Lavapipe + 跨设备共享探针；--cmp 加同参数比较）
-simulator/gpu/venus/run-guest.sh --name samples --kernel venus [--cmp] [--debug]
+#    --stock-mesa：用 ALARM 原包驱动。第二轮起 run-guest.sh 默认盖上补丁版驱动，复现第一轮必须加这个选项
+simulator/gpu/venus/run-guest.sh --name samples --kernel venus --stock-mesa [--cmp] [--debug]
 # 4. 第 3 步：见第 3 节的命令（--trace 注入 mtltrace，结束时自动生成 trace-summary.md）
 # 5. 第 4 步：见第 4 节的命令
 ```
+
+**第二轮之后复现第一轮**：第一轮客体用的是 ALARM 原包 `vulkan-virtio 1:26.3.1-3` 的 `libvulkan_virtio.so`（sha256 `2e95c680…`，每次运行记在 `results/guest-versions.txt`），宿主是不带补丁的 virglrenderer 主线 9dd17211。现在 `run-guest.sh` 和 `guest/desktop.sh` 默认盖上第二轮的补丁版驱动，所以第 3–5 步都要加 `--stock-mesa`。宿主的 `build-host.sh` 现在总会打上 virglrenderer 补丁，没有不打补丁的开关。这个补丁只改带外部内存的图像和外部属性查询，第一轮的离屏样例用不到它们；第 4 步原包驱动不提供 `VK_KHR_external_memory_fd`，同样停在那里。要逐字节复现第一轮的宿主，得先把 `patches/virglrenderer-*.patch` 移走再跑 `build-host.sh`，它会按补丁哈希重编。
 
 `run-guest.sh` 的输出在 `work/gpu/venus/runs/<时间>-<名字>/`：`run.json`（二进制、内核、镜像的 sha256 和内核命令行）、`qemu-cmdline.txt`、`serial.log`、`qemu.log`、`qemu-guest-errors.log`、`results/`（样例输出、提交日志、客体版本和 virtio-gpu 能力）；`--trace` 时另有 `mtl.<pid>`、`gpu-util.tsv`、`host-load.txt`、`trace-summary.{md,json}`。
 
@@ -181,3 +184,249 @@ simulator/gpu/venus/run-guest.sh --name samples --kernel venus [--cmp] [--debug]
 - 补丁的去向：`qemu-0002`（blob_alignment）、`qemu-0003`（HVF 不用 map_fixed）、`qemu-0004`（无 EGL 的异步栅栏）是 macOS 宿主上 QEMU 的真实缺口，值得整理后报上游；`qemu-0001` / `0005`（无 GL 的 Venus-only 模式）是否适合上游要看 QEMU 社区对“没有 GL 显示的 virtio-gpu-gl”的态度。
 - 让 Monado 能用的上游工作：Mesa Venus 在 macOS 宿主上开放外部内存（基于 virglrenderer 已有的 shm 资源导出 / 导入），并确认 MoltenVK 能在导入的主机内存上建 Monado 需要的图像。这是一项独立的上游开发，不是本项目的配置问题。
 - 本轮没比较输入延迟：Monado 在 Venus 上不出帧。
+
+## 8. 第二轮：空间桌面整条走 Venus（2026-12-13）
+
+目标改成 M5.10 打通 Linux 空间桌面的完整 GPU 渲染链路：psl-desktop → Monado → 双眼输出由 Apple GPU 渲染，Vivian 取帧点拿到正确画面。第一轮停在第 4 节的阻塞点上，这一轮按代价从低到高试了两条路。
+
+### 8.1 Monado 进程内模式：走不通
+
+Monado v25.1.0 在进程内模式下（不构建 monado-service，应用和合成器在同一进程），客户端合成器（`compositor/client/comp_vk_client.c`）照样用 `vk_create_image_from_native` 按 fd 导入原生合成器分配的交换链图像。`state_trackers/oxr/oxr_vulkan.c` 无论哪种模式，都把 `VK_KHR_external_memory_fd` 列为必需的设备扩展。合成器的 VkDevice 和应用的 VkDevice 始终是两个，也没有共用一个 VkDevice 的路径。要走这条路得给 Monado 加一条新的共享设备路径，桌面还得改成进程内运行，代价比第二条高。只有栅栏同步有退路：没有 sync fd 时客户端会 `vkQueueWaitIdle`。
+
+### 8.2 跨进程共享图像：Mesa 和 virglrenderer 两处补丁
+
+| 上游 | 补丁 | 增 / 删 | 做什么 |
+|---|---|---|---|
+| virglrenderer 主线 9dd17211 | [`virglrenderer-0001-vkr-emulated-external-memory-images-macos.patch`](../../simulator/gpu/venus/patches/virglrenderer-0001-vkr-emulated-external-memory-images-macos.patch) | +140 / −1 | 主线在 macOS 上已经用 POSIX shm + host 指针导入冒充 opaque fd，可导出的内存也已经是 shm，缓冲区能共享。补丁补上图像：MoltenVK 的 optimal 图像，像素在它自己的 MTLTexture 里，不在绑定的内存里，导入方绑同一块 shm 什么也看不到；线性图像则是内存上的视图（以缓冲区为底的 MTLTexture）。所以带 `VkExternalMemoryImageCreateInfo` 的图像在宿主上建成线性的（`vkCreateImage` 和 `vkGetDeviceImage*` 两个查询都改），外部图像 / 缓冲区的属性查询由补丁自己回答，`vkCreateDevice` 去掉冒充的扩展，shm 导入时换成能接受 host 指针的内存类型（不换的话 MoltenVK 拒绝只有设备本地属性的类型）。线性图像在 MoltenVK 上只能 1 个 mip、1 层、单采样、不能是深度格式：外部图像的格式查询按线性回答，所以这些限制客体看得到；超出限制的外部图像，`vkCreateImage` 先用宿主的线性格式查询核对，对不上就返回 `VK_ERROR_UNKNOWN` 并记日志。不让 MoltenVK 自己报错，因为它会返回 `vkCreateImage` 不允许的错误码；`VK_ERROR_FORMAT_NOT_SUPPORTED` 也不在 `vkCreateImage` 允许的返回码里。**影响**：OpenXR 的双眼数组交换链（arraySize 2）和深度交换链在这条路上不能跨进程共享；桌面只用单层彩色交换链，不受影响 |
+| Mesa 26.3.1 | [`mesa-26.3.1-0001-venus-opaque-fd-renderer-handle.patch`](../../simulator/gpu/venus/patches/mesa-26.3.1-0001-venus-opaque-fd-renderer-handle.patch) | +17 / −1 | 宿主渲染器没有 dma-buf、但有 `VK_KHR_external_memory_fd` 时，用 OPAQUE_FD 作渲染端句柄类型，对应用开放 `VK_KHR_external_memory_fd`。dma-buf 仍不开放：这种 blob 出了 Venus 没人能用，而且只要报告了 dma-buf，Venus 就会拒绝没有 DRM 格式修饰符的外部图像（MoltenVK 没有修饰符），WSI 也会离开软件路径 |
+
+客体驱动在 Builder VM 里编：[`mesa-job.sh`](../../simulator/gpu/venus/mesa-job.sh) 只编 Venus，输入固定（Mesa 压缩包 sha256、venus-protocol v1.1.3 的提交号、Builder VM 的锁）。Builder VM 里 glibc、libdrm、wayland、expat、zstd 的版本和 rootfs 逐项相同。产物是 `libvulkan_virtio.so`（sha256 `fab14182…`）。同一个作业还打客体包 `psl-gpu-venus`（[`pkg/PKGBUILD`](../../simulator/gpu/venus/pkg/PKGBUILD)），包里只有 `/usr/lib/psl-venus/`（库和设备核对工具 `psl-venus-device`）和 `/usr/share/psl-venus/psl_venus_icd.json`。ICD 不放在 `icd.d` 里，只有 `VK_DRIVER_FILES` 指向它时才生效，日常 rootfs 不装。宿主端由 `build-host.sh` 打上 virglrenderer 补丁（补丁的哈希变了就重新编）。
+
+**第一次验证：客体里两个进程共享图像**（[`guest/vkshare-probe.c`](../../simulator/gpu/venus/guest/vkshare-probe.c)）。程序先 fork，两个进程各自建 VkInstance：在 Venus 下是两个 virtio-gpu 上下文，在宿主上是两个 render server 工作进程。父进程按 Monado 服务的做法分配并导出 optimal、外部、专用分配的图像；子进程导入后按 psl-spaced 的做法写入；父进程读回到非零偏移，逐像素比较，前后各留哨兵字。运行命令是 `run-guest.sh --share --kernel venus`（`runs/*-share1`）：
+
+| 驱动 | 256² copy | 1024² copy | 1024² clear | 2048² copy |
+|---|---|---|---|---|
+| Venus（补丁版） | 8 帧全对 | 8 帧全对 | 8 帧全对 | 8 帧全对 |
+| Lavapipe | 8 帧全对 | 8 帧全对 | 8 帧全对 | 8 帧全对 |
+
+反向对照：换回 ALARM 原包的驱动（`--stock-mesa`，`runs/*-share-stock`，驱动 sha256 `2e95c680…`），Venus 的四项都以退出码 4 结束（`VK_KHR_external_memory_fd missing`），Lavapipe 照样全对。可见是补丁带来的差别，探针也确实能判出“不支持”。同一次运行里原有的离屏样例 `venus-all` 仍然全对。外部图像的属性是 features=0x6（可导出、可导入），maxArrayLayers=1，因为线性图像只能 1 层、1 个 mip、单采样。
+
+12-13 06:05 用评审后重编的探针（`ebb0f571…`，对端退出时父进程带回子进程的退出码）复跑：`runs/20261213-060540-share-r2` 两种驱动四项全对；`--stock-mesa` 的 `runs/20261213-060702-share-stock-r2` 里，Venus 四项由子进程报 `UNSUPPORTED VK_KHR_external_memory_fd missing`，父进程以同样的退出码 4 结束（以前是父进程自己读到对端断开），Lavapipe 全对。两次里 gfxstream 会话的 `vkext-probe`（`venus-share-sameproc`）都是 rc=1：它还要求 `VK_EXT_external_memory_dma_buf`，补丁有意不开放（见上表），第一轮和 `share1` 也一样。
+
+### 8.3 空间桌面在 Venus 上
+
+**快速模式**（`run-guest.sh --desktop venus --kernel venus`，`runs/20261213-001718-desk-venus2`）：Monado 在 Venus 上建设备成功，会话 running，3 个窗口都挂上了。截屏和第一轮 Lavapipe 的截屏（`desk-lvp3`）相比，911 360 个像素里有 446 个不同（非黑像素 34 586 个），出入在窗口内容上。
+
+**desktop/ 自带的 QEMU 场景和判定器**：调用的是 `desktop/tests/in-container/orchestrate.py` 和 `checks.py`，只读调用、不改。包装脚本是 [`desktop-check.sh`](../../simulator/gpu/venus/desktop-check.sh)，和 `desktop/tests/run-qemu.sh` 只差三处：QEMU 换成 Venus 版（经一个小包装把 `virtio-gpu-pci` 这一个参数换成 `virtio-gpu-gl-pci,venus=on,blob=on,hostmem=2G`），内核换成 Venus 变体，客体先装驱动、设好 `VK_DRIVER_FILES`。判据是 desktop/ 原来的那套：三个窗口在两眼画面里的投影逐点比对，键盘移动和缩放，固定，重启会话后恢复，关掉一个应用，布局文件损坏，另有反向用例。加速方式是 HVF，所以这里只看画面对不对，不出时序结论。
+
+| 场景 | Venus | 证据（`work/gpu/venus/desk/`） |
+|---|---|---|
+| desktop-window（Monado 在 sway 里开全屏窗口，3 个 quad 图层） | **PASS 80 / 0**；12-13 06:09 复跑 **PASS 80 / 0** | `20261213-003822-desktop-window-venus/`、`20261213-060941-desktop-window-venus/` |
+| desktop-lease（DRM 租约直出） | 第一次失败（见下），改用 dumb 扫描输出后 **PASS 81 / 0**；06:12 复跑 **PASS 81 / 0** | `*-desktop-lease-venus/`（三次） |
+| 对照：desktop-window，Lavapipe，同一个 QEMU、内核、包装 | PASS 80 / 0（Monado 只映射了 `libvulkan_lvp.so`）；06:16 复跑 PASS 80 / 0 | `20261213-012656-desktop-window-lvp/`、`20261213-061606-desktop-window-lvp/` |
+| 对照：desktop-lease，Lavapipe | PASS 81 / 0（`auto` 在 Lavapipe 上也解析成 dumb） | `20261213-061920-desktop-lease-lvp/` |
+| desktop-mr / desktop-replay | 没跑：要 `desk-drag` 录制，构建副本里没有，生成录制是 desktop/ 的事 | — |
+
+每次运行都在客体里确认过：monado-service 只映射了 `/usr/lib/libvulkan_virtio.so`（补丁版，sha256 同上），没有 `libvulkan_lvp.so`，Monado 日志里选中的是 `Virtio-GPU Venus (Apple M4)`（`results/monado-maps.txt`、`monado-device.txt`）。
+
+**租约上的发现**：Venus 经 Mesa 的公共 WSI 报告了 `VK_KHR_display`、`VK_EXT_direct_mode_display`、`VK_EXT_acquire_drm_display`，合成器的 `LEASE_SCANOUT=auto` 因此选了 vulkan 直出。但在 virtio-gpu 上 `vkCreateSwapchainKHR` 报 `VK_ERROR_FEATURE_NOT_PRESENT`：租来的 DRM fd 上没法扫描输出 Venus 的图像，宿主没有 dma-buf。Monado 随后退出，测试等满 2400 秒超时。Venus 下改为固定 `LEASE_SCANOUT=dumb`（Monado 的 `direct_wayland_dumb`：每帧读回一次再拷进 KMS dumb buffer）。渲染仍在 GPU 上，只有上屏这一步经 CPU，这一步的耗时要单独记（第 8.6 节）。
+
+另一个现象：两次运行里 Monado 都报了 `vk_csci_get_image_external_support: VK_ERROR_FORMAT_NOT_SUPPORTED`，是某种格式的外部图像查询被拒（线性图像不能是深度格式）。Monado 把这种格式从交换链格式里去掉，接着正常运行。要用深度交换链的 OpenXR 应用会受影响，桌面不用。
+
+### 8.4 用 displaytest 判据核对 Vivian 取帧点：准备
+
+按父会话定的方案 A，对 devtools 的改动保持最小：
+
+- `psl displaytest --gpu none|venus`，默认 none，行为完全不变。选 venus 时，后端名加 `-venus` 后缀；找不到这个后端描述就报错退出，不回退。
+- `--gpu venus` 时，测试画面客户端出了第一帧以后，在客体里核对设备（`Session.check_gpu`）。monado-service 和测试画面客户端都必须映射了选中的驱动库，并且没有 `libvulkan_lvp.so`；选中的 ICD 给出的设备名要匹配 `^Virtio-GPU Venus \(Apple `：宿主那边的设备也必须是 Apple GPU，`Virtio-GPU Venus (llvmpipe …)` 这类宿主软件设备同样判失败。QEMU 包装脚本把宿主的 `VK_DRIVER_FILES` 固定为 MoltenVK 的 ICD。对不上就抛错，用例判失败。核对结果写进证据记录的 `display.gpu_check`，内容有：客体驱动的 sha256；宿主文件的 sha256（补丁版 QEMU、包装脚本、`VIVIAN-QEMU-INFO.txt`、virglrenderer、render server、内核 Image 和 `SHA256SUMS`、MoltenVK 的 ICD 和 dylib、Vulkan 加载器）；`host_versions`，即宿主 MoltenVK 和 vulkan-loader 的版本，从 Homebrew 的 `opt/` 链接读。`--gpu venus` 不能配 `--replay`。
+- **启动前的宿主检查**（`host_check_problems`，后端描述的 `selftest.frames.gpu.host_checks`）：`build-vivian-qemu.py --check` 查补丁版 QEMU 是不是当前阶段 B overlay 和补丁编的，`kernel-export.py <变体> --check` 查内核变体和阶段 B 的模块树、config、Module.symvers 配不配套。哪项不通过就算缺前提，不启动，并给出重编命令；不自动重编，也不回退。
+- **模型的标识**：原生运行方式下 `native_qemu_binary` 是包装脚本。`model_image_id` 和 `model_identity.qemu_binary_sha256` 记真正跑的二进制（`selftest.frames.gpu.qemu_binary`），包装脚本另记在 `qemu_wrapper` / `qemu_wrapper_sha256`。包装脚本里没写这个二进制就判采集失败。
+- **与原厂的差别**：`--gpu venus` 的记录里，`differences_from_vendor` 中说软件渲染和 2D virtio-gpu 的两条换成 GPU 路线的说法，具体差别取自后端描述的 `selftest.frames.gpu.differences_from_vendor`（租约的两个多一条 dumb 扫描输出）。
+- 包固定目录 `PSL_DISPLAYTEST_PACKAGE_DIR` 现在 `.pkg.tar.zst`、`.xz`、`.gz` 都认，`psl-gpu-venus`（`.xz`）也能固定。
+- 本任务在 `displaylive.py` 里 +146 / −8，在 `displaytest.py` 里 +35 / −2（这是 `--gpu` 选项那一轮的；8.5a 的采集改造另外加了不少，见 `git diff`）（两个文件里别的会话没提交的改动都保留，所以 `git diff` 的行数更大：M3 会话的一行、M5.11 的 refdec）。单元测试：`test_displaylive.GpuTest` 7 个（描述文件的比对覆盖 window、lease、dpu、dpu-lease 四对）、`GpuHostTest` 5 个（含证据记录里的 QEMU 路径是 WORK 下的相对路径），`test_displaytest.GpuCommandTest` 4 个，包固定的老用例加了 `.xz` 的情形。`cd devtools && python3 -m unittest discover -s tests/unit`（12-13 07:30）：983 个，OK（跳过 10 个）。
+- 后端描述 `devtools/local/emu/backends/vivian-qemu-frames{,-notap,-lease,-lease-notap,-dpu,-dpu-lease}-venus.json`，由原来的描述生成，单元测试保证除了 GPU 路线以外没有别的差别（DPU 的两个是 12-13 06:07 按同样的变换补的，`psl displaytest --link dpu --gpu venus` 用；DPU 没有不接取帧点的变体，原来的描述也没有）。改的有：`native_qemu_binary` 换成 [`qemu-vivian-venus.sh`](../../simulator/gpu/venus/qemu-vivian-venus.sh)，它设 `DYLD_FALLBACK_LIBRARY_PATH`（好让 render server 找到 Homebrew 的 libvulkan），把宿主 ICD 固定为 MoltenVK，然后执行 [`build-vivian-qemu.py`](../../simulator/gpu/venus/build-vivian-qemu.py) 编的 vivian-ep + Venus 补丁的 QEMU（现在 6 个补丁，第 6 个见 8.5；采集改造后重编为 `66a48f52…`，见 8.5a）；显卡参数；内核；`runtime_env` / `client_env` 的 `VK_DRIVER_FILES`；`extra_packages` 加 `psl-gpu-venus`；租约的两个另设 `session_conf` LEASE_SCANOUT=dumb。
+- 内核变体由 [`kernel-emu-job.sh`](../../simulator/gpu/venus/kernel-emu-job.sh) 编：阶段 B 的 emu / emu-hmd 用同一份 `.config`、同一个 Kconfig.stageb、同样的 clang 23，再加两个 blob 回移补丁。作业要求 `Module.symvers` 和阶段 B 的逐行相同，两个变体都满足，所以阶段 B 导出的模块树（含 Vivian 驱动）原样沿用。Image 的 sha256：emu `e2bc26cd…`，emu-hmd `807a920f…`。
+- **内核的证据字段**：证据记录从 Image 旁边的文件读内核身份（`config-<release>`、`EXPORT-INFO.txt`、`modules.list`、`SHA256SUMS`，后者的 sha256 就是 `modules_sums_sha256`）。原来作业只写了一个只含 Image 的 `SHA256SUMS`，意思和阶段 B 不同，config 和模块的身份也丢了。现在由宿主上的 [`kernel-export.py`](../../simulator/gpu/venus/kernel-export.py) 按阶段 B 导出目录的格式补齐。`SHA256SUMS` 包括本目录的 Image、config、kernelrelease、`EXPORT-INFO.txt`、模块列表，再加阶段 B 的 `lib/modules/…` 各行（客体实际拿到的模块树），所以同时说明内核、配置和模块。`EXPORT-INFO.txt` 写明 config、Module.symvers、模块树的来处和它们的 sha256。两个变体已导出（`SHA256SUMS` 的 sha256：emu `03fcdc8f…`，emu-hmd `79989937…`）。一个已知的出入：模块树里的 `System.map` 是阶段 B 的 Image 的。作业以后不再写 `SHA256SUMS`，改写 `Image.sha256`，`build-info.txt` 多记一行比较时阶段 B 的 Module.symvers 的 sha256。
+
+**客体包 `psl-gpu-venus-26.3.1-1-aarch64.pkg.tar.xz`**（sha256 `c226c4fa…`，xz 压缩，约 500 KB）：
+
+| 路径 | 内容 |
+|---|---|
+| `/usr/lib/psl-venus/libvulkan_virtio.so` | 补丁版 Venus 驱动（sha256 `fab14182…`） |
+| `/usr/lib/psl-venus/psl-venus-device` | 设备核对工具（[`guest/vkdevice.c`](../../simulator/gpu/venus/guest/vkdevice.c)），每个物理设备一行 `device index=… name="…" driverID=… driver="…"`，`Session.check_gpu` 读它 |
+| `/usr/share/psl-venus/psl_venus_icd.json` | ICD，`library_path` 指向上面的库；不在 `icd.d` 里，加载器不会自己找到 |
+| `/usr/share/psl-venus/build-info.txt` | Mesa 压缩包和补丁的 sha256、venus-protocol 提交号、Builder VM 的内核和 gcc / glibc / libdrm / wayland / expat / zstd 版本、库的 NEEDED 列表 |
+| `/usr/share/licenses/psl-gpu-venus/license.rst` | Mesa 的许可证 |
+
+依赖只有 rootfs 里已有的库（expat、glibc、libdrm、systemd-libs、vulkan-icd-loader、wayland、zlib、zstd），文件时间和 builddate 固定为 `SOURCE_DATE_EPOCH=1763596800`。日常 rootfs 和 stages/ 下的包列表都没有引用它，只有 `-venus` 后端描述的 `extra_packages` 在会话开始时把它装进客体。12-13 04:22 第二次构建（作业名 `m510-venus-mesa`，构建树清空后从头编，ninja 259 步）：`libvulkan_virtio.so`、`psl-venus-device` 和整个包都和第一次逐字节相同（`fab14182…`、`29b155a1…`、`c226c4fa…`）。两次在同一台 Builder VM 上，作业用了 ccache（如果装了的话），所以这只说明同一环境里可重复，不等于换一台机器也能复现。Builder VM 自己的工具链版本记在 build-info 里，但没有单独锁定。
+
+**Venus 版 Vivian QEMU 和阶段 B overlay 的对应**：`stages/stageB/qemu/overlay/hw/misc/vivian/` 还在被别的会话改。构建开始前先删掉 `VIVIAN-QEMU-INFO.txt`，构建和检查都成功后才写回。写回的内容是这个二进制的输入（QEMU 压缩包、configure 参数、overlay 摘要、每个补丁的 sha256）和二进制本身的 sha256。overlay 摘要按 `sync_overlay` 实际拷贝的文件集合（`files_under`，不含 `.DS_Store` 和编辑器备份）计算。`--check` 不构建，拿记录和当前的输入、二进制比，有出入就退出 1 并列出来；构建失败时不留记录，`--check` 也就不会说“最新”。12-13 03:05 用旧版 `--check`（拿构建目录里的 overlay 副本比）查过一次，结果一致。改成现在的格式以后，现有二进制没有新格式的记录，而且 04:30 前后 overlay 又变了（摘要从 `f793c84e…` 变成 `df850bb6…`），所以跑 displaytest 之前要重编一次。12-13 04:19 按 M5.11 定稿的 overlay（`df850bb6…`，59 个文件）重编：二进制 sha256 `6a5f2499…`，`--check` 判为最新。在构建副本上用 displaylive 的宿主检查跑两个 `-venus` 描述（窗口、租约），都通过。12-13 06:22 第一次跑 displaytest 时 QEMU 启动就退出（见 8.5），加了第 6 个补丁后于 06:24 重编（增量，只重编了 `virtio-gpu-base.c`）：二进制 sha256 `43c9d2a6…`，overlay 摘要不变（`df850bb6…`，M5.11 最后的 DFS hold 越界读修正 03:59 已在内），`--check` 判为最新。
+
+### 8.5 displaytest 的结果：模型侧全对，现场采集的时序假设在 GPU 下不成立
+
+12-13 06:22 起跑（M5.11 的虚拟机都已关，`build-vivian-qemu.py --check` 和两个 `kernel-export.py --check` 都通过）。
+
+**先修了两处才跑得起来：**
+
+1. **QEMU 第 6 个补丁** [`qemu-0006-virtio-gpu-venus-only-console-not-gl.patch`](../../simulator/gpu/venus/patches/qemu-0006-virtio-gpu-venus-only-console-not-gl.patch)（+8 / −1）。第一次运行时 QEMU 一启动就退出：`The console requires a GL context.`。`virtio-gpu-gl-pci` 的控制台总是报 `GRAPHIC_FLAGS_GL`，Vivian 模型的取帧点（`vivian-ep frame-tap=console`）挂的是普通的显示监听者，QEMU 不让它挂到 GL 控制台上。`run-guest.sh` 和 `desktop-check.sh` 用 `-display none`，没有监听者，所以以前没碰到。可是 Venus-only 的设备（没有宿主 OpenGL，qemu-0001）扫描输出全走 qemu-0005 的 pixman 2D 路径，本来就不需要 GL 上下文。补丁让这种设备不报 GL 标志；有 OpenGL 显示或不开 Venus 时和上游一样。`launch.py` 的 `frame-console` 也靠这个补丁。
+2. **证据记录里的宿主路径**：记录的注释里写了真正的 QEMU 二进制的绝对路径，`evidence.validate` 拒绝写入（“记录里有宿主的家目录路径”）。`Session._real_qemu` 改用 `emu._public_path`，写成 WORK 下的相对路径，单元测试补了一条。
+
+**三次运行**（`psl displaytest --gpu venus`、`--path lease --gpu venus`、`--link dpu --gpu venus`；TCG，和对应的 Lavapipe 描述一样）：
+
+| 运行 | 证据记录 | GPU 核对 | chain 的模型侧检查点 | 结论 |
+|---|---|---|---|---|
+| window | `20261213-113548-display` | 通过：`Virtio-GPU Venus (Apple M4)`，monado-service 和 psl-xr-bars 只加载 `/usr/lib/psl-venus/libvulkan_virtio.so` | rpc-display-on、model-continuity、panel-left / right / fresh / continuity / pairing 全 PASS | FAIL（7 / 7） |
+| lease | `20261213-113905-display` | 通过（同上） | 同上，全 PASS | FAIL（7 / 7） |
+| dpu（window） | `20261213-114224-display` | 通过（同上） | 同上，外加 dfs-meta、error-centre / boundary / periphery 全 PASS | FAIL（11 / 10，跳过 1） |
+
+三次的失败都出在同一处：**ap-frames**（段内 8 个连续帧号每一个都要从 AP 侧的 screendump 像素里解出来）只拿到 1–2 个帧号；随之 **model-frames** 报“模型收到了 AP 没有提交过的帧号”，因为 AP 那边的列表几乎是空的。原因是采集方式的时序假设：AP 侧是 3552×3840 的 QEMU screendump，约 1.7 秒采一张；displaytest 的判据和采集按“软件渲染下合成器约 8 秒才出一帧”设计（记录里与原厂的差别也这么写）。Venus 下 Monado 在 TCG 里约 4.7 帧/秒（帧号 5→28 用了 4.9 秒），只能截到约八分之一的帧。试过 `XRT_COMPOSITOR_DEFAULT_FRAMERATE=1`，窗口路径不认，帧率没变（只在构建副本上试，没留下改动）。
+
+**反向用例在这个速度下也不可靠。** 离线重判每个用例留下的采集（`displaytest.judge`）：
+
+| 用例 | 该失败的检查点 | window | lease | dpu |
+|---|---|---|---|---|
+| model-disconnected | model-frames | 检出（模型一帧都没收到） | 检出 | — |
+| eyes-swapped | panel-left | 检出 | 检出 | 检出 |
+| stale-replay | panel-fresh | **没检出** | **没检出** | 检出 |
+| frame-dropped | panel-continuity | **没检出** | 检出 | — |
+
+没检出的那几次，左右眼的帧号序列完整、严格递增：故障打在了段外。harness 等 screendump 上出现段首的帧号才发 hook（`eyes fault stale 2` / `drop 1`），这时模型已经往前走了好几帧。DPU 的 5 个元数据注入用例和 refdec 没跑成：它们要用 chain 留下的输入帧作底图，chain 因为 ap-frames 失败没有留。
+
+**结论**：GPU 这条渲染链路端到端是通的：Monado 和测试画面客户端确实跑在 Apple GPU 上，Vivian 取帧点拿到的每一帧，帧号、眼别、像素区域、左右配对都对。但 displaytest 现场采集的时序设计（AP 用 screendump 采样定段、按采样时机发故障 hook）只适合几秒一帧的软件渲染，所以按现有判据，`--gpu venus` 的三次都判 FAIL，而且反向用例的检出不可信。只放宽 ap-frames 会让反向用例“假通过”，不可取。
+
+**父会话的决定（12-13）：判据不变，`--gpu venus` 如实记 FAIL**；之后改采集方式（按模型侧的帧号定段、由模型在指定帧号上施加故障），见 8.8。以 window 的记录 `20261213-113548-display` 为准，在 GPU 速度下：
+
+| 检查点 / 用例 | 在 GPU 速度下 | 理由 |
+|---|---|---|
+| GPU 核对（`display.gpu_check`） | 有效 | 在客体里直接读进程映射和设备名，和帧率无关 |
+| rpc-display-on | 有效 | 读模型的 transcript |
+| model-continuity | 有效 | 模型证据表里的帧号，模型自己连续记录 |
+| panel-left / right / fresh / continuity / pairing（正向 chain） | 有效 | 模型落盘的每一帧都由开发工具从像素独立解码，不靠采样 |
+| model-disconnected | 有效 | 不接取帧点是整次运行的状态，和 hook 时机无关 |
+| eyes-swapped | 这次检出了，但不可靠 | `eyes fault swap 3` 只换 3 帧，和 stale-replay、frame-dropped 一样按截屏时机发；这次 3 次都落进了段里，是碰巧（先前写成“整段持续”，不对） |
+| refdec（dpu） | 判据有效，这次没跑成 | 离线解码一帧留下的输入帧；chain 因 ap-frames 失败没有留帧 |
+| **ap-frames** | **无效** | 要求段内每帧都被 1.7 秒一张的截屏拍到，4.7 帧/秒下做不到 |
+| **model-frames** | **无效** | “是 AP 提交过的帧号”拿 AP 采样列表比，列表几乎是空的 |
+| **stale-replay、frame-dropped** | **无效** | 故障只打几帧，hook 按截屏时机发，落在段外（有时检出、有时没有） |
+
+
+### 8.5a 采集改造：按模型帧号定段，故障由模型在指定帧上施加（12-13）
+
+父会话定的改法，模型和 harness 两边都改，默认路径也跟着换（判据在默认路径上不放宽，见下）：
+
+**模型（stage B overlay，默认行为不变，两个都有 qtest）：**
+
+- `eyes fault <种类> [n] at=<帧号>`（`vivian-eyes.c`）：故障等输入帧的帧号到了 `at` 才开始，`at` 已过就从下一帧开始；`eyes status` 多一个 `fault_at=`，开始时 transcript 记 `fault-start kind=… at=… frame=…`。qtest `qtest-vivian-eyes.py` 6b 节（等到第 9 帧才丢、stale 在第 8 帧、晚到的 hook、参数错误）。
+- `frame dump on|off`（`vivian-frame.c`）：off 时证据表和 transcript 照样每帧一行，只是不写 PPM 和旁注。改造后第一次在 Venus 上跑时磁盘被写满：模型每帧都落盘（bypass 一帧连两只眼约 80 MB），以前只有段内的帧会被 harness 删掉，软件渲染下段外没几帧，GPU 下一秒约 5 帧，几分钟就是十几 GB。qtest `qtest-vivian-frame.py` 7b 节。
+- 两份 QEMU 都重编：stage B 的 macOS 版 `3d129904…`（原生 qtest 21 个全过，eyes 370 项、frame 111 项），Venus 版 `66a48f52…`（overlay 摘要 `155e9729…`，`--check` 最新）。
+
+**harness（`devtools/psl/displaylive.py`）：**
+
+- `segment_model`：先看模型证据表里帧号前进的速度，段首放在当前帧号之后约 5 秒（软件渲染下 2 帧，Venus/TCG 下约 15–30 帧）；故障 hook 带 `at=<段内第二帧>`（和原来“段首出现后才发”一样落在第二帧，重放旧帧时面板重复的仍是段内的帧号）；段至少 8 帧，延长到 AP 截屏在段内至少采到 3 个帧号（最长 64 帧）。故障实际从哪一帧开始，从 transcript 的 `fault-start` 读回来记进采集；不在段内就判采集失败。
+- 段外不落盘：段开始时 `frame dump off`，发完 hook 打开，到段尾再关；段首之前落盘的随即删掉。DPU 注入的那一帧前后开关一次。
+- 截屏偶尔不完整（负载高时 QEMU 写到一半停顿半秒）：重截一次，再不全这一次不算。
+- model-disconnected 那次启动模型不收帧，段仍按 AP 截屏定，同样要截到 3 个帧号。
+
+**判据（`devtools/psl/displaytest.py`，只对带 `source.segment` 的采集；MR、合成样例、旧采集照原来的判）：**
+
+| 检查点 | 判什么 | 观察是否独立 |
+|---|---|---|
+| ap-frames（改名“AP 侧采样到的帧”） | 截屏采到 ≥3 个帧号，像素可解、严格递增、在段内、尺寸对；模型也收到的帧，截屏的像素摘要和模型收到的相同。实际值写“截屏采到 N 帧 / 段内 M 帧” | 独立（宿主截屏 vs 模型落盘） |
+| model-frames | 模型收到 ≥8 个帧号、在前进；每个都是 AP 提交过的（截屏采到的或运行时日志里有的） | 运行时日志是 AP 自报 |
+| model-continuity（改名“段内完整”） | 截屏采到的帧（扫描输出上确实有）模型一个不缺，缺了判失败；模型帧号和运行时日志之间的差只列出 | 只有截屏那一半独立 |
+
+**和父会话原话的出入**：父会话说段内完整性取自“模型侧自己连续的帧号”。实际跑下来，Venus 下模型的帧号并不连续：运行时日志里有 77、85，模型的输入行从 76 直接到 78，中间也没有被拒的行。取帧点根本没收到这一帧的显示更新：合成器（sway）用后一帧盖掉了还没上屏的那一帧，这一帧画过，但从没到过扫描输出。所以“模型帧号连续”在 GPU 速度下判不了链路丢帧；运行时日志又是 AP 自报（同源）。现在只把截屏采到的帧当作完整性的独立证据，其余的差在实际值里列出来，写明“和链路上丢帧分不开”。记录里 `display.segments` 写了每段的来历、截到哪些帧、故障在哪一帧开始，`differences_from_vendor` 多一条说明。这套采样判据只用于 GPU 路线：harness 在段的来历里写 `ap_every_frame`（`--gpu none` 时为真），为真时 `judge` 用原来的判据，段内每一帧都要从截屏像素里解出来、AP 提交过的帧模型一个不能缺，运行时日志里有、截屏和模型都没有的帧照旧判失败（12-13 提交前审查时补上；在这之前默认路径也走了采样判据，规则上比原来松，见下表后的说明）。
+
+**结果：Venus 3 条、默认路径 6 条，全部 PASS**（12-13 08:14–09:58，代码是最终版本；Venus 的 window、lease 在最后又跑了一遍，下表是那一遍）：
+
+| 运行 | 证据记录 | 用例 | 段（帧数 / 截屏采到） |
+|---|---|---|---|
+| Venus window | `20261213-145009-display` | 5 / 5 | 23–76 帧 / 3–4 帧 |
+| Venus lease | `20261213-145431-display` | 5 / 5 | 21–141 帧 / 3–4 帧 |
+| Venus dpu（window） | `20261213-132959-display` | 9 / 9（含 5 个元数据注入、refdec：第 96 帧逐像素相同） | 17–24 帧 / 3–4 帧 |
+| 默认 bypass window | `20261213-133341-display` | 5 / 5 | 8 帧 / 8 帧 |
+| 默认 bypass lease | `20261213-134504-display` | 5 / 5 | 8 帧 / 8 帧 |
+| 默认 dpu window | `20261213-135607-display` | 9 / 9（refdec：第 20 帧） | 8 帧 / 8 帧 |
+| 默认 dpu lease | `20261213-140235-display` | 9 / 9 | 8 帧 / 8 帧 |
+| 默认 mr window | `20261213-140853-display` | 14 / 14（MR 走原来的采集，没改） | — |
+| 默认 mr lease | `20261213-142942-display` | 14 / 14 | — |
+
+- 反向用例在两条路径上都在该失败的检查点检出：model-disconnected → model-frames，stale-replay → panel-fresh，frame-dropped → panel-continuity，eyes-swapped → panel-left，DPU 的元数据注入 → dfs-meta / error-centre。每个故障都从 `at` 指定的那一帧开始（记录里 `display.segments.cases.*.fault_started_at`）。
+- 默认路径每段仍是 8 帧、每帧都截到；模型帧号和运行时日志之间没有差。上表默认路径的 6 条是在补上 `ap_every_frame` 之前跑的，当时用的是采样判据；按这些实际值，原来的判据也会通过，但要以 M5.9 最终回归里按严格判据重跑的结果为准。
+- Venus 下截屏只采到段内一小部分帧（3–4 帧 / 17–141 帧），**这部分是独立观察**；没截到的帧只靠模型自己的落盘图和运行时日志。chain 段里运行时日志有、模型没收到的帧：window 1 个、dpu 3 个、lease 0 个（合成器盖掉的帧，见上）。
+- 要恢复“每帧都有独立观察”，需要比 screendump 快得多的 AP 侧采集（例如在扫描输出上挂一个只记帧号和摘要的钩子），或者让被测链路慢下来；这次不做。
+
+### 8.6 性能：Venus 对 Lavapipe，完整链路（M5.11 的分段计时）
+
+**方法.** 用 M5.11 的 `launch.py profile`（完整模式、无窗口：Monado 自己的逐帧计数、模型的逐段计时、注入鼠标量输入到画面），由新写的 [`profile-gpu.py`](../../simulator/gpu/venus/profile-gpu.py) 包一层，`launch.py` 一行不改。两臂只差 GPU 路线：
+
+- 都用 `-venus` 后端描述，所以内核（`gpu/venus/kernel-emu`）和 QEMU（`build-vivian-qemu.py` 编的 `43c9d2a6…`，经包装脚本）是同一份；HVF，4 vCPU / 4 GB；
+- Venus：`virtio-gpu-gl-pci,venus=on,blob=on,hostmem=2G`，客体装 `psl-gpu-venus`；Lavapipe：日常的 `virtio-gpu-pci`，ICD 是 `lvp_icd.json`；
+- 客体先跑 [`guest/desktop.sh`](../../simulator/gpu/venus/guest/desktop.sh)（装包、设用户管理器和 Monado 的 `VK_DRIVER_FILES`、就绪后记 Monado 和 psl-spaced 的映射、跑 `psl-venus-device`），再原样跑 `launch.py` 的客体脚本；
+- 每次运行后按映射和设备名判回退（`gpu-check.json`）：Venus 臂要求 monado-service 和 psl-spaced 只映射 `/usr/lib/psl-venus/libvulkan_virtio.so`，设备 `Virtio-GPU Venus (Apple …`；Lavapipe 臂反过来。对不上退出码 3，不算数。12 次全部通过；
+- `gpu-sampler.py` 每秒采一次 QEMU 进程树（含 render server）的 GPU 时间、CPU、RSS，取 `launch.py` 的稳态窗口（≥60 秒、≥120 对眼帧）；
+- 3 轮交替（bypass Venus → bypass Lavapipe → dpu Venus → dpu Lavapipe），12-13 06:47–07:22。每次开始时记 `sysctl vm.loadavg` 和 CPU 前 8 的进程（`campaign.log`），窗口内 `launch.py` 每 10 秒再记一次（`report.json` 的 `host_load`）。QEMU 以外的背景负载 119–229%（主要是 node、Chrome、iCloud 的 Storage / ApplicationsStorageExtension），1 分钟负载 4.5–9.2。
+
+**结果**（每格是 3 轮的中位数，括号里是最小–最大；目录 `work/simulator/out/interactive/profile/20261213-0*-m510-r*`）：
+
+| 链路 | GPU | Monado 合成 帧/秒 | 左右眼 对/秒 | 输入到画面 P50 ms | Monado 每帧 GPU ms | QEMU 进程树 CPU | 宿主 GPU 时间 | RSS 峰值 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| bypass | **Venus** | 38.5（36.4–45.1） | **38.5（36.4–45.1）** | 56（56–58） | 2.0（只有 1 轮有样本） | 95%（90–105） | 141 ms/秒（133–169） | 2.31 GB |
+| bypass | Lavapipe | 8.31（8.28–8.35） | 8.31（8.28–8.35） | 208（154–230） | 103 | 359%（356–361） | 0 | 2.72 GB |
+| dpu | **Venus** | 33.6（31.9–34.1） | **33.6（31.9–34.1）** | 67（66–78） | 3.3–3.6（2 轮有样本） | 99%（96–104） | 145 ms/秒（143–151） | 2.09 GB |
+| dpu | Lavapipe | 7.07（6.89–7.12） | 7.07（6.90–7.12） | 201（189–221） | 116–121 | 349%（346–349） | 0 | 2.82 GB |
+
+- 眼对吞吐：bypass 是 Lavapipe 的 4.6 倍，dpu 是 4.8 倍。每个合成的帧模型都收下了，两只眼都有输出（合成了没收下 0、收下没两只眼 0）。Lavapipe 的数和 M5.11 的基线（[m511-results.md](m511-results.md) 表 1 的中位数：bypass 8.26、dpu 6.91）一致。
+- **Venus 下时间不花在 GPU 执行上。** 6 次 Venus 运行里，Monado 每帧 GPU 执行只有 2–3.6 ms，但 “Monado 合成”（取应用帧 → GPU 完成）中位数 6.7–25 ms，帧间隔中位数 20–33 ms；模型处理一帧 10.3 ms（bypass）/ 17 ms（dpu），不是瓶颈。合成里多出来的时间是 Venus 的往返和同步（客体提交 → virtio-gpu → render server → Metal → 栅栏回来）。另一大段是 AP 输出（Monado 的 GPU 结束 → 模型收到这一帧，中位数 23–37 ms；跨时钟，M5.11 说明过不完全可靠）：sway 合成，再经 virtio-gpu 的 2D 路径整帧 CPU 拷贝（3552×3840×4 ≈ 55 MB 一帧）。要再快，得让扫描输出不走 CPU 拷贝（blob 扫描输出或 dma-buf，macOS 宿主上现在都没有），并减少每帧的同步往返。
+- Venus 臂第 1 轮 bypass 偏高（45.1），那次背景负载并不低（195%），第 2、3 轮 36.4、38.5；3 轮的离散比 Lavapipe 大，是 GPU 路线对宿主上别的进程（WindowServer、Chrome 也用 GPU）更敏感，还是背景负载本身的波动，这组数分不开。
+- `segtiming.py` 报告里 “其中 GPU 执行（Lavapipe）” 这一行的标题是写死的，Venus 臂里那个数是 Venus 的；Venus 下 Monado 的 GPU 计时样本很少（每次 1 个左右），只作参考。报告里的 `qemu_sha256` 是包装脚本的（`45fa974c…`），真正的二进制见 `gpu-check.json` 的 `host_files`。
+
+**Metal 执行证据**（`--trace`，不算性能运行；`20261213-072236-bypass-m510-trace`）：注入的 `libpslmtltrace.dylib` 挂上了 `-[AGXG16GFamilyCommandBuffer commit] device=Apple M4`。稳态窗口 60.3 秒内，两个 render server 工作进程共完成 256 个 Metal 命令缓冲/秒，全部 status=completed：一个 189 个/秒，GPU 忙 121.5 ms/秒（Monado 合成那一路，每个合成帧约 5 个、3.2 ms）；一个 66.7 个/秒、GPU 时间约 0（和这次的应用提交率 66.7 帧/秒相同，是 psl-spaced 那一路）。按进程树计的 GPU 时间 138 ms/秒，和命令缓冲的累计同一量级；Lavapipe 臂的 GPU 时间是 0。这次运行合成 37.9 帧/秒，和不注入时一样，注入本身不拖慢。
+
+**DRM 租约（dumb 扫描输出）的读回代价没有单测**：`launch.py` 的完整模式只有窗口路径。租约下 Monado 每帧多一次 GPU → dumb buffer 的读回，`desktop-lease` 和 displaytest 的租约运行都只验证了画面，没有计时。
+
+### 8.7 复现（第二轮）
+
+```bash
+# 宿主：virglrenderer 打补丁重编（patches/virglrenderer-*.patch 的哈希变了才重编）
+simulator/gpu/venus/build-host.sh
+# 客体驱动和 psl-gpu-venus 包（Builder VM）
+tools/workspace.py psl builder job --start --cpus 4 --mem 4096 --collect gpu/venus/mesa simulator/gpu/venus/mesa-job.sh
+# 给 Vivian 取帧点用的两个内核变体（Builder VM），再在宿主上补齐与阶段 B 导出目录同义的 SHA256SUMS 等
+tools/workspace.py psl builder job --start --cpus 4 --mem 4096 --collect gpu/venus/kernel-emu simulator/gpu/venus/kernel-emu-job.sh
+tools/workspace.py psl builder job --start --cpus 4 --mem 4096 --name kernel-emu-hmd --collect gpu/venus/kernel-emu-hmd simulator/gpu/venus/kernel-emu-job.sh emu-hmd
+python3 simulator/gpu/venus/kernel-export.py emu
+python3 simulator/gpu/venus/kernel-export.py emu-hmd
+# 带 vivian-ep 的 Venus 版 QEMU；--check 只核对是否还和当前 overlay、补丁一致
+python3 simulator/gpu/venus/build-vivian-qemu.py --jobs 4
+python3 simulator/gpu/venus/build-vivian-qemu.py --check
+# 跨进程共享探针（补丁版驱动；--stock-mesa 换回原包驱动做反向对照）
+simulator/gpu/venus/run-guest.sh --share --kernel venus [--stock-mesa]
+# desktop/ 自带的场景和判定器，跑在 Venus 或 Lavapipe 上
+simulator/gpu/venus/desktop-check.sh desktop-window venus
+simulator/gpu/venus/desktop-check.sh desktop-lease venus
+simulator/gpu/venus/desktop-check.sh desktop-window lvp
+simulator/gpu/venus/desktop-check.sh desktop-lease lvp
+# Vivian 取帧点（结果见 8.5）
+tools/workspace.py psl displaytest --gpu venus
+tools/workspace.py psl displaytest --path lease --gpu venus
+tools/workspace.py psl displaytest --link dpu --gpu venus
+# 性能：M5.11 的分段计时（launch.py profile）换成 Venus / Lavapipe，同一 QEMU 和内核，交替跑（结果见 8.6）
+# 在构建副本里跑（tools/workspace.py prepare 之后，cd ../pico-space-linux-build.nosync/work）
+python3 simulator/gpu/venus/profile-gpu.py --gpu venus --link bypass --tag m510-r1-venus
+python3 simulator/gpu/venus/profile-gpu.py --gpu lvp --link bypass --tag m510-r1-lvp
+python3 simulator/interactive/segtiming.py compare simulator/out/interactive/profile/*-m510-r*
+# Metal 执行证据（注入 mtltrace，不算性能运行）
+python3 simulator/gpu/venus/profile-gpu.py --gpu venus --link bypass --trace --tag m510-trace
+# 用完清理 Builder VM 缓存盘上的构建树
+tools/workspace.py psl builder job --start simulator/gpu/venus/mesa-job.sh --clean
+tools/workspace.py psl builder job --start simulator/gpu/venus/kernel-emu-job.sh --clean
+```
+
+### 8.8 还没做的
+
+- **displaytest 在 GPU 速度下的现场采集**：已改（8.5a），Venus 3 条和默认路径 6 条都通过。剩下的限制：Venus 下截屏只采到段内几帧，其余帧没有独立观察；要恢复需要更快的 AP 侧采集（扫描输出钩子）或让链路慢下来。devtools/DESIGN.md §7.2 还没写这次的采集改法（那个文件有别的会话没提交的改动，没动）。
+- **租约（dumb 扫描输出）的每帧读回耗时**没有计时（8.6 末尾）。
+- **MR（Alpha 混合的多图层）**：displaytest 的 MR 用例还没有 `-venus` 后端描述；desktop-mr / desktop-replay 要 `desk-drag` 录制（desktop/ 的事）。多图层只在 desktop-window 的 3 个 quad 图层上验证过画面。
+- **宿主 QEMU（`build-host.sh`）**：加了 qemu-0006 以后于 12-13 07:26 重编（补丁哈希 `b0532c60…`，`qemu-system-aarch64` `cd68e8ce…`，virglrenderer 两个产物不变），供 `run-guest.sh` / `desktop-check.sh` 用；8.2、8.3 的复跑用的是重编前（5 个补丁）的二进制。qemu-0006 只影响有显示监听者的情形，这两个脚本都是 `-display none`，结果不受影响。
+- 日常运行和回归仍用 Lavapipe；Venus 只在显式选用（`--gpu venus`、`-venus` 后端描述、`profile-gpu.py`、`simulator/gpu/venus/` 下的脚本）时生效。

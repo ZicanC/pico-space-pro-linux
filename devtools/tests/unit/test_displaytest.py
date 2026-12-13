@@ -22,6 +22,114 @@ def status(stages):
     return {s["id"]: s["status"] for s in stages}
 
 
+def sampled(cap, keep=(1, 5, 9), by="model", logged=True):
+    """采样模式的采集（displaylive.segment_model）：AP 侧只截到 keep 那几帧（按段内序号），其余只在运行时日志里
+    （logged=False 时连日志也没有）；段 = 原来 AP 的全部帧号。"""
+    seqs = [f["seq"] for f in cap["ap"]]
+    ap = []
+    for i, f in enumerate(cap["ap"]):
+        if i in keep:
+            ap.append(dict(f))
+        elif logged:
+            ap.append({"seq": None, "aux_seq": f["aux_seq"], "eye": None, "size": None, "t_ns": None,
+                       "note": "截屏采样没有拍到这一帧（运行时日志里有）"})
+    cap = dict(cap, ap=ap)
+    cap["source"] = {"window": [seqs[0], seqs[-1]], "segment": {"by": by, "lo": seqs[0], "hi": seqs[-1]}}
+    return cap
+
+
+class SampledJudgeTest(unittest.TestCase):
+    """段按模型帧号定、AP 侧只截屏采样（GPU 速度）的判据；没有 source.segment 的采集照原来的判据。"""
+
+    def test_default_path_judgement_is_unchanged(self):
+        st = {s["id"]: s for s in D.judge(D.synthetic_capture())}
+        self.assertEqual((st["ap-frames"]["status"], st["ap-frames"]["actual"]), ("PASS", "12 帧，帧号 100–111"))
+        self.assertEqual(st["model-continuity"]["actual"], "帧号 100–111 之间一个不缺")
+        self.assertIn("至少 8 个不同的帧号", st["ap-frames"]["expected"])
+        # 没有段的来历时，AP 侧没截到的帧照旧判失败（截屏必须拍到每一帧），模型收到的帧也照旧只对截屏比
+        cap = sampled(D.synthetic_capture())
+        del cap["source"]["segment"]
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertEqual(st["ap-frames"]["status"], "FAIL")
+        self.assertIn("从像素里解不出帧号", st["ap-frames"]["actual"])
+        self.assertIn("模型收到了 AP 没有提交过的帧号", st["model-frames"]["actual"])
+
+    def test_every_frame_segment_keeps_the_old_strict_criteria(self):
+        # 默认路径（--gpu none）：段按模型帧号定，但来历写明每一帧都截得到，判据和原来一样严
+        cap = sampled(D.synthetic_capture())
+        cap["source"]["segment"]["ap_every_frame"] = True
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertEqual(st["ap-frames"]["status"], "FAIL")
+        self.assertIn("从像素里解不出帧号", st["ap-frames"]["actual"])
+        self.assertIn("至少 8 个不同的帧号", st["ap-frames"]["expected"])
+        # 运行时日志里有、模型没收到的帧：采样模式下只列出，这里照旧判失败
+        cap = D.synthetic_capture()
+        cap["source"] = {"window": [100, 111], "segment": {"by": "model", "lo": 100, "hi": 111, "ap_every_frame": True}}
+        cap["model"] = [f for f in cap["model"] if f["seq"] != 103]
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertEqual(st["model-continuity"]["status"], "FAIL")
+        self.assertIn("模型缺了 AP 提交过的帧号：103", st["model-continuity"]["actual"])
+        cap = D.synthetic_capture()
+        cap["source"] = {"window": [100, 111], "segment": {"by": "model", "lo": 100, "hi": 111, "ap_every_frame": True}}
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertIsNone(E.first_failure(list(st.values())))
+
+    def test_sampled_chain_passes_and_says_where_completeness_comes_from(self):
+        st = {s["id"]: s for s in D.judge(sampled(D.synthetic_capture()))}
+        self.assertIsNone(E.first_failure(list(st.values())))
+        self.assertIn("截屏采到 3 帧 / 段内 12 帧", st["ap-frames"]["actual"])
+        self.assertIn("段内完整性的独立证据只有截屏采到的帧", st["model-continuity"]["actual"])
+        self.assertIn("同源", st["model-continuity"]["actual"])
+        self.assertEqual(st["ap-frames"]["title"], "AP 侧采样到的帧（独立观察）")
+
+    def test_too_few_samples_fail(self):
+        st = {s["id"]: s for s in D.judge(sampled(D.synthetic_capture(), keep=(1, 5)))}
+        self.assertEqual(st["ap-frames"]["status"], "FAIL")
+        self.assertIn("截屏只采到 2 个不同的帧号", st["ap-frames"]["actual"])
+
+    def test_sampled_pixels_must_match_what_the_model_got(self):
+        cap = sampled(D.synthetic_capture())
+        cap["ap"][5]["digest"] = "ab" * 32                 # 段内第 6 帧（截到的那一帧）
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertEqual(st["ap-frames"]["status"], "FAIL")
+        self.assertIn("截屏的像素与模型收到的不同", st["ap-frames"]["actual"])
+
+    def test_model_frames_not_submitted_fail(self):
+        cap = sampled(D.synthetic_capture(), logged=False)  # 运行时日志也没有：截屏外的帧号都不算 AP 提交过
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertEqual(st["model-frames"]["status"], "FAIL")
+        self.assertIn("截屏没采到、运行时日志里也没有", st["model-frames"]["actual"])
+
+    def test_segment_gaps_are_listed_and_unreceived_samples_fail(self):
+        # 运行时日志里有、截屏没截到、模型也没收到：GPU 速度下合成器用后一帧盖掉的帧，和链路丢帧分不开，只列出
+        cap = sampled(D.synthetic_capture())
+        cap["model"] = [f for f in cap["model"] if f["seq"] != 103]
+        for side in ("left", "right"):
+            cap[side] = [f for f in cap[side] if f["seq"] != 103]
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertEqual(st["model-continuity"]["status"], "PASS")
+        self.assertIn("运行时日志里有、模型没收到 1 个（103，扫描输出上也没截到）", st["model-continuity"]["actual"])
+        self.assertIn("分不开", st["model-continuity"]["actual"])
+        # 截屏截到的那一帧（扫描输出上确实有）模型没收到：失败
+        cap = sampled(D.synthetic_capture())
+        cap["model"] = [f for f in cap["model"] if f["seq"] != 105]
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertEqual(st["model-continuity"]["status"], "FAIL")
+        self.assertIn("截屏采到的帧号模型没收到（扫描输出上确实有）：105", st["model-continuity"]["actual"])
+
+    def test_negative_cases_are_still_caught_with_three_samples(self):
+        for fault, want in (("replay", "panel-fresh"), ("drop", "panel-continuity"), ("swap", "panel-left")):
+            st = D.judge(sampled(D.synthetic_capture(fault)))
+            self.assertEqual((E.first_failure(st) or {}).get("id"), want, fault)
+        st = D.judge(sampled(D.synthetic_capture("disconnect"), by="ap"))   # 模型不收帧：段按截屏定
+        self.assertEqual((E.first_failure(st) or {}).get("id"), "model-frames")
+
+    def test_dpu_sampled_chain_passes(self):
+        cap = D.synthetic_dpu_capture()
+        st = D.judge(sampled(cap, keep=(1, 4, 7)))
+        self.assertIsNone(E.first_failure(st), [(s["id"], s["actual"]) for s in st if s["status"] != "PASS"])
+
+
 class JudgeTest(unittest.TestCase):
     def test_clean_chain_passes_every_stage(self):
         st = D.judge(D.synthetic_capture())
@@ -895,7 +1003,9 @@ class DpuCommandTest(CommandTest):
             disp = rec["display"]
             self.assertEqual(disp["link"], "dpu")
             self.assertEqual([c["first_failure"] for c in disp["cases"]],
-                             [None, "panel-fresh", "panel-left", "dfs-meta", "dfs-meta", "dfs-meta", "dfs-meta", "error-centre"])
+                             [None, "panel-fresh", "panel-left", "dfs-meta", "dfs-meta", "dfs-meta", "dfs-meta", "error-centre", None])
+            self.assertEqual(rec["steps"][-1]["name"], "refdec")              # 参考解码器对照单列一项（M5.9）
+            self.assertEqual(rec["steps"][-1]["status"], "PASS")
             self.assertEqual(disp["hypotheses"], [])                          # 两种分眼假设只在 bypass 下采
             self.assertEqual(disp["differences_from_vendor"], D.DIFFERENCES_DPU)
             dfs = disp["dfs"]
@@ -997,6 +1107,36 @@ class DpuCommandTest(CommandTest):
             rec = D.build_record([r], None, ["displaytest"], None, live, "20260101-000002-display")
             self.assertEqual(rec["versions"]["model"], versions["model"])
 
+    def test_reference_decoder_is_its_own_item(self):
+        # M5.9：参考解码器没跑以前只在报告里写一行；现在单列一项，没跑算跳过（退出码不是 0），对不上算失败
+        ok_eye = {"size": [3552, 3840], "equals_model_below_row_16": True}
+        cases = [(None, "SKIP"), ({"ran": False, "why": "没有参考解码器"}, "SKIP"),
+                 ({"ran": True, "exit": 1, "eyes": {"L": ok_eye, "R": ok_eye}}, "FAIL"),
+                 ({"ran": True, "exit": 0, "eyes": {"L": ok_eye}}, "FAIL"),
+                 ({"ran": True, "exit": 0, "eyes": {"L": ok_eye, "R": {"problem": "R.ppm：No such file or directory"}}}, "FAIL"),
+                 ({"ran": True, "exit": 0, "eyes": {"L": ok_eye, "R": dict(ok_eye, equals_model_below_row_16=False)}}, "FAIL"),
+                 ({"ran": True, "exit": 0, "eyes": {"L": ok_eye, "R": {"size": [1, 1], "model_problem": "读不了"}}}, "FAIL"),
+                 ({"ran": True, "exit": 0, "frame": 7, "eyes": {"L": ok_eye, "R": ok_eye}}, "PASS")]
+        for rd, want in cases:
+            r = D.refdec_result(rd)
+            self.assertEqual((r["name"], r["status"], r["stages"]), ("refdec", want, []), rd)
+
+        class NoDecoder(self.Fake):
+            def capture(self, case, fault):
+                cap = super().capture(case, fault)
+                self.extra["reference_decoder"] = {"ran": False, "why": "没有参考解码器或它的参数文件（a，b）"}
+                return cap
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(D, "LIVE", NoDecoder):
+            rc, out, rec = self.run_cmd(d, link="dpu", case=["chain"])
+            self.assertEqual(rc, D.EXIT_PENDING)
+            self.assertEqual(E.validate(rec), [])
+            self.assertEqual([(s["name"], s["status"]) for s in rec["steps"]], [("chain", "PASS"), ("refdec", "SKIP")])
+            self.assertTrue(any(x.startswith("refdec：参考解码器没有跑") for x in rec["skipped"]), rec["skipped"])
+            self.assertFalse(rec["complete"])
+            _, _, only = self.run_cmd(d, link="dpu", case=["stale-replay"])     # 没跑正向用例时不加这一项
+            self.assertNotIn("refdec", [s["name"] for s in only["steps"]])
+
     def test_gaze_variant(self):
         # 分区不居中的变体：只跑不改元数据的用例；记录里写明注视点，“检出错误元数据”不记通过
         class Gazed(self.Fake):
@@ -1015,7 +1155,7 @@ class DpuCommandTest(CommandTest):
             rc, out, rec = self.run_cmd(d, link="dpu", gaze="0.4,-0.25")
             self.assertEqual(self.Fake.made[-1], {"log": self.Fake.made[-1]["log"], "art": self.Fake.made[-1]["art"],
                                                   "keep": False, "hypotheses": True, "link": "dpu", "gaze": "0.4,-0.25"})
-            self.assertEqual([st["name"] for st in rec["steps"]], ["chain", "stale-replay", "eyes-swapped"])
+            self.assertEqual([st["name"] for st in rec["steps"]], ["chain", "stale-replay", "eyes-swapped", "refdec"])
             self.assertEqual(rec["repro"], ["tools/workspace.py psl displaytest --link dpu --gaze 0.4,-0.25"])
             self.assertEqual(rec["mode"]["dfs_gaze"], "0.4,-0.25")
             dfs = rec["display"]["dfs"]
@@ -1078,3 +1218,79 @@ class DpuCommandTest(CommandTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GpuCommandTest(CommandTest):
+    """--gpu（M5.10）：默认 none 时命令行、适配器参数和记录都和原来一样；venus 只用于现场运行。"""
+
+    def fake(self, gpu_check=None):
+        test = self
+
+        class Fake:
+            def __init__(self, path, **kw):
+                test.kw = kw
+                self.extra = {"path": path, "backend": "vivian-qemu-frames" + ("-venus" if kw.get("gpu") else ""),
+                              "gpu": kw.get("gpu", "none"), "timing": {}}
+                if gpu_check:
+                    self.extra["gpu_check"] = gpu_check
+
+            def prereqs(self):
+                return []
+
+            def prepare(self, cases):
+                pass
+
+            def capture(self, case, fault):
+                cap = D.synthetic_capture(fault)
+                cap["source"] = {"window": [100, 111], "kept_frame": None, "hook": fault, "rpc_all": cap["rpc"]}
+                return cap
+        return Fake
+
+    def test_default_is_unchanged(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(D, "LIVE", self.fake()):
+            rc, out, rec = self.run_cmd(d, case=["chain"], gpu="none")
+            self.assertEqual(rc, 0)
+            self.assertNotIn("gpu", self.kw)
+            self.assertEqual(rec["repro"], ["tools/workspace.py psl displaytest --case chain"])
+            self.assertEqual(rec["display"]["gpu"], "none")
+            self.assertNotIn("gpu_check", rec["display"])
+
+    def test_venus_is_passed_on_and_recorded(self):
+        chk = {"gpu": "venus", "ok": True, "devices": ['index=0 name="Virtio-GPU Venus (Apple M4)"'],
+               "host_files": {"gpu/venus/prefix/bin/qemu-system-aarch64-vivian": "aa" * 32}}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(D, "LIVE", self.fake(chk)):
+            rc, out, rec = self.run_cmd(d, case=["chain"], gpu="venus")
+            self.assertEqual(rc, 0)
+            self.assertEqual(self.kw["gpu"], "venus")
+            self.assertEqual(rec["repro"], ["tools/workspace.py psl displaytest --gpu venus --case chain"])
+            self.assertEqual((rec["display"]["gpu"], rec["display"]["backend"]), ("venus", "vivian-qemu-frames-venus"))
+            self.assertEqual(rec["display"]["gpu_check"], chk)
+            self.assertEqual(E.validate(rec), [])
+
+    def test_differences_follow_the_gpu_route(self):
+        own = ["客体 GPU 走 virtio-gpu Venus（测试用的一条）"]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(D, "LIVE", self.fake({"gpu": "venus", "ok": True})):
+            fake = D.LIVE
+            orig = fake.__init__
+
+            def init(self, path, **kw):
+                orig(self, path, **kw)
+                self.extra["gpu_differences"] = own
+            fake.__init__ = init
+            rc, out, rec = self.run_cmd(d, case=["chain"], gpu="venus")
+            diffs = rec["display"]["differences_from_vendor"]
+            self.assertFalse(any("软件渲染" in x or "virtio-gpu（2D）" in x for x in diffs), diffs)
+            self.assertEqual(diffs[-1:], own)
+            self.assertTrue(any("返回码" in x for x in diffs))           # 与 GPU 无关的差别保留
+        self.assertEqual(D.gpu_differences(list(D.DIFFERENCES), {"gpu": "none"}), D.DIFFERENCES)
+        fallback = D.gpu_differences(list(D.DIFFERENCES), {"gpu": "venus"})
+        self.assertIn("venus", fallback[-1])
+
+    def test_venus_needs_a_live_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "cap.json"
+            f.write_text(json.dumps(D.synthetic_capture()))
+            with self.assertRaises(C.PslError), redirect_stderr(io.StringIO()):
+                self.run_cmd(d, case=["chain"], replay=str(f), gpu="venus")
+            with mock.patch.object(D, "LIVE", None), self.assertRaises(C.PslError), redirect_stderr(io.StringIO()):
+                self.run_cmd(d, gpu="venus")

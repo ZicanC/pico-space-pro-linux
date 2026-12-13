@@ -368,6 +368,33 @@ with ql.VivianQTest(transcript=f"{OUT}/frame-notap.transcript",
           "X frame tap-failed why=no-console: %s" % bad)
 
 # ------------------------------------------------------- 8. determinism
+print("\n== 7b. frame dump off/on: rows without files")
+d = f"{WORK}/d-dump"
+subprocess.run(["rm", "-rf", d], check=False)
+with ql.VivianQTest(transcript=f"{OUT}/frame-dump.transcript",
+                    props={"frame-dir": d}) as q:
+    check(status(q)["dump"] == "on", "dumping is on by default")
+    check(q.hook("frame dump off") == "ok", "frame dump off")
+    check(status(q)["dump"] == "off", "status says dump=off")
+    check(q.hook(f"frame replay {img1}") == "ok seq=0 frame=1001", "replay f1001 with dumping off")
+    check(q.hook("frame dump on") == "ok", "frame dump on")
+    check(q.hook(f"frame replay {img2}") == "ok seq=1 frame=1002", "replay f1002 with dumping on")
+    check(q.hook("frame dump maybe") == "err arg", "bad dump argument -> err arg")
+    rows = csv_rows(d)
+    check([(r["frame_no"], r["file"]) for r in rows] ==
+          [("1001", "-"), ("1002", "in/000001-f001002.ppm")],
+          "both frames are in the table; only the second has a file: %s"
+          % [(r["frame_no"], r["file"]) for r in rows])
+    check(sorted(os.listdir(os.path.join(d, "in"))) ==
+          ["000001-f001002.json", "000001-f001002.ppm"],
+          "no PPM or sidecar was written while dumping was off: %s"
+          % sorted(os.listdir(os.path.join(d, "in"))))
+    check(rows[0]["sha"] == sha(rgb1), "the row still carries the frame's sha256")
+    q.flush()
+    ev = [ql.parse_line(x) for x in q.transcript_lines()]
+    check([x["kv"]["on"] for x in ev if x and x["event"] == "dump"] == ["0", "1"],
+          "each switch leaves an X line")
+
 print("\n== 8. two identical replay runs give identical transcripts")
 paths = []
 for i in (1, 2):
