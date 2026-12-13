@@ -619,6 +619,7 @@ def qmp_command(sock: Path, name: str, timeout: float = 10.0) -> Dict[str, objec
             rep = read()
         return rep
     finally:
+        f.close()     # the makefile() file keeps the connection open until it is closed as well
         s.close()
 
 

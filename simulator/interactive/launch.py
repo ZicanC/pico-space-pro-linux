@@ -191,10 +191,15 @@ class Qmp:
         return self.cmd("qom-get", path=path, property="hook")
 
     def close(self):
-        try:
-            self.s.close()
-        except OSError:
-            pass
+        # The file from makefile() holds its own reference to the socket: closing only the socket leaves
+        # the connection open, QEMU keeps serving this client, and the next one (stop()'s powerdown)
+        # never gets a greeting. Close the file too.
+        for o in (getattr(self, "f", None), self.s):
+            try:
+                if o is not None:
+                    o.close()
+            except OSError:
+                pass
 
 
 class Session:
