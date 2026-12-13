@@ -555,7 +555,9 @@ def qemu_argv(p: Paths, *, kernel: Path, append: str, cpus: int, mem: int, ssh_p
     if seed:
         disks.append(("seed", p.seed_img, "0x6", True))
     for name, img, addr, ro in disks:
-        argv += ["-drive", "file=%s,format=raw,if=none,id=%s,discard=unmap%s" % (img, name, ",readonly=on" if ro else ""),
+        # discard=unmap：客体的 TRIM 在镜像里打洞；detect-zeroes=unmap：整块写零也打洞（稀疏镜像不会被写满）
+        argv += ["-drive", "file=%s,format=raw,if=none,id=%s,discard=unmap%s" % (
+                     img, name, ",readonly=on" if ro else ",detect-zeroes=unmap"),
                  "-device", "virtio-blk-pci,drive=%s,addr=%s" % (name, addr)]
     argv += ["-netdev", "user,id=n0,hostfwd=tcp:127.0.0.1:%d-:22" % ssh_port,
              "-device", "virtio-net-pci,netdev=n0,romfile=,addr=0x7", "-device", "virtio-rng-pci"]
@@ -873,6 +875,27 @@ def wipe(p: Paths, refetch: bool = False) -> None:
 
 
 # ================================================================ start / stop
+MIN_FREE_GB = float(os.environ.get("PSL_BUILDER_MIN_FREE_GB", "8"))
+
+
+def check_host_space(p: Paths) -> None:
+    """宿主磁盘剩余太少时拒绝启动（M5.8：磁盘镜像是稀疏文件，构建会让它们长大；宿主被写满过）。"""
+    st = os.statvfs(str(p.base))
+    free_gb = st.f_bavail * st.f_frsize / 2 ** 30
+    if free_gb < MIN_FREE_GB:
+        C.die("宿主磁盘只剩 %.1f GiB（下限 %.0f GiB，PSL_BUILDER_MIN_FREE_GB 可改）：先腾出空间再启动 Builder VM" % (free_gb, MIN_FREE_GB))
+
+
+def trim(p: Paths) -> None:
+    """把客体里删掉的块还给宿主（fstrim → discard=unmap 在镜像里打洞）。关机前和作业后各做一次。"""
+    if running_pid(p) is None or not run_info(p).get("ssh_port"):
+        return
+    try:
+        ssh(p, "sudo fstrim -a >/dev/null 2>&1 || true", check=False, capture=True, timeout=120)
+    except (subprocess.SubprocessError, OSError, C.PslError):
+        pass
+
+
 def start(p: Paths, cpus: Optional[int] = None, mem: Optional[int] = None) -> Dict[str, object]:
     pid = running_pid(p)
     if pid:
@@ -880,6 +903,7 @@ def start(p: Paths, cpus: Optional[int] = None, mem: Optional[int] = None) -> Di
         return run_info(p)
     if not p.root_img.is_file() or not p.kernel.is_file():
         C.die("还没有初始化：psl builder init")
+    check_host_space(p)
     info = read_info(p)
     cpus = cpus or int(info.get("cpus") or DEFAULT_CPUS)
     mem = mem or int(info.get("mem") or DEFAULT_MEM)
@@ -908,6 +932,7 @@ def stop(p: Paths, timeout: float = 90.0) -> bool:
         C.info("Builder VM 没有运行")
         return False
     t0 = time.time()
+    trim(p)
     try:
         qmp_command(p.qmp(), "system_powerdown")
     except (OSError, EOFError, ValueError) as e:
@@ -1792,6 +1817,7 @@ def cmd_job(args) -> int:
         t0 = time.time()
         rc = ssh(p, cmd, check=False).returncode
         C.info("作业 %s：退出码 %d，%.1fs" % (name, rc, time.time() - t0))
+        trim(p)
         if rc == 0 and args.collect:
             dst = C.WORK / args.collect
             dst.mkdir(parents=True, exist_ok=True)
@@ -1801,10 +1827,12 @@ def cmd_job(args) -> int:
                     shutil.rmtree(target)
                 elif target.exists() or target.is_symlink():
                     target.unlink()
-                if item.is_dir() and not item.is_symlink():
-                    shutil.copytree(item, target, symlinks=True)
-                else:
-                    shutil.copy2(item, target, follow_symlinks=False)
+                # cp -c：APFS 克隆，不占新空间，稀疏文件保持稀疏（shutil.copy2 会把空洞写成零）；别处退回 cp -R
+                if subprocess.run(["cp", "-cRp", str(item), str(target)], capture_output=True).returncode:
+                    if item.is_dir() and not item.is_symlink():
+                        shutil.copytree(item, target, symlinks=True)
+                    else:
+                        shutil.copy2(item, target, follow_symlinks=False)
             C.info("结果取回到 %s" % C.rel(dst))
         return rc
     finally:
