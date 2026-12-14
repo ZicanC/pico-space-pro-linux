@@ -118,11 +118,11 @@ macOS 宿主机 · psl
 
 #### M5.8 · 迁移构建与测试脚本
 
-**状态（2026-12-13）：第 1、2 项完成，第 3 项部分完成。** 内核与 Vivian 驱动、阶段 A rootfs 和 initramfs、SDK 根、Monado、合成器和桌面的包与 rootfs、交互客体程序默认都在 Builder VM 里构建，设备测试在原生 QEMU 的设备虚拟机里跑，`psl doctor` 在原生后端下不要求 Docker（`48a8ccd`、`0d788ed`、`369da7e`、`354eca2`）；M5.9 从干净检出构建 16 步、回归 22 步通过，Docker 调用 0 次。仍只走 Docker 的是 `psl sdk build --relock` 和 monado/pico-swan 的独立驱动测试。第 3 项已对照的：内核、阶段 A 镜像、基础仓库、SDK、合成器和桌面的产物，simtest 回放和 displaytest Bypass 窗口路径的协议记录与图像，差异都写了原因和复现命令。还缺：交互客体程序、psl-vst-ap、DFS 参考解码器与 Docker 产物的对照，displaytest 的租约、DPU、MR 路径与迁移前结果的对照。
+**状态（2026-12-14）：三项都完成。** 内核与 Vivian 驱动、阶段 A rootfs 和 initramfs、SDK 根、Monado、合成器和桌面的包与 rootfs、交互客体程序默认都在 Builder VM 里构建，设备测试在原生 QEMU 的设备虚拟机里跑，`psl doctor` 在原生后端下不要求 Docker（`48a8ccd`、`0d788ed`、`369da7e`、`354eca2`）；M5.9 从干净检出构建 16 步、回归 22 步通过，Docker 调用 0 次。仍只走 Docker 的是 `psl sdk build --relock` 和 monado/pico-swan 的独立驱动测试。第 3 项已对照的：内核、阶段 A 镜像、基础仓库、SDK、合成器和桌面的产物，simtest 回放和 displaytest Bypass 窗口路径的协议记录与图像，差异都写了原因和复现命令。2026-12-14 补上剩下的：交互客体程序、psl-vst-ap、DFS 参考解码器在 Builder VM 和 Docker 里各编一份，二进制因工具链不同而不同，功能对照一致；displaytest 的租约、DPU 窗口、DPU 租约、MR 窗口、MR 租约五条路径，原生和 Docker 运行器都全部通过，检查点结论逐项相同，和迁移前的 Docker 记录相比结论也相同。对照中找到一处平台差异：gcc 默认把乘加融合成 FMA，macOS 的 clang 不跨语句融合，MR 相机重投影和 3D LUT 因此舍入不同，少数眼像素取到相邻的相机像素。这两段现在关掉融合，模型重建、MODEL_VERSION 重新生成后复跑，输入、相机帧和位姿都相同时两个运行器的眼输出逐字节相同（198/198、146/146，修之前各有 12、16 个不同）。详见 [M5.8 对照](docs/simulator/m58-comparison.md)。
 
 - [x] 逐项迁移内核与 Vivian 驱动、RootFS、initramfs、SDK、Monado、合成器、桌面及交互输入程序。优先移除快速模式缓存失效时对 `monado-pico-build` 容器的依赖。
 - [x] 由宿主机调度两台虚拟机。Linux 编译与单元测试在 Builder VM 运行，设备测试在 Device VM 运行。迁移 `psl doctor` 的依赖检查，原生后端不要求 Docker。
-- [ ] 保留原有测试判据，逐项比较产物清单、校验值、协议记录和图像结果。无法逐字节复现的差异要有解释和复现步骤。
+- [x] 保留原有测试判据，逐项比较产物清单、校验值、协议记录和图像结果。无法逐字节复现的差异要有解释和复现步骤。
 
 #### M5.9 · 无 Docker 全量回归
 

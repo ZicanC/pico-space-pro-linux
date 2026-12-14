@@ -8,7 +8,7 @@ HVF。两种方式拼的是同一套 QEMU 参数、同一个实例目录、同�
 
 实现在 [`psl/emu.py`](../psl/emu.py)（“运行方式”一节），包装脚本在 [`emu/native/run-qemu.sh`](../emu/native/run-qemu.sh)。
 
-（实测数字和对照结果见文末，写于 2026-12-12。）
+（实测数字和对照结果见文末，写于 2026-12-12。displaytest 其余五条路径和迁移前结果的对照见 [M5.8 对照](../../docs/simulator/m58-comparison.md)，写于 2026-12-14。）
 
 ## 用法
 
@@ -67,6 +67,10 @@ tools/workspace.py psl emu list                          # 每个实例的运行
 4. **错误码数值**：模型的 hook 回复和协议记录里的错误码在阶段 B 的 macOS 构建里已经统一成 Linux 的数值，判据不受影响。
 5. **协议记录里的宿主路径**：模型把收到的文件路径写进记录（例如 displaytest 的 `replay_frame path=…`）。原生运行方式下
    是宿主路径（`/Users/…/out/emu/displaytest/…`），docker 下是 `/emu/…`，所以这些行逐字节不同；判据只看事件和数值。
+6. **浮点乘加融合**（2026-12-14 修）：Linux 版模型是 gcc 编的，默认把 `a*b+c` 跨语句融合成 FMA；macOS 的 clang
+   只在一条表达式之内融合。MR 相机重投影和 3D LUT 因此舍入不同，少数眼像素取到相邻的相机像素。这两段现在用
+   pragma 关掉融合，两个运行器在输入、相机帧和位姿都相同时眼输出逐字节相同。见
+   [M5.8 对照](../../docs/simulator/m58-comparison.md)第 4 节。
 
 ## 依赖检查（`psl doctor`）
 
@@ -177,7 +181,8 @@ displaytest.py 会查 Docker 镜像号，守护进程卡住时会一起挂住，
   这两处属于构建迁移那一块（另一个会话），这里没有改。所以“完全没有 Docker 的 selftest”还要等它们迁完。
 - `displaytest.py` 写记录时查 Docker 镜像号，没装 Docker 时会失败、守护进程卡住时会挂住（上面用替身绕过）；这个文件不归这里改，
   已经告诉它的主人。原生运行方式下记录里 `qemu_image_id_source` 那句说明仍写“docker container inspect”，真正的模型身份见
-  `display.notes`。
+  `display.notes`。（2026-12-14 已修：原生时 `versions.model` 写运行方式、二进制路径、sha256、QEMU 版本、加速方式和 `-M`，
+  不写镜像标签；之前的记录没有重写。）
 - `simulator/tests/qemu/`（simulator 自己的容器测试脚手架）没有迁。
 - Linux 宿主上的原生运行方式（KVM）没有做：非 macOS 默认仍是 docker。
 
