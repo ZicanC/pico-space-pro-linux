@@ -829,7 +829,13 @@ def cmd_smoke_full(args):
         report["input_to_panel_host_s"] = changed_t and round(changed_t, 3)
         lat = None
         if changed_no is not None and st.get("last_input_ns", "0").isdigit():
+            # The preview sees a frame through the Vivian device, but its mark reaches marks.txt through
+            # journald, journalctl -f, grep and 9p, which can lag: wait for the mark instead of reporting None.
             mt = marks_times(s.share / "results" / "marks.txt")
+            mark_end = time.time() + 5
+            while changed_no not in mt and time.time() < mark_end:
+                time.sleep(0.2)
+                mt = marks_times(s.share / "results" / "marks.txt")
             # the first composed frame at or after the input: frame numbers are Monado's, so look up the time
             t_ev = int(st["last_input_ns"]) / 1e9
             after = sorted(n for n, t in mt.items() if t >= t_ev)
