@@ -644,6 +644,124 @@ class DpuJudgeTest(unittest.TestCase):
         self.assertEqual([D.run_case(n, live, link="dpu")["status"] for n in names], ["PASS"] + ["FAIL"] * 7)
 
 
+def mr_sampled(cap, keep=(0, 3, 6)):
+    """MR 的采集换成 GPU 路线的样子（displaylive.mr_segment）：AP 侧只截到 keep 那几帧，其余在运行时日志里。"""
+    out = sampled(cap, keep=keep)
+    out["source"]["segment"]["ap_every_frame"] = False
+    return out
+
+
+def borrowed(cap, chain_lo=40, chain_hi=55, samples=(41, 47, 53), ap_window=True):
+    """重放用例（GPU 路线）：AP 侧和 RPC 借自正向运行的 chain 段（帧号和重放的不同），带上 chain 段的来历。"""
+    out = dict(cap)
+    out["model"] = [dict(f, replay=True) for f in cap["model"]]      # 重放的帧都经 hook frame replay 进模型
+    out["ap"] = [{"seq": n, "aux_seq": n, "eye": None, "size": [7104, 3840], "t_ns": 10 ** 9 + n, "digest": "%064x" % (n + 7)}
+                 for n in samples]
+    seqs = [f["seq"] for f in cap["model"]]
+    seg = {"by": "model", "lo": chain_lo, "hi": chain_hi, "ap_sampled": list(samples), "ap_every_frame": False,
+           "replay_of": "chain"}
+    if ap_window:
+        seg["ap_window"] = [chain_lo, chain_hi]
+    out["source"] = {"window": [seqs[0], seqs[-1]], "segment": seg}
+    return out
+
+
+class MrSampledJudgeTest(unittest.TestCase):
+    """MR 的 GPU 路线：段带着来历（AP 侧只是采样），重放用例借 chain 段的 AP 侧并按它的段界判，相机断流另对排定的
+    时间线。没有这些键的采集判法不变。"""
+
+    def test_sampled_mr_capture(self):
+        cap = D.synthetic_mr_capture(frames=8)
+        st = {s["id"]: s for s in D.judge(mr_sampled(cap))}
+        self.assertIsNone(E.first_failure(list(st.values())), [(k, v["actual"]) for k, v in st.items() if v["status"] != "PASS"])
+        self.assertIn("截屏采到 3 帧 / 段内 8 帧", st["ap-frames"]["actual"])
+        st = {s["id"]: s for s in D.judge(mr_sampled(cap, keep=(0, 5)))}
+        self.assertEqual(E.first_failure(list(st.values()))["id"], "ap-frames")
+        self.assertIn("截屏只采到 2 个不同的帧号", st["ap-frames"]["actual"])
+
+    def test_replay_judges_the_borrowed_ap_side_by_the_chain_window(self):
+        cap = borrowed(D.synthetic_mr_capture("gamma"))
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertIsNone(E.first_failure(list(st.values())), [(k, v["actual"]) for k, v in st.items() if v["status"] != "PASS"])
+        self.assertIn("帧号 40–55", st["ap-frames"]["actual"])
+        self.assertEqual(st["model-continuity"]["status"], "PASS")
+        # 不写 ap_window：借来的截屏不在重放的帧号里，ap-frames 失败（按帧号重排时钟的方案就会这样）
+        st = {s["id"]: s for s in D.judge(borrowed(D.synthetic_mr_capture("gamma"), ap_window=False))}
+        self.assertEqual(E.first_failure(list(st.values()))["id"], "ap-frames")
+        self.assertIn("截屏的帧号不在段 18–21 里", st["ap-frames"]["actual"])
+
+    def test_reverse_cases_still_fail_where_expected(self):
+        for name, _, fault, expect in D.MR_CASES:
+            if not expect:
+                continue
+            cap = D.synthetic_mr_capture(fault)
+            cap = borrowed(cap)
+            if cap["mr"].get("post"):
+                cap["mr"]["post"] = borrowed(cap["mr"]["post"])
+            st = D.judge(cap)
+            self.assertEqual(E.first_failure(st)["id"], expect, name)
+            self.assertEqual(D.verdict(st, expect)[0], "PASS", name)
+        # 反过来：故障没有发生的重放用例在借来的段下照样全部通过（不会因为采样的放宽把故障“判出来”）
+        st = D.judge(borrowed(D.synthetic_mr_capture("gamma")))
+        self.assertEqual(D.verdict(st, "mr-transparent")[0], "FAIL")
+
+    def test_stall_schedule_cross_check(self):
+        base = D.judge(D.synthetic_mr_capture("stall"))
+        cap = D.synthetic_mr_capture("stall")
+        cap["mr"]["disturbance"]["schedule"] = {"stall_frame": 22, "recover_frame": 26, "expected_stall_frame_no": 22,
+                                                "expected_recover_frame_no": 26, "interval_ns": 13888889}
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertIsNone(E.first_failure(list(st.values())))
+        self.assertIn("断流落在排定的帧号 22", st["mr-disturbance"]["actual"])
+        self.assertEqual([s["status"] for s in base], [st[s["id"]]["status"] for s in base])
+        cap["mr"]["disturbance"]["schedule"]["expected_stall_frame_no"] = 23
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertEqual(E.first_failure(list(st.values()))["id"], "mr-disturbance")
+        self.assertIn("排定的时间线", st["mr-disturbance"]["actual"])
+        cap["mr"]["disturbance"]["schedule"].update(expected_stall_frame_no=22, expected_recover_frame_no=27)
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertEqual(E.first_failure(list(st.values()))["id"], "mr-recovery")
+        self.assertIn("排定的时间线", st["mr-recovery"]["actual"])
+
+    def test_live_sampled_capture_without_ap_window_uses_its_own_window(self):
+        # 正向运行的段（mr_segment）不写 ap_window：截屏的帧号照旧按自己的段界判，和写上 ap_window = 段界完全一样
+        for name, _, fault, expect in D.MR_CASES:
+            cap = mr_sampled(D.synthetic_mr_capture(fault))
+            a = D.judge(cap)
+            cap2 = json.loads(json.dumps(cap))
+            cap2["source"]["segment"]["ap_window"] = list(cap["source"]["window"])
+            b = D.judge(cap2)
+            self.assertEqual([(s["id"], s["status"], s["actual"]) for s in a], [(s["id"], s["status"], s["actual"]) for s in b], name)
+        cap = mr_sampled(D.synthetic_mr_capture(frames=8))
+        lo, hi = cap["source"]["window"]
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertEqual(st["ap-frames"]["status"], "PASS")
+        self.assertIn("帧号 %d–%d" % (lo, hi), st["ap-frames"]["actual"])
+        cap["source"]["window"] = [lo + 1, hi]                           # 第一张截屏落在段外
+        st = {s["id"]: s for s in D.judge(cap)}
+        self.assertEqual(E.first_failure(list(st.values()))["id"], "ap-frames")
+        self.assertIn("截屏的帧号不在段 %d–%d 里：%d" % (lo + 1, hi, lo), st["ap-frames"]["actual"])
+
+    def test_record_notes_the_gpu_timeline(self):
+        res = [{"name": "chain", "title": "t", "status": "PASS", "seconds": 1.0, "detail": "", "expect_fail_at": None,
+                "stages": D.judge(D.synthetic_mr_capture()), "capture": D.synthetic_mr_capture()}]
+        gt = {"stall_frame": 490, "recover_frame": 850, "camera_span_ns": 900 * 10 ** 9, "camera_drop_range": [120, 211],
+              "svc_reset_from": 1068, "chain_from": "chain"}
+        live = SimpleNamespace(extra={"link": "mr", "gpu": "venus", "mr_gpu_timeline": gt, "kept": []})
+        with mock.patch("psl.emu.list_backends", lambda: []):
+            rec = D.build_record(res, None, ["displaytest"], live=live)
+            plain = D.build_record(res, None, ["displaytest"], live=SimpleNamespace(extra={"link": "mr", "kept": []}))
+        notes = [d for d in rec["display"]["differences_from_vendor"] if d.startswith("GPU 路线的 MR")]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("帧号 490–850", notes[0])
+        self.assertIn("900 秒", notes[0])
+        self.assertIn("j=120..211", notes[0])
+        self.assertIn("1068", notes[0])
+        self.assertEqual(rec["display"]["mr_gpu_timeline"], gt)
+        self.assertNotIn("mr_gpu_timeline", plain["display"])
+        self.assertFalse([d for d in plain["display"]["differences_from_vendor"] if d.startswith("GPU 路线的 MR")])
+
+
 class MrJudgeTest(unittest.TestCase):
     """MR 透视（--link mr，实验格式）：多出来的检查点、十四个用例、扰动用例的“扰动前 / 扰动 / 恢复后”。"""
 

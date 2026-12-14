@@ -294,6 +294,8 @@ def judge(cap: Dict, min_frames: int = MIN_FRAMES) -> List[Dict]:
     seg_info = (cap.get("source") or {}).get("segment") or None
     seg = seg_info if seg_info and not seg_info.get("ap_every_frame") else None
     win = (cap.get("source") or {}).get("window") or [None, None]
+    # MR 的重放用例（GPU 路线）：AP 侧借自正向运行的 chain 段，截屏的帧号按那一段的段界（ap_window）判
+    aw = (seg or {}).get("ap_window") or win
     real_model = [f for f in model if not ((dpu or mr) and f.get("replay"))]
     model_dig = {f["seq"]: f["digest"] for f in real_model if isinstance(f.get("seq"), int) and f.get("digest")}
     sampled = [f for f in ap if isinstance(f.get("seq"), int)]
@@ -319,17 +321,17 @@ def judge(cap: Dict, min_frames: int = MIN_FRAMES) -> List[Dict]:
             p.append("截屏只采到 %d 个不同的帧号（至少要 %d 个）" % (len(set(sps)), AP_MIN_SAMPLES))
         if any(b <= a for a, b in zip(sps, sps[1:])):
             p.append("帧号没有严格递增：%s" % _fmt(sps))
-        if isinstance(win[0], int):
-            out = [n for n in sps if not win[0] <= n <= win[1]]
+        if isinstance(aw[0], int):
+            out = [n for n in sps if not aw[0] <= n <= aw[1]]
             if out:
-                p.append("截屏的帧号不在段 %d–%d 里：%s" % (win[0], win[1], _fmt(out)))
+                p.append("截屏的帧号不在段 %d–%d 里：%s" % (aw[0], aw[1], _fmt(out)))
         comp = [f for f in sampled if f["seq"] in model_dig and f.get("digest")]
         diff = [f["seq"] for f in comp if f["digest"] != model_dig[f["seq"]]]
         if diff:
             p.append("截屏的像素与模型收到的不同（摘要不等）：帧号 %s" % _fmt(diff))
-        n_seg = (win[1] - win[0] + 1) if isinstance(win[0], int) else len(ap)
+        n_seg = (aw[1] - aw[0] + 1) if isinstance(aw[0], int) else len(ap)
         put("ap-frames", p, "截屏采到 %d 帧 / 段内 %d 帧（帧号 %s–%s），像素里的帧号严格递增；%d 帧模型也收到了，像素摘要都相同"
-            % (len(set(sps)), n_seg, win[0], win[1], len(comp)))
+            % (len(set(sps)), n_seg, aw[0], aw[1], len(comp)))
     else:
         p = _frame_problems(ap, link)
         if len(set(aps)) < min_frames:
@@ -635,6 +637,14 @@ def _judge_mr_disturbance(cap: Dict, dist: Dict, put) -> None:
             at = sorted({int(e["display"]) for e in dist.get("stalled") or [] if str(e.get("display", "")).lstrip("-").isdigit()})
             if at != [int(dist["predicted_display_ns"])]:
                 p.append("模型判断流的显示时刻是 %s ns，按相机目录和门限推出来的是 %s ns" % (at, dist["predicted_display_ns"]))
+        sch = dist.get("schedule")
+        if sch:                                       # GPU 路线：另对排定的时间线（时钟 = (帧号 − 1) × 间隔），不经相机目录
+            want = (int(sch["expected_stall_frame_no"]) - 1) * int(sch.get("interval_ns") or M.INTERVAL_NS[72])
+            at = sorted({int(e["display"]) for e in dist.get("stalled") or [] if str(e.get("display", "")).lstrip("-").isdigit()})
+            if at != [want]:
+                p.append("模型判断流的显示时刻是 %s ns，按排定的时间线（gpu_timeline 帧号 %s 起断流，模型收到的第一个这样的帧是 %s）"
+                         "应当是 %d ns" % (at, sch.get("stall_frame"), sch["expected_stall_frame_no"], want))
+            note += "；断流落在排定的帧号 %s（gpu_timeline 写的是 %s）" % (sch["expected_stall_frame_no"], sch.get("stall_frame"))
         ok = ("两只眼都判了断流（保持相机帧 %s），上报了相机异常 %d 次，断流期间 %d 帧次的面板都是最后那个相机帧按当前位姿重投影的结果%s" % (
             _fmt(sorted({int(e["held"]) for e in dist.get("stalled") or []})), len(dist.get("abnormal") or []), len(held),
             "；显示服务进了 abnormal（整次运行里屏不亮时一共拦下 %d 帧，含开屏之前的）" % dist.get("gated", 0)
@@ -689,6 +699,14 @@ def _judge_mr_disturbance(cap: Dict, dist: Dict, put) -> None:
             actual = sorted((e["eye"], str(e["camframe"]), str(e.get("display"))) for e in dist.get("recovered") or [])
             if not expected or expected != actual:
                 p.append("恢复事件与新相机帧不符：%s，应为 %s" % (actual, expected))
+            sch = dist.get("schedule")
+            if sch:                                   # GPU 路线：恢复的显示时刻另对排定的时间线
+                want = (int(sch["expected_recover_frame_no"]) - 1) * int(sch.get("interval_ns") or M.INTERVAL_NS[72])
+                at = sorted({int(e["display"]) for e in dist.get("recovered") or []
+                             if str(e.get("display", "")).lstrip("-").isdigit()})
+                if at != [want]:
+                    p.append("模型记恢复的显示时刻是 %s ns，按排定的时间线（gpu_timeline 帧号 %s 恢复，模型收到的第一个这样的帧是 %s）"
+                             "应当是 %d ns" % (at, sch.get("recover_frame"), sch["expected_recover_frame_no"], want))
         if kind == "hz-switch":
             fr = [f for f in post.get("model") or [] if f.get("mr") and isinstance(f.get("seq"), int)]
             wrong = [(a["seq"], b["seq"]) for a, b in zip(fr, fr[1:])
@@ -1539,6 +1557,18 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
     if dpu:
         disp["link"] = "dpu"
         disp["dfs"] = _dfs_section(results, extra)
+    gt = extra.get("mr_gpu_timeline")
+    if mrl and gt:                                    # GPU 路线的 MR（displaylive._run_mr_main_gpu）：时间线和默认路径不同
+        rng = gt.get("camera_drop_range") or []
+        note = ("GPU 路线的 MR：模型的虚拟时钟跟着帧号走，GPU 下客户端就绪时帧号已经过了默认的断流（第 22–26 帧），所以相机目录由"
+                "模拟器渲染的十几秒来回折返延长到 %s 秒（折返处头部的运动反向），断流排在帧号 %s–%s（去掉曝光 j=%s）；各段按模型"
+                "帧号定，AP 侧只截屏采样；模型显示服务复位等到帧号 %s 才发（复位把时钟锚到 (帧号 − 1) × 间隔，早了会锚回断流段）；"
+                "正向用例 chain 取自 %s 段" % (
+                    (gt.get("camera_span_ns") or 0) // 10 ** 9 or "?", gt.get("stall_frame"), gt.get("recover_frame"),
+                    "..".join(str(x) for x in rng) or "?", gt.get("svc_reset_from") or "（没有复位）", gt.get("chain_from")))
+        if note not in disp["differences_from_vendor"]:
+            disp["differences_from_vendor"].append(note)
+        disp["mr_gpu_timeline"] = gt
     if mrl:
         disp["link"] = "mr"
         disp["mr"] = _mr_section(results, extra)

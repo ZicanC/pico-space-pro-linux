@@ -29,6 +29,7 @@
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import math
@@ -377,9 +378,155 @@ class Camera:
         return _inv(m), e, c
 
 
-def derive_camera_dir(src: Path, dst: Path, t0_ns: int, drop_ns: Sequence[int], span_ns: int) -> Dict:
+class IndexedCamera(Camera):
+    """同一个相机目录，选帧和查头部样本用二分查找（语义和 Camera 相同：曝光时刻 ≤ t 的最新一条；之前没有 → None /
+    原点）。只给折返延长过的长目录用（GPU 路线，几万条记录）；默认路径仍用 Camera。"""
+
+    def __init__(self, path: Path):
+        super().__init__(path)
+        self._times = {cid: [r["sim_time_ns"] for r in lst] for cid, lst in self.records.items()}
+        self._head_times = [s["sim_time_ns"] for s in self.head]
+        self._periods: Dict[int, int] = {}
+
+    def pick(self, cid: int, t: int) -> Optional[Dict]:
+        ts = self._times.get(cid) or []
+        i = bisect.bisect_right(ts, t)
+        return self.records[cid][i - 1] if i else None
+
+    def period(self, cid: int) -> int:
+        if cid not in self._periods:
+            self._periods[cid] = Camera.period(self, cid)
+        return self._periods[cid]
+
+    def head_at(self, t: int) -> Dict:
+        i = bisect.bisect_right(self._head_times, t)
+        return self.head[i - 1] if i else {"sim_time_ns": None, "p": [0.0, 0.0, 0.0], "q": [0.0, 0.0, 0.0, 1.0]}
+
+
+def _fold(s: int, lo: int, hi: int) -> int:
+    """三角折返：s ≤ hi 原样（第一遍）；之后在 [lo, hi] 之间来回。"""
+    if s <= hi:
+        return s
+    span = hi - lo
+    u = (s - lo) % (2 * span)
+    return lo + u if u <= span else lo + 2 * span - u
+
+
+def _read_jsonl(path: Path) -> List[Dict]:
+    return [json.loads(ln) for ln in path.read_text().splitlines() if ln.strip()]
+
+
+def exposure_slots(src: Path, t0_ns: int, first: int, last: int) -> List[int]:
+    """派生之后第 first..last 次曝光（从 0 数）的时刻：减去 t0 之后第一次曝光的时刻 + j × 曝光周期。后端描述用
+    camera_drop_range 写要去掉的曝光时，按这个展开成 camera_drop_ns。"""
+    recs = _read_jsonl(Path(src) / "camera.jsonl")
+    if not recs:
+        raise MrError("相机目录 %s 没有记录" % src)
+    cid = min(int(r["camera_id"]) for r in recs)
+    ts = sorted({_time_of(r) for r in recs if int(r["camera_id"]) == cid})
+    gaps = [b - a for a, b in zip(ts, ts[1:]) if b > a]
+    after = [t - t0_ns for t in ts if t >= t0_ns]
+    if not gaps or not after:
+        raise MrError("相机目录 %s 算不出曝光周期或 t0 之后没有曝光" % src)
+    return [after[0] + j * min(gaps) for j in range(first, last + 1)]
+
+
+def _derive_folded(src: Path, dst: Path, t0_ns: int, drop_ns: Sequence[int], span_ns: int) -> Dict:
+    """derive_camera_dir(fold=True)：模拟器渲染的一段只有十几秒，GPU 路线要几百秒的相机时间。派生目录的曝光时刻
+    排在 τ_j = τ_0 + j × P（P = 曝光周期，τ_0 = 减去 t0 之后的第一次曝光），第 j 条取来源里时刻 fold(t0 + τ_j) 的
+    那一条（图像和曝光位姿照抄，时刻写 τ_j）。fold 是三角折返，轴在第一次用到的曝光之后半个周期和最后一次曝光之后
+    半个周期：P 是显示帧间隔的整数倍，折返之后曝光和头部样本都还落在来源的网格上，每个时刻都有来源记录可取。
+    第一遍（折返之前）和不折返的派生完全相同；相机帧号从第一遍的最后一条往后按相机数递增（唯一、递增）。
+    头部样本同样按来源的间隔排、同样折返。去掉的曝光按派生之后的时刻算，同一张图像只拷一次。"""
+    if dst.exists():
+        shutil.rmtree(str(dst))
+    dst.mkdir(parents=True)
+    shutil.copy2(str(src / "calib.json"), str(dst / "calib.json"))
+    by_cam: Dict[int, Dict[int, Dict]] = {}
+    for r in _read_jsonl(src / "camera.jsonl"):
+        by_cam.setdefault(int(r["camera_id"]), {})[_time_of(r)] = r
+    heads = {_time_of(s): s for s in _read_jsonl(src / "head.jsonl")}
+    if not by_cam or not heads:
+        raise MrError("相机目录 %s 没有记录" % src)
+    cids = sorted(by_cam)
+    ts = sorted(by_cam[cids[0]])
+    gaps = [b - a for a, b in zip(ts, ts[1:]) if b > a]
+    hts = sorted(heads)
+    hgaps = [b - a for a, b in zip(hts, hts[1:]) if b > a]
+    after = [t for t in ts if t >= t0_ns]
+    hafter = [t for t in hts if t >= t0_ns]
+    if not gaps or not hgaps or not after or not hafter:
+        raise MrError("相机目录 %s 在 t0 之后没有可折返的记录" % src)
+    period, hstep = min(gaps), min(hgaps)
+    if period % 2 or (period // 2) % hstep:
+        raise MrError("曝光周期 %d ns 的一半不是头部样本间隔 %d ns 的整数倍：折返之后头部样本不在来源的网格上" % (period, hstep))
+    lo, hi = after[0] + period // 2, ts[-1] + period // 2
+    if hi <= lo:
+        raise MrError("相机目录 %s 太短，折返不了" % src)
+    drop = set(int(x) for x in drop_ns)
+    kept, dropped = [], []
+    last_cf: Dict[int, int] = {}
+    j_end = None
+    j = 0
+    while after[0] - t0_ns + j * period < span_ns:
+        tau = after[0] - t0_ns + j * period
+        s = _fold(after[0] + j * period, lo, hi)
+        if s != after[0] + j * period and j_end is None:
+            j_end = j - 1
+        for cid in cids:
+            r = by_cam[cid].get(s)
+            if r is None:
+                raise MrError("折返之后的时刻 %d ns 在相机 %d 的记录里没有" % (s, cid))
+            r = dict(r)
+            r.pop("t", None)
+            r["sim_time_ns"] = tau
+            if j_end is None:
+                last_cf[cid] = int(r["cam_frame"])
+            else:
+                r["cam_frame"] = last_cf[cid] + (j - j_end) * len(cids)
+            (dropped if tau in drop else kept).append(r)
+        j += 1
+    hs = []
+    n = 0
+    while hafter[0] - t0_ns + n * hstep < span_ns:
+        s = _fold(hafter[0] + n * hstep, lo, hi)
+        h = heads.get(s)
+        if h is None:
+            raise MrError("折返之后的时刻 %d ns 没有头部样本" % s)
+        hs.append({"sim_time_ns": hafter[0] - t0_ns + n * hstep, "p": h["p"], "q": h["q"]})
+        n += 1
+    if not kept or not hs:
+        raise MrError("相机目录 %s 在 [%d, %d) 这一段没有记录" % (src, t0_ns, t0_ns + span_ns))
+    digest = hashlib.sha256()
+    copied = set()
+    for r in kept:
+        if r["image"] in copied:
+            continue
+        copied.add(r["image"])
+        data = (src / r["image"]).read_bytes()
+        digest.update(r["image"].encode() + b"\0" + hashlib.sha256(data).digest())
+        (dst / r["image"]).write_bytes(data)
+    (dst / "camera.jsonl").write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in kept))
+    (dst / "head.jsonl").write_text("".join(json.dumps(s, separators=(",", ":")) + "\n" for s in hs))
+    info = {"source": str(src.name), "source_calib_sha256": hashlib.sha256((src / "calib.json").read_bytes()).hexdigest(),
+            "source_head_jsonl_sha256": hashlib.sha256((src / "head.jsonl").read_bytes()).hexdigest(),
+            "source_camera_jsonl_sha256": hashlib.sha256((src / "camera.jsonl").read_bytes()).hexdigest(),
+            "images_sha256": digest.hexdigest(), "t0_ns": t0_ns, "span_ns": span_ns, "dropped_exposures_ns": sorted(drop),
+            "dropped_cam_frames": [r["cam_frame"] for r in dropped], "records": len(kept), "head": len(hs),
+            "images": len(copied), "fold": True, "fold_axes_ns": [lo, hi], "fold_period_ns": period,
+            "fold_first_turn_ns": hi - t0_ns,
+            "note": "从模拟器渲染的相机目录派生（psl displaytest 的 GPU 路线、交互模拟器）：时间整体减去 t0，来源的时间在"
+                    "两条轴之间来回折返，延长到 span_ns；去掉的曝光用来造相机断流。折返处头部的运动反向，是合成的测试数据"}
+    (dst / "derived.json").write_text(json.dumps(info, ensure_ascii=False, indent=1) + "\n")
+    return info
+
+
+def derive_camera_dir(src: Path, dst: Path, t0_ns: int, drop_ns: Sequence[int], span_ns: int, fold: bool = False) -> Dict:
     """从模拟器渲染的相机目录派生测试用的一份：只取 [t0, t0 + span) 这一段并把时间减去 t0（让头部从第一帧起就在动），
-    再去掉曝光时刻（减去 t0 之后）在 drop_ns 里的记录（造一段相机断流）。图像文件原样拷贝，相机帧号不改。"""
+    再去掉曝光时刻（减去 t0 之后）在 drop_ns 里的记录（造一段相机断流）。图像文件原样拷贝，相机帧号不改。
+    fold：来源不够长时折返延长（只有 GPU 路线用，见 _derive_folded）。"""
+    if fold:
+        return _derive_folded(Path(src), Path(dst), t0_ns, drop_ns, span_ns)
     src, dst = Path(src), Path(dst)
     if dst.exists():
         shutil.rmtree(str(dst))
@@ -475,6 +622,56 @@ def timeline(events: Sequence[Dict], cam: Camera, hz: int = 72, stall: int = 3) 
                                 "head_time": cam.head_at(t)["sim_time_ns"]}
         out.append(frame)
     return out
+
+
+def stall_schedule(cam: Camera, hz: int = 72, stall: int = 3, upto: int = 2000) -> Tuple[Optional[int], Optional[int],
+                                                                                        Optional[int], Optional[int]]:
+    """按相机目录，帧号 1..upto 连续到来时第一次断流和随后恢复的 (帧号, 显示时刻)：(断流帧号, 断流时刻, 恢复帧号,
+    恢复时刻)，推不到的是 None。时钟跟着帧号走，所以中间缺几个帧号也是这两个时刻：模型实际收到的第一个 ≥ 断流帧号
+    的帧判断流，第一个 ≥ 恢复帧号的帧恢复。"""
+    tl = timeline([{"kind": "frame", "seq": n, "frame_no": n} for n in range(1, upto + 1)], cam, hz, stall)
+    st = next((f for f in tl if any(e["stalled"] for e in f["eyes"].values())), None)
+    rc = next((f for f in tl if st and f["seq"] > st["seq"] and any(e["recovered"] for e in f["eyes"].values())), None)
+    return (st["frame_no"] if st else None, st["t"] if st else None, rc["frame_no"] if rc else None, rc["t"] if rc else None)
+
+
+def _gap_horizon(cam: Camera, stall: int) -> int:
+    """相机目录里最后一段断流（相邻两次曝光的间隔大于周期）结束之后再过 stall + 1 个周期的时刻；没有断流 → 0。"""
+    out = 0
+    for cid, lst in cam.records.items():
+        p = cam.period(cid)
+        ts = [r["sim_time_ns"] for r in lst]
+        for a, b in zip(ts, ts[1:]):
+            if p and b - a > p:
+                out = max(out, b + (stall + 1) * p)
+    return out
+
+
+def svc_reset_safe_from(cam: Camera, events: Sequence[Dict], hz: int, stall: int = 3, margin: int = 0) -> int:
+    """显示服务复位会把时钟重新锚到 (下一帧的帧号 − 1) × 当时的间隔：帧号小时会锚回相机目录的断流段里，模型再判一次
+    断流。返回最小的“当前帧号”C（不小于 events 里最新的帧号），使得 [复位, 帧 C+1, C+2, …] 一直推到相机目录最后一段
+    断流结束之后都不判断流；再加 margin。hz = 复位时的刷新率。"""
+    iv = INTERVAL_NS[hz]
+    horizon = _gap_horizon(cam, stall)
+    cur = max([int(e["frame_no"]) for e in events if e.get("kind") == "frame"] or [0])
+
+    def safe(c: int) -> bool:
+        n_end = max(c + stall + 2, horizon // iv + 2)
+        evs = [{"kind": "svc-reset"}] + [{"kind": "frame", "seq": n, "frame_no": n} for n in range(c + 1, n_end + 1)]
+        return not any(e["stalled"] for f in timeline(evs, cam, hz, stall) for e in f["eyes"].values())
+
+    lo, hi = cur, max(cur, horizon // iv + 1)
+    if safe(lo):
+        return lo + margin
+    if not safe(hi):
+        raise MrError("显示服务复位之后怎样都会再断流（相机目录到帧号 %d 还有断流）" % hi)
+    while hi - lo > 1:                            # safe(lo) 假、safe(hi) 真
+        mid = (lo + hi) // 2
+        if safe(mid):
+            hi = mid
+        else:
+            lo = mid
+    return hi + margin
 
 
 # ---------------------------------------------------------------- 屏端处理：Gamma

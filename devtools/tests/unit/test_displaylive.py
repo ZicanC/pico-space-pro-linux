@@ -1229,7 +1229,8 @@ class GpuTest(unittest.TestCase):
     def test_local_venus_descriptors_differ_only_in_the_gpu_path(self):
         from psl import emu
         names = [n + "-venus" for n in ("vivian-qemu-frames", "vivian-qemu-frames-lease",
-                                        "vivian-qemu-frames-dpu", "vivian-qemu-frames-dpu-lease")]
+                                        "vivian-qemu-frames-dpu", "vivian-qemu-frames-dpu-lease",
+                                        "vivian-qemu-frames-mr", "vivian-qemu-frames-mr-lease")]
         if not all(n in emu.list_backends() for n in names):
             self.skipTest("这份检出没有 local 的 Venus 后端描述")
         allowed = {"name", "description", "notes", "native_qemu_binary", "qemu_args", "kernel", "source"}
@@ -1244,11 +1245,17 @@ class GpuTest(unittest.TestCase):
             self.assertEqual({k for k in set(fv) | set(fb) if fv.get(k) != fb.get(k)},
                              {"gpu", "runtime_env", "client_env", "extra_packages"}
                              | ({"notap_backend"} if fb.get("notap_backend") else set())
-                             | ({"session_conf"} if "lease" in n else set()), n)
+                             | ({"session_conf"} if "lease" in n else set())
+                             | ({"mr"} if "-mr" in n else set()), n)
+            if "-mr" in n:                                 # MR：另外只差 GPU 路线的相机时间线（见 MrGpuDescriptorTest）
+                mv, mb = fv["mr"], fb["mr"]
+                self.assertEqual({k for k in set(mv) | set(mb) if mv.get(k) != mb.get(k)},
+                                 {"camera_drop_ns", "camera_drop_range", "camera_span_ns", "camera_fold", "gpu_timeline"}, n)
             if "lease" in n:                               # Venus 下租约的扫描输出固定 dumb（见描述文件的 notes）
                 self.assertEqual(fv["session_conf"]["set"],
                                  dict((fb.get("session_conf") or {}).get("set") or {}, LEASE_SCANOUT="dumb"))
-            variant = "emu-hmd" if "lease" in n else "emu"
+            variant = base["kernel"].split("/")[-2]         # the Venus kernel is the same variant as the base one
+            self.assertIn(variant, ("emu", "emu-hmd"), n)
             self.assertEqual(fv["gpu"]["host_checks"][-1], ["simulator/gpu/venus/kernel-export.py", variant, "--check"])
             self.assertEqual(v["kernel"], "gpu/venus/kernel-%s/Image" % variant)
             self.assertTrue(any(a.startswith("virtio-gpu-gl-pci,venus=on,") for a in v["qemu_args"]))
@@ -1471,13 +1478,14 @@ class GpuHostTest(unittest.TestCase):
     def test_local_venus_descriptors_check_the_host(self):
         from psl import emu
         names = [n for n in ("vivian-qemu-frames-venus", "vivian-qemu-frames-notap-venus",
-                             "vivian-qemu-frames-lease-venus", "vivian-qemu-frames-lease-notap-venus")]
+                             "vivian-qemu-frames-lease-venus", "vivian-qemu-frames-lease-notap-venus",
+                             "vivian-qemu-frames-mr-venus", "vivian-qemu-frames-mr-lease-venus")]
         if not all(n in emu.list_backends() for n in names):
             self.skipTest("这份检出没有 local 的 Venus 后端描述")
         for n in names:
             be = emu.load_backend(n)
             g = L.frames_config(be)["gpu"]
-            variant = "emu-hmd" if "lease" in n else "emu"
+            variant = "emu-hmd" if "lease" in n or "-mr" in n else "emu"     # both MR descriptors boot emu-hmd
             self.assertEqual(be["kernel"], "gpu/venus/kernel-%s/Image" % variant, n)
             self.assertIn(["simulator/gpu/venus/kernel-export.py", variant, "--check"], g["host_checks"], n)
             self.assertIn(["simulator/gpu/venus/build-vivian-qemu.py", "--check"], g["host_checks"], n)
@@ -1485,3 +1493,716 @@ class GpuHostTest(unittest.TestCase):
             self.assertIn(g["qemu_binary"], g["host_files"])
             self.assertTrue(any("MoltenVK" in f for f in g["host_files"]), n)
             self.assertTrue(g["differences_from_vendor"], n)
+
+
+# ---------------------------------------------------------------- MR 的 GPU 路线（_run_mr_main_gpu）
+IV72 = 13888889
+
+
+class MrGpuDescriptorTest(unittest.TestCase):
+    """两份 -venus 的 MR 描述：相机时间线按相机目录推出来要和 gpu_timeline 写的相同，留够余量；CPU 版不变。"""
+
+    def test_gpu_timeline_matches_the_camera_directory(self):
+        import test_mr
+        from psl import emu
+        names = ["vivian-qemu-frames-mr-venus", "vivian-qemu-frames-mr-lease-venus"]
+        if not all(n in emu.list_backends() for n in names):
+            self.skipTest("这份检出没有 local 的 Venus 后端描述")
+        with tempfile.TemporaryDirectory() as d:
+            src = test_mr.make_real_source(Path(d) / "src")       # 和 simulator/out/camera 同样的几何
+            for n in names:
+                mr = L.frames_config(emu.load_backend(n))["mr"]
+                g = mr["gpu_timeline"]
+                self.assertNotIn("camera_drop_ns", mr)              # 两种写法只能有一个
+                self.assertTrue(mr["camera_fold"])
+                drop = L.MR.exposure_slots(src, mr["camera_t0_ns"], *mr["camera_drop_range"])
+                lo, hi = mr["camera_drop_range"]
+                self.assertEqual(drop, [3000000 + j * 55555556 for j in range(lo, hi + 1)])
+                L.MR.derive_camera_dir(src, Path(d) / n, mr["camera_t0_ns"], drop, mr["camera_span_ns"], fold=True)
+                cam = L.MR.IndexedCamera(Path(d) / n)
+                st, _, rc, _ = L.MR.stall_schedule(cam, mr["hz"], mr["stall"], upto=g["recover_frame"] + 64)
+                self.assertEqual((st, rc), (g["stall_frame"], g["recover_frame"]), n)
+                # 就绪约在第 40–100 帧、模型约 5 帧/秒时，断流前开始落盘的帧号离就绪还有至少 300 帧；断流至少 300 帧
+                self.assertGreaterEqual(g["stall_frame"] - g["pre_max"] - int(5 * g["dump_margin_s"]), 300, n)
+                self.assertGreaterEqual(g["recover_frame"] - g["stall_frame"], 300, n)
+                self.assertEqual(set(g), {"stall_frame", "recover_frame", "pre_max", "dump_margin_s", "during_frames",
+                                          "post_min", "segment_max", "svc_reset_margin_frames", "camera_guard_s",
+                                          "disk_cap_gib", "min_free_gib"})
+            # CPU 版和重放的变体没有 GPU 时间线，仍是第 22 帧断流、第 26 帧恢复
+            for n in ["vivian-qemu-frames-mr", "vivian-qemu-frames-mr-lease"] + [v[0] for v in L.MR_REPLAY.values()]:
+                mr = L.frames_config(emu.load_backend(n))["mr"]
+                self.assertFalse({"camera_drop_range", "camera_fold", "gpu_timeline"} & set(mr), n)
+                L.MR.derive_camera_dir(src, Path(d) / n, mr["camera_t0_ns"], mr["camera_drop_ns"], mr["camera_span_ns"])
+                self.assertEqual(L.MR.stall_schedule(L.MR.Camera(Path(d) / n))[::2], (22, 26), n)
+
+
+class MrWorld:
+    """假的虚拟设备：合成器按帧率出帧，模型处理（落盘开着时记下落盘图），帧号到 S 判断流、上报相机异常、拦帧；
+    vst recover 再开屏以后重新收帧，帧号到 R 恢复。时间是假的：time.sleep 推动它。"""
+
+    def __init__(self, S, R, start=20, fps_on=2.0, fps_off=5.0, fps_gated=14.0, sample_s=1.0, decode_s=1.5,
+                 reopen_s=2.0):
+        self.S, self.R = S, R
+        self.t, self.comp = 0.0, float(start)
+        self.fps_on, self.fps_off, self.fps_gated = fps_on, fps_off, fps_gated
+        self.sample_s, self.decode_s, self.reopen_s = sample_s, decode_s, reopen_s
+        self.dump, self.display, self.state, self.life = True, "on", "pre", 0
+        self.rows, self.events, self.log, self.decoded, self.errors, self.decode_log = [], [], [], [], [], []
+        self.counts = {"mr_stalled": 0, "mr_abnormal": 0, "mr_recovered": 0}
+        self.gated = 0
+        self.marks = []                                     # 运行时日志里帧号标记的行：合成器每出一帧一行，拦帧时也记
+        self.mark_tail = 4000
+        self.gpu_fail_at = None
+        self.restall_on_reset = False
+        self.no_space = False
+        self.peak = 0
+
+    def rate(self):
+        return self.fps_gated if self.display != "on" else (self.fps_on if self.dump else self.fps_off)
+
+    def advance(self, dt):
+        while dt > 1e-9:
+            step = min(dt, 0.05)
+            new = self.comp + self.rate() * step
+            for n in range(int(self.comp) + 1, int(new) + 1):
+                self.marks.append(n)
+                if self.display == "on":
+                    self.process(n)
+                else:
+                    self.gated += 1
+            self.comp, self.t, dt = new, self.t + step, dt - step
+            self.peak = max(self.peak, sum(1 for r in self.rows if r["present"]))
+
+    def event(self, name, row, **args):
+        self.events.append({"order": len(self.events), "name": name, "args": args, "table_seq": row["seq"]})
+
+    def process(self, n):
+        row = {"seq": len(self.rows), "frame_no": n, "dumped": self.dump, "present": self.dump, "stalled": False,
+               "recovered": False, "life": self.life}
+        self.rows.append(row)
+        disp = str((n - 1) * IV72)
+        if self.state == "pre" and n >= self.S:
+            self.state, self.display, row["stalled"] = "stalled", "abnormal", True
+            self.counts["mr_stalled"] += 2
+            self.counts["mr_abnormal"] += 1
+            for e in "LR":
+                self.event("mr_stalled", row, eye=e, held=str(55), display=disp)
+            self.event("mr_abnormal", row, svc="XrDisplay")
+        elif self.state == "stalled":
+            if n >= self.R:
+                self.state, row["recovered"] = "post", True
+                self.counts["mr_recovered"] += 2
+                for e in "LR":
+                    self.event("mr_recovered", row, eye=e, camframe="99", display=disp)
+            else:
+                row["stalled"] = True
+
+    def model_frame(self):
+        return self.rows[-1]["frame_no"] if self.rows else -1
+
+    def note(self, *what):
+        self.log.append(what + (self.model_frame(), round(self.t, 1)))
+
+
+class FakeMrGpuSession(L.Session):
+    """Session 的假版本：底层（hook、shell、截屏、证据表、落盘图、解码）换成 MrWorld；段的编排（mr_segment、
+    collect_model、model_rate、wait_model_frame、disk_guard、camera_guard）用真的。"""
+    world = None
+    camera = None
+
+    def __init__(self, backend, fc):
+        self.backend, self.fc, self.gpu = backend, fc, "venus"
+        self.samples, self.last_seq, self.started, self.kept = [], 0, False, []
+        self.guest_packages, self.guest_files, self.model_image_id, self.kernel_sha256 = {}, {}, "sha256:fake", None
+        self.gpu_check, self.camera_info, self.xr_path, self.n_gpu = None, {"fold": True}, None, 0
+        self.lines = []
+
+    def say(self, text):
+        self.lines.append(text)
+
+    def write(self, text):
+        self.lines.append(text)
+
+    def free_space_check(self, min_gib):
+        if self.world.no_space:
+            raise L.CaptureError("实例目录所在的盘只剩 1.0 GiB")
+        return 100.0
+
+    def start(self):
+        self.started = True
+        self.world.note("start")
+
+    def set_dump(self, on):
+        self.world.advance(0.3)
+        self.world.dump = on
+        self.world.note("dump", on)
+
+    def hook(self, key, suffix="", raw=None, **fmt):
+        w = self.world
+        w.advance(0.3)
+        w.note("hook", key)
+        if key == "vst_status":
+            return "ok on=1 state=%s" % ("abnormal" if w.display == "abnormal" else "on" if w.display == "on" else "off")
+        if key == "vst_recover":
+            w.display = "off" if w.display == "abnormal" else w.display
+        if key == "mr_status":
+            return "ok recs=1 stall=3 camperiod=55555556 hold=0"
+        if key == "clock":
+            return "ok hz=72 interval=%d t=%d frame=%d" % (IV72, (w.model_frame() - 1) * IV72, w.model_frame())
+        if key == "svc_reset" and w.restall_on_reset:
+            w.counts["mr_stalled"] += 2
+            if w.restall_on_reset == "gate":                # 又进 abnormal：模型拦帧
+                w.display = "abnormal"
+        return "ok"
+
+    def sh(self, script, timeout=300, check=True):
+        w = self.world
+        if "/tmp/psl-vst-ap" in script:
+            w.advance(w.reopen_s)
+            w.display = "on" if w.display == "off" else w.display
+            w.note("display_on")
+            return 0, "ok state=on"
+        w.advance(2.0)
+        if "systemctl --user stop monado" in script:
+            w.life, w.comp = w.life + 1, 0.0               # 合成器重启：帧号从 1 重新开始
+            w.note("restart")
+        return 0, ""
+
+    def start_client(self):
+        self.world.advance(1.0)
+        self.world.note("start_client")
+        self.last_seq = int(self.world.comp)
+        self.check_gpu()
+
+    def check_gpu(self):
+        self.n_gpu += 1
+        self.world.note("check_gpu")
+        if self.world.gpu_fail_at == self.n_gpu:
+            self.gpu_check = {"ok": False, "n": self.n_gpu}
+            raise L.CaptureError("--gpu venus：客体里实际用的不是选中的 GPU：llvmpipe")
+        self.gpu_check = {"ok": True, "n": self.n_gpu}
+        return self.gpu_check
+
+    def sample(self, keep_as=None):
+        w = self.world
+        w.advance(w.sample_s)
+        n = int(w.comp)
+        smp = {"seq": n, "size": self.fc["size"], "t_ns": int(w.t * 1e9), "digest": "%064x" % n, "eyes": "LR"}
+        self.samples.append(smp)
+        self.last_seq = n
+        return smp
+
+    def model_frame(self):
+        return self.world.model_frame()
+
+    def max_seq(self):
+        return len(self.world.rows) - 1
+
+    def input_rows(self, after_seq=-1):
+        return [{"seq": r["seq"], "frame_no": r["frame_no"], "file": "in/%06d.ppm" % r["seq"] if r["dumped"] else "-"}
+                for r in self.world.rows if r["seq"] > after_seq]
+
+    def dumped_seqs(self, lo, hi, after_seq=-1):
+        return [r["seq"] for r in self.world.rows if r["present"] and lo <= r["frame_no"] <= hi and r["seq"] > after_seq]
+
+    def prune_rolling(self, keep_from, after_seq=-1, protect=(), keep_to=None):
+        n = 0
+        for r in self.world.rows:
+            out = r["frame_no"] < keep_from or (keep_to is not None and r["frame_no"] > keep_to)
+            if r["present"] and r["seq"] > after_seq and out and r["seq"] not in protect:
+                r["present"] = False
+                n += 1
+        return n
+
+    def file_present(self, name):
+        return name != "-" and self.world.rows[int(name[3:9])]["present"]
+
+    def frame_dir_bytes(self):
+        return sum(123 * 10 ** 6 for r in self.world.rows if r["present"])
+
+    def mr_settle_seqs(self, seqs, timeout=0):
+        return True
+
+    def mr_state(self):
+        tl = {}
+        for r in self.world.rows:
+            t = (r["frame_no"] - 1) * IV72
+            tl[r["seq"]] = {"seq": r["seq"], "frame_no": r["frame_no"], "t": t, "hz": 72,
+                            "eyes": {e: {"stalled": r["stalled"], "recovered": r["recovered"]} for e in "LR"}}
+        return [], {"timeline": tl, "events": [dict(e) for e in self.world.events], "reports": {}, "camera": self.camera,
+                    "screen": None}
+
+    def mr_state_cached(self):
+        return self.mr_state()
+
+    def mr_decode(self, seqs, cache, keep=None, raw_dir=None, state=None):
+        w = self.world
+        for q in seqs:
+            if q in cache:
+                continue
+            r = w.rows[q]
+            if not r["present"]:
+                w.errors.append(("没有落盘图", q))
+            w.advance(w.decode_s)
+            t = (r["frame_no"] - 1) * IV72
+            exp = {e: {"camera": k, "cam_frame": 1, "expose": 0, "image": "x", "new": not r["stalled"], "no_new": 0,
+                       "stalled": r["stalled"], "recovered": r["recovered"], "head_time": t} for k, e in enumerate("LR")}
+            base = {"seq": r["frame_no"], "table_seq": q, "t_ns": 0, "file": "in/x"}
+            inp = dict(base, kind="in", size=self.fc["size"], mr={"t": t, "hz": 72, "expect": exp}, mr_model={})
+            if keep and keep[1] == q:
+                inp["kept"] = "%s-f%06d-in.ppm.gz" % (keep[0], r["frame_no"])
+                self.kept.append(inp["kept"])
+            cache[q] = [inp] + [dict(base, kind="eye" + e, size=self.fc["panel_size"],
+                                     mr={"t": t, "hz": 72, "expect": exp[e], "regions": {
+                                         x: {"samples": 10, "bad": 0, "max_abs": 0, "neighbour": 0, "first_bad": None}
+                                         for x in L.MR.REGIONS}}) for e in "LR"]
+            r["present"] = False
+            w.decoded.append(q)
+            w.decode_log.append((q, w.model_frame()))
+
+    def mr_prune(self, upto_seq, cache):
+        for r in self.world.rows:
+            if r["seq"] <= upto_seq and r["seq"] not in cache:
+                r["present"] = False
+
+    def scan(self):
+        return dict(self.world.counts)
+
+    def runtime_aux_snapshot(self):
+        self.world.advance(0.5)
+        return {n: n for n in self.world.marks[-self.world.mark_tail:]}     # 同 tail -n：后面的盖掉前面的
+
+    def outputs(self):
+        return {}
+
+    def finish(self):
+        self.world.note("finish")
+        self.xr_path = self.fc["path"]
+        return [], {}, {"cell": "8"}, {}
+
+    def close(self):
+        self.world.note("close")
+
+
+class MrGpuFlowTest(unittest.TestCase):
+    """_run_mr_main_gpu 的编排：用假的设备跑完整个正向运行，查 hook 的先后、落盘的开关、各段的来历和失败时的报错。"""
+
+    @classmethod
+    def setUpClass(cls):
+        import test_mr
+        cls.tmp = tempfile.TemporaryDirectory()
+        src = test_mr.make_real_source(Path(cls.tmp.name) / "src")
+        drop = L.MR.exposure_slots(src, test_mr.T0_REAL, 30, 70)     # 缩短的时间线：断流和恢复都早，假的设备跑得快
+        L.MR.derive_camera_dir(src, Path(cls.tmp.name) / "cam", test_mr.T0_REAL, drop, 30 * 10 ** 9, fold=True)
+        cls.cam = L.MR.IndexedCamera(Path(cls.tmp.name) / "cam")
+        st, _, rc, _ = L.MR.stall_schedule(cls.cam)
+        cls.S, cls.R = st, rc
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def fc(self, **gt):
+        g = {"stall_frame": self.S, "recover_frame": self.R, "pre_max": 12, "dump_margin_s": 3, "during_frames": 4,
+             "post_min": 8, "segment_max": 32, "svc_reset_margin_frames": 8, "camera_guard_s": 2, "disk_cap_gib": 6,
+             "min_free_gib": 25}
+        g.update(gt)
+        return dict(FC, link="mr", path="lease", size=[4 * EW, EH], panel_size=[EW, EH], frame_timeout=30,
+                    display_tool="stageb-qemu/out/b12/bin/psl-vst-ap", display_on=["on", "72", "--bypass"],
+                    client=["psl-xr-bars", "--pattern", "mr"],
+                    mr={"format": "实验格式", "pattern": "mr", "min_frames": 4, "stall": 3, "hz": 72,
+                        "camera_drop_range": [30, 70], "camera_span_ns": 30 * 10 ** 9, "camera_fold": True, "gpu_timeline": g})
+
+    def run_flow(self, world, cases=None, **gt):
+        fc = self.fc(**gt)
+        s = FakeMrGpuSession("vivian-qemu-frames-mr-lease-venus", fc)
+        s.world, s.camera = world, self.cam
+        clock = SimpleNamespace(time=lambda: world.t, monotonic=lambda: world.t, sleep=world.advance,
+                                strftime=lambda *a: "x")
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch("psl.emu.list_backends", lambda: ["vivian-qemu-frames-mr-lease-venus"]), \
+                mock.patch("psl.emu.load_backend", lambda n: {"selftest": {"frames": {"gpu": {"name": "venus"}}}}), \
+                mock.patch.object(L.EmuAdapter, "_session", lambda self, b: s), \
+                mock.patch.object(L, "time", clock):
+            a = L.EmuAdapter("lease", log=Path(d) / "log", art=Path(d) / "art", link="mr", gpu="venus")
+            a.prepare(cases or list(L.MR_LIVE))
+            a._run_mr_main_gpu()
+        return a, s
+
+    def at(self, world, *what):
+        return [e for e in world.log if e[:len(what)] == what]
+
+    def test_full_run(self):
+        w = MrWorld(self.S, self.R, start=5)
+        # 运行时日志只留最后这么多行（真机是 4000 行，按断流的长度缩小）：断流前后两段的日志要在解码之前取
+        w.mark_tail = (self.R - self.S) + 2 * 32
+        guards = []
+        real_guard = L.Session.camera_guard
+
+        def guard(s, guard_s):
+            guards.append(s.model_frame())
+            return real_guard(s, guard_s)
+
+        with mock.patch.object(FakeMrGpuSession, "camera_guard", guard):
+            a, s = self.run_flow(w)
+        self.assertNotIn("main", a.errors, a.errors.get("main"))
+        self.assertEqual(set(a.captures), set(L.MR_LIVE))
+        self.assertEqual(w.errors, [])                                    # 解的每一帧都有落盘图
+        log, names = [e[:2] for e in w.log], [e[0] for e in w.log]
+        # 客户端起来之前关掉落盘；断流之前的基准取在帧号 S 之前
+        self.assertLess(log.index(("dump", False)), names.index("start_client"))
+        self.assertLess(a.extra["mr_marks"]["ready"]["model_frame"], self.S)
+        pre_dump_at = a.extra["mr_marks"]["ready"]["pre_dump_at"]
+        ons = self.at(w, "dump", True)
+        stall_on = next(e for e in ons if e[2] >= pre_dump_at)
+        self.assertLess(stall_on[2], self.S - 12)                         # 断流前的一段开始落盘时离 S 还有 pre_max 帧以上
+        # 先清异常再开屏；开屏以后落了 during_frames 帧才关
+        i_rec, i_on = log.index(("hook", "vst_recover")), names.index("display_on")
+        self.assertLess(i_rec, i_on)
+        off_after = next(i for i, e in enumerate(w.log) if i > i_on and e[:2] == ("dump", False))
+        seq_on = a.extra["mr_marks"]["stall"]["seq_at_recover"]
+        dumped_during = [r for r in w.rows if r["seq"] > seq_on and r["dumped"] and r["stalled"]]
+        self.assertGreaterEqual(len(dumped_during), 4)
+        # 恢复之前重新打开落盘
+        rec_on = next(e for i, e in enumerate(w.log) if i > off_after and e[:2] == ("dump", True))
+        self.assertLess(rec_on[2], self.R)
+        # 复位不早于安全帧号；结束前再核对一次 GPU
+        mk = a.extra["mr_marks"]
+        reset = self.at(w, "hook", "svc_reset")[0]
+        self.assertGreaterEqual(reset[2], mk["svc-reset"]["safe_from"])
+        self.assertGreaterEqual(reset[2], L.MR.svc_reset_safe_from(self.cam, [], 90, 3, 8))     # 独立再推一遍
+        self.assertEqual(names[names.index("finish") - 4], "check_gpu")
+        self.assertEqual(s.n_gpu, 4)                                      # 就绪、合成器重启、多图层、结束时
+        self.assertEqual(a.extra["gpu_check"]["n"], 3)                   # 最后一次起客户端时的核对（同默认路径）
+        self.assertEqual(a.extra["gpu_check_end"]["n"], 4)
+        # 断流期间：至少 2 帧断流中的输入；恢复那一帧在断流期间里，不在恢复后的一段里
+        cap = a.captures["camera-stall"]
+        dist = cap["mr"]["disturbance"]
+        during_in = [f for f in dist["during"] if f["kind"] == "in"]
+        self.assertGreaterEqual(len([f for f in during_in if f["mr"]["expect"]["L"]["stalled"]]), 2)
+        rec_frames = [f["seq"] for f in during_in if f["mr"]["expect"]["L"]["recovered"]]
+        self.assertEqual(len(rec_frames), 1)
+        self.assertNotIn(rec_frames[0], [f["seq"] for f in cap["mr"]["post"]["model"]])
+        self.assertEqual(dist["predicted_display_ns"], (dist["schedule"]["expected_stall_frame_no"] - 1) * IV72)
+        self.assertEqual(dist["schedule"]["expected_recover_frame_no"], rec_frames[0])
+        self.assertGreaterEqual(dist["schedule"]["expected_stall_frame_no"], self.S)
+        self.assertIn("GPU 路线", cap["source"]["hook"])
+        # 每一段都带着来历，AP 侧只是采样
+        for case in L.MR_LIVE:
+            c = a.captures[case]
+            for part in [c] + ([c["mr"]["post"]] if c["mr"].get("post") else []):
+                self.assertIs(part["source"]["segment"]["ap_every_frame"], False, case)
+                self.assertTrue(part["model"], case)
+        # 采样模式的三个检查点：截屏采到的帧在段里、模型收到的帧都是 AP 提交过的（截屏或运行时日志里有）、段内完整
+        for case in L.MR_LIVE:
+            c = a.captures[case]
+            for part in [c] + ([c["mr"]["post"]] if c["mr"].get("post") else []):
+                st = {x["id"]: x for x in D.judge(part)}
+                for sid in ("ap-frames", "model-frames", "model-continuity"):
+                    self.assertEqual(st[sid]["status"], "PASS", (case, part["source"]["window"], sid, st[sid]["actual"]))
+        # 相机目录的余量：chain 之后、断流之后，以及之后每一段之前都看一次
+        self.assertEqual(len(guards), 6)
+        self.assertEqual(a.extra["mr_gpu_timeline"]["chain_from"], "chain")
+        self.assertTrue(any(k.startswith("chain-") and k.endswith("-in.ppm.gz") for k in a.extra["kept"]))
+        self.assertLessEqual(s.disk_peak, 6 * 2 ** 30)                   # 落盘图的峰值在上限之内
+        self.assertEqual(names[-1], "close")
+        self.assertEqual(self.at(w, "dump")[-1][1], False)
+        # 判定：断流的检查点按排定的时间线核对
+        st = {x["id"]: x for x in D.judge(cap)}
+        self.assertEqual(st["mr-disturbance"]["status"], "FAIL")          # 假设备没有模型自报的相机帧，这里只看时间线那一条
+        self.assertNotIn("排定的时间线", st["mr-disturbance"]["actual"])
+        self.assertNotIn("排定的时间线", st["mr-recovery"]["actual"])
+        dist["schedule"] = dict(dist["schedule"], expected_stall_frame_no=dist["schedule"]["expected_stall_frame_no"] + 1,
+                                expected_recover_frame_no=dist["schedule"]["expected_recover_frame_no"] + 1)
+        st = {x["id"]: x for x in D.judge(cap)}
+        self.assertIn("排定的时间线", st["mr-disturbance"]["actual"])
+        self.assertIn("排定的时间线", st["mr-recovery"]["actual"])
+
+    def test_backlog_is_decoded_during_the_stall_until_the_deadline(self):
+        w = MrWorld(self.S, self.R, start=5, fps_off=2.0)
+        with mock.patch.object(L, "MR_DECODE_GUESS_S", 2.0):
+            a, s = self.run_flow(w, cases=["chain", "camera-stall"])
+        self.assertNotIn("main", a.errors, a.errors.get("main"))
+        mk = a.extra["mr_marks"]
+        reopen = mk["stall"]["seq_at_recover"]
+        rec_on = next(e for e in w.log if e[:2] == ("dump", True) and e[2] > self.S)
+        early = [(q, n) for q, n in w.decode_log if n < rec_on[2] and w.rows[q]["frame_no"] < self.R]
+        self.assertTrue(early)                                            # 断流期间解了一部分
+        self.assertTrue(all(n < self.R for _, n in early))                # 都在恢复帧之前
+        chain_seqs = {f["table_seq"] for f in a.captures["chain"]["model"]}
+        order = [q for q, _ in w.decode_log]
+        stall_seqs = {f["table_seq"] for f in a.captures["camera-stall"]["model"]} | \
+            {f["table_seq"] for f in a.captures["camera-stall"]["mr"]["disturbance"]["during"] if f["kind"] == "in"}
+        self.assertLess(max(order.index(q) for q in stall_seqs if q <= reopen + 4),
+                        min(order.index(q) for q in chain_seqs))           # chain 段排在断流的帧后面解
+        self.assertEqual(w.errors, [])
+        self.assertTrue(all(not r["present"] for r in w.rows))            # 最后一帧落盘图都不剩
+
+    def test_chain_falls_back_to_stall_post(self):
+        w = MrWorld(self.S, self.R, start=40)                            # 断流之前放不下 chain 段
+        a, s = self.run_flow(w, cases=["chain", "camera-stall"])
+        self.assertNotIn("main", a.errors, a.errors.get("main"))
+        self.assertEqual(a.extra["mr_gpu_timeline"]["chain_from"], "stall-post")
+        self.assertEqual(a.captures["chain"]["source"]["window"], a.captures["camera-stall"]["mr"]["post"]["source"]["window"])
+        self.assertTrue(any(k.startswith("stall-post-") and k.endswith("-in.ppm.gz") for k in a.extra["kept"]))
+        self.assertNotIn("hz-post", [e[1] for e in w.log if e[0] == "hook"])
+        self.assertEqual(self.at(w, "hook", "svc_reset"), [])
+
+    def test_ready_too_late_names_the_knob(self):
+        w = MrWorld(self.S, self.R, start=self.S - 30)
+        a, s = self.run_flow(w)
+        self.assertIn("调大 gpu_timeline.stall_frame", a.errors["main"])
+        self.assertEqual(a.captures, {})
+        self.assertEqual(self.at(w, "dump")[-1][1], False)                # 收尾照样关落盘
+
+    def test_reopen_after_the_stall_is_almost_over(self):
+        w = MrWorld(self.S, self.R, start=5, reopen_s=(self.R - self.S) / 14.0)
+        a, s = self.run_flow(w)
+        self.assertIn("加长断流", a.errors["main"])
+        self.assertNotIn("camera-stall", a.captures)
+        self.assertEqual(self.at(w, "dump")[-1][1], False)
+        self.assertTrue(a.captures["chain"]["model"])                     # 断流之前采的 chain 段出错以后照样解、照样判
+
+    def test_restall_after_svc_reset_fails(self):
+        for how in (True, "gate"):
+            w = MrWorld(self.S, self.R, start=5)
+            w.restall_on_reset = how
+            a, s = self.run_flow(w)
+            self.assertIn("svc_reset_margin_frames", a.errors["main"], how)
+            self.assertIn("hz-switch", a.captures)                       # 之前采完的段照样判
+            self.assertNotIn("svc-reset", a.captures, how)               # 复位这个用例报上面的错，不拿那一段判
+            a._ran.add("main")                                           # 正向运行上面已经跑过
+            with self.assertRaises(L.CaptureError) as cm:
+                a.capture("svc-reset", None)
+            self.assertIn("svc_reset_margin_frames", str(cm.exception))
+
+    def test_gpu_check_failing_at_the_end_gives_no_captures(self):
+        w = MrWorld(self.S, self.R)
+        w.gpu_fail_at = 4
+        a, s = self.run_flow(w)
+        self.assertIn("结束时的 GPU 核对没有通过", a.errors["main"])
+        self.assertEqual(a.captures, {})
+        self.assertEqual(a.extra["gpu_check_end"], {"ok": False, "n": 4})
+
+    def test_no_space_and_schedule_mismatch(self):
+        w = MrWorld(self.S, self.R)
+        w.no_space = True
+        a, s = self.run_flow(w)
+        self.assertIn("GiB", a.errors["main"])
+        self.assertNotIn("start", [e[0] for e in w.log])                   # 没起虚拟设备
+        a, s = self.run_flow(MrWorld(self.S, self.R), stall_frame=self.S + 1)
+        self.assertIn("让两边相同", a.errors["main"])
+
+    def test_disk_cap_stops_the_run(self):
+        w = MrWorld(self.S, self.R)
+        a, s = self.run_flow(w, disk_cap_gib=1)                          # 断流前滚动保留的 12 帧就超过 1 GiB
+        self.assertIn("disk_cap_gib", a.errors["main"])
+        self.assertIn("帧没解", a.errors["main"])                         # 报错里有占用明细
+        self.assertEqual(self.at(w, "dump")[-1][1], False)
+
+    def test_post_segment_fits_under_the_disk_cap(self):
+        # 积压的帧还在盘上：恢复后的一段缩短到放得下的帧数，峰值不过上限
+        w = MrWorld(self.S, self.R, start=5)
+        a, s = self.run_flow(w, cases=["chain", "camera-stall"], disk_cap_gib=4)
+        self.assertNotIn("main", a.errors, a.errors.get("main"))
+        post_max = a.extra["mr_marks"]["stall"]["post_max_frames"]
+        self.assertLess(post_max, 32)
+        lo, hi = a.captures["camera-stall"]["mr"]["post"]["source"]["window"]
+        self.assertLessEqual(hi - lo + 1, post_max)
+        self.assertLessEqual(s.disk_peak, 4 * 2 ** 30)
+        self.assertTrue(any("落盘图上限" in x for x in s.lines))
+        # 连 post_min 帧都放不下：恢复之后马上报错，写明要改哪一项
+        w = MrWorld(self.S, self.R, start=5)
+        a, s = self.run_flow(w, cases=["chain", "camera-stall"], disk_cap_gib=3)
+        self.assertIn("恢复后的一段只放得下", a.errors["main"])
+        self.assertIn("disk_cap_gib", a.errors["main"])
+        self.assertNotIn("camera-stall", a.captures)
+        self.assertEqual(self.at(w, "dump")[-1][1], False)
+
+
+class MrGpuSegmentTest(unittest.TestCase):
+    """mr_segment：段按模型帧号定，截屏跟不上时延长到 3 个采样，最长 max_frames；给了段首而打开落盘时已经过了它就报错。"""
+
+    def seg(self, world, **kw):
+        s = FakeMrGpuSession("b", dict(MrGpuFlowTest.fc(SimpleNamespace(S=10 ** 6, R=2 * 10 ** 6))))
+        s.world = world
+        clock = SimpleNamespace(time=lambda: world.t, monotonic=lambda: world.t, sleep=world.advance)
+        with mock.patch.object(L, "time", clock):
+            s.set_dump(False)
+            return s.mr_segment("x", {}, **kw), s
+
+    def test_sampled_enough_keeps_the_minimum(self):
+        win, s = self.seg(MrWorld(10 ** 6, 2 * 10 ** 6, fps_on=1.0, fps_off=1.0))
+        self.assertEqual(win["hi"] - win["lo"] + 1, 8)
+        self.assertGreaterEqual(len(win["segment"]["ap_sampled"]), 3)
+        self.assertEqual(win["seqs"], [r["seq"] for r in s.world.rows if win["lo"] <= r["frame_no"] <= win["hi"]])
+        self.assertIs(win["segment"]["ap_every_frame"], False)
+        self.assertEqual([e[1] for e in s.world.log if e[0] == "dump"], [False, True, False])
+
+    def test_extends_until_three_samples_and_caps(self):
+        win, _ = self.seg(MrWorld(10 ** 6, 2 * 10 ** 6, fps_on=5.0, fps_off=5.0, sample_s=1.5))
+        self.assertGreater(win["hi"] - win["lo"] + 1, 8)
+        self.assertGreaterEqual(len(win["segment"]["ap_sampled"]), 3)
+        self.assertLessEqual(win["hi"] - win["lo"] + 1, 32)
+        win, _ = self.seg(MrWorld(10 ** 6, 2 * 10 ** 6, fps_on=30.0, fps_off=30.0, sample_s=1.6), max_frames=32)
+        self.assertEqual(win["hi"] - win["lo"] + 1, 32)                   # 截不够 3 个也不超过 32 帧
+        self.assertLess(len(win["segment"]["ap_sampled"]), 3)
+
+    def test_samples_from_before_a_compositor_restart_do_not_count(self):
+        # 合成器重启以后帧号从 1 重新数：上一次的截屏落在同一段帧号里也不算这一段采到的
+        w = MrWorld(10 ** 6, 2 * 10 ** 6, fps_on=5.0, fps_off=5.0, sample_s=1.5)
+        s = FakeMrGpuSession("b", dict(MrGpuFlowTest.fc(SimpleNamespace(S=10 ** 6, R=2 * 10 ** 6))))
+        s.world = w
+        s.samples = [{"seq": n, "size": s.fc["size"], "t_ns": 0, "digest": "0" * 64, "eyes": "LR"} for n in range(1, 400)]
+        clock = SimpleNamespace(time=lambda: w.t, monotonic=lambda: w.t, sleep=w.advance)
+        with mock.patch.object(L, "time", clock):
+            s.set_dump(False)
+            win = s.mr_segment("x", {})
+        own = {x["seq"] for x in s.samples[win["i0"]:win["i1"]] if win["lo"] <= x["seq"] <= win["hi"]}
+        self.assertGreaterEqual(len(own), 3)
+        self.assertGreater(win["hi"] - win["lo"] + 1, 8)                  # 只算自己的截屏，段延长了
+        self.assertEqual(sorted(own), win["segment"]["ap_sampled"])
+
+    def test_explicit_start_already_passed(self):
+        w = MrWorld(10 ** 6, 2 * 10 ** 6, start=100)
+        w.advance(1.0)
+        with self.assertRaises(L.CaptureError) as cm:
+            self.seg(w, lo=50)
+        self.assertIn("dump_margin_s", str(cm.exception))
+        self.assertEqual([e[1] for e in w.log if e[0] == "dump"][-1], False)
+        win, _ = self.seg(MrWorld(10 ** 6, 2 * 10 ** 6, start=100), lo=200, margin_s=3.0)
+        self.assertEqual(win["lo"], 200)
+        self.assertGreater(win["segment"]["lead_frames"], 0)
+
+
+class MrGpuHelperTest(unittest.TestCase):
+    """GPU 路线 Session 的小工具：增量读 transcript、落盘图的选取和滚动删除、磁盘和相机目录的保护、调度、重放的来历。"""
+
+    def session(self, d, fc=None):
+        s = object.__new__(L.Session)
+        s.dir, s.fc, s.gpu, s.backend = Path(d), fc or dict(MrTranscriptTest.FC2, frame_dir="frames"), "venus", "b"
+        s.say = s.write = lambda *a: None
+        return s
+
+    def test_transcript_scanner_reads_only_what_is_new(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(d)
+            path = Path(d) / s.fc["transcript"]
+            path.write_text("5 X frame cam why=stalled eye=L cam=0 held=1 frames=3 display=27777778\n"
+                            "6 S x svc report msg=CAMERA_ABNORMAL\n7 X frame cam why=stalled eye=R")
+            self.assertEqual(s.scan(), {"mr_stalled": 1, "mr_abnormal": 1, "mr_recovered": 0})     # 最后一行还没写完
+            with open(str(path), "a") as fh:
+                fh.write(" cam=1 held=2 frames=3 display=27777778\n")
+            self.assertEqual(s.scan()["mr_stalled"], 2)
+            with open(str(path), "a") as fh:
+                fh.write("9 S frame cam recovered eye=L cam=0 camframe=9 stalled_frames=3 display=1\n")
+            self.assertEqual(s.scan(), {"mr_stalled": 2, "mr_abnormal": 1, "mr_recovered": 1})
+            self.assertEqual(s._scanner.offset, path.stat().st_size)
+
+    def test_dumped_seqs_and_rolling_prune(self):
+        with tempfile.TemporaryDirectory() as d:
+            fdir = Path(d) / "frames"
+            for k in ("in", "eyeL", "eyeR"):
+                (fdir / k).mkdir(parents=True)
+            head = "#seq,kind,frame_no,frame_no_src,status,file\n"
+            lines = []
+            for q, n, dumped in ((0, 5, True), (1, 6, False), (2, 7, True), (3, 8, True), (4, 2, True)):   # 4：重启后
+                files = {}
+                for k in ("in", "eyeL", "eyeR"):
+                    files[k] = "%s/%06d-f%06d.ppm" % (k, q, n) if dumped else "-"
+                    if dumped:
+                        (fdir / files[k]).write_bytes(b"x" * 10)
+                lines.append("%d,in,%d,pixel,ok,%s\n" % (q, n, files["in"]))
+                lines += ["%d,%s,%d,pixel,ok,%s\n" % (q, k, n, files[k]) for k in ("eyeL", "eyeR")]
+            (fdir / "frames.csv").write_text(head + "".join(lines))
+            s = self.session(d)
+            self.assertEqual(s.dumped_seqs(5, 8), [0, 2, 3])
+            self.assertEqual(s.dumped_seqs(1, 8, after_seq=3), [4])
+            self.assertEqual(s.max_seq(), 4)
+            self.assertEqual(s.frame_dir_bytes(), 4 * 3 * 10)
+            self.assertEqual(s.prune_rolling(8, after_seq=-1, protect=[2]), 2 * 3)     # 帧 5、重启后的 2；7 受保护，8 不小于 8
+            self.assertEqual(s.dumped_seqs(1, 8), [2, 3])
+            self.assertFalse((fdir / "eyeL/000000-f000005.ppm").exists())
+            self.assertEqual(s.prune_rolling(8, protect=[2]), 0)                     # 删过的不再删
+            with mock.patch.object(L.Session, "set_dump") as off:
+                self.assertEqual(s.disk_guard(1), 2 * 3 * 10)
+                self.assertEqual(s.disk_peak, 60)
+                with self.assertRaises(L.CaptureError) as cm:
+                    s.disk_guard(10 / 2 ** 30)
+                self.assertIn("disk_cap_gib", str(cm.exception))
+                off.assert_called_once_with(False)
+
+    def test_free_space_and_camera_guard(self):
+        import test_mr
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(d)
+            with mock.patch.object(L.shutil, "disk_usage", lambda p: SimpleNamespace(free=20 * 2 ** 30)):
+                self.assertAlmostEqual(s.free_space_check(15), 20.0)
+                with self.assertRaises(L.CaptureError) as cm:
+                    s.free_space_check(25)
+                self.assertIn("min_free_gib", str(cm.exception))
+            s.camera = L.MR.Camera(test_mr.make_camera(Path(d) / "cam", exposures=8))   # 最后一次曝光在 28 个间隔
+            end = 28 * IV72 + 2 * 4 * IV72
+            s.hook = lambda key: "ok hz=72 interval=13888889 t=%d frame=3" % (end - 2 * 10 ** 9)
+            self.assertEqual(s.camera_guard(1.0), end - 2 * 10 ** 9)
+            with self.assertRaises(L.CaptureError) as cm:
+                s.camera_guard(3.0)
+            self.assertIn("camera_span_ns", str(cm.exception))
+            s.hook = lambda key: "ok"
+            with self.assertRaises(L.CaptureError):
+                s.camera_guard(1.0)
+
+    def test_runtime_snapshot_takes_the_latest_line_for_a_frame(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.session(d, dict(FC))
+            b = lambda n: F.encode(n).hex()                                     # noqa: E731
+            s.sh = mock.Mock(return_value=(0, "mark: frame 3 bytes %s target 4x4\nmark: frame 3 bytes %s target 4x4\n"
+                                           % (b(9), b(3))))
+            self.assertEqual(s.runtime_aux_snapshot(), {3: 3})
+            self.assertIn("tail -n 4000", s.sh.call_args[0][0])
+
+    def test_wait_model_frame_times_out_when_the_model_stops(self):
+        s = object.__new__(L.Session)
+        s.fc = {"frame_timeout": 5}
+        clock = {"t": 0.0}
+        s.model_frame = lambda: min(10, 3 + int(clock["t"]))
+        polled = []
+        fake = SimpleNamespace(time=lambda: clock["t"], sleep=lambda dt: clock.__setitem__("t", clock["t"] + dt))
+        with mock.patch.object(L, "time", fake):
+            self.assertEqual(s.wait_model_frame(8, on_poll=polled.append), 8)
+            self.assertTrue(polled and polled[0] == 3)
+            with self.assertRaises(L.CaptureError) as cm:
+                s.wait_model_frame(20, what="测试")
+        self.assertIn("停在 10", str(cm.exception))
+
+    def test_replay_borrows_the_segment_only_from_a_gpu_chain(self):
+        self.assertIsNone(L.replay_segment({"window": [5, 8]}))                     # 默认路径的 chain 段没有来历
+        seg = {"by": "model", "lo": 40, "hi": 52, "ap_sampled": [41, 47, 52], "ap_every_frame": False}
+        got = L.replay_segment({"window": [40, 52], "segment": seg})
+        self.assertEqual(got, dict(seg, replay_of="chain", ap_window=[40, 52]))
+        self.assertNotIn("ap_window", seg)
+
+    def test_dispatch_by_gpu(self):
+        for gpu, want in (("none", "_run_mr_main"), ("venus", "_run_mr_main_gpu")):
+            with mock.patch("psl.emu.list_backends", lambda: ["vivian-qemu-frames-mr-venus"]), \
+                    mock.patch("psl.emu.load_backend", lambda n: {"selftest": {"frames": {"gpu": {"name": "venus"}}}}), \
+                    mock.patch.object(L.EmuAdapter, "_run_mr_main") as cpu, \
+                    mock.patch.object(L.EmuAdapter, "_run_mr_main_gpu") as gpu_run, \
+                    mock.patch.object(L.EmuAdapter, "_run_mr_replay"):
+                a = L.EmuAdapter("window", link="mr", gpu=gpu)
+                a.prepare(["chain"])
+                with self.assertRaises(L.CaptureError):
+                    a.capture("chain", None)                 # 假的运行没有留下采集结果
+                self.assertEqual((cpu.call_count, gpu_run.call_count), (1, 0) if want == "_run_mr_main" else (0, 1))
+
+    def test_default_windows_give_captures_without_a_segment(self):
+        a = L.EmuAdapter("window", link="mr")
+        s = SimpleNamespace(fc=dict(MrTranscriptTest.FC2), samples=[{"seq": 5, "size": [4 * EW, EH], "t_ns": 1, "digest": "d"}],
+                            backend="b")
+        cache = {0: [{"kind": "in", "seq": 5, "table_seq": 0}]}
+        cap = a._mr_cap(s, {"lo": 5, "hi": 5, "seqs": [0], "i0": 0, "i1": 1}, cache, [], {}, {})
+        self.assertNotIn("segment", cap["source"])
+        self.assertEqual(cap["ap"][0]["seq"], 5)
+        seg = {"by": "model", "ap_every_frame": False}
+        cap = a._mr_cap(s, {"lo": 5, "hi": 5, "seqs": [0], "i0": 0, "i1": 1, "segment": seg, "aux": {5: 5}}, cache, [], {}, {})
+        self.assertEqual((cap["source"]["segment"], cap["ap"][0]["aux_seq"]), (seg, 5))

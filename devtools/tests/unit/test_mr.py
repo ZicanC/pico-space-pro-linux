@@ -567,5 +567,162 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(M.worst([a], M.limits_for("mrquads"))["half"]["limit"], 6)
 
 
+P72 = 4 * IV72                    # 模拟器相机的曝光周期 55555556 ns：正好 4 个 72 Hz 的显示帧
+T0_REAL = 1385888900              # 后端描述的 camera_t0_ns：25 个周期减 3 ms
+DEFAULT_DROP = [169666668, 225222224, 280777780]
+
+
+def make_real_source(d, K=255):
+    """和 simulator/out/camera 同样几何的来源目录：两台相机每个周期曝光一次（第 k 次在 k × P，相机帧号 2k+1+相机号），
+    头部每个 72 Hz 显示帧一个样本，最后一个在 K × P + 2 个间隔。图像只有 4×3，位姿随时间线性地走。"""
+    d = Path(d)
+    d.mkdir(parents=True, exist_ok=True)
+    intr = {"w": 4, "h": 3, "fx": 4.0, "fy": 4.0, "cx": 2.0, "cy": 1.5}
+    (d / "calib.json").write_text(json.dumps({"plane_m": 2.0, "cameras": [dict(intr, id=i, pose=POSE0) for i in range(2)],
+                                              "eyes": [dict(intr, pose=POSE0) for _ in range(2)]}))
+    recs = []
+    for k in range(K + 1):
+        for c in range(2):
+            n = 2 * k + 1 + c
+            name = "cam%d-%06d.ppm" % (c, n)
+            (d / name).write_bytes(b"P6\n4 3\n255\n" + bytes([n % 256]) * 36)
+            recs.append({"cam_frame": n, "sim_time_ns": k * P72, "camera_id": c, "image": name,
+                         "pose": {"p": [0.001 * k, 1.62, 0.6], "q": [0.0, 0.0, 0.0, 1.0]}})
+    (d / "camera.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    (d / "head.jsonl").write_text("".join(json.dumps({"sim_time_ns": m * IV72, "p": [0.00025 * m, 1.62, 0.6],
+                                                      "q": [0.0, 0.0, 0.0, 1.0]}) + "\n" for m in range(4 * K + 3)))
+    return d
+
+
+class FoldTest(unittest.TestCase):
+    """GPU 路线的相机目录：折返延长（derive_camera_dir fold=True）、二分查找的 IndexedCamera、按目录推出的断流时间线、
+    显示服务复位的安全帧号。fold=False 和原来逐字节相同。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.src = make_real_source(Path(cls.tmp.name) / "src")
+        cls.drop = M.exposure_slots(cls.src, T0_REAL, 120, 211)
+        cls.info = M.derive_camera_dir(cls.src, Path(cls.tmp.name) / "fold", T0_REAL, cls.drop, 60 * 10 ** 9, fold=True)
+        cls.cam = M.IndexedCamera(Path(cls.tmp.name) / "fold")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_unfolded_output_is_byte_identical_to_before(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as d:
+            src = make_camera(Path(d) / "src", exposures=8, shift_x=0.01)
+            M.derive_camera_dir(src, Path(d) / "dst", 4 * IV72, [8 * IV72], 20 * IV72)
+            got = [hashlib.sha256((Path(d) / "dst" / f).read_bytes()).hexdigest()
+                   for f in ("camera.jsonl", "head.jsonl", "derived.json")]
+            # 改动之前（提交 1271957）的 derive_camera_dir 对同一个来源写出的三个文件
+            self.assertEqual(got, ["30d40ee502ff256b33200edd2c8c58f38e52e54c39ec5cbe05019bca23063d22",
+                                   "9007022e63f2acbf4143dc9dc3b96a7495d8be5b5fd4ded076e1457a51870cf9",
+                                   "0cd3d74fe79123f9968b7a2a46bd7a88a553cc9273c756d799cc9263be53f93f"])
+            self.assertNotIn("fold", json.loads((Path(d) / "dst" / "derived.json").read_text()))
+
+    def test_drop_range_expands_to_the_derived_exposure_times(self):
+        self.assertEqual(self.drop, [3000000 + j * 55555556 for j in range(120, 212)])
+
+    def test_folded_records_are_on_the_grid_and_unique(self):
+        for cid in (0, 1):
+            recs = self.cam.records[cid]
+            times = [r["sim_time_ns"] for r in recs]
+            self.assertEqual(times, sorted(times))
+            self.assertTrue(all((t - 3000000) % P72 == 0 for t in times))
+            self.assertEqual(self.cam.period(cid), P72)                       # 折返处也是一个周期
+            cfs = [r["cam_frame"] for r in recs]
+            self.assertTrue(all(b > a for a, b in zip(cfs, cfs[1:])))
+            self.assertEqual(max(times), 3000000 + (60 * 10 ** 9 - 3000000) // P72 * P72)
+        allc = [r["cam_frame"] for lst in self.cam.records.values() for r in lst]
+        self.assertEqual(len(allc), len(set(allc)))
+        heads = [s["sim_time_ns"] for s in self.cam.head]
+        self.assertTrue(all(b - a == IV72 for a, b in zip(heads, heads[1:])))
+        self.assertEqual(self.info["fold_axes_ns"], [25 * P72 + 2 * IV72, 255 * P72 + 2 * IV72])
+        self.assertEqual(self.info["fold_axes_ns"][1], 1022 * IV72)                # 上轴正好是最后一个头部样本
+        self.assertEqual(self.info["dropped_exposures_ns"], self.drop)
+        self.assertEqual(len(self.info["dropped_cam_frames"]), 2 * 92)
+
+    def test_first_pass_equals_the_unfolded_derivation(self):
+        with tempfile.TemporaryDirectory() as d:
+            plain = M.derive_camera_dir(self.src, Path(d) / "plain", T0_REAL, self.drop, 12 * 10 ** 9)     # 第一次折返在 12.8 秒
+            cam = M.Camera(Path(d) / "plain")
+            n = len(cam.records[0])
+            for cid in (0, 1):
+                self.assertEqual(self.cam.records[cid][:n], cam.records[cid])
+            self.assertEqual(self.cam.head[:len(cam.head)], cam.head)
+            self.assertEqual(plain["dropped_cam_frames"], self.info["dropped_cam_frames"])
+
+    def test_images_are_copied_once_and_poses_do_not_jump_at_the_turns(self):
+        names = {r["image"] for lst in self.cam.records.values() for r in lst}
+        files = {p.name for p in (Path(self.tmp.name) / "fold").glob("cam*.ppm")}
+        self.assertEqual(files, names)
+        self.assertEqual(self.info["images"], len(names))
+        self.assertEqual(len(names), 2 * (256 - 25))                             # 第 25 次曝光之前的来源记录用不到
+        for cid in (0, 1):                                                       # 相邻两次曝光（断流处除外）
+            rs = self.cam.records[cid]
+            jumps = [abs(b["pose"]["p"][0] - a["pose"]["p"][0]) for a, b in zip(rs, rs[1:])
+                     if b["sim_time_ns"] - a["sim_time_ns"] == P72]
+            self.assertLessEqual(max(jumps), 0.001 + 1e-12)                       # 不超过来源相邻两条之差
+        hx = [s["p"][0] for s in self.cam.head]
+        self.assertLessEqual(max(abs(b - a) for a, b in zip(hx, hx[1:])), 0.00025 + 1e-12)
+        turn = next(i for i, (a, b) in enumerate(zip(hx, hx[1:])) if b < a)     # 第一次折返：头部开始往回走
+        self.assertEqual(self.cam.head[turn]["sim_time_ns"], self.info["fold_first_turn_ns"])
+
+    def test_indexed_camera_equals_the_linear_one(self):
+        import random
+        plain = M.Camera(Path(self.tmp.name) / "fold")
+        rng = random.Random(7)
+        end = self.cam.head[-1]["sim_time_ns"]
+        ts = [rng.randint(-P72, end + 3 * P72) for _ in range(10000)] + [-1, 0, 2999999, 3000000, end, end + 1]
+        for t in ts[:2000]:                                                       # 线性的那个慢：抽两千个比全部字段
+            for cid in (0, 1):
+                self.assertEqual(self.cam.pick(cid, t), plain.pick(cid, t), t)
+            self.assertEqual(self.cam.head_at(t), plain.head_at(t), t)
+        for t in ts:                                                              # 一万个比选到的时刻
+            for cid in (0, 1):
+                a = self.cam.pick(cid, t)
+                self.assertEqual(a["sim_time_ns"] if a else None,
+                                 max([x for x in self.cam._times[cid] if x <= t], default=None))
+        self.assertIsNone(self.cam.pick(0, 2999999))
+        self.assertEqual(self.cam.head_at(-1), {"sim_time_ns": None, "p": [0.0, 0.0, 0.0], "q": [0.0, 0.0, 0.0, 1.0]})
+        self.assertEqual((self.cam.period(0), self.cam.period(1)), (plain.period(0), plain.period(1)))
+
+    def test_stall_schedule(self):
+        with tempfile.TemporaryDirectory() as d:
+            M.derive_camera_dir(self.src, Path(d) / "default", T0_REAL, DEFAULT_DROP, 6 * 10 ** 9)
+            self.assertEqual(M.stall_schedule(M.Camera(Path(d) / "default")), (22, 21 * IV72, 26, 25 * IV72))
+        self.assertEqual(M.stall_schedule(self.cam), (490, 489 * IV72, 850, 849 * IV72))
+        # 时钟跟着帧号走：缺几个帧号也是这两个时刻
+        tl = M.timeline(frames([480, 487, 495, 700, 853, 860]), self.cam)
+        self.assertEqual([any(e["stalled"] for e in f["eyes"].values()) for f in tl], [False, False, True, True, False, False])
+        self.assertEqual([f["frame_no"] for f in tl if any(e["recovered"] for e in f["eyes"].values())], [853])
+
+    def test_svc_reset_safe_from_guards_the_reanchor(self):
+        evs = frames(list(range(1, 901)))
+        safe = M.svc_reset_safe_from(self.cam, evs, 90)
+        self.assertEqual(safe, 1060)                     # 恢复的曝光在 11780777872 ns：第 1061 帧的下一帧 1062 才过了它
+        self.assertEqual(M.svc_reset_safe_from(self.cam, evs, 90, margin=8), 1068)
+
+        def restalls(c):
+            tl = M.timeline([{"kind": "svc-reset"}] + frames(list(range(c + 1, 1200))), self.cam, 90)
+            return any(e["stalled"] for f in tl for e in f["eyes"].values())
+        self.assertFalse(restalls(safe))
+        self.assertTrue(restalls(safe - 1))              # 早一帧复位：时钟锚回断流段里，模型又判一次断流
+        self.assertTrue(restalls(900))
+        self.assertEqual(M.svc_reset_safe_from(self.cam, frames([1100]), 90), 1100)    # 已经过了：现在就能发
+        with tempfile.TemporaryDirectory() as d:          # 默认的目录：第 30 帧以后复位就不会再断流
+            M.derive_camera_dir(self.src, Path(d) / "default", T0_REAL, DEFAULT_DROP, 6 * 10 ** 9)
+            self.assertEqual(M.svc_reset_safe_from(M.Camera(Path(d) / "default"), [], 90), 30)
+
+    def test_fold_refuses_sources_off_the_grid(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = make_camera(Path(d) / "src", exposures=8, every=3)               # 周期 3 个间隔：一半不是间隔的整数倍
+            with self.assertRaises(M.MrError):
+                M.derive_camera_dir(src, Path(d) / "x", 0, [], 100 * IV72, fold=True)
+
+
 if __name__ == "__main__":
     unittest.main()

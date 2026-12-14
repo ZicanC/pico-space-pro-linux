@@ -1,0 +1,252 @@
+{
+    "name": "vivian-qemu-frames-mr-venus",
+    "available": true,
+    "local_only": true,
+    "description": "（只在本地）vivian-qemu-frames-mr 的 Venus 版（M5.10，psl displaytest --link mr --gpu venus）：客体 Vulkan 经 virtio-gpu Venus 交给宿主 Apple GPU",
+    "guest_marker": "vivian-qemu",
+    "qemu_image": "psl-emu-vivian-qemu:1",
+    "qemu_binary": "/opt/vivian-qemu/bin/qemu-system-aarch64",
+    "qemu_machine": null,
+    "qemu_accel": null,
+    "qemu_args": [
+        "-device",
+        "vivian-ep,id=vivian,pose-producer=on,slam-rate-hz=100,sensor-run=timer,pose-confidence=1,pose-basis=app,transcript={state}/vivian.transcript,frame-tap=console,frame-mode=bypass,frame-dir={state}/frames,frame-mark=require,frame-mark-cell=8,frame-mark-origin=tl,frame-eyes=on,frame-eye-split=lr,frame-eye-tag=corner,display=on,frame-gate=display,display-size-bypass=7104x3840,frame-alpha=split,frame-mr-camera=dir:{state}/mr-camera,frame-mr-reproject=homography,frame-mr-stall=3",
+        "-device",
+        "virtio-gpu-gl-pci,venus=on,blob=on,hostmem=2G,xres=1280,yres=720,max_hostmem=2147483648",
+        "-device",
+        "virtio-keyboard-pci",
+        "-qmp",
+        "unix:/run/psl-emu/qmp.sock,server=on,wait=off"
+    ],
+    "kernel": "gpu/venus/kernel-emu-hmd/Image",
+    "kernel_modules": "stageb-qemu/out/export/emu-hmd/lib/modules/6.12.58-stageb-emu-hmd",
+    "vendor_modules": [],
+    "initrd_extra": [],
+    "cmdline_extra": [
+        "cma=64M",
+        "virtio_gpu.psl_hmd=1"
+    ],
+    "guest_packages": [
+        "psl-emu-guest",
+        "psl-emu-copro",
+        "psl-emu-vivian"
+    ],
+    "guest_units": [],
+    "guest_user_units": [
+        "monado.socket"
+    ],
+    "monado_env": {
+        "PICO_SWAN_SOURCE": "device",
+        "XRT_NO_STDIN": "1"
+    },
+    "selftest": {
+        "frames": {
+            "path": "window",
+            "link": "mr",
+            "size": [
+                7104,
+                3840
+            ],
+            "eye_size": [
+                1776,
+                3840
+            ],
+            "refresh_hz_nominal": 72,
+            "mark": {
+                "cell": 8,
+                "origin": "tl"
+            },
+            "qmp_socket": "/run/psl-emu/qmp.sock",
+            "model_path": "/machine/peripheral/vivian",
+            "frame_dir": "frames",
+            "transcript": "vivian.transcript",
+            "notap_backend": null,
+            "client": [
+                "psl-xr-bars",
+                "--pattern",
+                "mr"
+            ],
+            "test_package": "compositor/out/repo/psl-compositor-tests.current",
+            "runtime_package_glob": "compositor/out/repo/monado-pico.current",
+            "runtime_unit": "monado.service",
+            "runtime_env": {
+                "PSL_FRAME_MARK": "1",
+                "PSL_FRAME_MARK_CELL": "8",
+                "PSL_FRAME_MARK_ORIGIN": "tl",
+                "VK_DRIVER_FILES": "/usr/share/psl-venus/psl_venus_icd.json"
+            },
+            "runtime_mark_on_regex": "PSL frame mark: on, cell (?P<cell>\\d+), origin (?P<origin>\\w+)",
+            "runtime_mark_regex": "PSL frame mark: frame (?P<frame>\\d+) bytes (?P<bytes>[0-9a-f]{16}) target (?P<w>\\d+)x(?P<h>\\d+)",
+            "display_tool": "stageb-qemu/out/b12/bin/psl-vst-ap",
+            "display_on": [
+                "on",
+                "72",
+                "--bypass"
+            ],
+            "display_query": [
+                "query"
+            ],
+            "rpc_events": [
+                {
+                    "name": "display_on",
+                    "regex": " vst op=0x5003 arg0=(?P<arg0>\\S+) arg1=(?P<arg1>\\S+) mode=(?P<mode>\\S+) fps=(?P<fps>\\d+) vendor=(?P<vendor>\\d+) res=(?P<res>-?\\d+) state=(?P<state>\\S+)"
+                },
+                {
+                    "name": "display_off",
+                    "regex": " vst op=0x5002 .*res=(?P<res>-?\\d+) state=(?P<state>\\S+)"
+                },
+                {
+                    "name": "display_state",
+                    "regex": " vst state from=(?P<from>\\S+) to=(?P<to>\\S+) why=(?P<why>\\S+)"
+                },
+                {
+                    "name": "display_report",
+                    "regex": " vst report svc=(?P<svc>\\S+) msg=(?P<msg>\\S+) status=(?P<status>-?\\d+)"
+                },
+                {
+                    "name": "frame_check",
+                    "regex": " vst frame-check mode=(?P<mode>\\S+) fps=(?P<fps>\\d+) want=(?P<want>\\S+) got=(?P<got>\\S+) match=(?P<match>\\S+)"
+                }
+            ],
+            "frame_in_regex": " frame in seq=0x(?P<seq>[0-9a-f]+) frame=(?P<frame>\\d+) ",
+            "hooks": {
+                "status": "frame status",
+                "eyes_status": "eyes status",
+                "fault_none": "eyes fault none",
+                "replay_frame": "frame replay {path}",
+                "mr_status": "eyes mr",
+                "clock": "eyes clock",
+                "screen": "eyes screen",
+                "hz90": "eyes hz 90",
+                "hz72": "eyes hz 72",
+                "svc_reset": "eyes svc-reset",
+                "vst_status": "vst status",
+                "vst_recover": "vst recover"
+            },
+            "guest_modules": {
+                "dir": "stageb-qemu/out/export/emu-hmd/lib/modules/6.12.58-stageb-emu-hmd",
+                "release": "6.12.58-stageb-emu-hmd",
+                "unit": "psl-copro-vivian.service"
+            },
+            "transcript_keep_regex": " (vst|frame|hook) (?!frame-gate)",
+            "panel_size": [
+                1776,
+                3840
+            ],
+            "pattern": "mr",
+            "memory": 4096,
+            "extra_packages": [
+                "compositor/out/repo/psl-compositor.current",
+                "gpu/venus/mesa/psl-gpu-venus-*.pkg.tar.xz"
+            ],
+            "session_conf": {
+                "file": "/etc/psl/compositor.conf",
+                "set": {
+                    "PROFILE": "hmd-bypass-mr"
+                },
+                "units": [
+                    "psl-compositor.service",
+                    "psl-compositor-vt.service"
+                ]
+            },
+            "mr": {
+                "format": "实验格式",
+                "pattern": "mr",
+                "camera_src": "simulator/out/camera",
+                "camera_dir": "mr-camera",
+                "camera_t0_ns": 1385888900,
+                "camera_drop_range": [
+                    120,
+                    211
+                ],
+                "camera_span_ns": 900000000000,
+                "camera_fold": true,
+                "stall": 3,
+                "hz": 72,
+                "min_frames": 4,
+                "gpu_timeline": {
+                    "stall_frame": 490,
+                    "recover_frame": 850,
+                    "pre_max": 40,
+                    "dump_margin_s": 12,
+                    "during_frames": 4,
+                    "post_min": 8,
+                    "segment_max": 32,
+                    "svc_reset_margin_frames": 8,
+                    "camera_guard_s": 60,
+                    "disk_cap_gib": 10,
+                    "min_free_gib": 25
+                },
+                "cam_regex": " frame cam eye=(?P<eye>[LR]) cam=(?P<cam>\\d+) camframe=(?P<camframe>-?\\d+) expose=(?P<expose>-?\\d+) display=(?P<display>-?\\d+) reproj=(?P<reproj>\\w+) oob=(?P<oob>\\d+)",
+                "mr_regex": " frame mr eye=(?P<eye>[LR]) cam=(?P<cam>\\S+) inject=(?P<inject>\\S+) clip=(?P<clip>\\d+) alphadis=(?P<alphadis>\\d+)",
+                "stalled_regex": " frame cam why=stalled eye=(?P<eye>[LR]) cam=(?P<cam>\\d+) held=(?P<held>-?\\d+) frames=(?P<frames>\\d+) display=(?P<display>-?\\d+)",
+                "recovered_regex": " frame cam recovered eye=(?P<eye>[LR]) cam=(?P<cam>\\d+) camframe=(?P<camframe>-?\\d+) stalled_frames=(?P<stalled_frames>\\d+) display=(?P<display>-?\\d+)",
+                "clock_regex": " frame clock hz=(?P<hz>\\d+) interval=(?P<interval>\\d+) t=(?P<t>-?\\d+)",
+                "svc_reset_regex": " frame svc-reset n=(?P<n>\\d+) hz=(?P<hz>\\d+)",
+                "abnormal_regex": " vst report svc=(?P<svc>\\S+) msg=VST_CAMERA_ABNORMAL",
+                "gate_regex": " vst frame-gate n=(?P<n>\\d+)",
+                "exclude_top_rows": 16
+            },
+            "start_timeout": 1200,
+            "frame_timeout": 400,
+            "gpu": {
+                "name": "venus",
+                "icd": "/usr/share/psl-venus/psl_venus_icd.json",
+                "driver_lib": "/usr/lib/psl-venus/libvulkan_virtio.so",
+                "device_tool": "/usr/lib/psl-venus/psl-venus-device",
+                "device_regex": "^Virtio-GPU Venus \\(Apple ",
+                "forbid_libs": [
+                    "libvulkan_lvp.so"
+                ],
+                "host_files": [
+                    "gpu/venus/prefix/bin/qemu-system-aarch64-vivian",
+                    "simulator/gpu/venus/qemu-vivian-venus.sh",
+                    "gpu/venus/VIVIAN-QEMU-INFO.txt",
+                    "gpu/venus/prefix/lib/libvirglrenderer.1.dylib",
+                    "gpu/venus/prefix/libexec/virgl_render_server",
+                    "gpu/venus/mesa/libvulkan_virtio.so",
+                    "gpu/venus/kernel-emu-hmd/Image",
+                    "gpu/venus/kernel-emu-hmd/SHA256SUMS",
+                    "/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json",
+                    "/opt/homebrew/lib/libMoltenVK.dylib",
+                    "/opt/homebrew/lib/libvulkan.1.dylib"
+                ],
+                "qemu_binary": "gpu/venus/prefix/bin/qemu-system-aarch64-vivian",
+                "host_checks": [
+                    [
+                        "simulator/gpu/venus/build-vivian-qemu.py",
+                        "--check"
+                    ],
+                    [
+                        "simulator/gpu/venus/kernel-export.py",
+                        "emu-hmd",
+                        "--check"
+                    ]
+                ],
+                "host_versions": {
+                    "molten-vk": "/opt/homebrew/opt/molten-vk",
+                    "vulkan-loader": "/opt/homebrew/opt/vulkan-loader"
+                },
+                "differences_from_vendor": [
+                    "客体 GPU 走 virtio-gpu Venus（Mesa 26.3.1 + 补丁，psl-gpu-venus）：Monado 合成和测试画面客户端的 Vulkan 由宿主 Apple GPU（MoltenVK）执行，不是设备上的 Adreno",
+                    "virtio-gpu 是 virtio-gpu-gl-pci,venus=on,blob=on（宿主 virglrenderer 主线 + 补丁），跨进程共享的交换链图像在宿主上是线性图像",
+                    "DRM 租约上屏走 dumb 扫描输出：每帧从 GPU 读回一次再拷进 KMS dumb buffer（Venus 的图像不能直接扫描输出）"
+                ]
+            },
+            "client_env": {
+                "VK_DRIVER_FILES": "/usr/share/psl-venus/psl_venus_icd.json"
+            }
+        }
+    },
+    "notes": [
+        "psl displaytest --link mr 专用（里程碑 M3，计划里的 B18g）；字段 selftest.frames 的说明见 DESIGN.md §7.2–§7.4。",
+        "MR 透视全部是实验格式：Alpha 载体（双倍宽链路帧，右半是 Alpha 图）、混合公式、相机目录和标定、平面单应重投影、屏端处理、断流判定，都是本项目自己的约定，没有原厂证据。",
+        "Bypass 7104×3840。内核用 emu-hmd 变体（带 7104×3840 这个模式；窗口路径只给 virtio_gpu.psl_hmd=1，租约路径再加 psl_non_desktop=1）。显卡 max_hostmem=2G、客体内存 4096 MiB（合成器自己的测试用 6 GB；这里实测客体只用到 1.2 GB，Docker 的内存要留给别的会话）（一个 7104×3840 的缓冲 109 MB）。",
+        "运行时包、合成器包、测试画面包都取自 compositor/out/repo/*.current（合成器会话构建的：带 mr-alpha.patch 的 monado-pico、带 hmd-bypass-mr 配置的 psl-compositor）。",
+        "相机目录由开发工具从 simulator/out/camera 派生：时间整体前移到头部开始运动之后，并让每次曝光落在显示帧时刻之后 3 ms（不让曝光时刻和显示时刻正好重合）；去掉连着的三次曝光来造断流。启动前放进实例目录的 mr-camera/。frame-mr-stall=3（模型的默认值）：门限的单位是相机自己的曝光周期，离手里那张相机帧的曝光满 3 个周期算断流。",
+        "带 replay 的变体（-inject-*、-chroma、-uniformity、-gamma、-tonemap、-lut3d）不接合成器：模型换成带故障注入或屏端处理表的一次启动，喂给它的是正向运行里采到的链路帧（hook frame replay），所以 frame-gate=off。",
+        "Venus 版（M5.10，docs/simulator/gpu-venus.md）：与 vivian-qemu-frames-mr 的区别只有 GPU 路线，变换和 vivian-qemu-frames-lease-venus 相同（两份 MR 描述都用 emu-hmd 内核）：QEMU 是 simulator/gpu/venus/qemu-vivian-venus.sh，显卡 virtio-gpu-gl-pci,venus=on,blob=on,hostmem=2G，内核 gpu/venus/kernel-emu-hmd，客体装 psl-gpu-venus，运行时和测试画面客户端的 VK_DRIVER_FILES 指向它的 ICD；psl displaytest 在客体里核对设备（selftest.frames.gpu），对不上判失败。MR 的重放用例（MR_REPLAY）只跑模型、不接合成器，仍用原来的 CPU 后端。",
+        "GPU 路线的相机时间线（只有两份 -venus 的 MR 描述用；selftest.frames.mr 里 camera_drop_range、camera_span_ns、camera_fold、gpu_timeline 四项和 CPU 版不同）：模型的虚拟时钟跟着帧号走。GPU 下测试画面客户端约在第 40–100 帧才就绪，屏不亮（模型拦帧）时合成器约每秒 14 帧，默认在第 22 帧的断流来不及采。所以相机目录从模拟器渲染的十几秒来回折返，延长到 900 秒（camera_fold），去掉第 120–211 次曝光（camera_drop_range，派生之后的时刻是 3 ms + j × 55555556 ns），第 490 帧起断流，第 850 帧恢复（gpu_timeline.stall_frame、recover_frame；psl displaytest 按相机目录再推一遍，对不上就报错）。重排：报“就绪时模型已经到了帧号”时调大 stall_frame，camera_drop_range 和 recover_frame 照 psl/mr.py 的 stall_schedule 跟着改。其余几项：pre_max、segment_max、dump_margin_s、during_frames、post_min 是落盘的窗口，svc_reset_margin_frames 是复位前多等的帧，camera_guard_s 是相机目录末尾的余量，disk_cap_gib、min_free_gib 管磁盘。"
+    ],
+    "native_qemu_binary": "simulator/gpu/venus/qemu-vivian-venus.sh"
+}

@@ -66,6 +66,7 @@ HOOK_TIMEOUT = 120             # 等模型回复一条 hook 的最长秒数（�
 AP_MIN_SAMPLES = 3
 SEGMENT_MAX = 64
 HOOK_LEAD_S = 5.0
+MR_DECODE_GUESS_S = 30.0       # GPU 路线：断流期间解第一帧之前，按解一帧 MR 要这么久留余量（解过以后按实测）
 PATHS = {"window": "vivian-qemu-frames", "lease": "vivian-qemu-frames-lease"}
 # (链路模式, 上屏方式) → 后端
 BACKENDS = {("bypass", "window"): "vivian-qemu-frames", ("bypass", "lease"): "vivian-qemu-frames-lease",
@@ -510,6 +511,48 @@ def mr_timeline(rows: Sequence[Dict], text: str, fc: Dict, camera: MR.Camera) ->
     return {f["seq"]: f for f in tl}, events, reports
 
 
+def replay_segment(chain_source: Dict) -> Optional[Dict]:
+    """MR 的重放用例借正向运行 chain 段的 AP 侧和 RPC。chain 段带着来历（GPU 路线，AP 侧只是采样）时，重放的采集结果
+    也带上它，另记 ap_window = chain 段的段界：截屏的帧号按那一段判，不按重放的帧号。默认路径的 chain 段没有来历 → None。"""
+    seg = (chain_source or {}).get("segment")
+    if not seg:
+        return None
+    return dict(seg, replay_of="chain", ap_window=list(chain_source["window"]))
+
+
+class TranscriptScanner:
+    """MR 的 GPU 路线：transcript 一次运行能有上万行（断流期间每一帧都有一行 frame-gate），每次等待都重读全文太慢。
+    这里记住读到哪里，每次只读新增的部分，按后端描述里的正则数断流、相机异常、恢复的事件。"""
+    NAMES = ("mr_stalled", "mr_abnormal", "mr_recovered")
+
+    def __init__(self, path: Path, fc: Dict):
+        self.path = Path(path)
+        mr = fc.get("mr") or {}
+        keys = {name: key for key, name in MR_EVENTS.items()}
+        self.specs = [(name, re.compile(mr[keys[name]])) for name in self.NAMES if mr.get(keys[name])]
+        self.offset = 0
+        self.rest = b""
+        self.counts = {name: 0 for name in self.NAMES}
+
+    def poll(self) -> Dict[str, int]:
+        try:
+            with open(str(self.path), "rb") as fh:
+                fh.seek(self.offset)
+                data = fh.read()
+        except OSError:
+            return dict(self.counts)
+        self.offset += len(data)
+        lines = (self.rest + data).split(b"\n")
+        self.rest = lines.pop()                       # 最后一行可能还没写完
+        for raw in lines:
+            line = raw.decode("utf-8", "replace")
+            for name, rx in self.specs:
+                if rx.search(line):
+                    self.counts[name] += 1
+                    break
+        return dict(self.counts)
+
+
 def _decode_row_mr(f: Dict, kind: str, px: bytes, w: int, h: int, fc: Dict, mr: Optional[Dict]) -> Dict:
     """MR 的一行：输入帧 → 两个半边对图案定义（载体）；眼输出 → 对期望值（图案定义 + 相机帧 + 混合公式）按三类区域比。
     眼别不单独从画面读（Alpha 反相、Gamma 都会改掉窗口的颜色）：全不透明区的期望值本身就分左右眼（左眼青色窗口、
@@ -807,10 +850,22 @@ class Session:
             src = Path(pin)
             self.write("相机目录用 %s 指定的 %s\n" % (CAMERA_PIN_ENV, pin))
         try:
-            self.camera_info = MR.derive_camera_dir(src, self.dir / mr["camera_dir"],
-                                                    int(mr["camera_t0_ns"]), [int(x) for x in mr["camera_drop_ns"]],
-                                                    int(mr["camera_span_ns"]))
-            self.camera = MR.Camera(self.dir / mr["camera_dir"])
+            if "camera_drop_range" in mr or mr.get("camera_fold"):       # GPU 路线（gpu_timeline）：折返延长的长目录
+                if "camera_drop_range" in mr and "camera_drop_ns" in mr:
+                    raise MR.MrError("selftest.frames.mr 里 camera_drop_ns 和 camera_drop_range 只能写一个")
+                if "camera_drop_range" in mr:
+                    lo, hi = (int(x) for x in mr["camera_drop_range"])
+                    drop = MR.exposure_slots(src, int(mr["camera_t0_ns"]), lo, hi)
+                else:
+                    drop = [int(x) for x in mr.get("camera_drop_ns") or []]
+                self.camera_info = MR.derive_camera_dir(src, self.dir / mr["camera_dir"], int(mr["camera_t0_ns"]), drop,
+                                                        int(mr["camera_span_ns"]), fold=bool(mr.get("camera_fold")))
+                self.camera = (MR.IndexedCamera if mr.get("camera_fold") else MR.Camera)(self.dir / mr["camera_dir"])
+            else:
+                self.camera_info = MR.derive_camera_dir(src, self.dir / mr["camera_dir"],
+                                                        int(mr["camera_t0_ns"]), [int(x) for x in mr["camera_drop_ns"]],
+                                                        int(mr["camera_span_ns"]))
+                self.camera = MR.Camera(self.dir / mr["camera_dir"])
         except (MR.MrError, OSError) as e:
             raise CaptureError("相机目录准备不了（%s）：%s" % (mr["camera_src"], str(e).replace(str(src), "<相机目录>")))
         if mr.get("replay") in MR.SCREEN_STAGES:      # 屏端处理的变体：这一级的非直通表
@@ -1291,14 +1346,15 @@ class Session:
         self.say("等待帧号 %d 的输入和双眼落盘超时" % frame_no)
 
     def mr_decode(self, seqs: Sequence[int], cache: Dict[int, List[Dict]], keep: Optional[Tuple[str, int]] = None,
-                  raw_dir: Optional[Path] = None) -> None:
+                  raw_dir: Optional[Path] = None, state: Optional[Tuple[List[Dict], Dict]] = None) -> None:
         """把这些采集序号的行（输入帧和它的两只眼输出）解出来放进 cache；落盘图用完就删。keep = (段名, 采集序号)：
-        那一帧留 gzip 副本；raw_dir：输入帧另存一份原图（给不接合成器的变体重放用）。"""
+        那一帧留 gzip 副本；raw_dir：输入帧另存一份原图（给不接合成器的变体重放用）。state：调用方已经取好的
+        mr_state()（GPU 路线一帧一帧地解时不每帧重读；时间线只由之前的事件决定，这些帧处理完以后取的就是对的）。"""
         todo = [q for q in seqs if q not in cache]
         if not todo:
             return
         fdir = self.dir / self.fc["frame_dir"]
-        table, ctx = self.mr_state()
+        table, ctx = state or self.mr_state()
         by_seq: Dict[int, List[Dict]] = {}
         for r in table:
             if r.get("status") == "ok" and int(r["seq"]) in todo:
@@ -1339,6 +1395,285 @@ class Session:
                     (fdir / r["file"]).unlink()
                 except OSError:
                     pass
+
+    # ---- MR 的 GPU 路线（_run_mr_main_gpu 专用；默认路径不用这些）
+    def max_seq(self) -> int:
+        return max([int(r["seq"]) for r in read_table(self.dir / self.fc["frame_dir"] / "frames.csv")] or [-1])
+
+    def input_rows(self, after_seq: int = -1) -> List[Dict]:
+        """证据表里采集序号大于 after_seq 的输入帧：[{seq, frame_no（像素里读出的，读不出是 -1）, file}]。"""
+        out = []
+        for r in read_table(self.dir / self.fc["frame_dir"] / "frames.csv"):
+            if r.get("kind") not in ("in", "test") or r.get("status") != "ok" or int(r["seq"]) <= after_seq:
+                continue
+            n = int(r["frame_no"]) if r.get("frame_no_src") == "pixel" and r.get("frame_no", "").lstrip("-").isdigit() else -1
+            out.append({"seq": int(r["seq"]), "frame_no": n, "file": r.get("file") or "-"})
+        return out
+
+    def dumped_seqs(self, lo: int, hi: int, after_seq: int = -1) -> List[int]:
+        """帧号 lo–hi、采集序号大于 after_seq（合成器重启以后帧号从 1 重新数，靠它分开前后两次）、落了盘而且文件还在的
+        输入帧的采集序号。"""
+        return [r["seq"] for r in self.input_rows(after_seq) if lo <= r["frame_no"] <= hi and self.file_present(r["file"])]
+
+    def file_present(self, name: str) -> bool:
+        """证据表里这一行的落盘图还在不在（落盘关着时 file 列是 -）。"""
+        return bool(name) and name != "-" and (self.dir / self.fc["frame_dir"] / name).is_file()
+
+    def prune_rolling(self, keep_from: int, after_seq: int = -1, protect: Sequence[int] = (),
+                      keep_to: Optional[int] = None) -> int:
+        """删掉采集序号大于 after_seq、帧号小于 keep_from（给了 keep_to 时还有大于它）的输入帧（连同它的两只眼输出）的
+        落盘图；protect 里的采集序号不删。返回删了几个文件。"""
+        fdir = self.dir / self.fc["frame_dir"]
+        done = self.__dict__.setdefault("_rolled", set())
+        keep = set(protect)
+        doomed = set()
+        n = 0
+        for r in mr_table(read_table(fdir / "frames.csv")):
+            try:
+                q = int(r["seq"])
+            except (KeyError, ValueError):
+                continue
+            if r.get("kind") in ("in", "test"):
+                try:
+                    no = int(r["frame_no"]) if r.get("frame_no_src") == "pixel" else -1
+                except ValueError:
+                    no = -1
+                if q > after_seq and (no < keep_from or (keep_to is not None and no > keep_to)) and q not in keep:
+                    doomed.add(q)
+            if q not in doomed or (q, r.get("kind")) in done or not r.get("file") or r["file"] == "-":
+                continue
+            done.add((q, r.get("kind")))
+            for suffix in (".ppm", ".json"):
+                try:
+                    (fdir / r["file"]).with_suffix(suffix).unlink()
+                    n += 1
+                except OSError:
+                    pass
+        return n
+
+    def frame_dir_bytes(self) -> int:
+        total = 0
+        for p in (self.dir / self.fc["frame_dir"]).rglob("*.ppm"):
+            try:
+                total += p.stat().st_size
+            except OSError:
+                pass
+        return total
+
+    def disk_guard(self, cap_gib: float, detail: Optional[Callable[[], str]] = None) -> int:
+        """落盘图的总大小超过 cap_gib 就关掉落盘、停下这次运行（GPU 下一秒几帧，一帧 120 MB）。detail 给了，报错里
+        再写上它说的占用明细。返回现在的字节数。"""
+        used = self.frame_dir_bytes()
+        self.disk_peak = max(getattr(self, "disk_peak", 0), used)
+        if used > cap_gib * 2 ** 30:
+            try:
+                self.set_dump(False)
+            except C.PslError:
+                pass
+            raise CaptureError("落盘图占了 %.1f GiB%s，超过 gpu_timeline.disk_cap_gib = %g：已关掉落盘、停下这次运行"
+                               "（调大 disk_cap_gib，或调小 gpu_timeline 的 pre_max 或 segment_max）"
+                               % (used / 2 ** 30, "（%s）" % detail() if detail else "", cap_gib))
+        return used
+
+    def frames_on_disk(self, exclude: Sequence[int] = ()) -> List[int]:
+        """落盘图还在的输入帧的采集序号（exclude 里的不算）。"""
+        skip = set(exclude)
+        return [r["seq"] for r in self.input_rows() if r["seq"] not in skip and self.file_present(r["file"])]
+
+    def frame_bytes(self) -> int:
+        """一帧（输入帧加两只眼输出）落盘图的字节数：盘上有图时按实际的平均，没有时按链路帧和屏的尺寸估。"""
+        n = len(self.frames_on_disk())
+        if n:
+            return max(1, self.frame_dir_bytes() // n)
+        (w, h), (pw, ph) = self.fc["size"], self.fc.get("panel_size") or (0, 0)
+        return (w * h + 2 * pw * ph) * 3
+
+    def free_space_check(self, min_gib: float) -> float:
+        where = self.dir if self.dir.exists() else self.dir.parent
+        while not where.exists() and where != where.parent:
+            where = where.parent
+        free = shutil.disk_usage(str(where)).free / 2 ** 30
+        if free < min_gib:
+            raise CaptureError("实例目录所在的盘只剩 %.1f GiB，GPU 路线的 MR 要至少 %g GiB（gpu_timeline.min_free_gib）"
+                               % (free, min_gib))
+        return free
+
+    def model_rate(self) -> float:
+        """模型的帧率（帧/秒）：等证据表里的帧号前进一次，期间照常截 AP 的屏（同 segment_model 开头的那一段）。"""
+        limit = float(self.fc.get("frame_timeout") or FRAME_TIMEOUT)
+        t0, cur0 = time.time(), self.model_frame()
+        deadline = t0 + limit
+        while True:
+            self.sample()
+            cur = self.model_frame()
+            if cur > cur0 >= 0:
+                break
+            if cur0 < 0 <= cur or cur < cur0:             # 第一帧刚到，或帧号重新开始（合成器重启）：从这里重新计时
+                t0, cur0, deadline = time.time(), cur, time.time() + limit
+            if time.time() > deadline:
+                raise CaptureError("等了 %d 秒，模型证据表里的帧号停在 %d 不动" % (limit, cur))
+            time.sleep(0.5)
+        return (cur - cur0) / max(time.time() - t0, 1e-3)
+
+    def wait_model_frame(self, n: int, on_poll: Optional[Callable[[int], None]] = None, what: str = "") -> int:
+        """等模型证据表里的帧号到 n（落盘的开关不动）；每 0.2 秒看一次，on_poll(当前帧号) 给了就每次叫一下。
+        帧号 frame_timeout 秒不动就报错。返回到了的帧号。"""
+        limit = float(self.fc.get("frame_timeout") or FRAME_TIMEOUT)
+        cur = self.model_frame()
+        last, t_last = cur, time.time()
+        while cur < n:
+            if on_poll is not None:
+                on_poll(cur)
+            time.sleep(0.2)
+            cur = self.model_frame()
+            if cur != last:
+                last, t_last = cur, time.time()
+            elif time.time() - t_last > limit:
+                raise CaptureError("等了 %d 秒，模型证据表里的帧号停在 %d 不动（在等帧号 %d%s）"
+                                   % (limit, cur, n, "，" + what if what else ""))
+        return cur
+
+    def scan(self) -> Dict[str, int]:
+        """transcript 里到现在为止断流、相机异常、恢复的事件各有几条（增量地读）。"""
+        if getattr(self, "_scanner", None) is None:
+            self._scanner = TranscriptScanner(self.dir / self.fc["transcript"], self.fc)
+        return self._scanner.poll()
+
+    def mr_state_cached(self) -> Tuple[List[Dict], Dict]:
+        """mr_state()，证据表和 transcript 都没变时直接给上次的结果。"""
+        sizes = []
+        for p in (self.dir / self.fc["frame_dir"] / "frames.csv", self.dir / self.fc["transcript"]):
+            try:
+                sizes.append(p.stat().st_size)
+            except OSError:
+                sizes.append(-1)
+        memo = getattr(self, "_mr_memo", None)
+        if memo is not None and memo[0] == sizes:
+            return memo[1]
+        state = self.mr_state()
+        self._mr_memo = (sizes, state)
+        return state
+
+    def runtime_aux_snapshot(self) -> Dict[int, Optional[int]]:
+        """运行时日志里帧号标记的那几行（独立通道），现在取一次：finish() 只留最后 2000 行，GPU 下一次运行有几千帧，
+        每段采完就取，段里的帧都在。日志里同一个帧号出现几次时后面的盖掉前面的（合成器重启以后是新的那一次）。"""
+        unit = self.fc.get("runtime_unit", "monado.service")
+        _, log = self.sh("journalctl --user -u %s --no-pager -o cat | grep 'frame mark' | tail -n 4000" % unit,
+                         check=False, timeout=180)
+        return parse_runtime_log(log, self.fc)[1]
+
+    def camera_guard(self, guard_s: float) -> int:
+        """模型的虚拟时钟离相机目录的末尾还有没有 guard_s 秒：目录用完以后相机帧不再更新，模型会再判一次断流。"""
+        reply = self.hook("clock")
+        m = re.search(r"\bt=(-?\d+)", reply)
+        if not m:
+            raise CaptureError("读不出模型的虚拟时钟：%s" % reply)
+        t = int(m.group(1))
+        cid = self.camera.camera_for(0)
+        end = max(r["sim_time_ns"] for r in self.camera.records[cid]) + 2 * self.camera.period(cid)
+        if t + guard_s * 1e9 > end:
+            raise CaptureError("模型的虚拟时钟到了 %d ns，相机目录到 %d ns 就没有了（要留 %g 秒）：加大 camera_span_ns"
+                               % (t, end, guard_s))
+        return t
+
+    def mr_settle_seqs(self, seqs: Sequence[int], timeout: float = SETTLE_TIMEOUT) -> bool:
+        """等这些输入帧的两只眼输出都写进证据表。"""
+        deadline = time.monotonic() + timeout
+        want = set(seqs)
+        while True:
+            rows = mr_table(read_table(self.dir / self.fc["frame_dir"] / "frames.csv"))
+            eyes: Dict[int, set] = {}
+            for r in rows:
+                if r.get("status") == "ok" and r.get("kind") in ("eyeL", "eyeR"):
+                    eyes.setdefault(int(r["seq"]), set()).add(r["kind"])
+            if all({"eyeL", "eyeR"} <= eyes.get(q, set()) for q in want):
+                return True
+            if time.monotonic() >= deadline:
+                self.say("等输入帧 %s 的双眼落盘超时" % sorted(want - {q for q in want if {"eyeL", "eyeR"} <= eyes.get(q, set())}))
+                return False
+            time.sleep(1.0)
+
+    def collect_model(self, name: str, lo: int, min_frames: int, max_frames: int, seq_floor: int, i0: int,
+                      protect: Sequence[int] = (), cap_gib: Optional[float] = None,
+                      detail: Optional[Callable[[], str]] = None) -> int:
+        """落盘已经打开：一直截 AP 的屏，删掉帧号 lo 之前的落盘图，等模型到段尾；段尾延长到段内截到 AP_MIN_SAMPLES 个
+        不同的帧号（最长 max_frames 帧）。只数 samples[i0:] 里的截屏：合成器重启以后帧号从 1 重新数，之前的截屏可能
+        落在同一段帧号里。cap_gib 给了就每次看一下落盘图的总大小（disk_guard）。返回段尾。落盘不在这里关。"""
+        limit = float(self.fc.get("frame_timeout") or FRAME_TIMEOUT)
+        hi = lo + min_frames - 1
+        cur = self.model_frame()
+        last, t_last = cur, time.time()
+        while True:
+            self.sample()
+            cur = self.model_frame()
+            self.prune_rolling(lo, seq_floor, protect)
+            if cap_gib is not None:
+                self.disk_guard(cap_gib, detail)
+            if cur != last:
+                last, t_last = cur, time.time()
+            elif time.time() - t_last > limit:
+                raise CaptureError("等了 %d 秒，模型证据表里的帧号停在 %d 不动（段 %s，帧号 %d–%d）" % (limit, cur, name, lo, hi))
+            if cur >= hi:
+                self.sample()
+                got = {x["seq"] for x in self.samples[i0:] if isinstance(x.get("seq"), int) and lo <= x["seq"] <= hi}
+                if len(got) >= AP_MIN_SAMPLES or hi - lo + 1 >= max_frames:
+                    return hi
+                hi = min(lo + max_frames - 1, cur + min_frames)
+            time.sleep(0.2)
+
+    def mr_segment(self, name: str, cache: Dict[int, List[Dict]], keep: bool = False, lo: Optional[int] = None,
+                   min_frames: int = SEGMENT_FRAMES, max_frames: int = 32, margin_s: float = 12.0,
+                   decode: bool = True, cap_gib: Optional[float] = None) -> Dict:
+        """MR 的一段稳态，段按模型证据表里的帧号定（segment_model 的 MR 版，GPU 路线用）。lo 不给：先打开落盘，段首放在
+        当前帧号之后约 HOOK_LEAD_S 秒；给了：落盘关着等到段首之前 margin_s 秒的帧再打开，打开时模型已经过了段首就报错。
+        段至少 min_frames 帧，延长到段内截到 AP_MIN_SAMPLES 个不同的帧号（最长 max_frames 帧）。段首之前的落盘图随即删掉，
+        段里的帧采完就解（keep：第二帧留 gzip 副本）；decode=False 时先不解，落盘图留着（返回的段带 pending，之后用
+        mr_decode_window 解：断流之前的 chain 段，解一帧要十几秒，等不起）。返回这一段（lo、hi、seqs、i0、i1，以及
+        segment 来历和 aux）。"""
+        seq_floor = self.max_seq()                        # 之前的段、合成器重启之前的帧都不算
+        rate = self.model_rate()
+        if lo is None:
+            self.set_dump(True)
+            cur = self.model_frame()
+            lead = max(2, int(math.ceil(rate * HOOK_LEAD_S)))
+            lo = cur + lead
+        else:
+            self.wait_model_frame(lo - max(2, int(math.ceil(rate * margin_s))), what="段 %s 打开落盘" % name)
+            self.set_dump(True)
+            cur = self.model_frame()
+            if cur >= lo:
+                self.set_dump(False)
+                raise CaptureError("段 %s：打开落盘时模型已经到了帧号 %d，过了段首 %d（加大 gpu_timeline.dump_margin_s）"
+                                   % (name, cur, lo))
+            lead = lo - cur
+        i0 = len(self.samples)
+        self.say("段 %s：按模型帧号定，帧号 %d 起（模型约 %.2f 帧/秒，段首在当前帧号 %d 之后 %d 帧）" % (name, lo, rate, cur, lead))
+        try:
+            hi = self.collect_model(name, lo, min_frames, max_frames, seq_floor, i0, cap_gib=cap_gib)
+        finally:
+            self.set_dump(False)
+        time.sleep(3.0)                                   # 模型写完最后一帧的眼输出
+        seqs = self.dumped_seqs(lo, hi, seq_floor)
+        self.prune_rolling(lo, seq_floor, keep_to=hi)     # 段尾之后、关落盘之前落下的帧不要
+        got = sorted({x["seq"] for x in self.samples[i0:] if isinstance(x.get("seq"), int) and lo <= x["seq"] <= hi})
+        info = {"by": "model", "lo": lo, "hi": hi, "model_fps": round(rate, 2), "lead_frames": lead,
+                "ap_sampled": got, "ap_every_frame": False}
+        self.write("段 %s：帧号 %d–%d，截屏采到 %d 个帧号 %s，模型的采集序号 %s\n" % (name, lo, hi, len(got), got, seqs))
+        win = {"lo": lo, "hi": hi, "seqs": seqs, "i0": i0, "i1": len(self.samples), "segment": info,
+               "aux": self.runtime_aux_snapshot(), "pending": name, "keep": keep}
+        if decode:
+            self.mr_decode_window(win, cache)
+        return win
+
+    def mr_decode_window(self, win: Dict, cache: Dict[int, List[Dict]], state: Optional[Tuple[List[Dict], Dict]] = None) -> None:
+        """解 mr_segment(decode=False) 留下的一段（keep：第二帧留 gzip 副本）。"""
+        name = win.pop("pending", None)
+        if name is None:
+            return
+        seqs = win["seqs"]
+        self.mr_settle_seqs(seqs)
+        self.mr_decode(seqs, cache, keep=(name, seqs[min(1, len(seqs) - 1)]) if (win.pop("keep", False) and seqs) else None,
+                       state=state or self.mr_state_cached())
 
     def wait_rows(self, frame_no: int, timeout: float = 60.0) -> None:
         """等证据表里出现这个帧号的输入帧，再留几秒给它的眼输出。"""
@@ -1637,7 +1972,7 @@ class EmuAdapter:
             group = "replay:" + case if case in MR_REPLAY else "main"
             if "main" not in self._ran:           # 不接合成器的变体重放的那一帧取自正向运行，所以正向运行总是先跑
                 self._ran.add("main")
-                self._run_mr_main()
+                (self._run_mr_main if self.gpu == "none" else self._run_mr_main_gpu)()
             if group not in self._ran:
                 self._ran.add(group)
                 self._run_mr_replay(case)
@@ -1947,6 +2282,393 @@ class EmuAdapter:
             self.extra["timing"]["main_seconds"] = round(time.time() - t0, 1)
             s.close()
 
+    def _run_mr_main_gpu(self) -> None:
+        """MR 的正向运行，--gpu 不是 none 时走这里（--gpu none 仍是 _run_mr_main，一点不变）。扰动和顺序相同：chain →
+        相机断流和恢复 → 72→90 Hz → 模型显示服务复位 → 合成器重启 → 多图层。区别是时间：模型的虚拟时钟跟着帧号走，
+        GPU 下客户端就绪时帧号已经过了默认的断流（第 22 帧），所以相机目录折返延长、断流挪到后端描述
+        selftest.frames.mr.gpu_timeline 写的帧号（stall_frame / recover_frame，按相机目录推出来要和它相同）；
+        每一段都按模型证据表里的帧号定（mr_segment），AP 侧只是截屏采样（段的来历 ap_every_frame = False）；
+        断流之前的一段落盘时滚动删除，断流期间的帧开屏以后才落；显示服务复位等到时钟不会锚回断流段的帧号才发；
+        结束时再核对一次 GPU。时间线和实际的帧率对不上时报错，写明要改 gpu_timeline 的哪一项，不放宽判据。"""
+        t0 = time.time()
+        s = self._session(self.backend)
+        mrc = s.fc.get("mr") or {}
+        g = dict(mrc.get("gpu_timeline") or {})
+        need = int(mrc.get("min_frames", 4))
+        hz, stall = int(mrc.get("hz", 72)), int(mrc.get("stall", 3))
+        cache: Dict[int, List[Dict]] = {}
+        win: Dict[str, Dict] = {}
+        marks: Dict[str, Dict] = {}
+        rates: Dict[str, float] = {}
+        client = False
+        try:
+            try:
+                if not g:
+                    raise CaptureError("后端 %s 的 selftest.frames.mr 没有 gpu_timeline（GPU 路线的 MR 要按帧号排的相机时间线）"
+                                       % s.backend)
+                S, R = int(g["stall_frame"]), int(g["recover_frame"])
+                seg_max = int(g.get("segment_max", 32))
+                seg_min = max(need, int(g.get("post_min", SEGMENT_FRAMES)))
+                margin_s = float(g.get("dump_margin_s", 12))
+                guard_s = float(g.get("camera_guard_s", 60))
+                cap = float(g.get("disk_cap_gib", 10))
+                s.free_space_check(float(g.get("min_free_gib", 25)))
+                s.start()
+                s.set_dump(False)                         # 断流之前用不着的帧不落盘
+                s.start_client()                          # 含第一次 GPU 核对
+                client = True
+                want = set(self.cases) & set(MR_LIVE) or {"chain"}
+                f0 = s.last_seq
+                got = MR.stall_schedule(s.camera, hz, stall, upto=R + 64)
+                marks["stall_predicted"] = {"frame": got[0], "first_content": f0, "recover_frame": got[2]}
+                if (got[0], got[2]) != (S, R):
+                    raise CaptureError("按相机目录推出断流在帧号 %s、恢复在帧号 %s，gpu_timeline 写的是 %d、%d：改 gpu_timeline 的 "
+                                       "stall_frame / recover_frame 或 camera_drop_range，让两边相同" % (got[0], got[2], S, R))
+                rate = s.model_rate()
+                rates["ready"] = round(rate, 2)
+                margin_f = max(2, int(math.ceil(rate * margin_s)))
+                pre_dump_at = S - int(g.get("pre_max", 40)) - margin_f
+                cur, cnt = s.model_frame(), s.scan()
+                marks["ready"] = {"model_frame": cur, "model_fps": round(rate, 2), "pre_dump_at": pre_dump_at}
+                s.say("GPU 相机时间线：模型现在在帧号 %d（约 %.2f 帧/秒），断流在帧号 %d、恢复在 %d，断流前的一段从帧号 %d 开始落盘"
+                      % (cur, rate, S, R, pre_dump_at))
+                if cur >= pre_dump_at or cnt["mr_stalled"] or cnt["mr_abnormal"]:
+                    raise CaptureError("GPU 相机时间线：就绪时模型已经到了帧号 %d（约 %.2f 帧/秒），断流前的一段要在帧号 %d 之前开始落盘%s："
+                                       "调大 gpu_timeline.stall_frame（camera_drop_range、recover_frame 跟着改）"
+                                       % (cur, rate, pre_dump_at, "，而且模型已经报了断流" if cnt["mr_stalled"] or cnt["mr_abnormal"] else ""))
+                lead = max(2, int(math.ceil(rate * HOOK_LEAD_S)))
+                if cur + lead + seg_max + margin_f < pre_dump_at:     # 断流之前放得下：正向用例取最前面的一段
+                    # 先不解（一帧十几秒，模型不等）：落盘图留着，断流期间和恢复以后再解
+                    win["chain"] = s.mr_segment("chain", cache, keep=True, min_frames=seg_min, max_frames=seg_max,
+                                                decode=False, cap_gib=cap)
+                    marks["chain_from"] = "chain"
+                else:
+                    s.say("断流之前放不下 chain 段（模型在帧号 %d）：正向用例取 stall-post" % cur)
+                s.camera_guard(guard_s)
+                if want != {"chain"} or "chain" not in win:     # 后面的扰动都在断流之后：断流和恢复总要做
+                    self._mr_gpu_stall(s, g, win, marks, cache, rates, pre_dump_at, seg_min, seg_max)
+                    s.camera_guard(guard_s)
+                if "chain" in win:
+                    s.mr_decode_window(win["chain"], cache)
+                last = "stall-post" if "stall-post" in win else "chain"
+                hz_now = hz
+                if "hz-switch" in want:
+                    marks["hz-switch"] = {"pre": last, "seq_before": s.max_seq(), "reply": s.hook("hz90"),
+                                          "clock_after": s.hook("clock")}
+                    marks["hz-switch"]["output"] = self._mr_output_switch(s)
+                    s.camera_guard(guard_s)               # 每段之前都看一下：解码时模型照样往前走，时钟会走到目录的末尾
+                    win["hz-post"] = s.mr_segment("hz-post", cache, min_frames=seg_min, max_frames=seg_max, cap_gib=cap)
+                    if marks["hz-switch"]["output"].get("output"):
+                        mode = marks["hz-switch"]["output"]
+                        mode["steady"] = s.outputs().get(mode["output"])
+                    marks["hz-switch"]["display"] = s.hook("vst_status")
+                    last, hz_now = "hz-post", 90
+                if "svc-reset" in want:
+                    # 复位把时钟重新锚到 (下一帧的帧号 − 1) × 间隔：帧号小时锚回断流段里，模型会再判一次断流
+                    safe = MR.svc_reset_safe_from(s.camera, [{"kind": "frame", "frame_no": s.model_frame()}], hz_now, stall,
+                                                  int(g.get("svc_reset_margin_frames", 8)))
+                    s.say("显示服务复位：等模型到帧号 %d 再发（之前复位会把时钟锚回断流段里）" % safe)
+                    s.wait_model_frame(safe, what="显示服务复位")
+                    n_st = s.scan()["mr_stalled"]
+                    marks["svc-reset"] = {"pre": last, "seq_before": s.max_seq(), "safe_from": safe,
+                                          "sent_at_model_frame": s.model_frame(), "reply": s.hook("svc_reset"),
+                                          "clock_after": s.hook("clock")}
+                    s.camera_guard(guard_s)
+                    restall = ("显示服务复位之后模型又判了 %d 次断流：复位把时钟锚回了断流段里"
+                               "（调大 gpu_timeline.svc_reset_margin_frames）")
+                    try:
+                        win["reset-post"] = s.mr_segment("reset-post", cache, min_frames=seg_min, max_frames=seg_max,
+                                                         cap_gib=cap)
+                    except CaptureError:                  # 又断流时屏会进 abnormal、模型拦帧，段等不到帧：报真正的原因
+                        if s.scan()["mr_stalled"] > n_st:
+                            raise CaptureError(restall % (s.scan()["mr_stalled"] - n_st))
+                        raise
+                    marks["svc-reset"]["display"] = s.hook("vst_status")
+                    if s.scan()["mr_stalled"] > n_st:
+                        win.pop("reset-post")             # 复位这个用例不拿这一段判：报这里的错
+                        raise CaptureError(restall % (s.scan()["mr_stalled"] - n_st))
+                    last = "reset-post"
+                if "compositor-restart" in want:
+                    marks["compositor-restart"] = {"pre": last, "seq_before": s.max_seq(), "i0": len(s.samples)}
+                    s.sh("systemctl --user stop psl-displaytest.service && systemctl --user stop %s && "
+                         "systemctl --user is-active monado.socket" % s.fc.get("runtime_unit", "monado.service"),
+                         timeout=600)
+                    s.last_seq = 0
+                    s.start_client()                      # 套接字激活：客户端一连上，运行时重新起来，帧号从 1 重新开始
+                    s.camera_guard(guard_s)
+                    win["restart-post"] = s.mr_segment("restart-post", cache, min_frames=seg_min, max_frames=seg_max, cap_gib=cap)
+                    marks["compositor-restart"]["display"] = s.hook("vst_status")
+                if "multi-layer" in want:
+                    marks["multi-layer"] = {"seq_before": s.max_seq()}
+                    s.sh("systemctl --user stop psl-displaytest.service", timeout=600)
+                    s.set_pattern("mrquads")
+                    s.start_client()
+                    s.camera_guard(guard_s)
+                    win["layers"] = s.mr_segment("layers", cache, keep=True, min_frames=seg_min, max_frames=seg_max, cap_gib=cap)
+                    marks["multi-layer"]["client"] = s.fc["client"]
+            except C.PslError as e:
+                self.errors["main"] = "采集没有做成：%s" % e
+                s.say(self.errors["main"])
+            if client:
+                try:
+                    s.set_dump(False)
+                except C.PslError:
+                    pass
+                first_check, gpu_end_ok = s.gpu_check, True
+                try:                                      # 结束时再核对一次：中途回退到 CPU 的运行不算 GPU 的
+                    s.check_gpu()
+                except C.PslError as e:
+                    gpu_end_ok = False
+                    why = "结束时的 GPU 核对没有通过：%s" % e
+                    self.errors["main"] = (self.errors["main"] + "；" + why) if "main" in self.errors else "采集没有做成：" + why
+                    s.say(self.errors["main"])
+                self.extra["gpu_check_end"], s.gpu_check = s.gpu_check, first_check
+                for name in [k for k, w in win.items() if w.get("pending")]:     # 中途出错时还没解的 chain 段
+                    try:
+                        s.mr_decode_window(win[name], cache)
+                    except C.PslError as e:
+                        s.say("段 %s 没有解成：%s" % (name, e))
+                _, ctx = s.mr_state_cached()
+                marks["model_end"] = {k: s.hook(k) for k in ("mr_status", "clock", "vst_status")} if s.started else {}
+                rpc, order, on, aux = s.finish()
+                if gpu_end_ok:
+                    self._mr_captures(s, win, marks, cache, ctx, rpc, order, aux)
+                self.extra["rpc"] = [e for e in rpc if not e["name"].startswith("mr_")]
+                self.extra["mark"] = on
+                self.extra["xr_path_resolved"] = s.xr_path
+                self.extra["mr_camera"] = s.camera_info
+                self.extra["mr_marks"] = marks
+        except C.PslError as e:
+            self.errors.setdefault("main", "采集没有做成：%s" % e)
+        finally:
+            # 与 _run_mr_main 的收尾相同（复制过来而不是抽出来：默认路径的那个函数一个字不改）
+            if getattr(s, "started", False):
+                try:
+                    s.set_dump(False)
+                except C.PslError:
+                    pass
+            self.extra["mr_gpu_timeline"] = dict(g, camera_span_ns=mrc.get("camera_span_ns"),
+                                                 camera_drop_range=mrc.get("camera_drop_range"), rates=rates,
+                                                 disk_peak_bytes=getattr(s, "disk_peak", 0),
+                                                 chain_from=marks.get("chain_from", "stall-post"),
+                                                 svc_reset_from=(marks.get("svc-reset") or {}).get("safe_from"),
+                                                 schedule=(marks.get("stall") or {}).get("schedule"))
+            self.extra["guest_packages"] = s.guest_packages
+            if getattr(s, "gpu_check", None) is not None:
+                self.extra["gpu_check"] = s.gpu_check
+            self.extra["model_image_id"] = s.model_image_id
+            self.extra["model_image_pin"] = getattr(s, "model_image_pin", None)
+            self.extra["kernel_image_sha256"] = getattr(s, "kernel_sha256", None)
+            self._note_runner(s)
+            self.extra.setdefault("guest_files", {}).update(s.guest_files)
+            self.extra["kept"] += s.kept
+            self.extra["timing"]["main_seconds"] = round(time.time() - t0, 1)
+            s.close()
+
+    def _mr_gpu_stall(self, s, g: Dict, win: Dict, marks: Dict, cache: Dict, rates: Dict, pre_dump_at: int,
+                      seg_min: int, seg_max: int) -> None:
+        """GPU 路线的相机断流和恢复。断流前的一段：从 pre_dump_at 起落盘，只留最近 pre_max 帧；模型一报相机异常就顶替 AP
+        驱动清异常、重新开屏（反应要快，这时不解码）；开屏以后再落 during_frames 帧断流中的帧就关掉落盘；趁断流还没结束
+        解积压的帧；恢复帧之前 dump_margin_s 秒的帧重新打开落盘，等两只眼的恢复记录，再取恢复后的一段。"""
+        mrc = s.fc.get("mr") or {}
+        need = int(mrc.get("min_frames", 4))
+        S, R = int(g["stall_frame"]), int(g["recover_frame"])
+        pre_max = int(g.get("pre_max", 40))
+        during_n = int(g.get("during_frames", 4))
+        margin_s = float(g.get("dump_margin_s", 12))
+        cap = float(g.get("disk_cap_gib", 10))
+        limit = float(s.fc.get("frame_timeout") or FRAME_TIMEOUT)
+        tool = Path(s.fc["display_tool"]).name
+
+        def held() -> str:                                # 落盘图上限报错时的明细：还没解的帧有多少是 chain 段的
+            ch = win.get("chain") if (win.get("chain") or {}).get("pending") else None
+            on = s.frames_on_disk(exclude=cache)
+            nc = len(set(on) & set((ch or {}).get("seqs") or []))
+            return "盘上还有 %d 帧没解，其中 chain 段 %d 帧，一帧约 %.0f MB" % (len(on), nc, s.frame_bytes() / 1e6)
+
+        base = s.scan()                                   # 基准在断流之前取（帧号 S 还到不了）
+        marks["stall_baseline"] = base
+        if s.model_frame() >= pre_dump_at:
+            raise CaptureError("GPU 相机时间线：chain 段采完时模型已经到了帧号 %d，断流前的一段要在帧号 %d 之前开始落盘："
+                               "调大 gpu_timeline.stall_frame" % (s.model_frame(), pre_dump_at))
+        status_before = s.hook("mr_status")
+        s.wait_model_frame(pre_dump_at, what="断流前的一段开始落盘")
+        floor = s.max_seq()
+        s.set_dump(True)
+        i0 = len(s.samples)
+        s.say("断流前的一段：帧号 %d 起落盘，只留最近 %d 帧，等模型报相机异常（预期在帧号 %d）" % (s.model_frame(), pre_max, S))
+        cur = s.model_frame()
+        last, t_last = cur, time.time()
+        while True:                                       # 不解码：反应时间要短
+            s.sample()
+            cur = s.model_frame()
+            s.prune_rolling(cur - pre_max, floor)
+            s.disk_guard(cap, held)
+            if s.scan()["mr_abnormal"] > base["mr_abnormal"]:
+                break
+            if cur > S + 16:
+                raise CaptureError("帧号过了 %d（模型到了 %d），模型没有上报相机异常" % (S, cur))
+            if cur != last:
+                last, t_last = cur, time.time()
+            elif time.time() - t_last > limit:
+                raise CaptureError("等了 %d 秒，模型证据表里的帧号停在 %d，没有上报相机异常（预期在帧号 %d）" % (limit, cur, S))
+            time.sleep(0.2)
+        i_ab = len(s.samples)
+        q_rec = s.max_seq()                               # 拦帧期间证据表不长：这之后的行都是重新开屏以后的
+        st = marks["stall"] = {"abnormal_seen_at_model_frame": cur, "display_before": s.hook("vst_status")}
+        s.hook("vst_recover")                             # 顶替 AP 驱动：清异常，再开屏
+        _, out = s.sh("sudo /tmp/%s %s" % (tool, " ".join(shlex.quote(a) for a in s.fc["display_on"])), check=False)
+        st.update(display_reopen=(out.strip().splitlines() or [""])[-1], display_after=s.hook("vst_status"),
+                  seq_at_recover=q_rec, mr_status=s.hook("mr_status"), mr_status_before=status_before)
+        s.say("相机异常：%s → 清异常并重新开屏 → %s" % (st["display_before"], st["display_after"]))
+        # 开屏以后：落 during_frames 帧断流中的帧（两只眼都要有），关掉落盘
+        i_dur = len(s.samples)
+        t_last, n_last = time.time(), -1
+        while True:
+            s.sample()
+            rows = [r for r in s.input_rows(q_rec) if r["file"] != "-"]
+            s.disk_guard(cap, held)
+            if rows and "reopen_frame" not in st:
+                st["reopen_frame"] = rows[0]["frame_no"]
+                if rows[0]["frame_no"] >= R - during_n - 2:
+                    raise CaptureError("开屏以后模型收到的第一帧是帧号 %d，离恢复（帧号 %d）不到 %d 帧：断流段在重新开屏之前就快结束了，"
+                                       "加长断流（gpu_timeline.recover_frame 和 camera_drop_range）" % (rows[0]["frame_no"], R, during_n + 2))
+            if len([r for r in rows if 0 <= r["frame_no"] < R]) >= during_n or any(r["frame_no"] >= R for r in rows):
+                break
+            if len(rows) != n_last:
+                n_last, t_last = len(rows), time.time()
+            elif time.time() - t_last > limit:
+                raise CaptureError("重新开屏以后等了 %d 秒，模型没有再收到帧（开屏结果 %s）" % (limit, st["display_after"]))
+            time.sleep(0.2)
+        s.set_dump(False)
+        # 断流前那一段的运行时日志现在就取：日志只留最后 4000 行、一帧一行（拦帧时也记），解积压的帧要十几分钟，
+        # 解完再取就滚出去了。从断流前一段的段首到这里最多 pre_max 帧加上断流的长度，远不到 4000 行
+        aux_pre = s.runtime_aux_snapshot()
+        ins = s.input_rows(floor)
+        first = next((r for r in ins if r["frame_no"] >= S), None)
+        if first is None:
+            raise CaptureError("证据表里找不到断流的那一帧（帧号 ≥ %d）" % S)
+        s_frame, s_seq = first["frame_no"], first["seq"]
+        kept_pre = [r for r in ins if 0 <= r["frame_no"] < s_frame and r["seq"] < s_seq and s.file_present(r["file"])]
+        sampled = sorted({x["seq"] for x in s.samples[i0:i_ab] if isinstance(x.get("seq"), int) and x["seq"] < s_frame})
+        lo = None
+        for cand in sorted({r["frame_no"] for r in kept_pre}, reverse=True):     # 最靠近断流、又够数的一段
+            if len([r for r in kept_pre if r["frame_no"] >= cand]) >= need and \
+                    len([n for n in sampled if cand <= n < s_frame]) >= AP_MIN_SAMPLES:
+                lo = cand
+                break
+        if lo is None:
+            lo = min([r["frame_no"] for r in kept_pre] or [s_frame - 1])
+            s.say("断流前的一段只留下 %d 帧、截屏采到 %d 个帧号（要 %d 帧、%d 个）：整段都用，交给判定（调大 gpu_timeline.pre_max）"
+                  % (len(kept_pre), len([n for n in sampled if lo <= n < s_frame]), need, AP_MIN_SAMPLES))
+        s.prune_rolling(lo, floor, protect=[s_seq])
+        pre = s.dumped_seqs(lo, s_frame - 1, floor)
+        during = [s_seq] + [r["seq"] for r in s.input_rows(q_rec) if r["file"] != "-" and 0 <= r["frame_no"] < R]
+        backlog = pre + during
+        chain = win.get("chain") if (win.get("chain") or {}).get("pending") else None
+        if chain:                                         # 断流之前采的 chain 段也还没解：排在最后
+            ck = chain["seqs"][min(1, len(chain["seqs"]) - 1)] if (chain.get("keep") and chain["seqs"]) else None
+            backlog += [q for q in chain["seqs"] if q not in backlog]
+        keep_of = lambda q: ("chain", q) if (chain and q == ck) else None      # noqa: E731
+        s.mr_settle_seqs(backlog)
+        # 趁断流还没结束先解积压的帧，到了恢复帧之前该开落盘的时候停下，剩下的恢复以后再解
+        rate = s.model_rate()
+        rates["after_reopen"] = round(rate, 2)
+        margin_f = max(2, int(math.ceil(rate * margin_s)))
+        state = s.mr_state_cached()
+        per, measured = MR_DECODE_GUESS_S, 0.0            # 第一帧解之前按保守的估计留余量，解过以后按实测
+        for q in backlog:
+            if s.model_frame() >= R - margin_f - int(math.ceil(rate * per)):
+                break
+            t1 = time.time()
+            s.mr_decode([q], cache, keep=keep_of(q), state=state)
+            measured = max(measured, time.time() - t1)
+            per = measured
+        per = measured
+        rates["decode_seconds_per_frame"] = round(per, 1)
+        s.say("断流期间解了 %d / %d 帧（每帧约 %.1f 秒），恢复帧 %d 之前 %d 帧打开落盘" % (
+            len([q for q in backlog if q in cache]), len(backlog), per, R, margin_f))
+        s.wait_model_frame(R - margin_f, what="恢复之前打开落盘")
+        floor_rec = s.max_seq()
+        s.set_dump(True)
+        i_rec = len(s.samples)
+        cur = cur_on = s.model_frame()
+        last, t_last = cur, time.time()
+        while s.scan()["mr_recovered"] < base["mr_recovered"] + 2:     # 两只眼各一条
+            s.sample()
+            cur = s.model_frame()
+            s.prune_rolling(R, floor_rec)
+            s.disk_guard(cap, held)
+            if cur > R + 16:
+                raise CaptureError("帧号过了 %d（模型到了 %d），模型没有给两只眼都记恢复" % (R, cur))
+            if cur != last:
+                last, t_last = cur, time.time()
+            elif time.time() - t_last > limit:
+                raise CaptureError("等了 %d 秒，模型证据表里的帧号停在 %d，没有恢复（预期在帧号 %d）" % (limit, cur, R))
+            time.sleep(0.2)
+        rec = next((r for r in s.input_rows(floor) if r["frame_no"] >= R), None)
+        if rec is None or not s.file_present(rec["file"]):
+            s.set_dump(False)
+            raise CaptureError("恢复的那一帧（帧号 %s）在重新打开落盘之前就处理完了：调大 gpu_timeline.dump_margin_s"
+                               % (rec or {}).get("frame_no"))
+        # 恢复帧通常是重新打开落盘以后才到的；开屏后帧号跳得太快、它在断流期间那一轮落盘里就到了的时候，落盘关着的
+        # 那几帧没有图，恢复后的一段从重新打开落盘以后的帧起
+        lo_post = rec["frame_no"] + 1 if rec["seq"] > floor_rec else max(rec["frame_no"], cur_on) + 1
+        # 积压的帧（断流前后、chain 段）这时多半还在盘上：恢复后的一段最长取到落盘图上限还放得下的帧数（留 2 帧给段尾之后、
+        # 关落盘之前落下的帧）。放不下 post_min 帧就现在报错，写明占用
+        room = int((cap * 2 ** 30 - s.frame_dir_bytes()) // s.frame_bytes()) - 2
+        post_max = min(seg_max, room)
+        if post_max < seg_min:
+            s.set_dump(False)
+            raise CaptureError("恢复后的一段只放得下 %d 帧（要至少 %d 帧；%s）：调大 gpu_timeline.disk_cap_gib，"
+                               "或调小 pre_max 或 segment_max" % (max(room, 0), seg_min, held()))
+        if post_max < seg_max:
+            s.say("落盘图上限：恢复后的一段最长 %d 帧（不是 %d 帧；%s）" % (post_max, seg_max, held()))
+        st["post_max_frames"] = post_max
+        try:
+            hi = s.collect_model("stall-post", lo_post, seg_min, post_max, floor_rec, i_rec, protect=[rec["seq"]],
+                                 cap_gib=cap, detail=held)
+        finally:
+            s.set_dump(False)
+        # 恢复后那一段的运行时日志也在解码之前取（理由同断流前的一段）
+        aux_post = s.runtime_aux_snapshot()
+        time.sleep(3.0)
+        post = s.dumped_seqs(lo_post, hi, floor_rec)
+        s.mr_settle_seqs(post + [rec["seq"]])
+        during.append(rec["seq"])                         # 恢复那一帧归断流期间（同 _run_mr_main），恢复后的一段不含它
+        state = s.mr_state_cached()
+        for q in backlog + [rec["seq"]]:
+            s.mr_decode([q], cache, keep=keep_of(q), state=state)
+        if chain:
+            chain.pop("pending", None)
+            chain.pop("keep", None)
+        s.mr_decode(post, cache, keep=("stall-post", post[min(1, len(post) - 1)]) if ("chain" not in win and post) else None,
+                    state=state)
+        s.mr_prune(s.max_seq(), cache)
+        tl = sorted((f for f in state[1]["timeline"].values() if f["seq"] > floor), key=lambda f: f["seq"])
+        first_st = next((f for f in tl if any(e["stalled"] for e in f["eyes"].values())), None)
+        st.update(recovered_seen=True, mr_status_after=s.hook("mr_status"), display_final=s.hook("vst_status"),
+                  predicted_display_ns=first_st["t"] if first_st else None,
+                  hook="（GPU 路线：相机目录去掉曝光 j=%s，时间折返延长到 %d s）" % (
+                      "..".join(str(x) for x in mrc.get("camera_drop_range") or []) or "?", int(mrc["camera_span_ns"]) // 10 ** 9),
+                  schedule={"stall_frame": S, "recover_frame": R, "dropped_range": mrc.get("camera_drop_range"),
+                            "expected_stall_frame_no": s_frame, "expected_recover_frame_no": rec["frame_no"],
+                            "interval_ns": MR.INTERVAL_NS[int(mrc.get("hz", 72))]})
+        sampled_pre = sorted({x["seq"] for x in s.samples[i0:i_ab] if isinstance(x.get("seq"), int) and lo <= x["seq"] < s_frame})
+        sampled_post = sorted({x["seq"] for x in s.samples[i_rec:] if isinstance(x.get("seq"), int) and lo_post <= x["seq"] <= hi})
+        seg = {"by": "model", "model_fps": rates.get("ready"), "ap_every_frame": False}
+        win["stall-pre"] = {"lo": lo, "hi": s_frame - 1, "seqs": pre, "i0": i0, "i1": i_ab, "aux": aux_pre,
+                            "segment": dict(seg, lo=lo, hi=s_frame - 1, lead_frames=lo - pre_dump_at, ap_sampled=sampled_pre,
+                                            rolling=pre_max)}
+        win["stall-during"] = {"lo": s_frame, "hi": rec["frame_no"], "seqs": during, "i0": i_dur, "i1": i_rec}
+        win["stall-post"] = {"lo": lo_post, "hi": hi, "seqs": post, "i0": i_rec, "i1": len(s.samples), "aux": aux_post,
+                             "segment": dict(seg, lo=lo_post, hi=hi, model_fps=rates["after_reopen"], lead_frames=None,
+                                             ap_sampled=sampled_post)}
+        if "chain" not in win:
+            win["chain"] = dict(win["stall-post"])
+        s.say("相机断流：帧号 %d 起断流，开屏后从 %s 收帧，帧号 %d 恢复；断流前的一段 %d–%d，恢复后的一段 %d–%d" % (
+            s_frame, st.get("reopen_frame"), rec["frame_no"], lo, s_frame - 1, lo_post, hi))
+
     def _mr_output_switch(self, s) -> Dict:
         """窗口路径在切换虚拟时钟时请求同尺寸 90 Hz，记录实际模式，租约路径只读。"""
         w, h = s.fc["size"]
@@ -1972,8 +2694,9 @@ class EmuAdapter:
 
     def _mr_cap(self, s, w: Dict, cache: Dict[int, List[Dict]], rpc, order, aux, fault=None, hook=None) -> Dict:
         rows = [f for q in w["seqs"] for f in cache.get(q, [])]
-        cap = assemble(s.fc, "lr", w["lo"], w["hi"], s.samples[w["i0"]:w["i1"]], aux, rows, rpc, order, s.backend,
-                       fault=fault, hook=hook)
+        # GPU 路线的段带着来历（AP 侧只是采样）和段采完时取的运行时日志；默认路径的段没有这两项，和原来一样
+        cap = assemble(s.fc, "lr", w["lo"], w["hi"], s.samples[w["i0"]:w["i1"]], w.get("aux") or aux, rows, rpc, order,
+                       s.backend, fault=fault, hook=hook, segment=w.get("segment"))
         cap["source"]["rpc_all"] = [e for e in cap["source"]["rpc_all"] if not e["name"].startswith("mr_")]
         cap["source"]["kept_frame"] = next((f.get("seq") for f in rows if f.get("kept")), None)
         return cap
@@ -2001,7 +2724,7 @@ class EmuAdapter:
         put("chain", "chain", None, None)
         if "stall-post" in win:
             during = [f for q in win["stall-during"]["seqs"] for f in cache.get(q, [])]
-            put("camera-stall", "stall-pre", "stall-post", {
+            dist = {
                 "kind": "camera-stall", "predicted_frame": marks["stall_predicted"]["frame"],
                 "stalled": ev("mr_stalled"), "abnormal": ev("mr_abnormal"), "recovered": ev("mr_recovered"),
                 "gated": len(ev("mr_gate")), "display_before": marks["stall"]["display_before"],
@@ -2011,8 +2734,11 @@ class EmuAdapter:
                 "model_status": marks["stall"].get("mr_status"), "model_status_before": marks["stall"].get("mr_status_before"),
                 "camera_period_ns": s.camera.period(s.camera.camera_for(0)),
                 "predicted_display_ns": marks["stall"].get("predicted_display_ns"),
-                "recovery_by": "开发工具顶替 AP 驱动：hook vst recover + 重新发开屏请求"},
-                hook="（相机目录里去掉了连着的三次曝光）")
+                "recovery_by": "开发工具顶替 AP 驱动：hook vst recover + 重新发开屏请求"}
+            if marks["stall"].get("schedule"):           # GPU 路线：排定的断流和恢复帧号，判定另外核对
+                dist["schedule"] = marks["stall"]["schedule"]
+            put("camera-stall", "stall-pre", "stall-post", dist,
+                hook=marks["stall"].get("hook") or "（相机目录里去掉了连着的三次曝光）")
         for case, post, kind in (("hz-switch", "hz-post", "mr_clock"), ("svc-reset", "reset-post", "mr_svc_reset")):
             if case in marks and post in win:
                 put(case, marks[case]["pre"], post, {
@@ -2092,6 +2818,9 @@ class EmuAdapter:
                 for f in cap["model"]:
                     f.pop("order", None)              # 行号是另一次启动的 transcript 里的，和正向运行的 RPC 没有先后可比
                 cap["source"].update(ap="取自正向运行的 chain 段", kept_frame=None)
+                borrowed = replay_segment(chain["source"])
+                if borrowed:                          # GPU 路线：借来的 AP 侧是采样，按 chain 段的段界判
+                    cap["source"]["segment"] = borrowed
                 return cap
 
             if case == "no-recover":
