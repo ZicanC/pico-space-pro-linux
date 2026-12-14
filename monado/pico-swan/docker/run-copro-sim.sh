@@ -5,6 +5,8 @@
 #   docker/run.sh sh /src/monado-pico/docker/run-copro-sim.sh
 set -eu
 B=/tmp/pc; S=/tmp/pcsim; SIMDIR=/tmp/pcsimdir
+# 垫片不用系统头文件（mini.h），clang 和 gcc 都能编：Docker 镜像里用 clang，Builder VM 的 SDK 根（psl monado test）没有 clang，用 gcc
+SHIM_CC=${SHIM_CC:-$(command -v clang || echo gcc)}
 rm -rf "$B" "$S" "$SIMDIR"; mkdir -p "$B" "$S" "$SIMDIR"
 (cd /src/pico-copro && tar -cf - Makefile include src tests tools) | tar -xf - -C "$B"
 find "$B" -name '*.o' -delete
@@ -21,7 +23,7 @@ make -s -C "$B" copro-cli CFLAGS="-O2 -g -Werror"
 
 cp /src/monado-pico/sim/sim.c /src/monado-pico/sim/shim.c /src/monado-pico/sim/mini.h /src/monado-pico/sim/proto.h "$S/"
 gcc -O2 -Wall -Wextra -Werror -o "$S/copro-sim" "$S/sim.c" -lm
-clang -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -o "$S/shim.so" "$S/shim.c" -ldl
+"$SHIM_CC" -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -o "$S/shim.so" "$S/shim.c" -ldl
 COPRO_SIM_POSE_HZ=200 "$S/copro-sim" "$SIMDIR" /tmp/pcsim.transcript &
 SIMPID=$!
 for _ in $(seq 100); do [ -e "$SIMDIR/ready" ] && break; sleep 0.05; done

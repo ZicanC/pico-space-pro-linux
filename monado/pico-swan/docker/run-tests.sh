@@ -11,6 +11,8 @@ echo "== tests_pico_swan (PICO_SWAN_PREDICT=monado PICO_SWAN_DISPLAY_MODE=dpu)"
 PICO_SWAN_PREDICT=monado PICO_SWAN_DISPLAY_MODE=dpu "$T" || RC=1
 if [ -f /ddc/left.yaml ]; then
 	echo "== tests_pico_swan [ddc-real] against /ddc"
-	PICO_SWAN_DDC_REAL_DIR=/ddc "$T" "[ddc-real]" -s 2>&1 | grep -E "^ddc-real|test cases|assertions|FAILED" || RC=1
+	# sh 没有 pipefail，管道的退出码是 grep 的：先把输出收进变量（不落盘），退出码单独记，再只打印汇总行
+	OUT=$(PICO_SWAN_DDC_REAL_DIR=/ddc "$T" "[ddc-real]" -s 2>&1) || RC=1
+	printf '%s\n' "$OUT" | grep -E "^ddc-real|test cases|assertions|FAILED" || true
 fi
 exit $RC

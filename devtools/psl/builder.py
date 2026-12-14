@@ -1079,6 +1079,8 @@ def build(p: Paths, recipe_dir: str, ccache: bool = False) -> Dict[str, object]:
 # psl-sdk 镜像在 Builder VM 里的等价物：缓存盘上的 /var/cache/psl/sdk/<id>/root，由 stageA 的 rootfs ext4（和 Docker 底座
 # 同样的 tar 参数复制）+ sdk/packages.lock 的包（在 chroot 里原样运行 build-sdk.sh build）组成，所以包集合和 psl-sdk 镜像
 # 逐包相同。每次运行在它上面叠一层 overlay（上层用完删掉）：和一次性容器一样干净（devtools/sdk/in-builder/sdkroot.sh）。
+# --relock 和缺包时的下载不能在 SDK 根上做（锁里的包已经装上了）：在底座 /var/cache/psl/sdkbase/<ext4 sha256 前 16 位>/root
+# 上叠一次性 overlay 运行 build-sdk.sh relock|fetch（sdkbase_run）。
 SDKROOT_GUEST = "/var/cache/psl/sdk"
 SCRATCH_GUEST = "/var/cache/psl/scratch"
 SDKROOT_FORMAT = "psl-builder-sdkroot/1"
@@ -1122,7 +1124,7 @@ def sdkroot_inputs() -> Dict[str, object]:
     if probs:
         C.die("\n  ".join(probs))
     if not S.PACKAGES_LOCK.exists():
-        C.die("没有 %s：先运行 psl sdk build --relock（Docker）" % C.rel(S.PACKAGES_LOCK))
+        C.die("没有 %s：先运行 psl sdk build --relock" % C.rel(S.PACKAGES_LOCK))
     lock = S.parse_lock()
     probs = S.lock_problems(lock, dbshas, pkgset)
     if probs:
@@ -1164,8 +1166,15 @@ def sdkroot_build(p: Paths, force: bool = False) -> Dict[str, object]:
     lock = inp["lock"]
     files, missing = S.lock_files(lock)                         # type: ignore[arg-type]
     if missing:
-        C.die("包缓存里缺 %d 个锁定的包文件（%s…）：Builder VM 的 SDK 根离线构建，先用 Docker 的 psl sdk build 下载，"
-              "或把这些文件放进 %s" % (len(missing), " ".join(missing[:4]), C.rel(C.PKG_CACHE)))
+        # 和 Docker 路径的 fetch 一样：在底座上的一次性 overlay 里（联网）按锁定版本下载到 devtools/cache/pkg
+        C.info("缓存里缺 %d 个锁定的包，先按锁定版本下载到 %s" % (len(missing), C.rel(C.PKG_CACHE)))
+        env = S._common_env(inp["dbshas"], str(inp["pkgset"]))     # type: ignore[arg-type]
+        sdkbase_run(p, "fetch", env, str(inp["rootfs_sha"]), inp["pkgs"])     # type: ignore[arg-type]
+        files, missing = S.lock_files(lock)                     # type: ignore[arg-type]
+        if missing:
+            C.die("下载后包缓存里仍缺 %d 个锁定的包文件（%s…）：镜像站可能已经没有这些版本（Arch Linux ARM 没有历史快照），"
+                  "把这些文件放进 %s，或 psl sdk build --relock 换新锁"
+                  % (len(missing), " ".join(missing[:4]), C.rel(C.PKG_CACHE)))
     t0 = time.time()
     job = "%s-sdkroot" % time.strftime("%Y%m%d-%H%M%S")
     jd = p.jobs / job
@@ -1210,6 +1219,74 @@ def sdkroot_build(p: Paths, force: bool = False) -> Dict[str, object]:
     shutil.rmtree(str(res), ignore_errors=True)
     C.info("SDK 根 %s 已生成（%.0f 秒）" % (rid, seconds))
     return info
+
+
+SDKBASE_GUEST = "/var/cache/psl/sdkbase"
+
+
+def sdkbase_ensure(p: Paths, rootfs_sha: str, pkgs: Dict[str, str]) -> str:
+    """虚拟机里的 SDK 底座（stageA rootfs ext4 的复制，sdkroot.sh base；和 SDK 根共用同一个按 ext4 sha256 的缓存），
+    宿主按 stageA 的 tree.list / tree.sha256 核对（和 Docker 路径导入底座镜像后的核对相同）。返回底座根目录在虚拟机里的路径。"""
+    from psl import sdk as S
+    job = "%s-sdkbase-%d" % (time.strftime("%Y%m%d-%H%M%S"), os.getpid())
+    img = C.stagea_paths()["rootfs_dir"] / S.ROOTFS_IMG
+    C.require(img, "先在 stageA 里构建 rootfs：%s/rootfs/build-rootfs.sh" % C.STAGEA)
+    res = p.out / "jobs" / job
+    try:
+        script = guest_path(p, sdkroot_script(), job, 0)
+        cmd = "sudo bash %s base %s %s %s %s" % tuple(shlex.quote(x) for x in (
+            script, SDKBASE_GUEST, guest_path(p, img, job, 1), rootfs_sha, "/psl/out/jobs/%s" % job))
+        if ssh(p, cmd, check=False).returncode:
+            C.die("准备 SDK 底座失败，见上面的输出")
+        caps = [l for l in (res / "caps-src.txt").read_text(errors="surrogateescape").splitlines() if l.strip()]
+        S.verify_tree_listing((res / "base-check.txt").read_text(encoding="utf-8", errors="surrogateescape"), caps, pkgs)
+    finally:
+        shutil.rmtree(str(p.jobs / job), ignore_errors=True)
+        shutil.rmtree(str(res), ignore_errors=True)
+    return "%s/%s/root" % (SDKBASE_GUEST, rootfs_sha[:16])
+
+
+def sdkbase_run(p: Paths, mode: str, env: Dict[str, object], rootfs_sha: str, pkgs: Dict[str, str]) -> str:
+    """在 SDK 底座上的一次性 overlay 里（root、联网）原样运行 in-container/build-sdk.sh relock|fetch：Docker 路径
+    _Container(..., caches=True) 的等价物。输入（sdk._inputs()，relock 不带锁）放在 /tmp/psl-sdk；包缓存
+    devtools/cache/pkg 是可写的 bind 挂载（新下载的包结束后写回宿主），stageA/cache/pkg 只读。
+    返回 relock 的解析结果（/tmp/psl-sdk/resolved 的内容），fetch 返回 ""。"""
+    from psl import sdk as S
+    if mode not in ("relock", "fetch"):
+        C.die("sdkbase_run：未知模式 %r" % mode)
+    with vm_session(p) as p:
+        root = sdkbase_ensure(p, rootfs_sha, pkgs)
+        tmp = Path(tempfile.mkdtemp(prefix="sdk-%s-" % mode, dir=str(p.jobs)))
+        try:
+            with tarfile.open(fileobj=io.BytesIO(S._inputs(env, with_lock=(mode == "fetch")))) as tf:
+                kw = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+                tf.extractall(str(tmp), **kw)                   # type: ignore[arg-type]
+            C.PKG_CACHE.mkdir(parents=True, exist_ok=True)
+            mounts = sdkbase_mounts(tmp / "psl-sdk")
+            cp = _run_in_root(p, root, ["bash", "/tmp/psl-sdk/src/in-container/build-sdk.sh", mode], name="sdk-" + mode,
+                              mounts=mounts, env={}, user="root", network=True, capture=False, workdir="/",
+                              caches=False, shm="64m", check=False, privileged=False)
+            if cp.returncode:
+                C.die("%s失败（退出码 %d，见上面的输出）" % ("解析" if mode == "relock" else "下载锁定的包", cp.returncode))
+            if mode == "fetch":
+                return ""
+            out = tmp / "psl-sdk" / "resolved"
+            if not out.is_file():
+                C.die("build-sdk.sh relock 没有写出解析结果")
+            return out.read_text()
+        finally:
+            shutil.rmtree(str(tmp), ignore_errors=True)
+
+
+def sdkbase_mounts(inputs: Path) -> List[Tuple[object, str, str]]:
+    """sdkbase_run 的挂载：输入目录（rw：脚本写的 resolved 要取回）、可写的包缓存（bind：只把新下载的包写回）、
+    只读的 stageA 包缓存。容器里的位置与 Docker 路径 _Container 的 -v 相同。"""
+    from psl import sdk as S
+    m: List[Tuple[object, str, str]] = [(inputs, "/tmp/psl-sdk", "rw"), (C.PKG_CACHE, S.CACHE_IN, "bind")]
+    stagea_pkg = C.stagea_paths()["pkg_cache"]
+    if stagea_pkg.is_dir():
+        m.append((stagea_pkg, S.STAGEA_CACHE_IN, "ro"))
+    return m
 
 
 class vm_session:
@@ -1335,23 +1412,37 @@ def sdk_run(cmd, *, mounts: Sequence[Tuple] = (), env: Optional[Dict[str, Option
         if not st["up_to_date"]:
             C.info("Builder VM 里没有当前的 SDK 根（需要 %s）：先生成" % st["want"])
             sdkroot_build(p)
-        rid = str(st["want"])
-        job = "%s-%s-%d-%d" % (time.strftime("%Y%m%d-%H%M%S"), re.sub(r"[^A-Za-z0-9_.-]", "-", name or "sdkrun"),
-                               os.getpid(), next(_job_seq))
-        jd = p.jobs / job
-        outd = p.out / "jobs" / job
-        try:
-            jd.mkdir(parents=True)
-            outd.mkdir(parents=True)
-            return _sdk_run_job(p, rid, job, jd, outd, cmd, mounts=mounts, env=env, user=user, network=network,
-                                capture=capture, workdir=workdir, caches=caches, shm=shm, check=check,
-                                privileged=privileged, tty=tty, stdin_null=stdin_null)
-        finally:
-            shutil.rmtree(str(jd), ignore_errors=True)
-            shutil.rmtree(str(outd), ignore_errors=True)
+        return _run_in_root(p, "%s/%s/root" % (SDKROOT_GUEST, st["want"]), cmd, name=name, mounts=mounts, env=env,
+                            user=user, network=network, capture=capture, workdir=workdir, caches=caches, shm=shm,
+                            check=check, privileged=privileged, tty=tty, stdin_null=stdin_null)
 
 
-def _sdk_run_job(p: Paths, rid: str, job: str, jd: Path, outd: Path, cmd, *, mounts, env, user, network, capture,
+def _run_in_root(p: Paths, root: str, cmd, *, name: Optional[str], **kw) -> subprocess.CompletedProcess:
+    """sdk_run 的一次运行：在虚拟机里的 root（SDK 根，或 --relock 用的底座）上叠一次性 overlay。作业目录用完删掉。"""
+    job = "%s-%s-%d-%d" % (time.strftime("%Y%m%d-%H%M%S"), re.sub(r"[^A-Za-z0-9_.-]", "-", name or "sdkrun"),
+                           os.getpid(), next(_job_seq))
+    jd = p.jobs / job
+    outd = p.out / "jobs" / job
+    try:
+        jd.mkdir(parents=True)
+        outd.mkdir(parents=True)
+        return _sdk_run_job(p, root, job, jd, outd, cmd, **kw)
+    finally:
+        shutil.rmtree(str(jd), ignore_errors=True)
+        shutil.rmtree(str(outd), ignore_errors=True)
+
+
+VOL_GUEST = "/var/cache/psl/vol"        # 'vol' 挂载：缓存盘上留着的目录（相当于 docker 的命名卷）
+_VOL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*$")
+
+
+def vol_path(name: str) -> str:
+    if not _VOL_NAME.match(str(name)):
+        C.die("vol 挂载的名字只能用字母、数字和 _.-：%r" % (name,))
+    return "%s/%s" % (VOL_GUEST, name)
+
+
+def _sdk_run_job(p: Paths, root: str, job: str, jd: Path, outd: Path, cmd, *, mounts, env, user, network, capture,
                  workdir, caches, shm, check, privileged, tty=False, stdin_null=False) -> subprocess.CompletedProcess:
     allm = list(mounts)
     envs: Dict[str, Optional[str]] = {}
@@ -1368,9 +1459,13 @@ def _sdk_run_job(p: Paths, rid: str, job: str, jd: Path, outd: Path, cmd, *, mou
     spec_mounts, backs = [], []
     for i, m in enumerate(allm):
         host, inside, mode = (tuple(m) + ("rw",))[:3]
+        if mode not in ("ro", "rw", "out", "in", "bind", "vol") or not str(inside).startswith("/") or "|" in str(inside):
+            C.die("sdk_run：挂载要写成 (宿主路径, 容器里的绝对路径, 'ro'|'rw'|'out'|'in'|'bind')，"
+                  "或 (名字, 容器里的绝对路径, 'vol')：%r" % (m,))
+        if mode == "vol":
+            spec_mounts.append("vol|%s|%s|" % (vol_path(str(host)), inside))
+            continue
         hp = Path(host).expanduser().resolve()
-        if mode not in ("ro", "rw", "out", "in", "bind") or not str(inside).startswith("/") or "|" in str(inside):
-            C.die("sdk_run：挂载要写成 (宿主路径, 容器里的绝对路径, 'ro'|'rw'|'out'|'in'|'bind')：%r" % (m,))
         if mode == "bind" and not hp.is_dir():
             C.die("bind 挂载只能是目录：%s" % hp)
         if mode != "out" and not hp.exists():
@@ -1390,7 +1485,7 @@ def _sdk_run_job(p: Paths, rid: str, job: str, jd: Path, outd: Path, cmd, *, mou
     envl = [k if v is None else "%s=%s" % (k, v) for k, v in envs.items()]
     envl = ["%s=%s" % (k, os.environ.get(k, "")) if "=" not in k else k for k in envl]
     spec = "".join([
-        _spec_line("ROOT", "%s/%s/root" % (SDKROOT_GUEST, rid)), _spec_line("SCRATCH", "%s/%s" % (SCRATCH_GUEST, job)),
+        _spec_line("ROOT", root), _spec_line("SCRATCH", "%s/%s" % (SCRATCH_GUEST, job)),
         _spec_line("RUN_USER", user or "root"), _spec_line("NETWORK", "1" if network else "0"),
         _spec_line("PRIVILEGED", "1" if privileged else "0"), _spec_line("SHM", shm),
         _spec_line("HOSTNAME_", "psl-sdk"), _spec_line("WORKDIR", workdir), _spec_line("MAP_UID", os.getuid()),
@@ -1853,11 +1948,11 @@ def cmd_sdk_run(args) -> int:
     """psl builder sdk-run：给 shell 脚本用的 sdk_run()（compositor/、desktop/ 的构建和容器回归经过它）。"""
     mounts = []
     for v in args.volume or []:
-        parts = v.rsplit(":", 1) if v.rsplit(":", 1)[-1] in ("ro", "rw", "out") else [v, "rw"]
+        parts = v.rsplit(":", 1) if v.rsplit(":", 1)[-1] in ("ro", "rw", "out", "vol") else [v, "rw"]
         host, _, inside = parts[0].partition(":")
         if not host or not inside:
-            C.die("-v 要写成 宿主路径:容器里的路径[:ro|rw|out]：%s" % v)
-        mounts.append((Path(host), inside, parts[1]))
+            C.die("-v 要写成 宿主路径:容器里的路径[:ro|rw|out]，或 名字:容器里的路径:vol：%s" % v)
+        mounts.append((host if parts[1] == "vol" else Path(host), inside, parts[1]))
     env: Dict[str, Optional[str]] = {}
     for e in args.env or []:
         k, eq, val = e.partition("=")
@@ -1974,9 +2069,10 @@ def register(sub) -> None:
     x.set_defaults(func=cmd_job)
     x = s.add_parser("sdk-run", help="在 SDK 根上的一次性 chroot 里运行命令（M5.8：psl sdk run / 一次性 SDK 容器的等价物）",
                      description="虚拟机没运行时先启动、用完关机；SDK 根不是最新时先生成（psl sdk build）。"
-                                 "-v 的模式：ro 只读；rw 先拷进去、结束后并回宿主目录；out 开始为空、结束后并回去。"
+                                 "-v 的模式：ro 只读；rw 先拷进去、结束后并回宿主目录；out 开始为空、结束后并回去；"
+                                 "名字:路径:vol 是虚拟机缓存盘上留着的目录（相当于 docker 的命名卷）。"
                                  "默认用户 psl、没有网络、挂两个包缓存（只读），和一次性 SDK 容器一样。")
-    x.add_argument("-v", "--volume", action="append", metavar="宿主:容器[:ro|rw|out]")
+    x.add_argument("-v", "--volume", action="append", metavar="宿主:容器[:ro|rw|out]|名字:容器:vol")
     x.add_argument("-e", "--env", action="append", metavar="名字[=值]")
     x.add_argument("-w", "--workdir", default="/work", help="容器里的工作目录（默认 /work）")
     x.add_argument("--root", action="store_true", help="以 root 运行（默认 psl）")

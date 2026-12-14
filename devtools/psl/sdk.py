@@ -768,16 +768,41 @@ def ensure_base(rootfs_sha: Optional[str] = None, pkgs: Optional[Dict[str, str]]
 
 # ================================================================ relock
 def relock(base: str, dbshas: Dict[str, str], pkgs: Dict[str, str]) -> bool:
-    """解析顶层包的闭包（减去 rootfs）并写 sdk/packages.lock。返回锁文件内容是否变了。"""
+    """Docker 路径：在底座镜像的临时容器里解析顶层包的闭包（减去 rootfs）并写 sdk/packages.lock。返回锁文件内容是否变了。"""
     names = read_toplevel()
-    pkgset = package_set_hash(pkgs)
-    env = _common_env(dbshas, pkgset)
+    env = _common_env(dbshas, package_set_hash(pkgs))
     C.info("--relock：在底座里用锁定的同步数据库解析 %d 个顶层包的闭包" % len(names))
     with _Container(base, "relock", _inputs(env, with_lock=False), caches=True) as ctr:
         rc = ctr.start()
         if rc != 0:
             C.die("解析失败（退出码 %d，见上面的输出）" % rc)
         resolved = ctr.fetch("/tmp/psl-sdk/resolved").decode()
+    return write_lock(resolved, dbshas, pkgs, names)
+
+
+def relock_builder() -> bool:
+    """Builder VM 路径（M5.8 之后）：同样的输入核对，然后在虚拟机里的 SDK 底座（stageA rootfs 的复制，核对过 tree.list）
+    上的一次性 overlay 里原样运行 build-sdk.sh relock（联网；包缓存可写），写锁的规则与 Docker 路径相同（write_lock）。"""
+    from psl import builder as BV
+    dbshas = check_lock_dbs()
+    rootfs_sha, pkgs = rootfs_snapshot()
+    probs = rootfs_db_problems(pkgs)
+    if probs:
+        C.die("\n  ".join(probs))
+    if not rootfs_sha:
+        rootfs_sha = rootfs_sha256()
+    names = read_toplevel()
+    env = _common_env(dbshas, package_set_hash(pkgs))
+    C.info("--relock（Builder VM）：在 SDK 底座里用锁定的同步数据库解析 %d 个顶层包的闭包" % len(names))
+    with BV.vm_session() as p:
+        resolved = BV.sdkbase_run(p, "relock", env, rootfs_sha, pkgs)
+    return write_lock(resolved, dbshas, pkgs, names)
+
+
+def parse_resolved(resolved: str, dbshas: Dict[str, str], pkgs: Dict[str, str],
+                   names: Sequence[str]) -> List[Tuple[str, ...]]:
+    """build-sdk.sh relock 的结果（"repo 名字 版本 文件名 sha256"）→ 按名字排序的锁条目；格式不对、混进 rootfs 已有的包、
+    漏了顶层包时报错。"""
     entries = []
     for line in resolved.splitlines():
         parts = line.split()
@@ -791,10 +816,16 @@ def relock(base: str, dbshas: Dict[str, str], pkgs: Dict[str, str]) -> bool:
     missing = [n for n in names if n not in pkgs and n not in resolved_names]
     if missing:
         C.die("顶层包没有出现在解析结果里：%s" % " ".join(missing))
-    mc = mirror_conf()
+    return entries
+
+
+def lock_body(entries: Sequence[Sequence[str]], dbshas: Dict[str, str], pkgs: Dict[str, str],
+              names: Sequence[str], mc: Optional[Dict[str, object]] = None) -> List[str]:
+    """锁文件除第一行（生成时间）以外的全部内容。两个后端写出的锁只由这些输入决定。"""
+    mc = mc or mirror_conf()
     body = ["# 镜像站: %s" % mc["mirror"]]
-    body += ["#db %s %s" % (r, dbshas[r]) for r in mc["repos"]]
-    body += ["#rootfs-packages %s" % pkgset,
+    body += ["#db %s %s" % (r, dbshas[r]) for r in mc["repos"]]           # type: ignore[union-attr]
+    body += ["#rootfs-packages %s" % package_set_hash(pkgs),
              "#toplevel %s %s" % (toplevel_hash(names), " ".join(names)),
              "# #rootfs-packages = stageA rootfs 包集合的哈希：packages.manifest 的 \"名字 版本\" 行按字节序排序、"
              "每行以换行结尾后的 sha256",
@@ -804,7 +835,19 @@ def relock(base: str, dbshas: Dict[str, str], pkgs: Dict[str, str]) -> bool:
              % len(pkgs),
              "# repo name version filename sha256"]
     body += [" ".join(e) for e in entries]
-    old = PACKAGES_LOCK.read_text().splitlines()[1:] if PACKAGES_LOCK.exists() else None
+    return body
+
+
+def lock_body_of(text: str) -> List[str]:
+    """已有锁文件的正文（去掉第一行的生成时间）：relock 拿它和新的解析结果比，相同就不改写。"""
+    return text.splitlines()[1:]
+
+
+def write_lock(resolved: str, dbshas: Dict[str, str], pkgs: Dict[str, str], names: Sequence[str]) -> bool:
+    """把解析结果写成 sdk/packages.lock（两个后端共用）。正文与现有锁相同就不改写（锁哈希不变），返回是否改写了。"""
+    entries = parse_resolved(resolved, dbshas, pkgs, names)
+    body = lock_body(entries, dbshas, pkgs, names)
+    old = lock_body_of(PACKAGES_LOCK.read_text()) if PACKAGES_LOCK.exists() else None
     if old == body:
         C.info("解析结果与现有 sdk/packages.lock 相同（%d 个包），锁文件不变" % len(entries))
         return False
@@ -1274,11 +1317,11 @@ class use_backend:
 
 def cmd_build(args) -> int:
     if backend(getattr(args, "backend", None)) == "builder":
-        if args.relock:
-            C.die("--relock 要联网解析，只有 Docker 路径能做（PSL_BUILD_BACKEND=docker psl sdk build --relock）；"
-                  "Builder VM 按同一份 sdk/packages.lock 离线构建 SDK 根")
         from psl import builder as BV
         with BV.vm_session() as p:
+            if args.relock:
+                with _BuildLock():
+                    relock_builder()
             info = BV.sdkroot_build(p, force=args.force)
         print("builder-vm:sdkroot/%s" % info["id"])
         return 0

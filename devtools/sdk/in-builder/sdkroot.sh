@@ -12,6 +12,9 @@
 #          锁里的包文件（宿主已核对 sha256）连同 .sig 放进 root/var/cache/pacman/pkg，然后在没有网络的 chroot 里
 #          **原样**运行 in-container/build-sdk.sh build（安装、断言“已安装集合 = rootfs ∪ 锁”、配置、冒烟测试、清理）。
 #       成功后宿主核对 base-check.txt，再 mv <目录>.new <目录>。
+#   sdkroot.sh base <底座的父目录> <stageA ext4> <ext4 sha256> <取回目录>
+#       只做上面的第 1 步（同一个缓存），核对清单拷到 <取回目录>。psl sdk build --relock 和缺包时的下载在底座上的
+#       一次性 overlay 里（run 模式，ROOT = 底座）运行 build-sdk.sh relock|fetch：解析要在只有 rootfs 包的根上做。
 #   sdkroot.sh run <规格文件>
 #       在 <ROOT>（只读的 SDK 根）上叠一层 overlay（上层在 SCRATCH，用完删掉），新的 mount/pid/uts/ipc 命名空间，
 #       默认没有网络（unshare --net：只有 lo，和 docker --network none 一样），挂 proc、sys、/dev、/dev/shm、/run，
@@ -25,6 +28,8 @@
 #             不用先拷：只有改过、新建的文件进上层。结束后把上层的变化（文件、删掉的路径、整个换掉的目录）写到
 #             “拷回去的位置”，宿主照着改原来的目录。9p 上的文件属于宿主 uid：RUN_USER 不是 root 时，overlay 里
 #             的 psl 改成 MAP_UID（宿主 uid，同 in-container/entry.sh 给 Linux 宿主做的映射），才能在这些目录里写。
+#         vol 源 = 虚拟机缓存盘上的目录（不存在时建，属于 RUN_USER），读写绑定，运行结束后留着：相当于 docker 的
+#             命名卷（monado/pico-swan 的增量构建目录用它）。
 #       PRIVILEGED=1 时 /sys 可写（相当于 docker --privileged；chroot 里本来就是 root，loop 设备经 /dev 可用）。
 #       规格文件由宿主生成（bash 赋值，值都经过 shlex.quote）：ROOT SCRATCH RUN_USER NETWORK PRIVILEGED SHM HOSTNAME_ WORKDIR MAP_UID
 #       ENVS=(K=V …) MOUNTS=(…) CMD=(…)。退出码 = CMD 的退出码。
@@ -34,11 +39,11 @@ die() { log "错误: $*"; exit 1; }
 [ "$(id -u)" = 0 ] || die "要以 root 运行（sudo）"
 MODE=${1:?build|run}; shift
 
-if [ "$MODE" = build ]; then
-  D=${1:?目录} IMG=${2:?ext4} SHA=${3:?sha256} INPUTS=${4:?输入 tar} LIST=${5:?包文件清单}
-  N=$D.new
-  # 底座按 ext4 的 sha256 缓存在 sdkbase/<sha 前 16 位>（从 9p 读 4 GiB 的 ext4、复制、再核对要几分钟；本地复制几秒）
-  BASE=$(dirname "$D")/../sdkbase/${SHA:0:16}
+# 底座：stageA 的 rootfs ext4 只读 loop 挂载、用 export-rootfs.sh 同样的 tar 参数复制成 <底座目录>/root，连同核对清单
+# base-check.txt、caps-src.txt。按 ext4 的 sha256 缓存（从 9p 读 4 GiB 的 ext4、复制、再核对要几分钟；本地复制几秒），
+# 同一个父目录里别的底座删掉。build 和 base 两种模式共用。
+ensure_base() {  # ensure_base <底座目录> <ext4> <sha256>
+  local BASE=$1 IMG=$2 SHA=$3 R
   if [ ! -f "$BASE/base-check.txt" ]; then
     rm -rf "$BASE.new"; mkdir -p "$BASE.new/root" "$BASE.new/mnt"
     log "核对 $(basename "$IMG") 的 sha256（与 stageA/out/rootfs/SHA256SUMS 比对）"
@@ -66,6 +71,13 @@ if [ "$MODE" = build ]; then
   else
     log "底座 sdkbase/${SHA:0:16} 已有（按 ext4 sha256 缓存）"
   fi
+}
+
+if [ "$MODE" = build ]; then
+  D=${1:?目录} IMG=${2:?ext4} SHA=${3:?sha256} INPUTS=${4:?输入 tar} LIST=${5:?包文件清单}
+  N=$D.new
+  BASE=$(dirname "$D")/../sdkbase/${SHA:0:16}
+  ensure_base "$BASE" "$IMG" "$SHA"
   rm -rf "$N"; mkdir -p "$N"
   cp -a "$BASE/root" "$N/root"
   cp "$BASE/base-check.txt" "$BASE/caps-src.txt" "$N/"
@@ -95,6 +107,15 @@ if [ "$MODE" = build ]; then
   exit 0
 fi
 
+if [ "$MODE" = base ]; then
+  # 只要底座（psl sdk build --relock 和缺包时的下载在它上面的一次性 overlay 里运行 build-sdk.sh relock|fetch：
+  # 解析要在只有 rootfs 包的根上做，SDK 根已经装了锁里的包）。核对清单拷到 <取回目录>，宿主比对 stageA 的 tree.list。
+  P=${1:?底座的父目录} IMG=${2:?ext4} SHA=${3:?sha256} BACK=${4:?取回目录}
+  ensure_base "$P/${SHA:0:16}" "$IMG" "$SHA"
+  mkdir -p "$BACK"; cp "$P/${SHA:0:16}/base-check.txt" "$P/${SHA:0:16}/caps-src.txt" "$BACK/"
+  exit 0
+fi
+
 [ "$MODE" = run ] || die "未知模式 $MODE"
 SPEC=${1:?规格文件}
 # shellcheck disable=SC1090
@@ -108,6 +129,9 @@ gid=$(awk -F: -v u="$RUN_USER" '$1 == u {print $4}' "$ROOT/etc/passwd")
 i=0
 for m in "${MOUNTS[@]}"; do
   IFS='|' read -r mode src inside back <<< "$m"
+  if [ "$mode" = vol ] && [ ! -d "$src" ]; then
+    mkdir -p "$src"; chown "$uid:$gid" "$src"
+  fi
   if [ "$mode" = rw ]; then
     d=$S/rw$i
     if [ -n "$src" ] && [ ! -d "$src" ]; then     # 单个文件（例如开发密钥）：拷一份，属于运行的用户，权限不变

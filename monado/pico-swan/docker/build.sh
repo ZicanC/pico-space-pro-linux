@@ -15,5 +15,6 @@ cmake -S /build/monado -B /build/out -G Ninja \
   -DXRT_BUILD_DRIVER_PICO_SWAN=ON \
   -DPICO_COPRO_DIR=/build/pico-copro \
   "$@"
-ninja -C /build/out
+# NINJA_JOBS：ninja 的并行数（不设时 ninja 按 CPU 数；Builder VM 内存小，psl monado test 按内存设）
+ninja -C /build/out ${NINJA_JOBS:+-j "$NINJA_JOBS"}
 (cd /build/out && ctest --output-on-failure)

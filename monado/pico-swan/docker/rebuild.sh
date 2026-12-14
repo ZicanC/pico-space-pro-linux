@@ -7,4 +7,4 @@ rm -rf /build/pico-copro && mkdir -p /build/pico-copro
 (cd /src/pico-copro && tar -cf - Makefile include src tests) | tar -xf - -C /build/pico-copro
 find /build/pico-copro -name '*.o' -delete
 if [ $# -eq 0 ]; then set -- tests_pico_swan; fi
-ninja -C /build/out "$@"
+ninja -C /build/out ${NINJA_JOBS:+-j "$NINJA_JOBS"} "$@"
