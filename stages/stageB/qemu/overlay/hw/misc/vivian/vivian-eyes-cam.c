@@ -91,6 +91,42 @@ typedef struct {
     CamPose in_head;
 } CamIntr;
 
+/*
+ * M5.11 round 4: the decoded camera images, kept by CONTENT for the plane
+ * cache below.
+ *
+ * Before, one image was kept and its generation went up on every load. A
+ * recording with two cameras (the left eye on camera 0, the right on camera 1,
+ * which is what the interactive simulator renders) loads the other camera's
+ * image on every single eye, so the generation changed on every call and the
+ * plane cache could never hit, even with a still head and an unchanged camera
+ * frame.
+ *
+ * Now every decoded image gets a content id: equal to the id of a kept image
+ * whose bytes and size are identical (memcmp), otherwise a new one. Ids are
+ * handed out only that way, and a kept buffer is never written after it was
+ * decoded, so two equal ids always mean byte-identical images: the plane cache
+ * keyed on the id gives exactly the plane the computation would.
+ *
+ * What is read from disk, and when, is unchanged: a file is read exactly when
+ * the old one-slot cache read it (its name differs from the image used last),
+ * the same reader, the same error handling. The slots only remember what was
+ * decoded; they never stand in for a read.
+ *
+ * Bounded: at most CAM_IMG_SLOTS images, and the ones other than the image in
+ * use together at most CAM_IMG_BUDGET bytes (older ones are dropped first). An
+ * image larger than the budget is still used, alone, as before.
+ */
+#define CAM_IMG_SLOTS   4u
+#define CAM_IMG_BUDGET  ((size_t)64 << 20)
+
+typedef struct {
+    uint8_t *px;                    /* NULL = empty slot */
+    unsigned w, h;
+    uint64_t cid;                   /* content id, from 1 */
+    uint64_t used;                  /* last use, for dropping the oldest */
+} CamImg;
+
 struct VivianEyeCam {
     VivianEPState *s;
     char *dir;
@@ -114,10 +150,15 @@ struct VivianEyeCam {
     bool stalled[2];
     uint64_t n_stall, n_recover, n_hold;
 
-    /* the loaded camera image, cached by file name */
+    /*
+     * The camera image in use: the slot img_cur, decoded from the file
+     * img_name (a file is read only when its name differs from img_name, as
+     * before M5.11 round 4). The slots: see CamImg.
+     */
     char *img_name;
-    uint8_t *img;
-    unsigned img_w, img_h;
+    int img_cur;                    /* slot index, -1 = none yet */
+    CamImg imgs[CAM_IMG_SLOTS];
+    uint64_t img_tick, img_next_cid;
 
     uint8_t *plane[2];              /* the last plane per eye: "hold" uses it */
     /*
@@ -125,8 +166,8 @@ struct VivianEyeCam {
      * camera image, the same reprojection matrix and the same panel size give
      * the same plane byte for byte, so it is reused instead of recomputed
      * (a still head during a camera stall, or reproject=off on a held image).
+     * The image is identified by its content id (round 4, see CamImg).
      */
-    uint64_t img_gen;               /* bumped whenever c->img changes */
     bool pc_ok[2], pc_off[2];
     uint64_t pc_gen[2], pc_oob[2];
     double pc_mi[2][9];
@@ -902,14 +943,29 @@ void vivian_eye_cam_svc_reset(VivianEyeCam *c)
     }
 }
 
+static void cam_img_drop(CamImg *m)
+{
+    g_free(m->px);
+    memset(m, 0, sizeof(*m));
+}
+
+/*
+ * Makes the image of this file the one in use (c->imgs[c->img_cur]). Reads
+ * the file exactly when the code before M5.11 round 4 did: when the name
+ * differs from the image used last. A failed read changes nothing but the
+ * error count, as before.
+ */
 static bool cam_image(VivianEyeCam *c, const char *name)
 {
     g_autofree char *path = NULL;
     const char *why = "?";
     uint8_t *buf;
-    unsigned w, h;
+    unsigned w, h, i;
+    int slot = -1;
+    size_t len, kept;
 
     if (c->img_name && g_str_equal(c->img_name, name)) {
+        c->imgs[c->img_cur].used = ++c->img_tick;
         return true;
     }
     path = g_strdup_printf("%s/%s", c->dir, name);
@@ -922,13 +978,60 @@ static bool cam_image(VivianEyeCam *c, const char *name)
         }
         return false;
     }
-    g_free(c->img);
+    len = (size_t)w * h * 3;
+    /* the same bytes as a kept image: that one is the image (and keeps its id) */
+    for (i = 0; i < CAM_IMG_SLOTS; i++) {
+        CamImg *m = &c->imgs[i];
+
+        if (m->px && m->w == w && m->h == h && !memcmp(m->px, buf, len)) {
+            slot = (int)i;
+            g_free(buf);
+            break;
+        }
+    }
+    if (slot < 0) {
+        /* a new content: an empty slot, else the one unused the longest */
+        for (i = 0; i < CAM_IMG_SLOTS; i++) {
+            if (!c->imgs[i].px) {
+                slot = (int)i;
+                break;
+            }
+            if (slot < 0 || c->imgs[i].used < c->imgs[slot].used) {
+                slot = (int)i;
+            }
+        }
+        cam_img_drop(&c->imgs[slot]);
+        c->imgs[slot].px = buf;
+        c->imgs[slot].w = w;
+        c->imgs[slot].h = h;
+        c->imgs[slot].cid = ++c->img_next_cid;
+    }
+    c->imgs[slot].used = ++c->img_tick;
+    c->img_cur = slot;
     g_free(c->img_name);
-    c->img = buf;
-    c->img_w = w;
-    c->img_h = h;
     c->img_name = g_strdup(name);
-    c->img_gen++;
+
+    /* the budget for the images not in use: drop the oldest until it fits */
+    for (;;) {
+        int old = -1;
+
+        kept = 0;
+        for (i = 0; i < CAM_IMG_SLOTS; i++) {
+            CamImg *m = &c->imgs[i];
+
+            if (!m->px || (int)i == slot) {
+                continue;
+            }
+            kept += (size_t)m->w * m->h * 3;
+            if (old < 0 || m->used < c->imgs[old].used) {
+                old = (int)i;
+            }
+        }
+        if (kept <= CAM_IMG_BUDGET || old < 0) {
+            break;
+        }
+        cam_img_drop(&c->imgs[old]);
+    }
     return true;
 }
 
@@ -1048,6 +1151,7 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
     unsigned x;
     uint64_t oob = 0;
     uint8_t *plane;
+    const CamImg *im;
     bool is_new;
 
     c->cur_display = display;
@@ -1126,6 +1230,7 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
         }
         return false;
     }
+    im = &c->imgs[c->img_cur];
     c->last_used[eye] = r->frame;
     c->cur_frame[eye] = r->frame;
     c->cur_t[eye] = r->t;
@@ -1148,7 +1253,7 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
 
     off = c->reproject == VIVIAN_EYE_CAM_REPROJECT_OFF ||
           !cam_homography(&hd, &he, ke, ki, c->plane_m, mi);
-    if (c->pc_ok[eye] && c->pc_gen[eye] == c->img_gen && c->pc_off[eye] == off &&
+    if (c->pc_ok[eye] && c->pc_gen[eye] == im->cid && c->pc_off[eye] == off &&
         c->pc_w[eye] == pw && c->pc_h[eye] == ph &&
         (off || !memcmp(c->pc_mi[eye], mi, sizeof(mi)))) {
         oob = c->pc_oob[eye];           /* the plane in the buffer is this one */
@@ -1165,26 +1270,26 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
         g_autofree size_t *sxo = g_new(size_t, pw);
         CamScaleJob j = {
             .plane = plane, .pw = pw, .ph = ph, .sxo = sxo,
-            .img = c->img, .img_w = c->img_w, .img_h = c->img_h,
+            .img = im->px, .img_w = im->w, .img_h = im->h,
         };
 
         for (x = 0; x < pw; x++) {
-            unsigned sx = (unsigned)(((uint64_t)x * 2 + 1) * c->img_w /
+            unsigned sx = (unsigned)(((uint64_t)x * 2 + 1) * im->w /
                                      (2ULL * pw));
 
-            if (sx >= c->img_w) {
-                sx = c->img_w - 1;
+            if (sx >= im->w) {
+                sx = im->w - 1;
             }
             sxo[x] = (size_t)sx * 3;
         }
         vivian_par_rows(vivian_ep_par(c->s), ph, cam_scale_rows, &j);
     } else {
         oob = cam_reproject(vivian_ep_par(c->s), plane, pw, ph, ke, ki, mi,
-                            c->img, c->img_w, c->img_h);
+                            im->px, im->w, im->h);
     }
     c->pc_ok[eye] = true;
     c->pc_off[eye] = off;
-    c->pc_gen[eye] = c->img_gen;
+    c->pc_gen[eye] = im->cid;
     c->pc_oob[eye] = oob;
     c->pc_w[eye] = pw;
     c->pc_h[eye] = ph;
@@ -1212,6 +1317,7 @@ VivianEyeCam *vivian_eye_cam_new(VivianEPState *s, const char *dir,
     c->s = s;
     c->dir = g_strdup(dir);
     c->plane_m = 2.0;
+    c->img_cur = -1;
     c->last_used[0] = c->last_used[1] = -1;
     c->cur_frame[0] = c->cur_frame[1] = -1;
     c->cur_t[0] = c->cur_t[1] = -1;
@@ -1250,7 +1356,9 @@ void vivian_eye_cam_free(VivianEyeCam *c)
     }
     g_free(c->rec);
     g_free(c->head);
-    g_free(c->img);
+    for (i = 0; i < CAM_IMG_SLOTS; i++) {
+        cam_img_drop(&c->imgs[i]);
+    }
     g_free(c->img_name);
     g_free(c->plane[0]);
     g_free(c->plane[1]);

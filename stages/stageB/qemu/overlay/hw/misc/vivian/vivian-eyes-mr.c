@@ -302,7 +302,13 @@ bool vivian_eye_mr_blend(VivianEyeMr *m, bool right, int64_t display,
      * VIVIAN_T_CAMERA: for the rgb / file cameras the plane is cached per
      * panel size (M5.11 round 3), so apart from the first eye at each size
      * this segment times only the cache check (about 0); it is not a per-frame
-     * cost comparable with rounds 1 and 2.
+     * cost comparable with rounds 1 and 2. Since round 4 the dir camera also
+     * reuses its plane while the image content, matrix and panel size stay
+     * the same (head still): such frames time the cache check plus any
+     * changed-name PPM read (about 0.2 ms), the others the full reprojection.
+     * For the dir camera this segment is therefore a mix of the two; report
+     * still and moving frames separately rather than comparing one number
+     * with rounds 1 to 3.
      */
     if (!vivian_eye_mr_plane(m, right, display, pw, ph, &cam)) {
         vivian_timing_add(m->s->timing, VIVIAN_T_CAMERA, t0);
