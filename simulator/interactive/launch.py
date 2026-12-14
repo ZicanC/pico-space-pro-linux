@@ -858,8 +858,14 @@ def cmd_smoke_full(args):
         # Preview views: AP output, left eye, right eye, side by side.
         views = {}
         for v in ("left", "right", "ap", "sbs"):
+            n0 = hook_kv(q.hook("preview status")).get("left")
             r = q.hook("preview " + v)
+            # The preview redraws in the new view when the next frame arrives: at least 1.5 s as before, and
+            # until a new eye frame came (about 10 s apart under TCG), at most 40 s
             time.sleep(1.5)
+            end = time.time() + 38.5
+            while time.time() < end and hook_kv(q.hook("preview status")).get("left") == n0:
+                time.sleep(0.5)
             p, _ = shot("view-" + v)
             views[v] = (r, p)
         check("预览可以切换 AP 输出 / 左眼 / 右眼 / 双眼并排",

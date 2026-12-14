@@ -103,7 +103,7 @@ macOS 宿主机 · psl
 
 #### M5.6 · 移植 Vivian 模型并接通完整模式
 
-**状态（2026-12-13）：三项都完成。** QEMU 11.1.4 按 sha256 和签名固定（`qemu/VERSION`），`build-qemu-macos.py` 原生构建并核对 `vivian-ep` 可用；Linux 专用接口、errno、HVF 内存对齐和 MSI 中断的核对见 [m56-macos-qemu.md](stages/stageB/docs/m56-macos-qemu.md)（`e5ea6b4`）。`qemu/MODEL_VERSION` 已按 M5.10、M5.11 改过的模型重新生成，记下原生构建的二进制，`model-version.sh --check` 通过（`4334d8d`）。完整模式三条链路在 M5.9 无 Docker 回归里全部通过。第 2 项：五个方面在 HVF 和原生 TCG 下都在客体里实测过，对照表见 m56-macos-qemu.md 的"HVF 与 TCG 对照"。TCG 下完整模式原来起不来（`-M virt` 分不出 Vivian 驱动要的 32 个 MSI 向量），现在也用 GICv3 加 ITS；客体里的追踪回放在两种加速下都通过，输入摘要相同。TCG 下完整模式只有约 0.1 帧/秒，"预览切换"一项按 HVF 的速度设计，在 TCG 下不通过。
+**状态（2026-12-13）：三项都完成。** QEMU 11.1.4 按 sha256 和签名固定（`qemu/VERSION`），`build-qemu-macos.py` 原生构建并核对 `vivian-ep` 可用；Linux 专用接口、errno、HVF 内存对齐和 MSI 中断的核对见 [m56-macos-qemu.md](stages/stageB/docs/m56-macos-qemu.md)（`e5ea6b4`）。`qemu/MODEL_VERSION` 已按 M5.10、M5.11 改过的模型重新生成，记下原生构建的二进制，`model-version.sh --check` 通过（`4334d8d`）。完整模式三条链路在 M5.9 无 Docker 回归里全部通过。第 2 项：五个方面在 HVF 和原生 TCG 下都在客体里实测过，对照表见 m56-macos-qemu.md 的"HVF 与 TCG 对照"。TCG 下完整模式原来起不来（`-M virt` 分不出 Vivian 驱动要的 32 个 MSI 向量），现在也用 GICv3 加 ITS；客体里的追踪回放在两种加速下都通过，输入摘要相同。TCG 下完整模式只有约 0.1 帧/秒；预览切换检查改成等到新的一帧再截图后，完整模式 Bypass 在 TCG 和 HVF 下都全部通过。
 
 - [x] 固定 QEMU 源码版本和 [Vivian 设备模型](stages/stageB/qemu/overlay/hw/misc/vivian/)，提供 macOS 构建配方，核对 Linux 专用 API、共享内存、文件访问及中断处理。验证定制的 `qemu-system-aarch64` 能加载 `vivian-ep`。
 - [x] 分别用 HVF 和 TCG 检查 PCIe 枚举、中断、LiteRPC、LiteQueue 与追踪回放。对照现有 Linux QEMU 测试结果，记录平台差异。
