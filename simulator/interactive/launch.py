@@ -1261,7 +1261,10 @@ def cmd_smoke(args):
         q.tap("f1")
         check("再按 F1 回到视角模式", wait_status(lambda st: st.get("mode") == "view") is not None)
         q.tap("r")
-        check("R 回到起点", wait_status(lambda st: st.get("head", "").startswith("0.0000,1.6200,0.6000")) is not None)
+        # The grab above turned the head 14.4 degrees but left it at the start position, so the position alone is
+        # already true before R lands; wait for the yaw too, or the recording's final state can predate R
+        check("R 回到起点", wait_status(lambda st: st.get("head", "").startswith("0.0000,1.6200,0.6000")
+                                       and st.get("yaw") == "0.000") is not None)
     finally:
         try:
             st = s.status()
