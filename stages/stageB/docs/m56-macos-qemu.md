@@ -34,9 +34,23 @@ qtest 用的是 `-accel qtest`，不经过 HVF 或 TCG。HVF 下真正的 PCIe �
 
 1. **错误码的数值。** 模型用宿主的 errno 作自己的返回值，写进 hook 回复和记录。macOS 上 `EAGAIN`、`ETIMEDOUT`、`ENOSYS`、`EINPROGRESS` 的数值和 Linux 不同（35、60、78、36 对 11、110、38、115），所以 macOS 构建的 `qtest-vivian-mbox`、`qtest-vivian-hooks` 各有两项检查不过（期望 `err -11`，得到 `err -35`）。改法：`vivian-types.h` 定义 `VIV_EAGAIN` 等四个，取 Linux 的数值，模型自己的结果都用它们（模型从不拿它们和 errno 或 QEMU API 的返回值比较）。Linux 构建的二进制因此一个字节都没变。
 2. **HVF 映射不对齐的内存段时让 QEMU 中止。** Vivian 的 iATU 入站窗口是模型内存的 4 KiB 别名，放在 BAR2 里；Apple silicon 上 HVF 的页是 16 KiB。上游 `hvf_set_phys_mem()` 把不对齐的 RAM 段当成“取消映射”，而 `hv_vm_unmap()` 对不对齐的范围返回 `HV_BAD_ARGUMENT`，QEMU 断言失败退出（客体驱动一配置 iATU 就发生）。这样的段从来没有映射过，没有东西要撤销：补丁 `patches/0004-hvf-leave-unaligned-ram-sections-alone.patch` 直接返回，客体的访问陷入后走模拟路径。Linux 构建不编译 `accel/hvf`。
-3. **MSI 向量。** Vivian 驱动要一块 32 个 MSI 向量（`pci_alloc_irq_vectors`，多消息 MSI）。QEMU 11 的 virt 板子在 HVF 用内核中断控制器（Hypervisor.framework 的 vGIC）时只配 GICv2m（64 个 SPI，和所有 virtio 设备共用），分不出连续的 32 个，探测以 `-ENOSPC` 失败。TCG 下板子有 ITS（LPI）。完整模式因此用 `-M virt,kernel-irqchip=off,gic-version=3,msi=its`：QEMU 自己模拟的 GICv3 加 ITS，CPU 仍然由 HVF 执行。
+3. **MSI 向量。** Vivian 驱动要一块 32 个 MSI 向量（`pci_alloc_irq_vectors`，多消息 MSI）。QEMU 11 的 virt 板子在 HVF 用内核中断控制器（Hypervisor.framework 的 vGIC）时只配 GICv2m（64 个 SPI，和所有 virtio 设备共用），分不出连续的 32 个，探测以 `-ENOSPC` 失败。完整模式因此用 `-M virt,kernel-irqchip=off,gic-version=3,msi=its`：QEMU 自己模拟的 GICv3 加 ITS，CPU 仍然由 HVF 执行。原来这里写"TCG 下板子有 ITS"，不对：不写 `gic-version` 时 virt 在 TCG 下也是 GICv2 加 GICv2m，完整模式挂的设备一多同样分不出这 32 个（2026-12-13 在原生 TCG 下复现，`psl_vivian_pci ... need 32 MSI vectors: -28`）。现在 TCG 下的完整模式用 `-M virt,gic-version=3,msi=its`。`psl emu` 的回放后端挂的 virtio 设备少，默认的 virt 在 TCG 下还凑得出，所以没有出这个问题。
 
 模型代码本身没有用到 Linux 专用的接口（没有 memfd、eventfd、`/dev/shm`、KVM）；共享内存和文件访问都经 GLib 和 QEMU 的抽象。
+
+## HVF 与 TCG 对照（2026-12-13）
+
+同一个原生构建（`qemu/MODEL_VERSION` 记的二进制 `3d129904…`），同一个阶段 B emu 内核。HVF 和 TCG 都在客体里实测，不再引用迁移前 Linux 上的测试。
+
+| 方面 | HVF | TCG |
+|---|---|---|
+| PCIe 枚举 | 完整模式：`psl_vivian_pci` 绑定，`/dev/lq`、`/dev/literpc_ctrl0` 出现（M5.9 的 sim-full ×4，`3536be1`） | 完整模式 Bypass：BAR 分配、`psl_vivian_pci` 绑定、iATU 9 个入站窗口，`/dev/lq`、`/dev/literpc_ctrl0` 出现；回放后端同样绑定 |
+| 中断（MSI） | 32 个向量经 GICv3 ITS（`kernel-irqchip=off`），驱动栈 2 秒内就绪 | 原来的 `-M virt` 下以 `-28` 失败（见上面第 3 条）；改成 `gic-version=3,msi=its` 后驱动栈就绪 |
+| LiteRPC | 开屏请求 `res=0`；回放时 tracking 服务的 INFO/STEP/OUTPUT | 开屏请求 `res=0`；回放同上 |
+| LiteQueue | 实时输入经 virtio-serial 进模型，约 170 条/秒，帧号连续、丢帧 0 | 实时输入约 130 条/秒，帧号连续、丢帧 0（TCG 下 Lavapipe 只有约 0.1 帧/秒） |
+| 客体里的追踪回放 | `psl simtest --backend vivian-qemu --no-render`：11 通过、0 失败（`20261214-041652-simtest`） | 同上，11 通过、0 失败（`20261214-041756-simtest`），回放的输入摘要和 HVF 下逐个相同（`779baee14d92`、`ab15f0acf2c8`） |
+
+TCG 下完整模式自测还有一项没过："预览可以切换 AP 输出 / 左眼 / 右眼 / 双眼并排"。它切换视图后只等 1.5 秒，而 TCG 下大约 10 秒才出一帧，切换后预览还没有新帧可画。这一项和上面五个方面无关，按 HVF 的速度设计；TCG 下不改它。回放的两条记录都只用了 `--no-render`，眼图检查没有跑。
 
 ## 为完整模式加的三个属性（默认都不改变模型）
 

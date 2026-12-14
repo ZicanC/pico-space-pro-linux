@@ -357,10 +357,11 @@ class Session:
         mem = self.fc.get("memory") or self.be.get("memory") or a.mem
         accel = ["-cpu", "host", "-accel", "hvf"] if a.accel == "hvf" else \
             ["-cpu", "max,pauth-impdef=on", "-accel", "tcg,thread=multi"]
-        # The Vivian driver wants 32 MSI vectors in one block. With HVF's in-kernel GIC the board only
-        # has a GICv2m (64 SPIs, shared with every virtio device), so the block is not there and the
-        # probe fails with -ENOSPC; QEMU's own GICv3 with an ITS (as under TCG) gives LPIs instead.
-        machine = "virt,kernel-irqchip=off,gic-version=3,msi=its" if a.accel == "hvf" else "virt"
+        # The Vivian driver wants 32 MSI vectors in one block. Plain "virt" is a GICv2 with a GICv2m
+        # (64 SPIs, shared with every virtio device), and with full mode's devices the block is not there:
+        # the probe fails with -ENOSPC, under HVF and under TCG alike. A GICv3 with an ITS gives LPIs
+        # instead; HVF needs QEMU's own GIC for that (kernel-irqchip=off), TCG always emulates it.
+        machine = "virt,kernel-irqchip=off,gic-version=3,msi=its" if a.accel == "hvf" else "virt,gic-version=3,msi=its"
         argv = [str(self.qemu), "-name", "PICO Space Simulator (full %s%s)" % (a.link, " no-tap" if a.no_tap else ""),
                 "-M", machine] + accel + ["-smp", str(a.smp), "-m", str(max(int(mem), a.mem)),
                 "-kernel", str(self.kernel), "-initrd", str(self.initrd), "-append", " ".join(cmdline),
