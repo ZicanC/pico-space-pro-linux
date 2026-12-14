@@ -55,3 +55,5 @@ Monado 合成帧率和眼对吞吐的中位数相同（每个合成的帧模型�
 **这一轮新加的东西**：QEMU 第 6 个补丁（Venus-only 的 virtio-gpu-gl 控制台不报 GL 标志，否则取帧点挂不上）；客体包 `psl-gpu-venus`（Builder VM 编，两次构建逐字节相同，只装 `/usr/lib/psl-venus/` 和独立 ICD，日常 rootfs 不装）；`psl displaytest --gpu none|venus`（默认 none 不变，找不到 `-venus` 描述就报错，不回退，客体里核对设备、对不上判失败）和 6 个 `-venus` 后端描述；`build-vivian-qemu.py`（带 vivian-ep 的 Venus 版 QEMU，`--check` 对 overlay 和补丁）、`kernel-export.py`（内核变体的证据字段）、`profile-gpu.py`。
 
 **没做的**：GPU 速度下 AP 侧每帧的独立观察（要比 screendump 快得多的扫描输出钩子）；租约 dumb 读回的计时；MR 多图层；Metal System Trace。
+
+**复核（2026-12-13 晚，`9b68f92`）**：M5.9 之后阶段 B 的 emu 内核补了电源键驱动（`3536be1`），在最新代码上重跑 `--gpu venus`，第一次 5 个用例全部 SKIP：`kernel-export.py emu --check` 发现 Venus 内核变体的 config 和阶段 B 的 emu 不同。这是预期的保护，过期的内核不会被拿来跑。Venus 的两个内核变体由 `kernel-emu-job.sh` 单独编译，不在 `psl build system` 里，所以**阶段 B 的内核配置或模块树一变，就要重编这两个变体再导出**（命令见 `kernel-emu-job.sh` 文件头，之后 `kernel-export.py emu|emu-hmd`，再用 `--check` 确认）。重编、导出以后三条都通过：window 5/5（`20261214-035030-display`）、lease 5/5（`20261214-035511-display`）、dpu 9/9（`20261214-035936-display`，refdec 第 104 帧左右眼与模型的输出逐像素相同），SKIP 0，客体核对的设备都是 `Virtio-GPU Venus (Apple M4)`，反向用例都在该失败的检查点检出。
