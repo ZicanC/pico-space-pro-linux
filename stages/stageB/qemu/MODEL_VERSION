@@ -1,15 +1,27 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=m511-2026-12-13T13:06:25Z
+build_id=m58-2026-12-14T07:25:45Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=5d56806f9e4a57236d8a2ecfee3cd5ed8c96772435fef35ba68d44cb9ce0be69
+overlay_tree_sha256=3221ebbabcc732fa9af0527bc4596cf3a1f91d66f0fe721c35623b8d78b080bf
 overlay_files=59
 patches_tree_sha256=13ba922f2bfc7fe4d20ae7e6175a52d93de149fbec9b22b64ff48743b5c94a06
-qemu_binary_sha256=3d129904fcee24ef563084a90803acd08b724893232c5ef399707cc6b4d84a72
-qemu_binary_built=2026-12-13T13:06:25Z
+qemu_binary_sha256=e8583bf097505d95fc21e066d1a3b7408757334bd7b296d30d3b8bf4209c64eb
+qemu_binary_built=2026-12-14T07:25:45Z
 qemu_binary_from=native:out/macos/qemu-system-aarch64
 reference=docs/p3-reference.md, out/p3/a/
-change=M5.10 and M5.11 (a520b66, ad72717). Overlay 57 -> 59 files (vivian-timing.c/.h). The new
+change=M5.8 item 3 (native vs Docker comparison). No change in what the model does, only in how the
+  host compiler rounds it. gcc contracts a*b+c into one fused multiply-add by default
+  (-ffp-contract=fast) and macOS clang only inside one expression (on), so the MR camera homography
+  (vivian-eyes-cam.c) and the 3D LUT (vivian-eyes-screen.c) rounded differently on the two builds; with
+  nearest sampling a few pixels then picked a neighbouring camera pixel, and 12 of 146 / 16 of 196 eye
+  outputs with the same input, camera frame, head pose and settings differed between the native and the
+  Docker run. Both files now turn contraction off around that math (#pragma clang fp contract(off) /
+  GCC optimize("fp-contract=off"), the vendor/psl_replay.h pattern); the pose math moved into
+  cam_homography() and cam_reproject() inside that block. FMA instructions in the two objects 204/24 -> 0.
+  Checked: qtest 21/21; native and Docker displaytests --link mr (window and lease) pass, and every eye
+  output with identical inputs is now byte-identical across the two (198/198, 146/146);
+  docs/simulator/m58-comparison.md.
+  Before that: M5.10 and M5.11 (a520b66, ad72717). Overlay 57 -> 59 files (vivian-timing.c/.h). The new
   properties and hooks are off by default; the optimizations are on and keep the output: qtest 21/21, the
   six displaytests (bypass / dpu / mr x window / lease) pass, M2 errors unchanged (max error 2 = limit, 0 over).
   1) frame-timing=on (vivian-timing.c/.h): per-frame stage times (DFS unfold, camera reprojection, alpha,

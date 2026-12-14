@@ -509,7 +509,15 @@ static void scr_tonemap(VivianEyeScreen *c, ScrStage *s, uint8_t *px,
 
 /* 5. lut3d: trilinear, r fastest. A table that is a linear function of the
  * input is reproduced exactly, which is what makes the test table hand-
- * computable despite the interpolation. */
+ * computable despite the interpolation. The weighted sum is not contracted
+ * into fused multiply-adds, so the macOS (clang) and the Linux (gcc) build
+ * round it alike (see the note in vivian-eyes-cam.c). */
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#elif defined(__GNUC__)
+#pragma GCC push_options
+#pragma GCC optimize("fp-contract=off")
+#endif
 static void scr_lut3d(ScrStage *s, uint8_t *px, unsigned w, unsigned h)
 {
     size_t i, n = (size_t)w * h;
@@ -557,6 +565,11 @@ static void scr_lut3d(ScrStage *s, uint8_t *px, unsigned w, unsigned h)
         }
     }
 }
+#if defined(__clang__)
+#pragma clang fp contract(on)
+#elif defined(__GNUC__)
+#pragma GCC pop_options
+#endif
 
 void vivian_eye_screen_run(VivianEyeScreen *c, uint8_t *px,
                            unsigned w, unsigned h)

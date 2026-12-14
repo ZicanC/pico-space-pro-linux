@@ -146,6 +146,23 @@ const char *vivian_eye_cam_reproject_name(VivianEyeCamReproject v)
 
 /* ------------------------------------------------------------ small math */
 
+/*
+ * No fused multiply-add in the math below (up to the homography and the
+ * reprojection), whatever the compiler's default: clang on macOS contracts
+ * within an expression (-ffp-contract=on), gcc on Linux across statements
+ * (fast). The two builds then round the camera-to-eye mapping differently and
+ * an eye pixel on a camera pixel boundary samples the neighbouring camera
+ * pixel: in M5.8, 0.004-0.015% of the MR eye pixels differed between the macOS
+ * and the Linux build of the model. Same rule as vendor/psl_replay.h; the
+ * devtools' expected values (Python) never contract either.
+ */
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#elif defined(__GNUC__)
+#pragma GCC push_options
+#pragma GCC optimize("fp-contract=off")
+#endif
+
 static void cam_rot(const double q[4], double r[9])
 {
     double x = q[0], y = q[1], z = q[2], w = q[3];
@@ -246,6 +263,102 @@ static void cam_invert(const double r[9], const double t[3],
     to[1] = -v[1];
     to[2] = -v[2];
 }
+
+/*
+ * The camera-to-eye homography for one display frame, inverted (into mi):
+ * hd is the head at display time, he the head at the camera's exposure. In
+ * the optical convention, M = R + t n^T / d for the plane n = (0,0,1) at
+ * distance d. False when M is singular.
+ */
+static bool cam_homography(const CamPose *hd, const CamPose *he,
+                           const CamIntr *ke, const CamIntr *ki,
+                           double plane_m, double mi[9])
+{
+    double rh[9], th[3], rc[9], tc[3], re[9], te[3];
+    double ra[9], ta[3], rb[9], tb[3], ri[9], ti[3], rr[9], tt[3];
+    double f[9] = { 1, 0, 0, 0, -1, 0, 0, 0, -1 };
+    double m[9], tmp[9], ropt[9], topt[3];
+
+    /* eye <- cam, in the OpenXR frame */
+    cam_pose_mat(hd, rh, th);
+    cam_pose_mat(&ke->in_head, re, te);
+    cam_compose(rh, th, re, te, ra, ta);        /* room <- eye (display) */
+    cam_invert(ra, ta, ri, ti);
+    cam_pose_mat(he, rh, th);
+    cam_pose_mat(&ki->in_head, rc, tc);
+    cam_compose(rh, th, rc, tc, rb, tb);        /* room <- cam (exposure) */
+    cam_compose(ri, ti, rb, tb, rr, tt);        /* eye  <- cam */
+
+    /* to the optical convention: +Z forward, +Y down */
+    cam_mul3(f, rr, tmp);
+    cam_mul3(tmp, f, ropt);
+    cam_mulv(f, tt, topt);
+
+    /* M = R + t n^T / d, n = (0,0,1): only the third column changes */
+    memcpy(m, ropt, sizeof(m));
+    m[2] += topt[0] / plane_m;
+    m[5] += topt[1] / plane_m;
+    m[8] += topt[2] / plane_m;
+    return cam_inv3(m, mi);
+}
+
+/*
+ * x_cam = K_cam * M^-1 * K_eye^-1 * x_eye, nearest neighbour, outside the
+ * camera image left black and counted (the return value). The eye intrinsic
+ * is given for its own w x h; a panel of another size is addressed in the
+ * intrinsic's pixels and then scaled, so the calibration file does not have
+ * to repeat the panel size.
+ */
+static uint64_t cam_reproject(uint8_t *plane, unsigned pw, unsigned ph,
+                              const CamIntr *ke, const CamIntr *ki,
+                              const double mi[9], const uint8_t *img,
+                              unsigned img_w, unsigned img_h)
+{
+    double sx_e = (double)ke->w / (double)pw;
+    double sy_e = (double)ke->h / (double)ph;
+    uint64_t oob = 0;
+    unsigned x, y;
+
+    for (y = 0; y < ph; y++) {
+        for (x = 0; x < pw; x++) {
+            double ex = ((double)x + 0.5) * sx_e;
+            double ey = ((double)y + 0.5) * sy_e;
+            double v[3], u[3];
+            uint8_t *p = plane + ((size_t)y * pw + x) * 3;
+            const uint8_t *s;
+            long ix, iy;
+
+            v[0] = (ex - ke->cx) / ke->fx;
+            v[1] = (ey - ke->cy) / ke->fy;
+            v[2] = 1.0;
+            cam_mulv(mi, v, u);
+            if (u[2] <= 1e-9) {             /* behind the camera */
+                p[0] = p[1] = p[2] = 0;
+                oob++;
+                continue;
+            }
+            ix = (long)floor(ki->fx * (u[0] / u[2]) + ki->cx);
+            iy = (long)floor(ki->fy * (u[1] / u[2]) + ki->cy);
+            if (ix < 0 || iy < 0 || (unsigned)ix >= img_w ||
+                (unsigned)iy >= img_h) {
+                p[0] = p[1] = p[2] = 0;
+                oob++;
+                continue;
+            }
+            s = img + ((size_t)iy * img_w + (size_t)ix) * 3;
+            p[0] = s[0];
+            p[1] = s[1];
+            p[2] = s[2];
+        }
+    }
+    return oob;
+}
+
+#if defined(__clang__)
+#pragma clang fp contract(on)
+#elif defined(__GNUC__)
+#pragma GCC pop_options
+#endif
 
 /* --------------------------------------------------------- the JSON files */
 
@@ -813,10 +926,7 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
     const CamIntr *ke = &c->eye[eye];
     const CamRec *r;
     CamPose hd, he;
-    double rh[9], th[3], rc[9], tc[3], re[9], te[3];
-    double ra[9], ta[3], rb[9], tb[3], ri[9], ti[3], rr[9], tt[3];
-    double f[9] = { 1, 0, 0, 0, -1, 0, 0, 0, -1 };
-    double m[9], mi[9] = { 0 }, tmp[9], ropt[9], topt[3];
+    double mi[9] = { 0 };
     bool off;
     size_t need = (size_t)pw * ph * 3;
     unsigned x, y;
@@ -912,34 +1022,16 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
     c->plane_w[eye] = pw;
     c->plane_h[eye] = ph;
 
-    /* eye <- cam, in the OpenXR frame */
+    /* the head at exposure (the record's own pose if it has one) and at display */
     if (r->have_pose) {
         he = r->pose;
     } else {
         cam_head_at(c, r->t, &he);
     }
     cam_head_at(c, display, &hd);
-    cam_pose_mat(&hd, rh, th);
-    cam_pose_mat(&ke->in_head, re, te);
-    cam_compose(rh, th, re, te, ra, ta);        /* room <- eye (display) */
-    cam_invert(ra, ta, ri, ti);
-    cam_pose_mat(&he, rh, th);
-    cam_pose_mat(&ki->in_head, rc, tc);
-    cam_compose(rh, th, rc, tc, rb, tb);        /* room <- cam (exposure) */
-    cam_compose(ri, ti, rb, tb, rr, tt);        /* eye  <- cam */
 
-    /* to the optical convention: +Z forward, +Y down */
-    cam_mul3(f, rr, tmp);
-    cam_mul3(tmp, f, ropt);
-    cam_mulv(f, tt, topt);
-
-    /* M = R + t n^T / d, n = (0,0,1): only the third column changes */
-    memcpy(m, ropt, sizeof(m));
-    m[2] += topt[0] / c->plane_m;
-    m[5] += topt[1] / c->plane_m;
-    m[8] += topt[2] / c->plane_m;
-
-    off = c->reproject == VIVIAN_EYE_CAM_REPROJECT_OFF || !cam_inv3(m, mi);
+    off = c->reproject == VIVIAN_EYE_CAM_REPROJECT_OFF ||
+          !cam_homography(&hd, &he, ke, ki, c->plane_m, mi);
     if (c->pc_ok[eye] && c->pc_gen[eye] == c->img_gen && c->pc_off[eye] == off &&
         c->pc_w[eye] == pw && c->pc_h[eye] == ph &&
         (off || !memcmp(c->pc_mi[eye], mi, sizeof(mi)))) {
@@ -974,48 +1066,7 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
             }
         }
     } else {
-        /*
-         * x_cam = K_cam * M^-1 * K_eye^-1 * x_eye, nearest neighbour, outside
-         * the camera image left black and counted. The eye intrinsic is given
-         * for its own w x h; a panel of another size is addressed in the
-         * intrinsic's pixels and then scaled, so the calibration file does not
-         * have to repeat the panel size.
-         */
-        double sx_e = (double)ke->w / (double)pw;
-        double sy_e = (double)ke->h / (double)ph;
-
-        for (y = 0; y < ph; y++) {
-            for (x = 0; x < pw; x++) {
-                double ex = ((double)x + 0.5) * sx_e;
-                double ey = ((double)y + 0.5) * sy_e;
-                double v[3], u[3];
-                uint8_t *p = plane + ((size_t)y * pw + x) * 3;
-                const uint8_t *s;
-                long ix, iy;
-
-                v[0] = (ex - ke->cx) / ke->fx;
-                v[1] = (ey - ke->cy) / ke->fy;
-                v[2] = 1.0;
-                cam_mulv(mi, v, u);
-                if (u[2] <= 1e-9) {             /* behind the camera */
-                    p[0] = p[1] = p[2] = 0;
-                    oob++;
-                    continue;
-                }
-                ix = (long)floor(ki->fx * (u[0] / u[2]) + ki->cx);
-                iy = (long)floor(ki->fy * (u[1] / u[2]) + ki->cy);
-                if (ix < 0 || iy < 0 || (unsigned)ix >= c->img_w ||
-                    (unsigned)iy >= c->img_h) {
-                    p[0] = p[1] = p[2] = 0;
-                    oob++;
-                    continue;
-                }
-                s = c->img + ((size_t)iy * c->img_w + (size_t)ix) * 3;
-                p[0] = s[0];
-                p[1] = s[1];
-                p[2] = s[2];
-            }
-        }
+        oob = cam_reproject(plane, pw, ph, ke, ki, mi, c->img, c->img_w, c->img_h);
     }
     c->pc_ok[eye] = true;
     c->pc_off[eye] = off;
