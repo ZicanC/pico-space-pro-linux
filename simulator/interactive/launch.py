@@ -389,6 +389,10 @@ class Session:
             return self.full_argv(display)
         w, h = self.args.size.split("x")
         append = "console=ttyAMA0 panic=-1 psl.root=label:pslroot psl.comptest=%s" % SCENARIO[self.args.mode]
+        # The GKI kernel binds the USB debug gadget to dummy_hcd, but no host-side ACM driver ever opens the
+        # other end of ttyGS0, so its output never drains. The dev image autologins root there; at shutdown that
+        # shell, blocked in a TCSADRAIN, holds poweroff for 20 s (stop timeout) plus 15 s (u_serial close drain).
+        append += " systemd.mask=serial-getty@ttyGS0.service"
         if self.args.cmd == "smoke":
             append += " psl.simsmoke"           # the guest also keeps a frame log for the latency check
         append += " psl.simsize=%s" % self.args.size   # preview resolution of the headset connector
