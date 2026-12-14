@@ -356,6 +356,53 @@ Monado v25.1.0 在进程内模式下（不构建 monado-service，应用和合�
 - Venus 下截屏只采到段内一小部分帧（3–4 帧 / 17–141 帧），**这部分是独立观察**；没截到的帧只靠模型自己的落盘图和运行时日志。chain 段里运行时日志有、模型没收到的帧：window 1 个、dpu 3 个、lease 0 个（合成器盖掉的帧，见上）。
 - 要恢复“每帧都有独立观察”，需要比 screendump 快得多的 AP 侧采集（例如在扫描输出上挂一个只记帧号和摘要的钩子），或者让被测链路慢下来；这次不做。
 
+### 8.5b MR 在 Venus 上（12-14）
+
+MR 的 displaytest 原来没有 `-venus` 描述。12-14 补了两份（`vivian-qemu-frames-mr-venus.json`、`-mr-lease-venus.json`，变换和 lease 的 Venus 版相同：两份 MR 描述都用 emu-hmd 内核），第一次跑两条都是 0/14。原因有三个，都和 MR 的相机时间有关：
+
+1. **模型的时钟跟着帧号走。** 每收一帧，显示时间按帧号前进一个间隔（`vivian-eyes.c` 541–557）。相机目录按设计在第 13、17、21 帧之后少三次曝光，所以第 22 帧断流。Venus 下模型约 5 秒就收完了第 1–22 帧，这时 harness 还在做 GPU 核对。断流后显示服务进 abnormal，模型拦掉所有帧（结束时 `in=22 drops=6111`）。
+2. **MR 的现场采集还是旧的。** 8.5a 只改了 bypass 和 DPU。MR 的 `_run_mr_main` 按 AP 截屏取段：chain 取到了第 34–37 帧，模型已经在第 22 帧停住，这一段是空的。相机异常的事件计数又是在断流之后才取的，等新事件永远等不到。后面的现场用例和 8 个重放用例都跟着失败。
+3. **相机录制只有 6 秒。** 派生目录只取 6 秒（约 432 帧）。即使断流排对了，GPU 速度下一两分钟就放完，之后一直断流。交互模拟器也有同样的问题，见下面的吞吐。
+
+改法是三个方案比较、三位评审打分以后定的（工作流 `mr-venus-design`）：只改 harness，不改模型。
+
+- **相机时间线（只有两份 `-venus` 描述）**：相机目录从十几秒的渲染录制来回折返，延长到 900 秒（`camera_fold`，`psl/mr.py` 的 `_derive_folded`）。曝光周期正好是显示间隔的 4 倍，折返轴放在曝光之后半个周期，折返以后曝光和头部样本仍在来源的网格上。第一遍和不折返的派生逐字节相同。去掉第 120–211 次曝光（`camera_drop_range`），第 490 帧断流，第 850 帧恢复（`gpu_timeline`）。harness 按相机目录再推一遍断流和恢复的帧号，和描述对不上就报错。
+- **MR 的 GPU 现场采集**（`_run_mr_main_gpu`，`--gpu none` 仍走原来的 `_run_mr_main`，函数体没改）：每段按模型帧号定（`mr_segment`），段外不落盘；断流前只留最近 40 帧；看到相机异常以后顶替 AP 清异常、重新开屏，留够 4 个断流中的帧；恢复帧 850 之前重新打开落盘。chain 尽量在断流之前取，取不到就用恢复后的一段。
+- **svc-reset 的保护**：hz 切换不改时钟，svc-reset 会把时钟锚回 (帧号 − 1) × 间隔。90 Hz 下太早复位，时钟会落回断流段里，再断一次流。harness 先算出最早安全的帧号（`svc_reset_safe_from`），等模型过了这一帧再发。复位之后要是又断流，就不出 svc-reset 的采集，并报错。三位评审都核实了这个问题。
+- **磁盘**：落盘总量上限 10 GiB，超了就关落盘并报错；开跑前要求至少 25 GiB 可用。
+- **判据**（`displaytest.py`，只对带 `source.segment` 的采集）：重放用例借用 chain 的 AP 采样，按 chain 自己的窗口判（`ap_window`）；camera-stall 多一项核对，断流和恢复的显示时间必须等于按排定的帧号算出的值。反向用例都是重放，目标检查点在放宽的几项之后，判定要求第一个失败的就是目标检查点，所以放宽只会去掉前面多余的失败，不会让反向用例假通过。
+
+**结果：两条都是 14/14。**
+
+| 运行 | 证据记录 | 就绪时模型帧号 | 断流 / 开屏后收帧 / 恢复 | svc-reset 等到 | 落盘峰值 | 用时 |
+|---|---|---|---|---|---|---|
+| Venus mr window | `20261214-105149-display` | 38 | 490 / 548 / 850 | 1147 | 7.8 GB | 17.5 分钟 |
+| Venus mr lease | `20261214-110950-display` | 32 | 490 / 541 / 850 | 1125 | — | 16.3 分钟 |
+
+- 客体核对的设备都是 `Virtio-GPU Venus (Apple M4)`，开头和结束各核对一次。
+- 反向用例都在该失败的检查点检出：alpha-inverted → mr-transparent，camera-stale → mr-camera，no-recover → mr-recovery。
+- 默认路径：offline 重判 56 份已存的 MR 采集（12-14 的 4 次运行），检查点和实际值和改之前完全相同；六条默认 displaytest 在最终代码上复跑，结果见 8.5c。
+- 单元测试 1048 个，OK（跳过 10 个）。新加的有折返派生（第一遍逐字节相同、网格、帧号唯一、折返处位姿不跳）、`IndexedCamera` 和 `Camera` 在 1 万个随机时刻上一致、断流排程（默认 22/26，GPU 490/850）、svc-reset 安全帧（早一帧就再断流）、一个按帧率出帧的假会话跑完整个 GPU 流程，以及各种失败情形（就绪太晚、开屏太晚、复位后再断流、磁盘上限、结束时 GPU 核对失败）。
+- 限制：断流排在固定的帧号上，是按 TCG 下 Venus 的速度定的。宿主快得多时会报“就绪时模型已经到了帧号”，调大 `stall_frame` 即可，不会假通过。要彻底不依赖帧率，得让模型在指定帧上自己停相机（方案二，要改模型，这次没做）。
+
+**交互模拟器的 MR 相机**：启动器（`launch.py`）原来也只取 6 秒相机录制。Venus 下 Monado 每秒约 60 帧，几秒就放完，之后模型计时里全是 display-off，`profile-gpu.py --link mr` 算不出吞吐。启动器现在同样折返，延长到 30 分钟（`LIVE_CAMERA_SPAN_NS`，派生约 1 秒，64800 条曝光、129600 条头部样本，在模型每流 262144 条的上限以内）。吞吐见 8.6。
+
+### 8.5c 默认路径复跑（12-14）
+
+改完 harness 以后，六条默认 displaytest（不加 `--gpu`，原生 QEMU sha `e8583bf0…`，TCG）在最终代码上各跑一次，12-14 06:38–07:53：
+
+| 链路 | 路径 | 证据记录 | 结果 | 用时 |
+|---|---|---|---|---|
+| bypass | window | `20261214-113831-display` | 5/5 | 11.5 分钟 |
+| bypass | lease | `20261214-114957-display` | 5/5 | 10.7 分钟 |
+| dpu | window | `20261214-120040-display` | 9/9 | 6.2 分钟 |
+| dpu | lease | `20261214-120652-display` | 9/9 | 6.3 分钟 |
+| mr | window | `20261214-121310-display` | 14/14 | 20.9 分钟 |
+| mr | lease | `20261214-123405-display` | 14/14 | 19.8 分钟 |
+
+- MR 两条走的还是原来的流程（`_run_mr_main`）：相机目录没有折返（210 条记录、432 条头部样本），去掉的还是第 57–62 个相机帧（三次曝光），断流在第 22 帧、恢复在第 26 帧，和改之前一样。
+- 日志在 `work/devtools/out/m58-compare/default6/`。
+
 ### 8.6 性能：Venus 对 Lavapipe，完整链路（M5.11 的分段计时）
 
 **方法.** 用 M5.11 的 `launch.py profile`（完整模式、无窗口：Monado 自己的逐帧计数、模型的逐段计时、注入鼠标量输入到画面），由新写的 [`profile-gpu.py`](../../simulator/gpu/venus/profile-gpu.py) 包一层，`launch.py` 一行不改。两臂只差 GPU 路线：
@@ -382,6 +429,18 @@ Monado v25.1.0 在进程内模式下（不构建 monado-service，应用和合�
 - `segtiming.py` 报告里 “其中 GPU 执行（Lavapipe）” 这一行的标题是写死的，Venus 臂里那个数是 Venus 的；Venus 下 Monado 的 GPU 计时样本很少（每次 1 个左右），只作参考。报告里的 `qemu_sha256` 是包装脚本的（`45fa974c…`），真正的二进制见 `gpu-check.json` 的 `host_files`。
 
 **Metal 执行证据**（`--trace`，不算性能运行；`20261213-072236-bypass-m510-trace`）：注入的 `libpslmtltrace.dylib` 挂上了 `-[AGXG16GFamilyCommandBuffer commit] device=Apple M4`。稳态窗口 60.3 秒内，两个 render server 工作进程共完成 256 个 Metal 命令缓冲/秒，全部 status=completed：一个 189 个/秒，GPU 忙 121.5 ms/秒（Monado 合成那一路，每个合成帧约 5 个、3.2 ms）；一个 66.7 个/秒、GPU 时间约 0（和这次的应用提交率 66.7 帧/秒相同，是 psl-spaced 那一路）。按进程树计的 GPU 时间 138 ms/秒，和命令缓冲的累计同一量级；Lavapipe 臂的 GPU 时间是 0。这次运行合成 37.9 帧/秒，和不注入时一样，注入本身不拖慢。
+
+**MR（12-14 补测）**：同样 3 轮交替（MR Venus → MR Lavapipe），12-14 06:26–06:38，启动器已经改成 30 分钟的折返相机（8.5b）。改之前的那 3 轮（04:24–04:55）Venus 臂全部无效：相机录制几秒就放完，之后模型计时里全是 display-off，吞吐是 None。目录 `work/simulator/out/interactive/profile/20261214-06*-mr-m510-mr2-r*`。
+
+| 链路 | GPU | Monado 合成 帧/秒 | 左右眼 对/秒 | 输入到画面 P50 ms | 模型合计 ms/帧 | QEMU 进程树 CPU | 宿主 GPU 时间 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| mr | **Venus** | 10.37（10.34–10.46） | **10.37（10.34–10.45）** | 194（186–196） | 77.4 | 105%（105–106） | 66 ms/秒（66–67） |
+| mr | Lavapipe | 3.73（3.70–3.75） | 3.73（3.70–3.75） | 520（519–522） | 79.4 | 300%（293–304） | 0 |
+
+- 眼对吞吐是 Lavapipe 的 2.8 倍，比 bypass 和 dpu 的 4.6–4.8 倍小。每个合成的帧模型都收下了。
+- **MR 在 Venus 下的瓶颈不在客体 GPU。** Monado 合成中位数只有 11 ms（Lavapipe 179 ms），但 AP 输出要 91 ms：MR 的链路帧是 7104×3840 的双倍宽，virtio-gpu 2D 扫描输出每帧整帧 CPU 拷贝约 109 MB，是 bypass 的两倍。模型一侧每帧 77 ms（相机重投影 36、Alpha 混合 21、取帧拷贝 13），单这一项就把上限压在约 13 帧/秒。两项加起来，帧间隔中位数 95 ms。
+- 所以 MR 要再快，一是扫描输出不走 CPU 拷贝（同上，macOS 宿主上现在没有），二是模型的相机重投影和 Alpha 混合（M5.11 的事，可以考虑多线程或交给宿主 GPU）。
+- 这次 MR 测的是有新相机帧的情况。M5.11 的 MR 数字是在相机录制放完、按断流重投影最后一帧时量的（[m511-results.md](m511-results.md) 第 3 节）；断流时模型照样按当前位姿重投影，每帧的工作量一样，这次两臂都是约 36 ms，所以模型侧的数大致可以比。
 
 **DRM 租约（dumb 扫描输出）的读回代价没有单测**：`launch.py` 的完整模式只有窗口路径。租约下 Monado 每帧多一次 GPU → dumb buffer 的读回，`desktop-lease` 和 displaytest 的租约运行都只验证了画面，没有计时。
 
@@ -427,6 +486,6 @@ tools/workspace.py psl builder job --start simulator/gpu/venus/kernel-emu-job.sh
 
 - **displaytest 在 GPU 速度下的现场采集**：已改（8.5a），Venus 3 条和默认路径 6 条都通过。剩下的限制：Venus 下截屏只采到段内几帧，其余帧没有独立观察；要恢复需要更快的 AP 侧采集（扫描输出钩子）或让链路慢下来。devtools/DESIGN.md §7.2 还没写这次的采集改法（那个文件有别的会话没提交的改动，没动）。
 - **租约（dumb 扫描输出）的每帧读回耗时**没有计时（8.6 末尾）。
-- **MR（Alpha 混合的多图层）**：displaytest 的 MR 用例还没有 `-venus` 后端描述；desktop-mr / desktop-replay 要 `desk-drag` 录制（desktop/ 的事）。多图层只在 desktop-window 的 3 个 quad 图层上验证过画面。
+- **MR**：12-14 做了（8.5b）。`psl displaytest --link mr --gpu venus` 的窗口和租约都是 14/14，包括多图层（multi-layer 一段，窗口 20 帧、租约 16 帧，左右眼全透明、半透明、全不透明三类区域最大偏差都是 0）。MR 吞吐见 8.6。还没做的：desktop-mr / desktop-replay 要 `desk-drag` 录制（desktop/ 的事）；GPU 路线的断流排在固定帧号上，按 TCG 下 Venus 的速度定（8.5b 末尾）。
 - **宿主 QEMU（`build-host.sh`）**：加了 qemu-0006 以后于 12-13 07:26 重编（补丁哈希 `b0532c60…`，`qemu-system-aarch64` `cd68e8ce…`，virglrenderer 两个产物不变），供 `run-guest.sh` / `desktop-check.sh` 用；8.2、8.3 的复跑用的是重编前（5 个补丁）的二进制。qemu-0006 只影响有显示监听者的情形，这两个脚本都是 `-display none`，结果不受影响。
 - 日常运行和回归仍用 Lavapipe；Venus 只在显式选用（`--gpu venus`、`-venus` 后端描述、`profile-gpu.py`、`simulator/gpu/venus/` 下的脚本）时生效。

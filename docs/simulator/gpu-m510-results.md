@@ -54,6 +54,22 @@ Monado 合成帧率和眼对吞吐的中位数相同（每个合成的帧模型�
 
 **这一轮新加的东西**：QEMU 第 6 个补丁（Venus-only 的 virtio-gpu-gl 控制台不报 GL 标志，否则取帧点挂不上）；客体包 `psl-gpu-venus`（Builder VM 编，两次构建逐字节相同，只装 `/usr/lib/psl-venus/` 和独立 ICD，日常 rootfs 不装）；`psl displaytest --gpu none|venus`（默认 none 不变，找不到 `-venus` 描述就报错，不回退，客体里核对设备、对不上判失败）和 6 个 `-venus` 后端描述；`build-vivian-qemu.py`（带 vivian-ep 的 Venus 版 QEMU，`--check` 对 overlay 和补丁）、`kernel-export.py`（内核变体的证据字段）、`profile-gpu.py`。
 
-**没做的**：GPU 速度下 AP 侧每帧的独立观察（要比 screendump 快得多的扫描输出钩子）；租约 dumb 读回的计时；MR 多图层；Metal System Trace。
+**没做的**：GPU 速度下 AP 侧每帧的独立观察（要比 screendump 快得多的扫描输出钩子）；租约 dumb 读回的计时；Metal System Trace。MR 和 MR 多图层在 12-14 补上，见下面的“MR 在 Venus 上”。
 
 **复核（2026-12-13 晚，`9b68f92`）**：M5.9 之后阶段 B 的 emu 内核补了电源键驱动（`3536be1`），在最新代码上重跑 `--gpu venus`，第一次 5 个用例全部 SKIP：`kernel-export.py emu --check` 发现 Venus 内核变体的 config 和阶段 B 的 emu 不同。这是预期的保护，过期的内核不会被拿来跑。Venus 的两个内核变体由 `kernel-emu-job.sh` 单独编译，不在 `psl build system` 里，所以**阶段 B 的内核配置或模块树一变，就要重编这两个变体再导出**（命令见 `kernel-emu-job.sh` 文件头，之后 `kernel-export.py emu|emu-hmd`，再用 `--check` 确认）。重编、导出以后三条都通过：window 5/5（`20261214-035030-display`）、lease 5/5（`20261214-035511-display`）、dpu 9/9（`20261214-035936-display`，refdec 第 104 帧左右眼与模型的输出逐像素相同），SKIP 0，客体核对的设备都是 `Virtio-GPU Venus (Apple M4)`，反向用例都在该失败的检查点检出。
+
+## MR 在 Venus 上（2026-12-14）
+
+详细记录见 [gpu-venus.md 8.5b](gpu-venus.md)。
+
+**结论：`psl displaytest --link mr --gpu venus` 的窗口和租约都是 14/14，MR 的眼对吞吐是 Lavapipe 的 2.8 倍。** 第一次跑两条都是 0/14：模型的时钟跟着帧号走，Venus 下约 5 秒就到了相机目录排好的第 22 帧断流，harness 还没准备好；MR 的现场采集也还是按“几秒一帧”设计的；相机录制只有 6 秒。改法是三个方案比较、三位评审打分以后定的：只改 harness，不改模型。GPU 路线用一份来回折返、延长到 900 秒的相机目录，断流排在第 490 帧、恢复在第 850 帧；MR 的每段按模型帧号定；svc-reset 等时钟不会再锚回断流段以后才发。`--gpu none` 的采集和判据不变。
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| MR 窗口（`--link mr --gpu venus`） | 14/14：6 个现场用例、8 个重放用例；反向用例在 mr-transparent、mr-camera、mr-recovery 检出；多图层三类区域最大偏差 0 | `20261214-105149-display` |
+| MR 租约（`--path lease`） | 14/14，同上 | `20261214-110950-display` |
+| MR 吞吐（`profile-gpu.py --link mr`，3 轮交替） | Venus 10.37 对/秒、输入到画面 P50 194 ms、QEMU CPU 105%、宿主 GPU 66 ms/秒；Lavapipe 3.73 对/秒、520 ms、300% | `profile/20261214-06*-mr-m510-mr2-r*` |
+| 默认路径不受影响 | 56 份已存的 MR 采集重判，结论和实际值不变；六条默认 displaytest 复跑见 gpu-venus.md 8.5c | — |
+
+MR 在 Venus 下的瓶颈已经不在客体 GPU：Monado 合成中位数 11 ms，但双倍宽链路帧（7104×3840）经 virtio-gpu 2D 扫描输出整帧 CPU 拷贝，AP 输出要 91 ms；模型一侧每帧 77 ms（相机重投影 36、Alpha 混合 21、取帧拷贝 13）。交互模拟器的相机录制原来也只有 6 秒，Venus 下几秒就放完，之后模型计时里全是 display-off；启动器现在折返到 30 分钟。
+
