@@ -33,7 +33,13 @@
  * Context rule for the whole model: every function of every module runs with
  * the BQL held, from a vCPU MMIO / config-space callback, a reset handler, a
  * QEMU_CLOCK_VIRTUAL timer callback or a QOM property setter (QMP). There are
- * no model threads, no host-clock timers and no locking inside the model.
+ * no host-clock timers and no locking inside the model, and no model thread
+ * runs anything on its own. The one exception is fork-join, not concurrency
+ * with the rest of the model: the MR pixel loops (camera plane, alpha blend)
+ * split a panel into row ranges and run them on worker threads INSIDE one
+ * call, which returns only when every range is done (vivian-par.h; the
+ * workers touch only their own output rows and read-only inputs, and call
+ * no model or QEMU API).
  * Callbacks registered with another module are invoked synchronously in the
  * caller's context and must not re-enter the caller in a way that recurses
  * without bound (for example a send callback that sends again is fine, a
@@ -68,6 +74,7 @@ typedef struct VivianDisplay VivianDisplay;
 typedef struct VivianReplay VivianReplay;
 typedef struct VivianPreview VivianPreview;
 typedef struct VivianTiming VivianTiming;
+typedef struct VivianPar VivianPar;
 
 /* ------------------------------------------------------- link (spec 1.1) */
 typedef enum VivianLinkState {

@@ -1,15 +1,29 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=m58-2026-12-14T07:25:45Z
+build_id=m511b-2026-12-14T13:35:43Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=3221ebbabcc732fa9af0527bc4596cf3a1f91d66f0fe721c35623b8d78b080bf
-overlay_files=59
+overlay_tree_sha256=c26a40f942edf40bb522d9254b469afd442ead35db6bea548327d63d5a3dd25f
+overlay_files=61
 patches_tree_sha256=13ba922f2bfc7fe4d20ae7e6175a52d93de149fbec9b22b64ff48743b5c94a06
-qemu_binary_sha256=e8583bf097505d95fc21e066d1a3b7408757334bd7b296d30d3b8bf4209c64eb
-qemu_binary_built=2026-12-14T07:25:45Z
+qemu_binary_sha256=9cc2d477687cdf727666aaf5d9401e0b9dfc313f29a319ed9146375907aef100
+qemu_binary_built=2026-12-14T13:35:43Z
 qemu_binary_from=native:out/macos/qemu-system-aarch64
 reference=docs/p3-reference.md, out/p3/a/
-change=M5.8 item 3 (native vs Docker comparison). No change in what the model does, only in how the
+change=M5.11 round 2 (MR model cost). The output does not change: every eye panel, oob/clip/alphadis count and
+  transcript line is byte-identical to the m58 binary (qtest 21/21, 109/110 transcripts identical, the one
+  difference being the host-clock replies of the timing hook, as between two runs of the same binary; plus
+  13 MR configurations at 3552x3840 and odd sizes, threads 1/2/3/4/7, full sha256 of every panel).
+  1) Camera reprojection: the products that depend only on the column or only on the row are tabled with the
+  same expressions, and the sums keep cam_mulv's order (still inside the fp-contract(off) block). The
+  reproject=off scaler gets a column table.
+  2) Alpha blend: a 256x256 table of ((255-a)*c+127)/255, an exact skip for a=255, and the inject test hoisted.
+  3) Both run in row ranges on a small fork-join pool (vivian-par.c/.h, qemu/thread.h): the caller waits for
+  every range before it returns, workers write only their rows and count slots, counts are summed after the
+  join. New property frame-mr-threads (0 = VIVIAN_MR_THREADS, else min(4, online CPUs); 1 = no threads),
+  checked at realize. Overlay 59 -> 61 files.
+  Host bench (bench-vivian-mr.py --qemu --timing --no-dump, alternating): blend 40.6 -> 11.4 ms, homography
+  camera 78.8 -> 24.1 ms per frame pair at the bypass size (1 thread: 32 and 55 ms).
+  Before that: M5.8 item 3 (native vs Docker comparison). No change in what the model does, only in how the
   host compiler rounds it. gcc contracts a*b+c into one fused multiply-add by default
   (-ffp-contract=fast) and macOS clang only inside one expression (on), so the MR camera homography
   (vivian-eyes-cam.c) and the 3D LUT (vivian-eyes-screen.c) rounded differently on the two builds; with

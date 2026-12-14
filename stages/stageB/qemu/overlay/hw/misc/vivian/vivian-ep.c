@@ -41,6 +41,7 @@
 #include "vivian-svc-sensor.h"
 #include "vivian-tsync.h"
 #include "vivian-eyes.h"
+#include "vivian-par.h"
 #include "vivian-svc-display.h"
 #include "vivian-replay.h"
 #include "vivian-preview.h"
@@ -805,6 +806,15 @@ static bool vivian_ep_check_config(VivianEPState *s, Error **errp)
         error_setg(errp, "vivian-ep: pose-basis must be 'raw' or 'app'");
         return false;
     }
+    /*
+     * frame-mr-threads and $VIVIAN_MR_THREADS are checked here and not only
+     * when an MR camera is configured, so a bad value is refused whatever
+     * the MR setting; vivian_eye_mr_new() uses the resolved count.
+     */
+    if (!vivian_par_threads(c->frame_mr_threads, &c->frame_mr_threads_n,
+                            errp)) {
+        return false;
+    }
     return true;
 }
 
@@ -1075,6 +1085,9 @@ static const Property vivian_ep_properties[] = {
                        cfg.frame_mr_reproject),
     DEFINE_PROP_STRING("frame-mr-hz", VivianEPState, cfg.frame_mr_hz),
     DEFINE_PROP_STRING("frame-mr-stall", VivianEPState, cfg.frame_mr_stall),
+    /* M5.11: threads of the MR camera plane and blend (vivian-par.h) */
+    DEFINE_PROP_UINT32("frame-mr-threads", VivianEPState,
+                       cfg.frame_mr_threads, 0),
     DEFINE_PROP_STRING("sim-replay", VivianEPState, cfg.sim_replay),
     DEFINE_PROP_CHR("sim-live", VivianEPState, cfg.sim_live),
     DEFINE_PROP_STRING("frame-preview", VivianEPState, cfg.frame_preview),

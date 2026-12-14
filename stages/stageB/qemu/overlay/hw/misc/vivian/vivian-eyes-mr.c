@@ -44,6 +44,7 @@
 #include "vivian-eyes.h"
 #include "vivian-frame.h"
 #include "vivian-log.h"
+#include "vivian-par.h"
 #include "vivian-timing.h"
 
 typedef enum {
@@ -64,6 +65,9 @@ struct VivianEyeMr {
     VivianEyeCam *dir;          /* MR_CAM_DIR: the camera path (B18c) */
 
     VivianEyeMrInject inject;
+    VivianPar *par;             /* M5.11: worker pool of the pixel loops */
+    /* M5.11: blend_term[a][c] = ((255 - a) * c + 127) / 255, the camera term */
+    uint8_t blend_term[256][256];
 
     uint8_t *plane;             /* the camera plane, panel-sized */
     size_t plane_len;
@@ -171,37 +175,59 @@ bool vivian_eye_mr_plane(VivianEyeMr *m, bool right, int64_t display,
 
 /* -------------------------------------------------------------- the blend */
 
-bool vivian_eye_mr_blend(VivianEyeMr *m, bool right, int64_t display,
-                         uint8_t *dst, const uint8_t *alpha,
-                         unsigned pw, unsigned ph)
-{
-    const uint8_t *cam;
-    size_t n = (size_t)pw * ph;
-    size_t i;
-    unsigned ch;
-    uint64_t clip = 0, dis = 0;
-    int64_t t0 = vivian_timing_t0(m->s->timing);
+/*
+ * M5.11: the same per-pixel arithmetic as before, with three things changed
+ * that cannot change a byte or a count:
+ *   - the camera term ((255 - a) * c + 127) / 255 comes from blend_term[a][c],
+ *     filled with that very integer expression at realize;
+ *   - a = 255 (after the alpha-invert fault) is skipped: its camera term is
+ *     (0 * c + 127) / 255 = 0 for every channel, so out = d <= 255, which
+ *     never clips and leaves d as it was. The alpha disagreement is checked
+ *     before, as for every other pixel;
+ *   - the fault-injection test is taken out of the loop (it is fixed for the
+ *     call).
+ * The rows are split across the worker pool (vivian-par.h): each range
+ * writes only its own rows of dst and counts into its own slot; the slots are
+ * added up after the call.
+ */
+typedef struct MrBlendJob {
+    uint8_t *dst;
+    const uint8_t *alpha, *cam;
+    unsigned pw;
+    bool invert;
+    const uint8_t (*term)[256];
+    uint64_t clip[VIVIAN_PAR_MAX], dis[VIVIAN_PAR_MAX];    /* per range */
+} MrBlendJob;
 
-    if (!vivian_eye_mr_plane(m, right, display, pw, ph, &cam)) {
-        vivian_timing_add(m->s->timing, VIVIAN_T_CAMERA, t0);
-        return false;
-    }
-    vivian_timing_add(m->s->timing, VIVIAN_T_CAMERA, t0);
-    t0 = vivian_timing_t0(m->s->timing);
-    for (i = 0; i < n; i++) {
+static inline void mr_blend_span(MrBlendJob *j, size_t i, size_t end,
+                                 bool invert, unsigned idx)
+{
+    /* locals: dst is written through uint8_t, which may alias the job */
+    const uint8_t *alpha = j->alpha, *cam = j->cam;
+    const uint8_t (*tab)[256] = j->term;
+    uint8_t *dst = j->dst;
+    uint64_t clip = 0, dis = 0;
+    unsigned ch;
+
+    for (; i < end; i++) {
         const uint8_t *a = alpha + i * 3;
         const uint8_t *c = cam + i * 3;
         uint8_t *d = dst + i * 3;
+        const uint8_t *term;
         unsigned av = a[0];
 
         if (a[1] != av || a[2] != av) {
             dis++;
         }
-        if (m->inject == VIVIAN_EYE_MR_INJECT_ALPHA_INVERT) {
+        if (invert) {
             av = 255u - av;
         }
+        if (av == 255u) {
+            continue;                   /* camera term 0: d unchanged, no clip */
+        }
+        term = tab[av];
         for (ch = 0; ch < 3; ch++) {
-            unsigned v = d[ch] + (((255u - av) * c[ch] + 127u) / 255u);
+            unsigned v = d[ch] + term[c[ch]];
 
             if (v > 255u) {
                 v = 255u;
@@ -209,6 +235,51 @@ bool vivian_eye_mr_blend(VivianEyeMr *m, bool right, int64_t display,
             }
             d[ch] = (uint8_t)v;
         }
+    }
+    j->clip[idx] = clip;
+    j->dis[idx] = dis;
+}
+
+static void mr_blend_rows(void *opaque, unsigned y0, unsigned y1,
+                          unsigned idx)
+{
+    MrBlendJob *j = opaque;
+    size_t i = (size_t)y0 * j->pw, end = (size_t)y1 * j->pw;
+
+    if (j->invert) {
+        mr_blend_span(j, i, end, true, idx);
+    } else {
+        mr_blend_span(j, i, end, false, idx);
+    }
+}
+
+bool vivian_eye_mr_blend(VivianEyeMr *m, bool right, int64_t display,
+                         uint8_t *dst, const uint8_t *alpha,
+                         unsigned pw, unsigned ph)
+{
+    const uint8_t *cam;
+    unsigned i, n;
+    uint64_t clip = 0, dis = 0;
+    int64_t t0 = vivian_timing_t0(m->s->timing);
+    MrBlendJob job, *j = &job;
+
+    if (!vivian_eye_mr_plane(m, right, display, pw, ph, &cam)) {
+        vivian_timing_add(m->s->timing, VIVIAN_T_CAMERA, t0);
+        return false;
+    }
+    vivian_timing_add(m->s->timing, VIVIAN_T_CAMERA, t0);
+    t0 = vivian_timing_t0(m->s->timing);
+    j->dst = dst;
+    j->alpha = alpha;
+    j->cam = cam;
+    j->pw = pw;
+    j->invert = m->inject == VIVIAN_EYE_MR_INJECT_ALPHA_INVERT;
+    j->term = (const uint8_t (*)[256])m->blend_term;
+    n = vivian_par_ranges(m->par, ph);
+    vivian_par_rows(m->par, ph, mr_blend_rows, j);
+    for (i = 0; i < n; i++) {
+        clip += j->clip[i];
+        dis += j->dis[i];
     }
     vivian_timing_add(m->s->timing, VIVIAN_T_BLEND, t0);
     m->n_blend++;
@@ -240,10 +311,19 @@ VivianEyeMr *vivian_eye_mr_new(VivianEPState *s, const char *camera,
                                const char *stall, Error **errp)
 {
     VivianEyeMr *m = g_new0(VivianEyeMr, 1);
+    unsigned a, c;
 
     m->s = s;
     m->cam = MR_CAM_OFF;
     m->inject = VIVIAN_EYE_MR_INJECT_OFF;
+
+    /* resolved and range-checked at device realize (vivian_ep_check_config) */
+    m->par = vivian_par_new(s->cfg.frame_mr_threads_n);
+    for (a = 0; a < 256; a++) {
+        for (c = 0; c < 256; c++) {
+            m->blend_term[a][c] = (uint8_t)(((255u - a) * c + 127u) / 255u);
+        }
+    }
 
     if (camera && camera[0] && !g_str_equal(camera, "off")) {
         if (g_str_has_prefix(camera, "rgb:")) {
@@ -273,7 +353,8 @@ VivianEyeMr *vivian_eye_mr_new(VivianEPState *s, const char *camera,
             m->path = g_strdup(camera + 5);
             m->cam = MR_CAM_FILE;
         } else if (g_str_has_prefix(camera, "dir:")) {
-            m->dir = vivian_eye_cam_new(s, camera + 4, reproject, errp);
+            m->dir = vivian_eye_cam_new(s, camera + 4, reproject, m->par,
+                                        errp);
             if (!m->dir) {
                 goto fail;
             }
@@ -327,6 +408,7 @@ VivianEyeMr *vivian_eye_mr_new(VivianEPState *s, const char *camera,
 
 fail:
     vivian_eye_cam_free(m->dir);
+    vivian_par_free(m->par);
     g_free(m->still);
     g_free(m->path);
     g_free(m);
@@ -338,7 +420,8 @@ void vivian_eye_mr_free(VivianEyeMr *m)
     if (!m) {
         return;
     }
-    vivian_eye_cam_free(m->dir);
+    vivian_eye_cam_free(m->dir);    /* uses the pool: freed first */
+    vivian_par_free(m->par);
     g_free(m->still);
     g_free(m->path);
     g_free(m->plane);

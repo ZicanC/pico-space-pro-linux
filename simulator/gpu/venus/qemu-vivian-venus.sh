@@ -17,4 +17,5 @@ export DYLD_FALLBACK_LIBRARY_PATH="$WORK/gpu/venus/prefix/lib:/opt/homebrew/lib$
 # 所以注入库换个名字传进来，在这里才设成 DYLD_INSERT_LIBRARIES（QEMU 和它起的 render server 都继承）
 [ -n "${PSL_VENUS_INSERT:-}" ] && export DYLD_INSERT_LIBRARIES="$PSL_VENUS_INSERT"
 unset PSL_VENUS_INSERT
-exec "$WORK/gpu/venus/prefix/bin/qemu-system-aarch64-vivian" "$@"
+# 只在新旧模型交替对照时用：PSL_VENUS_QEMU=<另一个 qemu-system-aarch64-vivian>（同样的 prefix 库），平时不设
+exec "${PSL_VENUS_QEMU:-$WORK/gpu/venus/prefix/bin/qemu-system-aarch64-vivian}" "$@"

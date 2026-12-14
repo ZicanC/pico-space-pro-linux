@@ -134,6 +134,7 @@ H = K_eye · (R + t·nᵀ / d) · K_cam⁻¹ ,  n = (0,0,1) ,  d = calib.json �
 | `frame-mr-reproject` | `off` \| `homography` | `off` | `off` 就是 B18d 的"缩到面板" |
 | `frame-mr-hz` | `72` \| `90` | `72` | 显示帧间隔；B18f 会把它变成可切换的虚拟时钟 |
 | `frame-mr-inject` | …\| `cam-stale` | `off` | 故障注入：**发上一条**相机记录（devtools 要的"相机帧换成旧帧"） |
+| `frame-mr-threads` | `0` \| `1`…`64` | `0` | 相机平面（重投影、`off` 的缩放）和 Alpha 混合按行分给几个线程。`0` = 环境变量 `VIVIAN_MR_THREADS`（有就用它），否则 min(4, 在线 CPU 数)；`1` = 不建线程，全在调用线程里算。输出与线程数无关（逐字节相同，计数器相同），见 [vivian-par.h](../qemu/overlay/hw/misc/vivian/vivian-par.h)。测试要强制单线程时给整个运行设 `VIVIAN_MR_THREADS=1` 即可。取值在设备 realize 时检查，不管 MR 开没开：属性大于 64，或属性为 `0` 时环境变量不是 1…64 的数，设备都拒绝启动；属性非 0 时不看环境变量 |
 
 证据行与状态：
 
@@ -340,6 +341,8 @@ eyes screen -> ok chroma=on uniformity=off gamma=on tonemap=off lut3d=off \
 | DPU + MR | 8320×2176 | 52.0 ms | 19.2 | 54.1 / 106.8 |
 
 钩子往返单独量的中位数是 0.55–0.99 ms，也就是上面每一行里有不到 1 ms 是 QMP 的，不是模型的。
+
+后来加的选项（M5.11 之后）：`--qemu <二进制>` 在宿主上直接跑指定的构建（不进容器，`/stageb` 换成本棵 stage B 树，和 `run-native.py` 一样）；`--timing` 打开 `frame-timing`，每个配置再按模型自己的记录给出各段（`camera`、`blend`、`unfold` …）在保留帧上的中位数；`--distinct K` 轮流重放只有帧号带不同的 K 帧，让眼的时钟前进、相机平面每帧重算（只放一帧时相机通路可能直接沿用上一平面）。`-n` 也可以用环境变量 `BENCH_N` 给（只在宿主上跑时有效）。`--no-dump` 发 `frame dump off`，不写面板 PPM 和 sidecar（只留 frames.csv 行）：比较两个二进制的每帧墙钟时间时用它，否则写盘（`files` 段）的抖动会盖过差别；模型各段的耗时不受影响，比较优化效果应以 `--timing` 的各段中位数为准。每个 QEMU 的 transcript 写到工作目录下的 `<配置名>.transcript`，不再写进当前目录。
 
 **这些数字能支持的结论，只有量级上的两条**：
 

@@ -53,6 +53,7 @@
 #include "vivian-eyes.h"
 #include "vivian-frame.h"
 #include "vivian-log.h"
+#include "vivian-par.h"
 #include "vivian-svc-display.h"
 
 #define CAM_MAX         4u          /* virtual cameras in one recording */
@@ -92,6 +93,7 @@ typedef struct {
 
 struct VivianEyeCam {
     VivianEPState *s;
+    VivianPar *par;                 /* the MR stage's worker pool (not owned) */
     char *dir;
 
     CamRec *rec;
@@ -308,37 +310,76 @@ static bool cam_homography(const CamPose *hd, const CamPose *he,
  * is given for its own w x h; a panel of another size is addressed in the
  * intrinsic's pixels and then scaled, so the calibration file does not have
  * to repeat the panel size.
+ *
+ * M5.11: per pixel this is still exactly
+ *     ex = (x + 0.5) * sx_e            ey = (y + 0.5) * sy_e
+ *     v  = ((ex - cx) / fx, (ey - cy) / fy, 1.0)
+ *     u[i] = (mi[3i] * v[0] + mi[3i+1] * v[1]) + mi[3i+2] * v[2]
+ * (cam_mulv's order), with the same operations in the same order; what is
+ * hoisted is only what depends on x alone (mi[3i] * v[0], one table entry per
+ * column), on y alone (mi[3i+1] * v[1], once per row) or on neither
+ * (mi[3i+2] * 1.0, once), each computed with the identical expression. No
+ * sum is reassociated and no division becomes a multiplication, so every
+ * rounding step is the one the per-pixel version did and the plane is the
+ * same byte for byte (the qtests' transcripts carry its sha256). Rows are
+ * then split across the worker pool (vivian-par.h): a row writes only its own
+ * plane row, and the out-of-image counts are added up per range afterwards.
  */
-static uint64_t cam_reproject(uint8_t *plane, unsigned pw, unsigned ph,
-                              const CamIntr *ke, const CamIntr *ki,
-                              const double mi[9], const uint8_t *img,
-                              unsigned img_w, unsigned img_h)
+typedef struct CamReprojJob {
+    uint8_t *plane;
+    unsigned pw;
+    double sy_e;
+    const CamIntr *ke, *ki;
+    const double *mi;
+    const double *col;              /* per column x: mi[0], mi[3], mi[6] * v[0] */
+    double k[3];                    /* mi[2], mi[5], mi[8] * v[2] (= 1.0) */
+    const uint8_t *img;
+    unsigned img_w, img_h;
+    uint64_t oob[VIVIAN_PAR_MAX];   /* per range */
+} CamReprojJob;
+
+static void cam_reproject_rows(void *opaque, unsigned y0, unsigned y1,
+                               unsigned idx)
 {
-    double sx_e = (double)ke->w / (double)pw;
-    double sy_e = (double)ke->h / (double)ph;
+    CamReprojJob *j = opaque;
+    /*
+     * Everything the inner loop reads is copied into locals first: the plane
+     * is written through a uint8_t pointer, which may alias anything, so the
+     * compiler would otherwise reload each of these per pixel. Same values,
+     * same expressions.
+     */
+    const CamIntr *ke = j->ke;
+    const double *mi = j->mi;
+    const double *col0 = j->col;
+    const uint8_t *img = j->img;
+    unsigned pw = j->pw, img_w = j->img_w, img_h = j->img_h;
+    double sy_e = j->sy_e;
+    double k0 = j->k[0], k1 = j->k[1], k2 = j->k[2];
+    double fx = j->ki->fx, cx = j->ki->cx, fy = j->ki->fy, cy = j->ki->cy;
     uint64_t oob = 0;
     unsigned x, y;
 
-    for (y = 0; y < ph; y++) {
-        for (x = 0; x < pw; x++) {
-            double ex = ((double)x + 0.5) * sx_e;
-            double ey = ((double)y + 0.5) * sy_e;
-            double v[3], u[3];
-            uint8_t *p = plane + ((size_t)y * pw + x) * 3;
+    for (y = y0; y < y1; y++) {
+        double ey = ((double)y + 0.5) * sy_e;
+        double v1 = (ey - ke->cy) / ke->fy;
+        double r0 = mi[1] * v1, r1 = mi[4] * v1, r2 = mi[7] * v1;
+        const double *col = col0;
+        uint8_t *p = j->plane + (size_t)y * pw * 3;
+
+        for (x = 0; x < pw; x++, col += 3, p += 3) {
+            double u0 = (col[0] + r0) + k0;
+            double u1 = (col[1] + r1) + k1;
+            double u2 = (col[2] + r2) + k2;
             const uint8_t *s;
             long ix, iy;
 
-            v[0] = (ex - ke->cx) / ke->fx;
-            v[1] = (ey - ke->cy) / ke->fy;
-            v[2] = 1.0;
-            cam_mulv(mi, v, u);
-            if (u[2] <= 1e-9) {             /* behind the camera */
+            if (u2 <= 1e-9) {               /* behind the camera */
                 p[0] = p[1] = p[2] = 0;
                 oob++;
                 continue;
             }
-            ix = (long)floor(ki->fx * (u[0] / u[2]) + ki->cx);
-            iy = (long)floor(ki->fy * (u[1] / u[2]) + ki->cy);
+            ix = (long)floor(fx * (u0 / u2) + cx);
+            iy = (long)floor(fy * (u1 / u2) + cy);
             if (ix < 0 || iy < 0 || (unsigned)ix >= img_w ||
                 (unsigned)iy >= img_h) {
                 p[0] = p[1] = p[2] = 0;
@@ -350,6 +391,42 @@ static uint64_t cam_reproject(uint8_t *plane, unsigned pw, unsigned ph,
             p[1] = s[1];
             p[2] = s[2];
         }
+    }
+    j->oob[idx] = oob;
+}
+
+static uint64_t cam_reproject(VivianPar *par, uint8_t *plane,
+                              unsigned pw, unsigned ph,
+                              const CamIntr *ke, const CamIntr *ki,
+                              const double mi[9], const uint8_t *img,
+                              unsigned img_w, unsigned img_h)
+{
+    double sx_e = (double)ke->w / (double)pw;
+    double one = 1.0;               /* v[2] */
+    g_autofree double *col = g_new(double, (size_t)pw * 3);
+    CamReprojJob j = {
+        .plane = plane, .pw = pw, .sy_e = (double)ke->h / (double)ph,
+        .ke = ke, .ki = ki, .mi = mi, .col = col,
+        .img = img, .img_w = img_w, .img_h = img_h,
+    };
+    uint64_t oob = 0;
+    unsigned x, i, n;
+
+    for (x = 0; x < pw; x++) {
+        double ex = ((double)x + 0.5) * sx_e;
+        double v0 = (ex - ke->cx) / ke->fx;
+
+        col[x * 3 + 0] = mi[0] * v0;
+        col[x * 3 + 1] = mi[3] * v0;
+        col[x * 3 + 2] = mi[6] * v0;
+    }
+    j.k[0] = mi[2] * one;
+    j.k[1] = mi[5] * one;
+    j.k[2] = mi[8] * one;
+    n = vivian_par_ranges(par, ph);
+    vivian_par_rows(par, ph, cam_reproject_rows, &j);
+    for (i = 0; i < n; i++) {
+        oob += j.oob[i];
     }
     return oob;
 }
@@ -917,6 +994,46 @@ static void cam_stall_enter(VivianEyeCam *c, unsigned eye, unsigned id,
     vivian_display_camera_abnormal(c->s->display);
 }
 
+/* The reproject=off scaler's rows (see its caller): read-only image, a row
+ * writes only its own plane row. */
+typedef struct CamScaleJob {
+    uint8_t *plane;
+    unsigned pw, ph;
+    const size_t *sxo;              /* per panel column: source byte offset */
+    const uint8_t *img;
+    unsigned img_w, img_h;
+} CamScaleJob;
+
+static void cam_scale_rows(void *opaque, unsigned y0, unsigned y1,
+                           unsigned idx)
+{
+    CamScaleJob *j = opaque;
+    const size_t *sxo = j->sxo;     /* locals: see cam_reproject_rows */
+    const uint8_t *img = j->img;
+    unsigned pw = j->pw, ph = j->ph, img_w = j->img_w, img_h = j->img_h;
+    unsigned x, y;
+
+    (void)idx;
+    for (y = y0; y < y1; y++) {
+        unsigned sy = (unsigned)(((uint64_t)y * 2 + 1) * img_h /
+                                 (2ULL * ph));
+        const uint8_t *s;
+        uint8_t *p = j->plane + (size_t)y * pw * 3;
+
+        if (sy >= img_h) {
+            sy = img_h - 1;
+        }
+        s = img + (size_t)sy * img_w * 3;
+        for (x = 0; x < pw; x++, p += 3) {
+            const uint8_t *q = s + sxo[x];
+
+            p[0] = q[0];
+            p[1] = q[1];
+            p[2] = q[2];
+        }
+    }
+}
+
 bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
                           unsigned pw, unsigned ph, const uint8_t **out)
 {
@@ -929,7 +1046,7 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
     double mi[9] = { 0 };
     bool off;
     size_t need = (size_t)pw * ph * 3;
-    unsigned x, y;
+    unsigned x;
     uint64_t oob = 0;
     uint8_t *plane;
     bool is_new;
@@ -1041,32 +1158,30 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
         /*
          * reproject=off (and the degenerate case): the camera image is simply
          * scaled to the panel with the eye backend's centre-aligned nearest
-         * rule. Hand-computable, and the B18d behaviour.
+         * rule. Hand-computable, and the B18d behaviour. M5.11: the source
+         * column of each panel column comes from a table (the same integer
+         * expression, computed once per call instead of once per pixel), and
+         * the rows are split across the worker pool.
          */
-        for (y = 0; y < ph; y++) {
-            unsigned sy = (unsigned)(((uint64_t)y * 2 + 1) * c->img_h /
-                                     (2ULL * ph));
-            const uint8_t *s;
+        g_autofree size_t *sxo = g_new(size_t, pw);
+        CamScaleJob j = {
+            .plane = plane, .pw = pw, .ph = ph, .sxo = sxo,
+            .img = c->img, .img_w = c->img_w, .img_h = c->img_h,
+        };
 
-            if (sy >= c->img_h) {
-                sy = c->img_h - 1;
-            }
-            s = c->img + (size_t)sy * c->img_w * 3;
-            for (x = 0; x < pw; x++) {
-                unsigned sx = (unsigned)(((uint64_t)x * 2 + 1) * c->img_w /
-                                         (2ULL * pw));
-                uint8_t *p = plane + ((size_t)y * pw + x) * 3;
+        for (x = 0; x < pw; x++) {
+            unsigned sx = (unsigned)(((uint64_t)x * 2 + 1) * c->img_w /
+                                     (2ULL * pw));
 
-                if (sx >= c->img_w) {
-                    sx = c->img_w - 1;
-                }
-                p[0] = s[sx * 3 + 0];
-                p[1] = s[sx * 3 + 1];
-                p[2] = s[sx * 3 + 2];
+            if (sx >= c->img_w) {
+                sx = c->img_w - 1;
             }
+            sxo[x] = (size_t)sx * 3;
         }
+        vivian_par_rows(c->par, ph, cam_scale_rows, &j);
     } else {
-        oob = cam_reproject(plane, pw, ph, ke, ki, mi, c->img, c->img_w, c->img_h);
+        oob = cam_reproject(c->par, plane, pw, ph, ke, ki, mi, c->img,
+                            c->img_w, c->img_h);
     }
     c->pc_ok[eye] = true;
     c->pc_off[eye] = off;
@@ -1091,11 +1206,13 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
 /* --------------------------------------------------------------- lifetime */
 
 VivianEyeCam *vivian_eye_cam_new(VivianEPState *s, const char *dir,
-                                 const char *reproject, Error **errp)
+                                 const char *reproject, VivianPar *par,
+                                 Error **errp)
 {
     VivianEyeCam *c = g_new0(VivianEyeCam, 1);
 
     c->s = s;
+    c->par = par;
     c->dir = g_strdup(dir);
     c->plane_m = 2.0;
     c->last_used[0] = c->last_used[1] = -1;

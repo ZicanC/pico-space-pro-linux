@@ -134,6 +134,9 @@ typedef struct VivianConfig {
     char *frame_mr_reproject;       /* off | homography (B18c) */
     char *frame_mr_hz;              /* 72 (default) | 90 (B18c, B18f) */
     char *frame_mr_stall;           /* B18f: display frames, "" = 3, 0 = off */
+    uint32_t frame_mr_threads;      /* M5.11: worker threads of the MR pixel
+                                     * loops, 0 = $VIVIAN_MR_THREADS or
+                                     * min(4, CPUs); 1 = none (vivian-par.h) */
     char *sim_replay;               /* M4: host path of a replay.bin, "" off */
     CharFrontend sim_live;          /* M5.6: live head/controller records (struct sim_live) */
     char *frame_preview;            /* M5.6: on | off (default): the live preview console */
@@ -162,6 +165,8 @@ typedef struct VivianConfig {
     bool a55_gate_hs;            /* a55_gate == "hs" */
     bool rsc_chans_dt;           /* rsc_chans == "dt" */
     bool pose_basis_app;         /* pose_basis == "app" */
+    unsigned frame_mr_threads_n; /* frame_mr_threads resolved (vivian-par.h),
+                                  * checked whether or not MR is on */
 } VivianConfig;
 
 /* Notifier payloads (Notifier.notify(n, data) receives a pointer to these). */
