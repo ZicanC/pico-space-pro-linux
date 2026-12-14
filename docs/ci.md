@@ -73,6 +73,8 @@ make -C lib/pico-copro CFLAGS="-O2 -g -Werror" all libpicocopro.so check
 .github/scripts/monado-ci.sh tests
 .github/scripts/monado-ci.sh sim
 .github/scripts/monado-ci.sh service
+# 本地不用 Docker 时：在 Builder VM 的 SDK 根里跑同一批脚本（Monado 克隆在 work/monado-pico/monado，见 monado/pico-swan/README.md）
+tools/workspace.py psl monado test --all
 
 # Stage A initramfs
 .github/scripts/stagea-ci.sh initramfs

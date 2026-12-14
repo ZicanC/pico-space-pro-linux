@@ -166,7 +166,15 @@ seccomp 沙箱的问题，`file -S`（makepkg 本来就这么用）或 `readelf 
 2. SDK 层：`sdk._inputs()` 的输入 tar 解到 `root/tmp/psl-sdk`，锁里的包文件（宿主核对过 sha256，连同 `.sig`）放进
    `root/var/cache/pacman/pkg`，在没有网络的 chroot 里**原样**运行 `in-container/build-sdk.sh build`：安装、断言
    “已安装集合 = rootfs ∪ 锁”、`pacman -Dk`、配置 makepkg/pacman、冒烟测试、清理。
-3. 发布：写 `sdk-root.json`，整体改名；别的 id 的根删掉（相当于清理被顶替的镜像）。`--relock` 只有 Docker 路径能做。
+3. 发布：写 `sdk-root.json`，整体改名；别的 id 的根删掉（相当于清理被顶替的镜像）。
+
+**`--relock`**（2026-12-14 起 Builder VM 也能做，默认就走它）：和 Docker 路径做同样的输入核对，然后在第 1 步的底座
+（`sdkroot.sh base`，同一个缓存，宿主同样按 `tree.list` / `tree.sha256` 核对）上叠一次性 overlay，联网，以 root
+**原样**运行 `in-container/build-sdk.sh relock`。挂载和 Docker 的 `_Container(..., caches=True)` 相同：输入在
+`/tmp/psl-sdk`，`devtools/cache/pkg` 可写（`bind`：只把新下载的包写回宿主），`stageA/cache/pkg` 只读。写锁的代码两边共用
+（`sdk.write_lock()`）：正文和现有锁相同就不改写。SDK 根离线构建时缓存里缺包，也在底座上运行 `build-sdk.sh fetch` 按锁定版本
+下载（Docker 路径的 fetch）。实测：输入没变时 `psl sdk build --relock` 解析 47 个包约 7 秒，锁文件逐字节不变；锁换个文件名
+重新写一份，除第一行的生成时间外与入库的锁相同。
 
 **一次性 chroot**（`sdkroot.sh run`，宿主 `builder.sdk_run()`，命令行 `psl builder sdk-run`）：在只读的 SDK 根上叠
 一层 overlay（上层在缓存盘，用完删掉），新的 mount/pid/uts/ipc 命名空间，默认 `unshare --net`（只有 `lo`，等于

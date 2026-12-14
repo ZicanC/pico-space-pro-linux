@@ -25,6 +25,7 @@ python3 tools/workspace.py psl builder init
 | `psl builder lock` | 联网解析 `packages.txt`，重写 `packages.lock`（会删掉并重建虚拟机） |
 | `psl builder job [--start] [--collect 目录] <脚本> [参数…]` | 在虚拟机里运行 WORK 里的一个脚本（M5.8 迁移构建的共同一步）：当前目录 `/psl/src`（WORK，只读），环境变量 `PSL_SRC`、`PSL_OUT=/psl/out/jobs/<名字>`（开始时为空）、`PSL_IN_BUILDER=1`；`--collect` 成功后把 `PSL_OUT` 的内容拷回 WORK 下的目录；`--start` 没运行时先启动、完了关机。选项写在脚本前面 |
 | （磁盘） | 根盘和缓存盘是稀疏镜像：`discard=unmap,detect-zeroes=unmap`，关机前和每个作业后在客体里 `fstrim -a`，删掉的块还给宿主；宿主剩余空间低于 `PSL_BUILDER_MIN_FREE_GB`（默认 8）时拒绝启动。`job --collect` 用 APFS 克隆（`cp -c`）取回，稀疏文件不会变满 |
+| `psl builder sdk-run [-v 宿主:容器[:ro\|rw\|out]] [-v 名字:容器:vol] [--root] [--net] -- 命令…` | 在 SDK 根上的一次性 chroot 里运行命令（`psl sdk run` 的底层）；`vol` 是虚拟机缓存盘上留着的目录 `/var/cache/psl/vol/<名字>`，相当于 docker 的命名卷（`psl monado test` 的增量构建目录用它） |
 | `psl builder build <配方目录> [--ccache]` | 在虚拟机里按基础仓库的流程构建一个配方（例如 `local/pkgs/psl-copro-sim`），导出到 `export/` |
 | `psl builder verify <包或清单>` | 核对导出的包：sha256、大小、`.PKGINFO` 里的名字和版本与清单一致 |
 | `psl builder handoff <包或清单>` | 启动设备虚拟机（桌面测试镜像，`snapshot=on`），校验后 `pacman -U`，检查版本和每个文件 |
@@ -250,7 +251,7 @@ desktop-replay 165、desktop-replay-lease 167、desktop-mr 39、desktop-mr-lease
 
 已知限制：rootfs 构建慢在 9p 读稀疏的基础镜像（空洞也当零读）；QEMU 场景默认 TCG（`QEMU_ACCEL=hvf` 能用，compositor window
 83 s，没有拿来验收）；desktop 的 psl-desktop-tests 同一输入的 Docker 重建没做成（Docker Desktop 起不来）；`linux-pico-swan`
-等内核的输入还没有（另一项迁移）；`psl sdk build --relock` 只有 Docker 路径。
+等内核的输入还没有（另一项迁移）。`psl sdk build --relock` 原来只有 Docker 路径，2026-12-14 起在虚拟机里的 SDK 底座上运行（见 [sdk/README.md](../sdk/README.md)「Builder VM 后端：SDK 根」一节）。
 
 ### psl build / run / gdb、psl sdk run 和 psl selftest 不用 Docker（2026-12-12）
 

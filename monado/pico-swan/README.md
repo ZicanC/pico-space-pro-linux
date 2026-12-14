@@ -11,6 +11,7 @@
 | 项目 | 状态 |
 |---|---|
 | 驱动在 arm64 Debian 容器内编译 | ✅ gcc 12.2，pico_swan 和 pico-copro 无警告 |
+| 不用 Docker：Builder VM 的 SDK 根（`psl monado test`，2026-12-14） | ✅ gcc 16，ctest 23/23，断言数和用例数与下两行相同，`[sim]` 413 个，ASan + UBSan 无报告，pico-copro 232 项 |
 | ctest | ✅ 23/23（`tests_pico_swan` 默认配置 + `tests_pico_swan_monado_dpu`：Monado 自带预测 + dpu 显示模式） |
 | 单元测试断言数 | ✅ 默认 2423 个 / monado+dpu 2405 个（34 个用例） |
 | ASan + UBSan（Debug） | ✅ 两种配置、`[ddc-real]` 和 `[sim]` 全部通过，无报告（copro-sim 本身也带 ASan/UBSan 编译） |
@@ -270,6 +271,63 @@ HMD 相关的变量在每次创建设备时读取（不缓存）；数据源相�
 - 两者在 pico-copro 里都有命令封装和队列解析，copro-sim 能回放，`copro-cli tracker|keyboard` 能读出来，之后要接时不用再改库。
 
 ## 构建与测试
+
+本地默认不用 Docker（2026-12-14 起）。`psl monado test` 在 Builder VM 的 SDK 根里原样运行 `docker/` 下的脚本。
+SDK 根是 Arch Linux ARM，gcc 16。挂载点和 `docker/run.sh` 相同：
+
+- `/src/monado-pico`、`/src/pico-copro`：只读。
+- `/build`：虚拟机缓存盘上留着的目录 `monado-pico-build`，相当于原来的命名卷。第二次起增量编译。
+
+前提：`psl builder init` 过一次；`monado/` 已由 `apply-patch.sh` 克隆并打好补丁。克隆要联网，用宿主上的 git，不用 Docker。
+在仓库根目录运行：
+
+```bash
+tools/workspace.py psl monado test           # build.sh（cmake + ninja + ctest）+ run-tests.sh（两种配置）
+tools/workspace.py psl monado test --sim     # 再跑 copro-sim 的 [sim] 隐藏测试
+tools/workspace.py psl monado test --asan    # 再跑 run-asan.sh（ASan + UBSan）
+tools/workspace.py psl monado test --copro   # 再跑 run-copro-sim.sh（pico-copro 的检查）
+tools/workspace.py psl monado test --all     # 以上全部
+tools/workspace.py psl monado test --ddc <ddc 目录>   # 加 [ddc-real]：只读挂到 /ddc，只打印汇总数字
+```
+
+`--clean` 先清空构建目录，`--no-build` 不重新构建，`--jobs N` 改 ninja 的并行数。
+默认按虚拟机内存定并行数：4 CPU、4096 MB 时是 `-j2`。`-j4` 会在 Eigen 的文件上被 OOM 杀掉（实测）。
+`--ddc` 给的目录在 WORK 之外，运行期间会临时复制到 `builder/jobs/` 里，结束后删掉。
+
+和 Docker 路径的差别：
+
+- 编译器是 gcc 16，Docker 镜像是 Debian 的 gcc 12。
+- SDK 根没有 clang，垫片 `shim.so` 用 gcc 编（脚本里 `SHIM_CC` 自动退到 gcc；devtools 的 psl-copro-sim 包也这样编）。
+- SDK 根没有 Vulkan 驱动，`--sim` 只跑 `[sim]`，不起 monado-service（`SIM_SERVICE=0`）。
+
+各脚本不用 Docker 的做法：
+
+| 脚本 | 做法 |
+|---|---|
+| `build.sh`、`run-tests.sh` | `psl monado test` |
+| `run-asan.sh` | `psl monado test --asan` |
+| `run-copro-sim.sh` | `psl monado test --copro` |
+| `run-sim.sh` | `psl monado test --sim` 跑 `[sim]`。sim 源的 monado-service 冒烟要 Vulkan 驱动，只在 Docker 里跑（可选） |
+| `run-service.sh` | 同上，Docker 可选。monado-service 加 pico_swan 的完整链路由合成器、桌面的 QEMU 回归和交互式模拟器覆盖（客体里有 lavapipe） |
+| `rebuild.sh` | 不需要单独的做法：`psl monado test` 本身就是增量的。要只编一个目标时：`psl builder sdk-run --root --no-caches -v <WORK>/monado-pico:/src/monado-pico:ro -v <WORK>/pico-copro:/src/pico-copro:ro -v monado-pico-build:/build:vol -w /build -e NINJA_JOBS=2 -- sh /src/monado-pico/docker/rebuild.sh`（实测约 9 秒，含虚拟机开关机） |
+
+`psl test all` 里有一步 `monado-pico`（`psl monado test --sim`）。没有 `monado/` 工作树时这一步记为跳过。
+
+M4 的 `simulator/tests/run.sh` 也调用这批脚本，但它还是经 `docker/run.sh` 走 Docker（可选的旧工具）。
+
+不用 Docker 的实测（2026-12-14，Apple M4，Builder VM 4 CPU、4096 MB，`-j2`；`docker` 换成只记录、返回失败的替身，
+`DOCKER_HOST` 指向不存在的套接字，Docker 调用 0 次）：
+
+| 运行 | 用时 | 结果 |
+|---|---|---|
+| `psl monado test --all --clean`（从零编 Monado 510 个目标） | 173 秒（含虚拟机开关机）：build 102、tests 7、sim 2、asan 51、copro 3 | ctest 23/23；默认 2423 个断言、monado+dpu 2405 个（各 34 个用例）；`[sim]` 413 个断言（2 个用例）；ASan + UBSan 下同样三组无报告；pico-copro `make check` 232 项（普通和 ASan/UBSan 各一遍），copro-cli 五个服务都读到数据 |
+| `psl monado test --sim`（接着上一次的构建） | 31 秒（`psl test all` 里的 `monado-pico` 一步；含虚拟机开关机，SDK 根里 22 秒） | ctest 23/23；2423 / 2405 个断言；`[sim]` 413 个（这次不跑 ASan、copro） |
+
+同一天用现有的 `monado-pico-build` 镜像做了一次 Docker 对照（`docker run --rm`，只用绑定挂载，构建目录是临时目录，不用命名卷）：`build.sh` + `run-tests.sh` + `run-sim.sh` 共 82 秒，ctest 23/23，2423 / 2405 个断言（各 34 个用例），`[sim]` 413 个，sim 源的 monado-service 冒烟通过。两边的数字相同，也和本文件开头的状态表相同。两边编进去的其它驱动略有不同（Docker 镜像有 hidapi，多 psvr、xreal_air；SDK 根多 vive），和 pico_swan 无关。`[ddc-real]` 要用户自己的 DDC 表，这次没有跑。
+
+### Docker（可选）
+
+CI（`.github/scripts/monado-ci.sh`）用同一批脚本。本地也还能用，但不是必需的。
 
 前提：Docker Desktop（arm64）。本机 docker 一律用一个只含 `{}` 的 `config.json` 的 `DOCKER_CONFIG`，避免 macOS 钥匙串弹窗（`docker/run.sh` 未设置时会自动建临时目录）。
 
