@@ -43,6 +43,9 @@ LINKS = {"bypass": "vivian-qemu-frames", "dpu": "vivian-qemu-frames-dpu", "mr": 
 NOTAP = "vivian-qemu-frames-notap"          # the same device without the frame tap: "model disconnected"
 METRICS_GUEST = "/run/user/1000/psl-monado-metrics.pb"   # profile: Monado's metrics file in the guest
 PREVIEW_VIEWS = {"a": "ap", "l": "left", "r": "right", "s": "sbs"}
+# MR camera time for the interactive simulator: 30 minutes of virtual time (head samples at 72 Hz stay well under the
+# model's 262144 records per stream); after that the camera counts as stalled, as before
+LIVE_CAMERA_SPAN_NS = 1800 * 10 ** 9
 
 
 def log(msg):
@@ -274,9 +277,12 @@ class Session:
         mr = self.fc.get("mr")
         if mr and not a.no_tap:
             from psl import mr as MR      # noqa: E402
-            # the rendered room's camera; no injected dropouts here (psl displaytest adds them)
+            # the rendered room's camera; no injected dropouts here (psl displaytest adds them). The model's camera
+            # clock follows frame numbers, so the descriptor's 6 s span ran out after ~432 frames (about 2 minutes on
+            # Lavapipe, about 7 s on Venus) and the display stayed off from then on. The interactive simulator folds
+            # the recording back and forth to LIVE_CAMERA_SPAN_NS instead; the first pass is the same derivation.
             MR.derive_camera_dir(w / mr["camera_src"], self.state / mr["camera_dir"], int(mr["camera_t0_ns"]), [],
-                                 int(mr["camera_span_ns"]))
+                                 max(int(mr["camera_span_ns"]), LIVE_CAMERA_SPAN_NS), fold=True)
 
     def stage_share(self, bindir):
         shutil.rmtree(self.share, ignore_errors=True)
