@@ -49,6 +49,14 @@
 | **M3** | MR 透视与显示处理（扩展 B18） | 透明背景的 OpenXR 应用能同时显示相机画面和虚拟窗口。相机断流、刷新率切换和服务重启后能恢复 |
 | **M4** | Vivian 空间感知与交互模拟（扩展 B8） | 在同一虚拟房间内移动头显、注视和抓取物体，回放相同轨迹可复现位姿、传感器和交互事件 |
 | **M5** | Linux 空间桌面（扩展 A5、A6） | 同时运行浏览器、终端和文件管理器，能在空间中操作多个窗口，重启会话后恢复布局 |
+| **M5.5** | 原生 QEMU 快速模式（已有初版） | 在 Mac 上一条命令启动 Linux 空间桌面，用鼠标键盘控制视角和窗口，能退出和重新启动 |
+| **M5.6** | 原生 QEMU 完整模式 | 在 macOS 版 QEMU 中运行 Vivian 模型，同一次启动中对照 AP 输出与左右眼画面，分别验证 Bypass、DPU 和 MR |
+| **M5.7** | Linux 构建虚拟机 | 在 Mac 上从校验过的基础镜像初始化 Arch Linux ARM，构建一个软件包并交给设备虚拟机安装验证 |
+| **M5.8** | 迁移本地构建与测试 | 用构建虚拟机重建系统、SDK 和交互组件，在原生设备虚拟机中复跑现有测试并与迁移前对照 |
+| **M5.9** | 无 Docker 全量验收 | 在没有 Docker 和旧构建缓存的 Mac 环境中，从干净检出完成构建、两种模式启动和全量回归 |
+| **M5.10** | macOS 虚拟 GPU 加速研究 | 用 Vulkan 样例和 Monado 验证候选路径，记录 Apple GPU 执行证据、兼容性、性能与限制 |
+| **M5.11** | DFS 与 MR 性能优化 | 同场景对比优化前后的双眼输出帧率、延迟和丢帧，保留图像正确性检查 |
+| **M5.12** | SwiftUI 模拟器管理界面 | 从图形界面启动和停止设备、切换预览、操作空间桌面并查看性能 |
 | **M6** | 真机启动与验证（阶段 0、A、B19） | 真机从 Arch Shell 逐步跑到双目 OpenXR、MR 和空间桌面，逐项记录硬件支持范围并验证可恢复到原厂系统 |
 | **M7** | 主线 Linux 迁移（阶段 C） | 在主线内核上复测启动、图形、追踪、外设和休眠唤醒，列明仍需的固件、专有组件和补丁 |
 | **M8** | 可日常使用的发行版 | 在支持的设备上验证安装、更新、回滚和恢复，发布可复现镜像、软件包、SDK、模拟器及文档，并满足下方版本门槛 |
@@ -61,9 +69,110 @@ M2 完成后，**M3、M4、M5 并行推进**。先约定帧号、时间戳和空
 - **M4 · 空间模拟**。构建带真实尺寸、深度和平面网格的虚拟房间，用鼠标、键盘或手柄驱动虚拟头显。按需提供 6DoF、IMU、多路相机、SLAM 轨迹回放、注视点、手部骨骼、控制器输入与震动、动态 IPD。覆盖温度事件、降频响应、断连和休眠唤醒。优先模拟应用能观察到的行为。
 - **M5 · 空间桌面**。将 Wayland 二维窗口放进三维空间，支持拖动、缩放、固定、多虚拟显示器和布局持久化。补齐启动器、虚拟键盘、蓝牙外设、手势与眼动、设置和通知。分别验证 Linux 原生应用和 Android 兼容层。
 
+### M5.5 · 交互式模拟器快速模式
+
+快速模式已有初版。仓库根目录运行 `tools/workspace.py psl simulator start` 打开 Cocoa 窗口，运行 `tools/workspace.py psl simulator smoke` 做无窗口自测。客体程序（copro-sim、垫片、输入桥）源码变了之后，默认在 Builder VM 里重编（`simulator/interactive/build-guest.sh`，`48a8ccd`），需要先 `psl builder init` 一次，整个启动过程不再调用 Docker；设 `PSL_GUEST_BUILD=docker` 时仍用原来的容器。
+
+把 [M4 空间输入](simulator/README.md)、[M5 空间桌面](desktop/README.md) 和 [Vivian 显示模型](stages/stageB/docs/display-plan.md) 接到同一个可持续操作的会话里。先用快速模式打通实时交互，再接入完整模式。保留现有无窗口自动化测试和按帧回放，方便复现交互中发现的问题。
+
+| 模式 | 启动命令与状态 | 输入与显示路径 |
+|---|---|---|
+| 快速预览 | 已有 `psl simulator start --mode fast` | 鼠标键盘驱动模拟位姿，经 copro-sim 送入 Monado。Mac 窗口持续显示虚拟显卡的低分辨率输出 |
+| 完整设备模拟 | 已有 `psl simulator start --mode full --link bypass\|dpu\|mr`（`e5ea6b4`） | 输入经 Vivian PCIe 模型、Linux copro 驱动和 Monado 进入空间桌面。桌面合成帧经 Vivian 显示模型送到左右眼预览。`--display cocoa` 或 `--display none` 选择窗口或无窗口运行，`--accel hvf\|tcg` 选择加速方式，`--no-tap` 模拟模型不接取帧 |
+
+**交互验收步骤（M5.5–M5.6）**
+
+1. **启动和退出**。从 Mac 启动 QEMU，自动进入 Arch Linux ARM 空间桌面，持续显示浏览器、终端和文件管理器。关闭会话后释放输入和模拟器资源，可再次启动。
+2. **实时操作**。鼠标转头，WASD 移动，Q/E 升降。能在视角控制和应用输入之间切换，选中并拖动窗口、在终端输入文字，释放鼠标后回到 macOS。
+3. **核对显示链路**。完整模式先验收 Bypass，再分别验证 M2 的 DPU 和 M3 的 MR。支持切换 AP 输出、左眼、右眼和双眼并排预览。以帧号关联输入和面板画面，断开模型时明确提示面板无输出。
+4. **记录性能和回归结果**。快速模式从 1280×720 试起，完整模式保留各链路原始分辨率。分别报告启动耗时、实测帧率、输入到画面更新的延迟和丢帧数。回放同一段操作，复核窗口位置与交互事件。标称刷新率和实测帧率分开记录。
+
+### M5.6–M5.9 · 本地开发迁移到 macOS 原生 QEMU
+
+目标是让本地构建、交互和测试都能脱离 Docker Desktop。macOS 直接启动两类并列的 ARM64 虚拟机，按需运行，无需嵌套虚拟化。已有镜像时可单独启动设备虚拟机。Docker 保留为可选 CI 后端。
+
+```text
+macOS 宿主机 · psl
+├── 原生 QEMU · Builder VM（Arch Linux ARM）
+│   └── 编译内核、驱动、SDK、软件包和 RootFS，运行 Linux 单元测试
+└── 原生 QEMU · Device VM（PICO Space Linux）
+    └── 加载构建产物，运行 Monado、空间桌面、设备模拟和端到端测试
+```
+
+宿主机管理源码、构建产物和测试报告。Builder VM 通过共享目录接收源码并导出带版本及校验值的内核、initramfs、镜像和软件包。Device VM 校验后加载，使用独立写入层保存测试期间的修改。macOS 版 QEMU 由宿主机原生构建。交互运行优先用 HVF 加速 CPU，依赖确定性执行或指令计数的测试保留原生 TCG 路径。图形初期沿用软件渲染，Apple GPU 加速单独评估。
+
+#### M5.6 · 移植 Vivian 模型并接通完整模式
+
+**状态（2026-12-13）：第 1、3 项完成，第 2 项部分完成。** QEMU 11.1.4 按 sha256 和签名固定（`qemu/VERSION`），`build-qemu-macos.py` 原生构建并核对 `vivian-ep` 可用；Linux 专用接口、errno、HVF 内存对齐和 MSI 中断的核对见 [m56-macos-qemu.md](stages/stageB/docs/m56-macos-qemu.md)（`e5ea6b4`）。`qemu/MODEL_VERSION` 已按 M5.10、M5.11 改过的模型重新生成，记下原生构建的二进制，`model-version.sh --check` 通过（`4334d8d`）。完整模式三条链路在 M5.9 无 Docker 回归里全部通过。第 2 项还缺：在原生 TCG 下逐项检查这五方面，以及客体里的追踪回放在 HVF 和 TCG 下的检查；TCG 一侧目前只引用迁移前 Linux 上的测试，M5.9 的 displaytest 默认走原生 TCG，但结果里没有按加速方式分列。
+
+- [x] 固定 QEMU 源码版本和 [Vivian 设备模型](stages/stageB/qemu/overlay/hw/misc/vivian/)，提供 macOS 构建配方，核对 Linux 专用 API、共享内存、文件访问及中断处理。验证定制的 `qemu-system-aarch64` 能加载 `vivian-ep`。
+- [ ] 分别用 HVF 和 TCG 检查 PCIe 枚举、中断、LiteRPC、LiteQueue 与追踪回放。对照现有 Linux QEMU 测试结果，记录平台差异。
+- [x] 在同一次设备启动中接通键鼠输入、Vivian、Linux copro 驱动、Monado 和空间桌面，完成上面的完整模式显示验收。记录各模式的性能和限制。
+
+#### M5.7 · 建立 Builder VM
+
+**状态（2026-12-13）：完成**（`5756b98`，见 [builder-vm.md](devtools/docs/builder-vm.md)）。`psl builder init` 不用 Docker，基础镜像按 sha256 和签名固定，全部包按 `packages.lock` 离线安装；启动、停止、重建和三个共享目录已实现，重建后产物 sha256 不变，psl-copro-sim 跑通构建、导出、校验，并在设备虚拟机里安装核对。Arch Linux ARM 没有历史快照，镜像站换版本后只能用本机留存的包文件，或用 `psl builder lock` 换新锁。
+
+- [x] 提供无需 Docker 的初始化流程，固定 Arch Linux ARM 基础镜像、校验值、软件源和工具链版本。配置 GCC、LLVM、pacman、makepkg 及 ext4、EROFS 镜像工具。
+- [x] 实现启动、停止、重建和共享目录管理。验证重启后能复用缓存，清空缓存后仍能从固定输入构建。用一个软件包跑通构建、导出、校验和安装。
+
+#### M5.8 · 迁移构建与测试脚本
+
+**状态（2026-12-13）：第 1、2 项完成，第 3 项部分完成。** 内核与 Vivian 驱动、阶段 A rootfs 和 initramfs、SDK 根、Monado、合成器和桌面的包与 rootfs、交互客体程序默认都在 Builder VM 里构建，设备测试在原生 QEMU 的设备虚拟机里跑，`psl doctor` 在原生后端下不要求 Docker（`48a8ccd`、`0d788ed`、`369da7e`、`354eca2`）；M5.9 从干净检出构建 16 步、回归 22 步通过，Docker 调用 0 次。仍只走 Docker 的是 `psl sdk build --relock` 和 monado/pico-swan 的独立驱动测试。第 3 项已对照的：内核、阶段 A 镜像、基础仓库、SDK、合成器和桌面的产物，simtest 回放和 displaytest Bypass 窗口路径的协议记录与图像，差异都写了原因和复现命令。还缺：交互客体程序、psl-vst-ap、DFS 参考解码器与 Docker 产物的对照，displaytest 的租约、DPU、MR 路径与迁移前结果的对照。
+
+- [x] 逐项迁移内核与 Vivian 驱动、RootFS、initramfs、SDK、Monado、合成器、桌面及交互输入程序。优先移除快速模式缓存失效时对 `monado-pico-build` 容器的依赖。
+- [x] 由宿主机调度两台虚拟机。Linux 编译与单元测试在 Builder VM 运行，设备测试在 Device VM 运行。迁移 `psl doctor` 的依赖检查，原生后端不要求 Docker。
+- [ ] 保留原有测试判据，逐项比较产物清单、校验值、协议记录和图像结果。无法逐字节复现的差异要有解释和复现步骤。
+
+#### M5.9 · 无 Docker 全量回归
+
+**2026-12-13：M5.9 完成。从干净检出开始，在同一个提交 `3536be1` 上构建 16 步、回归 22 步全部一次通过，Docker 调用 0 次，跳过项 0。** 之前在 `a520b66` 上的一轮里，compositor 的 nopatch 场景截到全黑画面（截屏前只固定等 3 秒，`47c0b10` 改成等到画面非黑再截，判据不变）；模拟器 6 步的客体也都没有正常关机，是启动器超时后结束 QEMU（`0d29016` 修 QMP 连接没关掉，`3536be1` 给阶段 B 内核补电源键驱动）。最终一轮之后又修了启动器的一处测量竞态（`211a814`）和快速模式关机要 36 秒的问题（`5eb6f98`），补跑模拟器 6 步全部通过，两种模式都在关机请求后约 2 秒退出。前两轮漏掉的 DPU 参考解码器对照现在单列成一项，两条路径都通过。默认的 Lavapipe 路径按原来的严格判据判。本机仍装着 Docker，回归时 PATH 最前面放一个替身，`DOCKER_HOST` 也指向不存在的套接字；代码里没有绕过这两处的调用方式。原生 QEMU 是本地默认后端，Docker 只作为 CI 的可选后端。验收之后：`psl build system` 改成整次只开一次 Builder VM（`f743ef6`），内核构建固定了版本串里的构建计数（`d6b201a`），什么都不改的构建从 275 秒降到 193 秒，产物逐字节相同；回归报告留档后删掉了干净树和旧的参照、测试输出，磁盘可用空间从 19 GB 回到 58 GB。数字和限制见 [M5.9 结果](docs/simulator/m59-results.md)。
+
+- [x] 在未安装 Docker 的环境中，从干净检出和明确列出的输入开始，验证初始化、全量构建、快速与完整模式启动、退出和重启。修改客体源码触发增量编译，确认不会回退调用 Docker。
+- [x] 复跑设备模型测试、`psl selftest`、`psl simtest`、`psl displaytest`、合成器与空间桌面回归。覆盖窗口和 DRM 租约、故障注入、录制回放；跳过项单列，不计入通过。
+- [x] 记录宿主机资源占用、构建耗时、启动时间、帧率和输入延迟，更新开发文档。全量验收通过后将原生 QEMU 设为本地默认后端。
+
+**命令**（都已实现）
+
+```bash
+psl builder init
+psl builder start
+psl build system
+psl simulator start --mode full
+psl test all
+```
+
+### 模拟器下一阶段优先级（M5.8–M5.12）
+
+Mac 原生 QEMU 已能启动带 Vivian 模型的虚拟设备并运行 Bypass、DPU 和 MR。[M4 Mac 实测](simulator/interactive/README.md)中，完整 DPU 模式下 Monado 每秒合成约 0.84 帧，左右眼每秒输出约 0.79 对。**M5.10 的 GPU 可行性研究与 M5.8 构建迁移并行启动。** M5.11 可同步测量耗时和改进采样。开发期间按改动范围跑小规模验证，在稳定候选版本上集中跑全量回归。具体命令、对照方法和验收条件见 [模拟器 GPU 加速与回归测试策略](docs/simulator/acceleration-and-testing.md)。
+
+1. **M5.8–M5.9：解除本地开发对 Docker 的强制依赖。** 保存可复现的 CPU 软件渲染基线，构建迁移完成后独立执行无缓存全量回归，无需等待 GPU 研究。Docker 可保留为 CI 的可选后端。
+2. **M5.10：研究 macOS 原生虚拟 GPU 加速。** 先验证 Linux 客体的 Vulkan 工作能否交给 Apple GPU 执行，再评估接入 Monado 的成本和收益。
+3. **M5.11：优化 DFS 和 MR 图像处理。** 优先处理实测耗时最高的步骤，在相同画质下提升双眼输出帧率、降低输入延迟。
+4. **M5.12：开发 SwiftUI 原生管理界面。** 让用户可以在 Mac 上直接配置、启动、观察和操作虚拟设备。
+
+#### M5.10–M5.11 · GPU 可行性与性能验收
+
+**2026-12-13：M5.11 的分段计时、三项模型优化和正确性复跑已完成。** 同一台 Mac 交替 3 轮共 27 次运行：DPU 的模型耗时 25.2 → 17.4 ms/帧，合成 6.59 → 6.91 帧/秒，输入到画面 P50 279 → 248 ms；Bypass 和 MR 的变化在轮间波动以内。最大的耗时在客体的 Lavapipe 合成（DPU 的 DFS 编码每帧约 51 ms），要靠 GPU 路线解决。最终二进制上 qtest 21/21、六条 displaytest 全部通过，M2 误差不变。详见 [M5.11 结果](docs/simulator/m511-results.md)。
+
+**2026-12-13：M5.10 的 Venus 路线打通了空间桌面的完整 GPU 渲染链路**（`a520b66`）：psl-desktop → Monado → 双眼输出由 Apple GPU 渲染（Metal 跟踪确认命令缓冲在 Apple M4 上执行），Vivian 取帧点拿到的每一帧帧号、眼别、像素区域、左右配对都对。displaytest 的现场采集改成按模型帧号定段、由模型在指定帧上施加故障以后，`psl displaytest --gpu venus` 的窗口、DRM 租约、DPU 三条全部通过，反向用例都检出；默认路径（`--gpu none`）的判据和原来一样严。同一 QEMU 和内核交替 3 轮：Bypass 双眼 38.5 对/秒（Lavapipe 8.31），DPU 33.6 对/秒（Lavapipe 7.07），输入到画面 P50 56 / 67 ms（Lavapipe 约 200 ms），QEMU 的 CPU 占用从约 350% 降到约 100%。限制：GPU 速度下 AP 侧只截到段内 3–4 帧，其余帧没有独立观察；MR 还没在 Venus 上测；租约的 dumb 读回没有计时；日常运行和回归仍用 Lavapipe，Venus 要显式选用。Venus 的内核变体不在 `psl build system` 里，阶段 B 内核配置变了要手动重编；12-13 晚在最新代码上重编后，三条 `--gpu venus` 复核全部通过。详见 [M5.10 结果](docs/simulator/gpu-m510-results.md) 和 [Venus 路线记录](docs/simulator/gpu-venus.md)。
+
+```text
+现有路径    Linux → Vulkan → Lavapipe → CPU 软件渲染
+候选路径    Linux → Vulkan → 虚拟 GPU → Metal → Apple GPU
+```
+
+- [x] 在 Linux 客体运行最小 Vulkan 样例，核对驱动、扩展和同步能力。在宿主侧追踪对应的 Metal 命令，区分客体渲染与 Mac 窗口呈现。记录不支持的能力和阻塞点，保留 Lavapipe 回退路径。
+- [x] 在同一台 Mac 上固定录制、分辨率、虚拟 CPU 数和内存，分别测量 Monado 合成、DFS 编解码、相机重投影、Alpha 混合、屏端校正与帧拷贝耗时。按测量结果减少重复计算和拷贝，评估哪些步骤适合交给 GPU。
+- [x] 对 Bypass、DPU、MR 分别报告优化前后的实际合成帧率、双眼每秒输出对数、输入到画面更新的延迟和丢帧数。复跑 M2 分区误差、M3 透明度与故障恢复检查，确认性能提升没有牺牲画面正确性。
+
+#### M5.12 · SwiftUI 模拟器管理界面
+
+- [ ] SwiftUI 界面复用模拟器控制接口，提供快速模式与完整模式、Bypass / DPU / MR 选择、分辨率设置、启动与停止、键鼠捕获与释放。完整模式支持 AP、左眼、右眼和双眼预览，显示实际帧率、延迟和错误信息。
+
 ### 真机、主线与发布
 
-- **M6 可提前启动**。满足阶段 0 前提后即可并行采证，无需等待 M3–M5。先记录原厂行为、验证恢复，再依次检查原厂内核启动 Arch、USB/网络/存储、GPU、Vivian 通信、IMU 和追踪。先点亮 Bypass，再验证 DPU 双目、OpenXR、MR 和空间桌面。把真机与模型的差异整理成脱敏回归用例。
+- **M6 可提前启动**。满足阶段 0 前提后即可并行采证，无需等待模拟器性能优化或 SwiftUI 管理界面完成。先记录原厂行为、验证恢复，再依次检查原厂内核启动 Arch、USB/网络/存储、GPU、Vivian 通信、IMU 和追踪。先点亮 Bypass，再验证 DPU 双目、OpenXR、MR 和空间桌面。把真机与模型的差异整理成脱敏回归用例。
 - **M7 逐项替换驱动**。沿用阶段 C 的板级支持计划，以 M6 的实测结果为对照，补齐音频、无线连接、电源管理和休眠恢复。Vivian 可继续运行原厂固件。
 - **M8 验证完整使用周期**。维护 pacman 仓库、安装器和恢复环境，用 CI 自动构建镜像并执行模拟回归。真机单独记录 GPU 性能、帧延迟、稳定性、续航与温控，发布硬件支持矩阵、安装指南和开发者文档。
 
