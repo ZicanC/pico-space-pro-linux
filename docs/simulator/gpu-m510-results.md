@@ -58,7 +58,7 @@ Monado 合成帧率和眼对吞吐的中位数相同（每个合成的帧模型�
 
 **没做的**：GPU 速度下 AP 侧每帧的独立观察（要比 screendump 快得多的扫描输出钩子）；租约 dumb 读回的计时；Metal System Trace。MR 和 MR 多图层在 12-14 补上，见下面的“MR 在 Venus 上”。
 
-**复核（2026-12-13 晚，`9b68f92`）**：M5.9 之后阶段 B 的 emu 内核补了电源键驱动（`3536be1`），在最新代码上重跑 `--gpu venus`，第一次 5 个用例全部 SKIP：`kernel-export.py emu --check` 发现 Venus 内核变体的 config 和阶段 B 的 emu 不同。这是预期的保护，过期的内核不会被拿来跑。Venus 的两个内核变体由 `kernel-emu-job.sh` 单独编译，不在 `psl build system` 里，所以**阶段 B 的内核配置或模块树一变，就要重编这两个变体再导出**（命令见 `kernel-emu-job.sh` 文件头，之后 `kernel-export.py emu|emu-hmd`，再用 `--check` 确认）。重编、导出以后三条都通过：window 5/5（`20261214-035030-display`）、lease 5/5（`20261214-035511-display`）、dpu 9/9（`20261214-035936-display`，refdec 第 104 帧左右眼与模型的输出逐像素相同），SKIP 0，客体核对的设备都是 `Virtio-GPU Venus (Apple M4)`，反向用例都在该失败的检查点检出。
+**复核（2026-12-13 晚，`9b68f92`）**：M5.9 之后阶段 B 的 emu 内核补了电源键驱动（`3536be1`），在最新代码上重跑 `--gpu venus`，第一次 5 个用例全部 SKIP：`kernel-export.py emu --check` 发现 Venus 内核变体的 config 和阶段 B 的 emu 不同。这是预期的保护，过期的内核不会被拿来跑。当时 Venus 的两个内核变体由 `kernel-emu-job.sh` 单独编译，不在 `psl build system` 里，所以阶段 B 的内核配置或模块树一变，就要手动重编这两个变体再导出。12-14 起这两个变体和 Venus 版 QEMU 是 `psl build system` 的 `venus-kernel-emu`、`venus-kernel-hmd`、`venus-qemu` 三步，输入变了才重编，不用再手动做（见 [gpu-venus.md](gpu-venus.md) 8.7 末尾）。重编、导出以后三条都通过：window 5/5（`20261214-035030-display`）、lease 5/5（`20261214-035511-display`）、dpu 9/9（`20261214-035936-display`，refdec 第 104 帧左右眼与模型的输出逐像素相同），SKIP 0，客体核对的设备都是 `Virtio-GPU Venus (Apple M4)`，反向用例都在该失败的检查点检出。
 
 ## MR 在 Venus 上（2026-12-14）
 

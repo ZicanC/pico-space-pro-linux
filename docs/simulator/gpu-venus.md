@@ -448,17 +448,19 @@ MR 的 displaytest 原来没有 `-venus` 描述。12-14 补了两份（`vivian-q
 
 ### 8.7 复现（第二轮）
 
+手动的只剩宿主后端和客体驱动包。两个内核变体和 Venus 版 QEMU 由 `psl build system` 的三步维护（12-14 起，见下面的说明）。
+
 ```bash
 # 宿主：virglrenderer 打补丁重编（patches/virglrenderer-*.patch 的哈希变了才重编）
 simulator/gpu/venus/build-host.sh
 # 客体驱动和 psl-gpu-venus 包（Builder VM）
 tools/workspace.py psl builder job --start --cpus 4 --mem 4096 --collect gpu/venus/mesa simulator/gpu/venus/mesa-job.sh
-# 给 Vivian 取帧点用的两个内核变体（Builder VM），再在宿主上补齐与阶段 B 导出目录同义的 SHA256SUMS 等
-tools/workspace.py psl builder job --start --cpus 4 --mem 4096 --collect gpu/venus/kernel-emu simulator/gpu/venus/kernel-emu-job.sh
-tools/workspace.py psl builder job --start --cpus 4 --mem 4096 --name kernel-emu-hmd --collect gpu/venus/kernel-emu-hmd simulator/gpu/venus/kernel-emu-job.sh emu-hmd
-python3 simulator/gpu/venus/kernel-export.py emu
-python3 simulator/gpu/venus/kernel-export.py emu-hmd
-# 带 vivian-ep 的 Venus 版 QEMU；--check 只核对是否还和当前 overlay、补丁一致
+# 两个内核变体（Builder VM，再在宿主上补齐与阶段 B 导出目录同义的 SHA256SUMS 等）和带 vivian-ep 的 Venus 版 QEMU：
+# 输入变了才重编，没变时几秒内过去
+tools/workspace.py psl build system --only venus-qemu,venus-kernel-emu,venus-kernel-hmd
+# 等价的单独命令（--check 只核对，不构建）
+python3 simulator/gpu/venus/kernel-build.py emu        # 或 emu-hmd；内部是 kernel-emu-job.sh 的 Builder VM 作业 + kernel-export.py
+python3 simulator/gpu/venus/kernel-build.py emu --check
 python3 simulator/gpu/venus/build-vivian-qemu.py --jobs 4
 python3 simulator/gpu/venus/build-vivian-qemu.py --check
 # 跨进程共享探针（补丁版驱动；--stock-mesa 换回原包驱动做反向对照）
@@ -481,8 +483,19 @@ python3 simulator/interactive/segtiming.py compare simulator/out/interactive/pro
 python3 simulator/gpu/venus/profile-gpu.py --gpu venus --link bypass --trace --tag m510-trace
 # 用完清理 Builder VM 缓存盘上的构建树
 tools/workspace.py psl builder job --start simulator/gpu/venus/mesa-job.sh --clean
-tools/workspace.py psl builder job --start simulator/gpu/venus/kernel-emu-job.sh --clean
+tools/workspace.py psl builder job --start simulator/gpu/venus/kernel-emu-job.sh --clean   # 内核作业成功时自己会删，失败后才要
 ```
+
+**`psl build system` 里的三步**（12-14）：
+
+- 三步排在步骤表最后（`venus-qemu`、`venus-kernel-emu`、`venus-kernel-hmd`）。它们要的阶段 B QEMU 源码、构建记录和导出目录前面都已经有了；排在最后，Venus 这几步失败时（没加 `--keep-going`）也不会挡住默认路径的步骤。
+- `venus-qemu`：`build-vivian-qemu.py --check` 通过就算已是最新，不然 `build-vivian-qemu.py --jobs 4`（ninja 增量）。阶段 B 的 QEMU overlay 或补丁变了才重编。
+- `venus-kernel-emu`、`venus-kernel-hmd` 跑 [`kernel-build.py`](../../simulator/gpu/venus/kernel-build.py)。Image 旁边的 `BUILD-INPUTS.txt` 记下这次构建的全部输入的 sha256：阶段 B 的 config、Kconfig.stageb、Module.symvers、kernelrelease，emu-hmd 另有阶段 B 的合成器内核补丁，两个 Venus 内核补丁、`kernel-emu-job.sh`、内核压缩包、Builder VM 的 `base.json` 和 `packages.lock`、作业命令行，还有产出的 Image。多一项、少一项、改一个字节都算变了，就在 Builder VM 里重编，再跑 `kernel-export.py` 和 `--check`。这个记录在作业开始前删掉，全部成功后才写，所以中断的构建下次一定重编。模块树不是 Image 的输入，由 `kernel-export.py` 管：只有导出文件过时（比如阶段 B 重新导出了模块树）时只重写导出文件，不开虚拟机；`kernel-export.py` 拒绝导出时（比如作业产出的 build-info.txt 丢了，或以后它的规则变严），重写导出没用，就在 Builder VM 里重编。只重写导出仍然失败时也改为重编，不会每次都卡在同一个错误上。
+- 步骤表里新加了 `check`：这条命令退出 0 就记为通过（已是最新），不跑构建，也不为它开虚拟机。
+- 完整跑 `psl build system`（不加 `--only`）时，两个内核步骤记为通过，但不是“已是最新”：阶段 B 的 `b10k-build.sh all`、`b11-hmd-build.sh all` 每次都重写自己导出目录的 EXPORT-INFO.txt（里面有 `exported_utc`），Venus 的导出记着这个文件的 sha256，所以每次在宿主上重写一次导出文件（不到 1 秒，不开虚拟机，Image 不动）。只跑这三步（`--only`）时阶段 B 没重跑，三步都是“已是最新”。
+- 三步只在 macOS 上、并且已经有 Venus 宿主后端（`WORK/gpu/venus/prefix`，`build-host.sh` 建的）时才跑。别的机器上记为跳过，原因写在报告里，默认路径（Lavapipe）的构建不变慢。
+- 实测（同一台 M4 Mac）：第一次运行（记录是新的）`venus-qemu` 0.1 秒（已是最新），两个内核各约 86 秒（Builder VM 作业 85 秒；输入和上次相同，ccache 全部命中。阶段 B 的配置真变了时大部分目标文件要重编，会久得多，这种情况没有实测），三步加开关机共 181 秒；产出的 Image 和 12-13 手动编的逐字节相同（emu `4d231570…`，emu-hmd `2239985c…`）。紧接着再跑一次，三步都是“已是最新”，共 1.2 秒，没开虚拟机。在临时副本里把各项输入（阶段 B 的 config、Kconfig.stageb、Module.symvers、kernelrelease、合成器补丁，Venus 补丁、作业脚本、内核压缩包、packages.lock）逐一改一个字节，`kernel-build.py --check` 每次都报要重编，并指出是哪一项；只动阶段 B 的导出目录时报只需重新导出。复查时又补了几项：只改阶段 B 导出的 `exported_utc` 时报只需重新导出，`kernel-build.py emu` 在宿主上约 1 秒重写完，之后又是已是最新；删掉作业产出的 build-info.txt、symvers-diff.txt，或去掉 build-info.txt 里确认 Module.symvers 相同的那一行时，都报要重编（以前会报只需重新导出，然后每次都失败）；`kernel-build.py emu --force` 用最终的代码完整走了一次虚拟机路径（作业 91 秒），Image 仍是 `4d231570…`。之后用这一步产出的 Image 跑 `psl displaytest --gpu venus`（窗口 Bypass），5/5 通过，用时约 4 分钟（`20261214-184523-display`，证据记录里内核 `4d231570…`）。
+- 宿主后端（`build-host.sh`）和客体驱动包（`mesa-job.sh`）没有放进来：它们的输入不在项目固定的缓存里（Homebrew 的 MoltenVK、vulkan-loader 等不固定版本；virglrenderer 和 venus-protocol 要从网上 git 取；Mesa 压缩包和 `pylib` 是手动放进 WORK 的），干净检出做不出来；它们也不依赖阶段 B 的内核配置。`build-host.sh` 每次还会重写 BUILD-INFO.txt、重编 mtltrace，不是空操作。
 
 ### 8.8 还没做的
 
@@ -490,4 +503,5 @@ tools/workspace.py psl builder job --start simulator/gpu/venus/kernel-emu-job.sh
 - **租约（dumb 扫描输出）的每帧读回耗时**没有计时（8.6 末尾）。
 - **MR**：12-14 做了（8.5b）。`psl displaytest --link mr --gpu venus` 的窗口和租约都是 14/14，包括多图层（multi-layer 一段，窗口 20 帧、租约 16 帧，左右眼全透明、半透明、全不透明三类区域最大偏差都是 0）。MR 吞吐见 8.6。还没做的：desktop-mr / desktop-replay 要 `desk-drag` 录制（desktop/ 的事）；GPU 路线的断流排在固定帧号上，按 TCG 下 Venus 的速度定（8.5b 末尾）。
 - **宿主 QEMU（`build-host.sh`）**：加了 qemu-0006 以后于 12-13 07:26 重编（补丁哈希 `b0532c60…`，`qemu-system-aarch64` `cd68e8ce…`，virglrenderer 两个产物不变），供 `run-guest.sh` / `desktop-check.sh` 用；8.2、8.3 的复跑用的是重编前（5 个补丁）的二进制。qemu-0006 只影响有显示监听者的情形，这两个脚本都是 `-display none`，结果不受影响。
+- **构建**：两个内核变体和 Venus 版 QEMU 12-14 进了 `psl build system`（8.7 末尾）。还没进的：宿主后端和客体驱动包（理由同上）。客体驱动包没人核对是否过时或缺失：`mesa-job.sh` 要求 Builder VM 的 glibc、libdrm 等和合成器 rootfs 的版本相同，`packages.lock` 变了时两个内核步骤会重编，客体驱动包却不会，要手动重跑 `mesa-job.sh`；没有 `gpu/venus/mesa/psl-gpu-venus-*.pkg.tar.xz` 时 Venus 三步照样通过，`--gpu venus` 到采集时才报找不到这个包。`build-vivian-qemu.py --check` 不核对它链接的 virglrenderer 库，`build-host.sh` 重编了 virglrenderer 时不会触发重编这个 QEMU。
 - 日常运行和回归仍用 Lavapipe；Venus 只在显式选用（`--gpu venus`、`-venus` 后端描述、`profile-gpu.py`、`simulator/gpu/venus/` 下的脚本）时生效。

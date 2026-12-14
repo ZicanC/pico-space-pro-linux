@@ -118,6 +118,8 @@ tools/workspace.py psl test all --only sim-full-bypass,sim-full-notap --no-docke
 
 `psl build system` 里用到 Builder VM 的步骤共用一次开机：第一个这样的步骤之前开机，全部跑完再关机。虚拟机在这之前就开着的，沿用，结束时也不关。各步骤自己的 `psl builder job --start` 和 `sdk-run` 遇到已经在运行的虚拟机，直接用，用完不关，所以构建内容不变。`--vm-per-step` 恢复每步各自开关机。内核构建固定了版本串里的构建计数（`KBUILD_BUILD_VERSION=1`），同样的输入得到逐字节相同的 Image。
 
+`--gpu venus` 要的两个内核变体和 Venus 版 QEMU 也在 `psl build system` 里（`venus-kernel-emu`、`venus-kernel-hmd`、`venus-qemu`）。它们排在最后，先核对输入，没变就不构建、不开虚拟机：只跑这三步时记为“已是最新”；完整构建时阶段 B 每次重写自己的导出目录，两个内核步骤在宿主上重写一次导出文件（不到 1 秒）。只在已经建好 Venus 宿主后端的 Mac 上跑，别处跳过。见 [gpu-venus.md](gpu-venus.md) 8.7。
+
 ### L3 与 M5.9 的独立判定
 
 用已提交的候选版本，从仓库根执行以下示例。目标目录应未被占用。工具只携带列出的固定输入，未提交的改动不进入候选版本。

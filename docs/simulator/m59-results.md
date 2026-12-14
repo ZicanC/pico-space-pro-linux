@@ -119,7 +119,7 @@
 - **已在最终一轮补上的两项。** 第一，DPU 的参考解码器对照前两轮都没有跑：干净树里没有构建这个解码器，记录里只有一行"参考解码器没有跑"，不算通过也不算跳过，第一版报告漏写了。现在解码器在 Builder VM 里静态构建，成为系统构建的 `stageb-dfs-decoder` 一步。displaytest 把对照单列成 `refdec`，没跑算跳过，对不上算失败。中间一轮和最终一轮两条 DPU 路径都通过。第二，前两轮的代码不完全相同，现在 22 步都在 `3536be1` 上一次跑过。之后的 `211a814`、`5eb6f98` 只改了启动器的测量和快速模式的内核命令行，补跑了用到启动器的模拟器 6 步。
 - **开发镜像在真机上可能也有关机慢的问题。** 快速模式里的原因（第 4 节）是 ttyGS0 的另一端没人读。真机接着电脑、电脑上又没有程序打开这个 ACM 串口时，情况可能一样，开发镜像关机会多等约 35 秒。这里只修了模拟器，没有改镜像，也没有真机可以验证。发布镜像不在 ttyGS0 上自动登录，但 getty 本身也要写登录提示，是否受影响也没有验证。
 - **本机装着 Docker。** 只靠 PATH 替身禁用，没有在卸载了 Docker 的机器上验证。
-- **回归只跑 CPU 软件渲染。** M5.10 的 Venus 路线（Apple GPU）已经能用 `--gpu venus` 跑空间桌面和 displaytest（[gpu-m510-results.md](gpu-m510-results.md)），但还不是默认后端，`psl test all` 不跑它。它的内核变体也不在 `psl build system` 里：`3536be1` 改了阶段 B 的内核配置之后，要手动重编、导出 Venus 内核，三条 `--gpu venus` 才重新通过（见 M5.10 结果的复核一段）。GPU 成为默认后端之前，要按策略文档再跑一次含 GPU 的全量对照。
+- **回归只跑 CPU 软件渲染。** M5.10 的 Venus 路线（Apple GPU）已经能用 `--gpu venus` 跑空间桌面和 displaytest（[gpu-m510-results.md](gpu-m510-results.md)），但还不是默认后端，`psl test all` 不跑它。当时它的内核变体也不在 `psl build system` 里：`3536be1` 改了阶段 B 的内核配置之后，要手动重编、导出 Venus 内核，三条 `--gpu venus` 才重新通过（见 M5.10 结果的复核一段）。12-14 起这两个内核变体和 Venus 版 QEMU 已进 `psl build system`（`venus-kernel-emu`、`venus-kernel-hmd`、`venus-qemu`），输入变了才重编，见 [gpu-venus.md](gpu-venus.md) 8.7。GPU 成为默认后端之前，要按策略文档再跑一次含 GPU 的全量对照。
 
 ## 6. 资源和性能
 
