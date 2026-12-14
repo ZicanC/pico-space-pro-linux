@@ -163,6 +163,22 @@ class GroupHelpTest(unittest.TestCase):
             self.assertTrue(out.getvalue().startswith("usage: psl %s " % group), (group, out.getvalue()[:80]))
 
 
+class SimulatorPassthroughTest(unittest.TestCase):
+    """psl simulator 把子命令和它后面的选项原样交给 launch.py（原来 --mode full 这类选项被 psl 报成无法识别）。"""
+
+    def test_options_after_the_subcommand_reach_the_launcher(self):
+        from psl import simulator
+        for argv in (["start"], ["start", "--mode", "full", "--link", "mr"],
+                     ["smoke", "--mode", "full", "--link", "dpu", "--accel", "tcg"], ["prepare"]):
+            seen = {}
+            with mock.patch.object(simulator.LAUNCHER.__class__, "is_file", return_value=True), \
+                    mock.patch.object(simulator.os, "execv", side_effect=lambda exe, a: seen.setdefault("argv", a)):
+                rc = cli.main(["simulator"] + argv)
+            self.assertEqual(rc, 0, argv)
+            self.assertEqual(seen["argv"][3:], argv, argv)
+            self.assertTrue(seen["argv"][2].endswith("launch.py"), seen["argv"])
+
+
 class CoproArgsTest(unittest.TestCase):
     def _parse(self, argv):
         return cli.build_parser().parse_args(argv)

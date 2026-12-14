@@ -43,6 +43,36 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 
 完整路线见 [ROADMAP.md](ROADMAP.md)，工作记录见 [docs/research-log/](docs/research-log/)。
 
+## 运行截图
+
+下面三张都是 2026-12-14 在 Mac（Apple M4）的原生 QEMU 里截的，用的是模拟设备，不是真机。客体是本仓库构建的 Arch Linux ARM 空间桌面，窗口里是桌面自带的测试页、终端和文件管理器。
+
+**快速模式：空间桌面。** 浏览器、终端和文件管理器作为三维空间里的窗口，由 Monado 渲染出左右两眼的画面。鼠标转头，WASD 移动，这张是往前走了大约 0.8 米之后截的。
+
+```bash
+tools/workspace.py psl simulator start
+```
+
+<p align="center"><img src="docs/images/sim-fast-desktop.png" width="600" alt="快速模式：空间桌面的左右眼画面，上面是浏览器，下面是终端和文件管理器"></p>
+
+**完整模式，MR 链路。** 桌面的输出经过模拟的 Vivian 设备模型，和虚拟房间的相机画面按透明度混合，再送到左右眼。
+
+```bash
+tools/workspace.py psl simulator start --mode full --link mr
+```
+
+<p align="center"><img src="docs/images/sim-full-mr-eyes.png" width="600" alt="完整模式 MR 链路：左右眼里，桌面窗口叠在相机拍到的房间上"></p>
+
+**完整模式，DPU 链路。** Monado 按 DFS 实验格式编码输出，Vivian 模型解码，每眼重建为 3552×3840。画面在面板上是横着的，因为按 AP 侧的推测，面板相对画面转了 90 度，方向还要真机确认（见 [B15 比对](stages/stageB/docs/b15-comparison.md)）。
+
+```bash
+tools/workspace.py psl simulator start --mode full --link dpu
+```
+
+<p align="center"><img src="docs/images/sim-full-dpu-eyes.png" width="600" alt="完整模式 DPU 链路：模型解码后的左右眼画面，画面相对面板转了 90 度"></p>
+
+怎么操作、各模式的帧率和延迟，见 [simulator/interactive/README.md](simulator/interactive/README.md)。
+
 ## 仓库结构
 
 ```
