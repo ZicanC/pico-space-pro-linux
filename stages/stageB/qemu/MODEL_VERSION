@@ -1,15 +1,30 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=m56-live-2026-12-12T21:47:36Z
+build_id=m511-2026-12-13T13:06:25Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=1d4d6e5bf15f5951d9d52fd30cb3e40bc5c673b10fe5545bbfd089afdcc20540
-overlay_files=57
+overlay_tree_sha256=5d56806f9e4a57236d8a2ecfee3cd5ed8c96772435fef35ba68d44cb9ce0be69
+overlay_files=59
 patches_tree_sha256=13ba922f2bfc7fe4d20ae7e6175a52d93de149fbec9b22b64ff48743b5c94a06
-qemu_binary_sha256=007b30f6f8c9f4b1a186248269faf1c2afd73b3916ba678adf33a1a47695707b
-qemu_binary_built=2026-12-12T21:47:36Z
-qemu_volume=psl-stageb-qemu
+qemu_binary_sha256=3d129904fcee24ef563084a90803acd08b724893232c5ef399707cc6b4d84a72
+qemu_binary_built=2026-12-13T13:06:25Z
+qemu_binary_from=native:out/macos/qemu-system-aarch64
 reference=docs/p3-reference.md, out/p3/a/
-change=Interactive full mode (M5.6): live input, a preview console, frame-hash; and the
+change=M5.10 and M5.11 (a520b66, ad72717). Overlay 57 -> 59 files (vivian-timing.c/.h). The new
+  properties and hooks are off by default; the optimizations are on and keep the output: qtest 21/21, the
+  six displaytests (bypass / dpu / mr x window / lease) pass, M2 errors unchanged (max error 2 = limit, 0 over).
+  1) frame-timing=on (vivian-timing.c/.h): per-frame stage times (DFS unfold, camera reprojection, alpha,
+  panel stages, frame copy) in a ring, read through the new hook 'timing'. Off by default: the hook is not
+  registered and nothing is recorded.
+  2) Three optimizations in the eye paths: DFS unfold by precomputed row and column segments instead of a
+  loop per pixel; console frames referenced in place instead of copied; a cache for the camera
+  reprojection. A DFS hold whose eye size changed is now refused instead of reading out of bounds.
+  3) 'eyes fault ... at=<frame>': the model applies the fault itself when that frame arrives, so a harness
+  running at GPU speed still lands it inside its segment; 'frame dump on|off' keeps frames outside a
+  segment off the disk. Both with qtests.
+  The binary is now recorded from the native macOS build (qemu_binary_from); model-version.sh still reads
+  a docker volume with PSL_BUILD_BACKEND=docker or QEMU_VOLUME, and --check only compares a binary
+  recorded from the same source.
+  Before that: Interactive full mode (M5.6): live input, a preview console, frame-hash; and the
   first patch for HVF. All three properties are off or unchanged by default, so a run that does
   not set them sees the same model (the 19 existing qtests pass with the same counts on Linux
   and on the macOS build).
