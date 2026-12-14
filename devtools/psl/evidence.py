@@ -423,8 +423,12 @@ def render(rec: Dict) -> str:
                                            "（有未提交的改动）" if dt.get("dirty") else ""))
     out.append("  内核      %s（%s），Image %s" % (k.get("release") or "—", k.get("variant") or "—",
                                               _short(k.get("image_sha256"))))
-    out.append("  模型      %s，镜像 %s；%s" % (mo.get("qemu_image") or "—", _short(mo.get("qemu_image_id")),
-                                           " ".join(d.split(",")[0] for d in mo.get("devices") or []) or "—"))
+    devs = " ".join(d.split(",")[0] for d in mo.get("devices") or []) or "—"
+    if mo.get("runner") == "native":
+        out.append("  模型      原生 %s，二进制 %s，-accel %s；%s" % (mo.get("qemu_binary") or "—",
+                                                         _short(mo.get("qemu_binary_sha256")), mo.get("accel") or "—", devs))
+    else:
+        out.append("  模型      %s，镜像 %s；%s" % (mo.get("qemu_image") or "—", _short(mo.get("qemu_image_id")), devs))
     out.append("  驱动      提交 %s（来自 %s），模块摘要 %s" % (dr.get("commit") or "未知", dr.get("from") or "—",
                                                     _short(dr.get("modules_sums_sha256"))))
     out.append("  镜像      rootfs %s，initramfs %s，SDK %s" % (_short(im.get("rootfs_ext4_sha256")),

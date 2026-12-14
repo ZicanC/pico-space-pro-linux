@@ -1408,7 +1408,21 @@ def build_record(results: Sequence[Dict], replay_file: Optional[Path], argv: Seq
         versions["guest_packages"] = extra["guest_packages"]
     # 模型镜像号以这次运行的容器实际用的为准：写记录时再按标签查，查到的可能已经是运行期间重新构建的另一个镜像
     actual = extra.get("model_image_id")
-    if actual and isinstance(versions.get("model"), dict):
+    mi = extra.get("model_identity") or {}
+    if actual and mi.get("runner") == "native" and isinstance(versions.get("model"), dict):
+        # 原生运行方式没有镜像：写实际跑的二进制（同 selftest）。写记录时不问 Docker，按标签查到的是 None，
+        # 不能拿它和二进制的 sha256 比，否则会多出一句“标签被改指”的错误说明
+        versions["model"].update({
+            "runner": "native", "qemu_image": None, "qemu_image_id": actual,
+            "qemu_image_id_source": "原生运行的 QEMU 二进制的 sha256（不是镜像号）",
+            "qemu_binary": mi.get("qemu_binary"), "qemu_binary_sha256": mi.get("qemu_binary_sha256"),
+            "qemu_version": mi.get("qemu_version"), "accel": mi.get("accel"), "machine": mi.get("machine")})
+        for k in ("qemu_wrapper", "qemu_wrapper_sha256"):
+            if mi.get(k):
+                versions["model"][k] = mi[k]
+        if extra.get("replay_model_image_ids"):
+            versions["model"]["replay_image_ids"] = extra["replay_model_image_ids"]
+    elif actual and isinstance(versions.get("model"), dict):
         at_record = versions["model"].get("qemu_image_id")
         versions["model"]["qemu_image_id"] = actual
         if extra.get("replay_model_image_ids"):

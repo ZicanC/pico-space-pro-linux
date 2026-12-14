@@ -1103,6 +1103,21 @@ class DpuCommandTest(CommandTest):
             self.assertNotIn("note", rec["versions"]["kernel"])
             versions["kernel"] = None
             live.extra.pop("kernel_image_sha256")
+            # 原生运行方式：写二进制，不写镜像标签；写记录时不问 Docker（None），也不加“标签被改指”的说明
+            versions["model"]["qemu_image_id"] = None
+            live.extra.update(model_image_id="sha256:bin", model_identity={
+                "runner": "native", "qemu_binary": "stageb-qemu/out/macos/qemu-system-aarch64",
+                "qemu_binary_sha256": "bin", "qemu_version": "11.1.4", "accel": "tcg", "machine": "virt"})
+            rec = D.build_record([r], None, ["displaytest"], None, live, "20260101-000006-display")
+            m = rec["versions"]["model"]
+            self.assertEqual((m["runner"], m["qemu_image"], m["qemu_image_id"], m["qemu_binary_sha256"], m["accel"]),
+                             ("native", None, "sha256:bin", "bin", "tcg"))
+            self.assertNotIn("note", m)
+            self.assertNotIn("qemu_image_id_at_record_time", m)
+            self.assertNotIn("容器", m["qemu_image_id_source"])
+            self.assertIn("原生 stageb-qemu/out/macos/qemu-system-aarch64，二进制 bin", E.render(rec))
+            live.extra.pop("model_identity")
+            versions["model"]["qemu_image_id"] = "sha256:rebuilt"
             live.extra.pop("model_image_id")                                     # 没有取到：保持按标签查到的
             rec = D.build_record([r], None, ["displaytest"], None, live, "20260101-000002-display")
             self.assertEqual(rec["versions"]["model"], versions["model"])
