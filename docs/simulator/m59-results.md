@@ -16,7 +16,7 @@
 - **干净检出。** `tools/clean-checkout.py` 在 `~/psl-clean-m59/` 下新克隆一份仓库，构建目录也是新的，不借用主工作树的任何缓存或产物。固定输入（软件包缓存、Arch Linux ARM 基础包等按锁文件下载、校验的内容）照常从网络获取。
 - **禁用 Docker。** 本机仍装着 Docker Desktop，没有卸载。`psl build system --no-docker` 和 `psl test all --no-docker` 在 PATH 最前面放一个 `docker` 替身：任何调用都记进 `docker-calls.log` 并返回失败；`DOCKER_HOST` 同时指向一个不存在的套接字。所有通过的构建和全部回归的记录都是 0 行。第一次完整构建之前，有 3 次没跑完的构建尝试各记了 1 行 `docker info`，来源是 QEMU 自己的 `configure` 在探测容器工具。见第 4 节，已在 `66825e7`、`8ea4a9c` 关掉。仓库代码里没有用绝对路径调用 docker、直连 docker.sock 或调用 podman 的地方，绕不过这个替身。所以结论是"不需要 Docker"，不是"在没装 Docker 的机器上跑过"。
 - **后端。** 构建在 Builder VM 里（`PSL_BUILD_BACKEND=builder`，Arch Linux ARM，内核 7.3.8）。设备虚拟机用阶段 B 定制的 `qemu-system-aarch64`（带 `vivian-ep`）。原生 QEMU 已经是本地默认后端，Docker 只作为 CI 的可选后端保留。
-- **报告位置**（在干净树里，没有提交进仓库）：
+- **报告位置**（没有提交进仓库）：原来在干净树的 `work/devtools/out/regress/` 下。2026-12-13 删掉干净树之前，全部报告目录和运行日志复制到了主构建目录的 `work/devtools/out/regress-archive/psl-clean-m59/`，下面的编号不变：
   - 构建：第一次完整构建 `20261212-215618-build-system/`；手动选了 simulator-guest 一步的重编 `20261212-221322-build-system/`；复跑前加 `stageb-display-tools` 的那次 `20261213-012157-build-system/`；增量构建 `20261213-162748-build-system/` 和还原改动后的 `20261213-163235-build-system/`；最初没跑完的 3 次尝试 `20261212-212028`、`212116`、`214728`（各 1 次 `docker info`）。以上都在 `devtools/out/regress/` 下
   - 第一轮回归：`devtools/out/regress/20261212-221340-test-all/`
   - 复跑：`devtools/out/regress/20261213-012207-test-all/`
@@ -57,7 +57,7 @@
 
 **M5.9 之后的构建提速。** 之前每个用到 Builder VM 的步骤都自己开关机一次，什么都不改的构建里共约 11 次，每次约 8 秒。现在 `psl build system` 只开一次机，全部跑完再关。各步骤本来就支持在已经运行的虚拟机上跑，构建内容不变。同时修了一个不可复现点：合成器内核每次都重新打补丁、重新链接，版本串里的构建计数 `#N` 跟着加一，同样的输入每次得到不同的 Image。现在两个内核构建都固定了 `KBUILD_BUILD_VERSION=1`。在干净树里连续构建两次，什么都不改时总用时从 275 秒降到 193 秒，Docker 调用 0 次。阶段 A 和阶段 B 内核、rootfs、initramfs、开屏工具、DFS 解码器、合成器内核和基础仓库数据库这 9 个产物，两次逐字节相同（`20261213-215328`、`215654`）。剩下的时间主要花在阶段 A rootfs（70 秒）和两个阶段 B 内核（各 32 秒）上。给它们加输入戳还要处理几件事：虚拟机缓存盘里的 kbuild 状态、根盘被原地改动后 `builder.json` 不变，还有 repo 步骤读的未同步源码。这次分析过，没有做。
 
-干净树构建目录现在共约 38 GB，其中 Builder VM 的磁盘 18 GB。
+干净树构建目录当时共约 38 GB，其中 Builder VM 的磁盘 18 GB。验收后报告留档，干净树连同 M5.8 的 Docker 参照产物（`work/m58-ref`）和几处旧测试输出目录一起删掉，磁盘可用空间从 19 GB 回到 58 GB。这几处都没有构建或测试把它们当输入读：旧测试的输出再跑一次会重新生成，M5.8 的参照只在文档里作为历史提到。
 
 中间一轮和最终一轮都在同一个干净构建目录上把树切到对应提交，再跑 `psl build system --no-docker`：`a520b66` 上 16 步全部通过，499 秒；`3536be1` 上 16 步全部通过，275 秒。两次 Docker 调用都是 0 次。这不是从零开始的构建，输入没变的步骤直接用了已有结果，所以比上表快。`3536be1` 的内核配置改动在这之前已经在同一个构建目录里试编过，所以两个阶段 B 内核各 39 秒，和不改任何东西时一样。
 
