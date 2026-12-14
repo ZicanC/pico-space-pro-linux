@@ -2,7 +2,9 @@
 
 2026-12-12 · Mac mini M4，16 GB，macOS 26.5.1，HVF。按 [加速与测试策略](acceleration-and-testing.md) 的 M5.10.1–M5.10.5 做了两条候选路线，各有一份完整记录：[Venus（virglrenderer + MoltenVK）](gpu-venus.md)、[rutabaga / gfxstream](gpu-gfxstream.md)。两条路线用同一套客体样例（[`simulator/gpu/samples/`](../../simulator/gpu/samples/)）、同一客体镜像和同样的指标。
 
-**结论：客体的离屏 Vulkan 工作能正确地交给 Apple GPU，两条路线都做到了；Monado 两条都接不上，都停在 M5.10.4，阻塞点都在 macOS 宿主缺跨进程共享图像。日常桌面和回归继续用 Lavapipe。** 两条路线都只在显式选用时生效（单独的 QEMU 和脚本），不影响默认路径。
+> **现状（2026-12-14）：Venus 路线已经打通空间桌面的完整 GPU 渲染链路**（第二轮，下面“第二轮”一节）：psl-desktop → Monado → 双眼输出都在 Apple GPU 上渲染，`psl displaytest --gpu venus` 的 Bypass、DPU、MR（窗口和租约）全部通过。下面这段是第一轮（12-12）的结论，留作记录：M5.10.4 当时挡在跨进程共享图像上，第二轮给客体 Mesa 加了一个补丁（宿主没有 dma-buf 时用 OPAQUE_FD 作渲染端句柄类型，gpu-venus.md 第 8 节）以后，Venus 上跨进程共享图像能用了；gfxstream 路线没有继续，仍停在那里。
+
+**第一轮结论（12-12）：客体的离屏 Vulkan 工作能正确地交给 Apple GPU，两条路线都做到了；Monado 两条都接不上，都停在 M5.10.4，阻塞点都在 macOS 宿主缺跨进程共享图像。日常桌面和回归继续用 Lavapipe。** 两条路线都只在显式选用时生效（单独的 QEMU 和脚本），不影响默认路径。
 
 | 步骤 | Venus | rutabaga / gfxstream |
 |---|---|---|
