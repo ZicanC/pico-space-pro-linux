@@ -10,7 +10,9 @@
 #   tools/workspace.py psl builder job --start --cpus 4 --mem 4096 --name kernel-emu-hmd --collect gpu/venus/kernel-emu-hmd \
 #       simulator/gpu/venus/kernel-emu-job.sh emu-hmd
 # 之后在宿主上：simulator/gpu/venus/kernel-export.py emu|emu-hmd（补齐与阶段 B 导出目录同义的 SHA256SUMS 等，证据记录读它们）
-# 用完清理：... psl builder job --start simulator/gpu/venus/kernel-emu-job.sh --clean
+# psl build system 的 venus-kernel-emu / venus-kernel-hmd 两步经 kernel-build.py 做这三件事，输入没变就跳过。
+# 成功后删掉缓存盘上的构建树（下次反正从头解包，ccache 留着）；失败时留下，查完用
+#   ... psl builder job --start simulator/gpu/venus/kernel-emu-job.sh --clean
 set -euo pipefail
 : "${PSL_OUT:?由 psl builder job 运行}"
 S=${PSL_SRC:-/psl/src}
@@ -67,3 +69,4 @@ mk kernelrelease > "$PSL_OUT/kernelrelease"
 # SHA256SUMS、EXPORT-INFO.txt、config-<release>、modules*.list（与阶段 B 导出目录同义）由宿主上的 kernel-export.py 写
 (cd "$PSL_OUT" && rm -f SHA256SUMS EXPORT-INFO.txt && sha256sum Image > Image.sha256)
 cat "$PSL_OUT/build-info.txt" "$PSL_OUT/Image.sha256"
+cd / && rm -rf "$KB"

@@ -131,5 +131,118 @@ class SharedBuilderVM(unittest.TestCase):
         self.assertTrue({"stagea-kernel", "stageb-kernel-emu", "repo", "compositor-kernel"} <= marked)
 
 
+class CheckedSteps(unittest.TestCase):
+    """A step's "check" (M5.10 Venus steps): exit 0 = up to date, the command is not run and no VM is started;
+    CHECK_NO_VM = the command runs without the shared VM; anything else = the command runs as usual."""
+
+    def run_build(self, steps, status=None):
+        calls = []
+
+        def fake(self_, *a, timeout=300):
+            calls.append(a[:2])
+            out = json.dumps(status or {"initialized": True, "running": False}) if a[:2] == ("builder", "status") else ""
+            return mock.Mock(returncode=0, stdout=out, stderr="")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(R.C, "WORK", Path(d)), \
+                mock.patch.object(R.SharedVM, "_psl", fake):
+            rc = R.run_steps("build system", steps, args())
+            out = next((Path(d) / "devtools" / "out" / "regress").iterdir())
+            rep = json.loads((out / "report.json").read_text())
+            logs = {s["name"]: (out / s["log"]).read_text() for s in rep["steps"] if s.get("log")}
+            summary = (out / "summary.md").read_text()
+        return rc, rep, calls, logs, summary
+
+    def test_up_to_date_step_passes_without_running_or_vm(self):
+        steps = [{"name": "a", "title": "t", "vm": True, "check": ["sh", "-c", "echo fresh-line; exit 0"],
+                  "cmd": ["sh", "-c", "exit 9"]}]
+        rc, rep, calls, logs, summary = self.run_build(steps)
+        self.assertEqual(rc, 0)
+        self.assertEqual(rep["result"], "pass")
+        st = rep["steps"][0]
+        self.assertEqual((st["status"], st.get("uptodate")), ("pass", True))
+        self.assertIn("fresh-line", st["reason"])
+        self.assertNotIn("exit", st)
+        self.assertEqual(calls, [])
+        self.assertIn("fresh-line", logs["a"])
+        self.assertIn("已是最新", summary)
+
+    def test_stale_step_runs_with_the_shared_vm(self):
+        steps = [{"name": "a", "title": "t", "vm": True, "check": ["sh", "-c", "echo stale; exit 1"],
+                  "cmd": ["sh", "-c", "echo built"]}]
+        rc, rep, calls, logs, _ = self.run_build(steps)
+        self.assertEqual(rc, 0)
+        self.assertEqual(rep["steps"][0]["status"], "pass")
+        self.assertNotIn("uptodate", rep["steps"][0])
+        self.assertEqual(calls, [("builder", "status"), ("builder", "start"), ("builder", "stop")])
+        self.assertLess(logs["a"].index("stale"), logs["a"].index("built"))       # check output, then the build's
+
+    def test_no_vm_exit_runs_without_vm(self):
+        steps = [{"name": "a", "title": "t", "vm": True, "check": ["sh", "-c", "exit %d" % R.CHECK_NO_VM],
+                  "cmd": ["true"]}]
+        rc, rep, calls, _, _ = self.run_build(steps)
+        self.assertEqual((rc, rep["steps"][0]["status"], calls), (0, "pass", []))
+
+    def test_failing_build_after_stale_check_fails(self):
+        steps = [{"name": "a", "title": "t", "check": ["false"], "cmd": ["sh", "-c", "exit 4"]}]
+        rc, rep, _, _, _ = self.run_build(steps)
+        self.assertEqual((rc, rep["steps"][0]["status"], rep["steps"][0]["exit"]), (1, "fail", 4))
+
+    def test_unrunnable_check_means_run(self):
+        steps = [{"name": "a", "title": "t", "check": ["/nonexistent/psl-check"], "cmd": ["true"]}]
+        rc, rep, _, _, _ = self.run_build(steps)
+        self.assertEqual((rc, rep["steps"][0]["status"]), (0, "pass"))
+        self.assertNotIn("uptodate", rep["steps"][0])
+
+
+class VenusSteps(unittest.TestCase):
+    """--gpu venus build steps (M5.10): placed after what they depend on, incremental, opt-in per host."""
+
+    def names(self):
+        return [s["name"] for s in R.BUILD_STEPS]
+
+    def test_order(self):
+        # last: after everything they read (stage B QEMU sources, build records, exports), and a Venus failure
+        # (without --keep-going) does not stop any default-route step
+        n = self.names()
+        self.assertEqual(n[-3:], ["venus-qemu", "venus-kernel-emu", "venus-kernel-hmd"])
+        for dep in ("vivian-qemu", "stageb-kernel-emu", "stageb-kernel-hmd"):
+            self.assertLess(n.index(dep), n.index("venus-qemu"))
+
+    def test_steps(self):
+        by = {s["name"]: s for s in R.BUILD_STEPS}
+        for name, variant in (("venus-kernel-emu", "emu"), ("venus-kernel-hmd", "emu-hmd")):
+            s = by[name]
+            self.assertTrue(s["vm"])
+            self.assertEqual(s["cmd"][1:], ["simulator/gpu/venus/kernel-build.py", variant])
+            self.assertEqual(s["check"][1:], ["simulator/gpu/venus/kernel-build.py", variant, "--check"])
+        q = by["venus-qemu"]
+        self.assertFalse(q.get("vm"))
+        self.assertEqual(q["check"][1:], ["simulator/gpu/venus/build-vivian-qemu.py", "--check"])
+        for name in ("venus-qemu", "venus-kernel-emu", "venus-kernel-hmd"):
+            self.assertIs(by[name]["pre"], R._venus)
+        self.assertFalse([s for s in R.BUILD_STEPS if s.get("check") and not s["name"].startswith("venus-")])
+
+    def test_skipped_without_venus_host_stack(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(R.C, "WORK", Path(d)), \
+                mock.patch.object(R.sys, "platform", "darwin"):
+            self.assertIn("build-host.sh", R._venus())
+            (Path(d) / R.VENUS_HOST).parent.mkdir(parents=True)
+            (Path(d) / R.VENUS_HOST).write_text("")
+            self.assertIsNone(R._venus())
+        with mock.patch.object(R.sys, "platform", "linux"):
+            self.assertIn("macOS", R._venus())
+
+    def test_skip_is_reported_not_failed(self):
+        steps = [s for s in R.BUILD_STEPS if s["name"] in ("venus-qemu", "venus-kernel-emu")]
+        steps.append({"name": "x", "title": "t", "cmd": ["true"]})
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(R.C, "WORK", Path(d)), \
+                mock.patch.object(R.SharedVM, "_psl", side_effect=AssertionError("no VM for skipped steps")):
+            rc = R.run_steps("build system", steps, args())
+            out = next((Path(d) / "devtools" / "out" / "regress").iterdir())
+            rep = json.loads((out / "report.json").read_text())
+        self.assertEqual(rc, 0)
+        self.assertEqual([s["status"] for s in rep["steps"]], ["skip", "skip", "pass"])
+        self.assertTrue(all(s["reason"] for s in rep["steps"][:2]))
+
+
 if __name__ == "__main__":
     unittest.main()

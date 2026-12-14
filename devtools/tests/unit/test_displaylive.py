@@ -1399,6 +1399,11 @@ class GpuHostTest(unittest.TestCase):
             sd = Path(d) / "simulator/gpu/venus"
             sd.mkdir(parents=True)
             (sd / "build-vivian-qemu.py").write_text("import sys\nprint('changed: overlay: x')\nprint('rebuild needed')\nsys.exit(1)\n")
+            (sd / "kernel-export.py").write_text("import sys\nprint('kernel-emu: 不是最新的')\nsys.exit(1)\n")
+            out = L.host_check_problems("vivian-qemu-frames-venus", {"gpu": {"host_checks": [
+                ["simulator/gpu/venus/kernel-export.py", "emu", "--check"]]}})
+            self.assertEqual(len(out), 1, out)
+            self.assertIn("先跑 python3 simulator/gpu/venus/kernel-build.py emu", out[0])
             (sd / "kernel-export.py").write_text("import sys\nprint('kernel-emu: 一致', sys.argv[1:])\n")
             fc = {"gpu": {"qemu_binary": "gpu/venus/prefix/bin/qemu-system-aarch64-vivian",
                           "host_checks": [["simulator/gpu/venus/build-vivian-qemu.py", "--check"],

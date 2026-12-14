@@ -16,6 +16,12 @@ psl build system 里用到 Builder VM 的步骤（表里 "vm": True）共用一�
 所以每一步不再各自开关机一次（每次约 8 秒）。构建内容不变：步骤本来就支持在已经运行的虚拟机上跑。
 虚拟机在这次运行之前就已经开着的，不关。--vm-per-step 恢复每步各自开关机。
 
+步骤可以带 "check"：先跑这条命令（不开虚拟机），退出 0 表示产物已是最新，这一步记为通过（"已是最新"），命令本身不跑，
+也不为它开虚拟机；退出 3（CHECK_NO_VM）表示要跑命令但用不到 Builder VM；别的退出码照常跑。--gpu venus 用的几步
+（venus-qemu、venus-kernel-emu、venus-kernel-hmd，M5.10）这样做：输入没变时几秒内过去。它们只在 macOS 上、并且
+宿主后端已经建好（simulator/gpu/venus/build-host.sh，WORK/gpu/venus/prefix）时才跑，否则跳过并写原因：没用 Venus 的
+机器上默认路径（Lavapipe）的构建不变慢。它们排在步骤表最后，失败时也不挡住默认路径的步骤。
+
 结果：WORK/devtools/out/regress/<时间>-<命令>/report.json 和 summary.md（每步一行）。
 """
 from __future__ import annotations
@@ -39,6 +45,27 @@ PSL = [sys.executable, "-B", str(C.DEVTOOLS / "bin" / "psl")]
 def _exists(*rel: str) -> Optional[str]:
     missing = [r for r in rel if not (C.WORK / r).exists()]
     return ("缺少 " + "、".join(missing)) if missing else None
+
+
+CHECK_NO_VM = 3                          # 步骤的 "check" 退出 3：要跑命令，但用不到 Builder VM
+VENUS_HOST = "gpu/venus/prefix/lib/pkgconfig/virglrenderer.pc"
+
+
+def _venus() -> Optional[str]:
+    """--gpu venus 的构建步骤（M5.10）只在用 Venus 的机器上跑：macOS，且宿主后端已经建好。"""
+    if sys.platform != "darwin":
+        return "Venus 路线只在 macOS 宿主上（MoltenVK）"
+    if not (C.WORK / VENUS_HOST).is_file():
+        return ("没有 Venus 宿主后端（%s；要用 --gpu venus 先跑 simulator/gpu/venus/build-host.sh），不编 Venus 的部分"
+                % VENUS_HOST)
+    return None
+
+
+def _venus_kernel(variant: str) -> Dict:
+    return {"name": "venus-kernel-" + ("emu" if variant == "emu" else "hmd"), "vm": True, "pre": _venus,
+            "title": "Venus 客体内核（阶段 B %s 变体 + virtio-gpu 回移补丁，--gpu venus 用）" % variant,
+            "check": [sys.executable, "simulator/gpu/venus/kernel-build.py", variant, "--check"],
+            "cmd": [sys.executable, "simulator/gpu/venus/kernel-build.py", variant], "timeout": 7200}
 
 
 # 步骤：名字、说明、命令（相对 WORK 运行）、前提检查（返回 None 表示满足，否则是跳过的原因）、超时（秒）。
@@ -74,6 +101,14 @@ BUILD_STEPS: List[Dict] = [
     {"name": "desktop-rootfs", "vm": True, "title": "桌面 rootfs", "cmd": ["bash", "desktop/rootfs/build-rootfs.sh"], "timeout": 7200},
     {"name": "simulator-guest", "vm": True, "title": "交互式模拟器的客体程序", "cmd": [sys.executable, "simulator/interactive/launch.py", "prepare"],
      "timeout": 1800},
+    # --gpu venus 用的几步（M5.10，可选）放在最后：它们要的阶段 B QEMU 源码、构建记录和导出目录前面都已经有了，
+    # 失败时（没有 --keep-going）也不会挡住默认路径（Lavapipe）的步骤
+    # 带 vivian-ep 和 Venus 的 QEMU：阶段 B 的 overlay 或补丁变了才重编（ninja 增量）
+    {"name": "venus-qemu", "title": "Venus 版 Vivian QEMU（--gpu venus 用）", "pre": _venus,
+     "check": [sys.executable, "simulator/gpu/venus/build-vivian-qemu.py", "--check"],
+     "cmd": [sys.executable, "simulator/gpu/venus/build-vivian-qemu.py", "--jobs", "4"], "timeout": 3600},
+    _venus_kernel("emu"),
+    _venus_kernel("emu-hmd"),
 ]
 
 LAUNCH = [sys.executable, "simulator/interactive/launch.py"]
@@ -213,7 +248,7 @@ def run_steps(kind: str, steps: List[Dict], args) -> int:
     names = [s["name"] for s in steps]
     if args.list:
         for s in steps:
-            print("%-18s %s" % (s["name"], s["title"]))
+            print("%-21s %s" % (s["name"], s["title"]))
         return 0
     only = set(args.only.split(",")) if args.only else None
     skip = set(args.skip.split(",")) if args.skip else set()
@@ -291,15 +326,22 @@ def _run_all(steps: List[Dict], args, only, skip, out: Path, env: Dict[str, str]
             report["steps"].append(rec)
             C.info("跳过 %s：%s" % (s["name"], why))
             continue
-        if s.get("vm"):
-            vm.ensure()
         log = out / (s["name"] + ".log")
+        check = _check(s, log, env) if s.get("check") else None
+        if check is not None and check[0] == 0:
+            rec.update(status="pass", uptodate=True, seconds=check[1], log=str(log.relative_to(out)),
+                       reason="已是最新，没有重编（%s）" % check[2])
+            C.info("PASS %s（已是最新，%.1fs）" % (s["name"], check[1]))
+            report["steps"].append(rec)
+            continue
+        if s.get("vm") and (check is None or check[0] != CHECK_NO_VM):
+            vm.ensure()
         before = dlog.read_text().count("\n") if args.no_docker else 0
         ru0 = resource.getrusage(resource.RUSAGE_CHILDREN)
         C.info("== %s：%s" % (s["name"], s["title"]))
         t0 = time.time()
         step_env = dict(env, **s.get("env", {}))
-        with QemuSampler() as smp, open(log, "w") as f:
+        with QemuSampler() as smp, open(log, "a") as f:
             try:
                 rc = subprocess.run(s["cmd"], cwd=str(C.WORK), env=step_env, stdout=f, stderr=subprocess.STDOUT,
                                     stdin=subprocess.DEVNULL, timeout=s.get("timeout", 7200)).returncode
@@ -322,6 +364,21 @@ def _run_all(steps: List[Dict], args, only, skip, out: Path, env: Dict[str, str]
             C.info("这一步失败，停在这里（--keep-going 继续）")
             break
     return failed
+
+
+def _check(s: Dict, log: Path, env: Dict[str, str]):
+    """Run the step's "check" command (no VM): (exit code, seconds, last output line). Its output starts the log."""
+    t0 = time.time()
+    try:
+        cp = subprocess.run(s["check"], cwd=str(C.WORK), env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                            text=True, timeout=600)
+        rc, text = cp.returncode, (cp.stdout + cp.stderr).strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        rc, text = -1, str(e)
+    secs = round(time.time() - t0, 1)
+    with open(log, "w") as f:
+        f.write("[regress] check: %s\n%s\n[regress] check 退出码 %d（%.1fs）\n\n" % (" ".join(s["check"]), text, rc, secs))
+    return rc, secs, (text.splitlines() or ["无输出"])[-1][:200]
 
 
 def build_system(argv: List[str]) -> int:

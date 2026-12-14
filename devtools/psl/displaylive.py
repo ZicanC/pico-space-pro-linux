@@ -223,7 +223,7 @@ def frames_config(be: Dict) -> Dict:
 def host_check_problems(backend: str, fc: Dict) -> List[str]:
     """--gpu：selftest.frames.gpu.host_checks 里的宿主检查（WORK 下的脚本加参数，例如 build-vivian-qemu.py --check：
     补丁版 QEMU 还是不是当前阶段 B overlay 和补丁编的；kernel-export.py emu --check：内核变体和阶段 B 的模块树配不配套）。
-    退出码非 0 就是缺的前提，带上脚本的输出和重编的命令；不自动重编，也不回退。"""
+    退出码非 0 就是缺的前提，带上脚本的输出和重编的命令（psl build system 的 venus-* 步骤做的也是这些）；不自动重编，也不回退。"""
     out: List[str] = []
     g = fc.get("gpu") or {}
     if g.get("qemu_binary"):
@@ -245,6 +245,8 @@ def host_check_problems(backend: str, fc: Dict) -> List[str]:
             fix = " ".join(a for a in argv if a != "--check")
             if argv[0].endswith("build-vivian-qemu.py"):
                 fix += " --jobs 4"
+            elif argv[0].endswith("kernel-export.py"):      # 内核变体过时多半要重编：kernel-build.py 按输入决定重编还是只导出
+                fix = fix.replace("kernel-export.py", "kernel-build.py")
             out.append("%s：%s 没通过（退出码 %s）：%s；先跑 python3 %s"
                        % (backend, " ".join(argv), rc, " / ".join(text.splitlines()[-6:]) or "无输出", fix))
     return out
