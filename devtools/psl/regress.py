@@ -11,6 +11,11 @@
 某一步调用过 docker，这一步就判失败（“回退到 Docker”），哪怕它自己的退出码是 0。这是 M5.9“确认不会回退调用
 Docker”的检查；真正没有装 Docker 的机器上它什么也不拦，结果相同。
 
+psl build system 里用到 Builder VM 的步骤（表里 "vm": True）共用一次开机：第一个这样的步骤之前启动虚拟机，
+全部跑完再关机。各步骤自己的 psl builder job --start / sdk-run 看到虚拟机已经在运行就直接用、用完不关，
+所以每一步不再各自开关机一次（每次约 8 秒）。构建内容不变：步骤本来就支持在已经运行的虚拟机上跑。
+虚拟机在这次运行之前就已经开着的，不关。--vm-per-step 恢复每步各自开关机。
+
 结果：WORK/devtools/out/regress/<时间>-<命令>/report.json 和 summary.md（每步一行）。
 """
 from __future__ import annotations
@@ -45,29 +50,29 @@ BUILD_STEPS: List[Dict] = [
              "else %s builder init; fi" % (" ".join(PSL), sys.executable, " ".join(PSL), " ".join(PSL))], "timeout": 1800},
     {"name": "vivian-qemu", "title": "macOS 版 Vivian QEMU", "cmd": [sys.executable, "stageb-qemu/qemu/build-qemu-macos.py"],
      "pre": lambda: None if sys.platform == "darwin" else "只在 macOS 上", "timeout": 3600},
-    {"name": "stagea-kernel", "title": "阶段 A 测试内核", "cmd": ["bash", "stageA/kernel-test/build-test-kernel.sh"], "timeout": 7200},
-    {"name": "stagea-rootfs", "title": "阶段 A rootfs", "cmd": ["bash", "stageA/rootfs/build-rootfs.sh"], "timeout": 7200},
-    {"name": "stagea-initramfs", "title": "阶段 A initramfs", "cmd": ["bash", "stageA/initramfs/build-initramfs.sh"], "timeout": 3600},
-    {"name": "stageb-kernel-emu", "title": "阶段 B emu 内核与 Vivian 驱动", "cmd": ["bash", "stageb-qemu/scripts/b10k-build.sh", "all"],
+    {"name": "stagea-kernel", "vm": True, "title": "阶段 A 测试内核", "cmd": ["bash", "stageA/kernel-test/build-test-kernel.sh"], "timeout": 7200},
+    {"name": "stagea-rootfs", "vm": True, "title": "阶段 A rootfs", "cmd": ["bash", "stageA/rootfs/build-rootfs.sh"], "timeout": 7200},
+    {"name": "stagea-initramfs", "vm": True, "title": "阶段 A initramfs", "cmd": ["bash", "stageA/initramfs/build-initramfs.sh"], "timeout": 3600},
+    {"name": "stageb-kernel-emu", "vm": True, "title": "阶段 B emu 内核与 Vivian 驱动", "cmd": ["bash", "stageb-qemu/scripts/b10k-build.sh", "all"],
      "timeout": 7200},
-    {"name": "stageb-kernel-hmd", "title": "阶段 B emu-hmd 内核", "cmd": ["bash", "stageb-qemu/scripts/b11-hmd-build.sh", "all"],
+    {"name": "stageb-kernel-hmd", "vm": True, "title": "阶段 B emu-hmd 内核", "cmd": ["bash", "stageb-qemu/scripts/b11-hmd-build.sh", "all"],
      "timeout": 7200},
     # 开屏工具 psl-vst-ap（displaytest 和完整模式要用；M5.9 干净检出里发现系统构建没有这一步）
-    {"name": "stageb-display-tools", "title": "阶段 B 开屏工具（psl-vst-ap、psl-bddisplay）",
+    {"name": "stageb-display-tools", "vm": True, "title": "阶段 B 开屏工具（psl-vst-ap、psl-bddisplay）",
      "cmd": ["bash", "stageb-qemu/scripts/b12-build-ap.sh", "tools"], "timeout": 1800},
-    {"name": "stageb-dfs-decoder", "title": "阶段 B 的 DFS 参考解码器（displaytest DPU 的独立对照）及其自测",
+    {"name": "stageb-dfs-decoder", "vm": True, "title": "阶段 B 的 DFS 参考解码器（displaytest DPU 的独立对照）及其自测",
      "cmd": ["bash", "stageb-qemu/userspace/dfs/build.sh", "all"], "timeout": 1800},
-    {"name": "compositor-kernel", "title": "合成器测试内核", "cmd": ["bash", "compositor/kernel/build-kernel.sh"], "timeout": 7200},
-    {"name": "compositor-pkgs", "title": "合成器软件包", "cmd": ["bash", "compositor/pkgs/build-pkgs.sh"], "timeout": 7200},
+    {"name": "compositor-kernel", "vm": True, "title": "合成器测试内核", "cmd": ["bash", "compositor/kernel/build-kernel.sh"], "timeout": 7200},
+    {"name": "compositor-pkgs", "vm": True, "title": "合成器软件包", "cmd": ["bash", "compositor/pkgs/build-pkgs.sh"], "timeout": 7200},
     # 基础仓库要在合成器 rootfs 之前（它装 psl-copro-sim）。本机锁（out/repo/psl.local）和签名密钥每台机器各有：
     # 干净检出里先建密钥，--update-lock 只给本机锁添条目（入库的 base/versions.lock 按锁重建、sha256 相符），再签名
-    {"name": "repo", "title": "基础仓库（psl repo build，本机锁和签名）",
+    {"name": "repo", "vm": True, "title": "基础仓库（psl repo build，本机锁和签名）",
      "cmd": ["bash", "-c", "set -e; [ -f devtools/out/keys/repo/fingerprint ] || %s repo key init; "
              "%s repo build --update-lock; %s repo sign" % ((" ".join(PSL),) * 3)], "timeout": 7200},
-    {"name": "compositor-rootfs", "title": "合成器 rootfs", "cmd": ["bash", "compositor/rootfs/build-rootfs.sh"], "timeout": 7200},
-    {"name": "desktop-pkgs", "title": "桌面软件包", "cmd": ["bash", "desktop/pkgs/build-pkgs.sh"], "timeout": 7200},
-    {"name": "desktop-rootfs", "title": "桌面 rootfs", "cmd": ["bash", "desktop/rootfs/build-rootfs.sh"], "timeout": 7200},
-    {"name": "simulator-guest", "title": "交互式模拟器的客体程序", "cmd": [sys.executable, "simulator/interactive/launch.py", "prepare"],
+    {"name": "compositor-rootfs", "vm": True, "title": "合成器 rootfs", "cmd": ["bash", "compositor/rootfs/build-rootfs.sh"], "timeout": 7200},
+    {"name": "desktop-pkgs", "vm": True, "title": "桌面软件包", "cmd": ["bash", "desktop/pkgs/build-pkgs.sh"], "timeout": 7200},
+    {"name": "desktop-rootfs", "vm": True, "title": "桌面 rootfs", "cmd": ["bash", "desktop/rootfs/build-rootfs.sh"], "timeout": 7200},
+    {"name": "simulator-guest", "vm": True, "title": "交互式模拟器的客体程序", "cmd": [sys.executable, "simulator/interactive/launch.py", "prepare"],
      "timeout": 1800},
 ]
 
@@ -141,6 +146,69 @@ class QemuSampler:
         self.t.join(timeout=5)
 
 
+class SharedVM:
+    """Keeps the Builder VM running across the steps marked "vm" (psl build system): started before the first such
+    step, stopped at the end, but only if this run started it. Steps' own psl builder job --start / sdk-run reuse a
+    running VM and leave it running. If the VM cannot be started here, the steps start their own as before."""
+
+    def __init__(self, env: Dict[str, str], enabled: bool):
+        self.env, self.enabled = env, enabled
+        self.started = False
+        self.tried = False
+        self.info: Dict[str, object] = {"shared": enabled}
+
+    def _psl(self, *a: str, timeout: int = 300) -> subprocess.CompletedProcess:
+        return subprocess.run(PSL + list(a), cwd=str(C.WORK), env=self.env, stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=timeout)
+
+    def ensure(self) -> None:
+        if not self.enabled or self.tried:
+            return
+        self.tried = True
+        try:
+            st = json.loads(self._psl("builder", "status", "--json", timeout=120).stdout or "{}")
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            self.info["note"] = "读不到 Builder VM 状态（%s），各步骤自己开关机" % e
+            C.info(self.info["note"])
+            return
+        if st.get("running"):
+            self.info["note"] = "Builder VM 在这次运行之前就已经开着，沿用，结束时不关"
+            C.info(self.info["note"])
+            return
+        if not st.get("initialized"):
+            self.info["note"] = "Builder VM 还没初始化，各步骤自己开关机"
+            return
+        t0 = time.time()
+        try:
+            cp = self._psl("builder", "start")
+        except (OSError, subprocess.SubprocessError) as e:
+            cp = None
+            err = str(e)
+        if cp is not None and cp.returncode == 0:
+            self.started = True
+            self.info["start_s"] = round(time.time() - t0, 1)
+            C.info("Builder VM 开机（%.1f 秒），后面用到虚拟机的步骤共用，全部跑完再关机" % self.info["start_s"])
+        else:
+            err = (cp.stderr or cp.stdout).strip()[-300:] if cp is not None else err
+            self.info["note"] = "Builder VM 没有开起来，各步骤自己开关机：%s" % err
+            C.info(self.info["note"])
+
+    def close(self) -> None:
+        if not self.started:
+            return
+        self.started = False
+        t0 = time.time()
+        try:
+            cp = self._psl("builder", "stop", timeout=180)
+            ok = cp.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+        self.info["stop_s"] = round(time.time() - t0, 1)
+        C.info("Builder VM %s（%.1f 秒）" % ("关机" if ok else "关机失败，请手动 psl builder stop", self.info["stop_s"]))
+        if not ok:
+            self.info["note"] = "结束时关机失败"
+
+
 def run_steps(kind: str, steps: List[Dict], args) -> int:
     names = [s["name"] for s in steps]
     if args.list:
@@ -176,6 +244,40 @@ def run_steps(kind: str, steps: List[Dict], args) -> int:
         pass
     report = {"command": "psl " + kind, "run_id": run_id, "no_docker": args.no_docker, "host": host, "steps": []}
     t_all = time.time()
+    vm = SharedVM(env, enabled=kind == "build system" and not getattr(args, "vm_per_step", False))
+    try:
+        failed = _run_all(steps, args, only, skip, out, env, dlog, report, vm)
+    finally:
+        vm.close()
+    if kind == "build system":
+        report["builder_vm"] = vm.info
+    report["seconds"] = round(time.time() - t_all, 1)
+    ran = [r for r in report["steps"] if r["status"] in ("pass", "fail", "docker")]
+    report["result"] = "pass" if ran and not failed else "fail"
+    C.write_text(out / "report.json", json.dumps(report, ensure_ascii=False, indent=1) + "\n")
+    lines = ["# psl %s %s" % (kind, run_id), "",
+             "宿主：%s；%s；no-docker=%s；总用时 %.0f 秒" % (host.get("os", sys.platform), json.dumps(host, ensure_ascii=False),
+                                                     args.no_docker, report["seconds"]), "",
+             "| 步骤 | 结果 | 用时（秒） | QEMU 内存峰值（MB） | 子进程 CPU（秒） | 说明 |", "|---|---|---|---|---|---|"]
+    for r in report["steps"]:
+        lines.append("| %s | %s | %s | %s | %s | %s |" % (r["name"], {"pass": "通过", "fail": "失败", "docker": "回退到 Docker",
+                                                                 "skip": "跳过"}[r["status"]],
+                                                       r.get("seconds", ""), r.get("qemu_rss_peak_mb", ""), r.get("cpu_s", ""),
+                                                       r.get("reason") or r["title"]))
+    bv = report.get("builder_vm")
+    if bv and (bv.get("start_s") is not None or bv.get("note")):
+        lines += ["", "Builder VM：%s" % ("共用一次开机（开机 %s 秒，关机 %s 秒）" % (bv.get("start_s"), bv.get("stop_s"))
+                                          if bv.get("start_s") is not None else bv["note"])]
+    skipped = [r for r in report["steps"] if r["status"] == "skip" and r.get("reason") != "没有选这一步"]
+    if skipped:
+        lines += ["", "跳过（不计入通过）：" + "；".join("%s（%s）" % (r["name"], r["reason"]) for r in skipped)]
+    C.write_text(out / "summary.md", "\n".join(lines) + "\n")
+    C.info("结果：%s，%s" % ("通过" if report["result"] == "pass" else "失败", C.rel(out / "summary.md")))
+    return 0 if report["result"] == "pass" else 1
+
+
+def _run_all(steps: List[Dict], args, only, skip, out: Path, env: Dict[str, str], dlog: Path, report: Dict,
+             vm: "SharedVM") -> int:
     failed = 0
     for s in steps:
         rec = {"name": s["name"], "title": s["title"], "cmd": " ".join(s["cmd"])}
@@ -189,6 +291,8 @@ def run_steps(kind: str, steps: List[Dict], args) -> int:
             report["steps"].append(rec)
             C.info("跳过 %s：%s" % (s["name"], why))
             continue
+        if s.get("vm"):
+            vm.ensure()
         log = out / (s["name"] + ".log")
         before = dlog.read_text().count("\n") if args.no_docker else 0
         ru0 = resource.getrusage(resource.RUSAGE_CHILDREN)
@@ -217,25 +321,7 @@ def run_steps(kind: str, steps: List[Dict], args) -> int:
         if not ok and not args.keep_going:
             C.info("这一步失败，停在这里（--keep-going 继续）")
             break
-    report["seconds"] = round(time.time() - t_all, 1)
-    ran = [r for r in report["steps"] if r["status"] in ("pass", "fail", "docker")]
-    report["result"] = "pass" if ran and not failed else "fail"
-    C.write_text(out / "report.json", json.dumps(report, ensure_ascii=False, indent=1) + "\n")
-    lines = ["# psl %s %s" % (kind, run_id), "",
-             "宿主：%s；%s；no-docker=%s；总用时 %.0f 秒" % (host.get("os", sys.platform), json.dumps(host, ensure_ascii=False),
-                                                     args.no_docker, report["seconds"]), "",
-             "| 步骤 | 结果 | 用时（秒） | QEMU 内存峰值（MB） | 子进程 CPU（秒） | 说明 |", "|---|---|---|---|---|---|"]
-    for r in report["steps"]:
-        lines.append("| %s | %s | %s | %s | %s | %s |" % (r["name"], {"pass": "通过", "fail": "失败", "docker": "回退到 Docker",
-                                                                 "skip": "跳过"}[r["status"]],
-                                                       r.get("seconds", ""), r.get("qemu_rss_peak_mb", ""), r.get("cpu_s", ""),
-                                                       r.get("reason") or r["title"]))
-    skipped = [r for r in report["steps"] if r["status"] == "skip" and r.get("reason") != "没有选这一步"]
-    if skipped:
-        lines += ["", "跳过（不计入通过）：" + "；".join("%s（%s）" % (r["name"], r["reason"]) for r in skipped)]
-    C.write_text(out / "summary.md", "\n".join(lines) + "\n")
-    C.info("结果：%s，%s" % ("通过" if report["result"] == "pass" else "失败", C.rel(out / "summary.md")))
-    return 0 if report["result"] == "pass" else 1
+    return failed
 
 
 def build_system(argv: List[str]) -> int:
@@ -258,6 +344,8 @@ def _opts(p) -> None:
     p.add_argument("--no-docker", action="store_true", help="禁止调用 Docker：调用了就判这一步失败")
     p.add_argument("--keep-going", action="store_true", help="某一步失败后继续")
     p.add_argument("--list", action="store_true", help="只列出步骤")
+    p.add_argument("--vm-per-step", action="store_true",
+                   help="psl build system：每一步各自开关 Builder VM（默认共用一次开机）")
 
 
 def register(sub) -> None:

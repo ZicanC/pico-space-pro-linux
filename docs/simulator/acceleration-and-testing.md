@@ -116,6 +116,8 @@ tools/workspace.py psl test all --only sim-full-bypass,sim-full-notap --no-docke
 
 `--quick` 当前包含 unit、qtest、sim-fast、sim-replay、sim-full-bypass 和 sim-full-notap，比上面的 L1 更广。用 `--list` 查看步骤。先按模块筛选，交互回放前准备录制。缓存以源码、锁文件、工具链、配置及输入摘要为键。只复用只读基础镜像和可验证产物。并行任务分开使用构建根、写入层、端口与日志；同一 GPU 的性能测试串行运行。发生内存交换或磁盘不足时降低并发。
 
+`psl build system` 里用到 Builder VM 的步骤共用一次开机：第一个这样的步骤之前开机，全部跑完再关机。虚拟机在这之前就开着的，沿用，结束时也不关。各步骤自己的 `psl builder job --start` 和 `sdk-run` 遇到已经在运行的虚拟机，直接用，用完不关，所以构建内容不变。`--vm-per-step` 恢复每步各自开关机。内核构建固定了版本串里的构建计数（`KBUILD_BUILD_VERSION=1`），同样的输入得到逐字节相同的 Image。
+
 ### L3 与 M5.9 的独立判定
 
 用已提交的候选版本，从仓库根执行以下示例。目标目录应未被占用。工具只携带列出的固定输入，未提交的改动不进入候选版本。
