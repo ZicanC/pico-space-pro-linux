@@ -70,7 +70,8 @@ psl logs -f                                      # 跟随目标 journal
 |---|---|
 | `psl doctor [--targets] [--json]` | 宿主检查（PASS/WARN/FAIL，有 FAIL 时退出码 1） |
 | `psl sdk build [--relock] [--force]` / `sdk clean [--dry-run]` | 构建 SDK（默认是 Builder VM 里的 SDK 根，`--backend docker` 是镜像 `psl-sdk:<锁哈希>`）/ 清理 SDK 镜像；只有锁定数据库、rootfs 的包集合或 `sdk/packages.txt` 变了才要 `--relock`（`psl sdk info` 会提示）。`--relock` 两个后端都能做，Builder VM 里不用 Docker（`sdk/README.md`） |
-| `psl monado test [--sim] [--asan] [--copro] [--all] [--ddc 目录]` | monado/pico-swan 的独立驱动构建和测试：在 Builder VM 的 SDK 根里原样运行 `monado-pico/docker/` 的脚本（cmake + ninja + ctest，两种配置的 `tests_pico_swan`），不用 Docker；见 `monado/pico-swan/README.md` |
+| `psl monado test [--sim] [--service] [--asan] [--copro] [--all] [--ddc 目录]` | monado/pico-swan 的独立驱动构建和测试：在 Builder VM 的 SDK 根里原样运行 `monado-pico/docker/` 的脚本（cmake + ninja + ctest，两种配置的 `tests_pico_swan`；`--sim`、`--service` 含 monado-service 冒烟，SDK 根里有阶段 A rootfs 带的 lavapipe），不用 Docker；见 `monado/pico-swan/README.md` |
+| `psl monado replay [--build]` | M4 的整链回放（`simulator/tests/in-container.sh`，`simulator/tests/run.sh` 的默认后端）：同一个 SDK 根、同一个构建目录，结果写到 WORK 的 `simulator/out/`，不用 Docker；见 `simulator/README.md` |
 | `psl sdk shell` / `sdk run [-w 目录] [-n] [--root] (-c 命令行 \| -- 程序 参数…)` / `sdk info [--json]` | 在 SDK 里交互/执行（当前目录挂到 `/work`；`-n` 不接 stdin；`--` 后是 exec 形式，`-c` 经 `bash -lc`）；镜像与锁/配方是否一致 |
 | `psl new <模板> <名字>` / `psl build [目录]` | 项目脚手架；在 SDK 里编译并安装到 `build-psl/install` |
 | `psl pkg build <目录…>\|--all [--no-check] [--rebuild] [--allow-older]` / `pkg list [--json]` / `pkg remove <包…>` / `pkg install <包…>` | `makepkg` → psl-local（输入没变就跳过，版本自动递增、永不重复）；列出并校验 sha256；从 psl-local 删包（不卸载目标上的）；给目标装包 |

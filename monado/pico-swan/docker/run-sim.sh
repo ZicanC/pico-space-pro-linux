@@ -1,8 +1,9 @@
 #!/bin/sh
 # 容器内执行：编译 copro-sim（monado-pico/sim 的扩展副本）和 shim，启动模拟器，
 # 然后 (1) 跑隐藏测试 tests_pico_swan "[sim]"，(2) 用 sim 数据源启动 monado-service。
-# 前提：已运行过 docker/build.sh（/build/out 存在）。SIM_SERVICE=0 时只跑 (1)（monado-service 的 null 合成器要 Vulkan
-# 驱动：Docker 镜像里有 lavapipe，Builder VM 的 SDK 根里没有；psl monado test --sim 这样用）。
+# 前提：已运行过 docker/build.sh（/build/out 存在）。SIM_SERVICE=0 时只跑 (1)。monado-service 的 null 合成器要 Vulkan
+# 驱动：Docker 镜像里是 mesa-vulkan-drivers，Builder VM 的 SDK 根里是阶段 A rootfs 带的 vulkan-swrast，都是 lavapipe
+# （psl monado test --sim 两部分都跑）。
 #   docker/run.sh sh /src/monado-pico/docker/run-sim.sh
 set -eu
 S=/build/sim; SIMDIR=/tmp/simdir

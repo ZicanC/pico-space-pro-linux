@@ -12,7 +12,24 @@
 # QEMU 镜像固定在 Stage B 给的不可变标签上（不用 :1，它会被重新指向）；QEMU_IMAGE 可以换。标签和镜像号记进 base.txt。
 # 产物 simulator/out/qemu/vivian/，汇总 summary.log，末行以 "M4 qemu vivian: CHECKS OK" 开头才算通过；
 # 后面跟着两个后端之间逐条相同的流数和不同的流（不同的流逐条列在 DIFF 行里，不算失败，原因见 docs/qemu-vivian.md）。
+# 2026-12-14 起退役：不用 Docker 的做法是 psl simtest --backend vivian-qemu（同一件事放进 psl 的虚拟设备：原生 QEMU 里的
+# Vivian 模型回放录制，systemd、套接字激活的 Monado，检查项和 copro-sim 后端相同）。默认只打印替代命令；
+# PSL_SIM_RUNNER=docker 时照旧跑这里的容器版（它多一项：同一次运行里和 copro-sim 后端逐条对照，见 docs/qemu-vivian.md）。
 set -euo pipefail
+if [ "${PSL_SIM_RUNNER:-}" != docker ]; then
+  cat >&2 <<'MSG'
+run-vivian.sh 已退役，默认不再运行（它要 Docker：monado-pico-build、psl-sim-tools、psl-emu-vivian-qemu 镜像）。
+不用 Docker 的替代（Vivian 模型在原生 QEMU 里回放，psl 的虚拟设备）：
+  tools/workspace.py psl simtest --backend vivian-qemu --scenario backend-tour
+和 copro-sim 后端对照：同一个场景再跑一次 copro-sim 后端，用 psl-sim compare 比两次的 runs/run1：
+  tools/workspace.py psl simtest --scenario backend-tour
+  然后在构建副本（WORK）的根目录：
+  simulator/tools/psl-sim compare devtools/out/simtest/<copro-sim 那次>/runs/run1 devtools/out/simtest/<vivian-qemu 那次>/runs/run1
+  （两次要用同一个 monado-pico 包，也就是中间没有重新构建 compositor-pkgs，obs_views 才可比）
+仍要原来的容器版：PSL_SIM_RUNNER=docker tools/workspace.py run simulator/tests/qemu/run-vivian.sh
+MSG
+  exit 2
+fi
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 SIM_DIR="$(cd "$HERE/../.." && pwd -P)"
 : "${PSL_WORK:=$(cd "$SIM_DIR/.." && pwd -P)}"

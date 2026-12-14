@@ -1,5 +1,5 @@
 #!/bin/sh
-# 在 psl-sim-tools 容器里执行（需要 --privileged 才能挂 loop）：把客体用的 rootfs 只读挂上（上面叠一层 tmpfs，
+# 在 Builder VM 的 SDK 根（psl builder sdk-run --root --privileged）或 psl-sim-tools 容器（--privileged）里执行，要能挂 loop：把客体用的 rootfs 只读挂上（上面叠一层 tmpfs，
 # 镜像文件不会被写），chroot 进去，用客体里那个 monado-service（包里的构建）和同样的三个测试程序、同样的参数
 # 回放一遍 —— 原生 CPU、null 合成器。它和 QEMU 客体的差别只剩 TCG 和合成器会话，所以是判定 1 的对照。
 #   /r/<rootfs>.ext4（只读）  /out/share/sim（程序和录制）  → /out/native/run

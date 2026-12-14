@@ -6,7 +6,18 @@
 # 容器名是 psl-sim-pkg；compositor 的目录、缓存都是只读挂载。
 # Monado 源码树：MONADO_TREE（默认 $PSL_WORK/monado-pico/monado，也就是和仓库里的补丁一致的那棵）。
 # 输入（配方目录、驱动源码、pico-copro）没变就跳过。产物：out/pkg/monado-pico-*.pkg.tar.zst 和解开的 out/pkg/root/。
+# 2026-12-14 起退役（只给容器版的 run-vivian.sh 用）：带当前驱动补丁的 monado-pico 包现在由 psl build system 的
+# compositor-pkgs 一步在 Builder VM 里构建（compositor/pkgs/build-pkgs.sh，输入变了才重编）。默认只打印替代命令；
+# PSL_SIM_RUNNER=docker 时照旧在 psl-sdk 容器里构建。
 set -euo pipefail
+if [ "${PSL_SIM_RUNNER:-}" != docker ]; then
+  cat >&2 <<'MSG'
+build-monado-pkg.sh 已退役，默认不再运行（要 Docker 的 psl-sdk 镜像）。带当前驱动补丁的 monado-pico 包在 Builder VM 里构建：
+  tools/workspace.py psl build system --only compositor-pkgs      # 产物 compositor/out/repo/，输入没变就跳过
+仍要原来的容器版：PSL_SIM_RUNNER=docker tools/workspace.py run simulator/tests/qemu/build-monado-pkg.sh [--force]
+MSG
+  exit 2
+fi
 HERE="$(cd "$(dirname "$0")" && pwd -P)"
 SIM_DIR="$(cd "$HERE/../.." && pwd -P)"
 : "${PSL_WORK:=$(cd "$SIM_DIR/.." && pwd -P)}"

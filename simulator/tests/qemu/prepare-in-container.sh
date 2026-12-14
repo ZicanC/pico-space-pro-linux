@@ -1,5 +1,5 @@
 #!/bin/sh
-# 容器内执行（monado-pico 的构建镜像，/build/out 已经编好）：给 QEMU 客体准备测试程序和录制，并在容器里
+# 容器内执行（monado-pico 的构建镜像，或 Builder VM 的 SDK 根；/build/out 已经编好）：给 QEMU 客体准备测试程序和录制，并在容器里
 # 用同样的程序、同样的参数回放一遍作为对照（null 合成器）。由 tests/qemu/run-qemu.sh 调用。
 #   /out/share/sim/bin/      copro-sim（能回放）、shim.so、psl-room-app（带渲染）—— 客体里用的就是这三个文件
 #   /out/share/sim/rec, rec-changed, plan.env
@@ -11,7 +11,9 @@ EYE_SIZE="${EYE_SIZE:-222x480}"
 SCENARIO="${SCENARIO:-quick-grab}"      # simulator/scenarios/<名字>.json
 rm -rf "$OUT/share/sim" "$OUT/ref-run"; mkdir -p "$BIN"
 gcc -O2 -Wall -Wextra -Werror -DCOPRO_SIM_REPLAY -I"$SIMSRC/backend" -o "$BIN/copro-sim" /src/monado-pico/sim/sim.c -lm
-clang -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -o "$BIN/shim.so" /src/monado-pico/sim/shim.c -ldl
+# 垫片不用系统头文件（mini.h），clang 和 gcc 都能编：Docker 镜像里用 clang，Builder VM 的 SDK 根里没有 clang，用 gcc
+SHIM_CC=${SHIM_CC:-$(command -v clang || echo gcc)}
+"$SHIM_CC" -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -o "$BIN/shim.so" /src/monado-pico/sim/shim.c -ldl
 gcc -O2 -Wall -Wextra -Werror -DPSL_ROOM_APP_VULKAN -I/build/monado/src/external/openxr_includes -I"$SIMSRC/app" \
     -o "$BIN/psl-room-app" "$SIMSRC/app/psl-room-app.c" -lm -ldl -lvulkan
 

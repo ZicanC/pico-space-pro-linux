@@ -315,14 +315,19 @@ class MonadoTest(unittest.TestCase):
         self.assertEqual(M.select_steps(sim=True), ["build", "tests", "sim"])
         self.assertEqual(M.select_steps(asan=True, copro=True), ["build", "tests", "asan", "copro"])
         self.assertEqual(M.select_steps(all_=True), list(M.STEPS))
+        self.assertIn("service", M.select_steps(all_=True))
+        self.assertEqual(M.select_steps(service=True), ["build", "tests", "service"])
         self.assertEqual(M.select_steps(no_build=True, sim=True), ["tests", "sim"])
 
     def test_inner_script_runs_the_docker_scripts(self):
-        text = M.inner_script(["build", "tests", "sim", "asan", "copro"], clean=True)
-        for s in ("build.sh", "run-tests.sh", "run-asan.sh", "run-copro-sim.sh"):
+        text = M.inner_script(["build", "tests", "sim", "service", "asan", "copro"], clean=True)
+        for s in ("build.sh", "run-tests.sh", "run-sim.sh", "run-asan.sh", "run-copro-sim.sh"):
             self.assertIn("sh /src/monado-pico/docker/" + s, text)
             self.assertTrue((SWAN_DOCKER / s).is_file(), s)
-        self.assertIn("SIM_SERVICE=0 sh /src/monado-pico/docker/run-sim.sh", text)
+        # SDK 根里有 lavapipe：sim 步骤连 monado-service 一起跑（和 CI 的 monado-ci.sh sim 相同），service 是合成源的冒烟
+        self.assertNotIn("SIM_SERVICE=0", text)
+        self.assertIn("sh /src/monado-pico/docker/run-service.sh 6", text)
+        self.assertTrue((SWAN_DOCKER / "run-service.sh").is_file())
         self.assertIn("rm -rf /build/out", text)
         # build 失败就停；其它步骤失败只记下
         build = text.index("build.sh")
@@ -364,7 +369,7 @@ class MonadoTest(unittest.TestCase):
                 mock.patch.object(BL, "run_info", lambda p: {"cpus": 4, "mem": 4096}), \
                 mock.patch.object(BL, "sdk_run", lambda cmd, **k: seen.update(k, cmd=cmd) or cp(3)):
             rc = M.cmd_test(SimpleNamespace(sim=True, asan=False, copro=False, all=False, no_build=False, clean=False,
-                                            ddc=None, cpus=None, mem=None, jobs=None))
+                                            ddc=None, cpus=None, mem=None, jobs=None, service=False))
         self.assertEqual(rc, 3)
         self.assertEqual(seen["cmd"][:2], ["sh", "-c"])
         self.assertIn("run-sim.sh", seen["cmd"][2])
@@ -393,9 +398,9 @@ class MonadoTest(unittest.TestCase):
 
     def test_cli_and_regress_step(self):
         parser = cli.build_parser()
-        a, rest = parser.parse_known_args(["monado", "test", "--sim", "--asan", "--ddc", "/x"])
+        a, rest = parser.parse_known_args(["monado", "test", "--sim", "--asan", "--service", "--ddc", "/x"])
         self.assertEqual(rest, [])
-        self.assertTrue(a.sim and a.asan)
+        self.assertTrue(a.sim and a.asan and a.service)
         self.assertEqual(a.ddc, "/x")
         self.assertIs(a.func, M.cmd_test)
         step = next(s for s in R.TEST_STEPS if s["name"] == "monado-pico")

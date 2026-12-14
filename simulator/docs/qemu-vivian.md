@@ -3,8 +3,22 @@
 同一个房间应用、同一段录制、同一个 `monado-service`，协处理器后端从 copro-sim 换成 Stage B 的 Vivian 模型（QEMU 设备 `vivian-ep`，`sim-replay=<replay.bin>`），比较两边的运行目录。照 `stages/stageB/docs/m4-replay.md` 第 5 节搭的。全部结论是合成测试。
 
 ```bash
-tools/workspace.py run simulator/tests/qemu/run-vivian.sh
+PSL_SIM_RUNNER=docker tools/workspace.py run simulator/tests/qemu/run-vivian.sh
 ```
+
+> **2026-12-14 起退役。** 这个脚本要 Docker（monado-pico-build、psl-sim-tools、psl-emu-vivian-qemu 三个镜像），不带
+> `PSL_SIM_RUNNER=docker` 时只打印替代命令、退出码 2；`repeat-vivian.sh`、`build-monado-pkg.sh` 也一样。不用 Docker 的做法是
+> `tools/workspace.py psl simtest --backend vivian-qemu --scenario backend-tour`：在 psl 的虚拟设备里，Vivian 模型在原生 QEMU 里回放录制，
+> 检查项和 copro-sim 后端相同。带当前驱动补丁的 monado-pico 包由 `psl build system` 的 `compositor-pkgs` 一步在 Builder VM 里构建。
+> 这里多出来的一项是“同一次运行里和 copro-sim 后端逐条对照”：现在要分两次跑 `psl simtest`（两个后端、同一个场景），再用
+> `simulator/tools/psl-sim compare` 比两次的 `devtools/out/simtest/<run_id>/runs/run1`。两次要用同一个 monado-pico 包（同一次
+> `compositor-pkgs` 构建）才可比。用已有的 `quick-grab` 运行试过：
+> - `20261212-152534`（copro-sim）和 `20261212-153441`（vivian-qemu）：同一个包（r20261212.151557），都带渲染。8 条流全部逐条相同。
+> - `20261213-000024`（copro-sim，包 r20261212.151557）和 `20261214-041756`（vivian-qemu，包 r20261212.203906）：输入相同，
+>   7 条流逐条相同，`obs_views` 不同。差在单精度的最后几位（眼睛相对头的位姿，最大差 1.49e-7），和 [qemu.md](qemu.md) 里
+>   对照甲换了编译器后的差别同类。原因是两次用了不同的包，不是渲染：渲染不改观测流（M4 回放里 run1 和 run-render 的 `obs_views`
+>   逐条相同），两个包相同时（上一条）也没有差别。
+> 下面是退役前的记录。
 
 产物在构建副本的 `simulator/out/qemu/vivian/`，汇总 `summary.log`。`PASS` / `FAIL` 是必须成立的检查；`DIFF` 是两个后端之间实测到的差异，逐条写明哪条流、第一处不同在哪。末行以 `M4 qemu vivian: CHECKS OK` 开头表示必须成立的检查都过了，后面跟着两项比较（`backends` 两个后端之间、`repeat` 模型上重复回放）各自逐条相同的流数和不同的流；两个后端逐条相同要看到 `backends:8/8:-`。
 

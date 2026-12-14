@@ -25,6 +25,18 @@
 前提：Docker（arm64）、已解包的分区 `/Volumes/psl-casefs/6.3.1-b19307/fs/{system,vendor,system_ext}`、
 解出的 runtime APEX `/Volumes/psl-casefs/6.3.1-b19307/apex/com.android.runtime`（`com.android.runtime.apex` → `apex_payload.img` → debugfs rdump）。
 
+**仍只走 Docker（2026-12-14 复核）。** 其它本地工具都换成了 Builder VM 和原生 QEMU，这个没有换，原因：
+
+- 要用户自己解包的原厂分区：system 一个就约 11 GB，在区分大小写的卷上，不在构建副本里。Builder VM 只经 9p 看得到构建副本，
+  别处的目录要先复制进去，每次复制十几 GB 不合理；只复制用到的库，要在宿主上按 Android 的绝对软链接（`/apex/...`）解析依赖，
+  搭出来的就不是原来那份 chroot 了。
+- bionic 一侧要 clang 和 lld（`--target=aarch64-linux-android30`）。SDK 根刻意不装 clang；Builder VM 自己有，但要改成在虚拟机里
+  另搭一次性的根。
+- 记录里有端点名，端点名是程序的完整路径（`/data/copro-driver`）：glibc 一侧也要在这个路径上运行，要一个一次性的根。
+- 它是一次性的核对工具（最后一次运行 2026-12-10），不在 CI、`psl test all` 和任何默认流程里。
+
+要在没有 Docker 的机器上跑，得先解决前两条。
+
 ## 文件
 
 | 文件 | 作用 |

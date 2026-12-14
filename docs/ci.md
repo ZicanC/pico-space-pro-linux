@@ -73,7 +73,8 @@ make -C lib/pico-copro CFLAGS="-O2 -g -Werror" all libpicocopro.so check
 .github/scripts/monado-ci.sh tests
 .github/scripts/monado-ci.sh sim
 .github/scripts/monado-ci.sh service
-# 本地不用 Docker 时：在 Builder VM 的 SDK 根里跑同一批脚本（Monado 克隆在 work/monado-pico/monado，见 monado/pico-swan/README.md）
+# 本地不用 Docker 时：在 Builder VM 的 SDK 根里跑同一批脚本（Monado 克隆在 work/monado-pico/monado，见 monado/pico-swan/README.md）。
+# --all 含 build、tests、sim、service 四步对应的脚本（sim 源和合成源的 monado-service 冒烟，SDK 根里有 lavapipe），另加 asan、copro
 tools/workspace.py psl monado test --all
 
 # Stage A initramfs
@@ -101,7 +102,7 @@ act push -W .github/workflows/stagea.yml --container-architecture linux/arm64 \
 | Stage A rootfs（`build-rootfs.sh`、`verify-rootfs.sh`） | 按锁重建要用锁定时保存的同步数据库 `stageA/cache/rootfs-lock-db/{core,extra,alarm}.db`，它们只在本地缓存里，不在仓库，干净检出走到“校验锁定的同步数据库”就会失败；ALARM 镜像站也不保留旧版本的包。要进 CI，得把这三个数据库（和锁定的包，或一个能长期取到它们的地方）放到 CI 能拿到的位置 |
 | Stage A `psl-tool-test.sh`、QEMU 启动场景 | 依赖 rootfs 镜像和测试内核（测试内核按原厂配置编译，场景里有原厂 ramdisk） |
 | Stage B P0、run-a / run-b / run-c、P3 比较、`selftest-p3ab.sh`、`selftest-mutations.py` | 需要原厂 GKI 内核、原厂模块和 `out/p3/` 下的运行结果，都不在仓库里 |
-| `lib/pico-copro/difftest` | 需要解包后的 SpaceOS 用户空间（原厂 `literpc.so` / `lite_queue.so`） |
+| `lib/pico-copro/difftest` | 需要解包后的 SpaceOS 用户空间（原厂 `literpc.so` / `lite_queue.so`）。本地也仍只走 Docker，原因见它的 README |
 | devtools `psl selftest` | 需要已经构建好的 Stage A 产物和 SDK 镜像 |
 
 ## devtools 的临时目录

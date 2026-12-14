@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # 端到端证明：psl install 装出来的模拟 super 真的能启动 PSL；psl restore 之后 PSL 找不到根、回到 Android。
-# 只用模拟设备（psl simdev）和 QEMU：不接触任何真机，不运行真的 fastboot。需要 docker。
+# 只用模拟设备（psl simdev）和 QEMU：不接触任何真机，不运行真的 fastboot。默认不用 Docker（PSL_PROVISION_RUNNER）。
 #
 # 用法: provision/tests/qemu-e2e.sh [--keep] [--help]
 #   --keep   结束后保留工作目录 out/provision-e2e/<时间戳>/（默认删除；失败时也删除，日志在 logs/provision/）
 # 环境变量:
+#   PSL_PROVISION_RUNNER  builder（默认）：mkfs.ext4 和 lpdump 在 Builder VM 的 SDK 根里（psl builder sdk-run；e2fsprogs、
+#                         android-tools 来自阶段 A 的 rootfs），QEMU 是宿主上原生的 qemu-system-aarch64（TCG，和容器里同样的参数）；
+#                         docker：原来的两个镜像（下面两个变量）
+#   PSL_E2E_QEMU          builder 时用的 QEMU（默认 PSL_EMU_NATIVE_QEMU，再不然 PATH 里的 qemu-system-aarch64，即 Homebrew 的；
+#                         psl emu 的原生运行方式用的也是它）。宿主还要有 timeout（Homebrew coreutils）
 #   PSL_STAGEA            stageA 目录（默认 devtools 上一级里的 stageA）；只读，不修改
-#   PSL_E2E_SDK_IMAGE     带 e2fsprogs、android-tools（lpdump）的 aarch64 镜像，默认 psl-sdk:latest（psl sdk build）
-#   PSL_E2E_QEMU_IMAGE    带 qemu-system-aarch64 的镜像，默认 psl-emu-qemu:1（psl emu 用的那个）
+#   PSL_E2E_SDK_IMAGE     docker 时：带 e2fsprogs、android-tools（lpdump）的 aarch64 镜像，默认 psl-sdk:latest（psl sdk build --backend docker）
+#   PSL_E2E_QEMU_IMAGE    docker 时：带 qemu-system-aarch64 的镜像，默认 psl-emu-qemu:1（psl emu 的 docker 运行方式用的那个）
 #   PSL_E2E_RETRIES / PSL_E2E_RETRY_SLEEP   stageA 产物缺失或正在重建时重试的次数和间隔（默认 5 次、60 秒）
 #   PSL_E2E_BOOT_TIMEOUT  每次 QEMU 启动的超时秒数（默认 900；TCG 下一次完整启动约 1~3 分钟）
 #   PSL_E2E_ASSETS        伪 vendor ramdisk 等 QEMU 素材的目录（默认 stageA 的 out/qemu-assets）
@@ -16,28 +21,30 @@
 # 步骤:
 #   1. 核对 stageA 产物（rootfs 的 SHA256SUMS、initramfs、测试内核、伪 vendor ramdisk），把小文件复制进工作目录
 #   2. psl simdev create：完整的 swan 布局（真实大小，稀疏文件），已解锁
-#   3. 容器里 mkfs.ext4 -b 4096 生成 var / home / meta 镜像
+#   3. SDK 根（或容器）里 mkfs.ext4 -b 4096 生成 var / home / meta 镜像
 #   4. psl install（演练）→ psl install --execute（真的 stageA rootfs；init_boot 是模拟设备对应的假镜像，
 #      QEMU 直接给内核和 initramfs，所以用不到它）
-#   5. psl.lp 核对分区表；容器里 AOSP lpdump 和 stageA 的 psl-tool lplist 读安装后的 super，输出存进日志目录
+#   5. psl.lp 核对分区表；SDK 根（或容器）里 AOSP lpdump 和 stageA 的 psl-tool lplist 读安装后的 super，输出存进日志目录
 #   6. 把 parts/super.img 包成一块 GPT 盘（分区名 super，稀疏副本，用完即删），QEMU 启动：
 #      要求 lpx:psl_root0 挂成根、psl_var0/psl_home/psl_meta 按 stageA 默认配置使用、systemd 到 multi-user
 #   7. psl restore --execute --yes-delete-psl-data；psl.lp 断言没有任何 psl_*；整机摘要 = 安装前
 #   8. 还原后的 super 同样启动：PSL initramfs 报告找不到根，回到（伪）Android
 # 日志: logs/provision/qemu-e2e-<时间戳>.log，串口日志 qemu-e2e-<时间戳>-{installed,restored}.serial.log，
 #       lpdump 输出 qemu-e2e-<时间戳>-lpdump.txt
-# 退出码: 0 全部通过；1 有检查失败；2 环境不满足（没有 docker / 镜像 / stageA 产物），什么都没验证
+# 退出码: 0 全部通过；1 有检查失败；2 环境不满足（没有 Builder VM / QEMU，或 docker / 镜像；没有 stageA 产物），什么都没验证
 set -uo pipefail
 DEVTOOLS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 KEEP=0
 for a in "$@"; do
   case "$a" in
     --keep) KEEP=1;;
-    -h|--help) sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0;;
+    -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0;;
     *) echo "错误: 未知参数 $a" >&2; exit 2;;
   esac
 done
 : "${PSL_STAGEA:=$DEVTOOLS/../stageA}"
+: "${PSL_PROVISION_RUNNER:=builder}"
+: "${PSL_E2E_QEMU:=${PSL_EMU_NATIVE_QEMU:-qemu-system-aarch64}}"
 : "${PSL_E2E_SDK_IMAGE:=psl-sdk:latest}"
 : "${PSL_E2E_QEMU_IMAGE:=psl-emu-qemu:1}"
 : "${PSL_E2E_RETRIES:=5}"
@@ -49,7 +56,7 @@ if [ -z "${PSL_PYTHON:-}" ]; then
 fi
 STAGEA="$(cd "$PSL_STAGEA" 2>/dev/null && pwd -P)" || { echo "错误: 没有 stageA 目录 $PSL_STAGEA" >&2; exit 2; }
 export PSL_STAGEA="$STAGEA"
-if [ -z "${DOCKER_CONFIG:-}" ]; then      # 只含 {} 的配置，避免 macOS 钥匙串弹窗
+if [ "$PSL_PROVISION_RUNNER" = docker ] && [ -z "${DOCKER_CONFIG:-}" ]; then      # 只含 {} 的配置，避免 macOS 钥匙串弹窗
   export DOCKER_CONFIG="$DEVTOOLS/cache/dockercfg"
   mkdir -p "$DOCKER_CONFIG"
   [ -f "$DOCKER_CONFIG/config.json" ] || echo '{}' > "$DOCKER_CONFIG/config.json"
@@ -92,19 +99,36 @@ must()    { local f=$1 re; shift; for re in "$@"; do if grep -qE -- "$re" "$f"; 
 mustnot() { local f=$1 re; shift; for re in "$@"; do if grep -qE -- "$re" "$f"; then bad "串口不应出现：$re"; else ok "串口没有：$re"; fi; done; }
 
 say "# qemu-e2e $TS"
-say "# python: $("$PSL_PYTHON" -c 'import sys; print(sys.version.split()[0])')  sdk 镜像: $PSL_E2E_SDK_IMAGE  qemu 镜像: $PSL_E2E_QEMU_IMAGE"
+if [ "$PSL_PROVISION_RUNNER" = docker ]; then RUNNER_DESC="docker（sdk 镜像: $PSL_E2E_SDK_IMAGE  qemu 镜像: ${PSL_E2E_QEMU_IMAGE}）"
+else RUNNER_DESC="builder（Builder VM 的 SDK 根 + 宿主 QEMU ${PSL_E2E_QEMU}）"; fi
+say "# python: $("$PSL_PYTHON" -c 'import sys; print(sys.version.split()[0])')  运行方式: $RUNNER_DESC"
 
 # ---------------------------------------------------------------- 0. 环境
-command -v docker >/dev/null 2>&1 || env_fail "没有 docker"
-docker info >/dev/null 2>&1 || env_fail "docker 没有在运行"
-have_image() {   # 别的会话正在重建镜像时标签会短暂消失（见过持续约 45 秒）：隔 10 秒再看，最多 9 次
-  local i
-  for i in 1 2 3 4 5 6 7 8 9; do docker image inspect "$1" >/dev/null 2>&1 && return 0; [ "$i" = 9 ] || sleep 10; done
-  return 1
-}
-for img in "$PSL_E2E_SDK_IMAGE" "$PSL_E2E_QEMU_IMAGE"; do
-  have_image "$img" || env_fail "没有镜像 ${img}（psl sdk build / psl emu 会生成；或用环境变量指定）"
-done
+# sdkrun [psl builder sdk-run 的选项…] -- 命令…：Builder VM 的 SDK 根上的一次性 chroot（虚拟机没开时自动开、用完关）
+sdkrun() { "$PSL_PYTHON" "$DEVTOOLS/bin/psl" builder sdk-run --no-caches "$@"; }
+case "$PSL_PROVISION_RUNNER" in
+  builder)
+    PYTHONPATH="$DEVTOOLS" "$PSL_PYTHON" -c 'import sys; from psl import builder as B; sys.exit(0 if B.Paths().root_img.is_file() else 1)' \
+      || env_fail "Builder VM 没有初始化（psl builder init）"
+    command -v "$PSL_E2E_QEMU" >/dev/null 2>&1 || env_fail "没有 ${PSL_E2E_QEMU}（brew install qemu，或用 PSL_E2E_QEMU 指定）"
+    TIMEOUT_BIN=$(command -v timeout || command -v gtimeout) || env_fail "没有 timeout（brew install coreutils）"
+    export TIMEOUT_BIN
+    say "# qemu: $("$PSL_E2E_QEMU" --version | head -1)"
+    ;;
+  docker)
+    command -v docker >/dev/null 2>&1 || env_fail "没有 docker"
+    docker info >/dev/null 2>&1 || env_fail "docker 没有在运行"
+    have_image() {   # 别的会话正在重建镜像时标签会短暂消失（见过持续约 45 秒）：隔 10 秒再看，最多 9 次
+      local i
+      for i in 1 2 3 4 5 6 7 8 9; do docker image inspect "$1" >/dev/null 2>&1 && return 0; [ "$i" = 9 ] || sleep 10; done
+      return 1
+    }
+    for img in "$PSL_E2E_SDK_IMAGE" "$PSL_E2E_QEMU_IMAGE"; do
+      have_image "$img" || env_fail "没有镜像 ${img}（psl sdk build --backend docker / psl emu 的 docker 运行方式会生成；或用环境变量指定）"
+    done
+    ;;
+  *) env_fail "PSL_PROVISION_RUNNER=${PSL_PROVISION_RUNNER}：只能是 builder 或 docker" ;;
+esac
 
 # ---------------------------------------------------------------- 1. stageA 产物
 step "1. stageA 产物（只读）"
@@ -276,13 +300,18 @@ chk "super 是 20480 MiB，里面是 7 个有内容的 Android 逻辑分区（_a
 say "磁盘占用：模拟设备 $(usage_mb "$SIM") MB（super.img 名义大小 $(( $(stat -f %z "$SUPER" 2>/dev/null || stat -c %s "$SUPER") / 1048576 )) MiB）"
 
 # ---------------------------------------------------------------- 3. var / home / meta 镜像
-step "3. 容器里 mkfs.ext4 -b 4096：psl_var0 / psl_home / psl_meta 的镜像"
+step "3. mkfs.ext4 -b 4096（${PSL_PROVISION_RUNNER}）：psl_var0 / psl_home / psl_meta 的镜像"
 SIZES=$(py "$WORK/tools/e2e.py" psl-sizes); say "布局档案里的 PSL 分区大小（字节）：$SIZES"
 size_of() { echo "$SIZES" | tr ' ' '\n' | sed -n "s/^$1=//p"; }
-docker run --rm --platform "$DOCKER_PLATFORM" --entrypoint /bin/bash \
-  -v "$DEVTOOLS/provision/tests/in-container:/src:ro" -v "$WORK/img:/w" "$PSL_E2E_SDK_IMAGE" \
-  /src/e2e-mkimages.sh "$(size_of psl_var0)" "$(size_of psl_home)" "$(size_of psl_meta)" \
-  || { bad "生成 ext4 镜像"; finish 1; }
+if [ "$PSL_PROVISION_RUNNER" = docker ]; then
+  docker run --rm --platform "$DOCKER_PLATFORM" --entrypoint /bin/bash \
+    -v "$DEVTOOLS/provision/tests/in-container:/src:ro" -v "$WORK/img:/w" "$PSL_E2E_SDK_IMAGE" \
+    /src/e2e-mkimages.sh "$(size_of psl_var0)" "$(size_of psl_home)" "$(size_of psl_meta)"
+else
+  # /w 是 out 挂载：开始为空，结束后并回 $WORK/img（镜像是稀疏文件）
+  sdkrun --name provision-e2e-mkimages -w /tmp -v "$DEVTOOLS/provision/tests/in-container:/src:ro" -v "$WORK/img:/w:out" \
+    -- /bin/bash /src/e2e-mkimages.sh "$(size_of psl_var0)" "$(size_of psl_home)" "$(size_of psl_meta)"
+fi || { bad "生成 ext4 镜像"; finish 1; }
 ok "var / home / meta 镜像已生成（4 KiB 块，e2fsck 干净）"
 
 # ---------------------------------------------------------------- 4. 安装
@@ -313,9 +342,16 @@ chk "7 个有内容的 Android 分区 + 6 个 psl_*（default 组）；元数据
 chk "Android 分区的名字集合与安装前相同" test "$(jget "$SUM1" 'd["android_nonzero"] + d["android_zero"]')" = "$(jget "$SUM0" 'd["android_nonzero"] + d["android_zero"]')"
 py -m psl.lp dump "$SUPER" > "$WORK/lp-dump.txt" 2>&1 || bad "python3 -m psl.lp dump"
 LPDUMP_OUT="$LOG_DIR/qemu-e2e-$TS-lpdump.txt"
-docker run --rm --platform "$DOCKER_PLATFORM" --entrypoint /bin/bash -v "$SIM/parts:/p:ro" -v "$WORK/tools:/t:ro" \
-  "$PSL_E2E_SDK_IMAGE" -c 'set -e; for s in 0 1 2; do echo "## lpdump --slot $s"; lpdump --slot $s /p/super.img; done
-     if [ -x /t/psl-tool ]; then echo "## psl-tool lplist _a"; /t/psl-tool lplist /p/super.img _a; fi' > "$LPDUMP_OUT" 2> "$WORK/lpdump.err"; rc=$?
+LPDUMP_SH='set -e; for s in 0 1 2; do echo "## lpdump --slot $s"; lpdump --slot $s /p/super.img; done
+     if [ -x /t/psl-tool ]; then echo "## psl-tool lplist _a"; /t/psl-tool lplist /p/super.img _a; fi'
+if [ "$PSL_PROVISION_RUNNER" = docker ]; then
+  docker run --rm --platform "$DOCKER_PLATFORM" --entrypoint /bin/bash -v "$SIM/parts:/p:ro" -v "$WORK/tools:/t:ro" \
+    "$PSL_E2E_SDK_IMAGE" -c "$LPDUMP_SH" > "$LPDUMP_OUT" 2> "$WORK/lpdump.err"; rc=$?
+else
+  # super.img 是 20 GiB 的稀疏文件：工作目录在 WORK 里时经 9p 只读挂进去，不复制
+  sdkrun --name provision-e2e-lpdump -w /tmp -v "$SIM/parts:/p:ro" -v "$WORK/tools:/t:ro" -- /bin/bash -c "$LPDUMP_SH" \
+    > "$LPDUMP_OUT" 2> "$WORK/lpdump.err"; rc=$?
+fi
 chk "AOSP lpdump 读得出安装后的 super（三个槽；输出 logs/provision/qemu-e2e-$TS-lpdump.txt）" test "$rc" = 0
 [ "$rc" = 0 ] || cat "$WORK/lpdump.err"
 awk '/^## lpdump --slot 0/{f=1; next} /^## /{f=0} f' "$LPDUMP_OUT" > "$WORK/lpdump-slot0.txt"
@@ -343,9 +379,16 @@ run_qemu() {
   rm -f "$WORK/boot/input"; [ -n "$input" ] && cp "$input" "$WORK/boot/input"
   say "QEMU（${name}）：cmdline: $cmd${bcfg:+ ；bootconfig: $bcfg}"
   t0=$(date +%s)
-  docker run --rm --platform "$DOCKER_PLATFORM" --entrypoint /bin/bash \
-    -v "$DEVTOOLS/provision/tests/in-container:/src:ro" -v "$WORK/boot:/w:ro" -v "$LOG_DIR:/logs" "$PSL_E2E_QEMU_IMAGE" \
-    /src/e2e-qemu.sh "qemu-e2e-$TS-$name.serial.log" "$PSL_E2E_BOOT_TIMEOUT" "$cmd" '(\[root@[^]]*\]|root@[A-Za-z0-9_.-]+:[^ ]*)# '
+  local prompt='(\[root@[^]]*\]|root@[A-Za-z0-9_.-]+:[^ ]*)# '
+  if [ "$PSL_PROVISION_RUNNER" = docker ]; then
+    docker run --rm --platform "$DOCKER_PLATFORM" --entrypoint /bin/bash \
+      -v "$DEVTOOLS/provision/tests/in-container:/src:ro" -v "$WORK/boot:/w:ro" -v "$LOG_DIR:/logs" "$PSL_E2E_QEMU_IMAGE" \
+      /src/e2e-qemu.sh "qemu-e2e-$TS-$name.serial.log" "$PSL_E2E_BOOT_TIMEOUT" "$cmd" "$prompt"
+  else
+    # 同一个脚本直接在宿主上跑：/w、/logs 换成宿主目录，QEMU 换成原生的（参数相同，TCG）
+    E2E_W="$WORK/boot" E2E_LOGS="$LOG_DIR" E2E_QEMU="$PSL_E2E_QEMU" E2E_TIMEOUT="$TIMEOUT_BIN" \
+      bash "$DEVTOOLS/provision/tests/in-container/e2e-qemu.sh" "qemu-e2e-$TS-$name.serial.log" "$PSL_E2E_BOOT_TIMEOUT" "$cmd" "$prompt"
+  fi
   rc=$?
   rm -f "$WORK/boot/disk.img"
   py "$WORK/tools/e2e.py" scrub-log "$SERIAL" || bad "${name}：清理串口日志"

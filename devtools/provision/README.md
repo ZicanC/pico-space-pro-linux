@@ -162,13 +162,30 @@ $ bin/psl simdev log --name demo --writes              # 假 fastboot 收到的�
 | 怎么跑 | 测什么 | 需要 |
 |---|---|---|
 | `/usr/bin/python3 -m unittest discover -s tests/unit -p 'test_lp.py'`（`test_avb.py`、`test_simdev.py`、`test_provision.py` 同理） | 单元测试：liblp 读写与分配、AVB 解析、假 fastboot 的行为、§4 的安全性质和真机闸门 | 只要 Python 3.9+ |
-| `provision/tests/lp-crosscheck.sh` | `psl/lp.py` 与 AOSP `lpmake` / `lpdump` / `lpunpack` / `lpadd`、stageA 的 `psl-tool lplist` 互相读对方写的 super（逐字节、逐行比较） | docker、`psl-sdk:latest` |
+| `provision/tests/lp-crosscheck.sh` | `psl/lp.py` 与 AOSP `lpmake` / `lpdump` / `lpunpack` / `lpadd`、stageA 的 `psl-tool lplist` 互相读对方写的 super（逐字节、逐行比较） | Builder VM（`psl builder init`；android-tools 在 SDK 根里，来自阶段 A 的 rootfs） |
 | `provision/tests/avb-crosscheck.sh` | `psl/avb.py` 与 AOSP `avbtool` / `mkbootimg` / `unpack_bootimg` 互相读写（Algorithm NONE，不用密钥） | 工作区里的 `tools/avb`、`tools/mkbootimg` |
-| `provision/tests/qemu-e2e.sh [--keep]` | 端到端：完整大小的模拟设备 → `psl install --execute`（真的 stageA rootfs）→ AOSP `lpdump` 和 `psl-tool` 读 super → QEMU 启动到 systemd → `psl restore --execute` → QEMU 回退到 Android | docker、`psl-sdk:latest`、`psl-emu-qemu:1`、stageA 的产物 |
+| `provision/tests/qemu-e2e.sh [--keep]` | 端到端：完整大小的模拟设备 → `psl install --execute`（真的 stageA rootfs）→ AOSP `lpdump` 和 `psl-tool` 读 super → QEMU 启动到 systemd → `psl restore --execute` → QEMU 回退到 Android | Builder VM（`mkfs.ext4`、`lpdump`）、宿主的 `qemu-system-aarch64` 和 `timeout`（Homebrew 的 qemu、coreutils）、stageA 的产物 |
 | `provision/tests/run-all.sh [--no-qemu] [--no-docker]` | 按顺序跑上面全部，写汇总表；有 FAIL 就退出码非 0 | 同上 |
 | `bin/psl selftest --only provision` | selftest 的第 18 步（共 20 步）：小号模拟设备（读不回分区，走 `--vbmeta-digest`）上演练 → 注入故障的安装必须回滚 → 安装 → `--rollback` 不带确认不动设备 → 还原，摘要回到安装前 | 只要 Python；公开检出也能跑 |
 
+2026-12-14 起这几项默认不用 Docker（`PSL_PROVISION_RUNNER=builder`）：Linux 工具在 Builder VM 的 SDK 根上的一次性 chroot 里运行
+（`psl builder sdk-run`），QEMU 在宿主上原生运行，参数和容器里相同（TCG）。`PSL_PROVISION_RUNNER=docker` 还走原来的
+`psl-sdk:latest`、`psl-emu-qemu:1` 两个镜像。`run-all.sh --no-docker` 只在 docker 运行方式下才跳过这两项。
+
+注意：`psl install` 自己在没给 `--var-image` / `--home-image` / `--meta-image` 时，仍用 docker 里的 `mkfs.ext4` 生成空白镜像（见上面第 2 节）。
+`qemu-e2e.sh` 自己生成这三个镜像再传进去，所以不经过这条路。
+
 日志都在 `logs/provision/`（本地，不入库）。
+
+### 3.0 不用 Docker 的结果（2026-12-14，macOS / Apple M4，Builder VM 4 CPU、4096 MB，宿主 QEMU 11.1.4）
+
+`docker` 换成只记录、返回失败的替身（和 `psl regress --no-docker` 相同），`DOCKER_HOST` 指向不存在的套接字，Docker 调用 0 次：
+
+- `provision/tests/lp-crosscheck.sh`：**PASS 35，FAIL 0，SKIP 0**，14 秒（含虚拟机开关机）。psl-tool 可用，android-tools 37.0.1-1。
+- `provision/tests/qemu-e2e.sh`：**49 通过，0 失败**，102 秒（`logs/provision/qemu-e2e-20261214T202402Z.log`）。`psl install --execute` 9 秒，
+  QEMU 启动安装后的 super 44 秒、还原后的 6 秒（TCG）。stageA 的 `out/qemu-assets/` 不在（完整素材约 11 GiB），伪 vendor ramdisk 和伪
+  `/init.android` 用 stageA `mkassets.sh` 里生成这两个文件的那两段，在 SDK 根里生成到临时目录，经 `PSL_E2E_ASSETS` 交给脚本。
+- `provision/tests/run-all.sh`（带 qemu-e2e 的完整一轮）：**PASS 7，FAIL 0，SKIP 0**，276 秒（`logs/provision/run-all-20261214T203336Z.log`）：unit-lp 45、unit-avb 32、unit-simdev 52、unit-provision 61 个测试通过，lp-crosscheck 35 项 13 秒，avb-crosscheck 60 项，qemu-e2e 49 项 98 秒。
 
 ### 3.1 记录的结果（2026-12-11，macOS / Apple M4，Docker Desktop）
 

@@ -22,7 +22,7 @@
   build    psl build system（全量构建，M5.9：按顺序运行各模块的构建入口）
   test     psl test all（全量回归，M5.9：设备模型、阶段 A、合成器、桌面、selftest/simtest/displaytest、交互式模拟器）
   builder  psl builder init|start|stop|status|rebuild|shell|lock|build|verify|handoff|compare（Builder VM M5.7：原生 QEMU 里的 Arch Linux ARM 构建机）
-  monado   psl monado test（monado/pico-swan 的独立驱动构建和测试，在 Builder VM 的 SDK 根里，不用 Docker）
+  monado   psl monado test | replay（monado/pico-swan 的独立驱动测试、M4 整链回放，在 Builder VM 的 SDK 根里，不用 Docker）
 """
 from __future__ import annotations
 

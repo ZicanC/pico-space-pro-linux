@@ -1,9 +1,10 @@
 #!/bin/sh
-# 容器内执行（monado-pico 的构建镜像）：M4 的整条回放链路。
+# 容器内执行（monado-pico 的构建镜像，或 Builder VM 的 SDK 根：psl monado replay）：M4 的整条回放链路。
 #   录制（脚本轨迹）→ copro-sim 回放 → pico_swan 驱动（按帧推进）→ monado-service → 房间应用
 # 同一段录制回放两次并比较；再回放一段改动过的轨迹，比较应当失败。
 # 前提：已用 monado-pico/docker/build.sh 或 rebuild.sh all 编好 /build/out。
 # 由 simulator/tests/run.sh 调用；输出写到 /out（构建副本的 simulator/out）。
+# 第二种编译方式：Docker 镜像里是 clang -O1；SDK 根里没有 clang（刻意不装），换成 gcc -O0（另一个编译器换成另一个优化级别）。
 set -u
 SIMSRC=/src/simulator
 OUT="${OUT:-/out}"
@@ -15,24 +16,31 @@ FRAMES="${FRAMES:-0}"
 PSL="python3 $SIMSRC/tools/psl-sim"
 RC=0
 fail() { echo "FAIL: $*"; RC=1; }
+# The shim uses no system headers (mini.h): clang and gcc both build it.
+SHIM_CC=${SHIM_CC:-$(command -v clang || echo gcc)}
+if [ -z "${ALT_CC:-}" ]; then
+    if command -v clang > /dev/null 2>&1; then ALT_CC=clang; ALT_OPT=-O1; else ALT_CC=gcc; ALT_OPT=-O0; fi
+fi
+ALT_OPT=${ALT_OPT:--O1}
+ALT="$ALT_CC$ALT_OPT"                       # clang-O1 or gcc-O0: name of the second build
 
 rm -rf "$B"; mkdir -p "$B" "$OUT"
 rm -rf "$OUT/rec" "$OUT/rec-changed" "$OUT/rec-events" "$OUT/rec-drive" "$OUT/rec-realtime" "$OUT/run-drive" \
-       "$OUT/run-realtime" "$OUT/run-render" "$OUT/run1" "$OUT/run2" "$OUT/run-clang" "$OUT/run-san" \
+       "$OUT/run-realtime" "$OUT/run-render" "$OUT/run1" "$OUT/run2" "$OUT/run-clang" "$OUT/run-clang-O1" "$OUT/run-gcc-O0" "$OUT/run-san" \
        "$OUT/run-changed" "$OUT/run-events1" "$OUT/run-events2"
 
-echo "=== build: copro-sim (replay), shim, psl-room-app ==="
+echo "=== build: copro-sim (replay), shim, psl-room-app (second build: $ALT_CC $ALT_OPT; shim: $SHIM_CC) ==="
 gcc -O2 -Wall -Wextra -Werror -DCOPRO_SIM_REPLAY -I"$SIMSRC/backend" -o "$B/copro-sim" /src/monado-pico/sim/sim.c -lm || exit 1
-clang -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -o "$B/shim.so" /src/monado-pico/sim/shim.c -ldl || exit 1
+"$SHIM_CC" -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared -o "$B/shim.so" /src/monado-pico/sim/shim.c -ldl || exit 1
 # The normal build has the rendering path (Vulkan); the two variants below are headless only.
 gcc -O2 -Wall -Wextra -Werror -DPSL_ROOM_APP_VULKAN -I/build/monado/src/external/openxr_includes -I"$SIMSRC/app" \
     -o "$B/psl-room-app" "$SIMSRC/app/psl-room-app.c" -lm -ldl -lvulkan || exit 1
 
 # The same two programs built differently, for more replays of the same recording:
-# by clang at -O1, and by gcc at -O1 with ASan + UBSan.
-clang -O1 -Wall -Wextra -DCOPRO_SIM_REPLAY -I"$SIMSRC/backend" -o "$B/copro-sim-clang" /src/monado-pico/sim/sim.c -lm || exit 1
-clang -O1 -Wall -Wextra -I/build/monado/src/external/openxr_includes -I"$SIMSRC/app" \
-    -o "$B/psl-room-app-clang" "$SIMSRC/app/psl-room-app.c" -lm -ldl || exit 1
+# by $ALT_CC at $ALT_OPT (clang -O1 in the Docker image, gcc -O0 in the SDK root), and by gcc at -O1 with ASan + UBSan.
+"$ALT_CC" $ALT_OPT -Wall -Wextra -DCOPRO_SIM_REPLAY -I"$SIMSRC/backend" -o "$B/copro-sim-alt" /src/monado-pico/sim/sim.c -lm || exit 1
+"$ALT_CC" $ALT_OPT -Wall -Wextra -I/build/monado/src/external/openxr_includes -I"$SIMSRC/app" \
+    -o "$B/psl-room-app-alt" "$SIMSRC/app/psl-room-app.c" -lm -ldl || exit 1
 SAN="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
 gcc $SAN -Wall -Wextra -DCOPRO_SIM_REPLAY -I"$SIMSRC/backend" -o "$B/copro-sim-san" /src/monado-pico/sim/sim.c -lm || exit 1
 gcc $SAN -Wall -Wextra -I/build/monado/src/external/openxr_includes -I"$SIMSRC/app" \
@@ -141,9 +149,9 @@ echo "=== replay 1 ==="
 replay "$OUT/rec" "$OUT/run1"
 echo "=== replay 2 (every frame 3 ms slower on the host) ==="
 replay "$OUT/rec" "$OUT/run2" --frame-sleep-us 3000
-echo "=== replay 3 (copro-sim and psl-room-app built by clang -O1) ==="
-COPRO_SIM="$B/copro-sim-clang"; APP="$B/psl-room-app-clang"
-replay "$OUT/rec" "$OUT/run-clang"
+echo "=== replay 3 (copro-sim and psl-room-app built by $ALT_CC $ALT_OPT) ==="
+COPRO_SIM="$B/copro-sim-alt"; APP="$B/psl-room-app-alt"
+replay "$OUT/rec" "$OUT/run-$ALT"
 echo "=== replay 4 (copro-sim and psl-room-app built by gcc -O1 with ASan + UBSan) ==="
 COPRO_SIM="$B/copro-sim-san"; APP="$B/psl-room-app-san"
 replay "$OUT/rec" "$OUT/run-san"
@@ -176,13 +184,13 @@ CLOCK=frame; SVC_ENV=""
 
 echo "=== camera frames of the room (layout of the Stage B camera directory) ==="
 gcc -O2 -Wall -Wextra -Werror -o "$B/psl-camrender" "$SIMSRC/render/psl-camrender.c" || exit 1
-clang -O1 -Wall -Wextra -o "$B/psl-camrender-clang" "$SIMSRC/render/psl-camrender.c" || exit 1
+"$ALT_CC" $ALT_OPT -Wall -Wextra -o "$B/psl-camrender-alt" "$SIMSRC/render/psl-camrender.c" || exit 1
 rm -rf "$OUT/camera"
 $PSL camera "$OUT/rec" "$OUT/camera" --every 4 --renderer "$B/psl-camrender" || fail "camera rendering"
 $PSL camera "$OUT/rec" "$B/camera-again" --every 4 --renderer "$B/psl-camrender" > /dev/null || fail "camera rendering (again)"
-$PSL camera "$OUT/rec" "$B/camera-clang" --every 4 --renderer "$B/psl-camrender-clang" > /dev/null || fail "camera rendering (clang)"
+$PSL camera "$OUT/rec" "$B/camera-alt" --every 4 --renderer "$B/psl-camrender-alt" > /dev/null || fail "camera rendering ($ALT_CC $ALT_OPT)"
 diff -rq "$OUT/camera" "$B/camera-again" > /dev/null && echo "rendered twice: identical" || fail "two renderings differ"
-diff -rq "$OUT/camera" "$B/camera-clang" > /dev/null && echo "gcc -O2 and clang -O1 renderers: identical" || fail "gcc and clang renderings differ"
+diff -rq "$OUT/camera" "$B/camera-alt" > /dev/null && echo "gcc -O2 and $ALT_CC $ALT_OPT renderers: identical" || fail "gcc -O2 and $ALT_CC $ALT_OPT renderings differ"
 echo "sha256 of all camera files: $(cat "$OUT/camera"/* | sha256sum | cut -c1-16)"
 # Stage B's own reader (read-only use of its tool) must accept the directory.
 if [ -f /src/stageb-qemu/userspace/tools/mr-camgen.py ]; then
@@ -200,7 +208,7 @@ cut -c1-150 "$OUT/run-events1/drv_events.jsonl"
 
 echo "=== compare: same recording twice (must be identical) ==="
 $PSL compare "$OUT/run1" "$OUT/run2" || fail "two replays of the same recording differ"
-$PSL compare "$OUT/run1" "$OUT/run-clang" || fail "the clang replay differs"
+$PSL compare "$OUT/run1" "$OUT/run-$ALT" || fail "the $ALT_CC $ALT_OPT replay differs"
 $PSL compare "$OUT/run1" "$OUT/run-san" || fail "the sanitizer replay differs"
 $PSL compare "$OUT/run1" "$OUT/run-render" || fail "the rendering replay observed something else than the headless one"
 $PSL compare "$OUT/run-events1" "$OUT/run-events2" || fail "two replays of the scheduled-events recording differ"

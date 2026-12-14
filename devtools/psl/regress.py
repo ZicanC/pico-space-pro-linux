@@ -127,7 +127,7 @@ TEST_STEPS: List[Dict] = [
     {"name": "desktop", "title": "空间桌面回归", "cmd": ["bash", "desktop/run-all.sh"], "timeout": 14400},
     # monado/pico-swan 的独立驱动测试（Builder VM 的 SDK 根里，原来只有 Docker 路径）：Monado 工作树要先由
     # monado-pico/apply-patch.sh 克隆并打补丁（联网），没有时跳过
-    {"name": "monado-pico", "title": "monado/pico-swan 驱动测试（ctest + 两种配置的 tests_pico_swan + [sim]）",
+    {"name": "monado-pico", "title": "monado/pico-swan 驱动测试（ctest + 两种配置的 tests_pico_swan + [sim] + sim 源的 monado-service）",
      "cmd": PSL + ["monado", "test", "--sim"],
      "pre": lambda: _exists("monado-pico/monado/src/xrt/drivers/pico_swan", "pico-copro/src"), "timeout": 3600},
     {"name": "selftest", "title": "psl selftest", "cmd": PSL + ["selftest"], "timeout": 14400},

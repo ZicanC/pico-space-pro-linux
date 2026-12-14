@@ -8,7 +8,7 @@
 
 路线图的验收标准：“在同一虚拟房间内移动头显、注视和抓取物体，回放相同轨迹可复现位姿、传感器和交互事件。”下面每一项写明在哪个后端、哪个环境里验证到了什么程度。三个环境：
 
-- **容器**：monado-pico 的构建容器（Debian，原生 CPU，null 合成器），后端 copro-sim。`tests/run.sh`。
+- **容器**：monado-pico 的构建容器（Debian，原生 CPU，null 合成器），后端 copro-sim。`tests/run.sh`。2026-12-14 起默认在 Builder VM 的 SDK 根里跑同一个脚本（Arch，原生 CPU，null 合成器），不用 Docker，见“怎么跑”。
 - **客体 + 合成器**：QEMU（TCG）客体，compositor 的测试 rootfs，systemd 带起 Monado，合成器会话上屏（window 和 lease 两条路径），后端 copro-sim。`tests/qemu/run-qemu.sh`，[docs/qemu.md](docs/qemu.md)。
 - **客体 + Vivian 模型**：QEMU（TCG）客体，Stage B 的 `emu-hmd` 内核和驱动栈，后端是 QEMU 里的 Vivian 模型，驱动走真设备通路（`PICO_SWAN_SOURCE=device`），null 合成器，没有 systemd。`tests/qemu/run-vivian.sh`，[docs/qemu-vivian.md](docs/qemu-vivian.md)。
 
@@ -132,13 +132,27 @@
 tools/workspace.py run simulator/tests/run.sh
 ```
 
-第一次或改过驱动之后加 `build`，在容器里重新编 Monado：
+第一次或改过驱动之后加 `build`，先增量编 Monado：
 
 ```bash
 tools/workspace.py run simulator/tests/run.sh build
 ```
 
-前提是 `monado-pico` 的构建镜像和构建卷已经有了（见 [monado/pico-swan/README.md](../monado/pico-swan/README.md)）。结果和日志写到构建副本的 `simulator/out/`，不入库；汇总在 `simulator/out/m4-replay.log`，最后一行是 `M4 replay: ALL OK` 才算通过。
+默认不用 Docker（2026-12-14 起）：`run.sh` 调 `psl monado replay`，在 Builder VM 的 SDK 根里原样运行 `tests/in-container.sh`。
+挂载和原来的容器相同：`/src` 是构建副本（只读），`/build` 是 `psl monado test` 用的构建目录（虚拟机里的 vol `monado-pico-build`），
+`/out` 是构建副本的 `simulator/out/`。前提是 `psl builder init` 过一次、`psl monado test` 编好过 Monado（见 [monado/pico-swan/README.md](../monado/pico-swan/README.md)）。
+`PSL_SIM_RUNNER=docker` 还走原来的 `monado-pico-build` 容器。
+
+SDK 根里没有 clang（SDK 刻意不装）。“换一种编译方式再回放一次”在容器里是 clang -O1，在 SDK 根里换成 gcc -O0，运行目录叫 `run-gcc-O0`
+（容器里叫 `run-clang-O1`）；垫片 `shim.so` 用 gcc 编。别的步骤完全相同。
+
+结果和日志写到构建副本的 `simulator/out/`，不入库；汇总在 `simulator/out/m4-replay.log`，里面有一行 `M4 replay: ALL OK` 才算通过（默认的 Builder VM 方式下，这行后面还有 psl 自己的几行状态，例如虚拟机关机和退出码）。
+
+不用 Docker 的实测（2026-12-14，Apple M4，Builder VM 4 CPU、4096 MB；`docker` 换成只记录、返回失败的替身，Docker 调用 0 次）：
+`tools/workspace.py run simulator/tests/run.sh` 151 秒（含虚拟机开关机），`M4 replay: ALL OK`。59 个 Python 单元测试通过；
+同一段 1023 帧的录制回放 4 次（正常、每帧多睡 3 ms、gcc -O0、ASan + UBSan）8 条流逐条相同，`drv_imu` 28390 条；
+渲染回放的 102 张眼图 122400 个采样像素 100% 等于参考；相机帧两次渲染、gcc -O2 和 gcc -O0 渲染器三份相同，`mr-camgen.py` 能读；
+实时回放 2218 帧在容差内；驱动在第 433 帧重启追踪；5 个反向用例都被检出。
 
 只跑 Python 单元测试（不需要容器）：
 
@@ -175,22 +189,26 @@ simulator/tools/psl-drive /tmp/room.json /tmp/drive
 simulator/tools/psl-sim drive /tmp/room.json simulator/scenarios/drive-sample.jsonl /tmp/drive
 ```
 
-QEMU 客体里的回放（每个场景约 12 分钟，机器忙时更久）：
+QEMU 客体里的回放：
 
 ```bash
 tools/workspace.py run simulator/tests/qemu/run-qemu.sh sim-window
 tools/workspace.py run simulator/tests/qemu/run-qemu.sh sim-lease
 ```
 
-末行 `M4 qemu <场景>: ALL OK`。需要 compositor 和 stageA 已经构建好的内核、rootfs、initramfs。
+末行 `M4 qemu <场景>: ALL OK`。需要 compositor 和 stageA 已经构建好的内核、rootfs、initramfs。默认不用 Docker（2026-12-14 起）：
+准备程序和录制、两个对照回放在 Builder VM 的 SDK 根里，QEMU 是宿主上原生的 `qemu-system-aarch64`（TCG，和容器里同样的参数）。
+`PSL_SIM_RUNNER=docker` 还走原来的容器。用时和结果见 [docs/qemu.md](docs/qemu.md)。
 
-后端换成 Vivian 模型（三次启动 QEMU，约 8 分钟；需要 Stage B 导出的 `emu-hmd` 内核和模块、镜像 `psl-emu-vivian-qemu:1`）：
+后端换成 Vivian 模型：`tests/qemu/run-vivian.sh` 2026-12-14 起退役，默认只打印替代命令。不用 Docker 的做法是
 
 ```bash
-tools/workspace.py run simulator/tests/qemu/run-vivian.sh
+tools/workspace.py psl simtest --backend vivian-qemu --scenario backend-tour
 ```
 
-末行以 `M4 qemu vivian: CHECKS OK` 开头，后面列出两个后端之间不同的流。
+它在 psl 的虚拟设备里做同一件事（原生 QEMU 里的 Vivian 模型回放录制）。要和 copro-sim 后端逐条对照，同一个场景再跑一次
+`psl simtest --scenario backend-tour`，用 `psl-sim compare` 比两次的 `runs/run1`。原来的容器版仍可以 `PSL_SIM_RUNNER=docker` 运行，
+见 [docs/qemu-vivian.md](docs/qemu-vivian.md)。
 
 ## 已知限制
 

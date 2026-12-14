@@ -155,7 +155,7 @@ psl-sim camera /tmp/rec /tmp/camera --renderer /usr/bin/psl-camrender
 | `psl sim replay <录制目录> <运行目录> [--render]` | 把录制送进客体，按 2.2–2.4 配环境、跑应用、停 Monado、`seal`，把运行目录取回宿主 |
 | `psl sim check <录制目录> <运行目录>` | `psl-sim check`（渲染过的再加 `check-render`） |
 | `psl sim compare <运行 1> <运行 2>` | `psl-sim compare` |
-| `psl simtest` | 宿主上的整链回归：`simulator/tests/run.sh`（在 monado-pico 构建容器里，约 2 分钟），末行 `M4 replay: ALL OK` |
+| `psl simtest` | 宿主上的整链回归：`simulator/tests/run.sh`（在 monado-pico 构建容器里，约 2 分钟；2026-12-14 起默认经 `psl monado replay` 在 Builder VM 的 SDK 根里，不用 Docker），日志里有一行 `M4 replay: ALL OK`（Builder VM 方式下它后面还有 psl 的状态行） |
 
 ## 5. 实测结论和还没验证的
 

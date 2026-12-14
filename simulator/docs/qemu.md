@@ -7,7 +7,19 @@ tools/workspace.py run simulator/tests/qemu/run-qemu.sh sim-window   # Monado �
 tools/workspace.py run simulator/tests/qemu/run-qemu.sh sim-lease    # 头显连接器 non-desktop，Monado 经 DRM 租约上屏
 ```
 
-产物在构建副本的 `simulator/out/qemu/<场景>/`，汇总 `summary.log`，末行 `M4 qemu <场景>: ALL OK` 才算通过。单独重做判定：`simulator/tests/qemu/judge.sh <out 目录> <场景> 0`（整幅截屏判定后只留缩小的 PNG，要重判截屏得带 `KEEP_PPM=1` 重跑）。
+产物在构建副本的 `simulator/out/qemu/<场景>/`，汇总 `summary.log`，末行 `M4 qemu <场景>: ALL OK` 才算通过。
+
+**2026-12-14 起默认不用 Docker（`PSL_SIM_RUNNER=builder`）。** 第 1 步（编客体用的三个程序、生成录制、对照甲）在 Builder VM 的 SDK 根里，
+构建目录是 `psl monado test` 用的 vol `monado-pico-build`（先 `psl monado test` 编好 Monado）；对照乙在同一个 SDK 根里以
+`--privileged` 只读挂 rootfs；第 2 步 QEMU 是宿主上原生的 `qemu-system-aarch64`（Homebrew 11.1.4，`PSL_QEMU` 可换），仍是 TCG、
+参数和容器里相同（`QEMU_ACCEL=hvf` 只用来试速度）；判定本来就在宿主上。`PSL_SIM_RUNNER=docker` 还走下表里的容器。
+下表和后面的结果是容器版的记录。
+
+不用 Docker 的实测（2026-12-14，Apple M4，`docker` 换成只记录、返回失败的替身，Docker 调用 0 次）：`sim-window` 共 384 秒，
+`M4 qemu sim-window: ALL OK`。第 1 步 31 秒，QEMU 343 秒（房间应用每次回放约 52 秒、1.5 帧/秒），判定几秒。客体里两次回放逐条相同；
+对照乙和客体 8 条流逐条相同；三帧截屏都过（像素一致率 99.42 % 以上，形心偏差 0.32 个眼图像素以内，允许 1）；反向用例都被检出。
+对照甲现在是 SDK 根里 gcc 16 编的 Monado（原来是容器里的 gcc 12）：和客体只差 `obs_views`（79 / 80 条，最大差 1.49e-7），
+`obs_head`、`obs_gaze` 逐条相同（容器版是 1 / 80、33 / 80 条不同）。`sim-lease` 这次没有跑。单独重做判定：`simulator/tests/qemu/judge.sh <out 目录> <场景> 0`（整幅截屏判定后只留缩小的 PNG，要重判截屏得带 `KEEP_PPM=1` 重跑）。
 
 ## 用的是什么
 

@@ -11,7 +11,7 @@
 | 项目 | 状态 |
 |---|---|
 | 驱动在 arm64 Debian 容器内编译 | ✅ gcc 12.2，pico_swan 和 pico-copro 无警告 |
-| 不用 Docker：Builder VM 的 SDK 根（`psl monado test`，2026-12-14） | ✅ gcc 16，ctest 23/23，断言数和用例数与下两行相同，`[sim]` 413 个，ASan + UBSan 无报告，pico-copro 232 项 |
+| 不用 Docker：Builder VM 的 SDK 根（`psl monado test`，2026-12-14） | ✅ gcc 16，ctest 23/23，断言数和用例数与下两行相同，`[sim]` 413 个，ASan + UBSan 无报告，pico-copro 232 项；sim 源和合成源的 monado-service 冒烟通过（lavapipe） |
 | ctest | ✅ 23/23（`tests_pico_swan` 默认配置 + `tests_pico_swan_monado_dpu`：Monado 自带预测 + dpu 显示模式） |
 | 单元测试断言数 | ✅ 默认 2423 个 / monado+dpu 2405 个（34 个用例） |
 | ASan + UBSan（Debug） | ✅ 两种配置、`[ddc-real]` 和 `[sim]` 全部通过，无报告（copro-sim 本身也带 ASan/UBSan 编译） |
@@ -283,7 +283,8 @@ SDK 根是 Arch Linux ARM，gcc 16。挂载点和 `docker/run.sh` 相同：
 
 ```bash
 tools/workspace.py psl monado test           # build.sh（cmake + ninja + ctest）+ run-tests.sh（两种配置）
-tools/workspace.py psl monado test --sim     # 再跑 copro-sim 的 [sim] 隐藏测试
+tools/workspace.py psl monado test --sim     # 再跑 run-sim.sh：[sim] 隐藏测试 + sim 源的 monado-service
+tools/workspace.py psl monado test --service # 再跑 run-service.sh：合成源的 monado-service 冒烟
 tools/workspace.py psl monado test --asan    # 再跑 run-asan.sh（ASan + UBSan）
 tools/workspace.py psl monado test --copro   # 再跑 run-copro-sim.sh（pico-copro 的检查）
 tools/workspace.py psl monado test --all     # 以上全部
@@ -298,7 +299,9 @@ tools/workspace.py psl monado test --ddc <ddc 目录>   # 加 [ddc-real]：只�
 
 - 编译器是 gcc 16，Docker 镜像是 Debian 的 gcc 12。
 - SDK 根没有 clang，垫片 `shim.so` 用 gcc 编（脚本里 `SHIM_CC` 自动退到 gcc；devtools 的 psl-copro-sim 包也这样编）。
-- SDK 根没有 Vulkan 驱动，`--sim` 只跑 `[sim]`，不起 monado-service（`SIM_SERVICE=0`）。
+- monado-service 的 null 合成器要 Vulkan 驱动。SDK 根建在阶段 A 的 rootfs 上，rootfs 里本来就有 `vulkan-swrast`（Mesa 26.3.1 的 lavapipe）
+  和 `vulkan-icd-loader`，所以 SDK 根里也有，设备名 `llvmpipe (LLVM 23.1.5, 128 bits)`。SDK 的锁不用改。
+  12-14 早些时候以为 SDK 根里没有，`--sim` 先只跑了 `[sim]`；当天查清后两部分都跑。
 
 各脚本不用 Docker 的做法：
 
@@ -307,13 +310,14 @@ tools/workspace.py psl monado test --ddc <ddc 目录>   # 加 [ddc-real]：只�
 | `build.sh`、`run-tests.sh` | `psl monado test` |
 | `run-asan.sh` | `psl monado test --asan` |
 | `run-copro-sim.sh` | `psl monado test --copro` |
-| `run-sim.sh` | `psl monado test --sim` 跑 `[sim]`。sim 源的 monado-service 冒烟要 Vulkan 驱动，只在 Docker 里跑（可选） |
-| `run-service.sh` | 同上，Docker 可选。monado-service 加 pico_swan 的完整链路由合成器、桌面的 QEMU 回归和交互式模拟器覆盖（客体里有 lavapipe） |
+| `run-sim.sh` | `psl monado test --sim`：`[sim]` 隐藏测试 + sim 源的 monado-service 跑 6 秒（和 CI 的 `monado-ci.sh sim` 相同） |
+| `run-service.sh` | `psl monado test --service`：合成源的 monado-service 冒烟（`monado-cli probe`、`monado-ctl`、SIGINT 后正常退出；CI 的 `monado-ci.sh service`） |
 | `rebuild.sh` | 不需要单独的做法：`psl monado test` 本身就是增量的。要只编一个目标时：`psl builder sdk-run --root --no-caches -v <WORK>/monado-pico:/src/monado-pico:ro -v <WORK>/pico-copro:/src/pico-copro:ro -v monado-pico-build:/build:vol -w /build -e NINJA_JOBS=2 -- sh /src/monado-pico/docker/rebuild.sh`（实测约 9 秒，含虚拟机开关机） |
 
-`psl test all` 里有一步 `monado-pico`（`psl monado test --sim`）。没有 `monado/` 工作树时这一步记为跳过。
+`psl test all` 里有一步 `monado-pico`（`psl monado test --sim`，含 sim 源的 monado-service）。没有 `monado/` 工作树时这一步记为跳过。
 
-M4 的 `simulator/tests/run.sh` 也调用这批脚本，但它还是经 `docker/run.sh` 走 Docker（可选的旧工具）。
+M4 的 `simulator/tests/run.sh` 也用这个构建目录：默认经 `psl monado replay` 在同一个 SDK 根里跑（见 [simulator/README.md](../../simulator/README.md)），
+`PSL_SIM_RUNNER=docker` 才走 `docker/run.sh`。
 
 不用 Docker 的实测（2026-12-14，Apple M4，Builder VM 4 CPU、4096 MB，`-j2`；`docker` 换成只记录、返回失败的替身，
 `DOCKER_HOST` 指向不存在的套接字，Docker 调用 0 次）：
@@ -321,7 +325,8 @@ M4 的 `simulator/tests/run.sh` 也调用这批脚本，但它还是经 `docker/
 | 运行 | 用时 | 结果 |
 |---|---|---|
 | `psl monado test --all --clean`（从零编 Monado 510 个目标） | 173 秒（含虚拟机开关机）：build 102、tests 7、sim 2、asan 51、copro 3 | ctest 23/23；默认 2423 个断言、monado+dpu 2405 个（各 34 个用例）；`[sim]` 413 个断言（2 个用例）；ASan + UBSan 下同样三组无报告；pico-copro `make check` 232 项（普通和 ASan/UBSan 各一遍），copro-cli 五个服务都读到数据 |
-| `psl monado test --sim`（接着上一次的构建） | 31 秒（`psl test all` 里的 `monado-pico` 一步；含虚拟机开关机，SDK 根里 22 秒） | ctest 23/23；2423 / 2405 个断言；`[sim]` 413 个（这次不跑 ASan、copro） |
+| `psl monado test --sim`（接着上一次的构建） | 31 秒（`psl test all` 里的 `monado-pico` 一步；含虚拟机开关机，SDK 根里 22 秒） | ctest 23/23；2423 / 2405 个断言；`[sim]` 413 个（这次不跑 ASan、copro；这时 sim 步骤还不起 monado-service） |
+| `psl monado test --sim --service`（增量，monado-service 补上之后） | 63 秒（含虚拟机开关机）：build 13、tests 8、sim 18、service 16 | ctest 23/23；2423 / 2405 个断言；`[sim]` 413 个；sim 源和合成源的 monado-service 都是 `service still running after 6s: OK`、`service exited after SIGINT`，Vulkan 设备 `llvmpipe` |
 
 同一天用现有的 `monado-pico-build` 镜像做了一次 Docker 对照（`docker run --rm`，只用绑定挂载，构建目录是临时目录，不用命名卷）：`build.sh` + `run-tests.sh` + `run-sim.sh` 共 82 秒，ctest 23/23，2423 / 2405 个断言（各 34 个用例），`[sim]` 413 个，sim 源的 monado-service 冒烟通过。两边的数字相同，也和本文件开头的状态表相同。两边编进去的其它驱动略有不同（Docker 镜像有 hidapi，多 psvr、xreal_air；SDK 根多 vive），和 pico_swan 无关。`[ddc-real]` 要用户自己的 DDC 表，这次没有跑。
 
