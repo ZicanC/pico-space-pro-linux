@@ -40,7 +40,9 @@ for o in VIRTIO_BLK VLAN_8021Q DUMMY USB_DUMMY_HCD; do grep -q "^CONFIG_$o=m" $K
 for o in STATIC_USERMODEHELPER PANIC_ON_OOPS EROFS_FS_ZIP USB_CONFIGFS_NCM USB_CONFIGFS_ACM IP_NF_IPTABLES PSTORE_PMSG SECURITY_SELINUX NULL_TTY PSI BINFMT_MISC; do
   grep -q "^CONFIG_$o=y" $KO/.config || { echo "CONFIG_$o 不是 y（应与原厂一致）"; exit 1; }; done
 fi
-export KBUILD_BUILD_TIMESTAMP="2025-11-20" KBUILD_BUILD_USER=psl KBUILD_BUILD_HOST=psl
+# KBUILD_BUILD_VERSION: the "#N" in the version string otherwise comes from .version in the persistent build tree and
+# goes up on every relink, so the same inputs gave a different Image on each run
+export KBUILD_BUILD_TIMESTAMP="2025-11-20" KBUILD_BUILD_USER=psl KBUILD_BUILD_HOST=psl KBUILD_BUILD_VERSION=1
 if [ -n "$VARIANT" ]; then
   make -s ARCH=arm64 O=$KO -j$(nproc) Image
   cp $KO/arch/arm64/boot/Image $O/Image; cp $KO/.config $O/config

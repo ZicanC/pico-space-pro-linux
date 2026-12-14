@@ -23,7 +23,9 @@ for o in DEVTMPFS FHANDLE USER_NS PID_NS UEVENT_HELPER VT AUTOFS_FS SYSVIPC DRM_
   grep -q "^# CONFIG_$o is not set" .config || { echo "CONFIG_$o 未被关闭（应与原厂一致）"; exit 1; }; done
 for o in DRM DRM_VIRTIO_GPU VIRTIO_INPUT VIRTIO_BLK INPUT_EVDEV STATIC_USERMODEHELPER 9P_FS ZRAM; do
   grep -q "^CONFIG_$o=y" .config || { echo "CONFIG_$o 不是 y"; exit 1; }; done
-export KBUILD_BUILD_TIMESTAMP="2025-11-20" KBUILD_BUILD_USER=psl KBUILD_BUILD_HOST=psl
+# KBUILD_BUILD_VERSION: the "#N" in the version string otherwise comes from .version in the persistent build tree and
+# goes up on every relink, so the same inputs gave a different Image on each run
+export KBUILD_BUILD_TIMESTAMP="2025-11-20" KBUILD_BUILD_USER=psl KBUILD_BUILD_HOST=psl KBUILD_BUILD_VERSION=1
 make -s ARCH=arm64 -j"$J" Image
 cp arch/arm64/boot/Image /out/Image; cp .config /out/config
 make -s kernelrelease > /out/kernelrelease
