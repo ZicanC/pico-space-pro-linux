@@ -33,6 +33,7 @@
 #include "vivian-frame.h"
 #include "vivian-preview.h"
 #include "vivian-hooks.h"
+#include "vivian-par.h"
 #include "vivian-svc-display.h"
 #include "vivian-tsync.h"
 #include "vivian-timing.h"
@@ -819,7 +820,54 @@ void vivian_frame_set_sink(VivianFrame *f, VivianFrameSinkFn fn, void *opaque)
  * helpers do not exist in that build). pixman names a 32-bpp format by the
  * channel order inside one host-endian 32-bit word, and a 16-bpp format
  * inside one host-endian 16-bit word, which is what the shifts below use.
+ *
+ * M5.11: the rows are split across the device's worker pool (vivian-par.h);
+ * each row is converted by exactly the loop below, from the surface into its
+ * own row of the payload. The surface memory stays valid for the whole call:
+ * it is replaced or freed only through dpy_gfx_switch / the adapter's own
+ * code, which run in the main loop like this callback, and the call returns
+ * only after every range is done.
  */
+typedef struct FrSurfaceJob {
+    const uint8_t *src;
+    unsigned stride;
+    unsigned w;
+    bool rgb565;
+    int rs, gs, bs;
+    uint8_t *out;
+} FrSurfaceJob;
+
+static void fr_surface_rows(void *opaque, unsigned y0, unsigned y1,
+                            unsigned idx)
+{
+    const FrSurfaceJob *j = opaque;
+    const unsigned w = j->w;
+    const int rs = j->rs, gs = j->gs, bs = j->bs;
+    unsigned x, y;
+
+    (void)idx;
+    for (y = y0; y < y1; y++) {
+        const uint8_t *row = j->src + (size_t)y * j->stride;
+        uint8_t *o = j->out + (size_t)y * w * 3;
+
+        if (j->rgb565) {
+            for (x = 0; x < w; x++, o += 3) {
+                uint16_t p = lduw_he_p(row + 2 * x);
+                o[0] = (uint8_t)(((p >> 11) & 0x1f) * 255 / 31);
+                o[1] = (uint8_t)(((p >> 5) & 0x3f) * 255 / 63);
+                o[2] = (uint8_t)((p & 0x1f) * 255 / 31);
+            }
+        } else {
+            for (x = 0; x < w; x++, o += 3) {
+                uint32_t p = ldl_he_p(row + 4 * x);
+                o[0] = (uint8_t)(p >> rs);
+                o[1] = (uint8_t)(p >> gs);
+                o[2] = (uint8_t)(p >> bs);
+            }
+        }
+    }
+}
+
 static const uint8_t *fr_surface_rgb(VivianFrame *f, DisplaySurface *ds,
                                      unsigned *wp, unsigned *hp,
                                      const char **why)
@@ -829,8 +877,7 @@ static const uint8_t *fr_surface_rgb(VivianFrame *f, DisplaySurface *ds,
     const uint8_t *src = surface_data(ds);
     pixman_format_code_t fmt = surface_format(ds);
     int rs, gs, bs;             /* right shift of each 8-bit channel */
-    uint8_t *out;
-    unsigned x, y;
+    FrSurfaceJob j;
 
     if (w < 1 || h < 1 || w > VIVIAN_FRAME_MAX_DIM ||
         h > VIVIAN_FRAME_MAX_DIM || stride < 0 || !src) {
@@ -849,31 +896,19 @@ static const uint8_t *fr_surface_rgb(VivianFrame *f, DisplaySurface *ds,
         *why = "surface-format";
         return NULL;
     }
-    out = fr_buf(f, w, h);
-    for (y = 0; y < h; y++) {
-        const uint8_t *row = src + (size_t)y * (unsigned)stride;
-        uint8_t *o = out + (size_t)y * w * 3;
-
-        if (fmt == PIXMAN_r5g6b5) {
-            for (x = 0; x < w; x++, o += 3) {
-                uint16_t p = lduw_he_p(row + 2 * x);
-                o[0] = (uint8_t)(((p >> 11) & 0x1f) * 255 / 31);
-                o[1] = (uint8_t)(((p >> 5) & 0x3f) * 255 / 63);
-                o[2] = (uint8_t)((p & 0x1f) * 255 / 31);
-            }
-        } else {
-            for (x = 0; x < w; x++, o += 3) {
-                uint32_t p = ldl_he_p(row + 4 * x);
-                o[0] = (uint8_t)(p >> rs);
-                o[1] = (uint8_t)(p >> gs);
-                o[2] = (uint8_t)(p >> bs);
-            }
-        }
-    }
+    j.src = src;
+    j.stride = (unsigned)stride;
+    j.w = w;
+    j.rgb565 = fmt == PIXMAN_r5g6b5;
+    j.rs = rs;
+    j.gs = gs;
+    j.bs = bs;
+    j.out = fr_buf(f, w, h);
+    vivian_par_rows(vivian_ep_par(f->s), h, fr_surface_rows, &j);
     *wp = w;
     *hp = h;
     *why = FR_OK;
-    return out;
+    return j.out;
 }
 
 static void fr_dpy_gfx_switch(DisplayChangeListener *dcl,

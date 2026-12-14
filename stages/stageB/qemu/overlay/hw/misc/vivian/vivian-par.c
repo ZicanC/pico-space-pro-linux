@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
- * Vivian endpoint model: row-parallel helper for the MR pixel loops (M5.11).
+ * Vivian endpoint model: row-parallel helper for the pixel loops (M5.11).
  * Interface and rules: vivian-par.h.
  *
  * A fork-join pool: the caller publishes one job (function, rows, ranges)
@@ -13,6 +13,7 @@
 
 #include "qemu/osdep.h"
 #include "qapi/error.h"
+#include "qemu/main-loop.h"
 #include "qemu/thread.h"
 #include "vivian-par.h"
 
@@ -32,38 +33,72 @@ struct VivianPar {
     uint64_t gen;                   /* job number, bumped per call */
     unsigned pending;               /* workers not yet done with gen */
     bool quit;
+    /*
+     * A job is in flight (caller side only, under the BQL): catches a second
+     * job on the same pool, which the main-loop rule makes impossible.
+     */
+    bool busy;
     /* the current job; written by the caller under the lock, before gen++ */
     VivianParFn *fn;
     void *opaque;
     unsigned rows, ranges;
 };
 
-bool vivian_par_threads(uint32_t prop, unsigned *out, Error **errp)
+/* One environment variable: false when it is not set (or empty). */
+static bool par_env(const char *name, unsigned *out, bool *bad)
 {
-    const char *env;
+    const char *env = g_getenv(name);
+    char *end = NULL;
+    unsigned long v;
+
+    *bad = false;
+    if (!env || !env[0]) {
+        return false;
+    }
+    v = strtoul(env, &end, 10);
+    if (!end || *end || v < 1 || v > VIVIAN_PAR_MAX) {
+        *bad = true;
+        return true;
+    }
+    *out = (unsigned)v;
+    return true;
+}
+
+bool vivian_par_threads(uint32_t prop, uint32_t prop_mr, unsigned *out,
+                        Error **errp)
+{
+    static const char *const envs[] = {
+        "VIVIAN_FRAME_THREADS",         /* M5.11 round 3, device-wide */
+        "VIVIAN_MR_THREADS",            /* round 2 name, alias */
+    };
     long ncpu = 1;
+    unsigned i;
 
     if (prop > VIVIAN_PAR_MAX) {
+        error_setg(errp, "vivian-ep: frame-threads must be 0 (default) "
+                   "or 1..%u", VIVIAN_PAR_MAX);
+        return false;
+    }
+    if (prop_mr > VIVIAN_PAR_MAX) {
         error_setg(errp, "vivian-ep: frame-mr-threads must be 0 (default) "
                    "or 1..%u", VIVIAN_PAR_MAX);
         return false;
     }
-    if (prop) {
-        *out = prop;
+    if (prop || prop_mr) {
+        *out = prop ? prop : prop_mr;
         return true;
     }
-    env = g_getenv("VIVIAN_MR_THREADS");
-    if (env && env[0]) {
-        char *end = NULL;
-        unsigned long v = strtoul(env, &end, 10);
+    for (i = 0; i < ARRAY_SIZE(envs); i++) {
+        bool bad;
 
-        if (!end || *end || v < 1 || v > VIVIAN_PAR_MAX) {
-            error_setg(errp, "vivian-ep: VIVIAN_MR_THREADS must be 1..%u, "
-                       "got '%s'", VIVIAN_PAR_MAX, env);
-            return false;
+        if (par_env(envs[i], out, &bad)) {
+            if (bad) {
+                error_setg(errp, "vivian-ep: %s must be 1..%u, got '%s'",
+                           envs[i], VIVIAN_PAR_MAX, g_getenv(envs[i]));
+                return false;
+            }
+            return true;
         }
-        *out = (unsigned)v;
-        return true;
     }
 #ifdef _SC_NPROCESSORS_ONLN
     ncpu = sysconf(_SC_NPROCESSORS_ONLN);
@@ -179,10 +214,14 @@ void vivian_par_rows(VivianPar *p, unsigned rows, VivianParFn *fn,
 {
     unsigned ranges = vivian_par_ranges(p, rows);
 
+    /* every user runs in the main loop (vivian-types.h): one job at a time */
+    assert(bql_locked());
     if (ranges == 1) {
         fn(opaque, 0, rows, 0);
         return;
     }
+    assert(!p->busy);
+    p->busy = true;
     if (!p->started) {
         par_start(p);
     }
@@ -203,4 +242,5 @@ void vivian_par_rows(VivianPar *p, unsigned rows, VivianParFn *fn,
         qemu_cond_wait(&p->done, &p->lock);
     }
     qemu_mutex_unlock(&p->lock);
+    p->busy = false;
 }

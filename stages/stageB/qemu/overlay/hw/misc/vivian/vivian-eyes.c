@@ -23,6 +23,7 @@
 #include "vivian-frame.h"
 #include "vivian-hooks.h"
 #include "vivian-log.h"
+#include "vivian-par.h"
 #include "vivian-timing.h"
 
 #define MOD "vivian-eyes"
@@ -35,6 +36,7 @@ struct VivianEyes {
     VivianEyeSplit split;
     VivianEyeLink link;
     const VivianEyeUnfoldOps *unfold;
+    VivianEyeUnfoldOps pass_ops;    /* passthrough, opaque = this backend */
     VivianEyeDfs *dfs;              /* non-NULL only with unfold=dfs */
     VivianEyeUnfoldOps dfs_ops;
     VivianEyeAlpha alpha;           /* the MR alpha carrier (stage B18d) */
@@ -153,7 +155,7 @@ static const char *ey_link_name(VivianEyeLink v)
 #define EY_MR_DPU_W    8320u
 #define EY_MR_DPU_H    2176u
 
-static void ey_copy_crop(const uint8_t *src, unsigned sw,
+static void ey_copy_crop(VivianEyes *e, const uint8_t *src, unsigned sw,
                          unsigned rx, unsigned ry, unsigned rw, unsigned rh,
                          uint8_t *dst, unsigned pw, unsigned ph);
 
@@ -170,11 +172,12 @@ static bool ey_unfold_passthrough(void *opaque, bool right,
                                   unsigned rw, unsigned rh,
                                   uint8_t *dst, unsigned pw, unsigned ph)
 {
-    (void)opaque; (void)right; (void)sh;
-    ey_copy_crop(src, sw, rx, ry, rw, rh, dst, pw, ph);
+    (void)right; (void)sh;
+    ey_copy_crop(opaque, src, sw, rx, ry, rw, rh, dst, pw, ph);
     return true;
 }
 
+/* the opaque is set per backend at realize (the backend itself) */
 static const VivianEyeUnfoldOps ey_unfold_passthrough_ops = {
     .name = "passthrough",
     .run = ey_unfold_passthrough,
@@ -215,32 +218,56 @@ static bool ey_region(VivianEyes *e, bool right, unsigned w, unsigned h,
  * every output pixel is either an input pixel or black. "nearest": nearest
  * neighbour, with the sample point at the centre of the output pixel.
  */
-/* Top-left aligned copy: crop what does not fit, pad the rest with black. */
-static void ey_copy_crop(const uint8_t *src, unsigned sw,
-                         unsigned rx, unsigned ry, unsigned rw, unsigned rh,
-                         uint8_t *dst, unsigned pw, unsigned ph)
+/*
+ * M5.11: both run row-parallel on the device's worker pool (vivian-par.h).
+ * A range writes only its own rows of dst and reads the input frame, which
+ * nobody writes during the call; every row gets the same bytes as the loop
+ * it replaced (for the crop: the copied part, then black up to the panel
+ * width, or a black row below the region, which is what clearing the whole
+ * panel first and then copying the rows left there).
+ */
+typedef struct EyFitJob {
+    const uint8_t *src;
+    unsigned sw, rx, ry, rw, rh;
+    uint8_t *dst;
+    unsigned pw, ph;
+} EyFitJob;
+
+static void ey_crop_rows(void *opaque, unsigned y0, unsigned y1,
+                         unsigned idx)
 {
+    const EyFitJob *j = opaque;
+    const size_t row = (size_t)j->pw * 3;
+    const size_t n = (size_t)MIN(j->pw, j->rw) * 3;
     unsigned y;
 
-    memset(dst, 0, (size_t)pw * ph * 3);
-    for (y = 0; y < ph && y < rh; y++) {
-        const uint8_t *s = src + ((size_t)(ry + y) * sw + rx) * 3;
+    (void)idx;
+    for (y = y0; y < y1; y++) {
+        uint8_t *d = j->dst + (size_t)y * j->pw * 3;
 
-        memcpy(dst + (size_t)y * pw * 3, s, (size_t)MIN(pw, rw) * 3);
+        if (y < j->rh) {
+            const uint8_t *s = j->src + ((size_t)(j->ry + y) * j->sw + j->rx) * 3;
+
+            memcpy(d, s, n);
+            memset(d + n, 0, row - n);
+        } else {
+            memset(d, 0, row);
+        }
     }
 }
 
-static void ey_fit(VivianEyes *e, const uint8_t *src, unsigned sw,
-                   unsigned rx, unsigned ry, unsigned rw, unsigned rh,
-                   uint8_t *dst, unsigned pw, unsigned ph)
+static void ey_nearest_rows(void *opaque, unsigned y0, unsigned y1,
+                            unsigned idx)
 {
+    const EyFitJob *j = opaque;
+    const uint8_t *src = j->src;
+    const unsigned sw = j->sw, rx = j->rx, ry = j->ry, rw = j->rw, rh = j->rh;
+    const unsigned pw = j->pw, ph = j->ph;
+    uint8_t *dst = j->dst;
     unsigned y, x;
 
-    if (!e->nearest) {
-        ey_copy_crop(src, sw, rx, ry, rw, rh, dst, pw, ph);
-        return;
-    }
-    for (y = 0; y < ph; y++) {
+    (void)idx;
+    for (y = y0; y < y1; y++) {
         unsigned sy = ry + (unsigned)(((uint64_t)y * 2 + 1) * rh / (2ULL * ph));
         const uint8_t *s;
 
@@ -261,6 +288,35 @@ static void ey_fit(VivianEyes *e, const uint8_t *src, unsigned sw,
             d[2] = s[sx * 3 + 2];
         }
     }
+}
+
+/* Top-left aligned copy: crop what does not fit, pad the rest with black. */
+static void ey_copy_crop(VivianEyes *e, const uint8_t *src, unsigned sw,
+                         unsigned rx, unsigned ry, unsigned rw, unsigned rh,
+                         uint8_t *dst, unsigned pw, unsigned ph)
+{
+    EyFitJob j = {
+        .src = src, .sw = sw, .rx = rx, .ry = ry, .rw = rw, .rh = rh,
+        .dst = dst, .pw = pw, .ph = ph,
+    };
+
+    vivian_par_rows(vivian_ep_par(e->s), ph, ey_crop_rows, &j);
+}
+
+static void ey_fit(VivianEyes *e, const uint8_t *src, unsigned sw,
+                   unsigned rx, unsigned ry, unsigned rw, unsigned rh,
+                   uint8_t *dst, unsigned pw, unsigned ph)
+{
+    EyFitJob j = {
+        .src = src, .sw = sw, .rx = rx, .ry = ry, .rw = rw, .rh = rh,
+        .dst = dst, .pw = pw, .ph = ph,
+    };
+
+    if (!e->nearest) {
+        ey_copy_crop(e, src, sw, rx, ry, rw, rh, dst, pw, ph);
+        return;
+    }
+    vivian_par_rows(vivian_ep_par(e->s), ph, ey_nearest_rows, &j);
 }
 
 /*
@@ -869,7 +925,9 @@ bool vivian_eyes_realize(VivianEyes *e, Error **errp)
      */
     if (!c->frame_eye_unfold || !c->frame_eye_unfold[0] ||
         g_str_equal(c->frame_eye_unfold, "passthrough")) {
-        e->unfold = &ey_unfold_passthrough_ops;
+        e->pass_ops = ey_unfold_passthrough_ops;
+        e->pass_ops.opaque = e;
+        e->unfold = &e->pass_ops;
     } else if (g_str_equal(c->frame_eye_unfold, "dfs")) {
         e->dfs = vivian_eye_dfs_new(e->s, c->frame_eye_dfs_row,
                                     c->frame_eye_dfs_invalid, errp);

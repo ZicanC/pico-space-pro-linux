@@ -93,7 +93,6 @@ typedef struct {
 
 struct VivianEyeCam {
     VivianEPState *s;
-    VivianPar *par;                 /* the MR stage's worker pool (not owned) */
     char *dir;
 
     CamRec *rec;
@@ -1178,10 +1177,10 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
             }
             sxo[x] = (size_t)sx * 3;
         }
-        vivian_par_rows(c->par, ph, cam_scale_rows, &j);
+        vivian_par_rows(vivian_ep_par(c->s), ph, cam_scale_rows, &j);
     } else {
-        oob = cam_reproject(c->par, plane, pw, ph, ke, ki, mi, c->img,
-                            c->img_w, c->img_h);
+        oob = cam_reproject(vivian_ep_par(c->s), plane, pw, ph, ke, ki, mi,
+                            c->img, c->img_w, c->img_h);
     }
     c->pc_ok[eye] = true;
     c->pc_off[eye] = off;
@@ -1206,13 +1205,11 @@ bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
 /* --------------------------------------------------------------- lifetime */
 
 VivianEyeCam *vivian_eye_cam_new(VivianEPState *s, const char *dir,
-                                 const char *reproject, VivianPar *par,
-                                 Error **errp)
+                                 const char *reproject, Error **errp)
 {
     VivianEyeCam *c = g_new0(VivianEyeCam, 1);
 
     c->s = s;
-    c->par = par;
     c->dir = g_strdup(dir);
     c->plane_m = 2.0;
     c->last_used[0] = c->last_used[1] = -1;

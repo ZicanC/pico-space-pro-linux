@@ -763,6 +763,9 @@ static void vivian_ep_exit(PCIDevice *pdev)
     vivian_frame_unrealize(s->frame);
     vivian_display_stop_timers(s->display);
     vivian_hooks_stop_timers(s->hooks);
+    /* no pixel job can be in flight: every one runs inside one main-loop call */
+    vivian_par_free(s->par);
+    s->par = NULL;
     if (s->migration_blocker) {
         migrate_del_blocker(&s->migration_blocker);
     }
@@ -807,15 +810,26 @@ static bool vivian_ep_check_config(VivianEPState *s, Error **errp)
         return false;
     }
     /*
-     * frame-mr-threads and $VIVIAN_MR_THREADS are checked here and not only
-     * when an MR camera is configured, so a bad value is refused whatever
-     * the MR setting; vivian_eye_mr_new() uses the resolved count.
+     * frame-threads, frame-mr-threads and the environment are checked here
+     * and not only when a pixel loop is configured, so a bad value is refused
+     * whatever the frame settings; vivian_ep_par() uses the resolved count.
      */
-    if (!vivian_par_threads(c->frame_mr_threads, &c->frame_mr_threads_n,
-                            errp)) {
+    if (!vivian_par_threads(c->frame_threads, c->frame_mr_threads,
+                            &c->frame_threads_n, errp)) {
         return false;
     }
     return true;
+}
+
+VivianPar *vivian_ep_par(VivianEPState *s)
+{
+    if (s->cfg.frame_threads_n <= 1) {
+        return NULL;
+    }
+    if (!s->par) {
+        s->par = vivian_par_new(s->cfg.frame_threads_n);
+    }
+    return s->par;
 }
 
 static void vivian_ep_realize(PCIDevice *pdev, Error **errp)
@@ -993,6 +1007,7 @@ static void vivian_ep_instance_finalize(Object *obj)
     vivian_vspace_free(s->vspace);
     vivian_hooks_free(s->hooks);
     vivian_log_free(s->log);
+    vivian_par_free(s->par);        /* NULL after a device exit */
     g_free(s->hook_last_reply);
 }
 
@@ -1085,7 +1100,11 @@ static const Property vivian_ep_properties[] = {
                        cfg.frame_mr_reproject),
     DEFINE_PROP_STRING("frame-mr-hz", VivianEPState, cfg.frame_mr_hz),
     DEFINE_PROP_STRING("frame-mr-stall", VivianEPState, cfg.frame_mr_stall),
-    /* M5.11: threads of the MR camera plane and blend (vivian-par.h) */
+    /*
+     * M5.11: threads of the device's pixel loops, one pool (vivian-par.h);
+     * frame-mr-threads is the round-2 name, kept as an alias
+     */
+    DEFINE_PROP_UINT32("frame-threads", VivianEPState, cfg.frame_threads, 0),
     DEFINE_PROP_UINT32("frame-mr-threads", VivianEPState,
                        cfg.frame_mr_threads, 0),
     DEFINE_PROP_STRING("sim-replay", VivianEPState, cfg.sim_replay),

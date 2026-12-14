@@ -134,9 +134,11 @@ typedef struct VivianConfig {
     char *frame_mr_reproject;       /* off | homography (B18c) */
     char *frame_mr_hz;              /* 72 (default) | 90 (B18c, B18f) */
     char *frame_mr_stall;           /* B18f: display frames, "" = 3, 0 = off */
-    uint32_t frame_mr_threads;      /* M5.11: worker threads of the MR pixel
-                                     * loops, 0 = $VIVIAN_MR_THREADS or
-                                     * min(4, CPUs); 1 = none (vivian-par.h) */
+    uint32_t frame_threads;         /* M5.11: threads of the device's pixel
+                                     * loops (one pool), 0 = not set; order of
+                                     * the sources: vivian-par.h */
+    uint32_t frame_mr_threads;      /* M5.11 round 2 name, alias of
+                                     * frame_threads (which wins when set) */
     char *sim_replay;               /* M4: host path of a replay.bin, "" off */
     CharFrontend sim_live;          /* M5.6: live head/controller records (struct sim_live) */
     char *frame_preview;            /* M5.6: on | off (default): the live preview console */
@@ -165,8 +167,9 @@ typedef struct VivianConfig {
     bool a55_gate_hs;            /* a55_gate == "hs" */
     bool rsc_chans_dt;           /* rsc_chans == "dt" */
     bool pose_basis_app;         /* pose_basis == "app" */
-    unsigned frame_mr_threads_n; /* frame_mr_threads resolved (vivian-par.h),
-                                  * checked whether or not MR is on */
+    unsigned frame_threads_n;    /* frame_threads / frame_mr_threads /
+                                  * environment resolved (vivian-par.h),
+                                  * checked whatever the frame settings */
 } VivianConfig;
 
 /* Notifier payloads (Notifier.notify(n, data) receives a pointer to these). */
@@ -226,6 +229,8 @@ struct VivianEPState {
     VivianTiming *timing;        /* NULL unless frame-timing=on (M5.11) */
 
     /* --- private to vivian-ep.c: use the accessors below --- */
+    VivianPar *par;              /* M5.11: the pixel worker pool, created by
+                                  * vivian_ep_par() on first use */
     VivianLinkState link;
     unsigned cycle;
     bool forced_down;            /* hook link-down active */
@@ -282,6 +287,16 @@ bool vivian_msi_is_pending(VivianEPState *s, unsigned v);
 /* Install (fn != NULL) or remove the expiry rule of vector v. One per vector. */
 void vivian_msi_set_expiry(VivianEPState *s, unsigned v, VivianMsiExpiryFn fn,
                            void *opaque);
+
+/* ------------------------------------------------------- pixel workers */
+/*
+ * The device's one worker pool for the row-parallel pixel loops
+ * (vivian-par.h), created on the first call with the thread count resolved
+ * at realize; NULL when that count is 1 (vivian_par_rows() then runs inline,
+ * and no thread is ever created). Main loop / BQL only, like every caller.
+ * Joined and freed at device exit (also on a failed realize) and finalize.
+ */
+VivianPar *vivian_ep_par(VivianEPState *s);
 
 /* ------------------------------------------------------- link and PCI */
 VivianLinkState vivian_link_state(VivianEPState *s);

@@ -1,13 +1,28 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
- * Vivian endpoint model: row-parallel helper for the MR pixel loops (M5.11).
+ * Vivian endpoint model: row-parallel helper for the pixel loops (M5.11).
  * Owner: DISPLAY. Status: IMPLEMENTED.
  *
- * What it is for: the camera plane (reprojection, the reproject=off scaler)
- * and the alpha blend are per-pixel loops over a whole panel in which every
- * output row depends only on read-only inputs. They are split into
- * contiguous row ranges and run on a small pool of worker threads, the
- * calling thread taking the first range itself.
+ * What it is for: the model's per-pixel loops over a whole frame or panel in
+ * which every output row depends only on read-only inputs. They are split
+ * into contiguous row ranges and run on a small pool of worker threads, the
+ * calling thread taking the first range itself. The users (M5.11 rounds 2
+ * and 3):
+ *   - the frame tap's surface conversion (vivian-frame.c fr_surface_rgb);
+ *   - the eye backend's bypass fit (crop and nearest) and the DFS unfold,
+ *     for the picture and the MR alpha half (vivian-eyes.c,
+ *     vivian-eyes-dfs.c);
+ *   - the MR camera plane (reprojection, the reproject=off scaler, the
+ *     constant and still cameras) and the alpha blend (vivian-eyes-cam.c,
+ *     vivian-eyes-mr.c);
+ *   - the preview console's downscale (vivian-preview.c pv_blit).
+ *
+ * ONE pool per device: it belongs to the device state (vivian_ep_par() in
+ * vivian-ep.c creates it on the first call, after realize has resolved the
+ * thread count) and every user borrows it for the duration of one call. All
+ * users run in the QEMU main loop with the BQL held (vivian-types.h), so two
+ * jobs can never overlap on the pool; vivian_par_rows() asserts both (BQL
+ * held, no job in flight on this pool).
  *
  * The rules that keep the output independent of the thread count:
  *   - vivian_par_rows() returns only when every range is done (fork-join):
@@ -22,19 +37,25 @@
  *   - every row is computed with exactly the code of the single-threaded
  *     loop, so the bytes are the same for 1 thread and for N.
  *
- * Thread count: frame-mr-threads (device property, 1..VIVIAN_PAR_MAX); 0 (the
- * default) takes the environment variable VIVIAN_MR_THREADS when it is set,
- * else min(4, online host CPUs). 1 runs everything in the calling thread and
+ * Thread count (resolved once, at device realize, whether or not any user is
+ * configured), first match wins:
+ *   1. the property frame-threads, when non-zero;
+ *   2. the property frame-mr-threads, when non-zero (the round-2 name, kept
+ *      as an alias: it now sets the one pool of the whole device);
+ *   3. the environment variable VIVIAN_FRAME_THREADS, when set;
+ *   4. the environment variable VIVIAN_MR_THREADS, when set (alias of 3);
+ *   5. min(4, online host CPUs).
+ * Both properties must be 0 or 1..VIVIAN_PAR_MAX, and the environment
+ * variable that is used must be a number in 1..VIVIAN_PAR_MAX; otherwise the
+ * device is refused. A source further down the list is not looked at once
+ * one above it has matched. 1 runs everything in the calling thread and
  * creates no thread at all, which keeps the single-threaded path testable
- * (VIVIAN_MR_THREADS=1 applies to every QEMU a test runner starts). The
- * value is checked at device realize whether or not MR is configured: a
- * property above VIVIAN_PAR_MAX, or (with the property at 0) a
- * VIVIAN_MR_THREADS that is not a number in 1..VIVIAN_PAR_MAX, refuses the
- * device. A non-zero property wins, and the variable is then not looked at.
+ * (VIVIAN_MR_THREADS=1 or VIVIAN_FRAME_THREADS=1 applies to every QEMU a test
+ * runner starts).
  *
  * The workers are started on the first call that needs them, so a device
- * that never blends creates none, and are joined by vivian_par_free() (device
- * teardown).
+ * that never converts a pixel creates none, and are joined by
+ * vivian_par_free() (device exit, including a failed realize, and finalize).
  */
 
 #ifndef HW_MISC_VIVIAN_PAR_H
@@ -52,10 +73,13 @@ typedef void VivianParFn(void *opaque, unsigned y0, unsigned y1,
                          unsigned idx);
 
 /*
- * The thread count from the property value (0 = default, see above). False
- * with errp set for a value out of range, or an unusable VIVIAN_MR_THREADS.
+ * The thread count from the two property values (frame-threads,
+ * frame-mr-threads; 0 = not set) and the environment, in the order above.
+ * False with errp set for a property out of range, or an unusable value of
+ * the environment variable that was consulted.
  */
-bool vivian_par_threads(uint32_t prop, unsigned *out, Error **errp);
+bool vivian_par_threads(uint32_t prop, uint32_t prop_mr, unsigned *out,
+                        Error **errp);
 
 VivianPar *vivian_par_new(unsigned threads);
 void vivian_par_free(VivianPar *p);

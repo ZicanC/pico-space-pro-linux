@@ -54,7 +54,9 @@ typedef enum VivianTimingStage {
     VIVIAN_T_THUMB,         /* this module's own change thumbnail */
     VIVIAN_T_UNFOLD,        /* eye region -> panel: DFS unfold or bypass fit */
     VIVIAN_T_ALPHA_UNFOLD,  /* the MR alpha half through the same geometry */
-    VIVIAN_T_CAMERA,        /* the camera plane: reprojection / scaling */
+    VIVIAN_T_CAMERA,        /* the camera plane: reprojection / scaling
+                             * (rgb / file cameras: cached per panel size since
+                             * M5.11 round 3, so ~0 after a size's first eye) */
     VIVIAN_T_BLEND,         /* out = picture + (1 - alpha) * camera */
     VIVIAN_T_SCREEN,        /* screen-side correction stages */
     VIVIAN_T_EYE_MARK,      /* eye frame-number band + tag */

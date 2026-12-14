@@ -134,7 +134,8 @@ H = K_eye · (R + t·nᵀ / d) · K_cam⁻¹ ,  n = (0,0,1) ,  d = calib.json �
 | `frame-mr-reproject` | `off` \| `homography` | `off` | `off` 就是 B18d 的"缩到面板" |
 | `frame-mr-hz` | `72` \| `90` | `72` | 显示帧间隔；B18f 会把它变成可切换的虚拟时钟 |
 | `frame-mr-inject` | …\| `cam-stale` | `off` | 故障注入：**发上一条**相机记录（devtools 要的"相机帧换成旧帧"） |
-| `frame-mr-threads` | `0` \| `1`…`64` | `0` | 相机平面（重投影、`off` 的缩放）和 Alpha 混合按行分给几个线程。`0` = 环境变量 `VIVIAN_MR_THREADS`（有就用它），否则 min(4, 在线 CPU 数)；`1` = 不建线程，全在调用线程里算。输出与线程数无关（逐字节相同，计数器相同），见 [vivian-par.h](../qemu/overlay/hw/misc/vivian/vivian-par.h)。测试要强制单线程时给整个运行设 `VIVIAN_MR_THREADS=1` 即可。取值在设备 realize 时检查，不管 MR 开没开：属性大于 64，或属性为 `0` 时环境变量不是 1…64 的数，设备都拒绝启动；属性非 0 时不看环境变量 |
+| `frame-threads` | `0` \| `1`…`64` | `0` | 整台设备的像素循环共用**一个**线程池，按行分给几个线程（M5.11 第三轮起）：取帧的显示面转换、眼后端的 bypass 适配（裁剪和 nearest）与 DFS 展开（画面和 MR 的 Alpha 半幅）、MR 相机平面（重投影、`off` 的缩放、纯色和静态图片相机）和 Alpha 混合、预览控制台的缩小。取值顺序（先匹配的生效，后面的不再看）：本属性非 0 → `frame-mr-threads` 非 0 → 环境变量 `VIVIAN_FRAME_THREADS` → 环境变量 `VIVIAN_MR_THREADS` → min(4, 在线 CPU 数)。`1` = 不建线程，全在调用线程里算。输出与线程数无关（逐字节相同，计数器相同），见 [vivian-par.h](../qemu/overlay/hw/misc/vivian/vivian-par.h)。测试要强制单线程时给整个运行设 `VIVIAN_FRAME_THREADS=1` 或 `VIVIAN_MR_THREADS=1` 即可。取值在设备 realize 时检查，不管取帧、眼后端、MR 开没开：两个属性任一大于 64，或用到的那个环境变量不是 1…64 的数，设备都拒绝启动。线程池在第一次用到时才建（线程也是），设备退出（包括 realize 失败）和销毁时汇合 |
+| `frame-mr-threads` | `0` \| `1`…`64` | `0` | 第二轮的名字，现在是 `frame-threads` 的别名：设的是整台设备的那一个线程池（不再只管 MR）；两个都非 0 时 `frame-threads` 生效。环境变量 `VIVIAN_MR_THREADS` 同样是 `VIVIAN_FRAME_THREADS` 的别名，两个都设时 `VIVIAN_FRAME_THREADS` 生效 |
 
 证据行与状态：
 

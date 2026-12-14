@@ -1,15 +1,32 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=m511b-2026-12-14T13:35:43Z
+build_id=m511c-2026-12-14T15:45:36Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=c26a40f942edf40bb522d9254b469afd442ead35db6bea548327d63d5a3dd25f
+overlay_tree_sha256=f3ec09223e7123b6d2f85843dd38d5cce1f6e5d908aa05d54cc2e67fd93ca793
 overlay_files=61
 patches_tree_sha256=13ba922f2bfc7fe4d20ae7e6175a52d93de149fbec9b22b64ff48743b5c94a06
-qemu_binary_sha256=9cc2d477687cdf727666aaf5d9401e0b9dfc313f29a319ed9146375907aef100
-qemu_binary_built=2026-12-14T13:35:43Z
+qemu_binary_sha256=f9d83be24bab21b3669820d71d640b4676c368a38034d32744222805f6bd1816
+qemu_binary_built=2026-12-14T15:45:36Z
 qemu_binary_from=native:out/macos/qemu-system-aarch64
 reference=docs/p3-reference.md, out/p3/a/
-change=M5.11 round 2 (MR model cost). The output does not change: every eye panel, oob/clip/alphadis count and
+change=M5.11 round 3 (one pixel pool for the whole device). The output does not change: qtest 21/21 at
+  default, 1 and 7 threads, 109/110 transcripts byte-identical to the round 2 binary (the one difference is
+  the host-clock reply of the timing hook, as between two runs of the same binary); a differential of 37
+  cases (bypass, DPU/DFS, MR rgb/file/dir cameras, console tap through ramfb and bochs-display in x8r8g8b8,
+  a8r8g8b8, x8b8g8r8, a8b8g8r8, b8g8r8x8, r5g6b5 and the r8g8b8 drop, sizes up to 8320x2176 and 7104x3840)
+  at 6 thread settings, full sha256 of every panel, reply and preview screendump identical.
+  1) One fork-join pool per device (VivianEPState.par, created on the first pixel job, freed at exit and
+  finalize), shared by the frame tap conversion, the bypass crop and nearest fit, the DFS unfold (picture and
+  MR alpha half), the MR camera plane and blend, and the preview downscale. The rows are split; every row
+  uses the same expressions as before. vivian_par_rows() asserts the BQL and one job at a time.
+  2) The MR rgb and file camera planes depend only on the panel size, so they are computed once per size;
+  the camera timing segment of those two cameras is now a cache check after the first eye of each size.
+  3) New property frame-threads and env VIVIAN_FRAME_THREADS; frame-mr-threads and VIVIAN_MR_THREADS stay as
+  aliases and now set the whole device's pool. Also compiled with gcc 14.2 -Werror in a throwaway container
+  (0 warnings, qtests pass there too).
+  Host bench (console path, alternating, ms per frame): tap copy 5.3 -> 1.0 (bypass), 10.6 -> 2.1 (MR
+  7104x3840); DFS unfold 11.8 -> 3.3; model total bypass 8.7 -> 2.8, DPU 16.5 -> 4.4, MR 31.4 -> 13.4.
+  Before that: M5.11 round 2 (MR model cost). The output does not change: every eye panel, oob/clip/alphadis count and
   transcript line is byte-identical to the m58 binary (qtest 21/21, 109/110 transcripts identical, the one
   difference being the host-clock replies of the timing hook, as between two runs of the same binary; plus
   13 MR configurations at 3552x3840 and odd sizes, threads 1/2/3/4/7, full sha256 of every panel).

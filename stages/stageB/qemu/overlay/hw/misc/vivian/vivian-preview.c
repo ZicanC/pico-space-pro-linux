@@ -12,6 +12,7 @@
 #include "vivian-hooks.h"
 #include "vivian-log.h"
 #include "vivian-frame.h"
+#include "vivian-par.h"
 
 #define PV_STALE_MS     1000
 #define PV_CHECK_MS     250
@@ -38,7 +39,51 @@ static int64_t pv_now_ms(void)
     return qemu_clock_get_ms(QEMU_CLOCK_REALTIME);
 }
 
-/* Nearest-neighbour downscale of an RGB24 image into a box of the surface, keeping aspect. */
+/*
+ * Nearest-neighbour downscale of an RGB24 image into a box of the surface, keeping aspect.
+ * M5.11: the surface rows are split across the device's worker pool (vivian-par.h). A
+ * range clears its own rows of the box and then draws whatever part of the picture falls
+ * on them, with the expressions of the loops this replaced (clear the whole box, then
+ * draw), so every row ends up with the same pixels. The console update follows the join.
+ */
+typedef struct PvBlitJob {
+    uint32_t *dst;
+    unsigned stride;
+    unsigned bx, bw, ox, oy, ow, oh;
+    unsigned w, h;
+    double sc;
+    const uint8_t *rgb;
+} PvBlitJob;
+
+static void pv_blit_rows(void *opaque, unsigned y0, unsigned y1, unsigned idx)
+{
+    const PvBlitJob *j = opaque;
+    uint32_t *dst = j->dst;
+    const unsigned stride = j->stride, bx = j->bx, bw = j->bw;
+    const unsigned ox = j->ox, oy = j->oy, ow = j->ow, oh = j->oh;
+    const unsigned w = j->w, h = j->h;
+    const double sc = j->sc;
+    unsigned x, y;
+
+    (void)idx;
+    for (y = y0; y < y1; y++) {
+        for (x = bx; x < bx + bw; x++) {
+            dst[y * stride + x] = 0;
+        }
+        if (y >= oy && y - oy < oh) {
+            unsigned yy = y - oy;
+            const uint8_t *row = j->rgb + (size_t)MIN(h - 1, (unsigned)(yy / sc)) * w * 3;
+            uint32_t *o = dst + (size_t)(oy + yy) * stride + ox;
+
+            for (x = 0; x < ow; x++) {
+                const uint8_t *px = row + (size_t)MIN(w - 1, (unsigned)(x / sc)) * 3;
+
+                o[x] = 0xff000000u | ((uint32_t)px[0] << 16) | ((uint32_t)px[1] << 8) | px[2];
+            }
+        }
+    }
+}
+
 static void pv_blit(VivianPreview *p, unsigned bx, unsigned bw, unsigned w, unsigned h,
                     const uint8_t *rgb)
 {
@@ -48,23 +93,12 @@ static void pv_blit(VivianPreview *p, unsigned bx, unsigned bw, unsigned w, unsi
     double sc = MIN((double)bw / w, (double)p->h / h);
     unsigned ow = MAX(1u, (unsigned)(w * sc)), oh = MAX(1u, (unsigned)(h * sc));
     unsigned ox = bx + (bw - ow) / 2, oy = (p->h - oh) / 2;
-    unsigned x, y;
+    PvBlitJob j = {
+        .dst = dst, .stride = stride, .bx = bx, .bw = bw,
+        .ox = ox, .oy = oy, .ow = ow, .oh = oh, .w = w, .h = h, .sc = sc, .rgb = rgb,
+    };
 
-    for (y = 0; y < p->h; y++) {
-        for (x = bx; x < bx + bw; x++) {
-            dst[y * stride + x] = 0;
-        }
-    }
-    for (y = 0; y < oh; y++) {
-        const uint8_t *row = rgb + (size_t)MIN(h - 1, (unsigned)(y / sc)) * w * 3;
-        uint32_t *o = dst + (size_t)(oy + y) * stride + ox;
-
-        for (x = 0; x < ow; x++) {
-            const uint8_t *px = row + (size_t)MIN(w - 1, (unsigned)(x / sc)) * 3;
-
-            o[x] = 0xff000000u | ((uint32_t)px[0] << 16) | ((uint32_t)px[1] << 8) | px[2];
-        }
-    }
+    vivian_par_rows(vivian_ep_par(p->s), p->h, pv_blit_rows, &j);
     qemu_console_update(p->con, bx, 0, bw, p->h);
 }
 

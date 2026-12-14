@@ -35,11 +35,12 @@
  * QEMU_CLOCK_VIRTUAL timer callback or a QOM property setter (QMP). There are
  * no host-clock timers and no locking inside the model, and no model thread
  * runs anything on its own. The one exception is fork-join, not concurrency
- * with the rest of the model: the MR pixel loops (camera plane, alpha blend)
- * split a panel into row ranges and run them on worker threads INSIDE one
- * call, which returns only when every range is done (vivian-par.h; the
- * workers touch only their own output rows and read-only inputs, and call
- * no model or QEMU API).
+ * with the rest of the model: the pixel loops (frame tap conversion, eye
+ * fit / DFS unfold, MR camera plane and alpha blend, preview downscale)
+ * split a frame into row ranges and run them on the device's worker pool
+ * INSIDE one call, which returns only when every range is done (vivian-par.h;
+ * the workers touch only their own output rows and read-only inputs, and
+ * call no model or QEMU API).
  * Callbacks registered with another module are invoked synchronously in the
  * caller's context and must not re-enter the caller in a way that recurses
  * without bound (for example a send callback that sends again is fine, a

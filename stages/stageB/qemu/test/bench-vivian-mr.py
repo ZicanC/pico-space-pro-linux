@@ -43,7 +43,11 @@ Usage (host): python3 qemu/test/bench-vivian-mr.py [-n N] [--only a,b]
                  the camera plane is recomputed every frame (with one frame
                  the camera path may reuse the previous plane, see
                  vivian-eyes-cam.c "M5.11"); the camera recording is made
-                 long enough for N + warm-up frames
+                 long enough for N + warm-up frames. This is about the dir
+                 camera: the rgb / file camera planes depend only on the
+                 panel size and are cached per size since M5.11 round 3,
+                 so their "camera" stage reads about 0 after the first
+                 frame either way (not comparable with earlier rounds)
   --json PATH    where bench.json goes (default: the work directory)
   --no-dump      do not write the panel PPMs and their sidecars ("frame dump
                  off"): only the frames.csv rows stay, so the wall time

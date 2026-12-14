@@ -217,10 +217,9 @@ bool vivian_eye_screen_any(VivianEyeScreen *c);
 int vivian_eye_screen_status(VivianEyeScreen *c, char *buf, size_t len);
 const char *vivian_eye_screen_stage_name(unsigned i);
 
-/* par: the MR stage's worker pool, borrowed (vivian-par.h); may be NULL */
+/* the pixel loops use the device's worker pool (vivian_ep_par) */
 VivianEyeCam *vivian_eye_cam_new(VivianEPState *s, const char *dir,
-                                 const char *reproject, VivianPar *par,
-                                 Error **errp);
+                                 const char *reproject, Error **errp);
 void vivian_eye_cam_free(VivianEyeCam *c);
 bool vivian_eye_cam_plane(VivianEyeCam *c, bool right, int64_t display,
                           unsigned pw, unsigned ph, const uint8_t **out);

@@ -32,6 +32,7 @@
 #include "vivian-eyes.h"
 #include "vivian-frame.h"
 #include "vivian-log.h"
+#include "vivian-par.h"
 
 /* ---- the structure, record section 5.1 [确认] ------------------------- */
 
@@ -429,15 +430,32 @@ static const DfsMap *dfs_map(VivianEyeDfs *d, bool right, const DfsZones *z,
     return m;
 }
 
-static void dfs_unfold_zones(VivianEyeDfs *d, bool right, const DfsZones *z,
-                             const uint8_t *src, unsigned sw, unsigned rx,
-                             unsigned ry, uint8_t *dst, unsigned pw,
-                             unsigned ph)
+/*
+ * M5.11: the rows are split across the device's worker pool (vivian-par.h).
+ * The table is built (or found) before the job starts, in the calling thread;
+ * during the job it, the source frame and the panel rows outside a range are
+ * only read, and each range writes its own rows with the loop body below.
+ */
+typedef struct DfsUnfoldJob {
+    const DfsMap *m;
+    const uint8_t *src;
+    unsigned sw, rx, ry;
+    uint8_t *dst;
+    unsigned pw;
+} DfsUnfoldJob;
+
+static void dfs_unfold_rows(void *opaque, unsigned y0, unsigned y1,
+                            unsigned idx)
 {
-    const DfsMap *m = dfs_map(d, right, z, pw, ph);
+    const DfsUnfoldJob *j = opaque;
+    const DfsMap *m = j->m;
+    const uint8_t *src = j->src;
+    const unsigned sw = j->sw, rx = j->rx, ry = j->ry, pw = j->pw;
+    uint8_t *dst = j->dst;
     unsigned oy, i, k;
 
-    for (oy = 0; oy < ph; oy++) {
+    (void)idx;
+    for (oy = y0; oy < y1; oy++) {
         uint8_t *drow = dst + (size_t)oy * pw * 3;
         const uint8_t *srow;
 
@@ -467,6 +485,19 @@ static void dfs_unfold_zones(VivianEyeDfs *d, bool right, const DfsZones *z,
             }
         }
     }
+}
+
+static void dfs_unfold_zones(VivianEyeDfs *d, bool right, const DfsZones *z,
+                             const uint8_t *src, unsigned sw, unsigned rx,
+                             unsigned ry, uint8_t *dst, unsigned pw,
+                             unsigned ph)
+{
+    DfsUnfoldJob j = {
+        .m = dfs_map(d, right, z, pw, ph),
+        .src = src, .sw = sw, .rx = rx, .ry = ry, .dst = dst, .pw = pw,
+    };
+
+    vivian_par_rows(vivian_ep_par(d->s), ph, dfs_unfold_rows, &j);
 }
 
 /* ---- the plug ------------------------------------------------------- */
