@@ -1,7 +1,13 @@
 # PSL 基础层软件包仓库 `psl`
 
 > 状态（2026-12-11）：仓库、签名、从仓库构建镜像都已实现，**只在 Docker 和 QEMU 里验证过**；没有发布到任何地方，
-> 没有碰真机。设计和文件格式见 [`DESIGN.md`](DESIGN.md)；这里是用法、实际跑出来的结果和没做的事。
+> 没有碰真机。2026-12-14 起 `base/tests/` 的容器测试和 `psl image build --from-repo` 默认在 Builder VM 里（一次性 SDK 环境见
+> `tests/sdkctr.sh`，镜像构建用 stageA 的 `builder/job.sh alarm`），`PSL_BUILD_BACKEND=docker` 还走容器；禁用 Docker 时
+> `run-all.sh` 的 5 个默认阶段、`--boot` 都通过，`--image` 的两次构建 erofs 逐字节相同，和 stageA 镜像的比较有没有归类的不同：
+> stageA 的 rootfs 后来加了本地包（libhybris、psl-compositor、合成器那份 monado-pico 等），`compare-tree.py` 的类别还没跟上，
+> 和用哪个后端无关（4 项 FAIL）。原来还有第 5 项“--meta-order 的包集合不同”，是另一个更早就有的问题：`build-info.txt` 的
+> `extra_alarm_packages=` 为空时拼出的正则里有空的一支，macOS 的 `grep -E` 报 `empty (sub)expression`，和 stageA 无关；2026-12-14
+> 修了 `tests/image-check.sh`（先去掉空行），这一项通过。设计和文件格式见 [`DESIGN.md`](DESIGN.md)；这里是用法、实际跑出来的结果和没做的事。
 > 三位评审提了 20 条意见，逐条核实和修正的记录在 §12；**§12.2 是最终状态上的测试结果**，§5 里更早的数字保留作历史。
 
 ## 1. 这是什么

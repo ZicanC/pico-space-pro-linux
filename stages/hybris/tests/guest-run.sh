@@ -31,7 +31,16 @@ hostname psl-hybris-test 2>/dev/null
 
 # ---- 1. 安装软件包（stageA 的 rootfs 里没有 wayland / libglvnd：只测 libhybris-common，跳过依赖检查）
 step install
-if pacman -Udd --noconfirm /hybris/out/pkg/libhybris-*.pkg.tar.zst /hybris/out/pkg/psl-hybris-*.pkg.tar.zst > /tmp/pacman.log 2>&1; then
+# 2026-12 起阶段 A 的 rootfs 自己就装着这两个包（local-packages.txt）：版本和 out/pkg 里的文件相同时不重装
+# （在只读 erofs 上叠的 overlay 里，pacman 删不掉 rootfs 里原有的本地库条目），只核对文件都在
+same=1
+for f in /hybris/out/pkg/libhybris-*.pkg.tar.zst /hybris/out/pkg/psl-hybris-*.pkg.tar.zst; do
+  b=${f##*/}; n=${b%%-[0-9]*}; v=$(pacman -Q "$n" 2>/dev/null | cut -d' ' -f2)
+  case "$b" in "$n-$v-"*) ;; *) same=0 ;; esac
+done
+if [ $same = 1 ] && pacman -Qk libhybris psl-hybris > /tmp/pacman.log 2>&1; then
+  echo "RESULT install PASS $(pacman -Q libhybris psl-hybris | tr '\n' ' ')（rootfs 里已有同版本，文件齐全）"
+elif pacman -Udd --noconfirm /hybris/out/pkg/libhybris-*.pkg.tar.zst /hybris/out/pkg/psl-hybris-*.pkg.tar.zst > /tmp/pacman.log 2>&1; then
   echo "RESULT install PASS $(pacman -Q libhybris psl-hybris | tr '\n' ' ')"
 else
   tail -5 /tmp/pacman.log; fail "pacman -U"; finish

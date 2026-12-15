@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """SDK 自测：真正从当前 stageA rootfs 导出一个底座（不复用已有底座），走完整条路径：
+【Docker 后端测试】测的就是 Docker 版 SDK（psl-sdk 镜像、run_in_sdk 的一次性容器）：只在 PSL_BUILD_BACKEND=docker / CI 用到，
+不算“本地要 Docker”。本地默认的 Builder VM 后端（SDK 根、sdk_run）由 tests/unit/test_builder_sdk.py 等覆盖。
 export-rootfs.sh（psl-alarm-host，--privileged，只读 loop 挂载，导出前后核对 ext4 sha256）→ docker import 成
 <sha12>-unverified → 与 tree.list / tree.sha256 / 包集合 / capability 逐条核对 → 打正式标签。
 然后 clean() 把这个没有 SDK 镜像引用的底座删掉（当前 SDK 镜像和它的底座保留）。

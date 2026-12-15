@@ -17,6 +17,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../env.sh
 source "$HERE/../env.sh"
+stageb_docker_gate "out/macos/qemu-system-aarch64（python3 qemu/build-qemu-macos.py 的产物，带 vivian-ep；参数同这个脚本，-accel hvf 或 tcg）" \
+  "tools/workspace.py psl emu start --backend vivian-qemu（psl 的虚拟设备，原生 QEMU）"
 
 VOLUME="${QEMU_VOLUME:-psl-stageb-qemu}"
 case "$VOLUME" in

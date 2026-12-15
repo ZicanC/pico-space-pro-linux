@@ -19,6 +19,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/../../env.sh"
+stageb_docker_gate   # 测试模块、initramfs 和 QEMU 都在工具容器里；drun 有的在 $(...) / 管道里：开头就拦
 T=$OUT_DIR/kernel/test/initramfs-test
 mkdir -p "$T"
 what=${1:-all}

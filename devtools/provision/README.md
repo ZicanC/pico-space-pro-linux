@@ -34,8 +34,31 @@
 ## 2. 在模拟设备上试一遍
 
 下面的输出是 2026-12-11 在 macOS（Apple M4，Python 3.9.6）上真实运行的结果，有删节（`…`）。
-默认的 rootfs 是 stageA 的 `out/rootfs/psl-rootfs-aarch64.ext4`（4 GiB）；var / home / meta 没有给镜像时用 docker 里的
-`mkfs.ext4 -b 4096` 生成空白镜像（需要 `psl sdk build` 生成过 SDK 镜像）。模拟设备的 `init_boot` 是对应的假镜像。
+默认的 rootfs 是 stageA 的 `out/rootfs/psl-rootfs-aarch64.ext4`（4 GiB）；var / home / meta 没有给镜像时自动用
+`mkfs.ext4 -b 4096` 生成空白镜像（2026-12-14 起不用 Docker，见下面“空白镜像”）。模拟设备的 `init_boot` 是对应的假镜像。
+
+**空白镜像。** 卷标是分区名，UUID 和 hash 种子由卷标算出，时间固定（`E2FSPROGS_FAKE_TIME=1700000000`），同样的输入得到
+同样的字节。生成方式由 `PSL_PROVISION_MKFS` 选：
+
+| 值 | 用什么 | 说明 |
+|---|---|---|
+| `auto`（默认） | 先 `host`，不能用时 `builder` | 不会自动选 Docker |
+| `host` | 宿主的 e2fsprogs（`PSL_E2FS_SBIN`，默认 Homebrew 的 `/opt/homebrew/opt/e2fsprogs/sbin`，Builder VM 造盘也要它） | 版本必须等于阶段 A rootfs 锁定的 e2fsprogs（现在是 1.47.4），配置用 `provision/mke2fs.conf`（同一版本的默认配置），不读宿主的配置。三个镜像约 0.2 秒 |
+| `builder` | Builder VM 的 SDK 根（`psl builder sdk-run`） | 三个镜像共用一次开机，约 10 秒 |
+| `docker` | 原来的 `psl-sdk:latest` 镜像 | 只在明确要求时用；`PSL_PROVISION_RUNNER=docker` 而没设 `PSL_PROVISION_MKFS` 时也走它 |
+
+三种方式用同样的 `mkfs.ext4` 参数。同一版本的 `mkfs.ext4` 在 macOS 和 Linux 上只差超级块（含备份）里的两个字段：目录哈希的
+符号标志（看编译器的 `char` 有没有符号，macOS arm64 有，Linux arm64 没有）和写入量统计 `s_kbytes_written`（mkfs 自己写了多少：
+macOS 上给普通文件写零是真写，计数大；Linux 用 fallocate 清零不计数，但元数据的写入照样计，也不是 0。2026-12-14 实测 16 MiB 的
+镜像 macOS 5341、Builder VM 145，256 MiB 的 33113、273）。生成后一律统一：目录哈希改成无符号（Linux arm64 的值）、写入量清零
+（约定的值，哪个平台的 mkfs 都不会正好写出 0）、重算校验和，所以三种方式的结果逐字节相同。2026-12-14 实测 16 MiB、256 MiB、
+256 MiB 和 3 GiB（24 个块组、5 个备份超级块）的镜像，宿主和 Builder VM 的 sha256 都相同，`e2fsck -fn` 干净。Docker 方式没有实测
+（本机没有 `psl-sdk` 镜像）：它和 SDK 根用的是阶段 A 锁定的同一个 e2fsprogs 包，参数和环境也相同，所以推断它现在的结果也相同；
+和以前 Docker 生成的镜像相比，推断只差 `s_kbytes_written` 变成 0（`dumpe2fs` 不再显示 “Lifetime writes”），没有拿两份镜像比较过。
+
+宿主状态目录里已经有大小和类型都对的镜像（`images/<分区名>.ext4`）时直接沿用，不重新生成、也不改写它（若它被挂载写过，改目录哈希
+的符号会弄坏目录索引）。2026-12-14 以前生成的镜像超级块和现在的不同，字节也就不同：这时会给一条警告，要现在的字节就删掉那个文件
+再运行。
 
 新建的模拟设备和量产真机一样**读不回分区**（`fetch=user-build`），所以“恢复包与设备对得上”走证据 (b)：`--vbmeta-digest`。
 模拟设备上这个值由 `psl simdev create` / `psl simdev info` 给出，相当于用户在设备锁定且正常启动时抄下来的
@@ -172,8 +195,14 @@ $ bin/psl simdev log --name demo --writes              # 假 fastboot 收到的�
 （`psl builder sdk-run`），QEMU 在宿主上原生运行，参数和容器里相同（TCG）。`PSL_PROVISION_RUNNER=docker` 还走原来的
 `psl-sdk:latest`、`psl-emu-qemu:1` 两个镜像。`run-all.sh --no-docker` 只在 docker 运行方式下才跳过这两项。
 
-注意：`psl install` 自己在没给 `--var-image` / `--home-image` / `--meta-image` 时，仍用 docker 里的 `mkfs.ext4` 生成空白镜像（见上面第 2 节）。
-`qemu-e2e.sh` 自己生成这三个镜像再传进去，所以不经过这条路。
+`psl install` 自己在没给 `--var-image` / `--home-image` / `--meta-image` 时生成空白镜像，2026-12-14 起也不用 Docker（见上面第 2 节的
+“空白镜像”）。`qemu-e2e.sh` 自己生成这三个镜像再传进去，所以不经过这条路；这条路由 `tests/unit/test_provision_blank.py` 覆盖（宿主有
+e2fsprogs 1.47.4 时真的生成，并在小号模拟设备上不给镜像执行一次安装，再从模拟的 super 读回三个分区和镜像比较）。2026-12-14 还在
+完整大小的 swan 模拟设备（已解锁，rootfs 用 1 MiB 的测试镜像）上不给这三个镜像，宿主和 Builder VM 两种方式各跑了一遍演练、执行安装和
+执行还原：两种方式生成的镜像 sha256 相同（psl_meta `d8ec78de…`、psl_home `e28a587d…`、psl_var0 `53a50e96…`），演练不改设备摘要；
+安装后从模拟的 `super.img` 读回的 `psl_meta`、`psl_home`、`psl_var0` 和镜像逐字节相同，启动判定是 psl；还原后没有 `psl_*`，
+整机摘要和安装前相同，启动判定是 android。禁用 Docker 时调用 0 次。模拟设备和量产真机一样不支持 fetch，安装器自己的读回核对在
+这里记为“未能在设备上核对”，上面的读回是测试直接读模拟设备的文件。
 
 日志都在 `logs/provision/`（本地，不入库）。
 
@@ -305,7 +334,7 @@ lp-crosscheck 27 项，qemu-e2e 48 项）测的是旧行为（模拟设备默认
 - 没有任何安装记录（journal 和 backup.json 都丢了）时还原只能按当前槽处理；PSL 如果装在另一个槽上，这次还原碰不到它
   （计划里会明说）。
 - 演练有宿主侧的副作用：写候选清单 `backup.candidate.json`、fetch 的临时文件、生成假 init_boot，以及（没有给镜像时）
-  用 docker 生成空白镜像。已有的 `backup.json` 和 `journal.json` 演练不会动。
+  生成空白镜像（见第 2 节）。已有的 `backup.json` 和 `journal.json` 演练不会动。
 - 宿主侧的锁用 flock：没有 fcntl 的平台（Windows）上不加锁。
 
 ## 5. 真机闸门
@@ -407,7 +436,7 @@ $ bin/psl install --device real --execute --real-device --serial X
 
 ## 7. 需要 stageA 配合
 
-- **var / home / meta 的 4 KiB 块空白镜像**，以及一份清单：镜像 → 分区名 → 分区大小。现在安装器自己用 docker 生成空白 ext4，
+- **var / home / meta 的 4 KiB 块空白镜像**，以及一份清单：镜像 → 分区名 → 分区大小。现在安装器自己生成空白 ext4（第 2 节），
   分区大小写在 `layouts/swan.json` 的 `psl` 段，两边靠人对齐。
 - **`init_boot.psl.img` 的稳定位置和格式**，加一份构建记录，把它和所用的原厂 `init_boot` 的哈希绑在一起。现在安装器自己解开
   ramdisk、逐个文件比对原厂内容（对本地的 stageA 产物只读跑过一次，通过），这应该变成读记录。

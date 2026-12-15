@@ -75,7 +75,12 @@ local 包的 `pkgver()` 给出 `<上游版本>.r<YYYYMMDD>.<HHMMSS>`：复制来
 
 ## 运行时检查（容器级）
 
-`tests/runtime-check.sh` 在一次性 SDK 容器里（目标的用户空间，没有内核和 systemd）检查：
+`tests/runtime-check.sh` 在一次性的 SDK 环境里（目标的用户空间，没有内核和 systemd）检查。默认是 Builder VM 的 SDK 根上的一次性
+chroot（2026-12-14 起，不用 Docker；`run-runtime-check.py` 在里面放一个 `/run/systemd/container`，让安装脚本像在容器里一样认为
+“不是模拟器”），`PSL_BUILD_BACKEND=docker` 时用原来的 `psl-sdk` 容器。阶段 A 的 rootfs 现在预装了合成器的 `monado-pico` 和
+`psl-compositor`（带着 psl 的 linger）：第 0 步把 rootfs 里已有的被测包换装成 psl-local 的构建并记成依赖（pacman 装依赖时不会换掉
+已装的包，不换的话测的是 rootfs 那份），第 2 步核对被测包的版本都等于 psl-local 里的；rootfs 的 linger 测时挪开、测完放回。
+2026-12-14 禁用 Docker 跑过：82 条 PASS、0 条 FAIL，约 25 秒。检查的内容：
 
 1. 不是模拟器时装 psl-emu-guest 只装文件（不启用单元、不设 linger）；
 2. 模拟器里**只点名装** `psl-devkit psl-emu-guest psl-emu-copro`（与 `psl devkit install --profile emu` 相同），依赖带进

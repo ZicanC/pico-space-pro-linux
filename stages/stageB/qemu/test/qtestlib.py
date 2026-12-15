@@ -83,6 +83,16 @@ def ensure_container(script, *extra_mounts):
     rel = os.path.relpath(os.path.abspath(script), stageb)
     if rel.startswith(".."):
         raise SystemExit(f"{script} must live below {stageb}")
+    if "docker" not in (os.environ.get("PSL_STAGEB_RUNNER"), os.environ.get("PSL_BUILD_BACKEND")):
+        # M5.8: no Docker locally unless asked for (stages/stageB/env.sh); the native runner does the same run
+        sys.stderr.write(
+            f"{os.path.basename(script)}: runs in the psl-stageb-base container against the QEMU of a Docker volume;\n"
+            "locally Docker is no longer used by default (M5.8). Without Docker, against the native build\n"
+            "out/macos/qemu-system-aarch64 (qemu/build-qemu-macos.py):\n"
+            "  python3 qemu/test/run-native.py <log prefix> --only <test names>   (names from tests= in qemu/test/run-all.sh,\n"
+            "  e.g. --only skel,iatu)\n"
+            f"With Docker as before: PSL_STAGEB_RUNNER=docker python3 {rel} ...\n")
+        raise SystemExit(2)
     vol = os.environ.get("QEMU_VOLUME", "psl-stageb-qemu")
     if not (vol == "psl-stageb-qemu" or vol.startswith("psl-stageb-qemu-")):
         raise SystemExit(f"QEMU_VOLUME must be psl-stageb-qemu[-*], got {vol}")

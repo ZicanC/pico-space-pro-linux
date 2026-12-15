@@ -1493,8 +1493,12 @@ def _sdk_run_job(p: Paths, root: str, job: str, jd: Path, outd: Path, cmd, *, mo
     (jd / "spec.sh").write_text(spec)
     script = guest_path(p, sdkroot_script(), job, 9999)
     t0 = time.time()
-    cp = ssh(p, "sudo bash %s run /psl/jobs/%s/spec.sh" % (shlex.quote(script), job), capture=capture, check=False,
-             tty=tty, input="" if stdin_null else None)
+    try:
+        cp = ssh(p, "sudo bash %s run /psl/jobs/%s/spec.sh" % (shlex.quote(script), job), capture=capture, check=False,
+                 tty=tty, input="" if stdin_null else None)
+    except BaseException:
+        kill_job(p, job)            # Ctrl-C / SIGTERM（psl pkg build 把它变成 SystemExit）：ssh 断了，虚拟机里的作业不会自己停
+        raise
     for src, dst in backs:
         if src.is_dir():
             if dst.exists() and not dst.is_dir():
@@ -1504,6 +1508,24 @@ def _sdk_run_job(p: Paths, root: str, job: str, jd: Path, outd: Path, cmd, *, mo
     if check and cp.returncode:
         C.die("SDK 根里的命令失败（退出码 %d）" % cp.returncode, cp.returncode)
     return cp
+
+
+def kill_job_script(job: str) -> str:
+    """停掉虚拟机里一个 sdk_run 作业的 shell 脚本：找命令行里有 /psl/jobs/<作业>/spec.sh 的 unshare（sdkroot.sh run 的
+    那个，带 --kill-child），SIGKILL 它，它的 PID 命名空间（作业里的全部进程）随之结束；外层的 sdkroot.sh 接着收尾。"""
+    pat = shlex.quote("/psl/jobs/%s/spec.sh" % job)
+    return ("for pid in $(pgrep -f %s); do [ \"$(cat /proc/$pid/comm 2>/dev/null)\" = unshare ] && kill -KILL $pid && echo $pid; "
+            "done; true" % pat)
+
+
+def kill_job(p: Paths, job: str) -> None:
+    """中断时停掉还在虚拟机里跑的作业（docker 后端的 docker kill 的等价物）。尽力而为，不抛出。"""
+    try:
+        cp = ssh(p, "sudo bash -c %s" % shlex.quote(kill_job_script(job)), capture=True, check=False, timeout=30)
+        if (cp.stdout or "").strip():
+            C.warn("已停止 Builder VM 里的作业 %s" % job)
+    except BaseException as e:      # noqa: BLE001  第二次 Ctrl-C、虚拟机已经没了…
+        C.warn("停止 Builder VM 里的作业 %s 时出错：%s" % (job, e))
 
 
 # ================================================================ 镜像对照（M5.8：RootFS 的文件树清单和 sha256）
@@ -1948,10 +1970,10 @@ def cmd_sdk_run(args) -> int:
     """psl builder sdk-run：给 shell 脚本用的 sdk_run()（compositor/、desktop/ 的构建和容器回归经过它）。"""
     mounts = []
     for v in args.volume or []:
-        parts = v.rsplit(":", 1) if v.rsplit(":", 1)[-1] in ("ro", "rw", "out", "vol") else [v, "rw"]
+        parts = v.rsplit(":", 1) if v.rsplit(":", 1)[-1] in ("ro", "rw", "out", "bind", "vol") else [v, "rw"]
         host, _, inside = parts[0].partition(":")
         if not host or not inside:
-            C.die("-v 要写成 宿主路径:容器里的路径[:ro|rw|out]，或 名字:容器里的路径:vol：%s" % v)
+            C.die("-v 要写成 宿主路径:容器里的路径[:ro|rw|out|bind]，或 名字:容器里的路径:vol：%s" % v)
         mounts.append((host if parts[1] == "vol" else Path(host), inside, parts[1]))
     env: Dict[str, Optional[str]] = {}
     for e in args.env or []:
@@ -2070,9 +2092,10 @@ def register(sub) -> None:
     x = s.add_parser("sdk-run", help="在 SDK 根上的一次性 chroot 里运行命令（M5.8：psl sdk run / 一次性 SDK 容器的等价物）",
                      description="虚拟机没运行时先启动、用完关机；SDK 根不是最新时先生成（psl sdk build）。"
                                  "-v 的模式：ro 只读；rw 先拷进去、结束后并回宿主目录；out 开始为空、结束后并回去；"
+                                 "bind 像 docker 的可写绑定挂载（不先拷，只把改过、新建、删掉的写回宿主目录）；"
                                  "名字:路径:vol 是虚拟机缓存盘上留着的目录（相当于 docker 的命名卷）。"
                                  "默认用户 psl、没有网络、挂两个包缓存（只读），和一次性 SDK 容器一样。")
-    x.add_argument("-v", "--volume", action="append", metavar="宿主:容器[:ro|rw|out]|名字:容器:vol")
+    x.add_argument("-v", "--volume", action="append", metavar="宿主:容器[:ro|rw|out|bind]|名字:容器:vol")
     x.add_argument("-e", "--env", action="append", metavar="名字[=值]")
     x.add_argument("-w", "--workdir", default="/work", help="容器里的工作目录（默认 /work）")
     x.add_argument("--root", action="store_true", help="以 root 运行（默认 psl）")

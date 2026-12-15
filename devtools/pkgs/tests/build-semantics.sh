@@ -2,17 +2,38 @@
 # psl pkg build 的集成测试（原创，不涉及 local 包）：版本与仓库语义、构建隔离、中断处理。
 # 在一个全新的临时 PSL_OUT 里进行（不碰 out/repo/psl-local），用 pkgs/psl-devkit 的副本和几个测试用 PKGBUILD。
 #   pkgs/tests/build-semantics.sh [临时目录（会被清空），默认 devtools/out/tmp/pkg-semantics]
-# 需要 docker 和 SDK 镜像；大约 2 分钟。输出就是测试记录（logs/pkg-semantics.log）。
+# 后端同 psl pkg build（PSL_BUILD_BACKEND）：builder（默认，不用 Docker）在 Builder VM 的 SDK 根里构建，脚本开始时
+# 虚拟机没开就先开（第 7 步两个构建同时用它，不能让被中断的那个顺手关机），结束时关掉自己开的；docker 用 SDK 镜像。
+# 大约 2 分钟。输出就是测试记录（logs/pkg-semantics.log）。
 set -u
 set -m            # 作业控制：后台任务保留默认的 SIGINT 处理（像在终端里按 Ctrl-C）
 DEV=$(cd "$(dirname "$0")/../.." && pwd)
 W=${1:-$DEV/out/tmp/pkg-semantics}
 OUT=$W/out; T=$W/tpkgs
 rm -rf "$W"; mkdir -p "$OUT" "$T"
-export DOCKER_CONFIG=$(mktemp -d); echo '{}' > "$DOCKER_CONFIG/config.json"
 cd "$DEV"
 PY=${PSL_PYTHON:-python3}
-echo "python: $($PY --version 2>&1)  pkg.py sha256: $($PY -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest()[:16])" psl/pkg.py)  date: $(date -u +%FT%TZ)"
+BACKEND=${PSL_BUILD_BACKEND:-builder}
+case "$BACKEND" in
+  builder) ;;
+  docker) export DOCKER_CONFIG=$(mktemp -d); echo '{}' > "$DOCKER_CONFIG/config.json" ;;
+  *) echo "PSL_BUILD_BACKEND=${BACKEND}：只能是 builder 或 docker" >&2; exit 2 ;;
+esac
+export PSL_BUILD_BACKEND=$BACKEND
+STARTED_VM=0
+if [ "$BACKEND" = builder ] && ! $PY bin/psl builder status 2>/dev/null | grep -q '运行 *是'; then
+  $PY bin/psl builder start > /dev/null || { echo "Builder VM 起不来（psl builder init？）" >&2; exit 2; }
+  STARTED_VM=1
+fi
+stop_vm() { [ "$STARTED_VM" = 1 ] && $PY bin/psl builder stop > /dev/null; STARTED_VM=0; }
+trap stop_vm EXIT
+# running_slow：正在跑的 psl-test-slow 构建（docker：容器名；builder：虚拟机里 sdkroot.sh run 的作业名）
+running_slow() {
+  if [ "$BACKEND" = docker ]; then docker ps -a --format '{{.Names}}' | grep '^psl-pkg-slow-'
+  else $PY bin/psl builder shell "pgrep -af 'sdkroot.sh run /psl/jobs/' || true" 2>/dev/null | grep -o 'psl-pkg-slow-[0-9-]*' | sort -u
+  fi
+}
+echo "python: $($PY --version 2>&1)  pkg.py sha256: $($PY -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest()[:16])" psl/pkg.py)  backend: $BACKEND  date: $(date -u +%FT%TZ)"
 filter() { grep -E '^\[psl|^/|^probe:|错误|警告|MISSING|MISMATCH|^名字|^psl-|^共 ' ; }
 run() { echo; echo "\$ psl pkg build $*"; PSL_OUT=$OUT $PY bin/psl pkg build "$@" 2>&1 | filter | sed "s|$W|<scratch>|g"; echo "# exit code ${PIPESTATUS[0]}"; }
 lst() { echo; echo "\$ psl pkg list"; PSL_OUT=$OUT $PY bin/psl pkg list 2>&1 | sed "s|$W|<scratch>|g"; echo "# exit code ${PIPESTATUS[0]}"; }
@@ -115,7 +136,8 @@ echo; echo "################ 6. repo-add --prevent-downgrade refusal inside a re
 PSL_OUT=$OUT $PY - "$T/older" <<'PYEOF' 2>&1 | grep -E '^\[psl|^==> (WARNING|No changes|Adding)|^RESULT' | sed "s|$W|<scratch>|g"
 import sys
 sys.path.insert(0, ".")
-from psl import common as C, pkg
+from psl import common as C, pkg, sdk
+sdk.use_backend(None).__enter__()           # 和命令行一样按 PSL_BUILD_BACKEND 选后端（库函数默认是 docker）
 real = pkg._publish
 pkg._publish = lambda res_dir, built, label, allow_older: real(res_dir, built, label, False)   # keep --prevent-downgrade
 before = {n: e["filename"] for n, e in pkg.read_repo().items()}
@@ -128,23 +150,24 @@ after = {n: e["filename"] for n, e in pkg.read_repo().items()}
 print("RESULT: psl-local unchanged: %s; orphan files: %s; files: %s" % (after == before, pkg.orphan_files(), pkg.verify_repo()))
 PYEOF
 
-echo; echo "################ 7. SIGINT / SIGTERM during a build: container killed while the lock is held; a waiting build then proceeds"
+echo; echo "################ 7. SIGINT / SIGTERM during a build: container / VM job killed while the lock is held; a waiting build then proceeds"
 for sig in INT TERM; do
   echo; echo "--- SIG$sig"
   PSL_OUT=$OUT $PY bin/psl pkg build --rebuild "$T/slow" > "$W/slow-$sig.log" 2>&1 &
   p1=$!
   for i in $(seq 240); do grep -q 'slow: sleeping' "$W/slow-$sig.log" && break; sleep 0.5; done
-  echo "build 1 (pid $p1): build() running in container $(docker ps --format '{{.Names}}' | grep '^psl-pkg-slow-' | head -1)"
+  echo "build 1 (pid $p1): build() running in $BACKEND job $(running_slow | head -1)"
   PSL_OUT=$OUT $PY bin/psl pkg build "$T/static" > "$W/waiter-$sig.log" 2>&1 &
   p2=$!
   sleep 3
-  echo "build 2 (pid $p2) started meanwhile: $(grep -c '另一个 psl pkg build 正在写 psl-local，等它结束' "$W/waiter-$sig.log") lock-wait message; still waiting: $(kill -0 $p2 2>/dev/null && echo yes || echo no)"
+  echo "build 2 (pid $p2) started meanwhile: $(grep -c '正在写 psl-local，等它结束' "$W/waiter-$sig.log") lock-wait message; still waiting: $(kill -0 $p2 2>/dev/null && echo yes || echo no)"
   kill -$sig $p1
   for i in $(seq 120); do kill -0 $p1 2>/dev/null || break; sleep 0.5; done
   if kill -0 $p1 2>/dev/null; then echo "FAIL: build 1 still running 60 s after SIG$sig"; kill -TERM $p1; fi
   wait $p1; echo "build 1 exit code after SIG$sig: $?"
-  echo "psl-pkg-slow-* containers left: $(docker ps -a --format '{{.Names}}' | grep -c '^psl-pkg-slow-')"
-  grep -E '已停止容器|已中断' "$W/slow-$sig.log" | sed 's/^/  build 1: /'
+  for i in $(seq 20); do [ -z "$(running_slow)" ] && break; sleep 0.5; done
+  echo "psl-pkg-slow-* $BACKEND jobs left: $(running_slow | grep -c .)"
+  grep -E '已停止容器|已停止 Builder VM 里的作业|已中断' "$W/slow-$sig.log" | sed 's/^/  build 1: /'
   wait $p2; echo "build 2 exit code: $?"
   grep -E '等它结束|输入没变' "$W/waiter-$sig.log" | sed "s|$W|<scratch>|g; s/^/  build 2: /"
 done

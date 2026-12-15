@@ -807,38 +807,274 @@ def kit_vbmeta_digest(kit_dir, strict: bool) -> Tuple[Optional[str], str]:
     return avb.vbmeta_digest(blobs), note
 
 
+# 空白 var / home / meta 镜像：三种生成方式，同样的 mkfs.ext4 参数，结果逐字节相同（provision/README.md 第 2 节）。
+#   host     宿主的 e2fsprogs（PSL_E2FS_SBIN，默认 Homebrew 的 keg-only 路径；Builder VM 造盘也用它）。版本必须等于
+#            阶段 A rootfs 锁定的 e2fsprogs（SDK 根和 Docker 版 SDK 镜像里的 mkfs.ext4 都来自这个包），配置用
+#            provision/mke2fs.conf（同一版本的默认配置），不读宿主的 /etc 或 Homebrew 的配置。
+#   builder  Builder VM 的 SDK 根（psl builder sdk-run 的一次性 chroot，out 挂载取回）。
+#   docker   原来的 psl-sdk 镜像（只在 PSL_PROVISION_MKFS=docker，或 PSL_PROVISION_RUNNER=docker 且没设前者时）。
+# auto（默认）：host 能用就用 host，否则 builder；不会自动选 docker。
+# 同一版本的 mkfs.ext4 在 macOS 和 Linux 上只有超级块（含备份）的两个字段不同，生成后统一改写（normalize_blank_superblocks）：
+# s_flags 的目录哈希符号改成 Linux arm64 的值（看编译器的 char 有没有符号：macOS arm64 有，Linux arm64 没有，目标设备是后者）；
+# s_kbytes_written（I/O 层统计的 mkfs 写入量：macOS 上给普通文件写零是真写，计数大；Linux 用 fallocate 清零不计数，但元数据的
+# 写入照样计，也不是 0，2026-12-14 实测 16 MiB 的镜像 Linux 145、macOS 5341）一律清零。0 是约定的值，不是 Linux 上 mkfs 的结果。
+BLANK_FAKE_TIME = 1700000000
+MKFS_BACKENDS = ("auto", "host", "builder", "docker")
+MKE2FS_CONF = C.DEVTOOLS / "provision" / "mke2fs.conf"
+
+
+def blank_uuid(label: str) -> str:
+    """空白镜像的 UUID（也是 hash 种子）：由卷标算出，同一个卷标永远相同。"""
+    h = hashlib.sha256(("psl-provision-blank:" + label).encode()).hexdigest()
+    return "%s-%s-4%s-8%s-%s" % (h[:8], h[8:12], h[13:16], h[17:20], h[20:32])
+
+
+def blank_mkfs_args(label: str) -> List[str]:
+    """三种生成方式共用的 mkfs.ext4 参数（不含程序名和镜像路径）。"""
+    u = blank_uuid(label)
+    return ["-q", "-F", "-b", "4096", "-L", label, "-U", u,
+            "-E", "hash_seed=%s,lazy_itable_init=0,lazy_journal_init=0" % u]
+
+
+def _check_blank_args(size: int, label: str) -> None:
+    if size % BLOCK or size < 4 * MIB:
+        raise ProvisionError("空白镜像的大小要是 4096 的倍数且不小于 4 MiB")
+    if not re.match(r"^[A-Za-z0-9_-]{1,16}$", label):
+        raise ProvisionError("卷标不合法：%r" % label)
+
+
+def mkfs_backend() -> str:
+    """PSL_PROVISION_MKFS（auto|host|builder|docker）；没设时 PSL_PROVISION_RUNNER=docker 表示 docker，否则 auto。"""
+    v = (os.environ.get("PSL_PROVISION_MKFS") or "").strip()
+    if not v:
+        return "docker" if (os.environ.get("PSL_PROVISION_RUNNER") or "").strip() == "docker" else "auto"
+    if v not in MKFS_BACKENDS:
+        raise ProvisionError("PSL_PROVISION_MKFS 只能是 %s：%r" % ("、".join(MKFS_BACKENDS), v))
+    return v
+
+
+def pinned_e2fsprogs_version() -> Optional[str]:
+    """阶段 A rootfs 锁定的 e2fsprogs 上游版本（packages.lock 的 `core e2fsprogs 1.47.4-1 …` → 1.47.4）。"""
+    for lock in (C.stagea_paths()["packages_lock"], C.DEVTOOLS.parent / "stages" / "stageA" / "rootfs" / "packages.lock"):
+        try:
+            text = lock.read_text()
+        except OSError:
+            continue
+        m = re.search(r"^\S+\s+e2fsprogs\s+(\d[\w.]*?)-\d+\s", text, re.M)
+        if m:
+            return m.group(1)
+    return None
+
+
+def e2fs_sbin() -> Path:
+    return Path(os.environ.get("PSL_E2FS_SBIN") or "/opt/homebrew/opt/e2fsprogs/sbin")
+
+
+def host_mkfs_available() -> Tuple[bool, str]:
+    """宿主的 mkfs.ext4 能不能生成和 SDK 根里逐字节相同的镜像：有这个程序、版本等于锁定的版本、有配置文件。"""
+    exe = e2fs_sbin() / "mkfs.ext4"
+    if not exe.is_file():
+        return False, "没有 %s（brew install e2fsprogs，或用 PSL_E2FS_SBIN 指定）" % exe
+    want = pinned_e2fsprogs_version()
+    if not want:
+        return False, "读不到阶段 A 锁定的 e2fsprogs 版本（stageA/rootfs/packages.lock）"
+    if not MKE2FS_CONF.is_file():
+        return False, "没有 %s" % C.rel(MKE2FS_CONF)
+    try:
+        cp = C.run([str(exe), "-V"], check=False, capture=True, timeout=30)
+    except (C.PslError, OSError, subprocess.SubprocessError) as e:
+        return False, "运行 %s -V 失败：%s" % (exe, e)
+    m = re.search(r"mke2fs (\d[\w.]*)", (cp.stdout or "") + (cp.stderr or ""))
+    got = m.group(1) if m else "?"
+    if got != want:
+        return False, "%s 是 e2fsprogs %s，阶段 A 锁定的是 %s（版本不同，镜像的字节会不同）" % (exe, got, want)
+    return True, "%s（e2fsprogs %s）" % (exe, got)
+
+
+def builder_mkfs_available() -> Tuple[bool, str]:
+    """Builder VM 能不能用（初始化过）。SDK 根不是最新时 sdk_run 会先生成它。"""
+    try:
+        from psl import builder as BL
+        p = BL.Paths()
+        info = BL.read_info(p)
+    except Exception as e:                             # noqa: BLE001  状态目录读不了也只是“不能用”
+        return False, "读不到 Builder VM 的状态：%s" % e
+    if not info.get("initialized"):
+        return False, "Builder VM 没有初始化（psl builder init）：%s" % p.base
+    return True, "Builder VM 的 SDK 根（%s）" % p.base
+
+
 def docker_mkfs_available() -> Tuple[bool, str]:
     """能不能用 docker 里的 mkfs.ext4 生成空白镜像。"""
     if not C.have("docker"):
         return False, "没有 docker"
     try:
         if not C.image_exists(C.SDK_IMAGE, timeout=30):
-            return False, "没有镜像 %s（先 psl sdk build）" % C.SDK_IMAGE
+            return False, "没有镜像 %s（先 psl sdk build --backend docker）" % C.SDK_IMAGE
         cp = C.docker("run", "--rm", "--platform", C.PLATFORM, C.SDK_IMAGE, "sh", "-c", "command -v mkfs.ext4",
                       check=False, capture=True, timeout=120)
     except C.PslError as e:
         return False, "docker 不可用：%s" % str(e).splitlines()[0]
     if cp.returncode != 0:
         return False, "镜像 %s 里没有 mkfs.ext4" % C.SDK_IMAGE
-    return True, ""
+    return True, "docker 镜像 %s" % C.SDK_IMAGE
 
 
-def make_blank_ext4(path, size: int, label: str) -> Path:
-    """用 docker 里的 mkfs.ext4 -b 4096 生成 size 字节的空白 ext4 镜像（UUID 和 hash 种子由卷标算出，结果确定）。"""
+_MKFS_PROBES = {"host": host_mkfs_available, "builder": builder_mkfs_available, "docker": docker_mkfs_available}
+
+
+def choose_mkfs(backend: Optional[str] = None) -> Tuple[Optional[str], str]:
+    """选生成方式。返回 (host|builder|docker, 说明)，都不能用时 (None, 原因)。auto 不会选 docker。"""
+    backend = backend or mkfs_backend()
+    if backend != "auto":
+        ok, why = _MKFS_PROBES[backend]()
+        return (backend, why) if ok else (None, "%s：%s" % (backend, why))
+    reasons = []
+    for b in ("host", "builder"):
+        ok, why = _MKFS_PROBES[b]()
+        if ok:
+            return b, why
+        reasons.append("%s：%s" % (b, why))
+    return None, "；".join(reasons) + "（要用 Docker 设 PSL_PROVISION_MKFS=docker）"
+
+
+EXT4_MAGIC = 0xEF53
+EXT2_FLAGS_SIGNED_HASH, EXT2_FLAGS_UNSIGNED_HASH = 0x1, 0x2
+RO_COMPAT_SPARSE_SUPER, RO_COMPAT_METADATA_CSUM = 0x1, 0x400
+COMPAT_SPARSE_SUPER2, INCOMPAT_64BIT = 0x200, 0x80
+
+
+def _crc32c_table() -> List[int]:
+    t = []
+    for i in range(256):
+        c = i
+        for _ in range(8):
+            c = (c >> 1) ^ 0x82F63B78 if c & 1 else c >> 1
+        t.append(c)
+    return t
+
+
+_CRC32C = _crc32c_table()
+
+
+def crc32c_raw(data: bytes, crc: int = 0xFFFFFFFF) -> int:
+    """ext4 用的 crc32c（ext2fs_crc32c_le：初值由调用方给，结果不取反）。"""
+    for b in data:
+        crc = _CRC32C[(crc ^ b) & 0xFF] ^ (crc >> 8)
+    return crc
+
+
+def _is_power(n: int, base: int) -> bool:
+    while n > 1 and n % base == 0:
+        n //= base
+    return n == 1
+
+
+def superblock_offsets(sb: bytes) -> List[int]:
+    """主超级块和全部备份在镜像里的字节偏移（sparse_super / sparse_super2 / 都没有）。"""
+    u32 = lambda o: int.from_bytes(sb[o:o + 4], "little")       # noqa: E731
+    bs = 1024 << u32(0x18)
+    first, bpg = u32(0x14), u32(0x20)
+    blocks = u32(0x04) | ((u32(0x150) << 32) if u32(0x60) & INCOMPAT_64BIT else 0)
+    groups = (blocks - first + bpg - 1) // bpg
+    if u32(0x5C) & COMPAT_SPARSE_SUPER2:
+        backups = sorted(set(g for g in (u32(0x24C), u32(0x250)) if 0 < g < groups))
+    elif u32(0x64) & RO_COMPAT_SPARSE_SUPER:
+        backups = [g for g in range(1, groups) if g == 1 or _is_power(g, 3) or _is_power(g, 5) or _is_power(g, 7)]
+    else:
+        backups = list(range(1, groups))
+    return [1024] + [(first + g * bpg) * bs for g in backups]
+
+
+def normalize_blank_superblocks(path, dry_run: bool = False) -> int:
+    """统一 mkfs.ext4 刚生成的镜像的超级块（主 + 备份）：目录哈希按无符号 char（Linux arm64 的值），s_kbytes_written
+    清零（约定的值），有 metadata_csum 时重算校验和。已经是这样的不改。返回改过的超级块个数；dry_run 时只读不写，
+    返回要改的个数。"""
+    with open(path, "rb" if dry_run else "r+b") as f:
+        f.seek(1024)
+        primary = f.read(1024)
+        if len(primary) != 1024 or int.from_bytes(primary[0x38:0x3A], "little") != EXT4_MAGIC:
+            raise ProvisionError("%s 不是 ext2/3/4 镜像" % path)
+        changed = 0
+        for off in superblock_offsets(primary):
+            f.seek(off)
+            sb = bytearray(f.read(1024))
+            if len(sb) != 1024 or int.from_bytes(sb[0x38:0x3A], "little") != EXT4_MAGIC:
+                raise ProvisionError("%s：偏移 %d 处没有超级块的备份" % (path, off))
+            flags = int.from_bytes(sb[0x160:0x164], "little")
+            new = (flags & ~EXT2_FLAGS_SIGNED_HASH) | EXT2_FLAGS_UNSIGNED_HASH
+            sb[0x160:0x164] = new.to_bytes(4, "little")
+            sb[0x178:0x180] = bytes(8)
+            if int.from_bytes(sb[0x64:0x68], "little") & RO_COMPAT_METADATA_CSUM:
+                sb[0x3FC:0x400] = crc32c_raw(bytes(sb[:0x3FC])).to_bytes(4, "little")
+            f.seek(off)
+            if f.read(1024) != bytes(sb):
+                if not dry_run:
+                    f.seek(off)
+                    f.write(sb)
+                changed += 1
+    return changed
+
+
+def _blank_script(name: str, size: int, label: str) -> str:
+    """builder / docker 在 /w 里生成镜像的 sh 脚本（E2FSPROGS_FAKE_TIME 由调用方放进环境）。"""
+    return "set -e; rm -f /w/%s; truncate -s %d /w/%s; mkfs.ext4 %s /w/%s" % (
+        name, size, name, " ".join(blank_mkfs_args(label)), name)
+
+
+def make_blank_ext4(path, size: int, label: str, backend: Optional[str] = None) -> Path:
+    """生成 size 字节的空白 ext4 镜像（mkfs.ext4 -b 4096；UUID、hash 种子由卷标算出，时间固定，结果确定）。
+    backend：host|builder|docker（None = choose_mkfs() 选的）。三种方式的字节相同。"""
     path = Path(path)
+    _check_blank_args(size, label)
+    if backend is None:
+        backend, why = choose_mkfs()
+        if backend is None:
+            raise ProvisionError("生成不了空白镜像：" + why)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if size % BLOCK or size < 4 * MIB:
-        raise ProvisionError("空白镜像的大小要是 4096 的倍数且不小于 4 MiB")
-    if not re.match(r"^[A-Za-z0-9_-]{1,16}$", label):
-        raise ProvisionError("卷标不合法：%r" % label)
-    h = hashlib.sha256(("psl-provision-blank:" + label).encode()).hexdigest()
-    uuid = "%s-%s-4%s-8%s-%s" % (h[:8], h[8:12], h[13:16], h[17:20], h[20:32])
     tmp = path.with_name(path.name + ".tmp.%d" % os.getpid())
-    script = ("set -e; rm -f /w/%(t)s; truncate -s %(s)d /w/%(t)s; "
-              "mkfs.ext4 -q -F -b 4096 -L %(l)s -U %(u)s -E hash_seed=%(u)s,lazy_itable_init=0,lazy_journal_init=0 "
-              "/w/%(t)s" % {"t": tmp.name, "s": size, "l": label, "u": uuid})
-    C.docker("run", "--rm", "--platform", C.PLATFORM, "-e", "E2FSPROGS_FAKE_TIME=1700000000",
-             "-v", "%s:/w" % path.parent, C.SDK_IMAGE, "sh", "-c", script, capture=True, timeout=600)
+    if backend == "host":
+        if tmp.exists():
+            tmp.unlink()
+        with open(tmp, "wb") as f:
+            f.truncate(size)
+        env = dict(os.environ, E2FSPROGS_FAKE_TIME=str(BLANK_FAKE_TIME), MKE2FS_CONFIG=str(MKE2FS_CONF))
+        try:
+            C.run([str(e2fs_sbin() / "mkfs.ext4")] + blank_mkfs_args(label) + [str(tmp)], env=env, capture=True,
+                  timeout=600)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+    elif backend == "builder":
+        from psl import builder as BL
+        stage = path.parent / (".blank-%s.%d" % (label, os.getpid()))
+        if stage.exists():
+            raise ProvisionError("临时目录已存在：%s" % stage)
+        stage.mkdir()
+        try:
+            cp = BL.sdk_run(["sh", "-c", _blank_script(tmp.name, size, label)], mounts=[(stage, "/w", "out")],
+                            env={"E2FSPROGS_FAKE_TIME": str(BLANK_FAKE_TIME)}, name="provision-blank-" + label,
+                            workdir="/tmp", caches=False, capture=True)
+            if cp.returncode != 0:
+                raise ProvisionError("Builder VM 里 mkfs.ext4 失败（退出码 %d）：%s"
+                                     % (cp.returncode, ((cp.stderr or "") + (cp.stdout or "")).strip()[-300:]))
+            os.replace(stage / tmp.name, tmp)
+        finally:
+            for f in stage.iterdir() if stage.is_dir() else ():
+                f.unlink()
+            if stage.is_dir():
+                stage.rmdir()
+    elif backend == "docker":
+        C.docker("run", "--rm", "--platform", C.PLATFORM, "-e", "E2FSPROGS_FAKE_TIME=%d" % BLANK_FAKE_TIME,
+                 "-v", "%s:/w" % path.parent, C.SDK_IMAGE, "sh", "-c", _blank_script(tmp.name, size, label),
+                 capture=True, timeout=600)
+    else:
+        raise ProvisionError("未知的生成方式：%r" % backend)
+    try:
+        normalize_blank_superblocks(tmp)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     os.replace(tmp, path)
     return path
 
@@ -1529,32 +1765,69 @@ def _layout_psl_sizes(ctx: Ctx) -> Dict[str, int]:
     return dict((e["name"], int(e["size"])) for e in (ctx.dev.layout.get("psl") or {}).get("partitions", []))
 
 
+def _blank_target(ctx: Ctx, name: str) -> Tuple[Optional[int], Path, bool]:
+    """(布局里的大小, 宿主状态目录里的镜像路径, 已经有一个能用的)。"""
+    size = _layout_psl_sizes(ctx).get(name)
+    out = ctx.dev.work_dir / "images" / (name + ".ext4")
+    ready = bool(size) and out.is_file() and out.stat().st_size == size and (_image_fs(out) or {}).get("type") == "ext4"
+    return size, out, ready
+
+
+def _mkfs_probe(ctx: Ctx) -> Tuple[Optional[str], str]:
+    """choose_mkfs() 的结果，一次检查只探测一次。"""
+    probe = ctx.opts.get("_mkfs_probe")
+    if probe is None:
+        try:
+            probe = choose_mkfs()
+        except ProvisionError as e:
+            probe = (None, str(e))
+        ctx.opts["_mkfs_probe"] = probe
+    return probe
+
+
+def _blank_session(ctx: Ctx):
+    """要在 Builder VM 里生成空白镜像时，三个镜像共用一次开机（vm_session：已经在运行就不动）；否则什么都不做。"""
+    import contextlib
+    need = [n for n, o in BLANK_IMAGES if not ctx.opts.get(o) and not _blank_target(ctx, n)[2]]
+    if need and not ctx.failed and _mkfs_probe(ctx)[0] == "builder":
+        from psl import builder as BL
+        return BL.vm_session()
+    return contextlib.nullcontext()
+
+
+BLANK_IMAGES = (("psl_meta", "meta_image"), ("psl_home", "home_image"), ("psl_var0", "var_image"))
+
+
 def _blank_image(ctx: Ctx, name: str, opt: str, problems: List[str]) -> Optional[Path]:
-    """--var-image / --home-image / --meta-image；没给就在宿主状态目录里用 docker 的 mkfs.ext4 生成。"""
+    """--var-image / --home-image / --meta-image；没给就在宿主状态目录里生成空白 ext4（choose_mkfs：默认宿主的
+    e2fsprogs，不能用时 Builder VM；Docker 只在明确要求时）。"""
     given = ctx.opts.get(opt)
     if given:
         return Path(given).resolve()
-    size = _layout_psl_sizes(ctx).get(name)
+    size, out, ready = _blank_target(ctx, name)
     if not size:
         problems.append("布局档案里没有 %s 的大小" % name)
         return None
-    out = ctx.dev.work_dir / "images" / (name + ".ext4")
-    if out.is_file() and out.stat().st_size == size and (_image_fs(out) or {}).get("type") == "ext4":
+    if ready:
+        try:
+            stale = normalize_blank_superblocks(out, dry_run=True)
+        except ProvisionError:
+            stale = 0
+        if stale:   # 沿用旧镜像，不改它（若已被挂载写过，改目录哈希的符号会弄坏目录索引）
+            C.warn("沿用宿主状态目录里已有的 %s：它有 %d 个超级块和现在生成的不同（多半是 2026-12-14 前用 Docker 生成的，"
+                   "超级块里的写入量统计不为 0），所以字节和现在生成的不同。要用现在的字节，删掉这个文件再运行" % (out, stale))
         return out
     if ctx.failed:
         problems.append("没有给 --%s；前面的检查（%s）没有通过，暂不生成空白镜像" % (opt.replace("_", "-"), "、".join(ctx.failed)))
         return None
-    ok, why = ctx.opts.get("_docker_probe") or (None, "")
-    if ok is None:
-        ok, why = docker_mkfs_available()
-        ctx.opts["_docker_probe"] = (ok, why)
-    if not ok:
+    backend, why = _mkfs_probe(ctx)
+    if backend is None:
         problems.append("没有给 --%s，也生成不了空白镜像（%s）。用 mkfs.ext4 -b 4096 做一个 %s 的镜像再传进来"
                         % (opt.replace("_", "-"), why, _fmt_size(size)))
         return None
     try:
-        C.info("生成空白 ext4 镜像 %s（%s，docker 里的 mkfs.ext4 -b 4096）" % (out, _fmt_size(size)))
-        return make_blank_ext4(out, size, name)
+        C.info("生成空白 ext4 镜像 %s（%s，mkfs.ext4 -b 4096，%s）" % (out, _fmt_size(size), why))
+        return make_blank_ext4(out, size, name, backend=backend)
     except C.PslError as e:
         problems.append("生成 %s 的空白镜像失败：%s" % (name, str(e).splitlines()[0]))
         return None
@@ -1596,10 +1869,11 @@ def chk_artifacts(ctx: Ctx) -> Tuple[bool, str]:
         ctx.init_boot = {"path": str(ib), "size": size, "sha256": C.sha256_file(ib)}
     # ---- rootfs
     want_fs = "erofs" if ctx.opts.get("root_mode") == "ro" else "ext4"
-    sources = {"psl_root0": _resolve_rootfs(ctx),
-               "psl_meta": _blank_image(ctx, "psl_meta", "meta_image", problems),
-               "psl_home": _blank_image(ctx, "psl_home", "home_image", problems),
-               "psl_var0": _blank_image(ctx, "psl_var0", "var_image", problems)}
+    with _blank_session(ctx):
+        sources = {"psl_root0": _resolve_rootfs(ctx),
+                   "psl_meta": _blank_image(ctx, "psl_meta", "meta_image", problems),
+                   "psl_home": _blank_image(ctx, "psl_home", "home_image", problems),
+                   "psl_var0": _blank_image(ctx, "psl_var0", "var_image", problems)}
     images: Dict[str, dict] = {}
     for name in ("psl_meta", "psl_home", "psl_var0", "psl_root0"):
         f = sources[name]
@@ -2829,7 +3103,7 @@ def register(sub) -> None:
     p.add_argument("--rootfs", metavar="文件", help="根文件系统镜像（默认 stageA 的 ext4；--root-mode ro 时是 erofs）")
     p.add_argument("--init-boot", metavar="文件",
                    help="PSL 的 init_boot 镜像（默认 stageA out/local-only/init_boot.psl.img；模拟设备默认生成对应的假镜像）")
-    p.add_argument("--var-image", metavar="文件", help="psl_var0 的 4 KiB 块 ext4 镜像（默认用 docker 里的 mkfs.ext4 生成）")
+    p.add_argument("--var-image", metavar="文件", help="psl_var0 的 4 KiB 块 ext4 镜像（默认生成空白镜像：宿主的 e2fsprogs，不行时 Builder VM；PSL_PROVISION_MKFS=host|builder|docker 可指定）")
     p.add_argument("--home-image", metavar="文件", help="psl_home 的 4 KiB 块 ext4 镜像（默认同上）")
     p.add_argument("--meta-image", metavar="文件", help="psl_meta 的 4 KiB 块 ext4 镜像（默认同上）")
     p.add_argument("--root-mode", choices=("rw", "ro"), default="rw", help="rw = 可写 ext4 根（默认）；ro = erofs 只读根")

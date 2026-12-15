@@ -14,8 +14,12 @@
 #           （按 psl repo list 的结果决定，不看仓库目录里碰巧有什么文件：锁里有而仓库里不完好的包是失败，不是“不装”）。
 # 前提：psl repo build 已经构建好仓库（psl repo verify --strict 通过）；stageA 的锁定快照（cache/rootfs-lock-db、
 #       cache/pkg）和宿主镜像 psl-alarm-host 在。只读取 stageA，不改它。
-# 在一次性容器里做（--privileged：要在新根里挂 /proc /sys /dev 再 chroot，与 stageA 的 rootfs 构建相同；没有网络）。
-# 根目录和中间文件都在容器里，结束时随容器删除；宿主上只写输出目录和 logs/base/image-build*.log。
+# 后端 PSL_BUILD_BACKEND（和 stageA 的 rootfs 构建相同）：
+#   builder（默认，不用 Docker）  Builder VM 里 stageA/builder/job.sh alarm：锁定的引导 tarball 解开的目录代替
+#                                  psl-alarm-host 镜像，每次一层新的 overlay（vrun.sh，root，要在新根里挂 /proc /sys /dev
+#                                  再 chroot）；输出先写在虚拟机的缓存盘上，结束后取回输出目录（--out 要在 WORK 里）
+#   docker                        一次性容器（psl-alarm-host 镜像，--privileged，没有网络）
+# 根目录和中间文件都在容器（虚拟机）里，结束时删除；宿主上只写输出目录和 logs/base/image-build*.log。
 set -uo pipefail
 # Python（psl 的子进程）会把 C 的 LC_CTYPE 换成裸的 UTF-8：/bin/bash 3.2 在那个 locale 下把变量名后面紧跟的中文字节
 # 当成变量名的一部分。这里的脚本不依赖 locale，去掉它
@@ -100,8 +104,19 @@ for p in json.load(sys.stdin)["packages"]:
     print(p["name"], p["state"], p.get("version") or "-")' > "$PKGSTATE" || die "psl repo list --json 失败"
 
 SHA=$(sed -n 's/^ALARM_TARBALL_SHA256=//p' "$STAGEA/rootfs/bootstrap.lock" | head -1)
-IMAGE=${PSL_IMAGE_HOST:-psl-alarm-host:${SHA:0:12}}
-docker image inspect "$IMAGE" >/dev/null 2>&1 || die "没有宿主镜像 ${IMAGE}：先运行 stageA 的 rootfs/fetch-bootstrap.sh"
+BACKEND=${PSL_BUILD_BACKEND:-builder}
+case "$BACKEND" in
+  builder)
+    IMAGE="Builder VM（stageA/builder/job.sh alarm：引导 tarball ${SHA:0:12} 解开的目录）"
+    [ -f "$STAGEA/cache/bootstrap/ArchLinuxARM-aarch64-latest.tar.gz" ] || die "没有引导 tarball：先运行 stageA 的 rootfs/fetch-bootstrap.sh"
+    # wrel 路径：WORK 下的路径 → 相对 WORK 的路径（虚拟机里在 /psl/src/ 下）
+    wrel() { case "$1" in "$WORK"/*) echo "${1#"$WORK"/}" ;; *) die "Builder VM 后端只能用 WORK（${WORK}）里的路径：$1" ;; esac; }
+    wrel "$OUT" > /dev/null; wrel "$STAGEA" > /dev/null ;;
+  docker)
+    IMAGE=${PSL_IMAGE_HOST:-psl-alarm-host:${SHA:0:12}}
+    docker image inspect "$IMAGE" >/dev/null 2>&1 || die "没有宿主镜像 ${IMAGE}：先运行 stageA 的 rootfs/fetch-bootstrap.sh" ;;
+  *) die "PSL_BUILD_BACKEND=${BACKEND}：只能是 builder 或 docker" ;;
+esac
 
 # 锁里有这个包吗（有版本）。锁里有的包一定是完好的：上面的 verify --strict 已经保证了，这里再看一眼状态
 locked() { awk -v n="$1" '$1 == n && $3 != "-" { f = 1 } END { exit !f }' "$PKGSTATE"; }
@@ -148,11 +163,29 @@ rm -f "$PKGSTATE"
 say "宿主镜像 ${IMAGE}；要装的包：${targets[*]}；ext4：${EXT4}；开发镜像：${PSL_DEV_AUTOLOGIN:-1}；仓库签名：$([ $SIGNED = 1 ] && echo 已签名、验签 || echo 未签名)"
 df -k "$ROOT" | awk 'NR == 2 { printf "开始时磁盘可用：%.1f GiB\n", $4 / 1048576 }'
 
-docker run --rm --init --pull never --privileged --platform linux/arm64 --network none --name "psl-base-image-$$" \
-  -e PSL_REPO_NAME="$NAME" -e PSL_IMAGE_META_ORDER="$META_ORDER" -e PSL_IMAGE_EXT4="$EXT4" -e PSL_DEV_AUTOLOGIN="${PSL_DEV_AUTOLOGIN:-1}" \
-  "${vols[@]}" "$IMAGE" bash /img/mkimage.sh "${targets[@]}"
-rc=$?
+envs=(-e PSL_REPO_NAME="$NAME" -e PSL_IMAGE_META_ORDER="$META_ORDER" -e PSL_IMAGE_EXT4="$EXT4" -e PSL_DEV_AUTOLOGIN="${PSL_DEV_AUTOLOGIN:-1}")
+if [ "$BACKEND" = docker ]; then
+  docker run --rm --init --pull never --privileged --platform linux/arm64 --network none --name "psl-base-image-$$" \
+    "${envs[@]}" "${vols[@]}" "$IMAGE" bash /img/mkimage.sh "${targets[@]}"
+  rc=$?
+else
+  # 同样的挂载换成 job.sh alarm 的写法（-v 相对 WORK）；/out 先写在缓存盘上（--out-local），成功后取回 $OUT
+  jargs=()
+  set -- "${vols[@]}"
+  while [ $# -gt 0 ]; do
+    spec=$2; shift 2
+    host=${spec%%:*}; rest=${spec#*:}
+    if [ "$rest" = /out ]; then jargs+=(--out-local /out); else jargs+=(-v "$(wrel "$host"):$rest"); fi
+  done
+  (cd "$WORK/devtools" && PSL_WORK="$WORK" python3 bin/psl builder job --start --name "psl-base-image-$$" \
+     --collect "$(wrel "$OUT")" stageA/builder/job.sh alarm "${jargs[@]}" "${envs[@]}" -- bash /img/mkimage.sh "${targets[@]}")
+  rc=$?
+fi
 [ $rc = 0 ] || die "容器里的构建失败（退出码 ${rc}）"
+if [ "$BACKEND" = builder ] && [ $EXT4 = 0 ] && [ -e "$OUT/psl-rootfs-aarch64.ext4" ]; then
+  # mkimage.sh 在 docker 里直接写 $OUT，会自己去掉；虚拟机里它写的是空的缓存目录，这一步在宿主上补
+  say "去掉上一次构建留下的 ext4（与新的 SHA256SUMS 对不上）"; rm -f "$OUT/psl-rootfs-aarch64.ext4" "$OUT/e2fsck.log"
+fi
 # 镜像只读（容器里已经 chmod 过，但 Docker Desktop 的文件共享不一定把权限位带到宿主）
 chmod 444 "$OUT"/psl-rootfs-aarch64.erofs
 [ $EXT4 = 0 ] || chmod 444 "$OUT"/psl-rootfs-aarch64.ext4

@@ -132,6 +132,10 @@ seccomp 沙箱的问题，`file -S`（makepkg 本来就这么用）或 `readelf 
 
 ## 自测（`tests/`）
 
+`api-test.py`、`uidmap-test.py`、`hygiene-test.py`、`base-export-test.py` 是 **Docker 后端测试**：测的就是 Docker 版 SDK
+（`psl-sdk` 镜像、`run_in_sdk` 的一次性容器、底座导入），只在 `PSL_BUILD_BACKEND=docker` 和 CI 里用到，不算“本地要 Docker”。
+本地默认的 Builder VM 后端（SDK 根、`sdk_run`）由 `../tests/unit/test_builder_sdk.py`、`test_nodocker_paths.py` 覆盖。
+
 | 文件 | 内容 |
 |---|---|
 | `unit-test.py` | 不需要 Docker 的单元测试：包集合哈希的规范化、锁头解析与 `lock_problems`、rootfs/数据库一致性、`psl sdk run` 参数、uid 映射的启用条件和 docker 参数、清理时选哪些镜像 |

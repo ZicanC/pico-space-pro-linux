@@ -28,6 +28,9 @@
 # Verification of the built image: docker/verify-emu-qemu.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Docker-backend script: its subject is the psl-emu-vivian-qemu Docker image (psl emu --runner docker, CI),
+# so running it is the explicit Docker opt-in that stages/stageB/env.sh asks for (M5.8).
+export PSL_STAGEB_RUNNER=docker
 # shellcheck source=../env.sh
 source "$HERE/../env.sh"
 source "$STAGEB_DIR/qemu/VERSION"

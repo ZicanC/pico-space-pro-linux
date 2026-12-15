@@ -66,6 +66,7 @@ case "$WHAT" in
   outputs)
     list_or_rm "$O/kernel/base" "$O/kernel/debug" "$O/drivers" "$O/userspace" "$O/bionic" "$O/run-all" ;;
   docker)
+    export PSL_STAGEB_RUNNER=docker          # this subcommand is about Docker objects: explicit opt-in (env.sh)
     docker system df -v 2>/dev/null | awk '/^psl-stageb/'
     for v in $(docker volume ls --format '{{.Name}}' | grep -E '^psl-stageb-qemu-.+'); do
       echo "private QEMU clone: $v"

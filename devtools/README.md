@@ -361,7 +361,10 @@ tools/workspace.py psl displaytest --link mr-dpu
   - `local/pkgs/tests/run-runtime-check.py`：70 条 PASS、**5 条 FAIL**（`logs/closeout/runtime-check.out`）。失败的都和 SDK 底座
     （= stageA 的 rootfs）里现在预装了 `psl-compositor`、`monado-pico 25.1.0-4` 有关：linger 文件属于 `psl-compositor`、`monado-pico`
     不是作为依赖装上的、`pacman -Qkk` 报 `monado-pico` 的文件被改过。这个检查上一次跑是 2026-12-11 早上，在 stageA 冻结之前；
-    检查脚本的判据没有动，哪几条该跟着 stageA 改没有处理。
+    检查脚本的判据没有动，哪几条该跟着 stageA 改没有处理。2026-12-14 跟进：默认改在 Builder VM 的 SDK 根里跑（`PSL_BUILD_BACKEND=docker`
+    用容器），判据跟着 stageA 改了：rootfs 预装的 `monado-pico` 先换装成 psl-local 的构建并记成依赖（不换的话测的是 rootfs 那份）、
+    核对被测包的版本都等于 psl-local 里的、rootfs 自带的 linger 测时挪开测完放回。禁用 Docker 时 82 条 PASS、0 条 FAIL
+    （见 `local/pkgs/README.md`「运行时检查」）。
   - `provision/tests/qemu-e2e.sh`：**没有跑成**（退出码 2，“环境不满足：缺少 stageA 的 `out/qemu-assets/vendor_ramdisk.cpio.lz4`”），
     所以这个脚本和 `in-container/e2e-qemu.sh` 里改过的写法只过了语法检查和 shellcheck。
   - `local/sdk-tests/monado-build-test.sh`（改了一行日志）没有重跑。

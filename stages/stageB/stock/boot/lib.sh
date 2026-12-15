@@ -4,6 +4,7 @@
 # Common helpers of the stock-boot experiments (sourced by the NN-*.sh scripts).
 # shellcheck source=../../env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../env.sh"
+stageb_docker_gate   # 原厂内核的启动实验，没有不用 Docker 的版本（drun 有的在管道里：开头就拦）
 B="$STAGEB_DIR/stock/boot"         # these scripts
 I="$STAGEB_DIR/initramfs"          # common initramfs builder
 O="$OUT_DIR/stock-boot"            # build output (may contain stock modules: never distributed)

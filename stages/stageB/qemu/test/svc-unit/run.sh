@@ -11,6 +11,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STAGEB="$(cd "$HERE/../../.." && pwd)"
 # shellcheck source=../../../env.sh
 source "$STAGEB/env.sh"
+stageb_docker_gate   # 在 stage B 工具容器里编译运行；没有不用 Docker 的版本（drun 在管道里：开头就拦）
 OVL_REL="${SVCU_OVERLAY:-qemu/overlay}"
 case "$OVL_REL" in /*) OVL_REL="${OVL_REL#"$STAGEB"/}" ;; esac
 [ -f "$STAGEB/$OVL_REL/hw/misc/vivian/vivian-lq.c" ] || die "no vivian sources under $OVL_REL"

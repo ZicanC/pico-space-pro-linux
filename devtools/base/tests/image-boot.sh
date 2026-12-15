@@ -75,7 +75,8 @@ echo "仓库镜像的启动测试 ${STAMP}（UTC）：实例 ${NAME}，SSH 端�
 for need in "$REAL_STAGEA/out/test-kernel/Image" "$REAL_STAGEA/out/initramfs/psl-initramfs.cpio.lz4" "$REAL_STAGEA/rootfs/rootfs.conf"; do
   [ -e "$need" ] || { echo "缺少 stageA 的 ${need#"$REAL_STAGEA"/}（模拟器要用 stageA 的测试内核和 initramfs）"; echo "RESULT: SKIP"; exit 77; }
 done
-others=$(docker ps --filter label=psl.emu --format '{{.Names}}' 2>/dev/null | xargs)
+# 正在运行的 psl emu 实例（原生进程和 docker 容器都算；psl emu list 只在有 docker 实例时才问 Docker）
+others=$(./bin/psl emu list 2>/dev/null | awk '$2 == "运行中" { print $1 }' | xargs)
 if [ -n "$others" ]; then
   echo "已有模拟器实例在运行（${others}）：同一时间只起一个，这次不启动"; echo "RESULT: SKIP"; exit 77
 fi

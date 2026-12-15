@@ -22,6 +22,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../env.sh
 source "$HERE/../../env.sh"
+stageb_docker_gate   # QEMU 构建的冒烟（含原厂内核启动）在 Docker 卷和工具容器里；drun 有的在 $(...) 里：开头就拦
 
 QEMU_DIR="$HERE/.."
 ALL_CASES="qtest qtest-apis icount test-flat test-switch stock-flat stock-switch"

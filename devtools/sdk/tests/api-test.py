@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """SDK 自测：psl.sdk 的 Python API（sdk_image / run_in_sdk）。在宿主上运行（Python ≥3.9，只用标准库）：
+【Docker 后端测试】测的就是 Docker 版 SDK（psl-sdk 镜像、run_in_sdk 的一次性容器）：只在 PSL_BUILD_BACKEND=docker / CI 用到，
+不算“本地要 Docker”。本地默认的 Builder VM 后端（SDK 根、sdk_run）由 tests/unit/test_builder_sdk.py 等覆盖。
     /usr/bin/python3 devtools/sdk/tests/api-test.py
 需要已构建的 psl-sdk:latest。临时目录在 devtools/out/tmp/sdk-api-test（测完删掉）。
 """

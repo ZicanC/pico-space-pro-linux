@@ -66,6 +66,7 @@
 
 ### 2.1 前提
 - macOS 或 Linux 主机，`bash`（3.2 可用）、`python3`、Docker（Docker VM ≥ 4 核 / 6 GiB；本项目在 10 核 / 7.75 GiB 的共享 VM 上跑，构建 `-j4`、QEMU `-smp 1`）。工具镜像 `psl-stageb-base:1` 缺失时由 `docker/Dockerfile.base` 构建（Debian trixie、clang-19、gcc-14）。
+- 2026-12-14 起本地默认不用 Docker（M5.8）：`env.sh` 里的 `docker`、`drun`、`ensure_base_image` 只在明确选了 Docker 时才运行（`PSL_STAGEB_RUNNER=docker`，或构建脚本原来的 `PSL_BUILD_BACKEND=docker`）；否则打印不用 Docker 的对应并以退出码 2 结束：QEMU 和 `vivian-ep` 用 `qemu/build-qemu-macos.py` 原生构建，设备模型测试用 `qemu/test/run-native.py`，内核、驱动和导出用 `psl build system`（Builder VM），带模型的设备用 `psl simtest --backend vivian-qemu`。`stock/dts/make-virt-dtb.sh` 在宿主上直接运行（`-P` 用原生构建的固定版本 QEMU，DTB 与容器里生成的逐字节相同）。原厂内核、原厂模块和 ACK 的研究（P0、P3 的原厂内核运行、`stock/`）、SERVICES 主机单测 `qemu/test/svc-unit/run.sh`、只经 `drun` 的其他旧构建和测试（`userspace/` 下除 `dfs/` 以外的构建、`initramfs/`、`qemu/test/` 的 smoke 和 mechanism 测试等）以及下面的 `run-all.sh` 只有 Docker 版本。CI（`.github/scripts/stageb-ci.sh`）设 `PSL_STAGEB_RUNNER=docker`。
 - 原厂固件提取物（只在构建 / 运行时按路径引用，`env.sh` 可改）：
   - `PSL_BOOT_DIR=WORK/6.3.1-b19307/boot`（`boot/kernel` = 原厂 GKI Image）
   - `PSL_FS_DIR=/Volumes/psl-casefs/6.3.1-b19307/fs`（`vendor_dlkm`、`system_dlkm`、`vendor/lib64`、`system_ext/lib64`；大小写敏感卷）

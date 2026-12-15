@@ -58,6 +58,8 @@ set -uo pipefail
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=env.sh
 source "$S/env.sh"
+# 整个阶段 B 的 Docker 复现流程（M5.8 之前）：默认只打印不用 Docker 的做法；PSL_STAGEB_RUNNER=docker 才运行
+case " $* " in *" -h "*|*" --help "*|*" --list "*) ;; *) stageb_docker_gate ;; esac
 set +e +o errexit          # env.sh turns on -e; every step here checks its results itself
 set -uo pipefail
 cd "$S" || exit 2

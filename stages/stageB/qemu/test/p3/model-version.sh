@@ -22,6 +22,7 @@ if [ -z "${QEMU_VOLUME:-}" ] && [ "${PSL_BUILD_BACKEND:-builder}" != docker ]; t
   [ -f "$BIN" ] || { echo "no QEMU binary at $BIN (qemu/build-qemu-macos.py, or QEMU_BIN=)"; exit 1; }
   from="native:${BIN#"$STAGEB_DIR"/}"
 else
+  stageb_docker_gate "不设 QEMU_VOLUME：读原生构建 out/macos/qemu-system-aarch64（QEMU_BIN=<路径> 选别的）"   # 下面的 docker run 在 $(...) 里
   BIN=; from="volume:$VOL"
 fi
 Q=$STAGEB_DIR/qemu

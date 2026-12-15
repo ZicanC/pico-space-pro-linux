@@ -53,6 +53,8 @@ if [ "${QEMU_FORCE_VERIFY:-0}" != 1 ] && [ -f "$STAMP" ] && grep -q "^sha256=$QE
   exit 0
 fi
 
+# gpg 在工具容器里运行（drun 在 $(...) 里）：没选 Docker 时先拦下
+stageb_docker_gate "QEMU_SKIP_GPG=1 bash qemu/fetch-qemu.sh（只核对 VERSION 里固定的 SHA-256）"
 fetch "$KEY_URL" "$KEY"
 
 # gpg runs in the tool image (the host may not have gnupg); throw-away keyring.

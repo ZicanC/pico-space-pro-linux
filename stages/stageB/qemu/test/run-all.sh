@@ -22,6 +22,13 @@ PFX=${1:?usage: run-all.sh LOG_PREFIX [JOBS]}
 JOBS=${2:-3}
 VOL=${QEMU_VOLUME:-psl-stageb-qemu}
 export QEMU_VOLUME=$VOL
+# shellcheck source=../../env.sh
+source "$S/env.sh"
+set +e                      # env.sh turns on -e; this runner collects failures instead of stopping at the first
+# 对一个 Docker 卷里的 QEMU 跑：默认只打印原生的做法；PSL_STAGEB_RUNNER=docker（CI）才运行。下面的 docker 经 env.sh 的 docker()
+stageb_docker_gate "python3 qemu/test/run-native.py ${PFX}（同一份测试清单，对原生构建的 out/macos/qemu-system-aarch64）" \
+  "主机单测 tools-selftest：python3 qemu/test/tools-selftest/selftest.py（宿主 Python）" \
+  "主机单测 svc-unit（SERVICES，ASan + UBSan）没有不用 Docker 的版本（.github/scripts/stageb-ci.sh svc-unit 也是 debian:trixie 容器）"
 L=$S/logs
 SUM=$L/$PFX-summary.log
 

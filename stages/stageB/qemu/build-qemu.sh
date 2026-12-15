@@ -29,6 +29,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../env.sh
 source "$HERE/../env.sh"
+# 按 Docker 卷构建的旧脚本（M5.8）：默认只打印原生的做法；PSL_STAGEB_RUNNER=docker（CI）才运行
+stageb_docker_gate "python3 qemu/build-qemu-macos.py（同一份 qemu/VERSION 和 overlay，原生构建到 out/macos/qemu-system-aarch64）" \
+  "bash qemu/test/p3/model-version.sh --check（核对 qemu/MODEL_VERSION 记的就是这个二进制）"
 # shellcheck source=VERSION
 source "$HERE/VERSION"
 

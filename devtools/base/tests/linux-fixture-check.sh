@@ -6,7 +6,7 @@
 #   3  产物不全（没有 SHA256SUMS / 只有 config-diff.txt）：跳过并写明，不算失败
 #   4  产物坏了（Image 与 SHA256SUMS 不符、kernelrelease 与 pkgver 不符）：check() 失败，不出包
 #   5  真实的 WORK 现在是什么状态（只报告）
-# 需要 Docker 和 SDK 镜像；不联网。临时文件都在 out/tmp 下，结束时删除。
+# 一次性 SDK 环境：默认 Builder VM 的 SDK 根，PSL_BUILD_BACKEND=docker 用 SDK 镜像（base/tests/sdkctr.sh）；不联网。临时文件都在 out/tmp 下，结束时删除。
 # 日志：logs/base/linux-fixture-check.log（另存一份带时间的）。用法：base/tests/linux-fixture-check.sh
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -21,7 +21,9 @@ if [ -z "${DOCKER_CONFIG:-}" ]; then
   [ -f "$DOCKER_CONFIG/config.json" ] || echo '{}' > "$DOCKER_CONFIG/config.json"
 fi
 export PSL_JOBS=${PSL_JOBS:-3}
+# shellcheck disable=SC2034  # base/tests/sdkctr.sh 的 docker 运行方式用它
 IMAGE=${PSL_SDK_IMAGE:-psl-sdk:latest}
+. base/tests/sdkctr.sh
 PSL=./bin/psl
 FIX=base/tests/fixtures/linux
 REL=6.12.58-psl-fixture
@@ -29,6 +31,7 @@ T=$(mktemp -d out/tmp/linux-fixture.XXXXXX)
 fails=0
 nstep=0
 cleanup() {
+  sdkctr_vm_end
   rm -rf "$T"
   sed -e "s|$DOCKER_CONFIG|<DOCKER_CONFIG>|g" -e "s|$ROOT|<devtools>|g" -e "s|$HOME|~|g" "$RAW" > "$LOG"
   cp "$LOG" logs/base/linux-fixture-check.log
@@ -50,10 +53,10 @@ sums() { (cd "$1" && shasum -a 256 -- * | LC_ALL=C sort -k2); }
 K=$T/work/kernel/out/psl
 PKG=linux-pico-swan-6.12.58-1-aarch64.pkg.tar.zst
 
-echo "linux-pico-swan 配方测试 ${STAMP}（UTC），SDK 镜像 ${IMAGE}，PSL_JOBS=$PSL_JOBS"
+echo "linux-pico-swan 配方测试 ${STAMP}（UTC），$(sdkctr_desc)，PSL_JOBS=$PSL_JOBS"
+sdkctr_vm_begin || { echo "RESULT: SKIP"; exit 77; }
 mkdir -p "$K"
-docker run --rm --init --pull never --platform linux/arm64 --network none \
-  -v "$ROOT/base/tests/in-container:/t/tests:ro" -v "$ROOT/$FIX:/t/src:ro" -v "$ROOT/$K:/t/out" "$IMAGE" \
+sdkctr -v "$ROOT/base/tests/in-container:/t/tests:ro" -v "$ROOT/$FIX:/t/src:ro" -v "$ROOT/$K:/t/out" -- \
   bash /t/tests/make-kernel-fixture.sh "$REL" || { ko "生成假内核产物失败"; echo "RESULT: FAIL"; exit 1; }
 
 step "产物完整：构建；全新目录里再构建一次，结果相同"
@@ -71,8 +74,7 @@ if [ ! -e "$T/lock1" ] && grep -q '"linux-pico-swan"' "$L1"; then ok "锁条目�
 if repo "$T/lock1" "$T/r1" "$T/work" verify --rebuild 2>&1 | quiet | tail -2; then ok "verify --rebuild"; else ko "verify --rebuild 失败"; fi
 
 step "包的内容"
-if docker run --rm --init --pull never --platform linux/arm64 --network none -u 0:0 \
-     -v "$ROOT/base/tests/in-container:/t/tests:ro" -v "$ROOT/$T/r1:/t/repo:ro" -v "$ROOT/$K:/t/in:ro" "$IMAGE" \
+if sdkctr --root -v "$ROOT/base/tests/in-container:/t/tests:ro" -v "$ROOT/$T/r1:/t/repo:ro" -v "$ROOT/$K:/t/in:ro" -- \
      bash /t/tests/linux-pkg-check.sh "$REL"; then ok "linux-pkg-check.sh"; else ko "linux-pkg-check.sh 失败"; fi
 
 step "产物不全：跳过并写明"

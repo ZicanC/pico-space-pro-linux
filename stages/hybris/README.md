@@ -259,10 +259,17 @@ Vulkan，GL 用 Zink。Mesa 26.0 起有 Adreno 8 系的支持（只读到新闻�
 ./run-all.sh --no-scan    # QEMU 里不跑 393 个库的加载扫描
 ```
 
-前提（都是只读引用）：Docker；`devtools` 的 `psl-sdk:latest` 镜像（Arch Linux ARM 构建环境）；
+前提（都是只读引用）：Docker（包构建、原厂镜像生成和 `run-all.sh` 里的检查仍在容器里：原厂文件树在 WORK 之外的
+`/Volumes/psl-casefs`，Builder VM 只共享 WORK）；`devtools` 的 `psl-sdk:latest` 镜像（Arch Linux ARM 构建环境）；
 `stageA/out/rootfs/psl-rootfs-aarch64.erofs` 和 `stageA/out/test-kernel/`；原厂文件树
 `/Volumes/psl-casefs/6.3.1-b19307/{fs,apex}` 和 `6.3.1-b19307/images/{vendor,odm}.img`。路径都可以用 `env.sh` 里的变量改。
 第一次运行会联网取 AOSP 的 7 个项目（稀疏克隆，11 MB）和 libhybris 的 git 仓库，之后用 `cache/`。
+
+`qemu/run-qemu-test.sh` 单独跑时 2026-12-14 起默认不用 Docker（`PSL_HYBRIS_RUNNER=builder`）：initramfs 在 Builder VM 的
+SDK 根里打（静态的 busybox 来自阶段 A 的 rootfs），QEMU 是宿主上的 `qemu-system-aarch64`（Homebrew，TCG，参数和容器里相同），
+超时用 Homebrew coreutils 的 `timeout`；`PSL_HYBRIS_RUNNER=docker` 还走原来的 `psl-hybris-tools:1`。2026-12-14 禁用 Docker 跑过一次：
+100 秒，`GUEST-DONE fails=0`，40 个结果行和 Docker 的记录相比只差进程号，和 `RESULT install` 一行多出的说明“（rootfs 里已有同版本，文件齐全）”。阶段 A 的 rootfs 现在自己装着 libhybris、psl-hybris，
+客体里版本相同时不再重装（只核对文件），见 `tests/guest-run.sh`。
 
 ### 7.1 软件包（`pkg/`）
 

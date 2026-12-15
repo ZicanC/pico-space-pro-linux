@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """SDK 自测：Linux 宿主 uid ≠ 1000 时的 uid 映射（run_in_sdk → /opt/psl-sdk/entry.sh）。在宿主上运行：
+【Docker 后端测试】测的就是 Docker 版 SDK（psl-sdk 镜像、run_in_sdk 的一次性容器）：只在 PSL_BUILD_BACKEND=docker / CI 用到，
+不算“本地要 Docker”。本地默认的 Builder VM 后端（SDK 根、sdk_run）由 tests/unit/test_builder_sdk.py 等覆盖。
     /usr/bin/python3 devtools/sdk/tests/uidmap-test.py
 用 PSL_SDK_FORCE_UID=1001 在 macOS/Docker Desktop 上强制启用映射，检查：id -u = 1001、wheel、sudo -n true、
 /work 可写、/psl/keys 里的密钥可读、HOME、登录 shell、makepkg -s（装一个 makedepend，签名校验要用没有私钥的密钥环）。

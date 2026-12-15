@@ -98,7 +98,8 @@ if [ -f "$STAGEA/out/rootfs/tree.list" ]; then
     if [ $rc = 0 ] && grep -q '^\[未解决\] 动态分配的系统用户' "$T/meta.txt"; then ok "--meta-order：没有“没有解释”的不同；UID 的差别列为未解决"
     elif [ $rc = 0 ]; then ok "--meta-order：没有“没有解释”的不同，UID 也相同"
     else ko "--meta-order：有没有解释的不同"; fi
-    if cmp -s <(grep -v '^#' "$T/meta/packages.manifest") <(grep -v '^#' out/image/packages.manifest | grep -vE "^($(sed -n 's/^repo_packages=//p;s/^extra_alarm_packages=//p' out/image/build-info.txt | tr ' ' '\n' | sed -E 's/-[^-]+-[^-]+$//' | grep -vE '^(psl-base|psl-filesystem|psl-system|psl-update|psl-initramfs)$' | paste -sd'|' -)) "); then
+    # 空行（build-info.txt 里 extra_alarm_packages= 为空时）也要去掉：选择支里有空的一支，macOS 的 grep -E 报 empty (sub)expression
+    if cmp -s <(grep -v '^#' "$T/meta/packages.manifest") <(grep -v '^#' out/image/packages.manifest | grep -vE "^($(sed -n 's/^repo_packages=//p;s/^extra_alarm_packages=//p' out/image/build-info.txt | tr ' ' '\n' | sed -E '/^$/d; s/-[^-]+-[^-]+$//' | grep -vE '^(psl-base|psl-filesystem|psl-system|psl-update|psl-initramfs)$' | paste -sd'|' -)) "); then
       ok "--meta-order --base-only 的包集合 = 默认镜像去掉 XR、内核、密钥环之后的包集合"
     else ko "--meta-order 的包集合不同"; fi
   else ko "--meta-order 构建失败"; fi

@@ -6,6 +6,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/../../../env.sh"
+stageb_docker_gate   # 原厂 DT 的研究，没有不用 Docker 的版本（drun 在管道里：开头就拦）
 case "${1:-debian}" in
   debian) drun -e PYTHONDONTWRITEBYTECODE=1 -- bash /stageb/stock/dts/test/in-container/override-test.sh 2>&1 |
             tee "$LOG_DIR/p0-dt-qemu-override.log";;

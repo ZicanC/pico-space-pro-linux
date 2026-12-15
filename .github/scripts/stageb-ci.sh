@@ -13,6 +13,9 @@ ROOT=$(pwd -P)
 SB=$ROOT/stages/stageB
 [ -f "$SB/env.sh" ] || { echo "在仓库根目录运行" >&2; exit 2; }
 CI=${PSL_CI_BUILD:-$ROOT/.ci-build}
+# CI 的阶段 B 检查用 Docker 后端（psl-stageb-base 镜像、Docker 卷）：本地默认不用 Docker，stages/stageB/env.sh 只在
+# 明确选了 Docker 时才让 docker / drun 运行
+export PSL_STAGEB_RUNNER=docker
 export LOG_DIR=${PSL_CI_LOGS:-$CI/stageb-logs}
 export OUT_DIR=$CI/stageb-out CACHE_DIR=$CI/stageb-cache
 EMPTY=$CI/no-firmware

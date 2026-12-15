@@ -7,7 +7,7 @@
 #   7    反例：故意不可复现的包，verify --rebuild 失败并指出不同的成员
 #   8    pacman 接受引擎生成的数据库（-Sy / -Si / -Fl / 安装），与 repo-add 的结果逐字段相同
 #   9    签名：临时密钥签名、重签结果相同、验签；pacman 验签通过；改一个字节失败；另一把密钥被拒绝
-# 需要 Docker 和 SDK 镜像；不联网。临时文件都在 out/tmp 和 out/keys/repo/.test-* 下，结束时删除。
+# 一次性 SDK 环境：默认 Builder VM 的 SDK 根，PSL_BUILD_BACKEND=docker 用 SDK 镜像（base/tests/sdkctr.sh）；不联网。临时文件都在 out/tmp 和 out/keys/repo/.test-* 下，结束时删除。
 # 日志：logs/base/repro-check.log（另存一份带时间的）。用法：base/tests/repro-check.sh
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -22,7 +22,9 @@ if [ -z "${DOCKER_CONFIG:-}" ]; then
   [ -f "$DOCKER_CONFIG/config.json" ] || echo '{}' > "$DOCKER_CONFIG/config.json"
 fi
 export PSL_JOBS=${PSL_JOBS:-3}
+# shellcheck disable=SC2034  # base/tests/sdkctr.sh 的 docker 运行方式用它
 IMAGE=${PSL_SDK_IMAGE:-psl-sdk:latest}
+. base/tests/sdkctr.sh
 PSL=./bin/psl
 FIX=base/tests/fixtures
 T=$(mktemp -d out/tmp/repro-check.XXXXXX)
@@ -32,6 +34,7 @@ fails=0
 nstep=0
 
 cleanup() {
+  sdkctr_vm_end
   rm -rf "$T" "$KA" "$KB"
   rmdir out/keys/repo 2>/dev/null || true
   # 日志里不留本机路径
@@ -54,17 +57,17 @@ repo() {   # repo <锁> <仓库目录> 子命令 [参数…]
   $PSL repo $cmd --conf "$FIX/repo.conf" --lock "$lock" --repo-dir "$dir" --work "$T/work" "$@"
 }
 sums() { (cd "$1" && shasum -a 256 -- * | LC_ALL=C sort -k2); }
-incontainer() {   # incontainer <脚本> <参数…> -- <docker -v 参数…>
+incontainer() {   # incontainer <脚本> <参数…> -- <宿主:容器[:ro] 挂载…>（root，sdkctr.sh）
   local script=$1 args=() vols=()
   shift
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do args+=("$1"); shift; done
   shift
   for v in "$@"; do vols+=(-v "$v"); done
-  docker run --rm --init --pull never --platform linux/arm64 --network none -u 0:0 \
-    -v "$ROOT/base/tests/in-container:/t/tests:ro" "${vols[@]}" "$IMAGE" bash "/t/tests/$script" "${args[@]}"
+  sdkctr --root -v "$ROOT/base/tests/in-container:/t/tests:ro" "${vols[@]}" -- bash "/t/tests/$script" "${args[@]}"
 }
 
-echo "psl repo 引擎测试 ${STAMP}（UTC），SDK 镜像 ${IMAGE}，PSL_JOBS=$PSL_JOBS"
+echo "psl repo 引擎测试 ${STAMP}（UTC），$(sdkctr_desc)，PSL_JOBS=$PSL_JOBS"
+sdkctr_vm_begin || { echo "RESULT: SKIP"; exit 77; }
 df -k "$ROOT" | awk 'NR == 2 { printf "开始时磁盘可用：%.1f GiB\n", $4 / 1048576 }'
 mkdir -p "$T/work/stageA/rootfs"
 printf 'base\nsudo\n' > "$T/work/stageA/rootfs/packages.txt"

@@ -36,6 +36,7 @@ RESET=${RESET:-0}
 if [ ! -e /.dockerenv ]; then
   # shellcheck source=../../env.sh
   source "$HERE/../../env.sh"
+  stageb_docker_gate          # ACK 的构建树在 Docker 卷 psl-stageb-ack 里：原厂模块的研究，没有不用 Docker 的版本
   LOG=$LOG_DIR/p0-modbuild-setup.log
   echo >> "$LOG"   # appended: the log keeps the history of runs
   exec > >(tee -a "$LOG") 2>&1

@@ -22,6 +22,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ ! -e /.dockerenv ]; then
   # shellcheck source=../../env.sh
   source "$HERE/../../env.sh"
+  stageb_docker_gate          # 原厂模块的 ABI 研究，没有不用 Docker 的版本（drun 在管道里：开头就拦）
   L=$LOG_DIR/p0-modbuild-abi-check.log
   kos=()
   if [ $# -eq 0 ]; then

@@ -70,9 +70,17 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# -P on the host (M5.8): the pinned QEMU (qemu/VERSION + vivian-ep) also exists as the native macOS build of
+# qemu/build-qemu-macos.py; use it instead of the docker volume unless docker was asked for explicitly.
+NATIVE_PINNED=$STAGEB_DIR/out/macos/qemu-system-aarch64
+if [ "$PINNED" = 1 ] && [ -z "${PSL_IN_CONTAINER:-}" ] && ! stageb_docker_ok && [ -x "$NATIVE_PINNED" ]; then
+  QEMU_BIN=$NATIVE_PINNED
+fi
+
 # Not inside the tool container: run there.  Paths below stageb-qemu are translated to /stageb.
 if ! command -v "$QEMU_BIN" >/dev/null 2>&1 || ! command -v dtc >/dev/null 2>&1; then
   [ -z "${PSL_IN_CONTAINER:-}" ] || die "$QEMU_BIN or dtc missing inside the container (-P needs -v $PINNED_VOLUME:/qemu-build:ro)"
+  stageb_docker_gate "make-virt-dtb.sh runs on the host when qemu-system-aarch64 (Homebrew; -P: the native build $NATIVE_PINNED from qemu/build-qemu-macos.py) and dtc (brew install dtc) are on PATH"
   to_container() {
     local p=$1
     case "$p" in /*) ;; *) p="$PWD/$p";; esac
@@ -127,7 +135,10 @@ SRCS=("$B/virt-prelude.dtsi")
 SRCS+=(${DTSI[@]+"${DTSI[@]}"})
 for f in "${SRCS[@]}"; do [ -f "$f" ] || die "no such file: $f"; done
 # one cpp run over all appended sources: macros of the prelude are visible to the others
-cat "${SRCS[@]}" | cpp -nostdinc -undef -x assembler-with-cpp -P ${DEFS[@]+"${DEFS[@]}"} - > "$B/virt-append.pp.dtsi"
+# (macOS host: /usr/bin/cpp does not take -x assembler-with-cpp - "no input files" - so clang's cc -E)
+CPP=(cpp); [ "$(uname -s)" != Darwin ] || CPP=(cc -E)
+cat "${SRCS[@]}" > "$B/virt-append.src.dtsi"
+"${CPP[@]}" -nostdinc -undef -x assembler-with-cpp -P ${DEFS[@]+"${DEFS[@]}"} "$B/virt-append.src.dtsi" > "$B/virt-append.pp.dtsi"
 {
   cat "$B/virt-base.dts"
   echo
@@ -157,7 +168,7 @@ printf -- '-machine %s -cpu %s -smp %s -m %s\n' "$MACHINE" "$CPU" "$SMP" "$MEM" 
   echo "options: $(cat "$OUT.args")${EXTRA[*]:+ (dump only: ${EXTRA[*]})}"
   echo "defines: ${DEFS[*]:-(none)}"
   echo "sources: ${SRCS[*]}"
-  echo "sha256:  $(sha256sum "$OUT" | cut -d' ' -f1)  $(basename "$OUT")  ($(stat -c %s "$OUT") bytes)"
+  echo "sha256:  $(sha256sum "$OUT" | cut -d' ' -f1)  $(basename "$OUT")  ($(wc -c < "$OUT" | tr -d " ") bytes)"
   echo "delta vs machine-generated DTB: $(grep -c '^+node' "$B/added.txt" || true) subtree(s) added," \
        "$(grep -c '^[+~-]prop' "$B/added.txt" || true) propert(y/ies) changed on existing nodes," \
        "$(grep -c '^-node' "$B/added.txt" || true) node(s) removed"

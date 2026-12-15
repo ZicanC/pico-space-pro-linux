@@ -17,6 +17,7 @@
 BR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../env.sh
 source "$BR_DIR/../../env.sh"
+stageb_docker_gate          # 原厂内核在 Docker 卷里的固定版本 QEMU 上启动：研究脚本，没有不用 Docker 的版本
 
 BR_ICOUNT=0 BR_TOPO=0 BR_TRANSCRIPT="" BR_PAYLOAD="$BR_DIR/payload" BR_EXTRA_QEMU=()
 BR_DEVPROPS="" BR_QEMU_VOLUME=psl-stageb-qemu BR_LOG="" BR_MODULES="" BR_APPEND=""

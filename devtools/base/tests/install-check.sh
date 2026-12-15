@@ -1,5 +1,6 @@
 #!/bin/bash
-# 真实仓库的安装测试（base/DESIGN.md §3、§5）：在一次性容器里（SDK 镜像，root，没有网络，不用 --privileged）
+# 真实仓库的安装测试（base/DESIGN.md §3、§5）：在一次性 SDK 环境里（默认 Builder VM 的 SDK 根，PSL_BUILD_BACKEND=docker 时
+# SDK 镜像；见 base/tests/sdkctr.sh。root，没有网络，不用 --privileged）
 # 从 [psl]（out/repo/psl）+ 锁定的 ALARM 快照把 psl-base、psl-xr（有密钥时再加 psl-keyring）装进空根，核对
 #   - pacman 验签通过（有密钥时 [psl] 用 SigLevel = Required；ALARM 的包也验签）
 #   - psl-base 的依赖闭包 = stageA/rootfs/packages.lock + 本仓库的系统包
@@ -20,9 +21,12 @@ if [ -z "${DOCKER_CONFIG:-}" ]; then
   mkdir -p "$DOCKER_CONFIG"
   [ -f "$DOCKER_CONFIG/config.json" ] || echo '{}' > "$DOCKER_CONFIG/config.json"
 fi
+# shellcheck disable=SC2034  # base/tests/sdkctr.sh 的 docker 运行方式用它
 IMAGE=${PSL_SDK_IMAGE:-psl-sdk:latest}
+. base/tests/sdkctr.sh
 PUB=
 cleanup() {
+  sdkctr_vm_end
   [ -z "$PUB" ] || rm -rf "$PUB"
   # 日志里不留本机路径
   sed -e "s|$DOCKER_CONFIG|<DOCKER_CONFIG>|g" -e "s|$ROOT|<devtools>|g" -e "s|$WORK|<work>|g" -e "s|$HOME|~|g" "$RAW" > "$LOG"
@@ -33,7 +37,7 @@ cleanup() {
 trap cleanup EXIT
 exec > >(tee "$RAW") 2>&1
 
-echo "psl 仓库安装测试 ${STAMP}（UTC），SDK 镜像 $IMAGE"
+echo "psl 仓库安装测试 ${STAMP}（UTC），$(sdkctr_desc)"
 for need in "$WORK/stageA/cache/rootfs-lock-db/core.db" "$WORK/stageA/cache/pkg" "$WORK/stageA/rootfs/overlay" \
             "$WORK/stageA/rootfs/packages.lock" out/repo/psl/psl.db; do
   [ -e "$need" ] || { echo "缺少 ${need#"$WORK"/}：先构建 stageA 的 rootfs（锁定的快照）和 psl repo build"; echo "RESULT: SKIP"; exit 77; }
@@ -58,8 +62,8 @@ else
   echo "仓库没有签名（没有 out/keys/repo 或没有 psl.db.sig）：不验签，不装 psl-keyring"
 fi
 df -k "$ROOT" | awk 'NR == 2 { printf "开始时磁盘可用：%.1f GiB\n", $4 / 1048576 }'
-docker run --rm --init --pull never --platform linux/arm64 --network none -u 0:0 "${vols[@]}" "$IMAGE" \
-  bash /t/tests/install-check.sh psl "${targets[@]}"
+sdkctr_vm_begin || { echo "RESULT: SKIP"; exit 77; }
+sdkctr --root "${vols[@]}" -- bash /t/tests/install-check.sh psl "${targets[@]}"
 rc=$?
 df -k "$ROOT" | awk 'NR == 2 { printf "结束时磁盘可用：%.1f GiB\n", $4 / 1048576 }'
 exit $rc

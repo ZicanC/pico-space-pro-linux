@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """SDK 自测：镜像卫生（需要 Docker 和已构建的 psl-sdk:latest，几十秒）。在宿主上运行：
+【Docker 后端测试】测的就是 Docker 版 SDK（psl-sdk 镜像、run_in_sdk 的一次性容器）：只在 PSL_BUILD_BACKEND=docker / CI 用到，
+不算“本地要 Docker”。本地默认的 Builder VM 后端（SDK 根、sdk_run）由 tests/unit/test_builder_sdk.py 等覆盖。
     /usr/bin/python3 devtools/sdk/tests/hygiene-test.py
 A. ensure_base 的临时标签：底座先导入成 <sha12>-unverified，核对通过才打正式标签；核对失败、Ctrl-C、导入失败时
    什么标签都不留。导出用一个很小的假 tar 流代替（不读 stageA 的 ext4），核对函数用替身。

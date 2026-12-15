@@ -31,6 +31,33 @@ fi
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 die() { log "错误: $*"; exit 1; }
 
+# Docker（M5.8，2026-12-14 起本地默认不用）：阶段 B 里在宿主上直接调用 docker 的地方（drun、ensure_base_image、各脚本里的
+# docker volume / run …）都属于 M5.8 之前按容器和 Docker 卷做的研究和旧脚本。只有明确选了 Docker 才运行：
+# PSL_STAGEB_RUNNER=docker（或 PSL_BUILD_BACKEND=docker，构建脚本原来的 Docker 分支）；否则打印不用 Docker 的对应，退出码 2。
+# CI（.github/scripts/stageb-ci.sh）设 PSL_STAGEB_RUNNER=docker。Builder VM 里 builder-env.sh 换掉 docker() 和 drun，不受影响。
+# 提示写到 fd 19（source 时的 stderr）：调用处把 docker 的输出重定向到 /dev/null 时也看得到。
+exec 19>&2
+stageb_docker_ok() { [ "${PSL_STAGEB_RUNNER:-}" = docker ] || [ "${PSL_BUILD_BACKEND:-}" = docker ]; }
+# stageb_docker_gate [这个脚本自己的、不用 Docker 的对应…]：没选 Docker 时打印对应并退出（脚本开头调用）
+# shellcheck disable=SC2120  # 参数由调用它的脚本给，env.sh 自己（docker()）不给
+stageb_docker_gate() {
+  stageb_docker_ok && return 0
+  {
+    echo "${0##*/}：这一步要 Docker（psl-stageb-base 容器或 Docker 卷），本地默认不再运行（M5.8，2026-12-14 起）。"
+    if [ $# -gt 0 ]; then echo "这个脚本不用 Docker 的对应："; printf '  %s\n' "$@"; fi
+    echo "阶段 B 不用 Docker 的做法（在构建副本 WORK 里）："
+    echo "  QEMU + vivian-ep 设备模型：python3 stageb-qemu/qemu/build-qemu-macos.py（原生构建，代替 qemu/build-qemu.sh 和 Docker 卷）"
+    echo "  设备模型 qtest：python3 stageb-qemu/qemu/test/run-native.py（代替 qemu/test/run-all.sh、直接运行 qtest-*.py）"
+    echo "  内核、驱动、导出：tools/workspace.py psl build system（Builder VM；scripts/b10k-build.sh 默认也走它）"
+    echo "  带 Vivian 模型的设备：tools/workspace.py psl simtest --backend vivian-qemu（psl emu start --backend vivian-qemu）"
+    echo "原厂内核、原厂 DT、ACK 模块的研究（stock/、P0/P3 的原厂内核运行）没有不用 Docker 的版本；只经 drun 的其他旧脚本"
+    echo "（主机单测 svc-unit、userspace/ 和 initramfs/ 下的旧构建与测试、qemu/test 的 smoke / mechanism 测试等）也没有。"
+    echo "仍要原来的 Docker 版：PSL_STAGEB_RUNNER=docker bash ${0#"$STAGEB_DIR"/} …"
+  } >&19
+  exit 2
+}
+docker() { stageb_docker_gate; command docker "$@"; }
+
 # 构建公共镜像（幂等）
 ensure_base_image() {
   docker image inspect "$BASE_IMAGE" >/dev/null 2>&1 && return 0

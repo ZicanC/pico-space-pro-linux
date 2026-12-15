@@ -13,7 +13,11 @@
 #      （无头 OpenXR 会话读位姿）、记录不随时间增长、SIGINT / SIGTERM → STOP
 #   5. 安装脚本的生命周期：升级时重新启用；卸载只撤销包自己做过的（管理员自己启用的 monado.socket、linger 不动）
 #   6. psl-devkit-info、包大小、pacman -Qkk
-# 用法（宿主上）：python3 local/pkgs/tests/run-runtime-check.py
+# 目标 rootfs 自带的东西（2026-12 起阶段 A 的 rootfs 里有合成器的 monado-pico 和 psl-compositor，后者带着
+# /var/lib/systemd/linger/psl）：第 0 步把 rootfs 里已经装着的被测包换装成 psl-local 的构建（pacman -S 装依赖时不会
+# 换掉已装的包，不换的话测的是 rootfs 那份；psl-local 的版本号可能更低，明确点名 psl-local/<包> 时照装），记成依赖；
+# 第 2 步核对被测包的版本都和 psl-local 里的相同。rootfs 的 linger 暂时挪开、测完放回（这个环境用完即弃）。
+# 用法（宿主上）：python3 local/pkgs/tests/run-runtime-check.py（默认在 Builder VM 的 SDK 根里，PSL_BUILD_BACKEND=docker 用容器）
 set -uo pipefail
 
 FAILED=0
@@ -52,10 +56,31 @@ awk '!done && /^\[/ && $0 != "[options]" {
      { print }' /etc/pacman.conf > /tmp/pacman.conf
 sudo install -m 0644 /tmp/pacman.conf /etc/pacman.conf
 pacman -Sl psl-local | sed 's/^/  /'
+PRE=()                               # 目标 rootfs 里已经装着的被测包
+for p in "${ALL[@]}"; do pacman -Q "$p" > /dev/null 2>&1 && PRE+=("$p"); done
+echo "  目标 rootfs 里已有的被测包：${PRE[*]-（没有）}"
+for p in ${PRE[@]+"${PRE[@]}"}; do   # 换装 psl-local 的构建（否则下面测的是 rootfs 那份），记成依赖
+  from=$(pacman -Q "$p" | cut -d' ' -f2)
+  if pac -S --asdeps "psl-local/$p" > "/tmp/pacman-0-$p.log" 2>&1; then
+    echo "  换装 psl-local 的 ${p}：rootfs 的 ${from} → $(pacman -Q "$p" | cut -d' ' -f2)"
+  else
+    fail "换装 psl-local/${p}（rootfs 里是 ${from}）"
+    sed 's/^/  /' "/tmp/pacman-0-$p.log"
+  fi
+done
+ROOTFS_LINGER=
+if [ -e /var/lib/systemd/linger/psl ]; then
+  ROOTFS_LINGER=$(pacman -Qoq /var/lib/systemd/linger/psl 2>/dev/null || echo 管理员)
+  sudo mv /var/lib/systemd/linger/psl /tmp/rootfs-linger-psl
+  echo "  rootfs 自带 psl 的 linger（属于 ${ROOTFS_LINGER}）：暂时挪开，测完放回"
+fi
 
 # ------------------------------------------------------------------ 1
 step "1. 不是模拟器：装 psl-emu-guest 只装文件"
-expect_not "容器里 systemd-detect-virt --vm 为假（Docker Desktop 的虚拟机不算）" systemd-detect-virt -q --vm
+# 和安装脚本同样的判定（是虚拟机且不在容器里）：Docker Desktop 的虚拟机不算；Builder VM 里 run-runtime-check.py 放了
+# /run/systemd/container，算容器
+expect_not "这里不算模拟器（systemd-detect-virt：不是虚拟机，或者在容器里）" \
+  bash -c 'systemd-detect-virt -q --vm && ! systemd-detect-virt -q --container' 
 pac -S psl-emu-guest > /tmp/pacman-1.log 2>&1 || fail "pacman -S psl-emu-guest"
 grep -E 'psl-emu-guest:|psl-emu-backend:|hook' /tmp/pacman-1.log | sed 's/^/  /'
 expect "安装脚本说明了不是模拟器" grep -q '不是模拟器' /tmp/pacman-1.log
@@ -77,7 +102,12 @@ grep -E '^(Packages|Total Installed)|psl-emu-guest:|psl-emu-copro:|psl-emu-backe
 for p in "${ALL[@]}" vulkan-swrast; do
   expect "装上了 ${p}（$(pacman -Q "$p" 2>/dev/null | cut -d' ' -f2)）" pacman -Q "$p"
 done
-expect "pico-copro、psl-copro-sim、monado-pico 是作为依赖装上的" \
+expect "被测的 ${#ALL[@]} 个包都是 psl-local 的构建（装的版本 = psl-local 里的版本）" bash -c '
+  for p in "$@"; do
+    have=$(pacman -Q "$p" 2>/dev/null | cut -d" " -f2); want=$(pacman -Si "psl-local/$p" | sed -n "s/^Version *: //p")
+    [ -n "$have" ] && [ "$have" = "$want" ] || { echo "  ${p}：装的是 ${have:-（没装）}，psl-local 里是 $want"; exit 1; }
+  done' _ "${ALL[@]}"
+expect "pico-copro、psl-copro-sim、monado-pico 是作为依赖装上的（rootfs 里原有的第 0 步换装时记成依赖）" \
   bash -c 'for p in pico-copro psl-copro-sim monado-pico; do pacman -Qdq "$p" > /dev/null || exit 1; done'
 missing=0
 for f in /usr/bin/psl-app-run /usr/bin/psl-devkit-info /usr/bin/copro-cli /usr/lib/libpicocopro.so.0 \
@@ -98,7 +128,8 @@ for l in "$WANTS/psl-emu-env.service" "$WANTS/mnt-host.mount" "$WANTS/psl-copro-
   expect "安装脚本启用了 ${l#/etc/systemd/}" test -L "$l"
 done
 expect "安装脚本设了 psl 的 linger（/var/lib/systemd/linger/psl，不是包里的文件）" test -e /var/lib/systemd/linger/psl
-expect_not "linger 文件不属于任何包" pacman -Qoq /var/lib/systemd/linger/psl
+expect_not "linger 文件不属于 psl-emu-* 包（rootfs 的 ${ROOTFS_LINGER:-没有}）" \
+  bash -c 'pacman -Qoq /var/lib/systemd/linger/psl 2>/dev/null | grep -q "^psl-emu-"'
 echo "  /var/lib/psl-emu-guest/enabled: $(tr '\n' ';' < /var/lib/psl-emu-guest/enabled)"
 echo "  /var/lib/psl-emu-copro/enabled: $(tr '\n' ';' < /var/lib/psl-emu-copro/enabled)"
 expect "pacman 钩子选好了环境：/run/psl-emu-guest/monado.env → copro-sim.env" \
@@ -319,9 +350,13 @@ for p in "${ALL[@]}" vulkan-swrast; do
   printf '  %-15s %-32s 安装后 %s\n' "$p" "$(pacman -Q "$p" | cut -d' ' -f2)" "$(pacman -Qi "$p" | sed -n 's/^Installed Size *: //p')"
 done
 ls -la /psl/repo/*.pkg.tar.zst | awk '{printf "  %-72s %8d 字节\n", $NF, $5}'
-out=$(sudo pacman -Qkk "${ALL[@]}" 2>&1 | tail -n 6)
+out=$(sudo pacman -Qkk "${ALL[@]}" 2>&1 | tail -n "${#ALL[@]}")
 echo "$out" | sed 's/^/  /'
 expect "pacman -Qkk：没有被改过的文件" bash -c "! grep -E '[1-9][0-9]* altered' <<< '$out'"
+if [ -n "$ROOTFS_LINGER" ]; then
+  sudo mv -f /tmp/rootfs-linger-psl /var/lib/systemd/linger/psl
+  expect "rootfs 自带的 linger 放回原处" test -e /var/lib/systemd/linger/psl
+fi
 
 printf '\n=== 结果：%s（失败 %d 项）\n' "$([ "$FAILED" = 0 ] && echo 全部通过 || echo 有失败)" "$FAILED"
 [ "$FAILED" = 0 ]
