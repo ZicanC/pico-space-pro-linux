@@ -11,7 +11,9 @@
 
 ## 研究日志
 
-每次研究在 `docs/research-log/YYYY-MM-DD.md` 记一条：做了什么、发现了什么、下一步是什么。
+每次研究在 `docs/research-log/YYYY-MM-DD.md` 记一条：做了什么、发现了什么、下一步是什么。里程碑的测量和验收结果写在对应的结果文档里（如 `docs/simulator/`、`stages/stageB/docs/`），日志里只留一句话和链接。
+
+（2026-12-15 注：2026-12-13 以后没有新的日志，结果都直接写在了里程碑文档和 [ROADMAP](ROADMAP.md) 里。）
 
 ## 提交信息
 

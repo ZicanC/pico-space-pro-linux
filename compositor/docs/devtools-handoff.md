@@ -1,5 +1,10 @@
 # 给 devtools 的对接说明：图形会话（合成器 + Monado 上屏）
 
+> 现状（2026-12-15）：devtools 已把本目录的 `monado-pico` 配方并进 `local/pkgs/monado-pico`（补丁和头文件逐字节相同，pkgrel 另编，现在是 30）；
+> `vivian-qemu.env` 已去掉 `XRT_COMPOSITOR_NULL`（§2）。stageA 钉着的是 `monado-pico-25.1.0-4`、`psl-compositor-0.1.0-4`。包和测试默认在 Builder VM
+> 里构建，QEMU 场景用 Mac 上的原生 QEMU（[09-builder-vm-backend.md](09-builder-vm-backend.md)）。下文里“devtools 现在那个无显示的 25.1.0-1”
+> “stageA 钉着 0.1.0-3 / 预装 25.1.0-3”“在 `psl-sdk:latest` 容器里构建”是写作时的状态。
+
 写给 `devtools/`（`psl` 工具、软件包仓库、模拟器）。本目录没有改 devtools 的任何文件；下面是接入时要拿的东西和要改的地方。
 全部结论来自 arm64 容器 + QEMU（TCG）；真机上没有验证过。验证记录见 `../README.md` §3。
 
@@ -198,6 +203,7 @@ PSL_LEASE_SCANOUT_RESOLVED=vulkan|dumb   （只在 lease 时有）
   `non-desktop` 属性时走这条（模拟器里默认就是这样，除非内核命令行带 `virtio_gpu.psl_non_desktop=1`）。
 - **lease**：sway 不把 `non-desktop` 的连接器当输出，经 `wp_drm_lease_device_v1` 租给 Monado。租来以后谁把画面送上去：
   - `vulkan`：Vulkan 驱动（`VK_KHR_display` + `VK_EXT_direct_mode_display` + `VK_EXT_acquire_drm_display`）。**没有能验证它的环境。**
+    （后来模拟器可选的 Venus 路线上走到过这条，`vkCreateSwapchainKHR` 在 virtio-gpu 上失败，见 [gpu-venus.md](../../docs/simulator/gpu-venus.md) §8.3。）
   - `dumb`：Monado 自己在租来的 fd 上选模式、建 dumb buffer、每帧读回渲染结果拷进去再翻页。软件渲染的 lavapipe 没有 `VK_KHR_display`，
     所以 **QEMU 里租约只能走这条**；`LEASE_SCANOUT=auto` 会自动选它（`psl-vk-instance-ext` 探测实例扩展）。
 
@@ -206,6 +212,7 @@ PSL_LEASE_SCANOUT_RESOLVED=vulkan|dumb   （只在 lease 时有）
 数据源那部分环境（`PICO_SWAN_SOURCE`、`LD_PRELOAD` 等）不用动；本目录的测试是用 drop-in
 `monado.service.d/20-psl-sim.conf`（`EnvironmentFile=-/run/psl-comptest-env/monado-sim.env`）把它叠上去的，可以照这个做。
 换成经 copro 驱动的模拟 Vivian 时这一侧怎么改，见 `../README.md` §6。
+（2026-12-15：`vivian-qemu.env` 已去掉 `XRT_COMPOSITOR_NULL`，并用 `PICO_SWAN_SOURCE=device`；没有显卡的 `copro-sim.env`、`none.env` 仍写着它。）
 
 ## 3. 可断言的出图途径
 
@@ -305,7 +312,7 @@ First frame on the leased connector: 3552x3840, dumb buffer scanout             
 -m 3072 -smp 4                             验证用的规格（3552×3840 的帧缓冲 + 软件渲染；更小的内存没有试过）
 ```
 
-- QEMU 版本：验证用的是 Debian trixie 的 10.0.x。需要的只是 `virtio-gpu-pci`（不要 virgl / `virtio-gpu-gl`，全程软件渲染）和 QMP 的 `screendump`。
+- QEMU 版本：最初验证用的是 Debian trixie 的 10.0.x（Docker 后端仍是它）；2026-12-12 起默认是 Mac 上的原生 QEMU 11.1.4（TCG，见 [09](09-builder-vm-backend.md)）。需要的只是 `virtio-gpu-pci`（不要 virgl / `virtio-gpu-gl`，全程软件渲染）和 QMP 的 `screendump`。
   **`-display none` 就够**，所以 Stage B 冻结的那个只有 `-display none` 的 QEMU 在显示这一项上可以直接用。
 - 本目录的测试另外用了 `-fsdev … -device virtio-9p-pci` 把结果目录挂进客体；这只是测试传输，不属于被验证的链路。Stage B 的 QEMU 没有 virtfs：
   截图走 QMP 不受影响，日志改用 devtools 自己的通道（串口、virtio-blk 上的结果盘）。
@@ -338,7 +345,8 @@ First frame on the leased connector: 3552x3840, dumb buffer scanout             
 ## 5. 复现本目录的验证
 
 ```bash
-cd compositor
-./run-all.sh                    # 静态检查 → 检查器自测 → 内核 → 包 → rootfs → QEMU window / lease / nodisplay / nopatch；汇总 logs/run-all.summary
-tests/run-qemu.sh window        # 只跑一个场景（window | lease | nodisplay | nopatch）；结果 out/results/<场景>/，判定 logs/check-<场景>.log
+python3 tools/workspace.py run compositor/run-all.sh               # 全部步骤和场景见 ../README.md §3；汇总 logs/run-all.summary
+python3 tools/workspace.py run compositor/tests/run-qemu.sh window  # 只跑一个场景；结果 out/results/<场景>/，判定 logs/check-<场景>.log
 ```
+
+（写作时的做法是 `cd compositor; ./run-all.sh`，场景只有 window、lease、nodisplay、nopatch 四个。）

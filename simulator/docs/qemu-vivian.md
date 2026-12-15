@@ -3,11 +3,11 @@
 同一个房间应用、同一段录制、同一个 `monado-service`，协处理器后端从 copro-sim 换成 Stage B 的 Vivian 模型（QEMU 设备 `vivian-ep`，`sim-replay=<replay.bin>`），比较两边的运行目录。照 `stages/stageB/docs/m4-replay.md` 第 5 节搭的。全部结论是合成测试。
 
 ```bash
-PSL_SIM_RUNNER=docker tools/workspace.py run simulator/tests/qemu/run-vivian.sh
+tools/workspace.py psl simtest --backend vivian-qemu --scenario backend-tour
 ```
 
-> **2026-12-14 起退役。** 这个脚本要 Docker（monado-pico-build、psl-sim-tools、psl-emu-vivian-qemu 三个镜像），不带
-> `PSL_SIM_RUNNER=docker` 时只打印替代命令、退出码 2；`repeat-vivian.sh`、`build-monado-pkg.sh` 也一样。不用 Docker 的做法是
+> **2026-12-14 起，原来的 `simulator/tests/qemu/run-vivian.sh` 退役。** 它要 Docker（monado-pico-build、psl-sim-tools、psl-emu-vivian-qemu 三个镜像），只有
+> `PSL_SIM_RUNNER=docker tools/workspace.py run simulator/tests/qemu/run-vivian.sh` 才运行，否则只打印替代命令、退出码 2；`repeat-vivian.sh`、`build-monado-pkg.sh` 也一样。不用 Docker 的做法是
 > `tools/workspace.py psl simtest --backend vivian-qemu --scenario backend-tour`：在 psl 的虚拟设备里，Vivian 模型在原生 QEMU 里回放录制，
 > 检查项和 copro-sim 后端相同。带当前驱动补丁的 monado-pico 包由 `psl build system` 的 `compositor-pkgs` 一步在 Builder VM 里构建。
 > 这里多出来的一项是“同一次运行里和 copro-sim 后端逐条对照”：现在要分两次跑 `psl simtest`（两个后端、同一个场景），再用
@@ -125,6 +125,6 @@ TCG、null 合成器、每只眼 222×480：159 帧用 110–158 秒（两遍六
 
 ## 没有覆盖的
 
-- 模型后端上没有经过合成器上屏，没有 systemd 单元（这个内核没有测试用的头显输出；第五阶段在 copro-sim 后端上测过）。
+- 模型后端上没有经过合成器上屏，没有 systemd 单元（这个内核没有测试用的头显输出；第五阶段在 copro-sim 后端上测过）。后来补充（2026-12-15）：`psl simtest --backend vivian-qemu` 里 Monado 由 systemd 的套接字激活，仍是 null 合成器（`devtools/psl/simtest_vivian.py`）。交互式模拟器的完整模式（M5.6）在模型上经过了 systemd 和合成器，但那是实时输入，不是录制回放，见 [interactive/README.md](../interactive/README.md)。
 - 降频（`throttle`）、睡眠 / 唤醒没有放进这段录制。
 - 按实时推进没有跑（模型用 QEMU 的虚拟时钟，Stage B 已说明不可能逐条相同）。

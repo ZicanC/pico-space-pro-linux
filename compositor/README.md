@@ -1,7 +1,9 @@
 # compositor：Wayland 合成器与头显显示链路（软件部分）
 
+> 现状（2026-12-15）：构建和回归默认在 Builder VM 和 Mac 上的原生 QEMU 里跑（仍是 TCG），不用 Docker，见 [docs/09-builder-vm-backend.md](docs/09-builder-vm-backend.md)。本目录的 DFS 编码和 MR 载体已在模拟器里和 Stage B 的模型接通：M2、M3 在模拟环境通过（[ROADMAP](../ROADMAP.md)、[B18 计划现状](../stages/stageB/docs/b18-mr-plan.md)）。模拟器可选的 Venus 路线（`psl displaytest --gpu venus`、`profile-gpu.py`；交互式启动器没有 Venus 开关）让 Monado 的合成跑在 Apple GPU 上，窗口合成和扫描输出仍走 CPU（[gpu-venus.md](../docs/simulator/gpu-venus.md)）；本目录自己的场景仍是软件渲染。仍然没有真机。
+>
 > 2026-12-11。全部工作只在 arm64 容器和 QEMU（TCG）里做，没有真机。§3 是验证结果（每项对应日志里的一行），§7 是没有验证的部分，
-> §5 是需要别的目录配合的改动；给 devtools 的对接说明单独在 `docs/devtools-handoff.md`。
+> §5 是需要别的目录配合的改动；给 devtools 的对接说明单独在 `docs/devtools-handoff.md`。专题文档另有 docs/06–09（帧号标记带、DFS 编码、MR 的 Alpha 载体、Builder VM 后端）。
 
 目标链路：阶段 A 的启动流程和 rootfs → 图形会话（sway）→ Monado（`pico_swan`）→ QEMU 的虚拟屏幕出图，窗口和 VR 帧都用像素断言。
 
@@ -19,10 +21,10 @@
 
 ```
 compositor/
-├── README.md、docs/{01-architecture,04-gpu-interfaces,05-hmd-output}.md、docs/devtools-handoff.md（给 devtools 的对接说明）
+├── README.md、docs/{01-architecture,04-gpu-interfaces,05-hmd-output,06-frame-mark,07-dfs-encode,08-mr-alpha,09-builder-vm-backend}.md、docs/devtools-handoff.md（给 devtools 的对接说明）
 ├── run-all.sh                 一条命令重建并重跑全部验证；汇总 logs/run-all.summary
-├── env.sh                     公共环境（docker 配置、并行度、负载等待）
-├── docker/Dockerfile          psl-compositor-tools:1（编内核 + QEMU 10 + 检查脚本用的 python）
+├── env.sh                     公共环境（PSL_BUILD_BACKEND=builder|docker、docker 配置、并行度、负载等待）
+├── docker/Dockerfile          psl-compositor-tools:1（Docker 后端用：编内核 + QEMU 10 + 检查脚本用的 python）
 ├── kernel/                    QEMU 测试内核：compositor.fragment、patches/、build-kernel.sh、tools/
 ├── pkgs/                      PKGBUILD：monado-pico（带显示输出）、psl-compositor、psl-compositor-tests；build-pkgs.sh
 ├── rootfs/                    packages.{session,test,build}.txt、packages.lock、relock.sh、build-rootfs.sh（在 stageA rootfs 上派生）
@@ -32,16 +34,18 @@ compositor/
 └── out/、cache/               产物和下载缓存（kernel/、repo/、rootfs/、results/<场景>/）
 ```
 
+现在（2026-12-12 起）在仓库根经构建副本运行，默认 Builder VM + 原生 QEMU（TCG），见 [docs/09](docs/09-builder-vm-backend.md)：
+
 ```bash
-cd ~/Documents/GitHub/pico-space-linux-work.nosync/compositor
-export DOCKER_CONFIG=<只含 {} 的 config.json 所在目录>     # 不设时用 cache/dockercfg
-./run-all.sh              # 全部：静态检查 → 检查器自测 → 内核 → 包 → rootfs → QEMU window → lease → nodisplay
-./run-all.sh --force      # 同上，构建步骤不跳过（内核、包、rootfs 全部重做）
-tests/run-qemu.sh window  # 只跑一个场景：window | lease | nodisplay；判定在 logs/check-<场景>.log
+python3 tools/workspace.py run compositor/run-all.sh              # 全部：静态检查 → 检查器自测 → 内核 → 包 → rootfs → QEMU 场景
+python3 tools/workspace.py run compositor/run-all.sh --force      # 同上，构建步骤不跳过（内核、包、rootfs 全部重做）
+python3 tools/workspace.py run compositor/tests/run-qemu.sh window  # 只跑一个场景；判定在 logs/check-<场景>.log
+PSL_BUILD_BACKEND=docker python3 tools/workspace.py run compositor/run-all.sh   # 原来的 Docker 路径
 ```
 
-前提（只读引用）：stageA 已构建（`out/rootfs`、`out/initramfs`、`cache/kernel` 里的内核源码包、`psl-alarm-host` 镜像），
-devtools 的 `psl-sdk:latest` 和 `out/repo/psl/psl-copro-sim-*.pkg.tar.zst`，`monado-pico/monado` 工作树，`pico-copro`。
+前提（只读引用）：stageA 已构建（`out/rootfs`、`out/initramfs`、`cache/kernel` 里的内核源码包），`psl builder init` 过一次（SDK 根由
+`psl builder sdk-run` 按需建，见 docs/09）；devtools 基础仓库里的 `psl-copro-sim`，`monado-pico/monado` 工作树，`pico-copro`。
+Docker 后端另要 `psl-alarm-host`、`psl-sdk:latest` 镜像，`DOCKER_CONFIG` 指向只含 `{}` 的 config.json 所在目录（不设时用 `cache/dockercfg`）。
 
 ## 3. 验证结果
 
@@ -179,7 +183,8 @@ Stage B 帧接口（`stages/stageB/docs/b11-frame-interface.md` §3）的合成�
 逐条的验证结果都在 [docs/07-dfs-encode.md](docs/07-dfs-encode.md)。
 
 这里的检查全部是自洽性检查（期望值和编码器出自同一份 AP 侧记录），结论等级是模型内部验证。和 Stage B 照 Vivian 侧记录写的
-解码器（B16）对接是独立对照，本目录没有做。
+解码器（B16）对接是独立对照，本目录没有做；后来在模拟器里由 `psl displaytest --link dpu` 做了：两条路径各 8 个用例通过，
+M2 在模拟环境通过（见 [ROADMAP](../ROADMAP.md)、[B15 比对](../stages/stageB/docs/b15-comparison.md)）。
 
 ### 3.9 MR 透视的 Alpha 载体（`logs/check-mr-window.log`、`logs/check-mr-lease.log`）
 
@@ -188,7 +193,8 @@ Stage B 帧接口（`stages/stageB/docs/b11-frame-interface.md` §3）的合成�
 `hmd-dpu-mr`（8320×2176，带 DFS）打开。载体的细节、取值、测试图案、逐条的验证结果、约定里要讨论的地方都在
 [docs/08-mr-alpha.md](docs/08-mr-alpha.md)。
 
-这里的检查是自洽性检查（截屏和图案定义比）。混合的结果由模型一侧验证。
+这里的检查是自洽性检查（截屏和图案定义比）。混合的结果由模型一侧验证：`psl displaytest --link mr` 的 14 个用例在窗口和租约两条路径、
+默认和 Venus 两条 GPU 路线上都通过，M3 在模拟环境通过（2026-12-15），见 [B18 计划的现状一节](../stages/stageB/docs/b18-mr-plan.md)。
 
 多图层（`mrq-window`、`mrq-lease`）：MR 打开时，Monado 合并图层那一步保留 Alpha（`mr-layer-alpha.patch`，对上游合并图层代码的改动，
 MR 关闭时不生效）。测试图案 `psl-xr-bars --pattern mrquads` 是透明背景的投影图层加一个不透明、一个带半透明区域的四边形图层。
@@ -252,6 +258,7 @@ MR 关闭时不生效）。测试图案 `psl-xr-bars --pattern mrquads` 是透�
 ### 5.1 stageA（rootfs / initramfs）
 
 **2026-12-12 待办：`monado-pico` 和 `psl-compositor` 要重新冻结**（已约定等 M2、M3 的包稳定后统一做一次）。
+2026-12-15：M2、M3 已在模拟环境通过；stageA 的 `local-packages.txt` 仍钉着 `monado-pico-25.1.0-4`、`psl-compositor-0.1.0-4`，这项还没做。
 
 - `monado-pico` 现在是 `25.1.0-21`：帧号标记带（§3.7）、DFS 编码（§3.8）、MR 的 Alpha 载体、多图层的 Alpha 和 `xrLocateViews` 的修正（§3.9）、交换链出错路径的修补（§3.10）。
   -13 到 -20 是别处用过的号，跳过了。-5、-8、-9、-10、-11、-12 是中间版本，文件已被替换；-6、-7 是 devtools 用过的号，本目录跳过了。
@@ -287,7 +294,7 @@ initramfs `162d9075…1c22`；它预装的就是本目录的 `monado-pico-25.1.0
 
 **约束**：`out/repo/` 里这两个包文件不能动。要换版本（任何会改变文件名或 sha256 的重建）先告诉 stageA；`pkgs/build-pkgs.sh` 不带 `--force`
 时输入没变就不会重建，带 `--force` 重建出来的哈希也相同（构建可复现），但改了源码或配方就必须升 `pkgrel` 并通知。
-之前请 stageA 做的事（换到当前构建、删掉它 overlay 里那两个 drop-in）都已完成，下面第 1、2 条现在只是记录。
+之前请 stageA 做的事（换到当前构建、删掉它 overlay 里那两个 drop-in）都已完成，上面第 1、2 条现在只是记录。
 
 **initramfs**：不需要改。本目录的 QEMU 验证用的就是 stageA 的 `psl-initramfs.cpio.lz4`（不带伪 vendor ramdisk，`psl.root=label:pslroot`）。
 真机上显示驱动 `msm_drm` 现在被 stageA 暂缓加载（连同 `copro_reset` / `copro_boot`）：要点屏必须先解决这一步（属于 A4）。在那之前没有 DRM 设备，
@@ -296,6 +303,10 @@ initramfs `162d9075…1c22`；它预装的就是本目录的 `monado-pico-25.1.0
 ### 5.2 devtools
 
 完整的对接说明在 **`docs/devtools-handoff.md`**（包和依赖、启动方式、可断言的出图途径、QEMU 显示设备和内核配置）。要改的地方：
+
+现状（2026-12-15）：第 1 条已做（devtools 的 `local/pkgs/monado-pico` 合并了本目录的配方和补丁，打开 Wayland 两项）；第 2 条对 `vivian-qemu`
+后端已做（`vivian-qemu.env` 不再写 `XRT_COMPOSITOR_NULL`，没有显卡的 `copro-sim`、`none` 仍写着）；第 3 条已做（模拟器的 vivian-qemu
+后端带 `virtio-gpu-pci`）；第 4 条没做（`psl-xr` 仍只依赖 `pico-copro`、`monado-pico`）。下面是写作时的清单：
 
 1. `local/pkgs/monado-pico`：换成（或并入）`compositor/pkgs/monado-pico/` 的配方：打开 `XRT_HAVE_WAYLAND`、`XRT_HAVE_WAYLAND_DIRECT`；
    `depends` 加 `wayland`、`libdrm`，`makedepends` 加 `wayland-protocols`（SDK 镜像里也要加）；带上 6 个补丁和 `comp_window_direct_wayland_dumb.c`。
@@ -320,6 +331,9 @@ initramfs `162d9075…1c22`；它预装的就是本目录的 `monado-pico-25.1.0
    窗口问题修掉之后没有再出现：两个场景里 `没有单元是靠超时后 SIGKILL 停下来的` 都通过（Monado 各停了两次）。
 
 ## 6. Monado 换数据源：从 copro-sim 换成经 copro 驱动的模拟 Vivian（Stage B）
+
+> 现状（2026-12-15）：本目录的场景仍用 copro-sim。devtools 的模拟器已按下面的做法换过来：`vivian-qemu` 系列后端用 `PICO_SWAN_SOURCE=device`、
+> 不用垫片（`devtools/local/pkgs/psl-emu-copro/vivian-qemu.env`），`psl displaytest` 的 M1–M3 都跑在这些后端上（[ROADMAP](../ROADMAP.md)）。
 
 `pico_swan` 的 `sim` 源就是真机源的代码路径，区别只在"设备节点在哪"。现在 QEMU 里的做法（`tests/guest/run.sh` 的 `sim_on`）：
 
@@ -353,16 +367,16 @@ QEMU 命令行要多一个 `-device vivian-ep,…`，内核要带 Stage B 的驱
 | 项 | 为什么没验证 |
 |---|---|
 | 租约 + Vulkan 驱动扫描输出（上游的 `direct_wayland`，`LEASE_SCANOUT=vulkan`） | 需要 `VK_KHR_display` + `VK_EXT_acquire_drm_display`，lavapipe 没有。QEMU 里验证的是 `dumb` 那条；租约本身（协议、sway 出租、连接器、模式选择、KMS 上屏）是验证过的，没验证的只是"由 Vulkan 驱动把图像送进帧缓冲"这一段 |
-| `LEASE_SCANOUT=auto` 选到 `vulkan` 的那个分支 | 同上。`psl-xr-env` 的选择逻辑只在包的 `check()` 里用假的探测程序测过 |
+| `LEASE_SCANOUT=auto` 选到 `vulkan` 的那个分支 | 同上，本目录的环境里走不到。`psl-xr-env` 的选择逻辑只在包的 `check()` 里用假的探测程序测过。2026-12-13 在模拟器可选的 Venus 路线上走到了：Venus 报告了这三个扩展，`auto` 选了 vulkan，但 virtio-gpu 上 `vkCreateSwapchainKHR` 返回 `VK_ERROR_FEATURE_NOT_PRESENT`（宿主没有 dma-buf），Monado 退出；Venus 下因此固定 `LEASE_SCANOUT=dumb`。见 [gpu-venus.md](../docs/simulator/gpu-venus.md) §8.3。真机 GPU 上仍没有验证 |
 | 有 VT 的内核上的 `psl-compositor-vt.service` | 本目录的测试内核没有 VT。devtools 在 Stage B 的 emu 内核（有 VT 和 fbcon）上跑过：不先切到 tty7 会话就不活跃、sway 超时退出；0.1.0-4 的单元加了 `ExecStartPre=+/usr/bin/chvt 7`（和 devtools 临时用的 drop-in 相同），**这个版本的单元本身还没有在有 VT 的内核上跑过** |
 | 显示驱动在开机之后才加载的情况 | 启动条件只在启动时判断一次；约定由加载驱动的一方 `systemctl start`，没有实测 |
 | 驱动拒绝自定义模式时的行为 | `nopatch` 场景里 virtio-gpu 接受了自定义模式（§3.5）。拒绝时脚本只告警、输出保持原模式、会话照样起来——这个分支没有被触发过 |
 | 一个输入设备都没有 | 本目录一直带着 `virtio-keyboard-pci`。devtools 在 emu 上实测：没有输入设备时 sway 的 libinput 后端启动失败。本目录没有为它加场景，也没有改合成器去容忍这种情况 |
 | `direct_wayland_dumb` 在真实 KMS 驱动上 | 只在 virtio-gpu 上跑过；`msm_drm` 是否支持租约下的 modeset 和 dumb buffer 不知道（`docs/04` §4） |
-| 帧节奏、延迟、性能 | TCG + 软件渲染下一帧要几秒，只验证了画面正确，没有任何时序结论 |
+| 帧节奏、延迟、性能 | 本目录的 TCG + 软件渲染下一帧要几秒，只验证了画面正确，没有任何时序结论。交互式模拟器的 profile（HVF；Venus 经 `profile-gpu.py`）里的实测见 [M5.11 结果](../docs/simulator/m511-results.md) 第 10–12 节和 [gpu-venus.md](../docs/simulator/gpu-venus.md) §8.6；那也是模拟环境，不代表真机 |
 | 镜片畸变（DDC 表） | 表不进仓库，QEMU 里 `PICO_SWAN_DDC_DIR` 没设，色块边界是直的 |
 | GPU 路线（Turnip / libhybris） | 只有静态分析（`docs/04`） |
-| 数据源换成经 copro 驱动的模拟 Vivian（Stage B） | 本目录用的是 copro-sim；怎么换见 §6，没有实测 |
+| 数据源换成经 copro 驱动的模拟 Vivian（Stage B） | 本目录用的是 copro-sim；怎么换见 §6，本目录没有实测。devtools 的模拟器已经这样跑（`vivian-qemu` 系列后端，`PICO_SWAN_SOURCE=device`，见 `devtools/local/pkgs/psl-emu-copro/vivian-qemu.env`），M1–M3 的 displaytest 都在它上面通过 |
 | `psl-bddisplay` 的两个 ioctl | 请求号来自静态分析，默认只演练（不带 `--commit` 不发） |
 
 真机前还缺的：`non-desktop` 在真机内核上的来源（§5.3）、bypass 帧的双眼布局和旋转方向、DPU 模式的 DFS 与帧内元数据、2D 窗口变成 XR 图层

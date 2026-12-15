@@ -15,7 +15,7 @@
 | QEMU 场景 `tests/run-qemu.sh` | Mac 上直接运行 Homebrew 的 `qemu-system-aarch64`（仍是 **TCG**，`-cpu max`）和 `tests/in-container/orchestrate.py`、`checks.py` | `psl-compositor-tools` 容器里的 QEMU 10 |
 | 检查器自测 | 宿主的 python3（只用标准库） | 同上，容器里 |
 | DFS 编码器对 AP 侧样本 | Builder VM 的一次性 chroot（aarch64 Linux 的 gcc） | 容器 |
-| 测试内核 | 不在本文范围（`kernel/`，另一项迁移） | 容器 |
+| 测试内核 | 写作时不在本文范围（另一项迁移）；现在默认也在 Builder VM 里编（`kernel/builder-job.sh`，虚拟机自己的 GCC），见 `kernel/README.md`（`354eca2`） | 容器 |
 
 ```bash
 python3 tools/workspace.py run compositor/run-all.sh          # 默认 builder
@@ -108,4 +108,4 @@ rootfs 慢在 `mkrootfs.sh` 经 9p 读两遍 4 GiB 的稀疏基础镜像（核�
 - QEMU 场景默认 TCG：判据（截屏像素、帧号）是按 TCG 下的软件渲染定的。HVF 能用：`QEMU_ACCEL=hvf tests/run-qemu.sh window`
   PASS 90/0，83 s（TCG 146 s）；只试了这一个场景，没有拿它做验收。
 - rootfs 的 9p 读取是现在最慢的一步；要快可以先把基础镜像复制到虚拟机的缓存盘（按 sha256 缓存），没有做。
-- 测试内核的迁移不在这里。
+- 测试内核的迁移不在这里，见 `kernel/README.md`（`354eca2`）。

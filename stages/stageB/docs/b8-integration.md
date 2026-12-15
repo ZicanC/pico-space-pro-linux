@@ -1,5 +1,7 @@
 # B8 集成：传感器通路与时间同步在 a / b / c 上的矩阵、比较规则、发现（key: b8-int）
 
+> 2026-12-15 注：本文引用的 `drivers/`（除 `drivers/test/p3/payloads/`）、`kernel/`、`scripts/b6-run.sh`、`scripts/b7-run.sh`、`difftest/b6-*`、`difftest/selftest-b8-*`、`stock/hdma-test/` 等，已在 2026-12-11 归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`），main 上没有。见 [README](../README.md) 开头。
+
 范围：阶段 B8 的集成侧记录。四份并行交付物——设备模型（`docs/b8-model.md`）、传感器驱动（`docs/b8-driver.md`）、时间同步驱动（`docs/b8-timesync-driver.md`）、用户态（`docs/b8-userspace.md`）——合到一起之后：补上各自列出的缺口，把 5 个 B8 运行名在三种配置上各跑两次，比较用户可见输出与设备级 transcript，接进 `run-all.sh`。
 标记：【确认】= 有运行日志（路径在同一行）；【推断】= 判断。路径相对 `stageb-qemu/`。配置：a = 原厂内核 + 原厂模块（含 `copro_common` / `copro_sensor` / `copro_als` / `time_sync`），b = 主线 6.12.58-stageb + 洁净室驱动，c = 原厂内核 + 洁净室驱动。
 

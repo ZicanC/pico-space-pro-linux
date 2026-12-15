@@ -1,5 +1,7 @@
 # stock/bringup：P1 启动运行器（原厂内核 / 主线内核 + vivian-ep）
 
+> 2026-12-14 起，本目录的运行器（以及经 `lib.sh` 的 `scripts/b10k-run-emu.sh`、`b11-run-frame.sh`、`b12-run-display.sh`、`m4-run-replay.sh`）只在 `PSL_STAGEB_RUNNER=docker` 时运行，没有不用 Docker 的版本；否则打印不用 Docker 的对应并以退出码 2 结束。带模型的设备不用 Docker 时用 `psl simtest --backend vivian-qemu`。`run-mainline.sh` 要的 `out/kernel`、`out/drivers` 只能从分支 `later/stage-b-c` 重建。
+
 P1-0 的正式脚本（取代 `out/critic-emu/run-p10.sh`）。两份运行器共用 `lib.sh`：构建 initramfs → 固定版本 QEMU（`qemu/run-qemu.sh`）带 `vivian-ep` 启动 → 串口日志 `logs/<名字>.log` + transcript → 判定。
 
 | 脚本 | 内核 | 模块 | DT |

@@ -1,5 +1,10 @@
 # desktop：Linux 空间桌面（M5）
 
+> 现状（2026-12-15）：M5 在模拟环境通过（[ROADMAP](../ROADMAP.md)）。构建和回归默认在 Builder VM 和 Mac 上的原生 QEMU（仍是 TCG）里跑，见 §8。
+> 可选的 Venus 路线上（Monado 的合成在 Apple GPU 上），本目录的 desktop-window、desktop-lease 判定器照原样通过（80/0、81/0，租约改用 dumb
+> 扫描输出），见 [gpu-venus.md](../docs/simulator/gpu-venus.md) §8.3；交互式模拟器里的吞吐见同文 §8.6 和 [M5.11 结果](../docs/simulator/m511-results.md)
+> 第 12 节。下面的结论和“没有时序结论”指的是本目录自己的 TCG 场景。仍然没有真机。
+>
 > 2026-12-12（第一、第二、第三阶段）。全部工作只在 arm64 容器和 QEMU（TCG，软件渲染）里做，没有真机。结论等级都是合成测试。
 > 开头是 M5 的验收对照表。§3、§3A、§3B 是三个阶段的验证结果，每项对应日志里的一行。§4 是已知限制，§5 是没有验证和没有做的部分，
 > §6 是需要别的目录配合的事。
@@ -97,8 +102,8 @@ desktop/
 ├── README.md、docs/01-design.md（方案和结构）、docs/02-verification.md（判定方法）、docs/03-interaction.md（回放、输入、事件流、贴墙、键盘、启动器）、
 │   docs/04-mr-hold-notify-settings.md（第三阶段：交换链、MR、停在指定帧、通知、设置）
 ├── run-all.sh                 一条命令重建并重跑全部验证；汇总 logs/run-all.summary
-├── env.sh                     公共环境（docker 配置、容器名前缀 psl-desktop-、负载等待）
-├── docker/Dockerfile          psl-desktop-tools:1（QEMU 10 + 检查脚本用的 python）
+├── env.sh                     公共环境（PSL_BUILD_BACKEND、docker 配置、容器名前缀 psl-desktop-、负载等待）
+├── docker/Dockerfile          psl-desktop-tools:1（Docker 后端用：QEMU 10 + 检查脚本用的 python）
 ├── src/                       psl-spaced（守护进程；space.h 是第二阶段的部分）、psl-spacectl（命令行客户端）、protocols/（虚拟键盘协议的接口描述）、build-dev.sh
 ├── pkgs/                      PKGBUILD：psl-desktop（程序、会话脚本、单元、默认配置、设置和通知的脚本）、psl-desktop-tests（验证用：能回放录制的 copro-sim）；build-pkgs.sh
 ├── rootfs/                    packages.apps.txt（三个应用和 mako）、packages.lock、relock.sh、build-rootfs.sh（在 compositor 的测试 rootfs 上再叠一层）
@@ -131,7 +136,7 @@ tools/workspace.py run desktop/tests/run-qemu.sh desktop-window
 - 回放场景单独跑：`tools/workspace.py run desktop/tests/make-recordings.sh`，然后 `tools/workspace.py run desktop/tests/run-container.sh replay`
   或 `tools/workspace.py run desktop/tests/run-qemu.sh desktop-replay`（租约：`desktop-replay-lease`）。
 - MR 桌面单独跑：`tools/workspace.py run desktop/tests/run-container.sh mr`，或 `tools/workspace.py run desktop/tests/run-qemu.sh desktop-mr`
-  （租约：`desktop-mr-lease`）。QEMU 的这两个场景给客体 6 GB 内存、显卡 2 GB 宿主内存，Docker 的虚拟机要有这么多可用。
+  （租约：`desktop-mr-lease`）。QEMU 的这两个场景给客体 6 GB 内存、显卡 2 GB 宿主内存（默认的原生 QEMU 直接占 Mac 的内存；Docker 后端时 Docker 的虚拟机要有这么多可用）。
 - `KEEP_PPM=1` 保留截屏原图（每张 40 MB）。默认只留 1/8 的缩略图 `out/results/<场景>/*.thumb.png`。
 - 改了 `rootfs/packages.apps.txt`，或者阶段 A 换了锁定的同步数据库，要先 `tools/workspace.py run desktop/rootfs/relock.sh`（要联网），
   再把 `out/lock/packages.lock` 拷回主仓库的 `desktop/rootfs/packages.lock`。
@@ -141,10 +146,14 @@ tools/workspace.py run desktop/tests/run-qemu.sh desktop-window
 
 前提（只读引用）：`compositor/` 已跑通（`out/kernel/Image`、`out/rootfs` 的测试 rootfs、`out/repo` 里的 `monado-pico`；第三阶段要 `monado-pico 25.1.0-12`
 以上、`psl-compositor 0.1.0-5` 以上、带 7104×3840 模式的测试内核），
-阶段 A 的 initramfs、锁定的同步数据库和 `psl-alarm-host` 镜像，devtools 的 `psl-sdk:latest` 镜像，
+阶段 A 的 initramfs 和锁定的同步数据库，`psl builder init` 过一次（Builder VM 和 SDK 根，见 §8；Docker 后端另要 `psl-alarm-host`、`psl-sdk:latest` 镜像），
 Stage B 的 `stageb-qemu/userspace/tools/frame-mark.py`（读帧号标记带，没有它时检查器退回到按时间范围找）。
 回放场景另外只读使用：`simulator/` 的 `tools/psl-sim` 和 `backend/` 的两个头文件，`monado-pico/sim/sim.c`，
 devtools 的 `psl-copro-sim` 包（容器回放用它的垫片；QEMU 用的 rootfs 里本来就有）。
+
+在 Mac 上直接进这个桌面：交互式模拟器（[simulator/interactive/README.md](../simulator/interactive/README.md)）一条命令启动到空间桌面；
+图形化的管理界面 PSLSim 见 [simulator/macos-app/README.md](../simulator/macos-app/README.md)（M5.12，代码已完成，还没有人工点过，未勾选），
+它和启动器之间的接口见 [gui-control.md](../docs/simulator/gui-control.md)。
 
 在设备（或虚拟设备）上启用：
 
@@ -579,9 +588,11 @@ Monado 的 `do_post_create_vulkan_setup` 等 10 秒就超时，之后在出错�
 
 第一阶段提的两件事（按录制回放的头部位姿源、能停住不动的头）第二阶段都用上了：M4 的录制回放和帧时钟。下面是用的过程中碰到的：
 
-1. **能回放录制的 copro-sim 没有包。** `psl-copro-sim` 包里的 `copro-sim` 是不带 `COPRO_SIM_REPLAY` 编译的。这里在自己的测试包
+1. **能回放录制的 copro-sim 没有包**（写这条时的状态）。`psl-copro-sim` 包里的 `copro-sim` 是不带 `COPRO_SIM_REPLAY` 编译的。这里在自己的测试包
    `psl-desktop-tests` 里又编了一份（`/usr/lib/psl-desktop-tests/copro-sim-replay`），并用 `systemd-run` 把它放在 `psl-copro-sim.service` 的位置上。
    如果 devtools 的包直接带上回放（设了 `COPRO_SIM_REPLAY` 就回放），这一层可以去掉。
+   现状：devtools 的 `psl-copro-sim` 已用 `-DCOPRO_SIM_REPLAY` 编译（`8882d6d`，环境里有 `COPRO_SIM_REPLAY=<录制>` 就回放）。
+   `psl-desktop-tests` 仍自己编一份 `copro-sim-replay`，可以改用它，还没改。
 2. **录制的字节和宿主有关。** 同一个轨迹脚本，在 macOS 上和在 Linux 容器里用 `psl-sim record` 生成的录制，`inputs_sha256` 不同
    （macOS 上是 `59c697e3…`，容器里是 `96887742…`）。推测是两边的数学库算三角函数差了最后一位，没有去查是哪个流。这里的录制都在容器里生成，不受影响。
    如果录制要跨机器比对摘要，要知道这件事。

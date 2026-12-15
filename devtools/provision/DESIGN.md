@@ -21,7 +21,7 @@
 | `psl/simdev.py` + `provision/fake-fastboot` | 模拟设备目录和假的 fastboot 可执行文件（命令行、输出格式、失败信息尽量与真的 fastboot + ABL + fastbootd 一致），带故障注入。 |
 | `provision/layouts/swan.json` | 设备布局档案：GPT 分区名与大小、super 里的逻辑分区与组、PSL 分区大小。只含结构；未在真机确认的字段标 `"confirmed": false`。 |
 | `psl/provision.py` | 计划（Plan/Step）、前提检查、日志式执行（journal）、回滚、真机闸门、fastboot 传输层、`install`/`restore`/`simdev` 命令。 |
-| `provision/tests/` | 容器/QEMU 测试脚本（与 lpmake/lpdump、stageA 的 psl-tool 交叉验证；模拟安装后的 super 在 QEMU 里真的启动）。 |
+| `provision/tests/` | 交叉验证和 QEMU 测试脚本（与 lpmake/lpdump、stageA 的 psl-tool 交叉验证；模拟安装后的 super 在 QEMU 里真的启动）。2026-12-14 起默认 Linux 工具在 Builder VM 的 SDK 根里、QEMU 在宿主上原生运行；`PSL_PROVISION_RUNNER=docker` 走容器（见 `README.md`）。 |
 | `tests/unit/test_lp.py` `test_avb.py` `test_simdev.py` `test_provision.py` | 单元测试（标准库 unittest，/usr/bin/python3 3.9 可跑）。 |
 
 只有一条执行路径：安装器永远通过 `fastboot` 命令行操作设备。模拟时这个命令行是 `provision/fake-fastboot`
@@ -220,7 +220,7 @@ bootloader 模式下 10、11、13 读不到需要的变量：演练里标“推�
 
 真机 = 任何不是 `sim:` 的设备。执行（`--execute`）需要**同时**满足，缺一拒绝并说明：
 
-1. `devtools/local/provision/REAL-DEVICE-UNLOCK` 存在（`local/` 不入公开仓库），由用户**手工**创建，内容三行：
+1. `devtools/local/provision/REAL-DEVICE-UNLOCK` 存在（原文“`local/` 不入公开仓库”已过时：2026-12-11 起 `devtools/local/` 已入库；这个文件含真实序列号，只能留在本机、不要提交。这个目录现在不存在，也没有写进 `.gitignore`），由用户**手工**创建，内容三行：
    `stage0-confirmed: yes`、`serial: <设备序列号>`、`i-accept-the-risk-of-bricking-this-device`。
    psl 没有任何命令会创建或修改这个文件；自动化工具和代理也不得创建它。
 2. 命令行 `--real-device --serial <同一个序列号>`。

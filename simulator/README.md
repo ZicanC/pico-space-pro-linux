@@ -4,6 +4,8 @@
 
 > **全部是合成测试。** 这里的结果只说明模拟链路自洽，不说明真机行为。Vivian 队列的轴向、单位、关节顺序来自静态分析，仍是假设（见 [monado/pico-swan/README.md](../monado/pico-swan/README.md)）。目录里没有原厂固件、二进制、数据表、标定数据或设备标识。
 
+> **同一目录里后来加的部分（2026-12-15）：** 交互式模拟器（M5.5 快速模式、M5.6 完整模式）在 [interactive/](interactive/README.md)。它的 macOS 图形前端 PSLSim（M5.12）在 [macos-app/](macos-app/README.md)：代码写好了，核心对真 QEMU 跑通了，还没有真人点过界面，所以路线图上没打勾。前端和启动器之间的约定见[前端控制接口](../docs/simulator/gui-control.md)。Apple GPU 加速（M5.10 的 Venus 路线，要显式选用，默认仍是 Lavapipe）见 [gpu-venus.md](../docs/simulator/gpu-venus.md)，性能优化（M5.11）见 [M5.11 结果](../docs/simulator/m511-results.md)。
+
 ## M4 验收对照（2026-12-12）
 
 路线图的验收标准：“在同一虚拟房间内移动头显、注视和抓取物体，回放相同轨迹可复现位姿、传感器和交互事件。”下面每一项写明在哪个后端、哪个环境里验证到了什么程度。三个环境：
@@ -41,7 +43,7 @@
 - 断连只有手柄；头显侧各传感器、协处理器链路本身的断开和恢复没有。
 - 真机休眠时 AP 自己也停、唤醒后时钟跳变和时间同步重建，没有模拟。
 - 按实时推进只在容器里测过，不要求逐条相同；带安排事件的录制没有实时检查。实时检查里的事件顺序在高负载下失败过一次，见“已知限制”。
-- Vivian 模型后端上没有经过 systemd 和合成器上屏。
+- Vivian 模型后端上的录制回放没有经过合成器上屏。（后来补充，2026-12-15：`psl simtest --backend vivian-qemu` 在 psl 的虚拟设备里回放，Monado 由 systemd 的套接字激活，但用 null 合成器，见 [docs/devtools-handoff.md](docs/devtools-handoff.md)。交互式模拟器的完整模式里，Monado 在 Vivian 模型上由 systemd 带起、经合成器上屏，但输入是实时键鼠，不是录制回放，不做逐条比较，见 [interactive/README.md](interactive/README.md)。）
 - 键鼠工具 `psl-drive` 的窗口没有现场操作过。
 - 没有碰真机。
 
@@ -70,7 +72,7 @@
 | 手柄震动 | ✅ 应用在手柄抓起物体时发震动并记 `haptic` 事件；请求经驱动到后端，驱动日志和后端日志都有 |
 | QEMU 里的 Vivian 模型回放同一段录制 | ✅ 同一个房间应用在模型后端上跑通（`tests/qemu/run-vivian.sh`，新驱动、纯 `device` 配置、Stage B 带眼动服务名的镜像）：和 copro-sim 比 8 / 8 条流逐条相同，模型上重复回放 8 / 8 相同（这一版镜像跑了两遍）。没有经过 systemd 和合成器。见 [docs/qemu-vivian.md](docs/qemu-vivian.md) |
 | 帧时钟和合成器 | ✅ 推进跟应用的帧走（约定文档现在的写法）；在真正的合成器下实测：合成器重复上屏时模拟时间不动 |
-| 虚拟房间的相机渲染（M3 用） | ✅ `psl-sim camera`：按录制的头部运动渲染两路相机帧，写成 Stage B 的相机目录。逐字节可重复，有手算的像素断言。没有接进 Stage B 的模型实跑 |
+| 虚拟房间的相机渲染（M3 用） | ✅ `psl-sim camera`：按录制的头部运动渲染两路相机帧，写成 Stage B 的相机目录。逐字节可重复，有手算的像素断言。写这一行时还没有接进 Stage B 的模型实跑。后来（2026-12-15）：整链回归生成的 `simulator/out/camera` 是 Stage B 模型的相机来源，M3 的 `psl displaytest --link mr` 和交互式模拟器完整模式的 MR 都从它派生相机目录。M3 在 2026-12-15 通过，见 [b18-mr-plan.md](../stages/stageB/docs/b18-mr-plan.md) 的“现状” |
 | SLAM 特征 / 点云、深度图 | ❌ 没做。头部位姿直接来自录制，不经过任何 SLAM 模拟 |
 | 在 QEMU 客体里、经过合成器跑 | ✅ `tests/qemu/`：compositor 的测试 rootfs 里，copro-sim 回放录制、Monado 由 systemd 带起、合成器会话上屏（window 和 lease 两条路径），房间应用跑完 80 帧的录制；数据流、截屏、重复回放、反向用例都有判定。见 [docs/qemu.md](docs/qemu.md)。没有打包，程序经共享目录送进客体 |
 
@@ -101,9 +103,12 @@
 | `app/` | 房间应用 `psl-room-app`（OpenXR，C） |
 | `tests/` | Python 单元测试、容器内的整链测试 |
 | `tests/qemu/` | QEMU 客体里经合成器回放的测试：宿主脚本、客体脚本、判定 |
+| `interactive/` | 交互式模拟器（M5.5、M5.6）：启动器 `launch.py`、输入桥 `psl-simdrive.c`、分段计时 `segtiming.py`，见 [interactive/README.md](interactive/README.md) |
+| `macos-app/` | 交互式模拟器的 macOS 应用 PSLSim 和命令行工具 `pslsim`（M5.12），见 [macos-app/README.md](macos-app/README.md) |
+| `gpu/` | M5.10 的 GPU 路线：`venus/`（构建、`profile-gpu.py`、AP 输出的分解）、`gfxstream/`、客体样例 `samples/`（[说明](gpu/samples/README.md)） |
 | `docs/` | 各种格式和接口的说明 |
 
-文档：[房间文件](docs/room-format.md)、[录制目录](docs/recording-format.md)、[轨迹脚本](docs/scenario-format.md)、[后端回放接口](docs/backend-replay.md)、[房间应用和交互规则](docs/room-app.md)、[键鼠驱动](docs/drive.md)、[相机帧](docs/camera.md)、[QEMU 客体里回放](docs/qemu.md)、[Vivian 模型作后端](docs/qemu-vivian.md)、[给 devtools 的对接说明](docs/devtools-handoff.md)。
+文档：[房间文件](docs/room-format.md)、[录制目录](docs/recording-format.md)、[轨迹脚本](docs/scenario-format.md)、[后端回放接口](docs/backend-replay.md)、[房间应用和交互规则](docs/room-app.md)、[键鼠驱动](docs/drive.md)、[相机帧](docs/camera.md)、[QEMU 客体里回放](docs/qemu.md)、[Vivian 模型作后端](docs/qemu-vivian.md)、[给 devtools 的对接说明](docs/devtools-handoff.md)。交互式模拟器：[说明](interactive/README.md)、[PSLSim](macos-app/README.md)、[前端控制接口](../docs/simulator/gui-control.md)。
 
 ## 数据怎么流
 
@@ -111,7 +116,7 @@
 轨迹脚本 ──psl-sim record──► 录制目录（head / imu / gaze / hands / controllers + 预期事件）
                                   │  replay.bin（同一份输入的定长二进制）
                                   ▼
-                    协处理器后端（copro-sim；以后是 QEMU 里的 Vivian 模型）
+                    协处理器后端（copro-sim，或 QEMU 里的 Vivian 模型）
                                   │  Vivian 队列格式，换成原始轴
                                   ▼
                     pico-copro ► pico_swan 驱动（按帧推进）► monado-service

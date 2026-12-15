@@ -2,7 +2,7 @@
 
 2026-12-12 · Mac mini M4，16 GB，macOS 26.5.1，HVF。按 [加速与测试策略](acceleration-and-testing.md) 的 M5.10.1–M5.10.5 做了两条候选路线，各有一份完整记录：[Venus（virglrenderer + MoltenVK）](gpu-venus.md)、[rutabaga / gfxstream](gpu-gfxstream.md)。两条路线用同一套客体样例（[`simulator/gpu/samples/`](../../simulator/gpu/samples/)）、同一客体镜像和同样的指标。
 
-> **现状（2026-12-14）：M5.10 作为研究里程碑完成。Venus 路线下空间桌面的 XR 合成在 Apple GPU 上执行，链路端到端正确**（第二轮，下面“第二轮”一节）：Monado 的图层合成、畸变、DFS 编码在 Apple GPU 上；窗口合成和上屏仍经 CPU（sway 的 pixman、WSI 共享内存或租约的 dumb 读回、virtio-gpu 2D 整帧拷贝，见 [gpu-venus.md](gpu-venus.md) 8.6 末尾的表）。`psl displaytest --gpu venus` 的 Bypass 窗口 / 租约、DPU 窗口 / 租约、MR 窗口 / 租约六格全部通过（DPU 租约 9/9 在 12-15 补上，`20261215-002434-display`）。下面这段是第一轮（12-12）的结论，留作记录：M5.10.4 当时挡在跨进程共享图像上，第二轮给客体 Mesa 加了一个补丁（宿主没有 dma-buf 时用 OPAQUE_FD 作渲染端句柄类型，gpu-venus.md 第 8 节）以后，Venus 上跨进程共享图像能用了；gfxstream 路线没有继续，仍停在那里。
+> **现状（2026-12-14）：M5.10 作为研究里程碑完成。Venus 路线下空间桌面的 XR 合成在 Apple GPU 上执行，链路端到端正确**（第二轮，下面“第二轮”一节）：Monado 的图层合成、畸变、DFS 编码在 Apple GPU 上；窗口合成和上屏仍经 CPU（sway 的 pixman、WSI 共享内存或租约的 dumb 读回、virtio-gpu 2D 整帧拷贝，见 [gpu-venus.md](gpu-venus.md) 8.6 末尾的表）。`psl displaytest --gpu venus` 的 Bypass 窗口 / 租约、DPU 窗口 / 租约、MR 窗口 / 租约六格全部通过（DPU 租约 9/9 在 12-15 补上，`20261215-002434-display`）。下面这段是第一轮（12-12）的结论，留作记录：M5.10.4 当时挡在跨进程共享图像上，第二轮给客体 Mesa 加了一个补丁（宿主没有 dma-buf 时用 OPAQUE_FD 作渲染端句柄类型，gpu-venus.md 第 8 节）以后，Venus 上跨进程共享图像能用了；gfxstream 路线没有继续，仍停在那里。（12-15：M3 收尾时在 M5.11 第五轮的二进制 `3ef7e006` 上又跑了 `--link mr --gpu venus` 的窗口和租约，都通过，`20261215-065428`、`20261215-071313`，见 [B18 计划](../../stages/stageB/docs/b18-mr-plan.md) 的现状一节。M5.11 以后的吞吐见 [加速与测试策略](acceleration-and-testing.md) 第 6 节。）
 
 **第一轮结论（12-12）：客体的离屏 Vulkan 工作能正确地交给 Apple GPU，两条路线都做到了；Monado 两条都接不上，都停在 M5.10.4，阻塞点都在 macOS 宿主缺跨进程共享图像。日常桌面和回归继续用 Lavapipe。** 两条路线都只在显式选用时生效（单独的 QEMU 和脚本），不影响默认路径。
 
@@ -17,7 +17,7 @@
 
 两条路线共同的限制和缺口：
 
-- **没有 Metal System Trace。** 这台 Mac 没装 Xcode（`xctrace` 不存在），第 3 步改用 Metal 命令缓冲注入（Venus）和按进程的宿主 GPU 时间（gfxstream）。三项判据（正确读回、客体驱动身份、随工作量变化的宿主 GPU 命令）都成立；按策略文档原文补录 Metal System Trace 要先装 Xcode。
+- **没有 Metal System Trace。** 这台 Mac 没装 Xcode（`xctrace` 不存在），第 3 步改用 Metal 命令缓冲注入（Venus）和按进程的宿主 GPU 时间（gfxstream）。三项判据（正确读回、客体驱动身份、随工作量变化的宿主 GPU 命令）都成立；按策略文档原文补录 Metal System Trace 要先装 Xcode。（12-15 注：这台 Mac 现在装了 Xcode 27.3。`xcode-select` 有意仍指向命令行工具，所以 `xcrun xctrace` 默认找不到，要加 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`。Metal System Trace 还没有录。）
 - **没有 Monado 的帧率、眼对吞吐和输入延迟。** 离屏的倍数不能换算成 Monado 帧率：Monado 每帧还要跨进程共享、同步、上屏和读回，正是走不通的部分。DRM 租约、多图层、Vivian 取帧点和链路帧都被 M5.10.4 挡住，没有测。
 - **要过 M5.10.4 需要改上游。** Venus：Mesa（宿主没有 dma-buf 时也开放外部内存，或给 Monado 另一条共享路径）、virglrenderer、MoltenVK。gfxstream：gfxstream 宿主的跨设备 ColorBuffer、Mesa 客体驱动的 OPAQUE_FD、MoltenVK 参数缓冲。另一条路是让 Monado 在单进程里合成（不跨进程共享交换链），要改 monado-pico。
 
@@ -52,7 +52,7 @@
 
 Monado 合成帧率和眼对吞吐的中位数相同（每个合成的帧模型都收下了；dpu Lavapipe 的合成帧率最小值是 6.89）。背景负载（QEMU 以外）119–229%。Venus 下每帧 GPU 执行只有 2–3.6 ms，时间花在 Venus 的同步往返和 virtio-gpu 2D 扫描输出的整帧 CPU 拷贝（约 55 MB 一帧）上。
 
-**Metal 执行证据**：注入 mtltrace 的一次运行里，Apple M4 上每秒完成 256 个 Metal 命令缓冲（Monado 那一路 189 个/秒、GPU 忙 121.5 ms/秒），全部 completed；Lavapipe 臂的宿主 GPU 时间为 0。Xcode 仍没装，没有 Metal System Trace。
+**Metal 执行证据**：注入 mtltrace 的一次运行里，Apple M4 上每秒完成 256 个 Metal 命令缓冲（Monado 那一路 189 个/秒、GPU 忙 121.5 ms/秒），全部 completed；Lavapipe 臂的宿主 GPU 时间为 0。当时 Xcode 没装，没有 Metal System Trace（12-15 已装，仍没录，见上面的注）。
 
 **这一轮新加的东西**：QEMU 第 6 个补丁（Venus-only 的 virtio-gpu-gl 控制台不报 GL 标志，否则取帧点挂不上）；客体包 `psl-gpu-venus`（Builder VM 编，两次构建逐字节相同，只装 `/usr/lib/psl-venus/` 和独立 ICD，日常 rootfs 不装）；`psl displaytest --gpu none|venus`（默认 none 不变，找不到 `-venus` 描述就报错，不回退，客体里核对设备、对不上判失败）和 6 个 `-venus` 后端描述；`build-vivian-qemu.py`（带 vivian-ep 的 Venus 版 QEMU，`--check` 对 overlay 和补丁）、`kernel-export.py`（内核变体的证据字段）、`profile-gpu.py`。
 
@@ -74,7 +74,7 @@ Monado 合成帧率和眼对吞吐的中位数相同（每个合成的帧模型�
 | MR 吞吐（`profile-gpu.py --link mr`，3 轮交替） | Venus 10.37 对/秒、输入到画面 P50 194 ms、QEMU CPU 105%、宿主 GPU 66 ms/秒；Lavapipe 3.73 对/秒、520 ms、300% | `profile/20261214-06*-mr-m510-mr2-r*` |
 | 默认路径不受影响 | 56 份已存的 MR 采集重判，结论和实际值不变；六条默认 displaytest 复跑见 gpu-venus.md 8.5c | — |
 
-MR 在 Venus 下的瓶颈已经不在客体 GPU：Monado 合成中位数 11 ms，但双倍宽链路帧（7104×3840）经 virtio-gpu 2D 扫描输出整帧 CPU 拷贝，AP 输出要 91 ms；模型一侧每帧 77 ms（相机重投影 36、Alpha 混合 21、取帧拷贝 13）。交互模拟器的相机录制原来也只有 6 秒，Venus 下几秒就放完，之后模型计时里全是 display-off；启动器现在折返到 30 分钟。
+MR 在 Venus 下的瓶颈已经不在客体 GPU：Monado 合成中位数 11 ms，但双倍宽链路帧（7104×3840）经 virtio-gpu 2D 扫描输出整帧 CPU 拷贝，AP 输出要 91 ms（这个数不成立：Venus 的 GPU 时间戳不在客体时钟里。按同一个钟，从 Monado 开始画到模型收到约 17 ms，见 [gpu-venus.md](gpu-venus.md) 8.6 “AP 输出的分解”）；模型一侧每帧 77 ms（相机重投影 36、Alpha 混合 21、取帧拷贝 13）。交互模拟器的相机录制原来也只有 6 秒，Venus 下几秒就放完，之后模型计时里全是 display-off；启动器现在折返到 30 分钟。
 
 
-**没有做的候选（12-14 记）：** 策略文档 §3 里可选的“DFS / MR 交给宿主 Metal 计算”没有做。M5.11 以后模型每帧只有 3–14 ms（[m511-results.md](m511-results.md) 第 10、11 节），已经不是瓶颈；剩下的大头在上屏（AP 输出），宿主 Metal 计算帮不上。
+**没有做的候选（12-14 记）：** 策略文档 §3 里可选的“DFS / MR 交给宿主 Metal 计算”没有做。M5.11 以后模型每帧只有 3–14 ms（[m511-results.md](m511-results.md) 第 10、11 节），已经不是瓶颈；剩下的大头当时以为在上屏（AP 输出），宿主 Metal 计算帮不上。（12-14 之后更正：AP 输出原来的数含时钟差。真正的代价是模型在 QEMU 主循环的全局锁里跑，客体每帧停住，MR 约 14 ms。M5.11 第五轮试了放开全局锁，没有可测出的提升。见 [gpu-venus.md](gpu-venus.md) 8.6 和 [m511-results.md](m511-results.md) 第 12 节。）

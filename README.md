@@ -4,7 +4,9 @@
 
 就像 Valve 的 Holo Core 是 SteamOS 下面那层 ARM64 Linux 底座，本项目要提供 PICO Space Pro 上的底层：内核与板级支持、固件加载、硬件驱动、基础 RootFS、镜像构建工具，以及一套标准的 Linux 接口（DRM/KMS、V4L2、IIO、OpenXR）。其他开发者可以在这一层之上做自己的发行版、空间桌面和应用，不必再从固件和驱动开始。
 
-> **状态：只读固件分析基本完成；路线为 Arch Linux ARM，先原厂内核、后主线驱动（见 [ROADMAP.md](ROADMAP.md)）**
+> **状态（2026-12-15）：没有真机，全部在模拟环境里做。M1–M5 在模拟器里通过（合成测试），Mac 原生 QEMU 模拟器能用，本地构建和回归不再需要 Docker。下一步是 M6 真机工作，需要硬件。路线为 Arch Linux ARM，先原厂内核、后主线驱动（见 [ROADMAP.md](ROADMAP.md)）。**
+>
+> 2026-12-11 时的状态是：只读固件分析基本完成。
 
 ## 设备结构
 
@@ -37,11 +39,16 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 - [x] 还原 copro 协议栈各层格式，写出 Linux 侧兼容库，与原厂库差分测试一致：[lib/pico-copro/](lib/pico-copro/)
 - [x] Arch Linux ARM rootfs 与 initramfs，可复现构建，QEMU 中 17 个启动场景通过（待真机）：[stages/stageA/](stages/stageA/README.md)
 - [x] Monado `pico_swan` 驱动，头部追踪按原厂算法实现，模拟数据上通过：[monado/pico-swan/](monado/pico-swan/README.md)
-- [ ] 在 QEMU 中模拟 Vivian、自写 copro 驱动（进行中；模拟 Vivian 在 [stages/stageB/](stages/stageB/)，自写驱动归档在分支 `later/stage-b-c`）
+- [ ] 在 QEMU 中模拟 Vivian、自写 copro 驱动：模拟 Vivian 在 [stages/stageB/](stages/stageB/)；自写驱动 B1–B5 在 QEMU 里与原厂模块对照 27/27 一致，B6、B8 在 2026-12-11 停下，代码归档在分支 `later/stage-b-c`
 - [x] Wayland 合成器会话（sway + Monado 显示输出），QEMU 中窗口上屏和 DRM 租约上屏都有像素断言（待真机）：[compositor/](compositor/README.md)
-- [x] 模拟环境里从启动到显示的全链路一次跑通：`psl` 虚拟设备 → 模拟 Vivian → copro 驱动 → Monado → 合成器 → 截屏像素断言。用的是主线 6.12.58 的 `emu` 内核变体加自写驱动（源码在分支 `later/stage-b-c`），不是原厂内核加原厂模块；只测了 bypass 链路模式和窗口上屏：[devtools/](devtools/README.md)
+- [x] 模拟环境里从启动到显示的全链路一次跑通：`psl` 虚拟设备 → 模拟 Vivian → copro 驱动 → Monado → 合成器 → 截屏像素断言。用的是主线 6.12.58 的 `emu` 内核变体加自写驱动（源码在分支 `later/stage-b-c`），不是原厂内核加原厂模块；只测了 bypass 链路模式和窗口上屏（2026-12-11 的自测基线；之后的显示测试见下一条）：[devtools/](devtools/README.md)
+- [x] 模拟器里的显示链路：M1 Bypass、M2 DPU（DFS 实验格式）、M3 MR 透视，`psl displaytest` 在窗口和 DRM 租约两条路径上通过。合成测试，格式是本项目的约定，原厂兼容性待真机：见 [ROADMAP](ROADMAP.md) 的「当前重点」
+- [x] M4 空间输入的录制回放：[simulator/](simulator/README.md)；M5 空间桌面：[desktop/](desktop/README.md)
+- [x] Mac 原生 QEMU 的交互式模拟器（快速和完整模式），本地构建和回归不再需要 Docker（M5.5–M5.9；释放鼠标靠 QEMU Cocoa，未经真人试）：[simulator/interactive/](simulator/interactive/README.md)、[M5.9 结果](docs/simulator/m59-results.md)
+- [x] macOS 虚拟 GPU 研究（Venus，可选，默认仍是 Lavapipe）和模型性能优化（M5.10、M5.11）：[M5.10 结果](docs/simulator/gpu-m510-results.md)、[M5.11 结果](docs/simulator/m511-results.md)
+- [ ] SwiftUI 管理界面 PSLSim（M5.12）：代码写好，核心对真 QEMU 跑通，还差真人点一遍：[simulator/macos-app/](simulator/macos-app/README.md)
 
-完整路线见 [ROADMAP.md](ROADMAP.md)，工作记录见 [docs/research-log/](docs/research-log/)。
+完整路线见 [ROADMAP.md](ROADMAP.md)。工作记录见 [docs/research-log/](docs/research-log/)（记到 2026-12-13）；之后的结果记在各里程碑的文档里，例如 [docs/simulator/](docs/simulator/) 和 [B18 计划](stages/stageB/docs/b18-mr-plan.md)。
 
 ## 运行截图
 
@@ -71,7 +78,7 @@ tools/workspace.py psl simulator start --mode full --link dpu
 
 <p align="center"><img src="docs/images/sim-full-dpu-eyes.png" width="600" alt="完整模式 DPU 链路：模型解码后的左右眼画面，画面相对面板转了 90 度"></p>
 
-怎么操作、各模式的帧率和延迟，见 [simulator/interactive/README.md](simulator/interactive/README.md)。
+怎么操作、各模式的帧率和延迟，见 [simulator/interactive/README.md](simulator/interactive/README.md)。图形界面 PSLSim 见 [simulator/macos-app/README.md](simulator/macos-app/README.md)（还在等真人验收），它和启动器之间的约定见 [前端控制接口](docs/simulator/gui-control.md)。选用 Venus（`--gpu venus`）时的帧率见 [M5.11 结果](docs/simulator/m511-results.md) 第 12 节。
 
 ## 仓库结构
 
@@ -81,15 +88,17 @@ research/      逆向笔记与分析脚本（仓库须保持私有，见 docs/wo
 lib/           pico-copro：Linux 侧 copro 兼容库
 stages/        各阶段的构建、测试与验证记录（stageA、stageB、hybris）
 devtools/      psl 开发工具：SDK、虚拟设备、部署调试、打包
-docs/          研究文档：固件报告、硬件矩阵、研究日志
+docs/          文档：固件、硬件、协议、模拟器（docs/simulator/）、CI 和工作区说明、研究日志
 tools/         自研分析工具（MIT）
 manifests/     固件校验清单（只有哈希，不含固件）
-kernel/        内核配置与补丁（阶段 A 起）
-drivers/       驱动（阶段 B 起）
-rootfs/        Arch Linux ARM RootFS 构建（阶段 A 起）
+kernel/        占位（阶段 A 用原厂内核；emu 内核由 stages/stageB 构建，见 kernel/README.md）
+drivers/       占位（自写驱动在分支 later/stage-b-c，见 drivers/README.md）
+rootfs/        占位（RootFS 在 stages/stageA/，见 rootfs/README.md）
 monado/        OpenXR Runtime 集成：pico-swan 驱动
 compositor/    合成器会话与显示链路：sway、Monado 显示输出、QEMU 出图测试
-tests/         测试与验证记录
+desktop/       空间桌面（M5）：psl-desktop、空间窗口、布局持久化
+simulator/     模拟器：M4 空间输入、交互式模拟器（M5.5–M5.6）、PSLSim 应用（M5.12）、GPU 研究
+tests/         tools/workspace.py 的单元测试（各模块的测试在各自目录）
 ```
 
 只在主仓库编辑源码。从仓库根运行 `tools/workspace.py psl doctor` 检查环境。目录分工、构建入口和迁移说明见 [工作区指南](docs/workspace.md)。
@@ -114,7 +123,7 @@ python3 tools/ota_inspect.py path/to/ota.zip --markdown
 
 1. **先只读，后动手**：所有分析先在镜像副本上进行；确认有可靠的恢复手段之前，不对实体设备做任何写入。
 2. **复用开源组件**：不从零写内核，优先 postmarketOS、Monado、Mesa 等已有成果。
-4. **温控先于佩戴**：没有可靠的温控和电源管理，不做佩戴测试。
+3. **温控先于佩戴**：没有可靠的温控和电源管理，不做佩戴测试。
 
 ## 许可证
 

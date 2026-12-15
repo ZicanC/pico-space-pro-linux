@@ -189,7 +189,7 @@ $ bin/psl simdev log --name demo --writes              # 假 fastboot 收到的�
 | `provision/tests/avb-crosscheck.sh` | `psl/avb.py` 与 AOSP `avbtool` / `mkbootimg` / `unpack_bootimg` 互相读写（Algorithm NONE，不用密钥） | 工作区里的 `tools/avb`、`tools/mkbootimg` |
 | `provision/tests/qemu-e2e.sh [--keep]` | 端到端：完整大小的模拟设备 → `psl install --execute`（真的 stageA rootfs）→ AOSP `lpdump` 和 `psl-tool` 读 super → QEMU 启动到 systemd → `psl restore --execute` → QEMU 回退到 Android | Builder VM（`mkfs.ext4`、`lpdump`）、宿主的 `qemu-system-aarch64` 和 `timeout`（Homebrew 的 qemu、coreutils）、stageA 的产物 |
 | `provision/tests/run-all.sh [--no-qemu] [--no-docker]` | 按顺序跑上面全部，写汇总表；有 FAIL 就退出码非 0 | 同上 |
-| `bin/psl selftest --only provision` | selftest 的第 18 步（共 20 步）：小号模拟设备（读不回分区，走 `--vbmeta-digest`）上演练 → 注入故障的安装必须回滚 → 安装 → `--rollback` 不带确认不动设备 → 还原，摘要回到安装前 | 只要 Python；公开检出也能跑 |
+| `bin/psl selftest --only provision` | selftest 的第 18 步（共 21 步）：小号模拟设备（读不回分区，走 `--vbmeta-digest`）上演练 → 注入故障的安装必须回滚 → 安装 → `--rollback` 不带确认不动设备 → 还原，摘要回到安装前 | 只要 Python；公开检出也能跑 |
 
 2026-12-14 起这几项默认不用 Docker（`PSL_PROVISION_RUNNER=builder`）：Linux 工具在 Builder VM 的 SDK 根上的一次性 chroot 里运行
 （`psl builder sdk-run`），QEMU 在宿主上原生运行，参数和容器里相同（TCG）。`PSL_PROVISION_RUNNER=docker` 还走原来的
@@ -208,7 +208,7 @@ e2fsprogs 1.47.4 时真的生成，并在小号模拟设备上不给镜像执行
 
 ### 3.0 不用 Docker 的结果（2026-12-14，macOS / Apple M4，Builder VM 4 CPU、4096 MB，宿主 QEMU 11.1.4）
 
-`docker` 换成只记录、返回失败的替身（和 `psl regress --no-docker` 相同），`DOCKER_HOST` 指向不存在的套接字，Docker 调用 0 次：
+`docker` 换成只记录、以 127 失败的替身（和 `psl test all --no-docker`、`psl build system --no-docker` 相同），`DOCKER_HOST` 指向不存在的套接字，Docker 调用 0 次：
 
 - `provision/tests/lp-crosscheck.sh`：**PASS 35，FAIL 0，SKIP 0**，14 秒（含虚拟机开关机）。psl-tool 可用，android-tools 37.0.1-1。
 - `provision/tests/qemu-e2e.sh`：**49 通过，0 失败**，102 秒（`logs/provision/qemu-e2e-20261214T202402Z.log`）。`psl install --execute` 9 秒，
@@ -460,6 +460,7 @@ $ bin/psl install --device real --execute --real-device --serial X
 必须留在本地的：
 
 - `local/provision/`：真机的 journal、`backup.json`、`REAL-DEVICE-UNLOCK`（含真实序列号）。现在不存在。
+  注意（2026-12-15）：`devtools/local/` 的其它内容已经入库，这个目录没有写进 `.gitignore`，建了以后不要提交。
 - 任何真的原厂恢复包（`init_boot.img`、`vbmeta.img` 等原厂镜像）和 stageA 的 `out/local-only/`（里面有原厂 ramdisk）。
   `avb-crosscheck.sh` 对本地原厂镜像的只读检查只在日志里记一行 PASS / FAIL / SKIP。
 - `logs/provision/`、`out/`（生成物和运行记录，`.gitignore`）。

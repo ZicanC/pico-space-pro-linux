@@ -7,6 +7,9 @@
 | 工具 | 用途 |
 |---|---|
 | [`ota_inspect.py`](ota_inspect.py) | 只读查看 A/B OTA 包（zip 或 `payload.bin`）的元数据和分区清单，不解包。只用 Python 标准库。 |
+| [`workspace.py`](workspace.py) | 生成和核对构建副本，再转给 `psl` 或旧脚本：`check`、`prepare`、`run`、`psl …`。见 [工作区指南](../docs/workspace.md) |
+| [`clean-checkout.py`](clean-checkout.py) | 做一份只带列出输入的干净检出，给无 Docker 全量回归用（M5.9） |
+| [`sync-work.sh`](sync-work.sh) | 已停用，只打印提示。改用 `tools/workspace.py prepare` |
 
 ```bash
 python3 tools/ota_inspect.py ota.zip              # 文本

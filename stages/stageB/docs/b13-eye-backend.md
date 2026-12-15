@@ -2,7 +2,7 @@
 
 模型在虚拟显卡的刷新事件上取到帧之后（B11，[b11-frame-interface.md](b11-frame-interface.md)），把它交给本文描述的后端：切出两只眼的区域、贴到面板尺寸、把帧号和眼别画进输出像素，再交回 B11 落盘。计划背景见 [display-plan.md](display-plan.md) 的 B13 行。
 
-实现：`qemu/overlay/hw/misc/vivian/vivian-eyes.{c,h}`；测试 `qemu/test/qtest-vivian-eyes.py`（98 项）与 `scripts/b13-run-eyes.sh` + `scripts/b13-judge.py`（带客体的三个用例）。
+实现：`qemu/overlay/hw/misc/vivian/vivian-eyes.{c,h}`；测试 `qemu/test/qtest-vivian-eyes.py`（B13 时 98 项；B16、B18 之后 333 项，见 [b18-mr-model.md](b18-mr-model.md)）与 `scripts/b13-run-eyes.sh` + `scripts/b13-judge.py`（带客体的三个用例）。
 
 本文里【确认】= 在本机实际跑出来过（命令和结果在第 7 节）；【假设】= 没有证据。**分眼方式是假设**，见第 2 节；DSC、DSI 时序、DFS 变换都不在这里（DFS 解码器是 B16）。
 
@@ -136,6 +136,8 @@ X frame fault kind=<名> n=<帧数>
 | 带客体的反向用例 | `scripts/b13-run-eyes.sh --only nobackend,stale` | 两个都被判定抓到：`nobackend` 报"没有任何眼帧"，`stale` 报眼帧号 `[1, 1, 1]` 不严格递增且缺 2、3；两次运行里 B11 的输入侧检查都仍然 PASS |
 
 【未验证】
+
+（2026-12-15 注：第一条和最后一条已过时。真实合成器的帧和 DRM 租约路径由 M1–M3 的 `psl displaytest` 覆盖；实际尺寸在 M2（每眼 3552×3840）和 M3 的用例里跑过，宿主耗时见 [M5.11 结果](../../../docs/simulator/m511-results.md)，内存没有单独量过；B12 的 RPC 序列和关屏后不误报新帧见 [b12-display-rpc.md](b12-display-rpc.md) §9。）
 
 - 真实合成器提交的帧、DRM 租约路径、4160×2176 / 3552×3840 这类实际尺寸下的性能与内存（qtest 用的是 1024×64 这类小图，客体跑的是 1280×800）。
 - `frame-eye-fit=nearest` 只在 qtest 里按手算采样点验证过，没在客体上跑过。

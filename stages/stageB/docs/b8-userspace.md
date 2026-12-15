@@ -1,5 +1,7 @@
 # B8 用户态：传感器 / 时间同步通路的库补丁、命令行、ABI 测试与 payload（key: b8-user）
 
+> 2026-12-15 注：本文引用的 `drivers/`（除 `drivers/test/p3/payloads/`）、`kernel/`、`scripts/b6-run.sh`、`scripts/b7-run.sh`、`difftest/b6-*`、`difftest/selftest-b8-*`、`stock/hdma-test/` 等，已在 2026-12-11 归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`），main 上没有。见 [README](../README.md) 开头。
+
 范围：阶段 B8 的客体用户态部分——pico-copro 的补丁 0003–0006、`copro-cli imu` / `sensor` / `timesync` 的确定性输出、传感器内核 ABI 测试 `sensor-abi`、三个新的 P3 运行名的 payload 定义、构建接入。依据只有 `docs/b8-sensor-spec.md`、`docs/b8-timesync-spec.md`、本目录自己的代码，以及分析侧给出的一个库补丁提案（`pico-copro-sensor.patch`）。
 标记：【确认】= 有构建 / 运行证据（日志路径）；【未跑】= 写完但还没有在客体里执行过；【假设】= 依赖尚未成文的接口（模型文档 `docs/b8-model.md` 在本文完成时还不存在）。
 

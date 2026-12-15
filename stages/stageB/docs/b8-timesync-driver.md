@@ -1,5 +1,7 @@
 # B8 时间同步驱动 `psl_time_sync`：设计、与原厂的有意差异、洁净室声明、测试结果
 
+> 2026-12-15 注：本文引用的 `drivers/`（除 `drivers/test/p3/payloads/`）、`kernel/`、`scripts/b6-run.sh`、`scripts/b7-run.sh`、`difftest/b6-*`、`difftest/selftest-b8-*`、`stock/hdma-test/` 等，已在 2026-12-11 归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`），main 上没有。见 [README](../README.md) 开头。
+
 范围：洁净室拆分里**实现侧**的交付物。原厂 `time_sync` 模块的主线风格替代品，外加用户态 ABI 测试与三配置（a / b / c）比较。
 规格只有一份：`docs/b8-timesync-spec.md`（下称"规格"，§ 号均指它）。记号沿用规格：tick、qns、vts、配置 a / b / c。
 

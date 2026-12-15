@@ -1,7 +1,7 @@
 # GPU 路径的接口面：libhybris（Adreno 专有库）与 Mesa Turnip + KGSL
 
-**本文全部是静态分析和对上游代码的了解，没有任何一条在真机或 QEMU 里验证过**（QEMU 里的 GPU 是 lavapipe 软件渲染，接口面不同）。
-凡是没有标 [确认] 的句子都按 [推测] 读。[确认] 的出处是 `../hybris/README.md` §4（QEMU 里的加载测试）和 `../re/display-notes.md`。
+**本文全部是静态分析和对上游代码的了解，没有任何一条在真机或 QEMU 里验证过**（本目录的 QEMU 里 GPU 是 lavapipe 软件渲染，接口面不同；2026-12 起模拟器另有可选的 Venus 路线，Mesa Venus → virglrenderer → MoltenVK → Apple GPU，见 [gpu-venus.md](../../docs/simulator/gpu-venus.md)。两者都不是这里讨论的 KGSL / Adreno 接口面）。
+凡是没有标 [确认] 的句子都按 [推测] 读。[确认] 的出处是 `stages/hybris/README.md` §4（QEMU 里的加载测试）和 `research/reverse-engineering/display-notes.md`。
 
 ## 1. 合成这一侧一共有哪些接口
 

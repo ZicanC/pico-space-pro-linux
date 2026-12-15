@@ -55,6 +55,9 @@ tools/workspace.py psl emu list                          # 每个实例的运行
 运行方式下换成宿主路径（只换参数开头或 `=` `:` `,` 后面的整段前缀），`qemu_binary` 只对 docker 有意义。
 新字段 `native_qemu_binary`、`native_qemu_machine` 可以覆盖默认值（[emu/backends/README.md](../emu/backends/README.md)）。
 
+M5.10 起带 `-venus` 后缀的后端（`psl displaytest --gpu venus`）用 Venus 版 QEMU，由 `psl build system` 的 `venus-qemu` 步骤构建
+（输入变了才重编）；缺了时 displaytest 直接报错并给出重编命令。见 [gpu-venus.md](../../docs/simulator/gpu-venus.md) 8.7。
+
 ## 已经查明的平台差异（原生运行方式怎么处理）
 
 1. **MSI 向量**：Vivian 驱动要一块 32 个 MSI 向量。HVF 用 Hypervisor.framework 的内核 GIC 时 virt 板子只有 GICv2m，
@@ -177,13 +180,16 @@ displaytest.py 会查 Docker 镜像号，守护进程卡住时会一起挂住，
 - **原生 simtest 第一次跑时客体卡死过一次**：`pacman` 装 python 时 SSH 断开（退出码 255），之后 ssh poweroff 和监视器
   `system_powerdown` 都没有反应，SIGTERM 后 QEMU 正常退出（退出码 0）；串口日志在 pacman 开始之后两分钟没有任何输出。
   手工重做同样的安装（4.4 s）和整个 simtest 重跑（33 s）都通过。见下面“卡死的排查”。
-- 构建后端是 Builder VM 时，`psl build`、`psl run --build`（project.py）和 gdb（deploy.py）仍然用 Docker 的 SDK 容器；
-  这两处属于构建迁移那一块（另一个会话），这里没有改。所以“完全没有 Docker 的 selftest”还要等它们迁完。
+- ~~构建后端是 Builder VM 时，`psl build`、`psl run --build`（project.py）和 gdb（deploy.py）仍然用 Docker 的 SDK 容器；
+  这两处属于构建迁移那一块（另一个会话），这里没有改。所以“完全没有 Docker 的 selftest”还要等它们迁完。~~
+  （2026-12-12 已迁：都在 SDK 根上的一次性 chroot 里跑，见 [builder-vm.md](builder-vm.md)“psl build / run / gdb……不用 Docker”；
+  M5.9 的无 Docker 回归里 selftest 通过，Docker 调用 0 次，见 [M5.9 结果](../../docs/simulator/m59-results.md)。）
 - `displaytest.py` 写记录时查 Docker 镜像号，没装 Docker 时会失败、守护进程卡住时会挂住（上面用替身绕过）；这个文件不归这里改，
   已经告诉它的主人。原生运行方式下记录里 `qemu_image_id_source` 那句说明仍写“docker container inspect”，真正的模型身份见
   `display.notes`。（2026-12-14 已修：原生时 `versions.model` 写运行方式、二进制路径、sha256、QEMU 版本、加速方式和 `-M`，
   不写镜像标签；之前的记录没有重写。）
-- `simulator/tests/qemu/`（simulator 自己的容器测试脚手架）没有迁。
+- `simulator/tests/qemu/`（simulator 自己的容器测试脚手架）没有迁。（2026-12-14 已迁：准备和对照在 SDK 根里，QEMU 在宿主上原生运行，
+  见 [ROADMAP](../../ROADMAP.md) M5.8 的状态。）
 - Linux 宿主上的原生运行方式（KVM）没有做：非 macOS 默认仍是 docker。
 
 ## 卡死的排查（原生 simtest 第一次那次）

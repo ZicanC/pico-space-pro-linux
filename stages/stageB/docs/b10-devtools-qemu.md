@@ -1,5 +1,7 @@
 # B10：给 devtools 用的 QEMU 镜像与位姿生产者的两个新属性
 
+> **现状（2026-12-15）：** 2026-12-12 起（M5.8，`0d788ed`）macOS 上 `psl emu` 默认原生运行。`vivian-qemu` 后端用阶段 B 的 macOS 版 QEMU `out/macos/qemu-system-aarch64`（`qemu/build-qemu-macos.py`，见 [m56-macos-qemu.md](m56-macos-qemu.md)），不用这里的镜像。镜像只给 `psl emu --runner docker` 和 CI 用（`docs/ci.md`）。`qemu/MODEL_VERSION` 现在记的也是原生构建的二进制（`qemu_binary_from=native:out/macos/qemu-system-aarch64`），不再是 docker 卷里的那个。下面是 B10 时的记录。
+
 范围：阶段 B9 案头研究（`docs/b9-devtools-backend.md`）工作清单的第 4、5、1 项的实现记录：
 
 1. 设备模型新增属性 `pose-confidence`（§2.1）与 `pose-basis`（§2.2），并重新冻结 `qemu/MODEL_VERSION`（§3）；

@@ -1,6 +1,8 @@
 # PSL 基础层软件包仓库（`psl repo`、`psl image build --from-repo`）
 
 > 状态：已实现（验证记录在 `README.md`）。只在 Docker / QEMU 里构建和验证；不碰真机，不刷写。
+> 2026-12-14 起默认在 Builder VM 里构建和测试（SDK 根上的一次性 chroot、`stageA/builder/job.sh alarm`），`PSL_BUILD_BACKEND=docker`
+> 还走下文说的容器；下文写“容器”的地方在默认后端下指这两者。
 > 这份文档是实现的依据：命令名、目录、文件格式以这里为准；实现时发现行不通的地方，改实现的同时改这里。
 
 ## 1. 目标
@@ -392,7 +394,7 @@ check() 和单元测试核对这个数组与清单一致。
 
 ## 7. selftest
 
-新增一步 `repo`（在 `pkgs` 之后，一共 20 步；不用模拟器）。每一步都是真实的 `bin/psl …` 子进程：
+新增一步 `repo`（在 `pkgs` 之后，当时一共 20 步；后来又加了 `e2e`，现在 21 步；不用模拟器）。每一步都是真实的 `bin/psl …` 子进程：
 
 - 快速部分（每次都跑，约 5 秒）：
   1. 清单一致性：`tests/unit/test_base_manifest.py`（overlay 文件分配、`psl-base` 依赖 = `packages.txt`）。结果里写明

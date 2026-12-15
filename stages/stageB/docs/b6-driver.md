@@ -1,5 +1,7 @@
 # B6 AP 侧驱动：主线 `dw-edma` + glue `psl_vivian_hdma` + 测试客户端 `psl_hdma_test`
 
+> 2026-12-15 注：本文引用的 `drivers/`（除 `drivers/test/p3/payloads/`）、`kernel/`、`scripts/b6-run.sh`、`scripts/b7-run.sh`、`difftest/b6-*`、`difftest/selftest-b8-*`、`stock/hdma-test/` 等，已在 2026-12-11 归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`），main 上没有。见 [README](../README.md) 开头。
+
 范围：洁净室拆分里**实现侧**的交付物。规格只有一份：`docs/b6-hdma-spec.md`（下称"规格"，§ 号均指它）。
 本文 §1（测试客户端的用户可见结果格式与场景表）**先于实现写出**，供原厂侧测试（`stock/hdma-test/`，调用原厂模块 API）的作者对齐；其余各节是实现完成后的记录。
 

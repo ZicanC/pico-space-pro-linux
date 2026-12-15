@@ -1,6 +1,6 @@
 # 轨迹脚本
 
-轨迹脚本是一个 JSON 文件，写的是“人做了什么”：走到哪、头转向哪、看什么、哪只手去抓什么。`psl-sim record <房间文件> <脚本> <输出目录>` 把它变成一段录制。实现在 [`psl_sim/world.py`](../psl_sim/world.py)。例子有两个：[`scenarios/walk-look-grab.json`](../scenarios/walk-look-grab.json)（走动、注视、手和手柄各抓一次）和 [`scenarios/events-tour.json`](../scenarios/events-tour.json)（追踪丢失、手柄断连、休眠唤醒、温度、降频、瞳距变化）。
+轨迹脚本是一个 JSON 文件，写的是“人做了什么”：走到哪、头转向哪、看什么、哪只手去抓什么。`psl-sim record <房间文件> <脚本> <输出目录>` 把它变成一段录制。实现在 [`psl_sim/world.py`](../psl_sim/world.py)。例子有四个：[`scenarios/walk-look-grab.json`](../scenarios/walk-look-grab.json)（走动、注视、手和手柄各抓一次）、[`scenarios/events-tour.json`](../scenarios/events-tour.json)（追踪丢失、手柄断连、休眠唤醒、温度、降频、瞳距变化）、[`scenarios/quick-grab.json`](../scenarios/quick-grab.json)（80 帧，QEMU 客体里的短测试，见 [qemu.md](qemu.md)）、[`scenarios/backend-tour.json`](../scenarios/backend-tour.json)（159 帧，Vivian 模型后端的测试，见 [qemu-vivian.md](qemu-vivian.md)）。
 
 ## 顶层字段
 

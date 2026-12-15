@@ -2,6 +2,8 @@
 
 状态：2026-12-12。照 Vivian 侧格式记录写的独立 CPU 参考解码器，已接进模型的眼后端。
 
+2026-12-15 补：M2 已在模拟环境通过。和 B17 的编码器在窗口、租约两条路径上对接成功，各 8 个用例；载体层两边同源，不算独立验证（见 [ROADMAP](../../../ROADMAP.md)）。
+
 代码：`userspace/dfs/`（参考解码器）、`qemu/overlay/hw/misc/vivian/vivian-eyes-dfs.c`（模型里的第二份实现）。
 相关：`docs/display-plan.md` 行 B16、`docs/b11-frame-interface.md`（帧抽头与帧号标记带）、`docs/b13-eye-backend.md`（眼后端）、`docs/b15-comparison.md`（两侧记录的对比）。
 
@@ -217,7 +219,7 @@ B 通道是冗余位：某个像素的 B 和两位的"与"不符时计 `redundan
 userspace/dfs/build.sh [build|test|all]
 ```
 
-在 stage B 基础镜像里用 `gcc -O2 -std=c99 -Wall -Wextra -Werror -pedantic` 编译（不依赖宿主编译器），产物 `out/b16/psl-dfs-decode`，日志 `logs/b16-dfs-{build,test}.log`。`qemu/test/run-all.sh` 的 `b16-dfs` 步骤跑的就是它。
+在 stage B 基础镜像里用 `gcc -O2 -std=c99 -Wall -Wextra -Werror -pedantic` 编译（不依赖宿主编译器），产物 `out/b16/psl-dfs-decode`，日志 `logs/b16-dfs-{build,test}.log`。`qemu/test/run-all.sh` 的 `b16-dfs` 步骤跑的就是它。（2026-12-13 起（M5.9，`6dca5ae`）`userspace/dfs/build.sh` 默认在 Builder VM 里构建和自测，`PSL_BUILD_BACKEND=docker` 才走上面的基础镜像；`psl build system` 里是 `stageb-dfs-decoder` 一步。）
 
 命令行：
 
@@ -230,6 +232,8 @@ psl-dfs-decode --params <file> --meta-bin <blob> [--u32]     # 只验一份元�
 退出码：0 成功、1 拒绝、2 用法、3 元数据无效。
 
 ## 10. 跑过的
+
+（2026-12-12 时的记录。表里的 `qemu/test/run-all.sh` 和 `docker/compare-emu-qemu.sh` 现在要 `PSL_STAGEB_RUNNER=docker`；不用 Docker 跑 qtest 用 `python3 qemu/test/run-native.py <日志前缀> --only eyes`。）
 
 | 项 | 结果 |
 |---|---|
@@ -251,5 +255,5 @@ psl-dfs-decode --params <file> --meta-bin <blob> [--u32]     # 只验一份元�
 - DSC 没有模拟，用加噪代替；真实链路的误差分布未知。
 - fs_mode 1 和 3 的含义：记录里是猜测，解码器只做 fs_mode=2。
 - `ho_uint=111` / `vo_uint=120` 只做记录，没参与解码。
-- 帧号标记带在 DPU 模式下的位置：等合成器会话定。
+- 帧号标记带在 DPU 模式下的位置：等合成器会话定。（2026-12-15 注：两边已约定 `bl`、元数据行在首行，见第 8 节“对接取值”，M2 按这个取值通过；仍是本项目的约定，没有原厂证据。）
 - 真机没碰过：以上全部只在 QEMU 和宿主上跑过。

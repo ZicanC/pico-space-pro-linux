@@ -6,7 +6,7 @@
 
 | 项 | 结果 |
 |---|---|
-| 机制 | 树内风格 C 设备 `vivian-ep`，编进固定版本的上游 QEMU；源码在 `qemu/overlay/`，对上游的修改只有两个小 patch 【确认】 |
+| 机制 | 树内风格 C 设备 `vivian-ep`，编进固定版本的上游 QEMU；源码在 `qemu/overlay/`，对上游的修改只有两个小 patch 【确认】（2026-12-10 时；之后加了 0003 icount 补丁（B6）和 0004 HVF 补丁（M5.6），见 `qemu/patches/`） |
 | 版本 | QEMU **11.1.4**（2026-12-01 发布，当时最新稳定版），SHA-256 + OpenPGP 验签 【确认】 |
 | 构建 | 只构建 aarch64-softmmu，`-O2`，不带 `-g`；从零构建 156.6 s（`-j4`），改一个设备源文件后增量构建 1.7 s，无改动 1.4 s；volume 约 362–387 MB 【确认】 |
 | 骨架设备 | `1e93:100b`，BAR0 64 KiB / BAR2 16 KiB / BAR4 128 MiB（都是 64 位内存 BAR，全部陷入），MSI 32 向量（64 位、每向量屏蔽），PM + PCIe 能力，transcript 每次访问一行 【确认】 |
@@ -224,7 +224,7 @@ region ∈ `cfg` `bar0` `bar2` `bar4`；size 为字节数，value 恰好 2×size
 ## 9. 限制
 
 - 只有 TCG：Docker VM 没有 `/dev/kvm`，`--disable-kvm` 【确认】。不过 M4 上 TCG 启动这两个内核到 busybox 只要 1–3 s 【确认】。
-- 一切在 Docker（Linux arm64）里运行；macOS 上没有 qemu。VM 与其他会话共享（10 核 / 7.75 GiB），构建默认最多 `-j4`，guest 最多 `-smp 2 -m 2G`。
+- 一切在 Docker（Linux arm64）里运行；macOS 上没有 qemu。（2026-12-12 起有 macOS 原生构建，HVF 和 TCG 都能用，见 [m56-macos-qemu.md](m56-macos-qemu.md)。）VM 与其他会话共享（10 核 / 7.75 GiB），构建默认最多 `-j4`，guest 最多 `-smp 2 -m 2G`。
 - 没有 edk2 固件（patch 0002），只能 `-kernel/-initrd` 直接启动。
 - 骨架没有任何寄存器语义：所有 BAR 读 0、写丢弃；DMA / 定时器 / MSI 只在 `edu` 上验证了 API，`vivian-ep` 本身尚未产生 MSI 或 DMA。
 - 原厂内核没有 `CONFIG_DEVMEM`，guest 测试工具改用 sysfs `resourceN` mmap 【确认：stock 串口 "devmem unavailable"】。

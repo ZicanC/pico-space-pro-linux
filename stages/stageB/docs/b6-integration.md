@@ -1,5 +1,7 @@
 # B6 集成：原厂 `copro_hdma` 与主线 `dw-edma` 在同一模型上的差分（H12）（key: b6-int）
 
+> 2026-12-15 注：本文引用的 `drivers/`（除 `drivers/test/p3/payloads/`）、`kernel/`、`scripts/b6-run.sh`、`scripts/b7-run.sh`、`difftest/b6-*`、`difftest/selftest-b8-*`、`stock/hdma-test/` 等，已在 2026-12-11 归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`），main 上没有。见 [README](../README.md) 开头。
+
 范围：阶段 B6 的集成侧记录。三份并行交付物——规格（`docs/b6-hdma-spec.md`）、设备模型（`docs/b6-model.md`）、AP 侧驱动（`docs/b6-driver.md`：主线 `dw-edma` 逐字节副本 `psl_dw_edma` + glue `psl_vivian_hdma` + 客户端 `psl_hdma_test`）——合到一起之后：把两边的测试客户端对齐成**同一份场景表与同一种结果行**，在三种配置上各跑两次，比较用户可见结果与设备级 transcript，补上比较工具对 `hdma` 记录的规范化规则，接进 `run-all.sh`，并查清 B8 的 `b8-c` 偶发不确定性。
 
 标记：【确认】= 有运行日志（路径在同一行）；【推断】= 判断。路径相对 `stageb-qemu/`。

@@ -1,6 +1,6 @@
 # 头显输出与普通显示器的差异：设备相关配置
 
-依据：`re/display-notes.md`、`re/display-optics-notes.md`（静态分析）。标记：**[确认]** 笔记里直接读到；**[推测]** 推出来的；
+依据：`research/reverse-engineering/display-notes.md`、`display-optics-notes.md`（静态分析）。标记：**[确认]** 笔记里直接读到；**[推测]** 推出来的；
 **[已做]** 本目录里有对应的配置或代码；**[未做]** 只有说明。QEMU 里验证了哪些，见 `compositor/README.md` 的验证表。
 
 ## 1. 差异一览
@@ -39,7 +39,7 @@
 | 合成器渲染器 | `pixman`（CPU） | GPU 路线未定，见 `04-gpu-interfaces.md` | `compositor.conf` 的 `WLR_RENDERER` | [已做] |
 | 2D 桌面放哪 | 成品：`HEADLESS-1` 虚拟输出（1920×1080）；开发：头显输出 | `01-architecture.md` | `compositor.conf` 的 `DESKTOP_OUTPUT`、`DESKTOP_MODE` | [已做] |
 | 上屏方式 | 连接器是 `non-desktop` → 租约；否则 → 全屏窗口 | `01-architecture.md` | `compositor.conf` 的 `XR_PATH=auto\|lease\|window` | [已做] |
-| 租约下谁来扫描输出 | Vulkan 驱动有 `VK_KHR_display` + `VK_EXT_acquire_drm_display` → 交给驱动（上游的 `direct_wayland`）；没有 → Monado 自己在租来的 fd 上用 KMS dumb buffer（`direct_wayland_dumb`，每帧一次整帧 CPU 拷贝） | lavapipe 没有 `VK_KHR_display`（QEMU 里实测：`vulkaninfo` 的实例扩展里没有）；真机 GPU 驱动待定 | `compositor.conf` 的 `LEASE_SCANOUT=auto\|vulkan\|dumb`；`auto` 由 `psl-vk-instance-ext` 探测。`pkgs/monado-pico/comp_window_direct_wayland_dumb.c` | [已做]：dumb 在 QEMU 里验证；vulkan 那条没有能验证的环境 |
+| 租约下谁来扫描输出 | Vulkan 驱动有 `VK_KHR_display` + `VK_EXT_acquire_drm_display` → 交给驱动（上游的 `direct_wayland`）；没有 → Monado 自己在租来的 fd 上用 KMS dumb buffer（`direct_wayland_dumb`，每帧一次整帧 CPU 拷贝） | lavapipe 没有 `VK_KHR_display`（QEMU 里实测：`vulkaninfo` 的实例扩展里没有）；真机 GPU 驱动待定 | `compositor.conf` 的 `LEASE_SCANOUT=auto\|vulkan\|dumb`；`auto` 由 `psl-vk-instance-ext` 探测。`pkgs/monado-pico/comp_window_direct_wayland_dumb.c` | [已做]：dumb 在 QEMU 里验证；vulkan 那条写作时没有能验证的环境，后来在模拟器的 Venus 路线上走到过，`vkCreateSwapchainKHR` 在 virtio-gpu 上返回 `VK_ERROR_FEATURE_NOT_PRESENT`，所以 Venus 下固定 dumb（[gpu-venus.md](../../docs/simulator/gpu-venus.md) §8.3）；真机上没有验证 |
 | `non-desktop` 属性 | 应当为 1 | 内核面板驱动设置 `drm_display_info.non_desktop` | 内核（A1）。用原厂 `msm_drm.ko` 时没有这个属性，只能用窗口模式，或者给合成器打补丁按名字出租 | 交给内核（README 配合清单） |
 | 背光 | 经 Vivian（`0x5014`），不是 KMS 属性 | [确认] | — | [未做]（属于协处理器服务） |
 | 刷新率切换（72 ↔ 90） | 原厂走 `FPS_SWITCH_REQ` ioctl + 通知相机 MCU | [确认存在] | 现在只支持启动前选定一种 | [未做] |

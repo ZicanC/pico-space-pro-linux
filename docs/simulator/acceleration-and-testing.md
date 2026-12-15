@@ -2,6 +2,8 @@
 
 2026-12-12 · 适用范围为 Apple Silicon Mac 上的 PICO Space Simulator。对应 [M5.8–M5.11](../../ROADMAP.md)。本文区分已有能力、实测数据和待验证方案。真机 Adreno 驱动另见 [GPU 接口分析](../../compositor/docs/04-gpu-interfaces.md)。
 
+> **现状（2026-12-15）：** M5.8、M5.9 已完成，本地默认的构建和回归不用 Docker（[M5.9 结果](m59-results.md)、[M5.8 对照](m58-comparison.md)）。M5.10 作为研究里程碑完成：Venus 路线把 Monado 的合成放到 Apple GPU 上，`--gpu venus` 的六格 displaytest 都通过。Venus 要显式选用，默认仍是 Lavapipe（[M5.10 结果](gpu-m510-results.md)）。M5.11 做了五轮，macOS 27.3 上 Venus 的 Bypass 约 71、DPU 约 60、MR 约 28 对/秒（[M5.11 结果](m511-results.md) 第 12 节）。M5.12 的 macOS 应用见 [PSLSim](../../simulator/macos-app/README.md)，启动器的约定见 [前端控制接口](gui-control.md)。界面还没有真人点过，所以没打勾。第 1、3、4 节是 12-12 定的计划，留作记录。
+
 ## 1. 现在做什么
 
 **立即启动 M5.10 可行性研究，同时收尾 M5.8。** 保留可复现的 CPU 基线，把耗时的整套回归集中到稳定候选版本。每次实验仍运行能判定这次改动是否正确的最小测试。
@@ -42,7 +44,9 @@ HVF 加速客体 CPU。Linux 客体的 Vulkan 工作当前主要由 Lavapipe 软
 | rutabaga → gfxstream Vulkan → 宿主图形后端 | 在同一 Mac 上检查构建、客体驱动、内存映射和同步，再跑同一离屏样例 | 按相同的正确性、性能和维护成本与 Venus 比较 |
 | 宿主 Metal 单独处理 DFS 或 MR | CPU→GPU 上传、读回和同步后仍有净收益 | 可独立加速面板处理，结论只覆盖该阶段，客体 Monado 仍可能用 CPU |
 
-上游依据：[QEMU virtio-gpu](https://www.qemu.org/docs/master/system/devices/virtio/virtio-gpu.html) 说明 Venus 需要对应的加速设备、host blob 和能力集，同时列出 rutabaga/gfxstream 路径。[Mesa Venus](https://docs.mesa3d.org/drivers/venus.html) 给出了 Linux、Android 的宿主驱动要求及映射限制。[MoltenVK](https://github.com/KhronosGroup/MoltenVK) 将 Vulkan 的一部分能力映射到 Metal。三者在本项目 macOS 环境中的端到端兼容性**待验证**。仅在可信客体上进行加速实验。
+宿主 Metal 处理 DFS / MR 这一项没有做。M5.11 以后模型每帧只有 3–14 ms，已经不是瓶颈，见 [M5.10 结果](gpu-m510-results.md) 末尾。
+
+上游依据：[QEMU virtio-gpu](https://www.qemu.org/docs/master/system/devices/virtio/virtio-gpu.html) 说明 Venus 需要对应的加速设备、host blob 和能力集，同时列出 rutabaga/gfxstream 路径。[Mesa Venus](https://docs.mesa3d.org/drivers/venus.html) 给出了 Linux、Android 的宿主驱动要求及映射限制。[MoltenVK](https://github.com/KhronosGroup/MoltenVK) 将 Vulkan 的一部分能力映射到 Metal。三者在本项目 macOS 环境中的端到端兼容性，12-12 时**待验证**。之后的结果：Venus 打了 QEMU、virglrenderer、Mesa 的补丁以后接通了（[gpu-venus.md](gpu-venus.md) 第 1、8 节）。gfxstream 停在跨进程共享图像（[gpu-gfxstream.md](gpu-gfxstream.md) 第 4 节）。仅在可信客体上进行加速实验。
 
 ### M5.10.1 本机能力检查
 
@@ -59,7 +63,7 @@ for q in "$(command -v qemu-system-aarch64)" "$build/work/stageb-qemu/out/macos/
 done
 ```
 
-2026-12-12 在本机检查 Homebrew 和 Vivian 定制版 QEMU 11.1.4，两者都列出 `virtio-gpu-device` 和 `virtio-gpu-pci`，有 `blob`、`hostmem` 属性，未列出加速设备或 `venus` 选项。下一步先做最小宿主后端构建探针。不要直接给现有二进制追加 `venus=true`。
+2026-12-12 在本机检查 Homebrew 和 Vivian 定制版 QEMU 11.1.4，两者都列出 `virtio-gpu-device` 和 `virtio-gpu-pci`，有 `blob`、`hostmem` 属性，未列出加速设备或 `venus` 选项。下一步先做最小宿主后端构建探针。不要直接给现有二进制追加 `venus=true`。（之后：Venus 的宿主后端和带 `venus` 的 QEMU 都建好了，由 `psl build system` 的 `venus-host`、`venus-qemu` 两步维护，见 [gpu-venus.md](gpu-venus.md) 8.7。Venus 版 QEMU 是另一个二进制。12-15 用上面的命令复查阶段 B 的 QEMU，结果不变：只有 `blob`、`hostmem`，没有 `venus`。）
 
 ### M5.10.2–M5.10.5 执行顺序与退出条件
 
@@ -72,14 +76,14 @@ done
 
 **先改采样，再决定哪些测试切换 HVF。** [原生模拟器排查](../../devtools/docs/native-emu.md)记录，3552×3840 宿主截图约需 1 秒，HVF 下客体每秒出 3–4 帧，连续 8 帧的场景可能只采到 2 个有效帧号。TCG 下同一测试约 8 秒一帧。提高 GPU 吞吐后，轮询更容易漏帧。
 
-拟议改造：
+拟议改造（12-12 的计划。状态，12-15：没有按原样做。GPU 速度下改成按模型帧号定段、由模型在指定帧上施加故障、段外不落盘，见 [gpu-venus.md](gpu-venus.md) 8.5a、8.5b。带序号的帧快照和确认机制没有做，所以 Venus 下 AP 侧截屏只采到段内 3–4 帧）：
 
 1. 在 AP 扫描输出完成处发布带序号的不可变帧快照，模型输入和左右眼输出继续各自采证。保留像素中的帧号和眼别检查，禁止从模型输出反推 AP 的预期值。
 2. 正确性模式用有界缓冲及确认机制，拿到完整画面后再推进；超时给出最后帧号和所在环节。性能模式不等待截图，统计队列溢出、采集漏帧、模型丢帧和左右眼不配对。两种模式分开报告。
 3. 日常抽取帧号、小块图像及摘要，关键帧、首个异常和里程碑验收保留完整画面。低分辨率必须降低实际渲染目标，并使用合法的 DFS 分区和元数据布局。原始尺寸和边界用例不可省略。
 4. 同一录制在 TCG 和 HVF 下验证 8 个连续不同帧、双眼配对和四种故障（断开、重放、丢帧、交换眼序）。比较故障首次命中的检查点。达到等价后只迁移已验证场景，保留确定性 TCG 回归。
 
-**按实测耗时优化图像处理**。分别标记应用提交、Monado 合成、DFS 编码、AP 输出、Vivian 解码、相机重投影、Alpha 混合和面板完成。先尝试复用缓冲、缓存不变的分区表和减少整帧复制。再按热点试验 SIMD、分块并行或 Metal。动态注视点改变时必须使缓存失效。对照 M2 中心、边缘和分区边界误差，保留 M3 多图层、相机断流恢复、色彩和反向用例。
+**按实测耗时优化图像处理**。分别标记应用提交、Monado 合成、DFS 编码、AP 输出、Vivian 解码、相机重投影、Alpha 混合和面板完成。先尝试复用缓冲、缓存不变的分区表和减少整帧复制。再按热点试验 SIMD、分块并行或 Metal。动态注视点改变时必须使缓存失效。对照 M2 中心、边缘和分区边界误差，保留 M3 多图层、相机断流恢复、色彩和反向用例。（结果见 [m511-results.md](m511-results.md)：做了五轮，输出逐字节不变。包括分区表缓存、缓冲交换、相机和混合查表、整台设备按行并行、目录相机按内容复用平面。第五轮放开全局锁（`frame-unlock`）没有可测出的提升，默认关。）
 
 ## 5. 分级测试和改动选择
 
@@ -135,7 +139,7 @@ python3 tools/clean-checkout.py "$dest" --rev HEAD &&
 )
 ```
 
-核对 `inputs.json`、构建记录和构建根下 `work/devtools/out/regress/<运行编号>/` 的 `report.json`、`summary.md`、`docker-calls.log`。逐项登记失败和跳过。仅部分通过或跳过不能判定全量完成。禁用 Docker 的运行记录还需与未安装 Docker 环境中的冷启动结果区分。现有全量入口只调用默认 `displaytest`，另跑 DPU、MR 的 window / lease 验收和所选 GPU 后端的专项矩阵，分别归档。
+核对 `inputs.json`、构建记录和构建根下 `work/devtools/out/regress/<运行编号>/` 的 `report.json`、`summary.md`、`docker-calls.log`。逐项登记失败和跳过。仅部分通过或跳过不能判定全量完成。禁用 Docker 的运行记录还需与未安装 Docker 环境中的冷启动结果区分。现有全量入口（`psl test all`）跑默认 GPU 路线的六条 displaytest（Bypass、DPU、MR × window、lease），不跑 `--gpu venus`，也不跑 `--link mr-dpu`。所选 GPU 后端的专项矩阵另跑，分别归档。
 
 ## 6. 性能报告与合入决策
 
@@ -154,5 +158,6 @@ python3 tools/clean-checkout.py "$dest" --rev HEAD &&
 | Lavapipe（12-14） | MR 7104×3840 | 3 轮 × 约 220 对，输入 30 次 | 3.73 对/秒 | 520 / 546 ms | 0 / 0 | 通过 | 基线 |
 | Venus（12-14，M5.10） | MR 7104×3840 | 3 轮 × 约 620 对，输入 30 次 | 10.37 对/秒 | 194 / 289 ms | 0 / 0 | displaytest 窗口 / 租约通过 | 2.8 倍 |
 | Venus（`4f5fb91`，M5.11 第四轮） | MR 7104×3840 | 3 轮 × 约 1800 对，输入 30 次 | 29.7 对/秒 | 70 / 96 ms | 0 / 0 | 通过 | 再快约 2.9 倍 |
+| Venus（`069fdf4`，M5.11 第五轮，frame-unlock 关，macOS 27.3） | Bypass / DPU / MR | 每条 3 轮，每轮约 60 秒，输入 30 次 | 71.1 / 60.9 / 27.9 对/秒 | 26 / 34、38 / 50、70 / 91 ms | 0 / 0 | 通过（第 12 节） | 系统升级后测的，和上面几行不直接比 |
 
-表中各格是 3 轮的中位数；P50 / P95 每轮只有 10 次输入注入，样本少。都是窗口路径的完整模式（`launch.py profile`，经 `profile-gpu.py`）；租约路径只核对了正确性，没有测性能。“采集漏帧 / 面板丢帧”是合成了模型没收下的帧数和收下了没有两只眼的帧数。数据来源：[gpu-venus.md](gpu-venus.md) 8.6、[m511-results.md](m511-results.md) 第 10、11 节。结论：Venus 作为显式选用的后端保留；默认后端仍是 Lavapipe（理由见 [ROADMAP](../../ROADMAP.md) 的 M5.10 状态）。
+表中各格是 3 轮的中位数；P50 / P95 每轮只有 10 次输入注入，样本少。都是窗口路径的完整模式（`launch.py profile`，经 `profile-gpu.py`）；租约路径只核对了正确性，没有测性能。“采集漏帧 / 面板丢帧”是合成了模型没收下的帧数和收下了没有两只眼的帧数。数据来源：[gpu-venus.md](gpu-venus.md) 8.6、[m511-results.md](m511-results.md) 第 10、11、12 节。结论：Venus 作为显式选用的后端保留；默认后端仍是 Lavapipe（理由见 [ROADMAP](../../ROADMAP.md) 的 M5.10 状态）。

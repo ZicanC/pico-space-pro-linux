@@ -103,7 +103,8 @@ CRC：标准 CRC32（反射多项式 0xEDB88320，初值和末尾异或 0xFFFFFF
 ## 4. 配置
 
 都是 `monado-service` 的环境变量。名字用 `PICO_SWAN_` 开头，`psl-xr-env` 会把配置文件里这个前缀的行原样传给 Monado，
-以后要做成 `profiles/` 里的一个配置不用改脚本。现在没有加这样的配置文件（要升 `psl-compositor` 的版本），测试用单元的 drop-in 给。
+以后要做成 `profiles/` 里的一个配置不用改脚本。写这一节时还没有这样的配置文件（要升 `psl-compositor` 的版本），测试用单元的 drop-in 给；
+`psl-compositor` 0.1.0-5 起有 `hmd-dpu-dfs`，`PROFILE=hmd-dpu-dfs` 就是 `hmd-dpu` 加 `PICO_SWAN_DFS=1`。
 
 | 变量 | 取值 | 默认 | 说明 |
 |---|---|---|---|
@@ -180,9 +181,12 @@ CRC：标准 CRC32（反射多项式 0xEDB88320，初值和末尾异或 0xFFFFFF
 
 预滤波在截屏里的表现：与"按线性光做盒式平均再转回 sRGB"的期望值相符（日志行里注明了）。
 
-### 7.2 独立对照（没有做）
+### 7.2 独立对照
 
-- 和 Stage B 照 Vivian 侧记录写的参考解码器（B16）对接：本目录没有做，等 B16 完成后由 devtools 接起来。
+- 和 Stage B 照 Vivian 侧记录写的参考解码器（B16）对接：本目录没有做，写作时说等 B16 完成后由 devtools 接起来。
+  2026-12 在模拟器里由 `psl displaytest --link dpu` 做了：窗口和租约两条路径各 8 个用例通过，每眼重建为 3552×3840，
+  按中心、分区边界、外围检查误差，并检出错眼、旧帧、错分区和损坏的元数据（M2，见 [ROADMAP](../../ROADMAP.md)、
+  [B15 比对](../../stages/stageB/docs/b15-comparison.md)）。最大误差正好等于上限 2；像素载体两侧同源，不算独立验证。
 - 原厂输出或真机采样：没有。
 
 ### 7.3 没有验证的

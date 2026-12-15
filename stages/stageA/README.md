@@ -1,7 +1,7 @@
 # 阶段 A：A3（Arch rootfs）与 A2（initramfs）——构建与验证
 
 > 状态：**只做了构建和验证，没有刷写任何东西，也没有真机**。结论来自原厂镜像的静态分析、arm64 容器和 QEMU。
-> 设计参照了 SteamFrameOS（Valve Steam Frame 的 SteamOS 恢复镜像分析，`~/Documents/GitHub/SteamFrameOS`）：
+> 设计参照了 SteamFrameOS（Valve Steam Frame 的 SteamOS 恢复镜像分析，本机另一处的研究检出，不在本仓库）：
 > 那是一个基于 Arch、跑在高通 SM8650 上的独立 XR 系统，和 PSL 想做的最接近。参照的是做法，没有复制 Valve 的文件。
 
 ## 1. 结论摘要
@@ -20,6 +20,7 @@
 | A6 遗留项（2026-12-11） | 防降级（发布序号）、initramfs 接口版本检查、更新中途断电、`psl.verity` / `psl.verity_mode` 各取值、`activate` / `rollback`、dm-verity 设备测试：都有了 QEMU 场景（T22–T27）并通过；内核和模块随槽更新只写了设计。见 §11.9–§11.13。 |
 | A3 / 图形会话集成（2026-12-11） | rootfs 加了 sway、mesa、wayland 等 76 个仓库包，预装 libhybris 三个包和合成器两个包；initramfs 把 Android 的 system / system_ext / product / odm 映射成只读设备。输入已冻结，哈希见 §13。 |
 | devtools 发现的 3 个问题 | `[aur]` 源、镜像被原地改写、zram 脚本不能重复执行：都修了根因并加了回归测试，见 §12。 |
+| 构建后端（M5.8，2026-12-12） | 默认在 Builder VM 里构建、QEMU 场景用 Mac 上的原生 QEMU（HVF），不用 Docker。rootfs（ext4、erofs）和 initramfs 与 Docker 构建逐字节相同；ash 31/31、psl-tool 32/32、verify 80/80、QEMU 27/27。见 §14。 |
 | 最大风险 | ① bootloader 能否解锁（ABL 只见 `oem unlock-token`）；② userdata 有元数据加密，Linux 读不了，PSL 也拒绝写它；③ Android OTA 会替换 init_boot（PSL 随之消失，需要重刷）；④ Linux 下没有 Android 的温控，PSL 只有最低限度的守护（必须真机调）。 |
 
 ## 2. 目录
@@ -56,7 +57,7 @@ work/stageA/
 ## 3. 怎么跑
 
 （M5.8 起默认在 Builder VM 里构建、QEMU 场景用 Mac 上的原生 QEMU，不再需要 Docker，见 §14；`PSL_BUILD_BACKEND=docker` 走下面说的 Docker 路径。）
-都在 macOS 上通过 Docker Desktop（arm64）执行，宿主只需要 bash、curl、docker、python3。一条命令跑完全部验证（先要有测试内核）：`./run-all.sh`；分步：
+（2026-12-12 以前）都在 macOS 上通过 Docker Desktop（arm64）执行，宿主只需要 bash、curl、docker、python3。现在默认走 Builder VM，宿主要求见 §14.1；`PSL_BUILD_BACKEND=docker` 时仍是这里说的 Docker 路径。一条命令跑完全部验证（先要有测试内核）：`./run-all.sh`；分步：
 
 ```bash
 rootfs/build-rootfs.sh --relock     # 仅在要更新包版本时
@@ -75,7 +76,7 @@ initramfs/test/local-stock-handoff.sh  # 仅本地：真实原厂 vendor ramdisk
 
 ## 4. 参考：Steam Frame（SteamOS on Holo Core）
 
-> 依据：`~/Documents/GitHub/SteamFrameOS` 的 `README.md`、`analysis/SYSTEM_ARCHITECTURE_AND_DRIVERS_ZH.md`、`analysis/REPORT.md`、`vm/BOOT_TEST_ZH.md`，以及 `analysis/` 下的证据（`kernel.config`、`gpt.json`、`packages.json`、`architecture-evidence/initrd` 与 `rootfs-A` 的单元和脚本）。那是对 Valve Steam Frame 恢复镜像（SteamOS 0.3.0 VR 版，Arch 系，高通 SM8650，Valve 自己的 6.18 内核，U-Boot 引导）的静态分析，外加研究者自己搭的一个用通用内核在 Mac 上跑这份 rootfs 的 QEMU 虚拟机。
+> 依据：SteamFrameOS 研究检出里的 `README.md`、`analysis/SYSTEM_ARCHITECTURE_AND_DRIVERS_ZH.md`、`analysis/REPORT.md`、`vm/BOOT_TEST_ZH.md`，以及 `analysis/` 下的证据（`kernel.config`、`gpt.json`、`packages.json`、`architecture-evidence/initrd` 与 `rootfs-A` 的单元和脚本）。那是对 Valve Steam Frame 恢复镜像（SteamOS 0.3.0 VR 版，Arch 系，高通 SM8650，Valve 自己的 6.18 内核，U-Boot 引导）的静态分析，外加研究者自己搭的一个用通用内核在 Mac 上跑这份 rootfs 的 QEMU 虚拟机。
 > 做法：分区与更新、启动链与 initramfs、内核与低延迟、高通固件、虚拟机测试、其它六个专题，各由一个只读代理通读上面的文档和证据并对照阶段 A 的代码，再由另一个代理逐条回到原文和代码核实。130 条全部保留（修正了措辞和行号），另补了 17 条遗漏。只借鉴做法，没有复制 Valve 的任何文件，SteamFrameOS 下载的镜像和二进制也没有带进本目录；阶段 A 的设计和 Arch Linux ARM 底座不变。
 
 **根本差别**：Steam Frame 用自己的内核（上游驱动、devtmpfs、btrfs 都有）、U-Boot 和自己的分区表，所以“整个系统就是一个 rootfs 槽”，内核、initrd、固件都跟着槽走。swanbox 必须留在 Android 的启动链上：ABL、boot/init_boot/vendor_boot、原厂 GKI 加 vendor 模块，以及 Virtual A/B 的 super。所以 PSL 借的是用户空间怎么组织，不是启动链本身。
@@ -147,7 +148,7 @@ initramfs/test/local-stock-handoff.sh  # 仅本地：真实原厂 vendor ramdisk
 
 | 研究虚拟机的做法 | PSL |
 |---|---|
-| 宿主上的 QEMU 11.1.2 + HVF，4 vCPU、4 GiB。被测的是原装 rootfs（btrfs）+ Ubuntu 通用内核 6.8 + 重新生成的 initrd；手工 ssh 进去跑 verify-guest.sh | PSL 测的是自己的完整启动链：按真机顺序拼接 vendor ramdisk、PSL ramdisk 和 bootconfig，用配置对齐原厂的 6.12.58 测试内核，17 个全自动场景逐条用正则判定；QEMU 在容器里用 TCG 跑，每轮约 9 分钟。以后（A1）：可以加一个可选的宿主 HVF 跑法，TCG 仍作基准 |
+| 宿主上的 QEMU 11.1.2 + HVF，4 vCPU、4 GiB。被测的是原装 rootfs（btrfs）+ Ubuntu 通用内核 6.8 + 重新生成的 initrd；手工 ssh 进去跑 verify-guest.sh | PSL 测的是自己的完整启动链：按真机顺序拼接 vendor ramdisk、PSL ramdisk 和 bootconfig，用配置对齐原厂的 6.12.58 测试内核，17 个全自动场景逐条用正则判定；QEMU 在容器里用 TCG 跑，每轮约 9 分钟。以后（A1）：可以加一个可选的宿主 HVF 跑法，TCG 仍作基准（2026-12-12 起已是默认：Mac 上原生 QEMU + HVF，`PSL_QEMU_ACCEL=tcg` 仍可选，27 个场景约 15 分钟，见 §14.3。） |
 | **按 4096 字节逻辑扇区挂盘**（`logical_block_size=4096`） | **本次采用**：T17 覆盖 4K 扇区的 GPT、super 元数据、psl-tool 建 dm、4 KiB 块 ext4 的 psl_meta，以及干净交接。同时 PSL 自己的 ext4 改成 4 KiB 块：小文件系统默认是 1 KiB 块，而 1 KiB 块的 ext4 在 4K 扇区的设备上挂不上（真机用的 psl_var/psl_home/psl_meta 也必须 `mkfs.ext4 -b 4096`） |
 | qcow2 写入层叠在原始镜像上，状态跨启动保留 | 已采用一半：每块盘都用 `snapshot=on`，每个场景从同样的初始状态开始。以后：加持久写入层，做冷启动复测（psl_meta 计数跨启动、`journalctl -b -1` 可读） |
 | QMP 控制通道和虚拟电源键（`system_powerdown`） | 以后：加 `-qmp`，测按电源键后的有序关机（测试内核有 gpio-keys 电源键） |
@@ -322,7 +323,7 @@ CLEANUPHOOKS="psl_thermal blockdev_ro psl_handoff"
 
 ### 6.10 AVB 与解锁（按目前理解）
 
-依据 `work/re/partitions-avb-notes.md`：`init_boot`、`vendor_boot` 的 sha256 嵌在顶层 vbmeta（OEM 密钥签名）。锁定状态下一定拒绝启动。解锁后 ABL 显示 `State: Unlocked, ... continue boot`（orange）；稳妥起见同时刷 `--flags 2` 的顶层 vbmeta，或用自己的密钥重做（只能改顶层，ABL 拒绝 flags 非零的 chained vbmeta）。**能不能解锁是最大的未知**（ABL 只见 `oem unlock-token`）。
+依据 [`research/reverse-engineering/partitions-avb-notes.md`](../../research/reverse-engineering/partitions-avb-notes.md)（构建副本里是 `work/re/`）：`init_boot`、`vendor_boot` 的 sha256 嵌在顶层 vbmeta（OEM 密钥签名）。锁定状态下一定拒绝启动。解锁后 ABL 显示 `State: Unlocked, ... continue boot`（orange）；稳妥起见同时刷 `--flags 2` 的顶层 vbmeta，或用自己的密钥重做（只能改顶层，ABL 拒绝 flags 非零的 chained vbmeta）。**能不能解锁是最大的未知**（ABL 只见 `oem unlock-token`）。
 
 ## 7. 原厂 GKI 内核对 Linux 用户空间的影响
 
@@ -358,7 +359,7 @@ A1 自编内核时（`CONFIG_DEVTMPFS`、`FHANDLE`、`USER_NS` 等）可以去�
 
 ## 8. 验证记录
 
-> 2026-12-11 更新：加入 A6（含遗留项）、§12 的修复和 §13 的集成之后整套重跑（`./run-all.sh`，`logs/run-all.summary`，19:52 结束），全部通过；下面的哈希和项数已是这一轮的。ash 单元测试 31 项，容器验证 80 项，QEMU 27 个场景。
+> 2026-12-11 更新：加入 A6（含遗留项）、§12 的修复和 §13 的集成之后整套重跑（`./run-all.sh`，`logs/run-all.summary`，19:52 结束），全部通过；下面的哈希和项数已是这一轮的。ash 单元测试 31 项，容器验证 80 项，QEMU 27 个场景。Builder VM 后端（2026-12-12 起默认）的复跑结果见 §14。
 
 最后一次完整运行：2026-12-10 18:42–18:56，`./run-all.sh` 一条命令跑完 rootfs 构建两次（比对）→ `verify-rootfs` → `build-initramfs`（含 SHA-256 自检和 ash 单元测试）→ `psl-tool-test` → `make-assets` → `run-tests` → `local-stock-handoff`，总结在 `logs/run-all.summary`；之后又单独构建一次 initramfs 比对哈希（全部在 Docker Desktop arm64 上；日志在 `logs/`）。
 
@@ -479,7 +480,9 @@ udev 本身在三种内核上都正常（规则、标签、`/run/udev/data` 都�
 
 ## 9. 以后如何并入仓库
 
-本目录不入库（主会话负责整合）。建议映射：
+> 现状（2026-12）：本目录已原样入库，在 `stages/stageA/`，构建副本里是 `WORK/stageA/`（见 [docs/workspace.md](../../docs/workspace.md)）。下面的映射表是当时的建议，没有采用，留作记录。硬性规则（原厂文件只在构建时按路径引用）仍然有效。
+
+（写作时）本目录不入库（主会话负责整合）。建议映射：
 
 | 本目录 | 仓库位置 | 说明 |
 |---|---|---|
@@ -702,7 +705,7 @@ T22 在 QEMU 里验证了两个断电点（写镜像途中、准备 var 途中�
 
 **现在加上的**：接口版本检查。initramfs 有一个接口版本 `PSL_INITRAMFS_API`（写进 `/run/psl/state` 的 `INITRAMFS_API`），镜像在 `image-info` 里声明它要求的最低版本（`rootfs.conf` 的 `ROOTFS_MIN_INITRAMFS_API`），更新包的 `manifest` 带着它（`MIN_INITRAMFS_API`）。`psl-update install` 拒绝要求比设备上的 initramfs 更新的包，并提示先更新 init_boot。这只是安装时的检查：用别的办法写进槽里的镜像，initramfs 启动时不检查（启动不了会按 §11.6 回退）。
 
-**AVB 把能做的事限制在哪里**（依据 `work/re/partitions-avb-notes.md`，没有在真机上确认）：
+**AVB 把能做的事限制在哪里**（依据 [`research/reverse-engineering/partitions-avb-notes.md`](../../research/reverse-engineering/partitions-avb-notes.md)，没有在真机上确认）：
 
 | 设备状态 | boot / init_boot / vendor_boot 能不能换 | 对随槽更新意味着什么 |
 |---|---|---|
@@ -715,7 +718,7 @@ T22 在 QEMU 里验证了两个断电点（写镜像途中、准备 var 途中�
 所以按阶段分三种做法：
 
 1. **用原厂内核的阶段（现在）**：`boot`、`vendor_boot` 不动，PSL 只占 init_boot 里的一段 ramdisk。内核和第一阶段模块不更新（它们本来就是原厂的）。initramfs 保持小而稳定，接口有不兼容的改动时提高接口版本，由上面的检查挡住不匹配的组合。更新 initramfs = 重新生成并刷写当前 Android 槽的 `init_boot`（安装工具的事，不是 `psl-update` 的事）。Android 做过 OTA 之后活动槽换了，新槽的 `init_boot` 是原厂的，PSL 要重新装进去。
-2. **自编内核、Android 仍要能启动的阶段**：做不到两全。自编内核带不起原厂 vendor 模块（见 `work/kernel/README.md`），换了 `boot` 之后 Android 就启动不了。只能把 ABL 的两个槽分给两个系统：`_a` 留给 Android（原厂 boot/init_boot/vendor_boot/vbmeta 原样），`_b` 给 Linux。切换系统 = 切换 ABL 的活动槽。代价：Android 不能再 OTA；Linux 的启动链只有一份，更新它不是 A/B 的。ABL 自己有槽的重试计数，Linux 一侧连续启动失败会退回 `_a`（Android），算是一条保底的路，但行为要在真机上确认。
+2. **自编内核、Android 仍要能启动的阶段**：做不到两全。自编内核带不起原厂 vendor 模块（见本机私有数据目录里迁移前的内核工作副本 `legacy/kernel/README.md`，不在仓库里；参见 [docs/workspace.md](../../docs/workspace.md)），换了 `boot` 之后 Android 就启动不了。只能把 ABL 的两个槽分给两个系统：`_a` 留给 Android（原厂 boot/init_boot/vendor_boot/vbmeta 原样），`_b` 给 Linux。切换系统 = 切换 ABL 的活动槽。代价：Android 不能再 OTA；Linux 的启动链只有一份，更新它不是 A/B 的。ABL 自己有槽的重试计数，Linux 一侧连续启动失败会退回 `_a`（Android），算是一条保底的路，但行为要在真机上确认。
 3. **要让内核也真正 A/B**：把内核、模块、initramfs 都放进槽镜像（`/usr/lib/modules/<版本>/` 下），`boot_b` 里只留一个很少改动的“引导内核” + initramfs，它选好 PSL 的槽之后 `kexec` 进槽里的内核。这样内核跟着槽更新和回退，`boot_b` 几乎不用再刷。前提：引导内核要有 `KEXEC`（原厂 GKI 没有：`# CONFIG_KEXEC is not set`，所以只能在自编内核阶段做）；高通平台上 kexec 之后外设、协处理器和 hypervisor 的状态能不能接上是未知数，必须在真机上试。
 
 三种做法里，只有第 1 种的检查部分写了代码；第 2、3 种只是设计。
@@ -734,7 +737,7 @@ devtools 模拟器里给 `psl-zram.service` 加的“失败自动重试”drop-i
 
 ## 13. A3（libhybris）和图形会话的集成（2026-12-11）
 
-目标是模拟环境里“从启动到显示”的整条链路：rootfs 要带上合成器、Monado 和 libhybris。依据 `work/hybris/README.md` §10 和 `work/compositor/README.md` §5.1。测试内核没有变，仍然按原厂 GKI 的配置（没有 devtmpfs、VT、PID/用户命名空间）。
+目标是模拟环境里“从启动到显示”的整条链路：rootfs 要带上合成器、Monado 和 libhybris。依据 [`stages/hybris/README.md`](../hybris/README.md) §10 和 [`compositor/README.md`](../../compositor/README.md) §5.1。测试内核没有变，仍然按原厂 GKI 的配置（没有 devtmpfs、VT、PID/用户命名空间）。
 
 ### 13.1 改了什么
 
@@ -754,7 +757,7 @@ devtools 模拟器里给 `psl-zram.service` 加的“失败自动重试”drop-i
 - 容器验证新增 8 项：仓库包都在；本地包的版本与清单一致、文件都在、全部依赖满足；libhybris、垫片、Monado、sway 的动态链接；`seatd` 没启用、合成器单元随 multi-user 启动、`psl` linger、OpenXR 运行时指向 Monado；`psl` 是 UID 1000 且在 `wheel`、`video` 组；合成器单元带 DRM 条件且 stageA 没有叠 drop-in；Android 容器单元没有启用。
 - QEMU T1 新增断言：没有显示设备时合成器 `inactive`、重启 0 次、日志里没有它退出或失败的记录；linger 生效、`user@1000` 在运行、`seatd` 没有运行；`system_a`、`odm_a` 被映射成只读设备（测试盘里 `odm_a` 的 LP 属性故意是可写的），`system_ext`、`product` 不存在时只记日志。
 - 全套结果见 §8、§11.9：rootfs 两次构建逐位相同，80/80、31/31、26/26、QEMU 27/27、原厂 init 交接 2/2。
-- **stageA 自己没有验证出图**：测试内核没有 DRM。出图（window / lease 两种模式）由 `work/compositor` 在它自己的测试内核上、以这份 rootfs 为基础验证；libhybris 加载原厂库由 `work/hybris` 验证。
+- **stageA 自己没有验证出图**：测试内核没有 DRM。出图（window / lease 两种模式）由 `compositor/` 在它自己的测试内核上、以这份 rootfs 为基础验证；libhybris 加载原厂库由 `stages/hybris/` 验证。
 
 ### 13.3 已冻结的输入（2026-12-11）
 

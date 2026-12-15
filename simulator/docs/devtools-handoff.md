@@ -2,6 +2,8 @@
 
 写给 `devtools/`（`psl` 工具、软件包、虚拟设备）。本目录没有改 devtools 的任何文件。下面是把 M4 的东西装进虚拟设备客体、并从 `psl` 调起来所需要的全部内容。
 
+> **现状（2026-12-15）：** 这份对接说明 devtools 已经做完（`8882d6d` 起）。包是 `devtools/local/pkgs/psl-simulator`（客体里的回放脚本 `psl-sim-replay` 和两个 drop-in），`psl-copro-sim` 用 `-DCOPRO_SIM_REPLAY` 编。`psl simtest`（`devtools/psl/simtest.py`）在虚拟设备里按第 2 节回放并判定，copro-sim 和 vivian-qemu 两个后端都通过过（构建副本 `devtools/out/simtest/` 下的 `20261213-000024` 和 `20261214-041756`）。宿主上的整链回归是 `simulator/tests/run.sh`，它默认调 `psl monado replay`。下面是当时写给 devtools 的原文，留作记录。
+
 > **验证范围。** 下面的程序和流程在 `monado-pico` 的构建容器里跑过（Debian bookworm，arm64，null 合成器），**第 2 节的启动方式也在 QEMU（TCG）客体里、经过真正的合成器（window 和 lease 两条路径）实测过**：用的是 compositor 的测试 rootfs，测试程序经共享目录送进客体，没有打包。做法、判定和结果见 [qemu.md](qemu.md)。没有验证的是：打成包之后的安装路径、`psl` 命令。全部结论是合成测试。
 
 ## 1. 要打包的东西
@@ -27,7 +29,7 @@ cc $CFLAGS -std=c11 -Wall -Wextra -Werror -DPSL_ROOM_APP_VULKAN -I simulator/app
 ```
 
 - 头文件要 OpenXR 的（`openxr/openxr.h` 等，Arch 的 `openxr` 包）和 Vulkan 的（`vulkan-headers`）。
-- 链接只要 libvulkan、libm、libdl。**不链接 OpenXR loader**：应用运行时用 `dlopen("libopenxr_loader.so.1")` 找它，所以运行时依赖 `openxr`。（给 `--runtime <库>` 或环境变量 `PSL_XR_RUNTIME` 时直接加载运行时的库、跳过 loader；容器里的测试走的是这条。**经 loader 的那条路没有验证过。**）
+- 链接只要 libvulkan、libm、libdl。**不链接 OpenXR loader**：应用运行时用 `dlopen("libopenxr_loader.so.1")` 找它，所以运行时依赖 `openxr`。（给 `--runtime <库>` 或环境变量 `PSL_XR_RUNTIME` 时直接加载运行时的库、跳过 loader；容器里的测试走的是这条。**经 loader 的那条路没有验证过。** 后来在 QEMU 客体里实测过，见 [qemu.md](qemu.md) 和第 5 节第 1 条。）
 - 不带 `-DPSL_ROOM_APP_VULKAN` 也能编，得到只有无头方式的版本，不需要 Vulkan。客体里请用带的。
 - 这个文件自己关掉了浮点乘加融合，不需要额外的编译选项；`-O` 级别随意。
 
@@ -59,7 +61,7 @@ cc $CFLAGS -std=c11 -Wall -Wextra -Werror -DPSL_ROOM_APP_VULKAN -I simulator/app
 
 ### 1.3 `monado-pico`
 
-驱动补丁已经变了（`monado/pico-swan/patches/0001-pico_swan-driver.patch`，26 个文件），构建副本的 `work/monado-pico/monado` 和它一致。重建即可，补丁清单不用动（compositor 和 devtools 各自的 8 个补丁都试打通过）。包号用 9 以上（compositor 那边已经到 10，以它的为准）。`pico-copro` 没有变。
+驱动补丁已经变了（`monado/pico-swan/patches/0001-pico_swan-driver.patch`，26 个文件），构建副本的 `work/monado-pico/monado` 和它一致。重建即可，补丁清单不用动（compositor 和 devtools 各自的 8 个补丁都试打通过）。包号用 9 以上（compositor 那边已经到 10，以它的为准；2026-12-15 时 compositor 的配方是 21）。`pico-copro` 没有变。
 
 ## 2. 在客体里回放一段录制
 
@@ -155,7 +157,7 @@ psl-sim camera /tmp/rec /tmp/camera --renderer /usr/bin/psl-camrender
 | `psl sim replay <录制目录> <运行目录> [--render]` | 把录制送进客体，按 2.2–2.4 配环境、跑应用、停 Monado、`seal`，把运行目录取回宿主 |
 | `psl sim check <录制目录> <运行目录>` | `psl-sim check`（渲染过的再加 `check-render`） |
 | `psl sim compare <运行 1> <运行 2>` | `psl-sim compare` |
-| `psl simtest` | 宿主上的整链回归：`simulator/tests/run.sh`（在 monado-pico 构建容器里，约 2 分钟；2026-12-14 起默认经 `psl monado replay` 在 Builder VM 的 SDK 根里，不用 Docker），日志里有一行 `M4 replay: ALL OK`（Builder VM 方式下它后面还有 psl 的状态行） |
+| `psl simtest` | （后来实际做成的不是这个：`psl simtest` 在 psl 的虚拟设备里装 `psl-simulator`，按第 2 节回放、判定，`--backend copro-sim\|vivian-qemu`、`--scenario`。宿主整链回归由 `psl monado replay` 做，下面这段是当时的建议原文。）宿主上的整链回归：`simulator/tests/run.sh`（在 monado-pico 构建容器里，约 2 分钟；2026-12-14 起默认经 `psl monado replay` 在 Builder VM 的 SDK 根里，不用 Docker），日志里有一行 `M4 replay: ALL OK`（Builder VM 方式下它后面还有 psl 的状态行） |
 
 ## 5. 实测结论和还没验证的
 
@@ -163,4 +165,4 @@ psl-sim camera /tmp/rec /tmp/camera --renderer /usr/bin/psl-camrender
 2. **已实测**：经真正的合成器上屏时，应用交的投影层和合成器上屏用的是同一组视图位姿，重投影是恒等变换；截屏里物体的位置与眼图相差不到 0.35 个眼图像素，注视和抓起的变化能从截屏判定。只测了 bypass 档位、三帧。
 3. **已实测**：帧时钟跟应用的帧走。应用停住时合成器继续重复上屏，模拟时间不动；合成器比应用慢、漏掉应用的帧时，观察流和事件流也不受影响。帧号带里的数字是 Monado 合成器的帧计数，不是应用帧号；截屏对应哪个应用帧要靠 `--hold-frames`（见 2.4），不停住时从截屏本身查不到。
 4. 逐条相同只在同一个 `monado-service` 构建之间成立：构建容器里编的 Monado 和包里的 Monado 在注视方向、视图位姿上有 1e-7 量级的末位差异（远小于 `check` 的容差）。比较两次运行前先确认是同一个包。
-5. QEMU 里的 Vivian 模型能回放录制了，房间应用在它上面跑通，但和 copro-sim 不是逐条相同（注视读不到、IMU 被读到的帧不同），见 [qemu-vivian.md](qemu-vivian.md)。接口见 [backend-replay.md](backend-replay.md) 第 6 节。
+5. QEMU 里的 Vivian 模型能回放录制了，房间应用在它上面跑通。写这一条时（第六阶段）和 copro-sim 不是逐条相同（注视读不到、IMU 被读到的帧不同）。第七阶段驱动改为等齐这一帧的 IMU、模型加了眼动服务名之后，8 条流逐条相同，见 [qemu-vivian.md](qemu-vivian.md)。接口见 [backend-replay.md](backend-replay.md) 第 6 节。

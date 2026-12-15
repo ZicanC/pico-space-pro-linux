@@ -1,7 +1,7 @@
 # 方案选择：2D 窗口和 XR 画面各走哪条路
 
-依据：`../re/display-notes.md`、`../re/display-optics-notes.md`（静态分析）、`../monado-pico`（Monado v25.1.0 + `pico_swan`）、
-`../hybris/README.md` §4。标记：**[确认]** = 笔记里直接读到的；**[推测]** = 推出来的；**[QEMU]** = 本目录在 QEMU 里验证过（对应日志见 README）；
+依据：`research/reverse-engineering/display-notes.md`、`display-optics-notes.md`（静态分析）、`monado/pico-swan`（Monado v25.1.0 + `pico_swan`）、
+`stages/hybris/README.md` §4（写作时用的是构建副本里的 `re/`、`monado-pico`、`hybris/`）。标记：**[确认]** = 笔记里直接读到的；**[推测]** = 推出来的；**[QEMU]** = 本目录在 QEMU 里验证过（对应日志见 README）；
 **[真机]** = 只有真机能确认。
 
 ## 1. 这台设备的输出长什么样（决定方案的约束）
@@ -73,7 +73,7 @@ Monado 开一个全屏窗口，合成器把它和别的窗口一起合成后上�
 
 ```
 systemd（linger 的 psl 用户会话）
- └─ sway（wlroots，经 seatd 拿 DRM master 和输入设备）
+ └─ sway（wlroots，经 logind（libseat 的 logind 后端）拿 DRM master 和输入设备；seatd 在没有 VT 的内核上用不了）
      ├─ 输出 HEADLESS-1（虚拟的 2D 桌面，1920×1080 之类）←─ 2D 窗口都在这里
      ├─ 头显连接器（non-desktop）── 不当桌面，经 wp_drm_lease 租给 ──► monado-service（direct_wayland）
      │                                                                  · XR 应用的图层
@@ -89,7 +89,7 @@ systemd（linger 的 psl 用户会话）
 | 开发 / 首次点屏 | **做法 B**：同一个 sway 直接驱动头显输出，Monado 全屏窗口 | [QEMU]，含同分辨率输出上的布局检查 |
 
 两种模式只差一件事：头显连接器有没有 `non-desktop`。有 → sway 不碰它，Monado 租走（成品）；没有 → sway 当普通输出用，Monado 开窗口（开发）。
-Monado 这边按 `XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT` / `XRT_COMPOSITOR_FORCE_WAYLAND` 切换，配置文件见 `../config/`。
+Monado 这边按 `XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT` / `XRT_COMPOSITOR_FORCE_WAYLAND` 切换，配置文件见 `../pkgs/psl-compositor/`（`compositor.conf`、`profiles/`、`sway.conf`）。
 
 理由：
 
@@ -114,4 +114,4 @@ Monado 这边按 `XRT_COMPOSITOR_FORCE_WAYLAND_DIRECT` / `XRT_COMPOSITOR_FORCE_W
 | bypass 模式的双眼布局；DPU 模式不带元数据时 Vivian 的行为 | 没有 Vivian 的显示管线模型 | `05-hmd-output.md` §6 的上机顺序 |
 | 眼图 90° 旋转的方向、外倾方向 | 只有数值，方向是推测 | 显示一张带方向标记的测试图 |
 | 2D 窗口变 XR 图层的开销（抓屏拷贝）可接受 | 没做 | 装上 wlx-overlay-s 后量 |
-| sway 在原厂内核（无 VT、无 devtmpfs）上经 seatd 拿设备 | **这条 QEMU 里验证了**：测试内核就是按原厂 GKI 配置裁的 | — |
+| sway 在原厂内核（无 VT、无 devtmpfs）上拿设备 | **这条 QEMU 里验证了**（用 logind；最初设想的 seatd 在没有 VT 的内核上拒绝客户端，见 README §1）：测试内核就是按原厂 GKI 配置裁的 | — |

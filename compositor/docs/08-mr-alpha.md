@@ -113,8 +113,9 @@ MR 和 DFS 都是由配置文件 `hmd-bypass-mr`、`hmd-dpu-mr` 打开的，所�
 
 没有验证的：
 
-- 混合本身，以及模型按这个载体拆出来的结果（Stage B 和 devtools 的事）。
-- 多图层（见 §1，现在 Alpha 全 1）。
+- 混合本身，以及模型按这个载体拆出来的结果（Stage B 和 devtools 的事）：本目录没有做；后来由 Stage B 的模型和 `psl displaytest --link mr`
+  验证，M3 在模拟环境通过（2026-12-15，见 [B18 计划的现状](../../stages/stageB/docs/b18-mr-plan.md)）。
+- 多图层：写这一节时 Alpha 全是 1；后来已做，见 §6。
 - 图层的 Alpha 是预乘过的情况。测试图案用的是没预乘的。
 - 应用选 `OPAQUE` 时 Alpha 全 1 的分支，没有单独的测试。
 - 需要重投影的图层。测试图案是头部锁定的。
@@ -218,6 +219,11 @@ M3 的端到端用例（窗口路径，Bypass MR）里，多图层应用的帧�
 图像之外的地方 Alpha 是 255 而不是 0，MR 下会在画面边缘留下不透明的黑边。
 
 ## 7. 约定里要讨论的地方
+
+> 现状（2026-12-15）：第 1 条已定，B18 的约定写明预乘和混合都在编码后的 8 位值上做，合成器和模型两边一致
+> （[b18-mr-plan.md](../../stages/stageB/docs/b18-mr-plan.md)）。第 2 条：本目录的软件渲染下仍然测不了时序；交互式模拟器的 profile（HVF；Venus 经 `profile-gpu.py`）上
+> MR 约 28 对眼帧/秒（[m511-results.md](../../docs/simulator/m511-results.md) 第 12 节），那也是模拟环境。第 3 条：`emu-hmd` 内核和模拟器
+> 已跟着改，MR 在模拟器里的 `emu-hmd` 上跑通（`354eca2`），M3 在模拟环境通过。下面是写作时的原文。
 
 没有自己换做法，列在这里：
 

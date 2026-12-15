@@ -1,5 +1,7 @@
 # P2 测试内核：主线 6.12.58（stage B）
 
+> 2026-12-15 注：本文引用的 `drivers/`（除 `drivers/test/p3/payloads/`）、`kernel/`、`scripts/b6-run.sh`、`scripts/b7-run.sh`、`difftest/b6-*`、`difftest/selftest-b8-*`、`stock/hdma-test/` 等，已在 2026-12-11 归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`），main 上没有。见 [README](../README.md) 开头。
+
 本文件描述 stage B 自有驱动（P2：PCI/iATU/MSI、mailbox、virtio transport、rpmsg、LiteQueue 的 clean-room 实现）编译所针对、并在 QEMU 中启动的主线测试内核。原厂模块只在原厂 GKI Image 上跑（P0/P3），本内核只跑我们自己的模块。
 
 标记：【确认】= 本次运行或直接证据（日志路径已给出）；【推断】= 未直接验证。

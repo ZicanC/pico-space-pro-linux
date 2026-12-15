@@ -4,6 +4,10 @@
 
 ## 目录约定
 
+> 2026-12 起本机工作区已搬家（[docs/workspace.md](../docs/workspace.md)）：`../work` 不再存在，固件、镜像、工具在私有数据目录里，
+> 经构建副本 `../pico-space-linux-build.nosync/work` 链接进来。在仓库根运行脚本前先 `export PSL_WORK="$PWD/../pico-space-linux-build.nosync/work"`，
+> 下面的 `../work` 换成 `$PSL_WORK`。
+
 ```
 pico-space-linux/                 # 本仓库
 ├── analysis/scripts/             # 分析脚本（按编号顺序执行）

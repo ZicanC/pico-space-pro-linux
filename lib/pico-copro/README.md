@@ -1,4 +1,4 @@
-# pico-copro（本地，不发布）
+# pico-copro（原标“本地，不发布”，已过时，见 SECURITY.md）
 
 LiteRPC / LiteQueue 兼容库：让 AP（高通）侧的 Linux 程序不依赖原厂 Android 库，直接和 Vivian 协处理器通信。
 目标是 ROADMAP 阶段 A4：在原厂内核模块上读出 IMU 和头部位姿。
@@ -37,13 +37,16 @@ C11 + pthread，无其他依赖。验证情况（2026-12-11）：
 |---|---|---|---|---|
 | Linux aarch64（Docker，Debian bookworm） | gcc 12.2 | 零警告（-Werror） | 232/232 | ASan + UBSan 通过，无泄漏 |
 | macOS arm64 | Apple clang 17 | 零警告（含 -Wconversion） | 232/232 | 未跑 |
+| Linux aarch64（Builder VM 的 SDK 根，2026-12-14） | gcc 16 | 零警告（-Werror） | 232/232 | ASan + UBSan 通过 |
 
-另外在 copro-sim（`../monado-pico/sim`，经 LD_PRELOAD 垫片）上用 `copro-cli controller|hand|tracker|eye|keyboard 2` 把五个服务各启动一遍并读出模拟数据，
-脚本是 `../monado-pico/docker/run-copro-sim.sh`，日志在 `../monado-pico/logs/pico-copro-sim.log`。clang 在这一轮没有重跑。
+另外在 copro-sim（`../../monado/pico-swan/sim`，构建副本里是 `work/monado-pico/sim`，经 LD_PRELOAD 垫片）上用 `copro-cli controller|hand|tracker|eye|keyboard 2` 把五个服务各启动一遍并读出模拟数据，
+脚本是 `../../monado/pico-swan/docker/run-copro-sim.sh`，日志在 `../../monado/pico-swan/logs/pico-copro-sim.log`。clang 在这一轮没有重跑。
 
-复现：`docker run --rm --platform linux/arm64 -v "$PWD":/src:ro debian:bookworm`，容器内装 `gcc clang libclang-rt-14-dev make`，复制源码后 `make check`。
+复现（不用 Docker，2026-12-14 起）：`tools/workspace.py psl monado test --copro`（在 Builder VM 的 SDK 根里跑 `monado/pico-swan/docker/run-copro-sim.sh`：
+`make check` 普通和 ASan/UBSan 各一遍，再用 copro-cli 读五个服务，见 [monado/pico-swan/README.md](../../monado/pico-swan/README.md)）。
+原来的 Docker 做法：`docker run --rm --platform linux/arm64 -v "$PWD":/src:ro debian:bookworm`，容器内装 `gcc clang libclang-rt-14-dev make`，复制源码后 `make check`。
 
-## 传感器（2026-12-11 按 `../re/sensor-notes.md` 第 10 节修正）
+## 传感器（2026-12-11 按 `../../research/reverse-engineering/sensor-notes.md` 第 10 节修正）
 
 - 采样率的单位是 Hz×1024：用 `PC_SENSOR_HZ(hz)`。`copro-cli imu [n] [hz]` 按 Hz 传，默认 1000。
 - `pc_sensor_parse` 按类型解析：1–3 是 float xyz；6（手柄）、7（tracker）、10（键盘）是紧凑的 s16，手柄和 tracker 按原厂 reader 的系数换成 rad/s、m/s²；11（ALS）用 `pc_sensor_als_raw()`，12（flicker）用 `pc_sensor_flicker_sample()`。
@@ -54,7 +57,7 @@ C11 + pthread，无其他依赖。验证情况（2026-12-11）：
 
 ## 其它追踪服务（手柄 / 手势 / tracker / 眼动 / 键盘）
 
-依据 `../re/services-notes.md`，全部是静态分析结论，**只在 copro-sim 上跑过**。头文件里每个偏移和命令都标了 `[seen]`（在原厂二进制里直接看到）或 `[inferred]`（推测）。
+依据 `../../research/reverse-engineering/services-notes.md`，全部是静态分析结论，**只在 copro-sim 上跑过**。头文件里每个偏移和命令都标了 `[seen]`（在原厂二进制里直接看到）或 `[inferred]`（推测）。
 
 | 服务 | LiteRPC 服务名 | algo id | 命令（都已封装） | 数据队列 → 解析函数 |
 |---|---|---|---|---|

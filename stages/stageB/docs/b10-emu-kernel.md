@@ -272,6 +272,8 @@ S/out/export/emu/
 
 ## 4. 怎么重建（精确命令）
 
+（2026-12-15 注：M5.8 起 `scripts/b10k-build.sh` 默认在 Builder VM 里构建，不用 Docker，命令见 [m58-builder-kernels.md](m58-builder-kernels.md)；日常用 `tools/workspace.py psl build system`，里面的 `stageb-kernel-emu` 一步就是它。下面是原来的 Docker 做法，要 `PSL_BUILD_BACKEND=docker`。`scripts/b10k-run-emu.sh` 经 `stock/bringup/lib.sh`，要 `PSL_STAGEB_RUNNER=docker`。）
+
 全部在 `S` 目录下运行，并且先 `export DOCKER_CONFIG=...`（见 README §2.1 的约定）。
 
 ```
@@ -393,6 +395,8 @@ B10K_NET=user B10K_9P=1 scripts/b10k-run-emu.sh --set b8
 ---
 
 ## 7. 没有验证的东西
+
+（2026-12-15 注：第 1 条里“客体能不能启动”和第 3 条已过时。完整模式在 `6.12.58-stageb-emu` 上启动到空间桌面，Vivian 驱动栈就绪，开屏后 AP 帧进模型、左右眼有输出，见 [m58-builder-kernels.md](m58-builder-kernels.md) 的验证表。第 1 条里列的各个服务、pacman、SSH 这里没有逐项重新核对。）
 
 1. **Arch Linux ARM 客体本身**：本任务从头到尾没有启动过 devtools 的客体（没有 rootfs、没有 systemd、没有 udev、没有 pacman）。所以以下都**只是推断**：
    - systemd 在 `emu` 上能启动到 `multi-user.target`、设备单元变 active（stage A 在它自己的 devtmpfs 变体上量过 53 个 active，但那是 stage A 的内核）；

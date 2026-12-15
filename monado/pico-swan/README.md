@@ -1,4 +1,4 @@
-# monado-pico：PICO Space Pro 的 Monado 驱动（本地，不发布）
+# monado-pico：PICO Space Pro 的 Monado 驱动（原标“本地，不发布”，已过时，见 SECURITY.md）
 
 基于 pico-copro 的 Monado（OpenXR 运行时）驱动 `pico_swan`：从 Vivian 协处理器的 `SlamDataQueue` 读头部 6DoF 位姿，按原厂运行时的规则预测、换轴、加头部偏移，交给 Monado；显示几何（FOV、外倾、眼位）用原厂配置里的值，畸变可选加载原厂 DDC 表。
 另外接了手柄（左右两个设备）、手势（左右两个 hand tracking 设备）和眼动（eye gaze 设备）；键盘和 tracker 只在 pico-copro 里有接口，驱动里没有做设备（原因见“手柄、手势、眼动”一节）。
@@ -217,7 +217,7 @@ HMD 相关的变量在每次创建设备时读取（不缓存）；数据源相�
 
 ### 模拟时钟（只用于模拟后端）
 
-回放一段录制时，模拟后端（copro-sim 加 `COPRO_SIM_REPLAY`，以后是 QEMU 里的 Vivian 模型）自己不走时间，等 AP 侧说“下一帧”。接口和约定写在 [`../../simulator/docs/backend-replay.md`](../../simulator/docs/backend-replay.md)，这里只说驱动一侧。真机上不设置 `PICO_SWAN_SIM_CLOCK`，下面这些都不存在。
+回放一段录制时，模拟后端（copro-sim 加 `COPRO_SIM_REPLAY`，或 QEMU 里的 Vivian 模型；M4 起两个后端上同一段录制 8 条流逐条相同，见 [simulator/](../../simulator/README.md)）自己不走时间，等 AP 侧说“下一帧”。接口和约定写在 [`../../simulator/docs/backend-replay.md`](../../simulator/docs/backend-replay.md)，这里只说驱动一侧。真机上不设置 `PICO_SWAN_SIM_CLOCK`，下面这些都不存在。
 
 - **命令**：借用原厂 RPC 头发给 `brpc_tracking_svr`，算法 id `0x7f505301`（原厂不用），INFO / STEP / OUTPUT 三条。不是原厂接口。客户端在驱动自己的 `pico_swan_simproto.c`（`pswan_sim_*`），经 pico-copro 的通用服务调用发出，pico-copro 本身没有为它改动。
 - **`PICO_SWAN_SIM_CLOCK=frame`**：不起读取线程。`pico_swan_hmd_sim_step()` 向后端发 STEP，然后在同一个调用里把 `SlamDataQueue`、手柄、按键、手势、眼动队列各读一遍。之后所有设备返回这一帧的数据：
@@ -337,7 +337,7 @@ CI（`.github/scripts/monado-ci.sh`）用同一批脚本。本地也还能用，
 前提：Docker Desktop（arm64）。本机 docker 一律用一个只含 `{}` 的 `config.json` 的 `DOCKER_CONFIG`，避免 macOS 钥匙串弹窗（`docker/run.sh` 未设置时会自动建临时目录）。
 
 ```bash
-cd ~/Documents/GitHub/pico-space-linux-work.nosync/monado-pico
+cd ../pico-space-linux-build.nosync/work/monado-pico   # 从仓库根出发；构建副本见 docs/workspace.md
 export DOCKER_CONFIG=$(mktemp -d) && echo '{}' > "$DOCKER_CONFIG/config.json"
 ```
 
@@ -440,7 +440,7 @@ docker/run.sh sh /src/monado-pico/docker/run-sim.sh
 - 要测 IMU 路径，还需要 copro-sim 模拟 `/dev/copro_sensor`，目前没有。
 - 也可以手动设 `PICO_SWAN_TIME_OFFSET_NS=7000000000` 测“已知偏移”的路径。
 
-## 原厂行为核对（本轮反汇编，结果补充 re/ 笔记）
+## 原厂行为核对（本轮反汇编，结果补充 research/reverse-engineering/ 笔记）
 
 为了把预测和时钟做成与原厂一致，本轮用 `llvm-objdump` 核对了几个函数（反汇编只放在临时目录，没有进仓库）。和现有笔记有出入或笔记没写到的地方：
 
@@ -472,7 +472,8 @@ DDC 元素布局的统计依据：在 u16 粒度上，前半个文件沿步长 8
 显示：
 - 外倾 5° 的方向和符号（按笔记取“向外、绕竖轴”，左眼 +5°）；95°×86° 视锥是否定义在外倾后的坐标系里。
 - bypass 模式下链路帧怎么分给两只眼（驱动假设左右并排、每眼 1776×3840）；面板转 90° 安装后视图是否需要旋转（目前视图不旋转）。
-- dpu 模式需要 DFS 注视点压缩和每帧元数据，未实现，画面不会正常。
+- dpu 模式需要 DFS 注视点压缩和每帧元数据，本目录的补丁里没有，画面不会正常。合成器的 `monado-pico` 包在这份驱动之上加了实验格式的 DFS 编码
+  （`dfs-encode.patch`，见 [compositor/docs/07-dfs-encode.md](../../compositor/docs/07-dfs-encode.md)），只在模拟环境里验证过（M2），真机上仍不保证正常。
 - DT 里的 92×46 mm 只是 DSI 链路“虚拟面板”的尺寸。
 - 硬件 IPD 的读取链路（GD32 MCU ↔ HMDService）未逆向，真机上只能用软 IPD；IPD 变化是否也改变 DDC 查表的入瞳 x 也不清楚。
 - DDC：元素布局、u16 → 正切的线性映射（/65535）、正负号和网格相对帧缓冲的朝向都是推测（虽然与视锥对得上）；网格覆盖的是整块面板还是链路图像、与 DFS 怎么组合都不清楚；没有色差数据；只用固定入瞳 (0,0,15)，不跟眼动。

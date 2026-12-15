@@ -1,11 +1,14 @@
 # 阶段 B：PICO Space Pro 协处理器栈的 QEMU 仿真（stageb-qemu）
 
+> **现状（2026-12-15）：** 显示链路 B11–B18 已在模拟环境做完，B19 要等真机（[显示计划](docs/display-plan.md)）。M1、M2、M3、M4 都在模拟环境通过，结论等级是合成测试（[ROADMAP](../../ROADMAP.md)）。M3 的记录见 [B18 计划的现状一节](docs/b18-mr-plan.md)。设备模型现在用 macOS 原生 QEMU 构建和运行（[m56-macos-qemu.md](docs/m56-macos-qemu.md)），`emu` / `emu-hmd` 内核在 Builder VM 里构建（[m58-builder-kernels.md](docs/m58-builder-kernels.md)）。本地默认不用 Docker（§2.1）。当前模型身份见 `qemu/MODEL_VERSION`：`m511e-2026-12-15T06:03:59Z`，原生二进制 `20f1eda0…`。下面各节保留写作时的记录。
+
 > **2026-12-11 瘦身：本目录现在只保留"模拟 Vivian + 配置 a"。** 按方向调整（目标是在模拟环境里跑通"从启动到显示"的全链路），自写驱动（B1–B6、B8 的驱动侧）、主线内核构建、三配置（a / b / c）对照测试及其产物已**归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`）并从本地删除**；本地保留的是设备模型 `vivian-ep`、QEMU 构建、配置 a（原厂内核 + 原厂模块，含可选的原厂传感器 / 时间同步模块）、相关脚本、全部文档与全部日志。
 > 因此下文凡提到 `drivers/`、`kernel/`、配置 b / c、`run-b` / `run-c` / `compare` / `b6-*` / `b8-*` 步骤、`psl-stageb-kbuild` / `psl-stageb-ack` 卷的章节（§4 的 b / c 列、§11 的驱动侧、§12 的驱动侧与差分矩阵等），**内容仍然有效但对象已不在本地：见分支**。这些章节没有重写，结论与证据路径保持原样（`logs/` 一个都没删）。
-> `run-all.sh` 现在只含链路步骤：`image inputs qemu dtb userspace payload tests p0 run-a a-sensor summary`（`a-sensor` = 配置 a 上加载原厂 `copro_common` / `copro_sensor` / `copro_als` 后跑 `sensor-smoke`，两遍判定确定性；不涉及任何自写驱动）。被移除步骤的函数仍留在脚本里但已不可达，脚本开头有注明。
+> `run-all.sh` 当时只含链路步骤：`image inputs qemu dtb userspace payload tests p0 run-a a-sensor summary`（`a-sensor` = 配置 a 上加载原厂 `copro_common` / `copro_sensor` / `copro_als` 后跑 `sensor-smoke`，两遍判定确定性；不涉及任何自写驱动）。被移除步骤的函数仍留在脚本里但已不可达，脚本开头有注明。
+> 2026-12-15 补：之后加了显示链路的步骤，现在默认是 15 个：`image inputs qemu dtb userspace payload tests p0 run-a a-sensor b11-frame b13-eyes b12-display b16-dfs summary`。可选步骤已全部归档到分支，`--with-debug`、`--with-faults`、`--with-b8-debug`、`--with-b6-debug` 不再可用。2026-12-14 起，`run-all.sh` 只在 `PSL_STAGEB_RUNNER=docker` 时运行，否则只打印不用 Docker 的做法（§2.1）。
 
 
-范围：在没有真机的前提下，把 PICO Space Pro（"swanbox"：高通 SoC、Android 16、GKI 6.12.58-android16-6）上 AP 与字节跳动协处理器 "Vivian"（PCIe 端点）之间的整条软件栈搬进 QEMU。做了四件事：P0 证明原厂 GKI Image 与 13 个原厂 copro 模块能在 QEMU `virt` 上启动、加载、probe；P1 写出 Vivian 端点的设备模型 `vivian-ep`（寄存器、邮箱 IPC、资源表 / virtio、LiteRPC 名字服务、追踪服务、LiteQueue）；P2 写出替代原厂模块的洁净室主线风格驱动 B1–B5；P3 用同一个设备模型、同一组用户态场景做差分测试——(a) 原厂内核 + 原厂模块（参考）、(b) 主线 6.12.58-stageb + 我们的驱动、(c) 原厂内核 + 我们的驱动（ACK 路线构建）——比较用户态可见结果与规范化后的设备级 transcript，直到相同或每条差异都有依据。全部验证靠静态分析、Docker 与 QEMU（TCG）；从未接触真机，从未刷机。
+范围：在没有真机的前提下，把 PICO Space Pro（"swanbox"：高通 SoC、Android 16、GKI 6.12.58-android16-6）上 AP 与字节跳动协处理器 "Vivian"（PCIe 端点）之间的整条软件栈搬进 QEMU。做了四件事：P0 证明原厂 GKI Image 与 13 个原厂 copro 模块能在 QEMU `virt` 上启动、加载、probe；P1 写出 Vivian 端点的设备模型 `vivian-ep`（寄存器、邮箱 IPC、资源表 / virtio、LiteRPC 名字服务、追踪服务、LiteQueue）；P2 写出替代原厂模块的洁净室主线风格驱动 B1–B5；P3 用同一个设备模型、同一组用户态场景做差分测试——(a) 原厂内核 + 原厂模块（参考）、(b) 主线 6.12.58-stageb + 我们的驱动、(c) 原厂内核 + 我们的驱动（ACK 路线构建）——比较用户态可见结果与规范化后的设备级 transcript，直到相同或每条差异都有依据。全部验证靠静态分析、Docker 与 QEMU（TCG）（P0–P3 时；2026-12-12 起设备模型也有 macOS 原生构建，可用 HVF，见 `docs/m56-macos-qemu.md`）；从未接触真机，从未刷机。
 
 标记：【确认】= 有运行日志（路径在同一行）；【推断】= 判断。路径相对本目录（`S` = `WORK/stageb-qemu`）。本文是 finalize 阶段（2026-12-11）的总结，已按其后的 O-1 跟进（`docs/p3-fixes.md` §6）与 O-2 关闭（§7，key: o2-close）更新到当前状态；各阶段的细节在 `docs/`（§10 文档地图）。其后的阶段 B8（传感器通路与时间同步，2026-12-11）单列在 §11；§1 的状态表与 §2 的步骤表已加上它的行，§3–§8 仍是 P0–P3 的内容。再其后的显示 / XR 链路（**B11 取帧接口、B13 左右眼后端、B12 显示状态 RPC**，2026-12-12）单列在 **§13**。
 
@@ -13,7 +16,7 @@
 
 ## 1. 状态
 
-> **当前状态（2026-12-11 20:45Z）：B6 与 B8 到此为止**——按方向调整（链路优先：本地只保留设备模型 + 配置 a）停工，不再扩展，正在跑的测试已全部停掉。
+> **当时的状态（2026-12-11 20:45Z，已被文首的现状取代）：B6 与 B8 到此为止**——按方向调整（链路优先：本地只保留设备模型 + 配置 a）停工，不再扩展，正在跑的测试已全部停掉。
 > 最后一次**完整**的一键复现：2026-12-11 19:23–19:49Z，模型二进制 `831d5d9d…`，25 个默认步骤 + `summary` **全部通过**【确认】`logs/b6-int-run-all.log`；每步的最新状态在 `out/run-all/status/`。
 > 之后又起过两次**重复性**复核，都在 `b8-compare` 处被**有意停掉**：一次 `--force` 全量（20:13–20:28Z，`image`→`run-c` 全部 PASS）、一次只跑比较步骤（20:41Z，`compare` PASS：语义 27/27、不截断 27/27、strict b-c 9/9）【确认】`logs/final-compare.log`。这两次都没有重跑 `b8-compare` / `b6-compare` / `summary`，它们 19:4xZ 的 PASS 记录仍然有效（`out/run-all/status/`）。停掉时的半写文件（`logs/final-compare.log.tmp`、`logs/b8-final-compare.log.tmp`）已删除，没有残留进程或容器。
 > 停工不改变"没做 / 没验证"的清单：B6 见 `docs/b6-integration.md` §10（其中 §6 那条 icount 修复**没有**做修复前后的现象复现对照）、B8 见 §11.7 与 `docs/b8-integration.md`。B7（启动协议）**只有规格和未接线的草稿**（`docs/b7-boot-spec.md`、`docs/b7-impl.md`、`drivers/psl_vivian_boot/`、`userspace/boot-tools/`、`drivers/test/b7/`、`qemu/wip/b7/`、`scripts/b7-run.sh`），没有跑过任何端到端测试，不要当成已验证的东西。
@@ -52,7 +55,7 @@
 | — B11 取帧接口（`vivian-frame`） | PASS：挂在虚拟显示适配器的刷新事件上（不是 `screendump`，原有截图测试不受影响）；帧号画在像素里（8 字节标记带 + CRC-8），证据表 `frames.csv`；离线回放一帧可独立复核；qtest frame 组（100 项）+ `userspace/tools/frame-mark.py decode` 两条独立解码路径；**输入侧故障注入 `frame-inject=drop:N\|replay:N`**（默认关闭，§13.5） | `docs/b11-frame-interface.md`（§8 是 devtools 对接清单）；`scripts/b11-run-frame.sh` |
 | — B13 左右眼后端（`vivian-eyes`） | PASS：独立 CPU 后端模拟解压后的 DSI RX 与屏输出，产出左右眼两路；输入与左右输出及帧号都保存；插入可见测试标记后只有输出变化；**拆掉后端或重放旧帧时新测试失败，原有截图测试仍通过**（`nobackend:DETECTED stale:DETECTED`）；分眼方式、旋转、alpha 全部标为假设 | `docs/b13-eye-backend.md`；`scripts/b13-run-eyes.sh`、`scripts/b13-judge.py` |
 | — B12 显示状态 RPC（`vivian-svc-display` + `psl_bddisplay` 替身） | PASS：VstService / XrDisplay LiteRPC 仿真（服务地址 0x414）+ AP 侧 `/dev/bd_display0` 替身与 `psl-vst-ap`；开屏 / 关屏 / 重复请求 / 开机闸门超时 / 恢复都重放过；记录 `0x5003` 参数与实际帧尺寸（`frame-check … match=1`）；**关屏后不误报新帧**（`frame-gate=display`，实测 `recorded=[1,3]`，关屏期间 1319 次刷新全部 `drop:display-off`）；6 个返回码**全部标明是模型自定、未证实**；compositor 的 `psl-bddisplay` 原样编译，有节点走通两个 ioctl、无节点仍按原样退出 3 | `docs/b12-display-rpc.md`；`scripts/b12-build-ap.sh`、`scripts/b12-run-display.sh` |
-| — 开发工具镜像 `psl-emu-vivian-qemu:1` | **最后一次重编在 B14 之后**（2026-12-12，`e8e1df8b3f84`，模型 `b14-2026-12-12T06:14:40Z`；历史版本留了 tag `pre-b14` = `868a30f85baf`、`pre-b11` = `1324d822cf18`）：每次都用 `docker/compare-emu-qemu.sh --old <上一版>` 核对——属性只增不减（B12 那次 +26 个，B14 那次只 +`frame-inject`），不带这些属性时两边 `verify-emu-qemu.sh` 各 14 PASS / 0 FAIL、带客体启动时设备 transcript 逐字节相同，新镜像能真的取到帧（QMP 回放一帧，`in=1`） | `docker/compare-emu-qemu.sh`（可复跑）；`logs/b12-devq-compare/` |
+| — 开发工具镜像 `psl-emu-vivian-qemu:1` | **最后一次重编在 B14 之后**（2026-12-12，`e8e1df8b3f84`，模型 `b14-2026-12-12T06:14:40Z`；历史版本留了 tag `pre-b14` = `868a30f85baf`、`pre-b11` = `1324d822cf18`）：每次都用 `docker/compare-emu-qemu.sh --old <上一版>` 核对——属性只增不减（B12 那次 +26 个，B14 那次只 +`frame-inject`），不带这些属性时两边 `verify-emu-qemu.sh` 各 14 PASS / 0 FAIL、带客体启动时设备 transcript 逐字节相同，新镜像能真的取到帧（QMP 回放一帧，`in=1`）。2026-12-12 起（M5.8，`0d788ed`）macOS 上 `psl emu` 默认原生运行，带模型的后端用 `out/macos/qemu-system-aarch64`；这个镜像只给 `psl emu --runner docker` 和 CI 用（`docs/ci.md`“本地还调用 Docker 的地方”） | `docker/compare-emu-qemu.sh`（可复跑）；`logs/b12-devq-compare/` |
 | — B6 `b8-c` 偶发不确定性 | **已修**：`-icount … sleep=off` 下虚拟时钟 warp 在 vCPU 片段未计入指令计数时多跳一段宿主相关的量 → 客体 `CLOCK_MONOTONIC` 播种的 LiteRPC 随机 seqno 变化（其余一切不变，人为注入偏移可完全同形复现）。`qemu/patches/0003-*.patch` 15 行关掉该窗口；确定性判定未放宽 | `docs/b6-integration.md` §6、`logs/b6-int-flake-evidence.txt` |
 | P3 故障 / 生命周期测试 | PASS：开机 IPC stall 8/8 恢复、ipcstall 29/29、apmap 19/19、devorder 4/4 ×3、lr16obs（a 的 2 个 FAIL 是原厂行为） | `logs/p3-fix-tests-summary.log`、`docs/p3-fixes.md` §3.3；o2-close 的 faults 步骤 19 个运行复跑结果相同 `logs/final-faults-summary.log` |
 
@@ -65,7 +68,7 @@
 ## 2. 怎么运行
 
 ### 2.1 前提
-- macOS 或 Linux 主机，`bash`（3.2 可用）、`python3`、Docker（Docker VM ≥ 4 核 / 6 GiB；本项目在 10 核 / 7.75 GiB 的共享 VM 上跑，构建 `-j4`、QEMU `-smp 1`）。工具镜像 `psl-stageb-base:1` 缺失时由 `docker/Dockerfile.base` 构建（Debian trixie、clang-19、gcc-14）。
+- 只在走 Docker 版时需要（`PSL_STAGEB_RUNNER=docker`，CI 用这个）：macOS 或 Linux 主机，`bash`（3.2 可用）、`python3`、Docker（Docker VM ≥ 4 核 / 6 GiB；本项目在 10 核 / 7.75 GiB 的共享 VM 上跑，构建 `-j4`、QEMU `-smp 1`）。工具镜像 `psl-stageb-base:1` 缺失时由 `docker/Dockerfile.base` 构建（Debian trixie、clang-19、gcc-14）。本地默认的原生做法见下一条。
 - 2026-12-14 起本地默认不用 Docker（M5.8）：`env.sh` 里的 `docker`、`drun`、`ensure_base_image` 只在明确选了 Docker 时才运行（`PSL_STAGEB_RUNNER=docker`，或构建脚本原来的 `PSL_BUILD_BACKEND=docker`）；否则打印不用 Docker 的对应并以退出码 2 结束：QEMU 和 `vivian-ep` 用 `qemu/build-qemu-macos.py` 原生构建，设备模型测试用 `qemu/test/run-native.py`，内核、驱动和导出用 `psl build system`（Builder VM），带模型的设备用 `psl simtest --backend vivian-qemu`。`stock/dts/make-virt-dtb.sh` 在宿主上直接运行（`-P` 用原生构建的固定版本 QEMU，DTB 与容器里生成的逐字节相同）。原厂内核、原厂模块和 ACK 的研究（P0、P3 的原厂内核运行、`stock/`）、SERVICES 主机单测 `qemu/test/svc-unit/run.sh`、只经 `drun` 的其他旧构建和测试（`userspace/` 下除 `dfs/` 以外的构建、`initramfs/`、`qemu/test/` 的 smoke 和 mechanism 测试等）以及下面的 `run-all.sh` 只有 Docker 版本。CI（`.github/scripts/stageb-ci.sh`）设 `PSL_STAGEB_RUNNER=docker`。
 - 原厂固件提取物（只在构建 / 运行时按路径引用，`env.sh` 可改）：
   - `PSL_BOOT_DIR=WORK/6.3.1-b19307/boot`（`boot/kernel` = 原厂 GKI Image）
@@ -77,6 +80,7 @@
 - 时间：所有产物已存在时 `./run-all.sh --force` 约 11 分钟（finalize 实测 10 分 50 秒）、不加 `--force` 且输入没变约 1 分钟（payload 变了要重跑三种配置时约 7 分钟，o2-close 实测 7 分 2 秒）；从零开始另加 QEMU 构建约 3 分钟、两个内核各 4–9 分钟（`docs/p2-kernel-build.md`）、ACK 下载与准备约 10–20 分钟【推断，视网络】。
 
 ### 2.2 一条命令
+以下命令要 `PSL_STAGEB_RUNNER=docker`（2026-12-14 起）。`--with-*` 的三行对应的步骤，以及 `--only run-b` 里的 `run-b`，已归档到分支 `later/stage-b-c`，main 上不再可用。
 ```
 ./run-all.sh                 # 幂等：输入没变的步骤显示 UP-TO-DATE 并跳过
 ./run-all.sh --force         # 忽略 run-all 自己的跳过判断（内核 / QEMU / ACK 仍按各自脚本的输入戳跳过）
@@ -144,6 +148,8 @@ stock/bringup/run-mainline.sh --variant base --icount --append cma=64M   # 主�
 difftest/native/run-native.sh --config a --payload scenario    # P1 风格的单次运行（b 要加 --append cma=64M）
 ```
 成功判据：QEMU 运行以串口里的 `psl-init: done` 且无 `Kernel panic` 为准（退出码 0 不算）；`[bringup] verdict=PASS` 由运行器给出。
+
+2026-12-14 起，这些命令都要 `PSL_STAGEB_RUNNER=docker`。不用 Docker 时，一个 qtest 用 `python3 qemu/test/run-native.py <日志前缀> --only ipc`（对原生构建的 QEMU，`qemu/build-qemu-macos.py`）。svc-unit 和原厂内核的运行没有原生版本。`drivers/` 下的 b、c 两行要的对象在分支 `later/stage-b-c` 上。
 
 ---
 
@@ -344,8 +350,8 @@ scripts/clean.sh docker               # 列出本阶段的 docker volume / 镜�
 | `p0-dep-copro_virtio.md` | 静态行为图：copro_virtio + GKI rpmsg 总线（资源表、0xa55、1024 缓冲） |
 | `p0-dep-literpc-litequeue.md` | 静态行为图：LiteRPC / LiteQueue 用户态 ABI、pico-copro 偏差、笔记更正汇总（仅本地） |
 | `device-spec.md` | vivian-ep 设备模型完整行为规格（寄存器、邮箱、握手、资源表、服务、钩子 §16、transcript §14） |
-| `b18-mr-plan.md` | B18（M3）MR 透视的工作项与对接约定（协调会话写的计划；B18c–B18f 归模型） |
-| `b18-mr-model.md` | B18 模型侧的实现：B18d 的 Alpha 载体与混合（已完成），B18c/B18e/B18f 待做 |
+| `b18-mr-plan.md` | B18（M3）MR 透视的工作项与对接约定（协调会话写的计划；B18c–B18f 归模型）；末尾“现状”一节：2026-12-15 M3 在模拟环境通过 |
+| `b18-mr-model.md` | B18 模型侧的实现：B18d、B18c、B18e、B18f 都已完成（2026-12-12），另有 M5.11 的线程池、相机图像复用和 `frame-unlock` |
 | `b16-dfs-decoder.md` | B16 DFS 参考解码器：三层的证据分量（载体层同源 / 结构层与展开层独立）、参数与来源强制、元数据结构与检查、取样规则与预先写明的误差范围、加噪、图案与手算控制点、没验证的清单 |
 | `driver-plan.md` | P2 洁净室驱动计划 B1–B5：决策摘要、模块划分、作者规则、P3 差分基准（§8） |
 | `open-questions.md` | 只有真机或厂商能回答的问题（A–H），仿真里的选择与真机查法 |
@@ -371,6 +377,16 @@ scripts/clean.sh docker               # 列出本阶段的 docker volume / 镜�
 | `b9-devtools-backend.md` | B9 案头研究：把本目录的 QEMU + `vivian-ep` 接成 devtools `psl emu` 后端 `vivian-qemu` 的产物清单、命令行冲突、内核选择、最小场景、接口约定（含实测补正） |
 | `b10-devtools-qemu.md` | B10：位姿生产者的两个新属性 `pose-confidence` / `pose-basis`（默认保持冻结行为）、模型重新冻结、给 devtools 的单独 QEMU 构建与镜像 `psl-emu-vivian-qemu:1`（slirp + 9p + VNC）、验证输出、`qemu_args` 速查 |
 | `b6-integration.md` | B6 集成（H12）：两个客户端的对齐、比较规则 N20、**原厂 vs 主线真实差异 F1–F7**、变异自测、`b8-c` 偶发不确定性的根因与修复、规格勘误、开放项 U12–U16 |
+| `display-plan.md` | B11–B19 显示与 XR 验证计划 |
+| `b10-emu-kernel.md` | `emu` 内核变体与 depmod 模块树（devtools `vivian-qemu` 后端的内核侧） |
+| `b11-frame-interface.md` | B11 取帧接口、证据表 `frames.csv`、`emu-hmd` 变体 |
+| `b12-display-rpc.md` | B12 显示控制通路：模型侧服务与 AP 侧 `/dev/bd_display0` 替身 |
+| `b13-eye-backend.md` | B13 独立 CPU 眼后端 |
+| `b15-comparison.md` | B15 两份 DFS 格式记录的逐项比对 |
+| `b7-boot-spec.md`、`b7-impl.md` | B7 启动规格与未接线的实现记录（代码在分支 `later/stage-b-c`） |
+| `m4-replay.md` | M4 回放：在模型里回放模拟器的录制（模型侧） |
+| `m56-macos-qemu.md` | M5.6 macOS 原生 QEMU 构建，HVF 与 TCG 对照 |
+| `m58-builder-kernels.md` | M5.8 `emu` / `emu-hmd` 内核在 Builder VM 里构建（不用 Docker） |
 
 组件说明：`stock/bringup/README.md`（运行器）、`userspace/README.md`、`userspace/bionic/README.md`、`difftest/native/README.md`、`drivers/*/README.md`；阶段报告（JSON）：`out/p0-reports/`、`out/p1-reports/`、`out/p3-reports/`。
 
@@ -571,6 +587,8 @@ qemu/test/run-all.sh b13check                           # 19 个 qtest，2400 �
 docker/compare-emu-qemu.sh                              # devtools 镜像新旧对照
 ```
 
+（2026-12-12 时的命令。2026-12-14 起都要 `PSL_STAGEB_RUNNER=docker`。不用 Docker 时跑 qtest：`python3 qemu/test/run-native.py b13check`。现在共 21 个 qtest。`b16-dfs` 加入后，默认步骤是 15 个。）
+
 默认步骤从 13 个增加到 **14 个**（新增 `b12-display`；`b11-frame`、`b13-eyes` 也在默认列表里）。新增的模型属性**默认全部关闭**，所以 P3 的参考 transcript 与原有截图测试都不受影响（`qemu/MODEL_VERSION` 的 `change=` 行写明了这一点）。
 
 ### 13.3 结果【确认】
@@ -580,6 +598,7 @@ docker/compare-emu-qemu.sh                              # devtools 镜像新旧�
 - **B13**：`chain:PASS nobackend:DETECTED stale:DETECTED`——拆掉后端和重放旧帧都让新测试失败，而原有的 `screendump` 截图测试照样通过。devtools 的只读判定器 `devtools/psl/displaytest.py` 对同一份抓取给出 `model=3 left=3 right=3`，`model-continuity` / `panel-left` / `panel-right` / `panel-pairing` 全 PASS（`ap-frames`、`rpc-display-on`、`model-frames` 需要 devtools 自己的 AP 侧帧与 RPC 记录，仍 FAIL）。
 - **B12**：`[b12] display verdict=PASS`，细节见 §1 状态表那一行。
 - **一键复现**：`./run-all.sh --from qemu --force` 14 步全过。配置 a 的复现判为 DIFFERS，164 个文件里 18 个不同——B13 那次逐一核对过，**全部是 QEMU 二进制身份的 `qemu.txt`**，非 `qemu.txt` 差异 0 个；B12 那次没有再逐一核对。
+- （2026-12-15 注：上面 B13 那条里 `ap-frames`、`rpc-display-on`、`model-frames` 的状态是 2026-12-12 时的。之后开发工具补上了 AP 侧帧和 RPC 记录，这三项在 `psl displaytest` 里都通过，例如记录 `20261215-160433` 的 chain 用例。）
 
 ### 13.4 洁净室声明（B11 / B13 / B12）
 
@@ -613,13 +632,15 @@ docker/compare-emu-qemu.sh                              # devtools 镜像新旧�
 - **格式全未证实**：返回码、`arg0` 位、时序、面板尺寸、分眼与旋转（`docs/b12-display-rpc.md` §5、`docs/b13-eye-backend.md` §7 逐条列出）。
 - **真机上的 `VstService` 行为完全未知**：背光与屏温除了"被记录"以外有什么效果、关屏后面板真实残留、异常上报的真实语义。
 - `psl_bddisplay` 替身的 `overrun` 分支没有专门测过；AP 侧没有真的 `XrDisplay` 服务，状态上报在客体里按既有规则超时（不影响屏状态）。
-- **没有用 devtools 镜像实际取过一次帧**：等 B14 的 `LiveAdapter` 接上（devtools 会话在做）。
+- ~~**没有用 devtools 镜像实际取过一次帧**：等 B14 的 `LiveAdapter` 接上（devtools 会话在做）。~~（已过时：`psl displaytest` 从 2026-12-12 起现场取帧，先用 Docker 镜像，现在用原生 QEMU，见 `docs/b18-mr-plan.md` 的现状一节。）
 - **B16 的载体层和编码器同源**（§13.6）：那一层出自 AP 侧材料，对接成功不算独立验证；独立的只有结构层和展开层。
 - **B16 里标成假设的**：元数据行在首行还是末行、哪一半是左眼、无效元数据时的行为、插值的取整与边界规则、判决阈值。DSC 没有模拟（用加噪替身），Lanczos3 不是 DPU 那一个的位级模型，fs_mode 1/3 没做。
 
 ---
 
 ## 14. M3 · MR 透视：模型侧的 B18c–B18f（2026-12-12 起）
+
+**现状（2026-12-15）：M3 在模拟环境通过**，结论等级是合成测试。`psl displaytest --link mr` 的 14 个用例在窗口和租约两条路径上都通过，默认路线和 Venus 路线都跑过。`--link mr-dpu` 在两条路径上通过，只跑了同屏一个用例。记录编号和限制见 `docs/b18-mr-plan.md` 的现状一节。下面是 2026-12-12 起模型侧的记录。
 
 计划与对接约定在 **`docs/b18-mr-plan.md`**（协调会话写的），模型侧的实现记在 **`docs/b18-mr-model.md`**。共同约定（坐标系、模拟时间、帧号、录制文件）在仓库的 `docs/simulator/conventions.md`。
 
@@ -685,11 +706,15 @@ M3 模型侧四项（B18c–B18f）做完。`emu-hmd` 的两个 MR 模式（7104
 
 量法本身踩了一个坑：顺序一个个量，同一配置两遍能差一倍，还出现过"某配置比它自己的子集还快"。改成**交错测**（一组配置的 QEMU 同时开着轮流各放一帧）之后数字才站得住。结论只有量级上的两条：**开 MR 大约把每帧处理翻一倍**（DPU 25.0 → 52.0 ms，Bypass 35.7 → 72–90 ms），**DPU 链路比 Bypass 便宜**（9.0 对 13.6 Mpx）。MR 四个变种之间的差别全在噪声里——这台机器 10 核、量时负载 6.3–9.1（别的会话在跑 QEMU），同配置两次能差 10–15 ms。详细表和每一行的计数器见 `docs/b18-mr-model.md` §5，harness 是 `qemu/test/bench-vivian-mr.py`（`-n` 给帧数，`--only` 挑配置）。
 
+（这些是 2026-12-12 的数字，在 M5.11 之前。之后经过五轮优化：整台设备一个线程池、相机图像按内容复用、可选的 `frame-unlock`。第五轮在 Venus 路线上量到每秒约 bypass 71、dpu 60、mr 28 对双眼帧。见 [M5.11 结果](../../docs/simulator/m511-results.md) §§9–12 和 [Venus 记录](../../docs/simulator/gpu-venus.md) §8.6 的分段计时。）
+
 ### 14.7 用渲染出来的房间跑相机通路（完成）
 
 M4 会话的 `psl-sim camera` 输出（构建副本 `simulator/out/camera/`：1023 帧录制、两路相机 512 帧 320×240）**实跑通了**：`qemu/test/qtest-vivian-camsim.py`，**19 项 0 失败**，判据还是 `mr-camgen.py`（同一约定的另一份实现，这次指向渲染目录）。选帧、每只眼各自的相机、曝光/显示时刻、`oob=0`、alpha=0 处逐点等于判据单应指向的相机像素、alpha=255 处房间不透过来，全对。顺带改了两处：**`camera.jsonl` / `head.jsonl` 的时间字段 `t` 和 `sim_time_ns` 都认**（相机目录因此可以直接是录制目录的一部分），**每条流 4096 的静默截断改成报错并把上限提到 262144**（72 Hz 约 60 分钟）。**限制**：重投影是 `plane_m` 单平面的，渲染画面有真实远近，所以只有那个距离上的东西位置对；要做带深度的重投影需要渲染器每帧给一张深度图（每像素到光心的米数，float32，同分辨率同相机编号，无效给 0/NaN，外加近/远裁剪面）——M3 验收不要求，没做。
 
-### 14.8 M4 回放：在模型里回放模拟器的录制（模型侧完成，客体端到端未验证）
+### 14.8 M4 回放：在模型里回放模拟器的录制（M4 已在模拟环境通过）
+
+**现状：** 原标题写的是“模型侧完成，客体端到端未验证”，已过时。2026-12-12，同一段录制在 copro-sim 和本模型两个后端上 8 条流逐条相同，见 `simulator/docs/qemu-vivian.md`。现在不用 Docker 的做法是 `psl simtest --backend vivian-qemu`。下面是模型侧当时的记录。
 
 `sim-replay=<宿主路径>` 读 M4 的 `replay.bin`（**默认空 = 关**，不给录制行为一字不变），按 `simulator/docs/backend-replay.md` §6 把头、手柄+按键、手势、眼动、IMU 五条流写进对应队列，处理 `scenario`（温度、降频、瞳距、睡眠/唤醒），加载录制后停掉模型自己的固定轨迹；算术全部用模拟器会话的 `psl_replay.h`（只读副本在 `qemu/overlay/.../vendor/`，`scripts/replay-vendor.sh check` 进了套件防止悄悄分叉）。`qemu/test/qtest-vivian-replay.py` **82 项 0 失败**：INFO/STEP 逐字节、每条队列元素逐字段、§3 的服务门控、IMU"时刻之前的每条都要发"、scenario 的效果、以及 9 条反向用例。细节、和 copro-sim 的差别（IMU 传输、序号基点、按实时推进用的是 QEMU 虚拟时钟）、以及**还没验证的**（客体里的 `psl-sim compare` 逐条比较、`drv_imu` 是否一致）都在 `docs/m4-replay.md`。
 

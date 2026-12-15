@@ -1,5 +1,7 @@
 # B6 设备模型：HDMA 引擎（实现侧记录）
 
+> 2026-12-15 注：本文引用的 `drivers/`（除 `drivers/test/p3/payloads/`）、`kernel/`、`scripts/b6-run.sh`、`scripts/b7-run.sh`、`difftest/b6-*`、`difftest/selftest-b8-*`、`stock/hdma-test/` 等，已在 2026-12-11 归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`），main 上没有。见 [README](../README.md) 开头。
+
 范围：阶段 B6 在 `vivian-ep` 里新增的模块 `vivian-hdma`（规格 `docs/b6-hdma-spec.md` §2 与 §6.1 的 M1–M4）——寄存器语义、链表执行、中断、错误情形、属性、钩子、transcript 记录——以及配置 a（原厂内核 + 原厂 `copro_hdma.ko`）上的 H1 实验与测试模块。本文由实现侧写，只依据规格、本目录源码、主线 `drivers/dma/dw-edma` 与运行日志。
 标记：【确认】= 有运行日志（路径在同一行）；【选择】= 模型自己的设计选择（规格里标为"推：设计"或未规定的地方）；【未做】。路径相对 `stageb-qemu/`。
 

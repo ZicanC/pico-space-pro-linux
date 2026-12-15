@@ -18,7 +18,9 @@ rutabaga/gfxstream 路线见 [gpu-gfxstream.md](gpu-gfxstream.md)（另一个会
 | 2 客体最小样例 | **通过**：`Virtio-GPU Venus (Apple M4)`，compute / 256² / 1024² / 3552×3840 渲染读回全对，Lavapipe 对照全对 | `runs/*-final1`、`runs/*-final3` |
 | 3 证明工作落在 Apple GPU | **通过**（用自写的 Metal 命令缓冲记录器代替 Metal System Trace）：宿主 Metal 命令缓冲和 GPU 时间只在计算/渲染时段出现，每次客体提交 3 / 2 个，空闲时段为 0；同一次启动的 Lavapipe 时段为 0；客体提交和宿主命令缓冲的时间序列相关 0.99 | `runs/*-trace3`（`trace-summary.md`） |
 | 4 接入 Monado | **不通过，阻塞**：Monado 选中 Venus 设备后建设备失败，客体 Venus 不提供 `VK_KHR_external_memory_fd`（宿主没有 dma-buf，Mesa 不对应用开放外部内存），服务和客户端之间无法共享交换链。单进程的交换链 + Wayland 窗口呈现能用（vkcube）。**第二轮（第 8 节）打通了**：virglrenderer + Mesa 两处补丁之后，跨进程共享图像全对，desktop/ 的窗口和租约场景在 Venus 上全部通过 | `runs/*-desk-venus1`、`runs/*-share-probe`、`runs/*-desk-lvp3`；第二轮 `runs/*-share1`、`desk/` |
-| 5 结论 | 离屏负载上 Venus 比 Lavapipe 快 10–100 倍、宿主 CPU 降一个数量级，数值正确；但 Monado 必需的跨进程内存共享在 macOS 宿主上不存在，路线停在第 4 步。日常桌面继续用 Lavapipe | 第 5 节 |
+| 5 结论 | 离屏负载上 Venus 比 Lavapipe 快 10–100 倍、宿主 CPU 降一个数量级，数值正确；但 Monado 必需的跨进程内存共享在 macOS 宿主上不存在，路线停在第 4 步。日常桌面继续用 Lavapipe（第一轮的结论。第二轮已过第 4 步，见第 8 节。） | 第 5 节 |
+
+> **现状（2026-12-15）：** 第二轮以后 Venus 接通了 Monado 和空间桌面。`psl displaytest --gpu venus` 的六格（Bypass、DPU、MR × 窗口、租约）都通过。M5.10 作为研究里程碑完成，见 [M5.10 结果](gpu-m510-results.md)。M5.11 五轮以后，macOS 27.3 上 Venus 的 bypass 约 71、dpu 约 60、mr 约 28 对/秒（8.6 的“12-15 后续（M5.11 第五轮）”一条，或 [m511-results.md](m511-results.md) 第 12 节）。构建都在 `psl build system` 的五步里（8.7）。Venus 仍要显式选用，默认是 Lavapipe。
 
 **自动回退不计入通过**：所有 Venus 验收都带 `--expect venus`（驱动身份 `VK_DRIVER_ID_MESA_VENUS` 不符就退出码 3，不做测试），Lavapipe 对照带 `--expect lavapipe`。第 3 步另外要求宿主有对应的 Metal 命令。
 
@@ -79,7 +81,7 @@ rutabaga/gfxstream 路线见 [gpu-gfxstream.md](gpu-gfxstream.md)（另一个会
 
 ## 3. 证明工作落在 Apple GPU（M5.10.3）
 
-**Metal System Trace 录不了**：这台 Mac 没有 Xcode，`xcrun xctrace` 不存在（装 Xcode 要十几 GB，留给用户决定）。代替办法，三样同时记：
+**Metal System Trace 录不了**：这台 Mac 没有 Xcode，`xcrun xctrace` 不存在（装 Xcode 要十几 GB，留给用户决定）。（12-15 注：现在装了 Xcode 27.3，但 `xcode-select` 有意仍指向命令行工具。要用 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun xctrace …`。Metal System Trace 还没有录。）代替办法，三样同时记：
 
 1. **宿主 Metal 命令缓冲**：[`mtltrace.m`](../../simulator/gpu/venus/mtltrace/mtltrace.m)，经 `DYLD_INSERT_LIBRARIES` 注入 QEMU 及其子进程（virgl_render_server 和工作进程）。拦截 `MTLCopyAllDevices` / `MTLCreateSystemDefaultDevice`，第一次调用后替换具体命令缓冲类（`AGXG16GFamilyCommandBuffer`）的 `-commit`，每个命令缓冲完成时记一行：进程、宿主实时时钟、Metal 报的 `GPUStartTime` / `GPUEndTime`、状态、标签（MoltenVK 的 `vkQueueSubmit MTLCommandBuffer on Queue 0-0`）。先在宿主上直接对着 MoltenVK 验过。
 2. **按进程的宿主 GPU 时间**：IORegistry `AGXDeviceUserClient` 的 `AppUsage.accumulatedGPUTime`，只算这台 VM 的进程树（和 gfxstream 路线同一个指标）；外加系统 GPU 利用率、进程树 CPU% 和 RSS（[`gpu-sampler.py`](../../simulator/gpu/venus/gpu-sampler.py)，0.2 秒一次）。
@@ -179,11 +181,11 @@ simulator/gpu/venus/run-guest.sh --name samples --kernel venus --stock-mesa [--c
 
 ## 7. 没做到的和下一步
 
-- Metal System Trace 没录（没 Xcode）。若要按文档原样补，需要用户装 Xcode，然后在第 3 节的同一命令运行时 `xcrun xctrace record --template 'Metal System Trace' --attach <QEMU 进程>`。
-- 第 4 步之后的 DRM 租约、多图层、Vivian 取帧点都没测（前提不成立）。Vivian 取帧要把 5 个 QEMU 补丁并进阶段 B 的 macOS 构建。
+- Metal System Trace 没录。12-12 时没有 Xcode。12-15 已装 Xcode 27.3，要补就在第 3 节的同一命令运行时用 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun xctrace record --template 'Metal System Trace' --attach <QEMU 进程>`。
+- 第 4 步之后的 DRM 租约、多图层、Vivian 取帧点都没测（前提不成立）。Vivian 取帧要把 5 个 QEMU 补丁并进阶段 B 的 macOS 构建。（第一轮的状态。第二轮已做：租约见 8.3，Vivian 取帧点用 `build-vivian-qemu.py` 编的 QEMU，见 8.4、8.5a，多图层见 8.5b。）
 - 补丁的去向：`qemu-0002`（blob_alignment）、`qemu-0003`（HVF 不用 map_fixed）、`qemu-0004`（无 EGL 的异步栅栏）是 macOS 宿主上 QEMU 的真实缺口，值得整理后报上游；`qemu-0001` / `0005`（无 GL 的 Venus-only 模式）是否适合上游要看 QEMU 社区对“没有 GL 显示的 virtio-gpu-gl”的态度。
 - 让 Monado 能用的上游工作：Mesa Venus 在 macOS 宿主上开放外部内存（基于 virglrenderer 已有的 shm 资源导出 / 导入），并确认 MoltenVK 能在导入的主机内存上建 Monado 需要的图像。这是一项独立的上游开发，不是本项目的配置问题。
-- 本轮没比较输入延迟：Monado 在 Venus 上不出帧。
+- 本轮没比较输入延迟：Monado 在 Venus 上不出帧。（第二轮在 8.6 比较了输入到画面。）
 
 ## 8. 第二轮：空间桌面整条走 Venus（2026-12-13）
 
@@ -513,7 +515,7 @@ MR 的 displaytest 原来没有 `-venus` 描述。12-14 补了两份（`vivian-q
 - **免拷贝的 blob 扫描输出**：macOS 上 QEMU 编的是 udmabuf 的桩（`virtio-gpu-udmabuf-stubs.c`），客体内存的 blob 映射不出来；客体 sway 的 dumb buffer 是 2D 资源（命令是 RESOURCE_CREATE_2D、TRANSFER_TO_HOST_2D、SET_SCANOUT，每帧换一次扫描输出）；要让 sway 直接扫描输出 Venus 的 host3d blob，得有 linux-dmabuf，pixman 渲染器没有。走不通。
 - **让 sway 少合成一次**：Monado 每帧报整个窗口有损坏，窗口是 shm 缓冲，wlroots 只对 dma-buf 做直接扫描输出。不行。
 
-**结论**：在 AP 输出路径上（QEMU 补丁、取帧点、客体配置）这一轮没有找到既不改输出又能明显变快的改动，补丁和二进制都没动：Venus 版 QEMU 仍是 `96914527…`，改之前的那份另存在 `WORK/gpu/venus/m511e-old/`。要再快，得让模型不在 BQL 里跑（取帧点转完 RGB 就交给工作线程，主循环随即放开），或者让 HVF 的 vCPU 退出不必都拿 BQL。前者改变模型处理帧的时序（转写里事件的先后、排在帧号上的故障何时生效），后者是 QEMU 核心的改动，都要先定方案。能省出的是每帧客体停住的时间：MR 约 14 ms，bypass 约 3.3 ms，dpu 约 4.9 ms。
+**结论**：在 AP 输出路径上（QEMU 补丁、取帧点、客体配置）这一轮没有找到既不改输出又能明显变快的改动，补丁和二进制都没动：Venus 版 QEMU 仍是 `96914527…`，改之前的那份另存在 `WORK/gpu/venus/m511e-old/`。要再快，得让模型不在 BQL 里跑（取帧点转完 RGB 就交给工作线程，主循环随即放开），或者让 HVF 的 vCPU 退出不必都拿 BQL。前者改变模型处理帧的时序（转写里事件的先后、排在帧号上的故障何时生效），后者是 QEMU 核心的改动，都要先定方案。能省出的是每帧客体停住的时间：MR 约 14 ms，bypass 约 3.3 ms，dpu 约 4.9 ms。（12-15 后续：M5.11 第五轮试了接近前者的做法，像素计算时放开全局锁（`frame-unlock`，默认关），Venus 版 QEMU 重编为 `3ef7e006…`。开和关交替 3 轮，吞吐差别在波动以内，见 [m511-results.md](m511-results.md) 第 12 节。）
 
 ### 8.7 复现（第二轮）
 
@@ -536,10 +538,13 @@ simulator/gpu/venus/desktop-check.sh desktop-window venus
 simulator/gpu/venus/desktop-check.sh desktop-lease venus
 simulator/gpu/venus/desktop-check.sh desktop-window lvp
 simulator/gpu/venus/desktop-check.sh desktop-lease lvp
-# Vivian 取帧点（结果见 8.5）
+# Vivian 取帧点（结果见 8.5、8.5b）
 tools/workspace.py psl displaytest --gpu venus
 tools/workspace.py psl displaytest --path lease --gpu venus
 tools/workspace.py psl displaytest --link dpu --gpu venus
+tools/workspace.py psl displaytest --link dpu --path lease --gpu venus
+tools/workspace.py psl displaytest --link mr --gpu venus
+tools/workspace.py psl displaytest --link mr --path lease --gpu venus
 # 性能：M5.11 的分段计时（launch.py profile）换成 Venus / Lavapipe，同一 QEMU 和内核，交替跑（结果见 8.6）
 # 在构建副本里跑（tools/workspace.py prepare 之后，cd ../pico-space-linux-build.nosync/work）
 python3 simulator/gpu/venus/profile-gpu.py --gpu venus --link bypass --tag m510-r1-venus
@@ -580,10 +585,10 @@ tools/workspace.py psl builder job --start simulator/gpu/venus/kernel-emu-job.sh
 
 ### 8.8 还没做的
 
-- **displaytest 在 GPU 速度下的现场采集**：已改（8.5a），Venus 3 条和默认路径 6 条都通过。剩下的限制：Venus 下截屏只采到段内几帧，其余帧没有独立观察；要恢复需要更快的 AP 侧采集（扫描输出钩子）或让链路慢下来。devtools/DESIGN.md §7.2 还没写这次的采集改法（那个文件有别的会话没提交的改动，没动）。
+- **displaytest 在 GPU 速度下的现场采集**：已改（8.5a），Venus 3 条和默认路径 6 条都通过。剩下的限制：Venus 下截屏只采到段内几帧，其余帧没有独立观察；要恢复需要更快的 AP 侧采集（扫描输出钩子）或让链路慢下来。devtools/DESIGN.md §7.2 原来只按软件渲染写（约 8 秒一帧、AP 截屏每帧都拍到）；12-15 在那里补了一段“GPU 路线”，简述这次的采集改法并指回 8.5a–8.5c。
 - **租约（dumb 扫描输出）的每帧读回耗时**没有计时（8.6 末尾）。
-- **模型在 BQL 里跑，客体每帧停住**（8.6 “AP 输出的分解”）：MR 每帧约 14 ms，bypass 约 3.3 ms，dpu 约 4.9 ms。要省掉，得让模型离开主循环的 BQL，或者让 HVF 的 vCPU 退出不必都拿 BQL，都要先定方案。`profile` 报告里的“AP 输出”在 Venus 下原来不成立（GPU 时间戳不在客体时钟里）；`segtiming.py` 已改为在 Venus 上从帧号日志算并写明起点（8.6 第 1 条），但它只用一个常数时钟差，客体时钟的漂移仍会让部分运行标为不可靠，要和分解一样逐段拟合还没做。
-- **MR**：12-14 做了（8.5b）。`psl displaytest --link mr --gpu venus` 的窗口和租约都是 14/14，包括多图层（multi-layer 一段，窗口 20 帧、租约 16 帧，左右眼全透明、半透明、全不透明三类区域最大偏差都是 0）。MR 吞吐见 8.6。还没做的：desktop-mr / desktop-replay 要 `desk-drag` 录制（desktop/ 的事）；GPU 路线的断流排在固定帧号上，按 TCG 下 Venus 的速度定（8.5b 末尾）。
+- **模型在 BQL 里跑，客体每帧停住**（8.6 “AP 输出的分解”）：MR 每帧约 14 ms，bypass 约 3.3 ms，dpu 约 4.9 ms。要省掉，得让模型离开主循环的 BQL，或者让 HVF 的 vCPU 退出不必都拿 BQL，都要先定方案。12-15 M5.11 第五轮试了让像素计算放开全局锁（`frame-unlock`，默认关），开和关交替 3 轮吞吐没有可测出的差别，见 [m511-results.md](m511-results.md) 第 12 节。HVF 的 vCPU 退出不拿全局锁这条没有做。`profile` 报告里的“AP 输出”在 Venus 下原来不成立（GPU 时间戳不在客体时钟里）；`segtiming.py` 已改为在 Venus 上从帧号日志算并写明起点（8.6 第 1 条），但它只用一个常数时钟差，客体时钟的漂移仍会让部分运行标为不可靠，要和分解一样逐段拟合还没做。
+- **MR**：12-14 做了（8.5b）。`psl displaytest --link mr --gpu venus` 的窗口和租约都是 14/14，包括多图层（multi-layer 一段，窗口 20 帧、租约 16 帧，左右眼全透明、半透明、全不透明三类区域最大偏差都是 0）。MR 吞吐见 8.6。还没做的：desktop-mr / desktop-replay 要 `desk-drag` 录制（desktop/ 的事）；GPU 路线的断流排在固定帧号上，按 TCG 下 Venus 的速度定（8.5b 末尾）。12-15 M3 收尾时在第五轮的二进制 `3ef7e006` 上又跑了一遍，窗口、租约都通过（`20261215-065428`、`20261215-071313`，见 [B18 计划](../../stages/stageB/docs/b18-mr-plan.md) 现状一节）。`--link mr-dpu` 没有 Venus 后端。
 - **宿主 QEMU（`build-host.sh`）**：加了 qemu-0006 以后于 12-13 07:26 重编（补丁哈希 `b0532c60…`，`qemu-system-aarch64` `cd68e8ce…`，virglrenderer 两个产物不变），供 `run-guest.sh` / `desktop-check.sh` 用；8.2、8.3 的复跑用的是重编前（5 个补丁）的二进制。12-14 夜里加了源码树核对和 QEMU 的配置条件后，宿主 QEMU 源码重新解包、重新配置、整个重编一次（1 分 45 秒），二进制变成 `15369182…`（virglrenderer 的两个产物、mtltrace 不变）；和 `cd68e8ce…` 为什么不同没查（旧的是 12-13 在旧配置上增量编的），这个二进制不进 Vivian 和 displaytest。qemu-0006 只影响有显示监听者的情形，这两个脚本都是 `-display none`，结果不受影响。
 - **构建**：五步都在 `psl build system` 里（8.7 末尾），宿主后端和客体驱动包的外部输入固定在 host.lock。剩下的限制：`psl displaytest --gpu venus` 启动前自己跑的是 `build-vivian-qemu.py --check`，不看 VIVIAN-QEMU-VIRGL.txt，所以只单独重编了宿主后端、没跑 `venus-qemu` 时它不会发现（`build-vivian-qemu.py` 不在这次改动的范围里，以后可以把 libvirglrenderer 的 sha256 并进它的 VIVIAN-QEMU-INFO.txt）；Homebrew 只能装当前版本，锁里的版本被 Homebrew 升级掉之后换不回去，只能确认新版可用后 `--update-lock`（keg 摘要和版本都写在锁里，换机器时可以逐项对照）；产物和 pc 文件里有 WORK 的绝对路径，换了 WORK 位置要重编（记录本身只用相对路径）；Builder VM 里 Mesa 用到的 glibc、libdrm 等由 `devtools/builder/packages.lock` 固定，不在 host.lock 里。
 - 日常运行和回归仍用 Lavapipe；Venus 只在显式选用（`--gpu venus`、`-venus` 后端描述、`profile-gpu.py`、`simulator/gpu/venus/` 下的脚本）时生效。

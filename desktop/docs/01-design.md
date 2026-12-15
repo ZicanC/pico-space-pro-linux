@@ -10,7 +10,7 @@
 |---|---|---|
 | 头显连接器只能由 Monado 一个程序写 | `compositor/docs/01-architecture.md` §1（DFS、元数据、畸变都要在最后一遍渲染里做） | 二维窗口不能直接上屏，只能作为图层交给 Monado |
 | 会话和 DRM 的主人是 sway | `compositor/` 已有的会话、测试和单元 | 不换合成器，不改它的配置和测试 |
-| QEMU 里只有软件渲染 | sway 用 pixman，Monado 用 lavapipe | 窗口内容只能走 CPU 内存（wl_shm），不能依赖 dmabuf 和 GPU |
+| QEMU 里只有软件渲染（写这一节时） | sway 用 pixman，Monado 用 lavapipe。2026-12-13 起模拟器另有可选的 Venus 路线，Monado 的合成跑在 Apple GPU 上，本目录的窗口和租约场景照样通过（[gpu-venus.md](../../docs/simulator/gpu-venus.md) §8.3）；sway 仍是 pixman | 窗口内容只能走 CPU 内存（wl_shm），不能依赖 dmabuf 和 GPU |
 | 依赖要能从锁定的软件源装上或自己打包 | `stages/stageA` 的锁定数据库 | Rust 工具链、Godot 这类大依赖尽量不要 |
 | 输入要能脚本化 | 测试要自动跑 | 操作入口要有命令行，键盘操作要走真实的输入设备 |
 

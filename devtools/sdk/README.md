@@ -1,6 +1,9 @@
 # PSL SDK（`psl sdk`）
 
-以 stageA 的**锁定 rootfs** 为底的 arm64 开发容器：头文件、库、编译器和目标逐包一致。设计见 `../DESIGN.md` §3。
+以 stageA 的**锁定 rootfs** 为底的 arm64 开发环境：头文件、库、编译器和目标逐包一致。设计见 `../DESIGN.md` §3。
+
+现状（2026-12-12 起）：默认后端是 Builder VM，SDK 是虚拟机里的 SDK 根，见本文末“Builder VM 后端：SDK 根（M5.8）”。
+下面的命令两个后端都认；写着 `psl-sdk` 镜像、`docker run`、容器的段落说的是 Docker 后端（`PSL_BUILD_BACKEND=docker`）。
 
 ```
 psl sdk build [--relock] [--force]   构建 psl-sdk:<锁哈希前 12 位> 并标记 psl-sdk:latest；stdout 只输出镜像名

@@ -16,7 +16,7 @@
 
 | 标签 | 用途 | 说明 |
 |---|---|---|
-| `ubuntu-24.04-arm` | Monado、Stage A、Stage B、pico-copro 的 arm64 部分 | 2026-01 起私有仓库可以用 arm64 标准 runner：2 核，计入套餐的免费分钟数，按分钟计价比 x64 便宜（arm64 2 核 $0.005/分钟，x64 2 核 $0.006/分钟）。目标设备是 aarch64，原生跑不用 QEMU 仿真 |
+| `ubuntu-24.04-arm` | Monado、Stage A、Stage B、pico-copro 的 arm64 部分 | （下面的计价是仓库还私有时记的）2026-01 起私有仓库可以用 arm64 标准 runner：2 核，计入套餐的免费分钟数，按分钟计价比 x64 便宜（arm64 2 核 $0.005/分钟，x64 2 核 $0.006/分钟）。目标设备是 aarch64，原生跑不用 QEMU 仿真 |
 | `ubuntu-24.04` | 卫生检查、devtools、pico-copro 的 x86_64 部分 | 和架构无关的检查 |
 
 如果账户里 arm64 runner 不可用，把 `runs-on` 改成 `ubuntu-24.04`：pico-copro、Stage B 主机测试照常；Monado 会走非 aarch64 的分支（QTimer 那组测试被 `#if defined(__aarch64__)` 跳过）；Stage A 的产物是 x86_64，不再和记录的哈希比较。
@@ -27,11 +27,11 @@
 |---|---|---|---|
 | `hygiene.yml` | 每次 push | 见下一节 | 1 分钟 |
 | `pico-copro.yml` | `lib/pico-copro/**` | arm64 gcc、arm64 clang、arm64 gcc + ASan/UBSan、x86_64 gcc 四种组合：`-Werror` 编译 `all` 和 `libpicocopro.so`，`make check`（232 项） | 每项 < 1 分钟 |
-| `devtools.yml` | `devtools/**` | Python 3.9 和 3.14 跑 `python -m unittest discover -s tests/unit`（312 项）；3.14 上加 `-W error::DeprecationWarning`。`TMPDIR` 挂在开了 reflink 的 XFS 回环盘上（见下文） | 1 分钟 |
+| `devtools.yml` | `devtools/**` | Python 3.9 和 3.14 跑 `python -m unittest discover -s tests/unit`（原记 312 项；2026-12-15 discover 出 1276 项）；3.14 上加 `-W error::DeprecationWarning`。`TMPDIR` 挂在开了 reflink 的 XFS 回环盘上（见下文） | 1 分钟 |
 | `monado.yml` | `monado/pico-swan/**`、`lib/pico-copro/{src,include}/**` | 浅克隆 Monado `v25.1.0` 并核对提交号 `3b450e37…`，`apply-patch.sh`；用 `monado/pico-swan/docker/Dockerfile` 的镜像跑 `build.sh`（cmake + ninja + ctest 23 项）、`run-tests.sh`（两种配置）、`run-sim.sh`（copro-sim 隐藏测试 + sim 源冒烟）、`run-service.sh`（合成源冒烟） | 首次约 15 分钟，镜像缓存命中后约 8 分钟（估计） |
 | `stagea.yml` | `stages/stageA/initramfs/**`、`stages/stageA/logs/initramfs-build.log` | 在 `debian:bookworm` 里跑 `initramfs/in-container/build.sh`（不挂原厂 ramdisk）：静态 `psl-tool`（`-Werror`）及其 SHA-256 自检、busybox ash 单元测试（15 项）、钩子语法和静态链接守卫、组装 cpio；产物的 SHA-256 和 `logs/initramfs-build.log` 记录的比较，不同时给警告 | 2 分钟 |
 | `stageb.yml` → `host-tests` | `stages/stageB/{qemu,difftest,docker}/**`、`env.sh` | tnorm/tdiff 自测（113 项）、`compare.sh` 合成用例（9 项）、SERVICES 主机单测（163 项，ASan + UBSan，`debian:trixie`） | 2 分钟 |
-| `stageb.yml` → `qemu-model` | **只手动**，勾选 `qemu` | 构建工具镜像 `psl-stageb-base:1`、QEMU 11.1.4 + `vivian-ep`（SHA-256 和 OpenPGP 签名校验），跑 `qemu/test/run-all.sh`：10 个 qtest + svc-unit + tools 自测；核对 overlay 树哈希和 `qemu/MODEL_VERSION` 一致（二进制哈希不同只给警告，它取决于工具镜像里的编译器版本）。日志作为 artifact 保留 7 天 | 20–30 分钟（估计） |
+| `stageb.yml` → `qemu-model` | **只手动**，勾选 `qemu` | 构建工具镜像 `psl-stageb-base:1`、QEMU 11.1.4 + `vivian-ep`（SHA-256 和 OpenPGP 签名校验），跑 `qemu/test/run-all.sh`：21 个 qtest（清单见脚本里的 `tests=`，原记 10 个）+ svc-unit + tools 自测；核对 overlay 树哈希和 `qemu/MODEL_VERSION` 一致（二进制哈希不同只给警告，它取决于工具镜像里的编译器版本）。日志作为 artifact 保留 7 天 | 20–30 分钟（估计） |
 
 ### 卫生检查（`hygiene.yml`）
 
@@ -40,7 +40,7 @@
 | 检查 | 规则 |
 |---|---|
 | `files` | 已跟踪文件里不能有固件、镜像、编译产物、压缩包（按扩展名，如 `.img .bin .ko .so .apk .elf .zip .dtb .cpio .lz4`，和按文件头魔数，如 ELF、Android boot / sparse 镜像、OTA payload、zip、gzip、xz、zstd、lz4、cpio）；不能有 NUL 字节（`.log` 允许极少量，串口日志里会混进个别 NUL）；单个文件不超过 2 MiB；不能有私钥（PEM / OpenSSH / PGP）和常见的令牌格式（AWS、GitHub、GitLab、Slack、`sk-…`、Google API key）；不能有署名行（合著者尾注、AI 工具生成的署名） |
-| `commits HEAD` | 全部提交信息里不能有署名行（历史只有十几个提交，全看一遍很便宜） |
+| `commits HEAD` | 全部提交信息里不能有署名行（2026-12-15 main 上共 132 个提交，全看一遍仍然很便宜） |
 | `links` | Markdown 里的相对链接（含图片和引用式链接，跳过代码块和行内代码）指向的文件或目录必须存在；已知失效的放在 `md-links-baseline.txt`（目前为空） |
 | `shellcheck` | `*.sh`、`*.bash` 和带 sh/bash shebang 的文件，用固定版本 shellcheck 0.12.0、`-S warning`，按（文件, 规则）计数和 `shellcheck-baseline.txt` 比较，只有超出基线的才失败。现有 100 条、168 个 warning 进了基线，不要求改现有脚本 |
 | actionlint | 检查 `.github/workflows/*.yml` |
@@ -105,7 +105,7 @@ act push -W .github/workflows/stagea.yml --container-architecture linux/arm64 \
 | Stage A `psl-tool-test.sh`、QEMU 启动场景 | 依赖 rootfs 镜像和测试内核（测试内核按原厂配置编译，场景里有原厂 ramdisk） |
 | Stage B P0、run-a / run-b / run-c、P3 比较、`selftest-p3ab.sh`、`selftest-mutations.py` | 需要原厂 GKI 内核、原厂模块和 `out/p3/` 下的运行结果，都不在仓库里 |
 | `lib/pico-copro/difftest` | 需要解包后的 SpaceOS 用户空间（原厂 `literpc.so` / `lite_queue.so`）。本地也仍只走 Docker，原因见它的 README |
-| devtools `psl selftest` | 需要已经构建好的 Stage A 产物和 SDK 镜像 |
+| devtools `psl selftest` | 需要已经构建好的 Stage A 产物和 SDK（默认是 Builder VM 里的 SDK 根，Docker 镜像只是后端之一） |
 
 ## 本地还调用 Docker 的地方（2026-12-14）
 
@@ -118,7 +118,7 @@ act push -W .github/workflows/stagea.yml --container-architecture linux/arm64 \
 | 改成不用 Docker（c） | `psl install` 没给 var/home/meta 镜像时生成空白 ext4（默认宿主的 e2fsprogs 1.47.4，不行时 Builder VM；`PSL_PROVISION_MKFS=docker` 才用容器）；`devtools/base/tests/` 的容器测试和 `psl image build --from-repo`（Builder VM）；`local/pkgs/tests/run-runtime-check.py`、`pkgs/tests/build-semantics.sh`（Builder VM）；compositor、desktop 的 `rootfs/relock.sh`（Builder VM）；`stages/hybris/qemu/run-qemu-test.sh`（Builder VM 打 initramfs，宿主 QEMU）；`stages/stageB/stock/dts/make-virt-dtb.sh -P`（原生构建的固定版本 QEMU） | 默认不用 Docker；原来的容器路径用 `PSL_BUILD_BACKEND=docker`、`PSL_HYBRIS_RUNNER=docker`、`PSL_STAGEB_RUNNER=docker` 还能选 |
 | 旧脚本，默认拦下（b） | 阶段 B 按 Docker 卷和 `psl-stageb-base` 容器做的研究和旧脚本：`run-all.sh`、`qemu/build-qemu.sh`、`qemu/run-qemu.sh`、`qemu/test/run-all.sh` 和直接运行的 `qtest-*.py`、`stock/` 下的 DT、启动、ACK 模块研究，以及别的 `drun` 调用方；`simulator/tests/qemu/` 退役的三个 Vivian 脚本 | 默认只打印不用 Docker 的对应（`build-qemu-macos.py`、`run-native.py`、`psl build system`、`psl simtest --backend vivian-qemu`），退出码 2；`PSL_STAGEB_RUNNER=docker`（或 `PSL_BUILD_BACKEND=docker`）、`PSL_SIM_RUNNER=docker` 时照旧运行。只有一部分有原生的对应（QEMU 构建、设备模型 qtest、tools 自测、内核和驱动构建、带模型的设备）；没有的：原厂内核和 ACK 模块的研究、SERVICES 主机单测 `svc-unit`（ASan + UBSan，`stageb-ci.sh svc-unit` 也是容器），以及只经 `drun` 的其他旧构建和测试（`userspace/` 下除 `dfs/` 以外的构建、`initramfs/` 的构建和测试、`qemu/test/` 的 smoke、mechanism 测试、P3 载荷构建） |
 | 测的就是 Docker（a） | `devtools/sdk/tests/` 的 `api-test.py`、`uidmap-test.py`、`hygiene-test.py`、`base-export-test.py`（Docker 版 SDK 镜像）；`stages/stageB/docker/` 的三个脚本（`psl emu --runner docker` 用的 QEMU 镜像）；`stages/stageB/scripts/clean.sh docker`；`monado/pico-swan/docker/run.sh`（CI 的构建镜像入口）；psl 各命令的 Docker 后端（`PSL_BUILD_BACKEND=docker`、`PSL_EMU_RUNNER=docker`） | 保留，标明是 Docker 后端，不算“本地要 Docker” |
-| 仍只走 Docker | `lib/pico-copro/difftest/difftest.sh`（要约 14 GB 用户自己解包的原厂分区，Builder VM 看不到，见它的 README）；`stages/hybris/` 的包构建和原厂镜像生成（`pkg/build-packages.sh`、`qemu/build-stock-images.sh`、`run-all.sh` 里的检查：原厂文件树在 WORK 之外的 `/Volumes/psl-casefs`，Builder VM 只共享 WORK；产物已经由阶段 A 按 sha256 锁定，换环境重建要先证明逐字节相同） | 一次性的核对和很少重建的产物，不在默认构建和回归里 |
+| 仍只走 Docker | `lib/pico-copro/difftest/difftest.sh`（要约 14 GB 用户自己解包的原厂分区，Builder VM 看不到，见它的 README）；`stages/hybris/` 的包构建和原厂镜像生成（`pkg/build-packages.sh`、`qemu/build-stock-images.sh`、`run-all.sh` 里的检查：原厂文件树在 WORK 之外的 `/Volumes/psl-casefs`，Builder VM 只共享 WORK；产物已经由阶段 A 按 sha256 锁定，换环境重建要先证明逐字节相同）；`stages/stageA/initramfs/test/stock-dryrun.sh`、`probe-mkinitcpio.sh`（要原厂文件，只在本地用，不在 `run-all.sh` 里，见[阶段 A 的 README](../stages/stageA/README.md) §14.5；2026-12-15 补记） | 一次性的核对和很少重建的产物，不在默认构建和回归里 |
 
 CI 仍用 Docker 后端：各工作流照旧，`stageb-ci.sh` 设 `PSL_STAGEB_RUNNER=docker`。
 

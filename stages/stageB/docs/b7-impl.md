@@ -1,5 +1,7 @@
 # B7 实现记录：Vivian 启动（AP 侧软件部分）与 FAKE 引导端点
 
+> 2026-12-15 注：本文引用的 `drivers/`（除 `drivers/test/p3/payloads/`）、`kernel/`、`scripts/b6-run.sh`、`scripts/b7-run.sh`、`difftest/b6-*`、`difftest/selftest-b8-*`、`stock/hdma-test/` 等，已在 2026-12-11 归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`），main 上没有。见 [README](../README.md) 开头。
+
 范围：阶段 B7 的**实现侧**交付物。规格只有一份：`docs/b7-boot-spec.md`（下称"规格"，§ 号均指它）。本文记录：容器解析库、合成镜像生成器、AP 侧启动驱动 `psl_vivian_boot`、设备模型里的引导阶段 `vivian-boot`、测试与结果、刻意差异、仍需真机日志才能回答的问题。
 **硬件部分是空的**：上电、复位 GPIO、电源轨时序、PMIC、SPI 启动一行都没有实现，只有明确标注的桩（§5）。
 标记：【确认】= 有运行日志或构建日志（路径在同一行）；【选择】= 实现侧的设计选择；【未做】。路径相对 `S = WORK/stageb-qemu`。

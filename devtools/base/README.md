@@ -101,14 +101,15 @@ base/tests/run-all.sh                  # 默认的阶段，约 2 分钟；--rebu
 bin/psl selftest --only repo           # 自测里的 repo 一步，约 10 秒
 ```
 
-`psl repo build` 开始前核对 SDK 镜像与它的锁一致（rootfs 的包集合变了要先 `psl sdk build --relock`）。并行度用
+`psl repo build` 开始前核对 SDK（默认是 Builder VM 的 SDK 根，Docker 后端是 SDK 镜像）与它的锁一致（rootfs 的包集合变了要先 `psl sdk build --relock`）。并行度用
 `PSL_JOBS`（这台机器上用 3）。构建前宿主把配方和输入复制成副本、按副本算哈希、容器只挂副本：别的会话在构建
 期间改 WORK 不会让锁和包对不上；正好在复制的时候被改，构建会停下说“输入在读取的过程中变了”，等对方改完再来一次。
 
 ## 4. 从仓库构建镜像
 
-`bin/psl image build --from-repo`（= `base/image/build-image.sh`）在 `psl-alarm-host` 的一次性容器里
-（`--privileged`、没有网络，和 stageA 的 rootfs 构建一样的条件）做这些事：
+`bin/psl image build --from-repo`（= `base/image/build-image.sh`）2026-12-14 起默认在 Builder VM 里用 `stageA/builder/job.sh alarm`
+（锁定的引导 tarball 解开的目录，代替 `psl-alarm-host` 镜像）运行；`PSL_BUILD_BACKEND=docker` 时在 `psl-alarm-host` 的一次性容器里
+（`--privileged`、没有网络，和 stageA 的 rootfs 构建一样的条件）。两种都做这些事：
 
 1. 核对锁定的 ALARM 数据库和缓存里的包与 `stageA/rootfs/packages.lock` 一致；`[psl]` 签过名时按 `SigLevel = Required`
    验签，ALARM 的包也验签。
@@ -186,7 +187,8 @@ bin/psl selftest --only repo           # 自测里的 repo 一步，约 10 秒
 `bin/psl selftest --only repo`（最终的仓库状态）：PASS，7.8 秒（`logs/selftest-20261211-143048.log`；`--quick` 时 4.5 秒，
 跳过重建）——清单测试 23 个；仓库与锁一致
 （14 个包）；pacman 读到 14 个包；临时密钥签名、验签、改一个字节后被拒绝；仓库的签名有效；重建 `psl-filesystem`、
-`psl-base` 逐字节相同。带这一步的完整 selftest（20 步）没有在这里跑。
+`psl-base` 逐字节相同。带这一步的完整 selftest（20 步）没有在这里跑。（2026-12-12 跑过：带 `repo` 的完整自测当时 21 步，全部 PASS，
+见 [devtools/README.md](../README.md) §5；M5.9 的无 Docker 回归里也通过。）
 
 ### 5.2 安装测试（`install-check.sh`，SDK 容器，没有网络，不用 `--privileged`）
 
@@ -353,7 +355,8 @@ stageA 镜像里的路径在仓库镜像里一个都不少；两边共有的 408
 - 包的升级：`psl-filesystem` 的安装脚本在真的目标根里测过重装（= 升级的脚本路径，三种情况，§12 的 PKG-1）；
   真的“旧版本 → 新版本”的 `pacman -U`、卸载（`pacman -R`）、其它包的升级没有测过。
 - 可复现只在这一台机器上验证过；Linux 宿主（uid 映射）没有测。
-- 带 `repo` 步骤的完整 `psl selftest`（20 步）没有在这里跑。
+- ~~带 `repo` 步骤的完整 `psl selftest`（20 步）没有在这里跑。~~ 2026-12-12 跑过带 `repo` 的完整自测（当时 21 步，全部 PASS，
+  见 [devtools/README.md](../README.md) §5）；M5.9 的无 Docker 回归里也通过。
 - 三个 overlay 包都把整个 overlay 声明为输入：overlay 里改任何一个文件，三个包的 pkgrel 一起加 1。
 - 镜像构建在容器的文件系统里写约 1.3 GiB（`--ext4` 时更多），随容器删除；Docker Desktop 的虚拟磁盘文件会因此变大，
   不会马上缩回去。

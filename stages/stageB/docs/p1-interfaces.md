@@ -1,5 +1,7 @@
 # P1 接口：设备模型模块拆分、驱动接口、并行开发流程（key: p1-interfaces）
 
+> 2026-12-15 注：本文引用的 `drivers/`（除 `drivers/test/p3/payloads/`）、`kernel/`、`scripts/b6-run.sh`、`scripts/b7-run.sh`、`difftest/b6-*`、`difftest/selftest-b8-*`、`stock/hdma-test/` 等，已在 2026-12-11 归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`），main 上没有。见 [README](../README.md) 开头。
+
 状态：2026-12-11。目的：让下一阶段 10 个实现者（设备模型 CORE / VIRTIO / SERVICES 三层 + 驱动 drv-ipc / drv-virtio / drv-literpc / drv-lq 等）**互不改动对方文件**地并行开发。本文是接口契约；行为规格仍以 `device-spec.md`、`driver-plan.md` 为准。
 标记：【确认】= 本任务运行过并有日志（`logs/p1-interfaces-*.log`），或直接引自源码；【推断】= 设计选择。
 

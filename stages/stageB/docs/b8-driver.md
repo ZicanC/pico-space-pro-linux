@@ -1,5 +1,7 @@
 # B8 传感器通路的洁净室驱动（psl_copro_sensor / psl_copro_als）
 
+> 2026-12-15 注：本文引用的 `drivers/`（除 `drivers/test/p3/payloads/`）、`kernel/`、`scripts/b6-run.sh`、`scripts/b7-run.sh`、`difftest/b6-*`、`difftest/selftest-b8-*`、`stock/hdma-test/` 等，已在 2026-12-11 归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`），main 上没有。见 [README](../README.md) 开头。
+
 范围：阶段 B8 的**实现侧**交付物。按 `docs/b8-sensor-spec.md`（唯一的行为规格）写出替代原厂 `copro_common` + `copro_sensor` + `copro_als` 的主线风格驱动，并给 B4 `psl_literpc`、B5 `psl_litequeue` 加上它需要的内核态接口。
 标记：【确认】= 有运行日志或构建日志（路径在同一行）；【推断】= 判断 / 设计选择。路径相对 `S = WORK/stageb-qemu`。
 

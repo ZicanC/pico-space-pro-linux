@@ -1,6 +1,6 @@
 # 协处理器后端怎样回放一段录制
 
-“协处理器后端”是站在 Vivian 位置上的那个东西：现在是 `copro-sim`（`monado/pico-swan/sim/sim.c`），之后是 QEMU 里的 Vivian 模型（Stage B）。这份文档规定后端要读什么文件、什么时候往队列里写什么、要回答哪几条命令。两个后端都照它做，同一段录制才能在两边回放出同样的结果。
+“协处理器后端”是站在 Vivian 位置上的那个东西：`copro-sim`（`monado/pico-swan/sim/sim.c`），和 QEMU 里的 Vivian 模型（Stage B）。写这份文档时只有 copro-sim，模型后来照它接上了，见 [qemu-vivian.md](qemu-vivian.md)。这份文档规定后端要读什么文件、什么时候往队列里写什么、要回答哪几条命令。两个后端都照它做，同一段录制才能在两边回放出同样的结果。
 
 涉及的文件：
 
@@ -150,6 +150,8 @@ step 3      →  step status=0 frame=4 sim_time_ns=41666667
 套接字在客体里，STEP 走的是驱动和协处理器之间原有的通道，所以这套做法在 copro-sim 和 QEMU 里一样用，不需要额外的宿主通道。
 
 ## 6. Stage B 的 Vivian 模型要做的事
+
+> **现状（2026-12-15）：** 下面六条 Stage B 都在模型里实现了：模型带 `vendor/psl_replay.h`（`stages/stageB/qemu/overlay/hw/misc/vivian/`），用 `sim-replay=<replay.bin>` 回放。同一段录制在模型和 copro-sim 上 8 / 8 条流逐条相同，见 [qemu-vivian.md](qemu-vivian.md) 的“现在的结果”。降频和睡眠 / 唤醒没有放进那段测试录制（见同一文档的“没有覆盖的”）。下面是当时写的需求，留作记录。
 
 1. 能拿到一个 `replay.bin`（比如 QEMU 的命令行属性给出宿主上的路径），用 `psl_replay.h` 读。
 2. 在 `brpc_tracking_svr` 上回答算法 id `0x7f505301` 的 INFO、STEP、OUTPUT，结构照 `psl_simclock.h`。

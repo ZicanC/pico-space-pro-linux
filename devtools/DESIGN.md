@@ -1,8 +1,11 @@
 # PSL 开发工具（devtools）设计
 
 > 范围：给 PICO Space Linux（PSL）这层“Holo Core 式”基础系统写应用、驱动用户态和系统组件的开发者用的工具链。
-> **今天没有真机**：所有工具都必须在 Docker + QEMU 里完整可用；同一套命令将来换成真机目标时不改用法。
-> 本目录只在本地，不提交、不推送、不上传。
+> **今天没有真机**：所有工具都必须在虚拟机里完整可用；同一套命令将来换成真机目标时不改用法。
+> 现状（2026-12-15）：macOS 上默认不用 Docker。设备虚拟机是原生 QEMU（2026-12-12 起，[docs/native-emu.md](docs/native-emu.md)），
+> Linux 构建在 Builder VM（[docs/builder-vm.md](docs/builder-vm.md)）；Docker 后端还能选。下文写 Docker、容器的地方多是 Docker 后端的做法。
+> 本目录 2026-12-11 起入库（`a8a526a`），`local/` 也在库里；发布政策见 [SECURITY.md](../SECURITY.md)。
+> （原文“所有工具都必须在 Docker + QEMU 里完整可用”“本目录只在本地，不提交、不推送、不上传”已过时。）
 > 本文描述的是**已经实现**的样子（MVP）；“后续”项单独标出。使用说明和验证记录见 README.md。
 
 ## 0. 设计原则
@@ -11,7 +14,7 @@
 2. **包装，不复制**：镜像构建、rootfs、initramfs、测试内核都调用 `work/stageA` 的现有脚本和产物；pico-copro、copro-sim、monado-pico 的源码在构建时从原目录复制，不在这里另存一份。
 3. **可复现**：SDK = stageA 的锁定 rootfs（177 个包）+ 同一份锁定同步数据库里解析出来的开发包（`sdk/packages.lock`，带 sha256）。SDK 锁绑定的是 rootfs 的**包集合**，不是 ext4 的字节：包集合不变的 stageA 重建不需要重新锁定或重建 SDK。模拟器不改 stageA 产物：每个实例的 qcow2 写时复制层叠在 stageA ext4 的零拷贝快照（APFS clonefile / Linux reflink）上。
 4. **安全**：刷写、解锁、恢复类命令存在但**硬禁用**（没有开关能打开），不调用 fastboot/adb/edl。模拟器只用开源组件（测试内核、PSL initramfs、由测试内核模块生成的“伪 vendor_boot”），不含任何原厂文件。会删除目标上目录的操作（`psl deploy` 整体替换部署目录）有一份统一的路径规则，拒绝家目录、系统目录等。
-5. **宿主依赖最少**：macOS/Linux 上只要 `python3`（≥3.9，只用标准库）、`docker`、`ssh`。QEMU、工具链、gdb 都在容器里。Docker 一律用没有凭据助手（credsStore/credHelpers）的 `DOCKER_CONFIG`：已设置的这类配置沿用，否则用 psl 自己生成的只含 `{}` 的配置（不弹 macOS 钥匙串）。
+5. **宿主依赖最少**（现状）：`python3`（≥3.9，只用标准库）、`ssh`，加上 Homebrew 的 `qemu`、`e2fsprogs`、`gnupg`、`zstd`、`lz4`。QEMU 在宿主上原生运行，工具链和 gdb 在 Builder VM 的 SDK 根里。Docker 只在 `PSL_EMU_RUNNER=docker` 或 `PSL_BUILD_BACKEND=docker` 时需要（非 macOS 宿主默认还是 docker）；那时一律用没有凭据助手（credsStore/credHelpers）的 `DOCKER_CONFIG`：已设置的这类配置沿用，否则用 psl 自己生成的只含 `{}` 的配置（不弹 macOS 钥匙串）。（2026-12-11 原文：只要 `python3`、`docker`、`ssh`，QEMU、工具链、gdb 都在容器里。）
 6. **逆向产物隔离**：依赖逆向代码的部分全部放在 `local/` 下，只在本地使用：pico-copro、copro-sim、monado-pico 的包，`psl-emu-copro` 元包，copro-sim / vivian-qemu 后端描述（含依赖逆向知识的自测判据），`copro-client` 模板，构建 Monado 驱动的 SDK 测试。其余是原创代码，将来可以进公开仓库；公开部分不含协议标识符，由 `tests/unit/test_audit.py` 检查。`logs/`（运行记录）也只在本地。
 
 ## 1. 参照：Valve / Collabora 怎么做 SteamOS（Steam Frame）开发
@@ -30,7 +33,7 @@
 
 | 命令 | 作用 | 状态 |
 |---|---|---|
-| `psl doctor [--targets]` | 宿主检查：python、docker（arm64 能否运行；docker 卡住时报 FAIL 而不是中止）、`DOCKER_CONFIG`、磁盘余量、ssh、stageA 产物、SDK/模拟器镜像、本地仓库（逐个核对 sha256）、local 包要复制的 WORK 源码、模拟器后端；`--targets` 检查目标能否连上并给出原因 | MVP |
+| `psl doctor [--targets]` | 宿主检查：运行方式（原生 / Docker）、原生 QEMU 与 HVF、Builder VM、python、磁盘余量、ssh、stageA 产物、本地仓库（逐个核对 sha256）、local 包要复制的 WORK 源码、模拟器后端；docker（arm64 能否运行；卡住时报 FAIL 而不是中止）、`DOCKER_CONFIG`、SDK/模拟器镜像只在运行方式或构建后端是 docker 时才检查；否则只报 docker 是否安装，不查守护进程和镜像（见 [docs/native-emu.md](docs/native-emu.md)“依赖检查”）；`--targets` 检查目标能否连上并给出原因 | MVP |
 | `psl sdk build [--relock] [--force]` | 构建 SDK 镜像 `psl-sdk:<锁哈希>`（并打 `latest`）；成功后删掉被顶替的 SDK 镜像和没人用的底座 | MVP |
 | `psl sdk shell` / `psl sdk run [-w 目录] [-n] [--root] (-c 命令行 \| -- 命令…)` / `psl sdk info [--json]` / `psl sdk clean [--dry-run]` | 在 SDK 里交互/执行（`--` 后是 exec 形式，`-c` 经 `bash -lc`，`-n` 不接 stdin）；查看与锁/配方是否一致；清理旧镜像 | MVP |
 | `psl sdk sysroot --out DIR` | 导出 sysroot 给容器外的交叉工具链（clang `--target` + `--sysroot`） | 后续（工具链文件已支持 `PSL_SYSROOT`，容器内的交叉模式已有自测） |
@@ -53,11 +56,15 @@
 | `psl repo build/verify/list/sign/key`、`psl image build --from-repo` | 基础层软件包仓库 `psl`（可复现、带签名）和从它构建的系统镜像；设计在 `base/DESIGN.md`，说明和验证记录在 `base/README.md` | 只在容器和 QEMU 里验证 |
 | `psl image flash`、`psl device unlock/recovery/backup` | **硬禁用**：打印阶段 0 检查清单后以退出码 3 结束 | 禁用到阶段 0 确认 |
 | `psl install` / `psl restore` / `psl simdev …` | 把 PSL 装进 super、还原成原厂状态；模拟设备和假的 fastboot。默认只打印计划，`--execute` 只对模拟设备（`sim:<名字>`）有效；设计在 `provision/DESIGN.md`，说明和验证记录在 `provision/README.md` | 只在模拟设备上验证；真机拒绝（退出码 3），到阶段 0 确认 |
-| `psl selftest [--quick] [--keep] [--keep-going] [--only/--skip/--from 步骤]` | 端到端自测，20 步，在自己的模拟器实例 `selftest` 上跑（§7） | MVP |
+| `psl selftest [--quick] [--keep] [--keep-going] [--only/--skip/--from 步骤]` | 端到端自测，21 步，在自己的模拟器实例 `selftest` 上跑（§7），最后一步 `e2e` 另起一个 `vivian-qemu` 实例 | MVP |
 | `psl pair`（mDNS + 设备上确认的配对服务） | 真机配对，参照 steamos-devkit-service | 后续 |
 | perf / RenderDoc / Tracy 集成 | 需要 GPU 栈和更重的依赖 | 后续 |
 
 ## 3. SDK（`sdk/`）
+
+现状（2026-12-12 起）：默认后端是 Builder VM。SDK 是虚拟机缓存盘上的 SDK 根（`/var/cache/psl/sdk/<id>/root`），和下面的 Docker 镜像包集合相同；
+`psl sdk run`、`psl build`、`psl pkg build` 在它上面的一次性 chroot 里跑。做法见 [sdk/README.md](sdk/README.md)“Builder VM 后端”。
+下面写的是 Docker 后端（`PSL_BUILD_BACKEND=docker`）。
 
 **底座就是目标 rootfs**：从 stageA 的 `out/rootfs/psl-rootfs-aarch64.ext4` 只读挂载、打 tar 流直接 `docker import`（不落盘），先打临时标签 `psl-sdk-base:<sha12>-unverified`，逐文件核对（tree.list / tree.sha256）通过后才改成 `psl-sdk-base:<rootfs sha256 前 12 位>`；中断或核对失败时临时镜像被删掉。再在容器里用**同一份锁定同步数据库**（`stageA/cache/rootfs-lock-db`）`pacman -S` 开发包，`docker commit` 成 `psl-sdk:<lock 哈希>`（并打 `psl-sdk:latest`）。
 
@@ -94,7 +101,7 @@
 - **stageA 重建时**：内核和 initramfs 每次 start 都现算 sha256；和实例记录的不同就拒绝（`--allow-boot-update` 才换，并保留覆盖层），和 SHA256SUMS 不一致则当作“stageA 正在重建”拒绝。rootfs 钉在实例自己的快照上：stageA 怎么重建都不影响已有或运行中的实例（start/status 只提示；stageA 正在重建、SHA256SUMS 暂时为空时也照常启动），`psl emu reset` 或 `start --fresh` 才换到新的 rootfs。文件系统不支持克隆时退回直接用 stageA 的 ext4（不整份复制 4 GiB），这时 rootfs 一变就拒绝、要求 reset。旧版 psl 建的实例（emu.json 版本 1）要 reset 后重建。
 - 并发：每个实例一把 flock（`out/emu/_lock/<名字>.lock`），共享快照和缓存另一把；`PSL_EMU_LOCK_TIMEOUT` 设等待秒数。
 - 停机：先 SSH `systemctl poweroff`（QEMU 带 `-no-reboot`，客体关机即退出），超时再 `docker stop`。
-- 性能：Docker Desktop 里没有 KVM，只能 TCG（开机到 SSH 约 20–80 秒，看负载）。宿主装了带 HVF 的 qemu 时可以直接在宿主跑（后续；本机没有宿主 qemu，未验证）。
+- 性能：Docker 后端里没有 KVM，只能 TCG（开机到 SSH 约 20–80 秒，看负载）。2026-12-12 起 macOS 默认用宿主上的原生 QEMU + HVF（开机到 SSH 约 7–10 秒）；上面的图是 Docker 后端的，原生方式的参数、套接字和停机见 [docs/native-emu.md](docs/native-emu.md)。（原文“宿主装了带 HVF 的 qemu 时可以直接在宿主跑（后续；本机没有宿主 qemu，未验证）”已过时。）
 
 ### 4.2 协处理器后端（可插拔）
 
@@ -104,7 +111,7 @@
 |---|---|---|---|
 | `none` | 公开 | 没有协处理器，也没有 XR 运行时（锁定快照里没有公开的 Monado 包）；只装 `psl-emu-guest` | — |
 | `copro-sim`（默认） | local | 客体里跑用户态模拟器 copro-sim（`psl-copro-sim.service`），客户端经 LD_PRELOAD 垫片把对协处理器设备节点的访问转给它 | `sim` |
-| `vivian-qemu`（占位，留给 stageb-qemu） | local | QEMU 里的 Vivian PCIe 设备模型 + 客体内核驱动，出现真正的协处理器设备节点 | `device`（与真机相同，不用垫片） |
+| `vivian-qemu`（Stage B 的设备模型，已接入） | local | QEMU 里的 Vivian PCIe 设备模型 + 客体内核驱动（`psl-emu-vivian`），出现真正的协处理器设备节点；`vivian-qemu-frames*` 是 displaytest 用的变体 | `device`（与真机相同，不用垫片） |
 
 描述文件字段：`qemu_image`（换成带设备模型的 QEMU 镜像）、`qemu_binary`、`qemu_args`、`kernel`/`kernel_modules`/`initrd_extra`/`cmdline_extra`（换内核或追加 ramdisk、参数）、`guest_packages`（`psl devkit install --profile emu` 时追加安装）、`guest_units` / `guest_user_units`（装完后要运行的系统单元 / `psl` 用户单元，也是 `psl devkit status` 和自测的判据）、`selftest`（后端特有的自测判据：OpenXR 系统名、STAGE 空间里的平均高度范围、要在日志里找到的行、一条只读的协处理器探测）、`monado_env`（说明用）。`local/` 下的描述强制 `local_only`，公开目录里不许出现 `local_only` 或本地包。stageb 的会话只要提供一个这样的 JSON 和对应产物即可接入。
 
@@ -141,7 +148,7 @@ systemd 支持在内核命令行上传凭据：`systemd.set_credential_binary=<�
 
 Monado 运行方式：`psl` 用户 linger + 用户单元 `monado.socket`（套接字激活 `monado.service`，null 合成器，`XRT_COMPOSITOR_NULL=1`）；模拟器里环境文件加上 `LD_PRELOAD=垫片`、`PICO_SWAN_SOURCE=sim`；真机上没有这些，走 `device` 源。
 
-`psl pkg build` 的版本语义：每个包记录“输入哈希”（配方目录、复制进来的源码、SDK 的 `manifest.txt` 和 `makepkg.conf`、依赖的本地包版本），记在 `out/repo/psl-local.inputs.json`。输入没变：跳过（`--rebuild` 强制重新构建并跑 `check()`，但保留登记的包；登记的包是 `--no-check` 构建的时会自动补跑一次 `check()`）。输入变了而版本没涨：`pkgrel` 自动加 1。静态 `pkgver` 降低 = 回退，要 `--allow-older`，并且自动避开发布过的版本号（同名同版本、内容不同的包文件会让装过它的目标永远看不到变化）。版本历史（`max_version`、`published`）在发布时连同被顶替的那个版本一起记下，状态文件丢了或是旧格式也不会重复使用版本号。repo-add 拒绝也算失败。`psl pkg remove <包…>` 在一次性容器里 repo-remove 并删掉包文件，版本历史保留（重新构建同名包时 pkgrel 继续往上加）；它和 `pkg build` 用同一把 psl-local 锁，被 Ctrl-C 打断留下的 repo-add 锁文件会自动清掉。构建在一次性 SDK 容器里进行，结果先写容器内的目录，发布时原子地复制进 `psl-local`；只读挂载缓存，WORK 只挂 local 配方需要的 `pico-copro`、`monado-pico`；Ctrl-C 时 `docker kill` 构建容器。
+`psl pkg build` 的版本语义：每个包记录“输入哈希”（配方目录、复制进来的源码、SDK 的 `manifest.txt` 和 `makepkg.conf`、依赖的本地包版本），记在 `out/repo/psl-local.inputs.json`。输入没变：跳过（`--rebuild` 强制重新构建并跑 `check()`，但保留登记的包；登记的包是 `--no-check` 构建的时会自动补跑一次 `check()`）。输入变了而版本没涨：`pkgrel` 自动加 1。静态 `pkgver` 降低 = 回退，要 `--allow-older`，并且自动避开发布过的版本号（同名同版本、内容不同的包文件会让装过它的目标永远看不到变化）。版本历史（`max_version`、`published`）在发布时连同被顶替的那个版本一起记下，状态文件丢了或是旧格式也不会重复使用版本号。repo-add 拒绝也算失败。`psl pkg remove <包…>` 在一次性容器里 repo-remove 并删掉包文件，版本历史保留（重新构建同名包时 pkgrel 继续往上加）；它和 `pkg build` 用同一把 psl-local 锁，被 Ctrl-C 打断留下的 repo-add 锁文件会自动清掉。构建在一次性 SDK 容器里进行，结果先写容器内的目录，发布时原子地复制进 `psl-local`；只读挂载缓存，WORK 只挂 local 配方需要的 `pico-copro`、`monado-pico`；Ctrl-C 时 `docker kill` 构建容器。默认后端是 Builder VM：构建在 SDK 根上的一次性 chroot 里进行（`psl builder sdk-run`），宿主这边被打断时虚拟机里的这次运行也一起停掉（2026-12-14 起）；`PSL_BUILD_BACKEND=docker` 才是上面说的一次性容器和 `docker kill`。
 
 **基础层仓库 `psl`（`base/`）。** 上面说的是开发仓库 `psl-local`。另有一个可复现、带签名的基础层仓库 `psl`
 （`psl repo build/verify/list/sign/key`，`psl/baserepo.py`）：stageA 的 overlay、initramfs、自编内核和上表的包按
@@ -191,6 +198,7 @@ Monado 运行方式：`psl` 用户 linger + 用户单元 `monado.socket`（套�
 | provision | 小号模拟设备（`psl simdev create --small`，临时目录，测试镜像；不用 docker、QEMU、stageA 产物，公开检出也能跑）：`psl install` 演练后设备摘要不变、没有写命令；注入“第 6 条写命令失败”后 `psl install --execute` 退出码 1 且摘要 = 安装前、启动判定 android；正常 `--execute` 后启动判定 psl；`psl restore --execute` 不带 `--yes-delete-psl-data` 退出码 1 且不改设备，带上后摘要 = 安装前、启动判定 android。完整的验证（交叉验证、QEMU 启动）是 `provision/tests/run-all.sh` |
 | image | `psl image info` + `psl image verify`（rootfs ext4/erofs、initramfs、内核的 sha256 与记录一致） |
 | stop | `psl emu stop --name selftest` + `psl emu reset --name selftest --force`（不留下约 0.7 GiB 的覆盖层） |
+| e2e | 另起一个实例，后端 `vivian-qemu`（缺后端或它的前提时 SKIP 并写明缺什么）：启动 → 协处理器驱动加载、`copro-cli` 经驱动问到设备模型 → 图形会话就绪 → OpenXR 样例位姿检查（系统名、STAGE 平均高度）→ 测试画面客户端提交固定色块 → `psl emu screenshot` → 3552×3840 截图两个视口、八个象限的颜色逐一核对（`psl/ppmcheck.py`）。检查点 `boot`、`copro`、`session`、`pose`、`ap-scanout`、`client`（§7.1） |
 
 每次运行的输出写进 `logs/selftest-*.log`（本地，不入库；家目录写成 `~`），README 的“验证记录”节摘录结果。
 
@@ -237,6 +245,8 @@ e2e 步骤把模型从显示链路上断开也照样通过。`psl displaytest` �
 `psl/framemark.py` 是照接口文档的文字独立写的解码（帧号标记带、眼标记图案），不引用合成器、测试画面客户端或模型的代码：三方读出同一个值，才说明接口文档被读对了。眼别看的是**画面内容**（测试画面的眼标记图案：底色、眼编号方块、不对称的四角标记），不是模型写在面板标记带里的自述，所以眼序对调、镜像都看得出来。
 
 **一次启动里的几段。** 软件渲染下合成器约 8 秒出一帧，每段连续 8 个帧号。主会话一次启动顺序跑 `chain`、三个面板故障各一段，最后把模型的分眼方式换成“两眼同图”再采一段；`model-disconnected` 另起一次（取帧点是设备属性，运行时摘不掉）。落盘图一帧 40 MB，判完就删；每段留一帧的 gzip 副本。
+
+**GPU 路线**（`--gpu venus`，M5.10）：后端换成同名的 `-venus` 后端，客体里核对运行时和客户端实际用的是 Venus 设备。GPU 速度下宿主截屏跟不上每一帧，所以现场采集按模型帧号定段，故障由模型在指定帧上施加；AP 侧只抽样判。默认路径（`--gpu none`）的判据不变。做法和结果见 [gpu-venus.md](../docs/simulator/gpu-venus.md) 8.5a–8.5c。
 
 **第一个里程碑**（计划）：一次启动里得到同一帧的 AP 输入、左眼输出、右眼输出和 RPC 序列。证据记录的 `display.milestone` 记这一帧的帧号、四幅图的摘要和留下的文件、AP 截屏与模型输入帧是否逐字节相同、RPC 序列。
 
@@ -319,11 +329,11 @@ e2e 步骤把模型从显示链路上断开也照样通过。`psl displaytest` �
 
 **输入以实际用的为准。** 送进客体的运行时包、测试画面客户端的包和开屏用的程序，在拷进共享目录时算 sha256，记进 `inputs.digests`（键以 `guest:` 开头）；测试画面的命令记在 `inputs.pattern`。这些包由别的会话构建，随时会变。
 
-**模型镜像号以实际跑的为准。** 这台机器由几个会话共用，模型镜像的标签（`psl-emu-vivian-qemu:1`）在一次运行期间被别的构建改指到新镜像的事真的发生过。所以会话启动后立刻向 docker 问这个实例的容器实际用的镜像号，证据记录的 `versions.model.qemu_image_id` 写这一个（`qemu_image_id_source`）；写记录时标签已经指向别的镜像的话，另记 `qemu_image_id_at_record_time` 和一句说明。bypass 的记录同样处理。内核同理：`versions.kernel.image_sha256` 取这个实例启动时用的内核文件（`out/emu/<实例>/kernel`），导出目录在运行期间被换过时另记 `image_sha256_at_record_time`。送进客体的包也可以固定：环境变量 `PSL_DISPLAYTEST_PACKAGE_DIR=<目录>`，目录里有同名的包（恰好一个）就用它顶替后端描述里的位置——合成器的 `out/repo` 在一天里把同一个 `.current` 指向过好几个版本，旧文件随即被删掉。要把一组运行（比如两条上屏路径）固定在同一个模型上，用环境变量 `PSL_EMU_QEMU_IMAGE=<标签或镜像号>`（`psl emu start` 认它，只对描述里写了 `qemu_image` 的后端生效）；记录里写 `qemu_image_pinned_by_env`。
+**模型镜像号以实际跑的为准。** 这台机器由几个会话共用，模型镜像的标签（`psl-emu-vivian-qemu:1`）在一次运行期间被别的构建改指到新镜像的事真的发生过。所以会话启动后立刻向 docker 问这个实例的容器实际用的镜像号，证据记录的 `versions.model.qemu_image_id` 写这一个（`qemu_image_id_source`）；写记录时标签已经指向别的镜像的话，另记 `qemu_image_id_at_record_time` 和一句说明。bypass 的记录同样处理。内核同理：`versions.kernel.image_sha256` 取这个实例启动时用的内核文件（`out/emu/<实例>/kernel`），导出目录在运行期间被换过时另记 `image_sha256_at_record_time`。送进客体的包也可以固定：环境变量 `PSL_DISPLAYTEST_PACKAGE_DIR=<目录>`，目录里有同名的包（恰好一个）就用它顶替后端描述里的位置——合成器的 `out/repo` 在一天里把同一个 `.current` 指向过好几个版本，旧文件随即被删掉。要把一组运行（比如两条上屏路径）固定在同一个模型上，用环境变量 `PSL_EMU_QEMU_IMAGE=<标签或镜像号>`（`psl emu start` 认它，只对描述里写了 `qemu_image` 的后端生效）；记录里写 `qemu_image_pinned_by_env`。原生运行方式（macOS 默认）下没有镜像号：2026-12-14 起 `versions.model` 记运行方式、QEMU 二进制的 WORK 相对路径和 sha256、QEMU 版本、加速方式和 `-M`（`a326246`）；`PSL_EMU_QEMU_IMAGE` 只对 docker 有效（[docs/native-emu.md](docs/native-emu.md)）。
 
 **离线回放和样例。** `psl displaytest --link dpu --case <用例> --replay capture.json` 对一份保存下来的 DPU 采集结果做同样的判定（链路模式对不上时拒绝）；`--link dpu --sample [replay|swap|inject:<改法>]` 打印一份合成的。逐像素的误差统计是采集时算好存在 capture 里的（一帧 40 MB 的落盘图不留），回放只重判，不重算。
 
-**后端**：`vivian-qemu-frames-dpu`（窗口）、`vivian-qemu-frames-dpu-lease`（租约，`emu-hmd` 内核变体）。模型属性 `frame-mode=dpu,frame-eye-link=dpu,frame-eye-unfold=dfs,frame-eye-dfs-row=top,frame-eye-dfs-invalid=preset,frame-mark-origin=bl`；运行时 `PICO_SWAN_DFS=1`、`PSL_FRAME_MARK_ORIGIN=bl`（元数据行占了链路帧首行，帧号标记带挪到左下角）；会话配置 `PROFILE=hmd-dpu`（测试时改 `/etc/psl/compositor.conf` 并重启合成器）。带 DFS 编码补丁的运行时包是 `local/pkgs/monado-pico`：现场用例装的是 `psl pkg build` 建在 `psl-local` 里的那一个（`runtime_package_glob`）；进基础仓库时的版本号定为 `25.1.0-20`，基础仓库和锁要等 `lib/pico-copro`、`monado/pico-swan` 的输入定下来以后再重建（`local/pkgs/README.md`）。`selftest.frames` 在 §7.2 的字段之外：
+**后端**：`vivian-qemu-frames-dpu`（窗口）、`vivian-qemu-frames-dpu-lease`（租约，`emu-hmd` 内核变体）。模型属性 `frame-mode=dpu,frame-eye-link=dpu,frame-eye-unfold=dfs,frame-eye-dfs-row=top,frame-eye-dfs-invalid=preset,frame-mark-origin=bl`；运行时 `PICO_SWAN_DFS=1`、`PSL_FRAME_MARK_ORIGIN=bl`（元数据行占了链路帧首行，帧号标记带挪到左下角）；会话配置 `PROFILE=hmd-dpu`（测试时改 `/etc/psl/compositor.conf` 并重启合成器）。带 DFS 编码补丁的运行时包是 `local/pkgs/monado-pico`：现场用例装的是 `psl pkg build` 建在 `psl-local` 里的那一个（`runtime_package_glob`）；进基础仓库时的版本号定为 `25.1.0-20`，基础仓库和锁要等 `lib/pico-copro`、`monado/pico-swan` 的输入定下来以后再重建（`local/pkgs/README.md`）。（2026-12-12 同一天基础仓库的锁已更新到 `25.1.0-20`，见 [base/README.md](base/README.md) §14。）`selftest.frames` 在 §7.2 的字段之外：
 
 | 字段 | 含义 |
 |---|---|
@@ -339,6 +349,8 @@ e2e 步骤把模型从显示链路上断开也照样通过。`psl displaytest` �
 
 里程碑 M3 的验收（`ROADMAP.md`）：透明背景的 OpenXR 应用能同时显示相机画面和虚拟窗口；相机断流、刷新率切换和服务重启后能恢复。对接约定在 `stages/stageB/docs/b18-mr-plan.md`，这里是其中的 B18g。`--link mr` 是独立的命令：Bypass 的 5 个用例、DPU 的 8 个用例、自测的 21 步都不变。
 
+现状（2026-12-15）：M3 在模拟环境通过（合成测试）。`--link mr` 14/14：窗口、租约，默认路线和 `--gpu venus` 各一遍；`--link mr-dpu` 的 `chain` 两条上屏路径都通过（只有 chain）。记录号和限制见 [README.md](README.md) §5“2026-12-15 更新”和 [B18 计划](../stages/stageB/docs/b18-mr-plan.md)的现状一节。下面的方法和判据没有变；提到的失败运行是 2026-12-12 的历史。
+
 **没有一处有原厂证据。** Alpha 的载体（链路帧加宽一倍，Bypass 7104×3840，右半是 Alpha 图）、混合公式和预乘的域、相机目录的格式和合成标定、平面单应重投影、屏端处理各级、虚拟时钟、断流的判定和上报，都是本项目的约定。结论等级固定是“合成测试”。用例都在 Bypass（7104×3840）上；DPU 的 MR 帧（8320×2176）只做正向的同屏用例，是另一条命令 `--link mr-dpu`（见本节末尾）。
 
 **期望值是开发工具自己算的**（`psl/mr.py`，不引用合成器、模拟器、Stage B 的代码）：
@@ -347,7 +359,7 @@ e2e 步骤把模型从显示链路上断开也照样通过。`psl displaytest` �
 - 时钟和选帧：按模型 transcript 里“收到帧”和“切刷新率、复位”的先后，照 `b18-mr-model.md` §4 的规则推每个显示帧的模拟时间；每只眼取曝光时刻不晚于它的最新一条相机记录。内容按相机帧号比（检查点 `mr-camera` 比的是模型记的相机帧号），不按“曝光时刻和显示时刻重合”比。
 - 断流的判定：门限的单位是相机自己的曝光周期（一台相机相邻两次曝光的最小间隔，开发工具从相机目录自己算，再和模型在 `eyes mr` 里报的 `camperiod=` 对）。一只眼这一帧没有新的相机帧、而且显示时刻离它手里那张相机帧的曝光时刻满 N 个周期，算断流；新帧到来解除。算不出周期（只有一条记录）或者手里还没有相机帧时退回数显示帧。
 - 断流期间保持的画面：保持的是最后一个**相机帧**，照常按当前显示位姿重投影——期望值的算法和平时完全一样，只是相机帧不再更新。只有头不动时面板才和上一帧逐像素相同。
-- **这一条在 2026-12-12 改过，照实记在这里。** 原来写的是“判定断流的那一帧之后，各帧保持的是那一帧的面板画面，不再跟着位姿变”（冻住面板）。那是第一次试跑时对着 `no-recover` 变体的输出定下来的，当时 Stage B 的文档只写了“保持最后一帧相机画面”。按它跑，`camera-stall` 在两条上屏路径上都失败在 `mr-disturbance`（证据 `out/evidence/20261212-133423-display/`、`…-122154-display/`，已提交的 `a5d8bb1`）：正常的模型在断流期间按当前位姿重投影旧的相机帧，只有 `no-recover` 变体冻住面板，模型的两种模式不一致。当时没有改判据，照实报了失败。之后语义由计划定了下来（`stages/stageB/docs/b18-mr-plan.md`“状态和恢复”：保持的是相机帧，继续按当前头部位姿重投影），模型也改成两种模式一致（`b18-mr-model.md` §4，提交 `9011253`）。所以这里改的是**期望值**：去掉“冻住的那一帧”（`hold_t`），断流期间和平时用同一个算法；对照用的 `if_reprojected_bad` 也去掉了。20261212-150026-display 在修正后的镜像上已使用新期望，仍因采集问题失败，见下文。
+- **这一条在 2026-12-12 改过，照实记在这里。** 原来写的是“判定断流的那一帧之后，各帧保持的是那一帧的面板画面，不再跟着位姿变”（冻住面板）。那是第一次试跑时对着 `no-recover` 变体的输出定下来的，当时 Stage B 的文档只写了“保持最后一帧相机画面”。按它跑，`camera-stall` 在两条上屏路径上都失败在 `mr-disturbance`（证据 `out/evidence/20261212-133423-display/`、`…-122154-display/`，已提交的 `a5d8bb1`）：正常的模型在断流期间按当前位姿重投影旧的相机帧，只有 `no-recover` 变体冻住面板，模型的两种模式不一致。当时没有改判据，照实报了失败。之后语义由计划定了下来（`stages/stageB/docs/b18-mr-plan.md`“状态和恢复”：保持的是相机帧，继续按当前头部位姿重投影），模型也改成两种模式一致（`b18-mr-model.md` §4，提交 `9011253`）。所以这里改的是**期望值**：去掉“冻住的那一帧”（`hold_t`），断流期间和平时用同一个算法；对照用的 `if_reprojected_bad` 也去掉了。20261212-150026-display 在修正后的镜像上已使用新期望，仍因采集问题失败，见下文（2026-12-12 的记录；2026-12-15 的现场运行已通过，见本节开头的现状）。
 - 重投影：平面单应，最近邻取样。面板像素到眼内参坐标的换算文档正文没有写，照 Stage B 的参考脚本定的，所以取样位置这一层只独立于模型的 C 代码。
 - 混合：`g + ((255 − a) × c + 127) / 255`，夹到 255。面板上每个抽样点的期望 = 混合(图案定义的图形和 Alpha, 重投影后的相机像素)，不用链路帧里的值，也不经过模型的混合代码。
 
@@ -507,7 +519,7 @@ compositor 的测试 rootfs 上测过，`psl` 的 copro-sim 后端没有显卡�
 - 自测：真机目标需要一份“设备描述”（相当于后端描述的 `selftest` 判据：期望的系统名、单元等），`psl selftest` 的 emu/stop 步骤换成“目标可达”；其余步骤不变。
 - `psl trace` 在原厂 GKI 上可用（有 ftrace）。
 - `psl image flash` 等：阶段 0（解锁 + 可靠恢复）确认后才实现；只允许写 init_boot 和 `psl_*` 逻辑分区，先备份，永远不碰 userdata。
-- `vivian-qemu` 后端接入后，模拟器里也会出现真正的协处理器设备节点，客户端和 Monado 走与真机相同的 `device` 路径。
+- `vivian-qemu` 后端已经接入（e2e、`psl simtest --backend vivian-qemu`、`psl displaytest`）：模拟器里有真正的协处理器设备节点，客户端和 Monado 走与真机相同的 `device` 路径。
 - `psl emu` 保留作 CI 和无设备开发。
 
 ## 9. 目录与归属
@@ -533,6 +545,8 @@ devtools/
 ├── out/                    产物（不入库）：repo/psl-local、repo/psl（基础层仓库）、image/（从仓库构建的镜像）、emu/{<实例>/,_base/,_cache/,_lock/}、keys/、tmp/
 └── cache/                  包缓存（不入库）
 ```
+
+之后增加的（树没有重画）：`builder/`（Builder VM 的固定输入和客体脚本）、`docs/`（`builder-vm.md`、`native-emu.md`）、`emu/native/run-qemu.sh`（原生运行方式）；`psl/builder.py`（`psl builder`）、`psl/monado.py`（`psl monado`）、`psl/regress.py`（`psl build system`、`psl test all`）、`psl/simulator.py`（`psl simulator`）、`psl/dfs.py`、`psl/mr.py`；`local/pkgs/psl-emu-vivian/`。
 
 2026-12-12 增加的（上面的树没有重画）：`psl/simtest.py`、`psl/simtest_vivian.py`（录制回放用例，§7.5）；`local/pkgs/psl-simulator/`（M4 的模拟器在客体里用的部分）；`local/emu/backends/vivian-qemu-simreplay.json`；`tests/unit/test_simtest.py`、`test_local_recipes.py`、`test_shell_hygiene.py`；生成物 `out/simtest/<run_id>/`、`out/repo/psl.retired/`（锁更新前仓库目录的副本）。
 

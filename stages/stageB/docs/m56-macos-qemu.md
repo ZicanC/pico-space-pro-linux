@@ -28,7 +28,7 @@ qtest 原来写给容器：阶段 B 目录挂在 `/stageb`，QEMU 构建卷挂�
 | 20 个 qtest | 全部通过 | 全部通过，检查数逐个相同；整套 11 秒 |
 | 协议记录（101 个） | — | 63 个和 Linux 的逐字节相同；另外 38 个只差在记录里写到的宿主文件路径（`/stageb/…` 对 `/Users/…`），以及带这个路径的回复的 `len=`（正好差路径长度之差 73 字节） |
 
-qtest 用的是 `-accel qtest`，不经过 HVF 或 TCG。HVF 下真正的 PCIe 枚举、中断、LiteRPC、LiteQueue 由完整模式的客体验证：阶段 B 内核的 Vivian 驱动栈在 HVF 下加载后 2 秒内 `/dev/lq`、`/dev/literpc_ctrl0` 就绪，开屏请求经 LiteRPC 被模型接受，头部和手柄数据经 LiteQueue 进入 Monado（见交互式模拟器的实测）。TCG 下的同一套由原来的 Linux 测试覆盖（`psl displaytest`、`psl simtest`）。
+qtest 用的是 `-accel qtest`，不经过 HVF 或 TCG。HVF 下真正的 PCIe 枚举、中断、LiteRPC、LiteQueue 由完整模式的客体验证：阶段 B 内核的 Vivian 驱动栈在 HVF 下加载后 2 秒内 `/dev/lq`、`/dev/literpc_ctrl0` 就绪，开屏请求经 LiteRPC 被模型接受，头部和手柄数据经 LiteQueue 进入 Monado（见交互式模拟器的实测）。TCG 下的同一套由原来的 Linux 测试覆盖（`psl displaytest`、`psl simtest`）。（已过时：之后在原生 TCG 下也实测了，见下面“HVF 与 TCG 对照”。）
 
 ## 平台差异（移植中找到的）
 
@@ -57,9 +57,9 @@ TCG 下完整模式自测原来还有一项不过："预览可以切换 AP 输�
 | 属性 | 作用 |
 |---|---|
 | `sim-live=<chardev>` | 实时的头部和手柄记录（`struct sim_live`），按 `slam-rate-hz` 写进 SlamDataQueue、ConDataQueue、SimCtrlInput，换算和录制回放相同。hook `live`。测试：`qtest-vivian-live.py`（27 项） |
-| `frame-preview=on`、`frame-preview-size=WxH` | 模型自己的图形控制台：AP 输入帧、左眼、右眼或双眼并排，缩小显示；hook `preview`；一秒没有帧显示“无输出”画面。取帧永远不接到这个控制台上 |
+| `frame-preview=on`、`frame-preview-size=WxH` | 模型自己的图形控制台：AP 输入帧、左眼、右眼或双眼并排，缩小显示；hook `preview`；一秒没有帧显示“无输出”画面。取帧永远不接到这个控制台上。图形前端（M5.12 的 PSLSim）经启动器 `ctl.sock` 的 `view` 请求切换它，不直接调 hook，见 [前端控制接口](../../../docs/simulator/gui-control.md) |
 | `frame-hash=off` | 不给每帧算 sha256（`frames.csv` 和记录里写 `-`）。bypass 一帧约 80 MB，GLib 的软件 SHA-256 在这台机器上约 550 MB/s，要约 150 毫秒 |
 
 ## 性能
 
-完整模式下用 macOS 的 `sample` 看 QEMU 进程（DPU 链路）：主循环约 70% 在 `select` 里空等；模型的取帧、DFS 展开和写记录约占主循环的四分之一。帧率低（bypass 约 4 帧/秒，DPU 约 0.8 帧/秒）的原因在客体：Monado 按链路原始分辨率用软件渲染合成。Apple GPU 加速另外评估。
+完整模式下用 macOS 的 `sample` 看 QEMU 进程（DPU 链路）：主循环约 70% 在 `select` 里空等；模型的取帧、DFS 展开和写记录约占主循环的四分之一。帧率低（bypass 约 4 帧/秒，DPU 约 0.8 帧/秒）的原因在客体：Monado 按链路原始分辨率用软件渲染合成。Apple GPU 加速另外评估。（这是 2026-12-12 时的数字。之后 M5.10 的 Venus 路线把 Monado 的合成放到 Apple GPU 上，M5.11 优化了模型，见 [M5.10 结果](../../../docs/simulator/gpu-m510-results.md) 和 [M5.11 结果](../../../docs/simulator/m511-results.md)。）

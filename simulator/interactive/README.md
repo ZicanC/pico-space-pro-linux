@@ -2,6 +2,8 @@
 
 在 Mac 上一条命令启动 Linux 空间桌面，开一个窗口，用鼠标键盘控制视角和窗口。对应[路线图](../../ROADMAP.md)的 M5.5 和 M5.6。
 
+> **现状（2026-12-15）：** 宿主已升到 macOS 27.3。`start`、`smoke` 的客体渲染仍是 Lavapipe，启动器没有 Venus 开关。Apple GPU（M5.10 的 Venus 路线）只在 `simulator/gpu/venus/profile-gpu.py --gpu venus` 和 `psl displaytest --gpu venus` 里用。M5.11 做了五轮模型优化，第五轮时 Venus 上双眼帧对每秒 bypass 约 71、dpu 约 60、mr 约 28（`profile`，4 个 vCPU；[M5.11 结果](../../docs/simulator/m511-results.md) 第 12 节）。图形前端 PSLSim（M5.12）见 [macos-app](../macos-app/README.md)，还没有真人点过界面。
+>
 > **状态（2026-12-12）：快速模式和完整模式都能用，验收的四步在这台 Mac（Apple M4，10 核，16 GB，macOS 26.5.1）上做了。** 等级是合成测试：输入、位姿、注视都是模拟器自己的构造，不是原厂机制。窗口里的抓取和释放鼠标（Cocoa）只有 QEMU 自己的行为，自测都是无窗口的（输入经 QMP 注入）。
 
 ## 用法
@@ -18,10 +20,10 @@ tools/workspace.py psl simulator start --mode full --link bypass
 
 | 子命令 | 作用 |
 |---|---|
-| `start [--mode fast\|full] [--link bypass\|dpu\|mr] [--no-tap] [--display cocoa\|none] [--size 1280x720] [--smp 6] [--mem 6144] [--accel hvf\|tcg]` | 开窗口进入空间桌面。关窗口或在终端按 Ctrl+C 结束：客体关机，QEMU 退出，可以马上再启动 |
+| `start [--mode fast\|full] [--link bypass\|dpu\|mr] [--no-tap] [--display cocoa\|none] [--size 1280x720] [--smp 6] [--mem 6144] [--accel hvf\|tcg] [--frame-hash] [--frame-dump N] [--ready-timeout 600] [--gui [--fake --out 目录]]` | 开窗口进入空间桌面。关窗口或在终端按 Ctrl+C 结束：客体关机，QEMU 退出，可以马上再启动 |
 | `smoke [--mode …] [--link …] [--no-tap] [--seconds 20]` | 无窗口自测：启动，经 QMP 注入鼠标键盘，量启动用时、帧率、延迟、丢帧。报告在构建副本的 `simulator/out/interactive/smoke*/report.json` |
-| `profile --link bypass\|dpu\|mr [--smp 4] [--mem 4096] [--seconds 60] [--min-pairs 120] [--inputs 10] [--env K=V] [--prop K=V] [--tag 名字]` | 完整模式的分段计时（M5.11）：无窗口启动，打开模型的 `frame-timing` 和 Monado 的指标文件，预热后在稳态窗口里量各段耗时、帧率、丢帧，再注入几次鼠标位移量输入到画面的延迟。每次一个目录 `simulator/out/interactive/profile/<时间>-<链路>[-名字]/`（不覆盖），里面有原始记录和 `report.md`；`segtiming.py <目录>` 可以从原始记录重算报告。方法和结果见 [M5.11 结果](../../docs/simulator/m511-results.md) |
-| `replay [目录] [--tolerance 0.05]` | 重新启动，按原来的时间把一次会话的输入经 QMP 再注入一遍，比较输入事件、窗口位置、头的位置和终端里打出的文字。默认用最近一次会话 |
+| `profile --link bypass\|dpu\|mr [--smp 4] [--mem 4096] [--seconds 60] [--min-pairs 120] [--max-seconds 600] [--warmup 20] [--inputs 10] [--input-dx 150] [--env K=V] [--prop K=V] [--qemu 路径] [--tag 名字]` | 完整模式的分段计时（M5.11）：无窗口启动，打开模型的 `frame-timing` 和 Monado 的指标文件，预热后在稳态窗口里量各段耗时、帧率、丢帧，再注入几次鼠标位移量输入到画面的延迟。每次一个目录 `simulator/out/interactive/profile/<时间>-<链路>[-名字]/`（不覆盖），里面有原始记录和 `report.md`；`segtiming.py <目录>` 可以从原始记录重算报告。`--qemu` 换一份 Vivian QEMU 做对照。方法和结果见 [M5.11 结果](../../docs/simulator/m511-results.md) |
+| `replay [目录] [--display cocoa\|none] [--speed 1] [--tolerance 0.05]` | 重新启动，按原来的时间把一次会话的输入经 QMP 再注入一遍，比较输入事件、窗口位置、头的位置和终端里打出的文字。默认用最近一次会话 |
 | `prepare` | 只编译客体程序 |
 
 同一时间只能跑一个：每个子命令都先拿锁 `simulator/out/interactive/.session.lock`，被别的任务占着时打印占用者的进程号和命令，退出码 4。
@@ -75,7 +77,7 @@ tools/workspace.py psl simulator start --mode full --link bypass
 快速模式
 Mac：launch.py ── Homebrew QEMU（HVF，Cocoa）── virtio 键盘/鼠标，virtio-gpu
 客体：psl-simdrive（输入桥）── struct sim_live（160 字节，250 次/秒）── copro-sim（COPRO_SIM_LIVE）
-      ── LiteQueue ── pico_swan（sim 数据源）── Monado ── psl-spaced ── sway ── virtio-gpu ── Mac 窗口（1280×720）
+      ── LiteQueue ── pico_swan（sim 数据源）── Monado ── psl-spaced ── sway ── virtio-gpu ── Mac 窗口（`--display none` 时是 `--size`；QEMU 窗口下实测 640×480，见上面的已知问题）
 
 完整模式
 Mac：launch.py ── macOS 版阶段 B QEMU（HVF，GICv3 + ITS，Cocoa）
@@ -109,7 +111,7 @@ Mac：launch.py ── macOS 版阶段 B QEMU（HVF，GICv3 + ITS，Cocoa）
 | 应用模式 | 切换后鼠标不转头；在终端里打的 shell 命令执行了 |
 | 回放 | 重放一次自测会话：219 个输入事件一个不差，三个窗口的位置差 0.000 米，头的位置和朝向一致，终端里打出同样的文字。注入最晚比原时间晚 12 毫秒 |
 
-完整模式，`smoke --mode full`（同一台机器，HVF，6 个 vCPU）：
+完整模式，`smoke --mode full`（2026-12-12，同一台机器，HVF，6 个 vCPU；M5.11 的模型优化之前）。后来 2026-12-15 PSLSim 按默认的 6 个 vCPU、Lavapipe 实测，Bypass 约 12 对/秒、MR 约 6 对/秒（内嵌画面；QEMU 窗口模式只在就绪后头 15 秒左右是这个数）：Bypass 约是下表的 3 倍（12 对 4.1），MR 略高（6 对 4.2），原因没有单独分析，见 [macos-app](../macos-app/README.md) 的性能页典型值和开销对照：
 
 | 链路 | 启动到就绪 | Monado 合成 | 模型收下 / 左右眼输出 | 没送到面板的帧 | 输入到第一张变化的面板帧 |
 |---|---|---|---|---|---|
@@ -135,6 +137,8 @@ Mac：launch.py ── macOS 版阶段 B QEMU（HVF，GICv3 + ITS，Cocoa）
 
 模型侧的三项优化只在 DPU 上超出轮间波动；Bypass 和 MR 的差别在波动以内。瓶颈仍是客体里 Lavapipe 的合成，其中 DPU 的 DFS 编码约占每帧 51 ms。
 
+以上是 M5.11 第一轮。之后又做了四轮（2026-12-14 到 12-15）：MR 的相机平面和 Alpha 混合、整台设备一个线程池、目录相机复用平面、可选的 `frame-unlock`（默认关，没有可测出的提升）。Venus 路线上第五轮时 bypass 约 71、dpu 约 60、mr 约 28 对/秒。见 [M5.11 结果](../../docs/simulator/m511-results.md) 第 9–12 节。Venus 上“AP 输出”一段原来的数是时钟没对齐造成的，按帧标记重算的方法和分解见 [gpu-venus.md](../../docs/simulator/gpu-venus.md) 8.6。
+
 ## 对照验收步骤
 
 | 路线图的验收步骤（M5.5–M5.6） | 现状 |
@@ -146,7 +150,7 @@ Mac：launch.py ── macOS 版阶段 B QEMU（HVF，GICv3 + ITS，Cocoa）
 
 ## 已知限制
 
-- 帧率受客体的软件渲染限制（见上）。Apple GPU 加速另外评估（路线图 M5.6–M5.9 的说明）。
+- 帧率受客体的软件渲染限制（见上）。Apple GPU 加速另外评估（路线图 M5.6–M5.9 的说明）。后来（2026-12-14）M5.10 作为研究里程碑完成：Venus 路线把 Monado 的合成放到 Apple GPU 上，窗口合成和扫描输出仍走 CPU。`start`、`smoke` 还没有 Venus 开关，要用 Venus 跑 `simulator/gpu/venus/profile-gpu.py --gpu venus` 或 `psl displaytest --gpu venus`，见 [gpu-venus.md](../../docs/simulator/gpu-venus.md) 和 [M5.10 结果](../../docs/simulator/gpu-m510-results.md)。
 - 头部位姿没有速度和加速度，驱动的预测按静止处理。
 - 手柄只有右手；手势、眼动的独立输入没有做（注视固定朝正前方）。
 - 完整模式下 HVF 用 QEMU 自己的 GICv3 + ITS（`kernel-irqchip=off`）：Vivian 驱动要一块 32 个 MSI 向量，HVF 内核中断控制器下只有 GICv2m，分不出来（见 [macOS 版 Vivian QEMU](../../stages/stageB/docs/m56-macos-qemu.md)）。

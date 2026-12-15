@@ -162,6 +162,8 @@ transcript 行见 `vivian-svc-display.h` 的头注释。
 
 ## 9. 验证状态
 
+（2026-12-15 注：表里是 2026-12-12 的做法，`qemu/test/run-all.sh` 和 `scripts/b12-run-display.sh` 现在要 `PSL_STAGEB_RUNNER=docker`。不用 Docker 跑 qtest：`python3 qemu/test/run-native.py <日志前缀> --only vst`。）
+
 【确认】（本机实际跑过）
 
 | 项 | 命令 | 结果 |

@@ -10,6 +10,7 @@
 | `monado-pico/` | `monado-pico` | `work/monado-pico/monado`（Monado v25.1.0 + pico_swan 工作树）+ `work/pico-copro`（PICO_COPRO_DIR） | `tests_pico_swan` 两组（`ctest --no-tests=error`）+ 用 psl-copro-sim 跑隐藏用例 `[sim]`（各 120 秒上限） |
 | `psl-emu-copro/` | `psl-emu-copro`（any） | 只有配置：各后端的 Monado 环境文件、psl-copro-sim.service 的 drop-in、安装脚本；依赖 psl-emu-guest、psl-copro-sim、monado-pico、pico-copro | 环境文件格式、安装脚本的逻辑（桩函数） |
 | `psl-simulator/` | `psl-simulator` | `work/simulator`：`app/`（房间应用）、`render/`（相机渲染器）、`tools/psl-sim`、`psl_sim/`、`scenarios/`；另带本目录的回放助手 `psl-sim-replay` 和两个 drop-in | 用包里的 `psl-sim` 生成房间和一段录制并 validate、同一场景录两次 `replay.bin` 逐字节相同、`psl-camrender` 渲染相机帧、`psl-room-app` 不给参数时报用法 |
+| `psl-emu-vivian/` | `psl-emu-vivian` | Stage B 的导出目录 `stageb-qemu/out/export/emu`：与后端内核配套的模块树（含协处理器驱动）、`modules.list`；另带本目录的加载脚本、`psl-copro-vivian.service`（只在 `/etc/psl/emulator` = vivian-qemu 时运行）、udev 规则 | 加载脚本和安装脚本的语法检查、`loader-test.sh`、单元的运行条件 |
 
 `psl-copro-sim` 另外从 `work/simulator/backend` 取两个头文件（`psl_replay.h`、`psl_simclock.h`）：copro-sim 用 `-DCOPRO_SIM_REPLAY` 编译，
 环境里有 `COPRO_SIM_REPLAY=<replay.bin>` 时回放录制（check() 的第 5 步：读不了录制时拒绝启动）。`psl-simulator` 是可选的标准包
@@ -22,9 +23,11 @@ bin/psl pkg build --all
 # = pkgs/psl-devkit local/pkgs/pico-copro local/pkgs/psl-copro-sim local/pkgs/monado-pico pkgs/psl-emu-guest local/pkgs/psl-emu-copro
 ```
 
+`psl-emu-vivian`（导出目录在时）和 `psl-simulator`（`work/simulator/app` 在时）是可选的标准包，排在上面这些后面（`pkg.OPTIONAL_DIRS`）。
+
 `psl pkg build` 只给 `local/` 下的 PKGBUILD 挂 WORK，而且只挂 `work/pico-copro`、`work/monado-pico`、`work/simulator`
 和 Stage B 的导出目录（`pkg.WORK_SOURCES`；只读，
-`PSL_WORK=/psl/work`）；WORK 的其它内容（固件、OTA、stageA、`devtools/out/keys`）不进容器。复制源码时不带点文件/点目录
+`PSL_WORK=/psl/work`）；WORK 的其它内容（固件、OTA、stageA、`devtools/out/keys`）不进构建环境（默认是 Builder VM 的一次性 chroot，Docker 后端是容器）。复制源码时不带点文件/点目录
 （`.git`、`.DS_Store`、`.*.swp`）、编辑器备份、构建目录和构建产物：它们不进包，也不影响版本。
 
 ## 模拟器里怎么装

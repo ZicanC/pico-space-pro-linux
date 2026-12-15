@@ -74,6 +74,8 @@ python3 difftest/native/ut-results.py compare out/userspace/runs/<A> out/userspa
 配置：`a` 原厂内核 + 原厂模块（`run-stock.sh` 默认清单）+ `psl_copro_testctl.ko`（快照到工作目录）；`b` stageb 内核 + 自写驱动（`run-mainline.sh` 默认清单 `out/drivers/mainline/base/modules.list`）；`c` 原厂内核 + 自写驱动（`out/drivers/stock/modules.list` 或 `--modules`）；`m0` / `s0` 主线 / 原厂内核、无模块。默认 `--icount`（确定性配方 + `norandmaps`）。日志 `logs/p1-userspace-<cfg>-<payload>.log`，工作目录 `out/userspace/work/<log>/`，结果 `out/userspace/runs/<log>/`。
 P3 判据（§8 (h)）：三种配置之间 `driver.out` 相同、`strace.norm` 相同、`abi.results`（TAP 结果行，去掉 `# info` 诊断）相同，加上设备侧 `tdiff --semantic`（不属本目录）。
 
+（2026-12-15 注：`run-native.sh` 经 `stock/bringup/` 的运行器启动，2026-12-14 起要 `PSL_STAGEB_RUNNER=docker`。配置 b、c 要的自写驱动和主线内核只在分支 `later/stage-b-c` 上。）
+
 ## 7. 已验证（2026-12-10/11）
 
 | 运行 | 结果 | 证据 |

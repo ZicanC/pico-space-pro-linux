@@ -17,6 +17,10 @@
 
 B8（传感器 / 时间同步）的补丁 0003–0006、`copro-cli-b8`、`payload/b8` 与新运行名见 `docs/b8-userspace.md`。
 
+2026-12-15 补：
+- 2026-12-14 起 `build.sh`、`bionic/build-root.sh` 只在 `PSL_STAGEB_RUNNER=docker` 时运行，没有不用 Docker 的版本。`dfs/` 例外，`dfs/build.sh` 默认在 Builder VM 里构建（`psl build system` 的 `stageb-dfs-decoder` 一步）。
+- `pico-copro/` 是冻结副本，`README.md` 也在 `SOURCE.txt` 的校验里，不能改。它里面“负载上限约 488 字节”和“名字服务的注册机制未知”两条已被更正：上限是 1000，建并打开名为 `svr-<名字>` 的端点就是注册。见 [README](../README.md) §8。
+
 ## 2. 构建
 
 ```

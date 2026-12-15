@@ -3,7 +3,8 @@
 Mac 上用原生 QEMU（Homebrew `qemu-system-aarch64`，`-accel hvf -cpu host`）运行一台 Arch Linux ARM 虚拟机，专门做
 Linux 构建。初始化、启动、构建、导出、交给设备虚拟机安装，整条路都不用 Docker。实现在
 [`psl/builder.py`](../psl/builder.py)，固定输入和客体脚本在 [`builder/`](../builder/)。M5.8 会把内核、RootFS、SDK、
-Monado 这些构建迁到这台虚拟机上。
+Monado 这些构建迁到这台虚拟机上。（2026-12-14 已完成：内核、RootFS、SDK、Monado、合成器和桌面的构建都默认在这台虚拟机上，
+见文末“迁移进度”；`psl build system` 一次构建只开一次机（`f743ef6`）。）
 
 （实测数字和对照结果见文末，写于 2026-12-12。）
 
@@ -266,6 +267,8 @@ desktop-replay 165、desktop-replay-lease 167、desktop-mr 39、desktop-mr-lease
   unit 失败是 `test_audit` 把别的会话的 `logs/displaytest-*.log` 里 `psl emu status` 打印的“用户名@host.docker.internal”这种地址当成邮箱。
   docker 替身还记到 3 次调用，都不在构建路径上：`psl doctor`（`doctor.py` 在有 `docker` 命令时就查守护进程）和自测结束写
   证据记录时的两次 `docker image inspect`（`selftest.py` 按 `C.have("docker")` 决定要不要查镜像）。
+  （后来修了：`psl doctor` 在 Docker 可选时不再查守护进程；M5.9 的无 Docker 回归里 Docker 调用 0 次，见
+  [M5.9 结果](../../docs/simulator/m59-results.md)。）
 
 
 ### 内核与阶段 A 镜像（2026-12-12）
@@ -300,6 +303,7 @@ Homebrew QEMU 跑（HVF，`PSL_QEMU_ACCEL=tcg` 可选）。细节、对照表和
   客体里删掉的文件要 `fstrim` 才还给宿主，写下去的零块（lpmake 写超级分区镜像时有几个 GiB）也实打实占宿主空间。现在每个作业
   结束时 `fstrim /var/cache/psl`，`mkassets.sh` 在 lpmake 之后马上 `fallocate -d` + `fstrim`。建议 `builder.py` 给缓存盘加
   `detect-zeroes=unmap`（零块直接变空洞），`psl builder status` 报宿主剩余空间，或作业开始前检查剩余空间。
+  （后来做了：缓存盘加了 `detect-zeroes=unmap`，宿主剩余空间低于 `PSL_BUILDER_MIN_FREE_GB`（默认 8）时拒绝启动，见上面“用法”表。）
 - **`psl builder job --collect` 把稀疏文件写成实际大小**（Python `shutil.copy2` 在 macOS 上不保留空洞：1 MiB 数据的 2 GiB 文件
   拷出来占 2 GiB）。rootfs 和 QEMU 素材因此不用 `--collect`，由 `stageA/env.sh` 的 `vfetch` 从 `out/jobs/<作业>/` 用 APFS 克隆取回。
   后来 `--collect` 也改用克隆；M5.9 又发现克隆让 `out/jobs/` 里一直留着原件，删掉取回的目录腾不出空间（两个构建树的 QEMU
@@ -308,3 +312,11 @@ Homebrew QEMU 跑（HVF，`PSL_QEMU_ACCEL=tcg` 可选）。细节、对照表和
   失败）。需要的地方都先复制到缓存盘上（`job.sh alarm --out-local / --copy`）。
 - **Builder VM 的内核（`linux-aarch64` 7.3.8）没有 EROFS**，也没有 `erofsfuse`：rootfs 验证里挂载 erofs 的两项改在设备虚拟机里跑（阶段 A 测试内核，Mac 上的原生 QEMU），见阶段 A README §14.2。
 - 容器和虚拟机共用网络命名空间（Docker 的容器各有一个），`systemd-nspawn` 启动被测 rootfs 时要 `--private-network`。
+
+### 全量构建 `psl build system`（M5.9 起）
+
+上面这些构建都是 `psl build system` 的步骤（`--list` 看全部）。整次只开一次 Builder VM（`f743ef6`；加上内核版本串里固定构建计数
+（`d6b201a`），什么都不改的构建 275 → 193 秒，产物逐字节相同，见 [ROADMAP](../../ROADMAP.md) M5.9 的状态），`--vm-per-step` 回到每步各开各关。
+12-14 起最后几步是 Venus 的宿主后端、QEMU、客体 Mesa 和两个内核变体（`1b44918`、`ef26513`），输入按
+`simulator/gpu/venus/host.lock` 和各自的输入记录核对，没变时不重编；只在设了 `PSL_VENUS=1` 或以前建过宿主后端的 Mac 上跑。
+结果见 [M5.9 结果](../../docs/simulator/m59-results.md)、[gpu-venus.md](../../docs/simulator/gpu-venus.md) 8.7。

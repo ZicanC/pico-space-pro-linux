@@ -2,7 +2,7 @@
 
 本文定义 Stage B 模型与合成器、开发工具之间的帧接口：模型从哪里拿帧、每帧记录什么、输入帧和左右眼输出怎样落盘、证据表长什么样。合成器照第 3 节画帧号，开发工具照第 5 节读结果，两边都不需要再问模型实现。计划背景见 [display-plan.md](display-plan.md)。
 
-实现：模型侧 `qemu/overlay/hw/misc/vivian/vivian-frame.{c,h}`；宿主参考实现 `userspace/tools/frame-mark.py`；测试 `qemu/test/qtest-vivian-frame.py`（77 项）与 `scripts/b11-run-frame.sh`（带客体的整条路径）。
+实现：模型侧 `qemu/overlay/hw/misc/vivian/vivian-frame.{c,h}`；宿主参考实现 `userspace/tools/frame-mark.py`；测试 `qemu/test/qtest-vivian-frame.py`（B11 时 77 项，B14 起 100 项，见第 9 节）与 `scripts/b11-run-frame.sh`（带客体的整条路径）。
 
 本文里【确认】= 在本机实际跑出来过，命令和日志在第 9 节；【假设】= 还没有证据，后续若有原厂样本须重新核对。分眼方式、旋转、DFS 元数据、返回码都仍是【假设】，B11 不碰。
 
@@ -319,6 +319,8 @@ qom-set <dev> hook "frame replay /stageb/out/b11/x.ppm"
 
 ## 9. 验证状态
 
+（2026-12-15 注：表里的命令是 2026-12-12 的做法。现在模型用 `qemu/build-qemu-macos.py` 原生构建；qtest 用 `python3 qemu/test/run-native.py <日志前缀> --only frame`；`emu-hmd` 内核默认在 Builder VM 里构建，见 [m58-builder-kernels.md](m58-builder-kernels.md)；`build-qemu.sh` 和经 `stock/bringup/lib.sh` 的 `b11-run-frame.sh` 要 `PSL_STAGEB_RUNNER=docker`。）
+
 【确认】（本机实际跑过）
 
 | 项 | 命令 | 结果 |
@@ -330,7 +332,7 @@ qom-set <dev> hook "frame replay /stageb/out/b11/x.ppm"
 | `emu-hmd` 上的取帧 | `scripts/b11-run-frame.sh --variant emu-hmd` | `verdict=PASS`，帧号 1、2、3，transcript 与 `emu` 那次逐字节相同（sha256 `25ea08e0…`） |
 | `emu` 导出未受影响 | `shasum -a 256 -c out/export/emu/SHA256SUMS` | 见 `logs/b11-hmd-verify.log` 的 `non-OK lines: 0`；重新导出前后逐文件比对，只有 `EXPORT-INFO.txt` 的摘要变了 |
 | capture 格式对接 | 第 11 节的交叉核对 | 开发工具的 `judge()` 接受本接口转出的 capture，`model-continuity` PASS |
-| `emu-hmd` 的替身模块 | `scripts/b12-build-ap.sh kmod-hmd` | `psl_bddisplay.ko` 16392 字节，vermagic `6.12.58-stageb-emu-hmd`，与 `emu` 那份同源不同内核；**在 `emu-hmd` 客体里实际加载过没有：没有**（B14 的租约路径由开发工具会话跑） |
+| `emu-hmd` 的替身模块 | `scripts/b12-build-ap.sh kmod-hmd` | `psl_bddisplay.ko` 16392 字节，vermagic `6.12.58-stageb-emu-hmd`，与 `emu` 那份同源不同内核；**在 `emu-hmd` 客体里实际加载过没有：没有**（B14 的租约路径由开发工具会话跑；已过时：之后 `scripts/b12-run-display.sh --variant emu-hmd` 加载成功，`insmod 10 psl_bddisplay.ko rc=0 OK`，见 `logs/b12-display-emu-hmd.log`） |
 | 原有链路没被 B11 破坏 | `run-all.sh`（新模型二进制，`--force`） | 12 个默认步骤全部 PASS：qtest 17/17（2224 项检查，含帧测试的 77 项）、P0 13/13、配置 a 9 个场景 ×2 全部 verdict=PASS 且 9/9 确定、a-sensor 两遍 transcript 相同、新增的 `b11-frame` 步骤 PASS。配置 a 的 164 个结果文件里 18 个不同，全部是记录 QEMU 二进制身份的 `qemu.txt`，和以往每次换模型一样 |
 
 模型身份重新冻结为 `qemu/MODEL_VERSION` 的 `build_id=b11-2026-12-12T03:51:20Z`（overlay 42 个文件 `955ac850…`，二进制 `28f3409a…`），里面的 `previous=` / `change=` 两行写明所有 `frame-*` 属性默认关闭，因此冻结结果逐字节不变。
@@ -338,6 +340,8 @@ qom-set <dev> hook "frame replay /stageb/out/b11/x.ppm"
 这一轮里 `run-all.sh` 抓到一处真实回归并已修：`qemu/test/qtest-skel.py` 断言 hook 词表是完整列表，新增的 `frame` 命令不在里面（119/121）。词表里补上了 `frame`。
 
 【未验证】
+
+（2026-12-15 注：下面前三条和 72/90 Hz 一条已过时。`psl displaytest` 从 M1 起在窗口和 DRM 租约两条路径上现场取帧，`ap-frames` 通过，例如记录 `20261215-160433`；72 → 90 Hz 切换由 B18f 和 M3 的 `hz-switch` 用例覆盖，见 [b18-mr-plan.md](b18-mr-plan.md) 的现状一节；`emu-hmd` 的替身模块已在客体里加载，见 `logs/b12-display-emu-hmd.log` 和 [b12-display-rpc.md](b12-display-rpc.md) §9。其余各条没有重新核对。）
 
 - `ap[]` 侧（AP 提交的帧）和完整的 `psl displaytest` 用例都还没跑过，只核对了格式（第 11 节）。
 - 开发工具镜像 `psl-emu-vivian-qemu:1` 已经重打（2026-12-12，含 B11/B12/B13，见第 8 节），不加 `frame-*` 属性时行为与上一版一致【确认】；但**用那个镜像实际取一次帧还没有做过**——开发工具那一侧的 `LiveAdapter` 接上之后才能验。

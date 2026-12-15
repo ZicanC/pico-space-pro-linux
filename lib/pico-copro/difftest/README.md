@@ -1,4 +1,4 @@
-# difftest：原厂库 vs pico-copro 差分测试（本地，不发布）
+# difftest：原厂库 vs pico-copro 差分测试（只在本地跑，不发布）
 
 没有实机时，用 SpaceOS 自己的用户空间验证 pico-copro 与原厂 `literpc.so` / `lite_queue.so`
 **对内核驱动的行为逐字节一致**。

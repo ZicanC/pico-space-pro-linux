@@ -1,5 +1,7 @@
 # P3 差分测试：最终矩阵（修复阶段之后，key: fix）与历史记录
 
+> 2026-12-15 注：本文引用的 `drivers/`（除 `drivers/test/p3/payloads/`）、`kernel/`、`scripts/b6-run.sh`、`scripts/b7-run.sh`、`difftest/b6-*`、`difftest/selftest-b8-*`、`stock/hdma-test/` 等，已在 2026-12-11 归档到分支 `later/stage-b-c`（提交 `56c4bbf`，路径 `stages/stageB/`），main 上没有。见 [README](../README.md) 开头。
+
 本文 §F 是**当前结论**（2026-12-11 07:10–08:40Z，模型二进制 `dbf349d4…`；O-1 跟进与 O-2 关闭后的现状见 §F.2 脚注 ³、§F.3、§F.4，`docs/p3-fixes.md` §6、§7）。其后保留 p3-ab、p3-c 两个阶段的原文（模型 `2de87fcf`、修复前的驱动与规则），作为历史；其中被修复阶段推翻或改变的说法在 §F.6 列出。逐条发现的处置见 `docs/p3-fixes.md`。
 标记：【确认】= 运行或核对过，证据在 `logs/p3-fix-*.log`、`out/p3/{a,b,c}/`、`out/p3/fix/`；【推断】= 判断。
 

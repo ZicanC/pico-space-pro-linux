@@ -5,6 +5,8 @@
 [`devtools/docs/builder-vm.md`](../../../devtools/docs/builder-vm.md)）。`PSL_BUILD_BACKEND=docker` 仍走原来的 Docker 路径，一行没变。
 路径相对 `S = WORK/stageb-qemu`。2026-12-12。
 
+2026-12-15 补：日常不用单独跑这两个脚本。`tools/workspace.py psl build system` 里的 `stageb-kernel-emu`、`stageb-kernel-hmd` 两步就是调用它们，整次构建只开一次 Builder VM（`f743ef6`）。2026-12-14 起，Venus 路线的 QEMU 和两个客体内核变体（`venus-qemu`、`venus-kernel-emu`、`venus-kernel-hmd`）也是构建系统里的增量步骤（`ef26513`），只在 macOS 上、并且建好了 Venus 宿主后端时才跑，否则跳过并写原因，见 [Venus 记录](../../../docs/simulator/gpu-venus.md)。
+
 ## 用法
 
 ```bash

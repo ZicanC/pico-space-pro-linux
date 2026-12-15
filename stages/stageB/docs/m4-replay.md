@@ -2,6 +2,8 @@
 
 状态：2026-12-12，**模型侧实现完成并已验证，客体端到端未验证**。`qemu/test/qtest-vivian-replay.py` **82 项检查 0 失败**；全套 23/23 PASS（2801 项）；冻结为 `m4repl-2026-12-12T14:18:38Z`（overlay 50 → **55** 文件）。客体里用 `psl-sim compare` 逐条比两个后端**还没做**（见第 4 节）。
 
+> **现状（2026-12-15）：** 客体端到端已经做了。2026-12-12，同一段录制在 copro-sim 和本模型上 8 条流逐条相同（`drv_imu` 4390 条也相同），模型上重复回放也是 8/8，见 `simulator/docs/qemu-vivian.md`。M4 已在模拟环境通过。2026-12-14 起用原生 QEMU：`tools/workspace.py psl simtest --backend vivian-qemu`，不再用下面 5.1 的 Docker 镜像和卷。下面第 4、5 节是当时的记录。
+
 规则不是这里定的：照 `simulator/docs/backend-replay.md`（模拟器会话的文档）。另一个照它做的后端是 copro-sim（`monado/pico-swan/sim/sim.c` 的 "recording replay"）。本文只写**模型这一侧怎么做的、和 copro-sim 差在哪、哪些还没有**。
 
 **这不是原厂接口。** 播放用的模拟时钟命令借原厂那 16 字节 RPC 头发给 `brpc_tracking_svr`，算法 id 是原厂服务不用的 `0x7f505301`；没有加载录制时模型按**未知 id** 回答（`opRes = -22`，和它回答别的未知 id 一样），真机怎么回答是真机的事。这里没有任何关于真机的证据。
@@ -59,8 +61,8 @@
 
 ## 4. 还没有做的 / 没验证的
 
-- **客体端到端的比较还没做**：验收办法是同一个 `replay.bin` 在客体里跑同一个 `psl-room-app`，再用 `psl-sim compare` 比两个后端的运行目录。房间应用在客体里怎么装、怎么起要等 `simulator/docs/devtools-handoff.md`。现在只有模型侧的 qtest（队列里的字节对不对），**没有**"两边逐条相同"的证据。
-- **`drv_imu` 是否一致没有实测**（见上表三项）。
+- **客体端到端的比较还没做**：验收办法是同一个 `replay.bin` 在客体里跑同一个 `psl-room-app`，再用 `psl-sim compare` 比两个后端的运行目录。房间应用在客体里怎么装、怎么起要等 `simulator/docs/devtools-handoff.md`。现在只有模型侧的 qtest（队列里的字节对不对），**没有**"两边逐条相同"的证据。（已过时，见文首现状。）
+- **`drv_imu` 是否一致没有实测**（见上表三项）。（已过时，见文首现状。）
 - **按实时推进的包**只做到：INFO 照实回答、第一个 STEP 作为开始、之后按虚拟时钟每帧间隔发布一次。和 copro-sim 逐条相同做不到（上表最后一行）。
 - 真机的队列元素格式、轴向、单位**全无证据**：这里照的是驱动的读法和 copro-sim，都是静态分析的结论。
 - `EppDataQueue`（copro-sim 在眼动服务里也写它）回放时**没有写**：录制里没有对应的流。
@@ -73,6 +75,8 @@
 > 下面第 5.1–5.5 是**我这边实跑过的**（见 5.6 的结果）；5.7 往后是房间应用那一段，我**没有**跑过，因为客体里还没有 Monado 和房间应用。
 
 ### 5.1 QEMU：用哪个二进制
+
+（2026-12-14 起不用下表的两种，`psl simtest --backend vivian-qemu` 用原生构建的 `out/macos/qemu-system-aarch64`，见文首现状。下表是当时的做法。）
 
 两种都行，二者的 `vivian-ep` 是同一份代码：
 
@@ -129,7 +133,7 @@ psl_copro_sensor  psl_copro_als  psl_time_sync
 
 和 copro-sim 那条路不同：这里有真的 PCIe 设备和真的字符设备，所以 Monado 的 pico_swan 驱动走 **`PICO_SWAN_SOURCE=device`**，不要 `sim`、不要 `LD_PRELOAD` 的垫片、不要 `COPRO_SIM_DIR`。devtools 的 `vivian-qemu.env` 里现成的三行就是这个意思（`PICO_SWAN_SOURCE=device`、`XRT_COMPOSITOR_NULL=1`、`XRT_NO_STDIN=1`）；`PICO_SWAN_BASIS` 保持默认的 `app`（模型取的是 `pose-basis=app`），不需要 `PICO_SWAN_ENABLE=1`。
 
-**帧时钟**：`PICO_SWAN_SIM_CLOCK=frame` 这条路在我这边**没有验证过**。驱动的帧时钟套接字要向后端发 `step`；后端是这个模型时，`step` 要走到模型的模拟时钟上（算法 id `0x7f505301`、`CMD_STEP`，§1）。如果 pico_swan 的 `device` 源还没有这条路径，就是**要补的一处**：驱动需要在 `PICO_SWAN_SOURCE=device` 时也能把 `step` 发成一次 LiteRPC 控制命令。我这边能证明这条命令在客体里走得通——`copro-cli sim-step` 就是这么做的（见 5.6），所以要补的只是驱动里的接线，不是协议。
+**帧时钟**：`PICO_SWAN_SIM_CLOCK=frame` 这条路在我这边**没有验证过**。驱动的帧时钟套接字要向后端发 `step`；后端是这个模型时，`step` 要走到模型的模拟时钟上（算法 id `0x7f505301`、`CMD_STEP`，§1）。如果 pico_swan 的 `device` 源还没有这条路径，就是**要补的一处**：驱动需要在 `PICO_SWAN_SOURCE=device` 时也能把 `step` 发成一次 LiteRPC 控制命令。我这边能证明这条命令在客体里走得通——`copro-cli sim-step` 就是这么做的（见 5.6），所以要补的只是驱动里的接线，不是协议。（2026-12-15 注：模拟器会话实测 `step` 这条不用补，真正补的是 `device` 源在设了 `PICO_SWAN_SIM_CLOCK` 时也打开 `SimCtrlInput`，见 `simulator/docs/qemu-vivian.md`。）
 
 ### 5.5 一次完整的客体回放（我的脚本，可以照抄）
 
@@ -183,7 +187,7 @@ m4: pose lines: 6
 ### 5.7 房间应用那一段：还缺什么
 
 - 客体里要有 Monado（`monado-pico` 包）、OpenXR runtime 和 `psl-room-app`。按 `simulator/docs/devtools-handoff.md` 的 1.1 装，但**后端不是 copro-sim**，所以 1.2 的 copro-sim 改动和 2.2 的 `COPRO_SIM_REPLAY` 环境变量这边都不需要；录制交给 QEMU 的 `sim-replay=`（5.3）。
-- `PICO_SWAN_SIM_CLOCK=frame` 在 `device` 源下是否可用，见 5.4 —— 这是目前**唯一挡住端到端比较的接口缺口**。
+- `PICO_SWAN_SIM_CLOCK=frame` 在 `device` 源下是否可用，见 5.4 —— 这是目前**唯一挡住端到端比较的接口缺口**。（已过时，见文首现状。）
 - 比较本身：两边各跑一次同一个 `replay.bin`，`psl-sim seal <运行目录> <录制> --backend vivian-qemu`（后端名字你们定），再 `psl-sim compare <copro-sim 的运行> <模型的运行>`。
 
 ### 5.8 哪几条流不可能逐条相同（先说清楚，免得比较时当成 bug）

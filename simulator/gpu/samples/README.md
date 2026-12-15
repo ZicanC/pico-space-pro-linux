@@ -1,6 +1,6 @@
 # M5.10 客体 Vulkan 样例（vkgpu-sample）
 
-[加速与测试策略](../../../docs/simulator/acceleration-and-testing.md) M5.10.2–M5.10.3 用的最小客体样例，Venus（[gpu-venus.md](../../../docs/simulator/gpu-venus.md)）和 rutabaga/gfxstream（[gpu-gfxstream.md](../../../docs/simulator/gpu-gfxstream.md)）两条路线共用。无窗口，只需要 Vulkan 1.2 加载器和一个 ICD。
+[加速与测试策略](../../../docs/simulator/acceleration-and-testing.md) M5.10.2–M5.10.3 用的最小客体样例，Venus（[gpu-venus.md](../../../docs/simulator/gpu-venus.md)）和 rutabaga/gfxstream（[gpu-gfxstream.md](../../../docs/simulator/gpu-gfxstream.md)）两条路线共用。M5.10 的结论（2026-12-14：Venus 接通、要显式选用，gfxstream 停在跨进程共享图像，默认仍是 Lavapipe）见 [gpu-m510-results.md](../../../docs/simulator/gpu-m510-results.md)。无窗口，只需要 Vulkan 1.2 加载器和一个 ICD。
 
 | 子命令 | 做什么 |
 |---|---|

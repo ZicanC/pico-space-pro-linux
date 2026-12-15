@@ -12,6 +12,8 @@ Linux 客体 Vulkan 应用
 
 Venus 路线另见 [gpu-venus.md](gpu-venus.md)（另一个会话）。两边共用 `simulator/gpu/samples/` 的样例，结论放在第 5 节同一张表里。
 
+> **现状（2026-12-15）：** 这条路线没有继续，仍停在第 4 步。Venus 路线在第二轮打通了 Monado，M5.10 按 Venus 收尾，见 [M5.10 结果](gpu-m510-results.md)。
+
 **一句话：** 离屏 Vulkan 经 gfxstream 确实跑在 Apple GPU 上，读回正确，每次提交的额外开销约 0.7 ms（第 1–3 步通过）；Monado 接不上，因为跨设备 / 跨进程共享图像在客体驱动（OPAQUE_FD 导出没实现）和 macOS 宿主（ColorBuffer 不能导出，DMA_BUF 导入**静默读到空白**）两层都缺，另外 MoltenVK 采样器上限和 gfxstream 关闭参数缓冲的设置冲突（第 4 步阻塞）。日常仍用 Lavapipe。
 
 | 步骤 | 结论 |
@@ -60,7 +62,7 @@ macOS 相关的源码事实（读源码得到，影响后面几步）：
 - gfxstream 的 meson 只在 Linux 上定义 `GFXSTREAM_UNSTABLE_VULKAN_EXTERNAL_SYNC=1` 和 `GFXSTREAM_UNSTABLE_VULKAN_BLOB_COLOR_BUFFER=1`（外部同步对象导出、blob 颜色缓冲）。macOS 上这两项是关的，影响的是客体 dma-buf / sync_file 和宿主之间的互通（第 4 节的 Monado 和 KMS），不影响离屏样例。
 - 宿主 Vulkan 选择：gfxstream 在 macOS 上默认 MoltenVK（还认 `ANDROID_EMU_VK_ICD=kosmickrisp`）。脚本不靠它的默认查找，显式给 `VK_DRIVER_FILES=/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json`、`ANDROID_EMU_VK_LOADER_PATH=/opt/homebrew/lib/libvulkan.1.dylib`，再照它 MoltenVK 分支的设置给 `MVK_CONFIG_USE_MTLHEAP=1`、`MVK_CONFIG_VK_SEMAPHORE_SUPPORT_STYLE=0`、`MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=0`。
 - QEMU 的 rutabaga 设备代码不分平台；blob 映射用 `memory_region_init_ram_ptr` 把 gfxstream 给的宿主指针直接挂进 hostmem 窗口。
-- Venus 路线在 macOS 宿主上撞到的两个 blob 映射问题（见共享笔记 m510-venus.md），这条路线都没有遇到，原因是：
+- Venus 路线在 macOS 宿主上撞到的两个 blob 映射问题（见 [gpu-venus.md](gpu-venus.md) 第 1 节“走不通的接口”第 3、5 条），这条路线都没有遇到，原因是：
   1. **16K 宿主页、4K 客体页的对齐**：gfxstream 宿主在 capset 里报 `blobAlignment = getpagesize()`（macOS 上是 16384），并开 `deferredMapping`（`host/virtio_gpu_frontend.cpp`）。Mesa gfxstream 客体驱动把宿主可见内存的分配大小按 `blobAlignment` 取整（`ResourceTracker.cpp`，`ALIGN_POT(allocationSize, blobAlignment)`），所以 blob 在 hostmem 里的偏移和大小都是 16K 的倍数，不需要 `VIRTIO_GPU_F_BLOB_ALIGNMENT` 和内核回移。前提是 hostmem 窗口里只有 gfxstream 的 blob：客体内核按 4K 分配偏移，并不保证 16K 对齐，靠的是所有大小都是 16K 的倍数。
   2. **HVF 下 MAP_FIXED 覆盖已映射的 hostmem，客体看不到新页**：QEMU 上游的 rutabaga 设备本来就不用 MAP_FIXED，每个 blob 是 hostmem 下的一个 `MemoryRegion` 子区域（`virtio-gpu-rutabaga.c` 的 `memory_region_add_subregion`）。
   证据是第 2、3 节：所有读回都经宿主可见的映射缓冲，1744 次提交全对。
@@ -103,7 +105,7 @@ simulator/gpu/gfxstream/run-guest.py --backend lavapipe  --samples ../pico-space
 
 **结论：通过（宿主 GPU 证据用 IORegistry 的按进程 GPU 时间代替 Metal System Trace，原因见下）。** 判据的三项同时成立：读回正确、客体驱动身份是 gfxstream、宿主 GPU 命令随工作量变化（空闲时为零）。
 
-**偏差：这台 Mac 没有装 Xcode，只有 Command Line Tools，`xcrun xctrace` 不存在，录不了 Metal System Trace。** 替代办法：macOS 的 IORegistry 给每个打开 Apple GPU 的进程记账，`ioreg -r -c AGXDeviceUserClient -w0 -d 1` 里每个客户端的 `AppUsage` 有每条 Metal 命令队列的 `accumulatedGPUTime`（纳秒），按 `IOUserClientCreator = "pid N, …"` 能归到 QEMU 进程。`run-guest.py --gpu-sample 0.2` 每 0.2 秒采一次（单次约 13 ms，不需要 sudo），同时记 GPU 整体的 `Device Utilization %` 和 QEMU 的 CPU%、RSS（`gpu.csv`）。客体 phase 行带客体实时时钟，宿主记下这些行出现在串口的时刻（`phases.csv`），[`analyze-phases.py`](../../simulator/gpu/gfxstream/analyze-phases.py) 用它们对齐两边时钟（误差不超过一个采样间隔加串口延迟），每段两头各裁掉 1 秒。这是 Apple 驱动自己的 GPU 时间记账，按进程区分、随提交变化，强于"系统 GPU 占用"；但它不是逐命令缓冲的轨迹。要补 Metal System Trace，需要先装 Xcode（见第 7 节）。
+**偏差：这台 Mac 没有装 Xcode，只有 Command Line Tools，`xcrun xctrace` 不存在，录不了 Metal System Trace。**（12-15 注：现在装了 Xcode 27.3，`xcode-select` 仍指向命令行工具，要用 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun xctrace`。这条路线没有补录。） 替代办法：macOS 的 IORegistry 给每个打开 Apple GPU 的进程记账，`ioreg -r -c AGXDeviceUserClient -w0 -d 1` 里每个客户端的 `AppUsage` 有每条 Metal 命令队列的 `accumulatedGPUTime`（纳秒），按 `IOUserClientCreator = "pid N, …"` 能归到 QEMU 进程。`run-guest.py --gpu-sample 0.2` 每 0.2 秒采一次（单次约 13 ms，不需要 sudo），同时记 GPU 整体的 `Device Utilization %` 和 QEMU 的 CPU%、RSS（`gpu.csv`）。客体 phase 行带客体实时时钟，宿主记下这些行出现在串口的时刻（`phases.csv`），[`analyze-phases.py`](../../simulator/gpu/gfxstream/analyze-phases.py) 用它们对齐两边时钟（误差不超过一个采样间隔加串口延迟），每段两头各裁掉 1 秒。这是 Apple 驱动自己的 GPU 时间记账，按进程区分、随提交变化，强于"系统 GPU 占用"；但它不是逐命令缓冲的轨迹。要补 Metal System Trace，需要先装 Xcode（见第 7 节）。
 
 做法：关预览（`-display none`），同一个 `vkgpu-sample phases` 进程按固定时段交替 `idle:10,compute:15,idle:10,render:15,idle:10,compute:15,idle:10,render:15,idle:10`。compute 是 1 Mi 元素、4096 轮（每次抽查 1024 项），render 是 1024×1024、每像素 8192 次整数循环。每次提交都读回检查，并写进客体提交序列（`results/phases-submits.log`：种类、序号、提交和栅栏完成的客体单调时钟、GPU 时间戳差、错误数）。Lavapipe 对照用同一个 QEMU 二进制、同样的参数，换成普通 virtio-gpu-pci 和 lvp ICD。
 
@@ -250,8 +252,8 @@ simulator/gpu/gfxstream/build-host.sh clean-intermediate
 
 ## 7. 没做到的和下一步
 
-- **Metal System Trace 没有录**：本机没有 Xcode。装 Xcode（App Store，十几 GB，需要用户自己装）后，在第 3 节的同一次运行上加 `xcrun xctrace record --template 'Metal System Trace' --attach <QEMU pid> --time-limit 120s --output work/gpu/gfxstream/evidence/…trace`，和 `gpu.csv` 对照。
+- **Metal System Trace 没有录**：当时本机没有 Xcode。12-15 已装 Xcode 27.3，要补就在第 3 节的同一次运行上加 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun xctrace record --template 'Metal System Trace' --attach <QEMU pid> --time-limit 120s --output work/gpu/gfxstream/evidence/…trace`，和 `gpu.csv` 对照。
 - Monado 单层 / 多层、DRM 租约、窗口呈现、Vivian 取帧点、3552×3840 链路帧、输入延迟：全部被第 4 节的阻塞挡住，没有数字。
 - 宿主 CPU 101% 的来源（gfxstream 解码线程还是 vCPU 等栅栏）没有细查。
 - 测量时 M5.8 的 Builder VM 和 Venus 会话的 QEMU 编译在跑，开始时 load 13.7；GPU 侧只有本实验在用。
-- 第 4 节第 1–3 项都要改上游代码。按文档的规则，这条路线暂停，转去做 M5.11 的独立优化，等 Venus 路线的结论出来再比较。
+- 第 4 节第 1–3 项都要改上游代码。按文档的规则，这条路线暂停，转去做 M5.11 的独立优化，等 Venus 路线的结论出来再比较。（Venus 的结论已经出来：第二轮接通了 Monado，gfxstream 没有再做。见 [M5.10 结果](gpu-m510-results.md)。）

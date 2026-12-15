@@ -156,7 +156,7 @@ Vulkan，GL 用 Zink。Mesa 26.0 起有 Adreno 8 系的支持（只读到新闻�
 
 | | |
 |---|---|
-| 用户态库 | `libbddisplay.so`（两个 ioctl 的包装，见 `re/display-notes.md` §2.3）、`libxrdisplayconfig.so`、`libsdm*.so`、`libdisplayconfig.qti.so`、`libgralloc*.so`、`libdrm*.so`、`copro_mesh.so` |
+| 用户态库 | `libbddisplay.so`（两个 ioctl 的包装，见 [`research/reverse-engineering/display-notes.md`](../../research/reverse-engineering/display-notes.md) §2.3）、`libxrdisplayconfig.so`、`libsdm*.so`、`libdisplayconfig.qti.so`、`libgralloc*.so`、`libdrm*.so`、`copro_mesh.so` |
 | HAL 服务 | `vendor.qti.hardware.display.composer`（composer3，AIDL）、`…display.color`、`…display.demura`、`vendor.pico.hardware.display.config`（`IXrDisplayConfig`） |
 | 内核接口 | `msm_drm.ko`（SDE，DRM/KMS）、`/dev/bd_display0`、`/sys/class/bytedance_feature/bd_display0/*`、`/dev/mesh_transfer` |
 | 加载 | 81/85（3 个在加载时崩，其中 1 个因为依赖 libcrypto；1 个退出时崩） |
@@ -287,7 +287,7 @@ SDK 根里打（静态的 busybox 来自阶段 A 的 rootfs），QEMU 是宿主�
 
 `qemu-system-aarch64 -M virt -cpu max`（TCG），内核是 stageA 的测试内核（主线 6.12.58，配置逐项对齐原厂 GKI：
 没有 devtmpfs、没有 PID / user 命名空间，有 binderfs 和 SELinux）。根是 stageA 的 Arch rootfs（只读）叠 tmpfs，
-`pacman -U` 装上面的包（rootfs 里还没有 wayland / libglvnd，测试时跳过依赖检查，只用到 libhybris-common）。
+`pacman -U` 装上面的包（2026-12-11 以前 rootfs 里还没有 wayland / libglvnd，测试时跳过依赖检查，只用到 libhybris-common；现在阶段 A 的 rootfs 已带这两个包并预装 libhybris、psl-hybris，版本相同时不重装，见上面和 `tests/guest-run.sh`）。
 磁盘：原厂 `vendor.img`、`odm.img` 原件；Android 根和 system_ext 是 `qemu/build-stock-images.sh` 从解包目录重建的
 erofs（本机没有这两个分区的原始镜像）。重建时按原厂 `file_contexts` 重新打 SELinux 标签，属主统一成 root，
 并去掉 APK、Java 框架、字体、算法数据。**它不是原厂镜像的等价物**，由此带来一处已知偏差：`/system/bin/logd` 是
@@ -332,7 +332,7 @@ erofs（本机没有这两个分区的原始镜像）。重建时按原厂 `file
 | 3 | `psl-android-container start`、`wait-ready` | 同 §8 容器一行；另看 `dmesg` 里 ueventd 是否应答了固件请求 |
 | 4 | `setprop psl.container.hal.graphics 1` | `service list` 里出现 `vendor.qti.hardware.display.allocator.IQtiAllocator/default`、`android.hardware.graphics.composer3.IComposer/default` |
 | 5 | GPU 离屏：libhybris 自带的 `test_egl_configs`、`test_vulkan`（都不需要显示） | 列出 EGL 配置；`vkEnumeratePhysicalDevices` 返回 Adreno。这是 §3.3 垫片的真正考验：崩在哪个函数就补哪个钩子 |
-| 6 | GPU 上屏：先用 `test_hwcomposer`（经 composer HAL），再试直接 DRM/KMS | 头显出图。前提是 Vivian 一侧已由 bootsrv 拉起（A4），显示模式见 `re/display-notes.md` |
+| 6 | GPU 上屏：先用 `test_hwcomposer`（经 composer HAL），再试直接 DRM/KMS | 头显出图。前提是 Vivian 一侧已由 bootsrv 拉起（A4），显示模式见 [`research/reverse-engineering/display-notes.md`](../../research/reverse-engineering/display-notes.md) |
 | 7 | 并排试 Turnip + KGSL（§4.1 的备选） | `vulkaninfo` 报告 Turnip；跑通的话 GPU 可以不用专有库 |
 | 8 | 相机：`setprop psl.container.hal.camera 1`，容器里用原厂的测试客户端取帧 | provider 注册，取到一帧 |
 | 9 | 音频：`setprop psl.container.hal.audio 1`，容器里播放测试音 | 出声 |
@@ -346,8 +346,8 @@ erofs（本机没有这两个分区的原始镜像）。重建时按原厂 `file
 | 事项 | 找谁 |
 |---|---|
 | 自编内核打开 `CONFIG_PID_NS`（和 `USER_NS`）；有了之后容器换成 LXC，§3.4 的三条变通都可以去掉 | 自编内核的会话 |
-| rootfs 加 `wayland`、`libglvnd`（libhybris 的 EGL 封装依赖），并预装本目录的三个包 | stageA |
-| initramfs 把 `system / system_ext / product / vendor / odm` 映射成只读 dm 设备（现在只映射 PSL 自己的分区），或者把 `psl-tool` 放进 rootfs | stageA |
+| rootfs 加 `wayland`、`libglvnd`（libhybris 的 EGL 封装依赖），并预装本目录的三个包 | stageA：2026-12-11 已做（见 [stageA README](../stageA/README.md) §13.1） |
+| initramfs 把 `system / system_ext / product / vendor / odm` 映射成只读 dm 设备（现在只映射 PSL 自己的分区），或者把 `psl-tool` 放进 rootfs | stageA：2026-12-11 已做（`system`、`system_ext`、`product`、`odm` 映射成只读设备；`vendor` 原来就映射），见 [stageA README](../stageA/README.md) §13.1 |
 | `psl pkg` 接入这三个包（PKGBUILD 在 `pkg/`） | devtools |
 | Monado 等自带 TLS 的程序要链接 `psl-tlspad.o`（§3.3 限制 1）；或者决定 GPU 走 Turnip + KGSL | monado-pico |
 | `libgbinder`、`libglibutil` 打包（`ApiLevel = 36`），glibc 一侧访问 HAL 用 | 未做 |
@@ -368,11 +368,11 @@ tests/               hybris-load、hybris-func、tls-exe、scan-libs.sh、guest-
 tools/               tls-audit.py、needed-closure.py
 qemu/                build-stock-images.sh、guest-init、run-qemu-test.sh
 docker/              工具镜像（QEMU、erofs-utils）
-logs/                日志（含原厂库的文件名和符号名：不进仓库）
+logs/                日志。测试结果、汇总和审计表入库（只有库、服务的文件名和符号名）；其余不入库
 out/  cache/         产物和下载物（不进仓库）
 ```
 
-可以进仓库的：除 `logs/`、`out/`、`cache/` 以外的全部。这些文件里没有原厂二进制、反汇编或密钥；
+可以进仓库的：除 `out/`、`cache/` 和 `logs/` 里未审查的日志以外的全部。这些文件里没有原厂二进制、反汇编或密钥；
 出现的原厂内容只有库和服务的文件名、导出符号名和属性名。
 
 磁盘占用：`out/` 约 0.9 GB（两个 erofs 镜像 850 MB、三个包、initramfs），`cache/` 约 40 MB，

@@ -440,3 +440,8 @@ devtools 客体 = stageA 的 Arch Linux ARM rootfs + systemd + udev，启动链�
 - 正文第 3 问推荐的"新内核变体 `emu`"与第 1 问要导出的洁净室 `.ko` + depmod 树，**都要先从分支取回 `kernel/`、`drivers/` 并重建 `psl-stageb-kbuild`（配置 c 另需 `psl-stageb-ack`）**，这是工作清单第 2、3 项的前置条件，约各 10–20 分钟。
 - 本地仍可直接跑的是：设备模型（卷 `psl-stageb-qemu`）、配置 a（原厂内核 + 原厂模块，含原厂传感器 / 时间同步模块）、`run-all.sh` 的 11 个链路步骤。
 - 正文第 5 问的"最小场景不需要钩子"只用到设备模型属性，**不受影响**；第 5 问发现的 `confidence = 3`（`qemu/overlay/hw/misc/vivian/vivian-lq.c:875`）与坐标基那条已复核，仍然成立。
+
+### 3. 之后的变化（2026-12-15 注）
+
+- `vivian-qemu` 后端已经做出来了。2026-12-12 起（M5.8，`0d788ed`）在 macOS 上默认原生运行，用阶段 B 的 macOS 版 QEMU，见 [m56-macos-qemu.md](m56-macos-qemu.md)。
+- 第 2 问说 `-M virt`（TCG 下是 GICv2m）已经够用，这只对挂的设备少的回放后端成立。完整模式挂的设备多，GICv2m 分不出连续的 32 个向量，探测以 `-28` 失败，所以 HVF 和 TCG 下的完整模式都改用 `gic-version=3,msi=its`（m56 平台差异第 3 条）。

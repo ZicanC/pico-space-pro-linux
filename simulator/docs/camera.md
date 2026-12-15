@@ -1,6 +1,6 @@
 # 虚拟房间的相机帧
 
-`psl-sim camera <录制目录> <输出目录>` 按一段录制的头部运动，渲染出虚拟房间的相机画面，写成 Stage B 的 Vivian 模型能直接读的相机目录（`frame-mr-camera=dir:<目录>`，格式见 [`stages/stageB/docs/b18-mr-model.md`](../../stages/stageB/docs/b18-mr-model.md) 第 2 节）。M3 的透视画面用它。
+`psl-sim camera <录制目录> <输出目录>` 按一段录制的头部运动，渲染出虚拟房间的相机画面，写成 Stage B 的 Vivian 模型能直接读的相机目录（`frame-mr-camera=dir:<目录>`，格式见 [`stages/stageB/docs/b18-mr-model.md`](../../stages/stageB/docs/b18-mr-model.md) 第 2 节）。M3 的透视画面用它：`psl displaytest --link mr` 和交互式模拟器完整模式的 MR 都从整链回归生成的 `simulator/out/camera` 派生相机目录（`devtools/local/emu/backends/vivian-qemu-frames-mr*.json` 的 `camera_src`）。M3 在 2026-12-15 通过（合成测试），见 [b18-mr-plan.md](../../stages/stageB/docs/b18-mr-plan.md) 的“现状”。
 
 > 合成测试。标定是编出来的整数，为了能手算；不是原厂标定，也不是从任何设备上取的。
 
@@ -59,6 +59,8 @@ u = cx + fx · X / (−Z)        v = cy − fy · Y / (−Z)
 ## 和 Stage B 现状的差异
 
 没有改 Stage B 的任何文件。按它的现状写目录时碰到这几处：
+
+> **后来（2026-12-12，Stage B `0d63dd3`）：** 第 1 条和第 3 条 Stage B 已经改了。模型的 `camera.jsonl`、`head.jsonl` 两种时间字段（`t`、`sim_time_ns`）都读；每条流的上限从 4096 提到 262144 条（72 Hz 约 60 分钟），超了直接报错，不再静默截断。见 [b18-mr-model.md](../../stages/stageB/docs/b18-mr-model.md) 的“字段名和上限”。`psl-sim camera` 的警告还是按旧的 4096 条打（`psl_sim/camera.py` 的 `STAGE_B_MAX_RECORDS`）。下面是当时的记录。
 
 1. **头部流的字段名。** Stage B 的 `head.jsonl` 用 `sim_time_ns`，录制目录的 `head.jsonl` 用 `t`（录制里所有流都用 `t`）。两个文件同名不同格式，所以相机目录不能就是录制目录，这里另写一份。
 2. **相机帧号。** 共同约定说“相机帧号由虚拟相机从 1 起递增”，Stage B 的生成工具是所有相机合在一起从 1 编号（相机 0 是 1、3、5…）。这里照 Stage B 的做法。

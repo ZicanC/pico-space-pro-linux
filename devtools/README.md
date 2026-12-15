@@ -2,24 +2,32 @@
 
 > 给 PICO Space Linux（PSL，PICO Space Pro 上的“Holo Core 式”开源基础系统）写应用、服务和系统组件用的工具链：
 > SDK 容器、虚拟设备（QEMU + 模拟协处理器 + Monado）、部署/运行/日志/调试、镜像工具、项目模板、自检。
-> **今天没有真机，全部在 Docker + QEMU 里运行；同一套命令将来对真机照样适用。psl 永远不刷写设备。**
+> **今天没有真机，全部在虚拟机里运行；同一套命令将来对真机照样适用。psl 永远不刷写设备。**
+> 现状（2026-12-15）：macOS 上默认不用 Docker。设备虚拟机是宿主上的原生 QEMU（HVF，见 [docs/native-emu.md](docs/native-emu.md)），
+> Linux 构建在 Builder VM 里（见 [docs/builder-vm.md](docs/builder-vm.md)）。只有设了 `PSL_EMU_RUNNER=docker` 或
+> `PSL_BUILD_BACKEND=docker` 才要 Docker。下文 §3、§5、§8、§9 里写着 Docker 的段落是 2026-12-11、12-12 的记录。
 > 从主仓库运行 `tools/workspace.py psl doctor`。下文的 `bin/psl` 命令以构建副本为例，详见 [工作区指南](../docs/workspace.md)。设计见 [DESIGN.md](DESIGN.md)。
 
 ## 0. 快速开始
 
-**宿主要求**：macOS（Apple Silicon）或 arm64 Linux；`python3` ≥ 3.9（只用标准库）、Docker（建议 ≥ 4 核 / 6 GiB）、`ssh`；
-磁盘 ≥ 15 GiB。psl 依赖同一工作区里已经构建好的 `stageA/`（测试内核、PSL initramfs、rootfs 与锁定数据库，以及构建时导入的宿主镜像 `psl-alarm-host`），
+**宿主要求**（现状）：macOS（Apple Silicon）；`python3` ≥ 3.9（只用标准库）、`ssh`；Homebrew 的 `qemu`（HVF）、`e2fsprogs`、
+`gnupg`、`zstd`、`lz4`。Builder VM 要先 `psl builder init` 一次。宿主剩余空间低于 `PSL_BUILDER_MIN_FREE_GB`（默认 8 GB）时它不启动。
+Docker 是可选项。非 macOS 宿主默认还走 Docker 后端（原生方式只做了 macOS，见 [docs/native-emu.md](docs/native-emu.md)）。
+psl 依赖同一工作区里已经构建好的 `stageA/`（测试内核、PSL initramfs、rootfs 与锁定数据库），
 local 包另需 `pico-copro/` 和 `monado-pico/` 的源码。`psl doctor` 会逐项检查。
+
+（2026-12-11 的原文要求 Docker（建议 ≥ 4 核 / 6 GiB）、磁盘 ≥ 15 GiB 和宿主镜像 `psl-alarm-host`，那是 Docker 后端的要求。）
 
 从干净检出开始，完整的开发闭环（`psl selftest` 在它自己的模拟器实例上自动跑同样的流程并逐步判定，见 §5）：
 
 ```bash
 cd devtools
-bin/psl doctor                                   # 宿主检查：docker、磁盘、stageA 产物、镜像、本地仓库
-bin/psl sdk build                                # SDK 镜像：stageA 锁定 rootfs + 锁定的开发包（首次约 3 分钟）
+bin/psl doctor                                   # 宿主检查：原生 QEMU、Builder VM、磁盘、stageA 产物、本地仓库（Docker 可选）
+bin/psl builder init                             # 只要一次：Builder VM（Arch Linux ARM，原生 QEMU + HVF）
+bin/psl sdk build                                # SDK 根（在 Builder VM 里）：stageA 锁定 rootfs + 锁定的开发包（第一次约 263 秒）
 bin/psl pkg build --all                          # 目标包 → 本地 pacman 仓库 out/repo/psl-local
-bin/psl build samples/openxr-hello               # 在 SDK 里编译样例（容器内原生 aarch64）
-bin/psl emu start                                # 虚拟设备：QEMU + 测试内核 + PSL initramfs + stageA rootfs
+bin/psl build samples/openxr-hello               # 在 SDK 根上的一次性 chroot 里编译样例（原生 aarch64）
+bin/psl emu start                                # 虚拟设备：原生 QEMU（HVF）+ 测试内核 + PSL initramfs + stageA rootfs
 bin/psl devkit install                           # 开发层 + 后端要求的包（默认 copro-sim 后端：copro-sim、Monado）
 bin/psl run samples/openxr-hello -- --frames 150 --check --space stage   # 部署并运行，打印位姿
 bin/psl logs --user-unit monado.service -n 50    # 取日志（-u 系统单元、-k 内核、--serial 串口）
@@ -40,7 +48,7 @@ bin/psl emu stop
 psl new --list                                   # 模板：openxr-app、systemd-service、copro-client（local）
 psl new openxr-app myapp --dir ~/src             # 生成 C11 + CMake 项目（psl.json、PKGBUILD、README）
 cd ~/src/myapp
-psl build                                        # 在 SDK 容器里编译，安装到 build-psl/install（--release 用 -O2 -g）
+psl build                                        # 在 SDK 里编译（默认是 Builder VM 的 SDK 根），安装到 build-psl/install（--release 用 -O2 -g）
 psl run -- --frames 100                          # 先 build + deploy 再运行；退出码原样返回（被信号杀掉 128+N，--timeout 到时 124）
 psl gdb -b locate_and_print                      # 交互式 gdb（--batch：命中断点后打印回溯就结束）
 psl strace --summary                             # strace -c 并取回输出
@@ -75,7 +83,7 @@ psl logs -f                                      # 跟随目标 journal
 | `psl sdk shell` / `sdk run [-w 目录] [-n] [--root] (-c 命令行 \| -- 程序 参数…)` / `sdk info [--json]` | 在 SDK 里交互/执行（当前目录挂到 `/work`；`-n` 不接 stdin；`--` 后是 exec 形式，`-c` 经 `bash -lc`）；镜像与锁/配方是否一致 |
 | `psl new <模板> <名字>` / `psl build [目录]` | 项目脚手架；在 SDK 里编译并安装到 `build-psl/install` |
 | `psl pkg build <目录…>\|--all [--no-check] [--rebuild] [--allow-older]` / `pkg list [--json]` / `pkg remove <包…>` / `pkg install <包…>` | `makepkg` → psl-local（输入没变就跳过，版本自动递增、永不重复）；列出并校验 sha256；从 psl-local 删包（不卸载目标上的）；给目标装包 |
-| `psl emu start/stop/status/console/reset/list` | 虚拟设备（`--backend`、`--name`、`--ssh-port`、`--fresh`） |
+| `psl emu start/stop/status/console/reset/list/screenshot` | 虚拟设备（`--backend`、`--name`、`--ssh-port`、`--fresh`、`--runner native\|docker`、`--accel hvf\|tcg`）；macOS 默认原生 QEMU + HVF，见 [docs/native-emu.md](docs/native-emu.md)；`screenshot` 把客体显卡的扫描输出存成 PPM |
 | `psl target list [--check]/add/remove/default` / `psl shell` | 目标登记（模拟器自动登记 `emu:<名字>`；默认目标不会自动换到别的机器，`--check` 给出连不上的原因；`add` 打印要放到设备上的公钥）；SSH 到目标 |
 | `psl devkit install/status` | 开发层（psl-devkit；模拟器另加后端要求的包并启动后端要求的单元，开机自启由包负责；单元没起来时退出码非零） |
 | `psl deploy [--pkg]` / `psl run [--timeout 秒] [--env K=V]` | 部署（tar 流经 SSH，整体替换；`--pkg` 见 §1）/ 运行（带 OpenXR 环境；`--timeout` 在目标上先 SIGTERM、5 秒后 SIGKILL，退出码 124） |
@@ -89,10 +97,19 @@ psl logs -f                                      # 跟随目标 journal
 | `psl install --device sim:<名字> [--execute]` / `psl restore --device sim:<名字> [--execute --yes-delete-psl-data]` / `psl simdev create/info/boot/set/reconnect/digest/log` | 把 PSL 装进 super（建 `psl_*` 逻辑分区、写镜像、换 `init_boot`）/ 还原成原厂状态 / 模拟设备和假的 fastboot。默认只打印计划；**只在模拟设备上执行**，真机一律拒绝（退出码 3）。见 `provision/README.md` |
 | `psl selftest [--quick] [--keep] [--keep-going] [--only/--skip/--from 步骤]` | 端到端自测，21 步（§5、DESIGN.md §7）；每次运行留一条证据记录 |
 | `psl evidence list/show/check [run_id]` | 验证运行的证据记录（`out/evidence/`）：版本、输入摘要、模式、预期与实际、失败落在哪一段、复现命令（DESIGN.md §7.1） |
-| `psl displaytest [--list] [--link bypass\|dpu\|mr\|mr-dpu] [--path window\|lease] [--case 用例] [--replay capture.json]` | 显示链路用例：帧有没有经过设备模型。现场运行起带取帧点的虚拟设备（两次启动，约 15 分钟），五个用例里四个是注入故障后必须失败的反向用例；离线回放一份保存下来的采集结果。不在 `psl selftest` 的 21 步里（DESIGN.md §7.2）。`--link dpu` 是另一组独立的用例（里程碑 M2）：DPU 链路模式的 4160×2176 链路帧（DFS **实验格式**），模型解帧内元数据、每眼展开成 3552×3840，面板输出对一张独立算出的参考图按中心区、分区边界、外围三类区域查误差，八个用例里七个是反向用例（错眼、错帧号、错分区、四种损坏的元数据）；一次启动（DESIGN.md §7.3）。`--link mr` 是第三组（里程碑 M3，全部是**实验格式**）：MR 透视的 7104×3840 双倍宽链路帧（右半是 Alpha 图），模型拆出 Alpha、与虚拟房间的相机画面混合；14 个用例，包括同屏、断流、刷新率、两种重启、多图层、五级屏端处理和三个反向用例。前六项现场采集，其余八项由模型重放同一路径的一帧。`--link mr-dpu` 只做 8320×2176 的同屏用例（DESIGN.md §7.4） |
+| `psl displaytest [--list] [--link bypass\|dpu\|mr\|mr-dpu] [--path window\|lease] [--case 用例] [--replay capture.json]` | 显示链路用例：帧有没有经过设备模型。现场运行起带取帧点的虚拟设备（两次启动，约 15 分钟），五个用例里四个是注入故障后必须失败的反向用例；离线回放一份保存下来的采集结果。不在 `psl selftest` 的 21 步里（DESIGN.md §7.2）。`--link dpu` 是另一组独立的用例（里程碑 M2）：DPU 链路模式的 4160×2176 链路帧（DFS **实验格式**），模型解帧内元数据、每眼展开成 3552×3840，面板输出对一张独立算出的参考图按中心区、分区边界、外围三类区域查误差，八个用例里七个是反向用例（错眼、错帧号、错分区、四种损坏的元数据）；一次启动（DESIGN.md §7.3）。`--link mr` 是第三组（里程碑 M3，全部是**实验格式**）：MR 透视的 7104×3840 双倍宽链路帧（右半是 Alpha 图），模型拆出 Alpha、与虚拟房间的相机画面混合；14 个用例，包括同屏、断流、刷新率、两种重启、多图层、五级屏端处理和三个反向用例。前六项现场采集，其余八项由模型重放同一路径的一帧。`--link mr-dpu` 只做 8320×2176 的同屏用例（DESIGN.md §7.4）。`--link dpu` 的现场运行另有一行 `refdec`（宿主侧参考解码器对照）：没跑记 SKIP，对不上记 FAIL。`--gaze GX,GY` 只用于 `--link dpu`。`--gpu venus`（M5.10）把后端换成同名的 `-venus` 后端，客体走 Venus（Apple GPU），只有显式选用才生效；`mr-dpu` 没有 Venus 后端。GPU 下的采集按模型帧号定段，见 [gpu-venus.md](../docs/simulator/gpu-venus.md) 8.5a |
 | `psl simtest [--list] [--backend copro-sim\|vivian-qemu] [--scenario 名字\|文件] [--no-render] [--eye-size WxH] [--keep]` | 录制回放用例（里程碑 M4）：在自己的虚拟设备实例 `simtest`（SSH 端口 2272）里用 `psl-simulator` 包回放一段录制、运行房间应用；同一段回放两次、改动过的一次、不开帧时钟一次，运行目录取回宿主后用 `work/simulator/tools/psl-sim` 判定（两次回放逐条相同、观察值对录制、眼图对参考渲染）。12 项检查里 4 项是必须被检出的反向用例。`--backend vivian-qemu` 把后端换成 QEMU 里的 Vivian 模型（每次回放重启一次虚拟设备）。结果在 `out/simtest/<run_id>/record.json`；不在 `psl selftest` 的 21 步里（DESIGN.md §7.5） |
+| `psl builder init/start/stop/status/shell/job/sdk-run/build/verify/handoff/compare/rebuild/lock` | Builder VM（M5.7）：Mac 上原生 QEMU 跑的 Arch Linux ARM 构建虚拟机，不用 Docker。见 [docs/builder-vm.md](docs/builder-vm.md) |
+| `psl build system [--only/--skip 步骤] [--keep-going] [--no-docker] [--list] [--vm-per-step]` | 全量构建（M5.9）：整次只开一次 Builder VM，输入没变的步骤很快判为最新；Venus 的几步排在最后，只在选用了 Venus 的 Mac 上跑。`--list` 看步骤。结果见 [M5.9 结果](../docs/simulator/m59-results.md) |
+| `psl test all [--quick] [--only/--skip 步骤] [--keep-going] [--no-docker] [--list]` | 全量回归（M5.9）：单元测试、qtest、阶段 A、合成器和桌面、selftest、simtest、各条 displaytest、交互式模拟器等。`--list` 看步骤，`--no-docker` 时调用了 Docker 就判这一步失败。结果在 `out/regress/<时间>-<命令>/`（`report.json`、`summary.md`） |
+| `psl simulator start\|smoke\|profile\|replay\|prepare\|app …` | 交互式模拟器（[simulator/interactive/README.md](../simulator/interactive/README.md)）；`start --gui` 的约定见 [前端控制接口](../docs/simulator/gui-control.md)；`app` 构建 macOS 应用 PSLSim（M5.12，[说明](../simulator/macos-app/README.md)） |
 
 ## 3. 架构
+
+现状（2026-12-12 起）：macOS 上默认的两台虚拟机都由宿主上的 `psl` 调度。设备虚拟机是原生 QEMU 进程（HVF，套接字在
+`/tmp/psl-emu-<uid>/<实例>/`，SSH 仍是 127.0.0.1 端口转发）。`psl build`、`pkg build`、`gdb` 在 Builder VM 的 SDK 根上的一次性 chroot 里跑，
+gdb 经 `10.0.2.2` 连原生实例。下图是 Docker 后端（`PSL_EMU_RUNNER=docker`、`PSL_BUILD_BACKEND=docker`）的结构，2026-12-11 画的。
+细节见 [docs/native-emu.md](docs/native-emu.md)、[docs/builder-vm.md](docs/builder-vm.md)。
 
 ```
 宿主（macOS / Linux）
@@ -113,7 +130,7 @@ psl logs -f                                      # 跟随目标 journal
 - **只依赖 SSH**：deploy/run/logs/gdb/devkit 对模拟器和将来的真机走完全相同的路径；模拟器只是登记成 `emu:<名字>` 的目标。
 - **给目标装包不上网**：目标的 pacman 只看到与 rootfs 相同的锁定数据库 + psl-local（避免“部分升级”）。
 - **后端可插拔**：`emu/backends/*.json`（公开）和 `local/emu/backends/*.json`（local）描述协处理器后端：
-  QEMU 参数/镜像、要装的包和要启动的单元、自测判据。stageb-qemu 的 Vivian 设备模型以后只需提供一个这样的描述文件。
+  QEMU 参数/镜像、要装的包和要启动的单元、自测判据。stageb-qemu 的 Vivian 设备模型就是这样接进来的（`vivian-qemu*` 描述）。
 
 ## 4. 目录、原创与 local
 
@@ -121,7 +138,9 @@ psl logs -f                                      # 跟随目标 journal
 |---|---|---|
 | `bin/psl`、`psl/` | CLI | 原创 |
 | `sdk/` | SDK 包清单、锁、容器内脚本、工具链文件（CMake/Meson/env） | 原创 |
-| `emu/` | 模拟器镜像 Dockerfile、容器内启动脚本、公开后端 `none` | 原创 |
+| `emu/` | 模拟器镜像 Dockerfile、容器内启动脚本、`native/run-qemu.sh`（原生运行方式）、公开后端 `none` | 原创 |
+| `builder/` | Builder VM 的固定输入（`base.json`、`packages.txt`、`packages.lock`）和客体脚本 | 原创 |
+| `docs/` | `builder-vm.md`、`native-emu.md` | 原创 |
 | `pkgs/` | `psl-devkit`、`psl-emu-guest` | 原创 |
 | `templates/`、`samples/` | `openxr-app`、`systemd-service` 模板；`samples/openxr-hello` | 原创 |
 | `tests/unit/` | 单元测试（含约束审计：无二进制/私钥/邮箱，公开文件里无逆向协议标识符） | 原创 |
@@ -131,7 +150,7 @@ psl logs -f                                      # 跟随目标 journal
 | `local/provision/` | 真机的 journal、备份清单和解锁文件（现在不存在；真机路径被代码常量关着） | **local** |
 | `local/pkgs/` | `pico-copro`、`psl-copro-sim`、`monado-pico`、`psl-emu-copro` | **local**（依赖逆向代码） |
 | `local/pkgs/psl-simulator/`、`psl/simtest*.py`、`local/emu/backends/vivian-qemu-simreplay.json` | M4 的模拟器在客体里用的部分（房间应用、`psl-sim`、回放助手 `psl-sim-replay`）和 `psl simtest`；源码取自 `work/simulator`（只读） | **local**（配方要挂 WORK；drop-in 配的是 local 包的单元） |
-| `local/emu/backends/` | `copro-sim`（默认后端）、`vivian-qemu`（占位） | **local** |
+| `local/emu/backends/` | `copro-sim`（默认后端）、`vivian-qemu`（Vivian 设备模型；e2e 和 `psl simtest --backend vivian-qemu` 用）、`vivian-qemu-frames*`（`psl displaytest` 的各条链路，`-venus` 后缀是 Venus 版） | **local** |
 | `local/templates/` | `copro-client` | **local** |
 | `local/sdk-tests/` | 在 SDK 里构建 Monado + pico_swan 的测试 | **local** |
 | `logs/` | 本地运行记录（`.gitignore`，不发布） | 本地 |
@@ -145,9 +164,13 @@ psl logs -f                                      # 跟随目标 journal
 overlay、initramfs、自编内核和 XR 运行时做成 pacman 包，按 `base/versions.lock` 构建，同样的输入得到逐字节相同的包和
 数据库；`psl image build --from-repo` 从它加锁定的 ALARM 快照装出系统镜像（`out/image/`）。两者互不替代：`psl-local`
 给日常开发（版本按时间递增），`psl` 给“这个系统由哪些包组成”。用法、验证结果和没做的事在 `base/README.md`，设计在
-`base/DESIGN.md`；全部测试是 `base/tests/run-all.sh`。只在容器和 QEMU 里验证过。
+`base/DESIGN.md`；全部测试是 `base/tests/run-all.sh`。只在容器、Builder VM 和 QEMU 里验证过（2026-12-14 起默认在 Builder VM 里）。
 
 ## 5. 验证记录
+
+现状（2026-12-15）：最近一次无 Docker 的全量回归是 M5.9（提交 `3536be1`，构建 16 步、回归 22 步，其中 `psl selftest` 通过，
+Docker 调用 0 次），见 [M5.9 结果](../docs/simulator/m59-results.md)。M3 的现状见下面的“2026-12-15 更新”。
+下面写“最终运行”的几段是 2026-12-11、12-12 在 Docker Desktop 上的记录，保留作历史。
 
 所有步骤由 `psl selftest` 自动执行和判定（代码 `psl/selftest.py`，每一步的判据见 DESIGN.md §7）；每次运行的完整输出
 （每条命令的 stdout、stderr 分开记录）在 `logs/selftest-<时间>.log`（本地，不入库）。
@@ -439,7 +462,7 @@ $ psl devkit status
 - 项目脚手架和构建：`psl new openxr-app`、`psl build`（失败不破坏上一次的安装，stdout 只有安装目录）。
 - 目标包：`psl pkg build/list/remove`，本地 pacman 仓库 `psl-local`（输入哈希、自动版本且永不重复、sha256 校验）。
 - 虚拟设备：`psl emu`（QEMU + 测试内核 + PSL initramfs + stageA rootfs 的零拷贝快照，实例互不影响，stageA 重建不影响已有实例），
-  可插拔后端（`none` 公开；`copro-sim` 默认、`vivian-qemu` 占位，local）。
+  可插拔后端（`none` 公开；`copro-sim` 默认、`vivian-qemu` 带 Vivian 设备模型，local）。
 - 开发层和给目标装包：锁定快照 + psl-local，经 SSH 反向隧道，模拟器和真机同一条路径；干净检出（包缓存为空）也能装。
 - 开发闭环：`psl deploy/run/shell/logs/gdb/strace`，只依赖 SSH；读到模拟协处理器经 Monado 给出的位姿；`psl copro`（只读命令默认放行）。
 - 服务打包部署：`psl new systemd-service` → `psl deploy --pkg`（装包、启用、重启并确认在运行），重新部署确实换了进程。
@@ -447,7 +470,7 @@ $ psl devkit status
 - 安装/还原 `psl install` / `psl restore` / `psl simdev`：**只在模拟设备和 QEMU 里验证**，真机路径被闸门关着（`provision/README.md`）。
 - 基础层软件包仓库 `psl repo` 和从仓库构建镜像 `psl image build --from-repo`：包和镜像都逐字节可复现，镜像在模拟器里
   启动到 systemd running；只在容器和 QEMU 里验证（`base/README.md`）。
-- 自测 `psl selftest`：20 步，判据来自后端描述（公开代码里没有协议细节），在自己的模拟器实例上跑、结束时删除。
+- 自测 `psl selftest`：21 步（第 21 步 `e2e` 用 `vivian-qemu` 后端出图），判据来自后端描述（公开代码里没有协议细节），在自己的模拟器实例上跑、结束时删除。
 
 实现了、但只有单元测试或人工验证（没有进 selftest）的部分：`psl image build`（调用 stageA 的构建脚本，耗时长）、
 `psl sdk shell` / `psl emu console` / 交互式 `psl gdb`（需要终端）、`ssh` 类目标（`psl target add` 等；没有真机）、
@@ -460,13 +483,13 @@ $ psl devkit status
 |---|---|
 | `psl sdk sysroot` | 导出 sysroot 给宿主上的 clang 交叉编译（macOS 上要放在区分大小写的卷上；工具链文件已支持 `PSL_SYSROOT`） |
 | `psl pair` | 真机配对服务：mDNS 广播 + 设备上确认（参照 steamos-devkit-service）；现在模拟器的密钥由启动参数注入 |
-| `vivian-qemu` 后端 | 接入 stageb-qemu 的 Vivian PCIe 设备模型和客体驱动：只需它的 QEMU 镜像/内核产物，并把占位描述改成 `available: true` |
+| ~~`vivian-qemu` 后端~~ | 已接入（描述里 `available: true`）：e2e、`psl simtest --backend vivian-qemu`、`psl displaytest` 都用它 |
 | psl-local 签名 | 现在 psl-local 未签名（只在临时 pacman 配置里 `TrustAll`） |
-| 宿主 QEMU（HVF） | Docker Desktop 里只能 TCG；宿主装了带 HVF 的 qemu 时可直接在宿主跑，未实现 |
+| ~~宿主 QEMU（HVF）~~ | 已做（M5.8）：macOS 上默认原生 QEMU + HVF，见 [docs/native-emu.md](docs/native-emu.md)；Linux 宿主的原生方式（KVM）没有做 |
 | perf / RenderDoc / Tracy | 需要 GPU 栈和更重的依赖 |
 | 真机用的 Monado 包/配置 | 替代模拟器专用的 `psl-emu-copro`，走 `device` 数据源 |
 | `psl image flash` 等 | 阶段 0（解锁 + 可靠恢复）确认之前保持硬禁用 |
-| `psl sdk build --rebase` | 强制重新导出底座（现在要 `docker rmi psl-sdk-base:<sha12> && psl sdk build --force`） |
+| `psl sdk build --rebase` | 强制重新导出底座（现在要 `docker rmi psl-sdk-base:<sha12> && psl sdk build --force`；只对 Docker 后端，Builder VM 的 SDK 底座见 [sdk/README.md](sdk/README.md)“Builder VM 后端”） |
 
 ## 7. 真机到来后会变的地方
 
@@ -486,7 +509,10 @@ $ psl devkit status
 
 ## 8. 已知限制
 
-- **只有 TCG**：Docker Desktop 里没有 KVM，模拟器开机到 SSH 约 20–80 秒（看负载），客体里的程序比真机慢一个数量级。
+- **原生 HVF 下启动快，Docker 后端只有 TCG**：macOS 原生运行方式开机到 SSH 约 7–10 秒（[docs/native-emu.md](docs/native-emu.md)）；
+  `PSL_EMU_RUNNER=docker` 时仍只有 TCG，约 20–80 秒（看负载）。`psl displaytest` 在原生方式下默认 `--accel tcg`（原因见同文）。
+  带设备模型时的吞吐和分段耗时见 [M5.11 结果](../docs/simulator/m511-results.md) §10–12 和 [gpu-venus.md](../docs/simulator/gpu-venus.md) 8.6。
+  （2026-12-11 原文：只有 TCG，Docker Desktop 里没有 KVM，客体里的程序比真机慢一个数量级。）
 - **Monado headless 没有帧时序**：样例在运行时不提供帧时序时按自己的节拍（`--hz`）调用 `xrLocateSpace`；正常的 Wait/Begin/End 帧循环只用模拟这种运行时的垫片测过。
 - **测试内核没有 ftrace、devtmpfs**：`psl trace` 在模拟器里不可用（明确报告，退出码 3）。
 - **`none` 后端没有 XR 运行时**：锁定的包快照里没有公开的 Monado 包；没有 `local/` 的检出只能跑通用步骤。
@@ -504,6 +530,9 @@ $ psl devkit status
 - **只有单元测试的路径**（没有真机）：`ssh` 类目标的主机密钥处理（`known_hosts`、`ssh-keygen -R`）、`psl target list --check` 给出的原因、gdb 在 SDK 容器里核对设备的主机密钥。
 
 ## 9. 磁盘占用
+
+下表是 2026-12-11 Docker 后端的数字。现在默认不建这些 Docker 镜像。Builder VM 的占用见 [docs/builder-vm.md](docs/builder-vm.md)：
+初始化后约 7.4 GiB；SDK 根 2.1 GiB、底座缓存 1.3 GiB，在它的缓存盘上。
 
 截至最终运行之后（模拟器实例已删除）：
 
