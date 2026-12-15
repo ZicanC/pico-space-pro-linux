@@ -29,6 +29,7 @@
 #include "ui/console.h"
 #include "ui/surface.h"
 #include "ui/qemu-pixman.h"
+#include "hw/virtio/virtio.h"
 #include "vivian-ep.h"
 #include "vivian-frame.h"
 #include "vivian-preview.h"
@@ -92,6 +93,7 @@ struct VivianFrame {
     QemuConsole *con;
     char *con_label;
     DisplaySurface *surface;        /* current, not owned */
+    unsigned switch_seq;            /* frame-unlock: dpy_gfx_switch calls */
 
     /* capture state */
     uint8_t *rgb;                   /* reusable canonical payload buffer */
@@ -825,8 +827,22 @@ void vivian_frame_set_sink(VivianFrame *f, VivianFrameSinkFn fn, void *opaque)
  * each row is converted by exactly the loop below, from the surface into its
  * own row of the payload. The surface memory stays valid for the whole call:
  * it is replaced or freed only through dpy_gfx_switch / the adapter's own
- * code, which run in the main loop like this callback, and the call returns
- * only after every range is done.
+ * code, and the call returns only after every range is done. With
+ * frame-unlock the job may run with the BQL released (round 5); then:
+ *   - the DisplaySurface is freed by the console only after every listener's
+ *     dpy_gfx_switch has returned, and ours waits at the device's gate first
+ *     (fr_dpy_gfx_switch), so a switch from another thread (virtio-gpu-gl's
+ *     reset on a vCPU, a reset bottom half run by another BQL holder) frees
+ *     it only after the job; virtio-gpu's resource destroy drops the
+ *     resource's scanouts (a switch) before it frees the image;
+ *   - the adapter writes the pixels behind it only in its own command
+ *     processing (virtio-gpu: the control queue bottom half), which does not
+ *     re-enter while the main loop thread is suspended in it; its unrealize
+ *     could come from a vCPU only on a hot-pluggable bus, and then
+ *     fr_dpy_gfx_update holds a veto (no window);
+ *   - a surface whose memory is guest RAM (bochs-display VRAM, ramfb) can be
+ *     written by guest code during the conversion, as before: a vCPU runs
+ *     guest code without the BQL, with or without a window.
  */
 typedef struct FrSurfaceJob {
     const uint8_t *src;
@@ -911,12 +927,87 @@ static const uint8_t *fr_surface_rgb(VivianFrame *f, DisplaySurface *ds,
     return j.out;
 }
 
+/*
+ * frame-unlock (vivian-par.h): the adapter chain behind the console, i.e.
+ * the console's device and every device above it (virtio-gpu-pci: the
+ * virtio-gpu device on the proxy's virtio bus, the proxy on the PCI bus, the
+ * host bridge). Fills guards[] with the re-entrancy guards of the chain that
+ * are engaged right now (at most VIVIAN_PAR_LEND_MAX); *hot: some device of
+ * the chain sits on a hot-pluggable bus (the guest could unplug the adapter
+ * from a vCPU while its update code is suspended under ours: the proxy is
+ * hot-pluggable behind a PCIe root port, the virtio-gpu device itself never
+ * is); *virtio: the console's device is a virtio device.
+ */
+static unsigned fr_chain(VivianFrame *f, MemReentrancyGuard **guards,
+                         bool *hot, bool *virtio)
+{
+    Object *obj;
+    DeviceState *d;
+    unsigned n = 0;
+
+    *hot = *virtio = false;
+    if (!f->con) {
+        return 0;
+    }
+    obj = object_property_get_link(OBJECT(f->con), "device", NULL);
+    d = obj ? (DeviceState *)object_dynamic_cast(obj, TYPE_DEVICE) : NULL;
+    if (d && object_dynamic_cast(OBJECT(d), TYPE_VIRTIO_DEVICE)) {
+        *virtio = true;
+    }
+    for (; d; d = d->parent_bus ? d->parent_bus->parent : NULL) {
+        if (object_property_get_bool(OBJECT(d), "hotpluggable", NULL)) {
+            *hot = true;
+        }
+        if (d->mem_reentrancy_guard.engaged_in_io &&
+            n < VIVIAN_PAR_LEND_MAX) {
+            guards[n++] = &d->mem_reentrancy_guard;
+        }
+    }
+    return n;
+}
+
+/*
+ * The gate for the display listener callbacks. A thread that waits here
+ * (not the window owner) came from the adapter's code: from a guarded bottom
+ * half that another BQL holder dispatched (AIO_WAIT_WHILE), or from the
+ * adapter's MMIO on a vCPU (virtio-gpu-gl's reset sets the scanouts to
+ * NULL). The chain's engaged guards are handed off while it waits, so that
+ * the other vCPUs' accesses to the adapter (the queue notify) are not
+ * refused meanwhile. False: the device exited while it waited.
+ */
+static bool fr_gate(VivianFrame *f)
+{
+    MemReentrancyGuard *guards[VIVIAN_PAR_LEND_MAX];
+    unsigned n;
+    bool hot, virtio;
+
+    if (!vivian_ep_gate_open(f->s)) {
+        return true;
+    }
+    n = fr_chain(f, guards, &hot, &virtio);
+    return vivian_ep_gate(f->s, guards, n);
+}
+
 static void fr_dpy_gfx_switch(DisplayChangeListener *dcl,
                               DisplaySurface *new_surface)
 {
     VivianFrame *f = container_of(dcl, VivianFrame, dcl);
     VivianStr b;
+    unsigned seq = ++f->switch_seq;
 
+    /* frame-unlock: the old surface is freed when this returns */
+    if (!fr_gate(f)) {
+        return;
+    }
+    if (f->switch_seq != seq) {
+        /*
+         * It waited, and a newer switch of the console passed this listener
+         * meanwhile (or waits too and stores its surface when it wakes): the
+         * console has already freed new_surface or will, and f->surface is
+         * or will be the newer one. Never without a wait.
+         */
+        return;
+    }
     f->surface = new_surface;
     if (!new_surface) {
         VLOG_S(f->s->log, VIVIAN_STREAM_FRAME, "surface", "none=1");
@@ -930,10 +1021,8 @@ static void fr_dpy_gfx_switch(DisplayChangeListener *dcl,
            surface_is_placeholder(new_surface) ? 1 : 0);
 }
 
-static void fr_dpy_gfx_update(DisplayChangeListener *dcl, int x, int y,
-                              int w, int h)
+static void fr_update(VivianFrame *f, int x, int y, int w, int h)
 {
-    VivianFrame *f = container_of(dcl, VivianFrame, dcl);
     DisplaySurface *ds = f->surface;
     const uint8_t *rgb;
     unsigned fw = 0, fh = 0;
@@ -964,6 +1053,50 @@ static void fr_dpy_gfx_update(DisplayChangeListener *dcl, int x, int y,
         vivian_timing_end(tm, NULL);
     } else {
         vivian_timing_end(tm, f->last_drop ? f->last_drop : "drop");
+    }
+}
+
+static void fr_dpy_gfx_update(DisplayChangeListener *dcl, int x, int y,
+                              int w, int h)
+{
+    VivianFrame *f = container_of(dcl, VivianFrame, dcl);
+    MemReentrancyGuard *guards[VIVIAN_PAR_LEND_MAX];
+    unsigned n;
+    bool hot, virtio, allow;
+
+    /* frame-unlock: a second update (from another thread) waits for the job */
+    if (!fr_gate(f)) {
+        return;
+    }
+    if (!f->s->cfg.frame_unlock_on) {
+        fr_update(f, x, y, w, h);
+        return;
+    }
+    /*
+     * frame-unlock (vivian-par.h): this update's pixel jobs may open windows
+     * unless the adapter is hot-pluggable, or it is a virtio device and none
+     * of the chain's guards is engaged. virtio-gpu flushes from its guarded
+     * bottom halves (control queue, command resume, async fence: allowed,
+     * the engaged transport guard is handed off for each window) and from
+     * virtio-gpu-gl's fence poll, a QEMU_CLOCK_VIRTUAL timer, where a window
+     * could deadlock against pause_all_vcpus() (no guard engaged: vetoed).
+     * Adapters outside virtio (ramfb, bochs-display) update from the console
+     * refresh timer (QEMU_CLOCK_REALTIME) or a screendump.
+     */
+    n = fr_chain(f, guards, &hot, &virtio);
+    allow = !hot && (n > 0 || !virtio);
+    if (allow) {
+        vivian_ep_gate_lend(f->s, guards, n);
+        vivian_ep_gate_allow(f->s, true);
+    } else {
+        vivian_ep_gate_veto(f->s, true);
+    }
+    fr_update(f, x, y, w, h);
+    if (allow) {
+        vivian_ep_gate_allow(f->s, false);
+        vivian_ep_gate_lend(f->s, NULL, 0);
+    } else {
+        vivian_ep_gate_veto(f->s, false);
     }
 }
 

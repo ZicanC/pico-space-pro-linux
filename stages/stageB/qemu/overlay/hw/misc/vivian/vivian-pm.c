@@ -106,11 +106,21 @@ static void cpuss_write(void *opaque, hwaddr off, uint64_t val, unsigned size)
     }
 }
 
+/* frame-unlock gate (vivian-par.h): reached through an iATU alias of a BAR */
+static bool cpuss_accepts(void *opaque, hwaddr addr, unsigned size,
+                          bool is_write, MemTxAttrs attrs)
+{
+    VivianPM *pm = opaque;
+
+    return vivian_ep_mmio_accepts(pm->s);
+}
+
 static const MemoryRegionOps cpuss_ops = {
     .read = cpuss_read,
     .write = cpuss_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
-    .valid = { .min_access_size = 1, .max_access_size = 8 },
+    .valid = { .min_access_size = 1, .max_access_size = 8,
+               .accepts = cpuss_accepts },
     .impl = { .min_access_size = 1, .max_access_size = 8 },
 };
 

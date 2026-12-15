@@ -1,15 +1,29 @@
 # qemu/MODEL_VERSION - frozen device model of P3 (written by qemu/test/p3/model-version.sh)
 model=vivian-ep
-build_id=m511d-2026-12-14T21:59:36Z
+build_id=m511e-2026-12-15T06:03:59Z
 qemu_release=11.1.4 (sha256 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458)
-overlay_tree_sha256=c2caf6ee13af696a7bf8e3af2373ba03ad1492712c0f56323ef54cdf86a98083
+overlay_tree_sha256=9c0ade839d88ea174000c2bec0dfa32f32eb19ce5312a489c813569bf55e69c0
 overlay_files=61
 patches_tree_sha256=13ba922f2bfc7fe4d20ae7e6175a52d93de149fbec9b22b64ff48743b5c94a06
-qemu_binary_sha256=2f7e456840caffc586f69f7dbc4cbd6ea40998472ac88501659c74859f42fd8d
-qemu_binary_built=2026-12-14T21:59:36Z
+qemu_binary_sha256=20f1eda069cbe456fbaf4e0e060ce8ae57da4210bedb39510561002a90226985
+qemu_binary_built=2026-12-15T06:03:59Z
 qemu_binary_from=native:out/macos/qemu-system-aarch64
 reference=docs/p3-reference.md, out/p3/a/
-change=M5.11 round 4 (MR directory camera). The output does not change: qtest 21/21 at default, 1 and 7
+change=M5.11 round 5 (frame-unlock, opt-in). New property frame-unlock=on|off|auto (auto = env VIVIAN_FRAME_UNLOCK,
+  otherwise off): the device-wide pixel pool can run a job with the BQL released, so vCPUs keep running while
+  the model computes. Default off; with it off the locking is exactly as before. With it on, every other way
+  into the model (all six MMIO regions, config space, reset, exit, the frame tap's switch/update) waits at a
+  gate until the window closes; the engaged re-entrancy guards of the display adapter chain are lent to the
+  window (without that, virtio-gpu's queue notify was refused: HVF stall, TCG external abort); windows open
+  only on the main-loop thread, from an allowed path (QMP hook, a virtio adapter's guarded BH, a non-virtio
+  adapter refresh), and only when vivian-ep sits on a root bus. Output does not change: qtest 21/21 off and
+  on at 1/4/7 threads, 109/110 transcripts byte-identical to round 4 (the host-clock reply of the timing
+  hook); tap and dir-camera differentials (37 + 22 cases) identical off and on, 5131 windows; displaytests
+  with it on: Venus bypass/dpu/mr x window/lease and default-route window, mr, chain all pass. Open corners
+  (reason for default off): a window inside a virtual-clock timer flush when another thread holds the adapter
+  guard (possible deadlock against cocoa Pause, not reproduced); cross-thread dispatch of the adapter's BHs
+  by AIO_WAIT_WHILE holders.
+  Before that: M5.11 round 4 (MR directory camera). The output does not change: qtest 21/21 at default, 1 and 7
   threads, 109/110 transcripts byte-identical to the round 3 binary (the one difference is the host-clock
   reply of the timing hook); a differential of 25 directory-camera cases (the real interactive recording,
   homography and off, odd sizes, repeated and identical images, stall, cam-stale, no-recover, missing and

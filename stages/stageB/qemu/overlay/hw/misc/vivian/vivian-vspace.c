@@ -90,12 +90,21 @@ static void vmiss_write(void *opaque, hwaddr addr, uint64_t val,
     vmiss(opaque, addr, size, true);
 }
 
+/* frame-unlock gate (vivian-par.h): reached through an iATU alias of a BAR */
+static bool vmiss_accepts(void *opaque, hwaddr addr, unsigned size,
+                          bool is_write, MemTxAttrs attrs)
+{
+    VivianVSpace *vs = opaque;
+
+    return vivian_ep_mmio_accepts(vs->s);
+}
+
 static const MemoryRegionOps vmiss_ops = {
     .read = vmiss_read,
     .write = vmiss_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
     .valid = { .min_access_size = 1, .max_access_size = 8,
-               .unaligned = true },
+               .unaligned = true, .accepts = vmiss_accepts },
     .impl = { .min_access_size = 1, .max_access_size = 8 },
 };
 

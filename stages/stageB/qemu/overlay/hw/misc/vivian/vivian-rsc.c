@@ -665,6 +665,15 @@ static void rsc_write(void *opaque, hwaddr off, uint64_t val, unsigned size)
  * callbacks (and the transcript) see every AP access with its real width
  * (spec 8.1: ldrb/strb, 32/64-bit, one 8-byte store for two u32).
  */
+/* frame-unlock gate (vivian-par.h): reached through an iATU alias of a BAR */
+static bool rsc_accepts(void *opaque, hwaddr addr, unsigned size,
+                        bool is_write, MemTxAttrs attrs)
+{
+    VivianRsc *rsc = opaque;
+
+    return vivian_ep_mmio_accepts(rsc->s);
+}
+
 static const MemoryRegionOps rsc_ops = {
     .read = rsc_read,
     .write = rsc_write,
@@ -673,6 +682,7 @@ static const MemoryRegionOps rsc_ops = {
         .min_access_size = 1,
         .max_access_size = 8,
         .unaligned = true,
+        .accepts = rsc_accepts,
     },
     .impl = {
         .min_access_size = 1,

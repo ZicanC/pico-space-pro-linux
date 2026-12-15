@@ -412,11 +412,21 @@ static void plc_write(void *opaque, hwaddr addr, uint64_t val, unsigned size)
     block_write(opaque, addr, val, size);
 }
 
+/* frame-unlock gate (vivian-par.h): reached through an iATU alias of a BAR */
+static bool plc_accepts(void *opaque, hwaddr addr, unsigned size,
+                        bool is_write, MemTxAttrs attrs)
+{
+    VivianMboxBlock *b = opaque;
+
+    return vivian_ep_mmio_accepts(b->mb->s);
+}
+
 static const MemoryRegionOps plc_ops = {
     .read = plc_read,
     .write = plc_write,
     .endianness = DEVICE_LITTLE_ENDIAN,
-    .valid = { .min_access_size = 1, .max_access_size = 8 },
+    .valid = { .min_access_size = 1, .max_access_size = 8,
+               .accepts = plc_accepts },
     .impl = { .min_access_size = 1, .max_access_size = 8 },
 };
 

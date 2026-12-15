@@ -355,6 +355,15 @@ static void lq_tbl_write(void *opaque, hwaddr off, uint64_t val,
     }
 }
 
+/* frame-unlock gate (vivian-par.h): reached through an iATU alias of a BAR */
+static bool lq_tbl_accepts(void *opaque, hwaddr addr, unsigned size,
+                           bool is_write, MemTxAttrs attrs)
+{
+    VivianLQ *lq = opaque;
+
+    return vivian_ep_mmio_accepts(lq->s);
+}
+
 static const MemoryRegionOps lq_tbl_ops = {
     .read = lq_tbl_read,
     .write = lq_tbl_write,
@@ -363,6 +372,7 @@ static const MemoryRegionOps lq_tbl_ops = {
         .min_access_size = 1,
         .max_access_size = 8,
         .unaligned = true,
+        .accepts = lq_tbl_accepts,
     },
     .impl = {
         .min_access_size = 1,

@@ -40,7 +40,11 @@
  * split a frame into row ranges and run them on the device's worker pool
  * INSIDE one call, which returns only when every range is done (vivian-par.h;
  * the workers touch only their own output rows and read-only inputs, and
- * call no model or QEMU API).
+ * call no model or QEMU API). With frame-unlock (opt-in) such a call may
+ * release the BQL while its ranges run; every way into the model from
+ * another thread (MMIO accepts, config space, reset, exit, the frame tap's
+ * display callbacks) then waits at the device's gate, so model code still
+ * never runs concurrently with model code (vivian-par.h, "frame-unlock").
  * Callbacks registered with another module are invoked synchronously in the
  * caller's context and must not re-enter the caller in a way that recurses
  * without bound (for example a send callback that sends again is fine, a

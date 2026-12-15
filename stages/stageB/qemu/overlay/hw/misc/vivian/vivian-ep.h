@@ -22,6 +22,7 @@
 #include "qom/object.h"
 #include "vivian-types.h"
 #include "vivian-log.h"
+#include "vivian-par.h"
 
 #define TYPE_VIVIAN_EP "vivian-ep"
 OBJECT_DECLARE_SIMPLE_TYPE(VivianEPState, VIVIAN_EP)
@@ -139,6 +140,9 @@ typedef struct VivianConfig {
                                      * the sources: vivian-par.h */
     uint32_t frame_mr_threads;      /* M5.11 round 2 name, alias of
                                      * frame_threads (which wins when set) */
+    OnOffAuto frame_unlock;         /* M5.11 round 5: pixel jobs with the BQL
+                                     * released; auto = VIVIAN_FRAME_UNLOCK,
+                                     * else off (vivian-par.h) */
     char *sim_replay;               /* M4: host path of a replay.bin, "" off */
     CharFrontend sim_live;          /* M5.6: live head/controller records (struct sim_live) */
     char *frame_preview;            /* M5.6: on | off (default): the live preview console */
@@ -170,6 +174,7 @@ typedef struct VivianConfig {
     unsigned frame_threads_n;    /* frame_threads / frame_mr_threads /
                                   * environment resolved (vivian-par.h),
                                   * checked whatever the frame settings */
+    bool frame_unlock_on;        /* frame_unlock / environment resolved */
 } VivianConfig;
 
 /* Notifier payloads (Notifier.notify(n, data) receives a pointer to these). */
@@ -231,6 +236,11 @@ struct VivianEPState {
     /* --- private to vivian-ep.c: use the accessors below --- */
     VivianPar *par;              /* M5.11: the pixel worker pool, created by
                                   * vivian_ep_par() on first use */
+    VivianParGate gate;          /* frame-unlock gate (vivian-par.h), from
+                                  * instance_init to finalize */
+    bool dead;                   /* device exit has run (unplug, failed
+                                  * realize): a way in that waited at the
+                                  * gate must not touch the device */
     VivianLinkState link;
     unsigned cycle;
     bool forced_down;            /* hook link-down active */
@@ -292,11 +302,40 @@ void vivian_msi_set_expiry(VivianEPState *s, unsigned v, VivianMsiExpiryFn fn,
 /*
  * The device's one worker pool for the row-parallel pixel loops
  * (vivian-par.h), created on the first call with the thread count resolved
- * at realize; NULL when that count is 1 (vivian_par_rows() then runs inline,
- * and no thread is ever created). Main loop / BQL only, like every caller.
+ * at realize; NULL when that count is 1 and frame-unlock is off
+ * (vivian_par_rows() then runs inline with the BQL held). A count of 1 never
+ * creates a thread; with frame-unlock on it still gets a pool, whose one
+ * range runs in a window. BQL held, like every caller.
  * Joined and freed at device exit (also on a failed realize) and finalize.
  */
 VivianPar *vivian_ep_par(VivianEPState *s);
+
+/*
+ * frame-unlock gate (vivian-par.h). vivian_ep_gate(): call at the top of a
+ * way into the model that may run on a thread other than the main loop
+ * (BQL held); waits while a pixel job runs with the BQL released. Returns
+ * false only when it waited and the device exited meanwhile: the caller
+ * must then return without touching it (true at once when nothing was
+ * open). own, n_own: see vivian_par_gate_wait(). vivian_ep_gate_veto():
+ * no window while held (counted, BQL held). vivian_ep_gate_allow(),
+ * vivian_ep_gate_lend(): see vivian_par_gate_allow() / _lend().
+ * vivian_ep_gate_open(): a window is open (BQL held).
+ */
+bool vivian_ep_gate(VivianEPState *s, MemReentrancyGuard *const *own,
+                    unsigned n_own);
+/*
+ * The gate as MemoryRegionOps.valid.accepts of every model MMIO region (the
+ * BARs and the V-space I/O regions an iATU alias puts into a BAR): runs
+ * before the access is dispatched, i.e. before any re-entrancy guard is
+ * engaged; waits only with the BQL held. False only when the device exited
+ * while the access waited (the access then fails like an unmapped one).
+ */
+bool vivian_ep_mmio_accepts(VivianEPState *s);
+void vivian_ep_gate_veto(VivianEPState *s, bool on);
+void vivian_ep_gate_allow(VivianEPState *s, bool on);
+void vivian_ep_gate_lend(VivianEPState *s, MemReentrancyGuard *const *guards,
+                         unsigned n);
+bool vivian_ep_gate_open(VivianEPState *s);
 
 /* ------------------------------------------------------- link and PCI */
 VivianLinkState vivian_link_state(VivianEPState *s);

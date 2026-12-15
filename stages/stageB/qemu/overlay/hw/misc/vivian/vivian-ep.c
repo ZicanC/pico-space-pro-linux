@@ -23,7 +23,10 @@
 #include "hw/pci/msi.h"
 #include "hw/pci/pci.h"
 #include "hw/pci/pcie.h"
+#include "hw/pci/pci_bus.h"
 #include "migration/blocker.h"
+#include "qemu/main-loop.h"
+#include "system/cpus.h"
 #include "vivian-ep.h"
 #include "vivian-hooks.h"
 #include "vivian-vspace.h"
@@ -592,6 +595,33 @@ static void vivian_ep_bar_write(void *opaque, hwaddr addr, uint64_t val,
 }
 
 /*
+ * frame-unlock gate for the BARs (vivian-par.h). memory_region_access_valid()
+ * calls this before the access is dispatched, i.e. before the memory core
+ * engages the device's re-entrancy guard: a vCPU that waits here holds no
+ * guard, so the other vCPUs' accesses to the BARs wait here too instead of
+ * being refused as re-entrant. Without the BQL (a DMA validity check from a
+ * thread that does not hold it) nothing is dispatched yet and nothing waits.
+ * False only when the device exited while the access waited: the access is
+ * then refused like one to an unmapped address, as if it had arrived after
+ * the unplug.
+ */
+bool vivian_ep_mmio_accepts(VivianEPState *s)
+{
+    if (!bql_locked() || !s->gate.open) {
+        return true;
+    }
+    return vivian_ep_gate(s, NULL, 0);
+}
+
+static bool vivian_ep_bar_accepts(void *opaque, hwaddr addr, unsigned size,
+                                  bool is_write, MemTxAttrs attrs)
+{
+    VivianEPBar *bar = opaque;
+
+    return vivian_ep_mmio_accepts(bar->s);
+}
+
+/*
  * impl sizes equal valid sizes: the callbacks (and the transcript) see each
  * guest access with its real width instead of split or widened accesses.
  */
@@ -602,6 +632,7 @@ static const MemoryRegionOps vivian_ep_bar_ops = {
     .valid = {
         .min_access_size = 1,
         .max_access_size = 8,
+        .accepts = vivian_ep_bar_accepts,
     },
     .impl = {
         .min_access_size = 1,
@@ -611,10 +642,47 @@ static const MemoryRegionOps vivian_ep_bar_ops = {
 
 /* --------------------------------------------------------- config space */
 
+/*
+ * frame-unlock gate for config space and for what a config write triggers
+ * (vivian-par.h): the config read/write callbacks, a reset from a secondary
+ * bus reset of a bridge above the device, an unplug from a slot power-off.
+ * On a vCPU all of these come from a guest config access through the PCI
+ * host bridge's ECAM region, whose dispatch engaged the HOST BRIDGE's
+ * re-entrancy guard on this thread (the memory core refuses the access
+ * instead when the guard is already engaged, so an engaged guard seen here
+ * with the BQL held is this thread's: the guest has no other way to reach
+ * these callbacks from a vCPU on this machine). It is cleared while the
+ * thread waits, so that the other vCPUs' config accesses to any function
+ * behind that host bridge are not refused meanwhile. False when the device
+ * exited while the thread waited (its config space is gone then).
+ */
+static bool vivian_ep_config_gate(VivianEPState *s)
+{
+    PCIBus *root;
+    DeviceState *host;
+    MemReentrancyGuard *own = NULL;
+
+    if (!s->gate.open) {
+        return true;
+    }
+    root = pci_device_root_bus(PCI_DEVICE(s));
+    host = root ? BUS(root)->parent : NULL;
+    if (host && qemu_in_vcpu_thread() &&
+        host->mem_reentrancy_guard.engaged_in_io) {
+        own = &host->mem_reentrancy_guard;
+    }
+    return vivian_ep_gate(s, &own, 1);
+}
+
 static uint32_t vivian_ep_config_read(PCIDevice *pdev, uint32_t addr, int len)
 {
     VivianEPState *s = VIVIAN_EP(pdev);
-    uint32_t val = pci_default_read_config(pdev, addr, len);
+    uint32_t val;
+
+    if (!vivian_ep_config_gate(s)) {
+        return ~0u;
+    }
+    val = pci_default_read_config(pdev, addr, len);
 
     if (s->cfg.transcript_config) {
         vivian_log_access(s->log, VIVIAN_STREAM_CFG, false, "cfg", addr, len,
@@ -628,6 +696,9 @@ static void vivian_ep_config_write(PCIDevice *pdev, uint32_t addr,
 {
     VivianEPState *s = VIVIAN_EP(pdev);
 
+    if (!vivian_ep_config_gate(s)) {
+        return;
+    }
     if (s->cfg.transcript_config) {
         vivian_log_access(s->log, VIVIAN_STREAM_CFG, true, "cfg", addr, len,
                           val, NULL, NULL);
@@ -684,6 +755,18 @@ static char *vivian_ep_get_hook(Object *obj, Error **errp)
     return g_strdup(s->hook_last_reply ? s->hook_last_reply : "");
 }
 
+/* qom-get frame-unlock-stats: counters of the gate (vivian-par.h), no transcript */
+static char *vivian_ep_get_unlock_stats(Object *obj, Error **errp)
+{
+    VivianEPState *s = VIVIAN_EP(obj);
+
+    return g_strdup_printf("enabled=%d threads=%u windows=%" PRIu64
+                           " locked=%" PRIu64 " waits=%" PRIu64,
+                           s->gate.enabled ? 1 : 0, s->cfg.frame_threads_n,
+                           s->gate.n_window, s->gate.n_locked,
+                           s->gate.n_wait);
+}
+
 static void vivian_ep_qmp_hook_done(void *opaque, const char *reply,
                                     size_t len)
 {
@@ -702,8 +785,16 @@ static void vivian_ep_set_hook(Object *obj, const char *value, Error **errp)
                    "device (use scenario= for start-up commands)");
         return;
     }
+    /*
+     * frame-unlock: a QMP command runs in the main loop thread from the
+     * iohandler context's bottom half, not from a timer, so the pixel jobs
+     * it runs synchronously may open windows (vivian-par.h). What it defers
+     * to a timer runs locked.
+     */
+    vivian_par_gate_allow(&s->gate, true);
     vivian_hooks_exec(s->hooks, VIVIAN_HOOK_SRC_QMP, value,
                       vivian_ep_qmp_hook_done, s);
+    vivian_par_gate_allow(&s->gate, false);
 }
 
 /* -------------------------------------------------------- reset / life */
@@ -712,6 +803,16 @@ static void vivian_ep_reset_hold(Object *obj, ResetType type)
 {
     VivianEPState *s = VIVIAN_EP(obj);
 
+    /*
+     * frame-unlock: a reset from a vCPU (secondary bus reset of a bridge
+     * above the device) would wait until no pixel job runs unlocked (the
+     * frame and eye buffers it frees may be in use by one); windows open
+     * only on a root bus, where no vCPU can reset the device, so this is a
+     * backstop (vivian-par.h).
+     */
+    if (!vivian_ep_config_gate(s)) {
+        return;
+    }
     VLOG_S(s->log, VIVIAN_STREAM_PCI, "reset", NULL);
     s->forced_down = false;
     s->rearm_wait_down = false;
@@ -745,6 +846,20 @@ static void vivian_ep_exit(PCIDevice *pdev)
     VivianEPState *s = VIVIAN_EP(pdev);
 
     /*
+     * frame-unlock: windows open only while the device sits on a root bus,
+     * from which no vCPU can unplug it (vivian-par.h), so exit never meets
+     * an open window; the wait stays as a backstop. If it did wait and the
+     * device was torn down meanwhile by a second unplug path, this one does
+     * nothing more. Ways in that waited at the gate see "dead" and touch
+     * nothing.
+     */
+    if (!vivian_ep_config_gate(s)) {
+        return;
+    }
+    s->dead = true;
+    vivian_par_gate_stop(&s->gate);
+
+    /*
      * Stop every module's timers before the V address space and the log go
      * (unplug / realize failure); finalize only frees them. CORE modules by
      * their reset, the others by timer-only helpers that are safe on a
@@ -763,7 +878,10 @@ static void vivian_ep_exit(PCIDevice *pdev)
     vivian_frame_unrealize(s->frame);
     vivian_display_stop_timers(s->display);
     vivian_hooks_stop_timers(s->hooks);
-    /* no pixel job can be in flight: every one runs inside one main-loop call */
+    /*
+     * No pixel job can be in flight: every one runs inside one call of model
+     * code, and an unlocked one holds the gate open, which was waited for.
+     */
     vivian_par_free(s->par);
     s->par = NULL;
     if (s->migration_blocker) {
@@ -818,18 +936,85 @@ static bool vivian_ep_check_config(VivianEPState *s, Error **errp)
                             &c->frame_threads_n, errp)) {
         return false;
     }
+    /* frame-unlock and VIVIAN_FRAME_UNLOCK, likewise checked in any case */
+    if (!vivian_par_unlock(c->frame_unlock, &c->frame_unlock_on, errp)) {
+        return false;
+    }
+    s->gate.enabled = c->frame_unlock_on;
     return true;
 }
 
+/*
+ * frame-unlock=off (the default) with one thread keeps the pre-round-5 NULL
+ * pool (inline, BQL held); with frame-unlock on even one thread gets a pool,
+ * so that its single range can run in a window.
+ */
 VivianPar *vivian_ep_par(VivianEPState *s)
 {
-    if (s->cfg.frame_threads_n <= 1) {
+    if (s->cfg.frame_threads_n <= 1 && !s->cfg.frame_unlock_on) {
         return NULL;
     }
     if (!s->par) {
-        s->par = vivian_par_new(s->cfg.frame_threads_n);
+        s->par = vivian_par_new(s->cfg.frame_threads_n,
+                                s->cfg.frame_unlock_on ? &s->gate : NULL);
     }
     return s->par;
+}
+
+/* a reference vivian_ep_gate() could not drop on the spot (see there) */
+static void vivian_ep_unref_bh(void *opaque)
+{
+    object_unref(OBJECT(opaque));
+}
+
+bool vivian_ep_gate(VivianEPState *s, MemReentrancyGuard *const *own,
+                    unsigned n_own)
+{
+    if (!s->gate.open) {
+        return true;                /* no wait: exactly the locked behaviour */
+    }
+    /*
+     * The reference keeps the object (and the gate inside it) alive while
+     * this thread sleeps, whatever happens to the device meanwhile; "dead"
+     * is read before it is dropped.
+     */
+    object_ref(OBJECT(s));
+    vivian_par_gate_wait(&s->gate, own, n_own);
+    if (!s->dead) {
+        /* realized: the parent's reference remains, this is not the last */
+        object_unref(OBJECT(s));
+        return true;
+    }
+    /*
+     * The device exited (unplug) while this thread waited, so the reference
+     * may be the last one. Dropping it here would finalize the object under
+     * the caller, whose way in is still on the stack (a console walking its
+     * listeners, one of them the frame tap's inside this object; the reset
+     * code); the main loop drops it once that has unwound.
+     */
+    aio_bh_schedule_oneshot(qemu_get_aio_context(), vivian_ep_unref_bh, s);
+    return false;
+}
+
+void vivian_ep_gate_veto(VivianEPState *s, bool on)
+{
+    vivian_par_gate_veto(&s->gate, on);
+}
+
+void vivian_ep_gate_allow(VivianEPState *s, bool on)
+{
+    vivian_par_gate_allow(&s->gate, on);
+}
+
+void vivian_ep_gate_lend(VivianEPState *s, MemReentrancyGuard *const *guards,
+                         unsigned n)
+{
+    vivian_par_gate_lend(&s->gate, guards, n);
+}
+
+bool vivian_ep_gate_open(VivianEPState *s)
+{
+    return s->gate.open;
 }
 
 static void vivian_ep_realize(PCIDevice *pdev, Error **errp)
@@ -841,9 +1026,12 @@ static void vivian_ep_realize(PCIDevice *pdev, Error **errp)
     };
     int i, pos;
 
+    s->dead = false;
     if (!vivian_ep_check_config(s, errp)) {
         return;
     }
+    /* frame-unlock: windows only on a root bus (vivian-par.h) */
+    vivian_par_gate_start(&s->gate, pci_bus_is_root(pci_get_bus(pdev)));
     if (!vivian_log_open(s->log, s->cfg.transcript, &lc, errp)) {
         return;
     }
@@ -953,6 +1141,7 @@ static void vivian_ep_instance_init(Object *obj)
     VivianEPState *s = VIVIAN_EP(obj);
 
     s->log = vivian_log_new();
+    vivian_par_gate_init(&s->gate, DEVICE(s));
     notifier_list_init(&s->link_notifiers);
     notifier_list_init(&s->msi_mask_notifiers);
     notifier_list_init(&s->bar_notifiers);
@@ -1008,6 +1197,7 @@ static void vivian_ep_instance_finalize(Object *obj)
     vivian_hooks_free(s->hooks);
     vivian_log_free(s->log);
     vivian_par_free(s->par);        /* NULL after a device exit */
+    vivian_par_gate_destroy(&s->gate);
     g_free(s->hook_last_reply);
 }
 
@@ -1107,6 +1297,9 @@ static const Property vivian_ep_properties[] = {
     DEFINE_PROP_UINT32("frame-threads", VivianEPState, cfg.frame_threads, 0),
     DEFINE_PROP_UINT32("frame-mr-threads", VivianEPState,
                        cfg.frame_mr_threads, 0),
+    /* M5.11 round 5: pixel jobs with the BQL released (vivian-par.h) */
+    DEFINE_PROP_ON_OFF_AUTO("frame-unlock", VivianEPState, cfg.frame_unlock,
+                            ON_OFF_AUTO_AUTO),
     DEFINE_PROP_STRING("sim-replay", VivianEPState, cfg.sim_replay),
     DEFINE_PROP_CHR("sim-live", VivianEPState, cfg.sim_live),
     DEFINE_PROP_STRING("frame-preview", VivianEPState, cfg.frame_preview),
@@ -1173,6 +1366,11 @@ static void vivian_ep_class_init(ObjectClass *klass, const void *data)
                                   vivian_ep_set_hook);
     object_class_property_set_description(klass, "hook",
         "set: run a test-hook command (spec 16); get: last completed reply");
+    object_class_property_add_str(klass, "frame-unlock-stats",
+                                  vivian_ep_get_unlock_stats, NULL);
+    object_class_property_set_description(klass, "frame-unlock-stats",
+        "get: frame-unlock gate counters (windows opened, jobs kept locked, "
+        "waits at the gate)");
     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
 }
 
