@@ -1,0 +1,39 @@
+{
+ "schema": "psl-sim-session/1",
+ "pid": 41230,
+ "qemu_pid": 41388,
+ "cmd": "start",
+ "argv": ["start", "--gui", "--mode", "full", "--link", "bypass", "--display", "cocoa"],
+ "fake": false,
+ "mode": "full",
+ "link": "bypass",
+ "no_tap": false,
+ "display": "cocoa",
+ "size": "1280x720",
+ "smp": 6,
+ "mem": 6144,
+ "accel": "hvf",
+ "gpu": "lvp",
+ "phase": "ready",
+ "started": 1797320000.125,
+ "updated": 1797320031.502,
+ "ready_s": 16.4,
+ "ctl": "/var/folders/xx/T/psl-sim-a1b2c3/ctl.sock",
+ "qmp_tools": "/var/folders/xx/T/psl-sim-a1b2c3/qmp-tools.sock",
+ "run_dir": "/var/folders/xx/T/psl-sim-a1b2c3",
+ "out": "/WORK/simulator/out/interactive",
+ "live": "/WORK/simulator/out/interactive/live.json",
+ "share": "/WORK/simulator/out/interactive/share",
+ "serial": "/WORK/simulator/out/interactive/serial.log",
+ "qemu_out": "/WORK/simulator/out/interactive/qemu.out",
+ "milestones": [
+  {"t": 0.4, "text": "start interactive-full kernel=6.12.58-stageb-emu uptime=0.31s"},
+  {"t": 6.2, "text": "reached vivian at 5.80s"},
+  {"t": 16.4, "text": "ready uptime=15.95s"}
+ ],
+ "errors": [
+  {"t": 30.2, "kind": "panel", "text": "面板无输出：AP 没有送来帧（模型收到的输入帧不再增加；屏没开、帧没有标记或合成器停了）", "file": null}
+ ],
+ "exit_code": null,
+ "recording": null
+}

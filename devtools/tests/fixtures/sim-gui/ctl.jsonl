@@ -1,0 +1,9 @@
+{"name": "ping", "mode": "any", "phase": "any", "request": {"op": "ping"}, "reply": {"ok": true, "op": "ping", "pid": 41230, "phase": "ready"}}
+{"name": "status", "mode": "any", "phase": "any", "request": {"op": "status"}, "reply": {"ok": true, "op": "status", "live": "$live.json"}}
+{"name": "view", "mode": "full", "phase": "ready", "request": {"op": "view", "view": "left"}, "reply": {"ok": true, "op": "view", "view": "left", "reply": "ok view=left"}}
+{"name": "view-fast-mode", "mode": "fast", "phase": "ready", "request": {"op": "view", "view": "ap"}, "reply": {"ok": false, "op": "view", "code": "not_full", "error": "快速模式只有一个画面，没有 AP、左眼、右眼的预览"}}
+{"name": "view-before-ready", "mode": "full", "phase": "booting", "request": {"op": "view", "view": "ap"}, "reply": {"ok": false, "op": "view", "code": "not_ready", "error": "客体还没就绪，就绪以后才能切换预览"}}
+{"name": "view-unknown", "mode": "any", "phase": "any", "request": {"op": "view", "view": "top"}, "reply": {"ok": false, "op": "view", "code": "bad_request", "error": "view 只能是 ap、left、right、sbs"}}
+{"name": "unknown-op", "mode": "any", "phase": "any", "request": {"op": "reboot"}, "reply": {"ok": false, "op": "reboot", "code": "bad_request", "error": "不认识的 op：reboot（只有 ping、status、view、stop）"}}
+{"name": "malformed", "mode": "any", "phase": "any", "request": "this is not json", "reply": {"ok": false, "op": null, "code": "bad_request", "error": "看不懂的请求：要一行 JSON，带 op"}}
+{"name": "stop", "mode": "any", "phase": "any", "request": {"op": "stop"}, "reply": {"ok": true, "op": "stop", "phase": "ready"}}

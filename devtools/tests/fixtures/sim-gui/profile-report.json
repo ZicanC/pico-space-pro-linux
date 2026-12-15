@@ -1,0 +1,242 @@
+{
+ "window_s": 60.3,
+ "model": {
+  "offers": 503,
+  "taken": 503,
+  "drops": {},
+  "eye_frames": 1006,
+  "updates_per_taken_frame": 1.0
+ },
+ "rates": {
+  "model_in_fps": 8.352,
+  "eye_pairs_per_s": 8.352,
+  "composed_fps": 8.348,
+  "app_fps": 69.065
+ },
+ "frames": {
+  "first": 185,
+  "last": 687,
+  "composed": 503,
+  "to_model": 503,
+  "composed_not_taken": [],
+  "composed_not_taken_n": 0,
+  "taken_without_two_eyes": 0
+ },
+ "segments_interval": {
+  "monado_frame_interval": {
+   "n": 502,
+   "median_ms": 118.082,
+   "p95_ms": 132.977,
+   "mean_ms": 119.789,
+   "min_ms": 100.591,
+   "max_ms": 177.749
+  },
+  "model_frame_interval": {
+   "n": 502,
+   "median_ms": 117.865,
+   "p95_ms": 130.687,
+   "mean_ms": 119.733,
+   "min_ms": 111.557,
+   "max_ms": 169.57
+  }
+ },
+ "monado_gpu_timestamps": true,
+ "segments": {
+  "app_submit": {
+   "n": 4222,
+   "median_ms": 0.083,
+   "p95_ms": 1.946,
+   "mean_ms": 0.392,
+   "min_ms": 0.056,
+   "max_ms": 16.041
+  },
+  "app_gpu_after_submit": {
+   "n": 4222,
+   "median_ms": 0.001,
+   "p95_ms": 0.002,
+   "mean_ms": 0.001,
+   "min_ms": 0.0,
+   "max_ms": 0.124
+  },
+  "monado_gpu": {
+   "n": 503,
+   "median_ms": 103.781,
+   "p95_ms": 116.944,
+   "mean_ms": 105.834,
+   "min_ms": 97.892,
+   "max_ms": 155.244
+  },
+  "monado_compose": {
+   "n": 503,
+   "median_ms": 104.653,
+   "p95_ms": 120.918,
+   "mean_ms": 107.594,
+   "min_ms": 98.2,
+   "max_ms": 169.704
+  },
+  "monado_mark_to_done": {
+   "n": 503,
+   "median_ms": 104.463,
+   "p95_ms": 120.642,
+   "mean_ms": 107.358,
+   "min_ms": 98.012,
+   "max_ms": 169.384
+  },
+  "ap_output": {
+   "n": 503,
+   "median_ms": 10.636,
+   "p95_ms": 28.583,
+   "mean_ms": 12.909,
+   "min_ms": 4.055,
+   "max_ms": 33.709,
+   "reliable": false
+  },
+  "model_tap_copy": {
+   "n": 503,
+   "median_ms": 6.482,
+   "p95_ms": 6.673,
+   "mean_ms": 6.507,
+   "min_ms": 6.414,
+   "max_ms": 7.015
+  },
+  "model_tap_mark": {
+   "n": 503,
+   "median_ms": 0.001,
+   "p95_ms": 0.002,
+   "mean_ms": 0.001,
+   "min_ms": 0.001,
+   "max_ms": 0.002
+  },
+  "model_files": {
+   "n": 503,
+   "median_ms": 0.0,
+   "p95_ms": 0.001,
+   "mean_ms": 0.0,
+   "min_ms": 0.0,
+   "max_ms": 0.002
+  },
+  "model_preview": {
+   "n": 503,
+   "median_ms": 0.929,
+   "p95_ms": 1.079,
+   "mean_ms": 0.947,
+   "min_ms": 0.837,
+   "max_ms": 1.725
+  },
+  "model_thumb": {
+   "n": 503,
+   "median_ms": 0.012,
+   "p95_ms": 0.014,
+   "mean_ms": 0.012,
+   "min_ms": 0.011,
+   "max_ms": 0.025
+  },
+  "model_unfold": {
+   "n": 503,
+   "median_ms": 2.812,
+   "p95_ms": 3.19,
+   "mean_ms": 2.861,
+   "min_ms": 2.575,
+   "max_ms": 3.534
+  },
+  "model_eye_mark": {
+   "n": 503,
+   "median_ms": 0.004,
+   "p95_ms": 0.004,
+   "mean_ms": 0.004,
+   "min_ms": 0.002,
+   "max_ms": 0.006
+  },
+  "model_stash": {
+   "n": 503,
+   "median_ms": 0.0,
+   "p95_ms": 0.001,
+   "mean_ms": 0.0,
+   "min_ms": 0.0,
+   "max_ms": 0.001
+  },
+  "model_total": {
+   "n": 503,
+   "median_ms": 10.298,
+   "p95_ms": 10.93,
+   "mean_ms": 10.399,
+   "min_ms": 9.933,
+   "max_ms": 13.44
+  },
+  "model_other": {
+   "n": 503,
+   "median_ms": 0.037,
+   "p95_ms": 0.054,
+   "mean_ms": 0.067,
+   "min_ms": 0.026,
+   "max_ms": 3.086
+  }
+ },
+ "latency": {
+  "samples": [
+   {
+    "t0": 1770809093673000,
+    "dx": 150,
+    "frame": 690,
+    "host_ms": 223.19,
+    "to_tap_ms": 213.05,
+    "to_mark_ms": 107.05
+   },
+   {
+    "t0": 1770810625948000,
+    "dx": -150,
+    "frame": 703,
+    "host_ms": 235.23,
+    "to_tap_ms": 208.17,
+    "to_mark_ms": 104.02
+   }
+  ],
+  "host": {
+   "n": 10,
+   "median_ms": 154.365,
+   "p95_ms": 251.54,
+   "mean_ms": 183.554,
+   "min_ms": 138.95,
+   "max_ms": 251.54
+  },
+  "missed": 0,
+  "to_mark": {
+   "n": 10,
+   "median_ms": 34.23,
+   "p95_ms": 135.68,
+   "mean_ms": 65.531,
+   "min_ms": 20.99,
+   "max_ms": 135.68
+  },
+  "threshold_ppm": 5000,
+  "max_ms": 5000,
+  "valid": true
+ },
+ "config": {
+  "link": "bypass",
+  "accel": "hvf",
+  "smp": 4,
+  "mem_mb": 4096,
+  "link_size": [
+   3552,
+   3840
+  ],
+  "eye_size": [
+   1776,
+   3840
+  ],
+  "refresh_hz_nominal": 72,
+  "env": [],
+  "props": [],
+  "seconds": 60,
+  "min_pairs": 120,
+  "inputs": 10,
+  "started": "20261213-065035",
+  "tag": "m510-r1-lvp",
+  "boot_to_ready_s": 13.1,
+  "qemu": "WORK/stageb-qemu/out/macos/qemu-system-aarch64"
+ },
+ "future_key": {
+  "ignored": true
+ }
+}

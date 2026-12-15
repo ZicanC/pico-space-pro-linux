@@ -24,6 +24,14 @@ tools/workspace.py psl simulator start --mode full --link bypass
 | `replay [目录] [--tolerance 0.05]` | 重新启动，按原来的时间把一次会话的输入经 QMP 再注入一遍，比较输入事件、窗口位置、头的位置和终端里打出的文字。默认用最近一次会话 |
 | `prepare` | 只编译客体程序 |
 
+同一时间只能跑一个：每个子命令都先拿锁 `simulator/out/interactive/.session.lock`，被别的任务占着时打印占用者的进程号和命令，退出码 4。
+
+`--size` 会先检查：快速模式每边 320–4096；完整模式（预览窗口）每边 64–4096，宽度取偶数。不对就报错退出，不再出 Python 的报错堆栈。已知问题（2026-12-15 发现，未修）：快速模式用 QEMU 窗口（`--display cocoa`，默认）时，客体桌面是 640×480，`--size` 不起作用；`--display none` 时是 `--size`。这是在 `start --gui` 下截图实测的；不带 `--gui` 的 `start` 给 QEMU 的参数完全一样，应该也是这样，但没有实测。推测是 Cocoa 窗口最初的大小传给了客体，没有查实。`start` 在构建和启动过程中也能用 Ctrl+C 停下，不用等到就绪。
+
+`start --gui` 给前端（M5.12 的 macOS 应用）用：写 `session.json` 和 `live.json`，开一个控制套接字，标准输入关闭就停止，出错时有单独的退出码。`start --gui --fake --out 目录` 是不启动 QEMU 的替身，测前端用。约定见 [前端控制接口](../../docs/simulator/gui-control.md)。不带 `--gui` 时 `start` 的行为不变。
+
+图形前端是 macOS 应用 PSLSim：`tools/workspace.py psl simulator app --open`，说明见 [PSLSim](../macos-app/README.md)。它对真 QEMU 的端到端检查、开销对照和要真人点一遍的步骤也在那里。
+
 每次 `start`、`smoke`、`replay` 结束时，会话的输入（客体里输入桥看到的每个键鼠事件）和结束时的窗口表存到 `simulator/out/interactive/recordings/<时间>-<命令>/`，`recordings/latest` 指向最近一次。
 
 前提：

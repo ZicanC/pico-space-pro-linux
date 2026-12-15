@@ -7,6 +7,12 @@
                                           one report per run under simulator/out/interactive/profile/
     launch.py replay [DIR]                boot again, replay a saved session's input, compare the result
     launch.py prepare                     only build the guest programs
+    launch.py start --gui [...]           the same start for a front end (the macOS app, M5.12): session.json,
+                                          live.json and a control socket; see docs/simulator/gui-control.md
+    launch.py start --gui --fake --out D  a stand-in without QEMU for front-end tests (simfake.py)
+
+One run at a time: every subcommand takes simulator/out/interactive/.session.lock and exits with 4 while
+another run holds it.
 
 Every start / smoke / replay saves its session under simulator/out/interactive/recordings/<time>-<cmd>/:
 the input events the guest bridge saw (record.txt), the window list at the end (windows.txt) and
@@ -22,10 +28,14 @@ QEMU tests do. See simulator/interactive/README.md.
 Python 3.9 standard library only.
 """
 import argparse
+from collections import deque
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import select
 import shutil
 import signal
 import socket
@@ -33,6 +43,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 
 HERE = Path(__file__).resolve().parent
 SCENARIO = {"fast": "interactive-fast", "full": "interactive-full"}
@@ -52,8 +63,17 @@ def log(msg):
     print("[%s] %s" % (time.strftime("%H:%M:%S"), msg), flush=True)
 
 
+# Called by die() before it exits (the --gui session records the error in session.json).
+_ON_DIE = []
+
+
 def die(msg):
     log("错误: " + msg)
+    for f in list(_ON_DIE):
+        try:
+            f(msg)
+        except Exception:        # noqa: BLE001  -- recording the error must never hide it
+            pass
     sys.exit(1)
 
 
@@ -87,8 +107,9 @@ def sha_files(paths):
     return h.hexdigest()
 
 
-def prepare(work, out):
-    """Compile copro-sim (live input), the shim and psl-simdrive for the guest, if their sources changed."""
+def prepare(work, out, ctl=None):
+    """Compile copro-sim (live input), the shim and psl-simdrive for the guest, if their sources changed.
+    With a Control (start), the build job is stoppable: a stop request ends it and raises StopRun."""
     src = [work / "monado-pico/sim/sim.c", work / "monado-pico/sim/shim.c", work / "monado-pico/sim/proto.h",
            work / "simulator/interactive/psl-simdrive.c"]
     for p in src:
@@ -108,9 +129,11 @@ def prepare(work, out):
         psl = [sys.executable, str(work / "devtools" / "bin" / "psl")]
         if not Path(psl[1]).is_file():
             psl = [sys.executable, "-m", "psl"]
-        r = subprocess.run(psl + ["builder", "job", "--start", "--collect", str(rel), "simulator/interactive/build-guest.sh"],
-                           cwd=str(work / "devtools"), env=dict(os.environ, PSL_WORK=str(work)))
-        if r.returncode or not all((bindir / n).is_file() for n in ("copro-sim", "shim.so", "psl-simdrive")):
+        rc = run_child(psl + ["builder", "job", "--start", "--collect", str(rel), "simulator/interactive/build-guest.sh"],
+                       ctl, cwd=str(work / "devtools"), env=dict(os.environ, PSL_WORK=str(work)))
+        if rc is None:
+            raise StopRun("guest build")
+        if rc or not all((bindir / n).is_file() for n in ("copro-sim", "shim.so", "psl-simdrive")):
             die("Builder VM 里编译客体程序失败（没有初始化时先 psl builder init；要用 Docker 设 PSL_GUEST_BUILD=docker）")
         stamp.write_text(want + "\n")
         return bindir
@@ -124,9 +147,11 @@ def prepare(work, out):
               "clang -DTARGET_GLIBC -O2 -nostdinc -ffreestanding -fno-stack-protector -fPIC -shared "
               "-o /out/shim.so /src/monado-pico/sim/shim.c -ldl; "
               "gcc -O2 -Wall -Wextra -Werror -o /out/psl-simdrive /src/simulator/interactive/psl-simdrive.c -lm")
-    r = subprocess.run(["docker", "run", "--rm", "--name", "psl-m55-prepare", "--platform", "linux/arm64",
-                        "-v", "%s:/src:ro" % work, "-v", "%s:/out" % bindir, BUILD_IMAGE, "sh", "-c", script])
-    if r.returncode:
+    rc = run_child(["docker", "run", "--rm", "--name", "psl-m55-prepare", "--platform", "linux/arm64",
+                    "-v", "%s:/src:ro" % work, "-v", "%s:/out" % bindir, BUILD_IMAGE, "sh", "-c", script], ctl)
+    if rc is None:
+        raise StopRun("guest build")
+    if rc:
         die("编译失败")
     stamp.write_text(want + "\n")
     return bindir
@@ -208,17 +233,25 @@ class Qmp:
 class Session:
     """One QEMU run: share directory, serial log, QMP socket."""
 
-    def __init__(self, args, work):
+    ctl = None          # set per instance; a stand-in Session (tests) gets a plain Control lazily (_control)
+    _stoppable = False
+
+    def __init__(self, args, work, ctl=None, tmp=None):
+        """ctl: the run's Control (start passes one: stop requests end the QEMU rebuild and the boot wait;
+        with --gui also session.json and ctl.sock). tmp: the run directory for the UNIX sockets, when the
+        caller made it already (--gui: ctl.sock lives there before the QEMU check)."""
         self.args = args
         self.work = work
+        self.ctl = ctl or Control()
+        self._stoppable = ctl is not None
         self.full = getattr(args, "mode", "fast") == "full"
+        args.size = check_size("full" if self.full else "fast", args.size)
         self.art = artifacts(work)
         self.out = work / "simulator" / "out" / "interactive"
         self.out.mkdir(parents=True, exist_ok=True)
-        if self.full:
-            self.setup_full()
         self.share = self.out / "share"
-        self.tmp = Path(tempfile.mkdtemp(prefix="psl-sim-"))     # short path for the UNIX sockets
+        # short path for the UNIX sockets; made before setup_full so --gui's ctl.sock is up during the QEMU rebuild
+        self.tmp = Path(tmp) if tmp else Path(tempfile.mkdtemp(prefix="psl-sim-"))
         self.qmp_path = self.tmp / "qmp.sock"
         self.serial = self.out / "serial.log"
         self.proc = None
@@ -226,6 +259,18 @@ class Session:
         self.marks = {}
         self.stopping = False
         self.recording = None
+        if self.full:
+            try:
+                self.setup_full()
+            except BaseException:
+                if not tmp:
+                    shutil.rmtree(self.tmp, ignore_errors=True)
+                raise
+
+    def _control(self):
+        if self.ctl is None:
+            self.ctl = Control()
+        return self.ctl
 
     def setup_full(self):
         """Full mode: the link's backend descriptor, the Stage B kernel with the Vivian driver stack,
@@ -257,8 +302,15 @@ class Session:
                              capture_output=True, text=True)
         if chk.returncode != 0:
             log("macOS 版 Vivian QEMU 不是最新的，先构建（stages/stageB/qemu/build-qemu-macos.py）")
-            if subprocess.run([sys.executable, str(w / "stageb-qemu/qemu/build-qemu-macos.py")]).returncode:
+            ctl = self._control()
+            ctl.phase("building-qemu")
+            rc = run_child([sys.executable, str(w / "stageb-qemu/qemu/build-qemu-macos.py")],
+                           ctl if self._stoppable else None)
+            if rc is None:
+                raise StopRun("QEMU build")
+            if rc:
                 die("构建 macOS 版 Vivian QEMU 失败")
+            ctl.phase("preparing")
         self._setup_full_rest()
 
     def _setup_full_rest(self):
@@ -431,7 +483,12 @@ class Session:
         self.t_start = time.time()
         argv = self.qemu_argv(display)
         (self.out / "qemu-argv.txt").write_text(" ".join(argv) + "\n")
-        self.proc = subprocess.Popen(argv, stdout=open(self.out / "qemu.out", "w"), stderr=subprocess.STDOUT)
+        ctl = self._control()
+        # --gui: QEMU in its own session, so a signal to the front end's process group cannot kill it before
+        # the guest powers down (stop() does that)
+        kw = {"start_new_session": True} if ctl.gui else {}
+        self.proc = subprocess.Popen(argv, stdout=open(self.out / "qemu.out", "w"), stderr=subprocess.STDOUT, **kw)
+        ctl.phase("booting", qemu_pid=self.proc.pid)
         if self.full:
             log("QEMU 已启动（完整模式，链路 %s%s，%s，%s CPU，显示 %s；内核 %s）"
                 % (self.args.link, "，模型不接取帧" if self.args.no_tap else "", self.args.accel.upper(),
@@ -448,36 +505,31 @@ class Session:
         except OSError:
             return []
 
-    def watch(self, until=None, timeout=900.0):
-        """Print PSL-COMPTEST milestones as they appear; return True when `until` shows up."""
+    def watch(self, until=None, timeout=900.0, should_stop=None):
+        """Print PSL-COMPTEST milestones as they appear; return True when `until` shows up.
+        should_stop: returns True to give up early (start: a stop request); checked every 0.2 s."""
         seen = len(self.marks)
         end = time.time() + timeout
+        ctl = self._control()
         while self.alive() and time.time() < end:
+            if should_stop is not None and should_stop():
+                return False
             lines = [l for l in self.serial_lines() if "PSL-COMPTEST" in l]
             for l in lines[seen:]:
                 msg = l.split("PSL-COMPTEST", 1)[1].strip()
                 key = msg.split()[0] if msg else ""
                 self.marks.setdefault(key + "#%d" % seen, time.time() - self.t_start)
                 log("客体 +%5.1fs  %s" % (time.time() - self.t_start, msg))
+                ctl.milestone(round(time.time() - self.t_start, 1), msg)
                 seen += 1
                 if until and msg.startswith(until):
                     return True
-            time.sleep(0.2)
+            ctl.pump(0.2)
         return False
 
     def status(self):
         """results/simdrive.status (the bridge, 10 Hz) merged with results/status.txt (the desktop, 1 Hz)."""
-        st = {}
-        for name in ("simdrive.status", "status.txt"):
-            try:
-                txt = (self.share / "results" / name).read_text()
-            except OSError:
-                continue
-            for tok in txt.split():
-                if "=" in tok:
-                    k, v = tok.split("=", 1)
-                    st.setdefault(k, v)
-        return st
+        return read_status(self.share)
 
     def save_recording(self):
         """Keep this session's input and end state (before the guest shuts its desktop down)."""
@@ -519,7 +571,10 @@ class Session:
             q = Qmp(self.qmp_path, timeout=5)
             q.cmd("system_powerdown")
             q.close()
-            self.proc.wait(timeout=60)
+            if self._control().gui:
+                self._wait_gui(60)         # keeps answering ctl.sock while the guest shuts down
+            else:
+                self.proc.wait(timeout=60)
         except Exception as e:   # noqa: BLE001  -- any failure: fall back to stopping QEMU
             log("客体没有按时关机（%s），结束 QEMU" % e)
             self.proc.terminate()
@@ -529,6 +584,25 @@ class Session:
                 self.proc.kill()
         shutil.rmtree(self.tmp, ignore_errors=True)
         log("已结束，QEMU 退出码 %s" % self.proc.returncode)
+
+    def _wait_gui(self, timeout, again=5.0):
+        """--gui: wait for QEMU to exit after system_powerdown, serving ctl.sock. The power button is an edge: one
+        pressed before the guest's handler is up (a stop while booting) is lost, and the wait would run the whole
+        timeout. So it is pressed again every `again` seconds; a guest already shutting down ignores the repeats."""
+        end = time.time() + timeout
+        again_at = time.time() + again
+        while self.proc.poll() is None:
+            if time.time() >= end:
+                raise subprocess.TimeoutExpired(self.proc.args, timeout)
+            if time.time() >= again_at:
+                again_at = time.time() + again
+                try:
+                    q = Qmp(self.qmp_path, timeout=5)
+                    q.cmd("system_powerdown")
+                    q.close()
+                except Exception:   # noqa: BLE001  -- QEMU may be exiting; the timeout still applies
+                    pass
+            self.ctl.pump(0.2)
 
 
 def free_udp_port():
@@ -553,28 +627,785 @@ class PanelWatch:
         self.prev = None
         self.notice = None
 
-    def poll(self, q):
+    def poll(self, q, vst=False):
+        """One round of hooks. vst=True (--gui) also asks the display service's state (vst status)."""
         fr = hook_kv(q.hook("frame status"))
         pv = hook_kv(q.hook("preview status"))
         lv = hook_kv(q.hook("live"))
+        vs = hook_kv(q.hook("vst status")) if vst else {}
         now = time.time()
         cur = (now, int(fr.get("in", 0) or 0), int(fr.get("out", 0) or 0))
-        rate = None
-        if self.prev and cur[0] > self.prev[0]:
-            dt = cur[0] - self.prev[0]
-            rate = ((cur[1] - self.prev[1]) / dt, (cur[2] - self.prev[2]) / dt)
+        rate = panel_rate(self.prev, cur)
         self.prev = cur
-        why = None
-        if fr.get("tap") in ("off", "failed", None) and not fr:
-            why = "模型没有取帧（frame-tap 没接）"
-        elif fr.get("tap") in ("off", "failed"):
-            why = "模型没有接上 AP 的输出（frame tap=%s）" % fr.get("tap")
-        elif rate is not None and rate[0] == 0:
-            why = "AP 没有送来帧（模型收到的输入帧不再增加；屏没开、帧没有标记或合成器停了）"
-        elif rate is not None and rate[1] == 0:
-            why = "模型收到输入帧，但眼后端没有输出（eyes off 或出错）"
+        why = panel_reason(fr, rate)
         self.notice = why
-        return {"in": cur[1], "out": cur[2], "rate": rate, "frame": fr, "preview": pv, "live": lv, "no_output": why}
+        out = {"in": cur[1], "out": cur[2], "rate": rate, "frame": fr, "preview": pv, "live": lv, "no_output": why}
+        if vst:
+            out["vst"] = vs
+        return out
+
+
+def panel_rate(prev, cur):
+    """(in, out) frames per second between two (time, in, out) samples of the model's frame status."""
+    if prev and cur[0] > prev[0]:
+        dt = cur[0] - prev[0]
+        return ((cur[1] - prev[1]) / dt, (cur[2] - prev[2]) / dt)
+    return None
+
+
+def panel_reason(fr, rate):
+    """Why the panel shows nothing (Chinese, for the terminal and the app), or None when frames flow."""
+    if fr.get("tap") in ("off", "failed", None) and not fr:
+        return "模型没有取帧（frame-tap 没接）"
+    if fr.get("tap") in ("off", "failed"):
+        return "模型没有接上 AP 的输出（frame tap=%s）" % fr.get("tap")
+    if rate is not None and rate[0] == 0:
+        return "AP 没有送来帧（模型收到的输入帧不再增加；屏没开、帧没有标记或合成器停了）"
+    if rate is not None and rate[1] == 0:
+        return "模型收到输入帧，但眼后端没有输出（eyes off 或出错）"
+    return None
+
+
+# ---------------------------------------------------------------- shared metrics (start, smoke, --gui)
+
+def parse_kv(text, into=None):
+    """'a=1 b=2 …' tokens -> dict; the first value of a key wins (as Session.status always did)."""
+    st = {} if into is None else into
+    for tok in text.split():
+        if "=" in tok:
+            k, v = tok.split("=", 1)
+            st.setdefault(k, v)
+    return st
+
+
+def read_status(share):
+    """results/simdrive.status (the bridge, 10 Hz) merged with results/status.txt (the desktop, 1 Hz)."""
+    st = {}
+    for name in ("simdrive.status", "status.txt"):
+        try:
+            txt = (Path(share) / "results" / name).read_text()
+        except OSError:
+            continue
+        parse_kv(txt, st)
+    return st
+
+
+def submit_rate(last, st):
+    """psl-spaced's submitted frames per second from two status.txt samples (frames and guest uptime come
+    from the same line, so the rate is in guest time). Returns (new last sample, rate or None)."""
+    fr, up = st.get("frames", ""), st.get("uptime", "")
+    rate = None
+    if fr.isdigit() and up.replace(".", "", 1).isdigit():
+        cur = (float(up), int(fr))
+        if last and cur[0] > last[0]:
+            rate = (cur[1] - last[1]) / (cur[0] - last[0])
+        if not last or cur[0] > last[0]:
+            last = cur
+    return last, rate
+
+
+def parse_marks(text, into=None):
+    """marks.txt text (Monado's 'PSL frame mark: frame N' journal lines) -> {N: guest monotonic seconds}."""
+    out = {} if into is None else into
+    for line in text.splitlines():
+        if "PSL frame mark: frame " not in line or not line.startswith("["):
+            continue
+        t = float(line[1:line.index("]")])
+        n = int(line.split("PSL frame mark: frame ", 1)[1].split()[0])
+        out.setdefault(n, t)
+    return out
+
+
+MARK_WINDOW_S = 10.0   # live composed rate: Monado's frame marks over this much guest time
+MARK_LAG_S = 1.0       # a mark reaches marks.txt through journald, grep and 9p: skip the newest second
+
+
+def composed_fps(marks, now_s=None, window=MARK_WINDOW_S, lag=MARK_LAG_S):
+    """Frames Monado composed per second, from frame marks {N: guest seconds}.
+    now_s None (smoke): over the last 60 marks, None if fewer than two.
+    now_s (the guest's CLOCK_MONOTONIC, e.g. simdrive now_ns): marks in (now-lag-window, now-lag] / window once
+    the window is covered by the record; before that over the marks there are; 0.0 when marks stopped coming."""
+    if now_s is None:
+        recent = sorted(marks)[-60:]
+        if len(recent) > 1 and marks[recent[-1]] > marks[recent[0]]:
+            return (len(recent) - 1) / (marks[recent[-1]] - marks[recent[0]])
+        return None
+    hi = now_s - lag
+    lo = hi - window
+    ts = sorted(marks.values())
+    if not ts:
+        return None
+    inside = [t for t in ts if lo < t <= hi]
+    if ts[0] <= lo:                       # the record covers the whole window
+        return len(inside) / window
+    if len(inside) > 1 and inside[-1] > inside[0]:
+        return (len(inside) - 1) / (inside[-1] - inside[0])
+    return None
+
+
+def input_to_compose(marks, t_ev, frame=None):
+    """The guest-clock segment input -> composed frame. t_ev: when the bridge applied the input (simdrive
+    last_input_ns, seconds). Returns (first frame composed at or after the input, seconds to `frame` if given
+    (smoke --mode full: the first changed panel frame) else to that first frame; None if not in the marks)."""
+    after = sorted(n for n, t in marks.items() if t >= t_ev)
+    first = after[0] if after else None
+    if frame is not None:
+        return first, (marks[frame] - t_ev if frame in marks else None)
+    return first, (marks[first] - t_ev if first is not None else None)
+
+
+class MarksTail:
+    """marks.txt read incrementally (it grows by one line per composed frame). Keeps the newest marks."""
+
+    def __init__(self, path, keep=4000):
+        self.path = Path(path)
+        self.keep = keep
+        self.off = 0
+        self.part = b""
+        self.marks = {}
+
+    def read(self):
+        try:
+            size = self.path.stat().st_size
+        except OSError:
+            return self.marks
+        if size < self.off:                 # a new run truncated it
+            self.off, self.part, self.marks = 0, b"", {}
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self.off)
+                data = f.read()
+        except OSError:
+            return self.marks
+        self.off += len(data)
+        lines = (self.part + data).split(b"\n")
+        self.part = lines.pop()
+        new = parse_marks(b"\n".join(lines).decode(errors="replace"))
+        for n in sorted(new):
+            if self.marks and n < max(self.marks):      # Monado restarted: frame numbers begin again at 1
+                self.marks = {}
+            self.marks.setdefault(n, new[n])
+        if len(self.marks) > self.keep:
+            for n in sorted(self.marks)[:len(self.marks) - self.keep]:
+                del self.marks[n]
+        return self.marks
+
+
+class LatencyTrack:
+    """Live 输入→合成 latency on the guest clock: each new simdrive last_input_ns against the first frame mark
+    at or after it. Lower bound of input-to-picture; the authoritative number is profile's host-clock one."""
+
+    def __init__(self, keep=20):
+        self.samples = deque(maxlen=keep)
+        self.pending = None
+        self.done = None
+
+    def feed(self, last_input_ns, marks):
+        if last_input_ns and last_input_ns != self.done:
+            self.pending = last_input_ns
+        if self.pending:
+            _, lat = input_to_compose(marks, self.pending / 1e9)
+            if lat is not None:
+                self.samples.append(round(lat * 1000, 1))
+                self.done, self.pending = self.pending, None
+
+    def snapshot(self):
+        xs = sorted(self.samples)
+        med = None
+        if xs:
+            m = len(xs) // 2
+            med = xs[m] if len(xs) % 2 else round((xs[m - 1] + xs[m]) / 2, 1)
+        return {"bridge_to_compose_ms": self.samples[-1] if self.samples else None, "median_ms": med,
+                "n": len(xs), "clock": "guest"}
+
+
+def _num(v, kind=float):
+    try:
+        return kind(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def live_input(st):
+    head = st.get("head")
+    return {"mode": st.get("mode"),
+            "head": [_num(x) for x in head.split(",")] if head else None,
+            "yaw": _num(st.get("yaw")), "pitch": _num(st.get("pitch")),
+            "keyboards": _num(st.get("keyboards"), int), "mice": _num(st.get("mice"), int)}
+
+
+def live_desktop(st, submit_fps):
+    return {"submit_fps": None if submit_fps is None else round(submit_fps, 2), "xr": st.get("xr"),
+            "session": st.get("session"), "windows": _num(st.get("windows"), int),
+            "attached": _num(st.get("attached"), int), "monado": st.get("monado"), "spaced": st.get("spaced")}
+
+
+def live_model(pw):
+    """The model part of live.json from one PanelWatch.poll() result (None before the first poll)."""
+    if not pw:
+        return None
+    fr, pv, lv, vs = pw["frame"], pw["preview"], pw["live"], pw.get("vst") or {}
+    rate = pw["rate"]
+    return {"in_fps": None if rate is None else round(rate[0], 2),
+            "pairs_fps": None if rate is None else round(rate[1] / 2, 2),
+            "drops": _num(fr.get("drops"), int), "tap": fr.get("tap"), "view": pv.get("view"),
+            "stale": pv.get("stale") == "1" if "stale" in pv else None,
+            "frame_no": _num(pv.get("left"), int), "in_age_ms": _num(pv.get("in_age_ms"), int),
+            "eye_age_ms": _num(pv.get("eye_age_ms"), int), "live_msgs": _num(lv.get("msgs"), int),
+            "vst_state": vs.get("state")}
+
+
+def live_windows(path):
+    out = []
+    for wid, f in sorted(parse_windows(path).items()):
+        pos = f.get("pos")
+        out.append({"id": wid, "anchor": f.get("anchor"), "pinned": f.get("pinned") == "1" if "pinned" in f else None,
+                    "pos": [_num(x) for x in pos.split(",")] if pos else None, "width": _num(f.get("width")),
+                    "pixels": f.get("pixels"), "output": f.get("output")})
+    return out
+
+
+# ---------------------------------------------------------------- lock, stop requests, --size
+
+EXIT_LOCK_BUSY, EXIT_READY_TIMEOUT, EXIT_QEMU = 4, 5, 6
+LOCK_NAME = ".session.lock"
+LOCK_RETRY_S = 0.5
+CTL_REQUEST_S = 1.0     # ctl.sock: the whole request line must arrive within this (the launcher is single-threaded)
+SIZE_LIMITS = {"fast": (320, 4096), "full": (64, 4096)}     # per side; the app uses the same table
+
+
+def check_size(mode, size):
+    """--size for a mode, as the app checks it: WxH, fast 320..4096 per side (the guest's output mode), full
+    64..4096 per side with the width rounded down to even (the model's preview console, vivian-preview.c).
+    Returns the size to use; anything else die()s with a Chinese message."""
+    m = re.fullmatch(r"([0-9]+)x([0-9]+)", size or "")
+    if not m:
+        die("--size %s 的格式不对：要写成 宽x高，比如 1280x720" % size)
+    w, h = int(m.group(1)), int(m.group(2))
+    lo, hi = SIZE_LIMITS[mode]
+    if not (lo <= w <= hi and lo <= h <= hi):
+        die("%s %s 超出范围：每边 %d 到 %d" % ("预览窗口分辨率" if mode == "full" else "画面分辨率", size, lo, hi))
+    if mode == "full" and w % 2:
+        log("预览窗口的宽要取偶数：%s 改成 %dx%d" % (size, w - 1, h))
+        w -= 1
+    return "%dx%d" % (w, h)
+
+
+class SessionLock:
+    """One launcher run at a time (share/, full/, serial.log and the result directories are shared).
+    fcntl.flock on out/interactive/.session.lock; the file says who holds it. The kernel drops the lock when
+    the holder exits, so a crashed run never leaves it behind."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.fd = None
+
+    def acquire(self, info, retry=LOCK_RETRY_S):
+        """Non-blocking, but tried again for `retry` seconds: a front end's probe (a shared flock held for
+        microseconds) must not make a launcher that starts at that moment report "busy"."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(self.path), os.O_RDWR | os.O_CREAT, 0o644)
+        end = time.time() + retry
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.time() >= end:
+                    os.close(fd)
+                    return False
+                time.sleep(0.05)
+        os.ftruncate(fd, 0)
+        os.write(fd, (json.dumps(info, ensure_ascii=False) + "\n").encode())
+        self.fd = fd
+        return True
+
+    def holder(self):
+        try:
+            return json.loads(self.path.read_text() or "{}")
+        except (OSError, ValueError):
+            return {}
+
+    def release(self):
+        if self.fd is not None:
+            try:
+                os.ftruncate(self.fd, 0)
+                fcntl.flock(self.fd, fcntl.LOCK_UN)
+            finally:
+                os.close(self.fd)
+                self.fd = None
+
+
+_LOCK = None    # held for the life of the process
+
+
+def pid_alive(pid):
+    try:
+        os.kill(int(pid), 0)
+    except (OSError, ValueError, TypeError, OverflowError):
+        return False
+    return True
+
+
+def take_lock(work, argv):
+    """Take the run lock or exit 4 with a message naming the holder."""
+    global _LOCK
+    lock = SessionLock(work / "simulator" / "out" / "interactive" / LOCK_NAME)
+    if not lock.acquire({"pid": os.getpid(), "cmd": " ".join(["launch.py"] + list(argv)), "started": round(time.time(), 3)}):
+        h = lock.holder()
+        since = time.strftime("%H:%M:%S", time.localtime(h["started"])) if isinstance(h.get("started"), (int, float)) else "?"
+        if h.get("pid") is not None and not pid_alive(h["pid"]):
+            # the file names the last holder; someone else holds the lock right now (a short probe, or a job that
+            # just started and has not written its name yet)
+            log("错误: 模拟器正被另一个任务占用（锁文件里记的 pid %s 已经不在了，可能是刚开始或刚结束的任务）。"
+                "稍后再试" % h["pid"])
+        else:
+            log("错误: 模拟器正被另一个任务占用：pid %s，%s（%s 开始）。等它结束再试，或者先停掉它"
+                % (h.get("pid", "?"), h.get("cmd", "命令不明"), since))
+        sys.exit(EXIT_LOCK_BUSY)
+    _LOCK = lock
+    return lock
+
+
+class StopRun(Exception):
+    """A stop request arrived while a build job ran (start only); the job was ended."""
+
+
+class Control:
+    """Stop requests for one run. Plain start: the signal handlers set the flag and pump() only waits.
+    GuiControl adds session.json, live.json and ctl.sock; the hooks below are no-ops here."""
+
+    gui = False
+
+    def __init__(self):
+        self.stop = False
+        self.reason = None
+        self.signum = None           # the signal behind a "signal" stop (SIGINT or SIGTERM)
+
+    def request_stop(self, reason):
+        if not self.stop:
+            self.stop, self.reason = True, reason
+
+    def pump(self, timeout):
+        """Wait up to `timeout` seconds (serving requests in GuiControl); True once a stop was requested."""
+        if timeout > 0 and not self.stop:
+            time.sleep(timeout)
+        return self.stop
+
+    def phase(self, name, **kw):
+        pass
+
+    def milestone(self, t, text):
+        pass
+
+    def error(self, kind, text, file=None):
+        pass
+
+    def update(self, **kw):
+        pass
+
+
+def end_child(p, waits=((signal.SIGINT, 20), (signal.SIGTERM, 10))):
+    """End a build job like Ctrl+C would (SIGINT, so it cleans up), then SIGTERM, then SIGKILL."""
+    for sig, wait in waits:
+        if p.poll() is not None:
+            return
+        try:
+            p.send_signal(sig)
+            p.wait(timeout=wait)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+        except OSError:
+            return
+    if p.poll() is None:
+        p.kill()
+        p.wait()
+
+
+CHILD_GRACE_S = 30.0    # a build job that got the terminal's Ctrl+C itself: time to clean up (e.g. power the Builder VM down)
+
+
+def tty_foreground():
+    """True when this process group is the foreground group of a controlling terminal: a Ctrl+C typed there
+    went to every process in the group, our build children included."""
+    try:
+        fd = os.open("/dev/tty", os.O_RDONLY | os.O_NOCTTY)
+    except OSError:
+        return False                 # no controlling terminal (the app, a service)
+    try:
+        return os.tcgetpgrp(fd) == os.getpgrp()
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def child_got_signal(ctl, kw):
+    """The stop came from SIGINT typed at the terminal, and the child shares our process group: it has the
+    SIGINT already. A second one from end_child would cut its own cleanup short."""
+    return (ctl.reason == "signal" and ctl.signum == signal.SIGINT and not kw.get("start_new_session")
+            and tty_foreground())
+
+
+def run_child(argv, ctl=None, **kw):
+    """subprocess.run(argv).returncode; with a Control, polled every 0.2 s and ended on a stop request
+    (returns None then, also when the child ended by itself after the request, e.g. Ctrl+C reached it).
+    A Ctrl+C from the terminal reaches the child too: then it gets CHILD_GRACE_S to finish on its own before
+    SIGTERM; any other stop (ctl, stdin EOF, a signal sent to the launcher alone) sends SIGINT first."""
+    if ctl is None:
+        return subprocess.run(argv, **kw).returncode
+    p = subprocess.Popen(argv, **kw)
+    try:
+        while p.poll() is None:
+            if ctl.pump(0.2):
+                name = Path(argv[1] if len(argv) > 1 else argv[0]).name
+                if child_got_signal(ctl, kw):
+                    log("停止：构建（%s）也收到了 Ctrl+C，等它自己收尾（最多 %d 秒）" % (name, CHILD_GRACE_S))
+                    end = time.time() + CHILD_GRACE_S
+                    while p.poll() is None and time.time() < end:
+                        ctl.pump(0.2)
+                    end_child(p, waits=((signal.SIGTERM, 10),))
+                else:
+                    log("停止：结束正在运行的构建（%s）" % name)
+                    end_child(p)
+                return None
+    except BaseException:
+        end_child(p)
+        raise
+    return None if ctl.stop else p.returncode
+
+
+def qemu_exit_text(s, lines=20):
+    """Chinese text for a QEMU that exited on its own: the exit code and the end of qemu.out."""
+    try:
+        tail = (s.out / "qemu.out").read_text(errors="replace").splitlines()[-lines:]
+    except OSError:
+        tail = []
+    rc = s.proc.returncode if s.proc is not None else None
+    return "QEMU 自己退出了（退出码 %s）。qemu.out 最后几行：\n%s" % (rc, "\n".join(tail) if tail else "（空）")
+
+
+# ---------------------------------------------------------------- --gui: session.json, live.json, ctl.sock
+
+SESSION_SCHEMA = "psl-sim-session/1"
+LIVE_SCHEMA = "psl-sim-live/1"
+LIVE_EVERY_S = 2.0
+VIEWS = ("ap", "left", "right", "sbs")
+
+
+def write_json_atomic(path, doc):
+    """Readers (the app) never see half a file: write next to it, then rename over it."""
+    path = Path(path)
+    tmp = path.with_name(".%s.%d.tmp" % (path.name, os.getpid()))
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n")
+    os.replace(str(tmp), str(path))
+
+
+class GuiControl(Control):
+    """start --gui: the contract with a front end (docs/simulator/gui-control.md).
+
+    Single-threaded: pump(timeout) waits on ctl.sock, stdin and a wake-up pipe with select() and serves one
+    request at a time. The launcher calls it from every wait: the QEMU rebuild, the guest build, watch()
+    (every 0.2 s), the main loop (every 2 s) and stop(). So ctl `view` runs on the launcher's own QMP
+    connection between two PanelWatch polls and the two never interleave on the model's hook property."""
+
+    gui = True
+
+    def __init__(self, out, args, run_dir, stdin_fd=None, fake=False):
+        super().__init__()
+        self.out = Path(out)
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.run_dir = Path(run_dir)
+        self.session_path = self.out / "session.json"
+        self.live_path = self.out / "live.json"
+        self.ctl_path = self.run_dir / "ctl.sock"
+        self.full = getattr(args, "mode", "fast") == "full"
+        self.t0 = time.time()
+        self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.srv.bind(str(self.ctl_path))
+        self.srv.listen(8)
+        if stdin_fd is None:
+            try:
+                stdin_fd = sys.stdin.fileno()
+            except (AttributeError, OSError, ValueError):
+                stdin_fd = -1                    # no stdin at all: nothing to watch for EOF
+        self.stdin_fd = stdin_fd if stdin_fd >= 0 else None
+        self.stdin_buf = b""
+        self.wake_r, self.wake_w = os.pipe()
+        for fd in (self.wake_r, self.wake_w):
+            os.set_blocking(fd, False)
+        self.on_view = None          # set by start once the main QMP connection is up (full mode, ready)
+        self.model = None
+        self.no_output = None
+        self.share = None
+        self.marks = None
+        self.latency = LatencyTrack()
+        self.submit_last, self.submit_fps = None, None
+        self.last_live = 0.0
+        self.closed = False
+        self.doc = {
+            "schema": SESSION_SCHEMA, "pid": os.getpid(), "qemu_pid": None, "cmd": "start",
+            "argv": sys.argv[1:], "fake": bool(fake),
+            "mode": getattr(args, "mode", "fast"), "link": args.link if self.full else None,
+            "no_tap": bool(getattr(args, "no_tap", False)) if self.full else False,
+            "display": getattr(args, "display", "cocoa"), "size": args.size, "smp": args.smp, "mem": args.mem,
+            "accel": args.accel if self.full else "hvf",      # fast mode is always HVF
+            "gpu": "lvp",                                     # the guest renders with Lavapipe (Venus: later)
+            "phase": "preparing", "started": round(self.t0, 3), "updated": round(self.t0, 3), "ready_s": None,
+            "ctl": str(self.ctl_path), "qmp_tools": str(self.run_dir / "qmp-tools.sock"), "run_dir": str(self.run_dir),
+            "out": str(self.out), "live": str(self.live_path), "share": str(self.out / "share"),
+            "serial": str(self.out / "serial.log"), "qemu_out": str(self.out / "qemu.out"),
+            "milestones": [], "errors": [], "exit_code": None, "recording": None}
+        _ON_DIE.append(self._on_die)
+        self.write_session()
+        self.write_live()
+
+    # -- state ------------------------------------------------------------------------------------
+    def elapsed(self):
+        return round(time.time() - self.t0, 1)
+
+    def request_stop(self, reason):
+        super().request_stop(reason)
+        try:
+            os.write(self.wake_w, b"x")          # wake a select() in progress (signal handlers come here too)
+        except OSError:
+            pass
+
+    def update(self, **kw):
+        self.doc.update(kw)
+        self.write_session()
+
+    def phase(self, name, **kw):
+        if self.doc["phase"] == "failed" and name != "failed":
+            return
+        self.doc["phase"] = name
+        if name == "ready" and "ready_s" not in kw:
+            kw["ready_s"] = self.elapsed()
+        self.doc.update(kw)
+        self.write_session()
+        self.write_live()
+
+    def milestone(self, t, text):
+        self.doc["milestones"].append({"t": t, "text": text})
+        if text.startswith("timeout "):
+            what = text.split()[1] if len(text.split()) > 1 else "?"
+            diag = Path(self.doc["share"]) / "results" / ("diag-%s.txt" % what)
+            self.error("guest-timeout", "客体等「%s」超时：%s（诊断在 diag-%s.txt）" % (what, text, what), diag)
+        else:
+            self.write_session()
+
+    def error(self, kind, text, file=None):
+        self.doc["errors"].append({"t": self.elapsed(), "kind": kind, "text": text,
+                                   "file": str(file) if file else None})
+        self.write_session()
+
+    def _on_die(self, msg):
+        self.error("die", msg)
+        self.phase("failed")
+
+    def set_model(self, pw):
+        self.model = live_model(pw) if pw else self.model
+        if pw is not None:
+            self.no_output = pw["no_output"]
+
+    def finish(self, code, **kw):
+        """The run is over: final phase and exit code; ctl.sock goes away."""
+        self.doc.update(kw)
+        self.doc["exit_code"] = code
+        if self.doc["phase"] != "failed":
+            self.doc["phase"] = "stopped" if code == 0 else "failed"
+        self.on_view = None
+        self.write_session()
+        self.write_live()
+        self.close()
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        if self._on_die in _ON_DIE:
+            _ON_DIE.remove(self._on_die)
+        for o in (self.srv,):
+            try:
+                o.close()
+            except OSError:
+                pass
+        for fd in (self.wake_r, self.wake_w):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            self.ctl_path.unlink()
+        except OSError:
+            pass
+
+    # -- files ------------------------------------------------------------------------------------
+    def write_session(self):
+        self.doc["updated"] = round(time.time(), 3)
+        write_json_atomic(self.session_path, self.doc)
+
+    def live_snapshot(self):
+        st = {}
+        if self.share is not None and self.doc["phase"] in ("booting", "ready", "stopping"):
+            st = read_status(self.share)
+            self.submit_last, r = submit_rate(self.submit_last, st)
+            if r is not None:
+                self.submit_fps = r
+            marks = self.marks.read() if self.marks else {}
+            now_ns = _num(st.get("now_ns"), int)
+            cfps = composed_fps(marks, now_ns / 1e9) if now_ns else None
+            self.latency.feed(_num(st.get("last_input_ns"), int), marks)
+            windows = live_windows(self.share / "results" / "windows.txt")
+        else:
+            cfps, windows = None, []
+        return {"schema": LIVE_SCHEMA, "t": round(time.time(), 3), "phase": self.doc["phase"],
+                "elapsed": self.elapsed(), "uptime": _num(st.get("uptime")),
+                "input": live_input(st), "desktop": live_desktop(st, self.submit_fps if st else None),
+                "composed_fps": None if cfps is None else round(cfps, 2), "latency": self.latency.snapshot(),
+                "model": self.model if self.full and self.doc["phase"] == "ready" else None,
+                "no_output": self.no_output if self.full else None, "windows": windows}
+
+    def write_live(self):
+        self.last_live = time.time()
+        self.live = self.live_snapshot()
+        write_json_atomic(self.live_path, self.live)
+
+    # -- requests ---------------------------------------------------------------------------------
+    def readers(self):
+        r = [self.srv, self.wake_r]
+        if self.stdin_fd is not None:
+            r.append(self.stdin_fd)
+        return r
+
+    def on_readable(self, x):
+        if x is self.srv:
+            self.serve_one()
+        elif x == self.wake_r:
+            try:
+                os.read(self.wake_r, 512)
+            except OSError:
+                pass
+        elif x == self.stdin_fd:
+            self.read_stdin()
+
+    def pump(self, timeout):
+        if self.closed:
+            return super().pump(timeout)
+        end = time.time() + max(0.0, timeout)
+        stop0 = self.stop
+        while True:
+            try:
+                r, _, _ = select.select(self.readers(), [], [], max(0.0, end - time.time()))
+            except (OSError, ValueError):
+                r = []
+            for x in r:
+                self.on_readable(x)
+            self.tick()
+            if time.time() - self.last_live >= LIVE_EVERY_S:
+                self.write_live()
+            # a new stop request ends the wait at once (the wake-up pipe makes select return); once stopping,
+            # callers (stop()'s wait for QEMU) still wait the whole timeout and keep serving requests
+            if (self.stop and not stop0) or time.time() >= end:
+                return self.stop
+
+    def tick(self):
+        """Called once per pump round (simfake drives its fake guest from here)."""
+
+    def read_stdin(self):
+        try:
+            data = os.read(self.stdin_fd, 4096)
+        except OSError:
+            data = b""
+        if not data:
+            self.stdin_fd = None           # EOF: the front end went away (closed or crashed): stop
+            if not self.stop:
+                log("标准输入关闭了：停止")
+            self.request_stop("stdin-eof")
+            return
+        self.stdin_buf += data
+        while b"\n" in self.stdin_buf:
+            line, self.stdin_buf = self.stdin_buf.split(b"\n", 1)
+            key = line.decode(errors="replace").strip().lower()
+            if key in PREVIEW_VIEWS:       # the terminal's a/l/r/s keys work here too
+                rep = self.handle({"op": "view", "view": PREVIEW_VIEWS[key]})
+                print("\n[预览] %s" % (rep.get("reply") or rep.get("error")), flush=True)
+                self.write_live()          # model.view follows at once, as after a ctl request
+
+    def serve_one(self):
+        try:
+            conn, _ = self.srv.accept()
+        except OSError:
+            return
+        try:
+            # one deadline for the whole request: a silent or trickling client holds the launcher (no polling,
+            # no live.json, no QEMU-exit check) for at most CTL_REQUEST_S
+            end = time.time() + CTL_REQUEST_S
+            data = b""
+            while b"\n" not in data and len(data) < 65536:
+                left = end - time.time()
+                if left <= 0:
+                    raise socket.timeout("ctl request")
+                conn.settimeout(left)
+                b = conn.recv(4096)
+                if not b:
+                    break
+                data += b
+            rep = self.handle(data.split(b"\n", 1)[0])
+            conn.settimeout(CTL_REQUEST_S)
+            conn.sendall((json.dumps(rep, ensure_ascii=False) + "\n").encode())
+        except (OSError, socket.timeout):
+            pass
+        finally:
+            conn.close()
+        self.write_live()
+
+    def handle(self, raw):
+        """One request (bytes or dict) -> the reply dict."""
+        req = raw
+        if isinstance(raw, (bytes, str)):
+            try:
+                req = json.loads(raw)
+            except ValueError:
+                req = None
+        if not isinstance(req, dict) or not isinstance(req.get("op"), str):
+            return self.bad(None, "看不懂的请求：要一行 JSON，带 op")
+        op = req["op"]
+        if op == "ping":
+            return {"ok": True, "op": op, "pid": os.getpid(), "phase": self.doc["phase"]}
+        if op == "status":
+            return {"ok": True, "op": op, "live": self.live_snapshot()}
+        if op == "stop":
+            phase = self.doc["phase"]
+            self.request_stop("ctl")
+            return {"ok": True, "op": op, "phase": phase}
+        if op == "view":
+            v = req.get("view")
+            if v not in VIEWS:
+                return self.bad(op, "view 只能是 ap、left、right、sbs")
+            if not self.full:
+                return self.err(op, "not_full", "快速模式只有一个画面，没有 AP、左眼、右眼的预览")
+            if self.doc["phase"] != "ready" or self.on_view is None:
+                return self.err(op, "not_ready", "客体还没就绪，就绪以后才能切换预览")
+            try:
+                reply = self.on_view(v)
+            except Exception as e:      # noqa: BLE001  -- QMP failure: tell the front end
+                return self.err(op, "hook_failed", "切换预览失败：%s" % e)
+            ok = isinstance(reply, str) and reply.startswith("ok view=")
+            if ok and self.model is not None:
+                self.model["view"] = v
+            if not ok:
+                return self.err(op, "hook_failed", "模型没有切换预览：%s" % reply)
+            return {"ok": True, "op": op, "view": v, "reply": reply}
+        return self.bad(op, "不认识的 op：%s（只有 ping、status、view、stop）" % op)
+
+    @staticmethod
+    def err(op, code, text):
+        return {"ok": False, "op": op, "code": code, "error": text}
+
+    def bad(self, op, text):
+        return self.err(op, "bad_request", text)
 
 
 def cmd_prepare(args):
@@ -585,19 +1416,71 @@ def cmd_prepare(args):
 
 def cmd_start(args):
     work = find_work()
-    s = Session(args, work)
-    s.stage_share(prepare(work, s.out))
-    s.start(args.display)
-    stop = {"flag": False}
+    gui = getattr(args, "gui", False)
+    run_dir = Path(tempfile.mkdtemp(prefix="psl-sim-")) if gui else None
+    ctl = GuiControl(work / "simulator" / "out" / "interactive", args, run_dir) if gui else Control()
 
-    def on_sig(*_):
-        stop["flag"] = True
+    def on_sig(signum, _frame):
+        if not ctl.stop:
+            ctl.signum = signum
+        ctl.request_stop("signal")
+    # before the QEMU check and the guest build: a stop request ends those too, and the boot wait
     signal.signal(signal.SIGINT, on_sig)
     signal.signal(signal.SIGTERM, on_sig)
+    if not gui:
+        return start_session(args, work, ctl)
+    code = 1
     try:
-        if not s.watch(until="ready", timeout=args.ready_timeout):
-            if s.alive() and not stop["flag"]:
+        code = start_session(args, work, ctl)
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else 1
+    except Exception as e:           # noqa: BLE001  -- record it for the front end, then the traceback
+        traceback.print_exc()
+        ctl.error("die", "启动器内部错误：%s: %s" % (type(e).__name__, e))
+        ctl.phase("failed")
+        code = 1
+    finally:
+        ctl.finish(code)
+        shutil.rmtree(run_dir, ignore_errors=True)
+    sys.exit(code)
+
+
+def start_session(args, work, ctl):
+    """start's run: build, boot, watch, stop. Returns the --gui exit code (0, 5 ready timeout, 6 QEMU exited
+    on its own); plain start ignores it (exit 0 as always)."""
+    gui = ctl.gui
+    s = None
+    try:
+        s = Session(args, work, ctl=ctl, tmp=getattr(ctl, "run_dir", None))
+        if gui:
+            ctl.share, ctl.marks = s.share, MarksTail(s.share / "results" / "marks.txt")
+            ctl.update(size=args.size)
+        s.stage_share(prepare(work, s.out, ctl=ctl))
+    except StopRun:
+        pass
+    # --gui: serve a ctl stop or stdin EOF that arrived while nothing was pumping (setup, a guest build that was
+    # already up to date), so QEMU is not started only to be powered down. Plain start: a no-op.
+    ctl.pump(0)
+    if ctl.stop:
+        log("已停止（QEMU 还没有启动）")
+        if s is not None:
+            s.stop()
+        return 0
+    code = 0
+    q = None
+    try:
+        # inside the try: if anything fails after Popen (a full disk while writing session.json), the finally
+        # below still powers QEMU down; under --gui it runs in its own session and nothing else would reach it
+        s.start(args.display)
+        if not s.watch(until="ready", timeout=args.ready_timeout, should_stop=lambda: ctl.stop):
+            if s.alive() and not ctl.stop:
                 log("没有等到客体就绪（%ss），看 %s" % (args.ready_timeout, s.serial))
+                if gui:
+                    ctl.error("ready-timeout", "等了 %s 秒客体还没就绪" % args.ready_timeout, s.serial)
+                    return EXIT_READY_TIMEOUT
+            elif gui and not s.alive() and not ctl.stop:
+                ctl.error("qemu-exit", qemu_exit_text(s), s.out / "qemu.out")
+                return EXIT_QEMU
         else:
             log("就绪：启动用时 %.1f 秒" % (time.time() - s.t_start))
             log("操作：在窗口里点一下抓住鼠标；F1 切换 视角/应用；视角模式下 鼠标转头、WASD 移动、E/Q 升降、"
@@ -605,17 +1488,22 @@ def cmd_start(args):
             if s.full:
                 log("完整模式：窗口先显示设备模型的预览（双眼并排）；在这个终端输入 a / l / r / s 回车切换 "
                     "AP 输出 / 左眼 / 右眼 / 双眼并排。QEMU 窗口的 View 菜单里还有虚拟显卡本身的输出")
+            ctl.phase("ready", ready_s=round(time.time() - s.t_start, 1))
         last = None                       # (guest uptime, frames): both from the same line of status.txt
         fps = ""
-        q = None
         watch = PanelWatch()
         said = None
         stdin_ok = True
-        if s.full and s.alive():
+        if s.full and s.alive() and not ctl.stop:
             q = Qmp(s.qmp_path)
-        while s.alive() and not stop["flag"]:
-            if q is not None and stdin_ok:
-                import select
+            if gui:
+                ctl.on_view = lambda v: q.hook("preview " + v)
+        while s.alive() and not ctl.stop:
+            if gui:
+                ctl.pump(2.0)             # ctl.sock and stdin; view requests run here, between two polls
+                if ctl.stop or not s.alive():
+                    break
+            elif q is not None and stdin_ok:
                 r, _, _ = select.select([sys.stdin], [], [], 2.0)
                 if r:
                     line = sys.stdin.readline()
@@ -629,21 +1517,22 @@ def cmd_start(args):
             pw = None
             if q is not None:
                 try:
-                    pw = watch.poll(q)
+                    pw = watch.poll(q, vst=gui)
                 except (OSError, RuntimeError, EOFError) as e:
                     print("\n[模型] 查询失败：%s" % e)
                 if pw and pw["no_output"] != said:
                     said = pw["no_output"]
                     print("\n[面板] %s" % ("面板无输出：" + said if said else "面板有输出了"))
+                    if gui and said:
+                        ctl.error("panel", "面板无输出：" + said)
+            if gui:
+                ctl.set_model(pw)
+                ctl.write_live()
             if not st:
                 continue
-            fr, up = st.get("frames", ""), st.get("uptime", "")
-            if fr.isdigit() and up.replace(".", "", 1).isdigit():
-                cur = (float(up), int(fr))
-                if last and cur[0] > last[0]:
-                    fps = " 帧率 %.1f" % ((cur[1] - last[1]) / (cur[0] - last[0]))
-                if not last or cur[0] > last[0]:
-                    last = cur
+            last, rate = submit_rate(last, st)
+            if rate is not None:
+                fps = " 帧率 %.1f" % rate
             model = ""
             if pw and pw["rate"]:
                 model = " 模型 入 %.1f 出 %.1f 帧/秒 帧号 %s" % (pw["rate"][0], pw["rate"][1] / 2,
@@ -652,11 +1541,19 @@ def cmd_start(args):
                                                              st.get("yaw", "?"), st.get("pitch", "?"), fps, model),
                   end="", flush=True)
         print()
+        if gui and not ctl.stop and s.proc is not None and s.proc.poll() not in (None, 0):
+            ctl.error("qemu-exit", qemu_exit_text(s), s.out / "qemu.out")
+            code = EXIT_QEMU
     finally:
         if q is not None:
             q.close()
+        if gui:
+            ctl.on_view = None
+            ctl.phase("stopping")
         s.stop()
-
+        if gui:
+            ctl.update(recording=str(s.recording) if s.recording else None)
+    return code
 
 def ppm_diff(a, b):
     """Fraction of pixels that differ between two P6 PPM files of the same size."""
@@ -690,17 +1587,10 @@ def ppm_diff(a, b):
 
 def marks_times(path):
     """marks.txt (Monado's 'PSL frame mark: frame N' journal lines) -> {N: guest monotonic seconds}."""
-    out = {}
     try:
-        for line in Path(path).read_text(errors="replace").splitlines():
-            if "PSL frame mark: frame " not in line or not line.startswith("["):
-                continue
-            t = float(line[1:line.index("]")])
-            n = int(line.split("PSL frame mark: frame ", 1)[1].split()[0])
-            out.setdefault(n, t)
+        return parse_marks(Path(path).read_text(errors="replace"))
     except OSError:
-        pass
-    return out
+        return {}
 
 
 def transcript_frames(path, start_line=0):
@@ -849,10 +1739,7 @@ def cmd_smoke_full(args):
                 mt = marks_times(s.share / "results" / "marks.txt")
             # the first composed frame at or after the input: frame numbers are Monado's, so look up the time
             t_ev = int(st["last_input_ns"]) / 1e9
-            after = sorted(n for n, t in mt.items() if t >= t_ev)
-            if changed_no in mt:
-                lat = mt[changed_no] - t_ev
-            report["first_frame_after_input"] = after[0] if after else None
+            report["first_frame_after_input"], lat = input_to_compose(mt, t_ev, changed_no)
         report["input_to_changed_frame_guest_s"] = lat and round(lat, 3)
         check("面板画面随头动而变，以帧号关联输入和面板",
               changed_no is not None,
@@ -1118,10 +2005,9 @@ def cmd_smoke(args):
         if st0 and st1.get("frames", "").isdigit() and float(st1["uptime"]) > float(st0["uptime"]):
             report["desktop_fps"] = round((int(st1["frames"]) - int(st0["frames"])) /
                                           (float(st1["uptime"]) - float(st0["uptime"])), 2)
-        mk = marks_times(s.share / "results" / "marks.txt")
-        recent = sorted(mk)[-60:]
-        if len(recent) > 1 and mk[recent[-1]] > mk[recent[0]]:
-            report["compositor_fps"] = round((len(recent) - 1) / (mk[recent[-1]] - mk[recent[0]]), 2)
+        cfps = composed_fps(marks_times(s.share / "results" / "marks.txt"))
+        if cfps is not None:
+            report["compositor_fps"] = round(cfps, 2)
         check("桌面在出帧", report.get("desktop_fps", 0) > 0,
               "psl-spaced 提交 %s 帧/秒；Monado 实际合成 %s 帧/秒（帧号标记，%s 的链路帧，软件渲染）"
               % (report.get("desktop_fps"), report.get("compositor_fps"), "3552x3840"))
@@ -1487,6 +2373,11 @@ def main():
         p.add_argument("--ready-timeout", type=float, default=600)
         if name == "start":
             p.add_argument("--display", choices=("cocoa", "none"), default="cocoa")
+            p.add_argument("--gui", action="store_true",
+                           help="给前端用（macOS 应用）：写 session.json 和 live.json，开控制套接字，标准输入关闭就停止；"
+                                "见 docs/simulator/gui-control.md")
+            p.add_argument("--fake", action="store_true", help="和 --gui、--out 一起用：不启动 QEMU 的替身，测前端用")
+            p.add_argument("--out", default="", help="--fake 的输出目录（session.json、live.json、inputs.jsonl）")
         elif name == "smoke":
             p.add_argument("--seconds", type=float, default=20, help="测帧率的时长")
         elif name == "profile":
@@ -1507,6 +2398,14 @@ def main():
             p.add_argument("--tolerance", type=float, default=0.05, help="窗口位置允许的差（米）")
     sub.add_parser("prepare")
     args = ap.parse_args()
+    if args.cmd == "start" and (args.fake or args.out) and not (args.fake and args.gui and args.out):
+        ap.error("--fake 要和 --gui、--out 目录一起用")
+    if args.cmd == "start" and args.fake:
+        # the stand-in for front-end tests: its own out dir, no QEMU, no build tree, not the run lock
+        sys.path.insert(0, str(HERE))
+        import simfake                # noqa: E402  (simulator/interactive/simfake.py)
+        sys.exit(simfake.run(args, sys.modules[__name__]))
+    take_lock(find_work(), sys.argv[1:])
     {"start": cmd_start, "smoke": cmd_smoke, "replay": cmd_replay, "prepare": cmd_prepare,
      "profile": cmd_profile}[args.cmd](args)
 
