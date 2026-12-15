@@ -108,7 +108,7 @@ simulator/gpu/venus/run-guest.sh --name trace3 --kernel venus --trace --lvp \
 
 测量时没有别的 QEMU 在跑（开始时 `pgrep qemu-system` 为空，系统 GPU 空闲利用率 2–4 %）。trace3 期间我在宿主上直接跑过约 1 秒的 MoltenVK 对照（不在注入范围内，不影响命令缓冲计数）。
 
-## 4. 接入 Monado（M5.10.5）
+## 4. 接入 Monado（M5.10.4）
 
 快速模式的空间桌面原样运行（`simulator/interactive/guest/run.sh` 不改，拷进共享目录），外面包一层 [`guest/desktop.sh`](../../simulator/gpu/venus/guest/desktop.sh)：装 `vulkan-virtio`，用运行时配置给 psl 用户的 systemd 设 `VK_DRIVER_FILES`（Venus 或 Lavapipe）。QEMU 设备加 `xres=1280,yres=720`，客体就绪后保持若干秒、QMP 截屏、关机。
 
@@ -446,6 +446,19 @@ MR 的 displaytest 原来没有 `-venus` 描述。12-14 补了两份（`vivian-q
 - **12-14 后续（M5.11 第四轮）：** 目录相机按内容复用平面，头不动时相机段 7.4 → 0.2 ms。Venus 上 MR 24.2 → 29.7 对/秒（交替 3 轮），模型 20.5 → 13.7 ms/帧。见 [m511-results.md](m511-results.md) 第 11 节。
 
 **DRM 租约（dumb 扫描输出）的读回代价没有单测**：`launch.py` 的完整模式只有窗口路径。租约下 Monado 每帧多一次 GPU → dumb buffer 的读回，`desktop-lease` 和 displaytest 的租约运行都只验证了画面，没有计时。
+
+**哪一步在 GPU 上、哪一步在 CPU 上（`--gpu venus`，12-14 核对代码后记）：**
+
+| 环节 | 在哪里执行 | 说明 |
+|---|---|---|
+| 应用画面（psl-desktop 的窗口内容） | CPU | sway 用 pixman 合成窗口；psl-spaced 每帧两次 CPU 拷贝（共享内存 → 像素 → 暂存缓冲），再由 GPU 拷进图像 |
+| Monado 图层合成、畸变网格、DFS 编码、元数据行 | **Apple GPU** | 经 Venus → virglrenderer → MoltenVK → Metal；Metal 命令缓冲记录确认在 Apple M4 上完成 |
+| 窗口路径交出眼帧 | GPU 拷贝 + CPU 拷贝 | Venus WSI 走软件路径（宿主没有 dma-buf）：GPU 拷到缓冲，再 CPU 拷进 wl_shm；sway 的 pixman 合成到 HMD 输出的 dumb buffer |
+| 租约路径交出眼帧 | GPU 拷贝 + CPU 拷贝 | `LEASE_SCANOUT=dumb`：GPU 把图像拷到主机可见缓冲，等栅栏，再 CPU 拷进 dumb buffer |
+| 扫描输出到 Vivian 模型 | CPU | virtio-gpu 2D 的 TRANSFER_TO_HOST / RESOURCE_FLUSH，整帧拷贝约 55 MB（MR 约 109 MB）；取帧点再把显示面转成 RGB |
+| Vivian 模型（DFS 展开、MR 相机和混合、面板输出） | 宿主 CPU 线程池 | 这是在模拟设备硬件，按设计就在 CPU 上 |
+
+上屏这几步要上 GPU，需要 macOS 宿主上的 dma-buf 或 blob 扫描输出（MoltenVK、virglrenderer、QEMU 都没有），不是 M5.10 能做的事。窗口路径的 CPU 拷贝和租约路径的 dumb 读回都没有单独计时。
 
 ### 8.7 复现（第二轮）
 

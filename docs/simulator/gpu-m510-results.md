@@ -2,7 +2,7 @@
 
 2026-12-12 · Mac mini M4，16 GB，macOS 26.5.1，HVF。按 [加速与测试策略](acceleration-and-testing.md) 的 M5.10.1–M5.10.5 做了两条候选路线，各有一份完整记录：[Venus（virglrenderer + MoltenVK）](gpu-venus.md)、[rutabaga / gfxstream](gpu-gfxstream.md)。两条路线用同一套客体样例（[`simulator/gpu/samples/`](../../simulator/gpu/samples/)）、同一客体镜像和同样的指标。
 
-> **现状（2026-12-14）：Venus 路线已经打通空间桌面的完整 GPU 渲染链路**（第二轮，下面“第二轮”一节）：psl-desktop → Monado → 双眼输出都在 Apple GPU 上渲染，`psl displaytest --gpu venus` 的 Bypass、DPU、MR（窗口和租约）全部通过。下面这段是第一轮（12-12）的结论，留作记录：M5.10.4 当时挡在跨进程共享图像上，第二轮给客体 Mesa 加了一个补丁（宿主没有 dma-buf 时用 OPAQUE_FD 作渲染端句柄类型，gpu-venus.md 第 8 节）以后，Venus 上跨进程共享图像能用了；gfxstream 路线没有继续，仍停在那里。
+> **现状（2026-12-14）：M5.10 作为研究里程碑完成。Venus 路线下空间桌面的 XR 合成在 Apple GPU 上执行，链路端到端正确**（第二轮，下面“第二轮”一节）：Monado 的图层合成、畸变、DFS 编码在 Apple GPU 上；窗口合成和上屏仍经 CPU（sway 的 pixman、WSI 共享内存或租约的 dumb 读回、virtio-gpu 2D 整帧拷贝，见 [gpu-venus.md](gpu-venus.md) 8.6 末尾的表）。`psl displaytest --gpu venus` 的 Bypass 窗口 / 租约、DPU 窗口 / 租约、MR 窗口 / 租约六格全部通过（DPU 租约 9/9 在 12-15 补上，`20261215-002434-display`）。下面这段是第一轮（12-12）的结论，留作记录：M5.10.4 当时挡在跨进程共享图像上，第二轮给客体 Mesa 加了一个补丁（宿主没有 dma-buf 时用 OPAQUE_FD 作渲染端句柄类型，gpu-venus.md 第 8 节）以后，Venus 上跨进程共享图像能用了；gfxstream 路线没有继续，仍停在那里。
 
 **第一轮结论（12-12）：客体的离屏 Vulkan 工作能正确地交给 Apple GPU，两条路线都做到了；Monado 两条都接不上，都停在 M5.10.4，阻塞点都在 macOS 宿主缺跨进程共享图像。日常桌面和回归继续用 Lavapipe。** 两条路线都只在显式选用时生效（单独的 QEMU 和脚本），不影响默认路径。
 
@@ -34,7 +34,7 @@
 | 跨进程共享图像（Monado 的前提） | Mesa（+17/−1）和 virglrenderer（+140/−1）各一个补丁后，Venus 下两个进程共享 optimal 外部图像 4 种尺寸 × 8 帧全对；换回原包驱动明确报不支持 | `runs/20261213-060540-share-r2`、`-060702-share-stock-r2` |
 | 单图层静态 / 窗口模式（desktop/ 自带的场景和判定器） | desktop-window PASS 80/0；Lavapipe 对照 80/0 | `desk/20261213-060941-desktop-window-venus` |
 | DRM 租约 | desktop-lease PASS 81/0；Venus 的图像不能在租来的 fd 上直接扫描输出，固定走 dumb（每帧读回一次）；Lavapipe 对照 81/0 | `desk/20261213-061256-desktop-lease-venus` |
-| 多图层 | 只在 desktop-window 的 3 个 quad 图层上看过画面；MR（Alpha 混合）没测：要 `desk-drag` 录制，displaytest 的 MR 用例还没有 Venus 描述 | — |
+| 多图层 | 只在 desktop-window 的 3 个 quad 图层上看过画面；MR（Alpha 混合）没测：要 `desk-drag` 录制，displaytest 的 MR 用例还没有 Venus 描述（12-14 已补测：MR 窗口和租约多图层三类区域最大偏差 0，见下面“MR 在 Venus 上”） | — |
 | Vivian 取帧点（`psl displaytest --gpu venus`） | GPU 核对 3 次都通过（Monado 和测试画面客户端只加载补丁版 Venus 驱动，设备 `Virtio-GPU Venus (Apple M4)`）；第一次（原来的采集）chain 的模型侧检查点全 PASS、整体 FAIL，见下；改采集以后 3 条全部 PASS，反向用例都检出 | 第一次：`20261213-113548-display`（window）、`-113905-display`（lease）、`-114224-display`（dpu）；改采集以后：`20261213-145009-display`（window）、`-145431-display`（lease）、`-132959-display`（dpu） |
 
 **displaytest 为什么判 FAIL.** AP 侧是 3552×3840 的 screendump，约 1.7 秒一张；判据要求段内 8 个连续帧号每个都从截屏像素里解出来。Venus 下 Monado 在 TCG 里约 4.7 帧/秒，只截得到约八分之一。故障 hook 按截屏看到段首的时机发，这时模型已经过了几帧，所以 stale-replay、frame-dropped 有的没检出（eyes-swapped、model-disconnected 都检出了）。只放宽 AP 判据会让反向用例假通过，所以判据不变、如实记 FAIL（父会话 12-13 定）。以 `20261213-113548-display` 为准，GPU 速度下**有效**的：GPU 核对、rpc-display-on、model-continuity、正向的 panel-left / right / fresh / continuity / pairing、model-disconnected（整次运行不接取帧点）、refdec（判据有效，这次因 chain 没留帧没跑成）；**无效**的：ap-frames（要求每帧都被截到）、model-frames（拿近乎空的 AP 采样列表比）、stale-replay、frame-dropped 和 eyes-swapped（故障只打几帧，按截屏时机发，可能落在段外；eyes-swapped 这次 3 次都检出是碰巧）。
@@ -58,7 +58,7 @@ Monado 合成帧率和眼对吞吐的中位数相同（每个合成的帧模型�
 
 **没做的**：GPU 速度下 AP 侧每帧的独立观察（要比 screendump 快得多的扫描输出钩子）；租约 dumb 读回的计时；Metal System Trace。MR 和 MR 多图层在 12-14 补上，见下面的“MR 在 Venus 上”。
 
-**复核（2026-12-13 晚，`9b68f92`）**：M5.9 之后阶段 B 的 emu 内核补了电源键驱动（`3536be1`），在最新代码上重跑 `--gpu venus`，第一次 5 个用例全部 SKIP：`kernel-export.py emu --check` 发现 Venus 内核变体的 config 和阶段 B 的 emu 不同。这是预期的保护，过期的内核不会被拿来跑。当时 Venus 的两个内核变体由 `kernel-emu-job.sh` 单独编译，不在 `psl build system` 里，所以阶段 B 的内核配置或模块树一变，就要手动重编这两个变体再导出。12-14 起这两个变体和 Venus 版 QEMU 是 `psl build system` 的 `venus-kernel-emu`、`venus-kernel-hmd`、`venus-qemu` 三步，输入变了才重编，不用再手动做（见 [gpu-venus.md](gpu-venus.md) 8.7 末尾）。重编、导出以后三条都通过：window 5/5（`20261214-035030-display`）、lease 5/5（`20261214-035511-display`）、dpu 9/9（`20261214-035936-display`，refdec 第 104 帧左右眼与模型的输出逐像素相同），SKIP 0，客体核对的设备都是 `Virtio-GPU Venus (Apple M4)`，反向用例都在该失败的检查点检出。
+**复核（2026-12-13 晚，`03dd85c`）**：M5.9 之后阶段 B 的 emu 内核补了电源键驱动（`3536be1`），在最新代码上重跑 `--gpu venus`，第一次 5 个用例全部 SKIP：`kernel-export.py emu --check` 发现 Venus 内核变体的 config 和阶段 B 的 emu 不同。这是预期的保护，过期的内核不会被拿来跑。当时 Venus 的两个内核变体由 `kernel-emu-job.sh` 单独编译，不在 `psl build system` 里，所以阶段 B 的内核配置或模块树一变，就要手动重编这两个变体再导出。12-14 起这两个变体和 Venus 版 QEMU 是 `psl build system` 的 `venus-kernel-emu`、`venus-kernel-hmd`、`venus-qemu` 三步，输入变了才重编，不用再手动做（见 [gpu-venus.md](gpu-venus.md) 8.7 末尾）。重编、导出以后三条都通过：window 5/5（`20261214-035030-display`）、lease 5/5（`20261214-035511-display`）、dpu 9/9（`20261214-035936-display`，refdec 第 104 帧左右眼与模型的输出逐像素相同），SKIP 0，客体核对的设备都是 `Virtio-GPU Venus (Apple M4)`，反向用例都在该失败的检查点检出。
 
 ## MR 在 Venus 上（2026-12-14）
 
@@ -70,8 +70,11 @@ Monado 合成帧率和眼对吞吐的中位数相同（每个合成的帧模型�
 |---|---|---|
 | MR 窗口（`--link mr --gpu venus`） | 14/14：6 个现场用例、8 个重放用例；反向用例在 mr-transparent、mr-camera、mr-recovery 检出；多图层三类区域最大偏差 0 | `20261214-105149-display` |
 | MR 租约（`--path lease`） | 14/14，同上 | `20261214-110950-display` |
+| DPU 租约（`--link dpu --path lease --gpu venus`，12-15 补） | 9/9，禁用 Docker 下跑，Docker 调用 0 次；Venus 六格（Bypass、DPU、MR × 窗口、租约）至此全部通过 | `20261215-002434-display` |
 | MR 吞吐（`profile-gpu.py --link mr`，3 轮交替） | Venus 10.37 对/秒、输入到画面 P50 194 ms、QEMU CPU 105%、宿主 GPU 66 ms/秒；Lavapipe 3.73 对/秒、520 ms、300% | `profile/20261214-06*-mr-m510-mr2-r*` |
 | 默认路径不受影响 | 56 份已存的 MR 采集重判，结论和实际值不变；六条默认 displaytest 复跑见 gpu-venus.md 8.5c | — |
 
 MR 在 Venus 下的瓶颈已经不在客体 GPU：Monado 合成中位数 11 ms，但双倍宽链路帧（7104×3840）经 virtio-gpu 2D 扫描输出整帧 CPU 拷贝，AP 输出要 91 ms；模型一侧每帧 77 ms（相机重投影 36、Alpha 混合 21、取帧拷贝 13）。交互模拟器的相机录制原来也只有 6 秒，Venus 下几秒就放完，之后模型计时里全是 display-off；启动器现在折返到 30 分钟。
 
+
+**没有做的候选（12-14 记）：** 策略文档 §3 里可选的“DFS / MR 交给宿主 Metal 计算”没有做。M5.11 以后模型每帧只有 3–14 ms（[m511-results.md](m511-results.md) 第 10、11 节），已经不是瓶颈；剩下的大头在上屏（AP 输出），宿主 Metal 计算帮不上。
