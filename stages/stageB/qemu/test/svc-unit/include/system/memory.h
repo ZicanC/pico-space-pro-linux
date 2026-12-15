@@ -6,6 +6,7 @@
 #include "qom/object.h"
 typedef enum { DEVICE_NATIVE_ENDIAN, DEVICE_BIG_ENDIAN, DEVICE_LITTLE_ENDIAN } device_endian;
 typedef uint32_t MemTxResult;
+typedef struct MemTxAttrs { unsigned int unspecified:1; } MemTxAttrs;
 #define MEMTX_OK 0
 #define MEMTX_ERROR (1U << 0)
 #define MEMTX_DECODE_ERROR (1U << 1)
@@ -16,6 +17,9 @@ typedef struct MemoryRegionOps {
     struct {
         unsigned min_access_size, max_access_size;
         bool unaligned;
+        /* frame-unlock gate (vivian-par.h); the tests call read/write directly */
+        bool (*accepts)(void *opaque, hwaddr addr, unsigned size, bool is_write,
+                        MemTxAttrs attrs);
     } valid, impl;
 } MemoryRegionOps;
 typedef struct MemoryRegion {

@@ -200,6 +200,12 @@ bool vivian_bus_master(VivianEPState *s)
     return g_bme;
 }
 
+/* frame-unlock gate (vivian-par.h): the tests are single-threaded and open no window */
+bool vivian_ep_mmio_accepts(VivianEPState *s)
+{
+    return true;
+}
+
 void svcu_set_bme(bool on)
 {
     g_bme = on;

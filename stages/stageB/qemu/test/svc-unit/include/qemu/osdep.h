@@ -17,6 +17,7 @@
 #include <glib.h>
 
 typedef struct Error Error;
+typedef struct DeviceState DeviceState;  /* named by vivian-par.h; the tests never build one */
 
 #ifndef ROUND_UP
 #define ROUND_DOWN(n, d) ((n) & -(0 ? (n) : (d)))
