@@ -242,6 +242,154 @@ class SegtimingTest(unittest.TestCase):
         self.assertIn("| 3 | 6 (5–9) |", row)
         self.assertIn("| 7 (7–9) | 200 |", row)
 
+    # ---- the AP output's anchor (GPU end only when Monado's GPU stamps are in the guest clock)
+
+    def test_anchor_gpu_end(self):
+        # the synthetic run is Lavapipe-like: GPU end 90 ms after the mark, 10 ms before Monado's done
+        rep = self.rep
+        self.assertEqual(rep["ap_anchor"], {"anchor": "gpu_end", "reason": None, "route": None})
+        self.assertEqual(rep["segments"]["ap_output"]["anchor"], "gpu_end")
+        self.assertEqual(rep["clock"]["anchor"], "gpu_end")
+        gc = rep["gpu_clock"]
+        self.assertTrue(gc["in_guest_clock"])
+        self.assertEqual((gc["frames"], gc["end_after_mark_ms"], gc["done_after_end_ms"], gc["nonpositive_share"]),
+                         (10, 90.0, 10.0, 0.0))
+        # mark -> model on every route: 140 ms (mark +100 done, +40 to the model), offset 0.4 ms too large
+        self.assertAlmostEqual(rep["segments"]["mark_to_model"]["median_ms"], 140.4, places=3)
+        self.assertNotIn("reliable", rep["segments"]["monado_gpu"])
+        md = S.render_md(dict(rep, config={"link": "bypass"}))
+        self.assertIn("AP 输出（Monado GPU 结束", md)
+        self.assertIn("帧号日志 → 模型收到", md)
+        self.assertNotIn("起点是帧号日志", md)
+        self.assertIn("客体 GPU 结束 → 模型收到", md)
+
+    def _mark_anchored(self, rep, why):
+        seg = rep["segments"]
+        self.assertEqual(rep["ap_anchor"]["anchor"], "frame_mark")
+        self.assertEqual(rep["ap_anchor"]["reason"], why)
+        self.assertEqual(seg["ap_output"]["anchor"], "frame_mark")
+        self.assertAlmostEqual(seg["ap_output"]["median_ms"], 140.4, places=3)
+        self.assertEqual(seg["ap_output"]["median_ms"], seg["mark_to_model"]["median_ms"])
+        # the lower bound comes from the marks: each frame reaches the model 140 ms after its mark
+        c = rep["clock"]["offset"]
+        self.assertEqual(c["lower_ns"], OFF - 140 * MS)
+        self.assertEqual(c["bound_ns"], 140 * MS + 400000)
+        self.assertTrue(c["reliable"])
+        md = S.render_md(dict(rep, config={"link": "bypass"}))
+        self.assertIn(S.AP_MARK_LABEL, md)
+        self.assertNotIn("帧号日志 → 模型收到（Monado 开始画这一帧", md)    # not twice
+        self.assertIn("起点是帧号日志", md)
+        self.assertIn("客体的帧号日志 → 模型收到", md)
+        return md
+
+    def test_anchor_venus_route(self):
+        # Venus: the mark even when the stamps happen to look consistent
+        run = dict(self.r, gpu="venus")
+        rep = S.analyse(run, tuple(self.inp["window"]))
+        self.assertTrue(rep["gpu_clock"]["in_guest_clock"])
+        md = self._mark_anchored(rep, "venus")
+        self.assertIn("Venus 路线", md)
+        self.assertNotIn("reliable", rep["segments"]["monado_gpu"])
+
+    def test_anchor_gpu_clock_mismatch(self):
+        # half the frames: GPU end 20 ms before the mark (before the GPU start): not the guest clock
+        run = copy.deepcopy(self.r)
+        for g in run["metrics"]["gpu"]:
+            if g["frame_id"] % 2 == 0:
+                g["gpu_end_ns"] = g["gpu_start_ns"] - 40 * MS
+        rep = S.analyse(run, tuple(self.inp["window"]))
+        gc = rep["gpu_clock"]
+        self.assertFalse(gc["in_guest_clock"])
+        self.assertEqual(gc["nonpositive_share"], 0.5)
+        md = self._mark_anchored(rep, "gpu_clock")
+        self.assertFalse(rep["segments"]["monado_gpu"]["reliable"])
+        self.assertIn("GPU 执行那一行混了两个时钟", md)
+        self.assertIn("GPU 时长不为正的帧占 50%", md)
+        self.assertIsNone(S._seg(rep, "monado_gpu"))
+        # one frame in twenty-five (<= GPU_CLOCK_BAD_SHARE) is noise, not a different clock
+        gm = {n: {"gpu_start_ns": 2, "gpu_end_ns": 5 if n else 1, "when_ns": 6} for n in range(25)}
+        gc = S.gpu_clock({n: 1 for n in range(25)}, gm)
+        self.assertEqual(gc["nonpositive_share"], 0.04)
+        self.assertTrue(gc["in_guest_clock"])
+        gm[1]["gpu_end_ns"] = 1
+        self.assertFalse(S.gpu_clock({n: 1 for n in range(25)}, gm)["in_guest_clock"])
+
+    def test_anchor_gpu_end_before_mark(self):
+        # every GPU end before its mark (positive durations): still not the guest clock
+        run = copy.deepcopy(self.r)
+        for g in run["metrics"]["gpu"]:
+            g["gpu_start_ns"] -= 200 * MS
+            g["gpu_end_ns"] -= 200 * MS
+        rep = S.analyse(run, tuple(self.inp["window"]))
+        self.assertLess(rep["gpu_clock"]["end_after_mark_ms"], 0)
+        self.assertEqual(rep["gpu_clock"]["nonpositive_share"], 0.0)
+        self._mark_anchored(rep, "gpu_clock")
+
+    def test_anchor_no_gpu_timestamps(self):
+        # without GPU records the AP output is still reported, from the marks
+        run = copy.deepcopy(self.r)
+        run["metrics"]["gpu"] = []
+        rep = S.analyse(run, tuple(self.inp["window"]))
+        self.assertIsNone(rep["gpu_clock"])
+        self.assertFalse(rep["monado_gpu_timestamps"])
+        self._mark_anchored(rep, "no_gpu_timestamps")
+
+    def test_ap_anchor_choice(self):
+        good = {"in_guest_clock": True}
+        self.assertEqual(S.ap_anchor(good, "lvp"), ("gpu_end", None))
+        self.assertEqual(S.ap_anchor(good, None), ("gpu_end", None))
+        self.assertEqual(S.ap_anchor(good, "venus"), ("frame_mark", "venus"))
+        self.assertEqual(S.ap_anchor({"in_guest_clock": False}, "lvp"), ("frame_mark", "gpu_clock"))
+        self.assertEqual(S.ap_anchor(None, "lvp"), ("frame_mark", "no_gpu_timestamps"))
+
+    def test_gpu_route(self):
+        d = Path(self.tmp.name)
+        self.assertIsNone(self.r["gpu"])
+        inp = json.loads((d / "inputs.json").read_text())
+        inp["config"]["gpu_route"] = "lvp"
+        (d / "inputs.json").write_text(json.dumps(inp))
+        self.assertEqual(S.load_run(d)[0]["gpu"], "lvp")
+        (d / "gpu-check.json").write_text(json.dumps({"gpu": "venus", "ok": True}))   # profile-gpu.py's verdict wins
+        run, _ = S.load_run(d)
+        self.assertEqual(run["gpu"], "venus")
+        rep = S.rebuild(d)
+        self.assertEqual(rep["ap_anchor"]["anchor"], "frame_mark")
+        self.assertEqual(rep["config"]["gpu_route"], "lvp")
+
+    def test_compare_anchor(self):
+        old = json.loads(json.dumps(self.rep))
+        del old["segments"]["ap_output"]["anchor"]             # a report from before the anchor was recorded
+        del old["segments"]["mark_to_model"]
+        ven = S.analyse(dict(self.r, gpu="venus"), tuple(self.inp["window"]))
+        for r, tag in ((old, "old"), (ven, "ven")):
+            r["config"] = {"link": "mr", "qemu_sha256": "ffff", "smp": 4, "tag": tag}
+        mixed = json.loads(json.dumps(ven))
+        mixed["config"]["tag"] = "old"
+        md = S.compare([("o", old), ("v", ven), ("m", mixed)])
+        head = md.splitlines()[0].split(" | ")
+        ia, im = head.index("AP 起点"), head.index("帧号→模型 ms")
+        rows = {l.split(" | ")[2]: l.split(" | ") for l in md.splitlines() if l.startswith("| mr")}
+        self.assertEqual(rows["ven"][ia], "帧号日志")
+        self.assertEqual(rows["ven"][im], "140")
+        self.assertEqual(rows["old"][ia], "混合")
+        self.assertEqual(rows["old"][im], "140")                # only the new report has it
+        self.assertIn("帧号日志起算的包含 Monado 合成", md)
+
+    def test_cli_rebuild_json(self):
+        import subprocess
+        import sys
+        out = Path(self.tmp.name) / "rebuilt.json"
+        r = subprocess.run([sys.executable, str(_SRC), self.tmp.name, "--json", str(out)], capture_output=True,
+                           text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("AP 输出", r.stdout)
+        self.assertEqual(json.loads(out.read_text())["ap_anchor"]["anchor"], "gpu_end")
+        (Path(self.tmp.name) / "report.json").write_text("{}")      # a stale saved report: --rebuild ignores it
+        r = subprocess.run([sys.executable, str(_SRC), "compare", "--rebuild", self.tmp.name], capture_output=True,
+                           text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("| GPU 结束 |", r.stdout)
+
     def test_host_load(self):
         samples = [{"mono_ns": t, "load": [l, 0, 0], "top": [[300.0, "qemu-system-aarch64"], [b, "fileproviderd"], [20.0, "node"]]}
                    for t, l, b in ((5, 1.0, 0.0), (10, 8.0, 100.0), (20, 10.0, 180.0), (40, 2.0, 0.0))]

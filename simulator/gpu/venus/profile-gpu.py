@@ -15,6 +15,8 @@ After the run the guest's device evidence is copied into the profile directory a
 venus needs monado-service and psl-spaced on /usr/lib/psl-venus/libvulkan_virtio.so, no libvulkan_lvp.so,
 and the ICD's device "Virtio-GPU Venus (Apple ..."; lvp the other way round. A run that does not match
 exits 3: a CPU fallback never counts as a GPU result.
+gpu-check.json also names the QEMU binary the wrapper actually ran (qemu_executed: the prefix one, or the one
+PSL_VENUS_QEMU points at, which then also gets a host_files entry; the descriptor's host_files list the prefix one).
 Each run also samples the QEMU process tree (gpu-sampler.py: GPU time, CPU %, RSS) into gpu-util.tsv.
 --trace adds the Metal command-buffer log (mtltrace) for the execution evidence; traced runs are not
 performance runs.
@@ -36,6 +38,7 @@ if not (WORK / "simulator/interactive/launch.py").is_file():          # run from
     WORK = REPO
 G = WORK / "gpu/venus"
 WRAPPER = WORK / "simulator/gpu/venus/qemu-vivian-venus.sh"
+VENUS_QEMU = "gpu/venus/prefix/bin/qemu-system-aarch64-vivian"     # what WRAPPER execs unless PSL_VENUS_QEMU is set
 LVP_ICD = "/usr/share/vulkan/icd.d/lvp_icd.json"
 VENUS_GPU = "virtio-gpu-gl-pci,venus=on,blob=on,hostmem=2G,"
 EVIDENCE = ("monado-maps.txt", "spaced-maps.txt", "monado-env.txt", "monado-device.txt", "gpu-device.txt",
@@ -81,6 +84,7 @@ def main():
     if not pkg:
         sys.exit("缺少 gpu/venus/mesa/psl-gpu-venus-*.pkg.tar.*（mesa-job.sh）")
     pkg = pkg[-1]
+    qemu_run = executed_qemu(os.environ)        # read before start() touches the environment
 
     orig_setup, orig_stage, orig_argv = L.Session.setup_full, L.Session.stage_share, L.Session.full_argv
     orig_start, orig_stop = L.Session.start, L.Session.stop
@@ -180,6 +184,10 @@ def main():
     for name, p in (("molten-vk", "/opt/homebrew/opt/molten-vk"), ("vulkan-loader", "/opt/homebrew/opt/vulkan-loader")):
         if os.path.exists(p):
             verdict["host_files"][name] = os.path.basename(os.path.realpath(p))
+    # the descriptor's host_files name the prefix binary; with PSL_VENUS_QEMU the wrapper ran another one
+    verdict["qemu_executed"] = qemu_run
+    if qemu_run["via"] == "PSL_VENUS_QEMU":
+        verdict["host_files"]["PSL_VENUS_QEMU=" + qemu_run["path"]] = qemu_run["sha256"]
     verdict["guest_package"] = {pkg.name: sha(pkg)}
     verdict["util"] = util(res / "gpu-util.tsv", res / "inputs.json")
     (res / "gpu-check.json").write_text(json.dumps(verdict, ensure_ascii=False, indent=1) + "\n")
@@ -189,6 +197,15 @@ def main():
         sys.exit(rc)
     if not verdict["ok"]:
         sys.exit(3)
+
+
+def executed_qemu(environ):
+    """The QEMU binary qemu-vivian-venus.sh execs: PSL_VENUS_QEMU if set (the old/new alternation,
+    apout/measure.sh), else the prefix one. {path, sha256 (None if missing), via, not_run}."""
+    alt = environ.get("PSL_VENUS_QEMU")
+    p = Path(alt).resolve() if alt else WORK / VENUS_QEMU
+    return {"path": str(p) if alt else VENUS_QEMU, "sha256": sha(p) if p.is_file() else None,
+            "via": "PSL_VENUS_QEMU" if alt else "prefix", "not_run": VENUS_QEMU if alt else None}
 
 
 def check(res, gpu):

@@ -965,7 +965,11 @@ def cmd_profile(args):
            "link_size": s.fc.get("size"), "eye_size": s.fc.get("eye_size"),
            "refresh_hz_nominal": s.fc.get("refresh_hz_nominal"), "env": args.env or [], "props": args.prop or [],
            "seconds": args.seconds, "min_pairs": args.min_pairs, "inputs": args.inputs, "started": stamp,
-           "tag": args.tag, "qemu": str(s.qemu)}
+           "tag": args.tag, "qemu": str(s.qemu),
+           # the guest's Vulkan route if a wrapper set it (gpu/venus/profile-gpu.py: psl.gpumonado=venus|lvp);
+           # segtiming.py picks the AP output's anchor by it (Venus GPU timestamps are not in the guest clock)
+           "gpu_route": next((x.split("=", 1)[1] for x in s.be.get("cmdline_extra") or []
+                              if x.startswith("psl.gpumonado=")), None)}
     cfg.update(host_facts(s.qemu))
     inp = {"config": cfg, "injections": []}
     log("分段计时：链路 %s，%s，%d vCPU，%d MB；结果目录 %s" % (args.link, args.accel, args.smp, cfg["mem_mb"], res))

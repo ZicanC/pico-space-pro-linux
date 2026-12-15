@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Segment timing of the full-mode display chain (M5.11): parse what a profile run collected, report.
 
-    segtiming.py <run dir>       rebuild report.md from a saved run (simulator/out/interactive/profile/…)
-    segtiming.py compare <run dir>...
+    segtiming.py <run dir> [--json <file>]
+                                 rebuild report.md from a saved run (simulator/out/interactive/profile/…),
+                                 printed; --json also writes the rebuilt report dict there
+    segtiming.py compare [--rebuild] <run dir>...
                                  one table over several runs: grouped by link, model build and tag,
                                  mean and spread of each figure across the rounds of a group
+                                 (--rebuild: from each run's records instead of its saved report.json)
 
 launch.py profile runs the simulator headless and collects four records; this module only reads
 them (no QEMU, no guest), so the same report can be rebuilt from a saved run directory:
@@ -25,13 +28,25 @@ checks that against the model's "timing now"); Monado, the marks and the bridge 
 Segments are reported inside one clock where they can be. The ones that cross (the AP output:
 Monado done -> the model has the frame) use an offset bracketed from both directions: the guest
 stamps each injected mouse event after the host sent it, so min(guest stamp - host send) bounds
-guest - host from above; the model receives each frame after Monado's GPU finished it, so
-max(GPU end - model receive) bounds it from below. The offset used is the upper bound; the
+guest - host from above; the model receives each frame after its anchor (below), so
+max(anchor - model receive) bounds it from below. The offset used is the upper bound; the
 bracket's width bounds the error of every cross-clock value (each is too long by at most that
-much) - provided the offset stays put and Monado's GPU-end stamps are tight. A crossed bracket,
+much) - provided the offset stays put and the anchor stamps are tight. A crossed bracket,
 or a lower bound that moves across the window, says one of those does not hold: the cross-clock
 values are then marked unreliable. Input-to-panel latency needs no offset: injection and eye output are both on the host
 clock (valid only when launch.py's clock check passed).
+
+The AP output's anchor (the guest-side start of the segment) is Monado's GPU end timestamp only
+when those timestamps are in the guest clock: Lavapipe stamps them on a guest CPU thread, so a
+frame's GPU end lies after its frame mark and before Monado's done stamp, and GPU durations are
+positive. Venus takes them from the host GPU (VK_EXT_calibrated_timestamps through virtio-gpu):
+GPU end lands before the frame mark, durations are negative (docs/simulator/gpu-venus.md 8.6).
+On Venus, on a run whose timestamps fail that check, and without GPU timestamps, the anchor is
+the frame mark instead (guest CPU clock; journald's receive time of Monado's log line, logged
+while the frame's commands are recorded): the segment then also holds Monado's compositing and
+is longer than the true AP output. report.json names the anchor (segments.ap_output.anchor,
+ap_anchor); "mark_to_model" (frame mark -> model) is reported on every route, one definition
+for comparing routes.
 
 Python 3.9 standard library only.
 """
@@ -43,6 +58,7 @@ LATENCY_MAX_NS = 5 * 10**9   # an injection's response must come within this and
 MIN_SPREAD_PAIRS = 3         # fewer matched injections: no delivery-delay spread
 DRIFT_BIN_NS = 10 * 10**9    # the lower bound is also taken per bin of the window, to see the offset move
 DRIFT_MAX_NS = 10 * 10**6    # more movement than this (or a crossed bracket): cross-clock segments unreliable
+GPU_CLOCK_BAD_SHARE = 0.05   # more frames than this with GPU end <= GPU start: the GPU stamps are not in the guest clock
 STAGES = ("tap_copy", "tap_mark", "hash", "files", "preview", "thumb", "unfold", "alpha_unfold",
           "camera", "blend", "screen", "eye_mark", "stash", "inject_copy")
 
@@ -248,9 +264,39 @@ def _gpu_by_mark(marks, gpu):
     return out
 
 
+def gpu_clock(marks, gm):
+    """Are Monado's GPU start/end stamps in the guest clock (the frame marks' and Monado's when_ns)?
+    marks: {frame: guest ns}; gm: _gpu_by_mark(). In that clock a frame's GPU end comes after its
+    mark, before Monado's done stamp (written once the queue went idle) and after its GPU start.
+    None without GPU records that carry both stamps."""
+    rows = [(marks[n], g) for n, g in gm.items() if g["gpu_end_ns"] and g["gpu_start_ns"]]
+    if not rows:
+        return None
+    em = _median([g["gpu_end_ns"] - t for t, g in rows])
+    de = _median([g["when_ns"] - g["gpu_end_ns"] for t, g in rows])
+    bad = sum(1 for _, g in rows if g["gpu_end_ns"] <= g["gpu_start_ns"]) / len(rows)
+    return {"frames": len(rows), "end_after_mark_ms": round(em / 1e6, 3), "done_after_end_ms": round(de / 1e6, 3),
+            "nonpositive_share": round(bad, 3),
+            "in_guest_clock": em >= 0 and de >= 0 and bad <= GPU_CLOCK_BAD_SHARE}
+
+
+def ap_anchor(gc, route):
+    """The AP output's guest-side start: ("gpu_end", None) when the GPU stamps are usable, else
+    ("frame_mark", why): "venus" (the route says the stamps come from the host GPU), "gpu_clock"
+    (gpu_clock() failed), "no_gpu_timestamps"."""
+    if gc is None:
+        return "frame_mark", "no_gpu_timestamps"
+    if route == "venus":
+        return "frame_mark", "venus"
+    if not gc["in_guest_clock"]:
+        return "frame_mark", "gpu_clock"
+    return "gpu_end", None
+
+
 def analyse(run, window):
-    """run: parsed records {model, metrics, marks, record, injections, clock_check};
-    window: (t0, t1) host ns of the steady measurement. Returns the report dict."""
+    """run: parsed records {model, metrics, marks, record, injections, clock_check, gpu (the GPU
+    route if known: "venus", "lvp" or None)}; window: (t0, t1) host ns of the steady measurement.
+    Returns the report dict."""
     model, met, marks = run["model"], run["metrics"], run["marks"]
     t0, t1 = window
     rep = {"window_s": round((t1 - t0) / 1e9, 1)}
@@ -309,18 +355,28 @@ def analyse(run, window):
                                        if g["frame_id"] in used and g["when_ns"] > used[g["frame_id"]]["when_ns"]])
         seg["monado_mark_to_done"] = stats([g["when_ns"] - mk[n] for n, g in gm.items()])
     rep["monado_gpu_timestamps"] = bool(met["gpu"])
+    gc = gpu_clock(mk, gm)
+    anchor, why = ap_anchor(gc, run.get("gpu"))
+    rep["gpu_clock"] = gc
+    rep["ap_anchor"] = {"anchor": anchor, "reason": why, "route": run.get("gpu")}
+    if gc and not gc["in_guest_clock"] and seg.get("monado_gpu", {}).get("n"):
+        seg["monado_gpu"]["reliable"] = False          # the durations mix two clocks
     # the crossing: Monado done (guest) -> the model has the frame (host)
     off = run.get("offset")
-    rep["clock"] = {"offset": off, "check": run.get("clock_check")}
-    if off and gm:
-        # from the GPU's own end timestamp: Monado writes when_ns only after the queue went idle,
-        # which is after it presented, so the frame can reach the model before when_ns
+    rep["clock"] = {"offset": off, "check": run.get("clock_check"), "anchor": anchor}
+    if off and mk:
         first = {}
         for r in inwin:                     # first offer of each frame number, accepted or not
             first.setdefault(r["frame"], r)
-        cross = [(g["gpu_end_ns"], first[n]["t_in"]) for n, g in gm.items() if n in first and g["gpu_end_ns"]]
+        by_mark = [(mk[n], first[n]["t_in"]) for n in mk if n in first]
+        if anchor == "gpu_end":
+            # from the GPU's own end timestamp: Monado writes when_ns only after the queue went idle,
+            # which is after it presented, so the frame can reach the model before when_ns
+            cross = [(g["gpu_end_ns"], first[n]["t_in"]) for n, g in gm.items() if n in first and g["gpu_end_ns"]]
+        else:
+            cross = by_mark
         if cross:
-            lo = max(ge - ti for ge, ti in cross)      # no frame reaches the model before its GPU end
+            lo = max(ge - ti for ge, ti in cross)      # no frame reaches the model before its anchor
             bins = {}
             for ge, ti in cross:
                 b = (ti - t0) // DRIFT_BIN_NS
@@ -331,7 +387,10 @@ def analyse(run, window):
                        lower_by_bin_ms=[round((off["offset_ns"] - bins[b]) / 1e6, 1) for b in sorted(bins)])
             rep["clock"]["offset"] = off
             seg["ap_output"] = stats([ti - (ge - off["offset_ns"]) for ge, ti in cross])
-            seg["ap_output"]["reliable"] = ok
+            seg["ap_output"].update(reliable=ok, anchor=anchor)
+            # the same crossing from the frame mark on every route (one definition across routes)
+            seg["mark_to_model"] = stats([ti - (tm - off["offset_ns"]) for tm, ti in by_mark])
+            seg["mark_to_model"]["reliable"] = ok
     # host: the model, per accepted frame (both eyes summed)
     for s in STAGES:
         vals = [r[s] for r in taken]
@@ -387,9 +446,10 @@ LABELS = [
     ("app_submit", "应用提交（psl-spaced：xrBeginFrame → xrEndFrame）", "客体"),
     ("app_gpu_after_submit", "应用提交后 GPU 完成", "客体"),
     ("monado_compose", "Monado 合成（取应用帧 → GPU 完成，含 DFS 网格、帧号带）", "客体"),
-    ("monado_gpu", "其中 GPU 执行（Lavapipe）", "客体"),
+    ("monado_gpu", "其中 GPU 执行（Monado 记下的 GPU 起止时间戳）", "客体"),
     ("monado_mark_to_done", "帧号日志 → GPU 完成", "客体"),
     ("ap_output", "AP 输出（Monado GPU 结束 → 模型收到这一帧：呈现、sway 合成、virtio-gpu）", "跨时钟"),
+    ("mark_to_model", "帧号日志 → 模型收到（Monado 开始画这一帧 → 取帧点拿到，各 GPU 路线同一个定义）", "跨时钟"),
     ("model_tap_copy", "取帧拷贝（显示面 → RGB）", "宿主"),
     ("model_tap_mark", "认帧（帧号带解码）", "宿主"),
     ("model_unfold", "Vivian 解码（DFS 展开 / bypass 裁切，两眼）", "宿主"),
@@ -407,6 +467,10 @@ LABELS = [
     ("model_other", "模型其他（转写、簿记）", "宿主"),
     ("model_total", "模型合计（收到 → 两眼输出）", "宿主"),
 ]
+AP_MARK_LABEL = "AP 输出，起点用帧号日志（Monado 开始画这一帧 → 模型收到；含 Monado 合成，比真正的 AP 输出长，见文末）"
+ANCHOR_WHY = {"venus": "Venus 路线：Monado 的 GPU 时间戳取自宿主 GPU，不在客体时钟里",
+              "gpu_clock": "Monado 的 GPU 时间戳不在客体时钟里",
+              "no_gpu_timestamps": "Monado 没有写 GPU 时间戳"}
 
 
 def render_md(rep):
@@ -447,10 +511,15 @@ def render_md(rep):
     L.append("| 段 | 时钟 | 样本 | 中位数 | P95 | 平均 |")
     L.append("|---|---|---:|---:|---:|---:|")
     seg = rep.get("segments", {})
+    mark_anchor = seg.get("ap_output", {}).get("anchor") == "frame_mark"
     for key, label, clk in LABELS:
         s = seg.get(key)
         if not s or not s.get("n"):
             continue
+        if key == "mark_to_model" and mark_anchor:
+            continue                               # the same numbers as the AP output row
+        if key == "ap_output" and mark_anchor:
+            label = AP_MARK_LABEL
         if s.get("reliable") is False:
             clk += "（不可靠，见文末）"
         L.append("| %s | %s | %d | %.1f | %.1f | %.1f |" % (label, clk, s["n"], s["median_ms"], s["p95_ms"],
@@ -493,26 +562,42 @@ def render_md(rep):
         L.append("没有测到（%d 次注入都没有在窗口内找到变化的帧）。" % lat.get("missed", 0))
     c = rep.get("clock", {})
     off = c.get("offset")
+    mark = c.get("anchor") == "frame_mark"
+    lower = "帧号日志" if mark else "GPU 结束"
     L.append("")
     if off and off.get("bound_ns") is not None and not off.get("reliable", True):
         L.append("**跨时钟的段不可靠**：两头夹出的时钟差对不上（窗口内每 %d 秒分段的下限移动 %.1f ms，"
-                 "相对注入给出的上限依次为 %s ms；上下限之差 %.1f ms%s）。原因没有查清：可能是两个时钟的关系在测量中变了，"
-                 "也可能是 Monado 记下的 GPU 结束时刻并不紧（Lavapipe 在 CPU 线程上写时间戳）。"
-                 "AP 输出和注入 → 帧号不作数；只用一个时钟的各段和输入到画面不受影响。"
+                 "相对注入给出的上限依次为 %s ms；上下限之差 %.1f ms%s）。原因没有查清：可能是两个时钟的关系在测量中变了"
+                 "（Venus 下查到过客体时钟相对宿主漂移几百 ppm），也可能是下限用的客体时刻（%s）并不紧。"
+                 "AP 输出、帧号日志 → 模型收到和注入 → 帧号不作数；只用一个时钟的各段和输入到画面不受影响。"
                  % (DRIFT_BIN_NS // 10**9, off["drift_ns"] / 1e6, "、".join("%g" % v for v in off["lower_by_bin_ms"]),
-                    off["bound_ns"] / 1e6, "，范围交叉" if off["bound_ns"] < 0 else ""))
+                    off["bound_ns"] / 1e6, "，范围交叉" if off["bound_ns"] < 0 else "", lower))
     elif off and off.get("bound_ns") is not None:
         sp = off.get("delay_spread_ns")
         L.append("客体与宿主时钟的差从两头夹出：上限来自 %d 次注入（宿主发出 → 客体记下），下限来自窗口内各帧"
-                 "（客体 GPU 结束 → 模型收到）；两者之差 %.1f ms 是跨时钟各段（AP 输出、注入 → 帧号）的误差上限，"
+                 "（客体%s → 模型收到）；两者之差 %.1f ms 是跨时钟各段（AP 输出、帧号日志 → 模型收到、注入 → 帧号）的误差上限，"
                  "这些值最多长出这么多。各次注入送达延迟的离散 %s。"
-                 % (off["pairs"], off["bound_ns"] / 1e6,
+                 % (off["pairs"], "的帧号日志" if mark else " GPU 结束", off["bound_ns"] / 1e6,
                     "%.1f ms" % (sp / 1e6) if sp is not None else "无法估计（匹配不到 %d 次）" % MIN_SPREAD_PAIRS))
     elif off:
         L.append("客体与宿主时钟的差只有上限（%d 次注入），没有帧给出下限：误差无法估计，跨时钟的段只能当上限看。"
                  % off["pairs"])
     else:
         L.append("没有估出客体与宿主时钟的差，跨时钟的段没有报告。")
+    a = rep.get("ap_anchor") or {}
+    gc = rep.get("gpu_clock")
+    if a.get("anchor") == "frame_mark":
+        L.append("")
+        why = ANCHOR_WHY.get(a.get("reason"), a.get("reason"))
+        if gc:
+            why += ("（对上帧号的 %d 帧，中位数：GPU 结束 − 帧号日志 %.1f ms，Monado 完成 − GPU 结束 %.1f ms；"
+                    "GPU 时长不为正的帧占 %.0f%%）") \
+                   % (gc["frames"], gc["end_after_mark_ms"], gc["done_after_end_ms"], 100 * gc["nonpositive_share"])
+        L.append("**AP 输出的起点是帧号日志，不是 GPU 结束**：%s。帧号日志是客体 CPU 时钟（journald 收到 Monado 这行日志的时刻，"
+                 "Monado 录这一帧的命令时打），所以这一段从 Monado 开始画算起，包含 Monado 合成，比真正的 AP 输出"
+                 "（GPU 画完 → 模型收到）长；和 Lavapipe 比，用两边都有的“帧号日志 → 模型收到”。%s"
+                 % (why, "GPU 执行那一行混了两个时钟，不作数。"
+                    if rep.get("segments", {}).get("monado_gpu", {}).get("reliable") is False else ""))
     return "\n".join(L) + "\n"
 
 
@@ -524,14 +609,49 @@ def load_run(d):
            "marks": parse_marks(d / "marks.txt"),
            "record": parse_record(d / "record.txt"),
            "injections": inj.get("injections", []),
-           "clock_check": inj.get("clock_check")}
+           "clock_check": inj.get("clock_check"),
+           "gpu": gpu_route(d, inj)}
     run["offset"] = clock_offset(run["injections"], run["record"])
     return run, inj
+
+
+def gpu_route(d, inj):
+    """The run's GPU route: profile-gpu.py's gpu-check.json (written after the report) or the
+    route launch.py recorded from the kernel arguments (config.gpu_route); None if neither."""
+    try:
+        g = json.loads((Path(d) / "gpu-check.json").read_text()).get("gpu")
+    except (OSError, ValueError):
+        g = None
+    return g or (inj.get("config") or {}).get("gpu_route")
+
+
+def rebuild(d):
+    """The report of a saved run, from its records (as launch.py profile writes it)."""
+    run, inj = load_run(d)
+    rep = analyse(run, tuple(inj["window"]))
+    rep["config"] = inj.get("config", {})
+    if inj.get("host_load"):
+        rep["host_load"] = host_load(inj["host_load"], tuple(inj["window"]))
+    return rep
 
 
 def _ap(r):
     a = r.get("segments", {}).get("ap_output", {})
     return a.get("median_ms") if a.get("reliable", True) else None
+
+
+def _seg(r, k):
+    a = r.get("segments", {}).get(k, {})
+    return a.get("median_ms") if a.get("reliable", True) else None
+
+
+ANCHOR_SHORT = {"gpu_end": "GPU 结束", "frame_mark": "帧号日志"}
+
+
+def _anchor(r):
+    """Reports written before the anchor was recorded all started at the GPU end."""
+    a = r.get("segments", {}).get("ap_output")
+    return ANCHOR_SHORT.get(a.get("anchor", "gpu_end")) if a else None
 
 
 def _lat(r, k):
@@ -545,8 +665,10 @@ COMPARE = [("composed_fps", "合成 帧/秒", lambda r: r.get("rates", {}).get("
            ("lat_p95", "P95 ms", lambda r: _lat(r, "p95_ms")),
            ("lat_missed", "没测到", lambda r: r.get("latency", {}).get("missed")),
            ("not_taken", "合成未收", lambda r: r.get("frames", {}).get("composed_not_taken_n")),
-           ("monado_gpu", "Monado GPU ms", lambda r: r.get("segments", {}).get("monado_gpu", {}).get("median_ms")),
+           ("monado_gpu", "Monado GPU ms", lambda r: _seg(r, "monado_gpu")),
            ("ap_output", "AP 输出 ms", lambda r: _ap(r)),
+           ("ap_anchor", "AP 起点", _anchor),
+           ("mark_to_model", "帧号→模型 ms", lambda r: _seg(r, "mark_to_model")),
            ("model_total", "模型合计 ms", lambda r: r.get("segments", {}).get("model_total", {}).get("median_ms")),
            ("unfold", "解码 ms", lambda r: r.get("segments", {}).get("model_unfold", {}).get("median_ms")),
            ("camera", "重投影 ms", lambda r: r.get("segments", {}).get("model_camera", {}).get("median_ms")),
@@ -617,6 +739,8 @@ def compare(reports):
             v = [get(r) for r in reps if get(r) is not None]
             if not v:
                 cells.append("—")
+            elif isinstance(v[0], str):            # a label (the AP output's anchor)
+                cells.append(v[0] if len(set(v)) == 1 else "混合")
             elif len(v) == 1:
                 cells.append("%.3g" % v[0])
             else:
@@ -624,7 +748,9 @@ def compare(reports):
         L.append("| %s | %s | %s | %s | %s | %d | %s |" % (key[0], key[1], key[2] or "—", key[4] or "—", key[3],
                                                           len(reps), " | ".join(cells)))
     L.append("")
-    L.append("每格：各轮的中位数（最小–最大）。宿主负载和背景 CPU（QEMU 以外的进程）取测量窗口内的采样平均。")
+    L.append("每格：各轮的中位数（最小–最大）。宿主负载和背景 CPU（QEMU 以外的进程）取测量窗口内的采样平均。"
+             "AP 输出的起点见“AP 起点”一列：帧号日志起算的包含 Monado 合成，不能和 GPU 结束起算的直接比；"
+             "跨 GPU 路线比“帧号→模型”。跨时钟不可靠的轮次、GPU 时间戳不在客体时钟里的 Monado GPU 不计入。")
     return "\n".join(L) + "\n"
 
 
@@ -641,15 +767,19 @@ def load_report(d):
 if __name__ == "__main__":
     import sys
     if len(sys.argv) > 2 and sys.argv[1] == "compare":
+        again = sys.argv[2] == "--rebuild"       # from the records, not the saved report.json
         reps = []
-        for d in sys.argv[2:]:
-            if (Path(d) / "report.json").is_file():
+        for d in sys.argv[3 if again else 2:]:
+            if again and (Path(d) / "inputs.json").is_file():
+                if "window" in json.loads((Path(d) / "inputs.json").read_text()):   # not a run cut short
+                    reps.append((d, rebuild(d)))
+            elif not again and (Path(d) / "report.json").is_file():
                 reps.append((d, load_report(d)))
         print(compare(reps), end="")
-    else:                         # rebuild a report from a saved run: segtiming.py <run dir>
-        run, inj = load_run(sys.argv[1])
-        rep = analyse(run, tuple(inj["window"]))
-        rep["config"] = inj.get("config", {})
-        if inj.get("host_load"):
-            rep["host_load"] = host_load(inj["host_load"], tuple(inj["window"]))
+    elif len(sys.argv) > 1:       # rebuild a report from a saved run: segtiming.py <run dir> [--json <file>]
+        rep = rebuild(sys.argv[1])
+        if len(sys.argv) > 3 and sys.argv[2] == "--json":
+            Path(sys.argv[3]).write_text(json.dumps(rep, ensure_ascii=False, indent=1))
         print(render_md(rep))
+    else:
+        sys.exit(__doc__)
