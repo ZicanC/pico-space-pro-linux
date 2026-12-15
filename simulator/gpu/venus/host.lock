@@ -1,0 +1,38 @@
+# M5.10 Venus 路线的固定输入。宿主后端（build-host.sh）和客体驱动（mesa-build.py、Builder VM 里的 mesa-job.sh）
+# 构建前逐项核对，不符就拒绝构建并说明是哪一项。格式和核对办法见 venus-inputs.py 的说明，一行一项：
+#   tool  clang|macos-sdk  <版本文字>          Xcode 命令行工具（clang --version 第一行、xcrun --show-sdk-version）
+#   git   <名字> <提交> <URL>                  联网取（浅取一个提交），按提交核对
+#   file  <文件名> <sha256> <URL>              下载到 WORK/gpu/venus/src/dl/，按 sha256 核对
+#   wheel <文件名> <sha256> <URL>              下载到 WORK/gpu/venus/src/dl/wheels/，按 sha256 核对；宿主 venv 和客体用的 pylib 都由它们做
+#   brew  <formula> <版本> <keg 摘要>          Homebrew 装好的 keg：每个文件的路径和 sha256（不含安装时间这类文件）
+# 要换版本：手改 git 的提交、file/wheel 的文件名和 URL（URL 的最后一段必须是新文件名；wheel 的 URL 可以写 -，按 PyPI 查），
+# 再跑 simulator/gpu/venus/build-host.sh --update-lock（宿主部分）或 python3 simulator/gpu/venus/mesa-build.py --update-lock
+# （客体部分），它们补齐 sha256（wheel 按 PyPI 的 sha256 核对），并按本机重写 tool 和 brew。
+# Homebrew 升级了 brew 条目里的包时构建会拒绝：brew pin 住这些包，或确认新版可用后 --update-lock。tool 和 brew 行记的是
+# 跑 --update-lock 的那台机器，别的机器上一般对不上：只在要大家一起换版本时才提交这些改动。
+tool clang Apple clang version 17.0.0 (clang-1700.6.4.2)
+tool macos-sdk 26.2
+git venus-protocol ca19b6358d7cc491bc3e4de76f04c6700876a8fa https://gitlab.freedesktop.org/virgl/venus-protocol.git
+git virglrenderer 9dd172116e7939ebb570b2b2f32633c968ca35e3 https://gitlab.freedesktop.org/virgl/virglrenderer.git
+file mesa-26.3.1.tar.xz 4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961 https://archive.mesa3d.org/mesa-26.3.1.tar.xz
+wheel mako-1.4.3-py3-none-any.whl 723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f https://files.pythonhosted.org/packages/6d/a0/053d6af3e8f871e0073b4a36732d9e65be77a72e5434c31b94f6af78a6bb/mako-1.4.3-py3-none-any.whl
+wheel markupsafe-3.0.4-cp314-cp314-macosx_11_0_arm64.whl 52704c5d36eb6dda8866493decd61111fff86244c9b1ad225ca01b9e91e5970f https://files.pythonhosted.org/packages/ad/40/e2d117b048d47282ade906fbfd92814cbee5647afc13fda88a3406039372/markupsafe-3.0.4-cp314-cp314-macosx_11_0_arm64.whl
+wheel packaging-26.4-py3-none-any.whl 81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2 https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl
+wheel pyyaml-6.0.4-cp314-cp314-macosx_11_0_arm64.whl 7335809813ec838d9cd334b1744cda33deb141c9ef23a9c0df371c37980d3851 https://files.pythonhosted.org/packages/71/40/de4380acb2bcc733f502a7c8562b08f741890741dcaa8a7f018c87acc060/pyyaml-6.0.4-cp314-cp314-macosx_11_0_arm64.whl
+brew dtc 1.8.1 195470b8366406e796f277e74090c2f3ec298dee3260e8b2c76026f898ed0d68
+brew gettext 1.0 1d9658fb74bca829f0e06f46389879f8d92bf9de94d49d00fff908a1e6e375d5
+brew glib 2.90.2 de648c6939c958904bca8299b7b6f9677eb5f381d299984ad010657fb3165df0
+brew libepoxy 1.5.10 f52e8d3c8cf89c4b7871a660660908506d7afb5898ff5242012a87efb5eb7f47
+brew libslirp 4.9.8 473c22e3bfdf5c9285d5bd5368adb7b993f299faed5e4f35c7cca3b26b76ddb1
+brew meson 1.12.1_1 493d5a8282eb8b519a5efb0f63287aae4b33b6afcdc333d591fe7407a58fc81c
+brew molten-vk 1.4.2 bc749cdc5c1b7411bfdb369ba158987aeea9b09bac308082dc85a67126122f7c
+brew ninja 1.13.2 8b5559e492f1763d1367cb68e7ec07a3eb2192fd9d1bcd5750dcfd26f1b41e6b
+brew pcre2 10.49 bce9eb04bfb0595b41dbe871152d4487c626b3e0b3143214dc871db75e743255
+brew pixman 0.46.4 be997130936cf7acea65a9f590dc86b21b661438dd2ebebfb7e1c26a8ea6fad3
+brew pkgconf 3.0.11 18c8fdfda323617e33810e8343e51cba047238fd933a2053a66704dc3669242d
+brew python-setuptools 84.2.1 dfd97b2c36a082356da964fe4488da95163f3bcd63c721636b3133932e4c1dc2
+brew python@3.14 3.14.3_1 b833ec298d2cdfb012630b02471dd5f04c3afa332a5b888899679e1d33817ec7
+brew python@3.15 3.15.3 5e6b78d4d526883941521a804820c032f2daf99126d630dec7020d57ddf8cf20
+brew vulkan-headers 1.4.363.0 58d830d0c7cdcba64b5ca72fe2e0087b5a4bda61712c4ee5fe6c73a542c75b4c
+brew vulkan-loader 1.4.363.0 eaf6946e2909218cc993dbf6db37eb204ba090047b48bd2438c80027ebf0fad4
+brew vulkan-tools 1.4.363.0 abdd490475b207753cae30344433a467ac8d4c226cb935fb4269ebf6d7b54d91

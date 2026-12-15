@@ -196,16 +196,18 @@ class CheckedSteps(unittest.TestCase):
 class VenusSteps(unittest.TestCase):
     """--gpu venus build steps (M5.10): placed after what they depend on, incremental, opt-in per host."""
 
+    VENUS = ["venus-host", "venus-qemu", "venus-guest-mesa", "venus-kernel-emu", "venus-kernel-hmd"]
+
     def names(self):
         return [s["name"] for s in R.BUILD_STEPS]
 
     def test_order(self):
         # last: after everything they read (stage B QEMU sources, build records, exports), and a Venus failure
-        # (without --keep-going) does not stop any default-route step
+        # (without --keep-going) does not stop any default-route step; the host backend before the QEMU that links it
         n = self.names()
-        self.assertEqual(n[-3:], ["venus-qemu", "venus-kernel-emu", "venus-kernel-hmd"])
-        for dep in ("vivian-qemu", "stageb-kernel-emu", "stageb-kernel-hmd"):
-            self.assertLess(n.index(dep), n.index("venus-qemu"))
+        self.assertEqual(n[-5:], self.VENUS)
+        for dep in ("vivian-qemu", "stageb-kernel-emu", "stageb-kernel-hmd", "compositor-rootfs", "simulator-guest"):
+            self.assertLess(n.index(dep), n.index("venus-host"))
 
     def test_steps(self):
         by = {s["name"]: s for s in R.BUILD_STEPS}
@@ -214,34 +216,93 @@ class VenusSteps(unittest.TestCase):
             self.assertTrue(s["vm"])
             self.assertEqual(s["cmd"][1:], ["simulator/gpu/venus/kernel-build.py", variant])
             self.assertEqual(s["check"][1:], ["simulator/gpu/venus/kernel-build.py", variant, "--check"])
+        h = by["venus-host"]
+        self.assertFalse(h.get("vm"))
+        self.assertEqual(h["cmd"], ["bash", "simulator/gpu/venus/build-host.sh"])
+        self.assertEqual(h["check"], ["bash", "simulator/gpu/venus/build-host.sh", "--check"])
         q = by["venus-qemu"]
         self.assertFalse(q.get("vm"))
-        self.assertEqual(q["check"][1:], ["simulator/gpu/venus/build-vivian-qemu.py", "--check"])
+        # the check also covers the libvirglrenderer the binary links (VIVIAN-QEMU-VIRGL.txt)
+        self.assertEqual(q["check"][1:], ["simulator/gpu/venus/venus-inputs.py", "qemu", "--check"])
+        self.assertEqual(q["cmd"][1:3], ["simulator/gpu/venus/venus-inputs.py", "qemu"])
+        m = by["venus-guest-mesa"]
+        self.assertTrue(m["vm"])
+        self.assertEqual(m["check"][1:], ["simulator/gpu/venus/mesa-build.py", "--check"])
+        self.assertEqual(m["cmd"][1:], ["simulator/gpu/venus/mesa-build.py"])
+        for name in ("venus-host", "venus-guest-mesa"):
+            self.assertIs(by[name]["pre"], R._venus_opt_in)
         for name in ("venus-qemu", "venus-kernel-emu", "venus-kernel-hmd"):
             self.assertIs(by[name]["pre"], R._venus)
+        root = Path(__file__).resolve().parents[3]          # checkout or build copy: both have simulator/
+        for name in self.VENUS:
+            script = next(a for a in by[name]["check"] if a.startswith("simulator/"))
+            self.assertTrue((root / script).is_file(), script)
         self.assertFalse([s for s in R.BUILD_STEPS if s.get("check") and not s["name"].startswith("venus-")])
 
-    def test_skipped_without_venus_host_stack(self):
+    def test_opt_in(self):
+        """venus-host / venus-guest-mesa: never on a machine that did not opt in (PSL_VENUS=1, or a prefix from an
+        earlier host build); PSL_VENUS=0 always skips; the others also need the host backend built."""
         with tempfile.TemporaryDirectory() as d, mock.patch.object(R.C, "WORK", Path(d)), \
                 mock.patch.object(R.sys, "platform", "darwin"):
-            self.assertIn("build-host.sh", R._venus())
+            with mock.patch.dict(os.environ, {"PSL_VENUS": ""}):
+                self.assertIn("PSL_VENUS=1", R._venus_opt_in())
+                self.assertIn("PSL_VENUS=1", R._venus())
+            with mock.patch.dict(os.environ, {"PSL_VENUS": "1"}):
+                self.assertIsNone(R._venus_opt_in())
+                self.assertIn("venus-host", R._venus())               # opted in, host backend not built yet
             (Path(d) / R.VENUS_HOST).parent.mkdir(parents=True)
             (Path(d) / R.VENUS_HOST).write_text("")
-            self.assertIsNone(R._venus())
-        with mock.patch.object(R.sys, "platform", "linux"):
+            with mock.patch.dict(os.environ, {"PSL_VENUS": ""}):
+                self.assertIsNone(R._venus_opt_in())                   # prefix exists: built before, keep it current
+                self.assertIsNone(R._venus())
+            with mock.patch.dict(os.environ, {"PSL_VENUS": "0"}):
+                self.assertIn("PSL_VENUS=0", R._venus_opt_in())
+                self.assertIn("PSL_VENUS=0", R._venus())
+        with mock.patch.object(R.sys, "platform", "linux"), mock.patch.dict(os.environ, {"PSL_VENUS": "1"}):
+            self.assertIn("macOS", R._venus_opt_in())
             self.assertIn("macOS", R._venus())
 
+    def test_lock_mismatch_skips_unless_explicitly_opted_in(self):
+        """venus-host's check exits 4 when this machine is not what host.lock records (brew upgrade, new command line
+        tools): a host that is only opted in because WORK/gpu/venus/prefix exists records a skip naming the items, so
+        the default psl build system stays green; PSL_VENUS=1 builds (and build-host.sh then refuses: a failure)."""
+        by = {s["name"]: s for s in R.BUILD_STEPS}
+        self.assertIs(by["venus-host"]["check_skip"], R._venus_host_check_skip)
+        out = "和 host.lock 不符：Homebrew 的 glib 2.1 是 2.1，host.lock 是 2.0\nvenus-host: 本机和 host.lock 不符（x）"
+        with mock.patch.dict(os.environ, {"PSL_VENUS": ""}):
+            why = R._venus_host_check_skip(R.VENUS_LOCK_MISMATCH, out)
+            self.assertIn("glib", why)
+            self.assertIn("PSL_VENUS=1", why)
+            self.assertIsNone(R._venus_host_check_skip(1, out))            # an ordinary "rebuild"
+        with mock.patch.dict(os.environ, {"PSL_VENUS": "1"}):
+            self.assertIsNone(R._venus_host_check_skip(R.VENUS_LOCK_MISMATCH, out))
+        step = {"name": "venus-host", "title": "t", "cmd": ["false"],
+                "check": ["sh", "-c", "echo '和 host.lock 不符：clang 是 a，host.lock 是 b'; exit 4"],
+                "check_skip": R._venus_host_check_skip}
+        for env, status, rc in (({"PSL_VENUS": ""}, ["skip", "pass"], 0), ({"PSL_VENUS": "1"}, ["fail", "pass"], 1)):
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(R.C, "WORK", Path(d)), \
+                    mock.patch.dict(os.environ, env):
+                got = R.run_steps("build system", [dict(step), {"name": "x", "title": "t", "cmd": ["true"]}],
+                                  args(keep_going=True))
+                out_dir = next((Path(d) / "devtools" / "out" / "regress").iterdir())
+                rep = json.loads((out_dir / "report.json").read_text())
+            self.assertEqual([s["status"] for s in rep["steps"]], status, env)
+            self.assertEqual(got, rc, env)
+            if status[0] == "skip":
+                self.assertIn("clang", rep["steps"][0]["reason"])
+
     def test_skip_is_reported_not_failed(self):
-        steps = [s for s in R.BUILD_STEPS if s["name"] in ("venus-qemu", "venus-kernel-emu")]
+        steps = [s for s in R.BUILD_STEPS if s["name"] in self.VENUS]
         steps.append({"name": "x", "title": "t", "cmd": ["true"]})
         with tempfile.TemporaryDirectory() as d, mock.patch.object(R.C, "WORK", Path(d)), \
+                mock.patch.dict(os.environ, {"PSL_VENUS": ""}), \
                 mock.patch.object(R.SharedVM, "_psl", side_effect=AssertionError("no VM for skipped steps")):
             rc = R.run_steps("build system", steps, args())
             out = next((Path(d) / "devtools" / "out" / "regress").iterdir())
             rep = json.loads((out / "report.json").read_text())
         self.assertEqual(rc, 0)
-        self.assertEqual([s["status"] for s in rep["steps"]], ["skip", "skip", "pass"])
-        self.assertTrue(all(s["reason"] for s in rep["steps"][:2]))
+        self.assertEqual([s["status"] for s in rep["steps"]], ["skip"] * 5 + ["pass"])
+        self.assertTrue(all(s["reason"] for s in rep["steps"][:5]))
 
 
 if __name__ == "__main__":

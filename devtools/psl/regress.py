@@ -17,10 +17,14 @@ psl build system 里用到 Builder VM 的步骤（表里 "vm": True）共用一�
 虚拟机在这次运行之前就已经开着的，不关。--vm-per-step 恢复每步各自开关机。
 
 步骤可以带 "check"：先跑这条命令（不开虚拟机），退出 0 表示产物已是最新，这一步记为通过（"已是最新"），命令本身不跑，
-也不为它开虚拟机；退出 3（CHECK_NO_VM）表示要跑命令但用不到 Builder VM；别的退出码照常跑。--gpu venus 用的几步
-（venus-qemu、venus-kernel-emu、venus-kernel-hmd，M5.10）这样做：输入没变时几秒内过去。它们只在 macOS 上、并且
-宿主后端已经建好（simulator/gpu/venus/build-host.sh，WORK/gpu/venus/prefix）时才跑，否则跳过并写原因：没用 Venus 的
-机器上默认路径（Lavapipe）的构建不变慢。它们排在步骤表最后，失败时也不挡住默认路径的步骤。
+也不为它开虚拟机；退出 3（CHECK_NO_VM）表示要跑命令但用不到 Builder VM；别的退出码照常跑。--gpu venus 用的五步
+（venus-host、venus-qemu、venus-guest-mesa、venus-kernel-emu、venus-kernel-hmd，M5.10）这样做：输入没变时几秒内过去。
+它们只在选用了 Venus 的 macOS 宿主上跑：设了 PSL_VENUS=1，或者 WORK/gpu/venus/prefix 已经存在（以前建过宿主后端）；
+PSL_VENUS=0 一律不跑。venus-qemu 和两个内核另外要宿主后端已经建好（virglrenderer.pc）。不满足时跳过并写原因：没用 Venus
+的机器上默认路径（Lavapipe）的构建不变慢，也不会去联网取 Venus 的输入。它们排在步骤表最后，失败时也不挡住默认路径的步骤。
+步骤可以带 "check_skip"：check 的退出码交给它，它返回原因时这一步记为跳过（不跑命令）。venus-host 用它：本机和
+host.lock 不符（brew upgrade、命令行工具更新之后，check 退出 4）时，只有明确设了 PSL_VENUS=1 才照常构建并报失败；
+只是因为 WORK/gpu/venus/prefix 在而选上的，记为跳过并列出不符的项，默认的 psl build system 不因此变红。
 
 结果：WORK/devtools/out/regress/<时间>-<命令>/report.json 和 summary.md（每步一行）。
 """
@@ -48,15 +52,44 @@ def _exists(*rel: str) -> Optional[str]:
 
 
 CHECK_NO_VM = 3                          # 步骤的 "check" 退出 3：要跑命令，但用不到 Builder VM
-VENUS_HOST = "gpu/venus/prefix/lib/pkgconfig/virglrenderer.pc"
+VENUS_PREFIX = "gpu/venus/prefix"
+VENUS_HOST = VENUS_PREFIX + "/lib/pkgconfig/virglrenderer.pc"
+
+
+def _venus_opt_in() -> Optional[str]:
+    """--gpu venus 的构建步骤（M5.10）只在选用了 Venus 的 macOS 宿主上跑：PSL_VENUS=1，或者 WORK/gpu/venus/prefix
+    已经存在（以前建过宿主后端）。PSL_VENUS=0 一律不跑。没选用的机器上不构建、不联网取 Venus 的输入。"""
+    if sys.platform != "darwin":
+        return "Venus 路线只在 macOS 宿主上（MoltenVK）"
+    opt = os.environ.get("PSL_VENUS", "")
+    if opt == "0":
+        return "PSL_VENUS=0，不编 Venus 的部分"
+    if opt != "1" and not (C.WORK / VENUS_PREFIX).is_dir():
+        return ("没有选用 Venus（没有 %s，也没有设 PSL_VENUS=1；要用 --gpu venus 就设 PSL_VENUS=1 跑一次），不编 Venus 的部分"
+                % VENUS_PREFIX)
+    return None
+
+
+VENUS_LOCK_MISMATCH = 4                  # build-host.sh --check：本机和 host.lock 不符
+
+
+def _venus_host_check_skip(rc: int, text: str) -> Optional[str]:
+    """venus-host 的 check 退出 4（本机和 host.lock 不符）：设了 PSL_VENUS=1 就照常构建（build-host.sh 会拒绝并报失败），
+    否则（只因为 prefix 在而选上）记为跳过，原因里列出不符的项。"""
+    if rc != VENUS_LOCK_MISMATCH or os.environ.get("PSL_VENUS") == "1":
+        return None
+    items = [l.split("：", 1)[1] for l in text.splitlines() if l.startswith("和 host.lock 不符：")]
+    return ("本机和 simulator/gpu/venus/host.lock 不符（%s）。没有设 PSL_VENUS=1，跳过；要构建：装回锁里的版本（或 brew pin），"
+            "或确认新版本可用后 build-host.sh --update-lock（改的是本机记录，不要随手提交）" % "；".join(items or ["见日志"]))
 
 
 def _venus() -> Optional[str]:
-    """--gpu venus 的构建步骤（M5.10）只在用 Venus 的机器上跑：macOS，且宿主后端已经建好。"""
-    if sys.platform != "darwin":
-        return "Venus 路线只在 macOS 宿主上（MoltenVK）"
+    """venus-qemu 和两个内核：选用了 Venus，并且宿主后端已经建好（venus-host 一步或 build-host.sh）。"""
+    why = _venus_opt_in()
+    if why:
+        return why
     if not (C.WORK / VENUS_HOST).is_file():
-        return ("没有 Venus 宿主后端（%s；要用 --gpu venus 先跑 simulator/gpu/venus/build-host.sh），不编 Venus 的部分"
+        return ("没有 Venus 宿主后端（%s；venus-host 一步或 simulator/gpu/venus/build-host.sh 建它），不编 Venus 的部分"
                 % VENUS_HOST)
     return None
 
@@ -103,10 +136,21 @@ BUILD_STEPS: List[Dict] = [
      "timeout": 1800},
     # --gpu venus 用的几步（M5.10，可选）放在最后：它们要的阶段 B QEMU 源码、构建记录和导出目录前面都已经有了，
     # 失败时（没有 --keep-going）也不会挡住默认路径（Lavapipe）的步骤
-    # 带 vivian-ep 和 Venus 的 QEMU：阶段 B 的 overlay 或补丁变了才重编（ninja 增量）
+    # 宿主后端：virglrenderer + QEMU + mtltrace，输入按 simulator/gpu/venus/host.lock 核对（Homebrew 的 keg、提交、wheel），
+    # HOST-BUILD-INPUTS.txt 记着输入和产物，没变时什么也不做
+    {"name": "venus-host", "title": "Venus 宿主后端（virglrenderer + MoltenVK，--gpu venus 用）", "pre": _venus_opt_in,
+     "check": ["bash", "simulator/gpu/venus/build-host.sh", "--check"], "check_skip": _venus_host_check_skip,
+     "cmd": ["bash", "simulator/gpu/venus/build-host.sh"], "timeout": 3600},
+    # 带 vivian-ep 和 Venus 的 QEMU：阶段 B 的 overlay 或补丁变了、或者它链接的 libvirglrenderer 变了才重编（ninja 增量）
     {"name": "venus-qemu", "title": "Venus 版 Vivian QEMU（--gpu venus 用）", "pre": _venus,
-     "check": [sys.executable, "simulator/gpu/venus/build-vivian-qemu.py", "--check"],
-     "cmd": [sys.executable, "simulator/gpu/venus/build-vivian-qemu.py", "--jobs", "4"], "timeout": 3600},
+     "check": [sys.executable, "simulator/gpu/venus/venus-inputs.py", "qemu", "--check"],
+     "cmd": [sys.executable, "simulator/gpu/venus/venus-inputs.py", "qemu", "--jobs", "4"], "timeout": 3600},
+    # 客体 Venus 驱动和 psl-gpu-venus 包（Builder VM 作业 mesa-job.sh）：输入（Mesa 压缩包、venus-protocol、pylib 的 wheel、
+    # 补丁、PKGBUILD、Builder VM 的 packages.lock……）或包本身变了、缺了才重编
+    {"name": "venus-guest-mesa", "vm": True, "pre": _venus_opt_in,
+     "title": "Venus 客体驱动和 psl-gpu-venus 包（Mesa 26.3.1 + OPAQUE_FD 补丁，--gpu venus 用）",
+     "check": [sys.executable, "simulator/gpu/venus/mesa-build.py", "--check"],
+     "cmd": [sys.executable, "simulator/gpu/venus/mesa-build.py"], "timeout": 7200},
     _venus_kernel("emu"),
     _venus_kernel("emu-hmd"),
 ]
@@ -339,6 +383,12 @@ def _run_all(steps: List[Dict], args, only, skip, out: Path, env: Dict[str, str]
             C.info("PASS %s（已是最新，%.1fs）" % (s["name"], check[1]))
             report["steps"].append(rec)
             continue
+        why = s["check_skip"](check[0], check[3]) if check is not None and s.get("check_skip") else None
+        if why:
+            rec.update(status="skip", reason=why, log=str(log.relative_to(out)))
+            report["steps"].append(rec)
+            C.info("跳过 %s：%s" % (s["name"], why))
+            continue
         if s.get("vm") and (check is None or check[0] != CHECK_NO_VM):
             vm.ensure()
         before = dlog.read_text().count("\n") if args.no_docker else 0
@@ -372,7 +422,8 @@ def _run_all(steps: List[Dict], args, only, skip, out: Path, env: Dict[str, str]
 
 
 def _check(s: Dict, log: Path, env: Dict[str, str]):
-    """Run the step's "check" command (no VM): (exit code, seconds, last output line). Its output starts the log."""
+    """Run the step's "check" command (no VM): (exit code, seconds, last output line, whole output). Its output
+    starts the log."""
     t0 = time.time()
     try:
         cp = subprocess.run(s["check"], cwd=str(C.WORK), env=env, stdin=subprocess.DEVNULL, capture_output=True,
@@ -383,7 +434,7 @@ def _check(s: Dict, log: Path, env: Dict[str, str]):
     secs = round(time.time() - t0, 1)
     with open(log, "w") as f:
         f.write("[regress] check: %s\n%s\n[regress] check 退出码 %d（%.1fs）\n\n" % (" ".join(s["check"]), text, rc, secs))
-    return rc, secs, (text.splitlines() or ["无输出"])[-1][:200]
+    return rc, secs, (text.splitlines() or ["无输出"])[-1][:200], text
 
 
 def build_system(argv: List[str]) -> int:
