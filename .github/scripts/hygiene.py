@@ -71,7 +71,8 @@ ATTR_RES = [re.compile(base64.b64decode(p).decode(), re.I) for p in _ATTR]
 
 # 豁免：路径前缀。只给确实需要的条目；每条写原因。
 ALLOW_PATHS = {
-    # （暂无）
+    # README 的截图：模拟器自己渲染的合成画面（快速模式桌面、完整模式的 MR 和 DPU 眼图），不含固件、设备数据或个人信息
+    "docs/images/",
 }
 
 errors = []

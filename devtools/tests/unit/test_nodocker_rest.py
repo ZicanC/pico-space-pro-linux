@@ -26,8 +26,10 @@ from psl import builder as BL  # noqa: E402
 from psl import common as C  # noqa: E402
 
 REPO = ROOT.parent
-STAGEB = REPO / "stages" / "stageB"
-HYBRIS = REPO / "stages" / "hybris"
+# 源码检出里是 stages/stageB、stages/hybris，构建副本（tools/workspace.py）里是 stageb-qemu、hybris
+STAGEB = next((d for d in (REPO / "stages" / "stageB", REPO / "stageb-qemu") if d.is_dir()), REPO / "stages" / "stageB")
+HYBRIS = next((d for d in (REPO / "stages" / "hybris", REPO / "hybris") if d.is_dir()), REPO / "stages" / "hybris")
+CI_STAGEB = REPO / ".github" / "scripts" / "stageb-ci.sh"      # 构建副本里没有 .github
 HAVE_BASH = shutil.which("bash") is not None
 
 
@@ -140,7 +142,9 @@ class StageBGateTest(Tmp):
             self.assertLess(text.index("export PSL_STAGEB_RUNNER=docker"), text.index('source "$HERE/../env.sh"'), name)
 
     def test_ci_selects_docker(self):
-        text = (REPO / ".github" / "scripts" / "stageb-ci.sh").read_text(encoding="utf-8")
+        if not CI_STAGEB.is_file():
+            self.skipTest("构建副本里没有 .github")
+        text = CI_STAGEB.read_text(encoding="utf-8")
         self.assertIn("export PSL_STAGEB_RUNNER=docker", text)
 
     def test_qtest_points_to_run_native(self):

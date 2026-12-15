@@ -59,4 +59,4 @@ echo 0 > $T/events/virtio_gpu/enable
 echo 0 > $T/events/sched/sched_switch/enable
 [ -d $T/events/drm/drm_vblank_event_delivered ] && echo 0 > $T/events/drm/drm_vblank_event_delivered/enable
 echo > $T/kprobe_events
-echo done
+echo "done"

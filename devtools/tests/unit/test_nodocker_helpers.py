@@ -108,7 +108,9 @@ class MonadoReplayTest(unittest.TestCase):
         # psl monado test --sim / --service 和 psl test all 的 monado-pico 一步在 SDK 根里运行 monado-service，要
         # Vulkan 驱动。SDK 自己的 packages.txt 不装 vulkan-swrast（lavapipe），它来自 SDK 根底下的阶段 A rootfs。
         # 阶段 A 去掉 vulkan-swrast 时这里会失败：那时要把它加进 devtools/sdk/packages.txt（重新 relock）。
-        rootfs = REPO / "stages" / "stageA" / "rootfs"
+        # 源码检出里是 stages/stageA，构建副本里是 stageA
+        rootfs = next((d for d in (REPO / "stages" / "stageA" / "rootfs", REPO / "stageA" / "rootfs") if d.is_dir()),
+                      REPO / "stages" / "stageA" / "rootfs")
         names = [ln.split("#", 1)[0].strip() for ln in (rootfs / "packages.txt").read_text(encoding="utf-8").splitlines()]
         sdk = [ln.split("#", 1)[0].strip()
                for ln in (REPO / "devtools" / "sdk" / "packages.txt").read_text(encoding="utf-8").splitlines()]
