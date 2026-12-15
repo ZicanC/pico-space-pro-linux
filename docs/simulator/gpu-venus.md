@@ -489,6 +489,18 @@ MR 的 displaytest 原来没有 `-venus` 描述。12-14 补了两份（`vivian-q
 表里的样本不是同一批：TRANSFER 拷贝、RESOURCE_FLUSH、取帧拷贝、BQL 这几行是宿主 60 秒窗口里的全部帧（MR 约 1700 帧），“帧号日志 → 模型收到”和它下面的几行只有客体追踪的 8 秒里对上帧号的帧（MR 约 220 帧），所以子段的中位数可以比所在的段大（MR 的拷贝 3.0 ms，“宿主开始传送 → 模型收到”2.9 ms）。空档那一行的阈值是 5 ms：bypass 每帧持锁 4.9 ms，只有约 2/3 的帧超过阈值，它的中位数也只算了超过的那些，偏大。
 
 1. **报告里的“AP 输出”这个数不成立。** Venus 下 Monado 指标里的 GPU 起止时间戳（VK_EXT_calibrated_timestamps 经 Venus 拿到）不在客体的时钟里：GPU 结束比这一帧的帧号日志还早 11–38 ms（四次运行各自的中位数），算出的 GPU 时长也是负的。`segtiming.py` 的 AP 输出是“模型收到 − GPU 结束”，所以多出这么多：前面写的 MR 91 ms、约 50 ms（M5.11 以后 48–56 ms），bypass、dpu 的 23–37 ms 和 13–25 ms，都是这么来的。按帧号日志算，MR 从开始画到模型收到一共 16.6 ms，bypass 9.8，dpu 8.7。真正的 AP 输出（GPU 画完 → 模型收到）比这还短，至少是 WSI 提交 → 模型收到：MR 6.5，bypass 3.6，dpu 2.4 ms。M5.11 说过跨时钟的段不可靠（[m511-results.md](m511-results.md) 第 3 节）；这里查到两个原因：Venus 的 GPU 时间戳不在客体时钟里，客体的钟相对宿主还会漂移几百 ppm。Lavapipe 的 GPU 时间戳取自客体 CPU 的时钟，应该不受第一条影响。
+
+   **`segtiming.py` 已改（12-14 之后）**：只有 GPU 时间戳在客体时钟里（GPU 结束在帧号日志之后、Monado 完成之前，GPU 时长不为正的帧不超过 5%）而且不是 Venus 路线时，AP 输出才从 GPU 结束算；否则起点改用帧号日志，时钟差的下限也从帧号日志算，报告里写明用了哪个起点（`report.json` 的 `segments.ap_output.anchor`、`ap_anchor`，对照表的“AP 起点”一列）。另加一段“帧号日志 → 模型收到”，各路线都报，Venus 和 Lavapipe 之间比这一段；Venus 下“GPU 执行”那一行混了两个时钟，标为不可靠。路线从 `gpu-check.json` 或启动器记下的内核参数（`psl.gpumonado`）得知。构建副本里已存的 109 次 profile 运行用 `segtiming.py compare --rebuild` 离线重算过：Lavapipe 和日常设备的 53 次各段逐项不变（GPU 时间戳全部通过核对，起点仍是 GPU 结束），Venus 的 56 次全部改用帧号日志。其中 `m510`、`m511c`、`m511d` 这 34 次有 AP 输出的 Venus 运行，GPU 时长不为正的帧占 99–100%，跨时钟可靠的从 7 次变成 19 次（误差上限 1.4–14.8 ms）。按帧号日志重算的中位数（ms，只列可靠的轮次；`segtiming` 用常数时钟差的上界，每个值最多长出各自的误差上限）：
+
+   | 运行 | bypass | dpu | MR |
+   |---|---|---|---|
+   | M5.11 第三轮 新（`m511c`） | 11.4、4.6 | 7.9、11.8、9.0 | 19.9、18.8 |
+   | M5.11 第三轮 旧（`m511c`） | 12.2、10.1 | 7.2 | 16.0、16.3 |
+   | M5.11 第四轮 新 / 旧（`m511d`，只有 MR） | | | 14.4 / 17.4、13.9 |
+   | M5.10 第二轮（`m510`） | 8.0 | 8.3、7.6 | 6.5（`mr2`） |
+   | 上面的分解（帧号日志 → 模型收到，逐秒拟合对钟） | 9.8 | 8.7 | 16.6 |
+
+   和分解的数在同一个量级：原来报的 23–56 ms 多出来的部分就是 GPU 时间戳的钟差。两边的方法不同：分解按 virtio-gpu 的通知逐秒拟合了漂移，`segtiming` 只有一个常数时钟差，所以这 34 次里还有 15 次因为下限在窗口内移动超过 10 ms 或上下限交叉被标为不可靠（三条链路、新旧臂都有）；帧号日志用的是 journald 收到这行日志的时刻，比 Monado 真正打日志略晚，会让值略短。`m510` 的 MR 三轮（`mr-r*-venus`）模型没收下帧，算不出。真正的 AP 输出（GPU 画完 → 模型收到）仍只能从分解看（至少 WSI 提交 → 模型收到那几段）。
 2. **路径上有四次整帧拷贝，都已经到了内存带宽**：WSI 拷进 wl_shm、sway 合成、virtio-gpu 传送、取帧点转 RGB，MR 合计约 11.6 ms。宿主上的两次约 35 GB/s（读写合计约 70 GB/s）。在宿主上单测 104 MB 的 memcpy：1 个线程 2.56 ms，4 个 2.20，8 个 2.16，多线程最多快 15%。取帧点直接读 virtio-gpu 的显示面（就是资源的 pixman 图像），传送和取帧点之间没有第二份拷贝。传送也不是逐行拷：矩形是整宽的，一次 `iov_to_buf`，客体 dumb buffer 的后备内存段数：MR 2–4 段，bypass 6–366 段，dpu 5–1208 段（上千段是偶尔的），都只是逐段 memcpy。
 3. **真正贵的是 BQL：传送和整个模型都在 QEMU 主循环里、持有 BQL 时做，这段时间客体整体停住。** HVF 下 vCPU 每次退出（定时器、IPI、WFI 后的唤醒、MMIO）都要先拿 BQL（`target/arm/hvf/hvf.c` 里 `hv_vcpu_run()` 之后的 `bql_lock()`），主循环处理 TRANSFER + FLUSH 的时候，vCPU 一个个卡在这里：bypass 每秒约 127 次、每次约 5 ms，dpu 每秒约 129 次、每次约 6 ms；MR 和 dpu 的客体追踪里每帧都有一段所有 CPU 都没有任何事件的空档（bypass 的停顿只比 5 ms 的阈值短一点，约 2/3 的帧测到）。sway 的翻页事件在原子提交后立刻送出（virtio-gpu 没有真正的垂直同步），但唤醒 sway 的 IPI 要等这段停顿结束，sway 才把帧回调交给 Monado，Monado 才开始下一帧。所以整条链是串行的：MR 一帧约 16.6（开始画 → 模型收到）+ 14（模型）+ 唤醒 ≈ 33.6 ms（实测 29.8 对/秒）；bypass 约 9.8 + 3.3 + 唤醒 ≈ 14.6 ms（实测 68.7 对/秒）；dpu 约 8.7 + 4.9 + 唤醒 ≈ 15.6 ms（实测 64.1 对/秒）。
 
@@ -569,7 +581,7 @@ tools/workspace.py psl builder job --start simulator/gpu/venus/kernel-emu-job.sh
 
 - **displaytest 在 GPU 速度下的现场采集**：已改（8.5a），Venus 3 条和默认路径 6 条都通过。剩下的限制：Venus 下截屏只采到段内几帧，其余帧没有独立观察；要恢复需要更快的 AP 侧采集（扫描输出钩子）或让链路慢下来。devtools/DESIGN.md §7.2 还没写这次的采集改法（那个文件有别的会话没提交的改动，没动）。
 - **租约（dumb 扫描输出）的每帧读回耗时**没有计时（8.6 末尾）。
-- **模型在 BQL 里跑，客体每帧停住**（8.6 “AP 输出的分解”）：MR 每帧约 14 ms，bypass 约 3.3 ms，dpu 约 4.9 ms。要省掉，得让模型离开主循环的 BQL，或者让 HVF 的 vCPU 退出不必都拿 BQL，都要先定方案。`profile` 报告里的“AP 输出”在 Venus 下不成立（GPU 时间戳不在客体时钟里），`segtiming.py` 还没改（不在这一轮的范围里）。
+- **模型在 BQL 里跑，客体每帧停住**（8.6 “AP 输出的分解”）：MR 每帧约 14 ms，bypass 约 3.3 ms，dpu 约 4.9 ms。要省掉，得让模型离开主循环的 BQL，或者让 HVF 的 vCPU 退出不必都拿 BQL，都要先定方案。`profile` 报告里的“AP 输出”在 Venus 下原来不成立（GPU 时间戳不在客体时钟里）；`segtiming.py` 已改为在 Venus 上从帧号日志算并写明起点（8.6 第 1 条），但它只用一个常数时钟差，客体时钟的漂移仍会让部分运行标为不可靠，要和分解一样逐段拟合还没做。
 - **MR**：12-14 做了（8.5b）。`psl displaytest --link mr --gpu venus` 的窗口和租约都是 14/14，包括多图层（multi-layer 一段，窗口 20 帧、租约 16 帧，左右眼全透明、半透明、全不透明三类区域最大偏差都是 0）。MR 吞吐见 8.6。还没做的：desktop-mr / desktop-replay 要 `desk-drag` 录制（desktop/ 的事）；GPU 路线的断流排在固定帧号上，按 TCG 下 Venus 的速度定（8.5b 末尾）。
 - **宿主 QEMU（`build-host.sh`）**：加了 qemu-0006 以后于 12-13 07:26 重编（补丁哈希 `b0532c60…`，`qemu-system-aarch64` `cd68e8ce…`，virglrenderer 两个产物不变），供 `run-guest.sh` / `desktop-check.sh` 用；8.2、8.3 的复跑用的是重编前（5 个补丁）的二进制。12-14 夜里加了源码树核对和 QEMU 的配置条件后，宿主 QEMU 源码重新解包、重新配置、整个重编一次（1 分 45 秒），二进制变成 `15369182…`（virglrenderer 的两个产物、mtltrace 不变）；和 `cd68e8ce…` 为什么不同没查（旧的是 12-13 在旧配置上增量编的），这个二进制不进 Vivian 和 displaytest。qemu-0006 只影响有显示监听者的情形，这两个脚本都是 `-display none`，结果不受影响。
 - **构建**：五步都在 `psl build system` 里（8.7 末尾），宿主后端和客体驱动包的外部输入固定在 host.lock。剩下的限制：`psl displaytest --gpu venus` 启动前自己跑的是 `build-vivian-qemu.py --check`，不看 VIVIAN-QEMU-VIRGL.txt，所以只单独重编了宿主后端、没跑 `venus-qemu` 时它不会发现（`build-vivian-qemu.py` 不在这次改动的范围里，以后可以把 libvirglrenderer 的 sha256 并进它的 VIVIAN-QEMU-INFO.txt）；Homebrew 只能装当前版本，锁里的版本被 Homebrew 升级掉之后换不回去，只能确认新版可用后 `--update-lock`（keg 摘要和版本都写在锁里，换机器时可以逐项对照）；产物和 pc 文件里有 WORK 的绝对路径，换了 WORK 位置要重编（记录本身只用相对路径）；Builder VM 里 Mesa 用到的 glibc、libdrm 等由 `devtools/builder/packages.lock` 固定，不在 host.lock 里。
