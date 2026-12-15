@@ -2,7 +2,7 @@
 
 `.github/workflows/` 下的工作流只跑**不需要原厂固件、不需要本地缓存**的检查。每个工作流的实际步骤都放在 `.github/scripts/` 的脚本里，CI 和本地复现执行的是同一个脚本，都在仓库根目录运行。
 
-仓库是私有的，Actions 分钟数有限，所以：
+Actions 分钟数有限，所以：
 
 - 除了卫生检查，每个工作流都只在自己相关的路径变动时触发（`paths`）；
 - 同一分支上新的运行会取消旧的（`concurrency`）；
@@ -16,7 +16,7 @@
 
 | 标签 | 用途 | 说明 |
 |---|---|---|
-| `ubuntu-24.04-arm` | Monado、Stage A、Stage B、pico-copro 的 arm64 部分 | （下面的计价是仓库还私有时记的）2026-01 起私有仓库可以用 arm64 标准 runner：2 核，计入套餐的免费分钟数，按分钟计价比 x64 便宜（arm64 2 核 $0.005/分钟，x64 2 核 $0.006/分钟）。目标设备是 aarch64，原生跑不用 QEMU 仿真 |
+| `ubuntu-24.04-arm` | Monado、Stage A、Stage B、pico-copro 的 arm64 部分 | arm64 标准 runner：2 核，按分钟计价比 x64 便宜（arm64 2 核 $0.005/分钟，x64 2 核 $0.006/分钟，2026-01 的价格）。目标设备是 aarch64，原生跑不用 QEMU 仿真 |
 | `ubuntu-24.04` | 卫生检查、devtools、pico-copro 的 x86_64 部分 | 和架构无关的检查 |
 
 如果账户里 arm64 runner 不可用，把 `runs-on` 改成 `ubuntu-24.04`：pico-copro、Stage B 主机测试照常；Monado 会走非 aarch64 的分支（QTimer 那组测试被 `#if defined(__aarch64__)` 跳过）；Stage A 的产物是 x86_64，不再和记录的哈希比较。

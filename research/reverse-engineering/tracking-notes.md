@@ -1,4 +1,4 @@
-# 追踪服务还原笔记（仅本地，不发布）
+# 追踪服务还原笔记
 
 > **更正（2026-12-10，见 `tracking-gaps-notes.md`）**
 > 1. netlink 登记消息的 nlmsg_type 是 0，不是 0x6b（0x6b 是负载字符串 "Register callback" 末尾的 'k'）；实现者是 `time_sync.ko`。

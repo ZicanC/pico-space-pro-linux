@@ -84,7 +84,7 @@ tools/workspace.py psl simulator start --mode full --link dpu
 
 ```
 analysis/      固件分析区：可复现脚本 + 生成的报告
-research/      逆向笔记与分析脚本（仓库须保持私有，见 docs/workspace.md）
+research/      逆向笔记与分析脚本
 lib/           pico-copro：Linux 侧 copro 兼容库
 stages/        各阶段的构建、测试与验证记录（stageA、stageB、hybris）
 devtools/      psl 开发工具：SDK、虚拟设备、部署调试、打包

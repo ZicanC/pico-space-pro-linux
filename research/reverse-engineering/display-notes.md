@@ -1,4 +1,4 @@
-# 显示通路还原笔记（仅本地，不发布）
+# 显示通路还原笔记
 
 来源：SpaceOS 6.3.1 b19307，纯静态分析。
 - AP：`vendor_dlkm/lib/modules/msm_drm.ko`（高通显示驱动 + 字节自研 `bd_display/` 子目录，带符号）、`lsfpga.ko`、`hmd_pm.ko`、`copro_mesh.ko`，

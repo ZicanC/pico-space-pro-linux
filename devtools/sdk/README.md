@@ -151,7 +151,7 @@ seccomp 沙箱的问题，`file -S`（makepkg 本来就这么用）或 `readelf 
 另有一个只在本地用的测试 `../local/sdk-tests/monado-build-test.sh`：在 SDK 里构建 Monado + 逆向得来的驱动，
 证明 SDK 的包选得够（依赖逆向代码，所以放在 `local/`）。
 
-结果见 `../logs/sdk-*.log`（本地运行记录，不发布）。
+结果见 `../logs/sdk-*.log`（本地运行记录，不入库）。
 
 ## Builder VM 后端：SDK 根（M5.8）
 

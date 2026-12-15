@@ -1,6 +1,6 @@
-# psl-copro-sim（本地，不发布）
+# psl-copro-sim
 
-> 来自逆向分析得来的代码（`work/monado-pico/sim`、`work/pico-copro/difftest`），只在本地使用，绝不发布或上传。
+> 来自逆向分析得来的代码（`work/monado-pico/sim`、`work/pico-copro/difftest`）。
 
 用户态的 PICO 协处理器模拟器，给没有硬件的 PSL 模拟器用：
 

@@ -1,6 +1,6 @@
 # P0 依赖与行为图：copro_literpc / copro_litequeue（面向用户态的内核 ABI）
 
-仅本地，不发布。范围：`vendor_dlkm/copro_literpc.ko`、`copro_litequeue.ko`（6.3.1-b19307），对照 `pico-copro/src/literpc.c`、`litequeue.c`、`difftest/sim.c`。
+范围：`vendor_dlkm/copro_literpc.ko`、`copro_litequeue.ko`（6.3.1-b19307），对照 `pico-copro/src/literpc.c`、`litequeue.c`、`difftest/sim.c`。
 
 方法：纯静态分析。新反汇编与标注在 `out/dep/p0-dep-literpc-litequeue/`（`*.annot.s` = llvm-objdump-19 + 重定位解析，工具 `annot.py` / `datadump.py` / `view.sh` / `modver.py` / `soxref.py`；`check_windows.log` = 比较指令窗口的算术复核）。
 对照用的公开源码：主线 6.12.58 `drivers/rpmsg/{rpmsg_char,rpmsg_ctrl,virtio_rpmsg_bus,rpmsg_core}.c`、`include/uapi/linux/rpmsg.h`（来自 `/kcache/linux-6.12.58.tar.xz`）。未下载其他源码。

@@ -1,4 +1,4 @@
-# 头部追踪 / 时间同步：剩余缺口（仅本地，不发布）
+# 头部追踪 / 时间同步：剩余缺口
 
 接续 `tracking-notes.md`。标记：**【确认】** = 直接由反汇编读出；**【推断】** = 由上下文/命名推出，未逐条验证。
 反汇编存放：`tsync/`（time_sync.ko 各函数）、`track/hmd_*.s`、`track/tsu_*.s`、`track/p_globinit.s`、`track/p_sdc.s`、

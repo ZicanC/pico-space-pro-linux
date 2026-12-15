@@ -153,10 +153,10 @@ gdb 经 `10.0.2.2` 连原生实例。下图是 Docker 后端（`PSL_EMU_RUNNER=d
 | `local/emu/backends/` | `copro-sim`（默认后端）、`vivian-qemu`（Vivian 设备模型；e2e 和 `psl simtest --backend vivian-qemu` 用）、`vivian-qemu-frames*`（`psl displaytest` 的各条链路，`-venus` 后缀是 Venus 版） | **local** |
 | `local/templates/` | `copro-client` | **local** |
 | `local/sdk-tests/` | 在 SDK 里构建 Monado + pico_swan 的测试 | **local** |
-| `logs/` | 本地运行记录（`.gitignore`，不发布） | 本地 |
+| `logs/` | 本地运行记录（`.gitignore`，不入库） | 本地 |
 | `out/`、`cache/` | 生成物：本地仓库、模拟器实例、密钥、包缓存（`.gitignore`） | 生成物 |
 
-将来并入公开仓库时，除 `local/`、`logs/`、`out/`、`cache/` 外都可以入库；`tests/unit/test_audit.py` 会检查公开部分
+`tests/unit/test_audit.py` 会检查 `local/` 以外的部分
 没有混进逆向得来的协议标识符、没有依赖 local 包。没有 `local/` 的检出仍然可用：默认后端退回 `none`（纯 Linux 虚拟机，
 没有 XR 运行时），自测里与协处理器有关的步骤记为 SKIP。
 

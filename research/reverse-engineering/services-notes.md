@@ -1,4 +1,4 @@
-# 非头部追踪服务还原笔记（手柄 / 手势 / tracker / 眼动 / 键盘）（仅本地，不发布）
+# 非头部追踪服务还原笔记（手柄 / 手势 / tracker / 眼动 / 键盘）
 
 日期：2026-12-10。纯静态分析，固件 SpaceOS 6.3.1 b19307。
 前置：`tracking-notes.md`（公共头、cmd 0x0a/0x0b/0x23 等、数据通道表）、`litequeue-notes.md`、`sensor-notes.md`。

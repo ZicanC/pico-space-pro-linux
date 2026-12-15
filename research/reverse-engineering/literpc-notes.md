@@ -1,4 +1,4 @@
-# LiteRPC 还原笔记（仅本地，不发布）
+# LiteRPC 还原笔记
 
 来源：SpaceOS 6.3.1 b19307
 - AP 用户态 `vendor/lib64/literpc.so`（剥离符号，但带 .gnu_debugdata，可恢复内部函数名）

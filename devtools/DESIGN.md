@@ -5,7 +5,7 @@
 > 现状（2026-12-15）：macOS 上默认不用 Docker。设备虚拟机是原生 QEMU（2026-12-12 起，[docs/native-emu.md](docs/native-emu.md)），
 > Linux 构建在 Builder VM（[docs/builder-vm.md](docs/builder-vm.md)）；Docker 后端还能选。下文写 Docker、容器的地方多是 Docker 后端的做法。
 > 本目录 2026-12-11 起入库（`a8a526a`），`local/` 也在库里；发布政策见 [SECURITY.md](../SECURITY.md)。
-> （原文“所有工具都必须在 Docker + QEMU 里完整可用”“本目录只在本地，不提交、不推送、不上传”已过时。）
+> （原文“所有工具都必须在 Docker + QEMU 里完整可用”已过时。）
 > 本文描述的是**已经实现**的样子（MVP）；“后续”项单独标出。使用说明和验证记录见 README.md。
 
 ## 0. 设计原则
@@ -15,7 +15,7 @@
 3. **可复现**：SDK = stageA 的锁定 rootfs（177 个包）+ 同一份锁定同步数据库里解析出来的开发包（`sdk/packages.lock`，带 sha256）。SDK 锁绑定的是 rootfs 的**包集合**，不是 ext4 的字节：包集合不变的 stageA 重建不需要重新锁定或重建 SDK。模拟器不改 stageA 产物：每个实例的 qcow2 写时复制层叠在 stageA ext4 的零拷贝快照（APFS clonefile / Linux reflink）上。
 4. **安全**：刷写、解锁、恢复类命令存在但**硬禁用**（没有开关能打开），不调用 fastboot/adb/edl。模拟器只用开源组件（测试内核、PSL initramfs、由测试内核模块生成的“伪 vendor_boot”），不含任何原厂文件。会删除目标上目录的操作（`psl deploy` 整体替换部署目录）有一份统一的路径规则，拒绝家目录、系统目录等。
 5. **宿主依赖最少**（现状）：`python3`（≥3.9，只用标准库）、`ssh`，加上 Homebrew 的 `qemu`、`e2fsprogs`、`gnupg`、`zstd`、`lz4`。QEMU 在宿主上原生运行，工具链和 gdb 在 Builder VM 的 SDK 根里。Docker 只在 `PSL_EMU_RUNNER=docker` 或 `PSL_BUILD_BACKEND=docker` 时需要（非 macOS 宿主默认还是 docker）；那时一律用没有凭据助手（credsStore/credHelpers）的 `DOCKER_CONFIG`：已设置的这类配置沿用，否则用 psl 自己生成的只含 `{}` 的配置（不弹 macOS 钥匙串）。（2026-12-11 原文：只要 `python3`、`docker`、`ssh`，QEMU、工具链、gdb 都在容器里。）
-6. **逆向产物隔离**：依赖逆向代码的部分全部放在 `local/` 下，只在本地使用：pico-copro、copro-sim、monado-pico 的包，`psl-emu-copro` 元包，copro-sim / vivian-qemu 后端描述（含依赖逆向知识的自测判据），`copro-client` 模板，构建 Monado 驱动的 SDK 测试。其余是原创代码，将来可以进公开仓库；公开部分不含协议标识符，由 `tests/unit/test_audit.py` 检查。`logs/`（运行记录）也只在本地。
+6. **逆向产物隔离**：依赖逆向代码的部分全部放在 `local/` 下：pico-copro、copro-sim、monado-pico 的包，`psl-emu-copro` 元包，copro-sim / vivian-qemu 后端描述（含依赖逆向知识的自测判据），`copro-client` 模板，构建 Monado 驱动的 SDK 测试。其余是原创代码，不含协议标识符，由 `tests/unit/test_audit.py` 检查。`logs/`（运行记录）不入库。
 
 ## 1. 参照：Valve / Collabora 怎么做 SteamOS（Steam Frame）开发
 
@@ -549,5 +549,3 @@ devtools/
 之后增加的（树没有重画）：`builder/`（Builder VM 的固定输入和客体脚本）、`docs/`（`builder-vm.md`、`native-emu.md`）、`emu/native/run-qemu.sh`（原生运行方式）；`psl/builder.py`（`psl builder`）、`psl/monado.py`（`psl monado`）、`psl/regress.py`（`psl build system`、`psl test all`）、`psl/simulator.py`（`psl simulator`）、`psl/dfs.py`、`psl/mr.py`；`local/pkgs/psl-emu-vivian/`。
 
 2026-12-12 增加的（上面的树没有重画）：`psl/simtest.py`、`psl/simtest_vivian.py`（录制回放用例，§7.5）；`local/pkgs/psl-simulator/`（M4 的模拟器在客体里用的部分）；`local/emu/backends/vivian-qemu-simreplay.json`；`tests/unit/test_simtest.py`、`test_local_recipes.py`、`test_shell_hygiene.py`；生成物 `out/simtest/<run_id>/`、`out/repo/psl.retired/`（锁更新前仓库目录的副本）。
-
-将来并入公开仓库时：除 `local/`、`logs/`、`out/`、`cache/` 外都可以入库（建议放 `tools/devtools/`）。`local/` 等原厂回复后再决定。

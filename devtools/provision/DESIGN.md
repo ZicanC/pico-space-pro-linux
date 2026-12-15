@@ -220,7 +220,7 @@ bootloader 模式下 10、11、13 读不到需要的变量：演练里标“推�
 
 真机 = 任何不是 `sim:` 的设备。执行（`--execute`）需要**同时**满足，缺一拒绝并说明：
 
-1. `devtools/local/provision/REAL-DEVICE-UNLOCK` 存在（原文“`local/` 不入公开仓库”已过时：2026-12-11 起 `devtools/local/` 已入库；这个文件含真实序列号，只能留在本机、不要提交。这个目录现在不存在，也没有写进 `.gitignore`），由用户**手工**创建，内容三行：
+1. `devtools/local/provision/REAL-DEVICE-UNLOCK` 存在（这个文件含真实序列号，只能留在本机、不要提交；这个目录现在不存在，也没有写进 `.gitignore`），由用户**手工**创建，内容三行：
    `stage0-confirmed: yes`、`serial: <设备序列号>`、`i-accept-the-risk-of-bricking-this-device`。
    psl 没有任何命令会创建或修改这个文件；自动化工具和代理也不得创建它。
 2. 命令行 `--real-device --serial <同一个序列号>`。

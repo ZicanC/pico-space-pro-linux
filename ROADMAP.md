@@ -217,7 +217,7 @@ Mac 原生 QEMU 已能启动带 Vivian 模型的虚拟设备并运行 Bypass、D
 - [x] 梳理系统服务和 init 脚本
 - [x] 确认主 SoC 平台（高通 `canoe`，ARM64），识别 Vivian 协处理器及其分区（`kernel`、`uboot`、`spl`、`sbl`、`scp_fw`、`c_ddr`）
 - [x] 梳理 `copro` 协议架构：[docs/protocol/copro.md](docs/protocol/copro.md)
-- [x] 还原 copro 协议栈各层格式（LiteRPC、virtio、PCIe / IPC、Vivian 启动流程、LiteQueue）：[research/reverse-engineering/](research/reverse-engineering/)（私有）
+- [x] 还原 copro 协议栈各层格式（LiteRPC、virtio、PCIe / IPC、Vivian 启动流程、LiteQueue）：[research/reverse-engineering/](research/reverse-engineering/)
 - [ ] 还原各服务的命令和数据格式（已整理：头部追踪、手柄、手势、眼动、键盘服务的连接参数；进行中：传感器服务）
 - [ ] 建立第二份固件备份并校验；确认固件的使用权限
 - [x] 记录 AVB 启动验证结构：[docs/firmware/partitions-avb.md](docs/firmware/partitions-avb.md)

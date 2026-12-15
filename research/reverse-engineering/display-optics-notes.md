@@ -1,4 +1,4 @@
-# 显示光学参数还原笔记：FOV / 镜片几何 / 畸变 / 眼位（仅本地，不发布）
+# 显示光学参数还原笔记：FOV / 镜片几何 / 畸变 / 眼位
 
 来源：SpaceOS 6.3.1 b19307，纯静态分析。接 `display-notes.md`。
 - `system/etc/pxrconfig/**`（配置服务的 JSON 配置，明文）

@@ -1,10 +1,10 @@
-# monado-pico：PICO Space Pro 的 Monado 驱动（原标“本地，不发布”，已过时，见 SECURITY.md）
+# monado-pico：PICO Space Pro 的 Monado 驱动
 
 基于 pico-copro 的 Monado（OpenXR 运行时）驱动 `pico_swan`：从 Vivian 协处理器的 `SlamDataQueue` 读头部 6DoF 位姿，按原厂运行时的规则预测、换轴、加头部偏移，交给 Monado；显示几何（FOV、外倾、眼位）用原厂配置里的值，畸变可选加载原厂 DDC 表。
 另外接了手柄（左右两个设备）、手势（左右两个 hand tracking 设备）和眼动（eye gaze 设备）；键盘和 tracker 只在 pico-copro 里有接口，驱动里没有做设备（原因见“手柄、手势、眼动”一节）。
 
 > **未经真机验证。** 协议和参数全部来自静态分析（`../re/tracking-*.md`、`../re/display-*.md`，以及本轮对原厂库的反汇编核对，见“原厂行为核对”一节）。
-> 本目录仅供本地使用。不提交、不推送、不公开。源码和补丁里**没有**固件、原厂代码或原厂表数据（DDC 表只在运行时从用户自己的设备读取）。
+> 源码和补丁里**没有**固件、原厂代码或原厂表数据（DDC 表只在运行时从用户自己的设备读取）。
 
 ## 状态（2026-12-12）
 

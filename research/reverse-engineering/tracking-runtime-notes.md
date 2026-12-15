@@ -1,4 +1,4 @@
-# 头部追踪运行时行为：置信度规则、时钟、坐标变换覆盖面（仅本地，不发布）
+# 头部追踪运行时行为：置信度规则、时钟、坐标变换覆盖面
 
 接续 `tracking-notes.md`、`tracking-gaps-notes.md`。**【确认】** = 反汇编直接读出；**【推断】** = 未逐条验证。
 新反汇编：`track/t_updshm2.s`（updateShareMemory）、`track/tc_ghtd.s`、`track/tc_build.s`、`track/{pts,tc,libpvrserviceclient}_all.s`。

@@ -1,4 +1,4 @@
-# Vivian 启动流程还原笔记（仅本地，不发布）
+# Vivian 启动流程还原笔记
 
 来源：`vendor/bin/bootsrv`（剥离，但 MiniDebugInfo 可恢复 94 个函数名）、`copro_boot.ko`、`copro_reset.ko`、AP 设备树。
 反汇编在 `boot/`（`bs_*.s` = bootsrv，`kb_*.s` = copro_boot，`kr_*.s` = copro_reset），工具 `boot/mdi.py`、`boot/fn.sh`。

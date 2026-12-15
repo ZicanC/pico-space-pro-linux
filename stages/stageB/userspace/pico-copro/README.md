@@ -1,10 +1,9 @@
-# pico-copro（本地，不发布）
+# pico-copro
 
 LiteRPC / LiteQueue 兼容库：让 AP（高通）侧的 Linux 程序不依赖原厂 Android 库，直接和 Vivian 协处理器通信。
 目标是 ROADMAP 阶段 A4：在原厂内核模块上读出 IMU 和头部位姿。
 
 > **未经真机验证。** 所有协议细节来自 SpaceOS 6.3.1 b19307 的静态分析（见 `../re/*-notes.md`）。
-> 仅供本地使用，按项目约定暂不提交、不发布。
 
 ## 内容
 

@@ -1,4 +1,4 @@
-# copro_virtio 还原笔记（仅本地，不发布）
+# copro_virtio 还原笔记
 
 来源：`vendor_dlkm/copro_virtio.ko`（AP 侧）、`system_dlkm/virtio_rpmsg_bus.ko`（GKI 原版）、Vivian 设备树。
 反汇编：本目录 `virtio/*.s`，工具 `virtio/kannot.py`（.ko 重定位标注）。

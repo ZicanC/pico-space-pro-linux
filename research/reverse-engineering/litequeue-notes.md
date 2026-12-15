@@ -1,4 +1,4 @@
-# LiteQueue 还原笔记（仅本地，不发布）
+# LiteQueue 还原笔记
 
 来源：`vendor_dlkm/copro_litequeue.ko`、`vendor/lib64/lite_queue.so`（AP 用户态，MiniDebugInfo）、
 `system_ext/lib64/libpxrfwcommon.so`（`PXR::common::LiteQueueSDK`，dlopen `lite_queue.so`）、Vivian `liblq.so` 及各服务。

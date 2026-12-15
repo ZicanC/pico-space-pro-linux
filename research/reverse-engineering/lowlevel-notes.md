@@ -1,4 +1,4 @@
-# copro_pcie / copro_liteipc 还原笔记（仅本地，不发布）
+# copro_pcie / copro_liteipc 还原笔记
 
 来源：`vendor_dlkm/copro_pcie.ko`、`copro_liteipc.ko`（AP 侧，带符号）。反汇编在 `low/`。
 

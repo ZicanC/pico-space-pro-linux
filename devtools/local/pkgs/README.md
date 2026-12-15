@@ -1,7 +1,6 @@
-# local 包（只在本地，绝不发布）
+# local 包
 
 > 这些包打包或配置的是**逆向分析得来的代码**（`work/pico-copro`、`work/monado-pico`），`license=('LicenseRef-PSL-local-research')`。
-> 只能在本机和本机的模拟器里使用：不要发布、上传，不要放进公开仓库或公开的软件源；`psl-local` 仓库同理。
 
 | 目录 | 包 | 源码（构建时从 WORK 复制，原目录不改） | check() |
 |---|---|---|---|

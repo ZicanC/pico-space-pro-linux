@@ -2,7 +2,7 @@
 
 DESIGN.md §5。用 `psl pkg build` 在 SDK 里 makepkg（默认是 Builder VM 的 SDK 根上的一次性 chroot，`PSL_BUILD_BACKEND=docker` 时是 SDK 容器），结果进本地 pacman 仓库 `psl-local`（`out/repo/psl-local`），
 再用 `psl devkit install` / `psl pkg install` 经 SSH 反向隧道装到目标（模拟器和真机同一条路径）。
-这里的包只依赖官方包（锁定快照里有的），可以进公开仓库。
+这里的包只依赖官方包（锁定快照里有的）。
 
 | 目录 | 包 | 内容 |
 |---|---|---|
