@@ -254,6 +254,21 @@ AP 侧一份格式记录，解码器（Stage B 的模型和宿主侧参考解码
 **MR 透视（M3，2026-12-12，合成测试）**。Alpha 载体、编码域预乘和混合、相机标定、平面单应重投影、屏端处理、虚拟时钟及断流判定都是实验约定，均无原厂证据。
 测试方法、误差上限和条件等待见 [DESIGN.md](DESIGN.md) §7.4。证据目录在构建副本的 `work/devtools/out/evidence/` 下。
 
+**2026-12-15 更新：M3 已在原生 QEMU 上通过。** 现在不用设置镜像号和固定输入，直接运行下面的命令，加 `--path lease` 跑租约路径，加 `--gpu venus` 走 Venus（`mr-dpu` 不支持 Venus）。
+
+```sh
+tools/workspace.py psl displaytest --link mr
+tools/workspace.py psl displaytest --link mr-dpu
+```
+
+- `--link mr` 14/14：窗口 `20261215-160433`、租约 `20261215-153904`（默认路线，QEMU `20f1eda0`），Venus 窗口 `20261215-065428`、Venus 租约 `20261215-071313`（QEMU `3ef7e006`）。
+- `--link mr-dpu` 的 `chain` 14 个检查点都通过：窗口 `20261215-152945`、租约 `20261215-153424`（QEMU `20f1eda0`），每次约 4.5 分钟。这两条取代了下面 Docker 镜像上的 `20261212-153445` / `20261212-160423`。
+- 租约路径上 `hz-switch` 只切模型的虚拟时钟，记录里 `output_mode.hz_switch.switched=false` 并写明原因：连接器已租给 Monado，运行中没法换模式。
+- `mr-dpu` 记录里 `display.link` 写的是 `mr`，要看 `mode.backend` 或复现命令区分。`mr-dpu` 不在回归列表里。
+- 汇总和限制见 [B18 计划的现状一节](../stages/stageB/docs/b18-mr-plan.md)。
+
+下面是 2026-12-12 在 Docker 镜像上的记录，保留作历史。
+
 本轮使用 `emu-hmd`，模型镜像包含 `9011253` 的断流修正。指定镜像号和固定输入后从主仓库运行，两个命令分别加 `--path lease` 可跑租约路径。
 
 ```sh
