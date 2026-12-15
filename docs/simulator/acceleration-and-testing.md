@@ -114,7 +114,7 @@ tools/workspace.py psl test all --only sim-full-bypass,sim-full-notap --no-docke
 | 相机、MR、色彩 | 同屏、多层、透明度、断流、刷新率、服务恢复及屏端校正 |
 | 构建器、锁文件、内核或公共接口 | 重建下游受影响产物，选择相关启动和设备用例；范围不明确时扩大到 L3 |
 
-`--quick` 当前包含 unit、qtest、sim-fast、sim-replay、sim-full-bypass 和 sim-full-notap，比上面的 L1 更广。用 `--list` 查看步骤。先按模块筛选，交互回放前准备录制。缓存以源码、锁文件、工具链、配置及输入摘要为键。只复用只读基础镜像和可验证产物。并行任务分开使用构建根、写入层、端口与日志；同一 GPU 的性能测试串行运行。发生内存交换或磁盘不足时降低并发。
+`--quick` 当前包含 unit、qtest、sim-fast、sim-replay、sim-full-bypass、sim-full-notap 和 macos-app（macOS 应用的 swift test 和替身端到端），比上面的 L1 更广。应用的核心对真 QEMU 的端到端是 sim-app-fast 和 sim-app-full-bypass，不在 `--quick` 里，改了启动器的 `--gui` 部分或应用时跑。用 `--list` 查看步骤。先按模块筛选，交互回放前准备录制。缓存以源码、锁文件、工具链、配置及输入摘要为键。只复用只读基础镜像和可验证产物。并行任务分开使用构建根、写入层、端口与日志；同一 GPU 的性能测试串行运行。发生内存交换或磁盘不足时降低并发。
 
 `psl build system` 里用到 Builder VM 的步骤共用一次开机：第一个这样的步骤之前开机，全部跑完再关机。虚拟机在这之前就开着的，沿用，结束时也不关。各步骤自己的 `psl builder job --start` 和 `sdk-run` 遇到已经在运行的虚拟机，直接用，用完不关，所以构建内容不变。`--vm-per-step` 恢复每步各自开关机。内核构建固定了版本串里的构建计数（`KBUILD_BUILD_VERSION=1`），同样的输入得到逐字节相同的 Image。
 
