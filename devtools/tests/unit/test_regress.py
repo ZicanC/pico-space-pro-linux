@@ -193,6 +193,59 @@ class CheckedSteps(unittest.TestCase):
         self.assertNotIn("uptodate", rep["steps"][0])
 
 
+class MacosAppSteps(unittest.TestCase):
+    """The macOS front end (M5.12): one build step, a test step and two real-QEMU steps, no VM, skipped cleanly without Swift."""
+
+    def test_placement_and_commands(self):
+        n = [s["name"] for s in R.BUILD_STEPS]
+        self.assertLess(n.index("simulator-guest"), n.index("macos-app"))
+        self.assertLess(n.index("macos-app"), n.index("venus-host"))
+        b = {s["name"]: s for s in R.BUILD_STEPS}["macos-app"]
+        t = {s["name"]: s for s in R.TEST_STEPS}["macos-app"]
+        self.assertFalse(b.get("vm") or t.get("vm"))
+        self.assertEqual(b["cmd"][1:], ["simulator/macos-app/build-app.py"])
+        self.assertEqual(b["check"][1:], ["simulator/macos-app/build-app.py", "--check"])
+        self.assertEqual(t["cmd"][1:], ["simulator/macos-app/build-app.py", "--test"])
+        self.assertIs(b["pre"], R._swift)
+        self.assertIs(t["pre"], R._swift)
+        self.assertIn("macos-app", R.QUICK)
+        # the real-QEMU runs of the app's core: after the stand-in test, skipped the same way, not in --quick
+        tn = [s["name"] for s in R.TEST_STEPS]
+        for name, spec in (("sim-app-fast", "fast"), ("sim-app-full-bypass", "full-bypass")):
+            st = {s["name"]: s for s in R.TEST_STEPS}[name]
+            self.assertLess(tn.index("macos-app"), tn.index(name))
+            self.assertEqual(st["cmd"][1:], ["simulator/macos-app/build-app.py", "--real", spec])
+            self.assertIs(st["pre"], R._swift)
+            self.assertNotIn(name, R.QUICK)
+            self.assertFalse(st.get("vm"))
+        root = Path(__file__).resolve().parents[3]          # checkout or build copy
+        self.assertTrue((root / "simulator/macos-app/build-app.py").is_file())
+
+    def test_skips_without_swift_or_off_macos(self):
+        for platform, which, want in (("linux", "/usr/bin/swift", "只在 macOS"), ("darwin", None, "没有 swift")):
+            R._SWIFT.clear()
+            with mock.patch.object(R.sys, "platform", platform), mock.patch.object(R.shutil, "which", return_value=which):
+                why = R._swift()
+            self.assertIsNotNone(why)
+            self.assertIn(want, why)
+        R._SWIFT.clear()
+        with mock.patch.object(R.sys, "platform", "darwin"), mock.patch.object(R.shutil, "which", return_value="/usr/bin/swift"), \
+                mock.patch.object(R.subprocess, "run", return_value=mock.Mock(returncode=0)):
+            self.assertIsNone(R._swift())
+        R._SWIFT.clear()
+
+    def test_skipped_step_keeps_the_run_green(self):
+        steps = [{"name": "a", "title": "t", "cmd": ["true"], "timeout": 30},
+                 {"name": "macos-app", "title": "t", "cmd": ["false"], "pre": lambda: "没有 swift（测试）", "timeout": 30}]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(R.C, "WORK", Path(d)):
+            rc = R.run_steps("test all", steps, args())
+            rep = json.loads(next((Path(d) / "devtools/out/regress").glob("*/report.json")).read_text())
+        self.assertEqual(rc, 0)
+        st = {r["name"]: r for r in rep["steps"]}
+        self.assertEqual(st["macos-app"]["status"], "skip")
+        self.assertIn("没有 swift", st["macos-app"]["reason"])
+
+
 class VenusSteps(unittest.TestCase):
     """--gpu venus build steps (M5.10): placed after what they depend on, incremental, opt-in per host."""
 
@@ -237,7 +290,8 @@ class VenusSteps(unittest.TestCase):
         for name in self.VENUS:
             script = next(a for a in by[name]["check"] if a.startswith("simulator/"))
             self.assertTrue((root / script).is_file(), script)
-        self.assertFalse([s for s in R.BUILD_STEPS if s.get("check") and not s["name"].startswith("venus-")])
+        self.assertFalse([s for s in R.BUILD_STEPS
+                          if s.get("check") and not s["name"].startswith("venus-") and s["name"] != "macos-app"])
 
     def test_opt_in(self):
         """venus-host / venus-guest-mesa: never on a machine that did not opt in (PSL_VENUS=1, or a prefix from an

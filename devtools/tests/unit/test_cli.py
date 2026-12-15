@@ -179,6 +179,19 @@ class SimulatorPassthroughTest(unittest.TestCase):
             self.assertTrue(seen["argv"][2].endswith("launch.py"), seen["argv"])
 
 
+    def test_app_goes_to_build_app(self):
+        """psl simulator app [...] runs simulator/macos-app/build-app.py (M5.12); nothing else changes route."""
+        from psl import simulator
+        for argv in (["app"], ["app", "--check"], ["app", "--test"], ["app", "--open"]):
+            seen = {}
+            with mock.patch.object(simulator.APP_BUILD.__class__, "is_file", return_value=True), \
+                    mock.patch.object(simulator.os, "execv", side_effect=lambda exe, a: seen.setdefault("argv", a)):
+                rc = cli.main(["simulator"] + argv)
+            self.assertEqual(rc, 0, argv)
+            self.assertTrue(seen["argv"][2].endswith("macos-app/build-app.py"), seen["argv"])
+            self.assertEqual(seen["argv"][3:], argv[1:], argv)
+
+
 class CoproArgsTest(unittest.TestCase):
     def _parse(self, argv):
         return cli.build_parser().parse_args(argv)

@@ -26,6 +26,11 @@ PSL_VENUS=0 一律不跑。venus-qemu 和两个内核另外要宿主后端已经
 host.lock 不符（brew upgrade、命令行工具更新之后，check 退出 4）时，只有明确设了 PSL_VENUS=1 才照常构建并报失败；
 只是因为 WORK/gpu/venus/prefix 在而选上的，记为跳过并列出不符的项，默认的 psl build system 不因此变红。
 
+macos-app（M5.12，交互式模拟器的 macOS 应用 PSLSim）两张表里各有一步：构建（simulator/macos-app/build-app.py，
+带 check，输入没变时一两秒内判为最新）和测试（build-app.py --test：swift test 加替身端到端自测，也在 --quick 里）。
+测试表里还有 sim-app-fast 和 sim-app-full-bypass：应用的核心对真 QEMU 跑一遍（build-app.py --real，要开 QEMU，
+不在 --quick 里）。都不用 Builder VM；不在 macOS 上或没有 swift 时跳过并写原因，默认的构建和回归照样是绿的。
+
 结果：WORK/devtools/out/regress/<时间>-<命令>/report.json 和 summary.md（每步一行）。
 """
 from __future__ import annotations
@@ -68,6 +73,28 @@ def _venus_opt_in() -> Optional[str]:
         return ("没有选用 Venus（没有 %s，也没有设 PSL_VENUS=1；要用 --gpu venus 就设 PSL_VENUS=1 跑一次），不编 Venus 的部分"
                 % VENUS_PREFIX)
     return None
+
+
+_SWIFT: Dict[str, Optional[str]] = {}
+
+
+def _swift() -> Optional[str]:
+    """macOS 应用（M5.12）：只在有 swift 的 macOS 宿主上构建和测试，别处跳过并写原因，系统构建照样是绿的。"""
+    if "why" not in _SWIFT:
+        why = None
+        if sys.platform != "darwin":
+            why = "macOS 应用只在 macOS 上构建"
+        elif not shutil.which("swift"):
+            why = "没有 swift（Xcode 命令行工具），跳过 macOS 应用"
+        else:
+            try:
+                rc = subprocess.run(["swift", "--version"], capture_output=True, timeout=60).returncode
+            except (OSError, subprocess.SubprocessError):
+                rc = -1
+            if rc != 0:
+                why = "swift 运行不了，跳过 macOS 应用"
+        _SWIFT["why"] = why
+    return _SWIFT["why"]
 
 
 VENUS_LOCK_MISMATCH = 4                  # build-host.sh --check：本机和 host.lock 不符
@@ -134,6 +161,11 @@ BUILD_STEPS: List[Dict] = [
     {"name": "desktop-rootfs", "vm": True, "title": "桌面 rootfs", "cmd": ["bash", "desktop/rootfs/build-rootfs.sh"], "timeout": 7200},
     {"name": "simulator-guest", "vm": True, "title": "交互式模拟器的客体程序", "cmd": [sys.executable, "simulator/interactive/launch.py", "prepare"],
      "timeout": 1800},
+    # 交互式模拟器的 macOS 应用 PSLSim（M5.12，SwiftPM）：不用 Builder VM；没有 swift 或不在 macOS 上就跳过；
+    # 输入没变时 --check 一两秒内判为最新
+    {"name": "macos-app", "title": "交互式模拟器的 macOS 应用 PSLSim（SwiftUI）", "pre": _swift,
+     "check": [sys.executable, "simulator/macos-app/build-app.py", "--check"],
+     "cmd": [sys.executable, "simulator/macos-app/build-app.py"], "timeout": 1800},
     # --gpu venus 用的几步（M5.10，可选）放在最后：它们要的阶段 B QEMU 源码、构建记录和导出目录前面都已经有了，
     # 失败时（没有 --keep-going）也不会挡住默认路径（Lavapipe）的步骤
     # 宿主后端：virglrenderer + QEMU + mtltrace，输入按 simulator/gpu/venus/host.lock 核对（Homebrew 的 keg、提交、wheel），
@@ -193,8 +225,17 @@ TEST_STEPS: List[Dict] = [
     {"name": "sim-full-mr", "title": "完整模式 MR", "cmd": LAUNCH + ["smoke", "--mode", "full", "--link", "mr"], "timeout": 1800},
     {"name": "sim-full-notap", "title": "完整模式：模型断开时提示面板无输出",
      "cmd": LAUNCH + ["smoke", "--mode", "full", "--link", "bypass", "--no-tap"], "timeout": 1800},
+    # macOS 应用：swift test（swift-testing）和替身端到端自测（launch.py --gui --fake，不启动 QEMU）
+    {"name": "macos-app", "title": "macOS 应用 PSLSim 的测试（swift test + 替身端到端）", "pre": _swift,
+     "cmd": [sys.executable, "simulator/macos-app/build-app.py", "--test"], "timeout": 1800},
+    # 应用的核心（pslsim selftest --real）对真 QEMU：就绪、锁、预览、输入、截图、性能数字、内嵌画面、停止；
+    # 完整模式 Bypass 另外跑各阶段停止、关标准输入、QEMU 崩溃、模型断开。要开 QEMU，不在 --quick 里
+    {"name": "sim-app-fast", "title": "macOS 应用核心对真 QEMU 的端到端（快速模式）", "pre": _swift,
+     "cmd": [sys.executable, "simulator/macos-app/build-app.py", "--real", "fast"], "timeout": 1800},
+    {"name": "sim-app-full-bypass", "title": "macOS 应用核心对真 QEMU 的端到端（完整模式 Bypass，含停止和故障）", "pre": _swift,
+     "cmd": [sys.executable, "simulator/macos-app/build-app.py", "--real", "full-bypass"], "timeout": 2400},
 ]
-QUICK = {"unit", "qtest", "sim-fast", "sim-replay", "sim-full-bypass", "sim-full-notap"}
+QUICK = {"unit", "qtest", "sim-fast", "sim-replay", "sim-full-bypass", "sim-full-notap", "macos-app"}
 
 DOCKER_STUB = """#!/bin/sh
 # psl regress --no-docker：这里不该用 Docker。记下调用，按“没装 Docker”失败。
