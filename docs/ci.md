@@ -42,7 +42,7 @@
 | `files` | 已跟踪文件里不能有固件、镜像、编译产物、压缩包（按扩展名，如 `.img .bin .ko .so .apk .elf .zip .dtb .cpio .lz4`，和按文件头魔数，如 ELF、Android boot / sparse 镜像、OTA payload、zip、gzip、xz、zstd、lz4、cpio）；不能有 NUL 字节（`.log` 允许极少量，串口日志里会混进个别 NUL）；单个文件不超过 2 MiB；不能有私钥（PEM / OpenSSH / PGP）和常见的令牌格式（AWS、GitHub、GitLab、Slack、`sk-…`、Google API key）；不能有署名行（合著者尾注、AI 工具生成的署名） |
 | `commits HEAD` | 全部提交信息里不能有署名行（历史只有十几个提交，全看一遍很便宜） |
 | `links` | Markdown 里的相对链接（含图片和引用式链接，跳过代码块和行内代码）指向的文件或目录必须存在；已知失效的放在 `md-links-baseline.txt`（目前为空） |
-| `shellcheck` | `*.sh`、`*.bash` 和带 sh/bash shebang 的文件，用固定版本 shellcheck 0.12.0、`-S warning`，按（文件, 规则）计数和 `shellcheck-baseline.txt` 比较，只有超出基线的才失败。现有 98 条、161 个 warning 进了基线，不要求改现有脚本 |
+| `shellcheck` | `*.sh`、`*.bash` 和带 sh/bash shebang 的文件，用固定版本 shellcheck 0.12.0、`-S warning`，按（文件, 规则）计数和 `shellcheck-baseline.txt` 比较，只有超出基线的才失败。现有 100 条、168 个 warning 进了基线，不要求改现有脚本 |
 | actionlint | 检查 `.github/workflows/*.yml` |
 
 修好了基线里的问题后运行 `hygiene.py shellcheck --update` 收紧基线；有意提交一个大文件或特殊文件时，在 `hygiene.py` 的 `ALLOW_PATHS` 里加一条并写明原因。
@@ -56,9 +56,9 @@
 python3 .github/scripts/hygiene.py files
 python3 .github/scripts/hygiene.py commits HEAD
 python3 .github/scripts/hygiene.py links
-SHELLCHECK="docker run --rm -v $PWD:/mnt:ro -w /mnt --entrypoint shellcheck koalaman/shellcheck:v0.12.0" \
-  python3 .github/scripts/hygiene.py shellcheck
-actionlint                                   # 或 docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12
+python3 .github/scripts/hygiene.py shellcheck  # 要 shellcheck 0.12.0（Homebrew 的就是），或
+# SHELLCHECK="docker run --rm -v $PWD:/mnt:ro -w /mnt --entrypoint shellcheck koalaman/shellcheck:v0.12.0"
+actionlint                                   # Homebrew；或 docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12
 
 # pico-copro
 make -C lib/pico-copro CFLAGS="-O2 -g -Werror" all libpicocopro.so check
@@ -84,6 +84,8 @@ tools/workspace.py psl monado test --all
 .github/scripts/stageb-ci.sh tools
 .github/scripts/stageb-ci.sh svc-unit
 .github/scripts/stageb-ci.sh qemu            # 用独立的 docker 卷 psl-stageb-qemu-ci，不动 psl-stageb-qemu
+# stageb-ci.sh 设 PSL_STAGEB_RUNNER=docker：阶段 B 的 env.sh 只在明确选了 Docker 时才让 docker / drun 运行（见下面“本地还调用 Docker 的地方”）
+# 本地不用 Docker 的对应：python3 stages/stageB/qemu/build-qemu-macos.py；python3 stages/stageB/qemu/test/run-native.py <日志前缀>
 ```
 
 整份工作流也可以用 [act](https://github.com/nektos/act) 跑，例如：
@@ -104,6 +106,21 @@ act push -W .github/workflows/stagea.yml --container-architecture linux/arm64 \
 | Stage B P0、run-a / run-b / run-c、P3 比较、`selftest-p3ab.sh`、`selftest-mutations.py` | 需要原厂 GKI 内核、原厂模块和 `out/p3/` 下的运行结果，都不在仓库里 |
 | `lib/pico-copro/difftest` | 需要解包后的 SpaceOS 用户空间（原厂 `literpc.so` / `lite_queue.so`）。本地也仍只走 Docker，原因见它的 README |
 | devtools `psl selftest` | 需要已经构建好的 Stage A 产物和 SDK 镜像 |
+
+## 本地还调用 Docker 的地方（2026-12-14）
+
+本地默认的路径（`psl build system`、`psl test all`、`psl sdk build [--relock]`、`psl monado test`、`psl install`）都不用 Docker。
+2026-12-14 把树里（`.github/` 之外）剩下的每一处 `docker` 调用都过了一遍，按 `devtools/psl/regress.py` 的办法禁用 Docker
+（PATH 最前面放一个只记录、返回失败的 `docker` 替身，`DOCKER_HOST` 指向不存在的套接字）逐个跑过，Docker 调用 0 次。分四类：
+
+| 类 | 是什么 | 现在 |
+|---|---|---|
+| 改成不用 Docker（c） | `psl install` 没给 var/home/meta 镜像时生成空白 ext4（默认宿主的 e2fsprogs 1.47.4，不行时 Builder VM；`PSL_PROVISION_MKFS=docker` 才用容器）；`devtools/base/tests/` 的容器测试和 `psl image build --from-repo`（Builder VM）；`local/pkgs/tests/run-runtime-check.py`、`pkgs/tests/build-semantics.sh`（Builder VM）；compositor、desktop 的 `rootfs/relock.sh`（Builder VM）；`stages/hybris/qemu/run-qemu-test.sh`（Builder VM 打 initramfs，宿主 QEMU）；`stages/stageB/stock/dts/make-virt-dtb.sh -P`（原生构建的固定版本 QEMU） | 默认不用 Docker；原来的容器路径用 `PSL_BUILD_BACKEND=docker`、`PSL_HYBRIS_RUNNER=docker`、`PSL_STAGEB_RUNNER=docker` 还能选 |
+| 旧脚本，默认拦下（b） | 阶段 B 按 Docker 卷和 `psl-stageb-base` 容器做的研究和旧脚本：`run-all.sh`、`qemu/build-qemu.sh`、`qemu/run-qemu.sh`、`qemu/test/run-all.sh` 和直接运行的 `qtest-*.py`、`stock/` 下的 DT、启动、ACK 模块研究，以及别的 `drun` 调用方；`simulator/tests/qemu/` 退役的三个 Vivian 脚本 | 默认只打印不用 Docker 的对应（`build-qemu-macos.py`、`run-native.py`、`psl build system`、`psl simtest --backend vivian-qemu`），退出码 2；`PSL_STAGEB_RUNNER=docker`（或 `PSL_BUILD_BACKEND=docker`）、`PSL_SIM_RUNNER=docker` 时照旧运行。只有一部分有原生的对应（QEMU 构建、设备模型 qtest、tools 自测、内核和驱动构建、带模型的设备）；没有的：原厂内核和 ACK 模块的研究、SERVICES 主机单测 `svc-unit`（ASan + UBSan，`stageb-ci.sh svc-unit` 也是容器），以及只经 `drun` 的其他旧构建和测试（`userspace/` 下除 `dfs/` 以外的构建、`initramfs/` 的构建和测试、`qemu/test/` 的 smoke、mechanism 测试、P3 载荷构建） |
+| 测的就是 Docker（a） | `devtools/sdk/tests/` 的 `api-test.py`、`uidmap-test.py`、`hygiene-test.py`、`base-export-test.py`（Docker 版 SDK 镜像）；`stages/stageB/docker/` 的三个脚本（`psl emu --runner docker` 用的 QEMU 镜像）；`stages/stageB/scripts/clean.sh docker`；`monado/pico-swan/docker/run.sh`（CI 的构建镜像入口）；psl 各命令的 Docker 后端（`PSL_BUILD_BACKEND=docker`、`PSL_EMU_RUNNER=docker`） | 保留，标明是 Docker 后端，不算“本地要 Docker” |
+| 仍只走 Docker | `lib/pico-copro/difftest/difftest.sh`（要约 14 GB 用户自己解包的原厂分区，Builder VM 看不到，见它的 README）；`stages/hybris/` 的包构建和原厂镜像生成（`pkg/build-packages.sh`、`qemu/build-stock-images.sh`、`run-all.sh` 里的检查：原厂文件树在 WORK 之外的 `/Volumes/psl-casefs`，Builder VM 只共享 WORK；产物已经由阶段 A 按 sha256 锁定，换环境重建要先证明逐字节相同） | 一次性的核对和很少重建的产物，不在默认构建和回归里 |
+
+CI 仍用 Docker 后端：各工作流照旧，`stageb-ci.sh` 设 `PSL_STAGEB_RUNNER=docker`。
 
 ## devtools 的临时目录
 
