@@ -436,7 +436,7 @@ public final class SessionModel {
 
     /// Why the 画面 tab has no picture (nil: it can show one).
     public var embeddedUnavailable: String? {
-        guard let d = current else { return S.screenIdle }
+        guard let d = current else { return options.display == .none ? S.screenIdleEmbedded : S.screenIdle }
         if d.display != SimDisplay.none.rawValue { return S.screenInQemuWindow }
         if d.phase != .ready { return S.screenNotReady }
         return nil

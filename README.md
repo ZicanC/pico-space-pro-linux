@@ -46,7 +46,7 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 - [x] M4 空间输入的录制回放：[simulator/](simulator/README.md)；M5 空间桌面：[desktop/](desktop/README.md)
 - [x] Mac 原生 QEMU 的交互式模拟器（快速和完整模式），本地构建和回归不再需要 Docker（M5.5–M5.9；释放鼠标靠 QEMU Cocoa，未经真人试）：[simulator/interactive/](simulator/interactive/README.md)、[M5.9 结果](docs/simulator/m59-results.md)
 - [x] macOS 虚拟 GPU 研究（Venus，可选，默认仍是 Lavapipe）和模型性能优化（M5.10、M5.11）：[M5.10 结果](docs/simulator/gpu-m510-results.md)、[M5.11 结果](docs/simulator/m511-results.md)
-- [ ] SwiftUI 管理界面 PSLSim（M5.12）：代码写好，核心对真 QEMU 跑通，还差真人点一遍：[simulator/macos-app/](simulator/macos-app/README.md)
+- [x] SwiftUI 管理界面 PSLSim（M5.12）：2026-12-17 界面实际点过一遍，几项键鼠释放没实测：[simulator/macos-app/](simulator/macos-app/README.md)
 
 完整路线见 [ROADMAP.md](ROADMAP.md)。工作记录见 [docs/research-log/](docs/research-log/)（记到 2026-12-13）；之后的结果记在各里程碑的文档里，例如 [docs/simulator/](docs/simulator/) 和 [B18 计划](stages/stageB/docs/b18-mr-plan.md)。
 

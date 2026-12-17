@@ -133,6 +133,7 @@ public enum S {
     static let screenMean = "平均"
     static let screenDumpFailed = "截图出错"
     static let screenIdle = "没有运行。把左边的「画面」设成「内嵌画面」，再启动。"
+    static let screenIdleEmbedded = "没有运行。启动后画面显示在这里。"
     static let screenInQemuWindow = "这次的画面在 QEMU 窗口里。要在这里看：先停下，把左边的「画面」改成「内嵌画面」，再启动。"
     static let screenNotReady = "就绪以后才有画面。"
     static let screenFailed = "内嵌画面开不了"
