@@ -224,6 +224,8 @@ public enum S {
     static let viewFailed = "切换预览失败"
     static let keyFailed = "按键没有送到"
     static let releaseFailed = "按键可能没松开，请重新捕获再释放"
+    static let waitingForConsent = "正在等 macOS 的授权：要访问「文稿」里的构建目录，请在弹出的对话框里点「好」"
+    static let captureNeedsFront = "没有捕获键鼠：应用不在最前面。先点一下这个窗口，再点画面捕获"
     static func viewDone(_ v: PreviewView, _ reply: String) -> String { "预览：\(viewName(v))（\(reply)）" }
     static func launcherExited(_ code: Int32) -> String { "启动器退出，退出码 \(code)" }
     static func profileExited(_ code: Int32) -> String { "测量任务退出，退出码 \(code)" }

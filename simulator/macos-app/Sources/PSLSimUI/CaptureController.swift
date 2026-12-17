@@ -41,9 +41,21 @@ public final class CaptureController {
         self.onChange = onChange
     }
 
+    /// Whether a capture may start: only while the app is active and its window is key. Decoupling the mouse
+    /// (CGAssociateMouseAndMouseCursorPosition) is system-wide, and a capture started in the background would get
+    /// no resign-active or resign-key notification to end it, so the user's own cursor would stay frozen.
+    public static func mayBegin(appActive: Bool, windowKey: Bool?) -> Bool {
+        appActive && (windowKey ?? true)
+    }
+
     /// `flags`: the host's modifier flags right now (held modifiers count as not held in the guest).
-    public func begin(window: NSWindow?, flags: UInt) {
-        guard !active else { return }
+    /// Returns false (and captures nothing) when `mayBegin` says no.
+    @discardableResult
+    public func begin(window: NSWindow?, flags: UInt) -> Bool {
+        guard !active else { return true }
+        if hardware, !Self.mayBegin(appActive: NSApp.isActive, windowKey: window.map { $0.isKeyWindow }) {
+            return false
+        }
         active = true
         lastRelease = nil
         encoder.begin(flags: flags)
@@ -82,6 +94,7 @@ public final class CaptureController {
             }
         }
         onChange(true)
+        return true
     }
 
     /// The monitor's handler: nil (swallowed) for every event it takes while captured.

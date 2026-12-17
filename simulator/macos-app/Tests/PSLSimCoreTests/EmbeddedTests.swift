@@ -81,6 +81,25 @@ func describe(_ e: InputEvent) -> String { describe(e.json) }
         #expect(s.changes == [true, false] && c.lastRelease == .chord)
     }
 
+    /// The first touch of a folder under 文稿 waits for macOS's privacy prompt; only those folders go off the main thread.
+    @Test func consentFoldersAreDetected() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        #expect(SessionModel.mayNeedConsent(home.appendingPathComponent("Documents/x/work/simulator/out/interactive")))
+        #expect(SessionModel.mayNeedConsent(home.appendingPathComponent("Desktop")))
+        #expect(!SessionModel.mayNeedConsent(home.appendingPathComponent("DocumentsOld/x")))
+        #expect(!SessionModel.mayNeedConsent(FileManager.default.temporaryDirectory.appendingPathComponent("pslsim-app-fake")))
+    }
+
+    /// A capture decouples the mouse system-wide; it must not start while the app is in the background, where no
+    /// resign-active or resign-key notification would end it (found by a computer-use click on 捕获键鼠, 12-17).
+    @Test func captureNeedsTheAppInFrontAndItsWindowKey() {
+        #expect(CaptureController.mayBegin(appActive: true, windowKey: true))
+        #expect(CaptureController.mayBegin(appActive: true, windowKey: nil))
+        #expect(!CaptureController.mayBegin(appActive: false, windowKey: true))
+        #expect(!CaptureController.mayBegin(appActive: false, windowKey: nil))
+        #expect(!CaptureController.mayBegin(appActive: true, windowKey: false))
+    }
+
     @Test func everyReleasePathRunsReleaseAll() {
         for reason in [CaptureController.Reason.appInactive, .focusLost, .windowClosed, .sessionLeftReady, .stopped, .button] {
             let s = Sink()

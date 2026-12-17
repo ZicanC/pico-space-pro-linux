@@ -103,11 +103,23 @@ public final class SessionModel {
         }
         useFake = defaults.bool(forKey: Self.fakeKey)
         capture = makeCapture(hardware: true)
-        rewatch()
-        loadLastProfile()
-        refreshLock()
-        lockTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshLock() }
+        // The first touch of the build folder under 文稿 / 桌面 / 下载 blocks until the user answers macOS's privacy
+        // prompt (asked again after every rebuild: the ad hoc signature changes). Touch it off the main thread first,
+        // so the window shows meanwhile and says what it waits for; read the session, profile and lock after that.
+        if let out = repo?.interactiveOut, Self.mayNeedConsent(out) {
+            message = S.waitingForConsent
+            Task.detached { [weak self] in
+                try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+                let fd = Darwin.open(out.path, O_EVTONLY)
+                if fd >= 0 { Darwin.close(fd) }
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    if self.message == S.waitingForConsent { self.message = nil }
+                    self.folderReady()
+                }
+            }
+        } else {
+            folderReady()
         }
     }
 
@@ -180,6 +192,27 @@ public final class SessionModel {
         live = nil
         guard let dir = sessionDir else { return }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        startWatching(dir)
+    }
+
+    /// Folders macOS guards with a privacy prompt (TCC): the first file access there can block.
+    nonisolated static func mayNeedConsent(_ url: URL) -> Bool {
+        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
+        let p = url.standardizedFileURL.path
+        return ["Documents", "Desktop", "Downloads"].contains { p == home + "/" + $0 || p.hasPrefix(home + "/" + $0 + "/") }
+    }
+
+    /// Everything that reads the build folder at start-up.
+    private func folderReady() {
+        rewatch()
+        loadLastProfile()
+        refreshLock()
+        lockTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshLock() }
+        }
+    }
+
+    private func startWatching(_ dir: URL) {
         let w = SessionWatcher(dir: dir) { [weak self] s, l in
             MainActor.assumeIsolated { self?.apply(s, l) }
         }
@@ -495,11 +528,15 @@ public final class SessionModel {
         frameStats = nil
     }
 
-    /// Click on the picture or 捕获键鼠.
+    /// Click on the picture or 捕获键鼠. The capture starts only while this app is in front with its window key
+    /// (CaptureController.mayBegin). A real click brings the app to the front first; a click that reaches the app
+    /// in the background (automation) captures nothing and says so, rather than stealing the user's focus.
     public func beginCapture(window: NSWindow?) {
         guard embedded, ready, toolsChannel() != nil, let c = capture, !c.active else { return }
-        c.begin(window: window ?? NSApp.keyWindow, flags: UInt(CGEventSource.flagsState(.combinedSessionState).rawValue))
+        if !c.begin(window: window ?? NSApp.keyWindow, flags: Self.hostFlags()) { message = S.captureNeedsFront }
     }
+
+    private static func hostFlags() -> UInt { UInt(CGEventSource.flagsState(.combinedSessionState).rawValue) }
 
     public func releaseCapture() { capture?.release(.button) }
 
