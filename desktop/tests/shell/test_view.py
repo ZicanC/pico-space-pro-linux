@@ -840,6 +840,56 @@ class Desktop(Session):
         self.rig.start("shell", SHELL)
         until(lambda: seen("dock") and seen(BAR), "the panels")
 
+    # things come and go
+
+    def watch(self, name, gone=False, seconds=4):
+        """How much is seen of something, over and over, until it is all there (or gone)"""
+        got, end = [], time.monotonic() + seconds
+        while time.monotonic() < end:
+            n = nodes().get(name)
+            got.append(n["a"] if n and n["visible"] else 0)
+            if got[-1] == (0 if gone else 1) and (gone or len(got) > 1):
+                break
+        return got
+
+    def test_55_a_panel_comes_and_goes_bit_by_bit(self):
+        self.app()
+        self.click("dock", "library")
+        coming = self.watch("library")
+        self.assertEqual(coming[-1], 1)
+        self.assertEqual(coming, sorted(coming), "more and more of it")
+        self.assertTrue([a for a in coming if 0.05 < a < 0.95], "nothing in between: %s" % coming)
+        until(lambda: seen(APP)["a"] == 1, "the window")
+        x, y, w, h = where(APP)
+        shaded = self.colour(self.picture(), x - 0.47 * w, y - 0.45 * h)  # beside the library, or behind it
+        self.click("library", "close")
+        until(lambda: not seen("library"), "the library to go")
+        time.sleep(0.8)
+        self.assertNear(self.colour(self.picture(), x - 0.47 * w, y - 0.45 * h), FIELDS[0], 3, "the window is bright again")
+        self.assertLess(max(shaded), 0.6 * max(FIELDS[0]), "the window behind the library is dark")
+
+    def test_56_a_window_that_closes_fades(self):
+        x, y, w, h = self.app()
+        at, there = (x - w / 4, y - h / 4), FIELDS[0]
+        self.go(20, 20)
+        ctl("shell", "close-window")
+        got = []
+        until(lambda: got.append(self.colour(self.picture(), *at)) or max(abs(a - b) for a, b in zip(got[-1], there)) > 100, "the window to go")
+        until(lambda: APP not in nodes(), "the window to close")
+        between = [c for c in got if there[0] - 20 > c[0] > 40]
+        self.assertTrue(between, "nothing in between: %s" % [round(c[0]) for c in got])
+
+    def test_57_without_animations(self):
+        self.app()
+        ctl("shell", "set motion 0")
+        try:
+            self.click("dock", "library")
+            self.assertEqual(set(self.watch("library")) - {0}, {1})
+            self.click("library", "close")
+            self.assertEqual(set(self.watch("library", gone=True)) - {1}, {0})
+        finally:
+            ctl("shell", "set motion 1")
+
     def test_60_the_window_closes(self):
         self.app()
         self.click(BAR, "close")
