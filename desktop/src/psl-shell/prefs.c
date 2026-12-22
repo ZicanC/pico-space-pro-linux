@@ -432,7 +432,7 @@ keyboard(struct page *g)
 	    {"L", "See the room", "看房间"},
 	};
 	card(g, 1, N(shortcuts) * LINE);
-	choice(g, row(g, ROW, T("On-screen keyboard", "屏幕键盘"), T("In a text field it comes up by itself, or only when it is called. The latter suits a real keyboard.", "点进输入框时自己出来，或者只在叫它的时候出来。接着真键盘时后一个合适。"), CONTROL_W),
+	choice(g, row(g, ROW, T("On-screen keyboard", "屏幕键盘"), T("In a text field it comes up by itself, unless a real keyboard is connected, or only when it is called.", "点进输入框时自己出来（接着真键盘时除外），或者只在叫它的时候出来。"), CONTROL_W),
 	       "keyboard", keyboards, N(keyboards), settings.keyboard);
 	for (int i = 0; i < N(shortcuts); i++) {
 		keys(g, row(g, LINE, T(shortcuts[i].en, shortcuts[i].zh), NULL, 200), (const char *const[]){"Super", shortcuts[i].key}, 2);

@@ -243,6 +243,7 @@ class Case(unittest.TestCase):
             "XDG_DATA_DIRS": self.dir,
             "LC_ALL": "C.UTF-8",
         })
+        os.makedirs(os.path.join(self.dir, "dev/input"))
         self.s.windows["app"] = dict(id="app", output="HEADLESS-2", w=1280, h=800, visible=1, min=0, locked=0, only=0, focus=1)
         self.begin()
 
@@ -581,6 +582,60 @@ class Fields(Case):
         self.s.cmd("set keyboard auto")
         self.comp.enter("third")
         self.s.wait_shown("keyboard")
+
+    def plug(self, name, bus, keys):
+        """The kernel has a new input device"""
+        d = os.path.join(self.dir, "sys/class/input", name, "device")
+        for path, text in (("id/bustype", bus), ("capabilities/key", keys)):
+            os.makedirs(os.path.dirname(os.path.join(d, path)), exist_ok=True)
+            with open(os.path.join(d, path), "w") as f:
+                f.write(text + "\n")
+        open(os.path.join(self.dir, "dev/input", name), "w").close()
+
+    def unplug(self, name):
+        shutil.rmtree(os.path.join(self.dir, "sys/class/input", name))
+        os.unlink(os.path.join(self.dir, "dev/input", name))
+
+    def told(self):
+        return [m["physical_keyboard"] for m in self.s.sent("set")]
+
+    def test_a_real_one(self):
+        """By USB or Bluetooth, with letters: then this one does not come by itself, and psl-spaced is told (5.7)."""
+        letters = "10000 7 ff800000000007ff febeffdfffefffff fffffffffffffffe"
+        self.assertEqual(set(self.told()), {"0"})
+        for name, bus, keys in (("event0", "0019", "40 0 10000000000000 0"),  # keys of the headset
+                                ("event1", "0006", letters),                    # one that a program has made
+                                ("event2", "0003", "70000 0 0 0 0"),            # a mouse
+                                ("mouse0", "0003", letters)):                   # not an event device
+            self.plug(name, bus, keys)
+        self.s.pump(0.4)
+        self.assertEqual(set(self.told()), {"0"})
+        self.comp.enter("some text")
+        self.s.wait_shown("keyboard")
+        for bus in ("0003", "0005"):
+            self.plug("event7", bus, letters)
+            self.s.wait_hidden("keyboard")
+            self.assertEqual(self.told()[-1], "1")
+            self.comp.leave()
+            self.s.settle()
+            self.comp.enter("other text " + bus)
+            self.s.pump(0.4)
+            self.assertFalse(self.up)
+            self.call()  # it comes when it is called, and stays when another one is plugged in
+            self.plug("event8", bus, letters)
+            self.s.pump(0.4)
+            self.assertTrue(self.up)
+            self.s.click("keyboard", "hide")
+            self.s.wait_hidden("keyboard")
+            self.unplug("event8")
+            self.s.pump(0.3)
+            self.assertEqual(self.told()[-1], "1")
+            self.unplug("event7")
+            self.s.wait(lambda: self.told()[-1] == "0", text="psl-spaced is told that it is gone")
+            self.comp.leave()
+            self.s.settle()
+            self.comp.enter("third text " + bus)
+            self.s.wait_shown("keyboard")
 
     def test_put_away(self):
         """Then it comes by itself only in another field."""

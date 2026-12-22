@@ -29,6 +29,10 @@
 #define SH_EXPECTED 16
 #define SH_BTN_LEFT 0x110 // linux/input-event-codes.h
 #define SH_BTN_RIGHT 0x111
+#define SH_CTRL 4 // the modifier Control: this bit in every keymap
+// Toolkits multiply what a finger scrolls (GTK by about 6, foot by 3). With this the content goes about as far as the hand.
+#define SH_SCROLL 0.33
+#define SH_NOTCH 1.15 // so much further apart are two hands for one notch of the wheel (5.6)
 #define SH_MS 1000000ll // ns
 // A new window whose picture is one colour shows nothing yet: the application is still starting. After this time it is
 // taken for what it is.
@@ -97,6 +101,7 @@ struct sh_window
 	struct window *w;
 	struct zwlr_virtual_pointer_v1 *pointer;
 	double dx, dy;      // of the drag that scrolls: what the application has got
+	int notches;        // of the zoom: the same
 	int64_t since_ns;   // attached
 	int want_w, want_h; // size the user has pulled it to, valid until want_ns
 	int64_t want_ns;
@@ -367,6 +372,7 @@ sh_log_event(const struct sc_event *e)
 	const struct sc_node *n = e->node >= 0 ? &c->nodes[e->node] : NULL;
 	bool window = n && n->kind == SC_WINDOW;
 	bool move = e->type == SC_EV_WINDOW_MOVE, resize = e->type == SC_EV_WINDOW_RESIZE, drag = e->type == SC_EV_DRAG;
+	bool zoom = e->type == SC_EV_ZOOM;
 	bool press = e->type == SC_EV_DOWN || e->type == SC_EV_LONG || e->type == SC_EV_UP || e->type == SC_EV_CLICK;
 	const char *region = n && e->region >= 0 && e->region < n->nregions ? n->regions[e->region].name : NULL;
 	bool typed = region && n->kind == SC_KEYBOARD && !strncmp(region, "key:", 4); // which key it was does not get into the file
@@ -380,10 +386,10 @@ sh_log_event(const struct sc_event *e)
 	if (e->by != SC_BY_NONE) {
 		sh_log_str("by", sc_source_name(e->by));
 	}
-	if (move || resize || drag || e->type == SC_EV_IMMERSION) {
+	if (move || resize || drag || zoom || e->type == SC_EV_IMMERSION) {
 		sh_log_str("phase", sc_phase_name(e->phase));
 	}
-	if (!typed && (press || drag || e->type == SC_EV_POINT)) {
+	if (!typed && (press || drag || zoom || e->type == SC_EV_POINT)) {
 		sh_log_num("x", e->x);
 		sh_log_num("y", e->y);
 	}
@@ -395,7 +401,7 @@ sh_log_event(const struct sc_event *e)
 		sh_log_num("w", e->w_dp);
 		sh_log_num("h", e->h_dp);
 	}
-	if (e->type == SC_EV_IMMERSION) {
+	if (zoom || e->type == SC_EV_IMMERSION) {
 		sh_log_num("value", e->value);
 	}
 	if (e->type == SC_EV_LOCKED || e->type == SC_EV_SHOWN) {
@@ -524,19 +530,20 @@ static void
 sh_pointer_scroll(int n, double dx, double dy)
 {
 	struct sh_window *win = &sh.nodes[n].win;
-	wl_fixed_t x = wl_fixed_from_double(win->dx - dx), y = wl_fixed_from_double(win->dy - dy);
+	wl_fixed_t x = wl_fixed_from_double((win->dx - dx) * SH_SCROLL), y = wl_fixed_from_double((win->dy - dy) * SH_SCROLL);
 	if (x == 0 && y == 0) {
 		return;
 	}
-	win->dx -= wl_fixed_to_double(x);
-	win->dy -= wl_fixed_to_double(y);
+	double went_x = wl_fixed_to_double(x) / SH_SCROLL, went_y = wl_fixed_to_double(y) / SH_SCROLL;
+	win->dx -= went_x;
+	win->dy -= went_y;
 	sh_pointer_axis(n, WL_POINTER_AXIS_VERTICAL_SCROLL, y);
 	sh_pointer_axis(n, WL_POINTER_AXIS_HORIZONTAL_SCROLL, x);
 	zwlr_virtual_pointer_v1_frame(win->pointer);
 	if (sp.events) {
 		sh_log_pointer(n, "scroll");
-		sh_log_num("dx", wl_fixed_to_double(x));
-		sh_log_num("dy", wl_fixed_to_double(y));
+		sh_log_num("dx", went_x);
+		sh_log_num("dy", went_y);
 		sh_log_end();
 	}
 }
@@ -553,6 +560,43 @@ sh_pointer_stop(int n)
 	if (sp.events) {
 		sh_log_pointer(n, "stop");
 		sh_log_end();
+	}
+}
+
+// The wheel with Ctrl held down: most applications then show their content larger (up) or smaller.
+static void
+sh_pointer_notch(int n, bool up)
+{
+	struct zwlr_virtual_pointer_v1 *p = sh.nodes[n].win.pointer;
+	zwp_virtual_keyboard_v1_modifiers(sp.vkbd, SH_CTRL, 0, 0, 0);
+	zwlr_virtual_pointer_v1_axis_discrete(p, sh_ms(), WL_POINTER_AXIS_VERTICAL_SCROLL, wl_fixed_from_int(up ? -15 : 15), up ? -1 : 1);
+	zwlr_virtual_pointer_v1_axis_source(p, WL_POINTER_AXIS_SOURCE_WHEEL);
+	zwlr_virtual_pointer_v1_frame(p);
+	zwp_virtual_keyboard_v1_modifiers(sp.vkbd, 0, 0, 0, 0);
+	if (sp.events) {
+		sh_log_pointer(n, up ? "larger" : "smaller");
+		sh_log_end();
+	}
+}
+
+// Two hands. A notch is only taken back when the hands are as far apart as before it: they tremble.
+static void
+sh_zoom(const struct sc_event *e)
+{
+	struct sh_window *win = &sh.nodes[e->node].win;
+	if (e->phase == SC_BEGIN) {
+		win->notches = 0;
+		sh_pointer_move(e->node, e->x, e->y);
+	}
+	double at = log(e->value) / log(SH_NOTCH);
+	if (fabs(at - win->notches) < 1 || !sp_vkbd_open()) {
+		return;
+	}
+	for (; at >= win->notches + 1; win->notches++) {
+		sh_pointer_notch(e->node, true);
+	}
+	for (; at <= win->notches - 1; win->notches--) {
+		sh_pointer_notch(e->node, false);
 	}
 }
 
@@ -605,6 +649,8 @@ sh_to_application(const struct sc_event *e)
 		sh_pull(e);
 	} else if (e->type == SC_EV_DRAG) {
 		sh_scroll(e);
+	} else if (e->type == SC_EV_ZOOM) {
+		sh_zoom(e);
 	}
 }
 
@@ -1504,6 +1550,10 @@ sh_on_set(const struct sm_msg *m)
 	v = sm_get_or(m, "motion", "");
 	if (!strcmp(v, "0") || !strcmp(v, "1")) {
 		sh.moves = v[0] == '1';
+	}
+	v = sm_get_or(m, "physical_keyboard", "");
+	if (!strcmp(v, "0") || !strcmp(v, "1")) {
+		cfg->typing = v[0] == '1';
 	}
 }
 

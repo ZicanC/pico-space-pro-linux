@@ -197,6 +197,7 @@ settings_send(void)
 	sm_str(m, "pinch", settings.pinch);
 	sm_str(m, "window_size", settings.window_size);
 	sm_int(m, "motion", settings.motion);
+	sm_int(m, "physical_keyboard", status.has_keyboard);
 	ui_send(m);
 	m = ui_msg("immersion");
 	sm_num(m, "value", settings.immersion);

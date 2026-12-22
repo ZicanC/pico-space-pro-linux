@@ -10,8 +10,9 @@
  *   left button             pinch; press and move: the held point stays under the mouse
  *   right button            a long pinch
  *   wheel                   a pinch that pulls what is under the mouse (not with a controller: there the button has to be
- *                           held); while a window is held, it goes away or comes near; where there is nothing to pull, the
- *                           head turns
+ *                           held); while a window is held, it goes away or comes near; right after the content of a window
+ *                           has been pinched, the other hand pinches it as well and the two make it larger or smaller (5.6);
+ *                           where there is nothing to pull, the head turns
  *   middle button and move  the head turns
  *   the keyboard            goes to the applications, as in the headset
  *
@@ -56,6 +57,11 @@
 #define VW_NOTCH_DP 60.0    // so far goes the content with one step of the wheel
 #define VW_NOTCH_DEG 3.0    // so far turns the head
 #define VW_NOTCH_M 0.1      // so far goes a window that is held
+#define VW_NOTCH_ZOOM 1.16  // so much further apart are two hands
+#define VW_APART 0.3        // m between them at the beginning
+#define VW_STILL 0.3        // s the wheel has to have stood still before the button, or the other hand does not come: that of
+                            // a touch pad runs on for a while
+#define VW_CLICK 0.1        // s after which it is no click any more
 #define VW_RING 9           // pixels
 #define VW_BUFFERS 3
 #define VW_ACTS 32
@@ -131,6 +137,9 @@ static struct
 	double wheel_x, wheel_y, wheel_t; // dp the wheel has pulled, and when it did last
 	bool wheel, wheel_up;             // it turns, upwards
 	bool pulls, turns;                // what is under the mouse, or the head
+	bool still;                       // it stood still when the button went down
+	int second;                       // frames since the other hand has come to hold the content as well, 0: it has not
+	double apart;                     // steps of the wheel since then
 	bool controller;
 	bool palm;
 	double aim[3]; // where the hand and the ray of the controller go: to the mouse, but not while the right button rests
@@ -339,6 +348,7 @@ vw_mouse_step(double t)
 			}
 			vw_mouse_button(e->button, e->down);
 			vw.button_t = t;
+			vw.still = t > vw.wheel_t + VW_STILL;
 			pressed = e->down; // where the mouse was; where it has gone since is for the next frame
 		}
 	}
@@ -858,6 +868,16 @@ vw_input(void)
 		vw.wheel_x = vw.wheel_y = 0;
 	} else if (vw.wheel && vw.down) {
 		vw.push += vw.wheel_y / VW_NOTCH_DP * VW_NOTCH_M;
+		vw.apart += vw.wheel_y / VW_NOTCH_DP;
+	}
+	const struct sc_press *press = &sh.core.press;
+	if (!vw.down || vw.palm || !vw_holding() || !sh_is_window(press->node) || press->target >= 0 || press->corner >= 0) {
+		vw.second = 0;
+		vw.apart = 0;
+	} else if (vw.second || (vw.wheel && vw.still && t > vw.button_t + VW_CLICK)) {
+		vw.second++;
+	}
+	if (vw.wheel && vw.down) {
 		vw.wheel_x = vw.wheel_y = 0;
 	}
 	bool wheel = vw.wheel && vw.pulls && !vw.down;
@@ -894,6 +914,16 @@ vw_input(void)
 	ef->tracked = true;
 	ef->grip = closed && !vw.left ? VW_CLOSED : VW_OPEN;
 	vw_hand(vw.aim, wheel, ef->pose.p);
+	if (vw.second) { // it is open when it comes, and only when it has closed the distance counts
+		double q[4], by[3], side[3] = {-VW_APART * (vw.second > 2 ? pow(VW_NOTCH_ZOOM, vw.apart) : 1), 0, 0};
+		quat_from_yaw_pitch(vw.yaw, 0, q);
+		quat_rotate(q, side, by);
+		for (int i = 0; i < 3; i++) {
+			sp.eff[SP_HAND_LEFT].pose.p[i] = ef->pose.p[i] + by[i];
+		}
+		sp.eff[SP_HAND_LEFT].tracked = true;
+		sp.eff[SP_HAND_LEFT].grip = vw.second > 1 ? VW_CLOSED : VW_OPEN;
+	}
 	if (vw.palm) { // its button belongs to the hand it is at, everything else to the other one (5.4)
 		vw_palm();
 		sp.eff[SP_HAND_LEFT].grip = vw.left ? VW_CLOSED : VW_OPEN;

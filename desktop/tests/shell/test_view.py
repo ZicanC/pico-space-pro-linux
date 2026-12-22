@@ -585,6 +585,43 @@ class Desktop(Session):
             self.assertAlmostEqual(math.dist(seen(APP)["p"], head) - far, way, delta=0.08)
         self.assertNear(before["p"], seen(APP)["p"], 0.05, "back at its place")
 
+    def test_31a_the_wheel_right_after_the_button(self):
+        """The other hand pinches as well: larger and smaller, which is the wheel with Ctrl (5.6)"""
+        x, y, w, h = self.app()
+        size = seen(APP)
+        for steps, button, word in ((3, 80, "larger"), (-3, 81, "smaller")):  # 64 and 65 with Ctrl
+            n, start = len(told(self.rig)), len(self.events())
+            self.go(x - w / 5, y + h / 5)
+            time.sleep(0.25)
+            self.mouse.button(LEFT, True)
+            time.sleep(0.1)
+            for _ in range(abs(steps)):
+                self.mouse.wheel(steps // abs(steps))
+                time.sleep(0.1)
+            time.sleep(0.8)  # and this is no long pinch
+            self.go(x, y)  # nor does the mouse pull anything
+            time.sleep(0.2)
+            self.mouse.button(LEFT, False)
+            until(lambda: self.last("zoom").get("phase") == "end", "the end")
+            time.sleep(0.2)
+            got = [e for e in told(self.rig, n) if e["type"] == "mouse" and e["button"] in (0, 2, 32, 64, 65, 80, 81)]
+            self.assertEqual([e["button"] for e in got], [button] * 9)  # the terminal makes three steps of each
+            for e in got:
+                self.assertNear((e["x"], e["y"]), (size["w"] * 0.3, size["h"] * 0.7), 4, "where the eyes were")
+            does = [e["do"] for e in self.events(start) if e["type"] == "pointer" and e["do"] != "move"]
+            self.assertEqual(does, [word] * 3)
+        n = len(told(self.rig))
+        self.click(APP)  # and a click is a click again
+        until(lambda: self.clicks(n), "the click")
+        n = len(told(self.rig))
+        self.mouse.button(LEFT, True)
+        time.sleep(0.6)  # too late for the other hand
+        self.mouse.wheel(1)
+        time.sleep(0.3)
+        self.mouse.button(LEFT, False)
+        time.sleep(0.2)
+        self.assertFalse([e for e in told(self.rig, n) if e["type"] == "mouse" and e["button"] in (64, 65, 80, 81)])
+
     def test_32_a_corner_changes_the_size(self):
         self.app()
         before = seen(APP)

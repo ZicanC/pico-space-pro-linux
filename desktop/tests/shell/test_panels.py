@@ -391,8 +391,8 @@ class Control(Machine):
         self.assertEqual(kinds.pop("plate"), "area")
         self.assertEqual({n for n, k in kinds.items() if k == "slider"}, {"volume", "light", "immersion"})
         self.assertEqual({n for n, k in kinds.items() if k == "button"},
-                         {"notes", "power", "wifi", "recenter", "room", "dnd", "bluetooth", "screenshot", "pointing", "window_size",
-                          "environment", "keyboard", "pinch", "language", "home", "close"})
+                         {"notes", "settings", "power", "wifi", "recenter", "room", "dnd", "bluetooth", "screenshot", "pointing",
+                          "window_size", "environment", "keyboard", "pinch", "language", "home", "close"})
         for name, x, y in ("home", 370, 412), ("close", 370, 476):
             r = self.s.panels["control"].regions[name]
             self.assertEqual((r.mid, r.w, r.h), ((x, y), 64, 56))
@@ -973,15 +973,15 @@ class Notes(Case):
         """The bell in the control centre has a number until the panel has been opened."""
         self.open("control")
         self.s.pump(0.2)
-        plain = self.color("control", 568 + 16 - 7, 56 - 16)
+        plain = self.color("control", 496 + 16 - 7, 56 - 16)
         self.bus.notify("One")
-        self.s.wait(lambda: self.color("control", 568 + 16 - 7, 56 - 16) == (0xC4, 0x39, 0x2C), text="the number")
+        self.s.wait(lambda: self.color("control", 496 + 16 - 7, 56 - 16) == (0xC4, 0x39, 0x2C), text="the number")
         self.s.click("control", "notes")
         self.s.wait_shown("notes")
-        self.s.wait(lambda: self.color("control", 568 + 16 - 7, 56 - 16) == plain, text="no number")
+        self.s.wait(lambda: self.color("control", 496 + 16 - 7, 56 - 16) == plain, text="no number")
         self.bus.notify("Another one, seen at once")
         self.s.pump(0.3)
-        self.assertEqual(self.color("control", 568 + 16 - 7, 56 - 16), plain)
+        self.assertEqual(self.color("control", 496 + 16 - 7, 56 - 16), plain)
         self.assertFalse(self.s.shown("popup"), "the panel shows it already")
 
     def test_replace(self):

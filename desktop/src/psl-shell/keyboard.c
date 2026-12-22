@@ -545,7 +545,7 @@ field_entered(const char *win)
 	put_away = false;
 	if (keyboard_on()) {
 		fit_layer();
-	} else if (strcmp(settings.keyboard, "asked") != 0) {
+	} else if (strcmp(settings.keyboard, "asked") != 0 && !status.has_keyboard) {
 		by_itself = true;
 		come_up();
 	}
@@ -582,6 +582,9 @@ field_update(void)
 static void
 changed(unsigned what)
 {
+	if ((what & CH_STATUS) && by_itself && status.has_keyboard) {
+		go_away(); // a real one has been connected
+	}
 	if (!(what & CH_WINS)) {
 		return;
 	}

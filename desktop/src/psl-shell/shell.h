@@ -87,6 +87,7 @@ struct status
 	double volume; // 0 ... 1
 	bool has_light;
 	double light;  // 0 ... 1
+	bool has_keyboard; // a real one is connected (5.7)
 };
 extern struct status status;
 void status_set_volume(double v);
@@ -110,7 +111,7 @@ struct settings
 	double immersion;
 	bool dnd;
 	char language[8];     // "auto", "zh", "en"
-	char keyboard[8];     // "auto": comes up in a text field; "asked": only when it is called
+	char keyboard[8];     // "auto": comes up in a text field when there is no real one; "asked": only when it is called
 	char dock[1024];      // applications in the dock, separated by commas
 	char hidden[1024];    // applications taken off the library
 	char first[1024];     // applications that come first on the library (only from /etc)

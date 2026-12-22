@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSL-1.0
 /*
- * status.c - what the shell knows about the machine: time, battery, network, volume, brightness (struct status),
+ * status.c - what the shell knows about the machine: time, battery, network, volume, brightness, keyboard (struct status),
  * and the line that shows some of it on the library and on the dock. 05-shell.md 9.
  *
- * Everything is read again at every full and half minute, and when the kernel says that a link or a route has
- * changed. PSL_SHELL_SYSROOT is put in front of /sys, /proc and /dev (for tests).
+ * Everything is read again at every full and half minute, and when the kernel says that a link, a route or an input
+ * device has come or gone. PSL_SHELL_SYSROOT is put in front of /sys, /proc and /dev (for tests).
  */
 #define _GNU_SOURCE
 #include "shell.h"
@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/timerfd.h>
@@ -325,6 +326,29 @@ status_set_light(double v)
 }
 
 /*
+ * Keyboard.
+ */
+
+// A real one: with letters on it, and connected by USB or Bluetooth. The keys of the headset are a keyboard for the kernel
+// as well, and so is what a program makes to press keys with.
+static bool
+read_keyboard(void)
+{
+	char keys[256];
+	bool found = false;
+	struct walk w;
+	for (walk_begin(&w, "/sys/class/input"); walk_next(&w);) {
+		if (strncmp(w.name, "event", 5) != 0 || !line(w.dir, "device/capabilities/key", keys, sizeof(keys)) ||
+		    (!line_is(w.dir, "device/id/bustype", "0003") && !line_is(w.dir, "device/id/bustype", "0005"))) {
+			continue;
+		}
+		const char *last = strrchr(keys, ' '); // the keys with the lowest numbers: escape, digits, Q to D
+		found = found || (~strtoull(last ? last + 1 : keys, NULL, 16) & 0xfffffffe) == 0;
+	}
+	return found;
+}
+
+/*
  * Volume: the tool of the sound system is asked when one is installed.
  */
 
@@ -444,13 +468,18 @@ look(void)
 	read_battery(&s);
 	read_wifi(&s);
 	read_light(&s);
+	s.has_keyboard = read_keyboard();
 	s.has_network = default_route();
 	s.has_volume = status.has_volume;
 	s.muted = status.muted;
 	s.volume = status.volume;
 	if (memcmp(&s, &status, sizeof(s)) != 0) {
+		bool keyboard = s.has_keyboard != status.has_keyboard;
 		memcpy(&status, &s, sizeof(s));
 		shell_changed(CH_STATUS);
+		if (keyboard) {
+			settings_send();
+		}
 	}
 }
 
@@ -485,14 +514,14 @@ on_soon(void *data)
 	look();
 }
 
-// Links and routes come and go in bursts of messages. What they say is read from /sys and /proc.
+// Links, routes and input devices come and go in bursts of messages. What they say is read from /sys and /proc.
 static void
-on_network(int fd, short revents, void *data)
+on_news(int fd, short revents, void *data)
 {
 	(void)revents;
 	(void)data;
 	char buf[8192];
-	while (recv(fd, buf, sizeof(buf), 0) > 0) {
+	while (read(fd, buf, sizeof(buf)) > 0) {
 	}
 	if (!soon) {
 		soon = ui_timer(0.1, on_soon, NULL);
@@ -510,7 +539,15 @@ start(void)
 	struct sockaddr_nl sa = {.nl_family = AF_NETLINK, .nl_groups = RTMGRP_LINK | RTMGRP_IPV4_ROUTE | RTMGRP_IPV6_ROUTE};
 	int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_ROUTE);
 	if (fd >= 0 && bind(fd, (struct sockaddr *)&sa, sizeof(sa)) == 0) {
-		ui_watch(fd, POLLIN, on_network, NULL);
+		ui_watch(fd, POLLIN, on_news, NULL);
+	} else if (fd >= 0) {
+		close(fd);
+	}
+	char devices[PATH_LEN];
+	snprintf(devices, sizeof(devices), "%s/dev/input", root);
+	fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+	if (fd >= 0 && inotify_add_watch(fd, devices, IN_CREATE | IN_DELETE) >= 0) {
+		ui_watch(fd, POLLIN, on_news, NULL);
 	} else if (fd >= 0) {
 		close(fd);
 	}
