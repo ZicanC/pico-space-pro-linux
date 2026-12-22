@@ -11,6 +11,8 @@
 #   产物 out/results/container-shell/，日志 logs/container-shell.log、logs/check-container-shell.log。
 # run-container.sh parts：外壳的面板（container-parts.sh）：离线画出每个面板，再用替身驱动装好的 psl-shell。不出图。
 #   产物 out/results/container-parts/，日志 logs/container-parts.log。它自己判定，logs/check-container-parts.log 只有它的 RESULT 行。
+# run-container.sh layers：运行时画图层画得对不对（container-layers.sh）：四边形、柱面、球面、颜色缩放和规范比，不启动桌面。
+#   产物 out/results/container-layers/，日志 logs/container-layers.log，也是自己判定。
 # 前三个都是旧规则（PSL_SPACED_SHELL=0），shell 是外壳模式。
 source "$(dirname "$0")/../env.sh"
 MODE=${1:-session}
@@ -40,20 +42,21 @@ case "$MODE" in
     ls "$PSL_WORK"/devtools/out/repo/psl/psl-copro-sim-*.pkg.tar.zst >/dev/null 2>&1 || die "缺少 devtools 的 psl-copro-sim 包"
     EXTRA=(-e SESSION=container-shell.sh -v "$PSL_WORK/devtools/out/repo/psl:/repo-sim:ro" -v "$OUT_DIR/recordings:/rec:ro" -v "$DESK_DIR/tests/shell:/ts:ro") ;;
   parts) NAME=container-parts; EXTRA=(-e SESSION=container-parts.sh -v "$DESK_DIR/tests/shell:/ts:ro" -v "$DESK_DIR/src/shell-proto:/src/shell-proto:ro") ;;
-  *) die "用法: run-container.sh [session|replay|mr|shell|parts]" ;;
+  layers) NAME=container-layers; EXTRA=(-e SESSION=container-layers.sh) ;;
+  *) die "用法: run-container.sh [session|replay|mr|shell|parts|layers]" ;;
 esac
 RES="$OUT_DIR/results/$NAME"; rm -rf "$RES"; mkdir -p "$RES"
 wait_load
 vols=(-v "$DESK_DIR/tests/in-container:/t:ro" -v "$DESK_DIR/rootfs/packages.lock:/lock:ro"
       -v "$CACHE_DIR/pkg:/pkg:ro" -v "$STAGEA_DIR/cache/pkg:/pkg-ro/stagea:ro" -v "$COMP_DIR/cache/pkg:/pkg-ro/compositor:ro" -v "$PSL_WORK/devtools/cache/pkg:/pkg-ro/devtools:ro"
       -v "$OUT_DIR/repo:/repo:ro" -v "$COMP_DIR/out/repo:/repo-comp:ro")
-parts_verdict() { grep '^RESULT' "$LOG_DIR/$NAME.log" > "$LOG_DIR/check-$NAME.log"; exit "$1"; }   # 没有截屏要检查器看
+own_verdict() { grep '^RESULT' "$LOG_DIR/$NAME.log" > "$LOG_DIR/check-$NAME.log"; exit "$1"; }   # 没有截屏要检查器看
 set +e
 if [ "$PSL_BUILD_BACKEND" != docker ]; then
   builder_run --root --no-caches --shm 2g --name "desktop-$NAME" ${EXTRA[@]+"${EXTRA[@]}"} "${vols[@]}" -v "$RES:/res:out" \
     -- bash /t/container-run.sh 2>&1 | tee "$LOG_DIR/$NAME.log"
   rrc=${PIPESTATUS[0]}
-  [ "$MODE" != parts ] || parts_verdict "$rrc"
+  case "$MODE" in parts|layers) own_verdict "$rrc" ;; esac
   KEEP_PPM="${KEEP_PPM:-0}" REC_DIR="$OUT_DIR/recordings" "$HOST_PYTHON" -B "$DESK_DIR/tests/in-container/checks.py" "$NAME" "$RES" 2>&1 \
     | tee "$LOG_DIR/check-$NAME.log"
   crc=${PIPESTATUS[0]}
@@ -65,7 +68,7 @@ fi
 docker run --rm --name "$NAME_PREFIX-$NAME" --platform "$DOCKER_PLATFORM" -u root --cap-add SYS_NICE --shm-size 2g ${EXTRA[@]+"${EXTRA[@]}"} "${vols[@]}" \
   -v "$RES:/res" psl-sdk:latest bash /t/container-run.sh 2>&1 | tee "$LOG_DIR/$NAME.log"
 rrc=${PIPESTATUS[0]}
-[ "$MODE" != parts ] || parts_verdict "$rrc"
+case "$MODE" in parts|layers) own_verdict "$rrc" ;; esac
 docker run --rm --name "$NAME_PREFIX-$NAME-check" --platform "$DOCKER_PLATFORM" -e KEEP_PPM="${KEEP_PPM:-0}" \
   -v "$RES:/res" -v "$DESK_DIR/tests/in-container:/t:ro" -v "$DESK_DIR/tests/shell:/shell:ro" -v "$OUT_DIR/recordings:/rec:ro" \
   "$TOOLS_IMAGE" python3 -B /t/checks.py "$NAME" /res 2>&1 | tee "$LOG_DIR/check-$NAME.log"

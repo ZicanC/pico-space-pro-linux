@@ -39,6 +39,11 @@
 #     oxr_space_locate_device，两次 IPC）拼出"头在 VIEW 空间里的位姿"；头在动时两次查询落在不同的样本上，差值就漏进了
 #     视图位姿。应用把这样的位姿随头锁定的投影图层提交，合成器合并图层时就按这个差值重投影它（单图层的快速路径不受影响）。
 #     补丁让 VIEW 空间下直接用空间的定义（空间偏移位姿的逆），查询得到的标志位不变。
+#   - layer-color-scale-bias.patch：XR_KHR_composition_layer_color_scale_bias（图层淡入淡出、变暗用）。上游的状态跟踪器认得它，
+#     但默认不编进去，合成器也不用收到的值。补丁让图形管线的几种图层（quad、cylinder、equirect2、projection）都照规范算：
+#     先除掉预乘的 Alpha，乘 scale 加 bias，限制在 0 到 1，再乘上新的 Alpha；带着它的单个投影图层不走快速路径。同时修上游
+#     equirect2 图层的一处错：上下范围不对称时画面上下颠倒（规范：upperVerticalAngle 是图的上边，π/2 是正上方），
+#     并把两极和图像接缝处漏掉的一个像素补上。计算着色器的合成路径（XRT_COMPOSITOR_COMPUTE=1）没有接。
 #   - vk-cmd-timeout-cleanup.patch：修上游 Monado 的一条出错路径（不是本项目的补丁引入的）。vk_cmd.c 里"提交并等待"的辅助函数
 #     等 10 秒超时后直接销毁 fence、释放还在队列里的 command buffer，调用者（创建交换链）接着销毁它引用的图像：软件渲染下
 #     合成器一帧几十秒时，运行中创建交换链就会走到这里，随后 monado-service 段错误。补丁让它超时后先等设备空闲再清理
@@ -50,7 +55,7 @@
 # 构建：compositor/pkgs/build-pkgs.sh
 pkgname=monado-pico
 pkgver=25.1.0
-pkgrel=21
+pkgrel=22
 pkgdesc='Monado OpenXR runtime v25.1.0 with the pico_swan driver, Wayland window and DRM lease output (local build, never publish)'
 arch=('aarch64')
 url='https://monado.freedesktop.org/'
@@ -77,7 +82,8 @@ source=('monado-graceful-signals.patch'
         'psl_mr.h'
         'vk-cmd-timeout-cleanup.patch'
         'mr-layer-alpha.patch'
-        'locate-views-view-space.patch')
+        'locate-views-view-space.patch'
+        'layer-color-scale-bias.patch')
 sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
             'ba353ca5d1808ef2c80827d80e2c4eafdf54e528fa40917868560495f9d001f1'
             'fdd588bc5519e077183dc6c13bb7c1574aab9d848e564954fffc2b7c8ed81b5f'
@@ -94,7 +100,8 @@ sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
             '9cd0eb21e450deef551e72f947ed1830877c37a2a8b2ee8a2c2e7a131e32547d'
             'e8e7f04a114921c6dfdb6bd4d3048d9e66e8b613b9097b047716b6009775dccd'
             '0bd23612f1e22b76b3f318ff7df6f46d41d1b0f2e42915afd5292b08acbced04'
-            '2457bc1c8a561c98f20aba756d757163b5f3d764c556bb0c0950f96d0cf2d064')
+            '2457bc1c8a561c98f20aba756d757163b5f3d764c556bb0c0950f96d0cf2d064'
+            '41f6e4214413c155d6fc42319f71bed8a364e5a998909bf9b5733d4587810cd8')
 
 _psl_work() {
   if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/monado-pico/monado" ] || [ ! -d "$PSL_WORK/pico-copro" ]; then
@@ -126,7 +133,7 @@ prepare() {
   for p in monado-graceful-signals.patch pico_swan-view-rotation.patch direct-mode-match-device-screen.patch \
            wayland-fullscreen-keep-screen-size.patch fast-path-no-timewarp-for-view-space.patch \
            lease-dumb-scanout-target.patch frame-mark-band.patch dfs-encode.patch mr-alpha.patch vk-cmd-timeout-cleanup.patch mr-layer-alpha.patch \
-           locate-views-view-space.patch; do
+           locate-views-view-space.patch layer-color-scale-bias.patch; do
     patch -d monado -Np1 -i "$srcdir/$p" || { echo "补丁 $p 打不上：Monado 工作树改过了，要更新补丁" >&2; return 1; }
   done
   install -m644 "$srcdir/comp_window_direct_wayland_dumb.c" monado/src/xrt/compositor/main/
@@ -159,6 +166,7 @@ build() {
     -DXRT_INSTALL_ABSOLUTE_SYSTEMD_UNIT_FILES=ON \
     -DXRT_OPENXR_INSTALL_ABSOLUTE_RUNTIME_PATH=ON \
     -DXRT_FEATURE_STEAMVR_PLUGIN=OFF \
+    -DXRT_FEATURE_OPENXR_LAYER_COLOR_SCALE_BIAS=ON \
     -DXRT_BUILD_SAMPLES=OFF \
     "${off[@]}"
   # 选项被依赖检查悄悄关掉时在这里失败，而不是装出一个没有显示输出的包

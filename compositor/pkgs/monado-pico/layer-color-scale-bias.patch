@@ -1,0 +1,370 @@
+diff -ruN b/src/xrt/compositor/main/comp_compositor.c c/src/xrt/compositor/main/comp_compositor.c
+--- b/src/xrt/compositor/main/comp_compositor.c	2026-12-22 17:30:28
++++ c/src/xrt/compositor/main/comp_compositor.c	2026-12-22 17:32:02
+@@ -275,6 +275,11 @@
+ 	struct comp_layer *layer = &c->base.layer_accum.layers[0];
+ 	enum xrt_layer_type type = layer->data.type;
+ 
++	// PSL: XR_KHR_composition_layer_color_scale_bias is not.
++	if ((layer->data.flags & XRT_LAYER_COMPOSITION_COLOR_BIAS_SCALE) != 0) {
++		return false;
++	}
++
+ 	// Handled by the distortion shader.
+ 	return type == XRT_LAYER_PROJECTION || //
+ 	       type == XRT_LAYER_PROJECTION_DEPTH;
+diff -ruN b/src/xrt/compositor/render/render_interface.h c/src/xrt/compositor/render/render_interface.h
+--- b/src/xrt/compositor/render/render_interface.h	2026-12-22 17:30:28
++++ c/src/xrt/compositor/render/render_interface.h	2026-12-22 17:32:02
+@@ -949,12 +949,27 @@
+ };
+ 
+ /*!
++ * PSL: XR_KHR_composition_layer_color_scale_bias, the first member of the UBO data of all layers, see
++ * shaders/layer_color.inc.glsl.
++ *
++ * @relates render_gfx
++ */
++struct render_gfx_layer_color_data
++{
++	struct xrt_colour_rgba_f32 scale;
++	struct xrt_colour_rgba_f32 bias;
++	uint32_t mode;
++	uint32_t _pad[3];
++};
++
++/*!
+  * UBO data that is sent to the layer cylinder shader.
+  *
+  * @relates render_gfx
+  */
+ struct render_gfx_layer_cylinder_data
+ {
++	struct render_gfx_layer_color_data color; //!< PSL
+ 	struct xrt_normalized_rect post_transform;
+ 	struct xrt_matrix_4x4 mvp;
+ 	float radius;
+@@ -970,6 +985,7 @@
+  */
+ struct render_gfx_layer_equirect2_data
+ {
++	struct render_gfx_layer_color_data color; //!< PSL
+ 	struct xrt_normalized_rect post_transform;
+ 	struct xrt_matrix_4x4 mv_inverse;
+ 
+@@ -989,6 +1005,7 @@
+  */
+ struct render_gfx_layer_projection_data
+ {
++	struct render_gfx_layer_color_data color; //!< PSL
+ 	struct xrt_normalized_rect post_transform;
+ 	struct xrt_normalized_rect to_tanget;
+ 	struct xrt_matrix_4x4 mvp;
+@@ -1001,6 +1018,7 @@
+  */
+ struct render_gfx_layer_quad_data
+ {
++	struct render_gfx_layer_color_data color; //!< PSL
+ 	struct xrt_normalized_rect post_transform;
+ 	struct xrt_matrix_4x4 mvp;
+ };
+diff -ruN b/src/xrt/compositor/shaders/layer_color.inc.glsl c/src/xrt/compositor/shaders/layer_color.inc.glsl
+--- b/src/xrt/compositor/shaders/layer_color.inc.glsl	1969-12-31 19:00:00
++++ c/src/xrt/compositor/shaders/layer_color.inc.glsl	2026-12-22 17:32:02
+@@ -0,0 +1,27 @@
++// SPDX-License-Identifier: BSL-1.0
++//
++// PSL: XR_KHR_composition_layer_color_scale_bias for the layer shaders of the graphics path.
++
++struct LayerColor
++{
++	vec4 scale;
++	vec4 bias;
++	uint mode; // 0: leave the colour as it is, 1: the image is premultiplied, 2: its alpha is straight
++};
++
++/*
++ * The extension works on straight colours and limits them to 0 ... 1. What comes out is premultiplied, whatever the
++ * image is, so the pipeline for premultiplied alpha is used when mode is not zero.
++ */
++vec4 layer_color(vec4 color, LayerColor c)
++{
++	if (c.mode == 0) {
++		return color;
++	}
++	if (c.mode == 1) {
++		color.rgb = color.a > 0.0 ? color.rgb / color.a : vec3(0.0);
++	}
++	color = clamp(color * c.scale + c.bias, 0.0, 1.0);
++
++	return vec4(color.rgb * color.a, color.a);
++}
+diff -ruN b/src/xrt/compositor/shaders/layer_cylinder.frag c/src/xrt/compositor/shaders/layer_cylinder.frag
+--- b/src/xrt/compositor/shaders/layer_cylinder.frag	2026-12-10 13:22:01
++++ c/src/xrt/compositor/shaders/layer_cylinder.frag	2026-12-22 17:32:02
+@@ -4,7 +4,17 @@
+ 
+ #version 460
+ 
++#extension GL_GOOGLE_include_directive : require
+ 
++#include "layer_color.inc.glsl"
++
++
++// PSL: The first member of what every kind of layer sends.
++layout (binding = 0, std140) uniform Config
++{
++	LayerColor color;
++} ubo;
++
+ layout (binding = 1) uniform sampler2D image;
+ 
+ layout (location = 0)  in vec2 uv;
+@@ -13,5 +23,5 @@
+ 
+ void main ()
+ {
+-	out_color = texture(image, uv);
++	out_color = layer_color(texture(image, uv), ubo.color);
+ }
+diff -ruN b/src/xrt/compositor/shaders/layer_cylinder.vert c/src/xrt/compositor/shaders/layer_cylinder.vert
+--- b/src/xrt/compositor/shaders/layer_cylinder.vert	2026-12-10 13:22:01
++++ c/src/xrt/compositor/shaders/layer_cylinder.vert	2026-12-22 17:32:02
+@@ -4,12 +4,17 @@
+ 
+ #version 460
+ 
++#extension GL_GOOGLE_include_directive : require
+ 
++#include "layer_color.inc.glsl"
++
++
+ // Number of subdivisions.
+ layout(constant_id = 0) const uint subdivision_count = 360;
+ 
+ layout (binding = 0, std140) uniform Config
+ {
++	LayerColor color; // PSL
+ 	vec4 post_transform;
+ 	mat4 mvp;
+ 	float radius;
+diff -ruN b/src/xrt/compositor/shaders/layer_equirect2.frag c/src/xrt/compositor/shaders/layer_equirect2.frag
+--- b/src/xrt/compositor/shaders/layer_equirect2.frag	2026-12-10 13:22:01
++++ c/src/xrt/compositor/shaders/layer_equirect2.frag	2026-12-22 17:32:02
+@@ -9,8 +9,13 @@
+ 
+ #version 460
+ 
++#extension GL_GOOGLE_include_directive : require
++
++#include "layer_color.inc.glsl"
++
+ layout (binding = 0, std140) uniform Config
+ {
++	LayerColor color; // PSL
+ 	vec4 post_transform;
+ 	mat4 mv_inverse;
+ 	vec4 to_tangent;
+@@ -70,7 +75,8 @@
+ 	}
+ 
+ 	float lon = atan(dir_from_sph.x, -dir_from_sph.z) / (2 * PI) + 0.5;
+-	float lat = acos(dir_from_sph.y) / PI;
++	// PSL: The same as acos(y), without its error near the poles.
++	float lat = atan(length(dir_from_sph.xz), dir_from_sph.y) / PI;
+ 
+ #ifdef DEBUG
+ 	int lon_int = int(lon * 1000.0);
+@@ -93,22 +99,24 @@
+ 	float uhan = 0.5 + chan / 2.0f;
+ 	float lhan = 0.5 - chan / 2.0f;
+ 
+-	// Normalize [-π/2, π/2] to [0, 1]
+-	float uvan = ubo.upper_vertical_angle / PI + 0.5f;
+-	float lvan = ubo.lower_vertical_angle / PI + 0.5f;
++	// Normalize [π/2, -π/2] to [0, 1]. PSL: Zero is up, as in lat, it was down: a range that is not the same
++	// upwards and downwards was turned upside down.
++	float uvan = 0.5f - ubo.upper_vertical_angle / PI;
++	float lvan = 0.5f - ubo.lower_vertical_angle / PI;
+ 
+-	if (lat < uvan && lat > lvan && lon < uhan && lon > lhan) {
++	// PSL: With the limits, or the poles and the line where the picture closes are left out.
++	if (lat >= uvan && lat <= lvan && lon >= lhan && lon <= uhan) {
+ 		// map configured display region to whole texture
+-		vec2 ll_offset = vec2(lhan, lvan);
+-		vec2 ll_extent = vec2(uhan - lhan, uvan - lvan);
+-		vec2 sample_point = (vec2(lon, lat) - ll_offset) / ll_extent;
++		vec2 ul_offset = vec2(lhan, uvan);
++		vec2 ul_extent = vec2(uhan - lhan, lvan - uvan);
++		vec2 sample_point = (vec2(lon, lat) - ul_offset) / ul_extent;
+ 
+ 		vec2 uv_sub = fma(sample_point, ubo.post_transform.zw, ubo.post_transform.xy);
+ 
+ #ifdef DEBUG
+ 		out_color += texture(image, uv_sub) / 2.0;
+ #else
+-		out_color = texture(image, uv_sub);
++		out_color = layer_color(texture(image, uv_sub), ubo.color);
+ 	} else {
+ 		out_color = vec4(0, 0, 0, 0);
+ #endif
+diff -ruN b/src/xrt/compositor/shaders/layer_equirect2.vert c/src/xrt/compositor/shaders/layer_equirect2.vert
+--- b/src/xrt/compositor/shaders/layer_equirect2.vert	2026-12-10 13:22:01
++++ c/src/xrt/compositor/shaders/layer_equirect2.vert	2026-12-22 17:32:02
+@@ -9,8 +9,13 @@
+ 
+ #version 460
+ 
++#extension GL_GOOGLE_include_directive : require
++
++#include "layer_color.inc.glsl"
++
+ layout (binding = 0, std140) uniform Config
+ {
++	LayerColor color; // PSL
+ 	vec4 post_transform;
+ 	mat4 mv_inverse;
+ 	vec4 to_tangent;
+diff -ruN b/src/xrt/compositor/shaders/layer_projection.vert c/src/xrt/compositor/shaders/layer_projection.vert
+--- b/src/xrt/compositor/shaders/layer_projection.vert	2026-12-10 13:22:01
++++ c/src/xrt/compositor/shaders/layer_projection.vert	2026-12-22 17:32:02
+@@ -7,9 +7,14 @@
+ 
+ #version 460
+ 
++#extension GL_GOOGLE_include_directive : require
+ 
++#include "layer_color.inc.glsl"
++
++
+ layout (binding = 0, std140) uniform Config
+ {
++	LayerColor color; // PSL
+ 	vec4 post_transform;
+ 	vec4 to_tanget;
+ 	mat4 mvp;
+diff -ruN b/src/xrt/compositor/shaders/layer_quad.vert c/src/xrt/compositor/shaders/layer_quad.vert
+--- b/src/xrt/compositor/shaders/layer_quad.vert	2026-12-10 13:22:01
++++ c/src/xrt/compositor/shaders/layer_quad.vert	2026-12-22 17:32:02
+@@ -4,9 +4,14 @@
+ 
+ #version 460
+ 
++#extension GL_GOOGLE_include_directive : require
+ 
++#include "layer_color.inc.glsl"
++
++
+ layout (binding = 0, std140) uniform Config
+ {
++	LayerColor color; // PSL
+ 	vec4 post_transform;
+ 	mat4 mvp;
+ } ubo;
+diff -ruN b/src/xrt/compositor/shaders/layer_shared.frag c/src/xrt/compositor/shaders/layer_shared.frag
+--- b/src/xrt/compositor/shaders/layer_shared.frag	2026-12-10 13:22:01
++++ c/src/xrt/compositor/shaders/layer_shared.frag	2026-12-22 17:32:02
+@@ -7,7 +7,17 @@
+ 
+ #version 460
+ 
++#extension GL_GOOGLE_include_directive : require
+ 
++#include "layer_color.inc.glsl"
++
++
++// PSL: The first member of what every kind of layer sends.
++layout (binding = 0, std140) uniform Config
++{
++	LayerColor color;
++} ubo;
++
+ layout (binding = 1) uniform sampler2D image;
+ 
+ layout (location = 0)  in vec2 uv;
+@@ -16,5 +26,5 @@
+ 
+ void main ()
+ {
+-	out_color = texture(image, uv);
++	out_color = layer_color(texture(image, uv), ubo.color);
+ }
+diff -ruN b/src/xrt/compositor/util/comp_render_gfx.c c/src/xrt/compositor/util/comp_render_gfx.c
+--- b/src/xrt/compositor/util/comp_render_gfx.c	2026-12-22 17:30:28
++++ c/src/xrt/compositor/util/comp_render_gfx.c	2026-12-22 17:32:02
+@@ -271,13 +271,25 @@
+ 	return &sc->images[image_index];
+ }
+ 
++/// PSL: XR_KHR_composition_layer_color_scale_bias, for all layers that are squashed.
+ static inline void
++fill_in_layer_color(const struct xrt_layer_data *data, struct render_gfx_layer_color_data *out_color)
++{
++	*out_color = (struct render_gfx_layer_color_data){
++	    .scale = data->color_scale,
++	    .bias = data->color_bias,
++	    .mode = !has_layer_scale_bias(data) ? 0 : is_layer_unpremultiplied(data) ? 2 : 1,
++	};
++}
++
++static inline void
+ add_layer(struct gfx_layer_view_state *state, const struct xrt_layer_data *data, VkDescriptorSet descriptor_set)
+ {
+ 	uint32_t cur_layer = state->layer_count++;
+ 	state->descriptor_sets[cur_layer] = descriptor_set;
+ 	state->types[cur_layer] = data->type;
+-	state->premultiplied_alphas[cur_layer] = !is_layer_unpremultiplied(data);
++	// PSL: With a scale or a bias the shader has premultiplied the colour.
++	state->premultiplied_alphas[cur_layer] = has_layer_scale_bias(data) || !is_layer_unpremultiplied(data);
+ }
+ 
+ /// Data setup for a cylinder layer
+@@ -304,6 +316,7 @@
+ 
+ 	// Fully initialised below.
+ 	struct render_gfx_layer_cylinder_data data;
++	fill_in_layer_color(layer_data, &data.color);
+ 
+ 	// Used for Subimage and OpenGL flip.
+ 	set_post_transform_rect(   //
+@@ -370,6 +383,7 @@
+ 
+ 	// Fully initialised below.
+ 	struct render_gfx_layer_equirect2_data data;
++	fill_in_layer_color(layer_data, &data.color);
+ 
+ 	// Used for Subimage and OpenGL flip.
+ 	set_post_transform_rect(   //
+@@ -444,6 +458,7 @@
+ 
+ 	// Fully initialised below.
+ 	struct render_gfx_layer_projection_data data;
++	fill_in_layer_color(layer_data, &data.color);
+ 
+ 	// Used for Subimage and OpenGL flip.
+ 	set_post_transform_rect(   //
+@@ -500,6 +515,7 @@
+ 
+ 	// Fully initialised below.
+ 	struct render_gfx_layer_quad_data data;
++	fill_in_layer_color(layer_data, &data.color);
+ 
+ 	// Used for Subimage and OpenGL flip.
+ 	set_post_transform_rect(   //
+diff -ruN b/src/xrt/compositor/util/comp_render_helpers.h c/src/xrt/compositor/util/comp_render_helpers.h
+--- b/src/xrt/compositor/util/comp_render_helpers.h	2026-12-10 13:22:01
++++ c/src/xrt/compositor/util/comp_render_helpers.h	2026-12-22 17:32:02
+@@ -114,6 +114,13 @@
+ 	return (data->flags & XRT_LAYER_COMPOSITION_UNPREMULTIPLIED_ALPHA_BIT) != 0;
+ }
+ 
++/// PSL: XR_KHR_composition_layer_color_scale_bias
++static inline bool
++has_layer_scale_bias(const struct xrt_layer_data *data)
++{
++	return (data->flags & XRT_LAYER_COMPOSITION_COLOR_BIAS_SCALE) != 0;
++}
++
+ static inline void
+ set_post_transform_rect(const struct xrt_layer_data *data,
+                         const struct xrt_normalized_rect *src_norm_rect,

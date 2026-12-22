@@ -16,7 +16,7 @@
 source "$(dirname "$0")/env.sh"
 FORCE=; LIST=0
 for a in "$@"; do case "$a" in --force) FORCE=--force;; --list) LIST=1;; *) die "未知参数 $a";; esac; done
-ALL="static selftest shell-unit pkgs rootfs recordings container container-replay container-mr container-parts container-shell qemu-window qemu-lease qemu-replay qemu-shell qemu-replay-lease qemu-mr qemu-mr-lease"
+ALL="static selftest shell-unit pkgs rootfs recordings container container-replay container-mr container-layers container-parts container-shell qemu-window qemu-lease qemu-replay qemu-shell qemu-replay-lease qemu-mr qemu-mr-lease"
 title() {
   case "$1" in
     static) echo "静态检查" ;;
@@ -29,6 +29,7 @@ title() {
     qemu-shell) echo "QEMU：desktop-shell（外壳，窗口上屏）" ;;
     qemu-replay-lease) echo "QEMU：desktop-replay-lease（回放，DRM 租约）" ;;
     container-mr) echo "容器 MR 桌面（双倍宽链路帧，Alpha 混合）" ;;
+    container-layers) echo "容器里的图层（运行时画的和规范比）" ;;
     container-parts) echo "外壳的面板（离线画图，替身驱动）" ;;
     container-shell) echo "容器外壳场景（看和捏）" ;;
     qemu-mr) echo "QEMU：desktop-mr（MR 桌面，窗口上屏）" ;;
@@ -108,6 +109,7 @@ run() {
     qemu-shell) step "$(title "$1")" run-qemu-desktop-shell.log "$DESK_DIR/tests/run-qemu.sh" desktop-shell ;;
     qemu-replay-lease) step "$(title "$1")" run-qemu-desktop-replay-lease.log "$DESK_DIR/tests/run-qemu.sh" desktop-replay-lease ;;
     container-mr) step "$(title "$1")" run-container-mr.log "$DESK_DIR/tests/run-container.sh" mr ;;
+    container-layers) step "$(title "$1")" run-container-layers.log "$DESK_DIR/tests/run-container.sh" layers ;;
     container-parts) step "$(title "$1")" run-container-parts.log "$DESK_DIR/tests/run-container.sh" parts ;;
     container-shell) step "$(title "$1")" run-container-shell.log "$DESK_DIR/tests/run-container.sh" shell ;;
     qemu-mr) step "$(title "$1")" run-qemu-desktop-mr.log "$DESK_DIR/tests/run-qemu.sh" desktop-mr ;;
@@ -119,7 +121,7 @@ run() {
 for s in ${STEPS:-$ALL}; do title "$s" >/dev/null; run "$s"; done
 {
   echo "---"
-  for sc in container container-replay container-mr container-parts container-shell desktop-window desktop-lease desktop-replay desktop-shell desktop-replay-lease desktop-mr desktop-mr-lease; do
+  for sc in container container-replay container-mr container-layers container-parts container-shell desktop-window desktop-lease desktop-replay desktop-shell desktop-replay-lease desktop-mr desktop-mr-lease; do
     tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"
   done
   tail -n1 "$LOG_DIR/checker-selftest.log" 2>/dev/null || true   # 只跑其中几步时可能还没有
