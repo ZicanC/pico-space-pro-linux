@@ -1,10 +1,11 @@
-# 由 rootfs/relock.sh 于 2026-12-22T17:07:25Z 生成。不要手改。
+# 由 rootfs/relock.sh 于 2026-12-22T22:11:39Z 生成。不要手改。
 # 基础：compositor 的测试 rootfs（262 个包）+ stageA 的锁定同步数据库
 #db core 9588d13806f89ed2d1a4b987161c300cf3250fa9c877b711dcbe5ff37298ab4c
 #db extra 27fc50c3afd6c38f45acb3837eb69d611611af345e4c47940baad3e47b8c8779
 #db alarm 3f5d22d32b99b1077c4197c4e8f0106668e2df511c7bf6f8d78a1f81eed9c14a
+#late-db extra 6aee75ce507c6e3e19d9dc04daec7f70f5bc683f4dabd94db18929dfd9ca3964 librime
 #base-packages 920f8afba3f381c8999e7f9e9a71cdcb672d84043052e3993d90efd9fe9153ce
-#toplevel apps netsurf thunar mako libnotify adobe-source-han-sans-cn-fonts python
+#toplevel apps netsurf thunar mako libnotify adobe-source-han-sans-cn-fonts librime rime-luna-pinyin python
 #toplevel build 
 # set repo name version filename sha256
 apps extra adobe-source-han-sans-cn-fonts 2.005-2 adobe-source-han-sans-cn-fonts-2.005-2-any.pkg.tar.xz 310ab6325cf5ff23428802d5bb97d98f64f3b68ac1c1c7800dc6bf3e4926e0e2
@@ -14,6 +15,8 @@ apps extra adwaita-icon-theme 51.0-1 adwaita-icon-theme-51.0-1-any.pkg.tar.xz 09
 apps extra adwaita-icon-theme-legacy 46.2-4 adwaita-icon-theme-legacy-46.2-4-any.pkg.tar.xz 4098cafbc1b2e1720cc149c9ae29b06cfec55f139f7e401435a9050ba73894da
 apps extra at-spi2-core 2.62.2-1 at-spi2-core-2.62.2-1-aarch64.pkg.tar.xz 797e9c3e7d7b7352b831cc671f096dcac790de22628ac8191e46fda496b0a27b
 apps extra avahi 1:0.9rc5-2 avahi-1:0.9rc5-2-aarch64.pkg.tar.xz ef808937dd227d0edca14cd59b6618270f9b7fbedff529eb1df5b89799db2da8
+apps extra boost-libs 1.92.0-2 boost-libs-1.92.0-2-aarch64.pkg.tar.xz 840182b614688c9030ca7f8e17185c4606893fcd8a82589d0c5ad4a324792592
+apps extra capnproto 1.5.0-2 capnproto-1.5.0-2-aarch64.pkg.tar.xz 147eef0d22394db0ec7a7a58adcb4346182fcad4c8561fa77a2f34642909b106
 apps extra dconf 51.0-1 dconf-51.0-1-aarch64.pkg.tar.xz f7da15ede101991696f9f9cd96d442f646c8abdf8c34f217cb7144cd60a8c3cd
 apps extra desktop-file-utils 0.29-1 desktop-file-utils-0.29-1-aarch64.pkg.tar.xz cd8a30c717a8df9c2db78209ac3c6fe23c0ea7e651a081a638240127c0512453
 apps extra exo 4.20.0-2 exo-4.20.0-2-aarch64.pkg.tar.xz 1f9ea3f71c7ac60204eb95a87b83ef15593427e79ea3196386692e7b9258dd8f
@@ -25,6 +28,7 @@ apps extra gtk3 1:3.24.52-2 gtk3-1:3.24.52-2-aarch64.pkg.tar.xz 0c1ea65dd3683d5e
 apps extra hicolor-icon-theme 0.18-1 hicolor-icon-theme-0.18-1-any.pkg.tar.xz cdba2a3dba1dc73a10a1e2a4ac0da06deafa92ac243d81e127a1fcdafbe4a588
 apps extra iso-codes 4.20.1-1 iso-codes-4.20.1-1-any.pkg.tar.xz ca93043c3b5fe05f1f3886b3ad7ad5a68964303971edae967a8a82e8b850d010
 apps extra json-glib 1.10.8-1 json-glib-1.10.8-1-aarch64.pkg.tar.xz dc2a5ff08d3d7c8fcadeb820411aa31d5f1522e425045f6408fbf134db817d85
+apps extra leveldb 1.23-4 leveldb-1.23-4-aarch64.pkg.tar.xz d21be4e6a5f815cfb8b72bc253f1c81a00f467800cf4ff13b8fbc1831327b05e
 apps extra libcloudproviders 0.4.2-1 libcloudproviders-0.4.2-1-aarch64.pkg.tar.xz e4c7732f816d048149c8410192b60bf98f7685ed86a18bba8e57ddc8c3f73665
 apps extra libcolord 1.4.8-2 libcolord-1.4.8-2-aarch64.pkg.tar.xz 19937a3e61f1493d304d3515f48282edc64b84fb5898f26ccbbb9aa9ee4a82bd
 apps extra libcss 0.9.2-2 libcss-0.9.2-2-aarch64.pkg.tar.xz e6e780cf3b0fb1b7540440c12f2c521608a94ac0c3137d7f15d8e09e4e2ce07f
@@ -42,6 +46,8 @@ apps extra libnsgif 1.0.0-2 libnsgif-1.0.0-2-aarch64.pkg.tar.xz e9b9640e1e66be44
 apps extra libnsutils 0.1.1-2 libnsutils-0.1.1-2-aarch64.pkg.tar.xz bb2db97d07c792d00f14dad8a5495ff99fc78e66d86b35ce459e837bbe5a3a67
 apps extra libparserutils 0.2.5-2 libparserutils-0.2.5-2-aarch64.pkg.tar.xz 886e2ccd00e3a7cf9296f44f60c5a4c3c4ba5c03d0c2978267958309788e6810
 apps extra libproxy 0.5.12-1 libproxy-0.5.12-1-aarch64.pkg.tar.xz 071afd9aaa0dc6f45f5e81e51c9122aacfadf85726962d013fdecb67cbfcec9b
+apps extra librime 1:1.19.0-1 librime-1:1.19.0-1-aarch64.pkg.tar.xz c16212170ab1524de3ae73815c4d790ecc54a1c0b2620aaa9b3c5be3ccaad38a
+apps extra librime-data 0.0.0.20251229-1 librime-data-0.0.0.20251229-1-any.pkg.tar.xz 000392b5c52b2b5d76caf7baca7811e217192178131d0744d82e88f5419fb469
 apps extra libsm 1.2.6-1 libsm-1.2.6-1-aarch64.pkg.tar.xz 023fe454c714f591cf3f6c1cf0fc07d61779d96b71836bffdd8e8b07536bfb8c
 apps extra libsoup3 3.8.1-1 libsoup3-3.8.1-1-aarch64.pkg.tar.xz 56dccd5b58c26783b6a50fdb8579c39186f69f108a87db46b3f8d6e919acbcf1
 apps extra libstemmer 3.2.1-1 libstemmer-3.2.1-1-aarch64.pkg.tar.xz 795da59fe876be38a29de255a8e8b776118ae9863d03f32aef4227747875bf56
@@ -57,13 +63,24 @@ apps extra libxi 1.8.4-1 libxi-1.8.4-1-aarch64.pkg.tar.xz 293a34587a9b640cf14a00
 apps extra libxinerama 1.1.6-1 libxinerama-1.1.6-1-aarch64.pkg.tar.xz 3a44bdcbc01e68437ea76c8746051586bfda37a36f2c0c5613844eebf9eafdad
 apps extra libxtst 1.2.6-1 libxtst-1.2.6-1-aarch64.pkg.tar.xz 04e7e7c88d10ccd040220baa47100024c16f906b196f974b23baf26b9d087aa9
 apps extra mako 1.11.0-1 mako-1.11.0-1-aarch64.pkg.tar.xz 18967af3d203e80c247dddb46fded4c25537d641ccea23c9d7c443b52b96cb35
+apps extra marisa 0.3.1-2 marisa-0.3.1-2-aarch64.pkg.tar.xz 0900bf5636315f4a0dd33b0f74533d18cb80ffece98ee6610f04701c4083d388
 apps core mpdecimal 4.0.1-3 mpdecimal-4.0.1-3-aarch64.pkg.tar.xz 388611eba7f9b0dddcc03adb4f28bcb8fd2c42fbd8c930ca6b9b0f9e4ece0f1e
 apps extra netsurf 3.11-13 netsurf-3.11-13-aarch64.pkg.tar.xz d4ffc38e73666ce4acc56b3a93b003b89d85a690f441de468dfa3b451c8a1cc0
+apps extra opencc 1.4.2-1 opencc-1.4.2-1-aarch64.pkg.tar.xz 6ad87609c6fb7082733a728b689e552c54b23382be5ae32afe9d0f159bc24aec
 apps core openssl-3 3.5.10-1 openssl-3-3.5.10-1-aarch64.pkg.tar.xz 9bf4cda0e87134f81ad7370661a9b7e2cb6131fb4cc6c9395da7d18e352ff51d
 apps core python 3.14.10-1 python-3.14.10-1-aarch64.pkg.tar.xz 4bb8ee4728ff1a4fb1e40ec24d5daf368e31f58d13e0966060f2aad14bdc3099
+apps extra rime-bopomofo 0.0.0.20250729-1 rime-bopomofo-0.0.0.20250729-1-aarch64.pkg.tar.xz aa79e876976a61f8263a806c2223e91da729d43ed0550d21b50ce15dd92dd2a5
+apps extra rime-cangjie 0.0.0.20240325-1 rime-cangjie-0.0.0.20240325-1-aarch64.pkg.tar.xz 48392f0eae509b5cf1375150bf51ee67432a32bb317774471cd51df093aa5af7
+apps extra rime-essay 0.0.0.20250227-1 rime-essay-0.0.0.20250227-1-any.pkg.tar.xz afdea0cd5cf9e5dea9aaec35aee6ce965460a3fefe6f7b7c7b6b13e5aee6ecb9
+apps extra rime-luna-pinyin 0.0.0.20241127-1 rime-luna-pinyin-0.0.0.20241127-1-aarch64.pkg.tar.xz 7936e6a8de9e0db81ba81c3c9408f9393ed4fa34a740809e1fbfcab479b368a4
+apps extra rime-prelude 0.0.0.20251229-1 rime-prelude-0.0.0.20251229-1-any.pkg.tar.xz b0ae72e72f4a1e7b6e183a986b2cc4eb47f1067da6ee6b76ded364c1aaf73e0d
+apps extra rime-stroke 0.0.0.20250118-1 rime-stroke-0.0.0.20250118-1-aarch64.pkg.tar.xz 007fd20b4ec18494e3b72e7a05f692e509fb4dec2e45342b4622021a6a1bd0cb
+apps extra rime-terra-pinyin 0.0.0.20241225-1 rime-terra-pinyin-0.0.0.20241225-1-aarch64.pkg.tar.xz f776d1e9ceb1f45f1b9563bc21837931d4b30a4a4f4ba6bbc3c2361217fda339
+apps extra snappy 1.3.1-1 snappy-1.3.1-1-aarch64.pkg.tar.xz 06292a50b1d4874b7ce1f0ae6910447f66ea6d48d5bd68eaec43beb372c99ae1
 apps extra startup-notification 0.12-9 startup-notification-0.12-9-aarch64.pkg.tar.xz b72c88dc1514f9b73c9a361e5bff8e3d58903eeed9e9e351f487e4c49246bd02
 apps extra thunar 4.20.10-1 thunar-4.20.10-1-aarch64.pkg.tar.xz 3fa7a91f2a2719be35e9a3fad603bc6ad42a48d0a2e60c9034c3dba26b013376
 apps extra tinysparql 3.12.0-1 tinysparql-3.12.0-1-aarch64.pkg.tar.xz 1c8b9c410a1acacade255e52b19de54fd022929dc48bdc36b021a86439fd8fb5
 apps extra xcb-util 0.4.1-2 xcb-util-0.4.1-2-aarch64.pkg.tar.xz acf6f8f974bb4c5aa982eb8e9f7e988704807b3db9d747ce98f6ca1ffaa17b5f
 apps extra xfconf 4.20.0-2 xfconf-4.20.0-2-aarch64.pkg.tar.xz 110ff09c6bb025a5d4d9e17073d6c15e151a3c02aecc4a1156390c440a8cfaac
 apps extra xorg-xprop 1.2.8-1 xorg-xprop-1.2.8-1-aarch64.pkg.tar.xz 5ab8f4c95ee0772592be2f9efc5ebe876083202ad6a06515bcc81bd0f0b6a15a
+apps extra yaml-cpp 0.9.0-1 yaml-cpp-0.9.0-1-aarch64.pkg.tar.xz 7ed1e7614c68232402fd66c72cf859bce9d16775d2a73ced9ae9b4c76e10ebee
