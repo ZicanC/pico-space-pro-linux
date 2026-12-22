@@ -92,6 +92,12 @@ class OptionsTest(Dir):
         self.assertEqual(size("--gui", "--size", "1600x1000", room=(1920, 946)), ("1600x1000", 1))
         self.assertEqual(size("--display", "none", room=(1920, 946)), ("1920x1200", 0), "no window")
         self.assertEqual(L.check_size("debug", "1024x640"), "1024x640")
+        # fast mode's window is one of the same kind; the preview of the full mode is not
+        for argv, room, want in ((["--size", "1920x1080"], (1920, 946), ("1920x1080", 1)), ([], (1920, 946), ("1280x720", 0)),
+                                 ([], (1200, 600), ("1056x594", 1)), ([], (300, 300), ("576x324", 1)),
+                                 (["--mode", "full"], (1200, 600), ("1280x720", 0))):
+            self.room, self.said = room, io.StringIO()
+            self.assertEqual((self.args("start", *argv).size, self.said.getvalue().count("\n")), want, argv)
         self.assertEqual(size("--size", "big", room=(1920, 946)), ("big", 0), "check_size() says what is wrong")
 
     def test_the_screen_is_asked(self):

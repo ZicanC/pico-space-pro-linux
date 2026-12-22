@@ -90,9 +90,6 @@ public struct ConfigSidebar: View {
                 if let e = sizeError {
                     Text(e).font(.caption).foregroundStyle(.orange)
                 }
-                if model.options.mode == .fast && model.options.display == .cocoa {
-                    Text(S.fastCocoaSize).font(.caption).foregroundStyle(.orange)
-                }
             }
 
             Section(S.advanced) {

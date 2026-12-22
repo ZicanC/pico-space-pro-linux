@@ -6,7 +6,7 @@
 
 现在的前端是 macOS 应用 PSLSim 和它的命令行工具 `pslsim`，见 [`simulator/macos-app`](../../simulator/macos-app/README.md)。
 
-> **状态（2026-12-15）：** 这份约定和启动器、替身都已实现，`pslsim selftest --real` 对真 QEMU 跑通了（见下面“真 QEMU 端到端检查”）。界面在 2026-12-17 实际点过一遍，几项键鼠释放没实测，M5.12 完成。两个已知问题：QEMU 窗口模式下就绪约 15 秒后明显变慢；快速模式加 QEMU 窗口时客体桌面是 640×480。见 [PSLSim](../../simulator/macos-app/README.md)。
+> **状态（2026-12-15）：** 这份约定和启动器、替身都已实现，`pslsim selftest --real` 对真 QEMU 跑通了（见下面“真 QEMU 端到端检查”）。界面在 2026-12-17 实际点过一遍，几项键鼠释放没实测，M5.12 完成。当时有两个已知问题：QEMU 窗口模式下就绪约 15 秒后明显变慢；快速模式加 QEMU 窗口时客体桌面是 640×480（2026-12-22 修了）。见 [PSLSim](../../simulator/macos-app/README.md)。
 
 ## 启动
 
@@ -21,7 +21,7 @@ tools/workspace.py psl simulator start --gui [--mode fast|full|debug] [--link by
 - 标准输入要接一根管道，并且一直开着。**标准输入关闭（EOF）就停止。** 前端崩溃时管道会关闭，QEMU 不会留下来。
 - 没有前端、想在终端里试的时候，用 `tail -f /dev/null | tools/workspace.py psl simulator start --gui …`，或者直接在终端里运行（按 Ctrl+D 就停止）。
 - `--gui` 下终端里的 `a` / `l` / `r` / `s` 回车照样能切预览。
-- 已知问题：快速模式加 `--display cocoa`（QEMU 窗口）时，客体桌面实际是 640×480，`--size` 不起作用。内嵌画面（`--display none`）是选的分辨率。见 [PSLSim 的限制](../../simulator/macos-app/README.md#限制)。
+- 快速模式的画面在 `--display cocoa`（QEMU 窗口）和 `none` 时都是 `--size` 那么大。2026-12-22 之前 QEMU 窗口下是 640×480。
 - `--gui` 下 QEMU 在自己的会话里（`start_new_session`）。发给前端进程组的信号不会直接打到 QEMU，客体总能正常关机。
 - 建议前端设 `PYTHONUNBUFFERED=1`，并把 `/opt/homebrew/bin` 放进 `PATH`（从访达启动的应用没有 Homebrew 的路径）。
 

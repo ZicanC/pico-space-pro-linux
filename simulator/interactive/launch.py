@@ -501,8 +501,9 @@ class Session:
         if display == "cocoa" and self.debug:
             argv += ["-display", "cocoa"]           # the window has the size of the picture, a pixel is a pixel
         elif display == "cocoa":
-            # full-grab：抓住鼠标时连 Cmd+Tab 这类系统快捷键也交给客体（桌面的 Super 键就是 Cmd）
-            argv += ["-display", "cocoa,zoom-to-fit=on,full-grab=on"]
+            # full-grab：抓住鼠标时连 Cmd+Tab 这类系统快捷键也交给客体（桌面的 Super 键就是 Cmd）。
+            # 不开 zoom-to-fit：开了的话窗口一直是刚打开时的 640×480，QEMU 还会让客体换成这个大小
+            argv += ["-display", "cocoa,full-grab=on"]
         else:
             argv += ["-display", "none"]
         return argv
@@ -2545,11 +2546,11 @@ def main():
         size, smp, mem = DEFAULTS[args.mode]
         if args.mode == "debug":
             args.desktop = "shell"        # the flat view is part of it
-            if args.cmd == "start" and args.display == "cocoa" and not args.fake:
-                import debugmode
-                # the app always says --size: the usual one is no wish then
-                args.size = debugmode.window_size(None if args.gui and args.size == size else args.size, size,
-                                                  SIZE_LIMITS[args.mode][0], log)
+        if args.cmd == "start" and args.mode != "full" and args.display == "cocoa" and not args.fake:
+            import debugmode
+            # QEMU's window has the size of the picture. The app always says --size: the usual one is no wish then
+            args.size = debugmode.window_size(None if args.gui and args.size == size else args.size, size,
+                                              SIZE_LIMITS[args.mode][0], log)
         args.size, args.smp, args.mem = args.size or size, args.smp or smp, args.mem or mem
     if args.cmd == "start" and (args.fake or args.out) and not (args.fake and args.gui and args.out):
         ap.error("--fake 要和 --gui、--out 目录一起用")

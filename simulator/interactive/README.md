@@ -37,7 +37,7 @@ tools/workspace.py psl simulator debug
 
 同一时间只能跑一个：每个子命令都先拿锁 `simulator/out/interactive/.session.lock`，被别的任务占着时打印占用者的进程号和命令，退出码 4。
 
-`--size` 会先检查：快速模式每边 320–4096；调试模式每边 640–4096；完整模式（预览窗口）每边 64–4096，宽度取偶数。不对就报错退出，不再出 Python 的报错堆栈。已知问题（2026-12-15 发现，未修）：快速模式用 QEMU 窗口（`--display cocoa`，默认）时，客体桌面是 640×480，`--size` 不起作用；`--display none` 时是 `--size`。这是在 `start --gui` 下截图实测的；不带 `--gui` 的 `start` 给 QEMU 的参数完全一样，应该也是这样，但没有实测。原因是 `zoom-to-fit=on`：Cocoa 窗口一开始是 640×480，QEMU 把这个尺寸告诉了客体，客体就换成了它（2026-12-22 在调试模式里去掉这个选项，窗口就是画面的大小；快速模式还没有改）。`start` 在构建和启动过程中也能用 Ctrl+C 停下，不用等到就绪。
+`--size` 会先检查：快速模式每边 320–4096；调试模式每边 640–4096；完整模式（预览窗口）每边 64–4096，宽度取偶数。不对就报错退出，不再出 Python 的报错堆栈。2026-12-22 之前，快速模式用 QEMU 窗口（`--display cocoa`，默认）时客体桌面一直是 640×480，`--size` 不起作用：开着 `zoom-to-fit` 时，QEMU 把窗口刚打开时的 640×480 告诉了客体。现在快速模式不开这个选项，窗口就是 `--size` 那么大，不能用鼠标拉大。`start` 在构建和启动过程中也能用 Ctrl+C 停下，不用等到就绪。
 
 `start --gui` 给前端（M5.12 的 macOS 应用）用：写 `session.json` 和 `live.json`，开一个控制套接字，标准输入关闭就停止，出错时有单独的退出码。`start --gui --fake --out 目录` 是不启动 QEMU 的替身，测前端用。约定见 [前端控制接口](../../docs/simulator/gui-control.md)。不带 `--gui` 时 `start` 的行为不变。
 
@@ -199,7 +199,7 @@ Mac：launch.py（debugmode.py：构建、换上、日志）── Homebrew QEMU
 快速模式
 Mac：launch.py ── Homebrew QEMU（HVF，Cocoa）── virtio 键盘/鼠标，virtio-gpu
 客体：psl-simdrive（输入桥）── struct sim_live（160 字节，250 次/秒）── copro-sim（COPRO_SIM_LIVE）
-      ── LiteQueue ── pico_swan（sim 数据源）── Monado ── psl-spaced ── sway ── virtio-gpu ── Mac 窗口（`--display none` 时是 `--size`；QEMU 窗口下实测 640×480，见上面的已知问题）
+      ── LiteQueue ── pico_swan（sim 数据源）── Monado ── psl-spaced ── sway ── virtio-gpu ── Mac 窗口（大小是 `--size`）
 头显的键另走：psl-simdrive ── psl-spaced 的控制套接字（两种模式一样）
 
 完整模式

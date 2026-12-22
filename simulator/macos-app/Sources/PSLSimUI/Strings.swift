@@ -62,7 +62,6 @@ public enum S {
     static let displayNone = "内嵌画面"
     static let debugDisplayHelp = "QEMU 窗口：鼠标移进去就能用，不用先捕获。内嵌画面：在本窗口看和操作，最多每秒 25 张。"
     static let displayHelp = "QEMU 窗口：键鼠由 QEMU 捕获，窗口在后面时可能变慢。内嵌画面：在本窗口看和操作，看性能数字用它。"
-    static let fastCocoaSize = "快速模式用 QEMU 窗口时，客体桌面固定是 640 × 480，上面的分辨率不起作用。要用选的分辨率，请选「内嵌画面」。"
     static let fake = "用替身（不启动 QEMU，测界面用）"
     static let repoSection = "仓库"
     static let repoChoose = "选择…"
