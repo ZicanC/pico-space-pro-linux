@@ -265,6 +265,9 @@ case "$SC" in
     xr_client xr-window-bypass
     set_conf PROFILE hmd-dpu; restart_session dpu
     xr_client xr-window-dpu
+    # 合成器重新读配置：头显的输出还是链路模式（不回到连接器的首选模式），别的程序建的虚拟显示器还是它给的大小
+    { as_psl swaymsg create_output; as_psl swaymsg -- output HEADLESS-1 mode 1280x800; as_psl swaymsg reload; } > "$RES/reload.txt" 2>&1
+    sleep 5; snapshot reload
     # 普通显示器（不是头显）：合成器用连接器自己的首选模式
     set_conf HMD_CONNECTOR none; set_conf DESKTOP_OUTPUT hmd; restart_session plain
     wl_client wl-plain qemu 00ffff,ff00ff,ffff00,808080

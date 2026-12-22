@@ -300,6 +300,9 @@ def scenario_window(rep, d):
     check_output(rep, outs, "dpu", "Virtual-1", 4160, 2176, 90)
     check_xr(rep, d, "xr-window-dpu", "window", (2176, 2080), "dpu", (4160, 2176),
              [(0, 0, 2080, 2176), (2080, 0, 2080, 2176)], "right")
+    outs = outputs(rep, d, "reload")                                                      # swaymsg reload 之后
+    check_output(rep, outs, "reload", "Virtual-1", 4160, 2176, 90)
+    check_output(rep, outs, "reload", "HEADLESS-1", 1280, 800)
     outs = outputs(rep, d, "plain")
     check_output(rep, outs, "plain", "Virtual-1", 1280, 720)
     img = load_shot(rep, d, "wl-plain", (1280, 720))

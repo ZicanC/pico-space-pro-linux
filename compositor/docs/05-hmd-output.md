@@ -24,7 +24,7 @@
 |---|---|---|---|---|
 | 头显连接器 | 设备上预期是 `DSI-1`；QEMU 里是 `Virtual-1` | 设备树：双 DSI 视频模式面板 [确认]；连接器名字 [推测] | `/etc/psl/compositor.conf` 的 `HMD_CONNECTOR`（默认 `auto`：第一个已连接的 DSI 连接器，否则唯一已连接的那个） | [已做] |
 | 链路模式 | `hmd-dpu`：4160×2176@90；`hmd-bypass`：3552×3840@72 | 设备树 timing@1 / timing@0 [确认] | `compositor.conf` 的 `PROFILE` → `/usr/share/psl/compositor/profiles/<名字>.env` 的 `PSL_HMD_MODE_*` | [已做] |
-| 输出模式怎么设（窗口模式） | `output <连接器> mode 4160x2176@90Hz position 0 0 scale 1 transform normal`；连接器的模式表里没有这个分辨率时加 `--custom` | — | `psl-compositor-setup` 生成 `sway-generated.conf` | [已做] |
+| 输出模式怎么设（窗口模式） | `output <连接器> mode 4160x2176@90Hz position 0 0 scale 1 transform normal`；连接器的模式表里没有这个分辨率时加 `--custom` | — | 位置和缩放由 `psl-compositor-setup` 写进 `sway-generated.conf`；模式由 `psl-compositor-outputs` 在合成器探测完连接器之后设，设上的也写进这个文件（`swaymsg reload` 以后还是它） | [已做] |
 | 输出模式怎么选（租约模式） | Monado 在租来的连接器的模式表里选"与设备屏幕同尺寸、刷新率最接近"的 | 上游 Monado 按"像素最多"选，会把 bypass 的 3552×3840 选成默认 | `pkgs/monado-pico/direct-mode-match-device-screen.patch`；屏幕尺寸和刷新率来自 `PICO_SWAN_DISPLAY_MODE` | [已做] |
 | 每眼视口 | DPU：左 (0,0) 2080×2176，右 (2080,0) 2080×2176 [确认]。bypass：假定左右各 1776×3840 [推测] | 合成器着色器里的 `eye * 2080`；Vivian DsiRx 每 port 2080×2176 | `PICO_SWAN_DISPLAY_MODE=dpu\|bypass`（`pico_swan` 驱动按链路帧左右对半分） | [已做]（bypass 的布局要上机确认） |
 | 眼图旋转 | DPU：90°，方向未知，先用 `right`；bypass：未知，先用 `none` | DFS 分块数：眼缓冲水平方向对应每眼图像 2176 那一边 [推测] | profile 里的 `PICO_SWAN_VIEW_ROT=none\|left\|right\|180`，可左右眼分别给（`right,left`）；`pkgs/monado-pico/pico_swan-view-rotation.patch` | [已做]（方向要上机用测试图确认） |

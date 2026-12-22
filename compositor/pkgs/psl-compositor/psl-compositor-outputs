@@ -1,9 +1,9 @@
 #!/bin/bash
 # psl-compositor-outputs：合成器起来之后运行一次（sway 配置里的 exec）。
-#   1. 头显是合成器的普通输出（活动的、不是 non-desktop）时给它设链路模式；
+#   1. 头显是合成器的普通输出（活动的、不是 non-desktop）时给它设链路模式，并写进生成的配置（重新读配置以后还是它）；
 #   2. 需要虚拟桌面时创建 HEADLESS-1：DESKTOP_OUTPUT=headless；或者 auto 且头显没有成为普通输出
 #      （non-desktop，留给 DRM 租约；或者根本没有显示驱动）；或者 hmd 但一个活动的真实输出都没有。合成器一个输出都没有时客户端一建窗口它就会崩，
-#      所以必须先有输出，再放客户端进来；
+#      所以必须先有输出，再放客户端进来；不需要时把给它准备的那一行从生成的配置里拿掉；
 #   3. 把 WAYLAND_DISPLAY / SWAYSOCK 交给用户会话并启动 psl-session.target（依赖图形会话的单元从这里开始）。
 # 结果写进 state.env 供 psl-xr-env 和测试读取。
 set -euo pipefail
@@ -60,6 +60,12 @@ if [ "$hmd_is_output" = 1 ]; then
     if swaymsg -- output "$PSL_HMD_CONNECTOR" mode --custom "$want" >/dev/null; then hmd_mode_set=custom
     else echo "psl-compositor-outputs: $PSL_HMD_CONNECTOR 的模式表里没有 ${PSL_HMD_MODE_W}x${PSL_HMD_MODE_H}，自定义模式 $want 也设不上，保持原来的模式" >&2; fi
   fi
+  # 设上的模式也写进生成的配置：合成器重新读配置（swaymsg reload）时输出按配置来，配置里没有就回到连接器的首选模式，
+  # 那多半不是链路模式，头显里就黑了
+  case "$hmd_mode_set" in
+    1) echo "output $PSL_HMD_CONNECTOR mode $want" >> "$OUT/sway-generated.conf" ;;
+    custom) echo "output $PSL_HMD_CONNECTOR mode --custom $want" >> "$OUT/sway-generated.conf" ;;
+  esac
 fi
 want_headless=0
 case "$PSL_DESKTOP_OUTPUT" in
@@ -72,8 +78,12 @@ case "$PSL_DESKTOP_OUTPUT" in
           [ "${active:-0}" -gt 0 ] || want_headless=1
         fi ;;
 esac
-if [ "$want_headless" = 1 ] && [ "$(output_field HEADLESS-1 active)" != true ]; then
-  swaymsg -- create_output >/dev/null
+if [ "$want_headless" = 1 ]; then
+  [ "$(output_field HEADLESS-1 active)" = true ] || swaymsg -- create_output >/dev/null
+else
+  # 不建虚拟桌面时，HEADLESS-1 是别的程序后来建的第一个虚拟显示器的名字（空间桌面里的窗口）。生成的配置里给虚拟桌面准备的
+  # 那一行要拿掉，不然合成器重新读配置以后，那个窗口会变成 DESKTOP_MODE 的大小
+  sed -i '/^output HEADLESS-1 /d' "$OUT/sway-generated.conf"
 fi
 swaymsg workspace 1 >/dev/null 2>&1 || true
 {

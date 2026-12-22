@@ -168,7 +168,7 @@ After=… psl-devnodes.service
 | 文件 | 谁写 | 内容 |
 |---|---|---|
 | `state.env` | `psl-compositor-setup`、`psl-compositor-outputs` | `PSL_PROFILE`、`PSL_HMD_CONNECTOR`、`PSL_HMD_MODE_{W,H,HZ}`、`PSL_HMD_IS_OUTPUT`（0/1）、`PSL_HEADLESS`（0/1）… |
-| `sway-generated.conf` | `psl-compositor-setup` | 合成器配置里设备相关的部分 |
+| `sway-generated.conf` | `psl-compositor-setup`；`psl-compositor-outputs` 把设上的头显模式补进去，不建虚拟桌面时去掉它的那一行 | 合成器配置里设备相关的部分 |
 | `monado.env` | `psl-xr-env`（每次 `monado.service` 启动前） | Monado 的环境，见下 |
 
 会话就绪的判据（脚本里可以这样等）：
