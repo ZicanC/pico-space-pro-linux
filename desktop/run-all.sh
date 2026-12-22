@@ -10,22 +10,27 @@
 # 资源：同一时间只起一个重的容器 / 一个 QEMU；每个重步骤前负载高于 MAX_LOAD（默认 14）就等。
 # 后端（M5.8，PSL_BUILD_BACKEND）：builder（默认）= 包、rootfs 和容器回归在 Builder VM 的 SDK 根里（psl builder sdk-run），
 # QEMU 场景、检查器、录制生成直接在 Mac 上运行（Homebrew qemu-system-aarch64，TCG）；docker = 原来的容器路径。判据相同。
-# 步骤：前十步是第一、二阶段的（静态检查到 QEMU 回放）；container-mr、qemu-replay-lease、qemu-mr、qemu-mr-lease 是第三阶段加的。
+# 步骤：shell-unit、container-parts、container-shell 是外壳的（docs/05-shell.md）；其余到 qemu-replay 是第一、二阶段的，
+# container-mr、qemu-replay-lease、qemu-mr、qemu-mr-lease 是第三阶段加的。
 # 两个 MR 的 QEMU 场景和租约上的回放很慢（软件渲染下一帧几十秒到一分多钟），整轮要两个小时左右。
 source "$(dirname "$0")/env.sh"
 FORCE=; LIST=0
 for a in "$@"; do case "$a" in --force) FORCE=--force;; --list) LIST=1;; *) die "未知参数 $a";; esac; done
-ALL="static selftest pkgs rootfs recordings container container-replay container-mr qemu-window qemu-lease qemu-replay qemu-replay-lease qemu-mr qemu-mr-lease"
+ALL="static selftest shell-unit pkgs rootfs recordings container container-replay container-mr container-parts container-shell qemu-window qemu-lease qemu-replay qemu-shell qemu-replay-lease qemu-mr qemu-mr-lease"
 title() {
   case "$1" in
     static) echo "静态检查" ;;
     selftest) echo "检查器自测（投影检查能判错）" ;;
+    shell-unit) echo "外壳的单元测试（规则、协议、演练）" ;;
     pkgs) echo "软件包（psl-desktop、psl-desktop-tests）" ;;
     recordings) echo "录制（psl-sim 生成 desk-drag 和改动过的）" ;;
     container-replay) echo "容器回放（录制驱动头、注视、手、手柄）" ;;
     qemu-replay) echo "QEMU：desktop-replay（回放，窗口上屏）" ;;
+    qemu-shell) echo "QEMU：desktop-shell（外壳，窗口上屏）" ;;
     qemu-replay-lease) echo "QEMU：desktop-replay-lease（回放，DRM 租约）" ;;
     container-mr) echo "容器 MR 桌面（双倍宽链路帧，Alpha 混合）" ;;
+    container-parts) echo "外壳的面板（离线画图，替身驱动）" ;;
+    container-shell) echo "容器外壳场景（看和捏）" ;;
     qemu-mr) echo "QEMU：desktop-mr（MR 桌面，窗口上屏）" ;;
     qemu-mr-lease) echo "QEMU：desktop-mr-lease（MR 桌面，DRM 租约）" ;;
     rootfs) echo "rootfs（图形会话的测试 rootfs + 三个应用）" ;;
@@ -56,14 +61,16 @@ selftest() {
     "$HOST_PYTHON" -B "$DESK_DIR/tests/in-container/checks.py" --selftest; return
   fi
   tools_image
-  docker run --rm --name "$NAME_PREFIX-selftest" --platform "$DOCKER_PLATFORM" -v "$DESK_DIR/tests/in-container:/t:ro" "$TOOLS_IMAGE" python3 -B /t/checks.py --selftest
+  docker run --rm --name "$NAME_PREFIX-selftest" --platform "$DOCKER_PLATFORM" -v "$DESK_DIR/tests/in-container:/t:ro" -v "$DESK_DIR/tests/shell:/shell:ro" \
+    "$TOOLS_IMAGE" python3 -B /t/checks.py --selftest
 }
 static_checks() {   # 不需要容器的检查：脚本语法、锁文件覆盖包清单、源码目录里没有二进制文件、宿主脚本里变量后面不紧跟中文
   local f rc=0 n=0
-  for f in "$DESK_DIR"/run-all.sh "$DESK_DIR"/env.sh "$DESK_DIR"/*/*.sh "$DESK_DIR"/*/in-container/*.sh "$DESK_DIR"/tests/guest/*.sh \
+  for f in "$DESK_DIR"/run-all.sh "$DESK_DIR"/env.sh "$DESK_DIR"/*/*.sh "$DESK_DIR"/*/in-container/*.sh "$DESK_DIR"/tests/guest/*.sh "$DESK_DIR"/tests/shell/*.sh \
            "$DESK_DIR"/pkgs/psl-desktop/psl-desktopctl "$DESK_DIR"/pkgs/psl-desktop/psl-desktop-session "$DESK_DIR"/pkgs/psl-desktop/psl-launcher-menu \
            "$DESK_DIR"/pkgs/psl-desktop/psl-settings-menu "$DESK_DIR"/pkgs/psl-desktop/psl-notify-hook "$DESK_DIR"/pkgs/psl-desktop/settings.sh \
-           "$DESK_DIR"/pkgs/psl-desktop/check-layout.sh "$DESK_DIR"/pkgs/psl-desktop/check-settings.sh \
+           "$DESK_DIR"/pkgs/psl-desktop/displays.sh "$DESK_DIR"/pkgs/psl-desktop/psl-app-run \
+           "$DESK_DIR"/pkgs/psl-desktop/check-layout.sh "$DESK_DIR"/pkgs/psl-desktop/check-settings.sh "$DESK_DIR"/pkgs/psl-desktop/check-shell.sh \
            "$DESK_DIR"/pkgs/psl-desktop/PKGBUILD "$DESK_DIR"/pkgs/psl-desktop-tests/PKGBUILD; do
     bash -n "$f" || { echo "语法错误：$f"; rc=1; }; n=$((n+1))
   done
@@ -79,7 +86,7 @@ for path in sys.argv[1:]:
     for n, line in enumerate(open(path, "rb"), 1):
         if re.search(rb"\$[A-Za-z_][A-Za-z0-9_]*[\x80-\xff]", line):
             print("%s:%d: %s" % (path, n, line.decode("utf-8", "replace").strip()))
-' "$DESK_DIR"/run-all.sh "$DESK_DIR"/env.sh "$DESK_DIR"/tests/*.sh "$DESK_DIR"/pkgs/*.sh "$DESK_DIR"/rootfs/*.sh)
+' "$DESK_DIR"/run-all.sh "$DESK_DIR"/env.sh "$DESK_DIR"/tests/*.sh "$DESK_DIR"/tests/shell/*.sh "$DESK_DIR"/pkgs/*.sh "$DESK_DIR"/rootfs/*.sh)
   [ -z "$bad" ] || { echo "变量后面紧跟中文字符："; echo "$bad"; rc=1; }
   echo "宿主脚本里没有 \$VAR 后面紧跟中文字符的写法"
   local bins; bins=$(cd "$DESK_DIR" && find . \( -path ./out -o -path ./cache -o -path ./logs -o -name __pycache__ \) -prune -o -type f -print0 | xargs -0 file | grep -vE 'text|JSON|empty' || true)
@@ -91,14 +98,18 @@ run() {
   case "$1" in
     static) step "$(title "$1")" static-checks.log static_checks ;;
     selftest) step "$(title "$1")" checker-selftest.log selftest ;;
+    shell-unit) step "$(title "$1")" shell-unit.log "$DESK_DIR/tests/shell/run.sh" ;;
     pkgs) step "$(title "$1")" pkg-build.log "$DESK_DIR/pkgs/build-pkgs.sh" $FORCE ;;
     rootfs) step "$(title "$1")" rootfs-build.log "$DESK_DIR/rootfs/build-rootfs.sh" $FORCE ;;
     recordings) step "$(title "$1")" make-recordings.log "$DESK_DIR/tests/make-recordings.sh" ;;
     container) step "$(title "$1")" run-container.log "$DESK_DIR/tests/run-container.sh" ;;
     container-replay) step "$(title "$1")" run-container-replay.log "$DESK_DIR/tests/run-container.sh" replay ;;
     qemu-replay) step "$(title "$1")" run-qemu-desktop-replay.log "$DESK_DIR/tests/run-qemu.sh" desktop-replay ;;
+    qemu-shell) step "$(title "$1")" run-qemu-desktop-shell.log "$DESK_DIR/tests/run-qemu.sh" desktop-shell ;;
     qemu-replay-lease) step "$(title "$1")" run-qemu-desktop-replay-lease.log "$DESK_DIR/tests/run-qemu.sh" desktop-replay-lease ;;
     container-mr) step "$(title "$1")" run-container-mr.log "$DESK_DIR/tests/run-container.sh" mr ;;
+    container-parts) step "$(title "$1")" run-container-parts.log "$DESK_DIR/tests/run-container.sh" parts ;;
+    container-shell) step "$(title "$1")" run-container-shell.log "$DESK_DIR/tests/run-container.sh" shell ;;
     qemu-mr) step "$(title "$1")" run-qemu-desktop-mr.log "$DESK_DIR/tests/run-qemu.sh" desktop-mr ;;
     qemu-mr-lease) step "$(title "$1")" run-qemu-desktop-mr-lease.log "$DESK_DIR/tests/run-qemu.sh" desktop-mr-lease ;;
     qemu-window) step "$(title "$1")" run-qemu-desktop-window.log "$DESK_DIR/tests/run-qemu.sh" desktop-window ;;
@@ -108,10 +119,10 @@ run() {
 for s in ${STEPS:-$ALL}; do title "$s" >/dev/null; run "$s"; done
 {
   echo "---"
-  for sc in container container-replay container-mr desktop-window desktop-lease desktop-replay desktop-replay-lease desktop-mr desktop-mr-lease; do
+  for sc in container container-replay container-mr container-parts container-shell desktop-window desktop-lease desktop-replay desktop-shell desktop-replay-lease desktop-mr desktop-mr-lease; do
     tail -n1 "$LOG_DIR/check-$sc.log" 2>/dev/null || echo "RESULT $sc 没有运行"
   done
-  tail -n1 "$LOG_DIR/checker-selftest.log" 2>/dev/null
+  tail -n1 "$LOG_DIR/checker-selftest.log" 2>/dev/null || true   # 只跑其中几步时可能还没有
   echo "用时 $(( $(date +%s) - T0 )) 秒；磁盘：$(du -sh "$DESK_DIR" | cut -f1)（desktop/）"
   if [ $FAILS = 0 ]; then echo "总结：PASS（全部 $(grep -c '^PASS' "$SUM") 步通过）"; else echo "总结：FAIL（${FAILS} 步失败）"; fi
 } | tee -a "$SUM"

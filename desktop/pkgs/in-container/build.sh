@@ -1,11 +1,11 @@
 #!/bin/bash
 # psl-sdk 容器里（以 root 启动）：以 psl 用户对每个包目录跑 makepkg。构建依赖（wayland-protocols、vulkan-headers、
-# openxr）都已经在 SDK 镜像里，这里只核对。
+# openxr，psl-shell 用的 cairo、pango、librsvg 等）都已经在 SDK 镜像里，这里只核对。
 #   /work/desktop（只读）  /work/monado-pico/sim、/work/simulator/backend（只读，psl-desktop-tests 用）  /out（包输出）
 # 参数：要构建的包目录名…
 set -euo pipefail
 log() { printf '[pkgs %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
-for n in wayland-protocols vulkan-headers openxr wayland; do
+for n in wayland-protocols vulkan-headers openxr wayland cairo pango librsvg json-c libxkbcommon systemd-libs glib2; do
   pacman --dbpath /usr/lib/psl/pacman -Q "$n" >/dev/null 2>&1 || { log "SDK 镜像里没有构建依赖 $n"; exit 1; }
 done
 B=/b; rm -rf $B; mkdir -p $B/d $B/build $B/srcdest $B/pkgdest

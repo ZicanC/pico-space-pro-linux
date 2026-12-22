@@ -8,7 +8,7 @@ import bisect
 import math
 
 from . import FRAME_INTERVAL_NS, expect, interact, room as room_mod
-from .mathx import (minjerk, q_axis_angle, q_yaw_pitch, qrot, qrot_inv, vadd, vcross, vlerp, vscale, vsub,
+from .mathx import (minjerk, q_axis_angle, q_yaw_pitch, qmul, qrot, qrot_inv, vadd, vcross, vlerp, vscale, vsub,
                     vunit, yaw_pitch_to)
 from .recording import BUTTONS
 
@@ -109,7 +109,8 @@ _THUMB_W = (0.0, 0.35, 0.7, 1.0)
 _FINGERS = [(-0.024, (0.042, 0.026, 0.022)), (-0.004, (0.046, 0.030, 0.024)),
             (0.016, (0.042, 0.028, 0.023)), (0.034, (0.032, 0.020, 0.020))]
 _INDEX_W = (0.0, 0.2, 0.5, 0.8, 1.0)
-_OPEN_CURL = 0.15
+_OPEN_CURL = 0.15          # radians per joint of a resting hand: the fingers are practically straight
+_FIST_CURL = 1.35          # added to that in a fist
 
 
 def _finger(x, lengths, curl):
@@ -134,11 +135,14 @@ def pinch_point(side):
     return [s * (tt[0] + it[0]) / 2.0, (tt[1] + it[1]) / 2.0, (tt[2] + it[2]) / 2.0]
 
 
-def hand_joints_local(side, pinch):
+def hand_joints_local(side, pinch, straight=1.0):
     """26 joint positions in the wrist frame (-Z towards the fingers, +Y out of the back of the
     hand, thumb on the inner side), OpenXR joint order. pinch 0 = open, 1 = thumb and index
-    tips touching. The other fingers curl a little with the pinch."""
+    tips touching. The other fingers curl a little with the pinch. straight 1 = a resting hand,
+    0 = the four fingers curled into a fist; the index finger stretches again while it goes to
+    the thumb, so a pinch ends at the same point whatever the other fingers do."""
     s = 1.0 if side == "right" else -1.0
+    fist = _FIST_CURL * (1.0 - straight)
     tt, it = _open_tips()
     mid = [(tt[i] + it[i]) / 2.0 for i in range(3)]
     pts = [(0.0, 0.0, -0.05), (0.0, 0.0, 0.0)]
@@ -147,11 +151,12 @@ def hand_joints_local(side, pinch):
         pts.append(tuple(p[i] + w * (mid[i] - tt[i]) for i in range(3)))
     for f, (x, lengths) in enumerate(_FINGERS):
         if f == 0:
-            for j, p in enumerate(_finger(x, lengths, _OPEN_CURL)):
+            index = _finger(x, lengths, _OPEN_CURL + fist * (1.0 - pinch))
+            for j, p in enumerate(index):
                 w = _INDEX_W[j] * pinch
-                pts.append(tuple(p[i] + w * (mid[i] - it[i]) for i in range(3)))
+                pts.append(tuple(p[i] + w * (mid[i] - index[4][i]) for i in range(3)))
         else:
-            pts.extend(_finger(x, lengths, _OPEN_CURL + 0.35 * pinch))
+            pts.extend(_finger(x, lengths, _OPEN_CURL + 0.35 * pinch + fist))
     return [[s * p[0], p[1], p[2]] for p in pts]
 
 
@@ -169,9 +174,12 @@ class World:
         self.pitch = Channel([math.radians(start.get("pitch_deg", 0.0))])
         self.gaze_target = Channel([0.0, 0.0, 0.0])
         self.gaze_engage = Channel([0.0])
+        self.eyes = Channel([0.0, 0.0])                      # yaw, pitch in the head, without a target
         self.target = {e: Channel([0.0, 0.0, 0.0]) for e in EFFECTORS}
         self.engage = {e: Channel([0.0]) for e in EFFECTORS}
         self.grip = {e: Channel([0.0]) for e in EFFECTORS}
+        self.wrist = {e: Channel([0.0, 0.0, 0.0]) for e in EFFECTORS[:2]}   # yaw, pitch, roll
+        self.straight = {e: Channel([1.0]) for e in EFFECTORS[:2]}
         self.trigger = {e: Channel([0.0]) for e in EFFECTORS[2:]}
         self.stick = {e: Channel([0.0, 0.0]) for e in EFFECTORS[2:]}
         self.buttons = {e: [] for e in EFFECTORS[2:]}       # (t0, t1, name)
@@ -210,6 +218,24 @@ class World:
         if (e.startswith("hand") and not self.use_hands) or (e.startswith("ctrl") and not self.use_controllers):
             raise ScenarioError(f"{e} is switched off in this scenario")
         return e
+
+    def _hand(self, step):
+        e = self._effector(step)
+        if e not in self.wrist:
+            raise ScenarioError(f"step {step['do']!r} is for hand_left and hand_right only")
+        return e
+
+    @staticmethod
+    def _number(step, key, lo, hi, default=None):
+        v = step.get(key, default)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+            raise ScenarioError(f"step {step['do']!r}: {key} must be a number from {lo} to {hi}")
+        return float(v)
+
+    def _look_along(self, t, dur, yaw_pitch):
+        """The eyes turn to a direction in the head and keep it while the head moves."""
+        self.eyes.move(t, dur if self.gaze_engage.end_value()[0] == 0.0 else 0.0, yaw_pitch)
+        self.gaze_engage.move(t, dur, [0.0])
 
     def _reach(self, e, t, dur, point):
         if self.engage[e].end_value()[0] == 0.0:
@@ -257,7 +283,10 @@ class World:
             self.pitch.move(t, dur, [pitch * float(step.get("pitch_share", 0.6))])
         elif do == "look":
             if step.get("object") is None and step.get("point") is None:
-                self.gaze_engage.move(t, dur, [0.0])
+                self._look_along(t, dur, [math.radians(self._number(step, k, -90, 90, 0.0))
+                                          for k in ("yaw_deg", "pitch_deg")])
+            elif "yaw_deg" in step or "pitch_deg" in step:
+                raise ScenarioError("look needs a target or a direction, not both")
             elif self.gaze_engage.end_value()[0] == 0.0:
                 self.gaze_target.move(t, 0.0, self._point(step))
                 self.gaze_engage.move(t, dur, [1.0])
@@ -267,6 +296,15 @@ class World:
             self._reach(self._effector(step), t, dur, self._point(step))
         elif do == "grip":
             self.grip[self._effector(step)].move(t, dur, [float(step["value"])])
+        elif do == "open":
+            self.straight[self._hand(step)].move(t, dur, [self._number(step, "value", 0, 1)])
+        elif do == "wrist":
+            e = self._hand(step)
+            names = ("yaw_deg", "pitch_deg", "roll_deg")
+            if not any(k in step for k in names):
+                raise ScenarioError("wrist needs yaw_deg, pitch_deg or roll_deg")
+            self.wrist[e].move(t, dur, [math.radians(self._number(step, k, -360, 360)) if k in step else now
+                                        for k, now in zip(names, self.wrist[e].end_value())])
         elif do == "grab":
             e = self._effector(step)
             self._reach(e, t, dur * 0.7, self._point(step))
@@ -349,7 +387,11 @@ class World:
 
     def gaze(self, t, head):
         (s,), _, _ = self.gaze_engage.at(t)
-        fwd = vadd(head["p"], qrot(head["q"], [0.0, 0.0, -2.0]))
+        (yaw, pitch), _, _ = self.eyes.at(t)
+        ahead = [0.0, 0.0, -2.0]
+        if yaw or pitch:
+            ahead = qrot(q_yaw_pitch(yaw, pitch), ahead)
+        fwd = vadd(head["p"], qrot(head["q"], ahead))
         tgt, _, _ = self.gaze_target.at(t)
         d = vunit(vsub(vlerp(fwd, tgt, s), head["p"]))
         valid = not any(a <= t < b for a, b in self.gaze_invalid)
@@ -376,10 +418,14 @@ class World:
         if not self.use_hands or not self._tracked(e, t):
             return {"tracked": False}
         grab, q, _, _ = self.effector(e, t, head, yaw, dyaw)
+        (wyaw, wpitch, wroll), _, _ = self.wrist[e].at(t)
+        if wyaw or wpitch or wroll:
+            q = qmul(q, qmul(q_yaw_pitch(wyaw, wpitch), q_axis_angle([0.0, 0.0, 1.0], wroll)))
         wrist = vsub(grab, qrot(q, pinch_point(side)))
         (pinch,), _, _ = self.grip[e].at(t)
         pinch = min(1.0, max(0.0, pinch))
-        joints = [vadd(wrist, qrot(q, j)) + list(q) for j in hand_joints_local(side, pinch)]
+        (straight,), _, _ = self.straight[e].at(t)
+        joints = [vadd(wrist, qrot(q, j)) + list(q) for j in hand_joints_local(side, pinch, straight)]
         return {"tracked": True, "wrist": {"p": wrist, "q": list(q)}, "joints": joints, "pinch": pinch}
 
     def controller(self, side, t, head, yaw, dyaw):

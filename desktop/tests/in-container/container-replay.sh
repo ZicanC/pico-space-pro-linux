@@ -15,7 +15,8 @@ export XDG_RUNTIME_DIR=/tmp/rt HOME=/tmp/home
 # shellcheck disable=SC2174
 mkdir -p -m700 $XDG_RUNTIME_DIR $HOME
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 SWAYSOCK=$XDG_RUNTIME_DIR/sway-ipc.sock
-export PSL_DESKTOP_APP_WAIT_S=60 PSL_DESKTOP_SPACED_WAIT_S=60
+# 旧规则（三个应用自动打开），不是外壳：外壳的场景是 container-shell.sh
+export PSL_DESKTOP_APP_WAIT_S=60 PSL_DESKTOP_SPACED_WAIT_S=60 PSL_SPACED_SHELL=0
 LAYOUT=$HOME/.local/state/psl-desktop/layout
 EVENTS=$XDG_RUNTIME_DIR/psl-desktop/events.jsonl
 HMD=HEADLESS-1; SIM=/tmp/sim
@@ -91,8 +92,8 @@ stop_all() {
   /usr/lib/psl-desktop/psl-desktop-session stop >> $RES/session.log 2>&1
   pkill -x netsurf-gtk3; pkill -x foot; pkill -x thunar; pkill -x Thunar; pkill -x mako
   pkill -x psl-spaced; wait_until 20 "spaced-exit" sh -c '! pgrep -x psl-spaced'
-  pkill -x monado-service; pkill -f 'sleep 1000000'; pkill -x sway; pkill -x dbus-daemon; pkill -x xfconfd; pkill -x copro-sim-replay
-  wait_until 20 "sway-exit" sh -c '! pgrep -x sway && ! pgrep -x monado-service && ! pgrep -x dbus-daemon && ! pgrep -x copro-sim-replay'
+  pkill -x monado-service; pkill -f 'sleep 1000000'; pkill -x sway; pkill -x dbus-daemon; pkill -x xfconfd; pkill -x copro-sim-repla  # 进程名只有 15 个字符
+  wait_until 20 "sway-exit" sh -c '! pgrep -x sway && ! pgrep -x monado-service && ! pgrep -x dbus-daemon && ! pgrep -x copro-sim-repla'
   rm -f $SWAYSOCK $XDG_RUNTIME_DIR/monado_comp_ipc $XDG_RUNTIME_DIR/bus $XDG_RUNTIME_DIR/pico_swan_simclock
 }
 # 有 N 个窗口各占一个虚拟输出，都抓到并上传过画面

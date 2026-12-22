@@ -1,26 +1,35 @@
 # psl-desktop：PICO Space Linux 的空间桌面。
 #   /usr/bin/psl-spaced        把每个窗口（各占一个虚拟输出）抓下来，作为 OpenXR 的 quad 图层交给 Monado；管理布局
 #   /usr/bin/psl-spacectl      给 psl-spaced 发一条命令
-#   /usr/bin/psl-desktopctl    面向用户的入口：认识“当前窗口”，改像素尺寸时同时改虚拟输出；启动器；虚拟键盘
+#   /usr/bin/psl-desktopctl    面向用户的入口：认识“当前窗口”，改像素尺寸时同时改虚拟输出；启动器；虚拟键盘；外壳靠它开应用
+#   /usr/bin/psl-shell         外壳：主页、程序坞、控制中心、窗口条这些面板（docs/05-shell.md），图标在 /usr/share/psl/shell/icons
+#   /etc/psl/desktop/desktop.env     用外壳还是旧规则
+#   /etc/psl/desktop/shell.conf      外壳的默认设置
+#   /etc/psl/compositor/sway.d/      sway 的按键：50-psl-desktop.conf 旧规则，60-psl-shell.conf 外壳
 #   /etc/psl/desktop/launcher.conf   启动器列出的应用
 #   /usr/lib/psl-desktop/settings.sh、psl-settings-menu   设置（用户配置目录里的 psl-desktop/settings）
 #   /usr/lib/psl-desktop/psl-notify-hook   有通知时把画通知的虚拟显示器交给 psl-spaced 显示（通知守护进程是 mako，可选依赖）
-#   psl-desktop.target         图形会话里的空间桌面（psl-spaced + 三个应用）；默认不启用
+#   psl-desktop.target         图形会话里的空间桌面（psl-spaced + psl-shell，旧规则下是 psl-spaced + 三个应用）；默认不启用
 # 构建：desktop/pkgs/build-pkgs.sh
 pkgname=psl-desktop
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc='PICO Space Linux spatial desktop: Wayland windows as OpenXR quad layers'
 arch=('aarch64')
 license=('BSL-1.0')
-depends=('psl-compositor' 'sway' 'wayland' 'openxr' 'vulkan-icd-loader' 'bash' 'systemd')
+depends=('psl-compositor' 'sway' 'wayland' 'openxr' 'vulkan-icd-loader' 'bash' 'systemd' 'util-linux' 'procps-ng'
+         'cairo' 'pango' 'librsvg' 'json-c' 'libxkbcommon' 'systemd-libs' 'glib2')
 makedepends=('wayland-protocols' 'vulkan-headers')
 optdepends=('foot: 默认的终端'
             'netsurf: 默认的浏览器'
             'thunar: 默认的文件管理器'
-            'mako: 通知显示在空间里'
-            'libnotify: notify-send')
-backup=('etc/psl/desktop/apps.conf' 'etc/psl/desktop/launcher.conf' 'etc/psl/desktop/default-layout')
+            'mako: 旧规则下通知显示在空间里'
+            'libnotify: notify-send'
+            'wireplumber: 控制中心里的音量（wpctl）'
+            'alsa-utils: 没有 PipeWire 时的音量（amixer）'
+            'adwaita-icon-theme: 通知里按名字给的图标')
+backup=('etc/psl/desktop/apps.conf' 'etc/psl/desktop/launcher.conf' 'etc/psl/desktop/default-layout'
+        'etc/psl/desktop/desktop.env' 'etc/psl/desktop/shell.conf')
 source=()
 
 _src() { printf '%s' "$startdir/../../src"; }
@@ -32,21 +41,26 @@ build() {
 check() {
   bash "$startdir/check-layout.sh" "$srcdir/build" "$startdir/default-layout"
   bash "$startdir/check-settings.sh" "$startdir"
+  bash "$startdir/check-shell.sh" "$startdir"
 }
 
 package() {
-  install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/build/psl-spaced" "$srcdir/build/psl-spacectl"
+  install -Dm755 -t "$pkgdir/usr/bin" "$srcdir/build/psl-spaced" "$srcdir/build/psl-spacectl" "$srcdir/build/psl-shell"
+  install -Dm644 -t "$pkgdir/usr/share/psl/shell/icons" "$(_src)"/psl-shell/icons/*.svg
   cd "$startdir"
   install -Dm755 psl-desktopctl "$pkgdir/usr/bin/psl-desktopctl"
   install -Dm755 psl-desktop-session "$pkgdir/usr/lib/psl-desktop/psl-desktop-session"
   install -Dm755 psl-launcher-menu "$pkgdir/usr/lib/psl-desktop/psl-launcher-menu"
   install -Dm755 psl-settings-menu "$pkgdir/usr/lib/psl-desktop/psl-settings-menu"
   install -Dm755 psl-notify-hook "$pkgdir/usr/lib/psl-desktop/psl-notify-hook"
-  install -Dm644 settings.sh "$pkgdir/usr/lib/psl-desktop/settings.sh"
+  install -Dm755 psl-app-run "$pkgdir/usr/lib/psl-desktop/psl-app-run"
+  install -Dm644 -t "$pkgdir/usr/lib/psl-desktop" settings.sh displays.sh
+  install -Dm644 -t "$pkgdir/etc/psl/desktop" desktop.env shell.conf
   install -Dm644 launcher.conf "$pkgdir/etc/psl/desktop/launcher.conf"
   install -Dm644 apps.conf "$pkgdir/etc/psl/desktop/apps.conf"
   install -Dm644 default-layout "$pkgdir/etc/psl/desktop/default-layout"
   install -Dm644 sway-desktop.conf "$pkgdir/etc/psl/compositor/sway.d/50-psl-desktop.conf"
+  install -Dm644 sway-shell.conf "$pkgdir/etc/psl/compositor/sway.d/60-psl-shell.conf"
   install -Dm644 start-page.html "$pkgdir/usr/share/psl/desktop/start/index.html"
-  install -Dm644 -t "$pkgdir/usr/lib/systemd/user" psl-desktop.service psl-desktop-apps.service psl-desktop.target
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/user" psl-desktop.service psl-desktop-apps.service psl-shell.service psl-desktop.target
 }

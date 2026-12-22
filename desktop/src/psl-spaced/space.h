@@ -12,11 +12,13 @@
  *
  * Everything here is off unless it is asked for:
  *   PSL_SPACED_SIM_CLOCK=1|PATH   step the driver's frame clock (PATH: the clock socket)
- *   PSL_SPACED_INPUT=LIST         comma separated: gaze, hands, controllers
+ *   PSL_SPACED_INPUT=LIST         comma separated: gaze, hands, controllers (with the shell: all of them)
  *   PSL_SPACED_ROOM=FILE          room file (psl-room), for anchor=plane:ID
- *   PSL_SPACED_EVENTS=FILE        events stream (JSON Lines), default $XDG_RUNTIME_DIR/psl-desktop/events.jsonl
+ *   PSL_SPACED_EVENTS=FILE        events stream (JSON Lines), default $XDG_RUNTIME_DIR/psl-desktop/events.jsonl; with the
+ *                                 shell: none unless this is set
  *
- * This file is included by psl-spaced.c and uses its globals and helpers.
+ * This file is included by psl-spaced.c and uses its globals and helpers. The clock, the input and the
+ * events file also serve the shell (shell.h), which has rules of its own.
  */
 
 #define SP_MAX_PLANES 96
@@ -94,7 +96,7 @@ static struct
 	bool have_gaze, have_hands, have_ctrl, focused;
 	XrActionSet action_set;
 	XrPath hand_path[2];
-	XrAction aim, trigger, gaze;
+	XrAction aim, trigger, stick, gaze;
 	XrSpace aim_space[2], gaze_space;
 	XrHandTrackerEXT tracker[2];
 	PFN_xrCreateHandTrackerEXT create_hand_tracker;
@@ -104,6 +106,8 @@ static struct
 	bool gaze_valid;
 	double gaze_origin[3], gaze_dir[3];
 	struct sp_effector eff[SP_EFFECTORS];
+	XrHandJointLocationEXT joints[2][XR_HAND_JOINT_COUNT_EXT]; // of the hands
+	double stick_y[2];                                         // thumbsticks (shell only)
 	struct window *hover;
 
 	// room
@@ -737,15 +741,20 @@ sp_input_setup(void)
 	if (sp.have_ctrl) {
 		sp.aim = sp_action("aim_pose", XR_ACTION_TYPE_POSE_INPUT, true);
 		sp.trigger = sp_action("trigger", XR_ACTION_TYPE_FLOAT_INPUT, true);
-		XrActionSuggestedBinding b[4] = {
+		XrActionSuggestedBinding b[6] = {
 		    {sp.aim, sp_path("/user/hand/left/input/aim/pose")},
 		    {sp.aim, sp_path("/user/hand/right/input/aim/pose")},
 		    {sp.trigger, sp_path("/user/hand/left/input/trigger/value")},
 		    {sp.trigger, sp_path("/user/hand/right/input/trigger/value")},
 		};
+		if (g.shell) {
+			sp.stick = sp_action("stick", XR_ACTION_TYPE_FLOAT_INPUT, true);
+			b[4] = (XrActionSuggestedBinding){sp.stick, sp_path("/user/hand/left/input/thumbstick/y")};
+			b[5] = (XrActionSuggestedBinding){sp.stick, sp_path("/user/hand/right/input/thumbstick/y")};
+		}
 		XrInteractionProfileSuggestedBinding sb = {.type = XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING,
 		                                           .interactionProfile = sp_path("/interaction_profiles/bytedance/pico4_controller"),
-		                                           .countSuggestedBindings = 4,
+		                                           .countSuggestedBindings = g.shell ? 6 : 4,
 		                                           .suggestedBindings = b};
 		XR_MUST(xrSuggestInteractionProfileBindings(g.instance, &sb), "xrSuggestInteractionProfileBindings (controller)");
 	}
@@ -789,6 +798,14 @@ sp_located(XrSpaceLocationFlags flags)
 	return (flags & need) == need;
 }
 
+static double
+sp_action_value(XrAction action, int hand)
+{
+	XrActionStateFloat st = {.type = XR_TYPE_ACTION_STATE_FLOAT};
+	XrActionStateGetInfo gi = {.type = XR_TYPE_ACTION_STATE_GET_INFO, .action = action, .subactionPath = sp.hand_path[hand]};
+	return XR_SUCCEEDED(xrGetActionStateFloat(g.session, &gi, &st)) && st.isActive ? st.currentState : 0.0;
+}
+
 // Read gaze, hands and controllers for this frame (room frame).
 static void
 sp_input_read(XrTime time)
@@ -817,7 +834,7 @@ sp_input_read(XrTime time)
 		}
 	}
 	for (int h = 0; sp.have_hands && h < 2; h++) {
-		XrHandJointLocationEXT joints[XR_HAND_JOINT_COUNT_EXT];
+		XrHandJointLocationEXT *joints = sp.joints[h];
 		XrHandJointLocationsEXT locs = {.type = XR_TYPE_HAND_JOINT_LOCATIONS_EXT, .jointCount = XR_HAND_JOINT_COUNT_EXT, .jointLocations = joints};
 		XrHandJointsLocateInfoEXT li = {.type = XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT, .baseSpace = g.stage_space, .time = time};
 		struct sp_effector *ef = &sp.eff[SP_HAND_LEFT + h];
@@ -842,9 +859,8 @@ sp_input_read(XrTime time)
 			sp_from_xr(&loc.pose, &ef->pose);
 			ef->tracked = true;
 		}
-		XrActionStateFloat st = {.type = XR_TYPE_ACTION_STATE_FLOAT};
-		XrActionStateGetInfo gi = {.type = XR_TYPE_ACTION_STATE_GET_INFO, .action = sp.trigger, .subactionPath = sp.hand_path[h]};
-		ef->grip = XR_SUCCEEDED(xrGetActionStateFloat(g.session, &gi, &st)) && st.isActive ? st.currentState : 0.0;
+		ef->grip = sp_action_value(sp.trigger, h);
+		sp.stick_y[h] = g.shell ? sp_action_value(sp.stick, h) : 0;
 	}
 }
 
@@ -1229,6 +1245,9 @@ sp_config(void)
 		}
 	}
 	e = getenv("PSL_SPACED_INPUT");
+	if (!e && g.shell) {
+		e = "gaze,hands,controllers";
+	}
 	if (e) {
 		sp.want_gaze = strstr(e, "gaze") != NULL;
 		sp.want_hands = strstr(e, "hands") != NULL;
@@ -1245,6 +1264,9 @@ sp_config(void)
 		default_path(sp.events_path, sizeof(sp.events_path), "XDG_RUNTIME_DIR", ".cache", "psl-desktop/events.jsonl");
 	}
 	sp_room_load();
+	if (g.shell && !(e && e[0])) {
+		return; // nobody has asked for it, and it would grow for as long as the session lasts
+	}
 	mkdir_parents(sp.events_path);
 	sp.events = fopen(sp.events_path, "w");
 	if (!sp.events) {
@@ -1481,15 +1503,22 @@ sp_command(int argc, char **argv, struct reply *r)
 		} else if (!f) {
 			rprintf(r, "ERR cannot write %s: %s\n", argv[2], strerror(errno));
 		} else {
+			static uint8_t rgb[3 * 4096];
+			size_t n = 0, all = (size_t)w->pix_w * w->pix_h;
 			fprintf(f, "P6\n%u %u\n255\n", w->pix_w, w->pix_h);
-			for (size_t i = 0; i < (size_t)w->pix_w * w->pix_h; i++) {
+			for (size_t i = 0; i < all; i++) {
 				const uint8_t *px = w->pixels + i * 4;
-				fputc(px[2], f);
-				fputc(px[1], f);
-				fputc(px[0], f);
+				rgb[n++] = px[2];
+				rgb[n++] = px[1];
+				rgb[n++] = px[0];
+				if (n == sizeof(rgb) || i + 1 == all) {
+					fwrite(rgb, 1, n, f);
+					n = 0;
+				}
 			}
-			fclose(f);
-			rprintf(r, "OK %ux%u\n", w->pix_w, w->pix_h);
+			bool ok = !ferror(f);
+			ok = fclose(f) == 0 && ok;
+			rprintf(r, ok ? "OK %ux%u\n" : "ERR cannot write %ux%u pixels\n", w->pix_w, w->pix_h);
 		}
 		return true;
 	}

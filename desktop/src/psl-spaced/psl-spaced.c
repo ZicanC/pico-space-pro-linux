@@ -27,6 +27,9 @@
  * Control: one text command per connection on a unix socket, see handle_command().
  * Layout file: text, one "window key=value ..." line per window, see layout_save().
  *
+ * With PSL_SPACED_SHELL=1 the rules of the spatial shell (shell.h, desktop/docs/05-shell.md) take the
+ * place of the layout file and of the rules for grabbing windows in space.h.
+ *
  * Usage: psl-spaced [--socket PATH] [--layout PATH] [--default-layout PATH]
  *                   [--attach-state PATH] [--frame-log PATH]
  *        psl-spaced --check-layout PATH     parse a layout file, print it, exit 0 if well formed
@@ -57,11 +60,15 @@
 #include "ext-image-capture-source-v1-client-protocol.h"
 #include "ext-image-copy-capture-v1-client-protocol.h"
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
+#include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
 
 #include <vulkan/vulkan.h>
 #define XR_USE_GRAPHICS_API_VULKAN
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
+
+#include "../shell-proto/shell_proto.h"
+#include "shell_core.h"
 
 #define MAX_WINDOWS 16
 #define MAX_OUTPUTS 32
@@ -100,6 +107,15 @@ struct output
 	char name[64];
 };
 
+// Memory the pictures are written to before they are copied into a swapchain image.
+struct staging
+{
+	VkBuffer buffer;
+	VkDeviceMemory memory;
+	uint8_t *map;
+	size_t size;
+};
+
 struct window
 {
 	bool used;
@@ -128,11 +144,13 @@ struct window
 	bool cons_shm_ok;        // an XRGB8888 / ARGB8888 shm format was offered
 	uint32_t cons_format;
 	bool cons_done;
+	struct wl_shm_pool *shm_pool; // the memory of wlbuf; it only grows, a smaller picture uses a part of it
 	struct wl_buffer *wlbuf;
 	uint8_t *shm_data;
 	size_t shm_size;
 	uint32_t buf_w, buf_h;
-	uint8_t *pixels; // last complete capture, BGRX, buf_w x buf_h
+	uint8_t *pixels; // last complete capture, BGRX, pix_w x pix_h
+	size_t pix_size; // bytes allocated for it
 	uint32_t pix_w, pix_h;
 	bool dirty; // pixels changed since the last upload
 	unsigned long captures;
@@ -145,9 +163,7 @@ struct window
 	uint32_t sc_w, sc_h;   // size of the content in them (the sub-rectangle that is shown)
 	uint32_t image_count;
 	VkImage images[MAX_IMAGES];
-	VkBuffer staging;
-	VkDeviceMemory staging_mem;
-	uint8_t *staging_map;
+	struct staging staging;
 	bool has_image;
 	unsigned long uploads;
 };
@@ -165,6 +181,8 @@ struct vk
 
 static struct
 {
+	bool shell; // PSL_SPACED_SHELL=1: the rules of shell.h
+
 	// paths
 	char socket_path[256], layout_path[256], default_layout_path[256], attach_path[256], frame_log_path[256];
 	FILE *frame_log;
@@ -175,12 +193,13 @@ static struct
 	struct wl_shm *shm;
 	struct wl_seat *seat;
 	struct zwp_virtual_keyboard_manager_v1 *vkbd_mgr;
+	struct zwlr_virtual_pointer_manager_v1 *vptr_mgr; // shell only
 	struct ext_output_image_capture_source_manager_v1 *source_mgr;
 	struct ext_image_copy_capture_manager_v1 *copy_mgr;
 	struct output outputs[MAX_OUTPUTS];
 
 	struct window windows[MAX_WINDOWS];
-	const char *layout_source; // "file", "default", "builtin"
+	const char *layout_source; // "file", "default", "builtin", "shell"
 	char layout_note[512];
 
 	// control socket
@@ -542,6 +561,9 @@ window_format(const struct window *w, char *buf, size_t n)
 static bool
 layout_save(void)
 {
+	if (g.shell) {
+		return true; // the file belongs to the classic rules
+	}
 	char tmp[300], line[512];
 	mkdir_parents(g.layout_path);
 	snprintf(tmp, sizeof(tmp), "%s.tmp", g.layout_path);
@@ -595,8 +617,26 @@ attach_state_save(void)
  * Capture (ext-image-copy-capture-v1).
  */
 
+struct reply;
 static void window_capture_start(struct window *w);
 static void window_request_frame(struct window *w);
+
+static void
+window_buffer_free(struct window *w)
+{
+	if (w->wlbuf) {
+		wl_buffer_destroy(w->wlbuf);
+		w->wlbuf = NULL;
+	}
+	if (w->shm_pool) {
+		wl_shm_pool_destroy(w->shm_pool);
+		w->shm_pool = NULL;
+		munmap(w->shm_data, w->shm_size);
+		w->shm_data = NULL;
+	}
+	w->shm_size = 0;
+	w->buf_w = w->buf_h = 0;
+}
 
 static void
 window_capture_stop(struct window *w)
@@ -613,17 +653,9 @@ window_capture_stop(struct window *w)
 		ext_image_capture_source_v1_destroy(w->source);
 		w->source = NULL;
 	}
-	if (w->wlbuf) {
-		wl_buffer_destroy(w->wlbuf);
-		w->wlbuf = NULL;
-	}
-	if (w->shm_data) {
-		munmap(w->shm_data, w->shm_size);
-		w->shm_data = NULL;
-	}
+	window_buffer_free(w);
 	w->cons_done = false;
 	w->cons_shm_ok = false;
-	w->buf_w = w->buf_h = 0;
 	w->want_retry = false;
 }
 
@@ -643,34 +675,31 @@ window_make_buffer(struct window *w)
 	if (w->wlbuf && w->buf_w == w->cons_w && w->buf_h == w->cons_h) {
 		return true;
 	}
+	size_t stride = (size_t)w->cons_w * 4, size = stride * w->cons_h;
+	if (size > w->shm_size) {
+		window_buffer_free(w);
+		int fd = memfd_create("psl-spaced-capture", MFD_CLOEXEC);
+		if (fd < 0 || ftruncate(fd, (off_t)size) != 0) {
+			logmsg("window %s: cannot allocate a %ux%u capture buffer: %s", w->id, w->cons_w, w->cons_h, strerror(errno));
+			if (fd >= 0) {
+				close(fd);
+			}
+			return false;
+		}
+		void *map = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+		if (map == MAP_FAILED) {
+			close(fd);
+			return false;
+		}
+		w->shm_pool = wl_shm_create_pool(g.shm, fd, (int32_t)size);
+		close(fd);
+		w->shm_data = map;
+		w->shm_size = size;
+	}
 	if (w->wlbuf) {
 		wl_buffer_destroy(w->wlbuf);
-		w->wlbuf = NULL;
 	}
-	if (w->shm_data) {
-		munmap(w->shm_data, w->shm_size);
-		w->shm_data = NULL;
-	}
-	size_t stride = (size_t)w->cons_w * 4, size = stride * w->cons_h;
-	int fd = memfd_create("psl-spaced-capture", MFD_CLOEXEC);
-	if (fd < 0 || ftruncate(fd, (off_t)size) != 0) {
-		logmsg("window %s: cannot allocate a %ux%u capture buffer: %s", w->id, w->cons_w, w->cons_h, strerror(errno));
-		if (fd >= 0) {
-			close(fd);
-		}
-		return false;
-	}
-	void *map = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-	if (map == MAP_FAILED) {
-		close(fd);
-		return false;
-	}
-	struct wl_shm_pool *pool = wl_shm_create_pool(g.shm, fd, (int32_t)size);
-	w->wlbuf = wl_shm_pool_create_buffer(pool, 0, (int32_t)w->cons_w, (int32_t)w->cons_h, (int32_t)stride, w->cons_format);
-	wl_shm_pool_destroy(pool);
-	close(fd);
-	w->shm_data = map;
-	w->shm_size = size;
+	w->wlbuf = wl_shm_pool_create_buffer(w->shm_pool, 0, (int32_t)w->cons_w, (int32_t)w->cons_h, (int32_t)stride, w->cons_format);
 	w->buf_w = w->cons_w;
 	w->buf_h = w->cons_h;
 	return true;
@@ -711,12 +740,13 @@ frame_ready(void *data, struct ext_image_copy_capture_frame_v1 *frame)
 	(void)frame;
 	struct window *w = data;
 	size_t size = (size_t)w->buf_w * w->buf_h * 4;
-	if (!w->pixels || w->pix_w != w->buf_w || w->pix_h != w->buf_h) {
+	if (size > w->pix_size) {
 		free(w->pixels);
 		w->pixels = malloc(size);
-		w->pix_w = w->buf_w;
-		w->pix_h = w->buf_h;
+		w->pix_size = w->pixels ? size : 0;
 	}
+	w->pix_w = w->buf_w;
+	w->pix_h = w->buf_h;
 	if (w->pixels) {
 		memcpy(w->pixels, w->shm_data, size);
 		w->dirty = true;
@@ -858,8 +888,9 @@ window_capture_start(struct window *w)
 		return;
 	}
 	w->source = ext_output_image_capture_source_manager_v1_create_source(g.source_mgr, w->out->wl_output);
-	w->session = ext_image_copy_capture_manager_v1_create_session(g.copy_mgr, w->source,
-	                                                               EXT_IMAGE_COPY_CAPTURE_MANAGER_V1_OPTIONS_PAINT_CURSORS);
+	// The shell clicks with a pointer nobody should see.
+	uint32_t options = g.shell ? 0 : EXT_IMAGE_COPY_CAPTURE_MANAGER_V1_OPTIONS_PAINT_CURSORS;
+	w->session = ext_image_copy_capture_manager_v1_create_session(g.copy_mgr, w->source, options);
 	ext_image_copy_capture_session_v1_add_listener(w->session, &session_listener, w);
 	logmsg("window %s: capturing output %s", w->id, w->output_name);
 }
@@ -890,6 +921,16 @@ window_detach(struct window *w)
 	w->out = NULL;
 	w->output_name[0] = 0;
 }
+
+// Implemented in shell.h (the spatial shell).
+static void sh_window_remove(struct window *w);
+static void sh_xr_ready(void);
+static void sh_xr_frame(void);
+static bool sh_command(const char *line, struct reply *r);
+static nfds_t sh_poll_fds(struct pollfd *fds);
+static void sh_pump(void);
+static void sh_start(void);
+static void sh_stop(void);
 
 /*
  * Wayland globals.
@@ -958,6 +999,8 @@ registry_global(void *data, struct wl_registry *registry, uint32_t name, const c
 		g.seat = wl_registry_bind(registry, name, &wl_seat_interface, 1);
 	} else if (!strcmp(interface, zwp_virtual_keyboard_manager_v1_interface.name)) {
 		g.vkbd_mgr = wl_registry_bind(registry, name, &zwp_virtual_keyboard_manager_v1_interface, 1);
+	} else if (g.shell && !strcmp(interface, zwlr_virtual_pointer_manager_v1_interface.name) && version >= 2) {
+		g.vptr_mgr = wl_registry_bind(registry, name, &zwlr_virtual_pointer_manager_v1_interface, 2);
 	} else if (!strcmp(interface, wl_output_interface.name) && version >= 4) {
 		for (int i = 0; i < MAX_OUTPUTS; i++) {
 			if (!g.outputs[i].used) {
@@ -986,6 +1029,9 @@ registry_global_remove(void *data, struct wl_registry *registry, uint32_t name)
 					logmsg("window %s: output %s is gone", g.windows[k].id, out->name);
 					window_capture_stop(&g.windows[k]);
 					g.windows[k].out = NULL; // output_name stays: re-bind if it comes back
+					if (g.shell) {
+						sh_window_remove(&g.windows[k]);
+					}
 				}
 			}
 			wl_output_destroy(out->wl_output);
@@ -1081,20 +1127,112 @@ barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayout to
 }
 
 static void
+staging_destroy(struct staging *st)
+{
+	if (st->buffer != VK_NULL_HANDLE) {
+		vkUnmapMemory(g.vk.device, st->memory);
+		vkDestroyBuffer(g.vk.device, st->buffer, NULL);
+		vkFreeMemory(g.vk.device, st->memory, NULL);
+	}
+	*st = (struct staging){0};
+}
+
+static void
+staging_create(struct staging *st, size_t size)
+{
+	VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+	                         .size = size,
+	                         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+	                         .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
+	vk_must(vkCreateBuffer(g.vk.device, &bi, NULL, &st->buffer), "vkCreateBuffer");
+	VkMemoryRequirements req;
+	vkGetBufferMemoryRequirements(g.vk.device, st->buffer, &req);
+	VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+	                           .allocationSize = req.size,
+	                           .memoryTypeIndex =
+	                               find_memory_type(g.vk.phys, req.memoryTypeBits,
+	                                                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)};
+	vk_must(vkAllocateMemory(g.vk.device, &ai, NULL, &st->memory), "vkAllocateMemory");
+	vk_must(vkBindBufferMemory(g.vk.device, st->buffer, st->memory, 0), "vkBindBufferMemory");
+	void *map = NULL;
+	vk_must(vkMapMemory(g.vk.device, st->memory, 0, size, 0, &map), "vkMapMemory");
+	st->map = map;
+	st->size = size;
+}
+
+static XrResult
+swapchain_create(uint32_t width, uint32_t height, XrSwapchain *swapchain)
+{
+	XrSwapchainCreateInfo sw = {.type = XR_TYPE_SWAPCHAIN_CREATE_INFO,
+	                            .usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT |
+	                                          XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT,
+	                            .format = g.format,
+	                            .sampleCount = 1,
+	                            .width = width,
+	                            .height = height,
+	                            .faceCount = 1,
+	                            .arraySize = 1,
+	                            .mipCount = 1};
+	return xrCreateSwapchain(g.session, &sw, swapchain);
+}
+
+// The images of a swapchain; returns how many there are.
+static uint32_t
+swapchain_images(XrSwapchain swapchain, VkImage images[MAX_IMAGES])
+{
+	uint32_t count = 0;
+	XrSwapchainImageVulkan2KHR imgs[MAX_IMAGES];
+	for (int k = 0; k < MAX_IMAGES; k++) {
+		imgs[k] = (XrSwapchainImageVulkan2KHR){.type = XR_TYPE_SWAPCHAIN_IMAGE_VULKAN2_KHR};
+	}
+	XR_MUST(xrEnumerateSwapchainImages(swapchain, MAX_IMAGES, &count, (XrSwapchainImageBaseHeader *)imgs),
+	        "xrEnumerateSwapchainImages");
+	for (uint32_t k = 0; k < count; k++) {
+		images[k] = imgs[k].image;
+	}
+	return count;
+}
+
+// The index of the image to write next.
+static uint32_t
+swapchain_acquire(XrSwapchain swapchain)
+{
+	uint32_t idx = 0;
+	XR_MUST(xrAcquireSwapchainImage(swapchain, NULL, &idx), "xrAcquireSwapchainImage");
+	XrSwapchainImageWaitInfo wi = {.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO, .timeout = XR_INFINITE_DURATION};
+	XR_MUST(xrWaitSwapchainImage(swapchain, &wi), "xrWaitSwapchainImage");
+	return idx;
+}
+
+// Copies from the staging memory into the image that was acquired and releases it.
+static void
+swapchain_write(XrSwapchain swapchain, VkImage image, const struct staging *st, const VkBufferImageCopy *region)
+{
+	struct vk *vk = &g.vk;
+	vk_must(vkResetCommandBuffer(vk->cmd, 0), "vkResetCommandBuffer");
+	VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+	                               .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+	vk_must(vkBeginCommandBuffer(vk->cmd, &bi), "vkBeginCommandBuffer");
+	// XR_KHR_vulkan_enable2: the image is in COLOR_ATTACHMENT_OPTIMAL when acquired and must be
+	// back in it when released.
+	barrier(vk->cmd, image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	vkCmdCopyBufferToImage(vk->cmd, st->buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, region);
+	barrier(vk->cmd, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+	vk_must(vkEndCommandBuffer(vk->cmd), "vkEndCommandBuffer");
+	VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &vk->cmd};
+	vk_must(vkQueueSubmit(vk->queue, 1, &si, VK_NULL_HANDLE), "vkQueueSubmit");
+	vk_must(vkQueueWaitIdle(vk->queue), "vkQueueWaitIdle");
+	XR_MUST(xrReleaseSwapchainImage(swapchain, NULL), "xrReleaseSwapchainImage");
+}
+
+static void
 window_xr_destroy(struct window *w)
 {
 	if (w->swapchain != XR_NULL_HANDLE) {
 		xrDestroySwapchain(w->swapchain);
 		w->swapchain = XR_NULL_HANDLE;
 	}
-	if (w->staging != VK_NULL_HANDLE) {
-		vkUnmapMemory(g.vk.device, w->staging_mem);
-		vkDestroyBuffer(g.vk.device, w->staging, NULL);
-		vkFreeMemory(g.vk.device, w->staging_mem, NULL);
-		w->staging = VK_NULL_HANDLE;
-		w->staging_mem = VK_NULL_HANDLE;
-		w->staging_map = NULL;
-	}
+	staging_destroy(&w->staging);
 	w->sc_w = w->sc_h = 0;
 	w->cap_w = w->cap_h = 0;
 	w->has_image = false;
@@ -1108,44 +1246,9 @@ window_xr_create(struct window *w, uint32_t width, uint32_t height)
 	window_xr_destroy(w);
 	width = width + 1 > SC_MIN_W ? width + 1 : SC_MIN_W;
 	height = height + 1 > SC_MIN_H ? height + 1 : SC_MIN_H;
-	XrSwapchainCreateInfo sw = {.type = XR_TYPE_SWAPCHAIN_CREATE_INFO,
-	                            .usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT |
-	                                          XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT,
-	                            .format = g.format,
-	                            .sampleCount = 1,
-	                            .width = width,
-	                            .height = height,
-	                            .faceCount = 1,
-	                            .arraySize = 1,
-	                            .mipCount = 1};
-	XR_MUST(xrCreateSwapchain(g.session, &sw, &w->swapchain), "xrCreateSwapchain");
-	XrSwapchainImageVulkan2KHR imgs[MAX_IMAGES];
-	for (int k = 0; k < MAX_IMAGES; k++) {
-		imgs[k] = (XrSwapchainImageVulkan2KHR){.type = XR_TYPE_SWAPCHAIN_IMAGE_VULKAN2_KHR};
-	}
-	XR_MUST(xrEnumerateSwapchainImages(w->swapchain, MAX_IMAGES, &w->image_count, (XrSwapchainImageBaseHeader *)imgs),
-	        "xrEnumerateSwapchainImages");
-	for (uint32_t k = 0; k < w->image_count; k++) {
-		w->images[k] = imgs[k].image;
-	}
-	VkDeviceSize size = (VkDeviceSize)width * height * 4;
-	VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-	                         .size = size,
-	                         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-	                         .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
-	vk_must(vkCreateBuffer(g.vk.device, &bi, NULL, &w->staging), "vkCreateBuffer");
-	VkMemoryRequirements req;
-	vkGetBufferMemoryRequirements(g.vk.device, w->staging, &req);
-	VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-	                           .allocationSize = req.size,
-	                           .memoryTypeIndex =
-	                               find_memory_type(g.vk.phys, req.memoryTypeBits,
-	                                                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)};
-	vk_must(vkAllocateMemory(g.vk.device, &ai, NULL, &w->staging_mem), "vkAllocateMemory");
-	vk_must(vkBindBufferMemory(g.vk.device, w->staging, w->staging_mem, 0), "vkBindBufferMemory");
-	void *map = NULL;
-	vk_must(vkMapMemory(g.vk.device, w->staging_mem, 0, size, 0, &map), "vkMapMemory");
-	w->staging_map = map;
+	XR_MUST(swapchain_create(width, height, &w->swapchain), "xrCreateSwapchain");
+	w->image_count = swapchain_images(w->swapchain, w->images);
+	staging_create(&w->staging, (size_t)width * height * 4);
 	w->cap_w = width;
 	w->cap_h = height;
 	logmsg("window %s: swapchain %ux%u, %u images", w->id, width, height, w->image_count);
@@ -1166,7 +1269,7 @@ window_upload(struct window *w)
 	const uint32_t uw = w->pix_w + 1, uh = w->pix_h + 1;
 	for (uint32_t y = 0; y < uh; y++) {
 		const uint8_t *s = w->pixels + (size_t)(y < w->pix_h ? y : w->pix_h - 1) * w->pix_w * 4;
-		uint8_t *d = w->staging_map + (size_t)y * uw * 4;
+		uint8_t *d = w->staging.map + (size_t)y * uw * 4;
 		if (g.format_bgra) {
 			memcpy(d, s, (size_t)w->pix_w * 4);
 		} else {
@@ -1179,26 +1282,9 @@ window_upload(struct window *w)
 		}
 		memcpy(d + (size_t)w->pix_w * 4, d + (size_t)(w->pix_w - 1) * 4, 4);
 	}
-	uint32_t idx = 0;
-	XR_MUST(xrAcquireSwapchainImage(w->swapchain, NULL, &idx), "xrAcquireSwapchainImage");
-	XrSwapchainImageWaitInfo wi = {.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO, .timeout = XR_INFINITE_DURATION};
-	XR_MUST(xrWaitSwapchainImage(w->swapchain, &wi), "xrWaitSwapchainImage");
-	struct vk *vk = &g.vk;
-	vk_must(vkResetCommandBuffer(vk->cmd, 0), "vkResetCommandBuffer");
-	VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-	                               .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-	vk_must(vkBeginCommandBuffer(vk->cmd, &bi), "vkBeginCommandBuffer");
-	// XR_KHR_vulkan_enable2: the image is in COLOR_ATTACHMENT_OPTIMAL when acquired and must be
-	// back in it when released.
-	barrier(vk->cmd, w->images[idx], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	VkBufferImageCopy region = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {uw, uh, 1}};
-	vkCmdCopyBufferToImage(vk->cmd, w->staging, w->images[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-	barrier(vk->cmd, w->images[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-	vk_must(vkEndCommandBuffer(vk->cmd), "vkEndCommandBuffer");
-	VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &vk->cmd};
-	vk_must(vkQueueSubmit(vk->queue, 1, &si, VK_NULL_HANDLE), "vkQueueSubmit");
-	vk_must(vkQueueWaitIdle(vk->queue), "vkQueueWaitIdle");
-	XR_MUST(xrReleaseSwapchainImage(w->swapchain, NULL), "xrReleaseSwapchainImage");
+	uint32_t idx = swapchain_acquire(w->swapchain);
+	swapchain_write(w->swapchain, w->images[idx], &w->staging, &region);
 	w->has_image = true;
 	w->dirty = false;
 	w->uploads++;
@@ -1410,6 +1496,10 @@ xr_init(void)
 	g.xr_ready = true;
 	sp_input_setup();
 	sp_clock_open();
+	if (g.shell) {
+		sh_xr_ready();
+		return true;
+	}
 	// The swapchains of all windows of the layout, now, while the runtime has nothing to draw.
 	for (int i = 0; i < MAX_WINDOWS; i++) {
 		if (g.windows[i].used) {
@@ -1486,6 +1576,44 @@ frame_log_write(XrTime display_time, int64_t locate_ns, const XrCompositionLayer
 	fflush(f);
 }
 
+// The head pose in the room frame and the views in the head frame, for the frame that is being made.
+static void
+locate_head(XrTime time)
+{
+	XrSpaceLocation loc = {.type = XR_TYPE_SPACE_LOCATION};
+	if (XR_SUCCEEDED(xrLocateSpace(g.view_space, g.stage_space, time, &loc))) {
+		const XrSpaceLocationFlags need = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+		g.head_valid = (loc.locationFlags & need) == need;
+		if (g.head_valid) {
+			g.head = loc.pose;
+		}
+	}
+	XrViewState vs = {.type = XR_TYPE_VIEW_STATE};
+	XrViewLocateInfo vli = {.type = XR_TYPE_VIEW_LOCATE_INFO,
+	                        .viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+	                        .displayTime = time,
+	                        .space = g.view_space};
+	XrView views[NVIEWS] = {{.type = XR_TYPE_VIEW}, {.type = XR_TYPE_VIEW}};
+	uint32_t vn = 0;
+	if (XR_SUCCEEDED(xrLocateViews(g.session, &vli, &vs, NVIEWS, &vn, views)) && vn == NVIEWS) {
+		memcpy(g.views, views, sizeof(views));
+		g.views_valid = true;
+	}
+}
+
+// Hands the layers to the runtime.
+static void
+frame_end(XrTime time, const XrCompositionLayerBaseHeader *const *layers, uint32_t count)
+{
+	XrFrameEndInfo fei = {.type = XR_TYPE_FRAME_END_INFO,
+	                      .displayTime = time,
+	                      .environmentBlendMode = g.blend_mode,
+	                      .layerCount = count,
+	                      .layers = layers};
+	XR_MUST(xrEndFrame(g.session, &fei), "xrEndFrame");
+	g.frames++;
+}
+
 static void
 xr_frame(void)
 {
@@ -1501,26 +1629,7 @@ xr_frame(void)
 	int64_t locate_ns = ts_ns(now_mono());
 
 	if (fs.shouldRender) {
-		XrSpaceLocation loc = {.type = XR_TYPE_SPACE_LOCATION};
-		if (XR_SUCCEEDED(xrLocateSpace(g.view_space, g.stage_space, fs.predictedDisplayTime, &loc))) {
-			const XrSpaceLocationFlags need = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
-			g.head_valid = (loc.locationFlags & need) == need;
-			if (g.head_valid) {
-				g.head = loc.pose;
-			}
-		}
-		XrViewState vs = {.type = XR_TYPE_VIEW_STATE};
-		XrViewLocateInfo vli = {.type = XR_TYPE_VIEW_LOCATE_INFO,
-		                        .viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
-		                        .displayTime = fs.predictedDisplayTime,
-		                        .space = g.view_space};
-		XrView views[NVIEWS] = {{.type = XR_TYPE_VIEW}, {.type = XR_TYPE_VIEW}};
-		uint32_t vn = 0;
-		if (XR_SUCCEEDED(xrLocateViews(g.session, &vli, &vs, NVIEWS, &vn, views)) && vn == NVIEWS) {
-			memcpy(g.views, views, sizeof(views));
-			g.views_valid = true;
-		}
-
+		locate_head(fs.predictedDisplayTime);
 		for (int i = 0; i < MAX_WINDOWS; i++) {
 			struct window *w = &g.windows[i];
 			if (w->used && !w->hidden && w->pixels && (w->builtin || w->output_name[0]) &&
@@ -1557,13 +1666,7 @@ xr_frame(void)
 		}
 	}
 
-	XrFrameEndInfo fei = {.type = XR_TYPE_FRAME_END_INFO,
-	                      .displayTime = fs.predictedDisplayTime,
-	                      .environmentBlendMode = g.blend_mode,
-	                      .layerCount = count,
-	                      .layers = layers};
-	XR_MUST(xrEndFrame(g.session, &fei), "xrEndFrame");
-	g.frames++;
+	frame_end(fs.predictedDisplayTime, layers, count);
 	if (g.frames == 1 || (g.frames % 64) == 0) {
 		logmsg("frame %lu submitted, %u windows", g.frames, count);
 	}
@@ -1576,7 +1679,7 @@ xr_frame(void)
 
 struct reply
 {
-	char buf[8192];
+	char buf[1 << 19]; // "nodes" of a full table is the longest
 	size_t len;
 };
 
@@ -1635,6 +1738,8 @@ head_pose(double pos[3], double ori[4])
 
 #include "space.h"
 
+#include "shell.h"
+
 /*
  * Commands (arguments separated by blanks, one command per connection). The reply is one or
  * more lines; the first starts with "OK" or "ERR".
@@ -1655,7 +1760,7 @@ head_pose(double pos[3], double ori[4])
  *   width ID METRES             set the width in space; the height follows the pixel aspect
  *   scale ID FACTOR             multiply the width
  *   anchor ID room|head|plane:P change the anchor frame, keeping the window where it is now
- *   (more in space.h: simclock, vkbd, planes, snap)
+ *   (more in space.h: simclock, vkbd, planes, snap; shell.h has its own list)
  *   pin ID 0|1|toggle           a pinned window refuses every change of pose, size and anchor
  *   save                        write the layout file now
  *   quit                        save and exit
@@ -1663,6 +1768,9 @@ head_pose(double pos[3], double ori[4])
 static void
 handle_command(char *line, struct reply *r)
 {
+	if (g.shell && sh_command(line, r)) {
+		return;
+	}
 	char *argv[8];
 	int argc = 0;
 	for (char *tok = strtok(line, " \t\r\n"); tok && argc < 8; tok = strtok(NULL, " \t\r\n")) {
@@ -1702,6 +1810,9 @@ handle_command(char *line, struct reply *r)
 			        g.head.position.z, g.head.orientation.x, g.head.orientation.y, g.head.orientation.z,
 			        g.head.orientation.w);
 		}
+		if (g.shell) {
+			sh_status(r);
+		}
 		return;
 	}
 	if (!strcmp(cmd, "list") && argc == 1) {
@@ -1716,6 +1827,9 @@ handle_command(char *line, struct reply *r)
 			rprintf(r, "%s output=%s captured=%ux%u captures=%lu uploads=%lu%s%s%s\n", line2,
 			        w->output_name[0] ? w->output_name : "-", w->pix_w, w->pix_h, w->captures, w->uploads,
 			        w->builtin ? " builtin" : "", window_is_note(w) ? " panel" : "", w->hidden ? " hidden" : "");
+		}
+		if (g.shell) {
+			sh_list(r);
 		}
 		return;
 	}
@@ -1959,7 +2073,7 @@ control_accept(void)
 		struct timeval tv = {2, 0};
 		setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 		setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-		char line[512];
+		char line[2048];
 		size_t len = 0;
 		while (len < sizeof(line) - 1) {
 			ssize_t n = read(fd, line + len, sizeof(line) - 1 - len);
@@ -2007,7 +2121,7 @@ control_open(void)
  * Main loop.
  */
 
-// Handle Wayland events and control connections; wait at most timeout_ms for something to happen.
+// Handle Wayland events, control connections and the shell; wait at most timeout_ms for something to happen.
 static void
 pump(int timeout_ms)
 {
@@ -2015,8 +2129,8 @@ pump(int timeout_ms)
 		wl_display_dispatch_pending(g.display);
 	}
 	wl_display_flush(g.display);
-	struct pollfd fds[2] = {{.fd = wl_display_get_fd(g.display), .events = POLLIN}, {.fd = g.listen_fd, .events = POLLIN}};
-	int n = poll(fds, 2, timeout_ms);
+	struct pollfd fds[4] = {{.fd = wl_display_get_fd(g.display), .events = POLLIN}, {.fd = g.listen_fd, .events = POLLIN}};
+	int n = poll(fds, 2 + sh_poll_fds(fds + 2), timeout_ms);
 	if (n > 0 && (fds[0].revents & POLLIN)) {
 		wl_display_read_events(g.display);
 	} else {
@@ -2031,6 +2145,7 @@ pump(int timeout_ms)
 	if (n > 0 && (fds[1].revents & POLLIN)) {
 		control_accept();
 	}
+	sh_pump();
 	struct timespec now = now_mono();
 	for (int i = 0; i < MAX_WINDOWS; i++) {
 		struct window *w = &g.windows[i];
@@ -2105,14 +2220,18 @@ main(int argc, char **argv)
 	sigaction(SIGTERM, &sa, NULL);
 	signal(SIGPIPE, SIG_IGN);
 
-	layout_load();
+	const char *shell = getenv("PSL_SPACED_SHELL");
+	g.shell = shell && !strcmp(shell, "1");
+	if (!g.shell) {
+		layout_load();
+	}
 	sp_config();
 	if (sp_kbd_window(false)) {
 		sp_kbd_window(false)->hidden = true; // the keyboard panel is in the layout; it starts hidden
 	}
 	// Windows that were attached before this process started (it is restarted after a runtime
 	// failure): show them again.
-	FILE *af = fopen(g.attach_path, "r");
+	FILE *af = g.shell ? NULL : fopen(g.attach_path, "r");
 	if (af) {
 		char id[64], out[64];
 		while (fscanf(af, "%63s %63s", id, out) == 2) {
@@ -2145,9 +2264,12 @@ main(int argc, char **argv)
 	if (!g.shm || !g.source_mgr || !g.copy_mgr) {
 		DIE("the compositor lacks wl_shm, ext_output_image_capture_source_manager_v1 or ext_image_copy_capture_manager_v1");
 	}
+	if (g.shell) {
+		sh_start();
+	}
 	windows_bind_outputs();
 	control_open();
-	logmsg("ready, control socket %s, layout %s", g.socket_path, g.layout_path);
+	logmsg("ready, control socket %s, layout %s", g.socket_path, g.shell ? "by the shell" : g.layout_path);
 
 	while (!g_stop && !g.exit_requested) {
 		sp_tick();
@@ -2170,11 +2292,18 @@ main(int argc, char **argv)
 			continue;
 		}
 		pump(0);
-		xr_frame();
+		if (g.shell) {
+			sh_xr_frame();
+		} else {
+			xr_frame();
+		}
 	}
 
 	layout_save();
 	logmsg("exiting after %lu frames", g.frames);
+	if (g.shell) {
+		sh_stop();
+	}
 	if (g.xr_ready) {
 		for (int i = 0; i < MAX_WINDOWS; i++) {
 			if (g.windows[i].used) {

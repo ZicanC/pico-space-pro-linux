@@ -1,0 +1,38 @@
+#!/bin/bash
+# 外壳面板的行为测试。container-run.sh 装好包之后以 psl 用户运行：测的是装好的 psl-shell，psl-spaced、sway、
+# 通知的总线和系统的状态由 tests/shell 里的替身代替。不出图，几分钟跑完。协议的单元测试也在这里再编一次、跑一次：
+# 其中几组要 SOCK_SEQPACKET，tests/shell/run.sh 在 Mac 上只能跳过它们。
+#   /ts（tests/shell，只读） /src/shell-proto（协议的源码，只读） /res（结果：每个文件一份 <名字>.log，shots-<语言>.log）
+# 每个文件一行 PASS 或 FAIL，最后一行 RESULT container-parts …；全部通过时退出码是 0。
+set -u
+RES=/res PASSED=0 FAILED=0
+export TMPDIR=/tmp HOME=/tmp/home
+mkdir -p "$HOME" && cd /tmp || exit 1
+
+# part <名字>：在后台跑一个测试文件，完整的输出进日志
+part() {
+  python3 -B "/ts/test_$1.py" -v > "$RES/$1.log" 2>&1
+  echo $? > "/tmp/$1.rc"
+}
+verdict() {   # verdict <名字> <退出码> <说明>
+  if [ "$2" = 0 ]; then echo "PASS  $1  $3"; PASSED=$((PASSED + 1))
+  else echo "FAIL  $1  $3（退出码 $2，日志 $1.log）"; FAILED=$((FAILED + 1)); fi
+}
+
+# shellcheck disable=SC2015  # 编译不过时退出码也不是 0
+cc -std=c11 -Wall -Wextra -Werror -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all /ts/test_proto.c /src/shell-proto/shell_proto.c \
+  -lm -o /tmp/test_proto > "$RES/proto.log" 2>&1 && /tmp/test_proto /tmp >> "$RES/proto.log" 2>&1 && ! grep -q '^SKIP' "$RES/proto.log"
+verdict proto $? "$(tail -n1 "$RES/proto.log")"
+# 离线画出所有面板的所有状态：画布画不下、区域太小或者重叠时 psl-shell 自己会说出来，退出码不是 0。
+for lang in en zh; do
+  mkdir -p "/tmp/shots-$lang"
+  PSL_SHELL_LANGUAGE=$lang psl-shell --shots "/tmp/shots-$lang" > "$RES/shots-$lang.log" 2>&1
+  verdict "shots-$lang" $? "$(find "/tmp/shots-$lang" -name '*.png' | wc -l | tr -d ' ') 张图，$(tail -n1 "$RES/shots-$lang.log")"
+done
+for pair in "bars panels" "apps keyboard session"; do   # 两三个同时跑：测试按真实时间等，太多一起跑会互相拖慢
+  for name in $pair; do part "$name" & done
+  wait
+  for name in $pair; do verdict "$name" "$(cat "/tmp/$name.rc")" "$(grep -E '^(Ran|OK|FAILED)' "$RES/$name.log" | paste -sd ' ' -)"; done
+done
+echo "RESULT container-parts $([ "$FAILED" = 0 ] && echo PASS || echo FAIL) pass=$PASSED fail=$FAILED"
+[ "$FAILED" = 0 ]

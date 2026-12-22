@@ -3,8 +3,9 @@
  * psl-spacectl - send one command to psl-spaced and print the reply.
  *
  * Usage: psl-spacectl [--socket PATH] COMMAND [ARGUMENT...]
- * The commands are listed in psl-spaced.c (handle_command). Exit status: 0 if the reply starts
- * with "OK", 1 if it starts with "ERR", 2 if psl-spaced cannot be reached.
+ * The commands are listed in psl-spaced.c (handle_command) and, for the spatial shell, in shell.h.
+ * Exit status: 0 if the reply starts with "OK", 1 if it starts with "ERR", 2 if psl-spaced cannot
+ * be reached.
  */
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -36,11 +37,13 @@ main(int argc, char **argv)
 		fprintf(stderr, "usage: psl-spacectl [--socket PATH] COMMAND [ARGUMENT...]\n");
 		return 2;
 	}
-	char line[512] = "";
+	char line[2048] = "";
 	size_t len = 0;
+	// What follows "shell" is one text; everywhere else an argument with a blank would become two.
+	const char *never = !strcmp(argv[first], "shell") ? "\r\n" : " \t\r\n";
 	for (int i = first; i < argc; i++) {
 		size_t n = strlen(argv[i]);
-		if (len + n + 2 >= sizeof(line) || strpbrk(argv[i], " \t\r\n")) {
+		if (len + n + 2 >= sizeof(line) || strpbrk(argv[i], never)) {
 			fprintf(stderr, "psl-spacectl: argument too long or contains a blank\n");
 			return 2;
 		}
@@ -66,24 +69,18 @@ main(int argc, char **argv)
 		fprintf(stderr, "psl-spacectl: cannot send the command\n");
 		return 2;
 	}
-	char buf[8192];
+	char buf[8192], start[2] = "";
 	size_t got = 0;
-	for (;;) {
-		ssize_t n = read(fd, buf + got, sizeof(buf) - 1 - got);
-		if (n <= 0) {
-			break;
+	for (ssize_t n; (n = read(fd, buf, sizeof(buf))) > 0; got += (size_t)n) {
+		for (size_t i = 0; i < (size_t)n && got + i < sizeof(start); i++) {
+			start[got + i] = buf[i];
 		}
-		got += (size_t)n;
-		if (got >= sizeof(buf) - 1) {
-			break;
-		}
+		fwrite(buf, 1, (size_t)n, stdout);
 	}
 	close(fd);
-	buf[got] = 0;
-	fputs(buf, stdout);
 	if (got == 0) {
 		fprintf(stderr, "psl-spacectl: no reply from psl-spaced\n");
 		return 2;
 	}
-	return !strncmp(buf, "OK", 2) ? 0 : 1;
+	return !memcmp(start, "OK", 2) ? 0 : 1;
 }

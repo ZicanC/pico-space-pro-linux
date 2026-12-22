@@ -1,0 +1,30 @@
+#!/bin/bash
+# psl-app-run <目录>：运行一个应用，记下它怎么结束的。由 sway 启动：psl-desktopctl open 切到新工作区，让 sway exec 它，再切回来。
+#
+# 为什么要经过 sway：sway 记得自己 exec 的进程和那一刻有焦点的工作区，30 秒内这个进程或者它的子进程的第一个窗口出现时，
+# 放到那个工作区上，不管键盘焦点那时候在哪里。sway 给的启动令牌（XDG_ACTIVATION_TOKEN）对“同一个程序已经在运行，由它
+# 开新窗口”的情形也管用（Thunar 就是这样）。
+#   读：<目录>/env（open 的环境，NUL 分隔）、cmd（交给 sh -c 的命令）、id（窗口标识）
+#   写：<目录>/pid（本进程，也是应用所在的会话号）、unit（应用的 scope）、status（应用的退出码）
+# open 等到窗口以后结束本进程，应用继续运行。
+set -u
+run=${1:?用法：psl-app-run <目录>}
+echo $$ > "$run/pid"
+mapfile -d '' -t vars < "$run/env"
+id=$(cat "$run/id"); app=(sh -c "$(cat "$run/cmd")")
+# 应用的输出：有 journal 就进 journal，没有（测试容器）就写文件
+if [ -S /run/systemd/journal/stdout ]; then app=(systemd-cat -t "psl-app-$id" "${app[@]}"); log=/dev/null
+else log=${run%/*}/app-$id.log; fi
+# 每个应用一个 scope：合成器、外壳、别的应用谁崩溃、谁因为内存不够被杀，都不连累它。停 psl-desktop.target 时它一起结束，
+# 排在 psl-desktop-apps.service 之后（Before= 停止时反过来）：先让 psl-desktop-session 请它自己关闭。
+# 没有用户的 systemd 时（测试容器）直接运行
+if [ -S "$XDG_RUNTIME_DIR/systemd/private" ]; then
+  unit=app-psl-${id//-/\\x2d}-$$.scope
+  echo "$unit" > "$run/unit"
+  app=(systemd-run --user --scope --quiet --collect --unit="$unit" -p PartOf=psl-desktop.target -p Before=psl-desktop-apps.service
+       -p TimeoutStopSec=10 -- "${app[@]}")
+fi
+cd "${HOME:-/}" || cd /
+env -i "${vars[@]}" ${XDG_ACTIVATION_TOKEN:+"XDG_ACTIVATION_TOKEN=$XDG_ACTIVATION_TOKEN" "DESKTOP_STARTUP_ID=$XDG_ACTIVATION_TOKEN"} \
+  GDK_BACKEND=wayland NO_AT_BRIDGE=1 "${app[@]}" > "$log" 2>&1 < /dev/null
+echo $? > "$run/status.new" && mv "$run/status.new" "$run/status"

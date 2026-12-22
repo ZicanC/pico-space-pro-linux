@@ -1,5 +1,7 @@
 # 空间里的输入：回放、注视和手、事件流、贴墙、虚拟键盘、启动器
 
+> 2026-12-22 起会话默认用空间外壳（[05-shell.md](05-shell.md)）。这份文档写的是旧规则，设 `PSL_SPACED_SHELL=0` 时用。回放、帧时钟和事件记录的格式两边共用。
+
 这份文档写第二阶段加进 `psl-spaced` 的东西。代码在 [`src/psl-spaced/space.h`](../src/psl-spaced/space.h)，面向用户的入口在 [`pkgs/psl-desktop/psl-desktopctl`](../pkgs/psl-desktop/psl-desktopctl)。
 
 结论等级：全部是合成测试（容器和 QEMU 里，输入来自 `simulator/` 生成的录制）。没有在真机上跑过。
@@ -13,7 +15,7 @@
 | `PSL_SPACED_SIM_CLOCK=1` 或套接字路径 | 连 `pico_swan` 驱动的帧时钟端口（默认 `$XDG_RUNTIME_DIR/pico_swan_simclock`），每出一帧发一次 `step` |
 | `PSL_SPACED_INPUT=gaze,hands,controllers` | 读哪几种输入，逗号分隔 |
 | `PSL_SPACED_ROOM=<room.json>` | 房间文件，贴在平面上的窗口要用 |
-| `PSL_SPACED_EVENTS=<文件>` | 事件流写到哪，默认 `$XDG_RUNTIME_DIR/psl-desktop/events.jsonl`。每次启动清空重写 |
+| `PSL_SPACED_EVENTS=<文件>` | 事件流写到哪，默认 `$XDG_RUNTIME_DIR/psl-desktop/events.jsonl`。每次启动清空重写。外壳模式（[05-shell.md](05-shell.md)）下不设就不写 |
 
 事件流总是写的（用命令移动窗口也会产生事件），其余三项不设就没有。
 

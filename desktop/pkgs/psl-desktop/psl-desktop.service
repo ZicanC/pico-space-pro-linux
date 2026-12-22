@@ -8,6 +8,7 @@ PartOf=psl-session.target psl-desktop.target
 
 [Service]
 Type=simple
+EnvironmentFile=-/etc/psl/desktop/desktop.env
 ExecStart=/usr/bin/psl-spaced
 Restart=on-failure
 RestartSec=2

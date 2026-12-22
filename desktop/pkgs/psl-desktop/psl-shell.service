@@ -1,0 +1,23 @@
+# 空间桌面的外壳：主页、程序坞、控制中心、窗口下面的条、通知、键盘这些面板（docs/05-shell.md）。只在外壳模式下启动。
+# 它和 psl-spaced 各自重启，互不影响：psl-spaced 是 Wants 而不是 Requires（理由见 psl-desktop-apps.service）。外壳崩溃时
+# 窗口照常显示，重新起来以后它把面板画回来；psl-spaced 重启时外壳自己重新连上。
+[Unit]
+Description=PSL 空间桌面：外壳（psl-shell）
+After=psl-session.target psl-desktop.service psl-desktop-apps.service
+Wants=psl-desktop.service
+PartOf=psl-session.target psl-desktop.target
+# 没有外壳就没有办法操作桌面，所以不管崩溃多少次都再拉起来
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/psl/desktop/desktop.env
+# 旧规则下条件不成立：单元跳过，不算失败
+ExecCondition=/usr/bin/test "${PSL_SPACED_SHELL}" = 1
+# 外壳不在的那一会儿，应用发通知会让 D-Bus 拉起 mako，mako 占着通知服务的名字不还
+ExecStartPre=-/usr/bin/systemctl --user stop mako.service
+ExecStart=/usr/bin/psl-shell
+Restart=on-failure
+RestartSec=1
+# 只结束外壳自己：正在打开应用的 psl-desktopctl open 不跟着中断。会话停止时它们由 psl-desktop-apps.service 结束
+KillMode=process

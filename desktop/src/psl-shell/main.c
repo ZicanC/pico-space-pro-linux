@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: BSL-1.0
+/*
+ * psl-shell - the panels of the spatial desktop: library, dock, control centre, tasks,
+ * notifications, the bars under the windows, menus, dialogs. psl-spaced decides where they are and
+ * what the user points at; this program draws them and does what is clicked.
+ * desktop/docs/05-shell.md
+ *
+ *   psl-shell                       runs in the session, started by psl-shell.service
+ *   psl-shell --shots DIR [part…]   draws the panels with made-up data into DIR and checks them; needs nothing
+ *
+ * Environment: PSL_SPACED_SHELL_SOCKET (default $XDG_RUNTIME_DIR/psl-desktop/shell.sock), SWAYSOCK,
+ * PSL_SHELL_DATA (default /usr/share/psl/shell), PSL_SHELL_CONF (default /etc/psl/desktop/shell.conf),
+ * PSL_SHELL_LANGUAGE (only for --shots: zh, en).
+ */
+#define _GNU_SOURCE
+#include "shell.h"
+
+#include "../shell-proto/shell_proto.h"
+
+#include <locale.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// Order matters: what a part uses is started before it.
+static const struct part *const parts[] = {
+    &part_settings, &part_apps, &part_wins,   &part_status, &part_feedback, &part_menu,     &part_dialog, &part_library,
+    &part_dock,     &part_tasks, &part_notes, &part_control, &part_bars,    &part_keyboard, &part_palm,
+};
+#define NPARTS ((int)(sizeof(parts) / sizeof(parts[0])))
+
+static unsigned pending;
+
+void
+shell_changed(unsigned what)
+{
+	pending |= what;
+}
+
+static void
+before_draw(void)
+{
+	// A part may change something while it is told about a change.
+	for (int round = 0; pending && round < 8; round++) {
+		unsigned what = pending;
+		pending = 0;
+		for (int i = 0; i < NPARTS; i++) {
+			if (parts[i]->changed) {
+				parts[i]->changed(what);
+			}
+		}
+	}
+}
+
+void
+shell_open(const char *panel, const char *from)
+{
+	struct panel *p = panel_find(panel);
+	if (p) {
+		panel_show(p, from);
+	}
+}
+
+void
+shell_close(const char *panel)
+{
+	struct panel *p = panel_find(panel);
+	if (p) {
+		panel_hide(p);
+	}
+}
+
+void
+shell_toggle(const char *panel, const char *from)
+{
+	struct panel *p = panel_find(panel);
+	if (p && p->on) {
+		panel_hide(p);
+	} else if (p) {
+		panel_show(p, from);
+	}
+}
+
+static void
+on_action(const struct sm_msg *m)
+{
+	const char *name = sm_get_or(m, "name", ""), *by = sm_get_or(m, "by", "program");
+	for (int i = 0; i < NPARTS; i++) {
+		if (parts[i]->action && parts[i]->action(name, by)) {
+			return;
+		}
+	}
+}
+
+static void
+on_command(const struct sm_msg *m)
+{
+	char text[1024];
+	char *argv[32];
+	int argc = 0;
+	copy_str(text, sizeof(text), sm_get_or(m, "text", ""));
+	for (char *save = NULL, *w = strtok_r(text, " ", &save); w && argc < 31; w = strtok_r(NULL, " ", &save)) {
+		argv[argc++] = w;
+	}
+	argv[argc] = NULL;
+	if (argc == 2 && !strcmp(argv[0], "open")) {
+		shell_open(argv[1], NULL);
+	} else if (argc == 2 && !strcmp(argv[0], "close")) {
+		shell_close(argv[1]);
+	} else if (argc == 2 && !strcmp(argv[0], "toggle")) {
+		shell_toggle(argv[1], NULL);
+	} else {
+		for (int i = 0; argc && i < NPARTS; i++) {
+			if (parts[i]->command && parts[i]->command(argc, argv)) {
+				return;
+			}
+		}
+		fprintf(stderr, "psl-shell: unknown command: %s\n", sm_get_or(m, "text", ""));
+	}
+}
+
+static void
+on_message(const struct sm_msg *m)
+{
+	if (wins_message(m)) {
+		return;
+	}
+	if (!strcmp(m->verb, "hello")) {
+		settings_send();
+	} else if (!strcmp(m->verb, "action")) {
+		on_action(m);
+	} else if (!strcmp(m->verb, "cmd")) {
+		on_command(m);
+	} else if (!strcmp(m->verb, "immersion")) {
+		settings_immersion(sm_num_or(m, "value", settings.immersion), !strcmp(sm_get_or(m, "phase", "move"), "end"));
+	} else if (!strcmp(m->verb, "error")) {
+		fprintf(stderr, "psl-shell: psl-spaced says: %s\n", sm_get_or(m, "text", ""));
+	}
+}
+
+static int
+shots(int argc, char **argv)
+{
+	sample_fill();
+	const char *lang = getenv("PSL_SHELL_LANGUAGE");
+	ui_language(lang ? lang : "auto");
+	for (int i = 0; i < NPARTS; i++) {
+		bool wanted = argc < 2;
+		for (int k = 1; k < argc; k++) {
+			wanted = wanted || !strcmp(argv[k], parts[i]->name);
+		}
+		if (wanted && parts[i]->shots) {
+			parts[i]->shots(argv[0]);
+		}
+	}
+	printf("%d problems\n", ui_problems());
+	return ui_problems() ? 1 : 0;
+}
+
+int
+main(int argc, char **argv)
+{
+	setlocale(LC_ALL, "");
+	setlocale(LC_NUMERIC, "C"); // numbers in messages and files have a point
+	setvbuf(stdout, NULL, _IOLBF, 0);
+	const char *data = getenv("PSL_SHELL_DATA");
+	bool offline = argc >= 3 && !strcmp(argv[1], "--shots");
+	if (argc > 1 && !offline) {
+		fprintf(stderr, "usage: psl-shell | psl-shell --shots DIR [part...]\n");
+		return 2;
+	}
+	ui_init(data && data[0] ? data : "/usr/share/psl/shell", offline);
+	if (offline) {
+		return shots(argc - 2, argv + 2);
+	}
+	char path[256];
+	const char *sock = getenv("PSL_SPACED_SHELL_SOCKET"), *rt = getenv("XDG_RUNTIME_DIR");
+	if (!sock && !rt) {
+		fprintf(stderr, "psl-shell: XDG_RUNTIME_DIR is not set\n");
+		return 1;
+	}
+	if (sock) {
+		copy_str(path, sizeof(path), sock);
+	} else {
+		snprintf(path, sizeof(path), "%s/psl-desktop/shell.sock", rt);
+	}
+	ui_on_message = on_message;
+	ui_before_draw = before_draw;
+	for (int i = 0; i < NPARTS; i++) {
+		if (parts[i]->start) {
+			parts[i]->start();
+		}
+	}
+	shell_changed(~0u);
+	ui_connect(path);
+	int rc = ui_run();
+	settings_flush();
+	return rc;
+}

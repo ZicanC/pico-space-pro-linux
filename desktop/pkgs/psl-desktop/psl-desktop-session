@@ -6,7 +6,11 @@
 #          psl-notify-hook 把这个输出作为窗口 notifications 交给 psl-spaced 显示，没有通知时不显示。
 #          PSL_DESKTOP_NOTIFY=0 关掉这一部分
 #   stop   停止显示、拔掉虚拟输出（应用进程由 systemd 按控制组结束）
-# 状态：$XDG_RUNTIME_DIR/psl-desktop/outputs（每行 "窗口标识 输出名"）、notify-output（画通知的输出名）
+# 外壳模式（PSL_SPACED_SHELL=1，docs/05-shell.md）下应用由用户从外壳打开，通知由外壳显示：
+#   start  等 psl-spaced，收掉上一次会话留下的窗口和虚拟输出，把 sway 换到外壳的按键（60-psl-shell.conf）
+#   stop   请所有应用关闭，5 秒没有关的结束掉，收掉它们的虚拟输出，sway 换回原来的按键
+# 状态：$XDG_RUNTIME_DIR/psl-desktop/outputs（每行 "窗口标识 输出名"）、notify-output（画通知的输出名）、
+#   shell-session（有这个文件：现在的会话是外壳模式）
 set -uo pipefail
 RT=${XDG_RUNTIME_DIR:?没有 XDG_RUNTIME_DIR}
 DIR=$RT/psl-desktop; STATE=$DIR/outputs
@@ -17,11 +21,15 @@ export SWAYSOCK=${SWAYSOCK:-$RT/sway-ipc.sock}
 mkdir -p "$DIR"
 say() { echo "psl-desktop-session: $*"; }
 ctl() { psl-spacectl "$@"; }
-outputs() { swaymsg -p -t get_outputs | sed -n 's/^Output \([^ ]*\) .*/\1/p'; }
+# shellcheck source=displays.sh
+. "${PSL_DESKTOP_LIB:-/usr/lib/psl-desktop}/displays.sh"
 has_output() { outputs | grep -x -- "$1" >/dev/null; }
-state_get() { [ -f "$STATE" ] && awk -v i="$1" '$1 == i {print $2}' "$STATE" | tail -n1; }
 has_window() { swaymsg -t get_tree -r | grep "\"app_id\": *\"$1\"" >/dev/null; }
 apps() { grep -v '^[[:space:]]*#' "$CONF" | grep '|'; }
+# 头显的画面经窗口上屏时是 Monado 的一个全屏窗口。它的工作区被别的盖住以后，sway 不再向它要新的画面，Monado 停在那里，所有
+# XR 程序跟着卡住。拔掉有键盘焦点的虚拟输出时就会这样：sway 把上面的窗口搬到头显的输出上，盖在前面。所以拔之前先把焦点给
+# Monado 的窗口。盖住它的也是全屏窗口时，它自己的全屏被 sway 取消了，光给焦点只剩半幅画面，所以再要一次全屏。走租约时没有这个窗口
+show_xr() { swaymsg '[app_id="^openxr$"] focus; [app_id="^openxr$"] fullscreen enable' >/dev/null 2>&1 || true; }
 NOTE_W=480; NOTE_H=160      # 画通知的虚拟输出的像素尺寸（psl-spaced 里窗口 notifications 的默认尺寸与它相同）
 
 # 结束上一次由这里启动的 mako（进程号记在 mako.pid 里；进程名对不上就不动它）
@@ -79,11 +87,48 @@ notify_stop() {
   rm -f "$DIR/notify-output" "$DIR/mako.pid"
 }
 
+# 外壳模式的 start、stop（wait_spaced 之后）
+shell_start() {
+  local id out
+  while read -r id out; do
+    [ -n "$out" ] || continue
+    # 上次没有收干净的：空的显示器收掉；上面还有程序的窗口就接着显示它
+    display_drop "$id" || ctl attach "$id" "$out" >/dev/null 2>&1 || true
+  done < <(cat "$STATE" 2>/dev/null)
+  # 焦点换到别的窗口时指针不要跟过去：指针是用户捏着的那个点，正拖着东西
+  swaymsg 'mouse_warping none; mode psl-shell' >/dev/null || { say "sway 换不到外壳的按键（没有 60-psl-shell.conf？）"; exit 1; }
+  : > "$DIR/shell-session"
+  say "就绪：外壳模式"
+}
+shell_stop() {
+  local id out pid lock locks t
+  # 正在打开的应用：锁还占着的，请那个 psl-desktopctl open 自己收拾
+  shopt -s nullglob; locks=("$DIR"/open-*.lock); shopt -u nullglob
+  for lock in "${locks[@]}"; do flock -n "$lock" true || kill "$(cat "${lock%.lock}/opener" 2>/dev/null)" 2>/dev/null; done
+  for lock in "${locks[@]}"; do flock -w 15 "$lock" true; done
+  # 合成器已经不在了的话，窗口和虚拟输出也都不在了，只剩记录要清
+  if swaymsg 'mode default; mouse_warping output' >/dev/null 2>&1; then
+    while read -r id out; do swaymsg "[workspace=\"^desk-$id\$\"] kill" >/dev/null 2>&1 < /dev/null || true; done < <(cat "$STATE" 2>/dev/null)
+    t=0
+    while read -r id out; do
+      while [ -n "$(windows_of "$id")" ] && [ "$t" -lt 50 ]; do t=$((t+1)); sleep 0.1; done
+      windows_of "$id" | while read -r _ pid; do say "窗口 ${id} 的应用没有关，结束进程 ${pid}"; kill -KILL "$pid" 2>/dev/null || true; done
+    done < <(cat "$STATE" 2>/dev/null)
+    while read -r id out; do
+      for t in {1..20}; do display_drop "$id"; [ $? = 1 ] || break; sleep 0.1; done
+    done < <(cat "$STATE" 2>/dev/null)
+  fi
+  rm -rf "$STATE" "$DIR/shell-session" "$DIR"/open-*/
+}
+
 start() {
   local t=0
   cd "${HOME:-/}" || true        # 应用从主目录启动（文件管理器不带参数时打开当前目录）
+  show_xr                        # 上一次没有正常停下来的话，psl-spaced 正卡着
   until ctl status >/dev/null 2>&1; do
-    t=$((t+1)); [ "$t" -ge "$SPACED_WAIT_S" ] && { say "等了 ${SPACED_WAIT_S} 秒，psl-spaced 的控制接口还没有起来"; exit 1; }
+    t=$((t+1))
+    # 外壳模式不用等到它：按键和收拾都不靠它，它晚点起来时（头显的数据来得晚）窗口和面板自己会出现
+    [ "$t" -lt "$SPACED_WAIT_S" ] || { say "等了 ${SPACED_WAIT_S} 秒，psl-spaced 的控制接口还没有起来"; shell_mode && break; exit 1; }
     sleep 1
   done
   # 上一次图形会话留下的对应关系：虚拟输出已经不在了的窗口先摘掉（合成器重启后输出都是新的）
@@ -92,6 +137,7 @@ start() {
   ctl list | sed -n 's/^window id=\([^ ]*\) .* output=\(HEADLESS-[0-9]*\) .*/\1 \2/p' | while read -r wid wout; do
     echo "$cur" | grep -x -- "$wout" >/dev/null || ctl detach "$wid" >/dev/null 2>&1 || true
   done
+  if shell_mode; then shell_start; return 0; fi
   : > "$STATE.new"
   local n=0 first="" failed=0 id appid px cmd out before w h
   while IFS='|' read -r id appid px cmd; do
@@ -140,6 +186,9 @@ start() {
 }
 
 stop() {
+  show_xr
+  # 看会话是怎么起的，不看现在的设置：desktop.env 可能在会话运行时改过
+  if [ -e "$DIR/shell-session" ]; then shell_stop; exit 0; fi
   notify_stop
   [ -f "$STATE" ] || exit 0
   while read -r id out; do

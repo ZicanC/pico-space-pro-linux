@@ -3,7 +3,7 @@
 Description=PSL 空间桌面
 After=psl-session.target
 PartOf=psl-session.target
-Wants=psl-desktop.service psl-desktop-apps.service
+Wants=psl-desktop.service psl-desktop-apps.service psl-shell.service
 
 [Install]
 WantedBy=psl-session.target

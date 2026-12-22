@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSL-1.0
+"""The walk through the shell of the end-to-end test (container-shell): what the user does, and what has to come out.
+
+    tour.py DIR     writes DIR/shell-tour.json, the scenario for simulator/tools/psl-sim record,
+                    and DIR/shell-tour-plan.json, what has to be there at which frame
+
+The user stands still, looks and pinches; no controllers. Where to look is worked out with geometry.py from
+desktop/docs/05-shell.md, not from what psl-spaced says, so a wrong place in either of them makes the test fail.
+The recording stops at the frames of the plan until everything that takes real time (an application that starts, a
+panel that is drawn) has happened; run_tour.py does that.
+"""
+import json, os, sys
+
+import geometry as g
+
+RATE = 72
+HEAD = (0.0, 1.62, 0.6)
+HAND = (0.20, 1.30, 0.20)  # where the right hand pinches
+PALM = (-0.10, 1.50, 0.20)  # where the left hand shows its palm
+AWAY = (0.0, 3.2, -1.2)  # nothing is there
+PROBE, FILES = "psl-probe", "thunar"  # ids of the applications, and of their windows
+PINNED = 2  # both are in the dock
+
+
+RELOAD = """swaymsg -q reload; sleep 2; i=0  # it comes back before sway has begun
+until swaymsg -t get_binding_state -r | grep -q psl-shell || [ $i -ge 120 ]; do i=$((i+1)); sleep 0.5; done; sleep 2"""
+
+
+class Tour:
+    def __init__(self):
+        self.steps, self.stops, self.presses = [], [], []
+        self.frames = 0  # length so far
+        self.head_yaw = 0.0
+        self.nodes = {}  # what is visible now: id -> geometry.Node
+
+    # ---- the recording
+
+    def step(self, do, frames=0, **more):
+        self.steps.append({"do": do, "dur": frames / RATE, **more})
+        self.frames += frames
+
+    def look(self, point, settle=22):
+        """The eyes jump to a point and stay there until the filter of 4.1 has come to rest."""
+        self.step("look", 8, point=[round(v, 6) for v in point])
+        self.step("wait", settle)
+
+    def look_at(self, node, x, y):
+        self.look(self.nodes[node].point(x, y))
+
+    def grip(self, value, hand="hand_right"):
+        self.step("grip", 7, effector=hand, value=value)
+
+    def press(self, node, region, result, corner=None):
+        self.presses.append({"object": node, "region": region, "corner": corner, "result": result, "frame": self.frames + 1})
+
+    def click(self, node, region, x, y):
+        """Looks at a point of a node (dp) and pinches."""
+        self.look_at(node, x, y)
+        self.press(node, region, "click")
+        self.grip(1.0)
+        self.step("wait", 4)
+        self.grip(0.0)
+        self.step("wait", 4)
+
+    def drag(self, node, region, result, x, y, by, corner=None, frames=36):
+        """Looks at a point, pinches, moves the hand by so many metres and lets go."""
+        self.look_at(node, x, y)
+        self.press(node, region, result, corner)
+        self.grip(1.0)
+        self.step("wait", 4)
+        self.step("carry", frames, effector="hand_right", to=[round(a + b, 6) for a, b in zip(HAND, by)])
+        self.step("wait", 4)
+        self.grip(0.0)
+        self.step("wait", 4)
+        self.step("carry", 14, effector="hand_right", to=list(HAND))
+
+    def stop(self, name, wait=(), shot=False, then=(), probe=None):
+        """The recording stands still here. wait: conditions for run_tour.py; shot: a picture is taken; then: commands
+        that are run before it goes on."""
+        self.step("wait", 3)
+        self.stops.append({
+            "name": name, "frame": self.frames + 1, "wait": [list(w) for w in wait], "shot": shot, "then": [list(c) for c in then],
+            "head": {"p": HEAD, "yaw_deg": self.head_yaw},
+            "nodes": {k: {"p": n.p, "q": n.q, "mpdp": n.mpdp, "w": n.w, "h": n.h} for k, n in self.nodes.items()},
+        })
+        self.step("wait", 3)
+
+    # ---- what is there
+
+    def put(self, name, node):
+        self.nodes[name] = node
+
+    def put_window(self, name, node, distance=None):
+        """A window and its bar; distance: from the head when it was placed or moved last."""
+        self.nodes[name] = node
+        self.nodes["bar:" + name] = g.bar(node, distance or g.dist(HEAD, node.p))
+
+    def take(self, *names):
+        for n in names:
+            self.nodes.pop(n)
+
+    def take_window(self, name):
+        self.take(name, "bar:" + name)
+
+    def back(self, name, panel_distance=1.5):
+        """3.4: how a window stands while a panel is open"""
+        w = self.nodes[name]
+        d = max(0.05, 1.5 * 0.01 / 0.45 * (g.dist(HEAD, w.p) - 0.45))
+        n = g.qrot(w.q, (0.0, 0.0, 1.0))
+        return g.Node(g.sub(w.p, g.mul(n, d)), w.q, w.mpdp, w.w, w.h)
+
+
+def build():
+    t = Tour()
+    dock = g.dock(HEAD, 0, g.dock_width(1 + PINNED))
+    library = g.exclusive("library", HEAD, 0, *g.LIBRARY)
+
+    # 1. The session has come up: no window, so the library is open over the dock (10.1).
+    t.put("dock", dock)
+    t.put("library", library)
+    t.stop("start", [("shown", "dock"), ("shown", "library")], shot=True)
+    t.step("reach", 14, effector="hand_right", point=list(HAND))
+
+    # 2. Looking at an application makes it bright.
+    t.look_at("library", *g.library_icon(0))
+    t.stop("hover", [("hot", "library", "app:" + PROBE)], shot=True)
+
+    # 3. Pinching opens it: at 1.75 m in the direction of the library, which goes away (3.1, 3.4).
+    t.click("library", "app:" + PROBE, *g.library_icon(0))
+    t.look(AWAY)
+    probe = g.window(HEAD, *g.direction(HEAD, library.p), g.row_distance(0), 1280, 800)
+    t.take("library")
+    t.put_window(PROBE, probe)
+    t.stop("opened", [("window", PROBE, 1280, 800), ("shown", "bar:" + PROBE), ("hidden", "library"), ("probe", "size", 1)], shot=True)
+
+    # 4. A click arrives in the application where the user looked.
+    t.click(PROBE, None, 320, 240)
+    t.stop("clicked", [("probe", "click-left", 1)], then=[("sh", "-c", RELOAD)])
+
+    # 5. Held for a moment: the other mouse button.
+    t.look_at(PROBE, 900, 260)
+    t.press(PROBE, None, "long")
+    t.grip(1.0)
+    t.step("wait", 60)
+    t.grip(0.0)
+    t.stop("held", [("probe", "click-right", 1)])
+
+    # 6. Pinch and move: the content follows the hand; the hand goes up, so the content below comes up.
+    t.drag(PROBE, None, "drag", 640, 520, (0.0, 0.06, 0.0))
+    t.stop("scrolled", [("probe", "wheel-down", 1)])
+
+    # 7. The bar moves the window (3.2).
+    by = (-0.17, 0.05, -0.02)
+    held = t.nodes["bar:" + PROBE].point(*g.BAR_MOVE)
+    t.drag("bar:" + PROBE, "move", "move", *g.BAR_MOVE, by, frames=50)
+    t.look(AWAY)
+    t.put_window(PROBE, g.moved(probe, HEAD, held, HAND, g.add(HAND, by)))
+    t.stop("moved", [], shot=True)
+
+    # 8. A corner changes its size (3.3); the application gets the new resolution.
+    probe = t.nodes[PROBE]
+    corner = (probe.w + 5, probe.h + 5)
+    held = probe.point(*corner)
+    by = g.mul(g.add(g.mul(g.qrot(probe.q, (1.0, 0.0, 0.0)), -100 * probe.mpdp), g.mul(g.qrot(probe.q, (0.0, 1.0, 0.0)), 50 * probe.mpdp)),
+               1 / g.hand_gain(HEAD, held, HAND))
+    t.drag(PROBE, None, "resize", *corner, by, corner="lower_right")
+    t.look(AWAY)
+    size = g.resized(probe, HEAD, held, HAND, g.add(HAND, by), True, True)
+    size = tuple(2 * round(v / 2) for v in size)
+    t.put_window(PROBE, g.Node(probe.p, probe.q, probe.mpdp, *size))
+    t.stop("resized", [("window", PROBE, *size), ("probe", "size", 2)], shot=True)
+
+    # 9. The palm of the left hand: a button appears beside it, a pinch opens the library in front (5.4, 6.1).
+    t.step("parallel", 0, steps=[
+        [{"do": "reach", "dur": 20 / RATE, "effector": "hand_left", "point": list(PALM)}],
+        [{"do": "wrist", "dur": 20 / RATE, "effector": "hand_left", "yaw_deg": 180, "pitch_deg": 90}]])
+    t.frames += 20
+    t.look(palm_target())
+    t.step("wait", 40)
+    t.stop("palm", [("shown", "palm")], shot=True)
+    t.press("palm", "home", "palm")
+    t.grip(1.0, "hand_left")
+    t.step("wait", 4)
+    t.grip(0.0, "hand_left")
+    t.step("parallel", 0, steps=[
+        [{"do": "release", "dur": 20 / RATE, "effector": "hand_left"}],
+        [{"do": "wrist", "dur": 20 / RATE, "effector": "hand_left", "yaw_deg": 0, "pitch_deg": 0}]])
+    t.frames += 20
+    t.look(AWAY)
+    front = t.nodes[PROBE]
+    t.put(PROBE, t.back(PROBE))
+    t.put("bar:" + PROBE, g.bar(t.nodes[PROBE], g.dist(HEAD, front.p)))
+    t.put("library", library)
+    t.stop("home", [("shown", "library")])
+    t.step("wait", 45)  # the windows step back for 0.54 s
+    t.stop("home-still", [], shot=True)
+
+    # 10. A second application stands a little nearer in the same row (3.1).
+    t.click("library", "app:" + FILES, *g.library_icon(1))
+    t.take("library")
+    files = g.window(HEAD, *g.direction(HEAD, library.p), g.row_distance(1), 1280, 800)
+    t.put_window(FILES, files)
+    # Right after the click: the application is awaited while the recording stands still, so no time has passed for the
+    # other window, however long that takes.
+    t.stop("files", [("window", FILES, 1280, 800), ("shown", "bar:" + FILES), ("hidden", "library")])
+    t.look(AWAY)
+    t.put_window(PROBE, front)
+    t.step("wait", 26)  # which is back within 0.30 s
+    t.stop("two", [], shot=True)
+
+    # 11. Minimised with the bar, brought back from the dock to where it was.
+    t.click("bar:" + FILES, "min", *g.BAR_MIN)
+    t.take_window(FILES)
+    t.stop("minimised", [("hidden", FILES), ("hidden", "bar:" + FILES)])
+    t.click("dock", "app:" + FILES, *g.dock_item(2, 1 + PINNED))
+    t.put_window(FILES, files)
+    t.look(AWAY)
+    t.stop("restored", [("shown", FILES), ("shown", "bar:" + FILES)])
+
+    # 12. The control centre comes from the dock.
+    t.click("dock", "status", dock.w / 2, 120)
+    t.look(AWAY)
+    control = g.exclusive("control", HEAD, 0, 740, 520, dock)
+    t.put("control", control)
+    for name, node in ((PROBE, front), (FILES, files)):
+        t.put(name, t.back(name))
+        t.put("bar:" + name, g.bar(t.nodes[name], g.dist(HEAD, node.p)))
+    t.stop("control", [("shown", "control")])
+    t.step("wait", 45)
+    t.stop("control-still", [], shot=True)
+    t.click("control", "close", 370, 476)
+    t.take("control")
+    t.put_window(PROBE, front)
+    t.put_window(FILES, files)
+    t.step("wait", 26)
+    t.stop("control-closed", [("hidden", "control")])
+
+    # 13. The user turns round and holds the crown: everything comes along (6.4).
+    t.step("turn", 40, yaw_deg=35)
+    t.head_yaw = 35.0
+    t.stop("turned", [], then=[("psl-spacectl", "key", "crown", "down")])
+    t.step("wait", 45)
+    turn = g.euler(35, 0)
+
+    def turned(n):
+        return g.Node(g.add(HEAD, g.qrot(turn, g.sub(n.p, HEAD))), g.qmul(turn, n.q), n.mpdp, n.w, n.h)
+    for name in list(t.nodes):
+        t.put(name, turned(t.nodes[name]))
+    t.stop("recentered", [], shot=True, then=[("psl-spacectl", "key", "crown", "up")])
+    t.step("wait", 4)
+
+    # 14. Closed with the bar: the application ends, its display goes away.
+    t.click("bar:" + FILES, "close", *g.BAR_CLOSE)
+    t.take_window(FILES)
+    t.look(AWAY)
+    t.stop("closed", [("gone", FILES), ("gone", "bar:" + FILES)], shot=True)
+    return t
+
+
+def palm_target():
+    """5.4: the point to look at for the button at the palm of the left hand. The simulator says where the palm is."""
+    sys.path.insert(0, os.environ.get("PSL_SIM_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../simulator")))
+    from psl_sim import world
+    q = g.euler(180, 90)
+    palm = g.add(PALM, g.qrot(q, g.sub(world.hand_joints_local("left", 0.0)[0], world.pinch_point("left"))))
+    n, f = g.qrot(q, (0.0, -1.0, 0.0)), g.qrot(q, (0.0, 0.0, -1.0))
+    s = (n[1] * f[2] - n[2] * f[1], n[2] * f[0] - n[0] * f[2], n[0] * f[1] - n[1] * f[0])
+    button = g.add(palm, g.add(g.mul(s, 0.078), g.add(g.mul(f, 0.058), g.mul(n, 0.052))))
+    return g.add(g.mul(button, 0.75), g.mul(palm, 0.25))
+
+
+def main():
+    t = build()
+    scenario = {"name": "shell-tour", "rate_hz": RATE, "start": {"pos": [HEAD[0], HEAD[2]], "height": HEAD[1]}, "controllers": False,
+                "tail": 0.2, "steps": t.steps}
+    plan = {"rate_hz": RATE, "head": HEAD, "stops": t.stops, "presses": t.presses}
+    for name, what in (("shell-tour.json", scenario), ("shell-tour-plan.json", plan)):
+        with open(os.path.join(sys.argv[1], name), "w") as f:
+            json.dump(what, f, indent=1)
+            f.write("\n")
+    print("%d frames, %d stops, %d presses" % (t.frames, len(t.stops), len(t.presses)))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main()

@@ -8,6 +8,7 @@
       container-replay、desktop-replay、desktop-replay-lease（回放一段录制：头部位姿、注视、手、手柄来自录制，按帧推进；
       见 replay_scenario。-lease 是同样的步骤走 DRM 租约）
       container-mr、desktop-mr、desktop-mr-lease（MR 桌面：双倍宽的链路帧，左半是画面，右半是 Alpha 图；见 mr_scenario）
+      container-shell（外壳：看和捏，见 ../shell/shell_checks.py）
       录制目录用环境变量 REC_DIR 给出，默认 /rec
 
 投影检查的做法（见 docs/02-verification.md）：
@@ -22,6 +23,7 @@
 import json, math, os, re, struct, subprocess, sys, zlib
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.join(sys.path[0], "../shell"))
 import spacerules
 
 TOL = 14            # 每通道容差（sRGB 往返、双线性采样、缩放）
@@ -1494,6 +1496,8 @@ def selftest():
     txt = "window id=a anchor=room pinned=1 pos=0.100000,1.500000,-1.000000 ori=0.000000,0.000000,0.000000,1.000000 width=0.500000 pixels=640x480 output=HEADLESS-2 captured=600x400 captures=3 uploads=2\n"
     w = parse_layout_lines(txt).get("a")
     rep.check(w is not None and w.pinned and w.px == (600, 400) and w.want_px == (640, 480) and w.output == "HEADLESS-2", "psl-spacectl list 的一行解析正确", "")
+    import shell_checks
+    shell_checks.selftest(rep)
     return rep
 
 if __name__ == "__main__":
@@ -1502,7 +1506,12 @@ if __name__ == "__main__":
     elif len(sys.argv) == 3:
         sc, d = sys.argv[1], sys.argv[2]
         rep = Report()
-        (replay_scenario if "replay" in sc else mr_scenario if sc.endswith(("-mr", "-mr-lease")) else scenario)(rep, d, sc)
+        if sc.endswith("-shell"):
+            import shell_checks
+            run = shell_checks.scenario
+        else:
+            run = replay_scenario if "replay" in sc else mr_scenario if sc.endswith(("-mr", "-mr-lease")) else scenario
+        run(rep, d, sc)
     else:
         print(__doc__); sys.exit(2)
     print("RESULT %s %s pass=%d fail=%d" % (sc, "PASS" if rep.failed == 0 and rep.passed > 0 else "FAIL", rep.passed, rep.failed))

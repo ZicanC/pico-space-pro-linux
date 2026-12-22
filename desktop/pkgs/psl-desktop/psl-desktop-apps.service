@@ -3,6 +3,7 @@
 # 对 psl-desktop.service 是 Wants 而不是 Requires：psl-spaced 出错退出、被 systemd 重新拉起时（比如运行时那边创建交换链超时），
 # 应用不应该跟着重启。Requires 会让本单元随它一起重启，三个应用全部重来（第三阶段在 QEMU 的租约路径上看到过）。
 # psl-spaced 重新起来后按运行时目录里的记录接回这些窗口。两个单元一起启停由 psl-desktop.target 和 psl-session.target 的 PartOf 负责。
+# 外壳模式（desktop.env）下应用由用户从外壳打开，各在自己的 scope 里：本单元启动时只做准备，停止时请它们关闭、收掉虚拟输出。
 [Unit]
 Description=PSL 空间桌面：应用和它们的虚拟输出
 After=psl-desktop.service
@@ -12,6 +13,7 @@ PartOf=psl-session.target psl-desktop.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+EnvironmentFile=-/etc/psl/desktop/desktop.env
 ExecStart=/usr/lib/psl-desktop/psl-desktop-session start
 ExecStop=/usr/lib/psl-desktop/psl-desktop-session stop
 TimeoutStartSec=1800

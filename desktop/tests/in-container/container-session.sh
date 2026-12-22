@@ -9,7 +9,8 @@ export XDG_RUNTIME_DIR=/tmp/rt HOME=/tmp/home
 # shellcheck disable=SC2174
 mkdir -p -m700 $XDG_RUNTIME_DIR $HOME
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 SWAYSOCK=$XDG_RUNTIME_DIR/sway-ipc.sock
-export PSL_SPACED_FRAME_LOG=$RES/frames.jsonl PSL_DESKTOP_APP_WAIT_S=60 PSL_DESKTOP_SPACED_WAIT_S=60
+# 旧规则（三个应用自动打开），不是外壳
+export PSL_SPACED_FRAME_LOG=$RES/frames.jsonl PSL_DESKTOP_APP_WAIT_S=60 PSL_DESKTOP_SPACED_WAIT_S=60 PSL_SPACED_SHELL=0
 LAYOUT=$HOME/.local/state/psl-desktop/layout
 HMD=HEADLESS-1
 say() { echo "[container $(date -u +%H:%M:%S)] $*"; }

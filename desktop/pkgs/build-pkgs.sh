@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 在 Builder VM 的 SDK 根（一次性 chroot）里构建本目录的包 → out/repo/；PSL_BUILD_BACKEND=docker 时在 psl-sdk 容器里。
 # 两条路径跑的是同一个 in-container/build.sh、同样的挂载点。输入（配方、源码）没变就跳过；--force 重建。
-#   psl-desktop（psl-spaced、psl-spacectl、会话脚本、单元、默认配置）
+#   psl-desktop（psl-spaced、psl-spacectl、psl-shell、会话脚本、单元、默认配置）
 #   psl-desktop-tests（验证用：能回放录制的 copro-sim）
 # PKGS="名字…" 只构建其中几个。
 source "$(dirname "$0")/../env.sh"
@@ -16,7 +16,8 @@ hash_tree() {  # 一组目录/文件的内容哈希（不含点文件、构建�
 }
 inputs() {
   case "$1" in
-    psl-desktop) { hash_tree desktop/pkgs/psl-desktop desktop/pkgs/in-container desktop/src/psl-spaced desktop/src/psl-spacectl; shasum -a 256 "$DESK_DIR/src/build-dev.sh"; } | shasum -a 256 | cut -d' ' -f1 ;;
+    psl-desktop) { hash_tree desktop/pkgs/psl-desktop desktop/pkgs/in-container desktop/src/psl-spaced desktop/src/psl-spacectl desktop/src/psl-shell desktop/src/shell-proto desktop/src/protocols
+                   shasum -a 256 "$DESK_DIR/src/build-dev.sh"; } | shasum -a 256 | cut -d' ' -f1 ;;
     psl-desktop-tests) hash_tree desktop/pkgs/psl-desktop-tests desktop/pkgs/in-container monado-pico/sim simulator/backend ;;
   esac
 }

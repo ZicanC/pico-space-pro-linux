@@ -1,0 +1,2502 @@
+// SPDX-License-Identifier: BSL-1.0
+/*
+ * psl-spaced, third part: the spatial shell, desktop/docs/05-shell.md. The section numbers below refer to it.
+ *
+ *   - feeds the rules engine (shell_core) with head, eyes, hands and controllers and passes its events on: to
+ *     psl-shell, to the events file, and to the applications as the events of a virtual mouse
+ *   - the socket of psl-shell: the panels it draws and what the user does with them
+ *   - the pictures: a pool of swapchains, uploads, and the list of layers
+ *   - where the windows are, kept for the next start of this program (a failure of the runtime ends it)
+ *
+ *   PSL_SPACED_SHELL=1             all of this instead of the layout file and the rules in space.h
+ *   PSL_SPACED_SHELL_SOCKET=PATH   default $XDG_RUNTIME_DIR/psl-desktop/shell.sock
+ *   PSL_SPACED_SHELL_SCALE=1|2     pixels per dp psl-shell is asked to draw with, default 1
+ *
+ * A window has the same index in sh.nodes as its node in the rules engine. Its size in dp is the size of its output
+ * in pixels.
+ *
+ * This file is included by psl-spaced.c and uses its globals and helpers and those of space.h.
+ */
+
+#define SH_MAX_CHAINS 64
+#define SH_WINDOW_CHAINS 4 // made before the first frame; more windows get theirs while frames are made
+#define SH_MAX_PANELS (SC_MAX_NODES - MAX_WINDOWS)
+#define SH_MAX_SIDE 4096   // of a canvas, pixels
+#define SH_MAX_SCALE 4
+#define SH_CORNER 24       // radius of the corners of a window, dp
+#define SH_SHADE 0.45      // how bright windows stay while the library is open (3.4)
+#define SH_RIM 1           // transparent pixels around every picture: the runtime cuts a layer off hard at its edge
+#define SH_EXPECTED 16
+#define SH_BTN_LEFT 0x110 // linux/input-event-codes.h
+#define SH_BTN_RIGHT 0x111
+#define SH_MS 1000000ll // ns
+// A new window whose picture is one colour shows nothing yet: the application is still starting. After this time it is
+// taken for what it is.
+#define SH_EMPTY_MS 10000
+// After a new size the compositor shows the old content once more, cut or on black, until the application has followed.
+// Less than the 0.2 s between two sizes while a corner is pulled (3.3): otherwise nothing would be shown until the hand stops.
+#define SH_RESIZE_SKIP_MS 120
+// How long a window keeps the size the user has pulled it to while no picture of that size has come.
+#define SH_RESIZE_WAIT_MS 3000
+// An application that has closed its window leaves a black output, until that is taken away as well. For so long the last
+// picture stays.
+#define SH_BLACK_MS 1000
+#define SH_RESTORE_MS 5000   // how long windows of the last run are waited for
+#define SH_CHAIN_RETRY_MS 5000
+#define SH_SAVE_AGAIN_MS 5000 // so long after the state file could not be written it is tried again
+#define SH_MESSAGES_MS 20 // longest time for messages of psl-shell between two frames
+
+struct sh_rect
+{
+	int x0, y0, x1, y1; // pixels of a picture, the rim is outside of it; empty when x0 >= x1
+};
+
+// Swapchains are made before the first frame as far as possible and are never destroyed, only handed on: making one
+// while the runtime is busy can block for 10 s, see SC_MIN_W.
+struct sh_chain
+{
+	XrSwapchain handle;
+	int w, h;    // of the largest picture; the images have the rim as well
+	bool window; // for windows, not for panels
+	int owner;   // the node whose picture is in it, or -1
+	uint32_t count;
+	VkImage images[MAX_IMAGES];
+	struct sh_rect stale[MAX_IMAGES]; // the part of each image that is not up to date
+};
+
+struct sh_canvas
+{
+	int fd;      // memory of psl-shell, -1: none
+	double w, h; // dp
+	int pw, ph;  // pixels
+};
+
+struct sh_panel
+{
+	struct sh_canvas on, next; // the canvas in use, and the one that replaces it with its first commit
+	uint32_t *px;              // the picture of the last commit, as the runtime wants it (8.4)
+	struct sc_region regions[SC_MAX_REGIONS]; // those that belong to next
+	int nregions;                             // -1: none have come
+	bool show;                                // asked for before the first commit
+	char from[SC_NAME];
+	char parent[SC_NAME]; // what it is attached to, also while that does not exist; "": nothing
+	double ax, ay, lift;
+	enum sc_align align;
+	unsigned long commits;
+};
+
+struct sh_told // what psl-shell knows about a window
+{
+	bool sent;
+	int w, h;
+	bool visible, min, locked, only, focus;
+};
+
+struct sh_window
+{
+	struct window *w;
+	struct zwlr_virtual_pointer_v1 *pointer;
+	double dx, dy;      // of the drag that scrolls: what the application has got
+	int64_t since_ns;   // attached
+	int want_w, want_h; // size the user has pulled it to, valid until want_ns
+	int64_t want_ns;
+	uint32_t new_w, new_h; // the last picture had this size, which is not the one that is shown
+	unsigned long new_n;   // its number
+	int64_t new_ns;
+	int64_t black_ns; // since when the output has been black, 0: it is not
+	bool dark;        // the picture in the layer is the darker one
+	struct sh_told told;
+};
+
+struct sh_spot // where the mouse of the applications is
+{
+	int node;            // -1: nowhere
+	uint32_t x, y, w, h; // the pixel, and the size of what it is a part of
+};
+
+struct sh_node
+{
+	int chain;    // or -1
+	int pw, ph;   // size of the picture in it, pixels
+	bool dirty;   // there is a newer picture than the one in it
+	unsigned long uploads;
+	struct sh_panel panel;
+	struct sh_window win;
+};
+
+struct sh_place // one window in the state file
+{
+	char id[32], output[64];
+	double p[3], q[4], width; // width 0: it has not come up yet
+	int w, h;
+	bool min, locked;
+};
+
+static struct
+{
+	struct sc core;
+	struct sh_node nodes[SC_MAX_NODES];
+
+	// psl-shell
+	char path[256];
+	int listen_fd, fd;
+	bool greeted; // it has said hello
+	bool broken;  // it does not read, or the connection has ended
+	bool quiet;   // what happens now is not told to it
+	int scale;
+	struct sm_msg in;
+	int in_fd; // came with the message, -1: none, or somebody has taken it
+	struct sm_out out;
+	struct
+	{
+		char id[SC_NAME], from[SC_NAME];
+	} expected[SH_EXPECTED];
+	int nexpected; // counts all that have come
+
+	struct sh_spot spot; // the last one that was sent
+
+	// pictures
+	struct sh_chain chains[SH_MAX_CHAINS];
+	int nchains;
+	int64_t chain_retry_ns;
+	struct sh_chain veil; // one colour: black
+	int veil_alpha;       // of the picture in it, -1: none
+	struct staging staging;
+	uint8_t blend[256][256];              // [alpha][colour]: 8.4
+	uint8_t corner[SH_CORNER][SH_CORNER]; // how much of a pixel is inside the round upper left corner
+	uint8_t shade[256];                   // a colour of a window behind the library
+	bool shaded;                          // a window has become darker or brighter in this frame
+
+	// state file
+	char state_path[256];
+	long session; // process id of the compositor: the names of its outputs mean something in this session only
+	struct sh_place saved[MAX_WINDOWS], restore[MAX_WINDOWS];
+	double saved_origin[4], restore_origin[4]; // x y z yaw: the place they are arranged for (6.4)
+	bool has_origin;                           // restore_origin was in the file
+	int nsaved, nrestore;
+	int64_t restore_ns;
+} sh = {.listen_fd = -1, .fd = -1, .in_fd = -1, .spot.node = -1, .veil_alpha = -1};
+
+static int64_t
+sh_mono(void)
+{
+	return ts_ns(now_mono());
+}
+
+// The clock of the rules: that of the recording when one is replayed. ns
+static int64_t
+sh_now(void)
+{
+	return sp.clock_on ? sp.clock_time : sh_mono();
+}
+
+static double
+sh_seconds(void)
+{
+	return (double)sh_now() / 1e9;
+}
+
+static bool
+sh_is_window(int n)
+{
+	return n >= 0 && sh.core.nodes[n].used && sh.core.nodes[n].kind == SC_WINDOW;
+}
+
+static bool
+sh_is_panel(int n)
+{
+	return n >= 0 && sh.core.nodes[n].used && sh.core.nodes[n].kind != SC_WINDOW;
+}
+
+/*
+ * Messages to psl-shell.
+ */
+
+static struct sm_out *
+sh_msg(const char *verb)
+{
+	sm_begin(&sh.out, verb);
+	return &sh.out;
+}
+
+// Never waits. The socket holds some hundred messages; whoever does not read them is let go (sh_receive).
+static void
+sh_send(void)
+{
+	if (sh.fd < 0 || sh.broken || sm_send(sh.fd, &sh.out, -1) == 0) {
+		return;
+	}
+	if (sh.out.bad) {
+		logmsg("shell: a message is too long and was not sent");
+		return;
+	}
+	logmsg("shell: psl-shell does not take messages: %s", strerror(errno));
+	sh.broken = true;
+}
+
+static void sh_error(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void
+sh_error(const char *fmt, ...)
+{
+	char text[256];
+	va_list ap;
+	va_start(ap, fmt);
+	vsnprintf(text, sizeof(text), fmt, ap);
+	va_end(ap);
+	sm_str(sh_msg("error"), "text", text);
+	sh_send();
+}
+
+// Tells psl-shell about every window that has changed. Called between two frames, so what one frame changes is one
+// message.
+static void
+sh_tell_windows(void)
+{
+	const struct sc *c = &sh.core;
+	for (int n = 0; sh.greeted && n < SC_MAX_NODES; n++) {
+		const struct sc_node *node = &c->nodes[n];
+		if (!sh_is_window(n) || !node->placed) {
+			continue; // psl-shell learns of a window when it comes up
+		}
+		struct sh_window *win = &sh.nodes[n].win;
+		struct sh_told now;
+		memset(&now, 0, sizeof(now)); // compared as a whole
+		now.sent = true;
+		now.w = (int)lround(node->w_dp);
+		now.h = (int)lround(node->h_dp);
+		now.visible = node->visible;
+		now.min = node->min;
+		now.locked = node->locked;
+		now.only = c->only == n;
+		now.focus = c->focus == n;
+		if (!memcmp(&now, &win->told, sizeof(now))) {
+			continue;
+		}
+		win->told = now;
+		struct sm_out *o = sh_msg("window");
+		sm_str(o, "id", node->id);
+		sm_str(o, "output", win->w->output_name);
+		sm_int(o, "w", now.w);
+		sm_int(o, "h", now.h);
+		sm_int(o, "visible", now.visible);
+		sm_int(o, "min", now.min);
+		sm_int(o, "locked", now.locked);
+		sm_int(o, "only", now.only);
+		sm_int(o, "focus", now.focus);
+		sh_send();
+	}
+}
+
+/*
+ * The events file (8.6). Names come from psl-shell: whatever is not plain ASCII is escaped, so that a line is always
+ * JSON.
+ */
+
+static void
+sh_json_str(char *out, size_t cap, const char *s) // with its quotes; cut when it does not fit
+{
+	size_t n = 0;
+	out[n++] = '"';
+	for (; *s && n + 8 < cap; s++) {
+		unsigned char ch = (unsigned char)*s;
+		if (ch < ' ' || ch > '~' || ch == '"' || ch == '\\') {
+			n += (size_t)snprintf(out + n, cap - n, "\\u%04x", ch);
+		} else {
+			out[n++] = (char)ch;
+		}
+	}
+	out[n++] = '"';
+	out[n] = 0;
+}
+
+static void
+sh_log_str(const char *key, const char *value)
+{
+	char text[8 * SC_NAME];
+	sh_json_str(text, sizeof(text), value);
+	fprintf(sp.events, ",\"%s\":%s", key, text);
+}
+
+static void
+sh_log_num(const char *key, double value)
+{
+	fprintf(sp.events, ",\"%s\":%.9g", key, value);
+}
+
+static void
+sh_log_flag(const char *key, bool value)
+{
+	fprintf(sp.events, ",\"%s\":%s", key, value ? "true" : "false");
+}
+
+static void
+sh_log_begin(const char *type, int n) // n: node, or -1
+{
+	unsigned long long frame = sp.clock_on ? sp.clock_frame : g.frames + 1;
+	fprintf(sp.events, "{\"t\":%lld,\"frame\":%llu,\"type\":\"%s\"", (long long)sh_now(), frame, type);
+	if (n >= 0) {
+		sh_log_str("object", sh.core.nodes[n].id);
+	} else {
+		fputs(",\"object\":null", sp.events);
+	}
+	sp.nevents++;
+}
+
+static void
+sh_log_end(void)
+{
+	fputs("}\n", sp.events);
+	fflush(sp.events);
+}
+
+static void
+sh_log_event(const struct sc_event *e)
+{
+	if (!sp.events) {
+		return;
+	}
+	const struct sc *c = &sh.core;
+	const struct sc_node *n = e->node >= 0 ? &c->nodes[e->node] : NULL;
+	bool window = n && n->kind == SC_WINDOW;
+	bool move = e->type == SC_EV_WINDOW_MOVE, resize = e->type == SC_EV_WINDOW_RESIZE, drag = e->type == SC_EV_DRAG;
+	bool press = e->type == SC_EV_DOWN || e->type == SC_EV_LONG || e->type == SC_EV_UP || e->type == SC_EV_CLICK;
+	const char *region = n && e->region >= 0 && e->region < n->nregions ? n->regions[e->region].name : NULL;
+	bool typed = region && n->kind == SC_KEYBOARD && !strncmp(region, "key:", 4); // which key it was does not get into the file
+	sh_log_begin(sc_event_name(e->type), e->node);
+	if (region) {
+		sh_log_str("region", typed ? "key" : region);
+	}
+	if (e->corner >= 0) {
+		fprintf(sp.events, ",\"corner\":%d", e->corner);
+	}
+	if (e->by != SC_BY_NONE) {
+		sh_log_str("by", sc_source_name(e->by));
+	}
+	if (move || resize || drag || e->type == SC_EV_IMMERSION) {
+		sh_log_str("phase", sc_phase_name(e->phase));
+	}
+	if (!typed && (press || drag || e->type == SC_EV_POINT)) {
+		sh_log_num("x", e->x);
+		sh_log_num("y", e->y);
+	}
+	if (drag) {
+		sh_log_num("dx", e->dx);
+		sh_log_num("dy", e->dy);
+	}
+	if (resize) {
+		sh_log_num("w", e->w_dp);
+		sh_log_num("h", e->h_dp);
+	}
+	if (e->type == SC_EV_IMMERSION) {
+		sh_log_num("value", e->value);
+	}
+	if (e->type == SC_EV_LOCKED || e->type == SC_EV_SHOWN) {
+		sh_log_flag("on", e->flag);
+	}
+	if (drag || e->type == SC_EV_UP) {
+		sh_log_flag("held", drag ? e->held : e->flag);
+	}
+	if (e->type == SC_EV_SHOWN) {
+		sh_log_str("why", sc_reason_name(e->reason));
+	}
+	if (e->type == SC_EV_ACTION) {
+		sh_log_str("action", sc_action_name(e->action));
+	}
+	if (window && (move || resize || e->type == SC_EV_SHOWN)) {
+		fprintf(sp.events, ",\"p\":[%.9g,%.9g,%.9g],\"q\":[%.9g,%.9g,%.9g,%.9g],\"mpdp\":%.9g", n->pose.p[0], n->pose.p[1],
+		        n->pose.p[2], n->pose.q[0], n->pose.q[1], n->pose.q[2], n->pose.q[3], n->mpdp);
+	}
+	sh_log_end();
+}
+
+/*
+ * The mouse of the applications (4.5).
+ */
+
+static uint32_t
+sh_ms(void)
+{
+	return (uint32_t)(sh_mono() / SH_MS);
+}
+
+static void
+sh_log_pointer(int n, const char *what)
+{
+	sh_log_begin("pointer", n);
+	sh_log_str("do", what);
+}
+
+// The pixel the point is in, as a part of the window: right also while the output has not got the size of the window yet.
+static struct sh_spot
+sh_spot(int n, double x, double y)
+{
+	double w = fmax(1, sh.core.nodes[n].w_dp), h = fmax(1, sh.core.nodes[n].h_dp);
+	x = fmin(fmax(x, 0), w - 1);
+	y = fmin(fmax(y, 0), h - 1);
+	return (struct sh_spot){.node = n, .x = (uint32_t)x, .y = (uint32_t)y, .w = (uint32_t)w, .h = (uint32_t)h};
+}
+
+// The pointer belongs to the display of the window. sway forgets that when it reads its configuration again, and a click
+// lands in another window: the command "pointers" makes new ones. The new one comes first, it lets go of what is held.
+static void
+sh_pointer_make(int n)
+{
+	struct sh_window *win = &sh.nodes[n].win;
+	struct zwlr_virtual_pointer_v1 *old = win->pointer;
+	win->pointer = NULL;
+	if (win->w->out && g.vptr_mgr) {
+		win->pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer_with_output(g.vptr_mgr, g.seat, win->w->out->wl_output);
+	}
+	if (old) {
+		zwlr_virtual_pointer_v1_destroy(old);
+	}
+}
+
+static void
+sh_pointer_move(int n, double x, double y)
+{
+	struct zwlr_virtual_pointer_v1 *p = sh.nodes[n].win.pointer;
+	sh.spot = sh_spot(n, x, y);
+	zwlr_virtual_pointer_v1_motion_absolute(p, sh_ms(), sh.spot.x, sh.spot.y, sh.spot.w, sh.spot.h);
+	zwlr_virtual_pointer_v1_frame(p);
+	if (sp.events) {
+		sh_log_pointer(n, "move");
+		sh_log_num("x", sh.spot.x);
+		sh_log_num("y", sh.spot.y);
+		sh_log_end();
+	}
+}
+
+// A hand trembles: most steps of a point that is followed stay on the pixel, and nobody need hear of those.
+static void
+sh_pointer_follow(int n, double x, double y)
+{
+	struct sh_spot to = sh_spot(n, x, y);
+	if (memcmp(&to, &sh.spot, sizeof(to)) != 0) {
+		sh_pointer_move(n, x, y);
+	}
+}
+
+static void
+sh_pointer_button(int n, uint32_t button, bool down)
+{
+	struct zwlr_virtual_pointer_v1 *p = sh.nodes[n].win.pointer;
+	zwlr_virtual_pointer_v1_button(p, sh_ms(), button, down ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
+	zwlr_virtual_pointer_v1_frame(p);
+	if (sp.events) {
+		sh_log_pointer(n, down ? "down" : "up");
+		sh_log_str("button", button == SH_BTN_LEFT ? "left" : "right");
+		sh_log_end();
+	}
+}
+
+static void
+sh_pointer_click(int n, double x, double y, uint32_t button)
+{
+	sh_pointer_move(n, x, y);
+	sh_pointer_button(n, button, true);
+	sh_pointer_button(n, button, false);
+}
+
+// A step of 0 would mean that the finger has left. The compositor takes axis_source for the axis named last, so it
+// comes after it.
+static void
+sh_pointer_axis(int n, uint32_t axis, wl_fixed_t step)
+{
+	struct zwlr_virtual_pointer_v1 *p = sh.nodes[n].win.pointer;
+	if (step != 0) {
+		zwlr_virtual_pointer_v1_axis(p, sh_ms(), axis, step);
+		zwlr_virtual_pointer_v1_axis_source(p, WL_POINTER_AXIS_SOURCE_FINGER);
+	}
+}
+
+// The held point is dx, dy from where it began. The content follows it, so the application scrolls the other way. What
+// is less than the smallest step of the protocol comes with the next one.
+static void
+sh_pointer_scroll(int n, double dx, double dy)
+{
+	struct sh_window *win = &sh.nodes[n].win;
+	wl_fixed_t x = wl_fixed_from_double(win->dx - dx), y = wl_fixed_from_double(win->dy - dy);
+	if (x == 0 && y == 0) {
+		return;
+	}
+	win->dx -= wl_fixed_to_double(x);
+	win->dy -= wl_fixed_to_double(y);
+	sh_pointer_axis(n, WL_POINTER_AXIS_VERTICAL_SCROLL, y);
+	sh_pointer_axis(n, WL_POINTER_AXIS_HORIZONTAL_SCROLL, x);
+	zwlr_virtual_pointer_v1_frame(win->pointer);
+	if (sp.events) {
+		sh_log_pointer(n, "scroll");
+		sh_log_num("dx", wl_fixed_to_double(x));
+		sh_log_num("dy", wl_fixed_to_double(y));
+		sh_log_end();
+	}
+}
+
+static void
+sh_pointer_stop(int n)
+{
+	struct zwlr_virtual_pointer_v1 *p = sh.nodes[n].win.pointer;
+	zwlr_virtual_pointer_v1_axis_stop(p, sh_ms(), WL_POINTER_AXIS_VERTICAL_SCROLL);
+	zwlr_virtual_pointer_v1_axis_source(p, WL_POINTER_AXIS_SOURCE_FINGER);
+	zwlr_virtual_pointer_v1_axis_stop(p, sh_ms(), WL_POINTER_AXIS_HORIZONTAL_SCROLL);
+	zwlr_virtual_pointer_v1_axis_source(p, WL_POINTER_AXIS_SOURCE_FINGER);
+	zwlr_virtual_pointer_v1_frame(p);
+	if (sp.events) {
+		sh_log_pointer(n, "stop");
+		sh_log_end();
+	}
+}
+
+// Pinch and move.
+static void
+sh_scroll(const struct sc_event *e)
+{
+	struct sh_window *win = &sh.nodes[e->node].win;
+	if (e->phase == SC_BEGIN) {
+		win->dx = win->dy = 0;
+		sh_pointer_move(e->node, e->x - e->dx, e->y - e->dy);
+	}
+	if (e->phase != SC_CANCEL) {
+		sh_pointer_scroll(e->node, e->dx, e->dy);
+	}
+	if (e->phase == SC_END || e->phase == SC_CANCEL) {
+		sh_pointer_stop(e->node);
+	}
+}
+
+// Pinch, hold and move: the left button is held down.
+static void
+sh_pull(const struct sc_event *e)
+{
+	if (e->phase == SC_BEGIN) {
+		sh_pointer_move(e->node, e->x - e->dx, e->y - e->dy);
+		sh_pointer_button(e->node, SH_BTN_LEFT, true);
+	}
+	if (e->phase != SC_CANCEL) {
+		sh_pointer_follow(e->node, e->x, e->y);
+	}
+	if (e->phase == SC_END || e->phase == SC_CANCEL) {
+		sh_pointer_button(e->node, SH_BTN_LEFT, false);
+	}
+}
+
+static void
+sh_to_application(const struct sc_event *e)
+{
+	if (!sh.nodes[e->node].win.pointer) {
+		return;
+	}
+	if (e->type == SC_EV_POINT) {
+		sh_pointer_follow(e->node, e->x, e->y);
+	} else if (e->type == SC_EV_CLICK) {
+		sh_pointer_click(e->node, e->x, e->y, SH_BTN_LEFT);
+	} else if (e->type == SC_EV_UP && e->flag) {
+		sh_pointer_click(e->node, e->x, e->y, SH_BTN_RIGHT);
+	} else if (e->type == SC_EV_DRAG && e->held) {
+		sh_pull(e);
+	} else if (e->type == SC_EV_DRAG) {
+		sh_scroll(e);
+	}
+}
+
+/*
+ * Events of the rules engine.
+ */
+
+static void
+sh_to_shell(const struct sc_event *e) // 8.3
+{
+	const struct sc_node *n = e->node >= 0 ? &sh.core.nodes[e->node] : NULL;
+	bool window = n && n->kind == SC_WINDOW;
+	struct sm_out *o = sh_msg(sc_event_name(e->type));
+	if (n) {
+		sm_str(o, "id", n->id);
+	}
+	if (n && !window && e->region >= 0 && e->region < n->nregions) {
+		sm_str(o, "region", n->regions[e->region].name);
+	}
+	switch (e->type) {
+	case SC_EV_HOVER: break;
+	case SC_EV_DOWN:
+	case SC_EV_LONG:
+	case SC_EV_CLICK:
+	case SC_EV_UP:
+		if (window) {
+			return;
+		}
+		sm_num(o, "x", e->x);
+		sm_num(o, "y", e->y);
+		sm_str(o, "by", sc_source_name(e->by));
+		if (e->type == SC_EV_UP) {
+			sm_int(o, "long", e->flag);
+		}
+		break;
+	case SC_EV_DRAG:
+		if (window) {
+			return;
+		}
+		sm_str(o, "phase", sc_phase_name(e->phase));
+		sm_num(o, "x", e->x);
+		sm_num(o, "y", e->y);
+		sm_num(o, "dx", e->dx);
+		sm_num(o, "dy", e->dy);
+		sm_int(o, "held", e->held);
+		break;
+	case SC_EV_WINDOW_RESIZE:
+		// Pulled past the largest size only the picture gets larger (3.3). A new swapchain for every such size would stay
+		// until the session ends.
+		sm_int(o, "w", lround(fmin(e->w_dp, sh.core.cfg.max_w)));
+		sm_int(o, "h", lround(fmin(e->h_dp, sh.core.cfg.max_h)));
+		sm_str(o, "phase", sc_phase_name(e->phase));
+		break;
+	case SC_EV_SHOWN:
+		if (window) {
+			return; // sh_tell_windows()
+		}
+		sm_int(o, "on", e->flag);
+		sm_str(o, "why", sc_reason_name(e->reason));
+		break;
+	case SC_EV_IMMERSION:
+		sm_num(o, "value", e->value);
+		sm_str(o, "phase", sc_phase_name(e->phase));
+		break;
+	case SC_EV_ACTION:
+		sm_str(o, "name", sc_action_name(e->action));
+		sm_str(o, "by", sc_source_name(e->by));
+		break;
+	default: return;
+	}
+	sh_send();
+}
+
+// The dot at the corner of a window is held as long as the user pulls there (8.3). The rules engine only says that the
+// window gets another size.
+static void
+sh_corner_held(const struct sc_event *e)
+{
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		const struct sc_node *dot = &sh.core.nodes[n];
+		if (sh_is_panel(n) && dot->kind == SC_CORNER && e->phase != SC_MOVE) {
+			sh_to_shell(&(struct sc_event){.type = e->phase == SC_BEGIN ? SC_EV_DOWN : SC_EV_UP, .node = n, .region = 0,
+			                               .x = dot->w_dp / 2, .y = dot->h_dp / 2, .by = e->by, .corner = -1});
+		}
+	}
+}
+
+// Everything the rules engine has to say. Called after every step and after everything that asks it for something.
+static void
+sh_drain(void)
+{
+	struct sc_event e;
+	while (sc_event_next(&sh.core, &e)) {
+		sh_log_event(&e);
+		if (sh.greeted && !sh.quiet) {
+			sh_to_shell(&e);
+			if (e.type == SC_EV_WINDOW_RESIZE) {
+				sh_corner_held(&e);
+			}
+		}
+		if (e.node >= 0 && sh.core.nodes[e.node].kind == SC_WINDOW && e.region < 0) {
+			sh_to_application(&e);
+		}
+		if (e.type == SC_EV_WINDOW_RESIZE) {
+			struct sh_window *win = &sh.nodes[e.node].win;
+			win->want_w = (int)lround(e.w_dp);
+			win->want_h = (int)lround(e.h_dp);
+			win->want_ns = sh_mono() + SH_RESIZE_WAIT_MS * SH_MS;
+		}
+	}
+}
+
+/*
+ * Pictures: swapchains.
+ */
+
+static double
+sh_decode(double v) // sRGB, 0 ... 1
+{
+	return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);
+}
+
+static double
+sh_encode(double v)
+{
+	return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055;
+}
+
+static void
+sh_tables(void)
+{
+	for (int a = 0; a < 256; a++) {
+		for (int v = 0; v < 256; v++) {
+			// v is a colour that was multiplied by a as it is encoded; the runtime multiplies light.
+			double colour = a ? fmin(1, (double)v / a) : 0;
+			sh.blend[a][v] = a == 255 ? (uint8_t)v : (uint8_t)lround(255 * sh_encode(sh_decode(colour) * a / 255));
+		}
+		sh.shade[a] = (uint8_t)lround(a * SH_SHADE);
+	}
+	for (int y = 0; y < SH_CORNER; y++) {
+		for (int x = 0; x < SH_CORNER; x++) {
+			double inside = SH_CORNER + 0.5 - hypot(SH_CORNER - x - 0.5, SH_CORNER - y - 0.5);
+			sh.corner[y][x] = (uint8_t)lround(255 * fmin(fmax(inside, 0), 1));
+		}
+	}
+}
+
+static struct sh_rect
+sh_union(struct sh_rect a, struct sh_rect b)
+{
+	if (a.x0 >= a.x1) {
+		return b;
+	}
+	if (b.x0 >= b.x1) {
+		return a;
+	}
+	return (struct sh_rect){a.x0 < b.x0 ? a.x0 : b.x0, a.y0 < b.y0 ? a.y0 : b.y0, a.x1 > b.x1 ? a.x1 : b.x1,
+	                        a.y1 > b.y1 ? a.y1 : b.y1};
+}
+
+static bool
+sh_chain_make(struct sh_chain *c, int w, int h)
+{
+	*c = (struct sh_chain){.w = w, .h = h, .owner = -1};
+	if (!xr_ok(swapchain_create((uint32_t)w + 2 * SH_RIM, (uint32_t)h + 2 * SH_RIM, &c->handle), "xrCreateSwapchain")) {
+		return false;
+	}
+	c->count = swapchain_images(c->handle, c->images);
+	return true;
+}
+
+static int
+sh_chain_add(int w, int h, bool window) // -1: failed
+{
+	if (sh.nchains >= SH_MAX_CHAINS || !sh_chain_make(&sh.chains[sh.nchains], w, h)) {
+		return -1;
+	}
+	sh.chains[sh.nchains].window = window;
+	return sh.nchains++;
+}
+
+// Before the first frame, while the runtime has nothing to draw.
+static void
+sh_xr_ready(void)
+{
+	static const struct
+	{
+		int w, h, count;
+	} sizes[] = {{2304, 1792, 2}, {2880, 320, 1}, {1024, 1472, 2}, {576, 448, 1}, {640, 256, 22}}; // for 2 pixels per dp
+	int64_t t0 = sh_mono();
+	double mb = 0;
+	if (!sh_chain_make(&sh.veil, 16, 16)) {
+		DIE("shell: not a single swapchain can be made");
+	}
+	for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+		for (int k = 0; k < sizes[i].count; k++) {
+			sh_chain_add(sizes[i].w * sh.scale / 2, sizes[i].h * sh.scale / 2, false);
+		}
+	}
+	for (int k = 0; k < SH_WINDOW_CHAINS || k < sh.nrestore; k++) {
+		sh_chain_add(SC_MIN_W, SC_MIN_H, true);
+	}
+	for (int i = 0; i < sh.nchains; i++) {
+		mb += (double)sh.chains[i].w * sh.chains[i].h * 4 * sh.chains[i].count / (1 << 20);
+	}
+	sh.restore_ns = sh_mono() + SH_RESTORE_MS * SH_MS;
+	logmsg("shell: %d swapchains, %.0f MiB, in %.2f s", sh.nchains, mb, (double)(sh_mono() - t0) / 1e9);
+}
+
+static int
+sh_chain_area(const struct sh_chain *c)
+{
+	return c->w * c->h;
+}
+
+// Whether the picture of its owner is needed. The dock is only away for a while, and nothing else is as wide.
+static bool
+sh_chain_busy(const struct sh_chain *c)
+{
+	const struct sc_node *n = c->owner >= 0 ? &sh.core.nodes[c->owner] : NULL;
+	return n && (n->visible || n->kind == SC_DOCK);
+}
+
+static int
+sh_chain_find(int w, int h, bool window) // the smallest one that is large enough, -1: none
+{
+	int best = -1;
+	for (int i = 0; i < sh.nchains; i++) {
+		const struct sh_chain *c = &sh.chains[i], *b = best >= 0 ? &sh.chains[best] : NULL;
+		if (c->window != window || c->w < w || c->h < h || sh_chain_busy(c)) {
+			continue;
+		}
+		// Of equal ones rather one without a picture than one whose picture would have to be uploaded again.
+		if (!b || sh_chain_area(c) < sh_chain_area(b) || (sh_chain_area(c) == sh_chain_area(b) && c->owner < 0 && b->owner >= 0)) {
+			best = i;
+		}
+	}
+	return best;
+}
+
+static void
+sh_chain_leave(int n)
+{
+	if (sh.nodes[n].chain >= 0) {
+		sh.chains[sh.nodes[n].chain].owner = -1;
+		sh.nodes[n].chain = -1;
+	}
+	sh.nodes[n].dirty = true;
+}
+
+static int
+sh_round_up(int v, int step)
+{
+	return (v + step - 1) / step * step;
+}
+
+// Sees to it that a node has a swapchain that is large enough. false: there is none for it now.
+static bool
+sh_chain_get(int n, int w, int h)
+{
+	struct sh_node *s = &sh.nodes[n];
+	if (s->chain >= 0 && sh.chains[s->chain].w >= w && sh.chains[s->chain].h >= h) {
+		return true;
+	}
+	bool window = sh_is_window(n);
+	int i = sh_chain_find(w, h, window);
+	if (i < 0) {
+		if (sh_mono() < sh.chain_retry_ns) {
+			return false;
+		}
+		int cw = window ? (w > SC_MIN_W ? w : SC_MIN_W) : sh_round_up(w, 256);
+		int ch = window ? (h > SC_MIN_H ? h : SC_MIN_H) : sh_round_up(h, 128);
+		i = sh_chain_add(cw, ch, window);
+		logmsg("shell: %s for %s: a swapchain of %dx%d while frames are made", i < 0 ? "failed" : "made", sh.core.nodes[n].id, cw, ch);
+		if (i < 0) {
+			sh.chain_retry_ns = sh_mono() + SH_CHAIN_RETRY_MS * SH_MS;
+			return false;
+		}
+	}
+	struct sh_chain *c = &sh.chains[i];
+	if (c->owner >= 0) {
+		sh_chain_leave(c->owner);
+	}
+	sh_chain_leave(n);
+	c->owner = n;
+	s->chain = i;
+	return true;
+}
+
+// A part of the picture has changed, or all of it (NULL).
+static void
+sh_damage(int n, const struct sh_rect *r)
+{
+	struct sh_node *s = &sh.nodes[n];
+	s->dirty = true;
+	if (s->chain < 0) {
+		return;
+	}
+	struct sh_chain *c = &sh.chains[s->chain];
+	// With the rim, and where there is room one more column and row behind it: the runtime filters a little beyond the
+	// rectangle it shows.
+	const struct sh_rect all = {-SH_RIM, -SH_RIM, (s->pw < c->w ? s->pw + 1 : c->w) + SH_RIM,
+	                            (s->ph < c->h ? s->ph + 1 : c->h) + SH_RIM};
+	for (uint32_t i = 0; i < c->count; i++) {
+		c->stale[i] = r ? sh_union(c->stale[i], *r) : all;
+	}
+}
+
+/*
+ * Pictures: uploads.
+ */
+
+static uint32_t
+sh_convert(uint32_t p) // 8.4: a premultiplied pixel, B G R A in memory
+{
+	const uint8_t *t = sh.blend[p >> 24];
+	return (p & 0xff000000u) | (uint32_t)t[p >> 16 & 255] << 16 | (uint32_t)t[p >> 8 & 255] << 8 | t[p & 255];
+}
+
+static uint32_t
+sh_cover(uint32_t p, uint32_t a) // an opaque pixel of which a / 255 is inside the shape
+{
+	uint32_t r = ((p >> 16 & 255) * a + 127) / 255, gr = ((p >> 8 & 255) * a + 127) / 255, b = ((p & 255) * a + 127) / 255;
+	return sh_convert(a << 24 | r << 16 | gr << 8 | b);
+}
+
+// One row of the picture of a window: opaque, with the round corners cut out.
+static void
+sh_window_row(const struct sh_window *win, int y, uint32_t *d)
+{
+	const struct window *w = win->w;
+	const uint32_t *s = (const uint32_t *)(const void *)w->pixels + (size_t)y * w->pix_w;
+	int width = (int)w->pix_w, height = (int)w->pix_h, edge = y < height - 1 - y ? y : height - 1 - y;
+	for (int x = 0; x < width; x++) {
+		d[x] = s[x] | 0xff000000u; // the byte is undefined in XRGB8888
+	}
+	for (int x = 0; win->dark && x < width; x++) {
+		d[x] = 0xff000000u | (uint32_t)sh.shade[d[x] >> 16 & 255] << 16 | (uint32_t)sh.shade[d[x] >> 8 & 255] << 8 | sh.shade[d[x] & 255];
+	}
+	for (int x = 0; edge < SH_CORNER && x < SH_CORNER && x < width - 1 - x; x++) {
+		uint32_t a = sh.corner[edge][x];
+		d[x] = sh_cover(d[x], a);
+		d[width - 1 - x] = sh_cover(d[width - 1 - x], a);
+	}
+}
+
+static uint32_t *
+sh_staging(const struct sh_chain *c) // enough for a whole image
+{
+	size_t need = (size_t)(c->w + 2 * SH_RIM) * (size_t)(c->h + 2 * SH_RIM) * 4;
+	if (sh.staging.size < need) {
+		staging_destroy(&sh.staging);
+		staging_create(&sh.staging, need);
+	}
+	return (uint32_t *)(void *)sh.staging.map;
+}
+
+static VkBufferImageCopy
+sh_copy(struct sh_rect r) // where the staging memory goes
+{
+	return (VkBufferImageCopy){.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+	                           .imageOffset = {r.x0 + SH_RIM, r.y0 + SH_RIM, 0},
+	                           .imageExtent = {(uint32_t)(r.x1 - r.x0), (uint32_t)(r.y1 - r.y0), 1}};
+}
+
+// Fills the staging memory with a part of the picture of a node; what is outside of it is transparent.
+static void
+sh_stage(int n, struct sh_rect r, uint32_t *to)
+{
+	const struct sh_node *s = &sh.nodes[n];
+	int x0 = r.x0 > 0 ? r.x0 : 0, x1 = r.x1 < s->pw ? r.x1 : s->pw;
+	size_t width = (size_t)(r.x1 - r.x0), left = (size_t)(x0 - r.x0), w = (size_t)(x1 - x0);
+	for (int y = r.y0; y < r.y1; y++, to += width) {
+		uint32_t *d = to + left;
+		if (y < 0 || y >= s->ph) {
+			memset(to, 0, width * 4);
+			continue;
+		}
+		if (sh_is_window(n)) {
+			sh_window_row(&s->win, y, d); // windows always change as a whole
+		} else {
+			memcpy(d, s->panel.px + (size_t)y * (size_t)s->pw + x0, w * 4);
+		}
+		for (size_t x = 0; !g.format_bgra && x < w; x++) {
+			d[x] = (d[x] & 0xff00ff00u) | (d[x] >> 16 & 255) | (d[x] & 255) << 16;
+		}
+		memset(to, 0, left * 4);
+		memset(d + w, 0, (width - left - w) * 4);
+	}
+}
+
+// Brings the picture of a node into its swapchain; w, h: its size.
+static bool
+sh_upload(int n, int w, int h)
+{
+	struct sh_node *s = &sh.nodes[n];
+	bool other = s->chain < 0 || s->pw != w || s->ph != h;
+	if (!sh_chain_get(n, w, h)) {
+		return false;
+	}
+	s->pw = w;
+	s->ph = h;
+	if (other || sh_is_window(n)) {
+		sh_damage(n, NULL);
+	}
+	if (!s->dirty) {
+		return true;
+	}
+	struct sh_chain *c = &sh.chains[s->chain];
+	uint32_t i = swapchain_acquire(c->handle);
+	VkBufferImageCopy region = sh_copy(c->stale[i]);
+	sh_stage(n, c->stale[i], sh_staging(c));
+	swapchain_write(c->handle, c->images[i], &sh.staging, &region);
+	c->stale[i] = (struct sh_rect){0};
+	s->dirty = false;
+	s->uploads++;
+	return true;
+}
+
+/*
+ * Panels: nodes that psl-shell draws (8.2).
+ */
+
+static void
+sh_canvas_drop(struct sh_canvas *cv)
+{
+	if (cv->fd >= 0) {
+		close(cv->fd);
+	}
+	*cv = (struct sh_canvas){.fd = -1};
+}
+
+static void
+sh_node_reset(int n)
+{
+	struct sh_node *s = &sh.nodes[n];
+	memset(s, 0, sizeof(*s));
+	s->chain = s->panel.on.fd = s->panel.next.fd = -1;
+}
+
+static void
+sh_node_clear(int n)
+{
+	struct sh_panel *p = &sh.nodes[n].panel;
+	sh_chain_leave(n);
+	sh_canvas_drop(&p->on);
+	sh_canvas_drop(&p->next);
+	free(p->px);
+	sh_node_reset(n);
+}
+
+// Attaches the panels that have waited for this node, or that hung on it when it was here before.
+static void
+sh_attach_to(int parent)
+{
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		const struct sh_panel *p = &sh.nodes[n].panel;
+		if (sh_is_panel(n) && p->parent[0] && !strcmp(p->parent, sh.core.nodes[parent].id)) {
+			sc_node_attach(&sh.core, n, parent, p->ax, p->ay, p->align, p->lift);
+		}
+	}
+}
+
+static int
+sh_panel_add(const char *id, enum sc_kind kind) // -1: no room
+{
+	int panels = 0;
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		panels += sh_is_panel(n);
+	}
+	int n = panels < SH_MAX_PANELS ? sc_node_add(&sh.core, id, kind) : -1;
+	if (n >= 0) {
+		sh_attach_to(n);
+	}
+	return n;
+}
+
+static void
+sh_panel_remove(int n)
+{
+	sc_node_remove(&sh.core, n);
+	sh_drain();
+	sh_node_clear(n);
+}
+
+// Names go into messages, into the events file and into the answers of commands.
+static bool
+sh_id_ok(const char *id)
+{
+	size_t len = strlen(id);
+	if (len == 0 || len >= SC_NAME) {
+		return false;
+	}
+	for (const char *p = id; *p; p++) {
+		if (*p <= ' ' || *p > '~' || *p == '"' || *p == '\\') {
+			return false;
+		}
+	}
+	return true;
+}
+
+// The node a message is about. window: it has to be one, or must not be one.
+static int
+sh_node_of(const struct sm_msg *m, bool window) // -1: psl-shell has been told what is wrong
+{
+	const char *id = sm_get_or(m, "id", "");
+	int n = sc_node_find(&sh.core, id);
+	if (window ? sh_is_window(n) : sh_is_panel(n)) {
+		return n;
+	}
+	sh_error("%s: there is no %s %.40s", m->verb, window ? "window" : "panel", id);
+	return -1;
+}
+
+static int
+sh_from(const struct sm_msg *m) // -1: not given, or gone
+{
+	const char *from = sm_get(m, "from");
+	return from ? sc_node_find(&sh.core, from) : -1;
+}
+
+// Memory that another process gives us can become shorter at any time. It is only read with pread(), never mapped:
+// a file that is too short is an error then, and not a signal.
+static bool
+sh_canvas_ok(const struct sh_canvas *cv)
+{
+	struct stat st;
+	return cv->fd >= 0 && fcntl(cv->fd, F_GET_SEALS) >= 0 && fstat(cv->fd, &st) == 0 &&
+	       st.st_size >= (off_t)cv->pw * cv->ph * 4;
+}
+
+static void
+sh_on_panel(const struct sm_msg *m)
+{
+	const char *id = sm_get_or(m, "id", "");
+	int kind = sc_kind_from_name(sm_get_or(m, "kind", "")), scale = sm_int_or(m, "scale", 1);
+	if (!sh_id_ok(id) || kind < 0 || kind == SC_WINDOW) {
+		sh_error("panel: bad id or kind");
+		return;
+	}
+	struct sh_canvas cv = {.fd = sh.in_fd, .w = sm_num_or(m, "w", 0), .h = sm_num_or(m, "h", 0)};
+	if (scale < 1 || scale > SH_MAX_SCALE || !(cv.w * scale >= 1 && cv.h * scale >= 1) || cv.w * scale > SH_MAX_SIDE ||
+	    cv.h * scale > SH_MAX_SIDE) {
+		sh_error("panel: bad size of %s", id);
+		return;
+	}
+	cv.pw = (int)lround(cv.w * scale);
+	cv.ph = (int)lround(cv.h * scale);
+	if (!sh_canvas_ok(&cv)) {
+		sh_error("panel: %s came without a memfd of %dx%d pixels", id, cv.pw, cv.ph);
+		return;
+	}
+	int n = sc_node_find(&sh.core, id);
+	if (n >= 0 && (int)sh.core.nodes[n].kind != kind) {
+		sh_error("panel: %s is a %s", id, sc_kind_name(sh.core.nodes[n].kind));
+		return;
+	}
+	n = n >= 0 ? n : sh_panel_add(id, (enum sc_kind)kind);
+	if (n < 0) {
+		sh_error("panel: no room for %s", id);
+		return;
+	}
+	struct sh_panel *p = &sh.nodes[n].panel;
+	sh_canvas_drop(&p->next);
+	p->next = cv;
+	p->nregions = -1;
+	sh.in_fd = -1;
+}
+
+static bool
+sh_region_parse(const char *text, struct sc_region *r) // NAME:KIND:X,Y,W,H; the name may contain colons
+{
+	char s[256], junk;
+	if (strlen(text) >= sizeof(s)) {
+		return false;
+	}
+	strcpy(s, text);
+	char *box = strrchr(s, ':');
+	if (box) {
+		*box++ = 0;
+	}
+	char *kind = box ? strrchr(s, ':') : NULL;
+	if (!kind) {
+		return false;
+	}
+	*kind++ = 0;
+	int k = sc_region_kind_from_name(kind);
+	if (!s[0] || strlen(s) >= sizeof(r->name) || k < 0 || sscanf(box, "%lf,%lf,%lf,%lf%c", &r->x, &r->y, &r->w, &r->h, &junk) != 4) {
+		return false;
+	}
+	strcpy(r->name, s);
+	r->kind = (enum sc_region_kind)k;
+	return fabs(r->x) <= SH_MAX_SIDE && fabs(r->y) <= SH_MAX_SIDE && r->w >= 0 && r->w <= SH_MAX_SIDE && r->h >= 0 &&
+	       r->h <= SH_MAX_SIDE;
+}
+
+static void
+sh_on_regions(const struct sm_msg *m)
+{
+	static struct sc_region all[SC_MAX_REGIONS];
+	int n = sh_node_of(m, false), count = 0;
+	if (n < 0) {
+		return;
+	}
+	for (int i = 0; i < m->n; i++) {
+		if (strcmp(m->pair[i].key, "r")) {
+			continue;
+		}
+		if (count >= SC_MAX_REGIONS || !sh_region_parse(m->pair[i].value, &all[count])) {
+			sh_error("regions: too many for %s, or not NAME:KIND:X,Y,W,H", sh.core.nodes[n].id);
+			return;
+		}
+		count++;
+	}
+	struct sh_panel *p = &sh.nodes[n].panel;
+	if (p->next.fd >= 0) { // they belong to the canvas that is not shown yet
+		memcpy(p->regions, all, sizeof(all));
+		p->nregions = count;
+	} else {
+		sc_node_regions(&sh.core, n, all, count);
+	}
+}
+
+static bool
+sh_canvas_read(int n, struct sh_rect r)
+{
+	static uint32_t *rows;
+	static size_t rows_size;
+	const struct sh_canvas *cv = &sh.nodes[n].panel.on;
+	size_t stride = (size_t)cv->pw * 4, size = stride * (size_t)(r.y1 - r.y0);
+	if (size > rows_size) {
+		free(rows);
+		rows = malloc(size);
+		rows_size = rows ? size : 0;
+	}
+	for (size_t got = 0; got < size;) {
+		ssize_t k = pread(cv->fd, (uint8_t *)rows + got, size - got, (off_t)((size_t)r.y0 * stride + got));
+		if (k <= 0 && !(k < 0 && errno == EINTR)) {
+			return false;
+		}
+		got += k > 0 ? (size_t)k : 0;
+	}
+	for (int y = r.y0; rows && y < r.y1; y++) {
+		const uint32_t *s = rows + (size_t)(y - r.y0) * (size_t)cv->pw;
+		uint32_t *d = sh.nodes[n].panel.px + (size_t)y * (size_t)cv->pw;
+		for (int x = r.x0; x < r.x1; x++) {
+			d[x] = sh_convert(s[x]);
+		}
+	}
+	return rows != NULL;
+}
+
+// The first commit of a new canvas: it takes the place of the old one, together with its size and its regions.
+static bool
+sh_canvas_take(int n)
+{
+	struct sh_panel *p = &sh.nodes[n].panel;
+	uint32_t *px = calloc((size_t)p->next.pw * (size_t)p->next.ph, 4);
+	if (!px) {
+		return false;
+	}
+	free(p->px);
+	p->px = px;
+	sh_canvas_drop(&p->on);
+	p->on = p->next;
+	p->next.fd = -1;
+	sh_chain_leave(n); // the picture in the swapchain has another size
+	sc_node_size(&sh.core, n, p->on.w, p->on.h);
+	if (p->nregions >= 0) {
+		sc_node_regions(&sh.core, n, p->regions, p->nregions);
+	}
+	return true;
+}
+
+// Takes over what psl-shell has drawn. false: there is nothing to take
+static bool
+sh_canvas_commit(int n, const struct sm_msg *m)
+{
+	struct sh_panel *p = &sh.nodes[n].panel;
+	bool fresh = p->next.fd >= 0;
+	if (fresh ? !sh_canvas_take(n) : p->on.fd < 0) {
+		return false;
+	}
+	double x = sm_num_or(m, "x", 0), y = sm_num_or(m, "y", 0), w = sm_num_or(m, "w", p->on.pw), h = sm_num_or(m, "h", p->on.ph);
+	struct sh_rect r = {0, 0, p->on.pw, p->on.ph};
+	if (!fresh) {
+		r = (struct sh_rect){(int)fmax(0, fmin(x, r.x1)), (int)fmax(0, fmin(y, r.y1)), (int)fmax(0, fmin(x + w, r.x1)),
+		                     (int)fmax(0, fmin(y + h, r.y1))};
+	}
+	if (r.x0 < r.x1 && r.y0 < r.y1) {
+		if (!sh_canvas_read(n, r)) {
+			return false;
+		}
+		sh_damage(n, &r);
+	}
+	p->commits++;
+	return true;
+}
+
+static void
+sh_on_commit(const struct sm_msg *m)
+{
+	int n = sh_node_of(m, false);
+	if (n < 0) {
+		return;
+	}
+	struct sh_panel *p = &sh.nodes[n].panel;
+	if (!sh_canvas_commit(n, m)) {
+		sh_error("commit: the memory of %s is missing or too small", sh.core.nodes[n].id);
+	}
+	struct sm_out *o = sh_msg("done"); // in any case: psl-shell waits for it before it draws again
+	sm_str(o, "id", sh.core.nodes[n].id);
+	sm_str(o, "n", sm_get_or(m, "n", "0"));
+	sh_send();
+	if (p->show && p->on.fd >= 0) {
+		p->show = false;
+		sc_show(&sh.core, n, sc_node_find(&sh.core, p->from));
+	}
+}
+
+static void
+sh_on_attach(const struct sm_msg *m)
+{
+	int n = sh_node_of(m, false);
+	if (n < 0) {
+		return;
+	}
+	struct sh_panel *p = &sh.nodes[n].panel;
+	const char *parent = sm_get_or(m, "parent", "");
+	if (!sc_kind_attached(sh.core.nodes[n].kind) || !sh_id_ok(parent)) {
+		sh_error("attach: %s cannot be attached to %.40s", sh.core.nodes[n].id, parent);
+		return;
+	}
+	snprintf(p->parent, sizeof(p->parent), "%s", parent);
+	p->ax = sm_num_or(m, "x", 0);
+	p->ay = sm_num_or(m, "y", 0);
+	p->align = strcmp(sm_get_or(m, "align", "below"), "above") ? SC_BELOW : SC_ABOVE;
+	p->lift = sm_num_or(m, "lift", 0);
+	sc_node_attach(&sh.core, n, sc_node_find(&sh.core, parent), p->ax, p->ay, p->align, p->lift);
+}
+
+static void
+sh_on_show(const struct sm_msg *m)
+{
+	int n = sh_node_of(m, false);
+	if (n < 0) {
+		return;
+	}
+	struct sh_panel *p = &sh.nodes[n].panel;
+	if (p->on.fd >= 0) {
+		sc_show(&sh.core, n, sh_from(m));
+	} else { // there is nothing to look at yet
+		p->show = true;
+		snprintf(p->from, sizeof(p->from), "%s", sm_get_or(m, "from", ""));
+	}
+}
+
+static void
+sh_on_hide(const struct sm_msg *m)
+{
+	int n = sh_node_of(m, false);
+	if (n >= 0) {
+		sh.nodes[n].panel.show = false;
+		sc_hide(&sh.core, n);
+	}
+}
+
+static void
+sh_on_drop(const struct sm_msg *m)
+{
+	int n = sh_node_of(m, false);
+	if (n >= 0) {
+		sh_panel_remove(n);
+	}
+}
+
+/*
+ * The other messages of psl-shell.
+ */
+
+static void
+sh_on_expect(const struct sm_msg *m)
+{
+	const char *id = sm_get_or(m, "id", "");
+	if (!id_ok(id)) {
+		sh_error("expect: bad id");
+		return;
+	}
+	// A menu will be gone when the window comes up. What it belongs to is as good.
+	int from = sh_from(m);
+	while (from >= 0 && sc_kind_attached(sh.core.nodes[from].kind)) {
+		from = sh.core.nodes[from].parent;
+	}
+	for (int k = 0; k < SH_EXPECTED; k++) {
+		if (!strcmp(sh.expected[k].id, id)) {
+			sh.expected[k].id[0] = 0; // that one has not come up
+		}
+	}
+	int i = sh.nexpected++ % SH_EXPECTED;
+	snprintf(sh.expected[i].id, sizeof(sh.expected[i].id), "%s", id);
+	snprintf(sh.expected[i].from, sizeof(sh.expected[i].from), "%s", from >= 0 ? sh.core.nodes[from].id : "");
+}
+
+static int
+sh_expected_from(const char *id) // -1: nobody has said from where
+{
+	for (int i = 0; i < SH_EXPECTED; i++) {
+		if (!strcmp(sh.expected[i].id, id)) {
+			sh.expected[i].id[0] = 0;
+			return sc_node_find(&sh.core, sh.expected[i].from);
+		}
+	}
+	return -1;
+}
+
+static void
+sh_on_win(const struct sm_msg *m)
+{
+	int n = sh_node_of(m, true), from = sh_from(m);
+	const char *what = sm_get_or(m, "do", "");
+	if (n < 0) {
+		return;
+	}
+	struct sc *c = &sh.core;
+	if (!strcmp(what, "raise") || !strcmp(what, "restore")) {
+		sc_window_raise(c, n, from);
+	} else if (!strcmp(what, "min")) {
+		sc_window_min(c, n, true);
+	} else if (!strcmp(what, "lock") || !strcmp(what, "unlock")) {
+		sc_window_lock(c, n, what[0] == 'l');
+	} else if (!strcmp(what, "only")) {
+		sc_window_only(c, n);
+	} else if (!strcmp(what, "unonly")) {
+		sc_window_only(c, -1);
+	} else {
+		sh_error("win: %.40s is not one of raise, min, restore, lock, unlock, only, unonly", what);
+	}
+}
+
+static void
+sh_on_set(const struct sm_msg *m)
+{
+	static const struct
+	{
+		const char *name;
+		double close, open; // 5.1
+	} pinch[] = {{"light", 0.025, 0.040}, {"standard", 0.015, 0.030}, {"firm", 0.010, 0.022}};
+	static const struct
+	{
+		const char *name;
+		double k; // 2.2
+	} size[] = {{"large", 0.839}, {"medium", 0.943}, {"small", 1.0}};
+	struct sc_config *cfg = &sh.core.cfg;
+	const char *v = sm_get_or(m, "pointing", "");
+	if (!strcmp(v, "eyes") || !strcmp(v, "head")) {
+		cfg->pointing = v[0] == 'e' ? SC_POINT_EYES : SC_POINT_HEAD;
+	}
+	for (int i = 0; i < 3; i++) {
+		if (!strcmp(sm_get_or(m, "pinch", ""), pinch[i].name)) {
+			cfg->pinch_close_m = pinch[i].close;
+			cfg->pinch_open_m = pinch[i].open;
+		}
+		if (!strcmp(sm_get_or(m, "window_size", ""), size[i].name)) {
+			sc_set_window_k(&sh.core, size[i].k); // at once: in a replay that stands still there is no next step
+		}
+	}
+}
+
+static void
+sh_on_immersion(const struct sm_msg *m)
+{
+	double v;
+	if (sm_get_num(m, "value", &v)) {
+		// psl-shell knows this value, and by the time it came back it would be an old one under a slider that is moved.
+		// When it has come to rest it is told.
+		sh_drain();
+		sh.quiet = true;
+		sc_set_immersion(&sh.core, v);
+		sh_drain();
+		sh.quiet = false;
+	}
+}
+
+static void
+sh_on_do(const struct sm_msg *m)
+{
+	const char *what = sm_get_or(m, "name", "");
+	if (!strcmp(what, "home")) {
+		sc_home(&sh.core, SC_BY_PROGRAM);
+	} else if (!strcmp(what, "recenter")) {
+		sc_recenter(&sh.core, SC_BY_PROGRAM);
+	} else if (!strcmp(what, "room_on") || !strcmp(what, "room_off")) {
+		sc_room(&sh.core, !strcmp(what, "room_on"), SC_BY_PROGRAM);
+	} else {
+		sh_error("do: %.40s is not one of home, recenter, room_on, room_off", what);
+	}
+}
+
+static void
+sh_on_hello(const struct sm_msg *m)
+{
+	if (sm_int_or(m, "version", 0) != SM_VERSION) {
+		sh_error("hello: this is version %d of the protocol", SM_VERSION);
+		sh.broken = true;
+		return;
+	}
+	sh.greeted = true;
+	struct sm_out *o = sh_msg("hello");
+	sm_int(o, "version", SM_VERSION);
+	sm_int(o, "scale", sh.scale);
+	sm_int(o, "mr", g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND);
+	sh_send();
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		sh.nodes[n].win.told.sent = false;
+	}
+	sh_tell_windows();
+	logmsg("shell: psl-shell is connected");
+}
+
+static void
+sh_message(const struct sm_msg *m)
+{
+	static const struct
+	{
+		const char *verb;
+		void (*fn)(const struct sm_msg *m);
+	} verbs[] = {
+	    {"panel", sh_on_panel},   {"regions", sh_on_regions}, {"commit", sh_on_commit},       {"attach", sh_on_attach},
+	    {"show", sh_on_show},     {"hide", sh_on_hide},       {"drop", sh_on_drop},           {"expect", sh_on_expect},
+	    {"win", sh_on_win},       {"set", sh_on_set},         {"immersion", sh_on_immersion}, {"do", sh_on_do},
+	};
+	if (!strcmp(m->verb, "hello")) {
+		sh_on_hello(m);
+		return;
+	}
+	if (!sh.greeted) {
+		sh_error("%.40s: hello comes first", m->verb);
+		return;
+	}
+	for (size_t i = 0; i < sizeof(verbs) / sizeof(verbs[0]); i++) {
+		if (!strcmp(m->verb, verbs[i].verb)) {
+			verbs[i].fn(m);
+		}
+	}
+}
+
+/*
+ * The connection (8.1).
+ */
+
+static void
+sh_disconnect(const char *why)
+{
+	if (sh.fd < 0) {
+		return;
+	}
+	logmsg("shell: %s; its panels go away, the windows stay", why);
+	close(sh.fd);
+	sh.fd = -1;
+	sh.greeted = sh.broken = false;
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		if (sh_is_panel(n)) {
+			sh_panel_remove(n);
+		}
+	}
+}
+
+static void
+sh_accept(void)
+{
+	int fd = accept4(sh.listen_fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
+	struct ucred peer;
+	socklen_t len = sizeof(peer);
+	if (fd < 0) {
+		return;
+	}
+	if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &len) != 0 || peer.uid != getuid()) {
+		close(fd);
+		return;
+	}
+	int size = 32 * SM_MAX; // the default does when this is refused
+	(void)setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size));
+	sh_disconnect("a new connection takes the place of the old one");
+	sh.fd = fd;
+}
+
+static void
+sh_receive(void)
+{
+	int64_t end = sh_mono() + SH_MESSAGES_MS * SH_MS;
+	while (sh.fd >= 0 && !sh.broken && sh_mono() < end) {
+		int got = sm_recv(sh.fd, &sh.in, &sh.in_fd);
+		if (got == 0) {
+			break;
+		}
+		if (got == -1) {
+			sh_disconnect("psl-shell has closed the connection");
+		} else if (got == -2) {
+			sh_error("not a message");
+		} else {
+			sh_message(&sh.in);
+			sh_drain();
+		}
+		if (sh.in_fd >= 0) {
+			close(sh.in_fd);
+			sh.in_fd = -1;
+		}
+	}
+	if (sh.broken) {
+		sh_disconnect("the connection to psl-shell is closed");
+	}
+}
+
+// psl-shell is let in when its questions can be answered: the runtime is there, and the windows of the last run are
+// back (a window that comes up closes the panel that is open).
+static bool
+sh_open_for_shell(void)
+{
+	return g.xr_ready && sh.nrestore == 0;
+}
+
+static nfds_t
+sh_poll_fds(struct pollfd *fds)
+{
+	nfds_t n = 0;
+	if (g.shell && sh_open_for_shell()) {
+		fds[n++] = (struct pollfd){.fd = sh.listen_fd, .events = POLLIN};
+	}
+	if (sh.fd >= 0) {
+		fds[n++] = (struct pollfd){.fd = sh.fd, .events = POLLIN};
+	}
+	return n;
+}
+
+static void
+sh_pump(void)
+{
+	if (g.shell && sh_open_for_shell()) {
+		sh_accept();
+		sh_receive();
+		sh_tell_windows();
+	}
+}
+
+/*
+ * Windows.
+ */
+
+static int
+sh_window_node(const struct window *w)
+{
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		if (sh_is_window(n) && sh.nodes[n].win.w == w) {
+			return n;
+		}
+	}
+	return -1;
+}
+
+// A window and its node. NULL: no room for one more, or a panel has the name.
+static struct window *
+sh_window_add(const char *id, const char *output)
+{
+	struct window *w = window_create(id);
+	int n = w ? sc_node_add(&sh.core, id, SC_WINDOW) : -1;
+	if (n < 0) {
+		if (w) {
+			w->used = false;
+		}
+		return NULL;
+	}
+	snprintf(w->output_name, sizeof(w->output_name), "%s", output);
+	w->anchor = ANCHOR_ROOM;
+	w->hidden = true;
+	sh.nodes[n].win.w = w;
+	sh.nodes[n].win.since_ns = sh_mono();
+	sh_attach_to(n);
+	return w;
+}
+
+static void
+sh_window_remove(struct window *w)
+{
+	int n = sh_window_node(w);
+	if (n < 0) {
+		return;
+	}
+	logmsg("window %s: gone", w->id);
+	sc_node_remove(&sh.core, n);
+	sh_drain();
+	if (sh.greeted && sh.nodes[n].win.told.sent) {
+		sm_str(sh_msg("gone"), "id", w->id);
+		sh_send();
+	}
+	if (sh.nodes[n].win.pointer) {
+		zwlr_virtual_pointer_v1_destroy(sh.nodes[n].win.pointer);
+	}
+	sh.spot.node = -1; // the next window may get this number
+	sh_node_clear(n);
+	window_detach(w);
+	free(w->pixels);
+	memset(w, 0, sizeof(*w));
+}
+
+static bool
+sh_one_colour(const struct window *w)
+{
+	size_t size = (size_t)w->pix_w * w->pix_h * 4;
+	return size <= 4 || !memcmp(w->pixels, w->pixels + 4, size - 4);
+}
+
+// Shows a new window when it has something to show (3.1).
+static void
+sh_window_come_up(int n)
+{
+	struct sh_window *win = &sh.nodes[n].win;
+	struct window *w = win->w;
+	if (sh_mono() < win->since_ns + SH_EMPTY_MS * SH_MS && (!w->dirty || sh_one_colour(w))) {
+		w->dirty = false; // looked at, there is nothing on it
+		return;
+	}
+	if (!sh_upload(n, (int)w->pix_w, (int)w->pix_h)) {
+		return;
+	}
+	w->dirty = false;
+	sc_node_size(&sh.core, n, w->pix_w, w->pix_h);
+	sc_window_place(&sh.core, n, sh_expected_from(w->id));
+	sh_drain();
+}
+
+// Whether the last picture is worth showing: false right after the output has got another size.
+static bool
+sh_picture_ready(int n)
+{
+	struct sh_node *s = &sh.nodes[n];
+	const struct window *w = s->win.w;
+	if (s->chain < 0 || ((int)w->pix_w == s->pw && (int)w->pix_h == s->ph)) {
+		s->win.new_w = 0;
+		return true;
+	}
+	if (s->win.new_w != w->pix_w || s->win.new_h != w->pix_h) {
+		s->win.new_w = w->pix_w;
+		s->win.new_h = w->pix_h;
+		s->win.new_n = w->captures;
+		s->win.new_ns = sh_mono();
+	}
+	return w->captures > s->win.new_n || sh_mono() - s->win.new_ns > SH_RESIZE_SKIP_MS * SH_MS;
+}
+
+static bool
+sh_gone_black(int n) // a moment ago
+{
+	struct sh_node *s = &sh.nodes[n];
+	const uint8_t *px = s->win.w->pixels;
+	if (px[0] || px[1] || px[2] || !sh_one_colour(s->win.w)) {
+		s->win.black_ns = 0;
+		return false;
+	}
+	if (s->win.black_ns == 0) {
+		s->win.black_ns = sh_mono();
+	}
+	return s->chain >= 0 && !s->dirty && sh_mono() - s->win.black_ns < SH_BLACK_MS * SH_MS;
+}
+
+// The window has the size of its output, except while the output has not followed the hand of the user yet.
+static void
+sh_window_size(int n)
+{
+	struct sh_node *s = &sh.nodes[n];
+	struct sc_node *node = &sh.core.nodes[n];
+	if (s->pw == s->win.want_w && s->ph == s->win.want_h) {
+		s->win.want_ns = 0;
+	}
+	if ((node->w_dp != s->pw || node->h_dp != s->ph) && sh_mono() >= s->win.want_ns) {
+		sc_node_size(&sh.core, n, s->pw, s->ph);
+	}
+}
+
+// For list and the frame log, which both ways of running have in common.
+static void
+sh_window_report(int n)
+{
+	const struct sh_node *s = &sh.nodes[n];
+	const struct sc_node *node = &sh.core.nodes[n];
+	struct window *w = s->win.w;
+	struct sc_pose pose;
+	double mpdp;
+	sc_node_drawn(&sh.core, n, &pose, &mpdp);
+	memcpy(w->pos, pose.p, sizeof(w->pos));
+	memcpy(w->ori, pose.q, sizeof(w->ori));
+	w->width_m = node->w_dp * mpdp;
+	w->want_w = (int)lround(node->w_dp);
+	w->want_h = (int)lround(node->h_dp);
+	w->pinned = node->locked;
+	w->hidden = !node->visible;
+	w->sc_w = (uint32_t)s->pw;
+	w->sc_h = (uint32_t)s->ph;
+	w->uploads = s->uploads;
+}
+
+// The library has no plate, so that what is behind it must not be as bright (3.4). One window in a frame, each is a whole
+// picture.
+static void
+sh_window_shade(int n)
+{
+	struct sh_node *s = &sh.nodes[n];
+	int library = sc_node_kind(&sh.core, SC_LIBRARY);
+	bool dark = library >= 0 && sh.core.nodes[library].visible;
+	if (s->win.dark != dark && !sh.shaded) {
+		s->win.dark = dark;
+		s->dirty = true;
+		sh.shaded = true;
+	}
+}
+
+static void
+sh_window_update(int n)
+{
+	struct sh_node *s = &sh.nodes[n];
+	struct window *w = s->win.w;
+	const struct sc_node *node = &sh.core.nodes[n];
+	if (!s->win.pointer) {
+		sh_pointer_make(n);
+	}
+	if (!w->pixels || !w->captures || sh.nrestore > 0) {
+		return;
+	}
+	if (!node->wanted) {
+		sh_window_come_up(n);
+	} else if (node->visible) {
+		sh_window_shade(n);
+		if ((w->dirty || s->dirty || (int)w->pix_w != s->pw || (int)w->pix_h != s->ph) && sh_picture_ready(n) && !sh_gone_black(n) &&
+		    sh_upload(n, (int)w->pix_w, (int)w->pix_h)) {
+			w->dirty = false;
+		}
+		sh_window_size(n);
+	}
+	if (node->wanted) {
+		sh_window_report(n);
+	}
+}
+
+/*
+ * State file: "origin X Y Z YAW", the place the windows are arranged for (6.4), then for each of them, the one used last at the
+ * end, "window ID OUTPUT X Y Z QX QY QZ QW WIDTH W H MIN LOCKED". WIDTH: metres it would have at
+ * k = 1 (2.2), so that it does not matter which window size is set when it is read.
+ */
+
+static int
+sh_place_older(const void *a, const void *b)
+{
+	const struct sc_node *x = &sh.core.nodes[*(const int *)a], *y = &sh.core.nodes[*(const int *)b];
+	return (x->used_n > y->used_n) - (x->used_n < y->used_n);
+}
+
+static void
+sh_state_save(void)
+{
+	static struct sh_place now[MAX_WINDOWS];
+	const struct sc_press *press = &sh.core.press;
+	if (sh.nrestore > 0 || (press->active && (press->is_move || press->is_resize))) {
+		return; // not everybody is back; or the hand is still moving it
+	}
+	int order[MAX_WINDOWS], count = 0;
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		if (sh_is_window(n)) {
+			order[count++] = n;
+		}
+	}
+	qsort(order, (size_t)count, sizeof(order[0]), sh_place_older);
+	memset(now, 0, sizeof(now));
+	for (int i = 0; i < count; i++) {
+		const struct sc_node *n = &sh.core.nodes[order[i]];
+		struct sh_place *p = &now[i];
+		snprintf(p->id, sizeof(p->id), "%s", n->id);
+		snprintf(p->output, sizeof(p->output), "%s", sh.nodes[order[i]].win.w->output_name);
+		memcpy(p->p, n->pose.p, sizeof(p->p));
+		memcpy(p->q, n->pose.q, sizeof(p->q));
+		p->width = n->placed ? n->w_dp * n->mpdp * n->k : 0;
+		p->w = (int)lround(n->w_dp);
+		p->h = (int)lround(n->h_dp);
+		p->min = n->min;
+		p->locked = n->locked;
+	}
+	const struct sc_pose *o = &sh.core.origin;
+	bool known = sh.core.have_head || sh.core.origin_known;
+	const double origin[4] = {o->p[0], o->p[1], o->p[2], sc_yaw_deg(o->q)};
+	static int64_t again_ns; // after a failure
+	bool same = count == sh.nsaved && !memcmp(now, sh.saved, sizeof(now)) &&
+	            (count == 0 || !memcmp(origin, sh.saved_origin, sizeof(origin)));
+	if (same || sh_mono() < again_ns) {
+		return;
+	}
+	again_ns = sh_mono() + SH_SAVE_AGAIN_MS * SH_MS;
+	char tmp[300];
+	snprintf(tmp, sizeof(tmp), "%s.tmp", sh.state_path);
+	FILE *f = fopen(tmp, "w");
+	if (!f) {
+		logmsg("shell: cannot write %s: %s", tmp, strerror(errno));
+		return;
+	}
+	fprintf(f, "# psl-spaced shell-state v1\nsession %ld\n", sh.session);
+	if (known) {
+		fprintf(f, "origin %.9g %.9g %.9g %.9g\n", origin[0], origin[1], origin[2], origin[3]);
+	}
+	for (int i = 0; i < count; i++) {
+		const struct sh_place *p = &now[i];
+		fprintf(f, "window %s %s %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %d %d %d %d\n", p->id, p->output, p->p[0], p->p[1], p->p[2],
+		        p->q[0], p->q[1], p->q[2], p->q[3], p->width, p->w, p->h, p->min, p->locked);
+	}
+	if (fclose(f) != 0 || rename(tmp, sh.state_path) != 0) {
+		logmsg("shell: cannot write %s: %s", sh.state_path, strerror(errno));
+		return;
+	}
+	again_ns = 0;
+	memcpy(sh.saved_origin, origin, sizeof(origin));
+	memcpy(sh.saved, now, sizeof(now));
+	sh.nsaved = count;
+}
+
+// Reads the windows of the last run. They count when the same compositor is still running.
+static void
+sh_state_load(void)
+{
+	FILE *f = fopen(sh.state_path, "r");
+	char line[512];
+	long session = -1;
+	if (!f) {
+		return;
+	}
+	while (fgets(line, sizeof(line), f)) {
+		struct sh_place p = {.width = 0};
+		int min, locked;
+		double *o = sh.restore_origin;
+		if (sscanf(line, "session %ld", &session) == 1) {
+			continue;
+		}
+		if (session == sh.session && sscanf(line, "origin %lf %lf %lf %lf", &o[0], &o[1], &o[2], &o[3]) == 4) {
+			sh.has_origin = true;
+			continue;
+		}
+		if (session != sh.session || sh.nrestore >= MAX_WINDOWS ||
+		    sscanf(line, "window %31s %63s %lf %lf %lf %lf %lf %lf %lf %lf %d %d %d %d", p.id, p.output, &p.p[0], &p.p[1], &p.p[2],
+		           &p.q[0], &p.q[1], &p.q[2], &p.q[3], &p.width, &p.w, &p.h, &min, &locked) != 14 ||
+		    !id_ok(p.id) || window_find(p.id) || !sh_window_add(p.id, p.output)) {
+			continue;
+		}
+		p.min = min;
+		p.locked = locked;
+		logmsg("window %s: attached to %s (from the last run)", p.id, p.output);
+		sh.restore[sh.nrestore++] = p;
+	}
+	fclose(f);
+}
+
+// Puts all windows of the last run back at once, in the order in which they were used: the last one gets the focus.
+static void
+sh_restore(void)
+{
+	bool late = sh_mono() > sh.restore_ns;
+	for (int i = 0; i < sh.nrestore; i++) {
+		const struct window *w = window_find(sh.restore[i].id);
+		if (w && w->out && !w->pixels && !late) {
+			return;
+		}
+	}
+	int count = sh.nrestore;
+	sh.nrestore = 0;
+	for (int i = 0; i < count; i++) {
+		const struct sh_place *p = &sh.restore[i];
+		struct window *w = window_find(p->id);
+		if (w && !w->out) {
+			logmsg("window %s: output %s is gone", w->id, w->output_name);
+			sh_window_remove(w);
+		}
+		if (!w || !w->pixels || !(p->width > 0)) {
+			continue; // gone, or it has to come up like a new one
+		}
+		int n = sh_window_node(w);
+		struct sc_pose pose;
+		memcpy(pose.p, p->p, sizeof(pose.p));
+		memcpy(pose.q, p->q, sizeof(pose.q));
+		sc_node_size(&sh.core, n, p->w, p->h);
+		if (sh.has_origin) {
+			sc_set_origin(&sh.core, sh.restore_origin, sh.restore_origin[3]);
+		}
+		sc_window_set(&sh.core, n, &pose, p->width / sc_kind_k(&sh.core, SC_WINDOW));
+		sc_window_lock(&sh.core, n, p->locked);
+		if (p->min) {
+			sc_window_min(&sh.core, n, true);
+		}
+		sh_drain();
+	}
+}
+
+/*
+ * Input: from what space.h has read to what the rules engine wants (4, 5).
+ */
+
+static void
+sh_vec(const XrVector3f *v, double out[3])
+{
+	out[0] = v->x;
+	out[1] = v->y;
+	out[2] = v->z;
+}
+
+static double
+sh_apart(const XrHandJointLocationEXT *a, const XrHandJointLocationEXT *b)
+{
+	const XrVector3f *p = &a->pose.position, *q = &b->pose.position;
+	return hypot(hypot((double)p->x - q->x, (double)p->y - q->y), (double)p->z - q->z);
+}
+
+// 5.4: how straight the four fingers are, 0 ... 1. Each is measured from the knuckle to the tip.
+static double
+sh_straight(const XrHandJointLocationEXT *joints)
+{
+	double sum = 0;
+	for (int f = 0; f < 4; f++) {
+		const XrHandJointLocationEXT *j = &joints[XR_HAND_JOINT_INDEX_PROXIMAL_EXT + 5 * f];
+		double way = sh_apart(&j[0], &j[1]) + sh_apart(&j[1], &j[2]) + sh_apart(&j[2], &j[3]);
+		sum += way > 0 ? sh_apart(&j[0], &j[3]) / way : 0;
+	}
+	return fmin(fmax((sum / 4 - 0.55) / 0.40, 0), 1);
+}
+
+static void
+sh_hand_in(int h, struct sc_hand_in *out)
+{
+	const struct sp_effector *ef = &sp.eff[SP_HAND_LEFT + h];
+	const XrHandJointLocationEXT *palm = &sp.joints[h][XR_HAND_JOINT_PALM_EXT];
+	const double down[3] = {0, -1, 0}, forth[3] = {0, 0, -1}; // out of the palm, along the fingers
+	out->tracked = ef->tracked;
+	if (!ef->tracked) {
+		return;
+	}
+	out->pinch_m = ef->grip;
+	memcpy(out->pinch_p, ef->pose.p, sizeof(out->pinch_p));
+	out->palm_valid = sp_located(palm->locationFlags);
+	if (out->palm_valid) {
+		struct sp_pose pose;
+		sp_from_xr(&palm->pose, &pose);
+		memcpy(out->palm_p, pose.p, sizeof(out->palm_p));
+		quat_rotate(pose.q, down, out->palm_n);
+		quat_rotate(pose.q, forth, out->palm_f);
+		out->open = sh_straight(sp.joints[h]);
+	}
+}
+
+static void
+sh_ctrl_in(int h, struct sc_ctrl_in *out)
+{
+	const struct sp_effector *ef = &sp.eff[SP_CTRL_LEFT + h];
+	out->tracked = ef->tracked;
+	memcpy(out->aim.p, ef->pose.p, sizeof(out->aim.p));
+	memcpy(out->aim.q, ef->pose.q, sizeof(out->aim.q));
+	out->trigger = ef->grip;
+	out->stick_y = sp.stick_y[h];
+}
+
+// One step of the rules. In a replay only the frames of the recording count, so that a frame that is held stands still.
+static void
+sh_step(bool rendered)
+{
+	static struct sc_input in;
+	bool live = sp.live && !(sp.clock_on && sp.clock_ended);
+	bool first = !sh.core.have_head && g.head_valid; // the dock and the windows can come up before a recording starts
+	if (sp.clock_on && !live && !first) {
+		return;
+	}
+	memset(&in, 0, sizeof(in));
+	in.t = sh_seconds();
+	in.head_valid = rendered && g.head_valid;
+	sh_vec(&g.head.position, in.head.p);
+	in.head.q[0] = g.head.orientation.x;
+	in.head.q[1] = g.head.orientation.y;
+	in.head.q[2] = g.head.orientation.z;
+	in.head.q[3] = g.head.orientation.w;
+	if (live) {
+		in.gaze_valid = sp.gaze_valid;
+		memcpy(in.gaze_o, sp.gaze_origin, sizeof(in.gaze_o));
+		memcpy(in.gaze_d, sp.gaze_dir, sizeof(in.gaze_d));
+		for (int h = 0; h < 2; h++) {
+			sh_hand_in(h, &in.hand[h]);
+			sh_ctrl_in(h, &in.ctrl[h]);
+		}
+	}
+	sc_step(&sh.core, &in);
+	sh_drain();
+}
+
+/*
+ * One frame.
+ */
+
+static struct
+{
+	XrCompositionLayerQuad quads[SC_MAX_NODES + 1];
+	const XrCompositionLayerBaseHeader *layers[SC_MAX_NODES + 1];
+	uint32_t count;
+	XrCompositionLayerQuad windows[MAX_WINDOWS]; // the same once more, for the frame log
+	struct window *shown[MAX_WINDOWS];
+	uint32_t nwindows;
+} sh_frame;
+
+// pw, ph: size of the picture; w, h: the same in metres, all without the rim. Everything is blended by the alpha of its
+// picture, whose colours are multiplied with it already (8.4).
+static void
+sh_layer(XrSpace space, const struct sh_chain *c, int pw, int ph, const struct sc_pose *at, double w, double h)
+{
+	const double *p = at->p, *q = at->q, norm = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+	if (!isfinite(p[0] + p[1] + p[2]) || !(fabs(norm - 1) < 0.01) || !(w > 0 && w < 1000) || !(h > 0 && h < 1000)) {
+		return; // the runtime would refuse the whole frame
+	}
+	XrCompositionLayerQuad *l = &sh_frame.quads[sh_frame.count];
+	*l = (XrCompositionLayerQuad){
+	    .type = XR_TYPE_COMPOSITION_LAYER_QUAD,
+	    .layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT,
+	    .space = space,
+	    .eyeVisibility = XR_EYE_VISIBILITY_BOTH,
+	    .subImage = {.swapchain = c->handle, .imageRect = {{0, 0}, {pw + 2 * SH_RIM, ph + 2 * SH_RIM}}},
+	    .pose = {.orientation = {(float)q[0], (float)q[1], (float)q[2], (float)q[3]},
+	             .position = {(float)p[0], (float)p[1], (float)p[2]}},
+	    .size = {(float)(w * (pw + 2 * SH_RIM) / pw), (float)(h * (ph + 2 * SH_RIM) / ph)},
+	};
+	sh_frame.layers[sh_frame.count++] = (const XrCompositionLayerBaseHeader *)l;
+}
+
+// A black layer in front of the camera picture that lets a part of it through; alpha: 0 ... 255.
+static void
+sh_veil(int alpha, double size)
+{
+	static const struct sc_pose ahead = {{0, 0, -10}, {0, 0, 0, 1}};
+	struct sh_chain *c = &sh.veil;
+	if (sh.veil_alpha != alpha) {
+		const struct sh_rect all = {-SH_RIM, -SH_RIM, c->w + SH_RIM, c->h + SH_RIM};
+		uint32_t *to = sh_staging(c);
+		for (int k = 0; k < (all.x1 - all.x0) * (all.y1 - all.y0); k++) {
+			to[k] = (uint32_t)alpha << 24;
+		}
+		VkBufferImageCopy region = sh_copy(all);
+		uint32_t i = swapchain_acquire(c->handle);
+		swapchain_write(c->handle, c->images[i], &sh.staging, &region);
+		sh.veil_alpha = alpha;
+	}
+	sh_layer(g.view_space, c, c->w, c->h, &ahead, size, size);
+}
+
+// The layers of this frame, first to last (3.10).
+static void
+sh_layers(void)
+{
+	static struct sc_draw draw[SC_MAX_NODES];
+	const struct sc *c = &sh.core;
+	sh_frame.count = sh_frame.nwindows = 0;
+	if (g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND && !c->room && lround(255 * c->immersion) > 0) {
+		sh_veil((int)lround(255 * c->immersion), 60); // as wide as anybody can see (6.5)
+	}
+	int count = sc_draw_list(c, draw, SC_MAX_NODES);
+	for (int i = 0; i < count; i++) {
+		const struct sc_draw *d = &draw[i];
+		const struct sh_node *s = &sh.nodes[d->node];
+		uint32_t before = sh_frame.count;
+		if (s->chain < 0 || s->uploads == 0) {
+			continue;
+		}
+		sh_layer(g.stage_space, &sh.chains[s->chain], s->pw, s->ph, &d->pose, d->w_m, d->h_m);
+		if (sh_is_window(d->node) && sh_frame.count > before) {
+			sh_frame.windows[sh_frame.nwindows] = sh_frame.quads[before];
+			sh_frame.windows[sh_frame.nwindows].size = (XrExtent2Df){(float)d->w_m, (float)d->h_m}; // without the rim
+			sh_frame.shown[sh_frame.nwindows++] = s->win.w;
+		}
+	}
+	if (sh_frame.count == 0) {
+		sh_veil(0, 0.001); // without any layer the runtime goes on showing the last frame
+	}
+}
+
+static void
+sh_pictures(void)
+{
+	sh_restore();
+	sh.shaded = false;
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		const struct sh_panel *p = &sh.nodes[n].panel;
+		if (sh_is_window(n)) {
+			sh_window_update(n);
+		} else if (sh_is_panel(n) && sh.core.nodes[n].visible && p->on.fd >= 0) {
+			sh_upload(n, p->on.pw, p->on.ph);
+		}
+	}
+}
+
+static void
+sh_xr_frame(void)
+{
+	XrFrameState fs = {.type = XR_TYPE_FRAME_STATE};
+	XR_MUST(xrWaitFrame(g.session, NULL, &fs), "xrWaitFrame");
+	XR_MUST(xrBeginFrame(g.session, NULL), "xrBeginFrame");
+	sp_frame_begin(fs.shouldRender); // replay: this frame of the recording, before any pose is read
+	int64_t locate_ns = sh_mono();
+	sh_frame.count = sh_frame.nwindows = 0;
+	if (fs.shouldRender) {
+		locate_head(fs.predictedDisplayTime);
+		if (sp.live) {
+			sp_input_read(fs.predictedDisplayTime);
+		}
+	}
+	sh_step(fs.shouldRender);
+	wl_display_flush(g.display); // what the applications are told
+	if (fs.shouldRender) {
+		sh_pictures();
+		sh_layers();
+	}
+	frame_end(fs.predictedDisplayTime, sh_frame.layers, sh_frame.count);
+	if (g.frames == 1) {
+		logmsg("frame 1 submitted, %u layers", sh_frame.count);
+	}
+	sh_state_save();
+	frame_log_write(fs.predictedDisplayTime, locate_ns, sh_frame.windows, sh_frame.shown, sh_frame.nwindows);
+}
+
+/*
+ * Commands of the control socket (8.5).
+ *
+ *   key NAME down|up        a key: crown, function, volume_up, volume_down
+ *   crown TURNS             the crown has been turned; positive: less of the room is seen
+ *   home | recenter         as the key does
+ *   room on|off|toggle      look at the room, with nothing in front of it
+ *   nodes                   one line of JSON per window and panel, as drawn in the last frame
+ *   pointers                new virtual pointers for the windows, after sway has read its configuration again
+ *   shell TEXT              handed on to psl-shell
+ *   attach ID OUTPUT        a new window; it is shown when there is something on the output
+ *   detach ID | forget ID   the window is gone
+ *   dump ID FILE            for a panel: the picture the runtime gets, as a PAM file with alpha (premultiplied)
+ *
+ * list and status have a few more lines. What sets poses, sizes and anchors by hand is refused.
+ */
+
+static void
+sh_cmd_nodes(struct reply *r)
+{
+	const struct sc *c = &sh.core;
+	rprintf(r, "OK\n");
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		const struct sc_node *node = &c->nodes[n];
+		char name[8 * SC_NAME];
+		struct sc_pose at;
+		double mpdp;
+		if (!node->used) {
+			continue;
+		}
+		sc_node_drawn(c, n, &at, &mpdp);
+		sh_json_str(name, sizeof(name), node->id);
+		rprintf(r, "{\"id\":%s,\"kind\":\"%s\",\"visible\":%s,\"wanted\":%s", name, sc_kind_name(node->kind), node->visible ? "true" : "false",
+		        node->wanted ? "true" : "false");
+		rprintf(r, ",\"p\":[%.9g,%.9g,%.9g],\"q\":[%.9g,%.9g,%.9g,%.9g]", at.p[0], at.p[1], at.p[2], at.q[0], at.q[1], at.q[2], at.q[3]);
+		rprintf(r, ",\"w_m\":%.9g,\"h_m\":%.9g,\"w\":%.9g,\"h\":%.9g,\"regions\":[", node->w_dp * mpdp, node->h_dp * mpdp, node->w_dp,
+		        node->h_dp);
+		for (int i = 0; i < node->nregions; i++) {
+			const struct sc_region *e = &node->regions[i];
+			sh_json_str(name, sizeof(name), e->name);
+			rprintf(r, "%s[%s,\"%s\",%.9g,%.9g,%.9g,%.9g]", i ? "," : "", name, sc_region_kind_name(e->kind), e->x, e->y, e->w, e->h);
+		}
+		rprintf(r, "]");
+		if (node->kind == SC_WINDOW) {
+			rprintf(r, ",\"min\":%s,\"locked\":%s,\"only\":%s,\"focus\":%s", node->min ? "true" : "false", node->locked ? "true" : "false",
+			        c->only == n ? "true" : "false", c->focus == n ? "true" : "false");
+		}
+		rprintf(r, "}\n");
+	}
+}
+
+static void
+sh_cmd_attach(const char *id, const char *output, struct reply *r)
+{
+	struct window *w = id_ok(id) ? window_find(id) : NULL;
+	if (!id_ok(id) || strlen(output) >= sizeof(w->output_name)) {
+		rprintf(r, "ERR bad window id or output name\n");
+		return;
+	}
+	if (sh_is_panel(sc_node_find(&sh.core, id))) {
+		rprintf(r, "ERR %s is a panel\n", id);
+		return;
+	}
+	if (w && !strcmp(w->output_name, output)) {
+		rprintf(r, "OK attached %s to %s\n", id, output);
+		return;
+	}
+	// An output shows one window, and a window has one output. What was there before gives way.
+	for (int i = 0; i < MAX_WINDOWS; i++) {
+		struct window *old = &g.windows[i];
+		if (old->used && (old == w || !strcmp(old->output_name, output))) {
+			logmsg("window %s: detached, %s now shows %s", old->id, output, id);
+			sh_window_remove(old);
+		}
+	}
+	w = sh_window_add(id, output);
+	if (!w) {
+		rprintf(r, "ERR too many windows\n");
+		return;
+	}
+	windows_bind_outputs();
+	rprintf(r, "OK attached %s to %s (new window, placed automatically)%s\n", id, output, w->out ? "" : " (output not present yet)");
+	logmsg("window %s: attached to %s", id, output);
+}
+
+static void
+sh_cmd_detach(const char *id, struct reply *r)
+{
+	struct window *w = id_ok(id) ? window_find(id) : NULL;
+	if (!w) {
+		rprintf(r, "ERR no window %s\n", id);
+		return;
+	}
+	sh_window_remove(w);
+	rprintf(r, "OK detached %s\n", id);
+}
+
+static void
+sh_cmd_dump(int n, const char *path, struct reply *r)
+{
+	const struct sh_panel *p = &sh.nodes[n].panel;
+	FILE *f = p->px ? fopen(path, "wb") : NULL;
+	if (!f) {
+		rprintf(r, p->px ? "ERR cannot write the file\n" : "ERR it has no picture\n");
+		return;
+	}
+	fprintf(f, "P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", p->on.pw, p->on.ph);
+	for (size_t i = 0; i < (size_t)p->on.pw * (size_t)p->on.ph; i++) {
+		uint32_t v = p->px[i];
+		const uint8_t rgba[4] = {(uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v, (uint8_t)(v >> 24)};
+		fwrite(rgba, 1, 4, f);
+	}
+	bool ok = !ferror(f);
+	ok = fclose(f) == 0 && ok;
+	rprintf(r, ok ? "OK %dx%d\n" : "ERR cannot write %dx%d pixels\n", p->on.pw, p->on.ph);
+}
+
+// key, crown, home, recenter, room. false: not one of them, or something is wrong with it
+static bool
+sh_cmd_action(int argc, char *const *argv)
+{
+	struct sc *c = &sh.core;
+	const char *cmd = argv[0], *arg = argc > 1 ? argv[1] : "";
+	double turns;
+	if (!strcmp(cmd, "key") && argc == 3 && sc_key_from_name(arg) >= 0 && (!strcmp(argv[2], "down") || !strcmp(argv[2], "up"))) {
+		sc_key(c, (enum sc_key)sc_key_from_name(arg), argv[2][0] == 'd', sh_seconds());
+	} else if (!strcmp(cmd, "crown") && argc == 2 && parse_double(arg, &turns) && fabs(turns) <= 100) {
+		sc_crown_turn(c, turns, sh_seconds());
+	} else if (!strcmp(cmd, "home") && argc == 1) {
+		sc_home(c, SC_BY_PROGRAM);
+	} else if (!strcmp(cmd, "recenter") && argc == 1) {
+		sc_recenter(c, SC_BY_PROGRAM);
+	} else if (!strcmp(cmd, "room") && argc == 2 && (!strcmp(arg, "on") || !strcmp(arg, "off") || !strcmp(arg, "toggle"))) {
+		sc_room(c, !strcmp(arg, "on") || (!strcmp(arg, "toggle") && !c->room), SC_BY_PROGRAM);
+	} else {
+		return false;
+	}
+	sh_drain();
+	return true;
+}
+
+static bool
+sh_word_in(const char *word, const char *list) // list: words with a blank in front of and after each
+{
+	char key[32];
+	return snprintf(key, sizeof(key), " %s ", word) < (int)sizeof(key) && strstr(list, key);
+}
+
+// false: the command is left to the other parts of this program. line is not changed.
+static bool
+sh_command(const char *line, struct reply *r)
+{
+	char copy[2048], *argv[4], *rest = NULL;
+	int argc = 0;
+	snprintf(copy, sizeof(copy), "%s", line);
+	for (char *tok = strtok_r(copy, " \t\r\n", &rest); tok; tok = strtok_r(NULL, " \t\r\n", &rest)) {
+		if (argc == 4) {
+			break;
+		}
+		argv[argc++] = tok;
+	}
+	const char *cmd = argc > 0 ? argv[0] : "";
+	if (sh_word_in(cmd, " key crown home recenter room ")) {
+		if (!g.xr_ready) { // there is no time yet either
+			rprintf(r, "ERR the runtime is not ready\n");
+		} else {
+			rprintf(r, sh_cmd_action(argc, argv) ? "OK\n" : "ERR wrong arguments\n");
+		}
+	} else if (!strcmp(cmd, "nodes") && argc == 1) {
+		sh_cmd_nodes(r);
+	} else if (!strcmp(cmd, "pointers") && argc == 1) {
+		for (int n = 0; n < SC_MAX_NODES; n++) {
+			if (sh_is_window(n)) {
+				sh_pointer_make(n);
+			}
+		}
+		sh.spot.node = -1;
+		rprintf(r, "OK\n");
+	} else if (!strcmp(cmd, "shell") && argc > 1) {
+		snprintf(copy, sizeof(copy), "%s", strstr(line, "shell") + strlen("shell "));
+		copy[strcspn(copy, "\r\n")] = 0;
+		sm_str(sh_msg("cmd"), "text", copy);
+		sh_send();
+		rprintf(r, sh.greeted && !sh.broken ? "OK\n" : "ERR psl-shell is not connected\n");
+	} else if (!strcmp(cmd, "attach") && argc == 3) {
+		sh_cmd_attach(argv[1], argv[2], r);
+	} else if ((!strcmp(cmd, "detach") || !strcmp(cmd, "forget")) && argc == 2) {
+		sh_cmd_detach(argv[1], r);
+	} else if (!strcmp(cmd, "dump") && argc == 3 && sh_is_panel(sc_node_find(&sh.core, argv[1]))) {
+		sh_cmd_dump(sc_node_find(&sh.core, argv[1]), argv[2], r);
+	} else if (sh_word_in(cmd, " move moveby slide orient turnby face width scale anchor pin setpixels save summon snap vkbd ")) {
+		rprintf(r, "ERR %s: with the shell the user places the windows\n", cmd);
+	} else {
+		return false;
+	}
+	return true;
+}
+
+// More lines for "status" and "list".
+static void
+sh_status(struct reply *r)
+{
+	int nodes = 0, used = 0;
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		nodes += sh.core.nodes[n].used;
+	}
+	for (int i = 0; i < sh.nchains; i++) {
+		used += sh.chains[i].owner >= 0;
+	}
+	rprintf(r, "shell connected=%d scale=%d nodes=%d swapchains=%d/%d room=%d immersion=%.3f layers=%u\n", sh.greeted, sh.scale, nodes, used,
+	        sh.nchains, sh.core.room, sh.core.immersion, sh_frame.count);
+}
+
+static void
+sh_list(struct reply *r)
+{
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		const struct sc_node *node = &sh.core.nodes[n];
+		if (sh_is_panel(n)) {
+			rprintf(r, "panel id=%s kind=%s pixels=%dx%d commits=%lu uploads=%lu%s\n", node->id, sc_kind_name(node->kind),
+			        sh.nodes[n].panel.on.pw, sh.nodes[n].panel.on.ph, sh.nodes[n].panel.commits, sh.nodes[n].uploads,
+			        node->visible ? "" : " hidden");
+		}
+	}
+}
+
+/*
+ * Begin and end.
+ */
+
+static void
+sh_start(void)
+{
+	const char *path = getenv("PSL_SPACED_SHELL_SOCKET"), *scale = getenv("PSL_SPACED_SHELL_SCALE");
+	struct ucred peer = {.pid = 0};
+	socklen_t len = sizeof(peer);
+	g.layout_source = "shell";
+	snprintf(g.layout_note, sizeof(g.layout_note), "the user places the windows");
+	sh.scale = scale && !strcmp(scale, "2") ? 2 : 1;
+	sc_init(&sh.core);
+	sh_tables();
+	for (int n = 0; n < SC_MAX_NODES; n++) {
+		sh_node_reset(n);
+	}
+	default_path(sh.state_path, sizeof(sh.state_path), "XDG_RUNTIME_DIR", ".cache", "psl-desktop/shell-state");
+	default_path(sh.path, sizeof(sh.path), "XDG_RUNTIME_DIR", ".cache", "psl-desktop/shell.sock");
+	if (path && path[0]) {
+		snprintf(sh.path, sizeof(sh.path), "%s", path);
+	}
+	mkdir_parents(sh.state_path);
+	mkdir_parents(sh.path);
+	sh.listen_fd = sm_listen(sh.path);
+	if (sh.listen_fd < 0) {
+		DIE("cannot listen on %s: %s", sh.path, strerror(errno));
+	}
+	if (getsockopt(wl_display_get_fd(g.display), SOL_SOCKET, SO_PEERCRED, &peer, &len) == 0) {
+		sh.session = peer.pid;
+	}
+	sh_state_load();
+	if (!g.vptr_mgr || !g.seat) {
+		logmsg("shell: the compositor has no virtual pointers, nothing can be clicked in a window");
+	}
+	logmsg("shell: listening on %s, %d windows from the last run", sh.path, sh.nrestore);
+}
+
+static void
+sh_stop(void)
+{
+	sh_disconnect("psl-spaced ends");
+	close(sh.listen_fd);
+	unlink(sh.path);
+	if (!g.xr_ready) {
+		return;
+	}
+	for (int i = 0; i < sh.nchains; i++) {
+		xrDestroySwapchain(sh.chains[i].handle);
+	}
+	xrDestroySwapchain(sh.veil.handle);
+	staging_destroy(&sh.staging);
+}

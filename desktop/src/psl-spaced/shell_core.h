@@ -1,0 +1,496 @@
+// SPDX-License-Identifier: BSL-1.0
+/*
+ * shell_core - the rules of the spatial shell: where windows and panels are, what the user points
+ * at, what a pinch does. The rules and all numbers are written down in desktop/docs/05-shell.md;
+ * the section numbers in the comments below refer to it. When the two disagree, the document is right.
+ *
+ * This code knows nothing of OpenXR, Vulkan or Wayland. It is fed once per frame with the poses of
+ * head, eyes, hands and controllers and answers with events and with the list of what to draw. All
+ * times come from the caller, so a replayed recording gives the same events every time, and the
+ * unit tests run on any machine with a C compiler.
+ *
+ * Coordinates: right handed, metres, +X right, +Y up, -Z forward; quaternions are x y z w. All
+ * poses are in the room frame. The pose of a node is the pose of its centre: +X right, +Y up, the
+ * node faces +Z (as an OpenXR quad layer). Sizes and positions inside a node are in dp, measured
+ * from its top left corner, x to the right, y down.
+ */
+#ifndef PSL_SHELL_CORE_H
+#define PSL_SHELL_CORE_H
+
+#include <stdbool.h>
+
+#define SC_MAX_NODES 64
+#define SC_MAX_REGIONS 72
+#define SC_MAX_EVENTS 256
+#define SC_NAME 32
+#define SC_DP_M 0.0008 // metres per dp at scale 1
+
+struct sc_pose
+{
+	double p[3], q[4];
+};
+
+/*
+ * Nodes: everything that is drawn as one rectangle.
+ */
+
+enum sc_kind
+{
+	SC_WINDOW, // an application window
+	// attached to another node (3.6)
+	SC_BAR,    // the bar under a window
+	SC_MENU,   // a list of choices that belongs to a bar or to an item of a panel
+	SC_TIP,    // the name of a button that has been looked at for a while; is never hit
+	SC_CORNER, // the dot at the corner of a window that is being looked at (3.3); one for all windows; never hit
+	SC_CURSOR, // the dot where a controller or the head points (4.1); one; never hit
+	// only one of these at a time (3.4)
+	SC_LIBRARY,
+	SC_CONTROL,
+	SC_TASKS,
+	SC_NOTES,
+	// 3.5
+	SC_DOCK,
+	// in front of the head (3.7)
+	SC_DIALOG, // modal
+	SC_POWER,  // modal
+	SC_TOAST,  // never hit
+	SC_VOLUME,
+	SC_IMMERSION, // never hit
+	SC_POPUP,
+	// at the hand (5.4); is never hit by a ray
+	SC_PALM,
+	// 3.8
+	SC_KEYBOARD,
+	SC_KINDS
+};
+
+// The names of the kinds in the protocol and in logs: "window", "bar", "menu", "tip", "corner", "cursor",
+// "library", "control", "tasks", "notes", "dock", "dialog", "power", "toast", "volume", "immersion",
+// "popup", "palm", "keyboard".
+const char *sc_kind_name(enum sc_kind kind);
+int sc_kind_from_name(const char *name); // -1: no such kind
+bool sc_kind_exclusive(enum sc_kind kind); // library, control, tasks, notes
+bool sc_kind_attached(enum sc_kind kind);  // bar, menu, tip
+bool sc_kind_headed(enum sc_kind kind);    // dialog ... popup
+bool sc_kind_modal(enum sc_kind kind);     // dialog, power
+
+enum sc_region_kind
+{
+	SC_R_BUTTON, // highlighted when pointed at, clicked
+	SC_R_MOVE,   // the same, and pinch + move moves the node (a bar: the window it belongs to)
+	SC_R_SLIDER, // the same, and pinch + move gives SC_EV_DRAG
+	SC_R_SCROLL, // not highlighted; pinch + move inside it, also when it began on a button in it, gives SC_EV_DRAG
+	SC_R_AREA,   // not highlighted, not clicked: only stops the ray (the plate behind the buttons)
+	SC_R_KINDS
+};
+const char *sc_region_kind_name(enum sc_region_kind kind); // "button", "move", "slider", "scroll", "area"
+int sc_region_kind_from_name(const char *name);            // -1: no such kind
+
+struct sc_region
+{
+	char name[SC_NAME];
+	enum sc_region_kind kind;
+	double x, y, w, h; // dp
+};
+
+enum sc_align
+{
+	SC_BELOW, // the middle of the upper edge of the node is at the anchor point
+	SC_ABOVE, // the middle of the lower edge of the node is at the anchor point
+};
+
+struct sc_node
+{
+	bool used;
+	char id[SC_NAME];
+	enum sc_kind kind;
+	double w_dp, h_dp;
+	struct sc_region regions[SC_MAX_REGIONS]; // later ones are on top of earlier ones
+	int nregions;
+
+	// attached nodes: the node they belong to, the anchor point in it (dp of that node; not used for bars), how far
+	// they stand out from it (their own dp)
+	int parent; // -1: none
+	double ax, ay, lift;
+	enum sc_align align;
+
+	bool wanted;  // asked for with sc_show(), not hidden since (windows: placed at least once)
+	bool placed;  // pose and mpdp are set
+	bool visible; // drawn and hit at this moment
+	bool min;     // windows: minimised
+	bool locked;  // windows: stays where it is when the view is recentered (3.2)
+	bool upper;   // dock: has its place above the horizon (3.5)
+
+	struct sc_pose pose; // where it stands, without the step back of 3.4
+	double mpdp;         // metres per dp: width in metres = w_dp * mpdp
+	double law;          // windows: metres per dp by 2.2 when it was placed or moved last; the size of its bar and corners
+	double back;         // windows: how far it steps back while a panel is open (m)
+	double back0;        // windows: how far back it stood when that began (3.4)
+	double k;            // windows: the divisor of 2.2 that its size was made with
+	double order_d;      // windows: the distance from the head that the drawing order goes by (3.10)
+	double user_d;       // keyboard: how far from the head the user wants it (3.8)
+	int row;             // windows: which place it has in the row of windows of 3.1, -1: none
+	unsigned long used_n; // windows: grows every time the window gets the focus
+
+	int from;         // the node it is to be placed from once the head is known, or -1
+	double since;     // time of the last change of visible
+	double calm_t;    // headed nodes: since when the head has been calm and the node out of the middle, or -1
+};
+
+/*
+ * Input of one frame.
+ */
+
+struct sc_hand_in
+{
+	bool tracked;      // the tips of thumb and index finger are known
+	double pinch_m;    // distance between them
+	double pinch_p[3]; // the point between them
+	bool palm_valid;   // the four below are known
+	double palm_p[3];  // middle of the palm
+	double palm_n[3];  // unit vector out of the palm
+	double palm_f[3];  // unit vector along the stretched fingers
+	double open;       // 0 fist ... 1 all fingers stretched
+};
+
+struct sc_ctrl_in
+{
+	bool tracked;
+	struct sc_pose aim; // the ray leaves along -Z
+	double trigger;     // 0 ... 1
+	double stick_y;     // -1 ... 1, up is positive
+};
+
+struct sc_input
+{
+	double t; // seconds; never goes back
+	bool head_valid;
+	struct sc_pose head;
+	bool gaze_valid;
+	double gaze_o[3], gaze_d[3];
+	struct sc_hand_in hand[2]; // left, right
+	struct sc_ctrl_in ctrl[2]; // left, right
+};
+
+enum sc_key
+{
+	SC_KEY_CROWN,       // the crown is pressed
+	SC_KEY_FUNCTION,    // the key at the other side
+	SC_KEY_VOLUME_UP,
+	SC_KEY_VOLUME_DOWN,
+	SC_KEYS
+};
+int sc_key_from_name(const char *name); // "crown", "function", "volume_up", "volume_down"; -1: no such key
+
+/*
+ * Events. node is an index into sc.nodes and stays valid until the node is removed; region is an index into its
+ * regions, or -1 for the content of a window. x, y are dp in the node.
+ */
+
+enum sc_phase
+{
+	SC_BEGIN,
+	SC_MOVE,
+	SC_END,
+	SC_CANCEL, // the hand was lost or the node went away
+};
+const char *sc_phase_name(enum sc_phase phase); // "begin", "move", "end", "cancel"
+
+enum sc_source
+{
+	SC_BY_NONE,
+	SC_BY_EYES,       // looking; clicking with a pinch of either hand
+	SC_BY_HEAD,       // the middle of the view; clicking with a pinch
+	SC_BY_CTRL_LEFT,  // the ray of a controller and its trigger
+	SC_BY_CTRL_RIGHT,
+	SC_BY_PALM,
+	SC_BY_KEY,
+	SC_BY_PROGRAM, // a command or the shell asked for it
+};
+const char *sc_source_name(enum sc_source source); // "none", "eyes", "head", "ctrl_left", "ctrl_right", "palm", "key", "program"
+
+enum sc_event_type
+{
+	SC_EV_HOVER, // node, region, corner: what is highlighted from now on. node -1: nothing. Window content: region -1
+	SC_EV_POINT, // window content: a controller points at x, y (4.5)
+	// a press (4.4): DOWN CLICK | DOWN LONG UP | DOWN DRAG... UP | DOWN LONG DRAG... UP | DOWN WINDOW_MOVE... UP
+	SC_EV_DOWN,  // node, region, x, y
+	SC_EV_LONG,  // it has been held still for the long press time; x, y as in DOWN
+	SC_EV_DRAG,  // phase; x, y: where the held point is now; dx, dy: since the press began; held: after LONG
+	SC_EV_UP,    // the press ended without a click. flag: right after LONG, without a drag; x, y as in DOWN
+	SC_EV_CLICK, // the press ended as a click; x, y as in DOWN
+	SC_EV_WINDOW_MOVE,   // phase; the pose of the node changed (windows, dock, keyboard); by
+	SC_EV_WINDOW_RESIZE, // phase, corner, w_dp, h_dp: the node has this size now, the user pulls at a corner
+	SC_EV_LOCKED,        // node, flag
+	SC_EV_SHOWN,         // node, flag: visible or not; reason
+	SC_EV_FOCUS,         // node: the window the keyboard should go to; -1: none
+	SC_EV_IMMERSION,     // value, phase: SC_MOVE for every change, SC_END one second after the last one
+	SC_EV_ACTION,        // action, by
+};
+// "hover", "point", "down", "long", "drag", "up", "click", "move", "resize", "locked", "shown", "focus", "immersion", "action"
+const char *sc_event_name(enum sc_event_type type);
+
+enum sc_reason
+{
+	SC_WHY_ASKED,    // sc_show(), sc_hide(), sc_window_place(), sc_window_min() ...
+	SC_WHY_HOME,     // the home rule (6.1)
+	SC_WHY_REPLACED, // another panel of the same group took its place
+	SC_WHY_WINDOW,   // a window came up or was clicked
+	SC_WHY_OUTSIDE,  // a pinch outside of a menu
+	SC_WHY_AWAY,     // the user walked away from it
+	SC_WHY_PARENT,   // the node it is attached to went away or came back
+	SC_WHY_ONLY,     // focus view of one window (3.9)
+	SC_WHY_ROOM,     // the room is being looked at (6.3)
+	SC_WHY_EMPTY,    // the last window went away, so the library came up (3.4)
+	SC_WHY_HAND,     // palm button, cursor, corner: the user points there or no longer does
+};
+const char *sc_reason_name(enum sc_reason reason); // "asked", "home", "replaced", "window", "outside", "away", "parent", "only", "room", "empty", "hand"
+
+enum sc_action
+{
+	SC_ACT_HOME,        // the home rule was applied
+	SC_ACT_CONTROL,     // the control centre is asked for (palm button held, function key once)
+	SC_ACT_RECENTER,    // everything was put in front of the user again
+	SC_ACT_ROOM_ON,     // the room is being looked at: nothing but messages and the palm button is drawn
+	SC_ACT_ROOM_OFF,
+	SC_ACT_POINTING,    // function key four times: change between eyes and head
+	SC_ACT_SCREENSHOT,  // volume up while the function key is held
+	SC_ACT_VOLUME_UP,
+	SC_ACT_VOLUME_DOWN,
+};
+const char *sc_action_name(enum sc_action action); // "home", "control", "recenter", "room_on", "room_off", "pointing", "screenshot", "volume_up", "volume_down"
+
+struct sc_event
+{
+	enum sc_event_type type;
+	double t;
+	int node, region;
+	int corner; // HOVER, WINDOW_RESIZE: the corner of the window as in sc_press; otherwise -1
+	double x, y, dx, dy;
+	double w_dp, h_dp;
+	double value;
+	bool flag, held;
+	enum sc_phase phase;
+	enum sc_source by;
+	enum sc_reason reason;
+	enum sc_action action;
+};
+
+/*
+ * Settings (7). sc_init() sets the defaults; the caller may change them at any time between two steps.
+ */
+
+enum sc_pointing
+{
+	SC_POINT_EYES, // the eyes; the head when the eyes are not tracked
+	SC_POINT_HEAD, // always the head
+};
+
+struct sc_config
+{
+	enum sc_pointing pointing;
+	double pinch_close_m, pinch_open_m;
+	double window_k;     // divisor of the size rule for windows (2.2)
+	double min_w, min_h; // smallest and largest window (dp)
+	double max_w, max_h;
+	bool palm;           // the palm button is used
+};
+
+/*
+ * The state. It is public so that the caller and the tests can read it, but it is changed only through the
+ * functions below (cfg excepted).
+ */
+
+struct sc_press
+{
+	bool active;
+	enum sc_source by;
+	int hand;     // 0, 1: the hand or controller that holds it
+	int node, region;
+	int corner;   // 0 top left, 1 top right, 2 bottom left, 3 bottom right of the window node; -1: none
+	int scroll;   // the scroll region the press is in, or -1
+	bool is_long, is_drag, is_move, is_resize;
+	bool dead;    // moved, but there is nothing to drag here
+	double t0;        // when it began
+	double held;      // for how long it has been closed for certain
+	double x0, y0;    // where it began (dp in the node)
+	double x, y;      // where the held point is now
+	double point0[3]; // the same, room frame
+	double hand0[3];  // hands: the pinch point relative to the neck when it began
+	double neck0[3];
+	double gain;      // hands: how much further than the hand the held point goes
+	double ray_len;   // controllers: distance to the held point along the ray
+	int target;       // is_move: the node that moves
+	struct sc_pose pose0; // of that node (is_resize: of the window)
+	double mpdp0, law0;
+	double w0, h0;    // is_resize
+	double sent_t;    // is_move, is_drag: when it began to move; is_resize: when the last SC_MOVE was sent
+};
+
+struct sc_seen
+{
+	double t;
+	int node;
+	double x, y;
+};
+
+struct sc_keystate
+{
+	bool down, spent; // spent: this press has already done something else than a click
+	double t_down, t_up;
+	int count; // clicks that wait for more
+	bool early; // a release came without its press, at t_early
+	double t_early;
+};
+
+struct sc
+{
+	struct sc_config cfg;
+	struct sc_node nodes[SC_MAX_NODES];
+
+	struct sc_event events[SC_MAX_EVENTS]; // ring
+	int ev_head, ev_count;
+	unsigned long ev_lost;
+
+	double t;
+	bool have_head; // it has been tracked at least once
+	bool head_ok;   // it is tracked in this frame
+	struct sc_pose head;
+	double head_v, head_w; // m/s and degrees per second, smoothed
+	struct sc_pose origin; // the place the windows were arranged for (6.4): position, and yaw only
+	bool origin_known;     // sc_set_origin() has given it: the first pose of the head does not change it
+
+	// pointing (4.1)
+	enum sc_source pointer; // what points now; SC_BY_NONE: nothing
+	double ray_o[3], ray_d[3];
+	bool gaze_ok;           // gaze_d is set
+	double gaze_o[3], gaze_d[3]; // filtered
+	double gaze_t;               // when the eyes were seen last
+	bool hand_open[2];   // it has been open since it was seen last: the next closing counts
+	bool hand_closed[2];
+	double hand_t[2];    // when it was tracked last
+	bool ctrl_on;        // a controller points, not eyes or head
+	int ctrl;            // which one
+	bool ctrl_was[2];    // tracked in the last frame
+	double ctrl_seen[2]; // when it was tracked last
+	bool trig_down[2];
+	double ctrl_t;       // when a controller was used last
+
+	// what is highlighted (4.3)
+	int hover_node, hover_region, hover_corner;
+	int cand_node, cand_region, cand_corner; // what has been pointed at instead since cand_t
+	double cand_t;                           // -1: no candidate
+	double hover_x, hover_y;                 // where the ray meets the hovered node (dp)
+	double reach;                            // distance to the last hit, for the cursor
+	struct sc_seen seen[64];                 // points looked at in window contents, a ring (4.2)
+	int seen_head, seen_n;
+
+	struct sc_press press;
+
+	int focus; // window with the keyboard focus, or -1
+	int only;  // window in focus view, or -1
+	unsigned long used_n;
+
+	bool row_valid; // the row of windows of 3.1
+	double row_dir[3], row_pos[3];
+
+	double shift, shift_t; // 0 ... 1: how much of the way from sc_node.back0 to sc_node.back has been gone (3.4)
+	bool shift_on;
+
+	// palm button (5.4)
+	int palm_hand; // 0, 1, or -1
+	double palm_p[2][3], palm_t[2]; // where the hand has been resting, and since when
+	double palm_bad_t;              // since when the conditions to stay fail, or -1
+	bool palm_down, palm_spent;
+	double palm_t0, palm_p0[3];
+
+	struct sc_keystate keys[SC_KEYS];
+	double immersion, immersion_t; // immersion_t: time of the last change, or -1 when SC_END was sent
+	bool room;
+};
+
+/*
+ * Functions. Those that change something put their events into the ring; sc_step() is not needed for that.
+ */
+
+void sc_init(struct sc *c);
+
+// Nodes. sc_node_add() returns the index, or -1 (table full, bad name, or the id exists).
+int sc_node_add(struct sc *c, const char *id, enum sc_kind kind);
+void sc_node_remove(struct sc *c, int n);
+int sc_node_find(const struct sc *c, const char *id); // -1: none
+int sc_node_kind(const struct sc *c, enum sc_kind kind); // the first node of this kind, -1: none
+void sc_node_size(struct sc *c, int n, double w_dp, double h_dp);
+bool sc_node_regions(struct sc *c, int n, const struct sc_region *r, int count); // false: too many
+void sc_node_attach(struct sc *c, int n, int parent, double ax, double ay, enum sc_align align, double lift);
+
+// Show and hide a node that is not a window. from: the node the user acted on (-1: none), which decides where a
+// panel comes up (3.4). A node that is already visible is placed again when it is out of view.
+void sc_show(struct sc *c, int n, int from);
+void sc_hide(struct sc *c, int n);
+
+// Windows. A new window is not visible until sc_window_place() puts it where new windows go (3.1) or
+// sc_window_set() gives it a pose and a width from outside.
+void sc_window_place(struct sc *c, int n, int from);
+void sc_window_set(struct sc *c, int n, const struct sc_pose *pose, double width_m);
+// The place such windows were arranged for (6.4), when that is not where the user stands at first. yaw: degrees
+void sc_set_origin(struct sc *c, const double p[3], double yaw);
+void sc_window_min(struct sc *c, int n, bool min); // false: the same as sc_window_raise(c, n, -1)
+void sc_window_lock(struct sc *c, int n, bool locked);
+// Visible again, focused, and where it can be seen (3.1). from: as for sc_window_place(), when it has to be placed again.
+void sc_window_raise(struct sc *c, int n, int from);
+void sc_window_only(struct sc *c, int n); // focus view; -1 ends it
+
+// Keys and actions.
+void sc_key(struct sc *c, enum sc_key key, bool down, double t);
+void sc_crown_turn(struct sc *c, double turns, double t); // 1.0: one full turn towards more immersion
+void sc_home(struct sc *c, enum sc_source by);
+void sc_recenter(struct sc *c, enum sc_source by);
+void sc_room(struct sc *c, bool on, enum sc_source by);
+void sc_set_immersion(struct sc *c, double value);
+void sc_set_window_k(struct sc *c, double k); // cfg.window_k; the windows have their new size at once, not with the next frame
+
+// One frame.
+void sc_step(struct sc *c, const struct sc_input *in);
+bool sc_event_next(struct sc *c, struct sc_event *e);
+
+// What to draw in this frame, first to last (3.10). Returns the number of entries.
+struct sc_draw
+{
+	int node;
+	struct sc_pose pose;
+	double w_m, h_m;
+};
+int sc_draw_list(const struct sc *c, struct sc_draw *out, int max);
+
+/*
+ * Geometry, also used by the caller and by the tests.
+ */
+
+double sc_law(double distance, double k);       // metres per dp of 2.2
+double sc_kind_k(const struct sc *c, enum sc_kind kind);
+double sc_ease(double x);                       // the curve of all movements (3.4), 0 ... 1
+void sc_neck(const struct sc_pose *head, double out[3]); // 4.4
+// The orientation of a node at p for a head at head_p (2.3). panel: the rule for panels instead of windows.
+void sc_facing(const double head_p[3], const double p[3], bool panel, double out_q[4]);
+// The point at a distance from the head in a direction given by yaw (left is positive) and elevation in degrees.
+void sc_direction(const double head_p[3], double yaw_deg, double elev_deg, double distance, double out[3]);
+double sc_yaw_deg(const double q[4]);
+double sc_pitch_deg(const double q[4]);
+bool sc_in_view(const struct sc_pose *head, const struct sc_pose *node); // 3.1: not out of view, not from behind
+// Pose and metres per dp a node is drawn with in this frame.
+void sc_node_drawn(const struct sc *c, int n, struct sc_pose *pose, double *mpdp);
+// Where a ray meets the plane of a rectangle from its front: distance along the ray, or -1; x, y in dp.
+double sc_ray(const double o[3], const double d[3], const struct sc_pose *pose, double mpdp, double w_dp, double h_dp,
+              double *x, double *y);
+// The topmost node under a ray (3.10) and the region hit, or -1. corner: 0 ... 3 in the resize zone of a window (3.3),
+// otherwise -1.
+int sc_pick(const struct sc *c, const double o[3], const double d[3], int *region, int *corner, double *x, double *y);
+
+void sc_qmul(const double a[4], const double b[4], double out[4]);
+void sc_qrot(const double q[4], const double v[3], double out[3]);
+void sc_qnorm(double q[4]);
+void sc_pose_mul(const struct sc_pose *a, const struct sc_pose *b, struct sc_pose *out); // b given in the frame a
+void sc_pose_inv(const struct sc_pose *a, struct sc_pose *out);
+
+#endif

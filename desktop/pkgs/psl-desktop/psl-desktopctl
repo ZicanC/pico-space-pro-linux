@@ -18,17 +18,28 @@
 #                                                    改用户自己的启动器列表（~/.config/psl-desktop/launcher.conf）；reset 回到系统的
 #   psl-desktopctl settings menu                     打开设置的菜单：一个小窗口，按数字键换档位
 # focused = 键盘焦点所在的虚拟输出上的那个窗口。
+#
+# 外壳模式（PSL_SPACED_SHELL=1，docs/05-shell.md）下窗口的位置和大小由 psl-spaced 的规则管，用数字移动窗口的命令它会拒绝，
+# 原话照样打印出来。launch、launcher、settings menu 交给外壳，close 照常可用。下面三个是外壳用的，成功时退出码 0，不成时 1：
+#   psl-desktopctl open <窗口> <宽x高> -- <命令>     建一块虚拟显示器，在上面运行命令（一个参数，交给 sh -c；里面的 %APPID%
+#                                                    换成 psl-<窗口>），等窗口出现，交给 psl-spaced。60 秒没有窗口，或者程序
+#                                                    已经以错误退出，就都收掉（时间可以用 PSL_DESKTOP_APP_WAIT_S 改）。
+#                                                    程序好好地结束了，5 秒以后还是没有窗口：也收掉，退出码 3
+#   psl-desktopctl adopt <窗口> <宽x高> <容器号>     把 sway 里已有的一个程序窗口搬到一块新的虚拟显示器上
+#   psl-desktopctl reap <窗口>                       窗口没了以后收掉它的虚拟显示器。已经收掉了不算错；上面还有程序的窗口
+#                                                    或者它正在打开时不收，退出码 1
 set -euo pipefail
 RT=${XDG_RUNTIME_DIR:?没有 XDG_RUNTIME_DIR}
 DIR=$RT/psl-desktop; STATE=$DIR/outputs
 # shellcheck source=settings.sh
 . "${PSL_DESKTOP_LIB:-/usr/lib/psl-desktop}/settings.sh"
+# shellcheck source=displays.sh
+. "${PSL_DESKTOP_LIB:-/usr/lib/psl-desktop}/displays.sh"
 LCONF=$(launcher_conf)
 APP_WAIT_S=${PSL_DESKTOP_APP_WAIT_S:-300}
 export SWAYSOCK=${SWAYSOCK:-$RT/sway-ipc.sock}
 ctl() { psl-spacectl "$@"; }
 die() { echo "psl-desktopctl: $*" >&2; exit 1; }
-outputs() { swaymsg -p -t get_outputs | sed -n 's/^Output \([^ ]*\) .*/\1/p'; }
 # 一个工作区上有几个窗口。swaymsg -p -t get_workspaces 里每个工作区有一行 "Representation: H[foot foot]"
 ws_count() {
   swaymsg -p -t get_workspaces | awk -v w="$1" '
@@ -89,12 +100,154 @@ resolve() {   # 窗口标识或 focused → 窗口标识
 }
 output_of() { windows | awk -v i="$1" '$1 == i {print $2}'; }
 
+# ---- 外壳模式的 open、adopt、reap ----
+OPEN_WAIT_S=${PSL_DESKTOP_APP_WAIT_S:-60}
+check_window_args() {   # <窗口标识> <宽x高>
+  [[ $1 =~ ^[A-Za-z0-9_-]{1,31}$ ]] || die "窗口标识只能用字母、数字、_ 和 -，最多 31 个字符：$1"
+  [[ $2 =~ ^[0-9]{2,4}x[0-9]{2,4}$ ]] && [ "${2%x*}" -ge 64 ] && [ "${2#*x}" -ge 64 ] && [ "${2%x*}" -le 8192 ] && [ "${2#*x}" -le 8192 ] \
+    || die "像素尺寸写成 宽x高，在 64 到 8192 之间：$2"
+}
+# claim <窗口标识>：占住这个标识直到本进程结束，收掉它上次可能留下的空显示器
+claim() {
+  mkdir -p "$DIR"
+  exec 8> "$DIR/open-$1.lock"
+  flock -n 8 || die "窗口 $1 正在打开"
+  [ -z "$(windows_of "$1")" ] || die "窗口 $1 已经开着"
+  display_drop "$1" || true
+}
+# attach_window <窗口标识> <输出>：交给 psl-spaced 显示。它正好在重启时（连不上，退出码 2）等它回来，最多 20 秒
+attach_window() {
+  local msg rc end=$((SECONDS + 20))
+  while :; do
+    rc=0; msg=$(ctl attach "$1" "$2" 2>&1) || rc=$?
+    [ "$rc" != 0 ] || return 0
+    [ "$rc" = 2 ] && [ "$SECONDS" -lt "$end" ] || { echo "psl-desktopctl: psl-spaced 不接受窗口 $1：${msg}" >&2; return 1; }
+    sleep 0.5
+  done
+}
+# 等 <秒> 之内窗口 <标识> 的工作区空下来
+wait_empty() {
+  local end=$((SECONDS + $2)) left
+  while left=$(windows_of "$1") && [ -n "$left" ]; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 0.1; done
+}
+# 启动的程序还有没有进程：它的会话里的，和离开了会话但还在 scope 里的
+app_alive() {
+  local sid unit
+  sid=$(cat "$run/pid" 2>/dev/null) || return 1
+  unit=$(cat "$run/unit" 2>/dev/null) || true
+  pgrep -s "$sid" >/dev/null || { [ -n "$unit" ] && systemctl --user --quiet is-active "$unit"; }
+}
+# open 没有成：结束启动的程序，收掉显示器。程序把窗口交给了自己已经在运行的进程时，只请那个窗口关闭
+open_undo() {
+  local sid unit sig
+  trap '' TERM INT HUP
+  [ -z "$(windows_of "$id")" ] || swaymsg "[workspace=\"^desk-$id\$\"] kill" >/dev/null 2>&1 || true
+  sid=$(cat "$run/pid" 2>/dev/null) || true; unit=$(cat "$run/unit" 2>/dev/null) || true
+  # 会话里的进程，和离开了会话但还在 scope 里的。scope 用 kill，不用 stop：停桌面时 stop 要排在 psl-desktop-apps.service
+  # 之后，而它正等着这里结束
+  if [ -n "$sid" ]; then
+    for sig in TERM KILL; do
+      pkill -"$sig" -s "$sid" || true
+      [ -z "$unit" ] || systemctl --user kill --signal="$sig" "$unit" >/dev/null 2>&1 || true
+      for _ in {1..30}; do app_alive || break; sleep 0.1; done
+    done
+  fi
+  wait_empty "$id" 5 || true
+  display_drop "$id" || true
+  rm -rf "$run"
+}
+# 头显的画面也是 sway 里的一个窗口（Monado 的，全屏）。别的窗口挡在它前面时它收不到帧，画面就停住
+PICTURE_BACK='[app_id="^openxr$"] fullscreen enable'
+# 窗口没有落在这个工作区上：sway 的启动令牌 30 秒作废，起得很慢的程序的窗口落在当时有键盘焦点的工作区上；一开始就要
+# 全屏的程序自己指定一块屏幕，多半是第一块，也就是头显。按会话号找到它，搬过来
+fetch_stray() {
+  local sid pids con
+  sid=$(cat "$run/pid" 2>/dev/null) || return 0
+  pids=$(pgrep -s "$sid" | tr '\n' ' ') || true
+  sway_tree | awk -v w="desk-$id" -v p=" $pids" '$1 == "window" && $4 != w && index(p, " " $3 " ") {print $2}' | while read -r con; do
+    swaymsg "[con_id=$con] move container to workspace desk-$id; $PICTURE_BACK" >/dev/null < /dev/null || true
+  done
+}
+
 cmd=${1:-}; [ -n "$cmd" ] || die "用法见脚本开头"
 shift
 case "$cmd" in
   list|status|save|planes) ctl "$cmd" ;;
   vkbd) ctl vkbd "$@" ;;
+  open)
+    { [ $# = 4 ] && [ "$3" = -- ] && [ -n "$4" ]; } || die "用法：psl-desktopctl open <窗口> <宽x高> -- <命令>"
+    check_window_args "$1" "$2"
+    id=$1; cmdline=${4//%APPID%/psl-$1}; run=$DIR/open-$1
+    claim "$id"
+    umask 077; rm -rf "$run"; mkdir "$run"
+    echo $$ > "$run/opener"; echo "$id" > "$run/id"; printf '%s' "$cmdline" > "$run/cmd"
+    env -u XDG_ACTIVATION_TOKEN -u DESKTOP_STARTUP_ID -0 > "$run/env"
+    trap open_undo EXIT; trap 'exit 1' TERM INT HUP
+    out=$(locked display_new "$id" "${2%x*}" "${2#*x}") || die "窗口 ${id} 的虚拟显示器建不起来"
+    # 知道 app_id 的程序：它的窗口什么时候出现、由哪个进程开，都归这个工作区
+    [ "$cmdline" = "$4" ] || swaymsg "assign [app_id=\"^psl-$id\$\"] workspace desk-$id" >/dev/null || true
+    # 三条命令在一条消息里，sway 一口气做完：别的窗口不会在这中间出现，焦点马上回到原来的地方。
+    # 退出码 2 是其中一条没有成（原来没有别的工作区可回），程序起来了没有看 psl-app-run 写的进程号
+    rc=0; swaymsg "workspace desk-$id; exec ${PSL_DESKTOP_LIB:-/usr/lib/psl-desktop}/psl-app-run $run; workspace back_and_forth" >/dev/null || rc=$?
+    { [ "$rc" = 0 ] || [ "$rc" = 2 ]; } || die "问不到 sway"
+    t0=$SECONDS; over=; n=0
+    while [ -z "$(windows_of "$id")" ]; do
+      rc=$(cat "$run/status" 2>/dev/null) || rc=
+      [ "${rc:-0}" = 0 ] || die "窗口 ${id} 的程序以错误 ${rc} 退出：${cmdline}"
+      t=$((SECONDS - t0))
+      # 好好地结束了，也没有留下进程：它把事情交给了自己已经在运行的那一个。那一个要开新窗口的话用不了几秒
+      [ -z "$rc" ] || [ -n "$over" ] || app_alive || over=$t
+      [ -z "$over" ] || [ $((t - over)) -lt 5 ] || { echo "psl-desktopctl: 窗口 ${id} 的程序结束了，没有开窗口：${cmdline}" >&2; exit 3; }
+      [ -s "$run/pid" ] || [ "$t" -lt 10 ] || die "sway 没有启动窗口 ${id} 的程序"
+      [ "$t" -lt "$OPEN_WAIT_S" ] || die "等了 ${OPEN_WAIT_S} 秒，窗口 ${id} 没有出现：${cmdline}"
+      n=$((n + 1)); [ $((n % 4)) != 0 ] || fetch_stray
+      if [ "$t" -lt 25 ]; then sleep 0.1; else sleep 1; fi
+    done
+    # 窗口有了才交给 psl-spaced：早交的话用户会先看到一块黑的
+    attach_window "$id" "$out" || exit 1
+    trap - EXIT
+    pid=$(cat "$run/pid" 2>/dev/null) && kill "$pid" 2>/dev/null || true      # psl-app-run 的事做完了；应用自己继续运行
+    rm -rf "$run"
+    echo "OK $id $out"
+    ;;
+  adopt)
+    { [ $# = 3 ] && [[ $3 =~ ^[0-9]+$ ]]; } || die "用法：psl-desktopctl adopt <窗口> <宽x高> <容器号>"
+    check_window_args "$1" "$2"
+    id=$1; con=$3
+    from=$(sway_tree | awk -v c="$con" '$1 == "window" && $2 == c {print $4}')
+    [ -n "$from" ] || die "sway 里没有容器号是 ${con} 的程序窗口"
+    claim "$id"
+    adopt_undo() {
+      trap '' TERM INT HUP
+      swaymsg "[con_id=$con] move container to workspace $from" >/dev/null 2>&1 || true
+      display_drop "$id" || true
+    }
+    trap adopt_undo EXIT; trap 'exit 1' TERM INT HUP
+    out=$(locked display_new "$id" "${2%x*}" "${2#*x}") || die "窗口 ${id} 的虚拟显示器建不起来"
+    swaymsg "[con_id=$con] move container to workspace desk-$id" >/dev/null || die "容器 ${con} 搬不到 desk-${id}"
+    swaymsg "$PICTURE_BACK" >/dev/null 2>&1 || true
+    attach_window "$id" "$out" || exit 1
+    trap - EXIT
+    echo "OK $id $out"
+    ;;
+  reap)
+    [ $# = 1 ] || die "用法：psl-desktopctl reap <窗口>"
+    check_window_args "$1" 64x64
+    mkdir -p "$DIR"; exec 8> "$DIR/open-$1.lock"
+    flock -n 8 || die "窗口 $1 正在打开"
+    rm -rf "$DIR/open-$1"            # 被强行结束的 open 留下的
+    rc=0; display_drop "$1" || rc=$?
+    [ "$rc" != 1 ] || die "窗口 $1 上还有程序的窗口（或者问不到 sway）"
+    # psl-spaced 正好在重启：它会按自己的记录把这个窗口接回来，等它起来再摘一次
+    for _ in {1..40}; do [ "$rc" = 2 ] || break; sleep 0.5; rc=0; ctl detach "$1" >/dev/null 2>&1 || rc=$?; done
+    [ "$rc" != 2 ] || die "窗口 $1 的虚拟显示器收掉了，psl-spaced 连不上"
+    echo "OK reaped $1"
+    ;;
   launch)
+    if shell_mode; then
+      [ $# = 1 ] || die "外壳模式下是 psl-desktopctl launch <名字>，一个窗口一块显示器，没有 --on"
+      ctl shell launch "$1"; exit
+    fi
     { [ $# = 1 ] || { [ $# = 3 ] && [ "$2" = --on ]; }; } || die "用法：psl-desktopctl launch <名字> [--on <窗口>]"
     name=$1
     line=$(grep -v '^[[:space:]]*#' "$LCONF" | awk -F'|' -v n="$name" '$1 == n' | head -n1) || true
@@ -118,6 +271,7 @@ case "$cmd" in
     ;;
   launcher)
     [ $# = 0 ] || die "用法：psl-desktopctl launcher"
+    if shell_mode; then ctl shell toggle library; exit; fi
     menu_window launcher psl-launcher /usr/lib/psl-desktop/psl-launcher-menu
     ;;
   settings)
@@ -147,6 +301,7 @@ case "$cmd" in
         ;;
       menu)
         [ $# = 0 ] || die "用法：psl-desktopctl settings menu"
+        if shell_mode; then ctl shell toggle control; exit; fi
         menu_window settings psl-settings /usr/lib/psl-desktop/psl-settings-menu
         ;;
       launcher)
@@ -191,7 +346,14 @@ case "$cmd" in
   close)
     [ $# = 1 ] || die "用法：psl-desktopctl close <窗口|focused>"
     id=$(resolve "$1"); out=$(output_of "$id"); [ -n "$out" ] || die "窗口 ${id} 没有显示着"
-    swaymsg "[workspace=\"desk-$id\"] kill" >/dev/null 2>&1 || true
+    if shell_mode; then
+      swaymsg "[workspace=\"^desk-$id\$\"] kill" >/dev/null 2>&1 || true
+      # 应用可能在等用户回答（没有存的文件）：不能把显示器从它下面抽走
+      wait_empty "$id" 10 || die "应用 10 秒没有关掉窗口 ${id}"
+      display_drop "$id" || die "窗口 ${id} 收不掉"
+      echo "OK closed $id"; exit
+    fi
+    swaymsg "[workspace=\"^desk-$id\$\"] kill" >/dev/null 2>&1 || true
     t=0; until [ "$(ws_count "desk-$id")" = 0 ] || [ "$t" -ge 50 ]; do t=$((t+1)); sleep 0.2; done
     ctl detach "$id" >/dev/null
     swaymsg -- output "$out" unplug >/dev/null 2>&1 || true
@@ -206,6 +368,7 @@ case "$cmd" in
     ;;
   focus)
     [ $# = 1 ] || die "用法：psl-desktopctl focus <窗口|next|prev>"
+    if shell_mode; then die "外壳模式下焦点跟着最后点过的窗口走：看着窗口捏一下，或者用任务面板（Super+Tab）"; fi
     case "$1" in
       next|prev)
         cur=$(focused_output); list=$(windows | awk '{print $2}'); n=$(echo "$list" | grep -c . || true)

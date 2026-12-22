@@ -1,12 +1,15 @@
 #!/bin/bash
 # 客体里由 psl-comptest.service 运行（root；入口是 compositor 的测试包，本目录只提供这个脚本）。
 # 参数：场景名（内核命令行 psl.comptest=<场景>）：desktop-window | desktop-lease | desktop-replay、desktop-replay-lease、desktop-mr、
-# desktop-mr-lease（这四个转给 replay.sh）。前两个场景的步骤相同，差别只在
+# desktop-mr-lease（这四个转给 replay.sh）| desktop-shell（转给 shell.sh）。前两个场景的步骤相同，差别只在
 # 内核命令行让头显连接器带不带 non-desktop（Monado 开全屏窗口，还是经 DRM 租约）。
 # 这里只负责把东西跑起来、在该截屏的时候发信号、把材料收齐；通过与否由宿主侧的 checks.py 判定。
 # 向宿主发信号 = 往控制台打一行 "PSL-COMPTEST ..."（shot = 截屏，key / type = 往虚拟键盘上按键）。
 set -u
 SC=${1:-}
+# 外壳场景用装好的设置（外壳模式）。其余的场景都是旧规则：桌面默认不启用，这时它的单元还没有起来
+case "$SC" in desktop-shell*) exec bash "$(dirname "$0")/shell.sh" "$SC" ;; esac
+sed -i 's/^PSL_SPACED_SHELL=.*/PSL_SPACED_SHELL=0/' /etc/psl/desktop/desktop.env
 # 回放场景（头部位姿和输入来自录制）在另一个脚本里
 case "$SC" in desktop-replay*|desktop-mr*) exec bash "$(dirname "$0")/replay.sh" "$SC" ;; esac
 SHARE=/run/psl-comptest; RES=$SHARE/results; RT=/run/user/1000

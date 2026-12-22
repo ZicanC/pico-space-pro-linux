@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: BSL-1.0
+"""Where the shell puts things, worked out from desktop/docs/05-shell.md without looking at shell_core.c.
+
+Used to write the scenario of the end-to-end test (where does the user have to look?) and to judge its result. Only the
+rules that this test needs. Section numbers refer to the document. Right-handed, metres, quaternions x y z w.
+"""
+import math
+
+DP = 0.0008
+
+
+def add(a, b): return tuple(x + y for x, y in zip(a, b))
+def sub(a, b): return tuple(x - y for x, y in zip(a, b))
+def mul(a, s): return tuple(x * s for x in a)
+def dot(a, b): return sum(x * y for x, y in zip(a, b))
+def norm(a): return math.sqrt(dot(a, a))
+def dist(a, b): return norm(sub(a, b))
+
+
+def qmul(a, b):
+    return (a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+            a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2])
+
+
+def qrot(q, v):
+    r = qmul(qmul(q, (*v, 0.0)), (-q[0], -q[1], -q[2], q[3]))
+    return r[:3]
+
+
+def euler(yaw_deg, pitch_deg):
+    """First pitch about X, then yaw about Y."""
+    y, p = math.radians(yaw_deg) / 2, math.radians(pitch_deg) / 2
+    return qmul((0.0, math.sin(y), 0.0, math.cos(y)), (math.sin(p), 0.0, 0.0, math.cos(p)))
+
+
+def law(d, k):
+    """2.2: metres per dp at a distance"""
+    return DP * (0.8 * max(d, 0.4) + 0.1) / k
+
+
+K_WINDOW = {"large": 0.839, "medium": 0.943, "small": 1.0}
+K_WIDE = 0.79  # library, control, tasks, notes
+K_OTHER = 0.839
+EXCLUSIVE = ("library", "control", "tasks", "notes")
+
+
+def direction(head, p):
+    """Yaw (left is positive) and elevation of a point seen from the head, degrees"""
+    v = sub(p, head)
+    return math.degrees(math.atan2(-v[0], -v[2])), math.degrees(math.atan2(v[1], math.hypot(v[0], v[2])))
+
+
+def at(head, yaw_deg, elev_deg, d):
+    y, e = math.radians(yaw_deg), math.radians(elev_deg)
+    return add(head, (-math.sin(y) * math.cos(e) * d, math.sin(e) * d, -math.cos(y) * math.cos(e) * d))
+
+
+def tilt(elev, panel):
+    """2.3: how far a node seen at an elevation leans, in the same sense as the elevation"""
+    if panel:
+        return 0.0 if -10 <= elev <= 14 else elev
+    if -10 <= elev <= 15:
+        return 0.0
+    if 15 < elev < 30:
+        return elev * (elev - 15) / 15
+    if -30 < elev < -10:
+        return elev * (-10 - elev) / 20
+    return elev
+
+
+class Node:
+    """A rectangle in the room: centre, orientation, metres per dp, size in dp."""
+
+    def __init__(self, p, q, mpdp, w, h):
+        self.p, self.q, self.mpdp, self.w, self.h = tuple(p), tuple(q), mpdp, w, h
+
+    def point(self, x, y):
+        """The room position of a point given in dp from the upper left corner"""
+        return add(self.p, qrot(self.q, ((x - self.w / 2) * self.mpdp, (self.h / 2 - y) * self.mpdp, 0.0)))
+
+    def meet(self, o, d):
+        """Where a ray meets the plane of the node: (distance, x, y) in dp, or None from behind"""
+        n = qrot(self.q, (0.0, 0.0, 1.0))
+        c = dot(n, d)
+        if c >= -1e-9:
+            return None
+        t = dot(n, sub(self.p, o)) / c
+        if t <= 0:
+            return None
+        v = sub(add(o, mul(d, t)), self.p)
+        x, y = dot(v, qrot(self.q, (1.0, 0.0, 0.0))), dot(v, qrot(self.q, (0.0, 1.0, 0.0)))
+        return t, x / self.mpdp + self.w / 2, self.h / 2 - y / self.mpdp
+
+
+def facing(head, p, panel):
+    yaw, elev = direction(head, p)
+    # The front (+Z) looks back at the head: a node that is seen above the horizon leans its face down.
+    return euler(yaw, tilt(elev, panel))
+
+
+def panel(kind, head, yaw, elev, d, w, h):
+    p = at(head, yaw, elev, d)
+    return Node(p, facing(head, p, True), law(d, K_WIDE if kind in EXCLUSIVE else K_OTHER), w, h)
+
+
+def dock(head, yaw, w, h=148):
+    """3.5, for a head that is not raised"""
+    p = at(head, yaw, -31, 1.765)
+    return Node(p, euler(yaw, -31), law(1.765, K_OTHER), w, h)
+
+
+def exclusive(kind, head, yaw, w, h, from_node=None):
+    """3.4, for a head that is not raised; from_node: the dock, or None"""
+    if from_node:
+        yaw, elev = direction(head, from_node.p)
+        elev += -30 if elev > 0 else 30
+        return panel(kind, head, yaw, elev, 1.5, w, h)
+    return panel(kind, head, yaw, -2, 1.5, w, h)
+
+
+def row_distance(n):
+    """3.1"""
+    return 0.45 + 1.30 * 0.95 ** n
+
+
+def window(head, yaw, elev, d, w, h, k=K_WINDOW["large"]):
+    p = at(head, yaw, elev, d)
+    return Node(p, facing(head, p, False), law(d, k), w, h)
+
+
+def bar(win, head_distance, k=K_WINDOW["large"], w=300, h=104):
+    """3.6: under the lower edge of a window that was placed or moved last at head_distance"""
+    m = law(head_distance, k)
+    down = qrot(win.q, (0.0, -1.0, 0.0))
+    return Node(add(win.p, mul(down, win.h / 2 * win.mpdp + h / 2 * m)), win.q, m, w, h)
+
+
+def neck(head, q):
+    return add(head, qrot(q, (0.0, -0.08, 0.08)))
+
+
+def hand_gain(head, held, hand):
+    """3.2: how much further than the hand a window goes"""
+    return max(1.0, dist(head, held) / max(dist(head, hand), 0.2))
+
+
+def drag_gain(head, held):
+    """4.4: the same for sliders, scrolling and pulling inside a window"""
+    return 0.84 * (1 + 2 * dist(head, held))
+
+
+def moved(win, head, held, hand0, hand1, k=K_WINDOW["large"]):
+    """3.2: the window after the hand has gone from hand0 to hand1 with the head at rest"""
+    p = add(win.p, mul(sub(hand1, hand0), hand_gain(head, held, hand0)))
+    m = win.mpdp * law(dist(head, p), k) / law(dist(head, win.p), k)
+    return Node(p, facing(head, p, False), m, win.w, win.h)
+
+
+def resized(win, head, held, hand0, hand1, right, lower):
+    """3.3: size in dp after the hand has pulled a corner; even numbers"""
+    d = mul(sub(hand1, hand0), hand_gain(head, held, hand0))
+    dx, dy = dot(d, qrot(win.q, (1.0, 0.0, 0.0))) / win.mpdp, -dot(d, qrot(win.q, (0.0, 1.0, 0.0))) / win.mpdp
+    w = win.w + 2 * dx * (1 if right else -1)
+    h = win.h + 2 * dy * (1 if lower else -1)
+    return min(2048, max(320, w)), min(1536, max(180, h))
+
+
+# Section 9: places inside the panels (dp)
+LIBRARY = (1128, 880)
+
+
+def library_icon(i):
+    """Middle of the icon of entry i on its page"""
+    return 168 + 168 * (i % 5) + 60, 229 + 144 * (i // 5) + 44
+
+
+def dock_width(items, separators=0):
+    return min(1428, max(420, 40 + 76 * items + 20 * separators))
+
+
+def dock_item(i, items, separators=0, after_separator=False):
+    """Middle of item i of the icon row (0: the library button), when they are not shrunk"""
+    left = (dock_width(items, separators) - (76 * items + 20 * separators)) / 2
+    return left + 76 * i + 38 + (20 if after_separator else 0), 48
+
+
+BAR_MOVE, BAR_CLOSE, BAR_MIN = (150, 52), (86, 52), (214, 52)

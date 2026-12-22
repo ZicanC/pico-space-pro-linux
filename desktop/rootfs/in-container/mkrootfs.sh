@@ -63,7 +63,9 @@ diff -u /tmp/expected /tmp/after || { log "已安装集合与预期不同"; exit
 for f in usr/bin/psl-spaced usr/bin/netsurf-gtk3 usr/bin/thunar usr/bin/foot usr/lib/systemd/user/psl-desktop.target \
          etc/psl/compositor/sway.d/50-psl-desktop.conf usr/lib/psl-desktop-tests/copro-sim-replay usr/lib/psl-copro-sim/shim.so \
          usr/bin/mako usr/bin/makoctl usr/bin/notify-send usr/bin/busctl usr/bin/flock usr/lib/psl-desktop/psl-notify-hook \
-         usr/lib/psl-desktop/settings.sh usr/lib/psl-desktop/psl-settings-menu; do
+         usr/lib/psl-desktop/settings.sh usr/lib/psl-desktop/psl-settings-menu \
+         usr/bin/psl-shell usr/share/psl/shell/icons/home.svg usr/lib/systemd/user/psl-shell.service usr/lib/psl-desktop/displays.sh \
+         usr/lib/psl-desktop/psl-app-run etc/psl/desktop/desktop.env etc/psl/desktop/shell.conf etc/psl/compositor/sway.d/60-psl-shell.conf; do
   [ -e "$R/$f" ] || { log "镜像里没有 /$f"; exit 1; }
 done
 # 空间桌面默认不启用：基础镜像的启动行为不变

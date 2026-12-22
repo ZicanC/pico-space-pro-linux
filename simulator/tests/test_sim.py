@@ -15,7 +15,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from psl_sim import (FRAME_INTERVAL_NS, camera, compare, drive, expect, interact, pack, recording, render_ref,  # noqa: E402
                      room, screen, world)
-from psl_sim.mathx import q_angle, q_yaw_pitch, qmul, qconj, qrot, qrot_inv, vadd, vnorm, vscale, vsub  # noqa: E402
+from psl_sim.mathx import (q_angle, q_axis_angle, q_yaw_pitch, qmul, qconj, qrot, qrot_inv,  # noqa: E402
+                           v_angle, vadd, vnorm, vscale, vsub)
 
 SCENARIOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scenarios")
 
@@ -177,6 +178,139 @@ class WorldTest(Base):
         self.assertLess(world.hand_joints_local("right", 0)[interact.THUMB_TIP][0], 0)   # thumb on the inner side
         self.assertGreater(world.hand_joints_local("left", 0)[interact.THUMB_TIP][0], 0)
 
+    @staticmethod
+    def _straightness(joints):
+        """How straight index to little finger are, 0..1: knuckle to tip over the length of the
+        three segments (the measure `open` of desktop/docs/05-shell.md, 5.4)."""
+        def dist(a, b):
+            return vnorm(vsub(joints[a], joints[b]))
+        r = sum(dist(k, k + 3) / (dist(k, k + 1) + dist(k + 1, k + 2) + dist(k + 2, k + 3))
+                for k in (7, 12, 17, 22)) / 4
+        return min(1.0, max(0.0, (r - 0.55) / 0.40))
+
+    def test_fingers_stretch_and_curl(self):
+        for side in ("left", "right"):
+            self.assertEqual(world.hand_joints_local(side, 0.3), world.hand_joints_local(side, 0.3, 1.0))
+            self.assertGreaterEqual(self._straightness(world.hand_joints_local(side, 0.0, 1.0)), 0.9)
+            self.assertGreaterEqual(self._straightness(world.hand_joints_local(side, 1.0, 1.0)), 0.9)
+            self.assertLess(self._straightness(world.hand_joints_local(side, 0.0, 0.0)), 0.3)
+            last = -1.0
+            for k in range(11):
+                straight = k / 10
+                measure = self._straightness(world.hand_joints_local(side, 0.0, straight))
+                self.assertGreaterEqual(measure, last)
+                last = measure
+                # A pinch opens and closes the same way whatever the other fingers do, and looks the same in the end.
+                tips = []
+                for i in range(21):
+                    j = world.hand_joints_local(side, i / 20, straight)
+                    tips.append(vnorm(vsub(j[interact.THUMB_TIP], j[interact.INDEX_TIP])))
+                self.assertGreater(tips[0], interact.PINCH_OPEN_M)
+                self.assertLess(tips[-1], 1e-12)
+                self.assertEqual(tips, sorted(tips, reverse=True))
+                self.assertLess(vnorm(vsub(j[interact.INDEX_TIP], world.pinch_point(side))), 1e-12)
+                self.assertEqual(j[:11], world.hand_joints_local(side, 1.0)[:11])     # thumb and index finger
+
+    def _world(self, steps, **more):
+        return world.World(room.load(self.room_path), {"steps": steps, **more})
+
+    def _hand_at(self, w, side, t):
+        head, (yaw, dyaw) = w.head(t)
+        return head, w.hand(side, t, head, yaw, dyaw)
+
+    def test_open_step(self):
+        w = self._world([{"do": "open", "effector": "hand_left", "value": 0.0, "dur": 0.5},
+                         {"do": "grip", "effector": "hand_left", "value": 1.0, "dur": 0.2},
+                         {"do": "grip", "effector": "hand_left", "value": 0.0, "dur": 0.2},
+                         {"do": "open", "effector": "hand_left", "value": 1.0, "dur": 0.5}])
+        rest = self._hand_at(w, "left", 0.0)[1]
+        fist = self._hand_at(w, "left", 0.5)[1]
+        self.assertGreaterEqual(self._straightness([j[:3] for j in rest["joints"]]), 0.9)
+        self.assertLess(self._straightness([j[:3] for j in fist["joints"]]), 0.3)
+        self.assertEqual(fist["wrist"], rest["wrist"])
+        pinched = self._hand_at(w, "left", 0.7)[1]["joints"]
+        self.assertLess(vnorm(vsub(pinched[interact.THUMB_TIP][:3], pinched[interact.INDEX_TIP][:3])), 1e-12)
+        self.assertEqual(self._hand_at(w, "left", 1.4)[1], rest)
+        self.assertEqual(self._hand_at(w, "right", 0.5)[1], self._hand_at(w, "right", 0.0)[1])
+
+    def test_wrist_step(self):
+        """The raised palm of 5.4: in front of the head, turned to it, fingers up."""
+        for side, x in (("right", 0.10), ("left", -0.10)):
+            e, point = "hand_" + side, [x, 1.50, 0.20]
+            w = self._world([{"do": "reach", "effector": e, "point": point, "dur": 0.4},
+                             {"do": "wrist", "effector": e, "yaw_deg": 180, "pitch_deg": 90, "dur": 0.4},
+                             {"do": "wrist", "effector": e, "roll_deg": 30, "dur": 0.4},
+                             {"do": "wrist", "effector": e, "yaw_deg": 0, "pitch_deg": 0, "roll_deg": 0, "dur": 0.4}])
+            before = self._hand_at(w, side, 0.4)[1]
+            head, hand = self._hand_at(w, side, 0.8)
+            q = hand["joints"][0][3:]
+            self.assertEqual(q, hand["wrist"]["q"])
+            to_head = vsub(head["p"], hand["joints"][0][:3])
+            self.assertAlmostEqual(math.degrees(v_angle(qrot(q, [0, -1, 0]), to_head)), 27.2, delta=0.1)
+            self.assertLess(v_angle(qrot(q, [0, 0, -1]), [0, 1, 0]), 1e-9)
+            # The hand turns about the point where the finger tips meet; that point stays where it was put.
+            for t in (0.4, 0.55, 0.8, 1.0, 1.2):
+                j = self._hand_at(w, side, t)[1]["joints"]
+                tips = vscale(vadd(j[interact.THUMB_TIP][:3], j[interact.INDEX_TIP][:3]), 0.5)
+                self.assertLess(vnorm(vsub(tips, point)), 1e-12)
+            # Roll turns about the fingers, counter-clockwise for somebody who looks along them.
+            rolled = self._hand_at(w, side, 1.2)[1]["joints"][0][3:]
+            self.assertLess(q_angle(rolled, qmul(q, q_axis_angle([0, 0, 1], math.radians(30)))), 1e-12)
+            self.assertEqual(self._hand_at(w, side, 1.6)[1], before)
+        # The forearm turns with the body, and the hand with it.
+        w = self._world([{"do": "wrist", "effector": "hand_right", "pitch_deg": 40, "dur": 0.0},
+                         {"do": "turn", "yaw_deg": 70, "dur": 0.5}])
+        q = self._hand_at(w, "right", 0.5)[1]["wrist"]["q"]
+        self.assertLess(q_angle(q, q_yaw_pitch(math.radians(70), math.radians(40))), 1e-12)
+
+    def test_look_along_a_direction_of_the_head(self):
+        w = self._world([{"do": "look", "yaw_deg": 20, "pitch_deg": -12, "dur": 0.2},
+                         {"do": "parallel", "steps": [[{"do": "turn", "yaw_deg": -50, "pitch_deg": 15, "dur": 1.0}],
+                                                      [{"do": "walk", "to": [0.8, -0.4], "dur": 1.0}]]},
+                         {"do": "look", "object": "cup", "dur": 0.2},
+                         {"do": "look", "yaw_deg": -15, "dur": 0.2},
+                         {"do": "look", "dur": 0.2}])
+
+        def gaze(t):
+            head, _ = w.head(t)
+            return head, w.gaze(t, head)["dir"]
+
+        def along(yaw, pitch):
+            return qrot(q_yaw_pitch(math.radians(yaw), math.radians(pitch)), [0, 0, -1])
+        self.assertLess(v_angle(gaze(0.0)[1], [0, 0, -1]), 1e-12)
+        for t in (0.2, 0.5, 0.9, 1.2):
+            self.assertLess(v_angle(gaze(t)[1], along(20, -12)), 1e-12)
+        self.assertLess(gaze(0.2)[1][0], 0.0)                           # left is negative x, down negative y
+        self.assertLess(gaze(0.2)[1][1], 0.0)
+        head, d = gaze(1.4)
+        cup = room.object_by_id(room.load(self.room_path), "cup")["pose"]["p"]
+        self.assertLess(v_angle(qrot(head["q"], d), vsub(cup, head["p"])), 1e-12)
+        self.assertLess(v_angle(gaze(1.6)[1], along(-15, 0)), 1e-12)    # an angle that is not given is 0
+        self.assertLess(v_angle(gaze(1.8)[1], [0, 0, -1]), 1e-12)
+
+    def test_the_new_steps_are_neutral_at_rest(self):
+        """wrist, open and look along a direction, all at their rest values, change nothing."""
+        scn = load_scenario()
+        rest = [{"do": "look", "yaw_deg": 0, "pitch_deg": 0}]
+        for e in ("hand_left", "hand_right"):
+            rest += [{"do": "wrist", "effector": e, "yaw_deg": 0, "pitch_deg": 0, "roll_deg": 0},
+                     {"do": "open", "effector": e, "value": 1}]
+        scn["steps"] = rest + scn["steps"]
+        m = world.generate(self.room_path, scn, os.path.join(self.tmp.name, "neutral"))
+        self.assertEqual(m["inputs_sha256"], self.manifest["inputs_sha256"])
+
+    def test_a_recording_with_the_new_steps_is_valid(self):
+        d = os.path.join(self.tmp.name, "palm")
+        e = {"effector": "hand_right", "dur": 0.3}
+        world.generate(self.room_path, {"steps": [
+            {"do": "parallel", "steps": [[{"do": "reach", "point": [0.1, 1.5, 0.2], **e}],
+                                         [{"do": "wrist", "yaw_deg": 180, "pitch_deg": 90, **e}],
+                                         [{"do": "open", "value": 0.4, **e}],
+                                         [{"do": "look", "yaw_deg": 5, "pitch_deg": -20, "dur": 0.3}]]},
+            {"do": "grip", "value": 1, **e}]}, d)
+        self.assertEqual(recording.validate(d), [])
+        self.assertEqual(pack.parse(pack.build(d))["frames"], recording.Recording(d).manifest["frames"])
+
     def test_gaze_points_at_the_object(self):
         rec = recording.Recording(self.rec)
         events = rec.stream("expect_events")
@@ -212,6 +346,29 @@ class WorldTest(Base):
                                                     [{"do": "walk", "to": [1, 0], "dur": 1}]]}]):
             with self.assertRaises(world.ScenarioError):
                 world.World(r, {"steps": steps})
+
+    def test_nonsense_for_hands_and_eyes_is_refused(self):
+        d = os.path.join(self.tmp.name, "nonsense")
+        wrist = {"do": "wrist", "effector": "hand_left", "dur": 0.2}
+        opened = {"do": "open", "effector": "hand_left", "dur": 0.2}
+        look = {"do": "look", "dur": 0.2}
+        for step in (wrist, {**wrist, "yaw_deg": "90"}, {**wrist, "yaw_deg": float("nan")},
+                     {**wrist, "pitch_deg": 1000}, {**wrist, "roll_deg": None}, {**wrist, "yaw_deg": True},
+                     {**wrist, "yaw_deg": 10, "effector": "ctrl_left"}, {"do": "wrist", "yaw_deg": 10},
+                     {**wrist, "yaw_deg": 10, "dur": -1},
+                     opened, {**opened, "value": 1.5}, {**opened, "value": -0.1}, {**opened, "value": float("inf")},
+                     {**opened, "value": [1]}, {**opened, "value": 1, "effector": "ctrl_right"},
+                     {**opened, "value": 1, "effector": "head"},
+                     {**look, "yaw_deg": 120}, {**look, "pitch_deg": "up"}, {**look, "yaw_deg": 10, "object": "cup"},
+                     {**look, "pitch_deg": 10, "point": [0, 1, 0]}):
+            with self.assertRaises(world.ScenarioError, msg=step):
+                world.generate(self.room_path, {"steps": [step]}, d)
+        for step in ({**wrist, "yaw_deg": 10}, {**opened, "value": 1}):
+            with self.assertRaises(world.ScenarioError):
+                world.generate(self.room_path, {"hands": False, "steps": [step]}, d)
+            with self.assertRaises(world.ScenarioError):        # the same hand twice at the same time
+                world.generate(self.room_path, {"steps": [{"do": "parallel", "steps": [[step], [step]]}]}, d)
+        self.assertFalse(os.path.exists(d))
 
 
 class PackTest(Base):

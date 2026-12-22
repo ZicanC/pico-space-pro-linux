@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="wlr_virtual_pointer_unstable_v1">
+  <copyright>
+    Interface description of the wlr-virtual-pointer-unstable-v1 protocol as wlroots
+    compositors implement it. Written for psl-spaced: only what a client needs to
+    generate its bindings (interface names, versions, request order, argument
+    types). The protocol itself is by its author (Josef Gajdusek) and is distributed
+    with wlr-protocols under the MIT license; refer to that file for the documentation.
+
+    SPDX-License-Identifier: MIT
+  </copyright>
+
+  <interface name="zwlr_virtual_pointer_v1" version="2">
+    <description summary="virtual pointer">
+      A pointer device made by a client. What it sends takes effect with the next frame request.
+    </description>
+    <enum name="error">
+      <entry name="invalid_axis" value="0" summary="no such axis"/>
+      <entry name="invalid_axis_source" value="1" summary="no such source of scrolling"/>
+    </enum>
+    <request name="motion">
+      <description summary="relative movement"/>
+      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
+      <arg name="dx" type="fixed" summary="to the right"/>
+      <arg name="dy" type="fixed" summary="down"/>
+    </request>
+    <request name="motion_absolute">
+      <description summary="movement to a point">
+        The point is x / x_extent, y / y_extent of the area the device is mapped to: one output if the
+        pointer was made for one, otherwise the whole layout.
+      </description>
+      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
+      <arg name="x" type="uint" summary="from the left"/>
+      <arg name="y" type="uint" summary="from the top"/>
+      <arg name="x_extent" type="uint" summary="width of the area in the unit of x"/>
+      <arg name="y_extent" type="uint" summary="height of the area in the unit of y"/>
+    </request>
+    <request name="button">
+      <description summary="a button was pressed or released"/>
+      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
+      <arg name="button" type="uint" summary="button code of linux/input-event-codes.h"/>
+      <arg name="state" type="uint" enum="wl_pointer.button_state" summary="state of the button"/>
+    </request>
+    <request name="axis">
+      <description summary="scrolling"/>
+      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
+      <arg name="axis" type="uint" enum="wl_pointer.axis" summary="direction"/>
+      <arg name="value" type="fixed" summary="distance, positive to the right and down"/>
+    </request>
+    <request name="frame">
+      <description summary="end of a group of events that belong together"/>
+    </request>
+    <request name="axis_source">
+      <description summary="what the scrolling comes from">
+        Belongs to the axis of the last axis or axis_stop request.
+      </description>
+      <arg name="axis_source" type="uint" enum="wl_pointer.axis_source" summary="kind of device"/>
+    </request>
+    <request name="axis_stop">
+      <description summary="scrolling has ended: the finger was lifted"/>
+      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
+      <arg name="axis" type="uint" enum="wl_pointer.axis" summary="direction"/>
+    </request>
+    <request name="axis_discrete">
+      <description summary="scrolling in steps, as a wheel does"/>
+      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
+      <arg name="axis" type="uint" enum="wl_pointer.axis" summary="direction"/>
+      <arg name="value" type="fixed" summary="distance"/>
+      <arg name="discrete" type="int" summary="number of steps"/>
+    </request>
+    <request name="destroy" type="destructor" since="1">
+      <description summary="destroy the virtual pointer object"/>
+    </request>
+  </interface>
+
+  <interface name="zwlr_virtual_pointer_manager_v1" version="2">
+    <description summary="virtual pointer manager">
+      Makes virtual pointers.
+    </description>
+    <request name="create_virtual_pointer">
+      <description summary="create a new virtual pointer">
+        The seat is a wish; without one the compositor takes its default seat.
+      </description>
+      <arg name="seat" type="object" interface="wl_seat" allow-null="true"/>
+      <arg name="id" type="new_id" interface="zwlr_virtual_pointer_v1"/>
+    </request>
+    <request name="destroy" type="destructor" since="1">
+      <description summary="destroy the virtual pointer manager"/>
+    </request>
+    <request name="create_virtual_pointer_with_output" since="2">
+      <description summary="create a new virtual pointer for one output">
+        As create_virtual_pointer; points of motion_absolute are inside this output.
+      </description>
+      <arg name="seat" type="object" interface="wl_seat" allow-null="true"/>
+      <arg name="output" type="object" interface="wl_output" allow-null="true"/>
+      <arg name="id" type="new_id" interface="zwlr_virtual_pointer_v1"/>
+    </request>
+  </interface>
+</protocol>
