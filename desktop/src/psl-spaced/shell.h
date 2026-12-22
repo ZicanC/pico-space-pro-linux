@@ -58,7 +58,7 @@ struct sh_chain
 	XrSwapchain handle;
 	int w, h;    // of the largest picture; the images have the rim as well
 	bool window; // for windows, not for panels
-	int owner;   // the node whose picture is in it, or -1
+	int owner;   // the node whose picture is in it, or -1; SC_MAX_NODES and more: a ghost
 	uint32_t count;
 	VkImage images[MAX_IMAGES];
 	struct sh_rect stale[MAX_IMAGES]; // the part of each image that is not up to date
@@ -124,6 +124,11 @@ struct sh_node
 	struct sh_window win;
 };
 
+struct sh_ghost // the last picture of a node that is gone and still fades out (3.11)
+{
+	int chain, pw, ph;
+};
+
 struct sh_place // one window in the state file
 {
 	char id[32], output[64];
@@ -136,6 +141,9 @@ static struct
 {
 	struct sc core;
 	struct sh_node nodes[SC_MAX_NODES];
+	struct mo motion;
+	bool moves; // the setting: with animations
+	struct sh_ghost ghosts[MO_GHOSTS];
 
 	// psl-shell
 	char path[256];
@@ -175,7 +183,7 @@ static struct
 	bool has_origin;                           // restore_origin was in the file
 	int nsaved, nrestore;
 	int64_t restore_ns;
-} sh = {.listen_fd = -1, .fd = -1, .in_fd = -1, .spot.node = -1, .veil_alpha = -1};
+} sh = {.listen_fd = -1, .fd = -1, .in_fd = -1, .spot.node = -1, .veil_alpha = -1, .moves = true};
 
 static int64_t
 sh_mono(void)
@@ -700,6 +708,9 @@ sh_drain(void)
 		if (e.node >= 0 && sh.core.nodes[e.node].kind == SC_WINDOW && e.region < 0) {
 			sh_to_application(&e);
 		}
+		if (e.type == SC_EV_ACTION && e.action == SC_ACT_RECENTER) {
+			mo_cut(&sh.motion);
+		}
 		if (e.type == SC_EV_WINDOW_RESIZE) {
 			struct sh_window *win = &sh.nodes[e.node].win;
 			win->want_w = (int)lround(e.w_dp);
@@ -816,8 +827,8 @@ sh_chain_area(const struct sh_chain *c)
 static bool
 sh_chain_busy(const struct sh_chain *c)
 {
-	const struct sc_node *n = c->owner >= 0 ? &sh.core.nodes[c->owner] : NULL;
-	return n && (n->visible || n->kind == SC_DOCK);
+	const struct sc_node *n = c->owner >= 0 && c->owner < SC_MAX_NODES ? &sh.core.nodes[c->owner] : NULL;
+	return c->owner >= SC_MAX_NODES || (n && (n->visible || n->kind == SC_DOCK || mo_leaving(&sh.motion, c->owner)));
 }
 
 static int
@@ -845,6 +856,32 @@ sh_chain_leave(int n)
 		sh.nodes[n].chain = -1;
 	}
 	sh.nodes[n].dirty = true;
+}
+
+// Ghosts (3.11): the picture of a node that goes away stays until it has faded out.
+static void
+sh_ghost_end(int k)
+{
+	if (sh.ghosts[k].chain >= 0) {
+		sh.chains[sh.ghosts[k].chain].owner = -1;
+		sh.ghosts[k].chain = -1;
+	}
+}
+
+static void
+sh_ghost_make(int n) // before the node is removed
+{
+	struct sh_node *s = &sh.nodes[n];
+	int k = mo_keep(&sh.motion, n);
+	if (k < 0) {
+		return;
+	}
+	sh_ghost_end(k); // that number may have belonged to another one until now
+	sh.ghosts[k] = (struct sh_ghost){.chain = s->uploads ? s->chain : -1, .pw = s->pw, .ph = s->ph};
+	if (sh.ghosts[k].chain >= 0) {
+		sh.chains[s->chain].owner = SC_MAX_NODES + k;
+		s->chain = -1;
+	}
 }
 
 static int
@@ -877,7 +914,7 @@ sh_chain_get(int n, int w, int h)
 		}
 	}
 	struct sh_chain *c = &sh.chains[i];
-	if (c->owner >= 0) {
+	if (c->owner >= 0) { // a node: ghosts keep theirs
 		sh_chain_leave(c->owner);
 	}
 	sh_chain_leave(n);
@@ -1077,6 +1114,7 @@ sh_panel_add(const char *id, enum sc_kind kind) // -1: no room
 static void
 sh_panel_remove(int n)
 {
+	sh_ghost_make(n);
 	sc_node_remove(&sh.core, n);
 	sh_drain();
 	sh_node_clear(n);
@@ -1463,6 +1501,10 @@ sh_on_set(const struct sm_msg *m)
 			sc_set_window_k(&sh.core, size[i].k); // at once: in a replay that stands still there is no next step
 		}
 	}
+	v = sm_get_or(m, "motion", "");
+	if (!strcmp(v, "0") || !strcmp(v, "1")) {
+		sh.moves = v[0] == '1';
+	}
 }
 
 static void
@@ -1685,6 +1727,7 @@ sh_window_remove(struct window *w)
 		return;
 	}
 	logmsg("window %s: gone", w->id);
+	sh_ghost_make(n);
 	sc_node_remove(&sh.core, n);
 	sh_drain();
 	if (sh.greeted && sh.nodes[n].win.told.sent) {
@@ -1804,7 +1847,7 @@ sh_window_shade(int n)
 {
 	struct sh_node *s = &sh.nodes[n];
 	int library = sc_node_kind(&sh.core, SC_LIBRARY);
-	bool dark = library >= 0 && sh.core.nodes[library].visible;
+	bool dark = library >= 0 && sh.core.nodes[library].visible && !sh.motion.on; // with animations it is a property of the layer
 	if (s->win.dark != dark && !sh.shaded) {
 		s->win.dark = dark;
 		s->dirty = true;
@@ -2065,7 +2108,9 @@ sh_step(bool rendered)
 	static struct sc_input in;
 	bool live = sp.live && !(sp.clock_on && sp.clock_ended);
 	bool first = !sh.core.have_head && g.head_valid; // the dock and the windows can come up before a recording starts
-	if (sp.clock_on && !live && !first) {
+	bool still = sp.clock_on && !live; // no time passes
+	if (still && !first) {
+		mo_step(&sh.motion, &sh.core, true); // panels may have come, gone or changed all the same
 		return;
 	}
 	memset(&in, 0, sizeof(in));
@@ -2087,6 +2132,13 @@ sh_step(bool rendered)
 	}
 	sc_step(&sh.core, &in);
 	sh_drain();
+	mo_switch(&sh.motion, sh.moves && (g.view || sp.have_fade));
+	mo_step(&sh.motion, &sh.core, still);
+	for (int k = 0; k < MO_GHOSTS; k++) {
+		if (!mo_ghost(&sh.motion, k)) {
+			sh_ghost_end(k);
+		}
+	}
 }
 
 /*
@@ -2095,8 +2147,9 @@ sh_step(bool rendered)
 
 static struct
 {
-	XrCompositionLayerQuad quads[SC_MAX_NODES + 1];
-	const XrCompositionLayerBaseHeader *layers[SC_MAX_NODES + 1];
+	XrCompositionLayerQuad quads[MO_ITEMS + 1];
+	XrCompositionLayerColorScaleBiasKHR scales[MO_ITEMS + 1];
+	const XrCompositionLayerBaseHeader *layers[MO_ITEMS + 1];
 	uint32_t count;
 	XrCompositionLayerQuad windows[MAX_WINDOWS]; // the same once more, for the frame log
 	struct window *shown[MAX_WINDOWS];
@@ -2104,9 +2157,9 @@ static struct
 } sh_frame;
 
 // pw, ph: size of the picture; w, h: the same in metres, all without the rim. Everything is blended by the alpha of its
-// picture, whose colours are multiplied with it already (8.4).
+// picture, whose colours are multiplied with it already (8.4). a: how much of it is seen; dim: how bright it is; 1: as it is
 static void
-sh_layer(XrSpace space, const struct sh_chain *c, int pw, int ph, const struct sc_pose *at, double w, double h)
+sh_layer(XrSpace space, const struct sh_chain *c, int pw, int ph, const struct sc_pose *at, double w, double h, double a, double dim)
 {
 	const double *p = at->p, *q = at->q, norm = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
 	if (!isfinite(p[0] + p[1] + p[2]) || !(fabs(norm - 1) < 0.01) || !(w > 0 && w < 1000) || !(h > 0 && h < 1000)) {
@@ -2123,6 +2176,12 @@ sh_layer(XrSpace space, const struct sh_chain *c, int pw, int ph, const struct s
 	             .position = {(float)p[0], (float)p[1], (float)p[2]}},
 	    .size = {(float)(w * (pw + 2 * SH_RIM) / pw), (float)(h * (ph + 2 * SH_RIM) / ph)},
 	};
+	if (a < 1 || dim < 1) { // the runtime applies it to colours that are not multiplied with alpha
+		XrCompositionLayerColorScaleBiasKHR *k = &sh_frame.scales[sh_frame.count];
+		*k = (XrCompositionLayerColorScaleBiasKHR){.type = XR_TYPE_COMPOSITION_LAYER_COLOR_SCALE_BIAS_KHR,
+		                                           .colorScale = {(float)dim, (float)dim, (float)dim, (float)a}};
+		l->next = k;
+	}
 	sh_frame.layers[sh_frame.count++] = (const XrCompositionLayerBaseHeader *)l;
 }
 
@@ -2143,28 +2202,30 @@ sh_veil(int alpha, double size)
 		swapchain_write(c->handle, c->images[i], &sh.staging, &region);
 		sh.veil_alpha = alpha;
 	}
-	sh_layer(g.view_space, c, c->w, c->h, &ahead, size, size);
+	sh_layer(g.view_space, c, c->w, c->h, &ahead, size, size, 1, 1);
 }
 
 // The layers of this frame, first to last (3.10).
 static void
 sh_layers(void)
 {
-	static struct sc_draw draw[SC_MAX_NODES];
+	static struct mo_draw draw[MO_ITEMS];
 	const struct sc *c = &sh.core;
 	sh_frame.count = sh_frame.nwindows = 0;
 	if (g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND && !c->room && lround(255 * c->immersion) > 0) {
 		sh_veil((int)lround(255 * c->immersion), 60); // as wide as anybody can see (6.5)
 	}
-	int count = sc_draw_list(c, draw, SC_MAX_NODES);
+	int count = mo_draw_list(&sh.motion, c, draw, MO_ITEMS);
 	for (int i = 0; i < count; i++) {
-		const struct sc_draw *d = &draw[i];
-		const struct sh_node *s = &sh.nodes[d->node];
+		const struct mo_draw *d = &draw[i];
+		const struct sh_node *s = d->node >= 0 ? &sh.nodes[d->node] : NULL;
+		const struct sh_ghost *k = s ? NULL : &sh.ghosts[d->ghost];
 		uint32_t before = sh_frame.count;
-		if (s->chain < 0 || s->uploads == 0) {
+		int chain = s ? s->chain : k->chain;
+		if (chain < 0 || (s && s->uploads == 0)) {
 			continue;
 		}
-		sh_layer(g.stage_space, &sh.chains[s->chain], s->pw, s->ph, &d->pose, d->w_m, d->h_m);
+		sh_layer(g.stage_space, &sh.chains[chain], s ? s->pw : k->pw, s ? s->ph : k->ph, &d->pose, d->w_m, d->h_m, d->a, d->dim);
 		if (sh_is_window(d->node) && sh_frame.count > before) {
 			sh_frame.windows[sh_frame.nwindows] = sh_frame.quads[before];
 			sh_frame.windows[sh_frame.nwindows].size = (XrExtent2Df){(float)d->w_m, (float)d->h_m}; // without the rim
@@ -2227,7 +2288,8 @@ sh_xr_frame(void)
  *   crown TURNS             the crown has been turned; positive: less of the room is seen
  *   home | recenter         as the key does
  *   room on|off|toggle      look at the room, with nothing in front of it
- *   nodes                   one line of JSON per window and panel, as drawn in the last frame
+ *   nodes                   one line of JSON per window and panel: where the rules have it, which is what a pinch meets; "a": how much
+ *                           of it was seen in the last frame
  *   pointers                new virtual pointers for the windows, after sway has read its configuration again
  *   shell TEXT              handed on to psl-shell
  *   attach ID OUTPUT        a new window; it is shown when there is something on the output
@@ -2252,8 +2314,8 @@ sh_cmd_nodes(struct reply *r)
 		}
 		sc_node_drawn(c, n, &at, &mpdp);
 		sh_json_str(name, sizeof(name), node->id);
-		rprintf(r, "{\"id\":%s,\"kind\":\"%s\",\"visible\":%s,\"wanted\":%s", name, sc_kind_name(node->kind), node->visible ? "true" : "false",
-		        node->wanted ? "true" : "false");
+		rprintf(r, "{\"id\":%s,\"kind\":\"%s\",\"visible\":%s,\"wanted\":%s,\"a\":%.3g", name, sc_kind_name(node->kind),
+		        node->visible ? "true" : "false", node->wanted ? "true" : "false", mo_seen(&sh.motion, c, n));
 		rprintf(r, ",\"p\":[%.9g,%.9g,%.9g],\"q\":[%.9g,%.9g,%.9g,%.9g]", at.p[0], at.p[1], at.p[2], at.q[0], at.q[1], at.q[2], at.q[3]);
 		rprintf(r, ",\"w_m\":%.9g,\"h_m\":%.9g,\"w\":%.9g,\"h\":%.9g,\"regions\":[", node->w_dp * mpdp, node->h_dp * mpdp, node->w_dp,
 		        node->h_dp);
@@ -2460,6 +2522,10 @@ sh_start(void)
 	snprintf(g.layout_note, sizeof(g.layout_note), "the user places the windows");
 	sh.scale = scale && !strcmp(scale, "2") ? 2 : 1;
 	sc_init(&sh.core);
+	mo_init(&sh.motion, false);
+	for (int k = 0; k < MO_GHOSTS; k++) {
+		sh.ghosts[k].chain = -1;
+	}
 	sh_tables();
 	for (int n = 0; n < SC_MAX_NODES; n++) {
 		sh_node_reset(n);

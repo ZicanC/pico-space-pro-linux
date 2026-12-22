@@ -55,6 +55,7 @@ static const struct key
     {"pointing", K_CHOICE, F(pointing), "eyes,head", true},
     {"pinch", K_CHOICE, F(pinch), "light,standard,firm", true},
     {"window_size", K_CHOICE, F(window_size), "large,medium,small", true},
+    {"motion", K_BOOL, F(motion), NULL, true},
     {"immersion", K_NUMBER, F(immersion), NULL, true},
     {"dnd", K_BOOL, F(dnd), NULL, true},
     {"language", K_CHOICE, F(language), "auto,zh,en", true},
@@ -195,6 +196,7 @@ settings_send(void)
 	sm_str(m, "pointing", settings.pointing);
 	sm_str(m, "pinch", settings.pinch);
 	sm_str(m, "window_size", settings.window_size);
+	sm_int(m, "motion", settings.motion);
 	ui_send(m);
 	m = ui_msg("immersion");
 	sm_num(m, "value", settings.immersion);
@@ -339,7 +341,7 @@ settings_immersion(double value, bool last)
 static void
 start(void)
 {
-	base = (struct settings){.pointing = "eyes", .pinch = "standard", .window_size = "large", .language = "auto", .keyboard = "auto"};
+	base = (struct settings){.pointing = "eyes", .pinch = "standard", .window_size = "large", .motion = true, .language = "auto", .keyboard = "auto"};
 	const char *etc = getenv("PSL_SHELL_CONF"), *dir = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
 	load(&base, etc && etc[0] ? etc : "/etc/psl/desktop/shell.conf", false);
 	settings = base;

@@ -1,0 +1,948 @@
+// SPDX-License-Identifier: BSL-1.0
+/*
+ * test_motion.c - tests of the animations (shell_motion.c) against desktop/docs/05-shell.md 3.11; run.sh builds and starts
+ * them. Every kind of coming, going and sliding is compared with the table of that section frame by frame, and then a
+ * random walk looks for pictures that must not exist.
+ */
+#include "../../src/psl-spaced/shell_motion.h"
+
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define PI 3.14159265358979323846
+#define FRAME (1.0 / 72)
+
+static const char *group;
+static int checks, failures;
+
+static void
+ok(bool good, int line, const char *format, ...)
+{
+	checks++;
+	if (good || ++failures > 30) {
+		return;
+	}
+	va_list ap;
+	printf("  %s, line %d: ", group, line);
+	va_start(ap, format);
+	vprintf(format, ap);
+	va_end(ap);
+	printf("\n");
+}
+
+#define OK(cond) ok(cond, __LINE__, "%s", #cond)
+#define NEAR(got, want, tolerance) ok(fabs((got) - (want)) <= (tolerance), __LINE__, "%s is %.6f, not %.6f", #got, (double)(got), (double)(want))
+
+static double
+apart(const double a[3], const double b[3])
+{
+	return sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
+}
+
+static double
+angle(const double a[4], const double b[4])
+{
+	double d = fabs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
+	return 2 * acos(d > 1 ? 1 : d) * 180 / PI;
+}
+
+// The curve: a cubic Bezier through (0,0) and (1,1) with the control points (0.3, 0) and (0.2, 1).
+static double
+curve(double x)
+{
+	double lo = 0, hi = 1;
+	if (x <= 0 || x >= 1) {
+		return x <= 0 ? 0 : 1;
+	}
+	for (int i = 0; i < 60; i++) {
+		double s = (lo + hi) / 2, u = 1 - s;
+		*(3 * u * u * s * 0.3 + 3 * u * s * s * 0.2 + s * s * s < x ? &lo : &hi) = s;
+	}
+	return 3 * (1 - lo) * lo * lo + lo * lo * lo;
+}
+
+/*
+ * A shell with somebody in front of it.
+ */
+
+static struct sc c;
+static struct sc_input in;
+static struct mo m;
+static struct mo_draw list[MO_ITEMS];
+static int count;
+static bool cut_too; // the caller gives mo_cut() on the action, as shell.h does
+
+static void
+events(void)
+{
+	struct sc_event e;
+	while (sc_event_next(&c, &e)) {
+		if (e.type == SC_EV_ACTION && e.action == SC_ACT_RECENTER && cut_too) {
+			mo_cut(&m);
+		}
+	}
+}
+
+static void
+step(double dt)
+{
+	in.t += dt;
+	for (int i = 0; i < 3; i++) {
+		in.gaze_o[i] = in.head.p[i];
+	}
+	sc_step(&c, &in);
+	events();
+	mo_step(&m, &c, false);
+	count = mo_draw_list(&m, &c, list, MO_ITEMS);
+}
+
+static void
+stand(int frames) // a recording stands: no step of the rules, no time
+{
+	for (; frames > 0; frames--) {
+		events();
+		mo_step(&m, &c, true);
+		count = mo_draw_list(&m, &c, list, MO_ITEMS);
+	}
+}
+
+static void
+after(double seconds)
+{
+	for (int n = (int)ceil(seconds / FRAME - 1e-6); n > 0; n--) {
+		step(FRAME);
+	}
+}
+
+static const struct mo_draw *
+drawn(int node)
+{
+	static const struct mo_draw none = {.node = -9, .ghost = -9};
+	for (int i = 0; i < count; i++) {
+		if (list[i].node == node && node >= 0) {
+			return &list[i];
+		}
+	}
+	return &none;
+}
+
+static const struct mo_draw *
+ghost(int g)
+{
+	static const struct mo_draw none = {.node = -9, .ghost = -9};
+	for (int i = 0; i < count; i++) {
+		if (list[i].ghost == g && g >= 0) {
+			return &list[i];
+		}
+	}
+	return &none;
+}
+
+static int
+at(int node) // its place in the list, or -1
+{
+	for (int i = 0; i < count; i++) {
+		if (list[i].node == node) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static int
+add(const char *id, enum sc_kind kind, double w, double h)
+{
+	int n = sc_node_add(&c, id, kind);
+	sc_node_size(&c, n, w, h);
+	return n;
+}
+
+static int
+add_window(const char *id, int *bar)
+{
+	char name[SC_NAME];
+	int w = add(id, SC_WINDOW, 1280, 800);
+	snprintf(name, sizeof(name), "bar:%s", id);
+	int b = add(name, SC_BAR, 300, 104);
+	struct sc_region r[2] = {{.name = "move", .kind = SC_R_MOVE, .x = 102, .y = 24, .w = 96, .h = 56},
+	                         {.name = "close", .kind = SC_R_BUTTON, .x = 0, .y = 24, .w = 102, .h = 56}};
+	sc_node_regions(&c, b, r, 2);
+	sc_node_attach(&c, b, w, 0, 0, SC_BELOW, 0);
+	sc_show(&c, b, w);
+	if (bar) {
+		*bar = b;
+	}
+	return w;
+}
+
+static int dock, library, control;
+
+static void
+begin(bool on)
+{
+	memset(&in, 0, sizeof(in));
+	sc_init(&c);
+	mo_init(&m, on);
+	cut_too = true;
+	in.t = 100;
+	in.head_valid = in.gaze_valid = true;
+	in.head.p[1] = 1.6;
+	in.head.q[3] = 1;
+	in.gaze_d[1] = 0.7; // over everything
+	in.gaze_d[2] = -0.7;
+	dock = add("dock", SC_DOCK, 640, 148);
+	library = add("library", SC_LIBRARY, 1128, 880);
+	control = add("control", SC_CONTROL, 740, 520);
+	sc_show(&c, dock, -1);
+	step(FRAME);
+}
+
+static void
+place(const struct sc_pose *pose, double x, double y, double z, double out[3])
+{
+	const double v[3] = {x, y, z};
+	double w[3];
+	sc_qrot(pose->q, v, w);
+	for (int i = 0; i < 3; i++) {
+		out[i] = pose->p[i] + w[i];
+	}
+}
+
+// A node that rises to its place, or sinks from it: e of it is there.
+static void
+rises(const struct mo_draw *d, const struct sc_pose *pose, double w_m, double mpdp, double e, int line)
+{
+	double p[3], up[3], y[3] = {0, 1, 0}, u[3];
+	place(pose, 0, -30 * mpdp * (1 - e), 50 * mpdp * (1 - e), p);
+	ok(apart(d->pose.p, p) < 1e-6, line, "it is %.6f m from where it should be", apart(d->pose.p, p));
+	ok(fabs(angle(d->pose.q, pose->q) - 8 * (1 - e)) < 1e-4, line, "it leans by %.5f, not %.5f degrees", angle(d->pose.q, pose->q), 8 * (1 - e));
+	sc_qrot(pose->q, y, up);
+	sc_qrot(d->pose.q, y, u);
+	double z[3] = {0, 0, 1}, front[3];
+	sc_qrot(pose->q, z, front);
+	if (e < 0.98) { // backwards: its upper edge is further away
+		ok(u[0] * front[0] + u[1] * front[1] + u[2] * front[2] < 0, line, "it leans to the front");
+	}
+	ok(fabs(d->w_m - w_m) < 1e-9, line, "its width is %.6f, not %.6f", d->w_m, w_m);
+}
+
+static void
+test_off(void)
+{
+	begin(false);
+	int bar, w = add_window("one", &bar);
+	for (int i = 0; i < 400; i++) {
+		if (i == 5) {
+			sc_window_place(&c, w, dock);
+		} else if (i == 60) {
+			sc_show(&c, library, dock);
+		} else if (i == 150) {
+			sc_show(&c, control, dock);
+		} else if (i == 200) {
+			sc_recenter(&c, SC_BY_KEY);
+		} else if (i == 300) {
+			sc_window_min(&c, w, true);
+		}
+		step(FRAME);
+		struct sc_draw want[SC_MAX_NODES];
+		int n = sc_draw_list(&c, want, SC_MAX_NODES);
+		OK(n == count);
+		for (int k = 0; k < n && k < count; k++) {
+			OK(list[k].node == want[k].node && list[k].ghost == -1 && !memcmp(&list[k].pose, &want[k].pose, sizeof(want[k].pose)) &&
+			   list[k].w_m == want[k].w_m && list[k].h_m == want[k].h_m && list[k].a == 1 && list[k].dim == 1);
+		}
+	}
+	OK(mo_keep(&m, w) == -1 && !mo_leaving(&m, w));
+}
+
+static void
+test_window(void)
+{
+	begin(true);
+	after(1);
+	int bar, w = add_window("one", &bar);
+	sc_window_place(&c, w, dock);
+	double last = 0;
+	for (int i = 1; i <= 50; i++) {
+		step(FRAME);
+		double e = curve(i * FRAME / 0.48);
+		const struct sc_node *n = &c.nodes[w];
+		const struct mo_draw *d = drawn(w);
+		OK(c.nodes[w].visible); // the rules know nothing of it
+		if (e < 0.005) {
+			OK(d->a < 0.005);
+			continue;
+		}
+		NEAR(d->a, e > 0.996 ? 1 : e, 0.0041);
+		rises(d, &n->pose, 1280 * n->mpdp, n->mpdp, e, __LINE__);
+		OK(d->a >= last);
+		last = d->a;
+		// The bar comes with its window: where it belongs under it, and never more of it than of the window
+		const struct mo_draw *b = drawn(bar);
+		if (c.nodes[bar].visible && b->node == bar) {
+			struct sc_pose rule, back, own, seen_back, seen;
+			double mpdp;
+			sc_node_drawn(&c, bar, &rule, &mpdp);
+			sc_pose_inv(&n->pose, &back);
+			sc_pose_mul(&back, &rule, &own);
+			sc_pose_inv(&d->pose, &seen_back);
+			sc_pose_mul(&seen_back, &b->pose, &seen);
+			ok(apart(own.p, seen.p) < 1e-6, __LINE__, "the bar is %.6f m from its place under the window", apart(own.p, seen.p));
+			OK(b->a <= d->a + 1e-9);
+		}
+	}
+	OK(drawn(w)->a == 1);
+	NEAR(apart(drawn(w)->pose.p, c.nodes[w].pose.p), 0, 1e-9);
+
+	// Its program has ended: the picture stays for 0.3 s
+	struct sc_node was = c.nodes[w];
+	int g = mo_keep(&m, w);
+	mo_keep(&m, bar);
+	OK(g >= 0 && mo_ghost(&m, g));
+	sc_node_remove(&c, bar);
+	sc_node_remove(&c, w);
+	events();
+	for (int i = 1; i <= 30; i++) {
+		step(FRAME);
+		double x = i * FRAME / 0.30, e = 1 - curve(x);
+		const struct mo_draw *d = ghost(g);
+		if (x < 1 && e > 0.005) {
+			OK(mo_ghost(&m, g) && d->ghost == g && d->node == -1);
+			NEAR(d->a, e > 0.996 ? 1 : e, 0.0041);
+			rises(d, &was.pose, 1280 * was.mpdp, was.mpdp, e, __LINE__);
+		} else if (x > 1 + 1e-9) {
+			OK(!mo_ghost(&m, g) && d->ghost == -9);
+		}
+		OK(drawn(w)->node == -9 || c.nodes[w].used);
+	}
+}
+
+static void
+test_ghosts(void)
+{
+	enum
+	{
+		ALL = MO_GHOSTS + 4,
+		GONE = MO_GHOSTS + 2,
+	};
+	begin(true);
+	int w[ALL], g[ALL];
+	char id[16];
+	for (int i = 0; i < ALL; i++) {
+		snprintf(id, sizeof(id), "w%d", i);
+		w[i] = add_window(id, NULL);
+		sc_window_place(&c, w[i], dock);
+	}
+	after(1);
+	OK(count > ALL);
+	for (int i = 0; i < GONE; i++) {
+		g[i] = mo_keep(&m, w[i]);
+		OK(g[i] >= 0 && g[i] < MO_GHOSTS && mo_ghost(&m, g[i]));
+		sc_node_remove(&c, w[i]);
+		events();
+		step(FRAME);
+	}
+	// When there are too many, the one that has faded most is over
+	OK(g[MO_GHOSTS] == g[0] && g[MO_GHOSTS + 1] == g[1]);
+	int n = 0;
+	for (int i = 0; i < count; i++) {
+		n += list[i].ghost >= 0;
+	}
+	OK(n == MO_GHOSTS);
+	// The window that has the same name again takes the place of its ghost
+	snprintf(id, sizeof(id), "w%d", GONE - 1);
+	int again = add_window(id, NULL);
+	sc_window_place(&c, again, dock);
+	step(FRAME);
+	OK(!mo_ghost(&m, g[GONE - 1]) && mo_ghost(&m, g[GONE - 2]));
+	after(0.4);
+	for (int i = 0; i < MO_GHOSTS; i++) {
+		OK(!mo_ghost(&m, i));
+	}
+	// Nothing is kept of one that has not been seen
+	int unseen = add_window("unseen", NULL);
+	step(FRAME);
+	OK(mo_keep(&m, unseen) == -1);
+	OK(mo_keep(&m, -1) == -1 && mo_keep(&m, SC_MAX_NODES) == -1 && !mo_ghost(&m, -1) && !mo_ghost(&m, MO_GHOSTS));
+}
+
+static void
+test_panels(void)
+{
+	begin(true);
+	int w = add_window("one", NULL);
+	sc_window_place(&c, w, dock);
+	after(1);
+	sc_show(&c, library, dock);
+	struct sc_node n = c.nodes[library];
+	for (int i = 1; i <= 45; i++) { // alone: as a window
+		step(FRAME);
+		double e = curve(i * FRAME / 0.48), dark = curve(i * FRAME / 0.54);
+		NEAR(drawn(w)->dim, pow(1 - 0.55 * dark, 2.2), 1e-6);
+		OK(drawn(dock)->dim == 1);
+		if (e > 0.005) {
+			NEAR(drawn(library)->a, e > 0.996 ? 1 : e, 0.0041);
+			rises(drawn(library), &n.pose, 1128 * n.mpdp, n.mpdp, e, __LINE__);
+			OK(drawn(library)->dim == 1);
+		}
+	}
+	sc_show(&c, control, dock); // in place of the other one: only opacity
+	n = c.nodes[control];
+	OK(!c.nodes[library].visible);
+	for (int i = 1; i <= 25; i++) {
+		step(FRAME);
+		double x = i * FRAME / 0.18, e = curve(x), light = curve(fmax(0, 1 - i * FRAME / 0.30));
+		NEAR(drawn(control)->a, e > 0.996 ? 1 : e, 0.0041);
+		NEAR(apart(drawn(control)->pose.p, n.pose.p), 0, 1e-9);
+		NEAR(angle(drawn(control)->pose.q, n.pose.q), 0, 1e-5);
+		if (1 - e > 0.005) {
+			NEAR(drawn(library)->a, 1 - e, 0.0041);
+			OK(mo_leaving(&m, library));
+		} else if (x > 1 + 1e-9) {
+			OK(at(library) == -1 && !mo_leaving(&m, library));
+		}
+		NEAR(drawn(w)->dim, pow(1 - 0.55 * light, 2.2), 1e-6);
+	}
+	sc_hide(&c, control); // alone: it sinks
+	for (int i = 1; i <= 20; i++) {
+		step(FRAME);
+		double e = 1 - curve(i * FRAME / 0.30);
+		if (e > 0.005) {
+			NEAR(drawn(control)->a, e > 0.996 ? 1 : e, 0.0041);
+			rises(drawn(control), &n.pose, 740 * n.mpdp, n.mpdp, e, __LINE__);
+		}
+	}
+	step(0.1);
+	OK(at(control) == -1);
+}
+
+static void
+test_turns_round(void)
+{
+	begin(true);
+	after(1);
+	sc_show(&c, library, dock);
+	after(0.1);
+	for (int k = 0; k < 6; k++) { // back and forth: how much is seen never jumps
+		double a = drawn(library)->a;
+		sc_hide(&c, library);
+		step(FRAME);
+		OK(drawn(library)->a < a && a - drawn(library)->a < 0.25);
+		after(0.05);
+		a = drawn(library)->a;
+		sc_show(&c, library, dock);
+		step(FRAME);
+		OK(drawn(library)->a > a && drawn(library)->a - a < 0.2);
+		after(0.07);
+	}
+	after(0.5);
+	OK(drawn(library)->a == 1);
+	// The rest of the way takes the rest of the time
+	sc_hide(&c, library);
+	double left = 0;
+	while (at(library) >= 0 && left < 1) {
+		step(FRAME);
+		left += FRAME;
+	}
+	NEAR(left, 0.30, 0.03);
+}
+
+static void
+test_menu_and_palm(void)
+{
+	begin(true);
+	int bar, w = add_window("one", &bar);
+	sc_window_place(&c, w, dock);
+	int menu = add("menu", SC_MENU, 280, 224);
+	after(1);
+	for (int above = 0; above < 2; above++) {
+		sc_node_attach(&c, menu, w, 640, 780, above ? SC_ABOVE : SC_BELOW, 12);
+		sc_show(&c, menu, w);
+		for (int i = 1; i <= 20; i++) {
+			step(FRAME);
+			double e = curve(i * FRAME / 0.24), part = 0.95 + 0.05 * e, edge[3], want[3];
+			struct sc_pose rule;
+			double mpdp;
+			sc_node_drawn(&c, menu, &rule, &mpdp);
+			const struct mo_draw *d = drawn(menu);
+			NEAR(d->a, e > 0.996 ? 1 : e, 0.0041);
+			NEAR(d->w_m, 280 * mpdp * part, 1e-9);
+			NEAR(d->h_m, 224 * mpdp * part, 1e-9);
+			// The edge at the anchor does not move
+			double s = above ? -1 : 1;
+			place(&d->pose, 0, s * d->h_m / 2, 0, edge);
+			place(&rule, 0, s * 224 * mpdp / 2, 0, want);
+			NEAR(apart(edge, want), 0, 1e-9);
+		}
+		sc_hide(&c, menu);
+		for (int i = 1; i <= 10; i++) {
+			step(FRAME);
+			double e = 1 - curve(i * FRAME / 0.12);
+			if (e > 0.005) {
+				NEAR(drawn(menu)->a, e > 0.996 ? 1 : e, 0.0041);
+			}
+		}
+		OK(at(menu) == -1);
+	}
+	int palm = add("palm", SC_PALM, 96, 72);
+	struct sc_hand_in *h = &in.hand[0];
+	*h = (struct sc_hand_in){.tracked = true, .palm_valid = true, .pinch_m = 0.06, .open = 1, .palm_p = {-0.1, 1.45, -0.4}, .palm_n = {0, 0.2, 0.98}, .palm_f = {0, 0.98, -0.2}};
+	h->pinch_p[0] = -0.1, h->pinch_p[1] = 1.5, h->pinch_p[2] = -0.4;
+	for (int i = 0; i < 3; i++) {
+		in.gaze_d[i] = h->palm_p[i] - in.head.p[i];
+	}
+	int i = 0;
+	while (!c.nodes[palm].visible && i++ < 200) {
+		step(FRAME);
+	}
+	OK(c.nodes[palm].visible);
+	for (i = 1; i <= 42; i++) {
+		double e = curve(i * FRAME / 0.54);
+		const struct mo_draw *d = drawn(palm);
+		NEAR(d->a, e < 0.004 ? 0 : e > 0.996 ? 1 : e, 0.0041);
+		if (e > 0.005) {
+			NEAR(d->w_m / (96 * c.nodes[palm].mpdp), 0.7 + 0.3 * e, 1e-6);
+			NEAR(apart(d->pose.p, c.nodes[palm].pose.p), 0, 1e-9);
+		}
+		step(FRAME);
+	}
+	h->palm_valid = h->tracked = false;
+	i = 0;
+	while (c.nodes[palm].visible && i++ < 200) {
+		step(FRAME);
+	}
+	for (i = 1; i <= 15; i++) {
+		double e = 1 - curve(i * FRAME / 0.18);
+		if (e > 0.005) {
+			NEAR(drawn(palm)->a, e > 0.996 ? 1 : e, 0.0041);
+		}
+		step(FRAME);
+	}
+	OK(at(palm) == -1);
+}
+
+static void
+test_slide(void)
+{
+	begin(true);
+	int bar, w = add_window("one", &bar);
+	sc_window_place(&c, w, dock);
+	after(1);
+	struct sc_pose from = c.nodes[w].pose, to = from;
+	double w0 = 1280 * c.nodes[w].mpdp;
+	to.p[0] += 0.6;
+	to.p[1] += 0.2;
+	sc_window_set(&c, w, &to, w0 * 1.2);
+	double last = 0;
+	for (int i = 1; i <= 50; i++) {
+		step(FRAME);
+		double e = curve(i * FRAME / 0.66), want[3];
+		const struct mo_draw *d = drawn(w);
+		OK(d->a == 1);
+		for (int k = 0; k < 3; k++) {
+			want[k] = from.p[k] + (to.p[k] - from.p[k]) * e;
+		}
+		NEAR(apart(d->pose.p, want), 0, 1e-6);
+		NEAR(d->w_m, w0 * (1 + 0.2 * e), 1e-6);
+		OK(e >= last);
+		last = e;
+		if (at(bar) >= 0) { // the bar goes with it: under its lower edge
+			double under[3], b[3];
+			place(&d->pose, 0, -d->h_m / 2, 0, under);
+			memcpy(b, drawn(bar)->pose.p, sizeof(b));
+			OK(apart(under, b) < 0.25 * d->w_m);
+		}
+	}
+	NEAR(apart(drawn(w)->pose.p, to.p), 0, 1e-9);
+	// On the way it is sent somewhere else: it turns off from where it is seen
+	sc_window_set(&c, w, &from, w0);
+	after(0.2);
+	double seen[3];
+	memcpy(seen, drawn(w)->pose.p, sizeof(seen));
+	sc_window_set(&c, w, &to, w0);
+	step(FRAME);
+	NEAR(apart(drawn(w)->pose.p, seen), 0, 0.02);
+	after(0.7);
+	NEAR(apart(drawn(w)->pose.p, to.p), 0, 1e-9);
+}
+
+static void
+test_cut(void)
+{
+	begin(true);
+	int bar, w = add_window("one", &bar);
+	sc_window_place(&c, w, dock);
+	after(1);
+	struct sc_pose was = c.nodes[w].pose, dock_was = c.nodes[dock].pose;
+	in.head.q[1] = sin(-40 * PI / 360);
+	in.head.q[3] = cos(-40 * PI / 360);
+	after(0.5);
+	OK(apart(c.nodes[w].pose.p, was.p) < 1e-9);
+	sc_recenter(&c, SC_BY_KEY);
+	events();
+	OK(apart(c.nodes[w].pose.p, was.p) > 0.5); // the rules put it there at once
+	for (int i = 1; i <= 90; i++) {
+		step(FRAME);
+		double x = (i - 1) * FRAME;
+		const struct mo_draw *d = drawn(w), *k = drawn(dock);
+		if (x < 0.30 - 1e-9) {
+			double e = 1 - curve(x / 0.30);
+			if (e > 0.005) {
+				NEAR(d->a, e > 0.996 ? 1 : e, 0.0041);
+				NEAR(apart(d->pose.p, was.p), 0, 1e-9);
+				NEAR(apart(k->pose.p, dock_was.p), 0, 1e-9);
+			}
+		} else if (x > 0.30 + 1e-9 && x < 0.60 - 1e-9) {
+			OK(count == 0);
+		} else if (x > 0.61) {
+			double e = curve((x - 0.60) / 0.48);
+			if (e > 0.005) {
+				NEAR(d->a, e > 0.996 ? 1 : e, 0.0041);
+				NEAR(apart(d->pose.p, c.nodes[w].pose.p), 0, 1e-9);
+				NEAR(apart(k->pose.p, c.nodes[dock].pose.p), 0, 1e-9);
+			}
+		}
+	}
+	OK(drawn(w)->a == 1 && drawn(dock)->a == 1);
+}
+
+static void
+test_held(void)
+{
+	begin(true);
+	int bar, w = add_window("one", &bar);
+	sc_window_place(&c, w, dock);
+	after(1);
+	in.hand[1] = (struct sc_hand_in){.tracked = true, .pinch_m = 0.06, .pinch_p = {0.2, 1.3, -0.4}};
+	double p[3], mpdp;
+	struct sc_pose pose;
+	sc_node_drawn(&c, bar, &pose, &mpdp);
+	place(&pose, 0, 0, 0, p);
+	for (int i = 0; i < 3; i++) {
+		in.gaze_d[i] = p[i] - in.head.p[i];
+	}
+	after(0.3);
+	in.hand[1].pinch_m = 0.005;
+	after(0.1);
+	double a = 1;
+	for (int i = 0; i < 40; i++) {
+		in.hand[1].pinch_p[0] += 0.003;
+		step(FRAME);
+		OK(drawn(w)->a <= a + 1e-3);
+		a = drawn(w)->a;
+	}
+	OK(c.press.active && c.press.is_move);
+	double d = apart(c.nodes[w].pose.p, in.head.p);
+	NEAR(drawn(w)->a, 1 - (0.3 + 0.4 / (1 + exp(-3 * (d - 2.4)))), 0.0041);
+	OK(drawn(dock)->a == 1);
+	// It follows the hand without delay
+	NEAR(apart(drawn(w)->pose.p, c.nodes[w].pose.p), 0, 1e-9);
+	in.hand[1].pinch_m = 0.06;
+	after(0.3);
+	OK(!c.press.active && drawn(w)->a == 1);
+}
+
+static void
+test_away(void)
+{
+	begin(true);
+	after(0.5);
+	sc_show(&c, library, dock);
+	after(1);
+	double normal[3], z[3] = {0, 0, 1};
+	const struct sc_pose pose = c.nodes[library].pose;
+	sc_qrot(pose.q, z, normal);
+	const double d[] = {1.0, 0.8, 0.72, 0.66}, want[] = {1, 1, 0.5, 0.125};
+	for (int i = 0; i < 4; i++) {
+		for (int k = 0; k < 3; k++) {
+			in.head.p[k] = pose.p[k] + normal[k] * d[i];
+		}
+		step(FRAME);
+		NEAR(drawn(library)->a, want[i], 0.0041);
+	}
+	const double off[] = {0, 14, 18, 21}, seen[] = {1, 1, 0.5, 0.125};
+	double x[3] = {1, 0, 0}, side[3];
+	sc_qrot(pose.q, x, side);
+	for (int i = 0; i < 4; i++) {
+		for (int k = 0; k < 3; k++) {
+			in.head.p[k] = pose.p[k] + (normal[k] + side[k] * tan(off[i] * PI / 180)) * 1.2;
+		}
+		step(FRAME);
+		NEAR(drawn(library)->a, seen[i], 0.0041);
+	}
+}
+
+static void
+test_room(void)
+{
+	begin(true);
+	int w = add_window("one", NULL);
+	sc_window_place(&c, w, dock);
+	after(1);
+	struct sc_pose was = c.nodes[w].pose;
+	sc_room(&c, true, SC_BY_KEY);
+	for (int i = 1; i <= 25; i++) {
+		step(FRAME);
+		double e = 1 - curve(i * FRAME / 0.30);
+		if (e > 0.005) {
+			NEAR(drawn(w)->a, e > 0.996 ? 1 : e, 0.0041);
+			NEAR(apart(drawn(w)->pose.p, was.p), 0, 1e-9);
+		}
+	}
+	OK(count == 0);
+	sc_room(&c, false, SC_BY_KEY);
+	for (int i = 1; i <= 40; i++) {
+		step(FRAME);
+		double e = curve(i * FRAME / 0.48);
+		if (e < 0.005) {
+			continue;
+		}
+		NEAR(drawn(w)->a, e > 0.996 ? 1 : e, 0.0041);
+		NEAR(apart(drawn(w)->pose.p, was.p), 0, 1e-9);
+		NEAR(drawn(dock)->a, e > 0.996 ? 1 : e, 0.0041);
+	}
+}
+
+// A recording stands: what is under way waits, what changes meanwhile does so at once.
+static void
+test_still(void)
+{
+	begin(true);
+	int bar, w = add_window("one", &bar);
+	sc_window_place(&c, w, dock);
+	after(0.2);
+	double a = drawn(w)->a;
+	struct sc_pose p = drawn(w)->pose;
+	OK(a > 0.05 && a < 0.95);
+	stand(100);
+	OK(drawn(w)->a == a && apart(drawn(w)->pose.p, p.p) == 0);
+	int two = add_window("two", NULL);
+	sc_window_place(&c, two, dock);
+	sc_show(&c, library, dock);
+	stand(1);
+	OK(drawn(w)->a == a && drawn(two)->a == 1 && apart(drawn(two)->pose.p, c.nodes[two].pose.p) < 1e-9);
+	bool open = c.nodes[library].visible;
+	OK(open && drawn(library)->a == 1 && mo_seen(&m, &c, library) == 1 && mo_seen(&m, &c, w) == a && mo_seen(&m, &c, control) == 0);
+	sc_hide(&c, library);
+	OK(mo_keep(&m, two) == -1);
+	sc_node_remove(&c, sc_node_find(&c, "bar:two"));
+	sc_node_remove(&c, two);
+	stand(1);
+	OK(drawn(library)->node < 0 && drawn(two)->node < 0 && drawn(w)->a == a);
+	for (int i = 0; i < MO_GHOSTS; i++) {
+		OK(!mo_ghost(&m, i));
+	}
+	// And then it goes on
+	step(FRAME);
+	OK(drawn(w)->a > a && drawn(w)->a < a + 0.15);
+	after(1);
+	OK(drawn(w)->a == 1);
+	NEAR(apart(drawn(w)->pose.p, c.nodes[w].pose.p), 0, 1e-9);
+	// Somewhere else, larger: at once
+	sc_node_size(&c, w, 900, 700);
+	sc_show(&c, control, dock);
+	stand(1);
+	OK(drawn(control)->a == 1);
+	NEAR(drawn(w)->w_m, 900 * c.nodes[w].mpdp, 1e-9);
+}
+
+static double
+chance(void)
+{
+	return rand() / (RAND_MAX + 1.0);
+}
+
+// Somebody who does everything at once. The picture must be sound in every frame, and still again a second after the last change.
+static void
+test_walk(void)
+{
+	unsigned seed = getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 1;
+	int steps = getenv("STEPS") ? atoi(getenv("STEPS")) : 60000;
+	srand(seed);
+	begin(true);
+	int palm = add("palm", SC_PALM, 96, 72), menu = add("menu", SC_MENU, 280, 224), popup = add("popup", SC_POPUP, 400, 72);
+	int w[10], serial = 0, kept[MO_GHOSTS] = {0}, most = 0;
+	(void)palm;
+	for (int i = 0; i < 10; i++) {
+		w[i] = -1;
+	}
+	for (int s = 0; s < steps; s++) {
+		int k = (int)(chance() * 10);
+		if (chance() < 0.08) {
+			char id[SC_NAME];
+			switch ((int)(chance() * 16)) {
+			case 0:
+			case 1:
+				if (w[k] < 0) {
+					snprintf(id, sizeof(id), "w%d", chance() < 0.3 ? serial : ++serial);
+					if (sc_node_find(&c, id) < 0) {
+						w[k] = add_window(id, NULL);
+						sc_window_place(&c, w[k], chance() < 0.5 ? dock : library);
+					}
+				}
+				break;
+			case 2:
+				for (int all = chance() < 0.15 ? 10 : 1; all > 0; all--, k = (k + 1) % 10) {
+					if (w[k] >= 0) {
+						snprintf(id, sizeof(id), "bar:%s", c.nodes[w[k]].id);
+						int b = sc_node_find(&c, id), g = mo_keep(&m, w[k]);
+						if (g >= 0) {
+							kept[g]++;
+						}
+						mo_keep(&m, b);
+						sc_node_remove(&c, b);
+						sc_node_remove(&c, w[k]);
+						w[k] = -1;
+					}
+				}
+				break;
+			case 3:
+				if (w[k] >= 0) {
+					sc_window_min(&c, w[k], chance() < 0.5);
+				}
+				break;
+			case 4: sc_show(&c, chance() < 0.5 ? library : control, dock); break;
+			case 5: sc_hide(&c, chance() < 0.5 ? library : control); break;
+			case 6: sc_recenter(&c, SC_BY_KEY); break;
+			case 7: sc_room(&c, chance() < 0.3, SC_BY_KEY); break;
+			case 8: sc_home(&c, SC_BY_KEY); break;
+			case 9:
+				if (w[k] >= 0) {
+					sc_node_attach(&c, menu, w[k], 640, 780, chance() < 0.5 ? SC_ABOVE : SC_BELOW, 12);
+					sc_show(&c, menu, w[k]);
+				}
+				break;
+			case 10: sc_hide(&c, menu); break;
+			case 11: sc_show(&c, popup, -1); break;
+			case 12: sc_hide(&c, popup); break;
+			case 13:
+				if (w[k] >= 0) {
+					sc_window_only(&c, chance() < 0.5 ? w[k] : -1);
+				}
+				break;
+			case 14: in.head.q[1] = sin(chance() - 0.5), in.head.q[3] = sqrt(1 - in.head.q[1] * in.head.q[1]); break;
+			default: mo_switch(&m, chance() < 0.9); break;
+			}
+			events();
+		}
+		if (chance() < 0.02) {
+			for (int i = 0; i < 3; i++) {
+				in.head.p[i] = (i == 1 ? 1.6 : 0) + (chance() - 0.5) * 0.8;
+			}
+		}
+		if (chance() < 0.05) { // looks at something
+			struct sc_draw d[SC_MAX_NODES];
+			int n = sc_draw_list(&c, d, SC_MAX_NODES);
+			if (n > 0) {
+				const struct sc_draw *e = &d[(int)(chance() * n)];
+				double to[3];
+				place(&e->pose, (chance() - 0.5) * e->w_m, (chance() - 0.5) * e->h_m, 0, to);
+				for (int i = 0; i < 3; i++) {
+					in.gaze_d[i] = to[i] - in.head.p[i];
+				}
+			}
+		}
+		in.hand[1].tracked = chance() > 0.001;
+		if (chance() < 0.04) {
+			in.hand[1].pinch_m = in.hand[1].pinch_m > 0.03 ? 0.005 : 0.06;
+		}
+		for (int i = 0; i < 3; i++) {
+			in.hand[1].pinch_p[i] = (i == 0 ? 0.2 : i == 1 ? 1.3 : -0.4) + 0.05 * sin(s * 0.03 + i);
+		}
+		step(chance() < 0.01 ? chance() * 3 : FRAME * (0.5 + chance()));
+
+		struct sc_draw rule[SC_MAX_NODES];
+		int n = sc_draw_list(&c, rule, SC_MAX_NODES), seen = 0;
+		bool twice[MO_ITEMS] = {false};
+		OK(count <= MO_ITEMS);
+		for (int i = 0; i < count; i++) {
+			const struct mo_draw *d = &list[i];
+			int id = d->node >= 0 ? d->node : SC_MAX_NODES + d->ghost;
+			OK((d->node >= 0) != (d->ghost >= 0) && id >= 0 && id < MO_ITEMS && !twice[id]);
+			twice[id] = true;
+			OK(d->a > 0 && d->a <= 1 && d->dim >= pow(0.45, 2.2) - 1e-9 && d->dim <= 1);
+			OK(isfinite(d->pose.p[0] + d->pose.p[1] + d->pose.p[2]) && isfinite(d->w_m) && d->w_m > 0 && d->w_m < 20 && d->h_m > 0);
+			NEAR(d->pose.q[0] * d->pose.q[0] + d->pose.q[1] * d->pose.q[1] + d->pose.q[2] * d->pose.q[2] + d->pose.q[3] * d->pose.q[3], 1, 1e-6);
+			OK(d->node < 0 || c.nodes[d->node].used);
+			seen += d->ghost >= 0;
+		}
+		most = seen > most ? seen : most;
+		// Those of the rules are in the same order
+		int k0 = 0;
+		for (int i = 0; i < count; i++) {
+			for (int j = 0; j < n; j++) {
+				if (rule[j].node == list[i].node) {
+					OK(j >= k0);
+					k0 = j;
+				}
+			}
+		}
+		if (s % 1500 == 1499) { // everything comes to rest
+			in.hand[1].pinch_m = 0.06;
+			for (int i = 0; i < 180; i++) {
+				step(FRAME);
+			}
+			n = sc_draw_list(&c, rule, SC_MAX_NODES);
+			int far = 0; // a panel the user has gone too far away from is not seen at all
+			for (int j = 0; j < n; j++) {
+				const struct mo_draw *d = drawn(rule[j].node);
+				if (d->node < 0) {
+					far += sc_kind_exclusive(c.nodes[rule[j].node].kind);
+					continue;
+				}
+				ok(apart(d->pose.p, rule[j].pose.p) < 1e-9 && fabs(d->w_m - rule[j].w_m) < 1e-9 && angle(d->pose.q, rule[j].pose.q) < 1e-4, __LINE__,
+				   "%s does not come to rest: %.6f m away", c.nodes[rule[j].node].id, apart(d->pose.p, rule[j].pose.p));
+				OK(d->a == 1 || sc_kind_exclusive(c.nodes[rule[j].node].kind));
+			}
+			OK(count == n - far);
+			for (int i = 0; i < MO_GHOSTS; i++) {
+				OK(!mo_ghost(&m, i));
+			}
+		}
+	}
+	printf("  %d windows, ghosts", serial);
+	for (int i = 0; i < MO_GHOSTS; i++) {
+		printf(" %d", kept[i]);
+	}
+	printf(", at most %d at once\n", most);
+	OK(serial > 100 && most >= MO_GHOSTS / 2);
+}
+
+int
+main(int argc, char *argv[])
+{
+	static const struct
+	{
+		const char *name;
+		void (*run)(void);
+	} groups[] = {
+	    {"3.11 switched off the picture is that of the rules", test_off},
+	    {"3.11 a window comes and goes", test_window},
+	    {"3.11 ghosts", test_ghosts},
+	    {"3.11 panels, one in place of another one", test_panels},
+	    {"3.11 half way back", test_turns_round},
+	    {"3.11 menu and palm button", test_menu_and_palm},
+	    {"3.11 to another place", test_slide},
+	    {"3.11 the view is recentered", test_cut},
+	    {"3.11 a window in the hand", test_held},
+	    {"3.11 too near, too far at the side", test_away},
+	    {"3.11 looking at the room", test_room},
+	    {"3.11 while a recording stands", test_still},
+	    {"3.11 a random walk", test_walk},
+	};
+	int bad = 0;
+	for (unsigned i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
+		if (argc > 1 && argv[1][0] && !strstr(groups[i].name, argv[1])) {
+			continue;
+		}
+		group = groups[i].name;
+		checks = failures = 0;
+		groups[i].run();
+		printf("%s: motion %s, %d checks\n", failures ? "FAIL" : "PASS", group, checks);
+		bad += failures > 0;
+	}
+	return bad > 0;
+}

@@ -70,6 +70,7 @@
 
 #include "../shell-proto/shell_proto.h"
 #include "shell_core.h"
+#include "shell_motion.h"
 
 #define MAX_WINDOWS 16
 #define MAX_OUTPUTS 32

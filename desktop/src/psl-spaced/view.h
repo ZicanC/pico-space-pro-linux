@@ -907,7 +907,7 @@ vw_input(void)
 static void
 vw_paint(void)
 {
-	static struct fl_quad quads[SC_MAX_NODES + 1];
+	static struct fl_quad quads[MO_ITEMS + 1];
 	int n = 0;
 	for (uint32_t i = 0; i < sh_frame.count; i++) {
 		const XrCompositionLayerQuad *l = &sh_frame.quads[i];
@@ -924,6 +924,11 @@ vw_paint(void)
 		                      .th = l->subImage.imageRect.extent.height, .w = l->size.width, .h = l->size.height};
 		memcpy(q->p, room.p, sizeof(q->p));
 		memcpy(q->q, room.q, sizeof(q->q));
+		if (l->next) { // the only thing that sh_layer() puts there
+			const XrCompositionLayerColorScaleBiasKHR *k = l->next;
+			q->fade = 1 - k->colorScale.a;
+			q->shade = 1 - k->colorScale.r;
+		}
 	}
 	struct fl_rect r = fl_frame(&vw.fl, quads, n);
 	vw.fresh = fl_union(vw.fresh, r);

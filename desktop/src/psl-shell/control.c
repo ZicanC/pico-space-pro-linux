@@ -28,6 +28,7 @@
 #define ROUND 56.0 // the round buttons on the right; two of them share a column
 #define ROUND_HIT 60.0
 static const double tile_x[] = {72, 216}, round_x[] = {568, 640}, row_y[] = {116, 188, 260};
+static const double head_x[] = {496, 568, 640}; // the buttons beside the time
 
 static struct panel control;
 static bool room; // the room is being looked at
@@ -372,6 +373,17 @@ on_notes(void)
 }
 
 static void
+on_settings(void)
+{
+	struct app *a = app_find("psl-settings");
+	if (a) {
+		app_open(a, "control");
+	} else {
+		toast(T("The settings are not installed", "没有装设置"));
+	}
+}
+
+static void
 on_recenter(void)
 {
 	tell("recenter");
@@ -438,10 +450,11 @@ static const struct
 	const char *region;
 	void (*click)(void);
 } buttons[] = {
-    {"notes", on_notes},         {"power", on_power},         {"wifi", on_wifi},
-    {"recenter", on_recenter},   {"room", on_room},           {"dnd", on_dnd},
-    {"bluetooth", on_bluetooth}, {"screenshot", picture_take}, {"environment", on_environment},
-    {"keyboard", on_keyboard},   {"home", on_home},           {"close", on_close},
+    {"notes", on_notes},           {"settings", on_settings},   {"power", on_power},
+    {"wifi", on_wifi},             {"recenter", on_recenter},   {"room", on_room},
+    {"dnd", on_dnd},               {"bluetooth", on_bluetooth}, {"screenshot", picture_take},
+    {"environment", on_environment}, {"keyboard", on_keyboard}, {"home", on_home},
+    {"close", on_close},
 };
 
 static void
@@ -519,7 +532,7 @@ draw_head(struct panel *p, cairo_t *cr)
 	struct ui_text big = {.size = 44, .weight = 700}, date = {.size = 17, .weight = 600};
 	struct ui_text small = {.size = 14, .weight = 400, .rgb = UI_TEXT2};
 	snprintf(text, sizeof(text), "%02d:%02d", status.now.tm_hour, status.now.tm_min);
-	double x = tile_x[0] + ui_text_width(text, big) + 20, w = round_x[0] - ROUND_HIT / 2 - 16 - x;
+	double x = tile_x[0] + ui_text_width(text, big) + 20, w = head_x[0] - ROUND_HIT / 2 - 16 - x;
 	ui_text_mid(cr, text, tile_x[0], HEAD_Y, x - tile_x[0], big);
 	date_text(text, sizeof(text));
 	ui_text_mid(cr, text, x, HEAD_Y - (status.has_battery ? 11 : 0), w, date);
@@ -528,10 +541,12 @@ draw_head(struct panel *p, cairo_t *cr)
 		         status.battery);
 		ui_text_mid(cr, text, x, HEAD_Y + 13, w, small);
 	}
-	ui_round_button(p, cr, "notes", "bell", round_x[0], HEAD_Y, 48, ROUND_HIT, ROW_H, 0);
+	ui_round_button(p, cr, "notes", "bell", head_x[0], HEAD_Y, 48, ROUND_HIT, ROW_H, 0);
 	ui_tip(p, "notes", T("Notifications", "通知"));
-	draw_unread(cr, round_x[0] + 16, HEAD_Y - 16);
-	ui_round_button(p, cr, "power", "power", round_x[1], HEAD_Y, 48, ROUND_HIT, ROW_H, 0);
+	draw_unread(cr, head_x[0] + 16, HEAD_Y - 16);
+	ui_round_button(p, cr, "settings", "settings", head_x[1], HEAD_Y, 48, ROUND_HIT, ROW_H, 0);
+	ui_tip(p, "settings", T("Settings", "设置"));
+	ui_round_button(p, cr, "power", "power", head_x[2], HEAD_Y, 48, ROUND_HIT, ROW_H, 0);
 	ui_tip(p, "power", T("Shut down or restart", "关机或重启"));
 }
 

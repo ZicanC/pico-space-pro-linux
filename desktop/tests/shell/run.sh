@@ -31,6 +31,8 @@ if [ $# = 0 ]; then
   # shellcheck disable=SC2086
   unit proto "$T" $SANITIZE "$HERE/test_proto.c" "$SRC/shell-proto/shell_proto.c"
   # shellcheck disable=SC2086
+  unit motion "" $SANITIZE "$HERE/test_motion.c" "$SRC/psl-spaced/shell_motion.c" "$SRC/psl-spaced/shell_core.c"
+  # shellcheck disable=SC2086
   unit flat "" $SANITIZE -pthread "$HERE/test_flat.c" "$SRC/psl-spaced/flat.c"
   # shellcheck disable=SC2086
   if ${CC:-cc} -std=c11 -Wall -Wextra -Werror $SYSTEM -O1 "$HERE/tour_core.c" "$SRC/psl-spaced/shell_core.c" -lm -o "$T/tour_core" &&

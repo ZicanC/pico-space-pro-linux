@@ -237,6 +237,12 @@ shape(const struct fl *f, const struct fl_quad *q, struct fl_shape *s)
 {
 	double ax[3], ay[3], az[3], v[3][3];
 	*s = (struct fl_shape){.quad = *q, .serial = q->img->serial};
+	double seen_of_it = 1 - fmin(fmax(q->fade, 0), 1);
+	s->alpha = (uint32_t)lround(65536 * seen_of_it);
+	s->light = (uint32_t)lround(65536 * seen_of_it * (1 - fmin(fmax(q->shade, 0), 1)));
+	if (s->alpha == 0) {
+		return false;
+	}
 	axes(q->q, ax, ay, az);
 	const double e[3] = {f->eye.p[0] - q->p[0], f->eye.p[1] - q->p[1], f->eye.p[2] - q->p[2]};
 	double k = dot(e, az); // the distance of the eye from the plane
@@ -312,6 +318,14 @@ struct light
 	uint32_t r, g, b, a;
 };
 
+// The colour as this shape shows it.
+static inline struct light
+shown(const struct fl_shape *s, struct light c)
+{
+	return (struct light){(uint32_t)((uint64_t)c.r * s->light >> 16), (uint32_t)((uint64_t)c.g * s->light >> 16),
+	                      (uint32_t)((uint64_t)c.b * s->light >> 16), (c.a * s->alpha + 32768) >> 16};
+}
+
 // u, v: place in the picture, 16 bits behind the point
 static inline struct light
 sample(const uint32_t *px, size_t stride, int32_t u, int32_t v)
@@ -363,6 +377,7 @@ inner(uint32_t *d, const struct fl_shape *s, int x0, int x1, int from, int to, c
 	const uint32_t *px = s->quad.img->px;
 	const size_t stride = (size_t)s->quad.img->w;
 	const int tw = s->quad.tw, th = s->quad.th;
+	const bool plain = s->alpha == 65536 && s->light == 65536;
 	double z = at[2] + x0 * s->m[2][1], u = (at[0] + x0 * s->m[0][1]) / z, v = (at[1] + x0 * s->m[1][1]) / z;
 	for (int x = x0; x <= x1 && x <= to;) {
 		int n = x1 - x < STEP ? x1 - x : STEP;
@@ -386,7 +401,7 @@ inner(uint32_t *d, const struct fl_shape *s, int x0, int x1, int from, int to, c
 			for (fu += k * su, fv += k * sv; k <= end; k++, fu += su, fv += sv) {
 				const uint32_t *t = px + (size_t)(fv >> 16) * stride + (fu >> 16);
 				uint32_t p = t[0];
-				if (p == t[1] && p == t[stride] && p == t[stride + 1]) {
+				if (plain && p == t[1] && p == t[stride] && p == t[stride + 1]) {
 					if (p >> 24 == 255) {
 						d[x + k] = p;
 					} else if (p) {
@@ -395,11 +410,12 @@ inner(uint32_t *d, const struct fl_shape *s, int x0, int x1, int from, int to, c
 					continue;
 				}
 				struct light c = sample(px, stride, fu, fv);
+				c = plain ? c : shown(s, c);
 				d[x + k] = over(d[x + k], c.r, c.g, c.b, c.a);
 			}
 		}
 		for (; k <= end && s->fine > 1; k++) {
-			struct light c = mean(s, n ? u + (u1 - u) * k / n : u, n ? v + (v1 - v) * k / n : v, by);
+			struct light c = shown(s, mean(s, n ? u + (u1 - u) * k / n : u, n ? v + (v1 - v) * k / n : v, by));
 			d[x + k] = over(d[x + k], c.r, c.g, c.b, c.a);
 		}
 		x += n ? n : 1;
@@ -430,7 +446,7 @@ edge(uint32_t *d, const struct fl_shape *s, int x, const double at[3], const dou
 		cover *= fmin(fmax(0.5 + side[i] + x * s->side[i][1], 0), 1);
 	}
 	steps(s, u, v, z, by);
-	struct light c = mean(s, u, v, by);
+	struct light c = shown(s, mean(s, u, v, by));
 	uint32_t k = (uint32_t)lround(cover);
 	d[x] = over(d[x], c.r * k >> 8, c.g * k >> 8, c.b * k >> 8, (c.a * k + 128) >> 8);
 }
@@ -591,7 +607,8 @@ fl_frame(struct fl *f, const struct fl_quad *quads, int n)
 	}
 	for (int i = 0; i < count || i < f->nshapes; i++) {
 		const struct fl_shape *a = i < f->nshapes ? &f->shapes[i] : NULL, *b = i < count ? &now[i] : NULL;
-		bool same = a && b && a->quad.img == b->quad.img && a->quad.tw == b->quad.tw && a->quad.th == b->quad.th && !memcmp(a->m, b->m, sizeof(a->m));
+		bool same = a && b && a->quad.img == b->quad.img && a->quad.tw == b->quad.tw && a->quad.th == b->quad.th && a->alpha == b->alpha &&
+		            a->light == b->light && !memcmp(a->m, b->m, sizeof(a->m));
 		if (same && a->serial == b->serial) {
 			continue;
 		}

@@ -106,6 +106,7 @@ struct settings
 	char pointing[8];     // "eyes", "head"
 	char pinch[12];       // "light", "standard", "firm"
 	char window_size[8];  // "large", "medium", "small"
+	bool motion;          // windows and panels fade and slide to their places
 	double immersion;
 	bool dnd;
 	char language[8];     // "auto", "zh", "en"

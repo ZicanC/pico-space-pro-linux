@@ -380,11 +380,13 @@ interaction(struct page *g)
 static void
 windows_and_space(struct page *g)
 {
-	card(g, 2, 0);
+	card(g, 2, ROW);
 	choice(g, row(g, ROW, T("Window size", "窗口大小"), T("All windows look larger or smaller. Applications keep their size in pixels.", "所有窗口一起变大变小，应用的像素尺寸不变。"), CONTROL_W),
 	       "window_size", sizes, N(sizes), settings.window_size);
 	slide(g, row(g, ROW, T("Immersion", "沉浸度"), T("How much of the room is hidden. The crown changes it, too.", "往右，房间越来越看不见。也可以转冠键。"), CONTROL_W), "immersion",
 	      "immersion", settings.immersion);
+	toggle(g, "motion", g->x + g->w - 24, row(g, ROW, T("Animations", "动画"), T("Windows and panels fade in and out and slide to their places.", "窗口和面板慢慢出现、消失，换地方时滑过去。"), 88), settings.motion,
+	       false);
 	card_end(g);
 }
 
@@ -733,6 +735,9 @@ click(struct panel *p, const char *region, double x, double y)
 		}
 	} else if (!strcmp(region, "dnd")) {
 		settings.dnd = !settings.dnd;
+		settings_changed();
+	} else if (!strcmp(region, "motion")) {
+		settings.motion = !settings.motion;
 		settings_changed();
 	} else if (!strcmp(region, "wifi")) {
 		if (status.has_wifi) {
