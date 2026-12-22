@@ -3,6 +3,7 @@
 #   /usr/bin/psl-spacectl      给 psl-spaced 发一条命令
 #   /usr/bin/psl-desktopctl    面向用户的入口：认识“当前窗口”，改像素尺寸时同时改虚拟输出；启动器；虚拟键盘；外壳靠它开应用
 #   /usr/bin/psl-shell         外壳：主页、程序坞、控制中心、窗口条这些面板（docs/05-shell.md），图标在 /usr/share/psl/shell/icons
+#   /usr/share/applications/psl-settings.desktop   设置应用（psl-shell --settings）
 #   /etc/psl/desktop/desktop.env     用外壳还是旧规则
 #   /etc/psl/desktop/shell.conf      外壳的默认设置
 #   /etc/psl/compositor/sway.d/      sway 的按键：50-psl-desktop.conf 旧规则，60-psl-shell.conf 外壳
@@ -68,5 +69,7 @@ package() {
   install -Dm644 fonts.conf "$pkgdir/usr/share/fontconfig/conf.avail/60-psl-desktop.conf"
   install -d "$pkgdir/usr/share/fontconfig/conf.default" # fontconfig 的 pacman 钩子按这里的链接启用
   ln -s ../conf.avail/60-psl-desktop.conf "$pkgdir/usr/share/fontconfig/conf.default/60-psl-desktop.conf"
+  install -Dm644 -t "$pkgdir/usr/share/applications" psl-settings.desktop
+  install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" psl-settings.svg
   install -Dm644 -t "$pkgdir/usr/lib/systemd/user" psl-desktop.service psl-desktop-apps.service psl-shell.service psl-desktop.target
 }

@@ -2,22 +2,39 @@
 /*
  * settings.c - the settings of the shell (05-shell.md 7): /etc/psl/desktop/shell.conf gives the defaults,
  * ~/.config/psl-desktop/shell.conf holds what the user has changed.
+ *
+ * In the settings application this is a copy: changes go to the shell of the session with "psl-spacectl shell set", and
+ * the file is read again when that shell has written it.
  */
 #define _GNU_SOURCE
 #include "shell.h"
 
 #include "../shell-proto/shell_proto.h"
 
+#include <errno.h>
+#include <glib/gstdio.h>
+#include <libgen.h>
 #include <math.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 struct settings settings;
 static struct settings base; // the defaults
 static char user_file[512];
 static int save_timer;
 static bool dirty;
+
+static bool remote;           // this is the settings application
+static struct settings told;  // what the shell knows, the message on its way included
+static struct settings holds; // the same without it
+static bool telling, refused; // a message is on its way; the last one was not taken
+static double told_t;         // when it knew the last change
+static int reload_timer;
 
 enum key_kind
 {
@@ -184,9 +201,118 @@ settings_send(void)
 	ui_send(m);
 }
 
+/*
+ * The settings application.
+ */
+
+static void tell(void);
+
+static void
+tell_done(int st, const char *out, void *data)
+{
+	(void)out;
+	(void)data;
+	telling = false;
+	told_t = ui_now();
+	refused = !WIFEXITED(st) || WEXITSTATUS(st) != 0;
+	if (refused) {
+		settings = told = holds;
+		ui_language(settings.language);
+	}
+	shell_changed(CH_SETTINGS | CH_APPS);
+	tell();
+}
+
+// One change after the other. What is dragged changes faster than it can be told: only where it is by then is told.
+static void
+tell(void)
+{
+	static char text[2200], value[2048], old[2048];
+	for (size_t i = 0; !telling && i < NKEYS; i++) {
+		key_get(&settings, &keys[i], value, sizeof(value));
+		key_get(&told, &keys[i], old, sizeof(old));
+		if (!keys[i].user || !strcmp(value, old)) {
+			continue;
+		}
+		snprintf(text, sizeof(text), "set %s %s", keys[i].name, value);
+		holds = told;
+		telling = ui_spawn((const char *const[]){"psl-spacectl", "shell", text, NULL}, tell_done, NULL);
+		refused = !telling;
+		if (telling) {
+			key_set(&told, &keys[i], value);
+		} else {
+			settings = told;
+		}
+		return;
+	}
+}
+
+static void
+read_again(void *data)
+{
+	(void)data;
+	reload_timer = 0;
+	if (telling || ui_now() - told_t < 1.5) { // the shell writes its file a second after a change
+		reload_timer = ui_timer(0.5, read_again, NULL);
+		return;
+	}
+	struct settings s = base;
+	load(&s, user_file, true);
+	if (memcmp(&s, &settings, sizeof(s)) != 0) {
+		settings = told = s;
+		ui_language(settings.language);
+		shell_changed(CH_SETTINGS | CH_APPS);
+	}
+}
+
+static void
+on_file(int fd, short revents, void *data)
+{
+	(void)revents;
+	(void)data;
+	char buf[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
+	while (read(fd, buf, sizeof(buf)) > 0) {
+	}
+	if (!reload_timer) {
+		reload_timer = ui_timer(0.1, read_again, NULL);
+	}
+}
+
+static void
+watch_file(void)
+{
+	char dir[sizeof(user_file)];
+	copy_str(dir, sizeof(dir), user_file);
+	g_mkdir_with_parents(dirname(dir), 0755); // nothing may have been changed so far
+	int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+	if (fd < 0 || !user_file[0] || inotify_add_watch(fd, dir, IN_MOVED_TO | IN_CLOSE_WRITE | IN_DELETE) < 0) {
+		fprintf(stderr, "psl-shell: changes of %s are not noticed: %s\n", user_file, strerror(errno));
+		return;
+	}
+	ui_watch(fd, POLLIN, on_file, NULL);
+}
+
+void
+settings_remote(void)
+{
+	remote = true;
+}
+
+bool
+settings_failed(void)
+{
+	return refused;
+}
+
 void
 settings_changed(void)
 {
+	if (remote) {
+		ui_language(settings.language);
+		shell_changed(CH_SETTINGS);
+		tell();
+		return;
+	}
 	ui_language(settings.language);
 	settings_send();
 	shell_changed(CH_SETTINGS);
@@ -224,6 +350,10 @@ start(void)
 	}
 	if (user_file[0]) {
 		load(&settings, user_file, true);
+	}
+	if (remote) {
+		told = settings;
+		watch_file();
 	}
 	ui_language(settings.language);
 }

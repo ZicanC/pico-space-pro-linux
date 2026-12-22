@@ -14,7 +14,7 @@ for x in "$P/staging/ext-image-capture-source/ext-image-capture-source-v1" "$P/s
   wayland-scanner private-code "$x.xml" "$G/$b-protocol.c"
 done
 SPACED_LIBS="wayland-client openxr vulkan"
-SHELL_LIBS="cairo pangocairo librsvg-2.0 json-c libsystemd wayland-client xkbcommon"
+SHELL_LIBS="cairo pangocairo librsvg-2.0 json-c libsystemd wayland-client wayland-cursor xkbcommon"
 sources() { local p=$1 f; shift; for f in "$@"; do printf '%s\n' "$p" "$f"; done; }
 
 export OUT CFLAGS="${CFLAGS:--O2 -g}"
@@ -26,7 +26,7 @@ C="-std=c11 -Wall -Wextra -Werror -I$G $(pkg-config --cflags $SPACED_LIBS $SHELL
   sources psl-spaced "$SRC/psl-spaced/psl-spaced.c" "$SRC/psl-spaced/shell_core.c" "$SRC/psl-spaced/flat.c" "$SRC/shell-proto/shell_proto.c" \
     "$G"/{ext-image-capture-source-v1,ext-image-copy-capture-v1,ext-foreign-toplevel-list-v1,xdg-shell,virtual-keyboard-unstable-v1,wlr-virtual-pointer-unstable-v1}-protocol.c
   sources psl-shell "$SRC"/psl-shell/*.c "$SRC/shell-proto/shell_proto.c" \
-    "$G"/{virtual-keyboard-unstable-v1,input-method-unstable-v2}-protocol.c
+    "$G"/{virtual-keyboard-unstable-v1,input-method-unstable-v2,xdg-shell}-protocol.c
   sources psl-spacectl "$SRC/psl-spacectl/psl-spacectl.c"
 } | xargs -n 2 -P "$(nproc)" sh -c 'cc $CFLAGS $C -c -o "$OUT/obj/$0/$(basename "$1" .c).o" "$1"'
 # shellcheck disable=SC2046,SC2086

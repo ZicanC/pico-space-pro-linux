@@ -124,6 +124,10 @@ void settings_changed(void); // call it after changing a field: writes the file 
 void settings_send(void);
 void settings_immersion(double value, bool last);
 void settings_flush(void); // writes the file now when there is something to write
+// For the settings application: psl-shell keeps the settings. Changes are told to it, and what it writes is read again.
+// Call it before the parts are started. settings_failed(): it has not taken the last change.
+void settings_remote(void);
+bool settings_failed(void);
 
 /*
  * The parts. main.c calls these hooks of every part, in the order of its table.
@@ -149,6 +153,7 @@ struct part // leave out what is not needed
 extern const struct part part_apps, part_wins, part_status, part_settings; // no panels
 extern const struct part part_library, part_dock, part_control, part_tasks, part_notes, part_bars, part_menu, part_dialog,
     part_feedback, part_palm, part_keyboard;
+extern const struct part part_prefs; // the settings application, instead of all panels
 void shell_changed(unsigned what); // the parts are told before the loop sleeps
 
 // Offline: made-up applications, windows and state, the same for all parts (sample.c).
@@ -194,6 +199,13 @@ void keyboard_toggle(void);
 
 int notes_unread(void);
 void notes_open(const char *from); // the panel, everything counts as read then
+
+/*
+ * An ordinary window with one panel in it (toplevel.c), for the settings application. false: it cannot be opened.
+ */
+
+bool toplevel_open(struct panel *p, const char *app_id, const char *title, double min_w, double min_h);
+void toplevel_title(const char *title);
 
 /*
  * sway (sway.c): one connection for commands, one for events.

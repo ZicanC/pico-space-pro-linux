@@ -434,11 +434,18 @@ try_connect(void *data)
 	if (sock >= 0) {
 		return;
 	}
-	sock = sm_connect(sock_path);
-	if (sock < 0) {
+	int fd = sm_connect(sock_path);
+	if (fd < 0) {
 		ui_timer(0.5, try_connect, NULL);
 		return;
 	}
+	ui_connect_fd(fd);
+}
+
+void
+ui_connect_fd(int fd)
+{
+	sock = fd;
 	ui_watch(sock, POLLIN, on_socket, NULL);
 	struct sm_out *m = ui_msg("hello");
 	sm_int(m, "version", SM_VERSION);

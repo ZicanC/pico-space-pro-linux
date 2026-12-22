@@ -6,6 +6,7 @@
  * desktop/docs/05-shell.md
  *
  *   psl-shell                       runs in the session, started by psl-shell.service
+ *   psl-shell --settings            the settings application, an ordinary window (9.9)
  *   psl-shell --shots DIR [part…]   draws the panels with made-up data into DIR and checks them; needs nothing
  *
  * Environment: PSL_SPACED_SHELL_SOCKET (default $XDG_RUNTIME_DIR/psl-desktop/shell.sock), SWAYSOCK,
@@ -28,7 +29,10 @@ static const struct part *const parts[] = {
     &part_dock,     &part_tasks, &part_notes, &part_control, &part_bars,    &part_keyboard, &part_palm,
 };
 #define NPARTS ((int)(sizeof(parts) / sizeof(parts[0])))
+static const struct part *const prefs_parts[] = {&part_settings, &part_apps, &part_status, &part_prefs}; // --settings
 
+static const struct part *const *running = parts;
+static int nrunning = NPARTS;
 static unsigned pending;
 
 void
@@ -44,9 +48,9 @@ before_draw(void)
 	for (int round = 0; pending && round < 8; round++) {
 		unsigned what = pending;
 		pending = 0;
-		for (int i = 0; i < NPARTS; i++) {
-			if (parts[i]->changed) {
-				parts[i]->changed(what);
+		for (int i = 0; i < nrunning; i++) {
+			if (running[i]->changed) {
+				running[i]->changed(what);
 			}
 		}
 	}
@@ -164,6 +168,9 @@ shots(int argc, char **argv)
 			parts[i]->shots(argv[0]);
 		}
 	}
+	if (argc < 2 || !strcmp(argv[1], part_prefs.name)) {
+		part_prefs.shots(argv[0]);
+	}
 	printf("%d problems\n", ui_problems());
 	return ui_problems() ? 1 : 0;
 }
@@ -175,14 +182,27 @@ main(int argc, char **argv)
 	setlocale(LC_NUMERIC, "C"); // numbers in messages and files have a point
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	const char *data = getenv("PSL_SHELL_DATA");
-	bool offline = argc >= 3 && !strcmp(argv[1], "--shots");
-	if (argc > 1 && !offline) {
-		fprintf(stderr, "usage: psl-shell | psl-shell --shots DIR [part...]\n");
+	bool offline = argc >= 3 && !strcmp(argv[1], "--shots"), prefs = argc == 2 && !strcmp(argv[1], "--settings");
+	if (argc > 1 && !offline && !prefs) {
+		fprintf(stderr, "usage: psl-shell | psl-shell --settings | psl-shell --shots DIR [part...]\n");
 		return 2;
 	}
 	ui_init(data && data[0] ? data : "/usr/share/psl/shell", offline);
 	if (offline) {
 		return shots(argc - 2, argv + 2);
+	}
+	ui_before_draw = before_draw;
+	if (prefs) {
+		running = prefs_parts;
+		nrunning = (int)(sizeof(prefs_parts) / sizeof(prefs_parts[0]));
+		settings_remote();
+		for (int i = 0; i < nrunning; i++) {
+			if (running[i]->start) {
+				running[i]->start();
+			}
+		}
+		shell_changed(~0u);
+		return ui_run();
 	}
 	char path[256];
 	const char *sock = getenv("PSL_SPACED_SHELL_SOCKET"), *rt = getenv("XDG_RUNTIME_DIR");
@@ -196,7 +216,6 @@ main(int argc, char **argv)
 		snprintf(path, sizeof(path), "%s/psl-desktop/shell.sock", rt);
 	}
 	ui_on_message = on_message;
-	ui_before_draw = before_draw;
 	for (int i = 0; i < NPARTS; i++) {
 		if (parts[i]->start) {
 			parts[i]->start();

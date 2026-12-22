@@ -62,6 +62,7 @@ void ui_quit(int code);
  */
 
 void ui_connect(const char *socket_path);
+void ui_connect_fd(int fd); // a connection that is there already, once
 bool ui_connected(void);
 struct sm_out *ui_msg(const char *verb); // begins a message; one at a time
 void ui_send(struct sm_out *m);          // sends it; nothing happens without a connection

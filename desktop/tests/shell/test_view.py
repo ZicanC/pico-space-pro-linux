@@ -181,8 +181,8 @@ def told(rig, start=0):
         return []
 
 
-class Desktop(unittest.TestCase):
-    """One session for all tests; each begins with what it needs"""
+class Session(unittest.TestCase):
+    """One session for all tests of a class; each begins with what it needs"""
 
     @classmethod
     def setUpClass(cls):
@@ -317,7 +317,8 @@ class Desktop(unittest.TestCase):
         self.assertEqual(len(a), len(b))
         self.assertLessEqual(max(abs(x - y) for x, y in zip(a, b)), delta, "%s: %s instead of %s" % (text, a, b))
 
-    # tests
+
+class Desktop(Session):
 
     def test_10_the_view_fills_the_screen(self):
         tree = subprocess.run(["swaymsg", "-r", "-t", "get_tree"], stdout=subprocess.PIPE, text=True).stdout

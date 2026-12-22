@@ -4,6 +4,7 @@ has to be compiled. Only what is needed here."""
 import os, socket, struct, time
 
 KEYS = {"esc": 1, "enter": 28, "ctrl": 29, "shift": 42, "space": 57, "super": 125, "tab": 15,
+        "home": 102, "up": 103, "pageup": 104, "end": 107, "down": 108, "pagedown": 109,
         **{c: 16 + i for i, c in enumerate("qwertyuiop")}, **{c: 30 + i for i, c in enumerate("asdfghjkl")},
         **{c: 44 + i for i, c in enumerate("zxcvbnm")}, **{c: 2 + i for i, c in enumerate("1234567890")}}
 MODIFIERS = {"shift": 1, "ctrl": 4, "super": 64}
