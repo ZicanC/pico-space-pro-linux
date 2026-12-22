@@ -270,6 +270,7 @@ class Session(unittest.TestCase):
         if seen("keyboard"):
             self.click("keyboard", "hide")
         until(lambda: seen(BAR), "the bar")
+        until(lambda: seen(APP) and seen(APP)["a"] == 1 and all(n["a"] in (0, 1) for n in nodes().values()), "all of it")
         return where(APP)
 
     def picture(self):
@@ -870,14 +871,19 @@ class Desktop(Session):
 
     def test_56_a_window_that_closes_fades(self):
         x, y, w, h = self.app()
-        at, there = (x - w / 4, y - h / 4), FIELDS[0]
+        at = x - w / 4, y - h / 4
         self.go(20, 20)
         ctl("shell", "close-window")
-        got = []
-        until(lambda: got.append(self.colour(self.picture(), *at)) or max(abs(a - b) for a, b in zip(got[-1], there)) > 100, "the window to go")
-        until(lambda: APP not in nodes(), "the window to close")
-        between = [c for c in got if there[0] - 20 > c[0] > 40]
-        self.assertTrue(between, "nothing in between: %s" % [round(c[0]) for c in got])
+        got, gone = [], None
+        until(lambda: APP not in nodes() or got.append(self.colour(self.picture(), *at)), "the window to close")
+        while gone is None or time.monotonic() < gone + 0.7:  # what is left of it takes 0.3 s
+            gone = gone or time.monotonic()
+            got.append(self.colour(self.picture(), *at))
+
+        def like(a, b):
+            return max(abs(i - j) for i, j in zip(a, b)) < 12
+        self.assertFalse(like(got[-1], FIELDS[0]), "it is still there")
+        self.assertTrue([c for c in got if not like(c, got[-1]) and not like(c, FIELDS[0])], "nothing in between: %s" % got)
 
     def test_57_without_animations(self):
         self.app()
