@@ -759,8 +759,8 @@ chance(void)
 static void
 test_walk(void)
 {
-	unsigned seed = getenv("SEED") ? (unsigned)atoi(getenv("SEED")) : 1;
-	int steps = getenv("STEPS") ? atoi(getenv("STEPS")) : 60000;
+	unsigned seed = getenv("WALK_SEED") ? (unsigned)atoi(getenv("WALK_SEED")) : 1;
+	int steps = getenv("WALK_STEPS") ? atoi(getenv("WALK_STEPS")) : 60000;
 	srand(seed);
 	begin(true);
 	int palm = add("palm", SC_PALM, 96, 72), menu = add("menu", SC_MENU, 280, 224), popup = add("popup", SC_POPUP, 400, 72);
