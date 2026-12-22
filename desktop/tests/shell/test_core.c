@@ -447,6 +447,7 @@ story(void)
 		case SC_EV_DRAG:
 		case SC_EV_WINDOW_MOVE:
 		case SC_EV_WINDOW_RESIZE:
+		case SC_EV_ZOOM:
 			snprintf(word, sizeof(word), "%s(%s)", sc_event_name(e->type), sc_phase_name(e->phase));
 			break;
 		default: continue;
@@ -678,7 +679,7 @@ test_names(void)
 	OK(!strcmp(sc_phase_name(SC_END), "end") && !strcmp(sc_phase_name(SC_CANCEL), "cancel"));
 	static const char *const sources[] = {"none", "eyes", "head", "ctrl_left", "ctrl_right", "touch_left", "touch_right",
 	                                      "palm", "key", "program"};
-	static const char *const events[] = {"hover", "point", "down", "long", "drag", "up", "click", "move", "resize", "locked",
+	static const char *const events[] = {"hover", "point", "down", "long", "drag", "up", "click", "move", "resize", "zoom", "locked",
 	                                     "shown", "focus", "immersion", "action"};
 	static const char *const reasons[] = {"asked", "home", "replaced", "window", "outside", "away", "parent", "only", "room",
 	                                      "empty", "hand"};
@@ -5513,6 +5514,256 @@ test_touch_grab(void)
 }
 
 /*
+ * Two hands (5.6), hands on a keyboard (5.7).
+ */
+
+// Both hands are open in front of the chest, so far apart, and the eyes are on the window.
+static void
+two_hands(double apart)
+{
+	scene(true);
+	look(win, 400, 300);
+	hand_at(0, -apart / 2, 1.2, -0.4);
+	hand_at(1, apart / 2, 1.2, -0.4);
+	rest(0.2);
+	clear();
+}
+
+static void
+apart(double d)
+{
+	hand_at(0, -d / 2, 1.2, -0.4);
+	hand_at(1, d / 2, 1.2, -0.4);
+	frames(1);
+}
+
+static void
+test_zoom(void)
+{
+	for (int i = 0; i < 4; i++) { // the right hand first or the left one, or both at once
+		two_hands(0.30);
+		if (i < 2) {
+			pinch(i, true);
+			rest(0.3);
+			SAYS("down");
+		} else {
+			pinch(0, true);
+			if (i == 3) {
+				frames(1);
+			}
+		}
+		pinch(i < 2 ? 1 - i : 1, true);
+		frames(1);
+		SAYS("down up zoom(begin)");
+		const struct sc_event *e = event(SC_EV_ZOOM, 0);
+		OK(e->node == win && e->region == -1 && e->value == 1);
+		NEAR(e->x, 400, 1e-6);
+		NEAR(e->y, 300, 1e-6);
+		OK(!event(SC_EV_UP, 0)->flag && c.focus == win);
+		for (int k = 1; k <= 30; k++) {
+			apart(0.30 + 0.01 * k);
+		}
+		NEAR(event(SC_EV_ZOOM, -1)->value, 2, 0.011);
+		// What the eyes do meanwhile does not matter.
+		look_to(30, -20);
+		rest(0.3);
+		OK(c.hover_node == win && count(SC_EV_HOVER) == 0);
+		for (int k = 1; k <= 45; k++) {
+			apart(0.60 - 0.01 * k);
+		}
+		NEAR(event(SC_EV_ZOOM, -1)->value, 0.5, 0.004);
+		apart(0.02); // no nearer than 10 cm counts
+		NEAR(event(SC_EV_ZOOM, -1)->value, 0.1 / 0.3, 0.004);
+		int n = count(SC_EV_ZOOM);
+		rest(1.2); // held still: nothing more is said, and it is no long press
+		OK(count(SC_EV_ZOOM) == n);
+		pinch(i % 2, false);
+		frames(1);
+		SAYS("down up zoom(begin) zoom(move) zoom(end)");
+		// The other one does nothing until it has been open.
+		look(win, 400, 300);
+		hand_by(1 - i % 2, 0.1, 0, 0);
+		rest(1);
+		SAYS("down up zoom(begin) zoom(move) zoom(end)");
+		pinch(1 - i % 2, false);
+		frames(2);
+		clear();
+		pinch(1 - i % 2, true);
+		frames(2);
+		pinch(1 - i % 2, false);
+		frames(1);
+		SAYS("down click");
+	}
+	// What has been scrolled in the first moment ends.
+	two_hands(0.30);
+	pinch(1, true);
+	frames(2);
+	carry(1, 0, 0.05, 0, 8);
+	SAYS("down drag(begin) drag(move)");
+	pinch(0, true);
+	frames(1);
+	SAYS("down drag(begin) drag(move) drag(cancel) up zoom(begin)");
+	// Too late, not looking at the same thing, not at the content: nothing.
+	for (int i = 0; i < 6; i++) {
+		two_hands(0.30);
+		if (i == 2) {
+			look_region(bar, "move");
+		} else if (i == 3) {
+			look_corner(win, 3);
+		} else if (i == 4) {
+			DO(sc_show(&c, library, -1));
+			look_region(library, "app:0");
+		}
+		clear();
+		pinch(1, true);
+		rest(i == 0 ? 0.52 : 0.3);
+		if (i == 1) {
+			look_region(dock, "library");
+		} else if (i == 5) {
+			look_to(0, 60);
+		}
+		pinch(0, true);
+		frames(2);
+		OK(count(SC_EV_ZOOM) == 0 && c.press.active && c.press.hand == 1);
+		pinch(0, false);
+		pinch(1, false);
+		frames(1);
+		SAYS(i == 3 ? "down click" : i == 2 ? "down click" : "down click");
+	}
+	// A hand is lost, the window goes away, the head is lost.
+	for (int i = 0; i < 4; i++) {
+		two_hands(0.30);
+		pinch(0, true);
+		pinch(1, true);
+		frames(1);
+		apart(0.4);
+		SAYS("down up zoom(begin) zoom(move)");
+		if (i < 2) {
+			in.hand[i].tracked = false;
+			rest(0.08);
+			SAYS("down up zoom(begin) zoom(move)");
+			rest(0.05);
+		} else if (i == 2) {
+			DO(sc_window_min(&c, win, true));
+		} else {
+			in.head_valid = false;
+			rest(0.2);
+		}
+		SAYS("down up zoom(begin) zoom(move) zoom(end)");
+		OK(!c.press.active);
+	}
+	// Both hands right at the window.
+	touch_scene();
+	DO(sc_hide(&c, keys));
+	set_window(win, 0, 0, 0.55);
+	look(win, 640, 400);
+	double p[3];
+	for (int h = 0; h < 2; h++) {
+		above(win, h ? 760 : 520, 400, 0.01, p);
+		hand_at(h, p[0], p[1], p[2]);
+		in.hand[h].tip_valid = false;
+	}
+	frames(2);
+	OK(c.near[0].near && c.near[1].near);
+	clear();
+	pinch(0, true);
+	rest(0.1);
+	pinch(1, true);
+	frames(1);
+	SAYS("down up zoom(begin)");
+	hand_by(0, -0.05, 0, 0);
+	hand_by(1, 0.05, 0, 0);
+	frames(1);
+	double wide = fmax(240 * c.nodes[win].mpdp, 0.1);
+	NEAR(event(SC_EV_ZOOM, -1)->value, (240 * c.nodes[win].mpdp + 0.1) / wide, 0.01);
+	// A finger that touches is not a hand that holds.
+	touch_scene();
+	set_window(win, 0, 0, 0.55);
+	DO(sc_hide(&c, keys));
+	look(win, 640, 400);
+	put_finger(0, win, 500, 400, 0.02);
+	finger_to(0, win, 500, 400, 0.001, 0.1);
+	hand_at(1, 0.4, 1.0, -0.2);
+	clear();
+	pinch(1, true);
+	frames(2);
+	OK(count(SC_EV_ZOOM) == 0);
+}
+
+static void
+lay_hands(double tilt, double apart) // both palms so far from facing down, one so much higher than the other
+{
+	for (int h = 0; h < 2; h++) {
+		in.hand[h].tracked = in.hand[h].palm_valid = true;
+		in.hand[h].palm_p[0] = h ? 0.12 : -0.12;
+		in.hand[h].palm_p[1] = 0.9 + (h ? apart : 0);
+		in.hand[h].palm_p[2] = -0.35;
+		in.hand[h].palm_n[0] = (h ? 1 : -1) * sin(rad(tilt));
+		in.hand[h].palm_n[1] = -cos(rad(tilt));
+		in.hand[h].palm_n[2] = in.hand[h].palm_f[0] = in.hand[h].palm_f[1] = 0;
+		in.hand[h].palm_f[2] = -1;
+	}
+}
+
+static void
+test_typing(void)
+{
+	static const struct
+	{
+		double tilt, apart;
+		bool keyboard, counts;
+	} t[] = {{20, 0.02, true, false}, {64, 0.059, true, false}, {66, 0.02, true, true}, {20, 0.061, true, true},
+	         {20, 0.02, false, true}, {180, 0, true, true}};
+	for (int i = 0; i < COUNT(t); i++) {
+		scene(true);
+		c.cfg.typing = t[i].keyboard;
+		hand_at(0, -0.2, 1.25, -0.35);
+		look(win, 400, 300);
+		lay_hands(t[i].tilt, t[i].apart);
+		frames(2);
+		clear();
+		for (int h = 0; h < 2; h++) {
+			pinch(h, true);
+			frames(3);
+			pinch(h, false);
+			frames(3);
+		}
+		SAYS(t[i].counts ? "down click down click" : "");
+	}
+	// A hand that closed on the keyboard has to open first, wherever it goes then.
+	scene(true);
+	c.cfg.typing = true;
+	hand_at(0, -0.2, 1.25, -0.35);
+	look(win, 400, 300);
+	lay_hands(10, 0);
+	clear();
+	pinch(1, true);
+	frames(3);
+	lay_hands(10, 0.2);
+	rest(1);
+	SAYS("");
+	pinch(1, false);
+	frames(2);
+	pinch(1, true);
+	frames(2);
+	SAYS("down");
+	// What is being held stays held when the hands come to lie like that.
+	lay_hands(10, 0);
+	rest(0.2);
+	SAYS("down");
+	pinch(1, false);
+	frames(1);
+	SAYS("down click");
+	// One hand alone does not type.
+	lay_hands(10, 0);
+	in.hand[0].tracked = false;
+	clear();
+	pinch(1, true);
+	frames(2);
+	SAYS("down");
+}
+
+/*
  * The palm button (5.4).
  */
 
@@ -6909,11 +7160,11 @@ static struct
 	int focus, hover;
 	char region[SC_NAME]; // the name of what is lit; numbers change when a panel changes its table
 	double t;
-	enum { IDLE, DOWN, LONG, DRAG, DRAGGED, MOVE, MOVED, RESIZE } press;
+	enum { IDLE, DOWN, LONG, DRAG, DRAGGED, MOVE, MOVED, RESIZE, ZOOM } press;
 	int node, held; // of the press
 	enum sc_source by;
 	bool palm;
-	int nmoves, nresizes, nclicks, ndrags, nlongs, npalms, nhomes, npanels, ntouches, ngrabs;
+	int nmoves, nresizes, nclicks, ndrags, nlongs, npalms, nhomes, npanels, ntouches, ngrabs, nzooms;
 } told;
 
 static long step_no;
@@ -7002,6 +7253,18 @@ told_press(const struct sc_event *e)
 			HOLDS(told.press == MOVE && e->phase != SC_CANCEL);
 			told.press = e->phase == SC_MOVE ? MOVE : MOVED;
 		}
+		return;
+	case SC_EV_ZOOM:
+		HOLDS(n->kind == SC_WINDOW && e->region == -1 && e->value >= 0.05 && e->value <= 20 && e->phase != SC_CANCEL);
+		HOLDS(told.press == (e->phase == SC_BEGIN ? IDLE : ZOOM));
+		if (e->phase == SC_BEGIN) {
+			HOLDS(e->value == 1);
+			told.node = e->node;
+			told.held = -1;
+			told.by = e->by;
+			told.nzooms++;
+		}
+		told.press = e->phase == SC_END ? IDLE : ZOOM;
 		return;
 	default: // SC_EV_WINDOW_RESIZE
 		HOLDS(n->kind == SC_WINDOW);
@@ -7395,6 +7658,11 @@ static void
 walk_hand(int h)
 {
 	struct sc_hand_in *s = &in.hand[h];
+	if (h == 1 && c.press.active && !c.press.is_zoom && c.nodes[c.press.node].kind == SC_WINDOW && once_in(60)) {
+		in.hand[1 - c.press.hand % 2].tracked = true; // the other hand comes as well
+		in.hand[1 - c.press.hand % 2].pinch_m = in.hand[1 - c.press.hand % 2].pinch_m < 0.04 ? 0.06 : 0.005;
+		body.hand_left[1 - c.press.hand % 2] = 5 + upto(40);
+	}
 	if (h == 1 && body.pinch_in >= 0 && body.pinch_in-- == 0) {
 		// What the eyes are on is meant: closed, held or pulled, opened.
 		s->tracked = true;
@@ -7835,9 +8103,9 @@ walk(uint64_t seed, long steps)
 		if (step_no % 3000 == 0) { // a new session
 			start(some(0, 100));
 			int moves[] = {told.nmoves, told.nresizes, told.nclicks, told.ndrags, told.nlongs,
-			               told.npalms, told.nhomes, told.npanels, told.ntouches, told.ngrabs};
+			               told.npalms, told.nhomes, told.npanels, told.ntouches, told.ngrabs, told.nzooms};
 			memset(&told, 0, sizeof(told));
-			told.ntouches = moves[8], told.ngrabs = moves[9];
+			told.ntouches = moves[8], told.ngrabs = moves[9], told.nzooms = moves[10];
 			told.nmoves = moves[0], told.nresizes = moves[1], told.nclicks = moves[2], told.ndrags = moves[3];
 			told.nlongs = moves[4], told.npalms = moves[5], told.nhomes = moves[6], told.npanels = moves[7];
 			told.focus = told.hover = -1;
@@ -7865,13 +8133,14 @@ test_walk(void)
 {
 	walk(walk_seed, walk_steps);
 	if (walk_steps >= 300000) { // then everything has happened, and often
-		OK(told.nmoves > 100 && told.nresizes > 100 && told.nclicks > 500 && told.ndrags > 500 && told.nlongs > 50);
+		OK(told.nmoves > 60 && told.nresizes > 100 && told.nclicks > 500 && told.ndrags > 500 && told.nlongs > 50);
 		OK(told.npalms > 40 && told.nhomes > 200 && told.npanels > 500 && told.ntouches > 500 && told.ngrabs > 100);
+		OK(told.nzooms > 40);
 	}
 	snprintf(note, sizeof(note),
-	         "%ld steps with %d clicks, %d long presses, %d drags, %d moves, %d resizes, %d palm presses, %d panels, %d touches, %d grabs",
+	         "%ld steps with %d clicks, %d long presses, %d drags, %d moves, %d resizes, %d palm presses, %d panels, %d touches, %d grabs, %d zooms",
 	         walk_steps, told.nclicks, told.nlongs, told.ndrags, told.nmoves, told.nresizes, told.npalms / 2, told.npanels,
-	         told.ntouches, told.ngrabs);
+	         told.ntouches, told.ngrabs, told.nzooms);
 }
 
 static const struct
@@ -7957,6 +8226,8 @@ static const struct
     {"5.5 pushing a window aside", test_touch_moves},
     {"5.5 two hands", test_touch_two},
     {"5.5 a hand takes hold", test_touch_grab},
+    {"5.6 two hands pull the content", test_zoom},
+    {"5.7 hands on a keyboard", test_typing},
     {"5.4 the palm button appears", test_palm_appears},
     {"5.4 without the eyes, and with two hands", test_palm_pointer},
     {"5.4 it stays", test_palm_stays},

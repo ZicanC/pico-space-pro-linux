@@ -79,7 +79,7 @@ static const char *const source_names[] = {
 };
 static const char *const event_names[] = {
     "hover", "point", "down",   "long",  "drag",  "up",        "click",
-    "move",  "resize", "locked", "shown", "focus", "immersion", "action",
+    "move",  "resize", "zoom",   "locked", "shown", "focus",   "immersion", "action",
 };
 static const char *const reason_names[] = {
     "asked", "home", "replaced", "window", "outside", "away", "parent", "only", "room", "empty", "hand",
@@ -1948,6 +1948,14 @@ send_resize(struct sc *c, enum sc_phase phase)
 	                          .w_dp = n->w_dp, .h_dp = n->h_dp, .phase = phase, .by = c->press.by});
 }
 
+static void
+send_zoom(struct sc *c, enum sc_phase phase)
+{
+	const struct sc_press *p = &c->press;
+	emit(c, (struct sc_event){.type = SC_EV_ZOOM, .node = p->node, .region = -1, .x = p->x0, .y = p->y0, .value = p->zoom,
+	                          .phase = phase, .by = p->by});
+}
+
 // Puts what is being moved at a distance from the head; dir: unit vector.
 static void
 carry(struct sc *c, const double dir[3], double d)
@@ -2043,6 +2051,10 @@ press_finish(struct sc *c, bool lost)
 	const struct sc_press *p = &c->press;
 	bool moved = p->is_move || p->is_resize, still = !lost && !moved && !p->is_drag && !p->dead;
 	c->press.active = false;
+	if (p->is_zoom) {
+		send_zoom(c, SC_END);
+		return;
+	}
 	if (p->is_move) {
 		move_end(c);
 	} else if (p->is_resize) {
@@ -2298,6 +2310,66 @@ press_holds(struct sc *c, const struct sc_input *in, double dt)
 }
 
 // gone: the hand or the controller has been out of sight for too long (5.3).
+/*
+ * Two hands (5.6).
+ */
+
+static double
+hands_apart(const struct sc_input *in)
+{
+	return clamp(distance(in->hand[0].pinch_p, in->hand[1].pinch_p), 0.1, 2);
+}
+
+// One hand holds the content of a window. Has the other one closed for the same content, soon enough?
+static bool
+second_hand(const struct sc *c, const struct edges *e)
+{
+	const struct sc_press *p = &c->press;
+	if (!p->active || p->is_zoom || p->finger || by_controller(p->by) || p->corner >= 0 || p->target >= 0 ||
+	    c->nodes[p->node].kind != SC_WINDOW || !c->hand_closed[p->hand] || c->t - p->t0 > 0.5 + EPS) {
+		return false;
+	}
+	int h = 1 - p->hand;
+	struct hit at = e->grab[h];
+	if (e->pinch[h]) {
+		double look[3];
+		forward(c->head.q, look);
+		at = eyes_count(c) ? pick(c, c->gaze_o, c->gaze_d) : pick(c, c->head.p, look);
+	}
+	return at.node == p->node && at.corner < 0;
+}
+
+static void
+zoom_begin(struct sc *c, const struct sc_input *in)
+{
+	struct sc_press p = c->press;
+	press_finish(c, true); // what the first hand has begun is taken back: no click, and what was scrolled ends
+	p.is_long = p.is_drag = p.dead = false;
+	p.is_zoom = true;
+	p.apart0 = hands_apart(in);
+	p.zoom = 1;
+	c->press = p;
+	send_zoom(c, SC_BEGIN);
+}
+
+static void
+zoom_step(struct sc *c, const struct sc_input *in, const struct edges *e)
+{
+	bool open = false;
+	for (int h = 0; h < 2; h++) {
+		open = open || e->gone[h] || (in->hand[h].tracked && !c->hand_closed[h]);
+	}
+	if (open) {
+		press_finish(c, false); // the hand that is still closed does nothing until it has been open
+		return;
+	}
+	double zoom = hands_apart(in) / c->press.apart0;
+	if (in->hand[0].tracked && in->hand[1].tracked && fabs(zoom / c->press.zoom - 1) >= 0.005) {
+		c->press.zoom = zoom;
+		send_zoom(c, SC_MOVE);
+	}
+}
+
 static void
 press_step(struct sc *c, const struct sc_input *in, double dt, bool gone)
 {
@@ -2883,9 +2955,20 @@ lost(const struct sc *c, bool tracked, double seen, double before)
 	return !tracked && seen < before && c->t - seen > LOST + EPS;
 }
 
+// 5.7: both hands lie on a keyboard: at the same height, the palms down.
+static bool
+typing_pose(const struct sc_input *in)
+{
+	const struct sc_hand_in *l = &in->hand[0], *r = &in->hand[1];
+	double down = -cos(RAD(65)) + EPS;
+	return l->tracked && r->tracked && l->palm_valid && r->palm_valid && l->palm_n[1] <= down && r->palm_n[1] <= down &&
+	       fabs(l->palm_p[1] - r->palm_p[1]) <= 0.06 + EPS;
+}
+
 static void
 hands_step(struct sc *c, const struct sc_input *in, double before, struct edges *e)
 {
+	bool typing = c->cfg.typing && typing_pose(in);
 	for (int i = 0; i < 2; i++) {
 		const struct sc_hand_in *s = &in->hand[i];
 		e->gone[i] = lost(c, s->tracked, c->hand_t[i], before);
@@ -2901,7 +2984,8 @@ hands_step(struct sc *c, const struct sc_input *in, double before, struct edges 
 			c->hand_closed[i] = false;
 		} else if (s->pinch_m < c->cfg.pinch_close_m && c->hand_open[i]) {
 			c->hand_open[i] = false;
-			c->hand_closed[i] = e->pinch[i] = true;
+			c->hand_closed[i] = true;
+			e->pinch[i] = !typing; // it has to open and close again to count, wherever it goes
 		}
 	}
 }
@@ -3547,7 +3631,9 @@ sc_step(struct sc *c, const struct sc_input *raw)
 		emit(c, (struct sc_event){.type = SC_EV_POINT, .node = c->hover_node, .region = -1, .x = c->hover_x, .y = c->hover_y,
 		                          .by = c->pointer});
 	}
-	if (c->press.active) {
+	if (c->press.active && c->press.is_zoom) {
+		zoom_step(c, &in, &e);
+	} else if (c->press.active) {
 		press_step(c, &in, dt, by_controller(c->press.by) ? e.ctrl_gone : e.gone[c->press.hand]);
 	} else if (!c->palm_down && c->pointer != SC_BY_NONE && !by_touch(c->pointer)) {
 		const bool *closed = c->ctrl_on ? e.trigger : e.pinch;
@@ -3555,6 +3641,9 @@ sc_step(struct sc *c, const struct sc_input *raw)
 		if (closed[hand]) {
 			press_begin(c, &in, &under, hand, false);
 		}
+	}
+	if (second_hand(c, &e)) {
+		zoom_begin(c, &in);
 	}
 	corner_step(c);
 	cursor_step(c, &under);

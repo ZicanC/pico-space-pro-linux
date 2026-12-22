@@ -226,13 +226,14 @@ enum sc_event_type
 	SC_EV_CLICK, // the press ended as a click; x, y as in DOWN
 	SC_EV_WINDOW_MOVE,   // phase; the pose of the node changed (windows, dock, keyboard); by
 	SC_EV_WINDOW_RESIZE, // phase, corner, w_dp, h_dp: the node has this size now, the user pulls at a corner
+	SC_EV_ZOOM,          // phase, value: two hands pull the content of a window apart or together; x, y as in DOWN
 	SC_EV_LOCKED,        // node, flag
 	SC_EV_SHOWN,         // node, flag: visible or not; reason
 	SC_EV_FOCUS,         // node: the window the keyboard should go to; -1: none
 	SC_EV_IMMERSION,     // value, phase: SC_MOVE for every change, SC_END one second after the last one
 	SC_EV_ACTION,        // action, by
 };
-// "hover", "point", "down", "long", "drag", "up", "click", "move", "resize", "locked", "shown", "focus", "immersion", "action"
+// "hover", "point", "down", "long", "drag", "up", "click", "move", "resize", "zoom", "locked", "shown", "focus", "immersion", "action"
 const char *sc_event_name(enum sc_event_type type);
 
 enum sc_reason
@@ -301,6 +302,7 @@ struct sc_config
 	double max_w, max_h;
 	bool palm;           // the palm button is used
 	bool touch;          // fingers can touch things (5.5)
+	bool typing;         // there is a real keyboard: hands that lie on it do not pinch (5.7)
 };
 
 /*
@@ -318,6 +320,7 @@ struct sc_press
 	int corner;   // 0 top left, 1 top right, 2 bottom left, 3 bottom right of the window node; -1: none
 	int scroll;   // the scroll region the press is in, or -1
 	bool is_long, is_drag, is_move, is_resize;
+	bool is_zoom; // the other hand has closed as well (5.6)
 	bool dead;    // moved, but there is nothing to drag here
 	double t0;        // when it began
 	double held;      // for how long it has been closed for certain
@@ -332,6 +335,7 @@ struct sc_press
 	struct sc_pose pose0; // of that node (is_resize: of the window)
 	double mpdp0, law0;
 	double w0, h0;    // is_resize
+	double apart0, zoom; // is_zoom: how far apart the hands were when it began; the factor that was sent last
 	double sent_t;    // is_move, is_drag: when it began to move; is_resize: when the last SC_MOVE was sent
 };
 
