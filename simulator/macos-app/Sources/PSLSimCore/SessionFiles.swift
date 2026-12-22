@@ -50,6 +50,7 @@ public struct SessionDoc: Codable, Sendable, Equatable {
     public var mem: Int?
     public var accel: String?
     public var gpu: String?
+    public var desktop: String?
     public var phase: Phase
     public var started: Double
     public var updated: Double?
@@ -76,6 +77,7 @@ public struct LiveInput: Codable, Sendable, Equatable {
     public var head: [Double?]?
     public var yaw: Double?
     public var pitch: Double?
+    public var points: String?
     public var keyboards: Int?
     public var mice: Int?
 }

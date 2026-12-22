@@ -19,7 +19,8 @@
  *
  * Live input (interactive simulator, simulator/interactive/README.md):
  *   COPRO_SIM_LIVE=<socket path>    a datagram socket; an input bridge sends struct sim_live
- *                                   (below) and the head, right controller and gaze follow it.
+ *                                   (below) and the head, the gaze and the right controller or
+ *                                   the right hand follow it.
  * Without the variable nothing changes.
  */
 #define _GNU_SOURCE
@@ -328,19 +329,25 @@ struct sim_pose { double p[3], q[3], w, v[3], a[3], om[3], al[3]; };
 
 /* ---------------- live input (interactive simulator) ----------------
  * COPRO_SIM_LIVE=<path> binds a UNIX datagram socket. Each datagram is one struct sim_live from an
- * input bridge (simulator/interactive/psl-simdrive.c): the latest head pose, right controller and
- * gaze. While live input is on, the fixed head, controller and eye generators return the latest
- * state instead of their trajectories; velocities and accelerations are zero, the hands are not
- * written (the driver reports them untracked) and the left controller stays parked. A recording
- * (COPRO_SIM_REPLAY) wins: live input is ignored while one is loaded. Not a vendor mechanism.
+ * input bridge (simulator/interactive/psl-simdrive.c): the latest head pose, gaze, and right
+ * controller or right hand. While live input is on, the fixed head, controller, hand and eye
+ * generators return the latest state instead of their trajectories; velocities and accelerations
+ * are zero. What the flags do not name is not tracked, and there is never anything on the left. A
+ * recording (COPRO_SIM_REPLAY) wins: live input is ignored while one is loaded. Not a vendor
+ * mechanism.
  * All poses are in the app basis (OpenXR: +Y up, -Z forward), room frame; the gaze is in the
- * headset frame of eye_encode (x right, y up, +z forward). Little-endian; every field is naturally
- * aligned, so the struct has no padding (160 bytes, checked below). */
+ * headset frame of eye_encode (x right, y up, +z forward). A hand is sent in the fields of the
+ * controller: rctl_p is the point between the tips of thumb and index finger, rctl_q the direction
+ * of the hand (-Z along the fingers, +Y out of its back), trigger the pinch (0 open, 1 closed).
+ * Little-endian; every field is naturally aligned, so the struct has no padding (160 bytes, checked
+ * below). The Vivian model of the QEMU build reads the same message, but only its head and right
+ * controller. */
 #define SIM_LIVE_MAGIC   0x564c5350u    /* "PSLV" */
 #define SIM_LIVE_VERSION 1u
 #define SIM_LIVE_HEAD    0x1u           /* flags: head pose valid */
 #define SIM_LIVE_RCTL    0x2u           /* right controller tracked */
 #define SIM_LIVE_GAZE    0x4u           /* gaze valid */
+#define SIM_LIVE_RHAND   0x8u           /* right hand tracked */
 struct sim_live {
     uint32_t magic, version, seq, flags;
     double head_p[3], head_q[4];        /* q: x y z w */
@@ -356,6 +363,8 @@ static struct sim_live g_live;
 static uint64_t g_live_msgs, g_live_bad;
 
 static int live_on(void) { return g_live_fd >= 0 && g_live_have && !g_replay_loaded; }
+/* Whether the controller or hand (flag) of side i, 0 left, 1 right, is tracked. */
+static int live_tracked(int i, uint32_t flag) { return i == 1 && (g_live.flags & flag); }
 
 static void live_pose(const double p[3], const double q[4], struct sim_pose *o)
 {
@@ -428,6 +437,7 @@ static void pose_encode(uint8_t *el, uint32_t e_sz, int64_t t_host, int64_t t_pr
 #undef TO_RAW
 
 static int64_t g_pose_prev_t;
+static struct sim_pose g_pose_prev;     /* the head pose written last, at g_pose_prev_t */
 
 static int q_write_pose(struct queue *q, int64_t t_host)
 {
@@ -436,6 +446,7 @@ static int q_write_pose(struct queue *q, int64_t t_host)
     uint32_t wr = le32(q->mem);
     pose_encode(q->mem + 0x40 + (size_t)wr * q->e_sz, q->e_sz, t_host, g_pose_prev_t);
     g_pose_prev_t = t_host;
+    sim_trajectory(t_host, &g_pose_prev);
     __atomic_thread_fence(__ATOMIC_RELEASE);
     put32(q->mem, (wr + 1) % q->e_cnt);
     q->produced++;
@@ -527,12 +538,8 @@ static void put_algo_result(uint8_t *p, int64_t t_host, int64_t dt, void (*traj)
 /* Controller i (0 left, 1 right), app basis; as pswan_synth_ctrl_trajectory. */
 static void ctrl_trajectory(int64_t t_host, int i, struct sim_pose *o)
 {
-    if (live_on()) {
-        static const double park_p[3] = { -0.25, 0.90, -0.20 }, ident[4] = { 0.0, 0.0, 0.0, 1.0 };
-        if (i == 1 && (g_live.flags & SIM_LIVE_RCTL))
-            live_pose(g_live.rctl_p, g_live.rctl_q, o);
-        else
-            live_pose(park_p, ident, o);     /* left controller (and an untracked right one) parked */
+    if (live_on()) {                    /* called only for the one that is tracked, the right one */
+        live_pose(g_live.rctl_p, g_live.rctl_q, o);
         return;
     }
     const double t = (double)t_host * 1e-9, s = i ? 1.0 : -1.0;
@@ -621,6 +628,101 @@ static void hand_encode(uint8_t *el, int64_t t_host, int i)
     put_posef(h + 0xb84, q, grip);
 }
 
+/* v turned by q (x y z w). */
+static void quat_rotate(const double q[4], const double v[3], double o[3])
+{
+    const double t[3] = { 2.0 * (q[1] * v[2] - q[2] * v[1]), 2.0 * (q[2] * v[0] - q[0] * v[2]),
+                          2.0 * (q[0] * v[1] - q[1] * v[0]) };
+    o[0] = v[0] + q[3] * t[0] + q[1] * t[2] - q[2] * t[1];
+    o[1] = v[1] + q[3] * t[1] + q[2] * t[0] - q[0] * t[2];
+    o[2] = v[2] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0];
+}
+
+/* Joints of a right hand (OpenXR order) around its wrist, metres, -Z along the fingers, +Y out of
+ * the back; pinch 0 open .. 1 tips of thumb and index finger together. grab: the point between the
+ * two tips. The numbers are those of hand_joints_local in simulator/psl_sim/world.py. */
+static void live_hand_joints(double pinch, double joint[26][3], double grab[3])
+{
+    static const double thumb[4][3] = { { -0.022, -0.008, -0.022 }, { -0.045, -0.016, -0.052 },
+                                        { -0.058, -0.022, -0.082 }, { -0.064, -0.026, -0.106 } };
+    static const struct { double x, len[3]; } finger[4] = { { -0.024, { 0.042, 0.026, 0.022 } },
+                                                            { -0.004, { 0.046, 0.030, 0.024 } },
+                                                            { 0.016, { 0.042, 0.028, 0.023 } },
+                                                            { 0.034, { 0.032, 0.020, 0.020 } } };
+    /* how far the joints of thumb and index finger go along with their tips */
+    static const double thumb_w[4] = { 0.0, 0.35, 0.7, 1.0 }, index_w[5] = { 0.0, 0.2, 0.5, 0.8, 1.0 };
+    memset(joint, 0, 26 * sizeof joint[0]);
+    joint[0][2] = -0.05;                                /* palm; joint 1, the wrist, is the origin */
+    memcpy(joint[2], thumb, sizeof thumb);
+    for (int f = 0; f < 4; f++) {
+        double (*j)[3] = joint + 6 + 5 * f;
+        const double curl = 0.15 + (f ? 0.35 * pinch : 0.0), x = finger[f].x;
+        double y = -0.004, z = -0.092;
+        j[0][0] = 0.5 * x; j[0][2] = -0.028;
+        j[1][0] = x; j[1][1] = y; j[1][2] = z;
+        for (int k = 0; k < 3; k++) {
+            y -= finger[f].len[k] * sin(curl * (k + 1));
+            z -= finger[f].len[k] * cos(curl * (k + 1));
+            j[2 + k][0] = x; j[2 + k][1] = y; j[2 + k][2] = z;
+        }
+    }
+    for (int a = 0; a < 3; a++) {
+        const double t = joint[5][a], i = joint[10][a];
+        grab[a] = 0.5 * (t + i);
+        for (int k = 0; k < 4; k++)
+            joint[2 + k][a] += thumb_w[k] * pinch * (grab[a] - t);
+        for (int k = 0; k < 5; k++)
+            joint[6 + k][a] += index_w[k] * pinch * (grab[a] - i);
+    }
+}
+
+/* Hand i of the live input. The driver puts a hand into the room with the head pose nearest in
+ * time: use the one that was written last, and its time. */
+static void live_hand_encode(uint8_t *el, int64_t t_host, int i)
+{
+    const int64_t t = g_pose_prev_t ? g_pose_prev_t : t_host, viv = t - g_pose_offset;
+    uint8_t *h = el + 0x20;
+    put64(el, (uint64_t)viv);
+    put64(el + 8, (uint64_t)t);
+    put64(h + 0x4a0, (uint64_t)viv);
+    put64(h + 0x4a8, (uint64_t)viv);
+    put32(h + 0x4b4, (uint32_t)i);                      /* type */
+    if (!live_tracked(i, SIM_LIVE_RHAND) || !g_pose_prev_t)
+        return;
+
+    const double pinch = fmin(fmax(g_live.trigger, 0.0), 1.0);
+    const double inv[4] = { -g_pose_prev.q[0], -g_pose_prev.q[1], -g_pose_prev.q[2], g_pose_prev.w };
+    const double *r = g_live.rctl_q;
+    double joint[26][3], grab[3];
+    live_hand_joints(pinch, joint, grab);
+    /* inv * r: the direction of the hand as the head sees it */
+    const float q[4] = { (float)(inv[3] * r[0] + inv[0] * r[3] + inv[1] * r[2] - inv[2] * r[1]),
+                         (float)(inv[3] * r[1] + inv[1] * r[3] + inv[2] * r[0] - inv[0] * r[2]),
+                         (float)(inv[3] * r[2] + inv[2] * r[3] + inv[0] * r[1] - inv[1] * r[0]),
+                         (float)(inv[3] * r[3] - inv[0] * r[0] - inv[1] * r[1] - inv[2] * r[2]) };
+    float pos[26][3];
+    for (int j = 0; j < 26; j++) {
+        double v[3];
+        for (int a = 0; a < 3; a++)
+            v[a] = joint[j][a] - grab[a];
+        quat_rotate(r, v, v);
+        for (int a = 0; a < 3; a++)
+            v[a] += g_live.rctl_p[a] - g_pose_prev.p[a];
+        quat_rotate(inv, v, v);
+        for (int a = 0; a < 3; a++)
+            pos[j][a] = (float)v[a];
+        put_posef(h + 0x38 + 0x28 * j, q, pos[j]);
+    }
+    h[0] = pinch > 0.9 ? 3 : 1;                         /* tracked, clicked */
+    put_posef(h + 0x10, q, pos[1]);                     /* root */
+    putf32(h + 0x458, (float)pinch);                    /* clickStrength */
+    put_posef(h + 0x45c, q, pos[0]);                    /* pointer: palm pose (simplification) */
+    putf32(h + 0x478, 1.0f);
+    put32(h + 0x47c, 1);                                /* HandConfidence */
+    put_posef(h + 0xb30, q, pos[0]);
+    put_posef(h + 0xb84, q, pos[0]);
+}
+
 /* Gaze in a headset-fixed frame (x right, y up, +z forward); as pswan_synth_eye. */
 static void eye_encode(uint8_t *el, int64_t t_host)
 {
@@ -658,12 +760,12 @@ static void svc_write(const char *qname, uint32_t algo, uint32_t min, int64_t no
     uint8_t *el;
     if (!strcmp(qname, "HandDataQueue")) {
         for (int i = 0; i < 2; i++) {
-            hand_encode(q_slot(q), now, i);
+            (live_on() ? live_hand_encode : hand_encode)(q_slot(q), now, i);
             q_commit(q);
         }
     } else if (!strcmp(qname, "SimCtrlInput") && live_on()) {
         for (int i = 0; i < 2; i++) {
-            const int r = i == 1 && (g_live.flags & SIM_LIVE_RCTL);
+            const int r = live_tracked(i, SIM_LIVE_RCTL);
             el = q_slot(q);
             put64(el, (uint64_t)viv);
             put32(el + 0x08, (uint32_t)i);
@@ -673,7 +775,7 @@ static void svc_write(const char *qname, uint32_t algo, uint32_t min, int64_t no
             putf32(el + 0x18, r ? g_live.stick_x : 0.0f);
             putf32(el + 0x1c, r ? g_live.stick_y : 0.0f);
             put32(el + 0x20, 100u);
-            put32(el + 0x24, i == 1 && !r ? 1u : 0u); /* an untracked right controller reads as disconnected */
+            put32(el + 0x24, r ? 0u : 1u);      /* one that is not tracked reads as disconnected */
             q_commit(q);
         }
     } else if (!strcmp(qname, "SimCtrlInput")) {
@@ -695,8 +797,9 @@ static void svc_write(const char *qname, uint32_t algo, uint32_t min, int64_t no
         put64(el, (uint64_t)viv);
         put64(el + 8, (uint64_t)now);
         if (!strcmp(qname, "ConDataQueue")) {
-            put_algo_result(el + 0x20, now, dt, ctrl_trajectory, 0);
-            put_algo_result(el + 0x190, now, dt, ctrl_trajectory, 1);
+            for (int i = 0; i < 2; i++)
+                if (!live_on() || live_tracked(i, SIM_LIVE_RCTL))   /* an all-zero result: not tracked */
+                    put_algo_result(el + (i ? 0x190 : 0x20), now, dt, ctrl_trajectory, i);
         } else if (!strcmp(qname, "KeyboardDataQueue")) {
             put_algo_result(el + 0x20, now, dt, kbd_trajectory, 0);
             put_algo_result(el + 0x190, now, dt, kbd_trajectory, 1);
@@ -735,7 +838,7 @@ static void svc_tick(void)
         svc_write("ConDataQueue", ALGO_CTRL, 0x300, now, period);
         svc_write("SimCtrlInput", ALGO_CTRL, 0x40, now, period);
     }
-    if (g_svc_on[ALGO_HAND & 15] && g_hand_dofae && !live_on())
+    if (g_svc_on[ALGO_HAND & 15] && g_hand_dofae)
         svc_write("HandDataQueue", ALGO_HAND, 0x1348, now, period);
     if (g_svc_on[ALGO_TRKR & 15]) {
         svc_write("TrackerDataQueue", ALGO_TRKR, 0x1a8, now, period);

@@ -40,6 +40,26 @@ import Testing
         #expect(h.session()?.phase == .stopped)
     }
 
+    /// --shell and --classic of the command line tool take no value: what comes after them counts, and nothing has to.
+    /// --fake stays in front: a switch that swallows it would start the real simulator.
+    @Test(.enabled(if: TestPaths.hasPython), arguments: ["shell", "classic"], [true, false])
+    func rulesAreSwitches(_ rules: String, _ last: Bool) throws {
+        let out = TestPaths.tempDir("fake-tool")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let p = Process()
+        p.executableURL = TestPaths.tool
+        p.arguments = ["start", "--fake", "--out", out.path, "--launcher", TestPaths.launcher.path, "--python", TestPaths.python]
+            + (last ? ["--mode", "full", "--\(rules)"] : ["--\(rules)", "--mode", "full"])
+        p.environment = ProcessInfo.processInfo.environment.merging(["PSL_SIMFAKE_FAIL": "die"]) { $1 }   // it ends by itself
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        p.waitUntilExit()
+        let d = SessionHandle(dir: out, lockFile: nil).session()
+        #expect(d?.isFull == true)
+        #expect(d?.desktop == rules)
+    }
+
     /// PSL_SIMFAKE_FAIL plays failures: the errors[] kinds and exit codes the app shows.
     @Test(.enabled(if: TestPaths.hasPython), arguments: [("die", 1, SessionError.Kind.die), ("qemu-exit", 6, .qemuExit)])
     func failures(_ fail: String, _ code: Int32, _ kind: SessionError.Kind) throws {

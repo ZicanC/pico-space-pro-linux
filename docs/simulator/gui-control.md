@@ -6,15 +6,16 @@
 
 现在的前端是 macOS 应用 PSLSim 和它的命令行工具 `pslsim`，见 [`simulator/macos-app`](../../simulator/macos-app/README.md)。
 
-> **状态（2026-12-15）：** 这份约定和启动器、替身都已实现，`pslsim selftest --real` 对真 QEMU 跑通了（见下面“真 QEMU 端到端检查”）。界面还没有真人点过，所以 M5.12 没打勾。两个已知问题：QEMU 窗口模式下就绪约 15 秒后明显变慢；快速模式加 QEMU 窗口时客体桌面是 640×480。见 [PSLSim](../../simulator/macos-app/README.md)。
+> **状态（2026-12-15）：** 这份约定和启动器、替身都已实现，`pslsim selftest --real` 对真 QEMU 跑通了（见下面“真 QEMU 端到端检查”）。界面在 2026-12-17 实际点过一遍，几项键鼠释放没实测，M5.12 完成。两个已知问题：QEMU 窗口模式下就绪约 15 秒后明显变慢；快速模式加 QEMU 窗口时客体桌面是 640×480。见 [PSLSim](../../simulator/macos-app/README.md)。
 
 ## 启动
 
 ```bash
-tools/workspace.py psl simulator start --gui [--mode fast|full] [--link bypass|dpu|mr] [--display cocoa|none] [--size 1280x720] …
+tools/workspace.py psl simulator start --gui [--mode fast|full] [--link bypass|dpu|mr] [--display cocoa|none] [--size 1280x720] [--shell|--classic] …
 ```
 
 - 其余选项和普通的 `start` 一样，见 [交互式模拟器](../../simulator/interactive/README.md)。
+- `--shell` 用[空间外壳](../../desktop/docs/05-shell.md)启动桌面，`--classic` 用旧规则。都不写时是外壳。PSLSim 总是写明其中一个。
 - `workspace.py`、`psl`、`launch.py` 一路用 execv 接力，前端拿到的进程号就是启动器自己。
 - 标准输入要接一根管道，并且一直开着。**标准输入关闭（EOF）就停止。** 前端崩溃时管道会关闭，QEMU 不会留下来。
 - 没有前端、想在终端里试的时候，用 `tail -f /dev/null | tools/workspace.py psl simulator start --gui …`，或者直接在终端里运行（按 Ctrl+D 就停止）。
@@ -70,6 +71,7 @@ tools/workspace.py psl simulator start --gui [--mode fast|full] [--link bypass|d
 | `display`、`size` | `cocoa` 或 `none`；分辨率（完整模式宽度已取偶数） |
 | `smp`、`mem`、`accel` | vCPU 数、内存 MB、加速（快速模式总是 `hvf`） |
 | `gpu` | 客体的 Vulkan：现在总是 `lvp`（Lavapipe） |
+| `desktop` | `shell`（空间外壳）或 `classic`（旧规则）。就绪以前是要求的，就绪以后是客体真的启动的：镜像里没有外壳时会退回旧规则 |
 | `phase` | 阶段，见下 |
 | `started`、`updated` | 启动器开始的时间、这次写文件的时间（Unix 秒） |
 | `ready_s` | QEMU 启动到客体就绪用了几秒，就绪前是 `null` |
@@ -121,7 +123,7 @@ tools/workspace.py psl simulator start --gui [--mode fast|full] [--link bypass|d
 | `phase` | 同 `session.json` |
 | `t`、`elapsed` | 写文件的时间；启动器开始以来的秒数 |
 | `uptime` | 客体的开机秒数（`status.txt`） |
-| `input` | 输入桥的状态（`simdrive.status`，每秒 10 次）：`mode`（`view` 视角 / `app` 应用）、`head`（米，x/y/z）、`yaw`、`pitch`（度）、`keyboards`、`mice` |
+| `input` | 输入桥的状态（`simdrive.status`，每秒 10 次）：`mode`（`view` 视角 / `app` 应用）、`head`（米，x/y/z）、`yaw`、`pitch`（度）、`points`（`controller` 手柄，`hand` 眼睛和手；还不知道时是 `null`）、`keyboards`、`mice`。`simdrive.status` 里还有 `eyes`（目光相对头的偏航和俯仰，度）、`pinch`（0 到 1），`live.json` 不带这两项 |
 | `desktop.submit_fps` | **桌面提交帧率**：psl-spaced 每秒提交的帧（`status.txt` 的帧数和开机时间，客体时钟）。这不是屏幕上的帧率 |
 | `desktop` 其余 | `xr`、`session`、`windows`、`attached`（psl-spacectl status）；`monado`、`spaced`（服务状态） |
 | `composed_fps` | **Monado 合成帧率**：最近 10 秒（客体时钟，跳过最新的 1 秒，因为标记经日志和 9p 有延迟）里帧号标记的个数 ÷ 10。标记停了就是 0 |
@@ -171,7 +173,7 @@ python3 simulator/interactive/launch.py start --gui --fake --out 目录 [--mode 
 - 约 1.2 秒走完 `preparing → booting → ready`。在 `--out` 目录写同样格式的 `session.json` 和 `live.json`（`fake` 为 `true`），数字是合成的。
 - 提供同样的 `ctl.sock`，和一个小的 QMP（`qmp-tools.sock`）：
   - 先要 `qmp_capabilities`；回复之后发一个 `RESUME` 事件，检验前端会跳过事件。
-  - `input-send-event`：每次调用追加一行到 `目录/inputs.jsonl`，并作用到假的输入桥：F1 切换视角 / 应用，`rel` 转头（每个计数 0.12°），W/A/S/D 走动，R 回到起点。
+  - `input-send-event`：每次调用追加一行到 `目录/inputs.jsonl`，并作用到假的输入桥：F1 切换视角 / 应用，`rel` 转头（每个计数 0.12°），W/A/S/D 走动，R 回到起点，F2 换 `points`（手柄，或者眼睛和手）。头显的键（H、J、[、]、-、=）只记进文件，不起作用。
   - `screendump`：按 `--size` 写一张 P6，颜色随预览视图变，竖条随偏航、横条随俯仰、色块随输入次数变。快速模式带 `device` 会报 `DeviceNotFound`。
   - `qom-*` 一律拒绝，并记到 `目录/forbidden.jsonl`。
   - 一次只服务一个客户端。

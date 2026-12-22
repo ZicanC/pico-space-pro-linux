@@ -22,7 +22,8 @@ import Testing
     start = sub.choices["start"]
     opts = {a.option_strings[0]: {"default": a.default, "choices": sorted(a.choices) if a.choices else None}
             for a in start._actions if a.option_strings and a.option_strings[0] != "-h"}
-    out = {"start": opts, "size_limits": {k: list(v) for k, v in L.SIZE_LIMITS.items()}, "views": list(L.VIEWS)}
+    out = {"start": opts, "size_limits": {k: list(v) for k, v in L.SIZE_LIMITS.items()}, "views": list(L.VIEWS),
+           "desktops": [a.const for a in start._actions if a.dest == "desktop"]}
     if len(sys.argv) > 2:
         ns = argparse.ArgumentParser.parse_known_args(start, json.loads(sys.argv[2]))[0]
         out["parsed"] = {k: v for k, v in vars(ns).items()}
@@ -48,6 +49,9 @@ import Testing
         #expect(start["--link"]?["default"] as? String == d.link.rawValue)
         #expect(start["--accel"]?["default"] as? String == d.accel.rawValue)
         #expect(start["--display"]?["default"] as? String == d.display.rawValue)
+        #expect((py["desktops"] as? [String])?.sorted() == SimDesktop.allCases.map(\.rawValue).sorted())
+        #expect(start["--shell"]?["default"] as? String == d.desktop.rawValue)
+        #expect(start["--classic"]?["default"] as? String == d.desktop.rawValue)
         #expect(start["--size"]?["default"] as? String == d.size)
         #expect(start["--smp"]?["default"] as? Int == d.smp)
         #expect(start["--mem"]?["default"] as? Int == d.mem)
@@ -80,6 +84,11 @@ import Testing
         #expect(parsed["size"] as? String == "1776x1920" && parsed["smp"] as? Int == 4 && parsed["mem"] as? Int == 8192)
         #expect((parsed["ready_timeout"] as? NSNumber)?.intValue == 300 && parsed["display"] as? String == "none")
         #expect(parsed["no_tap"] as? Bool == false)
+        for k in SimDesktop.allCases {
+            o.desktop = k
+            #expect(try python(Array(o.startArgs().dropFirst()))["parsed"].flatMap { ($0 as? [String: Any])?["desktop"] as? String } == k.rawValue)
+            #expect(o.fakeArgs(out: "/tmp/x").last == "--" + k.rawValue)
+        }
         // no-tap only with full + bypass; link/accel left out in fast mode
         o.link = .bypass
         o.noTap = true
@@ -92,6 +101,23 @@ import Testing
         #expect(Array(fake.prefix(5)) == ["start", "--gui", "--fake", "--out", "/tmp/x"])
         let pf = try python(Array(fake.dropFirst()))["parsed"] as! [String: Any]
         #expect(pf["fake"] as? Bool == true && pf["out"] as? String == "/tmp/x")
+    }
+
+    /// What an earlier version of the app has saved lacks the newer options: nothing of the rest is lost.
+    @Test func savedOptionsOfAnEarlierVersion() throws {
+        var o = LaunchOptions()
+        o.mode = .full
+        o.link = .mr
+        o.smp = 8
+        o.desktop = .classic
+        let data = try JSONEncoder().encode(o)
+        #expect(try JSONDecoder().decode(LaunchOptions.self, from: data) == o)
+        var saved = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        saved["desktop"] = nil
+        o.desktop = LaunchOptions().desktop
+        #expect(try JSONDecoder().decode(LaunchOptions.self, from: JSONSerialization.data(withJSONObject: saved)) == o)
+        saved["mode"] = "sideways"
+        #expect(throws: (any Error).self) { try JSONDecoder().decode(LaunchOptions.self, from: JSONSerialization.data(withJSONObject: saved)) }
     }
 
     static let sizeCases: [(SimMode, String)] = [

@@ -8,7 +8,7 @@ real launcher's schemas (docs/simulator/gui-control.md). Serves the same ctl.soc
 qmp-tools.sock:
   * greeting, qmp_capabilities (required first, as in QEMU), query-status;
   * input-send-event: each call appended to DIR/inputs.jsonl and applied to a fake input bridge
-    (F1 flips view/app, rel x/y turn the head at 0.12 degrees per count, W/A/S/D walk at 1.2 m/s, R goes back
+    (F1 flips view/app, F2 what points, rel x/y turn the head at 0.12 degrees per count, W/A/S/D walk at 1.2 m/s, R goes back
     to the start, as psl-simdrive does);
   * screendump (PPM only): a P6 at --size whose pixels follow the preview view and the last input;
   * one asynchronous event (RESUME) right after qmp_capabilities, so clients must skip events;
@@ -55,6 +55,7 @@ class FakeGuest:
 
     def __init__(self):
         self.mode = "view"
+        self.points = "controller"
         self.head = list(START_HEAD)
         self.yaw = 0.0
         self.pitch = 0.0
@@ -69,6 +70,8 @@ class FakeGuest:
         if qcode == "f1" and down:
             self.mode = "app" if self.mode == "view" else "view"
             self.held.clear()
+        elif self.mode == "view" and qcode == "f2" and down:      # only the word: rel goes on turning the head
+            self.points = "hand" if self.points == "controller" else "controller"
         elif self.mode == "view" and qcode == "r" and down:
             self.head, self.yaw, self.pitch = list(START_HEAD), 0.0, 0.0
         elif qcode in WALK:
@@ -225,7 +228,7 @@ def make_control(L):
             g = self.guest
             up = 1.5 + (time.time() - self.t_boot if self.t_boot else 0.0)
             return {"mode": g.mode, "head": "%.4f,%.4f,%.4f" % tuple(g.head), "yaw": "%.3f" % g.yaw,
-                    "pitch": "%.3f" % g.pitch, "keyboards": "1", "mice": "1", "uptime": "%.2f" % up,
+                    "pitch": "%.3f" % g.pitch, "points": g.points, "keyboards": "1", "mice": "1", "uptime": "%.2f" % up,
                     "xr": "ready", "session": "running", "windows": "3", "attached": "3",
                     "monado": "active", "spaced": "active", "frames": str(int(up * SUBMIT_FPS))}
 

@@ -1,8 +1,8 @@
 import PSLSimCore
 import SwiftUI
 
-/// 空间桌面: F1 视角/应用 (confirmed through live.json input.mode), R 回到起点, the head pose and the read-only
-/// window list from windows.txt.
+/// 空间桌面: F1 视角/应用 (confirmed through live.json input.mode), R 回到起点, F2 what points (input.points), the
+/// headset's keys while the shell runs, the head pose and the read-only window list from windows.txt.
 public struct DesktopPanel: View {
     var model: SessionModel
 
@@ -25,6 +25,21 @@ public struct DesktopPanel: View {
                                 .disabled(live?.input.mode == "app")
                         }
                         .disabled(!model.ready)
+                        HStack(spacing: 12) {
+                            LabeledContent(S.pointsWith) {
+                                Text(pointsName(live?.input.points)).bold()
+                            }
+                            .fixedSize()
+                            Button(S.togglePoints) { model.tap("f2") }
+                            if model.current?.desktop == "shell" {
+                                Button(S.crownKey) { model.tap("h") }
+                                Button(S.functionKey) { model.tap("j") }
+                            }
+                        }
+                        .disabled(!model.ready || live?.input.mode == "app")
+                        if model.current?.desktop == "shell" {
+                            Text(S.shellHint).font(.caption).foregroundStyle(.secondary)
+                        }
                         Text(S.desktopHint).font(.caption).foregroundStyle(.secondary)
                         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                             GridRow {
@@ -75,6 +90,14 @@ public struct DesktopPanel: View {
         switch m {
         case "view": return S.modeView
         case "app": return S.modeApp
+        default: return "—"
+        }
+    }
+
+    private func pointsName(_ p: String?) -> String {
+        switch p {
+        case "controller": return S.pointsController
+        case "hand": return S.pointsHand
         default: return "—"
         }
     }

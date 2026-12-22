@@ -418,7 +418,8 @@ class SessionFileTest(GuiFixture, unittest.TestCase):
         res.mkdir(parents=True)
         (res / "simdrive.status").write_text(
             "mode=view seq=5 head=0.0000,1.6200,0.6000 yaw=-18.000 pitch=0.000 trigger=0.0 squeeze=0.0 keyboards=1 "
-            "mice=1 events=3 switches=0 last_input_ns=20100000000 recorded=3 now_ns=25000000000\n")
+            "mice=1 events=3 switches=0 last_input_ns=20100000000 recorded=3 now_ns=25000000000 points=hand "
+            "eyes=0.00,0.00 pinch=0.00\n")
         (res / "status.txt").write_text("uptime=24.50\nOK xr=ready session=running frames=1000 room_space=stage "
                                         "windows=3 attached=3 layout_source=default\nmonado=active spaced=active\n")
         (res / "marks.txt").write_text("".join("[%12.6f] m: PSL frame mark: frame %d bytes x\n" % (10 + i * 0.25, i + 1)
@@ -435,7 +436,7 @@ class SessionFileTest(GuiFixture, unittest.TestCase):
                      "rate": (4.1, 8.2), "no_output": None})
         live = c.live_snapshot()
         self.assertEqual(live["input"], {"mode": "view", "head": [0.0, 1.62, 0.6], "yaw": -18.0, "pitch": 0.0,
-                                         "keyboards": 1, "mice": 1})
+                                         "points": "hand", "keyboards": 1, "mice": 1})
         self.assertEqual(live["uptime"], 24.5)
         self.assertEqual(live["composed_fps"], 4.0)        # window (14, 24] s: 40 marks / 10 s
         # input at 20.1 s; the first mark at or after it is frame 42 at 20.25 s
@@ -702,7 +703,7 @@ class MetricsTest(unittest.TestCase):
         st = L.parse_kv("mode=app seq=1 head=1.0000,1.6200,-0.5000 yaw=12.500 pitch=-3.000 keyboards=1 mice=2 "
                         "mode=ignored")
         self.assertEqual(L.live_input(st), {"mode": "app", "head": [1.0, 1.62, -0.5], "yaw": 12.5, "pitch": -3.0,
-                                            "keyboards": 1, "mice": 2})
+                                            "points": None, "keyboards": 1, "mice": 2})
         self.assertEqual(L.live_input({})["mode"], None)
         self.assertEqual(L.live_model(None), None)
         m = L.live_model({"frame": {"tap": "console", "drops": "2"}, "preview": {"view": "ap", "stale": "1"},
@@ -720,7 +721,7 @@ class GoldenTest(unittest.TestCase):
     def test_plain_fast_start_output_unchanged(self):
         tmp = S.tmpdir()
         try:
-            rc, out, work = S.run_plain_start(S.LAUNCH, tmp)
+            rc, out, work = S.run_plain_start(S.LAUNCH, tmp, ["--classic"])
             self.assertEqual(rc, 0, out)
             want = (S.FIXTURES / "golden-start-fast.txt").read_text().splitlines()
             self.assertEqual(S.normalize_output(out, work), want, out)
@@ -729,8 +730,22 @@ class GoldenTest(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_plain_start_asks_for_the_shell(self):
+        """Only one line more, because this image has none."""
+        tmp = S.tmpdir()
+        try:
+            rc, out, work = S.run_plain_start(S.LAUNCH, tmp)
+            self.assertEqual(rc, 0, out)
+            lines = S.normalize_output(out, work)
+            more = [x for x in lines if "没有外壳" in x]
+            self.assertEqual(len(more), 1, out)
+            lines.remove(more[0])
+            self.assertEqual(lines, (S.FIXTURES / "golden-start-fast.txt").read_text().splitlines(), out)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_plain_full_start_keys_unchanged(self):
-        rc, out, alive_after_eof = S.run_plain_full(S.LAUNCH, ["a", "l", "x", "r", "s"])
+        rc, out, alive_after_eof = S.run_plain_full(S.LAUNCH, ["a", "l", "x", "r", "s"], extra=["--classic"])
         self.assertEqual(rc, 0, out)
         self.assertTrue(alive_after_eof, "without --gui, stdin EOF must not stop the run")
         want = (S.FIXTURES / "golden-start-full-keys.txt").read_text().splitlines()

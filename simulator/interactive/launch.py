@@ -2,6 +2,7 @@
 """Interactive simulator launcher (M5.5): boot the spatial desktop on the Mac and drive it.
 
     launch.py start [--mode fast] [--display cocoa|none] [--size 1280x720] [--smp N] [--mem MB]
+                    [--shell|--classic]
     launch.py smoke [--seconds N]        headless self-test: boot, inject input over QMP, measure
     launch.py profile --link L            full mode, headless: segment timing of the display chain (M5.11),
                                           one report per run under simulator/out/interactive/profile/
@@ -54,6 +55,9 @@ LINKS = {"bypass": "vivian-qemu-frames", "dpu": "vivian-qemu-frames-dpu", "mr": 
 NOTAP = "vivian-qemu-frames-notap"          # the same device without the frame tap: "model disconnected"
 METRICS_GUEST = "/run/user/1000/psl-monado-metrics.pb"   # profile: Monado's metrics file in the guest
 PREVIEW_VIEWS = {"a": "ap", "l": "left", "r": "right", "s": "sbs"}
+# The rules of the desktop when start has neither --shell nor --classic: "shell" (look and pinch, desktop/docs/05-shell.md)
+# or "classic" (three applications at boot, moved with a ray). smoke and profile need the classic windows and always get them.
+DESKTOP = "shell"
 # MR camera time for the interactive simulator: 30 minutes of virtual time (head samples at 72 Hz stay well under the
 # model's 262144 records per stream); after that the camera counts as stalled, as before
 LIVE_CAMERA_SPAN_NS = 1800 * 10 ** 9
@@ -353,7 +357,10 @@ class Session:
             env = dict(self.be.get("monado_env") or {})
             env.update(self.fc.get("runtime_env") or {})
             env.setdefault("PICO_SWAN_LOG", "info")
-            env["PICO_SWAN_HANDS"] = "0"          # the bridge drives head and controllers only
+            env["PICO_SWAN_HANDS"] = "0"          # the model's sim-live carries head and controllers only
+            # trigger, squeeze and buttons come through a queue that only simulators have (SimCtrlInput), and the driver
+            # opens it only for its source "sim": the same code as "device" once clock and time sync are set like this
+            env.update(PICO_SWAN_SOURCE="sim", PICO_SWAN_HOST_CLOCK="qtimer", PICO_SWAN_TIMESYNC="on")
             if self.args.cmd == "profile":
                 # Monado's own per-frame metrics (u_metrics.c): app begin/delivered, the app frame each
                 # compositor frame used, compositor GPU start/end. In the user's runtime directory (the
@@ -367,6 +374,14 @@ class Session:
             prof = ((self.fc.get("session_conf") or {}).get("set") or {}).get("PROFILE", "hmd-bypass")
             (f / "profile").write_text(prof + "\n")
             (f / "display-on").write_text(" ".join(self.fc["display_on"]) + "\n")
+
+    def wants_shell(self):
+        return getattr(self.args, "desktop", "classic") == "shell"
+
+    def has_shell(self):
+        """What the guest started: it falls back to the classic desktop when its image has no psl-shell."""
+        f = self.share / "results" / "desktop.txt"
+        return f.is_file() and f.read_text().strip() == "shell"
 
     def full_argv(self, display):
         """QEMU for full mode: the backend's vivian-ep line, changed for an interactive run."""
@@ -412,6 +427,8 @@ class Session:
                    "psl.comptest=%s" % SCENARIO["full"]] + list(self.be.get("cmdline_extra") or [])
         if a.cmd in ("smoke", "profile"):
             cmdline.append("psl.simsmoke")
+        if self.wants_shell():
+            cmdline.append("psl.simshell")
         mem = self.fc.get("memory") or self.be.get("memory") or a.mem
         accel = ["-cpu", "host", "-accel", "hvf"] if a.accel == "hvf" else \
             ["-cpu", "max,pauth-impdef=on", "-accel", "tcg,thread=multi"]
@@ -454,6 +471,8 @@ class Session:
         append += " systemd.mask=serial-getty@ttyGS0.service"
         if self.args.cmd == "smoke":
             append += " psl.simsmoke"           # the guest also keeps a frame log for the latency check
+        if self.wants_shell():
+            append += " psl.simshell"
         append += " psl.simsize=%s" % self.args.size   # preview resolution of the headset connector
         argv = ["qemu-system-aarch64", "-name", "PICO Space Simulator (%s)" % self.args.mode,
                 "-M", "virt", "-cpu", "host", "-accel", "hvf", "-smp", str(self.args.smp), "-m", str(self.args.mem),
@@ -542,7 +561,8 @@ class Session:
             if (r / n).is_file():
                 shutil.copy2(r / n, d / n)
         (d / "meta.json").write_text(json.dumps({"cmd": self.args.cmd, "mode": self.args.mode, "size": self.args.size,
-                                                 "smp": self.args.smp, "mem": self.args.mem}, indent=1) + "\n")
+                                                 "smp": self.args.smp, "mem": self.args.mem,
+                                                 "desktop": "shell" if self.has_shell() else "classic"}, indent=1) + "\n")
         latest = self.out / "recordings" / "latest"
         try:
             if latest.is_symlink() or latest.exists():
@@ -568,9 +588,7 @@ class Session:
             log("这次的操作记录：%s（launch.py replay %s 可以重放）" % (d, d))
         log("关闭客体（system_powerdown）")
         try:
-            q = Qmp(self.qmp_path, timeout=5)
-            q.cmd("system_powerdown")
-            q.close()
+            self.power_off()
             if self._control().gui:
                 self._wait_gui(60)         # keeps answering ctl.sock while the guest shuts down
             else:
@@ -585,6 +603,16 @@ class Session:
         shutil.rmtree(self.tmp, ignore_errors=True)
         log("已结束，QEMU 退出码 %s" % self.proc.returncode)
 
+    def power_off(self):
+        """Press the power button. The shell only opens its power panel then, so guest/run.sh is asked as well."""
+        if self.has_shell():
+            f = self.share / "cmd" / "poweroff.tmp"
+            f.write_text("systemctl poweroff\n")
+            f.rename(f.with_suffix(".sh"))
+        q = Qmp(self.qmp_path, timeout=5)
+        q.cmd("system_powerdown")
+        q.close()
+
     def _wait_gui(self, timeout, again=5.0):
         """--gui: wait for QEMU to exit after system_powerdown, serving ctl.sock. The power button is an edge: one
         pressed before the guest's handler is up (a stop while booting) is lost, and the wait would run the whole
@@ -597,9 +625,7 @@ class Session:
             if time.time() >= again_at:
                 again_at = time.time() + again
                 try:
-                    q = Qmp(self.qmp_path, timeout=5)
-                    q.cmd("system_powerdown")
-                    q.close()
+                    self.power_off()
                 except Exception:   # noqa: BLE001  -- QEMU may be exiting; the timeout still applies
                     pass
             self.ctl.pump(0.2)
@@ -830,7 +856,7 @@ def live_input(st):
     head = st.get("head")
     return {"mode": st.get("mode"),
             "head": [_num(x) for x in head.split(",")] if head else None,
-            "yaw": _num(st.get("yaw")), "pitch": _num(st.get("pitch")),
+            "yaw": _num(st.get("yaw")), "pitch": _num(st.get("pitch")), "points": st.get("points"),
             "keyboards": _num(st.get("keyboards"), int), "mice": _num(st.get("mice"), int)}
 
 
@@ -1152,6 +1178,7 @@ class GuiControl(Control):
             "display": getattr(args, "display", "cocoa"), "size": args.size, "smp": args.smp, "mem": args.mem,
             "accel": args.accel if self.full else "hvf",      # fast mode is always HVF
             "gpu": "lvp",                                     # the guest renders with Lavapipe (Venus: later)
+            "desktop": getattr(args, "desktop", "classic"),   # asked for; from "ready" on what the guest has started
             "phase": "preparing", "started": round(self.t0, 3), "updated": round(self.t0, 3), "ready_s": None,
             "ctl": str(self.ctl_path), "qmp_tools": str(self.run_dir / "qmp-tools.sock"), "run_dir": str(self.run_dir),
             "out": str(self.out), "live": str(self.live_path), "share": str(self.out / "share"),
@@ -1485,10 +1512,15 @@ def start_session(args, work, ctl):
             log("就绪：启动用时 %.1f 秒" % (time.time() - s.t_start))
             log("操作：在窗口里点一下抓住鼠标；F1 切换 视角/应用；视角模式下 鼠标转头、WASD 移动、E/Q 升降、"
                 "Shift 加速、左键抓窗口、R 回到起点；Ctrl+Option+G 把鼠标还给 macOS；关窗口或 Ctrl+C 结束")
+            if s.has_shell():
+                log("外壳：F2 换成眼睛和手（鼠标移动目光，%s，按住右键转头时目光不动）；H 冠键、J 功能键、[ 和 ] 转冠、"
+                    "- 和 = 音量" % ("左键是手柄的扳机" if s.full else "左键捏手指"))
+            elif s.wants_shell():
+                log("这个桌面镜像里没有外壳（psl-shell），启动的是旧规则的桌面")
             if s.full:
                 log("完整模式：窗口先显示设备模型的预览（双眼并排）；在这个终端输入 a / l / r / s 回车切换 "
                     "AP 输出 / 左眼 / 右眼 / 双眼并排。QEMU 窗口的 View 菜单里还有虚拟显卡本身的输出")
-            ctl.phase("ready", ready_s=round(time.time() - s.t_start, 1))
+            ctl.phase("ready", ready_s=round(time.time() - s.t_start, 1), desktop="shell" if s.has_shell() else "classic")
         last = None                       # (guest uptime, frames): both from the same line of status.txt
         fps = ""
         watch = PanelWatch()
@@ -1607,6 +1639,27 @@ def transcript_frames(path, start_line=0):
     except OSError:
         pass
     return nums
+
+
+def check_drag(s, q, check):
+    """smoke: from the start pose the view ray hits the browser; hold the left button, turn right, let go.
+    Returns how far the browser went to the right (m), None when it is not there."""
+    def pos():
+        time.sleep(2.5)                                   # windows.txt is rewritten once a second
+        return parse_windows(s.share / "results" / "windows.txt").get("browser", {}).get("pos")
+    w0 = pos()
+    q.button("left", True)
+    time.sleep(0.5)
+    for _ in range(10):
+        q.rel(dx=12)                                      # 10 x 12 counts = 14.4 degrees to the right
+        time.sleep(0.05)
+    time.sleep(0.5)
+    q.button("left", False)
+    w1 = pos()
+    moved_x = round(float(w1.split(",")[0]) - float(w0.split(",")[0]), 3) if w0 and w1 else None
+    check("看着浏览器按住左键再向右转头，浏览器跟着向右移", moved_x is not None and moved_x > 0.1,
+          "浏览器位置 %s → %s" % (w0, w1))
+    return moved_x
 
 
 def cmd_smoke_full(args):
@@ -1766,6 +1819,10 @@ def cmd_smoke_full(args):
               and ppm_diff(views["ap"][1], views["sbs"][1]) > 0.002,
               "左眼和右眼的预览不同（%.1f%%），AP 输出和双眼并排不同（%.1f%%）"
               % (100 * ppm_diff(views["left"][1], views["right"][1]), 100 * ppm_diff(views["ap"][1], views["sbs"][1])))
+        # The trigger takes a way of its own through the model (SimCtrlInput). Not under TCG: ten seconds a frame.
+        if args.accel == "hvf":
+            q.tap("r")
+            report["grab_browser_dx_m"] = check_drag(s, q, check)
         fr = hook_kv(q.hook("frame status"))
         report["model_frame_status"] = fr
     finally:
@@ -2101,34 +2158,9 @@ def cmd_smoke(args):
         check("按住 W 约一秒，头往前走 1.2 米/秒", abs(dist - 1.2 * held) < 0.3 * 1.2 * held,
               "走了 %.2f 米，按键按住 %.2f 秒（按键经 QMP 送达有抖动，允许 ±30%%）" % (dist, held))
 
-        # Grab: from the start pose the view ray hits the browser; hold the left button, turn right, let go.
-        def windows():
-            out = {}
-            try:
-                for line in (s.share / "results" / "windows.txt").read_text().splitlines():
-                    f = dict(t.split("=", 1) for t in line.split()[1:] if "=" in t)
-                    if "id" in f:
-                        out[f["id"]] = f
-            except OSError:
-                pass
-            return out
         q.tap("r")
         wait_status(lambda st: st.get("head", "").startswith("0.0000,1.6200,0.6000") and st.get("yaw") == "0.000")
-        time.sleep(2.5)                                   # windows.txt is rewritten once a second
-        w0 = windows().get("browser", {}).get("pos")
-        q.button("left", True)
-        time.sleep(0.5)
-        for _ in range(10):
-            q.rel(dx=12)                                  # 10 x 12 counts = 14.4 degrees to the right
-            time.sleep(0.05)
-        time.sleep(0.5)
-        q.button("left", False)
-        time.sleep(2.5)
-        w1 = windows().get("browser", {}).get("pos")
-        moved_x = (w0 and w1) and float(w1.split(",")[0]) - float(w0.split(",")[0])
-        report["grab_browser_dx_m"] = moved_x and round(moved_x, 3)
-        check("看着浏览器按住左键再向右转头，浏览器跟着向右移", bool(moved_x) and moved_x > 0.1,
-              "浏览器位置 %s → %s" % (w0, w1))
+        report["grab_browser_dx_m"] = check_drag(s, q, check)
 
         # F1: app mode, the bridge lets go; F1 again: view mode.
         q.tap("f1")
@@ -2229,11 +2261,12 @@ def qmp_events(ev):
 
 
 def parse_windows(path):
+    """The application windows of psl-spacectl list; the shell lists its panels there as well."""
     out = {}
     try:
         for line in Path(path).read_text().splitlines():
             f = dict(t.split("=", 1) for t in line.split()[1:] if "=" in t)
-            if "id" in f:
+            if line.startswith("window ") and "id" in f:
                 out[f["id"]] = f
     except OSError:
         pass
@@ -2250,6 +2283,7 @@ def cmd_replay(args):
         die("没有操作记录 %s/record.txt（先用 start 或 smoke 跑一次）" % src)
     meta = json.loads((src / "meta.json").read_text()) if (src / "meta.json").is_file() else {}
     args.size = meta.get("size", args.size)
+    args.desktop = meta.get("desktop", "classic")
     evs = load_record(src / "record.txt")
     try:
         ready_ns = float((src / "ready.txt").read_text().split()[0]) * 1e9
@@ -2327,7 +2361,9 @@ def cmd_replay(args):
             worst = max(worst, d)
             rows.append("%s %s / %s（差 %.3f 米）" % (wid, p0, p1, d))
         report["window_max_diff_m"] = worst if worst != float("inf") else None
-        check("窗口回到原来的位置（各窗口差不超过 %.2f 米）" % args.tolerance, w0 and worst <= args.tolerance, "；".join(rows))
+        # the shell starts without windows, so a session can end without one
+        check("窗口回到原来的位置（各窗口差不超过 %.2f 米）" % args.tolerance,
+              (w0 or args.desktop == "shell") and worst <= args.tolerance, "；".join(rows))
         st0 = dict(t.split("=", 1) for t in (src / "simdrive.status").read_text().split() if "=" in t)
         st1 = s.status()
         same_mode = st0.get("mode") == st1.get("mode")
@@ -2378,6 +2414,11 @@ def main():
                                 "见 docs/simulator/gui-control.md")
             p.add_argument("--fake", action="store_true", help="和 --gui、--out 一起用：不启动 QEMU 的替身，测前端用")
             p.add_argument("--out", default="", help="--fake 的输出目录（session.json、live.json、inputs.jsonl）")
+            g = p.add_mutually_exclusive_group()
+            for d, text in (("shell", "桌面用外壳：看着东西捏手指，应用从主页打开（桌面镜像里要有 psl-shell）"),
+                            ("classic", "桌面用旧规则：开机打开三个应用，用射线抓窗口")):
+                g.add_argument("--" + d, dest="desktop", action="store_const", const=d, default=DESKTOP,
+                               help=text + ("。默认" if d == DESKTOP else ""))
         elif name == "smoke":
             p.add_argument("--seconds", type=float, default=20, help="测帧率的时长")
         elif name == "profile":

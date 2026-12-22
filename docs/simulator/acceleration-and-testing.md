@@ -2,7 +2,7 @@
 
 2026-12-12 · 适用范围为 Apple Silicon Mac 上的 PICO Space Simulator。对应 [M5.8–M5.11](../../ROADMAP.md)。本文区分已有能力、实测数据和待验证方案。真机 Adreno 驱动另见 [GPU 接口分析](../../compositor/docs/04-gpu-interfaces.md)。
 
-> **现状（2026-12-15）：** M5.8、M5.9 已完成，本地默认的构建和回归不用 Docker（[M5.9 结果](m59-results.md)、[M5.8 对照](m58-comparison.md)）。M5.10 作为研究里程碑完成：Venus 路线把 Monado 的合成放到 Apple GPU 上，`--gpu venus` 的六格 displaytest 都通过。Venus 要显式选用，默认仍是 Lavapipe（[M5.10 结果](gpu-m510-results.md)）。M5.11 做了五轮，macOS 27.3 上 Venus 的 Bypass 约 71、DPU 约 60、MR 约 28 对/秒（[M5.11 结果](m511-results.md) 第 12 节）。M5.12 的 macOS 应用见 [PSLSim](../../simulator/macos-app/README.md)，启动器的约定见 [前端控制接口](gui-control.md)。界面还没有真人点过，所以没打勾。第 1、3、4 节是 12-12 定的计划，留作记录。
+> **现状（2026-12-15）：** M5.8、M5.9 已完成，本地默认的构建和回归不用 Docker（[M5.9 结果](m59-results.md)、[M5.8 对照](m58-comparison.md)）。M5.10 作为研究里程碑完成：Venus 路线把 Monado 的合成放到 Apple GPU 上，`--gpu venus` 的六格 displaytest 都通过。Venus 要显式选用，默认仍是 Lavapipe（[M5.10 结果](gpu-m510-results.md)）。M5.11 做了五轮，macOS 27.3 上 Venus 的 Bypass 约 71、DPU 约 60、MR 约 28 对/秒（[M5.11 结果](m511-results.md) 第 12 节）。M5.12 的 macOS 应用见 [PSLSim](../../simulator/macos-app/README.md)，启动器的约定见 [前端控制接口](gui-control.md)。界面在 2026-12-17 实际点过一遍，几项键鼠释放没实测，M5.12 完成。第 1、3、4 节是 12-12 定的计划，留作记录。
 
 ## 1. 现在做什么
 

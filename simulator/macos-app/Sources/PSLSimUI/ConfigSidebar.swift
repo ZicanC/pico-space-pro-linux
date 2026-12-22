@@ -2,7 +2,7 @@ import AppKit
 import PSLSimCore
 import SwiftUI
 
-/// 设备配置: mode, link, size, advanced options, the repo. Options that do not apply are disabled, as launch.py
+/// 设备配置: mode, desktop, link, size, advanced options, the repo. Options that do not apply are disabled, as launch.py
 /// would ignore them; everything is locked while a session runs.
 public struct ConfigSidebar: View {
     @Bindable var model: SessionModel
@@ -31,6 +31,17 @@ public struct ConfigSidebar: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 Text(model.options.mode == .full ? S.modeFullHelp : S.modeFastHelp)
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section(S.desktopSection) {
+                Picker(S.desktopSection, selection: $model.options.desktop) {
+                    Text(S.desktopShell).tag(SimDesktop.shell)
+                    Text(S.desktopClassic).tag(SimDesktop.classic)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                Text(model.options.desktop == .shell ? S.desktopShellHelp : S.desktopClassicHelp)
                     .font(.caption).foregroundStyle(.secondary)
             }
 

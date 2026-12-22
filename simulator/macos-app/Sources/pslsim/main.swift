@@ -1,8 +1,8 @@
 // pslsim: the headless CLI over PSLSimCore (M5.12). Used by the tests, by regress and by hand.
 //
 //   pslsim start [--fake --out DIR] [--mode fast|full] [--link L] [--no-tap] [--size WxH] [--smp N] [--mem MB]
-//                [--accel hvf|tcg] [--display cocoa|none] [--ready-timeout S]   runs in the foreground until the
-//                launcher exits; Ctrl+C runs the stop escalation
+//                [--accel hvf|tcg] [--display cocoa|none] [--ready-timeout S] [--shell|--classic]
+//                runs in the foreground until the launcher exits; Ctrl+C runs the stop escalation
 //   pslsim status [--wait ready [--pid N]] [--timeout S]   session.json + live.json (+ stale) as JSON
 //   pslsim view ap|left|right|sbs                    ctl view, then waits for live.json model.view
 //   pslsim key QCODE [--hold S]                      a key tap over qmp-tools.sock
@@ -18,7 +18,7 @@
 //                                                    the report as the app shows it
 //   pslsim report DIR... [--json FILE]               decode profile report.json files as the app does
 //   pslsim selftest --fake [--json FILE]             the stand-in end to end (no QEMU)
-//   pslsim selftest --real [--mode M --link L --display none|cocoa --size WxH] [--scenario basic,stop-preparing,
+//   pslsim selftest --real [--mode M --link L --display none|cocoa --size WxH --shell|--classic] [--scenario basic,stop-preparing,
 //                stop-booting,stdin-eof,qemu-crash,no-tap|all] [--launcher PATH] [--no-embed] [--save DIR] [--json F]
 //                                                    the same core path against real QEMU (RealSelftest)
 // Common: --repo ROOT (checkout), --out DIR (a --fake session's directory), --session FILE, --python PATH,
@@ -45,7 +45,7 @@ struct Args {
     var positional: [String] = []
     var opts: [String: String] = [:]
     var flags: Set<String> = []
-    static let flagNames: Set<String> = ["--fake", "--real", "--no-tap", "--keep", "--no-embed", "--poll"]
+    static let flagNames: Set<String> = ["--fake", "--real", "--no-tap", "--keep", "--no-embed", "--poll", "--shell", "--classic"]
 
     init(_ argv: ArraySlice<String>) {
         var it = argv.makeIterator()
@@ -123,6 +123,9 @@ func options() -> LaunchOptions {
     if let l = args.opts["--link"] { o.link = SimLink(rawValue: l) ?? { die("--link 只能是 bypass、dpu、mr", 2) }() }
     if let a = args.opts["--accel"] { o.accel = SimAccel(rawValue: a) ?? { die("--accel 只能是 hvf、tcg", 2) }() }
     if let d = args.opts["--display"] { o.display = SimDisplay(rawValue: d) ?? { die("--display 只能是 cocoa、none", 2) }() }
+    if args.flags.contains("--shell") && args.flags.contains("--classic") { die("--shell 和 --classic 只能写一个", 2) }
+    if args.flags.contains("--shell") { o.desktop = .shell }
+    if args.flags.contains("--classic") { o.desktop = .classic }
     o.noTap = args.flags.contains("--no-tap")
     if let s = args.opts["--size"] { o.size = s }
     if let n = args.int("--smp") { o.smp = n }

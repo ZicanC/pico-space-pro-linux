@@ -15,6 +15,9 @@ public enum SimLink: String, CaseIterable, Codable, Sendable {
 }
 public enum SimAccel: String, CaseIterable, Codable, Sendable { case hvf, tcg }
 public enum SimDisplay: String, CaseIterable, Codable, Sendable { case cocoa, none }
+/// The rules of the desktop: `shell` looks and pinches (desktop/docs/05-shell.md), `classic` opens three windows at boot
+/// and moves them with a ray.
+public enum SimDesktop: String, CaseIterable, Codable, Sendable { case shell, classic }
 public enum PreviewView: String, CaseIterable, Codable, Sendable { case ap, left, right, sbs }
 
 public struct OptionError: Error, Equatable, CustomStringConvertible {
@@ -26,6 +29,7 @@ public struct OptionError: Error, Equatable, CustomStringConvertible {
 /// Tests compare these tables with the Python ones.
 public struct LaunchOptions: Codable, Equatable, Sendable {
     public var mode: SimMode = .fast
+    public var desktop: SimDesktop = .shell
     public var link: SimLink = .bypass
     public var noTap = false
     public var accel: SimAccel = .hvf
@@ -36,6 +40,21 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
     public var display: SimDisplay = .cocoa
 
     public init() {}
+
+    /// Options saved by an earlier version of the app lack what was added since; the default stands in for that.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try c.decodeIfPresent(SimMode.self, forKey: .mode) ?? mode
+        desktop = try c.decodeIfPresent(SimDesktop.self, forKey: .desktop) ?? desktop
+        link = try c.decodeIfPresent(SimLink.self, forKey: .link) ?? link
+        noTap = try c.decodeIfPresent(Bool.self, forKey: .noTap) ?? noTap
+        accel = try c.decodeIfPresent(SimAccel.self, forKey: .accel) ?? accel
+        size = try c.decodeIfPresent(String.self, forKey: .size) ?? size
+        smp = try c.decodeIfPresent(Int.self, forKey: .smp) ?? smp
+        mem = try c.decodeIfPresent(Int.self, forKey: .mem) ?? mem
+        readyTimeout = try c.decodeIfPresent(Int.self, forKey: .readyTimeout) ?? readyTimeout
+        display = try c.decodeIfPresent(SimDisplay.self, forKey: .display) ?? display
+    }
 
     /// launch.py SIZE_LIMITS: per side.
     public static let sizeLimits: [SimMode: ClosedRange<Int>] = [.fast: 320...4096, .full: 64...4096]
@@ -91,7 +110,7 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
         if noTapApplies && noTap { a.append("--no-tap") }
         if accelApplies { a += ["--accel", accel.rawValue] }
         a += ["--size", size, "--smp", String(smp), "--mem", String(mem), "--ready-timeout", String(readyTimeout),
-              "--display", display.rawValue]
+              "--display", display.rawValue, "--" + desktop.rawValue]
         return a
     }
 
@@ -100,7 +119,7 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
         var a = ["start", "--gui", "--fake", "--out", out, "--mode", mode.rawValue]
         if linkApplies { a += ["--link", link.rawValue] }
         if noTapApplies && noTap { a.append("--no-tap") }
-        a += ["--size", size, "--ready-timeout", String(readyTimeout), "--display", display.rawValue]
+        a += ["--size", size, "--ready-timeout", String(readyTimeout), "--display", display.rawValue, "--" + desktop.rawValue]
         return a
     }
 }

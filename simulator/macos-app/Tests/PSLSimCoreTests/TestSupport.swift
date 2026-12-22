@@ -9,6 +9,8 @@ enum TestPaths {
     static let launcher = tree.appendingPathComponent("simulator/interactive/launch.py")
     static let interactive = tree.appendingPathComponent("simulator/interactive")
     static let fixtures = tree.appendingPathComponent("devtools/tests/fixtures/sim-gui")
+    /// The command line tool: swift test builds it next to the test bundle.
+    static let tool = Bundle(for: LineServer.self).bundleURL.deletingLastPathComponent().appendingPathComponent("pslsim")
     static let python = ProcessInfo.processInfo.environment["PSL_TEST_PYTHON"] ?? "/usr/bin/python3"
     static var hasPython: Bool { FileManager.default.isExecutableFile(atPath: python) && FileManager.default.fileExists(atPath: launcher.path) }
 

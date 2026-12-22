@@ -105,6 +105,12 @@ import Testing
         let before = m.currentLive?.input.mode
         m.tap("f1")
         #expect(try await until(5) { m.currentLive?.input.mode != before })
+        m.tap("f1")
+        #expect(try await until(5) { m.currentLive?.input.mode == before })
+        #expect(m.currentLive?.input.points == "controller")
+        m.tap("f2")
+        #expect(try await until(5) { m.currentLive?.input.points == "hand" })
+        #expect(m.current?.desktop == m.options.desktop.rawValue)
         m.stop()
         #expect(try await until(20) { !m.running })
         #expect(m.session?.phase == .stopped && m.session?.exit_code == 0)

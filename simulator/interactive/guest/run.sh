@@ -4,13 +4,14 @@
 # 宿主的启动器是 simulator/interactive/launch.py。
 #
 # 完整模式（interactive-full）：内核是阶段 B 的 emu / emu-hmd，带 Vivian 驱动栈。启动器把配套的模块树、
-# 加载清单、Monado 的环境和开屏工具放在共享目录 full/ 里；这里装模块、等 /dev/lq，Monado 用真的 copro
-# 数据源（PICO_SWAN_SOURCE=device），输入桥写 virtio-serial 口，宿主把它接到 Vivian 模型的 sim-live。
+# 加载清单、Monado 的环境和开屏工具放在共享目录 full/ 里；这里装模块、等 /dev/lq，Monado 从真的设备节点读数据
+# （PICO_SWAN_SOURCE=sim 而不加垫片：和 device 只差一项，多读一条手柄扳机和按键的队列），输入桥写 virtio-serial 口，
+# 宿主把它接到 Vivian 模型的 sim-live。
 #
 # 做的事：
 #   1. 把宿主共享目录里的程序拿进来：带实时输入的 copro-sim、垫片、输入桥 psl-simdrive
 #   2. psl-copro-sim.service 换成实时模式（运行时的 drop-in，不改包里的单元），Monado 用 copro-sim 的数据源
-#   3. 起空间桌面（psl-desktop.target：浏览器、终端、文件管理器）和输入桥
+#   3. 起空间桌面（psl-desktop.target）和输入桥。桌面默认是旧规则：浏览器、终端、文件管理器；宿主 --shell 时是外壳
 #   4. 就绪后往控制台打 "PSL-COMPTEST ready …"，之后每秒把状态写到共享目录的 results/status.txt
 #   5. 一直运行，直到宿主让客体关机（QMP system_powerdown）；comptest-boot 在这个脚本返回后关机
 # 向宿主发信号 = 往控制台打一行 "PSL-COMPTEST ..."（宿主读串口日志）。
@@ -21,6 +22,8 @@ OPT=/opt/psl-sim; WORK=/run/psl-sim
 LIVE=/run/copro-sim/live.sock; STATUS=$RES/simdrive.status    # 输入桥直接写进共享目录（每秒 10 次）
 FRAMES=/tmp/psl-desktop-frames.jsonl
 SMOKE=0; grep -qw psl.simsmoke /proc/cmdline && SMOKE=1        # 宿主的无窗口自测（launch.py smoke）
+# 桌面用哪一种规则：外壳（宿主 --shell，内核命令行 psl.simshell；desktop/docs/05-shell.md）还是旧规则
+DESK=classic; grep -qw psl.simshell /proc/cmdline && DESK=shell
 # 预览分辨率（宿主 --size）：头显连接器（Virtual-1）从链路模式（bypass 3552x3840）改成这个，Monado 的全屏窗口跟着变小
 SIZE=$(sed -n 's/.*psl\.simsize=\([0-9]*x[0-9]*\).*/\1/p' /proc/cmdline)
 T0=$(cut -d' ' -f1 /proc/uptime)
@@ -55,6 +58,7 @@ diag() {
 }
 session_ready() { [ "$(uctl is-active psl-session.target)" = active ] && grep -q '^PSL_HMD_IS_OUTPUT=' $RT/psl-compositor/state.env; }
 windows_ready() { [ "$(ctl list 2>/dev/null | grep -c '^window .* output=HEADLESS-[0-9]* .* uploads=[1-9]')" -ge 3 ]; }
+shell_ready() { ctl nodes 2>/dev/null | grep -q '"id":"dock",.*"visible":true'; }
 
 say "start $SC kernel=$(uname -r) uptime=${T0}s"
 cp "$SHARE"/bin/* $OPT/ && chmod 755 $OPT/*
@@ -88,6 +92,7 @@ if [ "$FULL" = 1 ]; then
   mkdir -p /run/psl-comptest-env
   cp $F/monado.env /run/psl-comptest-env/monado-sim.env
   LIVE_ARGS="--serial /dev/virtio-ports/psl.live"
+  INPUT=gaze,controllers       # 模型的实时输入没有手
   wait_until 30 "liveport" test -c /dev/virtio-ports/psl.live
 else
 # copro-sim：实时输入。ExecCondition 清空：模拟器镜像里可能有只让 copro-sim 后端运行的条件。
@@ -101,7 +106,7 @@ ExecStart=$OPT/copro-sim /run/copro-sim /run/copro-sim/transcript
 Environment=COPRO_SIM_LIVE=$LIVE
 Environment=COPRO_SIM_POSE_HZ=500
 E
-# Monado：数据源是 copro-sim（经垫片）；不按帧推进（实时），手势关掉（实时输入不写手的数据）。
+# Monado：数据源是 copro-sim（经垫片）；不按帧推进（实时）。
 # 这个文件由 compositor 测试包的 drop-in monado.service.d/20-psl-sim.conf 读（EnvironmentFile=-…）
 mkdir -p /run/psl-comptest-env
 cat > /run/psl-comptest-env/monado-sim.env <<E
@@ -110,7 +115,7 @@ COPRO_SIM_DIR=/run/copro-sim
 PICO_COPRO_SYSFS=/run/copro-sim/sysfs/
 PICO_SWAN_SOURCE=sim
 PICO_SWAN_ENABLE=1
-PICO_SWAN_HANDS=0
+PICO_SWAN_HANDS=1
 PICO_SWAN_LOG=info
 PSL_FRAME_MARK=1
 E
@@ -118,12 +123,15 @@ systemctl daemon-reload
 systemctl restart psl-copro-sim.service
 wait_until 30 "copro-sim" test -S $LIVE
 LIVE_ARGS="--live $LIVE"
+INPUT=gaze,hands,controllers
 fi
 
 # 输入桥（root：要独占输入设备）。--start 和桌面默认布局的站位一致（desktop/docs/01-design.md）
-# 所有键鼠事件记进 results/record.txt（宿主 launch.py replay 用它重放同一段操作）
+# 所有键鼠事件记进 results/record.txt（宿主 launch.py replay 用它重放同一段操作）。--control：psl-spaced 的控制接口，头显上的键
+# （冠键、功能键、音量键）从这里送进去。它属于 psl 用户，root 也能连；桌面还没起来时按的键丢掉
 # shellcheck disable=SC2086  # LIVE_ARGS is two words on purpose
-systemd-run --quiet --unit=psl-simdrive --collect $OPT/psl-simdrive $LIVE_ARGS --status $STATUS --record $RES/record.txt
+systemd-run --quiet --unit=psl-simdrive --collect $OPT/psl-simdrive $LIVE_ARGS --status $STATUS --record $RES/record.txt \
+  --control $RT/psl-desktop/control.sock
 wait_until 30 "simdrive" test -s $STATUS
 
 if wait_until 600 "session" session_ready; then
@@ -161,14 +169,26 @@ if wait_until 600 "session" session_ready; then
     $OPT/psl-vst-ap $(cat $F/display-on) > "$RES/display-on.txt" 2>&1
     say "display-on $(tail -n1 "$RES/display-on.txt")"
   fi
-  # psl-spaced 的注视和手柄输入默认关着（desktop/docs/03-interaction.md）：打开。注视来自输入桥（朝正前方），
-  # 手柄的射线就是视线；手势不开（实时输入不写手的数据）。帧日志给宿主量延迟用
-  uctl set-environment PSL_SPACED_INPUT=gaze,controllers
+  # 旧规则下 psl-spaced 的注视、手和手柄输入默认关着（desktop/docs/03-interaction.md）：打开。都来自输入桥
+  uctl set-environment PSL_SPACED_INPUT=$INPUT
   # 帧日志（每帧一行，约 250 KB/秒，写在内存里）只在自测时打开：宿主用它量输入桥到应用帧的延迟
   [ "$SMOKE" = 1 ] && uctl set-environment PSL_SPACED_FRAME_LOG=$FRAMES
+  if [ $DESK = shell ] && [ ! -f /usr/lib/systemd/user/psl-shell.service ]; then
+    DESK=classic; say "no psl-shell in this image, starting the classic desktop"
+  fi
+  # 桌面的几个服务都读这个文件，它比 set-environment 优先，所以改文件（磁盘是快照，改动不进镜像）
+  sed -i '/^PSL_SPACED_SHELL=/d' /etc/psl/desktop/desktop.env 2>/dev/null
+  echo "PSL_SPACED_SHELL=$([ $DESK = shell ] && echo 1 || echo 0)" >> /etc/psl/desktop/desktop.env
+  echo $DESK > "$RES/desktop.txt"
   uctl enable psl-desktop.target >/dev/null 2>&1
   uctl start --no-block psl-desktop.target
-  wait_until 600 "windows" windows_ready
+  if [ $DESK = shell ]; then
+    wait_until 600 "shell" shell_ready
+    # 布局有变动时 sway 才把 Monado 的画面摆到输出的正中。旧规则下开应用就会变动；外壳起来时没有应用，所以把缩放再设一次
+    [ -n "${sc:-}" ] && as_psl swaymsg -- output "$hmd" scale "$sc" >/dev/null 2>&1
+  else
+    wait_until 600 "windows" windows_ready
+  fi
 fi
 as_psl swaymsg -t get_outputs -r > "$RES/outputs.json" 2>/dev/null
 cp $RT/psl-compositor/state.env "$RES/state.env" 2>/dev/null
