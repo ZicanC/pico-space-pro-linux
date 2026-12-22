@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: BSL-1.0
+/*
+ * flat - draws what one eye would see of a list of rectangles in the room, without a GPU and without a runtime. It is
+ * used by the flat view (view.h), which shows the desktop on an ordinary screen.
+ *
+ * Coordinates as in shell_core.h: right handed, metres, +X right, +Y up, -Z forward, quaternions x y z w. A rectangle
+ * has its middle at p, faces +Z and is seen from its front only.
+ *
+ * Pictures are 32 bit pixels, B G R A in memory, premultiplied in linear light and encoded as sRGB afterwards: what an
+ * OpenXR runtime expects from an sRGB swapchain. Everything is filtered and blended in linear light, as there.
+ */
+#ifndef PSL_FLAT_H
+#define PSL_FLAT_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define FL_MAX_QUADS 80
+
+struct fl_rect
+{
+	int x0, y0, x1, y1; // empty when x0 >= x1
+};
+
+struct fl_image
+{
+	uint32_t *px;
+	int w, h;
+	unsigned long serial;  // the caller adds 1 with every change
+	struct fl_rect change; // and puts here what has changed; fl_frame() empties it when it has drawn the picture
+};
+
+struct fl_quad
+{
+	struct fl_image *img;
+	int tw, th; // the part of the picture that is shown, from its upper left corner
+	double p[3], q[4];
+	double w, h; // metres
+};
+
+struct fl_eye
+{
+	double p[3], q[4];
+	double up, down; // tangents of the angles from the middle to the upper and to the lower edge; both positive
+};
+
+struct fl
+{
+	int w, h;
+	struct fl_eye eye;
+	uint32_t *room; // what is behind everything
+	uint32_t *px;   // the picture, opaque
+	bool all;       // nothing of px is right
+	double f;       // pixels per unit of tangent
+	double right[3], up[3], back[3];
+	struct fl_shape
+	{
+		struct fl_quad quad;
+		unsigned long serial;
+		double m[3][3]; // of a pixel (x, y): u * z = m[0] . (1, x, y), v * z = m[1] . (1, x, y), z = m[2] . (1, x, y)
+		double side[4][3];   // side[i] . (1, x, y): how far the pixel is inside of an edge, in pixels
+		struct fl_rect box;
+		int fine; // so many samples along each side of a pixel
+	} shapes[FL_MAX_QUADS];
+	int nshapes;
+};
+
+bool fl_size(struct fl *f, int w, int h); // false: no memory
+void fl_look(struct fl *f, const struct fl_eye *eye);
+// Draws what has changed since the last time. The result is empty when nothing has.
+struct fl_rect fl_frame(struct fl *f, const struct fl_quad *quads, int n);
+void fl_ray(const struct fl *f, double x, double y, double d[3]);              // the direction of a pixel, a unit vector
+bool fl_point(const struct fl *f, const double p[3], double *x, double *y); // where a point is seen; false: behind the eye
+void fl_free(struct fl *f);
+
+struct fl_rect fl_union(struct fl_rect a, struct fl_rect b);
+
+#endif

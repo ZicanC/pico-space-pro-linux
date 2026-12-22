@@ -2372,7 +2372,7 @@ sh_word_in(const char *word, const char *list) // list: words with a blank in fr
 static bool
 sh_command(const char *line, struct reply *r)
 {
-	char copy[2048], *argv[4], *rest = NULL;
+	char copy[2048], *argv[4] = {NULL}, *rest = NULL;
 	int argc = 0;
 	snprintf(copy, sizeof(copy), "%s", line);
 	for (char *tok = strtok_r(copy, " \t\r\n", &rest); tok; tok = strtok_r(NULL, " \t\r\n", &rest)) {
@@ -2495,8 +2495,8 @@ sh_stop(void)
 		return;
 	}
 	for (int i = 0; i < sh.nchains; i++) {
-		xrDestroySwapchain(sh.chains[i].handle);
+		swapchain_destroy(sh.chains[i].handle);
 	}
-	xrDestroySwapchain(sh.veil.handle);
+	swapchain_destroy(sh.veil.handle);
 	staging_destroy(&sh.staging);
 }

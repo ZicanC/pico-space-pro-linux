@@ -61,6 +61,7 @@
 #include "ext-image-copy-capture-v1-client-protocol.h"
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
 #include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
+#include "xdg-shell-client-protocol.h"
 
 #include <vulkan/vulkan.h>
 #define XR_USE_GRAPHICS_API_VULKAN
@@ -182,6 +183,7 @@ struct vk
 static struct
 {
 	bool shell; // PSL_SPACED_SHELL=1: the rules of shell.h
+	bool view;  // PSL_SPACED_VIEW=1: a window on the screen in place of the headset, view.h
 
 	// paths
 	char socket_path[256], layout_path[256], default_layout_path[256], attach_path[256], frame_log_path[256];
@@ -931,6 +933,16 @@ static nfds_t sh_poll_fds(struct pollfd *fds);
 static void sh_pump(void);
 static void sh_start(void);
 static void sh_stop(void);
+// view.h
+static void vw_start(void);
+static void vw_global(struct wl_registry *registry, uint32_t name, const char *interface, uint32_t version);
+static void vw_open(void);
+static void vw_frame(void);
+static bool vw_command(const char *line, struct reply *r);
+static void vw_stop(void);
+static XrResult vw_chain_make(uint32_t w, uint32_t h, XrSwapchain *out);
+static void vw_chain_free(XrSwapchain handle);
+static void vw_chain_write(XrSwapchain handle, const struct staging *st, const VkBufferImageCopy *region);
 
 /*
  * Wayland globals.
@@ -989,6 +1001,9 @@ static void
 registry_global(void *data, struct wl_registry *registry, uint32_t name, const char *interface, uint32_t version)
 {
 	(void)data;
+	if (g.view) {
+		vw_global(registry, name, interface, version);
+	}
 	if (!strcmp(interface, wl_shm_interface.name)) {
 		g.shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
 	} else if (!strcmp(interface, ext_output_image_capture_source_manager_v1_interface.name)) {
@@ -1062,6 +1077,7 @@ static bool sp_layer_pose(const struct window *w, XrPosef *pose, bool *view_spac
 static void sp_window_gone(const struct window *w);
 static void sp_event_window_changed(const struct window *w);
 static void default_path(char *out, size_t n, const char *env, const char *fallback_home_rel, const char *leaf);
+static void pump(int timeout_ms);
 
 static bool
 xr_ok(XrResult r, const char *what)
@@ -1129,7 +1145,9 @@ barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayout to
 static void
 staging_destroy(struct staging *st)
 {
-	if (st->buffer != VK_NULL_HANDLE) {
+	if (g.view) {
+		free(st->map);
+	} else if (st->buffer != VK_NULL_HANDLE) {
 		vkUnmapMemory(g.vk.device, st->memory);
 		vkDestroyBuffer(g.vk.device, st->buffer, NULL);
 		vkFreeMemory(g.vk.device, st->memory, NULL);
@@ -1140,6 +1158,14 @@ staging_destroy(struct staging *st)
 static void
 staging_create(struct staging *st, size_t size)
 {
+	if (g.view) {
+		st->map = malloc(size);
+		st->size = size;
+		if (!st->map) {
+			DIE("no memory for a picture of %zu bytes", size);
+		}
+		return;
+	}
 	VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
 	                         .size = size,
 	                         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
@@ -1163,6 +1189,9 @@ staging_create(struct staging *st, size_t size)
 static XrResult
 swapchain_create(uint32_t width, uint32_t height, XrSwapchain *swapchain)
 {
+	if (g.view) {
+		return vw_chain_make(width, height, swapchain);
+	}
 	XrSwapchainCreateInfo sw = {.type = XR_TYPE_SWAPCHAIN_CREATE_INFO,
 	                            .usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT |
 	                                          XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT,
@@ -1176,10 +1205,23 @@ swapchain_create(uint32_t width, uint32_t height, XrSwapchain *swapchain)
 	return xrCreateSwapchain(g.session, &sw, swapchain);
 }
 
+static void
+swapchain_destroy(XrSwapchain swapchain)
+{
+	if (g.view) {
+		vw_chain_free(swapchain);
+	} else {
+		xrDestroySwapchain(swapchain);
+	}
+}
+
 // The images of a swapchain; returns how many there are.
 static uint32_t
 swapchain_images(XrSwapchain swapchain, VkImage images[MAX_IMAGES])
 {
+	if (g.view) {
+		return 1;
+	}
 	uint32_t count = 0;
 	XrSwapchainImageVulkan2KHR imgs[MAX_IMAGES];
 	for (int k = 0; k < MAX_IMAGES; k++) {
@@ -1198,6 +1240,9 @@ static uint32_t
 swapchain_acquire(XrSwapchain swapchain)
 {
 	uint32_t idx = 0;
+	if (g.view) {
+		return 0;
+	}
 	XR_MUST(xrAcquireSwapchainImage(swapchain, NULL, &idx), "xrAcquireSwapchainImage");
 	XrSwapchainImageWaitInfo wi = {.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO, .timeout = XR_INFINITE_DURATION};
 	XR_MUST(xrWaitSwapchainImage(swapchain, &wi), "xrWaitSwapchainImage");
@@ -1208,6 +1253,10 @@ swapchain_acquire(XrSwapchain swapchain)
 static void
 swapchain_write(XrSwapchain swapchain, VkImage image, const struct staging *st, const VkBufferImageCopy *region)
 {
+	if (g.view) {
+		vw_chain_write(swapchain, st, region);
+		return;
+	}
 	struct vk *vk = &g.vk;
 	vk_must(vkResetCommandBuffer(vk->cmd, 0), "vkResetCommandBuffer");
 	VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -1229,7 +1278,7 @@ static void
 window_xr_destroy(struct window *w)
 {
 	if (w->swapchain != XR_NULL_HANDLE) {
-		xrDestroySwapchain(w->swapchain);
+		swapchain_destroy(w->swapchain);
 		w->swapchain = XR_NULL_HANDLE;
 	}
 	staging_destroy(&w->staging);
@@ -1740,6 +1789,8 @@ head_pose(double pos[3], double ori[4])
 
 #include "shell.h"
 
+#include "view.h"
+
 /*
  * Commands (arguments separated by blanks, one command per connection). The reply is one or
  * more lines; the first starts with "OK" or "ERR".
@@ -1760,7 +1811,7 @@ head_pose(double pos[3], double ori[4])
  *   width ID METRES             set the width in space; the height follows the pixel aspect
  *   scale ID FACTOR             multiply the width
  *   anchor ID room|head|plane:P change the anchor frame, keeping the window where it is now
- *   (more in space.h: simclock, vkbd, planes, snap; shell.h has its own list)
+ *   (more in space.h: simclock, vkbd, planes, snap; shell.h and view.h have their own lists)
  *   pin ID 0|1|toggle           a pinned window refuses every change of pose, size and anchor
  *   save                        write the layout file now
  *   quit                        save and exit
@@ -1768,7 +1819,7 @@ head_pose(double pos[3], double ori[4])
 static void
 handle_command(char *line, struct reply *r)
 {
-	if (g.shell && sh_command(line, r)) {
+	if ((g.view && vw_command(line, r)) || (g.shell && sh_command(line, r))) {
 		return;
 	}
 	char *argv[8];
@@ -2222,6 +2273,11 @@ main(int argc, char **argv)
 
 	const char *shell = getenv("PSL_SPACED_SHELL");
 	g.shell = shell && !strcmp(shell, "1");
+	const char *view = getenv("PSL_SPACED_VIEW");
+	g.view = view && !strcmp(view, "1");
+	if (g.view && !g.shell) {
+		DIE("PSL_SPACED_VIEW=1 needs PSL_SPACED_SHELL=1");
+	}
 	if (!g.shell) {
 		layout_load();
 	}
@@ -2253,6 +2309,9 @@ main(int argc, char **argv)
 		}
 	}
 
+	if (g.view) {
+		vw_start();
+	}
 	g.display = wl_display_connect(NULL);
 	if (!g.display) {
 		DIE("cannot connect to the Wayland compositor (WAYLAND_DISPLAY=%s)", getenv("WAYLAND_DISPLAY") ? getenv("WAYLAND_DISPLAY") : "");
@@ -2267,12 +2326,19 @@ main(int argc, char **argv)
 	if (g.shell) {
 		sh_start();
 	}
+	if (g.view) {
+		vw_open();
+	}
 	windows_bind_outputs();
 	control_open();
 	logmsg("ready, control socket %s, layout %s", g.socket_path, g.shell ? "by the shell" : g.layout_path);
 
 	while (!g_stop && !g.exit_requested) {
 		sp_tick();
+		if (g.view) {
+			vw_frame();
+			continue;
+		}
 		if (!g.xr_ready) {
 			if (ts_ns(now_mono()) >= ts_ns(g.xr_retry_at)) {
 				if (!xr_init()) {
@@ -2304,7 +2370,9 @@ main(int argc, char **argv)
 	if (g.shell) {
 		sh_stop();
 	}
-	if (g.xr_ready) {
+	if (g.view) {
+		vw_stop();
+	} else if (g.xr_ready) {
 		for (int i = 0; i < MAX_WINDOWS; i++) {
 			if (g.windows[i].used) {
 				window_xr_destroy(&g.windows[i]);

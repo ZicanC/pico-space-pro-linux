@@ -289,6 +289,7 @@ enum sc_pointing
 struct sc_config
 {
 	enum sc_pointing pointing;
+	double gaze_s;       // time constant for small movements of the eyes (4.1); 0: they are followed at once, too
 	double pinch_close_m, pinch_open_m;
 	double window_k;     // divisor of the size rule for windows (2.2)
 	double min_w, min_h; // smallest and largest window (dp)

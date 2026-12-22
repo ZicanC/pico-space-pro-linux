@@ -868,6 +868,7 @@ test_defaults(void)
 {
 	start(0);
 	OK(c.cfg.pointing == SC_POINT_EYES && c.cfg.palm);
+	NEAR(c.cfg.gaze_s, 0.2, 0);
 	NEAR(c.cfg.pinch_close_m, 0.015, 0);
 	NEAR(c.cfg.pinch_open_m, 0.030, 0);
 	NEAR(c.cfg.window_k, 0.839, 0);
@@ -3046,6 +3047,19 @@ test_gaze_filter(void)
 		frame_at(now + (i ? 0.051 : 0.049));
 		double got = deg(atan2(-c.gaze_d[0], -c.gaze_d[2]));
 		OK(i ? fabs(got - 0.5) < 1e-9 : got < 0.4);
+	}
+	// A mouse that stands for the eyes does not tremble (8.7): it is followed at once, however little it moves.
+	start(5);
+	c.cfg.gaze_s = 0;
+	look_to(0, 0);
+	for (int i = 1; i <= 3; i++) {
+		double p[3];
+		direction(0.1 * i, 0, p);
+		for (int k = 0; k < 3; k++) {
+			eyes_at[k] = in.head.p[k] + 10 * p[k];
+		}
+		frames(1);
+		NEAR(deg(atan2(-c.gaze_d[0], -c.gaze_d[2])), 0.1 * i, 1e-9);
 	}
 }
 

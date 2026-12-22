@@ -2814,7 +2814,7 @@ gaze_step(struct sc *c, const struct sc_input *in)
 	}
 	double part = 1;
 	if (c->gaze_ok && gap <= 0.05 + EPS) {
-		double speed = RAD(angle(in->gaze_d, c->gaze_d)) / gap, tau = 0.2 * clamp((1.0 - speed) / (1.0 - 0.4), 0, 1);
+		double speed = RAD(angle(in->gaze_d, c->gaze_d)) / gap, tau = c->cfg.gaze_s * clamp((1.0 - speed) / (1.0 - 0.4), 0, 1);
 		part = tau > 0 ? 1 - exp(-gap / tau) : 1;
 	}
 	double way[3];
@@ -3213,6 +3213,7 @@ sc_init(struct sc *c)
 	memset(c, 0, sizeof(*c));
 	c->cfg = (struct sc_config){
 	    .pointing = SC_POINT_EYES,
+	    .gaze_s = 0.2,
 	    .pinch_close_m = 0.015,
 	    .pinch_open_m = 0.030,
 	    .window_k = 0.839,
