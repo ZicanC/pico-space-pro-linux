@@ -103,8 +103,8 @@ def in_corner(node, x, y):
 class Scene:
     """What one eye should see: the nodes of the plan with their pictures."""
 
-    def __init__(self, view, head, nodes, kinds, refs):
-        self.v, self.nodes, self.kinds, self.refs = view, nodes, kinds, refs
+    def __init__(self, view, head, nodes, kinds, refs, seen=None):
+        self.v, self.nodes, self.kinds, self.refs, self.much = view, nodes, kinds, refs, seen or {}
         self.right = view.rot == "right"
         self.w, self.h = (view.rect[3], view.rect[2]) if self.right else (view.rect[2], view.rect[3])
         self.eye = g.add(head[0], g.qrot(head[1], view.pos))
@@ -157,8 +157,9 @@ class Scene:
                 rgba = [int(c * self.shade + 0.5) for c in rgba[:3]] + rgba[3:]
             if rgba[3] < 1 and max(rgba[:3]) < 1:
                 continue
-            a = rgba[3] / 255
-            out = [LIN[int(rgba[k] + 0.5)] + (1 - a) * out[k] for k in range(3)]
+            much = self.much.get(name, 1)
+            a = rgba[3] / 255 * much
+            out = [LIN[int(rgba[k] + 0.5)] * much + (1 - a) * out[k] for k in range(3)]
             if a > 0.99:
                 unsure = False      # whatever is below does not matter
             top = name
@@ -173,8 +174,9 @@ class Scene:
         return got and got[0]
 
 
-def predict(img, views, head, nodes, kinds, refs, step=STEP):
-    """Compares a picture with what the plan says. nodes: id -> geometry.Node; head: (position, quaternion).
+def predict(img, views, head, nodes, kinds, refs, step=STEP, seen=None):
+    """Compares a picture with what the plan says. nodes: id -> geometry.Node; head: (position, quaternion); seen: id -> how
+    much is seen of a node, 0 ... 1 (3.11).
     -> {"per": {(id, eye): [right, compared]}, "edge": the same for points just inside and outside of the edges,
         "empty": [right, compared], "worst": [...]}"""
     res = {"per": {(n, e): [0, 0] for n in nodes for e in range(len(views))}, "edge": {(n, e): [0, 0] for n in nodes for e in range(len(views))},
@@ -197,7 +199,7 @@ def predict(img, views, head, nodes, kinds, refs, step=STEP):
         if not ok and len(res["worst"]) < 400:
             res["worst"].append((edge_of or top, ei, x, y, [round(c) for c in want], [round(c) for c in got]))
     for ei, view in enumerate(views):
-        scene = Scene(view, head, nodes, kinds, refs)
+        scene = Scene(view, head, nodes, kinds, refs, seen)
         for y in range(step // 2, scene.h, step):
             for x in range(step // 2, scene.w, step):
                 compare(scene, ei, x, y)
@@ -324,11 +326,12 @@ def read(d, name):
         return ""
 
 
-def picture_check(rep, d, tag, stop, views, label, expect=True, change=None):
-    """The picture of a stop against the plan. change: a function that spoils the nodes, for the cases that have to fail."""
+def picture_check(rep, d, tag, stop, views, label, expect=True, change=None, more=0):
+    """The picture of a stop against the plan. change: a function that spoils the nodes, for the cases that have to fail; more:
+    is added to how much is seen of them."""
     import checks
     got = {n["id"]: n for n in jsonl(read(d, "%s%s-nodes.jsonl" % (tag, stop["name"])))}
-    nodes = {n: from_plan(w) for n, w in stop["nodes"].items()}
+    nodes = {n: from_plan(w) for n, w in (stop["drawn"] or stop["nodes"]).items()}
     kinds = {n: got[n]["kind"] if n in got else "window" for n in nodes}
     head = (tuple(stop["head"]["p"]), g.euler(stop["head"]["yaw_deg"], 0))
     # What may be there besides the plan is taken from where psl-spaced says it is.
@@ -349,7 +352,9 @@ def picture_check(rep, d, tag, stop, views, label, expect=True, change=None):
         return rep.check(False, label, str(e))
     if (img.w, img.h) != (sum(v.rect[2] for v in views), views[0].rect[3]):
         return rep.check(False, label, "截屏是 %dx%d" % (img.w, img.h))
-    res = predict(img, views, head, nodes, kinds, refs)
+    # How far an animation has come: from psl-spaced, within what the plan allows (scenario()).
+    seen = {n: min(1.0, max(0.0, got[n]["a"] + more)) for n in nodes if n in got} if stop["seen"] else {}
+    res = predict(img, views, head, nodes, kinds, refs, seen=seen)
     ok, why = judge(res, nodes, need_points(nodes, kinds))
     parts = []
     for n in nodes:
@@ -406,6 +411,11 @@ def scenario(rep, d, sc):
         why, dp, da = compare_nodes(s["nodes"], got)
         rep.check(not why, "[%s] 看得见的窗口和面板、位姿和大小 = 按规则算出来的" % s["name"],
                   "；".join(why) if why else "%d 个，最大偏差 %.1f 毫米、%.2f°" % (len(s["nodes"]), dp * 1000, da))
+        if s["seen"]:
+            much = {n: got[n]["a"] if n in got else -1 for n in s["seen"]}
+            rep.check(all(lo - 0.005 <= much[n] <= hi + 0.005 for n, (lo, hi) in s["seen"].items()),
+                      "[%s] 动画走到一半：每个窗口和面板的不透明度 = 按规则算出来的" % s["name"],
+                      " ".join("%s %.3f（%.3f 到 %.3f）" % (n, much[n], *s["seen"][n]) for n in much))
     wrong = json.loads(json.dumps(stops["moved"]["nodes"]))
     wrong["psl-probe"]["p"][0] += 0.01
     why, _, _ = compare_nodes(wrong, {n["id"]: n for n in jsonl(read(d, tag + "moved-nodes.jsonl"))})
@@ -456,6 +466,7 @@ def scenario(rep, d, sc):
         if s["shot"]:
             picture_check(rep, d, tag, s, views, "[%s] 头显画面 = 按计划的位姿把窗口和面板画出来应有的样子" % s["name"])
     picture_check(rep, d, tag, stops["two"], views, "反向：计划里把一个窗口右移 3 厘米，画面的检查判失败", expect=False, change=moved_by("thunar", (0.03, 0, 0)))
+    picture_check(rep, d, tag, stops["carried"], views, "反向：把不透明度多算 0.15，画面的检查判失败", expect=False, more=0.15)
     picture_check(rep, d, tag, stops["start"], views, "反向：计划里把主页上移 3 厘米，画面的检查判失败", expect=False, change=moved_by("library", (0, 0.03, 0)))
     for s in plan["stops"]:
         if s["shot"]:

@@ -135,6 +135,29 @@ def bar(win, head_distance, k=K_WINDOW["large"], w=300, h=104):
     return Node(add(win.p, mul(down, win.h / 2 * win.mpdp + h / 2 * m)), win.q, m, w, h)
 
 
+def ease(x):
+    """3.11: the curve of all animations, cubic-bezier(0.3, 0, 0.2, 1)"""
+    lo, hi = 0.0, 1.0
+    for _ in range(40):
+        t = (lo + hi) / 2
+        if 3 * (1 - t) ** 2 * t * 0.3 + 3 * (1 - t) * t * t * 0.2 + t ** 3 < x:
+            lo = t
+        else:
+            hi = t
+    return 3 * (1 - hi) * hi * hi + hi ** 3
+
+
+def carried(head, win):
+    """3.11: how much is seen of a window that the user holds"""
+    return 1 - (0.3 + 0.4 / (1 + math.exp(-3 * (dist(head, win.p) - 2.4))))
+
+
+def recentred(seconds):
+    """3.11: how much is seen of everything so long after it was put in front of the user again: first it goes away where it
+    was, then there is nothing, then it comes where it is now."""
+    return 1 - ease(seconds / 0.30) if seconds < 0.30 else ease(max(0.0, seconds - 0.60) / 0.48) if seconds < 1.08 else 1.0
+
+
 def neck(head, q):
     return add(head, qrot(q, (0.0, -0.08, 0.08)))
 

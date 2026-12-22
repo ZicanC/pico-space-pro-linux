@@ -27,6 +27,10 @@ RELOAD = """swaymsg -q reload; sleep 2; i=0  # it comes back before sway has beg
 until swaymsg -t get_binding_state -r | grep -q psl-shell || [ $i -ge 120 ]; do i=$((i+1)); sleep 0.5; done; sleep 2"""
 
 
+def plain(nodes):
+    return {k: {"p": n.p, "q": n.q, "mpdp": n.mpdp, "w": n.w, "h": n.h} for k, n in nodes.items()}
+
+
 class Tour:
     def __init__(self):
         self.steps, self.stops, self.presses = [], [], []
@@ -75,14 +79,14 @@ class Tour:
         self.step("wait", 4)
         self.step("carry", 14, effector="hand_right", to=list(HAND))
 
-    def stop(self, name, wait=(), shot=False, then=(), probe=None):
+    def stop(self, name, wait=(), shot=False, then=(), seen=None, drawn=None):
         """The recording stands still here. wait: conditions for run_tour.py; shot: a picture is taken; then: commands
-        that are run before it goes on."""
+        that are run before it goes on. In the middle of an animation: seen: how much is seen of the nodes, id -> (least,
+        most); drawn: where they are drawn, when that is not where the rules have them."""
         self.step("wait", 3)
         self.stops.append({
             "name": name, "frame": self.frames + 1, "wait": [list(w) for w in wait], "shot": shot, "then": [list(c) for c in then],
-            "head": {"p": HEAD, "yaw_deg": self.head_yaw},
-            "nodes": {k: {"p": n.p, "q": n.q, "mpdp": n.mpdp, "w": n.w, "h": n.h} for k, n in self.nodes.items()},
+            "head": {"p": HEAD, "yaw_deg": self.head_yaw}, "nodes": plain(self.nodes), "seen": seen or {}, "drawn": plain(drawn or {}),
         })
         self.step("wait", 3)
 
@@ -132,7 +136,9 @@ def build():
     probe = g.window(HEAD, *g.direction(HEAD, library.p), g.row_distance(0), 1280, 800)
     t.take("library")
     t.put_window(PROBE, probe)
-    t.stop("opened", [("window", PROBE, 1280, 800), ("shown", "bar:" + PROBE), ("hidden", "library"), ("probe", "size", 1)], shot=True)
+    t.stop("opened", [("window", PROBE, 1280, 800), ("shown", "bar:" + PROBE), ("hidden", "library"), ("probe", "size", 1)])
+    t.step("wait", 45)  # it comes within 0.48 s, and nobody knows when the application was ready
+    t.stop("opened-still", [], shot=True)
 
     # 4. A click arrives in the application where the user looked.
     t.click(PROBE, None, 320, 240)
@@ -209,6 +215,22 @@ def build():
     t.step("wait", 26)  # which is back within 0.30 s
     t.stop("two", [], shot=True)
 
+    # A window in the hand lets through what is behind it (3.11). It goes back to where it was.
+    held, by = t.nodes["bar:" + FILES].point(*g.BAR_MOVE), (0.03, 0.02, 0.0)
+    t.look_at("bar:" + FILES, *g.BAR_MOVE)
+    t.press("bar:" + FILES, "move", "move")
+    t.grip(1.0)
+    t.step("wait", 4)
+    t.step("carry", 20, effector="hand_right", to=[round(a + b, 6) for a, b in zip(HAND, by)])
+    t.step("wait", 20)  # it takes 0.24 s
+    t.put_window(FILES, g.moved(files, HEAD, held, HAND, g.add(HAND, by)))
+    t.stop("carried", [], shot=True, seen={FILES: [g.carried(HEAD, t.nodes[FILES])] * 2, PROBE: (1, 1), "dock": (1, 1)})
+    t.step("carry", 20, effector="hand_right", to=list(HAND))
+    t.step("wait", 4)
+    t.grip(0.0)
+    t.put_window(FILES, files)
+    t.step("wait", 20)
+
     # 11. Minimised with the bar, brought back from the dock to where it was.
     t.click("bar:" + FILES, "min", *g.BAR_MIN)
     t.take_window(FILES)
@@ -240,13 +262,23 @@ def build():
     t.step("turn", 40, yaw_deg=35)
     t.head_yaw = 35.0
     t.stop("turned", [], then=[("psl-spacectl", "key", "crown", "down")])
-    t.step("wait", 45)
+    down = t.stops[-1]["frame"]
     turn = g.euler(35, 0)
 
     def turned(n):
         return g.Node(g.add(HEAD, g.qrot(turn, g.sub(n.p, HEAD))), g.qmul(turn, n.q), n.mpdp, n.w, n.h)
+    was = dict(t.nodes)
     for name in list(t.nodes):
         t.put(name, turned(t.nodes[name]))
+
+    def animated(name, seconds, drawn=None):
+        """A stop so long after that: 0.5 s after the crown went down, one frame more or less"""
+        t.step("wait", down + round((0.5 + seconds) * RATE) - 4 - t.frames)
+        a = sorted(g.recentred(seconds + k / RATE) for k in (-1, 0, 1))
+        t.stop(name, [], shot=True, seen={n: (a[0], a[-1]) for n in t.nodes}, drawn=drawn)
+    animated("leaving", 0.10, was)  # the rules have moved it already, what is seen fades out where it was
+    animated("arriving", 0.72)
+    t.step("wait", 30)
     t.stop("recentered", [], shot=True, then=[("psl-spacectl", "key", "crown", "up")])
     t.step("wait", 4)
 
@@ -254,7 +286,9 @@ def build():
     t.click("bar:" + FILES, "close", *g.BAR_CLOSE)
     t.take_window(FILES)
     t.look(AWAY)
-    t.stop("closed", [("gone", FILES), ("gone", "bar:" + FILES)], shot=True)
+    t.stop("closed", [("gone", FILES), ("gone", "bar:" + FILES)])
+    t.step("wait", 26)
+    t.stop("closed-still", [], shot=True)
     return t
 
 
