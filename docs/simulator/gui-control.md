@@ -11,11 +11,12 @@
 ## 启动
 
 ```bash
-tools/workspace.py psl simulator start --gui [--mode fast|full] [--link bypass|dpu|mr] [--display cocoa|none] [--size 1280x720] [--shell|--classic] …
+tools/workspace.py psl simulator start --gui [--mode fast|full|debug] [--link bypass|dpu|mr] [--display cocoa|none] [--size 1280x720] [--shell|--classic] …
 ```
 
 - 其余选项和普通的 `start` 一样，见 [交互式模拟器](../../simulator/interactive/README.md)。
 - `--shell` 用[空间外壳](../../desktop/docs/05-shell.md)启动桌面，`--classic` 用旧规则。都不写时是外壳。PSLSim 总是写明其中一个。
+- `--mode debug` 是[调试模式](../../simulator/interactive/README.md#调试模式)：只有 Arch 和桌面。和另外两种的差别集中写在下面的[调试模式](#调试模式)一节。
 - `workspace.py`、`psl`、`launch.py` 一路用 execv 接力，前端拿到的进程号就是启动器自己。
 - 标准输入要接一根管道，并且一直开着。**标准输入关闭（EOF）就停止。** 前端崩溃时管道会关闭，QEMU 不会留下来。
 - 没有前端、想在终端里试的时候，用 `tail -f /dev/null | tools/workspace.py psl simulator start --gui …`，或者直接在终端里运行（按 Ctrl+D 就停止）。
@@ -67,7 +68,7 @@ tools/workspace.py psl simulator start --gui [--mode fast|full] [--link bypass|d
 | `qemu_pid` | QEMU 的进程号。QEMU 起来之前是 `null`；替身也是 `null` |
 | `cmd`、`argv` | `start`；启动器收到的参数 |
 | `fake` | 是不是替身（`--fake`） |
-| `mode`、`link`、`no_tap` | 快速 / 完整；链路（快速模式是 `null`）；模型不接取帧 |
+| `mode`、`link`、`no_tap` | `fast` 快速 / `full` 完整 / `debug` 调试；链路（只有完整模式有，别的是 `null`）；模型不接取帧 |
 | `display`、`size` | `cocoa` 或 `none`；分辨率（完整模式宽度已取偶数） |
 | `smp`、`mem`、`accel` | vCPU 数、内存 MB、加速（快速模式总是 `hvf`） |
 | `gpu` | 客体的 Vulkan：现在总是 `lvp`（Lavapipe） |
@@ -111,6 +112,7 @@ tools/workspace.py psl simulator start --gui [--mode fast|full] [--link bypass|d
 | `guest-timeout` | 客体等某一步超时（串口里的 `PSL-COMPTEST timeout …`），运行不停 | `share/results/diag-<名字>.txt` |
 | `ready-timeout` | 等到 `--ready-timeout` 还没就绪 | `serial.log` |
 | `panel` | 完整模式：面板没有输出了，`text` 是原因 | `null` |
+| `desktop-build` | 调试模式：改过的源码没有构建成，运行不停，桌面还是原来的 | `null` |
 
 **旧文件：** 启动器异常死掉时（比如被强制结束），`session.json` 会停在 `ready` 之类的阶段。前端看到阶段不是 `stopped` 或 `failed`，就检查 `pid` 还在不在、锁是不是空闲。进程不在或锁空闲，就说明是上次留下的。
 
@@ -148,7 +150,7 @@ tools/workspace.py psl simulator start --gui [--mode fast|full] [--link bypass|d
 | code | 什么时候 |
 |---|---|
 | `bad_request` | 不是一行 JSON、没有 `op`、不认识的 `op`、`view` 的值不对 |
-| `not_full` | 快速模式下切预览（快速模式只有一个画面） |
+| `not_full` | 快速模式或调试模式下切预览（它们只有一个画面） |
 | `not_ready` | 还没就绪就切预览 |
 | `hook_failed` | 模型没有切换（比如预览关着）或 QMP 出错 |
 
@@ -159,14 +161,31 @@ tools/workspace.py psl simulator start --gui [--mode fast|full] [--link bypass|d
 - QEMU 的每个 QMP 套接字一次只服务一个客户端。前端保持一条连接就好，用完要关掉。
 - QMP 会夹带异步事件（带 `event` 键的行），读回复时要跳过。
 - 输入事件的写法和 `launch.py` 的 `Qmp.key` / `Qmp.rel` / `Qmp.button` 一样：键用 `qcode`，鼠标用 `rel` 的 `x` / `y` 和 `btn`。
-- 截图：完整模式用 `device="vivian"`（模型的预览控制台），快速模式不带 `device`。只支持 PPM。不要截虚拟显卡 `gpu0`：它是链路的原始分辨率，很大。截图在 QEMU 的全局锁下进行，会拖慢客体，频率要克制。
+- 截图：完整模式用 `device="vivian"`（模型的预览控制台），快速模式和调试模式不带 `device`。
+- `screendump` 写成文件，每张都真的写到磁盘上（1920x1200 是 7 MB）。`filename` 也可以是命名管道，PSLSim 就这么做：先打开读的一端，再发 `screendump`，边写边读。没有人读的管道会让 QEMU 停住。只支持 PPM。不要截虚拟显卡 `gpu0`：它是链路的原始分辨率，很大。截图在 QEMU 的全局锁下进行，会拖慢客体，频率要克制。
 - 内嵌画面的做法（PSLSim 的「画面」页）：截图、键鼠输入、F1 / R 按钮共用一条 `qmp-tools.sock` 连接，按顺序发。截图的间隔 = 每张的耗时 ÷ 10%，最短 100 毫秒（最多每秒 10 张），最长 2 秒；所以截图最多占客体约 10% 的时间。
 - 实测（2026-12-15，1280×720 预览）：每张约 4–6 毫秒（QEMU 窗口模式下 4–10 毫秒），每秒约 9 张，占用 4–6%。开销对照（完整模式 MR，交替 3 轮，每轮 40 秒）：开着截图比不截图少 3.3% 的左右眼对/秒（5.88 对 6.08），在 10% 的预算以内。QEMU 窗口模式下就绪约 15 秒后掉到 1.53，原因很可能是 macOS 的 App Nap，见 [PSLSim 的说明](../../simulator/macos-app/README.md#开销对照内嵌画面和-qemu-窗口)。
+
+## 调试模式
+
+`--mode debug` 时和上面不一样的：
+
+| 东西 | 调试模式 |
+|---|---|
+| `--size` | 每边 640–4096，默认 1920x1200。画面的大小就是它，`--display cocoa` 时也是。只有一个例外：`cocoa`，写的是默认大小（或者没写），屏幕又放不下这个窗口，就用放得下的最大的 16:10。实际的大小在 `session.json` 的 `size` 里 |
+| `preparing` | 源码变了就在 Builder VM 里构建桌面，几秒到十几秒。没变就几乎没有 |
+| `session.json` 的 `desktop` | 总是 `shell` |
+| `live.json` | 没有输入桥、Monado 和模型，所以 `input`、`latency` 里的值和 `composed_fps`、`model` 都是 `null`。`desktop.monado` 是 `none`。`desktop.submit_fps` 是 `psl-spaced` 每秒走几步，最多 60，画得慢时变少。没有变化时不画，所以它不是画面的帧率 |
+| 鼠标 | 客体里是平板，报的是位置：`input-send-event` 用 `abs`，`axis` 是 `x` 或 `y`，值 0–32767 对应画面的左到右、上到下。`rel` 没有作用。按键 `btn` 和滚轮 `wheel-up`、`wheel-down` 照旧 |
+| 键盘 | 直接进有焦点的应用，没有 F1 和视角模式。桌面的功能是 Ctrl+Alt 加一个键，见[按键表](../../simulator/interactive/README.md#调试模式) |
+| 截图 | 画面静止时客体几乎不忙，前端可以截得快一些：PSLSim 最快每 40 毫秒一张，用的时间不超过一半；画面不动时逐渐放慢到每秒一张，有输入就马上恢复 |
+
+替身也认 `--mode debug`：`abs` 移动画面里的十字，没有输入桥。
 
 ## 替身：--fake
 
 ```bash
-python3 simulator/interactive/launch.py start --gui --fake --out 目录 [--mode fast|full] [--link …] [--size WxH] [--ready-timeout S]
+python3 simulator/interactive/launch.py start --gui --fake --out 目录 [--mode fast|full|debug] [--link …] [--size WxH] [--ready-timeout S]
 ```
 
 - 不启动 QEMU，不需要构建副本，不拿锁，不碰 `simulator/out/interactive/`。几乎不占 CPU，适合在主机正忙时测前端。
@@ -182,7 +201,7 @@ python3 simulator/interactive/launch.py start --gui --fake --out 目录 [--mode 
 
 ## 真 QEMU 端到端检查
 
-`pslsim selftest --real` 用 macOS 应用的同一套代码，按这份约定对真 QEMU 跑一遍：就绪、锁（第二个任务退出码 4）、`ctl` 的 `ping` 和 `view`、截图随预览变、F1 和转头改变 `live.json`、20 张截图、`live.json` 的数字都有值、内嵌画面的核心路径、各阶段停止、只关标准输入、只杀 QEMU（`qemu-exit`、退出码 6）、模型断开（`panel`）。场景和结果见 [PSLSim 的说明](../../simulator/macos-app/README.md#真-qemu-端到端)。回归里是 `psl test all` 的 `sim-app-fast` 和 `sim-app-full-bypass`（不在 `--quick` 里）。
+`pslsim selftest --real` 用 macOS 应用的同一套代码，按这份约定对真 QEMU 跑一遍：就绪、锁（第二个任务退出码 4）、`ctl` 的 `ping` 和 `view`、截图随预览变、F1 和转头改变 `live.json`、20 张截图、`live.json` 的数字都有值、内嵌画面的核心路径、各阶段停止、只关标准输入、只杀 QEMU（`qemu-exit`、退出码 6）、模型断开（`panel`）。场景和结果见 [PSLSim 的说明](../../simulator/macos-app/README.md#真-qemu-端到端)。回归里是 `psl test all` 的 `sim-app-fast`、`sim-app-debug` 和 `sim-app-full-bypass`（不在 `--quick` 里）。
 
 ## 共享的样例
 

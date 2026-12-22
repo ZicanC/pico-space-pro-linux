@@ -4,6 +4,8 @@
 
 > **新加的（2026-12-22）：** 桌面默认是[外壳](../../desktop/docs/05-shell.md)了（看着东西捏手指，应用从主页打开），见[外壳](#外壳)；原来的桌面用 `start --classic`。窗口里可以用鼠标当眼睛和手（F2），键盘上有冠键、功能键和音量键，见[窗口里的操作](#窗口里的操作)。两种模式都在 QEMU 里跑过，输入经 QMP 注入；还没有人在窗口里用真的鼠标试过。
 >
+> **调试模式（2026-12-22）：** `tools/workspace.py psl simulator debug` 只启动 Arch 和用户空间，直接看界面，改了代码自动换上，见[调试模式](#调试模式)。
+>
 > **现状（2026-12-15）：** 宿主已升到 macOS 27.3。`start`、`smoke` 的客体渲染仍是 Lavapipe，启动器没有 Venus 开关。Apple GPU（M5.10 的 Venus 路线）只在 `simulator/gpu/venus/profile-gpu.py --gpu venus` 和 `psl displaytest --gpu venus` 里用。M5.11 做了五轮模型优化，第五轮时 Venus 上双眼帧对每秒 bypass 约 71、dpu 约 60、mr 约 28（`profile`，4 个 vCPU；[M5.11 结果](../../docs/simulator/m511-results.md) 第 12 节）。图形前端 PSLSim（M5.12）见 [macos-app](../macos-app/README.md)，2026-12-17 实际点过一遍，几项键鼠释放没实测。
 >
 > **状态（2026-12-12）：快速模式和完整模式都能用，验收的四步在这台 Mac（Apple M4，10 核，16 GB，macOS 26.5.1）上做了。** 等级是合成测试：输入、位姿、注视都是模拟器自己的构造，不是原厂机制。窗口里的抓取和释放鼠标（Cocoa）只有 QEMU 自己的行为，自测都是无窗口的（输入经 QMP 注入）。
@@ -18,11 +20,16 @@ tools/workspace.py psl simulator start
 tools/workspace.py psl simulator start --mode full --link bypass
 ```
 
+```bash
+tools/workspace.py psl simulator debug
+```
+
 也可以不经 `psl`：`tools/workspace.py run simulator/interactive/launch.py start …`。
 
 | 子命令 | 作用 |
 |---|---|
-| `start [--mode fast\|full] [--link bypass\|dpu\|mr] [--no-tap] [--display cocoa\|none] [--size 1280x720] [--smp 6] [--mem 6144] [--accel hvf\|tcg] [--frame-hash] [--frame-dump N] [--ready-timeout 600] [--shell\|--classic] [--gui [--fake --out 目录]]` | 开窗口进入空间桌面。关窗口或在终端按 Ctrl+C 结束：客体关机，QEMU 退出，可以马上再启动 |
+| `start [--mode fast\|full\|debug] [--link bypass\|dpu\|mr] [--no-tap] [--display cocoa\|none] [--size 1280x720] [--smp 6] [--mem 6144] [--accel hvf\|tcg] [--frame-hash] [--frame-dump N] [--ready-timeout 600] [--shell\|--classic] [--gui [--fake --out 目录]]` | 开窗口进入空间桌面。关窗口或在终端按 Ctrl+C 结束：客体关机，QEMU 退出，可以马上再启动 |
+| `debug …` | 只有 `psl simulator` 有，就是 `start --mode debug …`：[调试模式](#调试模式)。`--size`、`--smp`、`--mem` 的默认值是 1920x1200、4、3072 |
 | `smoke [--mode …] [--link …] [--no-tap] [--seconds 20]` | 无窗口自测：启动，经 QMP 注入鼠标键盘，量启动用时、帧率、延迟、丢帧。报告在构建副本的 `simulator/out/interactive/smoke*/report.json` |
 | `profile --link bypass\|dpu\|mr [--smp 4] [--mem 4096] [--seconds 60] [--min-pairs 120] [--max-seconds 600] [--warmup 20] [--inputs 10] [--input-dx 150] [--env K=V] [--prop K=V] [--qemu 路径] [--tag 名字]` | 完整模式的分段计时（M5.11）：无窗口启动，打开模型的 `frame-timing` 和 Monado 的指标文件，预热后在稳态窗口里量各段耗时、帧率、丢帧，再注入几次鼠标位移量输入到画面的延迟。每次一个目录 `simulator/out/interactive/profile/<时间>-<链路>[-名字]/`（不覆盖），里面有原始记录和 `report.md`；`segtiming.py <目录>` 可以从原始记录重算报告。`--qemu` 换一份 Vivian QEMU 做对照。方法和结果见 [M5.11 结果](../../docs/simulator/m511-results.md) |
 | `replay [目录] [--display cocoa\|none] [--speed 1] [--tolerance 0.05]` | 重新启动，按原来的时间把一次会话的输入经 QMP 再注入一遍，比较输入事件、窗口位置、头的位置和终端里打出的文字。默认用最近一次会话 |
@@ -30,24 +37,94 @@ tools/workspace.py psl simulator start --mode full --link bypass
 
 同一时间只能跑一个：每个子命令都先拿锁 `simulator/out/interactive/.session.lock`，被别的任务占着时打印占用者的进程号和命令，退出码 4。
 
-`--size` 会先检查：快速模式每边 320–4096；完整模式（预览窗口）每边 64–4096，宽度取偶数。不对就报错退出，不再出 Python 的报错堆栈。已知问题（2026-12-15 发现，未修）：快速模式用 QEMU 窗口（`--display cocoa`，默认）时，客体桌面是 640×480，`--size` 不起作用；`--display none` 时是 `--size`。这是在 `start --gui` 下截图实测的；不带 `--gui` 的 `start` 给 QEMU 的参数完全一样，应该也是这样，但没有实测。推测是 Cocoa 窗口最初的大小传给了客体，没有查实。`start` 在构建和启动过程中也能用 Ctrl+C 停下，不用等到就绪。
+`--size` 会先检查：快速模式每边 320–4096；调试模式每边 640–4096；完整模式（预览窗口）每边 64–4096，宽度取偶数。不对就报错退出，不再出 Python 的报错堆栈。已知问题（2026-12-15 发现，未修）：快速模式用 QEMU 窗口（`--display cocoa`，默认）时，客体桌面是 640×480，`--size` 不起作用；`--display none` 时是 `--size`。这是在 `start --gui` 下截图实测的；不带 `--gui` 的 `start` 给 QEMU 的参数完全一样，应该也是这样，但没有实测。原因是 `zoom-to-fit=on`：Cocoa 窗口一开始是 640×480，QEMU 把这个尺寸告诉了客体，客体就换成了它（2026-12-22 在调试模式里去掉这个选项，窗口就是画面的大小；快速模式还没有改）。`start` 在构建和启动过程中也能用 Ctrl+C 停下，不用等到就绪。
 
 `start --gui` 给前端（M5.12 的 macOS 应用）用：写 `session.json` 和 `live.json`，开一个控制套接字，标准输入关闭就停止，出错时有单独的退出码。`start --gui --fake --out 目录` 是不启动 QEMU 的替身，测前端用。约定见 [前端控制接口](../../docs/simulator/gui-control.md)。不带 `--gui` 时 `start` 的行为不变。
 
 图形前端是 macOS 应用 PSLSim：`tools/workspace.py psl simulator app --open`，说明见 [PSLSim](../macos-app/README.md)。它对真 QEMU 的端到端检查、开销对照和要真人点一遍的步骤也在那里。
 
-每次 `start`、`smoke`、`replay` 结束时，会话的输入（客体里输入桥看到的每个键鼠事件）和结束时的窗口表存到 `simulator/out/interactive/recordings/<时间>-<命令>/`，`recordings/latest` 指向最近一次。
+每次 `start`、`smoke`、`replay` 结束时，会话的输入（客体里输入桥看到的每个键鼠事件）和结束时的窗口表存到 `simulator/out/interactive/recordings/<时间>-<命令>/`，`recordings/latest` 指向最近一次。调试模式没有输入桥，不存记录，`replay` 重放不了它。
 
 前提：
 
-- 快速模式：Homebrew 的原生 QEMU（`brew install qemu`，实测 11.1.4，带 HVF 和 Cocoa）。
+- 快速模式和调试模式：Homebrew 的原生 QEMU（`brew install qemu`，实测 11.1.4，带 HVF 和 Cocoa）。
 - 完整模式：macOS 版的阶段 B QEMU（带 Vivian 模型 `vivian-ep`），由 [`stages/stageB/qemu/build-qemu-macos.py`](../../stages/stageB/qemu/build-qemu-macos.py) 构建；启动器发现它不是最新的会先构建（增量约一分钟）。见 [macOS 版 Vivian QEMU](../../stages/stageB/docs/m56-macos-qemu.md)。
 - 构建副本里已有的产物，都只读，磁盘用 `snapshot=on` 打开：
   - 空间桌面的测试镜像 `desktop/out/rootfs/psl-desktop-rootfs-aarch64.ext4`（浏览器、终端、文件管理器）
   - `stageA/out/initramfs/psl-initramfs.cpio.lz4`
-  - 快速模式：合成器测试内核 `compositor/out/kernel/Image`
+  - 快速模式和调试模式：合成器测试内核 `compositor/out/kernel/Image`
   - 完整模式：阶段 B 的内核和模块树 `stageb-qemu/out/export/emu[-hmd]/`、开屏工具 `stageb-qemu/out/b12/bin/psl-vst-ap`；MR 还要模拟器渲染的相机目录 `simulator/out/camera`
-- 客体程序（copro-sim、垫片、输入桥）源码改了之后在 Builder VM 里编译（[`build-guest.sh`](build-guest.sh)，经 `psl builder job`，约 9 秒含虚拟机启动和关机；源码没变就用缓存）。要先 `psl builder init` 过一次。设 `PSL_GUEST_BUILD=docker` 时用原来的 `monado-pico-build` 容器。
+- 客体程序（copro-sim、垫片、输入桥）源码改了之后在 Builder VM 里编译（[`build-guest.sh`](build-guest.sh)，经 `psl builder job`，约 9 秒含虚拟机启动和关机；源码没变就用缓存）。要先 `psl builder init` 过一次。设 `PSL_GUEST_BUILD=docker` 时用原来的 `monado-pico-build` 容器。调试模式不用这些程序，但桌面在 Builder VM 里构建，同样要先 `psl builder init` 过一次。
+
+### 调试模式
+
+改桌面的界面时用这个：
+
+```bash
+tools/workspace.py psl simulator debug
+```
+
+它就是 `start --mode debug`，`--size`、`--smp`、`--mem`、`--display` 照样能加。默认 1920×1200、4 个 vCPU、3072 MB 内存。
+QEMU 的窗口和画面一样大，不能拉小。没写 `--size` 时先看屏幕放不放得下，放不下就用放得下的最大的 16:10，例如 1920×1080、不是 Retina 的屏幕上是 1504×940。
+
+- 只启动 Arch 和用户空间：sway、`psl-spaced`、外壳、应用。没有头显硬件的模拟，没有 Monado，没有显示链。
+- 画面是一只眼睛看到的样子，正对着界面，不用转头。鼠标不用先抓住，移进窗口就能用。
+- 规则、面板、应用都是头显上的同一份代码，只有最后画到屏幕的那一步换成了 `psl-spaced` 自己画（[`view.h`](../../desktop/src/psl-spaced/view.h)）。
+
+| 鼠标和键盘 | 作用 |
+|---|---|
+| 移动 | 看。指着哪里就是看着哪里，能捏的东西会亮 |
+| 左键 | 捏。按住移动就是捏着拖 |
+| 右键 | 长按 |
+| 滚轮 | 滚动鼠标指着的内容（鼠标代表手柄时不滚，按住左键拖）；捏着窗口时把它推远、拉近；指着空的地方时转头 |
+| 按住中键移动 | 转头 |
+| 键盘 | 直接打进有焦点的应用。屏幕键盘不会自己出来，要用 ⌃⌥K 叫 |
+| ⌃⌥H、⌃⌥C、⌃⌥N、⌃⌥T | 主页、控制中心、通知、任务 |
+| ⌃⌥K | 屏幕键盘 |
+| ⌃⌥W、⌃⌥↓ | 关窗口、最小化 |
+| ⌃⌥R | 重置视图 |
+| ⌃⌥L | 看房间，再按一次回来（⌃⌥H 也行） |
+| ⌃⌥M | 鼠标代表手，或者手柄 |
+| ⌃⌥P | 抬起左手、手心朝自己，出现手心按钮；再按一次放下。鼠标代表手的时候才有 |
+| ⌃⌥O | 能捏的地方都画上框 |
+| ⌃⌥Z | 放大三倍，对准鼠标指着的地方；再按一次回来 |
+| ⌃⌥0 | 头转回正前方 |
+
+⌃⌥ 是 Ctrl+Option。这些键在 [`guest/debug.sh`](guest/debug.sh) 里。
+
+**改代码。** 开着它直接改 `desktop/src` 和 `desktop/pkgs/psl-desktop` 里的文件：
+
+1. 文件一保存就在 Builder VM 里重新构建，用的是软件包自己的 `PKGBUILD`。
+2. 只把真的变了的文件换进客体，只重启用到它们的程序。换 `psl-shell` 或 `psl-spaced` 时打开的窗口都还在；换会话脚本、systemd 单元、sway 的配置或 `desktop.env` 时整个桌面重来一次，打开的应用会关掉。
+3. 编译不过时，终端里是编译器的原话，桌面还是原来的。改好再保存就行。
+4. 源码里删掉或者改了名的文件，客体里也去掉。
+5. 程序卡住了、一启动就崩溃，也换得掉：停它最多等 3 秒（整个桌面重来时最多约 20 秒），桌面还没起来时改好的也马上换上。
+
+桌面的日志直接出现在终端里（去掉了 systemd 每次都有的那几行，完整的在 `simulator/out/interactive/share/results/log.txt`）。桌面镜像不用重做：启动时先按现在的源码构建，再装进这一次的客体，磁盘是快照。源码和上次一样就不构建，也不开 Builder VM。这次开了的，结束时关掉；里面还有别的构建在跑就留着，终端里会说。
+
+要用脚本来点时，客体里 `psl-spacectl view tap dock library`、`view drag`、`view where` 这些命令都能用，列表在 `view.h` 开头。`psl-spacectl dump view 文件` 把现在的画面存成 PPM。可以在主页里打开终端直接打。从 Mac 上：在构建副本的 `simulator/out/interactive/share/cmd/` 里用别的名字写好脚本，再改名成 `名字.sh`，客体以 root 运行它一次，输出在 `share/results/cmd-名字.out`。脚本里的命令前面加 `setpriv --reuid=1000 --regid=1000 --init-groups env HOME=/home/psl XDG_RUNTIME_DIR=/run/user/1000`。
+
+**自测。** `tools/workspace.py psl simulator smoke --mode debug`，不开窗口：鼠标点主页和终端，键盘打字，⌃⌥C，换上新的 `psl-shell`、`psl-spaced` 和 `desktop.env`，查日志里有没有崩溃。报告和五张画面在 `simulator/out/interactive/smoke-debug/`。
+
+**实测（2026-12-22，M4 Mac，1920×1200）：** 自测全部通过。
+
+| 做什么 | 用时 |
+|---|---|
+| 启动到能用（桌面已经构建过） | 19 秒 |
+| 改 `psl-shell` 的源码，存盘到新的界面出来 | 5.8 秒，其中大约 5 秒是构建（Builder VM 已经开着） |
+| 改 `psl-spaced` 的源码，同样 | 6.1 秒 |
+| 只算换上的那一步：`psl-shell`、`psl-spaced`、整个桌面重来 | 0.7 秒、0.7 秒、1.0 秒 |
+| 换掉卡住的 `psl-spaced`、卡住的 `psl-shell` | 5.7 秒、4.9 秒 |
+| 一启动就崩溃的 `psl-spaced`，换成改好的 | 约 4 秒 |
+
+鼠标和键盘的每一种用法另有 37 项测试（[`test_view.py`](../../desktop/tests/shell/test_view.py)），也都通过。这些都是脚本在操作，还没有人在这个窗口里用过真的鼠标和键盘。
+
+**这里看不出来的：**
+
+- 点得准不准。鼠标没有眼睛的抖动，也没有手的误差，按钮够不够大要用[录制的场景](../../desktop/tests/shell/tour.py)或者真机来看。
+- 双眼、畸变、颜色和性能。没有显示链，也没有 Monado。`live.json` 里的帧率是 `psl-spaced` 每秒走几步，不是画面的帧率。
+- 边上的东西会显得长一些，和广角照片一样。程序坞在很低的地方，看起来比戴着时高大约六分之一。
+- 1920×1200 下最小的字偏小，因为一次放进了上下 76° 的视野。要看清按 ⌃⌥Z，或者在 Retina 屏幕上用 `--size 2560x1600`（别的屏幕放不下这么大的窗口）。
 
 ### 外壳
 
@@ -114,6 +191,11 @@ Mac 键盘上的 F1、F2 平时是亮度键，要和 fn 一起按。
 ## 怎么接起来的
 
 ```
+调试模式
+Mac：launch.py（debugmode.py：构建、换上、日志）── Homebrew QEMU（HVF，Cocoa）── virtio 键盘/平板，virtio-gpu
+客体：平板 ── psl-spaced（view.h：鼠标当眼睛和手；flat.c：把图层画成一只眼睛看到的画面）── sway 里占满屏幕的窗口 ── virtio-gpu ── Mac 窗口
+      应用 ── sway 的虚拟显示器 ── psl-spaced；psl-shell ── psl-spaced（和头显上一样）
+
 快速模式
 Mac：launch.py ── Homebrew QEMU（HVF，Cocoa）── virtio 键盘/鼠标，virtio-gpu
 客体：psl-simdrive（输入桥）── struct sim_live（160 字节，250 次/秒）── copro-sim（COPRO_SIM_LIVE）

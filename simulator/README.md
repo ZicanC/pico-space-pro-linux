@@ -4,7 +4,7 @@
 
 > **全部是合成测试。** 这里的结果只说明模拟链路自洽，不说明真机行为。Vivian 队列的轴向、单位、关节顺序来自静态分析，仍是假设（见 [monado/pico-swan/README.md](../monado/pico-swan/README.md)）。目录里没有原厂固件、二进制、数据表、标定数据或设备标识。
 
-> **同一目录里后来加的部分（2026-12-15）：** 交互式模拟器（M5.5 快速模式、M5.6 完整模式）在 [interactive/](interactive/README.md)。它的 macOS 图形前端 PSLSim（M5.12）在 [macos-app/](macos-app/README.md)：2026-12-17 实际点过一遍，几项键鼠释放没实测。前端和启动器之间的约定见[前端控制接口](../docs/simulator/gui-control.md)。Apple GPU 加速（M5.10 的 Venus 路线，要显式选用，默认仍是 Lavapipe）见 [gpu-venus.md](../docs/simulator/gpu-venus.md)，性能优化（M5.11）见 [M5.11 结果](../docs/simulator/m511-results.md)。
+> **同一目录里后来加的部分（2026-12-15）：** 交互式模拟器（M5.5 快速模式、M5.6 完整模式，2026-12-22 起还有只启动 Arch 和用户空间的调试模式）在 [interactive/](interactive/README.md)。它的 macOS 图形前端 PSLSim（M5.12）在 [macos-app/](macos-app/README.md)：2026-12-17 实际点过一遍，几项键鼠释放没实测。前端和启动器之间的约定见[前端控制接口](../docs/simulator/gui-control.md)。Apple GPU 加速（M5.10 的 Venus 路线，要显式选用，默认仍是 Lavapipe）见 [gpu-venus.md](../docs/simulator/gpu-venus.md)，性能优化（M5.11）见 [M5.11 结果](../docs/simulator/m511-results.md)。
 
 ## M4 验收对照（2026-12-12）
 

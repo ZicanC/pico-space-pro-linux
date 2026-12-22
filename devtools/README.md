@@ -102,7 +102,7 @@ psl logs -f                                      # 跟随目标 journal
 | `psl builder init/start/stop/status/shell/job/sdk-run/build/verify/handoff/compare/rebuild/lock` | Builder VM（M5.7）：Mac 上原生 QEMU 跑的 Arch Linux ARM 构建虚拟机，不用 Docker。见 [docs/builder-vm.md](docs/builder-vm.md) |
 | `psl build system [--only/--skip 步骤] [--keep-going] [--no-docker] [--list] [--vm-per-step]` | 全量构建（M5.9）：整次只开一次 Builder VM，输入没变的步骤很快判为最新；Venus 的几步排在最后，只在选用了 Venus 的 Mac 上跑。`--list` 看步骤。结果见 [M5.9 结果](../docs/simulator/m59-results.md) |
 | `psl test all [--quick] [--only/--skip 步骤] [--keep-going] [--no-docker] [--list]` | 全量回归（M5.9）：单元测试、qtest、阶段 A、合成器和桌面、selftest、simtest、各条 displaytest、交互式模拟器等。`--list` 看步骤，`--no-docker` 时调用了 Docker 就判这一步失败。结果在 `out/regress/<时间>-<命令>/`（`report.json`、`summary.md`） |
-| `psl simulator start\|smoke\|profile\|replay\|prepare\|app …` | 交互式模拟器（[simulator/interactive/README.md](../simulator/interactive/README.md)）；`start --gui` 的约定见 [前端控制接口](../docs/simulator/gui-control.md)；`app` 构建 macOS 应用 PSLSim（M5.12，[说明](../simulator/macos-app/README.md)） |
+| `psl simulator start\|debug\|smoke\|profile\|replay\|prepare\|app …` | 交互式模拟器（[simulator/interactive/README.md](../simulator/interactive/README.md)）；`debug` 只启动 Arch 和桌面，用来改界面；`start --gui` 的约定见 [前端控制接口](../docs/simulator/gui-control.md)；`app` 构建 macOS 应用 PSLSim（M5.12，[说明](../simulator/macos-app/README.md)） |
 
 ## 3. 架构
 

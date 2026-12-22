@@ -87,6 +87,14 @@ tools/workspace.py psl simulator start --mode full --link dpu
 
 <p align="center"><img src="docs/images/sim-full-dpu-eyes.png" width="600" alt="完整模式 DPU 链路：模型解码后的左右眼画面，画面相对面板转了 90 度"></p>
 
+只想看界面、改界面时用调试模式：只启动 Arch 和用户空间，开一个窗口，鼠标当眼睛和手，改了代码自动换上。
+
+```bash
+tools/workspace.py psl simulator debug
+```
+
+<p align="center"><img src="docs/images/shell-debug.png" width="620" alt="调试模式的窗口：文件管理器的窗口在正前方，鼠标指着程序坞上的终端，它亮起了一圈蓝边"></p>
+
 怎么操作、各模式的帧率和延迟，见 [simulator/interactive/README.md](simulator/interactive/README.md)。图形界面 PSLSim 见 [simulator/macos-app/README.md](simulator/macos-app/README.md)（2026-12-17 实际点过一遍，几项键鼠释放没实测），它和启动器之间的约定见 [前端控制接口](docs/simulator/gui-control.md)。选用 Venus（`--gpu venus`）时的帧率见 [M5.11 结果](docs/simulator/m511-results.md) 第 12 节。
 
 ## 仓库结构

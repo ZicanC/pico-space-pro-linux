@@ -493,7 +493,7 @@ QEMU 里 `psl-spaced` 一轮提交约 1.2 万帧，Monado 只合成了 40 多帧
 
 ## 4. 已知限制
 
-旧规则的。空间外壳自己的限制在 §9.4。
+旧规则的。空间外壳自己的限制在 §9.5。
 
 | 限制 | 说明 |
 |---|---|
@@ -758,7 +758,17 @@ SDK 根和 `psl builder sdk-run` 见 `devtools/sdk/README.md` 的“Builder VM �
 | [`src/shell-proto/`](src/shell-proto/) | 两个程序之间的消息 |
 | `psl-desktopctl open`、`adopt`、`reap`，`psl-app-run` | 每个窗口一块虚拟显示器，每个应用一个 systemd scope。`psl-spaced` 或 `psl-shell` 退出重来时应用不受影响 |
 
-### 9.3 验证到什么程度
+### 9.3 改界面
+
+```bash
+tools/workspace.py psl simulator debug
+```
+
+只启动 Arch 和用户空间，开一个窗口直接看界面：鼠标当眼睛和手，键盘直接打字。改了 `src/` 或 `pkgs/psl-desktop/` 里的文件，几秒后自动构建、换上，日志在终端里。
+换 `psl-shell` 或 `psl-spaced` 时打开的窗口都还在；换会话脚本、systemd 单元、sway 的配置或 `desktop.env` 时整个桌面重来一次，打开的应用会关掉。
+不要头显的模拟，也不用重做镜像。第一次用之前要有构建好的镜像、内核和 Builder VM，见[用法](../simulator/interactive/README.md#用法)最后的“前提”。操作和按键见[调试模式](../simulator/interactive/README.md#调试模式)，它怎么画见 [docs/05-shell.md](docs/05-shell.md) 的 8.7。
+
+### 9.4 验证到什么程度
 
 2026-12-22，被测的是 `psl-desktop 0.1.0-4`，基础镜像里是 `monado-pico 25.1.0-21`、`psl-compositor 0.1.0-6`。判定日志在构建副本的 `desktop/logs/`。
 
@@ -791,11 +801,14 @@ SDK 根和 `psl builder sdk-run` 见 `devtools/sdk/README.md` 的“Builder VM �
 | QEMU：desktop-replay、desktop-replay-lease | 165、167 项通过，0 项失败 |
 | QEMU：desktop-mr、desktop-mr-lease | 39、40 项通过，0 项失败 |
 
+`psl-desktop 0.1.0-5` 多了平面画面（§9.3），头显上的行为没有变。用它重跑了检查器自测、`shell-unit`、`container-parts`、`container-shell`、`qemu-shell` 和三个容器步骤，全部通过，项数和上面一样，
+只有两处变多：`shell-unit` 是 108 组，`container-parts` 是 9 部分，多的那部分用鼠标和键盘在平面画面上操作整个桌面，37 项。QEMU 的其余场景没有用它重跑。
+
 除了这些步骤，还用带内存检查的构建随机操作过：11 次，每次 540 到 765 个动作，中间反复杀掉 `psl-spaced` 和 `psl-shell`。没有内存错误，内存占用不增长（`psl-spaced` 约 290 MiB），
 窗口都还在。给 `psl-spaced` 喂过 1200 份改坏的状态文件和 6000 条乱写的命令，它没有退出。
 这些随机操作里有一次点按没有到应用，那个应用刚启动 0.16 秒。后来专门对着刚出现的窗口点了 330 多次，没有再现，原因没有查清。
 
-### 9.4 限制和没有验证的
+### 9.5 限制和没有验证的
 
 | 限制 | 说明 |
 |---|---|
