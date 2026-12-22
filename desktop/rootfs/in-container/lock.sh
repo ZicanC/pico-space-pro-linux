@@ -23,7 +23,9 @@ for r in $REPOS; do cp /lockdb/$r.db /tmp/db/sync/; done
 LATE=$(list late)
 if [ -n "$LATE" ]; then
   mkdir -p /cache/late-db /tmp/late /tmp/early
-  [ -s /cache/late-db/extra.db ] || { curl -fsSL -o /tmp/extra.db "$(arch=aarch64 repo=extra; eval "echo $MIRROR")/extra.db"; cp /tmp/extra.db /cache/late-db/extra.db; }
+  if [ ! -s /cache/late-db/extra.db ]; then
+    url=${MIRROR/\$arch/aarch64}; curl -fsSL -o /tmp/extra.db "${url/\$repo/extra}/extra.db"; cp /tmp/extra.db /cache/late-db/extra.db
+  fi
   tar -xf /tmp/db/sync/extra.db -C /tmp/early
   for p in $LATE; do
     rm -rf /tmp/early/"$p"-[0-9]*
