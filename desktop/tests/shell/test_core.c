@@ -676,7 +676,8 @@ test_names(void)
 	OK(sc_region_kind_from_name("knob") == -1 && sc_key_from_name("power") == -1);
 	OK(!strcmp(sc_phase_name(SC_BEGIN), "begin") && !strcmp(sc_phase_name(SC_MOVE), "move"));
 	OK(!strcmp(sc_phase_name(SC_END), "end") && !strcmp(sc_phase_name(SC_CANCEL), "cancel"));
-	static const char *const sources[] = {"none", "eyes", "head", "ctrl_left", "ctrl_right", "palm", "key", "program"};
+	static const char *const sources[] = {"none", "eyes", "head", "ctrl_left", "ctrl_right", "touch_left", "touch_right",
+	                                      "palm", "key", "program"};
 	static const char *const events[] = {"hover", "point", "down", "long", "drag", "up", "click", "move", "resize", "locked",
 	                                     "shown", "focus", "immersion", "action"};
 	static const char *const reasons[] = {"asked", "home", "replaced", "window", "outside", "away", "parent", "only", "room",
@@ -4323,6 +4324,7 @@ test_move_keyboard(void)
 	region(k, "a", SC_R_BUTTON, 0, 0, 744, 320);
 	region(k, "move", SC_R_MOVE, 300, 340, 144, 56);
 	DO(sc_show(&c, k, -1));
+	hand_at(1, 0.4, 1.1, -0.3); // not so close to it that it takes hold of what it is at (5.5)
 	look_region(k, "move");
 	clear();
 	pinch(1, true);
@@ -4359,7 +4361,7 @@ test_move_keyboard(void)
 	// The window with the focus goes somewhere else, the keyboard comes after it when it is put down.
 	was = c.nodes[k].pose;
 	grab(win);
-	carry(1, 0.12, 0, 0, 20);
+	carry(1, 0.20, 0, 0, 20);
 	rest(0.2);
 	NEAR3(c.nodes[k].pose.p, was.p, 0);
 	let_go();
@@ -4918,6 +4920,596 @@ test_long_frame(void)
 		SAYS("down click");
 		OK(event(SC_EV_CLICK, 0)->node == win);
 	}
+}
+
+/*
+ * Fingers that touch, hands that take hold (5.5).
+ */
+
+static int keys; // the keyboard
+
+// The place in front of a point of a node.
+static void
+above(int node, double x, double y, double depth, double out[3])
+{
+	struct sc_pose pose;
+	double m;
+	sc_node_drawn(&c, node, &pose, &m);
+	const double v[3] = {(x - c.nodes[node].w_dp / 2) * m, (c.nodes[node].h_dp / 2 - y) * m, depth};
+	rotate(pose.q, v, out);
+	for (int i = 0; i < 3; i++) {
+		out[i] += pose.p[i];
+	}
+}
+
+// The tip of the index finger is there, the thumb 6 cm behind it.
+static void
+tip_at(int hand, int node, double x, double y, double depth)
+{
+	above(node, x, y, depth, in.hand[hand].tip);
+	above(node, x, y, depth + 0.03, in.hand[hand].pinch_p);
+	in.hand[hand].tracked = in.hand[hand].tip_valid = true;
+}
+
+static struct
+{
+	double x, y, depth;
+} finger[2]; // where they are
+
+static void
+put_finger(int hand, int node, double x, double y, double depth)
+{
+	finger[hand].x = x;
+	finger[hand].y = y;
+	finger[hand].depth = depth;
+	tip_at(hand, node, x, y, depth);
+	frames(1);
+}
+
+// It goes on to there in a straight line, at this speed (m/s); the last step may be a shorter one.
+static void
+finger_to(int hand, int node, double x, double y, double depth, double speed)
+{
+	double m = c.nodes[node].mpdp, dx = x - finger[hand].x, dy = y - finger[hand].y, dz = depth - finger[hand].depth;
+	double x0 = finger[hand].x, y0 = finger[hand].y, z0 = finger[hand].depth;
+	double steps = hypot(hypot(dx * m, dy * m), dz) / (speed * FRAME);
+	for (int i = 1; i < steps + 1 - 1e-6; i++) {
+		double part = i < steps ? i / steps : 1;
+		put_finger(hand, node, x0 + dx * part, y0 + dy * part, z0 + dz * part);
+	}
+}
+
+static void
+dive(int hand, double depth, double speed) // straight in or out
+{
+	finger_to(hand, keys, finger[hand].x, finger[hand].y, depth, speed);
+}
+
+// A keyboard with two keys, and the eyes on it.
+static void
+touch_scene(void)
+{
+	scene(true);
+	keys = add("keyboard", SC_KEYBOARD, 744, 400);
+	region(keys, "a", SC_R_BUTTON, 0, 0, 370, 320);
+	region(keys, "b", SC_R_BUTTON, 374, 0, 370, 320);
+	region(keys, "move", SC_R_MOVE, 300, 340, 144, 56);
+	region(keys, "plate", SC_R_AREA, 0, 340, 200, 56);
+	DO(sc_show(&c, keys, -1));
+	hand_at(0, -0.4, 1.0, -0.2);
+	hand_at(1, 0.4, 1.0, -0.2);
+	look(keys, 372, 160);
+	clear();
+}
+
+static bool
+lit(int node, const char *name)
+{
+	return c.hover_node == node && c.hover_region == region_of(node, name);
+}
+
+static void
+test_touch_near(void)
+{
+	touch_scene();
+	OK(c.pointer == SC_BY_EYES);
+	put_finger(1, keys, 100, 100, 0.0455);
+	frames(5);
+	OK(c.pointer == SC_BY_EYES && !c.near[1].near);
+	put_finger(1, keys, 100, 100, 0.0445);
+	OK(c.pointer == SC_BY_TOUCH_RIGHT && lit(keys, "a")); // in the same frame, and not what the eyes look at
+	OK(event(SC_EV_HOVER, -1)->by == SC_BY_TOUCH_RIGHT);
+	put_finger(1, keys, 600, 100, 0.03);
+	OK(lit(keys, "b"));
+	put_finger(1, keys, 600, 100, 0.0495);
+	OK(c.pointer == SC_BY_TOUCH_RIGHT && lit(keys, "b"));
+	put_finger(1, keys, 600, 100, 0.0505);
+	OK(c.pointer == SC_BY_EYES);
+	put_finger(1, keys, 600, 100, 0.047);
+	OK(c.pointer == SC_BY_EYES);
+	SAYS("");
+	// The other hand in the same way, and the closer one of two.
+	put_finger(0, keys, 100, 100, 0.03);
+	OK(c.pointer == SC_BY_TOUCH_LEFT && lit(keys, "a"));
+	put_finger(1, keys, 600, 100, 0.02);
+	OK(c.pointer == SC_BY_TOUCH_RIGHT && lit(keys, "b"));
+	put_finger(0, keys, 100, 100, 0.01);
+	OK(c.pointer == SC_BY_TOUCH_LEFT && lit(keys, "a"));
+	// Beside the edge a hand is close as well, but its finger is not in front of anything.
+	touch_scene();
+	put_finger(1, keys, 744 + 0.03 / c.nodes[keys].mpdp, 160, 0.01);
+	OK(c.near[1].near && c.pointer == SC_BY_EYES);
+	put_finger(1, keys, 744 + 0.06 / c.nodes[keys].mpdp, 160, 0.01);
+	OK(!c.near[1].near);
+	// It has to be where the user looks: 35 degrees.
+	for (int i = 0; i < 2; i++) {
+		touch_scene();
+		double p[3], v[3];
+		tip_at(1, keys, 372, 160, 0.03);
+		memcpy(p, in.hand[1].pinch_p, sizeof(p)); // nearer to the head than the tip: the one that counts first is either
+		for (int k = 0; k < 3; k++) {
+			v[k] = in.hand[1].tip[k] - in.head.p[k];
+		}
+		hand_at(1, 0.4, 1.0, -0.2);
+		in.hand[1].tip_valid = false;
+		look_to(i ? 36.5 : 33.5, deg(atan2(v[1], hypot(v[0], v[2])))); // to the side of it
+		double side = deg(acos(cos(rad(i ? 36.5 : 33.5)) * pow(cos(atan2(v[1], hypot(v[0], v[2]))), 2) +
+		                       pow(sin(atan2(v[1], hypot(v[0], v[2]))), 2)));
+		OK(side < 35);
+		put_finger(1, keys, 372, 160, 0.03);
+		OK(c.near[1].near);
+	}
+	touch_scene();
+	look_to(0, 20); // the keyboard is far below that
+	put_finger(1, keys, 300, 160, 0.03);
+	OK(!c.near[1].near && c.pointer == SC_BY_EYES);
+	look(keys, 372, 160);
+	OK(c.near[1].near);
+	look_to(0, 20); // once it is close it stays so
+	OK(c.near[1].near && c.pointer == SC_BY_TOUCH_RIGHT);
+	// Without the eyes the head counts.
+	touch_scene();
+	in.gaze_valid = false;
+	rest(0.6);
+	OK(c.pointer == SC_BY_HEAD);
+	put_finger(1, keys, 372, 40, 0.03);
+	double to[3];
+	for (int k = 0; k < 3; k++) {
+		to[k] = in.hand[1].tip[k] - in.head.p[k];
+	}
+	OK(c.near[1].near == (deg(atan2(-to[1], hypot(to[0], to[2]))) <= 35));
+	// Switched off.
+	touch_scene();
+	c.cfg.touch = false;
+	put_finger(1, keys, 100, 100, 0.03);
+	dive(1, -0.02, 0.1);
+	OK(c.pointer == SC_BY_EYES && !c.near[1].near);
+	SAYS("");
+}
+
+static void
+test_touch_press(void)
+{
+	touch_scene();
+	put_finger(1, keys, 100, 100, 0.03);
+	clear();
+	dive(1, 0.0042, 0.1);
+	SAYS("");
+	dive(1, 0.0038, 0.1);
+	SAYS("down");
+	const struct sc_event *e = event(SC_EV_DOWN, 0);
+	OK(e->node == keys && e->region == region_of(keys, "a") && e->by == SC_BY_TOUCH_RIGHT);
+	NEAR(e->x, 100, 1e-6);
+	NEAR(e->y, 100, 1e-6);
+	dive(1, -0.015, 0.1); // pushed through it
+	dive(1, 0.0054, 0.1);
+	SAYS("down");
+	dive(1, 0.0058, 0.1);
+	SAYS("down click");
+	OK(event(SC_EV_CLICK, 0)->by == SC_BY_TOUCH_RIGHT);
+	OK(count(SC_EV_HOVER) == 0 && lit(keys, "a")); // nothing flickers
+	// Once more, without going far away.
+	dive(1, 0.003, 0.1);
+	dive(1, 0.010, 0.1);
+	SAYS("down click down click");
+	// Fast and straight it counts from 25 mm on.
+	for (int i = 0; i < 4; i++) {
+		touch_scene();
+		double speed = i == 1 ? 0.18 : 0.3;
+		put_finger(1, keys, 100, 100, 0.045);
+		put_finger(1, keys, 100, 100, 0.044);
+		clear();
+		if (i == 2 || i == 3) { // at an angle
+			double aside = tan(rad(i == 2 ? 25 : 35)) * 0.024 / c.nodes[keys].mpdp;
+			finger_to(1, keys, 100 + aside, 100, 0.020, speed);
+		} else {
+			while (finger[1].depth - speed * FRAME > 0.025) {
+				put_finger(1, keys, 100, 100, finger[1].depth - speed * FRAME);
+			}
+			SAYS("");
+			put_finger(1, keys, 100, 100, finger[1].depth - speed * FRAME);
+			finger[1].depth = 0.020;
+			tip_at(1, keys, 100, 100, 0.020);
+			frames(1);
+		}
+		SAYS(i == 0 || i == 2 ? "down" : "");
+		// It stops there and comes back: 5.6 mm are enough.
+		dive(1, 0.0252, 0.1);
+		SAYS(i == 0 || i == 2 ? "down" : "");
+		dive(1, 0.0262, 0.1);
+		SAYS(i == 0 || i == 2 ? "down click" : "");
+	}
+	// Taken back fast it has let go before it is out again.
+	touch_scene();
+	put_finger(1, keys, 100, 100, 0.02);
+	clear();
+	dive(1, -0.030, 0.15);
+	SAYS("down");
+	dive(1, -0.020, 0.3);
+	SAYS("down click");
+	OK(c.pointer == SC_BY_TOUCH_RIGHT); // the eyes do not take over for this moment
+	dive(1, -0.030, 0.3);
+	dive(1, 0.004, 0.3);
+	SAYS("down click"); // and it touches nothing again before it has been in front
+	dive(1, 0.020, 0.3);
+	dive(1, 0.001, 0.15);
+	SAYS("down click down");
+	// Taken back slowly it has not.
+	touch_scene();
+	put_finger(1, keys, 100, 100, 0.02);
+	clear();
+	dive(1, -0.015, 0.15);
+	dive(1, 0.004, 0.15);
+	SAYS("down");
+}
+
+static void
+test_touch_blocked(void)
+{
+	// From behind, and from the side.
+	touch_scene();
+	put_finger(1, keys, 100, 100, -0.02);
+	clear();
+	dive(1, 0.003, 0.1);
+	SAYS("");
+	dive(1, 0.010, 0.1);
+	dive(1, 0.002, 0.1);
+	SAYS("down");
+	touch_scene();
+	put_finger(1, keys, -40, 100, 0.002);
+	clear();
+	finger_to(1, keys, 100, 100, 0.002, 0.1);
+	SAYS("");
+	// The area between the buttons takes the finger, and does nothing.
+	touch_scene();
+	put_finger(1, keys, 100, 368, 0.02);
+	clear();
+	dive(1, -0.01, 0.1);
+	OK(c.near[1].down);
+	finger_to(1, keys, 100, 200, -0.01, 0.1); // slides to a key
+	SAYS("");
+	dive(1, 0.02, 0.1);
+	SAYS("");
+	dive(1, -0.01, 0.1);
+	SAYS("down");
+	// Thumb and finger are about to pinch.
+	touch_scene();
+	put_finger(1, keys, 100, 100, 0.02);
+	clear();
+	in.hand[1].pinch_m = 0.028;
+	dive(1, -0.01, 0.1);
+	SAYS("");
+	in.hand[1].pinch_m = 0.05;
+	frames(2);
+	SAYS(""); // it is in there already
+	dive(1, 0.02, 0.1);
+	dive(1, -0.01, 0.1);
+	SAYS("down");
+	// 0.6 s after a pinch.
+	for (int i = 0; i < 2; i++) {
+		touch_scene();
+		put_finger(1, keys, 100, 368, 0.02); // over the plate, where nothing can be held
+		clear();
+		in.hand[1].pinch_m = 0.005;
+		frames(3);
+		SAYS("");
+		in.hand[1].pinch_m = 0.05;
+		double open = now;
+		put_finger(1, keys, 100, 100, 0.02);
+		rest(open + (i ? 0.62 : 0.5) - now);
+		dive(1, 0.002, 0.3);
+		SAYS(i ? "down" : "");
+	}
+	// The hand is lost while it touches; when it is back the finger has to come out first.
+	touch_scene();
+	put_finger(1, keys, 100, 100, 0.02);
+	clear();
+	dive(1, -0.01, 0.1);
+	in.hand[1].tracked = false;
+	rest(0.08);
+	SAYS("down");
+	rest(0.05);
+	SAYS("down up");
+	in.hand[1].tracked = true;
+	frames(3);
+	SAYS("down up");
+	// The keyboard goes away under the finger. What is behind it is not touched by the same finger.
+	touch_scene();
+	set_window(win, 0, elevation_of(keys), 0.47);
+	put_finger(1, keys, 300, 100, 0.02);
+	clear();
+	dive(1, 0.001, 0.1);
+	SAYS("down");
+	double at[3];
+	memcpy(at, in.hand[1].tip, sizeof(at));
+	DO(sc_hide(&c, keys));
+	SAYS("down up");
+	for (int i = 0; i < 20; i++) {
+		in.hand[1].tip[1] -= 0.003;
+		in.hand[1].tip[2] -= 0.004;
+		frames(1);
+	}
+	SAYS("down up");
+	// Behind a dialog nothing is touched.
+	touch_scene();
+	int d = add("dialog", SC_DIALOG, 480, 240);
+	region(d, "button:0", SC_R_BUTTON, 0, 0, 480, 240);
+	set_window(win, 0, 0, 0.6);
+	DO(sc_show(&c, d, -1));
+	look(d, 240, 120);
+	put_finger(1, win, 100, 100, 0.02);
+	clear();
+	finger_to(1, win, 100, 100, -0.01, 0.1);
+	SAYS("");
+}
+
+static void
+test_touch_hold(void)
+{
+	// Held still.
+	touch_scene();
+	put_finger(1, keys, 100, 100, 0.02);
+	clear();
+	dive(1, 0.001, 0.1);
+	rest(0.39);
+	SAYS("down");
+	rest(0.07);
+	SAYS("down long");
+	dive(1, 0.02, 0.1);
+	SAYS("down long up!");
+	OK(event(SC_EV_UP, 0)->flag);
+	// A key that the finger slides on: 3 cm.
+	for (int i = 0; i < 2; i++) {
+		touch_scene();
+		put_finger(1, keys, 100, 100, 0.02);
+		clear();
+		dive(1, 0.001, 0.1);
+		finger_to(1, keys, 100 + (i ? 0.031 : 0.029) / c.nodes[keys].mpdp, 100, 0.001, 0.3);
+		finger_to(1, keys, finger[1].x, 100, 0.02, 0.1);
+		SAYS(i ? "down up" : "down click");
+	}
+	// A list: 12 mm, then it goes with the finger.
+	touch_scene();
+	DO(sc_show(&c, library, -1));
+	head(0, 1.6, c.nodes[library].pose.p[2] + 0.75, 0, 0); // the user has gone up to it
+	look_region(library, "app:1");
+	double m = c.nodes[library].mpdp;
+	put_finger(1, library, 390, 290, 0.02);
+	clear();
+	finger_to(1, library, 390, 290, 0.001, 0.1);
+	finger_to(1, library, 390 - 0.011 / m, 290, 0.001, 0.1);
+	SAYS("down");
+	finger_to(1, library, 390 - 0.10 / m, 290, 0.001, 0.2);
+	rest(0.15);
+	SAYS("down drag(begin) drag(move)");
+	OK(event(SC_EV_DRAG, -1)->region == region_of(library, "grid"));
+	NEAR(event(SC_EV_DRAG, -1)->dx, -0.10 / m, 1e-6);
+	NEAR(event(SC_EV_DRAG, -1)->x, 390 - 0.10 / m, 1e-6);
+	NEAR(event(SC_EV_DRAG, -1)->dy, 0, 1e-6);
+	finger_to(1, library, finger[1].x, 290, 0.02, 0.1);
+	SAYS("down drag(begin) drag(move) drag(end) up");
+	// The content of a window close by: the same, and no point of a moment ago as with the eyes.
+	touch_scene();
+	set_window(win, 0, 0, 0.55);
+	look(win, 640, 400);
+	put_finger(1, win, 700, 300, 0.02);
+	clear();
+	finger_to(1, win, 700, 300, 0.001, 0.1);
+	finger_to(1, win, 700, 300, 0.02, 0.1);
+	SAYS("down click");
+	NEAR(event(SC_EV_CLICK, 0)->x, 700, 1e-6);
+	NEAR(event(SC_EV_CLICK, 0)->y, 300, 1e-6);
+	OK(c.focus == win && count(SC_EV_POINT) == 0);
+}
+
+static void
+test_touch_moves(void)
+{
+	// The bar of a window close by, pushed aside with a finger. How deep it is in there means nothing.
+	touch_scene();
+	DO(sc_hide(&c, keys));
+	set_window(win, 0, 10, 0.55);
+	look(win, 640, 700);
+	struct sc_pose was = c.nodes[win].pose;
+	put_finger(1, bar, 150, 52, 0.02);
+	clear();
+	double begin[3], moved[3];
+	memcpy(begin, in.hand[1].tip, sizeof(begin));
+	for (int i = 0; i < 10; i++) { // straight in
+		double p[3];
+		above(bar, 150, 52, 0.02 - 0.003 * (i + 1), p);
+		memcpy(in.hand[1].tip, p, sizeof(p));
+		frames(1);
+	}
+	SAYS("down");
+	memcpy(begin, in.hand[1].tip, sizeof(begin));
+	for (int i = 0; i < 20; i++) {
+		in.hand[1].tip[0] += 0.004;
+		in.hand[1].pinch_p[0] += 0.004;
+		frames(1);
+	}
+	rest(0.2);
+	SAYS("down move(begin) move(move)");
+	OK(event(SC_EV_WINDOW_MOVE, 0)->node == win && event(SC_EV_WINDOW_MOVE, 0)->by == SC_BY_TOUCH_RIGHT);
+	for (int k = 0; k < 3; k++) {
+		moved[k] = was.p[k] + (k == 0 ? 0.08 : 0);
+	}
+	NEAR3(c.nodes[win].pose.p, moved, 2e-3); // it keeps to the plane it was in, and turns to the head
+	double n[3], out[3] = {0, 0, 1};
+	rotate(was.q, out, n);
+	for (int i = 0; i < 6; i++) { // deeper
+		for (int k = 0; k < 3; k++) {
+			in.hand[1].tip[k] -= 0.004 * n[k];
+		}
+		frames(1);
+	}
+	NEAR3(c.nodes[win].pose.p, moved, 2e-3);
+	for (int i = 0; i < 30; i++) {
+		for (int k = 0; k < 3; k++) {
+			in.hand[1].tip[k] += 0.004 * n[k];
+		}
+		frames(1);
+	}
+	SAYS("down move(begin) move(move) move(end) up");
+}
+
+static void
+test_touch_two(void)
+{
+	// Both hands type: the second key goes down before the first one is up.
+	touch_scene();
+	put_finger(0, keys, 100, 100, 0.02);
+	put_finger(1, keys, 600, 100, 0.02);
+	clear();
+	dive(0, 0.002, 0.1);
+	SAYS("down");
+	dive(1, 0.002, 0.1);
+	SAYS("down click down");
+	OK(event(SC_EV_CLICK, 0)->region == region_of(keys, "a") && event(SC_EV_CLICK, 0)->by == SC_BY_TOUCH_LEFT);
+	OK(event(SC_EV_DOWN, 1)->region == region_of(keys, "b") && event(SC_EV_DOWN, 1)->by == SC_BY_TOUCH_RIGHT);
+	OK(lit(keys, "b"));
+	dive(0, 0.02, 0.1);
+	SAYS("down click down"); // the first finger has done its work
+	dive(1, 0.02, 0.1);
+	SAYS("down click down click");
+	// In the same frame.
+	clear();
+	tip_at(0, keys, 100, 100, 0.001);
+	tip_at(1, keys, 600, 100, 0.001);
+	frames(1);
+	SAYS("down click down");
+	OK(event(SC_EV_CLICK, 0)->region == region_of(keys, "a"));
+	// A pinch from afar with one hand while the finger of the other one is close to the keyboard: what the eyes look at.
+	touch_scene();
+	set_window(win, 0, 5, 1.5);
+	put_finger(0, keys, 100, 100, 0.03);
+	look(win, 640, 400);
+	OK(c.pointer == SC_BY_TOUCH_LEFT && lit(keys, "a"));
+	clear();
+	pinch(1, true);
+	frames(3);
+	SAYS("down");
+	OK(event(SC_EV_DOWN, 0)->node == win && event(SC_EV_DOWN, 0)->by == SC_BY_EYES);
+	// While that is held the finger does not count.
+	dive(0, 0.001, 0.1);
+	SAYS("down");
+	pinch(1, false);
+	frames(1);
+	SAYS("down click");
+	frames(2);
+	SAYS("down click");
+	dive(0, 0.02, 0.1);
+	dive(0, 0.001, 0.1);
+	SAYS("down click down");
+}
+
+static void
+test_touch_grab(void)
+{
+	// Right at the bar, while the eyes are somewhere else on the window: it goes wherever the hand goes.
+	touch_scene();
+	DO(sc_hide(&c, keys));
+	set_window(win, 0, 10, 0.60);
+	look(win, 640, 600);
+	struct sc_pose was = c.nodes[win].pose;
+	double p[3];
+	above(bar, 150, 52, 0.01, p);
+	hand_at(1, p[0], p[1], p[2]);
+	in.hand[1].tip_valid = false;
+	frames(2);
+	OK(c.near[1].near && c.pointer == SC_BY_EYES);
+	clear();
+	pinch(1, true);
+	frames(2);
+	SAYS("down");
+	OK(event(SC_EV_DOWN, 0)->node == bar && event(SC_EV_DOWN, 0)->by == SC_BY_TOUCH_RIGHT && lit(bar, "move"));
+	carry(1, 0.05, 0.02, -0.10, 20);
+	rest(0.2);
+	double want[3] = {was.p[0] + 0.05, was.p[1] + 0.02, was.p[2] - 0.10};
+	NEAR3(c.nodes[win].pose.p, want, 1e-9);
+	let_go();
+	SAYS("down move(begin) move(move) move(end) up");
+	NEAR3(c.nodes[win].pose.p, want, 1e-9);
+	// Far away from everything the same hand does what the eyes say, one to more than one.
+	hand_at(1, 0.4, 1.0, -0.2);
+	look_region(bar, "move");
+	clear();
+	pinch(1, true);
+	frames(2);
+	OK(event(SC_EV_DOWN, 0)->by == SC_BY_EYES);
+	let_go();
+	// Right at the window, but the eyes are not there: they count.
+	touch_scene();
+	DO(sc_hide(&c, keys));
+	set_window(win, -20, 0, 0.60);
+	above(win, 100, 400, 0.01, p);
+	look(win, 100, 400);
+	hand_at(1, p[0], p[1], p[2]);
+	frames(2);
+	OK(c.near[1].near);
+	look_to(70, 0);
+	clear();
+	pinch(1, true);
+	frames(2);
+	SAYS("");
+	let_go();
+	look(win, 200, 400);
+	clear();
+	pinch(1, true);
+	frames(2);
+	SAYS("down");
+	OK(event(SC_EV_DOWN, 0)->by == SC_BY_TOUCH_RIGHT);
+	NEAR(event(SC_EV_DOWN, 0)->x, 100, 1e-6);
+	let_go();
+	// A corner: the point may be a little outside.
+	touch_scene();
+	DO(sc_hide(&c, keys));
+	set_window(win, 0, 0, 0.60);
+	look(win, 1200, 700);
+	above(win, 1290, 810, 0.005, p);
+	hand_at(1, p[0], p[1], p[2]);
+	in.hand[1].tip_valid = false;
+	frames(2);
+	clear();
+	pinch(1, true);
+	frames(2);
+	double m = c.nodes[win].mpdp;
+	carry(1, 0.05, -0.03, 0, 20);
+	rest(0.3);
+	let_go();
+	SAYS("resize(begin) resize(move) resize(end)");
+	NEAR(c.nodes[win].w_dp, 2 * floor((1280 + 2 * 0.05 / m) / 2 + 0.5), 2.1);
+	NEAR(c.nodes[win].h_dp, 2 * floor((800 + 2 * 0.03 / m) / 2 + 0.5), 2.1);
+	// The finger was on a key when the hand closed: the key is not typed, the hand holds what it is at.
+	touch_scene();
+	put_finger(1, keys, 372, 368, 0.02);
+	clear();
+	dive(1, 0.001, 0.1);
+	SAYS("down");
+	pinch(1, true);
+	frames(2);
+	SAYS("down up down");
+	OK(!event(SC_EV_UP, 0)->flag);
 }
 
 /*
@@ -6321,7 +6913,7 @@ static struct
 	int node, held; // of the press
 	enum sc_source by;
 	bool palm;
-	int nmoves, nresizes, nclicks, ndrags, nlongs, npalms, nhomes, npanels;
+	int nmoves, nresizes, nclicks, ndrags, nlongs, npalms, nhomes, npanels, ntouches, ngrabs;
 } told;
 
 static long step_no;
@@ -6360,6 +6952,10 @@ told_press(const struct sc_event *e)
 	switch (e->type) {
 	case SC_EV_DOWN:
 		HOLDS(told.press == IDLE && e->by != SC_BY_NONE && e->by != SC_BY_PALM);
+		if (e->by == SC_BY_TOUCH_LEFT || e->by == SC_BY_TOUCH_RIGHT) {
+			HOLDS(c.press.active || nev > 1); // it may be over already
+			*(in.hand[e->by - SC_BY_TOUCH_LEFT].pinch_m < 0.02 ? &told.ngrabs : &told.ntouches) += 1;
+		}
 		told.press = DOWN;
 		told.node = e->node;
 		told.held = -1;
@@ -6687,6 +7283,13 @@ static struct
 	double hand_v[2][3], at[2][3];              // where a controller points
 	bool raised[2];
 	bool with_ctrl;
+	struct
+	{
+		int left, node;                  // frames; 0: the finger is only somewhere by the thumb
+		double x, y, depth, vx, vy, v;   // where it is on the node, per frame
+		double deepest;
+		bool grab;                       // the hand closes when it is there
+	} poke[2];
 } body;
 
 static int
@@ -6846,6 +7449,66 @@ walk_hand(int h)
 	}
 }
 
+// The tip of the index finger: by the thumb, or on its way into something and out of it again.
+static void
+walk_finger(int h)
+{
+	struct sc_hand_in *s = &in.hand[h];
+	s->tip_valid = !once_in(60);
+	if (body.poke[h].left > 0 && !c.nodes[body.poke[h].node].visible) {
+		body.poke[h].left = 0;
+	}
+	int i;
+	if (body.poke[h].left == 0 && once_in(60) && (i = any_node(true)) >= 0) {
+		const struct sc_node *n = &c.nodes[i];
+		double x = some(-20, n->w_dp + 20), y = some(-20, n->h_dp + 20);
+		if (n->nregions > 0 && !once_in(5)) {
+			const struct sc_region *r = &n->regions[upto(n->nregions)];
+			x = r->x + some(0, 1) * r->w;
+			y = r->y + some(0, 1) * r->h;
+		}
+		body.poke[h].left = 20 + upto(100);
+		body.poke[h].node = i;
+		body.poke[h].x = x;
+		body.poke[h].y = y;
+		body.poke[h].depth = once_in(6) ? some(-0.03, 0) : some(0.01, 0.05);
+		body.poke[h].v = -some(0.02, 0.6) * FRAME;
+		body.poke[h].vx = once_in(3) ? some(-12, 12) : 0;
+		body.poke[h].vy = once_in(3) ? some(-12, 12) : 0;
+		body.poke[h].deepest = some(-0.04, 0.02);
+		body.poke[h].grab = once_in(3);
+		if (!once_in(5)) {
+			point(i, x + some(-60, 60), y + some(-60, 60), eyes_at);
+			body.eyes_left = body.poke[h].left;
+			in.gaze_valid = true;
+		}
+		s->pinch_m = 0.06;
+	}
+	if (body.poke[h].left == 0) {
+		for (int k = 0; k < 3; k++) {
+			s->tip[k] = s->pinch_p[k] + some(-0.03, 0.03);
+		}
+		return;
+	}
+	body.poke[h].left--;
+	body.poke[h].depth += body.poke[h].v;
+	if (body.poke[h].v < 0 && body.poke[h].depth < body.poke[h].deepest) {
+		body.poke[h].v = once_in(3) ? 0 : once_in(2) ? some(0.02, 0.6) * FRAME : 0.0001;
+		s->pinch_m = body.poke[h].grab ? 0.005 : s->pinch_m;
+	}
+	if (body.poke[h].depth > 0.06) {
+		body.poke[h].v = -some(0.02, 0.6) * FRAME; // once more
+	}
+	body.poke[h].x += body.poke[h].vx;
+	body.poke[h].y += body.poke[h].vy;
+	above(body.poke[h].node, body.poke[h].x, body.poke[h].y, body.poke[h].depth, s->tip);
+	above(body.poke[h].node, body.poke[h].x, body.poke[h].y, body.poke[h].depth + (body.poke[h].grab ? 0.005 : 0.03), s->pinch_p);
+	s->tracked = !once_in(300);
+	s->pinch_m = s->pinch_m < 0.02 && once_in(20) ? 0.06 : s->pinch_m;
+	body.hand_left[h] = 3;
+	body.pinch_in = h == 1 ? -1 : body.pinch_in;
+}
+
 static void
 walk_ctrl(int h)
 {
@@ -6871,7 +7534,7 @@ walk_nonsense(void)
 {
 	static const double odd[] = {NAN, INFINITY, -INFINITY, 1e200, 0};
 	double *const number[] = {&in.head.p[1], &in.head.q[3], &in.gaze_d[2], &in.hand[0].pinch_m, &in.hand[1].pinch_p[1],
-	                          &in.hand[0].palm_n[0], &in.ctrl[1].aim.q[1], &in.ctrl[0].trigger, &in.ctrl[1].stick_y};
+	                          &in.hand[0].palm_n[0], &in.hand[0].tip[1], &in.ctrl[1].aim.q[1], &in.ctrl[0].trigger, &in.ctrl[1].stick_y};
 	int k = upto(COUNT(number));
 	double was = *number[k];
 	*number[k] = odd[upto(COUNT(odd))];
@@ -7045,6 +7708,7 @@ walk_step(void)
 	walk_eyes();
 	for (int h = 0; h < 2; h++) {
 		walk_hand(h);
+		walk_finger(h);
 		walk_ctrl(h);
 	}
 	bool known = c.have_head;
@@ -7100,6 +7764,8 @@ rescue(void)
 	memset(in.ctrl, 0, sizeof(in.ctrl));
 	in.head_valid = in.gaze_valid = true;
 	in.hand[0].tracked = in.hand[0].palm_valid = in.hand[1].palm_valid = body.raised[0] = body.raised[1] = false;
+	in.hand[1].tip_valid = false;
+	body.poke[0].left = body.poke[1].left = 0;
 	hand_at(1, in.head.p[0] + 0.2, in.head.p[1] - 0.35, in.head.p[2] - 0.3);
 	pinch(1, false);
 	c.cfg.pointing = SC_POINT_EYES;
@@ -7168,8 +7834,10 @@ walk(uint64_t seed, long steps)
 	for (step_no = 0; step_no < steps && failures < 30; step_no++) {
 		if (step_no % 3000 == 0) { // a new session
 			start(some(0, 100));
-			int moves[] = {told.nmoves, told.nresizes, told.nclicks, told.ndrags, told.nlongs, told.npalms, told.nhomes, told.npanels};
+			int moves[] = {told.nmoves, told.nresizes, told.nclicks, told.ndrags, told.nlongs,
+			               told.npalms, told.nhomes, told.npanels, told.ntouches, told.ngrabs};
 			memset(&told, 0, sizeof(told));
+			told.ntouches = moves[8], told.ngrabs = moves[9];
 			told.nmoves = moves[0], told.nresizes = moves[1], told.nclicks = moves[2], told.ndrags = moves[3];
 			told.nlongs = moves[4], told.npalms = moves[5], told.nhomes = moves[6], told.npanels = moves[7];
 			told.focus = told.hover = -1;
@@ -7198,10 +7866,12 @@ test_walk(void)
 	walk(walk_seed, walk_steps);
 	if (walk_steps >= 300000) { // then everything has happened, and often
 		OK(told.nmoves > 100 && told.nresizes > 100 && told.nclicks > 500 && told.ndrags > 500 && told.nlongs > 50);
-		OK(told.npalms > 40 && told.nhomes > 200 && told.npanels > 500);
+		OK(told.npalms > 40 && told.nhomes > 200 && told.npanels > 500 && told.ntouches > 500 && told.ngrabs > 100);
 	}
-	snprintf(note, sizeof(note), "%ld steps with %d clicks, %d long presses, %d drags, %d moves, %d resizes, %d palm presses, %d panels",
-	         walk_steps, told.nclicks, told.nlongs, told.ndrags, told.nmoves, told.nresizes, told.npalms / 2, told.npanels);
+	snprintf(note, sizeof(note),
+	         "%ld steps with %d clicks, %d long presses, %d drags, %d moves, %d resizes, %d palm presses, %d panels, %d touches, %d grabs",
+	         walk_steps, told.nclicks, told.nlongs, told.ndrags, told.nmoves, told.nresizes, told.npalms / 2, told.npanels,
+	         told.ntouches, told.ngrabs);
 }
 
 static const struct
@@ -7280,6 +7950,13 @@ static const struct
     {"5.3 a hand is lost", test_hand_lost},
     {"5.3 the head is lost", test_head_lost},
     {"5.3 something goes away while it is held", test_gone_while_held},
+    {"5.5 which hand is close", test_touch_near},
+    {"5.5 a finger touches", test_touch_press},
+    {"5.5 when it does not", test_touch_blocked},
+    {"5.5 holding and sliding", test_touch_hold},
+    {"5.5 pushing a window aside", test_touch_moves},
+    {"5.5 two hands", test_touch_two},
+    {"5.5 a hand takes hold", test_touch_grab},
     {"5.4 the palm button appears", test_palm_appears},
     {"5.4 without the eyes, and with two hands", test_palm_pointer},
     {"5.4 it stays", test_palm_stays},

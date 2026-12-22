@@ -146,6 +146,8 @@ struct sc_hand_in
 	bool tracked;      // the tips of thumb and index finger are known
 	double pinch_m;    // distance between them
 	double pinch_p[3]; // the point between them
+	bool tip_valid;    // the tip of the index finger is known
+	double tip[3];
 	bool palm_valid;   // the four below are known
 	double palm_p[3];  // middle of the palm
 	double palm_n[3];  // unit vector out of the palm
@@ -203,11 +205,14 @@ enum sc_source
 	SC_BY_HEAD,       // the middle of the view; clicking with a pinch
 	SC_BY_CTRL_LEFT,  // the ray of a controller and its trigger
 	SC_BY_CTRL_RIGHT,
+	SC_BY_TOUCH_LEFT, // the tip of a finger, or a pinch right at the thing (5.5)
+	SC_BY_TOUCH_RIGHT,
 	SC_BY_PALM,
 	SC_BY_KEY,
 	SC_BY_PROGRAM, // a command or the shell asked for it
 };
-const char *sc_source_name(enum sc_source source); // "none", "eyes", "head", "ctrl_left", "ctrl_right", "palm", "key", "program"
+// "none", "eyes", "head", "ctrl_left", "ctrl_right", "touch_left", "touch_right", "palm", "key", "program"
+const char *sc_source_name(enum sc_source source);
 
 enum sc_event_type
 {
@@ -295,6 +300,7 @@ struct sc_config
 	double min_w, min_h; // smallest and largest window (dp)
 	double max_w, max_h;
 	bool palm;           // the palm button is used
+	bool touch;          // fingers can touch things (5.5)
 };
 
 /*
@@ -307,6 +313,7 @@ struct sc_press
 	bool active;
 	enum sc_source by;
 	int hand;     // 0, 1: the hand or controller that holds it
+	bool finger;  // by touch: the tip of the index finger is on it; false: two fingers have taken hold of it
 	int node, region;
 	int corner;   // 0 top left, 1 top right, 2 bottom left, 3 bottom right of the window node; -1: none
 	int scroll;   // the scroll region the press is in, or -1
@@ -317,7 +324,7 @@ struct sc_press
 	double x0, y0;    // where it began (dp in the node)
 	double x, y;      // where the held point is now
 	double point0[3]; // the same, room frame
-	double hand0[3];  // hands: the pinch point relative to the neck when it began
+	double hand0[3];  // hands: the pinch point relative to the neck when it began; by touch: the point in the room
 	double neck0[3];
 	double gain;      // hands: how much further than the hand the held point goes
 	double ray_len;   // controllers: distance to the held point along the ray
@@ -333,6 +340,21 @@ struct sc_seen
 	double t;
 	int node;
 	double x, y;
+};
+
+// A hand that may be close to something (5.5).
+struct sc_near
+{
+	bool near;   // so close that it touches and takes hold of things
+	int node;    // what the finger is in front of and will touch next, or -1
+	double depth; // how far in front of it (m)
+	bool down;   // the finger has touched something and has not been taken back yet
+	double low;  // since then: the smallest distance in front of the surface
+	double p0[3], n0[3]; // since then: where that was, and the direction out of the surface
+	int on, back; // for how many frames the finger has been coming straight on, going straight back fast
+	double tip[3], t; // where it was in the last frame, and when that was; t < 0: not known
+	double up_t;      // when the finger was down last
+	double pinch_t;   // when the hand was closed last
 };
 
 struct sc_keystate
@@ -376,6 +398,7 @@ struct sc
 	double ctrl_seen[2]; // when it was tracked last
 	bool trig_down[2];
 	double ctrl_t;       // when a controller was used last
+	struct sc_near near[2]; // 5.5
 
 	// what is highlighted (4.3)
 	int hover_node, hover_region, hover_corner;

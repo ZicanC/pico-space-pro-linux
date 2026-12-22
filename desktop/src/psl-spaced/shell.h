@@ -2072,6 +2072,7 @@ sh_hand_in(int h, struct sc_hand_in *out)
 {
 	const struct sp_effector *ef = &sp.eff[SP_HAND_LEFT + h];
 	const XrHandJointLocationEXT *palm = &sp.joints[h][XR_HAND_JOINT_PALM_EXT];
+	const XrHandJointLocationEXT *tip = &sp.joints[h][XR_HAND_JOINT_INDEX_TIP_EXT];
 	const double down[3] = {0, -1, 0}, forth[3] = {0, 0, -1}; // out of the palm, along the fingers
 	out->tracked = ef->tracked;
 	if (!ef->tracked) {
@@ -2079,6 +2080,12 @@ sh_hand_in(int h, struct sc_hand_in *out)
 	}
 	out->pinch_m = ef->grip;
 	memcpy(out->pinch_p, ef->pose.p, sizeof(out->pinch_p));
+	out->tip_valid = (tip->locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) != 0;
+	if (out->tip_valid) {
+		out->tip[0] = tip->pose.position.x;
+		out->tip[1] = tip->pose.position.y;
+		out->tip[2] = tip->pose.position.z;
+	}
 	out->palm_valid = sp_located(palm->locationFlags);
 	if (out->palm_valid) {
 		struct sp_pose pose;

@@ -25,6 +25,18 @@
 #define DOCK_TURN 30    // what is opened from the dock comes up so much above it
 #define PANEL_DIST 1.5  // 3.4
 
+// 5.5, all in metres in front of the surface
+#define NEAR_IN 0.045     // a hand is close from here on,
+#define NEAR_OUT 0.050    // and no longer from here on
+#define NEAR_ANGLE 35     // degrees off the line of sight
+#define TOUCH_IN 0.004    // the finger touches
+#define TOUCH_EARLY 0.025 // the same when it comes straight on and fast
+#define TOUCH_OUT 0.0056  // it has let go when it has gone back so far
+#define TOUCH_FAST 0.2    // m/s
+#define TOUCH_STRAIGHT 30 // degrees off the perpendicular
+#define TOUCH_PINCH 0.6   // seconds after a pinch in which the finger does not touch
+#define TOUCH_AGAIN 0.3   // seconds after a touch in which nothing else points
+
 // What a ray meets.
 struct hit
 {
@@ -41,8 +53,12 @@ struct edges
 	bool trigger[2]; // the trigger has been pulled
 	bool seen[2];    // the controller has come into sight
 	bool ctrl_gone;  // the controller that points has been out of sight for longer than LOST
+	struct hit touch[2]; // what the finger has come down on; node -1: it has not
+	struct hit grab[2];  // what the hand has taken hold of; node -1: it has not
 };
 
+static bool eyes_count(const struct sc *c);
+static bool same_target(const struct hit *h, int node, int region, int corner);
 static void press_finish(struct sc *c, bool lost);
 static void step_in_front(struct sc *c, int i);
 static void palm_off(struct sc *c);
@@ -58,7 +74,9 @@ static const char *const kind_names[SC_KINDS] = {
 static const char *const region_kind_names[SC_R_KINDS] = {"button", "move", "slider", "scroll", "area"};
 static const char *const key_names[SC_KEYS] = {"crown", "function", "volume_up", "volume_down"};
 static const char *const phase_names[] = {"begin", "move", "end", "cancel"};
-static const char *const source_names[] = {"none", "eyes", "head", "ctrl_left", "ctrl_right", "palm", "key", "program"};
+static const char *const source_names[] = {
+    "none", "eyes", "head", "ctrl_left", "ctrl_right", "touch_left", "touch_right", "palm", "key", "program",
+};
 static const char *const event_names[] = {
     "hover", "point", "down",   "long",  "drag",  "up",        "click",
     "move",  "resize", "locked", "shown", "focus", "immersion", "action",
@@ -1858,10 +1876,16 @@ by_controller(enum sc_source by)
 	return by == SC_BY_CTRL_LEFT || by == SC_BY_CTRL_RIGHT;
 }
 
-static double
-long_time(enum sc_source by) // 4.4: from here on holding still means something
+static bool
+by_touch(enum sc_source by)
 {
-	return by_controller(by) ? 0.45 : 0.75;
+	return by == SC_BY_TOUCH_LEFT || by == SC_BY_TOUCH_RIGHT;
+}
+
+static double
+long_time(const struct sc_press *p) // 4.4: from here on holding still means something
+{
+	return by_controller(p->by) || p->finger ? 0.45 : 0.75;
 }
 
 // How near and how far something can be moved, and over which distance it gives way beyond that (3.2, 3.8).
@@ -2029,7 +2053,7 @@ press_finish(struct sc *c, bool lost)
 	}
 	if (p->corner < 0) {
 		send_press(c, still && !p->is_long ? SC_EV_CLICK : SC_EV_UP, still && p->is_long);
-	} else if (still && p->held < long_time(p->by) - EPS &&
+	} else if (still && p->held < long_time(p) - EPS &&
 	           inside(p->x0, p->y0, 0, 0, c->nodes[p->node].w_dp, c->nodes[p->node].h_dp)) {
 		// 3.3: nobody has pulled at it, so it was about what lies under the corner.
 		send_press(c, SC_EV_DOWN, false);
@@ -2095,9 +2119,10 @@ moved_by(const struct sc *c, int node, enum sc_region_kind kind)
 	return n->kind == SC_DOCK || n->kind == SC_KEYBOARD ? node : window_of(c, node);
 }
 
-// A hand or a controller closes. under: what the ray meets now; it counts only where nothing is lit.
+// A hand or a controller closes, or a finger touches. under: what the ray or the finger meets now; it counts only where
+// nothing is lit. finger: it touches
 static void
-press_begin(struct sc *c, const struct sc_input *in, const struct hit *under, int hand)
+press_begin(struct sc *c, const struct sc_input *in, const struct hit *under, int hand, bool finger)
 {
 	struct hit at = {.node = c->hover_node, .region = c->hover_region, .corner = c->hover_corner, .x = c->hover_x,
 	                 .y = c->hover_y};
@@ -2116,8 +2141,8 @@ press_begin(struct sc *c, const struct sc_input *in, const struct hit *under, in
 		look_back(c, &at);
 	}
 	struct sc_press *p = &c->press;
-	*p = (struct sc_press){.active = true, .by = c->pointer, .hand = hand, .node = at.node, .region = at.region,
-	                       .corner = at.corner, .scroll = -1, .target = moved_by(c, at.node, kind), .t0 = c->t,
+	*p = (struct sc_press){.active = true, .by = c->pointer, .hand = hand, .finger = finger, .node = at.node,
+	                       .region = at.region, .corner = at.corner, .scroll = -1, .target = moved_by(c, at.node, kind), .t0 = c->t,
 	                       .x0 = at.x, .y0 = at.y, .x = at.x, .y = at.y, .w0 = n->w_dp, .h0 = n->h_dp};
 	if (p->target < 0 && kind != SC_R_SLIDER) {
 		p->scroll = scroll_at(n, at.x, at.y);
@@ -2128,6 +2153,9 @@ press_begin(struct sc *c, const struct sc_input *in, const struct hit *under, in
 	double d = distance(c->head.p, p->point0);
 	if (by_controller(p->by)) {
 		p->ray_len = distance(c->ray_o, p->point0);
+	} else if (by_touch(p->by)) {
+		memcpy(p->hand0, finger ? in->hand[hand].tip : in->hand[hand].pinch_p, sizeof(p->hand0));
+		p->gain = 1;
 	} else {
 		const double *q = in->hand[hand].pinch_p;
 		sub(q, p->neck0, p->hand0);
@@ -2167,6 +2195,20 @@ held_way(struct sc *c, const struct sc_input *in, double dt, double by[3])
 		along(c->ray_o, c->ray_d, p->ray_len, held);
 		sub(held, p->point0, by);
 		return len(by) > 0.01 * fmax(1, p->ray_len);
+	}
+	if (by_touch(p->by)) {
+		// What a hand has got hold of goes exactly where the hand goes.
+		const struct sc_node *n = &c->nodes[p->node];
+		sub(p->finger ? in->hand[p->hand].tip : in->hand[p->hand].pinch_p, p->hand0, by);
+		if (!p->finger) {
+			return len(by) > 0.015;
+		}
+		// A finger pushes along the surface; how deep it is in there means nothing.
+		double out[3];
+		axis(p->pose0.q, 2, out);
+		along(by, out, -dot(by, out), by);
+		bool inner = p->corner < 0 && (p->region < 0 || p->scroll >= 0 || n->regions[p->region].kind == SC_R_SLIDER);
+		return len(by) > (inner ? 0.012 : 0.03);
 	}
 	double neck[3];
 	sc_neck(&c->head, neck);
@@ -2262,7 +2304,7 @@ press_step(struct sc *c, const struct sc_input *in, double dt, bool gone)
 	struct sc_press *p = &c->press;
 	bool ctrl = by_controller(p->by);
 	bool tracked = ctrl ? in->ctrl[p->hand].tracked : in->hand[p->hand].tracked;
-	bool closed = ctrl ? c->trig_down[p->hand] : c->hand_closed[p->hand];
+	bool closed = ctrl ? c->trig_down[p->hand] : p->finger ? c->near[p->hand].down : c->hand_closed[p->hand];
 	if (gone) {
 		press_finish(c, true);
 		return;
@@ -2274,7 +2316,7 @@ press_step(struct sc *c, const struct sc_input *in, double dt, bool gone)
 	}
 	bool still = !p->is_move && !p->is_drag && !p->is_resize && !p->dead;
 	// Holding still means nothing where something can be moved: whoever thinks for a second can still move it.
-	if (still && !p->is_long && p->corner < 0 && p->target < 0 && p->held >= long_time(p->by) - EPS) {
+	if (still && !p->is_long && p->corner < 0 && p->target < 0 && p->held >= long_time(p) - EPS) {
 		p->is_long = true;
 		send_press(c, SC_EV_LONG, false);
 	}
@@ -2321,6 +2363,12 @@ palm_off(struct sc *c)
 	}
 }
 
+static bool
+eyes_count(const struct sc *c) // 4.1: they are to point, and it is known where they look
+{
+	return c->cfg.pointing == SC_POINT_EYES && c->gaze_ok && c->t - c->gaze_t <= UNSEEN + EPS;
+}
+
 static void
 palm_place(const struct sc_hand_in *s, int hand, double out[3])
 {
@@ -2346,8 +2394,8 @@ palm_shown(const struct sc *c, const struct sc_hand_in *s, int hand, bool stay, 
 	sub(c->head.p, s->palm_p, head);
 	sub(s->palm_p, c->head.p, palm);
 	// Without the eyes the middle of the view counts, also when a controller points.
-	bool eyes = c->pointer == SC_BY_EYES;
-	const double *o = eyes ? c->ray_o : c->head.p, *d = eyes ? c->ray_d : look;
+	bool eyes = c->pointer == SC_BY_EYES || (by_touch(c->pointer) && eyes_count(c));
+	const double *o = eyes ? c->gaze_o : c->head.p, *d = eyes ? c->gaze_d : look;
 	for (int i = 0; i < 3; i++) {
 		to[i] = 0.75 * button[i] + 0.25 * s->palm_p[i] - o[i];
 	}
@@ -2731,6 +2779,7 @@ clean(struct sc_input *in)
 		struct sc_hand_in *h = &in->hand[i];
 		struct sc_ctrl_in *s = &in->ctrl[i];
 		h->tracked = h->tracked && isfinite(h->pinch_m) && sane(h->pinch_p, 3);
+		h->tip_valid = h->tip_valid && h->tracked && sane(h->tip, 3);
 		h->palm_valid = h->palm_valid && sane(h->palm_p, 3) && sane(h->palm_n, 3) && sane(h->palm_f, 3) && unit(h->palm_n) &&
 		                unit(h->palm_f) && isfinite(h->open);
 		s->tracked = s->tracked && isfinite(s->trigger) && isfinite(s->stick_y) && sane_pose(&s->aim);
@@ -2857,6 +2906,288 @@ hands_step(struct sc *c, const struct sc_input *in, double before, struct edges 
 	}
 }
 
+/*
+ * Fingers that touch, hands that take hold (5.5).
+ */
+
+// How far a point is in front of a node (negative: behind it), and what is under it there. INFINITY: nothing is
+static double
+in_front(const struct sc *c, int i, const double p[3], struct hit *h)
+{
+	struct sc_pose pose;
+	double mpdp, o[3], d[3];
+	*h = (struct hit){.node = i, .region = -1, .corner = -1};
+	sc_node_drawn(c, i, &pose, &mpdp);
+	axis(pose.q, 2, d);
+	along(p, d, 1, o); // from a metre in front of it straight at it
+	for (int k = 0; k < 3; k++) {
+		d[k] = -d[k];
+	}
+	return meets(c, o, d, h) ? h->dist - 1 : INFINITY;
+}
+
+// How far a point is from the nearest point of a node, and what is there.
+static double
+apart(const struct sc *c, int i, const double p[3], struct hit *h)
+{
+	const struct sc_node *n = &c->nodes[i];
+	struct sc_pose pose;
+	double mpdp, v[3], a[3][3];
+	sc_node_drawn(c, i, &pose, &mpdp);
+	sub(p, pose.p, v);
+	for (int k = 0; k < 3; k++) {
+		axis(pose.q, k, a[k]);
+	}
+	double x = n->w_dp / 2 + dot(v, a[0]) / mpdp, y = n->h_dp / 2 - dot(v, a[1]) / mpdp;
+	*h = (struct hit){.node = i, .region = -1, .corner = -1, .x = clamp(x, 0, n->w_dp), .y = clamp(y, 0, n->h_dp)};
+	double beside = hypot(x - h->x, y - h->y) * mpdp;
+	if (n->kind == SC_WINDOW) {
+		h->corner = corner_at(n, x, y);
+		if (h->corner >= 0) {
+			h->x = x;
+			h->y = y;
+		}
+	}
+	for (int r = n->nregions - 1; n->kind != SC_WINDOW && r >= 0 && h->region < 0; r--) {
+		const struct sc_region *e = &n->regions[r];
+		if (inside(h->x, h->y, e->x, e->y, e->w, e->h)) {
+			h->region = r;
+		}
+	}
+	return hypot(beside, dot(v, a[2]));
+}
+
+static bool
+within_reach(const struct sc *c, int i, bool modal)
+{
+	return c->nodes[i].visible && can_be_hit(c, i, modal);
+}
+
+// Whether a point is where the user looks.
+static bool
+looked_at(const struct sc *c, const double p[3])
+{
+	bool eyes = eyes_count(c);
+	double look[3], to[3];
+	forward(c->head.q, look);
+	sub(p, eyes ? c->gaze_o : c->head.p, to);
+	return angle(eyes ? c->gaze_d : look, to) <= NEAR_ANGLE + EPS;
+}
+
+static bool
+hand_near(const struct sc *c, const struct sc_hand_in *s, bool was)
+{
+	const double *p[2] = {s->pinch_p, s->tip};
+	bool modal = modal_open(c);
+	for (int k = 0; k < (s->tip_valid ? 2 : 1); k++) {
+		if (!was && !looked_at(c, p[k])) {
+			continue;
+		}
+		for (int i = 0; i < SC_MAX_NODES; i++) {
+			struct hit h;
+			if (within_reach(c, i, modal) && apart(c, i, p[k], &h) <= (was ? NEAR_OUT : NEAR_IN) + EPS) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// What two fingers that close at a point take hold of. What is drawn on top counts before what is a little nearer.
+static struct hit
+grabbed(const struct sc *c, const double p[3])
+{
+	int list[SC_MAX_NODES], n = drawing_order(c, list);
+	bool modal = modal_open(c);
+	struct hit best = {.node = -1, .region = -1, .corner = -1};
+	double least = NEAR_OUT + EPS;
+	while (n-- > 0) {
+		struct hit h;
+		if (!can_be_hit(c, list[n], modal)) {
+			continue;
+		}
+		double d = apart(c, list[n], p, &h);
+		const struct sc_node *m = &c->nodes[h.node];
+		if (d > least || (m->kind != SC_WINDOW && h.region < 0)) {
+			continue;
+		}
+		if (lights_up(m, h.region) || m->regions[h.region].kind == SC_R_SCROLL) {
+			best = h;
+			least = d - 0.01;
+		}
+	}
+	return best;
+}
+
+// Which finger points: the one that is closer to what it is in front of. One that has just touched something is still
+// about it, though it may not have come out of the surface yet. -1: none
+static int
+finger_points(const struct sc *c)
+{
+	const struct sc_near *l = &c->near[0], *r = &c->near[1];
+	if (l->node < 0 && r->node < 0) {
+		int last = l->up_t > r->up_t ? 0 : 1;
+		return c->t - c->near[last].up_t <= TOUCH_AGAIN + EPS ? last : -1;
+	}
+	return r->node < 0 || (l->node >= 0 && l->depth < r->depth) ? 0 : 1;
+}
+
+// How the finger moves towards the surface: counts the frames in which it does so fast and straight.
+static void
+finger_speed(struct sc_near *f, const double tip[3], const double out[3], double gap)
+{
+	double v[3], towards[3] = {-out[0], -out[1], -out[2]};
+	sub(tip, f->tip, v);
+	bool fast = f->t >= 0 && gap <= 0.05 + EPS && len(v) > 0;
+	f->on = fast && -dot(v, out) >= TOUCH_FAST * gap && angle(v, towards) <= TOUCH_STRAIGHT ? f->on + 1 : 0;
+	f->back = fast && dot(v, out) >= TOUCH_FAST * gap && angle(v, out) <= TOUCH_STRAIGHT ? f->back + 1 : 0;
+}
+
+// The finger has touched something: until it is taken back it touches nothing else.
+static void
+finger_down(struct sc_near *f, const struct sc_hand_in *s, double gap)
+{
+	double v[3];
+	finger_speed(f, s->tip, f->n0, gap);
+	sub(s->tip, f->p0, v);
+	double depth = dot(v, f->n0);
+	f->low = fmin(f->low, fmax(depth, 0));
+	if (depth >= f->low + TOUCH_OUT - EPS || f->back >= 2) {
+		f->down = false;
+	}
+}
+
+// What the finger is in front of now. It has to have been in front of something before it can touch it: a finger that
+// comes from behind or from the side does not.
+static void
+finger_ahead(const struct sc *c, struct sc_near *f, const double tip[3])
+{
+	bool modal = modal_open(c);
+	struct hit h;
+	if (f->node >= 0) {
+		f->depth = within_reach(c, f->node, modal) ? in_front(c, f->node, tip, &h) : INFINITY;
+		if (f->depth > NEAR_OUT + EPS) {
+			f->node = -1;
+		}
+	}
+	for (int i = 0; i < SC_MAX_NODES; i++) {
+		double d = i != f->node && within_reach(c, i, modal) ? in_front(c, i, tip, &h) : INFINITY;
+		if (d >= TOUCH_OUT && d <= NEAR_OUT + EPS && (f->node < 0 || d < f->depth)) {
+			f->node = i;
+			f->depth = d;
+			f->on = 0;
+		}
+	}
+}
+
+// Whether the finger comes down on what it is in front of.
+static bool
+finger_lands(const struct sc *c, struct sc_near *f, const struct sc_hand_in *s, double gap)
+{
+	struct sc_pose pose;
+	double mpdp, out[3];
+	sc_node_drawn(c, f->node, &pose, &mpdp);
+	axis(pose.q, 2, out);
+	finger_speed(f, s->tip, out, gap);
+	if (f->depth > TOUCH_IN + EPS && !(f->on >= 2 && f->depth <= TOUCH_EARLY + EPS)) {
+		return false;
+	}
+	memcpy(f->n0, out, sizeof(out));
+	along(s->tip, out, -f->depth, f->p0);
+	f->low = fmax(f->depth, 0);
+	f->back = 0;
+	return true;
+}
+
+static void
+near_step(struct sc *c, const struct sc_input *in, struct edges *e)
+{
+	for (int h = 0; h < 2; h++) {
+		const struct sc_hand_in *s = &in->hand[h];
+		struct sc_near *f = &c->near[h];
+		const struct sc_press *p = &c->press;
+		bool holds = p->active && p->hand == h && !by_controller(p->by);
+		if (e->gone[h] || !c->head_ok || !c->cfg.touch || c->palm_hand == h || (holds && !by_touch(p->by))) {
+			if (holds && by_touch(p->by)) {
+				press_finish(c, true);
+			}
+			f->near = f->down = false;
+			f->node = f->t = -1;
+			f->up_t = NEVER;
+			continue;
+		}
+		if (!s->tracked) {
+			f->t = -1; // out of sight for a moment: everything stays as it is
+			continue;
+		}
+		if (c->hand_closed[h]) {
+			f->pinch_t = c->t;
+		}
+		double gap = c->t - f->t;
+		if (f->t >= 0 && gap <= 0) {
+			continue;
+		}
+		f->near = f->down || holds || hand_near(c, s, f->near);
+		if (e->pinch[h] && f->near && (f->down || looked_at(c, s->pinch_p))) {
+			// The finger was only on its way to a pinch.
+			if (holds) {
+				press_finish(c, true);
+			}
+			e->pinch[h] = f->down = false;
+			f->node = -1;
+			e->grab[h] = grabbed(c, s->pinch_p);
+		} else if (!s->tip_valid || !f->near) {
+			if (holds && p->finger) {
+				press_finish(c, true);
+			}
+			f->down = false;
+			f->node = -1;
+		} else if (f->down) {
+			finger_down(f, s, gap);
+			f->up_t = c->t;
+			if (!f->down) {
+				finger_ahead(c, f, s->tip); // it may come back at once
+			}
+		} else {
+			bool ahead = f->node >= 0;
+			finger_ahead(c, f, s->tip);
+			if (f->node >= 0 && ahead && finger_lands(c, f, s, gap)) {
+				if (s->pinch_m >= c->cfg.pinch_open_m && c->t - f->pinch_t > TOUCH_PINCH) {
+					in_front(c, f->node, s->tip, &e->touch[h]);
+					f->down = true;
+				}
+				f->node = -1;
+			}
+		}
+		memcpy(f->tip, s->tip, sizeof(f->tip));
+		f->t = s->tip_valid ? c->t : -1;
+	}
+}
+
+// A finger has touched something, or two have taken hold of it.
+static void
+touch_begin(struct sc *c, const struct sc_input *in, const struct hit *at, int hand, bool finger)
+{
+	const struct hit nothing = {.node = -1, .region = -1, .corner = -1};
+	if (c->palm_down || (c->press.active && !c->press.finger)) {
+		return; // something is being held: what the other hand brushes against meanwhile does not count
+	}
+	if (c->press.active) {
+		press_finish(c, false); // the next key is pressed before the last one was released
+	}
+	if (!within_reach(c, at->node, modal_open(c))) {
+		return; // that has just made it go away
+	}
+	c->pointer = hand == 0 ? SC_BY_TOUCH_LEFT : SC_BY_TOUCH_RIGHT;
+	struct hit lit = lights_up(&c->nodes[at->node], at->region) ? *at : nothing;
+	if (!same_target(&lit, c->hover_node, c->hover_region, c->hover_corner)) {
+		hover_set(c, &lit);
+	}
+	c->hover_x = lit.x;
+	c->hover_y = lit.y;
+	press_begin(c, in, at, hand, finger);
+}
+
 static void
 controllers_step(struct sc *c, const struct sc_input *in, double before, struct edges *e)
 {
@@ -2915,7 +3246,9 @@ choose_pointer(struct sc *c, const struct sc_input *in, struct edges *e)
 		}
 		return;
 	}
-	if ((e->pinch[0] || e->pinch[1]) && c->t - c->ctrl_t >= 1.5 - EPS) {
+	bool used = e->pinch[0] || e->pinch[1] || e->grab[0].node >= 0 || e->grab[1].node >= 0 || e->touch[0].node >= 0 ||
+	            e->touch[1].node >= 0;
+	if (used && c->t - c->ctrl_t >= 1.5 - EPS) {
 		c->ctrl_on = false;
 	} else if (c->t - c->ctrl_seen[c->ctrl] > UNSEEN + EPS) {
 		c->ctrl_on = false;
@@ -2934,8 +3267,14 @@ pointer_step(struct sc *c, const struct sc_input *in, struct edges *e)
 	if (!busy) {
 		choose_pointer(c, in, e);
 	}
+	bool elsewhere = e->pinch[0] || e->pinch[1] || (c->ctrl_on && e->trigger[c->ctrl]);
+	int finger = busy || elsewhere ? -1 : finger_points(c);
 	if (!c->head_ok) {
 		c->pointer = SC_BY_NONE;
+	} else if (finger >= 0) {
+		c->pointer = finger == 0 ? SC_BY_TOUCH_LEFT : SC_BY_TOUCH_RIGHT;
+	} else if (busy && by_touch(c->press.by)) {
+		c->pointer = c->press.by;
 	} else if (c->ctrl_on) {
 		const struct sc_ctrl_in *s = &in->ctrl[c->ctrl];
 		c->pointer = c->ctrl == 0 ? SC_BY_CTRL_LEFT : SC_BY_CTRL_RIGHT;
@@ -2946,8 +3285,7 @@ pointer_step(struct sc *c, const struct sc_input *in, struct edges *e)
 			c->pointer = SC_BY_NONE;
 		}
 	} else if (!busy) {
-		bool eyes = c->cfg.pointing == SC_POINT_EYES && c->gaze_ok && c->t - c->gaze_t <= UNSEEN + EPS;
-		c->pointer = eyes ? SC_BY_EYES : SC_BY_HEAD;
+		c->pointer = eyes_count(c) ? SC_BY_EYES : SC_BY_HEAD;
 	}
 	if (c->pointer == SC_BY_EYES) {
 		memcpy(c->ray_o, c->gaze_o, sizeof(c->ray_o));
@@ -2995,7 +3333,18 @@ static struct hit
 look(struct sc *c, bool at_once)
 {
 	const struct hit nothing = {.node = -1, .region = -1, .corner = -1};
-	struct hit under = c->pointer == SC_BY_NONE ? nothing : pick(c, c->ray_o, c->ray_d), to = under;
+	struct hit under = nothing, to;
+	if (by_touch(c->pointer)) {
+		const struct sc_near *f = &c->near[c->pointer == SC_BY_TOUCH_LEFT ? 0 : 1];
+		struct hit h;
+		// What it was in front of may have moved or gone in this very step.
+		if (f->node >= 0 && within_reach(c, f->node, modal_open(c)) && isfinite(in_front(c, f->node, f->tip, &h))) {
+			under = h;
+		}
+	} else if (c->pointer != SC_BY_NONE) {
+		under = pick(c, c->ray_o, c->ray_d);
+	}
+	to = under;
 	if (to.node >= 0 && !lights_up(&c->nodes[to.node], to.region)) {
 		to = nothing;
 	}
@@ -3155,7 +3504,8 @@ void
 sc_step(struct sc *c, const struct sc_input *raw)
 {
 	struct sc_input in = *raw;
-	struct edges e = {{false}, {false}, {false}, {false}, false};
+	const struct hit nothing = {.node = -1, .region = -1, .corner = -1};
+	struct edges e = {.touch = {nothing, nothing}, .grab = {nothing, nothing}};
 	double before = c->t;
 	clean(&in);
 	if (isfinite(in.t) && in.t > c->t) {
@@ -3167,6 +3517,7 @@ sc_step(struct sc *c, const struct sc_input *raw)
 	gaze_step(c, &in);
 	hands_step(c, &in, before, &e);
 	palm_press(c, &in, &e);
+	near_step(c, &in, &e);
 	controllers_step(c, &in, before, &e);
 	bool other = pointer_step(c, &in, &e);
 
@@ -3179,6 +3530,13 @@ sc_step(struct sc *c, const struct sc_input *raw)
 		}
 	}
 	palm_step(c, &in);
+	for (int h = 0; h < 2; h++) {
+		if (e.touch[h].node >= 0) {
+			touch_begin(c, &in, &e.touch[h], h, true);
+		} else if (e.grab[h].node >= 0) {
+			touch_begin(c, &in, &e.grab[h], h, false);
+		}
+	}
 
 	double x = c->hover_x, y = c->hover_y;
 	int lit = c->hover_node;
@@ -3191,11 +3549,11 @@ sc_step(struct sc *c, const struct sc_input *raw)
 	}
 	if (c->press.active) {
 		press_step(c, &in, dt, by_controller(c->press.by) ? e.ctrl_gone : e.gone[c->press.hand]);
-	} else if (!c->palm_down && c->pointer != SC_BY_NONE) {
+	} else if (!c->palm_down && c->pointer != SC_BY_NONE && !by_touch(c->pointer)) {
 		const bool *closed = c->ctrl_on ? e.trigger : e.pinch;
 		int hand = c->ctrl_on ? c->ctrl : closed[0] ? 0 : 1;
 		if (closed[hand]) {
-			press_begin(c, &in, &under, hand);
+			press_begin(c, &in, &under, hand, false);
 		}
 	}
 	corner_step(c);
@@ -3222,6 +3580,7 @@ sc_init(struct sc *c)
 	    .max_w = 2048,
 	    .max_h = 1536,
 	    .palm = true,
+	    .touch = true,
 	};
 	c->head.q[3] = c->origin.q[3] = 1;
 	c->gaze_t = c->hand_t[0] = c->hand_t[1] = c->ctrl_t = NEVER;
@@ -3234,5 +3593,8 @@ sc_init(struct sc *c)
 	c->focus = c->only = -1;
 	c->palm_hand = -1;
 	c->palm_t[0] = c->palm_t[1] = c->palm_bad_t = -1;
+	for (int h = 0; h < 2; h++) {
+		c->near[h] = (struct sc_near){.node = -1, .t = -1, .up_t = NEVER, .pinch_t = NEVER};
+	}
 	c->immersion_t = -1;
 }
