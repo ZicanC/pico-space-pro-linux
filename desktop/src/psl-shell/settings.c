@@ -57,9 +57,12 @@ static const struct key
     {"window_size", K_CHOICE, F(window_size), "large,medium,small", true},
     {"motion", K_BOOL, F(motion), NULL, true},
     {"immersion", K_NUMBER, F(immersion), NULL, true},
+    {"environment", K_CHOICE, F(environment), "none,lake,clouds,night,studio", true},
+    {"picture", K_CHOICE, F(picture), "window,view", true},
     {"dnd", K_BOOL, F(dnd), NULL, true},
     {"language", K_CHOICE, F(language), "auto,zh,en", true},
     {"keyboard", K_CHOICE, F(keyboard), "auto,asked", true},
+    {"typing", K_CHOICE, F(typing), "auto,zh,en", true},
     {"dock", K_TEXT, F(dock), NULL, true},
     {"hidden", K_TEXT, F(hidden), NULL, true},
     {"sizes", K_TEXT, F(sizes), NULL, true},
@@ -197,6 +200,7 @@ settings_send(void)
 	sm_str(m, "pinch", settings.pinch);
 	sm_str(m, "window_size", settings.window_size);
 	sm_int(m, "motion", settings.motion);
+	sm_str(m, "environment", settings.environment);
 	sm_int(m, "physical_keyboard", status.has_keyboard);
 	ui_send(m);
 	m = ui_msg("immersion");
@@ -322,6 +326,24 @@ settings_changed(void)
 	save_later();
 }
 
+static void
+environment_seen(void)
+{
+	if (strcmp(settings.environment, "none") != 0 && settings.immersion <= 0) {
+		settings.immersion = 0.5;
+	}
+}
+
+void
+settings_environment(const char *name)
+{
+	copy_str(settings.environment, sizeof(settings.environment), name);
+	if (!remote) { // psl-shell does it when it is told
+		environment_seen();
+	}
+	settings_changed();
+}
+
 void
 settings_immersion(double value, bool last)
 {
@@ -342,7 +364,8 @@ settings_immersion(double value, bool last)
 static void
 start(void)
 {
-	base = (struct settings){.pointing = "eyes", .pinch = "standard", .window_size = "large", .motion = true, .language = "auto", .keyboard = "auto"};
+	base = (struct settings){.pointing = "eyes", .pinch = "standard", .window_size = "large", .motion = true, .environment = "none",
+	                         .picture = "window", .language = "auto", .keyboard = "auto", .typing = "auto"};
 	const char *etc = getenv("PSL_SHELL_CONF"), *dir = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
 	load(&base, etc && etc[0] ? etc : "/etc/psl/desktop/shell.conf", false);
 	settings = base;
@@ -385,6 +408,9 @@ command(int argc, char **argv)
 	for (size_t i = 0; i < NKEYS; i++) {
 		if (keys[i].user && !strcmp(keys[i].name, argv[1])) {
 			if (key_set(&settings, &keys[i], argc == 3 ? argv[2] : "")) {
+				if (!strcmp(argv[1], "environment")) {
+					environment_seen();
+				}
 				settings_changed();
 			} else {
 				fprintf(stderr, "psl-shell: %s cannot be set to %s\n", argv[1], argc == 3 ? argv[2] : "nothing");

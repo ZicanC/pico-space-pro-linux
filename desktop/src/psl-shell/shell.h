@@ -109,9 +109,12 @@ struct settings
 	char window_size[8];  // "large", "medium", "small"
 	bool motion;          // windows and panels fade and slide to their places
 	double immersion;
+	char environment[16]; // "none", or the name of a scenery (6.6)
+	char picture[8];      // what is taken a picture of: "window", "view"
 	bool dnd;
 	char language[8];     // "auto", "zh", "en"
 	char keyboard[8];     // "auto": comes up in a text field when there is no real one; "asked": only when it is called
+	char typing[8];       // letters are pinyin: "zh"; or not: "en"; "auto": when the shell speaks Chinese (9.8)
 	char dock[1024];      // applications in the dock, separated by commas
 	char hidden[1024];    // applications taken off the library
 	char first[1024];     // applications that come first on the library (only from /etc)
@@ -121,6 +124,7 @@ struct settings
 };
 extern struct settings settings;
 void settings_changed(void); // call it after changing a field: writes the file a moment later, tells psl-spaced and the parts
+void settings_environment(const char *name); // the user has chosen it: with an immersion of 0 there would be nothing to see
 // For main.c: tells psl-spaced all of them (after a connection); psl-spaced says that the immersion has changed, last:
 // it has come to rest and is to be saved.
 void settings_send(void);

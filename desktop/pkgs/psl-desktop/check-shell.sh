@@ -24,6 +24,9 @@ while IFS= read -r line; do
     dnd|motion) re='[01]' ;;
     language) re='auto|zh|en' ;;
     keyboard) re='auto|asked' ;;
+    typing) re='auto|zh|en' ;;
+    environment) re='none|lake|clouds|night|studio' ;;
+    picture) re='window|view' ;;
     dock|hidden|first|hide) re='([A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*)?' ;;
     sizes) re='' ;;
     names_zh) re='([A-Za-z0-9._-]+=[^=,]+(,[A-Za-z0-9._-]+=[^=,]+)*)?' ;;
@@ -32,7 +35,7 @@ while IFS= read -r line; do
   [[ $value =~ ^($re)$ ]] || fail "shell.conf：${key} 的值不对：$value"
   V[$key]=$value; ok
 done < <(lines "$D/shell.conf")
-[ "${#V[@]}" = 13 ] || fail "shell.conf 应当把 13 个键都写出来，现在有 ${#V[@]} 个"; ok
+[ "${#V[@]}" = 17 ] || fail "shell.conf 应当把 17 个键都写出来，现在有 ${#V[@]} 个"; ok
 for app in ${V[dock]//,/ } ${V[first]//,/ }; do
   case ",${V[hide]}," in *",$app,"*) fail "shell.conf：${app} 既要显示又列在 hide 里" ;; esac
 done; ok

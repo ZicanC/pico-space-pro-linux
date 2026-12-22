@@ -23,9 +23,9 @@ C="-std=c11 -Wall -Wextra -Werror -I$G $(pkg-config --cflags $SPACED_LIBS $SHELL
 # 每个 .c 编成一个 .o，有几个核就同时编几个；最大的排在最前面
 # shellcheck disable=SC2016
 {
-  sources psl-spaced "$SRC/psl-spaced/psl-spaced.c" "$SRC/psl-spaced/shell_core.c" "$SRC/psl-spaced/shell_motion.c" "$SRC/psl-spaced/flat.c" "$SRC/shell-proto/shell_proto.c" \
+  sources psl-spaced "$SRC/psl-spaced/psl-spaced.c" "$SRC/psl-spaced/shell_core.c" "$SRC/psl-spaced/shell_motion.c" "$SRC/psl-spaced/flat.c" "$SRC/psl-spaced/environment.c" "$SRC/shell-proto/shell_proto.c" \
     "$G"/{ext-image-capture-source-v1,ext-image-copy-capture-v1,ext-foreign-toplevel-list-v1,xdg-shell,virtual-keyboard-unstable-v1,wlr-virtual-pointer-unstable-v1}-protocol.c
-  sources psl-shell "$SRC"/psl-shell/*.c "$SRC/shell-proto/shell_proto.c" \
+  sources psl-shell "$SRC"/psl-shell/*.c "$SRC/psl-spaced/environment.c" "$SRC/shell-proto/shell_proto.c" \
     "$G"/{virtual-keyboard-unstable-v1,input-method-unstable-v2,xdg-shell}-protocol.c
   sources psl-spacectl "$SRC/psl-spacectl/psl-spacectl.c"
 } | xargs -n 2 -P "$(nproc)" sh -c 'cc $CFLAGS $C -c -o "$OUT/obj/$0/$(basename "$1" .c).o" "$1"'
