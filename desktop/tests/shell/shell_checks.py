@@ -419,7 +419,7 @@ def scenario(rep, d, sc):
               "%d 次" % len(got) if first is None and len(got) == len(want) else "实际 %d 次，应是 %d 次；第一个不同：%s / %s" % (
                   len(got), len(want), got[first] if first is not None else "", want[first] if first is not None else ""))
     home = [e for e in events if e.get("type") == "action"]
-    rep.check([(e["action"], e.get("by")) for e in home] == [("home", "palm"), ("recenter", "key")], "动作只有手心按钮的主页和冠键的重置视图",
+    rep.check([(e["action"], e.get("by")) for e in home] == [("home", "palm"), ("recenter", "key")], "动作只有手心按钮的主页和旋钮的重置视图",
               " ".join("%s/%s" % (e["action"], e.get("by")) for e in home))
 
     late = re.findall(r"(?:made|failed) for (\S+): a swapchain of (\S+) while frames are made", read(d, "spaced-t1.log"))

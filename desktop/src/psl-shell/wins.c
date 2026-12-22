@@ -526,8 +526,9 @@ still_open(void *data)
 		const struct sway_con *o = con_find(more[i].con);
 		others = others || (o && o != c && o->pid == c->pid);
 	}
-	char title[160], text[400];
-	snprintf(title, sizeof(title), T("%.120s is still open", "%.120s 还没有关闭"), win_name(w));
+	char name[121], title[160], text[400];
+	copy_str(name, sizeof(name), win_name(w));
+	snprintf(title, sizeof(title), T("%s is still open", "“%s”还没有关闭"), name);
 	snprintf(text, sizeof(text), "%s%s",
 	         T("It may be waiting for your answer. If you end it, what is not saved is lost.",
 	           "它可能在等你回答。强制结束会丢掉没有保存的内容。"),

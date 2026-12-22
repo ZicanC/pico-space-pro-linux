@@ -572,14 +572,15 @@ shots(const char *dir)
 	const char *const end[] = {T("Wait", "再等等"), T("End it", "强制结束")};
 	const char *const three[] = {T("Cancel", "取消"), T("Close all", "全部关闭"), T("Minimise all", "全部最小化")};
 	const char *const wide[] = {T("Keep the windows where they are", "把所有的窗口都留在原来的地方不动"), T("Put them in front of me", "把它们全部放到我的面前来"), T("Cancel", "取消")};
-	const char *busy = T("Text Editor does not answer. What has not been saved will be lost when it is ended.",
-	                     "“文本编辑器”没有反应。强制结束后，没有保存的内容会丢失。");
-	dialog_shot(dir, "", NULL, T("End this application?", "要强制结束这个应用吗？"), busy, end, 2, 1);
-	dialog_shot(dir, "-hot", "button:0", T("End this application?", "要强制结束这个应用吗？"), busy, end, 2, 1);
-	dialog_shot(dir, "-red", "button:1", T("End this application?", "要强制结束这个应用吗？"), busy, end, 2, 1);
+	const char *busy = T("Text Editor is still open", "“文本编辑器”还没有关闭");
+	const char *lost = T("It may be waiting for your answer. If you end it, what is not saved is lost.",
+	                     "它可能在等你回答。强制结束会丢掉没有保存的内容。");
+	dialog_shot(dir, "", NULL, busy, lost, end, 2, 1);
+	dialog_shot(dir, "-hot", "button:0", busy, lost, end, 2, 1);
+	dialog_shot(dir, "-red", "button:1", busy, lost, end, 2, 1);
 	dialog_shot(dir, "-one", NULL, T("There is no room for more windows", "放不下更多窗口了"), NULL, one, 1, -1);
 	dialog_shot(dir, "-one-hot", "button:0", T("There is no room for more windows", "放不下更多窗口了"), NULL, one, 1, -1);
-	dialog_shot(dir, "-three", "button:2", T("Close all windows?", "关闭所有窗口？"), T("Three windows are open.", "现在有 3 个窗口。"), three, 3, 1);
+	dialog_shot(dir, "-three", "button:2", T("Close all 3 windows?", "关闭全部 3 个窗口？"), T("What has not been saved can be lost.", "没有保存的内容可能会丢失。"), three, 3, 1);
 	dialog_shot(dir, "-column", "button:1", T("A question with a title that is so long that it takes two lines", "一个标题很长很长很长很长的问题，一行放不下，要用两行才能放下"),
 	            T("One line.\nAnother line after it.\n\nThe texts of the buttons do not fit next to each other, so the buttons are on top of each other.",
 	              "第一行。\n第二行。\n\n按钮上的文字放不进一行，所以按钮一个在一个上面。"),

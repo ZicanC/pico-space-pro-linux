@@ -10,9 +10,9 @@ RES=/res PASSED=0 FAILED=0
 export TMPDIR=/tmp HOME=/tmp/home
 mkdir -p "$HOME" && cd /tmp || exit 1
 
-# part <名字>：在后台跑一个测试文件，完整的输出进日志
+# part <名字>：在后台跑一个测试文件，完整的输出进日志。跳过了测试也算失败：它们要的东西这里都有
 part() {
-  python3 -B "/ts/test_$1.py" -v > "$RES/$1.log" 2>&1
+  python3 -B "/ts/test_$1.py" -v > "$RES/$1.log" 2>&1 && ! grep -q '^OK (skipped' "$RES/$1.log"
   echo $? > "/tmp/$1.rc"
 }
 verdict() {   # verdict <名字> <退出码> <说明>

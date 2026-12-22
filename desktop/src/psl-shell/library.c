@@ -468,9 +468,9 @@ draw_empty(struct panel *p, cairo_t *cr)
 	struct ui_text big = {.size = 20, .weight = 600, .align = UI_CENTER}, small = {.size = 15, .weight = 500, .align = UI_CENTER, .lines = 2};
 	float_text(cr, some ? T("All applications are hidden", "应用都隐藏了") : T("No applications", "没有应用"), W / 2, 400, 600, big, 1);
 	if (some) {
-		ui_text_button(p, cr, "edit", T("Show hidden", "显示隐藏的"), W / 2 - 100, 440, 200, 56, 0);
+		ui_text_button(p, cr, "edit", T("Show hidden", "显示隐藏的应用"), W / 2 - 100, 440, 200, 56, 0);
 	} else {
-		float_text(cr, T("Applications that are installed appear here.", "装好的应用会出现在这里。"), W / 2, 440, 600, small, 1);
+		float_text(cr, T("Applications that are installed appear here.", "装好的应用会出现在这里"), W / 2, 440, 600, small, 1);
 	}
 }
 

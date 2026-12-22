@@ -1,6 +1,6 @@
 #!/bin/bash
 # 启动器的菜单：在 psl-desktopctl launcher 开的终端窗口里运行。列出 launcher.conf 里的应用，按数字键启动，q 或 Esc 关闭。
-# 选完之后启动器自己的窗口关掉，新应用的窗口出现在头的正前方。界面用英文：默认的终端字体没有中文字形。
+# 选完之后启动器自己的窗口关掉，新应用的窗口出现在头的正前方。界面用英文：中文字体只是可选依赖，没有装时终端里显示不了中文。
 # 列表是哪一份由设置决定：用户自己的（psl-desktopctl settings launcher）优先于 /etc/psl/desktop/launcher.conf
 . /usr/lib/psl-desktop/settings.sh
 mapfile -t names < <(launcher_entries | cut -d'|' -f1 | head -n 9)

@@ -738,12 +738,12 @@ find_icons(void)
  * What the settings say about the applications.
  */
 
-// The entry id=WxH in settings.sizes, or NULL.
+// The entry id=... in a setting that is a list of them (sizes, names_zh), or NULL.
 static char *
-size_entry(const char *id, size_t *len)
+entry_of(char *set, const char *id, size_t *len)
 {
 	size_t n = strlen(id);
-	for (char *p = settings.sizes; *p;) {
+	for (char *p = set; *p;) {
 		*len = strcspn(p, ",");
 		if (*len > n && !strncmp(p, id, n) && p[n] == '=') {
 			return p;
@@ -759,7 +759,7 @@ static void
 last_size(const char *id, int *w, int *h)
 {
 	size_t len, n = strlen(id) + 1;
-	const char *entry = size_entry(id, &len);
+	const char *entry = entry_of(settings.sizes, id, &len);
 	char size[32];
 	if (entry && len - n < sizeof(size)) {
 		memcpy(size, entry + n, len - n);
@@ -785,7 +785,7 @@ app_sized(struct app *a, int w, int h)
 	// The newest one is the last in the list; when it gets too long, the oldest ones go.
 	char item[sizeof(a->id) + 32], *old;
 	size_t len, n = (size_t)snprintf(item, sizeof(item), "%s=%dx%d", a->id, w, h);
-	while ((old = size_entry(a->id, &len)) || (strlen(settings.sizes) + n + 2 > sizeof(settings.sizes) && settings.sizes[0])) {
+	while ((old = entry_of(settings.sizes, a->id, &len)) || (strlen(settings.sizes) + n + 2 > sizeof(settings.sizes) && settings.sizes[0])) {
 		old = old ? old : settings.sizes;
 		char *rest = old + strcspn(old, ",");
 		rest += *rest == ',';
@@ -941,6 +941,22 @@ compare(const void *pa, const void *pb)
 	return d ? d : strcmp(a->id, b->id);
 }
 
+// The Chinese names that shell.conf has: many programs bring none, or one that does not say what they are for.
+static void
+rename_entries(void)
+{
+	for (int i = 0; read_chinese && i < nlist; i++) {
+		struct app *a = &list[i].app;
+		size_t len, n = strlen(a->id) + 1;
+		const char *entry = entry_of(settings.names_zh, a->id, &len);
+		if (entry && len > n) {
+			char *name = g_strndup(entry + n, len - n);
+			copy_line(a->name, sizeof(a->name), name);
+			g_free(name);
+		}
+	}
+}
+
 static void
 reload(void *data)
 {
@@ -963,6 +979,7 @@ reload(void *data)
 		}
 	}
 	read_launcher();
+	rename_entries();
 	find_icons();
 	qsort(list, (size_t)nlist, sizeof(*list), compare);
 	bool changed = ui_icons_changed() || nlist != napps;
@@ -1071,7 +1088,7 @@ failed(struct opening *o)
 {
 	const struct app *a = app_find(o->app);
 	char text[200];
-	snprintf(text, sizeof(text), T("%s did not open", "%s 没有打开"), a ? a->name : o->app);
+	snprintf(text, sizeof(text), T("%s did not open", "“%s”没能打开"), a ? a->name : o->app);
 	toast_icon("warning", text);
 	wins_forget_id(o->win);
 }
@@ -1122,8 +1139,11 @@ app_open_new(struct app *a, const char *from)
 	ui_send(m);
 	char size[32];
 	snprintf(size, sizeof(size), "%dx%d", a->w, a->h);
-	const char *argv[] = {"psl-desktopctl", "open", o->win, size, "--", a->exec, NULL};
-	if (!ui_spawn(argv, ended, o)) {
+	// In the language of the shell. LC_ALL and LC_MESSAGES count for more than LANG and would keep it from working. LANGUAGE
+	// says it once more: the start script of NetSurf takes LANG=zh_CN.UTF-8 for a language it does not have.
+	const char *argv[] = {"env", "-u", "LC_ALL", "-u", "LC_MESSAGES", ui_chinese() ? "LANGUAGE=zh_CN" : "LANGUAGE=en", ui_app_locale(),
+	                      "psl-desktopctl", "open", o->win, size, "--", a->exec, NULL};
+	if (!ui_spawn(ui_app_locale() ? argv : argv + 7, ended, o)) {
 		o->used = false;
 		failed(o);
 	}
@@ -1178,8 +1198,9 @@ command(int argc, char **argv)
 	if (a) {
 		app_open(a, NULL);
 	} else {
-		char text[200];
-		snprintf(text, sizeof(text), T("There is no application %.100s", "没有应用 %.100s"), argv[1]);
+		char name[101], text[200];
+		copy_str(name, sizeof(name), argv[1]);
+		snprintf(text, sizeof(text), T("There is no application %s", "没有应用 %s"), name);
 		toast(text);
 	}
 	return true;

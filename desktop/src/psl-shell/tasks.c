@@ -169,8 +169,8 @@ draw_card(struct panel *p, cairo_t *cr, const struct win *w, double x, double y,
 static void
 draw_scrollbar(cairo_t *cr, double y, double view, double all)
 {
-	double h = view * view / all;
-	ui_box(cr, PLATE_X + PLATE_W - 7, y + scroll / (all - view) * (view - h), 3, h, 1.5, UI_TEXT, 0.35);
+	double room = view - 8, h = room * view / all; // it ends before the corner of the plate begins
+	ui_box(cr, PLATE_X + PLATE_W - 7, y + scroll / (all - view) * (room - h), 3, h, 1.5, UI_TEXT, 0.35);
 }
 
 static void

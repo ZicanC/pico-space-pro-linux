@@ -130,7 +130,7 @@ picture_take(void)
 	const struct win *w = win_focused();
 	const char *rt = getenv("XDG_RUNTIME_DIR");
 	if (!w) {
-		toast_icon("camera", T("There is no window to take a picture of", "没有可以截的窗口"));
+		toast_icon("camera", T("There is no window to take a picture of", "没有可以截图的窗口"));
 		return;
 	}
 	if (picture_busy) {
@@ -161,14 +161,14 @@ static const struct cycle
 	int n;
 	struct value values[3];
 } cycles[] = {
-    {"pointing", "Point with", "指向", 1, 0, settings.pointing, sizeof(settings.pointing), 2,
+    {"pointing", "Point with", "指向方式", 1, 0, settings.pointing, sizeof(settings.pointing), 2,
      {{"eyes", "eyes", "眼睛", "eye"}, {"head", "head", "头", "head"}}},
     {"window_size", "Window size", "窗口大小", 1, 1, settings.window_size, sizeof(settings.window_size), 3,
      {{"large", "large", "大", "size"}, {"medium", "medium", "中", "size"}, {"small", "small", "小", "size"}}},
     {"pinch", "Pinch", "捏合力度", 2, 0, settings.pinch, sizeof(settings.pinch), 3,
      {{"light", "light", "轻", "pinch"}, {"standard", "standard", "标准", "pinch"}, {"firm", "firm", "用力", "pinch"}}},
     {"language", "Language", "语言", 2, 1, settings.language, sizeof(settings.language), 3,
-     {{"auto", "automatic", "自动", "globe"}, {"zh", "Chinese", "中文", "globe"}, {"en", "English", "英文", "globe"}}},
+     {{"auto", "automatic", "跟随系统", "globe"}, {"zh", "Chinese", "中文", "globe"}, {"en", "English", "英文", "globe"}}},
 };
 #define NCYCLES (sizeof(cycles) / sizeof(cycles[0]))
 
@@ -614,12 +614,12 @@ draw(struct panel *p, cairo_t *cr)
 	draw_tile(p, cr, 1, 0, "recenter", "recenter", T("Recenter", "窗口归位"), NULL, 0,
 	          T("Put the windows in front of you", "把窗口放回面前"));
 	draw_slider(p, cr, &sliders[0], status.has_volume ? speaker : "volume-off", T("Volume", "音量"));
-	draw_round(p, cr, 0, 0, "room", "room", room ? UI_ON : 0, T("See the room, the crown comes back", "看房间，按冠键回来"));
+	draw_round(p, cr, 0, 0, "room", "room", room ? UI_ON : 0, T("See the room, the crown comes back", "看房间，按旋钮回来"));
 	draw_round(p, cr, 1, 0, "dnd", "moon", settings.dnd ? UI_ON : 0,
 	           settings.dnd ? T("Do not disturb: on", "免打扰：开") : T("Do not disturb: off", "免打扰：关"));
 	draw_tile(p, cr, 0, 1, "bluetooth", "bluetooth", T("Bluetooth", "蓝牙"), T("Unavailable", "不可用"), UI_FAINT,
 	          T("Bluetooth", "蓝牙"));
-	draw_tile(p, cr, 1, 1, "screenshot", "camera", T("Snapshot", "截窗口"), w ? win_name(w) : T("No window", "没有窗口"),
+	draw_tile(p, cr, 1, 1, "screenshot", "camera", T("Snapshot", "窗口截图"), w ? win_name(w) : T("No window", "没有窗口"),
 	          w ? 0 : UI_FAINT, T("Save a picture of the window", "把窗口存成图片"));
 	draw_slider(p, cr, &sliders[1], "sun", T("Brightness", "亮度"));
 	draw_tile(p, cr, 0, 2, "environment", "landscape", T("Scenery", "环境"), T("Unavailable", "不可用"), UI_FAINT,
@@ -703,7 +703,7 @@ action(const char *name, const char *by)
 		picture_take();
 	} else if (!strcmp(name, "room_on")) {
 		room = true;
-		toast_icon("room", T("Press the crown to go back", "按冠键回来"));
+		toast_icon("room", T("Press the crown to go back", "按旋钮回来"));
 		panel_redraw_region(&control, "room");
 	} else if (!strcmp(name, "room_off")) {
 		room = false;

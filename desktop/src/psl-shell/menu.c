@@ -271,8 +271,8 @@ static void
 shots(const char *dir)
 {
 	struct menu_item it[20] = {sample(T("Keyboard", "键盘"), "keyboard"),
-	                           sample(T("Lock in place", "固定"), "lock"),
-	                           sample(T("Focus on this window", "专注"), "focus"),
+	                           sample(T("Lock in place", "固定位置"), "lock"),
+	                           sample(T("Focus on this window", "专注于这个窗口"), "focus"),
 	                           sample(T("Close", "关闭"), "close"),
 	                           sample(T("Minimise", "最小化"), "minus")};
 	menu_open("bar", 0, 0, false, it, 5, NULL, NULL);
@@ -283,8 +283,8 @@ shots(const char *dir)
 	it[1] = sample(T("Release notes of the desktop, chapter 5: the shell with windows, panels and more", "桌面的发布说明第五章：窗口、面板和操作规则，以及更多很长很长很长的内容"), NULL);
 	it[2] = sample(T("New window", "新窗口"), "new-window");
 	it[2].faint = true;
-	it[3] = sample(T("Remove from dock", "从程序坞取下"), "unpin");
-	it[4] = sample(T("Close windows", "关闭窗口"), "close");
+	it[3] = sample(T("Remove from dock", "从程序坞移除"), "unpin");
+	it[4] = sample(T("Close windows", "关闭所有窗口"), "close");
 	it[4].red = true;
 	menu_open("dock", 0, 0, true, it, 5, NULL, NULL);
 	ui_shot(&menu, dir, "-long", NULL, NULL);

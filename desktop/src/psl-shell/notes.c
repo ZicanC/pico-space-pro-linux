@@ -523,7 +523,7 @@ card_text(cairo_t *cr, const struct note *n, double y0, bool down)
 		draw_picture(cr, n->picture, TEXT_X + TEXT_W - SIDE, y + 2, SIDE, 10);
 	}
 	y += n->title[0] ? put(cr, n->title, TEXT_X, y, w, title) : 0;
-	y += n->body[0] ? put(cr, n->body, TEXT_X, y + 1, w, body) + 1 : 0;
+	y += n->body[0] ? put(cr, n->body, TEXT_X, y + 4, w, body) + 4 : 0;
 	return ceil(fmax(fmax(y, aside ? y1 : 0), y0 + 52) + 12 - y0);
 }
 
@@ -653,8 +653,8 @@ panel_draw(struct panel *p, cairo_t *cr)
 	ui_plate(cr, 0, top, PANEL_W, foot - top, 32);
 	if (all > view) {
 		ui_region(p, "list", UI_SCROLL, 0, y0, PANEL_W, view);
-		double h = view * view / all;
-		ui_box(cr, PANEL_W - 7, y0 + scroll / (all - view) * (view - h), 3, h, 1.5, UI_TEXT, 0.35);
+		double room = view - 8, h = room * view / all; // it ends before the corner of the plate begins
+		ui_box(cr, PANEL_W - 7, y0 + scroll / (all - view) * (room - h), 3, h, 1.5, UI_TEXT, 0.35);
 	}
 	cairo_save(cr);
 	cairo_rectangle(cr, 0, y0, PANEL_W, view);

@@ -141,9 +141,20 @@ on_message(const struct sm_msg *m)
 static int
 shots(int argc, char **argv)
 {
-	sample_fill();
 	const char *lang = getenv("PSL_SHELL_LANGUAGE");
-	ui_language(lang ? lang : "auto");
+	lang = lang ? lang : "auto";
+	ui_language(lang);
+	if (!strcmp(lang, "zh") && !ui_chinese()) {
+		fprintf(stderr, "psl-shell: no font here has the Chinese characters\n");
+		return 1;
+	}
+	struct ui_text st = {.size = 16};
+	if (ui_text_width("What’s", st) > ui_text_width("What's", st) + 4) {
+		fprintf(stderr, "psl-shell: the mark in What’s takes the room of a Chinese character\n");
+		return 1;
+	}
+	sample_fill(); // with names in that language
+	copy_str(settings.language, sizeof(settings.language), lang); // a part that changes a setting sets the language again
 	for (int i = 0; i < NPARTS; i++) {
 		bool wanted = argc < 2;
 		for (int k = 1; k < argc; k++) {

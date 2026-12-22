@@ -322,7 +322,7 @@ static void
 shots(const char *dir)
 {
 	struct status was = status;
-	toast_shot(dir, "", NULL, T("Text Editor did not open", "“文本编辑器”没有打开"));
+	toast_shot(dir, "", NULL, T("Text Editor did not open", "“文本编辑器”没能打开"));
 	toast_shot(dir, "-short", NULL, T("Saved", "好"));
 	toast_shot(dir, "-icon", "eye", T("Pointing with the eyes", "用眼睛指向"));
 	toast_shot(dir, "-two", "warning", T("You are not allowed to shut down this device", "当前用户没有关机的权限，请用管理员账户登录以后再试一次"));

@@ -1,4 +1,4 @@
-# 空间桌面的三个应用和通知守护进程（要进测试 rootfs 的部分；依赖闭包和精确版本在 packages.lock）。
+# 空间桌面的三个应用、通知守护进程和中文字体（要进测试 rootfs 的部分；依赖闭包和精确版本在 packages.lock）。
 # 解析时以 stageA 的锁定数据库为准，compositor 的测试 rootfs 里已有的包不重复列出。
 # 选型理由见 docs/01-design.md §4。
 
@@ -11,6 +11,8 @@ thunar
 mako
 # notify-send（应用发通知用的命令行；库本身已经是 Thunar 的依赖，这里列出来是为了它不随 Thunar 的依赖变化而消失）
 libnotify
+# 中文字体：思源黑体，只有简体中文字形的那一套。外壳有了中文字体才显示中文，应用里的中文也用它
+adobe-source-han-sans-cn-fonts
 # 测试要用：QEMU 场景 desktop-shell 在客体里跑 tests/shell/run_tour.py 和 probe.py。桌面自己不用 Python
 python
 

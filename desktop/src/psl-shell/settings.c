@@ -47,6 +47,7 @@ static const struct key
     {"sizes", K_TEXT, F(sizes), NULL, true},
     {"first", K_TEXT, F(first), NULL, false},
     {"hide", K_TEXT, F(hide), NULL, false},
+    {"names_zh", K_TEXT, F(names_zh), NULL, false},
 #undef F
 };
 #define NKEYS (sizeof(keys) / sizeof(keys[0]))

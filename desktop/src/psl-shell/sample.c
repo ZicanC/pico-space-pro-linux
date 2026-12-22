@@ -62,7 +62,7 @@ sample_fill(void)
 	app("long", "An application with a rather long name", "名字特别特别长的一个应用程序");
 	app("disk", "Disks", "磁盘");
 	memset(wins, 0, sizeof(wins));
-	win(0, "browser", "browser", "PICO Space Linux", false, true);
+	win(0, "browser", "browser", "What’s New in PICO Space Linux", false, true);
 	win(1, "terminal", "terminal", "psl@pico: ~", false, false);
 	win(2, "calc", "calc", "Calculator", true, false);
 	status = (struct status){.has_battery = true, .battery = 76, .has_wifi = true, .wifi_on = true, .wifi_bars = 3,

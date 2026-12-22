@@ -13,10 +13,11 @@ from fakespaced import Shell
 
 EXE = os.environ.get("PSL_SHELL") or shutil.which("psl-shell") or "/usr/lib/psl-desktop/psl-shell"
 
-# Writes down what it was called with, in one piece, since several may run at a time; ends when the test says so, with
-# the status the test gives.
+# Writes down what it was called with, in one piece, since several may run at a time, and in which language; ends when
+# the test says so, with the status the test gives.
 DESKTOPCTL = """#!/bin/sh
 d=$(dirname "$0")
+echo "$1 $2 LANG=$LANG LANGUAGE=$LANGUAGE LC_MESSAGES=$LC_MESSAGES LC_ALL=$LC_ALL" >> "$d/languages"
 line=$(printf '%s\\037' "$@")
 printf '%s\\n' "$line" >> "$d/calls"
 while [ -d "$d" ] && [ ! -f "$d/end-$1-$2" ]; do sleep 0.02; done
@@ -703,22 +704,89 @@ class Icons(Case):
         self.s.wait(lambda: near(self.color("library", "app:vector", dy=-23), self.BLUE), 15)
 
 
-class Language(Case):
-    """English and Chinese names; the order is that of the names in the language in use."""
+class Speaking(Case):
+    """Applications with English and Chinese names in a session that speaks German."""
+    launcher = "cal|640x480|0.5|cal\n"
+    conf = "names_zh=d=丁,cal=日,nobody=人\n"
+    UNCHANGED = "LANG=de_DE.UTF-8 LANGUAGE=de:fr LC_MESSAGES=de_DE.UTF-8 LC_ALL=C.UTF-8"
+    CHINESE = "LANG=zh_CN.UTF-8 LANGUAGE=zh_CN LC_MESSAGES= LC_ALL="
+    ENGLISH = "LANG=en_US.UTF-8 LANGUAGE=en LC_MESSAGES= LC_ALL="
 
     def prepare(self):
         self.app("a", desktop("A", Name__zh_CN="七"))
         self.app("b", desktop("B", Name__zh="三", Name__de="Z"))
         self.app("c", desktop("C", Name__zh_CN="一", Name__zh_TW="鶴"))
         self.app("d", desktop("D"))
+        self.app("e", desktop("E", Name__zh_CN="八"))
         font(self.own + "/fonts/made-up.ttf", "中文主页设置关闭")
+        self.env.update(LANG="de_DE.UTF-8", LANGUAGE="de:fr", LC_MESSAGES="de_DE.UTF-8")
+
+    def needs_locales(self):
+        there = subprocess.run(["locale", "-a"], stdout=subprocess.PIPE, check=True).stdout.decode().split()
+        if not {"zh_CN.utf8", "en_US.utf8"} <= set(there):
+            self.skipTest("this system has only the locales " + " ".join(there))
+
+    def set_language(self, setting):
+        self.s.cmd("set language " + setting)
+        self.wait_setting("language", setting if setting != "auto" else None)
+
+    def check_opens(self, app, n, want):
+        """The n-th application that is opened gets these variables."""
+        self.s.cmd("launch " + app)
+        self.wait_call("open", n)
+        with open(self.bin + "/languages") as f:
+            self.assertEqual(f.read().splitlines()[n - 1], "open %s %s" % (app, want))
+
+
+class Language(Speaking):
+    """The order is that of the names in the language in use, for Chinese ones that of pinyin."""
 
     def test_language(self):
-        self.wait_page(["a", "b", "c", "d"])
+        self.needs_locales()
+        self.wait_page(["a", "b", "c", "cal", "d", "e"])
         self.s.cmd("set language zh")
-        self.wait_page(["d", "c", "a", "b"])
+        self.wait_page(["e", "d", "a", "cal", "b", "c"])  # ba, ding, qi, ri, san, yi
         self.s.cmd("set language en")
-        self.wait_page(["a", "b", "c", "d"])
+        self.wait_page(["a", "b", "c", "cal", "d", "e"])
+
+    def test_applications(self):
+        """What the shell opens speaks its language; with "auto" that is left to the system."""
+        self.needs_locales()
+        for n, (app, setting, want) in enumerate((("a", "auto", self.UNCHANGED), ("b", "zh", self.CHINESE),
+                                                  ("c", "en", self.ENGLISH), ("d", "auto", self.UNCHANGED)), 1):
+            self.set_language(setting)
+            self.check_opens(app, n, want)
+
+
+class WithoutFont(Speaking):
+    """Chinese is chosen, but no font has it: everything is in English, also what the shell opens."""
+
+    def prepare(self):
+        super().prepare()
+        font(self.dir + "/fonts/latin.ttf", "".join(chr(c) for c in range(32, 127)))
+        write(self.dir + "/fonts.conf", "<fontconfig><dir>%s/fonts</dir><cachedir>%s/fonts/cache</cachedir></fontconfig>\n" % (self.dir, self.dir))
+        self.env["FONTCONFIG_FILE"] = self.dir + "/fonts.conf"
+
+    def test_without_font(self):
+        self.needs_locales()
+        self.set_language("zh")
+        self.assertEqual(self.page(), ["a", "b", "c", "cal", "d", "e"])
+        self.check_opens("a", 1, self.ENGLISH)
+
+
+class WithoutLocale(Speaking):
+    """The C library does not know the languages: applications are left as they are."""
+
+    def prepare(self):
+        super().prepare()
+        os.mkdir(self.dir + "/locale")
+        os.symlink("/usr/lib/locale/C.utf8", self.dir + "/locale/C.utf8")
+        self.env["LOCPATH"] = self.dir + "/locale"
+
+    def test_without_locale(self):
+        for n, (app, setting) in enumerate((("a", "zh"), ("b", "en")), 1):
+            self.set_language(setting)
+            self.check_opens(app, n, self.UNCHANGED)
 
 
 class Open(Case):

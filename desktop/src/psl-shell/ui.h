@@ -203,6 +203,8 @@ double ui_slider_at(double x, double slider_x, double w, double h);
 #define T(en, zh) (ui_chinese() ? (zh) : (en))
 bool ui_chinese(void);
 void ui_language(const char *setting); // "auto", "zh", "en"; the panels are drawn again
+// The same for the applications: "LANG=...", or NULL for that of the system (the setting is "auto", or it has no such locale).
+const char *ui_app_locale(void);
 
 /*
  * Start, and pictures without psl-spaced (psl-shell --shots DIR).

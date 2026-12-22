@@ -228,8 +228,8 @@ click(struct panel *p, const char *region, double x, double y)
 		bool keys = keyboard_on();
 		struct menu_item it[] = {
 		    item("keyboard", keys ? "keyboard-hide" : "keyboard", keys ? T("Hide keyboard", "收起键盘") : T("Keyboard", "键盘")),
-		    item("lock", w->locked ? "unlock" : "lock", w->locked ? T("Unlock", "取消固定") : T("Lock in place", "固定")),
-		    item("only", "focus", w->only ? T("Leave focus view", "退出专注") : T("Focus on this window", "专注")),
+		    item("lock", w->locked ? "unlock" : "lock", w->locked ? T("Unlock", "取消固定") : T("Lock in place", "固定位置")),
+		    item("only", "focus", w->only ? T("Leave focus view", "退出专注") : T("Focus on this window", "专注于这个窗口")),
 		    item("close", "close", T("Close", "关闭")),
 		    item("min", "minus", T("Minimise", "最小化")),
 		};

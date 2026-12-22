@@ -114,6 +114,7 @@ struct settings
 	char hidden[1024];    // applications taken off the library
 	char first[1024];     // applications that come first on the library (only from /etc)
 	char hide[2048];      // applications that are never shown (only from /etc)
+	char names_zh[2048];  // app=name, separated by commas: what they are called in Chinese (only from /etc)
 	char sizes[2048];     // app=WxH, separated by commas: size of the last window
 };
 extern struct settings settings;

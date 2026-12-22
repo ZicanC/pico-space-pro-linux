@@ -26,12 +26,13 @@ while IFS= read -r line; do
     keyboard) re='auto|asked' ;;
     dock|hidden|first|hide) re='([A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*)?' ;;
     sizes) re='' ;;
+    names_zh) re='([A-Za-z0-9._-]+=[^=,]+(,[A-Za-z0-9._-]+=[^=,]+)*)?' ;;
     *) fail "shell.conf：没有这个键：$key" ;;
   esac
   [[ $value =~ ^($re)$ ]] || fail "shell.conf：${key} 的值不对：$value"
   V[$key]=$value; ok
 done < <(lines "$D/shell.conf")
-[ "${#V[@]}" = 12 ] || fail "shell.conf 应当把 12 个键都写出来，现在有 ${#V[@]} 个"; ok
+[ "${#V[@]}" = 13 ] || fail "shell.conf 应当把 13 个键都写出来，现在有 ${#V[@]} 个"; ok
 for app in ${V[dock]//,/ } ${V[first]//,/ }; do
   case ",${V[hide]}," in *",$app,"*) fail "shell.conf：${app} 既要显示又列在 hide 里" ;; esac
 done; ok
@@ -54,5 +55,13 @@ if command -v sway >/dev/null; then
   ok
 else
   echo "check-shell: 没有 sway，按键绑定没有检查"
+fi
+
+# 等宽字体：绑定要是 strong（(s)），不然中文环境里 fontconfig 仍然先按语言挑
+if command -v fc-pattern >/dev/null; then
+  got=$(FONTCONFIG_FILE=$D/fonts.conf fc-pattern -c monospace 2>&1)
+  [[ $got == *'"Adwaita Mono"(s) "monospace"'* && $got != *'Fontconfig '* ]] || fail "fonts.conf：monospace 没有定为 Adwaita Mono：$got"; ok
+else
+  echo "check-shell: 没有 fc-pattern，等宽字体没有检查"
 fi
 echo "check-shell: ${N} 项通过"
