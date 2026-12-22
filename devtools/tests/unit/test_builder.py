@@ -368,7 +368,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("builder", cli.MODULES)
         self.assertIn("builder  psl builder init|start|stop|status|rebuild|shell", cli.__doc__)
         parser = cli.build_parser()
-        for argv in (["builder", "init"], ["builder", "start"], ["builder", "stop"], ["builder", "status"],
+        for argv in (["builder", "init"], ["builder", "start"], ["builder", "stop"], ["builder", "stop", "--if-idle"], ["builder", "status"],
                      ["builder", "rebuild", "--refetch"], ["builder", "shell", "uname", "-a"],
                      ["builder", "build", "local/pkgs/psl-copro-sim", "--ccache"], ["builder", "lock"],
                      ["builder", "verify", "x.json"], ["builder", "handoff", "x.json"], ["builder", "compare", "a", "b"]):
@@ -377,6 +377,62 @@ class CliTest(unittest.TestCase):
             self.assertTrue(callable(args.func), argv)
         args, _ = parser.parse_known_args(["builder", "shell", "uname", "-a"])
         self.assertEqual(args.cmd, ["uname", "-a"])
+
+
+class SdkRootStatusTest(unittest.TestCase):
+    def test_a_lost_connection_is_no_answer(self):
+        """没有连上不等于「没有 SDK 根」：不然就会重做一个，最后把正在用的那个删掉。"""
+        p = SimpleNamespace(ssh_key=Path("/k"), known_hosts=Path("/h"))
+        for answers, there in (([(0, "ID\n"), (0, "{}")], True), ([(0, "")], False), ([(255, "")], None), ([(0, "ID\n"), (255, "")], None)):
+            left = list(answers)
+
+            def run(argv, **kw):
+                code, text = left.pop(0)
+                return subprocess.CompletedProcess(argv, code, text, "")
+            with mock.patch.object(BL, "sdkroot_inputs", lambda: {"id": "ID"}), mock.patch.object(C.subprocess, "run", run), \
+                    mock.patch.object(BL, "run_info", lambda q: {"ssh_port": 5}), mock.patch.object(BL, "running_pid", lambda q: 1):
+                if there is None:
+                    with self.assertRaises(C.PslError):
+                        BL.sdkroot_status(p)
+                else:
+                    self.assertIs(BL.sdkroot_status(p)["up_to_date"], there)
+            self.assertFalse(left)
+
+
+class StopTest(unittest.TestCase):
+    def test_not_while_somebody_uses_it(self):
+        """stop --if-idle：别人的作业还在里面时不关。不加它的 stop 照旧。"""
+        p = SimpleNamespace(ssh_key=Path("/w/builder/state/ssh/id_ed25519"), qmp=lambda: Path("/q"), pidfile=Path("/none"),
+                            runinfo=Path("/none"))
+        ssh = "ssh -p 5 -i %s -o BatchMode=yes psl@127.0.0.1 sudo bash x"
+        others = ["/usr/sbin/sshd", ssh % "/other/builder/state/ssh/id_ed25519", "grep ssh -i %s " % p.ssh_key]
+        mine = others + [ssh % p.ssh_key]
+        # 第三种：第一次看时那个作业正好在两次 ssh 之间
+        for looks, args, stops in (([others, others], {"if_idle": True}, True), ([mine], {"if_idle": True}, False),
+                                   ([others, mine], {"if_idle": True}, False), ([], {}, True)):
+            on, did = [True], []
+
+            def power(sock, name):
+                did.append(name)
+                on.clear()
+            with mock.patch.object(BL.subprocess, "run", side_effect=[SimpleNamespace(stdout="\n".join(x) + "\n") for x in looks]), \
+                    mock.patch.object(BL, "running_pid", lambda q: 1 if on else None), mock.patch.object(BL, "trim"), \
+                    mock.patch.object(BL, "qmp_command", power), mock.patch.object(BL, "write_info"), \
+                    mock.patch.object(BL.C, "info", lambda m: None):
+                self.assertIs(BL.stop(p, **args), stops, (looks, args))
+            self.assertEqual(did, ["system_powerdown"] if stops else [])
+
+    def test_a_guest_that_is_still_starting(self):
+        """启动到一半就关机（Ctrl+C）：头几秒按电源键没有人接，要再按，不能等满 90 秒再杀掉。"""
+        p = SimpleNamespace(qmp=lambda: Path("/q"), pidfile=Path("/none"), runinfo=Path("/none"))
+        now, asked = [0.0], []
+        clock = SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        with mock.patch.object(BL, "time", clock), mock.patch.object(BL, "trim"), mock.patch.object(BL, "write_info"), \
+                mock.patch.object(BL, "running_pid", lambda q: None if any(t > 5.6 for t in asked) else 1), \
+                mock.patch.object(BL, "qmp_command", lambda sock, name: asked.append(now[0])), \
+                mock.patch.object(BL.os, "kill", side_effect=AssertionError("killed")), mock.patch.object(BL.C, "info", lambda m: None):
+            self.assertTrue(BL.stop(p))
+        self.assertLess(now[0], 10)
 
 
 class GuestScriptTest(unittest.TestCase):

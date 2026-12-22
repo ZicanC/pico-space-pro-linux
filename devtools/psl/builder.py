@@ -927,20 +927,45 @@ def start(p: Paths, cpus: Optional[int] = None, mem: Optional[int] = None) -> Di
     return run_info(p)
 
 
-def stop(p: Paths, timeout: float = 90.0) -> bool:
+def users(p: Paths) -> List[str]:
+    """谁在用运行着的虚拟机：每个作业、每个 shell 都是本机的一个 ssh 进程，带着它的密钥。返回这些进程的命令行。
+    （在客体里找不全：psl builder job 的作业在那里只剩一个脚本名。）"""
+    out = subprocess.run(["ps", "-axww", "-o", "command="], capture_output=True, text=True).stdout
+    return [line for line in out.splitlines() if line.startswith("ssh ") and " -i %s " % p.ssh_key in line]
+
+
+def stop(p: Paths, timeout: float = 90.0, if_idle: bool = False) -> bool:
     pid = running_pid(p)
     if not pid:
         C.info("Builder VM 没有运行")
         return False
+
+    def busy() -> bool:
+        n = len(users(p)) if if_idle else 0
+        if n:
+            C.info("Builder VM 里还有别的作业（%d 个），没有关。都完了以后：psl builder stop" % n)
+        return n > 0
+
+    if busy():
+        return False
     t0 = time.time()
     trim(p)
+    if busy():                                  # 刚才它正好在两次 ssh 之间，或者刚刚才来
+        return False
     try:
         qmp_command(p.qmp(), "system_powerdown")
     except (OSError, EOFError, ValueError) as e:
         C.warn("QMP 关机失败（%s），直接结束 QEMU" % e)
         os.kill(pid, signal.SIGTERM)
+    asked = time.time()
     while time.time() - t0 < timeout and running_pid(p):
         time.sleep(0.5)
+        if time.time() - asked > 3:             # 还在启动的客体没有人接电源键（logind 要几秒才起来）：再按一次
+            asked = time.time()
+            try:
+                qmp_command(p.qmp(), "system_powerdown")
+            except (OSError, EOFError, ValueError):
+                pass                            # 正好关完了
     if running_pid(p):
         C.warn("客体 %ds 内没有关机，结束 QEMU" % timeout)
         os.kill(pid, signal.SIGTERM)
@@ -1135,7 +1160,7 @@ def sdkroot_inputs() -> Dict[str, object]:
 
 
 def _guest_json(p: Paths, path: str) -> Optional[Dict[str, object]]:
-    cp = ssh(p, "cat %s 2>/dev/null || true" % shlex.quote(path), capture=True, check=False)
+    cp = ssh(p, "cat %s 2>/dev/null || true" % shlex.quote(path), capture=True)      # 出错只可能是没有连上
     try:
         return json.loads(cp.stdout) if cp.stdout.strip() else None
     except ValueError:
@@ -1145,7 +1170,7 @@ def _guest_json(p: Paths, path: str) -> Optional[Dict[str, object]]:
 def sdkroot_status(p: Paths) -> Dict[str, object]:
     """虚拟机里有哪些 SDK 根、当前输入要的是哪一个（虚拟机要在运行）。"""
     want = sdkroot_inputs()["id"]
-    cp = ssh(p, "ls -1 %s 2>/dev/null || true" % SDKROOT_GUEST, capture=True, check=False)
+    cp = ssh(p, "ls -1 %s 2>/dev/null || true" % SDKROOT_GUEST, capture=True)        # 同上
     have = sorted(l.strip() for l in cp.stdout.splitlines() if l.strip() and not l.strip().endswith(".new"))
     info = _guest_json(p, "%s/%s/sdk-root.json" % (SDKROOT_GUEST, want)) if want in have else None
     return {"want": want, "have": have, "up_to_date": info is not None, "info": info}
@@ -1311,7 +1336,12 @@ class vm_session:
             _session_started = False
         need = not (self.lazy and _session_depth == 0)
         if need and running_pid(self.p) is None:
-            start(self.p, self.cpus, self.mem)
+            try:
+                start(self.p, self.cpus, self.mem)
+            except BaseException:               # Ctrl+C：QEMU 是后台进程，自己还会开下去
+                if running_pid(self.p) is not None:
+                    stop(self.p, if_idle=True)
+                raise
             _session_started = True
         _session_depth += 1
         return self.p if need else self._p          # type: ignore[return-value]
@@ -1321,7 +1351,7 @@ class vm_session:
         _session_depth -= 1
         if _session_depth == 0 and _session_started:
             _session_started = False
-            stop(self.p)
+            stop(self.p, if_idle=True)
         return False
 
 
@@ -1853,8 +1883,9 @@ def cmd_start(args) -> int:
 
 
 def cmd_stop(args) -> int:
-    stop(_paths())
-    return 0
+    p = _paths()
+    stop(p, if_idle=args.if_idle)
+    return 3 if args.if_idle and running_pid(p) else 0
 
 
 def cmd_status(args) -> int:
@@ -2073,6 +2104,7 @@ def register(sub) -> None:
     x.add_argument("--mem", type=int, default=None)
     x.set_defaults(func=cmd_start)
     x = s.add_parser("stop", help="关机（QMP system_powerdown）")
+    x.add_argument("--if-idle", action="store_true", help="还有别的作业或 shell 在用时不关（退出码 3）")
     x.set_defaults(func=cmd_stop)
     x = s.add_parser("status", help="状态：是否运行、磁盘占用、缓存、锁")
     x.add_argument("--json", action="store_true")

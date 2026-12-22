@@ -217,7 +217,8 @@ class VmSessionTest(unittest.TestCase):
             self.running = True
             self.calls.append("start")
 
-        def stop(p):
+        def stop(p, if_idle=False):
+            self.assertTrue(if_idle)
             self.running = False
             self.calls.append("stop")
         for name, fn in (("start", start), ("stop", stop), ("running_pid", lambda p: 1 if self.running else None)):
@@ -225,6 +226,15 @@ class VmSessionTest(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.p = mock.MagicMock()
+
+    def test_ctrl_c_while_it_starts(self):
+        def start(p, cpus=None, mem=None):
+            self.running = True
+            raise KeyboardInterrupt
+        with mock.patch.object(BL, "start", start), self.assertRaises(KeyboardInterrupt):
+            with BL.vm_session(self.p):
+                pass
+        self.assertEqual((self.calls, self.running), (["stop"], False))
 
     def test_starts_and_stops_once(self):
         with BL.vm_session(self.p):

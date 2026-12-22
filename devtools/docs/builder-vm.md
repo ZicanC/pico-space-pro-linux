@@ -19,7 +19,7 @@ python3 tools/workspace.py psl builder init
 | 命令 | 作用 |
 |---|---|
 | `psl builder init [--cpus 4] [--mem 4096]` | 第一次初始化：核对基础镜像，造磁盘，在虚拟机里解包、按 `packages.lock` 离线装工具链，完成后关机 |
-| `psl builder start` / `stop` | 后台启动（SSH 就绪才返回）/ 经 QMP `system_powerdown` 关机 |
+| `psl builder start` / `stop [--if-idle]` | 后台启动（SSH 就绪才返回）/ 经 QMP `system_powerdown` 关机。`--if-idle`：还有别的作业或 shell 在用时不关，退出码 3 |
 | `psl builder status [--json]` | 是否运行、各磁盘镜像实际占用、缓存盘内容、ccache 命中、锁是否一致 |
 | `psl builder shell [命令…]` | SSH 进虚拟机（用户 `psl`，免密 sudo）；带命令时执行后返回 |
 | `psl builder rebuild [--refetch]` | 删掉根盘、缓存盘、内核和 SSH 密钥，从固定输入重新初始化；`--refetch` 连下载的基础镜像和包文件也删掉重下 |
