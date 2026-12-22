@@ -336,7 +336,7 @@ value(struct page *g, double cy, const char *text, double w)
 	}
 }
 
-static const struct choice languages[] = {{"auto", "Automatic", "自动"}, {"zh", "Chinese", "中文"}, {"en", "English", "英文"}};
+static const struct choice languages[] = {{"auto", "System", "跟随系统"}, {"zh", "Chinese", "中文"}, {"en", "English", "英文"}};
 static const struct choice pointings[] = {{"eyes", "Eyes", "眼睛"}, {"head", "Head", "头"}};
 static const struct choice pinches[] = {{"light", "Light", "轻"}, {"standard", "Standard", "标准"}, {"firm", "Firm", "用力"}};
 static const struct choice sizes[] = {{"large", "Large", "大"}, {"medium", "Medium", "中"}, {"small", "Small", "小"}};
@@ -361,7 +361,7 @@ static void
 general(struct page *g)
 {
 	card(g, 1, 0);
-	choice(g, row(g, ROW, T("Language", "语言"), T("Automatic is the language of the system. Chinese needs a Chinese font.", "自动是跟着系统。装了中文字体才有中文。"), CONTROL_W),
+	choice(g, row(g, ROW, T("Language", "语言"), T("Applications opened from the shell speak it too. Open ones do not change.", "从外壳打开的应用也用它，已经开着的不变。"), CONTROL_W),
 	       "language", languages, N(languages), settings.language);
 	card_end(g);
 }
@@ -370,7 +370,7 @@ static void
 interaction(struct page *g)
 {
 	card(g, 2, 0);
-	choice(g, row(g, ROW, T("Pointing", "指向"), T("What you look at, or where your head points. While the eyes are not seen it is the head.", "看着哪里，或者头朝着哪里。眼睛没有数据时临时用头。"), CONTROL_W),
+	choice(g, row(g, ROW, T("Pointing", "指向方式"), T("What you look at, or where your head points. While the eyes are not seen it is the head.", "看着哪里，或者头朝着哪里。眼睛没有数据时临时用头。"), CONTROL_W),
 	       "pointing", pointings, N(pointings), settings.pointing);
 	choice(g, row(g, ROW, T("Pinch", "捏合力度"), T("How close the finger tips have to come: light 2.5 cm, standard 1.5 cm, firm 1 cm.", "两个指尖离多近算捏住：轻 2.5 厘米，标准 1.5 厘米，用力 1 厘米。"), CONTROL_W),
 	       "pinch", pinches, N(pinches), settings.pinch);
@@ -383,7 +383,7 @@ windows_and_space(struct page *g)
 	card(g, 2, ROW);
 	choice(g, row(g, ROW, T("Window size", "窗口大小"), T("All windows look larger or smaller. Applications keep their size in pixels.", "所有窗口一起变大变小，应用的像素尺寸不变。"), CONTROL_W),
 	       "window_size", sizes, N(sizes), settings.window_size);
-	slide(g, row(g, ROW, T("Immersion", "沉浸度"), T("How much of the room is hidden. The crown changes it, too.", "往右，房间越来越看不见。也可以转冠键。"), CONTROL_W), "immersion",
+	slide(g, row(g, ROW, T("Immersion", "沉浸度"), T("How much of the room is hidden. The crown changes it, too.", "往右，房间越来越看不见。也可以转旋钮。"), CONTROL_W), "immersion",
 	      "immersion", settings.immersion);
 	toggle(g, "motion", g->x + g->w - 24, row(g, ROW, T("Animations", "动画"), T("Windows and panels fade in and out and slide to their places.", "窗口和面板慢慢出现、消失，换地方时滑过去。"), 88), settings.motion,
 	       false);
