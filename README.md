@@ -44,7 +44,7 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 - [x] 模拟环境里从启动到显示的全链路一次跑通：`psl` 虚拟设备 → 模拟 Vivian → copro 驱动 → Monado → 合成器 → 截屏像素断言。用的是主线 6.12.58 的 `emu` 内核变体加自写驱动（源码在分支 `later/stage-b-c`），不是原厂内核加原厂模块；只测了 bypass 链路模式和窗口上屏（2026-12-11 的自测基线；之后的显示测试见下一条）：[devtools/](devtools/README.md)
 - [x] 模拟器里的显示链路：M1 Bypass、M2 DPU（DFS 实验格式）、M3 MR 透视，`psl displaytest` 在窗口和 DRM 租约两条路径上通过。合成测试，格式是本项目的约定，原厂兼容性待真机：见 [ROADMAP](ROADMAP.md) 的「当前重点」
 - [x] M4 空间输入的录制回放：[simulator/](simulator/README.md)；M5 空间桌面：[desktop/](desktop/README.md)
-- [x] 空间外壳第一批：看着、捏一下来操作，程序坞、主页、窗口条、控制中心、任务、通知、屏幕键盘，照原厂系统的用户空间做，代码和图标自己写：[规则](desktop/docs/05-shell.md)、[结果和限制](desktop/README.md)（§9）
+- [x] 空间外壳第一批：看着、捏一下来操作，有程序坞、主页、窗口条、控制中心、任务、通知和屏幕键盘，默认显示中文。照原厂系统的用户空间做，代码和图标自己写：[规则](desktop/docs/05-shell.md)、[结果和限制](desktop/README.md)（§9）
 - [x] Mac 原生 QEMU 的交互式模拟器（快速和完整模式），本地构建和回归不再需要 Docker（M5.5–M5.9；释放鼠标靠 QEMU Cocoa，未经真人试）：[simulator/interactive/](simulator/interactive/README.md)、[M5.9 结果](docs/simulator/m59-results.md)
 - [x] macOS 虚拟 GPU 研究（Venus，可选，默认仍是 Lavapipe）和模型性能优化（M5.10、M5.11）：[M5.10 结果](docs/simulator/gpu-m510-results.md)、[M5.11 结果](docs/simulator/m511-results.md)
 - [x] SwiftUI 管理界面 PSLSim（M5.12）：2026-12-17 界面实际点过一遍，几项键鼠释放没实测：[simulator/macos-app/](simulator/macos-app/README.md)
@@ -59,7 +59,7 @@ PICO Space Pro 由头显和计算盒两部分组成，用线缆连接。头显�
 tools/workspace.py psl simulator start
 ```
 
-<p align="center"><img src="docs/images/shell-control.png" width="560" alt="空间外壳：打开的 htop 窗口，前面是控制中心，下面是键盘"></p>
+<p align="center"><img src="docs/images/shell-control.png" width="560" alt="空间外壳：文件管理器的窗口，前面是控制中心，下面是键盘"></p>
 
 下面三张是 2026-12-14 在 Mac（Apple M4）的原生 QEMU 里截的，用的是模拟设备，不是真机，界面是空间外壳之前的。现在默认先出现主页，应用从主页打开；要得到图里的三个窗口，在下面的命令后面加 `--classic`。客体是本仓库构建的 Arch Linux ARM 空间桌面，窗口里是桌面自带的测试页、终端和文件管理器。
 
