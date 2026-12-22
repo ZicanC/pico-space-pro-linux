@@ -421,6 +421,27 @@ class GuestScriptTest(unittest.TestCase):
         self.assertIn("--net", text)
         self.assertIn("--exclude=./lost+found", text)
 
+    def test_network_gets_its_own_resolv_conf(self):
+        """In the root it is a link to a file of systemd-resolved. Written through it, the chroot has no name server and
+        the virtual machine's own file is changed."""
+        lines = [x.strip() for x in BL.sdkroot_script().read_text(encoding="utf-8").splitlines()]
+        line, = [x for x in lines if x.startswith("[") and "/etc/resolv.conf" in x]
+        with tempfile.TemporaryDirectory() as d:
+            root, own = Path(d, "root"), Path(d, "own")
+            (root / "etc").mkdir(parents=True)
+            for network, want in ("0", "link"), ("1", "file"):
+                own.write_text("the machine's own\n")
+                if not (root / "etc/resolv.conf").is_symlink():
+                    (root / "etc/resolv.conf").symlink_to(own)
+                script = line.replace("cp /etc/resolv.conf", 'cp "$FROM"')
+                self.assertNotEqual(script, line)
+                Path(d, "from").write_text("nameserver 192.0.2.1\n")
+                subprocess.run(["bash", "-euo", "pipefail", "-c", script + "\ntrue"], check=True,
+                               env=dict(os.environ, M=str(root), NETWORK=network, FROM=d + "/from"))
+                self.assertEqual("link" if (root / "etc/resolv.conf").is_symlink() else "file", want)
+                self.assertEqual(own.read_text(), "the machine's own\n")
+            self.assertEqual((root / "etc/resolv.conf").read_text(), "nameserver 192.0.2.1\n")
+
     def test_sdkroot_id_tracks_script(self):
         a = BL.sdkroot_id("1" * 64, "2" * 64)
         self.assertTrue(a.startswith("111111111111-222222222222-"))

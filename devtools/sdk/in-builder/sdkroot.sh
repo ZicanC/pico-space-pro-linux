@@ -153,7 +153,8 @@ unshare --mount --uts --ipc --pid --fork --kill-child "${net[@]}" bash -euo pipe
   sysro=ro; [ "${PRIVILEGED:-0}" = 1 ] && sysro=rw
   mount -t proc proc "$M/proc"; mount -t sysfs -o $sysro sysfs "$M/sys"; mount --rbind /dev "$M/dev"
   mount -t tmpfs -o "mode=1777,size=${SHM:-64m}" shm "$M/dev/shm"; mount -t tmpfs -o mode=755 run "$M/run"
-  [ "${NETWORK:-0}" = 1 ] && cp /etc/resolv.conf "$M/etc/resolv.conf"
+  # rootfs 里它是指向 systemd-resolved 的文件的链接（绝对路径，会写到虚拟机自己的 /run 里去），chroot 里没有 systemd-resolved
+  [ "${NETWORK:-0}" = 1 ] && rm -f "$M/etc/resolv.conf" && cp /etc/resolv.conf "$M/etc/resolv.conf"
   echo "${HOSTNAME_:-psl-sdk}" > /proc/sys/kernel/hostname
   i=0; nbind=0
   for m in "${MOUNTS[@]}"; do
