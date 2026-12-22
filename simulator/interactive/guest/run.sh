@@ -131,7 +131,7 @@ fi
 
 # 输入桥（root：要独占输入设备）。--start 和桌面默认布局的站位一致（desktop/docs/01-design.md）
 # 所有键鼠事件记进 results/record.txt（宿主 launch.py replay 用它重放同一段操作）。--control：psl-spaced 的控制接口，头显上的键
-# （冠键、功能键、音量键）从这里送进去。它属于 psl 用户，root 也能连；桌面还没起来时按的键丢掉
+# （旋钮、功能键、音量键）从这里送进去。它属于 psl 用户，root 也能连；桌面还没起来时按的键丢掉
 # shellcheck disable=SC2086  # LIVE_ARGS is two words on purpose
 systemd-run --quiet --unit=psl-simdrive --collect $OPT/psl-simdrive $LIVE_ARGS --status $STATUS --record $RES/record.txt \
   --control $RT/psl-desktop/control.sock

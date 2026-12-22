@@ -1565,7 +1565,7 @@ def start_session(args, work, ctl):
             log("就绪：启动用时 %.1f 秒" % (time.time() - s.t_start))
             if s.debug:
                 log("操作：鼠标指着哪里就是看着哪里，左键捏，右键长按，滚轮滚动（指着空的地方时转头）；键盘直接打进有焦点的应用。"
-                    "⌃⌥ 加 H 主页、C 控制中心、N 通知、T 任务、K 屏幕键盘、W 关窗口、R 重置视图、M 手/手柄、P 手心按钮、"
+                    "⌃⌥ 加 H 主页、C 控制中心、N 通知、T 任务、K 屏幕键盘、W 关窗口、R 窗口归位、M 手/手柄、P 手心按钮、"
                     "O 可以捏的地方画上框、Z 放大、0 头转回来；改了 %s 里的源码会自动构建、换上；关窗口或 Ctrl+C 结束"
                     % s.desktop.dir)
             else:
@@ -1574,7 +1574,7 @@ def start_session(args, work, ctl):
             if s.debug:
                 pass
             elif s.has_shell():
-                log("外壳：F2 换成眼睛和手（鼠标移动目光，%s，按住右键转头时目光不动）；H 冠键、J 功能键、[ 和 ] 转冠、"
+                log("外壳：F2 换成眼睛和手（鼠标移动目光，%s，按住右键转头时目光不动）；H 旋钮、J 功能键、[ 和 ] 转旋钮、"
                     "- 和 = 音量" % ("左键是手柄的扳机" if s.full else "左键捏手指"))
             elif s.wants_shell():
                 log("这个桌面镜像里没有外壳（psl-shell），启动的是旧规则的桌面")

@@ -429,8 +429,8 @@ def smoke(s, qmp, ready_timeout):
         s.desktop.stamp.unlink(missing_ok=True)             # built/root is not what the sources say any more
         g.picture(res / "5-updated.png")
         bad = [l for l in (s.share / "results" / "log.txt").read_text(errors="replace").splitlines()
-               if re.search(r"AddressSanitizer|core dumped|dumped core|Failed with result", l)]
-        check("日志里没有崩溃", not bad, "；".join(bad[:3]))
+               if re.search(r"AddressSanitizer|core dumped|dumped core|Failed with result|does not appear to be monospace", l)]
+        check("日志里没有崩溃，终端的字体等宽", not bad, "；".join(bad[:3]))
         return ok
     except BaseException as e:
         check("没有中断", False, e if isinstance(e, (RuntimeError, OSError, EOFError)) else repr(e))
