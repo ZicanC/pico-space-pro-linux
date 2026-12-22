@@ -18,12 +18,29 @@ public enum S {
     static let modeSection = "模式"
     static let modeFast = "快速"
     static let modeFull = "完整"
+    static let modeDebug = "调试"
     static let modeFastHelp = "快速模式：原生 QEMU 直接出画面，没有设备模型。"
     static let modeFullHelp = "完整模式：经 Vivian 设备模型出图，可以看 AP、左眼、右眼。"
+    static let modeDebugHelp = "调试模式：只启动 Arch 和桌面，画面平铺在正前方。鼠标指着哪里就是看着哪里，按下就是捏住。改了 desktop/ 里的源码，几秒后自动换上。"
+    static func modeName(_ m: String) -> String {
+        switch SimMode(rawValue: m) {
+        case .full: return modeFull
+        case .debug: return modeDebug
+        default: return modeFast
+        }
+    }
+    static func modeHelp(_ m: SimMode) -> String {
+        switch m {
+        case .fast: return modeFastHelp
+        case .full: return modeFullHelp
+        case .debug: return modeDebugHelp
+        }
+    }
     static let desktopSection = "桌面"
     static let desktopShell = "外壳"
     static let desktopClassic = "旧规则"
     static let desktopShellHelp = "先出现主页和程序坞。看着图标，捏一下就打开。"
+    static let desktopDebugOnly = "调试模式显示的就是外壳。"
     static let desktopClassicHelp = "开机打开浏览器、终端和文件管理器，用射线抓窗口。"
     static let linkSection = "链路"
     static let linkResolution = "链路分辨率"
@@ -36,13 +53,14 @@ public enum S {
     static let smp = "vCPU"
     static let mem = "内存"
     static let accel = "加速"
-    static let accelFastNote = "快速模式总是用 HVF。"
+    static let accelFastNote = "快速模式和调试模式总是用 HVF。"
     static let noTap = "模型不接 AP 输出（核对「面板无输出」）"
     static let readyTimeout = "就绪超时"
     static let seconds = "秒"
     static let display = "画面"
     static let displayCocoa = "QEMU 窗口"
     static let displayNone = "内嵌画面"
+    static let debugDisplayHelp = "QEMU 窗口：鼠标移进去就能用，不用先捕获。内嵌画面：在本窗口看和操作，最多每秒 25 张。"
     static let displayHelp = "QEMU 窗口：键鼠由 QEMU 捕获，窗口在后面时可能变慢。内嵌画面：在本窗口看和操作，看性能数字用它。"
     static let fastCocoaSize = "快速模式用 QEMU 窗口时，客体桌面固定是 640 × 480，上面的分辨率不起作用。要用选的分辨率，请选「内嵌画面」。"
     static let fake = "用替身（不启动 QEMU，测界面用）"
@@ -102,7 +120,7 @@ public enum S {
         }
     }
     static let previewStale = "预览无输出"
-    static let previewFastOff = "快速模式只有一个画面。"
+    static let previewFastOff = "只有完整模式能切换预览。"
     static let previewNotReady = "就绪以后才能切换预览。"
 
     // performance
@@ -128,6 +146,9 @@ public enum S {
     // embedded picture
     static let captureHint = "点画面捕获键鼠，⌃⌥G 释放。"
     static let captureReleaseHint = "⌃⌥G 释放。切到别的应用也会释放。"
+    static let debugCaptureHint = "点画面开始操作：鼠标指着哪里就是看着哪里，按下就是捏住。"
+    static let debugReleaseHint = "正在操作。⌃⌥G 或者点画面外面，键盘就还给这个应用。"
+    static let debugWindowHint = "鼠标移进窗口就能用，不用先捕获。鼠标指着哪里就是看着哪里，按下就是捏住。"
     static let capturedBanner = "已捕获 · ⌃⌥G 释放"
     static let screenWaiting = "等第一帧…"
     static let screenNoStats = "还没有截图。"
@@ -180,6 +201,14 @@ public enum S {
     static let crownKey = "H 冠键"
     static let functionKey = "J 功能键"
     static let shellHint = "冠键打开主页，按两下看房间，按住重置视图。功能键打开控制中心。这些键只在视角模式里起作用。"
+    static let debugKeysTitle = "按键"
+    static let debugKeysHint = "在画面里按 ⌃⌥ 加这个字母也一样。滚轮滚动鼠标指着的东西；拿着窗口时滚轮把它拉近推远；空处滚动是转头。"
+    /// ⌃⌥ and a key in the debugging mode (simulator/interactive/guest/debug.sh): the key and what it does.
+    static let debugKeys: [(qcode: String, text: String)] = [
+        ("h", "H 主页"), ("c", "C 控制中心"), ("n", "N 通知"), ("t", "T 任务"), ("k", "K 屏幕键盘"),
+        ("w", "W 关窗口"), ("down", "↓ 最小化"), ("r", "R 重置视图"), ("l", "L 看房间"), ("m", "M 手/手柄"),
+        ("p", "P 手心按钮"), ("o", "O 画上框"), ("z", "Z 放大"), ("0", "0 头转回来"),
+    ]
     static let home = "R 回到起点"
     static let head = "头的位置"
     static let yaw = "偏航"
@@ -209,6 +238,7 @@ public enum S {
         case .guestTimeout: return "客体超时"
         case .readyTimeout: return "就绪超时"
         case .panel: return "面板无输出"
+        case .desktopBuild: return "桌面没有构建成"
         case .other: return "其他"
         }
     }

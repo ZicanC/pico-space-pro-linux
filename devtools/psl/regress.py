@@ -28,7 +28,7 @@ host.lock 不符（brew upgrade、命令行工具更新之后，check 退出 4�
 
 macos-app（M5.12，交互式模拟器的 macOS 应用 PSLSim）两张表里各有一步：构建（simulator/macos-app/build-app.py，
 带 check，输入没变时一两秒内判为最新）和测试（build-app.py --test：swift test 加替身端到端自测，也在 --quick 里）。
-测试表里还有 sim-app-fast 和 sim-app-full-bypass：应用的核心对真 QEMU 跑一遍（build-app.py --real，要开 QEMU，
+测试表里还有 sim-app-fast、sim-app-debug 和 sim-app-full-bypass：应用的核心对真 QEMU 跑一遍（build-app.py --real，要开 QEMU，
 不在 --quick 里）。都不用 Builder VM；不在 macOS 上或没有 swift 时跳过并写原因，默认的构建和回归照样是绿的。
 
 结果：WORK/devtools/out/regress/<时间>-<命令>/report.json 和 summary.md（每步一行）。
@@ -218,6 +218,8 @@ TEST_STEPS: List[Dict] = [
     {"name": "displaytest-mr-lease", "title": "psl displaytest（MR DRM 租约）",
      "cmd": PSL + ["displaytest", "--link", "mr", "--path", "lease"], "timeout": 14400},
     {"name": "sim-fast", "title": "交互式模拟器快速模式自测", "cmd": LAUNCH + ["smoke"], "timeout": 1800},
+    {"name": "sim-debug", "title": "交互式模拟器调试模式自测（启动、鼠标键盘、换上新的程序）",
+     "cmd": LAUNCH + ["smoke", "--mode", "debug"], "timeout": 1800},
     {"name": "sim-replay", "title": "交互式模拟器回放复核", "cmd": LAUNCH + ["replay"], "timeout": 1800},
     {"name": "sim-full-bypass", "title": "完整模式 Bypass", "cmd": LAUNCH + ["smoke", "--mode", "full", "--link", "bypass"],
      "timeout": 1800},
@@ -232,10 +234,12 @@ TEST_STEPS: List[Dict] = [
     # 完整模式 Bypass 另外跑各阶段停止、关标准输入、QEMU 崩溃、模型断开。要开 QEMU，不在 --quick 里
     {"name": "sim-app-fast", "title": "macOS 应用核心对真 QEMU 的端到端（快速模式）", "pre": _swift,
      "cmd": [sys.executable, "simulator/macos-app/build-app.py", "--real", "fast"], "timeout": 1800},
+    {"name": "sim-app-debug", "title": "macOS 应用核心对真 QEMU 的端到端（调试模式）", "pre": _swift,
+     "cmd": [sys.executable, "simulator/macos-app/build-app.py", "--real", "debug"], "timeout": 1800},
     {"name": "sim-app-full-bypass", "title": "macOS 应用核心对真 QEMU 的端到端（完整模式 Bypass，含停止和故障）", "pre": _swift,
      "cmd": [sys.executable, "simulator/macos-app/build-app.py", "--real", "full-bypass"], "timeout": 2400},
 ]
-QUICK = {"unit", "qtest", "sim-fast", "sim-replay", "sim-full-bypass", "sim-full-notap", "macos-app"}
+QUICK = {"unit", "qtest", "sim-fast", "sim-debug", "sim-replay", "sim-full-bypass", "sim-full-notap", "macos-app"}
 
 DOCKER_STUB = """#!/bin/sh
 # psl regress --no-docker：这里不该用 Docker。记下调用，按“没装 Docker”失败。
@@ -324,14 +328,14 @@ class SharedVM:
         self.started = False
         t0 = time.time()
         try:
-            cp = self._psl("builder", "stop", timeout=180)
-            ok = cp.returncode == 0
+            code = self._psl("builder", "stop", "--if-idle", timeout=180).returncode
         except (OSError, subprocess.SubprocessError):
-            ok = False
+            code = 1
         self.info["stop_s"] = round(time.time() - t0, 1)
-        C.info("Builder VM %s（%.1f 秒）" % ("关机" if ok else "关机失败，请手动 psl builder stop", self.info["stop_s"]))
-        if not ok:
-            self.info["note"] = "结束时关机失败"
+        how = {0: "关机", 3: "没有关：里面还有别的作业，都完了以后 psl builder stop"}
+        C.info("Builder VM %s（%.1f 秒）" % (how.get(code, "关机失败，请手动 psl builder stop"), self.info["stop_s"]))
+        if code:
+            self.info["note"] = "里面还有别的作业，结束时没有关" if code == 3 else "结束时关机失败"
 
 
 def run_steps(kind: str, steps: List[Dict], args) -> int:

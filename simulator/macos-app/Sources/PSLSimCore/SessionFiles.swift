@@ -18,6 +18,7 @@ public struct Milestone: Codable, Sendable, Equatable, Hashable {
 public struct SessionError: Codable, Sendable, Equatable, Hashable {
     public enum Kind: String, Codable, Sendable {
         case die, qemuExit = "qemu-exit", guestTimeout = "guest-timeout", readyTimeout = "ready-timeout", panel
+        case desktopBuild = "desktop-build"
         case other
         public init(from decoder: Decoder) throws {
             let s = try decoder.singleValueContainer().decode(String.self)
@@ -70,6 +71,7 @@ public struct SessionDoc: Codable, Sendable, Equatable {
 
     public static let schemaName = "psl-sim-session/1"
     public var isFull: Bool { mode == "full" }
+    public var isDebug: Bool { mode == "debug" }
 }
 
 public struct LiveInput: Codable, Sendable, Equatable {

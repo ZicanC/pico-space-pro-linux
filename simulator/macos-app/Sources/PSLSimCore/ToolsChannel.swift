@@ -6,7 +6,8 @@ import Foundation
 /// Only what QMPClient allows can go over it: capabilities, input-send-event, screendump.
 ///
 /// - Pure mouse motion is merged while it waits: a stall in QEMU (a slow screendump, the main loop busy) does
-///   not pile up 125 motion requests a second to be replayed at once. A key or button batch ends the merge, so
+///   not pile up 125 motion requests a second to be replayed at once. Of positions (debugging mode) only the last
+///   counts. A key or button batch ends the merge, so
 ///   the guest still sees motion and keys in the order they were made.
 /// - A batch with no downs in it (the ups of a release) is sent again once after any failure, on a new
 ///   connection: ups are harmless twice, and a lost one would leave a key held in the guest (QEMU keeps the key
@@ -31,6 +32,7 @@ public final class ToolsChannel: @unchecked Sendable {
     private var _merged = 0
     private var _lastError: String?
     private var _wire: [String] = []
+    private var _onInput: (@Sendable () -> Void)?
     private let keepWire: Bool
     private let timeout: TimeInterval
     public var connectBackoff: TimeInterval = 1.0
@@ -38,7 +40,26 @@ public final class ToolsChannel: @unchecked Sendable {
     /// Motion merged while it waits on the queue (fields under the channel's lock).
     private final class Motion: @unchecked Sendable {
         var dx = 0, dy = 0
+        var at: [String: Int] = [:]          // the pointer's position, per axis
         var done: [@Sendable (Error?) -> Void] = []
+
+        func add(_ events: [InputEvent]) {
+            for e in events {
+                switch e {
+                case let .rel(axis, v): if axis == "x" { dx += v } else { dy += v }
+                case let .abs(axis, v): at[axis] = v
+                default: break
+                }
+            }
+        }
+
+        var events: [InputEvent] {
+            var ev: [InputEvent] = []
+            if dx != 0 { ev.append(.rel(axis: "x", value: dx)) }
+            if dy != 0 { ev.append(.rel(axis: "y", value: dy)) }
+            for axis in ["x", "y"] { if let v = at[axis] { ev.append(.abs(axis: axis, value: v)) } }
+            return ev
+        }
     }
 
     /// `keepWire`: remember every request line (tests and pslsim check what went over the socket).
@@ -58,6 +79,11 @@ public final class ToolsChannel: @unchecked Sendable {
     public var lastError: String? { lock.withLock { _lastError } }
     /// Every request line sent (only with keepWire).
     public var wire: [String] { lock.withLock { _wire } }
+    /// Called for every batch of input, when it has got its place in the queue (the frame poller: the picture may change).
+    public var onInput: (@Sendable () -> Void)? {
+        get { lock.withLock { _onInput } }
+        set { lock.withLock { _onInput = newValue } }
+    }
 
     private struct NotConnected: Error, CustomStringConvertible {
         let cause: Error
@@ -116,7 +142,7 @@ public final class ToolsChannel: @unchecked Sendable {
             case let .key(_, down), let .button(_, down):
                 if down { return false }
                 ups = true
-            case .rel:
+            case .rel, .abs:
                 break
             }
         }
@@ -127,7 +153,13 @@ public final class ToolsChannel: @unchecked Sendable {
     /// with the final result (after the retry, if there was one).
     public func send(_ events: [InputEvent], done: (@Sendable (Error?) -> Void)? = nil) {
         guard !events.isEmpty else { return }
-        if events.allSatisfy({ if case .rel = $0 { return true } else { return false } }) {
+        defer { onInput?() }
+        if events.allSatisfy({ e in
+            switch e {
+            case .rel, .abs: return true
+            default: return false
+            }
+        }) {
             sendMotion(events, done: done)
             return
         }
@@ -136,19 +168,15 @@ public final class ToolsChannel: @unchecked Sendable {
     }
 
     private func sendMotion(_ events: [InputEvent], done: (@Sendable (Error?) -> Void)?) {
-        var dx = 0, dy = 0
-        for case let .rel(axis, v) in events { if axis == "x" { dx += v } else { dy += v } }
         let fresh = lock.withLock { () -> Motion? in
             if let m = openMotion {
-                m.dx += dx
-                m.dy += dy
+                m.add(events)
                 if let done { m.done.append(done) }
                 _merged += 1
                 return nil
             }
             let m = Motion()
-            m.dx = dx
-            m.dy = dy
+            m.add(events)
             if let done { m.done.append(done) }
             openMotion = m
             return m
@@ -158,14 +186,10 @@ public final class ToolsChannel: @unchecked Sendable {
     }
 
     private func flushMotion(_ m: Motion) {
-        let taken: (Int, Int, [@Sendable (Error?) -> Void]) = lock.withLock {
+        let (ev, dones): ([InputEvent], [@Sendable (Error?) -> Void]) = lock.withLock {
             if openMotion === m { openMotion = nil }
-            return (m.dx, m.dy, m.done)
+            return (m.events, m.done)
         }
-        let (x, y, dones) = taken
-        var ev: [InputEvent] = []
-        if x != 0 { ev.append(.rel(axis: "x", value: x)) }
-        if y != 0 { ev.append(.rel(axis: "y", value: y)) }
         if ev.isEmpty {
             for d in dones { d(nil) }
             return

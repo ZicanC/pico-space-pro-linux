@@ -24,24 +24,28 @@ public struct ConfigSidebar: View {
     public var body: some View {
         Form {
             Section(S.modeSection) {
-                Picker(S.modeSection, selection: $model.options.mode) {
+                Picker(S.modeSection, selection: Binding(get: { model.options.mode }, set: { model.setMode($0) })) {
                     Text(S.modeFast).tag(SimMode.fast)
                     Text(S.modeFull).tag(SimMode.full)
+                    Text(S.modeDebug).tag(SimMode.debug)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                Text(model.options.mode == .full ? S.modeFullHelp : S.modeFastHelp)
+                Text(S.modeHelp(model.options.mode))
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section(S.desktopSection) {
-                Picker(S.desktopSection, selection: $model.options.desktop) {
+                Picker(S.desktopSection, selection: Binding(get: { model.options.desktopApplies ? model.options.desktop : .shell },
+                                                            set: { model.options.desktop = $0 })) {
                     Text(S.desktopShell).tag(SimDesktop.shell)
                     Text(S.desktopClassic).tag(SimDesktop.classic)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                Text(model.options.desktop == .shell ? S.desktopShellHelp : S.desktopClassicHelp)
+                .disabled(!model.options.desktopApplies)
+                Text(!model.options.desktopApplies ? S.desktopDebugOnly
+                     : model.options.desktop == .shell ? S.desktopShellHelp : S.desktopClassicHelp)
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -115,7 +119,7 @@ public struct ConfigSidebar: View {
                     Text(S.displayCocoa).tag(SimDisplay.cocoa)
                     Text(S.displayNone).tag(SimDisplay.none)
                 }
-                Text(S.displayHelp).font(.caption).foregroundStyle(.secondary)
+                Text(model.options.mode == .debug ? S.debugDisplayHelp : S.displayHelp).font(.caption).foregroundStyle(.secondary)
                 Toggle(S.fake, isOn: $model.useFake)
             }
 

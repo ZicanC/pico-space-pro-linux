@@ -8,6 +8,7 @@ import Foundation
 /// flips the input mode; 30 small motions are coalesced and turn the head, and the picture changes; a held W is
 /// released by releaseAll (exactly one up) and walks the head; ⌃⌥ held and released by releaseAll; R returns.
 /// Optionally (`abSeconds`) the model and Monado rates are sampled from live.json without and with the poller.
+/// A session in the debugging mode has steps of its own (DebugDrive.swift).
 public final class EmbedDrive: @unchecked Sendable {
     public struct ABResult: Codable, Sendable {
         public var seconds: Double
@@ -31,11 +32,11 @@ public final class EmbedDrive: @unchecked Sendable {
         public var seconds: Double
     }
 
-    private let doc: SessionDoc
+    let doc: SessionDoc
     private let handle: SessionHandle
     private let tag: String
     private let log: @Sendable (String) -> Void
-    private var checks: [Selftest.Check] = []
+    private(set) var checks: [Selftest.Check] = []
 
     public init(doc: SessionDoc, handle: SessionHandle, tag: String = "", log: @escaping @Sendable (String) -> Void = { _ in }) {
         self.doc = doc
@@ -45,7 +46,7 @@ public final class EmbedDrive: @unchecked Sendable {
     }
 
     @discardableResult
-    private func check(_ name: String, _ ok: Bool, _ detail: String = "") -> Bool {
+    func check(_ name: String, _ ok: Bool, _ detail: String = "") -> Bool {
         let n = tag.isEmpty ? name : "[\(tag)] \(name)"
         checks.append(Selftest.Check(name: n, ok: ok, detail: detail))
         log("\(ok ? "通过" : "失败")  \(n)\(detail.isEmpty ? "" : "：" + detail)")
@@ -124,7 +125,7 @@ public final class EmbedDrive: @unchecked Sendable {
         if poll {
             guard let path = doc.qmp_tools else { throw SocketError.connect("qmp-tools.sock", ENOENT) }
             let ch = ToolsChannel(path: path)
-            let p = FramePoller(channel: ch, device: SessionHandle.screendumpDevice(doc)) { _, _ in }
+            let p = FramePoller(channel: ch, device: SessionHandle.screendumpDevice(doc), scheduler: SessionHandle.pollScheduler(doc)) { _, _ in }
             try p.start()
             channel = ch
             poller = p
@@ -142,6 +143,7 @@ public final class EmbedDrive: @unchecked Sendable {
 
     /// `saveDir`: keep the frames the checks compared (idle, per view, before and after the turn) as PPM files.
     public func run(abSeconds: TimeInterval = 0, liveTimeout: TimeInterval = 8, saveDir: URL? = nil) -> Result {
+        if doc.isDebug { return runDebug(saveDir: saveDir) }
         func save(_ name: String, _ img: PPMImage?) {
             guard let saveDir, let img else { return }
             try? FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)

@@ -34,7 +34,7 @@ public struct ErrorsView: View {
     private func color(_ k: SessionError.Kind) -> Color {
         switch k {
         case .die, .qemuExit: return .red
-        case .guestTimeout, .readyTimeout: return .orange
+        case .guestTimeout, .readyTimeout, .desktopBuild: return .orange
         case .panel: return .yellow
         case .other: return .secondary
         }

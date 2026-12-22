@@ -9,6 +9,7 @@ import Foundation
 /// - Mouse motion: added up and sent at most every `coalesceInterval` (8 ms) as one rel x/y pair; the fraction
 ///   left over stays for the next send. A key, button or wheel event first sends the motion added up before it,
 ///   so the order the guest sees is the order the user made.
+/// - Pointer position (debugging mode, `position`): sent at most as often, only the last one, and only when it changed.
 /// - releaseAll: the pending motion, then an up for exactly the keys and buttons held, in the order they went
 ///   down. Every capture-release path calls it, so nothing stays stuck in the guest.
 ///
@@ -22,6 +23,8 @@ public final class InputEncoder {
     private var flags: UInt = 0
     private var pendX = 0.0, pendY = 0.0
     private var pendSince: TimeInterval?
+    private var pendAt: (x: Int, y: Int)?
+    private var sentAt: (x: Int, y: Int)?
     private var wheelY = 0.0, wheelX = 0.0
     private let clock: () -> TimeInterval
     /// Mouse counts per host point (1: one point of pointer motion is one count, 0.12° of head turn).
@@ -38,6 +41,7 @@ public final class InputEncoder {
         heldKeys = []
         heldButtons = []
         pendX = 0; pendY = 0; pendSince = nil
+        pendAt = nil; sentAt = nil
         wheelX = 0; wheelY = 0
     }
 
@@ -122,6 +126,15 @@ public final class InputEncoder {
         return now - pendSince! >= InputEncoder.coalesceInterval ? flush() : []
     }
 
+    /// Where the pointer is in the picture: 0 ... 1 from the top left; what is outside counts as the edge.
+    public func position(x: Double, y: Double) -> [InputEvent] {
+        func place(_ v: Double) -> Int { Int((min(1, max(0, v)) * Double(InputEvent.absMax)).rounded()) }
+        pendAt = (place(x), place(y))
+        let now = clock()
+        if pendSince == nil { pendSince = now }
+        return now - pendSince! >= InputEncoder.coalesceInterval ? flush() : []
+    }
+
     /// When the waiting motion is due (nil: none waits).
     public var flushDeadline: TimeInterval? { pendSince.map { $0 + InputEncoder.coalesceInterval } }
 
@@ -141,6 +154,12 @@ public final class InputEncoder {
         var out: [InputEvent] = []
         if ix != 0 { out.append(.rel(axis: "x", value: ix)) }
         if iy != 0 { out.append(.rel(axis: "y", value: iy)) }
+        if let p = pendAt {
+            if sentAt?.x != p.x { out.append(.abs(axis: "x", value: p.x)) }
+            if sentAt?.y != p.y { out.append(.abs(axis: "y", value: p.y)) }
+            sentAt = p
+            pendAt = nil
+        }
         return out
     }
 

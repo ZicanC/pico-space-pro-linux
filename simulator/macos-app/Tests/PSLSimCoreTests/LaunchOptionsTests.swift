@@ -23,6 +23,7 @@ import Testing
     opts = {a.option_strings[0]: {"default": a.default, "choices": sorted(a.choices) if a.choices else None}
             for a in start._actions if a.option_strings and a.option_strings[0] != "-h"}
     out = {"start": opts, "size_limits": {k: list(v) for k, v in L.SIZE_LIMITS.items()}, "views": list(L.VIEWS),
+           "defaults": {k: list(v) for k, v in L.DEFAULTS.items()},
            "desktops": [a.const for a in start._actions if a.dest == "desktop"]}
     if len(sys.argv) > 2:
         ns = argparse.ArgumentParser.parse_known_args(start, json.loads(sys.argv[2]))[0]
@@ -52,9 +53,15 @@ import Testing
         #expect((py["desktops"] as? [String])?.sorted() == SimDesktop.allCases.map(\.rawValue).sorted())
         #expect(start["--shell"]?["default"] as? String == d.desktop.rawValue)
         #expect(start["--classic"]?["default"] as? String == d.desktop.rawValue)
-        #expect(start["--size"]?["default"] as? String == d.size)
-        #expect(start["--smp"]?["default"] as? Int == d.smp)
-        #expect(start["--mem"]?["default"] as? Int == d.mem)
+        let defaults = py["defaults"] as! [String: [Any]]
+        for m in SimMode.allCases {
+            let s = LaunchOptions.defaults[m]!, p = defaults[m.rawValue]!
+            #expect(p[0] as? String == s.size && p[1] as? Int == s.smp && p[2] as? Int == s.mem, "\(m)")
+            #expect(LaunchOptions.sizePresets[m]!.contains(s.size) && LaunchOptions.smpChoices.contains(s.smp)
+                    && LaunchOptions.memChoices.contains(s.mem), "\(m)")
+        }
+        #expect(d.size == LaunchOptions.defaults[d.mode]!.size && d.smp == LaunchOptions.defaults[d.mode]!.smp
+                && d.mem == LaunchOptions.defaults[d.mode]!.mem)
         #expect((start["--ready-timeout"]?["default"] as? NSNumber)?.intValue == d.readyTimeout)
         let lim = py["size_limits"] as! [String: [Int]]
         for m in SimMode.allCases {
@@ -89,6 +96,15 @@ import Testing
             #expect(try python(Array(o.startArgs().dropFirst()))["parsed"].flatMap { ($0 as? [String: Any])?["desktop"] as? String } == k.rawValue)
             #expect(o.fakeArgs(out: "/tmp/x").last == "--" + k.rawValue)
         }
+        // the debugging mode always shows the shell; the launcher sets that itself
+        var b = LaunchOptions()
+        b.desktop = .classic
+        b.setMode(.debug)
+        for a in [b.startArgs(), b.fakeArgs(out: "/tmp/x")] {
+            #expect(!a.contains("--classic") && !a.contains("--shell") && !a.contains("--link") && !a.contains("--accel"))
+            let p = try python(Array(a.dropFirst()))["parsed"] as! [String: Any]
+            #expect(p["mode"] as? String == "debug" && p["size"] as? String == "1920x1200")
+        }
         // no-tap only with full + bypass; link/accel left out in fast mode
         o.link = .bypass
         o.noTap = true
@@ -120,12 +136,44 @@ import Testing
         #expect(throws: (any Error).self) { try JSONDecoder().decode(LaunchOptions.self, from: JSONSerialization.data(withJSONObject: saved)) }
     }
 
+    /// Another mode brings its own size, vCPUs and memory, but not over what somebody chose.
+    @Test func modeBringsItsDefaults() {
+        var o = LaunchOptions()
+        o.setMode(.debug)
+        #expect(o.mode == .debug && o.size == "1920x1200" && o.smp == 4 && o.mem == 3072)
+        o.setMode(.full)
+        #expect(o.size == "1280x720" && o.smp == 6 && o.mem == 6144)
+        o.size = "1776x1920"
+        o.mem = 8192
+        o.setMode(.debug)
+        #expect(o.size == "1776x1920" && o.smp == 4 && o.mem == 8192)
+        #expect((try? o.validated()) != nil)
+    }
+
+    /// What somebody chose stays on the way back too, where it happens to be the default of the mode it was brought to.
+    @Test func whatSomebodyChoseComesBack() throws {
+        var o = LaunchOptions()
+        (o.size, o.smp, o.mem) = ("1920x1200", 4, 3072)
+        o.setMode(.debug)
+        o = try JSONDecoder().decode(LaunchOptions.self, from: JSONEncoder().encode(o))      // the app was closed in between
+        o.setMode(.fast)
+        #expect(o.size == "1920x1200" && o.smp == 4 && o.mem == 3072)
+        (o.size, o.smp, o.mem) = ("1280x720", 6, 6144)                                       // the defaults again: they follow the mode
+        o.setMode(.debug)
+        #expect(o.size == "1920x1200" && o.smp == 4 && o.mem == 3072)
+        o.smp = 6
+        o.setMode(.fast)
+        o.setMode(.debug)
+        #expect(o.smp == 6 && o.mem == 3072)
+    }
+
     static let sizeCases: [(SimMode, String)] = [
         (.fast, "1280x720"), (.fast, "320x320"), (.fast, "319x720"), (.fast, "4096x4096"), (.fast, "4097x720"),
         (.fast, "12x34x"), (.fast, "abc"), (.fast, ""), (.fast, "1280X720"), (.fast, " 1280x720"), (.fast, "0x0"),
         (.fast, "99999999999999999999999x720"), (.fast, "1281x721"), (.full, "1281x721"), (.full, "65x64"),
         (.full, "64x64"), (.full, "63x64"), (.full, "5000x720"), (.full, "4095x4096"), (.full, "640x360"),
-        (.full, "-640x360"), (.full, "640x"),
+        (.full, "-640x360"), (.full, "640x"), (.debug, "1920x1200"), (.debug, "640x640"), (.debug, "1280x639"),
+        (.debug, "4096x4097"), (.debug, "1281x801"),
     ]
 
     @Test func sizeRulesHandTable() {

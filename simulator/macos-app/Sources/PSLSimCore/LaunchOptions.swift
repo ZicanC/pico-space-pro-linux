@@ -1,6 +1,7 @@
 import Foundation
 
-public enum SimMode: String, CaseIterable, Codable, Sendable { case fast, full }
+/// `debug`: only Arch and the desktop, drawn as one flat picture; the mouse stands for the eyes and the hand.
+public enum SimMode: String, CaseIterable, Codable, Sendable { case fast, full, debug }
 public enum SimLink: String, CaseIterable, Codable, Sendable {
     case bypass, dpu, mr
 
@@ -38,6 +39,13 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
     public var mem = 6144
     public var readyTimeout = 600
     public var display: SimDisplay = .cocoa
+    /// What `setMode` brought along from another mode because somebody had chosen it there (nil: it was the default).
+    private var brought = Brought()
+    private struct Brought: Codable, Equatable, Sendable {
+        var size: String?
+        var smp: Int?
+        var mem: Int?
+    }
 
     public init() {}
 
@@ -54,16 +62,22 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
         mem = try c.decodeIfPresent(Int.self, forKey: .mem) ?? mem
         readyTimeout = try c.decodeIfPresent(Int.self, forKey: .readyTimeout) ?? readyTimeout
         display = try c.decodeIfPresent(SimDisplay.self, forKey: .display) ?? display
+        brought = try c.decodeIfPresent(Brought.self, forKey: .brought) ?? brought
     }
 
     /// launch.py SIZE_LIMITS: per side.
-    public static let sizeLimits: [SimMode: ClosedRange<Int>] = [.fast: 320...4096, .full: 64...4096]
+    public static let sizeLimits: [SimMode: ClosedRange<Int>] = [.fast: 320...4096, .full: 64...4096, .debug: 640...4096]
     public static let sizePresets: [SimMode: [String]] = [
         .fast: ["1280x720", "1600x900", "1920x1080", "2560x1440"],
         .full: ["640x360", "1280x720", "1776x1920", "1920x1080"],
+        .debug: ["1280x800", "1920x1200", "2560x1600"],
+    ]
+    /// launch.py DEFAULTS: what a mode takes when nothing else is said.
+    public static let defaults: [SimMode: (size: String, smp: Int, mem: Int)] = [
+        .fast: ("1280x720", 6, 6144), .full: ("1280x720", 6, 6144), .debug: ("1920x1200", 4, 3072),
     ]
     public static let smpChoices = [2, 4, 6, 8]
-    public static let memChoices = [4096, 6144, 8192]
+    public static let memChoices = [3072, 4096, 6144, 8192]
 
     /// launch.py check_size(): "WxH"; fast 320..4096 per side; full 64..4096 per side with the width rounded
     /// down to even. Returns the size to use and, when it was rounded, a note.
@@ -85,9 +99,24 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
         return ("\(w)x\(h)", nil)
     }
 
+    /// Another mode. What still stands at the old mode's default takes the new one's; what somebody chose stays, also when
+    /// it was brought along and happens to be the default of the mode it stands in.
+    public mutating func setMode(_ m: SimMode) {
+        let old = LaunchOptions.defaults[mode]!, new = LaunchOptions.defaults[m]!
+        func next<T: Equatable>(_ v: T, _ old: T, _ new: T, _ brought: inout T?) -> T {
+            brought = v != old || v == brought ? v : nil
+            return brought ?? new
+        }
+        size = next(size, old.size, new.size, &brought.size)
+        smp = next(smp, old.smp, new.smp, &brought.smp)
+        mem = next(mem, old.mem, new.mem, &brought.mem)
+        mode = m
+    }
+
     // which options apply (the rest are disabled in the UI and left out of the argv)
     public var linkApplies: Bool { mode == .full }
-    public var accelApplies: Bool { mode == .full }       // fast mode always uses HVF
+    public var accelApplies: Bool { mode == .full }       // the others always use HVF
+    public var desktopApplies: Bool { mode != .debug }    // the flat picture shows the shell
     public var noTapApplies: Bool { mode == .full && link == .bypass }
     public var viewsApply: Bool { mode == .full }
 
@@ -110,7 +139,8 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
         if noTapApplies && noTap { a.append("--no-tap") }
         if accelApplies { a += ["--accel", accel.rawValue] }
         a += ["--size", size, "--smp", String(smp), "--mem", String(mem), "--ready-timeout", String(readyTimeout),
-              "--display", display.rawValue, "--" + desktop.rawValue]
+              "--display", display.rawValue]
+        if desktopApplies { a.append("--" + desktop.rawValue) }
         return a
     }
 
@@ -119,7 +149,8 @@ public struct LaunchOptions: Codable, Equatable, Sendable {
         var a = ["start", "--gui", "--fake", "--out", out, "--mode", mode.rawValue]
         if linkApplies { a += ["--link", link.rawValue] }
         if noTapApplies && noTap { a.append("--no-tap") }
-        a += ["--size", size, "--ready-timeout", String(readyTimeout), "--display", display.rawValue, "--" + desktop.rawValue]
+        a += ["--size", size, "--ready-timeout", String(readyTimeout), "--display", display.rawValue]
+        if desktopApplies { a.append("--" + desktop.rawValue) }
         return a
     }
 }

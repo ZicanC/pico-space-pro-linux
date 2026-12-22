@@ -9,7 +9,8 @@ import Foundation
 ///   device=vivian frame changes, (fast) view is refused; F1 flips the input mode; a 150-count move turns the head
 ///   more than 10°; R returns; 20 screendumps at the size, not flat; every number the 性能 tab shows is present;
 ///   (full) pairs_fps > 0 and not stale; no errors; the embedded picture's core path (EmbedDrive); stop by ctl:
-///   exit 0, phase stopped, a recording dir, the lock free, QEMU gone.
+///   exit 0, phase stopped, a recording dir, the lock free, QEMU gone. Debugging mode: no F1, no head, no recording;
+///   the dock and the control centre by pointer and keys instead (DebugDrive).
 /// - stop-preparing: ctl stop while the phase is preparing: stopped, exit 0, QEMU never started.
 /// - stop-booting: ctl stop while booting: stopped within 70 s, exit 0, QEMU gone.
 /// - stdin-eof: once ready, only close the launcher's stdin (as when the app crashes): stopped, exit 0, QEMU gone.
@@ -321,12 +322,12 @@ public final class RealSelftest: @unchecked Sendable {
         } else {
             do {
                 let r = try ctl.view(.ap)
-                check("快速模式不能切预览", !r.ok && r.code == "not_full", r.raw)
-            } catch { check("快速模式不能切预览", false, "\(error)") }
+                check("不能切预览", !r.ok && r.code == "not_full", r.raw)
+            } catch { check("不能切预览", false, "\(error)") }
         }
 
         // input reaches the guest
-        do {
+        if o.mode != .debug { do {
             let before = cfg.handle.live()?.input.mode
             try qmp.tap("f1")
             let flipped = cfg.handle.waitLive(timeout: 8) { $0.input.mode != nil && $0.input.mode != before }
@@ -341,7 +342,7 @@ public final class RealSelftest: @unchecked Sendable {
             try qmp.tap("r")
             let home = cfg.handle.waitLive(timeout: 8) { abs($0.input.yaw ?? 99) < 0.5 }
             check("R 回到起点", home != nil, String(format: "偏航 %.1f°", home?.input.yaw ?? cfg.handle.live()?.input.yaw ?? -1))
-        } catch { check("输入", false, "\(error)") }
+        } catch { check("输入", false, "\(error)") } }
 
         // 20 screendumps at the size, not flat
         let dims = (ready.size ?? o.size).split(separator: "x").compactMap { Int($0) }
@@ -366,17 +367,21 @@ public final class RealSelftest: @unchecked Sendable {
 
         // every number the 性能 tab shows is there (live.json is rewritten every 2 s; the latency needs the input above)
         var metrics: [LiveMetric] = []
-        let full = o.mode == .full
+        let full = o.mode == .full, debug = o.mode == .debug
         let steady = cfg.handle.waitLive(timeout: 12, poll: 0.25) { l in
-            LiveMetrics.shown(l, full: full).allSatisfy { $0.value != nil } && (l.composed_fps ?? 0) > 0
+            LiveMetrics.shown(l, full: full, debug: debug).allSatisfy { $0.value != nil } && (debug || (l.composed_fps ?? 0) > 0)
         }
         if let l = steady ?? cfg.handle.live() {
-            metrics = LiveMetrics.shown(l, full: full)
+            metrics = LiveMetrics.shown(l, full: full, debug: debug)
             let missing = metrics.filter { $0.value == nil }.map(\.key)
             check("性能页的数字都有值、有标签", missing.isEmpty && metrics.allSatisfy { !$0.label.isEmpty },
                   missing.isEmpty ? LiveMetrics.describe(metrics) : "缺 \(missing.joined(separator: "、"))；\(LiveMetrics.describe(metrics))")
-            check("提交帧率 > 合成帧率 > 0", (l.desktop.submit_fps ?? 0) > (l.composed_fps ?? 0) && (l.composed_fps ?? 0) > 0,
-                  "\(l.desktop.submit_fps ?? -1) / \(l.composed_fps ?? -1)")
+            if debug {
+                check("提交帧率 > 0，没有合成帧率", (l.desktop.submit_fps ?? 0) > 0 && l.composed_fps == nil, "\(l.desktop.submit_fps ?? -1)")
+            } else {
+                check("提交帧率 > 合成帧率 > 0", (l.desktop.submit_fps ?? 0) > (l.composed_fps ?? 0) && (l.composed_fps ?? 0) > 0,
+                      "\(l.desktop.submit_fps ?? -1) / \(l.composed_fps ?? -1)")
+            }
             if full {
                 check("模型出图 > 0，预览没有停", (l.model?.pairs_fps ?? 0) > 0 && l.model?.stale == false,
                       "pairs_fps \(l.model?.pairs_fps ?? -1)，stale \(l.model?.stale.map { String($0) } ?? "?")")
@@ -405,7 +410,7 @@ public final class RealSelftest: @unchecked Sendable {
               r.stage == .ctl && r.exitCode == 0 && fin?.phase == .stopped && fin?.exit_code == 0,
               String(format: "用到「%@」，退出码 %@，phase %@，%.1f 秒", r.stage.rawValue, r.exitCode.map(String.init) ?? "?",
                      fin?.phase.rawValue ?? "?", stopS))
-        check("停止后有操作记录目录", rec, fin?.recording.map { ($0 as NSString).lastPathComponent } ?? "没有")
+        if !debug { check("停止后有操作记录目录", rec, fin?.recording.map { ($0 as NSString).lastPathComponent } ?? "没有") }
         check("停止后运行锁空闲、QEMU 已退出", lockFreed() && qemuGone(ready.qemu_pid), "QEMU pid \(ready.qemu_pid ?? 0)")
         if let rec = fin?.recording { notes["recording"] = (rec as NSString).lastPathComponent }
         return result(.basic, run, ready: ready, stop: stopS, metrics: metrics, embed: emb, notes: notes)

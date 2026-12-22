@@ -52,6 +52,11 @@ import Testing
         obj["errors"] = [["t": 1.0, "kind": "something-new", "text": "x", "file": NSNull()]]
         let d = try SessionFiles.decodeSession(JSONSerialization.data(withJSONObject: obj))
         #expect(d.errors[0].kind == .other)
+        obj["errors"] = [["t": 1.0, "kind": "desktop-build", "text": "x", "file": NSNull()]]
+        obj["mode"] = "debug"
+        let b = try SessionFiles.decodeSession(JSONSerialization.data(withJSONObject: obj))
+        #expect(b.errors[0].kind == .desktopBuild && b.isDebug && !b.isFull && SessionHandle.screendumpDevice(b) == nil)
+        #expect(SessionHandle.pollScheduler(b).budget > SessionHandle.pollScheduler(d).budget)
     }
 
     @Test func wrongSchemaIsRejected() throws {

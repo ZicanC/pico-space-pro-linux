@@ -23,10 +23,11 @@ public struct PPMImage: Sendable, Equatable {
     public let height: Int
     public let rgb: Data
 
-    /// Parses a P6 file: comments (#… to end of line) and any whitespace between header fields, one whitespace
-    /// byte before the pixels, maxval 1–255 (scaled to 0–255). Extra bytes after the pixels are ignored.
-    public init(data: Data) throws {
-        let b = [UInt8](data)
+    /// What stands before the pixels, and how many bytes the whole picture has.
+    struct Header { let width: Int, height: Int, maxval: Int, start: Int, length: Int }
+
+    /// Comments (#… to end of line) and any whitespace between the fields, one whitespace byte before the pixels.
+    static func header(_ b: [UInt8]) throws -> Header {
         guard b.count >= 2, b[0] == 0x50, b[1] == 0x36 else { throw PPMError.notP6 }
         var i = 2
         func isSpace(_ c: UInt8) -> Bool { c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D || c == 0x0B || c == 0x0C }
@@ -50,15 +51,22 @@ public struct PPMImage: Sendable, Equatable {
         guard (1...255).contains(maxval) else { throw PPMError.unsupportedMaxval(maxval) }
         guard i < b.count, isSpace(b[i]) else { throw PPMError.badHeader("最大值后面要有一个空白") }
         i += 1
-        let want = w * h * 3
-        let have = b.count - i
-        guard have >= want else { throw PPMError.truncated(want: want, have: max(0, have)) }
-        var px = Array(b[i..<(i + want)])
-        if maxval != 255 {
-            for k in px.indices { px[k] = UInt8(min(255, Int(px[k]) * 255 / maxval)) }
+        return Header(width: w, height: h, maxval: maxval, start: i, length: i + w * h * 3)
+    }
+
+    /// Parses a P6 file; maxval 1–255 (scaled to 0–255). Extra bytes after the pixels are ignored.
+    public init(data: Data) throws {
+        let b = [UInt8](data)
+        let head = try PPMImage.header(b)
+        guard b.count >= head.length else {
+            throw PPMError.truncated(want: head.length - head.start, have: b.count - head.start)
         }
-        width = w
-        height = h
+        var px = Array(b[head.start..<head.length])
+        if head.maxval != 255 {
+            for k in px.indices { px[k] = UInt8(min(255, Int(px[k]) * 255 / head.maxval)) }
+        }
+        width = head.width
+        height = head.height
         rgb = Data(px)
     }
 

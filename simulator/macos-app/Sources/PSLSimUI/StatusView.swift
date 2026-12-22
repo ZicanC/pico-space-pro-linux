@@ -43,7 +43,7 @@ public struct StatusView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         PreviewControls(model: model)
                         if model.current?.display == "cocoa" {
-                            Label(S.qemuHint, systemImage: "cursorarrow.click.2").font(.caption).foregroundStyle(.secondary)
+                            Label(model.isDebug ? S.debugWindowHint : S.qemuHint, systemImage: "cursorarrow.click.2").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -102,7 +102,7 @@ public struct StatusView: View {
             let d = model.current ?? model.session
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                 if let d {
-                    row(S.modeSection, d.isFull ? S.modeFull : S.modeFast)
+                    row(S.modeSection, S.modeName(d.mode))
                     if let k = d.desktop { row(S.desktopSection, k == "shell" ? S.desktopShell : S.desktopClassic) }
                     if let l = d.link { row(S.linkSection, l) }
                     row(d.isFull ? S.sizeFull : S.sizeFast, d.size ?? "?")

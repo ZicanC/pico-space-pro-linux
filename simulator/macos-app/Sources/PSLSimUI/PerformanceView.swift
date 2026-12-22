@@ -17,17 +17,21 @@ public struct PerformanceView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
                 Tile(title: S.perfSubmit, value: fmt(live?.desktop.submit_fps), unit: S.fps, help: S.perfSubmitHelp,
                      series: model.history.map { ($0.t, $0.submit) })
-                Tile(title: S.perfComposed, value: fmt(live?.composed_fps), unit: S.fps, help: S.perfComposedHelp,
-                     series: model.history.map { ($0.t, $0.composed) })
+                if !model.isDebug {
+                    Tile(title: S.perfComposed, value: fmt(live?.composed_fps), unit: S.fps, help: S.perfComposedHelp,
+                         series: model.history.map { ($0.t, $0.composed) })
+                }
                 if model.isFull {
                     Tile(title: S.perfPairs, value: fmt(live?.model?.pairs_fps), unit: S.fps,
                          help: S.perfPairsHelp + "  \(S.perfModelIn) \(fmt(live?.model?.in_fps)) · \(S.perfDrops) \(live?.model?.drops.map(String.init) ?? "—")",
                          series: model.history.map { ($0.t, $0.pairs) })
                 }
-                Tile(title: S.perfLatency, value: fmt(live?.latency.bridge_to_compose_ms, digits: 0), unit: S.ms,
-                     help: S.perfLatencyHelp + "  \(S.perfMedian) \(fmt(live?.latency.median_ms, digits: 0)) · \(S.perfSamples) \(live?.latency.n ?? 0)"
-                        + ((live?.latency.n ?? 0) > 0 && (live?.latency.n ?? 0) < 3 ? " · \(S.perfFewSamples)" : ""),
-                     series: model.history.map { ($0.t, $0.latency) })
+                if !model.isDebug {
+                    Tile(title: S.perfLatency, value: fmt(live?.latency.bridge_to_compose_ms, digits: 0), unit: S.ms,
+                         help: S.perfLatencyHelp + "  \(S.perfMedian) \(fmt(live?.latency.median_ms, digits: 0)) · \(S.perfSamples) \(live?.latency.n ?? 0)"
+                            + ((live?.latency.n ?? 0) > 0 && (live?.latency.n ?? 0) < 3 ? " · \(S.perfFewSamples)" : ""),
+                         series: model.history.map { ($0.t, $0.latency) })
+                }
                 if model.isFull, let m = live?.model {
                     Tile(title: S.perfAges, value: "\(m.in_age_ms.map(String.init) ?? "—") / \(m.eye_age_ms.map(String.init) ?? "—")",
                          unit: S.ms, help: "tap \(m.tap ?? "?") · vst \(m.vst_state ?? "?") · #\(m.frame_no.map(String.init) ?? "?")",

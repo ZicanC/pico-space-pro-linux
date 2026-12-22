@@ -3,7 +3,7 @@ import Foundation
 /// One line of the launcher's output, sorted for the 日志 tab.
 public struct LogLine: Sendable, Equatable, Identifiable {
     public enum Kind: String, Sendable, CaseIterable {
-        case error      // 错误: … (die), Python tracebacks, the workspace's refusal
+        case error      // 错误: … (die), Python tracebacks, the workspace's refusal, a compiler's or linker's error
         case warning    // timeouts, 没有等到…, 面板无输出
         case guest      // 客体 +12.3s  <milestone>
         case status     // the \r status line ([状态] …), repeated every 2 s
@@ -36,6 +36,10 @@ public enum LogClassifier {
         let b = body(line)
         if b.hasPrefix("错误") || b.hasPrefix("Traceback") || b.hasPrefix("构建副本有独立修改")
             || b.hasPrefix("构建目录") || b.hasPrefix("拒绝越界") || b.contains("Error:") || b.hasPrefix("error:") {
+            return .error
+        }
+        // a build: "FILE:LINE:COLUMN: error: …", "collect2: error: …", and what the debugging mode says after it
+        if b.contains(": error: ") || b.contains(": fatal error: ") || b.contains(": undefined reference to ") || b.hasPrefix("没有构建成") {
             return .error
         }
         if b.hasPrefix("[状态]") { return .status }

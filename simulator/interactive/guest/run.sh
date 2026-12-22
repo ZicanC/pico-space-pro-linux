@@ -1,6 +1,6 @@
 #!/bin/bash
 # 交互式模拟器（M5.5 快速模式、M5.6 完整模式）的客体一侧。由 compositor 测试包里的 psl-comptest.service
-# 运行（root），内核命令行 psl.comptest=<场景>：interactive-fast 或 interactive-full。
+# 运行（root），内核命令行 psl.comptest=<场景>：interactive-fast、interactive-full 或 interactive-debug（调试模式，在 debug.sh 里）。
 # 宿主的启动器是 simulator/interactive/launch.py。
 #
 # 完整模式（interactive-full）：内核是阶段 B 的 emu / emu-hmd，带 Vivian 驱动栈。启动器把配套的模块树、
@@ -61,6 +61,9 @@ windows_ready() { [ "$(ctl list 2>/dev/null | grep -c '^window .* output=HEADLES
 shell_ready() { ctl nodes 2>/dev/null | grep -q '"id":"dock",.*"visible":true'; }
 
 say "start $SC kernel=$(uname -r) uptime=${T0}s"
+# 调试模式：只有 Arch 和桌面，下面的都不用
+# shellcheck source-path=SCRIPTDIR source=debug.sh
+[ "$SC" != interactive-debug ] || { . "$SHARE/guest/debug.sh"; exit; }
 cp "$SHARE"/bin/* $OPT/ && chmod 755 $OPT/*
 FULL=0; [ "$SC" = interactive-full ] && FULL=1
 F=$SHARE/full

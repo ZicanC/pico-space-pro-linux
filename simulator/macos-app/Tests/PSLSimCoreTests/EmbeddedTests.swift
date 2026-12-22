@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 @testable import PSLSimCore
 @testable import PSLSimUI
+import SwiftUI
 import Testing
 
 // MARK: synthetic host events
@@ -37,7 +38,7 @@ func describe(_ e: JSONValue) -> String {
     switch e["type"]?.string {
     case "key": return "key:\(d?["key"]?["data"]?.string ?? "?"):\(d?["down"]?.bool == true ? "down" : "up")"
     case "btn": return "btn:\(d?["button"]?.string ?? "?"):\(d?["down"]?.bool == true ? "down" : "up")"
-    case "rel": return "rel:\(d?["axis"]?.string ?? "?"):\(d?["value"]?.int ?? 0)"
+    case let t? where t == "rel" || t == "abs": return "\(t):\(d?["axis"]?.string ?? "?"):\(d?["value"]?.int ?? 0)"
     default: return "?"
     }
 }
@@ -111,6 +112,54 @@ func describe(_ e: InputEvent) -> String { describe(e.json) }
             #expect(s.batches.last?.map(describe) == ["btn:right:up", "key:s:up"], "\(reason)")
             #expect(!c.active && c.lastRelease == reason)
         }
+    }
+
+    /// The debugging mode: the cursor stays the user's, only what happens over the picture goes to the guest.
+    @Test func pointingAtThePicture() async throws {
+        let s = Sink()
+        let c = controller(s)
+        var at: CGPoint? = CGPoint(x: 0.5, y: 0.25)
+        c.begin(window: nil, flags: 0, place: { _ in at })
+        #expect(c.handle(mouseEvent(.leftMouseUp)) != nil)          // the capturing click's up: not ours
+        #expect(c.handle(mouseEvent(.mouseMoved, dx: 9, dy: 9)) == nil)
+        try await Task.sleep(nanoseconds: 60_000_000)
+        #expect(s.flat == ["abs:x:16384", "abs:y:8192"], "\(s.flat)")
+        _ = c.handle(mouseEvent(.leftMouseDown))
+        at = CGPoint(x: 1.4, y: 0.25)                               // dragged out of the picture: its edge
+        #expect(c.handle(mouseEvent(.leftMouseDragged)) == nil)
+        #expect(c.handle(mouseEvent(.leftMouseUp)) == nil)
+        #expect(Array(s.flat.dropFirst(2)) == ["btn:left:down", "abs:x:32767", "btn:left:up"], "\(s.flat)")
+        let n = s.batches.count
+        #expect(c.handle(mouseEvent(.mouseMoved)) != nil)           // beside it: the app's own
+        #expect(c.handle(wheelEvent(lines: 1)) != nil)
+        at = nil                                                    // another window of the app
+        #expect(c.handle(mouseEvent(.mouseMoved)) != nil)
+        #expect(s.batches.count == n)
+        at = CGPoint(x: 0.5, y: 0.5)
+        #expect(c.handle(wheelEvent(lines: -1)) == nil)
+        #expect(s.flat.suffix(2) == ["btn:wheel-down:down", "btn:wheel-down:up"])
+        #expect(c.handle(keyEvent(.keyDown, 0x00)) == nil)
+        // a press beside the picture: what is held is released, the press goes on to the app
+        at = CGPoint(x: -0.1, y: 0.5)
+        #expect(c.handle(mouseEvent(.leftMouseDown)) != nil)
+        #expect(!c.active && c.lastRelease == .pressedBeside && s.batches.last?.map(describe) == ["key:a:up"])
+        // the next capture without a place is the old kind again
+        c.begin(window: nil, flags: 0)
+        #expect(c.handle(mouseEvent(.leftMouseDown)) == nil && s.flat.last == "btn:left:down")
+    }
+
+    /// The picture is as large as fits, in the middle of its view, whose y runs upwards.
+    @Test func placeInThePicture() {
+        let wide = CGSize(width: 1920, height: 1200)
+        let b = NSRect(x: 0, y: 0, width: 960, height: 800)                       // 960 x 600 with 100 above and below
+        #expect(ScreenNSView.place(NSPoint(x: 480, y: 400), in: b, image: wide) == CGPoint(x: 0.5, y: 0.5))
+        #expect(ScreenNSView.place(NSPoint(x: 0, y: 700), in: b, image: wide) == CGPoint(x: 0, y: 0))
+        #expect(ScreenNSView.place(NSPoint(x: 960, y: 100), in: b, image: wide) == CGPoint(x: 1, y: 1))
+        #expect((ScreenNSView.place(NSPoint(x: 480, y: 750), in: b, image: wide)?.y ?? 0) < 0)
+        let tall = NSRect(x: 0, y: 0, width: 2000, height: 600)                   // 960 x 600 with 520 at the sides
+        #expect(ScreenNSView.place(NSPoint(x: 520, y: 600), in: tall, image: wide) == CGPoint(x: 0, y: 0))
+        #expect((ScreenNSView.place(NSPoint(x: 400, y: 300), in: tall, image: wide)?.x ?? 0) < 0)
+        #expect(ScreenNSView.place(.zero, in: .zero, image: wide) == nil && ScreenNSView.place(.zero, in: b, image: .zero) == nil)
     }
 
     @Test func mouseButtonsWheelAndMotion() async throws {
@@ -238,10 +287,11 @@ func describe(_ e: InputEvent) -> String { describe(e.json) }
             #expect(img != nil, "画面没有跟上 \(v.rawValue)")
             #expect(img?.width == 320 && img?.height == 180)
         }
-        // both files were used, the period is the 100 ms floor (a dump of the stand-in costs ~1 ms)
+        // no picture gets on the disk, the period is the 100 ms floor (a dump of the stand-in costs ~1 ms)
         Thread.sleep(forTimeInterval: 0.3)
-        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("frame-0.ppm").path))
-        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("frame-1.ppm").path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["frame.ppm"])
+        var info = stat()
+        #expect(lstat(dir.appendingPathComponent("frame.ppm").path, &info) == 0 && info.st_mode == S_IFIFO | 0o600)
         let st = poller.stats
         #expect(st.frames >= 5 && st.errors == 0 && abs((st.periodMs ?? 0) - 100) < 1 && (st.duty ?? 1) < 0.1)
         #expect(ch.wire.filter { $0.contains("\"screendump\"") }.allSatisfy { $0.contains("\"device\": \"vivian\"") })
@@ -300,6 +350,105 @@ func describe(_ e: InputEvent) -> String { describe(e.json) }
         m.stop()
         #expect(try await until(20) { !m.running })
         #expect(m.frameImage == nil && !m.captured)
+    }
+}
+
+/// The debugging mode in the app model against the stand-in: the picture, a ⌃⌥ key, the pointer.
+@MainActor
+@Suite(.serialized) struct DebugModeTests {
+    @Test(.enabled(if: TestPaths.hasPython)) func appModelDebugging() async throws {
+        let suite = "pslsim-tests-dbg-\(getpid())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let fakeDir = TestPaths.tempDir("app-dbg")
+        defer { try? FileManager.default.removeItem(at: fakeDir) }
+        let m = SessionModel(repo: RepoLocation(root: TestPaths.tree, work: TestPaths.tree, source: "test"), defaults: defaults, fakeDir: fakeDir)
+        m.useFake = true
+        m.customSizeSelected = true
+        m.setMode(.debug)
+        #expect(m.options.size == "1920x1200" && !m.customSizeSelected && m.isDebug)
+        m.options.size = "640x640"
+        m.options.display = .none
+        m.start()
+        func until(_ s: Double, _ cond: () -> Bool) async throws -> Bool {
+            let end = Date().addingTimeInterval(s)
+            while !cond() && Date() < end { try await Task.sleep(nanoseconds: 50_000_000) }
+            return cond()
+        }
+        #expect(try await until(20) { m.ready })
+        #expect(m.current?.isDebug == true && m.current?.desktop == "shell" && !m.isFull)
+        m.screenVisible = true
+        #expect(try await until(5) { m.frameImage?.width == 640 && (m.frameStats?.frames ?? 0) >= 2 })
+        #expect(SessionHandle.pollScheduler(try #require(m.current)).period < 0.1)      // more often than in the other modes
+        #expect(try await until(10) { m.frameStats?.periodMs == 1000 }, "but not while the picture stands still")
+        for k in S.debugKeys { #expect(qkeyCodes.contains(k.qcode), "\(k.qcode)") }
+        var n = m.frameStats?.frames ?? 0
+        #expect(try await until(5) { (m.frameStats?.frames ?? 0) > n })                 // now the next one is a second away
+        n = m.frameStats?.frames ?? 0
+        m.chord("c")
+        #expect(try await until(0.8) { (m.frameStats?.frames ?? 0) >= n + 3 }, "a key: often again, at once")
+        let want = ["key:ctrl:down", "key:alt:down", "key:c:down", "key:c:up", "key:alt:up", "key:ctrl:up"]
+        #expect(try await until(5) { fakeInputs(fakeDir).map(describe) == want }, "\(fakeInputs(fakeDir).map(describe))")
+        #expect(try await until(5) { m.currentLive?.phase == .ready })
+        #expect(m.currentLive?.input.mode == nil && m.currentLive?.composed_fps == nil)
+        m.stop()
+        #expect(try await until(20) { !m.running })
+        #expect(m.session?.phase == .stopped && m.failureText == nil)
+    }
+
+    /// The 画面 tab with a picture twice as wide as high, in a window that never gets on the screen.
+    func screen(_ mode: String) throws -> (SessionModel, ScreenNSView) {
+        _ = NSApplication.shared
+        var s = try SessionFiles.decodeSession(TestPaths.fixture("session.json"))
+        (s.mode, s.link, s.display, s.phase) = (mode, nil, "none", .ready)
+        let m = SessionModel(preview: s, live: nil)
+        m.setPreview(frame: try PPMImage(data: Data("P6\n2 1\n255\n".utf8) + Data([1, 2, 3, 4, 5, 6])), stats: nil)
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = NSHostingView(rootView: EmbeddedScreen(model: m))
+        w.contentView?.layoutSubtreeIfNeeded()
+        func find(_ v: NSView) -> ScreenNSView? { v as? ScreenNSView ?? v.subviews.lazy.compactMap(find).first }
+        return (m, try #require(w.contentView.flatMap(find)))
+    }
+
+    /// A press as the app gets it, first the capture, then the view; `y`: 0 ... 1 in the picture, beyond that on the bars.
+    func press(_ m: SessionModel, _ v: ScreenNSView, y: Double) throws {
+        let p = NSPoint(x: v.bounds.midX, y: v.bounds.midY + (0.5 - y) * v.bounds.width / 2)
+        #expect(v.bounds.contains(p))
+        let e = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: v.convert(p, to: nil), modifierFlags: [], timestamp: 0,
+                                                windowNumber: v.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        if m.capture?.handle(e) != nil { v.mouseDown(with: e) }
+    }
+
+    /// A press beside the picture gives the keyboard back. The bars belong to the view whose click begins, and the button in
+    /// the toolbar acts after the press on it: neither may capture again with the same click.
+    @Test func pressBesideThePicture() throws {
+        let (m, v) = try screen("debug")
+        try press(m, v, y: 0.5)
+        #expect(m.captured && !m.canCapture && !m.canRelease, "the button in the toolbar is off")
+        try press(m, v, y: -0.2)
+        #expect(!m.captured && m.capture?.lastRelease == .pressedBeside && m.canCapture)
+        try press(m, v, y: 1.2)
+        #expect(!m.captured, "a bar does not begin either")
+        try press(m, v, y: 0.9)
+        #expect(m.captured)
+        // the other modes: the whole view captures, and until ⌃⌥G everything goes to the guest
+        let (f, w) = try screen("fast")
+        try press(f, w, y: -0.2)
+        try press(f, w, y: -0.2)
+        #expect(f.captured && f.canRelease && !f.canCapture)
+        f.releaseCapture()
+        #expect(!f.captured && !f.canRelease && f.canCapture)
+    }
+
+    /// Every ⌃⌥ key the app offers is one the guest binds (guest/debug.sh), and the other way round.
+    @Test func keysAreTheGuests() throws {
+        let sh = try String(contentsOf: TestPaths.interactive.appendingPathComponent("guest/debug.sh"), encoding: .utf8)
+        let bound = sh.split(separator: "\n").compactMap { l -> String? in
+            guard let r = l.range(of: "bindsym --no-repeat Ctrl+Mod1+") else { return nil }
+            return String(l[r.upperBound...].prefix { $0 != " " }).lowercased()
+        }
+        #expect(Set(bound) == Set(S.debugKeys.map(\.qcode)) && bound.count == S.debugKeys.count, "\(bound)")
     }
 }
 

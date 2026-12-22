@@ -41,8 +41,15 @@ public struct SessionHandle: Sendable {
         return try QMPClient(path: p, connectTimeout: 3, timeout: timeout)
     }
 
-    /// The screendump device: the model's preview console in full mode, the only console in fast mode.
+    /// The screendump device: the model's preview console in full mode, the only console in the others.
     public static func screendumpDevice(_ doc: SessionDoc) -> String? { doc.isFull ? "vivian" : nil }
+
+    /// How often to take a screendump. The debugging mode has no headset whose timing a screendump could spoil, and
+    /// the picture is what somebody works with: up to 25 a second, and half of the time may go into them. While the picture
+    /// stands still, which it does whenever nobody does anything, down to one a second.
+    public static func pollScheduler(_ doc: SessionDoc) -> PollScheduler {
+        doc.isDebug ? PollScheduler(minPeriod: 0.04, maxPeriod: 1, budget: 0.5, rests: true) : PollScheduler()
+    }
 
     /// Polls session.json until `until` holds or the timeout passes.
     public func wait(timeout: TimeInterval, poll: TimeInterval = 0.1, until: (SessionDoc) -> Bool) -> SessionDoc? {

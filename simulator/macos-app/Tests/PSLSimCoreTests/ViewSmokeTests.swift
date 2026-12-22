@@ -41,6 +41,20 @@ import Testing
             render(ConfigSidebar(model: m), "ConfigSidebar")
             render(ContentView(model: m), "ContentView")
         }
+        var s = try SessionFiles.decodeSession(TestPaths.fixture("session.json"))
+        s.mode = "debug"
+        s.link = nil
+        s.errors = [SessionError(t: 9, kind: .desktopBuild, text: "改过的源码没有构建成", file: nil)]
+        var o = LaunchOptions()
+        o.setMode(.debug)
+        let d = SessionModel(preview: s, live: try SessionFiles.decodeLive(TestPaths.fixture("live.json")), options: o)
+        #expect(d.isDebug)
+        render(ContentView(model: d), "ContentView (debug)")
+        render(DesktopPanel(model: d), "DesktopPanel (debug)")
+        render(ConfigSidebar(model: d), "ConfigSidebar (debug)")
+        render(StatusView(model: d), "StatusView (debug)")
+        render(PerformanceView(model: d), "PerformanceView (debug)")
+        render(ErrorsView(model: d), "ErrorsView (debug)")
         let empty = SessionModel(preview: nil, live: nil)
         render(ContentView(model: empty), "ContentView (idle)")
         render(PerformanceView(model: empty), "PerformanceView (idle)")

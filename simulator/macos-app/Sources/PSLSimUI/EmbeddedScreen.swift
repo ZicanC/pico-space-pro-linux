@@ -3,7 +3,8 @@ import PSLSimCore
 import SwiftUI
 
 /// 画面: the embedded picture (「内嵌画面」 display). Frames come from the model's screendump poller and are drawn
-/// aspect-fit; a click (or 捕获键鼠) captures the keyboard and mouse, ⌃⌥G releases. Under the picture: what one
+/// aspect-fit; a click (or 捕获键鼠) captures the keyboard and mouse, ⌃⌥G releases (debugging mode: the cursor stays,
+/// what it points at is what the eyes look at). Under the picture: what one
 /// dump costs and how often it runs, so the load on the guest is visible.
 public struct EmbeddedScreen: View {
     var model: SessionModel
@@ -16,12 +17,16 @@ public struct EmbeddedScreen: View {
                 ContentUnavailableLabel(text: why)
             } else {
                 ZStack(alignment: .top) {
-                    ScreenView(image: model.frameImage) { window in model.beginCapture(window: window) }
-                        .background(Color.black)
+                    ScreenView(image: model.frameImage, onPlace: { model.picturePlace = $0 }) { window, at in
+                        // debugging mode: a press on the bars beside the picture gives the keyboard back, it must not take it again
+                        if model.isDebug, let at, !CaptureController.over(at) { return }
+                        model.beginCapture(window: window)
+                    }
+                    .background(Color.black)
                     if model.frameImage == nil {
                         Text(S.screenWaiting).foregroundStyle(.white.opacity(0.7)).padding(.top, 40)
                     }
-                    if model.captured {
+                    if model.captured && !model.isDebug {
                         Text(S.capturedBanner)
                             .font(.callout.weight(.semibold))
                             .padding(.horizontal, 12).padding(.vertical, 6)
@@ -33,13 +38,18 @@ public struct EmbeddedScreen: View {
                 HStack(spacing: 12) {
                     Text(statsText).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     Spacer()
-                    Text(model.captured ? S.captureReleaseHint : S.captureHint).font(.caption).foregroundStyle(.secondary)
+                    Text(hint).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
         .padding(10)
         .onAppear { model.screenVisible = true }
         .onDisappear { model.screenVisible = false }
+    }
+
+    private var hint: String {
+        if model.isDebug { return model.captured ? S.debugReleaseHint : S.debugCaptureHint }
+        return model.captured ? S.captureReleaseHint : S.captureHint
     }
 
     private var statsText: String {
@@ -65,12 +75,18 @@ struct ContentUnavailableLabel: View {
     }
 }
 
-/// An NSView that shows a CGImage aspect-fit (layer contents, scaled by Core Animation) and reports clicks.
+/// An NSView that shows a CGImage aspect-fit (layer contents, scaled by Core Animation), reports clicks and knows where in
+/// the picture an event is.
 struct ScreenView: NSViewRepresentable {
     let image: CGImage?
-    let onClick: (NSWindow?) -> Void
+    let onPlace: (@escaping CaptureController.Place) -> Void
+    let onClick: (NSWindow?, CGPoint?) -> Void       // and where in the picture, as `place(of:)`
 
-    func makeNSView(context: Context) -> ScreenNSView { ScreenNSView() }
+    func makeNSView(context: Context) -> ScreenNSView {
+        let v = ScreenNSView()
+        onPlace { [weak v] e in v?.place(of: e) }
+        return v
+    }
 
     func updateNSView(_ v: ScreenNSView, context: Context) {
         v.onClick = onClick
@@ -79,7 +95,8 @@ struct ScreenView: NSViewRepresentable {
 }
 
 final class ScreenNSView: NSView {
-    var onClick: ((NSWindow?) -> Void)?
+    var onClick: ((NSWindow?, CGPoint?) -> Void)?
+    private var imageSize: CGSize?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -92,7 +109,21 @@ final class ScreenNSView: NSView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    /// Where an event is in the picture: 0 ... 1 from the top left, beyond that beside it; nil: another window, no picture.
+    func place(of e: NSEvent) -> CGPoint? {
+        guard let window, e.window === window, let size = imageSize else { return nil }
+        return ScreenNSView.place(convert(e.locationInWindow, from: nil), in: bounds, image: size)
+    }
+
+    /// The same for a point of this view (its y runs upwards), whose picture is as large as fits, in the middle.
+    static func place(_ p: NSPoint, in b: NSRect, image: CGSize) -> CGPoint? {
+        guard image.width > 0, image.height > 0, b.width > 0, b.height > 0 else { return nil }
+        let k = min(b.width / image.width, b.height / image.height)
+        return CGPoint(x: (p.x - b.midX) / (image.width * k) + 0.5, y: 0.5 - (p.y - b.midY) / (image.height * k))
+    }
+
     func show(_ image: CGImage?) {
+        imageSize = image.map { CGSize(width: $0.width, height: $0.height) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer?.contents = image
@@ -103,6 +134,6 @@ final class ScreenNSView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
-        onClick?(window)
+        onClick?(window, place(of: event))
     }
 }

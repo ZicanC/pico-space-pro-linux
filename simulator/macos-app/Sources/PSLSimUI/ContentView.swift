@@ -48,15 +48,15 @@ public struct ContentView: View {
                 } label: {
                     Label(S.showQemu, systemImage: "macwindow")
                 }
-                .help(S.qemuHint)
+                .help(model.isDebug ? S.debugWindowHint : S.qemuHint)
                 .disabled(!model.canActivateQemu)
                 Button {
-                    if model.captured { model.releaseCapture() } else { model.tab = .screen; model.beginCapture(window: nil) }
+                    if model.canRelease { model.releaseCapture() } else { model.tab = .screen; model.beginCapture(window: nil) }
                 } label: {
-                    Label(model.captured ? S.captureRelease : S.capture, systemImage: model.captured ? "keyboard.badge.ellipsis" : "keyboard")
+                    Label(model.canRelease ? S.captureRelease : S.capture, systemImage: model.captured ? "keyboard.badge.ellipsis" : "keyboard")
                 }
-                .help(S.captureHint)
-                .disabled(!model.canCapture && !model.captured)
+                .help(model.isDebug ? S.debugCaptureHint : S.captureHint)
+                .disabled(!model.canCapture && !model.canRelease)
             }
             ToolbarItem(placement: .principal) {
                 PreviewControls(model: model)

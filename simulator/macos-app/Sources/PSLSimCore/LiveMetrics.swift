@@ -26,9 +26,11 @@ public struct LiveMetric: Codable, Sendable, Equatable {
 public enum LiveMetrics {
     /// What the 性能 tab shows for this mode. `latency`: include the input→compose latency (only present once input
     /// reached the guest).
-    public static func shown(_ l: LiveDoc, full: Bool, latency: Bool = true) -> [LiveMetric] {
+    public static func shown(_ l: LiveDoc, full: Bool, debug: Bool = false, latency: Bool = true) -> [LiveMetric] {
+        let submit = LiveMetric(key: "desktop.submit_fps", label: MetricLabel.submit, unit: MetricLabel.fps, value: l.desktop.submit_fps)
+        if debug { return [submit] }           // no runtime, no input bridge, no model
         var m = [
-            LiveMetric(key: "desktop.submit_fps", label: MetricLabel.submit, unit: MetricLabel.fps, value: l.desktop.submit_fps),
+            submit,
             LiveMetric(key: "composed_fps", label: MetricLabel.composed, unit: MetricLabel.fps, value: l.composed_fps),
         ]
         if latency {

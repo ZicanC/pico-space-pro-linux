@@ -75,6 +75,18 @@ import Testing
         #expect(LogClassifier.classify("[面板] 面板无输出：x", stream: .stdout) == .warning)
         #expect(LogClassifier.classify("Traceback (most recent call last):", stream: .stderr) == .error)
         #expect(LogClassifier.classify("[12:00:01] 就绪：启动用时 15.0 秒", stream: .stdout) == .info)
+        // the build of the desktop in the debugging mode: the compiler, the linker, what the launcher says after it
+        for l in ["/desktop/src/psl-shell/panels.c:12:3: error: 'x' undeclared (first use in this function)",
+                  "/desktop/src/psl-shell/panels.c:12:7: error: unused variable 'x' [-Werror=unused-variable]",
+                  "/desktop/src/psl-shell/panels.c:3:10: fatal error: nosuch.h: No such file or directory",
+                  "/usr/bin/ld: /desktop/src/psl-shell/panels.c:12:(.text+0x5): undefined reference to `g'",
+                  "collect2: error: ld returned 1 exit status", "[12:00:01] 没有构建成：桌面还是原来的，改好以后会再构建"] {
+            #expect(LogClassifier.classify(l, stream: .stderr) == .error, "\(l)")
+        }
+        for l in ["/desktop/src/psl-shell/panels.c: In function 'f':", "/desktop/src/psl-shell/panels.c:9:3: note: declared here",
+                  "[12:00:01] 源码改了（src/psl-shell/error.c），重新构建", "[12:00:01] psl-spaced: ready, 0 errors"] {
+            #expect(LogClassifier.classify(l, stream: .stdout) == .info, "\(l)")
+        }
         #expect(LogClassifier.isSyncRefusal("构建副本有独立修改，已停止，请先比对 /W/x"))
         #expect(!LogClassifier.isSyncRefusal("[12:00:01] 就绪"))
     }

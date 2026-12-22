@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A stand-in for `launch.py start --gui` without QEMU (M5.12): front-end tests on a busy host, no human.
 
-    launch.py start --gui --fake --out DIR [--mode fast|full] [--link L] [--size WxH] [--ready-timeout S]
+    launch.py start --gui --fake --out DIR [--mode fast|full|debug] [--link L] [--size WxH] [--ready-timeout S]
 
 Walks preparing -> booting -> ready in about 1.2 s and writes DIR/session.json and DIR/live.json in the
 real launcher's schemas (docs/simulator/gui-control.md). Serves the same ctl.sock and a small QMP server on
@@ -9,7 +9,7 @@ qmp-tools.sock:
   * greeting, qmp_capabilities (required first, as in QEMU), query-status;
   * input-send-event: each call appended to DIR/inputs.jsonl and applied to a fake input bridge
     (F1 flips view/app, F2 what points, rel x/y turn the head at 0.12 degrees per count, W/A/S/D walk at 1.2 m/s, R goes back
-    to the start, as psl-simdrive does);
+    to the start, as psl-simdrive does); in debug mode abs x/y (0 ... 32767) moves the mouse, there is no bridge;
   * screendump (PPM only): a P6 at --size whose pixels follow the preview view and the last input;
   * one asynchronous event (RESUME) right after qmp_capabilities, so clients must skip events;
   * qom-* is refused and noted in DIR/forbidden.jsonl: only the launcher may use the model's hook.
@@ -36,7 +36,7 @@ DEG_PER_COUNT = 0.12            # psl-simdrive: one mouse count turns the head t
 WALK_MPS = 1.2
 WALK = {"w": (0.0, -1.0), "s": (0.0, 1.0), "a": (-1.0, 0.0), "d": (1.0, 0.0)}   # (right, back) per key
 # what the real runs measured (simulator/interactive/README.md), so the app shows plausible numbers
-COMPOSED_FPS = {"fast": 12.0, "bypass": 4.2, "dpu": 0.84, "mr": 4.2}
+COMPOSED_FPS = {"fast": 12.0, "bypass": 4.2, "dpu": 0.84, "mr": 4.2, "debug": None}    # debug: no runtime
 SUBMIT_FPS = 71.6
 LATENCY_MS = {"fast": 9.0, "full": 250.0}
 VIEW_RGB = {"ap": (24, 44, 96), "left": (112, 32, 32), "right": (32, 104, 44), "sbs": (72, 72, 72)}
@@ -63,6 +63,7 @@ class FakeGuest:
         self.events = 0
         self.inputs = 0
         self.last_input = None
+        self.at = [0x4000, 0x4000]       # debug mode: where the mouse is
         self.t = time.monotonic()
 
     def key(self, qcode, down):
@@ -85,6 +86,10 @@ class FakeGuest:
             self.yaw = (self.yaw - value * DEG_PER_COUNT + 180.0) % 360.0 - 180.0
         elif axis == "y":
             self.pitch = max(-85.0, min(85.0, self.pitch - value * DEG_PER_COUNT))
+
+    def abs(self, axis, value):
+        self.events += 1
+        self.at[axis == "y"] = max(0, min(0x7fff, value))
 
     def step(self):
         now = time.monotonic()
@@ -124,6 +129,7 @@ def make_control(L):
         def __init__(self, args, out, run_dir):
             # what live_snapshot() needs before GuiControl writes the first live.json
             self.args = args
+            self.debug = args.mode == "debug"
             self.fail = os.environ.get("PSL_SIMFAKE_FAIL", "")
             self.w, self.h = (int(x) for x in args.size.split("x"))
             self.guest = FakeGuest()
@@ -188,7 +194,7 @@ def make_control(L):
                     return
                 if b >= BOOT_S:
                     self.t_ready = time.time()
-                    (self.share / "results" / "windows.txt").write_text(WINDOWS_TXT)
+                    (self.share / "results" / "windows.txt").write_text("" if self.debug else WINDOWS_TXT)
                     self.say("ready uptime=%.1fs" % (1.5 + b))
                     L.log("就绪：启动用时 %.1f 秒（替身）" % b)
                     if self.full:
@@ -227,6 +233,9 @@ def make_control(L):
         def status_dict(self):
             g = self.guest
             up = 1.5 + (time.time() - self.t_boot if self.t_boot else 0.0)
+            if self.debug:
+                return {"uptime": "%.2f" % up, "xr": "ready", "session": "running", "windows": "0", "attached": "0",
+                        "monado": "none", "spaced": "active", "frames": str(int(up * 60))}
             return {"mode": g.mode, "head": "%.4f,%.4f,%.4f" % tuple(g.head), "yaw": "%.3f" % g.yaw,
                     "pitch": "%.3f" % g.pitch, "points": g.points, "keyboards": "1", "mice": "1", "uptime": "%.2f" % up,
                     "xr": "ready", "session": "running", "windows": "3", "attached": "3",
@@ -237,8 +246,8 @@ def make_control(L):
             on = ph in ("booting", "ready", "stopping") and self.t_boot is not None
             st = self.status_dict() if on else {}
             ready = ph == "ready" or (ph == "stopping" and self.t_ready is not None)
-            cfps = COMPOSED_FPS["fast" if not self.full else self.doc["link"]] if ready else None
-            n = self.guest.inputs
+            cfps = COMPOSED_FPS[self.doc["link"] if self.full else self.args.mode] if ready else None
+            n = 0 if self.debug else self.guest.inputs      # the input bridge measures it
             lat = LATENCY_MS["full" if self.full else "fast"]
             model = None
             if self.full and ph == "ready":
@@ -251,7 +260,7 @@ def make_control(L):
                 model = L.live_model(pw)
             return {"schema": L.LIVE_SCHEMA, "t": round(time.time(), 3), "phase": ph, "elapsed": self.elapsed(),
                     "uptime": L._num(st.get("uptime")), "input": L.live_input(st),
-                    "desktop": L.live_desktop(st, SUBMIT_FPS if ready else None),
+                    "desktop": L.live_desktop(st, (60.0 if self.debug else SUBMIT_FPS) if ready else None),
                     "composed_fps": cfps,
                     "latency": {"bridge_to_compose_ms": lat if n else None, "median_ms": lat if n else None,
                                 "n": min(n, 20), "clock": "guest"},
@@ -347,6 +356,8 @@ def make_control(L):
                         g.key(k.get("data"), bool(d.get("down")))
                 elif ty == "rel":
                     g.rel(d.get("axis"), int(d.get("value", 0)))
+                elif ty == "abs" and self.debug:
+                    g.abs(d.get("axis"), int(d.get("value", 0)))
                 elif ty == "btn":
                     g.events += 1
             g.inputs += 1
@@ -366,8 +377,12 @@ def make_control(L):
             g = self.guest
             bg = VIEW_RGB[self.view] if self.full else FAST_RGB
             bw = max(2, self.w // 40)
+            bh = max(2, self.h // 40)
             bar_x = int((0.5 - g.yaw / 360.0) % 1.0 * (self.w - bw))
-            bar_y = int((0.5 - g.pitch / 180.0) * (self.h - max(2, self.h // 40)))
+            bar_y = int((0.5 - g.pitch / 180.0) * (self.h - bh))
+            if self.debug:                # the bars cross where the mouse is
+                bar_x, bar_y = (g.at[0] * self.w // 0x8000 - bw // 2, g.at[1] * self.h // 0x8000 - bh // 2)
+                bar_x, bar_y = max(0, bar_x), max(0, bar_y)
             blk_x = (g.events * 37) % max(1, self.w - 16)
             data = ppm(self.w, self.h, bg, bar_x, bar_y, blk_x, 40 if g.mode == "app" else 0)
             try:

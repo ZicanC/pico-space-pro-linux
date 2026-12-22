@@ -8,9 +8,9 @@
     build-app.py --test     build, swift test (swift-testing), then `pslsim selftest --fake` (launch.py's stand-in,
                             no QEMU); a report in WORK/simulator/out/macos-app/test-report.json
     build-app.py --open     build, then open PSLSim.app
-    build-app.py --real fast|full-bypass
+    build-app.py --real fast|full-bypass|debug
                             build, then `pslsim selftest --real` against real QEMU (the app's core path; regress
-                            sim-app-fast / sim-app-full-bypass), launch.py run directly from this build copy;
+                            sim-app-fast / -full-bypass / -debug), launch.py run directly from this build copy;
                             a report in WORK/simulator/out/macos-app/selftest-real-<which>.json
 
 Normally run as `tools/workspace.py psl simulator app [...]` (in the build copy). The Swift package builds with the
@@ -204,6 +204,7 @@ def selftest(report):
 REAL = {
     "fast": ["--mode", "fast", "--scenario", "basic"],
     "full-bypass": ["--mode", "full", "--link", "bypass", "--scenario", "all"],
+    "debug": ["--mode", "debug", "--scenario", "basic,stop-preparing"],
 }
 
 

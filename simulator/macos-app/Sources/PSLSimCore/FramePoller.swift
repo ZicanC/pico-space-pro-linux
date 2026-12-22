@@ -9,16 +9,21 @@ public struct PollScheduler: Sendable, Equatable {
     public var maxPeriod: TimeInterval
     public var budget: Double
     public var alpha: Double
+    /// A picture that stands still is looked at less and less often, down to once in `maxPeriod`: every dump keeps QEMU and
+    /// this app busy for a while (1920x1200: 7 MB to write, read, compare and show).
+    public var rests: Bool
     /// Smoothed cost of one dump in seconds (nil before the first).
     public private(set) var cost: TimeInterval?
     public private(set) var lastCost: TimeInterval?
     public private(set) var samples = 0
 
-    public init(minPeriod: TimeInterval = 0.1, maxPeriod: TimeInterval = 2.0, budget: Double = 0.10, alpha: Double = 0.3) {
+    public init(minPeriod: TimeInterval = 0.1, maxPeriod: TimeInterval = 2.0, budget: Double = 0.10, alpha: Double = 0.3,
+                rests: Bool = false) {
         self.minPeriod = minPeriod
         self.maxPeriod = maxPeriod
         self.budget = budget
         self.alpha = alpha
+        self.rests = rests
     }
 
     public mutating func record(cost c: TimeInterval) {
@@ -41,8 +46,14 @@ public struct PollScheduler: Sendable, Equatable {
         return min(maxPeriod, max(minPeriod, c / budget))
     }
 
+    /// The same for a picture that has not changed for `still` seconds. With `rests` a quarter of that time, so that the
+    /// next change is seen late by no more than a quarter of the time without one.
+    public func period(still: TimeInterval) -> TimeInterval {
+        rests ? min(maxPeriod, max(period, still / 4)) : period
+    }
+
     /// Sleep after a dump that took `took` seconds.
-    public func delay(after took: TimeInterval) -> TimeInterval { max(0, period - took) }
+    public func delay(after took: TimeInterval, still: TimeInterval = 0) -> TimeInterval { max(0, period(still: still) - took) }
 
     /// The share of time the schedule plans for dumps (the budget unless capped by `maxPeriod`). By
     /// construction this stays at the budget; FrameStats.duty is what was measured.
@@ -69,8 +80,8 @@ public struct FrameStats: Sendable, Equatable, Codable {
     public init() {}
 }
 
-/// Polls screendump through the tools channel on its own thread into two alternating files in a private 0700
-/// temp dir, decodes them and hands each frame over. Full mode: device "vivian" (the model's preview console);
+/// Polls screendump through the tools channel on its own thread into a named pipe (FramePipe) in a private 0700
+/// temp dir, decodes the pictures and hands each frame over. Full mode: device "vivian" (the model's preview console);
 /// fast mode: console 0 (no device). The raw gpu0 at link resolution is never fetched.
 public final class FramePoller: @unchecked Sendable {
     public typealias FrameHandler = @Sendable (PPMImage, FrameStats) -> Void
@@ -86,6 +97,8 @@ public final class FramePoller: @unchecked Sendable {
     private var thread: Thread?
     private var _stats = FrameStats()
     private var _scheduler: PollScheduler
+    private var stillSince: TimeInterval = 0     // when the picture changed last, or something went to the guest
+    private var resting = false                  // the wait in progress is longer than it would be if the picture moved
     private var costs: [Double] = []
     private var stamps: [(t: TimeInterval, cost: Double)] = []
     public private(set) var dir: URL?
@@ -104,7 +117,7 @@ public final class FramePoller: @unchecked Sendable {
     public var stats: FrameStats { lock.withLock { _stats } }
     public var scheduler: PollScheduler { lock.withLock { _scheduler } }
 
-    /// A fresh 0700 directory for the two frame files (QEMU runs as the same user and writes them).
+    /// A fresh 0700 directory for the pipe (QEMU runs as the same user and writes into it).
     public static func makePrivateDir() throws -> URL {
         var tmpl = Array((FileManager.default.temporaryDirectory.path + "/pslsim-frames-XXXXXX").utf8CString)
         guard let p = mkdtemp(&tmpl) else { throw SocketError.io("mkdtemp", errno) }
@@ -116,6 +129,7 @@ public final class FramePoller: @unchecked Sendable {
     public func start() throws {
         let d = try FramePoller.makePrivateDir()
         dir = d
+        if scheduler.rests { channel.onInput = { [weak self] in self?.poke() } }
         let t = Thread { [self] in loop(d) }
         t.name = "pslsim.frame-poller"
         t.qualityOfService = .userInitiated
@@ -128,31 +142,43 @@ public final class FramePoller: @unchecked Sendable {
         wake.signal()
     }
 
+    /// Something goes to the guest, so the picture may change: from now on as often as while it moves.
+    private func poke() {
+        let wakes = lock.withLock { () -> Bool in
+            stillSince = ProcessInfo.processInfo.systemUptime
+            defer { resting = false }
+            return resting
+        }
+        if wakes { wake.signal() }
+    }
+
     private var isStopped: Bool { lock.withLock { stopped } }
 
     private func loop(_ d: URL) {
-        let files = [d.appendingPathComponent("frame-0.ppm").path, d.appendingPathComponent("frame-1.ppm").path]
-        var i = 0
+        let pipe = FramePipe(path: d.appendingPathComponent("frame.ppm").path)
+        let rests = scheduler.rests
+        var last: PPMImage?
         while !isStopped {
-            let file = files[i & 1]
-            i += 1
             var wait: TimeInterval
             do {
-                let took = try channel.screendump(to: file, device: device)
-                let img = try PPMImage(contentsOf: URL(fileURLWithPath: file))
+                let (took, img) = try pipe.take { try channel.screendump(to: pipe.path, device: device) }
+                let changed = rests && img != last
+                if rests { last = img }
                 let st = lock.withLock { () -> FrameStats in
                     _scheduler.record(cost: took)
                     costs.append(took * 1000)
                     if costs.count > 200 { costs.removeFirst(costs.count - 200) }
                     let now = ProcessInfo.processInfo.systemUptime
+                    if changed { stillSince = now }
+                    let period = _scheduler.period(still: now - stillSince)
                     stamps.append((now, took))
                     stamps.removeAll { now - $0.t > 5 }
                     _stats.frames += 1
                     _stats.lastCostMs = took * 1000
                     _stats.meanCostMs = costs.reduce(0, +) / Double(costs.count)
                     _stats.p95CostMs = costs.sorted()[min(costs.count - 1, Int(Double(costs.count) * 0.95))]
-                    _stats.periodMs = _scheduler.period * 1000
-                    _stats.plannedDuty = _scheduler.duty
+                    _stats.periodMs = period * 1000
+                    _stats.plannedDuty = (_scheduler.cost ?? 0) / period
                     if stamps.count >= 2 {
                         // stamps are taken at the end of each dump: the window runs from the start of the first
                         let span = stamps.last!.t - stamps.first!.t + stamps.first!.cost
@@ -165,7 +191,11 @@ public final class FramePoller: @unchecked Sendable {
                     return _stats
                 }
                 if !isStopped { onFrame(img, st) }
-                wait = lock.withLock { _scheduler.delay(after: took) }
+                wait = lock.withLock { () -> TimeInterval in
+                    let still = ProcessInfo.processInfo.systemUptime - stillSince
+                    resting = _scheduler.period(still: still) > _scheduler.period
+                    return _scheduler.delay(after: took, still: still)
+                }
             } catch {
                 let st = lock.withLock { () -> FrameStats in
                     _stats.errors += 1
@@ -176,8 +206,10 @@ public final class FramePoller: @unchecked Sendable {
                 wait = 1.0          // the channel reconnects on the next call
             }
             _ = wake.wait(timeout: .now() + wait)
+            lock.withLock { resting = false }
         }
-        for f in files { unlink(f) }
+        pipe.close()
+        unlink(pipe.path)            // a dump under way when the channel went away may have made a file of that name
         rmdir(d.path)
     }
 }

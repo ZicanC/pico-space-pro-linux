@@ -56,6 +56,8 @@ public final class SessionModel {
     public private(set) var frameImage: CGImage?
     public private(set) var frameStats: FrameStats?
     public private(set) var captured = false
+    /// Where an event is in the embedded picture (the 画面 tab's view sets it); the debugging mode points with it.
+    @ObservationIgnored var picturePlace: CaptureController.Place?
     /// The 画面 tab is on screen: the poller runs only then (a screendump stalls the guest briefly).
     public var screenVisible = false { didSet { if screenVisible != oldValue { updateEmbedded() } } }
 
@@ -76,7 +78,7 @@ public final class SessionModel {
     private var channel: ToolsChannel?
     private var channelPath: String?
     private var poller: FramePoller?
-    private var capture: CaptureController?
+    private(set) var capture: CaptureController?
     private var profileJob: ProfileJob?
     private var stopTask: Task<Void, Never>?
     private var lockTimer: Timer?
@@ -165,6 +167,7 @@ public final class SessionModel {
     public var phase: Phase? { current?.phase }
     public var ready: Bool { phase == .ready }
     public var isFull: Bool { current?.isFull ?? (options.mode == .full) }
+    public var isDebug: Bool { current?.isDebug ?? (options.mode == .debug) }
     /// The current session's errors, or the last session's when nothing runs (the 错误 tab says which).
     public var errors: [SessionError] { current?.errors ?? session?.errors ?? [] }
     public var currentLive: LiveDoc? { current == nil ? nil : live }
@@ -270,6 +273,13 @@ public final class SessionModel {
     public func clearLog() { logs.removeAll() }
 
     // MARK: actions
+
+    /// The mode picker: the size, vCPUs and memory follow where they still stand at the mode's default.
+    public func setMode(_ m: SimMode) {
+        options.setMode(m)
+        customSize = ""
+        customSizeSelected = false
+    }
 
     public func start() {
         guard !running, !profileRunning else { return }
@@ -432,6 +442,20 @@ public final class SessionModel {
         }
     }
 
+    /// ⌃⌥ and a key: what the debugging mode calls instead of a hand or the headset's buttons (guest/debug.sh).
+    public func chord(_ qcode: String) {
+        guard let ch = toolsChannel() else { return }
+        let report: @Sendable (Error?) -> Void = { [weak self] e in
+            guard let e else { return }
+            Task { @MainActor in self?.message = "\(S.keyFailed)：\(e)" }
+        }
+        let keys = ["ctrl", "alt", qcode]
+        ch.send(keys.map { .key(qcode: $0, down: true) }, done: report)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) {
+            ch.send(keys.reversed().map { .key(qcode: $0, down: false) }, done: report)
+        }
+    }
+
     // MARK: embedded picture and capture
 
     /// Why the 画面 tab has no picture (nil: it can show one).
@@ -444,6 +468,9 @@ public final class SessionModel {
 
     public var embedded: Bool { current?.display == SimDisplay.none.rawValue }
     public var canCapture: Bool { embedded && ready && frameImage != nil && !captured }
+    /// Whether 释放键鼠 has something to do. Not in the debugging mode: there every press beside the picture has released
+    /// before the button's action runs, one on the button too, and the action would capture again.
+    public var canRelease: Bool { captured && !isDebug }
 
     private func makeCapture(hardware: Bool) -> CaptureController {
         CaptureController(hardware: hardware, sink: { [weak self] ev in
@@ -489,7 +516,8 @@ public final class SessionModel {
         }
         let want = embedded && screenVisible
         if want && poller == nil, let ch = toolsChannel(), let d = current {
-            let p = FramePoller(channel: ch, device: SessionHandle.screendumpDevice(d), onError: { [weak self] st in
+            let p = FramePoller(channel: ch, device: SessionHandle.screendumpDevice(d), scheduler: SessionHandle.pollScheduler(d),
+                                onError: { [weak self] st in
                 Task { @MainActor in self?.showFrameError(st) }
             }) { [weak self] img, st in
                 Task { @MainActor in self?.showFrame(img, st) }
@@ -533,7 +561,8 @@ public final class SessionModel {
     /// in the background (automation) captures nothing and says so, rather than stealing the user's focus.
     public func beginCapture(window: NSWindow?) {
         guard embedded, ready, toolsChannel() != nil, let c = capture, !c.active else { return }
-        if !c.begin(window: window ?? NSApp.keyWindow, flags: Self.hostFlags()) { message = S.captureNeedsFront }
+        let place: CaptureController.Place? = isDebug ? { [weak self] e in self?.picturePlace?(e) } : nil
+        if !c.begin(window: window ?? NSApp.keyWindow, flags: Self.hostFlags(), place: place) { message = S.captureNeedsFront }
     }
 
     private static func hostFlags() -> UInt { UInt(CGEventSource.flagsState(.combinedSessionState).rawValue) }

@@ -1,6 +1,6 @@
 // pslsim: the headless CLI over PSLSimCore (M5.12). Used by the tests, by regress and by hand.
 //
-//   pslsim start [--fake --out DIR] [--mode fast|full] [--link L] [--no-tap] [--size WxH] [--smp N] [--mem MB]
+//   pslsim start [--fake --out DIR] [--mode fast|full|debug] [--link L] [--no-tap] [--size WxH] [--smp N] [--mem MB]
 //                [--accel hvf|tcg] [--display cocoa|none] [--ready-timeout S] [--shell|--classic]
 //                runs in the foreground until the launcher exits; Ctrl+C runs the stop escalation
 //   pslsim status [--wait ready [--pid N]] [--timeout S]   session.json + live.json (+ stale) as JSON
@@ -119,7 +119,7 @@ func running() -> (SessionHandle, SessionDoc) {
 
 func options() -> LaunchOptions {
     var o = LaunchOptions()
-    if let m = args.opts["--mode"] { o.mode = SimMode(rawValue: m) ?? { die("--mode 只能是 fast、full", 2) }() }
+    if let m = args.opts["--mode"] { o.setMode(SimMode(rawValue: m) ?? { die("--mode 只能是 fast、full、debug", 2) }()) }
     if let l = args.opts["--link"] { o.link = SimLink(rawValue: l) ?? { die("--link 只能是 bypass、dpu、mr", 2) }() }
     if let a = args.opts["--accel"] { o.accel = SimAccel(rawValue: a) ?? { die("--accel 只能是 hvf、tcg", 2) }() }
     if let d = args.opts["--display"] { o.display = SimDisplay(rawValue: d) ?? { die("--display 只能是 cocoa、none", 2) }() }
@@ -380,10 +380,10 @@ case "selftest" where args.flags.contains("--real"):
     let names = (args.opts["--scenario"] ?? "basic").split(separator: ",").map(String.init)
     var scenarios: [RealSelftest.Scenario] = []
     for n in names {
-        // all: no-tap only for full Bypass; stop-preparing only in full mode (fast mode's preparing lasts milliseconds)
+        // all: no-tap only for full Bypass; stop-preparing not in fast mode (its preparing lasts milliseconds)
         if n == "all" {
             scenarios += RealSelftest.Scenario.allCases.filter {
-                ($0 != .noTap || (o.mode == .full && o.link == .bypass)) && ($0 != .stopPreparing || o.mode == .full)
+                ($0 != .noTap || (o.mode == .full && o.link == .bypass)) && ($0 != .stopPreparing || o.mode != .fast)
             }
         }
         else if let s = RealSelftest.Scenario(rawValue: n) { scenarios.append(s) }

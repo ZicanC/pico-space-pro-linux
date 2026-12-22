@@ -104,6 +104,17 @@ class SharedBuilderVM(unittest.TestCase):
         self.assertEqual(calls, [("builder", "status"), ("builder", "start")])
         self.assertIn("没有开起来", rep["builder_vm"]["note"])
 
+    def test_what_is_said_at_the_end(self):
+        """Not switched off when somebody else has begun to build in it meanwhile (exit code 3)."""
+        for code, note in ((0, None), (3, "里面还有别的作业，结束时没有关"), (1, "结束时关机失败")):
+            vm, asked = R.SharedVM({}, enabled=True), []
+            vm.started = True
+            with mock.patch.object(vm, "_psl", lambda *a, timeout: asked.append(a) or mock.Mock(returncode=code)), \
+                    mock.patch.object(R.C, "info"):
+                vm.close()
+                vm.close()
+            self.assertEqual((asked, vm.info.get("note")), ([("builder", "stop", "--if-idle")], note))
+
     def test_stops_even_when_a_step_fails(self):
         steps = [{"name": "a", "title": "t", "cmd": ["sh", "-c", "exit 2"], "vm": True}]
         rc, _, calls = self.run_build({"initialized": True, "running": False}, steps=steps)
@@ -194,7 +205,7 @@ class CheckedSteps(unittest.TestCase):
 
 
 class MacosAppSteps(unittest.TestCase):
-    """The macOS front end (M5.12): one build step, a test step and two real-QEMU steps, no VM, skipped cleanly without Swift."""
+    """The macOS front end (M5.12): one build step, a test step and three real-QEMU steps, no VM, skipped cleanly without Swift."""
 
     def test_placement_and_commands(self):
         n = [s["name"] for s in R.BUILD_STEPS]
@@ -211,7 +222,7 @@ class MacosAppSteps(unittest.TestCase):
         self.assertIn("macos-app", R.QUICK)
         # the real-QEMU runs of the app's core: after the stand-in test, skipped the same way, not in --quick
         tn = [s["name"] for s in R.TEST_STEPS]
-        for name, spec in (("sim-app-fast", "fast"), ("sim-app-full-bypass", "full-bypass")):
+        for name, spec in (("sim-app-fast", "fast"), ("sim-app-debug", "debug"), ("sim-app-full-bypass", "full-bypass")):
             st = {s["name"]: s for s in R.TEST_STEPS}[name]
             self.assertLess(tn.index("macos-app"), tn.index(name))
             self.assertEqual(st["cmd"][1:], ["simulator/macos-app/build-app.py", "--real", spec])

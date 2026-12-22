@@ -15,6 +15,7 @@ import Testing
         #expect(full.allSatisfy { $0.value != nil }, "\(LiveMetrics.describe(full))")
         let fast = LiveMetrics.shown(l, full: false, latency: false)
         #expect(fast.map(\.key) == ["desktop.submit_fps", "composed_fps"])
+        #expect(LiveMetrics.shown(l, full: false, debug: true).map(\.key) == ["desktop.submit_fps"])
         // the UI's tile titles are these labels
         #expect(S.perfSubmit == MetricLabel.submit && S.perfComposed == MetricLabel.composed && S.perfPairs == MetricLabel.pairs)
         #expect(S.perfLatency == MetricLabel.latency && S.perfModelIn == MetricLabel.modelIn && S.perfDrops == MetricLabel.drops)
@@ -43,6 +44,14 @@ import Testing
         #expect(b.cwd == "/W/work")
         #expect(RealSelftest.Scenario(rawValue: "stop-booting") == .stopBooting)
         #expect(RealSelftest.Scenario.allCases.map(\.rawValue) == ["basic", "stop-preparing", "stop-booting", "stdin-eof", "qemu-crash", "no-tap"])
+    }
+
+    /// The guest's answer to "view where": the place in the picture, 0 ... 1.
+    @Test func placeFromTheGuestsAnswer() {
+        let p = EmbedDrive.place("OK 960.0 300.5 80 80", width: 1920, height: 1202)
+        #expect(p?.x == 0.5 && p?.y == 0.25)
+        #expect(EmbedDrive.place("ERR hidden", width: 1920, height: 1200) == nil)
+        #expect(EmbedDrive.place(nil, width: 1920, height: 1200) == nil)
     }
 
     @Test func busyLockFailsWithoutSpawning() throws {

@@ -9,10 +9,14 @@ import PSLSimCore
 /// the window closes, on screen lock, display or system sleep and fast user switching (these need not deactivate
 /// the app), and when the model calls `release` (the session left ready, 停止). Every release path runs
 /// the encoder's releaseAll first, so no key or button stays down in the guest, then restores the cursor.
+///
+/// Debugging mode (`place` given): the cursor stays the user's own. Where it is over the picture is sent as a position,
+/// presses and the wheel only when they are over the picture, all keys. A press beside the picture releases and goes to
+/// the app as usual.
 @MainActor
 public final class CaptureController {
     public enum Reason: String, Sendable {
-        case chord, appInactive, focusLost, windowClosed, sessionLeftReady, stopped, button, screenLocked
+        case chord, appInactive, focusLost, windowClosed, sessionLeftReady, stopped, button, screenLocked, pressedBeside
     }
 
     public private(set) var active = false
@@ -27,6 +31,12 @@ public final class CaptureController {
     private var workspaceObservers: [NSObjectProtocol] = []
     private var cursorHidden = false
     private var flushPending = false
+    /// Where an event is in the picture, 0 ... 1 from the top left, beyond that outside; nil: another window, no picture.
+    public typealias Place = (NSEvent) -> CGPoint?
+    private var place: Place?
+
+    /// In the picture, not on the bars beside it.
+    static func over(_ p: CGPoint) -> Bool { (0...1).contains(p.x) && (0...1).contains(p.y) }
 
     public static let eventMask: NSEvent.EventTypeMask = [
         .keyDown, .keyUp, .flagsChanged, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
@@ -51,19 +61,22 @@ public final class CaptureController {
     /// `flags`: the host's modifier flags right now (held modifiers count as not held in the guest).
     /// Returns false (and captures nothing) when `mayBegin` says no.
     @discardableResult
-    public func begin(window: NSWindow?, flags: UInt) -> Bool {
+    public func begin(window: NSWindow?, flags: UInt, place: Place? = nil) -> Bool {
         guard !active else { return true }
         if hardware, !Self.mayBegin(appActive: NSApp.isActive, windowKey: window.map { $0.isKeyWindow }) {
             return false
         }
         active = true
+        self.place = place
         lastRelease = nil
         encoder.begin(flags: flags)
         if hardware {
             window?.acceptsMouseMovedEvents = true
-            NSCursor.hide()
-            cursorHidden = true
-            CGAssociateMouseAndMouseCursorPosition(0)
+            if place == nil {
+                NSCursor.hide()
+                cursorHidden = true
+                CGAssociateMouseAndMouseCursorPosition(0)
+            }
             monitor = NSEvent.addLocalMonitorForEvents(matching: Self.eventMask) { [weak self] e in
                 let swallow = MainActor.assumeIsolated { self?.consume(e) ?? false }
                 return swallow ? nil : e
@@ -113,6 +126,44 @@ public final class CaptureController {
             sink(encoder.keyCode(e.keyCode, down: false))
         case .flagsChanged:
             sink(encoder.flagsChanged(UInt(e.modifierFlags.rawValue), keyCode: e.keyCode))
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+             .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp, .otherMouseUp, .scrollWheel:
+            return place == nil ? relative(e) : pointed(e)
+        default:
+            return false
+        }
+        return true
+    }
+
+    /// The mouse in the debugging mode: a position in the picture.
+    private func pointed(_ e: NSEvent) -> Bool {
+        let p = place?(e)
+        let over = p.map(Self.over) ?? false
+        let held = !encoder.heldButtons.isEmpty
+        if let p, over || held { sink(encoder.position(x: p.x, y: p.y)) }
+        switch e.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            guard over else {
+                release(.pressedBeside)
+                return false
+            }
+            if let b = InputEncoder.buttonName(e.buttonNumber) { sink(encoder.button(b, down: true)) }
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+            guard let b = InputEncoder.buttonName(e.buttonNumber), encoder.heldButtons.contains(b) else { return false }
+            sink(encoder.button(b, down: false))
+        case .scrollWheel:
+            guard over else { return false }
+            sink(encoder.scroll(dx: Double(e.scrollingDeltaX), dy: Double(e.scrollingDeltaY),
+                                precise: e.hasPreciseScrollingDeltas))
+        default:
+            scheduleFlush()
+        }
+        return over || held
+    }
+
+    /// The mouse of the other modes: how far it moved.
+    private func relative(_ e: NSEvent) -> Bool {
+        switch e.type {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             sink(encoder.motion(dx: Double(e.deltaX), dy: Double(e.deltaY)))
             scheduleFlush()
@@ -162,11 +213,12 @@ public final class CaptureController {
             }
         }
         workspaceObservers = []
-        if hardware {
+        if hardware, place == nil {
             CGAssociateMouseAndMouseCursorPosition(1)
             if cursorHidden { NSCursor.unhide() }
         }
         cursorHidden = false
+        place = nil
         lastRelease = reason
         onChange(false)
     }

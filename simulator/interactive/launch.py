@@ -3,6 +3,8 @@
 
     launch.py start [--mode fast] [--display cocoa|none] [--size 1280x720] [--smp N] [--mem MB]
                     [--shell|--classic]
+    launch.py start --mode debug         only Arch and the desktop, for working on the desktop: one flat picture, the
+                                          mouse is the user; builds again when a source changes (debugmode.py)
     launch.py smoke [--seconds N]        headless self-test: boot, inject input over QMP, measure
     launch.py profile --link L            full mode, headless: segment timing of the display chain (M5.11),
                                           one report per run under simulator/out/interactive/profile/
@@ -47,7 +49,9 @@ import time
 import traceback
 
 HERE = Path(__file__).resolve().parent
-SCENARIO = {"fast": "interactive-fast", "full": "interactive-full"}
+SCENARIO = {"fast": "interactive-fast", "full": "interactive-full", "debug": "interactive-debug"}
+# --size, --smp and --mem when they are not given
+DEFAULTS = {"fast": ("1280x720", 6, 6144), "full": ("1280x720", 6, 6144), "debug": ("1920x1200", 4, 3072)}
 BUILD_IMAGE = "monado-pico-build"
 # Full mode: which psl displaytest backend describes each link (model properties, kernel, guest
 # settings). Read from devtools/local/emu/backends/ so the two never drift apart.
@@ -239,6 +243,8 @@ class Session:
 
     ctl = None          # set per instance; a stand-in Session (tests) gets a plain Control lazily (_control)
     _stoppable = False
+    debug = False       # --mode debug
+    desktop = None      # and then a debugmode.Desktop
 
     def __init__(self, args, work, ctl=None, tmp=None):
         """ctl: the run's Control (start passes one: stop requests end the QEMU rebuild and the boot wait;
@@ -249,7 +255,8 @@ class Session:
         self.ctl = ctl or Control()
         self._stoppable = ctl is not None
         self.full = getattr(args, "mode", "fast") == "full"
-        args.size = check_size("full" if self.full else "fast", args.size)
+        self.debug = getattr(args, "mode", "fast") == "debug"
+        args.size = check_size(getattr(args, "mode", "fast"), args.size)
         self.art = artifacts(work)
         self.out = work / "simulator" / "out" / "interactive"
         self.out.mkdir(parents=True, exist_ok=True)
@@ -340,13 +347,15 @@ class Session:
             MR.derive_camera_dir(w / mr["camera_src"], self.state / mr["camera_dir"], int(mr["camera_t0_ns"]), [],
                                  max(int(mr["camera_span_ns"]), LIVE_CAMERA_SPAN_NS), fold=True)
 
-    def stage_share(self, bindir):
+    def stage_share(self, bindir=None):
         shutil.rmtree(self.share, ignore_errors=True)
         (self.share / "guest").mkdir(parents=True)
         (self.share / "results").mkdir()
         (self.share / "cmd").mkdir()                 # debug hook: guest/run.sh runs *.sh dropped here
-        shutil.copy2(HERE / "guest" / "run.sh", self.share / "guest" / "run.sh")
-        shutil.copytree(bindir, self.share / "bin")
+        for n in ("run.sh", "debug.sh"):
+            shutil.copy2(HERE / "guest" / n, self.share / "guest" / n)
+        if bindir:                                   # debug mode needs none of these programs
+            shutil.copytree(bindir, self.share / "bin")
         if self.full:
             f = self.share / "full"
             f.mkdir()
@@ -480,7 +489,8 @@ class Session:
                 "-drive", "file=%s,format=raw,if=none,snapshot=on,id=d0" % self.art["rootfs"],
                 "-device", "virtio-blk-pci,drive=d0",
                 "-device", "virtio-gpu-pci,xres=%s,yres=%s" % (w, h),
-                "-device", "virtio-keyboard-pci", "-device", "virtio-mouse-pci",
+                # debug: a mouse that says where it is, so nothing has to be captured
+                "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci" if self.debug else "virtio-mouse-pci",
                 "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0,romfile=",
                 "-fsdev", "local,id=share,path=%s,security_model=none" % self.share,
                 "-device", "virtio-9p-pci,fsdev=share,mount_tag=pslshare",
@@ -488,7 +498,9 @@ class Session:
                 "-qmp", "unix:%s,server=on,wait=off" % self.qmp_path,
                 # a second QMP socket for tools (screendumps, hooks) while the launcher holds the first
                 "-qmp", "unix:%s,server=on,wait=off" % (self.tmp / "qmp-tools.sock")]
-        if display == "cocoa":
+        if display == "cocoa" and self.debug:
+            argv += ["-display", "cocoa"]           # the window has the size of the picture, a pixel is a pixel
+        elif display == "cocoa":
             # full-grab：抓住鼠标时连 Cmd+Tab 这类系统快捷键也交给客体（桌面的 Super 键就是 Cmd）
             argv += ["-display", "cocoa,zoom-to-fit=on,full-grab=on"]
         else:
@@ -897,7 +909,7 @@ EXIT_LOCK_BUSY, EXIT_READY_TIMEOUT, EXIT_QEMU = 4, 5, 6
 LOCK_NAME = ".session.lock"
 LOCK_RETRY_S = 0.5
 CTL_REQUEST_S = 1.0     # ctl.sock: the whole request line must arrive within this (the launcher is single-threaded)
-SIZE_LIMITS = {"fast": (320, 4096), "full": (64, 4096)}     # per side; the app uses the same table
+SIZE_LIMITS = {"fast": (320, 4096), "full": (64, 4096), "debug": (640, 4096)}     # per side; the app uses the same table
 
 
 def check_size(mode, size):
@@ -1081,6 +1093,8 @@ def run_child(argv, ctl=None, **kw):
     SIGTERM; any other stop (ctl, stdin EOF, a signal sent to the launcher alone) sends SIGINT first."""
     if ctl is None:
         return subprocess.run(argv, **kw).returncode
+    if ctl.stop:
+        return None                  # the request came before: a child started now would not have got the Ctrl+C
     p = subprocess.Popen(argv, **kw)
     try:
         while p.poll() is None:
@@ -1412,7 +1426,8 @@ class GuiControl(Control):
             if v not in VIEWS:
                 return self.bad(op, "view 只能是 ap、left、right、sbs")
             if not self.full:
-                return self.err(op, "not_full", "快速模式只有一个画面，没有 AP、左眼、右眼的预览")
+                return self.err(op, "not_full", "%s模式只有一个画面，没有 AP、左眼、右眼的预览"
+                                % ("调试" if self.doc.get("mode") == "debug" else "快速"))
             if self.doc["phase"] != "ready" or self.on_view is None:
                 return self.err(op, "not_ready", "客体还没就绪，就绪以后才能切换预览")
             try:
@@ -1435,6 +1450,23 @@ class GuiControl(Control):
         return self.err(op, "bad_request", text)
 
 
+def desktop_of(s, ctl=None):
+    """Debug mode: the desktop as its sources are now, built and handed over for the first time."""
+    import debugmode                  # simulator/interactive/debugmode.py, next to this file
+    d = debugmode.Desktop(s.work, s.out, s.share, ctl, log, run_child)
+    try:
+        ok = d.build()
+        if ok is None:
+            raise StopRun("desktop build")
+        if not ok:
+            die(d.why or "桌面构建不成（%s）：改好以后再启动" % d.dir)
+        d.hand_over()
+    except BaseException:
+        d.close()
+        raise
+    return d
+
+
 def cmd_prepare(args):
     work = find_work()
     out = work / "simulator" / "out" / "interactive"
@@ -1454,6 +1486,15 @@ def cmd_start(args):
     # before the QEMU check and the guest build: a stop request ends those too, and the boot wait
     signal.signal(signal.SIGINT, on_sig)
     signal.signal(signal.SIGTERM, on_sig)
+
+    def on_hup(signum, frame):
+        """The terminal was closed: nothing can be written to it any more, but what runs has to be put away."""
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        on_sig(signum, frame)
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:          # nohup
+        signal.signal(signal.SIGHUP, on_hup)
     if not gui:
         return start_session(args, work, ctl)
     code = 1
@@ -1482,9 +1523,17 @@ def start_session(args, work, ctl):
         if gui:
             ctl.share, ctl.marks = s.share, MarksTail(s.share / "results" / "marks.txt")
             ctl.update(size=args.size)
-        s.stage_share(prepare(work, s.out, ctl=ctl))
+        if s.debug:
+            s.stage_share()
+            s.desktop = desktop_of(s, ctl)
+        else:
+            s.stage_share(prepare(work, s.out, ctl=ctl))
     except StopRun:
         pass
+    except BaseException:
+        if s is not None:
+            s.stop()                      # nothing runs yet: only its folder goes
+        raise
     # --gui: serve a ctl stop or stdin EOF that arrived while nothing was pumping (setup, a guest build that was
     # already up to date), so QEMU is not started only to be powered down. Plain start: a no-op.
     ctl.pump(0)
@@ -1492,6 +1541,8 @@ def start_session(args, work, ctl):
         log("已停止（QEMU 还没有启动）")
         if s is not None:
             s.stop()
+            if s.desktop is not None:
+                s.desktop.close()
         return 0
     code = 0
     q = None
@@ -1499,7 +1550,8 @@ def start_session(args, work, ctl):
         # inside the try: if anything fails after Popen (a full disk while writing session.json), the finally
         # below still powers QEMU down; under --gui it runs in its own session and nothing else would reach it
         s.start(args.display)
-        if not s.watch(until="ready", timeout=args.ready_timeout, should_stop=lambda: ctl.stop):
+        if not s.watch(until="ready", timeout=args.ready_timeout,
+                       should_stop=lambda: (s.desktop is not None and s.desktop.early()) or ctl.stop):
             if s.alive() and not ctl.stop:
                 log("没有等到客体就绪（%ss），看 %s" % (args.ready_timeout, s.serial))
                 if gui:
@@ -1510,9 +1562,17 @@ def start_session(args, work, ctl):
                 return EXIT_QEMU
         else:
             log("就绪：启动用时 %.1f 秒" % (time.time() - s.t_start))
-            log("操作：在窗口里点一下抓住鼠标；F1 切换 视角/应用；视角模式下 鼠标转头、WASD 移动、E/Q 升降、"
-                "Shift 加速、左键抓窗口、R 回到起点；Ctrl+Option+G 把鼠标还给 macOS；关窗口或 Ctrl+C 结束")
-            if s.has_shell():
+            if s.debug:
+                log("操作：鼠标指着哪里就是看着哪里，左键捏，右键长按，滚轮滚动（指着空的地方时转头）；键盘直接打进有焦点的应用。"
+                    "⌃⌥ 加 H 主页、C 控制中心、N 通知、T 任务、K 屏幕键盘、W 关窗口、R 重置视图、M 手/手柄、P 手心按钮、"
+                    "O 可以捏的地方画上框、Z 放大、0 头转回来；改了 %s 里的源码会自动构建、换上；关窗口或 Ctrl+C 结束"
+                    % s.desktop.dir)
+            else:
+                log("操作：在窗口里点一下抓住鼠标；F1 切换 视角/应用；视角模式下 鼠标转头、WASD 移动、E/Q 升降、"
+                    "Shift 加速、左键抓窗口、R 回到起点；Ctrl+Option+G 把鼠标还给 macOS；关窗口或 Ctrl+C 结束")
+            if s.debug:
+                pass
+            elif s.has_shell():
                 log("外壳：F2 换成眼睛和手（鼠标移动目光，%s，按住右键转头时目光不动）；H 冠键、J 功能键、[ 和 ] 转冠、"
                     "- 和 = 音量" % ("左键是手柄的扳机" if s.full else "左键捏手指"))
             elif s.wants_shell():
@@ -1530,6 +1590,11 @@ def start_session(args, work, ctl):
             q = Qmp(s.qmp_path)
             if gui:
                 ctl.on_view = lambda v: q.hook("preview " + v)
+        while s.desktop is not None and s.alive() and not ctl.stop:
+            ctl.pump(0.3)                 # debug mode: the log, and the sources (debugmode.py)
+            s.desktop.tick()
+            if gui and time.time() - ctl.last_live > LIVE_EVERY_S:
+                ctl.write_live()
         while s.alive() and not ctl.stop:
             if gui:
                 ctl.pump(2.0)             # ctl.sock and stdin; view requests run here, between two polls
@@ -1583,6 +1648,8 @@ def start_session(args, work, ctl):
             ctl.on_view = None
             ctl.phase("stopping")
         s.stop()
+        if s.desktop is not None:
+            s.desktop.close()
         if gui:
             ctl.update(recording=str(s.recording) if s.recording else None)
     return code
@@ -1662,13 +1729,38 @@ def check_drag(s, q, check):
     return moved_x
 
 
+def stage(s):
+    """The share for a run that is not start. When its guest programs cannot be built, nothing stays behind."""
+    try:
+        s.stage_share(prepare(s.work, s.out))
+    except BaseException:
+        s.stop()
+        raise
+
+
+def cmd_smoke_debug(args):
+    """Debug mode, headless: from the start to a changed program in the running guest (debugmode.py)."""
+    import debugmode
+    args.display, args.desktop = "none", "shell"
+    work = find_work()
+    s = Session(args, work)
+    try:
+        s.stage_share()
+        s.desktop = desktop_of(s)
+    except BaseException:
+        s.stop()                      # nothing runs yet: only its folder goes
+        raise
+    if not debugmode.smoke(s, Qmp, args.ready_timeout):
+        sys.exit(1)
+
+
 def cmd_smoke_full(args):
     """Full mode, headless: the Vivian chain from AP output to both eyes, live input through the model,
     frame-number correlation, preview switching; or, with --no-tap, the "no panel output" notice."""
     args.display = "none"
     work = find_work()
     s = Session(args, work)
-    s.stage_share(prepare(work, s.out))
+    stage(s)
     res = s.out / ("smoke-full-%s%s" % (args.link, "-notap" if args.no_tap else ""))
     shutil.rmtree(res, ignore_errors=True)
     res.mkdir()
@@ -1833,10 +1925,12 @@ def cmd_smoke_full(args):
         if q is not None:
             q.close()
         s.stop()
+        broken = sys.exc_info()[0] is not None      # Ctrl+C or an error: the checks that are missing have not passed
+        ok = ok and not broken
         report["pass"] = ok
         (res / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
         log("结果：%s，报告 %s" % ("PASS" if ok else "FAIL", res / "report.json"))
-        if not ok:
+        if not ok and not broken:
             sys.exit(1)
 
 
@@ -1900,7 +1994,7 @@ def cmd_profile(args):
     if "frame-timing" not in subprocess.run([str(s.qemu), "-device", "vivian-ep,help"], capture_output=True,
                                             text=True).stdout:
         die("这个 Vivian QEMU 没有 frame-timing（M5.11）：先构建 stages/stageB/qemu/build-qemu-macos.py")
-    s.stage_share(prepare(work, s.out))
+    stage(s)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     res = s.out / "profile" / ("%s-%s%s" % (stamp, args.link, "-" + args.tag if args.tag else ""))
     res.mkdir(parents=True)
@@ -2011,10 +2105,12 @@ def cmd_smoke(args):
     """Headless: boot, then drive the head over QMP and check that the bridge and the picture follow."""
     if args.mode == "full":
         return cmd_smoke_full(args)
+    if args.mode == "debug":
+        return cmd_smoke_debug(args)
     args.display = "none"
     work = find_work()
     s = Session(args, work)
-    s.stage_share(prepare(work, s.out))
+    stage(s)
     res = s.out / "smoke"
     shutil.rmtree(res, ignore_errors=True)
     res.mkdir()
@@ -2211,10 +2307,12 @@ def cmd_smoke(args):
         except NameError:
             pass
         s.stop()
+        broken = sys.exc_info()[0] is not None      # Ctrl+C or an error: the checks that are missing have not passed
+        ok = ok and not broken
         report["pass"] = ok
         (res / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
         log("结果：%s，报告 %s" % ("PASS" if ok else "FAIL", res / "report.json"))
-        if not ok:
+        if not ok and not broken:
             sys.exit(1)
 
 
@@ -2296,7 +2394,7 @@ def cmd_replay(args):
     log("重放 %s：%d 个事件，时长 %.1f 秒，就绪后 %.1f 秒开始" % (src, len(evs), (evs[-1][0] - evs[0][0]) / 1e9, lead))
 
     s = Session(args, work)
-    s.stage_share(prepare(work, s.out))
+    stage(s)
     s.start(args.display)
     report = {"source": str(src), "events": len(evs)}
     ok = True
@@ -2381,12 +2479,14 @@ def cmd_replay(args):
         if q:
             q.close()
         s.stop()
+        broken = sys.exc_info()[0] is not None      # Ctrl+C or an error: the checks that are missing have not passed
+        ok = ok and not broken
         report["pass"] = ok
         res = s.out / "replay"
         res.mkdir(exist_ok=True)
         (res / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
         log("结果：%s，报告 %s" % ("PASS" if ok else "FAIL", res / "report.json"))
-        if not ok:
+        if not ok and not broken:
             sys.exit(1)
 
 
@@ -2395,17 +2495,19 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("start", "smoke", "replay", "profile"):
         p = sub.add_parser(name)
-        p.add_argument("--mode", choices=sorted(SCENARIO), default="full" if name == "profile" else "fast")
+        modes = sorted(SCENARIO) if name in ("start", "smoke") else ["fast", "full"]
+        p.add_argument("--mode", choices=modes, default="full" if name == "profile" else "fast",
+                       help="fast 快速，full 完整（设备模型）" + ("，debug 调试（只有 Arch 和桌面，平面画面）" if "debug" in modes else ""))
         p.add_argument("--link", choices=sorted(LINKS), default="bypass", help="完整模式的链路")
         p.add_argument("--no-tap", action="store_true", help="完整模式：模型不接 AP 的输出（核对“面板无输出”的提示）")
         p.add_argument("--accel", choices=("hvf", "tcg"), default="hvf")
         p.add_argument("--frame-dump", type=int, default=0, help="完整模式：模型把前 N 帧的输入和左右眼落盘（PPM）")
         p.add_argument("--frame-hash", action="store_true", help="完整模式：模型照常给每帧算 sha256（慢，约一半的帧时间）")
-        p.add_argument("--size", default="1280x720")
+        p.add_argument("--size", help="画面大小。默认 %s" % "，".join("%s %s" % (m, DEFAULTS[m][0]) for m in modes))
         # profile: a fixed, smaller default (4 vCPU / 4 GB, what a run may take next to other work); the
         # numbers are only comparable between runs with the same values, which the report records
-        p.add_argument("--smp", type=int, default=4 if name == "profile" else 6)
-        p.add_argument("--mem", type=int, default=4096 if name == "profile" else 6144)
+        p.add_argument("--smp", type=int, default=4 if name == "profile" else None)
+        p.add_argument("--mem", type=int, default=4096 if name == "profile" else None)
         p.add_argument("--ready-timeout", type=float, default=600)
         if name == "start":
             p.add_argument("--display", choices=("cocoa", "none"), default="cocoa")
@@ -2439,6 +2541,16 @@ def main():
             p.add_argument("--tolerance", type=float, default=0.05, help="窗口位置允许的差（米）")
     sub.add_parser("prepare")
     args = ap.parse_args()
+    if args.cmd != "prepare":
+        size, smp, mem = DEFAULTS[args.mode]
+        if args.mode == "debug":
+            args.desktop = "shell"        # the flat view is part of it
+            if args.cmd == "start" and args.display == "cocoa" and not args.fake:
+                import debugmode
+                # the app always says --size: the usual one is no wish then
+                args.size = debugmode.window_size(None if args.gui and args.size == size else args.size, size,
+                                                  SIZE_LIMITS[args.mode][0], log)
+        args.size, args.smp, args.mem = args.size or size, args.smp or smp, args.mem or mem
     if args.cmd == "start" and (args.fake or args.out) and not (args.fake and args.gui and args.out):
         ap.error("--fake 要和 --gui、--out 目录一起用")
     if args.cmd == "start" and args.fake:

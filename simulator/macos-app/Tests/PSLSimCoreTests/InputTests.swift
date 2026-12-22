@@ -112,6 +112,24 @@ final class TestClock: @unchecked Sendable {
         #expect(e.tick() == [.rel(axis: "x", value: 100), .rel(axis: "y", value: 100)])
     }
 
+    /// The debugging mode's pointer: the last position of 8 ms counts, only what changed is sent, a press comes after it.
+    @Test func positions() {
+        let (e, c) = encoder()
+        #expect(e.position(x: 0.1, y: 0.1) == [])
+        #expect(e.position(x: 0.5, y: 1) == [])
+        c.advance(0.009)
+        #expect(e.tick() == [.abs(axis: "x", value: 16384), .abs(axis: "y", value: 0x7fff)])
+        #expect(e.position(x: 0.5, y: 0) == [] && e.flushDeadline != nil)
+        #expect(e.button("left", down: true) == [.abs(axis: "y", value: 0), .button(name: "left", down: true)])
+        #expect(e.position(x: 0.5, y: 0) == [])
+        #expect(e.releaseAll() == [.button(name: "left", down: false)])          // it is there already
+        #expect(e.position(x: -3, y: 7) == [])                                    // beside the picture: its edge
+        #expect(e.flush() == [.abs(axis: "x", value: 0), .abs(axis: "y", value: 0x7fff)])
+        e.begin(flags: 0)                                                         // another capture: sent anew
+        _ = e.position(x: 0, y: 1)
+        #expect(e.flush() == [.abs(axis: "x", value: 0), .abs(axis: "y", value: 0x7fff)])
+    }
+
     @Test func motionBeforeKeyKeepsOrder() {
         let (e, _) = encoder()
         _ = e.motion(dx: 7, dy: 0)
@@ -184,6 +202,7 @@ final class TestClock: @unchecked Sendable {
         #expect(InputEvent.key(qcode: "f1", down: true).json.pythonText
                 == #"{"type": "key", "data": {"down": true, "key": {"type": "qcode", "data": "f1"}}}"#)
         #expect(InputEvent.rel(axis: "x", value: -5).json.pythonText == #"{"type": "rel", "data": {"axis": "x", "value": -5}}"#)
+        #expect(InputEvent.abs(axis: "y", value: 32767).json.pythonText == #"{"type": "abs", "data": {"axis": "y", "value": 32767}}"#)
         #expect(InputEvent.button(name: "wheel-up", down: false).json.pythonText
                 == #"{"type": "btn", "data": {"down": false, "button": "wheel-up"}}"#)
     }
@@ -221,6 +240,18 @@ final class TestClock: @unchecked Sendable {
         for _ in 0..<40 { s.record(cost: 0.010) }
         #expect(abs(s.period - 0.1) < 1e-3)
         #expect(s.samples == 52 && s.lastCost == 0.010)
+    }
+
+    /// The debugging mode looks less often the longer the picture stands still, the other modes always the same.
+    @Test func aStillPictureIsLookedAtLessOften() {
+        var s = PollScheduler(minPeriod: 0.04, maxPeriod: 1, budget: 0.5, rests: true)
+        for _ in 0..<10 { s.record(cost: 0.009) }
+        #expect(s.period(still: 0) == 0.04 && s.period(still: 0.1) == 0.04)
+        #expect(s.period(still: 2) == 0.5 && s.period(still: 60) == 1)
+        #expect(abs(s.delay(after: 0.009, still: 2) - 0.491) < 1e-9 && s.delay(after: 0.009) == s.delay(after: 0.009, still: 0))
+        var other = PollScheduler()
+        for _ in 0..<10 { other.record(cost: 0.030) }
+        #expect(other.period(still: 60) == other.period)
     }
 }
 

@@ -18,7 +18,11 @@ public enum QMPError: Error, CustomStringConvertible {
 public enum InputEvent: Sendable, Equatable {
     case key(qcode: String, down: Bool)
     case rel(axis: String, value: Int)
+    /// Where the pointer is, 0 ... `absMax` over the picture (the debugging mode's tablet).
+    case abs(axis: String, value: Int)
     case button(name: String, down: Bool)
+
+    public static let absMax = 0x7fff
 
     public var json: JSONValue {
         switch self {
@@ -27,6 +31,8 @@ public enum InputEvent: Sendable, Equatable {
                                                                ("key", .object([("type", "qcode"), ("data", .string(q))]))]))])
         case let .rel(axis, value):
             return .object([("type", "rel"), ("data", .object([("axis", .string(axis)), ("value", .int(value))]))])
+        case let .abs(axis, value):
+            return .object([("type", "abs"), ("data", .object([("axis", .string(axis)), ("value", .int(value))]))])
         case let .button(name, down):
             return .object([("type", "btn"), ("data", .object([("down", .bool(down)), ("button", .string(name))]))])
         }
@@ -34,11 +40,12 @@ public enum InputEvent: Sendable, Equatable {
 }
 
 extension InputEvent: CustomStringConvertible {
-    /// "key:w:down", "rel:x:5", "btn:left:up" (logs and check details).
+    /// "key:w:down", "rel:x:5", "abs:x:16384", "btn:left:up" (logs and check details).
     public var description: String {
         switch self {
         case let .key(q, down): return "key:\(q):\(down ? "down" : "up")"
         case let .rel(axis, value): return "rel:\(axis):\(value)"
+        case let .abs(axis, value): return "abs:\(axis):\(value)"
         case let .button(name, down): return "btn:\(name):\(down ? "down" : "up")"
         }
     }

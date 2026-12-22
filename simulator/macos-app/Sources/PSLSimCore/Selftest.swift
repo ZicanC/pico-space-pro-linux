@@ -46,6 +46,10 @@ public final class Selftest: @unchecked Sendable {
         var fast = LaunchOptions()
         fast.size = "640x360"
         runOne(fast, out: out.appendingPathComponent("fast"))
+        var debug = LaunchOptions()
+        debug.setMode(.debug)
+        debug.size = "640x640"
+        runOne(debug, out: out.appendingPathComponent("debug"))
         if !keepOut && checks.allSatisfy(\.ok) { try? FileManager.default.removeItem(at: out) }
         return Report(ok: checks.allSatisfy(\.ok) && !checks.isEmpty, checks: checks,
                       seconds: (Date().timeIntervalSince(t0) * 10).rounded() / 10, out: out.path)
@@ -112,18 +116,18 @@ public final class Selftest: @unchecked Sendable {
         } else {
             do {
                 let r = try ctl.view(.ap)
-                check("[\(m)] 快速模式不能切预览", !r.ok && r.code == "not_full", r.raw)
-            } catch { check("[\(m)] 快速模式不能切预览", false, "\(error)") }
+                check("[\(m)] 不能切预览", !r.ok && r.code == "not_full", r.raw)
+            } catch { check("[\(m)] 不能切预览", false, "\(error)") }
             do {
                 try qmp.screendump(to: shot, device: "vivian")
-                check("[\(m)] 快速模式没有 vivian 控制台", false, "screendump 居然成功了")
+                check("[\(m)] 没有 vivian 控制台", false, "screendump 居然成功了")
             } catch {
-                check("[\(m)] 快速模式没有 vivian 控制台", "\(error)".contains("DeviceNotFound"), "\(error)")
+                check("[\(m)] 没有 vivian 控制台", "\(error)".contains("DeviceNotFound"), "\(error)")
             }
         }
 
-        // F1 flips view/app; rel turns the head; R goes back to the start
-        do {
+        // F1 flips view/app; rel turns the head; R goes back to the start (debugging mode: no input bridge)
+        if opt.mode != .debug { do {
             let before = handle.live()?.input.mode
             try qmp.tap("f1")
             let flipped = handle.waitLive(timeout: 3) { $0.input.mode != nil && $0.input.mode != before }
@@ -138,7 +142,7 @@ public final class Selftest: @unchecked Sendable {
             try qmp.tap("r")
             let back = handle.waitLive(timeout: 3) { abs($0.input.yaw ?? 99) < 0.01 }
             check("[\(m)] R 回到起点", back != nil, "")
-        } catch { check("[\(m)] 输入", false, "\(error)") }
+        } catch { check("[\(m)] 输入", false, "\(error)") } }
 
         // 20 frames at the requested size, not flat
         do {
@@ -153,7 +157,10 @@ public final class Selftest: @unchecked Sendable {
         } catch { check("[\(m)] 截图", false, "\(error)") }
 
         let live = handle.live()
-        if let live {
+        if let live, opt.mode == .debug {
+            check("[\(m)] 有提交帧率，没有合成帧率", (live.desktop.submit_fps ?? 0) > 0 && live.composed_fps == nil,
+                  "\(live.desktop.submit_fps ?? -1) / \(live.composed_fps.map { String($0) } ?? "没有")")
+        } else if let live {
             let ok = (live.desktop.submit_fps ?? 0) > (live.composed_fps ?? 0) && (live.composed_fps ?? 0) > 0
             check("[\(m)] 提交帧率 > 合成帧率 > 0", ok, "\(live.desktop.submit_fps ?? -1) / \(live.composed_fps ?? -1)")
         } else { check("[\(m)] live.json", false, "读不到") }
@@ -161,9 +168,11 @@ public final class Selftest: @unchecked Sendable {
         let qom = qmp.sent.filter { $0.contains("\"qom-") }
         let forbidden = (try? String(contentsOf: out.appendingPathComponent("forbidden.jsonl"), encoding: .utf8)) ?? "?"
         check("[\(m)] 没有发过 qom-*", qom.isEmpty && forbidden.isEmpty, "发出 \(qmp.sent.count) 条；forbidden.jsonl \(forbidden.isEmpty ? "空" : forbidden)")
+        if opt.mode != .debug {
         let inputs = ((try? String(contentsOf: out.appendingPathComponent("inputs.jsonl"), encoding: .utf8)) ?? "")
             .split(separator: "\n").count
         check("[\(m)] 替身收到输入", inputs >= 7, "inputs.jsonl \(inputs) 行")
+        }
         qmp.close()
 
         // the embedded picture's core path (poller + encoder over one tools connection), as the 画面 tab uses it

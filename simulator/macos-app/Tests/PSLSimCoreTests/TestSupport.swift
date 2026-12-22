@@ -44,8 +44,8 @@ func runPython(_ script: String, args: [String] = []) throws -> (Int32, String) 
 /// and each received line. Used as a fake QEMU QMP and a fake ctl.sock.
 final class LineServer: @unchecked Sendable {
     let path: String
-    private var fd: Int32 = -1
     private let lock = NSLock()
+    private var stopped = false
     private var _lines: [String] = []
     var lines: [String] { lock.withLock { _lines } }
 
@@ -54,7 +54,7 @@ final class LineServer: @unchecked Sendable {
     init(path: String, handler: @escaping Handler) throws {
         self.path = path
         unlink(path)
-        fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
         let bytes = Array(path.utf8)
@@ -63,10 +63,16 @@ final class LineServer: @unchecked Sendable {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
         guard rc == 0, listen(fd, 4) == 0 else { throw SocketError.io("bind", errno) }
-        let sfd = fd
         let t = Thread { [weak self] in
+            // Only this thread closes the socket: closed by stop(), its number may be another test's by the next accept, which
+            // then answers there.
+            defer { close(fd) }
             while true {
-                let c = accept(sfd, nil, nil)
+                var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                let n = poll(&p, 1, 50)
+                guard let s = self, !s.lock.withLock({ s.stopped }) else { return }
+                if n <= 0 { continue }
+                let c = accept(fd, nil, nil)
                 if c < 0 { return }
                 var one: Int32 = 1
                 setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
@@ -95,7 +101,7 @@ final class LineServer: @unchecked Sendable {
     }
 
     func stop() {
-        if fd >= 0 { shutdown(fd, SHUT_RDWR); close(fd); fd = -1 }
+        lock.withLock { stopped = true }
         unlink(path)
         rmdir((path as NSString).deletingLastPathComponent)     // the test's own temp dir, empty by now
     }
