@@ -37,7 +37,7 @@ for lang in en zh; do
   [ -z "$cut" ] || { rc=1; echo "有放不下的字：$cut" >> "$RES/shots-$lang.log"; }
   verdict "shots-$lang" $rc "$(find "/tmp/shots-$lang" -name '*.png' | wc -l | tr -d ' ') 张图，$(tail -n1 "$RES/shots-$lang.log")"
 done
-for pair in "bars panels pinyin" "apps keyboard session" "view prefs" keyboard_view around; do   # 最多三个同时跑：测试按真实时间等，太多一起跑会互相拖慢
+for pair in "bars panels pinyin" "apps keyboard session" "view prefs modes" keyboard_view around; do   # 最多三个同时跑：测试按真实时间等，太多一起跑会互相拖慢
   for name in $pair; do part "$name" & done
   wait
   for name in $pair; do verdict "$name" "$(cat "/tmp/$name.rc")" "$(grep -E '^(Ran|OK|FAILED)' "$RES/$name.log" | paste -sd ' ' -)"; done

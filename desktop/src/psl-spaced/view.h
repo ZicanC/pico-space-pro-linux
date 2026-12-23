@@ -6,6 +6,8 @@
  * own, and a mouse stands for the user: where it points is what the eyes look at, its button is the pinch. The rules, the
  * panels, the applications and the pictures are those of the headset; what is missing is all that comes behind the
  * layers. The code that makes and fills swapchains is the same too: here a swapchain is a picture in memory (vw_chain).
+ * When the shell points with the head, the mouse points at nothing: a button, or the wheel over something that can be
+ * pulled, turns the head to where the mouse is first.
  * In place of what the cameras see there is a plain room, and in front of it what sh_surroundings() says (6.6).
  *
  *   left button             pinch; press and move: the held point stays under the mouse
@@ -26,10 +28,12 @@
  *   view                          where the mouse is and what it is
  *   view point X Y | button down|up | look YAW PITCH | zoom 1...8
  *   view zoom toggle              three times as large, turned to what the mouse is at; and back
- *   view tap NODE [REGION] [long] looks at a button and pinches; more than one: one after the other
+ *   view tap NODE [REGION] [long] looks at a button, or turns the head to it, and pinches; more than one: one after the other
  *   view drag NODE REGION DX DY   pinches it and moves by so many pixels
  *   view type hand|controller|toggle   what the mouse stands for
  *   view palm on|off|toggle       the left hand is raised, its palm towards the head (not with a controller)
+ *   view eyes [off | N N N N N N] the eyes are not seen; or they are wrong by so much, as six numbers of 4.6 with blanks
+ *                                 between them; nothing: they are right again, whatever the setting "eyes" says
  *   view outline on|off|toggle    edges of everything that can be pinched
  *   view where NODE [REGION]      where it is seen: X Y WIDTH HEIGHT
  *                                 REGION may also be @0 ... @3: the corners of a window (upper left, upper right, lower ...)
@@ -51,6 +55,7 @@
 #define VW_CLOSED 0.005
 #define VW_LONG 0.9         // s, longer than a long pinch
 #define VW_REST 0.13        // s the eyes rest on something before the fingers close (4.2)
+#define VW_LOOK 0.5         // the same for a point that is there to be looked at (4.6): the rules take what came long before
 #define VW_PINCH 0.05       // s a pinch takes at least, and the pause after it
 #define VW_CATCH 0.1        // s until a window that has begun to move is where the hand is (4.4)
 #define VW_WHEEL_REST 0.12  // s without a step of the wheel: the pinch it makes ends
@@ -92,7 +97,7 @@ struct vw_event // what the mouse has done
 struct vw_act // something a script wants: go somewhere, then use the button
 {
 	double time;  // s it takes
-	bool go;
+	bool go, turn; // turn: the head, x and y are its yaw and pitch
 	double x, y;
 	int button;   // 0 up, 1 down, -1: as it is
 	double begin; // -1: not begun
@@ -121,8 +126,10 @@ static struct
 	double mouse_retry;
 	bool mouse_missed;
 	bool mouse_lost; // events of it
+	bool mouse_says; // where it is, not how far it has gone
 	struct input_absinfo axis[2];
-	double at[2]; // where it is; what it does to the user waits:
+	double at[2];  // where it is
+	double off[2]; // and that is so far away from what it points at, because the head has turned to that. What it does waits:
 	struct vw_event events[VW_EVENTS];
 	int nevents;
 	double moved_t, button_t; // when the last of them came through
@@ -143,6 +150,8 @@ static struct
 	double apart;                     // steps of the wheel since then
 	bool controller;
 	bool palm;
+	bool blind;       // the eyes are not seen
+	double wrong[6];  // how wrong they are
 	double aim[3]; // where the hand and the ray of the controller go: to the mouse, but not while the right button rests
 	double t;      // of the last frame
 	bool closed;   // the fingers were closed in it
@@ -227,9 +236,26 @@ vw_turn(double yaw, double pitch)
 	vw.pitch = fmin(fmax(pitch, -85), 85);
 }
 
+// Where the head looks, in the picture.
+static void
+vw_middle(double *x, double *y)
+{
+	*x = vw.fl.w / 2.0;
+	*y = vw.fl.h * tan(VW_UP * M_PI / 180) / (tan(VW_UP * M_PI / 180) + tan(VW_DOWN * M_PI / 180));
+}
+
+// Whether the rules go by the head, not by the eyes.
+static bool
+vw_by_head(void)
+{
+	return sh.core.pointer == SC_BY_HEAD;
+}
+
 static void
 vw_mouse_to(double x, double y)
 {
+	x = fmin(fmax(x + vw.off[0], 0), vw.fl.w - 1);
+	y = fmin(fmax(y + vw.off[1], 0), vw.fl.h - 1);
 	if (vw.turning) { // the room follows the mouse
 		vw_turn(vw.yaw + (x - vw.x) / vw.fl.f * 180 / M_PI, vw.pitch + (y - vw.y) / vw.fl.f * 180 / M_PI);
 	}
@@ -305,6 +331,12 @@ vw_mouse_busy(void)
 	return vw.wheel || vw.t < vw.long_until || (vw.closed && !vw.down && !vw.long_down);
 }
 
+static double
+vw_rest(void)
+{
+	return sh.core.measuring && sh.core.dot_waits ? VW_LOOK : VW_REST;
+}
+
 // Whether the user is not yet ready for a button.
 static bool
 vw_mouse_early(const struct vw_event *e, double t)
@@ -321,7 +353,77 @@ vw_mouse_early(const struct vw_event *e, double t)
 	}
 	// The right button again at the same place is still the same long pinch.
 	bool again = e->button == BTN_RIGHT && vw.t < vw.long_until && hypot(vw.x - vw.long_x, vw.y - vw.long_y) < VW_RING;
-	return t < vw.moved_t + VW_REST || (vw_mouse_busy() && !again);
+	return t < vw.moved_t + vw_rest() || (vw_mouse_busy() && !again);
+}
+
+// Whether this point of a node can be pulled.
+static bool
+vw_pulls(int n, int corner, double x, double y)
+{
+	if (n < 0 || sh_is_window(n)) {
+		return n >= 0 && corner < 0;
+	}
+	const struct sc_node *node = &sh.core.nodes[n];
+	for (int i = 0; i < node->nregions; i++) {
+		const struct sc_region *r = &node->regions[i];
+		if (r->kind == SC_R_SCROLL && x >= r->x && y >= r->y && x < r->x + r->w && y < r->y + r->h) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// The same for what is under the mouse.
+static bool
+vw_pulls_here(void)
+{
+	double d[3], x, y;
+	int region, corner;
+	fl_ray(&vw.fl, vw.x, vw.y, d);
+	int n = sc_pick(&sh.core, vw.fl.eye.p, d, &region, &corner, &x, &y);
+	return vw_pulls(n, corner, x, y);
+}
+
+// Whether the mouse is at the button of the raised hand. The rays of the shell go through it: there the hand is enough.
+static bool
+vw_at_palm(const double o[3], const double d[3])
+{
+	int n = sc_node_kind(&sh.core, SC_PALM);
+	if (!vw.palm || n < 0 || !sh.core.nodes[n].visible) {
+		return false;
+	}
+	const struct sc_node *node = &sh.core.nodes[n];
+	struct sc_pose pose;
+	double mpdp, x, y;
+	sc_node_drawn(&sh.core, n, &pose, &mpdp);
+	return sc_ray(o, d, &pose, mpdp, node->w_dp, node->h_dp, &x, &y) >= 0 && x >= 0 && y >= 0 && x < node->w_dp && y < node->h_dp;
+}
+
+// Turns the head to what is under the mouse. false: there is no need for it
+static bool
+vw_face(double t)
+{
+	double x, y, d[3];
+	vw_middle(&x, &y);
+	if (!vw_by_head() || vw_holding() || vw_mouse_busy() || hypot(vw.x - x, vw.y - y) < VW_RING) {
+		return false;
+	}
+	fl_ray(&vw.fl, vw.x, vw.y, d);
+	if (vw_at_palm(vw.fl.eye.p, d)) {
+		return false;
+	}
+	vw_turn(atan2(-d[0], -d[2]) * 180 / M_PI, asin(fmin(fmax(d[1], -1), 1)) * 180 / M_PI);
+	if (vw.mouse_says) { // until the button is up it goes on from here
+		vw.off[0] = x - vw.at[0];
+		vw.off[1] = y - vw.at[1];
+	} else {
+		vw.at[0] = x;
+		vw.at[1] = y;
+	}
+	vw.x = x;
+	vw.y = y;
+	vw.moved_t = t;
+	return true;
 }
 
 // A mouse is quicker than eyes and fingers: it clicks as soon as it stands, and a click on a touch pad is over before the
@@ -336,15 +438,19 @@ vw_mouse_step(double t)
 			if (vw_holding() && !vw.holds && !vw.controller) {
 				break; // the fingers have only just closed: vw_hand() has to see where the mouse was then
 			}
-			vw.moved_t = e->x != vw.x || e->y != vw.y ? t : vw.moved_t;
+			if (!vw.down && !vw.long_down) {
+				vw.off[0] = vw.off[1] = 0;
+			}
+			double x = vw.x, y = vw.y;
 			vw_mouse_to(e->x, e->y);
+			vw.moved_t = x != vw.x || y != vw.y ? t : vw.moved_t;
 		} else if (e->what == VW_WHEEL) {
-			if (!vw.wheel && !vw.down && vw_mouse_busy()) {
+			if (!vw.wheel && !vw.down && (vw_mouse_busy() || (vw_pulls_here() && vw_face(t)))) {
 				break;
 			}
 			vw_mouse_wheel(t, e->right, e->up);
 		} else {
-			if (vw_mouse_early(e, t)) {
+			if (vw_mouse_early(e, t) || (e->down && e->button != BTN_MIDDLE && vw_face(t))) {
 				break;
 			}
 			vw_mouse_button(e->button, e->down);
@@ -455,6 +561,7 @@ vw_mouse_read(double t)
 		int i = e.code == ABS_Y; // REL_Y and ABS_Y are the same number
 		double size = i ? vw.fl.h : vw.fl.w;
 		if (e.type == EV_ABS && (e.code == ABS_X || e.code == ABS_Y)) {
+			vw.mouse_says = true;
 			vw_mouse_axis(i, e.value);
 		} else if (e.type == EV_REL && (e.code == REL_X || e.code == REL_Y)) {
 			vw.at[i] += e.value;
@@ -521,8 +628,9 @@ vw_size(int w, int h)
 		DIE("view: no memory for %dx%d pixels", w, h);
 	}
 	if (vw.x < 0) { // the middle of the desktop, until a mouse comes
-		vw.at[0] = vw.x = w / 2.0;
-		vw.at[1] = vw.y = h * tan(VW_UP * M_PI / 180) / (tan(VW_UP * M_PI / 180) + tan(VW_DOWN * M_PI / 180));
+		vw_middle(&vw.x, &vw.y);
+		vw.at[0] = vw.x;
+		vw.at[1] = vw.y;
 	} else { // the same place on the screen
 		vw.at[0] *= fx;
 		vw.at[1] *= fy;
@@ -637,6 +745,7 @@ vw_open(void)
 	g.xr_ready = g.session_running = true;
 	sh.core.cfg.gaze_s = 0;    // a mouse does not tremble as eyes do
 	sh.core.cfg.touch = false; // and its hand, which is somewhere, reaches for nothing
+	sh.exact = true;
 	sh_xr_ready();
 	logmsg("view: the desktop is shown on the screen, without a runtime");
 }
@@ -677,7 +786,9 @@ vw_act_step(double t)
 			a->y0 = vw.y;
 		}
 		double k = a->time > 0 ? fmin((t - a->begin) / a->time, 1) : 1;
-		if (a->go) {
+		if (a->turn) {
+			vw_turn(a->x, a->y);
+		} else if (a->go) {
 			vw.x = a->x0 + k * (a->x - a->x0);
 			vw.y = a->y0 + k * (a->y - a->y0);
 		}
@@ -699,6 +810,21 @@ vw_act_add(double time, bool go, double x, double y, int button)
 	}
 	vw.acts[vw.nacts++] = (struct vw_act){.time = time, .go = go, .x = x, .y = y, .button = button, .begin = -1};
 	return true;
+}
+
+// Looks at a point of the picture and pinches it. By the head: that is turned there, and *x, *y are where it is in the picture then.
+static bool
+vw_act_pinch(double *x, double *y)
+{
+	bool ok = true;
+	if (vw_by_head()) {
+		double d[3];
+		fl_ray(&vw.fl, *x, *y, d);
+		ok = vw_act_add(0, false, atan2(-d[0], -d[2]) * 180 / M_PI, asin(fmin(fmax(d[1], -1), 1)) * 180 / M_PI, -1);
+		vw.acts[vw.nacts - 1].turn = true;
+		vw_middle(x, y);
+	}
+	return ok && vw_act_add(0, true, *x, *y, -1) && vw_act_add(vw_rest(), false, 0, 0, 1);
 }
 
 // The right hand: at rest beside the body. When it holds something it goes as far as the held point has to go to stay
@@ -807,38 +933,6 @@ vw_palm_look(void)
 	fl_point(&vw.fl, p, &vw.x, &vw.y);
 }
 
-// Whether the mouse is at the button of the raised hand. The rays of the shell go through it: there the hand is enough.
-static bool
-vw_at_palm(const double o[3], const double d[3])
-{
-	int n = sc_node_kind(&sh.core, SC_PALM);
-	if (!vw.palm || n < 0 || !sh.core.nodes[n].visible) {
-		return false;
-	}
-	const struct sc_node *node = &sh.core.nodes[n];
-	struct sc_pose pose;
-	double mpdp, x, y;
-	sc_node_drawn(&sh.core, n, &pose, &mpdp);
-	return sc_ray(o, d, &pose, mpdp, node->w_dp, node->h_dp, &x, &y) >= 0 && x >= 0 && y >= 0 && x < node->w_dp && y < node->h_dp;
-}
-
-// Whether this point of a node can be pulled.
-static bool
-vw_pulls(int n, int corner, double x, double y)
-{
-	if (n < 0 || sh_is_window(n)) {
-		return n >= 0 && corner < 0;
-	}
-	const struct sc_node *node = &sh.core.nodes[n];
-	for (int i = 0; i < node->nregions; i++) {
-		const struct sc_region *r = &node->regions[i];
-		if (r->kind == SC_R_SCROLL && x >= r->x && y >= r->y && x < r->x + r->w && y < r->y + r->h) {
-			return true;
-		}
-	}
-	return false;
-}
-
 static void
 vw_input(void)
 {
@@ -849,6 +943,12 @@ vw_input(void)
 	vw_act_step(t);
 	vw_look();
 	fl_ray(&vw.fl, vw.x, vw.y, d);
+	const double forth[3] = {0, 0, -1};
+	double at[3]; // where the user points
+	quat_rotate(eye->q, forth, at);
+	if (!vw_by_head()) {
+		memcpy(at, d, sizeof(at));
+	}
 
 	if (vw.wheel && t - vw.wheel_t > VW_WHEEL_REST && (!vw_holding() || vw.holds)) { // and not before the hand has moved: a click
 		vw.wheel = vw.pulls = vw.turns = false;
@@ -856,7 +956,7 @@ vw_input(void)
 		const struct sc *c = &sh.core;
 		int region, corner, lit = c->hover_node;
 		double x, y;
-		int n = sc_pick(c, eye->p, d, &region, &corner, &x, &y);
+		int n = sc_pick(c, eye->p, at, &region, &corner, &x, &y);
 		bool pulls = vw_pulls(n, corner, x, y);
 		if (pulls && lit >= 0 && (lit != n || !vw_pulls(lit, c->hover_corner, c->hover_x, c->hover_y)) && t < vw.moved_t + VW_REST) {
 			vw.wheel_t = t; // what was under the mouse before is still lit, and a pinch would take that (4.3)
@@ -892,9 +992,9 @@ vw_input(void)
 	vw.closed = closed;
 	vw.t = t;
 	sp.live = true;
-	sp.gaze_valid = true;
+	sp.gaze_valid = !vw.blind;
 	memcpy(sp.gaze_origin, eye->p, sizeof(eye->p));
-	memcpy(sp.gaze_dir, d, sizeof(d));
+	sc_correct(vw.wrong, eye->q, d, sp.gaze_dir);
 	for (int e = 0; e < SP_EFFECTORS; e++) {
 		sp.eff[e].tracked = false;
 	}
@@ -1217,7 +1317,7 @@ vw_dump(const char *path, struct reply *r)
 static bool
 vw_command(const char *line, struct reply *r)
 {
-	char copy[2048], *argv[8], *rest = NULL;
+	char copy[4096], *argv[8], *rest = NULL;
 	int argc = 0;
 	snprintf(copy, sizeof(copy), "%s", line);
 	for (char *tok = strtok_r(copy, " \t\r\n", &rest); tok && argc < 8; tok = strtok_r(NULL, " \t\r\n", &rest)) {
@@ -1272,16 +1372,15 @@ vw_command(const char *line, struct reply *r)
 		if (!vw_where(argv[2], argc - longer > 3 ? argv[3] : NULL, &x, &y, &w, &h, r)) {
 			return true;
 		}
-		ok = vw.nacts + 3 <= VW_ACTS && vw_act_add(0, true, x, y, -1) && vw_act_add(VW_REST, false, 0, 0, 1) &&
-		     vw_act_add(longer ? VW_LONG : 0.1, false, 0, 0, 0);
+		ok = vw.nacts + 4 <= VW_ACTS && vw_act_pinch(&x, &y) && vw_act_add(longer ? VW_LONG : 0.1, false, 0, 0, 0);
 	} else if (!strcmp(what, "drag") && argc == 6 && parse_double(argv[4], &dx) && parse_double(argv[5], &dy)) {
 		if (!vw_where(argv[2], argv[3], &x, &y, &w, &h, r)) {
 			return true;
 		}
+		ok = vw.nacts + 6 <= VW_ACTS && vw_act_pinch(&x, &y);
 		dx = fmin(fmax(x + dx, 0), vw.fl.w - 1); // a mouse does not leave the picture either
 		dy = fmin(fmax(y + dy, 0), vw.fl.h - 1);
-		ok = vw.nacts + 5 <= VW_ACTS && vw_act_add(0, true, x, y, -1) && vw_act_add(VW_REST, false, 0, 0, 1) &&
-		     vw_act_add(0.05, false, 0, 0, -1) && vw_act_add(0.6, true, dx, dy, -1) && vw_act_add(0.1, false, 0, 0, 0);
+		ok = ok && vw_act_add(0.05, false, 0, 0, -1) && vw_act_add(0.6, true, dx, dy, -1) && vw_act_add(0.1, false, 0, 0, 0);
 	} else if (!strcmp(what, "where") && (argc == 3 || argc == 4)) {
 		if (vw_where(argv[2], argc == 4 ? argv[3] : NULL, &x, &y, &w, &h, r)) {
 			rprintf(r, "OK %.1f %.1f %.1f %.1f\n", x, y, w, h);
@@ -1302,6 +1401,17 @@ vw_command(const char *line, struct reply *r)
 				vw_look();
 			}
 			vw_palm_look();
+		}
+	} else if (!strcmp(what, "eyes")) {
+		double wrong[6] = {0};
+		ok = argc == 2 || (argc == 3 && !strcmp(argv[2], "off")) || argc == 8;
+		for (int i = 0; argc == 8 && i < 6; i++) {
+			ok = ok && parse_double(argv[2 + i], &wrong[i]);
+		}
+		if (ok) {
+			vw.blind = argc == 3;
+			sh.exact = argc != 8; // only eyes that are wrong are corrected
+			memcpy(vw.wrong, wrong, sizeof(wrong));
 		}
 	} else if (!strcmp(what, "outline") && argc == 3) {
 		ok = vw_switch(argv[2], &vw.outline);

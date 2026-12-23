@@ -14,6 +14,7 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 
 int
@@ -37,8 +38,25 @@ main(int argc, char **argv)
 		fprintf(stderr, "usage: psl-spacectl [--socket PATH] COMMAND [ARGUMENT...]\n");
 		return 2;
 	}
-	char line[4096] = "";
+	char line[4096] = "", at[32];
 	size_t len = 0;
+	char *worn[] = {argv[first], argc > first + 1 ? argv[first + 1] : "", at};
+	if (!strcmp(worn[0], "worn") && (argc == first + 2 || argc == first + 3)) {
+		// "worn on|off [SECONDS]", so long ago. psl-spaced may be busy when this comes, so it is told the moment itself.
+		char *end = "";
+		double ago = argc > first + 2 ? strtod(argv[first + 2], &end) : 0;
+		struct timespec now;
+		clock_gettime(CLOCK_BOOTTIME, &now);
+		long long ns = now.tv_sec * 1000000000LL + now.tv_nsec;
+		if (*end || !(ago >= 0 && ago < 1e8)) {
+			fprintf(stderr, "psl-spacectl: worn on|off [SECONDS]\n");
+			return 2;
+		}
+		snprintf(at, sizeof(at), "%lld", ago * 1e9 < (double)ns ? ns - (long long)(ago * 1e9) : 0);
+		argv = worn;
+		argc = 3;
+		first = 0;
+	}
 	// What follows "shell" is one text; everywhere else an argument with a blank would become two.
 	const char *never = !strcmp(argv[first], "shell") ? "\r\n" : " \t\r\n";
 	for (int i = first; i < argc; i++) {

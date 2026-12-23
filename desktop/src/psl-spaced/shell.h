@@ -6,7 +6,8 @@
  *     psl-shell, to the events file, and to the applications as the events of a virtual mouse
  *   - the socket of psl-shell: the panels it draws and what the user does with them
  *   - the pictures: a pool of swapchains, uploads, and the list of layers
- *   - where the windows are, kept for the next start of this program (a failure of the runtime ends it)
+ *   - where the windows are, whether the headset is locked: kept for the next start of this program (a failure of the
+ *     runtime ends it), in state.h
  *
  *   PSL_SPACED_SHELL=1             all of this instead of the layout file and the rules in space.h
  *   PSL_SPACED_SHELL_SOCKET=PATH   default $XDG_RUNTIME_DIR/psl-desktop/shell.sock
@@ -50,6 +51,7 @@
 #define SH_RESTORE_MS 5000   // how long windows of the last run are waited for
 #define SH_CHAIN_RETRY_MS 5000
 #define SH_SAVE_AGAIN_MS 5000 // so long after the state file could not be written it is tried again
+#define SH_MODE_AGAIN_MS 1000 // the same for the mode
 #define SH_MESSAGES_MS 20 // longest time for messages of psl-shell between two frames
 
 struct sh_rect
@@ -96,6 +98,10 @@ struct sh_told // what psl-shell knows about a window
 	bool sent;
 	int w, h;
 	bool visible, min, locked, only, focus;
+	int space;
+	char host[SC_NAME]; // the main window of its group, "": it is alone
+	int seat;
+	bool stacked;
 };
 
 struct sh_window
@@ -139,10 +145,41 @@ struct sh_ghost // the last picture of a node that is gone and still fades out (
 
 struct sh_place // one window in the state file
 {
-	char id[32], output[64];
+	char id[SC_NAME], output[64];
 	double p[3], q[4], width; // width 0: it has not come up yet
 	int w, h;
 	bool min, locked;
+	int space;
+	char host[SC_NAME]; // the main window of its group, "": it is alone; the rest is for a group only
+	int seat;
+	bool stacked;
+	double centre[3];
+};
+
+struct sh_stand // a space there: sc_stand, but for the row
+{
+	bool known, left;
+	double p[3], yaw, front, left_p[3];
+};
+
+struct sh_state // all of it (8.9)
+{
+	int scenery; // what is around the user (6.6)
+	double immersion;
+	int space; // where the user is, 0: psl-shell has not said the number yet
+	int nwindows;
+	struct sh_place windows[MAX_WINDOWS]; // the one used last at the end
+	struct sh_stand stands[SC_MAX_SPACE + 1];
+};
+
+struct sh_watch // who may see the desktop (6.8, 6.9)
+{
+	bool said;      // somebody has said which mode it is: psl-shell, or the last run
+	enum sc_mode mode;
+	int worn;       // the headset: 1, 0; -1: nobody has ever said
+	int64_t off_ns; // since when it is not worn, sh_boot()
+	bool due;       // and has not been locked for that yet
+	int lock_after; // s; -1: there is no PIN
 };
 
 static struct
@@ -166,6 +203,7 @@ static struct
 	struct
 	{
 		char id[SC_NAME], from[SC_NAME];
+		int space;
 	} expected[SH_EXPECTED];
 	int nexpected; // counts all that have come
 
@@ -186,15 +224,20 @@ static struct
 	uint8_t shade[256];                   // a colour of a window behind the library
 	bool shaded;                          // a window has become darker or brighter in this frame
 
-	// state file
-	char state_path[256];
+	bool named;     // psl-shell has said which space the user is in (3.12)
+	bool eyes_told; // and has been told that there are eyes
+	double eyes[6]; // the setting (4.6)
+	bool exact;     // it does not count: a mouse stands for the eyes, and it is right (8.7)
+
+	// state.h
+	char state_path[256], mode_path[256];
 	long session; // process id of the compositor: the names of its outputs mean something in this session only
-	struct sh_place saved[MAX_WINDOWS], restore[MAX_WINDOWS];
-	double saved_origin[4], restore_origin[4]; // x y z yaw: the place they are arranged for (6.4)
-	bool has_origin;                           // restore_origin was in the file
-	int nsaved, nrestore;
+	struct sh_state saved, restore;
+	int nrestore; // windows of the last run that are not back yet
 	int64_t restore_ns;
-} sh = {.listen_fd = -1, .fd = -1, .in_fd = -1, .spot.node = -1, .veil_alpha = -1, .moves = true};
+	struct sh_watch watch, watch_saved;
+	int64_t watch_ns; // when it is tried again to write it
+} sh = {.listen_fd = -1, .fd = -1, .in_fd = -1, .spot.node = -1, .veil_alpha = -1, .moves = true, .watch = {.worn = -1, .lock_after = -1}};
 
 // What is around the user (6.6).
 static struct
@@ -309,6 +352,12 @@ sh_tell_windows(void)
 		now.locked = node->locked;
 		now.only = c->only == n;
 		now.focus = c->focus == n;
+		now.space = sh.named ? node->space : 0;
+		if (node->host >= 0) {
+			snprintf(now.host, sizeof(now.host), "%s", c->nodes[node->host].id);
+			now.seat = node->seat;
+			now.stacked = node->stacked;
+		}
 		if (!memcmp(&now, &win->told, sizeof(now))) {
 			continue;
 		}
@@ -323,6 +372,12 @@ sh_tell_windows(void)
 		sm_int(o, "locked", now.locked);
 		sm_int(o, "only", now.only);
 		sm_int(o, "focus", now.focus);
+		sm_int(o, "space", now.space);
+		if (now.host[0]) {
+			sm_str(o, "host", now.host);
+			sm_int(o, "seat", now.seat);
+			sm_int(o, "stacked", now.stacked);
+		}
 		sh_send();
 	}
 }
@@ -402,8 +457,12 @@ sh_log_event(const struct sc_event *e)
 	bool zoom = e->type == SC_EV_ZOOM;
 	bool press = e->type == SC_EV_DOWN || e->type == SC_EV_LONG || e->type == SC_EV_UP || e->type == SC_EV_CLICK;
 	const char *region = n && e->region >= 0 && e->region < n->nregions ? n->regions[e->region].name : NULL;
-	bool typed = region && n->kind == SC_KEYBOARD && !strncmp(region, "key:", 4); // which key it was does not get into the file
+	// Which key it was does not get into the file.
+	bool typed = region && (n->kind == SC_KEYBOARD || n->kind == SC_PIN) && !strncmp(region, "key:", 4);
 	sh_log_begin(sc_event_name(e->type), e->node);
+	if (e->type == SC_EV_JOIN) {
+		sh_log_str("with", c->nodes[e->other].id);
+	}
 	if (region) {
 		sh_log_str("region", typed ? "key" : region);
 	}
@@ -428,17 +487,17 @@ sh_log_event(const struct sc_event *e)
 		sh_log_num("w", e->w_dp);
 		sh_log_num("h", e->h_dp);
 	}
-	if (zoom || e->type == SC_EV_IMMERSION) {
-		sh_log_num("value", e->value);
+	if (zoom || e->type == SC_EV_IMMERSION || e->type == SC_EV_DOT) {
+		sh_log_num("value", e->type == SC_EV_DOT ? c->dot : e->value);
 	}
-	if (e->type == SC_EV_LOCKED || e->type == SC_EV_SHOWN || e->type == SC_EV_SAFETY) {
+	if (e->type == SC_EV_LOCKED || e->type == SC_EV_SHOWN || e->type == SC_EV_SAFETY || e->type == SC_EV_JOIN || e->type == SC_EV_EYES) {
 		sh_log_flag("on", e->flag);
 	}
 	if (drag || e->type == SC_EV_UP) {
 		sh_log_flag("held", drag ? e->held : e->flag);
 	}
-	if (e->type == SC_EV_SHOWN) {
-		sh_log_str("why", sc_reason_name(e->reason));
+	if (e->type == SC_EV_SHOWN || e->type == SC_EV_DOT) {
+		sh_log_str("why", e->type == SC_EV_DOT ? sc_dot_name(e->dot) : sc_reason_name(e->reason));
 	}
 	if (e->type == SC_EV_ACTION) {
 		sh_log_str("action", sc_action_name(e->action));
@@ -693,8 +752,8 @@ static void
 sh_to_shell(const struct sc_event *e) // 8.3
 {
 	const struct sc_node *n = e->node >= 0 ? &sh.core.nodes[e->node] : NULL;
-	bool window = n && n->kind == SC_WINDOW;
-	struct sm_out *o = sh_msg(sc_event_name(e->type));
+	bool window = n && n->kind == SC_WINDOW, eyes = e->type == SC_EV_DOT || e->type == SC_EV_EYES;
+	struct sm_out *o = sh_msg(eyes ? "eyes" : e->type == SC_EV_WINDOW_MOVE ? "moved" : sc_event_name(e->type));
 	if (n) {
 		sm_str(o, "id", n->id);
 	}
@@ -751,6 +810,23 @@ sh_to_shell(const struct sc_event *e) // 8.3
 		sm_str(o, "by", sc_source_name(e->by));
 		break;
 	case SC_EV_SAFETY: sm_int(o, "on", e->flag); break;
+	case SC_EV_WINDOW_MOVE:
+		if (!window || e->phase != SC_END) {
+			return;
+		}
+		break;
+	case SC_EV_JOIN:
+		sm_str(o, "with", sh.core.nodes[e->other].id);
+		sm_int(o, "on", e->flag);
+		break;
+	case SC_EV_DOT:
+		sm_int(o, "ok", e->dot == SC_DOT_OK);
+		sm_int(o, "n", sh.core.dot);
+		if (e->dot != SC_DOT_OK) {
+			sm_str(o, "why", sc_dot_name(e->dot));
+		}
+		break;
+	case SC_EV_EYES: sm_int(o, "lost", e->flag); break;
 	default: return;
 	}
 	sh_send();
@@ -785,9 +861,6 @@ sh_drain(void)
 		}
 		if (e.node >= 0 && sh.core.nodes[e.node].kind == SC_WINDOW && e.region < 0) {
 			sh_to_application(&e);
-		}
-		if (e.type == SC_EV_ACTION && e.action == SC_ACT_RECENTER) {
-			mo_cut(&sh.motion);
 		}
 		if (e.type == SC_EV_WINDOW_RESIZE) {
 			struct sh_window *win = &sh.nodes[e.node].win;
@@ -874,7 +947,7 @@ sh_xr_ready(void)
 	static const struct
 	{
 		int w, h, count;
-	} sizes[] = {{2304, 1792, 2}, {2880, 320, 1}, {1024, 1472, 2}, {576, 448, 1}, {640, 256, 22}}; // for 2 pixels per dp
+	} sizes[] = {{2304, 1792, 2}, {1792, 1184, 1}, {2880, 320, 1}, {1024, 1472, 2}, {1024, 256, 2}, {576, 448, 1}, {640, 256, 22}}; // for 2 pixels per dp
 	int64_t t0 = sh_mono();
 	double mb = 0;
 	if (!sh_chain_make(&sh.veil, 16, 16, false)) {
@@ -1696,6 +1769,8 @@ sh_on_drop(const struct sm_msg *m)
 	}
 }
 
+#include "state.h"
+
 /*
  * The other messages of psl-shell.
  */
@@ -1721,18 +1796,38 @@ sh_on_expect(const struct sm_msg *m)
 	int i = sh.nexpected++ % SH_EXPECTED;
 	snprintf(sh.expected[i].id, sizeof(sh.expected[i].id), "%s", id);
 	snprintf(sh.expected[i].from, sizeof(sh.expected[i].from), "%s", from >= 0 ? sh.core.nodes[from].id : "");
+	sh.expected[i].space = sm_int_or(m, "space", sh.core.space);
 }
 
+// Gives a new window the space it was opened for, and tells from where. -1: nobody has said it
 static int
-sh_expected_from(const char *id) // -1: nobody has said from where
+sh_expected_from(int n)
 {
 	for (int i = 0; i < SH_EXPECTED; i++) {
-		if (!strcmp(sh.expected[i].id, id)) {
+		if (!strcmp(sh.expected[i].id, sh.core.nodes[n].id)) {
 			sh.expected[i].id[0] = 0;
+			sc_window_space(&sh.core, n, sh.expected[i].space);
 			return sc_node_find(&sh.core, sh.expected[i].from);
 		}
 	}
 	return -1;
+}
+
+static void
+sh_on_space(const struct sm_msg *m) // 3.12
+{
+	int id = sm_int_or(m, "id", 0), before = sh.core.space;
+	if (id < 1 || id > SC_MAX_SPACE) {
+		sh_error("space: the numbers go from 1 to %d", SC_MAX_SPACE);
+	} else if (sh.named) {
+		sc_space(&sh.core, id);
+	} else { // where the user is has had no number until now
+		sh.named = true;
+		sc_space_name(&sh.core, id);
+		for (int i = 0; i < SH_EXPECTED; i++) {
+			sh.expected[i].space = sh.expected[i].space == before ? id : sh.expected[i].space;
+		}
+	}
 }
 
 static void
@@ -1744,6 +1839,7 @@ sh_on_win(const struct sm_msg *m)
 		return;
 	}
 	struct sc *c = &sh.core;
+	int with = sc_node_find(c, sm_get_or(m, "with", ""));
 	if (!strcmp(what, "raise") || !strcmp(what, "restore")) {
 		sc_window_raise(c, n, from);
 	} else if (!strcmp(what, "min")) {
@@ -1756,9 +1852,37 @@ sh_on_win(const struct sm_msg *m)
 		sc_window_only(c, -1);
 	} else if (!strcmp(what, "vacant")) {
 		sh.nodes[n].win.vacant = true;
+	} else if (!strcmp(what, "space")) {
+		sc_window_space(c, n, sm_int_or(m, "space", 0));
+	} else if (!strcmp(what, "join") && sc_can_join(c, n, with)) {
+		sc_window_join(c, n, with);
+	} else if (!strcmp(what, "join")) { // it may have been possible when psl-shell asked for it
+		logmsg("shell: %s and %.40s do not go together", c->nodes[n].id, sm_get_or(m, "with", ""));
+	} else if (!strcmp(what, "split")) {
+		sc_window_split(c, n);
+	} else if (!strcmp(what, "stack") || !strcmp(what, "row")) {
+		sc_window_stack(c, n, what[0] == 's');
 	} else {
-		sh_error("win: %.40s is not one of raise, min, restore, lock, unlock, only, unonly, vacant", what);
+		sh_error("win: %.40s is not one of raise, min, restore, lock, unlock, only, unonly, vacant, space, join, split, stack, row", what);
 	}
+}
+
+// Six numbers with commas between them (4.6); nothing at all: the eyes are not corrected. false: something else
+static bool
+sh_eyes_parse(const char *text, double out[6])
+{
+	double v[6] = {0};
+	int end = 0;
+	if (text[0] && (sscanf(text, "%lf,%lf,%lf,%lf,%lf,%lf%n", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &end) != 6 || text[end])) {
+		return false;
+	}
+	for (int i = 0; i < 6; i++) {
+		if (!(fabs(v[i]) <= (i % 3 ? 0.35 : 15))) { // more than that is no result of a calibration
+			return false;
+		}
+	}
+	memcpy(out, v, sizeof(v));
+	return true;
 }
 
 static void
@@ -1801,6 +1925,81 @@ sh_on_set(const struct sm_msg *m)
 		sh_around.scenery = env_find(v);
 		sc_set_scenery(&sh.core, sh_around.scenery >= 0);
 	}
+	v = sm_get(m, "eyes");
+	if (v) {
+		sh_eyes_parse(v, sh.eyes);
+	}
+	int after = sm_int_or(m, "lock_after", -2);
+	if (after >= -1) {
+		sh.watch.lock_after = after;
+		sh_mode_save();
+	}
+}
+
+static void
+sh_on_mode(const struct sm_msg *m) // 6.8
+{
+	const char *name = sm_get_or(m, "name", "");
+	int mode = sc_mode_from_name(name);
+	if (mode < 0) {
+		sh_error("mode: %.40s is not one of open, shut, setup", name);
+	} else if (sh.watch.said && (int)sh.watch.mode == mode) {
+		sh_tell_mode(); // in any case, so that psl-shell knows when it counts
+	} else {
+		sh_mode_to((enum sc_mode)mode);
+	}
+}
+
+// 4.6: the points for the eyes, and what comes of them.
+static void
+sh_on_eyes(const struct sm_msg *m)
+{
+	struct sc *c = &sh.core;
+	const char *what = sm_get_or(m, "do", "");
+	if (!strcmp(what, "look")) {
+		int n = sh_node_of(m, false), which = sm_int_or(m, "n", -1);
+		if (n >= 0 && which >= 0 && which < SC_DOTS) {
+			if (!c->measuring) {
+				sc_dots_begin(c);
+			}
+			sc_dot(c, which, n, sm_num_or(m, "x", 0), sm_num_or(m, "y", 0));
+		} else if (n >= 0) {
+			sh_error("eyes: the points go from 0 to %d", SC_DOTS - 1);
+		}
+	} else if (!strcmp(what, "fit")) {
+		double p[6] = {0}, worst = 0;
+		int which = -1;
+		bool fits = c->measuring && sc_dots_fit(c, p, &worst, &which);
+		if (fits || which < 0) { // else this one is measured again, and the others still count
+			sc_dots_end(c);
+		}
+		struct sm_out *o = sh_msg("eyes");
+		sm_int(o, "fit", fits);
+		sm_num(o, "worst", worst);
+		if (fits) {
+			char text[160];
+			snprintf(text, sizeof(text), "%.6g,%.6g,%.6g,%.6g,%.6g,%.6g", p[0], p[1], p[2], p[3], p[4], p[5]);
+			sm_str(o, "p", text);
+		} else if (which >= 0) {
+			sm_int(o, "n", which);
+		}
+		sh_send();
+	} else if (!strcmp(what, "stop")) {
+		sc_dots_end(c);
+	} else {
+		sh_error("eyes: %.40s is not one of look, fit, stop", what);
+	}
+}
+
+// Once for every connection: there are eyes in this session.
+static void
+sh_tell_seen(void)
+{
+	if (sh.greeted && sh.core.gaze_had && !sh.eyes_told) {
+		sh.eyes_told = true;
+		sm_int(sh_msg("eyes"), "seen", 1);
+		sh_send();
+	}
 }
 
 static void
@@ -1842,11 +2041,20 @@ sh_on_hello(const struct sm_msg *m)
 		return;
 	}
 	sh.greeted = true;
+	sh.eyes_told = false;
+	const struct sh_watch *w = &sh.watch;
 	struct sm_out *o = sh_msg("hello");
 	sm_int(o, "version", SM_VERSION);
 	sm_int(o, "scale", sh.scale);
 	sm_int(o, "mr", g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND);
 	sm_str(o, "surroundings", sh_around.can);
+	sm_str(o, "mode", w->said ? sc_mode_name(w->mode) : "none");
+	sm_int(o, "space", sh.named ? sh.core.space : 0);
+	sm_int(o, "room", sh.core.room);
+	sm_str(o, "worn", w->worn < 0 ? "none" : w->worn ? "1" : "0");
+	if (w->worn == 0) {
+		sm_int(o, "away", (sh_boot() - w->off_ns) / (1000 * SH_MS));
+	}
 	sh_send();
 	for (int n = 0; n < SC_MAX_NODES; n++) {
 		sh.nodes[n].win.told.sent = false;
@@ -1860,6 +2068,11 @@ sh_on_hello(const struct sm_msg *m)
 	if (sh_around.late) {
 		sh_tell_late();
 	}
+	if (sh.core.gaze_gone) {
+		sm_int(sh_msg("eyes"), "lost", 1);
+		sh_send();
+	}
+	sh_tell_seen();
 	logmsg("shell: psl-shell is connected");
 }
 
@@ -1878,7 +2091,7 @@ sh_message(const struct sm_msg *m)
 	    {"panel", sh_on_panel},   {"regions", sh_on_regions}, {"commit", sh_on_commit},       {"attach", sh_on_attach},
 	    {"show", sh_on_show},     {"hide", sh_on_hide},       {"drop", sh_on_drop},           {"expect", sh_on_expect},
 	    {"win", sh_on_win},       {"set", sh_on_set},         {"immersion", sh_on_immersion}, {"do", sh_on_do},
-	    {"picture", sh_on_picture},
+	    {"picture", sh_on_picture}, {"space", sh_on_space},   {"mode", sh_on_mode},           {"eyes", sh_on_eyes},
 	};
 	if (!strcmp(m->verb, "hello")) {
 		sh_on_hello(m);
@@ -1911,6 +2124,7 @@ sh_disconnect(const char *why)
 	sh.greeted = sh.broken = false;
 	free(sh.photo);
 	sh.photo = NULL;
+	sc_dots_end(&sh.core);
 	for (int n = 0; n < SC_MAX_NODES; n++) {
 		if (sh_is_panel(n)) {
 			sh_panel_remove(n);
@@ -2080,7 +2294,7 @@ sh_window_come_up(int n)
 	}
 	w->dirty = false;
 	sc_node_size(&sh.core, n, w->pix_w, w->pix_h);
-	sc_window_place(&sh.core, n, sh_expected_from(w->id));
+	sc_window_place(&sh.core, n, sh_expected_from(n)); // maybe where the user is not at the moment
 	sh_drain();
 }
 
@@ -2211,159 +2425,6 @@ sh_window_update(int n)
 }
 
 /*
- * State file: "origin X Y Z YAW", the place the windows are arranged for (6.4), then for each of them, the one used last at the
- * end, "window ID OUTPUT X Y Z QX QY QZ QW WIDTH W H MIN LOCKED". WIDTH: metres it would have at
- * k = 1 (2.2), so that it does not matter which window size is set when it is read.
- */
-
-static int
-sh_place_older(const void *a, const void *b)
-{
-	const struct sc_node *x = &sh.core.nodes[*(const int *)a], *y = &sh.core.nodes[*(const int *)b];
-	return (x->used_n > y->used_n) - (x->used_n < y->used_n);
-}
-
-static void
-sh_state_save(void)
-{
-	static struct sh_place now[MAX_WINDOWS];
-	const struct sc_press *press = &sh.core.press;
-	if (sh.nrestore > 0 || (press->active && (press->is_move || press->is_resize))) {
-		return; // not everybody is back; or the hand is still moving it
-	}
-	int order[MAX_WINDOWS], count = 0;
-	for (int n = 0; n < SC_MAX_NODES; n++) {
-		if (sh_is_window(n)) {
-			order[count++] = n;
-		}
-	}
-	qsort(order, (size_t)count, sizeof(order[0]), sh_place_older);
-	memset(now, 0, sizeof(now));
-	for (int i = 0; i < count; i++) {
-		const struct sc_node *n = &sh.core.nodes[order[i]];
-		struct sh_place *p = &now[i];
-		snprintf(p->id, sizeof(p->id), "%s", n->id);
-		snprintf(p->output, sizeof(p->output), "%s", sh.nodes[order[i]].win.w->output_name);
-		memcpy(p->p, n->pose.p, sizeof(p->p));
-		memcpy(p->q, n->pose.q, sizeof(p->q));
-		p->width = n->placed ? n->w_dp * n->mpdp * n->k : 0;
-		p->w = (int)lround(n->w_dp);
-		p->h = (int)lround(n->h_dp);
-		p->min = n->min;
-		p->locked = n->locked;
-	}
-	const struct sc_pose *o = &sh.core.origin;
-	bool known = sh.core.have_head || sh.core.origin_known;
-	const double origin[4] = {o->p[0], o->p[1], o->p[2], sc_yaw_deg(o->q)};
-	static int64_t again_ns; // after a failure
-	bool same = count == sh.nsaved && !memcmp(now, sh.saved, sizeof(now)) &&
-	            (count == 0 || !memcmp(origin, sh.saved_origin, sizeof(origin)));
-	if (same || sh_mono() < again_ns) {
-		return;
-	}
-	again_ns = sh_mono() + SH_SAVE_AGAIN_MS * SH_MS;
-	char tmp[300];
-	snprintf(tmp, sizeof(tmp), "%s.tmp", sh.state_path);
-	FILE *f = fopen(tmp, "w");
-	if (!f) {
-		logmsg("shell: cannot write %s: %s", tmp, strerror(errno));
-		return;
-	}
-	fprintf(f, "# psl-spaced shell-state v1\nsession %ld\n", sh.session);
-	if (known) {
-		fprintf(f, "origin %.9g %.9g %.9g %.9g\n", origin[0], origin[1], origin[2], origin[3]);
-	}
-	for (int i = 0; i < count; i++) {
-		const struct sh_place *p = &now[i];
-		fprintf(f, "window %s %s %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %d %d %d %d\n", p->id, p->output, p->p[0], p->p[1], p->p[2],
-		        p->q[0], p->q[1], p->q[2], p->q[3], p->width, p->w, p->h, p->min, p->locked);
-	}
-	if (fclose(f) != 0 || rename(tmp, sh.state_path) != 0) {
-		logmsg("shell: cannot write %s: %s", sh.state_path, strerror(errno));
-		return;
-	}
-	again_ns = 0;
-	memcpy(sh.saved_origin, origin, sizeof(origin));
-	memcpy(sh.saved, now, sizeof(now));
-	sh.nsaved = count;
-}
-
-// Reads the windows of the last run. They count when the same compositor is still running.
-static void
-sh_state_load(void)
-{
-	FILE *f = fopen(sh.state_path, "r");
-	char line[512];
-	long session = -1;
-	if (!f) {
-		return;
-	}
-	while (fgets(line, sizeof(line), f)) {
-		struct sh_place p = {.width = 0};
-		int min, locked;
-		double *o = sh.restore_origin;
-		if (sscanf(line, "session %ld", &session) == 1) {
-			continue;
-		}
-		if (session == sh.session && sscanf(line, "origin %lf %lf %lf %lf", &o[0], &o[1], &o[2], &o[3]) == 4) {
-			sh.has_origin = true;
-			continue;
-		}
-		if (session != sh.session || sh.nrestore >= MAX_WINDOWS ||
-		    sscanf(line, "window %31s %63s %lf %lf %lf %lf %lf %lf %lf %lf %d %d %d %d", p.id, p.output, &p.p[0], &p.p[1], &p.p[2],
-		           &p.q[0], &p.q[1], &p.q[2], &p.q[3], &p.width, &p.w, &p.h, &min, &locked) != 14 ||
-		    !id_ok(p.id) || window_find(p.id) || !sh_window_add(p.id, p.output)) {
-			continue;
-		}
-		p.min = min;
-		p.locked = locked;
-		logmsg("window %s: attached to %s (from the last run)", p.id, p.output);
-		sh.restore[sh.nrestore++] = p;
-	}
-	fclose(f);
-}
-
-// Puts all windows of the last run back at once, in the order in which they were used: the last one gets the focus.
-static void
-sh_restore(void)
-{
-	bool late = sh_mono() > sh.restore_ns;
-	for (int i = 0; i < sh.nrestore; i++) {
-		const struct window *w = window_find(sh.restore[i].id);
-		if (w && w->out && !w->pixels && !late) {
-			return;
-		}
-	}
-	int count = sh.nrestore;
-	sh.nrestore = 0;
-	for (int i = 0; i < count; i++) {
-		const struct sh_place *p = &sh.restore[i];
-		struct window *w = window_find(p->id);
-		if (w && !w->out) {
-			logmsg("window %s: output %s is gone", w->id, w->output_name);
-			sh_window_remove(w);
-		}
-		if (!w || !w->pixels || !(p->width > 0)) {
-			continue; // gone, or it has to come up like a new one
-		}
-		int n = sh_window_node(w);
-		struct sc_pose pose;
-		memcpy(pose.p, p->p, sizeof(pose.p));
-		memcpy(pose.q, p->q, sizeof(pose.q));
-		sc_node_size(&sh.core, n, p->w, p->h);
-		if (sh.has_origin) {
-			sc_set_origin(&sh.core, sh.restore_origin, sh.restore_origin[3]);
-		}
-		sc_window_set(&sh.core, n, &pose, p->width / sc_kind_k(&sh.core, SC_WINDOW));
-		sc_window_lock(&sh.core, n, p->locked);
-		if (p->min) {
-			sc_window_min(&sh.core, n, true);
-		}
-		sh_drain();
-	}
-}
-
-/*
  * Input: from what space.h has read to what the rules engine wants (4, 5).
  */
 
@@ -2444,6 +2505,10 @@ sh_step(bool rendered)
 	bool live = sp.live && !(sp.clock_on && sp.clock_ended);
 	bool first = !sh.core.have_head && g.head_valid; // the dock and the windows can come up before a recording starts
 	bool still = sp.clock_on && !live; // no time passes
+	static const double none[6];
+	memcpy(sh.core.cfg.eyes, sh.exact ? none : sh.eyes, sizeof(sh.eyes));
+	sh_lock_when_due(sh_boot());
+	sh_mode_save();
 	if (still && !first) {
 		mo_step(&sh.motion, &sh.core, true); // panels may have come, gone or changed all the same
 		sh_around_step(true);
@@ -2468,6 +2533,7 @@ sh_step(bool rendered)
 	}
 	sc_step(&sh.core, &in);
 	sh_drain();
+	sh_tell_seen();
 	mo_switch(&sh.motion, sh_moves());
 	mo_step(&sh.motion, &sh.core, still);
 	sh_around_step(still);
@@ -2599,12 +2665,15 @@ sh_pictures(void)
 	}
 }
 
+static void pump(int timeout_ms);
+
 static void
 sh_xr_frame(void)
 {
 	XrFrameState fs = {.type = XR_TYPE_FRAME_STATE};
 	XR_MUST(xrWaitFrame(g.session, NULL, &fs), "xrWaitFrame");
 	XR_MUST(xrBeginFrame(g.session, NULL), "xrBeginFrame");
+	pump(0); // that may have taken a while: the headset was off. Nobody sees a window before we have heard that it is locked (6.8)
 	sp_frame_begin(fs.shouldRender); // replay: this frame of the recording, before any pose is read
 	int64_t locate_ns = sh_mono();
 	sh_frame.count = sh_frame.nlayers = sh_frame.nwindows = 0;
@@ -2792,6 +2861,7 @@ sh_cmd_view(const char *path, struct reply *r)
  *   nodes                   one line of JSON per window and panel: where the rules have it, which is what a pinch meets; "a": how much
  *                           of it was seen in the last frame
  *   pointers                new virtual pointers for the windows, after sway has read its configuration again
+ *   worn on|off [NS]        the headset has been put on, taken off (6.9), at this time of CLOCK_BOOTTIME; psl-spacectl fills it in
  *   shell TEXT              handed on to psl-shell
  *   attach ID OUTPUT        a new window; it is shown when there is something on the output
  *   detach ID | forget ID   the window is gone
@@ -2828,8 +2898,13 @@ sh_cmd_nodes(struct reply *r)
 		}
 		rprintf(r, "]");
 		if (node->kind == SC_WINDOW) {
-			rprintf(r, ",\"min\":%s,\"locked\":%s,\"only\":%s,\"focus\":%s", node->min ? "true" : "false", node->locked ? "true" : "false",
-			        c->only == n ? "true" : "false", c->focus == n ? "true" : "false");
+			rprintf(r, ",\"min\":%s,\"locked\":%s,\"only\":%s,\"focus\":%s,\"space\":%d", node->min ? "true" : "false",
+			        node->locked ? "true" : "false", c->only == n ? "true" : "false", c->focus == n ? "true" : "false",
+			        sh.named ? node->space : 0);
+		}
+		if (node->host >= 0) {
+			sh_json_str(name, sizeof(name), c->nodes[node->host].id);
+			rprintf(r, ",\"host\":%s,\"seat\":%d,\"stacked\":%s", name, node->seat, node->stacked ? "true" : "false");
 		}
 		rprintf(r, "}\n");
 	}
@@ -2925,6 +3000,20 @@ sh_cmd_action(int argc, char *const *argv)
 	return true;
 }
 
+static void
+sh_cmd_worn(int argc, char *const *argv, struct reply *r)
+{
+	bool on = argc > 1 && !strcmp(argv[1], "on");
+	char *end = NULL;
+	long long at = argc == 3 ? strtoll(argv[2], &end, 10) : (long long)sh_boot();
+	if (argc < 2 || argc > 3 || (!on && strcmp(argv[1], "off")) || (end && (*end || at < 0))) {
+		rprintf(r, "ERR worn on|off [NS]\n");
+		return;
+	}
+	sh_worn(on, at);
+	rprintf(r, "OK\n");
+}
+
 static bool
 sh_word_in(const char *word, const char *list) // list: words with a blank in front of and after each
 {
@@ -2954,6 +3043,8 @@ sh_command(const char *line, struct reply *r)
 		}
 	} else if (!strcmp(cmd, "nodes") && argc == 1) {
 		sh_cmd_nodes(r);
+	} else if (!strcmp(cmd, "worn")) { // also before there is a runtime
+		sh_cmd_worn(argc, argv, r);
 	} else if (!strcmp(cmd, "pointers") && argc == 1) {
 		for (int n = 0; n < SC_MAX_NODES; n++) {
 			if (sh_is_window(n)) {
@@ -2995,8 +3086,11 @@ sh_status(struct reply *r)
 	for (int i = 0; i < sh.nchains; i++) {
 		used += sh.chains[i].owner >= 0;
 	}
-	rprintf(r, "shell connected=%d scale=%d nodes=%d swapchains=%d/%d room=%d immersion=%.3f layers=%u\n", sh.greeted, sh.scale,
-	        nodes, used, sh.nchains, sh.core.room, sh.core.immersion, sh_frame.nlayers);
+	const struct sh_watch *w = &sh.watch;
+	rprintf(r, "shell connected=%d scale=%d nodes=%d swapchains=%d/%d room=%d immersion=%.3f layers=%u mode=%s space=%d worn=%s measuring=%d\n",
+	        sh.greeted, sh.scale, nodes, used, sh.nchains, sh.core.room, sh.core.immersion, sh_frame.nlayers,
+	        w->said ? sc_mode_name(w->mode) : "none", sh.named ? sh.core.space : 0, w->worn < 0 ? "none" : w->worn ? "1" : "0",
+	        sh.core.measuring);
 	const struct su_view v = sh_surroundings();
 	rprintf(r, "surroundings can=%s scenery=%s ready=%d half=%.1f seen=%.3f front=%.1f safety=%.3f\n", sh_around.can,
 	        sh_around.scenery < 0 ? "none" : env_info(sh_around.scenery)->id, su_ready(&sh_around.su, sh_around.scenery),
@@ -3039,6 +3133,7 @@ sh_start(void)
 		sh_node_reset(n);
 	}
 	default_path(sh.state_path, sizeof(sh.state_path), "XDG_RUNTIME_DIR", ".cache", "psl-desktop/shell-state");
+	default_path(sh.mode_path, sizeof(sh.mode_path), "XDG_RUNTIME_DIR", ".cache", "psl-desktop/shell-mode");
 	default_path(sh.path, sizeof(sh.path), "XDG_RUNTIME_DIR", ".cache", "psl-desktop/shell.sock");
 	if (path && path[0]) {
 		snprintf(sh.path, sizeof(sh.path), "%s", path);
@@ -3052,6 +3147,7 @@ sh_start(void)
 	if (getsockopt(wl_display_get_fd(g.display), SOL_SOCKET, SO_PEERCRED, &peer, &len) == 0) {
 		sh.session = peer.pid;
 	}
+	sh_mode_load(); // first: nothing that is locked is seen, not even for a frame
 	sh_state_load();
 	if (!g.vptr_mgr || !g.seat) {
 		logmsg("shell: the compositor has no virtual pointers, nothing can be clicked in a window");

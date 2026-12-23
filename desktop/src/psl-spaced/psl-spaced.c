@@ -1649,12 +1649,10 @@ static void
 locate_head(XrTime time)
 {
 	XrSpaceLocation loc = {.type = XR_TYPE_SPACE_LOCATION};
-	if (XR_SUCCEEDED(xrLocateSpace(g.view_space, g.stage_space, time, &loc))) {
-		const XrSpaceLocationFlags need = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
-		g.head_valid = (loc.locationFlags & need) == need;
-		if (g.head_valid) {
-			g.head = loc.pose;
-		}
+	const XrSpaceLocationFlags need = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+	g.head_valid = XR_SUCCEEDED(xrLocateSpace(g.view_space, g.stage_space, time, &loc)) && (loc.locationFlags & need) == need;
+	if (g.head_valid) {
+		g.head = loc.pose;
 	}
 	XrViewState vs = {.type = XR_TYPE_VIEW_STATE};
 	XrViewLocateInfo vli = {.type = XR_TYPE_VIEW_LOCATE_INFO,

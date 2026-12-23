@@ -82,7 +82,8 @@ class Rig:
         os.environ["PSL_SPACED_VIEW_MOUSE"] = self.path("mouse")
         self.running = {}
 
-    def begin(self):
+    def begin(self, shell=True):
+        """shell: psl-shell runs in it"""
         rt = self.path("rt")
         self.start("sway", "sway", "-c", self.path("sway.conf"))
         until(lambda: os.path.exists(rt + "/sway-ipc.sock"), "sway")
@@ -92,8 +93,9 @@ class Rig:
         until(lambda: ctl("status").startswith("OK"), "psl-spaced")
         if self.session("start") != 0:
             raise AssertionError("psl-desktop-session start")
-        self.start("shell", SHELL)
-        until(lambda: seen("dock"), "the dock")
+        if shell:
+            self.start("shell", SHELL)
+            until(lambda: seen("dock"), "the dock")
 
     def path(self, name):
         return os.path.join(self.dir, name)
@@ -241,12 +243,14 @@ def told(rig, start=0):
 class Session(unittest.TestCase):
     """One session for all tests of a class; each begins with what it needs"""
 
+    shell = True  # psl-shell runs in it
+
     @classmethod
     def setUpClass(cls):
         cls.failed = True  # until all of this has worked
         cls.rig = Rig()
         cls.addClassCleanup(cls.clear)  # whatever happens
-        cls.rig.begin()
+        cls.rig.begin(cls.shell)
         cls.first = ctl("view")
         cls.mouse = cls.rig.mouse
         cls.keyboard = Keyboard("seat0")
