@@ -25,6 +25,9 @@
 #define SC_NAME 32
 #define SC_DP_M 0.0008 // metres per dp at scale 1
 #define SC_SEEN 0.02   // of less immersion nothing is drawn (6.6)
+#define SC_MAX_SPACE 99 // the largest number of a space (3.12); they count from 1
+#define SC_GROUP 3     // windows in a group, at most (3.13)
+#define SC_DOTS 5      // points that are measured for the eyes (4.6)
 
 struct sc_pose
 {
@@ -49,15 +52,19 @@ enum sc_kind
 	SC_CONTROL,
 	SC_TASKS,
 	SC_NOTES,
+	SC_SPACES,
 	// 3.5
 	SC_DOCK,
 	// in front of the head (3.7)
 	SC_DIALOG, // modal
 	SC_POWER,  // modal
+	SC_PIN,    // modal; the keys of the lock screen (6.9)
+	SC_SETUP,  // only while the headset is set up (6.8)
 	SC_TOAST,  // never hit
 	SC_VOLUME,
 	SC_IMMERSION, // never hit
 	SC_POPUP,
+	SC_LESSON,
 	// at the hand (5.4); is never hit by a ray
 	SC_PALM,
 	// 3.8
@@ -66,14 +73,14 @@ enum sc_kind
 };
 
 // The names of the kinds in the protocol and in logs: "window", "bar", "menu", "tip", "corner", "cursor",
-// "library", "control", "tasks", "notes", "dock", "dialog", "power", "toast", "volume", "immersion",
-// "popup", "palm", "keyboard".
+// "library", "control", "tasks", "notes", "spaces", "dock", "dialog", "power", "pin", "setup", "toast", "volume",
+// "immersion", "popup", "lesson", "palm", "keyboard".
 const char *sc_kind_name(enum sc_kind kind);
 int sc_kind_from_name(const char *name); // -1: no such kind
-bool sc_kind_exclusive(enum sc_kind kind); // library, control, tasks, notes
+bool sc_kind_exclusive(enum sc_kind kind); // library ... spaces
 bool sc_kind_attached(enum sc_kind kind);  // bar, menu, tip
-bool sc_kind_headed(enum sc_kind kind);    // dialog ... popup
-bool sc_kind_modal(enum sc_kind kind);     // dialog, power
+bool sc_kind_headed(enum sc_kind kind);    // dialog ... lesson
+bool sc_kind_modal(enum sc_kind kind);     // dialog, power, pin
 
 enum sc_region_kind
 {
@@ -132,6 +139,12 @@ struct sc_node
 	double user_d;       // keyboard: how far from the head the user wants it (3.8)
 	int row;             // windows: which place it has in the row of windows of 3.1, -1: none
 	unsigned long used_n; // windows: grows every time the window gets the focus
+
+	int space;    // windows: the space it belongs to (3.12)
+	int host;     // windows: the main window of its group, this one itself if it is that; -1: it is alone (3.13)
+	int seat;     // in the group: -1 left of the main window or above it, 0 the main window, 1 right of it or below
+	bool stacked; // the group stands one above the other
+	double centre[3]; // the group is arranged around this point: where the head was when the user did that last
 
 	int from;         // the node it is to be placed from once the head is known, or -1
 	double since;     // time of the last change of visible
@@ -234,8 +247,12 @@ enum sc_event_type
 	SC_EV_IMMERSION,     // value, phase: SC_MOVE for every change, SC_END one second after the last one
 	SC_EV_ACTION,        // action, by
 	SC_EV_SAFETY,        // flag: the user has walked out of the safety circle, or is back (6.7)
+	SC_EV_JOIN,          // flag: node, which the user holds, joins the group of the window other when it is let go now (3.13)
+	SC_EV_DOT,           // dot: how it went with the point the user was asked to look at (4.6)
+	SC_EV_EYES,          // flag: the eyes are lost, the head points for them meanwhile; false: they are back (4.6)
 };
-// "hover", "point", "down", "long", "drag", "up", "click", "move", "resize", "zoom", "locked", "shown", "focus", "immersion", "action", "safety"
+// "hover", "point", "down", "long", "drag", "up", "click", "move", "resize", "zoom", "locked", "shown", "focus", "immersion", "action", "safety",
+// "join", "dot", "eyes"
 const char *sc_event_name(enum sc_event_type type);
 
 enum sc_reason
@@ -251,8 +268,12 @@ enum sc_reason
 	SC_WHY_ROOM,     // the room is being looked at (6.3)
 	SC_WHY_EMPTY,    // the last window went away, so the library came up (3.4)
 	SC_WHY_HAND,     // palm button, cursor, corner: the user points there or no longer does
+	SC_WHY_SPACE,    // the user has gone to another space, or the window has (3.12)
+	SC_WHY_GROUP,    // the bar of a window that has joined a group, or left it (3.13)
+	SC_WHY_MODE,     // locked, being set up, or open again (6.8)
 };
-const char *sc_reason_name(enum sc_reason reason); // "asked", "home", "replaced", "window", "outside", "away", "parent", "only", "room", "empty", "hand"
+// "asked", "home", "replaced", "window", "outside", "away", "parent", "only", "room", "empty", "hand", "space", "group", "mode"
+const char *sc_reason_name(enum sc_reason reason);
 
 enum sc_action
 {
@@ -265,8 +286,34 @@ enum sc_action
 	SC_ACT_SCREENSHOT,  // volume up while the function key is held
 	SC_ACT_VOLUME_UP,
 	SC_ACT_VOLUME_DOWN,
+	SC_ACT_NEXT, // these three only while the headset is set up (6.8): the crown is turned, turned back, pressed
+	SC_ACT_PREVIOUS,
+	SC_ACT_CHOOSE,
 };
-const char *sc_action_name(enum sc_action action); // "home", "control", "recenter", "room_on", "room_off", "pointing", "screenshot", "volume_up", "volume_down"
+// "home", "control", "recenter", "room_on", "room_off", "pointing", "screenshot", "volume_up", "volume_down", "next", "previous", "choose"
+const char *sc_action_name(enum sc_action action);
+
+// How a point went that the user was asked to look at (4.6).
+enum sc_dot
+{
+	SC_DOT_OK,
+	SC_DOT_LOST,   // the eyes were not seen
+	SC_DOT_MOVING, // they did not rest
+	SC_DOT_HEAD,   // the head was turning
+	SC_DOT_FAR,    // they were on something else
+};
+const char *sc_dot_name(enum sc_dot dot); // "ok", "lost", "moving", "head", "far"
+
+// What there is and what the keys do (6.8).
+enum sc_mode
+{
+	SC_MODE_OPEN,  // everything
+	SC_MODE_SHUT,  // locked: only the keys of the lock screen
+	SC_MODE_SETUP, // being set up: only the pages for that
+	SC_MODES
+};
+const char *sc_mode_name(enum sc_mode mode); // "open", "shut", "setup"
+int sc_mode_from_name(const char *name);     // -1: no such mode
 
 struct sc_event
 {
@@ -282,6 +329,8 @@ struct sc_event
 	enum sc_source by;
 	enum sc_reason reason;
 	enum sc_action action;
+	int other; // JOIN
+	enum sc_dot dot;
 };
 
 /*
@@ -298,6 +347,7 @@ struct sc_config
 {
 	enum sc_pointing pointing;
 	double gaze_s;       // time constant for small movements of the eyes (4.1); 0: they are followed at once, too
+	double eyes[6];      // how the eyes of this user are corrected (4.6); all 0: not at all
 	double pinch_close_m, pinch_open_m;
 	double window_k;     // divisor of the size rule for windows (2.2)
 	double min_w, min_h; // smallest and largest window (dp)
@@ -340,6 +390,8 @@ struct sc_press
 	double w0, h0;    // is_resize
 	double apart0, zoom; // is_zoom: how far apart the hands were when it began; the factor that was sent last
 	double sent_t;    // is_move, is_drag: when it began to move; is_resize: when the last SC_MOVE was sent
+	double start[3];  // is_move: where the node stood
+	bool apart[SC_MAX_NODES]; // is_move: the bars it has been away from since then (3.13)
 };
 
 struct sc_seen
@@ -362,6 +414,28 @@ struct sc_near
 	double tip[3], t; // where it was in the last frame, and when that was; t < 0: not known
 	double up_t;      // when the finger was down last
 	double pinch_t;   // when the hand was closed last
+};
+
+// Where the windows of a space were arranged from (3.12, 6.4).
+struct sc_stand
+{
+	bool known;
+	struct sc_pose origin; // the position of the head, and its yaw only
+	double front;          // of other surroundings there (6.6), while the user is not there
+	bool left;             // the user has been there and has gone, with the head at left_p
+	double left_p[3];
+	bool row_valid;        // the row of windows of 3.1
+	double row_dir[3], row_pos[3];
+};
+
+// What the eyes did in one frame while the user was asked to look at a point (4.6), in the frame of the head, degrees.
+struct sc_glance
+{
+	double t;
+	bool seen;           // false: they were not
+	double yaw, pitch;   // not corrected
+	double to_yaw, to_pitch; // where the point was
+	double head_w;       // how fast the head was turning
 };
 
 struct sc_keystate
@@ -387,8 +461,11 @@ struct sc
 	bool head_ok;   // it is tracked in this frame
 	struct sc_pose head;
 	double head_v, head_w; // m/s and degrees per second, smoothed
-	struct sc_pose origin; // the place the windows were arranged for (6.4): position, and yaw only
-	bool origin_known;     // sc_set_origin() has given it: the first pose of the head does not change it
+
+	enum sc_mode mode;
+	int space; // the one the user is in
+	struct sc_stand stand[SC_MAX_SPACE + 1];
+	unsigned long brought; // grows whenever the windows are brought to where the user is now, all at once
 
 	// pointing (4.1)
 	enum sc_source pointer; // what points now; SC_BY_NONE: nothing
@@ -416,14 +493,30 @@ struct sc
 	struct sc_seen seen[64];                 // points looked at in window contents, a ring (4.2)
 	int seen_head, seen_n;
 
+	// 4.6
+	bool gaze_had;             // the eyes have been seen at least once
+	double blind_t;            // since when the head is seen, but not the eyes
+	bool gaze_gone;            // SC_EV_EYES has said that they are lost
+	bool measuring;            // the user is asked to look at points
+	int dot_node;              // the panel with the points, or -1
+	bool dot_waits;            // one of them, at dot_x, dot_y, has not been measured yet
+	double dot_x, dot_y;
+	struct sc_glance glance[64]; // since then, a ring
+	int glance_head, glance_n;
+	int dot;                        // which of the points of 4.6 that is
+	struct sc_glance dots[SC_DOTS]; // what has been measured
+	bool dot_ok[SC_DOTS];           // for these
+
 	struct sc_press press;
 
 	int focus; // window with the keyboard focus, or -1
-	int only;  // window in focus view, or -1
+	int only;  // window in focus view, or -1; a group goes with it
 	unsigned long used_n;
 
-	bool row_valid; // the row of windows of 3.1
-	double row_dir[3], row_pos[3];
+	// 3.13: the window that is being moved could join the one with the bar next to its own
+	int join_with;  // or -1
+	double join_t;  // since when
+	bool join_on;   // for long enough: SC_EV_JOIN has said so
 
 	double shift, shift_t; // 0 ... 1: how much of the way from sc_node.back0 to sc_node.back has been gone (3.4)
 	bool shift_on;
@@ -436,6 +529,7 @@ struct sc
 	double palm_t0, palm_p0[3];
 
 	struct sc_keystate keys[SC_KEYS];
+	double turned; // the part of a step the crown has been turned while the headset is set up (6.8)
 	double immersion, immersion_t; // as it was set; immersion_t: time of the last change, or -1 when SC_END was sent
 	bool room;
 
@@ -472,13 +566,39 @@ void sc_hide(struct sc *c, int n);
 // sc_window_set() gives it a pose and a width from outside.
 void sc_window_place(struct sc *c, int n, int from);
 void sc_window_set(struct sc *c, int n, const struct sc_pose *pose, double width_m);
-// The place such windows were arranged for (6.4), when that is not where the user stands at first. yaw: degrees
-void sc_set_origin(struct sc *c, const double p[3], double yaw);
+// What the last run knew of a space (6.4): the place its windows were arranged for, where the front of other surroundings is
+// (6.6), and where the head was when the user left it, or NULL. yaw, front: degrees
+void sc_set_stand(struct sc *c, int space, const double p[3], double yaw, double front, const double left[3]);
 void sc_window_min(struct sc *c, int n, bool min); // false: the same as sc_window_raise(c, n, -1)
 void sc_window_lock(struct sc *c, int n, bool locked);
 // Visible again, focused, and where it can be seen (3.1). from: as for sc_window_place(), when it has to be placed again.
 void sc_window_raise(struct sc *c, int n, int from);
 void sc_window_only(struct sc *c, int n); // focus view; -1 ends it
+
+// Spaces (3.12). A window belongs to the one the user is in when it is added.
+void sc_space(struct sc *c, int space); // the user goes there
+void sc_space_name(struct sc *c, int space); // the one he is in has this number, with all that is in it
+void sc_window_space(struct sc *c, int n, int space); // the window goes there, and its group with it; the user stays
+
+// Groups (3.13).
+bool sc_can_join(const struct sc *c, int n, int with);
+void sc_window_join(struct sc *c, int n, int with); // nothing happens when it cannot
+void sc_window_split(struct sc *c, int n);          // the group of n is none any more
+void sc_window_stack(struct sc *c, int n, bool stacked);
+// The group as it was in the last run: n was at this seat of the group of host. Both stand where they are to stand already.
+// centre: see sc_node, or NULL
+void sc_window_seat(struct sc *c, int n, int host, int seat, bool stacked, const double centre[3]);
+bool sc_together(const struct sc *c, int a, int b); // the same window, or two of one group
+int sc_members(const struct sc *c, int n, int out[SC_GROUP]); // from left to right, or downwards; a window alone: that one
+
+// Eyes (4.6). sc_dot(): the user is asked to look at this point of a node from now on, the one with the number which (0 ... 4);
+// the next pinch, pull at a trigger or press of the crown says that he does, and SC_EV_DOT how it went. sc_dots_fit(): the
+// correction that goes with all of them; worst: how far one of them is from where the others say that it is (degrees),
+// which: the number of that one. false: they do not go together; which is -1 when it is not because of a single one.
+void sc_dots_begin(struct sc *c);
+void sc_dot(struct sc *c, int which, int n, double x, double y);
+bool sc_dots_fit(struct sc *c, double out[6], double *worst, int *which);
+void sc_dots_end(struct sc *c);
 
 // Keys and actions.
 void sc_key(struct sc *c, enum sc_key key, bool down, double t);
@@ -486,6 +606,7 @@ void sc_crown_turn(struct sc *c, double turns, double t); // 1.0: one full turn 
 void sc_home(struct sc *c, enum sc_source by);
 void sc_recenter(struct sc *c, enum sc_source by);
 void sc_room(struct sc *c, bool on, enum sc_source by);
+void sc_set_mode(struct sc *c, enum sc_mode mode); // 6.8
 void sc_set_immersion(struct sc *c, double value);
 double sc_immersion_drawn(const struct sc *c); // less than what was set when the user has walked away (6.7)
 void sc_set_scenery(struct sc *c, bool on);    // a picture of other surroundings is chosen, or none (6.6)
@@ -517,6 +638,8 @@ void sc_neck(const struct sc_pose *head, double out[3]); // 4.4
 void sc_facing(const double head_p[3], const double p[3], bool panel, double out_q[4]);
 // The point at a distance from the head in a direction given by yaw (left is positive) and elevation in degrees.
 void sc_direction(const double head_p[3], double yaw_deg, double elev_deg, double distance, double out[3]);
+// 4.6: where the eyes really look when they seem to look into direction d; both in the room. by: the six numbers
+void sc_correct(const double by[6], const double head_q[4], const double d[3], double out[3]);
 double sc_yaw_deg(const double q[4]);
 double sc_pitch_deg(const double q[4]);
 bool sc_in_view(const struct sc_pose *head, const struct sc_pose *node); // 3.1: not out of view, not from behind

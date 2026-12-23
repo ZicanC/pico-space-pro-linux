@@ -95,8 +95,11 @@ style(enum sc_kind kind, bool in, double *len)
 	case SC_CONTROL:
 	case SC_TASKS:
 	case SC_NOTES:
+	case SC_SPACES:
 	case SC_DIALOG:
-	case SC_POWER: *len = in ? 0.48 : 0.30; return MO_RISE;
+	case SC_POWER:
+	case SC_PIN:
+	case SC_SETUP: *len = in ? 0.48 : 0.30; return MO_RISE;
 	case SC_MENU: *len = in ? 0.24 : 0.12; return MO_HANG;
 	case SC_PALM: *len = in ? 0.54 : 0.18; return MO_GROW;
 	case SC_TIP:
@@ -145,12 +148,6 @@ mo_switch(struct mo *m, bool on)
 		mo_init(m, on);
 		m->t = t;
 	}
-}
-
-void
-mo_cut(struct mo *m)
-{
-	m->cut = m->on;
 }
 
 bool
@@ -244,10 +241,10 @@ panel_near(const struct sc *c, const struct sc_pose *pose)
 }
 
 static bool
-in_hand(const struct sc *c, int i)
+in_hand(const struct sc *c, int i) // or it is in a group with what is in the hand (3.13)
 {
 	const struct sc_press *p = &c->press;
-	return p->active && ((p->is_move && p->target == i) || (p->is_resize && p->node == i));
+	return p->active && ((p->is_move && sc_together(c, p->target, i)) || (p->is_resize && sc_together(c, p->node, i)));
 }
 
 // The node is in the picture of the rules.
@@ -411,6 +408,30 @@ cut_step(struct mo *m, struct mo_item *it)
 	}
 }
 
+// What the rules have done with everything at once since the last frame.
+static void
+begin(struct mo *m, const struct sc *c)
+{
+	bool brought = m->begun && c->brought != m->brought;
+	m->cut = brought && !m->still;
+	if (brought && m->still) { // it is there at once
+		m->cut_t = -1;
+		for (int i = 0; i < MO_ITEMS; i++) {
+			m->items[i].old = false;
+		}
+	}
+	if (m->begun && c->mode == SC_MODE_SHUT && m->mode != SC_MODE_SHUT) { // 6.8: nothing of it may be seen any more
+		memset(m->items, 0, sizeof(m->items));
+		m->count = 0;
+		m->dark = 0;
+		m->cut_t = -1;
+		m->cut = false;
+	}
+	m->begun = true;
+	m->brought = c->brought;
+	m->mode = c->mode;
+}
+
 void
 mo_step(struct mo *m, const struct sc *c, bool still)
 {
@@ -421,6 +442,7 @@ mo_step(struct mo *m, const struct sc *c, bool still)
 	if (!m->on) {
 		return;
 	}
+	begin(m, c);
 	int n = sc_draw_list(c, now, SC_MAX_NODES);
 	bool in_list[MO_ITEMS] = {false}, comes = false, goes = false;
 	for (int k = 0; k < n; k++) {
@@ -452,7 +474,6 @@ mo_step(struct mo *m, const struct sc *c, bool still)
 	}
 	if (m->cut) {
 		m->cut_t = c->t;
-		m->cut = false;
 	}
 	for (int i = 0; i < MO_ITEMS; i++) {
 		struct mo_item *it = &m->items[i];
@@ -460,8 +481,8 @@ mo_step(struct mo *m, const struct sc *c, bool still)
 			continue;
 		}
 		const struct mo_item *to = it->parent >= 0 ? &m->items[it->parent] : NULL;
-		// What goes together with its window only follows it.
-		it->follows = it->follows || (!it->there && it->x <= 0 && it->v >= 1 && to && to->used && !to->there);
+		// What goes together with its window only follows it, unless the window comes back alone: into a group (3.13).
+		it->follows = it->follows ? !(to && to->used && to->there) : !it->there && it->x <= 0 && it->v >= 1 && to && to->used && !to->there;
 		if (!it->follows) {
 			advance(it, dt);
 		}

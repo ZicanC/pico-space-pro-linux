@@ -73,16 +73,12 @@ static struct sc_input in;
 static struct mo m;
 static struct mo_draw list[MO_ITEMS];
 static int count;
-static bool cut_too; // the caller gives mo_cut() on the action, as shell.h does
 
 static void
 events(void)
 {
 	struct sc_event e;
 	while (sc_event_next(&c, &e)) {
-		if (e.type == SC_EV_ACTION && e.action == SC_ACT_RECENTER && cut_too) {
-			mo_cut(&m);
-		}
 	}
 }
 
@@ -186,7 +182,6 @@ begin(bool on)
 	memset(&in, 0, sizeof(in));
 	sc_init(&c);
 	mo_init(&m, on);
-	cut_too = true;
 	in.t = 100;
 	in.head_valid = in.gaze_valid = true;
 	in.head.p[1] = 1.6;
@@ -417,6 +412,29 @@ test_panels(void)
 	}
 	step(0.1);
 	OK(at(control) == -1);
+	// The others that come and go like this
+	static const enum sc_kind kinds[] = {SC_SPACES, SC_DIALOG, SC_POWER, SC_PIN, SC_SETUP};
+	for (int k = 0; k < 5; k++) {
+		int p = add("panel", kinds[k], 420, 508);
+		sc_set_mode(&c, kinds[k] == SC_SETUP ? SC_MODE_SETUP : SC_MODE_OPEN);
+		after(1);
+		sc_show(&c, p, -1);
+		n = c.nodes[p];
+		OK(n.visible);
+		step(FRAME * 6);
+		double e = curve(FRAME * 6 / 0.48);
+		NEAR(drawn(p)->a, e, 0.0041);
+		rises(drawn(p), &n.pose, 420 * n.mpdp, n.mpdp, e, __LINE__);
+		after(0.5);
+		OK(drawn(p)->a == 1);
+		sc_hide(&c, p);
+		step(FRAME * 6);
+		e = 1 - curve(FRAME * 6 / 0.30);
+		NEAR(drawn(p)->a, e, 0.0041);
+		rises(drawn(p), &n.pose, 420 * n.mpdp, n.mpdp, e, __LINE__);
+		sc_node_remove(&c, p);
+		after(0.4);
+	}
 }
 
 static void
@@ -609,6 +627,184 @@ test_cut(void)
 	OK(drawn(w)->a == 1 && drawn(dock)->a == 1);
 }
 
+// 3.12: the windows of the one space go, those of the other one come. What belongs to no space stays.
+static void
+test_space(void)
+{
+	begin(true);
+	int one = add_window("one", NULL), two = add_window("two", NULL);
+	sc_window_place(&c, one, dock);
+	sc_window_place(&c, two, dock);
+	sc_window_space(&c, two, 2);
+	after(1);
+	struct sc_node n1 = c.nodes[one], n2 = c.nodes[two];
+	OK(at(two) == -1 && drawn(one)->a == 1);
+	for (int turn = 0; turn < 2; turn++) {
+		int from = turn ? two : one, to = turn ? one : two;
+		const struct sc_node *a = turn ? &n2 : &n1, *b = turn ? &n1 : &n2;
+		unsigned long was = c.brought;
+		sc_space(&c, turn ? 1 : 2);
+		OK(c.brought == was);
+		for (int i = 1; i <= 45; i++) {
+			step(FRAME);
+			double in_e = curve(i * FRAME / 0.48), out_e = 1 - curve(i * FRAME / 0.30);
+			if (in_e > 0.005) {
+				NEAR(drawn(to)->a, in_e > 0.996 ? 1 : in_e, 0.0041);
+				rises(drawn(to), &b->pose, 1280 * b->mpdp, b->mpdp, in_e, __LINE__);
+			}
+			if (out_e > 0.005) {
+				NEAR(drawn(from)->a, out_e > 0.996 ? 1 : out_e, 0.0041);
+				rises(drawn(from), &a->pose, 1280 * a->mpdp, a->mpdp, out_e, __LINE__);
+			}
+			OK(drawn(dock)->a == 1 && apart(drawn(dock)->pose.p, c.nodes[dock].pose.p) < 1e-9);
+		}
+		OK(at(from) == -1 && drawn(to)->a == 1);
+	}
+	// He is somewhere else by now: they are brought to him, so it is as when the view is recentered.
+	for (int k = 0; k < 2; k++) { // k: while a recording stands, it is there at once
+		in.head.p[0] += 2;
+		after(0.5);
+		unsigned long was = c.brought;
+		sc_space(&c, 2 - k);
+		int to = k ? one : two, from = k ? two : one;
+		OK(c.brought == was + 1);
+		if (k) {
+			stand(1);
+			OK(at(from) == -1 && drawn(to)->a == 1 && apart(drawn(to)->pose.p, c.nodes[to].pose.p) < 1e-9);
+			OK(apart(drawn(dock)->pose.p, c.nodes[dock].pose.p) < 1e-9);
+			continue;
+		}
+		struct sc_pose old = drawn(from)->pose, dock_was = drawn(dock)->pose;
+		OK(apart(dock_was.p, c.nodes[dock].pose.p) > 1);
+		for (int i = 1; i <= 90; i++) {
+			step(FRAME);
+			double x = (i - 1) * FRAME, e = x < 0.30 ? 1 - curve(x / 0.30) : curve((x - 0.60) / 0.48);
+			if (x < 0.30 - 1e-9 && e > 0.005) {
+				NEAR(drawn(from)->a, e > 0.996 ? 1 : e, 0.0041);
+				OK(apart(drawn(from)->pose.p, old.p) < 1e-9 && apart(drawn(dock)->pose.p, dock_was.p) < 1e-9 && at(to) == -1);
+			} else if (x > 0.30 + 1e-9 && x < 0.60 - 1e-9) {
+				OK(count == 0);
+			} else if (x > 0.61 && e > 0.005) {
+				NEAR(drawn(to)->a, e > 0.996 ? 1 : e, 0.0041);
+				OK(apart(drawn(to)->pose.p, c.nodes[to].pose.p) < 1e-9 && at(from) == -1);
+				OK(apart(drawn(dock)->pose.p, c.nodes[dock].pose.p) < 1e-9);
+			}
+		}
+	}
+	// Recentered while one stands, and in the middle of what was going on
+	in.head.p[0] += 2;
+	after(0.5);
+	sc_recenter(&c, SC_BY_KEY);
+	after(0.1);
+	double a = drawn(one)->a;
+	OK(a > 0.05 && a < 0.95);
+	stand(3);
+	OK(drawn(one)->a == a);
+	sc_recenter(&c, SC_BY_PROGRAM);
+	stand(1);
+	OK(drawn(one)->a == 1 && apart(drawn(one)->pose.p, c.nodes[one].pose.p) < 1e-9 && drawn(dock)->a == 1);
+	after(1);
+	OK(drawn(one)->a == 1);
+}
+
+// 6.8: from the first picture on nothing is left of what was there, whatever was going on.
+static void
+test_shut(void)
+{
+	for (int i = 0; i < 6; i++) {
+		begin(true);
+		int bar, w = add_window("one", &bar), gone = add_window("gone", NULL), pin = add("pin", SC_PIN, 420, 508);
+		sc_window_place(&c, w, dock);
+		sc_window_place(&c, gone, dock);
+		sc_show(&c, library, dock);
+		after(1);
+		int g = -1;
+		switch (i) {
+		case 0: break;
+		case 1: sc_hide(&c, library); break; // on its way out
+		case 2: // a ghost
+			g = mo_keep(&m, gone);
+			sc_node_remove(&c, gone);
+			OK(mo_ghost(&m, g));
+			break;
+		case 3: sc_recenter(&c, SC_BY_KEY); break;
+		case 4: sc_room(&c, true, SC_BY_KEY); break;
+		default: sc_show(&c, control, dock); break;
+		}
+		if (i) {
+			after(0.1);
+		}
+		sc_set_mode(&c, SC_MODE_SHUT);
+		if (i % 2) {
+			sc_show(&c, pin, -1);
+			stand(1);
+			OK(count == 1 && drawn(pin)->a == 1);
+		} else {
+			step(FRAME);
+			OK(count == 0 && !mo_ghost(&m, g));
+			sc_show(&c, pin, -1);
+			after(0.6);
+			OK(count == 1 && drawn(pin)->a == 1);
+		}
+		sc_hide(&c, pin);
+		sc_set_mode(&c, SC_MODE_OPEN);
+		step(FRAME * 6);
+		OK(drawn(w)->a > 0 && drawn(w)->a < 0.9 && drawn(w)->dim == 1);
+		after(1.2);
+		OK(drawn(w)->a == 1 && drawn(pin)->node < 0);
+	}
+}
+
+// 3.13: they are one thing in the hand.
+static void
+test_held_group(void)
+{
+	begin(true);
+	int bar, w = add_window("one", &bar), two = add_window("two", NULL), alone = add_window("alone", NULL);
+	sc_window_place(&c, alone, dock);
+	sc_window_place(&c, w, dock);
+	sc_window_place(&c, two, dock);
+	after(1);
+	struct sc_pose was = drawn(two)->pose;
+	sc_window_join(&c, two, w);
+	step(FRAME);
+	OK(apart(drawn(two)->pose.p, was.p) < 0.1 && apart(c.nodes[two].pose.p, was.p) > 0.5); // it slides there
+	after(1);
+	NEAR(apart(drawn(two)->pose.p, c.nodes[two].pose.p), 0, 1e-9);
+	in.hand[1] = (struct sc_hand_in){.tracked = true, .pinch_m = 0.06, .pinch_p = {0.2, 1.3, -0.4}};
+	double p[3], mpdp;
+	struct sc_pose pose;
+	sc_node_drawn(&c, bar, &pose, &mpdp);
+	place(&pose, 0, 0, 0, p);
+	for (int i = 0; i < 3; i++) {
+		in.gaze_d[i] = p[i] - in.head.p[i];
+	}
+	after(0.3);
+	in.hand[1].pinch_m = 0.005;
+	after(0.1);
+	for (int i = 0; i < 40; i++) {
+		in.hand[1].pinch_p[0] += 0.006;
+		step(FRAME);
+		NEAR(apart(drawn(two)->pose.p, c.nodes[two].pose.p), 0, 1e-9); // none of them comes after the hand
+	}
+	OK(c.press.active && c.press.is_move && c.press.target == w);
+	NEAR(drawn(two)->a, drawn(w)->a, 0.02);
+	OK(drawn(two)->a < 0.7 && drawn(alone)->a == 1);
+	in.hand[1].pinch_m = 0.06;
+	after(0.3);
+	OK(drawn(two)->a == 1 && drawn(w)->a == 1);
+	// It goes together with its bar, and comes back without it: the bar does not stay for ever.
+	int own = sc_node_find(&c, "bar:alone");
+	OK(drawn(own)->a == 1);
+	sc_window_space(&c, alone, 2);
+	step(FRAME);
+	OK(mo_leaving(&m, own));
+	sc_window_space(&c, alone, 1);
+	sc_window_join(&c, alone, w);
+	after(1);
+	OK(drawn(alone)->a == 1 && !c.nodes[own].visible && drawn(own)->node < 0);
+}
+
 static void
 test_held(void)
 {
@@ -773,7 +969,12 @@ test_walk(void)
 		int k = (int)(chance() * 10);
 		if (chance() < 0.08) {
 			char id[SC_NAME];
-			switch ((int)(chance() * 16)) {
+			switch ((int)(chance() * 21)) {
+			case 16: sc_space(&c, 1 + (int)(chance() * 3)); break;
+			case 17: sc_window_space(&c, w[k], 1 + (int)(chance() * 3)); break;
+			case 18: sc_window_join(&c, w[k], w[(int)(chance() * 10)]); break;
+			case 19: sc_window_split(&c, w[k]); break;
+			case 20: sc_set_mode(&c, c.mode != SC_MODE_OPEN ? SC_MODE_OPEN : chance() < 0.5 ? SC_MODE_SHUT : SC_MODE_SETUP); break;
 			case 0:
 			case 1:
 				if (w[k] < 0) {
@@ -882,6 +1083,7 @@ test_walk(void)
 		}
 		if (s % 1500 == 1499) { // everything comes to rest
 			in.hand[1].pinch_m = 0.06;
+			sc_set_mode(&c, SC_MODE_OPEN);
 			for (int i = 0; i < 180; i++) {
 				step(FRAME);
 			}
@@ -928,6 +1130,9 @@ main(int argc, char *argv[])
 	    {"3.11 to another place", test_slide},
 	    {"3.11 the view is recentered", test_cut},
 	    {"3.11 a window in the hand", test_held},
+	    {"3.11 a group in the hand", test_held_group},
+	    {"3.11 another space", test_space},
+	    {"3.11 locked", test_shut},
 	    {"3.11 too near, too far at the side", test_away},
 	    {"3.11 looking at the room", test_room},
 	    {"3.11 while a recording stands", test_still},

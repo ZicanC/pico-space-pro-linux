@@ -83,17 +83,19 @@ struct mo
 	bool room;
 	double dark;  // 0 ... 1: an open library darkens the windows
 	double cut_t; // when everything was put in front of the user again, or -1
-	bool cut;     // since the last mo_step()
+	bool cut;     // it happens in this step
+	bool begun;   // there has been a step, so these three are known:
+	unsigned long brought;
+	enum sc_mode mode;
 };
 
 void mo_init(struct mo *m, bool on);
 void mo_switch(struct mo *m, bool on); // what is under way is over at once
 
-// After sc_step(), and after its events have been read. still: there was none, no time passes.
+// After sc_step(), and after its events have been read. still: there was none, no time passes. When the windows were brought
+// to where the user is now (sc.brought), everything fades out where it was, and then fades in where it belongs. When the
+// headset is locked, nothing is left of what was there, from this very picture on.
 void mo_step(struct mo *m, const struct sc *c, bool still);
-
-// SC_ACT_RECENTER: everything fades out where it is, and then fades in where it belongs now.
-void mo_cut(struct mo *m);
 
 // Before sc_node_remove(). What is seen of the node goes on as a ghost: returns its number, and the caller keeps its picture
 // until mo_ghost() says that it is over, or this gives the same number to another one. -1: there is nothing to keep.
