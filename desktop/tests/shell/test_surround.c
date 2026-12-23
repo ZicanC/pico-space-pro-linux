@@ -858,6 +858,65 @@ test_quick_choices(void)
 
 // Whoever changes his mind does not wait: the last one stays for a while, and one that is being computed is not given up.
 static void
+test_back_again(void)
+{
+	begin(64);
+	w.keep = 60;
+	shown(lake, 0.5, 0);
+	for (int late = 0; late < 4; late++) { // psl-shell sends the immersion after the scenery: it comes with it, or some frames later
+		w.scenery = -1;
+		w.v = 0;
+		after(1);
+		OK(!s.view.px && s.veil == 0 && su_ready(&s, lake));
+		w.scenery = lake;
+		for (int i = 0; i < late; i++) {
+			step(FRAME);
+			OK(!s.view.px && su_number(&s));
+		}
+		w.v = 0.5;
+		double before = 0;
+		int between = 0;
+		for (int i = 0; i < 40; i++, before = s.view.a) {
+			step(FRAME);
+			OK(s.view.a >= before && s.view.a - before < 0.1);
+			between += s.view.a > 0 && s.view.a < 1;
+		}
+		OK(s.view.a == 1 && between > 20);
+	}
+	w.v = 0; // the crown: it was there all the time
+	after(1);
+	w.v = 0.5;
+	step(FRAME);
+	OK(s.view.a == 1);
+	w.v = 0; // the dark room comes in the same way, with an immersion of its own
+	after(1);
+	w.scenery = -1;
+	w.v = 0.6;
+	for (double before = 0, i = 0; i < 40; i++, before = s.veil) {
+		step(FRAME);
+		OK(s.veil >= before && s.veil - before < 0.1);
+	}
+	OK(fabs(s.veil - 0.6) < 1e-9);
+	for (int how = 0; how < 2; how++) { // nothing moves, or no time passes
+		w.scenery = -1;
+		w.v = 0;
+		after(1);
+		w.moves = how;
+		w.still = how;
+		w.scenery = lake;
+		step(FRAME);
+		w.v = 0.5;
+		step(FRAME);
+		OK(s.view.a == 1 && which(&s.view) == lake);
+		w.moves = true;
+		w.still = false;
+		after(1);
+		OK(s.view.a == 1);
+	}
+	su_free(&s);
+}
+
+static void
 test_last_one(void)
 {
 	begin(64);
@@ -1083,6 +1142,7 @@ main(int argc, char *argv[])
 	    {"3.11 without motion", test_without_motion},
 	    {"6.6 quick choices, and the end", test_quick_choices},
 	    {"6.6 the last one stays for a while", test_last_one},
+	    {"6.6 and fades in when it comes back", test_back_again},
 	    {"8.8 pictures that are kept", test_kept},
 	    {"6.6 a random walk", test_walk},
 	};

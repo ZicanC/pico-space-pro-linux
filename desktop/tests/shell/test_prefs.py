@@ -5,7 +5,7 @@ minute.
 
     python3 -B test_prefs.py [-v] [name of a test]
 """
-import contextlib, json, os, re, signal, subprocess, time, unittest
+import contextlib, json, os, re, signal, subprocess, time, unittest, unittest.mock
 
 from test_view import SHELL, W, Session, ctl, nodes, seen, until, where
 
@@ -16,6 +16,9 @@ RIGHT = 1280 - 32 - 24  # where the controls end
 FIRST, SECOND = 108, 196  # the first lines of a group that has been chosen
 CARD = {name: (440 + 176 * k, 197) for k, name in enumerate(("lake", "clouds", "night", "studio", "none"))}  # 160 x 90
 IMMERSION, WINDOW_SIZE, PICTURE = 336, 424, 512  # the lines below the cards
+DND = 748  # the next group, when the one with the cards has been chosen
+MESSAGE = 1100, 800 - 16 - 28  # in the line at the bottom, behind the words
+MESSAGES = {"for a moment": (0x3D, 0x52, 0x4E), "no answer": (0x47, 0x40, 0x23)}
 
 
 class Settings(Session):
@@ -271,6 +274,34 @@ class Settings(Session):
             self.tap(*CARD["none"])
             self.wait_scenery("none", 0)
 
+    def test_19_a_switch_that_does_nothing(self):
+        """The system does not let this user switch Wi-Fi: the reason stands in a line at the bottom for a moment. What is under
+        this line cannot be seen, and a pinch at the line does not work it."""
+        for name, text in (("net/wlan0/wireless/x", ""), ("net/wlan0/operstate", "up\n"), ("net/wlan0/flags", "0x1003\n"),
+                           ("rfkill/rfkill0/type", "wlan\n"), ("rfkill/rfkill0/soft", "0\n"), ("rfkill/rfkill0/hard", "0\n")):
+            os.makedirs(os.path.dirname(self.rig.path("root/sys/class/" + name)), exist_ok=True)
+            self.rig.write("root/sys/class/" + name, text)
+        with self.another(PSL_SHELL_SYSROOT=self.rig.path("root")):
+            self.group("network")
+            self.assertIsNone(self.message())
+            self.assertNotEqual(self.window()(RIGHT - 60, FIRST), ACCENT, "it looks as if it could be switched")
+            self.tap(RIGHT - 36, FIRST)
+            until(lambda: self.message() == "for a moment", "the reason")
+            self.group("windows")
+            self.tap(RIGHT - 36, DND)
+            self.assertEqual(self.message(), "for a moment", "it is gone too early for this test")
+            until(lambda: not self.message(), "the end of it")
+            time.sleep(1.2)
+            self.assertEqual(self.saved()["dnd"], "0")
+            for value in "10":
+                self.tap(RIGHT - 36, DND)
+                until(lambda: self.saved()["dnd"] == value, "dnd=%s in the file" % value)
+
+    def message(self):
+        """Which kind of line stands at the bottom of the window"""
+        colour = self.window()(*MESSAGE)
+        return next((kind for kind, c in MESSAGES.items() if max(abs(a - b) for a, b in zip(colour, c)) < 3), None)
+
     @contextlib.contextmanager
     def told(self, line):
         """Another window, which is told this about the surroundings instead of what psl-spaced says"""
@@ -280,13 +311,15 @@ class Settings(Session):
 /usr/bin/psl-spacectl "$@" | { [ "$1" = status ] && sed "s/^surroundings .*/surroundings $(cat "${0%/*}/line")/" || cat; }
 """)
         os.chmod(self.rig.path("bin/psl-spacectl"), 0o755)
+        with self.another(PATH=self.rig.path("bin") + ":" + os.environ["PATH"]):
+            yield
+
+    @contextlib.contextmanager
+    def another(self, **env):
+        """Another window, which has this in its environment"""
         self.test_90_closing()
-        path = os.environ["PATH"]
-        os.environ["PATH"] = self.rig.path("bin") + ":" + path
-        try:
+        with unittest.mock.patch.dict(os.environ, env):
             program = self.rig.run("prefs", SHELL, "--settings")
-        finally:
-            os.environ["PATH"] = path
         until(lambda: seen("bar:" + self.win), "the window")
         try:
             yield
@@ -337,16 +370,17 @@ class Settings(Session):
         self.wait_colour(ACCENT, RIGHT - 296 + 4 + 144, SECOND - 18, "standard")
         self.rig.kill("shell")
         self.choose(SECOND, 2, 3)
-        line = 1100, 800 - 16 - 28  # over the end of the page, behind the words
-        until(lambda: self.shown(*line)[0] > 0x38, "the line that says so")
+        until(lambda: self.message() == "no answer", "the line that says so")
+        time.sleep(4.5)  # it does not go before the shell is there again, as others do
+        self.assertEqual(self.message(), "no answer")
         self.rig.start("shell", SHELL)
         until(lambda: seen("bar:" + self.win), "the shell")
+        until(lambda: not self.message(), "the line to go by itself")
         self.assertEqual(self.saved()["pinch"], "standard")
         self.group("interaction")
         self.wait_colour(ACCENT, RIGHT - 296 + 4 + 144, SECOND - 18, "standard")
         self.choose(SECOND, 2, 3)
         until(lambda: self.saved()["pinch"] == "firm", "the file")
-        until(lambda: self.shown(*line)[0] < 0x38, "the line to go")
         self.choose(SECOND, 1, 3)
         until(lambda: self.saved()["pinch"] == "standard", "the file")
 
@@ -367,7 +401,18 @@ class Settings(Session):
         win = self.win
         self.click("bar:" + win, "close")
         until(lambda: win not in nodes(), "the window to go")
-        until(lambda: subprocess.run(["pgrep", "-f", "psl-shell --settings"], stdout=subprocess.DEVNULL).returncode != 0, "the program to end")
+        until(lambda: not self.programs(), "the program to end")
+
+    def programs(self):
+        """The settings applications of this session. Another one on the same machine has another home."""
+        def ours(pid):
+            try:
+                with open("/proc/%s/environ" % pid, "rb") as f:
+                    return ("HOME=" + self.rig.path("home")).encode() in f.read().split(b"\0")
+            except OSError:
+                return False
+        found = subprocess.run(["pgrep", "-f", "psl-shell --settings"], stdout=subprocess.PIPE, text=True).stdout
+        return [pid for pid in found.split() if ours(pid)]
 
 
 if __name__ == "__main__":

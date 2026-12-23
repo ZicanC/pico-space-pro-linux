@@ -904,8 +904,15 @@ class Snapshots(Machine):
         self.s.proc.kill()
         self.s.proc.wait()
         self.assertEqual(self.raw(), [os.path.basename(name)])
+        # Half a PNG that has no name yet. What only looks similar is somebody else's.
+        others = ["view-2026-12-22-101112.png", "holiday.png.part", "window-seat.png.part", "window-2026-12-22.png.part"]
+        folder = os.path.join(self.s.dir, "Pictures")
+        os.makedirs(folder)
+        for name in "view-2026-12-22-101112.png.part", "window-2026-12-22-101112-2.png.part", *others:
+            open(os.path.join(folder, name), "w").close()
         self.start_again()
         self.assertEqual(self.raw(), [])
+        self.assertEqual(sorted(os.listdir(folder)), sorted(others))
 
     def test_keys_and_commands(self):
         """What is not said is as the setting says; nothing is closed for it."""

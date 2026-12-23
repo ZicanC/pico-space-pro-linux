@@ -137,7 +137,7 @@ void settings_send(void);
 void settings_immersion(double value, bool last);
 void settings_flush(void); // writes the file now when there is something to write
 // For the settings application: psl-shell keeps the settings. Changes are told to it, and what it writes is read again.
-// Call it before the parts are started. settings_failed(): it has not taken the last change.
+// Call it before the parts are started. settings_failed(): it has not taken the last change, and is not there again yet.
 void settings_remote(void);
 bool settings_failed(void);
 

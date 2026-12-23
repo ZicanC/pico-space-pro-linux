@@ -24,6 +24,11 @@ class Around(Session):
     def shell(self, *words):
         self.assertEqual(ctl("shell", *words), "OK\n")
 
+    def choose(self, scenery):
+        """psl-shell tells it to psl-spaced a moment after the answer"""
+        self.shell("set", "environment", scenery)
+        until(lambda: state()["scenery"] == scenery, scenery)
+
     def there(self, scenery, half, seconds=60):
         """All of it is seen, open so far"""
         def test():
@@ -53,7 +58,7 @@ class Around(Session):
         """It is computed first, then it fades in, half open and with its front where the user looks"""
         ctl("view", "look", 25, 0)
         time.sleep(0.2)
-        self.shell("set", "environment", "lake")
+        self.choose("lake")
         got = []
         while not got or got[-1] < 1:
             s = state()
@@ -93,7 +98,7 @@ class Around(Session):
 
     def test_15_another_one(self):
         """The old one stays until the new one is computed, then one goes and the other one comes"""
-        self.shell("set", "environment", "studio")
+        self.choose("studio")
         s = state()
         self.assertEqual(s["ready"], "0")
         while s["ready"] == "0":
@@ -107,7 +112,7 @@ class Around(Session):
 
     def test_16_it_goes(self):
         """It fades out as open as it is, although psl-shell takes back the immersion at the same time"""
-        self.shell("set", "environment", "none")
+        self.choose("none")
         got = self.watch(1, "seen", "half")
         self.assertGreater(len({s for s, _ in got if 0 < s < 1}), 2)
         self.assertTrue(all(s == 0 or h == 49.5 for s, h in got), got)
@@ -116,15 +121,18 @@ class Around(Session):
 
     def test_17_off_and_on_again(self):
         """Nothing is computed again for the one that was there a moment ago, nor for the one before it"""
-        self.shell("set", "environment", "lake")
+        self.choose("lake")
         self.there("lake", 49.5)
         for name in "none", "lake", "studio":
-            self.shell("set", "environment", name)
+            self.choose(name)
             if name != "studio":
-                got = self.watch(1.5, "ready")
-                self.assertEqual(got, [(1,)], name)
+                got = self.watch(1.5, "ready", "seen")
+                self.assertEqual({ready for ready, _ in got}, {1}, name)
+                shades = [a for _, a in got]
+                self.assertEqual(shades, sorted(shades, reverse=name == "none"))
+                self.assertGreater(len({a for a in shades if 0 < a < 1}), 2, "it fades: " + name)
             self.there(name, 0 if name == "none" else 49.5)
-        self.shell("set", "environment", "lake")  # back to the last one
+        self.choose("lake")  # back to the last one
         self.assertEqual(self.watch(1.5, "ready"), [(1,)])
         self.there("lake", 49.5, 1)
 
@@ -135,12 +143,12 @@ class Around(Session):
                 time.sleep(0.02 * k)
         self.there("night", 49.5)
         for name in ("studio", "clouds", "none"):
-            self.shell("set", "environment", name)
+            self.choose(name)
             self.there(name, 0 if name == "none" else 49.5)
 
     def test_30_the_shell_starts_again(self):
         """Meanwhile the scenery stays, and afterwards nothing of it flickers"""
-        self.shell("set", "environment", "studio")
+        self.choose("studio")
         self.there("studio", 49.5)
         time.sleep(3)  # it writes its settings after a while
         self.rig.kill("shell")
@@ -159,7 +167,7 @@ class Around(Session):
         self.there("studio", 49.5)
 
     def test_32_the_end_while_it_computes(self):
-        self.shell("set", "environment", "clouds")
+        self.choose("clouds")
         self.assertEqual(state()["ready"], "0")
         spaced, t = self.rig.running.pop("spaced"), time.monotonic()
         spaced.terminate()

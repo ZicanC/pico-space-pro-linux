@@ -148,14 +148,14 @@ static struct preedit
 	int cursor;
 } shown, sent; // what the application shows of what is being composed, and what is on its way to it
 
-// The pinyin; in a dialog also the words for a real keyboard, because there is no small bar (candidates.c).
+// The pinyin; also the words for a real keyboard where there is no small bar (candidates.c), in a dialog for instance.
 static struct preedit
 composed(void)
 {
 	struct preedit p = {.cursor = typing_words.cursor};
 	const struct pinyin *w = typing_more.n ? &typing_more : &typing_words;
 	copy_str(p.text, sizeof(p.text), typing_words.preedit);
-	for (int i = 0; p.text[0] && typing_by_real() && sway_in_dialog() && i < MIN(w->n, BAR_WORDS); i++) {
+	for (int i = 0; p.text[0] && typing_by_real() && sway_not_alone() && i < MIN(w->n, BAR_WORDS); i++) {
 		size_t len = strlen(p.text);
 		snprintf(p.text + len, sizeof(p.text) - len, "  %d%s", i + 1, w->word[i]);
 	}
@@ -563,7 +563,8 @@ turn(int by)
 	const struct pinyin *p = typing_more.n ? &typing_more : &typing_words;
 	int from = first_word() + by * BAR_WORDS;
 	if (from >= p->from + p->n && !p->more) {
-		return DONE; // there are none
+		real_words(); // there are none; the bar may have gone before a key for the application
+		return DONE;
 	}
 	if (from <= 0) {
 		typing_more.n = 0;
@@ -581,7 +582,7 @@ judge_in_pinyin(const struct stroke *s)
 	bool real = s->what == REAL_KEY;
 	xkb_keysym_t sym = s->sym;
 	int number = sym >= '1' && sym <= '9' ? (int)(sym - '1') : sym == '0' ? 9 : -1;
-	if (s->plain) {
+	if (s->plain || sym == XKB_KEY_Tab) { // psl-pinyin would hand Tab back, but it is not where the user is in the words
 		settle(false);
 	} else if (sym == XKB_KEY_Up || sym == XKB_KEY_Page_Up || (real && sym == '-')) {
 		return real ? turn(-1) : DONE;
@@ -589,6 +590,7 @@ judge_in_pinyin(const struct stroke *s)
 		return real ? turn(1) : DONE;
 	} else if (real && number >= 0) {
 		if (number >= MIN((typing_more.n ? &typing_more : &typing_words)->n, BAR_WORDS)) {
+			real_words();
 			return DONE;
 		}
 		ask_word(WORD, first_word() + number);
@@ -757,10 +759,10 @@ tell_language(void)
 static void
 pump(void)
 {
-	static bool dialog;
-	if (dialog != sway_in_dialog()) {
-		dialog = !dialog;
-		real_words(); // they are in another place there
+	static bool behind; // the words stand behind the pinyin
+	if (behind != sway_not_alone()) {
+		behind = !behind;
+		real_words();
 	}
 	interpret();
 	send_strokes();

@@ -72,17 +72,24 @@ ppm_read(const char *path)
 	return s;
 }
 
-// A name that is not in use yet, in the folder for pictures.
 static void
-name_it(void)
+find_folder(void)
 {
-	const char *dir = getenv("XDG_PICTURES_DIR"), *home = getenv("HOME"), *what = job.view ? "view" : "window";
-	char when[32];
+	const char *dir = getenv("XDG_PICTURES_DIR"), *home = getenv("HOME");
 	if (dir && dir[0] == '/') {
 		copy_str(job.folder, sizeof(job.folder), dir);
 	} else {
 		snprintf(job.folder, sizeof(job.folder), "%s/Pictures", home ? home : "");
 	}
+}
+
+// A name that is not in use yet, in the folder for pictures.
+static void
+name_it(void)
+{
+	const char *what = job.view ? "view" : "window";
+	char when[32];
+	find_folder();
 	time_t t = time(NULL);
 	struct tm now;
 	localtime_r(&t, &now);
@@ -263,19 +270,30 @@ picture_end(void)
 	}
 }
 
-// What a psl-shell that has crashed has left.
 static void
-start(void)
+remove_all(const char *folder, const char *names)
 {
-	char pattern[300];
+	char pattern[600];
 	glob_t old;
-	snprintf(pattern, sizeof(pattern), "%s/psl-shell-picture-*", raw_folder());
+	snprintf(pattern, sizeof(pattern), "%s/%s", folder, names);
 	if (glob(pattern, GLOB_NOSORT, NULL, &old) == 0) {
 		for (size_t i = 0; i < old.gl_pathc; i++) {
 			unlink(old.gl_pathv[i]);
 		}
 		globfree(&old);
 	}
+}
+
+// What a psl-shell that has crashed has left.
+static void
+start(void)
+{
+#define N "[0-9]"
+#define WHEN N N N N "-" N N "-" N N "-" N N N N N N
+	remove_all(raw_folder(), "psl-shell-picture-*");
+	find_folder();
+	remove_all(job.folder, "window-" WHEN "*.png.part");
+	remove_all(job.folder, "view-" WHEN "*.png.part");
 }
 
 static bool

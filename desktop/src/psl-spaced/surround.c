@@ -173,6 +173,7 @@ su_init(struct su *s, int w)
 	s->w = w;
 	s->h = w / 2;
 	s->pic = s->room = full;
+	s->taken = -1;
 	s->edge = (int)lround(12.0 / 180 * s->h);
 	for (int k = 0; k < s->edge; k++) {
 		double x = (k + 0.5) / s->edge;
@@ -298,13 +299,15 @@ su_step(struct su *s, const struct su_want *w)
 	if (go && (at_once || !seen || s->pic.v <= 0)) {
 		if (other) {
 			replace(s, w->scenery < 0);
+			s->taken = w->t;
 		}
 		s->yaw = w->yaw;
 	} else if (go && s->shown) {
 		v = fmax(v, s->v); // it keeps its opening: with the scenery psl-shell takes back the immersion, too (6.6)
 	}
 	if ((at_once || hidden) && !awaited) {
-		s->pic = full; // there is nothing to fade in
+		// There is nothing to fade in, except what has just taken its place: the immersion may come a frame later (6.6).
+		s->pic = at_once || w->still || s->t - s->taken >= 0.1 ? full : (struct su_fade){.in = true, .len = IN};
 	}
 	struct su_pic *both[] = {s->shown, s->next};
 	for (int i = 0; i < 2; i++) {

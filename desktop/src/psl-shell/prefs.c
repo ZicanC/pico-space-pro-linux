@@ -264,6 +264,7 @@ struct page
 	cairo_t *cr;
 	double x, w; // of the cards
 	double y;    // where the next thing goes, in the window
+	double end;  // nothing below this can be clicked
 	int row;     // of the card
 	bool stacked;
 	double cx, cw; // of the controls
@@ -275,11 +276,11 @@ in_sight(const struct page *g, double y, double h)
 	return y < g->p->h && y + h > 0;
 }
 
-// A region of the page. What is cut off by the edge of the window is not there; too little of a control cannot be clicked.
+// A region of the page. What is below its end or above the window is not there; too little of a control cannot be clicked.
 static void
 region(const struct page *g, const char *name, enum ui_kind kind, double x, double y, double w, double h)
 {
-	double y0 = fmax(y, 0), y1 = fmin(y + h, g->p->h);
+	double y0 = fmax(y, 0), y1 = fmin(y + h, g->end);
 	if (y1 - y0 >= 48) {
 		ui_region(g->p, name, kind, x, y0, w, y1 - y0);
 	}
@@ -840,7 +841,7 @@ navigation(struct panel *p, cairo_t *cr, double w)
 		char name[32];
 		double y = top + i * each, h = fmin(56, each), x = narrow ? 12 : 16, iw = w - 2 * x;
 		snprintf(name, sizeof(name), "group:%d", i);
-		region(&(struct page){.p = p}, name, UI_BUTTON, x, y, iw, h);
+		region(&(struct page){.p = p, .end = p->h}, name, UI_BUTTON, x, y, iw, h);
 		if (i == now || ui_down(p, name)) {
 			ui_box(cr, x, y, iw, h, 16, i == now ? UI_TILE : UI_TILE_HOT, 1);
 		}
@@ -876,18 +877,25 @@ say(const char *text)
 	panel_redraw(&prefs);
 }
 
+// Below it nothing of the page can be seen, and so it cannot be clicked either.
+static double
+message_top(const struct panel *p)
+{
+	return p->h - 16 - MESSAGE;
+}
+
 static void
 message(const struct page *g)
 {
 	bool failed = settings_failed();
 	const char *text = failed ? T("The shell does not answer. Changes have no effect now.", "外壳没有回答，现在改的不会生效。") : said;
-	double y = g->p->h - 16 - MESSAGE;
+	double y = message_top(g->p);
 	if (text[0]) {
 		ui_box(g->cr, g->x, y, g->w, MESSAGE, CARD_R, failed ? UI_PLATE : UI_TILE_HOT, 1);
 		if (failed) {
 			ui_box(g->cr, g->x, y, g->w, MESSAGE, CARD_R, UI_WARN, 0.25);
 		}
-		ui_text_mid(g->cr, text, g->x + 24, y + MESSAGE / 2, g->w - 48, (struct ui_text){.size = 14, .weight = 600});
+		ui_text_mid(g->cr, text, g->x + 24, y + MESSAGE / 2, g->w - 48, (struct ui_text){.size = 14, .weight = 600, .lines = 2});
 	}
 }
 
@@ -897,7 +905,7 @@ draw(struct panel *p, cairo_t *cr)
 	ui_color(cr, UI_PLATE, 1);
 	cairo_paint(cr);
 	double nav = p->w < NARROW ? NAV_NARROW : NAV_W;
-	struct page g = {.p = p, .cr = cr, .x = nav + margin(p)};
+	struct page g = {.p = p, .cr = cr, .x = nav + margin(p), .end = settings_failed() || said[0] ? message_top(p) : p->h};
 	g.w = p->w - g.x - margin(p);
 	g.stacked = g.w < STACKED;
 	g.cw = slider_w = fmin(CONTROL_W, g.w - 48);
@@ -1034,6 +1042,9 @@ now_and_then(void *data)
 {
 	(void)data;
 	look_again();
+	if (status.preparing) {
+		ask_spaced(NULL); // it takes long: perhaps the headset has been taken off meanwhile, and no frames are made
+	}
 	panel_redraw(&prefs);
 	ui_timer(30, now_and_then, NULL);
 }
@@ -1093,8 +1104,15 @@ shots(const char *dir)
 	ui_shot(&prefs, dir, "-preparing", NULL, NULL);
 	scroll = groups[5].y - PAGE_TOP;
 	ui_shot(&prefs, dir, "-wifi", NULL, NULL);
+	prefs.w = 480;
+	prefs.h = 560;
+	ui_shot(&prefs, dir, "-small-wifi", "group:9", NULL); // beside the message
+	prefs.w = 1280;
+	prefs.h = 800;
 	status = before;
 	said[0] = 0;
+	scroll = scroll_end() + 100; // the page has just become shorter
+	ui_shot(&prefs, dir, "-end", NULL, NULL);
 	copy_str(settings.environment, sizeof(settings.environment), "none");
 	copy_str(status.surroundings, sizeof(status.surroundings), "cpu");
 	scroll = groups[2].y - PAGE_TOP;

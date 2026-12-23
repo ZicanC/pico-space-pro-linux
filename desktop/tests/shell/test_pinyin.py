@@ -876,6 +876,19 @@ class Damage(Case):
         self.assertEqual(p.end(), 0)
         self.works("拟好")
 
+    def test_no_room(self):
+        """Not even for the temporary files, which librime needs: it would end the program in the middle of a word"""
+        def full():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (100000, 100000))
+
+        p = self.start(before=full)
+        self.assertIsNone(p.line())
+        self.assertEqual(p.p.wait(10), 1)
+        self.assertRegex(p.errors(), r"^psl-pinyin: no place for temporary files: .+\n$")
+        self.assertEqual(os.listdir(os.path.join(self.home, "run")), [])
+        self.works()
+
     def test_no_home(self):
         if os.access("/", os.W_OK):
             self.skipTest("root can write everywhere")

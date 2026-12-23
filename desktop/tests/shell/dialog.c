@@ -4,9 +4,10 @@
  *
  *     dialog FIFO LOG
  *
- * Out of the FIFO come "open", "shut" (the dialog closes by itself) and "end". Ctrl and W and the button that fills the lower
- * half of the dialog close it, too. LOG gets a line for all that happens: "open", "shut" and what a field shows, "window
- * TEXT|PREEDIT" or "dialog TEXT|PREEDIT".
+ * Out of the FIFO come "open", "free" (a dialog that does not block the window), "shut" (the dialog closes by itself), "gone"
+ * (the window does, and the dialog stays) and "end". Ctrl and W and the button that fills the lower half of the dialog close
+ * it, too. LOG gets a line for all that happens: "open", "shut", "gone" and what a field shows, "window TEXT|PREEDIT" or
+ * "dialog TEXT|PREEDIT".
  */
 #include <gtk/gtk.h>
 
@@ -65,11 +66,11 @@ on_key(GtkWidget *w, GdkEventKey *e, gpointer data)
 }
 
 static void
-open_dialog(void)
+open_dialog(gboolean blocks)
 {
 	dialog = gtk_window_new(GTK_WINDOW_TOPLEVEL);
 	gtk_window_set_transient_for(GTK_WINDOW(dialog), GTK_WINDOW(window));
-	gtk_window_set_modal(GTK_WINDOW(dialog), TRUE);
+	gtk_window_set_modal(GTK_WINDOW(dialog), blocks);
 	gtk_window_set_default_size(GTK_WINDOW(dialog), 500, 300);
 	GtkWidget *box = add_field(dialog, "dialog"), *button = gtk_button_new_with_label("Close");
 	gtk_box_pack_end(GTK_BOX(box), button, FALSE, FALSE, 0);
@@ -80,6 +81,15 @@ open_dialog(void)
 	fprintf(out, "open\n");
 }
 
+static void
+lose_window(void)
+{
+	gtk_window_set_transient_for(GTK_WINDOW(dialog), NULL);
+	g_signal_handlers_disconnect_by_func(window, G_CALLBACK(gtk_main_quit), NULL);
+	gtk_widget_destroy(window);
+	fprintf(out, "gone\n");
+}
+
 static gboolean
 on_word(GIOChannel *in, GIOCondition condition, gpointer data)
 {
@@ -87,10 +97,12 @@ on_word(GIOChannel *in, GIOCondition condition, gpointer data)
 	(void)data;
 	char word[16] = "";
 	if (read(g_io_channel_unix_get_fd(in), word, sizeof(word) - 1) > 0) {
-		if (!strncmp(word, "open", 4) && !dialog) {
-			open_dialog();
+		if ((!strncmp(word, "open", 4) || !strncmp(word, "free", 4)) && !dialog) {
+			open_dialog(word[0] == 'o');
 		} else if (!strncmp(word, "shut", 4)) {
 			shut();
+		} else if (!strncmp(word, "gone", 4) && dialog) {
+			lose_window();
 		} else if (!strncmp(word, "end", 3)) {
 			gtk_main_quit();
 		}

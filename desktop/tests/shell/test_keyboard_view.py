@@ -138,6 +138,18 @@ class Typing(Session):
         time.sleep(0.15)
         self.assertEqual(got + self.arrived(), want)
 
+    def lines(self):
+        """What dialog.c has said"""
+        with open(self.log) as f:
+            return ["", *f.read().split("\n")[:-1]]
+
+    def shows(self, want, why=None):
+        """The last thing that dialog.c has said: what one of its fields shows"""
+        end = time.monotonic() + 5
+        while self.lines()[-1] != want and time.monotonic() < end:
+            time.sleep(0.03)
+        self.assertEqual(self.lines()[-1], want, why)
+
     def calm(self):
         """A picture to compare with: nothing is on its way, and no message stands in front of the window."""
         time.sleep(0.3)
@@ -410,16 +422,7 @@ class Typing(Session):
     def test_31_a_dialog(self):
         """When something of the shell still hangs on a dialog that closes, sway 1.12 ends as soon as the field behind it gets the
         keyboard. The shell sleeps meanwhile, so that it cannot be quicker than sway."""
-        def lines():
-            with open(self.log) as f:
-                return ["", *f.read().split("\n")[:-1]]
-
-        def shows(want):
-            end = time.monotonic() + 5
-            while lines()[-1] != want and time.monotonic() < end:
-                time.sleep(0.03)
-            self.assertEqual(lines()[-1], want, way)
-
+        open(self.log, "w").close()
         self.open("dialog")
         self.plug()
         ctl("shell", "typing zh")
@@ -429,15 +432,15 @@ class Typing(Session):
         for n, way in enumerate(("button", "shut", "key", "at once", "behind it"), 1):
             if way == "behind it":
                 self.hit(*"ni")
-                shows("window %s|ni" % ("\u597d" * (n - 1)))
+                self.shows("window %s|ni" % ("\u597d" * (n - 1)), way)
             self.say("open", self.log)
             if way == "at once":
                 self.hit(*"ni")
-            until(lambda: lines().count("open") == n, "the dialog")
+            until(lambda: self.lines().count("open") == n, "the dialog")
             time.sleep(0.5)
             if way in ("button", "shut", "key"):
                 self.hit(*"ni")
-                shows(words)
+                self.shows(words, way)
             if SHOTS:
                 ctl("dump", "view", "%s/dialog-%d.ppm" % (SHOTS, n))
             if way == "key":  # it goes through the shell
@@ -445,13 +448,43 @@ class Typing(Session):
             else:
                 shell.send_signal(signal.SIGSTOP)
                 self.click_at(size["w"] / 2, size["h"] / 2 + 75) if way == "button" else self.say("shut", self.log)
-            until(lambda: lines().count("shut") == n, "the end of the dialog")
+            until(lambda: self.lines().count("shut") == n, "the end of the dialog")
             time.sleep(0.3)
             shell.send_signal(signal.SIGCONT)
             time.sleep(0.3)
             self.assertIsNone(self.rig.running["sway"].poll(), "sway has ended: " + way)
             self.hit(*"hao", "space")
-            shows("window %s|" % ("\u597d" * n))
+            self.shows("window %s|" % ("\u597d" * n), way)
+
+    @unittest.skipUnless(GTK, "there is no C compiler, or no GTK 3 with its headers")
+    def test_32_a_dialog_that_stays(self):
+        """The same the other way round: it does not block the window behind it, and gets the keyboard when that one closes."""
+        self.plug()
+        ctl("shell", "typing zh")
+        words = "window |ni" + "".join("  %d%s" % w for w in enumerate(WORDS["ni"][:5], 1))
+        for _ in range(3):
+            open(self.log, "w").close()
+            self.open("dialog")
+            self.hit(*"ni")
+            self.shows("window |ni")
+            self.hit("esc")
+            self.say("free", self.log)
+            until(lambda: "open" in self.lines(), "the dialog")
+            time.sleep(0.5)
+            self.click_at(60, 20)  # in the field of the window, beside the dialog
+            self.hit(*"ni")
+            self.shows(words)
+            self.rig.running["shell"].send_signal(signal.SIGSTOP)
+            self.say("gone", self.log)
+            until(lambda: "gone" in self.lines(), "the end of the window")
+            time.sleep(0.3)
+            self.rig.running["shell"].send_signal(signal.SIGCONT)
+            time.sleep(0.3)
+            self.assertIsNone(self.rig.running["sway"].poll(), "sway has ended")
+            self.hit(*"hao", "space")
+            self.shows("dialog \u597d|")
+            self.say("end", self.log)
+            until(lambda: not window("dialog"), "the end of the application")
 
 
 if __name__ == "__main__":

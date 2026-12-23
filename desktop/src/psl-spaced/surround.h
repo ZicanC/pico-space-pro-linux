@@ -75,6 +75,7 @@ struct su
 	unsigned count;              // of all pictures until now
 	double yaw;                  // the front of the one that is shown
 	double hold;                 // nothing fades in before this time
+	double taken;                // when the last one took the place of another one
 	struct su_fade pic, room;    // of what is shown; of all of it (6.3)
 
 	uint8_t alpha[SU_SOFT], soft[SU_SOFT][256]; // from the edge inwards: opacity, and colours multiplied with it (8.4)

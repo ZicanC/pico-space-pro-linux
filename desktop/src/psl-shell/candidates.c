@@ -272,9 +272,11 @@ real_fit(bool want, bool busy)
  * The small bar. sway puts it below the text cursor, or above it when there is no room.
  *
  * When the window with the cursor closes, sway 1.12 hangs it on that window once more. The next text field that gets the
- * focus then makes sway use memory that is not there any more, and sway ends, with everything that runs in it. For a dialog
- * that is the field in the window behind it, at once. So there is no bar in a dialog (the words stand behind the pinyin,
- * typing.c), elsewhere it exists only while it can be seen, and it goes before a key that may close the window does.
+ * focus then makes sway use memory that is not there any more, and sway ends, with everything that runs in it. When a dialog
+ * goes, or the window behind one, sway itself gives the keyboard to the other of the two at once. So there is no bar while
+ * another window is in the same workspace (the words stand behind the pinyin, typing.c). For a window that is alone in its
+ * workspace the shell says who comes next, and the bar is gone by then. It exists only while it can be seen, and it goes
+ * before a key that may close the window does.
  */
 
 #define PAD 6.0
@@ -448,8 +450,8 @@ spot_at(double x, double y)
 void
 real_words(void)
 {
-	bool dialog = sway_in_dialog();
-	if (real.grab && can_show() && typing_by_real() && !dialog && (typing_words.input[0] || typing_waits())) {
+	bool never = sway_not_alone();
+	if (real.grab && can_show() && typing_by_real() && !never && (typing_words.input[0] || typing_waits())) {
 		ui_timer_stop(&bar.mark_timer);
 		bar.mark[0] = 0;
 		double w = place_words();
@@ -457,7 +459,7 @@ real_words(void)
 		show(w, 2 * PAD + LINE + (bar.nspots ? ROW : 0), draw_words);
 	} else if (!bar.mark[0]) {
 		hide();
-	} else if (dialog) {
+	} else if (never) {
 		real_left();
 	}
 }
@@ -486,7 +488,7 @@ real_aside(bool chinese)
 	if (!real.grab || !can_show() || keyboard_on()) {
 		return;
 	}
-	if (sway_in_dialog()) {
+	if (sway_not_alone()) {
 		typing_say(chinese);
 		return;
 	}

@@ -34,7 +34,7 @@ static struct settings told;  // what the shell knows, the message on its way in
 static struct settings holds; // the same without it
 static bool telling, refused; // a message is on its way; the last one was not taken
 static double told_t;         // when it knew the last change
-static int reload_timer;
+static int reload_timer, look_timer;
 
 enum key_kind
 {
@@ -212,7 +212,45 @@ settings_send(void)
  * The settings application.
  */
 
+#define LOOK_AGAIN 2.0 // seconds: is the shell there again?
+
 static void tell(void);
+static void look(void *data);
+
+static void
+status_got(int st, const char *out, void *data)
+{
+	(void)st;
+	(void)data;
+	if (refused && strstr(out, "\nshell connected=1")) {
+		refused = false;
+		shell_changed(CH_SETTINGS);
+	} else if (refused && !look_timer) {
+		look_timer = ui_timer(LOOK_AGAIN, look, NULL);
+	}
+}
+
+static void
+look(void *data)
+{
+	(void)data;
+	look_timer = 0;
+	if (refused && !ui_spawn((const char *const[]){"psl-spacectl", "status", NULL}, status_got, NULL)) {
+		look_timer = ui_timer(LOOK_AGAIN, look, NULL);
+	}
+}
+
+// The change is taken back, and settings_failed() until the shell is there again or has taken another one.
+static void
+not_taken(const struct settings *instead)
+{
+	refused = true;
+	settings = told = *instead;
+	ui_language(settings.language);
+	if (!look_timer) {
+		look_timer = ui_timer(LOOK_AGAIN, look, NULL);
+	}
+}
 
 static void
 tell_done(int st, const char *out, void *data)
@@ -221,10 +259,8 @@ tell_done(int st, const char *out, void *data)
 	(void)data;
 	telling = false;
 	told_t = ui_now();
-	refused = !WIFEXITED(st) || WEXITSTATUS(st) != 0;
-	if (refused) {
-		settings = told = holds;
-		ui_language(settings.language);
+	if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
+		not_taken(&holds);
 	}
 	shell_changed(CH_SETTINGS | CH_APPS);
 	tell();
@@ -244,14 +280,14 @@ tell(void)
 		snprintf(text, sizeof(text), "set %s %s", keys[i].name, value);
 		holds = told;
 		telling = ui_spawn((const char *const[]){"psl-spacectl", "shell", text, NULL}, tell_done, NULL);
-		refused = !telling;
+		refused = false;
 		if (telling) {
 			key_set(&told, &keys[i], value);
 			if (!strcmp(keys[i].name, "environment")) {
 				told.immersion = settings.immersion; // psl-shell changes it by itself, in the same way
 			}
 		} else {
-			settings = told;
+			not_taken(&holds);
 		}
 		return;
 	}

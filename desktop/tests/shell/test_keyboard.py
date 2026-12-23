@@ -1243,7 +1243,7 @@ class WithPinyin(Case):
         self.comp.meanwhile = [rnd.choice((done, nothing)) for _ in range(300)]
         some = ("n", "i", "ni", "hao", "ma", "shi", "shi", "nihao", "zhongwen", "nimen"), (*" " * 5, *"0135,-==", "Enter", "Esc", "Tab",
                 *["Backspace"] * 3, "Left")
-        return [k for i in range(60) for k in ([rnd.choice(some[1])] if i % 2 else rnd.choice(some[0]))] + ["Esc"] * 2
+        return [k for i in range(60) for k in ([rnd.choice(some[1])] if i % 2 or rnd.random() < 0.3 else rnd.choice(some[0]))] + ["Esc"] * 2
 
     def shows(self, preedit, cursor=None):
         """This is what the application shows of what is being composed; None: nothing"""
@@ -2062,6 +2062,8 @@ class Real(WithKeyboard):
         self.hit(*"shi", "=", ",")
         self.typed((WORDS["shi"][5] + "\uff0c",))
         self.assertEqual(self.comp.raw, [])
+        self.hit(*"shi", "=", "Tab")
+        self.typed((WORDS["shi"][5],), "Tab")
 
     def test_bar(self):
         """What it looks like, and what the pointer does with it"""
@@ -2219,6 +2221,15 @@ class Real(WithKeyboard):
         self.assertTrue(self.comp.bar)
         self.hit(" ")
         self.typed(("\u4f60\u597d",))
+        # That may also be one which changes nothing: men has three words, and no others.
+        for key in "4", "=", "-", "Down", "PageUp", "Left":
+            self.hit(*"men", "F5")
+            self.typed("F5")
+            self.s.wait(lambda: not self.comp.bar, text="it is gone")
+            self.hit(key)
+            self.s.wait(lambda: self.comp.bar, text="it is back after " + key)
+            self.shows("men", 2 if key == "Left" else None)
+            self.hit("Esc")
 
     def test_language(self):
         """Super and space is a command of sway."""
@@ -2583,10 +2594,9 @@ class WithSway(WithKeyboard):
         self.stands("ni")
         self.sway.dialog("app")
         self.stands("ni", WORDS["ni"][:5])
-        # The user goes to the window behind it and back.
+        # In the window behind it as well: when that one closes, it is the dialog that gets the keyboard at once.
         self.sway.event("focus", self.sway.cons["app"])
-        self.stands("ni")
-        self.sway.event("focus", self.sway.dialogs["app"])
+        self.s.settle()
         self.stands("ni", WORDS["ni"][:5])
         self.sway.dialog("app")
         self.stands("ni")

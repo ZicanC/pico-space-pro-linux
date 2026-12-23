@@ -3056,6 +3056,12 @@ sh_start(void)
 	if (!g.vptr_mgr || !g.seat) {
 		logmsg("shell: the compositor has no virtual pointers, nothing can be clicked in a window");
 	}
+	if (sh.nrestore > 0 && sp_vkbd_open()) {
+		// The last run may have ended in the middle of a zoom, and nobody has told the application that Ctrl is up. Only a change
+		// is told, so it has to go down first.
+		zwp_virtual_keyboard_v1_modifiers(sp.vkbd, SH_CTRL, 0, 0, 0);
+		zwp_virtual_keyboard_v1_modifiers(sp.vkbd, 0, 0, 0, 0);
+	}
 	logmsg("shell: listening on %s, %d windows from the last run", sh.path, sh.nrestore);
 }
 

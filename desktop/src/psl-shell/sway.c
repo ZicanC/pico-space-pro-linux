@@ -99,12 +99,11 @@ sway_con_find(long id)
 }
 
 bool
-sway_in_dialog(void)
+sway_not_alone(void)
 {
 	const struct win *w = win_focused();
 	const struct sway_desk *d = w ? sway_desk_find(w->id) : NULL;
-	const struct sway_con *c = d ? sway_con_find(d->focus) : NULL;
-	return c && c->dialog;
+	return d && d->cons > 1;
 }
 
 /*
@@ -363,7 +362,7 @@ on_tree(json_object *o)
 		sway_refresh(); // nothing is decided on what is out of date
 	} else {
 		wins_tree();
-		typing_changed(0); // it is another matter in a dialog
+		typing_changed(0); // there may be a dialog now
 	}
 	return true;
 }
@@ -391,9 +390,8 @@ on_window(json_object *o)
 		title_timer = title_timer ? title_timer : ui_timer(TITLE_STEP, titles, NULL);
 	} else if (!strcmp(change, "focus") && con) {
 		struct sway_desk *d = sway_desk_find(con->desk);
-		if (d && d->focus != con->id) { // from a window to its dialog or back
-			d->focus = con->id;
-			typing_changed(0);
+		if (d) {
+			d->focus = con->id; // from a window to its dialog or back
 		}
 	} else if (!strcmp(change, "new") || !strcmp(change, "close") || !strcmp(change, "move") || !strcmp(change, "floating") ||
 	           !strcmp(change, "fullscreen_mode")) {

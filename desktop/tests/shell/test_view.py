@@ -9,7 +9,7 @@ The package psl-desktop has to be installed, and sway, foot, dbus. PSL_SPACED an
 installed ones. PSL_VIEW_SHOTS: a folder for pictures of what can be seen after each test. When something goes wrong, the end
 of what the programs have said is printed, and the folder they have worked in stays (PSL_VIEW_KEEP=1: always).
 """
-import json, math, os, re, shutil, socket, struct, subprocess, sys, tempfile, time, unittest
+import json, math, os, re, shutil, signal, socket, struct, subprocess, sys, tempfile, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakespaced import decode, encode
@@ -950,6 +950,33 @@ class Desktop(Session):
         until(lambda: seen("dock"), "the dock")
         until(lambda: seen(BAR), "the bar")
 
+    def test_50a_psl_spaced_ends_in_the_middle_of_a_zoom(self):
+        """Ctrl is down then, and an application keeps it when nobody releases it: every scrolling would be a zoom."""
+        for how in signal.SIGTERM, signal.SIGKILL:
+            x, y, w, h = self.app()
+            wheel = lambda n: {e["button"] for e in told(self.rig, n) if e["type"] == "mouse" and e["button"] >= 64}
+            n = len(told(self.rig))
+            self.go(x - w / 5, y + h / 5)
+            time.sleep(0.25)
+            self.mouse.button(LEFT, True)
+            time.sleep(0.1)
+            self.mouse.wheel(1)
+            until(lambda: wheel(n) == {80}, "the zoom")
+            spaced = self.rig.running.pop("spaced")
+            spaced.send_signal(how)
+            spaced.wait(10)
+            self.rig.start("spaced", SPACED)
+            until(lambda: seen(APP) and seen("dock"), "the desktop", 20)
+            self.mouse.button(LEFT, False)
+            time.sleep(0.5)
+            n = len(told(self.rig))
+            self.go(x + w / 5, y - h / 5)
+            time.sleep(0.3)
+            self.mouse.wheel(-1)
+            until(lambda: wheel(n), "the wheel")
+            time.sleep(0.2)
+            self.assertEqual(wheel(n), {65}, "a plain one, after signal %d" % how)
+
     def test_51_the_shell_starts_again(self):
         self.app()
         self.rig.kill("shell")
@@ -1305,8 +1332,9 @@ class Desktop(Session):
         while time.monotonic() < begin + 2:
             self.assertTrue(bright(), "after %.2f s" % (time.monotonic() - begin))
         opens()
-        while time.monotonic() < begin + 4.5:
-            self.assertTrue(bright(), "after %.2f s" % (time.monotonic() - begin))
+        while time.monotonic() < begin + 4.5:  # a terminal is there a moment before what it shows, but it is not black
+            self.assertGreater(max(self.colour(self.picture(), *at)), 30, "after %.2f s" % (time.monotonic() - begin))
+        self.assertTrue(bright())
         # The picture of the view has the same as what is seen afterwards, not a black window that nobody has seen yet
         begin = closes("vacant")
         time.sleep(0.3)
