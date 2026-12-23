@@ -486,7 +486,7 @@ status_no_scenery(void)
 const char *
 status_scenery(const char *name)
 {
-	return status.preparing ? T("Getting ready", "正在准备") : name;
+	return status.preparing ? T("Preparing", "正在准备") : name;
 }
 
 static void

@@ -256,7 +256,7 @@ class Settings(Session):
                 until(lambda: self.scenery() == (["none"], 0), "the ring, and no immersion")
 
     def test_18_getting_ready(self):
-        """The picture of a scenery is computed first. Until it is there, "Getting ready" is below its card."""
+        """The picture of a scenery is computed first. Until it is there, "Preparing" is below its card."""
         def width():
             colour, (x, y) = self.window(), CARD["lake"]
             return len({i for i in range(x - 80, x + 80) for j in range(y + 56, y + 76) if max(colour(i, j)) > 0x80})

@@ -856,7 +856,6 @@ test_quick_choices(void)
 	su_free(&s);
 }
 
-// Whoever changes his mind does not wait: the last one stays for a while, and one that is being computed is not given up.
 static void
 test_back_again(void)
 {
@@ -916,6 +915,7 @@ test_back_again(void)
 	su_free(&s);
 }
 
+// Whoever changes his mind does not wait: the last one stays for a while, and one that is being computed is not given up.
 static void
 test_last_one(void)
 {

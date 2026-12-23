@@ -27,10 +27,15 @@ cc -std=c11 -Wall -Wextra -Werror -g -O1 -fsanitize=address,undefined -fno-sanit
   -lm -o /tmp/test_proto > "$RES/proto.log" 2>&1 && /tmp/test_proto /tmp >> "$RES/proto.log" 2>&1 && ! grep -q '^SKIP' "$RES/proto.log"
 verdict proto $? "$(tail -n1 "$RES/proto.log")"
 # 离线画出所有面板的所有状态：画布画不下、区域太小或者重叠时 psl-shell 自己会说出来，退出码不是 0。
+# 放不下的字以省略号结束。样例里故意写得太长的标题、名字和正文是这样，很窄的设置窗口（small）也允许；别的图里都要放得下。
+LONG='[a-z]*-long|menu-red|menu-faint|library-2|tasks|popup|settings-small'
 for lang in en zh; do
   mkdir -p "/tmp/shots-$lang"
   PSL_SHELL_LANGUAGE=$lang psl-shell --shots "/tmp/shots-$lang" > "$RES/shots-$lang.log" 2>&1
-  verdict "shots-$lang" $? "$(find "/tmp/shots-$lang" -name '*.png' | wc -l | tr -d ' ') 张图，$(tail -n1 "$RES/shots-$lang.log")"
+  rc=$?
+  cut=$(grep -E ', [1-9][0-9]* texts cut$' "$RES/shots-$lang.log" | grep -vE "/($LONG)[^/]*\.png:" | sed 's/:.*//; s/.*\///' | paste -sd ' ' -)
+  [ -z "$cut" ] || { rc=1; echo "有放不下的字：$cut" >> "$RES/shots-$lang.log"; }
+  verdict "shots-$lang" $rc "$(find "/tmp/shots-$lang" -name '*.png' | wc -l | tr -d ' ') 张图，$(tail -n1 "$RES/shots-$lang.log")"
 done
 for pair in "bars panels pinyin" "apps keyboard session" "view prefs" keyboard_view around; do   # 最多三个同时跑：测试按真实时间等，太多一起跑会互相拖慢
   for name in $pair; do part "$name" & done

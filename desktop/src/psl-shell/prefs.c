@@ -446,7 +446,7 @@ static void
 interaction(struct page *g)
 {
 	card(g, 2, 0);
-	choice(g, row(g, ROW, T("Pointing", "指向方式"), T("What you look at, or where your head points. While the eyes are not seen it is the head.", "看着哪里，或者头朝着哪里。眼睛没有数据时临时用头。"), CONTROL_W),
+	choice(g, row(g, ROW, T("Pointing", "指向方式"), T("What you look at, or where your head points. Without eye data it is the head.", "看着哪里，或者头朝着哪里。眼睛没有数据时临时用头。"), CONTROL_W),
 	       "pointing", pointings, N(pointings), settings.pointing);
 	choice(g, row(g, ROW, T("Pinch", "捏合力度"), T("How close the finger tips have to come: light 2.5 cm, standard 1.5 cm, firm 1 cm.", "两个指尖离多近算捏住：轻 2.5 厘米，标准 1.5 厘米，用力 1 厘米。"), CONTROL_W),
 	       "pinch", pinches, N(pinches), settings.pinch);

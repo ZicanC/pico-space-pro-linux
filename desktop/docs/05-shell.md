@@ -518,7 +518,7 @@ down up                                         动了但没有东西可拖
 | 消息 | 键 | 作用 |
 |---|---|---|
 | `hello` | `version=1` | 第一条消息 |
-| `panel` | `id kind w h scale`，附带一个 memfd | 建面板，或者给已有的面板换大小和画布（到这块画布的第一次 `commit` 才换，之前照旧画旧的）。`kind` 是 3.6 到 3.8、5.4 的名字。画布是 `w×scale` 列、`h×scale` 行，每行 `4×w×scale` 字节，cairo 的 `ARGB32`（预乘） |
+| `panel` | `id kind w h scale`，附带一个 memfd | 建面板，或者给已有的面板换大小和画布（到这块画布的第一次 `commit` 才换，之前照旧画旧的）。`kind` 是 `library`、`control`、`tasks`、`notes`、`dock`、`bar`、`menu`、`tip`、`corner`、`cursor`、`keyboard`、`dialog`、`power`、`toast`、`volume`、`immersion`、`popup`、`palm` 之一（3.4 到 3.8、4.1、5.4）。画布是 `w×scale` 列、`h×scale` 行，每行 `4×w×scale` 字节，cairo 的 `ARGB32`（预乘） |
 | `regions` | `id`，多个 `r=名字:种类:x,y,w,h` | 换掉整张区域表。种类是 `button`、`move`、`slider`、`scroll`、`area`，单位 dp |
 | `commit` | `id n x y w h` | 画布的这一块（像素）变了。收到 `done` 之前不能再改画布 |
 | `attach` | `id parent x y align lift` | 附着（3.6）。`align` 是 `below` 或 `above`。主人还没有时先记着，出现了再附上 |
@@ -584,7 +584,7 @@ down up                                         动了但没有东西可拖
 | `dump view <文件>` | 整个视野的画面（8.8）；画在平面上时是窗口里的那一张 |
 | `shell <文字>` | 转给外壳（`cmd`） |
 
-`psl-shell` 认识的 `cmd`：`open <面板>`、`close <面板>`、`toggle <面板>`、`launch <应用>`、`power`、`keyboard`、`notify <文字>`、`set <设置> <值>`、`minimise`、`close-window`（这两个作用于有焦点的窗口）、`screenshot [window|view]`（不写时按设置 `picture`）、`typing [zh|en]`（不写时换到另一个）、`type <文字>`（测试用，把文字打给有焦点的应用；按空格拆开，最多 31 个词）。`set` 和 `launch` 的最后一个参数是一个空格以后的整行（末尾的空格不算）：应用的名字里可以有空格。
+`psl-shell` 认识的 `cmd`：`open <面板>`、`close <面板>`、`toggle <面板>`、`launch <应用>`、`power`、`keyboard`、`notify <文字>`、`set <设置> <值>`、`minimise`、`close-window`（这两个作用于有焦点的窗口）、`screenshot [window|view]`（不写时按设置 `picture`）、`typing [zh|en]`（不写时换到另一个）、`type <文字>`（测试用，把文字打给有焦点的应用；按空格拆开，最多 30 个词）。`set` 和 `launch` 的最后一个参数是一个空格以后的整行（末尾的空格不算）：应用的名字里可以有空格。
 
 `nodes` 的一行：
 
@@ -802,7 +802,7 @@ surroundings can=yes scenery=lake ready=1 half=49.5 seen=1.000 front=30.0 safety
 
 一个单独的小程序（`/usr/lib/psl-desktop/psl-pinyin`），用 [librime](https://github.com/rime/librime) 和它的朙月拼音词库把拼音变成词，出来的是简体字。外壳第一次要打中文时启动它，用两根管道和它说话；它没了、卡住了，外壳照样在，字母照样能打，下次再启动它。它是可选的：没有装 `librime` 或者词库 `rime-luna-pinyin` 时它起不来，退出码 3，外壳就不给中文。
 
-- 词库直接用软件包里整理好的那份。怎样拆拼音、怎样变成简体，写在 `/usr/share/psl/pinyin/`。librime 由它们算出来的东西放在临时目录里（`XDG_RUNTIME_DIR`，没有就 `/tmp`），每次启动都重新算，几毫秒到几十毫秒，用完就删，所以不会过期，也不会坏。两处都写不进去、放不下时它起不来，退出码 1。
+- 词库直接用软件包里整理好的那份。怎样拆拼音、怎样变成简体，写在 `/usr/share/psl/pinyin/`，其中改写拼音的七条规则取自 [rime-luna-pinyin](https://github.com/rime/rime-luna-pinyin)（LGPL），文件里写明了是哪几条。librime 由它们算出来的东西放在临时目录里（`XDG_RUNTIME_DIR`，没有就 `/tmp`），每次启动都重新算，几毫秒到几十毫秒，用完就删，所以不会过期，也不会坏。两处都写不进去、放不下时它起不来，退出码 1。
 - 用户学到的词放在 `~/.local/share/psl-pinyin/`（`XDG_DATA_HOME`），只有自己能读：选过的词排到前面，一个字一个字选出来的新词也记住。刚定下来一个词就按退格，它就不记这个词。
 - 这个目录写不进去、磁盘满了、另一个 `psl-pinyin` 正在用它，都照样能打字，只是这一次不记。里面的数据库坏了，启动时先修，丢的只是坏的那一处附近的词；修不好就把它改名放在旁边（`luna_pinyin.userdb.old`），从头记。
 - 系统的字体里没有的字不出现在词里。
@@ -937,6 +937,6 @@ psl-desktopctl adopt <窗口 id> <宽x高> <sway 的容器号>
 |---|---|---|
 | `tests/shell/` 单元测试 | 任何有 C 编译器的机器 | 第 2 到第 7 节每条规则，随机输入不崩溃、不变量成立，协议的编码和解码，动画，环境的图和张开，平面画面和整个视野的画面的投影、混合和取样 |
 | 场景 `layers` | Builder VM | 运行时画的四边形、柱面、球面图层，和 OpenXR 规范算出来的比。动画和环境靠它们 |
-| 场景 `parts` | Builder VM | 装好的 `psl-shell`，不要头显和运行时：每个面板画成 PNG，区域不重叠、不小于最小尺寸、不出界、字放得下；再用替身 `psl-spaced` 驱动窗口条、面板、应用、键盘；`psl-pinyin` 用真的词库；最后用 8.7 的平面画面跑整个桌面（真的 sway、`psl-spaced` 和应用），用鼠标点、拖、滚动、改大小、打字、改设置、换环境 |
-| 场景 `around` | Builder VM，头显是 MR 输出 | 环境按沉浸度张开，走开 0.95 米露出房间，重置视图，关掉。画面上每个点的颜色和 Alpha 都和环境的整张图比 |
+| 场景 `parts` | Builder VM | 装好的 `psl-shell`，不要头显和运行时：每个面板画成 PNG，区域不重叠、不小于最小尺寸、不出界，外壳自己的字放得下（很窄的设置窗口除外）；再用替身 `psl-spaced` 驱动窗口条、面板、应用、键盘；`psl-pinyin` 用真的词库；最后用 8.7 的平面画面跑整个桌面（真的 sway、`psl-spaced` 和应用），用鼠标点、拖、滚动、改大小、打字、改设置、换环境 |
+| 场景 `around` | Builder VM，头显是 MR 输出 | 环境按沉浸度张开，走开 0.95 米露出房间，重置视图，关掉。画面上每隔 40 像素取一个点，颜色和 Alpha 都和环境的整张图比 |
 | 场景 `shell` 和 `desktop-shell` | Builder VM；QEMU，窗口上屏。完整的一条链 | 录制好的头、眼、手，从看图标到点进应用、滚动、移动、改大小、手心主页、重置视图、关闭、用拼音打一个词、打开环境，事件和画面都核对 |

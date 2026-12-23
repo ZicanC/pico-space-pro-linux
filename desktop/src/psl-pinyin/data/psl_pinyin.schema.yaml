@@ -1,4 +1,5 @@
 # 拼音怎样变成词（librime 的方案，docs/05-shell.md 9.10）。词和字频来自软件包 rime-luna-pinyin 的朙月拼音，这里只引用它。
+# algebra 的四条规则取自这个软件包的 pinyin.yaml，preedit_format 的三条取自它的 luna_pinyin.schema.yaml（https://github.com/rime/rime-luna-pinyin，LGPL）。
 # 键由 psl-pinyin.c 处理，只有字母、隔音符和改拼音的键交给 librime，所以没有标点、选单和切换方案的部分。
 schema:
   schema_id: psl_pinyin
@@ -29,7 +30,7 @@ speller:
     # 词库里“略”是 lve、“局”是 ju：lue 和 jv 也认
     - "derive/^([nl])ve$/$1ue/"
     - "derive/^([jqxy])u/$1v/"
-    # 只打声母：nh 你好，zhg 中国
+    # 只打声母也行：zhg 中国
     - "abbrev/^([a-z]).+$/$1/"
     - "abbrev/^([zcs]h).+$/$1/"
 
