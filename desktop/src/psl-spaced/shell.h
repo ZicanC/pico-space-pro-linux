@@ -11,6 +11,7 @@
  *   PSL_SPACED_SHELL=1             all of this instead of the layout file and the rules in space.h
  *   PSL_SPACED_SHELL_SOCKET=PATH   default $XDG_RUNTIME_DIR/psl-desktop/shell.sock
  *   PSL_SPACED_SHELL_SCALE=1|2     pixels per dp psl-shell is asked to draw with, default 1
+ *   PSL_SPACED_ENVIRONMENT=1       a small picture around the user, but also without a GPU (6.6): for tests
  *
  * A window has the same index in sh.nodes as its node in the rules engine. Its size in dp is the size of its output
  * in pixels.
@@ -189,6 +190,20 @@ static struct
 	int nsaved, nrestore;
 	int64_t restore_ns;
 } sh = {.listen_fd = -1, .fd = -1, .in_fd = -1, .spot.node = -1, .veil_alpha = -1, .moves = true};
+
+// What is around the user (6.6).
+static struct
+{
+	struct su su;    // which picture, how far it is open
+	int scenery;     // the setting, as env_find() says; -1: none
+	const char *can; // "yes"; "no": the runtime has no layer for it; "cpu": there is no GPU
+	struct sh_chain inside, next, ring; // the picture, the one that is still being written, the ring where it ends
+	unsigned number, next_number, ring_number; // of the pictures in them, 0: none
+	int next_rows;                             // so many of its rows are there
+	int ring_open;                             // it belongs to this opening
+	XrCompositionLayerEquirect2KHR layers[2];
+	XrCompositionLayerColorScaleBiasKHR scale;
+} sh_around = {.scenery = -1, .can = "no"};
 
 static int64_t
 sh_mono(void)
@@ -404,7 +419,7 @@ sh_log_event(const struct sc_event *e)
 	if (zoom || e->type == SC_EV_IMMERSION) {
 		sh_log_num("value", e->value);
 	}
-	if (e->type == SC_EV_LOCKED || e->type == SC_EV_SHOWN) {
+	if (e->type == SC_EV_LOCKED || e->type == SC_EV_SHOWN || e->type == SC_EV_SAFETY) {
 		sh_log_flag("on", e->flag);
 	}
 	if (drag || e->type == SC_EV_UP) {
@@ -719,6 +734,7 @@ sh_to_shell(const struct sc_event *e) // 8.3
 		sm_str(o, "name", sc_action_name(e->action));
 		sm_str(o, "by", sc_source_name(e->by));
 		break;
+	case SC_EV_SAFETY: sm_int(o, "on", e->flag); break;
 	default: return;
 	}
 	sh_send();
@@ -815,10 +831,10 @@ sh_union(struct sh_rect a, struct sh_rect b)
 }
 
 static bool
-sh_chain_make(struct sh_chain *c, int w, int h)
+sh_chain_make(struct sh_chain *c, int w, int h, bool once)
 {
 	*c = (struct sh_chain){.w = w, .h = h, .owner = -1};
-	if (!xr_ok(swapchain_create((uint32_t)w + 2 * SH_RIM, (uint32_t)h + 2 * SH_RIM, &c->handle), "xrCreateSwapchain")) {
+	if (!xr_ok(swapchain_create((uint32_t)w + 2 * SH_RIM, (uint32_t)h + 2 * SH_RIM, once, &c->handle), "xrCreateSwapchain")) {
 		return false;
 	}
 	c->count = swapchain_images(c->handle, c->images);
@@ -828,7 +844,7 @@ sh_chain_make(struct sh_chain *c, int w, int h)
 static int
 sh_chain_add(int w, int h, bool window) // -1: failed
 {
-	if (sh.nchains >= SH_MAX_CHAINS || !sh_chain_make(&sh.chains[sh.nchains], w, h)) {
+	if (sh.nchains >= SH_MAX_CHAINS || !sh_chain_make(&sh.chains[sh.nchains], w, h, false)) {
 		return -1;
 	}
 	sh.chains[sh.nchains].window = window;
@@ -845,7 +861,7 @@ sh_xr_ready(void)
 	} sizes[] = {{2304, 1792, 2}, {2880, 320, 1}, {1024, 1472, 2}, {576, 448, 1}, {640, 256, 22}}; // for 2 pixels per dp
 	int64_t t0 = sh_mono();
 	double mb = 0;
-	if (!sh_chain_make(&sh.veil, 16, 16)) {
+	if (!sh_chain_make(&sh.veil, 16, 16, false)) {
 		DIE("shell: not a single swapchain can be made");
 	}
 	for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
@@ -861,6 +877,13 @@ sh_xr_ready(void)
 	}
 	sh.restore_ns = sh_mono() + SH_RESTORE_MS * SH_MS;
 	logmsg("shell: %d swapchains, %.0f MiB, in %.2f s", sh.nchains, mb, (double)(sh_mono() - t0) / 1e9);
+
+	const char *e = getenv("PSL_SPACED_ENVIRONMENT");
+	bool small = e && !strcmp(e, "1");
+	sh_around.can = g.view ? "yes" : !sp.have_around ? "no" : g.vk.cpu && !small ? "cpu" : "yes";
+	su_init(&sh_around.su, small ? 1024 : 4096);
+	sh.core.cfg.mr = g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND;
+	logmsg("shell: pictures of other surroundings: %s", sh_around.can);
 }
 
 static int
@@ -1027,9 +1050,9 @@ sh_window_row(const struct sh_window *win, int y, uint32_t *d)
 }
 
 static uint32_t *
-sh_staging(const struct sh_chain *c) // enough for a whole image
+sh_staging(int w, int h) // enough for a picture of this size and its rim
 {
-	size_t need = (size_t)(c->w + 2 * SH_RIM) * (size_t)(c->h + 2 * SH_RIM) * 4;
+	size_t need = (size_t)(w + 2 * SH_RIM) * (size_t)(h + 2 * SH_RIM) * 4;
 	if (sh.staging.size < need) {
 		staging_destroy(&sh.staging);
 		staging_create(&sh.staging, need);
@@ -1043,6 +1066,14 @@ sh_copy(struct sh_rect r) // where the staging memory goes
 	return (VkBufferImageCopy){.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
 	                           .imageOffset = {r.x0 + SH_RIM, r.y0 + SH_RIM, 0},
 	                           .imageExtent = {(uint32_t)(r.x1 - r.x0), (uint32_t)(r.y1 - r.y0), 1}};
+}
+
+static void
+sh_ordered(uint32_t *px, size_t n) // B G R A in memory: the order of the format of the swapchains
+{
+	for (size_t i = 0; !g.format_bgra && i < n; i++) {
+		px[i] = (px[i] & 0xff00ff00u) | (px[i] >> 16 & 255) | (px[i] & 255) << 16;
+	}
 }
 
 // Fills the staging memory with a part of the picture of a node; what is outside of it is transparent.
@@ -1063,9 +1094,7 @@ sh_stage(int n, struct sh_rect r, uint32_t *to)
 		} else {
 			memcpy(d, s->panel.px + (size_t)y * (size_t)s->pw + x0, w * 4);
 		}
-		for (size_t x = 0; !g.format_bgra && x < w; x++) {
-			d[x] = (d[x] & 0xff00ff00u) | (d[x] >> 16 & 255) | (d[x] & 255) << 16;
-		}
+		sh_ordered(d, w);
 		memset(to, 0, left * 4);
 		memset(d + w, 0, (width - left - w) * 4);
 	}
@@ -1091,12 +1120,184 @@ sh_upload(int n, int w, int h)
 	struct sh_chain *c = &sh.chains[s->chain];
 	uint32_t i = swapchain_acquire(c->handle);
 	VkBufferImageCopy region = sh_copy(c->stale[i]);
-	sh_stage(n, c->stale[i], sh_staging(c));
+	sh_stage(n, c->stale[i], sh_staging(c->w, c->h));
 	swapchain_write(c->handle, c->images[i], &sh.staging, &region);
 	c->stale[i] = (struct sh_rect){0};
 	s->dirty = false;
 	s->uploads++;
 	return true;
+}
+
+/*
+ * What is around the user (6.6): the picture in a swapchain with a single image, and the ring in which it ends in a small one.
+ * The flat view has neither of them, it draws sh_surroundings() itself.
+ */
+
+#define SH_AROUND_ROWS 256 // are uploaded in one frame: 4 MB
+_Static_assert(SH_RIM == 1, "su_row() makes a rim of one pixel");
+
+static bool
+sh_moves(void) // 3.11
+{
+	return sh.moves && (g.view || sp.have_fade);
+}
+
+// After the step of the rules.
+static void
+sh_around_step(bool still)
+{
+	const struct sc *c = &sh.core;
+	const struct su_want want = {
+	    .t = c->t,
+	    .still = still,
+	    .moves = sh_moves(),
+	    .scenery = strcmp(sh_around.can, "yes") ? -1 : sh_around.scenery,
+	    .v = sc_immersion_drawn(c),
+	    .yaw = c->front * SU_PI / 180,
+	    .room = c->room,
+	};
+	unsigned number;
+	if (g.view && su_fresh(&sh_around.su, &number)) {
+		su_loaded(&sh_around.su);
+	}
+	su_step(&sh_around.su, &want);
+}
+
+// What is seen of it in this frame, for others who draw it. surround.h says how long its pixels are there.
+static struct su_view
+sh_surroundings(void)
+{
+	return sh_around.su.view;
+}
+
+// Rows y0 ... y1 - 1 of an image. top: the row of the picture that is in its first one; open: 0, or where the ring ends.
+static void
+sh_around_write(const struct sh_chain *c, uint32_t image, const uint32_t *px, int top, int open, int y0, int y1)
+{
+	const int wide = c->w + 2 * SH_RIM;
+	uint32_t *to = sh_staging(c->w, y1 - y0);
+	for (int y = y0; y < y1; y++, to += wide) {
+		su_row(&sh_around.su, px, top + y, open, to);
+		sh_ordered(to, (size_t)wide);
+	}
+	VkBufferImageCopy region = sh_copy((struct sh_rect){-SH_RIM, y0, c->w + SH_RIM, y1});
+	swapchain_copy(c->images[image], &sh.staging, &region);
+}
+
+static void
+sh_around_free(struct sh_chain *c)
+{
+	if (c->handle != XR_NULL_HANDLE) {
+		swapchain_destroy(c->handle);
+	}
+	*c = (struct sh_chain){0};
+}
+
+static bool
+sh_around_make(void) // for the next picture
+{
+	const struct su *s = &sh_around.su;
+	struct sh_chain *next = &sh_around.next, *ring = &sh_around.ring;
+	if ((ring->handle == XR_NULL_HANDLE && !sh_chain_make(ring, s->w, s->edge, false)) || !sh_chain_make(next, s->w, s->h, true)) {
+		return false;
+	}
+	swapchain_acquire(next->handle);
+	return true;
+}
+
+// Every picture gets a swapchain. It is written in the course of several frames, and replaces the last one in the frame in
+// which the picture is shown.
+static void
+sh_around_load(void)
+{
+	struct su *s = &sh_around.su;
+	struct sh_chain *next = &sh_around.next;
+	const unsigned shown = su_number(s);
+	unsigned number;
+	const uint32_t *px = su_fresh(s, &number);
+	if (px && next->handle == XR_NULL_HANDLE && !sh_around_make()) {
+		sh_around.can = "no"; // no memory: from now on as without it
+		return;
+	}
+	if (px) {
+		int from = sh_around.next_number == number ? sh_around.next_rows : -SH_RIM, to = from + SH_AROUND_ROWS;
+		to = to < s->h + SH_RIM ? to : s->h + SH_RIM;
+		sh_around_write(next, 0, px, 0, 0, from, to);
+		sh_around.next_number = number;
+		sh_around.next_rows = to;
+		if (to == s->h + SH_RIM) {
+			su_loaded(s);
+		}
+	} else if (shown == sh_around.number && !s->loaded) {
+		sh_around_free(next); // something else has been chosen meanwhile
+	}
+	if (shown != sh_around.number) {
+		sh_around_free(&sh_around.inside);
+		if (shown) {
+			swapchain_release(next->handle);
+			sh_around.inside = *next;
+			*next = (struct sh_chain){0};
+		}
+		sh_around.number = shown;
+	}
+}
+
+static void
+sh_around_ring(void)
+{
+	const struct su_view v = sh_surroundings();
+	const struct sh_chain *c = &sh_around.ring;
+	struct su_part inside, ring;
+	if (!v.px) {
+		return;
+	}
+	su_parts(&v, &inside, &ring);
+	if (ring.y0 < ring.y1 && (sh_around.ring_number != sh_around.number || sh_around.ring_open != ring.y1)) {
+		uint32_t i = swapchain_acquire(c->handle);
+		sh_around_write(c, i, v.px, ring.y0, ring.y1, -SH_RIM, ring.y1 - ring.y0 + SH_RIM);
+		swapchain_release(c->handle);
+		sh_around.ring_number = sh_around.number;
+		sh_around.ring_open = ring.y1;
+	}
+}
+
+// Its layers, first to last. Returns how many there are.
+static uint32_t
+sh_around_layers(const XrCompositionLayerBaseHeader **out)
+{
+	const struct su_view v = sh_surroundings();
+	struct su_part part[2];
+	double q[4];
+	uint32_t count = 0;
+	if (!v.px) {
+		return 0;
+	}
+	su_parts(&v, &part[0], &part[1]);
+	su_turn(v.yaw, q);
+	sh_around.scale = (XrCompositionLayerColorScaleBiasKHR){.type = XR_TYPE_COMPOSITION_LAYER_COLOR_SCALE_BIAS_KHR,
+	                                                        .colorScale = {1, 1, 1, (float)v.a}};
+	for (int i = 0; i < 2; i++) {
+		XrCompositionLayerEquirect2KHR *l = &sh_around.layers[i];
+		if (part[i].y0 == part[i].y1) {
+			continue;
+		}
+		*l = (XrCompositionLayerEquirect2KHR){
+		    .type = XR_TYPE_COMPOSITION_LAYER_EQUIRECT2_KHR,
+		    .next = v.a < 1 ? &sh_around.scale : NULL,
+		    .layerFlags = i > 0 || v.a < 1 ? XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT : 0,
+		    .space = g.stage_space,
+		    .eyeVisibility = XR_EYE_VISIBILITY_BOTH,
+		    .subImage = {.swapchain = i ? sh_around.ring.handle : sh_around.inside.handle,
+		                 .imageRect = {{SH_RIM, SH_RIM}, {v.w, part[i].y1 - part[i].y0}}},
+		    .pose = {.orientation = {(float)q[0], (float)q[1], (float)q[2], (float)q[3]}},
+		    .radius = 0, // infinitely far away
+		    .centralHorizontalAngle = (float)(2 * SU_PI),
+		    .upperVerticalAngle = (float)part[i].upper,
+		    .lowerVerticalAngle = (float)part[i].lower,
+		};
+		out[count++] = (const XrCompositionLayerBaseHeader *)l;
+	}
+	return count;
 }
 
 /*
@@ -1555,6 +1756,11 @@ sh_on_set(const struct sm_msg *m)
 	if (!strcmp(v, "0") || !strcmp(v, "1")) {
 		cfg->typing = v[0] == '1';
 	}
+	v = sm_get_or(m, "environment", "");
+	if (!strcmp(v, "none") || env_find(v) >= 0) {
+		sh_around.scenery = env_find(v);
+		sc_set_scenery(&sh.core, sh_around.scenery >= 0);
+	}
 }
 
 static void
@@ -1600,11 +1806,17 @@ sh_on_hello(const struct sm_msg *m)
 	sm_int(o, "version", SM_VERSION);
 	sm_int(o, "scale", sh.scale);
 	sm_int(o, "mr", g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND);
+	sm_str(o, "surroundings", sh_around.can);
 	sh_send();
 	for (int n = 0; n < SC_MAX_NODES; n++) {
 		sh.nodes[n].win.told.sent = false;
 	}
 	sh_tell_windows();
+	if (sh.core.far) { // it has not been told (6.7)
+		o = sh_msg("safety");
+		sm_int(o, "on", 1);
+		sh_send();
+	}
 	logmsg("shell: psl-shell is connected");
 }
 
@@ -2168,6 +2380,7 @@ sh_step(bool rendered)
 	bool still = sp.clock_on && !live; // no time passes
 	if (still && !first) {
 		mo_step(&sh.motion, &sh.core, true); // panels may have come, gone or changed all the same
+		sh_around_step(true);
 		return;
 	}
 	memset(&in, 0, sizeof(in));
@@ -2189,8 +2402,9 @@ sh_step(bool rendered)
 	}
 	sc_step(&sh.core, &in);
 	sh_drain();
-	mo_switch(&sh.motion, sh.moves && (g.view || sp.have_fade));
+	mo_switch(&sh.motion, sh_moves());
 	mo_step(&sh.motion, &sh.core, still);
+	sh_around_step(still);
 	for (int k = 0; k < MO_GHOSTS; k++) {
 		if (!mo_ghost(&sh.motion, k)) {
 			sh_ghost_end(k);
@@ -2206,8 +2420,9 @@ static struct
 {
 	XrCompositionLayerQuad quads[MO_ITEMS + 1];
 	XrCompositionLayerColorScaleBiasKHR scales[MO_ITEMS + 1];
-	const XrCompositionLayerBaseHeader *layers[MO_ITEMS + 1];
 	uint32_t count;
+	const XrCompositionLayerBaseHeader *layers[2 + MO_ITEMS + 1]; // what is around the user, then the quads
+	uint32_t nlayers;
 	XrCompositionLayerQuad windows[MAX_WINDOWS]; // the same once more, for the frame log
 	struct window *shown[MAX_WINDOWS];
 	uint32_t nwindows;
@@ -2239,7 +2454,7 @@ sh_layer(XrSpace space, const struct sh_chain *c, int pw, int ph, const struct s
 		                                           .colorScale = {(float)dim, (float)dim, (float)dim, (float)a}};
 		l->next = k;
 	}
-	sh_frame.layers[sh_frame.count++] = (const XrCompositionLayerBaseHeader *)l;
+	sh_frame.count++;
 }
 
 // A black layer in front of the camera picture that lets a part of it through; alpha: 0 ... 255.
@@ -2250,7 +2465,7 @@ sh_veil(int alpha, double size)
 	struct sh_chain *c = &sh.veil;
 	if (sh.veil_alpha != alpha) {
 		const struct sh_rect all = {-SH_RIM, -SH_RIM, c->w + SH_RIM, c->h + SH_RIM};
-		uint32_t *to = sh_staging(c);
+		uint32_t *to = sh_staging(c->w, c->h);
 		for (int k = 0; k < (all.x1 - all.x0) * (all.y1 - all.y0); k++) {
 			to[k] = (uint32_t)alpha << 24;
 		}
@@ -2268,9 +2483,11 @@ sh_layers(void)
 {
 	static struct mo_draw draw[MO_ITEMS];
 	const struct sc *c = &sh.core;
+	const int dark = (int)lround(255 * sh_around.su.veil);
 	sh_frame.count = sh_frame.nwindows = 0;
-	if (g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND && !c->room && lround(255 * c->immersion) > 0) {
-		sh_veil((int)lround(255 * c->immersion), 60); // as wide as anybody can see (6.5)
+	sh_frame.nlayers = g.view ? 0 : sh_around_layers(sh_frame.layers);
+	if (g.blend_mode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND && dark > 0) {
+		sh_veil(dark, 60); // as wide as anybody can see (6.5)
 	}
 	int count = mo_draw_list(&sh.motion, c, draw, MO_ITEMS);
 	for (int i = 0; i < count; i++) {
@@ -2289,8 +2506,11 @@ sh_layers(void)
 			sh_frame.shown[sh_frame.nwindows++] = s->win.w;
 		}
 	}
-	if (sh_frame.count == 0) {
+	if (sh_frame.nlayers + sh_frame.count == 0) {
 		sh_veil(0, 0.001); // without any layer the runtime goes on showing the last frame
+	}
+	for (uint32_t i = 0; i < sh_frame.count; i++) {
+		sh_frame.layers[sh_frame.nlayers++] = (const XrCompositionLayerBaseHeader *)&sh_frame.quads[i];
 	}
 }
 
@@ -2307,6 +2527,10 @@ sh_pictures(void)
 			sh_upload(n, p->on.pw, p->on.ph);
 		}
 	}
+	if (!g.view) {
+		sh_around_load();
+		sh_around_ring();
+	}
 }
 
 static void
@@ -2317,7 +2541,7 @@ sh_xr_frame(void)
 	XR_MUST(xrBeginFrame(g.session, NULL), "xrBeginFrame");
 	sp_frame_begin(fs.shouldRender); // replay: this frame of the recording, before any pose is read
 	int64_t locate_ns = sh_mono();
-	sh_frame.count = sh_frame.nwindows = 0;
+	sh_frame.count = sh_frame.nlayers = sh_frame.nwindows = 0;
 	if (fs.shouldRender) {
 		locate_head(fs.predictedDisplayTime);
 		if (sp.live) {
@@ -2330,9 +2554,9 @@ sh_xr_frame(void)
 		sh_pictures();
 		sh_layers();
 	}
-	frame_end(fs.predictedDisplayTime, sh_frame.layers, sh_frame.count);
+	frame_end(fs.predictedDisplayTime, sh_frame.layers, sh_frame.nlayers);
 	if (g.frames == 1) {
-		logmsg("frame 1 submitted, %u layers", sh_frame.count);
+		logmsg("frame 1 submitted, %u layers", sh_frame.nlayers);
 	}
 	sh_state_save();
 	frame_log_write(fs.predictedDisplayTime, locate_ns, sh_frame.windows, sh_frame.shown, sh_frame.nwindows);
@@ -2548,8 +2772,12 @@ sh_status(struct reply *r)
 	for (int i = 0; i < sh.nchains; i++) {
 		used += sh.chains[i].owner >= 0;
 	}
-	rprintf(r, "shell connected=%d scale=%d nodes=%d swapchains=%d/%d room=%d immersion=%.3f layers=%u\n", sh.greeted, sh.scale, nodes, used,
-	        sh.nchains, sh.core.room, sh.core.immersion, sh_frame.count);
+	rprintf(r, "shell connected=%d scale=%d nodes=%d swapchains=%d/%d room=%d immersion=%.3f layers=%u\n", sh.greeted, sh.scale,
+	        nodes, used, sh.nchains, sh.core.room, sh.core.immersion, sh_frame.nlayers);
+	const struct su_view v = sh_surroundings();
+	rprintf(r, "surroundings can=%s scenery=%s ready=%d half=%.1f seen=%.3f front=%.1f safety=%.3f\n", sh_around.can,
+	        sh_around.scenery < 0 ? "none" : env_info(sh_around.scenery)->id, su_ready(&sh_around.su, sh_around.scenery),
+	        v.half * 180 / SU_PI, v.a, sh.core.front, sh.core.safety);
 }
 
 static void
@@ -2621,5 +2849,9 @@ sh_stop(void)
 		swapchain_destroy(sh.chains[i].handle);
 	}
 	swapchain_destroy(sh.veil.handle);
+	sh_around_free(&sh_around.inside);
+	sh_around_free(&sh_around.next);
+	sh_around_free(&sh_around.ring);
+	su_free(&sh_around.su);
 	staging_destroy(&sh.staging);
 }

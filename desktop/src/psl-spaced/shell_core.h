@@ -24,6 +24,7 @@
 #define SC_MAX_EVENTS 256
 #define SC_NAME 32
 #define SC_DP_M 0.0008 // metres per dp at scale 1
+#define SC_SEEN 0.02   // of less immersion nothing is drawn (6.6)
 
 struct sc_pose
 {
@@ -232,8 +233,9 @@ enum sc_event_type
 	SC_EV_FOCUS,         // node: the window the keyboard should go to; -1: none
 	SC_EV_IMMERSION,     // value, phase: SC_MOVE for every change, SC_END one second after the last one
 	SC_EV_ACTION,        // action, by
+	SC_EV_SAFETY,        // flag: the user has walked out of the safety circle, or is back (6.7)
 };
-// "hover", "point", "down", "long", "drag", "up", "click", "move", "resize", "zoom", "locked", "shown", "focus", "immersion", "action"
+// "hover", "point", "down", "long", "drag", "up", "click", "move", "resize", "zoom", "locked", "shown", "focus", "immersion", "action", "safety"
 const char *sc_event_name(enum sc_event_type type);
 
 enum sc_reason
@@ -303,6 +305,7 @@ struct sc_config
 	bool palm;           // the palm button is used
 	bool touch;          // fingers can touch things (5.5)
 	bool typing;         // there is a real keyboard: hands that lie on it do not pinch (5.7)
+	bool mr;             // the room is seen behind everything, so immersion hides it (6.5)
 };
 
 /*
@@ -433,8 +436,15 @@ struct sc
 	double palm_t0, palm_p0[3];
 
 	struct sc_keystate keys[SC_KEYS];
-	double immersion, immersion_t; // immersion_t: time of the last change, or -1 when SC_END was sent
+	double immersion, immersion_t; // as it was set; immersion_t: time of the last change, or -1 when SC_END was sent
 	bool room;
+
+	// other surroundings (6.6) and the safety circle (6.7)
+	bool scenery;     // a picture of them is chosen
+	double front;     // its front: yaw, degrees
+	double circle[3]; // where the head was at first, or when the view was recentered last
+	double safety;    // 0 ... 1: this much of the immersion is drawn
+	bool far;         // SC_EV_SAFETY has said that the user has walked out of the circle
 };
 
 /*
@@ -476,6 +486,8 @@ void sc_home(struct sc *c, enum sc_source by);
 void sc_recenter(struct sc *c, enum sc_source by);
 void sc_room(struct sc *c, bool on, enum sc_source by);
 void sc_set_immersion(struct sc *c, double value);
+double sc_immersion_drawn(const struct sc *c); // less than what was set when the user has walked away (6.7)
+void sc_set_scenery(struct sc *c, bool on);    // a picture of other surroundings is chosen, or none (6.6)
 void sc_set_window_k(struct sc *c, double k); // cfg.window_k; the windows have their new size at once, not with the next frame
 
 // One frame.
@@ -498,6 +510,7 @@ int sc_draw_list(const struct sc *c, struct sc_draw *out, int max);
 double sc_law(double distance, double k);       // metres per dp of 2.2
 double sc_kind_k(const struct sc *c, enum sc_kind kind);
 double sc_ease(double x);                       // the curve of all movements (3.4), 0 ... 1
+double sc_ease_back(double v);                  // the x with sc_ease(x) = v
 void sc_neck(const struct sc_pose *head, double out[3]); // 4.4
 // The orientation of a node at p for a head at head_p (2.3). panel: the rule for panels instead of windows.
 void sc_facing(const double head_p[3], const double p[3], bool panel, double out_q[4]);

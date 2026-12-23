@@ -680,12 +680,12 @@ test_names(void)
 	static const char *const sources[] = {"none", "eyes", "head", "ctrl_left", "ctrl_right", "touch_left", "touch_right",
 	                                      "palm", "key", "program"};
 	static const char *const events[] = {"hover", "point", "down", "long", "drag", "up", "click", "move", "resize", "zoom", "locked",
-	                                     "shown", "focus", "immersion", "action"};
+	                                     "shown", "focus", "immersion", "action", "safety"};
 	static const char *const reasons[] = {"asked", "home", "replaced", "window", "outside", "away", "parent", "only", "room",
 	                                      "empty", "hand"};
 	static const char *const actions[] = {"home", "control", "recenter", "room_on", "room_off", "pointing", "screenshot",
 	                                      "volume_up", "volume_down"};
-	OK(COUNT(sources) == SC_BY_PROGRAM + 1 && COUNT(events) == SC_EV_ACTION + 1);
+	OK(COUNT(sources) == SC_BY_PROGRAM + 1 && COUNT(events) == SC_EV_SAFETY + 1);
 	OK(COUNT(reasons) == SC_WHY_HAND + 1 && COUNT(actions) == SC_ACT_VOLUME_DOWN + 1);
 	for (int i = 0; i < COUNT(events); i++) {
 		OK(!strcmp(sc_event_name((enum sc_event_type)i), events[i]));
@@ -6791,6 +6791,272 @@ test_immersion(void)
 	OK(nev == 2 && event(SC_EV_IMMERSION, -1)->phase == SC_END);
 }
 
+static void
+faces_to(double yaw, double pitch) // in the next frame
+{
+	head(in.head.p[0], in.head.p[1], in.head.p[2], yaw, pitch);
+	frames(1);
+}
+
+// 6.6: where the front of other surroundings is.
+static void
+test_front(void)
+{
+	start(100);
+	head(0.3, 1.6, 0.2, 25, 10);
+	DO(sc_set_scenery(&c, true)); // as it was at the end of the last session: before anybody knows where the user is
+	DO(sc_set_immersion(&c, 0.5));
+	NEAR(sc_immersion_drawn(&c), 0.5, 0);
+	frames(1);
+	NEAR(c.front, 25, 1e-9);
+	NEAR(sc_immersion_drawn(&c), 0.5, 0);
+	faces_to(-40, 0);
+	rest(1);
+	NEAR(c.front, 25, 1e-9); // it stays where it is while the user looks around
+	DO(sc_set_scenery(&c, true)); // another one in place of this one
+	DO(sc_set_immersion(&c, 1));
+	DO(sc_set_immersion(&c, 0.1));
+	NEAR(c.front, 25, 1e-9);
+	DO(sc_set_scenery(&c, false));
+	NEAR(c.front, 25, 1e-9); // the old one is still seen for a moment
+	DO(sc_set_scenery(&c, true));
+	NEAR(c.front, -40, 1e-9);
+	// From nothing: with the crown, and with a slider that has stopped just above nothing, where nobody sees anything yet.
+	DO(sc_crown_turn(&c, -1, now));
+	faces_to(70, 80);
+	DO(sc_crown_turn(&c, 0.05, now));
+	NEAR(c.front, 70, 1e-6);
+	DO(sc_set_immersion(&c, 0.01));
+	faces_to(-100, -20);
+	NEAR(c.front, 70, 1e-6);
+	DO(sc_set_immersion(&c, 0.015));
+	NEAR(c.front, 70, 1e-6);
+	DO(sc_set_immersion(&c, 0.3));
+	NEAR(c.front, -100, 1e-9);
+	// The room is looked at in between; a window comes up somewhere else (6.4).
+	faces_to(110, 0);
+	DO(sc_room(&c, true, SC_BY_KEY));
+	rest(1);
+	DO(sc_room(&c, false, SC_BY_KEY));
+	NEAR(c.front, -100, 1e-9);
+	win = add_window("w");
+	DO(sc_window_place(&c, win, -1));
+	NEAR(sc_yaw_deg(c.origin.q), 110, 1e-9);
+	NEAR(c.front, -100, 1e-9);
+	key(SC_KEY_CROWN, true);
+	rest(0.51);
+	OK(action(SC_ACT_RECENTER, SC_BY_KEY) == 1);
+	NEAR(c.front, 110, 1e-9);
+	key(SC_KEY_CROWN, false);
+	// Without a camera picture there is no circle: whoever walks away keeps all of it.
+	head(5, 1.6, 0, 0, 0);
+	DO(sc_set_immersion(&c, 1));
+	rest(1);
+	NEAR(sc_immersion_drawn(&c), 1, 0);
+	OK(!c.far && count(SC_EV_SAFETY) == 0);
+}
+
+// The user stands so far from the middle of the circle, in some direction, and stays there.
+static void
+stand_away(double d)
+{
+	static int way;
+	double a = 2.4 * way++;
+	head(d * cos(a), way % 2 ? 0.9 : 1.9, d * sin(a), in.head.p[0] > 0 ? 50 : -90, 0); // sitting or on tiptoe
+	rest(0.4);
+}
+
+// 6.7
+static void
+test_circle(void)
+{
+	static const struct {
+		double d, drawn;
+	} t[] = {{0, 1}, {0.5, 1}, {0.6, 0.9}, {1, 0.5}, {1.4, 0.1}, {1.5, 0}, {1.6, 0}, {4, 0}, {1.25, 0.25}, {0.3, 1}};
+	scene(false);
+	c.cfg.mr = true;
+	for (int k = 0; k < 3; k++) {
+		double v = k == 0 ? 1 : k == 1 ? 0.7 : 0.521;
+		DO(sc_set_immersion(&c, v));
+		for (int i = 0; i < COUNT(t); i++) {
+			stand_away(t[i].d);
+			NEAR(sc_immersion_drawn(&c), v * t[i].drawn, 1e-9);
+			OK(c.immersion == v);
+			OK(c.far == (t[i].d > 0.5)); // back at 0.3
+		}
+	}
+	// Whoever sees enough of the room anyway is left alone.
+	DO(sc_set_immersion(&c, 0.52));
+	clear();
+	stand_away(3);
+	NEAR(sc_immersion_drawn(&c), 0.52, 0);
+	OK(count(SC_EV_SAFETY) == 0);
+	// Not faster than in 0.3 s from everything to nothing, and back.
+	head(0, 1.6, 0, 0, 0);
+	DO(sc_set_immersion(&c, 1));
+	rest(1);
+	head(3, 1.6, 0, 0, 0);
+	double t0 = now;
+	frame_at(t0 + 0.03);
+	NEAR(sc_immersion_drawn(&c), 0.9, 1e-9);
+	frame_at(t0 + 0.24);
+	NEAR(sc_immersion_drawn(&c), 0.2, 1e-9);
+	frame_at(t0 + 0.24);
+	NEAR(sc_immersion_drawn(&c), 0.2, 1e-9);
+	frame_at(t0 + 0.32);
+	NEAR(sc_immersion_drawn(&c), 0, 0);
+	DO(sc_recenter(&c, SC_BY_PROGRAM));
+	NEAR(sc_immersion_drawn(&c), 0, 0); // it does not close all at once
+	frame_at(t0 + 0.38);
+	NEAR(sc_immersion_drawn(&c), 0.2, 1e-9);
+	frame_at(t0 + 0.61);
+	frame_at(t0 + 0.63);
+	NEAR(sc_immersion_drawn(&c), 1, 0);
+	// Turned down while the user is away: the little that is left of it comes back.
+	head(4.6, 1.6, 0, 0, 0);
+	rest(0.5);
+	NEAR(sc_immersion_drawn(&c), 0, 0);
+	DO(sc_set_immersion(&c, 0.4));
+	rest(0.15);
+	NEAR(sc_immersion_drawn(&c), 0.2, 0.01);
+	rest(0.2);
+	NEAR(sc_immersion_drawn(&c), 0.4, 0);
+	// Nobody has been seen yet: the middle is where the head is found, not where the windows of the last run belong.
+	start(100);
+	c.cfg.mr = true;
+	in.head_valid = false;
+	DO(sc_set_origin(&c, ((const double[3]){0, 1.6, 0}), 90));
+	DO(sc_set_immersion(&c, 1));
+	head(3, 1.6, 0, 10, 0);
+	rest(1);
+	NEAR(sc_immersion_drawn(&c), 1, 0);
+	in.head_valid = true;
+	rest(1);
+	NEAR(sc_immersion_drawn(&c), 1, 0);
+	OK(count(SC_EV_SAFETY) == 0);
+	// The head is lost out there: it stays as it is.
+	head(4, 1.6, 0, 10, 0);
+	rest(1);
+	in.head_valid = false;
+	head(3, 1.6, 0, 10, 0);
+	rest(1);
+	NEAR(sc_immersion_drawn(&c), 0.5, 1e-9);
+}
+
+static bool
+warned(bool on) // exactly this has been said since the last clear(), once
+{
+	const struct sc_event *e = event(SC_EV_SAFETY, 0);
+	bool yes = count(SC_EV_SAFETY) == 1 && e->flag == on && e->node == -1 && e->region == -1;
+	clear();
+	return yes;
+}
+
+static void
+test_circle_events(void)
+{
+	scene(true);
+	c.cfg.mr = true;
+	DO(sc_set_immersion(&c, 0.8));
+	head(0.5, 1.6, 0, 0, 0);
+	rest(0.2);
+	OK(count(SC_EV_SAFETY) == 0);
+	head(0.51, 1.6, 0, 0, 0);
+	frames(1);
+	OK(warned(true));
+	head(2, 1.6, 0, 0, 0);
+	rest(3);
+	head(0.46, 1.6, 0, 0, 0);
+	rest(0.5);
+	OK(count(SC_EV_SAFETY) == 0); // once, and not over and over again at the edge
+	head(0.44, 1.6, 0, 0, 0);
+	frames(1);
+	OK(warned(false));
+	head(0.49, 1.6, 0, 0, 0);
+	rest(0.5);
+	OK(count(SC_EV_SAFETY) == 0);
+	head(0, 1.6, -0.6, 0, 0);
+	frames(1);
+	OK(warned(true));
+	// The setting ends it, too; what is said about the setting is the setting.
+	DO(sc_set_immersion(&c, 0.52));
+	OK(event(SC_EV_IMMERSION, 0)->value == 0.52);
+	frames(1);
+	OK(warned(false));
+	DO(sc_set_immersion(&c, 0.6));
+	OK(event(SC_EV_IMMERSION, 0)->value == 0.6 && event(SC_EV_IMMERSION, 0)->phase == SC_MOVE);
+	frames(1);
+	OK(warned(true));
+	rest(1);
+	NEAR(sc_immersion_drawn(&c), 0.6 * 0.9, 1e-9);
+	OK(event(SC_EV_IMMERSION, 0)->value == 0.6 && event(SC_EV_IMMERSION, 0)->phase == SC_END);
+	// A window that is opened out here belongs here (6.4); the circle stays where it was.
+	head(0, 1.6, -1, 0, 0);
+	rest(0.5);
+	int a = add_window("a");
+	DO(sc_window_place(&c, a, -1));
+	NEAR3(c.origin.p, in.head.p, 1e-12);
+	clear();
+	rest(0.5);
+	NEAR(sc_immersion_drawn(&c), 0.3, 1e-9);
+	OK(count(SC_EV_SAFETY) == 0);
+	key(SC_KEY_CROWN, true);
+	rest(0.51);
+	OK(warned(false));
+	key(SC_KEY_CROWN, false);
+	rest(0.4);
+	NEAR(sc_immersion_drawn(&c), 0.6, 0);
+	clear();
+	head(0, 1.6, 0, 0, 0);
+	frames(1);
+	OK(warned(true)); // that is away now
+	DO(sc_recenter(&c, SC_BY_PROGRAM));
+	frames(1);
+	OK(warned(false));
+	// Whoever looks at the room sees where he walks: he is told when that is over.
+	DO(sc_room(&c, true, SC_BY_KEY));
+	head(0.8, 1.6, 0, 0, 0);
+	rest(2);
+	OK(count(SC_EV_SAFETY) == 0);
+	NEAR(sc_immersion_drawn(&c), 0.6 * 0.7, 1e-9);
+	DO(sc_room(&c, false, SC_BY_KEY));
+	frames(1);
+	OK(warned(true));
+	DO(sc_room(&c, true, SC_BY_KEY));
+	head(0, 1.6, 0, 0, 0);
+	frames(1);
+	OK(warned(false));
+	head(0.8, 1.6, 0, 0, 0);
+	rest(1);
+	head(0, 1.6, 0, 0, 0);
+	rest(1);
+	DO(sc_room(&c, false, SC_BY_KEY));
+	rest(1);
+	OK(count(SC_EV_SAFETY) == 0);
+	// He comes back from where nothing was left: the front is where he looks then (6.6).
+	DO(sc_set_scenery(&c, true));
+	NEAR(c.front, 0, 1e-9);
+	head(0, 1.6, 2, 120, 0);
+	rest(1);
+	NEAR(c.front, 0, 1e-9);
+	head(0, 1.6, 1.51, 60, 0);
+	rest(1);
+	NEAR(c.front, 0, 1e-9);
+	head(0, 1.6, 1.4, 30, 0);
+	rest(1);
+	NEAR(c.front, 30, 1e-9);
+	head(0, 1.6, 0.6, 0, 0);
+	rest(1);
+	NEAR(c.front, 30, 1e-9);
+	// The camera picture goes away.
+	clear();
+	c.cfg.mr = false;
+	frames(1);
+	OK(warned(false));
+	rest(0.3);
+	NEAR(sc_immersion_drawn(&c), 0.6, 0);
+}
+
 /*
  * What holds everything together.
  */
@@ -7164,7 +7430,10 @@ static struct
 	int node, held; // of the press
 	enum sc_source by;
 	bool palm;
-	int nmoves, nresizes, nclicks, ndrags, nlongs, npalms, nhomes, npanels, ntouches, ngrabs, nzooms;
+	bool far;
+	double circle[2]; // 6.7: x and z of its middle
+	double safety, drawn, front; // after the last step or call
+	int nmoves, nresizes, nclicks, ndrags, nlongs, npalms, nhomes, npanels, ntouches, ngrabs, nzooms, nfar;
 } told;
 
 static long step_no;
@@ -7288,14 +7557,14 @@ told_press(const struct sc_event *e)
 static void
 told_one(const struct sc_event *e)
 {
-	bool action = e->type == SC_EV_ACTION || e->type == SC_EV_IMMERSION;
+	bool action = e->type == SC_EV_ACTION || e->type == SC_EV_IMMERSION || e->type == SC_EV_SAFETY;
 	HOLDS(e->t >= told.t && e->t <= c.t);
 	told.t = e->t;
 	HOLDS(e->node >= -1 && e->node < SC_MAX_NODES && (!action || e->node == -1));
 	HOLDS(e->region == -1 || e->type <= SC_EV_CLICK); // the others are about whole nodes, or about none
 	HOLDS(e->corner >= -1 && e->corner < 4 && (e->corner == -1 || e->type == SC_EV_HOVER || e->type == SC_EV_WINDOW_RESIZE));
 	HOLDS((e->type == SC_EV_WINDOW_RESIZE) <= (e->corner >= 0));
-	HOLDS(!e->flag || e->type == SC_EV_UP || e->type == SC_EV_SHOWN || e->type == SC_EV_LOCKED);
+	HOLDS(!e->flag || e->type == SC_EV_UP || e->type == SC_EV_SHOWN || e->type == SC_EV_LOCKED || e->type == SC_EV_SAFETY);
 	if (e->node < 0) {
 		HOLDS(action || e->type == SC_EV_HOVER || e->type == SC_EV_FOCUS);
 	}
@@ -7321,8 +7590,20 @@ told_one(const struct sc_event *e)
 		HOLDS(c.nodes[e->node].kind == SC_WINDOW && (e->by == SC_BY_CTRL_LEFT || e->by == SC_BY_CTRL_RIGHT));
 		HOLDS(told.press == IDLE && e->region == -1 && c.hover_corner == -1);
 		break;
-	case SC_EV_ACTION: told.nhomes += e->action == SC_ACT_HOME; break;
+	case SC_EV_ACTION:
+		told.nhomes += e->action == SC_ACT_HOME;
+		if (e->action == SC_ACT_RECENTER) { // the head may have moved since
+			told.circle[0] = c.origin.p[0];
+			told.circle[1] = c.origin.p[2];
+			told.front = sc_yaw_deg(c.origin.q);
+		}
+		break;
 	case SC_EV_IMMERSION: HOLDS(e->value >= 0 && e->value <= 1); break;
+	case SC_EV_SAFETY:
+		HOLDS(told.far != e->flag);
+		told.far = e->flag;
+		told.nfar += e->flag;
+		break;
 	default: told_press(e); break;
 	}
 }
@@ -7515,6 +7796,27 @@ check_state(void)
 	}
 	HOLDS((told.press == IDLE) == (!p->active || (p->corner >= 0 && !p->is_resize)));
 	HOLDS(told.palm == (c.palm_down && sc_node_kind(&c, SC_PALM) >= 0));
+	HOLDS(told.far == c.far);
+	// 6.6: the front stays, but for a reset of the view and for what comes into sight.
+	double drawn = sc_immersion_drawn(&c), want = told.drawn < 0.02 && drawn >= 0.02 ? sc_yaw_deg(c.head.q) : told.front;
+	HOLDS(fabs(remainder(c.front - want, 360)) < 1e-6);
+	told.front = c.front;
+	told.drawn = drawn;
+}
+
+// 6.7, worked out once more after a step that took dt seconds.
+static void
+check_circle(double dt)
+{
+	double d = hypot(c.head.p[0] - told.circle[0], c.head.p[2] - told.circle[1]), way = dt / 0.3;
+	bool on = c.cfg.mr && c.immersion > 0.52;
+	double to = !on || d <= 0.5 ? 1 : d >= 1.5 ? 0 : 1.5 - d;
+	double want = to > told.safety ? fmin(to, told.safety + way) : fmax(to, told.safety - way);
+	HOLDS(fabs(c.safety - want) < 1e-9);
+	HOLDS(fabs(told.drawn - c.immersion * want) < 1e-9);
+	HOLDS(c.cfg.mr || c.safety == 1);
+	HOLDS(c.far ? on && d > 0.45 : !on || d <= 0.5 || c.room);
+	told.safety = c.safety;
 }
 
 static void
@@ -7882,7 +8184,7 @@ some_call(void)
 		}
 		return;
 	}
-	switch (upto(26)) {
+	switch (upto(27)) {
 	case 0: CALL(sc_show(&c, i, any())); break;
 	case 1:
 	case 2:
@@ -7928,6 +8230,12 @@ some_call(void)
 		}
 		break;
 	case 24: CALL(sc_set_immersion(&c, some(-0.5, 1.5))); break;
+	case 25: {
+		bool on = once_in(2);
+		told.front = on && !c.scenery ? sc_yaw_deg(c.head.q) : told.front;
+		CALL(sc_set_scenery(&c, on));
+		break;
+	}
 	default:
 		c.cfg.window_k = once_in(2) ? 0.839 : 1.0;
 		c.cfg.pointing = once_in(5) ? SC_POINT_HEAD : SC_POINT_EYES;
@@ -7981,13 +8289,19 @@ walk_step(void)
 	}
 	bool known = c.have_head;
 	memcpy(before, c.nodes, sizeof(before));
+	double t = c.t;
 	in.t = now += once_in(500) ? some(0, 0.6) : once_in(100) ? 0 : some(0.010, 0.015);
 	DO(sc_step(&c, &in));
 	last_call = "a step";
 	if (known) {
 		check_places(before);
+	} else if (c.have_head) {
+		told.circle[0] = in.head.p[0];
+		told.circle[1] = in.head.p[2];
+		told.front = sc_yaw_deg(in.head.q);
 	}
 	heed("a step");
+	check_circle(c.t - t);
 	struct sc_draw d[SC_MAX_NODES];
 	int n = sc_draw_list(&c, d, SC_MAX_NODES);
 	check_order(d, n);
@@ -8015,6 +8329,7 @@ calm(double seconds)
 {
 	double end = now + seconds;
 	while (now < end) {
+		double t = c.t;
 		in.t = now += FRAME;
 		for (int i = 0; i < 3; i++) {
 			in.gaze_o[i] = in.head.p[i];
@@ -8022,6 +8337,7 @@ calm(double seconds)
 		}
 		DO(sc_step(&c, &in));
 		heed("a calm step");
+		check_circle(c.t - t);
 	}
 }
 
@@ -8103,8 +8419,11 @@ walk(uint64_t seed, long steps)
 		if (step_no % 3000 == 0) { // a new session
 			start(some(0, 100));
 			int moves[] = {told.nmoves, told.nresizes, told.nclicks, told.ndrags, told.nlongs,
-			               told.npalms, told.nhomes, told.npanels, told.ntouches, told.ngrabs, told.nzooms};
+			               told.npalms, told.nhomes, told.npanels, told.ntouches, told.ngrabs, told.nzooms, told.nfar};
 			memset(&told, 0, sizeof(told));
+			told.safety = 1;
+			told.nfar = moves[11];
+			c.cfg.mr = step_no / 3000 % 2;
 			told.ntouches = moves[8], told.ngrabs = moves[9], told.nzooms = moves[10];
 			told.nmoves = moves[0], told.nresizes = moves[1], told.nclicks = moves[2], told.ndrags = moves[3];
 			told.nlongs = moves[4], told.npalms = moves[5], told.nhomes = moves[6], told.npanels = moves[7];
@@ -8135,12 +8454,13 @@ test_walk(void)
 	if (walk_steps >= 300000) { // then everything has happened, and often
 		OK(told.nmoves > 60 && told.nresizes > 100 && told.nclicks > 500 && told.ndrags > 500 && told.nlongs > 50);
 		OK(told.npalms > 40 && told.nhomes > 200 && told.npanels > 500 && told.ntouches > 500 && told.ngrabs > 100);
-		OK(told.nzooms > 40);
+		OK(told.nzooms > 40 && told.nfar > 100);
 	}
 	snprintf(note, sizeof(note),
-	         "%ld steps with %d clicks, %d long presses, %d drags, %d moves, %d resizes, %d palm presses, %d panels, %d touches, %d grabs, %d zooms",
+	         "%ld steps with %d clicks, %d long presses, %d drags, %d moves, %d resizes, %d palm presses, %d panels, %d touches, %d grabs, "
+	         "%d zooms, %d times out of the circle",
 	         walk_steps, told.nclicks, told.nlongs, told.ndrags, told.nmoves, told.nresizes, told.npalms / 2, told.npanels,
-	         told.ntouches, told.ngrabs, told.nzooms);
+	         told.ntouches, told.ngrabs, told.nzooms, told.nfar);
 }
 
 static const struct
@@ -8243,6 +8563,9 @@ static const struct
     {"6.4 that place after a restart", test_origin_given},
     {"3.1 the first new window after a restart", test_new_after_last_run},
     {"6.5 immersion", test_immersion},
+    {"6.6 the front of other surroundings", test_front},
+    {"6.7 the safety circle", test_circle},
+    {"6.7 what is said about it", test_circle_events},
     {"7 defaults", test_defaults},
     {"nodes and their tables", test_nodes},
     {"windows that are put somewhere from outside", test_window_set},

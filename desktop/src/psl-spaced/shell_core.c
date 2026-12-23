@@ -25,6 +25,12 @@
 #define DOCK_TURN 30    // what is opened from the dock comes up so much above it
 #define PANEL_DIST 1.5  // 3.4
 
+#define DARK_FROM 0.52   // 6.7: with more of it the user does not see where he walks
+#define CIRCLE 0.5       // metres from its middle: from here on the room comes back
+#define CIRCLE_BACK 0.45 // the user is back
+#define CIRCLE_END 1.5   // nothing hides the room any more
+#define CIRCLE_TIME 0.3  // seconds from everything to nothing, at least
+
 // 5.5, all in metres in front of the surface
 #define NEAR_IN 0.045     // a hand is close from here on,
 #define NEAR_OUT 0.050    // and no longer from here on
@@ -79,7 +85,7 @@ static const char *const source_names[] = {
 };
 static const char *const event_names[] = {
     "hover", "point", "down",   "long",  "drag",  "up",        "click",
-    "move",  "resize", "zoom",   "locked", "shown", "focus",   "immersion", "action",
+    "move",  "resize", "zoom",   "locked", "shown", "focus",   "immersion", "action", "safety",
 };
 static const char *const reason_names[] = {
     "asked", "home", "replaced", "window", "outside", "away", "parent", "only", "room", "empty", "hand",
@@ -411,6 +417,17 @@ sc_ease(double x)
 		}
 	}
 	return 3 * (1 - s) * s * s + s * s * s;
+}
+
+double
+sc_ease_back(double v)
+{
+	double lo = 0, hi = 1;
+	for (int i = 0; i < 24; i++) {
+		double x = (lo + hi) / 2;
+		*(sc_ease(x) < v ? &lo : &hi) = x;
+	}
+	return v <= 0 ? 0 : v >= 1 ? 1 : (lo + hi) / 2;
 }
 
 void
@@ -2632,6 +2649,14 @@ sc_home(struct sc *c, enum sc_source by) // 6.1
 	}
 }
 
+// The safety circle and the front of other surroundings go by where the user is now (6.6, 6.7).
+static void
+stand_here(struct sc *c)
+{
+	memcpy(c->circle, c->head.p, sizeof(c->circle));
+	c->front = sc_yaw_deg(c->head.q);
+}
+
 static void
 move_with(const struct sc_pose *by, struct sc_pose *pose)
 {
@@ -2652,6 +2677,7 @@ sc_recenter(struct sc *c, enum sc_source by) // 6.4
 	sc_pose_inv(&c->origin, &way);
 	sc_pose_mul(&now, &way, &way); // from the old place to the new one
 	c->origin = now;
+	stand_here(c);
 	sc_qrot(way.q, c->row_dir, c->row_dir);
 	to_room(&way, c->row_pos[0], c->row_pos[1], c->row_pos[2], c->row_pos);
 	for (int i = 0; i < SC_MAX_NODES; i++) {
@@ -2688,15 +2714,41 @@ sc_recenter(struct sc *c, enum sc_source by) // 6.4
 	}
 }
 
+double
+sc_immersion_drawn(const struct sc *c)
+{
+	return c->immersion * c->safety;
+}
+
+// 6.6: the front of other surroundings is where the user looks when they come into sight. before: what was drawn until now
+static void
+into_sight(struct sc *c, double before)
+{
+	if (before < SC_SEEN && sc_immersion_drawn(c) >= SC_SEEN) {
+		c->front = sc_yaw_deg(c->head.q);
+	}
+}
+
+void
+sc_set_scenery(struct sc *c, bool on)
+{
+	if (on && !c->scenery) {
+		c->front = sc_yaw_deg(c->head.q);
+	}
+	c->scenery = on;
+}
+
 static void
 immersion_to(struct sc *c, double value, double t)
 {
+	double before = sc_immersion_drawn(c);
 	value = clamp(value, 0, 1);
 	if (value == c->immersion) {
 		return;
 	}
 	c->immersion = value;
 	c->immersion_t = fmax(t, 0);
+	into_sight(c, before);
 	emit(c, (struct sc_event){.type = SC_EV_IMMERSION, .node = -1, .region = -1, .value = value, .phase = SC_MOVE});
 }
 
@@ -2866,6 +2918,7 @@ head_found(struct sc *c)
 	if (!c->origin_known) {
 		c->origin = standing_place(c);
 	}
+	stand_here(c);
 	int panel = open_panel(c);
 	for (int i = 0; i < SC_MAX_NODES; i++) {
 		if (is_kind(c, i, SC_DOCK) && c->nodes[i].wanted) {
@@ -3562,6 +3615,22 @@ shift_step(struct sc *c)
 	c->shift = on ? way : 1 - way;
 }
 
+// 6.7: whoever walks away sees the room again, and is told so once; not while he looks at the room anyway (6.3).
+static void
+circle_step(struct sc *c, double dt)
+{
+	double before = sc_immersion_drawn(c), d = hypot(c->head.p[0] - c->circle[0], c->head.p[2] - c->circle[2]);
+	bool counts = c->cfg.mr && c->immersion > DARK_FROM;
+	double to = counts ? clamp((CIRCLE_END - d) / (CIRCLE_END - CIRCLE), 0, 1) : 1;
+	c->safety += clamp(to - c->safety, -dt / CIRCLE_TIME, dt / CIRCLE_TIME);
+	into_sight(c, before);
+	bool far = counts && d > (c->far ? CIRCLE_BACK : CIRCLE);
+	if (far != c->far && !(far && c->room)) {
+		c->far = far;
+		emit(c, (struct sc_event){.type = SC_EV_SAFETY, .node = -1, .region = -1, .flag = far});
+	}
+}
+
 // 2.2: another window size was chosen.
 static void
 window_sizes(struct sc *c)
@@ -3648,6 +3717,7 @@ sc_step(struct sc *c, const struct sc_input *raw)
 	corner_step(c);
 	cursor_step(c, &under);
 	measure(c, false);
+	circle_step(c, dt);
 	if (c->immersion_t >= 0 && c->t - c->immersion_t >= 1 - EPS) {
 		c->immersion_t = -1;
 		emit(c, (struct sc_event){.type = SC_EV_IMMERSION, .node = -1, .region = -1, .value = c->immersion, .phase = SC_END});
@@ -3686,4 +3756,5 @@ sc_init(struct sc *c)
 		c->near[h] = (struct sc_near){.node = -1, .t = -1, .up_t = NEVER, .pinch_t = NEVER};
 	}
 	c->immersion_t = -1;
+	c->safety = 1;
 }

@@ -70,18 +70,6 @@ between(const struct sc_pose *a, const struct sc_pose *b, double s, struct sc_po
 	*out = r;
 }
 
-// The x with sc_ease(x) = v.
-static double
-ease_back(double v)
-{
-	double lo = 0, hi = 1;
-	for (int i = 0; i < 24; i++) {
-		double x = (lo + hi) / 2;
-		*(sc_ease(x) < v ? &lo : &hi) = x;
-	}
-	return v <= 0 ? 0 : v >= 1 ? 1 : (lo + hi) / 2;
-}
-
 static bool
 slides(enum sc_kind kind)
 {
@@ -124,7 +112,7 @@ turn(struct mo_item *it, bool in, double len)
 {
 	it->there = in;
 	it->len = len;
-	it->x = ease_back(in ? it->v : 1 - it->v);
+	it->x = sc_ease_back(in ? it->v : 1 - it->v);
 	it->follows = false;
 }
 

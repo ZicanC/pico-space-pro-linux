@@ -69,8 +69,10 @@
 #include <openxr/openxr_platform.h>
 
 #include "../shell-proto/shell_proto.h"
+#include "environment.h"
 #include "shell_core.h"
 #include "shell_motion.h"
+#include "surround.h"
 
 #define MAX_WINDOWS 16
 #define MAX_OUTPUTS 32
@@ -174,6 +176,7 @@ struct vk
 {
 	VkInstance instance;
 	VkPhysicalDevice phys;
+	bool cpu; // the device is a program that runs on the CPU
 	VkDevice device;
 	uint32_t queue_family;
 	VkQueue queue;
@@ -1188,12 +1191,13 @@ staging_create(struct staging *st, size_t size)
 }
 
 static XrResult
-swapchain_create(uint32_t width, uint32_t height, XrSwapchain *swapchain)
+swapchain_create(uint32_t width, uint32_t height, bool once, XrSwapchain *swapchain) // once: written only once, with a single image
 {
 	if (g.view) {
 		return vw_chain_make(width, height, swapchain);
 	}
 	XrSwapchainCreateInfo sw = {.type = XR_TYPE_SWAPCHAIN_CREATE_INFO,
+	                            .createFlags = once ? XR_SWAPCHAIN_CREATE_STATIC_IMAGE_BIT : 0,
 	                            .usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT |
 	                                          XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT,
 	                            .format = g.format,
@@ -1250,14 +1254,16 @@ swapchain_acquire(XrSwapchain swapchain)
 	return idx;
 }
 
-// Copies from the staging memory into the image that was acquired and releases it.
 static void
-swapchain_write(XrSwapchain swapchain, VkImage image, const struct staging *st, const VkBufferImageCopy *region)
+swapchain_release(XrSwapchain swapchain)
 {
-	if (g.view) {
-		vw_chain_write(swapchain, st, region);
-		return;
-	}
+	XR_MUST(xrReleaseSwapchainImage(swapchain, NULL), "xrReleaseSwapchainImage");
+}
+
+// Copies from the staging memory into an image that was acquired.
+static void
+swapchain_copy(VkImage image, const struct staging *st, const VkBufferImageCopy *region)
+{
 	struct vk *vk = &g.vk;
 	vk_must(vkResetCommandBuffer(vk->cmd, 0), "vkResetCommandBuffer");
 	VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -1272,7 +1278,18 @@ swapchain_write(XrSwapchain swapchain, VkImage image, const struct staging *st, 
 	VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &vk->cmd};
 	vk_must(vkQueueSubmit(vk->queue, 1, &si, VK_NULL_HANDLE), "vkQueueSubmit");
 	vk_must(vkQueueWaitIdle(vk->queue), "vkQueueWaitIdle");
-	XR_MUST(xrReleaseSwapchainImage(swapchain, NULL), "xrReleaseSwapchainImage");
+}
+
+// The same, and releases it.
+static void
+swapchain_write(XrSwapchain swapchain, VkImage image, const struct staging *st, const VkBufferImageCopy *region)
+{
+	if (g.view) {
+		vw_chain_write(swapchain, st, region);
+		return;
+	}
+	swapchain_copy(image, st, region);
+	swapchain_release(swapchain);
 }
 
 static void
@@ -1296,7 +1313,7 @@ window_xr_create(struct window *w, uint32_t width, uint32_t height)
 	window_xr_destroy(w);
 	width = width + 1 > SC_MIN_W ? width + 1 : SC_MIN_W;
 	height = height + 1 > SC_MIN_H ? height + 1 : SC_MIN_H;
-	XR_MUST(swapchain_create(width, height, &w->swapchain), "xrCreateSwapchain");
+	XR_MUST(swapchain_create(width, height, false, &w->swapchain), "xrCreateSwapchain");
 	w->image_count = swapchain_images(w->swapchain, w->images);
 	staging_create(&w->staging, (size_t)width * height * 4);
 	w->cap_w = width;
@@ -1453,6 +1470,7 @@ xr_init(void)
 	XR_MUST(get_vk_device(g.instance, &gdi, &vk->phys), "xrGetVulkanGraphicsDevice2KHR");
 	VkPhysicalDeviceProperties pdp;
 	vkGetPhysicalDeviceProperties(vk->phys, &pdp);
+	vk->cpu = pdp.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
 	uint32_t qn = 0;
 	vkGetPhysicalDeviceQueueFamilyProperties(vk->phys, &qn, NULL);
 	VkQueueFamilyProperties qf[32];

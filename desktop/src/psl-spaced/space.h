@@ -77,7 +77,7 @@ static struct
 {
 	// configuration
 	char clock_path[256], room_path[256], events_path[256];
-	bool want_clock, want_gaze, want_hands, want_ctrl, want_fade;
+	bool want_clock, want_gaze, want_hands, want_ctrl, want_layers;
 
 	// simulation clock
 	int clock_fd;
@@ -94,7 +94,8 @@ static struct
 
 	// OpenXR input
 	bool have_gaze, have_hands, have_ctrl, focused;
-	bool have_fade; // layers can have a colour scale
+	bool have_fade;   // layers can have a colour scale
+	bool have_around; // a layer can be all around the user
 	XrActionSet action_set;
 	XrPath hand_path[2];
 	XrAction aim, trigger, stick, gaze;
@@ -676,7 +677,7 @@ sp_extensions(const char **names, uint32_t cap)
 {
 	static XrExtensionProperties props[256];
 	uint32_t n = 0, count = 0;
-	if (!sp.want_gaze && !sp.want_hands && !sp.want_ctrl && !sp.want_fade) {
+	if (!sp.want_gaze && !sp.want_hands && !sp.want_ctrl && !sp.want_layers) {
 		return 0;
 	}
 	for (int i = 0; i < 256; i++) {
@@ -697,9 +698,13 @@ sp_extensions(const char **names, uint32_t cap)
 	if (sp.have_ctrl && count < cap) {
 		names[count++] = XR_BD_CONTROLLER_INTERACTION_EXTENSION_NAME;
 	}
-	sp.have_fade = sp.want_fade && count < cap && sp_have_ext(props, n, XR_KHR_COMPOSITION_LAYER_COLOR_SCALE_BIAS_EXTENSION_NAME);
+	sp.have_fade = sp.want_layers && count < cap && sp_have_ext(props, n, XR_KHR_COMPOSITION_LAYER_COLOR_SCALE_BIAS_EXTENSION_NAME);
 	if (sp.have_fade) {
 		names[count++] = XR_KHR_COMPOSITION_LAYER_COLOR_SCALE_BIAS_EXTENSION_NAME;
+	}
+	sp.have_around = sp.want_layers && count < cap && sp_have_ext(props, n, XR_KHR_COMPOSITION_LAYER_EQUIRECT2_EXTENSION_NAME);
+	if (sp.have_around) {
+		names[count++] = XR_KHR_COMPOSITION_LAYER_EQUIRECT2_EXTENSION_NAME;
 	}
 	return count;
 }
@@ -1258,7 +1263,7 @@ sp_config(void)
 		sp.want_hands = strstr(e, "hands") != NULL;
 		sp.want_ctrl = strstr(e, "controllers") != NULL;
 	}
-	sp.want_fade = g.shell;
+	sp.want_layers = g.shell;
 	e = getenv("PSL_SPACED_ROOM");
 	if (e && strlen(e) < sizeof(sp.room_path)) {
 		strcpy(sp.room_path, e);
