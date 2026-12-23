@@ -120,7 +120,7 @@ QEMU 的窗口和画面一样大，不能拉小。没写 `--size` 时先看屏�
 | 换掉卡住的 `psl-spaced`、卡住的 `psl-shell` | 5.7 秒、4.9 秒 |
 | 一启动就崩溃的 `psl-spaced`，换成改好的 | 约 4 秒 |
 
-鼠标和键盘的每一种用法另有 37 项测试（[`test_view.py`](../../desktop/tests/shell/test_view.py)），也都通过。这些都是脚本在操作，还没有人在这个窗口里用过真的鼠标和键盘。
+鼠标和键盘的每一种用法另有 46 项测试（[`test_view.py`](../../desktop/tests/shell/test_view.py)），也都通过。这些都是脚本在操作，还没有人在这个窗口里用过真的鼠标和键盘。
 
 **这里看不出来的：**
 
@@ -138,6 +138,7 @@ tools/workspace.py psl simulator start
 - 桌面有两套规则，由 `/etc/psl/desktop/desktop.env` 里的 `PSL_SPACED_SHELL` 决定。`--shell` 用外壳：先出现主页和程序坞，应用从主页打开。`--classic` 用旧规则：开机打开浏览器、终端和文件管理器，用射线抓窗口。不写时是 `--shell`。
 - 桌面镜像里的 `psl-desktop` 包要带 `psl-shell`。没有时终端里提示“这个桌面镜像里没有外壳（psl-shell），启动的是旧规则的桌面”，三个应用照旧打开。
 - 两种模式都能用。`smoke` 和 `profile` 总是用旧规则，它们要量那三个窗口；`replay` 用录的时候那一套（记录里 `meta.json` 的 `desktop`，以前的记录没有这一项，按旧规则）。
+- 环境（湖边、云海、夜空、摄影棚）在这里也画。客体的 Vulkan 是 CPU 做的，真机上这时不画，这里用 `PSL_SPACED_ENVIRONMENT=1` 打开，图也小一些。画它要时间：快速模式 `--size 1920x1080`，开着一个窗口，没有环境时 Monado 每秒合成 10 到 12 帧，张开一半时 6.4 帧，张开到头 7.7 帧（2026-12-22，每种取 25 秒的中位数）。
 - 换默认值：改 `launch.py` 开头的 `DESKTOP = "shell"`，还有 PSLSim 的 `LaunchOptions.swift`（两边的默认值要一样，测试会查）。PSLSim 左边的「桌面」里也能选。
 
 ### 窗口里的操作

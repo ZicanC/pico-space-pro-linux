@@ -174,6 +174,8 @@ if wait_until 600 "session" session_ready; then
   fi
   # 旧规则下 psl-spaced 的注视、手和手柄输入默认关着（desktop/docs/03-interaction.md）：打开。都来自输入桥
   uctl set-environment PSL_SPACED_INPUT=$INPUT
+  # 这里的 Vulkan 是 CPU 做的，不设就不画环境（desktop/docs/05-shell.md 6.6）。没有选环境时不花时间
+  uctl set-environment PSL_SPACED_ENVIRONMENT=1
   # 帧日志（每帧一行，约 250 KB/秒，写在内存里）只在自测时打开：宿主用它量输入桥到应用帧的延迟
   [ "$SMOKE" = 1 ] && uctl set-environment PSL_SPACED_FRAME_LOG=$FRAMES
   if [ $DESK = shell ] && [ ! -f /usr/lib/systemd/user/psl-shell.service ]; then
