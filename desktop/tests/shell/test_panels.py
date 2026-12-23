@@ -315,7 +315,7 @@ class Machine(Case):
             net + "lo/operstate": "unknown\n",
             "root/sys/class/rfkill/rfkill0/type": "wlan\n", "root/sys/class/rfkill/rfkill0/soft": "%d\n" % self.rfkill,
             "root/sys/class/rfkill/rfkill0/hard": "0\n",
-            "root/dev/rfkill": "",
+            "root/dev/rfkill": "", "root/dev/input/event0": "",
             "root/sys/class/backlight/panel/brightness": "120\n", "root/sys/class/backlight/panel/max_brightness": "255\n",
             proc + "wireless": "Inter-| sta-|   Quality        |\n face | tus | link level noise |\n"
                                " wlan0: 0000   60.  %d.  -256        0\n" % self.bars,
@@ -328,8 +328,9 @@ class Machine(Case):
             self.write(name, text)
 
     def look_again(self):
-        """Has psl-shell read its files again: at once when a link changes, otherwise within half a minute."""
-        subprocess.run("ip link set lo down; ip link set lo up", shell=True, stderr=subprocess.DEVNULL)
+        """Has psl-shell read its files again: at once when an input device goes, otherwise within half a minute."""
+        os.remove(self.path("root/dev/input/event0"))
+        self.write("root/dev/input/event0", "")
 
 
 class Control(Machine):
