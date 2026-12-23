@@ -45,6 +45,10 @@ translator:
 simplifier:
   opencc_config: psl_pinyin.json
 
+# 隔不开什么的隔音号（开头的，连着的第二个）不算数，不然它会让拼音当场变成字
+editor:
+  char_handler: noop
+
 # 光标一次走一个字母，到头就停
 navigator:
   bindings:

@@ -272,6 +272,16 @@ class Keys(Case):
         self.p.type("xi'an")
         self.assertEqual(self.p.ask("key Return")["commit"], "xi'an")
 
+    def test_nothing_behind_the_cursor_is_lost(self):
+        for key in "key Return", "key KP_Enter", "ascii 1":
+            self.p.type("nihao")
+            self.assertEqual(self.p.ask(*["key Left"] * 3, key), dict(NOTHING, commit="nihao"))
+        self.p.ask("ascii 0")
+        self.p.type("vnihao")
+        self.assertEqual(self.p.ask("key Home", "key Right", "key space")["commit"], "vnihao")
+        self.p.type("nivhao")
+        self.assertEqual(self.p.ask(*["key Left"] * 3, "key comma")["commit"], "你vhao，")
+
     def test_backspace(self):
         self.p.type("nihao")
         for left in ("niha", "nih", "ni", "n", ""):
@@ -316,6 +326,18 @@ class Keys(Case):
         self.assertEqual((a["words"][0], a["input"]), ("西安", "xi'an"))
         self.p.ask("clear")
         self.assertEqual(self.p.type("'")["commit"], "‘")
+
+    def test_apostrophe_that_separates_nothing(self):
+        """A second one, one in front, and one whose syllable has been deleted"""
+        a = self.p.type("xi''an")
+        self.assertEqual((a["commit"], a["input"], a["words"][0]), ("", "xi'an", "西安"))
+        self.p.ask("clear")
+        before = self.p.type("nihao")
+        self.assertEqual(self.p.ask("key Home", "key apostrophe"), dict(before, cursor=0))
+        self.p.ask("clear")
+        self.p.type("xi'an")
+        a = self.p.ask("key Home", "key Delete", "key Delete")
+        self.assertEqual((a["input"], a["cursor"], a["words"][0]), ("an", 0, "按"))
 
     def test_umlaut(self):
         a = self.p.type("nvhai")
@@ -431,6 +453,14 @@ class Keys(Case):
         self.assertEqual(self.p.ask("ascii 1"), NOTHING)
         self.assertEqual(self.p.ask("ascii 0"), NOTHING)
         self.assertEqual(self.p.type("nihao ")["commit"], "你好")
+
+    def test_english_in_between(self):
+        """What was typed before it is not what comes right before the next key"""
+        for keys, last, mark in ("5", "period", "。"), ('"', "quotedbl", "”"):
+            self.p.ask("clear")
+            self.p.type(keys)
+            back = ["key BackSpace"] * (last == "quotedbl")
+            self.assertEqual(self.p.ask("ascii 1", "key k", "ascii 0", *back, "key " + last)["commit"], mark)
 
     def test_long(self):
         """A key that is stuck: it stops at a hundred letters, and every answer comes soon"""
@@ -847,6 +877,8 @@ class Damage(Case):
         self.works("拟好")
 
     def test_no_home(self):
+        if os.access("/", os.W_OK):
+            self.skipTest("root can write everywhere")
         for home in None, "", "/nowhere":
             with self.subTest(home):
                 self.works(kept=False, HOME=home)

@@ -118,7 +118,14 @@ letters(void) // of the pinyin
 static void
 edit(xkb_keysym_t sym)
 {
+	if (sym == XKB_KEY_Return) {
+		rime->set_caret_pos(session, letters()); // librime would drop the letters behind the cursor
+	}
 	rime->process_key(session, (int)sym, 0);
+	for (const char *input; (input = rime->get_input(session)) && input[0] == '\'';) { // it separates nothing any more
+		rime->set_caret_pos(session, 0);
+		rime->process_key(session, XKB_KEY_Delete, 0);
+	}
 	window.from = 0;
 }
 
@@ -358,6 +365,7 @@ request(char *line)
 		if (letters()) {
 			edit(XKB_KEY_Return);
 		}
+		press("VoidSymbol", false, false, &mark); // what comes next is not right after a word, a digit or a quote
 		ascii = a;
 		taken = true;
 	}
@@ -403,13 +411,31 @@ remove_folder(const char *path)
 	nftw(path, remove_entry, 8, FTW_DEPTH | FTW_PHYS);
 }
 
+// Whether there is room for a file of this size in the folder; librime crashes when a file that it has mapped cannot grow.
+static bool
+has_room(int fd, off_t size)
+{
+	int room = openat(fd, "room", O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+	bool ok = room >= 0 && posix_fallocate(room, 0, size) == 0;
+	close(room);
+	unlinkat(fd, "room", 0);
+	return ok;
+}
+
 static bool
 temporary_folder(char *path, size_t size)
 {
 	const char *in[] = {getenv("XDG_RUNTIME_DIR"), "/tmp"};
 	for (int i = 0; i < 2; i++) {
 		if (in[i] && snprintf(path, size, "%s/psl-pinyin.XXXXXX", in[i]) < (int)size && mkdtemp(path)) {
-			return true;
+			int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+			bool ok = has_room(fd, 200000);
+			close(fd);
+			if (ok) {
+				return true;
+			}
+			rmdir(path);
+			errno = ENOSPC;
 		}
 	}
 	return false;
@@ -441,10 +467,7 @@ user_folder(char *path, size_t size)
 		usleep(10000);
 	}
 	fchmod(fd, 0700);
-	int room = openat(fd, "room", O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
-	bool ok = room >= 0 && posix_fallocate(room, 0, 1000000) == 0; // a full disk must not look like a damaged database
-	close(room);
-	unlinkat(fd, "room", 0);
+	bool ok = has_room(fd, 1000000); // a full disk must not look like a damaged database
 	return ok;
 }
 
