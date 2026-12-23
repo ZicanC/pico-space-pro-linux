@@ -61,21 +61,21 @@ class SourceSumsTest(unittest.TestCase):
     def test_every_recipe_knows_its_files(self):
         """sha256sums 里的值就是配方目录里那些文件的。改了文件（哪怕只是说明）没有改它，makepkg 才会报错，那可能是很久以后。"""
         seen = 0
-        for top in (C.DEVTOOLS, C.WORK / "compositor", C.WORK / "desktop"):
+        for top in (C.DEVTOOLS, C.WORK / "compositor", C.WORK / "desktop", C.WORK / "hybris", C.WORK / "stages" / "hybris"):
             for d, dirs, files in os.walk(top):
                 dirs[:] = [n for n in dirs if n not in ("out", "cache", "logs")]
                 if "PKGBUILD" not in files:
                     continue
                 p = Path(d) / "PKGBUILD"
                 text = p.read_text(encoding="utf-8")
-                m = re.search(r"^sha256sums=\((.*?)\)", text, re.S | re.M)
-                names, sums = source_array(text), re.findall(r"'([0-9a-f]{64}|SKIP)'", m.group(1)) if m else []
+                names, sums = (["".join(w) for w in re.findall(r"'([^']*)'|\"([^\"]*)\"|([^\s'\"]+)", m.group(1))] if m else []
+                               for m in (re.search(r"^%s=\((.*?)\)" % a, text, re.S | re.M) for a in ("source", "sha256sums")))
                 self.assertEqual(len(names), len(sums), p)
                 for name, value in zip(names, sums):
                     if (p.parent / name).is_file() and value != "SKIP":
                         self.assertEqual(hashlib.sha256((p.parent / name).read_bytes()).hexdigest(), value, "%s：%s" % (p, name))
                         seen += 1
-        self.assertGreater(seen, 20)
+        self.assertGreater(seen, 20 if LOCAL.is_dir() else 0)
 
 
 @unittest.skipUnless((LOCAL / "psl-copro-sim" / "PKGBUILD").is_file(), "没有 local/")

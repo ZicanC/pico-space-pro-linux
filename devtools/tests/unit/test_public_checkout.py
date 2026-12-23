@@ -4,6 +4,7 @@ none，none 后端不需要任何 local 包，selftest 里与运行时、协处�
 另有 psl doctor 的检查（它是 selftest 的第 2 步）：local 配方要的 WORK 源码、docker 查询超时不中断报告、
 DOCKER_CONFIG 的说明、目标不可达的原因。不需要 docker。"""
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -195,7 +196,8 @@ class DoctorDockerTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="psl-test-doctor-"))
         (self.tmp / "config.json").write_text("{}\n")
         self.patches = [mock.patch.object(C, "have", return_value=True),
-                        mock.patch.object(C, "docker_config_dir", return_value=self.tmp)]
+                        mock.patch.object(C, "docker_config_dir", return_value=self.tmp),
+                        mock.patch.dict(os.environ, {"PSL_BUILD_BACKEND": "docker"})]   # 不用 Docker 时 doctor 不查它
         for p in self.patches:
             p.start()
         self.seen = []
