@@ -1,9 +1,11 @@
-"""local/ 下的配方与别的模块的输入保持一致（只在有 local/、旁边有对应模块的检出里执行）。
+"""local/ 下的配方与别的模块的输入保持一致（只在有 local/、旁边有对应模块的检出里执行）；所有配方的校验值和文件对得上。
 
 monado-pico 有两份配方：compositor/pkgs/monado-pico（图形会话那边的，补丁在那里定稿）和这里的
 local/pkgs/monado-pico（基础仓库和 psl-local 用的，多 check()）。补丁和新增的源文件必须逐字节相同、打的顺序相同：
 只改了一边，这里失败。
 """
+import hashlib
+import os
 import re
 import unittest
 from pathlib import Path
@@ -53,6 +55,27 @@ class MonadoRecipeTest(unittest.TestCase):
         theirs = int(re.search(r"^pkgrel=(\d+)$", self.theirs, re.M).group(1))
         self.assertGreaterEqual(ours, 30)
         self.assertLess(theirs, 30, "合成器的 pkgrel 到 30 了：这边的起点要再往上挪")
+
+
+class SourceSumsTest(unittest.TestCase):
+    def test_every_recipe_knows_its_files(self):
+        """sha256sums 里的值就是配方目录里那些文件的。改了文件（哪怕只是说明）没有改它，makepkg 才会报错，那可能是很久以后。"""
+        seen = 0
+        for top in (C.DEVTOOLS, C.WORK / "compositor", C.WORK / "desktop"):
+            for d, dirs, files in os.walk(top):
+                dirs[:] = [n for n in dirs if n not in ("out", "cache", "logs")]
+                if "PKGBUILD" not in files:
+                    continue
+                p = Path(d) / "PKGBUILD"
+                text = p.read_text(encoding="utf-8")
+                m = re.search(r"^sha256sums=\((.*?)\)", text, re.S | re.M)
+                names, sums = source_array(text), re.findall(r"'([0-9a-f]{64}|SKIP)'", m.group(1)) if m else []
+                self.assertEqual(len(names), len(sums), p)
+                for name, value in zip(names, sums):
+                    if (p.parent / name).is_file() and value != "SKIP":
+                        self.assertEqual(hashlib.sha256((p.parent / name).read_bytes()).hexdigest(), value, "%s：%s" % (p, name))
+                        seen += 1
+        self.assertGreater(seen, 20)
 
 
 @unittest.skipUnless((LOCAL / "psl-copro-sim" / "PKGBUILD").is_file(), "没有 local/")

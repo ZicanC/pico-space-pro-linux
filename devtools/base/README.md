@@ -531,3 +531,16 @@ image 阶段上一次跑是 2026-12-11 15:52，那之后 stageA 冻结的镜像�
    构建的 `monado-pico 25.1.0-4`），基础仓库里没有前四个，`monado-pico` 是这边自己的版本（现在 `25.1.0-20`）。`compare-tree.py` 把它们列为
    “没有解释”：默认镜像 452 处、`--base-only` 476 处。**这一条没有处理**：要么把这几个包也纳入基础仓库，要么让比较工具认识 stageA 的
    本地包清单，两种都要先定方向。和这次的锁更新无关（更新前 `monado-pico` 是 `25.1.0-7`，同样与 stageA 的 `-4` 不同）。
+
+### 14.2 又跟上一次（2026-12-23）
+
+| 包 | 版本 | 相对上一把锁 |
+|---|---|---|
+| `monado-pico` | 25.1.0-31 | 配方合并了合成器 `25.1.0-22` 的 `layer-color-scale-bias.patch`，编译选项多一项 |
+| `psl-copro-sim` | 0.1.0-6 | `sim.c` 能从实时输入收到眼睛和右手。配方里 `README.md` 的校验值从 12 月 15 日起就不对，包构建不了，改正了 |
+| `psl-simulator` | 0.1.0-2 | `psl_sim` 的手（关节、捏合）变了 |
+
+其余 11 个包没有变。`psl repo build --update-lock` 重建这三个包用了 73 秒，`psl repo sign` 后 `psl repo verify --strict --sigs` 一致，`psl repo verify --rebuild`
+14 个包和两个数据库逐字节相同（91 秒），`psl selftest --only repo` 通过。锁先从构建副本拷回主仓库，再在主仓库里补说明，然后把说明拷回构建副本。
+
+配方的校验值不对到这次才发现，因为中间没有构建过这个包。`tests/unit/test_local_recipes.py` 现在核对所有配方里的校验值，改了文件忘了改它，单元测试就失败。

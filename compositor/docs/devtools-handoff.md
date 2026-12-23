@@ -1,6 +1,6 @@
 # 给 devtools 的对接说明：图形会话（合成器 + Monado 上屏）
 
-> 现状（2026-12-15）：devtools 已把本目录的 `monado-pico` 配方并进 `local/pkgs/monado-pico`（补丁和头文件逐字节相同，pkgrel 另编，现在是 30）；
+> 现状（2026-12-15）：devtools 已把本目录的 `monado-pico` 配方并进 `local/pkgs/monado-pico`（补丁和头文件逐字节相同，pkgrel 另编，现在是 31）；
 > `vivian-qemu.env` 已去掉 `XRT_COMPOSITOR_NULL`（§2）。stageA 钉着的是 `monado-pico-25.1.0-4`、`psl-compositor-0.1.0-4`。包和测试默认在 Builder VM
 > 里构建，QEMU 场景用 Mac 上的原生 QEMU（[09-builder-vm-backend.md](09-builder-vm-backend.md)）。下文里“devtools 现在那个无显示的 25.1.0-1”
 > “stageA 钉着 0.1.0-3 / 预装 25.1.0-3”“在 `psl-sdk:latest` 容器里构建”是写作时的状态。
@@ -74,7 +74,8 @@
 逐帧检查多图层的帧时，采样点不要落在规则的格子上：图案的边界都在 64 的倍数上，间隔 8 的格子加上边界留白会看不出几个像素的平移。
 
 **2026-12-22**：`pkgrel=22` 多一个 `layer-color-scale-bias.patch`（最后一个打，改几种图层的着色器、`render_gfx.c`、`comp_render_gfx.c` 等，依赖 `mr-layer-alpha.patch`；
-编译选项多 `-DXRT_FEATURE_OPENXR_LAYER_COLOR_SCALE_BIAS=ON`）。它是桌面外壳要的，见 `../README.md` §3.11。devtools 的 `monado-pico` 没有显示输出，不需要它。
+编译选项多 `-DXRT_FEATURE_OPENXR_LAYER_COLOR_SCALE_BIAS=ON`）。它是桌面外壳要的，见 `../README.md` §3.11。devtools 的那一份 2026-12-23 合并了它（`25.1.0-31`）：两份配方的补丁要逐字节相同，
+`devtools/tests/unit/test_local_recipes.py` 会核对。
 
 **补丁清单已定稿**：window 和 lease 两个场景都通过了像素断言（`../README.md` §3），本目录不再改 Monado 的补丁。
 devtools 把两份配方合并成它那边的一份时，以下面这张表为准；之后如果因为真机结果要改，会先在这里更新版本号再通知。

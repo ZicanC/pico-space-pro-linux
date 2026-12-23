@@ -25,6 +25,8 @@
 # MR 透视的 Alpha 载体（mr-alpha.patch + psl_mr.h）、多图层时保留 Alpha（mr-layer-alpha.patch）、上游提交等待超时那条
 #   出错路径的修补（vk-cmd-timeout-cleanup.patch，另加 PSL_VK_CMD_WAIT_ATTEMPTS）：2026-12-12 从合成器的 25.1.0-12 合并。
 # 上游 xrLocateViews 在 VIEW 空间里带头部运动残差的修补（locate-views-view-space.patch）：2026-12-12 从合成器的 25.1.0-21 合并。
+# 图层的颜色乘数和偏移 XR_KHR_composition_layer_color_scale_bias，和只画一部分的 equirect2 图层上下颠倒的修补
+#   （layer-color-scale-bias.patch，编译选项 XRT_FEATURE_OPENXR_LAYER_COLOR_SCALE_BIAS）：2026-12-23 从合成器的 25.1.0-22 合并。
 #   MR 是实验格式（本项目自己的约定，不是原厂的传法），PICO_SWAN_MR=1 打开，默认关闭；说明见
 #   work/compositor/docs/08-mr-alpha.md。打的顺序和合成器的配方相同：dfs-encode → mr-alpha → vk-cmd-timeout-cleanup →
 #   mr-layer-alpha。补丁和头文件（含 psl_dfs.h、psl_dfs_meta.h）与 work/compositor/pkgs/monado-pico 的逐字节相同
@@ -40,7 +42,7 @@
 # 构建：psl pkg build local/pkgs/monado-pico（先构建 local/pkgs/psl-copro-sim；--no-check 时不需要）
 pkgname=monado-pico
 pkgver=25.1.0
-pkgrel=30
+pkgrel=31
 pkgdesc='Monado OpenXR runtime v25.1.0 with the pico_swan driver, Wayland window and DRM lease output (local build, never publish)'
 arch=('aarch64')
 url='https://monado.freedesktop.org/'
@@ -68,7 +70,8 @@ source=('monado-graceful-signals.patch'
         'psl_mr.h'
         'vk-cmd-timeout-cleanup.patch'
         'mr-layer-alpha.patch'
-        'locate-views-view-space.patch')
+        'locate-views-view-space.patch'
+        'layer-color-scale-bias.patch')
 sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
             'ba353ca5d1808ef2c80827d80e2c4eafdf54e528fa40917868560495f9d001f1'
             'fdd588bc5519e077183dc6c13bb7c1574aab9d848e564954fffc2b7c8ed81b5f'
@@ -85,13 +88,14 @@ sha256sums=('1c8c1c7efb7abd6db39a6e20805582467c5550c21cd9daae4767d3b26e842681'
             '9cd0eb21e450deef551e72f947ed1830877c37a2a8b2ee8a2c2e7a131e32547d'
             'e8e7f04a114921c6dfdb6bd4d3048d9e66e8b613b9097b047716b6009775dccd'
             '0bd23612f1e22b76b3f318ff7df6f46d41d1b0f2e42915afd5292b08acbced04'
-            '2457bc1c8a561c98f20aba756d757163b5f3d764c556bb0c0950f96d0cf2d064')
+            '2457bc1c8a561c98f20aba756d757163b5f3d764c556bb0c0950f96d0cf2d064'
+            '41f6e4214413c155d6fc42319f71bed8a364e5a998909bf9b5733d4587810cd8')
 
 # 打包补丁，按这个顺序打（清单和哈希与 work/compositor/docs/devtools-handoff.md §1 的表相同）
 _patches=(monado-graceful-signals.patch pico_swan-view-rotation.patch direct-mode-match-device-screen.patch
           wayland-fullscreen-keep-screen-size.patch fast-path-no-timewarp-for-view-space.patch
           lease-dumb-scanout-target.patch frame-mark-band.patch dfs-encode.patch mr-alpha.patch
-          vk-cmd-timeout-cleanup.patch mr-layer-alpha.patch locate-views-view-space.patch)
+          vk-cmd-timeout-cleanup.patch mr-layer-alpha.patch locate-views-view-space.patch layer-color-scale-bias.patch)
 
 _psl_work() {
   if [ -z "${PSL_WORK:-}" ] || [ ! -d "$PSL_WORK/monado-pico/monado" ] || [ ! -d "$PSL_WORK/pico-copro" ]; then
@@ -182,6 +186,7 @@ build() {
     -DXRT_INSTALL_ABSOLUTE_SYSTEMD_UNIT_FILES=ON \
     -DXRT_OPENXR_INSTALL_ABSOLUTE_RUNTIME_PATH=ON \
     -DXRT_FEATURE_STEAMVR_PLUGIN=OFF \
+    -DXRT_FEATURE_OPENXR_LAYER_COLOR_SCALE_BIAS=ON \
     -DXRT_BUILD_SAMPLES=OFF \
     "${off[@]}"
   # 这两项在缺 wayland-protocols 或 libdrm 时会被依赖检查悄悄关掉：在这里失败，而不是装出一个没有显示输出的包

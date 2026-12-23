@@ -65,6 +65,10 @@ bin/psl pkg build --all
   所以版本号仍然错开：合成器顺序编号（到 `-12`），基础仓库里这边从 `25.1.0-20` 起。合并后 `psl pkg build` 的 check() 通过
   （`ctest -R pico_swan` 2 组、`[sim]` 用例 413 个断言；构建副本的 `logs/closeout/pkg-build-monado-20261212-101711.log`）。
   上面 DFS 那一条里“基础仓库还没有重建”的状态已经过去：基础仓库的锁在同一天更新到了 `25.1.0-20`（`base/versions.history` 里有说明）。
+- `monado-pico/locate-views-view-space.patch`（2026-12-12 从那边的 `25.1.0-21` 合并）：上游 `xrLocateViews` 在 VIEW 空间里的视图位姿带着头部运动的残差。
+  `monado-pico/layer-color-scale-bias.patch`（2026-12-23 从那边的 `25.1.0-22` 合并，编译选项多 `XRT_FEATURE_OPENXR_LAYER_COLOR_SCALE_BIAS`）：图层的颜色乘数和偏移
+  （`XR_KHR_composition_layer_color_scale_bias`，淡入淡出和半透明用），以及上游只画一部分的 equirect2 图层上下颠倒的修补。现在是 13 个补丁、5 个新源文件，
+  基础仓库里的版本是 `25.1.0-31`。
 - monado-pico 的版本串（`GIT_DESC`）是 `v25.1.0-psl-r<时间>-<pkgrel>`，不含驱动名：日志里的“starting up”行不会让
   “选中了 pico_swan”这类检查误判。
 
