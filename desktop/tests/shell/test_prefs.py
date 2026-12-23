@@ -256,21 +256,34 @@ class Settings(Session):
                 until(lambda: self.scenery() == (["none"], 0), "the ring, and no immersion")
 
     def test_18_getting_ready(self):
-        """The picture of a scenery is computed first. Until it is there, "Preparing" is below its card."""
-        def width():
+        """The picture of a scenery is computed first. Until it is there, "Preparing" is below its card, not its name."""
+        def words():
             colour, (x, y) = self.window(), CARD["lake"]
-            return len({i for i in range(x - 80, x + 80) for j in range(y + 56, y + 76) if max(colour(i, j)) > 0x80})
-        with self.told("can=yes scenery=lake ready=0"):
-            self.group("windows")
-            name = width()
-            self.assertGreater(name, 10)
-            self.tap(*CARD["lake"])
-            until(lambda: self.scenery()[0] == ["lake"] and width() > 1.4 * name, "other words")
-            time.sleep(1.5)
-            self.assertGreater(width(), 1.4 * name)
-            self.rig.write("bin/new", "can=yes scenery=lake ready=1")
+            return {(i, j) for i in range(x - 80, x + 80) for j in range(y + 56, y + 76) if max(colour(i, j)) > 0x80}
+
+        def told(line):
+            self.rig.write("bin/new", line)
             os.replace(self.rig.path("bin/new"), self.rig.path("bin/line"))
-            until(lambda: 0.8 * name < width() < 1.25 * name, "its name")
+        with self.told("can=yes scenery=lake ready=1"):
+            self.group("windows")
+            thin = words()
+            self.tap(*CARD["lake"])
+            until(lambda: self.scenery()[0] == ["lake"] and words() != thin, "the ring, and its name in bold")
+            time.sleep(0.5)
+            name = words()
+            self.assertGreater(len(name), 100)
+            self.tap(*CARD["none"])
+            self.wait_scenery("none", 0)
+            told("can=yes scenery=lake ready=0")
+            time.sleep(3)
+            self.assertEqual(words(), thin)
+            self.tap(*CARD["lake"])
+            until(lambda: self.scenery()[0] == ["lake"] and words() not in (thin, name), "other words")
+            waiting = words()
+            time.sleep(1.5)
+            self.assertEqual(words(), waiting)
+            told("can=yes scenery=lake ready=1")
+            until(lambda: words() == name, "its name")
             self.tap(*CARD["none"])
             self.wait_scenery("none", 0)
 
