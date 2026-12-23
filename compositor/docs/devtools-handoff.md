@@ -15,7 +15,7 @@
 | 包 | 配方 | 已构建的包（`compositor/out/repo/`，当前构建的文件名在 `<包名>.current`，哈希在 `SHA256SUMS`） | 进设备镜像 |
 |---|---|---|---|
 | `monado-pico` 25.1.0-22 | `pkgs/monado-pico/`（PKGBUILD + 13 个补丁 + 5 个新源文件） | `monado-pico-25.1.0-22-aarch64.pkg.tar.zst`（stageA 冻结的是 -4，文件也还在。本目录没有 -6、-7：这两个号 devtools 用过，跳过了；-9 是 MR 约定改动前的中间版本，-10 没有交换链出错路径的修补，-11 在多图层时 Alpha 全是 1） | 是（替换 devtools 现在那个无显示的 25.1.0-1） |
-| `psl-compositor` 0.1.0-5 | `pkgs/psl-compositor/` + `src/psl-bddisplay/`、`src/psl-vk-instance-ext/` | `psl-compositor-0.1.0-5-aarch64.pkg.tar.zst`（stageA 冻结的是 0.1.0-4，文件也还在）。相对 -4：多三个配置文件 `hmd-dpu-dfs`、`hmd-bypass-mr`、`hmd-dpu-mr`，改了注释和 `docs/05`，脚本没有变 | 是 |
+| `psl-compositor` 0.1.0-6 | `pkgs/psl-compositor/` + `src/psl-bddisplay/`、`src/psl-vk-instance-ext/` | `psl-compositor-0.1.0-6-aarch64.pkg.tar.zst`（stageA 冻结的是 0.1.0-4，文件也还在）。相对 -4：多三个配置文件 `hmd-dpu-dfs`、`hmd-bypass-mr`、`hmd-dpu-mr`，改了注释和 `docs/05`；`psl-compositor-outputs` 改了，重新读配置以后头显的输出不变样（-6） | 是 |
 | `psl-compositor-tests` 0.1.0-8 | `pkgs/psl-compositor-tests/` + `src/psl-wl-fill/`、`src/psl-xr-bars/` | `psl-compositor-tests-0.1.0-8-aarch64.pkg.tar.zst` | 否（测试画面客户端 + 本目录的 QEMU 入口） |
 
 目录里可能还留着旧版本的包文件（现在是 `psl-compositor-0.1.0-3`）：那是 stageA 的 `local-packages.txt`

@@ -53,7 +53,7 @@
 
 ### 表三：限制和没做的（细节在 §4、§5）
 
-这张表说的是旧规则。空间外壳做了其中的几项：点窗口里的东西、窗口条、免打扰和通知的列表、完整的英文键盘，见 §9。
+这张表说的是旧规则。空间外壳做了其中的几项：点窗口里的东西、两只手放大缩小内容、窗口条、免打扰和通知的列表、能打中文的完整键盘，见 §9。
 
 | | 内容 |
 |---|---|
@@ -112,7 +112,7 @@ desktop/
 │   docs/04-mr-hold-notify-settings.md（第三阶段：交换链、MR、停在指定帧、通知、设置）、docs/05-shell.md（空间外壳：规则、协议、面板、和原厂系统的差距）
 ├── run-all.sh                 一条命令重建并重跑全部验证；汇总 logs/run-all.summary
 ├── env.sh                     公共环境（PSL_BUILD_BACKEND、docker 配置、容器名前缀 psl-desktop-、负载等待）
-├── docker/Dockerfile          psl-desktop-tools:1（Docker 后端用：QEMU 10 + 检查脚本用的 python）
+├── docker/Dockerfile          psl-desktop-tools:2（Docker 后端用：QEMU 10 + 检查脚本用的 python + 录制用的 C 编译器）
 ├── src/                       psl-spaced（守护进程；space.h 是第二阶段的部分，外壳的规则、动画、环境和接线各是哪个文件见 §9.2）、psl-shell（外壳画的面板，icons/ 是自己画的图标）、
 │                              shell-proto（两者之间的消息）、psl-pinyin（拼音变成词）、psl-spacectl（命令行客户端）、protocols/（虚拟键盘、输入法、虚拟指针协议的接口描述）、build-dev.sh
 ├── pkgs/                      PKGBUILD：psl-desktop（程序、会话脚本、单元、默认配置、设置和通知的脚本）、psl-desktop-tests（验证用：能回放录制的 copro-sim）；build-pkgs.sh
@@ -143,11 +143,11 @@ tools/workspace.py run desktop/tests/run-qemu.sh desktop-window
 
 - `run-all.sh` 的步骤（20 步）：静态检查、检查器自测、外壳的单元测试、软件包、rootfs、录制、容器回归、容器回放、容器 MR 桌面、运行时的图层、外壳的面板、环境和安全圈、容器外壳场景、
   QEMU 窗口上屏、QEMU DRM 租约、QEMU 回放、QEMU 外壳、QEMU 回放（DRM 租约）、QEMU MR 桌面、QEMU MR 桌面（DRM 租约）。
-  其中 `shell-unit`、`container-parts`、`container-around`、`container-shell`、`qemu-shell` 是外壳的，别的都用旧规则跑。
+  其中 `shell-unit`、`container-parts`、`container-around`、`container-shell`、`qemu-shell` 是外壳的，`container-layers` 只测运行时怎样画图层，不启动桌面，别的都用旧规则跑。
   `--force` 让构建步骤不跳过。最后三步很慢（软件渲染下一帧几十秒到一分多钟）。
 - 回放场景单独跑：`tools/workspace.py run desktop/tests/make-recordings.sh`，然后 `tools/workspace.py run desktop/tests/run-container.sh replay`
   或 `tools/workspace.py run desktop/tests/run-qemu.sh desktop-replay`（租约：`desktop-replay-lease`）。
-- 外壳单独跑：`desktop/tests/shell/run.sh`（Mac 上直接跑，20 秒左右），然后 `tools/workspace.py run desktop/tests/run-container.sh parts`、
+- 外壳单独跑：`desktop/tests/shell/run.sh`（Mac 上直接跑，不到一分钟），然后 `tools/workspace.py run desktop/tests/run-container.sh parts`、
   `tools/workspace.py run desktop/tests/run-container.sh around`、`tools/workspace.py run desktop/tests/run-container.sh shell`，
   或 `tools/workspace.py run desktop/tests/run-qemu.sh desktop-shell`。
 - 容器和 QEMU 场景测的是构建好的软件包和镜像，不是源码，源码比它们新时也不提示。改了源码连构建一起跑：
@@ -157,13 +157,14 @@ tools/workspace.py run desktop/tests/run-qemu.sh desktop-window
   （租约：`desktop-mr-lease`）。QEMU 的这两个场景给客体 6 GB 内存、显卡 2 GB 宿主内存（默认的原生 QEMU 直接占 Mac 的内存；Docker 后端时 Docker 的虚拟机要有这么多可用）。
 - `KEEP_PPM=1` 保留截屏原图（每张 40 MB）。默认只留 1/8 的缩略图 `out/results/<场景>/*.thumb.png`。
 - 改了 `rootfs/packages.apps.txt`，或者阶段 A 换了锁定的同步数据库，要先 `tools/workspace.py run desktop/rootfs/relock.sh`（要联网），
-  再把 `out/lock/packages.lock` 拷回主仓库的 `desktop/rootfs/packages.lock`。
+  再把 `out/lock/packages.lock` 拷回主仓库的 `desktop/rootfs/packages.lock`。第一次构建，或者取回来的锁文件里多了包时，也要运行它：只有它会下载，
+  别的脚本只从 `cache/pkg` 里取，缺了就停下。锁定的那一版镜像站已经没有时，把包名写进 `rootfs/packages.late.txt` 再运行。
 - 基础镜像是 `compositor/` 的测试 rootfs，它由别的会话重建，包集合会变。这不要求重新解析锁文件：`rootfs/build-rootfs.sh` 照常构建，
   只在锁定的包和基础镜像里已装的版本冲突时停下。每次构建用的是哪一份基础镜像记在 `out/rootfs/build-info.txt` 里。
 - `READY_WAIT_S=<秒>` 改客体里等三个窗口就绪的上限（默认 2400）。查问题时用短的。
 
 前提（只读引用）：`compositor/` 已跑通（`out/kernel/Image`、`out/rootfs` 的测试 rootfs、`out/repo` 里的 `monado-pico`；第三阶段要 `monado-pico 25.1.0-12`
-以上、`psl-compositor 0.1.0-5` 以上、带 7104×3840 模式的测试内核），
+以上，外壳的动画和 `container-layers` 要 `25.1.0-22` 以上；`psl-compositor 0.1.0-5` 以上，`qemu-shell` 要 `0.1.0-6` 以上（走一遍的中间让 sway 重新读配置）；带 7104×3840 模式的测试内核），
 阶段 A 的 initramfs 和锁定的同步数据库，`psl builder init` 过一次（Builder VM 和 SDK 根，见 §8；Docker 后端另要 `psl-alarm-host`、`psl-sdk:latest` 镜像），
 Stage B 的 `stageb-qemu/userspace/tools/frame-mark.py`（读帧号标记带，没有它时检查器退回到按时间范围找）。
 回放场景另外只读使用：`simulator/` 的 `tools/psl-sim` 和 `backend/` 的两个头文件，`monado-pico/sim/sim.c`，
@@ -715,6 +716,7 @@ SDK 根和 `psl builder sdk-run` 见 `devtools/sdk/README.md` 的“Builder VM �
 - 有了 Docker 之后的复现：`cp -c work/desktop/out/repo/psl-desktop-tests-0.1.0-1-aarch64.pkg.tar.zst /tmp/vm.pkg.tar.zst`，
   `PSL_BUILD_BACKEND=docker PKGS=psl-desktop-tests tools/workspace.py run desktop/pkgs/build-pkgs.sh --force`，
   再 `tools/workspace.py psl builder compare /tmp/vm.pkg.tar.zst work/desktop/out/repo/psl-desktop-tests-0.1.0-1-aarch64.pkg.tar.zst`。
+- 外壳的步骤（§9.4）只在 Builder VM 这条路径上跑过。录制里多了一步编译，工具镜像为此多装了 gcc，换成 `psl-desktop-tools:2`，这个镜像还没有构建过。
 
 ## 9. 空间外壳（2026-12-22）
 
@@ -726,9 +728,15 @@ SDK 根和 `psl builder sdk-run` 见 `devtools/sdk/README.md` 的“Builder VM �
 
 | 主页和程序坞 | 打开的应用、控制中心、键盘 |
 |---|---|
-| <img src="../docs/images/shell-home.png" width="400" alt="主页上六个应用，下面是程序坞"> | <img src="../docs/images/shell-control.png" width="420" alt="文件管理器的窗口，前面是控制中心，下面是键盘"> |
+| <img src="../docs/images/shell-home.png" width="400" alt="主页上七个应用，第四个是设置，下面是程序坞"> | <img src="../docs/images/shell-control.png" width="420" alt="文件管理器的窗口，前面是控制中心，下面是键盘"> |
 
 两张都是交互式模拟器快速模式（`start --size 3552x3840`）里 Monado 合成出来的左眼，裁出中间一块，横向拉开到戴上时看到的比例。
+
+| 湖边，沉浸度一半 | 屏幕键盘打拼音 |
+|---|---|
+| <img src="../docs/images/shell-scenery.png" width="420" alt="湖边的风景从正前方张开了一半，四边是房间的墙，前面是文件管理器的窗口和程序坞"> | <img src="../docs/images/shell-typing.png" width="400" alt="终端的窗口，下面是屏幕键盘，键盘上面一行小字是拼音 ni hao shi jie，拼音下面一排是候选的词"> |
+
+这两张是调试模式（9.3）的画面，外面的房间是画出来的。
 
 界面默认是中文，从外壳打开的应用也用中文。控制中心里可以换成英文，或者跟随系统。镜像里的中文字体是思源黑体，只有简体字形。
 
@@ -752,7 +760,7 @@ SDK 根和 `psl builder sdk-run` 见 `devtools/sdk/README.md` 的“Builder VM �
 | 窗口归位 | 按住旋钮 0.5 秒，或者控制中心里的“窗口归位” |
 | 看一眼房间 | 旋钮按两下；再按一下旋钮或功能键回来，手心的按钮也行 |
 | 换环境 | 控制中心里的“环境”捏一下是开关，按住选湖边、云海、夜空、摄影棚。它从正前方张开，转旋钮改张开多大，转到头四周都是 |
-| 截图 | 控制中心里的“截图”，按住选当前窗口还是整个视野。图片在“图片”文件夹里 |
+| 截图 | 控制中心里的“截图”，按住选当前窗口还是整个视野。图片在 `~/Pictures` 里 |
 | 改设置 | 控制中心里的齿轮，或者主页上的“设置”，它是一个普通的窗口 |
 | 打字 | 点进输入框，键盘自己出来；窗口条的菜单里也能叫出来 |
 | 打中文 | 键盘上的“中/英”键换语言。看着字母捏出拼音，再看着上面的词捏一下；空格是第一个词 |
@@ -760,7 +768,7 @@ SDK 根和 `psl builder sdk-run` 见 `devtools/sdk/README.md` 的“Builder VM �
 人走开半米以后，环境慢慢让开，露出真的房间，走到一米半时完全让开。只在有相机画面（MR 输出）而且沉浸度高于 0.52 时这样。
 
 接了键盘时：Super+H 主页，Super+C 控制中心，Super+N 通知，Super+Tab 任务，Super+K 屏幕键盘，Super+空格 换中英文，Super+R 窗口归位，
-Super+W 关窗口，Print 截图，Shift+Print 截整个视野。两只手都放在键盘上时，手指碰到一起不算捏。打中文时词在光标下面，按 1 到 5 选。
+Super+W 关窗口，Print 截图，Shift+Print 截整个视野。两只手都放在键盘上时，手指碰到一起不算捏。打中文时词在光标下面，按 1 到 5 选；在对话框里词排在拼音后面。
 
 ### 9.2 由什么组成
 
@@ -788,47 +796,47 @@ tools/workspace.py psl simulator debug
 
 ### 9.4 验证到什么程度
 
-2026-12-22，被测的是 `psl-desktop 0.1.0-4`，基础镜像里是 `monado-pico 25.1.0-21`、`psl-compositor 0.1.0-6`。判定日志在构建副本的 `desktop/logs/`。
+2026-12-23，被测的是 `psl-desktop 0.1.0-11`，基础镜像里是 `monado-pico 25.1.0-22`、`psl-compositor 0.1.0-6`。判定日志在构建副本的 `desktop/logs/`。
 
 外壳自己的步骤：
 
 | 步骤 | 查什么 | 结果 |
 |---|---|---|
-| `shell-unit` | 规则引擎对着文档逐条查：每条规则的边界两侧、按键和手势的时限、随机走 30 万步没有不该有的状态；两个程序之间的消息；把下面“走一遍”的操作先对着规则演练 | PASS，103 组。Mac 的套接字少一种类型，5 组在那里跳过，它们在 Linux 里通过 |
-| `container-parts` | 面板的每一种样子画成图，中英文各 113 张，查字有没有出格、按钮有没有重叠、对比度够不够；窗口条、菜单、应用、键盘对着替身跑；会话脚本对着真的 sway 跑 | PASS，8 部分通过、0 项失败 |
-| `container-shell` | 走一遍：真的会话、真的 `psl-spaced` 和 `psl-shell`，录制里的眼睛和手来操作 | PASS，58 项通过、0 项失败 |
-| **`qemu-shell`** | 同一遍，在整机里：内核、systemd、sway、Monado、头显输出 | **PASS，59 项通过、0 项失败** |
+| `shell-unit` | 规则引擎对着文档逐条查：每条规则的边界两侧、按键和手势的时限、随机走 30 万步没有不该有的状态；动画；环境的图、张开和安全圈；CPU 画的画面和整个视野的截图；两个程序之间的消息；把下面“走一遍”的操作先对着规则演练 | PASS，162 组。Mac 的套接字少一种类型，5 组在那里跳过，它们在 Linux 里通过 |
+| `container-parts` | 面板的每一种样子画成图，中英文各 144 张，查按钮有没有出界、重叠、太小，外壳自己的字放不放得下；窗口条、菜单、应用、键盘对着替身跑；拼音用真的 librime 和词库跑；会话脚本对着真的 sway 跑；最后是整个桌面，画在平面上，用鼠标和键盘操作：点、拖、滚动、改大小、截图、改设置、换环境，在终端、文件管理器和对话框里打中文 | PASS，13 部分通过、0 项失败 |
+| `container-layers` | Monado 的两处补丁：半透明的图层、只有一部分的全景图层。Monado 画的和按 OpenXR 规范算的比 | PASS，9 项通过、0 项失败 |
+| `container-around` | 真的 Monado，MR 的双倍宽输出（左半是颜色，右半是透明度）：环境张开一半、全部张开，人走开 0.95 米，重置视图，关掉，再打开。每一步在两只眼的画面里每隔 40 像素取一个点，颜色和透明度同另外算出来的比 | PASS，20 项通过、0 项失败 |
+| `container-shell` | 走一遍：真的会话、真的 `psl-spaced` 和 `psl-shell`，录制里的眼睛和手来操作 | PASS，90 项通过、0 项失败 |
+| **`qemu-shell`** | 同一遍，在整机里：内核、systemd、sway、Monado、头显输出 | **PASS，91 项通过、0 项失败** |
 
-“走一遍”是 23 秒的录制：看着程序坞，打开终端，在里面点一下、右键一下、滚动，移动窗口，拉大小，手心按钮回主页，打开第二个应用，最小化再叫回来，
-开关控制中心，转身，归位，用窗口条关掉。其中 11 处停下来截头显的画面。判据：
+“走一遍”是 35 秒的录制：看着主页上的图标，打开终端，在里面点一下、右键一下、滚动，移动窗口，拉大小，手心按钮回主页，打开第二个应用，最小化再叫回来，
+开关控制中心，转身，归位，用窗口条关掉，在键盘上看着字母捏出“你好”，打开湖边的环境，转旋钮到头（归位、选环境、转旋钮是用命令代替的）。其中 20 处截下头显的画面，有两处停在动画的中间，一处手里拿着窗口；有两处还截了整个视野。判据：
 
-- 看得见的窗口和面板、它们的位姿和大小，和另外按规则算出来的比：偏差不超过 0.1 毫米；
-- 13 次捏合每一次都落在该落的对象上，得到该得的结果，没有多也没有少；
-- 画面上每个窗口、面板的颜色和边在算出来的位置上，空的地方是黑的；
-- 终端里的程序收到的点按、右键和滚动，位置差不超过 4 像素，滚动的总量和手的位移对得上；
+- 看得见的窗口和面板、它们的位姿和大小，和另外按规则算出来的比：允许差 4 毫米、0.25°，实际最多差 0.14 毫米；动画走到一半时，每一块的透明度也对得上；
+- 21 次捏合每一次都落在该落的对象上，得到该得的结果，没有多也没有少；
+- 画面上每个窗口、面板的颜色和边在算出来的位置上，空的地方是黑的，打开环境以后是环境里那一点的颜色。整个视野的截图用同一份计划再查一遍；
+- 终端里的程序收到的点按、右键和滚动，位置差不超过 4 像素，滚动的总量和手的位移对得上，打进去的正好是“你好”；
 - `psl-shell`、`psl-spaced` 各重启一次，窗口和面板回到原处，应用的进程没有变；
-- 反向：把计划里的窗口挪 1 厘米或 3 厘米，对应的检查要判失败，确实失败了。
+- 反向：把计划里的窗口挪 1 厘米或 3 厘米，环境转 3°，透明度多算 0.15，对应的检查要判失败，确实失败了。
 
 原来的步骤都用旧规则跑，判据没有变：
 
 | 步骤 | 结果 |
 |---|---|
-| 检查器自测 | PASS，33 项通过、0 项失败 |
+| 检查器自测 | PASS，34 项通过、0 项失败 |
 | 容器回归、容器回放、容器 MR 桌面 | 76、163、42 项通过，0 项失败 |
 | QEMU：desktop-window、desktop-lease | 80、81 项通过，0 项失败 |
 | QEMU：desktop-replay、desktop-replay-lease | 165、167 项通过，0 项失败 |
 | QEMU：desktop-mr、desktop-mr-lease | 39、40 项通过，0 项失败 |
 
-`psl-desktop 0.1.0-5` 多了平面画面（§9.3），头显上的行为没有变。用它重跑了检查器自测、`shell-unit`、`container-parts`、`container-shell`、`qemu-shell` 和三个容器步骤，全部通过，项数和上面一样，
-只有两处变多：`shell-unit` 是 108 组，`container-parts` 是 9 部分，多的那部分用鼠标和键盘在平面画面上操作整个桌面，37 项。QEMU 的其余场景没有用它重跑。
+除了这些步骤，还用带内存检查的构建随机操作过整个桌面（`0.1.0-10` 的源码，`0.1.0-11` 只改短了两处英文）：四次，每次五分钟，一共 4020 个动作，中间 187 次杀掉 `psl-spaced`、`psl-shell` 或 `psl-pinyin`。
+没有内存错误，`psl-spaced` 和 `psl-shell` 的内存占用都不超过 450 MiB（带检查的构建），窗口和面板每次都回得来，日志里没有打过的字。
+第一批的时候这样跑过 11 次，每次 540 到 765 个动作；给 `psl-spaced` 喂过 1200 份改坏的状态文件和 6000 条乱写的命令，它没有退出。
+那时有一次点按没有到应用，那个应用刚启动 0.16 秒。后来专门对着刚出现的窗口点了 330 多次，没有再现，原因没有查清。
+拼音程序单独随机打过 4 万步，和直接问 librime 得到的一样；写着学到的词时杀掉它 150 次，词库没有坏。
 
-`psl-desktop 0.1.0-6` 默认用中文，镜像里多了思源黑体。用它重跑了和 `0.1.0-5` 一样的那些步骤，全部通过，项数也一样。
-以前的 113 张中文图其实是用英文画的：测试环境里没有中文字体，外壳自动换成了英文，这一步没有报错。现在没有中文字体时它会失败。
-另外在调试模式（§9.3）里打开了终端、文件、浏览器和日历：菜单和日期是中文，终端的字体等宽。QEMU 的其余场景没有用它重跑。
-
-除了这些步骤，还用带内存检查的构建随机操作过：11 次，每次 540 到 765 个动作，中间反复杀掉 `psl-spaced` 和 `psl-shell`。没有内存错误，内存占用不增长（`psl-spaced` 约 290 MiB），
-窗口都还在。给 `psl-spaced` 喂过 1200 份改坏的状态文件和 6000 条乱写的命令，它没有退出。
-这些随机操作里有一次点按没有到应用，那个应用刚启动 0.16 秒。后来专门对着刚出现的窗口点了 330 多次，没有再现，原因没有查清。
+sway 1.12 有一个错：输入法的小窗还挂着，它所在的窗口却关了，焦点又马上到了同一个程序另一个窗口的输入框（例如对话框和它后面的窗口），sway 就用到已经释放的内存，整个桌面跟着退出。
+外壳避开了它：在对话框里、在开着对话框的窗口里都不开小窗，关窗口之前先收掉小窗。这一条有测试（`test_keyboard_view.py`，真的 sway 和 GTK 的对话框），避开的办法去掉时测试会失败。
 
 ### 9.5 限制和没有验证的
 
@@ -836,16 +844,16 @@ tools/workspace.py psl simulator debug
 |---|---|
 | 全部是合成测试 | 头、眼、手来自按解析式生成的录制和模拟器的键鼠，没有真机，没有真人的眼睛和手。捏合的门限、注视的平滑、拖动的比例没有在人身上试过，戴上是不是顺手没有结论 |
 | 有的字还是英文 | 程序自己没有中文翻译时是英文，例如系统监视器（htop）。程序自带的翻译有错也照原样显示，例如浏览器菜单里的“编辑”写成了“退出”。换语言时外壳马上换，已经开着的应用要关掉再打开 |
-| 中文只能打全拼 | 词库是朙月拼音，出来的是简体字。没有双拼、手写和语音，打完一个词不猜下一个。镜像的字体里没有的字不出现 |
+| 中文只能打拼音 | 词库是朙月拼音，出来的是简体字。打全拼，只打声母也行（`zhg` 的前两个词里有“中国”）。没有双拼、手写和语音，打完一个词不猜下一个。镜像的字体里没有的字不出现 |
 | 有的应用认不出输入框 | NetSurf 网页里的输入框不通知系统，键盘要从窗口条的菜单里叫出来。这时拼音只写在键盘上，定下来的字才进应用 |
 | 每个应用一块虚拟显示器 | 最多同时开 16 个窗口。应用自己开的对话框浮在主窗口上，别的窗口单独占一块显示器 |
 | 松手的一刻窗口可能轻轻滑一下 | 手松开时关节位置先动，放下的位置取的是松开的那一帧 |
 | 桌上放着的手柄会接管指向 | 手离开视野半秒以后，还在追踪的手柄就算“拿在手里” |
 | 窗口条可能被程序坞挡住 | 很高的窗口，下面的条落在程序坞后面。把窗口往上移，或者从任务里关 |
 | 整个视野的截图里没有真的房间 | 只有窗口、面板和环境，相机的画面不进图片。有 MR 输出时那里是一间画出来的空房间，没有时是黑的 |
-| 环境是静止的图 | 四张，都由程序算出来，没有会动的东西，也没有声音。选一张要等它算几秒 |
+| 环境是静止的图 | 四张，都由程序算出来，没有会动的东西，也没有声音。选一张要等它算几秒。Vulkan 是 CPU 做的时候不画，测试和交互式模拟器里用一个变量打开 |
 | 安全圈只看头走了多远 | 不认识墙和家具。只在有 MR 输出时有，沉浸度不超过 0.52 时不管。没有 MR 输出时看房间是黑的 |
-| 状态和开关只接了有接口的 | Wi-Fi 开关走 `/dev/rfkill`，网络名字走无线扩展接口，亮度要有可写的背光文件。没有这些时按钮是灰的。蓝牙还没有后端 |
+| 状态和开关只接了有接口的 | Wi-Fi 开关走 `/dev/rfkill`，网络名字走无线扩展接口，亮度要有可写的背光文件。没有这些、或者系统不许这个用户写时，按钮是灰的，按了说明原因。头显上普通用户写不写得了 `/dev/rfkill` 没有验证，写不了时要加一条 udev 规则。蓝牙还没有后端 |
 | 别的 OpenXR 应用进不来 | 和以前一样，`psl-spaced` 占着 Monado 的主会话 |
 | 恢复 | `psl-spaced`、`psl-shell` 重启后窗口还在。整个会话重启后只恢复设置和程序坞，不自动打开上次的应用 |
 

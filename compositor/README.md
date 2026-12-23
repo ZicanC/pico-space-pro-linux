@@ -80,7 +80,10 @@ Docker 后端另要 `psl-alarm-host`、`psl-sdk:latest` 镜像，`DOCKER_CONFIG`
 2026-12-22（`psl-compositor 0.1.0-6`）：合成器重新读配置（`swaymsg reload`）以后，输出不变样。头显输出的模式设上以后也写进生成的配置，
 以前会回到连接器的首选模式，头显里就黑了。头显是普通输出、不建虚拟桌面时，给虚拟桌面准备的 `output HEADLESS-1 …` 一行从生成的配置里拿掉，
 以前空间桌面的第一个窗口（它的虚拟显示器正好叫 `HEADLESS-1`）会变成 1920×1080。
-window 为此加了 7 项。重跑了 window、lease、nopatch 三个场景：97、83、77 项全部通过；其余场景没有重跑。
+window 为此加了 7 项。
+
+2026-12-23（`monado-pico 25.1.0-22`，多了图层的颜色缩放和 equirect2 的修正，§3.11；`psl-compositor 0.1.0-6`）：十三个 QEMU 场景用这两个包都跑过一遍，全部通过。
+window 是 97 项，其余的项数和上表一样。
 
 出图的判据都是像素：QEMU 的 `screendump`（virtio-gpu 的 KMS 扫描输出）或客体里的合成器截图（`grim`），不依赖宿主显示后端（`-display none`）。
 每个象限取中间 60% 区域里 40×40 个采样点，每通道容差 8，要求全部符合。截屏的 1/8 缩略图留在 `out/results/<场景>/*.thumb.png`。
@@ -282,9 +285,9 @@ MR 关闭时不生效）。测试图案 `psl-xr-bars --pattern mrquads` 是透�
 
 - `monado-pico` 现在是 `25.1.0-22`：帧号标记带（§3.7）、DFS 编码（§3.8）、MR 的 Alpha 载体、多图层的 Alpha 和 `xrLocateViews` 的修正（§3.9）、交换链出错路径的修补（§3.10）、
   图层的颜色缩放和 equirect2 的修正（§3.11）。
-  -13 到 -20 是别处用过的号，跳过了。-5、-8、-9、-10、-11、-12 是中间版本，文件已被替换；-6、-7 是 devtools 用过的号，本目录跳过了。
-- `psl-compositor` 现在是 `0.1.0-5`：多三个配置文件（`hmd-dpu-dfs`、`hmd-bypass-mr`、`hmd-dpu-mr`），`docs/05-hmd-output.md` §4 和
-  `profiles/hmd-dpu.env` 的注释改对了，`compositor.conf` 的注释列出了新配置。脚本和单元没有变。
+  -13 到 -20 是别处用过的号，跳过了。-5、-8、-9、-10、-11、-12、-21 是中间版本，文件已被替换；-6、-7 是 devtools 用过的号，本目录跳过了。
+- `psl-compositor` 现在是 `0.1.0-6`：多三个配置文件（`hmd-dpu-dfs`、`hmd-bypass-mr`、`hmd-dpu-mr`），`docs/05-hmd-output.md` §4 和
+  `profiles/hmd-dpu.env` 的注释改对了，`compositor.conf` 的注释列出了新配置；`psl-compositor-outputs` 在重新读配置以后让头显的输出不变样（-6，§3 开头）。单元没有变。
 - sha256 在 `out/repo/SHA256SUMS`。stageA 冻结的 `monado-pico-25.1.0-4` 和 `psl-compositor-0.1.0-4` 两个文件原样留着，stageA 的文件本目录没有动；
   本目录的测试 rootfs 在派生时把它们换成新版本。
 - 新功能都默认关闭，关闭时的行为和冻结的版本相同。
