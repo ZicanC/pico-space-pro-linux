@@ -403,7 +403,7 @@ studio(v3 d)
 
 static const struct env_info infos[] = {
     {"lake", "Lakeside", "湖边", 0.42f},
-    {"clouds", "Above the clouds", "云海", 0.75f},
+    {"clouds", "Clouds", "云海", 0.75f},
     {"night", "Night sky", "夜空", 0.07f},
     {"studio", "Studio", "摄影棚", 0.10f},
 };

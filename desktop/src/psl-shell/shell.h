@@ -88,11 +88,14 @@ struct status
 	bool has_light;
 	double light;  // 0 ... 1
 	bool has_keyboard; // a real one is connected (5.7)
+	char surroundings[8]; // whether psl-spaced can draw a scenery: "yes", "no", "cpu" (6.6); "": it has not said
 };
 extern struct status status;
 void status_set_volume(double v);
 void status_set_light(double v);
 void status_set_wifi(bool on);
+void status_surroundings(const char *can); // psl-spaced has said it
+const char *status_no_scenery(void);       // why nothing would be seen of a scenery, or NULL
 
 // The line with time, battery and wifi in the middle of the library and of the dock: draws it centred at cx, cy and
 // declares it as region "status" with a hit area of hw x hh.
@@ -154,9 +157,10 @@ struct part // leave out what is not needed
 	void (*changed)(unsigned what);  // CH_ bits
 	bool (*action)(const char *name, const char *by); // 05-shell.md 8.3 "action"; true: done, do not ask the others
 	bool (*command)(int argc, char **argv);           // the words of "cmd"; true: it was for this part
+	void (*message)(const struct sm_msg *m);          // "hello", "safety", "picture": all parts get them
 	void (*shots)(const char *dir);  // offline: pictures of its panels with made-up data
 };
-extern const struct part part_apps, part_wins, part_status, part_settings; // no panels
+extern const struct part part_apps, part_wins, part_status, part_settings, part_picture; // no panels
 extern const struct part part_library, part_dock, part_control, part_tasks, part_notes, part_bars, part_menu, part_dialog,
     part_feedback, part_palm, part_keyboard;
 extern const struct part part_prefs; // the settings application, instead of all panels
@@ -206,6 +210,10 @@ void keyboard_toggle(void);
 int notes_unread(void);
 void notes_open(const char *from); // the panel, everything counts as read then
 
+// Takes a picture (picture.c): "window" of the window in use, "view" of everything in view (8.8). A panel that is in the way
+// of the whole view (or NULL) goes away first.
+void picture_take(const char *what, struct panel *in_the_way);
+
 /*
  * An ordinary window with one panel in it (toplevel.c), for the settings application. false: it cannot be opened.
  */
@@ -227,5 +235,8 @@ void list_remove(char *list, const char *item);
 void copy_str(char *dst, size_t size, const char *src);         // cuts at a UTF-8 boundary
 char *read_file(const char *path, size_t max);                  // malloc, or NULL
 bool write_file(const char *path, const char *text);            // through a temporary file and rename
+// What takes long does not hold up the loop (work.c): work(data) runs in a thread, then done(data) in the loop. To be called
+// from the loop: there the signals that end the program are blocked, and the thread does not take them away from it.
+void in_background(void (*work)(void *data), void (*done)(void *data), void *data);
 
 #endif

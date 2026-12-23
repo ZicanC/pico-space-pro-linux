@@ -50,14 +50,14 @@ static const struct key
 	size_t offset, size;
 	const char *choices;
 	bool user; // may be changed by the user, is written to the file
-} keys[] = {
+} keys[] = { // the settings application tells its changes in this order: environment before immersion
 #define F(field) offsetof(struct settings, field), sizeof(((struct settings *)0)->field)
     {"pointing", K_CHOICE, F(pointing), "eyes,head", true},
     {"pinch", K_CHOICE, F(pinch), "light,standard,firm", true},
     {"window_size", K_CHOICE, F(window_size), "large,medium,small", true},
     {"motion", K_BOOL, F(motion), NULL, true},
-    {"immersion", K_NUMBER, F(immersion), NULL, true},
     {"environment", K_CHOICE, F(environment), "none,lake,clouds,night,studio", true},
+    {"immersion", K_NUMBER, F(immersion), NULL, true},
     {"picture", K_CHOICE, F(picture), "window,view", true},
     {"dnd", K_BOOL, F(dnd), NULL, true},
     {"language", K_CHOICE, F(language), "auto,zh,en", true},
@@ -247,6 +247,9 @@ tell(void)
 		refused = !telling;
 		if (telling) {
 			key_set(&told, &keys[i], value);
+			if (!strcmp(keys[i].name, "environment")) {
+				told.immersion = settings.immersion; // psl-shell changes it by itself, in the same way
+			}
 		} else {
 			settings = told;
 		}
@@ -326,20 +329,19 @@ settings_changed(void)
 	save_later();
 }
 
-static void
-environment_seen(void)
-{
-	if (strcmp(settings.environment, "none") != 0 && settings.immersion <= 0) {
-		settings.immersion = 0.5;
-	}
-}
-
+// 6.6: with an immersion of 0 nothing would be seen of a scenery. And without one it is how dark the room is: when the
+// scenery is switched off, it goes back to what it was before.
 void
 settings_environment(const char *name)
 {
+	static double before;
+	bool was = strcmp(settings.environment, "none") != 0, on = strcmp(name, "none") != 0;
 	copy_str(settings.environment, sizeof(settings.environment), name);
-	if (!remote) { // psl-shell does it when it is told
-		environment_seen();
+	if (!status_no_scenery()) {
+		if (!was && on) {
+			before = settings.immersion;
+		}
+		settings.immersion = was && !on ? before : on && settings.immersion <= 0 ? 0.5 : settings.immersion;
 	}
 	settings_changed();
 }
@@ -407,13 +409,14 @@ command(int argc, char **argv)
 	}
 	for (size_t i = 0; i < NKEYS; i++) {
 		if (keys[i].user && !strcmp(keys[i].name, argv[1])) {
-			if (key_set(&settings, &keys[i], argc == 3 ? argv[2] : "")) {
-				if (!strcmp(argv[1], "environment")) {
-					environment_seen();
-				}
-				settings_changed();
-			} else {
+			struct settings s = settings;
+			if (!key_set(&s, &keys[i], argc == 3 ? argv[2] : "")) {
 				fprintf(stderr, "psl-shell: %s cannot be set to %s\n", argv[1], argc == 3 ? argv[2] : "nothing");
+			} else if (!strcmp(argv[1], "environment")) {
+				settings_environment(s.environment);
+			} else {
+				settings = s;
+				settings_changed();
 			}
 			return true;
 		}

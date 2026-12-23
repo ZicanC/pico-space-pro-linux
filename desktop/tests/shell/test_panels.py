@@ -5,9 +5,9 @@ psl-spaced, small scripts for psl-spacectl, psl-desktopctl and the mixer, a thre
 
     PSL_SHELL=/path/to/psl-shell PSL_SHELL_DATA=.../src/psl-shell python3 -B test_panels.py [-v] [name of a test]
 
-PSL_SHELL_PICTURES=DIR keeps pictures of some panels. Contract: desktop/docs/05-shell.md 3.4, 7, 9.3 to 9.5, 10.1.
+PSL_SHELL_PICTURES=DIR keeps pictures of some panels. Contract: desktop/docs/05-shell.md 3.4, 6.6, 6.7, 7, 8.8, 9.3 to 9.5, 10.1.
 """
-import json, os, random, re, shutil, socket, struct, subprocess, sys, tempfile, threading, time, unittest, zlib
+import json, os, random, re, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time, unittest, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakespaced import Shell
@@ -269,6 +269,14 @@ class Case(unittest.TestCase):
     def wait_ground(self, id, region, color):
         self.s.wait(lambda: self.edge(id, region) == color, text="%s: %r, not %r" % (region, color, self.edge(id, region)))
 
+    def second_line(self, region):
+        """What the small line of a tile of the control centre looks like"""
+        self.s.look()
+        self.s.pump(0.2)
+        r, k, (w, _, px) = self.s.wait_region("control", region), self.s.panels["control"].scale, self.s.pixels("control")
+        x0, x1 = int((r.x + 40) * k), int((r.x + r.w - 10) * k)
+        return b"".join(px[(y * w + x0) * 4:(y * w + x1) * 4] for y in range(int((r.y + 30) * k), int((r.y + 50) * k)))
+
     def did(self, verb, **keys):
         """A message that psl-shell sends; it is forgotten then."""
         m = self.s.wait(lambda: self.s.sent(verb, **keys), text="%s %r" % (verb, keys))[0]
@@ -280,6 +288,17 @@ class Case(unittest.TestCase):
         before = self.picture("toast")
         self.s.click(panel, region)
         self.new_picture("toast", before)
+
+    def saved(self, text, without="\0"):
+        """The file of the user has this line some time later."""
+        path = os.path.join(self.s.dir, "config/psl-desktop/shell.conf")
+
+        def look():
+            if os.path.exists(path):
+                with open(path) as f:
+                    now = f.read()
+                return text in now and without not in now
+        self.s.wait(look, text="%s in %s" % (text, path))
 
     def picture(self, id):
         """Something that changes with every picture of a panel; the toast is there only while there is something to say"""
@@ -476,17 +495,6 @@ class Control(Machine):
         self.wait_ground("control", "dnd", TILE)
         self.saved("# psl-shell", "dnd")
 
-    def saved(self, text, without="\0"):
-        """The file of the user has this line some time later."""
-        path = os.path.join(self.s.dir, "config/psl-desktop/shell.conf")
-
-        def look():
-            if os.path.exists(path):
-                with open(path) as f:
-                    now = f.read()
-                return text in now and without not in now
-        self.s.wait(look, text="%s in %s" % (text, path))
-
     def test_settings(self):
         for region, values in {"pointing": ("head", "eyes"), "window_size": ("medium", "small", "large"),
                                "pinch": ("firm", "light", "standard")}.items():
@@ -577,8 +585,7 @@ class Control(Machine):
         self.s.wait(lambda: self.lines("wpctl")[-1:] == ["100"], text="the highest volume")
 
     def test_what_does_not_exist(self):
-        for region in "bluetooth", "environment":
-            self.message(region)
+        self.message("bluetooth")
 
     def test_holding_is_clicking(self):
         self.s.hold("control", "recenter")
@@ -606,6 +613,165 @@ class Control(Machine):
         self.keep("control", "control-charging-offline")
 
 
+class Scenery(Machine):
+    """The tile for the scenery, and the immersion that goes with it (6.6)."""
+
+    def setUp(self):
+        super().setUp()
+        self.open("control")
+
+    def told(self, environment, immersion):
+        """What psl-spaced was told last"""
+        now = lambda: (self.s.settings.get("environment"), self.s.sent("immersion")[-1]["value"])
+        self.s.wait(lambda: now() == (environment, immersion), text="%s, not %s" % ((environment, immersion), now()))
+
+    def pinch(self, environment, immersion, color):
+        self.s.click("control", "environment")
+        self.s.look()
+        self.told(environment, immersion)
+        self.wait_ground("control", "environment", color)
+
+    def rows(self):
+        """The rows of the menu that is open: (its mark, whether it is faint)"""
+        self.s.wait_shown("menu")
+        self.s.look()
+        self.s.pump(0.2)
+        regions, found = self.s.panels["menu"].regions, []
+        for i in range(sum(n.startswith("item:") for n in regions)):
+            r = regions["item:%d" % i]
+            bright = lambda x0, x1: max(max(self.color("menu", x0 + k / 2, r.y + 14 + j / 2)) for k in range(2 * (x1 - x0)) for j in range(56))
+            found.append((bright(24, 48) > 80, bright(62, 100) < 160))
+        return found
+
+    def test_on_and_off(self):
+        self.wait_ground("control", "environment", TILE)
+        self.pinch("lake", "0.5", ACCENT)
+        lake = self.second_line("environment")
+        self.saved("environment=lake")
+        self.saved("immersion=0.5")
+        self.keep("control", "control-scenery")
+        self.pinch("none", "0", TILE)
+        self.saved("# psl-shell", "environment")
+        self.s.cmd("set environment night")
+        self.told("night", "0.5")
+        self.wait_ground("control", "environment", ACCENT)
+        self.assertNotEqual(self.second_line("environment"), lake)
+        self.pinch("none", "0", TILE)
+        self.pinch("night", "0.5", ACCENT)
+
+    def test_immersion(self):
+        """It goes back to what it was before, and is not touched when there is something to see already."""
+        self.s.cmd("set immersion 0.2")
+        self.told("none", "0.2")
+        self.pinch("lake", "0.2", ACCENT)
+        self.s.send("immersion", ("value", 0.9), ("phase", "end"))  # the crown
+        self.s.cmd("set environment studio")
+        self.told("studio", "0.9")
+        self.s.cmd("set environment none")
+        self.told("none", "0.2")
+        self.pinch("studio", "0.2", ACCENT)
+        self.s.cmd("set immersion 0")
+        self.told("studio", "0")
+        self.s.cmd("set environment clouds")
+        self.told("clouds", "0.5")
+
+    def test_the_next_start(self):
+        """What is in the file is not changed, and the scenery there is the last one"""
+        for immersion in "0", "0.7":
+            self.s.stop()
+            self.write("config/psl-desktop/shell.conf", "environment=night\nimmersion=%s\n" % immersion)
+            self.s = Shell(EXE, env=dict(self.env, XDG_CONFIG_HOME=self.path("config")))
+            self.s.wait_shown("library")
+            self.told("night", immersion)
+        self.open("control")
+        self.pinch("none", "0", TILE)
+        self.pinch("night", "0.5", ACCENT)
+
+    def test_menu(self):
+        self.s.cmd("set environment clouds")
+        self.told("clouds", "0.5")
+        r = self.s.wait_region("control", "environment")
+        where = ("id", "control"), ("region", "environment"), ("x", r.mid[0]), ("y", r.mid[1])
+        self.s.look("control", "environment")
+        self.s.send("down", *where)
+        self.s.send("long", *where)
+        self.s.pump(0.3)
+        self.assertFalse(self.s.shown("menu"), "not before the pinch is over: its end would choose something")
+        self.s.send("up", *where, ("long", 1))
+        menu = self.s.wait_shown("menu")
+        self.assertEqual((menu.parent, menu.at[0], menu.at[2]), ("control", r.mid[0], "below"))
+        self.assertGreaterEqual(menu.at[1], r.y + r.h)
+        self.assertEqual(self.rows(), [(i == 1, False) for i in range(5)])
+        self.keep("menu", "menu-scenery")
+        self.s.click("menu", "item:2")
+        self.s.wait_hidden("menu")
+        self.told("night", "0.5")
+        self.assertTrue(self.s.shown("control"))
+        self.s.hold("control", "environment")
+        self.s.wait_shown("menu")
+        self.s.hold("menu", "item:4")
+        self.told("none", "0")
+        self.wait_ground("control", "environment", TILE)
+        self.s.hold("control", "environment")
+        self.assertEqual(self.rows(), [(i == 4, False) for i in range(5)])
+
+    def test_it_cannot_be_drawn(self):
+        """The tile is faint and says why. A scenery that is chosen all the same does not make the room dark."""
+        usual, reasons = self.edge("control", "environment"), set()
+        self.pinch("lake", "0.5", ACCENT)
+        self.s.cmd("set immersion 0")
+        for battery, word in enumerate(("no", "cpu")):
+            self.s.surroundings = word
+            self.s.log.clear()
+            self.s.again()
+            self.did("set")  # all of the settings, as after every connection
+            self.s.wait_shown("control")
+            self.s.wait(lambda: self.edge("control", "environment") not in (usual, ACCENT), text="a faint tile: " + word)
+            faint = self.edge("control", "environment")
+            self.keep("control", "control-scenery-" + word)
+            before = self.picture("control")
+            self.write("root/sys/class/power_supply/battery/capacity", "%d\n" % battery)
+            self.look_again()
+            self.new_picture("control", before)
+            self.assertEqual(self.edge("control", "environment"), faint, "it knows this from psl-spaced, not from the machine")
+            self.message("environment")
+            reasons.add(self.s.pixels("toast")[2])
+            before = self.picture("toast")
+            self.s.hold("control", "environment")
+            self.new_picture("toast", before)
+            self.assertFalse(self.s.shown("menu"))
+            self.assertEqual(self.s.sent("set"), [])
+            self.s.cmd("set environment night")
+            self.s.cmd("set environment lake")
+            self.told("lake", "0")
+        self.assertEqual(len(reasons), 2)
+        self.s.surroundings = None  # one that says nothing about it
+        self.s.again()
+        self.s.wait_shown("control")
+        self.wait_ground("control", "environment", ACCENT)
+
+
+class Safety(Machine):
+    def test_walking_away(self):
+        """It is said once each time."""
+        say = lambda on: (self.s.send("safety", ("on", on)), self.s.pump(0.3))
+        say(1)
+        self.s.wait_shown("toast")
+        self.keep("toast", "toast-safety")
+        first = self.picture("toast")
+        say(1)
+        say(0)
+        self.assertEqual(self.picture("toast"), first)
+        say(1)
+        self.new_picture("toast", first)
+        self.s.again()
+        self.s.wait_shown("library")
+        self.s.pump(0.3)
+        before = self.picture("toast")
+        say(1)  # by a new psl-spaced
+        self.new_picture("toast", before)
+
+
 class Snapshots(Machine):
     def prepare(self):
         super().prepare()
@@ -613,7 +779,7 @@ class Snapshots(Machine):
 
     def files(self):
         folder = os.path.join(self.s.dir, "Pictures")
-        return sorted(os.path.join(folder, f) for f in os.listdir(folder)) if os.path.isdir(folder) else []
+        return sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".png")) if os.path.isdir(folder) else []
 
     def test_snapshot(self):
         self.s.window("editor", focus=0)
@@ -645,6 +811,189 @@ class Snapshots(Machine):
         self.message("screenshot")
         self.assertEqual(self.files(), [])
 
+    def raw(self):
+        """The files that psl-spaced has written for it and that are still there"""
+        return [f for f in os.listdir(self.s.dir) if f.startswith("psl-shell-picture")]
+
+    def view(self, n, kind="view"):
+        """The newest of n files is a picture of the whole view"""
+        self.s.wait(lambda: len(self.files()) == n, text="%d pictures" % n)
+        new = max(self.files(), key=os.path.getmtime)
+        self.assertRegex(new, r"/%s-\d{4}-\d\d-\d\d-\d{6}(-\d)?\.png$" % kind)
+        self.s.wait(lambda: not self.raw(), text="the raw picture is removed")
+        if kind == "view":
+            self.assertEqual(png_read(new), (2, 1, [bytes(range(6))]))
+
+    def test_the_whole_view(self):
+        """Chosen from the menu it is taken at once, when the control centre is really gone, and is what is taken from now on"""
+        self.s.window("mail")
+        self.open("control")
+        self.s.hold("control", "screenshot")
+        menu = self.s.wait_shown("menu")
+        r = self.s.panels["control"].regions["screenshot"]
+        self.assertEqual((menu.parent, menu.at[0], menu.at[2]), ("control", r.mid[0], "below"))
+        self.assertEqual(Scenery.rows(self), [(True, False), (False, False)])
+        self.keep("menu", "menu-picture")
+        name = self.second_line("screenshot")
+        self.s.click("menu", "item:1")
+        self.s.wait_hidden("control")
+        self.view(1)
+        self.assertGreater(self.s.when["picture", None] - self.s.when["hide", "control"], 0.4)
+        self.s.wait_shown("toast")
+        self.saved("picture=view")
+        self.s.pump(1)
+        self.assertEqual([p.id for p in self.s.panels.values() if p.shown and p.kind in ("library", "control", "menu")], [])
+        self.open("control")
+        self.assertNotEqual(self.second_line("screenshot"), name)
+        self.keep("control", "control-picture-view")
+        self.s.click("control", "screenshot")
+        self.s.wait_hidden("control")
+        self.view(2)
+        self.assertGreater(self.s.when["picture", None] - self.s.when["hide", "control"], 0.4)
+        self.open("control")
+        self.s.hold("control", "screenshot")
+        self.assertEqual(Scenery.rows(self), [(False, False), (True, False)])
+        self.s.click("menu", "item:0")
+        self.view(3, "window")
+        self.saved("# psl-shell", "picture")
+        self.assertTrue(self.s.shown("control"))
+        self.assertEqual(len(self.s.sent("picture")), 2)
+
+    def test_a_view_of_a_slow_one(self):
+        """The time begins when psl-spaced says that the control centre goes away"""
+        self.s.cmd("set picture view")
+        self.open("control")
+        update, self.s._update = self.s._update, lambda why: None
+        self.s.click("control", "screenshot")
+        self.did("hide", id="control")
+        self.s.pump(0.8)
+        self.assertEqual(self.s.sent("picture"), [])
+        self.s._update, gone = update, time.monotonic()
+        update("asked")
+        self.view(1)
+        self.assertGreater(self.s.when["picture", None] - gone, 0.4)
+
+    def test_a_large_view(self):
+        """The panels do not have to wait until all of it is in the PNG. The thread that writes it, and those of libraries, do
+        not take the signals that end the program: the loop would not wake up."""
+        side = 3000
+        self.s.view = b"P6\n%d %d\n255\n" % (side, side) + os.urandom(3 * side * side)
+        self.s.cmd("screenshot view")
+        self.did("picture")
+        begin = time.monotonic()
+        self.open("control")
+        opened = time.monotonic()
+        pid, takes = str(self.s.proc.pid), {}
+        for thread in os.listdir("/proc/%s/task" % pid):
+            with open("/proc/%s/task/%s/status" % (pid, thread)) as f:
+                blocked = int(re.search(r"SigBlk:\s*(\w+)", f.read()).group(1), 16)
+            takes[thread] = [n for n in (signal.SIGINT, signal.SIGTERM) if not blocked >> n - 1 & 1]
+        self.assertFalse(self.s.shown("toast"))
+        self.assertGreater(len(takes), 1)
+        self.assertEqual([t for t in takes if takes[t] and t != pid], [])
+        self.s.wait(lambda: self.s.shown("toast"), 60, "the message that it is saved")
+        self.assertGreater(time.monotonic() - opened, opened - begin)
+        with open(self.files()[0], "rb") as f:
+            self.assertEqual(struct.unpack(">2I", f.read(24)[16:]), (side, side))
+
+    def test_the_end_in_the_middle(self):
+        """psl-shell ends while it is saving a picture: there is none then, not a half one"""
+        self.s.view = b"P6\n3000 3000\n255\n" + os.urandom(3 * 3000 * 3000)
+        self.s.cmd("screenshot view")
+        self.did("picture")
+        self.s.wait(lambda: os.path.isdir(os.path.join(self.s.dir, "Pictures")) and os.listdir(os.path.join(self.s.dir, "Pictures")))
+        self.s.proc.terminate()
+        self.assertEqual(self.s.proc.wait(10), 0)
+        self.assertEqual(self.files(), [])
+
+    def test_keys_and_commands(self):
+        """What is not said is as the setting says; nothing is closed for it."""
+        self.s.window("mail")
+        self.open("control")
+        self.s.cmd("screenshot view")
+        self.view(1)
+        self.s.action("screenshot")
+        self.view(2, "window")
+        self.s.cmd("set picture view")
+        for i, ask in enumerate((lambda: self.s.action("screenshot"), lambda: self.s.cmd("screenshot"))):
+            ask()
+            self.view(3 + i)
+        self.s.cmd("screenshot window")
+        self.view(5, "window")
+        self.assertTrue(self.s.shown("control"))
+        for words in "screenshot room", "screenshot view now":
+            self.s.cmd(words)
+            self.s.wait(lambda: "unknown command: " + words in self.s.output(), text=words)
+        self.assertEqual((len(self.files()), len(self.s.sent("picture"))), (5, 3))
+
+    def test_a_view_without_a_window(self):
+        self.open("control")
+        faint = self.edge("control", "screenshot")
+        self.assertNotEqual(faint, TILE)
+        self.s.hold("control", "screenshot")
+        self.assertEqual(Scenery.rows(self), [(True, True), (False, False)])
+        self.s.click("menu", "item:0")
+        self.s.pump(0.3)
+        self.assertTrue(self.s.shown("menu"))
+        self.s.click("menu", "item:1")
+        self.view(1)
+        self.open("control")
+        self.s.look()
+        self.wait_ground("control", "screenshot", TILE)
+
+    def test_a_view_that_fails(self):
+        self.s.cmd("set picture view")
+        for what in "the last picture is not written yet", b"", b"P6\n2 1\n255\n123", b"P6\n0 1\n255\n":
+            self.open("control")
+            self.s.view = what
+            self.message("screenshot")
+            self.s.pump(0.1)
+            self.assertEqual((self.files(), self.raw()), ([], []))
+        self.s.view = b"P6\n2 1\n255\n" + bytes(range(6))
+        self.write("nowhere", "a file in the place of the folder")
+        self.s.stop()
+        self.s = Shell(EXE, env=dict(self.env, XDG_PICTURES_DIR=self.path("nowhere")))
+        self.s.wait_shown("library")
+        before = self.picture("toast")
+        self.s.cmd("screenshot view")
+        self.new_picture("toast", before)
+        self.assertEqual(self.raw(), [])
+
+    def test_a_view_that_does_not_come(self):
+        """psl-spaced does not answer, or too late, or ends"""
+        self.s.view = None
+        self.s.cmd("screenshot view")
+        first = self.did("picture")["file"]
+        self.message_of(lambda: self.s.cmd("screenshot view"))  # one at a time
+        self.message_of(lambda: self.s.cmd("screenshot"))
+        self.assertEqual(self.s.sent("picture"), [])
+        before = self.picture("toast")
+        self.s.again()  # the one that was asked is gone
+        self.new_picture("toast", before)
+        begin = time.monotonic()
+        self.s.cmd("screenshot view")
+        second = self.did("picture")["file"]
+        self.assertNotEqual(first, second)
+        self.s.pump(18)
+        before = self.picture("toast")
+        self.s.wait(lambda: self.picture("toast") not in (None, before), 5, "it gives up")
+        self.assertTrue(19 < time.monotonic() - begin < 23)
+        self.s.cmd("screenshot view")
+        third = self.did("picture")["file"]
+        for name in second, third:
+            with open(name, "wb") as f:
+                f.write(b"P6\n2 1\n255\n" + bytes(range(6)))
+        self.s.send("picture", ("file", second), ("ok", 1), ("w", 2), ("h", 1))
+        self.s.wait(lambda: not os.path.exists(second), text="too late: it is thrown away")
+        self.assertEqual(self.files(), [])
+        self.s.send("picture", ("file", third), ("ok", 1), ("w", 2), ("h", 1))
+        self.view(1)
+
+    def message_of(self, act):
+        before = self.picture("toast")
+        act()
+        self.new_picture("toast", before)
+
 
 class Bare(Case):
     """A machine that has nothing."""
@@ -653,7 +1002,7 @@ class Bare(Case):
     def test_reasons(self):
         self.open("control")
         self.keep("control", "control-bare")
-        for region in "wifi", "volume", "light", "bluetooth", "environment", "screenshot":
+        for region in "wifi", "volume", "light", "bluetooth", "screenshot":
             self.message(region)
         before = self.picture("toast")
         self.s.drag("control", "volume", [(20, 0), (40, 0)])

@@ -75,7 +75,10 @@ class Shell:
         self.panels = {}
         self.windows = {}  # id -> dict of the keys of "window"
         self.log = []  # every message psl-shell sent: (verb, {key: value}), without commit, regions
+        self.when = {}  # (verb, id) -> the time of the last message of this kind
         self.settings = {}
+        self.surroundings = "yes"  # whether it can draw a scenery: "yes", "no", "cpu"; None: it says nothing about it
+        self.view = b"P6\n2 1\n255\n" + bytes(range(6))  # the whole view as a PPM; a text: why there is none; None: no answer
         self.hot = None
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.server.bind(self.path)
@@ -152,6 +155,7 @@ class Shell:
         m = dict(pairs)
         if verb not in ("commit", "regions"):
             self.log.append((verb, m))
+        self.when[verb, m.get("id")] = time.monotonic()
         getattr(self, "_on_" + verb, lambda m, p, f: None)(m, pairs, fds)
         for fd in fds:
             os.close(fd)
@@ -169,7 +173,8 @@ class Shell:
         if m.get("version") != "1":
             self._error("version %r" % m.get("version"))
         self.panels.clear()
-        self.send("hello", ("version", 1), ("scale", self.scale), ("mr", 1))
+        self.send("hello", ("version", 1), ("scale", self.scale), ("mr", 1),
+                  *([("surroundings", self.surroundings)] if self.surroundings else []))
         for w in self.windows.values():
             self.send("window", *w.items())
 
@@ -225,6 +230,15 @@ class Shell:
 
     def _on_set(self, m, pairs, fds):
         self.settings.update(m)
+
+    def _on_picture(self, m, pairs, fds):
+        if isinstance(self.view, bytes):
+            with open(m["file"], "wb") as f:
+                f.write(self.view)
+            w, h = (self.view.split(None, 3) + [0, 0, 0])[1:3]
+            self.send("picture", ("file", m["file"]), ("ok", 1), ("w", int(w)), ("h", int(h)))
+        elif self.view:
+            self.send("picture", ("file", m["file"]), ("ok", 0), ("why", self.view))
 
     def _on_win(self, m, pairs, fds):
         """raise, min, restore, lock, unlock, only, unonly: as the real one, but without places"""
@@ -357,6 +371,11 @@ class Shell:
         self.panels[id].wanted = False
         self._update(why)
         self.pump(0.02)
+
+    def again(self):
+        """psl-spaced ends and starts anew."""
+        self.sock.close()
+        self.accept()
 
     def action(self, name, by="key"):
         self.send("action", ("name", name), ("by", by))

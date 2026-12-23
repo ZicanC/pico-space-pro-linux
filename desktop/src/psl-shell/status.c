@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: BSL-1.0
 /*
- * status.c - what the shell knows about the machine: time, battery, network, volume, brightness, keyboard (struct status),
- * and the line that shows some of it on the library and on the dock. 05-shell.md 9.
+ * status.c - what the shell knows about the machine: time, battery, network, volume, brightness, keyboard, whether it can
+ * draw sceneries (struct status), and the line that shows some of it on the library and on the dock. 05-shell.md 9.
  *
  * Everything is read again at every full and half minute, and when the kernel says that a link, a route or an input
  * device has come or gone. PSL_SHELL_SYSROOT is put in front of /sys, /proc and /dev (for tests).
  */
 #define _GNU_SOURCE
 #include "shell.h"
+
+#include "../shell-proto/shell_proto.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -456,6 +458,36 @@ status_set_volume(double v)
 }
 
 /*
+ * Sceneries (6.6). It is psl-spaced that draws them, or cannot.
+ */
+
+void
+status_surroundings(const char *can)
+{
+	if (strcmp(status.surroundings, can) != 0) {
+		copy_str(status.surroundings, sizeof(status.surroundings), can);
+		shell_changed(CH_STATUS);
+	}
+}
+
+const char *
+status_no_scenery(void)
+{
+	if (!strcmp(status.surroundings, "cpu")) {
+		return T("Without a graphics processor a scenery would be too slow", "没有显卡，画环境太慢");
+	}
+	return strcmp(status.surroundings, "no") != 0 ? NULL : T("This headset cannot show a scenery", "这副头显画不了环境");
+}
+
+static void
+message(const struct sm_msg *m)
+{
+	if (!strcmp(m->verb, "hello")) {
+		status_surroundings(sm_get_or(m, "surroundings", ""));
+	}
+}
+
+/*
  * Looking at everything.
  */
 
@@ -473,6 +505,7 @@ look(void)
 	s.has_volume = status.has_volume;
 	s.muted = status.muted;
 	s.volume = status.volume;
+	memcpy(s.surroundings, status.surroundings, sizeof(s.surroundings));
 	if (memcmp(&s, &status, sizeof(s)) != 0) {
 		bool keyboard = s.has_keyboard != status.has_keyboard;
 		memcpy(&status, &s, sizeof(s));
@@ -683,4 +716,4 @@ shots(const char *dir)
 	}
 }
 
-const struct part part_status = {.name = "status", .start = start, .action = action, .shots = shots};
+const struct part part_status = {.name = "status", .start = start, .action = action, .message = message, .shots = shots};

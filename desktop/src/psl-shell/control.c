@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: BSL-1.0
 /*
- * control.c - the control centre: time and network, sound, brightness and immersion, the settings that are changed
- * often, and a picture of a window. 05-shell.md 9.3.
+ * control.c - the control centre: time and network, sound, brightness and immersion, the scenery, pictures, and the
+ * settings that are changed often. 05-shell.md 9.3.
  */
 #define _GNU_SOURCE
 #include "shell.h"
 
+#include "../psl-spaced/environment.h"
 #include "../shell-proto/shell_proto.h"
 
-#include <glib.h>
 #include <math.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 #define PANEL_W 740.0
 #define PANEL_H 520.0
@@ -31,119 +28,8 @@ static const double tile_x[] = {72, 216}, round_x[] = {568, 640}, row_y[] = {116
 static const double head_x[] = {496, 568, 640}; // the buttons beside the time
 
 static struct panel control;
-static bool room; // the room is being looked at
-
-/*
- * A picture of the window in use. psl-spaced writes what it shows of the window into a file.
- */
-
-static bool picture_busy;
-static char picture_raw[512];
-
-// The PPM file of psl-spaced, or NULL.
-static cairo_surface_t *
-picture_read(const char *path)
-{
-	static uint8_t row[3 * 8192];
-	unsigned w = 0, h = 0, max = 0;
-	FILE *f = fopen(path, "rbe");
-	if (!f) {
-		return NULL;
-	}
-	bool ok = fscanf(f, "P6 %5u %5u %5u", &w, &h, &max) == 3 && fgetc(f) != EOF && w && h && w <= 8192 && h <= 8192 && max == 255;
-	cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, ok ? (int)w : 1, ok ? (int)h : 1);
-	uint8_t *data = cairo_image_surface_get_data(s);
-	ok = ok && data;
-	for (unsigned y = 0; ok && y < h; y++) {
-		uint32_t *out = (uint32_t *)(void *)(data + y * (size_t)cairo_image_surface_get_stride(s));
-		ok = fread(row, 3, w, f) == w;
-		for (unsigned x = 0; x < w; x++) {
-			out[x] = (uint32_t)row[3 * x] << 16 | (uint32_t)row[3 * x + 1] << 8 | row[3 * x + 2];
-		}
-	}
-	fclose(f);
-	if (!ok) {
-		cairo_surface_destroy(s);
-		return NULL;
-	}
-	cairo_surface_mark_dirty(s);
-	return s;
-}
-
-// Under a name that is not in use yet, in the folder for pictures.
-static void
-picture_save(cairo_surface_t *s)
-{
-	const char *dir = getenv("XDG_PICTURES_DIR"), *home = getenv("HOME");
-	char folder[384], path[512], when[32], text[640];
-	if (dir && dir[0] == '/') {
-		copy_str(folder, sizeof(folder), dir);
-	} else {
-		snprintf(folder, sizeof(folder), "%s/Pictures", home ? home : "");
-	}
-	time_t t = time(NULL);
-	struct tm now;
-	localtime_r(&t, &now);
-	strftime(when, sizeof(when), "%Y-%m-%d-%H%M%S", &now);
-	g_mkdir_with_parents(folder, 0755);
-	snprintf(path, sizeof(path), "%s/window-%s.png", folder, when);
-	for (int i = 2; i < 100 && access(path, F_OK) == 0; i++) {
-		snprintf(path, sizeof(path), "%s/window-%s-%d.png", folder, when, i);
-	}
-	if (cairo_surface_write_to_png(s, path) != CAIRO_STATUS_SUCCESS) {
-		unlink(path); // half a picture, when the disk is full
-		toast_icon("warning", T("The folder for pictures cannot be written", "图片文件夹写不进去"));
-		return;
-	}
-	char *name = g_path_get_basename(folder);
-	snprintf(text, sizeof(text), T("Saved as %s/%s", "已存为 %s/%s"), name, strrchr(path, '/') + 1);
-	g_free(name);
-	toast_icon("camera", text);
-}
-
-static void
-picture_failed(void)
-{
-	toast_icon("warning", T("The picture of the window could not be fetched", "没有取到窗口的画面"));
-}
-
-static void
-picture_written(int st, const char *out, void *data)
-{
-	(void)data;
-	bool written = WIFEXITED(st) && WEXITSTATUS(st) == 0;
-	cairo_surface_t *s = written ? picture_read(picture_raw) : NULL;
-	picture_busy = false;
-	unlink(picture_raw);
-	if (s) {
-		picture_save(s);
-		cairo_surface_destroy(s);
-	} else if (!written && strstr(out, "no picture")) {
-		toast_icon("camera", T("This window shows nothing yet", "这个窗口还没有画面"));
-	} else {
-		picture_failed();
-	}
-}
-
-static void
-picture_take(void)
-{
-	const struct win *w = win_focused();
-	const char *rt = getenv("XDG_RUNTIME_DIR");
-	if (!w) {
-		toast_icon("camera", T("There is no window to take a picture of", "没有可以截图的窗口"));
-		return;
-	}
-	if (picture_busy) {
-		return;
-	}
-	snprintf(picture_raw, sizeof(picture_raw), "%s/psl-shell-picture.ppm", rt ? rt : "/tmp");
-	const char *argv[] = {"psl-spacectl", "dump", w->id, picture_raw, NULL};
-	picture_busy = ui_spawn(argv, picture_written, NULL);
-	if (!picture_busy) {
-		picture_failed();
-	}
-}
+static bool room;                 // the room is being looked at
+static char scenery[16] = "lake"; // the one that was in use last
 
 /*
  * Settings with a few values: every click goes to the next one.
@@ -409,9 +295,19 @@ on_bluetooth(void)
 }
 
 static void
+on_screenshot(void)
+{
+	picture_take(settings.picture, &control);
+}
+
+static void
 on_environment(void)
 {
-	toast(T("There is no scenery to choose from yet", "还没有可以换的环境"));
+	if (status_no_scenery()) {
+		toast(status_no_scenery());
+	} else {
+		settings_environment(env_find(settings.environment) < 0 ? scenery : "none");
+	}
 }
 
 static void
@@ -452,7 +348,7 @@ static const struct
 } buttons[] = {
     {"notes", on_notes},           {"settings", on_settings},   {"power", on_power},
     {"wifi", on_wifi},             {"recenter", on_recenter},   {"room", on_room},
-    {"dnd", on_dnd},               {"bluetooth", on_bluetooth}, {"screenshot", picture_take},
+    {"dnd", on_dnd},               {"bluetooth", on_bluetooth}, {"screenshot", on_screenshot},
     {"environment", on_environment}, {"keyboard", on_keyboard}, {"home", on_home},
     {"close", on_close},
 };
@@ -475,6 +371,57 @@ click(struct panel *p, const char *region, double x, double y)
 		if (!strcmp(buttons[i].region, region)) {
 			buttons[i].click();
 		}
+	}
+}
+
+/*
+ * Two of the buttons have a menu.
+ */
+
+static struct menu_item
+choice(const char *id, const char *text, bool now)
+{
+	struct menu_item it = {.icon = now ? "check" : NULL};
+	copy_str(it.id, sizeof(it.id), id);
+	copy_str(it.text, sizeof(it.text), text);
+	return it;
+}
+
+static void
+on_picture(const char *id, void *data)
+{
+	(void)data;
+	copy_str(settings.picture, sizeof(settings.picture), id);
+	settings_changed();
+	on_screenshot();
+}
+
+static void
+on_scenery(const char *id, void *data)
+{
+	(void)data;
+	settings_environment(id);
+}
+
+static void
+hold(struct panel *p, const char *region, double x, double y)
+{
+	struct menu_item it[9];
+	int n = 0, now = env_find(settings.environment);
+	if (!strcmp(region, "screenshot")) {
+		bool view = !strcmp(settings.picture, "view");
+		it[n++] = choice("window", T("Current window", "当前窗口"), !view);
+		it[0].faint = !win_focused();
+		it[n++] = choice("view", T("Whole view", "整个视野"), view);
+		menu_open(p->id, tile_x[1] + TILE_W / 2, row_y[1] + ROW_H + 4, false, it, n, on_picture, NULL);
+	} else if (!strcmp(region, "environment") && !status_no_scenery()) {
+		for (; n < env_count() && n < 8; n++) {
+			it[n] = choice(env_info(n)->id, T(env_info(n)->en, env_info(n)->zh), n == now);
+		}
+		it[n++] = choice("none", T("Off", "关"), now < 0);
+		menu_open(p->id, tile_x[0] + TILE_W / 2, row_y[2] + ROW_H + 4, false, it, n, on_scenery, NULL);
+	} else {
+		click(p, region, x, y); // a pinch that took a little longer
 	}
 }
 
@@ -595,6 +542,26 @@ draw_wifi(struct panel *p, cairo_t *cr)
 }
 
 static void
+draw_screenshot(struct panel *p, cairo_t *cr)
+{
+	const struct win *w = win_focused();
+	bool view = !strcmp(settings.picture, "view");
+	draw_tile(p, cr, 1, 1, "screenshot", "camera", T("Snapshot", "截图"),
+	          view ? T("Whole view", "整个视野") : w ? win_name(w) : T("No window", "没有窗口"), view || w ? 0 : UI_FAINT,
+	          T("Save a picture, hold to choose", "存一张图片，按住可以选"));
+}
+
+static void
+draw_environment(struct panel *p, cairo_t *cr)
+{
+	int now = env_find(settings.environment);
+	const char *name = now < 0 ? T("Off", "关") : T(env_info(now)->en, env_info(now)->zh);
+	bool missing = status_no_scenery() != NULL;
+	draw_tile(p, cr, 0, 2, "environment", "landscape", T("Scenery", "环境"), missing ? T("Unavailable", "不可用") : name,
+	          missing ? UI_FAINT : now < 0 ? 0 : UI_ON, T("Scenery, hold to choose", "环境，按住可以选"));
+}
+
+static void
 draw_slider(struct panel *p, cairo_t *cr, const struct slider *s, const char *icon, const char *tip)
 {
 	ui_slider(p, cr, s->region, icon, slider_value(s), SLIDER_X, row_y[s->row], SLIDER_W, ROW_H, s->missing() ? UI_FAINT : 0);
@@ -619,7 +586,6 @@ draw_cycle(struct panel *p, cairo_t *cr, const struct cycle *c)
 static void
 draw(struct panel *p, cairo_t *cr)
 {
-	const struct win *w = win_focused();
 	double volume = slider_value(&sliders[0]);
 	const char *speaker = volume <= 0 ? "volume-off" : volume < 0.5 ? "volume-low" : "volume";
 	ui_region(p, "plate", UI_AREA, PLATE_X, 0, PANEL_W - 2 * PLATE_X, PLATE_H);
@@ -634,11 +600,9 @@ draw(struct panel *p, cairo_t *cr)
 	           settings.dnd ? T("Do not disturb: on", "免打扰：开") : T("Do not disturb: off", "免打扰：关"));
 	draw_tile(p, cr, 0, 1, "bluetooth", "bluetooth", T("Bluetooth", "蓝牙"), T("Unavailable", "不可用"), UI_FAINT,
 	          T("Bluetooth", "蓝牙"));
-	draw_tile(p, cr, 1, 1, "screenshot", "camera", T("Snapshot", "窗口截图"), w ? win_name(w) : T("No window", "没有窗口"),
-	          w ? 0 : UI_FAINT, T("Save a picture of the window", "把窗口存成图片"));
+	draw_screenshot(p, cr);
 	draw_slider(p, cr, &sliders[1], "sun", T("Brightness", "亮度"));
-	draw_tile(p, cr, 0, 2, "environment", "landscape", T("Scenery", "环境"), T("Unavailable", "不可用"), UI_FAINT,
-	          T("Scenery", "环境"));
+	draw_environment(p, cr);
 	draw_tile(p, cr, 1, 2, "keyboard", "keyboard", T("Keyboard", "键盘"), NULL, keyboard_on() ? UI_ON : 0, T("Keyboard", "键盘"));
 	draw_slider(p, cr, &sliders[2], "immersion", T("Immersion", "沉浸度"));
 	for (size_t i = 0; i < NCYCLES; i++) {
@@ -669,7 +633,7 @@ shown(struct panel *p, bool on, const char *why)
  * The part.
  */
 
-static struct panel control = {.id = "control", .kind = "control", .w = PANEL_W, .h = PANEL_H, .draw = draw, .click = click, .hold = click,
+static struct panel control = {.id = "control", .kind = "control", .w = PANEL_W, .h = PANEL_H, .draw = draw, .click = click, .hold = hold,
                                .drag = drag, .shown = shown};
 
 static void
@@ -689,6 +653,9 @@ changed(unsigned what)
 	struct settings t = settings;
 	const struct win *w = win_focused();
 	const char *name = w ? win_name(w) : "";
+	if (env_find(settings.environment) >= 0) {
+		copy_str(scenery, sizeof(scenery), settings.environment);
+	}
 	s.volume = old_status.volume;
 	s.light = old_status.light;
 	s.muted = old_status.muted;
@@ -714,8 +681,6 @@ action(const char *name, const char *by)
 	(void)by;
 	if (!strcmp(name, "control")) {
 		shell_toggle("control", NULL);
-	} else if (!strcmp(name, "screenshot")) {
-		picture_take();
 	} else if (!strcmp(name, "room_on")) {
 		room = true;
 		toast_icon("room", T("Press the crown to go back", "按旋钮回来"));
@@ -739,6 +704,15 @@ shots(const char *dir)
 	ui_shot(&control, dir, "-hot", "window_size", NULL);
 	ui_shot(&control, dir, "-down", "volume", "volume");
 
+	copy_str(settings.environment, sizeof(settings.environment), "lake");
+	copy_str(settings.picture, sizeof(settings.picture), "view");
+	ui_shot(&control, dir, "-scenery", "environment", NULL);
+	hold(&control, "environment", 0, 0);
+	ui_shot(panel_find("menu"), dir, "-scenery", NULL, NULL);
+	hold(&control, "screenshot", 0, 0);
+	ui_shot(panel_find("menu"), dir, "-picture", "item:0", NULL);
+	menu_close();
+
 	copy_str(settings.window_size, sizeof(settings.window_size), "small");
 	copy_str(settings.pointing, sizeof(settings.pointing), "head");
 	settings.dnd = room = true;
@@ -755,6 +729,8 @@ shots(const char *dir)
 
 	memset(&status, 0, sizeof(status));
 	status.now = before.now;
+	copy_str(status.surroundings, sizeof(status.surroundings), "no");
+	settings.picture[0] = settings.environment[0] = 0;
 	settings.dnd = room = false;
 	settings.immersion = 0;
 	wins[0].focus = false;

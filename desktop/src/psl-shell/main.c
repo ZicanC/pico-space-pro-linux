@@ -19,6 +19,7 @@
 #include "../shell-proto/shell_proto.h"
 
 #include <locale.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,7 +27,7 @@
 // Order matters: what a part uses is started before it.
 static const struct part *const parts[] = {
     &part_settings, &part_apps, &part_wins,   &part_status, &part_feedback, &part_menu,     &part_dialog, &part_library,
-    &part_dock,     &part_tasks, &part_notes, &part_control, &part_bars,    &part_keyboard, &part_palm,
+    &part_dock,     &part_tasks, &part_notes, &part_control, &part_picture, &part_bars,     &part_keyboard, &part_palm,
 };
 #define NPARTS ((int)(sizeof(parts) / sizeof(parts[0])))
 static const struct part *const prefs_parts[] = {&part_settings, &part_apps, &part_status, &part_prefs}; // --settings
@@ -129,6 +130,11 @@ on_message(const struct sm_msg *m)
 	if (wins_message(m)) {
 		return;
 	}
+	for (int i = 0; i < NPARTS; i++) {
+		if (parts[i]->message) {
+			parts[i]->message(m);
+		}
+	}
 	if (!strcmp(m->verb, "hello")) {
 		settings_send();
 	} else if (!strcmp(m->verb, "action")) {
@@ -187,7 +193,14 @@ main(int argc, char **argv)
 		fprintf(stderr, "usage: psl-shell | psl-shell --settings | psl-shell --shots DIR [part...]\n");
 		return 2;
 	}
+	// Pango makes a thread of its own here. It must not take a signal that is meant for the loop, which would not wake up.
+	sigset_t both, before;
+	sigemptyset(&both);
+	sigaddset(&both, SIGTERM);
+	sigaddset(&both, SIGINT);
+	sigprocmask(SIG_BLOCK, &both, &before);
 	ui_init(data && data[0] ? data : "/usr/share/psl/shell", offline);
+	sigprocmask(SIG_SETMASK, &before, NULL);
 	if (offline) {
 		return shots(argc - 2, argv + 2);
 	}

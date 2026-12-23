@@ -7,6 +7,8 @@
 #define _GNU_SOURCE
 #include "shell.h"
 
+#include "../psl-spaced/environment.h"
+
 #include <arpa/inet.h>
 #include <ifaddrs.h>
 #include <math.h>
@@ -34,6 +36,7 @@
 #define CONTROL_H 56.0
 #define CARD_R 24.0
 #define SHOWN_APPS 32     // more never fit into one window
+#define N(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
 static struct panel prefs;
 
@@ -157,6 +160,20 @@ logs_got(int st, const char *out, void *data)
 	}
 }
 
+// "surroundings … can=yes|no|cpu" is in there when psl-spaced knows about sceneries.
+static void
+spaced_got(int st, const char *out, void *data)
+{
+	(void)data;
+	(void)st;
+	const char *line = strstr(out, "\nsurroundings "), *can = line ? strstr(line, " can=") : NULL;
+	char word[8] = "";
+	if (can && !memchr(line + 1, '\n', (size_t)(can - line - 1))) {
+		sscanf(can, " can=%7[a-z]", word);
+	}
+	status_surroundings(word);
+}
+
 static void
 facts_begin(void)
 {
@@ -171,6 +188,7 @@ facts_begin(void)
 	look_again();
 	ui_spawn((const char *const[]){"pacman", "-Q", "psl-desktop", "sway", "monado-pico", NULL}, packages_got, NULL);
 	ui_spawn((const char *const[]){"journalctl", "--disk-usage", NULL}, logs_got, NULL);
+	ui_spawn((const char *const[]){"psl-spacectl", "status", NULL}, spaced_got, NULL);
 }
 
 // The version of a package out of the lines "name version", or "".
@@ -318,11 +336,21 @@ toggle(struct page *g, const char *name, double right, double cy, bool on, bool 
 	cairo_fill(g->cr);
 }
 
+// As ui_slider(), but its region ends with the window.
 static void
 slide(struct page *g, double cy, const char *name, const char *icon, double value)
 {
-	if (!isnan(cy)) {
-		ui_slider(g->p, g->cr, name, icon, value, g->cx, cy - CONTROL_H / 2, g->cw, CONTROL_H, 0);
+	if (isnan(cy)) {
+		return;
+	}
+	double x = g->cx, y = cy - CONTROL_H / 2, bar = CONTROL_H - 8;
+	bool down = ui_down(g->p, name);
+	region(g, name, UI_SLIDER, x, y, g->cw, CONTROL_H);
+	ui_box(g->cr, x, y, g->cw, CONTROL_H, CONTROL_H / 2, down ? UI_TILE_HOT : UI_TILE, 1);
+	ui_box(g->cr, x + 4, y + 4, bar + value * (g->cw - 8 - bar), bar, bar / 2, UI_ACCENT, 1);
+	ui_icon(g->cr, icon, x + CONTROL_H / 2, cy, 24, UI_TEXT, 1);
+	if (down) {
+		ui_ring(g->cr, x, y, g->cw, CONTROL_H, CONTROL_H / 2);
 	}
 }
 
@@ -340,8 +368,9 @@ static const struct choice languages[] = {{"auto", "System", "跟随系统"}, {"
 static const struct choice pointings[] = {{"eyes", "Eyes", "眼睛"}, {"head", "Head", "头"}};
 static const struct choice pinches[] = {{"light", "Light", "轻"}, {"standard", "Standard", "标准"}, {"firm", "Firm", "用力"}};
 static const struct choice sizes[] = {{"large", "Large", "大"}, {"medium", "Medium", "中"}, {"small", "Small", "小"}};
+static const struct choice pictures[] = {{"window", "Window", "当前窗口"}, {"view", "Whole view", "整个视野"}};
 static const struct choice keyboards[] = {{"auto", "By itself", "自己出来"}, {"asked", "When called", "叫了才来"}};
-#define N(a) ((int)(sizeof(a) / sizeof((a)[0])))
+static const struct choice typings[] = {{"auto", "Automatic", "跟随语言"}, {"zh", "Chinese", "中文"}, {"en", "English", "英文"}};
 static const struct
 {
 	const char *key;
@@ -354,7 +383,9 @@ static const struct
     {"pointing", pointings, N(pointings), settings.pointing, sizeof(settings.pointing)},
     {"pinch", pinches, N(pinches), settings.pinch, sizeof(settings.pinch)},
     {"window_size", sizes, N(sizes), settings.window_size, sizeof(settings.window_size)},
+    {"picture", pictures, N(pictures), settings.picture, sizeof(settings.picture)},
     {"keyboard", keyboards, N(keyboards), settings.keyboard, sizeof(settings.keyboard)},
+    {"typing", typings, N(typings), settings.typing, sizeof(settings.typing)},
 };
 
 static void
@@ -377,14 +408,133 @@ interaction(struct page *g)
 	card_end(g);
 }
 
+/*
+ * The sceneries (6.6), and none of them: cards with a small picture and the name below. The pictures are computed one after
+ * the other when the window is there already.
+ */
+
+#define VIEW_PX 384 // how wide they are computed: enough for the widest card at two pixels per dp
+#define VIEW_PY 216
+#define VIEW_GAP 16.0
+#define VIEW_NAME 30.0 // for the name below
+
+static cairo_surface_t *views[8];
+static int nviews; // so many of them are ready
+
+static void
+view_compute(void *data)
+{
+	env_look(nviews, 0, 0.04f, 1.5f, data, VIEW_PX, VIEW_PY); // straight ahead, a little upwards, a good 85 degrees wide
+}
+
+static void view_ready(void *data);
+
+static void
+view_next(void *data)
+{
+	(void)data;
+	if (nviews < env_count() && nviews < N(views)) {
+		views[nviews] = cairo_image_surface_create(CAIRO_FORMAT_RGB24, VIEW_PX, VIEW_PY);
+		in_background(view_compute, view_ready, cairo_image_surface_get_data(views[nviews]));
+	}
+}
+
+static void
+view_ready(void *data)
+{
+	cairo_surface_mark_dirty(views[nviews++]);
+	panel_redraw(&prefs);
+	view_next(data);
+}
+
+// All in one line, or in two or three when they would be too small.
+static int
+view_columns(const struct page *g)
+{
+	int n = env_count() + 1, c = n;
+	while (c > 2 && (g->w - 48 + VIEW_GAP) / c - VIEW_GAP < 104) {
+		c = (c + 1) / 2;
+	}
+	return c;
+}
+
+static double
+view_width(const struct page *g)
+{
+	int c = view_columns(g);
+	return (g->w - 48 - (c - 1) * VIEW_GAP) / c;
+}
+
+static double
+views_height(const struct page *g)
+{
+	int c = view_columns(g), lines = (env_count() + c) / c;
+	return lines * (view_width(g) * VIEW_PY / VIEW_PX + VIEW_NAME + VIEW_GAP) + 4;
+}
+
+static void
+view_card(struct page *g, int k, double x, double y, double w)
+{
+	bool off = k == env_count();
+	const char *id = off ? "none" : env_info(k)->id;
+	double h = w * VIEW_PY / VIEW_PX;
+	bool now = !strcmp(settings.environment, id);
+	char name[32];
+	snprintf(name, sizeof(name), "environment:%s", id);
+	region(g, name, UI_BUTTON, x, y, w, h + VIEW_NAME);
+	ui_box(g->cr, x, y, w, h, 14, UI_TILE, 1);
+	if (off) {
+		ui_icon(g->cr, "room", x + w / 2, y + h / 2, 32, UI_TEXT2, 1);
+	} else if (k < nviews) {
+		cairo_save(g->cr);
+		ui_round(g->cr, x, y, w, h, 14);
+		cairo_clip(g->cr);
+		cairo_translate(g->cr, x, y);
+		cairo_scale(g->cr, w / VIEW_PX, h / VIEW_PY);
+		cairo_set_source_surface(g->cr, views[k], 0, 0);
+		cairo_pattern_set_extend(cairo_get_source(g->cr), CAIRO_EXTEND_PAD);
+		cairo_paint(g->cr);
+		cairo_restore(g->cr);
+	}
+	if (now || ui_down(g->p, name)) {
+		ui_round(g->cr, x - 4.5, y - 4.5, w + 9, h + 9, 18.5);
+		ui_color(g->cr, now ? UI_RING : UI_TILE_HOT, 1);
+		cairo_set_line_width(g->cr, 3);
+		cairo_stroke(g->cr);
+	}
+	ui_text(g->cr, off ? T("Off", "关") : T(env_info(k)->en, env_info(k)->zh), x, y + h + 9, w,
+	        (struct ui_text){.size = 14, .weight = now ? 600 : 500, .rgb = now ? UI_TEXT : UI_TEXT2, .align = UI_CENTER});
+}
+
+static void
+sceneries(struct page *g)
+{
+	char words[200];
+	const char *missing = status_no_scenery();
+	snprintf(words, sizeof(words), T("%s. You would not see it.", "%s，选了也看不到。"), missing ? missing : "");
+	row(g, ROW, T("Scenery", "环境"), missing ? words : T("Your surroundings become a picture. The immersion says how far it opens.", "把四周换成一张图，张开多大看沉浸度。"), 0);
+	int c = view_columns(g);
+	double w = view_width(g), h = w * VIEW_PY / VIEW_PX + VIEW_NAME + VIEW_GAP;
+	for (int k = 0; k <= env_count(); k++) {
+		double y = g->y + k / c * h;
+		if (in_sight(g, y - 6, h)) {
+			view_card(g, k, g->x + 24 + k % c * (w + VIEW_GAP), y, w);
+		}
+	}
+	g->y += views_height(g);
+}
+
 static void
 windows_and_space(struct page *g)
 {
-	card(g, 2, ROW);
+	card(g, 3, ROW + views_height(g) + ROW);
+	sceneries(g);
+	slide(g, row(g, ROW, T("Immersion", "沉浸度"), T("How far the scenery opens, or how dark the room is. The crown changes it, too.", "环境张开多大；没有环境时，房间有多暗。也可以转旋钮。"), CONTROL_W), "immersion",
+	      "immersion", settings.immersion);
 	choice(g, row(g, ROW, T("Window size", "窗口大小"), T("All windows look larger or smaller. Applications keep their size in pixels.", "所有窗口一起变大变小，应用的像素尺寸不变。"), CONTROL_W),
 	       "window_size", sizes, N(sizes), settings.window_size);
-	slide(g, row(g, ROW, T("Immersion", "沉浸度"), T("How much of the room is hidden. The crown changes it, too.", "往右，房间越来越看不见。也可以转旋钮。"), CONTROL_W), "immersion",
-	      "immersion", settings.immersion);
+	choice(g, row(g, ROW, T("Snapshot", "截图"), T("Of the window in use, or of everything in view. The real room is not in the picture.", "截当前窗口，还是眼前的整个视野。真实的房间不会拍进去。"), CONTROL_W),
+	       "picture", pictures, N(pictures), settings.picture);
 	toggle(g, "motion", g->x + g->w - 24, row(g, ROW, T("Animations", "动画"), T("Windows and panels fade in and out and slide to their places.", "窗口和面板慢慢出现、消失，换地方时滑过去。"), 88), settings.motion,
 	       false);
 	card_end(g);
@@ -419,23 +569,29 @@ keyboard(struct page *g)
 {
 	static const struct
 	{
-		const char *key, *en, *zh;
+		const char *with, *key, *en, *zh;
 	} shortcuts[] = {
-	    {"H", "Home", "主页"},
-	    {"C", "Control centre", "控制中心"},
-	    {"N", "Notifications", "通知"},
-	    {"Tab", "Tasks", "任务"},
-	    {"K", "On-screen keyboard", "屏幕键盘"},
-	    {"↓", "Minimise the window", "窗口最小化"},
-	    {"W", "Close the window", "关闭窗口"},
-	    {"R", "Put the windows in front of you", "把窗口放回面前"},
-	    {"L", "See the room", "看房间"},
+	    {"Super", "H", "Home", "主页"},
+	    {"Super", "C", "Control centre", "控制中心"},
+	    {"Super", "N", "Notifications", "通知"},
+	    {"Super", "Tab", "Tasks", "任务"},
+	    {"Super", "K", "On-screen keyboard", "屏幕键盘"},
+	    {"Super", "Space", "Type Chinese or English", "切换中英文"},
+	    {"Super", "↓", "Minimise the window", "窗口最小化"},
+	    {"Super", "W", "Close the window", "关闭窗口"},
+	    {"Super", "R", "Put the windows in front of you", "把窗口放回面前"},
+	    {"Super", "L", "See the room", "看房间"},
+	    {NULL, "Print", "Snapshot", "截图"},
+	    {"Shift", "Print", "Snapshot of the whole view", "截整个视野"},
 	};
-	card(g, 1, N(shortcuts) * LINE);
+	card(g, 2, N(shortcuts) * LINE);
 	choice(g, row(g, ROW, T("On-screen keyboard", "屏幕键盘"), T("In a text field it comes up by itself, unless a real keyboard is connected, or only when it is called.", "点进输入框时自己出来（接着真键盘时除外），或者只在叫它的时候出来。"), CONTROL_W),
 	       "keyboard", keyboards, N(keyboards), settings.keyboard);
+	choice(g, row(g, ROW, T("Typing", "打字"), T("Whether letters become Chinese. The key 中/英 and Super + Space change it, too.", "字母算拼音还是英文。按中/英键或者 Super + 空格也能换。"), CONTROL_W),
+	       "typing", typings, N(typings), settings.typing);
 	for (int i = 0; i < N(shortcuts); i++) {
-		keys(g, row(g, LINE, T(shortcuts[i].en, shortcuts[i].zh), NULL, 200), (const char *const[]){"Super", shortcuts[i].key}, 2);
+		const char *key = !strcmp(shortcuts[i].key, "Space") ? T("Space", "空格") : shortcuts[i].key, *with = shortcuts[i].with;
+		keys(g, row(g, LINE, T(shortcuts[i].en, shortcuts[i].zh), NULL, 200), (const char *const[]){with ? with : key, key}, with ? 2 : 1);
 	}
 	card_end(g);
 }
@@ -733,6 +889,8 @@ click(struct panel *p, const char *region, double x, double y)
 		if ((a = app_of_row(region + 5))) {
 			app_pin(a, !app_pinned(a));
 		}
+	} else if (!strncmp(region, "environment:", 12)) {
+		settings_environment(region + 12);
 	} else if (!strcmp(region, "dnd")) {
 		settings.dnd = !settings.dnd;
 		settings_changed();
@@ -803,6 +961,7 @@ start(void)
 	if (!toplevel_open(&prefs, "psl-settings", T("Settings", "设置"), 480, 320)) {
 		ui_quit(1);
 	}
+	ui_timer(0, view_next, NULL);
 }
 
 // The page is higher than a window: one picture for every part of it.
@@ -817,6 +976,16 @@ shots(const char *dir)
 	copy_str(facts.packages, sizeof(facts.packages), "psl-desktop 0.2.0-1\nsway 1:1.12-1\nmonado-pico 25.1.0-22\n");
 	facts.root_used = 1.6e9;
 	facts.root_size = 3.3e9;
+	while (nviews < env_count()) {
+		views[nviews] = cairo_image_surface_create(CAIRO_FORMAT_RGB24, VIEW_PX, VIEW_PY);
+		view_compute(cairo_image_surface_get_data(views[nviews]));
+		cairo_surface_mark_dirty(views[nviews++]);
+	}
+	copy_str(settings.environment, sizeof(settings.environment), "lake");
+	copy_str(settings.picture, sizeof(settings.picture), "window");
+	copy_str(settings.keyboard, sizeof(settings.keyboard), "auto");
+	copy_str(settings.typing, sizeof(settings.typing), "auto");
+	settings.motion = true;
 	scroll = 0;
 	for (int i = 0; i < 16; i++) {
 		char suffix[16];
@@ -827,8 +996,15 @@ shots(const char *dir)
 		}
 		scroll = fmin(scroll + prefs.h - 40, scroll_end());
 	}
+	copy_str(settings.environment, sizeof(settings.environment), "none");
+	copy_str(status.surroundings, sizeof(status.surroundings), "cpu");
+	scroll = groups[2].y - PAGE_TOP;
+	ui_shot(&prefs, dir, "-no-scenery", NULL, "environment:clouds");
+	status.surroundings[0] = 0;
 	prefs.w = 768;
 	prefs.h = 520;
+	scroll = groups[2].y - PAGE_TOP;
+	ui_shot(&prefs, dir, "-narrow-space", NULL, NULL);
 	chosen = 8;
 	scroll = 0;
 	ui_shot(&prefs, dir, "-narrow", NULL, NULL);
@@ -839,6 +1015,8 @@ shots(const char *dir)
 	chosen = -1;
 	scroll = 0;
 	ui_shot(&prefs, dir, "-small-1", NULL, NULL);
+	scroll = groups[2].y - PAGE_TOP;
+	ui_shot(&prefs, dir, "-small-space", NULL, NULL);
 	scroll = groups[7].y - PAGE_TOP;
 	ui_shot(&prefs, dir, "-small-2", NULL, NULL);
 	prefs.h = 320;

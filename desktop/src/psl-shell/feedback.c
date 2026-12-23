@@ -7,6 +7,8 @@
 #define _GNU_SOURCE
 #include "shell.h"
 
+#include "../shell-proto/shell_proto.h"
+
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -119,6 +121,20 @@ void
 toast(const char *text)
 {
 	toast_icon(NULL, text);
+}
+
+// 6.7: the user has walked away while the room cannot be seen well. Said once, until psl-spaced says that it is over.
+static void
+safety(const struct sm_msg *m)
+{
+	static bool away;
+	if (!strcmp(m->verb, "safety") || !strcmp(m->verb, "hello")) {
+		bool was = away;
+		away = sm_int_or(m, "on", 0) != 0;
+		if (away && !was) {
+			toast_icon("walk", T("You have moved away, check your surroundings", "走远了，看一下周围"));
+		}
+	}
 }
 
 /*
@@ -325,6 +341,7 @@ shots(const char *dir)
 	toast_shot(dir, "", NULL, T("Text Editor did not open", "“文本编辑器”没能打开"));
 	toast_shot(dir, "-short", NULL, T("Saved", "好"));
 	toast_shot(dir, "-icon", "eye", T("Pointing with the eyes", "用眼睛指向"));
+	toast_shot(dir, "-safety", "walk", T("You have moved away, check your surroundings", "走远了，看一下周围"));
 	toast_shot(dir, "-two", "warning", T("You are not allowed to shut down this device", "当前用户没有关机的权限，请用管理员账户登录以后再试一次"));
 	toast_shot(dir, "-plain-two", NULL, T("The picture of the window is in the folder Pictures", "窗口的图片放在“图片”文件夹里，名字是当时的日期和时间"));
 	toast_shot(dir, "-long", "info", T("A message that does not fit into two lines ends with an ellipsis, there is no room for more than this",
@@ -343,4 +360,4 @@ shots(const char *dir)
 	ui_shot(&cursor, dir, "", NULL, NULL);
 }
 
-const struct part part_feedback = {.name = "feedback", .start = start, .changed = changed, .shots = shots};
+const struct part part_feedback = {.name = "feedback", .start = start, .changed = changed, .message = safety, .shots = shots};
