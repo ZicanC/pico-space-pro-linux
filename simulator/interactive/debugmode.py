@@ -166,8 +166,9 @@ class Desktop:
     def build(self):
         """True: built/root is what the sources say. False: it cannot be built. None: a stop request came."""
         self.why = None
-        # what it is built with counts too: the script, and the packages of the SDK root
-        want = digest(self.dir, self.seen) + digest(self.work, [str(HERE / "build-desktop.sh"), "devtools/sdk/packages.lock"])
+        # what it is built with counts too: the script, the packages of the SDK root, and those of the image
+        want = digest(self.dir, self.seen) + digest(self.work, [str(HERE / "build-desktop.sh"), "devtools/sdk/packages.lock",
+                                                                "desktop/rootfs/packages.lock"])
         if self.stamp.is_file() and self.stamp.read_text().strip() == want and (self.built / "root").is_dir():
             return True
         ok = self.vm()
@@ -176,7 +177,7 @@ class Desktop:
         self.stamp.unlink(missing_ok=True)
         shutil.rmtree(self.built, ignore_errors=True)
         self.built.mkdir(parents=True)
-        mounts = []
+        mounts = ["-v", "%s:/pkg:ro" % (self.work / "desktop" / "cache" / "pkg")]
         for part in PARTS:
             mounts += ["-v", "%s:/desktop/%s:ro" % (self.dir / part, part)]
         rc = self.child("builder", "sdk-run", "--no-caches", "--name", "simulator-debug", *mounts, "-v", "%s:/s:ro" % HERE,

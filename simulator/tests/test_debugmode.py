@@ -241,6 +241,7 @@ class DesktopTest(Dir):
         if self.builds_ok is not True:
             return self.builds_ok
         mounts = dict((a.split(":")[1], a.split(":")[0]) for a in argv if a.startswith("/") and a.count(":") == 2)
+        self.assertEqual(mounts["/pkg"], str(self.dir / "work/desktop/cache/pkg"), "the SDK root has no headers of librime")
         root = Path(mounts["/out"], "root")
         (root / "usr/bin").mkdir(parents=True)
         for name in ("psl-shell", "psl-spaced"):
@@ -279,7 +280,7 @@ class DesktopTest(Dir):
         self.assertEqual(self.ran[-1], "stop", "it was started for this session")
 
     def test_what_it_is_built_with_counts_too(self):
-        """build-desktop.sh and the packages of the SDK root: another compiler, another desktop."""
+        """build-desktop.sh, the packages of the SDK root and those of the image: another compiler, another desktop."""
         self.write("interactive/build-desktop.sh", "one")
         with mock.patch.object(D, "HERE", self.dir / "interactive"):
             self.assertTrue(self.d.build() and self.d.build())
@@ -288,7 +289,9 @@ class DesktopTest(Dir):
             self.d.build()
             self.write("work/devtools/sdk/packages.lock", "gcc 17")
             self.d.build()
-        self.assertEqual(self.ran.count("sdk-run"), 3)
+            self.write("work/desktop/rootfs/packages.lock", "librime 2")
+            self.d.build()
+        self.assertEqual(self.ran.count("sdk-run"), 4)
 
     def test_a_running_vm_is_left_alone(self):
         self.vm_runs = True

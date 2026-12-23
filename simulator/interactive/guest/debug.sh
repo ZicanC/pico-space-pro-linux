@@ -30,7 +30,7 @@ restart_users() {
     case "$f" in
       /etc/psl/compositor/*|/usr/lib/systemd/*|/etc/psl/desktop/desktop.env|/usr/lib/psl-desktop/psl-desktop-session) all=1 ;;
       /usr/bin/psl-spaced) spaced=1 ;;
-      /usr/bin/psl-shell|/usr/share/psl/shell/*|/etc/psl/desktop/*) shell=1 ;;
+      /usr/bin/psl-shell|/usr/share/psl/*|/usr/lib/psl-desktop/psl-pinyin|/etc/psl/desktop/*) shell=1 ;;
     esac
   done
   if [ -n "$all" ]; then
@@ -79,10 +79,14 @@ mode "psl-shell" {
 	bindsym --no-repeat Ctrl+Mod1+n exec psl-spacectl shell toggle notes
 	bindsym --no-repeat Ctrl+Mod1+t exec psl-spacectl shell toggle tasks
 	bindsym --no-repeat Ctrl+Mod1+k exec psl-spacectl shell keyboard
+	bindsym --no-repeat Ctrl+Mod1+i exec psl-spacectl shell typing
 	bindsym --no-repeat Ctrl+Mod1+w exec psl-spacectl shell close-window
 	bindsym --no-repeat Ctrl+Mod1+Down exec psl-spacectl shell minimise
 	bindsym --no-repeat Ctrl+Mod1+r exec psl-spacectl recenter
 	bindsym --no-repeat Ctrl+Mod1+l exec psl-spacectl room toggle
+	bindsym Ctrl+Mod1+bracketleft exec psl-spacectl crown -0.1
+	bindsym Ctrl+Mod1+bracketright exec psl-spacectl crown 0.1
+	bindsym --no-repeat Ctrl+Mod1+s exec psl-spacectl shell screenshot view
 	bindsym --no-repeat Ctrl+Mod1+m exec psl-spacectl view type toggle
 	bindsym --no-repeat Ctrl+Mod1+p exec psl-spacectl view palm toggle
 	bindsym --no-repeat Ctrl+Mod1+o exec psl-spacectl view outline toggle

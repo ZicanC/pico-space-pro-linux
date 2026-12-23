@@ -201,11 +201,12 @@ public enum S {
     static let functionKey = "J 功能键"
     static let shellHint = "按一下旋钮打开主页，按两下看房间，按住半秒窗口归位。功能键打开控制中心。这些键只在视角模式里起作用。"
     static let debugKeysTitle = "按键"
-    static let debugKeysHint = "在画面里按 ⌃⌥ 加这个字母也一样。滚轮滚动鼠标指着的东西；拿着窗口时滚轮把它拉近推远；空处滚动是转头。"
+    static let debugKeysHint = "在画面里按 ⌃⌥ 加这个键也一样。滚轮滚动鼠标指着的东西；拿着窗口时滚轮把它拉近推远；空处滚动是转头。"
     /// ⌃⌥ and a key in the debugging mode (simulator/interactive/guest/debug.sh): the key and what it does.
     static let debugKeys: [(qcode: String, text: String)] = [
         ("h", "H 主页"), ("c", "C 控制中心"), ("n", "N 通知"), ("t", "T 任务"), ("k", "K 屏幕键盘"),
-        ("w", "W 关窗口"), ("down", "↓ 最小化"), ("r", "R 窗口归位"), ("l", "L 看房间"), ("m", "M 手/手柄"),
+        ("i", "I 中文/英文"), ("w", "W 关窗口"), ("down", "↓ 最小化"), ("r", "R 窗口归位"), ("l", "L 看房间"),
+        ("bracket_left", "[ 收起环境"), ("bracket_right", "] 张开环境"), ("s", "S 截图"), ("m", "M 手/手柄"),
         ("p", "P 手心按钮"), ("o", "O 画上框"), ("z", "Z 放大"), ("0", "0 头转回来"),
     ]
     static let home = "R 回到起点"

@@ -54,7 +54,7 @@ tools/workspace.py psl simulator debug
   - `stageA/out/initramfs/psl-initramfs.cpio.lz4`
   - 快速模式和调试模式：合成器测试内核 `compositor/out/kernel/Image`
   - 完整模式：阶段 B 的内核和模块树 `stageb-qemu/out/export/emu[-hmd]/`、开屏工具 `stageb-qemu/out/b12/bin/psl-vst-ap`；MR 还要模拟器渲染的相机目录 `simulator/out/camera`
-- 客体程序（copro-sim、垫片、输入桥）源码改了之后在 Builder VM 里编译（[`build-guest.sh`](build-guest.sh)，经 `psl builder job`，约 9 秒含虚拟机启动和关机；源码没变就用缓存）。要先 `psl builder init` 过一次。设 `PSL_GUEST_BUILD=docker` 时用原来的 `monado-pico-build` 容器。调试模式不用这些程序，但桌面在 Builder VM 里构建，同样要先 `psl builder init` 过一次。
+- 客体程序（copro-sim、垫片、输入桥）源码改了之后在 Builder VM 里编译（[`build-guest.sh`](build-guest.sh)，经 `psl builder job`，约 9 秒含虚拟机启动和关机；源码没变就用缓存）。要先 `psl builder init` 过一次。设 `PSL_GUEST_BUILD=docker` 时用原来的 `monado-pico-build` 容器。调试模式不用这些程序，但桌面在 Builder VM 里构建，同样要先 `psl builder init` 过一次。构建还要 librime 和 LevelDB 的头文件，从桌面镜像的包缓存 `desktop/cache/pkg` 里取，跑过一遍 `desktop/run-all.sh` 就有。
 
 ### 调试模式
 
@@ -81,9 +81,12 @@ QEMU 的窗口和画面一样大，不能拉小。没写 `--size` 时先看屏�
 | 键盘 | 直接打进有焦点的应用。屏幕键盘不会自己出来，要用 ⌃⌥K 叫 |
 | ⌃⌥H、⌃⌥C、⌃⌥N、⌃⌥T | 主页、控制中心、通知、任务 |
 | ⌃⌥K | 屏幕键盘 |
+| ⌃⌥I | 打中文，或者打英文 |
 | ⌃⌥W、⌃⌥↓ | 关窗口、最小化 |
 | ⌃⌥R | 窗口归位 |
 | ⌃⌥L | 看房间，再按一次回来（⌃⌥H 也行） |
+| ⌃⌥[、⌃⌥] | 转旋钮：环境收起一点、张开一点，按住就一直转。环境在控制中心里选 |
+| ⌃⌥S | 截图，整个视野。图片在客体的“图片”文件夹里 |
 | ⌃⌥M | 鼠标代表手，或者手柄 |
 | ⌃⌥P | 抬起左手、手心朝自己，出现手心按钮；再按一次放下。鼠标代表手的时候才有 |
 | ⌃⌥O | 能捏的地方都画上框 |

@@ -445,8 +445,9 @@ func describe(_ e: InputEvent) -> String { describe(e.json) }
     @Test func keysAreTheGuests() throws {
         let sh = try String(contentsOf: TestPaths.interactive.appendingPathComponent("guest/debug.sh"), encoding: .utf8)
         let bound = sh.split(separator: "\n").compactMap { l -> String? in
-            guard let r = l.range(of: "bindsym --no-repeat Ctrl+Mod1+") else { return nil }
-            return String(l[r.upperBound...].prefix { $0 != " " }).lowercased()
+            guard l.contains("bindsym "), let r = l.range(of: "Ctrl+Mod1+") else { return nil }
+            let key = String(l[r.upperBound...].prefix { $0 != " " }).lowercased()
+            return ["bracketleft": "bracket_left", "bracketright": "bracket_right"][key] ?? key     // sway's name -> QEMU's
         }
         #expect(Set(bound) == Set(S.debugKeys.map(\.qcode)) && bound.count == S.debugKeys.count, "\(bound)")
     }
